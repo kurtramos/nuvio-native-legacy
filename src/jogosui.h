@@ -1,0 +1,18 @@
+// JOGOS (tela provisoria): os jogos que os addons de esporte listam, o mesmo
+// jogo de addons diferentes numa linha, e as entradas de cada addon a direita.
+// OK numa entrada abre a pagina dela (as fontes e o player de sempre). Ver
+// jogos.h. Provisoria: quando a 2.1 sair, o achador entra no hub dela.
+#ifndef NV_JOGOSUI_H
+#define NV_JOGOSUI_H
+#include <SDL2/SDL.h>
+
+void jogosui_abrir(void);
+void jogosui_evento(const SDL_Event *e);
+void jogosui_atualizar(float dt, Uint32 agora);
+void jogosui_desenhar(Uint32 agora);
+int  jogosui_quer_sair(void);
+int  jogosui_pediu_relogio(void);
+// Indice no catalogo do item a abrir (OK numa entrada), uma vez; -1 sem pedido.
+int  jogosui_pediu_abrir(void);
+
+#endif

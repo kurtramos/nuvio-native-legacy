@@ -382,4 +382,8 @@ void desc_lapides_primeira(int (*primeira)(const char *imdb, int temporada, int 
 int desc_catalogos_por_rodada(int alvo);
 int desc_catalogos_em_voo(void);
 
+// Jogos (jogos.c): CatItem de um meta de catalogo de addon, com a origem do addon.
+int desc_item_de_meta_addon(const char *ini, const char *fim, const char *tipo,
+                            const char *base, CatItem *d);
+
 #endif
