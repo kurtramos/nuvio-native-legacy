@@ -3,8 +3,10 @@
 #include "badges.h"
 #include "js.h"
 #include "cachemarca.h"
+#include "clearkey.h"
 #include <ctype.h>
 #include <stdio.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -476,7 +478,7 @@ static int faixaIdiomaTextoConhecido(const char *p, const char *fim) {
     "Gujarati", "Hebrew", "Hindi", "Hungarian", "Icelandic", "Indonesian",
     "Japanese", "Kannada", "Khmer", "Korean", "Latvian", "Lithuanian",
     "Macedonian", "Malay", "Malayalam", "Mandarin", "Marathi", "Nepali",
-    "Norwegian", "Persian", "Polish", "Punjabi", "Romanian", "Russian",
+    "Norwegian", "Persian", "Farsi", "\xd9\x81\xd8\xa7\xd8\xb1\xd8\xb3\xdb\x8c", "Polish", "Punjabi", "Romanian", "Russian",
     "Serbian", "Sinhala", "Slovak", "Slovenian", "Swedish", "Tamil",
     "Telugu", "Thai", "Turkish", "Ukrainian", "Urdu", "Vietnamese",
     "Basque", "Galician", "Welsh", "Filipino", "Tagalog", "Latino", "Japonês",
@@ -899,6 +901,69 @@ static int token(const char *s, const char *t) {
   return 0;
 }
 
+// CHAVES CLEARKEY DO ADDON: behaviorHints.clearKeys (CNC Verse, 05/12), o
+// campo que o NuvioTV le (Stream.kt toStreamClearKeys). Tres formas: objeto
+// {"kid":"chave"}, lista [{"kid":..,"k":..}] ou texto "kid:chave,kid:chave".
+// Sai "kid:chave,..." como o addon escreveu cada lado (hex, UUID ou base64);
+// quem valida e clearkey.c. So os caracteres dessas formas sao copiados.
+static const char *ckTexto(const char *p, const char *fim, char *d, unsigned tam) {
+  unsigned u = 0;
+  if (p >= fim || *p != '"') return NULL;
+  for (p++; p < fim && *p != '"'; p++) {
+    char c = *p;
+    if (c == '\\') { if (p + 1 >= fim || p[1] != '/') return NULL; c = *++p; }
+    if (u + 1 >= tam) return NULL;
+    d[u++] = c;
+  }
+  if (p >= fim) return NULL;
+  d[u] = 0;
+  return p + 1;
+}
+static void ckPar(char *dst, unsigned tam, unsigned *u, const char *kid, const char *k) {
+  const char *t[2] = { kid, k };
+  int n;
+  for (int i = 0; i < 2; i++) {
+    if (!*t[i]) return;
+    for (const char *c = t[i]; *c; c++)
+      if (!isalnum((unsigned char)*c) && !strchr("-_+/=", *c)) return;
+  }
+  n = snprintf(dst + *u, tam - *u, "%s%s:%s", *u ? "," : "", kid, k);
+  if (n < 0 || *u + (unsigned)n >= tam) { dst[*u] = 0; return; }
+  *u += (unsigned)n;
+}
+static void lerClearKeys(const char *bh, const char *fim, char *dst, unsigned tam) {
+  const char *v = valorRaiz(bh, fim, "clearKeys"), *f, *p;
+  char a[80], b[80];
+  unsigned u = 0;
+  dst[0] = 0;
+  if (!v) return;
+  f = *v == '"' ? fim : js_fim(v);   // js_fim so mede objeto e lista
+  if (!f || f > fim) return;
+  if (*v == '"') {
+    char t[720];
+    if (!ckTexto(v, f, t, sizeof t)) return;
+    for (p = t; *p && u + 1 < tam; p++)
+      if (isalnum((unsigned char)*p) || strchr("-_+/=:,; ", *p)) dst[u++] = *p;
+    dst[u] = 0;
+  } else if (*v == '{') {
+    for (p = v + 1; p < f;) {
+      while (p < f && *p != '"' && *p != '}') p++;
+      if (p >= f || *p != '"' || !(p = ckTexto(p, f, a, sizeof a))) return;
+      while (p < f && (isspace((unsigned char)*p) || *p == ':')) p++;
+      if (!(p = ckTexto(p, f, b, sizeof b))) return;
+      ckPar(dst, tam, &u, a, b);
+    }
+  } else if (*v == '[') {
+    for (p = v + 1; p < f;) {
+      const char *e;
+      while (p < f && *p != '{' && *p != ']') p++;
+      if (p >= f || *p != '{' || !(e = js_fim(p)) || e > f) return;
+      if (textoRaiz(p, e, "kid", a, sizeof a) && textoRaiz(p, e, "k", b, sizeof b)) ckPar(dst, tam, &u, a, b);
+      p = e;
+    }
+  }
+}
+
 // CABECALHOS EXIGIDOS PELO ADDON: behaviorHints.proxyHeaders.request.
 //
 // MEDIDO em 17/09 contra o addon de um relato: o CDN devolve 403 sem
@@ -950,12 +1015,21 @@ static void lerProxyHeaders(const char *bh, const char *fim, char *dst, unsigned
     while (f < fim && *f && *f != '"') f++;
     if (f >= fim || *f != '"') break;
     k = (unsigned)(f - q);
-    if (k >= sizeof valor) k = sizeof valor - 1;
+    if (k >= sizeof valor) {
+      // CNC Verse (04/12): um Cookie cortado nao autentica; o log diz.
+      printf("[stream-parse] cabecalho %s com %u bytes: cortado em %u\n", nome, k,
+             (unsigned)sizeof valor - 1);
+      k = sizeof valor - 1;
+    }
     memcpy(valor, q, k); valor[k] = 0;
     q = f + 1;
     if (nome[0] && valor[0]) {
       int esc = snprintf(dst + u, tam - u, "%s%s: %s", u ? "\n" : "", nome, valor);
-      if (esc < 0 || (unsigned)esc >= tam - u) { dst[u] = 0; break; }
+      if (esc < 0 || (unsigned)esc >= tam - u) {
+        printf("[stream-parse] cabecalhos do addon passam de %u bytes: %s e os seguintes ficaram de fora\n",
+               tam - 1, nome);
+        dst[u] = 0; break;
+      }
       u += (unsigned)esc;
     }
     while (q < fim && (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r')) q++;
@@ -987,18 +1061,22 @@ static int boolEm(const char *obj, const char *chave) {
 //   behaviorHints.cached                              StreamNZB e outros
 // *deServico = 1 when the answer is streamData's service flag: it describes
 // this very link, so false = the debrid does not have it (Matis94 55fdc0ab3).
-static int cacheDeclarado(const char *p, const char *fim, int *deServico) {
+// *origem (diagnostic only): 1 streamData, 2 clientResolve, 3 behaviorHints.
+static int cacheDeclarado(const char *p, const char *fim, int *deServico, int *origem) {
   const char *sd = objetoRaiz(p, fim, "streamData");
   if (deServico) *deServico = 0;
+  if (origem) *origem = 0;
   if (sd) {
     const char *sv = objetoRaiz(sd, js_fim(sd), "service");
     int c = boolEm(sv, "cached");
-    if (boolEm(sd, "library") > 0) return 1;
-    if (c) { if (deServico) *deServico = 1; return c; }
+    if (boolEm(sd, "library") > 0) { if (origem) *origem = 1; return 1; }
+    if (c) { if (deServico) *deServico = 1; if (origem) *origem = 1; return c; }
   }
   int c = boolEm(objetoRaiz(p, fim, "clientResolve"), "isCached");
-  if (c) return c;
-  return boolEm(objetoRaiz(p, fim, "behaviorHints"), "cached");
+  if (c) { if (origem) *origem = 2; return c; }
+  c = boolEm(objetoRaiz(p, fim, "behaviorHints"), "cached");
+  if (c && origem) *origem = 3;
+  return c;
 }
 
 // "sources": ["tracker:udp://...", "dht:<hash>"] de um stream de torrent, uma
@@ -1135,6 +1213,10 @@ static int lerSemeadores(const char *t, int *qtd) {
 int stream_extrair(const char *json, const char *provedor, Stream **saida) {
   const char *p, *fim;
   int n = 0, cap = 0;
+  // Link-less torrents and who said "not cached" (LG log 27/11/2026): one
+  // line per response, counts only. [0] none, 1 streamData, 2 clientResolve,
+  // 3 behaviorHints, 4 name/description text.
+  int semLink = 0, comCR = 0, emCacheDito = 0, foraDe[5] = {0};
   Stream *v = NULL;
   *saida = NULL;
   if (!json) return 0;
@@ -1224,7 +1306,7 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
         fhd = fhdNoNome(nomeFonte);
       textoRaizLinhas(p, fim, "description", s.descricao, sizeof s.descricao);
       textoRaizLinhas(p, fim, "title", titulo, sizeof titulo);
-      int cacheSD = 0, cache = cacheDeclarado(p, fim, &cacheSD);
+      int cacheSD = 0, origemCache = 0, cache = cacheDeclarado(p, fim, &cacheSD, &origemCache);
       s.cacheNegado = cache < 0;
       metadadosFaixas(p, fim, &s);
       metadadosFiltro(p, fim, nomeFonte, s.descricao, titulo, &s);
@@ -1250,6 +1332,11 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
           js_texto_raiz_em(bh, fim, "bingeGroup", s.bingeGroup, sizeof s.bingeGroup);
           js_texto_raiz_em(bh, fim, "videoHash", s.videoHash, sizeof s.videoHash);
           lerProxyHeaders(bh, fim, s.cabecalhos, sizeof s.cabecalhos);
+          // As chaves ficam na memoria, pela URL da fonte (clearkey.h):
+          // nunca na URL, nos cabecalhos ou no log.
+          { char ck[720];
+            lerClearKeys(bh, js_fim(bh), ck, sizeof ck);
+            if (ck[0] && s.url[0]) clearkey_registrar(s.url, ck); }
         } }
       // Preserve both sibling fields, as official Nuvio does. Title often
       // carries the provider/release while description carries size/language.
@@ -1311,6 +1398,12 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
           // (com a negativa declarada, qualquer "fora" no texto confirma).
           s.foraCache = (s.infoHash[0] && !s.url[0]) || cacheSD || textoRes < 0 || cachemarca_fora(s.descricao);
         } else { s.emCache = textoRes > 0; s.foraCache = textoRes < 0; }
+        if (s.infoHash[0] && !s.url[0]) {
+          semLink++;
+          if (objetoRaiz(p, fim, "clientResolve")) comCR++;
+          if (s.emCache) emCacheDito++;
+          if (s.foraCache) foraDe[cache < 0 && origemCache ? origemCache : 4]++;
+        }
       }
       if (s.infoHash[0]) s.temSemeadores = lerSemeadores(texto, &s.semeadores);
       s.tamanhoBytes = bytesExatos(p, fim);
@@ -1337,6 +1430,13 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
     }
     p = js_prox(fim);
   }
+  // Capped per run: background availability probes parse many responses.
+  static _Atomic int linhasSemLink;
+  if (semLink && atomic_fetch_add(&linhasSemLink, 1) < 40)
+    printf("[fonte] %s: %d of %d link-less (clientResolve %d); addon says cached %d, not cached %d "
+           "(streamData %d, clientResolve %d, behaviorHints %d, text %d)\n",
+           provedor ? provedor : "?", semLink, n, comCR, emCacheDito,
+           foraDe[1] + foraDe[2] + foraDe[3] + foraDe[4], foraDe[1], foraDe[2], foraDe[3], foraDe[4]);
   *saida = v;
   return n;
 }

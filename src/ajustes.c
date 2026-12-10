@@ -5,6 +5,7 @@
 #include "audioextaddons.h"
 #include "ajustes.h"
 #include "dts/doador_tpk.h"
+#include "doador_plat.h"   // NV_DOADOR: the "Audio from another version" sheet
 #include "segfontes.h"
 #include "legfontes.h"
 #include "logrede.h"
@@ -787,6 +788,10 @@ typedef enum {
   // Match frame rate (Android): switch the display to the video's refresh rate.
   // 0 Always (default), 1 Only if seamless (Media3's own vote), 2 Off. LOCAL, append-only.
   AJ_QUADROS_TAXA,
+  // Seek-bar thumbnails made on this device (Android, 27/11/2026): picture size (0 Automatic, 1 High 576 px,
+  // 2 Medium 480, 3 Low 320) and decoder (0 CPU, the default; 1 GPU = the hardware engine, miniatura_hw.c).
+  // LOCAL, append-only.
+  AJ_MINI_QUALIDADE, AJ_MINI_DECODER,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -853,6 +858,8 @@ static const char *V_CAP_TIPOS[]  = { "Desligado", "Filmes", "Séries", "Filmes 
 // Plano do TorBox (tbburn.h): so o Pro converte video, o que a legenda queimada precisa.
 static const char *V_TB_AUDIO[]  = { "Passthrough", "Áudio do TorBox" };
 static const char *V_QUADROS_TAXA[] = { "Sempre", "Só sem interrupção", "Desligado" };
+static const char *V_MINI_QUALIDADE[] = { "Automática", "Alta", "Média", "Baixa" };
+static const char *V_MINI_DECODER[] = { "CPU", "GPU" };
 static const char *V_LIGA_AUTO[] = { "Ligado", "Desligado", "Automático" };
 // Estilo da fileira de formato do player; o indice e o PLR_FMT_* de ajustes.h
 // e o gravado em "plrFormatoLocal".
@@ -898,10 +905,18 @@ static const char *V_BRILHO_PLAYER[] = { "100%", "80%", "65%", "50%" };
 static const char *V_DTS_SAIDA[] = { "Desligado", "5.1 (Dolby Digital)", "Estéreo (Dolby Digital)" };
 #define N_DTS_SAIDA 3
 #elif defined(NV_ANDROID)
-// Android: o FFmpeg do app ja decodifica o DTS em PCM. 0 = Original (todos os
-// canais), 1 = Estereo (StereoDownmixProcessor do NvPlayer, ajustes_android_estereo).
-static const char *V_DTS_SAIDA[] = { "Original", "Estéreo" };
-#define N_DTS_SAIDA 2
+// Android: a saida de audio do player (NvPlayer.kt, nativeSaidaAudio). O indice
+// e o gravado em audioSaidaLocal e o que o Kotlin le: 0 Automatico (passagem
+// direta quando a TV/receiver declara o formato, senao AC3 5.1, LPCM ou
+// estereo), 1 Original, 2 LPCM 24 bits, 3 LPCM 16 bits, 4 Dolby Digital 5.1
+// (640 kb/s), 5 Dolby Digital+ 5.1, 6 Dolby Digital 2.0 (192 kb/s), 7 Estereo
+// (PCM; StereoDownmixProcessor, ajustes_android_estereo). O dtsSaidaLocal de
+// antes (0 Original, 1 Estereo) migra na leitura.
+static const char *V_DTS_SAIDA[] = { "Automático", "Original", "LPCM 24 bits", "LPCM 16 bits",
+                                     "Dolby Digital 5.1", "Dolby Digital+ 5.1", "Dolby Digital 2.0", "Estéreo" };
+#define N_DTS_SAIDA 8
+#define DTS_ANDROID_ORIGINAL 1
+#define DTS_ANDROID_ESTEREO 7
 #else
 /* Append-only: saved LG modes 0 = AAC and 1 = AC3 keep their meaning; 2 = Off
  * (no DTS conversion: the TV player gets the source, usually without sound). */
@@ -1071,7 +1086,7 @@ static const char *V_QUALTRAIL[] = { "Máxima", "1080p", "720p", "480p" };
 static const char *V_ASPTRAIL[]  = { "Zoom cinema", "Zoom leve", "Zoom ultra", "Original" };
 // Preserve the local order. Slot 3 is platform-specific.
 static const char *V_TRAILFONTE[] = { "Automático", "Apple TV", "IMDb",
-#ifdef NV_WEBOS
+#ifdef NV_TRAILERIO
   "Trailerio",
 #else
   "YouTube",
@@ -1245,7 +1260,7 @@ _Static_assert(sizeof V_IDIOMA / sizeof *V_IDIOMA == IDIOMA_N + 1,
 // vez de serem uma segunda lista escrita a mao aqui. LING_MAX_OPC e folga: se
 // linguas.c crescer, o excedente simplesmente nao aparece — melhor que ler
 // fora do vetor.
-// 36: a lista de linguas.c tem 34 entradas (2 acoes + 31 idiomas). O valor
+// 36: a lista de linguas.c tem 35 entradas (2 acoes + 32 idiomas + "~"). O valor
 // anterior era 24 e TRUNCAVA em silencio — os idiomas do fim da lista existiam
 // em linguas.c e nao apareciam na tela.
 #define LING_MAX_OPC 36
@@ -1997,6 +2012,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Queimar ASS pelo TorBox", V_LIGA, 2),             // local: legendaQueimarLocal
   ESC("Áudio original com a queima", V_TB_AUDIO, 2),     // local: torboxAudioModoLocal
   ESC("Igualar taxa de quadros", V_QUADROS_TAXA, 3),   // local: frameRateMatchLocal (Android)
+  ESC("Qualidade das miniaturas", V_MINI_QUALIDADE, 4),   // local: miniaturaQualidadeLocal (Android)
+  ESC("Decodificador das miniaturas", V_MINI_DECODER, 2), // local: miniaturaDecoderLocal (Android)
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2213,6 +2230,8 @@ static const char *CHAVE[] = {
   "psContinuarLocal",
 #ifdef NV_TPK
   "dtsTpkLocal",   // Desligado / 5.1 / Estereo: outro significado que o dtsSaidaLocal da LG
+#elif defined(NV_ANDROID)
+  "audioSaidaLocal",   // V_DTS_SAIDA do Android; o dtsSaidaLocal de antes migra
 #else
   "dtsSaidaLocal",
 #endif
@@ -2369,6 +2388,7 @@ static const char *CHAVE[] = {
   "legendaQueimarLocal",
   "torboxAudioModoLocal",   /* was torboxAudioLocal (4 values, 13-14/11): new key, everyone starts on Passthrough */
   "frameRateMatchLocal",
+  "miniaturaQualidadeLocal", "miniaturaDecoderLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3136,7 +3156,7 @@ int ajustes_proporcao_padrao(void) { int v = valor[AJ_PROPORCAO_PADRAO]; return 
 int ajustes_hdr_interface(void) { return 0; }
 int ajustes_android_estereo(void) {
 #ifdef NV_ANDROID
-  return valor[AJ_DTS_AC3] == 1;   // "DTS convertido em": Estereo
+  return valor[AJ_DTS_AC3] == DTS_ANDROID_ESTEREO;   // saida de audio: Estereo
 #else
   return 0;
 #endif
@@ -3144,6 +3164,22 @@ int ajustes_android_estereo(void) {
 int ajustes_tunneling(void) {
 #ifdef NV_ANDROID
   return valor[AJ_TUNNELING] == 1;
+#else
+  return 0;
+#endif
+}
+// Thumbnails made on this TV (Android): 0 Automatic, 1 High, 2 Medium, 3 Low; and 1 = the GPU (hardware) engine.
+int ajustes_miniatura_qualidade(void) {
+#ifdef NV_ANDROID
+  int v = valor[AJ_MINI_QUALIDADE];
+  return v < 0 || v > 3 ? 0 : v;
+#else
+  return 0;
+#endif
+}
+int ajustes_miniatura_gpu(void) {
+#ifdef NV_ANDROID
+  return valor[AJ_MINI_DECODER] == 1;
 #else
   return 0;
 #endif
@@ -3416,9 +3452,14 @@ static int ajOpcaoDisponivel(int op) {
   if (op == AJ_HDR_INTERFACE) return 0;
 #ifndef NV_ANDROID
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 0;
+  if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 0;
 #endif
 #ifndef NV_TOUCH_UI
   if (op == AJ_INTERFACE_MODO) return 0;
+#endif
+#ifdef NV_ANDROID
+  // Audio from another version: only an APK with the donor engine (dts/doador_android.c).
+  if (op == AJ_EXT_AUDIO && !doa_disponivel()) return 0;
 #endif
   return op != AJ_LAYOUT_AJUSTES || ajLayoutSelecionavel();
 }
@@ -4056,7 +4097,7 @@ const char *ajustes_trailer_audio(void) {
 }
 int ajustes_trailer_fonte(void) {
   int v = valor[AJ_TRAILER_FONTE];
-#ifdef NV_WEBOS
+#ifdef NV_TRAILERIO
   if (v == 3) return TRF_TRAILERIO;
 #endif
   return (v >= 0 && v < nValores(AJ_TRAILER_FONTE)) ? v : TRF_AUTO;
@@ -4099,6 +4140,14 @@ static int dtsTpkMigrar(int modoAntigo, int saidaAntiga) {
   return 1;
 }
 #endif
+#ifdef NV_ANDROID
+// O "DTS convertido em" do Android (dtsSaidaLocal: 0 = Original, 1 = Estereo)
+// virou a saida de audio (audioSaidaLocal, V_DTS_SAIDA): Original e Estereo
+// continuam o que eram. Sem nada gravado, o padrao (Automatico).
+static int dtsAndroidMigrar(int saidaAntiga) {
+  return saidaAntiga == 1 ? DTS_ANDROID_ESTEREO : DTS_ANDROID_ORIGINAL;
+}
+#endif
 
 static int focoTrailerMigrar(int antigo) {
   if (antigo != 0) return AJ_TRAILER_CARTAZ_DESLIGADO;
@@ -4132,10 +4181,22 @@ int ajustes_cw_ordem(void)            { return valor[AJ_CW_ORDEM]; }
 int ajustes_cw_retido_tambem(void)    { return lig(AJ_CW_RETIDO_TAMBEM); }
 int ajustes_ps_continuar(void)        { return lig(AJ_PS_CONTINUAR); }
 int ajustes_dts_ac3(void)             { return valor[AJ_DTS_AC3] == 1; }
-/* DTS conversion off: .tpk 0 (existing), LG 2 (appended). */
+/* Android: the audio output choice (V_DTS_SAIDA index, 0 Auto .. 7 Stereo). */
+int ajustes_android_saida_audio(void) {
+#ifdef NV_ANDROID
+  int v = valor[AJ_DTS_AC3];
+  return v < 0 || v >= N_DTS_SAIDA ? 0 : v;
+#else
+  return 0;
+#endif
+}
+/* DTS conversion off: .tpk 0 (existing), LG 2 (appended). Android has no Off
+ * (its 2 is LPCM 24 bits; the player converts in NvPlayer.kt). */
 int ajustes_dts_desligado(void) {
 #ifdef NV_TPK
   return valor[AJ_DTS_AC3] == 0;
+#elif defined(NV_ANDROID)
+  return 0;
 #else
   return valor[AJ_DTS_AC3] == 2;
 #endif
@@ -5281,6 +5342,9 @@ void ajustes_dir(const char *dir) {
     // As duas linhas de DTS de antes (ver dtsTpkMigrar).
     if (!strcmp(chave, "dtsSaidaLocal")) { dtsSaidaAntiga = v; continue; }
     if (!strcmp(chave, "dtsTpkModoLocal")) { dtsModoAntigo = v; continue; }
+#elif defined(NV_ANDROID)
+    // A linha de DTS de antes (ver dtsAndroidMigrar).
+    if (!strcmp(chave, "dtsSaidaLocal")) { dtsSaidaAntiga = v; continue; }
 #endif
     if (!strcmp(chave, "idiomaFonteLocal")) {
       if (v >= IDA_TMDB && v <= IDA_PADRAO) idiomaFonteGravada = v;
@@ -5376,6 +5440,12 @@ void ajustes_dir(const char *dir) {
     printf("[ajustes] DTS/TrueHD: dtsSaidaLocal %d + dtsTpkModoLocal %d -> dtsTpkLocal %d\n", dtsSaidaAntiga, dtsModoAntigo,
            valor[AJ_DTS_AC3]);
   }
+#elif defined(NV_ANDROID)
+  if (!viuDtsTpk && dtsSaidaAntiga >= 0) {
+    valor[AJ_DTS_AC3] = dtsAndroidMigrar(dtsSaidaAntiga);
+    printf("[ajustes] saida de audio: dtsSaidaLocal %d -> audioSaidaLocal %d\n", dtsSaidaAntiga, valor[AJ_DTS_AC3]);
+  }
+  (void)dtsModoAntigo;
 #else
   (void)viuDtsTpk; (void)dtsSaidaAntiga; (void)dtsModoAntigo;
 #endif
@@ -5581,7 +5651,8 @@ void ajustes_dir(const char *dir) {
       static const int L[3] = { AJ_LEG_LINGUA, AJ_LEG_LINGUA2, AJ_AUD_LINGUA };
       int k, mexeu = 0;
       for (k = 0; k < 3; k++)
-        if (viuLingua[k] && valor[L[k]] > LING_OPC_ORIGINAL) { valor[L[k]] -= 3; mexeu = 1; }
+        // So 31-33 (a janela): 34+ e de idioma novo no fim ("fa", 2.0.9).
+        if (viuLingua[k] && valor[L[k]] > LING_OPC_ORIGINAL && valor[L[k]] <= LING_OPC_ORIGINAL + 3) { valor[L[k]] -= 3; mexeu = 1; }
       if (mexeu)
         printf("[ajustes] idiomas 31+ -> -3 (migracao unica da 2.0.6, #429)\n");
       dados_gravar("idiomas-206.txt", "1\n");
@@ -6522,6 +6593,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LEG_MOSTRAR:
     case AJ_TUNNELING:     /* Hardware playback capabilities belong to this device. */
     case AJ_QUADROS_TAXA:  /* the display modes belong to this panel */
+    case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: /* thumbnails made on this device */
     case AJ_HDR_INTERFACE: /* HDR output belongs to this panel. */
     case AJ_HDR_UI:         /* o painel e desta TV */
     case AJ_LEG_SYNC_AUTO: /* escolha local desta TV */
@@ -6605,6 +6677,7 @@ static int soNaTv(int op) {
     case AJ_RETOMADA_MORNA: case AJ_MANTER_PRAZO: case AJ_BUFFER:
     case AJ_INTERFACE_MODO: case AJ_MIC_BUSCA: case AJ_TECLADO_ANDROID:
     case AJ_TUNNELING: case AJ_QUADROS_TAXA: case AJ_HDR_INTERFACE: case AJ_HDR_UI: case AJ_LEG_SYNC_AUTO:
+    case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER:
     case AJ_PLAYER_EXTERNO: case AJ_PLAYER_ANIME: case AJ_VIDRO_QUALIDADE:
     case AJ_DET_SO_CINEMETA: case AJ_BUSCA_CINEMETA:
     case AJ_FONTE_MANUAL: case AJ_FONTE_AUTO: case AJ_FONTE_REPOR: case AJ_FONTE_TEXTO: case AJ_FONTE_PRAZO:
@@ -7155,8 +7228,9 @@ static int foraDestaPlataforma(int op) {
       op == AJ_EXT_AUDIO_MODO || op == AJ_EXT_AUDIO_SERIE || op == AJ_EXT_AUDIO_SEGUIR || op == AJ_EXT_AUDIO_AVISO || op == AJ_EXT_AUDIO_AUTO || op == AJ_EXT_AUDIO_COPIAS || op == AJ_EXT_AUDIO_ORDEM || op == AJ_EXT_AUDIO_BUFOR) return 1;
   // Child of AJ_BUFFER's editor, intentionally not a standalone Settings row.
   if(op==AJ_BUFFER_DADOS || op==AJ_RAM_OVERLAY || op==AJ_RAM_VERDE || uxBufferConexao(op))return 1;
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  // Only the .tpk and LG built with FFmpeg play it (dts/doador_tpk.h; doador_webos.c on LG).
+#ifdef NV_DOADOR
+  // Only the .tpk, LG and Android built with FFmpeg play it (dts/doador_tpk.h;
+  // doador_webos.c on LG, doador_android.c on Android).
   if ((op == AJ_EXT_AUDIO || op == AJ_EXT_AUDIO_CACHE || op == AJ_EXT_AUDIO_PASSO || op == AJ_EXT_AUDIO_GRANDE || op == AJ_EXT_AUDIO_MODO || op == AJ_EXT_AUDIO_SERIE || op == AJ_EXT_AUDIO_SEGUIR || op == AJ_EXT_AUDIO_AVISO || op == AJ_EXT_AUDIO_AUTO || op == AJ_EXT_AUDIO_COPIAS || op == AJ_EXT_AUDIO_ORDEM || op == AJ_EXT_AUDIO_BUFOR) && !doa_disponivel()) return 1;
 #endif
   // Os limites dos provedores sao editados dentro da folha de ordem.
@@ -7223,6 +7297,7 @@ static int foraDestaPlataforma(int op) {
 #endif
 #ifndef NV_ANDROID
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 1;
+  if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 1;
 #endif
 #ifndef NV_TB_QUEIMA
   // TorBox burn-in plays TorBox's HLS on the native players only (tbburn.h).
@@ -7923,7 +7998,7 @@ static int inativa(int op) {
       return !ajustes_cw_ligado();
     case AJ_CW_BLUR_PROX: return !ajustes_cw_ligado() || !ajustes_cw_thumb_episodio();
     case AJ_EXPANDIR_ATRASO: return !ajustes_expandir_poster();
-    case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: return !lig(AJ_SEEKR_LIGADO);
+    case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: return !lig(AJ_SEEKR_LIGADO);
     case AJ_FONTE_GRUPO_SESSOES: return !lig(AJ_FONTE_GRUPO);
     case AJ_LINK_PRAZO: return !lig(AJ_LINK_REUSAR);
     case AJ_FONTE_ICONES: return valor[AJ_FONTE_TEXTO] != 1;
@@ -8435,12 +8510,12 @@ static const char *ajudaOpcaoBase(int op) {
       // .tpk: a Apple toca sem audio (trailerapple.c, varianteMidia), entao o
       // botao Trailer em Automatico prefere o IMDb (trailerfonte_ordem_cheia).
 #if NV_TRAILER_CONTINUA_DETALHE
-      return "De onde vem o trailer da tela do título e do destaque. Automático tenta a Apple TV e, sem ela, o IMDb; no destaque e no botão de trailer o IMDb vem primeiro, porque o da Apple toca sem som nesta TV. Uma fonte escolhida é a única tentada. O YouTube não toca nesta TV.";
+      return "Where the trailer on the title page and in the hero comes from. Automatic tries Apple TV, then IMDb; in the hero and on the Trailer button IMDb comes first, because Apple TV trailers play without sound on this TV, and the Trailer button tries Trailerio last. A chosen source is the only one tried.";
 #else
-      return "De onde vem o trailer da tela do título e do destaque. Automático tenta a Apple TV e, sem ela, o IMDb; no botão de trailer, que toca com som, o IMDb vem primeiro, porque o da Apple toca sem som nesta TV. Uma fonte escolhida é a única tentada. O YouTube não toca nesta TV.";
+      return "Where the trailer on the title page and in the hero comes from. Automatic tries Apple TV, then IMDb; the Trailer button, which plays with sound, tries IMDb first, because Apple TV trailers play without sound on this TV, and Trailerio last. A chosen source is the only one tried.";
 #endif
 #else
-#ifdef NV_WEBOS
+#ifdef NV_TRAILERIO
       return "Where the trailer on the title page and in the hero comes from. Automatic tries Apple TV, then IMDb, then Trailerio; a chosen source is the only one tried.";
 #else
       return "De onde vem o trailer da tela do título e do destaque. Automático tenta a Apple TV e, sem ela, o IMDb; uma fonte escolhida é a única tentada. O YouTube não toca nesta TV.";
@@ -8562,6 +8637,8 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_ESPACO_FILEIRAS: return "O espaço vertical entre uma fileira da Home e a seguinte. Com menos cabem mais fileiras na tela, com mais a Home fica mais arejada.";
     case AJ_ESPACO_TITULOS: return "O espaço horizontal entre os cartazes de uma fileira da Home.";
     case AJ_QUADROS_TAXA: return "Troca a frequência da tela para a do vídeo (24, 25, 50 ou 60 Hz), sem trancos no movimento. Sempre: a tela pode apagar 1 ou 2 segundos ao trocar. Só sem interrupção: só troca quando a TV não apaga. Vale a partir do próximo vídeo.";
+    case AJ_MINI_QUALIDADE: return "Tamanho das miniaturas feitas nesta TV. Automática escolhe pela memória e pela velocidade da TV. Vale a partir do próximo título.";
+    case AJ_MINI_DECODER: return "CPU: o processador decodifica, sem disputar o vídeo. GPU: o decodificador de vídeo, bem mais rápido; se ele não ficar pronto enquanto o título abre, o título usa a CPU. Vale a partir do próximo título.";
     case AJ_TUNNELING: return "Sincronização de áudio e vídeo por hardware. Pode melhorar a reprodução em alguns aparelhos Android TV. Vale a partir do próximo vídeo.";
     case AJ_HDR_INTERFACE: return "HDR experimental para os menus. Branco limitado a 203 nits. Reinicie o app após mudar. Sem suporte, usa SDR.";
     case AJ_AMPLIAR_UI: return "Só vale com a resolução em 1080p ou 720p: o app amplia a interface para a tela (usa mais GPU). Na Automática e na 4K quem amplia é a TV. Reinicie o app depois de mudar.";
@@ -8570,7 +8647,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_AMPLIACAO_NITIDEZ: return "Reforço de contorno do SGSR nítido e do FSR 1. 0 desliga.";
     case AJ_TAM_MIN: return "Na escolha automática, fontes menores que este tamanho ficam para o fim da fila. Se for maior que o tamanho máximo, o mínimo é ignorado. Só vale para arquivos com tamanho conhecido; se só houver fontes fora da faixa, a melhor delas ainda toca.";
 #ifdef NV_ANDROID
-    case AJ_DTS_AC3: return "O som DTS é decodificado no próprio app. Original mantém todos os canais para barra de som e receiver. Estéreo mistura tudo em dois canais para os alto-falantes da TV; vale também para outro som surround decodificado no app e desliga a passagem direta e a reprodução em túnel. Vale a partir do próximo vídeo.";
+    case AJ_DTS_AC3: return "Como o som sai para a TV, a barra de som ou o receiver. Automático passa o formato original quando o aparelho o aceita; senão converte para Dolby Digital 5.1, LPCM ou estéreo. Original passa o som como está, ou com todos os canais. LPCM 24 e 16 bits: som sem perdas, até 7.1, pelo HDMI. Dolby Digital 5.1, Dolby Digital+ 5.1 e 2.0 convertem DTS e TrueHD para aparelhos que não os tocam. Estéreo mistura tudo em dois canais para os alto-falantes da TV. Converter desliga a reprodução em túnel. Vale a partir do próximo vídeo.";
 #elif defined(NV_TPK)
     case AJ_DTS_AC3: return "Esta TV não toca DTS nem TrueHD: o app converte o som na hora. 5.1 (Dolby Digital) mantém o surround para barra de som e receiver; 7.1, Atmos e DTS:X viram 5.1, sem os objetos. Estéreo (Dolby Digital) serve qualquer TV. Desligado: esses vídeos tocam sem som, como antes. Vale a partir do próximo vídeo.";
 #else
@@ -9749,7 +9826,13 @@ static void ffVoltar(void) {
 // EA_ADDONS: the "Addons" row (audioextaddons.h), a list of its own (eaSub)
 // with the add-ons whose versions the audio pages list, per profile.
 #define EA_ADDONS (-1)
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_ANDROID
+// Android: the .tpk's rows without Fetch mode (AJ_EXT_AUDIO_MODO) and Memory
+// ahead (AJ_EXT_AUDIO_BUFOR), converter ideas Media3 has no counterpart for.
+static const int EA_OPS[] = { AJ_EXT_AUDIO, AJ_EXT_AUDIO_SEGUIR, AJ_EXT_AUDIO_AVISO, AJ_EXT_AUDIO_SERIE,
+                              AJ_EXT_AUDIO_CACHE, AJ_EXT_AUDIO_COPIAS, AJ_EXT_AUDIO_ORDEM, EA_ADDONS, AJ_EXT_AUDIO_PASSO, AJ_EXT_AUDIO_GRANDE };
+#else
+#ifdef NV_DOADOR
 // AJ_EXT_AUDIO_AUTO is no longer a row on the .tpk (owner 17/11): the sync is
 // always automatic (the subtitle match, then the audio refine). Its slot stays.
 static const int EA_OPS[] = { AJ_EXT_AUDIO, AJ_EXT_AUDIO_SEGUIR, AJ_EXT_AUDIO_AVISO, AJ_EXT_AUDIO_SERIE, AJ_EXT_AUDIO_MODO,
@@ -9757,6 +9840,7 @@ static const int EA_OPS[] = { AJ_EXT_AUDIO, AJ_EXT_AUDIO_SEGUIR, AJ_EXT_AUDIO_AV
 static const int EA_OPS[] = { AJ_EXT_AUDIO, AJ_EXT_AUDIO_AUTO, AJ_EXT_AUDIO_SEGUIR, AJ_EXT_AUDIO_AVISO, AJ_EXT_AUDIO_SERIE, AJ_EXT_AUDIO_MODO,
 #endif
                               AJ_EXT_AUDIO_CACHE, AJ_EXT_AUDIO_COPIAS, AJ_EXT_AUDIO_ORDEM, EA_ADDONS, AJ_EXT_AUDIO_PASSO, AJ_EXT_AUDIO_BUFOR, AJ_EXT_AUDIO_GRANDE };
+#endif
 #define EA_N ((int)(sizeof EA_OPS / sizeof *EA_OPS))
 static int eaFoco, eaSub, eaAddFoco, eaAddN;
 static AudioExtAddon eaAdd[AUDIOEXT_ADDONS_MAX];
@@ -10931,7 +11015,7 @@ static int nValores(int op) {
   if (op == AJ_PLAYER_EXTERNO) return 3 + ppN();
   if (op == AJ_PLAYER_ANIME) return 4 + ppN();
   if (op == AJ_URL_LISTA) return 1 + urlN;
-#if !defined(__EMSCRIPTEN__) && !defined(NV_WEBOS)
+#if !defined(__EMSCRIPTEN__) && !defined(NV_TRAILERIO)
   // "YouTube" (o 4o valor) so toca no .wgt da Samsung (trailerfonte.c, existe).
   // Aqui ele era escolhivel e deixava a TV sem trailer nenhum: sem trailer no
   // destaque e sem botao Trailer na pagina (#204, log da 1.6.5: "detalhe: sem
