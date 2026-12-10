@@ -362,7 +362,8 @@
   0, /* ordinary native buffering: Standard / one sequential connection */
   0, /* DTS/TrueHD/DV7: Standard (1), Tizen method (owner, 06/11/2026) */
   1, /* Audio from another source: Off by default (owner, 07/11); webOS converter, .tpk donor server */
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#include "doador_plat.h"   /* NV_DOADOR (only #defines: safe inside this initializer) */
+#ifdef NV_DOADOR
   1, /* Versions not in cache: Hide (owner 25/11, beta: they mostly fail to load) */
 #else
   0, /* Versions not in cache: Show dimmed */
@@ -399,4 +400,6 @@
   0, /* burn embedded ASS in with TorBox: On (V_LIGA 0); only acts with plan Pro */
   0, /* original audio with burn-in: Passthrough (V_TB_AUDIO 0) */
   0, // frameRateMatchLocal: Always (V_QUADROS_TAXA 0)
+  0, // miniaturaQualidadeLocal: Automatic (V_MINI_QUALIDADE 0)
+  0, // miniaturaDecoderLocal: CPU (V_MINI_DECODER 0)
 

@@ -16,6 +16,7 @@
 // TV tocando o mesmo arquivo: e o que comprovadamente funciona.
 #ifndef NV_VIDEO_H
 #define NV_VIDEO_H
+#include "doador_plat.h"   // NV_DOADOR (video_audio_numero_memoria)
 
 // Registra no barramento e sobe o laco de eventos. 1 se deu certo.
 // Falhar aqui nao e fatal: o app segue sem video.
@@ -176,9 +177,10 @@ const char *video_cabecalhos(void);
 // transmitindo, e num MP4 ela e trabalho garantidamente perdido — o proprio
 // log dizia "nenhuma faixa lida" toda vez.
 void video_definir_mp4(int ehMp4);
-#ifdef NV_WEBOS
+// A Trailerio source (trailerio.c): no headers, no DV, MP4 or HLS by `hls`.
+// webOS (video.c), Android (video_android.c) and the native .tpk
+// (video_tpk.c, MP4 only: 0 for HLS, so the caller tries the next source).
 int video_tocar_trailerio(const char *url, int hls);
-#endif
 // RECONEXAO quando a rede cai no meio da reproducao (video_reconexao.h). Chamar
 // ANTES de video_tocar, como video_definir_dv; vale so para a proxima fonte
 // (video_tocar consome). Quem nao pede — trailer, canal ao vivo, que tem o
@@ -206,6 +208,9 @@ unsigned video_abertura_geracao(void);
 // seeks the TV refused (EV_BUSCA_FALHOU). Used by player.c to hold the bar on
 // the target instead of the stale position.
 int      video_busca_em_voo(void);
+// The resume seek (player.c): on Tizen 4/5 it is not held for the first frame.
+void     video_tpk_buscar_retomada(double s);
+int      video_tpk_busca_tv(void);   // the TV's own seek still pending (no converter wait)
 unsigned video_busca_falhas(void);
 // The player is being reopened on the same source (the local fix for hidden
 // subtitle tracks, a CDN link renewal, a reconnection) and its track list is
@@ -219,6 +224,14 @@ int      video_tpk_quadro(double *fps, int *hdr);
 // Colour of the playing MKV's video (Colour element): MatrixCoefficients and
 // Range as in the file (0 = not stated), and HDR. 0 = no MKV video track.
 int      video_tpk_cor(int *matriz, int *faixa, int *hdr);
+#endif
+#ifdef NV_WEBOS
+// webOS (video.c, ported 03/12/2026 for the intro auto-skip retry, #21): a seek
+// waiting to be sent, sent without seekDone, or waiting for its own retry; and
+// a counter of seeks the TV refused until video.c gave up (NV_SEEK_MAX). The
+// refusals video.c still retries by itself are not counted.
+int      video_busca_em_voo(void);
+unsigned video_busca_falhas(void);
 #endif
 // Measurements for the libass log (assrender.c, "[ass] 10s tv"): position
 // readings since the last call. n = arrived, fora = dropped (query older than
@@ -433,7 +446,7 @@ typedef struct {
 
 // Identity used by candidates and manual audio memory, separate from selectTrack.
 static inline int video_audio_numero_memoria(const VideoFaixa *f) {
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   // MKV TrackNumber occupies a separate namespace from native player indices.
   if (f->numero < 0 && f->stream_id > 0) return 0x40000000 | f->stream_id;
 #endif

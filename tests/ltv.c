@@ -15,7 +15,7 @@ int dados_gravar(const char *nome, const char *c) { (void)nome; snprintf(disco, 
 static int falhas;
 #define OK(c, m) do { if (c) printf("ok  %s\n", m); else { printf("FALHOU %s\n", m); falhas++; } } while (0)
 
-typedef struct { int n; char nomes[64][80], grupos[64][80], urls[64][200], uas[64][80], ids[64][40]; int chno[64]; } Col;
+typedef struct { int n; char nomes[64][80], grupos[64][80], urls[64][200], uas[64][80], ids[64][40], chaves[64][80]; int chno[64]; } Col;
 static int colher(const LtvM3uCanal *c, void *u) {
   Col *k = u;
   if (k->n >= 64) return 0;
@@ -24,6 +24,7 @@ static int colher(const LtvM3uCanal *c, void *u) {
   snprintf(k->urls[k->n], 200, "%s", c->url);
   snprintf(k->uas[k->n], 80, "%s", c->ua);
   snprintf(k->ids[k->n], 40, "%s", c->tvgId);
+  snprintf(k->chaves[k->n], 80, "%s", c->chaves ? c->chaves : "");
   k->chno[k->n] = c->chno;
   k->n++;
   return 1;
@@ -205,6 +206,23 @@ int main(void) {
     OK(ltv_urls_copiar(v, LTV_URLS_MAX) == 1 && v[0].tipo == LTV_URL_XMLTV, "remover");
     ltv_url_host("https://user:pw@h.exemplo/x?y", h, sizeof h);
     OK(!strcmp(h, "h.exemplo"), "host sem usuario/senha/caminho"); }
+  // --- ClearKey do #KODIPROP (#646): os tres formatos das listas de IPTV
+  { char d[LTV_M3U_CHAVES];
+    ltv_m3u_chaves("34880f56627c11ee8c990242ac120002:c23677c829bb244b79a3dc09ffd88ca0 ", d, sizeof d);
+    OK(!strcmp(d, "34880f56627c11ee8c990242ac120002:c23677c829bb244b79a3dc09ffd88ca0"), "license_key kid:chave");
+    ltv_m3u_chaves("{'aa':'bb'}", d, sizeof d);
+    OK(!strcmp(d, "aa:bb"), "license_key {kid:chave}");
+    ltv_m3u_chaves("{\"keys\":[{\"kid\":\"I1\",\"k\":\"K1\",\"kty\":\"oct\"},{\"kty\":\"oct\",\"k\":\"K2\",\"kid\":\"I2\"}]}", d, sizeof d);
+    OK(!strcmp(d, "I1:K1,I2:K2"), "license_key JWK com dois pares");
+    OK(!ltv_m3u_chaves("https://licenca.exemplo/wv", d, sizeof d) && !d[0], "servidor de licenca nao e chave");
+    LtvM3u p; Col k; memset(&k, 0, sizeof k);
+    ltv_m3u_iniciar(&p, colher, &k);
+    const char *t = "#EXTM3U\n#EXTINF:-1,Cifrado\n#KODIPROP:inputstream.adaptive.license_type=clearkey\n"
+                    "#KODIPROP:inputstream.adaptive.license_key=aa:bb\nhttps://c.exemplo/a.mpd\n"
+                    "#EXTINF:-1,Aberto\nhttps://c.exemplo/b.m3u8\n";
+    ltv_m3u_alimentar(&p, t, strlen(t)); ltv_m3u_fim(&p);
+    OK(k.n == 2 && !strcmp(k.chaves[0], "aa:bb") && !k.chaves[1][0],
+       "a chave fica no canal dela e nao passa para o seguinte"); }
   printf("%s (%d falha(s))\n", falhas ? "FALHOU" : "tudo ok", falhas);
   return falhas ? 1 : 0;
 }

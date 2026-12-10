@@ -1,9 +1,11 @@
 #include "streams.h"
+#include "doador_plat.h"   // NV_DOADOR: hold OK on a source, the series memory
 #if defined(NV_TPK) || defined(NV_WEBOS)
 #include "mkvfix.h"
 #else
 #endif
 #include "mediaurl.h"
+#include "fontecab.h"
 #include "plrui.h"
 #include "ondever.h"
 #include "naovideo.h"
@@ -57,7 +59,7 @@
 #include "rolagemtoque.h"
 #include "player.h"
 #include "audioext.h"
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #include "dts/doador_tpk.h"
 #else
 #endif
@@ -391,7 +393,13 @@ const Stream *stream_fonte_reproducao(const char *url, const char *cabecalhos) {
   if (selected) return selected; // normal selection is unchanged
   if (enabled && !strcmp(enabled, "0")) return NULL;
   if (!url || !url[0] || !contextoGuardado.url[0] || strcmp(url, contextoGuardado.url)) return NULL;
-  if (strcmp(cabecalhos ? cabecalhos : "", contextoGuardado.cabecalhos)) return NULL;
+  if (strcmp(cabecalhos ? cabecalhos : "", contextoGuardado.cabecalhos)) {
+    // The player got the saved headers plus NuvioTV's default User-Agent
+    // (fontecab.h, app.c fonteVODRota): still the same saved source.
+    char comUa[FONTECAB_MAX];
+    fontecab_player(url, contextoGuardado.cabecalhos, 0, comUa, sizeof comUa);
+    if (strcmp(cabecalhos ? cabecalhos : "", comUa)) return NULL;
+  }
   return &contextoGuardado;
 }
 
@@ -476,11 +484,23 @@ int stream_filtro_bloqueou(void) {
 // automatico os escolhe, contra 6/14/9% das fontes com resolucao).
 // Por que a fonte sai do automatico (0 = fica), na ordem em que o teste corre.
 enum { MOT_FICA, MOT_EXCLUIDA, MOT_FILTRO, MOT_FORA_CACHE, MOT_INFORMATIVA, MOT_DECODER, MOT_MORTA, MOT_N };
+// OUT OF CACHE FOR AUTO-PLAY. A link-less torrent the ADDON alone called not
+// cached stays in: with a debrid key it goes to the cache-only resolve, which
+// asks the service and never starts a download (LG log 27/11/2026: AIO marked
+// all 198 not cached and auto-play said "no source works"; NuvioTVSmart asks
+// TorBox instead). Only the debrid's own "no" (foraDebrid) keeps it out. A
+// direct link the addon calls not cached stays out: opening it starts the
+// download.
+static int foraCacheNoAuto(const Stream *s) {
+  if (!s->foraCache) return 0;
+  if (s->url[0] || !s->infoHash[0] || s->foraDebrid) return 1;
+  return !debrid_ativo();
+}
 static int motivoForaDoAuto(int i, const FonteFiltroConfig *filtro) {
   if (automaticaExcluida(i)) return MOT_EXCLUIDA;
   if (i < 0 || i >= n) return MOT_FICA;
   if (!canalFolha && (filtro ? !fontefiltro_permite(filtro, &lista[i].filtro) : !stream_filtro_permite(&lista[i]))) return MOT_FILTRO;
-  if (!lista[i].filtro.naoVod && lista[i].foraCache) return MOT_FORA_CACHE;
+  if (!lista[i].filtro.naoVod && foraCacheNoAuto(&lista[i])) return MOT_FORA_CACHE;
   if (ehInformativa(&lista[i])) return MOT_INFORMATIVA;
   if (excedeDecoder(&lista[i])) return MOT_DECODER;
   if (fontesmortas_idade(&lista[i]) >= 0) return MOT_MORTA;
@@ -724,7 +744,7 @@ void stream_preparar_dica_p2p(const Stream *l, int qtd) {
   for (int i = 0; i < qtd; i++) {
     if (l[i].url[0] || !l[i].infoHash[0]) continue;
     atomic_store(&motorP2pParaDica, p2pmotor_disponivel());
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
     return;
   }
 }
@@ -745,7 +765,7 @@ static int (*filtroAddonAudioext)(const char *chave);
 void stream_audioext_filtro_addon(int (*fn)(const char *chave)) { filtroAddonAudioext = fn; }
 static void audioextSerie(void) {
   AudioExtIdent id;
-#if defined(NV_TPK) || defined(NV_WEBOS)   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
+#ifdef NV_DOADOR   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
   if (!doa_disponivel() || !ajustes_audio_externo() || !alvoLista[0] || strcmp(alvoLista, alvoPedido)) return;
   if (!audioext_serie_procura(alvoPedido, &id)) return;
   int achou = -1, nivel = 0;
@@ -894,7 +914,7 @@ void stream_definir_lista_idade(const Stream *l, int qtd, Uint32 idade) {
   // resposta chega. O carimbo vem de quem pediu, em app.c, e e ele que permite
   // a qualquer consumidor perguntar "esta lista e do episodio que eu quero?".
   snprintf(alvoLista, sizeof alvoLista, "%s", alvoPedido);
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
   audioextSerie();
 #endif
@@ -905,7 +925,7 @@ void stream_invalidar(const char *porque) {
   if (n > 0) {
     printf("[fonte] %d fontes de %s descartadas: %s\n", n,
            alvoLista[0] ? alvoLista : "(sem alvo)", porque ? porque : "");
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   audioextSerie();
 #else
 #endif
@@ -923,6 +943,7 @@ static float *linhaY, focoFixoY;
 // conferencia paralela roda fora do fio da UI.
 static _Atomic int foraCacheFoco = -1;
 static void atualizarProvedores(void);
+static void loteDisparar(void);
 static int aberta, foco, grupo;
 static float rolagem, velRol;
 
@@ -996,12 +1017,14 @@ void stream_lista_acrescentar(const Stream *l, int qtd, int ordemAddon) {
   selosAgendar(total - k, k);
   free(nova);
   printf("[fonte] +%d de %s (lista com %d)\n", k, l[0].provedor, n);
+  // The source sheet is open: the new torrents get their cache answer too.
+  if (aberta && !canalFolha) loteDisparar();
   fflush(stdout);
   if (aberta) atualizarProvedores();
   // A linha em foco muda de lugar quando entra fonte acima dela (os grupos tem
   // altura variavel): guardada aqui e reposta no proximo montar().
   if (focoIdx >= 0) { focoFixo = focoIdx; focoFixoY = linhaAntes < nOrdem ? linhaTopo(linhaAntes) : 0; }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
   audioextSerie();
 #endif
@@ -1019,7 +1042,7 @@ const Stream *stream_item(int i) {
   return i >= 0 && i < n ? &lista[i] : NULL;
 }
 
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
 int stream_lista_tem_addon(const char *k) {
   if (!k || !*k) return 0;
@@ -1049,7 +1072,7 @@ static int alturaMax(void) {
   if (!q || !q[0]) return 0;
   if (!strcmp(q, "4K"))    return 2160;
   if (!strcmp(q, "1080p")) return 1080;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   audioextSerie();
 #else
 #endif
@@ -1065,7 +1088,7 @@ static int cabeNaAltura(const Stream *s) {
   return !teto || !s->altura || s->altura <= teto;
 }
 
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 // 1 when the list on hand has a source from add-on `k` (audioextaddons.c).
 int stream_lista_tem_addon(const char *k) {
   if (!k || !*k) return 0;
@@ -1755,7 +1778,7 @@ static int enderecoDeAviso(const char *u) {
 }
 
 int stream_fonte_disponivel(const Stream *s) {
-  return s && (s->url[0] || s->infoHash[0]) && fonteOferecida(s) && !ehInformativa(s) && !s->foraCache &&
+  return s && (s->url[0] || s->infoHash[0]) && fonteOferecida(s) && !ehInformativa(s) && !foraCacheNoAuto(s) &&
     !enderecoDeAviso(s->url);
 }
 int stream_filme_consultar(const AddonsConsulta *consulta, const char *id,
@@ -1946,7 +1969,7 @@ static int verificarUma(int i, Conferencia *c) {
     pthread_mutex_unlock(&verTrava);
     return 0;
   }
-  if (!fontefiltro_permite(&c->filtro, &lista[i].filtro) || (!lista[i].filtro.naoVod && lista[i].foraCache) || excedeDecoder(&lista[i]) || fontesmortas_idade(&lista[i]) >= 0) {
+  if (!fontefiltro_permite(&c->filtro, &lista[i].filtro) || (!lista[i].filtro.naoVod && foraCacheNoAuto(&lista[i])) || excedeDecoder(&lista[i]) || fontesmortas_idade(&lista[i]) >= 0) {
     pthread_mutex_unlock(&verTrava); return 0;
   }
   snprintf(url, sizeof url, "%s", lista[i].url);
@@ -1974,6 +1997,7 @@ static int verificarUma(int i, Conferencia *c) {
       pthread_mutex_lock(&verTrava);
       if (nv_perfil_sessao_atual(c->sessao) && listaGeracao == c->geracao && i < n && fora) {
         lista[i].foraCache = 1;
+        lista[i].foraDebrid = 1;
         atomic_fetch_add(&folhaRevisao, 1);
         lista[i].cacheNativo = 0;
         // #205: se for a carta em foco na folha, ela muda de lugar no proximo
@@ -2203,12 +2227,13 @@ int stream_marcar_fora_cache_url(const char *url) {
     lista[i].cacheNativo = 0;
     lista[i].cacheNegado = 1;
     lista[i].foraCache = 1;
+    lista[i].foraDebrid = 1;
     achou = 1;
   }
   pthread_mutex_unlock(&verTrava);
   if (achou) {
     atomic_fetch_add(&folhaRevisao, 1);
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
     // The host only: a debrid or AIOStreams path carries the download token
     // or the add-on's config (owner 25/11, beta: no tokens in the log).
     { const char *h = strstr(url, "://");
@@ -2303,6 +2328,7 @@ int stream_resolver_escolhida(int i, unsigned geracao, char *url, unsigned nu,
       lista[i].cacheNativo = 0;
       lista[i].cacheNegado = 1;
       lista[i].foraCache = 1;
+      lista[i].foraDebrid = 1;
       atomic_fetch_add(&folhaRevisao, 1);
       atomic_store(&foraCacheFoco, i);
     }
@@ -2321,7 +2347,8 @@ int stream_resolver_escolhida(int i, unsigned geracao, char *url, unsigned nu,
 static void faixaPontos(const Stream *s, char *dst, size_t tam) {
   static const char *const hdrNome[] = { "SDR", "HDR", "HDR10", "HDR10+", "DV" };
   snprintf(dst, tam, "%dp %s%s%s%s%s", s->altura, hdrNome[nivelHdr(s)], s->mp4 ? " mp4" : "",
-           s->foraCache ? " uncached" : " cache-unconfirmed", ehPlugin(s) ? " plugin" : " addon",
+           cacheConfirmado(s) ? " cached" : s->foraCache ? " uncached" : " cache-unconfirmed",
+           ehPlugin(s) ? " plugin" : " addon",
            !cabeNaAltura(s) ? " over-cap" : foraDaFaixaTamanho(s) == 1 ? " over-size"
            : foraDaFaixaTamanho(s) == 2 ? " under-size" : "");
 }
@@ -2912,6 +2939,120 @@ int stream_falha_aplicar(int indice, unsigned geracao, int servico, const char *
                                    nv_perfil_sessao_ler());
 }
 
+// DEBRID CACHE OF THE LIST (owner 27/11/2026, LG log: AIO marked all 198
+// link-less torrents not cached). The link-less torrents of the list are asked
+// to TorBox and Premiumize in a batch, like NuvioTVSmart: cached ones turn
+// "In cache" and move up (auto-play starts from them), and a hash every active
+// service said no to is out (foraDebrid). Real-Debrid/AllDebrid cannot be asked
+// in a batch: with one of them active a "no" stays unknown, and the cache-only
+// resolve of auto-play answers for them. Runs before the auto-play pick (job
+// thread) and on a thread of its own while the source sheet is open. Each hash
+// is asked once per list, at most `max` per run. BLOCKS; needs a debrid
+// context on the thread.
+#define LOTE_MAX 200
+static _Atomic int loteRodando, loteDeNovo, loteFoco;
+static void cacheLoteConferir(uint64_t sessao, int max, int soAuto) {
+  int ativos = 0, servs[2], ns = 0, m = 0, sim = 0, nao = 0;
+  unsigned ger, t0 = SDL_GetTicks();
+  char (*hs)[48];
+  int *idx;
+  signed char *res;
+  unsigned char *ok, *naoDe;
+  for (int q = 0; q < DEBRID_N; q++) if (debrid_servico_disponivel(q)) ativos |= 1 << q;
+  if (ativos & (1 << DEBRID_TB)) servs[ns++] = DEBRID_TB;
+  if (ativos & (1 << DEBRID_PM)) servs[ns++] = DEBRID_PM;
+  if (!ns) return;
+  if (max > LOTE_MAX) max = LOTE_MAX;
+  hs = malloc(sizeof *hs * LOTE_MAX); idx = malloc(sizeof *idx * LOTE_MAX);
+  res = malloc(LOTE_MAX); ok = calloc(LOTE_MAX, 1); naoDe = calloc(LOTE_MAX, 1);
+  if (!hs || !idx || !res || !ok || !naoDe) goto fim;
+  pthread_mutex_lock(&verTrava);
+  if (!nv_perfil_sessao_atual(sessao)) { pthread_mutex_unlock(&verTrava); goto fim; }
+  ger = listaGeracao;
+  for (int k = 0; k < n && m < max; k++) {
+    int i = ORD(k);
+    Stream *s = &lista[i];
+    // Links (AIO proxying the debrid) and hashes the addon already calls
+    // cached are never asked: no call, no wait, for a setup that works.
+    if (s->url[0] || strlen(s->infoHash) < 32 || s->emCache || s->cacheConsultado || s->cacheNativo ||
+        s->foraDebrid) continue;
+    // For the pick, only what auto-play may play: allowed add-ons (owner
+    // 27/11; "use others" ones still get the cache-only resolve), the
+    // filters, nothing excluded or dead.
+    if (soAuto) {
+      int g = grupoDe(i);
+      if (g < 0 || g >= FR_GRUPO_OUTROS || motivoForaDoAuto(i, NULL) != MOT_FICA) continue;
+    }
+    s->cacheConsultado = 1;
+    snprintf(hs[m], sizeof hs[m], "%s", s->infoHash);
+    idx[m++] = i;
+  }
+  pthread_mutex_unlock(&verTrava);
+  if (!m) goto fim;
+  for (int a = 0; a < ns; a++) {
+    if (debrid_cache_lote(servs[a], (const char (*)[48])hs, m, res, 2500) <= 0) continue;
+    for (int j = 0; j < m; j++) {
+      if (res[j] == 1) ok[j] = 1;
+      else if (res[j] == 0) naoDe[j] |= (unsigned char)(1 << servs[a]);
+    }
+  }
+  pthread_mutex_lock(&verTrava);
+  if (nv_perfil_sessao_atual(sessao) && listaGeracao == ger) {
+    for (int j = 0; j < m; j++) {
+      int i = idx[j];
+      Stream *s;
+      if (i >= n || strcmp(lista[i].infoHash, hs[j])) continue;
+      s = &lista[i];
+      if (ok[j]) {
+        cacheConfirmar(s);
+        s->foraCache = 0;
+        sim++;
+      } else if (naoDe[j] && (int)naoDe[j] == ativos) {
+        s->emCache = 0; s->cacheNativo = 0; s->cacheNegado = 1;
+        s->foraCache = 1; s->foraDebrid = 1;
+        nao++;
+      }
+    }
+    atomic_fetch_add(&folhaRevisao, 1);
+    atomic_store(&loteFoco, 1);
+  }
+  pthread_mutex_unlock(&verTrava);
+  printf("[debrid] list cache check (%s%s%s): %d hash(es), %d cached, %d not cached, %d unknown (%u ms)\n",
+         ativos & (1 << DEBRID_TB) ? "TorBox" : "", ns > 1 ? "+" : "",
+         ativos & (1 << DEBRID_PM) ? "Premiumize" : "", m, sim, nao, m - sim - nao,
+         (unsigned)(SDL_GetTicks() - t0));
+  fflush(stdout);
+fim:
+  free(hs); free(idx); free(res); free(ok); free(naoDe);
+}
+typedef struct { DebridContexto d; uint64_t sessao; } LoteFio;
+static void *loteFio(void *u) {
+  LoteFio *f = u;
+  debrid_contexto_entrar(&f->d);
+  do {
+    atomic_store(&loteDeNovo, 0);
+    cacheLoteConferir(f->sessao, LOTE_MAX, 0);
+  } while (atomic_load(&loteDeNovo));
+  debrid_contexto_sair();
+  free(f);
+  atomic_store(&loteRodando, 0);
+  // A kick that arrived after the last pass looked at loteDeNovo only raised
+  // the flag (loteRodando was still set): run it now instead of losing it.
+  if (atomic_exchange(&loteDeNovo, 0)) loteDisparar();
+  return NULL;
+}
+static void loteDisparar(void) {
+  pthread_t t;
+  LoteFio *f;
+  if (atomic_exchange(&loteRodando, 1)) { atomic_store(&loteDeNovo, 1); return; }
+  f = malloc(sizeof *f);
+  if (!f) { atomic_store(&loteRodando, 0); return; }
+  debrid_contexto_capturar(&f->d);
+  f->sessao = nv_perfil_sessao_ler();
+  if (pthread_create(&t, NULL, loteFio, f) == 0) pthread_detach(t);
+  else { free(f); atomic_store(&loteRodando, 0); }
+}
+
 int stream_primeira_boa_sessao(int tentativas, uint64_t sessao) {
   int fila[VER_MAX], nf, q, tocadas = 0, escolhida, total, pref, livres = 0, kk;
   int motivos[MOT_N] = {0};
@@ -2924,6 +3065,10 @@ int stream_primeira_boa_sessao(int tentativas, uint64_t sessao) {
   fontefalha_filtro(&c.filtro);
   Uint32 tVerif = 0;
   tentativas = fonteauto_tentativas(modo, tentativas);
+  // Cached torrents first: ask TorBox/Premiumize about the link-less ones.
+  // The first 80 auto-play may play, in list order (two calls): that is what
+  // the pick reaches; the open sheet asks about the rest.
+  cacheLoteConferir(sessao, 80, 1);
   pthread_mutex_lock(&verTrava);
   if (!nv_perfil_sessao_atual(sessao)) { pthread_mutex_unlock(&verTrava); return -1; }
   total = n;
@@ -3253,7 +3398,10 @@ static const char *tipoCorpo(const char *c) {
   if (strstr(c, "#EXTM3U")) return "m3u";
   if (strstr(c, "<MPD") || strstr(c, "<mpd")) return "mpd";
   if (strstr(c, "<html") || strstr(c, "<HTML") || strstr(c, "<!DOCTYPE") ||
-      strstr(c, "<!doctype")) return "html";
+      strstr(c, "<!doctype"))
+    // A CDN error page (CNC Verse channel, 03/12/2026: ~6.4 KB of HTML, then
+    // HTTP 502 at the player) says whose server failed. Still only the kind.
+    return strstr(c, "cloudflare") || strstr(c, "Cloudflare") ? "html cloudflare" : "html";
   if (c[0] == '{' || c[0] == '[') return "json";
   return "outro";
 }
@@ -3297,10 +3445,12 @@ static void *fioCanal(void *u) {
     } else if (a->tsContinuo || strstr(corpo, "#EXTINF") || strstr(corpo, "#EXT-X-STREAM-INF")) c->classes[meu] = 1;
     else if (tamanho > CANAL_MORTA_MAX_B) {
       c->classes[meu] = 4;
-      printf("[fonte] %d incerta: %ld B sem segmento (%s); quem decide e o player\n", meu, tamanho, tipoCorpo(corpo));
+      printf("[fonte] %d incerta: %ld B sem segmento (%s, HTTP %d, cabecalhos %d); quem decide e o player\n",
+             meu, tamanho, tipoCorpo(corpo), medida.status, nc);
     } else {
       c->classes[meu] = 2;
-      printf("[fonte] %d morta: playlist com %ld B e nenhum segmento (%s)\n", meu, tamanho, tipoCorpo(corpo));
+      printf("[fonte] %d morta: playlist com %ld B e nenhum segmento (%s, HTTP %d, cabecalhos %d)\n",
+             meu, tamanho, tipoCorpo(corpo), medida.status, nc);
     }
     free(corpo);
   }
@@ -4537,7 +4687,8 @@ static const char *faixaIdiomaDoNome(const char *raw) {
     { "Hindi", "hi" }, { "Hungarian", "hu" }, { "Icelandic", "is" },
     { "Indonesian", "id" }, { "Japanese", "ja" }, { "Korean", "ko" },
     { "Latvian", "lv" }, { "Lithuanian", "lt" }, { "Malay", "ms" },
-    { "Norwegian", "no" }, { "Persian", "fa" }, { "Polish", "pl" },
+    { "Norwegian", "no" }, { "Persian", "fa" }, { "Farsi", "fa" },
+    { "\xd9\x81\xd8\xa7\xd8\xb1\xd8\xb3\xdb\x8c", "fa" }, { "Polish", "pl" },
     { "Romanian", "ro" }, { "Russian", "ru" }, { "Serbian", "sr" },
     { "Slovak", "sk" }, { "Slovenian", "sl" }, { "Swedish", "sv" },
     { "Thai", "th" }, { "Turkish", "tr" }, { "Ukrainian", "uk" },
@@ -4670,7 +4821,7 @@ static float desenharFaixas(const Stream *s, float x, float y, float w, int sel,
   }
   return altura;
 }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
 static int audioDeclaradoEm(const Stream *s, const char *pref) {
   const char *p = s->audioIdiomas;
@@ -4703,7 +4854,7 @@ static int filtroTem(const Stream *s, int cat, const char *nome) {
     if (!strcmp(fontefiltro_opcao(cat, i), nome)) return (s->filtro.valores[cat] & fontefiltro_bit(cat, i)) != 0;
   return 0;
 }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 // LANGUAGES FROM THE LABELS (owner 17/11: "181 versions in 2 languages" for
 // Fight Club, the add-ons' declared lists alone). Flags (regional indicator
 // pairs) in the source's name/description, skipping what is about subtitles:
@@ -4724,6 +4875,42 @@ static const struct { char pais[3], idioma[4]; } AEXT_BAND[] = {
 static void aextJuntar(AudioExtEntrada *e, const char *cod) {
   for (int j = 0; j < e->nIdiomas; j++) if (!strcasecmp(e->idiomas[j], cod) || ling_casa(e->idiomas[j], cod) || ling_casa(cod, e->idiomas[j])) return;
   if (e->nIdiomas < AUDIOEXT_IDIOMAS) snprintf(e->idiomas[e->nIdiomas++], sizeof e->idiomas[0], "%.7s", cod);
+}
+/* Persian written out in a label ("Persian", "Farsi", "فارسی", "پارسی"): the
+ * Persian add-ons say it in words, with no flag and no declared list (owner
+ * 03/12, CopyStream). A line about subtitles ("Farsi Sub", "زیرنویس فارسی")
+ * is left out, as for the flags; the add-on's own name is blanked first.
+ * Only Persian: the other languages come from
+ * the filter and the flags above. */
+static int aextPalavraAscii(const char *l, const char *w) {
+  size_t n = strlen(w);
+  for (const char *p = l; (p = strstr(p, w)); p++)
+    if ((p == l || !isalnum((unsigned char)p[-1])) && !isalnum((unsigned char)p[n])) return 1;
+  return 0;
+}
+static void aextPersa(const char *t, const char *addon, AudioExtEntrada *e) {
+  const char *p = t;
+  char ad[96];
+  if (!t) return;
+  // The add-on's own name ("Persian Streams") says nothing of a file's audio.
+  snprintf(ad, sizeof ad, "%s", addon ? addon : "");
+  for (char *c = ad; *c; c++) *c = (char)tolower((unsigned char)*c);
+  while (*p) {
+    const char *fim = strchr(p, '\n');
+    size_t n = fim ? (size_t)(fim - p) : strlen(p);
+    char l[512];
+    snprintf(l, sizeof l, "%.*s", (int)(n < sizeof l ? n : sizeof l - 1), p);
+    for (char *c = l; *c; c++) *c = (char)tolower((unsigned char)*c);
+    if (ad[0]) for (char *q = l; (q = strstr(q, ad)); ) memset(q, ' ', strlen(ad));
+    if (!strstr(l, "sub") && !strstr(l, "legend") && !strstr(l, "\xd8\xb2\xdb\x8c\xd8\xb1\xd9\x86\xd9\x88\xdb\x8c\xd8\xb3") &&
+        (aextPalavraAscii(l, "persian") || aextPalavraAscii(l, "farsi") ||
+         strstr(l, "\xd9\x81\xd8\xa7\xd8\xb1\xd8\xb3\xdb\x8c") || strstr(l, "\xd9\xbe\xd8\xa7\xd8\xb1\xd8\xb3\xdb\x8c"))) {
+      aextJuntar(e, "fa");
+      return;
+    }
+    if (!fim) break;
+    p = fim + 1;
+  }
 }
 static void aextBandeiras(const char *t, AudioExtEntrada *e) {
   const unsigned char *p = (const unsigned char *)t;
@@ -4773,14 +4960,14 @@ static int grupoBenTheMen(const Stream *s) {
     if (strstr(t, "benthemen")) return 1;
 #endif
   }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
   return 0;
 #endif
 }
 void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
   const char *lista, *p, *fim;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
   int semBengali;
 #endif
@@ -4799,7 +4986,7 @@ void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
       if (ln > le && !strcasecmp(nome + ln - le, fora[k])) e->hls = 1;
     } }
   e->naoVideo = s->naoVideo;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   // The declared list first; the labels' hints are added below.
   lista = s->audioIdiomas;
   limite = sizeof s->audioIdiomas;
@@ -4821,14 +5008,14 @@ void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
     cod = len <= 3 && faixaIdiomaEtiqueta(raw, codigo, sizeof codigo) ? codigo : NULL;
     if (!cod) cod = faixaIdiomaDoNome(raw);
     if (!cod && faixaIdiomaEtiqueta(raw, codigo, sizeof codigo)) cod = codigo;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
     if (cod && semBengali && (!strcasecmp(cod, "ben") || !strcasecmp(cod, "bn"))) cod = NULL;
 #endif
     if (cod && faixaIdiomaInformado(raw, len) && strcasecmp(cod, "mul")) {
       int dup = 0;
       for (int j = 0; j < e->nIdiomas; j++) if (!strcasecmp(e->idiomas[j], cod)) dup = 1;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
       if (!dup) snprintf(e->idiomas[e->nIdiomas++], sizeof e->idiomas[0], "%.7s", cod);
 #else
       if (!dup) snprintf(e->idiomas[e->nIdiomas++], sizeof e->idiomas[0], "%s", cod);
@@ -4836,7 +5023,7 @@ void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
     }
     p = f ? f + 1 : fim;
   }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   // The labels' languages too: the source list's language filter (names,
   // codes, flags it already reads) and every flag outside the subtitles.
   { static const struct { const char *opc, *cod; } LF[] = {
@@ -4845,7 +5032,9 @@ void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
       { "Japonês", "ja" }, { "Coreano", "ko" }, { "Chinês", "zh" } };
     for (size_t i = 0; i < sizeof LF / sizeof *LF; i++) if (filtroTem(s, FONTEFILTRO_LINGUAS, LF[i].opc)) aextJuntar(e, LF[i].cod);
     aextBandeiras(s->rotulo, e);
-    aextBandeiras(s->descricao, e); }
+    aextBandeiras(s->descricao, e);
+    aextPersa(s->rotulo, s->provedor, e);
+    aextPersa(s->descricao, s->provedor, e); }
   // Its audio can be read on its own (MP4/MOV: the sample tables point at
   // the audio, no picture bytes): first in its language (owner 17/11).
   { const char *nome = s->arquivo[0] ? s->arquivo : s->url;
@@ -4867,7 +5056,7 @@ void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
   if (filtroTem(s, FONTEFILTRO_AUDIO, "DD+")) e->codec = AEXT_DDP;
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "DD")) e->codec = AEXT_DD;
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "AAC")) e->codec = AEXT_AAC;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "FLAC")) e->codec = AEXT_FLAC;
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "OPUS")) e->codec = AEXT_OPUS;
 #else
@@ -4876,7 +5065,7 @@ void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "DTS:X") || filtroTem(s, FONTEFILTRO_AUDIO, "DTS-HD MA") ||
            filtroTem(s, FONTEFILTRO_AUDIO, "DTS-HD") || filtroTem(s, FONTEFILTRO_AUDIO, "DTS-ES") ||
            filtroTem(s, FONTEFILTRO_AUDIO, "DTS")) e->codec = AEXT_DTS;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "OPUS") || filtroTem(s, FONTEFILTRO_AUDIO, "FLAC")) e->codec = AEXT_OUTRO;
 #endif
@@ -4948,7 +5137,7 @@ void stream_audioext_versao(const Stream *s, char *out, unsigned tam) {
     size_t n = strlen(out);
     if (ed && n + 4 < tam) snprintf(out + n, tam - n, "%s%s", n ? " \xc2\xb7 " : "", ed); }
 }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 static int audioDeclaradoEm(const Stream *s, const char *pref) {
   const char *p = s->audioIdiomas;
   const char *fim = p + strnlen(p, sizeof s->audioIdiomas);
@@ -5291,7 +5480,7 @@ static int temMarca(int i, int automatica) {
   (void)automatica;
   // StreamFit (F03): a measured-heavy source carries its reason on the mark line.
   return i >= 0 && (i == atual || i == preferida || (i == melhorFolha && nFiltrados() > 1) ||
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
                     audioext_marcada(lista[i].url) ||
 #else
                     audioext_marcada_nome(lista[i].url, lista[i].rotulo) ||
@@ -5664,6 +5853,8 @@ void stream_folha_abrir(void) {
   recarregarFonteContexto = canalFolha ? 0 : player_recarregar_contexto();
   // Segurar OK numa fonte le a lista da conta TorBox: ela ja sai agora.
   if (!canalFolha) partes_aquecer();
+  // In cache / Not cached from the debrid itself for the link-less torrents.
+  if (!canalFolha) loteDisparar();
   folhaGeometria();
   atualizarProvedores();
   ondever_apps_atualizar();
@@ -6034,7 +6225,7 @@ static int fmIndice = -1;   // the source the menu is for
 // "Choose audio track…": the version's header is read on a thread
 // (audioext_sondar); its tracks become the menu's rows.
 static int fmModoFaixas, fmSondaN = -2;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 static unsigned fmSondaGer;
 static AudioExtFaixa fmFaixas[AUDIOEXT_FAIXAS_MAX];
 static char fmRotFaixa[AUDIOEXT_FAIXAS_MAX][120];
@@ -6042,7 +6233,7 @@ static float fmAnim;
 static char fmUrl[NV_MEDIA_URL_MAX];   // the source by its link: the list can grow while the menu is open
 
 static int fonteAceitaAudio(int i) {
-#if defined(NV_TPK) || defined(NV_WEBOS)   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
+#ifdef NV_DOADOR   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
   AudioExtEntrada e;
   if (!doa_disponivel() || !ajustes_audio_externo() || canalFolha || i < 0 || i >= n) return 0;
   // Playing a file the donor server cannot open (not MKV/MP4): no audio rows.
@@ -6075,7 +6266,7 @@ static int fonteAceitaAudio(int i) {
 #endif
 }
 static int fonteSegurarAceita(int i) { return linhaAceitaPartes(i) || fonteAceitaAudio(i); }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 // The source the player is showing right now: its own audio is already what
 // plays, so it is never offered "as audio" (owner's log 8, 17/11: a pick in the
 // then invisible menu marked the playing source as its own audio source).
@@ -6101,7 +6292,7 @@ static void fonteMarcarAudio(int i) {
     if (player_aberto()) player_toast(i18n("This source can't be used as audio."), 2600);
     return;
   }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   if (fonteTocando(i) && !audioext_marcada(s->url)) {
     printf("[ext-audio] hold menu: source #%d is the one playing, not marked as audio\n", i); fflush(stdout);
     player_toast(i18n("This source is already playing."), 2600);
@@ -6128,7 +6319,7 @@ static void fonteMarcarAudio(int i) {
     memset(&id, 0, sizeof id);
     snprintf(id.grupo, sizeof id.grupo, "%s", s->bingeGroup);
     snprintf(id.addon, sizeof id.addon, "%s", s->provedor);
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
     audioext_nome_versao(s->rotulo, id.nome, sizeof id.nome);
 #endif
@@ -6146,7 +6337,7 @@ static void fonteMarcarAudio(int i) {
 static void fonteMenuAbrir(int i) {
   fmAberto = 1; fmFoco = 0; fmN = 0; fmAnim = 0;
   snprintf(fmUrl, sizeof fmUrl, "%s", lista[i].url);
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   fmMarcada = audioext_marcada(lista[i].url);
 #else
   fmMarcada = audioext_marcada_nome(lista[i].url, lista[i].rotulo);
@@ -6154,7 +6345,7 @@ static void fonteMenuAbrir(int i) {
   fmIndice = i;
   faixas_idioma_principal_atualizar();
   fmModoFaixas = 0; fmSondaN = -2;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   // Owner 17/11: "Files in source" on top, the audio rows under it. The
   // source already playing gets no audio rows (only "Stop using as audio"
   // if it somehow carries the mark).
@@ -6163,7 +6354,7 @@ static void fonteMenuAbrir(int i) {
   if (audioext_sonda_disponivel()) fmAcoes[fmN++] = FM_FAIXAS;
 #endif
   if (linhaAceitaPartes(i)) fmAcoes[fmN++] = FM_ARQUIVOS;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   { int tocando = fonteTocando(i);
     if (!tocando || fmMarcada) fmAcoes[fmN++] = FM_AUDIO;
     if (!tocando && audioext_sonda_disponivel()) fmAcoes[fmN++] = FM_FAIXAS;
@@ -6178,7 +6369,7 @@ static void fonteMenuAbrir(int i) {
 }
 // The hold crossed its threshold on source `i`.
 static void fonteSegurou(int i) {
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   // The source playing has no audio rows: straight to its files (as before).
   int audio = fonteAceitaAudio(i) && (!fonteTocando(i) || audioext_marcada(lista[i].url));
   if (audio) fonteMenuAbrir(i);
@@ -6186,7 +6377,7 @@ static void fonteSegurou(int i) {
   if (fonteAceitaAudio(i)) fonteMenuAbrir(i);
 #endif
   else if (linhaAceitaPartes(i)) partesAbrirPainel(i);
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   printf("[ext-audio] hold OK on source #%d: %s\n", i, audio ? "source menu" : linhaAceitaPartes(i) ? "files in source" : "nothing to open");
   fflush(stdout);
 #else
@@ -6208,7 +6399,7 @@ static void fmMontarFaixas(void) {
   for (int k = 0; k < fmSondaN && k < AUDIOEXT_FAIXAS_MAX; k++) {
     const AudioExtFaixa *f = &fmFaixas[k];
     const char *lg = f->idioma[0] ? i18n(ling_nome(f->idioma)) : i18n("Faixa");
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
     char ch[16] = "";
 #else
     char ch[8] = "";
@@ -6235,7 +6426,7 @@ static int fmLinhas(void) {
 static void fonteMarcarFaixa(int i, const AudioExtFaixa *f) {
   const Stream *s = &lista[i];
   if (!fonteAceitaAudio(i)) return;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   if (fonteTocando(i)) {
     printf("[ext-audio] hold menu: source #%d is the one playing, track not marked\n", i); fflush(stdout);
     player_toast(i18n("This source is already playing."), 2600);
@@ -6251,7 +6442,7 @@ static void fonteMarcarFaixa(int i, const AudioExtFaixa *f) {
     memset(&id, 0, sizeof id);
     snprintf(id.grupo, sizeof id.grupo, "%s", s->bingeGroup);
     snprintf(id.addon, sizeof id.addon, "%s", s->provedor);
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
     audioext_nome_versao(s->rotulo, id.nome, sizeof id.nome);
 #endif
@@ -6260,7 +6451,9 @@ static void fonteMarcarFaixa(int i, const AudioExtFaixa *f) {
     audioext_lembrar_serie(&id);
     audioext_lembrar_faixa_serie(f); }   // and this very track, for the next episodes
   if (player_aberto() && audioext_pedido(video_url_atual())) {
-    audioext_escolher(s->url, s->cabecalhos, s->rotulo, "");
+    // The picked track's language, as the file has it (owner 03/12: "lang="
+    // stayed empty for a Persian track).
+    audioext_escolher(s->url, s->cabecalhos, s->rotulo, f->idioma);
     audioext_definir_faixa(f->stream);
     player_toast(i18n("Loading the audio of the other version…"), 2500);
     aberta = 0;
@@ -6277,7 +6470,7 @@ static void fonteMenuEscolher(void) {
     return;
   }
   int acao = fmFoco >= 0 && fmFoco < fmN ? fmAcoes[fmFoco] : -1;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   printf("[ext-audio] hold menu: row %d (%s) on source #%d\n", fmFoco,
          acao == FM_ARQUIVOS ? "files" : acao == FM_FAIXAS ? "choose track" : acao == FM_AUDIO ? (fmMarcada ? "stop as audio" : "use as audio") : "-", i);
   fflush(stdout);
@@ -6301,7 +6494,7 @@ static const char *fonteMenuRotulo(int r, const char **icone) {
     return fmRotFaixa[r];
   }
   if (fmAcoes[r] == FM_FAIXAS) { *icone = "aj_list-video"; return "Choose audio track…"; }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   if (fmAcoes[r] == FM_ARQUIVOS) { *icone = "aj_folders"; return "Files in source"; }
 #else
   if (fmAcoes[r] == FM_ARQUIVOS) { *icone = "aj_folders"; return "Files of this version"; }
@@ -6336,8 +6529,8 @@ static int fonteMenuEvento(const SDL_Event *e) {
   if (k == SDLK_UP && fmFoco > 0) fmFoco--;
   else if (k == SDLK_DOWN && fmFoco < fmLinhas() - 1) fmFoco++;
   else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) fonteMenuEscolher();
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#if defined(NV_TPK) || defined(NV_WEBOS)   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
+#ifdef NV_DOADOR
+#ifdef NV_DOADOR   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
   else if (!fmModoFaixas && ((int)e->key.keysym.scancode == NV_SCANCODE_BLUE || k == SDLK_F4)) {
     for (int r = 0; r < fmN; r++) if (fmAcoes[r] == FM_AUDIO) { fmFoco = r; fonteMenuEscolher(); break; }
   }
@@ -6402,13 +6595,13 @@ void stream_folha_evento(const SDL_Event *e) {
   if(!aberta || e->type!=SDL_KEYDOWN) return;
   SDL_Keycode k=e->key.keysym.sym;
   if (recarregarFonteConfirmacao && k != recarregarFonteConfirmacao)
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
     recarregarFonteConfirmacao = 0;
   if(k==SDLK_ESCAPE || k==SDLK_AC_BACK || k==SDLK_BACKSPACE || k==SDLK_DELETE) {aberta=0;return;}
   if(k==SDLK_r) {recarregar=1;return;}
   // Test build: BLUE (or F4) = "Use as audio" of the hold-OK menu on the
   // source in focus (fonteMarcarAudio). Only the webOS converter plays it.
-#if defined(NV_TPK) || defined(NV_WEBOS)   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
+#ifdef NV_DOADOR   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
   if(grupo==1 && !canalFolha && !e->key.repeat && doa_disponivel() && ajustes_audio_externo() &&
      ((int)e->key.keysym.scancode==NV_SCANCODE_BLUE || k==SDLK_F4)) {
     int i=filtrado(foco);
@@ -6592,6 +6785,12 @@ void stream_folha_atualizar(float dt, Uint32 agora) {
   // foco pelo indice ANTES do montar, com o Y da linha como ela esta agora —
   // depois do montar o focoFixo e reposto na linha nova (o mesmo padrao de
   // stream_lista_acrescentar).
+  // The list cache check moved rows: the focused card stays where it is.
+  if (atomic_exchange(&loteFoco, 0) && aberta && grupo == 1 && foco >= 0 && foco < nOrdem &&
+      filtrado(foco) >= 0) {
+    focoFixo = filtrado(foco);
+    focoFixoY = linhaTopo(foco);
+  }
   { int fl = atomic_exchange(&foraCacheFoco, -1);
     if (fl >= 0 && aberta && grupo == 1 && filtrado(foco) == fl) {
       focoFixo = fl;
@@ -7735,7 +7934,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
         mx += caixaAlta(dica,135,130,125,mx,cy,anim)+18;
       }
       if(s->foraCache && !cacheConfirmado(s)) mx += caixaAlta("Fora do cache",185,179,171,mx,cy,anim)+18;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
       if(audioext_marcada(s->url)){
 #else
       if(audioext_marcada_nome(s->url, s->rotulo)){
@@ -7942,7 +8141,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
     // Com servicos de streaming na lista, a frase vem DEPOIS deles.
     txt_bloco(TXT_PG_FIM,s,196,199,204,tx,FOLHA_TOPO+20,rw-52,28,anim,3);
   }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   // The hold-OK source menu over the list. It sat inside the empty-list block
   // above, so with sources listed it was open (taking every key) but never
   // drawn: "shows nothing, frozen, Back exits" (owner's log 8, 17/11).
@@ -7961,7 +8160,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
     desenhaPartes(x,w,ptr && ptAberto,agora);
     if (ilha) gfx_recorte(ilhaR.x,ilhaR.y,ilhaR.w,ilhaR.h);
   }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 #else
   if (fmAnim > .01f) desenhaFonteMenu(x,w,lx+rw,ptr && fmAberto);
 #endif

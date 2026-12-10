@@ -45,6 +45,7 @@
 #endif
 #include <unistd.h>   // dup2 (o stderr no mesmo descritor do log)
 #include "gfx.h"
+#include "coreguarda.h"
 #include "fundo.h"
 #include "gpunivel.h"
 #include "fpscena.h"
@@ -107,6 +108,8 @@
 #include "descoberta.h"
 #include "trakt.h"
 #include "player.h"
+#include "assperf.h"
+#include "telalead.h"
 #include "retomamorna.h"
 #include "ilha.h"
 #include "resolucao.h"
@@ -971,6 +974,9 @@ static EM_BOOL cicloWgt(int tipo, const EmscriptenVisibilityChangeEvent *e, void
 #endif
 
 int main(int argc, char **argv) {
+  // Antes de qualquer fio: nenhum arquivo core.<pid> do tamanho do processo
+  // na pasta do app (LG C1, ~400 MB por queda). Ver coreguarda.h.
+  coreguarda_bloquear();
   // NUMERO COM PONTO, SEMPRE. O host .NET do .tpk poe o processo no locale do
   // idioma da TV, e em alemao/portugues/russo o printf("%.2f") sai "0,50" e o
   // strtod para na virgula. Os registros 9866-9920 (Tizen 9, "FPS=51,2")
@@ -1188,6 +1194,9 @@ int main(int argc, char **argv) {
   printf("[leve] build de diagnostico: pool de fios 12, sem canal de avisos, sem recomendacoes, sem sync periodico, sem GIF de foco\n");
 #endif
   avisos_iniciar();   // le a marca da sessao anterior e grava a desta
+#ifdef NV_WEBOS
+  coreguarda_limpar();   // apaga core.* de sessoes anteriores (LG)
+#endif
   // E OS AJUSTES LOGO ATRAS, pelo mesmo motivo: ajustes_4k() le `valor[]`, que
   // so sai do padrao depois desta chamada. Sem ela a opcao existia na tela,
   // gravava no arquivo e nao fazia efeito nenhum — o pior tipo de ajuste.
@@ -1861,6 +1870,11 @@ int main(int argc, char **argv) {
   int    txtNQuadro = 0, piorTxtN = 0;
   int quadros = 0, janks = 0; double pior = 0;
   int playerUiPrevious = 0;
+  int quadrosPulados = 0;   // player_skip_present (Android)
+#ifdef NV_ANDROID
+  int ultimoNu = 0;
+  unsigned ultimoFuro = 0;
+#endif
 #ifndef NV_SEM_WEBOS
   int sourceLoadingVsyncFailed = 0;
 #endif
@@ -2037,7 +2051,7 @@ int main(int argc, char **argv) {
         fflush(stdout);
       }
       player_ciclo_evento(e.type);
-      if (e.type == SDL_APP_DIDENTERFOREGROUND) { atualizacao_retomou(); quadroc_suspendeu(&quadroRel); }
+      if (e.type == SDL_APP_DIDENTERFOREGROUND) { atualizacao_retomou(); quadroc_suspendeu(&quadroRel); telalead_esquecer(); }
 #ifdef NV_WEBOS
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND)
         player_webos_janela(1, "app to background");
@@ -2407,6 +2421,19 @@ int main(int argc, char **argv) {
     }
     if (!nvPrimeiroQuadroFeito) arranque_etapa("primeiro SwapWindow");
     NV_PASSO("swap");
+#ifdef NV_ANDROID
+    if (player_skip_present(player_aberto(), playerUi, ultimoNu, gfx_furo_assin, ultimoFuro)) {
+      quadrosPulados++;
+      swapInt.ult = 0.0;   // the next swap after a skipped run is not an interval
+      SDL_Delay(16);
+    } else
+#endif
+    {
+#if defined(NV_ANDROID) && ASS_NOVO
+    /* Screen look-ahead (telalead.h): while a video plays with Frame sync on,
+     * remember this frame so Android can say when it was really shown. */
+    if (player_aberto() && player_com_video() && assperf_get(AP_QUADRO)) telalead_antes_troca();
+#endif
     SDL_GL_SwapWindow(win);
 #ifndef __EMSCRIPTEN__
     { unsigned wait = player_frame_wait(playerClockUi, SDL_GetTicks() - frameStarted);
@@ -2415,6 +2442,11 @@ int main(int argc, char **argv) {
     (void)frameStarted;
 #endif
     swapint_marca(&swapInt, (double)SDL_GetPerformanceCounter() * 1000.0 / perFreq);
+#ifdef NV_ANDROID
+    ultimoNu = player_aberto() && !playerUi;
+    ultimoFuro = gfx_furo_assin;
+#endif
+    }
 #ifdef NV_ANDROID
     android_quadro();   // todo quadro apresentado, de qualquer tela (vigia #266)
 #endif
@@ -2495,8 +2527,10 @@ int main(int argc, char **argv) {
           setlocale(LC_NUMERIC, "C");
         } }
       { double sMed, sPior; int sN = swapint_colher(&swapInt, &sMed, &sPior);
-        if (sN > 0) printf("[swap] periodo=%.2fms med=%.2fms pior=%.1fms n=%d limite-jank=%.1fms\n",
-                           swapint_periodo(&swapInt), sMed, sPior, sN, swapint_limite_jank(&swapInt)); }
+        if (sN > 0) printf("[swap] periodo=%.2fms med=%.2fms pior=%.1fms n=%d limite-jank=%.1fms pulados=%d\n",
+                           swapint_periodo(&swapInt), sMed, sPior, sN, swapint_limite_jank(&swapInt), quadrosPulados);
+        else if (quadrosPulados) printf("[swap] n=0 pulados=%d (video sem nada por cima)\n", quadrosPulados);
+        quadrosPulados = 0; }
       printf("FPS=%.1f pior=%.1fms janks=%d | pior-quadro: texto %.1fms em %d linhas"
              " | gpu-cache=%d %.1fMB tela=%d/%.1fMB fila-tex=%d tex-despejos=%d(q=%d) disco-direto=%d neg-arte=%d"
              " | despejos=%d | cache-arte=%ld/%ldB hit=%ld miss=%ld grav=%ld err=%ld essenciais=%ld/%ld"
@@ -2766,6 +2800,11 @@ int main(int argc, char **argv) {
 #ifdef NV_SINAL_TERMINAR
   if (sinalTerminou) alarm(NV_SAIDA_FOLGA_S);   // saida normal em curso: mais folga que os 4 s do laco
 #endif
+#ifdef NV_WEBOS
+  // Os fios de sync da conta param e sao esperados aqui, antes da desmontagem:
+  // nenhum pedido da libcurl pode sobreviver ao fim do processo.
+  sync_encerrar();
+#endif
   if (perftv_enabled) {
     char line[320];
     if (perftv_flush(&perfTv, line, sizeof line)) { puts(line); fflush(stdout); }
@@ -2812,6 +2851,12 @@ int main(int argc, char **argv) {
   // sessao viva, os avisos vistos) ainda esta so no MEMFS. dados.c descarrega
   // para o IndexedDB e fecha no callback.
   dados_descarregar_e_sair();
+#endif
+#ifdef NV_WEBOS
+  // Tudo ja foi gravado acima. Sem atexit nem destrutores de biblioteca: o
+  // OpenSSL liberava dados que um fio de rede destacado ainda usava (SIGSEGV
+  // em libcrypto depois do return do main, core.* de 350-400 MB na C1).
+  coreguarda_sair();
 #endif
   return 0;
 }
