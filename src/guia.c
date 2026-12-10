@@ -938,7 +938,7 @@ static void ocultosGarantir(void) {
 // LegaSync trocou guia-addons-p<N>.txt ou ltv-epgmapa-p<N>.txt: rele no
 // proximo uso (mapaPerfil vem abaixo; ver guia_reler_escolhas).
 static void mapaEsquecer(void);
-void guia_reler_escolhas(void) { ocultosPerfil = -1; mapaEsquecer(); }
+void guia_reler_escolhas(void) { ocultosPerfil = -1; fltPerfil = -1; mapaEsquecer(); }
 
 static int baseOculta(const char *base) {
   ocultosGarantir();
