@@ -2766,6 +2766,44 @@ static size_t receberFluxo(void *dados, size_t tam, size_t qtd, void *u) {
   if (bytes && !f->cb((const char *)dados, bytes, f->u)) { f->cortou = 1; return 0; }
   return bytes;
 }
+#ifdef NV_ANDROID
+// RESERVA DO FLUXO PELO ANDROID (#646). A lista M3U e o XMLTV vinham so pela
+// libcurl: na TV em que ela nao sobe ou cai no transporte (TCL P635), os
+// addons chegavam por viaAndroid e a M3U nao aparecia. Aqui o corpo vem
+// inteiro pelo HttpURLConnection e e entregue ao `cb` em pedacos de 64 KB,
+// como no .wgt. A memoria e a do Java (largeHeap); estouro vira falha, nao
+// queda (httpPedir pega Throwable).
+static int fluxoViaAndroid(const char *url, int segundos, const char *const *cab,
+                           int (*cb)(const char *, size_t, void *), void *u,
+                           long long maxBytes, int *status, long long *bytes,
+                           const char *porque) {
+  long tam = 0, i;
+  int st = 0;
+  char *b;
+  if (redeCancelouLocal || (redeCancelLocal && *redeCancelLocal)) return 0;
+  b = viaAndroid("GET", url, segundos, cab, NULL, &st, &tam, NULL, porque);
+  // O HttpURLConnection nao segue redirecionamento de http para https (o
+  // m3u4u manda o http:// para o Dropbox em https). Tenta o https:// uma vez.
+  if (b && st >= 300 && st < 400 && !strncmp(url, "http://", 7)) {
+    size_t k = strlen(url) + 2;
+    char *seguro = (char *)malloc(k);
+    free(b); b = NULL; st = 0; tam = 0;
+    if (seguro) {
+      snprintf(seguro, k, "https://%s", url + 7);
+      b = viaAndroid("GET", seguro, segundos, cab, NULL, &st, &tam, NULL, porque);
+      free(seguro);
+    }
+  }
+  if (status) *status = st;
+  if (!b) return 0;
+  if (st < 200 || st >= 300 || tam < 0 || (maxBytes > 0 && tam > maxBytes)) { free(b); return 0; }
+  if (bytes) *bytes = tam;
+  for (i = 0; i < tam; i += 65536)
+    if (!cb(b + i, (size_t)(tam - i < 65536 ? tam - i : 65536), u)) break;  // cb cortou de proposito
+  free(b);
+  return 1;
+}
+#endif
 int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab,
                       int (*cb)(const char *dados, size_t n, void *u), void *u,
                       long long maxBytes, int *status, long long *bytes) {
@@ -2777,7 +2815,14 @@ int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab,
   int r;
   if (status) *status = 0;
   if (bytes) *bytes = 0;
-  if (!url || !*url || !cb || !abrir()) return 0;
+  if (!url || !*url || !cb) return 0;
+#ifdef NV_ANDROID
+  // libcurl fora, ou ja marcada como ruim nesta sessao: direto pelo Android.
+  if (__atomic_load_n(&curlRuim, __ATOMIC_ACQUIRE) || !abrir())
+    return fluxoViaAndroid(url, segundos, cab, cb, u, maxBytes, status, bytes, "libcurl fora");
+#else
+  if (!abrir()) return 0;
+#endif
   memset(&f, 0, sizeof f);
   f.cb = cb; f.u = u; f.max = maxBytes;
   c = pegarHandle(url);
@@ -2810,6 +2855,13 @@ int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab,
     printf("[rede] fluxo: curl %d, HTTP %ld, %lld bytes em %s%s\n", r, http, f.n,
            rede_url_publica(url, seg, sizeof seg), f.limitou ? " (teto)" : "");
     fflush(stdout);
+#ifdef NV_ANDROID
+    // Falha de TRANSPORTE antes do primeiro byte: o `cb` ainda nao viu nada,
+    // entao o Android pode entregar o corpo inteiro sem repetir linha.
+    if (!f.n && !f.cortou && !f.limitou &&
+        (r == 5 || r == 6 || r == 7 || r == 28 || r == 35 || r == 52 || r == 55 || r == 56))
+      return fluxoViaAndroid(url, segundos, cab, cb, u, maxBytes, status, bytes, "curl falhou");
+#endif
     return 0;
   }
   return 1;
