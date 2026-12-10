@@ -29,6 +29,7 @@ int legacytube_ler_itens(const char *json, LtItem *out, int max, char *erro, siz
     it->duracao = (long)js_num(p, f, "duracao", 0);
     it->vivo = js_num(p, f, "vivo", 0) > 0;           // 0/1 (o Kotlin nao manda booleano)
     it->quando = (long long)js_num(p, f, "quando", 0);
+    it->views = (long long)js_num(p, f, "views", 0);
     if (it->id[0] && it->titulo[0]) n++;
   }
   return n;

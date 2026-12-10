@@ -91,7 +91,9 @@ object LegacyTube {
 
     // acao: "buscar" / "buscarMusica" (arg = consulta), "inicio" / "inicioMusica",
     // "resolver" / "resolverMusica" (arg = "id|altura maxima"), "feed" (arg =
-    // URLs de canal, uma por linha), "canal" (arg = URL do canal).
+    // URLs de canal, uma por linha), "canal" (arg = URL do canal), "kiosk" (arg =
+    // id do kiosk: live, trending_music, trending_gaming,
+    // trending_podcasts_episodes, trending_movies_and_shows).
     fun chamar(ctx: Context, acao: String, arg: String): String = try {
         iniciar()
         when (acao) {
@@ -103,6 +105,7 @@ object LegacyTube {
             "resolverMusica" -> resolver(ctx, arg, true)
             "feed" -> feed(arg)
             "canal" -> canal(arg)
+            "kiosk" -> kiosk(arg)
             else -> erro("acao desconhecida")
         }
     } catch (t: Throwable) {
@@ -134,6 +137,15 @@ object LegacyTube {
         }
         if (!itens.isNullOrEmpty()) return itens(itens)
         return buscar(if (musica) "top songs" else "trending", musica)
+    }
+
+    // PRATELEIRAS DO INICIO: cada kiosk do YouTube e uma fileira. O padrao do
+    // NewPipe 0.27.1 e "live" (a pagina Em alta saiu em 2025), entao o antigo
+    // "Em alta" era, na pratica, a fileira de ao vivo.
+    private fun kiosk(id: String): String {
+        val ex = ServiceList.YouTube.kioskList.getExtractorById(id, null)
+        ex.fetchPage()
+        return itens(ex.initialPage.items.filter { it !is StreamInfoItem || !it.url.contains("/shorts/") })
     }
 
     private fun idDe(url: String): String = try {
@@ -168,6 +180,7 @@ object LegacyTube {
                 .put("duracao", it.duration)
                 .put("vivo", if (vivo) 1 else 0)
                 .put("quando", quando(it))
+                .put("views", try { it.viewCount } catch (_: Throwable) { -1L })
                 .put("capa", melhorImagem(it.thumbnails, 480)))
             if (a.length() >= 40) break
         }

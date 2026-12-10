@@ -159,6 +159,11 @@ void legacytube_feed(const char *urls) {
 
 void legacytube_canal(const char *canalUrl) { pedir(LT_SLOT_CANAL, "canal", canalUrl); }
 
+void legacytube_kiosk(int k) {
+  static const char *const ids[LT_KIOSKS] = LT_KIOSK_IDS;
+  if (k >= 0 && k < LT_KIOSKS) pedir(LT_SLOT_K0 + k, "kiosk", ids[k]);
+}
+
 int legacytube_estado_slot(int slot) {
   int e;
   if (slot < 0 || slot >= LT_SLOTS) return LT_PARADO;

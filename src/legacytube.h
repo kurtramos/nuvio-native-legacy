@@ -21,7 +21,13 @@ enum { LT_VIDEOS = 0, LT_MUSICA = 1 };
 enum { LT_PARADO = 0, LT_CARREGANDO = 1, LT_PRONTO = 2, LT_ERRO = -1 };
 // As listas que vem da rede, cada uma com o seu estado (trocar de aba nao
 // joga fora a outra).
-enum { LT_SLOT_INICIO = 0, LT_SLOT_FEED = 1, LT_SLOT_CANAL = 2, LT_SLOTS = 3 };
+// Os kiosks do YouTube (prateleiras do Inicio) ocupam LT_SLOT_K0 em diante,
+// na ordem de LT_KIOSK_IDS.
+enum { LT_SLOT_INICIO = 0, LT_SLOT_FEED = 1, LT_SLOT_CANAL = 2, LT_SLOT_K0 = 3, LT_KIOSKS = 5,
+       LT_SLOTS = LT_SLOT_K0 + LT_KIOSKS };
+#define LT_KIOSK_IDS { "live", "trending_music", "trending_gaming", "trending_podcasts_episodes", \
+                       "trending_movies_and_shows" }
+enum { LT_K_AO_VIVO = 0, LT_K_MUSICA = 1, LT_K_GAMES = 2, LT_K_PODCASTS = 3, LT_K_FILMES = 4 };
 
 #define LT_MAX_ITENS 40
 #define LT_MAX_TRECHOS 32
@@ -34,6 +40,7 @@ typedef struct {
   long duracao;            // segundos; <= 0 desconhecida
   int  vivo;               // 1 ao vivo agora
   long long quando;        // publicacao, segundos Unix; 0 desconhecida
+  long long views;         // visualizacoes; <= 0 desconhecida
 } LtItem;
 
 typedef struct { double ini, fim; char categoria[24]; } LtTrecho;
@@ -46,6 +53,8 @@ void legacytube_buscar(int modo, const char *consulta);
 void legacytube_feed(const char *urls);
 // Os videos de um canal (slot LT_SLOT_CANAL).
 void legacytube_canal(const char *canalUrl);
+// Uma prateleira do Inicio (k = LT_K_*), no slot LT_SLOT_K0 + k.
+void legacytube_kiosk(int k);
 int  legacytube_estado_slot(int slot);
 int  legacytube_itens_slot(int slot, LtItem *out, int max);
 const char *legacytube_erro_slot(int slot);
