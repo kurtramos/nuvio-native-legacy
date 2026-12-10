@@ -29,6 +29,7 @@
 #include "entrada_texto.h"
 #include "addonsui.h"
 #include "pluginsui.h"
+#include "jogosui.h"
 #include "login.h"
 #include "sessao.h"
 #include "perfis.h"
@@ -932,7 +933,8 @@ static int sair = 0;
 const char *app_tela_nome(void) {
   static const char *const NOMES[] = {
     "login", "escolha-perfil", "home", "explorar", "guia", "busca", "biblioteca", "perfil",
-    "ajustes", "diagnostico", "player", "social", "addons", "agenda", "livetv-diag", "plugins"
+    "ajustes", "diagnostico", "player", "social", "addons", "agenda", "livetv-diag", "plugins",
+    "jogos"
   };
   if (stream_folha_aberta()) return "fontes";
   if (episodios_aberto()) return "episodios";
@@ -974,6 +976,7 @@ SIDEBAR_TOQUE_TELA(sidebarToqueAddons, TELA_ADDONS)
 SIDEBAR_TOQUE_TELA(sidebarToqueAgenda, TELA_AGENDA)
 SIDEBAR_TOQUE_TELA(sidebarToqueLiveTVDiag, TELA_LIVETV_DIAG)
 SIDEBAR_TOQUE_TELA(sidebarToquePlugins, TELA_PLUGINS)
+SIDEBAR_TOQUE_TELA(sidebarToqueJogos, TELA_JOGOS)
 #undef SIDEBAR_TOQUE_TELA
 static void sidebarToqueDetalhe(void) {
   if (!sidebarToquePode() || !detail_aberto()) return;
@@ -1004,6 +1007,7 @@ static void sidebarToqueRegistrar(int contexto) {
       case TELA_AGENDA: fn = sidebarToqueAgenda; break;
       case TELA_LIVETV_DIAG: fn = sidebarToqueLiveTVDiag; break;
       case TELA_PLUGINS: fn = sidebarToquePlugins; break;
+      case TELA_JOGOS: fn = sidebarToqueJogos; break;
       default: break;
     }
   }
@@ -1130,6 +1134,7 @@ static void trocarTela(Tela nova) {
     case TELA_AJUSTES:    ajustes_iniciar();    break;
     case TELA_DIAGNOSTICO: diagnostico_iniciar(); break;
     case TELA_LIVETV_DIAG: livetvdiag_iniciar(); break;
+    case TELA_JOGOS:      jogosui_abrir();      break;
     default: break;
   }
 }
@@ -4573,7 +4578,7 @@ static int azulPodeAbrirSalvos(const SDL_Event *e) {
   switch (tela) {
     case TELA_HOME: case TELA_EXPLORAR: case TELA_BUSCA: case TELA_BIBLIOTECA:
     case TELA_PERFIL: case TELA_SOCIAL: case TELA_ADDONS: case TELA_PLUGINS:
-    case TELA_AGENDA: return 1;
+    case TELA_AGENDA: case TELA_JOGOS: return 1;
     default: return 0;
   }
 }
@@ -4757,6 +4762,7 @@ static int relogioPedidoPagina(void) {
     case TELA_SOCIAL: return amigoperfil_pediu_relogio();
     case TELA_ADDONS: return addonsui_pediu_relogio();
     case TELA_PLUGINS: return pluginsui_pediu_relogio();
+    case TELA_JOGOS: return jogosui_pediu_relogio();
     case TELA_AJUSTES: return ajustes_pediu_relogio();
     case TELA_HOME: return home_pediu_relogio();
     default: return 0;
@@ -5211,6 +5217,7 @@ void app_evento(const SDL_Event *e) {
     case TELA_SOCIAL:     amigoperfil_evento(e); break;
     case TELA_ADDONS:     addonsui_evento(e);   break;
     case TELA_PLUGINS:    pluginsui_evento(e);  break;
+    case TELA_JOGOS:      jogosui_evento(e);    break;
     case TELA_AJUSTES:    ajustes_evento(e);    break;
     case TELA_DIAGNOSTICO: diagnostico_evento(e); break;
     case TELA_LIVETV_DIAG: livetvdiag_evento(e); break;
@@ -6015,6 +6022,8 @@ void app_atualizar(float dt, Uint32 agora) {
     { static char afImdb[24];
       if (!alvo && amigosfil_pediu_titulo(afImdb, sizeof afImdb)) alvo = afImdb; }
     if (!alvo && tela == TELA_AGENDA) alvo = agendaui_pediu_abrir();
+    // JOGOS: a entrada escolhida ja entrou no catalogo (jogos_item_da_entrada).
+    if (!alvo && tela == TELA_JOGOS) { int k = jogosui_pediu_abrir(); if (k >= 0) abrirPorIndice(k); }
     // "ASSISTIR T<n>E<n>" DO MODAL DA AGENDA: abre o titulo e pede a
     // reproducao do episodio no mesmo passe — o caminho do cartao de Continuar
     // assistindo (issue #93): cwTocarT/E valem sobre o episodio que o detalhe
@@ -6180,6 +6189,7 @@ void app_atualizar(float dt, Uint32 agora) {
               || (tela == TELA_BUSCA      && busca_quer_sair())
               || (tela == TELA_BIBLIOTECA && biblioteca_quer_sair())
               || (tela == TELA_AGENDA     && agendaui_quer_sair())
+              || (tela == TELA_JOGOS      && jogosui_quer_sair())
               || (tela == TELA_PERFIL      && perfil_quer_sair())
               || (tela == TELA_SOCIAL      && amigoperfil_quer_sair())
               || (tela == TELA_AJUSTES    && ajustes_quer_sair())
@@ -6243,6 +6253,7 @@ void app_atualizar(float dt, Uint32 agora) {
       case MENU_BUSCAR:     trocarTela(TELA_BUSCA);      break;
       case MENU_BIBLIOTECA: trocarTela(TELA_BIBLIOTECA); break;
       case MENU_AGENDA:     trocarTela(TELA_AGENDA);     break;
+      case MENU_JOGOS:      trocarTela(TELA_JOGOS);      break;
       // DIRETO PARA A TELA, e nao mais para o painel lateral. O item do menu
       // se chama "Perfil e Stats" e abria um resumo de tres botoes por cima da
       // home — para ver as estatisticas de verdade era preciso descer ate "Ver
@@ -7538,6 +7549,7 @@ void app_atualizar(float dt, Uint32 agora) {
     case TELA_AJUSTES:    ajustes_atualizar(dt, agora);    break;
     case TELA_DIAGNOSTICO: diagnostico_atualizar(dt, agora); break;
     case TELA_LIVETV_DIAG: livetvdiag_atualizar(dt, agora); break;
+    case TELA_JOGOS:      jogosui_atualizar(dt, agora);    break;
     default:              home_painel_aberto(spainel_aberto());
                           NV_PASSO("app: home_atualizar");
                           home_atualizar(dt, agora);       break;
@@ -7650,6 +7662,7 @@ static void desenharAtrasDoPainel(void *ctx) {
       case TELA_AJUSTES:    ajustes_desenhar(agora);    break;
       case TELA_DIAGNOSTICO: diagnostico_desenhar(agora); break;
       case TELA_LIVETV_DIAG: livetvdiag_desenhar(agora); break;
+      case TELA_JOGOS:      jogosui_desenhar(agora);    break;
       default:              home_desenhar(agora);       break;
     }
   }
@@ -7869,7 +7882,7 @@ static int relogioCabe(void) {
   if (tela == TELA_HOME) { if (!homePronta) return 0; }
   else if (tela != TELA_EXPLORAR && tela != TELA_BUSCA &&
            tela != TELA_BIBLIOTECA && tela != TELA_PERFIL && tela != TELA_SOCIAL &&
-           tela != TELA_ADDONS && tela != TELA_PLUGINS && tela != TELA_AGENDA) return 0;
+           tela != TELA_ADDONS && tela != TELA_PLUGINS && tela != TELA_AGENDA && tela != TELA_JOGOS) return 0;
   // O MENU ABERTO NAO ESCONDE MAIS O RELOGIO (Glass UI, mockup "ilha" tela 1):
   // a ilha do menu nasce logo abaixo da do relogio, na mesma margem
   // (ilha_posicionar), e as duas formam a coluna da esquerda.

@@ -1054,6 +1054,15 @@ static int consultarAlvo(const AlvoBusca *a, const char *termo,
   return n;
 }
 
+// Jogos (jogos.c): o item de um meta de catalogo de addon, montado como a busca
+// monta, com a origem do addon que o listou (a pagina abre pelas fontes dele).
+int desc_item_de_meta_addon(const char *ini, const char *fim, const char *tipo,
+                            const char *base, CatItem *d) {
+  if (!deMeta(ini, fim, tipo, d)) return 0;
+  origemDaBase(base, d->origem, sizeof d->origem);
+  return 1;
+}
+
 static void *fioBusca(void *arg) {
   // O lote cabe na memoria limitada da busca, sem consumir quase toda a
   // pilha de 512 KiB de um fio no macOS. Reutilizado ate a fila esvaziar.

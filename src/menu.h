@@ -24,6 +24,8 @@ typedef enum {
   MENU_INICIO,
   MENU_EXPLORAR,
   MENU_GUIA,
+  // JOGOS (provisorio): os jogos dos addons de esporte, ver jogosui.h.
+  MENU_JOGOS,
   MENU_BUSCAR,
   MENU_BIBLIOTECA,
   // AGENDA — o calendario das series acompanhadas. Fica DEPOIS da Biblioteca
