@@ -24,6 +24,15 @@ static inline int jfid_hex(char c) {
   return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
 }
 
+// PRIVATE, NOT A TITLE: personal-server ids and LegacyTube's "yt:<video id>"
+// (legacytube.h). Neither may reach the Nuvio account progress, Trakt, Simkl,
+// the social feed, Discord or an add-on. Routing (which resolver opens it)
+// still uses jfid_e: a "yt:" id never goes to a personal server.
+static inline int jfid_e(const char *id);
+static inline int id_privado(const char *id) {
+  return jfid_e(id) || (id && id[0] == 'y' && id[1] == 't' && id[2] == ':');
+}
+
 // Namespaces: "jf:" Jellyfin, "em:" Emby, "px:" Plex. Same shape for all three
 // (8 hex of the server id, '.', the opaque item id), so the same privacy gate
 // and the same parser serve every personal server.

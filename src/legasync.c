@@ -8,6 +8,7 @@
 #include "iptvfontes.h"
 #include "js.h"
 #include "jsw.h"
+#include "legacytube.h"
 #include "legadrive.h"
 #include "ltv.h"
 #include "m3u.h"
@@ -66,6 +67,8 @@ static void listar(int p, Lista *l) {
   }
   snprintf(nome, sizeof nome, "guia-categorias-p%d.txt", q); por(l, nome);
   snprintf(nome, sizeof nome, "guia-ltv-fav-p%d.txt", q); por(l, nome);
+  // A biblioteca do LegacyTube/LegacyMusic: inscricoes, historico, Assistir depois.
+  legacytube_bib_nome(p, nome, sizeof nome); por(l, nome);
 }
 
 // Impressao digital do que existe (nome + conteudo). 0 = nada configurado.
@@ -288,7 +291,8 @@ int legasync_aplicar_objeto(const char *o) {
         if (!strchr(local, '/') && !strchr(local, '\\') &&
             (!strncmp(local, "livetv-contas-", 14) || !strncmp(local, "m3u-", 4) || !strncmp(local, "xtream-", 7) ||
              !strncmp(local, "stalker-", 8) || !strncmp(local, "ltv-urls", 8) || !strncmp(local, "ltv-fontes", 10) ||
-             !strncmp(local, "guia-categorias-", 16) || !strncmp(local, "guia-ltv-fav-", 13))) {
+             !strncmp(local, "guia-categorias-", 16) || !strncmp(local, "guia-ltv-fav-", 13) ||
+             !strncmp(local, "legacytube-", 11))) {
           if (dados_gravar(local, val)) escritos++;
           por(&vistos, local);
         }
@@ -309,12 +313,13 @@ int legasync_aplicar_objeto(const char *o) {
   ltv_urls_carregar(p);
   ltv_pref_carregar(p);
   guia_recarregar(1);
+  legacytube_bib_recarregar();
   e.hash = impressao(p, NULL);
   e.t = t;
   gravarEstado(p, e);
   if (!ligado) ajustes_legasync_livetv_ligar();
-  printf("[legasync] Live TV da conta aplicada: %d arquivo(s), enviada por outra TV\n", escritos);
+  printf("[legasync] copia aplicada: %d arquivo(s), enviada por outra TV\n", escritos);
   fflush(stdout);
-  ilha_avisar("legasync", ILHA_OK, "aj_rotate-cw", i18n("LegaSync: listas da Live TV atualizadas pela conta"), 4000u, 0);
+  ilha_avisar("legasync", ILHA_OK, "aj_rotate-cw", i18n("LegaSync: atualizado por outra TV"), 4000u, 0);
   return 1;
 }

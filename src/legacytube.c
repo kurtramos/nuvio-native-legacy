@@ -3,7 +3,10 @@
 #include "catalogo.h"
 #include "idioma.h"
 #include "ilha.h"
+#include "dados.h"
 #include "js.h"
+#include "ltbib.h"
+#include "perfis.h"
 #include "player.h"
 #include "rede.h"
 #include "video.h"
@@ -11,21 +14,26 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifdef NV_ANDROID
 #include <SDL2/SDL.h>
 #include <jni.h>
 #endif
 
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
-static LtItem itens[LT_MAX_ITENS];
-static int nItens, estado, geracao;
-static char erroTxt[200];
+// As listas da rede, uma por slot (inicio/busca, inscricoes, canal).
+static struct {
+  LtItem itens[LT_MAX_ITENS];
+  int n, estado, geracao;
+  char erro[200];
+} slots[LT_SLOTS];
+static char erroTocar[200];
 
 // O que o fio de resolucao entrega ao fio da tela.
 static struct {
-  int pronto, falhou, resolvendo, modo;
-  char id[24], url[2048], ua[400], titulo[200], canal[100], capa[600], detalhe[48];
-  long duracao;
+  int pronto, falhou, resolvendo, modo, doInicio;
+  char url[2048], ua[400], detalhe[48];
+  LtItem it;               // o item como a tela tinha, com titulo/capa/duracao do resolver
   LtTrecho trechos[LT_MAX_TRECHOS];
   int nTrechos;
 } pend;
@@ -34,8 +42,10 @@ static struct {
 static struct {
   char url[2048];
   LtTrecho trechos[LT_MAX_TRECHOS];
-  int nTrechos, viuAberto;
+  int nTrechos, viuAberto, modo, retomou, indice;
   unsigned pulados;
+  LtItem it;
+  double retomar, ultPos, ultDur;
 } atual;
 
 int legacytube_disponivel(void) {
@@ -82,69 +92,109 @@ static char *chamarKotlin(const char *acao, const char *arg) {
 static char *chamarKotlin(const char *acao, const char *arg) { (void)acao; (void)arg; return NULL; }
 #endif
 
-// --- busca ------------------------------------------------------------------
-typedef struct { int ger, modo; char consulta[200]; } Pedido;
+// --- listas (busca, inicio, inscricoes, canal) -------------------------------
+typedef struct { int slot, ger; char acao[24]; char *arg; } Pedido;
 
-static void *fioBusca(void *a) {
+static void *fioLista(void *a) {
   Pedido *p = a;
-  const char *acao = p->consulta[0] ? (p->modo == LT_MUSICA ? "buscarMusica" : "buscar")
-                                    : (p->modo == LT_MUSICA ? "inicioMusica" : "inicio");
-  char *json = chamarKotlin(acao, p->consulta), e[200] = "";
+  char *json = chamarKotlin(p->acao, p->arg), e[200] = "";
   LtItem *lido = calloc(LT_MAX_ITENS, sizeof *lido);
   int n = lido ? legacytube_ler_itens(json, lido, LT_MAX_ITENS, e, sizeof e) : -1;
   pthread_mutex_lock(&trava);
-  if (p->ger == geracao) {
-    if (n >= 0) { memcpy(itens, lido, sizeof *lido * (size_t)n); nItens = n; estado = LT_PRONTO; }
-    else { estado = LT_ERRO; snprintf(erroTxt, sizeof erroTxt, "%s", e[0] ? e : "sem resposta"); }
+  if (p->ger == slots[p->slot].geracao) {
+    if (n >= 0) { memcpy(slots[p->slot].itens, lido, sizeof *lido * (size_t)n); slots[p->slot].n = n; slots[p->slot].estado = LT_PRONTO; }
+    else { slots[p->slot].estado = LT_ERRO; snprintf(slots[p->slot].erro, sizeof slots[0].erro, "%s", e[0] ? e : "sem resposta"); }
   }
   pthread_mutex_unlock(&trava);
-  printf("[legacytube] %s: %d item(ns)%s%s\n", acao, n, n < 0 ? " erro=" : "", n < 0 ? e : "");
+  printf("[legacytube] %s: %d item(ns)%s%s\n", p->acao, n, n < 0 ? " erro=" : "", n < 0 ? e : "");
   fflush(stdout);
-  free(lido); free(json); free(p);
+  free(lido); free(json); free(p->arg); free(p);
   return NULL;
 }
 
-void legacytube_buscar(int modo, const char *consulta) {
-  Pedido *p = calloc(1, sizeof *p);
+static void pedir(int slot, const char *acao, const char *arg) {
+  Pedido *p;
   pthread_t t;
-  if (!p) return;
+  int ger;
   pthread_mutex_lock(&trava);
-  p->ger = ++geracao;
-  estado = LT_CARREGANDO; nItens = 0; erroTxt[0] = 0;
+  ger = ++slots[slot].geracao;
+  slots[slot].estado = LT_CARREGANDO; slots[slot].n = 0; slots[slot].erro[0] = 0;
   pthread_mutex_unlock(&trava);
-  p->modo = modo;
-  snprintf(p->consulta, sizeof p->consulta, "%s", consulta ? consulta : "");
   if (!legacytube_disponivel()) {
-    pthread_mutex_lock(&trava); estado = LT_ERRO; snprintf(erroTxt, sizeof erroTxt, "android"); pthread_mutex_unlock(&trava);
-    free(p); return;
+    pthread_mutex_lock(&trava); slots[slot].estado = LT_ERRO; snprintf(slots[slot].erro, sizeof slots[0].erro, "android"); pthread_mutex_unlock(&trava);
+    return;
   }
-  if (pthread_create(&t, NULL, fioBusca, p) != 0) { free(p); pthread_mutex_lock(&trava); estado = LT_ERRO; pthread_mutex_unlock(&trava); return; }
+  p = calloc(1, sizeof *p);
+  if (!p || !(p->arg = strdup(arg ? arg : ""))) {
+    free(p);
+    pthread_mutex_lock(&trava); slots[slot].estado = LT_ERRO; pthread_mutex_unlock(&trava);
+    return;
+  }
+  p->slot = slot;
+  snprintf(p->acao, sizeof p->acao, "%s", acao);
+  p->ger = ger;
+  if (pthread_create(&t, NULL, fioLista, p) != 0) {
+    free(p->arg); free(p);
+    pthread_mutex_lock(&trava); slots[slot].estado = LT_ERRO; pthread_mutex_unlock(&trava);
+    return;
+  }
   pthread_detach(t);
 }
 
-int legacytube_estado(void) { int e; pthread_mutex_lock(&trava); e = estado; pthread_mutex_unlock(&trava); return e; }
-int legacytube_itens(LtItem *out, int max) {
+void legacytube_buscar(int modo, const char *consulta) {
+  const char *c = consulta ? consulta : "";
+  pedir(LT_SLOT_INICIO, c[0] ? (modo == LT_MUSICA ? "buscarMusica" : "buscar")
+                             : (modo == LT_MUSICA ? "inicioMusica" : "inicio"), c);
+}
+
+void legacytube_feed(const char *urls) {
+  if (!urls || !urls[0]) {
+    pthread_mutex_lock(&trava);
+    slots[LT_SLOT_FEED].geracao++; slots[LT_SLOT_FEED].n = 0; slots[LT_SLOT_FEED].estado = LT_PRONTO;
+    pthread_mutex_unlock(&trava);
+    return;
+  }
+  pedir(LT_SLOT_FEED, "feed", urls);
+}
+
+void legacytube_canal(const char *canalUrl) { pedir(LT_SLOT_CANAL, "canal", canalUrl); }
+
+int legacytube_estado_slot(int slot) {
+  int e;
+  if (slot < 0 || slot >= LT_SLOTS) return LT_PARADO;
+  pthread_mutex_lock(&trava); e = slots[slot].estado; pthread_mutex_unlock(&trava);
+  return e;
+}
+int legacytube_itens_slot(int slot, LtItem *out, int max) {
   int n;
+  if (slot < 0 || slot >= LT_SLOTS) return 0;
   pthread_mutex_lock(&trava);
-  n = nItens < max ? nItens : max;
-  memcpy(out, itens, sizeof *out * (size_t)n);
+  n = slots[slot].n < max ? slots[slot].n : max;
+  memcpy(out, slots[slot].itens, sizeof *out * (size_t)n);
   pthread_mutex_unlock(&trava);
   return n;
 }
-const char *legacytube_erro(void) { return erroTxt; }
+const char *legacytube_erro_slot(int slot) { return slot >= 0 && slot < LT_SLOTS ? slots[slot].erro : ""; }
+int legacytube_estado(void) { return legacytube_estado_slot(LT_SLOT_INICIO); }
+int legacytube_itens(LtItem *out, int max) { return legacytube_itens_slot(LT_SLOT_INICIO, out, max); }
+const char *legacytube_erro(void) { return legacytube_erro_slot(LT_SLOT_INICIO); }
 
 // --- tocar ------------------------------------------------------------------
-typedef struct { int modo; LtItem it; } Tocar;
+typedef struct { int modo, doInicio, qualidade; LtItem it; } Tocar;
 
 static void textoJson(const char *json, const char *chave, char *dst, size_t n);
 
 static void *fioTocar(void *a) {
   Tocar *t = a;
-  char *json = chamarKotlin(t->modo == LT_MUSICA ? "resolverMusica" : "resolver", t->it.id);
-  char url[2048] = "", ua[400] = "", e[200] = "", modo[48] = "", tit[200] = "", canal[100] = "", capa[600] = "";
+  char arg[48], *json;
+  char url[2048] = "", ua[400] = "", e[200] = "", modo[48] = "", tit[200] = "", canal[100] = "", capa[600] = "",
+       canalUrl[160] = "";
   LtTrecho tr[LT_MAX_TRECHOS];
   int nTr = 0;
   long dur = 0;
+  // "id|altura": a qualidade maxima do video escolhida na tela.
+  snprintf(arg, sizeof arg, "%s|%d", t->it.id, t->qualidade);
+  json = chamarKotlin(t->modo == LT_MUSICA ? "resolverMusica" : "resolver", arg);
   if (json) {
     textoJson(json, "erro", e, sizeof e);
     textoJson(json, "url", url, sizeof url);
@@ -153,6 +203,7 @@ static void *fioTocar(void *a) {
     textoJson(json, "titulo", tit, sizeof tit);
     textoJson(json, "canal", canal, sizeof canal);
     textoJson(json, "capa", capa, sizeof capa);
+    textoJson(json, "canalUrl", canalUrl, sizeof canalUrl);
     { const char *d = strstr(json, "\"duracao\":"); if (d) dur = strtol(d + 10, NULL, 10); }
   }
   // SPONSORBLOCK: so os trechos que valem pular sem perguntar. Musica: o
@@ -172,27 +223,30 @@ static void *fioTocar(void *a) {
   pthread_mutex_lock(&trava);
   pend.resolvendo = 0;
   if (url[0] && !e[0]) {
-    pend.pronto = 1; pend.falhou = 0; pend.modo = t->modo;
-    snprintf(pend.id, sizeof pend.id, "%s", t->it.id);
+    pend.pronto = 1; pend.falhou = 0; pend.modo = t->modo; pend.doInicio = t->doInicio;
+    pend.it = t->it;
     snprintf(pend.url, sizeof pend.url, "%s", url);
     snprintf(pend.ua, sizeof pend.ua, "%s", ua);
-    snprintf(pend.titulo, sizeof pend.titulo, "%s", tit[0] ? tit : t->it.titulo);
-    snprintf(pend.canal, sizeof pend.canal, "%s", canal[0] ? canal : t->it.canal);
-    snprintf(pend.capa, sizeof pend.capa, "%s", capa[0] ? capa : t->it.capa);
+    if (tit[0]) snprintf(pend.it.titulo, sizeof pend.it.titulo, "%s", tit);
+    if (canal[0]) snprintf(pend.it.canal, sizeof pend.it.canal, "%s", canal);
+    if (capa[0]) snprintf(pend.it.capa, sizeof pend.it.capa, "%s", capa);
+    if (canalUrl[0]) snprintf(pend.it.canalUrl, sizeof pend.it.canalUrl, "%s", canalUrl);
     snprintf(pend.detalhe, sizeof pend.detalhe, "%s", modo);
-    pend.duracao = dur > 0 ? dur : t->it.duracao;
+    if (dur > 0) pend.it.duracao = dur;
     memcpy(pend.trechos, tr, sizeof tr);
     pend.nTrechos = nTr;
   } else {
     pend.falhou = 1;
-    snprintf(erroTxt, sizeof erroTxt, "%s", e[0] ? e : "sem resposta");
+    snprintf(erroTocar, sizeof erroTocar, "%s", e[0] ? e : "sem resposta");
   }
   pthread_mutex_unlock(&trava);
   free(json); free(t);
   return NULL;
 }
 
-void legacytube_tocar(int modo, const LtItem *it) {
+void legacytube_tocar(int modo, const LtItem *it) { legacytube_tocar_de(modo, it, 0); }
+
+void legacytube_tocar_de(int modo, const LtItem *it, int doInicio) {
   Tocar *t;
   pthread_t f;
   if (!it || !it->id[0] || !legacytube_disponivel()) return;
@@ -202,7 +256,8 @@ void legacytube_tocar(int modo, const LtItem *it) {
   pthread_mutex_unlock(&trava);
   t = calloc(1, sizeof *t);
   if (!t) { pthread_mutex_lock(&trava); pend.resolvendo = 0; pthread_mutex_unlock(&trava); return; }
-  t->modo = modo; t->it = *it;
+  t->modo = modo; t->it = *it; t->doInicio = doInicio;
+  t->qualidade = legacytube_bib()->qualidade;
   if (pthread_create(&f, NULL, fioTocar, t) != 0) {
     free(t);
     pthread_mutex_lock(&trava); pend.resolvendo = 0; pthread_mutex_unlock(&trava);
@@ -211,6 +266,45 @@ void legacytube_tocar(int modo, const LtItem *it) {
   pthread_detach(f);
 }
 int legacytube_resolvendo(void) { int r; pthread_mutex_lock(&trava); r = pend.resolvendo; pthread_mutex_unlock(&trava); return r; }
+
+// --- biblioteca ---------------------------------------------------------------
+static LtBib *bib;
+static int bibPerfil = -1000;
+
+void legacytube_bib_nome(int p, char *dst, size_t n) { snprintf(dst, n, "legacytube-p%d.txt", p); }
+
+static void bibCarregar(int p) {
+  char nome[40], *txt;
+  legacytube_bib_nome(p, nome, sizeof nome);
+  txt = dados_ler(nome);
+  ltbib_ler(bib, txt);
+  free(txt);
+  bibPerfil = p;
+}
+
+LtBib *legacytube_bib(void) {
+  static LtBib vazia;   // so se faltar memoria: nunca devolve NULL
+  int p = perfis_ativo();
+  if (!bib && !(bib = malloc(sizeof *bib))) { ltbib_zerar(&vazia); return &vazia; }
+  if (bibPerfil != p) bibCarregar(p);
+  return bib;
+}
+
+void legacytube_bib_gravar(void) {
+  char nome[40], *txt;
+  if (!bib || bibPerfil == -1000) return;
+  txt = ltbib_texto(bib);
+  if (!txt) return;
+  legacytube_bib_nome(bibPerfil, nome, sizeof nome);
+  // Vazia de verdade: o arquivo sai (o LegaSync nao leva biblioteca vazia).
+  if (!bib->nHist && !bib->nDepois && !bib->nSubs && bib->qualidade == 1080) dados_apagar(nome);
+  else dados_gravar(nome, txt);
+  free(txt);
+}
+
+void legacytube_bib_recarregar(void) {
+  if (bib) bibCarregar(perfis_ativo());
+}
 
 static void textoJson(const char *json, const char *chave, char *dst, size_t n) {
   if (n) dst[0] = 0;
@@ -224,16 +318,16 @@ static int itemDoVideo(void) {
   int k = -1;
   char id[40];
   if (!c) return -1;
-  snprintf(id, sizeof id, "yt:%s", pend.id);
+  snprintf(id, sizeof id, "yt:%s", pend.it.id);
   snprintf(c->imdb, sizeof c->imdb, "%s", id);
   snprintf(c->tipo, sizeof c->tipo, "%s", "movie");
-  snprintf(c->titulo, sizeof c->titulo, "%s", pend.titulo);
-  snprintf(c->poster, sizeof c->poster, "%s", pend.capa);
-  snprintf(c->backdrop, sizeof c->backdrop, "%s", pend.capa);
-  snprintf(c->genero, sizeof c->genero, "%s · %s", pend.modo == LT_MUSICA ? "LegacyMusic" : "LegacyTube", pend.canal);
-  snprintf(c->sinopse, sizeof c->sinopse, "%s", pend.canal);
-  if (pend.duracao > 0)
-    snprintf(c->meta, sizeof c->meta, "%ld:%02ld", pend.duracao / 60, pend.duracao % 60);
+  snprintf(c->titulo, sizeof c->titulo, "%s", pend.it.titulo);
+  snprintf(c->poster, sizeof c->poster, "%s", pend.it.capa);
+  snprintf(c->backdrop, sizeof c->backdrop, "%s", pend.it.capa);
+  snprintf(c->genero, sizeof c->genero, "%s · %s", pend.modo == LT_MUSICA ? "LegacyMusic" : "LegacyTube", pend.it.canal);
+  snprintf(c->sinopse, sizeof c->sinopse, "%s", pend.it.canal);
+  if (pend.it.duracao > 0)
+    snprintf(c->meta, sizeof c->meta, "%ld:%02ld", pend.it.duracao / 60, pend.it.duracao % 60);
   k = cat_indice_por_imdb_tipo(c->imdb, c->tipo);
   if (k < 0) k = cat_acrescentar(c);
   free(c);
@@ -248,6 +342,19 @@ static const char *nomeTrecho(const char *cat) {
   return i18n("Trecho pulado");
 }
 
+static void tempoTxt(double s, char *d, size_t n) {
+  long t = (long)s;
+  if (t >= 3600) snprintf(d, n, "%ld:%02ld:%02ld", t / 3600, (t / 60) % 60, t % 60);
+  else snprintf(d, n, "%ld:%02ld", t / 60, t % 60);
+}
+
+// A sessao acabou (ou comecou): o historico guarda o ponto.
+static void registrarHistorico(void) {
+  LtBib *b = legacytube_bib();
+  ltbib_hist_registrar(b, atual.modo, &atual.it, atual.ultPos, atual.ultDur, (long long)time(NULL));
+  legacytube_bib_gravar();
+}
+
 void legacytube_passo(void) {
   int abrir = 0, falhou = 0;
   pthread_mutex_lock(&trava);
@@ -256,33 +363,66 @@ void legacytube_passo(void) {
   pthread_mutex_unlock(&trava);
   if (falhou) {
     char m[300];
-    snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), erroTxt);
+    snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), erroTocar);
     ilha_avisar("legacytube", ILHA_ERRO, "aj_video", m, 5000u, 0);
   }
   if (abrir) {
-    int k = itemDoVideo();
+    int k;
+    // Um video trocando por outro sem sair do player: o anterior fecha a sessao.
+    if (atual.url[0] && atual.viuAberto) registrarHistorico();
+    k = itemDoVideo();
     if (k >= 0) {
       char cab[440];
+      const LtbEntrada *h = ltbib_hist_achar(legacytube_bib(), pend.it.id);
       snprintf(cab, sizeof cab, "User-Agent: %s", pend.ua);
       video_definir_cabecalhos(pend.ua[0] ? cab : "");
       memcpy(atual.trechos, pend.trechos, sizeof atual.trechos);
       atual.nTrechos = pend.nTrechos;
-      atual.pulados = 0; atual.viuAberto = 0;
+      atual.pulados = 0; atual.viuAberto = 0; atual.retomou = 0;
+      atual.modo = pend.modo;
+      atual.it = pend.it;
+      // Musica comeca sempre do inicio; video retoma de onde parou.
+      atual.retomar = !pend.doInicio && pend.modo != LT_MUSICA && h ? ltbib_retomada(h->pos, h->dur) : 0.0;
+      atual.ultPos = atual.retomar; atual.ultDur = (double)pend.it.duracao;
       snprintf(atual.url, sizeof atual.url, "%s", pend.url);
-      printf("[legacytube] tocando %s (%s)\n", pend.id, pend.detalhe);
+      atual.indice = k;
+      registrarHistorico();   // ja aparece no historico, mesmo se o app cair
+      printf("[legacytube] tocando %s (%s)%s\n", pend.it.id, pend.detalhe, atual.retomar > 0 ? " retomando" : "");
       fflush(stdout);
       player_abrir(k, pend.url);
     }
   }
-  // SPONSORBLOCK durante a reproducao: so enquanto o player toca ESTA URL.
+  // Durante a reproducao: so enquanto o player toca ESTA URL.
   if (atual.url[0]) {
     const char *u = video_url_atual();
-    int nosso = player_aberto() && u && !strcmp(u, atual.url);
+    // A URL que o player toca, ou o item "yt:" dele (o player pode reescrever a URL).
+    int nosso = player_aberto() && ((u && !strcmp(u, atual.url)) || player_indice() == atual.indice);
     if (nosso) atual.viuAberto = 1;
     else if (atual.viuAberto || !player_aberto()) {
-      if (atual.viuAberto) atual.url[0] = 0;   // saiu do video: acabou a sessao
+      if (atual.viuAberto) {   // saiu do video: acabou a sessao
+        registrarHistorico();
+        atual.url[0] = 0;
+      }
       return;
     }
+    if (nosso && video_pronto()) {
+      double pos = video_pos(), dur = video_duracao();
+      // RETOMAR: uma vez, quando o player ja sabe a duracao.
+      if (!atual.retomou && atual.retomar > 0 && dur > 0) {
+        char t[24], m[80];
+        atual.retomou = 1;
+        if (atual.retomar < dur - 5.0) {
+          video_buscar(atual.retomar);
+          tempoTxt(atual.retomar, t, sizeof t);
+          snprintf(m, sizeof m, i18n("Continuar de %s"), t);
+          ilha_avisar("legacytube", ILHA_INFO, "aj_video", m, 2500u, 0);
+          pos = atual.retomar;
+        }
+      } else if (!atual.retomou) atual.retomou = 1;
+      if (pos > 0) atual.ultPos = pos;
+      if (dur > 0) atual.ultDur = dur;
+    }
+    // SPONSORBLOCK.
     if (nosso && atual.nTrechos) {
       int q = -1;
       double fim = legacytube_trecho_em(atual.trechos, atual.nTrechos, video_pos(), &atual.pulados, &q);

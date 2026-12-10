@@ -3,16 +3,25 @@
 // Kotlin (LegacyTube.kt) — por isso so existe no Android por enquanto; nos
 // outros alvos legacytube_disponivel() da 0 e a tela explica.
 //
-// Fluxo: a tela pede busca/inicio (fio proprio, resposta em JSON), a pessoa
-// escolhe, o fio resolve a URL (DASH local 1080p, audio M4A na musica, HLS ao
-// vivo) e pede os trechos ao SponsorBlock; legacytube_passo, no fio da tela,
-// abre o player e pula os trechos durante a reproducao.
+// Fluxo: a tela pede busca/inicio/inscricoes/canal (fio proprio, resposta em
+// JSON), a pessoa escolhe, o fio resolve a URL (DASH local ate a qualidade
+// escolhida, com as legendas; audio M4A na musica; HLS ao vivo) e pede os
+// trechos ao SponsorBlock; legacytube_passo, no fio da tela, abre o player,
+// retoma do ponto salvo, pula os trechos e grava o historico.
+//
+// BIBLIOTECA (ltbib.h): inscricoes, historico com o ponto de retomada e
+// "Assistir depois", por perfil, em legacytube-pN.txt. O LegaSync leva esse
+// arquivo junto com a Live TV. Nada do LegacyTube vai para o progresso da
+// conta Nuvio, Trakt ou Discord (jfid.h, id_privado): o id "yt:" nao e titulo.
 #ifndef NV_LEGACYTUBE_H
 #define NV_LEGACYTUBE_H
 #include <stddef.h>
 
 enum { LT_VIDEOS = 0, LT_MUSICA = 1 };
 enum { LT_PARADO = 0, LT_CARREGANDO = 1, LT_PRONTO = 2, LT_ERRO = -1 };
+// As listas que vem da rede, cada uma com o seu estado (trocar de aba nao
+// joga fora a outra).
+enum { LT_SLOT_INICIO = 0, LT_SLOT_FEED = 1, LT_SLOT_CANAL = 2, LT_SLOTS = 3 };
 
 #define LT_MAX_ITENS 40
 #define LT_MAX_TRECHOS 32
@@ -20,27 +29,56 @@ enum { LT_PARADO = 0, LT_CARREGANDO = 1, LT_PRONTO = 2, LT_ERRO = -1 };
 typedef struct {
   char id[24];
   char titulo[200], canal[100], capa[600];
-  long duracao;            // segundos; <= 0 ao vivo ou desconhecida
+  char canalUrl[160];      // "https://www.youtube.com/channel/UC..." (inscricao e pagina do canal)
+  char avatar[300];        // foto do canal, quando a lista traz
+  long duracao;            // segundos; <= 0 desconhecida
+  int  vivo;               // 1 ao vivo agora
+  long long quando;        // publicacao, segundos Unix; 0 desconhecida
 } LtItem;
 
 typedef struct { double ini, fim; char categoria[24]; } LtTrecho;
 
 int  legacytube_disponivel(void);
-// Busca (consulta "" = o inicio: em alta). Em fundo; legacytube_estado diz.
+// Busca (consulta "" = o inicio: em alta). Em fundo, no slot LT_SLOT_INICIO.
 void legacytube_buscar(int modo, const char *consulta);
+// Videos novos dos canais inscritos (slot LT_SLOT_FEED). `urls` = canalUrl
+// separadas por '\n'. Sem canais o slot fica pronto e vazio.
+void legacytube_feed(const char *urls);
+// Os videos de um canal (slot LT_SLOT_CANAL).
+void legacytube_canal(const char *canalUrl);
+int  legacytube_estado_slot(int slot);
+int  legacytube_itens_slot(int slot, LtItem *out, int max);
+const char *legacytube_erro_slot(int slot);
+// Atalhos do slot do inicio (o que a tela usava antes das abas).
 int  legacytube_estado(void);
 int  legacytube_itens(LtItem *out, int max);
-const char *legacytube_erro(void);    // texto curto da ultima falha
-// Resolve e toca o item (em fundo). 1 enquanto resolve.
+const char *legacytube_erro(void);
+
+// Resolve e toca o item (em fundo). 1 enquanto resolve. `doInicio` ignora o
+// ponto salvo no historico.
 void legacytube_tocar(int modo, const LtItem *it);
+void legacytube_tocar_de(int modo, const LtItem *it, int doInicio);
 int  legacytube_resolvendo(void);
-// Fio da tela, todo quadro: abre o player quando a URL chega e pula os
-// trechos do SponsorBlock. Barato quando nada esta pendente.
+// Fio da tela, todo quadro: abre o player quando a URL chega, retoma, pula os
+// trechos do SponsorBlock e grava o historico. Barato quando nada esta pendente.
 void legacytube_passo(void);
 
+// --- biblioteca do perfil ativo (fio da tela) -------------------------------
+struct LtBib;
+// A biblioteca do perfil ativo, lida do disco na primeira vez (e de novo
+// quando o perfil troca). Nunca NULL.
+struct LtBib *legacytube_bib(void);
+// Grava no disco o que mudou (o LegaSync percebe pela impressao do arquivo).
+void legacytube_bib_gravar(void);
+// O arquivo mudou por fora (LegaSync aplicou a copia de outra TV).
+void legacytube_bib_recarregar(void);
+// Nome do arquivo do perfil `p` ("legacytube-p3.txt").
+void legacytube_bib_nome(int p, char *dst, size_t n);
+
 // --- puro, exposto para teste ---------------------------------------------
-// {"itens":[{"id","titulo","canal","duracao","capa"}]} ou {"erro":"..."}.
-// Devolve quantos itens leu, -1 com erro (copiado em `erro`).
+// {"itens":[{"id","titulo","canal","duracao","capa","canalUrl","avatar",
+// "vivo","quando"}]} ou {"erro":"..."}. Devolve quantos itens leu, -1 com
+// erro (copiado em `erro`).
 int  legacytube_ler_itens(const char *json, LtItem *out, int max, char *erro, size_t nErro);
 // Resposta do /api/skipSegments: so os de actionType "skip" das categorias
 // pedidas. Devolve quantos.

@@ -2399,7 +2399,7 @@ static void dispararLegendas(int juntar);
 void addons_buscar_legendas(const char *imdb, const char *tipo) {
   int serie, juntar = 0;
   char id[64], tp[16];
-  if (!nAddon || !imdb || !*imdb || jfid_e(imdb)) return;   // never send server ids to addons
+  if (!nAddon || !imdb || !*imdb || id_privado(imdb)) return;   // never send server or LegacyTube ids to addons
   serie = tipo && !strcmp(tipo, "series");
   if (serie && !idbase_tem_episodio(imdb))
     snprintf(id, sizeof id, idbase_e_imdb(imdb) ? "%s:1:1" : "%s:1", imdb);
@@ -2431,7 +2431,7 @@ void addons_legendas_fonte(const char *imdb, const char *tipo, const char *arqui
   int serie, juntar, manter;
   char id[64], tp[16];
   LegExtras novo;
-  if (!nAddon || !imdb || !*imdb || jfid_e(imdb)) return;
+  if (!nAddon || !imdb || !*imdb || id_privado(imdb)) return;
   serie = tipo && !strcmp(tipo, "series");
   if (serie && !idbase_tem_episodio(imdb))
     snprintf(id, sizeof id, idbase_e_imdb(imdb) ? "%s:1:1" : "%s:1", imdb);

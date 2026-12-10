@@ -24,7 +24,11 @@ int legacytube_ler_itens(const char *json, LtItem *out, int max, char *erro, siz
     js_texto_raiz_em(p, f, "titulo", it->titulo, sizeof it->titulo);
     js_texto_raiz_em(p, f, "canal", it->canal, sizeof it->canal);
     js_texto_raiz_em(p, f, "capa", it->capa, sizeof it->capa);
+    js_texto_raiz_em(p, f, "canalUrl", it->canalUrl, sizeof it->canalUrl);
+    js_texto_raiz_em(p, f, "avatar", it->avatar, sizeof it->avatar);
     it->duracao = (long)js_num(p, f, "duracao", 0);
+    it->vivo = js_num(p, f, "vivo", 0) > 0;           // 0/1 (o Kotlin nao manda booleano)
+    it->quando = (long long)js_num(p, f, "quando", 0);
     if (it->id[0] && it->titulo[0]) n++;
   }
   return n;

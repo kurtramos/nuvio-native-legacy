@@ -2023,7 +2023,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Igualar taxa de quadros", V_QUADROS_TAXA, 3),   // local: frameRateMatchLocal (Android)
   ESC("Qualidade das miniaturas", V_MINI_QUALIDADE, 4),   // local: miniaturaQualidadeLocal (Android)
   ESC("Decodificador das miniaturas", V_MINI_DECODER, 2), // local: miniaturaDecoderLocal (Android)
-  ESC("LegaSync: listas da Live TV", V_LIGA, 2),          // local: legaSyncLiveTvLocal
+  ESC("LegaSync: Live TV e LegacyTube", V_LIGA, 2),          // local: legaSyncLiveTvLocal
   ACAO("LegaSync: Google Drive"),
 };
 
@@ -8440,7 +8440,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LIVETV_ESPERA: return "Quanto tempo o canal tem para mostrar a imagem antes de o app passar para a próxima fonte ou mostrar o erro. Automática espera 15 s no Xtream e 25 s nos addons.";
     case AJ_LIVETV_PROXY: return "Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.";
     case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV numa pasta oculta do seu Google Drive, que só este app vê. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.";
-    case AJ_LEGASYNC_LIVETV: return "Guarda na conta Nuvio, por perfil, as contas de IPTV, as listas por URL, os grupos e os favoritos do guia, para outra TV receber igual. Os endereços e as senhas das listas vão junto para a conta. Uma TV sem Live TV recebe sozinha.";
+    case AJ_LEGASYNC_LIVETV: return "Guarda na conta Nuvio e no Google Drive, por perfil, a Live TV (contas de IPTV, listas por URL, grupos e favoritos do guia) e a biblioteca do LegacyTube e do LegacyMusic (inscrições, histórico e Assistir depois), para outra TV receber igual. Os endereços e as senhas das listas vão junto. Uma TV sem nada disso recebe sozinha.";
     case AJ_LIVETV_SUGERIR: return "Os canais que a lista não separa em categorias são agrupados por sugestão do Jev, que recebe só o nome do canal. As categorias que a lista já traz não mudam.";
     case AJ_LIVETV_MODO: return "Teste para TVs em que o canal chega mas não aparece. A é o modo de sempre; B não escolhe a faixa de vídeo antes de o canal abrir; C também manda o pedido no formato de transmissão ao vivo. O diagnóstico da Live TV testa os três.";
     case AJ_LIVETV_DIAG: return "Mede a rede até o provedor, lê a conta Xtream e testa vários canais: se tocam, em que formato, com que resolução e em quanto tempo. No fim sugere ajustes da Live TV e pode aplicá-los.";

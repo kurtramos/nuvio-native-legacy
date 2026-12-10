@@ -1,10 +1,11 @@
 // LEGASYNC: o que o Nuvio nao sincroniza, guardado na conta Nuvio pelo mesmo
 // blob de ajustes do perfil (sync_pull/push_profile_settings_blob), na chave
-// "legasync_v1". Primeira parte: a Live TV inteira do perfil — contas M3U,
-// Xtream e Stalker, listas por URL, grupos escolhidos, categorias ocultas e
-// favoritos do guia.
+// "legasync_v1" (e no Google Drive, legadrive.h). Leva a Live TV inteira do
+// perfil — contas M3U, Xtream e Stalker, listas por URL, grupos escolhidos,
+// categorias ocultas e favoritos do guia — e a biblioteca do LegacyTube e do
+// LegacyMusic (inscricoes, historico, Assistir depois: legacytube-pN.txt).
 //
-// Opt-in (Ajustes > Live TV > "LegaSync: listas da Live TV"), porque endereco
+// Opt-in (Ajustes > Live TV > "LegaSync: Live TV e LegacyTube"), porque endereco
 // de lista e conta de IPTV levam usuario e senha, e o blob guarda tudo como
 // esta. Numa TV sem nenhuma Live TV configurada, a copia da conta e restaurada
 // sozinha e o LegaSync fica ligado nela tambem.
