@@ -570,6 +570,11 @@ class NuvioActivity : SDLActivity() {
     // em Shield/BRAVIA a init da libcurl nao voltava e o login esperava 20 s
     // para falhar. Chamado de fios de rede do C (nunca do fio de UI). Volta
     // [status 4 bytes big-endian][Retry-After seconds 4 bytes][body].
+    // LEGACYTUBE (src/legacytube_android.c): chamado do fio de trabalho do C.
+    // Resposta em JSON UTF-8 como byte[] (GetStringUTFChars estraga emoji).
+    fun legacyTube(acao: String, arg: String): ByteArray =
+        LegacyTube.chamar(this, acao, arg).toByteArray(Charsets.UTF_8)
+
     fun httpPedir(metodo: String, url: String, cabs: String, corpo: ByteArray?, prazoMs: Int): ByteArray {
         var con: java.net.HttpURLConnection? = null
         return try {

@@ -24,7 +24,8 @@ typedef enum {
   TELA_PLAYER, TELA_SOCIAL, TELA_ADDONS, TELA_AGENDA,
   TELA_LIVETV_DIAG,  // diagnostico da Live TV (livetvdiag.c)
   TELA_PLUGINS,      // plugins Nuvio (pluginsui.c, F09)
-  TELA_JOGOS         // jogos dos addons de esporte (jogosui.c, provisoria)
+  TELA_JOGOS,        // jogos dos addons de esporte (jogosui.c, provisoria)
+  TELA_LEGACYTUBE    // LegacyTube / LegacyMusic (legacytubeui.c)
 } Tela;
 
 int  app_iniciar(const char *dirArte);
