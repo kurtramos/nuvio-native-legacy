@@ -41,6 +41,7 @@
 // nunca tocam no staging — mesma disciplina do epg.c.
 #include "horafmt.h"
 #include "guia.h"
+#include "fontecab.h"
 #include "idcanal.h"
 #include "registro.h"
 #include "guiaaddons.h"
@@ -1549,12 +1550,15 @@ static int xtreamCarregar(const IptvConta *conta) {
   return sLtvF[x.fl].nCanais;
 }
 
+#define M3U_UA_VLC "VLC/3.0.20 LibVLC/3.0.20"
+
 // M3U POR URL (M9), em fluxo: a lista de 20 mil canais nunca existe inteira.
 // Grupos na ordem em que aparecem; passou do teto, o resto conta mas nao entra.
 typedef struct {
   int fl, nsel; const char *sel[256];
   int nIdDup, conta; unsigned contaId; const char *origem;
   int *indice; unsigned capIndice;
+  const char *uaPadrao;   // a lista so respondeu a este User-Agent: vale para os canais sem um
 } M3uCtx;
 static uint64_t m3uHash(uint64_t h,const char *s) {
   for(const unsigned char *p=(const unsigned char*)s;*p;p++)h=(h^*p)*UINT64_C(1099511628211);
@@ -1592,7 +1596,8 @@ static int m3uCanal(const LtvM3uCanal *m, void *u) {
   } else snprintf(id, sizeof id, "m3u:%s:%08lx", sLtvF[x->fl].chave, ltv_hash(chave));
   memset(&c, 0, sizeof c);
   c.id = id; c.nome = m->nome; c.logo = m->logo; c.epgId = m->tvgId; c.tvgNome = m->tvgNome;
-  c.url = m->url; c.ua = m->ua; c.ref = m->referer; c.grupo = g; c.numero = m->chno;
+  c.url = m->url; c.ua = m->ua && m->ua[0] ? m->ua : (x->uaPadrao ? x->uaPadrao : "");
+  c.ref = m->referer; c.grupo = g; c.numero = m->chno;
   c.desc = "";
   c.sug = semCat;
   int antes=sNCanais;
@@ -1614,9 +1619,20 @@ static int m3uCarregar(const LtvUrl *u, const char *chave, const char *epgUrl) {
     x.capIndice=1;while(x.capIndice<(unsigned)G_CANDIDATOS_MAX*2+1)x.capIndice*=2;
     x.indice=calloc(x.capIndice,sizeof *x.indice);if(!x.indice)return 0;
   }
-  ltv_m3u_iniciar(&p, m3uCanal, &x);
-  ok = rede_baixar_fluxo(u->url, 120, NULL, alimentarM3u, &p, 200LL << 20, &st, &bytes);
-  ltv_m3u_fim(&p);
+  // User-Agent de navegador, como o Nuvio One. Lista que recusa (HTTP de
+  // erro, pagina HTML, nenhum canal): uma segunda volta como o VLC, que e o
+  // que muitos paineis de IPTV esperam; os canais dela herdam esse UA.
+  { static const char *const uas[2] = { "User-Agent: " FONTECAB_UA_PADRAO, "User-Agent: " M3U_UA_VLC };
+    for (int volta = 0; volta < 2; volta++) {
+      const char *cab[2] = { uas[volta], NULL };
+      x.uaPadrao = volta ? M3U_UA_VLC : NULL;
+      st = 0; bytes = 0;
+      ltv_m3u_iniciar(&p, m3uCanal, &x);
+      ok = rede_baixar_fluxo(u->url, 120, cab, alimentarM3u, &p, 200LL << 20, &st, &bytes);
+      ltv_m3u_fim(&p);
+      if (p.nCanais > 0 || !cargaAtual()) break;
+      if (!volta) printf("[ltv] m3u %s: nada com o UA de navegador (HTTP %d); tentando como VLC\n", sLtvF[x.fl].chave, st);
+    } }
   free(x.indice);
   snprintf(sLtvF[x.fl].urlTvg, sizeof sLtvF[x.fl].urlTvg, "%s", epgUrl && epgUrl[0] ? epgUrl : p.urlTvg);
   // A chave da fonte e o tamanho; nunca a URL.

@@ -7,6 +7,7 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 
 // Extratores da sessao do player. Quando o ParaleloDataSource ja viu o
 // servidor ignorar Range (SessaoSemRange), o MKV abre com
@@ -24,8 +25,11 @@ import androidx.media3.extractor.text.SubtitleParser
 // zlib (ContentCompAlgo 0, audio e legenda) tocam, e MKV sem Cues ganha seek
 // por busca binaria nos Clusters (como no Tizen), salvo sem Range.
 class ExtratoresSemRange(private val semRange: SessaoSemRange) : ExtractorsFactory {
-    private val normal = DefaultExtractorsFactory()
-    private val semCues = DefaultExtractorsFactory()
+    // TS de IPTV sem quadros IDR marcados: sem a flag, imagem preta com som
+    // ou canal que nunca comeca (o Nuvio One liga a mesma).
+    private val tsFlags = DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
+    private val normal = DefaultExtractorsFactory().setTsExtractorFlags(tsFlags)
+    private val semCues = DefaultExtractorsFactory().setTsExtractorFlags(tsFlags)
         .setMatroskaExtractorFlags(MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
     // What DefaultExtractorsFactory would give its MatroskaExtractor (1.8.0 defaults).
     private var legendas: SubtitleParser.Factory = DefaultSubtitleParserFactory()

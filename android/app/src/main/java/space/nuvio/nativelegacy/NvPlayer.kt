@@ -150,6 +150,10 @@ object NvPlayer {
     // processo: a URL nunca vai a log nem a disco.
     private val comoHls: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
     private var retentouHls = false
+    // Link .m3u8 que na verdade manda MPEG-TS cru (painel Xtream comum): o
+    // parser de playlist acusa "manifest malformed". Reabre uma vez como TS.
+    private val comoTs: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    private var retentouTs = false
     private var recuperacaoLive: LiveWindowRecovery? = null
     private var pronto = false
     private var duracaoEnviada = -1
@@ -1580,9 +1584,18 @@ object NvPlayer {
     private fun itemMidia(url: String): MediaItem {
         val baixa = url.lowercase()
         val item = MediaItem.Builder().setUri(url)
-        if (baixa.contains(".m3u8") || baixa.contains("m3u8?") || comoHls.contains(url)) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        if (comoTs.contains(url)) item.setMimeType(MimeTypes.VIDEO_MP2T)
+        else if (baixa.contains(".m3u8") || baixa.contains("m3u8?") || comoHls.contains(url) || manifestoHls(baixa)) item.setMimeType(MimeTypes.APPLICATION_M3U8)
         else if (baixa.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD)
         return item.build()
+    }
+
+    // ".../api/manifest?..." sem extensao (Nuvio Live Sports, #646) e playlist
+    // HLS: abrir ja como HLS poupa a primeira tentativa que falha (no guia, o
+    // canal tem 4 s). Smooth Streaming (.ism/manifest) e DASH (.mpd) ficam de fora.
+    private fun manifestoHls(baixa: String): Boolean {
+        val caminho = baixa.substringBefore('?').substringBefore('#')
+        return caminho.endsWith("/manifest") && !caminho.contains(".ism") && !caminho.contains(".mpd")
     }
 
     private fun decoderDolby(nome: String): Boolean {
@@ -1626,12 +1639,19 @@ object NvPlayer {
                 .setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
             val props = HashMap<String, String>()
             var ua: String? = null
+            // X-Nuvio-*: recados do app ao player, nunca vao ao servidor.
+            // X-Nuvio-Ao-Vivo (canal da Live TV, app.c urlCanal): conexao unica.
+            var aoVivo = false
             for (linha in cabecalhos.split('\n')) {
                 val i = linha.indexOf(':')
                 if (i <= 0) continue
                 val nome = linha.substring(0, i).trim()
                 val valor = linha.substring(i + 1).trim()
                 if (nome.isEmpty()) continue
+                if (nome.startsWith("X-Nuvio-", ignoreCase = true)) {
+                    if (nome.equals("X-Nuvio-Ao-Vivo", ignoreCase = true)) aoVivo = true
+                    continue
+                }
                 if (nome.equals("User-Agent", ignoreCase = true)) { http.setUserAgent(valor); ua = valor }
                 else props[nome] = valor
             }
@@ -1643,10 +1663,10 @@ object NvPlayer {
                 if (checked.compareAndSet(false, true)) nativeLimitedStatus() else 0
             } else http
             val baixa = url.lowercase()
-            val adaptativo = baixa.contains(".m3u8") || baixa.contains("m3u8?") || baixa.contains(".mpd") || comoHls.contains(url)
+            val adaptativo = baixa.contains(".m3u8") || baixa.contains("m3u8?") || baixa.contains(".mpd") || comoHls.contains(url) || manifestoHls(baixa)
             // Cache off or not applicable for a VOD: whatever was kept is stale.
             if (pedidoCache <= 0 || limited) { r.cacheEstado = CacheSessao.DESLIGADO; if (titulo.isNotEmpty()) CacheMidia.descartar("setting off") }
-            else if (adaptativo || !ParaleloDataSource.serve(Uri.parse(url))) {
+            else if (adaptativo || aoVivo || !ParaleloDataSource.serve(Uri.parse(url))) {
                 r.cacheEstado = CacheSessao.NAO_SE_APLICA
                 if (titulo.isNotEmpty()) CacheMidia.descartar("not progressive")
             } else {
@@ -1667,7 +1687,10 @@ object NvPlayer {
                 r.cache = c; r.cacheEstado = estado
             }
             r.rede = { token ->
-                val rede: DataSource.Factory = if (limited) serialHttp
+                // Canal ao vivo sem extensao (/user/pass/123, .php?id=): o
+                // ParaleloDataSource pediria Range e abriria mais conexoes, e
+                // o painel de IPTV de uma conexao por conta recusa (416/403).
+                val rede: DataSource.Factory = if (limited || aoVivo) serialHttp
                     else ParaleloDataSource.Factory(ua, props, http, medidor, token, r.semRange)
                 r.cache?.fabrica(rede) ?: rede
             }
@@ -1756,6 +1779,9 @@ object NvPlayer {
         r.fioPreparo?.let { builder.setPlaybackLooper(it.looper) }
         r.bandaPreparo?.let { builder.setBandwidthMeter(it) }
         r.p = builder.build()
+        // Wi-Fi acordado enquanto toca: sem isto algumas TVs baixam o radio
+        // para economia e o stream cai/rebufferiza (WAKE_LOCK no manifesto).
+        try { r.p.setWakeMode(C.WAKE_MODE_NETWORK) } catch (e: Exception) { Log.w(TAG, "wake mode: $e") }
         if (liberacoesEmCurso.get() > 0) {
             try { r.p.audioSessionId = androidx.media3.common.util.Util.generateAudioSessionIdV21(act) }
             catch (e: Exception) { Log.w(TAG, "sessao de audio nova: $e") }
@@ -1816,7 +1842,7 @@ object NvPlayer {
         fracaoAtual = if (inicioMs > 0) 0 else fracao
         fracaoPendente = 0
         abriuEm = SystemClock.elapsedRealtime()
-        if (!reabrindo) { retentou = false; retentouHls = false }
+        if (!reabrindo) { retentou = false; retentouHls = false; retentouTs = false }
         try {
             ParaleloDataSource.Estat.zerar()
             quadrosPerdidos = 0L; statsTiques = 0
@@ -2820,6 +2846,22 @@ object NvPlayer {
                 if (comoHls.size > 256) comoHls.clear()
                 comoHls.add(urlHls)
                 Log.i(TAG, "[player] formato nao reconhecido; reabrindo como HLS sessao=$minha")
+                val c = cabAtual
+                val inicio = inicioAtualMs
+                val geracao = geracaoNative
+                val pedido = pedidoAtivo
+                val fracao = fracaoAtual
+                principal.post { if (atual(minha)) abrirMain(urlHls, c, true, inicio, geracao, pedido, fracao) }
+                return
+            }
+            val malformado = error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
+            if (malformado && !retentouTs && baixaHls.startsWith("http") && !comoTs.contains(urlHls) &&
+                (baixaHls.contains(".m3u8") || comoHls.contains(urlHls) || manifestoHls(baixaHls))) {
+                retentouTs = true
+                if (comoTs.size > 256) comoTs.clear()
+                comoTs.add(urlHls)
+                comoHls.remove(urlHls)
+                Log.i(TAG, "[player] playlist malformada; reabrindo como MPEG-TS sessao=$minha")
                 val c = cabAtual
                 val inicio = inicioAtualMs
                 val geracao = geracaoNative
