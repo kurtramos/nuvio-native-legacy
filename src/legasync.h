@@ -23,6 +23,8 @@ char *legasync_exportar(void);
 // O blob da conta acabou de chegar (fio da tela): aplica a copia da Live TV se
 // ela for mais nova. 1 quando trocou alguma coisa.
 int  legasync_aplicar_blob(const char *blob);
+// O mesmo, com o objeto da copia na mao (aponta para o '{'): o do Google Drive.
+int  legasync_aplicar_objeto(const char *obj);
 // O ajuste foi ligado/desligado (ajustes.c).
 void legasync_ajuste_mudou(void);
 
