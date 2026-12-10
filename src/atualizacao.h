@@ -20,6 +20,11 @@ int  atualizacao_agenda_vence(long rel, long relUlt, Uint32 tk, Uint32 tkUlt,
 void atualizacao_retomou(void);
 // "Procurar atualização" nos Ajustes: consulta AGORA, fora da agenda.
 void atualizacao_procurar_agora(void);
+// "Procurar versão beta": o mesmo, nas releases beta do fork (kurt/main). A
+// consulta seguinte, automatica ou nao, fica no canal da ultima pedida.
+void atualizacao_procurar_beta(void);
+// 1 quando o canal em uso e o beta (o que atualizacao_nova/busca dizem e dele).
+int  atualizacao_canal_beta(void);
 // O que a ultima consulta respondeu, para a linha dos Ajustes.
 enum { ATUALIZACAO_BUSCA_NADA = 0, ATUALIZACAO_BUSCA_PROCURANDO,
        ATUALIZACAO_BUSCA_EM_DIA, ATUALIZACAO_BUSCA_NOVA, ATUALIZACAO_BUSCA_ERRO };

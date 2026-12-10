@@ -318,7 +318,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_NOVIDADES20: return "aj_sparkles";
     case AJ_APOIAR: return "aj_heart";
     case AJ_VERSAO_I: return "aj_info";
-    case AJ_ATUALIZAR: return "aj_download";
+    case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: return "aj_download";
     case AJ_AVISO_LEGAL: return "aj_file-text";
     case AJ_UPDATE_NOTIFICATIONS: return "aj_bell";
     case AJ_VER_REGISTRO: return "aj_scroll-text";

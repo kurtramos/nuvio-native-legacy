@@ -25,7 +25,11 @@ require(ffmpegAar == null || ffmpegAar.isFile) {
 // Versao: fonte unica e deploy/app/appinfo.json (mesma do env.sh).
 val versao = Regex("\"version\"\\s*:\\s*\"([^\"]+)\"")
     .find(File(raiz, "deploy/app/appinfo.json").readText())!!.groupValues[1]
-val (vx, vy, vz) = versao.split(".").map { it.toInt() }
+val partesVersao = versao.split(".").map { it.toInt() }
+val (vx, vy, vz) = partesVersao
+// Beta do fork ("2.0.9.12", build-apk.yml no kurt/main): o quarto numero entra
+// no versionCode, para cada beta ser mais nova que a anterior.
+val vw = partesVersao.getOrNull(3)
 
 android {
     namespace = "space.nuvio.nativelegacy"
@@ -36,7 +40,7 @@ android {
         applicationId = "space.nuvio.nativelegacy"
         minSdk = 24
         targetSdk = 35
-        versionCode = vx * 10000 + vy * 100 + vz
+        versionCode = if (vw != null) (vx * 10000 + vy * 100 + vz) * 10000 + vw else vx * 10000 + vy * 100 + vz
         versionName = versao
         ndk { if (!lite) abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         externalNativeBuild {

@@ -801,6 +801,10 @@ typedef enum {
   // LegaSync over Google Drive (legadrive.h): action row, links this TV to the
   // person's Drive app folder with Google's TV code. Append-only.
   AJ_LEGASYNC_DRIVE,
+  // Canal beta da atualizacao (atualizacao.h): as builds do kurt/main, que
+  // atualizam este app por cima. "Atualizar o aplicativo" segue nas oficiais.
+  // Append-only.
+  AJ_ATUALIZAR_BETA,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -2025,6 +2029,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Decodificador das miniaturas", V_MINI_DECODER, 2), // local: miniaturaDecoderLocal (Android)
   ESC("LegaSync: Live TV e LegacyTube", V_LIGA, 2),          // local: legaSyncLiveTvLocal
   ACAO("LegaSync: Google Drive"),
+  ACAO("Procurar versão beta"),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2402,6 +2407,7 @@ static const char *CHAVE[] = {
   "miniaturaQualidadeLocal", "miniaturaDecoderLocal",
   "legaSyncLiveTvLocal",
   "-legaSyncDrive",
+  "-atualizarBeta",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -7479,6 +7485,10 @@ int ajustes_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return
 // Valor das linhas so de leitura. O espaco em disco NAO e um numero inventado:
 // vem do cache de texturas, que e exatamente o que "imagens" consome no
 // aparelho — um numero fixo aqui seria mentira e nunca mudaria.
+// A versao nova conhecida e deste canal (0 oficial, 1 beta)? A consulta e uma
+// so (atualizacao.h): o que ela achou vale para a linha do canal dela.
+static int novaNoCanal(int beta) { return atualizacao_nova()[0] && atualizacao_canal_beta() == beta; }
+
 // O ROTULO DA LINHA. Quase todos sao fixos (OPCOES[]); AJ_ATUALIZAR muda com
 // o que se sabe: com versao nova e "Atualizar o aplicativo" (abre o cartao),
 // sem ela e "Procurar atualização" (consulta agora).
@@ -7530,7 +7540,8 @@ static const char *rotuloOpcao(int op) {
   if(op==AJ_IPTV_ACOES)return iptvAlvo.nome;
   if(op==AJ_IPTV_CANCELAR && !iptvForm.nova)return "Voltar";
   if (op == AJ_FALHA_ADDON_LIMITE && faAddonEditar[0]) return faAddonTitulo;
-  if (op == AJ_ATUALIZAR && !atualizacao_nova()[0]) return "Procurar atualização";
+  if (op == AJ_ATUALIZAR && !novaNoCanal(0)) return "Procurar atualização";
+  if (op == AJ_ATUALIZAR_BETA) return novaNoCanal(1) ? "Instalar a versão beta" : "Procurar versão beta";
   if (rotuloNovo(op)) return rotuloNovo(op);
   return OPCOES[op].rotulo;
 }
@@ -7825,11 +7836,13 @@ static const char *textoLeitura(int op) {
 #else
     return i18n("ou botão vermelho");
 #endif
-  if (op == AJ_ATUALIZAR && !atualizacao_nova()[0]) {
+  if ((op == AJ_ATUALIZAR && !novaNoCanal(0)) || (op == AJ_ATUALIZAR_BETA && !novaNoCanal(1))) {
     // "Procurar atualização": a resposta da ultima consulta (a automatica
     // tambem conta — ela e tao verdadeira quanto a pedida).
     // CURTA aqui (a frase inteira nao cabe ao lado do rotulo); a frase
-    // completa vai na ajuda, em efeitoOpcao.
+    // completa vai na ajuda, em efeitoOpcao. Cada linha so mostra a resposta
+    // do proprio canal (oficial ou beta).
+    if (atualizacao_canal_beta() != (op == AJ_ATUALIZAR_BETA)) return i18n("OK procura");
     switch (atualizacao_busca()) {
       case ATUALIZACAO_BUSCA_PROCURANDO: return i18n("Procurando…");
       case ATUALIZACAO_BUSCA_EM_DIA:
@@ -8736,9 +8749,13 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_TEX_MB: return "Quanta memória o cache de imagens pode usar. Automático escolhe pela RAM da TV. Um valor acima do que esta TV suporta é reduzido ao máximo dela — o painel ao lado mostra o teto em vigor.";
     case AJ_VERSAO_I: return "Versão do aplicativo. Esta informação não pode ser alterada.";
     case AJ_ATUALIZAR:
-      return atualizacao_nova()[0]
+      return novaNoCanal(0)
         ? "Abre o cartão da versão nova, com o que mudou e o botão de instalar."
         : "Procura agora uma versão nova do Nuvio. Se houver, abre o cartão com o que mudou e o botão de instalar. O app também confere sozinho a cada 6 horas.";
+    case AJ_ATUALIZAR_BETA:
+      return novaNoCanal(1)
+        ? "Abre o cartão da versão nova, com o que mudou e o botão de instalar."
+        : "Procura a versão beta deste app, com as novidades ainda em teste. Ela atualiza este app por cima, sem desinstalar e sem perder nada.";
     case AJ_VER_REGISTRO: return "Abre o registro do app por cima desta tela, ao vivo: o mesmo painel do botão vermelho do controle, para quem não tem esse botão.";
 #ifdef NV_ANDROID
     case AJ_BAIXAR_REGISTRO: return "Salva o registro desta sessão em um arquivo de texto, sem senhas nem chaves.";
@@ -8842,8 +8859,9 @@ static const char *efeitoOpcao(int op) {
   if (inativa(op)) return NULL;
   // A RESPOSTA DE "Procurar atualização", por extenso (a linha so tem espaco
   // para a versao curta).
-  if (op == AJ_ATUALIZAR && !atualizacao_nova()[0]) {
+  if ((op == AJ_ATUALIZAR && !novaNoCanal(0)) || (op == AJ_ATUALIZAR_BETA && !novaNoCanal(1))) {
     static char bufAt[192];   // traduzida (ru, uk, el) passa de 64 bytes
+    if (atualizacao_canal_beta() != (op == AJ_ATUALIZAR_BETA)) return NULL;
     switch (atualizacao_busca()) {
       case ATUALIZACAO_BUSCA_PROCURANDO: return i18n("Procurando…");
       case ATUALIZACAO_BUSCA_EM_DIA:
@@ -10606,8 +10624,13 @@ static void eventoTela(const SDL_Event *e) {
       return;
     }
     if (focoOp == AJ_ATUALIZAR) {
-      if (atualizacao_nova()[0]) atualizacao_abrir();
+      if (novaNoCanal(0)) atualizacao_abrir();
       else if (atualizacao_busca() != ATUALIZACAO_BUSCA_PROCURANDO) atualizacao_procurar_agora();
+      return;
+    }
+    if (focoOp == AJ_ATUALIZAR_BETA) {
+      if (novaNoCanal(1)) atualizacao_abrir();
+      else if (atualizacao_busca() != ATUALIZACAO_BUSCA_PROCURANDO) atualizacao_procurar_beta();
       return;
     }
     // O painel de envio (registro.h) dispara o envio e mostra o codigo ou o
@@ -11627,7 +11650,7 @@ static AjPreview familiaPreviaOpcao(int op) {
       return AJPV_CONTA;
     case AJ_SALVOS_DEST: case AJ_TRAKT: case AJ_SIMKL: case AJ_DISCORD: case AJ_HIST_CONTA: case AJ_SOCIAL:
       return AJPV_RASTREIO;
-    case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ENVIAR_LOG: case AJ_GUIA: case AJ_NOVIDADES20: case AJ_DICASCONTROLE: case AJ_APOIAR:
+    case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_ENVIAR_LOG: case AJ_GUIA: case AJ_NOVIDADES20: case AJ_DICASCONTROLE: case AJ_APOIAR:
     case AJ_ENVIO_AUTO: case AJ_VER_REGISTRO: case AJ_LOG_REDE: case AJ_UPDATE_NOTIFICATIONS:
 #ifdef NV_ANDROID
     case AJ_BAIXAR_REGISTRO:
