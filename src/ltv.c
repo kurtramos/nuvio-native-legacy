@@ -345,24 +345,52 @@ static void aparar(char *s) {
   while (n && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\r')) s[--n] = 0;
 }
 
-// "|User-Agent=x&Referer=y" no fim da URL (molde do Kodi): vira cabecalho.
-static void sufixoCab(char *url, char *ua, size_t nua, char *ref, size_t nref) {
-  char *bar = strchr(url, '|'), *q;
-  if (!bar) return;
-  *bar++ = 0;
-  q = bar;
+// %XX -> byte, no lugar (os valores do Kodi vem codificados como URL).
+static void decodificarPct(char *s) {
+  char *w = s;
+  for (const char *r = s; *r; r++) {
+    if (r[0] == '%' && isxdigit((unsigned char)r[1]) && isxdigit((unsigned char)r[2])) {
+      char h[3] = { r[1], r[2], 0 };
+      *w++ = (char)strtol(h, NULL, 16); r += 2;
+    } else *w++ = *r;
+  }
+  *w = 0;
+}
+// Um cabecalho que nao e User-Agent nem Referer: "Nome: valor\n" no bloco.
+static void cabExtra(char *dst, size_t n, const char *nome, const char *valor) {
+  size_t u = strlen(dst);
+  if (!nome[0] || !valor[0] || strchr(nome, '\n') || strchr(valor, '\n') ||
+      u + strlen(nome) + strlen(valor) + 4 >= n) return;
+  snprintf(dst + u, n - u, "%s: %s\n", nome, valor);
+}
+// Um par nome/valor de cabecalho, de qualquer das formas das listas.
+static void cabPar(const char *nome, const char *valor, char *ua, size_t nua, char *ref, size_t nref,
+                   char *extra, size_t nextra) {
+  if (!strcasecmp(nome, "user-agent")) snprintf(ua, nua, "%s", valor);
+  else if (!strcasecmp(nome, "referer") || !strcasecmp(nome, "referrer")) snprintf(ref, nref, "%s", valor);
+  else cabExtra(extra, nextra, nome, valor);
+}
+// "User-Agent=x&Referer=y&Origin=z" (molde do Kodi): pares codificados como URL.
+static void paresKodi(char *q, char *ua, size_t nua, char *ref, size_t nref, char *extra, size_t nextra) {
   while (*q) {
     char *e = strchr(q, '&'), *v;
     if (e) *e = 0;
     v = strchr(q, '=');
     if (v) {
       *v++ = 0;
-      if (!strcasecmp(q, "user-agent")) snprintf(ua, nua, "%s", v);
-      else if (!strcasecmp(q, "referer") || !strcasecmp(q, "referrer")) snprintf(ref, nref, "%s", v);
+      decodificarPct(q); decodificarPct(v);
+      cabPar(q, v, ua, nua, ref, nref, extra, nextra);
     }
     if (!e) break;
     q = e + 1;
   }
+}
+// "|User-Agent=x&Referer=y" no fim da URL: vira cabecalho e sai da URL.
+static void sufixoCab(char *url, char *ua, size_t nua, char *ref, size_t nref, char *extra, size_t nextra) {
+  char *bar = strchr(url, '|');
+  if (!bar) return;
+  *bar++ = 0;
+  paresKodi(bar, ua, nua, ref, nref, extra, nextra);
 }
 
 // Proxima string entre aspas (" ou ') a partir de *s; avanca *s. 0 = acabou.
@@ -433,7 +461,10 @@ static int linhaM3u(LtvM3u *p, char *l) {
   }
   if (!strncmp(l, "#EXTINF", 7)) {
     snprintf(p->ext, sizeof p->ext, "%s", l);
-    p->temExt = 1; p->opUa[0] = p->opRef[0] = p->opChaves[0] = 0;
+    // As opcoes (#EXTVLCOPT, #KODIPROP, #EXTHTTP) valem para o canal da
+    // PROXIMA URL, venham antes ou depois do #EXTINF: as listas com DRM
+    // costumam po-las ANTES. Zeram depois da URL, nao aqui.
+    p->temExt = 1;
     return 1;
   }
   if (!strncasecmp(l, "#EXTVLCOPT:", 11)) {
@@ -441,12 +472,28 @@ static int linhaM3u(LtvM3u *p, char *l) {
     if (!strncasecmp(o, "http-user-agent=", 16)) snprintf(p->opUa, sizeof p->opUa, "%s", o + 16);
     else if (!strncasecmp(o, "http-referrer=", 14)) snprintf(p->opRef, sizeof p->opRef, "%s", o + 14);
     else if (!strncasecmp(o, "http-referer=", 13)) snprintf(p->opRef, sizeof p->opRef, "%s", o + 13);
+    else if (!strncasecmp(o, "http-origin=", 12)) cabExtra(p->opExtra, sizeof p->opExtra, "Origin", o + 12);
+    else if (!strncasecmp(o, "http-cookie=", 12)) cabExtra(p->opExtra, sizeof p->opExtra, "Cookie", o + 12);
+    return 1;
+  }
+  // #EXTHTTP:{"User-Agent":"x","Referer":"y","Cookie":"z"}
+  if (!strncasecmp(l, "#EXTHTTP:", 9)) {
+    const char *s = l + 9;
+    char nome[64], valor[256];
+    while (aspasProx(&s, nome, sizeof nome) && aspasProx(&s, valor, sizeof valor))
+      cabPar(nome, valor, p->opUa, sizeof p->opUa, p->opRef, sizeof p->opRef, p->opExtra, sizeof p->opExtra);
     return 1;
   }
   if (!strncasecmp(l, "#KODIPROP:", 10)) {
     const char *o = l + 10;
     if (!strncasecmp(o, "inputstream.adaptive.license_key=", 33))
       ltv_m3u_chaves(o + 33, p->opChaves, sizeof p->opChaves);
+    else if (!strncasecmp(o, "inputstream.adaptive.stream_headers=", 36) ||
+             !strncasecmp(o, "inputstream.adaptive.common_headers=", 36)) {
+      char pares[LTV_M3U_LINHA];
+      snprintf(pares, sizeof pares, "%s", o + 36);
+      paresKodi(pares, p->opUa, sizeof p->opUa, p->opRef, sizeof p->opRef, p->opExtra, sizeof p->opExtra);
+    }
     return 1;
   }
   if (!strncasecmp(l, "#EXTGRP:", 8) && p->temExt) {
@@ -458,14 +505,25 @@ static int linhaM3u(LtvM3u *p, char *l) {
     return 1;
   }
   if (*l == '#') return 1;
-  if (!p->temExt) return 1;              // URL sem #EXTINF: nao ha nome
+  if (!p->temExt) {                      // URL sem #EXTINF: nao ha nome
+    p->opUa[0] = p->opRef[0] = p->opExtra[0] = p->opChaves[0] = 0;
+    return 1;
+  }
   { LtvM3uCanal c;
     char id[160], nm[200], logo[600], grp[200], chno[16], cu[32], cus[600], cud[16];
-    char ua[256], ref[256], url[LTV_M3U_LINHA];
+    char ua[256], ref[256], extra[384], bloco[512], url[LTV_M3U_LINHA];
     snprintf(url, sizeof url, "%s", l);
     snprintf(ua, sizeof ua, "%s", p->opUa);
     snprintf(ref, sizeof ref, "%s", p->opRef);
-    sufixoCab(url, ua, sizeof ua, ref, sizeof ref);
+    snprintf(extra, sizeof extra, "%s", p->opExtra);
+    sufixoCab(url, ua, sizeof ua, ref, sizeof ref, extra, sizeof extra);
+    // Atributos do proprio #EXTINF, quando nada mais disse.
+    if (!ua[0] && !ltv_m3u_atributo(p->ext, "http-user-agent", ua, sizeof ua)) ltv_m3u_atributo(p->ext, "user-agent", ua, sizeof ua);
+    if (!ref[0] && !ltv_m3u_atributo(p->ext, "http-referrer", ref, sizeof ref) &&
+        !ltv_m3u_atributo(p->ext, "http-referer", ref, sizeof ref)) ltv_m3u_atributo(p->ext, "referrer", ref, sizeof ref);
+    // Outros cabecalhos: o Referer entra no bloco junto (ver LtvM3uCanal).
+    if (extra[0]) snprintf(bloco, sizeof bloco, "%s%s%s%s", ref[0] ? "Referer: " : "", ref, ref[0] ? "\n" : "", extra);
+    else snprintf(bloco, sizeof bloco, "%s", ref);
     memset(&c, 0, sizeof c);
     ltv_m3u_atributo(p->ext, "tvg-id", id, sizeof id);
     ltv_m3u_atributo(p->ext, "tvg-name", nm, sizeof nm);
@@ -479,13 +537,15 @@ static int linhaM3u(LtvM3u *p, char *l) {
     c.nome = nomeExtinf(p->ext);
     if (!c.nome[0]) c.nome = nm[0] ? nm : id;
     c.url = url; c.tvgId = id; c.tvgNome = nm; c.logo = logo; c.grupo = grp;
-    c.ua = ua; c.referer = ref; c.catchup = cu; c.catchupSrc = cus;
+    c.ua = ua; c.referer = bloco; c.catchup = cu; c.catchupSrc = cus;
     c.chaves = p->opChaves;
     c.chno = atoi(chno); c.catchupDias = atoi(cud);
     p->temExt = 0;
-    if (!c.nome[0] || !url[0]) return 1;
+    p->opUa[0] = p->opRef[0] = p->opExtra[0] = 0;   // as chaves seguem em c.chaves ate o cb
+    if (!c.nome[0] || !url[0]) { p->opChaves[0] = 0; return 1; }
     p->nCanais++;
-    if (p->cb && !p->cb(&c, p->u)) { p->parou = 1; return 0; }
+    if (p->cb && !p->cb(&c, p->u)) { p->opChaves[0] = 0; p->parou = 1; return 0; }
+    p->opChaves[0] = 0;
   }
   return 1;
 }

@@ -118,7 +118,11 @@ void ltv_pref_definir_grupos(LtvPref *p, const char *const *v, int n);
 // --- M3U ------------------------------------------------------------------------------
 typedef struct {
   const char *nome, *url, *tvgId, *tvgNome, *logo, *grupo;
-  const char *ua, *referer;              // |user-agent=, |referer= ou #EXTVLCOPT
+  // |user-agent=, |referer=, #EXTVLCOPT, #EXTHTTP, #KODIPROP stream_headers e os
+  // atributos user-agent/http-referrer do #EXTINF. Com outros cabecalhos
+  // (Origin, Cookie...), `referer` vira um BLOCO "Nome: valor\n" por linha
+  // (o Referer dentro dele); sem eles, e so o valor do Referer como antes.
+  const char *ua, *referer;
   // ClearKey do #KODIPROP:inputstream.adaptive.license_key, ja como
   // "kid:chave,kid:chave" (hex ou base64). "" sem chave. SEGREDO: nao logar.
   const char *chaves;
@@ -136,6 +140,7 @@ typedef struct {
   char linha[LTV_M3U_LINHA]; size_t nl; int linhaGrande;
   char ext[LTV_M3U_LINHA]; int temExt;
   char opUa[256], opRef[256];
+  char opExtra[384];          // outros cabecalhos (Origin, Cookie...), "Nome: valor\n"
   char opChaves[LTV_M3U_CHAVES];
   char urlTvg[1024];
   int  nCanais, cabecalho, parou, nLinhas;

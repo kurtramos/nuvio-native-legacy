@@ -1335,8 +1335,18 @@ static const char *urlCanal(const Stream *s, char *buf, size_t n) {
   canalViaProxy = canalDiretoTentado = 0;
   if (s && xtream_url_limitada(s->url)) return s->url;
   if (!s) return "";
-  if (canalAddon()) fontecab_player(s->url, s->cabecalhos, 1, canalCabs, sizeof canalCabs);
+  // Canal de conta M3U (nvm3u:) tambem: sem User-Agent o Android manda
+  // "Dalvik/2.1.0", que muito painel de IPTV recusa. So entra quando a lista
+  // nao trouxe um (o do canal, ou o VLC com que a lista respondeu).
+  if (canalAddon() || m3u_e_id(id)) fontecab_player(s->url, s->cabecalhos, 1, canalCabs, sizeof canalCabs);
   else snprintf(canalCabs, sizeof canalCabs, "%s", s->cabecalhos);
+#ifdef NV_ANDROID
+  // Recado ao NvPlayer (nunca vai ao servidor): canal ao vivo, conexao unica,
+  // sem o download paralelo com Range que painel de IPTV recusa.
+  { size_t u = strlen(canalCabs);
+    if (u + 24 < sizeof canalCabs)
+      snprintf(canalCabs + u, sizeof canalCabs - u, "%sX-Nuvio-Ao-Vivo: 1", u && canalCabs[u - 1] != '\n' ? "\n" : ""); }
+#endif
   // Toda troca de fonte do guia passa aqui, inclusive a do watchdog.
   video_definir_cabecalhos(canalCabs);
   int salvoProxy = guia_proxy_do_canal(id, -1);
@@ -1697,12 +1707,15 @@ static int resolverCanalXtream(void) {
 // de addon (urlCanal). A URL pode ter usuario e senha: nunca vai para o log.
 static int resolverCanalM3u(void) {
   static Stream s;
-  char ua[256], ref[256];
+  char ua[256], ref[512];
   memset(&s, 0, sizeof s);
   if (!guia_m3u_canal(player_id_canal(), s.url, sizeof s.url, ua, sizeof ua, ref, sizeof ref)) return -1;
   { size_t u = 0;
     if (ua[0]) u += (size_t)snprintf(s.cabecalhos + u, sizeof s.cabecalhos - u, "User-Agent: %s\n", ua);
-    if (ref[0]) snprintf(s.cabecalhos + u, sizeof s.cabecalhos - u, "Referer: %s\n", ref); }
+    // Com quebra de linha e o bloco de cabecalhos da lista (Referer, Origin,
+    // Cookie...: ltv.h LtvM3uCanal); sem, so o valor do Referer.
+    if (strchr(ref, '\n')) snprintf(s.cabecalhos + u, sizeof s.cabecalhos - u, "%s", ref);
+    else if (ref[0]) snprintf(s.cabecalhos + u, sizeof s.cabecalhos - u, "Referer: %s\n", ref); }
   snprintf(s.rotulo, sizeof s.rotulo, "%s", "M3U");
   snprintf(s.provedor, sizeof s.provedor, "%s", "m3u");
   s.mp4 = strstr(s.url, ".mp4") != NULL;

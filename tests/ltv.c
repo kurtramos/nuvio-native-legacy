@@ -15,7 +15,7 @@ int dados_gravar(const char *nome, const char *c) { (void)nome; snprintf(disco, 
 static int falhas;
 #define OK(c, m) do { if (c) printf("ok  %s\n", m); else { printf("FALHOU %s\n", m); falhas++; } } while (0)
 
-typedef struct { int n; char nomes[64][80], grupos[64][80], urls[64][200], uas[64][80], ids[64][40], chaves[64][80]; int chno[64]; } Col;
+typedef struct { int n; char nomes[64][80], grupos[64][80], urls[64][200], uas[64][80], ids[64][40], chaves[64][80], refs[64][200]; int chno[64]; } Col;
 static int colher(const LtvM3uCanal *c, void *u) {
   Col *k = u;
   if (k->n >= 64) return 0;
@@ -25,6 +25,7 @@ static int colher(const LtvM3uCanal *c, void *u) {
   snprintf(k->uas[k->n], 80, "%s", c->ua);
   snprintf(k->ids[k->n], 40, "%s", c->tvgId);
   snprintf(k->chaves[k->n], 80, "%s", c->chaves ? c->chaves : "");
+  snprintf(k->refs[k->n], 200, "%s", c->referer ? c->referer : "");
   k->chno[k->n] = c->chno;
   k->n++;
   return 1;
@@ -223,6 +224,33 @@ int main(void) {
     ltv_m3u_alimentar(&p, t, strlen(t)); ltv_m3u_fim(&p);
     OK(k.n == 2 && !strcmp(k.chaves[0], "aa:bb") && !k.chaves[1][0],
        "a chave fica no canal dela e nao passa para o seguinte"); }
+  // Opcoes ANTES do #EXTINF (o comum nas listas com DRM) valem para o canal
+  // da URL seguinte; depois dela, zeram. Origin/Cookie/#EXTHTTP viram bloco.
+  { LtvM3u p; Col k; memset(&k, 0, sizeof k);
+    ltv_m3u_iniciar(&p, colher, &k);
+    const char *t = "#EXTM3U\n"
+                    "#KODIPROP:inputstream.adaptive.license_type=clearkey\n"
+                    "#KODIPROP:inputstream.adaptive.license_key=aa:bb\n"
+                    "#EXTVLCOPT:http-user-agent=Kodi/21\n"
+                    "#EXTVLCOPT:http-referrer=https://r.exemplo/\n"
+                    "#EXTVLCOPT:http-origin=https://r.exemplo\n"
+                    "#EXTINF:-1,Antes\nhttps://c.exemplo/a.mpd\n"
+                    "#EXTINF:-1,Depois\nhttps://c.exemplo/b.m3u8\n"
+                    "#EXTINF:-1 http-user-agent=\"Atrib/1\" http-referrer=\"https://atr/\",Atributos\nhttps://c.exemplo/c\n"
+                    "#EXTINF:-1,Pipe\nhttps://c.exemplo/d|User-Agent=Mozilla%2F5.0&Origin=https%3A%2F%2Fo.exemplo\n"
+                    "#EXTHTTP:{\"User-Agent\":\"Json/2\",\"Cookie\":\"s=1\"}\n"
+                    "#EXTINF:-1,Json\nhttps://c.exemplo/e\n"
+                    "#EXTINF:-1,Kodi\n#KODIPROP:inputstream.adaptive.stream_headers=Referer=https%3A%2F%2Fk%2F&X-Teste=1\nhttps://c.exemplo/f\n";
+    ltv_m3u_alimentar(&p, t, strlen(t)); ltv_m3u_fim(&p);
+    OK(k.n == 6, "seis canais");
+    OK(!strcmp(k.chaves[0], "aa:bb") && !strcmp(k.uas[0], "Kodi/21"), "KODIPROP e EXTVLCOPT antes do EXTINF valem");
+    OK(!strcmp(k.refs[0], "Referer: https://r.exemplo/\nOrigin: https://r.exemplo\n"), "Origin vira bloco com o Referer");
+    OK(!k.chaves[1][0] && !k.uas[1][0] && !k.refs[1][0], "nada passa para o canal seguinte");
+    OK(!strcmp(k.uas[2], "Atrib/1") && !strcmp(k.refs[2], "https://atr/"), "atributos do EXTINF");
+    OK(!strcmp(k.urls[3], "https://c.exemplo/d") && !strcmp(k.uas[3], "Mozilla/5.0") &&
+       !strcmp(k.refs[3], "Origin: https://o.exemplo\n"), "pipe decodificado e Origin");
+    OK(!strcmp(k.uas[4], "Json/2") && !strcmp(k.refs[4], "Cookie: s=1\n"), "#EXTHTTP");
+    OK(!strcmp(k.refs[5], "Referer: https://k/\nX-Teste: 1\n"), "KODIPROP stream_headers"); }
   printf("%s (%d falha(s))\n", falhas ? "FALHOU" : "tudo ok", falhas);
   return falhas ? 1 : 0;
 }
