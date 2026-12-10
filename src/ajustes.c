@@ -4,6 +4,7 @@
 // IDs, chaves persistidas e indices de valores continuam os legados.
 #include "audioextaddons.h"
 #include "legasync.h"
+#include "legadrive.h"
 #include "ajustes.h"
 #include "dts/doador_tpk.h"
 #include "doador_plat.h"   // NV_DOADOR: the "Audio from another version" sheet
@@ -797,6 +798,9 @@ typedef enum {
   // account blob. V_LIGA, Off by default (lists carry IPTV usernames and
   // passwords). Per profile, this TV only; append-only.
   AJ_LEGASYNC_LIVETV,
+  // LegaSync over Google Drive (legadrive.h): action row, links this TV to the
+  // person's Drive app folder with Google's TV code. Append-only.
+  AJ_LEGASYNC_DRIVE,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -2020,6 +2024,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Qualidade das miniaturas", V_MINI_QUALIDADE, 4),   // local: miniaturaQualidadeLocal (Android)
   ESC("Decodificador das miniaturas", V_MINI_DECODER, 2), // local: miniaturaDecoderLocal (Android)
   ESC("LegaSync: listas da Live TV", V_LIGA, 2),          // local: legaSyncLiveTvLocal
+  ACAO("LegaSync: Google Drive"),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2396,6 +2401,7 @@ static const char *CHAVE[] = {
   "frameRateMatchLocal",
   "miniaturaQualidadeLocal", "miniaturaDecoderLocal",
   "legaSyncLiveTvLocal",
+  "-legaSyncDrive",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -7882,6 +7888,16 @@ static const char *textoLeitura(int op) {
       default:             return i18n("conectar");
     }
   }
+  if (op == AJ_LEGASYNC_DRIVE) {
+    if (!legadrive_disponivel()) return i18n("indisponível nesta versão");
+    switch (legadrive_estado()) {
+      case LGD_LIGADO:     return i18n("conectado — OK desconecta");
+      case LGD_PEDINDO:    return i18n("preparando…");
+      case LGD_AGUARDANDO: return i18n("aguardando");
+      case LGD_ERRO:       return i18n("falhou");
+      default:             return i18n("conectar");
+    }
+  }
   if (op == AJ_DISCORD) {
     if (!discord_disponivel()) return i18n("indisponível nesta versão");
     switch (discord_estado()) {
@@ -8423,6 +8439,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LIVETV_FORMATO: return "Automático usa o formato que a conta Xtream declara e lembra o que tocou. HLS ou TS pede esse formato primeiro, mesmo quando a conta só declara o outro.";
     case AJ_LIVETV_ESPERA: return "Quanto tempo o canal tem para mostrar a imagem antes de o app passar para a próxima fonte ou mostrar o erro. Automática espera 15 s no Xtream e 25 s nos addons.";
     case AJ_LIVETV_PROXY: return "Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.";
+    case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV numa pasta oculta do seu Google Drive, que só este app vê. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.";
     case AJ_LEGASYNC_LIVETV: return "Guarda na conta Nuvio, por perfil, as contas de IPTV, as listas por URL, os grupos e os favoritos do guia, para outra TV receber igual. Os endereços e as senhas das listas vão junto para a conta. Uma TV sem Live TV recebe sozinha.";
     case AJ_LIVETV_SUGERIR: return "Os canais que a lista não separa em categorias são agrupados por sugestão do Jev, que recebe só o nome do canal. As categorias que a lista já traz não mudam.";
     case AJ_LIVETV_MODO: return "Teste para TVs em que o canal chega mas não aparece. A é o modo de sempre; B não escolhe a faixa de vídeo antes de o canal abrir; C também manda o pedido no formato de transmissão ao vivo. O diagnóstico da Live TV testa os três.";
@@ -10514,6 +10531,13 @@ static void eventoTela(const SDL_Event *e) {
     int smkAtivo = (sa == SMK_PEDINDO || sa == SMK_AGUARDANDO || sa == SMK_ERRO);
     DisEstado da = discord_estado();
     int disAtivo = (da == DIS_PEDINDO || da == DIS_AGUARDANDO || da == DIS_ERRO);
+    LgdEstado ga = legadrive_estado();
+    int gdrAtivo = (ga == LGD_PEDINDO || ga == LGD_AGUARDANDO || ga == LGD_ERRO);
+    if (gdrAtivo && !traAtivo && !smkAtivo && !disAtivo) {
+      if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) legadrive_cancelar();
+      else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && ga == LGD_ERRO) legadrive_comecar();
+      return;
+    }
     if (traAtivo || smkAtivo || disAtivo) {
       if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) {
         if (traAtivo) traktauth_cancelar();
@@ -10768,6 +10792,10 @@ static void eventoTela(const SDL_Event *e) {
       return;
     }
     if (debTesteServico(focoOp) >= 0) { adTesteIniciar(debTesteServico(focoOp)); return; }
+    if (focoOp == AJ_LEGASYNC_DRIVE) {
+      if (legadrive_ligado()) legadrive_desconectar(); else legadrive_comecar();
+      return;
+    }
     if (focoOp == AJ_TRAKT) {
       if (traktauth_estado() == TRA_LIGADO || (traktauth_estado() == TRA_PARADO && trakt_ativo())) { traktauth_desconectar(); desc_repetir(); }
       else traktauth_comecar();
@@ -11717,7 +11745,11 @@ static void ajDesenharTudo(Uint32 agora) {
     else { DisEstado da = discord_estado();
       if (da == DIS_PEDINDO || da == DIS_AGUARDANDO || da == DIS_ERRO)
         desenhaVinculo("Discord", discord_codigo(), discord_url(),
-                       discord_erro(), da == DIS_AGUARDANDO); } }
+                       discord_erro(), da == DIS_AGUARDANDO);
+      else { LgdEstado ga = legadrive_estado();
+        if (ga == LGD_PEDINDO || ga == LGD_AGUARDANDO || ga == LGD_ERRO)
+          desenhaVinculo("Google Drive", legadrive_codigo(), legadrive_url(),
+                         legadrive_erro(), ga == LGD_AGUARDANDO); } } }
 
   // A modal de digitacao e a ultima: ela e sempre a pergunta mais recente da
   // tela, e tem de ficar por cima ate do cartao de vinculo.

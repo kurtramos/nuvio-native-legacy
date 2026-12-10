@@ -8,6 +8,7 @@
 #include "iptvfontes.h"
 #include "js.h"
 #include "jsw.h"
+#include "legadrive.h"
 #include "ltv.h"
 #include "m3u.h"
 #include "perfis.h"
@@ -16,6 +17,7 @@
 #include "sync.h"
 #include "xtream.h"
 #include <SDL2/SDL.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -106,13 +108,62 @@ static void gravarEstado(int p, Estado e) {
 static long long agoraMs(void) { return (long long)time(NULL) * 1000LL; }
 
 // --- envio ---------------------------------------------------------------------
+// --- Google Drive (legadrive.h): a mesma copia, outro lugar ----------------------
+static pthread_mutex_t driveMu = PTHREAD_MUTEX_INITIALIZER;
+static char *drivePendente;      // copia do Drive para o fio da tela aplicar
+static int driveOcupado, driveCutucar;
+static Uint32 driveProxima;
+
+static void *fioDrive(void *a) {
+  int p = (int)(long)a;
+  char *local = legasync_exportar();
+  char *aplicar = legadrive_rodada(p, local);
+  free(local);
+  pthread_mutex_lock(&driveMu);
+  if (aplicar) { free(drivePendente); drivePendente = aplicar; }
+  driveOcupado = 0;
+  pthread_mutex_unlock(&driveMu);
+  return NULL;
+}
+
+static void passoDrive(Uint32 agora) {
+  static int carregado;
+  char *pend = NULL;
+  int p = perfis_ativo(), rodar = 0;
+  if (!carregado) { legadrive_carregar(); carregado = 1; driveProxima = agora + 8000u; }
+  pthread_mutex_lock(&driveMu);
+  pend = drivePendente; drivePendente = NULL;
+  if (legadrive_ligado() && !driveOcupado && (driveCutucar || agora >= driveProxima)) {
+    // Desligado, so vale buscar quando esta TV nao tem Live TV (a regra de legasync_aplicar_objeto).
+    rodar = ajustes_legasync_livetv() || !impressao(p, NULL);
+    driveCutucar = 0;
+    driveProxima = agora + 5u * 60u * 1000u;
+    if (rodar) driveOcupado = 1;
+  }
+  pthread_mutex_unlock(&driveMu);
+  if (pend) {
+    // A copia do Drive com o mesmo envelope do blob da conta.
+    if (legasync_aplicar_objeto(pend)) printf("[legasync] veio do google drive
+");
+    free(pend);
+  }
+  if (rodar) {
+    pthread_t f;
+    if (pthread_create(&f, NULL, fioDrive, (void *)(long)p) == 0) pthread_detach(f);
+    else { pthread_mutex_lock(&driveMu); driveOcupado = 0; pthread_mutex_unlock(&driveMu); }
+  }
+}
+static void cutucarDrive(void) { pthread_mutex_lock(&driveMu); driveCutucar = 1; pthread_mutex_unlock(&driveMu); }
+
 void legasync_passo(void) {
   static Uint32 proxima;
   Uint32 agora = SDL_GetTicks();
   int p;
+  passoDrive(agora);
   if (agora < proxima) return;
   proxima = agora + 10000u;
-  if (!ajustes_legasync_livetv() || !sessao_logada()) return;
+  // Sem conta Nuvio o Drive ainda serve: a mudanca local vale para os dois.
+  if (!ajustes_legasync_livetv() || (!sessao_logada() && !legadrive_ligado())) return;
   p = perfis_ativo();
   { Estado e = lerEstado(p);
     unsigned long long h = impressao(p, NULL);
@@ -122,6 +173,7 @@ void legasync_passo(void) {
       e.hash = h; e.t = agoraMs();
       gravarEstado(p, e);
       sync_marcar_ajustes_sujos();
+      cutucarDrive();
       printf("[legasync] Live TV mudou nesta TV; vai para a conta no proximo ciclo\n");
       fflush(stdout);
     } }
@@ -135,6 +187,7 @@ void legasync_ajuste_mudou(void) {
     if (!e.t) e.t = agoraMs();
     gravarEstado(p, e);
     sync_marcar_ajustes_sujos();
+    cutucarDrive();
   }
 }
 
@@ -184,14 +237,20 @@ static const char *fimTexto(const char *p, const char *f) {
 }
 
 int legasync_aplicar_blob(const char *blob) {
-  const char *o, *of, *arq, *af;
+  const char *o;
+  if (!blob || !(o = js_valor_raiz_em(blob, NULL, "legasync_v1")) || *o != '{') return 0;
+  return legasync_aplicar_objeto(o);
+}
+
+int legasync_aplicar_objeto(const char *o) {
+  const char *of, *arq, *af;
   char h[24] = "";
   long long t;
   unsigned long long hr;
   int p = perfis_ativo(), temConta = 0, ligado = ajustes_legasync_livetv(), escritos = 0;
   Estado e;
   Lista antes;
-  if (!blob || !(o = js_valor_raiz_em(blob, NULL, "legasync_v1")) || *o != '{') return 0;
+  if (!o || *o != '{') return 0;
   of = js_fim(o);
   if (!of) return 0;
   js_texto_raiz_em(o, of, "h", h, sizeof h);
