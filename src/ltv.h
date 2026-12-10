@@ -119,6 +119,9 @@ void ltv_pref_definir_grupos(LtvPref *p, const char *const *v, int n);
 typedef struct {
   const char *nome, *url, *tvgId, *tvgNome, *logo, *grupo;
   const char *ua, *referer;              // |user-agent=, |referer= ou #EXTVLCOPT
+  // ClearKey do #KODIPROP:inputstream.adaptive.license_key, ja como
+  // "kid:chave,kid:chave" (hex ou base64). "" sem chave. SEGREDO: nao logar.
+  const char *chaves;
   const char *catchup, *catchupSrc;      // guardados para a v2 (catch-up)
   int chno;                              // tvg-chno (0 = nao veio)
   int catchupDias;
@@ -127,17 +130,23 @@ typedef int (*LtvM3uCb)(const LtvM3uCanal *c, void *u);   // 0 = parar
 // Parser em fluxo: alimenta pedacos de qualquer tamanho. Linha maior que
 // LTV_M3U_LINHA e descartada inteira (nunca cortada no meio de uma URL).
 #define LTV_M3U_LINHA 4096
+#define LTV_M3U_CHAVES 600   // 8 pares kid:chave em hex (CLEARKEY_MAX * 66)
 typedef struct {
   LtvM3uCb cb; void *u;
   char linha[LTV_M3U_LINHA]; size_t nl; int linhaGrande;
   char ext[LTV_M3U_LINHA]; int temExt;
   char opUa[256], opRef[256];
+  char opChaves[LTV_M3U_CHAVES];
   char urlTvg[1024];
   int  nCanais, cabecalho, parou, nLinhas;
 } LtvM3u;
 void ltv_m3u_iniciar(LtvM3u *p, LtvM3uCb cb, void *u);
 int  ltv_m3u_alimentar(LtvM3u *p, const char *buf, size_t n);   // 0 = o cb pediu parar
 void ltv_m3u_fim(LtvM3u *p);
+// license_key do Kodi para "kid:chave,...": aceita "kid:chave" (como veio),
+// {"kid":"chave"} e o JWK {"keys":[{"kty":"oct","k":..,"kid":..}]}. URL de
+// servidor de licenca (Widevine) nao e chave: devolve 0. Exposta para teste.
+int  ltv_m3u_chaves(const char *v, char *dst, size_t n);
 // Valor de atributo `nome="..."` numa linha #EXTINF (sem caixa no nome).
 int  ltv_m3u_atributo(const char *linha, const char *nome, char *dst, size_t n);
 

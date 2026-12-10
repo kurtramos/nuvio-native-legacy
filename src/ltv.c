@@ -365,6 +365,57 @@ static void sufixoCab(char *url, char *ua, size_t nua, char *ref, size_t nref) {
   }
 }
 
+// Proxima string entre aspas (" ou ') a partir de *s; avanca *s. 0 = acabou.
+static int aspasProx(const char **s, char *dst, size_t n) {
+  const char *p = *s, *f;
+  char q;
+  while (*p && *p != '"' && *p != '\'') p++;
+  if (!*p) return 0;
+  q = *p++;
+  f = strchr(p, q);
+  if (!f) return 0;
+  if (n) { size_t m = (size_t)(f - p); if (m >= n) m = n - 1; memcpy(dst, p, m); dst[m] = 0; }
+  *s = f + 1;
+  return 1;
+}
+static void parJuntar(char *dst, size_t n, const char *kid, const char *k) {
+  size_t u = strlen(dst);
+  if (!kid[0] || !k[0] || u + strlen(kid) + strlen(k) + 3 > n) return;
+  snprintf(dst + u, n - u, "%s%s:%s", u ? "," : "", kid, k);
+}
+int ltv_m3u_chaves(const char *v, char *dst, size_t n) {
+  char a[160], b[160];
+  if (!dst || !n) return 0;
+  dst[0] = 0;
+  if (!v) return 0;
+  while (*v == ' ' || *v == '\t') v++;
+  if (!strncasecmp(v, "http://", 7) || !strncasecmp(v, "https://", 8)) return 0;
+  if (*v != '{') {                          // "kid:chave[,kid:chave]" como veio
+    size_t k = 0;
+    for (; *v && k + 1 < n; v++) if (*v != ' ' && *v != '\t') dst[k++] = *v;
+    dst[k] = 0;
+    return strchr(dst, ':') != NULL;
+  }
+  if (strstr(v, "\"keys\"") || strstr(v, "'keys'") || strstr(v, "\"kty\"")) {
+    // JWK: em cada objeto, "k" e "kid" em qualquer ordem.
+    char kid[160] = "", k[160] = "";
+    const char *s = v;
+    while (aspasProx(&s, a, sizeof a)) {
+      if (!strcmp(a, "kid") || !strcmp(a, "k")) {
+        if (!aspasProx(&s, b, sizeof b)) break;
+        snprintf(a[1] ? kid : k, sizeof kid, "%s", b);
+        if (kid[0] && k[0]) { parJuntar(dst, n, kid, k); kid[0] = k[0] = 0; }
+      } else if (!strcmp(a, "kty")) {
+        if (!aspasProx(&s, b, sizeof b)) break;
+      }
+    }
+  } else {                                  // {"kid":"chave", ...}
+    const char *s = v;
+    while (aspasProx(&s, a, sizeof a) && aspasProx(&s, b, sizeof b)) parJuntar(dst, n, a, b);
+  }
+  return dst[0] != 0;
+}
+
 static int linhaM3u(LtvM3u *p, char *l) {
   while (*l == ' ' || *l == '\t' || *l == '\xef' || *l == '\xbb' || *l == '\xbf') l++;
   aparar(l);
@@ -382,7 +433,7 @@ static int linhaM3u(LtvM3u *p, char *l) {
   }
   if (!strncmp(l, "#EXTINF", 7)) {
     snprintf(p->ext, sizeof p->ext, "%s", l);
-    p->temExt = 1; p->opUa[0] = p->opRef[0] = 0;
+    p->temExt = 1; p->opUa[0] = p->opRef[0] = p->opChaves[0] = 0;
     return 1;
   }
   if (!strncasecmp(l, "#EXTVLCOPT:", 11)) {
@@ -390,6 +441,12 @@ static int linhaM3u(LtvM3u *p, char *l) {
     if (!strncasecmp(o, "http-user-agent=", 16)) snprintf(p->opUa, sizeof p->opUa, "%s", o + 16);
     else if (!strncasecmp(o, "http-referrer=", 14)) snprintf(p->opRef, sizeof p->opRef, "%s", o + 14);
     else if (!strncasecmp(o, "http-referer=", 13)) snprintf(p->opRef, sizeof p->opRef, "%s", o + 13);
+    return 1;
+  }
+  if (!strncasecmp(l, "#KODIPROP:", 10)) {
+    const char *o = l + 10;
+    if (!strncasecmp(o, "inputstream.adaptive.license_key=", 33))
+      ltv_m3u_chaves(o + 33, p->opChaves, sizeof p->opChaves);
     return 1;
   }
   if (!strncasecmp(l, "#EXTGRP:", 8) && p->temExt) {
@@ -423,6 +480,7 @@ static int linhaM3u(LtvM3u *p, char *l) {
     if (!c.nome[0]) c.nome = nm[0] ? nm : id;
     c.url = url; c.tvgId = id; c.tvgNome = nm; c.logo = logo; c.grupo = grp;
     c.ua = ua; c.referer = ref; c.catchup = cu; c.catchupSrc = cus;
+    c.chaves = p->opChaves;
     c.chno = atoi(chno); c.catchupDias = atoi(cud);
     p->temExt = 0;
     if (!c.nome[0] || !url[0]) return 1;

@@ -64,6 +64,7 @@
 #include "guia.h"
 #include "livetvdiag.h"
 #include "clearkey.h"
+#include "m3uchaves.h"
 #include "proxyts.h"
 #include "fontecab.h"
 #include "webosver.h"
@@ -1331,6 +1332,7 @@ static const char *urlCanal(const Stream *s, char *buf, size_t n) {
   // CNC Verse (05/12): fonte cifrada com chaves (URL ou behaviorHints). So o
   // proxy decifra (Samsung/LG nao recebem ClearKey): vai por ele sempre.
   ClearKeys ckCanal;
+  m3uchaves_registrar(s->url);   // canal de lista M3U com #KODIPROP license_key (#646)
   int comChaves = proxyts_disponivel() && clearkey_da_fonte(s->url, &ckCanal) > 0;
   if (comChaves) usarProxy = 1;
   // A source-specific diagnostic overrides the direct continuous-TS shortcut.

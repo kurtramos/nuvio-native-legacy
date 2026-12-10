@@ -82,6 +82,7 @@
 #include "layout.h"
 #include "segurar.h"
 #include "idioma.h"
+#include "m3uchaves.h"
 #include "video.h"      /* preview do canal focado no canto do guia */
 #include "player.h"     /* o preview e uma sessao "mini no guia" do player */
 #include "lembrete.h"   /* lembrete de programa futuro */
@@ -1561,6 +1562,7 @@ static int m3uCanal(const LtvM3uCanal *m, void *u) {
   int semCat = !g, gi;
   GCru c;
   if (!g) g = "Outros";
+  m3uchaves_guardar(m->url, m->chaves);   // ClearKey do canal: vai ao player so ao tocar
   gi = sGrupoInfo(x->fl, g, 1);
   sLtvF[x->fl].total++;
   if (x->nsel && !(semCat && ajustes_livetv_sugerir()) && !nomeNaLista(g, x->sel, x->nsel)) { if (gi >= 0) sLtvF[x->fl].gi[gi].entra = 0; return 1; }
