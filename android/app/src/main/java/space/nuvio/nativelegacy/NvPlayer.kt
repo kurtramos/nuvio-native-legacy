@@ -142,6 +142,10 @@ object NvPlayer {
     private var cabAtual = ""
     private var abriuEm = 0L
     private var retentou = false
+    // Links sem .m3u8 que se mostraram playlist HLS (ver onPlayerError). So o
+    // processo: a URL nunca vai a log nem a disco.
+    private val comoHls: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    private var retentouHls = false
     private var recuperacaoLive: LiveWindowRecovery? = null
     private var pronto = false
     private var duracaoEnviada = -1
@@ -1350,7 +1354,7 @@ object NvPlayer {
     private fun itemMidia(url: String): MediaItem {
         val baixa = url.lowercase()
         val item = MediaItem.Builder().setUri(url)
-        if (baixa.contains(".m3u8") || baixa.contains("m3u8?")) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        if (baixa.contains(".m3u8") || baixa.contains("m3u8?") || comoHls.contains(url)) item.setMimeType(MimeTypes.APPLICATION_M3U8)
         else if (baixa.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD)
         return item.build()
     }
@@ -1413,7 +1417,7 @@ object NvPlayer {
                 if (checked.compareAndSet(false, true)) nativeLimitedStatus() else 0
             } else http
             val baixa = url.lowercase()
-            val adaptativo = baixa.contains(".m3u8") || baixa.contains("m3u8?") || baixa.contains(".mpd")
+            val adaptativo = baixa.contains(".m3u8") || baixa.contains("m3u8?") || baixa.contains(".mpd") || comoHls.contains(url)
             // Cache off or not applicable for a VOD: whatever was kept is stale.
             if (pedidoCache <= 0 || limited) { r.cacheEstado = CacheSessao.DESLIGADO; if (titulo.isNotEmpty()) CacheMidia.descartar("setting off") }
             else if (adaptativo || !ParaleloDataSource.serve(Uri.parse(url))) {
@@ -1563,7 +1567,7 @@ object NvPlayer {
         fracaoAtual = if (inicioMs > 0) 0 else fracao
         fracaoPendente = 0
         abriuEm = SystemClock.elapsedRealtime()
-        if (!reabrindo) retentou = false
+        if (!reabrindo) { retentou = false; retentouHls = false }
         try {
             ParaleloDataSource.Estat.zerar()
             quadrosPerdidos = 0L; statsTiques = 0
@@ -2488,6 +2492,28 @@ object NvPlayer {
                 .joinToString(" <- ") { camposErroCausa(it) }
             val diagnostico = "${error.errorCodeName} (${error.errorCode}) renderer=$renderer erro=${camposErroCausa(error)} causa=$causa"
             Log.w(TAG, "[player] onPlayerError loadMs=${SystemClock.elapsedRealtime() - abriuEm} $diagnostico")
+            // Link de playlist HLS sem .m3u8 (Nuvio Live Sports: /api/manifest?...,
+            // #646): o Media3 so sabe o tipo pela extensao, abre como arquivo e
+            // nenhum extrator reconhece. Reabre uma vez como HLS.
+            val semFormato = error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                generateSequence(error.cause) { it.cause }
+                    .any { it is androidx.media3.exoplayer.source.UnrecognizedInputFormatException }
+            val urlHls = urlAtual
+            val baixaHls = urlHls.lowercase()
+            if (semFormato && !retentouHls && baixaHls.startsWith("http") && !comoHls.contains(urlHls) &&
+                !baixaHls.contains(".m3u8") && !baixaHls.contains(".mpd")) {
+                retentouHls = true
+                if (comoHls.size > 256) comoHls.clear()
+                comoHls.add(urlHls)
+                Log.i(TAG, "[player] formato nao reconhecido; reabrindo como HLS sessao=$minha")
+                val c = cabAtual
+                val inicio = inicioAtualMs
+                val geracao = geracaoNative
+                val pedido = pedidoAtivo
+                val fracao = fracaoAtual
+                principal.post { if (atual(minha)) abrirMain(urlHls, c, true, inicio, geracao, pedido, fracao) }
+                return
+            }
             try { nativeErroTexto(diagnostico) } catch (_: Throwable) {}
             // Decoder que falha nos primeiros 5 s: o recurso pode estar sendo
             // solto por outro app (ResourceConflict do Tizen); reabre uma vez.
