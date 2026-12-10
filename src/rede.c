@@ -16,6 +16,30 @@
 #include <time.h>
 #include <limits.h>
 #include <ctype.h>
+#include <stdatomic.h>
+// TorBox burn-in (tbburn.c, owner 12/11: a 5th connection to TorBox's CDN
+// crashed it, 4 is fine): Nuvio's OWN requests in flight to a TorBox host
+// (*.tb-cdn.*, *torbox*: the CDN, the API and add-on links that resolve on
+// TorBox). The TV player's own connections are not seen here.
+static atomic_int tbEmVoo, tbPico;
+static int urlTorbox(const char *u) {
+  const char *h = u ? strstr(u, "://") : NULL;
+  size_t n;
+  if (!h) return 0;
+  h += 3; n = strcspn(h, "/?#");
+  for (size_t i = 0; i + 6 <= n; i++)
+    if (!strncasecmp(h + i, "tb-cdn", 6) || (i + 6 <= n && !strncasecmp(h + i, "torbox", 6))) return 1;
+  return strstr(u, "/torbox/") != NULL;
+}
+static void tbVooEntrar(const char *u) {
+  if (urlTorbox(u)) { int v = atomic_fetch_add(&tbEmVoo, 1) + 1, p = atomic_load(&tbPico); if (v > p) atomic_store(&tbPico, v); }
+}
+static void tbVooSair(const char *u) { if (urlTorbox(u)) atomic_fetch_sub(&tbEmVoo, 1); }
+int rede_torbox_em_voo(int *pico) {
+  if (pico) *pico = atomic_exchange(&tbPico, atomic_load(&tbEmVoo));
+  return atomic_load(&tbEmVoo);
+}
+
 
 /* Jobs nao dependem de TLS nem dos controles antigos por fio. O grupo e
  * retido pelos jobs, e a requisicao retem seu job ate terminar. */
@@ -1024,6 +1048,7 @@ int rede_url_final_tipo(const char *url, int segundos, const char *const *cab,
 int rede_url_final(const char *url, int segundos, char *dst, unsigned tam) {
   return rede_url_final_cab(url, segundos, NULL, dst, tam, NULL);
 }
+int rede_url_final_curl(void) { return 0; }   // browser: no libcurl code (never a "time out")
 
 #ifdef NV_VIDAA
 // Ver rede.h. NUNCA passa pelo proxy (o proprio pedir2 evita isto por
@@ -1131,6 +1156,7 @@ int rede_tls_enviar(RedeTls *t, const void *buf, size_t n) { (void)t; (void)buf;
 int rede_tls_tentar_enviar(RedeTls *t, const void *buf, size_t n, size_t *foi) { (void)t; (void)buf; (void)n; if (foi) *foi = 0; return -1; }
 int rede_tls_receber(RedeTls *t, void *buf, size_t n, int esperaMs) { (void)t; (void)buf; (void)n; (void)esperaMs; return -1; }
 void rede_tls_fechar(RedeTls *t) { (void)t; }
+void rede_fio_fechar(void) {}
 
 #else
 
@@ -1571,6 +1597,16 @@ static void descartarHandle(void *c) {
     pthread_setspecific(handleChave, NULL);
     hostsEsquecer();
   }
+}
+// Fecha as conexoes guardadas DESTE fio (o handle e o cache dele). Quem le
+// pouco e fica parado o filme inteiro (legref: 2-4 Ranges na abertura) nao
+// segura um socket aberto no CDN — o TorBox derruba com 5 (tbburn.h).
+void rede_fio_fechar(void) {
+  void *c;
+  if (!curl_reset) return;
+  pthread_once(&handleUma, handleCriarChave);
+  c = pthread_getspecific(handleChave);
+  if (c) descartarHandle(c);
 }
 static void soltarHandleDesde(void *c, int r, const char *url, unsigned primeiraMs) {
   // #382: HTTP recebido prova conectividade mesmo se o corpo falhou/parou.
@@ -2401,13 +2437,13 @@ static char *rede_baixar_interno3(const char *url, int segundos, long *tam,
         primeira = 0;
         snprintf(m, sizeof m, "begin https-1 %s", rede_url_publica(url, seg, sizeof seg));
         nv_tpk40_etapa(m);
-        r = curl_perform(c);
+        tbVooEntrar(url); r = curl_perform(c); tbVooSair(url);
         { long http = 0; if (curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &http);
           snprintf(m, sizeof m, "ok https-1 curl=%d http=%ld", r, http); }
         nv_tpk40_etapa(m);
-      } else r = curl_perform(c); }
+      } else { tbVooEntrar(url); r = curl_perform(c); tbVooSair(url); } }
 #else
-    r = curl_perform(c);
+    tbVooEntrar(url); r = curl_perform(c); tbVooSair(url);
 #endif
     { long novas = -1;
       if (curl_getinfo) curl_getinfo(c, INFO_NUM_CONNECTS, &novas);
@@ -2564,6 +2600,8 @@ int rede_url_final_tipo(const char *url, int segundos, const char *const *cab,
   }
   if (lista) curl_setopt(c, OPT_HTTPHEADER, lista);
   r = performTmdb(c, url);
+  if (r == 42 && vigia.parou) r = 28;   // the watchdog's deadline is a time out too
+  redeCurlLocal = r;                    // rede_url_final_curl (log 13, 23/11/2026)
   curl_getinfo(c, INFO_RESPONSE_CODE, &http);
   curl_getinfo(c, INFO_URL_FINAL, &fim);
   if (status) *status = (int)http;
@@ -2601,6 +2639,7 @@ int rede_url_final_tipo(const char *url, int segundos, const char *const *cab,
 int rede_url_final(const char *url, int segundos, char *dst, unsigned tam) {
   return rede_url_final_cab(url, segundos, NULL, dst, tam, NULL);
 }
+int rede_url_final_curl(void) { return redeCurlLocal; }
 
 // AQUECER CONEXOES (2.0.2): abre DNS + TCP + TLS de cada origem ("https://host")
 // com um HEAD em "/", SEM seguir redirecionamento e sem ler corpo, e deixa o
@@ -2756,7 +2795,7 @@ int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab,
     for (k = 0; cab[k]; k++) lista = slist_append(lista, cab[k]);
     if (lista) curl_setopt(c, OPT_HTTPHEADER, lista);
   }
-  r = curl_perform(c);
+  tbVooEntrar(url); r = curl_perform(c); tbVooSair(url);
   if (r == 42 && vigia.parou) r = 28;
   if (curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &http);
   if (status) *status = (int)http;
@@ -3222,10 +3261,13 @@ typedef struct {
   int status, valid, overflow, range_headers;
   int64_t start, end, total, requested, limit;
   volatile int *cancel, *urgent;
-  uint64_t progress_ms;
+  uint64_t progress_ms, urgent_ms;
+  uint64_t urgent_bytes;
+  int urgent_started;
   long long progress_bytes;
   unsigned idle_ms;
   int *stalled;
+  int retry_seen, retry_seconds;
 } DtsRange;
 /* Reject values outside int64_t instead of relying on overflowing scanf. */
 static int dtsRangeNumber(const char **text, int64_t *value) {
@@ -3262,6 +3304,9 @@ static size_t dtsRangeHeader(void *data, size_t size, size_t count, void *user) 
     const char *space = memchr(p, ' ', n);
     r->status = space ? atoi(space + 1) : 0;
     r->valid = 0; r->total = -1; r->range_headers = 0;
+    r->retry_seen = r->retry_seconds = 0;
+  } else if (n > 12 && !strncasecmp(p, "Retry-After:", 12)) {
+    r->retry_seen = 1; r->retry_seconds = retrySegundos(p + 12, n - 12);
   } else if (n > 14 && !strncasecmp(p, "Content-Range:", 14)) {
     int64_t lo, hi, total = -1;
     const char *value;
@@ -3315,8 +3360,37 @@ static int dtsRangeProgress(void *user, long long dt, long long dn,
   if(r->cancel && __atomic_load_n(r->cancel,__ATOMIC_RELAXED)) return 1;
   uint64_t now=pedidoAgoraMs();
   if(dn!=r->progress_bytes) { r->progress_bytes=dn; r->progress_ms=now; }
+  int urgent=r->urgent?__atomic_load_n(r->urgent,__ATOMIC_RELAXED):0;
+  if(urgent>=2) {
+    if(!r->urgent_started) {
+      r->urgent_started=1;r->urgent_ms=now;r->urgent_bytes=r->body.n;
+    }
+    int complete=r->valid && r->end>=r->start &&
+      r->body.n>=(uint64_t)(r->end-r->start+1);
+    // Retry a stalled hole quickly, but keep useful bytes that still arrive.
+    // Repeatedly restarting a progressing 4 MiB body can itself create a gap.
+    // The existing whole-request timeout still bounds a slow origin.
+    uint64_t budget=5000;
+    if(urgent>=3 && r->valid && r->end>=r->start &&
+       r->body.n<(uint64_t)(r->end-r->start+1)*3/4)budget=3000;
+    if(!complete && now>=r->urgent_ms && now-r->urgent_ms>=budget) {
+      uint64_t gained=r->body.n>=r->urgent_bytes?r->body.n-r->urgent_bytes:0;
+      if(gained>=65536 && now>=r->progress_ms &&
+         now-r->progress_ms<(r->idle_ms?r->idle_ms:2500)) {
+        printf("[range-progress] start=%lld waitMs=%llu got=%llu gained=%llu kept=1\n",
+          (long long)r->requested,(unsigned long long)(now-r->urgent_ms),
+          (unsigned long long)r->body.n,(unsigned long long)gained);
+        fflush(stdout);r->urgent_ms=now;r->urgent_bytes=r->body.n;
+      } else {
+        if(r->stalled) *r->stalled=1;
+        printf("[range-budget] start=%lld waitMs=%llu got=%llu budgetMs=%llu\n",(long long)r->requested,
+          (unsigned long long)(now-r->urgent_ms),(unsigned long long)r->body.n,(unsigned long long)budget);
+        fflush(stdout);return 1;
+      }
+    }
+  } else r->urgent_started=0;
   if(r->urgent && r->idle_ms && now>=r->progress_ms &&
-     now-r->progress_ms>=r->idle_ms && __atomic_load_n(r->urgent,__ATOMIC_RELAXED)) {
+     now-r->progress_ms>=r->idle_ms && urgent) {
     if(r->stalled) *r->stalled=1;
     printf("[range-stall] start=%lld idleMs=%llu got=%llu\n",(long long)r->requested,
            (unsigned long long)(now-r->progress_ms),(unsigned long long)r->body.n);
@@ -3361,13 +3435,14 @@ static void *dtsRangeHeaders(const char *raw, int public_only) {
 /* `final` (8192 bytes, optional) receives the address that answered 206 when
  * at least one redirect was followed, "" otherwise; `cross` says whether that
  * address is on another origin (credential headers were NOT sent to it). */
-char *rede_baixar_trecho64_vigiado(const char *url, const char *headers,
+char *rede_baixar_trecho64_relato(const char *url, const char *headers,
                               int64_t start, int64_t end, long *size,
                               int64_t *total, int *status,
                               volatile int *cancelled, char *final, int *cross,
-                              volatile int *urgent,unsigned idle_ms,int *stalled) {
+                              volatile int *urgent,unsigned idle_ms,int *stalled,int *retry_after) {
   char current[8192], range[64], origin[128];
   int hop, public_only = 0, downgraded = 0;
+  if(retry_after) *retry_after=-1;
   if(stalled) *stalled=0;
   if (size) *size = 0;
   if (total) *total = -1;
@@ -3419,6 +3494,7 @@ char *rede_baixar_trecho64_vigiado(const char *url, const char *headers,
         snprintf(redirected, sizeof redirected, "%s", next);
     }
     if (status) *status = (int)http;
+    if (retry_after) *retry_after = r.retry_seen ? r.retry_seconds : -1;
     if (list && slist_free) slist_free(list);
     soltarHandleR(c, result, current);
     if (!result && http >= 300 && http < 400 && redirected[0]) {
@@ -3466,6 +3542,13 @@ char *rede_baixar_trecho64_vigiado(const char *url, const char *headers,
   }
   return NULL;
 }
+char *rede_baixar_trecho64_vigiado(const char *url,const char *headers,
+    int64_t start,int64_t end,long *size,int64_t *total,int *status,
+    volatile int *cancelled,char *final,int *cross,volatile int *urgent,
+    unsigned idle_ms,int *stalled) {
+  return rede_baixar_trecho64_relato(url,headers,start,end,size,total,status,cancelled,
+                                   final,cross,urgent,idle_ms,stalled,NULL);
+}
 char *rede_baixar_trecho64_final(const char *url,const char *headers,
                               int64_t start,int64_t end,long *size,
                               int64_t *total,int *status,
@@ -3497,6 +3580,7 @@ typedef struct {
   int64_t got;
   uint64_t lastByteMs;
   long stallMs;
+  int64_t *total;     /* the caller's, written as soon as the headers say it */
 } DtsFluxo;
 static uint64_t fluxoAgoraMs(void) {
   struct timespec t;
@@ -3516,6 +3600,9 @@ static size_t dtsFluxoBody(void *data, size_t size, size_t count, void *user) {
     if (f->r.status == 206 && f->r.valid && f->r.start == f->r.requested) f->accepted = 1;
     else if (f->r.status == 200 && f->r.requested == 0) f->accepted = 1;
     else { f->r.overflow = 1; return 0; }
+    /* The size, before the body ends: a long streaming request (the DTS
+     * reader) would otherwise leave it unknown for the whole film. */
+    if (f->total && f->r.total >= 0) __atomic_store_n(f->total, f->r.total, __ATOMIC_RELAXED);
   }
   if (!f->sink(f->opaque, data, n)) { f->stopped = 1; return 0; }
   f->got += (int64_t)n;
@@ -3552,8 +3639,9 @@ int rede_fluxo64(const char *url, const char *headers, int64_t start,
     char redirected[8192] = "", *next = NULL;
     if (cancelled && __atomic_load_n(cancelled, __ATOMIC_RELAXED)) return -1;
     memset(&f, 0, sizeof f);
-    f.r.requested = start; f.r.total = -1; f.r.cancel = cancelled;
+    f.r.requested = start; f.r.total = -1; f.r.cancel = cancelled; f.total = total;
     f.sink = sink; f.opaque = opaque; f.stallMs = stall_ms; f.lastByteMs = fluxoAgoraMs();
+    f.total = total;
     c = pegarHandle(current);
     if (!c) return -1;
     opcoesComuns(c, 15000);                 /* connect deadline from here...      */
@@ -3631,6 +3719,11 @@ char *rede_postar_repetindo(const char *url, int segundos, const char *const *ca
 }
 
 #ifdef __EMSCRIPTEN__
+char *rede_baixar_trecho64_relato(const char *u,const char *h,int64_t s,int64_t e,
+ long *n,int64_t *t,int *st,volatile int *c,char *f,int *x,volatile int *urgent,unsigned idle,int *stalled,int *retry_after) {
+ if(retry_after)*retry_after=-1;
+ return rede_baixar_trecho64_vigiado(u,h,s,e,n,t,st,c,f,x,urgent,idle,stalled);
+}
 int rede_fluxo64(const char *u, const char *h, int64_t s, int (*sk)(void *, const char *, size_t), void *o,
                  int64_t *t, int *st, volatile int *c, char *f, int *x, long ms, int64_t *b) {
   (void)u; (void)h; (void)s; (void)sk; (void)o; (void)c; (void)ms;
@@ -3740,6 +3833,7 @@ static int calmaProx;
 static pthread_mutex_t calmaTrava = PTHREAD_MUTEX_INITIALIZER;
 
 void rede_lateral(int sim) { redeLateral = sim ? 1 : 0; }
+
 
 // curl 6 (o nome do no nao resolve), 7 (conexao recusada / sem rota) e 35 (o
 // aperto de mao TLS caiu): a conexao nem abriu. Prazo (28) e HTTP ficam com
