@@ -96,7 +96,9 @@ static char *ajJsonMerge(const char *base, const char *be, const char *patch, co
   while (ajJsonNext(&p, be, key, cap, &v, &f)) {
     jsw_chave(&w, key);
     if (ajJsonGet(patch, pe, key, &a, &b)) {
-      if (*v == '{' && *a == '{') {
+      // legasync_v1 e UMA copia inteira (arquivos + "fora"): mesclar chave a
+      // chave somaria os arquivos da copia antiga e ressuscitaria o apagado.
+      if (*v == '{' && *a == '{' && strcmp(key, "legasync_v1")) {
         char *merged = ajJsonMerge(v, f, a, b);
         if (!merged) { free(key); jsw_livre(&w); return NULL; }
         jsw_bruto(&w, merged); free(merged);

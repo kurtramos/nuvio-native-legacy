@@ -1,6 +1,8 @@
 // tests/legasync.sh: a parte pura do LegaSync (src/legasync_texto.c) — nomes
 // dos arquivos da Live TV entre perfis e a impressao digital.
 #include "../src/legasync.h"
+#include "../src/js.h"
+#include "../src/jsw.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -23,6 +25,20 @@ int main(void) {
     unsigned long long b = legasync_hash(legasync_hash(0, "a"), "bc");
     OK(a && b && a != b, "hash separa nome de conteudo");
     OK(legasync_hash(0, "x") == legasync_hash(0, "x"), "hash estavel"); }
+  // Conteudo de arquivo ida e volta pelo JSON: quebra de linha, tab, aspas,
+  // barra e acento chegam iguais (o js_cadeia trocava \n e \t por espaco e a
+  // outra TV gravava cada arquivo numa linha so).
+  { const char *orig = "account\t7\t1\t1\nurl\thttp://a.b/c?x=\"1\"\\d\r\nNot\xc3\xad" "cias\n";
+    char dst[256];
+    Jsw w; jsw_iniciar(&w); jsw_obj_ini(&w); jsw_cs(&w, "a", orig); jsw_obj_fim(&w);
+    const char *t = jsw_texto_final(&w), *v = strchr(t, ':') + 1;
+    OK(js_cadeia_exata(v, dst, sizeof dst) && !strcmp(dst, orig), "js_cadeia_exata: arquivo volta igual");
+    OK(!js_cadeia_exata(v, dst, 10), "js_cadeia_exata: nao coube = 0");
+    jsw_livre(&w); }
+  { char dst[8] = "x";
+    OK(js_cadeia_exata("\"\"", dst, sizeof dst) && !dst[0], "js_cadeia_exata: vazia vale");
+    OK(js_cadeia_exata("\"\\u00e9\"", dst, sizeof dst) && !strcmp(dst, "\xc3\xa9"), "js_cadeia_exata: \\u vira UTF-8");
+    OK(!js_cadeia_exata("\"aberta", dst, sizeof dst), "js_cadeia_exata: sem fechar = 0"); }
   printf("%s (%d falha(s))\n", falhas ? "FALHOU" : "tudo ok", falhas);
   return falhas ? 1 : 0;
 }
