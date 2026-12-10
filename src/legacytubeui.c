@@ -244,7 +244,8 @@ void legacytubeui_evento(const SDL_Event *e) {
       if (foco >= 1 && foco - 1 < nItens) abrirMenu(&itens[foco - 1]);
       break;
     case SDLK_LEFT:
-      if (foco < 0 && cursorAba > 0) { cursorAba--; irAba(v[cursorAba]); }
+      if (foco < 0 && aba == ABA_CANAL) { aba = abaAntesCanal; foco = 1; rolar = 0.0f; proximaCopia = 0; }
+      else if (foco < 0 && cursorAba > 0) { cursorAba--; irAba(v[cursorAba]); }
       else sair = 1;
       break;
     case SDLK_RETURN: case SDLK_KP_ENTER:

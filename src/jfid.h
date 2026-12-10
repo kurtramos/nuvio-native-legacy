@@ -29,8 +29,13 @@ static inline int jfid_hex(char c) {
 // the social feed, Discord or an add-on. Routing (which resolver opens it)
 // still uses jfid_e: a "yt:" id never goes to a personal server.
 static inline int jfid_e(const char *id);
+// A LegacyTube/LegacyMusic video ("yt:<id>"): played by legacytube.c only,
+// never a title any add-on, Cinemeta or the home rows can open.
+static inline int id_youtube(const char *id) {
+  return id && id[0] == 'y' && id[1] == 't' && id[2] == ':';
+}
 static inline int id_privado(const char *id) {
-  return jfid_e(id) || (id && id[0] == 'y' && id[1] == 't' && id[2] == ':');
+  return jfid_e(id) || id_youtube(id);
 }
 
 // Namespaces: "jf:" Jellyfin, "em:" Emby, "px:" Plex. Same shape for all three

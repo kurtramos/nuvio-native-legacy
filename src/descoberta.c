@@ -8694,6 +8694,8 @@ static void *buscarEps(void *u) {
     free(meta);
     epConcluir(); return NULL;
   }
+  // LegacyTube video: no page anywhere, and the id never leaves the TV.
+  if (id_youtube(orig->imdb)) { epConcluir(); return NULL; }
   // PERSONAL SERVER ITEM: the server is the only source of its page. No
   // Cinemeta, TMDB or addon /meta gets an opaque server id.
   if (jfid_e(orig->imdb)) {

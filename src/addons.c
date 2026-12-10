@@ -3996,7 +3996,7 @@ void addons_definir_origem(const char *base) {
 static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
   int serie, renovar;
   char id[sizeof alvoId];
-  if (!imdb || !*imdb) return;
+  if (!imdb || !*imdb || id_youtube(imdb)) return;   // LegacyTube: never to an add-on
   stream_filtro_tipo(tipo);
   stream_folha_canal(nv_tipo_canal(tipo));
   if (jfid_e(imdb)) {

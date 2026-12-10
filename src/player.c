@@ -3298,10 +3298,13 @@ static void fecharSessao(int manter, int trocaFonte) {
     // republicacao o guardado grava o progresso no titulo errado.
     const CatItem *ci = item();
     int ia = ci ? cat_indice_por_imdb_tipo(ci->imdb, ci->tipo) : -1;
+    // LegacyTube keeps its own history and resume point (ltbib): a "yt:" card
+    // on the home row would open the add-on pipeline and send the id out.
+    if (ci && id_youtube(ci->imdb)) ia = -2;
     if (ia >= 0) {
       home_registrar_retorno(ia, pos, durG);
       ilhacart_player_saiu(ia, pos, durG, epT, epE);
-    } else {
+    } else if (ia == -1) {
       printf("[player] progresso local ignorado: sem copia do tipo %s para %s\n",
              ci ? ci->tipo : "", ci ? ci->imdb : "");
       fflush(stdout);

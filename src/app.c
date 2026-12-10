@@ -7554,7 +7554,7 @@ void app_atualizar(float dt, Uint32 agora) {
       it.meta   = ci ? ci->meta : NULL;
       abrirTitulo(&it, 0, 1);
     } }
-  legacytube_passo();   // abre o video resolvido e pula os trechos do SponsorBlock
+  legacytube_passo(tela == TELA_LEGACYTUBE);   // abre o video resolvido e pula os trechos do SponsorBlock
   legasync_passo();     // LegaSync: a Live TV mudou nesta TV? sobe no proximo ciclo
   switch (tela) {
     case TELA_EXPLORAR:   explorar_atualizar(dt, agora);   break;
