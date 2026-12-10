@@ -84,8 +84,8 @@ android {
     buildTypes {
         debug {
             // Nunca substituir a instalacao de producao durante diagnosticos.
-            applicationIdSuffix = ".strictdebug"
-            versionNameSuffix = "-strictdebug"
+            applicationIdSuffix = ".preview21"
+            versionNameSuffix = "-preview21"
         }
         release {
             isMinifyEnabled = false
