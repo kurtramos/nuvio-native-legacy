@@ -3910,6 +3910,13 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     // `< 4` e nao `< 3`: quatro tentativas no total, que e o que a tabela de
     // recuo sempre descreveu. O prazo de 60 s deixa de ser codigo morto e o
     // slot volta a ser reciclavel.
+    // A REDE CAIU E VOLTOU: a arte que ja desistiu ficava em branco ate o
+    // slot ser reciclado. Ainda na tela, ganha UMA tentativa a cada ~5 min
+    // (o ultimo recuo de 60 s + 4 min); falhas fica em 3, entao o slot
+    // continua reciclavel por slotLivre() como explicado acima.
+    if (itens[i].falhas >= 4 && SDL_GetTicks() - itens[i].tentarEm >= 240000u &&
+        SDL_GetTicks() - itens[i].tentarEm < 0x80000000u)
+      itens[i].falhas = 3;
     if (itens[i].falhas < 4 && SDL_GetTicks() >= itens[i].tentarEm) {
       itens[i].estado = PENDENTE;
       itens[i].uso = ++relogio;

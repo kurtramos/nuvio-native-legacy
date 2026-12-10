@@ -8,8 +8,14 @@
 
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static RedeSaude global;
+// O Android diz que a rede esta de pe e VALIDADA (internet + validated, sem
+// bloqueio): -1 nao se sabe (outras plataformas), 0 nao, 1 sim. Com 1, tres
+// tempos esgotados num link saturado (o player puxando 4 conexoes) nao viram
+// "Sem internet": o banner so aparece quando o sistema tambem perdeu a rede.
+static volatile int androidValida = -1;
 
 static int avaliar(RedeSaude *s, unsigned agora) {
+  if (s == &global && androidValida == 1) return 0;
   if (!s->offline && s->falhas >= REDE_SAUDE_FALHAS && s->nHosts >= REDE_SAUDE_HOSTS &&
       agora - s->primeira >= REDE_SAUDE_JANELA &&
       !(s->voltouOk && agora - s->voltou < REDE_SAUDE_CARENCIA)) {
@@ -76,6 +82,12 @@ static unsigned hostHash(const char *url) {
   if ((n >= 4 && !strncmp(p, "127.", 4)) || (n == 9 && !strncmp(p, "localhost", 9)) ||
       (n >= 3 && !strncmp(p, "10.", 3)) || (n >= 8 && !strncmp(p, "192.168.", 8)))
     return 0;
+  // 172.16.0.0/12 tambem e rede de casa (servidor pessoal, Docker): cair nele
+  // nao diz nada da internet.
+  if (n >= 7 && !strncmp(p, "172.", 4)) {
+    int b = atoi(p + 4);
+    if (b >= 16 && b <= 31) return 0;
+  }
   for (; p < f; p++) { h ^= (unsigned char)*p; h *= 16777619u; }
   return h ? h : 1u;
 }
@@ -104,6 +116,19 @@ void rede_saude_nota_desde(int codigo, const char *url, unsigned primeiraMs) {
   pthread_mutex_lock(&trava);
   agora = agoraMs();
   transicao(passoDesde(&global, ok, h, primeiraMs ? primeiraMs : agora, agora), agora);
+  pthread_mutex_unlock(&trava);
+}
+
+void rede_saude_android(int valida) {
+  pthread_mutex_lock(&trava);
+  androidValida = valida ? 1 : 0;
+  // O sistema confirmou a rede: um "offline" so nosso volta na hora.
+  if (valida && global.offline) {
+    unsigned agora = agoraMs();
+    global.offline = 0; global.falhas = 0; global.nHosts = 0;
+    global.voltou = agora; global.voltouOk = 1; global.seq++;
+    transicao(1, agora);
+  }
   pthread_mutex_unlock(&trava);
 }
 

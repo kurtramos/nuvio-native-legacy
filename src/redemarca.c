@@ -1,5 +1,6 @@
 #include "redemarca.h"
 #include "streamfit.h"
+#include "redesaude.h"
 #include <pthread.h>
 
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
@@ -26,5 +27,6 @@ Java_space_nuvio_nativelegacy_NuvioActivity_nativeRedeAlterou(JNIEnv *env,
     jobject act, jlong seq, jboolean conhecida) {
   (void)env; (void)act;
   if (seq > 0) redemarca_observar((uint64_t)seq, conhecida == JNI_TRUE);
+  rede_saude_android(conhecida == JNI_TRUE);
 }
 #endif
