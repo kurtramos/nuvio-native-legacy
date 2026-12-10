@@ -143,8 +143,7 @@ static void passoDrive(Uint32 agora) {
   pthread_mutex_unlock(&driveMu);
   if (pend) {
     // A copia do Drive com o mesmo envelope do blob da conta.
-    if (legasync_aplicar_objeto(pend)) printf("[legasync] veio do google drive
-");
+    if (legasync_aplicar_objeto(pend)) printf("[legasync] veio do google drive\n");
     free(pend);
   }
   if (rodar) {
