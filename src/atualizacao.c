@@ -132,6 +132,11 @@ static void at_sha256_hex(const unsigned char *buf, size_t n, char *hex65) {
 #define AT_URL   "https://api.github.com/repos/iqui27/nuvio-native-legacy/releases/latest"
 #define AT_ARQ   "atualizacao-vista.txt"
 #define AT_PAGINA "https://github.com/iqui27/nuvio-native-legacy/releases"
+// CANAL BETA (fork kurtramos): as builds do kurt/main, publicadas como release
+// "v<versao>.<n>" pelo build-apk.yml. Atualiza ESTE app por cima (mesma chave
+// fixa de assinatura). O canal normal continua sendo o das releases oficiais.
+#define AT_URL_BETA    "https://api.github.com/repos/kurtramos/nuvio-native-legacy/releases/latest"
+#define AT_PAGINA_BETA "https://github.com/kurtramos/nuvio-native-legacy/releases"
 #define AT_APPID  NV_APP_ID
 #define AT_LUNA_PUB "/usr/bin/luna-send-pub"
 #define AT_LOG_INST "/tmp/nuvio-instalar.log"
@@ -210,6 +215,9 @@ static Uint32 abriuEm;
 // (mockup v2-upd-procurando / v2-upd-em-dia). So a pedida, nunca a da agenda.
 static int manualIlha;
 static char tagNova[32];          // "1.0.54", vazio se nao ha nada mais novo
+// O canal da consulta (0 oficial, 1 beta). -1 = ainda nao escolhido: uma build
+// beta (versao de quatro partes, "2.0.9.12") consulta o beta sozinha.
+static int canalBeta = -1;
 static char notas[6144];          // texto ja limpo, linhas separadas por \n
 // URL do .ipk da release. Vazia quando a release nao anexou um (ou quando este
 // alvo nao sabe instalar, e ai nem se procura).
@@ -289,6 +297,31 @@ static int toqueNotasRolar(const PonteiroRolagem *e) {
 static SDL_Thread *fioInst;
 
 const char *atualizacao_nova(void) { return tagNova; }
+
+static int ehVersaoBeta(const char *v) {
+  int pontos = 0;
+  for (; *v; v++) if (*v == '.') pontos++;
+  return pontos >= 3;
+}
+static int canalAtual(void) {
+  if (canalBeta < 0) canalBeta = ehVersaoBeta(NV_VERSAO);
+  return canalBeta;
+}
+int atualizacao_canal_beta(void) { return canalAtual(); }
+// Troca de canal (com o mutex): o que a consulta do outro canal achou nao vale.
+static void trocarCanal(int beta) {
+  if (canalAtual() == beta) return;
+  canalBeta = beta;
+  tagNova[0] = 0; notas[0] = 0; ipkUrl[0] = 0; ipkHash[0] = 0;
+#ifdef NV_TPK
+  soUrl[0] = 0; soHash[0] = 0; soVer[0] = 0;
+#endif
+#ifdef NV_ANDROID
+  apkUrl[0] = 0; apkHash[0] = 0; apkVer[0] = 0;
+#endif
+  busca = ATUALIZACAO_BUSCA_NADA;
+  geracao++;
+}
 
 int atualizacao_aberta(void) { return aberto; }
 
@@ -568,7 +601,7 @@ static int fioConsulta(void *arg) {
   SDL_UnlockMutex(mtx);
   return 0;  // hosted app e sempre current
 #endif
-  corpo = rede_baixar(AT_URL, 12);
+  corpo = rede_baixar(canalAtual() ? AT_URL_BETA : AT_URL, 12);
   if (!corpo) { printf("[atualizacao] sem resposta do GitHub\n"); fflush(stdout); }
   else {
     textoJson(corpo, "tag_name", tag, sizeof tag);
@@ -607,8 +640,8 @@ static int fioConsulta(void *arg) {
       snprintf(apkVer, sizeof apkVer, "%s", v);
 #endif
     }
-    printf("[atualizacao] instalada %s, no GitHub %s%s (consulta %d)\n", NV_VERSAO, v,
-           tagNova[0] ? " -- NOVA" : "", consultas + 1);
+    printf("[atualizacao] instalada %s, no GitHub (%s) %s%s (consulta %d)\n", NV_VERSAO,
+           canalAtual() ? "beta" : "oficial", v, tagNova[0] ? " -- NOVA" : "", consultas + 1);
     fflush(stdout);
   }
   ultFalhou = !tag[0];
@@ -1010,18 +1043,24 @@ void atualizacao_verificar(void) {
   if (vence) disparar();
 }
 
-void atualizacao_procurar_agora(void) {
+static void procurarNoCanal(int beta) {
 #ifdef NV_DTS_DEBUG
   return;
 #endif
   if (!mtx) mtx = SDL_CreateMutex();
   if (!mtx || !podeReconsultar()) return;
   SDL_LockMutex(mtx);
+  // Uma consulta no ar: o canal so troca depois dela (a resposta e do outro).
+  if (emCurso) { SDL_UnlockMutex(mtx); return; }
+  trocarCanal(beta);
   manualPendente = 1; manualAchou = 0; manualIlha = 1;
   busca = ATUALIZACAO_BUSCA_PROCURANDO;
   SDL_UnlockMutex(mtx);
   disparar();
 }
+
+void atualizacao_procurar_agora(void) { procurarNoCanal(0); }
+void atualizacao_procurar_beta(void) { procurarNoCanal(1); }
 
 int atualizacao_busca(void) {
   int b;
@@ -1412,13 +1451,14 @@ static void etapas(float x, float yc, int atual, int falhou, float a) {
 
 // O QR da pagina da release (src/qr.c), numa textura com 3 modulos de
 // silencio (o do mockup). Gerado uma vez.
-static GLuint texQr;
+static GLuint texQrCanal[2];
+#define texQr texQrCanal[canalAtual()]
 static GLuint qrPagina(void) {
   Qr q;
   int lado, xq, yq;
   unsigned char *px;
   if (texQr) return texQr;
-  if (!qr_gerar(&q, AT_PAGINA)) return 0;
+  if (!qr_gerar(&q, canalAtual() ? AT_PAGINA_BETA : AT_PAGINA)) return 0;
   lado = q.lado + 6;
   px = (unsigned char *)malloc((size_t)lado * lado * 3);
   if (!px) return 0;
@@ -1445,7 +1485,7 @@ static GLuint qrPagina(void) {
 
 // O endereco sem o "https://" (o que cabe na linha e o que se digita).
 static const char *paginaCurta(void) {
-  const char *p = AT_PAGINA;
+  const char *p = canalAtual() ? AT_PAGINA_BETA : AT_PAGINA;
   return !strncmp(p, "https://", 8) ? p + 8 : p;
 }
 

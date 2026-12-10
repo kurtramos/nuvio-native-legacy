@@ -54,6 +54,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    outputs:
+      versao: ${{ steps.beta.outputs.versao }}
+      chaveFixa: ${{ steps.chave.outputs.fixa }}
     env:
       # P2P engine: NuvioTV's ready-made libnuvio_engine.so (fetch step below).
       NUVIO_P2P_MOTOR: /home/runner/p2p-motor
@@ -65,6 +68,38 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # BETA DO FORK: no kurt/main a versao ganha um quarto numero (o numero da
+      # execucao), e o job beta-release publica a release que o "Procurar
+      # versão beta" do app encontra (src/atualizacao.c).
+      - name: Beta version (kurt/main)
+        id: beta
+        if: github.ref == 'refs/heads/kurt/main'
+        run: |
+          base=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' deploy/app/appinfo.json | head -1)
+          [ -n "$base" ] || { echo "no version in appinfo.json" >&2; exit 1; }
+          v="$base.${{ github.run_number }}"
+          sed -i "s/\"version\":[[:space:]]*\"[^\"]*\"/\"version\": \"$v\"/" deploy/app/appinfo.json
+          sed -i "/<?xml/!s/ version=\"[0-9.]*\"/ version=\"$v\"/" tools/tizen-config.xml
+          grep -n "\"version\"" deploy/app/appinfo.json
+          echo "versao=$v" >> "$GITHUB_OUTPUT"
+
+      # The same signing key on every build, so each one installs over the
+      # previous one (and the in-app update works). Standard debug keystore
+      # (alias androiddebugkey, password android) kept in a secret.
+      - name: Fixed debug signing key (optional)
+        id: chave
+        env:
+          KS: ${{ secrets.NUVIO_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$KS" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "debug APK signed with the fixed key"
+            echo "fixa=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no NUVIO_DEBUG_KEYSTORE_B64 secret: throwaway debug key, the APK will not install over the previous one"
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -215,3 +250,39 @@ jobs:
           name: NuvioApk
           path: build/android/Nuvio-*.apk
           if-no-files-found: error
+
+  # Publishes the kurt/main build as the fork's latest release, with the APK
+  # named the way the in-app updater looks for it (Nuvio-<v>-android.apk).
+  beta-release:
+    needs: build
+    # Only with the fixed key: a beta signed with a throwaway key could never
+    # be updated over by the next one.
+    if: github.ref == 'refs/heads/kurt/main' && needs.build.outputs.versao != '' && needs.build.outputs.chaveFixa == '1'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NuvioApk
+          path: apk
+      - name: Publish the beta release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ needs.build.outputs.versao }}
+        run: |
+          set -e
+          f=$(ls apk/Nuvio-*.apk | head -1)
+          cp "$f" "Nuvio-$VER-android.apk"
+          prev=$(gh release list -R "$GITHUB_REPOSITORY" -L 1 --json tagName -q '.[0].tagName' 2>/dev/null || true)
+          base=${prev:-master}
+          {
+            echo "Beta build of kurt/main ($GITHUB_SHA)."
+            echo
+            echo "Changes since $base:"
+            gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" \
+              --jq '.commits[] | select(.parents | length == 1) | "- " + (.commit.message | split("\n")[0])' \
+              | tail -n 40 || echo "- (list unavailable)"
+          } > notes.md
+          gh release create "v$VER" "Nuvio-$VER-android.apk" -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Beta $VER" --notes-file notes.md --latest
