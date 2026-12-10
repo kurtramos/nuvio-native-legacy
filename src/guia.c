@@ -935,6 +935,11 @@ static void ocultosGarantir(void) {
   free(t);
 }
 
+// LegaSync trocou guia-addons-p<N>.txt ou ltv-epgmapa-p<N>.txt: rele no
+// proximo uso (mapaPerfil vem abaixo; ver guia_reler_escolhas).
+static void mapaEsquecer(void);
+void guia_reler_escolhas(void) { ocultosPerfil = -1; mapaEsquecer(); }
+
 static int baseOculta(const char *base) {
   ocultosGarantir();
   return guiaaddons_oculto(&ocultos, base);
@@ -4449,6 +4454,7 @@ static void mapaNome(char *d, size_t n) {
   int p = perfis_ativo();
   if (p <= 0) snprintf(d, n, "ltv-epgmapa.txt"); else snprintf(d, n, "ltv-epgmapa-p%d.txt", p);
 }
+static void mapaEsquecer(void) { mapaPerfil = -999; }
 static void mapaLer(void) {
   char nome[48], *t, *q;
   if (mapaPerfil == perfis_ativo()) return;

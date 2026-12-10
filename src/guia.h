@@ -51,6 +51,9 @@ void guia_carregar(void);
 // Invalidate a published/in-flight guide after the suggestions setting changes.
 void guia_sugestoes_mudaram(void);
 void guia_recarregar(int limparLista);
+// Os add-ons escondidos do guia e a grade escolhida por canal mudaram por fora
+// (LegaSync): rele os dois no proximo uso.
+void guia_reler_escolhas(void);
 // Nova abertura de perfil: fecha a tela e invalida a carga anterior sem
 // esperar rede. O cache persistido do perfil novo continua disponivel.
 void guia_abrir_sessao(void);

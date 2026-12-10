@@ -40,6 +40,8 @@ void arteesc_iniciar(void);
 // Troca de perfil: solta a tabela; o arquivo do perfil novo e lido na proxima
 // consulta. Mesma forma de fontepref_definir_perfil.
 void arteesc_definir_perfil(int perfil);
+// O arquivo do perfil mudou por fora (LegaSync): le de novo no proximo uso.
+void arteesc_recarregar(void);
 // Apaga o arquivo de TODOS os perfis e esvazia a tabela (logout).
 void arteesc_esquecer(void);
 

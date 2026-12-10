@@ -2,8 +2,11 @@
 // blob de ajustes do perfil (sync_pull/push_profile_settings_blob), na chave
 // "legasync_v1" (e no Google Drive, legadrive.h). Leva a Live TV inteira do
 // perfil — contas M3U, Xtream e Stalker, listas por URL, grupos escolhidos,
-// categorias ocultas e favoritos do guia — e a biblioteca do LegacyTube e do
-// LegacyMusic (inscricoes, historico, Assistir depois: legacytube-pN.txt).
+// categorias ocultas, favoritos, add-ons escondidos e grades escolhidas do
+// guia — e, como EXTRAS (vao enquanto cabem; os que nao cabem seguem na lista
+// "fora" e a outra TV nao apaga os dela): a biblioteca do LegacyTube e do
+// LegacyMusic, as fileiras da home (sem o limite de memoria da TV), a fonte e
+// a arte escolhidas por titulo, as categorias dos Salvos e os lembretes.
 //
 // Opt-in (Ajustes > Live TV > "LegaSync: Live TV e LegacyTube"), porque endereco
 // de lista e conta de IPTV levam usuario e senha, e o blob guarda tudo como
