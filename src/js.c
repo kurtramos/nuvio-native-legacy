@@ -154,6 +154,27 @@ int js_cadeia(const char *p, char *dst, size_t tam) {
   return lerTextoEm(p, p + strlen(p), dst, tam);
 }
 
+int js_cadeia_exata(const char *p, char *dst, size_t tam) {
+  const char *fim, *fecha;
+  size_t k = 0;
+  if (!p || !dst || tam == 0 || *p != '"') return 0;
+  fim = p + strlen(p);
+  if (!(fecha = fimTextoEm(p, fim))) return 0;
+  for (p++; p < fecha; ) {
+    if (k + 1 >= tam) { dst[0] = 0; return 0; }
+    if (*p == '\\' && fecha - p >= 2) {
+      char c = p[1];
+      p += 2;
+      if (c == 'u') { size_t antes = k; int u = escapeU(p, fecha, dst, &k, tam); if (!u && k == antes) { dst[0] = 0; return 0; } p += u; continue; }
+      dst[k++] = c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c == 'b' ? '\b' : c == 'f' ? '\f' : c;
+      continue;
+    }
+    dst[k++] = *p++;
+  }
+  dst[k] = 0;
+  return 1;
+}
+
 int js_texto(const char *ini, const char *fim, const char *chave,
              char *dst, size_t tam) {
   const char *p;

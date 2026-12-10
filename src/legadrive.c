@@ -261,7 +261,7 @@ char *legadrive_rodada(int perfil, const char *local) {
   if (!legadrive_ligado()) return NULL;
   snprintf(nome, sizeof nome, "legasync-livetv-p%d.json", perfil > 0 ? perfil : 1);
   { char nq[100]; snprintf(nq, sizeof nq, "name = '%s'", nome); codificar(nq, q, sizeof q); }
-  snprintf(url, sizeof url, "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=%s&fields=files(id)", q);
+  snprintf(url, sizeof url, "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=%s&fields=files(id)&orderBy=createdTime", q);
   memset(&r, 0, sizeof r);
   st = pedir("GET", url, NULL, NULL, &r);
   if (st != 200) {
@@ -287,7 +287,7 @@ char *legadrive_rodada(int perfil, const char *local) {
   marca(local, hl, sizeof hl, &tl);
   if (remoto && hr[0] && (!local || (strcmp(hr, hl) && tr > tl))) {
     aplicar = remoto; remoto = NULL;     // a de la e mais nova: o fio da tela aplica
-  } else if (local && (!remoto || (strcmp(hr, hl) && tl >= tr))) {
+  } else if (local && (!remoto || !hr[0] || (strcmp(hr, hl) && tl > tr))) {   // marca igual: ninguem reenvia
     if (id[0]) {
       snprintf(url, sizeof url, "https://www.googleapis.com/upload/drive/v3/files/%s?uploadType=media", id);
       memset(&r, 0, sizeof r);

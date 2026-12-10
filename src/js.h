@@ -30,6 +30,11 @@ int js_texto_linhas(const char *ini, const char *fim, const char *chave,
 // O mesmo decodificador para uma string JSON ja na mao: `p` aponta para a aspa
 // de abertura (elemento de array, sem chave para js_texto achar).
 int js_cadeia(const char *p, char *dst, size_t tam);
+// Igual, mas EXATO: \n, \t, \r, \b e \f voltam ao caractere original (o
+// js_cadeia troca por espaco, que e o certo para texto de tela). Para conteudo
+// de arquivo que viajou em JSON (LegaSync). 1 quando a string fechou, mesmo
+// vazia; 0 quando nao ha string ou ela nao coube em `tam`.
+int js_cadeia_exata(const char *p, char *dst, size_t tam);
 
 // Numero de "chave". Exige que o caractere apos a chave seja digito/sinal, o
 // que evita casar com um OBJETO de mesmo nome — o caso real e
