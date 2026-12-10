@@ -14,6 +14,7 @@
 #include "jsw.h"
 #include "legacytube.h"
 #include "legadrive.h"
+#include "lembrete.h"
 #include "ltv.h"
 #include "m3u.h"
 #include "perfis.h"
@@ -78,6 +79,7 @@ static void listar(int p, Lista *l) {
   snprintf(nome, sizeof nome, "guia-addons-p%d.txt", q); por(l, nome);   // add-ons escondidos do guia
   if (p <= 0) por(l, "ltv-epgmapa.txt");                                  // grade escolhida por canal
   else { snprintf(nome, sizeof nome, "ltv-epgmapa-p%d.txt", p); por(l, nome); }
+  snprintf(nome, sizeof nome, "guia-filtro-p%d.txt", q); por(l, nome);    // canais escondidos e modo de qualidade
   l->nLive = l->n;
   // EXTRAS: escolhas da pessoa que o Nuvio guarda so nesta TV. A biblioteca
   // do LegacyTube/LegacyMusic; fileiras da home (sem o limite: ver
@@ -93,6 +95,7 @@ static void listar(int p, Lista *l) {
     snprintf(nome, sizeof nome, "salvos-org-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "arte-escolhida-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "lembretes-p%d.txt", p); por(l, nome);
+    snprintf(nome, sizeof nome, "guia-lembretes-p%d.txt", p); por(l, nome);   // lembretes de programa do guia
   }
 }
 
@@ -364,7 +367,8 @@ int legasync_aplicar_objeto(const char *o) {
              !strncmp(local, "guia-addons-", 12) || !strncmp(local, "ltv-epgmapa", 11) ||
              !strncmp(local, "legacytube-", 11) || !strncmp(local, "fileirasui-", 11) ||
              !strncmp(local, "fontepref-p", 11) || !strncmp(local, "salvos-org-", 11) ||
-             !strncmp(local, "arte-escolhida-", 15) || !strncmp(local, "lembretes-", 10))) {
+             !strncmp(local, "arte-escolhida-", 15) || !strncmp(local, "lembretes-", 10) ||
+             !strncmp(local, "guia-filtro-", 12) || !strncmp(local, "guia-lembretes-", 15))) {
           char *grava = val, *junto = NULL;
           // Fileiras: o limite desta TV fica (sincronizavel tirou o da outra).
           if (ehFileiras(local)) {
@@ -429,6 +433,7 @@ int legasync_aplicar_objeto(const char *o) {
   sorg_recarregar();
   arteesc_recarregar();
   agenda_recarregar();
+  lembrete_carregar(p);
   e.hash = impressao(p, NULL);
   e.t = t;
   gravarEstado(p, e);
