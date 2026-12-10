@@ -402,4 +402,5 @@
   0, // frameRateMatchLocal: Always (V_QUADROS_TAXA 0)
   0, // miniaturaQualidadeLocal: Automatic (V_MINI_QUALIDADE 0)
   0, // miniaturaDecoderLocal: CPU (V_MINI_DECODER 0)
+  1, // legaSyncLiveTvLocal: Off (V_LIGA 1)
 

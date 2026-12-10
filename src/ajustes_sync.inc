@@ -182,6 +182,8 @@ int ajustes_mesclar_blob(const char *base, char **saida) {
   if (!fim || fim <= src + 1 || fim[-1] != '}' || !(ext = ajustesExtras())) { free(web); return 0; }
   Jsw patch; jsw_iniciar(&patch); jsw_obj_ini(&patch);
   jsw_chave(&patch, "c_settings_v1"); jsw_bruto(&patch, ext); free(ext);
+  { char *ls = legasync_exportar();   // LegaSync: a Live TV do perfil (opt-in)
+    if (ls) { jsw_chave(&patch, "legasync_v1"); jsw_bruto(&patch, ls); free(ls); } }
   const char *id = dados_aparelho_id();
   if (*id) {
     char *device = ajustesDeviceSnapshot();

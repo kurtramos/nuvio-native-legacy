@@ -18,6 +18,7 @@ void servidores_esquecer_todos(void);   // servidores.c: wipe every profile's to
 #include "stalker.h"
 #include "xtream.h"
 #include "iptvfontes.h"
+#include "legasync.h"
 #include "m3u.h"
 #include "colecoes.h"
 #include "colfileiras.h"
@@ -1909,6 +1910,14 @@ void sync_passo(unsigned agoraMs) {
   else if (soFileiras) desc_remontar_fileiras();
   spMarcar(SP_REMONTAR); }
   int blobAplicado = 0, ajustesMudaram = 0;
+  // LEGASYNC: todo blob novo da conta, aplicado ou protegido. A protecao dos
+  // ajustes locais nao vale para a Live TV: ela tem a propria regra (legasync.h).
+  { static unsigned legasyncGeracao;
+    if (ajustesBlob && ajustesBlobGeracao != legasyncGeracao && !ajustes_edicao_perfil() &&
+        ajustesBlobPerfil == perfis_ativo()) {
+      legasyncGeracao = ajustesBlobGeracao;
+      legasync_aplicar_blob(ajustesBlob);
+    } }
   if (temAjustesBlob && ajustesBlob && !ajustes_edicao_perfil()) {
     ajustesMudaram = ajustes_aplicar_blob(ajustesBlob);
     blobAplicado = 1;
@@ -2378,6 +2387,8 @@ int sync_home_fontes_prontas(void) {
          PRONTO_LER(estruturaPerfilAplicado) == perfis_ativo() &&
          nv_perfil_sessao_atual(PRONTO_LER(estruturaSessaoAplicada));
 }
+
+void sync_marcar_ajustes_sujos(void) { sujoAjustes = 1; }
 
 void sync_proteger_ajustes_locais(void) {
   // Cloud wins while a login/profile restore is pending, including retries.
