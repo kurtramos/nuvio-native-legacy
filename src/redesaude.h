@@ -67,6 +67,8 @@ void rede_saude_nota(int codigo, const char *url);
 void rede_saude_nota_desde(int codigo, const char *url, unsigned primeiraMs);
 // Estado atual e o contador de trocas (quem avisa compara com o que viu).
 int      rede_saude_offline(void);
+// Android: a rede padrao esta validada (NuvioActivity, via redemarca.c).
+void     rede_saude_android(int valida);
 unsigned rede_saude_seq(void);
 
 // PEDIDOS POR HOST (a aba Rede do painel de registro, 03/10). Cada pedido que

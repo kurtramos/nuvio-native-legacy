@@ -8768,7 +8768,15 @@ static void *buscarEps(void *u) {
     if (ultimo || desc_meta_tem_temporadas(corpo)) break;
   }
   if (!corpo || preCede(meuId)) { metaFontesLiberar(&mf); free(corpo); epConcluir(); return NULL; }
-  if (nTipos > 1) {
+  // O addon que PUBLICOU o item chama de outra coisa na propria ficha
+  // ("sport", "events", "tv"...): o tipo dele fica. Virar "series" fazia o
+  // /stream sair como /stream/series/<id>, tipo que esse addon nao declara,
+  // e ele era pulado (catalogo de esportes sem fonte nenhuma).
+  char tipoAddon[16] = "";
+  if (viaCatalogo && corpo) metaTipoProprio(corpo, tipoAddon, sizeof tipoAddon);
+  if (nTipos > 1 && tipoAddon[0] && strcmp(tipoAddon, "movie") && strcmp(tipoAddon, "series")) {
+    printf("[desc] %s: tipo '%s' do addon mantido (nao vira filme nem serie)\n", it->titulo, orig->tipo);
+  } else if (nTipos > 1) {
     const char *resolvido = ehFilme ? "movie" : "series";
     printf("[desc] %s: tipo '%s' do catalogo resolvido como '%s' pelo /meta\n",
            it->titulo, orig->tipo, resolvido);
