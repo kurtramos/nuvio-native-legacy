@@ -17,6 +17,11 @@ int main(void) {
                            it, 4, e, sizeof e);
   OK(n == 1 && !strcmp(it[0].id, "dQw4w9WgXcQ") && it[0].duracao == 213 && strstr(it[0].titulo, "\xe2\x9d\xa4"),
      "itens: le id, duracao, emoji; sem id fica de fora");
+  n = legacytube_ler_itens("{\"itens\":[{\"id\":\"abcdefghijk\",\"titulo\":\"Ao vivo\",\"canal\":\"C\",\"duracao\":-1,"
+                           "\"vivo\":1,\"quando\":1765000000,\"canalUrl\":\"https://www.youtube.com/channel/UCx\","
+                           "\"avatar\":\"https://yt3.ggpht.com/a\"}]}", it, 4, e, sizeof e);
+  OK(n == 1 && it[0].vivo == 1 && it[0].quando == 1765000000LL && !strcmp(it[0].canalUrl, "https://www.youtube.com/channel/UCx") &&
+     it[0].avatar[0], "itens: ao vivo, data, canal e avatar");
   OK(legacytube_ler_itens("{\"erro\":\"ReCaptchaException: reCaptcha\"}", it, 4, e, sizeof e) == -1 &&
      !strncmp(e, "ReCaptcha", 9), "itens: erro do Kotlin");
   OK(legacytube_ler_itens(NULL, it, 4, e, sizeof e) == -1, "itens: sem resposta");

@@ -2811,7 +2811,7 @@ static int wsIdentidade(WsEvento *e) {
   const CatItem *c = item();
   size_t n;
   memset(e, 0, sizeof *e);
-  if (!c || !c->imdb[0] || jfid_e(c->imdb) || ehCanal() || !idbase_e_imdb(c->imdb) ||
+  if (!c || !c->imdb[0] || id_privado(c->imdb) || ehCanal() || !idbase_e_imdb(c->imdb) ||
       !isdigit((unsigned char)c->imdb[2])) return 0;
   n = strlen(c->imdb);
   if (n >= sizeof e->imdb || strcspn(c->imdb, ":") != n) return 0;
@@ -3318,7 +3318,7 @@ static void fecharSessao(int manter, int trocaFonte) {
     // so aqui deixaria este app discordando dos outros aparelhos do dono.
     // Personal-server items stay private: no Trakt, friends feed or social
     // activity (jfid.h). The server got its own stop check-in above.
-    if (ci && ci->imdb[0] && !jfid_e(ci->imdb)) {
+    if (ci && ci->imdb[0] && !id_privado(ci->imdb)) {
       char id[64];
       int simklScr;
       idTrakt(ci, id, sizeof id);
@@ -3497,7 +3497,7 @@ static void gravarProgressoParcial(int conta, const char *porque) {
   const CatItem *ci = item();
   double base;
   int chegou, ia;
-  if (!identidadeValida() || !ci || !ci->imdb[0] || jfid_e(ci->imdb) || !comVideo || !fontePrincipal() || !duracaoReal ||
+  if (!identidadeValida() || !ci || !ci->imdb[0] || id_privado(ci->imdb) || !comVideo || !fontePrincipal() || !duracaoReal ||
       !video_pronto() || esperandoFonte || erroFonte || video_falhou() || ehCanal() || scrubbing ||
       !isfinite(posSeg) || !isfinite(duracaoSeg) || duracaoSeg < 120.0f || posSeg < 1.0f ||
       assistidoSeg < PLR_PROVA_MIN_S ||
@@ -5951,7 +5951,7 @@ void player_atualizar(float dt, Uint32 agora) {
       if (ci) servidores_reproducao_tick(video_url_atual(), posSeg, duracaoSeg,
                                          video_pronto() && tocando && !scrubbing);
       // A server-native item is not a social/Trakt title: never fed onward.
-      if (ci && (jfid_e(ci->imdb) || !identidadeValida())) ci = NULL;
+      if (ci && (id_privado(ci->imdb) || !identidadeValida())) ci = NULL;
       // "ASSISTINDO AGORA" para os amigos, SO se a pessoa ligou o nivel 2 em
       // Ajustes (recomenda.c decide; com tudo desligado isto nao faz nada).
       // Filme/episodio de verdade, nunca o clipe curto de erro do provedor.
@@ -6058,7 +6058,7 @@ void player_atualizar(float dt, Uint32 agora) {
     static float tocouS, parcialSeek;
     static int scrubAnterior;
     const CatItem *cs = item();
-    if (cs && (jfid_e(cs->imdb) || !identidadeValida())) cs = NULL;
+    if (cs && (id_privado(cs->imdb) || !identidadeValida())) cs = NULL;
     if (ok && cs && cs->imdb[0]) {
       char id[64];
       if (epT >= 0 && epE > 0) snprintf(id, sizeof id, "%.*s:%d:%d", (int)strcspn(cs->imdb,":"), cs->imdb, epT, epE);
