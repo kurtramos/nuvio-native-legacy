@@ -16,4 +16,6 @@ int iptv_conta_ativar(int ativa);
 int iptv_conta_remover(IptvConta *removida);
 // Remove per-profile account registries and all native credentials/caches.
 void iptv_contas_esquecer_todas(void);
+// LegaSync (legasync.c) reescreveu o cadastro em disco: a proxima leitura rele.
+void iptv_contas_recarregar(void);
 #endif

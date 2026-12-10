@@ -32,6 +32,7 @@
 #include "jogosui.h"
 #include "legacytube.h"
 #include "legacytubeui.h"
+#include "legasync.h"
 #include "login.h"
 #include "sessao.h"
 #include "perfis.h"
@@ -7554,6 +7555,7 @@ void app_atualizar(float dt, Uint32 agora) {
       abrirTitulo(&it, 0, 1);
     } }
   legacytube_passo();   // abre o video resolvido e pula os trechos do SponsorBlock
+  legasync_passo();     // LegaSync: a Live TV mudou nesta TV? sobe no proximo ciclo
   switch (tela) {
     case TELA_EXPLORAR:   explorar_atualizar(dt, agora);   break;
     case TELA_BUSCA:      busca_atualizar(dt, agora);      break;
