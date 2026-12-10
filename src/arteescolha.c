@@ -138,6 +138,13 @@ void arteesc_definir_perfil(int p) {
   reindexar();
 }
 
+// LegaSync trocou o arquivo do perfil: le de novo no proximo uso.
+void arteesc_recarregar(void) {
+  nTab = 0;
+  carregado = 0;
+  reindexar();
+}
+
 void arteesc_esquecer(void) {
   int p;
   for (p = 0; p <= ARTEESC_PERFIS; p++) dados_apagar(arquivo(p));

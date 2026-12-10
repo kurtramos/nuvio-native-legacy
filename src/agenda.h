@@ -108,6 +108,8 @@ typedef struct {
 // Le o cache e os lembretes do perfil ativo. Chamar depois de dados_iniciar.
 // Repetir com o mesmo perfil nao custa nada; com outro perfil, recarrega.
 void agenda_iniciar(void);
+// Os lembretes mudaram por fora (LegaSync): rele o perfil.
+void agenda_recarregar(void);
 
 // Classifica o `status` cru do TMDB OU do Trakt. Reconhece as duas grafias
 // porque extras.c sobrescreve o status do TMDB com o do Trakt quando ha token.

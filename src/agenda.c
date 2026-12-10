@@ -495,6 +495,15 @@ void agenda_iniciar(void) {
   nLista = 0;
 }
 
+// LegaSync trocou lembretes-p<N>.txt: rele o perfil (o cache do TMDB volta
+// do disco junto; o que faltar sai num pedido).
+void agenda_recarregar(void) {
+  pthread_mutex_lock(&trava);
+  perfilCarregado = -1;
+  pthread_mutex_unlock(&trava);
+  agenda_iniciar();
+}
+
 void agenda_esquecer(void) {
   int p;
   pthread_mutex_lock(&trava);

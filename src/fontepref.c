@@ -830,6 +830,13 @@ void fontepref_definir_perfil(int p) {
   carregado = 0; revisao++;
 }
 
+// LegaSync trocou o arquivo do perfil: le de novo no proximo uso.
+void fontepref_recarregar(void) {
+  nTab = 0;
+  nAuto = 0;
+  carregado = 0; revisao++;
+}
+
 void fontepref_esquecer(void) {
   int p;
   esquecerTocando();

@@ -239,6 +239,8 @@ void fontepref_iniciar(void);
 // consulta. Mesma forma de fil_definir_perfil, e pelo mesmo motivo — numa TV
 // de sala a fonte dublada que a mae escolheu nao e a que o filho quer.
 void fontepref_definir_perfil(int perfil);
+// O arquivo do perfil mudou por fora (LegaSync): le de novo no proximo uso.
+void fontepref_recarregar(void);
 
 // Apaga do aparelho. Chamar de sync_esquecer_usuario, junto de salvos_esquecer
 // e recomenda_esquecer: o que a pessoa assiste e com que audio e tao pessoal
