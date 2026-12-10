@@ -1,0 +1,68 @@
+// Ver legacytube.h: a parte pura (JSON da extracao e do SponsorBlock).
+#include "legacytube.h"
+#include "js.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int legacytube_ler_itens(const char *json, LtItem *out, int max, char *erro, size_t nErro) {
+  const char *p;
+  char e[200] = "";
+  int n = 0;
+  if (erro && nErro) erro[0] = 0;
+  if (!json) { if (erro && nErro) snprintf(erro, nErro, "sem resposta"); return -1; }
+  if (js_texto_raiz(json, "erro", e, sizeof e) && e[0]) {
+    if (erro && nErro) snprintf(erro, nErro, "%s", e);
+    return -1;
+  }
+  for (p = js_array(json, NULL, "itens"); p && n < max; p = js_prox(js_fim(p))) {
+    const char *f = js_fim(p);
+    LtItem *it = &out[n];
+    if (!f || *p != '{') break;
+    memset(it, 0, sizeof *it);
+    js_texto_raiz_em(p, f, "id", it->id, sizeof it->id);
+    js_texto_raiz_em(p, f, "titulo", it->titulo, sizeof it->titulo);
+    js_texto_raiz_em(p, f, "canal", it->canal, sizeof it->canal);
+    js_texto_raiz_em(p, f, "capa", it->capa, sizeof it->capa);
+    it->duracao = (long)js_num(p, f, "duracao", 0);
+    if (it->id[0] && it->titulo[0]) n++;
+  }
+  return n;
+}
+
+int legacytube_ler_trechos(const char *json, LtTrecho *out, int max) {
+  const char *p;
+  int n = 0;
+  if (!json) return 0;
+  for (p = js_raiz_array(json); p && n < max; p = js_prox(js_fim(p))) {
+    const char *f = js_fim(p), *seg;
+    char acao[24] = "skip";
+    LtTrecho t;
+    if (!f || *p != '{') break;
+    memset(&t, 0, sizeof t);
+    js_texto_raiz_em(p, f, "category", t.categoria, sizeof t.categoria);
+    js_texto_raiz_em(p, f, "actionType", acao, sizeof acao);
+    if (strcmp(acao, "skip")) continue;
+    seg = js_valor_raiz_em(p, f, "segment");   // [inicio, fim] (js_array so le objetos e textos)
+    if (!seg || seg >= f || *seg != '[') continue;
+    t.ini = strtod(seg + 1, NULL);
+    { const char *v = strchr(seg, ',');
+      if (!v || v >= f) continue;
+      t.fim = strtod(v + 1, NULL); }
+    if (t.fim - t.ini < 1.0) continue;   // trecho de menos de 1 s nao vale o salto
+    out[n++] = t;
+  }
+  return n;
+}
+
+double legacytube_trecho_em(const LtTrecho *t, int n, double pos, unsigned *pulado, int *qual) {
+  for (int i = 0; i < n && i < 32; i++) {
+    if (pulado && (*pulado & (1u << i))) continue;
+    if (pos >= t[i].ini && pos < t[i].fim - 0.4) {
+      if (pulado) *pulado |= 1u << i;
+      if (qual) *qual = i;
+      return t[i].fim;
+    }
+  }
+  return -1.0;
+}

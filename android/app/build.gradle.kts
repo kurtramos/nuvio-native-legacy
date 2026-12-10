@@ -118,6 +118,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // NewPipeExtractor (LegacyTube) usa java.nio/java.time: minSdk 24 pede desugaring.
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.isReturnDefaultValues = true }
@@ -188,6 +190,9 @@ dependencies {
     compileOnly("org.checkerframework:checker-qual:3.33.0")
     hlsOriginal("androidx.media3:media3-exoplayer-hls:1.8.0@aar") { isTransitive = false }
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // LegacyTube / LegacyMusic: YouTube pelo NewPipeExtractor (GPL-3.0).
+    implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // Video (NvPlayer.kt, de outro agente): Media3 ExoPlayer.
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation(files(patchedHls).builtBy(patchHls))
