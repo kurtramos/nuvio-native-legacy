@@ -355,7 +355,7 @@ static void registrarHistorico(void) {
   legacytube_bib_gravar();
 }
 
-void legacytube_passo(void) {
+void legacytube_passo(int naTela) {
   int abrir = 0, falhou = 0;
   pthread_mutex_lock(&trava);
   if (pend.pronto) { abrir = 1; pend.pronto = 0; }
@@ -365,6 +365,12 @@ void legacytube_passo(void) {
     char m[300];
     snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), erroTocar);
     ilha_avisar("legacytube", ILHA_ERRO, "aj_video", m, 5000u, 0);
+  }
+  // Saiu da tela do LegacyTube antes de o video resolver (voltou, abriu um
+  // filme): o resultado atrasado nao toma o player.
+  if (abrir && !naTela) {
+    printf("[legacytube] video resolvido depois de sair da tela: descartado\n");
+    abrir = 0;
   }
   if (abrir) {
     int k;
@@ -382,7 +388,7 @@ void legacytube_passo(void) {
       atual.modo = pend.modo;
       atual.it = pend.it;
       // Musica comeca sempre do inicio; video retoma de onde parou.
-      atual.retomar = !pend.doInicio && pend.modo != LT_MUSICA && h ? ltbib_retomada(h->pos, h->dur) : 0.0;
+      atual.retomar = !pend.doInicio && pend.modo != LT_MUSICA && !pend.it.vivo && h ? ltbib_retomada(h->pos, h->dur) : 0.0;
       atual.ultPos = atual.retomar; atual.ultDur = (double)pend.it.duracao;
       snprintf(atual.url, sizeof atual.url, "%s", pend.url);
       atual.indice = k;
@@ -390,6 +396,13 @@ void legacytube_passo(void) {
       printf("[legacytube] tocando %s (%s)%s\n", pend.it.id, pend.detalhe, atual.retomar > 0 ? " retomando" : "");
       fflush(stdout);
       player_abrir(k, pend.url);
+      // 2. The player's own resume (catalog progress) never applies: LegacyTube
+      // seeks itself, and "Assistir do comeco" and music start at 0.
+      player_do_inicio();
+    } else {
+      char m[300];
+      snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), pend.it.titulo);
+      ilha_avisar("legacytube", ILHA_ERRO, "aj_video", m, 5000u, 0);
     }
   }
   // Durante a reproducao: so enquanto o player toca ESTA URL.

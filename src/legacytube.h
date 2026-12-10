@@ -61,7 +61,7 @@ void legacytube_tocar_de(int modo, const LtItem *it, int doInicio);
 int  legacytube_resolvendo(void);
 // Fio da tela, todo quadro: abre o player quando a URL chega, retoma, pula os
 // trechos do SponsorBlock e grava o historico. Barato quando nada esta pendente.
-void legacytube_passo(void);
+void legacytube_passo(int naTela);   // naTela: a tela do LegacyTube esta aberta
 
 // --- biblioteca do perfil ativo (fio da tela) -------------------------------
 struct LtBib;
