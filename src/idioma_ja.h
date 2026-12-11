@@ -2533,7 +2533,7 @@
   T("Gráficos de temporada nas séries", "シリーズのシーズン別グラフ"),
   T("Grátis / com anúncios", "Free / with ads"),
   T("Grécia", "ギリシャ"),
-  T("Guarda a mesma cópia da Live TV numa pasta oculta do seu Google Drive, que só este app vê. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.", "同じ Live TV のコピーを、このアプリだけが見られる Google ドライブの非表示フォルダに保存します。OK でコードを表示し、スマホで google.com/device に入力します。ログインはこのテレビだけに残ります。"),
+  T("Guarda a mesma cópia da Live TV na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.", "同じ Live TV のコピーを Google ドライブの Nuvio LegaSync フォルダに保存します。アプリが見られるのは自分で作成したものだけです。OK でコードを表示し、スマホで google.com/device に入力します。ログインはこのテレビだけに残ります。"),
   T("Guarda na conta Nuvio e no Google Drive, por perfil, o que o Nuvio deixa só nesta TV: a Live TV (contas de IPTV, listas por URL, grupos, favoritos e grades do guia), a biblioteca do LegacyTube e do LegacyMusic, as fileiras da home, as fontes e artes escolhidas, as categorias dos Salvos e os lembretes. Os endereços e as senhas das listas vão junto. Uma TV sem nada disso recebe sozinha.", "Nuvio がこのテレビだけに残すものを、プロフィールごとに Nuvio アカウントと Google ドライブに保存します。Live TV（IPTV アカウント、URL のリスト、グループ、番組表のお気に入りと割り当て）、LegacyTube と LegacyMusic のライブラリ、ホームの列、選んだソースと画像、保存済みのカテゴリ、リマインダーです。リストのアドレスとパスワードも一緒に送られます。これらが何もないテレビは自動で受け取ります。"),
   T("Guarda no disco o trecho já baixado do vídeo, para voltar sem baixar de novo. Apagado ao fechar o player.", "ダウンロード済みの部分をディスクに保存し、巻き戻しても再ダウンロードしません。プレーヤーを閉じると削除されます。"),
   T("Guarda o que já baixou para voltar no filme sem esperar.", "ダウンロード済みの部分を残し、待たずに戻れるようにします。"),

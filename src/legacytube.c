@@ -1,5 +1,6 @@
 // Ver legacytube.h.
 #include "legacytube.h"
+#include "addons.h"
 #include "catalogo.h"
 #include "idioma.h"
 #include "ilha.h"
@@ -400,6 +401,7 @@ void legacytube_passo(int naTela) {
       registrarHistorico();   // ja aparece no historico, mesmo se o app cair
       printf("[legacytube] tocando %s (%s)%s\n", pend.it.id, pend.detalhe, atual.retomar > 0 ? " retomando" : "");
       fflush(stdout);
+      addons_legendas_esquecer();   // as legendas do titulo anterior nao sao deste video
       player_abrir(k, pend.url);
       // 2. The player's own resume (catalog progress) never applies: LegacyTube
       // seeks itself, and "Assistir do comeco" and music start at 0.

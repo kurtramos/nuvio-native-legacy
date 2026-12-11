@@ -86,6 +86,15 @@ object SaidaAudioEscolha {
 
     fun valida(escolha: Int) = if (escolha in AUTO..ESTEREO) escolha else AUTO
 
+    /**
+     * The route the rules see. A box with Surround sound set to "Always"
+     * (Settings.Global encoded_surround_output = 2) reports every bitstream whatever
+     * the TV takes: SEI-120G + a stereo TV played E-AC3 as "Unsupported audio signal".
+     * Auto then decodes to stereo PCM; a fixed choice keeps what the person picked.
+     */
+    fun rotaEfetiva(escolha: Int, rota: RotaAudio, surroundSempre: Boolean): RotaAudio =
+        if (surroundSempre && valida(escolha) == AUTO) RotaAudio.SO_PCM else rota
+
     /** The bitstream encoding of [mime], or null (PCM-only codecs: AAC, FLAC, Opus...). */
     fun encodingDe(mime: String?): Int? = when (mime) {
         MimeTypes.AUDIO_AC3 -> C.ENCODING_AC3

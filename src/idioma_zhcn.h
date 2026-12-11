@@ -2533,7 +2533,7 @@
   T("Gráficos de temporada nas séries", "剧集的季图表"),
   T("Grátis / com anúncios", "Free / with ads"),
   T("Grécia", "希腊"),
-  T("Guarda a mesma cópia da Live TV numa pasta oculta do seu Google Drive, que só este app vê. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.", "把同一份 Live TV 副本保存在 Google 云端硬盘中只有本应用可见的隐藏文件夹里。按 OK 显示代码，在手机上打开 google.com/device 输入；登录只保留在这台电视上。"),
+  T("Guarda a mesma cópia da Live TV na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.", "把同一份 Live TV 副本保存在 Google 云端硬盘的 Nuvio LegaSync 文件夹里；本应用只能看到它自己创建的文件。按 OK 显示代码，在手机上打开 google.com/device 输入；登录只保留在这台电视上。"),
   T("Guarda na conta Nuvio e no Google Drive, por perfil, o que o Nuvio deixa só nesta TV: a Live TV (contas de IPTV, listas por URL, grupos, favoritos e grades do guia), a biblioteca do LegacyTube e do LegacyMusic, as fileiras da home, as fontes e artes escolhidas, as categorias dos Salvos e os lembretes. Os endereços e as senhas das listas vão junto. Uma TV sem nada disso recebe sozinha.", "按个人资料把 Nuvio 只留在这台电视上的内容保存到 Nuvio 账户和 Google 云端硬盘：Live TV（IPTV 账户、URL 列表、分组、节目指南收藏和匹配）、LegacyTube 和 LegacyMusic 的媒体库、主页的行、选择的片源和图片、已保存的分类以及提醒。列表的地址和密码也会一起保存。什么都没有设置的电视会自动接收。"),
   T("Guarda no disco o trecho já baixado do vídeo, para voltar sem baixar de novo. Apagado ao fechar o player.", "将视频已下载的部分保存在磁盘上，回退时无需重新下载。关闭播放器时删除。"),
   T("Guarda o que já baixou para voltar no filme sem esperar.", "保留已下载的部分，往回跳不用等。"),

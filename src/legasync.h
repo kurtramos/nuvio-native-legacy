@@ -13,19 +13,37 @@
 // esta. Numa TV sem nenhuma Live TV configurada, a copia da conta e restaurada
 // sozinha e o LegaSync fica ligado nela tambem.
 //
-// Regra: a copia mais nova vence, inteira. "Mais nova" e o instante da ultima
-// mudanca local registrada por quem enviou; uma TV so aplica a copia da conta
-// quando ela e mais nova que a ultima mudanca local dela.
+// Ligado por padrao numa instalacao nova (12/12/2026): o dono guardava as
+// listas no celular e a TV nova nao recebia nada.
+//
+// POR ARQUIVO (copia v3, 12/12/2026). Cada arquivo leva a propria marca
+// (hash do conteudo + instante da ultima mudanca; hash 0 = apagado), e vence
+// o arquivo mais novo, nao a copia inteira. Antes, a TV que so assistia a um
+// canal (favorito, fonte escolhida) virava "a copia mais nova" e o celular que
+// recebia apagava as quatro listas M3U que ela nao tinha (log SEI-120G).
+// Regras:
+//   - Nada sobe antes de a TV LER a copia da conta (ou do Drive) uma vez
+//     ("recebido"): ligar numa TV nova nunca passa por cima da conta.
+//   - Marca de antes de ler a conta vale 0 (a da conta vence); a de quem
+//     migrou da copia v2 vale 1 e a copia v2 recebida tambem: entre elas so se
+//     preenche o que falta, nada e trocado. Mudanca depois disso leva o
+//     instante (ms) e vence.
+//   - O que sobe e a copia daqui MESCLADA com a da conta: um arquivo mais novo
+//     que esta TV ainda nao aplicou nunca se perde no envio.
 #ifndef NV_LEGASYNC_H
 #define NV_LEGASYNC_H
+
+#include <stddef.h>
 
 // Fio da tela, todo quadro (barato: confere os arquivos a cada 10 s).
 void legasync_passo(void);
 // O objeto JSON a costurar no blob (chave "legasync_v1"), ou NULL quando
-// desligado / nada a enviar. Fio do sync. Quem chama libera.
-char *legasync_exportar(void);
-// O blob da conta acabou de chegar (fio da tela): aplica a copia da Live TV se
-// ela for mais nova. 1 quando trocou alguma coisa.
+// desligado / nada a enviar / esta TV ainda nao leu a conta. `base` e o blob
+// da conta que recebe a costura: a copia dele entra na mescla. Fio do sync.
+// Quem chama libera.
+char *legasync_exportar(const char *base);
+// O blob da conta acabou de chegar (fio da tela): aplica, arquivo a arquivo, o
+// que for mais novo, e marca que esta TV ja leu a conta. 1 quando trocou algo.
 int  legasync_aplicar_blob(const char *blob);
 // O mesmo, com o objeto da copia na mao (aponta para o '{'): o do Google Drive.
 int  legasync_aplicar_objeto(const char *obj);
@@ -38,5 +56,30 @@ unsigned long long legasync_hash(unsigned long long h, const char *s);
 // "xtream-p3-s7.txt" com perfil 3 -> "xtream-p{P}-s7.txt" (e o inverso).
 void legasync_nome_generico(const char *nome, int perfil, char *dst, unsigned n);
 void legasync_nome_local(const char *generico, int perfil, char *dst, unsigned n);
+
+// Copia por arquivo. `g` e o nome generico ("m3u-p{P}-s7.txt"); `h` o hash do
+// conteudo (0 = apagado); `t` a marca (0 antes de ler a conta, 1 migrado ou
+// copia v2, ms depois); `c` o conteudo (NULL na marca sem conteudo).
+#define LS_MAX_ENT 96
+typedef struct { char g[64]; unsigned long long h; long long t; char *c; } LsArq;
+typedef struct { LsArq a[LS_MAX_ENT]; int n; } LsCopia;
+void   ls_copia_limpar(LsCopia *c);                       // libera os conteudos; n = 0
+LsArq *ls_achar(LsCopia *c, const char *g);
+LsArq *ls_por(LsCopia *c, const char *g);                 // acha ou cria (zerada); NULL cheia
+int    ls_nome_extra(const char *g);                      // biblioteca, fileiras, lembretes...
+int    ls_nome_permitido(const char *nomeLocal);          // o que uma copia pode escrever aqui
+// 1 quando `remoto` deve substituir `local` (NULL = nao existe aqui).
+int    ls_vence(const LsArq *local, const LsArq *remoto);
+// Traz para `base` o que vence em `outra`. Devolve quantos trocou.
+int    ls_mesclar(LsCopia *base, const LsCopia *outra);
+// Impressao da copia (independe da ordem): copias iguais, impressoes iguais.
+unsigned long long ls_impressao(const LsCopia *c);
+// Le o objeto legasync_v1 (v1/v2/v3). 1 quando leu inteiro.
+int    ls_copia_ler(const char *obj, LsCopia *c);
+// O objeto v3; NULL quando a Live TV passa de maxBytes. Quem chama libera.
+char  *ls_copia_texto(const LsCopia *c, const char *de, size_t maxBytes);
+// Estado local da TV (marcas + "recebido"); le tambem o formato antigo.
+int    ls_estado_ler(const char *s, LsCopia *marcas, int *recebido, long long *tLegado);
+char  *ls_estado_texto(const LsCopia *marcas, int recebido);
 
 #endif

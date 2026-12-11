@@ -27,7 +27,8 @@ class SaidaAudio(private val context: Context, escolha: Int, private val velocid
     @Volatile var ffmpeg: FfmpegAudioRenderer? = null
         private set
 
-    fun rota(): RotaAudio = SaidaAudioRota.atual(context)
+    fun rota(): RotaAudio =
+        SaidaAudioEscolha.rotaEfetiva(escolha, SaidaAudioRota.atual(context), SaidaAudioRota.surroundSempre(context))
 
     fun decidir(format: Format, viaFfmpeg: Boolean): DecisaoAudio =
         SaidaAudioEscolha.decidir(escolha, format.sampleMimeType, format.channelCount, rota(), velocidadePcm(), viaFfmpeg)

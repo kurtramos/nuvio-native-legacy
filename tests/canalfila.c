@@ -47,6 +47,16 @@ int main(int argc, char **argv) {
   // 3. Lista nova sem sonda: a fila velha nao vale, volta a ordem do addon.
   stream_definir_lista(l, 3);
   assert(stream_canal_proxima(1) == 2 && stream_canal_proxima(2) == -1);
+
+  // 4. Morta com HTTP de erro (o servidor recusou) nao entra na fila depois
+  // da viva; a morta de playlist sem segmento (HTTP 200) segue por ultimo.
+  fonte(&l[0], "viva"); fonte(&l[1], "recusa"); fonte(&l[2], "morta");
+  stream_definir_lista(l, 3);
+  e = stream_canal_primeira_viva(8);
+  printf("caso 4: escolhida %d\n", e);
+  assert(e == 0);
+  assert(stream_canal_proxima(0) == 2);    // pula a 1 (HTTP 503)
+  assert(stream_canal_proxima(2) == -1);
   puts("canalfila: ok");
   return 0;
 }

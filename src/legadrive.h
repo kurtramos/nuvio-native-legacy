@@ -1,7 +1,9 @@
 // LEGASYNC PELO GOOGLE DRIVE: a mesma copia da Live TV do LegaSync (legasync.h)
-// num arquivo da pasta oculta do app no Drive da pessoa (escopo drive.appdata:
-// so este app ve, e o espaco e o dela). Serve a quem prefere nao guardar as
-// listas na conta Nuvio, ou a quem troca de conta Nuvio entre TVs.
+// num arquivo da pasta "Nuvio LegaSync" no Meu Drive da pessoa (escopo
+// drive.file: o app so ve o que ele mesmo criou, e o espaco e o dela; o
+// drive.appdata, pasta oculta, o Google recusa no login de TV). Serve a quem
+// prefere nao guardar as listas na conta Nuvio, ou a quem troca de conta Nuvio
+// entre TVs.
 //
 // Login: o fluxo de dispositivo do Google para TVs (codigo curto digitado em
 // google.com/device), o mesmo de minidrive.c (miniaturas no Drive, Namer03).
@@ -27,10 +29,12 @@ const char *legadrive_codigo(void);
 const char *legadrive_url(void);
 const char *legadrive_erro(void);
 
-// BLOQUEANTE (fio de trabalho). Uma rodada com o Drive para o perfil: baixa a
-// copia de la e, se ela for a mais nova, devolve-a (malloc) para o fio da tela
-// aplicar; senao envia `local` (o objeto do legasync_exportar, pode ser NULL)
-// quando ele for o mais novo. NULL = nada a aplicar.
-char *legadrive_rodada(int perfil, const char *local);
+#include <stddef.h>
+// BLOQUEANTE (fio de trabalho). Baixa a copia do perfil: 1 = o Drive respondeu
+// (*remoto NULL = ainda nao ha copia); 0 = falhou. `id` volta o id do arquivo
+// ("" se nao existe), para o envio substituir o mesmo arquivo.
+int legadrive_baixar(int perfil, char **remoto, char *id, size_t nid);
+// Envia a copia (substitui o arquivo `id`, ou cria na pasta). 1 = enviada.
+int legadrive_enviar(int perfil, const char *id, const char *corpoJson);
 
 #endif

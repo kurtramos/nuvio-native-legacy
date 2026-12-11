@@ -23,6 +23,16 @@ class SaidaAudioEscolhaTest {
     private fun d(escolha: Int, mime: String, ch: Int, rota: RotaAudio, vel: Boolean = false, ffmpeg: Boolean = false) =
         E.decidir(escolha, mime, ch, rota, vel, ffmpeg)
 
+    @Test fun surroundAlwaysMakesAutoDecodeToStereo() {
+        val rota = E.rotaEfetiva(E.AUTO, receiverFull, surroundSempre = true)
+        assertEquals(RotaAudio.SO_PCM, rota)
+        val a = d(E.AUTO, MimeTypes.AUDIO_E_AC3, 6, rota)
+        assertEquals(E.CAMINHO_PCM, a.caminho)
+        // A fixed choice and a box not forcing keep the route as reported.
+        assertSame(receiverFull, E.rotaEfetiva(E.ORIGINAL, receiverFull, surroundSempre = true))
+        assertSame(receiverFull, E.rotaEfetiva(E.AUTO, receiverFull, surroundSempre = false))
+    }
+
     @Test fun autoPassesWhatTheRouteDeclares() {
         val a = d(E.AUTO, MimeTypes.AUDIO_DTS_HD, 8, receiverFull)
         assertEquals(E.CAMINHO_PASSTHROUGH, a.caminho); assertFalse(a.forcaFfmpeg)

@@ -2406,13 +2406,27 @@ void addons_legendas_reiniciar(void) {
 
 static void dispararLegendas(int juntar);
 
+// Ver addons.h. So mexe quando ha o que esquecer: chamado a cada abertura.
+void addons_legendas_esquecer(void) {
+  pthread_mutex_lock(&legTrava);
+  if (legId[0] || nLegs) {
+    legId[0] = 0; legTipo[0] = 0;
+    nLegs = 0; legVersao++;
+    legGeracao++;   // o fio vivo, se houver, descarta o que juntou
+  }
+  pthread_mutex_unlock(&legTrava);
+}
+
 void addons_buscar_legendas(const char *imdb, const char *tipo) {
   int serie, juntar = 0;
   char id[64], tp[16];
-  if (!nAddon || !imdb || !*imdb || id_privado(imdb)) return;   // never send server or LegacyTube ids to addons
+  // Titulo sem legenda de addon (servidor pessoal, LegacyTube, canal ao vivo,
+  // evento esportivo): a lista do titulo ANTERIOR sai, senao a folha de
+  // legendas oferecia a do dorama no video do LegacyTube.
+  if (imdb && *imdb && (id_privado(imdb) || nv_tipo_canal(tipo))) { addons_legendas_esquecer(); return; }
+  if (!nAddon || !imdb || !*imdb) return;   // never send server or LegacyTube ids to addons
   // Ao vivo e evento esportivo: as legendas sao as do proprio fluxo (closed
   // caption); pedir aos addons eram ~14 pedidos a toa a cada abertura.
-  if (nv_tipo_canal(tipo)) return;
   serie = tipo && !strcmp(tipo, "series");
   if (serie && !idbase_tem_episodio(imdb))
     snprintf(id, sizeof id, idbase_e_imdb(imdb) ? "%s:1:1" : "%s:1", imdb);
