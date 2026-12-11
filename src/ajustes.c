@@ -808,6 +808,9 @@ typedef enum {
   // Live TV: carregar todas as fontes, so M3U/IPTV ou so addons (guia.c).
   // Local, append-only.
   AJ_LIVETV_FONTES,
+  // Descanso com o video pausado: relogio grande (o estilo Relogio) ou o
+  // escurecer com relogio pequeno. Local, append-only.
+  AJ_DESCANSO_PAUSA,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -906,6 +909,7 @@ static const char *V_FONTE_HDR[] = { "Preferir", "Indiferente", "Evitar" };
 // ajuste nunca saiu numa versao publicada, entao os indices antigos nao migram.
 static const char *V_ESMAECER[] = { "Desligado", "30 s", "1 min", "2 min", "5 min", "10 min" };
 static const char *V_DESCANSO_ESTILO[] = { "Vitrine", "Relógio", "Só escurecer" };
+static const char *V_DESCANSO_PAUSA[]  = { "Relógio grande", "Relógio pequeno" };
 // Faixa de tamanho: o INDICE e o gravado; ajustes_tamanho_*_gb() devolve os GB.
 static const char *V_TAMANHO_GB[] = { "Sem limite", "1 GB", "2 GB", "4 GB", "8 GB", "15 GB", "30 GB" };
 static const int   TAMANHO_GB[]   = { 0, 1, 2, 4, 8, 15, 30 };
@@ -2035,6 +2039,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("LegaSync: Google Drive"),
   ACAO("Procurar versão beta"),
   ESC("Fontes dos canais", V_LIVETV_FONTES, 3),            // local: liveTvFontesLocal
+  ESC("Descanso com o vídeo pausado", V_DESCANSO_PAUSA, 2), // local: descansoPausaLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2414,6 +2419,7 @@ static const char *CHAVE[] = {
   "-legaSyncDrive",
   "-atualizarBeta",
   "liveTvFontesLocal",
+  "descansoPausaLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3175,6 +3181,7 @@ int ajustes_busca_cinemeta(void)   { return lig(AJ_BUSCA_CINEMETA); }
 int ajustes_esmaecer(void)         { int v = valor[AJ_ESMAECER]; return v < 0 || v > 5 ? 3 : v; }
 int ajustes_descanso_estilo(void)  { int v = valor[AJ_DESCANSO_ESTILO]; return v < 0 || v > 2 ? 0 : v; }
 int ajustes_descanso_fonte(void)   { int v = valor[AJ_DESCANSO_FONTE]; return v < 0 || v > 1 ? 0 : v; }
+int ajustes_descanso_pausa(void)   { int v = valor[AJ_DESCANSO_PAUSA]; return v < 0 || v > 1 ? 0 : v; }
 // #202: -1 = ultimo modo usado; 0..7 = PlrAspecto a aplicar ao abrir o video.
 int ajustes_proporcao_padrao(void) { int v = valor[AJ_PROPORCAO_PADRAO]; return v < 1 || v > 8 ? -1 : v - 1; }
 // Experimental HDR menus left the menu: off everywhere, even if saved as on.
@@ -6699,7 +6706,7 @@ static int soNaTv(int op) {
     case AJ_MEDIDOR: case AJ_ENVIO_AUTO: case AJ_AVANCADAS: case AJ_ITENS_FILEIRA:
     case AJ_FIL_LIMITE: case AJ_FIL_ORDEM:
     case AJ_ESMAECER: case AJ_BRILHO_PLAYER: case AJ_PROPORCAO_PADRAO: case AJ_MANTER_VIDEO:
-    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE:
+    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA:
     case AJ_CACHE_SEEK: case AJ_TRAILER_ZOOM_TPK: case AJ_LEG_SYNC_AUDIO: case AJ_LEG_SYNC_AUDIO_MOVEL:
     case AJ_TB_PLANO: case AJ_LEG_QUEIMAR: case AJ_TB_AUDIO:
     case AJ_LIVETV_RES: case AJ_LIVETV_FORMATO: case AJ_LIVETV_ESPERA:
@@ -8043,7 +8050,7 @@ static int inativa(int op) {
     case AJ_PLR_FORMATO_POS: case AJ_PLR_CODEC: return valor[AJ_PLR_FORMATO] == PLR_FMT_OFF;
     // Tela de descanso: o estilo depende de haver descanso; os titulos, de ele
     // ser a vitrine.
-    case AJ_DESCANSO_ESTILO: return valor[AJ_ESMAECER] == 0;
+    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_PAUSA: return valor[AJ_ESMAECER] == 0;
     case AJ_DESCANSO_FONTE:  return valor[AJ_ESMAECER] == 0 || ajustes_descanso_estilo() != 0;
     case AJ_CW_OK: case AJ_CW_FONTE: case AJ_CW_PROXIMO:
     case AJ_CW_ESTILO: case AJ_CW_THUMB: case AJ_CW_FURTHEST:
@@ -8458,6 +8465,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_ADDON_POSTER: return "Com um serviço de pôsteres ligado, o título que veio de um catálogo de addon fica com o pôster que o próprio addon manda, e o serviço só entra nos outros (Continuar assistindo, listas do Trakt, pôster genérico do Cinemeta). Sem o serviço, o pôster já é o do addon.";
     case AJ_ADDON_FUNDO: return "O card deitado, o destaque e a página do título usam o fundo que o addon manda no catálogo, mesmo com outro Background do hero ou com Destaque com outra arte. O addon que não manda fundo cai na fonte escolhida. A arte escolhida à mão em Trocar arte continua valendo mais.";
     case AJ_ADDON_LOGO: return "O logo do título que o addon manda não é trocado pelo logo traduzido do TMDB (Arte localizada) ao abrir o título. O addon que não manda logo continua recebendo o do TMDB.";
+    case AJ_DESCANSO_PAUSA: return "O que aparece quando o vídeo fica pausado até a tela descansar. Relógio grande mostra a hora grande sobre o preto; Relógio pequeno escurece a tela com um relógio pequeno andando.";
     case AJ_LIVETV_FONTES: return "Quais fontes o guia carrega. Só M3U e IPTV deixa de fora os canais dos addons e abre a sua lista bem mais rápido; Só addons deixa de fora as suas listas e contas de IPTV.";
     case AJ_LIVETV_RES: return "Quando o canal tem várias fontes (FHD, HD, SD ou as versões do mesmo canal no Xtream), a desta resolução entra primeiro. Se ela não abrir, entra a próxima.";
     case AJ_LIVETV_FORMATO: return "Automático usa o formato que a conta Xtream declara e lembra o que tocou. HLS ou TS pede esse formato primeiro, mesmo quando a conta só declara o outro.";
@@ -11656,7 +11664,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_TAMANHO_UI: case AJ_ESCALA_TEXTO: case AJ_DET_ESPACO: case AJ_TAMANHO_AJUSTES: case AJ_LAYOUT_AJUSTES: case AJ_INTERFACE_MODO: case AJ_TECLADO_ANDROID: case AJ_FUNDO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO: case AJ_VIDRO_QUALIDADE:
     case AJ_AVANCADAS: case AJ_LOGO_APP: case AJ_ABERTURA:
     case AJ_ESMAECER: case AJ_BRILHO_PLAYER: case AJ_HDR_UI: case AJ_MANTER_VIDEO:
-    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE:
+    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA:
       return AJPV_INTERFACE;
     case AJ_PERFIL_ATIVO: case AJ_REMEMBER_PROFILE: case AJ_SYNC: case AJ_SAIR:
     case AJ_PERFIL_PESQ: case AJ_PERFIL_EDITAR: case AJ_PERFIL_INFANTIL: case AJ_ADDONS_PRINCIPAL: case AJ_PROVEDORES_ESCOPO: case AJ_ENQUETES:

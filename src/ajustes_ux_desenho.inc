@@ -752,7 +752,7 @@ static int uxPaiVisual(int op) {
     case AJ_LEG2_POS: case AJ_LEG2_TAMANHO: case AJ_LEG2_COR: case AJ_LEG2_FUNDO: case AJ_LEG2_BORDA:
       return AJ_LEG_LINGUA2;
     case AJ_ARTE_TOM: return AJ_TEMA;
-    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: return AJ_ESMAECER;
+    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA: return AJ_ESMAECER;
     case AJ_CW_BLUR_PROX: return AJ_CW_THUMB;
     case AJ_HERO_CHEIO: return -1;   // depende do layout, que nao e a linha de cima
     default: return uxRequisito(op);

@@ -406,4 +406,5 @@
   0, // -legaSyncDrive: action row
   0, // -atualizarBeta: action row (beta channel)
   0, // liveTvFontesLocal: All (V_LIVETV_FONTES 0)
+  0, // descansoPausaLocal: big clock (V_DESCANSO_PAUSA 0)
 

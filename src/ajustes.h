@@ -373,6 +373,7 @@ int   ajustes_legasync_aplicar(const char *txt);
 void  ajustes_legasync_espelhar(void);
 // posteres.txt mudou por fora (LegaSync): rele e reconfigura o provedor.
 void  ajustes_posteres_recarregar(void);
+int   ajustes_descanso_pausa(void);   // 0 relogio grande, 1 relogio pequeno (escurecer)
 void  ajustes_livetv_aplicar_proxy(int ligado);   // proxy de TS da Live TV (proxyts.c)
 void  ajustes_livetv_aplicar_modo(int modo);
 

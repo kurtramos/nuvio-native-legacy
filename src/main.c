@@ -2288,9 +2288,9 @@ int main(int argc, char **argv) {
     // escurecer de antes (relogio pequeno andando) e o dono via um descanso
     // diferente do da Home (12/12/2026): agora e o RELOGIO grande, que nao
     // carrega arte nenhuma. Quem escolheu "so escurecer" continua com ele.
-    { int est = ajustes_descanso_estilo();
-      esmaecer_estilo(!player_aberto() ? est
-                      : est == ESM_ESTILO_ESCURECER ? ESM_ESTILO_ESCURECER : ESM_ESTILO_RELOGIO); }
+    // A escolha "Descanso com o video pausado" decide: relogio grande ou pequeno.
+    esmaecer_estilo(!player_aberto() ? ajustes_descanso_estilo()
+                    : ajustes_descanso_pausa() ? ESM_ESTILO_ESCURECER : ESM_ESTILO_RELOGIO);
     // #338: com trailer tocando (destaque da Home ou pagina do titulo) o medidor
     // some da ilha; volta quando ele para (desempenho.h). trailer_medidor
     // esconde tambem na PAUSA da tela cheia nativa: la trailer_tocando fica
