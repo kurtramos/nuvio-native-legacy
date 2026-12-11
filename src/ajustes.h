@@ -358,6 +358,9 @@ void  ajustes_livetv_aplicar(int resolucao, int formato, int espera);
 int   ajustes_pediu_livetv_diag(void);
 // Modo do load do player nos canais: 0 A, 1 B, 2 C (video_definir_modo_live).
 int   ajustes_livetv_modo(void);
+// "Fontes dos canais" (Ajustes > Live TV): quais fontes o guia carrega.
+enum { LTV_FONTES_TODAS = 0, LTV_FONTES_SO_IPTV = 1, LTV_FONTES_SO_ADDONS = 2 };
+int   ajustes_livetv_fontes(void);
 int   ajustes_livetv_proxy(void);
 int   ajustes_livetv_sugerir(void);   // Jev sugere categoria so para canal sem categoria (livecat.h)
 int   ajustes_legasync_livetv(void);  // LegaSync: a Live TV do perfil vai para a conta (legasync.h)

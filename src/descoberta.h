@@ -385,5 +385,8 @@ int desc_catalogos_em_voo(void);
 // Jogos (jogos.c): CatItem de um meta de catalogo de addon, com a origem do addon.
 int desc_item_de_meta_addon(const char *ini, const char *fim, const char *tipo,
                             const char *base, CatItem *d);
+// A URL base do addon de CatItem.origem ("#hash" ou id de manifesto), para a
+// busca de fontes perguntar ao addon que publicou o item. 1 = achou.
+int desc_base_da_origem(const char *origem, char *base, size_t n);
 
 #endif

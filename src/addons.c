@@ -86,6 +86,12 @@ static struct {
   // tentativas. Com 2 ou mais ele e dado como fora do ar e nao ganha a segunda
   // chance (senao um addon morto somaria o prazo dela a toda abertura).
   int mudoSeg;
+  // MUDO DE VEZ: com ADDONSTATS_MUDO_PULA buscas de FILME/SERIE seguidas sem
+  // resposta (mudoVod), a busca ampla deixa de perguntar a ele ate este instante
+  // (SDL_GetTicks); depois ganha UMA tentativa (respondeu: volta ao normal;
+  // mudo de novo: mais 10 min). Servidor morto segurava toda busca 40 s.
+  int mudoVod;
+  Uint32 pularAte;
   // O QUE O RESOURCE "meta" DECLARA (addons_aceita_id). `metaTipos` e "|series|movie|"
   // em minuscula, vazio = o manifesto nao disse; `metaPref` sao os idPrefixes
   // do resource (ou, na falta, os do manifesto), nMetaPref = 0 = nao disse.
@@ -106,6 +112,7 @@ static _Atomic unsigned versaoLista;   // ver addons_versao
 typedef struct {
   char nome[64], base[NV_ADDON_URL_MAX], estatistica[32], tipoCanal[16];
   int ativo, fonte, legenda, sondado, capPresumida, soVivo, mudoSeg;
+  Uint32 pularAte;
   char streamTipos[64];
   char streamPref[ADD_PREF_MAX][ADD_PREF_TAM]; int nStreamPref;
 } AddonPedido;
@@ -126,6 +133,7 @@ static void copiarPedido(int i, AddonPedido *p) {
   p->capPresumida = addon[i].capPresumida;
   p->soVivo = addon[i].soVivo;
   p->mudoSeg = addon[i].mudoSeg;
+  p->pularAte = addon[i].pularAte;
   memcpy(p->streamTipos, addon[i].streamTipos, sizeof p->streamTipos);
   chaveEstatistica(p->base, 0, p->estatistica);
   snprintf(p->tipoCanal, sizeof p->tipoCanal, "%s", addon[i].tipoCatalogo);
@@ -626,6 +634,7 @@ static int definirListaSemTrava(const AddonRemoto *nova, int n) {
     addon[aceitos].legenda = 1;
     addon[aceitos].sondado = 0;
     addon[aceitos].canalLido = 0; addon[aceitos].nCanal = 0; addon[aceitos].mudoSeg = 0;
+    addon[aceitos].pularAte = 0; addon[aceitos].mudoVod = 0;
     addon[aceitos].ativo = nova[i].ativo ? 1 : 0;
     aceitos++;
   }
@@ -1909,6 +1918,7 @@ static int adicionarSemTrava(const char *nome, const char *urlManifest) {
   addon[nAddon].ativo = 1;
   addon[nAddon].sondado = 0;
   addon[nAddon].canalLido = 0; addon[nAddon].nCanal = 0; addon[nAddon].mudoSeg = 0;
+  addon[nAddon].pularAte = 0; addon[nAddon].mudoVod = 0;
   addon[nAddon].tipoCatalogo[0] = 0;
   nAddon++;
   listaMudou();
@@ -2400,6 +2410,9 @@ void addons_buscar_legendas(const char *imdb, const char *tipo) {
   int serie, juntar = 0;
   char id[64], tp[16];
   if (!nAddon || !imdb || !*imdb || id_privado(imdb)) return;   // never send server or LegacyTube ids to addons
+  // Ao vivo e evento esportivo: as legendas sao as do proprio fluxo (closed
+  // caption); pedir aos addons eram ~14 pedidos a toa a cada abertura.
+  if (nv_tipo_canal(tipo)) return;
   serie = tipo && !strcmp(tipo, "series");
   if (serie && !idbase_tem_episodio(imdb))
     snprintf(id, sizeof id, idbase_e_imdb(imdb) ? "%s:1:1" : "%s:1", imdb);
@@ -2703,6 +2716,14 @@ static int aceitaStream(const AddonPedido *p, const char *tipo, const char *id) 
     if (!strncmp(id, p->streamPref[k], strlen(p->streamPref[k]))) return 1;
   return 0;
 }
+
+// ID PROPRIO DE UM ADDON (canal, evento esportivo, "streamed:...",
+// "nuvio_sport_..."): nenhum que o ARM conheca (IMDb, TMDB, TVDB, anime). Quem
+// resolve e o addon que o criou (ou quem declara o prefixo dele).
+static int idOpaco(const char *id) {
+  return id && *id && !arm_id_conhecido(id);
+}
+int addons_id_opaco(const char *id) { return idOpaco(id); }
 
 // Keep declared type filtering while admitting IDs that ARM can translate.
 static int candidatoStream(const AddonPedido *p, const char *tipo, const char *id) {
@@ -3403,9 +3424,14 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
     }
     // Sem origem conhecida, ou origem que nao esta (mais) na lista: todos,
     // como sempre. Melhor perguntar a mais do que nao perguntar a ninguem.
+    // Menos quem ficou mudo de vez em busca de filme/serie (ver Addon.pularAte).
     if (c.nBaldes == 0)
-      for (i = 0; i < c.nOrigens; i++)
-        if (candidatoStream(&c.origens[i], tipo, id)) c.baldes[c.nBaldes++].idx = i;
+      for (i = 0; i < c.nOrigens; i++) {
+        const AddonPedido *o = &c.origens[i];
+        if (!candidatoStream(o, tipo, id)) continue;
+        if (o->pularAte && (int)(o->pularAte - SDL_GetTicks()) > 0) continue;
+        c.baldes[c.nBaldes++].idx = i;
+      }
   }
 
   // QUEM FICOU DE FORA, E POR QUE (issue #83).
@@ -3484,8 +3510,18 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
             addonstats_registrar(a->estatistica,
                 c.baldes[q].respondeu ? c.baldes[q].ms : (unsigned)(SDL_GetTicks() - c.inicio),
                 c.baldes[q].respondeu);
-          if (c.baldes[q].respondeu) addon[idx].mudoSeg = 0;
-          else if (++addon[idx].mudoSeg == 1 && rs && rs->valido) foraAnotar(a->nome);
+          if (c.baldes[q].respondeu) { addon[idx].mudoSeg = 0; addon[idx].mudoVod = 0; addon[idx].pularAte = 0; }
+          else {
+            if (++addon[idx].mudoSeg == 1 && rs && rs->valido) foraAnotar(a->nome);
+            // So a busca de filme/serie (30 s + segunda chance) conta para a
+            // exclusao: canal e prefetch tem prazo de 12 s e nao provam que caiu.
+            if (c.progresso && ++addon[idx].mudoVod >= ADDONSTATS_MUDO_PULA) {
+              addon[idx].pularAte = SDL_GetTicks() + 10u * 60u * 1000u;
+              if (!addon[idx].pularAte) addon[idx].pularAte = 1;
+              printf("[addons] %s: sem resposta em %d buscas seguidas; fora da busca ampla por 10 min\n",
+                     a->nome, addon[idx].mudoVod);
+            }
+          }
         }
         pthread_mutex_unlock(&addonTrava);
         nv_perfil_sessao_destravar();
@@ -4044,7 +4080,9 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
   // id cru agora mesmo; aqui ele vira o que de fato foi perguntado.
   if (strcmp(id, imdb)) stream_definir_alvo(id);
   if (fioVivo) {
-    if (forcar || !escopoAindaAtual(&fioEscopo) || strcmp(id, alvoId) || strcmp(tipo ? tipo : "movie", alvoTipo)) {
+    if (forcar || !escopoAindaAtual(&fioEscopo) || strcmp(id, alvoId) ||
+        (strcmp(tipo ? tipo : "movie", alvoTipo) &&
+         !(idOpaco(id) && (nv_tipo_canal(tipo) || nv_tipo_canal(alvoTipo))))) {
       snprintf(pendId, sizeof pendId, "%s", imdb);
       snprintf(pendTipo, sizeof pendTipo, "%s", tipo ? tipo : "movie");
       pendRenovar = forcar;
