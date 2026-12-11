@@ -233,10 +233,12 @@ jobs:
         run: |
           set -e
           want=$(keytool -list -v -keystore "$NUVIO_DEBUG_KEYSTORE" -storepass android -alias androiddebugkey \
-                 | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ' :' | tr 'A-F' 'a-f')
+                 | awk -F': ' '/SHA256:/{print $NF; exit}' | tr -d ' :' | tr 'A-F' 'a-f')
+          echo "fixed key: $want"
           signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           for apk in build/android/Nuvio-*.apk; do
-            got=$("$signer" verify --print-certs "$apk" | awk -F': ' '/certificate SHA-256 digest/{print $2; exit}')
+            # "Signer #1 certificate SHA-256 digest: <hex>": the hex is the LAST field.
+            got=$("$signer" verify --print-certs "$apk" | awk -F': ' '/certificate SHA-256 digest/{print $NF; exit}' | tr -d ' :' | tr 'A-F' 'a-f')
             echo "$(basename "$apk"): $got"
             [ -n "$want" ] && [ "$got" = "$want" ] || { echo "::error::$(basename "$apk") is not signed with the fixed key" >&2; exit 1; }
           done
