@@ -3354,6 +3354,7 @@ int stream_n_candidatas(void) {
 typedef struct {
   char url[NV_MEDIA_URL_MAX], cabecalhos[512];
   int altura, cabe, preferida, tsContinuo;
+  int recusou;   // morta com HTTP de erro (>= 400): o servidor disse nao (ver stream_canal_proxima)
 } CanalCandidata;
 typedef struct CanalConferencia {
   unsigned geracao;
@@ -3376,6 +3377,7 @@ static int classeEscolhida;
 #define CANAL_ORDEM_MAX 64
 static int canalOrdem[CANAL_ORDEM_MAX], canalOrdemN;
 static unsigned char canalOrdemClasse[CANAL_ORDEM_MAX];
+static unsigned char canalOrdemRecusou[CANAL_ORDEM_MAX];
 static unsigned canalOrdemGeracao;
 static uint64_t canalOrdemSessao;
 static int canalInformativa;
@@ -3449,6 +3451,7 @@ static void *fioCanal(void *u) {
              meu, tamanho, tipoCorpo(corpo), medida.status, nc);
     } else {
       c->classes[meu] = 2;
+      c->candidatas[meu].recusou = medida.status >= 400;
       printf("[fonte] %d morta: playlist com %ld B e nenhum segmento (%s, HTTP %d, cabecalhos %d)\n",
              meu, tamanho, tipoCorpo(corpo), medida.status, nc);
     }
@@ -3512,10 +3515,12 @@ int stream_canal_primeira_viva_sessao(int tentativas, uint64_t sessao) {
         for (int pr = 1; pr >= 0; pr--)
           for (q = 0; q < c.n && canalOrdemN < CANAL_ORDEM_MAX; q++)
             if (c.classes[q] == ordemClasse[cl] && c.candidatas[q].cabe == t && c.candidatas[q].preferida == pr) {
-              canalOrdemClasse[canalOrdemN] = c.classes[q]; canalOrdem[canalOrdemN++] = q;
+              canalOrdemClasse[canalOrdemN] = c.classes[q];
+              canalOrdemRecusou[canalOrdemN] = c.classes[q] == 2 && c.candidatas[q].recusou;
+              canalOrdem[canalOrdemN++] = q;
             }
     for (q = c.n; q < c.total && canalOrdemN < CANAL_ORDEM_MAX; q++) {
-      canalOrdemClasse[canalOrdemN] = 0; canalOrdem[canalOrdemN++] = q;
+      canalOrdemClasse[canalOrdemN] = 0; canalOrdemRecusou[canalOrdemN] = 0; canalOrdem[canalOrdemN++] = q;
     }
     canalOrdemGeracao = c.geracao; canalOrdemSessao = c.sessao; canalInformativa = 0;
     for (q = 0; q < c.n; q++) if (c.classes[q] == 1) canalInformativa = 1;
@@ -3545,7 +3550,18 @@ int stream_canal_proxima(int atualIdx) {
   resultado = atualIdx + 1 < n ? atualIdx + 1 : -1;
   if (ordemValidaSemTrava())
     for (int q = 0; q < canalOrdemN; q++)
-      if (canalOrdem[q] == atualIdx) { resultado = q + 1 < canalOrdemN ? canalOrdem[q+1] : -1; break; }
+      if (canalOrdem[q] == atualIdx) {
+        // A conferencia ja viu essas RECUSADAS (morta com HTTP de erro, o
+        // servidor disse nao): pular evita ~4 s por fonte antes do aviso (log
+        // SEI-120G, 12/12/2026: quatro HTTP 503 tentadas uma a uma). A morta
+        // de playlist sem segmento (HTTP 200) segue entrando por ultimo, e quem
+        // ja esta numa morta (todas morreram na conferencia) segue a fila.
+        int k = q + 1;
+        if (canalOrdemClasse[q] != 2)
+          while (k < canalOrdemN && canalOrdemRecusou[k]) k++;
+        resultado = k < canalOrdemN ? canalOrdem[k] : -1;
+        break;
+      }
   pthread_mutex_unlock(&verTrava);
   return resultado;
 }

@@ -38,6 +38,11 @@ static int nRot, iRot, nPolls, nPedidos;
 static unsigned instantes[4096];
 extern unsigned teste_agora;
 unsigned teste_agora;
+char *rede_postar_st(const char *url, int seg, const char *const *cab, const char *corpo, int *st) {
+  (void)url; (void)seg; (void)cab; (void)corpo;
+  *st = 0;
+  return NULL;   // o app OAuth 2.0 (/oauth2/device) nao responde aqui: o fluxo cai no PIN antigo
+}
 char *rede_baixar_st(const char *url, int seg, const char *const *cab, int *st) {
   (void)seg; (void)cab;
   if (strstr(url, "/oauth/pin/")) {
@@ -71,6 +76,14 @@ int main(void) {
   assert(simklauth_classificar(200, "<html>Just a moment</html>", t, sizeof t) == SMK_POLL_FALHA);
   assert(simklauth_classificar(503, "{}", t, sizeof t) == SMK_POLL_FALHA);        // antes: erro fatal
   assert(simklauth_classificar(0, NULL, t, sizeof t) == SMK_POLL_FALHA);
+  // OAuth 2.0 (POST /oauth2/token): o erro vem no corpo de um 400.
+  assert(simklauth_classificar2(400, "{\"error\":\"authorization_pending\",\"error_description\":\"x\"}", t, sizeof t) == SMK_POLL_ESPERA);
+  assert(simklauth_classificar2(400, "{\"error\":\"slow_down\"}", t, sizeof t) == SMK_POLL_LENTO);
+  assert(simklauth_classificar2(400, "{\"error\":\"expired_token\"}", t, sizeof t) == SMK_POLL_NEGADO);
+  assert(simklauth_classificar2(400, "{\"error\":\"access_denied\"}", t, sizeof t) == SMK_POLL_NEGADO);
+  assert(simklauth_classificar2(200, "{\"access_token\":\"TK2\",\"token_type\":\"bearer\"}", t, sizeof t) == SMK_POLL_OK && !strcmp(t, "TK2"));
+  assert(simklauth_classificar2(502, "<html>", t, sizeof t) == SMK_POLL_FALHA);
+  assert(simklauth_classificar2(0, NULL, t, sizeof t) == SMK_POLL_FALHA);
   printf("ok  classificacao das respostas do poll\n");
 
   // --- fluxo: lixo transitorio no meio nao derruba; ritmo = interval; so um PIN

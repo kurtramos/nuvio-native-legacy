@@ -11,6 +11,11 @@ class H(http.server.BaseHTTPRequestHandler):
             body = b'#EXTM3U\n' + b'#EXT-X-X:1\n' * 6500     # ~71 KB, sem segmento
         elif p.startswith('/morta'):
             body = b'#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n'
+        elif p.startswith('/recusa'):
+            # SEI-120G 12/12/2026: o servidor de esportes fora do ar responde 503 com JSON.
+            body = b'{"error":"unavailable"}'
+            self.send_response(503); self.send_header('Content-Length', str(len(body))); self.end_headers()
+            self.wfile.write(body); return
         elif p.startswith('/viva'):
             body = b'#EXTM3U\n#EXTINF:4,\nseg1.ts\n'
         else:

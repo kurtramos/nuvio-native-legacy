@@ -74,6 +74,11 @@ int sync_empurrar_credencial_pedido(const SyncCredencialPedido *p, const char *p
 int  sync_empurrar_credencial(const char *p, const char *j) { (void)p; (void)j; return 0; }
 const char *i18n(const char *s) { return s; }
 const char *idioma_mes_data(int mes, const char *nomePt) { (void)mes; return nomePt; }
+char *rede_postar_st(const char *url, int seg, const char *const *cab, const char *corpo, int *st) {
+  (void)url; (void)seg; (void)cab; (void)corpo;
+  *st = 0;
+  return NULL;   // o app OAuth 2.0 (/oauth2/device) nao responde aqui: o fluxo cai no PIN antigo
+}
 char *rede_baixar_st(const char *url, int seg, const char *const *cab, int *st) {
   (void)seg; (void)cab;
   *st = 200;

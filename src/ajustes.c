@@ -808,6 +808,9 @@ typedef enum {
   // Live TV: carregar todas as fontes, so M3U/IPTV ou so addons (guia.c).
   // Local, append-only.
   AJ_LIVETV_FONTES,
+  // Descanso com o video pausado: relogio grande (o estilo Relogio) ou o
+  // escurecer com relogio pequeno. Local, append-only.
+  AJ_DESCANSO_PAUSA,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -906,6 +909,7 @@ static const char *V_FONTE_HDR[] = { "Preferir", "Indiferente", "Evitar" };
 // ajuste nunca saiu numa versao publicada, entao os indices antigos nao migram.
 static const char *V_ESMAECER[] = { "Desligado", "30 s", "1 min", "2 min", "5 min", "10 min" };
 static const char *V_DESCANSO_ESTILO[] = { "Vitrine", "Relógio", "Só escurecer" };
+static const char *V_DESCANSO_PAUSA[]  = { "Relógio grande", "Relógio pequeno" };
 // Faixa de tamanho: o INDICE e o gravado; ajustes_tamanho_*_gb() devolve os GB.
 static const char *V_TAMANHO_GB[] = { "Sem limite", "1 GB", "2 GB", "4 GB", "8 GB", "15 GB", "30 GB" };
 static const int   TAMANHO_GB[]   = { 0, 1, 2, 4, 8, 15, 30 };
@@ -2035,6 +2039,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("LegaSync: Google Drive"),
   ACAO("Procurar versão beta"),
   ESC("Fontes dos canais", V_LIVETV_FONTES, 3),            // local: liveTvFontesLocal
+  ESC("Descanso com o vídeo pausado", V_DESCANSO_PAUSA, 2), // local: descansoPausaLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2414,6 +2419,7 @@ static const char *CHAVE[] = {
   "-legaSyncDrive",
   "-atualizarBeta",
   "liveTvFontesLocal",
+  "descansoPausaLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3175,6 +3181,7 @@ int ajustes_busca_cinemeta(void)   { return lig(AJ_BUSCA_CINEMETA); }
 int ajustes_esmaecer(void)         { int v = valor[AJ_ESMAECER]; return v < 0 || v > 5 ? 3 : v; }
 int ajustes_descanso_estilo(void)  { int v = valor[AJ_DESCANSO_ESTILO]; return v < 0 || v > 2 ? 0 : v; }
 int ajustes_descanso_fonte(void)   { int v = valor[AJ_DESCANSO_FONTE]; return v < 0 || v > 1 ? 0 : v; }
+int ajustes_descanso_pausa(void)   { int v = valor[AJ_DESCANSO_PAUSA]; return v < 0 || v > 1 ? 0 : v; }
 // #202: -1 = ultimo modo usado; 0..7 = PlrAspecto a aplicar ao abrir o video.
 int ajustes_proporcao_padrao(void) { int v = valor[AJ_PROPORCAO_PADRAO]; return v < 1 || v > 8 ? -1 : v - 1; }
 // Experimental HDR menus left the menu: off everywhere, even if saved as on.
@@ -6020,8 +6027,10 @@ static const char *PST_ALFA_CHAVE  =
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
 // O modelo leva a chave do servico no caminho: caixa mista e os sinais que
 // uma URL aceita. So minusculas baixava a caixa da chave (#390).
+// '|' e o "ou" dos marcadores ({tmdb_id|imdb_id}, Pictorium): sem ele o
+// teclado tirava a barra e o modelo virava invalido ("configuracao incompleta").
 static const char *PST_ALFA_MODELO =
-  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.-_?=&{}%~+,;!*@$()";
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.-_?=&{}%~+,;!*@$()|";
 static void pstAtivar(int op) {
   if (inativa(op)) return;
   switch (op) {
@@ -6697,7 +6706,7 @@ static int soNaTv(int op) {
     case AJ_MEDIDOR: case AJ_ENVIO_AUTO: case AJ_AVANCADAS: case AJ_ITENS_FILEIRA:
     case AJ_FIL_LIMITE: case AJ_FIL_ORDEM:
     case AJ_ESMAECER: case AJ_BRILHO_PLAYER: case AJ_PROPORCAO_PADRAO: case AJ_MANTER_VIDEO:
-    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE:
+    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA:
     case AJ_CACHE_SEEK: case AJ_TRAILER_ZOOM_TPK: case AJ_LEG_SYNC_AUDIO: case AJ_LEG_SYNC_AUDIO_MOVEL:
     case AJ_TB_PLANO: case AJ_LEG_QUEIMAR: case AJ_TB_AUDIO:
     case AJ_LIVETV_RES: case AJ_LIVETV_FORMATO: case AJ_LIVETV_ESPERA:
@@ -8041,7 +8050,7 @@ static int inativa(int op) {
     case AJ_PLR_FORMATO_POS: case AJ_PLR_CODEC: return valor[AJ_PLR_FORMATO] == PLR_FMT_OFF;
     // Tela de descanso: o estilo depende de haver descanso; os titulos, de ele
     // ser a vitrine.
-    case AJ_DESCANSO_ESTILO: return valor[AJ_ESMAECER] == 0;
+    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_PAUSA: return valor[AJ_ESMAECER] == 0;
     case AJ_DESCANSO_FONTE:  return valor[AJ_ESMAECER] == 0 || ajustes_descanso_estilo() != 0;
     case AJ_CW_OK: case AJ_CW_FONTE: case AJ_CW_PROXIMO:
     case AJ_CW_ESTILO: case AJ_CW_THUMB: case AJ_CW_FURTHEST:
@@ -8456,12 +8465,13 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_ADDON_POSTER: return "Com um serviço de pôsteres ligado, o título que veio de um catálogo de addon fica com o pôster que o próprio addon manda, e o serviço só entra nos outros (Continuar assistindo, listas do Trakt, pôster genérico do Cinemeta). Sem o serviço, o pôster já é o do addon.";
     case AJ_ADDON_FUNDO: return "O card deitado, o destaque e a página do título usam o fundo que o addon manda no catálogo, mesmo com outro Background do hero ou com Destaque com outra arte. O addon que não manda fundo cai na fonte escolhida. A arte escolhida à mão em Trocar arte continua valendo mais.";
     case AJ_ADDON_LOGO: return "O logo do título que o addon manda não é trocado pelo logo traduzido do TMDB (Arte localizada) ao abrir o título. O addon que não manda logo continua recebendo o do TMDB.";
+    case AJ_DESCANSO_PAUSA: return "O que aparece quando o vídeo fica pausado até a tela descansar. Relógio grande mostra a hora grande sobre o preto; Relógio pequeno escurece a tela com um relógio pequeno andando.";
     case AJ_LIVETV_FONTES: return "Quais fontes o guia carrega. Só M3U e IPTV deixa de fora os canais dos addons e abre a sua lista bem mais rápido; Só addons deixa de fora as suas listas e contas de IPTV.";
     case AJ_LIVETV_RES: return "Quando o canal tem várias fontes (FHD, HD, SD ou as versões do mesmo canal no Xtream), a desta resolução entra primeiro. Se ela não abrir, entra a próxima.";
     case AJ_LIVETV_FORMATO: return "Automático usa o formato que a conta Xtream declara e lembra o que tocou. HLS ou TS pede esse formato primeiro, mesmo quando a conta só declara o outro.";
     case AJ_LIVETV_ESPERA: return "Quanto tempo o canal tem para mostrar a imagem antes de o app passar para a próxima fonte ou mostrar o erro. Automática espera 15 s no Xtream e 25 s nos addons.";
     case AJ_LIVETV_PROXY: return "Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.";
-    case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV numa pasta oculta do seu Google Drive, que só este app vê. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.";
+    case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.";
     case AJ_LEGASYNC_LIVETV: return "Guarda na conta Nuvio e no Google Drive, por perfil, o que o Nuvio deixa só nesta TV: a Live TV (contas de IPTV, listas por URL, grupos, favoritos e grades do guia), a biblioteca do LegacyTube e do LegacyMusic, as fileiras da home, as fontes e artes escolhidas, as categorias dos Salvos e os lembretes. Os endereços e as senhas das listas vão junto. Uma TV sem nada disso recebe sozinha.";
     case AJ_LIVETV_SUGERIR: return "Os canais que a lista não separa em categorias são agrupados por sugestão do Jev, que recebe só o nome do canal. As categorias que a lista já traz não mudam.";
     case AJ_LIVETV_MODO: return "Teste para TVs em que o canal chega mas não aparece. A é o modo de sempre; B não escolhe a faixa de vídeo antes de o canal abrir; C também manda o pedido no formato de transmissão ao vivo. O diagnóstico da Live TV testa os três.";
@@ -10179,7 +10189,8 @@ static void hcEscolher(int i) {
   if (hcL[i].tipo == HC_BUSCA) {
     hcTeclado = 1;
     teclado_abrir_com("Buscar catálogo", "Nome do catálogo ou do addon. Vazio mostra todos.", (int)sizeof hcBusca - 1,
-                      NULL, hcBusca[0] ? hcBusca : NULL);
+                      "abcdefghijklmnopqrstuvwxyz0123456789 '&-.,!?", hcBusca[0] ? hcBusca : NULL);   // com espaco
+    teclado_aceitar_utf8(1);
     return;
   }
   if (hcL[i].tipo == HC_FIXA) fil_definir_hero_fonte(hcL[i].idx ? "*" : "");
@@ -11653,7 +11664,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_TAMANHO_UI: case AJ_ESCALA_TEXTO: case AJ_DET_ESPACO: case AJ_TAMANHO_AJUSTES: case AJ_LAYOUT_AJUSTES: case AJ_INTERFACE_MODO: case AJ_TECLADO_ANDROID: case AJ_FUNDO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO: case AJ_VIDRO_QUALIDADE:
     case AJ_AVANCADAS: case AJ_LOGO_APP: case AJ_ABERTURA:
     case AJ_ESMAECER: case AJ_BRILHO_PLAYER: case AJ_HDR_UI: case AJ_MANTER_VIDEO:
-    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE:
+    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA:
       return AJPV_INTERFACE;
     case AJ_PERFIL_ATIVO: case AJ_REMEMBER_PROFILE: case AJ_SYNC: case AJ_SAIR:
     case AJ_PERFIL_PESQ: case AJ_PERFIL_EDITAR: case AJ_PERFIL_INFANTIL: case AJ_ADDONS_PRINCIPAL: case AJ_PROVEDORES_ESCOPO: case AJ_ENQUETES:
@@ -12244,3 +12255,93 @@ int ajustes_rapido_cor_definir(int i) {
   ajOrigemDireto = AJLOG_AJUSTES;
   return r;
 }
+
+// --- LegaSync: os ajustes que ficam so nesta TV (12/12/2026) -------------------
+// A conta ja leva os ajustes que o web tem. Os que o Nuvio guarda so no
+// aparelho (somenteDesteAparelho: Live TV, legendas, home, jogos, player...)
+// iam se perder na troca de TV. Eles viajam como mais um arquivo do LegaSync
+// ("ajustes-tv-p{P}.txt", virtual: o texto sai de valor[] e entra por aqui),
+// com as mesmas regras por arquivo. Ficam de fora os que descrevem ESTA TV:
+// tela, memoria, GPU, buffer, saida de audio/HDR, app externo, idioma da
+// interface e consentimentos.
+static int lsFicaNaTv(int op) {
+  switch (op) {
+    case AJ_AMPLIAR_UI: case AJ_AMPLIACAO_ALGO: case AJ_AMPLIACAO_NITIDEZ: case AJ_RESOLUCAO:
+    case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_ENVIO_AUTO: case AJ_REMEMBER_PROFILE:
+    case AJ_UPDATE_NOTIFICATIONS: case AJ_LOG_REDE: case AJ_IDIOMA: case AJ_FIL_LIMITE:
+    case AJ_ITENS_FILEIRA: case AJ_GPU_EFEITOS: case AJ_MEDIDOR: case AJ_AVANCADAS:
+    case AJ_P2P_LIGADO: case AJ_P2P_LIMITE: case AJ_P2P_DESTINO: case AJ_JF_LIGADO:
+    case AJ_RAIL_BLUR: case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO:
+    case AJ_VIDRO_QUALIDADE: case AJ_FUNDO: case AJ_SUAVIZAR_DEGRADES:
+    case AJ_TAMANHO_UI: case AJ_TAMANHO_AJUSTES: case AJ_ESCALA_TEXTO: case AJ_INTERFACE_MODO:
+    case AJ_TUNNELING: case AJ_QUADROS_TAXA: case AJ_HDR_INTERFACE: case AJ_HDR_UI:
+    case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: case AJ_LEGASYNC_LIVETV:
+    case AJ_AUDIO_OFFSET: case AJ_DTS_AC3:
+    case AJ_WEBOS_HLS_DTS: case AJ_WEBOS_HLS_DV7: case AJ_WEBOS_HLS_MODE: case AJ_WEBOS_HLS_TS:
+    case AJ_DV_MKV: case AJ_DV7: case AJ_DV_AUDIO_FIXO: case AJ_BUFFER_DADOS: case AJ_RAM_OVERLAY:
+    case AJ_RAM_VERDE: case AJ_MP4_BD_TEST: case AJ_DV7_MAPPING: case AJ_BUFFER_NATIVE_CONNECTIONS:
+    case AJ_BUFFER_CONVERSION_CONNECTIONS: case AJ_CACHE_SEEK: case AJ_BUFFER:
+    case AJ_MANTER_VIDEO: case AJ_RETOMADA_MORNA: case AJ_MANTER_PRAZO:
+    case AJ_TECLADO_ANDROID: case AJ_MIC_BUSCA: case AJ_PLAYER_EXTERNO: case AJ_PLAYER_ANIME:
+    case AJ_TB_PLANO: case AJ_LEG_QUEIMAR: case AJ_TB_AUDIO: case AJ_TRAILER_ZOOM_TPK:
+    case AJ_LEG_SYNC_AUDIO: case AJ_LEG_SYNC_AUDIO_MOVEL:
+    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE:
+    case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO:
+    case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: case AJ_EXT_AUDIO_BUFOR:
+    case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA:
+    case AJ_LEG1_ATRASO: case AJ_LEG2_ATRASO:   // o atraso e do titulo que tocava
+      return 1;
+    default:
+      return 0;
+  }
+}
+static int lsLeva(int op) {
+  if (op < 0 || op >= AJ_N || !CHAVE[op] || CHAVE[op][0] == '-') return 0;
+  if (OPCOES[op].tipo != OP_ESCOLHA && OPCOES[op].tipo != OP_NUMERO) return 0;
+  if (!somenteDesteAparelho(op)) return 0;   // o resto ja vai com a conta
+  return !lsFicaNaTv(op);
+}
+
+void ajustes_legasync_espelhar(void) { ajLegendaEspelhar(); }
+
+char *ajustes_legasync_texto(void) {
+  size_t cap = (size_t)AJ_N * 64 + 16, w = 0;
+  char *s = malloc(cap);
+  if (!s) return NULL;
+  s[0] = 0;
+  for (int op = 0; op < AJ_N && w < cap; op++) {
+    if (!lsLeva(op)) continue;
+    w += (size_t)snprintf(s + w, cap - w, "%s %d\n", CHAVE[op], valor[op]);
+  }
+  return s;
+}
+
+int ajustes_legasync_aplicar(const char *txt) {
+  int mudou = 0, fonteUi = 0;
+  if (!txt || edPerfil) return 0;
+  for (const char *l = txt; l && *l;) {
+    char chave[96];
+    int v, op;
+    const char *f = strchr(l, '\n');
+    if (sscanf(l, "%95s %d", chave, &v) == 2) {
+      for (op = 0; op < AJ_N; op++) if (CHAVE[op] && !strcmp(CHAVE[op], chave)) break;
+      if (op < AJ_N && lsLeva(op) && !(ajFonte(op) && (v < 0 || v >= ajFonteBase(op))) && limita(op, v) == v &&
+          valor[op] != v) {
+        if (ajLegendaPrincipal(op)) { if (ajLegendaDefinir(op, v)) mudou++; }
+        else { valor[op] = v; mudou++; if (op == AJ_FONTE_UI) fonteUi = 1; }
+      }
+    }
+    l = f ? f + 1 : NULL;
+  }
+  if (mudou) {
+    AJ_COM_ORIGEM(AJLOG_CENTRAL, gravar());
+    reaplicarEfeitosPerfil();
+    if (fonteUi) ajFonteInterfaceAplicar();
+    printf("[legasync] ajustes desta TV vindos de outra: %d mudaram\n", mudou);
+    fflush(stdout);
+  }
+  return mudou;
+}
+
+// LegaSync trouxe posteres.txt de outra TV: rele com as mesmas validacoes.
+void ajustes_posteres_recarregar(void) { pstCarregar(); pstAplicar(); }

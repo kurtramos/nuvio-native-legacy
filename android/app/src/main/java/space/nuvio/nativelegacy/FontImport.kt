@@ -22,7 +22,7 @@ class FontImport(private val activity: Activity) {
                 try {
                     escolhendoArquivo = true
                     @Suppress("DEPRECATION")
-                    activity.startActivityForResult(documento(), PEDIDO)
+                    activity.startActivityForResult(seletor(activity), PEDIDO)
                 } catch (_: Exception) {
                     escolhendoArquivo = false
                     event = "F"
@@ -95,6 +95,37 @@ class FontImport(private val activity: Activity) {
     companion object {
         const val PEDIDO = 49118
         const val MAX_BYTES = 32 * 1024 * 1024
+        // Google TV boxes (SEI-120G, Android 8) answer OPEN_DOCUMENT with
+        // frameworkpackagestubs' DocumentsStub, which closes at once: "Import font"
+        // did nothing. Prefer a real picker (installed file manager), then
+        // GET_CONTENT ones; with none visible, the plain request as before.
+        private const val STUBS = "com.google.android.tv.frameworkpackagestubs"
+        fun seletor(activity: Activity): Intent {
+            val pm = activity.packageManager
+            for (base in arrayOf(documento(), conteudo())) {
+                val reais = try {
+                    @Suppress("DEPRECATION")
+                    pm.queryIntentActivities(base, 0).filter { it.activityInfo?.packageName != STUBS }
+                } catch (_: Exception) { emptyList() }
+                if (reais.size == 1) {
+                    val a = reais[0].activityInfo
+                    return Intent(base).setClassName(a.packageName, a.name)
+                }
+                if (reais.size > 1) {
+                    val fora = pm.queryIntentActivities(base, 0)
+                        .filter { it.activityInfo?.packageName == STUBS }
+                        .map { android.content.ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
+                    return Intent.createChooser(base, null).apply {
+                        if (fora.isNotEmpty()) putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, fora.toTypedArray())
+                    }
+                }
+            }
+            return documento()
+        }
+        fun conteudo() = Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
         fun documento() = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

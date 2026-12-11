@@ -159,10 +159,14 @@ void legacytubeui_abrir(int m) {
 int legacytubeui_quer_sair(void) { return sair; }
 int legacytubeui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
 
+// A busca leva ESPACO (o alfabeto padrao da modal e a-z0-9: o ditado
+// "ninong ry" chegava "ninongry") e acento/emoji inteiros.
+#define LT_ALFA_BUSCA "abcdefghijklmnopqrstuvwxyz0123456789 '&-.,!?"
 static void abrirBusca(void) {
   teclado_abrir_com(modo == LT_MUSICA ? i18n("Buscar no LegacyMusic") : i18n("Buscar no LegacyTube"),
                     modo == LT_MUSICA ? i18n("Música, artista ou álbum") : i18n("Vídeo, canal ou assunto"),
-                    120, NULL, consulta);
+                    120, LT_ALFA_BUSCA, consulta);
+  teclado_aceitar_utf8(1);
   digitando = 1;
 }
 

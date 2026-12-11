@@ -28,6 +28,19 @@ object SaidaAudioRota {
         return ler(context).also { cache = agora to it }
     }
 
+    // Settings.Global.ENCODED_SURROUND_OUTPUT_ALWAYS: the box claims every format,
+    // the TV's EDID is not asked (see SaidaAudioEscolha.rotaEfetiva).
+    @Volatile private var sempreCache: Pair<Long, Boolean>? = null
+    fun surroundSempre(context: Context): Boolean {
+        val agora = android.os.SystemClock.elapsedRealtime()
+        sempreCache?.let { if (agora - it.first < 5000L) return it.second }
+        val v = try {
+            Settings.Global.getInt(context.contentResolver, "encoded_surround_output", 0) == 2
+        } catch (e: Throwable) { false }   // hidden key from Android 12: not readable = not forced
+        sempreCache = agora to v
+        return v
+    }
+
     private fun ler(context: Context): RotaAudio = try {
         val caps = AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null)
         val encs = HashSet<Int>()

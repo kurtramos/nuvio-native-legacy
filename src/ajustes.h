@@ -365,6 +365,15 @@ int   ajustes_livetv_proxy(void);
 int   ajustes_livetv_sugerir(void);   // Jev sugere categoria so para canal sem categoria (livecat.h)
 int   ajustes_legasync_livetv(void);  // LegaSync: a Live TV do perfil vai para a conta (legasync.h)
 void  ajustes_legasync_livetv_ligar(void);
+// LegaSync dos ajustes que ficam so nesta TV (legasync.c, "ajustes-tv-p{P}.txt"):
+// o texto "chave valor" por linha (malloc), e o caminho de volta (quantos
+// mudaram). espelhar: legenda principal em valor[] antes de ler (fio da tela).
+char *ajustes_legasync_texto(void);
+int   ajustes_legasync_aplicar(const char *txt);
+void  ajustes_legasync_espelhar(void);
+// posteres.txt mudou por fora (LegaSync): rele e reconfigura o provedor.
+void  ajustes_posteres_recarregar(void);
+int   ajustes_descanso_pausa(void);   // 0 relogio grande, 1 relogio pequeno (escurecer)
 void  ajustes_livetv_aplicar_proxy(int ligado);   // proxy de TS da Live TV (proxyts.c)
 void  ajustes_livetv_aplicar_modo(int modo);
 

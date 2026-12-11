@@ -20,7 +20,7 @@
 #endif
 
 #define ARQ_TOKEN "legadrive.txt"
-#define ESCOPO "https://www.googleapis.com/auth/drive.appdata"
+#define ESCOPO "https://www.googleapis.com/auth/drive.file"   // ver PASTA, abaixo
 #define FALHA "Não foi possível agora. Tente novamente."
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
@@ -245,71 +245,102 @@ static char *texto(const RedeResposta *r) {
   memcpy(t, r->corpo, r->n_corpo); t[r->n_corpo] = 0;
   return t;
 }
-static void marca(const char *obj, char *h, size_t nh, long long *t) {
-  h[0] = 0; *t = 0;
-  if (!obj) return;
-  js_texto_raiz(obj, "h", h, nh);
-  *t = (long long)js_num(obj, NULL, "t", 0);
-}
 
-char *legadrive_rodada(int perfil, const char *local) {
-  char nome[64], q[200], url[600], id[160] = "", hl[24], hr[24];
-  long long tl, tr;
+// drive.file (12/12/2026): o Google recusa drive.appdata no fluxo de TV
+// ("Invalid device flow scope", embora a documentacao ainda o liste). Com
+// drive.file o app so ve o que ELE criou: a pasta "Nuvio LegaSync" no Meu
+// Drive e as copias dentro dela. TV e celular usam o mesmo cliente, e se veem.
+#define PASTA "Nuvio LegaSync"
+static char pastaId[160];          // so o fio do Drive mexe (uma rodada por vez)
+
+// Primeiro arquivo (ou pasta) com a consulta `q`; id vazio = nao existe.
+// 1 = o Drive respondeu.
+static int achar(const char *q, char *id, size_t nid) {
+  char qc[600], url[900];
   RedeResposta r;
-  char *remoto = NULL, *aplicar = NULL;
   int st;
-  if (!legadrive_ligado()) return NULL;
-  snprintf(nome, sizeof nome, "legasync-livetv-p%d.json", perfil > 0 ? perfil : 1);
-  { char nq[100]; snprintf(nq, sizeof nq, "name = '%s'", nome); codificar(nq, q, sizeof q); }
-  snprintf(url, sizeof url, "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=%s&fields=files(id)&orderBy=createdTime", q);
+  id[0] = 0;
+  codificar(q, qc, sizeof qc);
+  snprintf(url, sizeof url, "https://www.googleapis.com/drive/v3/files?q=%s&fields=files(id)&orderBy=createdTime&pageSize=5", qc);
   memset(&r, 0, sizeof r);
   st = pedir("GET", url, NULL, NULL, &r);
   if (st != 200) {
     printf("[legasync] google drive: lista falhou http=%d\n", st); fflush(stdout);
     rede_resposta_limpar(&r);
-    return NULL;
+    return 0;
   }
   { char *t = texto(&r);
     const char *f = t ? js_array(t, NULL, "files") : NULL;
-    if (f && *f == '{') js_texto(f, js_fim(f), "id", id, sizeof id);
+    if (f && *f == '{') js_texto(f, js_fim(f), "id", id, nid);
     free(t); }
   rede_resposta_limpar(&r);
-  if (id[0]) {
-    snprintf(url, sizeof url, "https://www.googleapis.com/drive/v3/files/%s?alt=media", id);
-    memset(&r, 0, sizeof r);
-    if (pedir("GET", url, NULL, NULL, &r) == 200) {
-      remoto = texto(&r);
-      if (remoto && remoto[0] != '{') { free(remoto); remoto = NULL; }
-    }
-    rede_resposta_limpar(&r);
+  return 1;
+}
+
+static int pasta(void) {
+  RedeResposta r;
+  int st;
+  if (pastaId[0]) return 1;
+  if (!achar("name = '" PASTA "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+             pastaId, sizeof pastaId)) return 0;
+  if (pastaId[0]) return 1;
+  memset(&r, 0, sizeof r);
+  st = pedir("POST", "https://www.googleapis.com/drive/v3/files?fields=id", "application/json; charset=UTF-8",
+             "{\"name\":\"" PASTA "\",\"mimeType\":\"application/vnd.google-apps.folder\"}", &r);
+  if (st == 200) { char *t = texto(&r); if (t) js_texto(t, NULL, "id", pastaId, sizeof pastaId); free(t); }
+  rede_resposta_limpar(&r);
+  if (!pastaId[0]) { printf("[legasync] google drive: pasta nao criada (http %d)\n", st); fflush(stdout); }
+  return pastaId[0] != 0;
+}
+
+static void nomeCopia(int perfil, char *nome, size_t n) {
+  snprintf(nome, n, "legasync-livetv-p%d.json", perfil > 0 ? perfil : 1);
+}
+
+int legadrive_baixar(int perfil, char **remoto, char *id, size_t nid) {
+  char nome[64], q[200], url[600];
+  RedeResposta r;
+  *remoto = NULL; id[0] = 0;
+  if (!legadrive_ligado()) return 0;
+  nomeCopia(perfil, nome, sizeof nome);
+  snprintf(q, sizeof q, "name = '%s' and trashed = false", nome);
+  if (!achar(q, id, nid)) return 0;
+  if (!id[0]) return 1;                      // ainda nao ha copia: conversou, nada a trazer
+  snprintf(url, sizeof url, "https://www.googleapis.com/drive/v3/files/%s?alt=media", id);
+  memset(&r, 0, sizeof r);
+  if (pedir("GET", url, NULL, NULL, &r) != 200) { rede_resposta_limpar(&r); return 0; }
+  *remoto = texto(&r);
+  if (*remoto && (*remoto)[0] != '{') { free(*remoto); *remoto = NULL; }
+  rede_resposta_limpar(&r);
+  return 1;
+}
+
+int legadrive_enviar(int perfil, const char *id, const char *corpoJson) {
+  char nome[64], url[600];
+  RedeResposta r;
+  int st;
+  if (!legadrive_ligado() || !corpoJson) return 0;
+  memset(&r, 0, sizeof r);
+  if (id && id[0]) {
+    snprintf(url, sizeof url, "https://www.googleapis.com/upload/drive/v3/files/%s?uploadType=media", id);
+    st = pedir("PATCH", url, "application/json; charset=UTF-8", corpoJson, &r);
+  } else {
+    size_t n = strlen(corpoJson) + 900;
+    char *corpo;
+    if (!pasta()) return 0;
+    nomeCopia(perfil, nome, sizeof nome);
+    if (!(corpo = malloc(n))) return 0;
+    snprintf(corpo, n,
+             "--nvlegasync\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+             "{\"name\":\"%s\",\"parents\":[\"%s\"],\"mimeType\":\"application/json\"}\r\n"
+             "--nvlegasync\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n%s\r\n--nvlegasync--\r\n",
+             nome, pastaId, corpoJson);
+    st = pedir("POST", "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
+               "multipart/related; boundary=nvlegasync", corpo, &r);
+    free(corpo);
   }
-  marca(remoto, hr, sizeof hr, &tr);
-  marca(local, hl, sizeof hl, &tl);
-  if (remoto && hr[0] && (!local || (strcmp(hr, hl) && tr > tl))) {
-    aplicar = remoto; remoto = NULL;     // a de la e mais nova: o fio da tela aplica
-  } else if (local && (!remoto || !hr[0] || (strcmp(hr, hl) && tl > tr))) {   // marca igual: ninguem reenvia
-    if (id[0]) {
-      snprintf(url, sizeof url, "https://www.googleapis.com/upload/drive/v3/files/%s?uploadType=media", id);
-      memset(&r, 0, sizeof r);
-      st = pedir("PATCH", url, "application/json; charset=UTF-8", local, &r);
-    } else {
-      size_t n = strlen(local) + 600;
-      char *corpo = malloc(n);
-      if (!corpo) { free(remoto); return NULL; }
-      snprintf(corpo, n,
-               "--nvlegasync\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
-               "{\"name\":\"%s\",\"parents\":[\"appDataFolder\"]}\r\n"
-               "--nvlegasync\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n%s\r\n--nvlegasync--\r\n",
-               nome, local);
-      memset(&r, 0, sizeof r);
-      st = pedir("POST", "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
-                 "multipart/related; boundary=nvlegasync", corpo, &r);
-      free(corpo);
-    }
-    printf("[legasync] google drive: copia %s (http %d)\n", st == 200 ? "enviada" : "nao enviada", st);
-    fflush(stdout);
-    rede_resposta_limpar(&r);
-  }
-  free(remoto);
-  return aplicar;
+  printf("[legasync] google drive: copia %s (http %d)\n", st == 200 ? "enviada" : "nao enviada", st);
+  fflush(stdout);
+  rede_resposta_limpar(&r);
+  return st == 200;
 }

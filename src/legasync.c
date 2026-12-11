@@ -96,8 +96,18 @@ static void listar(int p, Lista *l) {
     snprintf(nome, sizeof nome, "arte-escolhida-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "lembretes-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "guia-lembretes-p%d.txt", p); por(l, nome);   // lembretes de programa do guia
+    snprintf(nome, sizeof nome, "ajustes-tv-p%d.txt", p); por(l, nome);       // VIRTUAL: ver ehAjustesTv
+    snprintf(nome, sizeof nome, "posteres-p%d.txt", p); por(l, nome);         // = posteres.txt (ver ehPosteres)
   }
 }
+
+// Cartazes personalizados (modelo de URL, SpatialPosters, RPDB): o arquivo e
+// um so na TV (posteres.txt), sem perfil no nome; viaja com o do perfil ativo.
+static int ehPosteres(const char *nome) { return !strncmp(nome, "posteres-p", 10); }
+
+// Os ajustes que ficam so nesta TV (ajustes.h): nao ha arquivo, o texto sai de
+// valor[] e volta por ajustes_legasync_aplicar. Nunca e gravado nem apagado.
+static int ehAjustesTv(const char *nome) { return !strncmp(nome, "ajustes-tv-", 11); }
 
 // O que de um arquivo viaja. Fileiras: a linha "limite N" e o teto de
 // memoria DESTA TV (somenteDesteAparelho, AJ_FIL_LIMITE) e nao sai daqui —
@@ -115,94 +125,150 @@ static void sincronizavel(const char *nome, char *c) {
   *esc = 0;
 }
 static char *lerSincronizavel(const char *nome) {
-  char *c = dados_ler(nome);
+  char *c = ehAjustesTv(nome) ? ajustes_legasync_texto() : dados_ler(ehPosteres(nome) ? "posteres.txt" : nome);
   sincronizavel(nome, c);
   return c;
 }
 
-// Impressao digital do que existe (nome + conteudo). 0 = nada configurado.
-static unsigned long long impressao(int p, int *temConta) {
-  Lista l;
-  unsigned long long h = 0;
-  int algum = 0;
-  listar(p, &l);
-  if (temConta) *temConta = iptv_contas(NULL, 0) > 0;
-  for (int i = 0; i < l.n; i++) {
-    char *c = lerSincronizavel(l.nome[i]), g[80];
-    if (!c || !c[0]) { free(c); continue; }
-    legasync_nome_generico(l.nome[i], p, g, sizeof g);
-    h = legasync_hash(h, g);
-    h = legasync_hash(h, c);
-    algum = 1;
-    free(c);
-  }
-  return algum ? h : 0;
-}
-
 // --- estado local (por perfil, nunca sobe) ------------------------------------
-typedef struct { unsigned long long hash; long long t; } Estado;
-
+// As marcas por arquivo e o "recebido" (ver legasync.h). legasync-p{P}.txt.
 static void nomeEstado(int p, char *d, unsigned n) { snprintf(d, n, "legasync-p%d.txt", p); }
-static Estado lerEstado(int p) {
-  Estado e = { 0, 0 };
+static void estadoLer(int p, LsCopia *m, int *recebido, long long *tLegado) {
   char nome[40], *s;
   nomeEstado(p, nome, sizeof nome);
   s = dados_ler(nome);
-  if (s) { sscanf(s, "hash\t%llx\nt\t%lld", &e.hash, &e.t); free(s); }
-  return e;
+  ls_estado_ler(s, m, recebido, tLegado);
+  free(s);
 }
-static void gravarEstado(int p, Estado e) {
-  char nome[40], s[96];
+static void estadoGravar(int p, const LsCopia *m, int recebido) {
+  char nome[40], *s = ls_estado_texto(m, recebido);
   nomeEstado(p, nome, sizeof nome);
-  snprintf(s, sizeof s, "hash\t%llx\nt\t%lld\n", e.hash, e.t);
-  dados_gravar(nome, s);
+  if (s) dados_gravar(nome, s);
+  free(s);
 }
 static long long agoraMs(void) { return (long long)time(NULL) * 1000LL; }
-// Mudanca local: nunca anterior a ultima marca (uma copia de uma TV com o
-// relogio adiantado deixaria as mudancas daqui sempre "mais velhas").
-static long long marcaNova(long long antes) { long long t = agoraMs(); return t > antes ? t : antes + 1; }
+static long long marcaMax(const LsCopia *m) {
+  long long t = 0;
+  for (int i = 0; i < m->n; i++) if (m->a[i].t > t) t = m->a[i].t;
+  return t;
+}
+// Mudanca local: nunca anterior a maior marca (uma TV com o relogio adiantado
+// deixaria as mudancas daqui sempre "mais velhas").
+static long long marcaNova(const LsCopia *m) { long long t = agoraMs(), a = marcaMax(m); return t > a ? t : a + 1; }
+
+// Confere os arquivos da Live TV contra as marcas e marca o que mudou. Fio da
+// tela. 1 quando alguma marca mudou. Antes de ler a conta, a marca nova vale 0
+// (a da conta vence); na primeira conferencia de quem migrou da copia v2, 1.
+static int varrer(int p, LsCopia *m, int recebido, long long tLegado) {
+  Lista l;
+  unsigned char visto[LS_MAX_ENT];
+  long long tNovo;
+  int mudou = 0;
+  if (!m->n && tLegado > 0) tNovo = 1;
+  else tNovo = recebido ? marcaNova(m) : 0;
+  memset(visto, 0, sizeof visto);
+  listar(p, &l);
+  for (int i = 0; i < l.n; i++) {
+    char *c = lerSincronizavel(l.nome[i]), g[80];
+    unsigned long long hc = c && c[0] ? legasync_hash(0, c) : 0;
+    LsArq *e;
+    free(c);
+    legasync_nome_generico(l.nome[i], p, g, sizeof g);
+    e = ls_achar(m, g);
+    if (!e) {
+      if (!hc || !(e = ls_por(m, g))) continue;
+      e->h = hc; e->t = tNovo; mudou = 1;
+    } else if (e->h != hc) { e->h = hc; e->t = tNovo; mudou = 1; }
+    visto[e - m->a] = 1;
+  }
+  // Saiu da lista (conta tirada, arquivo apagado): fica a marca de apagado.
+  for (int i = 0; i < m->n; i++)
+    if (!visto[i] && m->a[i].h) { m->a[i].h = 0; m->a[i].t = tNovo; mudou = 1; }
+  return mudou;
+}
+
+// Ha Live TV nesta TV: conta de IPTV ou lista (M3U, Xtream, Stalker, por
+// URL). So as FONTES: a home, a biblioteca do LegacyTube e os add-ons
+// escondidos do guia existem numa TV recem-instalada, e contavam como "ja tem
+// Live TV" — a TV com o LegaSync desligado nunca recebia (log SEI-120G).
+static int temLiveTv(int p) {
+  Lista l;
+  if (iptv_contas(NULL, 0) > 0) return 1;
+  listar(p, &l);
+  for (int i = 0; i < l.nLive; i++) {
+    const char *n = l.nome[i];
+    char *c;
+    int tem;
+    if (strncmp(n, "m3u-", 4) && strncmp(n, "xtream-", 7) && strncmp(n, "stalker-", 8) &&
+        strncmp(n, "ltv-urls", 8)) continue;
+    c = dados_ler(n);
+    tem = c && c[strspn(c, " \t\r\n")];
+    free(c);
+    if (tem) return 1;
+  }
+  return 0;
+}
 
 // --- envio ---------------------------------------------------------------------
 // --- Google Drive (legadrive.h): a mesma copia, outro lugar ----------------------
 static pthread_mutex_t driveMu = PTHREAD_MUTEX_INITIALIZER;
 static char *drivePendente;      // copia do Drive para o fio da tela aplicar
 static int drivePendenteP;       // perfil da rodada que a trouxe
+static int drivePendenteLeu;     // a rodada conversou com o Drive (conta como "leu")
 static int driveOcupado, driveCutucar;
 static Uint32 driveProxima;
 
-static char *exportarDe(int p);
+static char *exportarCom(int p, const char *baseObj);
 static void *fioDrive(void *a) {
-  int p = (int)(long)a;
-  char *local = exportarDe(p);
-  char *aplicar = legadrive_rodada(p, local);
-  free(local);
+  int p = (int)(long)a, leu;
+  char id[160], *remoto = NULL, *local;
+  leu = legadrive_baixar(p, &remoto, id, sizeof id);
+  // A copia daqui ja mesclada com a do Drive: so sobe quando difere de la.
+  local = leu ? exportarCom(p, remoto) : NULL;
+  if (local) {
+    LsCopia *a1 = calloc(1, sizeof *a1), *a2 = calloc(1, sizeof *a2);
+    int igual = 0;
+    if (a1 && a2 && remoto && ls_copia_ler(local, a1) && ls_copia_ler(remoto, a2))
+      igual = ls_impressao(a1) == ls_impressao(a2);
+    if (a1) { ls_copia_limpar(a1); free(a1); }
+    if (a2) { ls_copia_limpar(a2); free(a2); }
+    if (!igual) legadrive_enviar(p, id, local);
+    free(local);
+  }
   pthread_mutex_lock(&driveMu);
-  if (aplicar) { free(drivePendente); drivePendente = aplicar; drivePendenteP = p; }
+  if (leu) {
+    free(drivePendente); drivePendente = remoto; remoto = NULL;
+    drivePendenteP = p; drivePendenteLeu = 1;
+  }
   driveOcupado = 0;
   pthread_mutex_unlock(&driveMu);
+  free(remoto);
   return NULL;
 }
 
+static int aplicarCopia(const char *o, int marcarRecebido);
 static void passoDrive(Uint32 agora) {
   static int carregado;
   char *pend = NULL;
-  int p = perfis_ativo(), rodar = 0;
+  int p = perfis_ativo(), rodar = 0, leu = 0;
   if (!carregado) { legadrive_carregar(); carregado = 1; driveProxima = agora + 8000u; }
   pthread_mutex_lock(&driveMu);
   pend = drivePendente; drivePendente = NULL;
+  leu = drivePendenteLeu; drivePendenteLeu = 0;
   // Trocou de perfil com a rodada no ar: a copia era do outro perfil.
-  if (pend && drivePendenteP != p) { free(pend); pend = NULL; }
+  if (drivePendenteP != p) { free(pend); pend = NULL; leu = 0; }
   if (legadrive_ligado() && !driveOcupado && (driveCutucar || agora >= driveProxima)) {
-    // Desligado, so vale buscar quando esta TV nao tem Live TV (a regra de legasync_aplicar_objeto).
-    rodar = ajustes_legasync_livetv() || !impressao(p, NULL);
+    // Desligado, so vale buscar quando esta TV nao tem Live TV (a regra de aplicarCopia).
+    rodar = ajustes_legasync_livetv() || !temLiveTv(p);
     driveCutucar = 0;
     driveProxima = agora + 5u * 60u * 1000u;
     if (rodar) driveOcupado = 1;
   }
   pthread_mutex_unlock(&driveMu);
-  if (pend) {
-    // A copia do Drive com o mesmo envelope do blob da conta.
-    if (legasync_aplicar_objeto(pend)) printf("[legasync] veio do google drive\n");
+  if (leu) {
+    // A copia do Drive com o mesmo envelope do blob da conta. Sem copia la,
+    // a rodada conta como "leu" do mesmo jeito: o proximo envio pode subir.
+    if (aplicarCopia(pend, 1)) printf("[legasync] veio do google drive\n");
     free(pend);
   }
   if (rodar) {
@@ -213,213 +279,185 @@ static void passoDrive(Uint32 agora) {
 }
 static void cutucarDrive(void) { pthread_mutex_lock(&driveMu); driveCutucar = 1; pthread_mutex_unlock(&driveMu); }
 
+// A ultima copia da conta que chegou (mesmo com o LegaSync desligado): ligar
+// o ajuste aplica esta, sem esperar o proximo blob (que pode nem mudar).
+static char *contaCopia;         // objeto legasync_v1 (malloc) ou NULL = a conta nao tem
+static int contaCopiaP = -1;     // perfil dela; -1 = nenhum blob chegou ainda
+
 void legasync_passo(void) {
   static Uint32 proxima;
   Uint32 agora = SDL_GetTicks();
-  int p;
+  int p, recebido;
+  long long tLegado;
+  LsCopia *m;
   passoDrive(agora);
   if (agora < proxima) return;
   proxima = agora + 10000u;
   // Sem conta Nuvio o Drive ainda serve: a mudanca local vale para os dois.
   if (!ajustes_legasync_livetv() || (!sessao_logada() && !legadrive_ligado())) return;
   p = perfis_ativo();
-  { Estado e = lerEstado(p);
-    unsigned long long h = impressao(p, NULL);
-    if (h && h != e.hash) {
-      // Mudou nesta TV desde a ultima troca com a conta: vale agora, e sobe no
-      // proximo ciclo do sync (o blob costurado leva a copia nova).
-      e.hash = h; e.t = marcaNova(e.t);
-      gravarEstado(p, e);
+  if (!(m = calloc(1, sizeof *m))) return;
+  ajustes_legasync_espelhar();   // a legenda principal mora no player: valor[] em dia antes de ler
+  estadoLer(p, m, &recebido, &tLegado);
+  if (varrer(p, m, recebido, tLegado)) {
+    estadoGravar(p, m, recebido);
+    if (recebido) {
+      // Mudou nesta TV: vale agora, e sobe no proximo ciclo do sync (o blob
+      // costurado leva a copia nova) e na proxima rodada do Drive.
       sync_marcar_ajustes_sujos();
       cutucarDrive();
       printf("[legasync] Live TV mudou nesta TV; vai para a conta no proximo ciclo\n");
       fflush(stdout);
-    } }
+    }
+  }
+  free(m);
 }
 
 void legasync_ajuste_mudou(void) {
   int p = perfis_ativo();
-  if (ajustes_legasync_livetv()) {
-    Estado e = lerEstado(p);
-    unsigned long long h = impressao(p, NULL);
-    // Mudou com o LegaSync desligado (ou nunca ligou): a Live TV daqui e a mais nova.
-    if (!e.t || h != e.hash) e.t = marcaNova(e.t);
-    e.hash = h;
-    gravarEstado(p, e);
-    sync_marcar_ajustes_sujos();
-    cutucarDrive();
-  }
+  if (!ajustes_legasync_livetv()) return;
+  // Ligou: a copia da conta que ja chegou vale agora (le antes de enviar).
+  if (contaCopiaP == p) aplicarCopia(contaCopia, 1);
+  cutucarDrive();
 }
 
-char *legasync_exportar(void) { return exportarDe(perfis_ativo()); }
-static char *exportarDe(int p) {
-  Lista l, fora;
-  Jsw w;
-  Estado e;
-  size_t total = 0;
-  char *r;
+char *legasync_exportar(const char *base) {
+  const char *o = base ? js_valor_raiz_em(base, NULL, "legasync_v1") : NULL;
+  return exportarCom(perfis_ativo(), o && *o == '{' ? o : NULL);
+}
+
+// A copia daqui (as marcas + o conteudo de agora), mesclada com `baseObj` (a
+// da conta ou do Drive, pode ser NULL). Fio do sync ou do Drive: so LE.
+static char *exportarCom(int p, const char *baseObj) {
+  LsCopia *m, *b;
+  int recebido;
+  long long tLegado;
+  char *r = NULL;
   if (!ajustes_legasync_livetv()) return NULL;
-  e = lerEstado(p);
-  if (!e.hash) return NULL;   // nada configurado: nunca sobe uma Live TV vazia por cima
-  listar(p, &l);
-  memset(&fora, 0, sizeof fora);
-  jsw_iniciar(&w);
-  jsw_obj_ini(&w);
-  jsw_ci(&w, "v", 2);         // 2: traz extras e a lista "fora"
-  jsw_ci(&w, "t", e.t);
-  { char h[20]; snprintf(h, sizeof h, "%llx", e.hash); jsw_cs(&w, "h", h); }
-  jsw_cs(&w, "de", dados_aparelho_id());
-  jsw_chave(&w, "arquivos");
-  jsw_obj_ini(&w);
-  for (int i = 0; i < l.n; i++) {
-    char *c = lerSincronizavel(l.nome[i]), g[80];
-    size_t k;
-    if (!c || !c[0]) { free(c); continue; }
-    k = strlen(c);
-    legasync_nome_generico(l.nome[i], p, g, sizeof g);
-    // Extra que nao cabe fica de fora, e a outra TV fica sabendo (nao apaga o dela).
-    if (i >= l.nLive && total + k > LS_MAX_BYTES) { por(&fora, g); free(c); continue; }
-    total += k;
-    jsw_cs(&w, g, c);
-    free(c);
+  if (!(m = calloc(1, sizeof *m))) return NULL;
+  estadoLer(p, m, &recebido, &tLegado);
+  if (!recebido || !m->n) { free(m); return NULL; }   // ainda nao leu a conta: nada sobe
+  for (int i = 0; i < m->n; i++) {
+    LsArq *e = &m->a[i];
+    char local[80], *c;
+    if (!e->h) continue;                               // apagado: vai so a marca
+    legasync_nome_local(e->g, p, local, sizeof local);
+    c = lerSincronizavel(local);
+    // Sumiu depois da conferencia: marca sem conteudo que perde de qualquer
+    // uma (t -2), para a mescla manter a de la; o passo marca o apagado.
+    if (!c || !c[0]) { free(c); e->t = -2; continue; }
+    e->h = legasync_hash(0, c);                        // mudou depois da conferencia: o passo remarca
+    e->c = c;
   }
-  jsw_obj_fim(&w);
-  if (fora.n) {
-    jsw_chave(&w, "fora");
-    jsw_arr_ini(&w);
-    for (int i = 0; i < fora.n; i++) jsw_str(&w, fora.nome[i]);
-    jsw_arr_fim(&w);
-    printf("[legasync] %d extra(s) grande(s) demais ficaram fora da copia\n", fora.n);
+  // Marca de apagado que ainda nao venceu a de la: a mescla decide.
+  if (baseObj && (b = calloc(1, sizeof *b))) {
+    if (ls_copia_ler(baseObj, b)) ls_mesclar(m, b);
+    ls_copia_limpar(b);
+    free(b);
   }
-  jsw_obj_fim(&w);
-  r = total <= LS_MAX_BYTES && jsw_texto_final(&w) ? strdup(jsw_texto_final(&w)) : NULL;
-  if (total > LS_MAX_BYTES) { printf("[legasync] Live TV com %zu bytes: grande demais para o blob, nao enviada\n", total); fflush(stdout); }
-  jsw_livre(&w);
+  r = ls_copia_texto(m, dados_aparelho_id(), LS_MAX_BYTES);
+  if (!r) { printf("[legasync] Live TV grande demais para o blob, nao enviada\n"); fflush(stdout); }
+  ls_copia_limpar(m);
+  free(m);
   return r;
 }
 
 // --- recebimento -----------------------------------------------------------------
-// Fim da string JSON que comeca na aspa `p` (aponta para a aspa de fechamento).
-static const char *fimTexto(const char *p, const char *f) {
-  for (p++; p < f && *p; p++) {
-    if (*p == '\\' && p + 1 < f) { p++; continue; }
-    if (*p == '"') return p;
-  }
-  return NULL;
-}
-
 int legasync_aplicar_blob(const char *blob) {
-  const char *o;
-  if (!blob || !(o = js_valor_raiz_em(blob, NULL, "legasync_v1")) || *o != '{') return 0;
-  return legasync_aplicar_objeto(o);
+  const char *o = blob ? js_valor_raiz_em(blob, NULL, "legasync_v1") : NULL;
+  if (!blob) return 0;
+  if (o && *o != '{') o = NULL;
+  free(contaCopia);
+  contaCopia = NULL;
+  if (o) { const char *of = js_fim(o); if (of) contaCopia = strndup(o, (size_t)(of - o)); }
+  contaCopiaP = perfis_ativo();
+  return aplicarCopia(contaCopia, ajustes_legasync_livetv());
 }
 
-int legasync_aplicar_objeto(const char *o) {
-  const char *of, *arq, *af;
-  char h[24] = "";
-  long long t;
-  unsigned long long hr;
-  int p = perfis_ativo(), temConta = 0, ligado = ajustes_legasync_livetv(), escritos = 0;
-  Estado e;
-  Lista antes;
-  if (!o || *o != '{') return 0;
-  of = js_fim(o);
-  if (!of) return 0;
-  js_texto_raiz_em(o, of, "h", h, sizeof h);
-  t = (long long)js_num(o, of, "t", 0);
-  hr = strtoull(h, NULL, 16);
-  if (!hr) return 0;
-  e = lerEstado(p);
-  { unsigned long long local = impressao(p, &temConta);
-    if (local == hr) {                       // ja igual: so registra que esta em dia
-      if (e.hash != hr || e.t < t) { e.hash = hr; if (t > e.t) e.t = t; gravarEstado(p, e); }
-      return 0;
-    }
+int legasync_aplicar_objeto(const char *o) { return aplicarCopia(o, ajustes_legasync_livetv()); }
+
+// Aplica, arquivo a arquivo, o que vence em `o` (NULL = la nao ha copia).
+// `marcarRecebido`: esta leitura conta como "leu a conta".
+static int aplicarCopia(const char *o, int marcarRecebido) {
+  int p = perfis_ativo(), ligado = ajustes_legasync_livetv(), recebido, escritos = 0, apagados = 0;
+  long long tLegado;
+  LsCopia *m, *r;
+  if (!ligado) {
     // Desligado, so uma TV SEM Live TV recebe (instalacao nova, outra TV da casa).
-    if (!ligado && (local || temConta)) return 0;
-    // Ligado: so a copia mais nova que a ultima mudanca local.
-    if (ligado && local && t <= e.t) return 0; }
-  arq = js_valor_raiz_em(o, of, "arquivos");
-  if (!arq || *arq != '{' || !(af = js_fim(arq))) return 0;
-  listar(p, &antes);
-  { Lista vistos; int parcial = 0; memset(&vistos, 0, sizeof vistos);
-    for (const char *k = arq + 1; k < af;) {
-      const char *kf, *v, *vf;
-      char g[80], local[80], *val;
-      while (k < af && *k != '"') k++;
-      if (k >= af) break;
-      if (!(kf = fimTexto(k, af)) || (size_t)(kf - k - 1) >= sizeof g) { parcial = 1; break; }
-      memcpy(g, k + 1, (size_t)(kf - k - 1)); g[kf - k - 1] = 0;
-      v = kf + 1;
-      while (v < af && (*v == ' ' || *v == ':')) v++;
-      if (v >= af || *v != '"' || !(vf = fimTexto(v, af))) { parcial = 1; break; }
-      val = malloc((size_t)(vf - v) + 1);
-      if (!val) { parcial = 1; break; }
-      if (!js_cadeia_exata(v, val, (size_t)(vf - v) + 1)) parcial = 1;
-      // So nomes deste perfil (-p{P}); nunca o cache de lista (m3u-cache-*).
-      else if (strstr(g, "-p{P}") && strncmp(g, "m3u-cache", 9)) {
-        legasync_nome_local(g, p, local, sizeof local);
-        // So os nomes que a Live TV usa: o blob e da conta, mas nao escreve qualquer arquivo.
-        if (!strchr(local, '/') && !strchr(local, '\\') &&
-            (!strncmp(local, "livetv-contas-", 14) || !strncmp(local, "m3u-", 4) || !strncmp(local, "xtream-", 7) ||
-             !strncmp(local, "stalker-", 8) || !strncmp(local, "ltv-urls", 8) || !strncmp(local, "ltv-fontes", 10) ||
-             !strncmp(local, "guia-categorias-", 16) || !strncmp(local, "guia-ltv-fav-", 13) ||
-             !strncmp(local, "guia-addons-", 12) || !strncmp(local, "ltv-epgmapa", 11) ||
-             !strncmp(local, "legacytube-", 11) || !strncmp(local, "fileirasui-", 11) ||
-             !strncmp(local, "fontepref-p", 11) || !strncmp(local, "salvos-org-", 11) ||
-             !strncmp(local, "arte-escolhida-", 15) || !strncmp(local, "lembretes-", 10) ||
-             !strncmp(local, "guia-filtro-", 12) || !strncmp(local, "guia-lembretes-", 15))) {
-          char *grava = val, *junto = NULL;
-          // Fileiras: o limite desta TV fica (sincronizavel tirou o da outra).
-          if (ehFileiras(local)) {
-            char *meu = dados_ler(local), *lim = NULL;
-            sincronizavel(local, val);
-            for (char *q = meu; q && *q; ) {
-              if (!strncmp(q, "limite ", 7)) { lim = q; break; }
-              q = strchr(q, '\n'); if (q) q++;
-            }
-            if (lim) {
-              size_t nl = strcspn(lim, "\n"), nv = strlen(val);
-              if ((junto = malloc(nv + nl + 3))) {
-                memcpy(junto, val, nv);
-                if (nv && val[nv - 1] != '\n') junto[nv++] = '\n';
-                memcpy(junto + nv, lim, nl);
-                junto[nv + nl] = '\n'; junto[nv + nl + 1] = 0;
-                grava = junto;
-              }
-            }
-            free(meu);
-          }
-          if (dados_gravar(local, grava)) escritos++;
-          free(junto);
-          por(&vistos, local);
+    if (!o || temLiveTv(p)) return 0;
+    marcarRecebido = 1;
+  }
+  if (!(m = calloc(1, sizeof *m))) return 0;
+  if (!(r = calloc(1, sizeof *r))) { free(m); return 0; }
+  estadoLer(p, m, &recebido, &tLegado);
+  varrer(p, m, recebido, tLegado);   // as marcas daqui em dia antes de comparar
+  if (o && ls_copia_ler(o, r)) {
+    // ENTRANDO: a primeira leitura da conta numa TV que nao migrou. O que esta
+    // TV tinha antes (marca 0: padrao de instalacao nova) perde para a conta
+    // mesmo com a marca de la tambem 0; apagar, nao (so troca conteudo).
+    int entrando = marcarRecebido && !recebido;
+    for (int i = 0; i < r->n; i++) {
+      LsArq *re = &r->a[i], *lo = ls_achar(m, re->g);
+      char local[80];
+      int vence = ls_vence(lo, re) ||
+                  (entrando && lo && lo->t <= 0 && re->h && re->c && lo->h != re->h);
+      if (!strstr(re->g, "-p{P}") || !vence) continue;   // so nomes deste perfil
+      legasync_nome_local(re->g, p, local, sizeof local);
+      if (!ls_nome_permitido(local)) continue;
+      if (ehAjustesTv(local)) {                        // virtual: entra em valor[], nunca apaga
+        if (!re->h) continue;
+        if (ajustes_legasync_aplicar(re->c) > 0) escritos++;
+      } else if (ehPosteres(local)) {                  // o posteres.txt da TV
+        if (re->h ? dados_gravar("posteres.txt", re->c) : (dados_apagar("posteres.txt"), 1)) {
+          ajustes_posteres_recarregar();
+          if (re->h) escritos++; else apagados++;
         }
+      } else if (!re->h) {                             // apagado la: sai daqui
+        char *ja = dados_ler(local);
+        if (ja) { dados_apagar(local); apagados++; }
+        free(ja);
+      } else {
+        char *grava = re->c, *junto = NULL;
+        // Fileiras: o limite desta TV fica (sincronizavel tirou o da outra).
+        if (ehFileiras(local)) {
+          char *meu = dados_ler(local), *lim = NULL;
+          for (char *q = meu; q && *q; ) {
+            if (!strncmp(q, "limite ", 7)) { lim = q; break; }
+            q = strchr(q, '\n'); if (q) q++;
+          }
+          if (lim) {
+            size_t nl = strcspn(lim, "\n"), nv = strlen(re->c);
+            if ((junto = malloc(nv + nl + 3))) {
+              memcpy(junto, re->c, nv);
+              if (nv && re->c[nv - 1] != '\n') junto[nv++] = '\n';
+              memcpy(junto + nv, lim, nl);
+              junto[nv + nl] = '\n'; junto[nv + nl + 1] = 0;
+              grava = junto;
+            }
+          }
+          free(meu);
+        }
+        if (!dados_gravar(local, grava)) { free(junto); continue; }
+        free(junto);
+        escritos++;
       }
-      free(val);
-      k = vf + 1;
+      if (!lo && !(lo = ls_por(m, re->g))) continue;
+      lo->h = re->h; lo->t = re->t;                    // a marca de la passa a ser a daqui
     }
-    if (!escritos) return 0;
-    if (parcial) printf("[legasync] copia incompleta: escrita sem apagar nada\n");
-    // Conta tirada na outra TV: o arquivo dela sai daqui tambem. Extra so com
-    // copia v2 (a v1 nem conhecia os extras) e se nao veio na lista "fora"
-    // (grande demais para a copia, nao apagado la).
-    { int v = (int)js_num(o, of, "v", 1);
-      const char *fv = js_valor_raiz_em(o, of, "fora"), *ff = fv && *fv == '[' ? js_fim(fv) : NULL;
-      for (int i = 0; i < antes.n; i++) {
-        int ficou = 0;
-        for (int j = 0; j < vistos.n && !ficou; j++) ficou = !strcmp(antes.nome[i], vistos.nome[j]);
-        if (!ficou && i >= antes.nLive) {
-          char g[80], busca[90];
-          legasync_nome_generico(antes.nome[i], p, g, sizeof g);
-          snprintf(busca, sizeof busca, "\"%s\"", g);
-          if (v < 2) ficou = 1;
-          else if (ff) {
-            for (const char *q = fv; q && q < ff && !ficou; q++)
-              if (!strncmp(q, busca, strlen(busca))) ficou = 1;
-          }
-        }
-        if (!ficou && !parcial) dados_apagar(antes.nome[i]);
-      } } }
+  }
+  ls_copia_limpar(r);
+  free(r);
+  if (marcarRecebido && !recebido) {
+    recebido = 1;
+    printf("[legasync] leu a copia da conta (%s): esta TV ja pode enviar a dela\n", o ? "havia copia" : "sem copia");
+    fflush(stdout);
+  }
+  estadoGravar(p, m, recebido);
+  free(m);
+  if (!escritos && !apagados) {
+    if (recebido) { sync_marcar_ajustes_sujos(); cutucarDrive(); }   // o que so existe aqui sobe agora
+    return 0;
+  }
   // Os modulos releem do disco.
   iptv_contas_recarregar();
   m3u_fontes_invalidar(); xtream_fontes_invalidar(); stalker_fontes_invalidar();
@@ -434,11 +472,10 @@ int legasync_aplicar_objeto(const char *o) {
   arteesc_recarregar();
   agenda_recarregar();
   lembrete_carregar(p);
-  e.hash = impressao(p, NULL);
-  e.t = t;
-  gravarEstado(p, e);
   if (!ligado) ajustes_legasync_livetv_ligar();
-  printf("[legasync] copia aplicada: %d arquivo(s), enviada por outra TV\n", escritos);
+  sync_marcar_ajustes_sujos();   // a copia da conta pode nao ter o que so existia aqui
+  cutucarDrive();
+  printf("[legasync] copia aplicada: %d arquivo(s) escrito(s), %d apagado(s), enviada por outra TV\n", escritos, apagados);
   fflush(stdout);
   ilha_avisar("legasync", ILHA_OK, "aj_rotate-cw", i18n("LegaSync: atualizado por outra TV"), 4000u, 0);
   return 1;

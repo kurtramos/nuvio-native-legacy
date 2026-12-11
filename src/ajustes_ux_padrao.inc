@@ -402,8 +402,9 @@
   0, // frameRateMatchLocal: Always (V_QUADROS_TAXA 0)
   0, // miniaturaQualidadeLocal: Automatic (V_MINI_QUALIDADE 0)
   0, // miniaturaDecoderLocal: CPU (V_MINI_DECODER 0)
-  1, // legaSyncLiveTvLocal: Off (V_LIGA 1)
+  0, // legaSyncLiveTvLocal: On (V_LIGA 0): a TV nova recebe as listas da conta (12/12/2026)
   0, // -legaSyncDrive: action row
   0, // -atualizarBeta: action row (beta channel)
   0, // liveTvFontesLocal: All (V_LIVETV_FONTES 0)
+  0, // descansoPausaLocal: big clock (V_DESCANSO_PAUSA 0)
 
