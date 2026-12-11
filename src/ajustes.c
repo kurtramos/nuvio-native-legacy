@@ -6690,6 +6690,7 @@ static int somenteDesteAparelho(int op) {
 // memoria, rede e idioma da interface ficam. Segredos nunca estao em valor[].
 static int soNaTv(int op) {
   switch (op) {
+    case AJ_LIVETV_FONTES:   // como as outras de Live TV: desta TV, nao do perfil
     case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA:
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
     case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS:
@@ -10415,7 +10416,7 @@ static int definirValorDireto(int op, int novo) {
   if ((op == AJ_DV_MKV || op == AJ_DV7) && antes != 0 && novo == 0) video_dv_guard_reiniciar();
   if (op == AJ_LIVETV_SUGERIR) guia_sugestoes_mudaram();
   if (op == AJ_LEGASYNC_LIVETV) legasync_ajuste_mudou();
-  if (op == AJ_LIVETV_FONTES) guia_recarregar(1);   // a lista muda de fontes: carga nova
+  if (op == AJ_LIVETV_FONTES) guia_recarregar(0);   // carga nova, sem apagar o cache das fontes
   if (op == AJ_FIL_LIMITE) {
     fil_ajustar_limite(novo);
     valor[op] = fil_limite_gravado();

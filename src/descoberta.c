@@ -832,8 +832,10 @@ int desc_base_da_origem(const char *origem, char *base, size_t n) {
   base[0] = 0;
   i = addonDaOrigem(origem);
   b = i >= 0 ? addons_base(i) : NULL;
-  if (!b || !b[0] || strlen(b) >= n) return 0;
-  memcpy(base, b, strlen(b) + 1);
+  if (!b || !b[0]) return 0;
+  { size_t k = strnlen(b, n);
+    if (k >= n) return 0;
+    memcpy(base, b, k); base[k] = 0; }
   return 1;
 }
 

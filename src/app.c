@@ -1265,8 +1265,7 @@ static void buscarParaPlayerModo(int renovar) {
     if (c && alvo[0]) {
       origemFontes(c);
       if (renovar) addons_buscar_renovar(alvo,c->tipo); else addons_buscar(alvo,c->tipo);
-      // Ao vivo e evento esportivo nao tem legenda de addon (14 pedidos a toa).
-      if (!nv_tipo_canal(c->tipo)) addons_buscar_legendas(alvo,c->tipo);
+      addons_buscar_legendas(alvo,c->tipo);
     }
   }
 }

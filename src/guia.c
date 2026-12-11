@@ -531,6 +531,10 @@ static void sAltAdd(const char *dono, const char *id, const char *nome) {
   sAlts[sNAlts].nome = ltv_dup(&sArena, nome);
   sNAlts++;
 }
+// Teto de categorias da carga em curso: GUIACORTE_MAX_CAT, ou 2/3 dele enquanto
+// as listas de IPTV carregam ANTES das fontes de addon (fioGuia), para elas nao
+// tomarem o guia inteiro e deixarem os canais dos addons de fora.
+static int sCatTeto = GUIACORTE_MAX_CAT;
 static int sCanalAdd(int f, const GCru *c) {
   GCanal *g;
   const char *sel[256], *original = c->grupo && c->grupo[0] ? c->grupo : "Outros";
@@ -629,7 +633,7 @@ static int sCanalAdd(int f, const GCru *c) {
       if (sCats[i].fonte == f && !strcmp(sCats[i].nome, grupo)) found = 1;
     }
     if (sNCanais >= sTeto ||
-        (!found && nc >= GUIACORTE_MAX_CAT)) {
+        (!found && nc >= sCatTeto)) {
       sLtvF[f].cortada = 1; return 0;
     }
   }
@@ -2080,6 +2084,13 @@ static void *fioGuia(void *u) {
   // fontes de addon, e com ~70 addons (varios mortos, 10-15 s cada) a lista do
   // dono nunca chegava a vez — trocar de perfil ou sair do guia cancelava a
   // carga antes. "Fontes dos canais" (Ajustes > Live TV) pode deixar so um lado.
+  // Em "Todas", com fontes de addon a seguir: as listas de IPTV ficam com 2/3
+  // dos canais e das categorias; o resto e dos addons (antes era o contrario:
+  // os addons vinham primeiro e podiam encher o guia antes da lista do dono).
+  if (cargaModoFontes == LTV_FONTES_TODAS && sNFontes > 0) {
+    sTeto = tetoCarga * 2 / 3;
+    sCatTeto = GUIACORTE_MAX_CAT * 2 / 3;
+  }
   if (cargaModoFontes != LTV_FONTES_SO_ADDONS) {
     // Native accounts retain the registry order, distinct IDs and cache per source.
     for (i = 0; cargaAtual() && i < nCargaContas; i++) {
@@ -2120,6 +2131,8 @@ static void *fioGuia(void *u) {
       else fonteVaziaRecupera(LTV_M3U, urls[i].url, urls[i].nome, "");
     }
   }
+  sTeto = tetoCarga;
+  sCatTeto = GUIACORTE_MAX_CAT;
   if (cargaModoFontes != LTV_FONTES_SO_IPTV) {
     // Fontes das fileiras primeiro — zero rede extra. A sonda de manifestos
     // completa com o que a home nao montou. ADDON DESLIGADO NAO ENTRA.
