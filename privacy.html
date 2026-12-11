@@ -13,7 +13,7 @@
 <p class="muted">Last updated: 11 December 2026</p>
 <p>This policy covers Nuvio LegaSync, the sync feature of a personal build of the Nuvio Legacy app for Android TV and Google TV ("the app").</p>
 <h2>What the app accesses in Google Drive</h2>
-<p>If you choose to link Google Drive, the app requests only the <code>https://www.googleapis.com/auth/drive.appdata</code> scope. This gives it a private, hidden folder inside your own Drive that only this app can use. The app cannot see, read or change any of your other Drive files.</p>
+<p>If you choose to link Google Drive, the app requests only the <code>https://www.googleapis.com/auth/drive.file</code> scope. With it the app creates one folder in your Drive, named <strong>Nuvio LegaSync</strong>, and keeps its copy there. This scope only lets the app see files it created itself; it cannot see, read or change any of your other Drive files. You can delete the folder at any time.</p>
 <p>In that folder the app stores one file per app profile with a copy of your app setup: Live TV accounts and playlist addresses (which may include the usernames and passwords you entered for them), groups, favourites, guide choices, the LegacyTube library, home rows, chosen sources and artwork, Saved categories and reminders.</p>
 <h2>How the data is used</h2>
 <p>The copy is used only to restore the same setup on another TV where you link the same Google account. The app reads and writes it directly between your TV and Google. It is never sent to the developer or to any other server, and it is not used for advertising, profiling or analytics.</p>
