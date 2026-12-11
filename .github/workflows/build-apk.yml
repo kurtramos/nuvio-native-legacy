@@ -155,6 +155,12 @@ jobs:
         run: |
           if [ -n "$PROPS" ]; then
             printf '%s\n' "$PROPS" > local.properties
+            # Each key's value is masked on its own: GitHub only hides the whole
+            # secret, and a failed compile prints every -D define in the log.
+            while IFS= read -r linha; do
+              v="${linha#*=}"; v="${v%$'\r'}"
+              [ "$linha" != "$v" ] && [ -n "$v" ] && echo "::add-mask::$v"
+            done < local.properties
             echo "local.properties from the secret ($(grep -c '=' local.properties) keys)"
             grep -q '^NUVIO_SUPABASE_URL=.' local.properties || echo "::warning::the secret has no NUVIO_SUPABASE_URL: login stays off"
           elif [ "$RELEASE_RUN" = true ]; then

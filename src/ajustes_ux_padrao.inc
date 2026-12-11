@@ -404,4 +404,6 @@
   0, // miniaturaDecoderLocal: CPU (V_MINI_DECODER 0)
   1, // legaSyncLiveTvLocal: Off (V_LIGA 1)
   0, // -legaSyncDrive: action row
+  0, // -atualizarBeta: action row (beta channel)
+  0, // liveTvFontesLocal: All (V_LIVETV_FONTES 0)
 
