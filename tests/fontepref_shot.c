@@ -115,6 +115,9 @@ int main(int argc, char **argv) {
       { const char *fu = getenv("NUVIO_SHOT_FONTE_UI");   // 3 = Montserrat
         if (fu && *fu) fprintf(f, "fonteInterface %d\n", atoi(fu)); }
       { const char *t = getenv("NUVIO_SHOT_TEXTO");
+        // O padrao virou "Do addon" (12/12/2026): o shot sem escolha segue "Do Nuvio".
+        fprintf(f, "fonteTextoVersaoLocal 1\n");
+        if (!(t && *t == '1') && !getenv("NUVIO_SHOT_LOGO")) fprintf(f, "fonteTextoLocal 0\n");
         if (t && *t == '1') fprintf(f, "fonteTextoLocal 1\n");
         // NUVIO_SHOT_LOGO=1: Texto das fontes > Logo do titulo.
         if (getenv("NUVIO_SHOT_LOGO")) fprintf(f, "fonteTextoLocal 2\n");

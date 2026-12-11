@@ -2594,7 +2594,7 @@ static int valor[] = {
 static const int valorPadrao[] = {
 #include "ajustes_ux_padrao.inc"
 };
-static int performanceAutoVersao, vidroOpacVersao, legSyncAudioVersao;
+static int performanceAutoVersao, vidroOpacVersao, legSyncAudioVersao, fonteTextoVersao;
 static const int performanceAuto[] = {
   AJ_AMPLIACAO_ALGO, AJ_AMPLIAR_UI, AJ_RESOLUCAO, AJ_GPU_EFEITOS,
   AJ_ANIM, AJ_VIDRO, AJ_VIDRO_FOSCO, AJ_VIDRO_QUALIDADE
@@ -2605,6 +2605,13 @@ static void performanceAutoMigrar(void) {
   if (legSyncAudioVersao < 1) {
     valor[AJ_LEG_SYNC_AUDIO] = 0;
     legSyncAudioVersao = 1;
+    gravar();
+  }
+  // 12/12/2026 (dono): "Texto das fontes" passa a vir "Do addon" (o nome e a
+  // descricao do link, como no Nuvio One); quem tinha "Do Nuvio" migra uma vez.
+  if (fonteTextoVersao < 1) {
+    if (valor[AJ_FONTE_TEXTO] == 0) valor[AJ_FONTE_TEXTO] = 1;
+    fonteTextoVersao = 1;
     gravar();
   }
   if (vidroOpacVersao < 1) {
@@ -5259,7 +5266,7 @@ void ajustes_dir(const char *dir) {
   char caminho[600], linha[96];
   int viuLingua[3] = { 0, 0, 0 };
   int escalaVersao = 0;
-  performanceAutoVersao = vidroOpacVersao = legSyncAudioVersao = 0;
+  performanceAutoVersao = vidroOpacVersao = legSyncAudioVersao = fonteTextoVersao = 0;
   for (unsigned i = 0; i < sizeof performanceAuto / sizeof *performanceAuto; i++)
     valor[performanceAuto[i]] = valorPadrao[performanceAuto[i]];
   /* viuLingua: [AJ_LEG_LINGUA, AJ_LEG_LINGUA2, AJ_AUD_LINGUA] vistos no
@@ -5364,6 +5371,7 @@ void ajustes_dir(const char *dir) {
     if (!strcmp(chave, "escalaTextoVersaoLocal")) { escalaVersao = v; continue; }
     if (!strcmp(chave, "vidroOpacVersaoLocal")) { vidroOpacVersao = v; continue; }
     if (!strcmp(chave, "legSyncAudioVersaoLocal")) { legSyncAudioVersao = v; continue; }
+    if (!strcmp(chave, "fonteTextoVersaoLocal")) { fonteTextoVersao = v; continue; }
     if (!strcmp(chave, "performanceAutoVersaoLocal")) { performanceAutoVersao = v; continue; }
     // "resolucao_ui" (ate a 2.0.1) virou "resolucaoUi" com Automatica na
     // frente: ver res_migrar. A chave nova, quando existe, vence.
@@ -5760,6 +5768,7 @@ static int gravar(void) {
   fprintf(f, "escalaTextoVersaoLocal 1\n");
   fprintf(f, "vidroOpacVersaoLocal %d\n", vidroOpacVersao);
   fprintf(f, "legSyncAudioVersaoLocal %d\n", legSyncAudioVersao);
+  fprintf(f, "fonteTextoVersaoLocal %d\n", fonteTextoVersao);
   fprintf(f, "performanceAutoVersaoLocal %d\n", performanceAutoVersao);
   if (memoriaEscolhida) fprintf(f, "texturasEscolhaLocal 1\n");
   if (bibliotecaFonteEscolhida) fprintf(f, "bibliotecaFonteEscolhidaLocal 1\n");

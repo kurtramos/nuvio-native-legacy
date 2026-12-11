@@ -27,7 +27,7 @@ static void setting(const char *dir, int addon) {
   FILE *f=fopen(path,"w"); assert(f);
   // Minimalista: a peca de icone e o Lucide tingido que esta conferencia de
   // pixel sempre comparou (o Padrao desenha o Twemoji com as cores do PNG).
-  fprintf(f,"fonteTextoLocal %d\nfonteIconesLocal 1\nvidroLocal 1\n",addon);
+  fprintf(f,"fonteTextoVersaoLocal 1\nfonteTextoLocal %d\nfonteIconesLocal 1\nvidroLocal 1\n",addon);
   fclose(f); ajustes_dir(dir);
   assert(ajustes_fonte_texto_addon()==addon);
 }
