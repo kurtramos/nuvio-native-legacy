@@ -84,7 +84,18 @@ android {
     // Assinatura de release so existe com keystore no ambiente; sem ela o
     // assembleRelease nem e chamado (tools/android.sh).
     val ks = System.getenv("NUVIO_KEYSTORE")
+    // Chave FIXA do debug (beta do fork): o arquivo que o CI decodifica do
+    // segredo NUVIO_DEBUG_KEYSTORE_B64. Antes ia para ~/.android/debug.keystore
+    // e o AGP nao lia de la: cada build assinava com uma chave nova e o beta nao
+    // instalava por cima do anterior (12/12/2026). Sem a variavel, a de sempre.
+    val dks = System.getenv("NUVIO_DEBUG_KEYSTORE")
     signingConfigs {
+        if (dks != null) getByName("debug") {
+            storeFile = file(dks)
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (ks != null) create("release") {
             storeFile = file(ks)
             storePassword = System.getenv("NUVIO_KEYSTORE_PASS")

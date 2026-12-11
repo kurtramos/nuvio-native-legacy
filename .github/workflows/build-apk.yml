@@ -93,8 +93,10 @@ jobs:
           KS: ${{ secrets.NUVIO_DEBUG_KEYSTORE_B64 }}
         run: |
           if [ -n "$KS" ]; then
-            mkdir -p "$HOME/.android"
-            printf '%s' "$KS" | base64 -d > "$HOME/.android/debug.keystore"
+            # build.gradle.kts reads NUVIO_DEBUG_KEYSTORE (AGP ignored ~/.android:
+            # every beta was signed with a throwaway key).
+            printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+            echo "NUVIO_DEBUG_KEYSTORE=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
             echo "debug APK signed with the fixed key"
             echo "fixa=1" >> "$GITHUB_OUTPUT"
           else
@@ -222,6 +224,21 @@ jobs:
               echo "$(basename "$apk") $abi: libass hybrid marks=$n"
               [ "$n" -ge 1 ] || { echo "libmain.so ($abi) without the libass hybrid" >&2; exit 1; }
             done
+          done
+
+      # The beta must carry the fixed key, or it will not install over the
+      # previous one: compare the APK certificate with the keystore's.
+      - name: Check the fixed signing key
+        if: steps.chave.outputs.fixa == '1'
+        run: |
+          set -e
+          want=$(keytool -list -v -keystore "$NUVIO_DEBUG_KEYSTORE" -storepass android -alias androiddebugkey \
+                 | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ' :' | tr 'A-F' 'a-f')
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          for apk in build/android/Nuvio-*.apk; do
+            got=$("$signer" verify --print-certs "$apk" | awk -F': ' '/certificate SHA-256 digest/{print $2; exit}')
+            echo "$(basename "$apk"): $got"
+            [ -n "$want" ] && [ "$got" = "$want" ] || { echo "::error::$(basename "$apk") is not signed with the fixed key" >&2; exit 1; }
           done
 
       - name: Android unit tests
