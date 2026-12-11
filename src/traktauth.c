@@ -377,7 +377,9 @@ static void *fioPedir(void *u) {
   unsigned novoPoll = 0, novoLimite = 600000u;
   (void)u;
 
-  if (!nuvem_trakt_cliente()[0] || !nuvem_trakt_segredo()[0]) {
+  // Segredo e opcional: o app novo do Trakt (desde 2026) e cliente PUBLICO,
+  // so com Client ID, e o Trakt nao emite segredo para ele.
+  if (!nuvem_trakt_cliente()[0]) {
     // Caso de COMPILACAO, nao do usuario: o pacote saiu sem as chaves do
     // aplicativo. Dizer isso evita a pessoa tentar de novo para sempre.
     pthread_mutex_lock(&trava);
@@ -456,7 +458,7 @@ static void *fioPoll(void *u) {
   jsw_obj_ini(&w);
   jsw_cs(&w, "code", deviceCodeFio);
   jsw_cs(&w, "client_id", nuvem_trakt_cliente());
-  jsw_cs(&w, "client_secret", nuvem_trakt_segredo());
+  if (nuvem_trakt_segredo()[0]) jsw_cs(&w, "client_secret", nuvem_trakt_segredo());
   jsw_obj_fim(&w);
   r = postar("/oauth/device/token", jsw_texto_final(&w), &st, &retry);
   jsw_livre(&w);
@@ -581,7 +583,7 @@ static void *fioRenovar(void *u) {
   jsw_obj_ini(&w);
   jsw_cs(&w, "refresh_token", refreshFio);
   jsw_cs(&w, "client_id", nuvem_trakt_cliente());
-  jsw_cs(&w, "client_secret", nuvem_trakt_segredo());
+  if (nuvem_trakt_segredo()[0]) jsw_cs(&w, "client_secret", nuvem_trakt_segredo());
   jsw_cs(&w, "redirect_uri", "urn:ietf:wg:oauth:2.0:oob");
   jsw_cs(&w, "grant_type", "refresh_token");
   jsw_obj_fim(&w);
