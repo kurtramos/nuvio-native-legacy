@@ -96,8 +96,13 @@ static void listar(int p, Lista *l) {
     snprintf(nome, sizeof nome, "arte-escolhida-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "lembretes-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "guia-lembretes-p%d.txt", p); por(l, nome);   // lembretes de programa do guia
+    snprintf(nome, sizeof nome, "ajustes-tv-p%d.txt", p); por(l, nome);       // VIRTUAL: ver ehAjustesTv
   }
 }
+
+// Os ajustes que ficam so nesta TV (ajustes.h): nao ha arquivo, o texto sai de
+// valor[] e volta por ajustes_legasync_aplicar. Nunca e gravado nem apagado.
+static int ehAjustesTv(const char *nome) { return !strncmp(nome, "ajustes-tv-", 11); }
 
 // O que de um arquivo viaja. Fileiras: a linha "limite N" e o teto de
 // memoria DESTA TV (somenteDesteAparelho, AJ_FIL_LIMITE) e nao sai daqui —
@@ -115,7 +120,7 @@ static void sincronizavel(const char *nome, char *c) {
   *esc = 0;
 }
 static char *lerSincronizavel(const char *nome) {
-  char *c = dados_ler(nome);
+  char *c = ehAjustesTv(nome) ? ajustes_legasync_texto() : dados_ler(nome);
   sincronizavel(nome, c);
   return c;
 }
@@ -287,6 +292,7 @@ void legasync_passo(void) {
   if (!ajustes_legasync_livetv() || (!sessao_logada() && !legadrive_ligado())) return;
   p = perfis_ativo();
   if (!(m = calloc(1, sizeof *m))) return;
+  ajustes_legasync_espelhar();   // a legenda principal mora no player: valor[] em dia antes de ler
   estadoLer(p, m, &recebido, &tLegado);
   if (varrer(p, m, recebido, tLegado)) {
     estadoGravar(p, m, recebido);
@@ -393,7 +399,10 @@ static int aplicarCopia(const char *o, int marcarRecebido) {
       if (!strstr(re->g, "-p{P}") || !vence) continue;   // so nomes deste perfil
       legasync_nome_local(re->g, p, local, sizeof local);
       if (!ls_nome_permitido(local)) continue;
-      if (!re->h) {                                    // apagado la: sai daqui
+      if (ehAjustesTv(local)) {                        // virtual: entra em valor[], nunca apaga
+        if (!re->h) continue;
+        if (ajustes_legasync_aplicar(re->c) > 0) escritos++;
+      } else if (!re->h) {                             // apagado la: sai daqui
         char *ja = dados_ler(local);
         if (ja) { dados_apagar(local); apagados++; }
         free(ja);

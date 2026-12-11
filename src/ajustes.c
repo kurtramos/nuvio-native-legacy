@@ -6020,8 +6020,10 @@ static const char *PST_ALFA_CHAVE  =
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
 // O modelo leva a chave do servico no caminho: caixa mista e os sinais que
 // uma URL aceita. So minusculas baixava a caixa da chave (#390).
+// '|' e o "ou" dos marcadores ({tmdb_id|imdb_id}, Pictorium): sem ele o
+// teclado tirava a barra e o modelo virava invalido ("configuracao incompleta").
 static const char *PST_ALFA_MODELO =
-  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.-_?=&{}%~+,;!*@$()";
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.-_?=&{}%~+,;!*@$()|";
 static void pstAtivar(int op) {
   if (inativa(op)) return;
   switch (op) {
@@ -12244,4 +12246,91 @@ int ajustes_rapido_cor_definir(int i) {
   r = definirValorDireto(AJ_TEMA, corTema(i));
   ajOrigemDireto = AJLOG_AJUSTES;
   return r;
+}
+
+// --- LegaSync: os ajustes que ficam so nesta TV (12/12/2026) -------------------
+// A conta ja leva os ajustes que o web tem. Os que o Nuvio guarda so no
+// aparelho (somenteDesteAparelho: Live TV, legendas, home, jogos, player...)
+// iam se perder na troca de TV. Eles viajam como mais um arquivo do LegaSync
+// ("ajustes-tv-p{P}.txt", virtual: o texto sai de valor[] e entra por aqui),
+// com as mesmas regras por arquivo. Ficam de fora os que descrevem ESTA TV:
+// tela, memoria, GPU, buffer, saida de audio/HDR, app externo, idioma da
+// interface e consentimentos.
+static int lsFicaNaTv(int op) {
+  switch (op) {
+    case AJ_AMPLIAR_UI: case AJ_AMPLIACAO_ALGO: case AJ_AMPLIACAO_NITIDEZ: case AJ_RESOLUCAO:
+    case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_ENVIO_AUTO: case AJ_REMEMBER_PROFILE:
+    case AJ_UPDATE_NOTIFICATIONS: case AJ_LOG_REDE: case AJ_IDIOMA: case AJ_FIL_LIMITE:
+    case AJ_ITENS_FILEIRA: case AJ_GPU_EFEITOS: case AJ_MEDIDOR: case AJ_AVANCADAS:
+    case AJ_P2P_LIGADO: case AJ_P2P_LIMITE: case AJ_P2P_DESTINO: case AJ_JF_LIGADO:
+    case AJ_RAIL_BLUR: case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO:
+    case AJ_VIDRO_QUALIDADE: case AJ_FUNDO: case AJ_SUAVIZAR_DEGRADES:
+    case AJ_TAMANHO_UI: case AJ_TAMANHO_AJUSTES: case AJ_ESCALA_TEXTO: case AJ_INTERFACE_MODO:
+    case AJ_TUNNELING: case AJ_QUADROS_TAXA: case AJ_HDR_INTERFACE: case AJ_HDR_UI:
+    case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: case AJ_LEGASYNC_LIVETV:
+    case AJ_AUDIO_OFFSET: case AJ_DTS_AC3:
+    case AJ_WEBOS_HLS_DTS: case AJ_WEBOS_HLS_DV7: case AJ_WEBOS_HLS_MODE: case AJ_WEBOS_HLS_TS:
+    case AJ_DV_MKV: case AJ_DV7: case AJ_DV_AUDIO_FIXO: case AJ_BUFFER_DADOS: case AJ_RAM_OVERLAY:
+    case AJ_RAM_VERDE: case AJ_MP4_BD_TEST: case AJ_DV7_MAPPING: case AJ_BUFFER_NATIVE_CONNECTIONS:
+    case AJ_BUFFER_CONVERSION_CONNECTIONS: case AJ_CACHE_SEEK: case AJ_BUFFER:
+    case AJ_MANTER_VIDEO: case AJ_RETOMADA_MORNA: case AJ_MANTER_PRAZO:
+    case AJ_TECLADO_ANDROID: case AJ_MIC_BUSCA: case AJ_PLAYER_EXTERNO: case AJ_PLAYER_ANIME:
+    case AJ_TB_PLANO: case AJ_LEG_QUEIMAR: case AJ_TB_AUDIO: case AJ_TRAILER_ZOOM_TPK:
+    case AJ_LEG_SYNC_AUDIO: case AJ_LEG_SYNC_AUDIO_MOVEL:
+    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE:
+    case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO:
+    case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: case AJ_EXT_AUDIO_BUFOR:
+    case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA:
+    case AJ_LEG1_ATRASO: case AJ_LEG2_ATRASO:   // o atraso e do titulo que tocava
+      return 1;
+    default:
+      return 0;
+  }
+}
+static int lsLeva(int op) {
+  if (op < 0 || op >= AJ_N || !CHAVE[op] || CHAVE[op][0] == '-') return 0;
+  if (OPCOES[op].tipo != OP_ESCOLHA && OPCOES[op].tipo != OP_NUMERO) return 0;
+  if (!somenteDesteAparelho(op)) return 0;   // o resto ja vai com a conta
+  return !lsFicaNaTv(op);
+}
+
+void ajustes_legasync_espelhar(void) { ajLegendaEspelhar(); }
+
+char *ajustes_legasync_texto(void) {
+  size_t cap = (size_t)AJ_N * 64 + 16, w = 0;
+  char *s = malloc(cap);
+  if (!s) return NULL;
+  s[0] = 0;
+  for (int op = 0; op < AJ_N && w < cap; op++) {
+    if (!lsLeva(op)) continue;
+    w += (size_t)snprintf(s + w, cap - w, "%s %d\n", CHAVE[op], valor[op]);
+  }
+  return s;
+}
+
+int ajustes_legasync_aplicar(const char *txt) {
+  int mudou = 0, fonteUi = 0;
+  if (!txt || edPerfil) return 0;
+  for (const char *l = txt; l && *l;) {
+    char chave[96];
+    int v, op;
+    const char *f = strchr(l, '\n');
+    if (sscanf(l, "%95s %d", chave, &v) == 2) {
+      for (op = 0; op < AJ_N; op++) if (CHAVE[op] && !strcmp(CHAVE[op], chave)) break;
+      if (op < AJ_N && lsLeva(op) && !(ajFonte(op) && (v < 0 || v >= ajFonteBase(op))) && limita(op, v) == v &&
+          valor[op] != v) {
+        if (ajLegendaPrincipal(op)) { if (ajLegendaDefinir(op, v)) mudou++; }
+        else { valor[op] = v; mudou++; if (op == AJ_FONTE_UI) fonteUi = 1; }
+      }
+    }
+    l = f ? f + 1 : NULL;
+  }
+  if (mudou) {
+    AJ_COM_ORIGEM(AJLOG_CENTRAL, gravar());
+    reaplicarEfeitosPerfil();
+    if (fonteUi) ajFonteInterfaceAplicar();
+    printf("[legasync] ajustes desta TV vindos de outra: %d mudaram\n", mudou);
+    fflush(stdout);
+  }
+  return mudou;
 }

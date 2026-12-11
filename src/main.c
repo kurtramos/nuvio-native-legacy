@@ -2283,9 +2283,14 @@ int main(int argc, char **argv) {
     // PROTECAO DE OLED: "parado" = nenhuma tecla E nenhum video tocando de
     // verdade (pausado conta como parado).
     esmaecer_escolha(ajustes_esmaecer());
-    // Com o player aberto (filme pausado) fica so o escurecer de antes: a
-    // vitrine pediria texturas de tela cheia com o decodificador ocupado.
-    esmaecer_estilo(player_aberto() ? ESM_ESTILO_ESCURECER : ajustes_descanso_estilo());
+    // Com o player aberto (filme pausado) a vitrine nao entra: pediria
+    // texturas de tela cheia com o decodificador ocupado. Antes ficava o
+    // escurecer de antes (relogio pequeno andando) e o dono via um descanso
+    // diferente do da Home (12/12/2026): agora e o RELOGIO grande, que nao
+    // carrega arte nenhuma. Quem escolheu "so escurecer" continua com ele.
+    { int est = ajustes_descanso_estilo();
+      esmaecer_estilo(!player_aberto() ? est
+                      : est == ESM_ESTILO_ESCURECER ? ESM_ESTILO_ESCURECER : ESM_ESTILO_RELOGIO); }
     // #338: com trailer tocando (destaque da Home ou pagina do titulo) o medidor
     // some da ilha; volta quando ele para (desempenho.h). trailer_medidor
     // esconde tambem na PAUSA da tela cheia nativa: la trailer_tocando fica
@@ -2302,7 +2307,7 @@ int main(int argc, char **argv) {
                      !trailer_pausado()));
     // TELA DE DESCANSO: vitrine/relogio por cima do preto (descanso.h).
     descanso_quadro(agora, dt, esmaecer_descanso(),
-                    ajustes_descanso_estilo(), ajustes_descanso_fonte());
+                    esmaecer_estilo_atual(), ajustes_descanso_fonte());   // o do player, se aberto (acima)
     { int escuro;
       // Escuro e sem filme: solta o "manter tela ligada" (so o Android segura
       // fora do player; na LG o app ja o libera sem filme, ver video.c).

@@ -18,6 +18,16 @@
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- Importar fonte (FontImport): ver quem abre arquivo de verdade; na Google TV
+             o seletor padrao e um "stub" que fecha sem mostrar nada (SEI-120G). -->
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.GET_CONTENT" />
+            <data android:mimeType="*/*" />
+        </intent>
         <!-- e sem isto SpeechRecognizer.isRecognitionAvailable diz false -->
         <intent>
             <action android:name="android.speech.RecognitionService" />
