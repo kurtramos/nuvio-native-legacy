@@ -1231,7 +1231,12 @@ static void fitPassivaPermitir(void) {
 
 static void origemFontes(const CatItem *c) {
   char base[NV_ADDON_URL_MAX] = "";
-  if (c && !idbase_e_imdb(c->imdb))
+  // CatItem.origem e "#<hash da base>" (descoberta.c); o id de manifesto so
+  // aparece em cache antigo. desc_base_da_origem entende os dois.
+  // So para id PROPRIO de addon (evento, canal, "streamed:..."): TMDB e anime
+  // (kitsu/mal) seguem perguntando a todos — quem os publica quase nunca e quem
+  // tem as fontes (Torrentio e afins declaram esses prefixos).
+  if (c && addons_id_opaco(c->imdb) && !desc_base_da_origem(c->origem, base, sizeof base))
     addons_base_por_id_copiar(c->origem, base, sizeof base);
   addons_definir_origem(base);
 }
@@ -1260,7 +1265,8 @@ static void buscarParaPlayerModo(int renovar) {
     if (c && alvo[0]) {
       origemFontes(c);
       if (renovar) addons_buscar_renovar(alvo,c->tipo); else addons_buscar(alvo,c->tipo);
-      addons_buscar_legendas(alvo,c->tipo);
+      // Ao vivo e evento esportivo nao tem legenda de addon (14 pedidos a toa).
+      if (!nv_tipo_canal(c->tipo)) addons_buscar_legendas(alvo,c->tipo);
     }
   }
 }

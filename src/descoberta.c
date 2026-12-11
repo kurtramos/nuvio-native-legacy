@@ -33,6 +33,7 @@
 #include "artereserva.h"
 #include "artefontes.h"
 #include "idbase.h"
+#include "livetv_regras.h"
 #include "cwfrente.h"
 #include "servidores.h"
 #include "descdebounce.h"
@@ -818,6 +819,22 @@ static int addonDaOrigem(const char *origem) {
     }
   }
   return -1;
+}
+
+// A base (URL) do addon de origem, para a busca de fontes perguntar a ele
+// (app.c origemFontes). CatItem.origem guarda "#<hash da base>", nao o id do
+// manifesto: procurar pelo id nunca achava, e toda busca de item de addon
+// (evento esportivo, canal de catalogo) ia para TODOS os addons.
+int desc_base_da_origem(const char *origem, char *base, size_t n) {
+  int i;
+  const char *b;
+  if (!base || !n) return 0;
+  base[0] = 0;
+  i = addonDaOrigem(origem);
+  b = i >= 0 ? addons_base(i) : NULL;
+  if (!b || !b[0] || strlen(b) >= n) return 0;
+  memcpy(base, b, strlen(b) + 1);
+  return 1;
 }
 
 // --- BUSCA POR TITULO --------------------------------------------------------
@@ -8772,9 +8789,16 @@ static void *buscarEps(void *u) {
   // ("sport", "events", "tv"...): o tipo dele fica. Virar "series" fazia o
   // /stream sair como /stream/series/<id>, tipo que esse addon nao declara,
   // e ele era pulado (catalogo de esportes sem fonte nenhuma).
+  // Tambem quando o CATALOGO e de ao vivo ("sport", "tv", "channel"...) e o id
+  // e do proprio addon: o HighFly diz "movie" na ficha de um jogo, e o item
+  // que virava filme deixava o addon de origem fora da busca (ele so serve
+  // "sport") e fazia o Play pedir de novo o MESMO jogo como alvo novo,
+  // jogando fora as fontes que ja tinham chegado (log da TCL, 11/12).
   char tipoAddon[16] = "";
   if (viaCatalogo && corpo) metaTipoProprio(corpo, tipoAddon, sizeof tipoAddon);
-  if (nTipos > 1 && tipoAddon[0] && strcmp(tipoAddon, "movie") && strcmp(tipoAddon, "series")) {
+  int catalogoVivo = nv_tipo_canal(orig->tipo) && !idbase_e_imdb(orig->imdb) &&
+                     strncmp(orig->imdb, "tmdb:", 5);
+  if (nTipos > 1 && (catalogoVivo || (tipoAddon[0] && strcmp(tipoAddon, "movie") && strcmp(tipoAddon, "series")))) {
     printf("[desc] %s: tipo '%s' do addon mantido (nao vira filme nem serie)\n", it->titulo, orig->tipo);
   } else if (nTipos > 1) {
     const char *resolvido = ehFilme ? "movie" : "series";

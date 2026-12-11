@@ -102,6 +102,8 @@ int addons_consulta_filme(const AddonsConsulta *consulta, const char *id,
                           int (*cancelado)(void *), void *ctx);
 void addons_consulta_liberar(AddonsConsulta *consulta);
 const char *addons_base(int i);   // URL base, sem /manifest.json
+// Id proprio de addon (evento, canal): nem IMDb, nem TMDB, nem anime do ARM.
+int addons_id_opaco(const char *id);
 void addons_catalogo_chave(const char *id, const char *base, const char *tipo,
                            const char *catalogo, char *dst, unsigned tam);
 const char *addons_id_manifesto(int i);   // "id" do manifesto; "" ate a sonda ler

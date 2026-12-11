@@ -805,6 +805,9 @@ typedef enum {
   // atualizam este app por cima. "Atualizar o aplicativo" segue nas oficiais.
   // Append-only.
   AJ_ATUALIZAR_BETA,
+  // Live TV: carregar todas as fontes, so M3U/IPTV ou so addons (guia.c).
+  // Local, append-only.
+  AJ_LIVETV_FONTES,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -888,6 +891,7 @@ static const char *V_FOCO_TRAILER[] = { "Desligado", "Tela cheia", "No card" };
 // gravado em "medidorFormaLocal"; a chave antiga (V_LIGA) migra no carregar.
 static const char *V_MEDIDOR[]   = { "Desligado", "Mínimo", "Menor", "Grande" };
 static const char *V_LIVETV_RES[] = { "Automática", "4K", "1080p", "720p", "SD" };
+static const char *V_LIVETV_FONTES[] = { "Todas", "Só M3U e IPTV", "Só addons" };
 static const char *V_LIVETV_FMT[] = { "Automático", "HLS (.m3u8)", "TS (.ts)" };
 static const char *V_LIVETV_ESPERA[] = { "Automática", "25 s", "45 s" };
 // Canto do relogio. 0 = Automatica (o de sempre: esquerda, e direita no layout
@@ -2030,6 +2034,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("LegaSync: Live TV e LegacyTube", V_LIGA, 2),          // local: legaSyncLiveTvLocal
   ACAO("LegaSync: Google Drive"),
   ACAO("Procurar versão beta"),
+  ESC("Fontes dos canais", V_LIVETV_FONTES, 3),            // local: liveTvFontesLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2408,6 +2413,7 @@ static const char *CHAVE[] = {
   "legaSyncLiveTvLocal",
   "-legaSyncDrive",
   "-atualizarBeta",
+  "liveTvFontesLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -2682,7 +2688,7 @@ static int ajIptvLinhaVisivel(int op) {
   int tipo=ajIptvCampoTipo(op);
   if(tipo)return iptvForm.tipo==tipo && (!iptvForm.nova || op!=AJ_XTREAM_CONTA);
   if(op==AJ_GUIA_CATEGORIAS || op==AJ_EPG_MEMORIA || op==AJ_GUIA_ORDEM || op==AJ_IPTV_ORDEM || op==AJ_GUIA_FONTE || op==AJ_GUIA_RECARREGAR || op==AJ_EPG_PAIS ||
-     op==AJ_LIVETV_DIAG || op==AJ_LIVETV_RES || op==AJ_LIVETV_ESPERA ||
+     op==AJ_LIVETV_DIAG || op==AJ_LIVETV_RES || op==AJ_LIVETV_ESPERA || op==AJ_LIVETV_FONTES ||
      op==AJ_LIVETV_FORMATO || op==AJ_LIVETV_MODO || op==AJ_LIVETV_PROXY)
     return !iptvForm.tipo;
   return 1;
@@ -4076,6 +4082,7 @@ int   ajustes_col_arte_conta(void)    { return lig(AJ_COL_ARTE_CONTA); }
 int   ajustes_selos_coloridos(void)   { return lig(AJ_SELOS_CORES); }
 int   ajustes_selos_embaixo(void)     { return valor[AJ_SOURCE_BADGE_POSITION] == 1; }
 int   ajustes_livetv_resolucao(void)  { return valor[AJ_LIVETV_RES]; }
+int   ajustes_livetv_fontes(void) { int v = valor[AJ_LIVETV_FONTES]; return v >= 0 && v <= 2 ? v : LTV_FONTES_TODAS; }
 int   ajustes_livetv_formato(void)    { return valor[AJ_LIVETV_FORMATO]; }
 int   ajustes_livetv_modo(void)       { return valor[AJ_LIVETV_MODO]; }
 int   ajustes_livetv_proxy(void)      { return lig(AJ_LIVETV_PROXY); }
@@ -8448,6 +8455,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_ADDON_POSTER: return "Com um serviço de pôsteres ligado, o título que veio de um catálogo de addon fica com o pôster que o próprio addon manda, e o serviço só entra nos outros (Continuar assistindo, listas do Trakt, pôster genérico do Cinemeta). Sem o serviço, o pôster já é o do addon.";
     case AJ_ADDON_FUNDO: return "O card deitado, o destaque e a página do título usam o fundo que o addon manda no catálogo, mesmo com outro Background do hero ou com Destaque com outra arte. O addon que não manda fundo cai na fonte escolhida. A arte escolhida à mão em Trocar arte continua valendo mais.";
     case AJ_ADDON_LOGO: return "O logo do título que o addon manda não é trocado pelo logo traduzido do TMDB (Arte localizada) ao abrir o título. O addon que não manda logo continua recebendo o do TMDB.";
+    case AJ_LIVETV_FONTES: return "Quais fontes o guia carrega. Só M3U e IPTV deixa de fora os canais dos addons e abre a sua lista bem mais rápido; Só addons deixa de fora as suas listas e contas de IPTV.";
     case AJ_LIVETV_RES: return "Quando o canal tem várias fontes (FHD, HD, SD ou as versões do mesmo canal no Xtream), a desta resolução entra primeiro. Se ela não abrir, entra a próxima.";
     case AJ_LIVETV_FORMATO: return "Automático usa o formato que a conta Xtream declara e lembra o que tocou. HLS ou TS pede esse formato primeiro, mesmo quando a conta só declara o outro.";
     case AJ_LIVETV_ESPERA: return "Quanto tempo o canal tem para mostrar a imagem antes de o app passar para a próxima fonte ou mostrar o erro. Automática espera 15 s no Xtream e 25 s nos addons.";
@@ -10407,6 +10415,7 @@ static int definirValorDireto(int op, int novo) {
   if ((op == AJ_DV_MKV || op == AJ_DV7) && antes != 0 && novo == 0) video_dv_guard_reiniciar();
   if (op == AJ_LIVETV_SUGERIR) guia_sugestoes_mudaram();
   if (op == AJ_LEGASYNC_LIVETV) legasync_ajuste_mudou();
+  if (op == AJ_LIVETV_FONTES) guia_recarregar(1);   // a lista muda de fontes: carga nova
   if (op == AJ_FIL_LIMITE) {
     fil_ajustar_limite(novo);
     valor[op] = fil_limite_gravado();
