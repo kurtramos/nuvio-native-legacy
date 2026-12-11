@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
   { char caminho[700]; FILE *f;
     snprintf(caminho, sizeof caminho, "%s/ajustes.txt", getenv("NUVIO_DADOS"));
     f = fopen(caminho, "w"); assert(f);
-    fprintf(f, "idioma 0\nselected_theme 2\nvidroLocal 0\nfonteInterface %d\nfonteTextoLocal 0\n",
+    fprintf(f, "idioma 0\nselected_theme 2\nvidroLocal 0\nfonteInterface %d\nfonteTextoVersaoLocal 1\nfonteTextoLocal 0\n",
             TXT_FAMILIA_MONTSERRAT);
     fclose(f);
     ajustes_dir(getenv("NUVIO_DADOS")); }
