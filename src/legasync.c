@@ -97,8 +97,13 @@ static void listar(int p, Lista *l) {
     snprintf(nome, sizeof nome, "lembretes-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "guia-lembretes-p%d.txt", p); por(l, nome);   // lembretes de programa do guia
     snprintf(nome, sizeof nome, "ajustes-tv-p%d.txt", p); por(l, nome);       // VIRTUAL: ver ehAjustesTv
+    snprintf(nome, sizeof nome, "posteres-p%d.txt", p); por(l, nome);         // = posteres.txt (ver ehPosteres)
   }
 }
+
+// Cartazes personalizados (modelo de URL, SpatialPosters, RPDB): o arquivo e
+// um so na TV (posteres.txt), sem perfil no nome; viaja com o do perfil ativo.
+static int ehPosteres(const char *nome) { return !strncmp(nome, "posteres-p", 10); }
 
 // Os ajustes que ficam so nesta TV (ajustes.h): nao ha arquivo, o texto sai de
 // valor[] e volta por ajustes_legasync_aplicar. Nunca e gravado nem apagado.
@@ -120,7 +125,7 @@ static void sincronizavel(const char *nome, char *c) {
   *esc = 0;
 }
 static char *lerSincronizavel(const char *nome) {
-  char *c = ehAjustesTv(nome) ? ajustes_legasync_texto() : dados_ler(nome);
+  char *c = ehAjustesTv(nome) ? ajustes_legasync_texto() : dados_ler(ehPosteres(nome) ? "posteres.txt" : nome);
   sincronizavel(nome, c);
   return c;
 }
@@ -402,6 +407,11 @@ static int aplicarCopia(const char *o, int marcarRecebido) {
       if (ehAjustesTv(local)) {                        // virtual: entra em valor[], nunca apaga
         if (!re->h) continue;
         if (ajustes_legasync_aplicar(re->c) > 0) escritos++;
+      } else if (ehPosteres(local)) {                  // o posteres.txt da TV
+        if (re->h ? dados_gravar("posteres.txt", re->c) : (dados_apagar("posteres.txt"), 1)) {
+          ajustes_posteres_recarregar();
+          if (re->h) escritos++; else apagados++;
+        }
       } else if (!re->h) {                             // apagado la: sai daqui
         char *ja = dados_ler(local);
         if (ja) { dados_apagar(local); apagados++; }

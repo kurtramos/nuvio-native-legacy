@@ -64,7 +64,7 @@ LsArq *ls_por(LsCopia *c, const char *g) {
 
 int ls_nome_extra(const char *g) {
   static const char *const extras[] = { "legacytube-", "fileirasui-", "fontepref-", "salvos-org-",
-                                        "arte-escolhida-", "lembretes-", "guia-lembretes-", "ajustes-tv-" };
+                                        "arte-escolhida-", "lembretes-", "guia-lembretes-", "ajustes-tv-", "posteres-p" };
   for (unsigned i = 0; g && i < sizeof extras / sizeof *extras; i++)
     if (!strncmp(g, extras[i], strlen(extras[i]))) return 1;
   return 0;
@@ -74,7 +74,7 @@ int ls_nome_permitido(const char *n) {
   static const char *const pre[] = {
     "livetv-contas-", "m3u-", "xtream-", "stalker-", "ltv-urls", "ltv-fontes", "guia-categorias-",
     "guia-ltv-fav-", "guia-addons-", "ltv-epgmapa", "legacytube-", "fileirasui-", "fontepref-p",
-    "salvos-org-", "arte-escolhida-", "lembretes-", "guia-filtro-", "guia-lembretes-", "ajustes-tv-" };
+    "salvos-org-", "arte-escolhida-", "lembretes-", "guia-filtro-", "guia-lembretes-", "ajustes-tv-", "posteres-p" };
   if (!n || !n[0] || strchr(n, '/') || strchr(n, '\\') || strstr(n, "..")) return 0;
   if (!strncmp(n, "m3u-cache", 9)) return 0;          // cache de lista nunca viaja
   for (unsigned i = 0; i < sizeof pre / sizeof *pre; i++)

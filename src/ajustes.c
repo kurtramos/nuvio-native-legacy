@@ -12334,3 +12334,6 @@ int ajustes_legasync_aplicar(const char *txt) {
   }
   return mudou;
 }
+
+// LegaSync trouxe posteres.txt de outra TV: rele com as mesmas validacoes.
+void ajustes_posteres_recarregar(void) { pstCarregar(); pstAplicar(); }
