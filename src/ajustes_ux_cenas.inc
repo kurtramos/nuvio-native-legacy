@@ -510,7 +510,7 @@ static void ajcCenaFocoAcento(int op) {
 // Logo, abertura e icone do app.
 static void ajcCenaMarca(int op) {
   float f = ajc_onda(3.0f);
-  if (op == AJ_ABERTURA) {   // a abertura: o logo cresce e a tela clareia
+  if (op == AJ_ABERTURA || op == AJ_ABERTURA_ANIM) {   // a abertura: o logo cresce e a tela clareia
     float k = ajc_fase(3.0f);
     ajc_ret(0, 0, 640, 360, 0, 0.03f, 0.03f, 0.04f, 1);
     ajc_ladrilho("aj_play", 320, 170, 60 + 50 * anim_suave(k > 0.6f ? 1 : k / 0.6f), 1, 1);
@@ -1149,7 +1149,7 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_FUNDO: ajcCenaFundo(); return;
     case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO: case AJ_VIDRO_QUALIDADE: ajcCenaVidro(op); return;
     case AJ_FOCO_ACENTO: ajcCenaFocoAcento(op); return;
-    case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ICONE_APP: ajcCenaMarca(op); return;
+    case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM: case AJ_ICONE_APP: ajcCenaMarca(op); return;
     case AJ_FONTE_UI: case AJ_TAMANHO_UI: case AJ_TAMANHO_AJUSTES: ajcCenaTexto(op); return;
     case AJ_LAYOUT_AJUSTES: ajcCenaLayoutAjustes(op); return;
     case AJ_ANIM: case AJ_RELOGIO: case AJ_RELOGIO_12H: case AJ_ESMAECER: case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA:

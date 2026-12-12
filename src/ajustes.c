@@ -827,6 +827,10 @@ typedef enum {
   // Google so com o escopo youtube, separado do Drive (o Google recusa os dois
   // juntos). Token desta TV, fora do LegaSync. Android. Append-only.
   AJ_YT_CONTA,
+  // NUVIO LEGACY+: a animacao de abertura (abertura.c). 0 = Automatica (Eco na
+  // interface de TV, Pop no modo Celular), 1 Eco, 2 Zoom, 3 Pop, 4 Desligada (a
+  // abertura classica: Logo do app + Abertura do app). Desta TV. Append-only.
+  AJ_ABERTURA_ANIM,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -997,6 +1001,8 @@ static const char *V_PROPORCAO[] = { "Último usado", "Original", "Recortar", "E
 static const char *V_LOGO_APP[] = { "Novo", "Clássico" };
 static const char *V_BUSCA_NUVIO[] = { "Primeiro", "Por último", "Desligado" };
 static const char *V_ABERTURA[] = { "Padrão", "Só esmaece", "Direto" };
+// Animacao de abertura do Nuvio Legacy+ (AJ_ABERTURA_ANIM): o indice e o gravado.
+static const char *V_ABERTURA_ANIM[] = { "Automática", "Eco", "Zoom", "Pop", "Desligada" };
 // #202: "Instantâneo" e 15/30 s, como o "Stream Selection Timeout" do
 // oficial (0 = instantaneo; Unlimited = todos). O indice e o gravado em
 // fonteEsperaLocal; o fontePrazoLocal de antes (3 s, 5 s, 8 s, Todos) migra na
@@ -2094,6 +2100,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("País do LegacyTube", V_LT_PAIS, AJ_N_LT_PAIS),        // local: legacyTubePaisLocal
   ESC("País da LegacyMusic", V_LT_PAIS, AJ_N_LT_PAIS),       // local: legacyMusicPaisLocal
   ACAO("Conta do YouTube"),
+  ESC("Animação de abertura", V_ABERTURA_ANIM, 5),            // local: aberturaAnimLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2478,6 +2485,7 @@ static const char *CHAVE[] = {
   "legacyTubePaisLocal",
   "legacyMusicPaisLocal",
   "-youtubeConta",
+  "aberturaAnimLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3787,6 +3795,16 @@ int ajustes_cache_seek_mb(void) {
 int ajustes_icone_app(void) { return valor[AJ_ICONE_APP]; }
 int ajustes_logo_app(void) { int v = valor[AJ_LOGO_APP]; return v < 0 || v > 1 ? 0 : v; }
 int ajustes_abertura(void) { int v = valor[AJ_ABERTURA]; return v < 0 || v > 2 ? 0 : v; }
+// Automatica segue o "Modo da interface" (layout_modo_mobile): Pop no Mobile,
+// Eco na TV. Devolve AJ_ABERTURA_ANIM_* (ajustes.h), nunca "automatica".
+int ajustes_abertura_animacao(void) {
+  int v = valor[AJ_ABERTURA_ANIM];
+  if (v < 0 || v > 4) v = 0;
+  if (v == 0) return layout_modo_mobile() ? AJ_ABERTURA_ANIM_POP : AJ_ABERTURA_ANIM_ECO;
+  return v == 4 ? AJ_ABERTURA_ANIM_DESLIGADA : v;
+}
+// Sem depender do modo da interface (que pode nao estar definido no arranque).
+int ajustes_abertura_animacao_ligada(void) { return valor[AJ_ABERTURA_ANIM] != 4; }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
 int ajustes_abertura_detalhada(void) { return valor[AJ_TELA_ABERTURA] == 1; }
@@ -6623,7 +6641,7 @@ int ajustes_aplicar_blob(const char *json) {
 static int somenteDesteAparelho(int op) {
   if (ajLegendaPrincipal(op) || ajLegendaSecundaria(op)) return 1;
   if (op >= AJ_FALHA_PROVEDORES && op < AJ_N) return 1;
-  if (op == AJ_ICONE_APP || op == AJ_LOGO_APP || op == AJ_ABERTURA) return 1;
+  if (op == AJ_ICONE_APP || op == AJ_LOGO_APP || op == AJ_ABERTURA || op == AJ_ABERTURA_ANIM) return 1;
   switch (op) {
     // LAYOUT/APARELHO: nao sobem nem que o blob tenha a chave.
     // A regra que separa: se o valor descreve ESTA TV (RAM, painel, rede,
@@ -6816,7 +6834,7 @@ static int soNaTv(int op) {
   switch (op) {
     case AJ_LIVETV_FONTES:   // como as outras de Live TV: desta TV, nao do perfil
     case AJ_LT_PAIS: case AJ_LM_PAIS:   // como o pais da grade: desta TV
-    case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA:
+    case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
     case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS:
     case AJ_MEDIDOR: case AJ_ENVIO_AUTO: case AJ_AVANCADAS: case AJ_ITENS_FILEIRA:
@@ -7992,7 +8010,9 @@ static const char *textoLeitura(int op) {
       snprintf(buf, sizeof buf, i18n("%s · nova: %s"), AJ_VERSAO, atualizacao_nova());
       return buf;
     }
-    return AJ_VERSAO;
+    // O nome do produto (fork Nuvio Legacy+) antes do numero; nome, nao traduz.
+    snprintf(buf, sizeof buf, "Nuvio Legacy+ %s", AJ_VERSAO);
+    return buf;
   }
   if (op == AJ_PERFIL_ATIVO) {
     static char bufp[80];
@@ -8548,6 +8568,7 @@ static const char *ajudaOpcaoBase(int op) {
       if (ajustes_fonte_prioridade() == 3) return "Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.";
       return "Equilíbrio: HDR e Dolby Vision ganham de SDR na mesma resolução ou numa abaixo, e uma fonte que a sua conexão claramente não sustenta desce. Qualidade máxima: a maior resolução permitida, depois Dolby Vision, HDR10+, HDR10 e SDR, sem rebaixar por velocidade. Começar rápido: prefere fontes em cache e arquivos menores, que abrem mais depressa. Sempre rebaixa uma fonte que a conexão medida não sustenta.";
     case AJ_LOGO_APP: return "O símbolo que o Nuvio mostra na abertura e nas telas de entrada. Novo é o play em degradê; Clássico é a TV retrô de sempre. Vale só nesta TV.";
+    case AJ_ABERTURA_ANIM: return "Como o Nuvio Legacy+ abre. Automática usa Eco no modo TV e Pop no modo Mobile. Eco: o eco do símbolo desliza e o nome sobe; Zoom: o logo inteiro se aproxima; Pop: o logo salta e a pílula LEGACY+ aparece. No Eco e no Zoom, a linha embaixo segue o carregamento de verdade. Desligada: a abertura clássica, com o Logo do app e a Abertura do app. Vale só nesta TV.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
     case AJ_FONTE_ORDEM_ADDON: return "Por qualidade: as fontes vêm agrupadas por resolução, da maior para a menor, e do maior arquivo para o menor. Do addon: cada addon na ordem em que você o instalou, e as fontes de cada um na ordem em que ele mandou — para quem já ordena no AIOStreams. A escolha automática não muda.";
@@ -8897,7 +8918,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LIMPAR_CACHE: return "Remove arquivos temporários. Mantém perfis, contas, progresso e addons.";
     case AJ_ESPACO: return "Uso atual de memória pelo cache de imagens, não espaço ocupado no armazenamento da TV.";
     case AJ_TEX_MB: return "Quanta memória o cache de imagens pode usar. Automático escolhe pela RAM da TV. Um valor acima do que esta TV suporta é reduzido ao máximo dela — o painel ao lado mostra o teto em vigor.";
-    case AJ_VERSAO_I: return "Versão do aplicativo. Esta informação não pode ser alterada.";
+    case AJ_VERSAO_I: return "Nuvio Legacy+, baseado no Nuvio Native Legacy de iqui27, com o fork de Namer03. Versão do aplicativo; esta informação não pode ser alterada.";
     case AJ_ATUALIZAR:
       return novaNoCanal(0)
         ? "Abre o cartão da versão nova, com o que mudou e o botão de instalar."
@@ -11808,7 +11829,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_COR_LOGO: case AJ_FONTE_UI: case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_FOCO_ACENTO:
     case AJ_RELOGIO: case AJ_RELOGIO_POS: case AJ_SAIDA_PLAYER: case AJ_RELOGIO_12H:
     case AJ_TAMANHO_UI: case AJ_ESCALA_TEXTO: case AJ_DET_ESPACO: case AJ_TAMANHO_AJUSTES: case AJ_LAYOUT_AJUSTES: case AJ_INTERFACE_MODO: case AJ_TECLADO_ANDROID: case AJ_FUNDO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO: case AJ_VIDRO_QUALIDADE:
-    case AJ_AVANCADAS: case AJ_LOGO_APP: case AJ_ABERTURA:
+    case AJ_AVANCADAS: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_ESMAECER: case AJ_BRILHO_PLAYER: case AJ_HDR_UI: case AJ_MANTER_VIDEO:
     case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA:
       return AJPV_INTERFACE;
@@ -12434,7 +12455,7 @@ static int lsFicaNaTv(int op) {
     case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE:
     case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO:
     case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: case AJ_EXT_AUDIO_BUFOR:
-    case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA:
+    case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_LEG1_ATRASO: case AJ_LEG2_ATRASO:   // o atraso e do titulo que tocava
       return 1;
     default:

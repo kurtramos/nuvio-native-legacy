@@ -706,6 +706,12 @@ int   ajustes_icone_app(void);
 int   ajustes_logo_app(void);
 // 0 = Padrao, 1 = So esmaece, 2 = Direto. Local to this TV.
 int   ajustes_abertura(void);
+// Animacao de abertura do Nuvio Legacy+ (Aparencia > "Animação de abertura"),
+// ja resolvida: a Automatica vira Eco (modo TV) ou Pop (modo Mobile).
+enum { AJ_ABERTURA_ANIM_DESLIGADA = 0, AJ_ABERTURA_ANIM_ECO = 1, AJ_ABERTURA_ANIM_ZOOM = 2,
+       AJ_ABERTURA_ANIM_POP = 3 };
+int   ajustes_abertura_animacao(void);
+int   ajustes_abertura_animacao_ligada(void);   // 0 = Desligada (a abertura classica)
 // Sair do player no meio vai para a HOME, minimizando o titulo na ilha (o
 // relogio ligado e Ao sair do player = home). 0 = a pagina do titulo, como antes.
 int   ajustes_saida_player_home(void);

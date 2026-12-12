@@ -973,6 +973,25 @@ static EM_BOOL cicloWgt(int tipo, const EmscriptenVisibilityChangeEvent *e, void
 }
 #endif
 
+
+// PROGRESSO REAL DO ARRANQUE para a abertura do Nuvio Legacy+ (abertura.h): 4
+// etapas, em ordem. 1) o app de pe (ja estamos desenhando quadros); 2) a conta:
+// os addons, colecoes e ordem do perfil ja chegaram (sync_home_fontes_prontas),
+// ou nao ha sessao de usuario para esperar; 3) a home tem fileiras; 4) as artes
+// do primeiro quadro chegaram (nada em voo no cache de texturas). Fora da home
+// (login, escolha de perfil, detalhe aberto por link) a tela de destino ja e o
+// que importa: so as artes contam.
+static int aberturaEtapas(int pend) {
+  const char *tela = app_tela_nome();
+  int feitas = 1;
+  if (strcmp(tela, "home") != 0) return pend <= 0 ? 4 : 3;
+  if (!sessao_logada() || sync_home_fontes_prontas()) feitas++;
+  else return feitas;
+  if (home_tem_fileiras()) feitas++;
+  else return feitas;
+  if (pend <= 0) feitas++;
+  return feitas;
+}
 int main(int argc, char **argv) {
   // Antes de qualquer fio: nenhum arquivo core.<pid> do tamanho do processo
   // na pasta do app (LG C1, ~400 MB por queda). Ver coreguarda.h.
@@ -1287,7 +1306,7 @@ int main(int argc, char **argv) {
   if (pedeW > (int)NV_TELA_W || pedeW < (int)NV_TELA_W)
     android_pedir_superficie(pedeW, pedeH);
 #endif
-  const char *windowTitle = "Nuvio";
+  const char *windowTitle = "Nuvio Legacy+";
 #ifdef NV_LINUX_DESKTOP
   windowTitle = "Nuvio - Linux UI preview";
 #endif
@@ -2103,6 +2122,7 @@ int main(int argc, char **argv) {
       // UMA vez por sessao: um controle de TV repete a tecla sozinho e um log
       // por evento afogaria o resto.
       if (e.type == SDL_KEYDOWN) abertura_tecla();   // a pessoa quer entrar: a marca sai
+      if (e.type == SDL_FINGERDOWN) abertura_tecla();  // idem no toque (celular, tablet)
       if (e.type == SDL_KEYDOWN) {
         static unsigned char visto[512];
         SDL_Scancode sc = e.key.keysym.scancode;
@@ -2375,6 +2395,7 @@ int main(int argc, char **argv) {
       int pend = 0;
       tex_estatisticas(NULL, &pend, NULL, NULL, NULL);
       abertura_fundo_fica(app_no_login());
+      abertura_progresso(aberturaEtapas(pend), 4);
       abertura_desenhar(agora, dt, pend);
     }
     esmaecer_desenhar(agora);   // o veu da protecao de OLED, UMA passada no fim do quadro
