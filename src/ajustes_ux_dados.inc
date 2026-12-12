@@ -209,6 +209,7 @@ static const char *uxSinonimos(int op) {
     case AJ_DESCANSO_FONTE: return "descanso vitrine titulos lista continuar catalogo filmes series";
     case AJ_DESCANSO_PAUSA: return "descanso screensaver pausa pausado vitrine relogio escurecer estilo";
     case AJ_LEGASYNC_AGORA: return "sincronizar agora sync legasync conta drive atualizar enviar receber listas";
+    case AJ_LEGASYNC_DRIVE: return "conta google drive youtube legacytube legacymusic playlists inscricoes curtidos login entrar permitir legasync";
     case AJ_LT_PAIS: return "pais regiao country region legacytube youtube em alta trending prateleiras busca feed";
     case AJ_LM_PAIS: return "pais regiao country region legacymusic youtube music musica em alta trending radio busca feed";
     case AJ_PROPORCAO_PADRAO: return "proporcao padrao aspecto aspect ratio zoom original recortar esticar preencher cinema tarja barras pretas formato tela tamanho imagem player";

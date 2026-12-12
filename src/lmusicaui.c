@@ -25,6 +25,11 @@
 // linha, 232 no cartao), so o que esta na area e desenhado, listas de no
 // maximo 40.
 //
+// CONTA DO YOUTUBE (ytconta.h, a Conta Google dos Ajustes): a Biblioteca
+// ganha "Musicas curtidas" (os curtidos da categoria Musica) e "Suas
+// playlists" (OK carrega a playlist e ela vira a fila). Sem a conta, a secao
+// das playlists so diz onde entrar.
+//
 // TECLAS: como o resto do app. CIMA/BAIXO entre o topo, as secoes e a mini
 // barra; ESQUERDA na borda abre a barra lateral; OK toca (a fila e a secao a
 // partir da escolhida); SEGURAR OK ou MENU abre as opcoes da musica; VOLTAR
@@ -34,6 +39,9 @@
 #include "lmusica.h"
 #include "lmletra.h"
 #include "legacytube.h"
+#include "legadrive.h"
+#include "ilha.h"
+#include "ytconta.h"
 #include "ltbib.h"
 #include "ajustes.h"
 #include "anim.h"
@@ -80,6 +88,7 @@ enum { AC_TOCAR, AC_A_SEGUIR, AC_RADIO, AC_SALVAR, AC_TIRAR_HIST, AC_N };
 
 typedef struct {
   int tipo, n, carregando, f, mix;   // mix = cartao inicia o radio da musica
+  int lista;                         // cartoes de playlist da conta (listaRefs); OK toca a playlist
   char titulo[96], sub[200], vazio[200];
   LtItem itens[LT_MAX_ITENS];
   float rolX;
@@ -97,6 +106,9 @@ static int menuAberto, menuFoco, menuN, menuAcoes[AC_N];
 static LtItem menuItem;
 static LtItem aSeguir[LM_FILA_MAX];
 static int nSeguir;
+// As playlists da conta na Biblioteca (a secao com `lista`) e a que espera a
+// rede para tocar.
+static char listaRefs[LT_MAX_ITENS][48], listaTocar[48];
 static float npRolFila;
 // A luz da capa no Tocando agora.
 static GLuint ambiente;
@@ -205,7 +217,7 @@ static const LtbEntrada *ultimaTocada(void) {
 
 static void secaoInicio(Secao *s, int tipo, const char *titulo) {
   memset(s->sub, 0, sizeof s->sub); s->vazio[0] = 0;
-  s->tipo = tipo; s->n = 0; s->carregando = 0; s->mix = 0;
+  s->tipo = tipo; s->n = 0; s->carregando = 0; s->mix = 0; s->lista = 0;
   if (strcmp(s->titulo, titulo)) { s->f = 0; s->rolX = 0.0f; snprintf(s->titulo, sizeof s->titulo, "%s", titulo); }
 }
 static void secaoFim(Secao *s) { if (s->f >= s->n) s->f = s->n ? s->n - 1 : 0; }
@@ -219,6 +231,49 @@ static void doSlot(Secao *s, int slot, int de, int max) {
 }
 static void daBib(Secao *s, const LtbEntrada *v, int n, int max) {
   for (int i = 0; i < n && s->n < max; i++) if (v[i].modo == LT_MUSICA) s->itens[s->n++] = v[i].it;
+}
+
+// A CONTA DO YOUTUBE na Biblioteca. Devolve o proximo indice de secao.
+static int montarDaConta(int k) {
+  static YtcLista listas[LT_MAX_ITENS];
+  Secao *s;
+  int est;
+  if (k + 2 > MAX_SEC) return k;
+  if (!ytconta_ligada()) {
+    // Discreto: o titulo da secao e uma linha (sem foco) dizendo onde entrar.
+    s = &secs[k];
+    secaoInicio(s, S_LINHAS, i18n("Suas playlists"));
+    snprintf(s->vazio, sizeof s->vazio, "%s",
+             legadrive_so_drive() ? i18n("Permita o YouTube na Conta Google, em Ajustes, para ver suas playlists")
+                                  : i18n("Entre com sua conta Google em Ajustes para ver suas playlists"));
+    secaoFim(s);
+    return k + 1;
+  }
+  est = ytconta_estado();
+  s = &secs[k];
+  secaoInicio(s, S_LINHAS, i18n("Músicas curtidas"));
+  s->n = ytconta_curtidos(s->itens, LT_MAX_ITENS, 1);
+  s->carregando = !s->n && est == YTC_CARREGANDO;
+  if (!s->n && !s->carregando) snprintf(s->vazio, sizeof s->vazio, "%s", i18n("Nenhuma música curtida no YouTube ainda."));
+  secaoFim(s); k++;
+  s = &secs[k];
+  secaoInicio(s, S_CARTOES, i18n("Suas playlists"));
+  s->lista = 1;
+  { int nl = ytconta_listas(listas, LT_MAX_ITENS);
+    for (int i = 0; i < nl && s->n < LT_MAX_ITENS; i++) {
+      LtItem *it = &s->itens[s->n];
+      if (listas[i].n <= 0) continue;   // vazia nao toca
+      memset(it, 0, sizeof *it);
+      snprintf(it->titulo, sizeof it->titulo, "%s", listas[i].titulo);
+      snprintf(it->canal, sizeof it->canal, listas[i].n == 1 ? i18n("%d música") : i18n("%d músicas"), listas[i].n);
+      snprintf(it->capa, sizeof it->capa, "%s", listas[i].capa);
+      snprintf(listaRefs[s->n], sizeof listaRefs[0], "%s", listas[i].id);
+      s->n++;
+    } }
+  s->carregando = !s->n && est == YTC_CARREGANDO;
+  if (!s->n && !s->carregando) snprintf(s->vazio, sizeof s->vazio, "%s", i18n("Nenhuma playlist na sua conta do YouTube."));
+  secaoFim(s);
+  return k + 1;
 }
 
 static void montar(void) {
@@ -290,6 +345,7 @@ static void montar(void) {
     daBib(&secs[k], b->hist, b->nHist, LT_MAX_ITENS);
     if (!secs[k].n) snprintf(secs[k].vazio, sizeof secs[k].vazio, "%s", i18n("Nada tocado ainda."));
     secaoFim(&secs[k]); k++;
+    k = montarDaConta(k);
   }
   for (int i = k; i < MAX_SEC; i++) secs[i].titulo[0] = 0;
   nSecs = k;
@@ -304,6 +360,7 @@ static void pedirPicks(void) {
 static void irAba(int a) {
   if (a == aba) return;
   aba = a; fSec = 0; rolY = 0.0f; proximaCopia = 0;
+  if (a == ABA_BIB) ytconta_garantir(0);
   if (a == ABA_ALTA || a == ABA_INICIO) garantirKiosk(SDL_GetTicks(), 0);
   if (a == ABA_INICIO) pedirPicks();
 }
@@ -315,8 +372,10 @@ void lmusicaui_abrir(void) {
   for (int i = 0; i < MAX_SEC; i++) { secs[i].f = 0; secs[i].rolX = 0.0f; secs[i].titulo[0] = 0; }
   ctxhold_cancelar(&hold);
   focoInicial = 1;
+  listaTocar[0] = 0;
   garantirKiosk(SDL_GetTicks(), 0);
   pedirPicks();
+  ytconta_garantir(0);   // a conta do YouTube (se ligada): no maximo a cada 30 min
 }
 int lmusicaui_quer_sair(void) { int s = sair; sair = 0; return s; }   // como a Agenda: lido, consumido
 int lmusicaui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
@@ -329,7 +388,7 @@ static void abrirBusca(void) {
   digitando = 1;
 }
 
-static int temMusica(const Secao *s) { return s && s->tipo != S_HUMORES && s->n > 0; }
+static int temMusica(const Secao *s) { return s && s->tipo != S_HUMORES && !s->lista && s->n > 0; }
 static Secao *secFocada(void) { return zona == Z_CONT && fSec >= 0 && fSec < nSecs ? &secs[fSec] : NULL; }
 static const LtItem *itemFocado(void) {
   Secao *s = secFocada();
@@ -349,6 +408,14 @@ static void escolher(void) {
     return;
   }
   if (!legacytube_disponivel()) return;
+  if (s->lista) {
+    // A playlist da conta: pede os itens; quando chegam, viram a fila (atualizar).
+    if (s->f < s->n && listaRefs[s->f][0]) {
+      snprintf(listaTocar, sizeof listaTocar, "%s", listaRefs[s->f]);
+      ytconta_abrir_lista(listaTocar);
+    }
+    return;
+  }
   if (s->mix) lmus_radio(&s->itens[s->f]);
   else lmus_tocar_lista(s->itens, s->n, s->f);
 }
@@ -724,6 +791,20 @@ void lmusicaui_atualizar(float dt, Uint32 agora) {
     }
   }
   if (ctxhold_passo(&hold, agora, 1)) { if (abrirMenu(itemFocado())) ctxhold_cancelar(&hold); }
+  // A playlist escolhida chegou: vira a fila, do comeco.
+  if (listaTocar[0]) {
+    int e = ytconta_lista_estado(listaTocar);
+    if (e == YTC_PRONTO) {
+      static LtItem v[LM_FILA_MAX];
+      int n = ytconta_lista_itens(listaTocar, v, LM_FILA_MAX);
+      listaTocar[0] = 0;
+      if (n > 0) lmus_tocar_lista(v, n, 0);
+      else ilha_avisar("ytconta-lista", ILHA_INFO, "aj_list-music", i18n("Nada por aqui ainda"), 3000u, 0);
+    } else if (e != YTC_CARREGANDO) {
+      listaTocar[0] = 0;
+      ilha_avisar("ytconta-lista", ILHA_ERRO, "aj_list-music", i18n("Não deu para carregar a playlist."), 3500u, 0);
+    }
+  }
   if (!proximaCopia || agora >= proximaCopia) {
     montar();
     if (zona == Z_CONT && (!nSecs || !secs[fSec].n)) { int p = proximaSecao(-1, 1); if (p >= 0) entrarSecao(p, 0, 1); else irTopo(); }
@@ -848,7 +929,7 @@ static void linhaMusica(GfxRect r, const LtItem *it, int rank, int foco) {
     txt_desenhar_alpha(td, r.x + r.w - 20.0f - (float)td.w, yc - td.h * 0.5f, 0.5f);
 }
 
-static void cartaoMusica(float x, float y, const LtItem *it, int mix, int foco) {
+static void cartaoMusica(float x, float y, const LtItem *it, int mix, int foco, int carregando) {
   float f = foco ? fAnim : 0.0f, esc = 1.0f + NV_FOCO_ESCALA_P * 0.5f * f, w = CARD_W * esc;
   GfxRect r = { x + (CARD_W - w) * 0.5f, y + (CARD_W - w) * 0.5f - NV_FOCO_LIFT * f, w, w };
   char art[100], t[200];
@@ -862,7 +943,7 @@ static void cartaoMusica(float x, float y, const LtItem *it, int mix, int foco) 
     gfx_cor(s, 0.5f, 0.0f, 0.0f, 0.0f, 0.55f);
     gfx_icone((GfxRect){ s.x + 9.0f, s.y + 9.0f, 22.0f, 22.0f }, "aj_radio", 1, 1, 1, 0.95f);
   }
-  if (lmus_abrindo_id(it->id)) {
+  if (carregando || (it->id[0] && lmus_abrindo_id(it->id))) {
     TxtLinha tb = txt_linha(TXT_ILHA_ITEM, i18n("Abrindo…"), 255, 255, 255, 255);
     gfx_cor(r, 16.0f * esc / r.h, 0, 0, 0, 0.55f);
     txt_desenhar(tb, r.x + (r.w - tb.w) * 0.5f, r.y + (r.h - tb.h) * 0.5f);
@@ -926,7 +1007,8 @@ static void desenharSecoes(void) {
       for (int k = 0; k < s->n; k++) {
         float x = X + (float)k * (CARD_W + CARD_GAP) - s->rolX;
         if (x + CARD_W < X - 40.0f || x > X + W + 40.0f) continue;
-        cartaoMusica(x, yb, &s->itens[k], s->mix, focoSec && s->f == k);
+        cartaoMusica(x, yb, &s->itens[k], s->mix, focoSec && s->f == k,
+                     s->lista && listaTocar[0] && !strcmp(listaTocar, listaRefs[k]));
       }
       continue;
     }

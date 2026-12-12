@@ -19,7 +19,10 @@
 // inscricoes, Assistir depois e os kiosks do YouTube (Musica em alta, Jogos,
 // Podcasts, Filmes e series). "Ao vivo" (o kiosk padrao do NewPipe 0.27.1)
 // mora na aba Ao vivo. BIBLIOTECA: Historico, Assistir depois e os Canais
-// inscritos. As outras abas, o canal e a busca sao uma GRADE.
+// inscritos e, com a Conta Google dos Ajustes ligada ao YouTube (ytconta.h),
+// "Suas playlists" (OK abre a GRADE da playlist; a primeira e a dos curtidos)
+// e "Videos que voce curtiu"; sem ela, uma linha discreta diz onde entrar.
+// As outras abas, o canal, a playlist e a busca sao uma GRADE.
 //
 // PAGINA DO VIDEO (so LegacyTube): OK num cartao abre a pagina E comeca a
 // tocar; o player abre por cima e, quando fecha, a pessoa esta na pagina: a
@@ -58,6 +61,8 @@
 #include "tex_cache.h"
 #include "text.h"
 #include "velocidade.h"
+#include "legadrive.h"
+#include "ytconta.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,19 +87,22 @@
 #define LISTA_LH    112.0f
 #define CONTA_MS    8000u    // contagem da reproducao automatica
 #define TINTA_FOCO  0x12, 0x13, 0x16   // #121316 da capsula de foco A27
+#define GRADE_MAX   YTC_ITENS  // a grade de uma playlist da conta (as outras ate LT_MAX_ITENS)
+#define CURTIDOS_REF "*curtidos"   // a "playlist" dos curtidos (ytconta.h)
 
-enum { ABA_INICIO, ABA_INSCRICOES, ABA_AO_VIVO, ABA_BIBLIOTECA, ABA_HISTORICO, ABA_DEPOIS, ABA_CANAL };
+enum { ABA_INICIO, ABA_INSCRICOES, ABA_AO_VIVO, ABA_BIBLIOTECA, ABA_HISTORICO, ABA_DEPOIS, ABA_CANAL, ABA_LISTA };
 enum { AC_TOCAR, AC_INICIO, AC_DEPOIS, AC_INSCREVER, AC_CANAL, AC_TIRAR_HIST, AC_N };
 enum { Z_TOPO, Z_CONTEUDO };
-enum { SEC_CARTOES, SEC_HEROI, SEC_CANAIS };
+enum { SEC_CARTOES, SEC_HEROI, SEC_CANAIS, SEC_LISTAS };   // SEC_LISTAS: playlists da conta (OK abre)
 // Pagina do video: as fileiras de foco e as acoes.
 enum { PZ_ACOES, PZ_CHIPS, PZ_LISTA };
 enum { AP_TOCAR, AP_INSCREVER, AP_DEPOIS, AP_CANAL, AP_N };
 enum { CH_QUALIDADE, CH_LEGENDAS, CH_VELOCIDADE, CH_AUTO, CH_N };
 
 static int modo, sair, pediuRelogio, digitando;
-static int aba, abaAntesCanal, cursorTopo, zona;
+static int aba, abaAntesCanal, abaAntesLista, cursorTopo, zona;
 static char consulta[200], canalNome[100], canalUrl[160], canalAvatar[300], abrindoId[24];
+static char listaRef[48], listaNome[150];   // a playlist da conta aberta (ABA_LISTA)
 static Uint32 proximaCopia;
 static unsigned feedSubs;               // impressao das inscricoes do ultimo feed pedido
 static Uint32 feedQuando, kioskPedido[LT_KIOSKS];
@@ -107,6 +115,7 @@ typedef struct {
   int tipo, kiosk;                      // SEC_*; kiosk = LT_K_* ou -1
   LtItem itens[SEC_MAX];
   float prog[SEC_MAX];
+  char ref[SEC_MAX][48];                // SEC_LISTAS: o id da playlist de cada cartao
   int n, col, carregando;
   float rolX;
 } Secao;
@@ -115,8 +124,8 @@ static int nSecs, fSec;
 static float rolY, alvoY;
 
 // GRADE (as outras abas, o canal e a busca).
-static LtItem grade[LT_MAX_ITENS];
-static float gradeProg[LT_MAX_ITENS];
+static LtItem grade[GRADE_MAX];
+static float gradeProg[GRADE_MAX];
 static int nGrade, fIdx;
 
 // Menu do item.
@@ -156,6 +165,7 @@ static const char *nomeAba(int a) {
     case ABA_BIBLIOTECA: return i18n("Biblioteca");
     case ABA_HISTORICO: return i18n("Histórico");
     case ABA_DEPOIS: return modo == LT_MUSICA ? i18n("Salvas") : i18n("Assistir depois");
+    case ABA_LISTA: return listaNome;
     default: return canalNome;
   }
 }
@@ -198,13 +208,15 @@ static void irAba(int a) {
   fIdx = 0; rolY = alvoY = 0.0f; proximaCopia = 0; fSec = 0;
   if (a == ABA_INSCRICOES) garantirFeed(SDL_GetTicks(), 0);
   if (a == ABA_AO_VIVO) garantirKiosk(LT_K_AO_VIVO, SDL_GetTicks(), 0);
+  if (a == ABA_BIBLIOTECA) ytconta_garantir(0);
 }
 
 void legacytubeui_abrir(int m) {
   Uint32 agora = SDL_GetTicks();
   modo = m == LT_MUSICA ? LT_MUSICA : LT_VIDEOS;
   sair = pediuRelogio = digitando = 0;
-  aba = abaAntesCanal = ABA_INICIO; cursorTopo = 0;
+  aba = abaAntesCanal = abaAntesLista = ABA_INICIO; cursorTopo = 0;
+  listaRef[0] = listaNome[0] = 0;
   zona = Z_TOPO; fSec = 0; fIdx = 0; rolY = alvoY = 0.0f;
   for (int i = 0; i < MAX_SEC; i++) { secs[i].col = 0; secs[i].rolX = 0.0f; secs[i].titulo[0] = 0; }
   consulta[0] = canalNome[0] = canalUrl[0] = canalAvatar[0] = abrindoId[0] = 0; proximaCopia = 0;
@@ -216,6 +228,7 @@ void legacytubeui_abrir(int m) {
   // As outras fileiras pedem quando chegam perto da vista (montarPrateleiras).
   garantirKiosk(LT_K_MUSICA, agora, 0);
   if (modo == LT_VIDEOS && legacytube_bib()->nSubs) garantirFeed(agora, 0);
+  ytconta_garantir(0);   // a conta do YouTube (se ligada): no maximo a cada 30 min
 }
 int legacytubeui_quer_sair(void) { int s = sair; sair = 0; return s; }   // como a Agenda: lido, consumido
 int legacytubeui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
@@ -234,6 +247,19 @@ static void abrirBusca(void) {
 static void voltarDoCanal(void) {
   aba = abaAntesCanal; zona = Z_CONTEUDO; fIdx = 0; rolY = alvoY = 0.0f; proximaCopia = 0;
 }
+// A playlist e o canal empilham sobre a aba (o canal pode abrir de dentro da
+// playlist): VOLTAR desce um de cada vez.
+static int abaEmpilhada(void) { return aba == ABA_CANAL || aba == ABA_LISTA; }
+static void voltarDaPilha(void) {
+  if (aba == ABA_CANAL) voltarDoCanal();
+  else { aba = abaAntesLista; zona = Z_CONTEUDO; fIdx = 0; rolY = alvoY = 0.0f; proximaCopia = 0; }
+}
+// A aba da barra que fica acesa por baixo do canal/playlist.
+static int abaDeBaixo(void) {
+  if (aba == ABA_CANAL) return abaAntesCanal == ABA_LISTA ? abaAntesLista : abaAntesCanal;
+  if (aba == ABA_LISTA) return abaAntesLista;
+  return aba;
+}
 
 static void abrirCanalDe(const char *url, const char *nome, const char *avatar) {
   if (!url || !url[0]) return;
@@ -246,6 +272,16 @@ static void abrirCanalDe(const char *url, const char *nome, const char *avatar) 
   legacytube_canal(canalUrl);
 }
 static void abrirCanal(const LtItem *it) { if (it) abrirCanalDe(it->canalUrl, it->canal, it->avatar); }
+
+static void abrirLista(const char *ref, const char *nome) {
+  if (!ref || !ref[0]) return;
+  if (!abaEmpilhada()) abaAntesLista = aba;
+  snprintf(listaRef, sizeof listaRef, "%s", ref);
+  snprintf(listaNome, sizeof listaNome, "%s", nome ? nome : "");
+  pag.aberta = 0; pag.contaFim = 0;
+  aba = ABA_LISTA; zona = Z_CONTEUDO; fIdx = 0; rolY = alvoY = 0.0f; proximaCopia = 0;
+  ytconta_abrir_lista(ref);
+}
 
 // --- o item em foco -------------------------------------------------------------
 static LtItem *itemFocado(void) {
@@ -345,8 +381,13 @@ static const char *iconeAcao(int ac) {
 }
 
 static void alternarInscricao(const LtItem *it) {
-  ltbib_sub_alternar(legacytube_bib(), it->canalUrl, it->canal, it->avatar);
+  int antes = ltbib_sub_tem(legacytube_bib(), it->canalUrl);
+  int inscrito = ltbib_sub_alternar(legacytube_bib(), it->canalUrl, it->canal, it->avatar);
   legacytube_bib_gravar(); proximaCopia = 0;
+  // Com a conta do YouTube ligada, a inscricao vai para la tambem (em fundo;
+  // erro volta como aviso e a biblioteca acerta com a conta). Lista cheia nao
+  // mudou nada: nada vai para a conta.
+  if (inscrito != antes) ytconta_inscricao(it->canalUrl, it->canal, it->avatar, inscrito);
   if (modo == LT_VIDEOS) garantirFeed(SDL_GetTicks(), 0);
 }
 
@@ -428,6 +469,8 @@ static void okConteudo(void) {
       else { ltbib_depois_alternar(b, modo, &s->itens[0], (long long)time(NULL)); legacytube_bib_gravar(); proximaCopia = 0; }
     } else if (s->tipo == SEC_CANAIS) {
       if (s->col >= 0 && s->col < s->n) abrirCanalDe(s->itens[s->col].canalUrl, s->itens[s->col].canal, s->itens[s->col].avatar);
+    } else if (s->tipo == SEC_LISTAS) {
+      if (s->col >= 0 && s->col < s->n) abrirLista(s->ref[s->col], s->itens[s->col].titulo);
     } else tocarItem(itemFocado(), 0);
     return;
   }
@@ -464,7 +507,7 @@ static void eventoConteudo(SDL_Keycode k) {
         break;
       case SDLK_LEFT:
         if (fIdx % c > 0) fIdx--;
-        else if (aba == ABA_CANAL) voltarDoCanal();
+        else if (abaEmpilhada()) voltarDaPilha();
         else sair = 1;
         break;
       case SDLK_RIGHT: if (fIdx % c < c - 1 && fIdx + 1 < nGrade) fIdx++; break;
@@ -588,7 +631,7 @@ void legacytubeui_evento(const SDL_Event *e) {
   if (pag.aberta) { eventoPagina(&e->key); return; }
   switch (e->key.keysym.sym) {
     case SDLK_AC_BACK: case SDLK_ESCAPE: case SDLK_BACKSPACE:
-      if (aba == ABA_CANAL) voltarDoCanal();
+      if (abaEmpilhada()) voltarDaPilha();
       else if (aba == ABA_INICIO && consulta[0]) {   // sai da busca: as prateleiras de novo
         consulta[0] = 0; irParaTopo(); cursorTopo = nAbas; proximaCopia = 0;
       } else sair = 1;
@@ -611,7 +654,7 @@ void legacytubeui_evento(const SDL_Event *e) {
       if (cursorTopo < nAbas) irAba(v[cursorTopo]);
       break;
     case SDLK_LEFT:
-      if (aba == ABA_CANAL) voltarDoCanal();
+      if (abaEmpilhada()) voltarDaPilha();
       else if (cursorTopo > 0) { cursorTopo--; irAba(v[cursorTopo]); }
       else sair = 1;
       break;
@@ -619,6 +662,7 @@ void legacytubeui_evento(const SDL_Event *e) {
       if (cursorTopo >= nAbas) { if (aba != ABA_INICIO) irAba(ABA_INICIO); abrirBusca(); }
       else if (v[cursorTopo] == ABA_INSCRICOES) garantirFeed(SDL_GetTicks(), 1);   // OK na aba: atualiza
       else if (v[cursorTopo] == ABA_AO_VIVO) garantirKiosk(LT_K_AO_VIVO, SDL_GetTicks(), 1);
+      else if (v[cursorTopo] == ABA_BIBLIOTECA && aba == ABA_BIBLIOTECA) ytconta_garantir(1);   // OK na aba: atualiza a conta
       else if (v[cursorTopo] == ABA_INICIO && aba == ABA_INICIO) {
         Uint32 agora = SDL_GetTicks();
         if (consulta[0]) { consulta[0] = 0; proximaCopia = 0; }
@@ -670,6 +714,7 @@ static void secaoAcrescentar(const Secao *nova) {
   s->tipo = nova->tipo; s->kiosk = nova->kiosk;
   memcpy(s->itens, nova->itens, sizeof(LtItem) * (size_t)nova->n);
   memcpy(s->prog, nova->prog, sizeof(float) * (size_t)nova->n);
+  if (nova->tipo == SEC_LISTAS) memcpy(s->ref, nova->ref, sizeof s->ref[0] * (size_t)nova->n);
   s->n = nova->n; s->carregando = nova->carregando;
   if (s->tipo == SEC_HEROI) { if (s->col > 1) s->col = 1; }
   else if (s->col >= s->n) s->col = s->n ? s->n - 1 : 0;
@@ -708,6 +753,56 @@ static void montarDestaque(Secao *t) {
   t->carregando = !t->n && carregando;
 }
 
+// A CONTA DO YOUTUBE na Biblioteca (ytconta.h): "Suas playlists" (a primeira
+// e a dos curtidos, que abre a lista inteira) e "Videos que voce curtiu".
+static void montarDaConta(Secao *t) {
+  static YtcLista listas[SEC_MAX];
+  int est, nl, nc;
+  if (!ytconta_ligada()) return;
+  est = ytconta_estado();
+  nc = ytconta_n_curtidos(0);
+  secaoNova(t, SEC_LISTAS, i18n("Suas playlists"));
+  memset(t->prog, 0, sizeof t->prog);
+  if (nc > 0) {
+    LtItem *it = &t->itens[t->n];
+    LtItem primeiro;
+    memset(it, 0, sizeof *it);
+    snprintf(it->titulo, sizeof it->titulo, "%s", i18n("Vídeos que você curtiu"));
+    snprintf(it->canal, sizeof it->canal, nc == 1 ? i18n("%d vídeo") : i18n("%d vídeos"), nc);
+    if (ytconta_curtidos(&primeiro, 1, 0) == 1) snprintf(it->capa, sizeof it->capa, "%s", primeiro.capa);
+    snprintf(t->ref[t->n], sizeof t->ref[0], "%s", CURTIDOS_REF);
+    t->n++;
+  }
+  nl = ytconta_listas(listas, SEC_MAX - t->n);
+  for (int i = 0; i < nl && t->n < SEC_MAX; i++) {
+    LtItem *it = &t->itens[t->n];
+    memset(it, 0, sizeof *it);
+    snprintf(it->titulo, sizeof it->titulo, "%s", listas[i].titulo);
+    snprintf(it->canal, sizeof it->canal, listas[i].n == 1 ? i18n("%d vídeo") : i18n("%d vídeos"), listas[i].n);
+    snprintf(it->capa, sizeof it->capa, "%s", listas[i].capa);
+    snprintf(t->ref[t->n], sizeof t->ref[0], "%s", listas[i].id);
+    t->n++;
+  }
+  t->carregando = !t->n && est == YTC_CARREGANDO;
+  secaoAcrescentar(t);
+  secaoNova(t, SEC_CARTOES, i18n("Vídeos que você curtiu"));
+  t->n = ytconta_curtidos(t->itens, SEC_MAX, 0);
+  memset(t->prog, 0, sizeof t->prog);
+  for (int i = 0; i < t->n; i++) {
+    const LtbEntrada *h = ltbib_hist_achar(legacytube_bib(), t->itens[i].id);
+    if (h && h->dur > 0) t->prog[i] = (float)(h->pos / h->dur);
+  }
+  t->carregando = !t->n && est == YTC_CARREGANDO;
+  secaoAcrescentar(t);
+}
+
+// A linha discreta da Biblioteca sem a conta do YouTube ("" = nenhuma).
+static const char *dicaConta(void) {
+  if (aba != ABA_BIBLIOTECA || modo != LT_VIDEOS || ytconta_ligada()) return "";
+  if (legadrive_so_drive()) return i18n("Permita o YouTube na Conta Google, em Ajustes, para ver suas playlists");
+  return i18n("Entre com sua conta Google em Ajustes para ver suas playlists");
+}
+
 static void montarPrateleiras(Uint32 agora) {
   static Secao tmp;
   LtBib *b = legacytube_bib();
@@ -727,6 +822,7 @@ static void montarPrateleiras(Uint32 agora) {
       snprintf(it->avatar, sizeof it->avatar, "%s", b->subs[i].avatar);
     }
     secaoAcrescentar(&tmp);
+    if (modo == LT_VIDEOS) montarDaConta(&tmp);
   } else if (modo == LT_VIDEOS) {
     static const int ordem[] = { LT_K_MUSICA, LT_K_GAMES, LT_K_PODCASTS, LT_K_FILMES };
     const char *nomes[LT_KIOSKS];
@@ -779,6 +875,7 @@ static void montarGrade(void) {
   nGrade = 0;
   memset(gradeProg, 0, sizeof gradeProg);
   if (slot >= 0) nGrade = legacytube_itens_slot(slot, grade, LT_MAX_ITENS);
+  else if (aba == ABA_LISTA) nGrade = ytconta_lista_itens(listaRef, grade, GRADE_MAX);   // a playlist da conta
   else {
     const LtbEntrada *v = aba == ABA_HISTORICO ? b->hist : b->depois;
     int n = aba == ABA_HISTORICO ? b->nHist : b->nDepois;
@@ -1078,7 +1175,7 @@ static void desenharTopo(float dt) {
     for (int i = 0; i < n; i++) {
       xs[i] = px; ws[i] = (float)txt_largura(TXT_BODY, nomeAba(v[i])) + 2.0f * pad;
       px += ws[i] + 2.0f;
-      if (v[i] == aba || (aba == ABA_CANAL && v[i] == abaAntesCanal)) sel = i;
+      if (v[i] == abaDeBaixo()) sel = i;
     }
     trilhaW = px - 2.0f + NV_CHROME_INSET - trilhaX; }
   gfx_chrome((GfxRect){ trilhaX, NV_CHROME_TOP, trilhaW, NV_CHROME_H }, 0.5f, 1.0f);
@@ -1223,6 +1320,12 @@ static void desenharPrateleiras(void) {
     gfx_sem_recorte();
     y += h;
   }
+  { const char *d = dicaConta();
+    if (d[0] && y + 8.0f >= topoVisivel && y < NV_TELA_H - 40.0f) {
+      TxtLinha t = txt_linha_corta(TXT_CAPTION, d, 243, 242, 239, 255, w);
+      gfx_icone((GfxRect){ x0, y + 4.0f, 22.0f, 22.0f }, "aj_user", 0.953f, 0.949f, 0.937f, 0.45f);
+      txt_desenhar_alpha(t, x0 + 34.0f, y + 4.0f + (22.0f - t.h) * 0.5f, 0.55f);
+    } }
 }
 
 // O cabecalho da grade (nome da aba, do canal ou "Resultados para") e o estado.
@@ -1256,13 +1359,19 @@ static void desenharGrade(void) {
   else if (est == LT_CARREGANDO || (est == LT_PARADO && slot >= 0)) snprintf(sub, sizeof sub, "%s", i18n("Carregando…"));
   else if (aba == ABA_INSCRICOES && b->nSubs) snprintf(sub, sizeof sub, "%s", i18n("Vídeos novos dos canais que você segue"));
   else if (aba == ABA_INSCRICOES) snprintf(sub, sizeof sub, "%s", i18n("Nenhuma inscrição ainda. Segure OK num vídeo e escolha Inscrever-se."));
+  else if (aba == ABA_LISTA) {
+    int el = ytconta_lista_estado(listaRef);
+    if (!nGrade && (el == YTC_CARREGANDO || el == YTC_NADA)) snprintf(sub, sizeof sub, "%s", i18n("Carregando…"));
+    else if (!nGrade && el == YTC_ERRO) snprintf(sub, sizeof sub, "%s", i18n("Não deu para carregar a playlist."));
+    else if (!nGrade) snprintf(sub, sizeof sub, "%s", i18n("Nada por aqui ainda"));
+  }
   else if (aba == ABA_HISTORICO && !nGrade) snprintf(sub, sizeof sub, "%s", i18n("Nada assistido ainda."));
   else if (aba == ABA_DEPOIS && !nGrade)
     snprintf(sub, sizeof sub, "%s", modo == LT_MUSICA ? i18n("Nenhuma música salva. Segure OK numa música para salvar.")
                                                       : i18n("Nada em Assistir depois. Segure OK num vídeo para guardar."));
   if (CONT_Y0 - rolY + 8.0f >= topoVisivel) cabecalhoGrade(CONT_Y0 - rolY, tit, sub);
   gfx_recorte(x0 - 40.0f, topoVisivel, larguraConteudo() + 80.0f, NV_TELA_H - topoVisivel);
-  if (!nGrade && est == LT_CARREGANDO)
+  if (!nGrade && (est == LT_CARREGANDO || (aba == ABA_LISTA && ytconta_lista_estado(listaRef) == YTC_CARREGANDO)))
     for (int i = 0; i < c * 2; i++) cartaoEsqueleto(x0 + (float)(i % c) * (cw + GAP), y0 + (float)(i / c) * hLin, cw);
   for (int i = 0; i < nGrade; i++) {
     float x = x0 + (float)(i % c) * (cw + GAP), y = y0 + (float)(i / c) * hLin;
@@ -1495,7 +1604,13 @@ void legacytubeui_desenhar(Uint32 agora) {
     txt_desenhar_alpha(t, x0Conteudo(), CONT_Y0 + 40.0f, 0.7f);
   } else if (emPrateleiras()) {
     desenharPrateleiras();
-    if (!nSecs) {
+    if (!nSecs && aba == ABA_BIBLIOTECA) {
+      // Biblioteca vazia: nada a carregar (a dica da conta, se houver, ja saiu).
+      if (!dicaConta()[0]) {
+        TxtLinha t = txt_linha(TXT_BODY, i18n("Nada por aqui ainda"), 243, 242, 239, 255);
+        txt_desenhar_alpha(t, x0Conteudo(), CONT_Y0 + 20.0f, 0.55f);
+      }
+    } else if (!nSecs) {
       TxtLinha t = txt_linha(TXT_BODY, i18n("Carregando…"), 243, 242, 239, 255);
       txt_desenhar_alpha(t, x0Conteudo(), CONT_Y0 + 20.0f, 0.55f);
     }

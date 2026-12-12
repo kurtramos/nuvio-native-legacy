@@ -36,6 +36,7 @@
 #include "lmusica.h"     // LegacyMusic: o tocador proprio e a tela (modo LT_MUSICA)
 #include "lmusicaui.h"
 #include "legasync.h"
+#include "ytconta.h"
 #include "login.h"
 #include "sessao.h"
 #include "perfis.h"
@@ -7678,6 +7679,7 @@ void app_atualizar(float dt, Uint32 agora) {
   legacytube_passo(tela == TELA_LEGACYTUBE);   // abre o video resolvido e pula os trechos do SponsorBlock
   lmus_passo(tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA);   // LegacyMusic: fila, fim da faixa; fora da tela o som para
   legasync_passo();     // LegaSync: a Live TV mudou nesta TV? sobe no proximo ciclo
+  ytconta_passo();      // conta do YouTube: inscricoes na biblioteca, avisos, conta que saiu
   switch (tela) {
     case TELA_EXPLORAR:   explorar_atualizar(dt, agora);   break;
     case TELA_BUSCA:      busca_atualizar(dt, agora);      break;

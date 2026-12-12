@@ -74,6 +74,7 @@ void ltbib_ler(LtBib *b, const char *texto) {
       snprintf(c->url, sizeof c->url, "%s", f[1]);
       snprintf(c->nome, sizeof c->nome, "%s", n > 2 ? f[2] : "");
       snprintf(c->avatar, sizeof c->avatar, "%s", n > 3 ? f[3] : "");
+      c->conta = n > 4 && !strcmp(f[4], "c");
     } else if (!strcmp(f[0], "h") && b->nHist < LTB_HIST) {
       if (lerEntrada(&b->hist[b->nHist], f, n)) b->nHist++;
     } else if (!strcmp(f[0], "d") && b->nDepois < LTB_DEPOIS) {
@@ -110,7 +111,7 @@ char *ltbib_texto(const LtBib *b) {
     campo(url, sizeof url, b->subs[i].url);
     campo(nome, sizeof nome, b->subs[i].nome);
     campo(av, sizeof av, b->subs[i].avatar);
-    k += (size_t)snprintf(r + k, cap - k, "s\t%s\t%s\t%s\n", url, nome, av);
+    k += (size_t)snprintf(r + k, cap - k, "s\t%s\t%s\t%s%s\n", url, nome, av, b->subs[i].conta ? "\tc" : "");
     if (k >= cap) k = cap - 1;
   }
   for (int i = 0; i < b->nHist && k + 1 < cap; i++) {
@@ -213,6 +214,7 @@ int ltbib_sub_alternar(LtBib *b, const char *url, const char *nome, const char *
   snprintf(b->subs[b->nSubs].url, sizeof b->subs[0].url, "%s", url);
   snprintf(b->subs[b->nSubs].nome, sizeof b->subs[0].nome, "%s", nome ? nome : "");
   snprintf(b->subs[b->nSubs].avatar, sizeof b->subs[0].avatar, "%s", avatar ? avatar : "");
+  b->subs[b->nSubs].conta = 0;
   b->nSubs++;
   return 1;
 }
