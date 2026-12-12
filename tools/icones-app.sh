@@ -47,11 +47,9 @@ for spec in "a 25 60 590 690" "b 612 90 650 650" "c 1262 100 615 640"; do
     -composite -trim +repage -strip "$REC/7$1.png"
 done
 
-# Original = the "LEGACY" icon (design/marca/nuvio-legacy-icone.png, same art as
-# the Discord server). The gallery draws its own rounded tile, so the dark
-# square background is cut away from the corners.
-magick design/marca/nuvio-legacy-icone.png -alpha set -fuzz 6% -fill none \
-  -draw "alpha 0,0 floodfill" -filter Lanczos -resize 256x256 -strip "$ART/original.png"
+# Original = the Nuvio Legacy+ icon: deploy/app/art/icones-app/original.png is
+# drawn by tools/legacyplus_art.py (mark + "LEGACY+" pill) and is not touched
+# here. The old "LEGACY" art stays in design/marca/nuvio-legacy-icone.png.
 
 # Alternative IDs match src/iconeapp.c; Original was generated above.
 LISTA="fenix:$SRC/1.webp nverde:$SRC/2.webp

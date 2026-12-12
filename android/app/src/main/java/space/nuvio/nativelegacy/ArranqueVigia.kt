@@ -116,8 +116,8 @@ class ArranqueVigia(private val act: NuvioActivity) {
         }
         texto = corpo
         val d = AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(if (motivo == "laco-parado") t("O Nuvio parou de responder", "Nuvio stopped responding")
-                      else t("O Nuvio não terminou de abrir", "Nuvio didn't finish opening"))
+            .setTitle(if (motivo == "laco-parado") t("O Nuvio Legacy+ parou de responder", "Nuvio Legacy+ stopped responding")
+                      else t("O Nuvio Legacy+ não terminou de abrir", "Nuvio Legacy+ didn't finish opening"))
             .setView(corpo)
             .setPositiveButton(t("Enviar registro", "Send log"), null)
             .setNeutralButton(t("Esperar", "Wait"), null)

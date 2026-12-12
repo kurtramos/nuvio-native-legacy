@@ -36,15 +36,21 @@ static void grava(const char *nome, SDL_Window *w) {
   printf("captura: %s\n", nome);
 }
 
-static void config(const char *dir, int logo, int estilo, int reduzidas) {
+// `anim` = aberturaAnimLocal (Nuvio Legacy+): 4 = Desligada, a abertura classica
+// que os testes de tempo abaixo medem; 1 = Eco, 2 = Zoom, 3 = Pop.
+static void configAnim(const char *dir, int logo, int estilo, int reduzidas, int anim) {
   char cam[600];
   FILE *f;
   snprintf(cam, sizeof cam, "%s/ajustes.txt", dir);
   f = fopen(cam, "w");
   assert(f);
-  fprintf(f, "logoAppLocal %d\naberturaAppLocal %d\nanimacoes %d\n", logo, estilo, reduzidas);
+  fprintf(f, "logoAppLocal %d\naberturaAppLocal %d\nanimacoes %d\naberturaAnimLocal %d\n",
+          logo, estilo, reduzidas, anim);
   fclose(f);
   ajustes_dir(dir);
+}
+static void config(const char *dir, int logo, int estilo, int reduzidas) {
+  configAnim(dir, logo, estilo, reduzidas, 4);
 }
 
 // Um quadro: o fundo de mentira, depois a abertura.
@@ -119,6 +125,40 @@ int main(int argc, char **argv) {
   quadro(t0, 1); quadro(t0 + 1499, 1); assert(abertura_ativa());
   quadro(t0 + 1500, 1); quadro(t0 + 1500 + 561, 1); assert(!abertura_ativa());
 
+  // NUVIO LEGACY+ (Eco, Zoom, Pop). Carregado logo: a animacao acaba ate 1600 ms
+  // e a saida (Padrao, no maximo 450 ms) termina antes de 2100. Carregando:
+  // segura o ultimo quadro (linha andando) e sai no teto de 8000 ms.
+  for (estilo = 1; estilo <= 3; estilo++) {
+    Uint32 t;
+    configAnim(dir, 0, 0, 0, estilo);
+    assert(ajustes_abertura_animacao() == estilo);
+    abertura_iniciar("deploy/app/art");
+    abertura_progresso(4, 4);
+    for (t = 0; t <= 2100; t += 16) quadro(t0 + t, 0);
+    assert(!abertura_ativa());
+    configAnim(dir, 0, 0, 0, estilo);
+    abertura_iniciar("deploy/app/art");
+    abertura_progresso(1, 4);
+    for (t = 0; t <= 5000; t += 16) quadro(t0 + t, 1);
+    assert(abertura_ativa());                 // nada carregou: segura
+    if (estilo == 1) {
+      snprintf(nome, sizeof nome, "%s-legacyplus-eco-espera.png", saida);
+      grava(nome, w);
+    }
+    abertura_progresso(4, 4);                 // carregou: a linha enche e sai
+    for (; t <= 6000; t += 16) quadro(t0 + t, 0);
+    assert(!abertura_ativa());
+    printf("legacy+ estilo %d: tempos ok\n", estilo);
+  }
+  // Tecla: sai na hora, mesmo no meio da animacao.
+  configAnim(dir, 0, 0, 0, 1);
+  abertura_iniciar("deploy/app/art");
+  abertura_progresso(1, 4);
+  quadro(t0, 1); quadro(t0 + 300, 1);
+  abertura_tecla();
+  quadro(t0 + 316, 1); quadro(t0 + 316 + 460, 1);
+  assert(!abertura_ativa());
+
   // CAPTURAS: cada logo, parada e meio da saida (Padrao).
   for (logo = 0; logo < 2; logo++) {
     config(dir, logo, 0, 0);
@@ -138,6 +178,6 @@ int main(int argc, char **argv) {
   SDL_GL_DeleteContext(gl);
   SDL_DestroyWindow(w);
   SDL_Quit();
-  puts("PASS: abertura: tempos dos tres estilos e capturas dos dois logos");
+  puts("PASS: abertura: tempos dos tres estilos, Legacy+ (Eco/Zoom/Pop) e capturas dos dois logos");
   return 0;
 }

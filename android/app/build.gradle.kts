@@ -37,7 +37,12 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "space.nuvio.nativelegacy"
+        // NUVIO LEGACY+ (fork kurtramos): pacote proprio, instala ao lado do
+        // Nuvio do iqui27 (space.nuvio.nativelegacy) e do beta antigo
+        // (.strictdebug). O namespace acima NAO muda: as classes Kotlin, os
+        // simbolos JNI (Java_space_nuvio_nativelegacy_*), os aliases Icone_* e
+        // o MiniaturaMotor sao procurados por esse nome.
+        applicationId = "space.nuvio.legacyplus"
         minSdk = 24
         targetSdk = 35
         versionCode = if (vw != null) (vx * 10000 + vy * 100 + vz) * 10000 + vw else vx * 10000 + vy * 100 + vz
@@ -105,9 +110,10 @@ android {
     }
     buildTypes {
         debug {
-            // Nunca substituir a instalacao de producao durante diagnosticos.
-            applicationIdSuffix = ".strictdebug"
-            versionNameSuffix = "-strictdebug"
+            // Sem sufixo: o beta do fork (debug assinado com a chave fixa) E o
+            // app Nuvio Legacy+, e o "Procurar versao beta" instala por cima
+            // dele. O versionName fica igual ao do appinfo.json (o app usa a
+            // versao compilada, NV_VERSAO, para comparar com as releases).
         }
         release {
             isMinifyEnabled = false

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ICONE ADAPTAVEL do Nuvio Legacy+ (API 26+). Sem ele, launchers modernos
+     encolhem o ic_launcher.png quadrado dentro de um circulo branco. O fundo e
+     o ladrilho (#0F1220 com a luz #1A2244) e a frente e o simbolo + "LEGACY+"
+     dentro do circulo seguro de 66/108 dp. Os dois PNGs saem de
+     tools/legacyplus_art.py. Abaixo da API 26 vale o mipmap-nodpi/ic_launcher.png.
+     Os icones alternativos (Icone_*) continuam sendo os PNGs deles. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_fundo" />
+    <foreground android:drawable="@drawable/ic_launcher_frente" />
+</adaptive-icon>

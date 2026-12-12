@@ -276,8 +276,12 @@ jobs:
           path: build/android/Nuvio-*.apk
           if-no-files-found: error
 
-  # Publishes the kurt/main build as the fork's latest release, with the APK
-  # named the way the in-app updater looks for it (Nuvio-<v>-android.apk).
+  # Publishes the kurt/main build as the fork's latest release (Nuvio Legacy+,
+  # package space.nuvio.legacyplus). The in-app updater (src/atualizacao.c,
+  # acharApk) takes the asset whose name ENDS in "-android.apk" and has a
+  # digest, so "NuvioLegacyPlus-<v>-android.apk" is found by this app and by
+  # the old ".strictdebug" betas (<= 2.0.9.37) alike: those download it and the
+  # system installer puts Nuvio Legacy+ next to them as a new app.
   beta-release:
     needs: build
     # Only with the fixed key: a beta signed with a throwaway key could never
@@ -298,16 +302,18 @@ jobs:
         run: |
           set -e
           f=$(ls apk/Nuvio-*.apk | head -1)
-          cp "$f" "Nuvio-$VER-android.apk"
+          # No "+" in file names (URLs, shells); the title carries the name.
+          asset="NuvioLegacyPlus-$VER-android.apk"
+          cp "$f" "$asset"
           prev=$(gh release list -R "$GITHUB_REPOSITORY" -L 1 --json tagName -q '.[0].tagName' 2>/dev/null || true)
           base=${prev:-master}
           {
-            echo "Beta build of kurt/main ($GITHUB_SHA)."
+            echo "Nuvio Legacy+ beta build of kurt/main ($GITHUB_SHA)."
             echo
             echo "Changes since $base:"
             gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" \
               --jq '.commits[] | select(.parents | length == 1) | "- " + (.commit.message | split("\n")[0])' \
               | tail -n 40 || echo "- (list unavailable)"
           } > notes.md
-          gh release create "v$VER" "Nuvio-$VER-android.apk" -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Beta $VER" --notes-file notes.md --latest
+          gh release create "v$VER" "$asset" -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Nuvio Legacy+ Beta $VER" --notes-file notes.md --latest

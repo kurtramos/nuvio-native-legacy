@@ -23,8 +23,11 @@
 #include <SDL2/SDL.h>
 #include "gfx.h"
 
-// Carrega art/marcas/abertura.jpg, ou a marca (nuvio_wordmark.png). Sem os dois, a abertura
-// vira so o fundo esvanecendo. Depois de gfx_iniciar (precisa de contexto GL).
+// Com a "Animação de abertura" ligada (Nuvio Legacy+), carrega o atlas
+// art/marcas/legacyplus-abertura.png e a abertura e a animada (Eco/Zoom/Pop, ver
+// abertura.c). Desligada ou sem o atlas: a classica, art/marcas/abertura.jpg ou a
+// marca (nuvio_wordmark.png); sem os dois, so o fundo esvanecendo. Depois de
+// gfx_iniciar (precisa de contexto GL).
 void abertura_iniciar(const char *dirArte);
 // Desenha por cima do quadro; 0 quando ja acabou (e a textura foi liberada).
 // `pendentes` = artes em voo no cache (tex_estatisticas).
@@ -32,6 +35,12 @@ int  abertura_desenhar(Uint32 agora, float dt, int pendentes);
 // 1 = a tela de baixo e o login, cujo fundo e da mesma familia do splash: a
 // saida nao cresce, so dissolve, e o que some e o logo — as listras ficam.
 void abertura_fundo_fica(int sim);
+// NUVIO LEGACY+: o progresso REAL do arranque para a linha de carregamento e
+// para a hora de sair (main.c, a cada quadro enquanto abertura_ativa): `feitas`
+// de `total` etapas (o app de pe, a conta/addons do perfil, as fileiras da home,
+// as artes do primeiro quadro). So a animacao do Legacy+ usa; a classica segue
+// saindo pelas artes em voo e pelo teto, como antes.
+void abertura_progresso(int feitas, int total);
 // Uma tecla chegou: a saida comeca ja.
 void abertura_tecla(void);
 // 1 enquanto ainda cobre a tela.
