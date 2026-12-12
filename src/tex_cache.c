@@ -893,13 +893,23 @@ static int despejar(int forcar) {
       if (itens[i].uso < m) { m = itens[i].uso; lru = i; }
     }
     if (nPf > NV_TEX_PASSAGEIROS_FRIOS) { melhor = lru; frio = 1; goto sai; } }
-  for (int i = 0; i < nMax; i++) {
-    if (itens[i].estado != PRONTO || residente(&itens[i])) continue;
-    if (quente(&itens[i])) { if (frio) continue; }
-    else if (!frio) { frio = 1; melhor = -1; menor = ~0UL; }
-    if (melhor < 0 || distancia(&itens[i]) > distancia(&itens[melhor]) ||
-        (distancia(&itens[i]) == distancia(&itens[melhor]) && itens[i].uso < menor)) {
-      menor = itens[i].uso; melhor = i;
+  // ICONE DO PACOTE SAI POR ULTIMO (12/2026). Um PNG de 128 px custa ~85 KB
+  // com piramide e volta do disco em 1-3 ms, mas some da tela inteira de uma
+  // vez (player, episodios, check de assistido) quando o teto cai ao abrir o
+  // video. Primeiro passe: so arte que nao e icone; os icones frios so saem
+  // se nada mais frio couber — continuam despejaveis, entao a memoria do
+  // aparelho de 1 GB segue no mesmo teto.
+  for (int passe = 0; passe < 2 && !frio; passe++) {
+    melhor = -1; menor = ~0UL;
+    for (int i = 0; i < nMax; i++) {
+      if (itens[i].estado != PRONTO || residente(&itens[i])) continue;
+      if (!passe && itens[i].icone) continue;
+      if (quente(&itens[i])) { if (frio) continue; }
+      else if (!frio) { frio = 1; melhor = -1; menor = ~0UL; }
+      if (melhor < 0 || distancia(&itens[i]) > distancia(&itens[melhor]) ||
+          (distancia(&itens[i]) == distancia(&itens[melhor]) && itens[i].uso < menor)) {
+        menor = itens[i].uso; melhor = i;
+      }
     }
   }
 sai:
@@ -3742,6 +3752,11 @@ static int pedidoPalco;
 // Item.limiteArquivo.
 static int pedidoArquivo;
 static int pedidoIcone;
+// ICONE DE INTERFACE (tex_obter_icone_ui, o gfx_icone): mesmo arquivo local do
+// pacote, mesma prioridade do pedidoIcone (fura o teto em voo e as filas), mas
+// decodificado como antes — teto de card e piramide —, porque e desenhado em
+// tamanhos variados e encolhido.
+static int pedidoIconeUi;
 // CAMINHO QUE NAO E TEXTO NAO VIRA PEDIDO. Guarda, nao conserto: o caso que a
 // trouxe (lixo binario como caminho, "[tex] decode falhou (Couldn't open
 // ���̑C)") era um ponteiro para bloco do catalogo ja liberado, consertado em
@@ -3945,7 +3960,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     itens[i].ultimoPedido = SDL_GetTicks();
     itens[i].uso = ++relogio;
     if (pedidoArquivo > itens[i].limiteArquivo) itens[i].limiteArquivo = pedidoArquivo;
-    if (pedidoIcone && itens[i].localDireto) itens[i].icone = 1;
+    if ((pedidoIcone || pedidoIconeUi) && itens[i].localDireto) itens[i].icone = 1;
     if (itens[i].localDireto && itens[i].estado == PENDENTE && !itens[i].naFilaDec)
       (void)enfileirarDecodeSemEspera(i);
     // Marca mesmo quem JA esta na fila: a arte do hero costuma ter sido pedida
@@ -4045,7 +4060,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     // A larger Current/Detail cache entry must finish resizing before Stage uses it.
     if (pedidoPalco && itens[i].w > limite) saida = 0;
   } else {
-    int novo = slotLivre(pedidoIcone && caminhoLocal(caminho));
+    int novo = slotLivre((pedidoIcone || pedidoIconeUi) && caminhoLocal(caminho));
     if (novo >= 0) {
       // Slot novo nao herda bytes de ninguem (ver desistir): o que estiver
       // em `bruto` e de outro caminho e o decode o preferiria ao arquivo.
@@ -4064,7 +4079,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
       itens[novo].urgente = urgente;
       itens[novo].passageiro = passageiro || pedidoFora == 3 ? 1 : 0;
       itens[novo].localDireto = caminhoLocal(caminho);
-      itens[novo].icone = pedidoIcone && itens[novo].localDireto;
+      itens[novo].icone = (pedidoIcone || pedidoIconeUi) && itens[novo].localDireto;
       if (itens[novo].localDireto) {
         // Fila cheia nao transforma caminho local em espera de rede nem trava
         // a UI; o estado PENDENTE sera reenfileirado no proximo pedido.
@@ -4261,6 +4276,20 @@ GLuint tex_obter_icone(const char *caminho, float largLayout) {
   pedidoIcone = 1;
   t = tex_obter_limite(caminho, cap, 0, 0);
   pedidoIcone = 0;
+  return t;
+}
+
+// ICONE DE INTERFACE (gfx_icone: player, painel de episodios, folha de fontes,
+// check de assistido). Ate 12/2026 ia por tex_obter_larg como cartaz comum:
+// sem slot enquanto o teto em voo do Android (8) estava cheio, na fila de
+// decode atras de JPEGs e com prioridade 0 no envio. Na TCL isso deixou os
+// icones em branco por minutos (ver uplPath). Aqui ele ganha a mesma via do
+// icone do formatador (Item.icone) e o mesmo teto/piramide de sempre.
+GLuint tex_obter_icone_ui(const char *caminho, float largLayout) {
+  GLuint t;
+  pedidoIconeUi = 1;
+  t = tex_obter_larg(caminho, largLayout);
+  pedidoIconeUi = 0;
   return t;
 }
 
@@ -4520,7 +4549,21 @@ long   tex_upl_bytes;
 #define NV_TEX_FAIXA_BYTES ((long)cachePerfil().uploadKiB * 1024)
 // Rastro do envio em faixas: os mesmos numeros do upload-total.
 static Uint32 uplEm, uplGlMs, uplFila;
-static char uplPath[512];
+// O CAMINHO INTEIRO do item, do mesmo tamanho que Item.caminho (TCL, 12/12/2026).
+// Era char[512] para um caminho de ate NV_TEX_URL_MAX (2048): arte de tela
+// cheia (envio em faixas) com URL de 512 bytes ou mais saia truncada aqui, a
+// conferencia do passo 1 (strcmp com o caminho do item) falhava em TODO
+// quadro, o envio era abortado e o passo 2 reservava a mesma textura de novo
+// — laco de reserva/aborto ate o teto de 8 ms, para sempre.
+// No log da TCL (processo 2475): bomb=8.0(0 tex) no pior quadro de cada
+// relatorio de 10:58:14 ate o app reiniciar, gpu-cache parado em 130-136,
+// fila-tex=8 (o teto de itens em voo do Android) e nenhum decode depois de
+// 10:58:38. O log nao guarda a URL (so o hash), entao a URL longa e deducao:
+// e a unica diferenca que derruba a conferencia logo depois da reserva. Com o
+// teto em voo cheio, nenhum pedido novo ganhava slot: icones da folha de
+// fontes, do player, do painel de episodios e o check de assistido ficaram em
+// branco ate reiniciar.
+static char uplPath[NV_TEX_URL_MAX];
 
 // A failed allocation/stripe/mipmap is not publishable. Keep the old artwork
 // on promotion; first uploads use the existing failure backoff.
@@ -4719,7 +4762,9 @@ int tex_bombear(int max_por_quadro) {
       ok = itens[alvo].estado == DECODIFICADO && itens[alvo].sup == uplSup &&
            !strcmp(itens[alvo].caminho, uplPath);
       SDL_UnlockMutex(mtx);
-      if (!ok) { uplAbortar(); continue; }
+      // Conferencia que falha nao pode virar laco: o passo 2 escolheria o
+      // MESMO item no mesmo quadro e reservaria a textura de novo (ver uplPath).
+      if (!ok) { uplAbortar(); blocked[alvo] = 1; continue; }
       { SDL_Surface *sup = uplSup;
         int linhas = (int)(NV_TEX_FAIXA_BYTES / ((long)sup->w * 4));
         Uint32 em = SDL_GetTicks();
@@ -4763,7 +4808,7 @@ int tex_bombear(int max_por_quadro) {
     //    nao segura o heroi, que e o que a pessoa esta olhando.
     SDL_Surface *sup = NULL; int alvo = -1, nivel = -1, classe = 0, ehIcone = 0;
     Uint32 filaEm = 0, filaWait = 0;
-    char uploadPath[512] = "";
+    char uploadPath[NV_TEX_URL_MAX] = "";
     // Defer queued work if a network/decode worker holds the cache lock.
     if (SDL_TryLockMutex(mtx) != 0) break;
     // ICONE DO PACOTE PRIMEIRO (nivel 3): uma textura de 48-128 px sobe em

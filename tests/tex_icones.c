@@ -64,6 +64,22 @@ int main(void) {
   printf("24 icons ready after %d frames with the in-flight cap full\n", quadros);
   assert(quadros >= 0 && quadros <= 20);
   for (int i = 0; i < 16; i++) assert(!tex_obter_larg(posters[i], 212));  // art still waits
+  // gfx_icone (player, episodes panel, sources sheet, watched check) goes
+  // through tex_obter_icone_ui: same bypass, card cap and pyramid. On the TCL
+  // (12/12/2026) these went through tex_obter_larg and stayed blank while the
+  // in-flight cap was full.
+  { static const char *ui[6] = { "check", "pl_users", "pl_check", "aj_refresh-cw", "play", "mais" };
+    char cam[6][300]; int q = -1;
+    for (int i = 0; i < 6; i++) snprintf(cam[i], sizeof cam[i], "deploy/app/art/icones/%s.png", ui[i]);
+    for (int f = 0; f < 200 && q < 0; f++) {
+      int prontos = 0;
+      for (int i = 0; i < 6; i++) prontos += tex_obter_icone_ui(cam[i], 38) != 0;
+      for (int i = 0; i < 16; i++) (void)tex_obter_larg(posters[i], 212);
+      if (prontos == 6) q = f;
+      tex_bombear(0); tex_novo_quadro(); SDL_Delay(5);
+    }
+    printf("6 UI icons ready after %d frames with the in-flight cap full\n", q);
+    assert(q >= 0 && q <= 20); }
   printf("PASS: package icons skip the network in-flight cap, the decode queue and the per-frame upload cap\n");
   tex_encerrar();
   SDL_GL_DeleteContext(gl); SDL_DestroyWindow(win); SDL_Quit();

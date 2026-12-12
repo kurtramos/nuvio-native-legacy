@@ -98,6 +98,9 @@ GLuint tex_obter_passageira(const char *caminho, float largLayout);
 // itens em voo, a fila de decode e o teto de envios por quadro, e decodifica
 // no tamanho de desenho (32-128 px). Ver a nota em tex_cache.c.
 GLuint tex_obter_icone(const char *caminho, float largLayout);
+// Icone de interface (gfx_icone): a prioridade do icone do pacote, o teto e a
+// piramide de um cartao. Despejado so depois da arte fria comum.
+GLuint tex_obter_icone_ui(const char *caminho, float largLayout);
 
 // Caminho do ARQUIVO local de uma URL, ou NULL enquanto ele nao chegou. Um
 // caminho que ja e local volta como veio. Nunca bloqueia: quando o arquivo
