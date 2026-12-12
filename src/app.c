@@ -29,6 +29,7 @@
 #include "entrada_texto.h"
 #include "addonsui.h"
 #include "pluginsui.h"
+#include "jogos.h"
 #include "jogosui.h"
 #include "legacytube.h"
 #include "legacytubeui.h"
@@ -4116,6 +4117,54 @@ static void tocarCanal(const CatItem *it) {
   marco("guia: buscando fontes do canal");
 }
 
+// JOGOS: UM LINK ESCOLHIDO NA TELA DE JOGOS toca direto, pelo mesmo caminho
+// da escolha na folha de Fontes (abrirFonteManualDireta). A lista de fontes do
+// player vira a dos links do jogo (todos os addons, na ordem da tela), entao
+// a folha do player troca de link sem voltar a tela; o watchdog da escolha
+// manual cuida do link que nao abre, como na folha. O item do player e o
+// evento do addon do link (jogos_item_da_entrada), carimbado como alvo da
+// lista: renovacoes depois perguntam a esse addon, como a pagina do evento.
+static void tocarLinkDoJogo(int entrada, int link) {
+  Stream *l = NULL;
+  int n, esc = -1, k, idx = -1;
+  const CatItem *ci;
+  char url[NV_MEDIA_URL_MAX];
+  if (aguardandoFonte == 2) return;
+  k = jogos_item_da_entrada(entrada);
+  ci = cat_item(k);
+  if (!ci || !ci->imdb[0]) return;
+  n = jogos_links_fontes(entrada, link, &l, &esc);
+  if (n <= 0 || esc < 0) { free(l); return; }
+  snprintf(url, sizeof url, "%s", l[esc].url);
+  printf("[jogos] link %d de %d: %s\n", esc + 1, n, l[esc].rotulo);
+  fflush(stdout);
+  player_descartar_retido();
+  if (player_aberto() || player_retido()) player_encerrar();
+  novaGeracaoFonte(); limparFontePendente(); preparoEspera = 0;
+  aguardandoFonte = 0;
+  limparFonteVOD();
+  diagnostico_cancelar_vazao();
+  addons_legendas_esquecer();
+  player_abrir(k, NULL);
+  // Depois do player_abrir: ele define a folha como de canal para o tipo
+  // "sport"/"tv". Os filtros de filme/serie nao valem para o evento.
+  stream_filtro_tipo(ci->tipo);
+  stream_definir_alvo(ci->imdb);
+  stream_definir_lista(l, n);
+  free(l);
+  // A lista publicada descarta o que nao e oferecivel: o indice vem pela URL.
+  for (int i = 0; i < stream_n() && idx < 0; i++) {
+    const Stream *s = stream_item(i);
+    if (s && !strcmp(s->url, url)) idx = i;
+  }
+  if (idx < 0) { player_encerrar(); return; }
+  stream_definir_atual(idx);
+  torrentSessao++;
+  p2pmotor_cancelar();
+  p2pmotor_parar_fundo();
+  abrirFonteManualDireta(stream_item(idx));
+}
+
 // O CANAL NO AR VAI PARA O GUIA, sem recarregar (25/09/2026). O mesmo fluxo
 // muda so de retangulo: da tela cheia (ou do PiP de canto) para o preview
 // 800x450, com a janela andando em degraus (player_minimizar_para_guia). O
@@ -6051,6 +6100,8 @@ void app_atualizar(float dt, Uint32 agora) {
     if (!alvo && tela == TELA_AGENDA) alvo = agendaui_pediu_abrir();
     // JOGOS: a entrada escolhida ja entrou no catalogo (jogos_item_da_entrada).
     if (!alvo && tela == TELA_JOGOS) { int k = jogosui_pediu_abrir(); if (k >= 0) abrirPorIndice(k); }
+    // JOGOS: um link escolhido toca direto, com os links do jogo como fontes.
+    if (!alvo && tela == TELA_JOGOS) { int je, jl; if (jogosui_pediu_link(&je, &jl)) tocarLinkDoJogo(je, jl); }
     // "ASSISTIR T<n>E<n>" DO MODAL DA AGENDA: abre o titulo e pede a
     // reproducao do episodio no mesmo passe — o caminho do cartao de Continuar
     // assistindo (issue #93): cwTocarT/E valem sobre o episodio que o detalhe

@@ -33,7 +33,7 @@ Branches in our repo:
 |---|---|---|
 | M3U fixes, ClearKey channels | `feat/m3u-fix`, `feat/m3u-clearkey`, `fix/m3u-playback` | Download fallback, `#KODIPROP` license keys, options before `#EXTINF`, VLC/browser user agent retry, live channels on one connection. Uses Namer's then-unreleased `fix/cnc-clearkey`. |
 | Sports streams | `feat/sports-streams`, `fix/sports-net-art`, `fix/sports-streams-scope` | Extensionless HLS links, add-on type `sport` kept. |
-| Games screen | `feat/sports-hub` | Sidebar "Games": finds game streams in the add-ons' own catalogs (not ESPN, which returns 403 here). |
+| Games screen | `feat/sports-hub`, `feat/batch3-jogos` | Sidebar "Games": finds game streams in the add-ons' own catalogs (not ESPN, which returns 403 here). Hub with filters (live, today, tomorrow, sport), a featured game and Live now / Later / Other rows; one game shows every link of every add-on, grouped by add-on, with quality and language filters. |
 | LegacyTube / LegacyMusic | `feat/legacytube`, `feat/legacytube-plus`, `feat/legacytube-ui` | Android only (NewPipeExtractor 0.27.1). SponsorBlock, library, subscriptions, resume, shelves. `yt:` ids never reach account progress, Trakt or Discord. |
 | LegaSync | `feat/legasync`, `feat/legasync-extras`, `feat/legasync-drive`, `fix/box-findings` | Syncs what Nuvio keeps per TV, through the Nuvio account and optionally Google Drive (folder "Nuvio LegaSync"). On by default. See below. |
 | Beta updates | `feat/beta-updates` | In-app update from our GitHub releases. |
@@ -55,6 +55,7 @@ Branches in our repo:
 | "Unsupported audio signal" | Box set to Surround "Always" claims every format | Auto audio decodes to stereo there (`SaidaAudio*.kt`) |
 | LegacyTube showed the previous title's subtitles | Add-on subtitle list was kept | `addons_legendas_esquecer()` (`src/addons.c`, `src/legacytube.c`) |
 | Voice search lost spaces | Keyboard alphabet had no space | `src/legacytubeui.c`, `src/ajustes.c` |
+| Games screen showed one link per add-on | "Where to watch" listed each add-on's catalog entry (deduplicated by title) and OK opened that event's page, which asked only that add-on | Every entry of the game asks its add-on's `/stream/`; all links listed by add-on order, deduplicated by URL, 60 max (`src/jogos.c`, `src/jogosui.c`, `src/app.c`) |
 | Dead sports links tried for long | Failover retried sources that returned HTTP errors | Skip refused sources (`src/streams.c`) |
 | Pictorium template "incomplete or too large" | `|` was not an allowed character | `src/ajustes.c` |
 | Every beta needed an uninstall | CI never used a fixed debug key | Fixed key + fingerprint check (`build.gradle.kts`, `build-apk.yml`) |
