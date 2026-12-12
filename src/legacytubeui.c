@@ -61,7 +61,6 @@
 #include "tex_cache.h"
 #include "text.h"
 #include "velocidade.h"
-#include "legadrive.h"
 #include "ytconta.h"
 #include <math.h>
 #include <stdio.h>
@@ -799,8 +798,7 @@ static void montarDaConta(Secao *t) {
 // A linha discreta da Biblioteca sem a conta do YouTube ("" = nenhuma).
 static const char *dicaConta(void) {
   if (aba != ABA_BIBLIOTECA || modo != LT_VIDEOS || ytconta_ligada()) return "";
-  if (legadrive_so_drive()) return i18n("Permita o YouTube na Conta Google, em Ajustes, para ver suas playlists");
-  return i18n("Entre com sua conta Google em Ajustes para ver suas playlists");
+  return i18n("Conecte a Conta do YouTube em Ajustes para ver suas playlists");
 }
 
 static void montarPrateleiras(Uint32 agora) {

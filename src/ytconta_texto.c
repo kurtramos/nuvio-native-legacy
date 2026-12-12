@@ -23,6 +23,32 @@ int ytc_escopo_youtube(const char *esc) {
   return 0;
 }
 
+int ytc_token_ler(const char *txt, char *ref, size_t nRef, char *esc, size_t nEsc, int *copiado) {
+  const char *l = txt;
+  if (nRef) ref[0] = 0;
+  if (nEsc) esc[0] = 0;
+  if (copiado) *copiado = 0;
+  if (!txt || !nRef || !nEsc) return 0;
+  while (*l) {
+    size_t n = strcspn(l, "\r\n");
+    if (l == txt) { if (n < nRef) { memcpy(ref, l, n); ref[n] = 0; } }
+    else if (n > 6 && !strncmp(l, "scope ", 6)) { if (n - 6 < nEsc) { memcpy(esc, l + 6, n - 6); esc[n - 6] = 0; } }
+    else if (n == 10 && !strncmp(l, "yt copiado", 10)) { if (copiado) *copiado = 1; }
+    l += n;
+    while (*l == '\r' || *l == '\n') l++;
+  }
+  return ref[0] != 0;
+}
+
+void ytc_token_texto(const char *ref, const char *esc, int copiado, char *dst, size_t n) {
+  if (!n) return;
+  snprintf(dst, n, "%s\nscope %s\n%s", ref ? ref : "", esc ? esc : "", copiado ? "yt copiado\n" : "");
+}
+
+int ytc_migrar_youtube(int temYt, const char *refDrive, const char *escDrive, int copiado) {
+  return !temYt && !copiado && refDrive && refDrive[0] && ytc_escopo_youtube(escDrive);
+}
+
 int ytc_canal_id(const char *url, char *id, size_t n) {
   const char *p;
   size_t k = 0;

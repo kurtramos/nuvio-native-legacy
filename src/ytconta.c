@@ -91,7 +91,7 @@ static char *chamar(const char *metodo, const char *url, const char *corpo, int 
   RedeResposta r;
   char *t;
   memset(&r, 0, sizeof r);
-  *st = legadrive_pedir(metodo, url, corpo ? "application/json; charset=UTF-8" : NULL, corpo, &r);
+  *st = lgd_pedir(LGD_YOUTUBE, metodo, url, corpo ? "application/json; charset=UTF-8" : NULL, corpo, &r);
   t = texto(&r);
   rede_resposta_limpar(&r);
   if (*st >= 200 && *st < 300) { *erro = YTC_E_NADA; return t ? t : calloc(1, 1); }
@@ -103,7 +103,7 @@ static char *chamar(const char *metodo, const char *url, const char *corpo, int 
   return NULL;
 }
 
-// Com a trava: o que um erro faz (fora o token, que legadrive_caiu avisa).
+// Com a trava: o que um erro faz (fora o token, que lgd_caiu avisa).
 static void tratarErro(int erro) {
   if (!garantirCache()) return;
   if (erro == YTC_E_COTA) {
@@ -112,7 +112,7 @@ static void tratarErro(int erro) {
   } else if (erro == YTC_E_API) {
     if (!cache->apiAvisada) { cache->apiAvisada = 1; avisos |= AV_API; gravarCache(); }
   }
-  // YTC_E_TOKEN: se o Google recusou a renovacao, legadrive_caiu avisa (uma vez).
+  // YTC_E_TOKEN: se o Google recusou a renovacao, lgd_caiu avisa (uma vez).
 }
 
 typedef int (*LerPagina)(const char *json, void *out, int *n, int max);
@@ -161,7 +161,7 @@ static void *fioLer(void *u) {
 fim:
   pthread_mutex_lock(&mu);
   ocupado = 0;
-  if (ger != legadrive_geracao()) {
+  if (ger != lgd_geracao(LGD_YOUTUBE)) {
     // A conta mudou no meio: nada disto vale (o passo pede de novo).
   } else if (ok && garantirCache()) {
     novo->quando = (long long)time(NULL);
@@ -188,7 +188,7 @@ void ytconta_garantir(int forcar) {
   long long idade;
   unsigned ger;
   if (!ytconta_ligada()) return;
-  ger = legadrive_geracao();
+  ger = lgd_geracao(LGD_YOUTUBE);
   pthread_mutex_lock(&mu);
   if (ocupado || !garantirCache()) { pthread_mutex_unlock(&mu); return; }
   idade = cache->quando ? (long long)time(NULL) - cache->quando : -1;
@@ -368,7 +368,7 @@ static void *fioOp(void *u) {
   free(j);
   pthread_mutex_lock(&mu);
   opsNoAr--;
-  if (p->ger == legadrive_geracao() && garantirCache()) {
+  if (p->ger == lgd_geracao(LGD_YOUTUBE) && garantirCache()) {
     // O cache acompanha (o mapa canal -> inscricao e a proxima mescla).
     int k = -1;
     for (int i = 0; i < cache->nSubs; i++) if (!strcmp(cache->subs[i].canalId, p->canalId)) { k = i; break; }
@@ -404,7 +404,7 @@ void ytconta_inscricao(const char *canalUrl, const char *nome, const char *avata
   snprintf(p->op.nome, sizeof p->op.nome, "%s", nome ? nome : "");
   snprintf(p->op.avatar, sizeof p->op.avatar, "%s", avatar ? avatar : "");
   p->op.inscrito = inscrito;
-  p->ger = legadrive_geracao();
+  p->ger = lgd_geracao(LGD_YOUTUBE);
   pthread_mutex_lock(&mu); opsNoAr++; pthread_mutex_unlock(&mu);
   if (pthread_create(&f, NULL, fioOp, p) == 0) pthread_detach(f);
   else { free(p); pthread_mutex_lock(&mu); opsNoAr--; pthread_mutex_unlock(&mu); }
@@ -413,7 +413,7 @@ void ytconta_inscricao(const char *canalUrl, const char *nome, const char *avata
 // --- fio da tela ------------------------------------------------------------------------
 static void avisar(int a) {
   if (a & AV_CAIU)
-    ilha_avisar("ytconta", ILHA_ERRO, "aj_user", i18n("Conta Google desconectada"), 5000u, 0);
+    ilha_avisar("ytconta", ILHA_ERRO, "aj_user", i18n("Conta do YouTube desconectada"), 5000u, 0);
   if (a & AV_API)
     ilha_avisar("ytconta-api", ILHA_ERRO, NULL,
                 i18n("Ative a YouTube Data API v3 no Google Cloud para ver sua conta do YouTube"), 8000u, 0);
@@ -429,10 +429,10 @@ void ytconta_passo(void) {
   Op op[OPS_MAX];
   int nOp = 0, av, ligada, perfil, mesclar;
   unsigned g;
-  legadrive_carregar_se_preciso();
-  g = legadrive_geracao();
+  lgd_carregar_se_preciso(LGD_YOUTUBE);
+  g = lgd_geracao(LGD_YOUTUBE);
   ligada = legadrive_tem_youtube();
-  av = legadrive_caiu() ? AV_CAIU : 0;
+  av = lgd_caiu(LGD_YOUTUBE) ? AV_CAIU : 0;
   pthread_mutex_lock(&mu);
   if (g != gerVista) {
     // Login novo, saida, queda ou outros escopos. Sem o YouTube, o que era da

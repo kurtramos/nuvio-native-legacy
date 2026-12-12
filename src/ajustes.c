@@ -800,7 +800,8 @@ typedef enum {
   // passwords). Per profile, this TV only; append-only.
   AJ_LEGASYNC_LIVETV,
   // LegaSync over Google Drive (legadrive.h): action row, links this TV to the
-  // person's Drive app folder with Google's TV code. Append-only.
+  // person's Drive app folder with Google's TV code (drive.file only; the
+  // YouTube account is its own row, AJ_YT_CONTA). Append-only.
   AJ_LEGASYNC_DRIVE,
   // Canal beta da atualizacao (atualizacao.h): as builds do kurt/main, que
   // atualizam este app por cima. "Atualizar o aplicativo" segue nas oficiais.
@@ -822,6 +823,10 @@ typedef enum {
   // (a regiao da TV), senao um dos paises do YouTube (V_LT_PAIS). Desta TV,
   // viaja com os ajustes do LegaSync. Append-only.
   AJ_LT_PAIS, AJ_LM_PAIS,
+  // Conta do YouTube (legadrive.h LGD_YOUTUBE, ytconta.h): acao, um login do
+  // Google so com o escopo youtube, separado do Drive (o Google recusa os dois
+  // juntos). Token desta TV, fora do LegaSync. Android. Append-only.
+  AJ_YT_CONTA,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -2081,13 +2086,14 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Qualidade das miniaturas", V_MINI_QUALIDADE, 4),   // local: miniaturaQualidadeLocal (Android)
   ESC("Decodificador das miniaturas", V_MINI_DECODER, 2), // local: miniaturaDecoderLocal (Android)
   ESC("LegaSync: Live TV e LegacyTube", V_LIGA, 2),          // local: legaSyncLiveTvLocal
-  ACAO("Conta Google (Drive e YouTube)"),
+  ACAO("LegaSync: Google Drive"),
   ACAO("Procurar versão beta"),
   ESC("Fontes dos canais", V_LIVETV_FONTES, 3),            // local: liveTvFontesLocal
   ESC("Descanso com o vídeo pausado", V_DESCANSO_PAUSA, 3), // local: descansoPausaLocal
   ACAO("Sincronizar agora"),
   ESC("País do LegacyTube", V_LT_PAIS, AJ_N_LT_PAIS),        // local: legacyTubePaisLocal
   ESC("País da LegacyMusic", V_LT_PAIS, AJ_N_LT_PAIS),       // local: legacyMusicPaisLocal
+  ACAO("Conta do YouTube"),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2471,6 +2477,7 @@ static const char *CHAVE[] = {
   "-legaSyncAgora",
   "legacyTubePaisLocal",
   "legacyMusicPaisLocal",
+  "-youtubeConta",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -2978,9 +2985,15 @@ int ajustes_foco_no_indice(void) { return focoIndice; }
 // `sairArmado` guarda QUAL linha esta armada (0 = nenhuma; nenhuma das tres
 // e a opcao 0 do enum).
 static int sairArmado;
-// CONTA GOOGLE de uma TV que so tinha o Drive: 1 = a pessoa desistiu do
-// "Permitir YouTube" (VOLTAR no codigo); o OK da linha volta a desconectar.
-static int ajGoogleSemYt;
+// A conta Google (legadrive.h: Drive ou YouTube) com o login em andamento,
+// cuja tela de codigo esta em pe; -1 nenhuma. Uma por vez: o Drive primeiro.
+static int ajContaGoogleAtiva(void) {
+  for (int c = 0; c < LGD_N; c++) {
+    LgdEstado e = lgd_estado(c);
+    if (e == LGD_PEDINDO || e == LGD_AGUARDANDO || e == LGD_ERRO) return c;
+  }
+  return -1;
+}
 static int pedeConfirmacao(int op) {
   return op == AJ_SAIR || op == AJ_IPTV_REMOVER || op == AJ_STALKER_LIMPAR || op == AJ_XTREAM_LIMPAR || op == AJ_M3U_LIMPAR || op == AJ_JF_SAIR ||
          op == AJ_EM_SAIR || op == AJ_PX_SAIR;
@@ -3575,7 +3588,7 @@ static int ajOpcaoDisponivel(int op) {
 #ifndef NV_ANDROID
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 0;
   if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 0;
-  if (op == AJ_LT_PAIS || op == AJ_LM_PAIS) return 0;   // LegacyTube/LegacyMusic: so no Android
+  if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return 0;   // LegacyTube/LegacyMusic: so no Android
 #endif
 #ifndef NV_TOUCH_UI
   if (op == AJ_INTERFACE_MODO) return 0;
@@ -7444,7 +7457,7 @@ static int foraDestaPlataforma(int op) {
 #ifndef NV_ANDROID
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 1;
   if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 1;
-  if (op == AJ_LT_PAIS || op == AJ_LM_PAIS) return 1;
+  if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return 1;
 #endif
 #ifndef NV_TB_QUEIMA
   // TorBox burn-in plays TorBox's HLS on the native players only (tbburn.h).
@@ -8022,20 +8035,20 @@ static const char *textoLeitura(int op) {
       default:             return i18n("conectar");
     }
   }
-  if (op == AJ_LEGASYNC_DRIVE) {
+  // As duas contas Google desta TV (legadrive.h): o Drive do LegaSync e o
+  // YouTube, cada uma com o seu login. A do YouTube mostra o nome do canal.
+  if (op == AJ_LEGASYNC_DRIVE || op == AJ_YT_CONTA) {
+    int c = op == AJ_YT_CONTA ? LGD_YOUTUBE : LGD_DRIVE;
     if (!legadrive_disponivel()) return i18n("indisponível nesta versão");
-    switch (legadrive_estado()) {
+    switch (lgd_estado(c)) {
       case LGD_LIGADO:
-        // Login antigo (so o Drive): o primeiro OK pede o YouTube por cima;
-        // quem desistiu do codigo ve o OK desconectar, como antes.
-        if (legadrive_so_drive())
-          return ajGoogleSemYt ? i18n("só Drive — OK desconecta") : i18n("só Drive — OK permite o YouTube");
-        { static char v[200];
+        if (c == LGD_YOUTUBE) {
+          static char v[200];
           char nome[150];
           ytconta_nome(nome, sizeof nome);   // o canal do YouTube da conta (channels.list)
-          if (!nome[0]) return i18n("conectado — OK desconecta");
-          snprintf(v, sizeof v, i18n("%s — OK desconecta"), nome);
-          return v; }
+          if (nome[0]) { snprintf(v, sizeof v, i18n("%s — OK desconecta"), nome); return v; }
+        }
+        return i18n("conectado — OK desconecta");
       case LGD_PEDINDO:    return i18n("preparando…");
       case LGD_AGUARDANDO: return i18n("aguardando");
       case LGD_ERRO:       return i18n("falhou");
@@ -8588,7 +8601,8 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LT_PAIS: return "De que país vêm as prateleiras do LegacyTube (ao vivo, música, jogos, podcasts, filmes) e a busca. Automático usa a região da TV. As prateleiras recarregam ao voltar ao LegacyTube.";
     case AJ_LM_PAIS: return "De que país vêm a Música em alta, a Seleção rápida, os humores, a busca e o rádio da LegacyMusic. Automático usa a região da TV. A tela recarrega ao voltar à LegacyMusic.";
     case AJ_LEGASYNC_AGORA: return "Sincroniza agora com a conta Nuvio e com o Google Drive, se conectado, sem esperar a rodada automática, que acontece a cada 5 minutos e nunca durante o vídeo.";
-    case AJ_LEGASYNC_DRIVE: return "Uma conta Google para duas coisas. Drive: guarda a cópia do LegaSync na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. YouTube: suas inscrições, playlists e vídeos curtidos aparecem no LegacyTube e no LegacyMusic, e se inscrever aqui vale na conta. OK mostra um código para digitar em google.com/device no celular. O login fica só nesta TV: não vai pela conta Nuvio nem pelo LegaSync.";
+    case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.";
+    case AJ_YT_CONTA: return "Suas inscrições, playlists e vídeos curtidos do YouTube aparecem no LegacyTube e no LegacyMusic, e se inscrever aqui vale na conta. OK mostra um código para digitar em google.com/device no celular. O login fica só nesta TV: não vai pela conta Nuvio nem pelo LegaSync.";
     case AJ_LEGASYNC_LIVETV: return "Guarda na conta Nuvio e no Google Drive, por perfil, o que o Nuvio deixa só nesta TV: a Live TV (contas de IPTV, listas por URL, grupos, favoritos e grades do guia), a biblioteca do LegacyTube e do LegacyMusic, as fileiras da home, as fontes e artes escolhidas, as categorias dos Salvos e os lembretes. Os endereços e as senhas das listas vão junto. Uma TV sem nada disso recebe sozinha.";
     case AJ_LIVETV_SUGERIR: return "Os canais que a lista não separa em categorias são agrupados por sugestão do Jev, que recebe só o nome do canal. As categorias que a lista já traz não mudam.";
     case AJ_LIVETV_MODO: return "Teste para TVs em que o canal chega mas não aparece. A é o modo de sempre; B não escolhe a faixa de vídeo antes de o canal abrir; C também manda o pedido no formato de transmissão ao vivo. O diagnóstico da Live TV testa os três.";
@@ -10687,14 +10701,10 @@ static void eventoTela(const SDL_Event *e) {
     int smkAtivo = (sa == SMK_PEDINDO || sa == SMK_AGUARDANDO || sa == SMK_ERRO);
     DisEstado da = discord_estado();
     int disAtivo = (da == DIS_PEDINDO || da == DIS_AGUARDANDO || da == DIS_ERRO);
-    LgdEstado ga = legadrive_estado();
-    int gdrAtivo = (ga == LGD_PEDINDO || ga == LGD_AGUARDANDO || ga == LGD_ERRO);
-    if (gdrAtivo && !traAtivo && !smkAtivo && !disAtivo) {
-      if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) {
-        if (legadrive_so_drive()) ajGoogleSemYt = 1;
-        legadrive_cancelar();
-      }
-      else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && ga == LGD_ERRO) legadrive_comecar();
+    int gc = ajContaGoogleAtiva();
+    if (gc >= 0 && !traAtivo && !smkAtivo && !disAtivo) {
+      if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) lgd_cancelar(gc);
+      else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && lgd_estado(gc) == LGD_ERRO) lgd_comecar(gc);
       return;
     }
     if (traAtivo || smkAtivo || disAtivo) {
@@ -10956,12 +10966,9 @@ static void eventoTela(const SDL_Event *e) {
       return;
     }
     if (debTesteServico(focoOp) >= 0) { adTesteIniciar(debTesteServico(focoOp)); return; }
-    if (focoOp == AJ_LEGASYNC_DRIVE) {
-      // PERMITIR YOUTUBE: TV ligada so ao Drive pede um login novo com os dois
-      // escopos; aprovado, o token novo substitui o antigo (legadrive.h).
-      if (legadrive_so_drive() && !ajGoogleSemYt) legadrive_comecar();
-      else if (legadrive_ligado()) { legadrive_desconectar(); ajGoogleSemYt = 0; }
-      else legadrive_comecar();
+    if (focoOp == AJ_LEGASYNC_DRIVE || focoOp == AJ_YT_CONTA) {
+      int c = focoOp == AJ_YT_CONTA ? LGD_YOUTUBE : LGD_DRIVE;
+      if (lgd_ligado(c)) lgd_desconectar(c); else lgd_comecar(c);
       return;
     }
     // SINCRONIZAR AGORA: o ciclo da conta (ajustes, Live TV do LegaSync,
@@ -11929,10 +11936,10 @@ static void ajDesenharTudo(Uint32 agora) {
       if (da == DIS_PEDINDO || da == DIS_AGUARDANDO || da == DIS_ERRO)
         desenhaVinculo("Discord", discord_codigo(), discord_url(),
                        discord_erro(), da == DIS_AGUARDANDO);
-      else { LgdEstado ga = legadrive_estado();
-        if (ga == LGD_PEDINDO || ga == LGD_AGUARDANDO || ga == LGD_ERRO)
-          desenhaVinculo("Google", legadrive_codigo(), legadrive_url(),
-                         legadrive_erro(), ga == LGD_AGUARDANDO); } } }
+      else { int gc = ajContaGoogleAtiva();
+        if (gc >= 0)
+          desenhaVinculo(gc == LGD_YOUTUBE ? "YouTube" : "Google Drive", lgd_codigo(gc), lgd_url(gc),
+                         lgd_erro(gc), lgd_estado(gc) == LGD_AGUARDANDO); } } }
 
   // A modal de digitacao e a ultima: ela e sempre a pergunta mais recente da
   // tela, e tem de ficar por cima ate do cartao de vinculo.

@@ -410,4 +410,5 @@
   0, // -legaSyncAgora: action row (sync now)
   0, // legacyTubePaisLocal: Automatic (V_LT_PAIS 0, the TV's region)
   0, // legacyMusicPaisLocal: Automatic (V_LT_PAIS 0, the TV's region)
+  0, // -youtubeConta: action row (YouTube account sign-in)
 

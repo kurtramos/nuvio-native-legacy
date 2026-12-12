@@ -2,10 +2,10 @@
 // videos curtidos da pessoa, pela YouTube Data API v3. So LEITURA e a
 // inscricao; tocar continua com o NewPipe (LegacyTube.kt), sem conta.
 //
-// LOGIN: o mesmo da Conta Google dos Ajustes (legadrive.h), que pede o Drive e
-// o YouTube juntos. UMA conta Google por TV; o token fica nesta TV e nunca vai
-// pela conta Nuvio nem pelo LegaSync. TV que ligou so o Drive (versao antiga)
-// ve "Permitir YouTube" nos Ajustes.
+// LOGIN: a linha "Conta do YouTube" dos Ajustes, um login proprio so com o
+// escopo youtube (legadrive.h, LGD_YOUTUBE; o Google recusa pedir junto com o
+// Drive). O token fica nesta TV (ytconta-token.txt) e nunca vai pela conta
+// Nuvio nem pelo LegaSync. Um login antigo com os dois escopos passa sozinho.
 //
 // COTA (10.000 unidades/dia por projeto): listas custam 1 unidade por pagina,
 // inscrever/cancelar 50. A leitura completa (canal, inscricoes ate 500,
@@ -63,7 +63,7 @@ enum { YTC_NADA = 0, YTC_CARREGANDO = 1, YTC_PRONTO = 2, YTC_ERRO = 3 };
 enum { YTC_E_NADA = 0, YTC_E_TOKEN, YTC_E_COTA, YTC_E_API, YTC_E_ESCOPO, YTC_E_OUTRO };
 
 // --- fio da tela --------------------------------------------------------------
-int  ytconta_ligada(void);            // a Conta Google desta TV vale para o YouTube
+int  ytconta_ligada(void);            // a Conta do YouTube desta TV esta ligada
 // Todo quadro (app.c): aplica o que a rede trouxe (inscricoes na biblioteca,
 // avisos) e esquece tudo quando a conta sai. Barato quando nada mudou.
 void ytconta_passo(void);
@@ -88,6 +88,16 @@ void ytconta_inscricao(const char *canalUrl, const char *nome, const char *avata
 // --- puro, exposto para teste ------------------------------------------------
 // O "scope" do token tem o YouTube (youtube ou youtube.force-ssl)?
 int  ytc_escopo_youtube(const char *escopos);
+// O arquivo de um token do Google (legadrive.txt, ytconta-token.txt): 1a linha
+// o token de renovacao; depois "scope <escopos>" e, so no do Drive, a marca
+// "yt copiado" (o YouTube de um login antigo ja passou para o arquivo proprio).
+// Devolve 1 quando ha token. Sem a linha do scope, `esc` volta "".
+int  ytc_token_ler(const char *txt, char *ref, size_t nRef, char *esc, size_t nEsc, int *copiado);
+void ytc_token_texto(const char *ref, const char *esc, int copiado, char *dst, size_t n);
+// Login antigo (Drive e YouTube num pedido so, ate a 2.0.9.35): o token do
+// Drive vale para o YouTube, a TV ainda nao tem o token proprio do YouTube e
+// a copia nao foi feita antes (quem desconectou o YouTube nao o ganha de volta).
+int  ytc_migrar_youtube(int temYt, const char *refDrive, const char *escDrive, int copiado);
 // "https://www.youtube.com/channel/UCxxx" -> "UCxxx". 1 quando achou.
 int  ytc_canal_id(const char *url, char *id, size_t n);
 void ytc_canal_url(const char *id, char *dst, size_t n);
