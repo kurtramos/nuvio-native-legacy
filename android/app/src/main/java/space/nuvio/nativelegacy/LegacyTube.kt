@@ -6,6 +6,7 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import org.schabi.newpipe.extractor.Extractor
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.Image
@@ -90,6 +91,35 @@ object LegacyTube {
         }
     }
 
+    // PAIS DO FEED (src/legacytube.c, legacytube_acao_pais): a acao pode vir com
+    // o pais depois de '@' — "kiosk@PH" (escolhido nos Ajustes) ou "kiosk@~BR"
+    // (Automatico: a regiao da TV; sem ela, o pais que o app descobriu). Vale
+    // so para a chamada (forceContentCountry no extractor dela), entao duas
+    // chamadas ao mesmo tempo, do LegacyTube e da LegacyMusic, nao se misturam.
+    // Pais que o YouTube nao aceita fica de fora (o padrao do NewPipe vale).
+    private val paisDaChamada = ThreadLocal<ContentCountry?>()
+
+    private fun paisValido(c: String?): ContentCountry? {
+        val cc = c?.trim()?.uppercase(Locale.ROOT) ?: return null
+        if (cc.length != 2) return null
+        val pais = ContentCountry(cc)
+        return if (ServiceList.YouTube.supportedCountries.contains(pais)) pais else null
+    }
+
+    private fun paisDe(ctx: Context, s: String): ContentCountry? {
+        if (!s.startsWith("~")) return paisValido(s)
+        val tv = try {
+            val l = ctx.resources.configuration.locales
+            if (l.isEmpty) null else l[0].country
+        } catch (_: Throwable) { null }
+        return paisValido(tv) ?: paisValido(Locale.getDefault().country) ?: paisValido(s.substring(1))
+    }
+
+    private fun <E : Extractor> comPais(ex: E): E {
+        paisDaChamada.get()?.let { ex.forceContentCountry(it) }
+        return ex
+    }
+
     // acao: "buscar" / "buscarMusica" (arg = consulta), "inicio" / "inicioMusica",
     // "resolver" / "resolverMusica" (arg = "id|altura maxima|legendas 0/1"),
     // "relacionados" (arg = id: o "A seguir" da pagina do video), "feed" (arg =
@@ -97,8 +127,21 @@ object LegacyTube {
     // id do kiosk: live, trending_music, trending_gaming,
     // trending_podcasts_episodes, trending_movies_and_shows), "radioMusica"
     // (arg = id do video: a mistura que continua a partir dele, LegacyMusic).
-    fun chamar(ctx: Context, acao: String, arg: String): String = try {
-        iniciar()
+    fun chamar(ctx: Context, acaoComPais: String, arg: String): String {
+        val acao = acaoComPais.substringBefore('@')
+        return try {
+            iniciar()
+            paisDaChamada.set(if (acaoComPais.contains('@')) paisDe(ctx, acaoComPais.substringAfter('@')) else null)
+            executar(ctx, acao, arg)
+        } catch (t: Throwable) {
+            Log.w(TAG, "[legacytube] $acao: ${t.javaClass.simpleName}: ${t.message?.take(160)}")
+            erro("${t.javaClass.simpleName}: ${t.message?.take(160) ?: ""}")
+        } finally {
+            paisDaChamada.remove()
+        }
+    }
+
+    private fun executar(ctx: Context, acao: String, arg: String): String =
         when (acao) {
             "buscar" -> buscar(arg, false)
             "buscarMusica" -> buscar(arg, true)
@@ -113,16 +156,12 @@ object LegacyTube {
             "radioMusica" -> radioMusica(arg)
             else -> erro("acao desconhecida")
         }
-    } catch (t: Throwable) {
-        Log.w(TAG, "[legacytube] $acao: ${t.javaClass.simpleName}: ${t.message?.take(160)}")
-        erro("${t.javaClass.simpleName}: ${t.message?.take(160) ?: ""}")
-    }
 
     private fun erro(m: String) = JSONObject().put("erro", m).toString()
 
     private fun buscar(q: String, musica: Boolean): String {
         val f = if (musica) YoutubeSearchQueryHandlerFactory.MUSIC_SONGS else YoutubeSearchQueryHandlerFactory.VIDEOS
-        val ex = ServiceList.YouTube.getSearchExtractor(q, listOf(f), "")
+        val ex = comPais(ServiceList.YouTube.getSearchExtractor(q, listOf(f), ""))
         ex.fetchPage()
         return itens(ex.initialPage.items)
     }
@@ -133,7 +172,7 @@ object LegacyTube {
     private fun inicio(musica: Boolean): String {
         val kiosks = ServiceList.YouTube.kioskList
         val itens: List<InfoItem>? = try {
-            val ex = if (musica) kiosks.getExtractorById("trending_music", null) else kiosks.defaultKioskExtractor
+            val ex = comPais(if (musica) kiosks.getExtractorById("trending_music", null) else kiosks.defaultKioskExtractor)
             ex.fetchPage()
             ex.initialPage.items
         } catch (t: Throwable) {
@@ -148,7 +187,7 @@ object LegacyTube {
     // NewPipe 0.27.1 e "live" (a pagina Em alta saiu em 2025), entao o antigo
     // "Em alta" era, na pratica, a fileira de ao vivo.
     private fun kiosk(id: String): String {
-        val ex = ServiceList.YouTube.kioskList.getExtractorById(id, null)
+        val ex = comPais(ServiceList.YouTube.kioskList.getExtractorById(id, null))
         ex.fetchPage()
         return itens(ex.initialPage.items.filter { it !is StreamInfoItem || !it.url.contains("/shorts/") })
     }
@@ -191,14 +230,15 @@ object LegacyTube {
         if (id.isEmpty()) return erro("sem id")
         for (lista in listOf("RDAMVM$id", "RD$id")) {
             try {
-                val info = PlaylistInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id&list=$lista")
-                val l = info.relatedItems
+                val ex = comPais(ServiceList.YouTube.getPlaylistExtractor("https://www.youtube.com/watch?v=$id&list=$lista"))
+                ex.fetchPage()
+                val l = PlaylistInfo.getInfo(ex).relatedItems
                 if (l.size > 1) return itens(l)
             } catch (t: Throwable) {
                 Log.i(TAG, "[legacymusic] radio $lista: ${t.javaClass.simpleName}")
             }
         }
-        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+        val info = StreamInfo.getInfo(comPais(ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$id")))
         return itens(info.relatedItems)
     }
 

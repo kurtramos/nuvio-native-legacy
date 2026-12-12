@@ -13,6 +13,14 @@
 // historico e as Salvas sao os da biblioteca do LegacyTube (ltbib.h), por
 // perfil, modo LT_MUSICA.
 //
+// FIM DA FILA (repetir desligado): a musica nao para. Quando a ultima comeca,
+// o radio dela e pedido em fundo e as musicas parecidas entram no fim da fila
+// (sem repetir as que ja tocaram nesta sessao, enquanto houver outras), com o
+// aviso "Continuando com musicas parecidas". Sem radio, para como antes.
+//
+// PAIS: as listas daqui vao com o pais da LegacyMusic (Ajustes,
+// legacytube_acao_pais).
+//
 // Fio da tela: tudo, menos a rede (resolver, radio e listas tem fio proprio).
 #ifndef NV_LMUSICA_H
 #define NV_LMUSICA_H

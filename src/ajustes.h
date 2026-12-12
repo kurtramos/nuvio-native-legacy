@@ -816,6 +816,9 @@ int         ajustes_tmdb_ligado(void);          // tmdb_enabled
 const char *ajustes_tmdb_idioma(void);          // "pt-BR", "en-US"… (TMDB)
 // Pais da grade do Guia de TV (#158): "" = automatico, senao "RO", "BR"...
 const char *ajustes_epg_pais(void);
+// Pais do feed do LegacyTube (musica 0) ou da LegacyMusic (musica 1): "" =
+// Automatico (a regiao da TV), senao o codigo de 2 letras ("PH").
+const char *ajustes_legacytube_pais(int musica);
 int ajustes_guia_ordem(void); // 0 category first, 1 account first
 int ajustes_guia_fonte(void); // 0 all, 1 Xtream, 2 M3U, 3 Stalker, 4 add-ons
 int         ajustes_tmdb_arte(void);            // tmdb_use_artwork

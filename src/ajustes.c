@@ -816,6 +816,11 @@ typedef enum {
   // LegaSync: "Sincronizar agora" (acao), um ciclo da conta e uma rodada do
   // Google Drive na hora, sem esperar os 5 minutos. Append-only.
   AJ_LEGASYNC_AGORA,
+  // Pais do feed do LegacyTube e da LegacyMusic (legacytube_acao_pais): as
+  // prateleiras, a busca e o radio do YouTube vem desse pais. 0 = Automatico
+  // (a regiao da TV), senao um dos paises do YouTube (V_LT_PAIS). Desta TV,
+  // viaja com os ajustes do LegaSync. Append-only.
+  AJ_LT_PAIS, AJ_LM_PAIS,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -916,6 +921,33 @@ static const char *V_ESMAECER[] = { "Desligado", "30 s", "1 min", "2 min", "5 mi
 static const char *V_DESCANSO_ESTILO[] = { "Vitrine", "Relógio", "Só escurecer" };
 // Com o video pausado: os mesmos estilos (e textos) do descanso normal.
 static const char *V_DESCANSO_PAUSA[]  = { "Vitrine", "Relógio", "Só escurecer" };
+// PAIS DO LEGACYTUBE / LEGACYMUSIC: os paises que o YouTube aceita
+// (YoutubeService.SUPPORTED_COUNTRIES do NewPipeExtractor 0.27.1), pelo codigo.
+// O indice e o gravado ("legacyTubePaisLocal N"): novos entram NO FIM. Como em
+// V_EPG_PAIS, o nome vai na lingua do pais; nas escritas que a fonte do app nao
+// desenha, em ingles. As duas primeiras letras sao o codigo (ajustes_legacytube_pais).
+static const char *V_LT_PAIS[] = {
+  "Automático", "AE · United Arab Emirates", "AR · Argentina", "AT · Österreich", "AU · Australia",
+  "AZ · Azərbaycan", "BA · Bosna i Hercegovina", "BD · Bangladesh", "BE · België / Belgique", "BG · България",
+  "BH · Bahrain", "BO · Bolivia", "BR · Brasil", "BY · Беларусь", "CA · Canada", "CH · Schweiz / Suisse",
+  "CL · Chile", "CO · Colombia", "CR · Costa Rica", "CY · Κύπρος", "CZ · Česko", "DE · Deutschland",
+  "DK · Danmark", "DO · República Dominicana", "DZ · Algeria", "EC · Ecuador", "EE · Eesti", "EG · Egypt",
+  "ES · España", "FI · Suomi", "FR · France", "GB · United Kingdom", "GE · Georgia", "GH · Ghana",
+  "GR · Ελλάδα", "GT · Guatemala", "HK · Hong Kong", "HN · Honduras", "HR · Hrvatska", "HU · Magyarország",
+  "ID · Indonesia", "IE · Ireland", "IL · Israel", "IN · India", "IQ · Iraq", "IS · Ísland", "IT · Italia",
+  "JM · Jamaica", "JO · Jordan", "JP · Japan", "KE · Kenya", "KH · Cambodia", "KR · South Korea",
+  "KW · Kuwait", "KZ · Kazakhstan", "LA · Laos", "LB · Lebanon", "LI · Liechtenstein", "LK · Sri Lanka",
+  "LT · Lietuva", "LU · Luxembourg", "LV · Latvija", "LY · Libya", "MA · Morocco", "ME · Crna Gora",
+  "MK · Северна Македонија", "MT · Malta", "MX · México", "MY · Malaysia", "NG · Nigeria", "NI · Nicaragua",
+  "NL · Nederland", "NO · Norge", "NP · Nepal", "NZ · New Zealand", "OM · Oman", "PA · Panamá", "PE · Perú",
+  "PG · Papua New Guinea", "PH · Philippines", "PK · Pakistan", "PL · Polska", "PR · Puerto Rico",
+  "PT · Portugal", "PY · Paraguay", "QA · Qatar", "RO · România", "RS · Srbija", "RU · Россия",
+  "SA · Saudi Arabia", "SE · Sverige", "SG · Singapore", "SI · Slovenija", "SK · Slovensko", "SN · Sénégal",
+  "SV · El Salvador", "TH · Thailand", "TN · Tunisia", "TR · Türkiye", "TW · Taiwan", "TZ · Tanzania",
+  "UA · Україна", "UG · Uganda", "US · United States", "UY · Uruguay", "VE · Venezuela", "VN · Việt Nam",
+  "YE · Yemen", "ZA · South Africa", "ZW · Zimbabwe"
+};
+#define AJ_N_LT_PAIS ((int)(sizeof V_LT_PAIS / sizeof *V_LT_PAIS))
 // Faixa de tamanho: o INDICE e o gravado; ajustes_tamanho_*_gb() devolve os GB.
 static const char *V_TAMANHO_GB[] = { "Sem limite", "1 GB", "2 GB", "4 GB", "8 GB", "15 GB", "30 GB" };
 static const int   TAMANHO_GB[]   = { 0, 1, 2, 4, 8, 15, 30 };
@@ -2048,6 +2080,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Fontes dos canais", V_LIVETV_FONTES, 3),            // local: liveTvFontesLocal
   ESC("Descanso com o vídeo pausado", V_DESCANSO_PAUSA, 3), // local: descansoPausaLocal
   ACAO("Sincronizar agora"),
+  ESC("País do LegacyTube", V_LT_PAIS, AJ_N_LT_PAIS),        // local: legacyTubePaisLocal
+  ESC("País da LegacyMusic", V_LT_PAIS, AJ_N_LT_PAIS),       // local: legacyMusicPaisLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2429,6 +2463,8 @@ static const char *CHAVE[] = {
   "liveTvFontesLocal",
   "descansoPausaLocal",
   "-legaSyncAgora",
+  "legacyTubePaisLocal",
+  "legacyMusicPaisLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3219,6 +3255,13 @@ int ajustes_esmaecer(void)         { int v = valor[AJ_ESMAECER]; return v < 0 ||
 int ajustes_descanso_estilo(void)  { int v = valor[AJ_DESCANSO_ESTILO]; return v < 0 || v > 2 ? 0 : v; }
 int ajustes_descanso_fonte(void)   { int v = valor[AJ_DESCANSO_FONTE]; return v < 0 || v > 1 ? 0 : v; }
 int ajustes_descanso_pausa(void)   { int v = valor[AJ_DESCANSO_PAUSA]; return v < 0 || v > 2 ? 1 : v; }
+const char *ajustes_legacytube_pais(int musica) {
+  static char c[2][3];
+  int v = valor[musica ? AJ_LM_PAIS : AJ_LT_PAIS], m = musica ? 1 : 0;
+  if (v <= 0 || v >= AJ_N_LT_PAIS) return "";
+  c[m][0] = V_LT_PAIS[v][0]; c[m][1] = V_LT_PAIS[v][1]; c[m][2] = 0;
+  return c[m];
+}
 // #202: -1 = ultimo modo usado; 0..7 = PlrAspecto a aplicar ao abrir o video.
 int ajustes_proporcao_padrao(void) { int v = valor[AJ_PROPORCAO_PADRAO]; return v < 1 || v > 8 ? -1 : v - 1; }
 // Experimental HDR menus left the menu: off everywhere, even if saved as on.
@@ -3523,6 +3566,7 @@ static int ajOpcaoDisponivel(int op) {
 #ifndef NV_ANDROID
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 0;
   if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 0;
+  if (op == AJ_LT_PAIS || op == AJ_LM_PAIS) return 0;   // LegacyTube/LegacyMusic: so no Android
 #endif
 #ifndef NV_TOUCH_UI
   if (op == AJ_INTERFACE_MODO) return 0;
@@ -6746,6 +6790,7 @@ static int somenteDesteAparelho(int op) {
 static int soNaTv(int op) {
   switch (op) {
     case AJ_LIVETV_FONTES:   // como as outras de Live TV: desta TV, nao do perfil
+    case AJ_LT_PAIS: case AJ_LM_PAIS:   // como o pais da grade: desta TV
     case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA:
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
     case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS:
@@ -7387,6 +7432,7 @@ static int foraDestaPlataforma(int op) {
 #ifndef NV_ANDROID
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 1;
   if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 1;
+  if (op == AJ_LT_PAIS || op == AJ_LM_PAIS) return 1;
 #endif
 #ifndef NV_TB_QUEIMA
   // TorBox burn-in plays TorBox's HLS on the native players only (tbburn.h).
@@ -8517,6 +8563,8 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LIVETV_FORMATO: return "Automático usa o formato que a conta Xtream declara e lembra o que tocou. HLS ou TS pede esse formato primeiro, mesmo quando a conta só declara o outro.";
     case AJ_LIVETV_ESPERA: return "Quanto tempo o canal tem para mostrar a imagem antes de o app passar para a próxima fonte ou mostrar o erro. Automática espera 15 s no Xtream e 25 s nos addons.";
     case AJ_LIVETV_PROXY: return "Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.";
+    case AJ_LT_PAIS: return "De que país vêm as prateleiras do LegacyTube (ao vivo, música, jogos, podcasts, filmes) e a busca. Automático usa a região da TV. As prateleiras recarregam ao voltar ao LegacyTube.";
+    case AJ_LM_PAIS: return "De que país vêm a Música em alta, a Seleção rápida, os humores, a busca e o rádio da LegacyMusic. Automático usa a região da TV. A tela recarrega ao voltar à LegacyMusic.";
     case AJ_LEGASYNC_AGORA: return "Sincroniza agora com a conta Nuvio e com o Google Drive, se conectado, sem esperar a rodada automática, que acontece a cada 5 minutos e nunca durante o vídeo.";
     case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.";
     case AJ_LEGASYNC_LIVETV: return "Guarda na conta Nuvio e no Google Drive, por perfil, o que o Nuvio deixa só nesta TV: a Live TV (contas de IPTV, listas por URL, grupos, favoritos e grades do guia), a biblioteca do LegacyTube e do LegacyMusic, as fileiras da home, as fontes e artes escolhidas, as categorias dos Salvos e os lembretes. Os endereços e as senhas das listas vão junto. Uma TV sem nada disso recebe sozinha.";
