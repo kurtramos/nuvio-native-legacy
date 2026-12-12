@@ -207,6 +207,30 @@ static int cmpRef(const void *x, const void *y) {
   if (a->entrada != b->entrada) return a->entrada < b->entrada ? -1 : 1;
   return a->pos < b->pos ? -1 : a->pos > b->pos;
 }
+// A primeira linha de `s`, sem espaco nas pontas.
+static const char *linha1(const char *s, size_t *k) {
+  const char *f;
+  s = s ? s : "";
+  while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
+  f = s;
+  while (*f && *f != '\n') f++;
+  while (f > s && (f[-1] == ' ' || f[-1] == '\t' || f[-1] == '\r')) f--;
+  *k = (size_t)(f - s);
+  return s;
+}
+static int mesmoTexto(const char *a, const char *b) {
+  size_t ka, kb;
+  const char *x = linha1(a, &ka), *y = linha1(b, &kb);
+  return ka == kb && !strncmp(x, y, ka);
+}
+// O mesmo link visto pela pessoa: mesmo addon, nome, primeira linha e qualidade.
+static int mesmoLink(const JgRef *a, const JgRef *b) {
+  if (!strcmp(a->url, b->url)) return 1;
+  if (!a->rotulo || !b->rotulo || a->ordemAddon != b->ordemAddon || a->altura != b->altura) return 0;
+  if (strcmp(a->rotulo, b->rotulo) || !mesmoTexto(a->descricao, b->descricao)) return 0;
+  // Sem texto nenhum nao se sabe se e o mesmo: so a URL decide.
+  return a->rotulo[0] || (a->descricao && a->descricao[0]);
+}
 int jogos_links_ordem(JgRef *r, int n, int maxTotal, int maxAddon) {
   int k = 0;
   if (!r || n <= 0 || maxTotal <= 0) return 0;
@@ -215,7 +239,7 @@ int jogos_links_ordem(JgRef *r, int n, int maxTotal, int maxAddon) {
     int dup = 0, doAddon = 0;
     if (!r[i].url || !r[i].url[0]) continue;
     for (int j = 0; j < k; j++) {
-      if (!strcmp(r[j].url, r[i].url)) dup = 1;
+      if (!dup && mesmoLink(&r[j], &r[i])) dup = 1;
       if (r[j].ordemAddon == r[i].ordemAddon) doAddon++;
     }
     if (dup || (maxAddon > 0 && doAddon >= maxAddon)) continue;
@@ -329,4 +353,205 @@ int jogos_esporte(const char *texto) {
       if (strstr(m, p)) return ESPORTES[i].esporte;
     }
   return JG_ESP_OUTRO;
+}
+
+// --- descricao do addon: liga e estado ------------------------------------
+// "League: English Championship Category: FOOTBALL Status: LIVE" (Nuvio Live
+// Sports) numa linha so, ou um rotulo por linha. A liga ficava com o resto
+// colado ("English Championship Category: FOOTBALL Status: L", cortada nos 64
+// bytes) e aparecia assim no destaque e nos cartoes.
+static const char *const ROTULOS[] = { "league", "category", "status", "sport", NULL };
+static int minusc(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+// Rotulo em `p` ("Status:", "status :"), so no comeco de palavra. Devolve o
+// indice em ROTULOS e poe em *valor o comeco do valor; -1 se nao e rotulo.
+static int rotuloEm(const char *ini, const char *p, const char **valor) {
+  if (p > ini && p[-1] != ' ' && p[-1] != '\t' && p[-1] != '\n' && p[-1] != '|' && p[-1] != ',' &&
+      p[-1] != ';' && p[-1] != '(' && (unsigned char)p[-1] != 0xB7) return -1;
+  for (int i = 0; ROTULOS[i]; i++) {
+    size_t k = strlen(ROTULOS[i]), j = 0;
+    const char *q;
+    while (j < k && minusc((unsigned char)p[j]) == ROTULOS[i][j]) j++;
+    if (j < k) continue;
+    q = p + k;
+    while (*q == ' ') q++;
+    if (*q != ':') continue;
+    q++;
+    while (*q == ' ' || *q == '\t') q++;
+    *valor = q;
+    return i;
+  }
+  return -1;
+}
+// Copia [p, p+k) sem espaco nem separador nas pontas (" · ", "-", "|", ",").
+static void copiarLimpo(char *d, size_t n, const char *p, size_t k) {
+  if (!n) return;
+  for (;;) {
+    if (k && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '|' || *p == ',' || *p == '-')) { p++; k--; continue; }
+    if (k >= 2 && (unsigned char)p[0] == 0xC2 && (unsigned char)p[1] == 0xB7) { p += 2; k -= 2; continue; }
+    break;
+  }
+  for (;;) {
+    if (k && (p[k - 1] == ' ' || p[k - 1] == '\t' || p[k - 1] == '\r' || p[k - 1] == '|' || p[k - 1] == ',' ||
+              p[k - 1] == '-' || p[k - 1] == ';')) { k--; continue; }
+    if (k >= 2 && (unsigned char)p[k - 2] == 0xC2 && (unsigned char)p[k - 1] == 0xB7) { k -= 2; continue; }
+    break;
+  }
+  if (k >= n) {
+    k = n - 1;
+    while (k && ((unsigned char)p[k] & 0xC0) == 0x80) k--;
+  }
+  memcpy(d, p, k); d[k] = 0;
+}
+// O comeco de um rotulo cortado no fim ("English Championship Cat"): sai.
+static void semRotuloCortado(char *s) {
+  char *e = strrchr(s, ' ');
+  size_t k;
+  if (!e) return;
+  k = strlen(e + 1);
+  if (k < 3) return;
+  for (int i = 1; ROTULOS[i]; i++) {   // "league" nao: "Premier League" e nome
+    size_t j = 0;
+    if (k > strlen(ROTULOS[i])) continue;
+    while (j < k && minusc((unsigned char)e[1 + j]) == ROTULOS[i][j]) j++;
+    if (j == k) { while (e > s && e[-1] == ' ') e--; *e = 0; return; }
+  }
+}
+int jogos_liga_limpar(const char *texto, char *liga, size_t nl, char *status, size_t ns) {
+  const char *s = texto ? texto : "", *p, *prefIni = NULL, *prefFim = NULL;
+  int rotulos = 0, temLiga = 0;
+  if (nl) liga[0] = 0;
+  if (ns) status[0] = 0;
+  for (p = s; *p; p++) {
+    const char *v, *f;
+    int r = rotuloEm(s, p, &v);
+    if (r < 0) continue;
+    // O valor vai ate o proximo rotulo ou o fim da linha.
+    for (f = v; *f && *f != '\n'; f++) { const char *w; if (rotuloEm(s, f, &w) >= 0) break; }
+    if (!rotulos) {
+      // O texto sem rotulo antes do primeiro, na mesma linha: a liga sem "League:".
+      const char *l = p;
+      while (l > s && l[-1] != '\n') l--;
+      prefIni = l; prefFim = p;
+    }
+    rotulos++;
+    if (r == 0 && !temLiga && nl) { copiarLimpo(liga, nl, v, (size_t)(f - v)); temLiga = liga[0] != 0; }
+    else if (r == 2 && ns && !status[0]) copiarLimpo(status, ns, v, (size_t)(f - v));
+    p = f - 1;
+  }
+  if (!temLiga && nl) {
+    if (rotulos && prefIni) copiarLimpo(liga, nl, prefIni, (size_t)(prefFim - prefIni));
+    else if (!rotulos && !strchr(s, '\n')) copiarLimpo(liga, nl, s, strlen(s));
+  }
+  if (nl) semRotuloCortado(liga);
+  return rotulos;
+}
+
+// Comeca com `w` (sem caixa), como palavra inteira ou prefixo de numero.
+static const char *comeca(const char *s, const char *w) {
+  size_t k = strlen(w), i = 0;
+  while (i < k && minusc((unsigned char)s[i]) == w[i]) i++;
+  if (i < k) return NULL;
+  if ((s[k] >= 'a' && s[k] <= 'z') || (s[k] >= 'A' && s[k] <= 'Z')) return NULL;
+  return s + k;
+}
+static int statusCru(const char *st, char *chip, size_t n) {
+  static const char *const VIVO[] = { "live", "in progress", "in play", "inplay", "playing", "started",
+                                      "1st half", "2nd half", "first half", "second half", "half time",
+                                      "halftime", "ht", "overtime", "ot", "q1", "q2", "q3", "q4", "p1", "p2",
+                                      "p3", "et", "extra time", "penalties", NULL };
+  static const char *const INICIO[] = { "kickoff", "kick off", "kick-off", "starts", "starting", "upcoming",
+                                        "scheduled", "not started", "pre-match", "prematch", "soon", NULL };
+  static const char *const FIM[] = { "ft", "full time", "fulltime", "finished", "ended", "final", "aet",
+                                     "after extra time", "completed", "result", NULL };
+  const char *s = st ? st : "", *r;
+  size_t k;
+  if (n) chip[0] = 0;
+  while (*s == ' ') s++;
+  k = strlen(s);
+  if (!k) return JG_ST_NADA;
+  // "L", "LI", "LIV": o "LIVE" cortado no fim do texto.
+  if (k < 4) {
+    size_t i = 0;
+    while (i < k && minusc((unsigned char)s[i]) == "live"[i]) i++;
+    if (i == k && (k > 1 || minusc((unsigned char)s[0]) == 'l')) return JG_ST_VIVO;
+  }
+  if ((r = comeca(s, "live"))) {
+    while (*r == ' ' || *r == ':' || *r == '-' || *r == '|' || *r == '(') r++;
+    if ((unsigned char)r[0] == 0xC2 && (unsigned char)r[1] == 0xB7) { r += 2; while (*r == ' ') r++; }
+    if (n) copiarLimpo(chip, n, r, strlen(r));
+    { size_t c = n ? strlen(chip) : 0;
+      if (c && chip[c - 1] == ')') chip[c - 1] = 0; }
+    if (n && !strcmp(chip, "now")) chip[0] = 0;
+    if (n && (!strncmp(chip, "NOW", 3) || !strncmp(chip, "Now", 3))) chip[0] = 0;
+    return JG_ST_VIVO;
+  }
+  // "67'", "90+2'": o minuto do jogo.
+  if (s[0] >= '0' && s[0] <= '9') {
+    const char *q = s;
+    while ((*q >= '0' && *q <= '9') || *q == '+') q++;
+    if (*q == '\'' || (*q == 'm' && (q[1] == 0 || q[1] == ' ')) || ((unsigned char)q[0] == 0xE2 && (unsigned char)q[1] == 0x80 && (unsigned char)q[2] == 0xB2)) {
+      if (n) copiarLimpo(chip, n, s, k);
+      return JG_ST_VIVO;
+    }
+  }
+  for (int i = 0; VIVO[i]; i++)
+    if (comeca(s, VIVO[i])) { if (n) copiarLimpo(chip, n, s, k); return JG_ST_VIVO; }
+  for (int i = 0; FIM[i]; i++)
+    if (comeca(s, FIM[i])) return JG_ST_FIM;
+  for (int i = 0; INICIO[i]; i++)
+    if ((r = comeca(s, INICIO[i]))) {
+      while (*r == ' ' || *r == ':' || *r == '-') r++;
+      if (!strncmp(r, "at ", 3) || !strncmp(r, "At ", 3)) r += 3;
+      if (n) copiarLimpo(chip, n, r, strlen(r));
+      return JG_ST_INICIO;
+    }
+  return JG_ST_NADA;
+}
+
+int jogos_status(const char *st, char *chip, size_t n) {
+  int t = statusCru(st, chip, n), letra = 0;
+  // "Kickoff..." (o addon cortou): sem letra nem numero, o chip fica vazio.
+  for (size_t i = 0; n && chip[i]; i++)
+    if ((chip[i] >= '0' && chip[i] <= '9') || (chip[i] >= 'a' && chip[i] <= 'z') ||
+        (chip[i] >= 'A' && chip[i] <= 'Z') || ((unsigned char)chip[i] >= 0xC3 && (unsigned char)chip[i] != 0xE2)) letra = 1;
+  if (n && !letra) chip[0] = 0;
+  return t;
+}
+
+// --- escudo de iniciais ----------------------------------------------------
+static const char *const SEM_INICIAL[] = { "fc", "cf", "sc", "afc", "bc", "sk", "kk", "ac", "cd", "ud",
+                                           "the", "de", "of", "w", "women", "womens", NULL };
+void jogos_iniciais(const char *time, char *out, size_t n) {
+  char norm[200];
+  const char *w[8];
+  size_t kw[8];
+  int nw = 0;
+  size_t k = 0;
+  if (!n) return;
+  jogos_normalizar(time, norm, sizeof norm);
+  for (const char *p = norm; *p && nw < 8;) {
+    const char *f = strchr(p, ' ');
+    size_t m = f ? (size_t)(f - p) : strlen(p);
+    int pula = 0;
+    for (int i = 0; SEM_INICIAL[i] && !pula; i++) pula = strlen(SEM_INICIAL[i]) == m && !strncmp(SEM_INICIAL[i], p, m);
+    if (!pula) { w[nw] = p; kw[nw] = m; nw++; }
+    p += m; while (*p == ' ') p++;
+  }
+  if (!nw && norm[0]) { w[0] = norm; kw[0] = strcspn(norm, " "); nw = 1; }
+  if (nw >= 3) {
+    for (int i = 0; i < 3 && k + 1 < n; i++) out[k++] = w[i][0];
+  } else if (nw >= 1) {
+    for (size_t i = 0; i < kw[0] && i < 3 && k + 1 < n; i++) out[k++] = w[0][i];
+    if (kw[0] < 3 && nw == 2 && k + 1 < n) out[k++] = w[1][0];
+  }
+  if (!k && n > 1) out[k++] = '?';
+  out[k] = 0;
+  for (size_t i = 0; i < k; i++) if (out[i] >= 'a' && out[i] <= 'z') out[i] = (char)(out[i] - 32);
+}
+unsigned jogos_hash_nome(const char *nome) {
+  char norm[200];
+  unsigned h = 2166136261u;
+  jogos_normalizar(nome, norm, sizeof norm);
+  for (const char *p = norm; *p; p++) { h ^= (unsigned char)*p; h *= 16777619u; }
+  return h;
 }
