@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Plakaty i karty"),
   T("Pôsteres horizontais", "Plakaty poziome"),
   T("Pôsteres personalizados", "Własne plakaty"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Umieszcza rząd odznak nad nazwą źródła albo pod pełnym opisem z dodatku w widoku Z dodatku. Domyślnie Na górze. Wysokość karty i kolejność źródeł się nie zmieniają."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Umieszcza rząd odznak nad nazwą źródła albo pod pełnym opisem z dodatku. Automatycznie (domyślnie): Na dole w Dodatek + plakietki, Na górze w Z dodatku. Wysokość karty i kolejność źródeł się nie zmieniają."),
   T("Públicas", "Publiczne"),
   T("Público", "Widzowie"),
   T("Qua", "Śr"),

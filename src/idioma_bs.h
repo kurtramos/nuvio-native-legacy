@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Posteri i kartice"),
   T("Pôsteres horizontais", "Pejzažni posteri"),
   T("Pôsteres personalizados", "Vlastiti plakati"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Postavlja red oznaka iznad naziva izvora ili ispod punog opisa dodatka u prikazu Od dodatka. Zadano je Gore. Visina kartice i redoslijed izvora ostaju isti."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Postavlja red oznaka iznad naziva izvora ili ispod punog opisa dodatka. Automatski (zadano): Dolje u Dodatak + značke, Gore u Od dodatka. Visina kartice i redoslijed izvora ostaju isti."),
   T("Públicas", "Javno"),
   T("Público", "Publika"),
   T("Qua", "Sri"),

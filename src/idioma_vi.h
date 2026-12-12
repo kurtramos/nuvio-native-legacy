@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Poster và thẻ"),
   T("Pôsteres horizontais", "Poster ngang"),
   T("Pôsteres personalizados", "Áp phích tùy chỉnh"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Đặt hàng huy hiệu phía trên tên nguồn hoặc bên dưới mô tả đầy đủ của addon trong chế độ Từ addon. Mặc định là Trên. Chiều cao thẻ và thứ tự nguồn không đổi."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Đặt hàng huy hiệu phía trên tên nguồn hoặc bên dưới mô tả đầy đủ của addon. Tự động (mặc định): Dưới trong Addon + huy hiệu, Trên trong Từ addon. Chiều cao thẻ và thứ tự nguồn không đổi."),
   T("Públicas", "Công khai"),
   T("Público", "Khán giả"),
   T("Qua", "T4"),

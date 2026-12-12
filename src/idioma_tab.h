@@ -4690,7 +4690,7 @@
   { "Pôsteres e cards", "Posters and cards" },
   { "Pôsteres horizontais", "Landscape posters" },
   { "Pôsteres personalizados", "Custom posters" },
-  { "Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Place the badge row above the source name or below the complete formatter description in From addon view. Top is the default. Card height and source order stay the same." },
+  { "Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Place the badge row above the source name or below the complete formatter description. Automatic (default): Bottom in Add-on text + badges, Top in From the addon. Card height and source order stay the same." },
   { "Públicas", "Public" },
   { "Público", "Audience" },
   { "Qua", "Wed" },

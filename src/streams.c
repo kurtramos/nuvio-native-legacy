@@ -4183,7 +4183,10 @@ static int linhaAnt = -1, focoVisto = -1;
 // height follows the pack CHOICE, never its matching, so a pack that matches
 // late still never moves the list.
 // "Addon + selos" (ajustes_fonte_texto_selos) always has the row: the "Do Nuvio"
-// badge row (selosDoNuvio), at the Badge position the person chose.
+// badge row (selosDoNuvio), at the Badge position the person chose. There the
+// default (Automatic) is UNDER the add-on text, like "Do Nuvio" (owner,
+// 12/12/2026; ajustes_selos_embaixo). The slot is reserved in the card height
+// either way (alturaLinha), so moving it never changes the list.
 static float addonSelosAlt(void) {
   return selospacote_ativo() >= 0 || ajustes_fonte_texto_selos() ? FOLHA_ADDON_SELOS : 0.0f;
 }

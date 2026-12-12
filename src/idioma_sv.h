@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Affischer och kort"),
   T("Pôsteres horizontais", "Liggande affischer"),
   T("Pôsteres personalizados", "Egna affischer"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Placerar raden med märken ovanför källans namn eller under tilläggets fullständiga beskrivning i vyn Från tillägget. Överst är standard. Kortets höjd och källornas ordning ändras inte."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Placerar raden med märken ovanför källans namn eller under tilläggets fullständiga beskrivning. Automatisk (standard): Nederst i Tillägg + märken, Överst i Från tillägget. Kortets höjd och källornas ordning ändras inte."),
   T("Públicas", "Offentliga"),
   T("Público", "Publik"),
   T("Qua", "Ons"),

@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Plagáty a karty"),
   T("Pôsteres horizontais", "Plagáty na šírku"),
   T("Pôsteres personalizados", "Vlastné plagáty"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Umiestni riadok odznakov nad názov zdroja alebo pod úplný popis z doplnku v zobrazení Z doplnku. Predvolené je Hore. Výška karty a poradie zdrojov sa nemenia."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Umiestni riadok odznakov nad názov zdroja alebo pod úplný popis z doplnku. Automaticky (predvolené): Dole v Doplnok + odznaky, Hore v Z doplnku. Výška karty a poradie zdrojov sa nemenia."),
   T("Públicas", "Verejné"),
   T("Público", "Diváci"),
   T("Qua", "Str"),

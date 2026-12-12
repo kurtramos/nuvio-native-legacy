@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Plakati in kartice"),
   T("Pôsteres horizontais", "Ležeči plakati"),
   T("Pôsteres personalizados", "Lastni plakati"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Postavi vrstico značk nad ime vira ali pod celoten opis dodatka v pogledu Iz dodatka. Privzeto je Zgoraj. Višina kartice in vrstni red virov ostaneta enaka."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Postavi vrstico značk nad ime vira ali pod celoten opis dodatka. Samodejno (privzeto): Spodaj v Dodatek + značke, Zgoraj v Iz dodatka. Višina kartice in vrstni red virov ostaneta enaka."),
   T("Públicas", "Javno"),
   T("Público", "Občinstvo"),
   T("Qua", "Sre"),

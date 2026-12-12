@@ -4690,7 +4690,7 @@
   T("Pôsteres e cards", "Pósteres y tarjetas"),
   T("Pôsteres horizontais", "Pósteres horizontales"),
   T("Pôsteres personalizados", "Pósteres personalizados"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Coloca la fila de insignias sobre el nombre de la fuente o bajo la descripción completa del addon, en la vista Del addon. Arriba es la opción predeterminada. La altura de la tarjeta y el orden de las fuentes no cambian."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Coloca la fila de insignias sobre el nombre de la fuente o bajo la descripción completa del addon. Automática (predeterminada): Abajo en Addon + insignias, Arriba en Del addon. La altura de la tarjeta y el orden de las fuentes no cambian."),
   T("Públicas", "Públicas"),
   T("Público", "Público"),
   T("Qua", "Mié"),

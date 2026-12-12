@@ -4690,7 +4690,7 @@
   T("Pôsteres e cards", "Poster und Karten"),
   T("Pôsteres horizontais", "Querformat-Poster"),
   T("Pôsteres personalizados", "Eigene Poster"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Zeigt die Abzeichenzeile über dem Quellennamen oder unter der vollständigen Beschreibung des Addons in der Ansicht Vom Addon. Standard ist Oben. Kartenhöhe und Reihenfolge der Quellen bleiben gleich."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Zeigt die Abzeichenzeile über dem Quellennamen oder unter der vollständigen Beschreibung des Addons. Automatisch (Standard): Unten bei Addon + Abzeichen, Oben bei Vom Addon. Kartenhöhe und Reihenfolge der Quellen bleiben gleich."),
   T("Públicas", "Öffentlich"),
   T("Público", "Publikum"),
   T("Qua", "Mi"),

@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Posters en kaarten"),
   T("Pôsteres horizontais", "Liggende posters"),
   T("Pôsteres personalizados", "Eigen posters"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Zet de badgerij boven de bronnaam of onder de volledige beschrijving van de add-on in de weergave Van de add-on. Boven is de standaard. Kaarthoogte en bronvolgorde blijven gelijk."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Zet de badgerij boven de bronnaam of onder de volledige beschrijving van de add-on. Automatisch (standaard): Onder bij Add-on + badges, Boven bij Van de add-on. Kaarthoogte en bronvolgorde blijven gelijk."),
   T("Públicas", "Openbaar"),
   T("Público", "Publiek"),
   T("Qua", "Wo"),

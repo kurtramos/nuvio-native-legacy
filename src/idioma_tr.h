@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Afişler ve kartlar"),
   T("Pôsteres horizontais", "Yatay afişler"),
   T("Pôsteres personalizados", "Özel afişler"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Rozet satırını Eklentiden görünümünde kaynak adının üstüne ya da eklentinin tam açıklamasının altına yerleştirir. Varsayılan Üstte. Kart yüksekliği ve kaynak sırası değişmez."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Rozet satırını kaynak adının üstüne ya da eklentinin tam açıklamasının altına yerleştirir. Otomatik (varsayılan): Eklenti + rozetler görünümünde Altta, Eklentiden görünümünde Üstte. Kart yüksekliği ve kaynak sırası değişmez."),
   T("Públicas", "Herkese açık"),
   T("Público", "İzleyiciler"),
   T("Qua", "Çar"),

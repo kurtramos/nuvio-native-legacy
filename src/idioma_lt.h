@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Plakatai ir kortelės"),
   T("Pôsteres horizontais", "Horizontalūs plakatai"),
   T("Pôsteres personalizados", "Pasirinkti plakatai"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Rodinyje Iš priedo ženklelių eilutę rodo virš šaltinio pavadinimo arba po visu priedo aprašu. Numatyta – Viršuje. Kortelės aukštis ir šaltinių tvarka nesikeičia."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Ženklelių eilutę rodo virš šaltinio pavadinimo arba po visu priedo aprašu. Automatinis (numatytasis): Apačioje rodinyje Priedas + ženkliukai, Viršuje rodinyje Iš priedo. Kortelės aukštis ir šaltinių tvarka nesikeičia."),
   T("Públicas", "Viešas"),
   T("Público", "Žiūrovai"),
   T("Qua", "Tr"),

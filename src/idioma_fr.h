@@ -4690,7 +4690,7 @@
   T("Pôsteres e cards", "Affiches et cartes"),
   T("Pôsteres horizontais", "Affiches horizontales"),
   T("Pôsteres personalizados", "Affiches personnalisées"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Place la rangée de badges au-dessus du nom de la source ou sous la description complète de l'addon, dans la vue De l'addon. En haut par défaut. La hauteur des cartes et l'ordre des sources ne changent pas."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Place la rangée de badges au-dessus du nom de la source ou sous la description complète de l'addon. Automatique (par défaut) : En bas dans Addon + badges, En haut dans De l'addon. La hauteur des cartes et l'ordre des sources ne changent pas."),
   T("Públicas", "Publiques"),
   T("Público", "Public"),
   T("Qua", "Mer"),

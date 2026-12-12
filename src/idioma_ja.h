@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "ポスターとカード"),
   T("Pôsteres horizontais", "横長ポスター"),
   T("Pôsteres personalizados", "カスタムポスター"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "アドオン表示で、バッジの列をソース名の上か、アドオンの説明全体の下に置きます。既定は「上」です。カードの高さとソースの順番は変わりません。"),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "バッジの列をソース名の上か、アドオンの説明全体の下に置きます。自動（既定）：「アドオン + バッジ」では下、「アドオン表示」では上。カードの高さとソースの順番は変わりません。"),
   T("Públicas", "公開"),
   T("Público", "観客"),
   T("Qua", "水"),

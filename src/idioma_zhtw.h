@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "海報和卡片"),
   T("Pôsteres horizontais", "橫版海報"),
   T("Pôsteres personalizados", "自訂海報"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "在「來自外掛」檢視中，將徽章列放在來源名稱上方或外掛完整說明下方。預設為頂部。卡片高度和來源順序維持不變。"),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "將徽章列放在來源名稱上方或外掛完整說明下方。自動（預設）：在「外掛 + 標誌」中為底部，在「來自外掛」中為頂部。卡片高度和來源順序維持不變。"),
   T("Públicas", "公開"),
   T("Público", "觀眾"),
   T("Qua", "週三"),

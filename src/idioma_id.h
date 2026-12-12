@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Poster dan kartu"),
   T("Pôsteres horizontais", "Poster lanskap"),
   T("Pôsteres personalizados", "Poster kustom"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Menempatkan baris lencana di atas nama sumber atau di bawah deskripsi lengkap dari addon pada tampilan Dari addon. Bawaannya Atas. Tinggi kartu dan urutan sumber tetap sama."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Menempatkan baris lencana di atas nama sumber atau di bawah deskripsi lengkap dari addon. Otomatis (bawaan): Bawah di Addon + lencana, Atas di Dari addon. Tinggi kartu dan urutan sumber tetap sama."),
   T("Públicas", "Publik"),
   T("Público", "Penonton"),
   T("Qua", "Rab"),

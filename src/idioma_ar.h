@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "الملصقات والبطاقات"),
   T("Pôsteres horizontais", "ملصقات أفقية"),
   T("Pôsteres personalizados", "ملصقات مخصصة"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "يضع صف الشارات فوق اسم المصدر أو أسفل الوصف الكامل للإضافة في عرض «من الإضافة». الإعداد الافتراضي في الأعلى. لا يتغير ارتفاع البطاقة ولا ترتيب المصادر."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "يضع صف الشارات فوق اسم المصدر أو أسفل الوصف الكامل للإضافة. تلقائي (الافتراضي): في الأسفل في «الإضافة + الشارات»، وفي الأعلى في «من الإضافة». لا يتغير ارتفاع البطاقة ولا ترتيب المصادر."),
   T("Públicas", "عام"),
   T("Público", "الجمهور"),
   T("Qua", "الأربعاء"),

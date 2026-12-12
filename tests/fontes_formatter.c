@@ -340,8 +340,41 @@ int main(int argc,char **argv) {
     ajustes_dir(dir);
     assert(ajustes_fonte_texto_addon() && ajustes_fonte_texto_selos() && !ajustes_fonte_texto_logo());
     assert(addonSelosAlt()==FOLHA_ADDON_SELOS);
+    // Badge position Automatic (0, the default): in this mode the row goes
+    // UNDER the add-on text, like "Do Nuvio" (owner, 12/12/2026).
+    assert(ajustes_selos_embaixo() && addonSelosEmbaixo());
     montar(automaticaDaFolha());
     for(int j=0;j<3;j++) frame();
+    // Under the description, closed and fully open (the AIOStreams fixtures
+    // have 5 description lines): the row ends inside the card's bottom pad,
+    // and the card is exactly as tall as with the row on top.
+    { int a=automaticaDaFolha();
+      for(int i=0;i<CARDS;i++) for(int k=0;k<=2;k++) {
+        float abr=k*.5f; int linT, linD;
+        addonLinhas(i,&linT,&linD);
+        float h=alturaLinha(i,a,abr);
+        float topo=20+(temMarca(i,a)?FOLHA_MARCA_H:0);
+        float fim=topo+addonAlturaNome(linT,abr)+addonLinhasDesc(linD,abr)*FOLHA_ADDON_LD+
+                  (FOLHA_ADDON_SELOS-FOLHA_SELO_H)*.5f+FOLHA_SELO_H;
+        if(fim>h-18+.01f) { fprintf(stderr,"badges under: row %d abr=%.1f ends %.1f, card %.1f\n",i,abr,fim,h); assert(0); }
+      } }
+    // An explicit choice still wins: Top (2) puts it back beside the add-on
+    // column, Bottom (1) keeps it under; the card height does not move.
+    { float hBaixo=alturaLinha(0,automaticaDaFolha(),1);
+      f=fopen(path,"w"); assert(f);
+      fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal 3\nfonteIconesLocal 1\nvidroLocal 1\nsourceBadgePositionLocal 2\n"); fclose(f);
+      ajustes_dir(dir); assert(!ajustes_selos_embaixo() && !addonSelosEmbaixo());
+      montar(automaticaDaFolha()); for(int j=0;j<3;j++) frame();
+      assert(alturaLinha(0,automaticaDaFolha(),1)==hBaixo);
+      f=fopen(path,"w"); assert(f);
+      fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal 3\nfonteIconesLocal 1\nvidroLocal 1\nsourceBadgePositionLocal 1\n"); fclose(f);
+      ajustes_dir(dir); assert(ajustes_selos_embaixo() && addonSelosEmbaixo()); }
+    // "Do addon" (1): Automatic keeps the old Top meaning (the row only exists
+    // with an imported pack, and then it sits on top as before). ajustes_dir
+    // keeps values a file does not name: back to Automatic for what follows.
+    f=fopen(path,"w"); assert(f);
+    fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal 1\nfonteIconesLocal 1\nvidroLocal 1\nsourceBadgePositionLocal 0\n"); fclose(f);
+    ajustes_dir(dir); assert(!ajustes_selos_embaixo());
     // Migration 2: the previous default "Do addon" (1) becomes 3; "Do Nuvio" (0) stays.
     f=fopen(path,"w"); assert(f); fprintf(f,"fonteTextoVersaoLocal 1\nfonteTextoLocal 1\n"); fclose(f);
     ajustes_dir(dir); assert(ajustes_fonte_texto_selos());

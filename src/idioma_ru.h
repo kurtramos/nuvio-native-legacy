@@ -4690,7 +4690,7 @@
   T("Pôsteres e cards", "Постеры и карточки"),
   T("Pôsteres horizontais", "Горизонтальные постеры"),
   T("Pôsteres personalizados", "Пользовательские постеры"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Размещает строку значков над названием источника или под полным описанием от аддона в виде «Из аддона». По умолчанию — Сверху. Высота карточки и порядок источников не меняются."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Размещает строку значков над названием источника или под полным описанием от аддона. Автоматически (по умолчанию): Снизу в «Аддон + значки», Сверху в «Из аддона». Высота карточки и порядок источников не меняются."),
   T("Públicas", "Публичные"),
   T("Público", "Зрители"),
   T("Qua", "Ср"),

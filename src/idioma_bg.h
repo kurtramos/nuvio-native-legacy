@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Плакати и карти"),
   T("Pôsteres horizontais", "Хоризонтални плакати"),
   T("Pôsteres personalizados", "Собствени плакати"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Поставя реда със значки над името на източника или под пълното описание от добавката в изгледа От добавката. По подразбиране е Горе. Височината на картата и редът на източниците не се променят."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Поставя реда със значки над името на източника или под пълното описание от добавката. Автоматично (по подразбиране): Долу в Добавка + значки, Горе в От добавката. Височината на картата и редът на източниците не се променят."),
   T("Públicas", "Публично"),
   T("Público", "Публика"),
   T("Qua", "Сря"),

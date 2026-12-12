@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Plakater og kort"),
   T("Pôsteres horizontais", "Liggende plakater"),
   T("Pôsteres personalizados", "Egne plakater"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Placerer rækken af badges over kildens navn eller under addonens fulde beskrivelse i visningen Fra addon. Øverst er standard. Kortets højde og kildernes rækkefølge ændres ikke."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Placerer rækken af badges over kildens navn eller under addonens fulde beskrivelse. Automatisk (standard): Nederst i Addon + mærker, Øverst i Fra addon. Kortets højde og kildernes rækkefølge ændres ikke."),
   T("Públicas", "Offentlige"),
   T("Público", "Publikum"),
   T("Qua", "Ons"),

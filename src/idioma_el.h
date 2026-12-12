@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Αφίσες και κάρτες"),
   T("Pôsteres horizontais", "Οριζόντιες αφίσες"),
   T("Pôsteres personalizados", "Προσαρμοσμένες αφίσες"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "Τοποθετεί τη σειρά σημάτων πάνω από το όνομα της πηγής ή κάτω από την πλήρη περιγραφή του πρόσθετου, στην προβολή Από το πρόσθετο. Προεπιλογή: Επάνω. Το ύψος της κάρτας και η σειρά των πηγών δεν αλλάζουν."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "Τοποθετεί τη σειρά σημάτων πάνω από το όνομα της πηγής ή κάτω από την πλήρη περιγραφή του πρόσθετου. Αυτόματο (προεπιλογή): Κάτω στο Πρόσθετο + σήματα, Επάνω στο Από το πρόσθετο. Το ύψος της κάρτας και η σειρά των πηγών δεν αλλάζουν."),
   T("Públicas", "Δημόσιο"),
   T("Público", "Κοινό"),
   T("Qua", "Τετ"),

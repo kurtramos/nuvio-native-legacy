@@ -4691,7 +4691,7 @@
   T("Pôsteres e cards", "Posztererek és kártyák"),
   T("Pôsteres horizontais", "Fekvő posztereken"),
   T("Pôsteres personalizados", "Egyéni plakátok"),
-  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.", "A jelvénysort a forrás neve fölé vagy a kiegészítő teljes leírása alá teszi A kiegészítőtől nézetben. Alapértelmezés: Felül. A kártya magassága és a források sorrendje nem változik."),
+  T("Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.", "A jelvénysort a forrás neve fölé vagy a kiegészítő teljes leírása alá teszi. Automatikus (alapértelmezett): Alul a Kiegészítő + jelvények nézetben, Felül A kiegészítőtől nézetben. A kártya magassága és a források sorrendje nem változik."),
   T("Públicas", "Nyilvános"),
   T("Público", "Közönség"),
   T("Qua", "Sze"),
