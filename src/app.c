@@ -4115,6 +4115,7 @@ static void tocarCanal(const CatItem *it) {
   novaGeracaoFonte();        // invalida qualquer resolver do canal anterior
   limparFontePendente();
   canalFonteIdx = -1;             // canal novo: watchdog arma de novo no fim da busca
+  stream_rodizio_parar();         // o rodizio era dos links do jogo (rodizio.h)
   canalViaProxy = 0;
   stalkerTentativas = 0;          // canal novo: o teto de renovacao recomeca
   stalkerRenovando = 0;            // resposta de renovacao antiga sera descartada
@@ -7187,6 +7188,9 @@ void app_atualizar(float dt, Uint32 agora) {
       while (prox >= 0 && prox < stream_n()) {
         const Stream *cand = stream_item(prox), *atual = stream_item(canalFonteIdx);
         if (!cand || !atual || strcmp(cand->url, atual->url) != 0) break;
+        // No rodizio (jogo) a repetida conta como tentada: sem isto duas
+        // repetidas seguidas se apontariam uma para a outra para sempre.
+        if (stream_rodizio_ativo()) stream_automatico_excluir(prox);
         prox = stream_canal_proxima(prox);
       }
       s = (prox >= 0 && prox < stream_n()) ? stream_item(prox) : NULL;
