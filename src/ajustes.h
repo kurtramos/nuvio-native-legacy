@@ -207,8 +207,12 @@ int ajustes_fonte_manual(void);
 int ajustes_fonte_primeira(void);
 // #400: ordem visual do addon, local; nao altera autoplay.
 int ajustes_fonte_ordem_addon(void);
-// 1 = a folha de Fontes mostra o nome e a descricao do addon como vieram.
+// 1 = a folha de Fontes mostra o nome e a descricao do addon como vieram
+// ("Do addon" e "Addon + selos").
 int ajustes_fonte_texto_addon(void);
+// 1 = "Addon + selos": o texto do addon como em "Do addon" e, sempre, a fileira
+// de selos de qualidade do "Do Nuvio" (streams.c).
+int ajustes_fonte_texto_selos(void);
 // Icones do texto "Do addon": 1 = Minimalista (Lucide na cor do texto), 0 = Padrao
 // (Twemoji em cores e os simbolos monocromaticos como glifo). Bandeiras so no
 // Padrao; o Minimalista mostra o codigo do idioma.
@@ -373,7 +377,7 @@ int   ajustes_legasync_aplicar(const char *txt);
 void  ajustes_legasync_espelhar(void);
 // posteres.txt mudou por fora (LegaSync): rele e reconfigura o provedor.
 void  ajustes_posteres_recarregar(void);
-int   ajustes_descanso_pausa(void);   // 0 relogio grande, 1 relogio pequeno (escurecer)
+int   ajustes_descanso_pausa(void);   // com o video pausado: ESM_ESTILO_* (0 vitrine, 1 relogio, 2 so escurecer)
 void  ajustes_livetv_aplicar_proxy(int ligado);   // proxy de TS da Live TV (proxyts.c)
 void  ajustes_livetv_aplicar_modo(int modo);
 
