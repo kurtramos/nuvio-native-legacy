@@ -33,9 +33,12 @@ Branches in our repo:
 |---|---|---|
 | M3U fixes, ClearKey channels | `feat/m3u-fix`, `feat/m3u-clearkey`, `fix/m3u-playback` | Download fallback, `#KODIPROP` license keys, options before `#EXTINF`, VLC/browser user agent retry, live channels on one connection. Uses Namer's then-unreleased `fix/cnc-clearkey`. |
 | Sports streams | `feat/sports-streams`, `fix/sports-net-art`, `fix/sports-streams-scope` | Extensionless HLS links, add-on type `sport` kept. |
-| Games screen | `feat/sports-hub` | Sidebar "Games": finds game streams in the add-ons' own catalogs (not ESPN, which returns 403 here). |
+| Games screen | `feat/sports-hub`, `feat/batch3-jogos` | Sidebar "Games": finds game streams in the add-ons' own catalogs (not ESPN, which returns 403 here). Hub with filters (live, today, tomorrow, sport), a featured game and Live now / Later / Other rows; one game shows every link of every add-on, grouped by add-on, with quality and language filters. |
 | LegacyTube / LegacyMusic | `feat/legacytube`, `feat/legacytube-plus`, `feat/legacytube-ui` | Android only (NewPipeExtractor 0.27.1). SponsorBlock, library, subscriptions, resume, shelves. `yt:` ids never reach account progress, Trakt or Discord. |
 | LegaSync | `feat/legasync`, `feat/legasync-extras`, `feat/legasync-drive`, `fix/box-findings` | Syncs what Nuvio keeps per TV, through the Nuvio account and optionally Google Drive (folder "Nuvio LegaSync"). On by default. See below. |
+| LegacyMusic premium UI | `feat/batch3-legacymusic-ui` | Own screen (`src/lmusicaui.c`) and player (`src/lmusica.c`): audio plays straight through the video backend, so a mini player stays at the bottom while browsing, plus a Now playing screen with queue, shuffle, repeat and radio (`radioMusica` in `LegacyTube.kt`). Tabs Home / Trending / Moods / Library. Music stops when leaving the screen. |
+| LegacyMusic lyrics, auto radio, feed country | `feat/batch3-musica-letras` | Lyrics in Now playing from LRCLIB (`src/lmletra*.c`; only title, artist and duration are sent, only when the lyrics panel is open): synced lines highlight and scroll, OK on a line seeks to it. When the queue ends with repeat off, a radio of the last song is appended and playback continues (songs already played this session are skipped where possible). Settings > Languages: "LegacyTube country" and "LegacyMusic country" (Automatic = TV region) for shelves, search and radio (`forceContentCountry` per call in `LegacyTube.kt`). |
+| YouTube account in LegacyTube / LegacyMusic | `feat/batch3-youtube-conta` | The Settings row "Google account (Drive and YouTube)" (same key/position as the old "LegaSync: Google Drive") asks for `drive.file` + `youtube` in one device-flow sign-in. One Google account per TV; the token (`legadrive.txt`, now with a `scope` line) stays on the TV and is not in LegaSync's file list. A TV linked before this (Drive only) shows "Drive only — OK allows YouTube": OK runs the sign-in again and the new token replaces the old one; BACK on the code makes OK disconnect again. YouTube Data API v3 client in `src/ytconta*.c` (tests in `tests/ytconta.c`): channel name, subscriptions (up to 500), playlists (100), liked videos (200), playlist items on demand (200), subscribe/unsubscribe. Refresh at most every 30 min (OK on the Library tab forces, at most once a minute), cache in `ytconta.txt` (per TV). Account subscriptions merge into the LegacyTube library with a `c` mark (local ones stay; marked ones removed from the account leave on the next full read); subscribing in LegacyTube also calls the API. LegacyTube Library: "Your playlists" (first card = liked videos; OK opens a grid) and "Videos you liked". LegacyMusic Library: "Liked songs" (category 10) and "Your playlists" (OK queues the playlist). Not linked: a one-line hint. Notices: account disconnected, quota used up (once a day), API not enabled (once). **Setup:** enable "YouTube Data API v3" in the same Google Cloud project as the Drive client and add the `youtube` scope to the OAuth consent screen (in "Testing" mode only listed test users can sign in). |
 | Beta updates | `feat/beta-updates` | In-app update from our GitHub releases. |
 | Simkl / Trakt / Discord sign-in | `fix/trakt-sem-segredo`, `fix/box-findings` | Simkl uses the OAuth2 device flow (`/oauth2/device`). Discord needs Public Client ON in its portal. |
 | Pause screensaver choice | `fix/box-findings` | Settings: "Descanso com o vídeo pausado", big or small clock. |
@@ -55,9 +58,12 @@ Branches in our repo:
 | "Unsupported audio signal" | Box set to Surround "Always" claims every format | Auto audio decodes to stereo there (`SaidaAudio*.kt`) |
 | LegacyTube showed the previous title's subtitles | Add-on subtitle list was kept | `addons_legendas_esquecer()` (`src/addons.c`, `src/legacytube.c`) |
 | Voice search lost spaces | Keyboard alphabet had no space | `src/legacytubeui.c`, `src/ajustes.c` |
+| Games screen showed one link per add-on | "Where to watch" listed each add-on's catalog entry (deduplicated by title) and OK opened that event's page, which asked only that add-on | Every entry of the game asks its add-on's `/stream/`; all links listed by add-on order, deduplicated by URL, 60 max (`src/jogos.c`, `src/jogosui.c`, `src/app.c`) |
 | Dead sports links tried for long | Failover retried sources that returned HTTP errors | Skip refused sources (`src/streams.c`) |
 | Pictorium template "incomplete or too large" | `|` was not an allowed character | `src/ajustes.c` |
 | Every beta needed an uninstall | CI never used a fixed debug key | Fixed key + fingerprint check (`build.gradle.kts`, `build-apk.yml`) |
+| Icons blank (player, episodes, sources, watched check) until restart (TCL, 2.0.9.32) | Upload pump wedged (log: `bomb=8.0(0 tex)` every report, `fila-tex=8`, cache frozen). Most likely cause (URL not in the log): strip upload compared the item path with a 512-byte copy; a full-screen art path of 512+ bytes looped reserve/abort every frame, no other art uploaded, 8 items stuck in flight, so no new texture got a slot. UI icons also queued like posters | `uplPath` full size, no re-pick after abort; `gfx_icone` uses `tex_obter_icone_ui` (icon priority, evicted last) (`src/tex_cache.c`, `src/gfx.c`) |
+| Live TV add-ons asked for movie/series subtitles | Subtitle request ignored the `types`/`idPrefixes` the manifest declares for `subtitles` | `aceitaLegenda` (`src/addons.c`) |
 
 ## 5. Test devices and results
 
@@ -107,9 +113,12 @@ How to take a new release:
 
 ## 8. Pending
 
-- Next batch: a "Sync now" button in LegaSync settings (today a sync runs every 5 minutes, at app start and at profile pick).
-- Take Namer's `fix/android-streamfit-startup`.
+**Batch 3** (branch `feat/batch3`, compile check on GitHub, not built as a beta yet; built only on Kurt's go):
+Namer's `fix/android-streamfit-startup`; Sync now; Live TV diagnostics wait for channels; Google redirect links unwrapped; texture upload loop that froze icons; subtitles only from add-ons that declare them; paused screensaver = Showcase/Clock/Dim only; "Addon + selos" source text (default, badges under the text); Games: every link per add-on, auto-jump to the next link, makeover; LegacyTube makeover (video page, Up next, autoplay); LegacyMusic own screen/player, auto radio, lyrics (LRCLIB); feed country per app; YouTube account via the Google sign-in.
+Mockups approved by Kurt: https://claude.ai/artifact/E7NedKVCRBeDwcJtcxLYDb
+
+Before testing the YouTube account: in Google Cloud (project of the Drive client) enable YouTube Data API v3, add the `youtube` scope to the consent screen, and set the publishing status to "In production" (in "Testing" Google drops the sign-in every 7 days).
+
+Then:
 - Merge iqui27 2.1 when released (section 6).
-- LegacyTube/LegacyMusic premium UI and account sign-in (mockups first; keep the 1 GB box in mind).
-- Sports hub redesign (compare with 2.1's hub first).
 - Optional filter for add-ons that return Korean links for PH titles.

@@ -1,6 +1,7 @@
 // Ver jogos.h: a parte pura (texto, confronto, hora), sem rede nem catalogo.
 #include "jogos.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // --- texto ---------------------------------------------------------------
@@ -198,3 +199,134 @@ time_t jogos_hora_utc(const char *s) {
   return (time_t)(diasCivis(y, m, d) * 86400L + h * 3600L + mi * 60L);
 }
 
+
+// --- links ---------------------------------------------------------------
+static int cmpRef(const void *x, const void *y) {
+  const JgRef *a = x, *b = y;
+  if (a->ordemAddon != b->ordemAddon) return a->ordemAddon < b->ordemAddon ? -1 : 1;
+  if (a->entrada != b->entrada) return a->entrada < b->entrada ? -1 : 1;
+  return a->pos < b->pos ? -1 : a->pos > b->pos;
+}
+int jogos_links_ordem(JgRef *r, int n, int maxTotal, int maxAddon) {
+  int k = 0;
+  if (!r || n <= 0 || maxTotal <= 0) return 0;
+  qsort(r, (size_t)n, sizeof *r, cmpRef);
+  for (int i = 0; i < n && k < maxTotal; i++) {
+    int dup = 0, doAddon = 0;
+    if (!r[i].url || !r[i].url[0]) continue;
+    for (int j = 0; j < k; j++) {
+      if (!strcmp(r[j].url, r[i].url)) dup = 1;
+      if (r[j].ordemAddon == r[i].ordemAddon) doAddon++;
+    }
+    if (dup || (maxAddon > 0 && doAddon >= maxAddon)) continue;
+    r[k++] = r[i];
+  }
+  return k;
+}
+
+// strstr sem caixa, so ASCII (as palavras procuradas sao ASCII).
+static int contemSemCaixa(const char *t, const char *w) {
+  size_t k = strlen(w);
+  for (; *t; t++) {
+    size_t i = 0;
+    while (i < k && t[i] && (t[i] >= 'A' && t[i] <= 'Z' ? t[i] + 32 : t[i]) == w[i]) i++;
+    if (i == k) return 1;
+  }
+  return 0;
+}
+int jogos_nao_e_link(const char *texto) {
+  static const char *const DOACAO[] = { "support us", "donat", "ko-fi", "kofi", "patreon",
+                                        "buy me a coffee", NULL };
+  if (!texto) return 0;
+  for (int i = 0; DOACAO[i]; i++) if (contemSemCaixa(texto, DOACAO[i])) return 1;
+  return 0;
+}
+
+// Acrescenta `p` (k bytes) a `d` com " · " antes, sem cortar letra UTF-8 ao
+// meio quando nao cabe inteiro.
+static void juntar(char *d, size_t n, const char *p, size_t k) {
+  size_t l = strlen(d);
+  if (!k || !n) return;
+  if (l) {
+    if (l + 4 >= n) return;
+    memcpy(d + l, " \xc2\xb7 ", 4); l += 4; d[l] = 0;
+  }
+  if (l + k >= n) {
+    k = n - 1 - l;
+    while (k && ((unsigned char)p[k] & 0xC0) == 0x80) k--;
+  }
+  memcpy(d + l, p, k); d[l + k] = 0;
+}
+
+typedef struct { const char *p; size_t k; } Pedaco;
+// As linhas de `s`, sem espaco nas pontas, sem vazias, sem o nome do addon e
+// sem as que ja vieram. Devolve quantas acrescentou a `v`.
+static int pedacos(const char *s, const char *addon, Pedaco *v, int n, int max) {
+  int novos = 0;
+  size_t ka = addon ? strlen(addon) : 0;
+  while (s && *s && n < max) {
+    const char *f = s;
+    size_t k;
+    int repetido = 0;
+    while (*f && *f != '\n') f++;
+    k = (size_t)(f - s);
+    while (k && (*s == ' ' || *s == '\t' || *s == '\r')) { s++; k--; }
+    while (k && (s[k - 1] == ' ' || s[k - 1] == '\t' || s[k - 1] == '\r')) k--;
+    if (k && !(k == ka && !strncmp(s, addon, k))) {
+      for (int i = 0; i < n && !repetido; i++) repetido = v[i].k == k && !strncmp(v[i].p, s, k);
+      if (!repetido) { v[n].p = s; v[n].k = k; n++; novos++; }
+    }
+    s = *f ? f + 1 : f;
+  }
+  return novos;
+}
+void jogos_link_texto(const char *rotulo, const char *descricao, const char *addon,
+                      char *l1, size_t n1, char *l2, size_t n2) {
+  Pedaco v[24];
+  int nr, nd, i = 0;
+  if (n1) l1[0] = 0;
+  if (n2) l2[0] = 0;
+  nr = pedacos(rotulo, addon, v, 0, 12);
+  nd = pedacos(descricao, addon, v, nr, 24);
+  // Linha 1: o name inteiro e a primeira linha do title/description.
+  for (; i < nr; i++) juntar(l1, n1, v[i].p, v[i].k);
+  if (nd) { juntar(l1, n1, v[i].p, v[i].k); i++; }
+  for (; i < nr + nd; i++) juntar(l2, n2, v[i].p, v[i].k);
+  if (n1 && !l1[0] && addon) juntar(l1, n1, addon, strlen(addon));
+}
+
+// --- esporte -------------------------------------------------------------
+// Palavras inteiras no texto normalizado. A ordem importa: luta antes de tudo
+// ("UFC Fight Night") e futebol americano antes de "football".
+static const char *const W_LUTA[] = { "ufc", "mma", "boxing", "boxe", "boxeo", "fight", "fights", "fighting",
+                                      "wwe", "aew", "wrestling", "bellator", "pfl", "one championship", NULL };
+static const char *const W_MOTOR[] = { "f1", "formula 1", "formula one", "motogp", "nascar", "indycar",
+                                       "motorsport", "motorsports", "racing", "grand prix", "rally", NULL };
+static const char *const W_AMERICANO[] = { "american football", "nfl", "ncaaf", "college football", "cfl", NULL };
+static const char *const W_BASQUETE[] = { "basketball", "basket", "basketbol", "baloncesto", "basquete", "nba",
+                                          "wnba", "ncaab", "euroleague", "pba", "nbl", NULL };
+static const char *const W_HOQUEI[] = { "hockey", "nhl", "khl", "ahl", NULL };
+static const char *const W_BEISEBOL[] = { "baseball", "mlb", "npb", "kbo", NULL };
+static const char *const W_TENIS[] = { "tennis", "atp", "wta", "wimbledon", "roland garros", NULL };
+static const char *const W_CRIQUETE[] = { "cricket", "ipl", "t20", "t20i", "odi", "bbl", NULL };
+static const char *const W_FUTEBOL[] = { "football", "soccer", "futbol", "futebol", "premier league", "la liga",
+                                         "laliga", "serie a", "bundesliga", "ligue 1", "champions league",
+                                         "europa league", "conference league", "uefa", "fifa", "mls", "epl",
+                                         "eredivisie", "liga mx", "efl", "fa cup", "copa", NULL };
+static const struct { int esporte; const char *const *palavras; } ESPORTES[] = {
+  { JG_ESP_LUTA, W_LUTA }, { JG_ESP_MOTOR, W_MOTOR }, { JG_ESP_AMERICANO, W_AMERICANO },
+  { JG_ESP_BASQUETE, W_BASQUETE }, { JG_ESP_HOQUEI, W_HOQUEI }, { JG_ESP_BEISEBOL, W_BEISEBOL },
+  { JG_ESP_TENIS, W_TENIS }, { JG_ESP_CRIQUETE, W_CRIQUETE }, { JG_ESP_FUTEBOL, W_FUTEBOL },
+};
+int jogos_esporte(const char *texto) {
+  char n[600], m[604];
+  jogos_normalizar(texto, n, sizeof n);
+  snprintf(m, sizeof m, " %s ", n);
+  for (size_t i = 0; i < sizeof ESPORTES / sizeof *ESPORTES; i++)
+    for (const char *const *w = ESPORTES[i].palavras; *w; w++) {
+      char p[40];
+      snprintf(p, sizeof p, " %s ", *w);
+      if (strstr(m, p)) return ESPORTES[i].esporte;
+    }
+  return JG_ESP_OUTRO;
+}

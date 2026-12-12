@@ -5,6 +5,7 @@
 #include "perfis.h"
 #include "perfisessao.h"
 #include "rede.h"
+#include "urlredir.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -94,7 +95,12 @@ int m3u_url_valida(const char *s) {
   if(strlen(s)>=sizeof lista||strpbrk(s,"\r\n\t "))return 0;
   return !strncmp(s,"http://",7)||!strncmp(s,"https://",8);
 }
+// LINK DE RESULTADO DO GOOGLE colado no lugar da lista (google.<tld>/url?q=...):
+// grava a URL de verdade (urlredir.h). O que nao e redirecionamento fica igual.
+static const char *semRedir(const char *s,char *buf,size_t n){return s&&urlredir_google(s,buf,n)?buf:s;}
 static int definir(const char *url,const char *grade) {
+  char urlReal[1100],gradeReal[1100];
+  url=semRedir(url,urlReal,sizeof urlReal);grade=semRedir(grade,gradeReal,sizeof gradeReal);
   if((url && !m3u_url_valida(url)) || (grade && !m3u_url_valida(grade)))return 0;
   pthread_mutex_lock(&trava);carregar();
   char body[2300],nome[64];nomeConfig(nome,sizeof nome,perfil);
@@ -150,7 +156,7 @@ void m3u_esquecer_todos(void) {
 int m3u_configurado(void){pthread_mutex_lock(&trava);carregar();int r=lista[0]!=0;pthread_mutex_unlock(&trava);return r;}
 const char *m3u_lista(void){static char s[1100];pthread_mutex_lock(&trava);carregar();snprintf(s,sizeof s,"%s",lista);pthread_mutex_unlock(&trava);return s;}
 const char *m3u_epg(void){static char s[1100];pthread_mutex_lock(&trava);carregar();snprintf(s,sizeof s,"%s",epg);pthread_mutex_unlock(&trava);return s;}
-int m3u_url_epg(char *s,unsigned n){pthread_mutex_lock(&trava);carregar();const char *u=epg[0]?epg:epgDetectada;int k=snprintf(s,n,"%s",u);pthread_mutex_unlock(&trava);return k>0&&(unsigned)k<n;}
+int m3u_url_epg(char *s,unsigned n){pthread_mutex_lock(&trava);carregar();const char *u=epg[0]?epg:epgDetectada;int k=snprintf(s,n,"%s",u);pthread_mutex_unlock(&trava);if(k>0&&(unsigned)k<n)urlredir_google(s,s,n);return k>0&&(unsigned)k<n;}
 int m3u_e_id(const char *id){unsigned f;char original[80];if(!iptvid_ler("nvm3u:",id,&f,original,sizeof original)||strlen(original)!=22)return 0;for(const char *p=original+6;*p;p++)if(!isxdigit((unsigned char)*p))return 0;return 1;}
 
 // Fetch/parse on the guide/resolver worker, never in a frame or Settings getter.
@@ -164,6 +170,9 @@ static int atualizar(uint64_t sessao,int renovar,M3uCanal *saida,int max) {
   snprintf(url,sizeof url,"%s",lista);p=perfil;rev=revisao;cancelada=0;
   nomeCache(nome,sizeof nome,p,url);
   pthread_mutex_unlock(&trava);
+  // Conta salva antes do conserto com o link do Google: pede a lista de verdade
+  // (o cache continua pelo nome da URL gravada).
+  urlredir_google(url,url,sizeof url);
   char *body=NULL;
   if(!renovar){
     char caminho[1024];struct stat st;
@@ -174,6 +183,17 @@ static int atualizar(uint64_t sessao,int renovar,M3uCanal *saida,int max) {
     RedeControle ctl={0};RedeMedida med={0};long bytes=0;
     ctl.max_bytes=16*1024*1024;ctl.cancelado=&cancelada;
     body=rede_baixar_bin_medido_controle(url,45,NULL,&ctl,&bytes,&med);
+    // PAGINA DE REDIRECIONAMENTO (HTTP 200, HTML curto com meta refresh): segue
+    // uma vez, para a URL que ela aponta.
+    { char destino[1100];
+      if(body&&med.status>=200&&med.status<300&&bytes>0&&bytes<65536&&
+         urlredir_meta_refresh(body,(size_t)bytes,destino,sizeof destino)) {
+        urlredir_google(destino,destino,sizeof destino);
+        printf("[m3u] pagina de redirecionamento: seguindo uma vez\n");fflush(stdout);
+        free(body);bytes=0;memset(&med,0,sizeof med);
+        snprintf(url,sizeof url,"%s",destino);
+        body=rede_baixar_bin_medido_controle(url,45,NULL,&ctl,&bytes,&med);
+      } }
     if(!body||med.status<200||med.status>=300||med.limitado||bytes<=0){free(body);body=NULL;}
     else if(memchr(body,0,(size_t)bytes)){free(body);body=NULL;}
     else {char *b=realloc(body,(size_t)bytes+1);if(b){body=b;body[bytes]=0;daRede=1;}else{free(body);body=NULL;}}
@@ -258,6 +278,7 @@ int m3u_fonte_urls(unsigned id,char *url,unsigned nUrl,char *grade,unsigned nGra
   int l=snprintf(url,nUrl,"%s",lista),e=snprintf(grade,nGrade,"%s",epg);
   int ok=l>0&&(unsigned)l<nUrl&&e>=0&&(unsigned)e<nGrade;
   if(!ok)url[0]=grade[0]=0;
+  else {urlredir_google(url,url,nUrl);urlredir_google(grade,grade,nGrade);}
   pthread_mutex_unlock(&trava);usarFonte(a);return ok;
 }
 int m3u_fonte_epg(unsigned id,char *out,unsigned n){unsigned a=usarFonte(id);int r=m3u_url_epg(out,n);usarFonte(a);return r;}

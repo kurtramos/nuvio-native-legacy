@@ -207,8 +207,12 @@ int ajustes_fonte_manual(void);
 int ajustes_fonte_primeira(void);
 // #400: ordem visual do addon, local; nao altera autoplay.
 int ajustes_fonte_ordem_addon(void);
-// 1 = a folha de Fontes mostra o nome e a descricao do addon como vieram.
+// 1 = a folha de Fontes mostra o nome e a descricao do addon como vieram
+// ("Do addon" e "Addon + selos").
 int ajustes_fonte_texto_addon(void);
+// 1 = "Addon + selos": o texto do addon como em "Do addon" e, sempre, a fileira
+// de selos de qualidade do "Do Nuvio" (streams.c).
+int ajustes_fonte_texto_selos(void);
 // Icones do texto "Do addon": 1 = Minimalista (Lucide na cor do texto), 0 = Padrao
 // (Twemoji em cores e os simbolos monocromaticos como glifo). Bandeiras so no
 // Padrao; o Minimalista mostra o codigo do idioma.
@@ -373,7 +377,7 @@ int   ajustes_legasync_aplicar(const char *txt);
 void  ajustes_legasync_espelhar(void);
 // posteres.txt mudou por fora (LegaSync): rele e reconfigura o provedor.
 void  ajustes_posteres_recarregar(void);
-int   ajustes_descanso_pausa(void);   // 0 relogio grande, 1 relogio pequeno (escurecer)
+int   ajustes_descanso_pausa(void);   // com o video pausado: ESM_ESTILO_* (0 vitrine, 1 relogio, 2 so escurecer)
 void  ajustes_livetv_aplicar_proxy(int ligado);   // proxy de TS da Live TV (proxyts.c)
 void  ajustes_livetv_aplicar_modo(int modo);
 
@@ -544,7 +548,7 @@ int   ajustes_logo_addon(void);
 int   ajustes_col_arte_conta(void);
 // Selos da folha de fontes em peca colorida por tipo (#198). Padrao ligado.
 int   ajustes_selos_coloridos(void);
-int   ajustes_selos_embaixo(void); // From addon rows: badge row at the bottom (default Top)
+int   ajustes_selos_embaixo(void); // From addon rows: badge row at the bottom (Automatic: bottom in "Addon + selos", top in "Do addon")
 int   ajustes_trailer_som(void);         // UM ajuste de som para todo trailer que toca sozinho (Samsung .wgt sempre mudo)
 Uint32 ajustes_trailer_hero_espera_ms(void); // repouso no titulo antes do trailer do destaque
 int   ajustes_trailer_qualidade(void); // teto em linhas (1080/720/480); 0 = a maior
@@ -812,6 +816,9 @@ int         ajustes_tmdb_ligado(void);          // tmdb_enabled
 const char *ajustes_tmdb_idioma(void);          // "pt-BR", "en-US"… (TMDB)
 // Pais da grade do Guia de TV (#158): "" = automatico, senao "RO", "BR"...
 const char *ajustes_epg_pais(void);
+// Pais do feed do LegacyTube (musica 0) ou da LegacyMusic (musica 1): "" =
+// Automatico (a regiao da TV), senao o codigo de 2 letras ("PH").
+const char *ajustes_legacytube_pais(int musica);
 int ajustes_guia_ordem(void); // 0 category first, 1 account first
 int ajustes_guia_fonte(void); // 0 all, 1 Xtream, 2 M3U, 3 Stalker, 4 add-ons
 int         ajustes_tmdb_arte(void);            // tmdb_use_artwork

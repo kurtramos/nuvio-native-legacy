@@ -91,7 +91,7 @@ int main(int argc,char **argv) {
   gfx_tamanho_alvo(1920,1080); assert(gfx_iniciar()); assert(txt_iniciar("deploy/app",1)); glViewport(0,0,1920,1080);
   for(int addon=0;addon<2;addon++) {
     char path[512]; snprintf(path,sizeof path,"%s/ajustes.txt",dir);
-    FILE *f=fopen(path,"w"); assert(f); fprintf(f,"fonteTextoVersaoLocal 1\nfonteTextoLocal %d\nvidroLocal 0\n",addon); fclose(f); ajustes_dir(dir);
+    FILE *f=fopen(path,"w"); assert(f); fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal %d\nvidroLocal 0\n",addon); fclose(f); ajustes_dir(dir);
     unsigned long small=measure(50,addon,verify), large=measure(1217,addon,verify);
     if(verify) assert(small==large && "work must be independent of total sources");
     unlink(path);

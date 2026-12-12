@@ -78,6 +78,9 @@ float plrui_seg_largura(const char *const *rotulos, const int *contagem, int n, 
 // Riscos finos de capitulo sobre o trilho (feat/mkv-chapter-segments): mais
 // discretos que as marcas de abertura/creditos de plrui_barra.
 void plrui_barra_capitulos(float x, float y, float w, int foco, const float *ticks, int n, float a);
+// TRECHOS MARCADOS sobre o trilho (LegacyTube: o patrocinio do SponsorBlock):
+// faixas ambar de ini[i] a fim[i] (fracoes), na altura da barra.
+void plrui_barra_trechos(float x, float y, float w, int foco, const float *ini, const float *fim, int n, float a);
 void plrui_barra(float x, float y, float w, float frac, float buf, int foco,
                  const float *caps, int nCaps, float a);
 

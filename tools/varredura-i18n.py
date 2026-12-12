@@ -277,6 +277,10 @@ IGNORAR = {
     "0x%lx (fora de qualquer modulo)",
     "ltv-fontes.txt", "ltv-fontes-p%d.txt",  # ltv.c: preference filenames, never UI labels
     "daqui em diante",  # episodios.c nomeModo: so no log [visto] menu, nunca rotulo
+    # lmletra_texto.c ehRuido/ehVersao: palavras que o titulo do YouTube traz
+    # ("(Video Oficial)", "- Ao Vivo"), so comparadas para limpar a busca da
+    # letra; nunca desenhadas (mpd.c tambem usa "ao vivo" so no log).
+    "\u00e1udio", "ao vivo",
     "fechar",  # main.c: nome do evento de janela so no log "[ciclo] janela="
     "tela",  # miniatura_android.c: nome do metodo Kotlin (GetStaticMethodID), nunca texto de tela
     "ime-sem-osk",  # entrada_texto.c #642: motivo de terminar(), so no log [texto]

@@ -99,6 +99,10 @@ static struct {
   char metaPref[ADD_PREF_MAX][ADD_PREF_TAM]; int nMetaPref;
   char streamTipos[64];
   char streamPref[ADD_PREF_MAX][ADD_PREF_TAM]; int nStreamPref;
+  // O MESMO PARA O RESOURCE "subtitles" (aceitaLegenda): o addon de canais
+  // que declara "subtitles" so para "tv" nao recebe /subtitles/series/.
+  char legTipos[64];
+  char legPref[ADD_PREF_MAX][ADD_PREF_TAM]; int nLegPref;
   WsDecl ws;     // resource "watch_state" v2 (watchstate.h); zerado = nao participa
 } addon[ADD_MAX];
 static pthread_mutex_t addonTrava = PTHREAD_MUTEX_INITIALIZER;
@@ -115,6 +119,8 @@ typedef struct {
   Uint32 pularAte;
   char streamTipos[64];
   char streamPref[ADD_PREF_MAX][ADD_PREF_TAM]; int nStreamPref;
+  char legTipos[64];
+  char legPref[ADD_PREF_MAX][ADD_PREF_TAM]; int nLegPref;
 } AddonPedido;
 static uint64_t hashTexto(uint64_t h, const char *s) {
   for (; s && *s; s++) { h ^= (unsigned char)*s; h *= UINT64_C(1099511628211); }
@@ -139,6 +145,9 @@ static void copiarPedido(int i, AddonPedido *p) {
   snprintf(p->tipoCanal, sizeof p->tipoCanal, "%s", addon[i].tipoCatalogo);
   p->nStreamPref = addon[i].nStreamPref;
   memcpy(p->streamPref, addon[i].streamPref, sizeof p->streamPref);
+  memcpy(p->legTipos, addon[i].legTipos, sizeof p->legTipos);
+  p->nLegPref = addon[i].nLegPref;
+  memcpy(p->legPref, addon[i].legPref, sizeof p->legPref);
 }
 static AddonPedido *capturarPedidos(uint64_t sessao, int *n, unsigned *versao) {
   AddonPedido *p = NULL;
@@ -1434,6 +1443,7 @@ typedef struct {
   int nLotes, nGrupos;
   int proximo;            // fila dos trabalhadores: proximo addon a consultar
   int consultados;        // para o log do "concluida"
+  int foraDeclaracao;     // pulados: o manifesto nao declara legenda para este tipo/id
   int manter;              // extras: mescla so no fim, preservando indices
   char extras[1200];       // segmento legextras_segmento; "" = sem extras
   const char *grupos[3];
@@ -1447,6 +1457,36 @@ typedef struct {
 } LegBusca;
 
 typedef struct { LegBusca *B; int i; } LegFio;
+
+// O ADDON DECLARA LEGENDA PARA ESTE TIPO E ESTE ID? (TCL, 12/12/2026)
+//
+// O pedido de legenda ia a todo addon com "subtitles" em "resources", sem olhar
+// para QUE tipos e ids ele declara. No log da TCL, num episodio, 14 addons em
+// paralelo: CNCVerse Bridge LiveTV/LiveSports, TvVoo (2,3 s para array=0) e
+// TazzTV (HTTP 302) — addons de canais perguntados por /subtitles/series/tt...
+// O Stremio faz a mesma conta (types e idPrefixes do resource, e na falta deles
+// os da raiz do manifesto; lerDeclaracao ja le assim para "meta" e "stream").
+// Sem declaracao (nem no resource nem na raiz) o pedido segue, como antes: o
+// OpenSubtitles e os addons que so dizem "subtitles" continuam perguntados.
+// Capacidades so PRESUMIDAS (manifesto sem "resources" legivel) seguem a regra
+// do aceitaStream: so o soVivo declarado dispensa filme/serie.
+static int aceitaLegenda(const AddonPedido *p, const char *tipo, const char *id) {
+  int k;
+  if (p->capPresumida && p->soVivo && tipo &&
+      (!strcmp(tipo, "movie") || !strcmp(tipo, "series"))) return 0;
+  if (p->legTipos[0] && tipo && tipo[0]) {
+    char marca[40];
+    snprintf(marca, sizeof marca, "|%s|", tipo);
+    for (k = 0; marca[k]; k++) marca[k] = (char)tolower((unsigned char)marca[k]);
+    if (!strstr(p->legTipos, marca)) return 0;
+  }
+  if (!id || !id[0] || p->nLegPref <= 0) return 1;
+  for (k = 0; k < p->nLegPref; k++) {
+    size_t l = strlen(p->legPref[k]);
+    if (l && !strncmp(id, p->legPref[k], l)) return 1;
+  }
+  return 0;
+}
 
 // Grupo da legenda: 0..nGrupos-1 = idiomas da preferencia (na ordem), nGrupos
 // = qualquer outro. Sem preferencia (grupo unico vazio) tudo cai no grupo 0.
@@ -1649,6 +1689,12 @@ static void *legFioPuxa(void *u) {
     if (i < 0) return NULL;
     // Only a known manifest can authorize a subtitles request.
     if (!B->origens || !B->origens[i].ativo || !B->origens[i].sondado || !B->origens[i].legenda) continue;
+    if (!aceitaLegenda(&B->origens[i], B->tipo, B->id)) {
+      pthread_mutex_lock(&B->m);
+      B->foraDeclaracao++;
+      pthread_mutex_unlock(&B->m);
+      continue;
+    }
     pthread_mutex_lock(&B->m);
     B->consultados++;
     pthread_mutex_unlock(&B->m);
@@ -1805,6 +1851,10 @@ static void *buscarLegendas(void *u) {
     pthread_mutex_unlock(&legTrava);
     printf("[legendas] concluida: %d (%d addon(s) em paralelo, %u ms)\n", i, B.consultados,
            relogioMs() - t0);
+    // So a contagem: quais addons ficaram de fora sai do manifesto, nao do log.
+    if (B.foraDeclaracao)
+      printf("[legendas] %d addon(s) nao perguntado(s): o manifesto nao declara legenda para %s\n",
+             B.foraDeclaracao, !strcmp(B.tipo, "movie") ? "movie" : !strcmp(B.tipo, "series") ? "series" : "outro");
     fflush(stdout);
     return NULL;
   }
@@ -2254,6 +2304,7 @@ static void capacidadesDoManifesto(int i, const char *corpo) {
       free(trecho); } }
   lerDeclaracao(corpo, r, "meta", addon[i].metaTipos, addon[i].metaPref, &addon[i].nMetaPref);
   lerDeclaracao(corpo, r, "stream", addon[i].streamTipos, addon[i].streamPref, &addon[i].nStreamPref);
+  lerDeclaracao(corpo, r, "subtitles", addon[i].legTipos, addon[i].legPref, &addon[i].nLegPref);
   addon[i].catalogo = cat;
   // Atomico: a descoberta pode republicar o manifesto (addons_manifesto_lido)
   // enquanto um fio da busca le fonte em semStreamSondado.

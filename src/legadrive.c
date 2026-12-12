@@ -1,6 +1,7 @@
 // Ver legadrive.h. O fluxo de login e a renovacao do token seguem minidrive.c
 // (feat/tpk-local-thumbs, Namer03), que ja provou o formato dos pedidos.
 #include "legadrive.h"
+#include "ytconta.h"
 #include "dados.h"
 #include "js.h"
 #include "rede.h"
@@ -20,16 +21,21 @@
 #endif
 
 #define ARQ_TOKEN "legadrive.txt"
-#define ESCOPO "https://www.googleapis.com/auth/drive.file"   // ver PASTA, abaixo
+// Drive (ver PASTA, abaixo) e YouTube (ytconta.h) no mesmo login: UMA conta
+// Google por TV. O escopo "youtube" e aceito no fluxo de dispositivo.
+#define ESCOPO_DRIVE "https://www.googleapis.com/auth/drive.file"
+#define ESCOPO ESCOPO_DRIVE " https://www.googleapis.com/auth/youtube"
 #define FALHA "Não foi possível agora. Tente novamente."
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static LgdEstado estado;
 static char codigo[32], urlVerif[128], erro[160];
 static char refresh[512];
+static char escopos[400];          // o "scope" que o Google devolveu com o token
 static char acesso[2048];
 static time_t acessoAte;
-static int fioVivo;
+static int fioVivo, carregou, caiu;
+static unsigned geracao;           // muda a cada login, saida e queda do token
 static volatile int cancelar;
 
 int legadrive_disponivel(void) { return NV_GDRIVE_CLIENT_ID[0] != 0; }
@@ -39,25 +45,66 @@ const char *legadrive_codigo(void) { return codigo; }
 const char *legadrive_url(void) { return urlVerif; }
 const char *legadrive_erro(void) { return erro[0] ? erro : NULL; }
 
+// legadrive.txt: 1a linha o token de renovacao; 2a linha "scope <escopos>"
+// (desde o YouTube). Arquivo antigo sem a 2a linha = so o Drive.
 void legadrive_carregar(void) {
-  char *t = dados_ler(ARQ_TOKEN);
+  char *t = dados_ler(ARQ_TOKEN), antes[sizeof refresh + sizeof escopos];
   pthread_mutex_lock(&mu);
-  refresh[0] = 0;
+  snprintf(antes, sizeof antes, "%s %s", refresh, escopos);
+  refresh[0] = 0; escopos[0] = 0;
   if (t) {
     size_t n = strcspn(t, "\r\n");
+    const char *l2 = t + n;
     if (n < sizeof refresh) { memcpy(refresh, t, n); refresh[n] = 0; }
+    while (*l2 == '\r' || *l2 == '\n') l2++;
+    if (!strncmp(l2, "scope ", 6)) {
+      size_t m = strcspn(l2 + 6, "\r\n");
+      if (m < sizeof escopos) { memcpy(escopos, l2 + 6, m); escopos[m] = 0; }
+    }
+    if (refresh[0] && !escopos[0]) snprintf(escopos, sizeof escopos, "%s", ESCOPO_DRIVE);
   }
   estado = refresh[0] ? LGD_LIGADO : LGD_PARADO;
+  { char depois[sizeof antes];
+    snprintf(depois, sizeof depois, "%s %s", refresh, escopos);
+    if (!carregou || strcmp(antes, depois)) geracao++; }   // ler de novo o mesmo nao e login novo
+  carregou = 1;
   pthread_mutex_unlock(&mu);
   free(t);
 }
 
+void legadrive_carregar_se_preciso(void) {
+  int c;
+  pthread_mutex_lock(&mu); c = carregou; pthread_mutex_unlock(&mu);
+  if (!c) legadrive_carregar();
+}
+
+// Com a trava: o arquivo do token (so nesta TV; o LegaSync nao o leva).
+static void gravarToken(void) {
+  char t[sizeof refresh + sizeof escopos + 16];
+  snprintf(t, sizeof t, "%s\nscope %s\n", refresh, escopos);
+  dados_gravar(ARQ_TOKEN, t);
+}
+
+int legadrive_tem_youtube(void) {
+  int r;
+  pthread_mutex_lock(&mu); r = refresh[0] && ytc_escopo_youtube(escopos); pthread_mutex_unlock(&mu);
+  return r;
+}
+int legadrive_so_drive(void) {
+  int r;
+  pthread_mutex_lock(&mu); r = refresh[0] && !ytc_escopo_youtube(escopos); pthread_mutex_unlock(&mu);
+  return r;
+}
+unsigned legadrive_geracao(void) { unsigned g; pthread_mutex_lock(&mu); g = geracao; pthread_mutex_unlock(&mu); return g; }
+int legadrive_caiu(void) { int c; pthread_mutex_lock(&mu); c = caiu; caiu = 0; pthread_mutex_unlock(&mu); return c; }
+
 void legadrive_desconectar(void) {
   pthread_mutex_lock(&mu);
-  refresh[0] = 0; acesso[0] = 0; acessoAte = 0; estado = LGD_PARADO; erro[0] = 0;
+  refresh[0] = 0; escopos[0] = 0; acesso[0] = 0; acessoAte = 0; estado = LGD_PARADO; erro[0] = 0;
+  geracao++;
   pthread_mutex_unlock(&mu);
   dados_apagar(ARQ_TOKEN);
-  printf("[legasync] google drive desligado nesta TV\n"); fflush(stdout);
+  printf("[legasync] conta google desligada nesta TV\n"); fflush(stdout);
 }
 
 // --- pedidos --------------------------------------------------------------------
@@ -97,14 +144,32 @@ static int token(char *cab, size_t n) {
   snprintf(corpo, sizeof corpo, "client_id=%s&client_secret=%s&refresh_token=%s&grant_type=refresh_token", id, sec, rc);
   resp = postarForm("https://oauth2.googleapis.com/token", corpo, &st);
   if (resp && st == 200) {
+    char esc[sizeof escopos] = "";
     js_texto(resp, NULL, "access_token", tok, sizeof tok);
     exp = js_num(resp, NULL, "expires_in", 3600);
+    // O Google diz o que este token vale: a pessoa pode ter tirado o YouTube
+    // (ou o Drive) em myaccount.google.com. Mudou, grava.
+    if (js_texto(resp, NULL, "scope", esc, sizeof esc) && esc[0]) {
+      pthread_mutex_lock(&mu);
+      if (!strcmp(refresh, r) && strcmp(escopos, esc)) {
+        snprintf(escopos, sizeof escopos, "%s", esc);
+        gravarToken();
+        geracao++;
+      }
+      pthread_mutex_unlock(&mu);
+    }
   }
   if (st == 400 && resp && strstr(resp, "invalid_grant")) {
     // Revogado, ou expirado (cliente OAuth em "Teste" expira em 7 dias).
-    printf("[legasync] google drive: login vencido, conecte de novo nos Ajustes\n"); fflush(stdout);
-    pthread_mutex_lock(&mu); refresh[0] = 0; estado = LGD_PARADO; pthread_mutex_unlock(&mu);
-    dados_apagar(ARQ_TOKEN);
+    printf("[legasync] conta google: login vencido, conecte de novo nos Ajustes\n"); fflush(stdout);
+    pthread_mutex_lock(&mu);
+    if (!strcmp(refresh, r)) {   // um login novo no meio nao e derrubado
+      refresh[0] = 0; escopos[0] = 0; acesso[0] = 0; acessoAte = 0;
+      if (estado == LGD_LIGADO) estado = LGD_PARADO;
+      caiu = 1; geracao++;
+      dados_apagar(ARQ_TOKEN);
+    }
+    pthread_mutex_unlock(&mu);
   }
   free(resp);
   if (!tok[0]) return -1;
@@ -116,7 +181,7 @@ static int token(char *cab, size_t n) {
   return 0;
 }
 
-static int pedir(const char *metodo, const char *url, const char *tipo, const char *corpo, RedeResposta *r) {
+static int pedirUma(const char *metodo, const char *url, const char *tipo, const char *corpo, RedeResposta *r) {
   char auth[2100], ct[160];
   const char *cab[3] = { auth, NULL, NULL };
   RedePedido p;
@@ -130,6 +195,22 @@ static int pedir(const char *metodo, const char *url, const char *tipo, const ch
   return r->status;
 }
 
+// 401: o token de acesso venceu antes da hora (ou foi revogado). Esquece o
+// de acesso, renova e tenta UMA vez; se o Google recusar a renovacao, token()
+// derruba o login (legadrive_caiu).
+static int pedir(const char *metodo, const char *url, const char *tipo, const char *corpo, RedeResposta *r) {
+  int st = pedirUma(metodo, url, tipo, corpo, r);
+  if (st != 401) return st;
+  pthread_mutex_lock(&mu); acesso[0] = 0; acessoAte = 0; pthread_mutex_unlock(&mu);
+  rede_resposta_limpar(r);
+  memset(r, 0, sizeof *r);
+  return pedirUma(metodo, url, tipo, corpo, r);
+}
+
+int legadrive_pedir(const char *metodo, const char *url, const char *tipo, const char *corpo, RedeResposta *r) {
+  return pedir(metodo, url, tipo, corpo, r);
+}
+
 // --- login (fluxo de dispositivo) -------------------------------------------------
 static void definir(LgdEstado e, const char *msg) {
   pthread_mutex_lock(&mu);
@@ -139,7 +220,7 @@ static void definir(LgdEstado e, const char *msg) {
 }
 
 static void *fluxo(void *u) {
-  char corpo[1400], id[256], sec[256], esc[200], dev[512] = "";
+  char corpo[1400], id[256], sec[256], esc[300], dev[512] = "";
   int st = 0;
   double intervalo = 5, expira = 600;
   char *r;
@@ -181,21 +262,30 @@ static void *fluxo(void *u) {
     st = 0;
     r = postarForm("https://oauth2.googleapis.com/token", corpo, &st);
     if (r && st == 200) {
-      char ref[sizeof refresh] = "", ac[2048] = "";
+      char ref[sizeof refresh] = "", ac[2048] = "", escR[sizeof escopos] = "";
       double exp;
+      int yt;
       js_texto(r, NULL, "refresh_token", ref, sizeof ref);
       js_texto(r, NULL, "access_token", ac, sizeof ac);
+      // O que a pessoa liberou de fato: na tela de consentimento ela pode
+      // desmarcar o YouTube (ou o Drive). Sem o campo, vale o que foi pedido.
+      if (!js_texto(r, NULL, "scope", escR, sizeof escR) || !escR[0]) snprintf(escR, sizeof escR, "%s", ESCOPO);
       exp = js_num(r, NULL, "expires_in", 3600);
       free(r);
       if (!ref[0]) { definir(LGD_ERRO, FALHA); goto fim; }
-      dados_gravar(ARQ_TOKEN, ref);
+      // Um login novo SUBSTITUI o anterior (o "Permitir YouTube" de uma TV
+      // que so tinha o Drive passa por aqui sem desconectar antes).
       pthread_mutex_lock(&mu);
       snprintf(refresh, sizeof refresh, "%s", ref);
+      snprintf(escopos, sizeof escopos, "%s", escR);
       snprintf(acesso, sizeof acesso, "%s", ac);
       acessoAte = time(NULL) + (time_t)exp;
       estado = LGD_LIGADO; erro[0] = 0;
+      gravarToken();
+      geracao++;
+      yt = ytc_escopo_youtube(escopos);
       pthread_mutex_unlock(&mu);
-      printf("[legasync] google drive conectado\n"); fflush(stdout);
+      printf("[legasync] conta google conectada (youtube: %s)\n", yt ? "sim" : "nao"); fflush(stdout);
       goto fim;
     }
     if (r) js_texto(r, NULL, "error", e, sizeof e);

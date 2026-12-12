@@ -29,10 +29,14 @@
 #include "entrada_texto.h"
 #include "addonsui.h"
 #include "pluginsui.h"
+#include "jogos.h"
 #include "jogosui.h"
 #include "legacytube.h"
 #include "legacytubeui.h"
+#include "lmusica.h"     // LegacyMusic: o tocador proprio e a tela (modo LT_MUSICA)
+#include "lmusicaui.h"
 #include "legasync.h"
+#include "ytconta.h"
 #include "login.h"
 #include "sessao.h"
 #include "perfis.h"
@@ -155,6 +159,7 @@
 #include "legsync.h"
 #include "badges.h"
 #include "streams.h"
+#include "rodizio.h"
 #include "tbabrir.h"
 #include "streamfitdur.h"
 #include "streamfitpassiva.h"
@@ -205,7 +210,9 @@ void video_tpk_cdn_arquivo(const char *url, int usenet, int item, int file);
 // QUANTAS FONTES O AUTOMATICO ENTREGA AO PLAYER NUMA REPRODUCAO: a primeira
 // mais as de "Outra fonte se falhar" em Ajustes. Ate a 1.4.3 eram 8 fixas, e
 // cada uma e um arquivo a mais na conta de debrid (issue #130).
-#define VOD_FONTE_MAX_TENTATIVAS (1 + ajustes_fonte_repor())
+// Link da tela de Jogos (rodizio.h): todos os links do jogo, um por vez.
+#define VOD_FONTE_MAX_TENTATIVAS (stream_rodizio_ativo() ? (stream_n() > 0 ? stream_n() : 1) \
+                                                         : 1 + ajustes_fonte_repor())
 
 // PORTA DE TESTE: "abrir:tt0121955" em /tmp/nuvio-key (main.c) abre o titulo
 // pelo mesmo caminho de uma recomendacao ou aviso — sem navegar ate ele por
@@ -1141,7 +1148,7 @@ static void trocarTela(Tela nova) {
     case TELA_DIAGNOSTICO: diagnostico_iniciar(); break;
     case TELA_LIVETV_DIAG: livetvdiag_iniciar(); break;
     case TELA_JOGOS:      jogosui_abrir();      break;
-    case TELA_LEGACYTUBE: legacytubeui_abrir(ltModo); break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmusicaui_abrir(); else legacytubeui_abrir(ltModo); break;
     default: break;
   }
 }
@@ -3978,6 +3985,15 @@ static void tentarProximaFonteVOD(void) {
                        : fonteVODTentativas < VOD_FONTE_MAX_TENTATIVAS &&
                          stream_proxima_vod(stream_atual()) >= 0)) motivo = 4;
 #endif
+  // JOGO: o fluxo acabou longe do fim (ao vivo nao tem fim; rodizio.h). Sem
+  // isto a tela ficava no ultimo quadro. Vira queda: o proximo link entra.
+  else if (stream_rodizio_ativo() && video_terminou() &&
+           nv_rodizio_fim_inesperado(video_duracao(), video_pos())) {
+    printf("[jogos] o link %d acabou cedo (posicao %.1fs de %.1fs): proximo link\n",
+           stream_atual(), video_pos(), video_duracao());
+    fflush(stdout);
+    motivo = 5;
+  }
   // The TorBox recovery gave up (vigiarTbRecuperar): the failure it held.
   if (tbRecForcarMotivo) { motivo = tbRecForcarMotivo; tbRecForcarMotivo = 0; }
   if (!motivo) return;
@@ -4100,6 +4116,7 @@ static void tocarCanal(const CatItem *it) {
   novaGeracaoFonte();        // invalida qualquer resolver do canal anterior
   limparFontePendente();
   canalFonteIdx = -1;             // canal novo: watchdog arma de novo no fim da busca
+  stream_rodizio_parar();         // o rodizio era dos links do jogo (rodizio.h)
   canalViaProxy = 0;
   stalkerTentativas = 0;          // canal novo: o teto de renovacao recomeca
   stalkerRenovando = 0;            // resposta de renovacao antiga sera descartada
@@ -4114,6 +4131,76 @@ static void tocarCanal(const CatItem *it) {
   }
   aguardandoFonte = 1;
   marco("guia: buscando fontes do canal");
+}
+
+// JOGOS: UM LINK ESCOLHIDO NA TELA DE JOGOS toca direto, pelo mesmo caminho
+// da escolha na folha de Fontes (abrirFonteManualDireta). A lista de fontes do
+// player vira a dos links do jogo (todos os addons, na ordem da tela), entao
+// a folha do player troca de link sem voltar a tela. O item do player e o
+// evento do addon do link (jogos_item_da_entrada), carimbado como alvo da
+// lista: renovacoes depois perguntam a esse addon, como a pagina do evento.
+//
+// LINK QUE NAO ABRE OU MORRE: o seguinte da lista entra sozinho (dono,
+// 12/12/2026; rodizio.h). Nada de vigia novo: evento de canal ("tv", "sport")
+// arma o watchdog de canal, como a escolha manual num canal (erro, prazo,
+// trava, fim de fluxo com a reabertura da mesma fonte antes); os demais tipos
+// tocam como fonte AUTOMATICA de filme (tentarProximaFonteVOD: erro, prazo de
+// abertura, trava, e o fim cedo do fluxo). Os dois pedem a proxima ao rodizio,
+// que segue a ordem da tela dando a volta; tentados todos, o cartao de erro.
+static void tocarLinkDoJogo(int entrada, int link) {
+  Stream *l = NULL;
+  int n, esc = -1, k, idx = -1;
+  const CatItem *ci;
+  char url[NV_MEDIA_URL_MAX];
+  if (aguardandoFonte == 2) return;
+  k = jogos_item_da_entrada(entrada);
+  ci = cat_item(k);
+  if (!ci || !ci->imdb[0]) return;
+  n = jogos_links_fontes(entrada, link, &l, &esc);
+  if (n <= 0 || esc < 0) { free(l); return; }
+  snprintf(url, sizeof url, "%s", l[esc].url);
+  printf("[jogos] link %d de %d: %s\n", esc + 1, n, l[esc].rotulo);
+  fflush(stdout);
+  player_descartar_retido();
+  if (player_aberto() || player_retido()) player_encerrar();
+  novaGeracaoFonte(); limparFontePendente(); preparoEspera = 0;
+  aguardandoFonte = 0;
+  limparFonteVOD();
+  diagnostico_cancelar_vazao();
+  addons_legendas_esquecer();
+  player_abrir(k, NULL);
+  // Depois do player_abrir: ele define a folha como de canal para o tipo
+  // "sport"/"tv". Os filtros de filme/serie nao valem para o evento.
+  stream_filtro_tipo(ci->tipo);
+  stream_definir_alvo(ci->imdb);
+  stream_definir_lista(l, n);
+  free(l);
+  // A lista publicada descarta o que nao e oferecivel: o indice vem pela URL.
+  for (int i = 0; i < stream_n() && idx < 0; i++) {
+    const Stream *s = stream_item(i);
+    if (s && !strcmp(s->url, url)) idx = i;
+  }
+  if (idx < 0) { player_encerrar(); return; }
+  stream_definir_atual(idx);
+  stream_rodizio_iniciar(idx);
+  torrentSessao++;
+  p2pmotor_cancelar();
+  p2pmotor_parar_fundo();
+  abrirFonteManualDireta(stream_item(idx));
+  if (player_id_canal()[0]) {
+    canalFonteIdx = idx; canalFonteDesde = SDL_GetTicks();
+    canalFontePrazo = CANAL_FONTE_PRAZO_MS;
+    canalViaProxy = canalDiretoTentado = 0;
+    stalkerTentativas = 0;
+  } else {
+    // Fonte automatica de filme, ja aberta: o prazo de abertura dela vale, e
+    // o da escolha manual (que so mostraria o erro) sai.
+    fonteManualDesde = 0;
+    fonteVODAutomatica = 1;
+    fonteVODTentativas = 1;
+    fonteVODDesde = SDL_GetTicks() | 1u;
+    player_definir_tentativa(1, VOD_FONTE_MAX_TENTATIVAS);
+  }
 }
 
 // O CANAL NO AR VAI PARA O GUIA, sem recarregar (25/09/2026). O mesmo fluxo
@@ -4788,7 +4875,7 @@ static int relogioPedidoPagina(void) {
     case TELA_ADDONS: return addonsui_pediu_relogio();
     case TELA_PLUGINS: return pluginsui_pediu_relogio();
     case TELA_JOGOS: return jogosui_pediu_relogio();
-    case TELA_LEGACYTUBE: return legacytubeui_pediu_relogio();
+    case TELA_LEGACYTUBE: return ltModo == LT_MUSICA ? lmusicaui_pediu_relogio() : legacytubeui_pediu_relogio();
     case TELA_AJUSTES: return ajustes_pediu_relogio();
     case TELA_HOME: return home_pediu_relogio();
     default: return 0;
@@ -5244,7 +5331,7 @@ void app_evento(const SDL_Event *e) {
     case TELA_ADDONS:     addonsui_evento(e);   break;
     case TELA_PLUGINS:    pluginsui_evento(e);  break;
     case TELA_JOGOS:      jogosui_evento(e);    break;
-    case TELA_LEGACYTUBE: legacytubeui_evento(e); break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmusicaui_evento(e); else legacytubeui_evento(e); break;
     case TELA_AJUSTES:    ajustes_evento(e);    break;
     case TELA_DIAGNOSTICO: diagnostico_evento(e); break;
     case TELA_LIVETV_DIAG: livetvdiag_evento(e); break;
@@ -6051,6 +6138,8 @@ void app_atualizar(float dt, Uint32 agora) {
     if (!alvo && tela == TELA_AGENDA) alvo = agendaui_pediu_abrir();
     // JOGOS: a entrada escolhida ja entrou no catalogo (jogos_item_da_entrada).
     if (!alvo && tela == TELA_JOGOS) { int k = jogosui_pediu_abrir(); if (k >= 0) abrirPorIndice(k); }
+    // JOGOS: um link escolhido toca direto, com os links do jogo como fontes.
+    if (!alvo && tela == TELA_JOGOS) { int je, jl; if (jogosui_pediu_link(&je, &jl)) tocarLinkDoJogo(je, jl); }
     // "ASSISTIR T<n>E<n>" DO MODAL DA AGENDA: abre o titulo e pede a
     // reproducao do episodio no mesmo passe — o caminho do cartao de Continuar
     // assistindo (issue #93): cwTocarT/E valem sobre o episodio que o detalhe
@@ -6183,6 +6272,7 @@ void app_atualizar(float dt, Uint32 agora) {
   }
   if (tela == TELA_GUIA && guia_pediu_livetv_diag()) {
     ltdDoGuia = 1;
+    livetvdiag_do_guia();
     trocarTela(TELA_LIVETV_DIAG);
   }
   if (tela == TELA_LIVETV_DIAG && livetvdiag_quer_sair()) {
@@ -6217,7 +6307,7 @@ void app_atualizar(float dt, Uint32 agora) {
               || (tela == TELA_BIBLIOTECA && biblioteca_quer_sair())
               || (tela == TELA_AGENDA     && agendaui_quer_sair())
               || (tela == TELA_JOGOS      && jogosui_quer_sair())
-              || (tela == TELA_LEGACYTUBE && legacytubeui_quer_sair())
+              || (tela == TELA_LEGACYTUBE && (ltModo == LT_MUSICA ? lmusicaui_quer_sair() : legacytubeui_quer_sair()))
               || (tela == TELA_PERFIL      && perfil_quer_sair())
               || (tela == TELA_SOCIAL      && amigoperfil_quer_sair())
               || (tela == TELA_AJUSTES    && ajustes_quer_sair())
@@ -6284,7 +6374,8 @@ void app_atualizar(float dt, Uint32 agora) {
       case MENU_JOGOS:      trocarTela(TELA_JOGOS);      break;
       case MENU_LEGACYTUBE: case MENU_LEGACYMUSIC:
         ltModo = menu_destino() == MENU_LEGACYMUSIC ? LT_MUSICA : LT_VIDEOS;
-        if (tela == TELA_LEGACYTUBE) legacytubeui_abrir(ltModo); else trocarTela(TELA_LEGACYTUBE);
+        if (tela != TELA_LEGACYTUBE) trocarTela(TELA_LEGACYTUBE);
+        else if (ltModo == LT_MUSICA) lmusicaui_abrir(); else legacytubeui_abrir(ltModo);
         break;
       // DIRETO PARA A TELA, e nao mais para o painel lateral. O item do menu
       // se chama "Perfil e Stats" e abria um resumo de tres botoes por cima da
@@ -6546,7 +6637,10 @@ void app_atualizar(float dt, Uint32 agora) {
       // O episodio so fica definitivo DEPOIS de abrir o player. Refaça sempre
       // o pedido de legenda nesse ponto; a busca de prefetch pode ter comecado
       // no episodio anteriormente focado e o worker agora troca para o pedido
-      // mais recente sem publicar resultados velhos.
+      // mais recente sem publicar resultados velhos. Mesmo id do prefetch (em
+      // voo ou com lista) NAO recomeca: a guarda de addons_buscar_legendas
+      // devolve na hora e a lista do prefetch fica (log da TCL, 12/12: busca
+      // as 11:14:42, nenhuma nova ao abrir o player as 11:15:47).
       if (ci && ci->imdb[0]) {
         char alvoLeg[64]; alvoPlayer(alvoLeg, sizeof alvoLeg);
         addons_buscar_legendas(alvoLeg, ci->tipo);
@@ -7095,12 +7189,20 @@ void app_atualizar(float dt, Uint32 agora) {
       while (prox >= 0 && prox < stream_n()) {
         const Stream *cand = stream_item(prox), *atual = stream_item(canalFonteIdx);
         if (!cand || !atual || strcmp(cand->url, atual->url) != 0) break;
+        // No rodizio (jogo) a repetida conta como tentada: sem isto duas
+        // repetidas seguidas se apontariam uma para a outra para sempre.
+        if (stream_rodizio_ativo()) stream_automatico_excluir(prox);
         prox = stream_canal_proxima(prox);
       }
       s = (prox >= 0 && prox < stream_n()) ? stream_item(prox) : NULL;
       if (s) {
         printf("[guia] fonte %d nao abriu; tentando %d\n", canalFonteIdx, prox);
         marco("canal: fonte morta, proxima");
+        // Jogo (rodizio.h): o mesmo aviso do automatico de filme e "Fonte 2 de N".
+        if (stream_rodizio_ativo()) {
+          player_toast(i18n("Fonte falhou, tentando a próxima"), 3000);
+          player_definir_tentativa(stream_rodizio_tentadas() + 1, stream_n());
+        }
         stream_definir_atual(prox);
         canalFonteIdx = prox; canalFonteDesde = SDL_GetTicks();
         // Prazo pela classe da PROXIMA, nao por "a lista ja falhou uma vez":
@@ -7276,6 +7378,8 @@ void app_atualizar(float dt, Uint32 agora) {
       // Escolha manual num canal tambem entra no watchdog: fonte viva escolhida
       // a dedo pode morrer igual.
       if (player_id_canal()[0]) { canalFonteIdx = fonte; canalFonteDesde = SDL_GetTicks(); canalViaProxy = canalDiretoTentado = 0; }
+      // Jogo: esse watchdog segue o rodizio dos links, a partir da escolha.
+      if (player_id_canal()[0] && stream_rodizio_ativo()) stream_rodizio_iniciar(fonte);
     }
   }
   if (aguardandoFonte != 2 && player_pediu_fontes()) {
@@ -7573,7 +7677,9 @@ void app_atualizar(float dt, Uint32 agora) {
       abrirTitulo(&it, 0, 1);
     } }
   legacytube_passo(tela == TELA_LEGACYTUBE);   // abre o video resolvido e pula os trechos do SponsorBlock
+  lmus_passo(tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA);   // LegacyMusic: fila, fim da faixa; fora da tela o som para
   legasync_passo();     // LegaSync: a Live TV mudou nesta TV? sobe no proximo ciclo
+  ytconta_passo();      // conta do YouTube: inscricoes na biblioteca, avisos, conta que saiu
   switch (tela) {
     case TELA_EXPLORAR:   explorar_atualizar(dt, agora);   break;
     case TELA_BUSCA:      busca_atualizar(dt, agora);      break;
@@ -7584,7 +7690,7 @@ void app_atualizar(float dt, Uint32 agora) {
     case TELA_DIAGNOSTICO: diagnostico_atualizar(dt, agora); break;
     case TELA_LIVETV_DIAG: livetvdiag_atualizar(dt, agora); break;
     case TELA_JOGOS:      jogosui_atualizar(dt, agora);    break;
-    case TELA_LEGACYTUBE: legacytubeui_atualizar(dt, agora); break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmusicaui_atualizar(dt, agora); else legacytubeui_atualizar(dt, agora); break;
     default:              home_painel_aberto(spainel_aberto());
                           NV_PASSO("app: home_atualizar");
                           home_atualizar(dt, agora);       break;
@@ -7698,7 +7804,7 @@ static void desenharAtrasDoPainel(void *ctx) {
       case TELA_DIAGNOSTICO: diagnostico_desenhar(agora); break;
       case TELA_LIVETV_DIAG: livetvdiag_desenhar(agora); break;
       case TELA_JOGOS:      jogosui_desenhar(agora);    break;
-      case TELA_LEGACYTUBE: legacytubeui_desenhar(agora); break;
+      case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmusicaui_desenhar(agora); else legacytubeui_desenhar(agora); break;
       default:              home_desenhar(agora);       break;
     }
   }

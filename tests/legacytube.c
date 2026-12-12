@@ -40,6 +40,17 @@ int main(void) {
     OK(legacytube_trecho_em(tr, n, 40.0, &pulados, &q) < 0, "o mesmo trecho so pula uma vez (voltar atras e ver)");
     OK(legacytube_trecho_em(tr, n, 319.8, &pulados, &q) < 0, "no fim do trecho (folga) nao pula"); }
 
+  { LtTrecho t[3] = { { 30.0, 60.0, "sponsor" }, { -5.0, 10.0, "intro" }, { 590.0, 700.0, "outro" } };
+    float a[3], b[3];
+    int nf = legacytube_trechos_fracoes(t, 3, 600.0, a, b, 3);
+    OK(nf == 3 && a[0] > 0.0499f && a[0] < 0.0501f && b[0] > 0.0999f && b[0] < 0.1001f, "fracoes: trecho no meio");
+    OK(a[1] == 0.0f && b[2] == 1.0f, "fracoes: cortadas em 0 e 1");
+    OK(legacytube_trechos_fracoes(t, 3, 0.0, a, b, 3) == 0, "fracoes: sem duracao, nada");
+    OK(legacytube_trechos_fracoes(t, 3, 600.0, a, b, 1) == 1, "fracoes: respeita o maximo"); }
+  OK(legacytube_regra_fim(590, 600) && legacytube_regra_fim(960, 1000), "fim: ultimos 20 s ou 95%");
+  OK(!legacytube_regra_fim(300, 600) && !legacytube_regra_fim(0, 600) && !legacytube_regra_fim(20, 25),
+     "fim: no meio, sem posicao ou video curtissimo nao");
+
   printf("%s (%d falha(s))\n", falhas ? "FALHOU" : "tudo ok", falhas);
   return falhas ? 1 : 0;
 }

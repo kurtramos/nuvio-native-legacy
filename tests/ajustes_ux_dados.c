@@ -530,6 +530,37 @@ static void autoplay202(const char *dir) {
     valor[AJ_FONTE_PRAZO] = p0; remove(cam); }
 }
 
+// "Descanso com o video pausado" (12/12/2026): os tres estilos do descanso
+// normal; os dois valores antigos migram uma vez. "Sincronizar agora": acao
+// no fim, sem valor gravado, uma vez na tela, na busca.
+static void descansoPausaEAgora(const char *dir) {
+  static const struct { const char *arq; int esperado; } C[] = {
+    { "descansoPausaLocal 0\n", 1 },                              /* Relogio grande -> Relogio */
+    { "descansoPausaLocal 1\n", 2 },                              /* Relogio pequeno -> So escurecer */
+    { "descansoPausaVersaoLocal 1\ndescansoPausaLocal 0\n", 0 },   /* ja migrado: Vitrine fica */
+    { "descansoPausaVersaoLocal 1\ndescansoPausaLocal 2\n", 2 },
+    { "esmaecerLocal 3\n", 1 },                                   /* sem o valor: o padrao */
+  };
+  char cam[600]; FILE *f; int k, v0 = valor[AJ_DESCANSO_PAUSA];
+  assert(AJ_LEGASYNC_AGORA == AJ_DESCANSO_PAUSA + 1 && AJ_N == AJ_LEGASYNC_AGORA + 1);
+  assert(!strcmp(CHAVE[AJ_DESCANSO_PAUSA], "descansoPausaLocal") && OPCOES[AJ_DESCANSO_PAUSA].n == 3);
+  assert(valorPadrao[AJ_DESCANSO_PAUSA] == 1);
+  assert(!strcmp(CHAVE[AJ_LEGASYNC_AGORA], "-legaSyncAgora") && OPCOES[AJ_LEGASYNC_AGORA].tipo == OP_ACAO);
+  assert(ajustes_escopo(AJ_LEGASYNC_AGORA) == 0);
+  { int vz = 0; for (k = 0; k < AJ_N_TELA; k++) if (TELA[k].tipo == IT_OPC && TELA[k].op == AJ_LEGASYNC_AGORA) vz++; assert(vz == 1); }
+  assert(indiceResultado(AJ_LEGASYNC_AGORA, ajustes_buscar("sincronizar agora", resultados, AJ_N)) >= 0);
+  for (k = 0; k < (int)(sizeof C / sizeof *C); k++) {
+    snprintf(cam, sizeof cam, "%s/ajustes.txt", dir);
+    f = fopen(cam, "w"); assert(f); fputs(C[k].arq, f); fclose(f);
+    valor[AJ_DESCANSO_PAUSA] = valorPadrao[AJ_DESCANSO_PAUSA];
+    ajustes_dir(dir);
+    assert(valor[AJ_DESCANSO_PAUSA] == C[k].esperado && ajustes_descanso_pausa() == C[k].esperado);
+    ajustes_dir(dir);                                             /* a marca foi gravada: nao migra de novo */
+    assert(valor[AJ_DESCANSO_PAUSA] == C[k].esperado);
+  }
+  valor[AJ_DESCANSO_PAUSA] = v0; remove(cam);
+}
+
 int main(void) {
   char dir[NVT_MAX]; nvt_set(dir, sizeof dir, "/nuvio-aj-ux-dados-XXXXXX");
   assert(AJ_DISCORD == AJ_ICONE_APP + 1 && AJ_TAMANHO_AJUSTES == AJ_DISCORD + 1 && AJ_LOGO_TRAILER == AJ_TAMANHO_AJUSTES + 1 && AJ_LEG_LINGUA2 == AJ_LOGO_TRAILER + 1 && AJ_LEG_SYNC_AUDIO == AJ_LEG_LINGUA2 + 1 && AJ_CACHE_SEEK == AJ_LEG_SYNC_AUDIO + 1 && AJ_TRAILER_ZOOM_TPK == AJ_CACHE_SEEK + 1 && AJ_PLUGINS == AJ_TRAILER_ZOOM_TPK + 1 && AJ_JF_LIGADO == AJ_PLUGINS + 1 && AJ_JF_SAIR == AJ_PLUGINS + 4 && AJ_AVANCADAS == AJ_JF_SAIR + 1 && AJ_LEG2_POS == AJ_AVANCADAS + 1 && AJ_EM_SERVIDOR == AJ_LEG2_BORDA + 1 && AJ_PX_SAIR == AJ_EM_SERVIDOR + 5 && AJ_FONTE_PRIORIDADE == AJ_PX_SAIR + 1 && AJ_FONTE_HDR == AJ_ABERTURA - 2 && AJ_LOGO_APP == AJ_FONTE_HDR + 1 && AJ_ENQUETES == AJ_ABERTURA + 1 && AJ_ENQUETES == AJ_FONTE_ESCOPO - 14);
@@ -825,6 +856,7 @@ int main(void) {
   assert(setenv("NUVIO_DADOS", dir, 1) == 0);
   dados_iniciar(dir);
   autoplay202(dir);
+  descansoPausaEAgora(dir);
   buscaECaminhos();
   bloqueadosESegredos();
   puts("ajustes_ux_dados: busca, padroes, escopo, dependencias e segredos ok");

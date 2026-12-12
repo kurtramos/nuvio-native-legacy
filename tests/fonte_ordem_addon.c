@@ -31,6 +31,7 @@ const char *i18n(const char *s) { return s; }
 int vazao_url_aviso(const char *url) { (void)url; return 0; }
 int ajustes_fonte_ordem_addon(void) { return modo; }
 int ajustes_fonte_texto_addon(void) { return 0; }
+int ajustes_fonte_texto_selos(void) { return 0; }
 int debrid_ativo(void) { return 1; }
 // list cache check (streams.c cacheLoteConferir): no service answers here
 int debrid_servico_disponivel(int q) { (void)q; return 0; }

@@ -234,6 +234,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_DESCANSO_ESTILO: return "aj_image";
     case AJ_DESCANSO_FONTE: return "aj_film";
     case AJ_DESCANSO_PAUSA: return "aj_pause";
+    case AJ_LT_PAIS: case AJ_LM_PAIS: return "aj_globe";
     case AJ_PROPORCAO_PADRAO: return "aj_maximize-2";
     case AJ_DTS_AC3: return "aj_audio-lines";
     case AJ_BRILHO_PLAYER: case AJ_HDR_UI: return "aj_sun-dim";
@@ -268,6 +269,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_LIVETV_SUGERIR: return "aj_layers";
     case AJ_PERFIL_ATIVO: case AJ_REMEMBER_PROFILE: return "aj_user-round";
     case AJ_SYNC: return "aj_cloud";
+    case AJ_LEGASYNC_AGORA: return "aj_rotate-cw";
     case AJ_ADDONS: return "aj_user-round";
     case AJ_PLUGINS: return "aj_puzzle";
     case AJ_ADDONS_PRINCIPAL: return "aj_user-round";

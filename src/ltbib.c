@@ -7,6 +7,9 @@
 void ltbib_zerar(LtBib *b) {
   memset(b, 0, sizeof *b);
   b->qualidade = 1080;
+  b->autoplay = 1;
+  b->velocidade = 100;
+  b->legendas = 1;
 }
 
 // Copia um campo para o arquivo: TAB, CR e LF viram espaco.
@@ -59,11 +62,19 @@ void ltbib_ler(LtBib *b, const char *texto) {
     if (n >= 2 && !strcmp(f[0], "q")) {
       int q = atoi(f[1]);
       b->qualidade = q == 720 || q == 480 ? q : 1080;
+    } else if (n >= 2 && !strcmp(f[0], "a")) {
+      b->autoplay = atoi(f[1]) ? 1 : 0;
+    } else if (n >= 2 && !strcmp(f[0], "v")) {
+      int v = atoi(f[1]);
+      b->velocidade = v >= 50 && v <= 300 ? v : 100;
+    } else if (n >= 2 && !strcmp(f[0], "l")) {
+      b->legendas = atoi(f[1]) ? 1 : 0;
     } else if (n >= 2 && !strcmp(f[0], "s") && f[1][0] && b->nSubs < LTB_SUBS) {
       LtbCanal *c = &b->subs[b->nSubs++];
       snprintf(c->url, sizeof c->url, "%s", f[1]);
       snprintf(c->nome, sizeof c->nome, "%s", n > 2 ? f[2] : "");
       snprintf(c->avatar, sizeof c->avatar, "%s", n > 3 ? f[3] : "");
+      c->conta = n > 4 && !strcmp(f[4], "c");
     } else if (!strcmp(f[0], "h") && b->nHist < LTB_HIST) {
       if (lerEntrada(&b->hist[b->nHist], f, n)) b->nHist++;
     } else if (!strcmp(f[0], "d") && b->nDepois < LTB_DEPOIS) {
@@ -90,12 +101,17 @@ char *ltbib_texto(const LtBib *b) {
   char *r = malloc(cap);
   if (!r) return NULL;
   k += (size_t)snprintf(r + k, cap - k, "q\t%d\n", b->qualidade ? b->qualidade : 1080);
+  // So o que difere do padrao: o arquivo de quem nunca mexeu fica igual (o
+  // LegaSync nao ve mudanca) e a TV com versao velha ignora estas linhas.
+  if (!b->autoplay) k += (size_t)snprintf(r + k, cap - k, "a\t0\n");
+  if (b->velocidade && b->velocidade != 100) k += (size_t)snprintf(r + k, cap - k, "v\t%d\n", b->velocidade);
+  if (!b->legendas) k += (size_t)snprintf(r + k, cap - k, "l\t0\n");
   for (int i = 0; i < b->nSubs; i++) {
     char url[160], nome[100], av[300];
     campo(url, sizeof url, b->subs[i].url);
     campo(nome, sizeof nome, b->subs[i].nome);
     campo(av, sizeof av, b->subs[i].avatar);
-    k += (size_t)snprintf(r + k, cap - k, "s\t%s\t%s\t%s\n", url, nome, av);
+    k += (size_t)snprintf(r + k, cap - k, "s\t%s\t%s\t%s%s\n", url, nome, av, b->subs[i].conta ? "\tc" : "");
     if (k >= cap) k = cap - 1;
   }
   for (int i = 0; i < b->nHist && k + 1 < cap; i++) {
@@ -198,6 +214,7 @@ int ltbib_sub_alternar(LtBib *b, const char *url, const char *nome, const char *
   snprintf(b->subs[b->nSubs].url, sizeof b->subs[0].url, "%s", url);
   snprintf(b->subs[b->nSubs].nome, sizeof b->subs[0].nome, "%s", nome ? nome : "");
   snprintf(b->subs[b->nSubs].avatar, sizeof b->subs[0].avatar, "%s", avatar ? avatar : "");
+  b->subs[b->nSubs].conta = 0;
   b->nSubs++;
   return 1;
 }
@@ -214,4 +231,9 @@ char *ltbib_subs_urls(const LtBib *b) {
 
 int ltbib_qualidade_proxima(int q) {
   return q == 1080 ? 720 : q == 720 ? 480 : 1080;
+}
+
+int ltbib_vazia(const LtBib *b) {
+  return !b->nHist && !b->nDepois && !b->nSubs && b->qualidade == 1080 && b->autoplay &&
+         (b->velocidade == 100 || !b->velocidade) && b->legendas;
 }

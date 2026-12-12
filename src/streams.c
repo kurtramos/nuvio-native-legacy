@@ -50,6 +50,7 @@
 #include "p2p.h"
 #include "p2pmotor.h"
 #include "fonteauto.h"
+#include "rodizio.h"
 #include "fontenota.h"
 #include "linguas.h"
 #include "fontesmortas.h"
@@ -167,6 +168,13 @@ static int decoder4k[4] = { -1, -1, -1, -1 }; // HEVC, AVC, VP9, AV1
 static int decoderFalhaAltura[4];             // apenas a lista atual
 static int excedeDecoder(const Stream *s);
 static pthread_mutex_t autoExclTrava = PTHREAD_MUTEX_INITIALIZER;
+// RODIZIO DOS LINKS DE UM JOGO (rodizio.h). Ligado por app.c quando um link da
+// tela de Jogos toca; vale para a lista atual e cai sozinho na lista seguinte
+// (stream_definir_lista_idade). `rodizioTentada[i]`: o link ja tocou ou ja
+// caiu fora (stream_definir_atual, stream_automatico_excluir). Sob autoExclTrava.
+#define RODIZIO_MAX 128
+static int rodizioLigado;
+static unsigned char rodizioTentada[RODIZIO_MAX];
 // Trava entre a lista e os fios de verificacao (ver Lote, abaixo): a troca de
 // lista e as leituras/escritas dos fios em `lista[]` passam por ela.
 static pthread_mutex_t verTrava = PTHREAD_MUTEX_INITIALIZER;
@@ -383,6 +391,11 @@ void stream_contexto_guardado(const Stream *s) {
 }
 void stream_definir_atual(int i) {
   atual = i >= 0 && i < n ? i : -1;
+  if (atual >= 0 && atual < RODIZIO_MAX) {
+    pthread_mutex_lock(&autoExclTrava);
+    if (rodizioLigado) rodizioTentada[atual] = 1;
+    pthread_mutex_unlock(&autoExclTrava);
+  }
   // An explicit normal selection must not inherit an older saved source.
   if (atual >= 0) stream_contexto_guardado(NULL);
 }
@@ -511,7 +524,11 @@ static int foraDoAuto(int i) { return foraDoAutoComFiltro(i, NULL); }
 int stream_automatico_disponivel(int indice) { return indice >= 0 && indice < n && !foraDoAuto(indice); }
 long stream_vod_falhou_ha(int indice) { return indice >= 0 && indice < n ? fontesmortas_idade(&lista[indice]) : -1; }
 void stream_vod_falhou(int indice) {
-  if (indice >= 0 && indice < n) { fontesmortas_marcar(&lista[indice]); stream_automatico_excluir(indice); }
+  if (indice < 0 || indice >= n) return;
+  // JOGOS (rodizio ligado): link de evento ao vivo vem e vai; nao vira fonte
+  // morta guardada, que apagaria o link quando o jogo abrisse de novo.
+  if (!stream_rodizio_ativo()) fontesmortas_marcar(&lista[indice]);
+  stream_automatico_excluir(indice);
 }
 void stream_vod_tocou(int indice) {
   atomic_fetch_add(&folhaRevisao, 1);
@@ -533,6 +550,8 @@ void stream_automatico_readmitir(int indice) {
 int stream_automatico_excluir(int indice) {
   int resultado = 0;
   pthread_mutex_lock(&autoExclTrava);
+  // O rodizio conta a sua, mesmo com a lista de excluidas cheia (jogo com 60 links).
+  if (rodizioLigado && indice >= 0 && indice < n && indice < RODIZIO_MAX) rodizioTentada[indice] = 1;
   if (indice >= 0 && indice < n && !automaticaExcluidaSemTrava(indice) &&
       nAutomaticasExcluidas < AUTO_EXCL_MAX) {
     automaticasExcluidas[nAutomaticasExcluidas++] = indice;
@@ -590,6 +609,8 @@ static int irma(int i, int indice) {
 }
 int stream_automatico_excluir_irmas(int indice) {
   int i, k = 0, sobra = 0;
+  // Jogo: cada link e uma tentativa, mesmo os de mesmo nome do mesmo addon.
+  if (stream_rodizio_ativo()) return 0;
   pthread_mutex_lock(&verTrava);
   if (indice < 0 || indice >= n) { pthread_mutex_unlock(&verTrava); return 0; }
   for (i = 0; i < n && !sobra; i++)
@@ -902,6 +923,7 @@ void stream_definir_lista_idade(const Stream *l, int qtd, Uint32 idade) {
   selosAgendar(0, n);
   pthread_mutex_lock(&autoExclTrava);
   nAutomaticasExcluidas = 0;
+  rodizioLigado = 0;
   memset(decoderFalhaAltura, 0, sizeof decoderFalhaAltura);
   pthread_mutex_unlock(&autoExclTrava);
   // LISTA NOVA, INDICE VELHO NAO VALE. A preferida e uma posicao na lista
@@ -3544,8 +3566,64 @@ int stream_canal_classe_escolhida(void) {
 static int ordemValidaSemTrava(void) {
   return canalOrdemN > 0 && canalOrdemGeracao == listaGeracao && nv_perfil_sessao_atual(canalOrdemSessao);
 }
+// Chamar sob verTrava. As recusadas pela sonda de canal (HTTP >= 400), quando
+// a fila dela vale para esta lista, tambem ficam de fora.
+static int rodizioProximaSemTrava(int atualIdx) {
+  unsigned char pular[RODIZIO_MAX];
+  int m = n < RODIZIO_MAX ? n : RODIZIO_MAX, i, valida = ordemValidaSemTrava();
+  if (m <= 0) return -1;
+  pthread_mutex_lock(&autoExclTrava);
+  for (i = 0; i < m; i++)
+    pular[i] = rodizioTentada[i] || automaticaExcluidaSemTrava(i) ||
+               !lista[i].url[0] || ehInformativa(&lista[i]);
+  pthread_mutex_unlock(&autoExclTrava);
+  if (valida)
+    for (int q = 0; q < canalOrdemN; q++)
+      if (canalOrdemRecusou[q] && canalOrdem[q] >= 0 && canalOrdem[q] < m) pular[canalOrdem[q]] = 1;
+  return nv_rodizio_proxima(m, atualIdx < m ? atualIdx : -1, pular);
+}
+void stream_rodizio_iniciar(int inicio) {
+  pthread_mutex_lock(&verTrava);
+  pthread_mutex_lock(&autoExclTrava);
+  memset(rodizioTentada, 0, sizeof rodizioTentada);
+  rodizioLigado = n > 0;
+  if (rodizioLigado && inicio >= 0 && inicio < n && inicio < RODIZIO_MAX) rodizioTentada[inicio] = 1;
+  pthread_mutex_unlock(&autoExclTrava);
+  pthread_mutex_unlock(&verTrava);
+}
+void stream_rodizio_parar(void) {
+  pthread_mutex_lock(&autoExclTrava);
+  rodizioLigado = 0;
+  pthread_mutex_unlock(&autoExclTrava);
+}
+int stream_rodizio_ativo(void) {
+  int r;
+  pthread_mutex_lock(&autoExclTrava);
+  r = rodizioLigado;
+  pthread_mutex_unlock(&autoExclTrava);
+  return r;
+}
+int stream_rodizio_tentadas(void) {
+  int k = 0, m;
+  pthread_mutex_lock(&verTrava);
+  m = n < RODIZIO_MAX ? n : RODIZIO_MAX;
+  pthread_mutex_lock(&autoExclTrava);
+  for (int i = 0; rodizioLigado && i < m; i++) k += rodizioTentada[i] != 0;
+  pthread_mutex_unlock(&autoExclTrava);
+  pthread_mutex_unlock(&verTrava);
+  return k;
+}
+int stream_rodizio_proxima(int atualIdx) {
+  int r;
+  pthread_mutex_lock(&verTrava);
+  r = stream_rodizio_ativo() ? rodizioProximaSemTrava(atualIdx) : -1;
+  pthread_mutex_unlock(&verTrava);
+  return r;
+}
 int stream_canal_proxima(int atualIdx) {
   int resultado;
+  // Jogo: o rodizio na ordem da tela, dando a volta (rodizio.h).
+  if (stream_rodizio_ativo()) return stream_rodizio_proxima(atualIdx);
   pthread_mutex_lock(&verTrava);
   resultado = atualIdx + 1 < n ? atualIdx + 1 : -1;
   if (ordemValidaSemTrava())
@@ -3645,7 +3723,10 @@ int stream_proxima_sem_perda(int atual) {
          lista[melhor].dolbyVision >= lista[atual].dolbyVision;
 }
 // Chamar sob verTrava: tanto lista quanto exib podem ser substituidas pela UI.
+static int rodizioProximaSemTrava(int atualIdx);
 static int proximaVODComFiltro(int atualIdx, const FonteFiltroConfig *filtro) {
+  // Jogo: a seguinte na ordem da tela, sem as regras do auto-play de filme.
+  if (stream_rodizio_ativo()) return rodizioProximaSemTrava(atualIdx);
   // A vencedora inicial pode estar no fim: percorrer TODAS as nao tentadas,
   // na ordem do addon. Falhas anteriores ja estao excluidas nesta lista.
   for (int k = 0; k < n; k++) {
@@ -4105,9 +4186,18 @@ static int linhaAnt = -1, focoVisto = -1;
 // says the resolution and HDR) and lay out as before the row existed. The
 // height follows the pack CHOICE, never its matching, so a pack that matches
 // late still never moves the list.
-static float addonSelosAlt(void) { return selospacote_ativo() >= 0 ? FOLHA_ADDON_SELOS : 0.0f; }
+// "Addon + selos" (ajustes_fonte_texto_selos) always has the row: the "Do Nuvio"
+// badge row (selosDoNuvio), at the Badge position the person chose. There the
+// default (Automatic) is UNDER the add-on text, like "Do Nuvio" (owner,
+// 12/12/2026; ajustes_selos_embaixo). The slot is reserved in the card height
+// either way (alturaLinha), so moving it never changes the list.
+static float addonSelosAlt(void) {
+  return selospacote_ativo() >= 0 || ajustes_fonte_texto_selos() ? FOLHA_ADDON_SELOS : 0.0f;
+}
 // No row = the name's first line stops short of the addon column, as "Bottom".
-static int addonSelosEmbaixo(void) { return selospacote_ativo() < 0 || ajustes_selos_embaixo(); }
+static int addonSelosEmbaixo(void) {
+  return (selospacote_ativo() < 0 && !ajustes_fonte_texto_selos()) || ajustes_selos_embaixo();
+}
 #define ADDON_ICONE_W      30.0f    // 22 de icone + 8
 #define ADDON_BANDEIRA_W   30.0f    // 22 de bandeira (Twemoji, quadrada) + 8
 #define ADDON_GAP          18.0f    // depois de cada texto
@@ -5692,7 +5782,7 @@ static void folhaDados(void) {
   memcpy(key.decoder, decoder4k, sizeof decoder4k);
   memcpy(key.decoder + 4, decoderFalhaAltura, sizeof decoderFalhaAltura);
   int v[] = {n, (int)listaGeracao, filtro, soMp4, soCache, soDub, atual, preferida,
-    canalFolha, pedidoVod, ajustes_fonte_texto_addon(), ajustes_fonte_ordem_addon(),
+    canalFolha, pedidoVod, ajustes_fonte_texto_addon() + 2 * ajustes_fonte_texto_selos(), ajustes_fonte_ordem_addon(),
     ajustes_fonte_prioridade(), ajustes_fonte_primeira(), ajustes_fonte_hdr(),
     ajustes_fonte_idioma_audio(), ajustes_fonte_manual(), ajustes_fonte_escopo(),
     ajustes_fonte_regex_modo(), ajustes_fonte_usar_outros(), ajustes_fonte_ordem_uso(),
@@ -7617,12 +7707,82 @@ static float trocaEase(Uint32 agora) {
   if(ajustes_animacoes_reduzidas()||t>=1.0f) return 1.0f;
   t=1.0f-t; return 1.0f-t*t*t;
 }
+// A FILEIRA DE SELOS DO "DO NUVIO": rotulo de qualidade ("4K · HDR10"), o
+// pacote de selos ou os logos do app, MP4, idioma e "Nao e video", numa linha
+// de FOLHA_SELO_H a partir de (tx, cy). A mesma no "Addon + selos" (addonSelos),
+// com comDescricao = 0: la a descricao do addon ja esta escrita logo acima.
+static void selosDoNuvio(const Stream *s, uint64_t tira, float tx, float cy, float txtW, int sel, float anim,
+                         int comDescricao) {
+  float ar, ag, ab;
+  int ai;
+  uint64_t logos;
+  ajustes_acento(&ar,&ag,&ab);
+  ai=(int)(ar*255.0f+.5f);
+  logos=logosDa(s,tira);
+  { float t=sel?.78f:.52f, lw=0, mpW=0;
+    // ROTULO DE QUALIDADE no inicio da fileira (#202): "4K · HDR10". A
+    // resolucao no branco da linha, a faixa no champanhe do HDR ou no cinza
+    // do SDR (as cores do cabecalho do grupo), e o resto da fileira anda
+    // para a direita por ele.
+    float tx0=tx, txtW0=txtW;
+    { char rs[16], fx[16]; int hd;
+      rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
+      int cr=sel?240:200;
+      TxtLinha lr=txt_linha(TXT_HERO_META,rs,cr,cr,cr-2,255);
+      TxtLinha ls=txt_linha(TXT_HERO_META,"·",100,100,98,255);
+      TxtLinha lf=hd ? txt_linha(TXT_HERO_META,fx,(int)(120+(ai-120)*.45f),(int)(120+(ag*255-120)*.45f),(int)(118+(ab*255-118)*.45f)+18,255)
+                     : txt_linha(TXT_HERO_META,fx,sel?170:140,sel?170:140,sel?168:138,255);
+      float lx2=tx;
+      txt_desenhar_alpha(lr,lx2,cy+(FOLHA_SELO_H-lr.h)*.5f,anim); lx2+=lr.w+9;
+      txt_desenhar_alpha(ls,lx2,cy+(FOLHA_SELO_H-ls.h)*.5f,anim); lx2+=ls.w+9;
+      txt_desenhar_alpha(lf,lx2,cy+(FOLHA_SELO_H-lf.h)*.5f,anim); lx2+=lf.w+26;
+      tx0=lx2; txtW0=txtW-(lx2-tx); if(txtW0<80) txtW0=80; }
+    int ehMp4=!strcmp(containerDa(s),"MP4");
+    TxtLinha mp;
+    if(ehMp4){ mp=txt_linha(TXT_HERO_META,"MP4",ai,(int)(ag*255),(int)(ab*255),255); mpW=mp.w+18; }
+    // TODOS OS LOGOS NA MESMA TINTA (dono, 02/10: "podemos deixar elas
+    // todas brancas"). A rodada de "cor so no premium" deixava uns logos no
+    // acento e outros brancos, e na TV isso lia como inconsistencia, nao
+    // como hierarquia. O peso vem do brilho: apagado fora do foco, claro nele.
+    // SELOS COLORIDOS (Ajustes, #198): o dono manteve a opcao (03/10). Ligada,
+    // cada selo na peca da cor do seu grupo; desligada (o padrao do Glass
+    // UI), todos na mesma tinta branca.
+    int selosView = selosVistaDa((Stream *)s, 1);
+    if(selosView == SELOS_VISTA_PACOTE && selosPacoteVisiveis((Stream *)s)) {
+      lw=desenharSelosPacote(s,tx0,cy,txtW0-mpW,FOLHA_SELO_H,
+                             ajustes_selos_coloridos() && selospacote_ativo()<0?anim*(sel?1.0f:.85f):anim,t,1);
+      // O Crave (servico canadense) nao esta em nenhum dos dois pacotes
+      // embutidos: sai pela arte antiga para nao ser perdido.
+      if(selospacote_ativo()<0 && (logos&badges_bit("p-crave"))) {
+        float cw=badges_desenhar_tom(badges_bit("p-crave"),tx0+(lw>0?lw+16:0),cy,txtW0-mpW-lw-16,FOLHA_SELO_H,t,t,t,anim);
+        if(cw>0) lw+=(lw>0?16:0)+cw; }
+    } else if(selosView == SELOS_VISTA_LEGADO && logos) lw=ajustes_selos_coloridos()
+      ? badges_desenhar_selos(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,anim*(sel?1.0f:.85f))
+      : badges_desenhar_tom(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,t,t,t,anim);
+    else if(selosView == SELOS_VISTA_LEGADO && !ehMp4 && comDescricao){ char d[sizeof s->descricao];
+      snprintf(d,sizeof d,"%s",s->descricao);
+      for(char *p=d;*p;p++)if((unsigned char)*p<32)*p=' ';
+      int c=sel?180:130;
+      txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,d,c,c,c,255,txtW0),tx0,cy+(FOLHA_SELO_H-26)*.5f,anim); }
+    if(ehMp4){ txt_desenhar_alpha(mp,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-mp.h)*.5f,anim); lw+=(lw>0?18:0)+mp.w; }
+    // O IDIOMA, em texto no fim da fileira (nao ha logo para ele).
+    { const char *id=idiomaDa(s);
+      if(id){ int c=sel?230:190;
+        TxtLinha li=txt_linha(TXT_HERO_META,id,c,c,c,255);
+        if(lw+18+li.w<=txtW0){ txt_desenhar_alpha(li,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-li.h)*.5f,anim); lw+=(lw>0?18:0)+li.w; } } }
+    if(s->naoVideo){ int c=sel?185:140;
+      TxtLinha ln=txt_linha(TXT_HERO_META,"Não é vídeo",c,c-6,c-14,255);
+      if(lw+18+ln.w<=txtW0) { txt_desenhar_alpha(ln,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-ln.h)*.5f,anim); lw+=(lw>0?18:0)+ln.w; } }
+    }
+}
 // SELOS NO MODO "DO ADDON" (as linhas do 2.0.8.x): a fileira inteira do
 // pacote escolhido, ou os logos do app quando nao ha pacote, com a resolucao
 // (o grupo da folha nao aparece no texto do addon). Mesma regra das linhas
 // "Do Nuvio" (selosVistaDa): ate o pacote ficar pronto a fileira fica vazia,
 // sem trocar de estilo no meio da pagina; sem pacote, os logos do app.
 static void addonSelos(const Stream *s, float x, float y, float w, int sel, float anim) {
+  // "Addon + selos": a fileira do "Do Nuvio", a mesma funcao, sem a descricao.
+  if(ajustes_fonte_texto_selos()) { selosDoNuvio(s,0,x,y,w,sel,anim,0); return; }
   int vista=selosVistaDa((Stream *)s,0);
   if(vista==SELOS_VISTA_PACOTE)
     desenharSelosPacote(s,x,y,w,FOLHA_SELO_H,anim*(sel || selospacote_ativo()>=0?1:.85f),sel?1:.85f,0);
@@ -7933,8 +8093,9 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
         mx+=16+caixaAlta(fitPesada(i) ? "Escolha automática" : "Melhor para esta TV",
                          ai,(int)(ag*255),(int)(ab*255),mx+16,cy,anim)+18;
         // #284: no modo "do addon" a fileira de selos nao existe e a linha
-        // nao dizia a resolucao; ela vai junto da marca ("4K · HDR10").
-        if(ajustes_fonte_texto_addon()){
+        // nao dizia a resolucao; ela vai junto da marca ("4K · HDR10"). No
+        // "Addon + selos" o rotulo ja abre a fileira de selos.
+        if(ajustes_fonte_texto_addon() && !ajustes_fonte_texto_selos()){
           char rs[16], fx[16], rq[40]; int hd;
           rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
           snprintf(rq,sizeof rq,"%s · %s",rs,fx);
@@ -8032,62 +8193,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
     // badges, o mesmo "Ghost" do Xperience), tingido no cinza da linha. MP4
     // no acento no fim:
     // na LG e o container que vale escolher (ver pontos()).
-    logos=logosDa(s,tira);
-    { float t=sel?.78f:.52f, lw=0, mpW=0;
-      // ROTULO DE QUALIDADE no inicio da fileira (#202): "4K · HDR10". A
-      // resolucao no branco da linha, a faixa no champanhe do HDR ou no cinza
-      // do SDR (as cores do cabecalho do grupo), e o resto da fileira anda
-      // para a direita por ele.
-      float tx0=tx, txtW0=txtW;
-      { char rs[16], fx[16]; int hd;
-        rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
-        int cr=sel?240:200;
-        TxtLinha lr=txt_linha(TXT_HERO_META,rs,cr,cr,cr-2,255);
-        TxtLinha ls=txt_linha(TXT_HERO_META,"·",100,100,98,255);
-        TxtLinha lf=hd ? txt_linha(TXT_HERO_META,fx,(int)(120+(ai-120)*.45f),(int)(120+(ag*255-120)*.45f),(int)(118+(ab*255-118)*.45f)+18,255)
-                       : txt_linha(TXT_HERO_META,fx,sel?170:140,sel?170:140,sel?168:138,255);
-        float lx2=tx;
-        txt_desenhar_alpha(lr,lx2,cy+(FOLHA_SELO_H-lr.h)*.5f,anim); lx2+=lr.w+9;
-        txt_desenhar_alpha(ls,lx2,cy+(FOLHA_SELO_H-ls.h)*.5f,anim); lx2+=ls.w+9;
-        txt_desenhar_alpha(lf,lx2,cy+(FOLHA_SELO_H-lf.h)*.5f,anim); lx2+=lf.w+26;
-        tx0=lx2; txtW0=txtW-(lx2-tx); if(txtW0<80) txtW0=80; }
-      int ehMp4=!strcmp(containerDa(s),"MP4");
-      TxtLinha mp;
-      if(ehMp4){ mp=txt_linha(TXT_HERO_META,"MP4",ai,(int)(ag*255),(int)(ab*255),255); mpW=mp.w+18; }
-      // TODOS OS LOGOS NA MESMA TINTA (dono, 02/10: "podemos deixar elas
-      // todas brancas"). A rodada de "cor so no premium" deixava uns logos no
-      // acento e outros brancos, e na TV isso lia como inconsistencia, nao
-      // como hierarquia. O peso vem do brilho: apagado fora do foco, claro nele.
-      // SELOS COLORIDOS (Ajustes, #198): o dono manteve a opcao (03/10). Ligada,
-      // cada selo na peca da cor do seu grupo; desligada (o padrao do Glass
-      // UI), todos na mesma tinta branca.
-      int selosView = selosVistaDa((Stream *)s, 1);
-      if(selosView == SELOS_VISTA_PACOTE && selosPacoteVisiveis((Stream *)s)) {
-        lw=desenharSelosPacote(s,tx0,cy,txtW0-mpW,FOLHA_SELO_H,
-                               ajustes_selos_coloridos() && selospacote_ativo()<0?anim*(sel?1.0f:.85f):anim,t,1);
-        // O Crave (servico canadense) nao esta em nenhum dos dois pacotes
-        // embutidos: sai pela arte antiga para nao ser perdido.
-        if(selospacote_ativo()<0 && (logos&badges_bit("p-crave"))) {
-          float cw=badges_desenhar_tom(badges_bit("p-crave"),tx0+(lw>0?lw+16:0),cy,txtW0-mpW-lw-16,FOLHA_SELO_H,t,t,t,anim);
-          if(cw>0) lw+=(lw>0?16:0)+cw; }
-      } else if(selosView == SELOS_VISTA_LEGADO && logos) lw=ajustes_selos_coloridos()
-        ? badges_desenhar_selos(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,anim*(sel?1.0f:.85f))
-        : badges_desenhar_tom(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,t,t,t,anim);
-      else if(selosView == SELOS_VISTA_LEGADO && !ehMp4){ char d[sizeof s->descricao];
-        snprintf(d,sizeof d,"%s",s->descricao);
-        for(char *p=d;*p;p++)if((unsigned char)*p<32)*p=' ';
-        int c=sel?180:130;
-        txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,d,c,c,c,255,txtW0),tx0,cy+(FOLHA_SELO_H-26)*.5f,anim); }
-      if(ehMp4){ txt_desenhar_alpha(mp,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-mp.h)*.5f,anim); lw+=(lw>0?18:0)+mp.w; }
-      // O IDIOMA, em texto no fim da fileira (nao ha logo para ele).
-      { const char *id=idiomaDa(s);
-        if(id){ int c=sel?230:190;
-          TxtLinha li=txt_linha(TXT_HERO_META,id,c,c,c,255);
-          if(lw+18+li.w<=txtW0){ txt_desenhar_alpha(li,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-li.h)*.5f,anim); lw+=(lw>0?18:0)+li.w; } } }
-      if(s->naoVideo){ int c=sel?185:140;
-        TxtLinha ln=txt_linha(TXT_HERO_META,"Não é vídeo",c,c-6,c-14,255);
-        if(lw+18+ln.w<=txtW0) { txt_desenhar_alpha(ln,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-ln.h)*.5f,anim); lw+=(lw>0?18:0)+ln.w; } }
-      }
+    selosDoNuvio(s,tira,tx,cy,txtW,sel,anim,1);
     cy+=FOLHA_SELO_H+12;
     cy+=desenharFaixas(s,tx,cy,tr-tx,sel,anim);
     // O ARQUIVO, so na linha em foco: e o que distingue duas fontes iguais

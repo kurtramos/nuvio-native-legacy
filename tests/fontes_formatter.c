@@ -27,7 +27,7 @@ static void setting(const char *dir, int addon) {
   FILE *f=fopen(path,"w"); assert(f);
   // Minimalista: a peca de icone e o Lucide tingido que esta conferencia de
   // pixel sempre comparou (o Padrao desenha o Twemoji com as cores do PNG).
-  fprintf(f,"fonteTextoVersaoLocal 1\nfonteTextoLocal %d\nfonteIconesLocal 1\nvidroLocal 1\n",addon);
+  fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal %d\nfonteIconesLocal 1\nvidroLocal 1\n",addon);
   fclose(f); ajustes_dir(dir);
   assert(ajustes_fonte_texto_addon()==addon);
 }
@@ -146,7 +146,7 @@ static void pixels(const char *dir) {
 static void iconStyle(const char *dir, int mini) {
   char path[512]; snprintf(path,sizeof path,"%s/ajustes.txt",dir);
   FILE *f=fopen(path,"w"); assert(f);
-  fprintf(f,"fonteTextoLocal 1\nfonteIconesLocal %d\nvidroLocal 1\n",mini); fclose(f);
+  fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal 1\nfonteIconesLocal %d\nvidroLocal 1\n",mini); fclose(f);
   ajustes_dir(dir); assert(ajustes_fonte_texto_addon()==1);
 }
 // Visual lines of row i: how many, and whether one holds only icons/flags.
@@ -332,6 +332,57 @@ int main(int argc,char **argv) {
   setting(dir,0); montar(automaticaDaFolha());
   setting(dir,1); montar(automaticaDaFolha());
   cleans=cleanCalls; montar(automaticaDaFolha()); assert(cleanCalls==cleans);
+  // "Addon + selos" (3): the add-on text path plus the "Do Nuvio" badge row,
+  // whose slot is always reserved, with or without an imported pack.
+  { char path[512]; FILE *f; snprintf(path,sizeof path,"%s/ajustes.txt",dir);
+    f=fopen(path,"w"); assert(f);
+    fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal 3\nfonteIconesLocal 1\nvidroLocal 1\n"); fclose(f);
+    ajustes_dir(dir);
+    assert(ajustes_fonte_texto_addon() && ajustes_fonte_texto_selos() && !ajustes_fonte_texto_logo());
+    assert(addonSelosAlt()==FOLHA_ADDON_SELOS);
+    // Badge position Automatic (0, the default): in this mode the row goes
+    // UNDER the add-on text, like "Do Nuvio" (owner, 12/12/2026).
+    assert(ajustes_selos_embaixo() && addonSelosEmbaixo());
+    montar(automaticaDaFolha());
+    for(int j=0;j<3;j++) frame();
+    // Under the description, closed and fully open (the AIOStreams fixtures
+    // have 5 description lines): the row ends inside the card's bottom pad,
+    // and the card is exactly as tall as with the row on top.
+    { int a=automaticaDaFolha();
+      for(int i=0;i<CARDS;i++) for(int k=0;k<=2;k++) {
+        float abr=k*.5f; int linT, linD;
+        addonLinhas(i,&linT,&linD);
+        float h=alturaLinha(i,a,abr);
+        float topo=20+(temMarca(i,a)?FOLHA_MARCA_H:0);
+        float fim=topo+addonAlturaNome(linT,abr)+addonLinhasDesc(linD,abr)*FOLHA_ADDON_LD+
+                  (FOLHA_ADDON_SELOS-FOLHA_SELO_H)*.5f+FOLHA_SELO_H;
+        if(fim>h-18+.01f) { fprintf(stderr,"badges under: row %d abr=%.1f ends %.1f, card %.1f\n",i,abr,fim,h); assert(0); }
+      } }
+    // An explicit choice still wins: Top (2) puts it back beside the add-on
+    // column, Bottom (1) keeps it under; the card height does not move.
+    { float hBaixo=alturaLinha(0,automaticaDaFolha(),1);
+      f=fopen(path,"w"); assert(f);
+      fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal 3\nfonteIconesLocal 1\nvidroLocal 1\nsourceBadgePositionLocal 2\n"); fclose(f);
+      ajustes_dir(dir); assert(!ajustes_selos_embaixo() && !addonSelosEmbaixo());
+      montar(automaticaDaFolha()); for(int j=0;j<3;j++) frame();
+      assert(alturaLinha(0,automaticaDaFolha(),1)==hBaixo);
+      f=fopen(path,"w"); assert(f);
+      fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal 3\nfonteIconesLocal 1\nvidroLocal 1\nsourceBadgePositionLocal 1\n"); fclose(f);
+      ajustes_dir(dir); assert(ajustes_selos_embaixo() && addonSelosEmbaixo()); }
+    // "Do addon" (1): Automatic keeps the old Top meaning (the row only exists
+    // with an imported pack, and then it sits on top as before). ajustes_dir
+    // keeps values a file does not name: back to Automatic for what follows.
+    f=fopen(path,"w"); assert(f);
+    fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal 1\nfonteIconesLocal 1\nvidroLocal 1\nsourceBadgePositionLocal 0\n"); fclose(f);
+    ajustes_dir(dir); assert(!ajustes_selos_embaixo());
+    // Migration 2: the previous default "Do addon" (1) becomes 3; "Do Nuvio" (0) stays.
+    f=fopen(path,"w"); assert(f); fprintf(f,"fonteTextoVersaoLocal 1\nfonteTextoLocal 1\n"); fclose(f);
+    ajustes_dir(dir); assert(ajustes_fonte_texto_selos());
+    f=fopen(path,"w"); assert(f); fprintf(f,"fonteTextoVersaoLocal 1\nfonteTextoLocal 0\n"); fclose(f);
+    ajustes_dir(dir); assert(!ajustes_fonte_texto_addon() && !ajustes_fonte_texto_selos());
+    // Chosen after the migration: "Do addon" stays "Do addon".
+    f=fopen(path,"w"); assert(f); fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal 1\n"); fclose(f);
+    ajustes_dir(dir); assert(ajustes_fonte_texto_addon() && !ajustes_fonte_texto_selos()); }
   puts("formatter cache: append, replacement and setting changes OK");
   orphans(dir);
   pixels(dir);
