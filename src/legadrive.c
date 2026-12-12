@@ -139,51 +139,6 @@ void lgd_desconectar(int c) {
 }
 void legadrive_desconectar(void) { lgd_desconectar(LGD_DRIVE); }
 
-static char *postarForm(const char *url, const char *corpo, int *st);
-static void codificar(const char *s, char *d, size_t n);
-
-// REVOGAR NO GOOGLE (12/2026): o "Desconectar" dos Ajustes tambem tira o
-// acesso da conta Google (POST /revoke com o token de renovacao), para o app
-// nao ficar em "Apps com acesso a sua conta". Melhor esforco: num fio, sem
-// esperar, falha ignorada; o token nunca vai para o registro. O Google revoga
-// a AUTORIZACAO do cliente inteira (todos os escopos da conta), entao com a
-// outra conta Google desta TV ainda ligada (mesmo cliente OAuth, talvez a
-// mesma conta, ou o mesmo token copiado do login antigo) so esquece aqui.
-static void *fioRevogar(void *a) {
-  char *corpo = a;
-  int st = 0;
-  char *r = postarForm("https://oauth2.googleapis.com/revoke", corpo, &st);
-  printf("[google] acesso revogado na conta: HTTP %d\n", r ? st : -1); fflush(stdout);
-  free(r);
-  memset(corpo, 0, strlen(corpo));
-  free(corpo);
-  return NULL;
-}
-
-void lgd_desconectar_revogar(int c) {
-  Conta *k = conta(c), *outra = conta(c == LGD_YOUTUBE ? LGD_DRIVE : LGD_YOUTUBE);
-  char r[sizeof k->refresh];
-  int outraLigada;
-  lgd_carregar_se_preciso(LGD_YOUTUBE);   // le os dois arquivos (a outra conta tambem)
-  pthread_mutex_lock(&mu);
-  snprintf(r, sizeof r, "%s", k->refresh);
-  outraLigada = outra->refresh[0] != 0;
-  pthread_mutex_unlock(&mu);
-  lgd_desconectar(c);
-  if (r[0] && !outraLigada) {
-    size_t n = sizeof r * 3 + 16;
-    char *corpo = malloc(n);
-    pthread_t t;
-    if (corpo) {
-      memcpy(corpo, "token=", 7);
-      codificar(r, corpo + 6, n - 6);
-      if (pthread_create(&t, NULL, fioRevogar, corpo) == 0) pthread_detach(t);
-      else { memset(corpo, 0, n); free(corpo); }
-    }
-  } else if (r[0]) { printf("%s %s: a outra conta google desta TV segue ligada, acesso mantido na conta\n", k->reg, k->nome); fflush(stdout); }
-  memset(r, 0, sizeof r);
-}
-
 // --- pedidos --------------------------------------------------------------------
 static void codificar(const char *s, char *d, size_t n) {
   static const char hex[] = "0123456789ABCDEF";

@@ -3017,7 +3017,7 @@ static void desconFolhaEvento(SDL_Keycode k) {
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
     int c = desconFolha - 1, sim = desconFoco == 1;
     desconFolha = 0;
-    if (sim && lgd_ligado(c)) lgd_desconectar_revogar(c);
+    if (sim && lgd_ligado(c)) lgd_desconectar(c);   // so nesta TV (sem revogar: ver legadrive.h)
   }
 }
 static int pedeConfirmacao(int op) {

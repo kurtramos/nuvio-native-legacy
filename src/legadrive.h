@@ -45,11 +45,10 @@ int  lgd_ligado(int c);
 void lgd_comecar(int c);
 void lgd_cancelar(int c);
 void lgd_desconectar(int c);
-// O "Desconectar" dos Ajustes: esquece o token nesta TV (lgd_desconectar) e,
-// em fundo e sem esperar, pede ao Google para revogar o acesso (POST
-// oauth2.googleapis.com/revoke). Nao revoga quando a outra conta Google desta
-// TV ainda esta ligada: o Google revoga a autorizacao do cliente inteira.
-void lgd_desconectar_revogar(int c);
+// O "Desconectar" dos Ajustes chama lgd_desconectar: esquece o token SO nesta
+// TV. Nada vai ao Google (sem /revoke): a revogacao tira a autorizacao do
+// cliente em TODOS os aparelhos da mesma conta Google (a TV da sala, a caixa
+// e o celular dividem a conta do LegaSync), e eles parariam juntos.
 LgdEstado   lgd_estado(int c);
 const char *lgd_codigo(int c);
 const char *lgd_url(int c);
