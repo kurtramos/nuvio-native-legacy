@@ -117,6 +117,10 @@ static void testesPorArquivo(void) {
   OK(ls_nome_permitido("m3u-p1-s2.txt") && ls_nome_permitido("livetv-contas-p3.txt"), "nomes: os da Live TV passam");
   OK(!ls_nome_permitido("m3u-cache-p1.txt") && !ls_nome_permitido("../m3u-p1.txt") &&
      !ls_nome_permitido("ajustes.txt"), "nomes: cache, caminho e outros arquivos nao");
+  // As contas Google desta TV (lgdcontas.h) nunca viajam: indice e tokens.
+  OK(!ls_nome_permitido("contas-google.txt") && !ls_nome_permitido("legadrive-1.txt") &&
+     !ls_nome_permitido("legadrive.txt") && !ls_nome_permitido("ytconta-token-2.txt") &&
+     !ls_nome_permitido("ytconta-token.txt") && !ls_nome_permitido("ytconta.txt"), "nomes: contas google ficam na TV");
   OK(ls_nome_extra("fileirasui-p{P}.txt") && !ls_nome_extra("m3u-p{P}-s1.txt"), "nomes: extra x Live TV");
   ls_copia_limpar(&celular); ls_copia_limpar(&caixa); ls_copia_limpar(&lida);
   ls_copia_limpar(&base); ls_copia_limpar(&v2);

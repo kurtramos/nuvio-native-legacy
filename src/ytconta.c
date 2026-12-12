@@ -30,6 +30,7 @@ static int leuDisco, estado, ocupado, avisos, opsNoAr;
 static Uint32 pedidoEm;
 static unsigned gerConta, gerVista, subsGer, mescladoGer;
 static int mescladoPerfil = -1000;
+static int contaVista;             // fio da tela: a conta ativa (legadrive.h) da ultima olhada
 
 // A playlist aberta (uma por vez; a ultima fica).
 static char listaId[48];
@@ -141,7 +142,9 @@ static int paginar(const char *base, LerPagina ler, void *out, int *n, int max, 
 static void *fioLer(void *u) {
   YtcCache *novo = calloc(1, sizeof *novo);
   unsigned ger = (unsigned)(size_t)u;
-  int erro = YTC_E_NADA, st, completa = 0, ok = 0;
+  int erro = YTC_E_NADA, st, completa = 0, ok = 0, valeu = 0;
+  int contaId = lgd_conta_ativa(LGD_YOUTUBE);   // de quem e esta leitura (o nome na lista de contas)
+  char meuId[32] = "", meuNome[150] = "";
   char *j;
   if (!novo) goto fim;
   // 1) O canal da conta: o nome nos Ajustes. Conta sem canal do YouTube nao
@@ -171,6 +174,9 @@ fim:
     subsGer++;
     estado = YTC_PRONTO;
     gravarCache();
+    snprintf(meuId, sizeof meuId, "%s", cache->meuId);
+    snprintf(meuNome, sizeof meuNome, "%s", cache->meuNome);
+    valeu = 1;
     printf("[legacytube] conta youtube: %d inscricoes%s, %d playlists, %d curtidos\n", cache->nSubs,
            cache->subsCompleta ? "" : " (cortadas)", cache->nListas, cache->nCurtidos); fflush(stdout);
   } else {
@@ -179,6 +185,10 @@ fim:
   }
   pthread_mutex_unlock(&mu);
   free(novo);
+  // O nome do canal na lista de contas (Ajustes); o id do canal junta um
+  // login repetido da mesma conta. Conta sem canal: so fica sem nome.
+  if (valeu && contaId && (meuId[0] || meuNome[0]))
+    lgd_definir_identidade(LGD_YOUTUBE, contaId, meuId[0] ? meuId : NULL, meuNome, NULL);
   return NULL;
 }
 
@@ -427,11 +437,12 @@ static void avisar(int a) {
 
 void ytconta_passo(void) {
   Op op[OPS_MAX];
-  int nOp = 0, av, ligada, perfil, mesclar;
+  int nOp = 0, av, ligada, perfil, mesclar, conta, limpou = 0;
   unsigned g;
   lgd_carregar_se_preciso(LGD_YOUTUBE);
   g = lgd_geracao(LGD_YOUTUBE);
   ligada = legadrive_tem_youtube();
+  conta = lgd_conta_ativa(LGD_YOUTUBE);
   av = lgd_caiu(LGD_YOUTUBE) ? AV_CAIU : 0;
   pthread_mutex_lock(&mu);
   if (g != gerVista) {
@@ -440,8 +451,24 @@ void ytconta_passo(void) {
     int primeira = gerVista == 0;
     gerVista = g;
     if (!ligada) { if (cache || !primeira) esquecer(); }
-    else if (!primeira) { pedidoEm = 0; gerConta = g; }
+    else {
+      // OUTRA CONTA (troca, conta nova ou a seguinte depois de uma saida): o
+      // cache e as inscricoes da anterior saem NA HORA, antes da leitura da
+      // nova chegar; sem isso a Biblioteca mostrava a conta errada por um tempo.
+      if (contaVista && conta && conta != contaVista) {
+        LtBib *b = legacytube_bib();
+        esquecer();
+        limpou = ytc_limpar_conta(b);
+        if (limpou) legacytube_bib_gravar();
+        mescladoGer = subsGer; mescladoPerfil = -1000;
+        printf("[legacytube] conta youtube: conta %d no lugar da %d; cache e %d inscricoes da anterior sairam\n",
+               conta, contaVista, limpou);
+        fflush(stdout);
+      }
+      if (!primeira || limpou) { pedidoEm = 0; gerConta = g; }
+    }
   }
+  if (ligada || !conta) contaVista = conta;
   av |= avisos; avisos = 0;
   if (nFeitas) { memcpy(op, feitas, sizeof op[0] * (size_t)nFeitas); nOp = nFeitas; nFeitas = 0; }
   perfil = perfis_ativo();

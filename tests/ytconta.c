@@ -212,6 +212,15 @@ int main(void) {
      ltbib_sub_tem(&bib, "https://www.youtube.com/@semid"), "mescla: locais ficam");
   n = ytc_mesclar_subs(&bib, NULL, 0, 1);
   OK(bib.nSubs == 2, "mescla: conta vazia tira so as marcadas");
+  // Troca de conta: as marcadas da anterior saem, as locais ficam.
+  ltbib_zerar(&bib);
+  ltbib_sub_alternar(&bib, "https://www.youtube.com/channel/UClocal0000000000000000", "Local", "x");
+  ytc_mesclar_subs(&bib, subs, 3, 1);
+  { int marcadas = 0; for (int i = 0; i < bib.nSubs; i++) marcadas += bib.subs[i].conta;
+    n = ytc_limpar_conta(&bib);
+    OK(n == marcadas && n > 0 && bib.nSubs == 1 && !bib.subs[0].conta &&
+       ltbib_sub_tem(&bib, "https://www.youtube.com/channel/UClocal0000000000000000"), "troca de conta: so as da conta saem"); }
+  OK(ytc_limpar_conta(&bib) == 0 && bib.nSubs == 1, "troca de conta: de novo nao muda");
   // Teto da biblioteca.
   ltbib_zerar(&bib);
   { static YtcCanal muitos[LTB_SUBS + 10];

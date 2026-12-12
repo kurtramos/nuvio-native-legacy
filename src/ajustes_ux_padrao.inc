@@ -414,4 +414,9 @@
   0, // aberturaAnimLocal: Automatic (Eco in TV mode, Pop in Mobile mode)
   0, // seekPassoLocal: Automatic (the owner-tuned seek gesture, seekpasso.h)
   0, // seekAcelerarLocal: On (V_LIGA 0: the step grows while the key is held)
+  0, // -nuvioCodigo: read-only row (Legacy+ hub)
+  0, // -liveTvAddons: action row (Legacy+ hub)
+  0, // -liveTvContasIr: action row (Legacy+ hub)
+  0, // -arenaBreve: read-only row (Legacy+ hub)
+  0, // -transmissaoBreve: read-only row (Legacy+ hub)
 

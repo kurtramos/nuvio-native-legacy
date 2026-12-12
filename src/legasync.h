@@ -53,6 +53,9 @@ void legasync_ajuste_mudou(void);
 // proximo quadro e pede uma rodada do Google Drive (se ligado) sem esperar os
 // 5 minutos. O ciclo da conta quem pede e o chamador (sync_iniciar).
 void legasync_sincronizar_agora(void);
+// SDL_GetTicks da ultima rodada do Google Drive que conversou com o Drive (0
+// nunca). O "Sincronizar agora" dos Ajustes mostra "ha N min".
+unsigned legasync_drive_ultimo_ok(void);
 
 // --- puro, exposto para teste ---------------------------------------------
 // FNV-1a de 64 bits, continuavel (h = 0 comeca).
