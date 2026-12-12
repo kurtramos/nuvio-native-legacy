@@ -1,0 +1,114 @@
+# Kurt's fork of Nuvio Native Legacy
+
+This file records what this fork is, what it adds, how it is built and tested, and how it stays aligned with the two repos it comes from. Read it first when starting a new session.
+
+Last updated: 2026-12-12.
+
+## 1. The three repos
+
+| Repo | Who | Role | Remote here |
+|---|---|---|---|
+| [iqui27/nuvio-native-legacy](https://github.com/iqui27/nuvio-native-legacy) | iqui27 | Main developer. Last official release v2.0.8 (2026-10-21). Daily work goes to the branch `integracao/2.1`, not `master`. | `upstream` (read only) |
+| [Namer03/NuvioLN-prebuilds](https://github.com/Namer03/NuvioLN-prebuilds) | Namer03 | Community fork, more active between iqui27's releases. Publishes v2.0.9 (2026-11-27) with built APK/TPK/IPK. | `namer03` (read only) |
+| [kurtramos/nuvio-native-legacy](https://github.com/kurtramos/nuvio-native-legacy) | us | Namer's 2.0.9 + iqui27's `master` + our features and fixes. | `origin` |
+
+Branches in our repo:
+
+- `master`: follows Namer03's release tags (`git merge <tag>`), nothing of ours.
+- `kurt/main`: what every beta is built from. Each feature or fix lives on its own `feat/*` or `fix/*` branch and is merged here with a "Merge feat/...: summary" commit.
+- `preview/2.1`: a one-off build of iqui27's `integracao/2.1` from 2026-12-10 (now 471 commits behind). Not maintained.
+
+## 2. Building and installing betas
+
+- The workflow `.github/workflows/build-apk.yml` builds `kurt/main` and publishes a GitHub release "Beta 2.0.9.N" (tag `v2.0.9.N`). Latest: **v2.0.9.32**.
+- App id `space.nuvio.nativelegacy.strictdebug`, so it installs next to any other Nuvio and starts empty. The in-app "Check for beta version" reads our releases.
+- Keys (TMDB, Trakt, Simkl, Discord, Google Drive, Nuvio account) come from the `LOCAL_PROPERTIES` repo secret. Set it on the GitHub web page. Never print it in a CI log (run 48722330414 leaked keys and was deleted).
+- **Signing:** betas up to 2.0.9.30 were signed with a throwaway key per build, so each needed an uninstall. Since 2.0.9.32 every beta is signed with one fixed debug key (secret decoded to `NUVIO_DEBUG_KEYSTORE`), SHA-256 `52540b5c39ea34c92b65f7df8c047595deecc2fe77811957511807526a23760f`. The build fails if the APK's certificate does not match. Betas now install over each other.
+- "App not installed / package appears to be invalid" on a phone almost always means an older beta with another key is still installed: uninstall it once.
+- Install over the network: `adb connect <ip>:5555`, then `adb install -r Nuvio-2.0.9.N-android.apk`.
+
+## 3. Features added in this fork
+
+| Feature | Branch(es) | Notes |
+|---|---|---|
+| M3U fixes, ClearKey channels | `feat/m3u-fix`, `feat/m3u-clearkey`, `fix/m3u-playback` | Download fallback, `#KODIPROP` license keys, options before `#EXTINF`, VLC/browser user agent retry, live channels on one connection. Uses Namer's then-unreleased `fix/cnc-clearkey`. |
+| Sports streams | `feat/sports-streams`, `fix/sports-net-art`, `fix/sports-streams-scope` | Extensionless HLS links, add-on type `sport` kept. |
+| Games screen | `feat/sports-hub` | Sidebar "Games": finds game streams in the add-ons' own catalogs (not ESPN, which returns 403 here). |
+| LegacyTube / LegacyMusic | `feat/legacytube`, `feat/legacytube-plus`, `feat/legacytube-ui` | Android only (NewPipeExtractor 0.27.1). SponsorBlock, library, subscriptions, resume, shelves. `yt:` ids never reach account progress, Trakt or Discord. |
+| LegaSync | `feat/legasync`, `feat/legasync-extras`, `feat/legasync-drive`, `fix/box-findings` | Syncs what Nuvio keeps per TV, through the Nuvio account and optionally Google Drive (folder "Nuvio LegaSync"). On by default. See below. |
+| Beta updates | `feat/beta-updates` | In-app update from our GitHub releases. |
+| Simkl / Trakt / Discord sign-in | `fix/trakt-sem-segredo`, `fix/box-findings` | Simkl uses the OAuth2 device flow (`/oauth2/device`). Discord needs Public Client ON in its portal. |
+| Pause screensaver choice | `fix/box-findings` | Settings: "Descanso com o vídeo pausado", big or small clock. |
+| Source text "Do addon" by default | `fix/box-findings` | Shows the add-on's own link names (tells PH from Korean versions apart). |
+| Custom subtitle font import | `fix/box-findings` | Avoids the Google TV stub file picker. |
+
+**What LegaSync syncs** (per profile): Live TV playlists and accounts (M3U, Xtream, Stalker), guide filters, reminders and manual EPG matches, LegacyTube library, home rows (not the per-TV row limit), source preferences, saved folders, chosen artwork, poster template (`posteres.txt`), and per-TV settings that are not about the hardware (`ajustes-tv-pN.txt`). It never syncs resolution, memory, GPU, audio output, HDR, external player, language or consent choices. Each file carries its own hash and time; a new TV takes the account's copy before it sends anything.
+
+## 4. Bugs fixed
+
+| Bug | Cause | Fix (files) |
+|---|---|---|
+| M3U playlists lost between devices | A new device sent its empty list before reading the account | LegaSync copy v3 with per-file marks (`src/legasync*.c`) |
+| Google Drive "couldn't do that now" | Google refuses `drive.appdata` for TV sign-in | `drive.file` plus a folder (`src/legadrive.c`) |
+| Simkl HTTP 400 | Old `/oauth/pin` is refused for OAuth2 apps | `/oauth2/device` + `/oauth2/token` (`src/simklauth.c`) |
+| Trakt 401 | Wrong Client ID in the secret | Secret corrected by Kurt |
+| "Unsupported audio signal" | Box set to Surround "Always" claims every format | Auto audio decodes to stereo there (`SaidaAudio*.kt`) |
+| LegacyTube showed the previous title's subtitles | Add-on subtitle list was kept | `addons_legendas_esquecer()` (`src/addons.c`, `src/legacytube.c`) |
+| Voice search lost spaces | Keyboard alphabet had no space | `src/legacytubeui.c`, `src/ajustes.c` |
+| Dead sports links tried for long | Failover retried sources that returned HTTP errors | Skip refused sources (`src/streams.c`) |
+| Pictorium template "incomplete or too large" | `|` was not an allowed character | `src/ajustes.c` |
+| Every beta needed an uninstall | CI never used a fixed debug key | Fixed key + fingerprint check (`build.gradle.kts`, `build-apk.yml`) |
+
+## 5. Test devices and results
+
+| Device | Details | Address | Status |
+|---|---|---|---|
+| TCL TV | Android/Google TV, main test device | 192.168.5.248 (other network) | Has an old beta: uninstall once, then install 2.0.9.32. |
+| Globe Streamwatch Xtreme SEI-120G | Android 8.0, 32-bit, 1 GB RAM, Mali-450, 720p, ~690 MB free | 192.168.254.171:5555 (Globe Wi-Fi) | 2.0.9.27: ran fine (peak ~265 MB, no kills); LegacyTube only ~15 fps. 2.0.9.32 installed 2026-12-12, testing. |
+| Poco X7 Pro | Phone, arm64 | — | 2.0.9.32 installed 2026-12-12 after removing 2.0.9.27. |
+
+Checks for 2.0.9.32: sign-ins (Trakt, Simkl, Discord), Google Drive link, M3U playlists syncing between devices, Pictorium template, pause screensaver choice, source names on "Fight for My Way" PH, voice search spaces, font import, LegacyTube subtitles.
+
+## 6. Staying aligned with iqui27 and Namer03
+
+Status on 2026-12-12:
+
+- iqui27 `master` (last commit 2026-12-06): fully merged in `kurt/main`.
+- Namer03 v2.0.9 and `master`: fully merged.
+- Not yet merged: Namer03 `release/2.0.9` has 2 commits from `fix/android-streamfit-startup` ("Android autoplay: startup windows no longer drop a good source"). Take them in the next build.
+- **iqui27 2.1 is expected the weekend of 2026-12-12/13** (iqui27 on Discord: "I'm expecting to release this weekend. No more delays."). It is the branch `integracao/2.1`: about 4,200 commits and 4,800 files ahead of us, mostly performance work. Namer's 2.0.9 is not in it. About 229 files we changed also changed there (settings, translations, sync, sign-ins, streams, player, Live TV).
+
+Check the state any time:
+
+```sh
+git fetch upstream; git fetch namer03 --tags
+gh release list -R iqui27/nuvio-native-legacy -L 3
+gh release list -R Namer03/NuvioLN-prebuilds -L 3
+git rev-list --count kurt/main..upstream/master        # 0 = all of iqui27 master is in
+git rev-list --count kurt/main..upstream/integracao/2.1
+git log --oneline kurt/main..namer03/release/2.0.9     # Namer fixes we don't have
+```
+
+How to take a new release:
+
+1. Wait for the actual release tag; don't merge a moving branch.
+2. Give Namer03 a few days. If Namer merges 2.1 into their release, merge Namer's version (the iqui27/Namer conflicts are then already solved). Otherwise merge iqui27's tag ourselves.
+3. Merge on a new branch (`merge/2.1`), never straight on `kurt/main`. Update `master` the same way (`git merge <tag>`).
+4. Re-check every feature in section 3 against the new code. Where 2.1 already does something (for example its own sports hub with ESPN data), prefer theirs and keep only what we add.
+5. Translations: run `python -I tools/idiomas.py --sincronizar`, then `python -I tools/idiomas.py`.
+6. One beta build, test on all three devices, then merge into `kurt/main`.
+
+## 7. Working rules
+
+- Kurt decides: say what will be done and ask before doing it.
+- Batch all fixes, then one build and one test round.
+- No AI or Claude attribution lines in commits or PRs.
+- New UI text must be translated in all 29 language files.
+
+## 8. Pending
+
+- Take Namer's `fix/android-streamfit-startup`.
+- Merge iqui27 2.1 when released (section 6).
+- LegacyTube/LegacyMusic premium UI and account sign-in (mockups first; keep the 1 GB box in mind).
+- Sports hub redesign (compare with 2.1's hub first).
+- Optional filter for add-ons that return Korean links for PH titles.
