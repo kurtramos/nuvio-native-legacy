@@ -84,6 +84,7 @@
 #include "segurar.h"
 #include "idioma.h"
 #include "m3uchaves.h"
+#include "urlredir.h"
 #include "video.h"      /* preview do canal focado no canto do guia */
 #include "player.h"     /* o preview e uma sessao "mini no guia" do player */
 #include "lembrete.h"   /* lembrete de programa futuro */
@@ -1610,17 +1611,33 @@ static int m3uCanal(const LtvM3uCanal *m, void *u) {
   if(sCanalAdd(x->fl, &c) && x->conta && sNCanais>antes)x->indice[slot]=antes+1;
   return 1;
 }
-static int alimentarM3u(const char *d, size_t n, void *u) { return cargaAtual() && ltv_m3u_alimentar((LtvM3u *)u, d, n); }
+// O COMECO DO CORPO, para reconhecer a pagina de redirecionamento (HTTP 200
+// com HTML de meta refresh) quando a lista nao traz canal. So o fio de carga.
+static char m3uInicio[16384];
+static size_t m3uInicioN;
+static int alimentarM3u(const char *d, size_t n, void *u) {
+  if (m3uInicioN < sizeof m3uInicio) {
+    size_t k = sizeof m3uInicio - m3uInicioN;
+    if (k > n) k = n;
+    memcpy(m3uInicio + m3uInicioN, d, k);
+    m3uInicioN += k;
+  }
+  return cargaAtual() && ltv_m3u_alimentar((LtvM3u *)u, d, n);
+}
 static int m3uCarregar(const LtvUrl *u, const char *chave, const char *epgUrl) {
   static LtvM3u p;     // ~10 KB: fora da pilha do fio
+  static char alvo[sizeof u->url];
   M3uCtx x;
-  int st = 0, ok;
+  int st = 0, ok, seguiu = 0;
   long long bytes = 0;
   memset(&x, 0, sizeof x);
+  // LINK DO GOOGLE no lugar da lista (registro da TCL: "www.google.com/url?q=",
+  // HTTP 200, 0 canais): pede a URL de verdade (urlredir.h).
+  urlredir_google(u->url, alvo, sizeof alvo);
   x.fl = chave ? sFonteChave(chave, LTV_M3U, u->nome, "") : sFonte(LTV_M3U, u->url, u->nome, "");
   if (x.fl < 0) return 0;
   x.nsel = sGruposEscolhidos(x.fl, x.sel, 256);
-  x.conta=chave && fonteConta(&sLtvF[x.fl],&x.contaId);x.origem=u->url;
+  x.conta=chave && fonteConta(&sLtvF[x.fl],&x.contaId);x.origem=alvo;
   if(x.conta) {
     x.capIndice=1;while(x.capIndice<(unsigned)G_CANDIDATOS_MAX*2+1)x.capIndice*=2;
     x.indice=calloc(x.capIndice,sizeof *x.indice);if(!x.indice)return 0;
@@ -1632,11 +1649,22 @@ static int m3uCarregar(const LtvUrl *u, const char *chave, const char *epgUrl) {
     for (int volta = 0; volta < 2; volta++) {
       const char *cab[2] = { uas[volta], NULL };
       x.uaPadrao = volta ? M3U_UA_VLC : NULL;
-      st = 0; bytes = 0;
+      st = 0; bytes = 0; m3uInicioN = 0;
       ltv_m3u_iniciar(&p, m3uCanal, &x);
-      ok = rede_baixar_fluxo(u->url, 120, cab, alimentarM3u, &p, 200LL << 20, &st, &bytes);
+      ok = rede_baixar_fluxo(alvo, 120, cab, alimentarM3u, &p, 200LL << 20, &st, &bytes);
       ltv_m3u_fim(&p);
       if (p.nCanais > 0 || !cargaAtual()) break;
+      // PAGINA DE REDIRECIONAMENTO: HTML curto com meta refresh. Segue uma vez,
+      // de novo com as duas voltas de User-Agent.
+      { char destino[sizeof alvo];
+        if (ok && !seguiu && m3uInicioN < sizeof m3uInicio &&
+            urlredir_meta_refresh(m3uInicio, m3uInicioN, destino, sizeof destino)) {
+          urlredir_google(destino, destino, sizeof destino);
+          snprintf(alvo, sizeof alvo, "%s", destino);
+          seguiu = 1; volta = -1;
+          printf("[ltv] m3u %s: pagina de redirecionamento (HTTP %d); seguindo uma vez\n", sLtvF[x.fl].chave, st);
+          continue;
+        } }
       if (!volta) printf("[ltv] m3u %s: nada com o UA de navegador (HTTP %d); tentando como VLC\n", sLtvF[x.fl].chave, st);
     } }
   free(x.indice);
