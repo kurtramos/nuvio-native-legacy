@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Fundo neutro da abertura = splash.png da LG = AB_FUNDO de src/abertura.c (#0E0F12). -->
-    <color name="nuvio_abertura">#0E0F12</color>
+    <!-- Fundo neutro da abertura = o fundo da animacao do Nuvio Legacy+
+         (LP_FUNDO de src/abertura.c, #090C16), para o primeiro quadro do app
+         nao saltar de cor. A abertura classica (AB_FUNDO, #0E0F12) e quase igual. -->
+    <color name="nuvio_abertura">#090C16</color>
 </resources>
