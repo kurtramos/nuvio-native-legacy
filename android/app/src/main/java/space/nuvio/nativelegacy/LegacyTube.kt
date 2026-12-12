@@ -90,7 +90,8 @@ object LegacyTube {
     }
 
     // acao: "buscar" / "buscarMusica" (arg = consulta), "inicio" / "inicioMusica",
-    // "resolver" / "resolverMusica" (arg = "id|altura maxima"), "feed" (arg =
+    // "resolver" / "resolverMusica" (arg = "id|altura maxima|legendas 0/1"),
+    // "relacionados" (arg = id: o "A seguir" da pagina do video), "feed" (arg =
     // URLs de canal, uma por linha), "canal" (arg = URL do canal), "kiosk" (arg =
     // id do kiosk: live, trending_music, trending_gaming,
     // trending_podcasts_episodes, trending_movies_and_shows).
@@ -106,6 +107,7 @@ object LegacyTube {
             "feed" -> feed(arg)
             "canal" -> canal(arg)
             "kiosk" -> kiosk(arg)
+            "relacionados" -> relacionados(arg)
             else -> erro("acao desconhecida")
         }
     } catch (t: Throwable) {
@@ -146,6 +148,36 @@ object LegacyTube {
         val ex = ServiceList.YouTube.kioskList.getExtractorById(id, null)
         ex.fetchPage()
         return itens(ex.initialPage.items.filter { it !is StreamInfoItem || !it.url.contains("/shorts/") })
+    }
+
+    // O ULTIMO StreamInfo, por 20 min: a pagina do video pede os relacionados
+    // junto com o "resolver" do mesmo video, e os dois leem a mesma pagina do
+    // YouTube uma vez so. O segundo pedido espera o primeiro terminar.
+    private val infoTrava = Any()
+    private var infoId = ""
+    private var infoQuando = 0L
+    private var infoUltimo: StreamInfo? = null
+
+    private fun infoDe(id: String): StreamInfo {
+        synchronized(infoTrava) {
+            val agora = System.currentTimeMillis()
+            val c = infoUltimo
+            if (c != null && infoId == id && agora - infoQuando < 20 * 60 * 1000L) return c
+            val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+            infoId = id
+            infoQuando = agora
+            infoUltimo = info
+            return info
+        }
+    }
+
+    // A SEGUIR: os videos relacionados (sem shorts), no maximo 20.
+    private fun relacionados(id: String): String {
+        val info = infoDe(id.trim())
+        val lista = info.relatedItems.filterIsInstance<StreamInfoItem>()
+            .filter { !it.url.contains("/shorts/") && idDe(it.url) != id.trim() }
+            .take(20)
+        return itens(lista)
     }
 
     private fun idDe(url: String): String = try {
@@ -300,9 +332,11 @@ ${legendasXml(subs)}</Period>
     } catch (_: Throwable) { UA_NAVEGADOR }
 
     private fun resolver(ctx: Context, arg: String, musica: Boolean): String {
-        val id = arg.substringBefore('|')
-        val maxAltura = arg.substringAfter('|', "1080").toIntOrNull()?.takeIf { it in 144..1080 } ?: 1080
-        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+        val partes = arg.split('|')
+        val id = partes[0]
+        val maxAltura = partes.getOrNull(1)?.toIntOrNull()?.takeIf { it in 144..1080 } ?: 1080
+        val comLegendas = partes.getOrNull(2) != "0"
+        val info = infoDe(id)
         val capa = info.thumbnails.filter { it.height in 1..720 }.maxByOrNull { it.height }
             ?: info.thumbnails.lastOrNull()
         val r = JSONObject()
@@ -325,7 +359,8 @@ ${legendasXml(subs)}</Period>
             val dir = File(ctx.cacheDir, "legacytube").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }   // so o ultimo: as URLs vencem em horas
             val arq = File(dir, "lt-$id.mpd")
-            val subs = try { legendas(info.subtitles) } catch (_: Throwable) { emptyList() }
+            val subs = if (!comLegendas) emptyList()
+                else try { legendas(info.subtitles) } catch (_: Throwable) { emptyList() }
             arq.writeText(mpd(v, a, info.duration, subs))
             return r.put("url", Uri_file(arq)).put("ua", uaPara(v.content))
                 .put("modo", "dash ${v.height}p" + if (subs.isNotEmpty()) " +${subs.size} legenda(s)" else "").toString()
