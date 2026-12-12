@@ -74,6 +74,23 @@ int main(void) {
   OK(!strcmp(urls, "https://www.youtube.com/channel/UC1\nhttps://www.youtube.com/channel/UC2"), "urls do feed, uma por linha");
   free(urls);
 
+  // Preferencias da pagina do video: so vao ao arquivo quando mudam.
+  ltbib_zerar(b);
+  OK(b->autoplay == 1 && b->velocidade == 100 && b->legendas == 1 && ltbib_vazia(b),
+     "preferencias: padrao autoplay, 1x, legendas; vazia");
+  txt = ltbib_texto(b);
+  OK(!strstr(txt, "\na\t") && !strstr(txt, "\nv\t") && !strstr(txt, "\nl\t"), "preferencias: padrao nao escreve linha");
+  free(txt);
+  b->autoplay = 0; b->velocidade = 150; b->legendas = 0;
+  OK(!ltbib_vazia(b), "preferencias: mudadas, nao e vazia");
+  txt = ltbib_texto(b);
+  ltbib_ler(c, txt);
+  OK(c->autoplay == 0 && c->velocidade == 150 && c->legendas == 0, "preferencias: ida e volta");
+  free(txt);
+  ltbib_ler(c, "q\t720\nv\t9999\na\t1\n");
+  OK(c->velocidade == 100 && c->autoplay == 1 && c->legendas == 1 && c->qualidade == 720,
+     "preferencias: velocidade fora da faixa volta a 1x");
+
   free(b); free(c);
   printf("%s (%d falha(s))\n", falhas ? "FALHOU" : "tudo ok", falhas);
   return falhas ? 1 : 0;

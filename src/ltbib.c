@@ -7,6 +7,9 @@
 void ltbib_zerar(LtBib *b) {
   memset(b, 0, sizeof *b);
   b->qualidade = 1080;
+  b->autoplay = 1;
+  b->velocidade = 100;
+  b->legendas = 1;
 }
 
 // Copia um campo para o arquivo: TAB, CR e LF viram espaco.
@@ -59,6 +62,13 @@ void ltbib_ler(LtBib *b, const char *texto) {
     if (n >= 2 && !strcmp(f[0], "q")) {
       int q = atoi(f[1]);
       b->qualidade = q == 720 || q == 480 ? q : 1080;
+    } else if (n >= 2 && !strcmp(f[0], "a")) {
+      b->autoplay = atoi(f[1]) ? 1 : 0;
+    } else if (n >= 2 && !strcmp(f[0], "v")) {
+      int v = atoi(f[1]);
+      b->velocidade = v >= 50 && v <= 300 ? v : 100;
+    } else if (n >= 2 && !strcmp(f[0], "l")) {
+      b->legendas = atoi(f[1]) ? 1 : 0;
     } else if (n >= 2 && !strcmp(f[0], "s") && f[1][0] && b->nSubs < LTB_SUBS) {
       LtbCanal *c = &b->subs[b->nSubs++];
       snprintf(c->url, sizeof c->url, "%s", f[1]);
@@ -90,6 +100,11 @@ char *ltbib_texto(const LtBib *b) {
   char *r = malloc(cap);
   if (!r) return NULL;
   k += (size_t)snprintf(r + k, cap - k, "q\t%d\n", b->qualidade ? b->qualidade : 1080);
+  // So o que difere do padrao: o arquivo de quem nunca mexeu fica igual (o
+  // LegaSync nao ve mudanca) e a TV com versao velha ignora estas linhas.
+  if (!b->autoplay) k += (size_t)snprintf(r + k, cap - k, "a\t0\n");
+  if (b->velocidade && b->velocidade != 100) k += (size_t)snprintf(r + k, cap - k, "v\t%d\n", b->velocidade);
+  if (!b->legendas) k += (size_t)snprintf(r + k, cap - k, "l\t0\n");
   for (int i = 0; i < b->nSubs; i++) {
     char url[160], nome[100], av[300];
     campo(url, sizeof url, b->subs[i].url);
@@ -214,4 +229,9 @@ char *ltbib_subs_urls(const LtBib *b) {
 
 int ltbib_qualidade_proxima(int q) {
   return q == 1080 ? 720 : q == 720 ? 480 : 1080;
+}
+
+int ltbib_vazia(const LtBib *b) {
+  return !b->nHist && !b->nDepois && !b->nSubs && b->qualidade == 1080 && b->autoplay &&
+         (b->velocidade == 100 || !b->velocidade) && b->legendas;
 }

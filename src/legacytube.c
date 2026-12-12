@@ -11,6 +11,7 @@
 #include "player.h"
 #include "rede.h"
 #include "video.h"
+#include "velocidade.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +30,9 @@ static struct {
   char erro[200];
 } slots[LT_SLOTS];
 static char erroTocar[200];
+// O video que acabou no fim (reproducao automatica do "A seguir").
+static char terminouId[24];
+static int terminouPend;
 
 // O que o fio de resolucao entrega ao fio da tela.
 static struct {
@@ -43,7 +47,7 @@ static struct {
 static struct {
   char url[2048];
   LtTrecho trechos[LT_MAX_TRECHOS];
-  int nTrechos, viuAberto, modo, retomou, indice;
+  int nTrechos, viuAberto, modo, retomou, indice, velAplicada;
   unsigned pulados;
   LtItem it;
   double retomar, ultPos, ultDur;
@@ -165,6 +169,10 @@ void legacytube_kiosk(int k) {
   if (k >= 0 && k < LT_KIOSKS) pedir(LT_SLOT_K0 + k, "kiosk", ids[k]);
 }
 
+void legacytube_relacionados(const char *id) {
+  if (id && id[0]) pedir(LT_SLOT_RELAC, "relacionados", id);
+}
+
 int legacytube_estado_slot(int slot) {
   int e;
   if (slot < 0 || slot >= LT_SLOTS) return LT_PARADO;
@@ -186,7 +194,7 @@ int legacytube_itens(LtItem *out, int max) { return legacytube_itens_slot(LT_SLO
 const char *legacytube_erro(void) { return legacytube_erro_slot(LT_SLOT_INICIO); }
 
 // --- tocar ------------------------------------------------------------------
-typedef struct { int modo, doInicio, qualidade; LtItem it; } Tocar;
+typedef struct { int modo, doInicio, qualidade, legendas; LtItem it; } Tocar;
 
 static void textoJson(const char *json, const char *chave, char *dst, size_t n);
 
@@ -198,8 +206,9 @@ static void *fioTocar(void *a) {
   LtTrecho tr[LT_MAX_TRECHOS];
   int nTr = 0;
   long dur = 0;
-  // "id|altura": a qualidade maxima do video escolhida na tela.
-  snprintf(arg, sizeof arg, "%s|%d", t->it.id, t->qualidade);
+  // "id|altura|legendas": a qualidade maxima do video e se as legendas do
+  // YouTube entram no .mpd (as duas escolhidas na pagina do video).
+  snprintf(arg, sizeof arg, "%s|%d|%d", t->it.id, t->qualidade, t->legendas);
   json = chamarKotlin(t->modo == LT_MUSICA ? "resolverMusica" : "resolver", arg);
   if (json) {
     textoJson(json, "erro", e, sizeof e);
@@ -264,6 +273,7 @@ void legacytube_tocar_de(int modo, const LtItem *it, int doInicio) {
   if (!t) { pthread_mutex_lock(&trava); pend.resolvendo = 0; pthread_mutex_unlock(&trava); return; }
   t->modo = modo; t->it = *it; t->doInicio = doInicio;
   t->qualidade = legacytube_bib()->qualidade;
+  t->legendas = legacytube_bib()->legendas;
   if (pthread_create(&f, NULL, fioTocar, t) != 0) {
     free(t);
     pthread_mutex_lock(&trava); pend.resolvendo = 0; pthread_mutex_unlock(&trava);
@@ -303,7 +313,7 @@ void legacytube_bib_gravar(void) {
   if (!txt) return;
   legacytube_bib_nome(bibPerfil, nome, sizeof nome);
   // Vazia de verdade: o arquivo sai (o LegaSync nao leva biblioteca vazia).
-  if (!bib->nHist && !bib->nDepois && !bib->nSubs && bib->qualidade == 1080) dados_apagar(nome);
+  if (ltbib_vazia(bib)) dados_apagar(nome);
   else dados_gravar(nome, txt);
   free(txt);
 }
@@ -361,6 +371,37 @@ static void registrarHistorico(void) {
   legacytube_bib_gravar();
 }
 
+// O video do LegacyTube e o que o player toca agora?
+static int tocandoNosso(void) {
+  const char *u;
+  if (!atual.url[0] || !player_aberto()) return 0;
+  u = video_url_atual();
+  return (u && !strcmp(u, atual.url)) || player_indice() == atual.indice;
+}
+
+int legacytube_trechos_de(const char *id, LtTrecho *out, int max) {
+  int n;
+  if (!id || !id[0] || strcmp(id, atual.it.id)) return 0;
+  n = atual.nTrechos < max ? atual.nTrechos : max;
+  if (n > 0) memcpy(out, atual.trechos, sizeof *out * (size_t)n);
+  return n;
+}
+
+int legacytube_barra_trechos(float *ini, float *fim, int max) {
+  double dur;
+  if (!atual.nTrechos || !tocandoNosso()) return 0;
+  dur = video_duracao();
+  if (dur <= 0) dur = atual.ultDur;
+  return legacytube_trechos_fracoes(atual.trechos, atual.nTrechos, dur, ini, fim, max);
+}
+
+int legacytube_terminou(char *id, size_t n) {
+  if (!terminouPend) return 0;
+  terminouPend = 0;
+  if (id && n) snprintf(id, n, "%s", terminouId);
+  return 1;
+}
+
 void legacytube_passo(int naTela) {
   int abrir = 0, falhou = 0;
   pthread_mutex_lock(&trava);
@@ -390,7 +431,8 @@ void legacytube_passo(int naTela) {
       video_definir_cabecalhos(pend.ua[0] ? cab : "");
       memcpy(atual.trechos, pend.trechos, sizeof atual.trechos);
       atual.nTrechos = pend.nTrechos;
-      atual.pulados = 0; atual.viuAberto = 0; atual.retomou = 0;
+      atual.pulados = 0; atual.viuAberto = 0; atual.retomou = 0; atual.velAplicada = 0;
+      terminouPend = 0;
       atual.modo = pend.modo;
       atual.it = pend.it;
       // Musica comeca sempre do inicio; video retoma de onde parou.
@@ -414,13 +456,17 @@ void legacytube_passo(int naTela) {
   }
   // Durante a reproducao: so enquanto o player toca ESTA URL.
   if (atual.url[0]) {
-    const char *u = video_url_atual();
     // A URL que o player toca, ou o item "yt:" dele (o player pode reescrever a URL).
-    int nosso = player_aberto() && ((u && !strcmp(u, atual.url)) || player_indice() == atual.indice);
+    int nosso = tocandoNosso();
     if (nosso) atual.viuAberto = 1;
     else if (atual.viuAberto || !player_aberto()) {
       if (atual.viuAberto) {   // saiu do video: acabou a sessao
         registrarHistorico();
+        // Parou no fim: a pagina do video pode tocar o primeiro do "A seguir".
+        if (atual.modo == LT_VIDEOS && !atual.it.vivo && legacytube_regra_fim(atual.ultPos, atual.ultDur)) {
+          snprintf(terminouId, sizeof terminouId, "%s", atual.it.id);
+          terminouPend = 1;
+        }
         atual.url[0] = 0;
       }
       return;
@@ -439,6 +485,14 @@ void legacytube_passo(int naTela) {
           pos = atual.retomar;
         }
       } else if (!atual.retomou) atual.retomou = 1;
+      // VELOCIDADE da pagina do video: uma vez, com o pipeline pronto (o
+      // player volta a 1x a cada titulo; o painel de audio continua mandando).
+      if (!atual.velAplicada) {
+        int v = legacytube_bib()->velocidade;
+        atual.velAplicada = 1;
+        if (atual.modo == LT_VIDEOS && !atual.it.vivo && v && v != VEL_NORMAL && video_velocidade_suportada())
+          video_velocidade(v);
+      }
       if (pos > 0) atual.ultPos = pos;
       if (dur > 0) atual.ultDur = dur;
     }
@@ -447,9 +501,14 @@ void legacytube_passo(int naTela) {
       int q = -1;
       double fim = legacytube_trecho_em(atual.trechos, atual.nTrechos, video_pos(), &atual.pulados, &q);
       if (fim > 0) {
+        // "Patrocinio pulado · 0:42": quanto tempo a pessoa ganhou.
+        char m[120], t[24];
         video_buscar(fim);
-        ilha_avisar("sponsorblock", ILHA_INFO, "aj_fast-forward",
-                    q >= 0 ? nomeTrecho(atual.trechos[q].categoria) : i18n("Trecho pulado"), 2500u, 0);
+        if (q >= 0) {
+          tempoTxt(atual.trechos[q].fim - atual.trechos[q].ini, t, sizeof t);
+          snprintf(m, sizeof m, "%s \xc2\xb7 %s", nomeTrecho(atual.trechos[q].categoria), t);
+        } else snprintf(m, sizeof m, "%s", i18n("Trecho pulado"));
+        ilha_avisar("sponsorblock", ILHA_INFO, "aj_fast-forward", m, 2500u, 0);
       }
     }
   }

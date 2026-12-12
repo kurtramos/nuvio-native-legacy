@@ -23,8 +23,9 @@ enum { LT_PARADO = 0, LT_CARREGANDO = 1, LT_PRONTO = 2, LT_ERRO = -1 };
 // joga fora a outra).
 // Os kiosks do YouTube (prateleiras do Inicio) ocupam LT_SLOT_K0 em diante,
 // na ordem de LT_KIOSK_IDS.
+// LT_SLOT_RELAC: os videos relacionados ("A seguir") da pagina do video.
 enum { LT_SLOT_INICIO = 0, LT_SLOT_FEED = 1, LT_SLOT_CANAL = 2, LT_SLOT_K0 = 3, LT_KIOSKS = 5,
-       LT_SLOTS = LT_SLOT_K0 + LT_KIOSKS };
+       LT_SLOT_RELAC = LT_SLOT_K0 + LT_KIOSKS, LT_SLOTS = LT_SLOT_RELAC + 1 };
 #define LT_KIOSK_IDS { "live", "trending_music", "trending_gaming", "trending_podcasts_episodes", \
                        "trending_movies_and_shows" }
 enum { LT_K_AO_VIVO = 0, LT_K_MUSICA = 1, LT_K_GAMES = 2, LT_K_PODCASTS = 3, LT_K_FILMES = 4 };
@@ -55,6 +56,10 @@ void legacytube_feed(const char *urls);
 void legacytube_canal(const char *canalUrl);
 // Uma prateleira do Inicio (k = LT_K_*), no slot LT_SLOT_K0 + k.
 void legacytube_kiosk(int k);
+// Os relacionados do video `id` ("A seguir" da pagina do video), no slot
+// LT_SLOT_RELAC. O Kotlin guarda o ultimo StreamInfo: pedir junto com o
+// legacytube_tocar do mesmo video nao baixa a pagina duas vezes.
+void legacytube_relacionados(const char *id);
 int  legacytube_estado_slot(int slot);
 int  legacytube_itens_slot(int slot, LtItem *out, int max);
 const char *legacytube_erro_slot(int slot);
@@ -71,6 +76,15 @@ int  legacytube_resolvendo(void);
 // Fio da tela, todo quadro: abre o player quando a URL chega, retoma, pula os
 // trechos do SponsorBlock e grava o historico. Barato quando nada esta pendente.
 void legacytube_passo(int naTela);   // naTela: a tela do LegacyTube esta aberta
+// Os trechos do SponsorBlock do ultimo video aberto, se ele for `id` (a barra
+// da pagina do video). Devolve quantos (0 = nenhum ou outro video).
+int  legacytube_trechos_de(const char *id, LtTrecho *out, int max);
+// Para a barra do PLAYER: os trechos do video do LegacyTube que toca agora,
+// em fracoes da duracao. 0 quando o player nao toca um video do LegacyTube.
+int  legacytube_barra_trechos(float *ini, float *fim, int max);
+// Uma vez por fim: 1 quando a ultima sessao de video acabou no fim (para a
+// reproducao automatica do "A seguir"), com o id em `id`.
+int  legacytube_terminou(char *id, size_t n);
 
 // --- biblioteca do perfil ativo (fio da tela) -------------------------------
 struct LtBib;
@@ -95,5 +109,9 @@ int  legacytube_ler_trechos(const char *json, LtTrecho *out, int max);
 // O fim do trecho em que `pos` caiu (com folga de 0,4 s no fim), ou -1.
 // `pulado` marca cada trecho ja pulado (uma vez por trecho).
 double legacytube_trecho_em(const LtTrecho *t, int n, double pos, unsigned *pulado, int *qual);
+// Os trechos em fracoes de `dur` (cortados em 0..1, os vazios fora). Devolve quantos.
+int  legacytube_trechos_fracoes(const LtTrecho *t, int n, double dur, float *ini, float *fim, int max);
+// A sessao parou no fim do video? (ultimos 20 s ou 95%): a reproducao automatica.
+int  legacytube_regra_fim(double pos, double dur);
 
 #endif

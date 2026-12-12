@@ -168,6 +168,7 @@ extern int trakt_scrobble_alvo(int, const TraktScrobbleAlvo *, double, double,
 #include "marco.h"
 #include "ilha_voo.h"   /* NV_ILHA_VOO_MS: quanto dura o voo da saida */
 #include "plrui.h"
+#include "legacytube.h"   // trechos do SponsorBlock na barra (legacytube_barra_trechos)
 #include "escala.h"
 #include "plrilha.h"
 #include "neste.h"
@@ -8932,7 +8933,13 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
       }
       for (i = 0; i < nCaps; i++) if (caps[i] <= 0.0f || caps[i] >= 1.0f) caps[i--] = caps[--nCaps];
     }
-    plrui_barra(bx, yBarra, bw, frac, bufFrac, barraFoco && !capFoco, caps, nCaps, a); }
+    plrui_barra(bx, yBarra, bw, frac, bufFrac, barraFoco && !capFoco, caps, nCaps, a);
+    // LegacyTube: o patrocinio do SponsorBlock marcado na barra (pulado sozinho).
+    if (!ehCanal() && !filme) {
+      float tIni[LT_MAX_TRECHOS], tFim[LT_MAX_TRECHOS];
+      int nTr = legacytube_barra_trechos(tIni, tFim, LT_MAX_TRECHOS);
+      if (nTr > 0) plrui_barra_trechos(bx, yBarra, bw, barraFoco && !capFoco, tIni, tFim, nTr, a);
+    } }
   desenharCapitulos(agora, bx, bw, yBarra, a, ac);
 #ifdef NV_HTTP_BUFFER_DIAG
   bufferDadosDesenhar(bx+bw,yBarra,a);

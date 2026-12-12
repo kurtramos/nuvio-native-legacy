@@ -71,3 +71,20 @@ double legacytube_trecho_em(const LtTrecho *t, int n, double pos, unsigned *pula
   }
   return -1.0;
 }
+
+int legacytube_trechos_fracoes(const LtTrecho *t, int n, double dur, float *ini, float *fim, int max) {
+  int k = 0;
+  if (!t || dur <= 0.0) return 0;
+  for (int i = 0; i < n && k < max; i++) {
+    double a = t[i].ini / dur, b = t[i].fim / dur;
+    if (a < 0.0) a = 0.0;
+    if (b > 1.0) b = 1.0;
+    if (b - a <= 0.0005) continue;
+    ini[k] = (float)a; fim[k] = (float)b; k++;
+  }
+  return k;
+}
+
+int legacytube_regra_fim(double pos, double dur) {
+  return dur > 30.0 && pos > 0.0 && (pos >= dur - 20.0 || pos >= dur * 0.95);
+}
