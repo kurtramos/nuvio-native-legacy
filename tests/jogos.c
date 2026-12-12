@@ -87,6 +87,20 @@ int main(void) {
     OK(!strcmp(l1, "Fenerbah"), "links: corte sem partir letra");
   }
 
+  // Esporte pelo que o addon escreveu (catalogo, liga, titulo).
+  OK(jogos_esporte("NBA Celtics vs Lakers") == JG_ESP_BASQUETE &&
+     jogos_esporte("Fenerbah\xc3\xa7" "e Basketbol vs Anadolu Efes SK") == JG_ESP_BASQUETE, "esporte: basquete");
+  OK(jogos_esporte("Premier League Arsenal vs Chelsea") == JG_ESP_FUTEBOL &&
+     jogos_esporte("live_football Football") == JG_ESP_FUTEBOL, "esporte: futebol");
+  OK(jogos_esporte("NFL Chiefs vs Bills") == JG_ESP_AMERICANO &&
+     jogos_esporte("American Football: Chiefs vs Bills") == JG_ESP_AMERICANO, "esporte: americano antes de football");
+  OK(jogos_esporte("UFC Fight Night: Pantoja vs Asakura") == JG_ESP_LUTA, "esporte: luta");
+  OK(jogos_esporte("Formula 1 Abu Dhabi Grand Prix") == JG_ESP_MOTOR, "esporte: automobilismo");
+  OK(jogos_esporte("Australia vs New Zealand (1st T20I)") == JG_ESP_CRIQUETE, "esporte: criquete");
+  OK(jogos_esporte("Utah State vs BYU") == JG_ESP_OUTRO && jogos_esporte(NULL) == JG_ESP_OUTRO,
+     "esporte: nada diz, outro");
+  OK(jogos_esporte("Basketballer vs Footballer") == JG_ESP_OUTRO, "esporte: so palavra inteira");
+
   printf("%s (%d falha(s))\n", falhas ? "FALHOU" : "tudo ok", falhas);
   return falhas ? 1 : 0;
 }

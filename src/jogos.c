@@ -22,11 +22,12 @@ typedef struct {
   char *meta;          // o objeto do item, para montar o CatItem ao abrir
   int jogo;
   int ordem;           // posicao do addon na lista da pessoa
+  int esporte;         // JG_ESP_*
   unsigned long idHash;// "id" do meta (0 = sem id): a mesma entrada em dois catalogos
 } Entrada;
 typedef struct {
   char titulo[160], a[96], b[96], liga[64];
-  int aoVivo, nEntradas, nAddons;
+  int aoVivo, nEntradas, nAddons, esporte;
   time_t inicio;
   char addons[8][64];  // para contar addons distintos
 } Jogo;
@@ -46,6 +47,9 @@ typedef struct {
 static LinkEnt lk[JG_LINK_ENTRADAS];
 static int nLk, lkJogo = -1, lkGer;
 static time_t lkEm;
+
+static int refsDoJogo(JgRef *r);
+static JgRef refs[JG_LINK_ENTRADAS * JG_LINKS_POR_ENTRADA];   // so o fio da tela usa
 
 static void linksSoltar(void) {
   for (int i = 0; i < nLk; i++) free(lk[i].f);
@@ -119,6 +123,7 @@ static void agrupar(int e) {
     if (x->aoVivo) g->aoVivo = 1;
     if (!g->inicio && x->inicio) g->inicio = x->inicio;
     if (!g->liga[0] && x->liga[0]) snprintf(g->liga, sizeof g->liga, "%s", x->liga);
+    if (!g->esporte) g->esporte = x->esporte;
     // O titulo mais limpo: o primeiro sem prefixo de emoji/LIVE.
     if (!g->titulo[0] || ((unsigned char)g->titulo[0] >= 0x80 && (unsigned char)x->titulo[0] < 0x80))
       snprintf(g->titulo, sizeof g->titulo, "%s", x->titulo);
@@ -131,10 +136,13 @@ static void agrupar(int e) {
 
 typedef struct { int ger, ordem; char base[256], nome[64]; } Tarefa;
 
-static void lerCatalogo(const Tarefa *t, const char *tipo, const char *id) {
-  char url[1400], *corpo;
+static void lerCatalogo(const Tarefa *t, const char *tipo, const char *id, const char *nomeCat) {
+  char url[1400], *corpo, textoCat[300];
   const char *p;
-  int n = 0, aoVivoCat = strstr(id, "live") != NULL;
+  int n = 0, aoVivoCat = strstr(id, "live") != NULL, esporteCat;
+  // O esporte do catalogo ("NBA", "Basketball") vale para o item que nao diz o dele.
+  snprintf(textoCat, sizeof textoCat, "%s %s", id, nomeCat);
+  esporteCat = jogos_esporte(textoCat);
   snprintf(url, sizeof url, "%s/catalog/%s/%s.json", t->base, tipo, id);
   corpo = rede_baixar(url, 12);
   if (!corpo) return;
@@ -160,6 +168,10 @@ static void lerCatalogo(const Tarefa *t, const char *tipo, const char *id) {
     ligaDaDescricao(desc, x.liga, sizeof x.liga);
     x.aoVivo = aoVivoCat || !strcasecmp(rel, "LIVE") || strstr(nome, "LIVE") || strstr(desc, "LIVE NOW");
     x.inicio = jogos_hora_utc(rel);
+    { char tx[400];
+      snprintf(tx, sizeof tx, "%s %s", x.liga, nome);
+      x.esporte = jogos_esporte(tx);
+      if (!x.esporte) x.esporte = esporteCat; }
     x.meta = malloc((size_t)(f - p) + 1);
     if (!x.meta) continue;
     memcpy(x.meta, p, (size_t)(f - p)); x.meta[f - p] = 0;
@@ -190,16 +202,17 @@ static void *fioAddon(void *arg) {
     int nCat = 0;
     for (const char *c = js_array(man, NULL, "catalogs"); c && nCat < 24; c = js_prox(js_fim(c))) {
       const char *cf = js_fim(c);
-      char tipo[24] = "", id[200] = "";
+      char tipo[24] = "", id[200] = "", nomeCat[120] = "";
       if (!cf || *c != '{') break;
       js_texto_raiz_em(c, cf, "type", tipo, sizeof tipo);
       js_texto_raiz_em(c, cf, "id", id, sizeof id);
+      js_texto_raiz_em(c, cf, "name", nomeCat, sizeof nomeCat);
       if (!tipo[0] || !id[0] || !strcmp(tipo, "movie") || !strcmp(tipo, "series") ||
           !strcmp(tipo, "anime") || catalogoObrigatorio(c, cf)) continue;
       if (strpbrk(id, "/?#") || strpbrk(tipo, "/?#")) continue;
       { int atual; pthread_mutex_lock(&trava); atual = t->ger == geracao; pthread_mutex_unlock(&trava);
         if (!atual) break; }
-      lerCatalogo(t, tipo, id);
+      lerCatalogo(t, tipo, id, nomeCat);
       nCat++;
     }
     free(man);
@@ -277,7 +290,12 @@ int jogos_lista(JgJogo *out, int max) {
     o->inicio = g->inicio;
     o->nAddons = g->nAddons;
     o->nEntradas = g->nEntradas;
+    o->esporte = g->esporte;
+    o->nLinks = -1;
   }
+  // Os links lidos (so os do jogo em foco ficam guardados).
+  if (lkJogo >= 0)
+    for (int i = 0; i < n; i++) if (out[i].id == lkJogo) { out[i].nLinks = refsDoJogo(refs); break; }
   pthread_mutex_unlock(&trava);
   qsort(out, (size_t)n, sizeof *out, ordem);
   return n;
@@ -469,9 +487,6 @@ static const Stream *linkDe(int entrada, int pos) {
   return NULL;
 }
 
-// So o fio da tela chama as duas abaixo: o vetor de trabalho pode ser estatico.
-static JgRef refs[JG_LINK_ENTRADAS * JG_LINKS_POR_ENTRADA];
-
 int jogos_linhas(int id, JgLinha *out, int max) {
   int es[JG_MAX_ACHADOS], ne, nr = 0, n = 0;
   pthread_mutex_lock(&trava);
@@ -494,6 +509,11 @@ int jogos_linhas(int id, JgLinha *out, int max) {
         snprintf(o->addon, sizeof o->addon, "%s", e->addon);
         jogos_link_texto(f->rotulo, f->descricao, e->addon, o->rotulo, sizeof o->rotulo,
                          o->detalhe, sizeof o->detalhe);
+        o->altura = f->altura;
+        if (stream_faixas_texto(f, 0, o->idioma, sizeof o->idioma) > 0) {
+          char *v = strstr(o->idioma, ", ");
+          if (v) *v = 0;
+        }
       }
       // Todos repetidos de outro addon (ou alem do teto): a entrada nao vira linha.
       continue;

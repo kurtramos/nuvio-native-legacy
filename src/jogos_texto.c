@@ -294,3 +294,39 @@ void jogos_link_texto(const char *rotulo, const char *descricao, const char *add
   for (; i < nr + nd; i++) juntar(l2, n2, v[i].p, v[i].k);
   if (n1 && !l1[0] && addon) juntar(l1, n1, addon, strlen(addon));
 }
+
+// --- esporte -------------------------------------------------------------
+// Palavras inteiras no texto normalizado. A ordem importa: luta antes de tudo
+// ("UFC Fight Night") e futebol americano antes de "football".
+static const char *const W_LUTA[] = { "ufc", "mma", "boxing", "boxe", "boxeo", "fight", "fights", "fighting",
+                                      "wwe", "aew", "wrestling", "bellator", "pfl", "one championship", NULL };
+static const char *const W_MOTOR[] = { "f1", "formula 1", "formula one", "motogp", "nascar", "indycar",
+                                       "motorsport", "motorsports", "racing", "grand prix", "rally", NULL };
+static const char *const W_AMERICANO[] = { "american football", "nfl", "ncaaf", "college football", "cfl", NULL };
+static const char *const W_BASQUETE[] = { "basketball", "basket", "basketbol", "baloncesto", "basquete", "nba",
+                                          "wnba", "ncaab", "euroleague", "pba", "nbl", NULL };
+static const char *const W_HOQUEI[] = { "hockey", "nhl", "khl", "ahl", NULL };
+static const char *const W_BEISEBOL[] = { "baseball", "mlb", "npb", "kbo", NULL };
+static const char *const W_TENIS[] = { "tennis", "atp", "wta", "wimbledon", "roland garros", NULL };
+static const char *const W_CRIQUETE[] = { "cricket", "ipl", "t20", "t20i", "odi", "bbl", NULL };
+static const char *const W_FUTEBOL[] = { "football", "soccer", "futbol", "futebol", "premier league", "la liga",
+                                         "laliga", "serie a", "bundesliga", "ligue 1", "champions league",
+                                         "europa league", "conference league", "uefa", "fifa", "mls", "epl",
+                                         "eredivisie", "liga mx", "efl", "fa cup", "copa", NULL };
+static const struct { int esporte; const char *const *palavras; } ESPORTES[] = {
+  { JG_ESP_LUTA, W_LUTA }, { JG_ESP_MOTOR, W_MOTOR }, { JG_ESP_AMERICANO, W_AMERICANO },
+  { JG_ESP_BASQUETE, W_BASQUETE }, { JG_ESP_HOQUEI, W_HOQUEI }, { JG_ESP_BEISEBOL, W_BEISEBOL },
+  { JG_ESP_TENIS, W_TENIS }, { JG_ESP_CRIQUETE, W_CRIQUETE }, { JG_ESP_FUTEBOL, W_FUTEBOL },
+};
+int jogos_esporte(const char *texto) {
+  char n[600], m[604];
+  jogos_normalizar(texto, n, sizeof n);
+  snprintf(m, sizeof m, " %s ", n);
+  for (size_t i = 0; i < sizeof ESPORTES / sizeof *ESPORTES; i++)
+    for (const char *const *w = ESPORTES[i].palavras; *w; w++) {
+      char p[40];
+      snprintf(p, sizeof p, " %s ", *w);
+      if (strstr(m, p)) return ESPORTES[i].esporte;
+    }
+  return JG_ESP_OUTRO;
+}

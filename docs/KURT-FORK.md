@@ -33,7 +33,7 @@ Branches in our repo:
 |---|---|---|
 | M3U fixes, ClearKey channels | `feat/m3u-fix`, `feat/m3u-clearkey`, `fix/m3u-playback` | Download fallback, `#KODIPROP` license keys, options before `#EXTINF`, VLC/browser user agent retry, live channels on one connection. Uses Namer's then-unreleased `fix/cnc-clearkey`. |
 | Sports streams | `feat/sports-streams`, `fix/sports-net-art`, `fix/sports-streams-scope` | Extensionless HLS links, add-on type `sport` kept. |
-| Games screen | `feat/sports-hub` | Sidebar "Games": finds game streams in the add-ons' own catalogs (not ESPN, which returns 403 here). |
+| Games screen | `feat/sports-hub`, `feat/batch3-jogos` | Sidebar "Games": finds game streams in the add-ons' own catalogs (not ESPN, which returns 403 here). Hub with filters (live, today, tomorrow, sport), a featured game and Live now / Later / Other rows; one game shows every link of every add-on, grouped by add-on, with quality and language filters. |
 | LegacyTube / LegacyMusic | `feat/legacytube`, `feat/legacytube-plus`, `feat/legacytube-ui` | Android only (NewPipeExtractor 0.27.1). SponsorBlock, library, subscriptions, resume, shelves. `yt:` ids never reach account progress, Trakt or Discord. |
 | LegaSync | `feat/legasync`, `feat/legasync-extras`, `feat/legasync-drive`, `fix/box-findings` | Syncs what Nuvio keeps per TV, through the Nuvio account and optionally Google Drive (folder "Nuvio LegaSync"). On by default. See below. |
 | Beta updates | `feat/beta-updates` | In-app update from our GitHub releases. |

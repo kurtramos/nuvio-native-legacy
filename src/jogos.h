@@ -20,6 +20,11 @@
 
 enum { JG_SEM_HORA = 0, JG_AO_VIVO = 1, JG_AGENDADO = 2 };
 
+// O esporte do jogo, tirado do que o addon escreveu (catalogo, liga, titulo).
+// JG_ESP_OUTRO quando nada diz; os filtros da tela so mostram os que existem.
+enum { JG_ESP_OUTRO = 0, JG_ESP_FUTEBOL, JG_ESP_AMERICANO, JG_ESP_BASQUETE, JG_ESP_LUTA,
+       JG_ESP_MOTOR, JG_ESP_HOQUEI, JG_ESP_BEISEBOL, JG_ESP_TENIS, JG_ESP_CRIQUETE, JG_ESP_N };
+
 typedef struct {
   int  id;                 // estavel durante a sessao (indice do jogo)
   char titulo[160];        // "Utah State vs BYU" (o da primeira entrada, limpo)
@@ -27,6 +32,8 @@ typedef struct {
   int  estado;             // JG_*
   time_t inicio;           // 0 = nao se sabe
   int  nAddons, nEntradas;
+  int  esporte;            // JG_ESP_*
+  int  nLinks;             // links ja lidos deste jogo; -1 = ainda nao pedidos
 } JgJogo;
 
 typedef struct {
@@ -79,6 +86,8 @@ typedef struct {
   char rotulo[160];        // "HD · English" (name e title do addon) ou o titulo da entrada
   char detalhe[200];       // o resto do que o addon escreveu
   int  aoVivo;
+  int  altura;             // 2160, 1080, 720... (o parser de fontes); 0 = nao disse
+  char idioma[48];         // o primeiro idioma de audio que o addon declarou; "" = nao disse
 } JgLinha;
 
 // Pede (em fundo, um fio por entrada) os links das entradas do jogo `id` que
@@ -122,6 +131,8 @@ typedef struct {
 // aplica os tetos: `maxAddon` por addon, `maxTotal` no todo. As que ficam vao
 // para o comeco de `r`; devolve quantas.
 int  jogos_links_ordem(JgRef *r, int n, int maxTotal, int maxAddon);
+// O esporte (JG_ESP_*) de um texto: id e nome do catalogo, liga, titulo.
+int  jogos_esporte(const char *texto);
 // 1 = linha de doacao ("Support us", Ko-fi, Patreon...), que nao e o jogo.
 int  jogos_nao_e_link(const char *texto);
 // O texto da linha de um link: `l1` = name e a primeira linha do title/
