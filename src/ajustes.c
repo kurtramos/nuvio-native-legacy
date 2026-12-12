@@ -774,7 +774,7 @@ typedef enum {
   // Bandeiras Twemoji so no Padrao (Minimalista: codigo do idioma).
   // LOCAL, append-only.
   AJ_FONTE_ICONES,
-  AJ_SOURCE_BADGE_POSITION, // From addon rows: badge row Top (default) / Bottom, append-only
+  AJ_SOURCE_BADGE_POSITION, // From addon rows: badge row Automatic (default) / Bottom / Top, append-only
   // Sincronia por audio (Android): ler os trechos do filme a frente tambem em
   // rede movel (Reshaped: "sampling on mobile data"). LOCAL, append-only, Desligado.
   AJ_LEG_SYNC_AUDIO_MOVEL,
@@ -826,7 +826,12 @@ _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD =
 static const char *V_PROVEDORES_ESCOPO[] = { "Compartilhada neste aparelho", "Separada para este perfil" };
 static const char *V_HDR_UI[] = { "Automático", "Desligado" };
 static const char *V_LEG_MOSTRAR[] = { "Só meus idiomas", "Todas" };
-static const char *V_SOURCE_BADGE_POSITION[] = { "Em cima", "Embaixo" };
+// 0 era "Em cima" (o padrao) ate 12/12/2026 (dono): passou a "Automatica" —
+// embaixo em "Addon + selos" (como no Do Nuvio), em cima em "Do addon", que e
+// o que o 0 ja desenhava ali. "Em cima" explicito entrou no fim (2), e o 1
+// continua "Embaixo": o numero gravado (e o do LegaSync) nao muda de sentido
+// fora do Addon + selos. Um app antigo que recebe o 2 o ignora (limita).
+static const char *V_SOURCE_BADGE_POSITION[] = { "Automática", "Embaixo", "Em cima" };
 static const char *V_SELOS_PACOTE[] = { "Do Nuvio", "Pacote 1", "Pacote 2", "Pacote 3" };
 
 // Selo de assistido: a ordem e a do disco (0 = Ligado do V_LIGA antigo vira Icone,
@@ -2034,7 +2039,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Capítulos no player", V_CAP_TIPOS, 8),         // local: chaptersKindsLocal
   ACAO("ID do Anime-Skip"),
   ESC("Estilo dos ícones", V_FONTE_ICONES, 2),   // local: fonteIconesLocal
-  ESC("Posição dos selos", V_SOURCE_BADGE_POSITION, 2),   // local: sourceBadgePositionLocal
+  ESC("Posição dos selos", V_SOURCE_BADGE_POSITION, 3),   // local: sourceBadgePositionLocal
   ESC("Sincronia por áudio em rede móvel", V_LIGA, 2),   // local: legendaSyncAudioMovelLocal (Android)
   LER("Plano do TorBox"),                                // no row since 26/11/2026: the TorBox key test shows the plan
   ESC("Queimar ASS pelo TorBox", V_LIGA, 2),             // local: legendaQueimarLocal
@@ -4125,7 +4130,10 @@ int   ajustes_fundo_addon(void)       { return lig(AJ_ADDON_FUNDO); }
 int   ajustes_logo_addon(void)        { return lig(AJ_ADDON_LOGO); }
 int   ajustes_col_arte_conta(void)    { return lig(AJ_COL_ARTE_CONTA); }
 int   ajustes_selos_coloridos(void)   { return lig(AJ_SELOS_CORES); }
-int   ajustes_selos_embaixo(void)     { return valor[AJ_SOURCE_BADGE_POSITION] == 1; }
+int   ajustes_selos_embaixo(void)     {
+  int v = valor[AJ_SOURCE_BADGE_POSITION];
+  return v == 1 || (v == 0 && ajustes_fonte_texto_selos());
+}
 int   ajustes_livetv_resolucao(void)  { return valor[AJ_LIVETV_RES]; }
 int   ajustes_livetv_fontes(void) { int v = valor[AJ_LIVETV_FONTES]; return v >= 0 && v <= 2 ? v : LTV_FONTES_TODAS; }
 int   ajustes_livetv_formato(void)    { return valor[AJ_LIVETV_FORMATO]; }
@@ -8523,7 +8531,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LIVETV_SUGERIR: return "Os canais que a lista não separa em categorias são agrupados por sugestão do Jev, que recebe só o nome do canal. As categorias que a lista já traz não mudam.";
     case AJ_LIVETV_MODO: return "Teste para TVs em que o canal chega mas não aparece. A é o modo de sempre; B não escolhe a faixa de vídeo antes de o canal abrir; C também manda o pedido no formato de transmissão ao vivo. O diagnóstico da Live TV testa os três.";
     case AJ_LIVETV_DIAG: return "Mede a rede até o provedor, lê a conta Xtream e testa vários canais: se tocam, em que formato, com que resolução e em quanto tempo. No fim sugere ajustes da Live TV e pode aplicá-los.";
-    case AJ_SOURCE_BADGE_POSITION: return "Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador, na vista Do addon. Em cima é o padrão. A altura das linhas e a ordem das fontes não mudam.";
+    case AJ_SOURCE_BADGE_POSITION: return "Põe a fileira de selos acima do nome da fonte ou abaixo da descrição completa do formatador. Automática (padrão): embaixo em Addon + selos, em cima em Do addon. A altura das linhas e a ordem das fontes não mudam.";
     case AJ_SELOS_CORES: return "Na lista de fontes, cada selo (4K, HDR, Dolby, codec, serviço) ganha a cor do seu tipo, como no pacote de selos do Nuvio. Desligado, os selos ficam brancos.";
     case AJ_SELOS_PACOTE: return "Qual pacote de selos desenha a lista de fontes. Do Nuvio é o pacote que vem no app; os outros são os pacotes da sua conta (importados no Nuvio web) e os que você adiciona aqui. Vale para este perfil. Se nenhum selo do pacote combinar com a fonte, ela usa os selos do app.";
     case AJ_SELOS_PACOTE_ADD: return "Adiciona um pacote de selos pelo link do JSON dele (no máximo 3 no total, contando os da conta). O pacote entra já escolhido.";

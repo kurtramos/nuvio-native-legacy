@@ -50,6 +50,7 @@
 #include "p2p.h"
 #include "p2pmotor.h"
 #include "fonteauto.h"
+#include "rodizio.h"
 #include "fontenota.h"
 #include "linguas.h"
 #include "fontesmortas.h"
@@ -167,6 +168,13 @@ static int decoder4k[4] = { -1, -1, -1, -1 }; // HEVC, AVC, VP9, AV1
 static int decoderFalhaAltura[4];             // apenas a lista atual
 static int excedeDecoder(const Stream *s);
 static pthread_mutex_t autoExclTrava = PTHREAD_MUTEX_INITIALIZER;
+// RODIZIO DOS LINKS DE UM JOGO (rodizio.h). Ligado por app.c quando um link da
+// tela de Jogos toca; vale para a lista atual e cai sozinho na lista seguinte
+// (stream_definir_lista_idade). `rodizioTentada[i]`: o link ja tocou ou ja
+// caiu fora (stream_definir_atual, stream_automatico_excluir). Sob autoExclTrava.
+#define RODIZIO_MAX 128
+static int rodizioLigado;
+static unsigned char rodizioTentada[RODIZIO_MAX];
 // Trava entre a lista e os fios de verificacao (ver Lote, abaixo): a troca de
 // lista e as leituras/escritas dos fios em `lista[]` passam por ela.
 static pthread_mutex_t verTrava = PTHREAD_MUTEX_INITIALIZER;
@@ -383,6 +391,11 @@ void stream_contexto_guardado(const Stream *s) {
 }
 void stream_definir_atual(int i) {
   atual = i >= 0 && i < n ? i : -1;
+  if (atual >= 0 && atual < RODIZIO_MAX) {
+    pthread_mutex_lock(&autoExclTrava);
+    if (rodizioLigado) rodizioTentada[atual] = 1;
+    pthread_mutex_unlock(&autoExclTrava);
+  }
   // An explicit normal selection must not inherit an older saved source.
   if (atual >= 0) stream_contexto_guardado(NULL);
 }
@@ -533,6 +546,8 @@ void stream_automatico_readmitir(int indice) {
 int stream_automatico_excluir(int indice) {
   int resultado = 0;
   pthread_mutex_lock(&autoExclTrava);
+  // O rodizio conta a sua, mesmo com a lista de excluidas cheia (jogo com 60 links).
+  if (rodizioLigado && indice >= 0 && indice < n && indice < RODIZIO_MAX) rodizioTentada[indice] = 1;
   if (indice >= 0 && indice < n && !automaticaExcluidaSemTrava(indice) &&
       nAutomaticasExcluidas < AUTO_EXCL_MAX) {
     automaticasExcluidas[nAutomaticasExcluidas++] = indice;
@@ -590,6 +605,8 @@ static int irma(int i, int indice) {
 }
 int stream_automatico_excluir_irmas(int indice) {
   int i, k = 0, sobra = 0;
+  // Jogo: cada link e uma tentativa, mesmo os de mesmo nome do mesmo addon.
+  if (stream_rodizio_ativo()) return 0;
   pthread_mutex_lock(&verTrava);
   if (indice < 0 || indice >= n) { pthread_mutex_unlock(&verTrava); return 0; }
   for (i = 0; i < n && !sobra; i++)
@@ -902,6 +919,7 @@ void stream_definir_lista_idade(const Stream *l, int qtd, Uint32 idade) {
   selosAgendar(0, n);
   pthread_mutex_lock(&autoExclTrava);
   nAutomaticasExcluidas = 0;
+  rodizioLigado = 0;
   memset(decoderFalhaAltura, 0, sizeof decoderFalhaAltura);
   pthread_mutex_unlock(&autoExclTrava);
   // LISTA NOVA, INDICE VELHO NAO VALE. A preferida e uma posicao na lista
@@ -3544,8 +3562,64 @@ int stream_canal_classe_escolhida(void) {
 static int ordemValidaSemTrava(void) {
   return canalOrdemN > 0 && canalOrdemGeracao == listaGeracao && nv_perfil_sessao_atual(canalOrdemSessao);
 }
+// Chamar sob verTrava. As recusadas pela sonda de canal (HTTP >= 400), quando
+// a fila dela vale para esta lista, tambem ficam de fora.
+static int rodizioProximaSemTrava(int atualIdx) {
+  unsigned char pular[RODIZIO_MAX];
+  int m = n < RODIZIO_MAX ? n : RODIZIO_MAX, i, valida = ordemValidaSemTrava();
+  if (m <= 0) return -1;
+  pthread_mutex_lock(&autoExclTrava);
+  for (i = 0; i < m; i++)
+    pular[i] = rodizioTentada[i] || automaticaExcluidaSemTrava(i) ||
+               !lista[i].url[0] || ehInformativa(&lista[i]);
+  pthread_mutex_unlock(&autoExclTrava);
+  if (valida)
+    for (int q = 0; q < canalOrdemN; q++)
+      if (canalOrdemRecusou[q] && canalOrdem[q] >= 0 && canalOrdem[q] < m) pular[canalOrdem[q]] = 1;
+  return nv_rodizio_proxima(m, atualIdx < m ? atualIdx : -1, pular);
+}
+void stream_rodizio_iniciar(int inicio) {
+  pthread_mutex_lock(&verTrava);
+  pthread_mutex_lock(&autoExclTrava);
+  memset(rodizioTentada, 0, sizeof rodizioTentada);
+  rodizioLigado = n > 0;
+  if (rodizioLigado && inicio >= 0 && inicio < n && inicio < RODIZIO_MAX) rodizioTentada[inicio] = 1;
+  pthread_mutex_unlock(&autoExclTrava);
+  pthread_mutex_unlock(&verTrava);
+}
+void stream_rodizio_parar(void) {
+  pthread_mutex_lock(&autoExclTrava);
+  rodizioLigado = 0;
+  pthread_mutex_unlock(&autoExclTrava);
+}
+int stream_rodizio_ativo(void) {
+  int r;
+  pthread_mutex_lock(&autoExclTrava);
+  r = rodizioLigado;
+  pthread_mutex_unlock(&autoExclTrava);
+  return r;
+}
+int stream_rodizio_tentadas(void) {
+  int k = 0, m;
+  pthread_mutex_lock(&verTrava);
+  m = n < RODIZIO_MAX ? n : RODIZIO_MAX;
+  pthread_mutex_lock(&autoExclTrava);
+  for (int i = 0; rodizioLigado && i < m; i++) k += rodizioTentada[i] != 0;
+  pthread_mutex_unlock(&autoExclTrava);
+  pthread_mutex_unlock(&verTrava);
+  return k;
+}
+int stream_rodizio_proxima(int atualIdx) {
+  int r;
+  pthread_mutex_lock(&verTrava);
+  r = stream_rodizio_ativo() ? rodizioProximaSemTrava(atualIdx) : -1;
+  pthread_mutex_unlock(&verTrava);
+  return r;
+}
 int stream_canal_proxima(int atualIdx) {
   int resultado;
+  // Jogo: o rodizio na ordem da tela, dando a volta (rodizio.h).
+  if (stream_rodizio_ativo()) return stream_rodizio_proxima(atualIdx);
   pthread_mutex_lock(&verTrava);
   resultado = atualIdx + 1 < n ? atualIdx + 1 : -1;
   if (ordemValidaSemTrava())
@@ -3645,7 +3719,10 @@ int stream_proxima_sem_perda(int atual) {
          lista[melhor].dolbyVision >= lista[atual].dolbyVision;
 }
 // Chamar sob verTrava: tanto lista quanto exib podem ser substituidas pela UI.
+static int rodizioProximaSemTrava(int atualIdx);
 static int proximaVODComFiltro(int atualIdx, const FonteFiltroConfig *filtro) {
+  // Jogo: a seguinte na ordem da tela, sem as regras do auto-play de filme.
+  if (stream_rodizio_ativo()) return rodizioProximaSemTrava(atualIdx);
   // A vencedora inicial pode estar no fim: percorrer TODAS as nao tentadas,
   // na ordem do addon. Falhas anteriores ja estao excluidas nesta lista.
   for (int k = 0; k < n; k++) {
@@ -4106,7 +4183,10 @@ static int linhaAnt = -1, focoVisto = -1;
 // height follows the pack CHOICE, never its matching, so a pack that matches
 // late still never moves the list.
 // "Addon + selos" (ajustes_fonte_texto_selos) always has the row: the "Do Nuvio"
-// badge row (selosDoNuvio), at the Badge position the person chose.
+// badge row (selosDoNuvio), at the Badge position the person chose. There the
+// default (Automatic) is UNDER the add-on text, like "Do Nuvio" (owner,
+// 12/12/2026; ajustes_selos_embaixo). The slot is reserved in the card height
+// either way (alturaLinha), so moving it never changes the list.
 static float addonSelosAlt(void) {
   return selospacote_ativo() >= 0 || ajustes_fonte_texto_selos() ? FOLHA_ADDON_SELOS : 0.0f;
 }

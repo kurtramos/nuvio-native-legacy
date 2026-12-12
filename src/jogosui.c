@@ -727,7 +727,7 @@ static void desenharJogo(void) {
         fy += CHIP_H + 12.0f;
       }
     }
-    txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_HORA, i18n("Se um link parar, troque em Fontes no player."), TX, w),
+    txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_HORA, i18n("Se um link parar, o próximo da lista entra sozinho."), TX, w),
                        x, E.y + E.h - 52.0f, 0.5f);
   }
   // Direita: todos os links, por addon.
