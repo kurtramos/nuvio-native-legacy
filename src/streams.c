@@ -524,7 +524,11 @@ static int foraDoAuto(int i) { return foraDoAutoComFiltro(i, NULL); }
 int stream_automatico_disponivel(int indice) { return indice >= 0 && indice < n && !foraDoAuto(indice); }
 long stream_vod_falhou_ha(int indice) { return indice >= 0 && indice < n ? fontesmortas_idade(&lista[indice]) : -1; }
 void stream_vod_falhou(int indice) {
-  if (indice >= 0 && indice < n) { fontesmortas_marcar(&lista[indice]); stream_automatico_excluir(indice); }
+  if (indice < 0 || indice >= n) return;
+  // JOGOS (rodizio ligado): link de evento ao vivo vem e vai; nao vira fonte
+  // morta guardada, que apagaria o link quando o jogo abrisse de novo.
+  if (!stream_rodizio_ativo()) fontesmortas_marcar(&lista[indice]);
+  stream_automatico_excluir(indice);
 }
 void stream_vod_tocou(int indice) {
   atomic_fetch_add(&folhaRevisao, 1);
