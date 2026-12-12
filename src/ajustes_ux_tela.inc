@@ -124,6 +124,10 @@ static const Item TELA[] = {
       OPC(AJ_LEG2_FUNDO), OPC(AJ_LEG2_POSICAO), OPC(AJ_LEG2_BORDA), OPC(AJ_LEG2_COR_BORDA),
       OPC(AJ_LEG2_NEGRITO), OPC(AJ_LEG2_ATRASO), OPC(AJ_LEG2_RESTAURAR), OPC(AJ_LEG2_POS),
       OPC(AJ_LEG_CONTORNO_COR),
+#ifdef NV_ANDROID
+    ROT("LegacyTube e LegacyMusic"),
+      OPC(AJ_LT_PAIS), OPC(AJ_LM_PAIS),   // pais das prateleiras, da busca e do radio
+#endif
     MAIS(),
     ROT("Idiomas"), OPC(AJ_TMDB_IDIOMA),
 

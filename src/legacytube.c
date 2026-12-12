@@ -1,12 +1,14 @@
 // Ver legacytube.h.
 #include "legacytube.h"
 #include "addons.h"
+#include "ajustes.h"
 #include "catalogo.h"
 #include "idioma.h"
 #include "ilha.h"
 #include "dados.h"
 #include "js.h"
 #include "ltbib.h"
+#include "ondever.h"
 #include "perfis.h"
 #include "player.h"
 #include "rede.h"
@@ -146,10 +148,46 @@ static void pedir(int slot, const char *acao, const char *arg) {
   pthread_detach(t);
 }
 
+void legacytube_acao_pais(const char *acao, int modo, char *dst, size_t n) {
+  const char *p = ajustes_legacytube_pais(modo == LT_MUSICA);
+  if (p && p[0]) snprintf(dst, n, "%s@%s", acao, p);
+  else {
+    char reserva[4] = "";
+    ondever_pais(reserva, sizeof reserva);
+    snprintf(dst, n, "%s@~%s", acao, reserva);
+  }
+}
+
+// O pais em vigor de cada modo (fio da tela): mudou, as prateleiras daquele
+// modo esvaziam e a tela pede de novo (o estado volta a LT_PARADO).
+static char paisVisto[2][4] = { "?", "?" };
+static void esvaziar(int slot) {
+  pthread_mutex_lock(&trava);
+  slots[slot].geracao++; slots[slot].estado = LT_PARADO; slots[slot].n = 0; slots[slot].erro[0] = 0;
+  pthread_mutex_unlock(&trava);
+}
+static void conferirPais(void) {
+  for (int m = 0; m < 2; m++) {
+    const char *p = ajustes_legacytube_pais(m);
+    if (!p) p = "";
+    if (!strcmp(paisVisto[m], p)) continue;
+    if (strcmp(paisVisto[m], "?")) {
+      printf("[legacytube] pais %s: %s -> %s\n", m ? "LegacyMusic" : "LegacyTube", paisVisto[m][0] ? paisVisto[m] : "auto",
+             p[0] ? p : "auto");
+      fflush(stdout);
+      if (m == LT_MUSICA) esvaziar(LT_SLOT_KMUSICA);
+      else for (int k = 0; k < LT_KIOSKS; k++) esvaziar(LT_SLOT_K0 + k);
+    }
+    snprintf(paisVisto[m], sizeof paisVisto[m], "%s", p);
+  }
+}
+
 void legacytube_buscar(int modo, const char *consulta) {
   const char *c = consulta ? consulta : "";
-  pedir(LT_SLOT_INICIO, c[0] ? (modo == LT_MUSICA ? "buscarMusica" : "buscar")
-                             : (modo == LT_MUSICA ? "inicioMusica" : "inicio"), c);
+  char acao[24];
+  legacytube_acao_pais(c[0] ? (modo == LT_MUSICA ? "buscarMusica" : "buscar")
+                            : (modo == LT_MUSICA ? "inicioMusica" : "inicio"), modo, acao, sizeof acao);
+  pedir(LT_SLOT_INICIO, acao, c);
 }
 
 void legacytube_feed(const char *urls) {
@@ -166,7 +204,16 @@ void legacytube_canal(const char *canalUrl) { pedir(LT_SLOT_CANAL, "canal", cana
 
 void legacytube_kiosk(int k) {
   static const char *const ids[LT_KIOSKS] = LT_KIOSK_IDS;
-  if (k >= 0 && k < LT_KIOSKS) pedir(LT_SLOT_K0 + k, "kiosk", ids[k]);
+  char acao[24];
+  legacytube_acao_pais("kiosk", LT_VIDEOS, acao, sizeof acao);
+  if (k >= 0 && k < LT_KIOSKS) pedir(LT_SLOT_K0 + k, acao, ids[k]);
+}
+
+void legacytube_kiosk_musica(void) {
+  static const char *const ids[LT_KIOSKS] = LT_KIOSK_IDS;
+  char acao[24];
+  legacytube_acao_pais("kiosk", LT_MUSICA, acao, sizeof acao);
+  pedir(LT_SLOT_KMUSICA, acao, ids[LT_K_MUSICA]);
 }
 
 void legacytube_relacionados(const char *id) {
@@ -404,6 +451,7 @@ int legacytube_terminou(char *id, size_t n) {
 
 void legacytube_passo(int naTela) {
   int abrir = 0, falhou = 0;
+  conferirPais();
   pthread_mutex_lock(&trava);
   if (pend.pronto) { abrir = 1; pend.pronto = 0; }
   if (pend.falhou) { falhou = 1; pend.falhou = 0; }

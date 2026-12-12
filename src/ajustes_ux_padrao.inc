@@ -408,4 +408,6 @@
   0, // liveTvFontesLocal: All (V_LIVETV_FONTES 0)
   1, // descansoPausaLocal: Clock (V_DESCANSO_PAUSA 1 = ESM_ESTILO_RELOGIO)
   0, // -legaSyncAgora: action row (sync now)
+  0, // legacyTubePaisLocal: Automatic (V_LT_PAIS 0, the TV's region)
+  0, // legacyMusicPaisLocal: Automatic (V_LT_PAIS 0, the TV's region)
 

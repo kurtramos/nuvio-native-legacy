@@ -13,7 +13,11 @@
 //     anel no acento por fora (ajustes_borda_foco) ou o contorno do vidro;
 //   - linhas de musica: a linha dos Ajustes (ajustes_ui_foco_linha);
 //   - botoes de acao: ajustes_ui_botao; ilhas (mini barra, A seguir, menu):
-//     ajustes_ui_ilha.
+//     ajustes_ui_ilha;
+//   - LETRA (lmletra.h, do LRCLIB): o botao "Letra da musica" troca o painel
+//     A seguir pelo da letra, na mesma ilha (continua uma so). Sincronizada:
+//     a linha atual acesa com a marca no acento, a rolagem segue a musica;
+//     CIMA/BAIXO escolhem uma linha e OK pula para ela. Simples: CIMA/BAIXO rolam.
 //
 // DESEMPENHO (caixa de 1 GB, Mali-450): no maximo UMA ilha de vidro por tela
 // (a mini barra ou o painel A seguir; o menu so quando aberto), nenhum vidro
@@ -28,6 +32,7 @@
 // Play/Pause, Proxima e Anterior do controle valem em qualquer lugar daqui.
 #include "lmusicaui.h"
 #include "lmusica.h"
+#include "lmletra.h"
 #include "legacytube.h"
 #include "ltbib.h"
 #include "ajustes.h"
@@ -70,7 +75,7 @@
 enum { ABA_INICIO, ABA_ALTA, ABA_HUMORES, ABA_BIB, N_ABAS };
 enum { S_LINHAS, S_RANK, S_CARTOES, S_HUMORES };
 enum { Z_TOPO, Z_CONT, Z_MINI };
-enum { NP_PROG, NP_TRANSP, NP_ACOES, NP_FILA };
+enum { NP_PROG, NP_TRANSP, NP_ACOES, NP_FILA, NP_LETRA };
 enum { AC_TOCAR, AC_A_SEGUIR, AC_RADIO, AC_SALVAR, AC_TIRAR_HIST, AC_N };
 
 typedef struct {
@@ -96,6 +101,19 @@ static float npRolFila;
 // A luz da capa no Tocando agora.
 static GLuint ambiente;
 static char ambienteDe[24];
+// LETRA (lmletra.h): o painel que toma o lugar do "A seguir" no Tocando agora.
+// Sincronizada: a linha atual acesa, a rolagem segue a musica; CIMA/BAIXO
+// escolhem outra linha (OK pula para ela) e, parado 5 s, volta a seguir.
+// Simples: CIMA/BAIXO rolam. As alturas sao medidas uma vez por letra.
+#define LETRA_EST TXT_V2_26
+#define LETRA_LEAD 36.0f
+#define LETRA_GAP 14.0f
+#define LETRA_W (540.0f - 64.0f)   // o painel do "A seguir" (540) menos as margens
+static int letraAberta, letraCursor = -1, letraTopo, letraN, acoesQuebra;
+static float letraRol, letraY[LML_MAX_LINHAS + 1];
+static Uint32 letraMexeu;
+static char letraDe[24];
+static const LmLetra *letraMedida;
 
 static const struct { const char *nome, *icone, *busca; } HUMORES[N_HUMORES] = {
   { "Relaxar", "aj_leaf", "chill music" },
@@ -170,10 +188,10 @@ static void tempoTxt(double s, char *d, size_t n) {
 }
 
 static void garantirKiosk(Uint32 agora, int forcar) {
-  int est = legacytube_estado_slot(LT_SLOT_K0 + LT_K_MUSICA);
+  int est = legacytube_estado_slot(LT_SLOT_KMUSICA);
   if (est == LT_CARREGANDO) return;
   if (forcar || est != LT_PRONTO || !kioskQuando || agora - kioskQuando >= 20u * 60u * 1000u) {
-    legacytube_kiosk(LT_K_MUSICA);
+    legacytube_kiosk_musica();
     kioskQuando = agora ? agora : 1;
   }
 }
@@ -226,7 +244,7 @@ static void montar(void) {
       }
     }
     if (!doRadio) {
-      doSlot(&secs[k], LT_SLOT_K0 + LT_K_MUSICA, 0, 12);
+      doSlot(&secs[k], LT_SLOT_KMUSICA, 0, 12);
       snprintf(secs[k].sub, sizeof secs[k].sub, "%s", i18n("Música em alta"));
     }
     secaoFim(&secs[k]); k++;
@@ -244,12 +262,12 @@ static void montar(void) {
       if (s->n) k++; }
     // Em alta: o resto da parada (ou ela inteira, se a Selecao veio do radio).
     secaoInicio(&secs[k], S_CARTOES, i18n("Música em alta"));
-    doSlot(&secs[k], LT_SLOT_K0 + LT_K_MUSICA, doRadio ? 0 : 12, 24);
+    doSlot(&secs[k], LT_SLOT_KMUSICA, doRadio ? 0 : 12, 24);
     secaoFim(&secs[k]);
     if (secs[k].n || secs[k].carregando) k++;
   } else if (aba == ABA_ALTA) {
     secaoInicio(&secs[k], S_RANK, i18n("Músicas em alta"));
-    doSlot(&secs[k], LT_SLOT_K0 + LT_K_MUSICA, 0, LT_MAX_ITENS); secaoFim(&secs[k]); k++;
+    doSlot(&secs[k], LT_SLOT_KMUSICA, 0, LT_MAX_ITENS); secaoFim(&secs[k]); k++;
   } else if (aba == ABA_HUMORES) {
     secaoInicio(&secs[k], S_HUMORES, i18n("Humores"));
     secs[k].n = N_HUMORES;   // os itens sao a tabela HUMORES
@@ -487,7 +505,44 @@ static void eventoNavegar(SDL_Keycode k) {
 }
 
 // --- navegacao: Tocando agora --------------------------------------------------------------
-static int npAcoesN(void) { return 2; }
+static int npAcoesN(void) { return 3; }
+
+// A letra da atual, ou NULL (ainda buscando, sem letra).
+static const LmLetra *letraAtual(void) {
+  LtItem cur;
+  return letraAberta && lmus_atual(&cur) ? lmletra_de(cur.id) : NULL;
+}
+// A linha que a musica esta cantando (sincronizada), -1 nenhuma.
+static int letraLinhaAtual(const LmLetra *l) {
+  if (!l || !l->sincronizada) return -1;
+  return lmletra_linha_em(l->linhas, l->n, (int)(lmus_pos() * 1000.0 + 250.0));
+}
+static void alternarLetra(void) {
+  letraAberta = !letraAberta;
+  letraCursor = -1; letraTopo = 0; letraRol = 0.0f; letraDe[0] = 0;
+}
+// A direita da fileira: a letra, se aberta; senao o "A seguir", se houver.
+static void irParaPainel(void) {
+  if (letraAberta) { npZona = NP_LETRA; npIdx = 0; }
+  else if (nSeguir) { npZona = NP_FILA; npIdx = 0; }
+}
+static void eventoLetra(SDL_Keycode k) {
+  const LmLetra *l = letraAtual();
+  if (k == SDLK_LEFT) { npZona = NP_ACOES; npIdx = 2; focoMudou(); return; }
+  if (!l) return;
+  if (l->sincronizada) {
+    int c = letraCursor >= 0 ? letraCursor : letraLinhaAtual(l);
+    if (k == SDLK_UP) { letraCursor = c > 0 ? c - 1 : 0; letraMexeu = SDL_GetTicks(); focoMudou(); }
+    else if (k == SDLK_DOWN) { letraCursor = c + 1 < l->n ? c + 1 : l->n - 1; letraMexeu = SDL_GetTicks(); focoMudou(); }
+    else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && letraCursor >= 0) {
+      lmus_buscar((double)l->linhas[letraCursor].ms / 1000.0);
+      letraCursor = -1;
+    }
+    return;
+  }
+  if (k == SDLK_UP && letraTopo > 0) { letraTopo--; focoMudou(); }
+  else if (k == SDLK_DOWN && letraTopo + 1 < l->n) { letraTopo++; focoMudou(); }
+}
 static void eventoTocando(SDL_Keycode k) {
   switch (npZona) {
     case NP_PROG:
@@ -500,7 +555,7 @@ static void eventoTocando(SDL_Keycode k) {
       if (k == SDLK_LEFT && npIdx > 0) { npIdx--; focoMudou(); }
       else if (k == SDLK_RIGHT) {
         if (npIdx < 4) npIdx++;
-        else if (nSeguir) { npZona = NP_FILA; npIdx = 0; }
+        else irParaPainel();
         focoMudou();
       }
       else if (k == SDLK_UP) { npZona = NP_PROG; focoMudou(); }
@@ -519,16 +574,26 @@ static void eventoTocando(SDL_Keycode k) {
       if (k == SDLK_LEFT && npIdx > 0) { npIdx--; focoMudou(); }
       else if (k == SDLK_RIGHT) {
         if (npIdx < npAcoesN() - 1) npIdx++;
-        else if (nSeguir) { npZona = NP_FILA; npIdx = 0; }
+        else irParaPainel();
         focoMudou();
       }
-      else if (k == SDLK_UP) { npZona = NP_TRANSP; npIdx = 2; focoMudou(); }
+      // Sem espaco para as tres, a Letra desce para a linha de baixo.
+      else if (k == SDLK_UP) {
+        if (acoesQuebra && npIdx == 2) npIdx = 0;
+        else { npZona = NP_TRANSP; npIdx = 2; }
+        focoMudou();
+      }
+      else if (k == SDLK_DOWN && acoesQuebra && npIdx < 2) { npIdx = 2; focoMudou(); }
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
         LtItem cur;
         if (!lmus_atual(&cur)) break;
         if (npIdx == 0) alternarSalva(&cur);
-        else lmus_radio(&cur);
+        else if (npIdx == 1) lmus_radio(&cur);
+        else alternarLetra();
       }
+      break;
+    case NP_LETRA:
+      eventoLetra(k);
       break;
     default:   // NP_FILA
       if (k == SDLK_UP && npIdx > 0) { npIdx--; focoMudou(); }
@@ -577,7 +642,8 @@ void lmusicaui_evento(const SDL_Event *e) {
     default: break;
   }
   if (nv_tecla_voltar(e)) {
-    if (tocandoAberto) { tocandoAberto = 0; zona = Z_MINI; miniFoco = 0; focoMudou(); }
+    if (tocandoAberto && npZona == NP_LETRA) { npZona = NP_ACOES; npIdx = 2; focoMudou(); }
+    else if (tocandoAberto) { tocandoAberto = 0; zona = Z_MINI; miniFoco = 0; focoMudou(); }
     else if (aba == ABA_INICIO && consulta[0]) { consulta[0] = 0; fSec = 0; rolY = 0.0f; proximaCopia = 0; irTopo(); cursorTopo = N_ABAS; }
     else if (aba == ABA_HUMORES && humor >= 0) { humor = -1; proximaCopia = 0; if (zona == Z_CONT) { fSec = 0; focoMudou(); } }
     else sair = 1;
@@ -588,6 +654,46 @@ void lmusicaui_evento(const SDL_Event *e) {
 }
 
 // --- atualizar -------------------------------------------------------------------------
+// A letra da faixa atual: pede (so com o painel aberto e a faixa ja aberta,
+// quando a duracao e a certa), mede as linhas uma vez e rola.
+static void letraAtualizar(float dt, Uint32 agora) {
+  LtItem cur;
+  const LmLetra *l;
+  float util, alvo = 0.0f;
+  int foco;
+  if (!letraAberta || !lmus_atual(&cur)) return;
+  if (strcmp(letraDe, cur.id)) {
+    snprintf(letraDe, sizeof letraDe, "%s", cur.id);
+    letraCursor = -1; letraTopo = 0; letraRol = 0.0f; letraMedida = NULL;
+  }
+  if (lmus_estado() == LM_TOCANDO || lmus_estado() == LM_PAUSADO) lmletra_pedir(cur.id, cur.titulo, cur.canal, lmus_dur());
+  if (!(l = lmletra_de(cur.id))) { letraMedida = NULL; return; }
+  if (letraMedida != l) {
+    float y = 0.0f;
+    letraN = l->n < LML_MAX_LINHAS ? l->n : LML_MAX_LINHAS;
+    for (int i = 0; i < letraN; i++) {
+      const char *t = l->texto + l->linhas[i].off;
+      letraY[i] = y;
+      y += (t[0] ? txt_bloco_corta(LETRA_EST, t, 243, 242, 239, 0, 0, LETRA_W, LETRA_LEAD, 0.0f, 3) : LETRA_LEAD * 0.5f) + LETRA_GAP;
+    }
+    letraY[letraN] = y;
+    letraMedida = l;
+  }
+  if (letraCursor >= 0 && agora - letraMexeu > 5000u) letraCursor = -1;
+  util = NV_TELA_H - 40.0f - (Y_CONT - 24.0f) - 76.0f - 56.0f;
+  if (l->sincronizada) {
+    foco = letraCursor >= 0 ? letraCursor : letraLinhaAtual(l);
+    if (foco >= letraN) foco = letraN - 1;
+    alvo = foco >= 0 ? letraY[foco] - util * 0.35f : 0.0f;
+  } else {
+    if (letraTopo >= letraN) letraTopo = letraN ? letraN - 1 : 0;
+    alvo = letraY[letraTopo] - LETRA_GAP;
+  }
+  if (alvo > letraY[letraN] - util) alvo = letraY[letraN] - util;
+  if (alvo < 0.0f) alvo = 0.0f;
+  letraRol = anim_mola(letraRol, alvo, dt, NV_MOLA_SCROLL);
+}
+
 static void luzDaCapa(void) {
   LtItem cur;
   char buf[200];
@@ -630,6 +736,8 @@ void lmusicaui_atualizar(float dt, Uint32 agora) {
   if (tocandoAberto) {
     if (!lmus_tem()) tocandoAberto = 0;
     if (npZona == NP_FILA && npIdx >= nSeguir) { if (nSeguir) npIdx = nSeguir - 1; else { npZona = NP_TRANSP; npIdx = 4; } }
+    if (npZona == NP_LETRA && !letraAberta) { npZona = NP_ACOES; npIdx = 2; }
+    letraAtualizar(dt, agora);
     npEntra = anim_mola(npEntra, 1.0f, dt, 12.0f);
     luzDaCapa();
   }
@@ -967,6 +1075,49 @@ static void desenharMenu(void) {
   }
 }
 
+// O painel da letra: a ilha do "A seguir", as linhas recortadas nela, a atual
+// acesa com a marca no acento, as cantadas apagadas, o credito embaixo.
+static void desenharLetra(GfxRect r, const LtItem *cur) {
+  const LmLetra *l = lmletra_de(cur->id);
+  float x = r.x + 32.0f, ly = r.y + 76.0f, util = r.y + r.h - 56.0f - ly, w = LETRA_W;
+  int atual, foco, focado = npZona == NP_LETRA && !menuAberto;
+  ajustes_ui_ilha(r, 32.0f, 0);
+  ajustes_ui_kicker(i18n("Letra da música"), x, r.y + 32.0f, 1.0f);
+  txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_HORA_L, i18n("Letra: LRCLIB"), TX, w), x, r.y + r.h - 44.0f, 0.38f);
+  if (!l || letraMedida != l) {
+    int e = lmletra_estado(cur->id);
+    char m[300];
+    if (e == LML_SEM) snprintf(m, sizeof m, "%s", i18n("Letra não encontrada"));
+    else if (e == LML_ERRO) snprintf(m, sizeof m, i18n("Não deu para carregar: %s"), "LRCLIB");
+    else snprintf(m, sizeof m, "%s", i18n("Buscando letra…"));
+    txt_bloco_corta(TXT_ILHA_SUB_L, m, 243, 242, 239, x, ly + 8.0f, w, 32.0f, 0.55f, 3);
+    if (focado) ajustes_ui_foco_linha((GfxRect){ r.x + 14.0f, ly - 4.0f, r.w - 28.0f, 56.0f }, 18.0f);
+    return;
+  }
+  atual = letraLinhaAtual(l);
+  foco = !focado ? -1 : l->sincronizada ? (letraCursor >= 0 ? letraCursor : atual) : letraTopo;
+  gfx_recorte(r.x, ly - 4.0f, r.w, util + 8.0f);
+  for (int i = 0; i < letraN; i++) {
+    const char *t = l->texto + l->linhas[i].off;
+    float y = ly + letraY[i] - letraRol, h = letraY[i + 1] - letraY[i] - LETRA_GAP, a;
+    if (y + h < ly - 4.0f) continue;
+    if (y > ly + util) break;
+    if (i == foco && focado)
+      ajustes_ui_foco_linha((GfxRect){ r.x + 14.0f, y - LETRA_GAP * 0.5f, r.w - 28.0f, h + LETRA_GAP }, 18.0f);
+    if (!t[0]) continue;
+    if (!l->sincronizada) a = 0.88f;
+    else if (i == atual) a = 1.0f;
+    else a = i < atual ? 0.34f : 0.52f;
+    if (i == atual) {
+      float ar, ag, ab;
+      ajustes_acento_marca(&ar, &ag, &ab);
+      gfx_cor((GfxRect){ r.x + 16.0f, y + 4.0f, 4.0f, h - 8.0f > 8.0f ? h - 8.0f : 8.0f }, 0.5f, ar, ag, ab, 1.0f);
+    }
+    txt_bloco_corta(LETRA_EST, t, 243, 242, 239, x, y, w, LETRA_LEAD, a, 3);
+  }
+  gfx_sem_recorte();
+}
+
 static const char *rotuloTransporte(int i) {
   switch (i) {
     case 0: return i18n("Aleatório");
@@ -1042,14 +1193,23 @@ static void desenharTocando(void) {
       txt_desenhar_alpha(l, cx, yc + 70.0f, 0.62f);
     } }
   y += 104.0f + 70.0f;
-  // Acoes: Salvar na biblioteca / Tirar das salvas e Iniciar radio. A letra
-  // nao existe na extracao de hoje (NewPipe nao traz): o botao nao aparece.
+  // Acoes: Salvar na biblioteca / Tirar das salvas, Iniciar radio e a Letra
+  // (do LRCLIB, lmletra.h). Sem espaco para as tres, a Letra vai para baixo.
   { int salva = ltbib_depois_tem(legacytube_bib(), cur.id);
-    float bx = cx;
+    const char *rl = letraAberta ? i18n("Esconder letra") : i18n("Letra da música");
+    float bx = cx, wl = 88.0f + (float)txt_largura(TXT_ILHA_ITEM, rl);
     bx += ajustes_ui_botao(salva ? i18n("Tirar das salvas") : i18n("Salvar na biblioteca"), "aj_heart", bx, y,
                            npZona == NP_ACOES && npIdx == 0 && !menuAberto) + 16.0f;
-    ajustes_ui_botao(lmus_radio_carregando() ? i18n("Carregando…") : i18n("Iniciar rádio"), "aj_radio", bx, y,
-                     npZona == NP_ACOES && npIdx == 1 && !menuAberto); }
+    bx += ajustes_ui_botao(lmus_radio_carregando() ? i18n("Carregando…") : i18n("Iniciar rádio"), "aj_radio", bx, y,
+                           npZona == NP_ACOES && npIdx == 1 && !menuAberto) + 16.0f;
+    acoesQuebra = bx + wl > cx + cw;
+    ajustes_ui_botao(rl, "aj_quote", acoesQuebra ? cx : bx, acoesQuebra ? y + 76.0f : y,
+                     npZona == NP_ACOES && npIdx == 2 && !menuAberto); }
+  // A LETRA, no lugar do "A seguir".
+  if (letraAberta) {
+    desenharLetra((GfxRect){ px, Y_CONT - 24.0f, painelW, NV_TELA_H - 40.0f - (Y_CONT - 24.0f) }, &cur);
+    return;
+  }
   // A SEGUIR.
   { GfxRect r = { px, Y_CONT - 24.0f, painelW, NV_TELA_H - 40.0f - (Y_CONT - 24.0f) };
     float ly = r.y + 76.0f, lh = 84.0f, util = r.y + r.h - 20.0f - ly, alvo;
