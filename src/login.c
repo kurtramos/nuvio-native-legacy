@@ -13,6 +13,7 @@
 #include "ajustes.h"
 #include "idioma.h"
 #include <SDL2/SDL_image.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,7 +51,8 @@ static int modo, foco, focoQr;
 static int campoAberto = -1;
 static char email[TECLADO_LONGO + 1], senha[TECLADO_LONGO + 1];
 static char aviso[160];          // erro local ("preencha..."), traduzido no desenho
-static float animFoco[LE_N], animFocoQr[2];
+#define LG_BOTOES_MAX 4
+static float animFoco[LE_N], animFocoQr[LG_BOTOES_MAX];
 static int esperando;            // pedido de e-mail saiu, resposta ainda nao veio
 static int senhaVisivel;         // "Mostrar" na senha (campo e modal)
 
@@ -64,14 +66,50 @@ static const char *ALFA_SENHA =
 
 static void apagarTexto(char *p, size_t n) { volatile char *v = p; while (n--) *v++ = 0; }
 
-// Quantos botoes a tela do QR tem agora: "Tentar de novo" so existe no erro.
-static int qrTemRetry(void) {
-  SesEstado st = sessao_estado();
-  return st == SES_ERRO || st == SES_DESLOGADO;
+// MODO MOBILE (celular/tablet): botoes mais altos e alvos de toque >= 44 dp
+// (144 px de layout numa tela de 1080 no lado curto); em pe, o codigo curto
+// vai sem o QR (escanear a propria tela nao da) e com "Abrir nuvio.tv/link".
+static int lgMobile(void) {
+#ifdef NV_TOUCH_UI
+  return layout_modo_mobile();
+#else
+  return 0;
+#endif
 }
-static int qrN(void) { return nuvem_pronta() ? (qrTemRetry() ? 2 : 1) : 0; }
-// Indice do botao "e-mail" na tela do QR.
-static int qrEmail(void) { return qrTemRetry() ? 1 : 0; }
+static int lgRetrato(void) {
+#ifdef NV_TOUCH_UI
+  return layout_modo_mobile() && NV_TELA_H > NV_TELA_W;
+#else
+  return 0;
+#endif
+}
+static float lgPillH(void) { return lgMobile() ? 116.0f : LG_PILL_H; }
+// O navegador do aparelho (SDL_OpenURL -> Intent ACTION_VIEW no Android).
+static int lgPodeAbrir(void) {
+#if defined(NV_ANDROID) && defined(NV_TOUCH_UI)
+  return layout_modo_mobile();
+#else
+  return 0;
+#endif
+}
+
+// OS BOTOES da tela do QR/codigo, na ordem do foco: "Tentar de novo" so no
+// erro; com o codigo curto na tela, "Novo codigo" (e, no celular, "Abrir").
+enum { BT_TENTAR, BT_EMAIL, BT_NOVO, BT_ABRIR };
+static int botoesQr(int *v) {
+  SesEstado st = sessao_estado();
+  int n = 0;
+  if (!nuvem_pronta()) return 0;
+  if (st == SES_ERRO || st == SES_DESLOGADO) { v[n++] = BT_TENTAR; v[n++] = BT_EMAIL; return n; }
+  if (st == SES_AGUARDANDO && sessao_codigo_curto()[0]) {
+    if (lgPodeAbrir()) v[n++] = BT_ABRIR;
+    v[n++] = BT_EMAIL; v[n++] = BT_NOVO;
+    return n;
+  }
+  v[n++] = BT_EMAIL;
+  return n;
+}
+static int qrN(void) { int v[LG_BOTOES_MAX]; return botoesQr(v); }
 
 static void abrirEmail(void) {
   modo = LG_EMAIL; foco = email[0] ? LE_SENHA : LE_EMAIL; aviso[0] = 0;
@@ -215,17 +253,29 @@ void login_evento(const SDL_Event *e) {
     else if (ok) okEmail();
     return;
   }
-  if (k == SDLK_UP && focoQr > 0) focoQr--;
-  else if (k == SDLK_DOWN && focoQr + 1 < qrN()) focoQr++;
-  else if (ok && qrN()) {
-    if (focoQr >= qrN()) focoQr = qrN() - 1;
-    if (focoQr == qrEmail()) { abrirEmail(); return; }
-    // "Tentar de novo". OK so faz sentido quando ha o que refazer. Com o
-    // codigo na tela o unico botao e o do e-mail: reiniciar o fluxo trocaria o
-    // codigo que a pessoa acabou de digitar no celular.
-    if (sessao_estado() == SES_ERRO || sessao_estado() == SES_DESLOGADO)
-      sessao_login_comecar();
-  }
+  { int v[LG_BOTOES_MAX], n = botoesQr(v);
+    // Os botoes do codigo curto ficam lado a lado na TV: as quatro setas andam.
+    if ((k == SDLK_UP || k == SDLK_LEFT) && focoQr > 0) focoQr--;
+    else if ((k == SDLK_DOWN || k == SDLK_RIGHT) && focoQr + 1 < n) focoQr++;
+    else if (ok && n) {
+      if (focoQr >= n) focoQr = n - 1;
+      switch (v[focoQr]) {
+        case BT_EMAIL: abrirEmail(); return;
+        // "Novo codigo": so a pedido. Reiniciar sozinho trocaria o codigo que a
+        // pessoa acabou de digitar no celular.
+        case BT_NOVO: sessao_login_novo_codigo(); focoQr = 0; return;
+        case BT_ABRIR:
+#if defined(NV_ANDROID)
+          if (sessao_url_login()[0]) SDL_OpenURL(sessao_url_login());
+#endif
+          return;
+        default:
+          // "Tentar de novo". OK so faz sentido quando ha o que refazer.
+          if (sessao_estado() == SES_ERRO || sessao_estado() == SES_DESLOGADO)
+            sessao_login_comecar();
+          return;
+      }
+    } }
 }
 
 void login_atualizar(float dt, Uint32 agora) {
@@ -265,20 +315,26 @@ void login_atualizar(float dt, Uint32 agora) {
   for (i = 0; i < LE_N; i++)
     animFoco[i] = anim_mola(animFoco[i], modo == LG_EMAIL && foco == i && !teclado_aberto() ? 1.0f : 0.0f,
                             dt, NV_MOLA_FOCO);
-  for (i = 0; i < 2; i++)
+  for (i = 0; i < LG_BOTOES_MAX; i++)
     animFocoQr[i] = anim_mola(animFocoQr[i], modo == LG_QR && focoQr == i ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
 }
 
-// Pilula de botao: cheia e clara no foco, vidro discreto fora dele.
-static void pilula(float cx, float y, float w, const char *rot, float k, float alpha,
-                   PonteiroFn focar, int i) {
-  GfxRect pill = { cx - w * 0.5f, y, w, LG_PILL_H };
+// Pilula de botao: cheia e clara no foco, vidro discreto fora dele. No modo
+// Mobile o alvo do toque passa um pouco da pilula (>= 44 dp de altura).
+static void pilulaEm(GfxRect pill, const char *rot, float k, float alpha, PonteiroFn focar, int i) {
   TxtLinha t;
   int tom = k >= 0.5f ? 24 : 236;
   gfx_cor(pill, NV_RAIO_PILL, 1.0f, 1.0f, 1.0f, anim_mistura(0.12f, 0.92f, k) * alpha);
-  t = txt_linha_corta(TXT_BODY, rot, tom, tom, tom + 2 > 255 ? 255 : tom + 2, 255, w - 48.0f);
-  txt_desenhar_alpha(t, cx - t.w * 0.5f, y + (LG_PILL_H - t.h) * 0.5f, alpha);
-  if (focar) ponteiro_alvo(pill.x, pill.y, pill.w, pill.h, focar, NULL, i, 0);
+  t = txt_linha_corta(TXT_BODY, rot, tom, tom, tom + 2 > 255 ? 255 : tom + 2, 255, pill.w - 48.0f);
+  txt_desenhar_alpha(t, pill.x + (pill.w - t.w) * 0.5f, pill.y + (pill.h - t.h) * 0.5f, alpha);
+  if (focar) {
+    float extra = lgMobile() ? 14.0f : 0.0f;
+    ponteiro_alvo(pill.x, pill.y - extra, pill.w, pill.h + 2.0f * extra, focar, NULL, i, 0);
+  }
+}
+static void pilula(float cx, float y, float w, const char *rot, float k, float alpha,
+                   PonteiroFn focar, int i) {
+  pilulaEm((GfxRect){ cx - w * 0.5f, y, w, lgPillH() }, rot, k, alpha, focar, i);
 }
 
 static void linhaCentrada(TxtEstilo est, const char *s, int r, int g, int b,
@@ -350,15 +406,170 @@ static void desenharEmail(float y, Uint32 agora) {
   y += 42.0f + LG_CAMPO_H + 48.0f;
   pilula(NV_TELA_W * 0.5f, y, LG_EMAIL_PILL_W, st == SES_EMAIL ? "Entrando…" : "Entrar",
          animFoco[LE_ENTRAR], 1.0f, ptFocoEmail, LE_ENTRAR);
-  y += LG_PILL_H + 24.0f;
+  y += lgPillH() + (lgMobile() ? 30.0f : 24.0f);
   pilula(NV_TELA_W * 0.5f, y, LG_EMAIL_PILL_W, "Usar o código QR",
          animFoco[LE_QR], 1.0f, ptFocoEmail, LE_QR);
-  y += LG_PILL_H + 36.0f;
+  y += lgPillH() + 36.0f;
   if (aviso[0]) linhaCentrada(TXT_BODY, aviso, 236, 108, 108, y, 1.0f);
   else if (st != SES_EMAIL && falha[0]) {
     // Ja vem traduzida de sessao.c (formato com i18n): nao passa de novo.
     TxtLinha l = txt_linha_corta(TXT_BODY, falha, 236, 108, 108, 255, LG_BLOCO_W);
     txt_desenhar_alpha(l, (NV_TELA_W - l.w) * 0.5f, y, 1.0f);
+  }
+}
+
+// --- O CODIGO CURTO (sessao_codigo_curto, nuvio.tv/link) ---------------------
+// Mockup CodeLogin.dc.html: "1. Acesse nuvio.tv/link", "2. Digite este codigo"
+// com o codigo em ladrilhos grandes (ABC–123), a contagem ate ele vencer e os
+// botoes "Entrar com e-mail e senha" e "Novo codigo"; o QR a direita abre a
+// pagina com o codigo ja preenchido. Celular em pe: uma coluna, sem QR, com
+// "Abrir nuvio.tv/link" (o navegador do proprio aparelho) e botoes empilhados.
+
+// "https://nuvio.tv/link/" -> "nuvio.tv/link".
+static void hostDe(const char *url, char *dst, size_t n) {
+  const char *p = strstr(url, "://");
+  size_t k;
+  snprintf(dst, n, "%s", p ? p + 3 : url);
+  k = strlen(dst);
+  while (k && dst[k - 1] == '/') dst[--k] = 0;
+}
+
+// O numero do passo num circulo e o texto ao lado. Devolve a altura.
+static float passoLogin(float x, float y, const char *num, const char *txt, float maxW) {
+  GfxRect b = { x, y, 44.0f, 44.0f };
+  TxtLinha tn, tt;
+  i18n_pausar(1);
+  tn = txt_linha(TXT_CAPTION, num, 243, 242, 239, 255);
+  i18n_pausar(0);
+  tt = txt_linha_corta(TXT_BODY, txt, 236, 238, 244, 255, maxW - 62.0f);
+  gfx_cor(b, 0.5f, 1.0f, 1.0f, 1.0f, 0.12f);
+  txt_desenhar_alpha(tn, b.x + (b.w - tn.w) * 0.5f, b.y + (b.h - tn.h) * 0.5f, 1.0f);
+  txt_desenhar_alpha(tt, x + 62.0f, y + (44.0f - tt.h) * 0.5f, 1.0f);
+  return 44.0f;
+}
+
+// Os ladrilhos do codigo: metade, um traco, a outra metade ("ABC–123").
+// Cabem em `maxW` (diminuem se preciso). Devolve a ALTURA usada.
+static float ladrilhos(const char *cod, float x, float y, float maxW, float tw, float th, int centrar) {
+  int n = (int)strlen(cod), meio = n / 2;
+  float gap = 14.0f, traco = 64.0f, total;
+  char ch[2] = { 0, 0 };
+  if (n <= 0) return 0.0f;
+  if (n > 12) n = 12;
+  // O traco ocupa o lugar do espaco entre as duas metades.
+  total = (float)n * tw + (float)(n - 1) * gap + (meio > 0 && meio < n ? traco - gap : 0.0f);
+  if (total > maxW) {
+    float f = maxW / total;
+    tw *= f; th *= f; gap *= f; traco *= f; total = maxW;
+  }
+  if (centrar) x += (maxW - total) * 0.5f;
+  i18n_pausar(1);   // letras e digitos soltos, nunca chaves de traducao
+  for (int i = 0; i < n; i++) {
+    GfxRect r = { x, y, tw, th };
+    TxtLinha t;
+    gfx_cor(r, 14.0f / th, 1.0f, 1.0f, 1.0f, 0.09f);
+    gfx_vidro_aro(r, 14.0f / th, 1.5f, 1.0f, 1.0f, 1.0f, 0.16f);
+    ch[0] = cod[i];
+    t = txt_linha(th >= 110.0f ? TXT_TITULO1 : TXT_TITULO2, ch, 244, 247, 251, 255);
+    txt_desenhar_alpha(t, r.x + (r.w - t.w) * 0.5f, r.y + (r.h - t.h) * 0.5f, 1.0f);
+    x += tw;
+    if (i + 1 == meio && meio < n) {
+      TxtLinha d = txt_linha(TXT_TITULO2, "\xe2\x80\x93", 92, 107, 126, 255);
+      txt_desenhar_alpha(d, x + (traco - d.w) * 0.5f, y + (th - d.h) * 0.5f, 1.0f);
+      x += traco;
+    } else x += gap;
+  }
+  i18n_pausar(0);
+  return th;
+}
+
+static void rotuloBotao(int bt, const char *host, char *dst, size_t n) {
+  switch (bt) {
+    case BT_ABRIR: snprintf(dst, n, i18n("Abrir %s"), host); break;
+    case BT_NOVO:  snprintf(dst, n, "%s", i18n("Novo código")); break;
+    case BT_EMAIL: snprintf(dst, n, "%s", i18n("Entrar com e-mail e senha")); break;
+    default:       snprintf(dst, n, "%s", i18n("Tentar de novo")); break;
+  }
+}
+
+static void desenharCodigoCurto(float y) {
+  int retrato = lgRetrato(), temQr = !retrato, v[LG_BOTOES_MAX], n = botoesQr(v);
+  int rest = sessao_login_restante_seg();
+  float W = NV_TELA_W, colX, colW, qrX = 0.0f, yy = y + 6.0f, ph = lgPillH();
+  char host[160], linha[240];
+  TxtLinha t;
+  hostDe(sessao_url_curta(), host, sizeof host);
+  if (temQr) {
+    colW = W - 400.0f - LG_QR_LADO - 120.0f;
+    if (colW > 1000.0f) colW = 1000.0f;
+    if (colW < 640.0f) colW = 640.0f;
+    colX = (W - (colW + 120.0f + LG_QR_LADO + 32.0f)) * 0.5f;
+    qrX = colX + colW + 120.0f;
+  } else {
+    colX = 60.0f;
+    colW = W - 120.0f;
+  }
+
+  // 1. Acesse nuvio.tv/link
+  yy += passoLogin(colX, yy, "1", "No celular ou no computador, acesse", colW) + 8.0f;
+  i18n_pausar(1);
+  t = txt_linha_corta(TXT_TITULO2, host, 140, 200, 242, 255, colW - 62.0f);
+  i18n_pausar(0);
+  txt_desenhar_alpha(t, colX + 62.0f, yy, 1.0f);
+  yy += t.h + 30.0f;
+
+  // 2. Digite este codigo
+  yy += passoLogin(colX, yy, "2", "Digite este código", colW) + 22.0f;
+  { float th = retrato ? 150.0f : 124.0f, tw = retrato ? 120.0f : 100.0f;
+    float x = retrato ? colX : colX + 62.0f, mw = retrato ? colW : colW - 62.0f;
+    yy += ladrilhos(sessao_codigo_curto(), x, yy, mw, tw, th, retrato) + 26.0f; }
+
+  // Aguardando · vence em m:ss (o ponto ambar respira, como antes).
+  { float a = 0.5f + 0.5f * sinf(pulso * 3.14159f);
+    float x = retrato ? colX : colX + 62.0f;
+    GfxRect dot = { x, yy + 14.0f, 14.0f, 14.0f };
+    if (rest >= 0) snprintf(linha, sizeof linha, i18n("Aguardando a autorização · o código vence em %d:%02d"), rest / 60, rest % 60);
+    else snprintf(linha, sizeof linha, "%s", i18n("Aguardando a autorização…"));
+    gfx_cor(dot, 0.5f, 0.949f, 0.761f, 0.188f, 0.55f + 0.45f * a);
+    t = txt_linha_corta(TXT_CAPTION, linha, 169, 182, 198, 255, (retrato ? colW : colW - 62.0f) - 28.0f);
+    txt_desenhar_alpha(t, x + 28.0f, yy + (42.0f - t.h) * 0.5f, 1.0f);
+    yy += 42.0f + 30.0f; }
+
+  // Os botoes: lado a lado na TV, empilhados na largura toda no celular em pe.
+  { float x = retrato ? colX : colX + 62.0f;
+    for (int i = 0; i < n; i++) {
+      float w;
+      rotuloBotao(v[i], host, linha, sizeof linha);
+      if (retrato) {
+        pilulaEm((GfxRect){ colX, yy, colW, ph }, linha, animFocoQr[i], animBotao, ptFocoQr, i);
+        yy += ph + 30.0f;
+        continue;
+      }
+      w = (float)txt_largura(TXT_BODY, linha) + 96.0f;
+      if (w < 260.0f) w = 260.0f;
+      if (x + w > colX + colW) w = colX + colW - x;
+      pilulaEm((GfxRect){ x, yy, w, ph }, linha, animFocoQr[i], animBotao, ptFocoQr, i);
+      x += w + 20.0f;
+    } }
+
+  // O QR: verification_uri_complete (a pagina ja com o codigo).
+  if (temQr) {
+    const char *url = sessao_url_login();
+    float qy = y + 6.0f, cx = qrX + (LG_QR_LADO + 32.0f) * 0.5f;
+    t = txt_linha_corta(TXT_CAPTION, "Ou escaneie com o celular", 169, 182, 198, 255, LG_QR_LADO + 32.0f);
+    txt_desenhar_alpha(t, cx - t.w * 0.5f, qy, 1.0f);
+    qy += t.h + 22.0f;
+    gerarTexQr(url);
+    if (texQr) {
+      GfxRect moldura = { qrX, qy, LG_QR_LADO + 32.0f, LG_QR_LADO + 32.0f };
+      GfxRect r = { qrX + 16.0f, qy + 16.0f, LG_QR_LADO, LG_QR_LADO };
+      gfx_cor(moldura, 0.06f, 1.0f, 1.0f, 1.0f, 1.0f);
+      gfx_tex_aspect_atual = 0.0f;
+      gfx_rect(r, texQr, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, 1.0f);
+    }
+    qy += LG_QR_LADO + 32.0f + 18.0f;
+    txt_bloco_corta(TXT_CAPTION, "O QR abre a página com o código já preenchido.", 169, 182, 198,
+                    qrX, qy, LG_QR_LADO + 32.0f, 34.0f, 1.0f, 2);
   }
 }
 
@@ -406,6 +617,7 @@ void login_desenhar(Uint32 agora) {
 
     case SES_AGUARDANDO: {
       const char *url = sessao_url_login();
+      if (sessao_codigo_curto()[0]) { desenharCodigoCurto(y); break; }
       linhaCentrada(TXT_BODY, "Aponte a câmera do celular para o código:",
                     176, 178, 186, y, 1.0f);
       y += 62.0f;
@@ -462,7 +674,7 @@ void login_desenhar(Uint32 agora) {
       y += 96.0f;
       pilula(NV_TELA_W * 0.5f, y, LG_EMAIL_PILL_W, "Tentar de novo",
              animFocoQr[0], animBotao, ptFocoQr, 0);
-      pilula(NV_TELA_W * 0.5f, y + LG_PILL_H + 24.0f, LG_EMAIL_PILL_W, "Entrar com e-mail e senha",
+      pilula(NV_TELA_W * 0.5f, y + lgPillH() + (lgMobile() ? 30.0f : 24.0f), LG_EMAIL_PILL_W, "Entrar com e-mail e senha",
              animFocoQr[1], animBotao, ptFocoQr, 1);
       break;
     }

@@ -42,6 +42,7 @@ const char *i18n(const char *s) { return s; }
 static int modo;   /* 0 sem resposta (transporte) ; 1 resposta 200 com token torto */
 int nuvem_pronta(void) { return 1; }
 const char *nuvem_base_login(void) { return "https://login.exemplo/tv"; }
+const char *nuvem_base_link(void) { return "https://login.exemplo/link"; }
 int nuvem_erro_ausente(const char *c) { (void)c; return 0; }
 void nuvem_falhou(void) {}
 void nuvem_ok(void) {}

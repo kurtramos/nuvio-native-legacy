@@ -38,6 +38,10 @@ valor() {
 URL=$(valor NUVIO_SUPABASE_URL)
 KEY=$(valor NUVIO_SUPABASE_ANON_KEY)
 TVB=$(valor TV_LOGIN_WEB_BASE_URL)
+# Login por codigo curto (start_device_login_session): a pagina onde a pessoa
+# digita o codigo de 6 letras. Opcional; vazio = https://nuvio.tv/link.
+DLB=$(valor DEVICE_LOGIN_WEB_BASE_URL)
+[ -n "$DLB" ] || DLB="https://nuvio.tv/link"
 TRK=$(valor TRAKT_CLIENT_ID)
 TRS=$(valor TRAKT_CLIENT_SECRET)
 SMK=$(valor SIMKL_CLIENT_ID)
@@ -116,6 +120,7 @@ if [ "$1" = "--env-file" ]; then
     printf 'NV_SUPABASE_URL=%s\n' "$URL"
     printf 'NV_SUPABASE_ANON_KEY=%s\n' "$KEY"
     printf 'NV_TV_LOGIN_BASE=%s\n' "$TVB"
+    printf 'NV_DEVICE_LOGIN_BASE=%s\n' "$DLB"
     printf 'NV_TRAKT_CLIENT_ID=%s\n' "$TRK"
     printf 'NV_TRAKT_CLIENT_SECRET=%s\n' "$TRS"
     printf 'NV_SIMKL_CLIENT_ID=%s\n' "$SMK"
@@ -132,5 +137,5 @@ if [ "$1" = "--env-file" ]; then
   exit 0
 fi
 
-printf -- '-DNV_SUPABASE_URL=\\"%s\\" -DNV_SUPABASE_ANON_KEY=\\"%s\\" -DNV_TV_LOGIN_BASE=\\"%s\\" -DNV_TRAKT_CLIENT_ID=\\"%s\\" -DNV_TRAKT_CLIENT_SECRET=\\"%s\\" -DNV_SIMKL_CLIENT_ID=\\"%s\\" -DNV_SIMKL_APP=\\"%s\\" -DNV_TMDB_API_KEY=\\"%s\\" -DNV_SEEKR_API_KEY=\\"%s\\" -DNV_REC_URL=\\"%s\\" -DNV_DISCORD_CLIENT_ID=\\"%s\\" -DNV_VERSAO=\\"%s\\"' \
-  "$URL" "$KEY" "$TVB" "$TRK" "$TRS" "$SMK" "$SMA" "$TMD" "$SKR" "$REC" "$DSC" "$VER"
+printf -- '-DNV_SUPABASE_URL=\\"%s\\" -DNV_SUPABASE_ANON_KEY=\\"%s\\" -DNV_TV_LOGIN_BASE=\\"%s\\" -DNV_DEVICE_LOGIN_BASE=\\"%s\\" -DNV_TRAKT_CLIENT_ID=\\"%s\\" -DNV_TRAKT_CLIENT_SECRET=\\"%s\\" -DNV_SIMKL_CLIENT_ID=\\"%s\\" -DNV_SIMKL_APP=\\"%s\\" -DNV_TMDB_API_KEY=\\"%s\\" -DNV_SEEKR_API_KEY=\\"%s\\" -DNV_REC_URL=\\"%s\\" -DNV_DISCORD_CLIENT_ID=\\"%s\\" -DNV_VERSAO=\\"%s\\"' \
+  "$URL" "$KEY" "$TVB" "$DLB" "$TRK" "$TRS" "$SMK" "$SMA" "$TMD" "$SKR" "$REC" "$DSC" "$VER"
