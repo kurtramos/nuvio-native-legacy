@@ -20,6 +20,7 @@ import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeStreamLinkHandlerFactory
@@ -93,7 +94,8 @@ object LegacyTube {
     // "resolver" / "resolverMusica" (arg = "id|altura maxima"), "feed" (arg =
     // URLs de canal, uma por linha), "canal" (arg = URL do canal), "kiosk" (arg =
     // id do kiosk: live, trending_music, trending_gaming,
-    // trending_podcasts_episodes, trending_movies_and_shows).
+    // trending_podcasts_episodes, trending_movies_and_shows), "radioMusica"
+    // (arg = id do video: a mistura que continua a partir dele, LegacyMusic).
     fun chamar(ctx: Context, acao: String, arg: String): String = try {
         iniciar()
         when (acao) {
@@ -106,6 +108,7 @@ object LegacyTube {
             "feed" -> feed(arg)
             "canal" -> canal(arg)
             "kiosk" -> kiosk(arg)
+            "radioMusica" -> radioMusica(arg)
             else -> erro("acao desconhecida")
         }
     } catch (t: Throwable) {
@@ -146,6 +149,25 @@ object LegacyTube {
         val ex = ServiceList.YouTube.kioskList.getExtractorById(id, null)
         ex.fetchPage()
         return itens(ex.initialPage.items.filter { it !is StreamInfoItem || !it.url.contains("/shorts/") })
+    }
+
+    // RADIO DA LEGACYMUSIC (src/lmusica.c): a mistura automatica do YouTube Music
+    // a partir de uma musica (playlist RDAMVM<id>); sem ela, a mistura comum
+    // (RD<id>) e, por ultimo, os relacionados do proprio video.
+    private fun radioMusica(arg: String): String {
+        val id = arg.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(16)
+        if (id.isEmpty()) return erro("sem id")
+        for (lista in listOf("RDAMVM$id", "RD$id")) {
+            try {
+                val info = PlaylistInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id&list=$lista")
+                val l = info.relatedItems
+                if (l.size > 1) return itens(l)
+            } catch (t: Throwable) {
+                Log.i(TAG, "[legacymusic] radio $lista: ${t.javaClass.simpleName}")
+            }
+        }
+        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+        return itens(info.relatedItems)
     }
 
     private fun idDe(url: String): String = try {

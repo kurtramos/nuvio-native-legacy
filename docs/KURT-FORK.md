@@ -36,6 +36,7 @@ Branches in our repo:
 | Games screen | `feat/sports-hub` | Sidebar "Games": finds game streams in the add-ons' own catalogs (not ESPN, which returns 403 here). |
 | LegacyTube / LegacyMusic | `feat/legacytube`, `feat/legacytube-plus`, `feat/legacytube-ui` | Android only (NewPipeExtractor 0.27.1). SponsorBlock, library, subscriptions, resume, shelves. `yt:` ids never reach account progress, Trakt or Discord. |
 | LegaSync | `feat/legasync`, `feat/legasync-extras`, `feat/legasync-drive`, `fix/box-findings` | Syncs what Nuvio keeps per TV, through the Nuvio account and optionally Google Drive (folder "Nuvio LegaSync"). On by default. See below. |
+| LegacyMusic premium UI | `feat/batch3-legacymusic-ui` | Own screen (`src/lmusicaui.c`) and player (`src/lmusica.c`): audio plays straight through the video backend, so a mini player stays at the bottom while browsing, plus a Now playing screen with queue, shuffle, repeat and radio (`radioMusica` in `LegacyTube.kt`). Tabs Home / Trending / Moods / Library. Music stops when leaving the screen. No lyrics (NewPipe has none). |
 | Beta updates | `feat/beta-updates` | In-app update from our GitHub releases. |
 | Simkl / Trakt / Discord sign-in | `fix/trakt-sem-segredo`, `fix/box-findings` | Simkl uses the OAuth2 device flow (`/oauth2/device`). Discord needs Public Client ON in its portal. |
 | Pause screensaver choice | `fix/box-findings` | Settings: "Descanso com o vídeo pausado", big or small clock. |

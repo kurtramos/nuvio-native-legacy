@@ -32,6 +32,8 @@
 #include "jogosui.h"
 #include "legacytube.h"
 #include "legacytubeui.h"
+#include "lmusica.h"     // LegacyMusic: o tocador proprio e a tela (modo LT_MUSICA)
+#include "lmusicaui.h"
 #include "legasync.h"
 #include "login.h"
 #include "sessao.h"
@@ -1141,7 +1143,7 @@ static void trocarTela(Tela nova) {
     case TELA_DIAGNOSTICO: diagnostico_iniciar(); break;
     case TELA_LIVETV_DIAG: livetvdiag_iniciar(); break;
     case TELA_JOGOS:      jogosui_abrir();      break;
-    case TELA_LEGACYTUBE: legacytubeui_abrir(ltModo); break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmusicaui_abrir(); else legacytubeui_abrir(ltModo); break;
     default: break;
   }
 }
@@ -4788,7 +4790,7 @@ static int relogioPedidoPagina(void) {
     case TELA_ADDONS: return addonsui_pediu_relogio();
     case TELA_PLUGINS: return pluginsui_pediu_relogio();
     case TELA_JOGOS: return jogosui_pediu_relogio();
-    case TELA_LEGACYTUBE: return legacytubeui_pediu_relogio();
+    case TELA_LEGACYTUBE: return ltModo == LT_MUSICA ? lmusicaui_pediu_relogio() : legacytubeui_pediu_relogio();
     case TELA_AJUSTES: return ajustes_pediu_relogio();
     case TELA_HOME: return home_pediu_relogio();
     default: return 0;
@@ -5244,7 +5246,7 @@ void app_evento(const SDL_Event *e) {
     case TELA_ADDONS:     addonsui_evento(e);   break;
     case TELA_PLUGINS:    pluginsui_evento(e);  break;
     case TELA_JOGOS:      jogosui_evento(e);    break;
-    case TELA_LEGACYTUBE: legacytubeui_evento(e); break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmusicaui_evento(e); else legacytubeui_evento(e); break;
     case TELA_AJUSTES:    ajustes_evento(e);    break;
     case TELA_DIAGNOSTICO: diagnostico_evento(e); break;
     case TELA_LIVETV_DIAG: livetvdiag_evento(e); break;
@@ -6217,7 +6219,7 @@ void app_atualizar(float dt, Uint32 agora) {
               || (tela == TELA_BIBLIOTECA && biblioteca_quer_sair())
               || (tela == TELA_AGENDA     && agendaui_quer_sair())
               || (tela == TELA_JOGOS      && jogosui_quer_sair())
-              || (tela == TELA_LEGACYTUBE && legacytubeui_quer_sair())
+              || (tela == TELA_LEGACYTUBE && (ltModo == LT_MUSICA ? lmusicaui_quer_sair() : legacytubeui_quer_sair()))
               || (tela == TELA_PERFIL      && perfil_quer_sair())
               || (tela == TELA_SOCIAL      && amigoperfil_quer_sair())
               || (tela == TELA_AJUSTES    && ajustes_quer_sair())
@@ -6284,7 +6286,8 @@ void app_atualizar(float dt, Uint32 agora) {
       case MENU_JOGOS:      trocarTela(TELA_JOGOS);      break;
       case MENU_LEGACYTUBE: case MENU_LEGACYMUSIC:
         ltModo = menu_destino() == MENU_LEGACYMUSIC ? LT_MUSICA : LT_VIDEOS;
-        if (tela == TELA_LEGACYTUBE) legacytubeui_abrir(ltModo); else trocarTela(TELA_LEGACYTUBE);
+        if (tela != TELA_LEGACYTUBE) trocarTela(TELA_LEGACYTUBE);
+        else if (ltModo == LT_MUSICA) lmusicaui_abrir(); else legacytubeui_abrir(ltModo);
         break;
       // DIRETO PARA A TELA, e nao mais para o painel lateral. O item do menu
       // se chama "Perfil e Stats" e abria um resumo de tres botoes por cima da
@@ -7573,6 +7576,7 @@ void app_atualizar(float dt, Uint32 agora) {
       abrirTitulo(&it, 0, 1);
     } }
   legacytube_passo(tela == TELA_LEGACYTUBE);   // abre o video resolvido e pula os trechos do SponsorBlock
+  lmus_passo(tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA);   // LegacyMusic: fila, fim da faixa; fora da tela o som para
   legasync_passo();     // LegaSync: a Live TV mudou nesta TV? sobe no proximo ciclo
   switch (tela) {
     case TELA_EXPLORAR:   explorar_atualizar(dt, agora);   break;
@@ -7584,7 +7588,7 @@ void app_atualizar(float dt, Uint32 agora) {
     case TELA_DIAGNOSTICO: diagnostico_atualizar(dt, agora); break;
     case TELA_LIVETV_DIAG: livetvdiag_atualizar(dt, agora); break;
     case TELA_JOGOS:      jogosui_atualizar(dt, agora);    break;
-    case TELA_LEGACYTUBE: legacytubeui_atualizar(dt, agora); break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmusicaui_atualizar(dt, agora); else legacytubeui_atualizar(dt, agora); break;
     default:              home_painel_aberto(spainel_aberto());
                           NV_PASSO("app: home_atualizar");
                           home_atualizar(dt, agora);       break;
@@ -7698,7 +7702,7 @@ static void desenharAtrasDoPainel(void *ctx) {
       case TELA_DIAGNOSTICO: diagnostico_desenhar(agora); break;
       case TELA_LIVETV_DIAG: livetvdiag_desenhar(agora); break;
       case TELA_JOGOS:      jogosui_desenhar(agora);    break;
-      case TELA_LEGACYTUBE: legacytubeui_desenhar(agora); break;
+      case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmusicaui_desenhar(agora); else legacytubeui_desenhar(agora); break;
       default:              home_desenhar(agora);       break;
     }
   }

@@ -1,0 +1,69 @@
+// O TOCADOR DA LEGACYMUSIC: fila, aleatorio, repetir e radio, com o audio
+// M4A tocando direto no backend de video (video_tocar), SEM a tela do player.
+// E isso que deixa a musica seguir enquanto a pessoa navega pela LegacyMusic
+// (a mini barra embaixo e a tela Tocando agora, lmusicaui.c).
+//
+// A extracao e a mesma do LegacyTube (LegacyTube.kt, NewPipeExtractor): o
+// "resolverMusica" devolve a URL do audio e o "radioMusica" a mistura do
+// YouTube Music a partir de uma musica. So no Android; nos outros alvos nada
+// toca e a tela explica (legacytube_disponivel).
+//
+// PRIVACIDADE: nada daqui passa pelo player nem pelo catalogo, entao o id do
+// YouTube nunca chega ao progresso da conta Nuvio, ao Trakt nem ao Discord. O
+// historico e as Salvas sao os da biblioteca do LegacyTube (ltbib.h), por
+// perfil, modo LT_MUSICA.
+//
+// Fio da tela: tudo, menos a rede (resolver, radio e listas tem fio proprio).
+#ifndef NV_LMUSICA_H
+#define NV_LMUSICA_H
+#include "legacytube.h"
+
+#define LM_FILA_MAX 50
+
+enum { LM_REP_NAO = 0, LM_REP_TUDO = 1, LM_REP_UMA = 2 };
+enum { LM_PARADO = 0, LM_RESOLVENDO = 1, LM_TOCANDO = 2, LM_PAUSADO = 3 };
+
+// --- listas proprias (fio proprio, estado LT_PARADO/CARREGANDO/PRONTO/ERRO) ---
+// LM_L_PICKS: o radio da ultima musica tocada (Selecao rapida).
+// LM_L_HUMOR: a busca do humor escolhido.
+enum { LM_L_PICKS = 0, LM_L_HUMOR = 1, LM_LISTAS = 2 };
+// `acao` do LegacyTube.kt ("radioMusica", "buscarMusica"); `arg` vai junto.
+// O mesmo pedido de novo, ainda valido, nao sai outra vez.
+void lmus_lista_pedir(int lista, const char *acao, const char *arg);
+int  lmus_lista_estado(int lista);
+int  lmus_lista_itens(int lista, LtItem *out, int max);
+const char *lmus_lista_arg(int lista);   // o arg do ultimo pedido ("" nenhum)
+
+// --- reproducao -------------------------------------------------------------
+// A fila passa a ser `v` (ate LM_FILA_MAX) e toca o item `k`.
+void lmus_tocar_lista(const LtItem *v, int n, int k);
+// Poe `it` logo depois da atual (ou toca, com a fila vazia).
+void lmus_tocar_a_seguir(const LtItem *it);
+// RADIO: toca `semente` agora e, quando a mistura chegar, a fila vira ela.
+void lmus_radio(const LtItem *semente);
+int  lmus_radio_carregando(void);
+void lmus_alternar_pausa(void);
+void lmus_proxima(void);
+void lmus_anterior(void);   // depois de 3 s volta ao comeco da mesma
+void lmus_ir(int k);        // k-esima da lista "A seguir" (0 = a proxima)
+void lmus_buscar(double seg);
+void lmus_aleatorio_alternar(void);
+void lmus_repetir_ciclar(void);
+void lmus_parar(void);      // para o som e esquece a fila
+
+int  lmus_estado(void);
+int  lmus_tem(void);                     // ha musica atual (tocando, pausada, abrindo)
+int  lmus_atual(LtItem *out);            // 0 sem atual
+int  lmus_abrindo_id(const char *id);    // 1 se `id` e a atual ainda resolvendo
+double lmus_pos(void);
+double lmus_dur(void);
+int  lmus_aleatorio(void);
+int  lmus_repeticao(void);
+// "A seguir", na ordem em que vai tocar (com aleatorio, a ordem sorteada).
+int  lmus_a_seguir(LtItem *out, int max);
+
+// Fio da tela, todo quadro. `naTela` = a LegacyMusic esta aberta: fora dela a
+// musica para (a pagina do titulo e a home tocam trailer no mesmo backend).
+void lmus_passo(int naTela);
+
+#endif
