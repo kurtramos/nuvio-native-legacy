@@ -30,6 +30,7 @@ static struct {
   LtItem itens[LT_MAX_ITENS];
   int n, estado, geracao;
   char erro[200];
+  char paisReserva[4];     // parada de outro pais (LegacyTube.kt "reserva": 1): "US"
 } slots[LT_SLOTS];
 static char erroTocar[200];
 // O video que acabou no fim (reproducao automatica do "A seguir").
@@ -102,18 +103,28 @@ static char *chamarKotlin(const char *acao, const char *arg) { (void)acao; (void
 // --- listas (busca, inicio, inscricoes, canal) -------------------------------
 typedef struct { int slot, ger; char acao[24]; char *arg; } Pedido;
 
+static void textoJson(const char *json, const char *chave, char *dst, size_t n);
+
 static void *fioLista(void *a) {
   Pedido *p = a;
-  char *json = chamarKotlin(p->acao, p->arg), e[200] = "";
+  char *json = chamarKotlin(p->acao, p->arg), e[200] = "", pais[4] = "";
   LtItem *lido = calloc(LT_MAX_ITENS, sizeof *lido);
   int n = lido ? legacytube_ler_itens(json, lido, LT_MAX_ITENS, e, sizeof e) : -1;
+  // PARADA DE OUTRO PAIS (LegacyTube.kt, kiosk): o Charts nao tem parada do
+  // pais pedido e a fileira veio de um vizinho ou dos EUA; a tela mostra de onde.
+  if (n > 0 && json && strstr(json, "\"reserva\":1")) {
+    textoJson(json, "pais_usado", pais, sizeof pais);
+    if (strlen(pais) != 2) pais[0] = 0;
+  }
   pthread_mutex_lock(&trava);
   if (p->ger == slots[p->slot].geracao) {
+    snprintf(slots[p->slot].paisReserva, sizeof slots[0].paisReserva, "%s", n > 0 ? pais : "");
     if (n >= 0) { memcpy(slots[p->slot].itens, lido, sizeof *lido * (size_t)n); slots[p->slot].n = n; slots[p->slot].estado = LT_PRONTO; }
     else { slots[p->slot].estado = LT_ERRO; snprintf(slots[p->slot].erro, sizeof slots[0].erro, "%s", e[0] ? e : "sem resposta"); }
   }
   pthread_mutex_unlock(&trava);
-  printf("[legacytube] %s: %d item(ns)%s%s\n", p->acao, n, n < 0 ? " erro=" : "", n < 0 ? e : "");
+  printf("[legacytube] %s: %d item(ns)%s%s%s%s\n", p->acao, n, n < 0 ? " erro=" : "", n < 0 ? e : "",
+         pais[0] ? " parada de " : "", pais);
   fflush(stdout);
   free(lido); free(json); free(p->arg); free(p);
   return NULL;
@@ -125,7 +136,7 @@ static void pedir(int slot, const char *acao, const char *arg) {
   int ger;
   pthread_mutex_lock(&trava);
   ger = ++slots[slot].geracao;
-  slots[slot].estado = LT_CARREGANDO; slots[slot].n = 0; slots[slot].erro[0] = 0;
+  slots[slot].estado = LT_CARREGANDO; slots[slot].n = 0; slots[slot].erro[0] = 0; slots[slot].paisReserva[0] = 0;
   pthread_mutex_unlock(&trava);
   if (!legacytube_disponivel()) {
     pthread_mutex_lock(&trava); slots[slot].estado = LT_ERRO; snprintf(slots[slot].erro, sizeof slots[0].erro, "android"); pthread_mutex_unlock(&trava);
@@ -164,6 +175,7 @@ static char paisVisto[2][4] = { "?", "?" };
 static void esvaziar(int slot) {
   pthread_mutex_lock(&trava);
   slots[slot].geracao++; slots[slot].estado = LT_PARADO; slots[slot].n = 0; slots[slot].erro[0] = 0;
+  slots[slot].paisReserva[0] = 0;
   pthread_mutex_unlock(&trava);
 }
 static void conferirPais(void) {
@@ -235,6 +247,16 @@ int legacytube_itens_slot(int slot, LtItem *out, int max) {
   pthread_mutex_unlock(&trava);
   return n;
 }
+int legacytube_pais_reserva_slot(int slot, char *dst, size_t n) {
+  int tem;
+  if (n) dst[0] = 0;
+  if (slot < 0 || slot >= LT_SLOTS || !n) return 0;
+  pthread_mutex_lock(&trava);
+  tem = slots[slot].n > 0 && slots[slot].paisReserva[0];
+  if (tem) snprintf(dst, n, "%s", slots[slot].paisReserva);
+  pthread_mutex_unlock(&trava);
+  return tem;
+}
 const char *legacytube_erro_slot(int slot) { return slot >= 0 && slot < LT_SLOTS ? slots[slot].erro : ""; }
 int legacytube_estado(void) { return legacytube_estado_slot(LT_SLOT_INICIO); }
 int legacytube_itens(LtItem *out, int max) { return legacytube_itens_slot(LT_SLOT_INICIO, out, max); }
@@ -242,8 +264,6 @@ const char *legacytube_erro(void) { return legacytube_erro_slot(LT_SLOT_INICIO);
 
 // --- tocar ------------------------------------------------------------------
 typedef struct { int modo, doInicio, qualidade, legendas; LtItem it; } Tocar;
-
-static void textoJson(const char *json, const char *chave, char *dst, size_t n);
 
 static void *fioTocar(void *a) {
   Tocar *t = a;
