@@ -2923,22 +2923,80 @@ int guia_variantes(const char *id, GuiaVariante *out, int max) {
   return n;
 }
 
+// A LISTA PARA O DIAGNOSTICO: os canais publicados agora (do cache ou da
+// rede) e se a carga ainda corre. O diagnostico aberto antes de o guia carregar
+// (registro da TCL: "0 canal(is)" 26 s antes da grade publicada) espera aqui.
+int guia_lista_canais(int *carregando) {
+  if (carregando) *carregando = fioVivo || recarregarPend || estado == G_BAIXANDO ||
+                                atomic_load_explicit(&pendPronto, memory_order_acquire);
+  return nCanais;
+}
+
+// Ha de onde vir canal? Conta de Live TV ligada, lista M3U por URL ou addon com
+// catalogo de canais (respeitando "Fontes dos canais"). Sem nenhuma, esperar a
+// lista nao adianta. Chamar depois de guia_carregar (que descobre as fileiras).
+int guia_tem_fontes(void) {
+  static IptvConta contas[IPTV_MAX_CONTAS];
+  static LtvUrl us[LTV_URLS_MAX];
+  static AddCatCanal cat[ADD_CANAL_MAX];
+  int i, n, modo = ajustes_livetv_fontes();
+  if (nCanais > 0) return 1;
+  if (modo != LTV_FONTES_SO_ADDONS) {
+    n = iptv_contas(contas, IPTV_MAX_CONTAS);
+    for (i = 0; i < n; i++) if (contas[i].ativa) return 1;
+    n = ltv_urls_copiar(us, LTV_URLS_MAX);
+    for (i = 0; i < n; i++) if (us[i].tipo == LTV_URL_M3U) return 1;
+  }
+  if (modo != LTV_FONTES_SO_IPTV) {
+    if (nFontes > 0) return 1;
+    for (i = 0; i < addons_n(); i++)
+      if (addons_ativo(i) && addons_catalogos_canal(i, cat, ADD_CANAL_MAX) > 0) return 1;
+  }
+  return 0;
+}
+
+// A fonte da conta de Live TV selecionada (livetv-contas "selected") com canal
+// publicado; -1 sem conta, conta desligada ou lista dela ainda vazia.
+static int fonteDaContaSelecionada(void) {
+  IptvConta c;
+  char ch[LTV_CHAVE];
+  int i, f = -1;
+  if (!iptv_conta_selecionada(&c) || !c.ativa) return -1;
+  contaChave(&c, ch, sizeof ch);
+  for (i = 0; i < nLtvF; i++) if (!strcmp(ltvF[i].chave, ch)) { f = i; break; }
+  if (f < 0) return -1;
+  for (i = 0; i < nCanais; i++) if (canais[i].fonte == f) return f;
+  return -1;
+}
+int guia_conta_selecionada_pronta(void) { return fonteDaContaSelecionada() >= 0; }
+
 // OS CANAIS DO TESTE do diagnostico da Live TV (M8). Nos logs 2.0.x, 20 de 40
 // recomendacoes nao mediram nada: a fileira em foco estava vazia ou era curta.
 // Agora: a fileira em foco a partir do canal focado e, se ela tiver menos que
 // `max`, o resto vem da MESMA FONTE do canal focado, um de cada grupo (grupos
 // diferentes costumam ser servidores diferentes). Sem foco valido, a primeira
 // fonte com canal.
-int guia_canais_para_teste(GuiaVariante *out, char bases[][600], int max, char *grupo, size_t ng) {
+// SEM O GUIA (`doFoco` 0, aberto por Ajustes): a fileira em foco e a de uma
+// visita antiga ou nenhuma. Os canais vem da conta selecionada em Ajustes ›
+// TV ao vivo (ou, sem ela, da primeira fonte com canal), um de cada grupo.
+int guia_canais_para_teste(GuiaVariante *out, char bases[][600], int max, int doFoco, char *grupo, size_t ng) {
   int l = focoLin, c0 = focoCol, n = 0, k, total, f = -1, g;
   GCanal *foco;
+  if (!doFoco) {
+    f = fonteDaContaSelecionada();
+    if (f < 0 && nCanais) f = canais[0].fonte;
+    if (grupo && ng) snprintf(grupo, ng, "%s", f >= 0 && f < nLtvF ? ltvF[f].nome : "");
+    if (f < 0) return 0;
+  }
   if (l < 0 || l >= nLinhas()) l = 0;
-  total = linhaN(l);
+  total = doFoco ? linhaN(l) : 0;
   if (c0 < 0 || c0 >= total) c0 = 0;
-  foco = linhaItem(l, c0);
-  if (foco) f = foco->fonte;
-  else if (nCanais) f = canais[0].fonte;
-  if (grupo && ng) snprintf(grupo, ng, "%s", nLinhas() ? linhaNome(l) : "");
+  if (doFoco) {
+    foco = linhaItem(l, c0);
+    if (foco) f = foco->fonte;
+    else if (nCanais) f = canais[0].fonte;
+    if (grupo && ng) snprintf(grupo, ng, "%s", nLinhas() ? linhaNome(l) : "");
+  }
   #define POE(g_) do { GCanal *g2 = (g_); int j_, ja_ = 0;                          \
       for (j_ = 0; j_ < n; j_++) if (!strcmp(out[j_].id, g2->id)) ja_ = 1;          \
       if (!ja_) { snprintf(out[n].id, sizeof out[n].id, "%s", g2->id);              \
@@ -2955,8 +3013,12 @@ int guia_canais_para_teste(GuiaVariante *out, char bases[][600], int max, char *
     GCanal *g1 = linhaItem(l, (c0 + k) % total);
     if (g1) POE(g1);
   }
+  // Fonte com menos grupos que `max` (lista M3U de um grupo so): completa com
+  // os canais seguintes dela, na ordem da lista.
+  for (k = 0; !doFoco && k < nCanais && n < max; k++)
+    if (canais[k].fonte == f) POE(&canais[k]);
   #undef POE
-  if (grupo && ng && f >= 0 && f < nLtvF && n > total)
+  if (doFoco && grupo && ng && f >= 0 && f < nLtvF && n > total)
     snprintf(grupo, ng, "%s", ltvF[f].nome);
   return n;
 }

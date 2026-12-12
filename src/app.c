@@ -6183,6 +6183,7 @@ void app_atualizar(float dt, Uint32 agora) {
   }
   if (tela == TELA_GUIA && guia_pediu_livetv_diag()) {
     ltdDoGuia = 1;
+    livetvdiag_do_guia();
     trocarTela(TELA_LIVETV_DIAG);
   }
   if (tela == TELA_LIVETV_DIAG && livetvdiag_quer_sair()) {

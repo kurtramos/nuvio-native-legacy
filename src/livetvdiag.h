@@ -8,6 +8,9 @@
 #define NV_LIVETVDIAG_H
 #include <SDL2/SDL.h>
 
+// Aberto pelo VERDE no guia: chamar ANTES de livetvdiag_iniciar, que testa a
+// fileira em foco. Sem isso (Ajustes, barra lateral), a conta selecionada.
+void livetvdiag_do_guia(void);
 void livetvdiag_iniciar(void);
 void livetvdiag_evento(const SDL_Event *e);
 void livetvdiag_atualizar(float dt, Uint32 agora);
