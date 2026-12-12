@@ -415,7 +415,90 @@ static void fltGravar(void) {
   free(buf);
 }
 
+// --- INDICES DO STAGING ----------------------------------------------------------
+// MEDIDO no banco de testes do guia (12/12, 84 mil metas de 9 addons como na
+// TCL): a carga gastava quase todo o tempo em buscas LINEARES por canal —
+// sCanalPorId varria todos os canais ja aceitos para cada meta de cada pagina
+// (O(n^2) com strcmp de ids de prefixo comum), sCatDe/sGrupoInfo varriam os
+// grupos e sCotaCompleta refazia a contagem inteira a cada canal. Os tres
+// indices abaixo sao tabelas de hash com sondagem linear sobre os vetores do
+// staging; guardam a posicao+1 e conferem o conteudo atual, entao uma entrada
+// velha (o canal trocado pelo "Preferir 4K") so erra a comparacao. Qualquer
+// reorganizacao do staging (zerar, compactar, selecionar) os solta inteiros.
+typedef struct { int *t; unsigned cap, usados; int n; } GIdx;   // n = itens ja indexados
+static GIdx idxCanal, idxCat, idxGi[G_MAX_LTV];
+static unsigned sGeracao;          // muda a cada reorganizacao: zera a cota incremental
+static const char *sSelV[G_MAX_LTV][256];
+static short sSelN[G_MAX_LTV];
+static unsigned char sSelOk[G_MAX_LTV];
+static unsigned hTexto(unsigned h, const char *s) {
+  for (; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u;
+  return h;
+}
+static unsigned hFonte(int f, const char *s) { return hTexto((2166136261u ^ (unsigned)f) * 16777619u, s); }
+static void idxSoltar(GIdx *x) { free(x->t); memset(x, 0, sizeof *x); }
+static void stagingIndicesSoltar(void) {
+  idxSoltar(&idxCanal); idxSoltar(&idxCat);
+  for (int i = 0; i < G_MAX_LTV; i++) idxSoltar(&idxGi[i]);
+  sGeracao++;
+}
+// Garante espaco para `total` itens (com folga de metade); 0 = sem memoria.
+// Crescer reindexa do zero (n = 0): o chamador recoloca o que faltar.
+static int idxGarantir(GIdx *x, int total) {
+  unsigned need = x->usados + (unsigned)(total - x->n);
+  if (x->t && need * 2 < x->cap) return 1;
+  unsigned cap = 1024;
+  while (cap < (unsigned)total * 4u + 64u) cap *= 2;
+  int *t = calloc(cap, sizeof *t);
+  if (!t) return 0;
+  free(x->t); x->t = t; x->cap = cap; x->usados = 0; x->n = 0;
+  return 1;
+}
+static void idxPor(GIdx *x, unsigned h, int i) {
+  unsigned k = h & (x->cap - 1);
+  while (x->t[k]) k = (k + 1) & (x->cap - 1);
+  x->t[k] = i + 1; x->usados++;
+}
+static int idxCanaisProntos(void) {
+  if (idxCanal.n > sNCanais) idxSoltar(&idxCanal);
+  if (!idxGarantir(&idxCanal, sNCanais)) return 0;
+  for (; idxCanal.n < sNCanais; idxCanal.n++)
+    idxPor(&idxCanal, hFonte(sCanais[idxCanal.n].fonte, sCanais[idxCanal.n].id), idxCanal.n);
+  return 1;
+}
+static int idxCatsProntos(void) {
+  if (idxCat.n > sNCats) idxSoltar(&idxCat);
+  if (!idxGarantir(&idxCat, sNCats)) return 0;
+  for (; idxCat.n < sNCats; idxCat.n++)
+    idxPor(&idxCat, hFonte(sCats[idxCat.n].fonte, sCats[idxCat.n].nome), idxCat.n);
+  return 1;
+}
+// Grupo retido `nome` da fonte `f`, sem criar; -1 = nao ha.
+static int sCatAchar(int f, const char *nome) {
+  int i;
+  if (!idxCatsProntos()) {
+    for (i = sNCats - 1; i >= 0; i--)
+      if (sCats[i].fonte == f && !strcmp(sCats[i].nome, nome)) return i;
+    return -1;
+  }
+  for (unsigned k = hFonte(f, nome) & (idxCat.cap - 1); idxCat.t[k]; k = (k + 1) & (idxCat.cap - 1)) {
+    i = idxCat.t[k] - 1;
+    if (i < sNCats && sCats[i].fonte == f && !strcmp(sCats[i].nome, nome)) return i;
+  }
+  return -1;
+}
+// Os grupos escolhidos da fonte, lidos uma vez por carga (antes: uma copia de
+// ate 2 KB da preferencia por canal).
+static int sGruposEscolhidos(int f, const char **v, int max);
+static int sGrupos(int f, const char *const **v) {
+  if (f < 0 || f >= G_MAX_LTV) { *v = NULL; return 0; }
+  if (!sSelOk[f]) { sSelN[f] = (short)sGruposEscolhidos(f, sSelV[f], 256); sSelOk[f] = 1; }
+  *v = sSelV[f];
+  return sSelN[f];
+}
+
 // --- staging ---------------------------------------------------------------------
+static long sInventarioPos;   // posicao de escrita no spool (evita ftell/fseek por canal)
 static void stagingZerar(void) {
   for (int i = 0; i < G_MAX_LTV; i++) {
     if (sCache[i]) fclose(sCache[i]);
@@ -435,6 +518,8 @@ static void stagingZerar(void) {
   free(sCats); sCats = NULL; sNCats = sCapCats = 0;
   memset(sLtvF, 0, sizeof sLtvF); sNLtvF = 0;
   sPendentes = 0; sTextoSubstituido = 0;
+  stagingIndicesSoltar();
+  memset(sSelOk, 0, sizeof sSelOk);
 }
 
 static int sFonteChave(const char *ch, int tipo, const char *nome, const char *base) {
@@ -460,8 +545,15 @@ static int sFonte(int tipo, const char *ref, const char *nome, const char *base)
 // Grupo (com a contagem do que a fonte ofereceu) na lista completa da fonte.
 static int sGrupoInfo(int f, const char *nome, int somar) {
   GFonteLtv *F = &sLtvF[f];
-  int i;
-  for (i = F->ngi - 1; i >= 0; i--) if (!strcmp(F->gi[i].nome, nome)) break;
+  GIdx *x = &idxGi[f];
+  int i = -1;
+  if (x->n > F->ngi) idxSoltar(x);
+  if (idxGarantir(x, F->ngi + 1)) {
+    for (; x->n < F->ngi; x->n++) idxPor(x, hTexto(2166136261u, F->gi[x->n].nome), x->n);
+    for (unsigned k = hTexto(2166136261u, nome) & (x->cap - 1); x->t[k]; k = (k + 1) & (x->cap - 1))
+      if (x->t[k] - 1 < F->ngi && !strcmp(F->gi[x->t[k] - 1].nome, nome)) { i = x->t[k] - 1; break; }
+  } else
+    for (i = F->ngi - 1; i >= 0; i--) if (!strcmp(F->gi[i].nome, nome)) break;
   if (i < 0) {
     GGrupoInfo *no;
     if (F->ngi % 64 == 0) {
@@ -483,8 +575,7 @@ static int sCatDe(int f, const char *nome) {
   static int ult = -1;
   int i;
   if (ult >= 0 && ult < sNCats && sCats[ult].fonte == f && !strcmp(sCats[ult].nome, nome)) return ult;
-  for (i = sNCats - 1; i >= 0; i--)
-    if (sCats[i].fonte == f && !strcmp(sCats[i].nome, nome)) return ult = i;
+  if ((i = sCatAchar(f, nome)) >= 0) return ult = i;
   if (sNCats >= sCapCats) {
     int cap = sCapCats ? sCapCats * 2 : 128;
     GCat *no = realloc(sCats, sizeof *no * (size_t)cap);
@@ -500,8 +591,15 @@ static int sCatDe(int f, const char *nome) {
 
 static int sCanalPorId(int f, const char *id) {
   int i;
-  for (i = sNCanais - 1; i >= 0; i--)
-    if (sCanais[i].fonte == f && !strcmp(sCanais[i].id, id)) return i;
+  if (!idxCanaisProntos()) {
+    for (i = sNCanais - 1; i >= 0; i--)
+      if (sCanais[i].fonte == f && !strcmp(sCanais[i].id, id)) return i;
+    return -1;
+  }
+  for (unsigned k = hFonte(f, id) & (idxCanal.cap - 1); idxCanal.t[k]; k = (k + 1) & (idxCanal.cap - 1)) {
+    i = idxCanal.t[k] - 1;
+    if (i < sNCanais && sCanais[i].fonte == f && !strcmp(sCanais[i].id, id)) return i;
+  }
   return -1;
 }
 
@@ -538,8 +636,8 @@ static void sAltAdd(const char *dono, const char *id, const char *nome) {
 static int sCatTeto = GUIACORTE_MAX_CAT;
 static int sCanalAdd(int f, const GCru *c) {
   GCanal *g;
-  const char *sel[256], *original = c->grupo && c->grupo[0] ? c->grupo : "Outros";
-  int cat, ns = sGruposEscolhidos(f, sel, 256);
+  const char *const *sel, *original = c->grupo && c->grupo[0] ? c->grupo : "Outros";
+  int cat, ns = sGrupos(f, &sel);
   int resolvido = 0;
   const char *sec = c->sug && ajustes_livetv_sugerir() ? livecat_secao(c->nome, &resolvido) : NULL;
   const char *grupo = sec ? sec : original;
@@ -572,14 +670,16 @@ static int sCanalAdd(int f, const GCru *c) {
     memcpy(record, h, sizeof h);
     memcpy(record + sizeof h, c->id, h[2] - 1);
     memcpy(record + sizeof h + h[2], c->nome, h[3] - 1);
-    if (!sInventarioDisco) sInventarioDisco = tmpfile();
+    if (!sInventarioDisco) { sInventarioDisco = tmpfile(); sInventarioPos = 0; }
     if (sInventarioDisco) {
-      long pos = ftell(sInventarioDisco);
-      int ok = pos >= 0;
-      if (ok && bytes > G_INVENTARIO_BLOCO - pos % G_INVENTARIO_BLOCO)
+      // A posicao e nossa: ftell+fseek por canal esvaziava o buffer do FILE a
+      // cada registro (uma escrita no disco por canal).
+      long pos = sInventarioPos;
+      int ok = 1;
+      if (bytes > G_INVENTARIO_BLOCO - pos % G_INVENTARIO_BLOCO)
         pos += G_INVENTARIO_BLOCO - pos % G_INVENTARIO_BLOCO;
       if (pos >= G_INVENTARIO_BYTES_MAX) { pos = 0; sInventarioCortado = 1; }
-      if (ok) ok = fseek(sInventarioDisco, pos, SEEK_SET) == 0;
+      if (pos != sInventarioPos) ok = fseek(sInventarioDisco, pos, SEEK_SET) == 0;
       if (ok && !(pos % G_INVENTARIO_BLOCO)) {
         char empty[G_INVENTARIO_BLOCO] = {0};
         ok = fwrite(empty, sizeof empty, 1, sInventarioDisco) == 1 &&
@@ -587,7 +687,7 @@ static int sCanalAdd(int f, const GCru *c) {
       }
       if (!ok || fwrite(record, bytes, 1, sInventarioDisco) != 1) {
         fclose(sInventarioDisco); sInventarioDisco = NULL;
-      }
+      } else sInventarioPos = pos + (long)bytes;
     }
   }
   if (sNInventario >= G_INVENTARIO_MAX && sCotaCompleta()) { sLtvF[f].cortada = 1; return 0; }
@@ -628,11 +728,7 @@ static int sCanalAdd(int f, const GCru *c) {
   }
   // Stable rows cannot free slots later. Keep scanning for inventory and filters.
   if (quem != GF_TROCA && sFltLive.modo != GF_PREFERIR_4K && !ajustes_livetv_sugerir()) {
-    int nc = 0, found = 0;
-    for (int i = 0; i < sNCats; i++) {
-      nc++;
-      if (sCats[i].fonte == f && !strcmp(sCats[i].nome, grupo)) found = 1;
-    }
+    int nc = sNCats, found = sCatAchar(f, grupo) >= 0;
     if (sNCanais >= sTeto ||
         (!found && nc >= sCatTeto)) {
       sLtvF[f].cortada = 1; return 0;
@@ -678,6 +774,10 @@ static int sCanalAdd(int f, const GCru *c) {
   g->fonte = (short)f;
   if (antigo) {
     for (int k = 0; k < sNAlts; k++) if (sAlts[k].dono == antigo) sAlts[k].dono = g->id;
+    // O id da posicao mudou: a entrada velha so deixa de conferir.
+    if (idxCanal.t && velho < idxCanal.n && idxGarantir(&idxCanal, idxCanal.n + 1) && idxCanal.n > velho)
+      idxPor(&idxCanal, hFonte(f, g->id), velho);
+    sGeracao++;
   } else {
     guiafiltro_dup_registrar(&sFltLive, &sDup, f, grupo, c->nome, sLtvF[f].nome, sNCanais);
     sLtvF[f].nCanais++;
@@ -883,6 +983,7 @@ static GSabe sabe[G_MAX_SABE];  static int nSabe;    // publicado
 typedef struct {
   char base[NV_ADDON_URL_MAX], nome[64];
   int ativo, nCatalogos;
+  int oculto;           // escondido so no guia: o fio nem baixa o catalogo
   AddCatCanal catalogos[ADD_CANAL_MAX];
 } GAddonCarga;
 static GAddonCarga *addonsCarga;
@@ -900,7 +1001,7 @@ static int cargaAtual(void) {
 }
 static int cargaBaseLigada(const char *base) {
   for (int i = 0; i < nAddonsCarga; i++)
-    if (!strcmp(addonsCarga[i].base, base)) return addonsCarga[i].ativo;
+    if (!strcmp(addonsCarga[i].base, base)) return addonsCarga[i].ativo && !addonsCarga[i].oculto;
   return 0;
 }
 static char *cargaBaixar(const char *url) {
@@ -1212,10 +1313,26 @@ static const char *categoriaPorNome(const char *nome) {
                    "tv escola", "rbi", NULL } },
   };
   int i, k;
+  char low[256];
+  size_t n;
   if (!nome || !*nome) return NULL;
+  // As chaves sao minusculas ASCII: o nome em minusculas uma vez e strstr
+  // (contemSemCaixa por chave refazia strncasecmp em cada posicao do nome,
+  // ~150 chaves por canal sem genero). Nome comprido cai no caminho antigo.
+  n = strlen(nome);
+  if (n >= sizeof low) {
+    for (i = 0; i < (int)(sizeof tab / sizeof tab[0]); i++)
+      for (k = 0; tab[i].chaves[k]; k++)
+        if (contemSemCaixa(nome, tab[i].chaves[k])) return tab[i].cat;
+    return NULL;
+  }
+  for (size_t j = 0; j <= n; j++) {
+    unsigned char ch = (unsigned char)nome[j];
+    low[j] = (char)(ch >= 'A' && ch <= 'Z' ? ch + 32 : ch);
+  }
   for (i = 0; i < (int)(sizeof tab / sizeof tab[0]); i++)
     for (k = 0; tab[i].chaves[k]; k++)
-      if (contemSemCaixa(nome, tab[i].chaves[k])) return tab[i].cat;
+      if (strstr(low, tab[i].chaves[k])) return tab[i].cat;
   return NULL;
 }
 
@@ -1273,7 +1390,10 @@ static void sondaManifestos(void) {
     char *corpo;
     const char *p, *fim;
     const GAddonCarga *ad = &addonsCarga[a];
-    int ativo = ad->ativo, temCanal = 0;
+    // ESCONDIDO NO GUIA (#283) conta como desligado aqui: o manifesto ainda diz
+    // se ele fornece canal (o painel lista), mas o catalogo nao e baixado.
+    // Antes o guia baixava e lia tudo e so escondia em empacotar().
+    int ativo = ad->ativo && !ad->oculto, temCanal = 0;
     GSabe *sb = sNSabe < G_MAX_SABE ? &sSabe[sNSabe] : NULL;
     base = ad->base;
     if (!base || !base[0]) continue;
@@ -1368,12 +1488,17 @@ static void sondaManifestos(void) {
 // e contar so os novos encerraria a pagina uma rodada cedo.
 // `novos` includes cached resolutions skipped by selection, so reloads can
 // reach later candidates. Identical consecutive pages stop providers ignoring skip.
+// Tempo da carga por fonte de addon (log [guia] addon ...): rede x leitura.
+static Uint32 sRedeMs, sLerMs;
+static int sPaginas, sMetas;
 static int lerPagina(const GFonte *f, int fl, int skip, int *novos) {
   static unsigned long ultimaPagina;
+  Uint32 t0, t1;
   char url[NV_ADDON_PEDIDO_MAX];
   char *corpo;
-  const char *p, *sel[256];
-  int n = 0, w, nsel = sGruposEscolhidos(fl, sel, 256);
+  const char *p;
+  const char *const *sel;
+  int n = 0, w, nsel = sGrupos(fl, &sel);
   if (skip > 0)
     w = nv_addon_url(url, sizeof url, f->base, "/catalog/%s/%s/skip=%d.json",
                      f->tipo, f->id, skip);
@@ -1383,8 +1508,12 @@ static int lerPagina(const GFonte *f, int fl, int skip, int *novos) {
   // Pedido cortado nao sai (addonurl.h); o log leva o nome do catalogo.
   if (!nv_addon_pedido_coube(f->nome, w, sizeof url)) return 0;
   if (!cargaAtual() || !cargaBaseLigada(f->base)) return 0;
+  t0 = SDL_GetTicks();
   corpo = cargaBaixar(url);
+  t1 = SDL_GetTicks();
+  sRedeMs += t1 - t0;
   if (!corpo || !cargaAtual()) { free(corpo); return 0; }
+  sPaginas++;
   unsigned long pagina = ltv_hash(corpo);
   if (skip > 0 && pagina == ultimaPagina) { free(corpo); return 0; }
   ultimaPagina = pagina;
@@ -1437,40 +1566,66 @@ static int lerPagina(const GFonte *f, int fl, int skip, int *novos) {
     p = js_prox(fim);
   }
   free(corpo);
+  sMetas += n;
+  sLerMs += SDL_GetTicks() - t1;
   return n;
 }
 
 // With no filter rules, later pages cannot change a full final visible list.
 // Count eligible rows without applying caps or discarding staging candidates.
+// INCREMENTAL (medido: refazer a varredura a cada canal aceito era O(n^2)
+// vezes o numero de grupos). Canais so entram no fim do staging; o que os
+// reorganiza muda sGeracao e a contagem recomeca. Mesmo resultado da
+// varredura completa: conta ate o primeiro canal a sugerir.
+static struct { unsigned geracao; int i, nc, n, nAntesSug; int vis[GUIACORTE_MAX_CAT]; } sCota = { 0u - 1u };
 static int sCotaCompleta(void) {
-  int nc = 0, n = 0, visiveis[GUIACORTE_MAX_CAT];
   if (sInventarioCat[0]) return sInventarioMais;
   if (sFltLive.modo != GF_TODAS || sFltLive.nCat || sFltLive.nCan || sPendentes || sCategoriasTemOcultas()) return 0;
-  for (int i = 0; i < sNCanais; i++) {
-    const GCanal *g = &sCanais[i];
-    int j;
-    // Suggestions can still move a channel into or out of an admitted row.
-    if (g->sug && ajustes_livetv_sugerir()) return 0;
-    for (j = 0; j < nc && visiveis[j] != g->cat; j++) {}
-    if (j == nc) {
-      if (nc == GUIACORTE_MAX_CAT) continue;
-      visiveis[nc++] = g->cat;
-    }
-    if (++n >= sTeto) return 1;
+  if (sCota.geracao != sGeracao || sCota.i > sNCanais) {
+    sCota.geracao = sGeracao; sCota.i = sCota.nc = sCota.n = 0; sCota.nAntesSug = -1;
   }
-  return 0;
+  for (; sCota.i < sNCanais; sCota.i++) {
+    const GCanal *g = &sCanais[sCota.i];
+    int j;
+    if (g->sug && sCota.nAntesSug < 0) sCota.nAntesSug = sCota.n;
+    for (j = 0; j < sCota.nc && sCota.vis[j] != g->cat; j++) {}
+    if (j == sCota.nc) {
+      if (sCota.nc == GUIACORTE_MAX_CAT) continue;
+      sCota.vis[sCota.nc++] = g->cat;
+    }
+    sCota.n++;
+  }
+  // Suggestions can still move a channel into or out of an admitted row.
+  if (sCota.nAntesSug >= 0 && ajustes_livetv_sugerir()) return sCota.nAntesSug >= sTeto;
+  return sCota.n >= sTeto;
+}
+// NADA MAIS ENTRA nesta carga: a fonte seguinte (ou a proxima pagina) so
+// custaria rede e CPU para ser recusada canal a canal. Antes, com a sugestao
+// ligada, o guia baixava as ~550 paginas restantes dos addons depois do teto
+// de 30000 (log da TCL: "0/13708 cortada"). Preferir 4K ainda troca versoes.
+static int sCheio(void) {
+  if (sInventarioCat[0] || sFltLive.modo == GF_PREFERIR_4K) return 0;
+  if (sNCanais >= G_CANDIDATOS_MAX) return 1;
+  return !ajustes_livetv_sugerir() && sNCanais >= sTeto;
 }
 static int carregarCatalogo(const GFonte *f, int fl) {
-  int ok = 0;
+  int ok = 0, antes = sLtvF[fl].nCanais;
+  sRedeMs = sLerMs = 0; sPaginas = sMetas = 0;
   for (int skip = 0; cargaAtual() && !sCotaCompleta(); skip += G_PAGINA) {
+    // Cheio: so a primeira pagina, para a fonte ter grupos e o "cortada".
+    if (skip > 0 && sCheio()) { sLtvF[fl].cortada = 1; break; }
     int novos = 0, n = lerPagina(f, fl, skip, &novos);
     if (n <= 0) break;
     ok = 1;
     sLtvF[fl].respondeu = 1;
     if (n < G_PAGINA) break;
   }
-  if (sNCanais >= G_CANDIDATOS_MAX || sPendentes >= G_MAX_PENDENTES || sCotaCompleta())
+  if (sNCanais >= G_CANDIDATOS_MAX || sPendentes >= G_MAX_PENDENTES || sCotaCompleta() || sCheio())
     sLtvF[fl].cortada = 1;
+  printf("[guia] addon %s/%s: %d pagina(s), %d metas, +%d canais, rede %u ms, leitura %u ms%s\n",
+         sLtvF[fl].chave, f->id, sPaginas, sMetas, sLtvF[fl].nCanais - antes,
+         (unsigned)sRedeMs, (unsigned)sLerMs, sLtvF[fl].cortada ? ", cortada" : "");
+  fflush(stdout);
   return ok;
 }
 
@@ -1743,9 +1898,11 @@ static void cacheCru(int f, const char *grupo, const GCru *c) {
   sCacheBytes += bytes;
 }
 
-static void cacheFonteGravar(int f) {
+// `fontes`/`cs`/`ct`: a lista publicada, ou a parcial do fio de carga (as
+// listas de IPTV gravadas antes dos addons, ver parcialMontar).
+static void cacheFonteGravarDe(const GFonteLtv *fontes, int f, const GCanal *cs, int ncs, const GCat *ct) {
   char nome[64], caminho[600], tmp[620];
-  const GFonteLtv *F = &ltvF[f];
+  const GFonteLtv *F = &fontes[f];
   FILE *fp;
   GGrupoInfo *originais = NULL;
   int ok, i;
@@ -1764,9 +1921,9 @@ static void cacheFonteGravar(int f) {
          cInt(fp, F->ngi) && cInt(fp, F->total) && cInt(fp, F->cortada) && cInt(fp, F->atualizada) &&
          cStr(fp, F->nome) && cStr(fp, F->base) && cStr(fp, F->urlTvg);
     // Reverse regrouping once per changed channel; leave published counts intact.
-    for (i = 0; ok && !raw && i < nCanais && F->ngi; i++) {
-      const GCanal *c = &canais[i];
-      if (c->fonte != f || !c->sug || !strcmp(c->grupoOriginal, cats[c->cat].nome)) continue;
+    for (i = 0; ok && !raw && i < ncs && F->ngi; i++) {
+      const GCanal *c = &cs[i];
+      if (c->fonte != f || !c->sug || !strcmp(c->grupoOriginal, ct[c->cat].nome)) continue;
       if (!originais) {
         originais = malloc(sizeof *originais * (size_t)F->ngi);
         if (!originais) { ok = 0; break; }
@@ -1776,7 +1933,7 @@ static void cacheFonteGravar(int f) {
       GGrupoInfo key = {.nome = c->grupoOriginal};
       GGrupoInfo *g = bsearch(&key, originais, (size_t)F->ngi, sizeof *originais, cacheGrupoComparar);
       if (g) g->n++;
-      key.nome = cats[c->cat].nome;
+      key.nome = ct[c->cat].nome;
       g = bsearch(&key, originais, (size_t)F->ngi, sizeof *originais, cacheGrupoComparar);
       if (g) g->n--;
     }
@@ -1792,11 +1949,12 @@ static void cacheFonteGravar(int f) {
       while (ok && (n = fread(buf, 1, sizeof buf, sCache[f])) > 0)
         ok = fwrite(buf, 1, n, fp) == n;
       if (ferror(sCache[f])) ok = 0;
+      fseek(sCache[f], 0, SEEK_END);   // o spool pode voltar a receber
     }
-    for (i = 0; !raw && ok && i < nCanais; i++) {
-      const GCanal *c = &canais[i];
+    for (i = 0; !raw && ok && i < ncs; i++) {
+      const GCanal *c = &cs[i];
       if (c->fonte != f) continue;
-      ok = cStr(fp, c->sug ? c->grupoOriginal : cats[c->cat].nome) && cInt(fp, c->numero) && cStr(fp, c->id) && cStr(fp, c->nome) &&
+      ok = cStr(fp, c->sug ? c->grupoOriginal : ct[c->cat].nome) && cInt(fp, c->numero) && cStr(fp, c->id) && cStr(fp, c->nome) &&
            cStr(fp, c->logo) && cStr(fp, c->desc) && cStr(fp, c->epgId) && cStr(fp, c->tvgNome) &&
            cStr(fp, c->url) && cStr(fp, c->ua) && cStr(fp, c->ref) && cStr(fp, c->tipo) && cInt(fp, c->sug);
     }
@@ -1809,6 +1967,8 @@ static void cacheFonteGravar(int f) {
   dados_marcar_sujo(0);
 #endif
 }
+
+static void cacheFonteGravar(int f) { cacheFonteGravarDe(ltvF, f, canais, nCanais, cats); }
 
 typedef struct { const char *p, *fim; int ok; } CLeitor;
 static long long lInt(CLeitor *l) {
@@ -2095,15 +2255,155 @@ static void sugerirSecoes(void) {
           if (novo < 0) continue;
           if (gi >= 0 && sLtvF[g->fonte].gi[gi].n > 0) sLtvF[g->fonte].gi[gi].n--;
           g->cat = cat;
+          sGeracao++;
         }
       }
   }
   free(nomes); free(sec); free(sem); free(idx);
 }
 
+// --- PUBLICACAO PARCIAL: as listas de IPTV na tela antes dos addons -----------
+// Medido na TCL (12/12): as 4 listas M3U do dono chegavam em segundos e a tela
+// ficava vazia ate os ~9 addons de canal terminarem (12 min na primeira vez).
+// Ao fim das contas de IPTV o fio monta uma COPIA do staging (selecionada e
+// compactada como na publicacao final, em arena propria), grava o cache em
+// disco dessas fontes e entrega a copia ao desenho por `pendParcial`. O staging
+// segue intacto e os addons entram nele; a publicacao final substitui tudo.
+// Dono de `parcial`: o fio ate guardar 1 em pendParcial (release); o desenho
+// depois de ler 1 (acquire), ate devolver 0. O fio monta no maximo uma por carga.
+typedef struct {
+  GCanal *canais; int nCanais, capCanais;
+  GCat *cats; int nCats, capCats;
+  GFonteLtv f[G_MAX_LTV]; int nF;
+  LtvArena arena;
+  GAlt *alts; int nAlts;
+  int filtrados, pendentes; size_t textoSub;
+  GuiaFiltroDup dup;
+  int xtFalha, xtHttp;
+} GStaging;
+static GStaging parcial;
+static atomic_int pendParcial;
+static int cargaParcial;          // iniciarCarga: "Todas" as fontes e carga normal
+static void selecionarSecoes(void);
+// Tira o staging para `d` (sem soltar nada) e deixa o staging vazio.
+static void stagingTirar(GStaging *d) {
+  d->canais = sCanais; d->nCanais = sNCanais; d->capCanais = sCapCanais;
+  d->cats = sCats; d->nCats = sNCats; d->capCats = sCapCats;
+  memcpy(d->f, sLtvF, sizeof sLtvF); d->nF = sNLtvF;
+  d->arena = sArena; d->alts = sAlts; d->nAlts = sNAlts;
+  d->filtrados = sFiltrados; d->pendentes = sPendentes; d->textoSub = sTextoSubstituido;
+  d->dup = sDup;
+  sCanais = NULL; sNCanais = sCapCanais = 0;
+  sCats = NULL; sNCats = sCapCats = 0;
+  memset(sLtvF, 0, sizeof sLtvF); sNLtvF = 0;
+  memset(&sArena, 0, sizeof sArena); sAlts = NULL; sNAlts = 0;
+  memset(&sDup, 0, sizeof sDup);
+  stagingIndicesSoltar();
+}
+static void stagingPor(const GStaging *d) {
+  sCanais = d->canais; sNCanais = d->nCanais; sCapCanais = d->capCanais;
+  sCats = d->cats; sNCats = d->nCats; sCapCats = d->capCats;
+  memcpy(sLtvF, d->f, sizeof sLtvF); sNLtvF = d->nF;
+  sArena = d->arena; sAlts = d->alts; sNAlts = d->nAlts;
+  sFiltrados = d->filtrados; sPendentes = d->pendentes; sTextoSubstituido = d->textoSub;
+  sDup = d->dup;
+  stagingIndicesSoltar();
+}
+static void stagingSoltarAtual(void) {
+  fontesLtvSoltar(sLtvF, sNLtvF);
+  free(sCanais); free(sCats); free(sAlts);
+  ltv_arena_soltar(&sArena);
+  guiafiltro_dup_zerar(&sDup);
+  sCanais = NULL; sCats = NULL; sAlts = NULL;
+  sNCanais = sCapCanais = sNCats = sCapCats = sNAlts = 0;
+  memset(sLtvF, 0, sizeof sLtvF); sNLtvF = 0;
+}
+// Acrescenta ao indice do cache as chaves que faltam (na ordem em que estao).
+static void cacheIndiceAcrescentar(const GFonteLtv *fs, int n) {
+  char nome[48], *t;
+  size_t u, cap;
+  cacheNomeIndice(nome, sizeof nome);
+  t = dados_ler(nome);
+  u = t ? strlen(t) : 0;
+  cap = u + (size_t)n * (LTV_CHAVE + 2) + 2;
+  char *b = malloc(cap);
+  if (!b) { free(t); return; }
+  memcpy(b, t ? t : "", u); b[u] = 0;
+  if (u && b[u - 1] != '\n') { b[u++] = '\n'; b[u] = 0; }
+  for (int i = 0; i < n; i++) {
+    const char *p = b;
+    size_t k = strlen(fs[i].chave);
+    int ja = 0;
+    while (*p) {
+      size_t l = strcspn(p, "\r\n");
+      if (l == k && !strncmp(p, fs[i].chave, k)) { ja = 1; break; }
+      p += l; while (*p == '\r' || *p == '\n') p++;
+    }
+    if (!ja) u += (size_t)snprintf(b + u, cap - u, "%s\n", fs[i].chave);
+  }
+  dados_gravar(nome, b);
+  free(b); free(t);
+}
+static void parcialMontar(void) {
+  GStaging salvo;
+  int ok = 1, nc = 0;
+  if (atomic_load_explicit(&pendParcial, memory_order_acquire)) return;
+  stagingTirar(&salvo);
+  // Copia rasa: as strings continuam na arena salva (intacta), e
+  // compactarStaging copia o que fica para uma arena nova.
+  sCanais = malloc(sizeof *sCanais * (size_t)(salvo.nCanais + 1));
+  sCats = malloc(sizeof *sCats * (size_t)(salvo.nCats + 1));
+  sAlts = malloc(sizeof *sAlts * (size_t)(salvo.nAlts + 1));
+  if (!sCanais || !sCats || !sAlts) ok = 0;
+  else {
+    memcpy(sCanais, salvo.canais, sizeof *sCanais * (size_t)salvo.nCanais);
+    sNCanais = sCapCanais = salvo.nCanais;
+    memcpy(sCats, salvo.cats, sizeof *sCats * (size_t)salvo.nCats);
+    sNCats = sCapCats = salvo.nCats;
+    memcpy(sAlts, salvo.alts, sizeof *sAlts * (size_t)salvo.nAlts);
+    sNAlts = salvo.nAlts;
+    memcpy(sLtvF, salvo.f, sizeof sLtvF); sNLtvF = salvo.nF;
+    for (int f = 0; f < sNLtvF; f++) {
+      const GGrupoInfo *gi = sLtvF[f].gi;
+      sLtvF[f].gi = NULL;
+      if (!sLtvF[f].ngi) continue;
+      sLtvF[f].gi = malloc(sizeof *gi * (size_t)((sLtvF[f].ngi + 63) / 64 * 64));
+      if (!sLtvF[f].gi) { ok = 0; sLtvF[f].ngi = 0; continue; }
+      memcpy(sLtvF[f].gi, gi, sizeof *gi * (size_t)sLtvF[f].ngi);
+    }
+    sFiltrados = salvo.filtrados; sPendentes = salvo.pendentes;
+  }
+  if (ok) { selecionarSecoes(); ok = compactarStaging(); }
+  if (ok && sNCanais > 0 && cargaAtual()) {
+    for (int f = 0; f < sNLtvF; f++) sLtvF[f].nCanais = 0;
+    for (int i = 0; i < sNCanais; i++) sLtvF[sCanais[i].fonte].nCanais++;
+    stagingTirar(&parcial);
+    parcial.xtFalha = sXtFalha; parcial.xtHttp = sXtHttp;
+    nc = parcial.nCanais;
+    // Cache das listas JA: sair do app ou cair durante os addons nao as perde.
+    for (int f = 0; f < parcial.nF && cargaAtual(); f++)
+      if (!parcial.f[f].deCache && (sCacheN[f] > 0 || parcial.f[f].nCanais > 0))
+        cacheFonteGravarDe(parcial.f, f, parcial.canais, parcial.nCanais, parcial.cats);
+    if (cargaAtual()) cacheIndiceAcrescentar(parcial.f, parcial.nF);
+  } else stagingSoltarAtual();
+  stagingPor(&salvo);
+  if (nc > 0) {
+    printf("[guia] parcial: %d canais de IPTV prontos para a tela; addons a seguir\n", nc);
+    fflush(stdout);
+    atomic_store_explicit(&pendParcial, 1, memory_order_release);
+  }
+}
+// Ha addon ligado e nao escondido que pode trazer canal depois das listas?
+static int cargaTemAddon(void) {
+  for (int i = 0; i < nAddonsCarga; i++)
+    if (addonsCarga[i].ativo && !addonsCarga[i].oculto && addonsCarga[i].nCatalogos != 0) return 1;
+  return sNFontes > 0;
+}
+
 static void *fioGuia(void *u) {
   int ok = 0, i, nu;
   LtvUrl urls[LTV_URLS_MAX];
+  Uint32 tIni = SDL_GetTicks(), tIptv = 0, tAdd = 0, tSug;
   (void)u;
   stagingZerar();
   sTeto = tetoCarga;
@@ -2158,6 +2458,11 @@ static void *fioGuia(void *u) {
       if (m3uCarregar(&urls[i], NULL, NULL) > 0) ok = 1;
       else fonteVaziaRecupera(LTV_M3U, urls[i].url, urls[i].nome, "");
     }
+    tIptv = SDL_GetTicks() - tIni;
+    printf("[guia] listas de IPTV: %d canais em %d fonte(s), %u ms\n", sNCanais, sNLtvF, (unsigned)tIptv);
+    fflush(stdout);
+    if (cargaParcial && cargaAtual() && sNCanais > 0 && cargaModoFontes == LTV_FONTES_TODAS && cargaTemAddon())
+      parcialMontar();
   }
   sTeto = tetoCarga;
   sCatTeto = GUIACORTE_MAX_CAT;
@@ -2176,8 +2481,14 @@ static void *fioGuia(void *u) {
       int fl = sFonte(LTV_ADDON, sFontes[i].base, "", sFontes[i].base);
       if (fl >= 0 && !sLtvF[fl].nCanais) fonteVaziaRecupera(LTV_ADDON, sFontes[i].base, sLtvF[fl].nome, sFontes[i].base);
     }
+    tAdd = SDL_GetTicks() - tIni - tIptv;
   }
+  tSug = SDL_GetTicks();
   if (cargaAtual()) sugerirSecoes();
+  printf("[guia] carga: %u ms (IPTV %u, addons %u, sugestao %u), %d candidatos\n",
+         (unsigned)(SDL_GetTicks() - tIni), (unsigned)tIptv, (unsigned)tAdd,
+         (unsigned)(SDL_GetTicks() - tSug), sNCanais);
+  fflush(stdout);
   for (i = 0; i < sNLtvF; i++) if (sLtvF[i].nCanais > 0) ok = 1;
   // FONTE ACHADA E NENHUMA PAGINA RESPONDEU tambem e "nao respondeu".
   if (sNFontes > 0 && !ok) sFalhas++;
@@ -2339,16 +2650,17 @@ static void empacotar(void) {
 // Resolve final sections before spending either visible-list quota.
 static void selecionarSecoes(void) {
   int w = 0, nc = 0, visiveis[GUIACORTE_MAX_CAT];
+  stagingIndicesSoltar();   // canais saem e mudam de lugar
   for (int f = 0; f < sNLtvF; f++) {
-    const char *sel[256];
-    int ns = sGruposEscolhidos(f, sel, 256);
+    const char *const *sel;
+    int ns = sGrupos(f, &sel);
     for (int i = 0; i < sLtvF[f].ngi; i++)
       if (ns) sLtvF[f].gi[i].entra = nomeNaLista(sLtvF[f].gi[i].nome, sel, ns);
   }
   for (int i = 0; i < sNCanais; i++) {
     GCanal *g = &sCanais[i];
-    const char *sel[256];
-    int ns = sGruposEscolhidos(g->fonte, sel, 256);
+    const char *const *sel;
+    int ns = sGrupos(g->fonte, &sel);
     if (ns && !nomeNaLista(sCats[g->cat].nome, sel, ns)) continue;
     if (sCategoriaOculta(g->fonte,sCats[g->cat].nome) || guiafiltro_cat_oculta(&sFltLive, sCats[g->cat].nome) ||
         guiafiltro_canal_oculto_fonte(&sFltLive, sLtvF[g->fonte].chave, g->id)) { sFiltrados++; continue; }
@@ -2432,6 +2744,7 @@ static int compactarStaging(void) {
   fontesLtvSoltar(sLtvF, sNLtvF);
   memcpy(sLtvF, fontesNovas, sizeof sLtvF);
   ltv_arena_soltar(&sArena); sArena = texto;
+  stagingIndicesSoltar();   // grupos renumerados
   return 1;
 falhou:
   free(mapa); free(cs); free(ct); free(as);
@@ -2628,6 +2941,7 @@ static void iniciarCarga(void) {
   // perfil novo enquanto a resposta do anterior ainda estiver em voo.
   cargaSessao = nv_perfil_sessao_ler(); cargaCancelada = 0;
   cargaModoFontes = ajustes_livetv_fontes();
+  cargaParcial = !sInventarioCat[0];
   nCargaUrls = ltv_urls_copiar(cargaUrls, LTV_URLS_MAX);
   nCargaContas = iptv_contas(cargaContas, IPTV_MAX_CONTAS);
   nAddonsCarga = addons_n();
@@ -2638,6 +2952,7 @@ static void iniciarCarga(void) {
     snprintf(a->base, sizeof a->base, "%s", addons_base(i));
     snprintf(a->nome, sizeof a->nome, "%s", addons_nome(i));
     a->ativo = addons_ativo(i);
+    a->oculto = a->base[0] && baseOculta(a->base);
     a->nCatalogos = addons_catalogos_canal(i, a->catalogos, ADD_CANAL_MAX);
   }
   sNFontes = 0;
@@ -4081,7 +4396,9 @@ static void fontesEscolher(int i) {
   printf("[ltv] filtro: %s\n", i == 0 ? "favoritos" : i == 1 ? "todas" : ltvF[i - 2].chave);
   fflush(stdout);
 }
-enum { FOP_AZ, FOP_GRUPOS, FOP_FUSO, FOP_RECARREGAR, FOP_LIMPAR, FOP_N };
+// FOP_ADDONS: o painel "Addons de canais" (ligar/desligar e esconder do guia),
+// com o foco no addon do chip quando o chip e de um addon.
+enum { FOP_AZ, FOP_GRUPOS, FOP_FUSO, FOP_RECARREGAR, FOP_LIMPAR, FOP_ADDONS, FOP_N };
 static void gpAbrir(int f);
 static void fopCanalAbrir(GCanal *c) { fopAberto = 1; fopModo = FOP_CANAL; fopFoco = 0; fopCanal = c; }
 static int fopItens(void) { return fopModo == FOP_CANAL ? 2 : fopModo == FOP_GRADE ? 2 + sugN : FOP_N; }
@@ -4124,6 +4441,15 @@ static void fopMudar(int dir) {
   } else if (fopFoco == FOP_LIMPAR && dir == 0) {
     fopAberto = 0;
     limparConfirm = 1; limparFoco = 1;
+  } else if (fopFoco == FOP_ADDONS && dir == 0) {
+    char base[NV_ADDON_URL_MAX] = "";
+    if (ltvF[f].tipo == LTV_ADDON && ltvF[f].base) snprintf(base, sizeof base, "%s", ltvF[f].base);
+    fopAberto = 0;
+    painelAbrir();
+    for (int k = 0; base[0] && k < paN; k++) {
+      const char *b = addons_base(paIdx[k]);
+      if (b && !strcmp(b, base)) { paFoco = k; break; }
+    }
   }
 }
 // OK na confirmacao do Limpar: foco 0 = executa, 1 = cancela.
@@ -4898,7 +5224,73 @@ int guia_atualizando_lista(void) {
   return recargaDoPainel && !painel && (fioVivo || recarregarPend);
 }
 
+static void parcialSoltar(void) {
+  fontesLtvSoltar(parcial.f, parcial.nF);
+  free(parcial.canais); free(parcial.cats); free(parcial.alts);
+  ltv_arena_soltar(&parcial.arena);
+  guiafiltro_dup_zerar(&parcial.dup);
+  memset(&parcial, 0, sizeof parcial);
+}
+// A parcial so entra quando nao TIRA nada da tela: lista vazia, ou so de
+// IPTV (do cache). Com os addons ja na tela (cache de uma carga completa) a
+// parcial sumiria com eles ate a final; ai a tela fica como esta.
+static int parcialServe(void) {
+  for (int i = 0; i < nCanais; i++) if (canais[i].base && canais[i].base[0]) return 0;
+  return 1;
+}
+static void parcialAdotar(void) {
+  char idFoco[80] = "";
+  GCanal *fc = linhaItem(focoLin, focoCol);
+  if (fc) snprintf(idFoco, sizeof idFoco, "%s", fc->id);
+  // Ponteiros e indices de fonte da lista que sai (como em guia_fonte_esquecer).
+  fopCanal = NULL; fopAberto = 0; gpAberto = 0;
+  fontesOkDesde = fontesOkLongo = 0;
+  fontesLtvSoltar(ltvF, nLtvF);
+  ltv_arena_soltar(&arena);
+  free(canais); free(cats); free(alts);
+  // O spool do inventario guarda indices de fonte da lista anterior.
+  if (inventarioDisco) fclose(inventarioDisco);
+  inventarioDisco = NULL; inventarioCortado = 0;
+  canais = parcial.canais; nCanais = parcial.nCanais; capCanais = parcial.capCanais;
+  cats = parcial.cats; nCats = parcial.nCats; capCats = parcial.capCats;
+  memcpy(ltvF, parcial.f, sizeof ltvF); nLtvF = parcial.nF;
+  arena = parcial.arena;
+  alts = parcial.alts; nAlts = parcial.nAlts;
+  xtFalha = parcial.xtFalha; xtHttp = parcial.xtHttp;
+  guiafiltro_dup_zerar(&parcial.dup);
+  memset(&parcial, 0, sizeof parcial);
+  assinaturaPublicada = 0;
+  empacotar();
+  favMigrar();
+  favAplicar();
+  // O foco fica no canal (como em publicar); um foco pedido para um canal que
+  // ainda nao chegou (de addon) continua pendente para a publicacao final.
+  if (focoPend[0]) {
+    char id[80];
+    GCanal *g;
+    snprintf(id, sizeof id, "%s", focoPend);
+    guia_focar_id(id);
+    g = linhaItem(focoLin, focoCol);
+    if (g && !strcmp(g->id, id)) focoPend[0] = 0;
+    else snprintf(focoPend, sizeof focoPend, "%s", id);
+  } else if (idFoco[0]) { guia_focar_id(idFoco); focoPend[0] = 0; }
+  if (fontesCol >= fontesN()) fontesCol = fontesN() - 1;
+  focoValido();
+  printf("[guia] parcial na tela: %d canais em %d grupos, %d fonte(s)\n", nCanais, nCats, nLtvF);
+  fflush(stdout);
+  marco("guia: listas de IPTV na tela");
+  epgPaisesEscolher();
+  epgExtrasMontar();
+  epgCoberturaZerar();
+}
+
 static void drenarCarga(void) {
+  if (atomic_load_explicit(&pendParcial, memory_order_acquire)) {
+    if (!atomic_load_explicit(&pendPronto, memory_order_acquire) && cargaAtual() && parcialServe())
+      parcialAdotar();
+    else parcialSoltar();
+    atomic_store_explicit(&pendParcial, 0, memory_order_release);
+  }
   if (atomic_load_explicit(&pendPronto, memory_order_acquire)) {
     int atual = cargaAtual();
     if (sInventarioCat[0]) {
@@ -6046,7 +6438,12 @@ static void desenharFontes(float a) {
     snprintf(it[FOP_GRUPOS], sizeof it[0], "%s", i18n("Escolher grupos"));
     snprintf(it[FOP_RECARREGAR], sizeof it[0], "%s", i18n("Recarregar"));
     snprintf(it[FOP_LIMPAR], sizeof it[0], "%s", i18n("Limpar lista de canais"));
+    snprintf(it[FOP_ADDONS], sizeof it[0], "%s", i18n("Addons de canais"));
     if (c.x + c.w > xm) c.x = xm - c.w;
+    if (c.x < 16.0f) c.x = 16.0f;
+    if (c.w > NV_TELA_W - 32.0f) c.w = NV_TELA_W - 32.0f;
+    // Tela baixa (celular deitado): o cartao sobe para caber inteiro.
+    if (c.y + c.h > NV_TELA_H - 16.0f) c.y = fmaxf(16.0f, NV_TELA_H - 16.0f - c.h);
     (void)wf;
     materialPainelGuia(c, 22.0f, a);
     gfx_cor(c, 22.0f / c.h, 0.071f, 0.075f, 0.086f, 0.92f * a);   // o heroi nao vaza pelo vidro
@@ -6793,11 +7190,22 @@ static void desenharPainelAddons(float a) {
                       : (fioVivo || recarregarPend) ? i18n("Carregando canais…")
                       : semResposta ? i18n("Addon demorou ou não respondeu")
                                 : i18n("Ainda não conferido pelo guia");
-      char subBuf[200];
+      char subBuf[300];
       const char *sub = sub0;
+      // QUANTO ESTE ADDON POE NO GUIA (a fonte dele na lista publicada), para a
+      // pessoa decidir o que esconder. Escondido nao carrega: so o aviso.
       if (baseOculta(addons_base(ai))) {
         snprintf(subBuf, sizeof subBuf, "%s  ·  %s", sub0, i18n("Oculto no guia"));
         sub = subBuf;
+      } else {
+        const char *b = addons_base(ai);
+        for (int k = 0; b && k < nLtvF; k++)
+          if (ltvF[k].tipo == LTV_ADDON && ltvF[k].base && !strcmp(ltvF[k].base, b)) {
+            size_t u = (size_t)snprintf(subBuf, sizeof subBuf, "%s  ·  ", sub0);
+            snprintf(subBuf + u, sizeof subBuf - u, i18n("%d canais · %d grupos"), ltvF[k].nCanais, ltvF[k].nGrupos);
+            sub = subBuf;
+            break;
+          }
       }
       GfxRect pill = { x + w - 24.0f - 136.0f, yi + (row.h - 40.0f) * 0.5f, 136.0f, 40.0f };
 #ifdef NV_TOUCH_UI
