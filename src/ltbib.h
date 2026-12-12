@@ -9,7 +9,7 @@
 //   a  <reproducao automatica do proximo: 0|1>     (so quando 0)
 //   v  <velocidade em centesimos: 75..200>         (so quando nao e 100)
 //   l  <legendas do YouTube no video: 0|1>         (so quando 0)
-//   s  <canalUrl> <nome> <avatar>
+//   s  <canalUrl> <nome> <avatar> [c]             (c = veio da conta do YouTube, ytconta.h)
 //   h  <modo> <id> <pos> <dur> <quando> <duracao> <titulo> <canal> <canalUrl> <capa>
 //   d  <modo> <id> <pos> <dur> <quando> <duracao> <titulo> <canal> <canalUrl> <capa>
 // Linhas que nao entende sao ignoradas (versao nova numa TV velha).
@@ -19,7 +19,7 @@
 
 #define LTB_HIST   100
 #define LTB_DEPOIS 100
-#define LTB_SUBS   100
+#define LTB_SUBS   200   // as da conta do YouTube entram aqui tambem (ytconta.h)
 
 typedef struct {
   int modo;            // LT_VIDEOS | LT_MUSICA
@@ -28,7 +28,10 @@ typedef struct {
   long long quando;    // quando entrou/foi visto (segundos Unix)
 } LtbEntrada;
 
-typedef struct { char url[160], nome[100], avatar[300]; } LtbCanal;
+// `conta` = a inscricao existe na conta do YouTube ligada nesta TV (veio de la
+// ou foi feita aqui e la). Sumiu da conta, sai daqui na proxima leitura;
+// sem a marca, e so local e fica.
+typedef struct { char url[160], nome[100], avatar[300]; int conta; } LtbCanal;
 
 typedef struct LtBib {
   LtbEntrada hist[LTB_HIST];   int nHist;     // mais recente primeiro
