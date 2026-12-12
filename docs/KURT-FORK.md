@@ -63,9 +63,9 @@ Branches in our repo:
 
 | Device | Details | Address | Status |
 |---|---|---|---|
-| TCL TV | Android/Google TV, main test device | 192.168.5.248 (other network) | Has an old beta: uninstall once, then install 2.0.9.32. |
+| TCL TV | Android/Google TV, main test device | 192.168.5.248:5555 (home Wi-Fi) | 2.0.9.32 installed 2026-12-12. LegaSync worked: settings, poster template and the 4 M3U playlists (re-added on the Poco) arrived. |
 | Globe Streamwatch Xtreme SEI-120G | Android 8.0, 32-bit, 1 GB RAM, Mali-450, 720p, ~690 MB free | 192.168.254.171:5555 (Globe Wi-Fi) | 2.0.9.27: ran fine (peak ~265 MB, no kills); LegacyTube only ~15 fps. 2.0.9.32 installed 2026-12-12, testing. |
-| Poco X7 Pro | Phone, arm64 | — | 2.0.9.32 installed 2026-12-12 after removing 2.0.9.27. |
+| Poco X7 Pro | Phone, arm64 | — | 2.0.9.32 installed 2026-12-12 after removing 2.0.9.27 (which deleted its playlists; they were never in the account). |
 
 Checks for 2.0.9.32: sign-ins (Trakt, Simkl, Discord), Google Drive link, M3U playlists syncing between devices, Pictorium template, pause screensaver choice, source names on "Fight for My Way" PH, voice search spaces, font import, LegacyTube subtitles.
 
@@ -107,6 +107,7 @@ How to take a new release:
 
 ## 8. Pending
 
+- Next batch: a "Sync now" button in LegaSync settings (today a sync runs every 5 minutes, at app start and at profile pick).
 - Take Namer's `fix/android-streamfit-startup`.
 - Merge iqui27 2.1 when released (section 6).
 - LegacyTube/LegacyMusic premium UI and account sign-in (mockups first; keep the 1 GB box in mind).
