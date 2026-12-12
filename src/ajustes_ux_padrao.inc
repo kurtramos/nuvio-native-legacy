@@ -412,4 +412,6 @@
   0, // legacyMusicPaisLocal: Automatic (V_LT_PAIS 0, the TV's region)
   0, // -youtubeConta: action row (YouTube account sign-in)
   0, // aberturaAnimLocal: Automatic (Eco in TV mode, Pop in Mobile mode)
+  0, // seekPassoLocal: Automatic (the owner-tuned seek gesture, seekpasso.h)
+  0, // seekAcelerarLocal: On (V_LIGA 0: the step grows while the key is held)
 

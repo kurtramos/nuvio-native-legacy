@@ -831,6 +831,13 @@ typedef enum {
   // interface de TV, Pop no modo Celular), 1 Eco, 2 Zoom, 3 Pop, 4 Desligada (a
   // abertura classica: Logo do app + Abertura do app). Desta TV. Append-only.
   AJ_ABERTURA_ANIM,
+  // PASSO DO AVANCO (seekpasso.h): o passo das setas no player (filmes,
+  // series, LegacyTube). 0 = Automatico (o gesto de sempre, com a grade de 10 s
+  // das miniaturas), senao 1 s, 5 s, 10 s, 15 s, 30 s, 1 min, 5 min, 30 min.
+  // E "Acelerar ao segurar" (V_LIGA: 0 = ligado, o crescimento de hoje a
+  // partir do passo; 1 = passo fixo em toda repeticao). Por perfil, viajam com
+  // os ajustes do LegaSync (ajustes-tv-pN). Append-only.
+  AJ_SEEK_PASSO, AJ_SEEK_ACELERAR,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -1003,6 +1010,9 @@ static const char *V_BUSCA_NUVIO[] = { "Primeiro", "Por último", "Desligado" };
 static const char *V_ABERTURA[] = { "Padrão", "Só esmaece", "Direto" };
 // Animacao de abertura do Nuvio Legacy+ (AJ_ABERTURA_ANIM): o indice e o gravado.
 static const char *V_ABERTURA_ANIM[] = { "Automática", "Eco", "Zoom", "Pop", "Desligada" };
+// Passo do avanco (AJ_SEEK_PASSO): o indice e o gravado; os segundos estao em
+// seekpasso_seg (seekpasso.h), na mesma ordem.
+static const char *V_SEEK_PASSO[] = { "Automático", "1 s", "5 s", "10 s", "15 s", "30 s", "1 min", "5 min", "30 min" };
 // #202: "Instantâneo" e 15/30 s, como o "Stream Selection Timeout" do
 // oficial (0 = instantaneo; Unlimited = todos). O indice e o gravado em
 // fonteEsperaLocal; o fontePrazoLocal de antes (3 s, 5 s, 8 s, Todos) migra na
@@ -2101,6 +2111,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("País da LegacyMusic", V_LT_PAIS, AJ_N_LT_PAIS),       // local: legacyMusicPaisLocal
   ACAO("Conta do YouTube"),
   ESC("Animação de abertura", V_ABERTURA_ANIM, 5),            // local: aberturaAnimLocal
+  ESC("Passo do avanço", V_SEEK_PASSO, 9),                    // local: seekPassoLocal
+  ESC("Acelerar ao segurar", V_LIGA, 2),                      // local: seekAcelerarLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2486,6 +2498,8 @@ static const char *CHAVE[] = {
   "legacyMusicPaisLocal",
   "-youtubeConta",
   "aberturaAnimLocal",
+  "seekPassoLocal",
+  "seekAcelerarLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3823,6 +3837,8 @@ int ajustes_abertura_animacao(void) {
 }
 // Sem depender do modo da interface (que pode nao estar definido no arranque).
 int ajustes_abertura_animacao_ligada(void) { return valor[AJ_ABERTURA_ANIM] != 4; }
+int ajustes_seek_passo(void) { int v = valor[AJ_SEEK_PASSO]; return v < 0 || v > 8 ? 0 : v; }
+int ajustes_seek_acelerar(void) { return valor[AJ_SEEK_ACELERAR] != 1; }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
 int ajustes_abertura_detalhada(void) { return valor[AJ_TELA_ABERTURA] == 1; }
@@ -8587,6 +8603,8 @@ static const char *ajudaOpcaoBase(int op) {
       return "Equilíbrio: HDR e Dolby Vision ganham de SDR na mesma resolução ou numa abaixo, e uma fonte que a sua conexão claramente não sustenta desce. Qualidade máxima: a maior resolução permitida, depois Dolby Vision, HDR10+, HDR10 e SDR, sem rebaixar por velocidade. Começar rápido: prefere fontes em cache e arquivos menores, que abrem mais depressa. Sempre rebaixa uma fonte que a conexão medida não sustenta.";
     case AJ_LOGO_APP: return "O símbolo que o Nuvio mostra na abertura e nas telas de entrada. Novo é o play em degradê; Clássico é a TV retrô de sempre. Vale só nesta TV.";
     case AJ_ABERTURA_ANIM: return "Como o Nuvio Legacy+ abre. Automática usa Eco no modo TV e Pop no modo Mobile. Eco: o eco do símbolo desliza e o nome sobe; Zoom: o logo inteiro se aproxima; Pop: o logo salta e a pílula LEGACY+ aparece. No Eco e no Zoom, a linha embaixo segue o carregamento de verdade. Desligada: a abertura clássica, com o Logo do app e a Abertura do app. Vale só nesta TV.";
+    case AJ_SEEK_PASSO: return "Quanto cada toque nas setas avança ou volta no player: filmes, séries e LegacyTube. Automático é o de sempre: 10 s que crescem a cada toque, com o pouso nas miniaturas. Com um passo escolhido, o primeiro toque anda exatamente esse tempo e a barra mostra o salto (+10 s).";
+    case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
     case AJ_FONTE_ORDEM_ADDON: return "Por qualidade: as fontes vêm agrupadas por resolução, da maior para a menor, e do maior arquivo para o menor. Do addon: cada addon na ordem em que você o instalou, e as fontes de cada um na ordem em que ele mandou — para quem já ordena no AIOStreams. A escolha automática não muda.";

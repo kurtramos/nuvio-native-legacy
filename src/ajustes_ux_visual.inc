@@ -225,6 +225,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_LOGO_APP: return "aj_image";
     case AJ_ABERTURA: return "aj_clapperboard";
     case AJ_ABERTURA_ANIM: return "aj_clapperboard";
+    case AJ_SEEK_PASSO: return "aj_fast-forward";
+    case AJ_SEEK_ACELERAR: return "aj_activity";
     case AJ_DISCORD: return "aj_message-square";
     case AJ_ANIM: return "aj_activity";
     case AJ_ENQUETES: return "aj_bell";
