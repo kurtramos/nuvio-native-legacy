@@ -1633,7 +1633,8 @@ void atualizacao_desenhar(Uint32 agora) {
 
   // TITULO 64/800, "Voce esta na" 26 a 60%, e o resumo 24 a 72%.
   y = C.y + AT_PADY + 44.0f + 18.0f;
-  snprintf(buf, sizeof buf, i18n("Nuvio %s"), tagNova);
+  // Nome do produto (fork Nuvio Legacy+): nome proprio, nao passa por i18n.
+  snprintf(buf, sizeof buf, "Nuvio Legacy+ %s", tagNova);
   { TxtLinha l = txt_linha(TXT_AJ_NUM64, buf, AT_TX, 255);
     txt_desenhar_alpha(l, x - 1.0f, y + (77.0f - (float)l.h) * 0.5f, ca); y += 77.0f; }
   // A VARIANTE NO CARTAO. Sem isto a pessoa le "Você está na 1.1.2" e vai para
