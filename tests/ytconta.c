@@ -66,6 +66,36 @@ int main(void) {
   OK(!ytc_escopo_youtube(""), "escopo: vazio");
   OK(!ytc_escopo_youtube(NULL), "escopo: NULL");
 
+  // --- arquivo do token (legadrive.txt / ytconta-token.txt) ----------------------
+  { char ref[64], esc[128], txt[300];
+    int cop = 9;
+    OK(ytc_token_ler("1//abc\n", ref, sizeof ref, esc, sizeof esc, &cop) && !strcmp(ref, "1//abc") && !esc[0] && !cop,
+       "token: arquivo antigo, so a linha do token");
+    OK(ytc_token_ler("1//abc\r\nscope https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/youtube\r\n",
+                     ref, sizeof ref, esc, sizeof esc, &cop) && !strcmp(ref, "1//abc") && ytc_escopo_youtube(esc) && !cop,
+       "token: com scope (CRLF)");
+    OK(ytc_token_ler("1//abc\nscope x\nyt copiado\n", ref, sizeof ref, esc, sizeof esc, &cop) && !strcmp(esc, "x") && cop,
+       "token: marca da copia do YouTube");
+    OK(!ytc_token_ler("", ref, sizeof ref, esc, sizeof esc, &cop) && !ref[0], "token: vazio");
+    OK(!ytc_token_ler(NULL, ref, sizeof ref, esc, sizeof esc, &cop), "token: NULL");
+    OK(!ytc_token_ler("\nscope y\n", ref, sizeof ref, esc, sizeof esc, &cop) && !strcmp(esc, "y"), "token: sem a 1a linha nao ha token");
+    { char curto[4];
+      OK(!ytc_token_ler("1234567890\n", curto, sizeof curto, esc, sizeof esc, &cop), "token: longo demais nao corta pela metade"); }
+    ytc_token_texto("1//abc", "https://www.googleapis.com/auth/youtube", 0, txt, sizeof txt);
+    OK(!strcmp(txt, "1//abc\nscope https://www.googleapis.com/auth/youtube\n"), "token: texto");
+    ytc_token_texto("1//abc", "e", 1, txt, sizeof txt);
+    OK(ytc_token_ler(txt, ref, sizeof ref, esc, sizeof esc, &cop) && !strcmp(ref, "1//abc") && !strcmp(esc, "e") && cop,
+       "token: texto e leitura de volta, com a marca"); }
+
+  // --- migracao do login antigo (Drive e YouTube juntos) -------------------------
+  { const char *ambos = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/youtube";
+    OK(ytc_migrar_youtube(0, "1//r", ambos, 0), "migrar: login antigo com o YouTube passa");
+    OK(!ytc_migrar_youtube(1, "1//r", ambos, 0), "migrar: ja ha token do YouTube");
+    OK(!ytc_migrar_youtube(0, "1//r", ambos, 1), "migrar: ja copiado (quem desconectou nao ganha de volta)");
+    OK(!ytc_migrar_youtube(0, "1//r", "https://www.googleapis.com/auth/drive.file", 0), "migrar: so Drive nao");
+    OK(!ytc_migrar_youtube(0, "", ambos, 0), "migrar: sem token do Drive nao");
+    OK(!ytc_migrar_youtube(0, NULL, ambos, 0), "migrar: NULL"); }
+
   // --- canal ------------------------------------------------------------------------
   OK(ytc_canal_id("https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw", a, sizeof a) &&
      !strcmp(a, "UCuAXFkgsw1L7xaCfnd5JJOw"), "canal: id da url");

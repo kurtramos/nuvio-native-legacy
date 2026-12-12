@@ -9,13 +9,14 @@
 // google.com/device), o mesmo de minidrive.c (miniaturas no Drive, Namer03).
 // O token de renovacao fica nesta TV (legadrive.txt); o Drive guarda so a copia.
 //
-// CONTA GOOGLE (Drive e YouTube): o mesmo login pede tambem o escopo do
-// YouTube, para a LegacyTube/LegacyMusic lerem as inscricoes, playlists e
-// curtidas da pessoa (ytconta.h). UMA conta Google por TV, nunca levada pela
-// conta Nuvio nem pelo LegaSync (legadrive.txt nao esta na lista dele). O
-// "scope" que o Google devolve fica junto do token; token antigo sem ele vale
-// so o Drive, e os Ajustes oferecem "Permitir YouTube": um login novo por cima,
-// que substitui o token quando a pessoa aprova (sem desconectar antes).
+// CONTA DO YOUTUBE: um segundo login, separado, no mesmo cliente OAuth, so com
+// o escopo "youtube" (LegacyTube/LegacyMusic: inscricoes, playlists e curtidas,
+// ytconta.h). O Google recusa drive.file e youtube no mesmo pedido ("scopes
+// that cannot be requested together", 2.0.9.35). Token proprio em
+// ytconta-token.txt, desta TV: nunca vai pela conta Nuvio nem pelo LegaSync
+// (fora da lista de ls_nome_permitido) e nunca vai para o registro. Um login
+// antigo que pediu os dois juntos (scope com youtube em legadrive.txt) ganha
+// uma copia do token no arquivo do YouTube, uma vez (ytc_migrar_youtube).
 //
 // Chaves do build: NV_GDRIVE_CLIENT_ID / NV_GDRIVE_CLIENT_SECRET (cliente OAuth
 // do tipo "TVs e dispositivos de entrada limitada"), de local.properties
@@ -37,22 +38,32 @@ const char *legadrive_codigo(void);
 const char *legadrive_url(void);
 const char *legadrive_erro(void);
 
+// AS DUAS CONTAS pelo indice (os Ajustes desenham a mesma tela de codigo):
+// LGD_DRIVE e a de cima (legadrive_*), LGD_YOUTUBE a da ytconta.
+enum { LGD_DRIVE = 0, LGD_YOUTUBE = 1, LGD_N };
+int  lgd_ligado(int c);
+void lgd_comecar(int c);
+void lgd_cancelar(int c);
+void lgd_desconectar(int c);
+LgdEstado   lgd_estado(int c);
+const char *lgd_codigo(int c);
+const char *lgd_url(int c);
+const char *lgd_erro(int c);
 // O Ajustes/ytconta podem perguntar antes do LegaSync carregar: le uma vez.
-void legadrive_carregar_se_preciso(void);
-int  legadrive_tem_youtube(void);    // ligado e o token vale para o YouTube
-int  legadrive_so_drive(void);       // ligado so com o Drive (login antigo)
+void lgd_carregar_se_preciso(int c);
 // Muda a cada login, saida, queda do token ou troca de escopos.
-unsigned legadrive_geracao(void);
+unsigned lgd_geracao(int c);
 // Uma vez: o Google recusou a renovacao (revogado/vencido) e o login caiu.
-int  legadrive_caiu(void);
+int  lgd_caiu(int c);
+int  legadrive_tem_youtube(void);    // a conta do YouTube esta ligada e vale
 
 #include <stddef.h>
 #include "rede.h"
 // BLOQUEANTE (fio de trabalho). Pedido autenticado com o token desta TV: o
-// token de acesso renova sozinho e um 401 renova e tenta mais uma vez.
+// token de acesso (da conta `c`) renova sozinho e um 401 renova e tenta mais uma vez.
 // Devolve o status HTTP (-1 sem login ou sem resposta). `r` zerado antes;
 // quem chama faz rede_resposta_limpar.
-int legadrive_pedir(const char *metodo, const char *url, const char *tipo, const char *corpo, RedeResposta *r);
+int lgd_pedir(int c, const char *metodo, const char *url, const char *tipo, const char *corpo, RedeResposta *r);
 // BLOQUEANTE (fio de trabalho). Baixa a copia do perfil: 1 = o Drive respondeu
 // (*remoto NULL = ainda nao ha copia); 0 = falhou. `id` volta o id do arquivo
 // ("" se nao existe), para o envio substituir o mesmo arquivo.

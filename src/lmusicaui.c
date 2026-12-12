@@ -39,7 +39,6 @@
 #include "lmusica.h"
 #include "lmletra.h"
 #include "legacytube.h"
-#include "legadrive.h"
 #include "ilha.h"
 #include "ytconta.h"
 #include "ltbib.h"
@@ -243,9 +242,7 @@ static int montarDaConta(int k) {
     // Discreto: o titulo da secao e uma linha (sem foco) dizendo onde entrar.
     s = &secs[k];
     secaoInicio(s, S_LINHAS, i18n("Suas playlists"));
-    snprintf(s->vazio, sizeof s->vazio, "%s",
-             legadrive_so_drive() ? i18n("Permita o YouTube na Conta Google, em Ajustes, para ver suas playlists")
-                                  : i18n("Entre com sua conta Google em Ajustes para ver suas playlists"));
+    snprintf(s->vazio, sizeof s->vazio, "%s", i18n("Conecte a Conta do YouTube em Ajustes para ver suas playlists"));
     secaoFim(s);
     return k + 1;
   }
