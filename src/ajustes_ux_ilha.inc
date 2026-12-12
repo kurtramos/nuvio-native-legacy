@@ -794,6 +794,65 @@ static void desenhaRiscoFolha(void) {
                 de, para, "Continuar", "Cancelar", riscoFolhaFoco == 0, ajPontRisco);
 }
 
+// DESCONECTAR CONTA GOOGLE (desconFolha, ajustes.c): "Desconectar <nome>?",
+// o que fica e o que para, e Cancelar (em foco de partida) | Desconectar,
+// como no mockup Accounts.dc.html. Tela estreita (celular em pe, texto
+// grande): os botoes empilham na largura toda. Alvos de toque de 60 (>= 44 dp
+// no modo Mobile, como os da folha de aviso acima).
+static void ajPontDescon(int desc, int b) { (void)b; if (desconFolha) desconFoco = desc ? 1 : 0; }
+static float ajBotaoLargura(const char *rot) { return 56.0f + ajTxt(TXT_ILHA_ITEM, rot).w; }
+static void ajBotaoLargo(const char *rot, float x, float y, float w, int foco) {
+  TxtLinha t = foco ? ajTxtT(TXT_ILHA_ITEM, rot) : ajTxt(TXT_ILHA_ITEM, rot);
+  if (foco) ajPilulaAcento((GfxRect){ x, y, w, 60 }, 30, 1);
+  else ajNeutro((GfxRect){ x, y, w, 60 }, 30, 0.08f, AJ_CHIP_SOL, 1);
+  txt_desenhar_alpha(t, x + (w - t.w) * 0.5f, y + (60 - t.h) * 0.5f, foco ? 1.0f : 0.88f);
+}
+static void desenhaDesconFolha(void) {
+  int c = desconFolha - 1;
+  char perg[240], nome[150] = "";
+  const char *texto = i18n(c == LGD_YOUTUBE
+    ? "O LegacyTube e o LegacyMusic desta TV deixam de usar esta conta. Suas inscrições e playlists continuam na sua conta Google, e você pode entrar de novo quando quiser."
+    : "O LegaSync pelo Google Drive para nesta TV. A pasta Nuvio LegaSync e as cópias continuam no seu Google Drive, e você pode conectar de novo quando quiser.");
+  GfxRect m = { 0, 0, 800, 0 };
+  float x, y, bw, hPerg, hTxt, wc, wd;
+  int empilha;
+  if (c == LGD_YOUTUBE) ytconta_nome(nome, sizeof nome);
+  snprintf(perg, sizeof perg, i18n("Desconectar %s?"), nome[0] ? nome : (c == LGD_YOUTUBE ? i18n("Conta do YouTube") : "Google Drive"));
+  ponteiro_camada();
+  ajVeuModal();
+  if (m.w > NV_VTELA_W - 48.0f) m.w = NV_VTELA_W - 48.0f;
+  bw = m.w - 88.0f;
+  if (bw < 120.0f) bw = 120.0f;
+  hPerg = txt_bloco(TXT_ILHA_PERGUNTA, perg, 0, 0, 0, 0, -4000, bw, 44, 0, 3);
+  hTxt = txt_bloco(TXT_AJ_TEXTO, texto, 0, 0, 0, 0, -4000, bw, 30, 0, 8);
+  wc = ajBotaoLargura("Cancelar"); wd = ajBotaoLargura("Desconectar");
+  empilha = wc + 12.0f + wd > bw;
+  m.h = 44 + 22 + 8 + hPerg + 14 + hTxt + 34 + (empilha ? 60 + 12 + 60 : 60) + 44;
+  if (m.h > NV_VTELA_H - 24.0f) m.h = NV_VTELA_H - 24.0f;
+  m.x = (NV_VTELA_W - m.w) * 0.5f;
+  m.y = (NV_VTELA_H - m.h) * 0.5f;
+  ajIlha(m, 36, 1, 1);
+  x = m.x + 44; y = m.y + 44;
+  ajKicker(c == LGD_YOUTUBE ? "Conta do YouTube" : "LegaSync: Google Drive", x, y, 1);
+  y += 22 + 8;
+  y += txt_bloco(TXT_ILHA_PERGUNTA, perg, 243, 242, 239, x, y, bw, 44, 1.0f, 3);
+  y += 14;
+  y += ajBloco(TXT_AJ_TEXTO, texto, x, y, bw, 30, 0.62f, 8);
+  y += 34;
+  if (empilha) {
+    ajBotaoLargo("Cancelar", x, y, bw, desconFoco == 0);
+    ponteiro_alvo(x, y, bw, 60, ajPontDescon, NULL, 0, 0);
+    y += 72;
+    ajBotaoLargo("Desconectar", x, y, bw, desconFoco == 1);
+    ponteiro_alvo(x, y, bw, 60, ajPontDescon, NULL, 1, 0);
+  } else {
+    float w0 = ajBotao("Cancelar", NULL, x, y, desconFoco == 0, 1), w1;
+    ponteiro_alvo(x, y, w0, 60, ajPontDescon, NULL, 0, 0);
+    w1 = ajBotao("Desconectar", NULL, x + w0 + 12, y, desconFoco == 1, 1);
+    ponteiro_alvo(x + w0 + 12, y, w1, 60, ajPontDescon, NULL, 1, 0);
+  }
+}
+
 // VINCULO (Trakt/Simkl/Discord/Google Drive/YouTube) como ilha modal: o QR real (src/qr.c) num ladrilho
 // branco, endereco e codigo grandes, e o "aguardando" com o ponto que respira
 // da ilha do relogio. O codigo curto e o endereco continuam ao lado do QR:
@@ -1509,7 +1568,7 @@ static void aj2InspetorDiferencas(void) {
 
 // --- A TELA ---------------------------------------------------------------------
 static int ajModalAberto(void) {
-  return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || riscoFolha || frAberta || capFolha || hcAberta || ajVinculoAtivo() ||
+  return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || riscoFolha || desconFolha || frAberta || capFolha || hcAberta || ajVinculoAtivo() ||
          pfTela || teclado_aberto() || registro_envio_aberto() || apoioAberto;
 }
 #ifdef NV_TOUCH_UI
@@ -1594,7 +1653,7 @@ static void ajDesenharTela(void) {
   }
   if (aj2EditorPainel()) aj2EdVisto = 1;
   else if (p.eA <= 0.003f) aj2EdVisto = 0;
-  ajPontEditor = aj2EditorPainel() && !(uxRestaurar || uxAvisoRisco) && !riscoFolha && !frAberta && !capFolha &&
+  ajPontEditor = aj2EditorPainel() && !(uxRestaurar || uxAvisoRisco) && !riscoFolha && !desconFolha && !frAberta && !capFolha &&
                  p.eA > 0.997f && fabsf(p.eS - 1.0f) < 0.002f && fabsf(p.eDx) < 0.5f;
   if (p.eA > 0.003f && aj2EdVisto && uxOp >= 0) {
     GfxRect m = aj2EditorR(), fr = aj2ListaR();
@@ -1605,7 +1664,7 @@ static void ajDesenharTela(void) {
     gfx_sem_transformar();
   }
   gfx_opacidade_grupo = 1.0f;
-  if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !teclado_aberto()) ajVeuModal();
+  if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !desconFolha && !teclado_aberto()) ajVeuModal();
   // O aviso mora no rodape da lista (aj2RodapeA3); com o editor por cima (ou na
   // lista de diferencas, que nao tem rodape de aviso) ele vai na base do painel.
   if (uxAviso[0] && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && (aj2EdVisto || uxIndice < 2)) {

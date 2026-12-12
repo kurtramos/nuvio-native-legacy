@@ -3002,6 +3002,24 @@ static int ajContaGoogleAtiva(void) {
   }
   return -1;
 }
+// DESCONECTAR UMA CONTA GOOGLE (LegaSync: Google Drive / Conta do YouTube):
+// o OK numa conta ligada abre uma pergunta, com Cancelar em foco de partida,
+// em vez de esquecer o login na hora (um OK errado custava um novo codigo no
+// celular). 0 fechada; senao LGD_* + 1. Desenho em ajustes_ux_ilha.inc.
+static int desconFolha;
+static int desconFoco;           // 0 = Cancelar, 1 = Desconectar
+static void desconFolhaEvento(SDL_Keycode k) {
+  if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) {
+    desconFoco = k == SDLK_LEFT || k == SDLK_UP ? 0 : 1;
+    return;
+  }
+  if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE || k == SDLK_DELETE) { desconFolha = 0; return; }
+  if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+    int c = desconFolha - 1, sim = desconFoco == 1;
+    desconFolha = 0;
+    if (sim && lgd_ligado(c)) lgd_desconectar_revogar(c);
+  }
+}
 static int pedeConfirmacao(int op) {
   return op == AJ_SAIR || op == AJ_IPTV_REMOVER || op == AJ_STALKER_LIMPAR || op == AJ_XTREAM_LIMPAR || op == AJ_M3U_LIMPAR || op == AJ_JF_SAIR ||
          op == AJ_EM_SAIR || op == AJ_PX_SAIR;
@@ -7583,7 +7601,7 @@ int ajustes_iniciar(void) {
   // linhas), e quem veio da 1.3.9 com o autoplay nascido ligado recebe o
   // reset unico em ajustes_dir() (marca trailer-1310.txt).
   ajIptvLimparForm(); iptvTipoPagina=0; memset(&iptvAlvo,0,sizeof iptvAlvo);
-  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0;
+  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0;
 #ifdef NV_TOUCH_UI
   ajToqueLimpar(); ajToqueCamada(); memset(ajToqueOffset, 0, sizeof ajToqueOffset);
 #endif
@@ -10746,6 +10764,7 @@ static void eventoTela(const SDL_Event *e) {
   // A folha de aviso de memoria (mais fileiras/itens) e modal e vem antes de tudo.
   if (pfTela) { pfEvento(k); return; }
   if (riscoFolha) { riscoFolhaEvento(k); return; }
+  if (desconFolha) { desconFolhaEvento(k); return; }
   if (hcAberta) { hcEvento(k); return; }
   if (capFolha) { capFolhaEvento(k); return; }
   if (frAberta) { frEvento(k); return; }
@@ -10989,7 +11008,8 @@ static void eventoTela(const SDL_Event *e) {
     if (debTesteServico(focoOp) >= 0) { adTesteIniciar(debTesteServico(focoOp)); return; }
     if (focoOp == AJ_LEGASYNC_DRIVE || focoOp == AJ_YT_CONTA) {
       int c = focoOp == AJ_YT_CONTA ? LGD_YOUTUBE : LGD_DRIVE;
-      if (lgd_ligado(c)) lgd_desconectar(c); else lgd_comecar(c);
+      if (lgd_ligado(c)) { desconFolha = c + 1; desconFoco = 0; }   // pergunta antes (desconFolhaEvento)
+      else lgd_comecar(c);
       return;
     }
     // SINCRONIZAR AGORA: o ciclo da conta (ajustes, Live TV do LegaSync,
@@ -11929,6 +11949,7 @@ static void ajDesenharTudo(Uint32 agora) {
 #endif
     ESCALA_REAL_INI(); desenhaFileiras(); ESCALA_REAL_FIM(); }
   if (riscoFolha) desenhaRiscoFolha();
+  if (desconFolha) desenhaDesconFolha();
   if (pfTela) pfDesenhar();
   else pfFaixaEdicao();
   if (frAberta == 7) desenhaFolhaOrdem();
@@ -11982,7 +12003,7 @@ int ajustes_relogio_cabe(void) {
 int ajustes_relogio_navegavel(void) {
   DisEstado da = discord_estado();
   return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !uxEditor &&
-         !guiaAberto && !apoioAberto && !riscoFolha &&
+         !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha &&
          da != DIS_PEDINDO && da != DIS_AGUARDANDO && da != DIS_ERRO;
 }
 
@@ -12154,7 +12175,7 @@ int ajustes_teste_quadro(const char *id) {
   uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1;
   memset(maisAberto, 0, sizeof maisAberto);
   scrollY = velY = 0; paginaA = 1;
-  filAberta = 0; riscoFolha = 0; apoioAberto = 0;
+  filAberta = 0; riscoFolha = 0; desconFolha = 0; apoioAberto = 0;
   focarSecao(0); focoIndice = 1;
   ajArteFundoN = 12; ajMemFixa = 0; ajQuadroAddons = 0; ajQuadroPlugins = 0; ajVinculoTeste = 0;
   if (teclado_aberto()) { SDL_Event e = { 0 }; e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_ESCAPE; teclado_evento(&e); }
