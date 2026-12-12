@@ -58,6 +58,8 @@ Branches in our repo:
 | Dead sports links tried for long | Failover retried sources that returned HTTP errors | Skip refused sources (`src/streams.c`) |
 | Pictorium template "incomplete or too large" | `|` was not an allowed character | `src/ajustes.c` |
 | Every beta needed an uninstall | CI never used a fixed debug key | Fixed key + fingerprint check (`build.gradle.kts`, `build-apk.yml`) |
+| Icons blank (player, episodes, sources, watched check) until restart (TCL, 2.0.9.32) | Upload pump wedged (log: `bomb=8.0(0 tex)` every report, `fila-tex=8`, cache frozen). Most likely cause (URL not in the log): strip upload compared the item path with a 512-byte copy; a full-screen art path of 512+ bytes looped reserve/abort every frame, no other art uploaded, 8 items stuck in flight, so no new texture got a slot. UI icons also queued like posters | `uplPath` full size, no re-pick after abort; `gfx_icone` uses `tex_obter_icone_ui` (icon priority, evicted last) (`src/tex_cache.c`, `src/gfx.c`) |
+| Live TV add-ons asked for movie/series subtitles | Subtitle request ignored the `types`/`idPrefixes` the manifest declares for `subtitles` | `aceitaLegenda` (`src/addons.c`) |
 
 ## 5. Test devices and results
 

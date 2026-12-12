@@ -304,5 +304,40 @@ int main(void) {
     }
   }
 
+  // TCL 12/12/2026: addons de canais ("subtitles" so para "tv") eram
+  // perguntados por /subtitles/series/. O pedido respeita types/idPrefixes do
+  // resource e, na falta, os da raiz; sem declaracao nenhuma continua indo.
+  { const char *mani[3] = {
+      "{\"id\":\"os\",\"resources\":[\"subtitles\"],\"types\":[\"movie\",\"series\"],\"idPrefixes\":[\"tt\"]}",
+      "{\"id\":\"live\",\"resources\":[\"catalog\",\"stream\",\"subtitles\"],\"types\":[\"tv\"],"
+        "\"catalogs\":[{\"type\":\"tv\",\"id\":\"ch\",\"name\":\"Ch\"}]}",
+      "{\"id\":\"obj\",\"types\":[\"movie\",\"series\",\"tv\"],"
+        "\"resources\":[\"catalog\",{\"name\":\"subtitles\",\"types\":[\"movie\"],\"idPrefixes\":[\"tt\"]}]}" };
+    const char *semTipos = "{\"id\":\"plain\",\"resources\":[\"subtitles\"]}";
+    const char *outroPrefixo = "{\"id\":\"kitsu\",\"resources\":[\"subtitles\"],\"types\":[\"series\"],\"idPrefixes\":[\"kitsu:\"]}";
+    responses[0] = responses[1] = responses[2] = "{\"subtitles\":[{\"lang\":\"eng\",\"url\":\"https://fixture.invalid/x.srt\"}]}";
+    status[0] = status[1] = status[2] = 200;
+    memset(&legExt, 0, sizeof legExt);
+    for (int caso = 0; caso < 4; caso++) {
+      const char *tipo = caso == 1 ? "movie" : "series";
+      memset(addon, 0, sizeof addon); nAddon = 3;
+      for (int i = 0; i < 3; i++) {
+        addon[i].ativo = 1;
+        snprintf(addon[i].base, sizeof addon[i].base, "https://fixture.invalid/provider%d", i);
+        snprintf(addon[i].nome, sizeof addon[i].nome, "P%d", i);
+        capacidadesDoManifesto(i, caso == 2 && i == 1 ? semTipos : caso == 3 && i == 1 ? outroPrefixo : mani[i]);
+        assert(addon[i].sondado && addon[i].legenda);
+      }
+      memset(ultimaUrl, 0, sizeof ultimaUrl);
+      snprintf(legId, sizeof legId, "tt123:1:2"); if (caso == 1) snprintf(legId, sizeof legId, "tt123");
+      snprintf(legTipo, sizeof legTipo, "%s", tipo);
+      antes = requests; legParar = 0; fioLegVivo = 1; buscarLegendas(NULL); assert(!fioLegVivo);
+      // series: so o 0 (o 1 declara tv, o 2 declara so movie no resource)
+      // movie: 0 e 2; sem tipos (caso 2): 0 e 1; prefixo kitsu (caso 3): so o 0.
+      int esperado[4][3] = { {1, 0, 0}, {1, 0, 1}, {1, 1, 0}, {1, 0, 0} };
+      for (int i = 0; i < 3; i++) assert((ultimaUrl[i][0] != 0) == esperado[caso][i]);
+      assert(requests - antes == esperado[caso][0] + esperado[caso][1] + esperado[caso][2]);
+    } }
+
   puts("addon subtitles: provider fairness, real origin, ordered languages, empty/missing/HTTP and episode checks ok");
 }
