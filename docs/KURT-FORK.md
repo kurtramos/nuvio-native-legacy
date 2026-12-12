@@ -113,9 +113,12 @@ How to take a new release:
 
 ## 8. Pending
 
-- Next batch: a "Sync now" button in LegaSync settings (today a sync runs every 5 minutes, at app start and at profile pick).
-- Take Namer's `fix/android-streamfit-startup`.
+**Batch 3** (branch `feat/batch3`, compile check on GitHub, not built as a beta yet; built only on Kurt's go):
+Namer's `fix/android-streamfit-startup`; Sync now; Live TV diagnostics wait for channels; Google redirect links unwrapped; texture upload loop that froze icons; subtitles only from add-ons that declare them; paused screensaver = Showcase/Clock/Dim only; "Addon + selos" source text (default, badges under the text); Games: every link per add-on, auto-jump to the next link, makeover; LegacyTube makeover (video page, Up next, autoplay); LegacyMusic own screen/player, auto radio, lyrics (LRCLIB); feed country per app; YouTube account via the Google sign-in.
+Mockups approved by Kurt: https://claude.ai/artifact/E7NedKVCRBeDwcJtcxLYDb
+
+Before testing the YouTube account: in Google Cloud (project of the Drive client) enable YouTube Data API v3, add the `youtube` scope to the consent screen, and set the publishing status to "In production" (in "Testing" Google drops the sign-in every 7 days).
+
+Then:
 - Merge iqui27 2.1 when released (section 6).
-- LegacyTube/LegacyMusic premium UI and account sign-in (mockups first; keep the 1 GB box in mind).
-- Sports hub redesign (compare with 2.1's hub first).
 - Optional filter for add-ons that return Korean links for PH titles.
