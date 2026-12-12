@@ -55,6 +55,7 @@ Branches in our repo:
 | "Unsupported audio signal" | Box set to Surround "Always" claims every format | Auto audio decodes to stereo there (`SaidaAudio*.kt`) |
 | LegacyTube showed the previous title's subtitles | Add-on subtitle list was kept | `addons_legendas_esquecer()` (`src/addons.c`, `src/legacytube.c`) |
 | Voice search lost spaces | Keyboard alphabet had no space | `src/legacytubeui.c`, `src/ajustes.c` |
+| Games screen showed one link per add-on | "Where to watch" listed each add-on's catalog entry (deduplicated by title) and OK opened that event's page, which asked only that add-on | Every entry of the game asks its add-on's `/stream/`; all links listed by add-on order, deduplicated by URL, 60 max (`src/jogos.c`, `src/jogosui.c`, `src/app.c`) |
 | Dead sports links tried for long | Failover retried sources that returned HTTP errors | Skip refused sources (`src/streams.c`) |
 | Pictorium template "incomplete or too large" | `|` was not an allowed character | `src/ajustes.c` |
 | Every beta needed an uninstall | CI never used a fixed debug key | Fixed key + fingerprint check (`build.gradle.kts`, `build-apk.yml`) |

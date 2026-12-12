@@ -17,35 +17,71 @@
 #define BASE     (NV_TELA_H - 40.0f)
 #define CAB_H     96.0f   // titulo da ilha + subtitulo
 
+// Quanto o jogo fica em foco antes de os links dele serem pedidos: descer a
+// lista de jogos nao dispara um pedido por jogo que passou.
+#define LINKS_ESPERA_MS 600u
+
 static JgJogo   lista[JG_MAX_JOGOS];
-static JgAchado achados[JG_MAX_ACHADOS];
+// A coluna da direita: os links de todos os addons do jogo e as entradas sem
+// link (jogos.h). Era a lista de entradas, uma por addon.
+static JgLinha  achados[JG_MAX_LINHAS];
 static int nLista, nAchados, idFocado = -1;
 static int coluna, focoJogo, focoAchado, sair, pediuRelogio, pedido = -1;
+static int pedidoEntrada = -1, pedidoLink = -1;
 static float rolarJogos, rolarAchados;
-static Uint32 proximaCopia;
+static Uint32 proximaCopia, focadoDesde;
 
 void jogosui_abrir(void) {
   coluna = focoJogo = focoAchado = sair = pediuRelogio = 0;
   nLista = nAchados = 0;
   idFocado = -1; pedido = -1;
+  pedidoEntrada = pedidoLink = -1;
   rolarJogos = rolarAchados = 0.0f;
-  proximaCopia = 0;
+  proximaCopia = focadoDesde = 0;
   jogos_abrir();
 }
 int jogosui_quer_sair(void) { return sair; }
 int jogosui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
 int jogosui_pediu_abrir(void) { int v = pedido; pedido = -1; return v; }
+int jogosui_pediu_link(int *entrada, int *link) {
+  if (pedidoEntrada < 0) return 0;
+  *entrada = pedidoEntrada; *link = pedidoLink;
+  pedidoEntrada = pedidoLink = -1;
+  return 1;
+}
 
-static void copiar(void) {
-  int id = focoJogo < nLista ? lista[focoJogo].id : -1;
+static void copiar(Uint32 agora) {
+  int id = focoJogo < nLista ? lista[focoJogo].id : -1, antes = idFocado;
+  int fe = focoAchado < nAchados ? achados[focoAchado].entrada : -1;
+  int fl = focoAchado < nAchados ? achados[focoAchado].link : -1;
   nLista = jogos_lista(lista, JG_MAX_JOGOS);
   // O jogo focado continua focado quando a lista reordena (chegou outro addon).
   if (id >= 0) for (int i = 0; i < nLista; i++) if (lista[i].id == id) { focoJogo = i; break; }
   if (focoJogo >= nLista) focoJogo = nLista ? nLista - 1 : 0;
   idFocado = nLista ? lista[focoJogo].id : -1;
-  nAchados = idFocado >= 0 ? jogos_achados(idFocado, achados, JG_MAX_ACHADOS) : 0;
+  if (idFocado != antes) { focadoDesde = agora ? agora : 1; focoAchado = 0; fe = -1; rolarAchados = 0.0f; }
+  if (idFocado >= 0 && (coluna == 1 || agora - focadoDesde >= LINKS_ESPERA_MS)) jogos_links_pedir(idFocado);
+  nAchados = idFocado >= 0 ? jogos_linhas(idFocado, achados, JG_MAX_LINHAS) : 0;
+  // O foco segue a MESMA linha quando chegam links de outro addon acima dela;
+  // a entrada que estava "buscando" e virou links fica no primeiro deles.
+  if (fe >= 0) {
+    int achou = -1;
+    for (int i = 0; i < nAchados && achou < 0; i++)
+      if (achados[i].entrada == fe && achados[i].link == fl) achou = i;
+    for (int i = 0; i < nAchados && achou < 0; i++)
+      if (achados[i].entrada == fe) achou = i;
+    if (achou >= 0) focoAchado = achou;
+  }
   if (focoAchado >= nAchados) focoAchado = nAchados ? nAchados - 1 : 0;
   if (!nAchados) coluna = 0;
+}
+
+// OK numa linha da direita: link toca; entrada (sem link ou ainda buscando)
+// abre a pagina do evento, como antes.
+static void escolher(int i) {
+  if (i < 0 || i >= nAchados) return;
+  if (achados[i].tipo == JG_LINHA_LINK) { pedidoEntrada = achados[i].entrada; pedidoLink = achados[i].link; }
+  else pedido = jogos_item_da_entrada(achados[i].entrada);
 }
 
 void jogosui_evento(const SDL_Event *e) {
@@ -60,13 +96,27 @@ void jogosui_evento(const SDL_Event *e) {
       if (coluna == 0) { if (focoJogo + 1 < nLista) { focoJogo++; focoAchado = 0; proximaCopia = 0; } }
       else if (focoAchado + 1 < nAchados) focoAchado++;
       break;
+    // Pagina inteira (teclado; CH+/CH- do controle nao chegam aqui como pagina).
+    case SDLK_PAGEUP: case SDLK_PAGEDOWN: {
+      int d = e->key.keysym.sym == SDLK_PAGEDOWN ? 6 : -6;
+      if (coluna == 0 && nLista) {
+        int f = focoJogo + d;
+        f = f < 0 ? 0 : f >= nLista ? nLista - 1 : f;
+        if (f != focoJogo) { focoJogo = f; focoAchado = 0; proximaCopia = 0; }
+      } else if (coluna == 1 && nAchados) {
+        int f = focoAchado + d;
+        focoAchado = f < 0 ? 0 : f >= nAchados ? nAchados - 1 : f;
+      }
+      break; }
     case SDLK_RIGHT:
-      if (coluna == 0 && nAchados) coluna = 1;
+      // Os links saem ja, sem esperar o foco assentar.
+      if (coluna == 0 && nAchados) { coluna = 1; proximaCopia = 0; if (idFocado >= 0) jogos_links_pedir(idFocado); }
       break;
     case SDLK_RETURN: case SDLK_KP_ENTER:
-      if (coluna == 0) { if (nAchados == 1) pedido = jogos_item_da_entrada(achados[0].entrada);
-                         else if (nAchados) coluna = 1; }
-      else if (focoAchado < nAchados) pedido = jogos_item_da_entrada(achados[focoAchado].entrada);
+      // Uma linha so (e ja sabida): OK direto nela, como antes. Senao, a coluna.
+      if (coluna == 0) { if (nAchados == 1 && achados[0].tipo != JG_LINHA_BUSCANDO) escolher(0);
+                         else if (nAchados) { coluna = 1; proximaCopia = 0; if (idFocado >= 0) jogos_links_pedir(idFocado); } }
+      else escolher(focoAchado);
       break;
     case SDLK_LEFT:
       if (coluna == 1) coluna = 0; else sair = 1;
@@ -87,7 +137,7 @@ static float rolarPara(float atual, int foco, float altura) {
 
 void jogosui_atualizar(float dt, Uint32 agora) {
   (void)dt;
-  if (!proximaCopia || agora >= proximaCopia) { copiar(); proximaCopia = agora + 400u; }
+  if (!proximaCopia || agora >= proximaCopia) { copiar(agora); proximaCopia = agora + 400u; }
   rolarJogos = rolarPara(rolarJogos, focoJogo, BASE - TOPO - CAB_H);
   rolarAchados = rolarPara(rolarAchados, focoAchado, BASE - TOPO - CAB_H);
 }
@@ -137,10 +187,19 @@ static void linhaJogo(GfxRect ln, const JgJogo *j, int focado, float ar, float a
     gfx_cor((GfxRect){ ln.x + ln.w - 28.0f - td.w, yc - 3.0f, 5.0f, 5.0f }, 0.5f, ar, ag, ab, 1.0f);
 }
 
-static void linhaAchado(GfxRect ln, const JgAchado *a, int focado) {
-  float x = ln.x + 20.0f, yc = ln.y + ln.h * 0.5f;
-  TxtLinha tn = txt_linha_corta(TXT_ILHA_ITEM, a->addon, 243, 242, 239, 255, ln.w - 60.0f);
-  TxtLinha tt = txt_linha_corta(TXT_ILHA_HORA, a->titulo, 243, 242, 239, 255, ln.w - 60.0f);
+// Link: o que o addon escreveu (name, title) em cima, o addon e o resto da
+// descricao embaixo. Entrada: o addon em cima e o titulo dela (ou "Buscando
+// links...") embaixo, como era a linha da entrada.
+static void linhaAchado(GfxRect ln, const JgLinha *a, int focado) {
+  float x = ln.x + 20.0f, yc = ln.y + ln.h * 0.5f, w = ln.w - 98.0f;
+  char baixo[300];
+  const char *cima = a->tipo == JG_LINHA_LINK ? a->rotulo : a->addon;
+  TxtLinha tn, tt;
+  if (a->tipo == JG_LINHA_LINK)
+    snprintf(baixo, sizeof baixo, "%s%s%s", a->addon, a->detalhe[0] ? "  ·  " : "", a->detalhe);
+  else snprintf(baixo, sizeof baixo, "%s", a->tipo == JG_LINHA_BUSCANDO ? i18n("Buscando links…") : a->rotulo);
+  tn = txt_linha_corta(TXT_ILHA_ITEM, cima, 243, 242, 239, 255, w);
+  tt = txt_linha_corta(TXT_ILHA_HORA, baixo, 243, 242, 239, 255, w);
   if (focado) ajustes_ui_foco_linha(ln, 20);
   ajustes_ui_neutro((GfxRect){ x, yc - 21.0f, 42.0f, 42.0f }, 12, 0.07f);
   gfx_icone((GfxRect){ x + 10.0f, yc - 11.0f, 22.0f, 22.0f }, "aj_tv-minimal-play", 0.953f, 0.949f, 0.937f,
@@ -190,7 +249,13 @@ void jogosui_desenhar(Uint32 agora) {
   { GfxRect r = { xD, TOPO, wD, BASE - TOPO };
     ajustes_ui_ilha(r, 32, 0);
     if (nLista && focoJogo < nLista) {
-      snprintf(sub, sizeof sub, "%s", lista[focoJogo].titulo);
+      int nl = 0;
+      for (int i = 0; i < nAchados; i++) nl += achados[i].tipo == JG_LINHA_LINK;
+      if (nl) {
+        char q[48];
+        snprintf(q, sizeof q, nl == 1 ? i18n("%d link") : i18n("%d links"), nl);
+        snprintf(sub, sizeof sub, "%s  ·  %s", lista[focoJogo].titulo, q);
+      } else snprintf(sub, sizeof sub, "%s", lista[focoJogo].titulo);
       cabecalho(r, i18n("Onde assistir"), sub);
     } else cabecalho(r, i18n("Onde assistir"), "");
     gfx_recorte(r.x, r.y + CAB_H, r.w, r.h - CAB_H - 12.0f);

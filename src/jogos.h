@@ -50,6 +50,51 @@ int  jogos_achados(int id, JgAchado *out, int max);
 // acrescenta ao catalogo. Devolve o indice no catalogo, ou -1. Fio da tela.
 int  jogos_item_da_entrada(int entrada);
 
+// --- links: TODAS as fontes que cada addon devolve para o jogo ---------------
+// A coluna "Onde assistir" listava as ENTRADAS do jogo (uma por addon) e o OK
+// abria a pagina do evento, que pedia fontes so ao addon dela: um link por
+// addon na tela. Agora cada entrada do jogo vai ao /stream/ do proprio addon
+// e todas as fontes que voltam viram linhas, na ordem dos addons da pessoa e,
+// dentro de cada um, na ordem do addon. Repetida so quando a URL e identica.
+//
+// Memoria (a TV de 1 GB): uma fonte (Stream) pesa ~15 KB; so os links do jogo
+// em foco ficam guardados, e trocar de jogo solta os do anterior.
+#define JG_MAX_LINKS         60   // teto da lista do jogo
+#define JG_LINKS_POR_ADDON   24   // um addon so nao enche a lista
+#define JG_LINKS_POR_ENTRADA 30   // o que se guarda de cada resposta
+#define JG_LINK_ENTRADAS     12   // entradas do jogo consultadas
+#define JG_LINKS_VALIDADE_S  120  // link de ao vivo expira: pedido de novo depois
+#define JG_MAX_LINHAS (JG_MAX_LINKS + JG_MAX_ACHADOS)
+
+// JG_LINHA_LINK: uma fonte (OK toca). JG_LINHA_BUSCANDO: a resposta do addon
+// ainda nao veio. JG_LINHA_ENTRADA: entrada sem link (nao respondeu, veio
+// vazia ou ficou fora das consultadas): OK abre a pagina do evento, como antes.
+enum { JG_LINHA_LINK = 0, JG_LINHA_BUSCANDO = 1, JG_LINHA_ENTRADA = 2 };
+
+typedef struct {
+  int  tipo;               // JG_LINHA_*
+  int  entrada;            // a entrada do jogo
+  int  link;               // posicao na resposta da entrada; -1 nas outras
+  char addon[64];
+  char rotulo[160];        // "HD · English" (name e title do addon) ou o titulo da entrada
+  char detalhe[200];       // o resto do que o addon escreveu
+  int  aoVivo;
+} JgLinha;
+
+// Pede (em fundo, um fio por entrada) os links das entradas do jogo `id` que
+// ainda nao foram pedidos; todos de novo passada a validade. Trocar de jogo
+// solta os links do anterior. Barato quando nao ha o que pedir: pode ser
+// chamado a cada copia da tela.
+void jogos_links_pedir(int id);
+// As linhas da coluna do jogo `id`: links (sem URL repetida, com os tetos
+// acima) e as entradas sem link. Devolve quantas.
+int  jogos_linhas(int id, JgLinha *out, int max);
+// Para tocar: copia (malloc; o chamador libera) os links do jogo da entrada,
+// na ordem da tela, e diz em `escolhida` qual e o (entrada, link). Devolve
+// quantos; 0 quando o link ja nao existe (lista refeita).
+struct Stream;
+int  jogos_links_fontes(int entrada, int link, struct Stream **out, int *escolhida);
+
 // --- puro, exposto para teste ---------------------------------------------
 // Minusculas ASCII, acento latino vira a letra, emoji e pontuacao viram
 // espaco; espacos colapsados ("Fenerbahçe vs. Efes" -> "fenerbahce vs efes").
@@ -66,5 +111,23 @@ int  jogos_lados(const char *titulo, char *a, char *b, size_t n);
 int  jogos_mesmo(const char *a1, const char *b1, const char *a2, const char *b2);
 // "10 Dec 2026 · 02:30 UTC" (o releaseInfo do HighFly) em time_t; 0 se nao.
 time_t jogos_hora_utc(const char *s);
+
+// Uma fonte da resposta de um addon, para ordenar a lista do jogo.
+typedef struct {
+  int ordemAddon;          // posicao do addon na lista da pessoa
+  int entrada, pos;        // entrada do jogo e posicao na resposta dela
+  const char *url;
+} JgRef;
+// Ordena `r` (addon, entrada, posicao), tira URL repetida (fica a primeira) e
+// aplica os tetos: `maxAddon` por addon, `maxTotal` no todo. As que ficam vao
+// para o comeco de `r`; devolve quantas.
+int  jogos_links_ordem(JgRef *r, int n, int maxTotal, int maxAddon);
+// 1 = linha de doacao ("Support us", Ko-fi, Patreon...), que nao e o jogo.
+int  jogos_nao_e_link(const char *texto);
+// O texto da linha de um link: `l1` = name e a primeira linha do title/
+// description do addon, `l2` = o resto. Quebras viram " · "; o nome do addon
+// (que o parser poe no name vazio) e pedaco repetido saem.
+void jogos_link_texto(const char *rotulo, const char *descricao, const char *addon,
+                      char *l1, size_t n1, char *l2, size_t n2);
 
 #endif

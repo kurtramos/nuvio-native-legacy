@@ -5,6 +5,8 @@
 #include "addons.h"
 #include "catalogo.h"
 #include "descoberta.h"
+#include "addonurl.h"
+#include "streams.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +21,8 @@ typedef struct {
   time_t inicio;
   char *meta;          // o objeto do item, para montar o CatItem ao abrir
   int jogo;
+  int ordem;           // posicao do addon na lista da pessoa
+  unsigned long idHash;// "id" do meta (0 = sem id): a mesma entrada em dois catalogos
 } Entrada;
 typedef struct {
   char titulo[160], a[96], b[96], liga[64];
@@ -32,9 +36,34 @@ static Entrada *ents;
 static Jogo *jogos;
 static int nEnts, nJogos, lidos, total, geracao;
 
+// Os links do jogo em foco (ver jogos.h). Um slot por entrada consultada.
+typedef struct {
+  int entrada;
+  int pronto;          // a resposta veio (com ou sem fonte)
+  Stream *f;           // as fontes que ficaram (malloc), na ordem do addon
+  int n;
+} LinkEnt;
+static LinkEnt lk[JG_LINK_ENTRADAS];
+static int nLk, lkJogo = -1, lkGer;
+static time_t lkEm;
+
+static void linksSoltar(void) {
+  for (int i = 0; i < nLk; i++) free(lk[i].f);
+  memset(lk, 0, sizeof lk);
+  nLk = 0; lkJogo = -1; lkEm = 0;
+  lkGer++;             // fio ainda no ar descarta o que trouxer
+}
+
 static void limpar(void) {
   for (int i = 0; i < nEnts; i++) free(ents[i].meta);
   nEnts = nJogos = lidos = total = 0;
+  linksSoltar();
+}
+
+static unsigned long hashTexto(const char *s) {
+  unsigned long h = 5381;
+  for (; *s; s++) h = h * 33 + (unsigned char)*s;
+  return h ? h : 1;
 }
 
 // Liga ("League: X" da Nuvio Live Sports) da descricao.
@@ -100,7 +129,7 @@ static void agrupar(int e) {
     } }
 }
 
-typedef struct { int ger; char base[256], nome[64]; } Tarefa;
+typedef struct { int ger, ordem; char base[256], nome[64]; } Tarefa;
 
 static void lerCatalogo(const Tarefa *t, const char *tipo, const char *id) {
   char url[1400], *corpo;
@@ -111,14 +140,17 @@ static void lerCatalogo(const Tarefa *t, const char *tipo, const char *id) {
   if (!corpo) return;
   for (p = js_array(corpo, NULL, "metas"); p && n < 300; p = js_prox(js_fim(p)), n++) {
     const char *f = js_fim(p);
-    char nome[200] = "", a[96], b[96], desc[400] = "", rel[64] = "";
+    char nome[200] = "", a[96], b[96], desc[400] = "", rel[64] = "", idMeta[512] = "";
     Entrada x;
     if (!f || *p != '{') break;
     if (!js_texto_raiz_em(p, f, "name", nome, sizeof nome) || jogos_eh_canal(nome)) continue;
     if (!jogos_lados(nome, a, b, sizeof a)) continue;
     js_texto_raiz_em(p, f, "description", desc, sizeof desc);
     js_texto_raiz_em(p, f, "releaseInfo", rel, sizeof rel);
+    js_texto_raiz_em(p, f, "id", idMeta, sizeof idMeta);
     memset(&x, 0, sizeof x);
+    x.ordem = t->ordem;
+    x.idHash = idMeta[0] ? hashTexto(idMeta) : 0;
     snprintf(x.base, sizeof x.base, "%s", t->base);
     snprintf(x.addon, sizeof x.addon, "%s", t->nome);
     snprintf(x.tipo, sizeof x.tipo, "%s", tipo);
@@ -134,10 +166,13 @@ static void lerCatalogo(const Tarefa *t, const char *tipo, const char *id) {
     pthread_mutex_lock(&trava);
     if (t->ger == geracao && nEnts < JG_MAX_ENTRADAS) {
       // A mesma entrada em dois catalogos do addon (Live Now e Basketball)
-      // conta uma vez.
+      // conta uma vez: mesmo addon e mesmo id. Era pelo TITULO, e duas
+      // entradas do mesmo jogo com ids diferentes (o addon lista o jogo duas
+      // vezes, cada uma com as suas fontes) viravam uma so. Sem id, o titulo.
       int dup = 0;
       for (int i = 0; i < nEnts && !dup; i++)
-        dup = !strcmp(ents[i].base, x.base) && !strcmp(ents[i].titulo, x.titulo);
+        dup = !strcmp(ents[i].base, x.base) &&
+              (x.idHash ? ents[i].idHash == x.idHash : !strcmp(ents[i].titulo, x.titulo));
       if (!dup) { ents[nEnts] = x; agrupar(nEnts); nEnts++; x.meta = NULL; }
     }
     pthread_mutex_unlock(&trava);
@@ -193,6 +228,7 @@ void jogos_abrir(void) {
     t = calloc(1, sizeof *t);
     if (!t) continue;
     t->ger = ger;
+    t->ordem = i;
     snprintf(t->base, sizeof t->base, "%s", b);
     { const char *nm = addons_nome_por_id(addons_id_manifesto(i));
       snprintf(t->nome, sizeof t->nome, "%s", nm && nm[0] ? nm : b); }
@@ -285,4 +321,212 @@ int jogos_item_da_entrada(int e) {
   free(it);
   free(meta);
   return k;
+}
+
+// --- links -------------------------------------------------------------------
+typedef struct {
+  int ger, slot, entrada, ordem;
+  char base[256], nome[64], tipo[24], tipoCat[24], id[512];
+} LinkTarefa;
+
+static char *pedirStreams(const LinkTarefa *t, const char *tipo) {
+  char idUrl[3 * 512 + 1], url[NV_ADDON_PEDIDO_MAX];
+  if (!tipo[0] || strpbrk(tipo, "/?#") || !nv_addon_id(idUrl, sizeof idUrl, t->id) || !idUrl[0]) return NULL;
+  if (!nv_addon_pedido_coube(t->nome, nv_addon_url(url, sizeof url, t->base, "/stream/%s/%s.json", tipo, idUrl),
+                             sizeof url)) return NULL;
+  return rede_baixar(url, 12);
+}
+
+static void *fioLinks(void *arg) {
+  LinkTarefa *t = arg;
+  Stream *v = NULL;
+  int n = 0, k = 0;
+  char *corpo = pedirStreams(t, t->tipo);
+  if (corpo) n = stream_extrair(corpo, t->nome, &v);
+  // O tipo do meta nao respondeu: o do catalogo (como o addons.c tenta outro nome).
+  if (n <= 0 && strcmp(t->tipo, t->tipoCat)) {
+    free(v); v = NULL; free(corpo);
+    corpo = pedirStreams(t, t->tipoCat);
+    n = corpo ? stream_extrair(corpo, t->nome, &v) : 0;
+  }
+  free(corpo);
+  if (n < 0) n = 0;
+  if (v) {
+    char chave[FONTEFALHA_CHAVE];
+    fontefalha_addon_chave(t->base, chave, sizeof chave);
+    for (int i = 0; i < n && k < JG_LINKS_POR_ENTRADA; i++) {
+      char texto[1200];
+      int dup = 0;
+      // So o que toca daqui: link http(s). Torrent sem link fica para a pagina
+      // do evento; "Support us" nao e o jogo.
+      if (strncmp(v[i].url, "http://", 7) && strncmp(v[i].url, "https://", 8)) continue;
+      snprintf(texto, sizeof texto, "%s\n%s", v[i].rotulo, v[i].descricao);
+      if (jogos_nao_e_link(texto)) continue;
+      for (int j = 0; j < k && !dup; j++) dup = !strcmp(v[j].url, v[i].url);
+      if (dup) continue;
+      if (k != i) v[k] = v[i];
+      snprintf(v[k].addonChave, sizeof v[k].addonChave, "%s", chave);
+      v[k].addonOrdem = t->ordem;
+      k++;
+    }
+    if (!k) { free(v); v = NULL; }
+    else { Stream *menor = realloc(v, sizeof *v * (size_t)k); if (menor) v = menor; }
+  }
+  pthread_mutex_lock(&trava);
+  if (t->ger == lkGer && t->slot < nLk && lk[t->slot].entrada == t->entrada) {
+    lk[t->slot].f = v; lk[t->slot].n = k; lk[t->slot].pronto = 1;
+    v = NULL;
+  }
+  pthread_mutex_unlock(&trava);
+  printf("[jogos] %s: %d link(s) do evento\n", t->nome, k);
+  fflush(stdout);
+  free(v);
+  free(t);
+  return NULL;
+}
+
+// As entradas do jogo na ordem da tela: addon da pessoa, depois a chegada
+// (insercao estavel; com o teto cheio, fica o comeco da ordem). Sob a trava.
+static int entradasDoJogo(int id, int *out, int max) {
+  int n = 0;
+  if (max <= 0) return 0;
+  for (int i = 0; i < nEnts; i++) {
+    int j;
+    if (ents[i].jogo != id) continue;
+    if (n == max && ents[i].ordem >= ents[out[n - 1]].ordem) continue;
+    j = n < max ? n++ : n - 1;
+    while (j > 0 && ents[out[j - 1]].ordem > ents[i].ordem) { out[j] = out[j - 1]; j--; }
+    out[j] = i;
+  }
+  return n;
+}
+
+void jogos_links_pedir(int id) {
+  LinkTarefa *novas[JG_LINK_ENTRADAS];
+  int nNovas = 0, es[JG_LINK_ENTRADAS], ne;
+  time_t agora = time(NULL);
+  pthread_mutex_lock(&trava);
+  if (id < 0 || id >= nJogos) { pthread_mutex_unlock(&trava); return; }
+  if (id != lkJogo || agora - lkEm > JG_LINKS_VALIDADE_S || agora < lkEm) {
+    linksSoltar();
+    lkJogo = id; lkEm = agora;
+  }
+  ne = entradasDoJogo(id, es, JG_LINK_ENTRADAS);
+  for (int i = 0; i < ne && nLk < JG_LINK_ENTRADAS; i++) {
+    const Entrada *e = &ents[es[i]];
+    LinkTarefa *t;
+    int tem = 0;
+    // A entrada ja pedida nesta rodada nao sai de novo; a que chegou depois
+    // (addon mais lento) sai agora.
+    for (int s = 0; s < nLk && !tem; s++) tem = lk[s].entrada == es[i];
+    if (tem || !e->meta) continue;
+    t = calloc(1, sizeof *t);
+    if (!t) break;
+    t->ger = lkGer; t->slot = nLk; t->entrada = es[i]; t->ordem = e->ordem;
+    snprintf(t->base, sizeof t->base, "%s", e->base);
+    snprintf(t->nome, sizeof t->nome, "%s", e->addon);
+    snprintf(t->tipoCat, sizeof t->tipoCat, "%s", e->tipo);
+    { const char *f = e->meta + strlen(e->meta);
+      if (!js_texto_raiz_em(e->meta, f, "id", t->id, sizeof t->id) || !t->id[0] ||
+          strlen(t->id) == sizeof t->id - 1) { free(t); continue; }
+      if (!js_texto_raiz_em(e->meta, f, "type", t->tipo, sizeof t->tipo) || !t->tipo[0])
+        snprintf(t->tipo, sizeof t->tipo, "%s", e->tipo); }
+    memset(&lk[nLk], 0, sizeof lk[nLk]);
+    lk[nLk].entrada = es[i];
+    nLk++;
+    novas[nNovas++] = t;
+  }
+  pthread_mutex_unlock(&trava);
+  for (int i = 0; i < nNovas; i++) {
+    pthread_t fio;
+    if (pthread_create(&fio, NULL, fioLinks, novas[i]) != 0) {
+      pthread_mutex_lock(&trava);
+      if (novas[i]->ger == lkGer && novas[i]->slot < nLk) lk[novas[i]->slot].pronto = 1;
+      pthread_mutex_unlock(&trava);
+      free(novas[i]);
+      continue;
+    }
+    pthread_detach(fio);
+  }
+}
+
+// Os links guardados do jogo em foco, ordenados e sem repeticao. Sob a trava.
+static int refsDoJogo(JgRef *r) {
+  int n = 0;
+  for (int s = 0; s < nLk; s++)
+    for (int i = 0; i < lk[s].n; i++) {
+      r[n].ordemAddon = ents[lk[s].entrada].ordem;
+      r[n].entrada = lk[s].entrada;
+      r[n].pos = i;
+      r[n].url = lk[s].f[i].url;
+      n++;
+    }
+  return jogos_links_ordem(r, n, JG_MAX_LINKS, JG_LINKS_POR_ADDON);
+}
+static const Stream *linkDe(int entrada, int pos) {
+  for (int s = 0; s < nLk; s++)
+    if (lk[s].entrada == entrada) return pos >= 0 && pos < lk[s].n ? &lk[s].f[pos] : NULL;
+  return NULL;
+}
+
+// So o fio da tela chama as duas abaixo: o vetor de trabalho pode ser estatico.
+static JgRef refs[JG_LINK_ENTRADAS * JG_LINKS_POR_ENTRADA];
+
+int jogos_linhas(int id, JgLinha *out, int max) {
+  int es[JG_MAX_ACHADOS], ne, nr = 0, n = 0;
+  pthread_mutex_lock(&trava);
+  ne = id >= 0 && id < nJogos ? entradasDoJogo(id, es, JG_MAX_ACHADOS) : 0;
+  if (id >= 0 && id == lkJogo) nr = refsDoJogo(refs);
+  for (int i = 0; i < ne && n < max; i++) {
+    const Entrada *e = &ents[es[i]];
+    int slot = -1;
+    if (id == lkJogo)
+      for (int s = 0; s < nLk; s++) if (lk[s].entrada == es[i]) { slot = s; break; }
+    if (slot >= 0 && lk[slot].pronto && lk[slot].n > 0) {
+      for (int k = 0; k < nr && n < max; k++) {
+        const Stream *f;
+        JgLinha *o;
+        if (refs[k].entrada != es[i]) continue;
+        f = &lk[slot].f[refs[k].pos];
+        o = &out[n++];
+        memset(o, 0, sizeof *o);
+        o->tipo = JG_LINHA_LINK; o->entrada = es[i]; o->link = refs[k].pos; o->aoVivo = e->aoVivo;
+        snprintf(o->addon, sizeof o->addon, "%s", e->addon);
+        jogos_link_texto(f->rotulo, f->descricao, e->addon, o->rotulo, sizeof o->rotulo,
+                         o->detalhe, sizeof o->detalhe);
+      }
+      // Todos repetidos de outro addon (ou alem do teto): a entrada nao vira linha.
+      continue;
+    }
+    { JgLinha *o = &out[n++];
+      memset(o, 0, sizeof *o);
+      o->tipo = slot >= 0 && !lk[slot].pronto ? JG_LINHA_BUSCANDO : JG_LINHA_ENTRADA;
+      o->entrada = es[i]; o->link = -1; o->aoVivo = e->aoVivo;
+      snprintf(o->addon, sizeof o->addon, "%s", e->addon);
+      snprintf(o->rotulo, sizeof o->rotulo, "%s", e->titulo); }
+  }
+  pthread_mutex_unlock(&trava);
+  return n;
+}
+
+int jogos_links_fontes(int entrada, int link, Stream **out, int *escolhida) {
+  Stream *v = NULL;
+  int nr, n = 0, esc = -1;
+  *out = NULL; *escolhida = -1;
+  pthread_mutex_lock(&trava);
+  if (lkJogo >= 0 && entrada >= 0 && entrada < nEnts && ents[entrada].jogo == lkJogo &&
+      linkDe(entrada, link)) {
+    nr = refsDoJogo(refs);
+    v = nr > 0 ? malloc(sizeof *v * (size_t)nr) : NULL;
+    for (int k = 0; v && k < nr; k++) {
+      const Stream *f = linkDe(refs[k].entrada, refs[k].pos);
+      if (!f) continue;
+      if (refs[k].entrada == entrada && refs[k].pos == link) esc = n;
+      v[n++] = *f;
+    }
+  }
+  pthread_mutex_unlock(&trava);
+  if (esc < 0) { free(v); return 0; }
+  *out = v; *escolhida = esc;
+  return n;
 }

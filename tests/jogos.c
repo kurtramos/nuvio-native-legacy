@@ -44,6 +44,49 @@ int main(void) {
   OK(jogos_hora_utc("10 Dec 2026 \xc2\xb7 02:30 UTC") == 1796869800, "hora do HighFly em UTC");
   OK(jogos_hora_utc("LIVE") == 0 && jogos_hora_utc(NULL) == 0, "hora ausente");
 
+  // Links: todos os de cada addon, na ordem dos addons e depois na do addon,
+  // repetido so por URL identica, com teto por addon e no todo.
+  { JgRef r[] = {
+      { 2, 7, 0, "https://c/1.m3u8" },        // addon 2 chegou primeiro
+      { 0, 3, 1, "https://a/hd.m3u8" },
+      { 0, 3, 0, "https://a/sd.m3u8" },
+      { 0, 5, 0, "https://a/outro-evento.m3u8" }, // segunda entrada do mesmo addon
+      { 1, 4, 0, "https://a/hd.m3u8" },       // mesma URL em outro addon: sai
+      { 1, 4, 1, "https://b/2.m3u8" },
+      { 1, 4, 2, "" },                         // sem URL: sai
+    };
+    int k = jogos_links_ordem(r, 7, 60, 24);
+    OK(k == 5, "links: todos menos o repetido e o vazio");
+    OK(k == 5 && r[0].entrada == 3 && r[0].pos == 0 && r[1].pos == 1 && r[2].entrada == 5 &&
+       !strcmp(r[3].url, "https://b/2.m3u8") && r[4].ordemAddon == 2,
+       "links: ordem do addon, da entrada e da resposta");
+  }
+  { JgRef r[40];
+    char u[40][24];
+    for (int i = 0; i < 40; i++) {
+      snprintf(u[i], sizeof u[i], "https://x/%d", i);
+      r[i].ordemAddon = i < 30 ? 0 : 1; r[i].entrada = i < 30 ? 0 : 1; r[i].pos = i; r[i].url = u[i];
+    }
+    OK(jogos_links_ordem(r, 40, 60, 24) == 34 && r[23].pos == 23 && r[24].ordemAddon == 1,
+       "links: teto por addon");
+    for (int i = 0; i < 40; i++) {
+      r[i].ordemAddon = i; r[i].entrada = i; r[i].pos = 0; r[i].url = u[i];
+    }
+    OK(jogos_links_ordem(r, 40, 12, 24) == 12 && r[11].ordemAddon == 11, "links: teto total");
+  }
+  OK(jogos_nao_e_link("\xe2\x9d\xa4\xef\xb8\x8f Support Us on Ko-fi") && jogos_nao_e_link("Donate") &&
+     !jogos_nao_e_link("HD English") && !jogos_nao_e_link(NULL), "links: doacao nao e link");
+  { char l1[160], l2[200];
+    jogos_link_texto("Nuvio\n720p", "English feed\nServer 2", "Nuvio Live Sports", l1, sizeof l1, l2, sizeof l2);
+    OK(!strcmp(l1, "Nuvio \xc2\xb7 720p \xc2\xb7 English feed") && !strcmp(l2, "Server 2"), "links: name e title do addon");
+    jogos_link_texto("HighFly", "HD \xc2\xb7 Spanish\nHD \xc2\xb7 Spanish\n\nmirror 3", "HighFly", l1, sizeof l1, l2, sizeof l2);
+    OK(!strcmp(l1, "HD \xc2\xb7 Spanish") && !strcmp(l2, "mirror 3"), "links: sem o nome do addon nem repetido");
+    jogos_link_texto("", "", "StremVerse", l1, sizeof l1, l2, sizeof l2);
+    OK(!strcmp(l1, "StremVerse") && !l2[0], "links: sem texto fica o addon");
+    jogos_link_texto("Fenerbah\xc3\xa7" "e", "", "X", l1, 10, l2, sizeof l2);
+    OK(!strcmp(l1, "Fenerbah"), "links: corte sem partir letra");
+  }
+
   printf("%s (%d falha(s))\n", falhas ? "FALHOU" : "tudo ok", falhas);
   return falhas ? 1 : 0;
 }
