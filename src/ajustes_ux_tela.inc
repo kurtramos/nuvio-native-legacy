@@ -315,13 +315,12 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
       OPC(AJ_LEGASYNC_LIVETV), OPC(AJ_LEGASYNC_AGORA), OPC(AJ_LEGASYNC_DRIVE), OPC(AJ_YT_CONTA), OPC(AJ_NUVIO_CODIGO),
     ROT("TV ao vivo"),
       OPC(AJ_LIVETV_FONTES), OPC(AJ_LIVETV_ADDONS), OPC(AJ_LIVETV_CONTAS_IR), OPC(AJ_LIVETV_DIAG),
-    ROT("LegacyTube"),
 #ifdef NV_ANDROID
-      OPC(AJ_LT_PAIS),
-#endif
-      OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),
-#ifdef NV_ANDROID
+    // O passo do avanco mora na aba LegacyTube (vale para todo video do player).
+    ROT("LegacyTube"), OPC(AJ_LT_PAIS), OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),
     ROT("LegacyMusic"), OPC(AJ_LM_PAIS),
+#else
+    ROT("Avanço e retrocesso"), OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),   // sem LegacyTube fora do Android
 #endif
     ROT("Legacy Arena"), OPC(AJ_ARENA_BREVE),
     ROT("Aparência"),
