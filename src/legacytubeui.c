@@ -217,7 +217,7 @@ void legacytubeui_abrir(int m) {
   garantirKiosk(LT_K_MUSICA, agora, 0);
   if (modo == LT_VIDEOS && legacytube_bib()->nSubs) garantirFeed(agora, 0);
 }
-int legacytubeui_quer_sair(void) { return sair; }
+int legacytubeui_quer_sair(void) { int s = sair; sair = 0; return s; }   // como a Agenda: lido, consumido
 int legacytubeui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
 
 // A busca leva ESPACO (o alfabeto padrao da modal e a-z0-9: o ditado

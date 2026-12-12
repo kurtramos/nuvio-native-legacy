@@ -61,6 +61,7 @@ alarm-clock badge-check captions chart-column chevrons-down circle-check circle-
 pipette blend spotlight paint-roller
 ellipsis
 hard-drive volume-2 package tag
+skip-back skip-forward repeat repeat-1 radio list-music
 "
 # A linha que comeca em "clock" e da ILHA DO RELOGIO (02/10, mockup aprovado em design/ilha):
 # os icones dos avisos (alerta, wifi, debrid baixando, Trakt desconectado...) e
@@ -77,6 +78,9 @@ hard-drive volume-2 package tag
 # Gradiente, Imersiva, Textura), que antes mostravam todas a mesma miniatura.
 # A ultima e do "..." da pagina do titulo (06/10): o circular "Mais opcoes" que
 # guarda trailer, Explorar, Trocar arte e Recomendar (src/detmais.h).
+# A ultima e da LEGACYMUSIC (12/12, lmusicaui.c): anterior/proxima, repetir
+# (tudo/uma), radio e "Tocar a seguir". Rasterizadas no Windows pelo Edge
+# headless a 512 e reduzidas a 128 com filtro box (mesmo branco no alfa).
 # A de baixo e do TEXTO DO ADDON na folha de fontes (07/10): os emojis do AIOStreams
 # (💾 👤 🎞️ 🔊 🌐 ⚙️ ⚡ 📦 🏷️ ⏱️) viram estes icones — a TV nao tem emoji colorido.
 # Conferencia: todo aj_* citado em src/ tem de estar em NOMES, e todo NOMES
