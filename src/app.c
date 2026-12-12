@@ -158,6 +158,7 @@
 #include "legsync.h"
 #include "badges.h"
 #include "streams.h"
+#include "rodizio.h"
 #include "tbabrir.h"
 #include "streamfitdur.h"
 #include "streamfitpassiva.h"
@@ -208,7 +209,9 @@ void video_tpk_cdn_arquivo(const char *url, int usenet, int item, int file);
 // QUANTAS FONTES O AUTOMATICO ENTREGA AO PLAYER NUMA REPRODUCAO: a primeira
 // mais as de "Outra fonte se falhar" em Ajustes. Ate a 1.4.3 eram 8 fixas, e
 // cada uma e um arquivo a mais na conta de debrid (issue #130).
-#define VOD_FONTE_MAX_TENTATIVAS (1 + ajustes_fonte_repor())
+// Link da tela de Jogos (rodizio.h): todos os links do jogo, um por vez.
+#define VOD_FONTE_MAX_TENTATIVAS (stream_rodizio_ativo() ? (stream_n() > 0 ? stream_n() : 1) \
+                                                         : 1 + ajustes_fonte_repor())
 
 // PORTA DE TESTE: "abrir:tt0121955" em /tmp/nuvio-key (main.c) abre o titulo
 // pelo mesmo caminho de uma recomendacao ou aviso — sem navegar ate ele por
@@ -3981,6 +3984,15 @@ static void tentarProximaFonteVOD(void) {
                        : fonteVODTentativas < VOD_FONTE_MAX_TENTATIVAS &&
                          stream_proxima_vod(stream_atual()) >= 0)) motivo = 4;
 #endif
+  // JOGO: o fluxo acabou longe do fim (ao vivo nao tem fim; rodizio.h). Sem
+  // isto a tela ficava no ultimo quadro. Vira queda: o proximo link entra.
+  else if (stream_rodizio_ativo() && video_terminou() &&
+           nv_rodizio_fim_inesperado(video_duracao(), video_pos())) {
+    printf("[jogos] o link %d acabou cedo (posicao %.1fs de %.1fs): proximo link\n",
+           stream_atual(), video_pos(), video_duracao());
+    fflush(stdout);
+    motivo = 5;
+  }
   // The TorBox recovery gave up (vigiarTbRecuperar): the failure it held.
   if (tbRecForcarMotivo) { motivo = tbRecForcarMotivo; tbRecForcarMotivo = 0; }
   if (!motivo) return;
@@ -4122,10 +4134,17 @@ static void tocarCanal(const CatItem *it) {
 // JOGOS: UM LINK ESCOLHIDO NA TELA DE JOGOS toca direto, pelo mesmo caminho
 // da escolha na folha de Fontes (abrirFonteManualDireta). A lista de fontes do
 // player vira a dos links do jogo (todos os addons, na ordem da tela), entao
-// a folha do player troca de link sem voltar a tela; o watchdog da escolha
-// manual cuida do link que nao abre, como na folha. O item do player e o
+// a folha do player troca de link sem voltar a tela. O item do player e o
 // evento do addon do link (jogos_item_da_entrada), carimbado como alvo da
 // lista: renovacoes depois perguntam a esse addon, como a pagina do evento.
+//
+// LINK QUE NAO ABRE OU MORRE: o seguinte da lista entra sozinho (dono,
+// 12/12/2026; rodizio.h). Nada de vigia novo: evento de canal ("tv", "sport")
+// arma o watchdog de canal, como a escolha manual num canal (erro, prazo,
+// trava, fim de fluxo com a reabertura da mesma fonte antes); os demais tipos
+// tocam como fonte AUTOMATICA de filme (tentarProximaFonteVOD: erro, prazo de
+// abertura, trava, e o fim cedo do fluxo). Os dois pedem a proxima ao rodizio,
+// que segue a ordem da tela dando a volta; tentados todos, o cartao de erro.
 static void tocarLinkDoJogo(int entrada, int link) {
   Stream *l = NULL;
   int n, esc = -1, k, idx = -1;
@@ -4161,10 +4180,25 @@ static void tocarLinkDoJogo(int entrada, int link) {
   }
   if (idx < 0) { player_encerrar(); return; }
   stream_definir_atual(idx);
+  stream_rodizio_iniciar(idx);
   torrentSessao++;
   p2pmotor_cancelar();
   p2pmotor_parar_fundo();
   abrirFonteManualDireta(stream_item(idx));
+  if (player_id_canal()[0]) {
+    canalFonteIdx = idx; canalFonteDesde = SDL_GetTicks();
+    canalFontePrazo = CANAL_FONTE_PRAZO_MS;
+    canalViaProxy = canalDiretoTentado = 0;
+    stalkerTentativas = 0;
+  } else {
+    // Fonte automatica de filme, ja aberta: o prazo de abertura dela vale, e
+    // o da escolha manual (que so mostraria o erro) sai.
+    fonteManualDesde = 0;
+    fonteVODAutomatica = 1;
+    fonteVODTentativas = 1;
+    fonteVODDesde = SDL_GetTicks() | 1u;
+    player_definir_tentativa(1, VOD_FONTE_MAX_TENTATIVAS);
+  }
 }
 
 // O CANAL NO AR VAI PARA O GUIA, sem recarregar (25/09/2026). O mesmo fluxo
@@ -7159,6 +7193,11 @@ void app_atualizar(float dt, Uint32 agora) {
       if (s) {
         printf("[guia] fonte %d nao abriu; tentando %d\n", canalFonteIdx, prox);
         marco("canal: fonte morta, proxima");
+        // Jogo (rodizio.h): o mesmo aviso do automatico de filme e "Fonte 2 de N".
+        if (stream_rodizio_ativo()) {
+          player_toast(i18n("Fonte falhou, tentando a próxima"), 3000);
+          player_definir_tentativa(stream_rodizio_tentadas() + 1, stream_n());
+        }
         stream_definir_atual(prox);
         canalFonteIdx = prox; canalFonteDesde = SDL_GetTicks();
         // Prazo pela classe da PROXIMA, nao por "a lista ja falhou uma vez":
@@ -7334,6 +7373,8 @@ void app_atualizar(float dt, Uint32 agora) {
       // Escolha manual num canal tambem entra no watchdog: fonte viva escolhida
       // a dedo pode morrer igual.
       if (player_id_canal()[0]) { canalFonteIdx = fonte; canalFonteDesde = SDL_GetTicks(); canalViaProxy = canalDiretoTentado = 0; }
+      // Jogo: esse watchdog segue o rodizio dos links, a partir da escolha.
+      if (player_id_canal()[0] && stream_rodizio_ativo()) stream_rodizio_iniciar(fonte);
     }
   }
   if (aguardandoFonte != 2 && player_pediu_fontes()) {

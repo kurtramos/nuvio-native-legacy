@@ -5092,7 +5092,7 @@
   T("Se o servidor de imagens do catálogo falha, o mesmo cartaz vem do TMDB. Fileira cinza só se os dois caírem.", "如果片库的图片服务器出故障，同一张海报会改从 TMDB 获取。只有两者都宕机时，该行才会变灰。"),
   T("Se o vídeo não iniciar a tempo ou der erro, tenta os provedores Debrid configurados na ordem escolhida. O limite de cada provedor conta links distintos de todos os add-ons, incluindo o primeiro. Parar ou Voltar cancela as tentativas.", "如果视频未能及时开始播放或出现错误，会按所选顺序尝试已配置的Debrid服务商。每个服务商的上限统计所有插件中的不同链接，包括第一个。停止或返回会取消尝试。"),
   T("Se o vídeo não iniciar a tempo ou der erro, tenta outros add-ons instalados na ordem escolhida. Cada instância tem seu próprio limite de links. A troca de provedor e a troca de add-on podem ser ligadas separadamente.", "如果视频未能及时开始播放或出现错误，会按所选顺序尝试其他已安装插件。每个实例都有自己的链接上限。服务商切换和插件切换可以分别启用。"),
-  T("Se um link parar, troque em Fontes no player.", "如果链接中断，请在播放器的来源中切换。"),
+  T("Se um link parar, o próximo da lista entra sozinho.", "如果链接中断，列表中的下一个链接会自动开始。"),
   T("Se um título já estiver aberto, a busca de legendas é refeita um instante depois.", "如果作品已经打开，字幕搜索会稍后重新进行。"),
   T("Se você aceitar, quem já te segue no Trakt e os amigos dos seus amigos passam a ver seu nome e sua foto numa lista de sugestões, e podem te adicionar como contato.", "如果你接受，你在 Trakt 上已关注的人以及你好友的好友，会在推荐列表中看到你的名字和头像，并可以把你添加为联系人。"),
   T("Se você for para um deles, a fonte já está à mão. Se for para outro, funciona como antes.", "如果你进入其中之一，片源已经准备好了。去其他地方则和以前一样。"),

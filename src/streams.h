@@ -479,6 +479,17 @@ int  stream_canal_classe_escolhida(void);
 // (viva, incerta, muda, morta; teto antes de acima dele). -1 = acabou. Sem
 // fila valida para a lista atual, a ordem do addon (atual + 1).
 int  stream_canal_proxima(int atual);
+// RODIZIO DOS LINKS DE UM JOGO (rodizio.h): o link da tela de Jogos que nao
+// abre ou morre da a vez ao seguinte NA ORDEM DA LISTA, dando a volta e pulando
+// os ja tentados. Ligado para a lista atual (`inicio` ja conta como tentado);
+// a lista seguinte o desliga. Com ele ligado, stream_canal_proxima e a proxima
+// do automatico de filme (stream_proxima_vod e a conferencia) seguem o rodizio,
+// e as irmas nao saem juntas. -1 = todos tentados.
+void stream_rodizio_iniciar(int inicio);
+void stream_rodizio_parar(void);
+int  stream_rodizio_ativo(void);
+int  stream_rodizio_proxima(int atual);
+int  stream_rodizio_tentadas(void);
 // 1 quando a fonte `idx` merece o prazo cheio de abertura: viva, incerta, ou
 // sonda que nao achou nenhuma viva (nao informou nada). 0 = muda/morta numa
 // lista em que outras responderam, prazo curto.

@@ -5092,7 +5092,7 @@
   T("Se o servidor de imagens do catálogo falha, o mesmo cartaz vem do TMDB. Fileira cinza só se os dois caírem.", "カタログの画像サーバーが落ちても、同じポスターを TMDB から取得します。行がグレーになるのは、両方が落ちたときだけです。"),
   T("Se o vídeo não iniciar a tempo ou der erro, tenta os provedores Debrid configurados na ordem escolhida. O limite de cada provedor conta links distintos de todos os add-ons, incluindo o primeiro. Parar ou Voltar cancela as tentativas.", "時間内に再生が始まらないかエラーが発生した場合、設定済みのDebridプロバイダーを選択した順序で試します。各プロバイダーの上限は、最初のリンクを含む全アドオンの異なるリンクの合計です。停止または戻るで試行を中止します。"),
   T("Se o vídeo não iniciar a tempo ou der erro, tenta outros add-ons instalados na ordem escolhida. Cada instância tem seu próprio limite de links. A troca de provedor e a troca de add-on podem ser ligadas separadamente.", "時間内に再生が始まらないかエラーが発生した場合、他のインストール済みアドオンを選択した順序で試します。各インスタンスには独自のリンク上限があります。プロバイダーの切り替えとアドオンの切り替えは別々に有効にできます。"),
-  T("Se um link parar, troque em Fontes no player.", "リンクが止まったら、プレーヤーのソースで切り替えてください。"),
+  T("Se um link parar, o próximo da lista entra sozinho.", "リンクが止まったら、リストの次のリンクが自動で始まります。"),
   T("Se um título já estiver aberto, a busca de legendas é refeita um instante depois.", "作品がすでに開いている場合、字幕検索は少し後でやり直されます。"),
   T("Se você aceitar, quem já te segue no Trakt e os amigos dos seus amigos passam a ver seu nome e sua foto numa lista de sugestões, e podem te adicionar como contato.", "承諾すると、すでに Trakt でフォローしている人や、フレンドのフレンドに、あなたの名前と写真がおすすめリストに表示され、連絡先として追加される可能性があります。"),
   T("Se você for para um deles, a fonte já está à mão. Se for para outro, funciona como antes.", "そのどれかに移動すると、ソースはすでに手元にあります。それ以外の場所へは、これまでどおりです。"),
