@@ -19,6 +19,9 @@
 #define JG_MAX_ACHADOS  32
 
 enum { JG_SEM_HORA = 0, JG_AO_VIVO = 1, JG_AGENDADO = 2 };
+// O estado que o addon pos na descricao ("Status: LIVE 67'", "Status: Kickoff
+// 19:30", "Status: FT"), para o selo do jogo.
+enum { JG_ST_NADA = 0, JG_ST_VIVO = 1, JG_ST_INICIO = 2, JG_ST_FIM = 3 };
 
 // O esporte do jogo, tirado do que o addon escreveu (catalogo, liga, titulo).
 // JG_ESP_OUTRO quando nada diz; os filtros da tela so mostram os que existem.
@@ -34,6 +37,9 @@ typedef struct {
   int  nAddons, nEntradas;
   int  esporte;            // JG_ESP_*
   int  nLinks;             // links ja lidos deste jogo; -1 = ainda nao pedidos
+  int  status;             // JG_ST_*: o "Status:" que o addon escreveu
+  char statusTxt[24];      // o minuto ("67'", "Q3 4:12") ou a hora de inicio; "" = nada
+  int  alturaMax;          // a melhor qualidade dos links lidos; 0 = nao se sabe
 } JgJogo;
 
 typedef struct {
@@ -88,6 +94,7 @@ typedef struct {
   int  aoVivo;
   int  altura;             // 2160, 1080, 720... (o parser de fontes); 0 = nao disse
   char idioma[48];         // o primeiro idioma de audio que o addon declarou; "" = nao disse
+  int  falhou;             // 1 = este link falhou ha pouco nesta TV (fontesmortas); 0 = nada se sabe
 } JgLinha;
 
 // Pede (em fundo, um fio por entrada) os links das entradas do jogo `id` que
@@ -126,10 +133,17 @@ typedef struct {
   int ordemAddon;          // posicao do addon na lista da pessoa
   int entrada, pos;        // entrada do jogo e posicao na resposta dela
   const char *url;
+  // O que a tela mostra do link: name, title/description e a qualidade. NULL =
+  // so a URL decide a repeticao.
+  const char *rotulo, *descricao;
+  int altura;
 } JgRef;
-// Ordena `r` (addon, entrada, posicao), tira URL repetida (fica a primeira) e
-// aplica os tetos: `maxAddon` por addon, `maxTotal` no todo. As que ficam vao
-// para o comeco de `r`; devolve quantas.
+// Ordena `r` (addon, entrada, posicao), tira o REPETIDO (fica o primeiro) e
+// aplica os tetos: `maxAddon` por addon, `maxTotal` no todo. Repetido = a
+// mesma URL, ou o mesmo addon com o mesmo nome, a mesma primeira linha do
+// title/description e a mesma qualidade ("PenguPlay 4K" duas vezes: o addon
+// lista o jogo em dois catalogos, cada um com a sua URL assinada). As que
+// ficam vao para o comeco de `r`; devolve quantas.
 int  jogos_links_ordem(JgRef *r, int n, int maxTotal, int maxAddon);
 // O esporte (JG_ESP_*) de um texto: id e nome do catalogo, liga, titulo.
 int  jogos_esporte(const char *texto);
@@ -140,5 +154,24 @@ int  jogos_nao_e_link(const char *texto);
 // (que o parser poe no name vazio) e pedaco repetido saem.
 void jogos_link_texto(const char *rotulo, const char *descricao, const char *addon,
                       char *l1, size_t n1, char *l2, size_t n2);
+
+// A descricao do addon partida em liga e estado: "League: English
+// Championship Category: FOOTBALL Status: LIVE" -> liga "English Championship",
+// status "LIVE". Rotulos sem caixa e em qualquer ordem, um por linha ou na
+// mesma; sem "League:", a liga e o texto antes do primeiro rotulo daquela
+// linha; texto de uma linha sem rotulo nenhum vira a liga inteira. O valor
+// cortado ("Status: L") fica como veio; um rotulo cortado no fim ("... Cat")
+// sai. Devolve quantos rotulos achou.
+int  jogos_liga_limpar(const char *texto, char *liga, size_t nl, char *status, size_t ns);
+// O estado (JG_ST_*) de um "Status:". `chip` recebe o que vai no selo: o
+// minuto ("67'", "Q3 4:12") ao vivo, a hora ("19:30") antes do inicio; ""
+// quando o addon so disse "LIVE"/"Kickoff". "L" (LIVE cortado) e ao vivo.
+int  jogos_status(const char *status, char *chip, size_t n);
+// As iniciais do escudo: 3 palavras ou mais -> uma letra de cada ("Preston
+// North End" -> "PNE"); senao as 3 primeiras letras ("Middlesbrough" -> "MID").
+// Sem acento, em maiusculas; "FC", "the"... nao contam.
+void jogos_iniciais(const char *time, char *out, size_t n);
+// Hash do nome normalizado (a cor do escudo): "Göztepe" e "Goztepe" iguais.
+unsigned jogos_hash_nome(const char *nome);
 
 #endif

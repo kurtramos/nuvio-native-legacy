@@ -7,6 +7,7 @@
 #include "descoberta.h"
 #include "addonurl.h"
 #include "streams.h"
+#include "fontesmortas.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +19,8 @@ typedef struct {
   char base[256], addon[64], tipo[24];
   char titulo[160], a[96], b[96], liga[64];
   int aoVivo;
+  int stTipo;          // JG_ST_* do "Status:" da descricao
+  char stTxt[24];
   time_t inicio;
   char *meta;          // o objeto do item, para montar o CatItem ao abrir
   int jogo;
@@ -28,6 +31,8 @@ typedef struct {
 typedef struct {
   char titulo[160], a[96], b[96], liga[64];
   int aoVivo, nEntradas, nAddons, esporte;
+  int stTipo;
+  char stTxt[24];
   time_t inicio;
   char addons[8][64];  // para contar addons distintos
 } Jogo;
@@ -70,16 +75,13 @@ static unsigned long hashTexto(const char *s) {
   return h ? h : 1;
 }
 
-// Liga ("League: X" da Nuvio Live Sports) da descricao.
-static void ligaDaDescricao(const char *d, char *dst, size_t n) {
-  const char *p = d ? strstr(d, "League:") : NULL;
-  size_t k = 0;
-  dst[0] = 0;
-  if (!p) return;
-  p += 7;
-  while (*p == ' ') p++;
-  while (p[k] && p[k] != '\n' && p[k] != '\r' && k + 1 < n) k++;
-  memcpy(dst, p, k); dst[k] = 0;
+// Liga e estado da descricao ("League: X Category: Y Status: Z" da Nuvio Live
+// Sports): jogos_liga_limpar. Descricao sem rotulo nenhum nao e liga (era
+// assim: so "League:" contava).
+static void ligaDaDescricao(const char *d, char *dst, size_t n, int *stTipo, char *st, size_t ns) {
+  char status[64];
+  if (!jogos_liga_limpar(d, dst, n, status, sizeof status)) dst[0] = 0;
+  *stTipo = jogos_status(status, st, ns);
 }
 
 static int catalogoObrigatorio(const char *c, const char *f) {
@@ -123,6 +125,12 @@ static void agrupar(int e) {
     if (x->aoVivo) g->aoVivo = 1;
     if (!g->inicio && x->inicio) g->inicio = x->inicio;
     if (!g->liga[0] && x->liga[0]) snprintf(g->liga, sizeof g->liga, "%s", x->liga);
+    // O estado mais util: ao vivo antes dos outros, e o que traz o minuto.
+    if (x->stTipo && (!g->stTipo || (x->stTipo == JG_ST_VIVO && g->stTipo != JG_ST_VIVO) ||
+                      (x->stTipo == g->stTipo && !g->stTxt[0] && x->stTxt[0]))) {
+      g->stTipo = x->stTipo;
+      snprintf(g->stTxt, sizeof g->stTxt, "%s", x->stTxt);
+    }
     if (!g->esporte) g->esporte = x->esporte;
     // O titulo mais limpo: o primeiro sem prefixo de emoji/LIVE.
     if (!g->titulo[0] || ((unsigned char)g->titulo[0] >= 0x80 && (unsigned char)x->titulo[0] < 0x80))
@@ -148,7 +156,7 @@ static void lerCatalogo(const Tarefa *t, const char *tipo, const char *id, const
   if (!corpo) return;
   for (p = js_array(corpo, NULL, "metas"); p && n < 300; p = js_prox(js_fim(p)), n++) {
     const char *f = js_fim(p);
-    char nome[200] = "", a[96], b[96], desc[400] = "", rel[64] = "", idMeta[512] = "";
+    char nome[200] = "", a[96], b[96], desc[600] = "", rel[64] = "", idMeta[512] = "";
     Entrada x;
     if (!f || *p != '{') break;
     if (!js_texto_raiz_em(p, f, "name", nome, sizeof nome) || jogos_eh_canal(nome)) continue;
@@ -165,8 +173,9 @@ static void lerCatalogo(const Tarefa *t, const char *tipo, const char *id, const
     snprintf(x.titulo, sizeof x.titulo, "%s", nome);
     snprintf(x.a, sizeof x.a, "%s", a);
     snprintf(x.b, sizeof x.b, "%s", b);
-    ligaDaDescricao(desc, x.liga, sizeof x.liga);
-    x.aoVivo = aoVivoCat || !strcasecmp(rel, "LIVE") || strstr(nome, "LIVE") || strstr(desc, "LIVE NOW");
+    ligaDaDescricao(desc, x.liga, sizeof x.liga, &x.stTipo, x.stTxt, sizeof x.stTxt);
+    x.aoVivo = aoVivoCat || !strcasecmp(rel, "LIVE") || strstr(nome, "LIVE") || strstr(desc, "LIVE NOW") ||
+               x.stTipo == JG_ST_VIVO;
     x.inicio = jogos_hora_utc(rel);
     { char tx[400];
       snprintf(tx, sizeof tx, "%s %s", x.liga, nome);
@@ -292,10 +301,17 @@ int jogos_lista(JgJogo *out, int max) {
     o->nEntradas = g->nEntradas;
     o->esporte = g->esporte;
     o->nLinks = -1;
+    o->status = g->stTipo;
+    snprintf(o->statusTxt, sizeof o->statusTxt, "%s", g->stTxt);
   }
   // Os links lidos (so os do jogo em foco ficam guardados).
   if (lkJogo >= 0)
-    for (int i = 0; i < n; i++) if (out[i].id == lkJogo) { out[i].nLinks = refsDoJogo(refs); break; }
+    for (int i = 0; i < n; i++) if (out[i].id == lkJogo) {
+      int nr = refsDoJogo(refs);
+      out[i].nLinks = nr;
+      for (int k = 0; k < nr; k++) if (refs[k].altura > out[i].alturaMax) out[i].alturaMax = refs[k].altura;
+      break;
+    }
   pthread_mutex_unlock(&trava);
   qsort(out, (size_t)n, sizeof *out, ordem);
   return n;
@@ -477,6 +493,9 @@ static int refsDoJogo(JgRef *r) {
       r[n].entrada = lk[s].entrada;
       r[n].pos = i;
       r[n].url = lk[s].f[i].url;
+      r[n].rotulo = lk[s].f[i].rotulo;
+      r[n].descricao = lk[s].f[i].descricao;
+      r[n].altura = lk[s].f[i].altura;
       n++;
     }
   return jogos_links_ordem(r, n, JG_MAX_LINKS, JG_LINKS_POR_ADDON);
@@ -510,6 +529,7 @@ int jogos_linhas(int id, JgLinha *out, int max) {
         jogos_link_texto(f->rotulo, f->descricao, e->addon, o->rotulo, sizeof o->rotulo,
                          o->detalhe, sizeof o->detalhe);
         o->altura = f->altura;
+        o->falhou = fontesmortas_idade(f) >= 0;
         if (stream_faixas_texto(f, 0, o->idioma, sizeof o->idioma) > 0) {
           char *v = strstr(o->idioma, ", ");
           if (v) *v = 0;
