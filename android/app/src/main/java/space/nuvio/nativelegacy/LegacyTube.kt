@@ -93,7 +93,7 @@ object LegacyTube {
 
     // PAIS DO FEED (src/legacytube.c, legacytube_acao_pais): a acao pode vir com
     // o pais depois de '@' — "kiosk@PH" (escolhido nos Ajustes) ou "kiosk@~BR"
-    // (Automatico: a regiao da TV; sem ela, o pais que o app descobriu). Vale
+    // (Automatico: o pais que o app descobriu pela conexao; sem ele, a regiao da TV). Vale
     // so para a chamada (forceContentCountry no extractor dela), entao duas
     // chamadas ao mesmo tempo, do LegacyTube e da LegacyMusic, nao se misturam.
     // Pais que o YouTube nao aceita fica de fora (o padrao do NewPipe vale).
@@ -112,7 +112,9 @@ object LegacyTube {
             val l = ctx.resources.configuration.locales
             if (l.isEmpty) null else l[0].country
         } catch (_: Throwable) { null }
-        return paisValido(tv) ?: paisValido(Locale.getDefault().country) ?: paisValido(s.substring(1))
+        // O PAIS DA CONEXAO PRIMEIRO (12/2026): TV box das Filipinas costuma vir em
+        // en_US, e a regiao da TV daria a fileira dos EUA. Sem ele, a regiao.
+        return paisValido(s.substring(1)) ?: paisValido(tv) ?: paisValido(Locale.getDefault().country)
     }
 
     private fun <E : Extractor> comPais(ex: E): E {
