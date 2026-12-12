@@ -42,9 +42,39 @@ void livecat_postar_teste(LiveCatPostar p) { postar = p; }
 
 static int hoje(void) { return (int)(time(NULL) / 86400); }
 
+// INDICE POR HASH do cache (medido no banco de testes do guia: a busca linear
+// custava ate 3000 strcmp por canal sem categoria, em cada pagina de addon).
+// Refeito sob demanda quando o cache muda de lugar (guardar substitui, a
+// validade compacta); so o fio de carga usa este modulo.
+#define IDX_CAP 8192         // potencia de 2, mais que o dobro de CACHE_MAX
+static short *idx;           // posicao+1 em cache[], 0 = vazio
+static int idxSujo = 1;
+static unsigned hashDe(const char *s) {
+  unsigned h = 2166136261u;
+  for (; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u;
+  return h;
+}
+static void idxRefazer(void) {
+  int i;
+  if (!idx) idx = malloc(sizeof *idx * IDX_CAP);
+  if (!idx) return;
+  memset(idx, 0, sizeof *idx * IDX_CAP);
+  for (i = 0; i < nCache; i++) {
+    unsigned k = hashDe(cache[i].base) & (IDX_CAP - 1);
+    while (idx[k]) k = (k + 1) & (IDX_CAP - 1);
+    idx[k] = (short)(i + 1);
+  }
+  idxSujo = 0;
+}
 static int achar(const char *base) {
   int i;
-  for (i = 0; i < nCache; i++) if (!strcmp(cache[i].base, base)) return i;
+  if (idxSujo) idxRefazer();
+  if (!idx) {
+    for (i = 0; i < nCache; i++) if (!strcmp(cache[i].base, base)) return i;
+    return -1;
+  }
+  for (unsigned k = hashDe(base) & (IDX_CAP - 1); idx[k]; k = (k + 1) & (IDX_CAP - 1))
+    if (!strcmp(cache[idx[k] - 1].base, base)) return idx[k] - 1;
   return -1;
 }
 
@@ -57,8 +87,14 @@ static void guardar(const char *base, int sec) {
       for (int j = 0; j < nCache; j++)
         if (cache[j].dia < cache[i].dia) i = j;
       proximo = (i + 1) % CACHE_MAX;
+      idxSujo = 1;                  // o nome antigo sai do indice
     } else i = nCache++;
     snprintf(cache[i].base, sizeof cache[i].base, "%s", base);
+    if (!idxSujo && idx) {          // entrada nova no fim: so acrescenta
+      unsigned k = hashDe(base) & (IDX_CAP - 1);
+      while (idx[k]) k = (k + 1) & (IDX_CAP - 1);
+      idx[k] = (short)(i + 1);
+    }
   }
   cache[i].sec = (signed char)sec; cache[i].dia = hoje();
 }
@@ -175,7 +211,7 @@ int livecat_sugerir(const char *const *nomes, const unsigned char *sem, int n,
   if (!base || !falta || !cache) goto fim;
   // Drop expired entries even when the app stays open for more than 30 days.
   for (i = nCache - 1; i >= 0; i--)
-    if (hoje() - cache[i].dia >= VALIDADE_DIAS || cache[i].dia > hoje()) cache[i] = cache[--nCache];
+    if (hoje() - cache[i].dia >= VALIDADE_DIAS || cache[i].dia > hoje()) { cache[i] = cache[--nCache]; idxSujo = 1; }
   for (i = 0; i < n; i++) {
     const char *c;
     base[i][0] = 0;

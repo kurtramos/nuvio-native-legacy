@@ -4333,7 +4333,7 @@ void gfx_vidro(GfxRect r, float raio, int tipo, float cinza, float dens, float a
 // passada (uFoco do GFX_SNAP), e o quadro sem veu e a fonte do vidro fosco.
 // fundo.c ainda confere UMA vez o pixel da tela contra a conta feita no CPU
 // e, se errar, volta ao desenho direto pela sessao (ver fundo.c).
-#define CAN_N 2      // canais: 0 Arte borrada, 1 Frost (a imersiva e o ambTex)
+#define CAN_N 3      // canais: 0 Arte borrada, 1 Frost, 2 LegacyMusic (a imersiva e o ambTex)
 #define CAN_ALVOS 2  // conteudo parado: dois alvos alternados bastam
 static GLuint canTex[CAN_N][CAN_ALVOS], canFbo[CAN_N][CAN_ALVOS];
 static int canLado[CAN_N], canPronto[CAN_N], canLeve[CAN_N], canFalhou;

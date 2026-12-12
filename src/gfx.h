@@ -734,6 +734,11 @@ void gfx_vidro_governar(double ms, double alvo_ms);       // once per frame, aft
 // imersiva, so quando `chave` (n <= 24 floats) muda. Devolve a textura (0 =
 // sem FBO: desenhe direto).
 GLuint gfx_luz_canal(int canal, const float *chave, int n, void (*pintar)(void *), void *ctx);
+// O canal da LEGACYMUSIC (lmusicaui.c): a luz que deriva na home dela e as
+// bolhas das cores da capa no Tocando agora, assadas no quadro pequeno a cada
+// passo da deriva (a chave leva o tempo quantizado) e pintadas numa passada
+// opaca. Proprio, para nao disputar o quadro do Frost.
+#define GFX_CANAL_MUSICA 2
 // O MESMO fundo de tela cheia (alfa 1, sem veu), ADIADO como a luz imersiva
 // pendente: o primeiro desenho decide. A arte com rampa de tela cheia
 // (GFX_DETALHE, GFX_HERO*) le o fundo pelo uAmb e sai opaca numa passada so;

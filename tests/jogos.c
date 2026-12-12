@@ -101,6 +101,70 @@ int main(void) {
      "esporte: nada diz, outro");
   OK(jogos_esporte("Basketballer vs Footballer") == JG_ESP_OUTRO, "esporte: so palavra inteira");
 
+  // Liga e estado da descricao (Nuvio Live Sports, TV 12/12: "English
+  // Championship Category: FOOTBALL Status: L · Football" na tela).
+  { char liga[64], st[64], chip[24];
+    int n = jogos_liga_limpar("League: English Championship Category: FOOTBALL Status: LIVE", liga, sizeof liga, st, sizeof st);
+    OK(n == 3 && !strcmp(liga, "English Championship") && !strcmp(st, "LIVE"), "liga: rotulos na mesma linha");
+    jogos_liga_limpar("English Championship Category: FOOTBALL Status: L", liga, sizeof liga, st, sizeof st);
+    OK(!strcmp(liga, "English Championship") && !strcmp(st, "L"), "liga: sem League:, status cortado");
+    jogos_liga_limpar("NBA category: basketball status: Kickoff 19:30", liga, sizeof liga, st, sizeof st);
+    OK(!strcmp(liga, "NBA") && !strcmp(st, "Kickoff 19:30"), "liga: sem caixa");
+    jogos_liga_limpar("Status: LIVE 67'\nCategory: FOOTBALL\nLeague: Turkish S\xc3\xbcper Lig", liga, sizeof liga, st, sizeof st);
+    OK(!strcmp(liga, "Turkish S\xc3\xbcper Lig") && !strcmp(st, "LIVE 67'"), "liga: um rotulo por linha, outra ordem");
+    jogos_liga_limpar("English Championship Categ", liga, sizeof liga, st, sizeof st);
+    OK(!strcmp(liga, "English Championship") && !st[0], "liga: rotulo cortado no fim sai");
+    jogos_liga_limpar("Premier League", liga, sizeof liga, st, sizeof st);
+    OK(!strcmp(liga, "Premier League"), "liga: texto limpo fica");
+    OK(jogos_liga_limpar("Watch it live\nin HD", liga, sizeof liga, st, sizeof st) == 0 && !liga[0],
+       "liga: descricao sem rotulo nao vira liga");
+    jogos_liga_limpar("League: NBA \xc2\xb7 Status: Q3 4:12", liga, sizeof liga, st, sizeof st);
+    OK(!strcmp(liga, "NBA") && !strcmp(st, "Q3 4:12"), "liga: separador no meio");
+    jogos_liga_limpar("League: Football League One Category: Soccer", liga, sizeof liga, st, sizeof st);
+    OK(!strcmp(liga, "Football League One"), "liga: League no meio do nome nao corta");
+
+    OK(jogos_status("LIVE", chip, sizeof chip) == JG_ST_VIVO && !chip[0], "status: LIVE");
+    OK(jogos_status("L", chip, sizeof chip) == JG_ST_VIVO, "status: LIVE cortado");
+    OK(jogos_status("LIVE 67'", chip, sizeof chip) == JG_ST_VIVO && !strcmp(chip, "67'"), "status: LIVE com minuto");
+    OK(jogos_status("Live - Q3 4:12", chip, sizeof chip) == JG_ST_VIVO && !strcmp(chip, "Q3 4:12"), "status: LIVE com quarto");
+    OK(jogos_status("45+2'", chip, sizeof chip) == JG_ST_VIVO && !strcmp(chip, "45+2'"), "status: so o minuto");
+    OK(jogos_status("HT", chip, sizeof chip) == JG_ST_VIVO && !strcmp(chip, "HT"), "status: intervalo");
+    OK(jogos_status("Kickoff 19:30", chip, sizeof chip) == JG_ST_INICIO && !strcmp(chip, "19:30"), "status: kickoff com hora");
+    OK(jogos_status("Kickoff...", chip, sizeof chip) == JG_ST_INICIO && !chip[0], "status: kickoff cortado");
+    OK(jogos_status("Kick-off at 20:00 UTC", chip, sizeof chip) == JG_ST_INICIO && !strcmp(chip, "20:00 UTC"), "status: kick-off at");
+    OK(jogos_status("FT", chip, sizeof chip) == JG_ST_FIM && jogos_status("Finished", chip, sizeof chip) == JG_ST_FIM,
+       "status: encerrado");
+    OK(jogos_status("", chip, sizeof chip) == JG_ST_NADA && jogos_status("Lorem", chip, sizeof chip) == JG_ST_NADA &&
+       jogos_status(NULL, chip, sizeof chip) == JG_ST_NADA, "status: desconhecido nao vira selo");
+    OK(jogos_status("Livestream", chip, sizeof chip) == JG_ST_NADA, "status: so palavra inteira");
+  }
+  // Escudos: iniciais e cor estavel.
+  { char ini[8];
+    jogos_iniciais("Preston North End", ini, sizeof ini); OK(!strcmp(ini, "PNE"), "iniciais: tres palavras");
+    jogos_iniciais("Middlesbrough", ini, sizeof ini); OK(!strcmp(ini, "MID"), "iniciais: uma palavra");
+    jogos_iniciais("Charlotte Hornets", ini, sizeof ini); OK(!strcmp(ini, "CHA"), "iniciais: duas palavras");
+    jogos_iniciais("G\xc3\xb6ztepe", ini, sizeof ini); OK(!strcmp(ini, "GOZ"), "iniciais: sem acento");
+    jogos_iniciais("FC Porto", ini, sizeof ini); OK(!strcmp(ini, "POR"), "iniciais: FC nao conta");
+    jogos_iniciais("AC", ini, sizeof ini); OK(!strcmp(ini, "AC"), "iniciais: so palavra que nao conta");
+    jogos_iniciais("", ini, sizeof ini); OK(!strcmp(ini, "?"), "iniciais: vazio");
+    OK(jogos_hash_nome("G\xc3\xb6ztepe") == jogos_hash_nome("goztepe") &&
+       jogos_hash_nome("Lakers") != jogos_hash_nome("Celtics"), "hash do escudo");
+  }
+  // Repetidos: mesma URL, ou mesmo addon + nome + primeira linha + qualidade.
+  { JgRef r[] = {
+      { 0, 3, 0, "https://p/a?t=1", "PenguPlay 4K", "EFL feed\nserver 1", 2160 },
+      { 0, 5, 0, "https://p/a?t=2", "PenguPlay 4K", "EFL feed\nserver 2", 2160 },  // a mesma, outra entrada
+      { 0, 5, 1, "https://p/b?t=2", "PenguPlay 4K", "EFL feed", 1080 },            // outra qualidade: fica
+      { 1, 4, 0, "https://s/a", "PenguPlay 4K", "EFL feed", 2160 },                // outro addon: fica
+      { 0, 3, 1, "https://p/c", "", "", 0 },
+      { 0, 5, 2, "https://p/d", "", "", 0 },                                       // sem texto: so a URL decide
+    };
+    int k = jogos_links_ordem(r, 6, 60, 24);
+    OK(k == 5, "links: mesmo nome e qualidade no mesmo addon juntam");
+    OK(k == 5 && r[0].entrada == 3 && r[0].pos == 0 && !strcmp(r[1].url, "https://p/c") &&
+       !strcmp(r[2].url, "https://p/b?t=2"), "links: fica o primeiro, ordem mantida");
+  }
+
   printf("%s (%d falha(s))\n", falhas ? "FALHOU" : "tudo ok", falhas);
   return falhas ? 1 : 0;
 }

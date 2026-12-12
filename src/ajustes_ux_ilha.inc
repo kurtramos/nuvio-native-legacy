@@ -794,16 +794,28 @@ static void desenhaRiscoFolha(void) {
                 de, para, "Continuar", "Cancelar", riscoFolhaFoco == 0, ajPontRisco);
 }
 
-// VINCULO (Trakt/Simkl) como ilha modal: o QR real (src/qr.c) num ladrilho
+// VINCULO (Trakt/Simkl/Discord/Google Drive/YouTube) como ilha modal: o QR real (src/qr.c) num ladrilho
 // branco, endereco e codigo grandes, e o "aguardando" com o ponto que respira
 // da ilha do relogio. O codigo curto e o endereco continuam ao lado do QR:
 // a pagina de ativacao pede o codigo depois de aberta.
 #ifdef AJUSTES_TESTE
 static int ajVinculoTeste;
 #endif
+// As dicas do cartao (ajDicasLinha so desenha) viram alvos de toque/ponteiro,
+// como as do rodape da v2 (aj2DicasAlvo: OK pelo caminho de sempre, Voltar
+// sintetiza a tecla; no modo Mobile a area cresce para o dedo).
+static void ajVinculoAlvos(const AjDica *d, int n, float x, float y) {
+  for (int i = 0; i < n; i++) {
+    TxtLinha k = ajTxt(TXT_AJ_KBD, d[i].k), l = ajTxt(TXT_ILHA_GENERO, d[i].l);
+    float kw = k.w + 18.0f < 34.0f ? 34.0f : k.w + 18.0f;
+    aj2DicasAlvo(d[i].k, x, y + 15.0f, kw + 9.0f + l.w, 30.0f);
+    x += kw + 9 + l.w + 20.0f;
+  }
+}
 static void desenhaVinculo(const char *servico, const char *codigo,
                            const char *endereco, const char *falha, int esperando) {
   GfxRect m = { 410, 230, 1100, 620 };
+  ponteiro_camada();   // o cartao e a pergunta: nada atras dele responde ao toque
   if (ajRetrato()) m.h = 1040.0f;
   float x, y;
   char t[96];
@@ -819,12 +831,17 @@ static void desenhaVinculo(const char *servico, const char *codigo,
     TxtLinha l = txt_linha_corta(TXT_AJ_NOME, falha, 236, 108, 108, 255, m.x + m.w - 56 - x);
     txt_desenhar(l, x, y + 30);
     { AjDica d[2] = { { "OK", "Tentar de novo" }, { "Voltar", "Fechar" } };
-      ajDicasLinha(d, 2, x, m.y + m.h - 50 - 30, 1); }
+      ajDicasLinha(d, 2, x, m.y + m.h - 50 - 30, 1);
+      ajVinculoAlvos(d, 2, x, m.y + m.h - 50 - 30); }
     return;
   }
   if (!codigo || !codigo[0]) {
     TxtLinha l = ajTxt(TXT_AJ_SUB, "Preparando o código…");
+    AjDica d[1] = { { "Voltar", "Fechar" } };
+    float dw = ajDicasLargura(d, 1), by = m.y + m.h - 50 - 30;
     txt_desenhar_alpha(l, x, y + 30, 0.6f);
+    ajDicasLinha(d, 1, m.x + m.w - 56 - dw, by, 1);   // da para desistir antes do codigo chegar
+    ajVinculoAlvos(d, 1, m.x + m.w - 56 - dw, by);
     return;
   }
   qrVinTex(endereco);
@@ -841,7 +858,14 @@ static void desenhaVinculo(const char *servico, const char *codigo,
     snprintf(e, sizeof e, "%s", p ? p + 3 : endereco ? endereco : "-");
     { TxtLinha l = ajTxtC(TXT_ILHA_TITULO, e, m.x + m.w - 56 - x); txt_desenhar(l, x, y); y += l.h + 26; } }
   { TxtLinha l = ajTxt(TXT_AJ_TEXTO, "e informe o código:"); txt_desenhar_alpha(l, x, y, 0.6f); y += l.h + 4; }
-  txt_tracking(TXT_AJ_NUM64, codigo, 243, 242, 239, x, y, 1.0f, 14.0f);
+  // O codigo nunca sai do cartao (celular em retrato, Tamanho da interface
+  // grande, codigo do Google de 9+ letras): perde o espacamento e, se ainda
+  // nao couber, desce para o tamanho do endereco.
+  { float disp = m.x + m.w - 56 - x, trk = 14.0f;
+    if (txt_tracking(TXT_AJ_NUM64, codigo, 243, 242, 239, -1, y, 1.0f, trk) > disp) trk = 0.0f;
+    if (txt_tracking(TXT_AJ_NUM64, codigo, 243, 242, 239, -1, y, 1.0f, trk) > disp) {
+      TxtLinha l = ajTxtC(TXT_ILHA_TITULO, codigo, disp); txt_desenhar(l, x, y);
+    } else txt_tracking(TXT_AJ_NUM64, codigo, 243, 242, 239, x, y, 1.0f, trk); }
   { float by = m.y + m.h - 50 - 30;
     AjDica d[1] = { { "Voltar", "Fechar" } };
     float dw = ajDicasLargura(d, 1);
@@ -864,7 +888,8 @@ static void desenhaVinculo(const char *servico, const char *codigo,
         }
       }
     }
-    ajDicasLinha(d, 1, m.x + m.w - 56 - dw, by, 1); }
+    ajDicasLinha(d, 1, m.x + m.w - 56 - dw, by, 1);
+    ajVinculoAlvos(d, 1, m.x + m.w - 56 - dw, by); }
 }
 static int ajVinculoAtivo(void) {
   TraEstado ta = traktauth_estado();
@@ -875,7 +900,8 @@ static int ajVinculoAtivo(void) {
 #endif
   return ta == TRA_PEDINDO || ta == TRA_AGUARDANDO || ta == TRA_ERRO ||
          sa == SMK_PEDINDO || sa == SMK_AGUARDANDO || sa == SMK_ERRO ||
-         da == DIS_PEDINDO || da == DIS_AGUARDANDO || da == DIS_ERRO;
+         da == DIS_PEDINDO || da == DIS_AGUARDANDO || da == DIS_ERRO ||
+         ajContaGoogleAtiva() >= 0;   // Google Drive / YouTube (legadrive.h): o mesmo cartao
 }
 
 // --- O EDITOR (v2: terceiro degrau) ------------------------------------------------
