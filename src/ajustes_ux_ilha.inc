@@ -794,6 +794,222 @@ static void desenhaRiscoFolha(void) {
                 de, para, "Continuar", "Cancelar", riscoFolhaFoco == 0, ajPontRisco);
 }
 
+// DESCONECTAR CONTA GOOGLE (desconFolha, ajustes.c): "Desconectar <nome>?",
+// o que fica e o que para, e Cancelar (em foco de partida) | Desconectar,
+// como no mockup Accounts.dc.html. Tela estreita (celular em pe, texto
+// grande): os botoes empilham na largura toda. Alvos de toque de 60 (>= 44 dp
+// no modo Mobile, como os da folha de aviso acima).
+static void ajPontDescon(int desc, int b) { (void)b; if (desconFolha) desconFoco = desc ? 1 : 0; }
+static float ajBotaoLargura(const char *rot) { return 56.0f + ajTxt(TXT_ILHA_ITEM, rot).w; }
+static void ajBotaoLargo(const char *rot, float x, float y, float w, int foco) {
+  TxtLinha t = foco ? ajTxtT(TXT_ILHA_ITEM, rot) : ajTxt(TXT_ILHA_ITEM, rot);
+  if (foco) ajPilulaAcento((GfxRect){ x, y, w, 60 }, 30, 1);
+  else ajNeutro((GfxRect){ x, y, w, 60 }, 30, 0.08f, AJ_CHIP_SOL, 1);
+  txt_desenhar_alpha(t, x + (w - t.w) * 0.5f, y + (60 - t.h) * 0.5f, foco ? 1.0f : 0.88f);
+}
+// O rotulo da conta `id` do servico `c` (0 = a ativa) e, se ela e a ativa e
+// ha outra, o da que toma o lugar (a seguinte da lista, senao a anterior:
+// lgc_remover). 1 quando achou a conta.
+static int ajDesconRotulos(int c, int id, char *nome, size_t nn, char *prox, size_t np) {
+  LgdConta l[GC_MAX];
+  int n = lgd_contas(c, l, GC_MAX), p = -1;
+  nome[0] = prox[0] = 0;
+  for (int i = 0; i < n; i++) if (id ? l[i].id == id : l[i].ativa) p = i;
+  if (p < 0) return 0;
+  ajContaRotulo(c, &l[p], nome, nn);
+  if (l[p].ativa && n > 1) ajContaRotulo(c, &l[p + 1 < n ? p + 1 : p - 1], prox, np);
+  return 1;
+}
+static void desenhaDesconFolha(void) {
+  int c = desconFolha - 1;
+  char perg[240], nome[160] = "", prox[160] = "", troca[240] = "";
+  const char *texto = i18n(c == LGD_YOUTUBE
+    ? "O LegacyTube e o LegacyMusic desta TV deixam de usar esta conta. Suas inscrições e playlists continuam na sua conta Google, e você pode entrar de novo quando quiser."
+    : "O LegaSync pelo Google Drive para nesta TV. A pasta Nuvio LegaSync e as cópias continuam no seu Google Drive, e você pode conectar de novo quando quiser.");
+  GfxRect m = { 0, 0, 800, 0 };
+  float x, y, bw, hPerg, hTxt, hTroca = 0, wc, wd;
+  int empilha;
+  if (!ajDesconRotulos(c, desconConta, nome, sizeof nome, prox, sizeof prox) && c == LGD_YOUTUBE) ytconta_nome(nome, sizeof nome);
+  snprintf(perg, sizeof perg, i18n("Desconectar %s?"), nome[0] ? nome : (c == LGD_YOUTUBE ? i18n("Conta do YouTube") : "Google Drive"));
+  // Outra conta da lista vira a ativa (mockup: "Team Comanche will become the active account.").
+  if (prox[0]) snprintf(troca, sizeof troca, i18n("%s vai virar a conta ativa."), prox);
+  ponteiro_camada();
+  ajVeuModal();
+  if (m.w > NV_VTELA_W - 48.0f) m.w = NV_VTELA_W - 48.0f;
+  bw = m.w - 88.0f;
+  if (bw < 120.0f) bw = 120.0f;
+  hPerg = txt_bloco(TXT_ILHA_PERGUNTA, perg, 0, 0, 0, 0, -4000, bw, 44, 0, 3);
+  hTxt = txt_bloco(TXT_AJ_TEXTO, texto, 0, 0, 0, 0, -4000, bw, 30, 0, 8);
+  if (troca[0]) hTroca = 12 + txt_bloco(TXT_AJ_SUB, troca, 0, 0, 0, 0, -4000, bw, 28, 0, 3);
+  wc = ajBotaoLargura("Cancelar"); wd = ajBotaoLargura("Desconectar");
+  empilha = wc + 12.0f + wd > bw;
+  m.h = 44 + 22 + 8 + hPerg + 14 + hTxt + hTroca + 34 + (empilha ? 60 + 12 + 60 : 60) + 44;
+  if (m.h > NV_VTELA_H - 24.0f) m.h = NV_VTELA_H - 24.0f;
+  m.x = (NV_VTELA_W - m.w) * 0.5f;
+  m.y = (NV_VTELA_H - m.h) * 0.5f;
+  ajIlha(m, 36, 1, 1);
+  x = m.x + 44; y = m.y + 44;
+  ajKicker(c == LGD_YOUTUBE ? "Conta do YouTube" : "LegaSync: Google Drive", x, y, 1);
+  y += 22 + 8;
+  y += txt_bloco(TXT_ILHA_PERGUNTA, perg, 243, 242, 239, x, y, bw, 44, 1.0f, 3);
+  y += 14;
+  y += ajBloco(TXT_AJ_TEXTO, texto, x, y, bw, 30, 0.62f, 8);
+  if (troca[0]) { y += 12; y += ajBloco(TXT_AJ_SUB, troca, x, y, bw, 28, 0.5f, 3); }
+  y += 34;
+  if (empilha) {
+    ajBotaoLargo("Cancelar", x, y, bw, desconFoco == 0);
+    ponteiro_alvo(x, y, bw, 60, ajPontDescon, NULL, 0, 0);
+    y += 72;
+    ajBotaoLargo("Desconectar", x, y, bw, desconFoco == 1);
+    ponteiro_alvo(x, y, bw, 60, ajPontDescon, NULL, 1, 0);
+  } else {
+    float w0 = ajBotao("Cancelar", NULL, x, y, desconFoco == 0, 1), w1;
+    ponteiro_alvo(x, y, w0, 60, ajPontDescon, NULL, 0, 0);
+    w1 = ajBotao("Desconectar", NULL, x + w0 + 12, y, desconFoco == 1, 1);
+    ponteiro_alvo(x + w0 + 12, y, w1, 60, ajPontDescon, NULL, 1, 0);
+  }
+}
+
+// AS CONTAS GOOGLE DE UM SERVICO (gcFolha, ajustes.c; mockup Accounts.dc.html):
+// o cabecalho com o que a conta ativa faz e "so nesta TV", uma linha por conta
+// (o rosto com a inicial, o nome, o e-mail ou a data do vinculo, a pilula
+// Ativa, "Usar esta conta" nas outras e "Desconectar…") e, no fim, "Adicionar
+// outra conta" com a borda clara. Larga (TV): os botoes na mesma linha. Estreita
+// (celular em pe, texto grande): os botoes descem para uma segunda faixa da
+// linha. Botoes de 60 e alvos de toque da linha inteira: >= 44 dp no Mobile.
+static void ajRosto(const char *nome, float x, float y, float lado, float raio, float vidA, float tinta, int estilo);
+static void gcPont(int i, int col) {
+  LgdConta l[GC_MAX];
+  int add, n;
+  if (!gcFolha || desconFolha || ajContaGoogleAtiva() >= 0) return;
+  n = gcLista(gcFolha - 1, l, &add);
+  if (i < 0 || i >= n + add) return;
+  if (i != gcFoco && col < 0) col = 0;
+  gcFoco = i;
+  if (col >= 0) gcCol = col;
+  gcAcertarCol(l, n);
+}
+static void gcPontLinha(int i, int b) { (void)b; gcPont(i, i == gcFoco ? gcCol : -1); }
+static void gcPontBotao(int i, int col) { gcPont(i, col); }
+static void gcPontFechar(int a, int b) { (void)a; (void)b; if (!desconFolha && ajContaGoogleAtiva() < 0) gcFolha = 0; }
+static void desenhaContasGoogle(void) {
+  int c = gcFolha - 1, add, n, total, empilha;
+  LgdConta l[GC_MAX];
+  GfxRect m = { 300.0f, 70.0f, 1320.0f, 940.0f };
+  float topo, base, y, alvo, rowH, wUso, wDesc, wAtiva, rw;
+  const char *sub = c == LGD_YOUTUBE
+    ? "A conta ativa é usada pelo LegacyTube e pela LegacyMusic nesta TV. As contas ficam só nesta TV e nunca são sincronizadas."
+    : "A conta ativa guarda a cópia do LegaSync na pasta Nuvio LegaSync do Google Drive. As contas ficam só nesta TV e nunca são sincronizadas.";
+  n = gcLista(c, l, &add);
+  total = n + add;
+  if (gcFoco >= total) gcFoco = total ? total - 1 : 0;
+  ponteiro_camada(); ajVeuModal(); ajCentraModal(&m); ajIlha(m, 36.0f, 1.0f, 1.0f);
+  topo = ajCabecalhoFolha(m, c == LGD_YOUTUBE ? "Conta do YouTube" : "LegaSync: Google Drive",
+                         c == LGD_YOUTUBE ? "Contas do YouTube" : "Contas do Google Drive", i18n(sub), 0, 1);
+  base = m.y + m.h - 96.0f;
+  rw = m.w - 36.0f;
+  wUso = ajBotaoLargura("Usar esta conta"); wDesc = ajBotaoLargura("Desconectar…");
+  wAtiva = 32.0f + (float)ajTxt(TXT_ILHA_GENERO, "Ativa").w;
+  empilha = 22.0f + 56.0f + 18.0f + 300.0f + wAtiva + 16.0f + wUso + 12.0f + wDesc + 22.0f > rw;
+  rowH = empilha ? 176.0f : 104.0f;
+  alvo = gcFoco * rowH - (base - topo - rowH) * 0.5f;
+  if (alvo > total * rowH - (base - topo)) alvo = total * rowH - (base - topo);
+  if (alvo < 0) alvo = 0;
+#ifdef NV_TOUCH_UI
+  if (ajTelaCheia()) {
+    ajToqueCamada();
+    alvo = ajToqueRegistrar(AJT_FONTES, (GfxRect){ m.x, topo, m.w, base - topo }, &ajToqueOffset[AJT_FONTES],
+                            total * rowH - (base - topo), alvo, 700 + c);
+  }
+#endif
+  gfx_recorte(m.x, topo, m.w, base - topo);
+  y = topo - alvo;
+  for (int i = 0; i < total; i++, y += rowH) {
+    GfxRect r = { m.x + 18.0f, y, rw, rowH - 8.0f };
+    int f = i == gcFoco;
+    float yc = y + (empilha ? 48.0f : r.h * 0.5f), tx = r.x + 22.0f + 56.0f + 18.0f;
+    if (y + r.h < topo || y > base) continue;
+    ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, topo, base, gcPontLinha, NULL, i, 0);
+    if (i >= n) {
+      // Adicionar outra conta: borda clara, o "+" num disco.
+      TxtLinha t = f ? ajTxtT(TXT_AJ_ROTULO, n ? "Adicionar outra conta" : "Adicionar conta")
+                     : ajTxt(TXT_AJ_ROTULO, n ? "Adicionar outra conta" : "Adicionar conta");
+      TxtLinha mais = f ? ajTxtT(TXT_ILHA_TITULO, "+") : ajTxt(TXT_ILHA_TITULO, "+");
+      float ry = y + (r.h - 80.0f) * 0.5f;
+      GfxRect a = { r.x, ry, r.w, 80.0f };
+      if (f) ajPilulaAcento(a, 22.0f, 1.0f);
+      else gfx_anel(a, 22.0f / a.h, 2.0f, 1, 1, 1, 0.22f);
+      gfx_cor((GfxRect){ a.x + 22.0f, a.y + 18.0f, 44.0f, 44.0f }, 0.5f, 1, 1, 1, f ? 0.18f : 0.08f);
+      txt_desenhar_alpha(mais, a.x + 22.0f + (44.0f - mais.w) * 0.5f, a.y + 40.0f - mais.h * 0.5f, 1.0f);
+      txt_desenhar_alpha(t, a.x + 22.0f + 44.0f + 18.0f, a.y + 40.0f - t.h * 0.5f, f ? 1.0f : 0.86f);
+      continue;
+    }
+    {
+      char nome[160], apoio[240] = "", data[32] = "";
+      float xb = r.x + r.w - 22.0f, tw, by = empilha ? y + 96.0f : yc - 30.0f;
+      TxtLinha tn, ta;
+      if (f) ajFocoLinha(r, 22.0f, 1.0f, 1.0f);
+      ajContaRotulo(c, &l[i], nome, sizeof nome);
+      if (l[i].criada > 0) {
+        time_t t0 = (time_t)l[i].criada;
+        struct tm *tmv = localtime(&t0);
+        if (tmv) strftime(data, sizeof data, "%Y-%m-%d", tmv);
+      }
+      if (l[i].nome[0] && l[i].email[0]) snprintf(apoio, sizeof apoio, "%s", l[i].email);
+      if (data[0]) {
+        char v[96];
+        snprintf(v, sizeof v, i18n("Vinculada em %s"), data);
+        if (apoio[0]) { size_t k = strlen(apoio); snprintf(apoio + k, sizeof apoio - k, " · %s", v); }
+        else snprintf(apoio, sizeof apoio, "%s", v);
+      }
+      ajRosto(nome, r.x + 22.0f, yc - 28.0f, 56.0f, 28.0f, l[i].ativa ? 0.16f : 0.09f, 0.9f, TXT_ILHA_INICIAL);
+      // Botoes a direita (na faixa de baixo quando empilha), da direita para a esquerda.
+      { int fd = f && gcCol == 1, fu = f && gcCol == 0 && !l[i].ativa;
+        float xd = xb - wDesc;
+        ajBotao("Desconectar…", NULL, xd, by, fd, 1.0f);
+        ponteiro_alvo_faixa(xd, by, wDesc, 60.0f, topo, base, gcPontBotao, NULL, i, 1);
+        xb = xd - 12.0f;
+        if (!l[i].ativa) {
+          float xu = xb - wUso;
+          ajBotao("Usar esta conta", NULL, xu, by, fu, 1.0f);
+          ponteiro_alvo_faixa(xu, by, wUso, 60.0f, topo, base, gcPontBotao, NULL, i, 0);
+          xb = xu - 16.0f;
+        } else xb -= 4.0f; }
+      // A pilula Ativa (verde), depois do nome; na linha larga, antes dos botoes.
+      if (empilha) xb = r.x + r.w - 22.0f;
+      if (l[i].ativa) {
+        TxtLinha tp = txt_linha(TXT_ILHA_GENERO, "Ativa", 156, 240, 201, 255);
+        GfxRect pr = { xb - wAtiva, yc - 18.0f, wAtiva, 36.0f };
+        gfx_cor(pr, 0.5f, 0.24f, 0.86f, 0.59f, 0.16f);
+        txt_desenhar_alpha(tp, pr.x + 16.0f, yc - tp.h * 0.5f, 1.0f);
+        xb = pr.x - 16.0f;
+      }
+      tw = xb - tx;
+      if (tw < 80.0f) tw = 80.0f;
+      // O nome e da pessoa (canal, conta): nao passa por i18n.
+      tn = txt_linha_corta(f ? TXT_V3_LN_B : TXT_AJ_ROTULO, nome, AJ_TX, tw);
+      ta = ajTxtC(TXT_ILHA_GENERO, apoio, tw);
+      { float bh = tn.h + (apoio[0] ? 4.0f + ta.h : 0.0f), ty = yc - bh * 0.5f;
+        txt_desenhar_alpha(tn, tx, ty, f ? 1.0f : 0.88f);
+        if (apoio[0]) txt_desenhar_alpha(ta, tx, ty + tn.h + 4.0f, 0.55f); }
+    }
+  }
+  if (!total) {
+    TxtLinha vazio = ajTxtC(TXT_AJ_ROTULO, legadrive_disponivel() ? "Nenhuma conta nesta TV." : "indisponível nesta versão", m.w - 88.0f);
+    txt_desenhar_alpha(vazio, m.x + 44.0f, topo + 24.0f, 0.7f);
+  }
+  gfx_sem_recorte();
+  { TxtLinha close = ajTxt(TXT_V2_SEG, "Fechar");
+    GfxRect fechar = { m.x + m.w - close.w - 84.0f, m.y + m.h - 76.0f, close.w + 40.0f, 48.0f };
+    ajNeutro(fechar, 24.0f, 0.10f, AJ_CHIP_SOL, 1.0f);
+    txt_desenhar_alpha(close, fechar.x + 20.0f, fechar.y + (fechar.h - close.h) * 0.5f, 0.9f);
+    ponteiro_alvo(fechar.x, fechar.y, fechar.w, fechar.h, NULL, gcPontFechar, 0, 0); }
+  if (!ajTelaCheia()) {
+    AjDica d[3] = { { "OK", "Escolher" }, { "← →", "Navegar" }, { "Voltar", "Fechar" } };
+    ajDicasLinha(d, 3, m.x + 44.0f, m.y + m.h - 66.0f, 1.0f);
+  }
+}
+
 // VINCULO (Trakt/Simkl/Discord/Google Drive/YouTube) como ilha modal: o QR real (src/qr.c) num ladrilho
 // branco, endereco e codigo grandes, e o "aguardando" com o ponto que respira
 // da ilha do relogio. O codigo curto e o endereco continuam ao lado do QR:
@@ -1509,7 +1725,7 @@ static void aj2InspetorDiferencas(void) {
 
 // --- A TELA ---------------------------------------------------------------------
 static int ajModalAberto(void) {
-  return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || riscoFolha || frAberta || capFolha || hcAberta || ajVinculoAtivo() ||
+  return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || riscoFolha || desconFolha || gcFolha || frAberta || capFolha || hcAberta || ajVinculoAtivo() ||
          pfTela || teclado_aberto() || registro_envio_aberto() || apoioAberto;
 }
 #ifdef NV_TOUCH_UI
@@ -1594,7 +1810,7 @@ static void ajDesenharTela(void) {
   }
   if (aj2EditorPainel()) aj2EdVisto = 1;
   else if (p.eA <= 0.003f) aj2EdVisto = 0;
-  ajPontEditor = aj2EditorPainel() && !(uxRestaurar || uxAvisoRisco) && !riscoFolha && !frAberta && !capFolha &&
+  ajPontEditor = aj2EditorPainel() && !(uxRestaurar || uxAvisoRisco) && !riscoFolha && !desconFolha && !gcFolha && !frAberta && !capFolha &&
                  p.eA > 0.997f && fabsf(p.eS - 1.0f) < 0.002f && fabsf(p.eDx) < 0.5f;
   if (p.eA > 0.003f && aj2EdVisto && uxOp >= 0) {
     GfxRect m = aj2EditorR(), fr = aj2ListaR();
@@ -1605,7 +1821,7 @@ static void ajDesenharTela(void) {
     gfx_sem_transformar();
   }
   gfx_opacidade_grupo = 1.0f;
-  if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !teclado_aberto()) ajVeuModal();
+  if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !desconFolha && !gcFolha && !teclado_aberto()) ajVeuModal();
   // O aviso mora no rodape da lista (aj2RodapeA3); com o editor por cima (ou na
   // lista de diferencas, que nao tem rodape de aviso) ele vai na base do painel.
   if (uxAviso[0] && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && (aj2EdVisto || uxIndice < 2)) {

@@ -19,6 +19,7 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.exceptions.UnsupportedContentInCountryException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
@@ -172,9 +173,9 @@ object LegacyTube {
     // LegacyTube. O YouTube tirou a pagina Em alta em 2025; quando o kiosk nao
     // responde, uma busca comum ocupa o lugar.
     private fun inicio(musica: Boolean): String {
-        val kiosks = ServiceList.YouTube.kioskList
+        if (musica) return kiosk("trending_music")
         val itens: List<InfoItem>? = try {
-            val ex = comPais(if (musica) kiosks.getExtractorById("trending_music", null) else kiosks.defaultKioskExtractor)
+            val ex = comPais(ServiceList.YouTube.kioskList.defaultKioskExtractor)
             ex.fetchPage()
             ex.initialPage.items
         } catch (t: Throwable) {
@@ -182,16 +183,101 @@ object LegacyTube {
             null
         }
         if (!itens.isNullOrEmpty()) return itens(itens)
-        return buscar(if (musica) "top songs" else "trending", musica)
+        return buscar("trending", false)
     }
+
+    // PARADAS DO YOUTUBE CHARTS (12/2026): "trending_music" e
+    // "trending_movies_and_shows" vem do charts.youtube.com, que so tem parada
+    // nos paises abaixo (YT_CHARTS_SUPPORTED_COUNTRY_CODES do
+    // YoutubeChartsBaseKioskExtractor, NewPipeExtractor 0.27.1). Fora dela o
+    // kiosk de musica joga UnsupportedContentInCountryException e o de filmes
+    // volta vazio ou com HTTP 400 — PH, SG, MY, TH, VN, PK, BD, HK e TW ficavam
+    // com a fileira vazia. Agora: o pais pedido (se tem parada), um vizinho que
+    // faz sentido, os EUA; ainda vazio, uma busca com o pais forcado. A resposta
+    // leva "pais_usado" (o pais de onde a parada veio) e "reserva" (1 = nao e o
+    // pais pedido, a tela mostra "Em alta · US").
+    private val PAISES_PARADA = setOf(
+        "AE", "AR", "AT", "AU", "BE", "BO", "BR", "CA", "CH", "CL", "CO", "CR", "CZ", "DE",
+        "DK", "DO", "EC", "EE", "EG", "ES", "FI", "FR", "GB", "GT", "HN", "HU", "ID", "IE",
+        "IL", "IN", "IS", "IT", "JP", "KE", "KR", "LU", "MX", "NG", "NI", "NL", "NO", "NZ",
+        "PA", "PE", "PL", "PT", "PY", "RO", "RS", "RU", "SA", "SE", "SV", "TR", "TZ", "UA",
+        "UG", "US", "UY", "ZA", "ZW")
+
+    // Vizinho com parada so onde a musica e a lingua se parecem de verdade
+    // (malaio ~ indonesio, Sul da Asia ~ India, Golfo, Balcas...). Filipinas,
+    // Singapura, Tailandia, Vietna, Hong Kong e Taiwan vao direto para os EUA:
+    // a parada de um vizinho seria em outra lingua.
+    private val PAIS_VIZINHO = mapOf(
+        "MY" to "ID", "BN" to "ID",
+        "PK" to "IN", "BD" to "IN", "NP" to "IN", "LK" to "IN",
+        "KW" to "AE", "QA" to "AE", "BH" to "AE", "OM" to "AE",
+        "JO" to "SA", "LB" to "SA", "IQ" to "SA", "YE" to "SA",
+        "DZ" to "EG", "MA" to "EG", "TN" to "EG", "LY" to "EG",
+        "BA" to "RS", "HR" to "RS", "ME" to "RS", "MK" to "RS", "SI" to "RS",
+        "SK" to "CZ", "LT" to "EE", "LV" to "EE", "BG" to "RO", "LI" to "CH",
+        "BY" to "RU", "KZ" to "RU", "VE" to "CO", "GH" to "NG", "PG" to "AU")
+
+    private val KIOSKS_PARADA = setOf("trending_music", "trending_movies_and_shows")
+
+    private fun paisPedido(): String =
+        (paisDaChamada.get() ?: NewPipe.getPreferredContentCountry())?.countryCode?.uppercase(Locale.ROOT) ?: "US"
+
+    private fun semShorts(l: List<InfoItem>) = l.filter { it !is StreamInfoItem || !it.url.contains("/shorts/") }
 
     // PRATELEIRAS DO INICIO: cada kiosk do YouTube e uma fileira. O padrao do
     // NewPipe 0.27.1 e "live" (a pagina Em alta saiu em 2025), entao o antigo
     // "Em alta" era, na pratica, a fileira de ao vivo.
     private fun kiosk(id: String): String {
-        val ex = comPais(ServiceList.YouTube.kioskList.getExtractorById(id, null))
-        ex.fetchPage()
-        return itens(ex.initialPage.items.filter { it !is StreamInfoItem || !it.url.contains("/shorts/") })
+        if (id !in KIOSKS_PARADA) {
+            val ex = comPais(ServiceList.YouTube.kioskList.getExtractorById(id, null))
+            ex.fetchPage()
+            return itens(semShorts(ex.initialPage.items))
+        }
+        val pedido = paisPedido()
+        val tentativas = LinkedHashSet<String>()
+        if (pedido in PAISES_PARADA) tentativas.add(pedido)
+        PAIS_VIZINHO[pedido]?.let { tentativas.add(it) }
+        tentativas.add("US")
+        var ultimo: Throwable? = null
+        for (cc in tentativas) {
+            try {
+                val ex = ServiceList.YouTube.kioskList.getExtractorById(id, null)
+                ex.forceContentCountry(ContentCountry(cc))
+                ex.fetchPage()
+                val l = semShorts(ex.initialPage.items)
+                if (l.any { it is StreamInfoItem }) {
+                    if (cc != pedido) Log.i(TAG, "[legacytube] $id: sem parada em $pedido, usando $cc")
+                    return itensJson(l).put("pais_usado", cc).put("reserva", if (cc != pedido) 1 else 0).toString()
+                }
+            } catch (t: UnsupportedContentInCountryException) {
+                ultimo = t
+            } catch (t: ReCaptchaException) {
+                throw t
+            } catch (t: java.net.UnknownHostException) {
+                throw t
+            } catch (t: java.net.SocketTimeoutException) {
+                throw t
+            } catch (t: Throwable) {
+                // HTTP 400 "invalid argument" do Charts num pais sem parada, ou
+                // resposta sem a lista: o proximo pais da fila.
+                Log.i(TAG, "[legacytube] $id em $cc: ${t.javaClass.simpleName}")
+                ultimo = t
+            }
+        }
+        // Nenhuma parada: busca com o pais pedido forcado (o nome do pais em
+        // ingles, que a busca do YouTube entende em qualquer regiao).
+        val nome = (try { Locale("", pedido).getDisplayCountry(Locale.ENGLISH) } catch (_: Throwable) { "" }).ifEmpty { pedido }
+        val musica = id == "trending_music"
+        val q = if (musica) "top songs $nome this week" else "new movie trailers $nome"
+        val f = if (musica) YoutubeSearchQueryHandlerFactory.MUSIC_SONGS else YoutubeSearchQueryHandlerFactory.VIDEOS
+        return try {
+            val ex = ServiceList.YouTube.getSearchExtractor(q, listOf(f), "")
+            ex.forceContentCountry(ContentCountry(pedido))
+            ex.fetchPage()
+            itensJson(semShorts(ex.initialPage.items)).put("pais_usado", pedido).put("reserva", 0).toString()
+        } catch (t: Throwable) {
+            throw ultimo ?: t
+        }
     }
 
     // O ULTIMO StreamInfo, por 20 min: a pagina do video pede os relacionados
@@ -259,7 +345,10 @@ object LegacyTube {
 
     // canal/canalUrl/avatar: o que vale quando o item nao traz (a aba de
     // videos de um canal nao repete o nome dele em cada video).
-    private fun itens(lista: List<InfoItem>, canal: String = "", canalUrl: String = "", avatar: String = ""): String {
+    private fun itens(lista: List<InfoItem>, canal: String = "", canalUrl: String = "", avatar: String = ""): String =
+        itensJson(lista, canal, canalUrl, avatar).toString()
+
+    private fun itensJson(lista: List<InfoItem>, canal: String = "", canalUrl: String = "", avatar: String = ""): JSONObject {
         val a = JSONArray()
         for (it in lista) {
             if (it !is StreamInfoItem) continue
@@ -280,7 +369,7 @@ object LegacyTube {
                 .put("capa", melhorImagem(it.thumbnails, 480)))
             if (a.length() >= 40) break
         }
-        return JSONObject().put("itens", a).toString()
+        return JSONObject().put("itens", a)
     }
 
     // INSCRICOES: o RSS de cada canal (uma requisicao leve por canal, como o

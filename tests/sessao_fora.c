@@ -55,6 +55,7 @@ static int aprovar;   // a pessoa ja autorizou no celular
 
 int nuvem_pronta(void) { return 1; }
 const char *nuvem_base_login(void) { return "https://login.exemplo/tv"; }
+const char *nuvem_base_link(void) { return "https://login.exemplo/link"; }
 int nuvem_erro_ausente(const char *c) { (void)c; return 0; }
 void nuvem_falhou(void) { falhasFreio++; }
 void nuvem_ok(void) { }
@@ -74,6 +75,9 @@ char *nuvem_post(const char *caminho, const char *corpo, const char *bearer, int
   }
   if (strstr(caminho, "/auth/v1/signup"))
     return resposta(200, "{\"access_token\":\"" JWT_BOM "\",\"refresh_token\":\"anon\"}", status);
+  /* Servidor sem o login por codigo curto: o fluxo antigo continua. */
+  if (strstr(caminho, "start_device_login_session"))
+    return resposta(404, "{\"code\":\"PGRST202\",\"message\":\"Could not find the function\"}", status);
   if (strstr(caminho, "start_tv_login_session"))
     return resposta(stPedir, corpoPedir ? corpoPedir : stPedir != 200 ? "error code: 504"
       : "{\"code\":\"abc\",\"web_url\":\"https://login.exemplo/tv?code=abc\",\"poll_interval_seconds\":1}", status);

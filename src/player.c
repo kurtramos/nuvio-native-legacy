@@ -205,6 +205,7 @@ extern int trakt_scrobble_alvo(int, const TraktScrobbleAlvo *, double, double,
 #include "seekgesto.h"    // seek gesture, every platform (owner-tuned values, SEEKG_PADRAO)
 #include "seekrolo.h"     // the scrub strip: a reel of landings that slides
 #include "seekencaixe.h"  // landings snap to the 10 s thumbnail grid, 1:27 intro skip kept
+#include "seekpasso.h"    // Settings "Passo do avanço" / "Acelerar ao segurar" (Nuvio Legacy+)
 #include "video_seekretry.h"
 #include "queda.h"
 // Sem tecla por este tempo, o avanco termina: manda a posicao ao pipeline e
@@ -288,6 +289,16 @@ static const SeekParams seekPar = SEEKG_OUTROS;
 /* One "[seek] scrub:" line per committed scrub (owner 23/11/2026): how many
  * presses, whether the glide ran and how fast, and the largest jump. */
 static float scrubPicoVel, scrubMaiorSalto;
+// PASSO DO AVANCO (seekpasso.h, Ajustes › Reproducao): os parametros do gesto
+// sao tirados UMA vez por avanco (iniciarSalto), do ajuste do perfil. Com um
+// passo escolhido o pouso e o ponto exato (seekExato: sem a grade de 10 s nem
+// o pulo de 1:27) e a barra mostra o ultimo salto ("+10 s", scrubUltSalto).
+static SeekParams seekParScrub = SEEKG_OUTROS;
+static int seekExato;
+static float scrubUltSalto;
+static SeekParams seekParAtual(void) {
+  return seekpasso_params(seekPar, ajustes_seek_passo(), ajustes_seek_acelerar());
+}
 #ifdef NV_TPK
 // SEEK IN FLIGHT. The host only updates its position cache once
 // SetPlayPositionAsync finishes, so for a while after a seek video_pos() is
@@ -4839,6 +4850,9 @@ static void iniciarSalto(int toque) {
   if (vooAtivo) { scrubInicio = vooAlvo; posSeg = (float)scrubInicio; }
 #endif
   seekgesto_zerar(&gesto);
+  seekParScrub = seekParAtual();
+  seekExato = !toque && seekpasso_exato(ajustes_seek_passo());
+  scrubUltSalto = 0.0f;
   scrubToque = toque;
   scrubbing = 1;
   scrubPassos = 0;
@@ -4862,7 +4876,7 @@ static void saltar(int dir, int repeticao, Uint32 quando) {
   scrubDir = dir;
   if (dir < 0) scrubSoFrente = 0;
   Uint32 agora = SDL_GetTicks();
-  { const SeekParams *sp = &seekPar;
+  { const SeekParams *sp = &seekParScrub;
     /* Older than 2 s or ahead of the clock: not a usable stamp. */
     Uint32 t = quando && (Sint32)(agora - quando) >= 0 && agora - quando < 2000u ? quando : agora;
     float s = seekgesto_tecla(&gesto, sp, dir, t, duracaoSeg, NULL);
@@ -4870,6 +4884,7 @@ static void saltar(int dir, int repeticao, Uint32 quando) {
     if (s != 0.0f) {
       double de = posSeg;
       if (fabsf(s) > scrubMaiorSalto) scrubMaiorSalto = fabsf(s);
+      scrubUltSalto = s;
       scrubPassos++;
       posSeg = anim_clamp(posSeg + s, barraMin(), barraMax());
       recuarAutomatico(de, posSeg);
@@ -4915,18 +4930,20 @@ static double pisoScrub(void) { return scrubToque ? 0.5 : SEEKENCAIXE_MIN_S; }
 // 1 = remote presses that came back to the start (back then forward): no seek (owner 28/11, log 4).
 // Near the card it started on counts too (seekencaixe_parado_card, owner 28/11, log 6).
 static int scrubParado(double t) {
+  if (seekExato) return !scrubToque && seekencaixe_parado(t, scrubInicio);   // passo fixo: so o proprio ponto
   return !scrubToque && seekencaixe_parado_card(t, scrubInicio, cartaoDe(scrubInicio));
 }
 
 // 1 = this scrub is the 1:27 intro skip so far (.tpk presses): its point stays exact.
 static int scrubIntro(double t) {
-  return !scrubToque && seekencaixe_abertura(scrubSoFrente, scrubPassos, scrubPicoVel > 0.0f, scrubInicio, t);
+  return !scrubToque && !seekExato && seekencaixe_abertura(scrubSoFrente, scrubPassos, scrubPicoVel > 0.0f, scrubInicio, t);
 }
 
 // What the cards show and the seek commits: where raw point t lands now.
 static double pousoScrub(double t) {
   if (!scrubbing) return t;                    // committed: posSeg already is the landing
   if (scrubParado(t)) return scrubInicio;      // back at the start: nothing moves
+  if (seekExato) return t;                     // passo escolhido: o ponto exato, sem grade
   return scrubIntro(t) ? t : encaixarBusca(t, scrubInicio, pisoScrub());
 }
 
@@ -4937,6 +4954,7 @@ static double proximoPouso(int *dir) {
   if (!scrubbing || scrubToque || !gesto.ativo || gesto.passo <= 0.0f || !gesto.dir) return -1.0;
   *dir = gesto.dir;
   cru = anim_clamp((float)(posSeg + gesto.dir * gesto.passo), barraMin(), barraMax());
+  if (seekExato) return cru;                    // passo escolhido: sem grade
   if (seekencaixe_abertura(scrubSoFrente && gesto.dir > 0, scrubPassos + 1, scrubPicoVel > 0.0f, scrubInicio, cru))
     return cru;                                 // the 5th press of the intro skip: exact
   return encaixarBusca(cru, scrubInicio, SEEKENCAIXE_MIN_S);
@@ -6032,8 +6050,8 @@ void player_atualizar(float dt, Uint32 agora) {
   if (scrubbing) {
     posVisSolto = 1;
     double de = posSeg;
-    posSeg = anim_clamp(posSeg + seekgesto_quadro(&gesto, &seekPar, agora, dt), barraMin(), barraMax());
-    { float v = seekgesto_vel(&gesto, &seekPar); if (v > scrubPicoVel) scrubPicoVel = v; }
+    posSeg = anim_clamp(posSeg + seekgesto_quadro(&gesto, &seekParScrub, agora, dt), barraMin(), barraMax());
+    { float v = seekgesto_vel(&gesto, &seekParScrub); if (v > scrubPicoVel) scrubPicoVel = v; }
     if (!scrubToque) recuarAutomatico(de, posSeg);
   }
   if (posVisSolto) {
@@ -6414,6 +6432,25 @@ static int seekrStatusLinhas(int est, const SeekrUso *uso, int temChave,
       snprintf(linhas[n++], 192, i18n("Tente após %s (hora local)"), hora);
   }
   return n;
+}
+
+// O SALTO na barra (Passo do avanço escolhido): "+10 s" / "−30 s" numa pilula
+// do material do OSD, ao lado do tempo decorrido. `x` e a borda de onde ela
+// cresce (dir = 1: para a direita; -1: termina em x). So no avanco pelo
+// controle com passo fixo; o Automatico fica como sempre. Devolve a largura.
+static float saltoRotulo(float x, float yc, int dir, float a) {
+  char t[32];
+  TxtLinha l;
+  float w, h = 40.0f;
+  if (!scrubbing || scrubToque || !seekExato || scrubUltSalto == 0.0f || a <= 0.01f) return 0.0f;
+  seekpasso_rotulo(scrubUltSalto, t, sizeof t);
+  if (!t[0]) return 0.0f;
+  l = txt_linha(TXT_G20B, t, 243, 242, 239, 255);
+  w = (float)l.w + 32.0f;
+  if (dir < 0) x -= w;
+  plrui_material((GfxRect){ x, yc - h * 0.5f, w, h }, h * 0.5f, 0, a);
+  txt_desenhar_alpha(l, x + 16.0f, yc - (float)l.h * 0.5f, a);
+  return w;
 }
 
 static void seekrStatus(float bx, float bw, float frac, float yBarra, float a, int est) {
@@ -9102,6 +9139,7 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
         float xr = cx + cw - l2.w, y = cyTempo - (float)l1.h * 0.5f;
         txt_desenhar_alpha(l2, xr, y, a * cheio);
         txt_desenhar_alpha(l1, xr - 8.0f - l1.w, y, a * cheio);
+        saltoRotulo(xr - 8.0f - l1.w - 16.0f, cyTempo, -1, a * cheio);
 #ifdef NV_TPK
         if (vooAtivo && !scrubbing) plrui_anel(xr - 8.0f - l1.w - 24.0f, cyTempo, 24.0f, 0, agora, a * cheio);
 #endif
@@ -9113,6 +9151,7 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
         else { char f[24]; plrui_tempo(f, sizeof f, (filme ? bTot - bOff : duracaoSeg) - posSeg); snprintf(r, sizeof r, "\xe2\x88\x92%s", f); }
         l2 = txt_linha(TXT_ILHA_NOME, r, 243, 242, 239, 128);
         txt_desenhar_alpha(l1, cx, yBarra + NV_PLAYER_OSD_SEEK_TIME_GAP, a * (1.0f - cheio));
+        saltoRotulo(cx + l1.w + 16.0f, yBarra + NV_PLAYER_OSD_SEEK_TIME_GAP + l1.h * 0.5f, 1, a * (1.0f - cheio));
 #ifdef NV_TPK
         if (vooAtivo && !scrubbing)
           plrui_anel(cx + l1.w + 26.0f, yBarra + NV_PLAYER_OSD_SEEK_TIME_GAP + l1.h * 0.5f, 24.0f, 0, agora, a * (1.0f - cheio));

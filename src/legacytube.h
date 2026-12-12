@@ -74,6 +74,10 @@ void legacytube_relacionados(const char *id);
 int  legacytube_estado_slot(int slot);
 int  legacytube_itens_slot(int slot, LtItem *out, int max);
 const char *legacytube_erro_slot(int slot);
+// A fileira de parada (kiosk de musica/filmes) veio de OUTRO pais, porque o
+// YouTube Charts nao tem parada do pais pedido (PH, SG, MY, TH, VN...): 1 e o
+// codigo dele em `dst` ("US"); a tela mostra "Em alta · US". 0 = pais pedido.
+int  legacytube_pais_reserva_slot(int slot, char *dst, size_t n);
 // Atalhos do slot do inicio (o que a tela usava antes das abas).
 int  legacytube_estado(void);
 int  legacytube_itens(LtItem *out, int max);

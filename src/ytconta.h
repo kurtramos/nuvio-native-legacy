@@ -127,5 +127,9 @@ void ytc_corpo_inscrever(const char *canalId, char *dst, size_t n);
 // quantas mudaram.
 struct LtBib;
 int  ytc_mesclar_subs(struct LtBib *b, const YtcCanal *v, int n, int completa);
+// Troca de conta do YouTube (varias contas, legadrive.h): as inscricoes que
+// vieram da conta anterior (marca `conta`) saem da biblioteca; as locais
+// ficam. Devolve quantas sairam.
+int  ytc_limpar_conta(struct LtBib *b);
 
 #endif

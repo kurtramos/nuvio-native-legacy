@@ -124,6 +124,7 @@ typedef struct {
   int tipo, n, carregando, f;
   int lista;                         // cartoes de playlist da conta (listaRefs); OK toca a playlist
   char titulo[96], sub[200], vazio[200];
+  char etiqueta[48];                 // "Em alta · US": a parada veio de outro pais
   LtItem itens[LT_MAX_ITENS];
   float rolX;
 } Secao;
@@ -323,7 +324,7 @@ static const LtbEntrada *ultimaTocada(void) {
 }
 
 static void secaoInicio(Secao *s, int tipo, const char *titulo) {
-  memset(s->sub, 0, sizeof s->sub); s->vazio[0] = 0;
+  memset(s->sub, 0, sizeof s->sub); s->vazio[0] = 0; s->etiqueta[0] = 0;
   s->tipo = tipo; s->n = 0; s->carregando = 0; s->lista = 0;
   if (strcmp(s->titulo, titulo)) { s->f = 0; s->rolX = 0.0f; snprintf(s->titulo, sizeof s->titulo, "%s", titulo); }
 }
@@ -332,7 +333,12 @@ static void secaoFim(Secao *s) { if (s->f >= s->n) s->f = s->n ? s->n - 1 : 0; }
 static void doSlot(Secao *s, int slot, int de, int max) {
   static LtItem tmp[LT_MAX_ITENS];
   int n = legacytube_itens_slot(slot, tmp, LT_MAX_ITENS), est = legacytube_estado_slot(slot);
+  char cc[4];
   for (int i = de; i < n && s->n < max; i++) s->itens[s->n++] = tmp[i];
+  // O YouTube Charts nao tem parada do pais (PH, SG, MY...): a fileira veio de
+  // outro, e o titulo diz de onde.
+  if (s->n && legacytube_pais_reserva_slot(slot, cc, sizeof cc))
+    snprintf(s->etiqueta, sizeof s->etiqueta, i18n("Em alta · %s"), cc);
   s->carregando = !s->n && est == LT_CARREGANDO;
   if (!s->n && est == LT_ERRO) snprintf(s->vazio, sizeof s->vazio, i18n("Não deu para carregar: %s"), legacytube_erro_slot(slot));
 }
@@ -1511,10 +1517,17 @@ static void desenharSecoes(void) {
     gfx_opacidade_grupo = p;
     t = txt_linha_corta(TXT_ROW_TITULO, s->titulo, TX, estreito() ? W : W * 0.6f);
     txt_desenhar_alpha(t, X, ys + (H_TIT - 14.0f - t.h) * 0.5f + 27.0f * (1.0f - p), focoSec ? 1.0f : 0.86f);
-    if (s->sub[0] && !estreito()) {
-      TxtLinha ts = txt_linha_corta(TXT_ILHA_SUB_L, s->sub, TX, W - t.w - 24.0f);
-      txt_desenhar_alpha(ts, X + t.w + 20.0f, ys + (H_TIT - 14.0f - ts.h) * 0.5f + 3.0f + 27.0f * (1.0f - p), 0.5f);
-    }
+    { float xs = X + t.w + 20.0f;
+      // "Em alta · US" (parada de outro pais): tambem no celular, se couber.
+      if (s->etiqueta[0] && W - (xs - X) > 90.0f) {
+        TxtLinha te = txt_linha_corta(TXT_CAPTION2, s->etiqueta, TX, W - (xs - X));
+        txt_desenhar_alpha(te, xs, ys + (H_TIT - 14.0f - te.h) * 0.5f + 3.0f + 27.0f * (1.0f - p), 0.62f);
+        xs += te.w + 18.0f;
+      }
+      if (s->sub[0] && !estreito() && X + W - xs > 60.0f) {
+        TxtLinha ts = txt_linha_corta(TXT_ILHA_SUB_L, s->sub, TX, X + W - xs - 4.0f);
+        txt_desenhar_alpha(ts, xs, ys + (H_TIT - 14.0f - ts.h) * 0.5f + 3.0f + 27.0f * (1.0f - p), 0.5f);
+      } }
     gfx_opacidade_grupo = 1.0f;
     if (!s->n) {
       if (s->carregando) esqueletoLinhas(X, yb, colW(S_LINHAS));

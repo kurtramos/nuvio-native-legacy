@@ -364,6 +364,17 @@ void ytc_corpo_inscrever(const char *canalId, char *dst, size_t n) {
   snprintf(dst, n, "{\"snippet\":{\"resourceId\":{\"kind\":\"youtube#channel\",\"channelId\":\"%s\"}}}", id);
 }
 
+int ytc_limpar_conta(struct LtBib *b) {
+  int saiu = 0;
+  for (int k = 0; k < b->nSubs;) {
+    if (!b->subs[k].conta) { k++; continue; }
+    memmove(&b->subs[k], &b->subs[k + 1], sizeof b->subs[0] * (size_t)(b->nSubs - k - 1));
+    b->nSubs--;
+    saiu++;
+  }
+  return saiu;
+}
+
 int ytc_mesclar_subs(struct LtBib *b, const YtcCanal *v, int n, int completa) {
   int mudou = 0;
   char url[160];

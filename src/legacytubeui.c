@@ -911,6 +911,14 @@ static void secaoNova(Secao *t, int tipo, const char *titulo) {
   snprintf(t->titulo, sizeof t->titulo, "%s", titulo);
 }
 
+// "Em alta · US" ao lado do titulo: o YouTube Charts nao tem parada do pais
+// pedido (PH, SG, MY...) e a fileira de musica/filmes veio de outro pais.
+static void etiquetaPais(Secao *t, int slot) {
+  char cc[4];
+  t->kicker[0] = 0;
+  if (legacytube_pais_reserva_slot(slot, cc, sizeof cc)) snprintf(t->kicker, sizeof t->kicker, i18n("Em alta · %s"), cc);
+}
+
 // O DESTAQUE: ate HEROI_N videos — o mais novo das inscricoes e o primeiro
 // de cada fileira em alta ja carregada (sem repetir video).
 static int destaqueTem(const Secao *t, const char *id) {
@@ -1058,7 +1066,9 @@ static void montarPrateleiras(Uint32 agora) {
       if (perto) garantirKiosk(ordem[i], agora, 0);
       secaoNova(&tmp, SEC_CARTOES, nomes[ordem[i]]);
       tmp.kiosk = ordem[i];
-      secaoDoSlot(&tmp, LT_SLOT_K0 + ordem[i]); secaoAcrescentar(&tmp);
+      secaoDoSlot(&tmp, LT_SLOT_K0 + ordem[i]);
+      if (ordem[i] == LT_K_MUSICA || ordem[i] == LT_K_FILMES) etiquetaPais(&tmp, LT_SLOT_K0 + ordem[i]);
+      secaoAcrescentar(&tmp);
     }
   } else {
     secaoNova(&tmp, SEC_CARTOES, i18n("Tocadas recentemente"));
@@ -1066,7 +1076,8 @@ static void montarPrateleiras(Uint32 agora) {
     secaoNova(&tmp, SEC_CARTOES, i18n("Salvas"));
     secaoDaBib(&tmp, b->depois, b->nDepois, 0, 0); secaoAcrescentar(&tmp);
     secaoNova(&tmp, SEC_CARTOES, i18n("Música em alta"));
-    secaoDoSlot(&tmp, LT_SLOT_K0 + LT_K_MUSICA); secaoAcrescentar(&tmp);
+    secaoDoSlot(&tmp, LT_SLOT_K0 + LT_K_MUSICA);
+    etiquetaPais(&tmp, LT_SLOT_K0 + LT_K_MUSICA); secaoAcrescentar(&tmp);
   }
   for (int i = nSecs; i < antes && i < MAX_SEC; i++) secs[i].titulo[0] = 0;
   if (fSec >= nSecs) fSec = nSecs ? nSecs - 1 : 0;
@@ -1827,6 +1838,11 @@ static void desenharPrateleiras(void) {
     if (y + 8.0f >= topoVisivel && ph > 0.01f) {
       TxtLinha t = txt_linha_corta(TXT_ROW_TITULO, s->titulo, 243, 242, 239, 255, w);
       txt_desenhar_alpha(t, x0, y + (CABECA_H - t.h) * 0.5f - 6.0f + 22.0f * (1.0f - ph), (foco ? 1.0f : 0.82f) * ph);
+      // "Em alta · US": a parada veio de outro pais (etiquetaPais).
+      if (s->kicker[0] && w - t.w - 20.0f > 90.0f) {
+        TxtLinha k = txt_linha_corta(TXT_CAPTION2, s->kicker, 243, 242, 239, 255, w - t.w - 20.0f);
+        txt_desenhar_alpha(k, x0 + t.w + 20.0f, y + (CABECA_H - k.h) * 0.5f - 4.0f + 22.0f * (1.0f - ph), 0.62f * ph);
+      }
     }
     { float ry = yc - 24.0f > topoVisivel ? yc - 24.0f : topoVisivel;
       gfx_recorte(x0 - 40.0f, ry, w + 80.0f, NV_TELA_H - ry); }

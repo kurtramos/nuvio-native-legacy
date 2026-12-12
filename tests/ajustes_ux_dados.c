@@ -347,9 +347,12 @@ static void creditosAutomaticos(void) {
 static void artePorSubmenu(void) {
   int visto[40] = { 0 }, s, g, i;
   montarTela();
-  assert(nSecoes == AJS_N && nSecoes == 11);
+  assert(nSecoes == AJS_N && nSecoes == 12);
   for (s = 0; s < AJS_N; s++) {
     int blocos = 0, ultimo = -1, basicos = 0;
+    // O hub Legacy+ repete linhas de outras categorias: a arte (referencia,
+    // as cenas sao geradas) e a da categoria de origem de cada linha.
+    if (ajSecaoHub(s)) { assert(AJ_ARTE_SEC[s][0] >= 0); continue; }
     assert(AJ_ARTE_SEC[s][0] >= 0);
     // 2.0.3: so os blocos basicos (antes do MAIS) tem arte unica; os de
     // "Mais opcoes" repetem a do bloco basico de mesmo nome.
@@ -405,10 +408,10 @@ static const char *secaoDe(int op, const char **grupo) {
   return NULL;
 }
 static void reorganizacao202(void) {
-  static const char *const ORDEM[11] = {
+  static const char *const ORDEM[12] = {
     "Reprodução", "Idiomas e legendas", "Fontes e addons", "TV ao vivo",
     "Tela inicial", "Aparência", "Página do título", "Cartazes e trailers",
-    "Conta e serviços", "Esta TV", "Sobre e ajuda" };
+    "Conta e serviços", "Esta TV", "Legacy+", "Sobre e ajuda" };
   static const struct { int op; const char *sec; } COMUNS[] = {
     { AJ_HOME_LAYOUT, "Tela inicial" }, { AJ_FIL_ORDEM, "Tela inicial" },
     { AJ_HERO_TRAILER, "Cartazes e trailers" }, { AJ_TEMA, "Aparência" }, { AJ_TAMANHO_UI, "Aparência" },
@@ -430,7 +433,7 @@ static void reorganizacao202(void) {
   const char *g;
   montarTela();
   for (i = 0; i < AJ_N_TELA; i++) if (TELA[i].tipo == IT_SEC) assert(!strcmp(TELA[i].titulo, ORDEM[s++]));
-  assert(s == 11);
+  assert(s == 12);
   for (i = 0; i < (int)(sizeof COMUNS / sizeof *COMUNS); i++) {
     const char *sec = secaoDe(COMUNS[i].op, NULL);
     assert(sec && !strcmp(sec, COMUNS[i].sec));
@@ -467,6 +470,7 @@ static void reorganizacao202(void) {
         const char *en;
         // Uma palavra so pode coincidir de verdade ("Style", "Trailer"); frase nao.
         if (!t || !strchr(t, ' ')) continue;
+        if (!strcmp(t, "Legacy Arena")) continue;   // nome proprio (o hub Legacy+), igual em toda lingua
         valor[AJ_IDIOMA] = IDIOMA_EN + 1; en = i18n(t);
         valor[AJ_IDIOMA] = lg + 1;
         if (!strcmp(i18n(t), en)) { printf("FALHA: \"%s\" no idioma %d e o ingles copiado\n", t, lg); copiados++; }
@@ -542,12 +546,15 @@ static void descansoPausaEAgora(const char *dir) {
     { "esmaecerLocal 3\n", 1 },                                   /* sem o valor: o padrao */
   };
   char cam[600]; FILE *f; int k, v0 = valor[AJ_DESCANSO_PAUSA];
-  assert(AJ_LEGASYNC_AGORA == AJ_DESCANSO_PAUSA + 1 && AJ_N == AJ_LEGASYNC_AGORA + 1);
+  assert(AJ_LEGASYNC_AGORA == AJ_DESCANSO_PAUSA + 1 && AJ_N > AJ_LEGASYNC_AGORA);
   assert(!strcmp(CHAVE[AJ_DESCANSO_PAUSA], "descansoPausaLocal") && OPCOES[AJ_DESCANSO_PAUSA].n == 3);
   assert(valorPadrao[AJ_DESCANSO_PAUSA] == 1);
   assert(!strcmp(CHAVE[AJ_LEGASYNC_AGORA], "-legaSyncAgora") && OPCOES[AJ_LEGASYNC_AGORA].tipo == OP_ACAO);
   assert(ajustes_escopo(AJ_LEGASYNC_AGORA) == 0);
-  { int vz = 0; for (k = 0; k < AJ_N_TELA; k++) if (TELA[k].tipo == IT_OPC && TELA[k].op == AJ_LEGASYNC_AGORA) vz++; assert(vz == 1); }
+  // Uma vez na TV ao vivo e outra no hub Legacy+ (a mesma linha).
+  { int vz = 0, hub = 0;
+    for (k = 0; k < AJ_N_TELA; k++) if (TELA[k].tipo == IT_OPC && TELA[k].op == AJ_LEGASYNC_AGORA) { vz++; hub += ajSecaoHub(secDoItem[k]); }
+    assert(vz == 2 && hub == 1); }
   assert(indiceResultado(AJ_LEGASYNC_AGORA, ajustes_buscar("sincronizar agora", resultados, AJ_N)) >= 0);
   for (k = 0; k < (int)(sizeof C / sizeof *C); k++) {
     snprintf(cam, sizeof cam, "%s/ajustes.txt", dir);

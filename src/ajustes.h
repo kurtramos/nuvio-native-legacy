@@ -708,6 +708,10 @@ int   ajustes_logo_app(void);
 int   ajustes_abertura(void);
 // Animacao de abertura do Nuvio Legacy+ (Aparencia > "Animação de abertura"),
 // ja resolvida: a Automatica vira Eco (modo TV) ou Pop (modo Mobile).
+// Passo do avanco no player (seekpasso.h): o indice gravado, 0 = Automatico.
+// E "Acelerar ao segurar": 1 = ligado (padrao).
+int ajustes_seek_passo(void);
+int ajustes_seek_acelerar(void);
 enum { AJ_ABERTURA_ANIM_DESLIGADA = 0, AJ_ABERTURA_ANIM_ECO = 1, AJ_ABERTURA_ANIM_ZOOM = 2,
        AJ_ABERTURA_ANIM_POP = 3 };
 int   ajustes_abertura_animacao(void);

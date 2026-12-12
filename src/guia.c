@@ -3453,6 +3453,9 @@ static void dicaTalvez(void) {
   if (!dicaDesde) dicaDesde = 1;
 }
 
+static int pedirAddons;
+static void painelAbrir(void);
+void guia_pedir_addons(void) { pedirAddons = 1; }
 void guia_abrir(void) {
 #ifdef NV_TOUCH_UI
   toqueLimpar();
@@ -3466,6 +3469,8 @@ void guia_abrir(void) {
   previewUltLin = previewUltCol = -1; previewFocoMudou = SDL_GetTicks();
   focoValido();
   dicaTalvez();
+  // Pedido pelos Ajustes (hub Legacy+): o painel de addons de canais por cima.
+  if (pedirAddons) { pedirAddons = 0; painelAbrir(); }
 }
 
 // O CANAL NO AR VEM PARA O GUIA. O app ja mandou o player encolher para o

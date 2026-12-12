@@ -5004,6 +5004,28 @@ void gfx_icone(GfxRect r, const char *nome, float cr, float cg, float cb, float 
   GLuint t;
   if (!nome || !nome[0] || ca <= 0.0f || r.w <= 0.0f || r.h <= 0.0f) return;
   if (!strcmp(nome, "aj_smartphone")) t = smartphoneObter();
+  else if (!strcmp(nome, "aj_legacyplus")) {
+    // A MARCA DO NUVIO LEGACY+ (o simbolo novo, art/marcas): o icone da
+    // categoria Legacy+ dos Ajustes. Em cor (o degrade da marca), so o alfa
+    // segue quem chama; o simbolo nao e quadrado, cabe centrado no quadro.
+    char base[600];
+    size_t nb;
+    float asp, w, h;
+    if (!dirIcones[0]) return;
+    snprintf(base, sizeof base, "%s", dirIcones);
+    nb = strlen(base);
+    if (nb >= 7 && !strcmp(base + nb - 7, "/icones")) base[nb - 7] = 0;
+    snprintf(cam, sizeof cam, "%s/marcas/logo-novo-simbolo.png", base);
+    t = tex_obter_icone_ui(cam, r.w);
+    if (!t) return;
+    asp = tex_aspecto(cam);
+    if (asp <= 0.0f) asp = 0.91f;
+    h = r.h; w = h * asp;
+    if (w > r.w) { w = r.w; h = w / asp; }
+    gfx_tex_aspect_atual = 0.0f;
+    gfx_rect((GfxRect){ r.x + (r.w - w) * 0.5f, r.y + (r.h - h) * 0.5f, w, h }, t, GFX_TEXTO, 0, 0, 0, 0.0f, 1, 1, 1, ca);
+    return;
+  }
   else {
     if (!dirIcones[0]) return;
     // Caminho ABSOLUTO: o diretorio de trabalho do app nao e a pasta da arte,

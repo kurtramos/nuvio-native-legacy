@@ -257,6 +257,9 @@ static void aj2MenuValor(int sec, char *b, size_t n) {
       snprintf(b, n, "%s · %s", i18n(textoValor(AJ_RESOLUCAO)), i18n(textoValor(AJ_QUALIDADE_IMG)));
       return;
     case AJS_SOBRE: op = AJ_VERSAO_I; break;
+    case AJS_LEGACY:   // "LegaSync · Ligado"
+      snprintf(b, n, "LegaSync · %s", i18n(textoValor(AJ_LEGASYNC_LIVETV)));
+      return;
     default: return;
   }
   if (op >= 0) snprintf(b, n, "%s", textoValor(op));
@@ -864,6 +867,18 @@ static void aj2GradeDescoberta(int t) {
     } }
   aj2GradeTexto(TXT_V3_SUB, sub, x, r.y + r.h * 0.5f + 21.0f, tw, 0.62f, k);
 }
+// O selo "NOVO" do hub Legacy+ (mockup Hub.dc.html: pilula #8C9BFF, texto
+// escuro), terminando em xDir. Devolve a largura (0 = nao e o hub).
+static float aj2SeloNovo(int sec, float xDir, float yc, float a) {
+  TxtLinha t;
+  float w, h = 34.0f;
+  if (sec != AJS_LEGACY || a <= 0.004f) return 0.0f;
+  t = txt_linha(TXT_V2_KICK, "NOVO", 7, 16, 26, 255);
+  w = (float)t.w + 24.0f;
+  gfx_cor((GfxRect){ xDir - w, yc - h * 0.5f, w, h }, 0.5f, 0.549f, 0.608f, 1.0f, a);
+  txt_desenhar_alpha(t, xDir - w + 12.0f, yc - t.h * 0.5f, a);
+  return w;
+}
 // O valor vivo de cada categoria (aj2MenuValor) com a tinta do foco.
 static void aj2GradeCartaoDesenhar(int s, float f) {
   float k = aj2Suave(f), tile, tx, tw, y;
@@ -880,6 +895,11 @@ static void aj2GradeCartaoDesenhar(int s, float f) {
     aj2GradeIcone(aj2MenuIcone(j), tr.x + (tile - ico) * 0.5f, tr.y + (tile - ico) * 0.5f, ico, k); }
   tx = r.x + 25.0f + tile + 25.0f;
   tw = r.x + r.w - 25.0f - tx;
+  // Hub Legacy+: o veu ciano-violeta do mockup (parado) e o selo NOVO no canto.
+  if (s == AJS_LEGACY) {
+    gfx_cor(r, 20.0f / r.h, 0.55f, 0.61f, 1.0f, 0.08f * (1.0f - k));
+    aj2SeloNovo(s, r.x + r.w - 16.0f, r.y + 26.0f, 1.0f);
+  }
   aj2MenuValor(s, vb, sizeof vb);
   // O nome inteiro, sempre: numa linha; em duas (alemao, russo) no mesmo corpo.
   { int linhas = (float)txt_largura(en, nome) > tw ? 2 : 1, ti = ajTinta();
@@ -1001,6 +1021,7 @@ static void aj2LLinha(int sec, float f, float a) {
     if (k < 0.99f) ajIcone("aj_chevron-right", xv, yc - 11.0f, 22.0f, 0.32f * (1.0f - k));
     if (k > 0.01f) gfx_icone((GfxRect){ xv, yc - 11.0f, 22.0f, 22.0f }, "aj_chevron-right", tinta, tinta, tinta, 0.85f * k);
     xv -= 18.0f;
+    { float ws = aj2SeloNovo(sec, xv, yc, 1.0f); if (ws > 0) xv -= ws + 16.0f; }
     aj2MenuValor(sec, vb, sizeof vb);
     if (vb[0]) {
       float livre = xv - (x + wNome + 48.0f);
@@ -1188,6 +1209,46 @@ static void aj2PonteiroCabLayout(int a, int b) {
   if (ajLayoutSelecionavel() && !uxEditor && uxIndice >= 2) { focoIndice = 0; uxCabLayout = 1; }
 }
 #endif
+// AS SUB-ABAS DO HUB LEGACY+ (mockup Hub.dc.html): "Visao geral" e um ROT por
+// aba, a direita do titulo da pagina. A aba acesa segue o foco (a do bloco da
+// linha em foco; Visao geral com o foco no indice, onde a cena da categoria e
+// a visao geral). Clique/toque leva o foco a primeira linha da aba (Visao
+// geral: de volta ao cartao da categoria). O controle anda pelas linhas com
+// cima/baixo, como em toda categoria; no celular em pe as abas nao cabem e os
+// blocos da lista sao as sub-secoes.
+static void aj2HubIr(int item, int b) {
+  (void)b;
+  if (uxEditor || ajModalAberto()) return;
+  if (item < 0) { focoIndice = 1; return; }
+  for (int j = item + 1; j < AJ_N_TELA && TELA[j].tipo == IT_OPC; j++)
+    if (focavel(j)) { focar(j); focoIndice = 0; return; }
+}
+static void aj2AbasHub(float x0, float x1, float yc, int alvos) {
+  int s = AJS_LEGACY, atual = -1, i;
+  float x = x0;
+  if (x1 - x0 < 160.0f) return;
+  if (!focoIndice && secAtual == s)
+    for (i = focoItem; i > secIni[s]; i--) if (TELA[i].tipo == IT_ROT) { atual = i; break; }
+  for (i = secIni[s]; i < secFim(s); i++) {
+    int item = i == secIni[s] ? -1 : i, on;
+    const char *rot;
+    TxtLinha l;
+    float w;
+    GfxRect r;
+    if (item >= 0 && (TELA[i].tipo != IT_ROT || !visivel(i))) continue;
+    rot = item < 0 ? "Visão geral" : TELA[i].titulo;
+    on = item == atual;
+    l = on ? txt_linha(TXT_V2_24, rot, 7, 16, 26, 255) : ajTxt(TXT_V2_24, rot);
+    w = (float)l.w + 36.0f;
+    if (x + w > x1) break;
+    r = (GfxRect){ x, yc - 26.0f, w, 52.0f };
+    if (on) gfx_cor(r, 0.5f, 0.957f, 0.969f, 0.984f, 1.0f);
+    else gfx_anel(r, 0.5f, 1.5f, 1, 1, 1, 0.18f);
+    txt_desenhar_alpha(l, x + 18.0f, yc - l.h * 0.5f, on ? 1.0f : 0.85f);
+    if (alvos) ponteiro_alvo(r.x, r.y, r.w, r.h, NULL, aj2HubIr, item, 0);
+    x += w + 10.0f;
+  }
+}
 static void aj2DesenharPagina(float t) {
   GfxRect h = aj2PaginaR(), c = uxIndice >= 2 ? aj2IdxCartao(uxIndice - 2) : aj2TopoR(AJ2_T_DIF);
   float k = aj2Suave(t < 0 ? 0 : t > 1 ? 1 : t), ar, ag, ab, tinta = ajTinta() / 255.0f;
@@ -1260,7 +1321,9 @@ static void aj2DesenharPagina(float t) {
   }
   ajKickerAcento(i18n(kick), x + 2.0f, meio - 44.0f, 1);
   { TxtLinha tt = ajTxtC(TXT_V2_TIT, nome, direita - x);
-    txt_desenhar(tt, x, meio - 18.0f); }
+    txt_desenhar(tt, x, meio - 18.0f);
+    if (uxIndice >= 2 && sec == AJS_LEGACY && !ajRetrato())
+      aj2AbasHub(x + tt.w + 40.0f, direita, meio, t > 0.997f && !uxEditor); }
   gfx_opacidade_grupo = grupo;
 }
 

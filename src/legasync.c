@@ -217,14 +217,33 @@ static int drivePendenteP;       // perfil da rodada que a trouxe
 static int drivePendenteLeu;     // a rodada conversou com o Drive (conta como "leu")
 static int driveOcupado, driveCutucar;
 static Uint32 driveProxima;
+// TROCA DE CONTA DO DRIVE (legadrive.h, varias contas): a rodada leva a conta
+// em que comecou (nada e pedido se a ativa mudar no meio) e o resultado de uma
+// conta que ja nao e a ativa e jogado fora. Na PRIMEIRA rodada depois de uma
+// troca (ou do primeiro login), a copia da conta nova vem primeiro: havendo
+// copia la, nada sobe nessa rodada e ela vence aqui arquivo a arquivo
+// (aplicarCopia com lsRemotoPrimeiro), para os dados de uma conta nunca
+// sobrescreverem os da outra. Sem copia la, a daqui sobe como sempre.
+static int drivePendenteConta;   // conta da rodada que trouxe a copia
+static int drivePendenteForcar;  // a copia veio da primeira rodada depois da troca
+static int driveContaVista = -1; // fio da tela: a conta ativa da ultima olhada (-1 ainda nao olhou)
+static int driveRemotoPrimeiro;  // fio da tela: a proxima rodada toma a copia de la primeiro
+static int lsRemotoPrimeiro;     // aplicarCopia: a copia de la vence onde difere
+static unsigned driveUltimoOk;   // fio da tela: SDL_GetTicks da ultima rodada que leu
+unsigned legasync_drive_ultimo_ok(void) { return driveUltimoOk; }
+typedef struct { int p, conta, primeiro; } RodadaDrive;
 
 static char *exportarCom(int p, const char *baseObj);
 static void *fioDrive(void *a) {
-  int p = (int)(long)a, leu;
+  RodadaDrive rd = *(RodadaDrive *)a;
+  int p = rd.p, leu, forcar = 0;
   char id[160], *remoto = NULL, *local;
-  leu = legadrive_baixar(p, &remoto, id, sizeof id);
+  free(a);
+  leu = legadrive_baixar(p, &remoto, id, sizeof id, rd.conta);
+  // Primeira rodada da conta nova com copia la: so recebe (ver acima).
+  if (leu && rd.primeiro && remoto) forcar = 1;
   // A copia daqui ja mesclada com a do Drive: so sobe quando difere de la.
-  local = leu ? exportarCom(p, remoto) : NULL;
+  local = leu && !forcar ? exportarCom(p, remoto) : NULL;
   if (local) {
     LsCopia *a1 = calloc(1, sizeof *a1), *a2 = calloc(1, sizeof *a2);
     int igual = 0;
@@ -232,13 +251,14 @@ static void *fioDrive(void *a) {
       igual = ls_impressao(a1) == ls_impressao(a2);
     if (a1) { ls_copia_limpar(a1); free(a1); }
     if (a2) { ls_copia_limpar(a2); free(a2); }
-    if (!igual) legadrive_enviar(p, id, local);
+    if (!igual) legadrive_enviar(p, id, local, rd.conta);
     free(local);
   }
   pthread_mutex_lock(&driveMu);
   if (leu) {
     free(drivePendente); drivePendente = remoto; remoto = NULL;
     drivePendenteP = p; drivePendenteLeu = 1;
+    drivePendenteConta = rd.conta; drivePendenteForcar = forcar;
   }
   driveOcupado = 0;
   pthread_mutex_unlock(&driveMu);
@@ -247,16 +267,27 @@ static void *fioDrive(void *a) {
 }
 
 static int aplicarCopia(const char *o, int marcarRecebido);
+static void cutucarDrive(void);
 static void passoDrive(Uint32 agora) {
   static int carregado;
   char *pend = NULL;
-  int p = perfis_ativo(), rodar = 0, leu = 0;
+  int p = perfis_ativo(), rodar = 0, leu = 0, forcar = 0, conta, primeiro = 0;
   if (!carregado) { legadrive_carregar(); carregado = 1; driveProxima = agora + 8000u; }
+  conta = lgd_conta_ativa(LGD_DRIVE);
+  if (driveContaVista >= 0 && conta != driveContaVista && conta) {
+    driveRemotoPrimeiro = 1;   // outra conta (ou o primeiro login): a copia de la primeiro
+    cutucarDrive();
+    printf("[legasync] google drive: conta %d no lugar da %d; a copia dela vem primeiro\n", conta, driveContaVista);
+    fflush(stdout);
+  }
+  driveContaVista = conta;
   pthread_mutex_lock(&driveMu);
   pend = drivePendente; drivePendente = NULL;
   leu = drivePendenteLeu; drivePendenteLeu = 0;
-  // Trocou de perfil com a rodada no ar: a copia era do outro perfil.
-  if (drivePendenteP != p) { free(pend); pend = NULL; leu = 0; }
+  forcar = drivePendenteForcar; drivePendenteForcar = 0;
+  // Trocou de perfil com a rodada no ar: a copia era do outro perfil. Trocou
+  // de conta do Drive: era da outra conta.
+  if (drivePendenteP != p || (leu && drivePendenteConta != conta)) { free(pend); pend = NULL; leu = 0; forcar = 0; }
   if (legadrive_ligado() && !driveOcupado && (driveCutucar || agora >= driveProxima)) {
     // Desligado, so vale buscar quando esta TV nao tem Live TV (a regra de aplicarCopia).
     rodar = ajustes_legasync_livetv() || !temLiveTv(p);
@@ -268,13 +299,20 @@ static void passoDrive(Uint32 agora) {
   if (leu) {
     // A copia do Drive com o mesmo envelope do blob da conta. Sem copia la,
     // a rodada conta como "leu" do mesmo jeito: o proximo envio pode subir.
-    if (aplicarCopia(pend, 1)) printf("[legasync] veio do google drive\n");
+    lsRemotoPrimeiro = forcar;
+    if (aplicarCopia(pend, 1)) printf("[legasync] veio do google drive%s\n", forcar ? " (conta nova, a copia dela primeiro)" : "");
+    lsRemotoPrimeiro = 0;
+    driveRemotoPrimeiro = 0;
+    driveUltimoOk = agora ? agora : 1;   // a rodada da conta nova conversou com o Drive: dai em diante, a mescla de sempre
     free(pend);
   }
   if (rodar) {
     pthread_t f;
-    if (pthread_create(&f, NULL, fioDrive, (void *)(long)p) == 0) pthread_detach(f);
-    else { pthread_mutex_lock(&driveMu); driveOcupado = 0; pthread_mutex_unlock(&driveMu); }
+    RodadaDrive *rd = malloc(sizeof *rd);
+    primeiro = driveRemotoPrimeiro;
+    if (rd) { rd->p = p; rd->conta = conta; rd->primeiro = primeiro; }
+    if (rd && pthread_create(&f, NULL, fioDrive, rd) == 0) pthread_detach(f);
+    else { free(rd); pthread_mutex_lock(&driveMu); driveOcupado = 0; pthread_mutex_unlock(&driveMu); }
   }
 }
 static void cutucarDrive(void) { pthread_mutex_lock(&driveMu); driveCutucar = 1; pthread_mutex_unlock(&driveMu); }
@@ -406,7 +444,9 @@ static int aplicarCopia(const char *o, int marcarRecebido) {
       LsArq *re = &r->a[i], *lo = ls_achar(m, re->g);
       char local[80];
       int vence = ls_vence(lo, re) ||
-                  (entrando && lo && lo->t <= 0 && re->h && re->c && lo->h != re->h);
+                  (entrando && lo && lo->t <= 0 && re->h && re->c && lo->h != re->h) ||
+                  // Primeira rodada de outra conta do Drive: a copia dela vence onde difere.
+                  (lsRemotoPrimeiro && re->h && re->c && (!lo || lo->h != re->h));
       if (!strstr(re->g, "-p{P}") || !vence) continue;   // so nomes deste perfil
       legasync_nome_local(re->g, p, local, sizeof local);
       if (!ls_nome_permitido(local)) continue;

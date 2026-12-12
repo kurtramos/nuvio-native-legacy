@@ -225,6 +225,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_LOGO_APP: return "aj_image";
     case AJ_ABERTURA: return "aj_clapperboard";
     case AJ_ABERTURA_ANIM: return "aj_clapperboard";
+    case AJ_SEEK_PASSO: return "aj_fast-forward";
+    case AJ_SEEK_ACELERAR: return "aj_activity";
     case AJ_DISCORD: return "aj_message-square";
     case AJ_ANIM: return "aj_activity";
     case AJ_ENQUETES: return "aj_bell";
@@ -346,7 +348,8 @@ static const char *ajVisualIcone(int op) {
 // CENA das opcoes de trailer dentro de Cartazes e trailers.
 enum { AJS_REPRODUCAO = 0, AJS_IDIOMAS, AJS_FONTES, AJS_TVAOVIVO,
        AJS_HOME, AJS_APARENCIA, AJS_TITULO, AJS_CARTAZES,
-       AJS_CONTAS, AJS_DESEMPENHO, AJS_SOBRE, AJS_N, AJS_TRAILERS = AJS_N };
+       AJS_CONTAS, AJS_DESEMPENHO, AJS_LEGACY, AJS_SOBRE, AJS_N, AJS_TRAILERS = AJS_N };
+_Static_assert(AJS_LEGACY == AJS_LEGACY_HUB, "the Legacy+ hub index (ajustes_ux_tela.inc) follows the SEC order");
 static float ajPreviaHome(float x, float y, float w);
 static float ajPreviaHomeArte(float x, float y, float w, int arte);
 static const char *ajTituloN(int n);
@@ -374,6 +377,7 @@ static const signed char AJ_ARTE_SEC[AJS_N + 1][AJ_ARTE_BLOCOS] = {
   { 13, 35, 27, 15, 16, 13, 35, 27, 15, -1 },   // Cartazes e trailers: Cartaz em foco, Forma, Arte, Trailers, Som e imagem; Mais
   { 23, 33,  8, -1, -1, -1, -1, -1, -1, -1 },   // Conta e servicos: Perfil, Trakt e Simkl, Notificacoes
   { 26, -1, -1, -1, -1, -1, -1, -1, -1, -1 },   // Esta TV (Mais: Memoria)
+  { 30, -1, -1, -1, -1, -1, -1, -1, -1, -1 },   // Legacy+ (o hub: as linhas usam a arte da categoria de origem)
   { 30, 25, -1, -1, -1, -1, -1, -1, -1, -1 },   // Sobre e ajuda: (guia e) App, Registro
   { 15, 16, -1, -1, -1, -1, -1, -1, -1, -1 },   // (cena) Trailers: Onde toca, Som e imagem
 };

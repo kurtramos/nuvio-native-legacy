@@ -14,6 +14,12 @@
 #ifndef NV_TV_LOGIN_BASE
 #define NV_TV_LOGIN_BASE ""
 #endif
+// Login por codigo curto (DEVICE_LOGIN_WEB_BASE_URL no tools/env.sh). Vazio
+// (build sem a chave) = a pagina padrao.
+#define NV_DEVICE_LOGIN_PADRAO "https://nuvio.tv/link"
+#ifndef NV_DEVICE_LOGIN_BASE
+#define NV_DEVICE_LOGIN_BASE NV_DEVICE_LOGIN_PADRAO
+#endif
 #ifndef NV_TRAKT_CLIENT_ID
 #define NV_TRAKT_CLIENT_ID ""
 #endif
@@ -30,6 +36,7 @@
 static char url[300]      = NV_SUPABASE_URL;
 static char anon[1200]    = NV_SUPABASE_ANON_KEY;
 static char baseLogin[300] = NV_TV_LOGIN_BASE;
+static char baseLink[300] = NV_DEVICE_LOGIN_BASE;
 static char traktCliente[128] = NV_TRAKT_CLIENT_ID;
 static char traktSegredo[128] = NV_TRAKT_CLIENT_SECRET;
 static char simklCliente[200] = NV_SIMKL_CLIENT_ID;
@@ -68,6 +75,9 @@ int nuvem_configurar(const char *dirArte) {
     while (fim > url && fim[-1] == '/') *--fim = 0; }
   { char *fim = baseLogin + strlen(baseLogin);
     while (fim > baseLogin && fim[-1] == '/') *--fim = 0; }
+  if (!baseLink[0]) snprintf(baseLink, sizeof baseLink, "%s", NV_DEVICE_LOGIN_PADRAO);
+  { char *fim = baseLink + strlen(baseLink);
+    while (fim > baseLink && fim[-1] == '/') *--fim = 0; }
 
   if (!url[0] || !anon[0]) {
     // Dizer isto alto importa: sem configuracao o app nao "fica sem sync", ele
@@ -85,6 +95,7 @@ int         nuvem_pronta(void)     { return url[0] && anon[0]; }
 const char *nuvem_url(void)        { return url; }
 const char *nuvem_anon(void)       { return anon; }
 const char *nuvem_base_login(void) { return baseLogin; }
+const char *nuvem_base_link(void)  { return baseLink[0] ? baseLink : NV_DEVICE_LOGIN_PADRAO; }
 const char *nuvem_trakt_cliente(void) { return traktCliente; }
 const char *nuvem_trakt_segredo(void) { return traktSegredo; }
 const char *nuvem_simkl_cliente(void) { return simklCliente; }

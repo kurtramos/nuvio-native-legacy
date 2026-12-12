@@ -16,9 +16,10 @@ static int testSleep(const struct timespec *req, struct timespec *rem) {
 static int calls, failCount, failStatus, writes;
 static const char *transport;
 static char firstBody[2048], firstBearer[3000], lastPath[300];
-static int rejectSignup;
+static int rejectSignup, deviceOk;
 int nuvem_pronta(void) { return 1; }
 const char *nuvem_base_login(void) { return "https://example.test/tv"; }
+const char *nuvem_base_link(void) { return "https://example.test/link"; }
 const char *nuvem_ultimo_erro(void) { return transport; }
 int nuvem_erro_ausente(const char *r) { (void)r; return 0; }
 void nuvem_falhou(void) {}
@@ -29,6 +30,19 @@ int dados_apagar(const char *name) { (void)name; return 1; }
 void dados_uuid(char *dst, unsigned n) { snprintf(dst, n, "00000000-0000-4000-8000-000000000000"); }
 const char *i18n(const char *s) { return s; }
 char *nuvem_post(const char *path, const char *body, const char *bearer, int *st) {
+  /* Short-code RPC: absent on this server unless deviceOk (not counted). */
+  if (strstr(path, "start_device_login_session")) {
+    assert(strstr(body, "p_device_nonce") && strstr(body, "https://example.test/link"));
+    if (deviceOk) {
+      *st = 200;
+      return strdup("{\"device_code\":\"DEV-SECRET\",\"user_code\":\"abc-123\","
+                    "\"verification_uri\":\"https://example.test/link\","
+                    "\"verification_uri_complete\":\"https://example.test/link?code=ABC123\","
+                    "\"expires_at\":\"2100-01-01T00:00:00Z\",\"poll_interval_seconds\":2}");
+    }
+    *st = 404;
+    return strdup("{\"code\":\"PGRST202\",\"message\":\"Could not find the function\"}");
+  }
   if (!calls || strcmp(lastPath, path)) {
     snprintf(lastPath, sizeof lastPath, "%s", path);
     snprintf(firstBody, sizeof firstBody, "%s", body);
@@ -54,7 +68,7 @@ char *nuvem_rpc_com(const char *f, const char *b, const char *t, int *s) { retur
 char *nuvem_tabela(const char *a, const char *b, const char *c, int *s) { return nuvem_post(a, b, c, s); }
 static void reset(int st, const char *err, int failures) {
   calls = waits = writes = 0; failStatus = st; transport = err; failCount = failures;
-  limpar(); estado = SES_DESLOGADO; emailPedido = rejectSignup = 0;
+  limpar(); estado = SES_DESLOGADO; emailPedido = rejectSignup = deviceOk = 0;
   erro[0] = erroEmail[0] = 0;
 }
 static void email(void) {
@@ -116,6 +130,15 @@ int main(void) {
   reset(0, "", 0); rejectSignup = 1;
   fioPedir(NULL);
   assert(calls == 3 && !waits && estado == SES_AGUARDANDO && writes == 1);
+  /* Short code: device_code polls, user_code shown as letters, QR = complete URI. */
+  reset(0, "", 0); deviceOk = 1;
+  snprintf(acesso, sizeof acesso, "existing-anonymous-token"); anonima = 1;
+  fioPedir(NULL);
+  assert(calls == 0 && estado == SES_AGUARDANDO);
+  assert(!strcmp(sessao_codigo(), "DEV-SECRET") && !strcmp(sessao_codigo_curto(), "ABC123"));
+  assert(!strcmp(sessao_url_login(), "https://example.test/link?code=ABC123"));
+  assert(!strcmp(sessao_url_curta(), "https://example.test/link"));
+  assert(limiteLoginMs == LOGIN_LIMITE_MS && pollMs == 2000);   /* expiry far off: 10 min cap */
   puts("login418: ok");
   return 0;
 }

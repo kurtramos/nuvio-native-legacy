@@ -5,6 +5,7 @@
 #include "audioextaddons.h"
 #include "legasync.h"
 #include "legadrive.h"
+#include "nuvem.h"
 #include "ytconta.h"
 #include "ajustes.h"
 #include "dts/doador_tpk.h"
@@ -831,6 +832,19 @@ typedef enum {
   // interface de TV, Pop no modo Celular), 1 Eco, 2 Zoom, 3 Pop, 4 Desligada (a
   // abertura classica: Logo do app + Abertura do app). Desta TV. Append-only.
   AJ_ABERTURA_ANIM,
+  // PASSO DO AVANCO (seekpasso.h): o passo das setas no player (filmes,
+  // series, LegacyTube). 0 = Automatico (o gesto de sempre, com a grade de 10 s
+  // das miniaturas), senao 1 s, 5 s, 10 s, 15 s, 30 s, 1 min, 5 min, 30 min.
+  // E "Acelerar ao segurar" (V_LIGA: 0 = ligado, o crescimento de hoje a
+  // partir do passo; 1 = passo fixo em toda repeticao). Por perfil, viajam com
+  // os ajustes do LegaSync (ajustes-tv-pN). Append-only.
+  AJ_SEEK_PASSO, AJ_SEEK_ACELERAR,
+  // AJUSTES › LEGACY+ (o hub, ajustes_ux_tela.inc): linhas que so existem la.
+  // Leitura: entrar no Nuvio com um codigo curto (nuvio.tv/link). Acoes: o
+  // painel "Addons de canais" do guia e o atalho para as contas de TV ao vivo.
+  // Leituras "Em breve": Legacy Arena e Transmissao. Nada vai ao disco
+  // (chaves com '-'). Append-only.
+  AJ_NUVIO_CODIGO, AJ_LIVETV_ADDONS, AJ_LIVETV_CONTAS_IR, AJ_ARENA_BREVE, AJ_TRANSMISSAO_BREVE,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -1003,6 +1017,9 @@ static const char *V_BUSCA_NUVIO[] = { "Primeiro", "Por último", "Desligado" };
 static const char *V_ABERTURA[] = { "Padrão", "Só esmaece", "Direto" };
 // Animacao de abertura do Nuvio Legacy+ (AJ_ABERTURA_ANIM): o indice e o gravado.
 static const char *V_ABERTURA_ANIM[] = { "Automática", "Eco", "Zoom", "Pop", "Desligada" };
+// Passo do avanco (AJ_SEEK_PASSO): o indice e o gravado; os segundos estao em
+// seekpasso_seg (seekpasso.h), na mesma ordem.
+static const char *V_SEEK_PASSO[] = { "Automático", "1 s", "5 s", "10 s", "15 s", "30 s", "1 min", "5 min", "30 min" };
 // #202: "Instantâneo" e 15/30 s, como o "Stream Selection Timeout" do
 // oficial (0 = instantaneo; Unlimited = todos). O indice e o gravado em
 // fonteEsperaLocal; o fontePrazoLocal de antes (3 s, 5 s, 8 s, Todos) migra na
@@ -2101,6 +2118,13 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("País da LegacyMusic", V_LT_PAIS, AJ_N_LT_PAIS),       // local: legacyMusicPaisLocal
   ACAO("Conta do YouTube"),
   ESC("Animação de abertura", V_ABERTURA_ANIM, 5),            // local: aberturaAnimLocal
+  ESC("Passo do avanço", V_SEEK_PASSO, 9),                    // local: seekPassoLocal
+  ESC("Acelerar ao segurar", V_LIGA, 2),                      // local: seekAcelerarLocal
+  LER("Entrar no Nuvio com um código"),
+  ACAO("Addons de canais"),
+  ACAO("Contas de TV ao vivo"),
+  LER("Legacy Arena"),
+  LER("Transmissão"),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2486,6 +2510,13 @@ static const char *CHAVE[] = {
   "legacyMusicPaisLocal",
   "-youtubeConta",
   "aberturaAnimLocal",
+  "seekPassoLocal",
+  "seekAcelerarLocal",
+  "-nuvioCodigo",
+  "-liveTvAddons",
+  "-liveTvContasIr",
+  "-arenaBreve",
+  "-transmissaoBreve",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -2584,7 +2615,7 @@ static void montarTela(void) {
     } else if (it->tipo == IT_GRP) g = i;
     else if (it->tipo == IT_ROT) g = -1;   // rotulo fecha o grupo anterior
     else if (it->tipo == IT_MAIS) { depois = 1; if (s >= 0) maisItem[s] = i; }
-    else if (it->tipo == IT_OPC && depois && it->op >= 0 && it->op < AJ_N) uxAvancadaTab[it->op] = 1;
+    else if (it->tipo == IT_OPC && depois && it->op >= 0 && it->op < AJ_N && !ajSecaoHub(s)) uxAvancadaTab[it->op] = 1;
     secDoItem[i] = s < 0 ? 0 : s;
     grupoDoItem[i] = it->tipo == IT_OPC ? g : -1;
   }
@@ -3001,6 +3032,110 @@ static int ajContaGoogleAtiva(void) {
     if (e == LGD_PEDINDO || e == LGD_AGUARDANDO || e == LGD_ERRO) return c;
   }
   return -1;
+}
+// O nome de uma conta Google na tela: o nome (canal do YouTube, nome da conta
+// do Drive), senao o e-mail, senao "Conta N" (a ordem na lista).
+static void ajContaRotulo(int c, const LgdConta *k, char *d, size_t n) {
+  (void)c;
+  if (k->nome[0]) snprintf(d, n, "%s", k->nome);
+  else if (k->email[0]) snprintf(d, n, "%s", k->email);
+  else snprintf(d, n, i18n("Conta %d"), k->ordem);
+}
+// DESCONECTAR UMA CONTA GOOGLE (LegaSync: Google Drive / Conta do YouTube):
+// o OK numa conta ligada abre uma pergunta, com Cancelar em foco de partida,
+// em vez de esquecer o login na hora (um OK errado custava um novo codigo no
+// celular). 0 fechada; senao LGD_* + 1. Desenho em ajustes_ux_ilha.inc.
+static int desconFolha;
+static int desconFoco;           // 0 = Cancelar, 1 = Desconectar
+static int desconConta;          // a conta (lgd_contas id) que a pergunta desconecta; 0 = a ativa
+
+// AS CONTAS GOOGLE DE UM SERVICO (varias por servico, legadrive.h; mockup
+// Accounts.dc.html): a lista com a pilula "Ativa", "Usar esta conta" nas
+// outras, "Desconectar…" (a pergunta acima) e "Adicionar outra conta" (o
+// mesmo cartao de codigo do primeiro login). OK nas linhas "LegaSync: Google
+// Drive" e "Conta do YouTube" (e no hub Legacy+) abre esta folha. Desenho em
+// ajustes_ux_ilha.inc (desenhaContasGoogle). 0 fechada; senao LGD_* + 1.
+#define GC_MAX 8
+static int pediuTela;            // definida em ajustes_ux_guia.inc (ajustes_pediu_tela)
+// Hub Legacy+ › "Contas de TV ao vivo": a primeira linha de contas da
+// categoria TV ao vivo (o gerenciador de contas mora la).
+static int focavel(int i);
+static void focar(int i);
+static void focarSecao(int s);
+static void ajIrContasTvAoVivo(void) {
+  montarTela();
+  for (int i = 0; i < AJ_N_TELA; i++) {
+    if (TELA[i].tipo != IT_ROT || strcmp(TELA[i].titulo, "Contas de TV ao vivo")) continue;
+    for (int j = i + 1; j < AJ_N_TELA && TELA[j].tipo == IT_OPC; j++)
+      if (focavel(j)) { focar(j); focoIndice = 0; return; }
+    focarSecao(secDoItem[i]);
+    return;
+  }
+}
+static int gcFolha;
+static int gcFoco;               // linha: 0..n-1 as contas, n = "Adicionar outra conta"
+static int gcCol;                // numa conta: 0 = Usar esta conta, 1 = Desconectar…
+static int gcLista(int c, LgdConta *l, int *add) {
+  int n = lgd_contas(c, l, GC_MAX);
+  *add = !lgd_contas_cheias(c) && legadrive_disponivel();
+  return n;
+}
+// A coluna valida da linha `i`: a ativa so tem "Desconectar…".
+static void gcAcertarCol(const LgdConta *l, int n) {
+  if (gcFoco < n && l[gcFoco].ativa) gcCol = 1;
+  if (gcCol < 0 || gcCol > 1) gcCol = 0;
+}
+static void gcAbrir(int c) {
+  LgdConta l[GC_MAX];
+  int add, n = gcLista(c, l, &add);
+  gcFolha = c + 1; gcFoco = 0; gcCol = 1;
+  for (int i = 0; i < n; i++) if (l[i].ativa) gcFoco = i;
+  if (!n) gcFoco = 0;            // so o "Adicionar"
+  gcAcertarCol(l, n);
+  lgd_identidade_garantir(c);    // o Drive sem nome pergunta quem e (about)
+}
+static void gcFolhaEvento(SDL_Keycode k) {
+  int c = gcFolha - 1, add, n, total;
+  LgdConta l[GC_MAX];
+  n = gcLista(c, l, &add);
+  total = n + add;
+  if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE || k == SDLK_DELETE) { gcFolha = 0; return; }
+  if (!total) { gcFolha = 0; return; }
+  if (gcFoco >= total) gcFoco = total - 1;
+  if (k == SDLK_UP && gcFoco > 0) { gcFoco--; gcCol = 0; gcAcertarCol(l, n); return; }
+  if (k == SDLK_DOWN && gcFoco + 1 < total) { gcFoco++; gcCol = 0; gcAcertarCol(l, n); return; }
+  if ((k == SDLK_LEFT || k == SDLK_RIGHT) && gcFoco < n) {
+    gcCol = k == SDLK_LEFT ? 0 : 1;
+    gcAcertarCol(l, n);
+    return;
+  }
+  if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+    if (gcFoco >= n) { lgd_comecar(c); return; }     // o cartao de codigo vem por cima
+    if (gcCol == 0 && !l[gcFoco].ativa) { lgd_usar(c, l[gcFoco].id); gcCol = 1; return; }
+    desconFolha = c + 1; desconConta = l[gcFoco].id; desconFoco = 0;
+  }
+}
+static void desconFolhaEvento(SDL_Keycode k) {
+  if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) {
+    desconFoco = k == SDLK_LEFT || k == SDLK_UP ? 0 : 1;
+    return;
+  }
+  if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE || k == SDLK_DELETE) { desconFolha = 0; return; }
+  if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+    int c = desconFolha - 1, sim = desconFoco == 1;
+    desconFolha = 0;
+    // So nesta TV (sem revogar: ver legadrive.h). Era a ativa: a seguinte da
+    // lista toma o lugar.
+    if (sim) {
+      lgd_desconectar_conta(c, desconConta);
+      if (gcFolha) { LgdConta l[GC_MAX]; int add, n = gcLista(c, l, &add);
+        if (gcFoco >= n + add) gcFoco = n + add - 1;
+        if (gcFoco < 0) gcFoco = 0;
+        for (int i = 0; i < n; i++) if (l[i].ativa) gcFoco = i;
+        gcCol = 1; gcAcertarCol(l, n); }
+    }
+    desconConta = 0;
+  }
 }
 static int pedeConfirmacao(int op) {
   return op == AJ_SAIR || op == AJ_IPTV_REMOVER || op == AJ_STALKER_LIMPAR || op == AJ_XTREAM_LIMPAR || op == AJ_M3U_LIMPAR || op == AJ_JF_SAIR ||
@@ -3805,6 +3940,8 @@ int ajustes_abertura_animacao(void) {
 }
 // Sem depender do modo da interface (que pode nao estar definido no arranque).
 int ajustes_abertura_animacao_ligada(void) { return valor[AJ_ABERTURA_ANIM] != 4; }
+int ajustes_seek_passo(void) { int v = valor[AJ_SEEK_PASSO]; return v < 0 || v > 8 ? 0 : v; }
+int ajustes_seek_acelerar(void) { return valor[AJ_SEEK_ACELERAR] != 1; }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
 int ajustes_abertura_detalhada(void) { return valor[AJ_TELA_ABERTURA] == 1; }
@@ -7499,10 +7636,17 @@ int ajustes_teclado_na_tela(void) {
   for (i = 0; i < AJ_N_TELA; i++) if (TELA[i].tipo == IT_OPC && TELA[i].op == AJ_TECLADO_ANDROID) n++;
   return n;
 }
+// O hub Legacy+ repete linhas de outras categorias: conta so fora dele, e as
+// proprias do hub (que so existem la) contam uma vez.
+static int soNoHub(int op) {
+  return op == AJ_NUVIO_CODIGO || op == AJ_LIVETV_ADDONS || op == AJ_LIVETV_CONTAS_IR ||
+         op == AJ_ARENA_BREVE || op == AJ_TRANSMISSAO_BREVE;
+}
 static void conferirTela(void) {
   int i, vezes[AJ_N] = { 0 };
   for (i = 0; i < AJ_N_TELA; i++)
-    if (TELA[i].tipo == IT_OPC && TELA[i].op >= 0 && TELA[i].op < AJ_N)
+    if (TELA[i].tipo == IT_OPC && TELA[i].op >= 0 && TELA[i].op < AJ_N &&
+        (!ajSecaoHub(secDoItem[i]) || soNoHub(TELA[i].op)))
       vezes[TELA[i].op]++;
   for (i = 0; i < AJ_N; i++)
     if (vezes[i] != 1 && !(vezes[i] == 0 && foraDestaPlataforma(i)))
@@ -7583,7 +7727,7 @@ int ajustes_iniciar(void) {
   // linhas), e quem veio da 1.3.9 com o autoplay nascido ligado recebe o
   // reset unico em ajustes_dir() (marca trailer-1310.txt).
   ajIptvLimparForm(); iptvTipoPagina=0; memset(&iptvAlvo,0,sizeof iptvAlvo);
-  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0;
+  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0;
 #ifdef NV_TOUCH_UI
   ajToqueLimpar(); ajToqueCamada(); memset(ajToqueOffset, 0, sizeof ajToqueOffset);
 #endif
@@ -8055,25 +8199,54 @@ static const char *textoLeitura(int op) {
       default:             return i18n("conectar");
     }
   }
-  // As duas contas Google desta TV (legadrive.h): o Drive do LegaSync e o
-  // YouTube, cada uma com o seu login. A do YouTube mostra o nome do canal.
+  // Os dois servicos Google desta TV (legadrive.h): o Drive do LegaSync e o
+  // YouTube, cada um com as suas contas. A linha diz a ativa ("Kurt Ramos",
+  // "Kurt Ramos +1") ou quantas ha; o OK abre a tela das contas (gcAbrir).
   if (op == AJ_LEGASYNC_DRIVE || op == AJ_YT_CONTA) {
     int c = op == AJ_YT_CONTA ? LGD_YOUTUBE : LGD_DRIVE;
     if (!legadrive_disponivel()) return i18n("indisponível nesta versão");
     switch (lgd_estado(c)) {
-      case LGD_LIGADO:
-        if (c == LGD_YOUTUBE) {
-          static char v[200];
-          char nome[150];
-          ytconta_nome(nome, sizeof nome);   // o canal do YouTube da conta (channels.list)
-          if (nome[0]) { snprintf(v, sizeof v, i18n("%s — OK desconecta"), nome); return v; }
-        }
-        return i18n("conectado — OK desconecta");
       case LGD_PEDINDO:    return i18n("preparando…");
       case LGD_AGUARDANDO: return i18n("aguardando");
-      case LGD_ERRO:       return i18n("falhou");
-      default:             return i18n("conectar");
+      default: break;
     }
+    { static char v[200];
+      LgdConta l[8];
+      int n = lgd_contas(c, l, 8), ativa = -1;
+      for (int i = 0; i < n; i++) if (l[i].ativa) ativa = i;
+      if (!n) return lgd_estado(c) == LGD_ERRO ? i18n("falhou") : i18n("conectar");
+      if (ativa < 0) { snprintf(v, sizeof v, i18n("%d contas"), n); return v; }
+      { char nome[160];
+        ajContaRotulo(c, &l[ativa], nome, sizeof nome);
+        if (n > 1) snprintf(v, sizeof v, "%s +%d", nome, n - 1);
+        else snprintf(v, sizeof v, "%s", nome);
+        return v; } }
+  }
+  // SINCRONIZAR AGORA: ha quanto tempo a ultima rodada deu certo (a conta
+  // Nuvio ou o Drive, a mais recente). Nunca: so a acao.
+  if (op == AJ_LEGASYNC_AGORA) {
+    unsigned t = sync_ultimo_ok(), d = legasync_drive_ultimo_ok(), agora = SDL_GetTicks(), seg;
+    if (d && (!t || (Sint32)(d - t) > 0)) t = d;
+    if (!t) return "";
+    seg = (agora - t) / 1000u;
+    if (seg < 60u) return i18n("agora mesmo");
+    if (seg < 3600u) { snprintf(buf, sizeof buf, i18n("há %d min"), (int)(seg / 60u)); return buf; }
+    snprintf(buf, sizeof buf, i18n("há %d h"), (int)(seg / 3600u));
+    return buf;
+  }
+  // AS LINHAS SO DO HUB LEGACY+.
+  if (op == AJ_NUVIO_CODIGO) {
+    const char *u = nuvem_base_link(), *h = u ? strstr(u, "://") : NULL;
+    snprintf(buf, sizeof buf, "%s", h ? h + 3 : (u ? u : ""));
+    return buf;
+  }
+  if (op == AJ_ARENA_BREVE || op == AJ_TRANSMISSAO_BREVE) return i18n("Em breve");
+  if (op == AJ_LIVETV_ADDONS) return i18n("Abrir");
+  if (op == AJ_LIVETV_CONTAS_IR) {
+    int n = iptv_contas(NULL, 0);
+    if (n <= 0) return i18n("Abrir");
+    snprintf(buf, sizeof buf, i18n(n == 1 ? "%d lista" : "%d listas"), n);
+    return buf;
   }
   if (op == AJ_DISCORD) {
     if (!discord_disponivel()) return i18n("indisponível nesta versão");
@@ -8334,7 +8507,10 @@ static int visivel(int i) {
     if (op == AJ_BUSCA_CINEMETA && valor[op] == 0 && !cinemetaInstalado()) return 0;
     // Keep unavailable algorithms visible, disabled with the actual reason.
     if (op == AJ_AMPLIACAO_NITIDEZ && valor[AJ_AMPLIACAO_ALGO] != 2 && valor[AJ_AMPLIACAO_ALGO] != 3) return 0;
-    if (uxAvancada(op) && !lig(AJ_AVANCADAS) && !maisAberto[secDoItem[i]]) return 0;
+    // Avancada = depois do MAIS() DESTA categoria (pela posicao, nao pela
+    // opcao): no hub Legacy+ a mesma linha aparece sem "Mais opcoes".
+    { int sc = secDoItem[i];
+      if (maisItem[sc] >= 0 && i > maisItem[sc] && !lig(AJ_AVANCADAS) && !maisAberto[sc]) return 0; }
   }
   // A linha "Mais opcoes" some com a pilula Avancadas ligada (ja esta tudo a vista).
   if (TELA[i].tipo == IT_MAIS) return !lig(AJ_AVANCADAS) && maisContar(secDoItem[i], NULL, 0) > 0;
@@ -8569,6 +8745,13 @@ static const char *ajudaOpcaoBase(int op) {
       return "Equilíbrio: HDR e Dolby Vision ganham de SDR na mesma resolução ou numa abaixo, e uma fonte que a sua conexão claramente não sustenta desce. Qualidade máxima: a maior resolução permitida, depois Dolby Vision, HDR10+, HDR10 e SDR, sem rebaixar por velocidade. Começar rápido: prefere fontes em cache e arquivos menores, que abrem mais depressa. Sempre rebaixa uma fonte que a conexão medida não sustenta.";
     case AJ_LOGO_APP: return "O símbolo que o Nuvio mostra na abertura e nas telas de entrada. Novo é o play em degradê; Clássico é a TV retrô de sempre. Vale só nesta TV.";
     case AJ_ABERTURA_ANIM: return "Como o Nuvio Legacy+ abre. Automática usa Eco no modo TV e Pop no modo Mobile. Eco: o eco do símbolo desliza e o nome sobe; Zoom: o logo inteiro se aproxima; Pop: o logo salta e a pílula LEGACY+ aparece. No Eco e no Zoom, a linha embaixo segue o carregamento de verdade. Desligada: a abertura clássica, com o Logo do app e a Abertura do app. Vale só nesta TV.";
+    case AJ_SEEK_PASSO: return "Quanto cada toque nas setas avança ou volta no player: filmes, séries e LegacyTube. Automático é o de sempre: 10 s que crescem a cada toque, com o pouso nas miniaturas. Com um passo escolhido, o primeiro toque anda exatamente esse tempo e a barra mostra o salto (+10 s).";
+    case AJ_NUVIO_CODIGO: return "Para entrar na conta Nuvio nesta TV sem digitar e-mail e senha: na tela de entrada, abra nuvio.tv/link no celular ou no computador e digite o código curto que a TV mostra, ou escaneie o QR.";
+    case AJ_LIVETV_ADDONS: return "Abre o guia de TV no painel Addons de canais: ligue ou desligue cada addon de canais e escolha quais aparecem no guia.";
+    case AJ_LIVETV_CONTAS_IR: return "Vai para as contas de TV ao vivo (listas M3U, Xtream e Stalker) em Ajustes › TV ao vivo.";
+    case AJ_ARENA_BREVE: return "Mais opções da Legacy Arena chegam em breve.";
+    case AJ_TRANSMISSAO_BREVE: return "Em breve: enviar do celular para a TV.";
+    case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
     case AJ_FONTE_ORDEM_ADDON: return "Por qualidade: as fontes vêm agrupadas por resolução, da maior para a menor, e do maior arquivo para o menor. Do addon: cada addon na ordem em que você o instalou, e as fontes de cada um na ordem em que ele mandou — para quem já ordena no AIOStreams. A escolha automática não muda.";
@@ -8622,8 +8805,8 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LT_PAIS: return "De que país vêm as prateleiras do LegacyTube (ao vivo, música, jogos, podcasts, filmes) e a busca. Automático usa a região da TV. As prateleiras recarregam ao voltar ao LegacyTube.";
     case AJ_LM_PAIS: return "De que país vêm a Música em alta, a Seleção rápida, os humores, a busca e o rádio da LegacyMusic. Automático usa a região da TV. A tela recarrega ao voltar à LegacyMusic.";
     case AJ_LEGASYNC_AGORA: return "Sincroniza agora com a conta Nuvio e com o Google Drive, se conectado, sem esperar a rodada automática, que acontece a cada 5 minutos e nunca durante o vídeo.";
-    case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.";
-    case AJ_YT_CONTA: return "Suas inscrições, playlists e vídeos curtidos do YouTube aparecem no LegacyTube e no LegacyMusic, e se inscrever aqui vale na conta. OK mostra um código para digitar em google.com/device no celular. O login fica só nesta TV: não vai pela conta Nuvio nem pelo LegaSync.";
+    case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. OK abre as contas do Google Drive desta TV: adicione outra (um código para digitar em google.com/device), escolha a ativa ou desconecte. As contas ficam só nesta TV.";
+    case AJ_YT_CONTA: return "Suas inscrições, playlists e vídeos curtidos do YouTube aparecem no LegacyTube e no LegacyMusic, e se inscrever aqui vale na conta. OK abre as contas do YouTube desta TV: adicione outra (um código para digitar em google.com/device), escolha a ativa ou desconecte. As contas ficam só nesta TV: não vão pela conta Nuvio nem pelo LegaSync.";
     case AJ_LEGASYNC_LIVETV: return "Guarda na conta Nuvio e no Google Drive, por perfil, o que o Nuvio deixa só nesta TV: a Live TV (contas de IPTV, listas por URL, grupos, favoritos e grades do guia), a biblioteca do LegacyTube e do LegacyMusic, as fileiras da home, as fontes e artes escolhidas, as categorias dos Salvos e os lembretes. Os endereços e as senhas das listas vão junto. Uma TV sem nada disso recebe sozinha.";
     case AJ_LIVETV_SUGERIR: return "Os canais que a lista não separa em categorias são agrupados por sugestão do Jev, que recebe só o nome do canal. As categorias que a lista já traz não mudam.";
     case AJ_LIVETV_MODO: return "Teste para TVs em que o canal chega mas não aparece. A é o modo de sempre; B não escolhe a faixa de vídeo antes de o canal abrir; C também manda o pedido no formato de transmissão ao vivo. O diagnóstico da Live TV testa os três.";
@@ -10746,6 +10929,8 @@ static void eventoTela(const SDL_Event *e) {
   // A folha de aviso de memoria (mais fileiras/itens) e modal e vem antes de tudo.
   if (pfTela) { pfEvento(k); return; }
   if (riscoFolha) { riscoFolhaEvento(k); return; }
+  if (desconFolha) { desconFolhaEvento(k); return; }
+  if (gcFolha) { gcFolhaEvento(k); return; }
   if (hcAberta) { hcEvento(k); return; }
   if (capFolha) { capFolhaEvento(k); return; }
   if (frAberta) { frEvento(k); return; }
@@ -10987,11 +11172,15 @@ static void eventoTela(const SDL_Event *e) {
       return;
     }
     if (debTesteServico(focoOp) >= 0) { adTesteIniciar(debTesteServico(focoOp)); return; }
+    // As contas Google do servico (gcFolha): trocar, desconectar, adicionar.
     if (focoOp == AJ_LEGASYNC_DRIVE || focoOp == AJ_YT_CONTA) {
-      int c = focoOp == AJ_YT_CONTA ? LGD_YOUTUBE : LGD_DRIVE;
-      if (lgd_ligado(c)) lgd_desconectar(c); else lgd_comecar(c);
+      gcAbrir(focoOp == AJ_YT_CONTA ? LGD_YOUTUBE : LGD_DRIVE);
       return;
     }
+    // HUB LEGACY+: o painel "Addons de canais" do guia (abre o guia nele) e o
+    // atalho para as contas de TV ao vivo (a linha da categoria TV ao vivo).
+    if (focoOp == AJ_LIVETV_ADDONS) { guia_pedir_addons(); pediuTela = AJ_TELA_GUIA_TV; return; }
+    if (focoOp == AJ_LIVETV_CONTAS_IR) { ajIrContasTvAoVivo(); return; }
     // SINCRONIZAR AGORA: o ciclo da conta (ajustes, Live TV do LegaSync,
     // addons, progresso) e a rodada do Drive na hora, sem esperar os 5 minutos.
     // Sem conta, o Drive ligado ainda sincroniza sozinho (legasync.h).
@@ -11929,6 +12118,8 @@ static void ajDesenharTudo(Uint32 agora) {
 #endif
     ESCALA_REAL_INI(); desenhaFileiras(); ESCALA_REAL_FIM(); }
   if (riscoFolha) desenhaRiscoFolha();
+  if (gcFolha) desenhaContasGoogle();
+  if (desconFolha) desenhaDesconFolha();
   if (pfTela) pfDesenhar();
   else pfFaixaEdicao();
   if (frAberta == 7) desenhaFolhaOrdem();
@@ -11982,7 +12173,7 @@ int ajustes_relogio_cabe(void) {
 int ajustes_relogio_navegavel(void) {
   DisEstado da = discord_estado();
   return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !uxEditor &&
-         !guiaAberto && !apoioAberto && !riscoFolha &&
+         !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha && !gcFolha &&
          da != DIS_PEDINDO && da != DIS_AGUARDANDO && da != DIS_ERRO;
 }
 
@@ -12154,7 +12345,7 @@ int ajustes_teste_quadro(const char *id) {
   uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1;
   memset(maisAberto, 0, sizeof maisAberto);
   scrollY = velY = 0; paginaA = 1;
-  filAberta = 0; riscoFolha = 0; apoioAberto = 0;
+  filAberta = 0; riscoFolha = 0; desconFolha = 0; gcFolha = 0; apoioAberto = 0;
   focarSecao(0); focoIndice = 1;
   ajArteFundoN = 12; ajMemFixa = 0; ajQuadroAddons = 0; ajQuadroPlugins = 0; ajVinculoTeste = 0;
   if (teclado_aberto()) { SDL_Event e = { 0 }; e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_ESCAPE; teclado_evento(&e); }

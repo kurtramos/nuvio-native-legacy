@@ -28,6 +28,10 @@ const char *nuvem_anon(void);
 // Base da pagina web que a pessoa abre no celular para autorizar a TV
 // (TV_LOGIN_WEB_BASE_URL no web). "" quando nao configurada.
 const char *nuvem_base_login(void);
+// Pagina do login por CODIGO CURTO (start_device_login_session): a pessoa abre
+// e digita o codigo de 6 letras (DEVICE_LOGIN_WEB_BASE_URL, padrao
+// https://nuvio.tv/link). Nunca "".
+const char *nuvem_base_link(void);
 // Client id do APLICATIVO no Trakt (nao e da pessoa). Vem compilado, como no
 // app web; o token do usuario vem do sync.
 const char *nuvem_trakt_cliente(void);

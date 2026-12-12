@@ -86,6 +86,16 @@ static int fioVivo;
 static int passoPronto;           // o fio terminou; a proxima etapa pode ir
 static unsigned proximoPoll;
 static unsigned loginComecouMs;
+// LOGIN POR CODIGO CURTO (12/2026, start_device_login_session): a TV mostra
+// "ABC-123" para digitar em nuvio.tv/link, em vez da URL com 32 hex que so o
+// QR resolvia. `codigo` passa a ser o device_code (poll e troca, como antes);
+// `urlLogin` o verification_uri_complete (o QR, com o codigo ja preenchido).
+// codigoCurto "" = servidor sem a RPC nova: o fluxo antigo (tv-login?code=).
+static char codigoCurto[16];      // user_code so com letras/digitos, maiusculo
+static char urlCurta[160];        // verification_uri ("https://nuvio.tv/link")
+static unsigned limiteLoginMs = LOGIN_LIMITE_MS;   // expires_at, na chegada
+static unsigned ultimoPassoMs;    // o agoraMs do ultimo sessao_passo
+static int novoCodigoPedido;      // "Novo codigo": refaz quando o fio acabar
 
 // ---------------------------------------------------------------- JWT
 
@@ -519,6 +529,70 @@ char *sessao_funcao(const char *nome, const char *corpoJson, int *status) {
 
 // ---------------------------------------------------------------- login
 
+// O CODIGO CURTO (start_device_login_session). Devolve 1 com o codigo pronto,
+// 0 para cair no fluxo antigo (RPC ausente ou recusada) e -1 quando o servidor
+// nem respondeu (erro ja escrito; o fluxo antigo falharia igual). So classe e
+// HTTP vao para o registro: nem nonce, nem device_code, nem token.
+static int pedirCodigoCurto(const char *tok) {
+  Jsw w;
+  char *resp;
+  int st = 0;
+  char uc[40] = "", dc[sizeof codigo] = "", vu[sizeof urlCurta] = "", vuc[sizeof urlLogin] = "", exp[64] = "";
+  jsw_iniciar(&w);
+  jsw_obj_ini(&w);
+  jsw_cs(&w, "p_device_nonce", nonce);
+  jsw_cs(&w, "p_redirect_base_url", nuvem_base_link());
+  jsw_cs(&w, "p_device_type", "tv");
+  jsw_cs(&w, "p_device_name", "LG webOS (Nuvio nativo)");
+  jsw_obj_fim(&w);
+  resp = loginRpc("start_device_login_session", jsw_texto_final(&w), tok, &st);
+  jsw_livre(&w);
+  if (resp && st >= 200 && st < 300) {
+    const char *fim = resp + strlen(resp);
+    double intervalo;
+    js_texto(resp, fim, "device_code", dc, sizeof dc);
+    js_texto(resp, fim, "user_code", uc, sizeof uc);
+    js_texto(resp, fim, "verification_uri", vu, sizeof vu);
+    js_texto(resp, fim, "verification_uri_complete", vuc, sizeof vuc);
+    js_texto(resp, fim, "expires_at", exp, sizeof exp);
+    intervalo = js_num(resp, fim, "poll_interval_seconds", 0);
+    if (intervalo >= 1.0 && intervalo <= 60.0) pollMs = (unsigned)(intervalo * 1000.0);
+  }
+  { // "ABC-123" ou "abc123": so letras e digitos, em maiusculas.
+    size_t k = 0;
+    for (const char *p = uc; *p && k + 1 < sizeof codigoCurto; p++) {
+      char c = *p;
+      if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+      if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) codigoCurto[k++] = c;
+    }
+    codigoCurto[k] = 0;
+  }
+  if (!dc[0] || !codigoCurto[0]) {
+    int ausente = resp && nuvem_erro_ausente(resp);
+    printf("[login] stage=device-code class=%s http=%d curl=%d%s\n", loginClasse(st), st, loginCurl(st),
+           ausente ? " rpc=ausente" : "");
+    fflush(stdout);
+    free(resp);
+    codigoCurto[0] = 0;
+    if (!ausente && falhaServidor(st)) { erroServidor(st); return -1; }
+    return 0;
+  }
+  free(resp);
+  snprintf(codigo, sizeof codigo, "%s", dc);
+  snprintf(urlCurta, sizeof urlCurta, "%s", vu[0] ? vu : nuvem_base_link());
+  if (vuc[0]) snprintf(urlLogin, sizeof urlLogin, "%s", vuc);
+  else snprintf(urlLogin, sizeof urlLogin, "%s?code=%s", urlCurta, codigoCurto);
+  // A validade vem como instante (expires_at, UTC). O relogio da TV pode estar
+  // errado: fora de 30 s..1 h fica o limite de sempre (10 min).
+  { long long ms = js_ms_iso(exp);
+    long long rest = ms > 0 ? ms / 1000 - (long long)time(NULL) : 0;
+    limiteLoginMs = rest >= 30 && rest <= 3600 ? (unsigned)rest * 1000u : LOGIN_LIMITE_MS; }
+  apagar(dc, sizeof dc);
+  printf("[login] stage=device-code class=ok validade=%us\n", limiteLoginMs / 1000u);
+  fflush(stdout);
+  return 1;
+}
+
 // Passo 1+2, no fio: sessao anonima e pedido do codigo.
 static void *fioPedir(void *u) {
   Jsw w;
@@ -532,6 +606,9 @@ static void *fioPedir(void *u) {
   erro[0] = 0;
   codigo[0] = 0;
   urlLogin[0] = 0;
+  codigoCurto[0] = 0;
+  urlCurta[0] = 0;
+  limiteLoginMs = LOGIN_LIMITE_MS;
 
   pthread_mutex_lock(&tokTrava);
   precisaAnon = !acesso[0] || (anonima && vencido());
@@ -545,19 +622,30 @@ static void *fioPedir(void *u) {
   }
   copiarAcesso(tok, sizeof tok);
 
+  // MEDIDO: o nonce TEM de ser um UUID. Com um identificador proprio, mesmo
+  // unico, o servidor devolve 400 "Invalid device nonce".
+  dados_uuid(nonce, sizeof nonce);
+
+  // O CODIGO CURTO primeiro; sem a RPC no servidor (ou recusada), o de antes.
+  { int r = pedirCodigoCurto(tok);
+    if (r != 0) {
+      if (r < 0 && !emailPedido && estado != SES_EMAIL) estado = SES_ERRO;
+      else if (r > 0 && !emailPedido && estado != SES_EMAIL) estado = SES_AGUARDANDO;
+      apagar(tok, sizeof tok);
+      passoPronto = 1;
+      return NULL;
+    } }
+
   // MEDIDO contra o servidor: `p_redirect_base_url` vazia devolve 400 com
   // "Invalid TV login redirect base URL". Nao ha login sem essa configuracao, e
   // tentar assim mesmo so produziria um erro que a pessoa nao pode resolver.
   if (!nuvem_base_login()[0]) {
     snprintf(erro, sizeof erro, "pacote sem endereco de login configurado");
     estado = SES_ERRO;
+    apagar(tok, sizeof tok);
     passoPronto = 1;
     return NULL;
   }
-
-  // MEDIDO: o nonce TEM de ser um UUID. Com um identificador proprio, mesmo
-  // unico, o servidor devolve 400 "Invalid device nonce".
-  dados_uuid(nonce, sizeof nonce);
 
   jsw_iniciar(&w);
   jsw_obj_ini(&w);
@@ -826,6 +914,17 @@ int sessao_logada(void) {
 }
 const char *sessao_codigo(void)   { return codigo; }
 const char *sessao_url_login(void){ return urlLogin; }
+const char *sessao_codigo_curto(void) { return estado == SES_AGUARDANDO ? codigoCurto : ""; }
+const char *sessao_url_curta(void)    { return urlCurta[0] ? urlCurta : nuvem_base_link(); }
+int sessao_login_restante_seg(void) {
+  unsigned passou;
+  if (estado != SES_AGUARDANDO || !codigoCurto[0] || !loginComecouMs) return -1;
+  passou = ultimoPassoMs - loginComecouMs;
+  return passou >= limiteLoginMs ? 0 : (int)((limiteLoginMs - passou + 999u) / 1000u);
+}
+void sessao_login_novo_codigo(void) {
+  if (estado == SES_AGUARDANDO || estado == SES_ERRO || estado == SES_DESLOGADO) novoCodigoPedido = 1;
+}
 const char *sessao_erro(void)     { return erro; }
 // Ponteiro sem trava, de proposito (~30 chamadores): `sub` so muda quando a
 // CONTA muda (login/saida, no laco principal); a renovacao do mesmo usuario nao
@@ -888,6 +987,7 @@ void sessao_login_comecar(void) {
 }
 
 void sessao_passo(unsigned agoraMs) {
+  ultimoPassoMs = agoraMs;
   if (fioVivo && passoPronto) { fioVivo = 0; passoPronto = 0; }
   if (fioVivo) return;
   if (emailPedido) {
@@ -907,12 +1007,25 @@ void sessao_passo(unsigned agoraMs) {
     return;
   }
 
+  // "Novo codigo": o fio do poll ja acabou (acima); um codigo autorizado
+  // nesse meio tempo (TROCANDO/LOGADO) vence o pedido.
+  if (novoCodigoPedido) {
+    novoCodigoPedido = 0;
+    if (estado == SES_AGUARDANDO || estado == SES_ERRO || estado == SES_DESLOGADO) {
+      codigo[0] = 0; codigoCurto[0] = 0;
+      estado = SES_DESLOGADO;
+      sessao_login_comecar();
+      return;
+    }
+  }
+
   if (estado == SES_AGUARDANDO) {
     if (!loginComecouMs) loginComecouMs = agoraMs;
-    if (agoraMs - loginComecouMs > LOGIN_LIMITE_MS) {
+    if (agoraMs - loginComecouMs > limiteLoginMs) {
       snprintf(erro, sizeof erro, "o código expirou");
       estado = SES_ERRO;
       codigo[0] = 0;
+      codigoCurto[0] = 0;
       return;
     }
     if (agoraMs >= proximoPoll) {
@@ -926,6 +1039,7 @@ void sessao_cancelar(void) {
   if (estado == SES_PEDINDO || estado == SES_AGUARDANDO ||
       estado == SES_TROCANDO || estado == SES_ERRO) {
     codigo[0] = 0;
+    codigoCurto[0] = 0;
     erro[0] = 0;
     estado = sessao_logada() ? SES_LOGADO : SES_DESLOGADO;
   }

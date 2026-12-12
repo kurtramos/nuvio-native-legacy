@@ -26,6 +26,9 @@
 #include "gfx.h"   /* GfxRect de guia_logo_desenhar */
 
 void guia_abrir(void);           // tela cheia
+// Ajustes › Legacy+ › "Addons de canais": a proxima abertura do guia ja vem
+// com o painel "Addons de canais" aberto (o mesmo das Opcoes do guia).
+void guia_pedir_addons(void);
 void guia_overlay_abrir(void);   // por cima do player (video continua atras)
 int  guia_aberta(void);          // tela cheia em pe
 int  guia_overlay_aberta(void);  // overlay em pe

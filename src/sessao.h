@@ -11,7 +11,9 @@
 //   1. sessao ANONIMA (POST /auth/v1/signup; se recusar, /auth/v1/token?
 //      grant_type=anonymous). Sem ela o servidor responde 401 as duas RPC
 //      seguintes.
-//   2. start_tv_login_session -> devolve um CODIGO.
+//   2. start_device_login_session -> device_code + codigo curto (ABC-123) para
+//      digitar em nuvio.tv/link; sem essa RPC no servidor, start_tv_login_session
+//      -> um CODIGO de 32 hex numa URL (so pelo QR).
 //   3. a pessoa abre a URL no celular e digita o codigo.
 //   4. poll_tv_login_session ate autorizar.
 //   5. /functions/v1/tv-logins-exchange -> access_token + refresh_token.
@@ -40,7 +42,18 @@ void sessao_iniciar(void);
 SesEstado   sessao_estado(void);
 int         sessao_logada(void);          // 1 so com sessao de USUARIO
 const char *sessao_codigo(void);          // codigo a exibir; "" fora do fluxo
-const char *sessao_url_login(void);       // URL a exibir
+const char *sessao_url_login(void);       // URL a exibir (o QR)
+// LOGIN POR CODIGO CURTO (start_device_login_session, nuvio.tv/link): o
+// codigo de 6 letras/digitos sem traco ("ABC123"), so enquanto espera a
+// autorizacao; "" no fluxo antigo (servidor sem a RPC: so o QR e a URL longa).
+const char *sessao_codigo_curto(void);
+// A pagina onde digitar o codigo curto ("https://nuvio.tv/link").
+const char *sessao_url_curta(void);
+// Segundos ate o codigo curto vencer (expires_at); -1 sem codigo curto.
+int         sessao_login_restante_seg(void);
+// "Novo codigo": descarta o codigo da tela e pede outro (no proximo passo
+// livre). Um codigo ja autorizado nesse meio tempo segue para a troca.
+void        sessao_login_novo_codigo(void);
 const char *sessao_erro(void);            // ultima falha, para a tela mostrar
 const char *sessao_usuario(void);         // `sub` do JWT; "" quando deslogado
 
