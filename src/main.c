@@ -2283,14 +2283,14 @@ int main(int argc, char **argv) {
     // PROTECAO DE OLED: "parado" = nenhuma tecla E nenhum video tocando de
     // verdade (pausado conta como parado).
     esmaecer_escolha(ajustes_esmaecer());
-    // Com o player aberto (filme pausado) a vitrine nao entra: pediria
-    // texturas de tela cheia com o decodificador ocupado. Antes ficava o
-    // escurecer de antes (relogio pequeno andando) e o dono via um descanso
-    // diferente do da Home (12/12/2026): agora e o RELOGIO grande, que nao
-    // carrega arte nenhuma. Quem escolheu "so escurecer" continua com ele.
-    // A escolha "Descanso com o video pausado" decide: relogio grande ou pequeno.
-    esmaecer_estilo(!player_aberto() ? ajustes_descanso_estilo()
-                    : ajustes_descanso_pausa() ? ESM_ESTILO_ESCURECER : ESM_ESTILO_RELOGIO);
+    // Com o player aberto (filme pausado) vale "Descanso com o video pausado",
+    // com os mesmos tres estilos (12/12/2026; padrao Relogio, que nao carrega
+    // arte nenhuma). A Vitrine ali pede as artes de tela cheia pelo tex_cache,
+    // que segue o orcamento de memoria da reproducao; o veu preto (alfa 1)
+    // cobre o video, e a tecla que acorda so acorda (esmaecer_entrada): o
+    // player pausado volta como estava. O OK nao abre titulo fora da Home
+    // (app.c, descanso_pedido_abrir).
+    esmaecer_estilo(!player_aberto() ? ajustes_descanso_estilo() : ajustes_descanso_pausa());
     // #338: com trailer tocando (destaque da Home ou pagina do titulo) o medidor
     // some da ilha; volta quando ele para (desempenho.h). trailer_medidor
     // esconde tambem na PAUSA da tela cheia nativa: la trailer_tocando fica

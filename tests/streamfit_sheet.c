@@ -64,6 +64,7 @@ static const char *qualidadeTeste = "Automatica";
 static int prioridadeTeste;
 const char *ajustes_qualidade(void) { return qualidadeTeste; }
 int ajustes_fonte_texto_addon(void) { return 0; }
+int ajustes_fonte_texto_selos(void) { return 0; }
 // Externos que o caminho de montar/automatico puxa desde o #402/#409: sem
 // stub, dynamic_lookup os deixa NULL e a folha morre antes da primeira
 // assert — o sheet ja quebrava no HEAD, sem relacao com #205.

@@ -18,7 +18,7 @@
   1,                /* escolher a fonte ao reproduzir: DESLIGADO (V_LIGA: 1 = Desligado) */
   0,                /* fonte automatica: melhor fonte (a regra de sempre) */
   2,                /* outra fonte se falhar: ate 2 (eram 7 fixas ate a 1.4.3) */
-  1,                /* texto das fontes: do addon (12/12/2026, como o Nuvio One) */
+  3,                /* texto das fontes: addon + selos (o texto do addon e a fileira de selos do Nuvio) */
 
   0,                /* posteres deitados: LIGADO (perfil do dono; fabrica: desligado) */
   0,                /* fundo em tela cheia: LIGADO (perfil; fabrica: desligado) */
@@ -406,5 +406,6 @@
   0, // -legaSyncDrive: action row
   0, // -atualizarBeta: action row (beta channel)
   0, // liveTvFontesLocal: All (V_LIVETV_FONTES 0)
-  0, // descansoPausaLocal: big clock (V_DESCANSO_PAUSA 0)
+  1, // descansoPausaLocal: Clock (V_DESCANSO_PAUSA 1 = ESM_ESTILO_RELOGIO)
+  0, // -legaSyncAgora: action row (sync now)
 

@@ -469,8 +469,10 @@ static void rOrdemFontes(void) {
     if (addon) ajcSelo(res[i], 460, y + 22, 12, 0, 0.8f);
   }
 }
-static void rTexto(void) {   // Do Nuvio / Do addon / Logo do titulo
-  int v = rInt(AJ_FONTE_TEXTO, 2), i;
+static void rTexto(void) {   // Do Nuvio / Do addon / Logo do titulo / Addon + selos
+  // "Addon + selos" (3) acende o cartao do addon, com os selos embaixo do texto.
+  int v = rInt(AJ_FONTE_TEXTO, 3), selos = v == 3, i;
+  if (selos) v = 1;
   for (i = 0; i < 3; i++) {
     float y = 30 + i * 100, al = i == v ? 1.0f : 0.3f;
     ajc_neutro(40, y, 560, 84, 14, al);
@@ -479,7 +481,8 @@ static void rTexto(void) {   // Do Nuvio / Do addon / Logo do titulo
       ajcSelo("4K", 66, y + 44, 12, 0, al); ajcSelo("HDR", 108, y + 44, 12, 0, al); ajcSelo("DV", 164, y + 44, 12, 0, al);
     } else if (i == 1) {   // o texto cru do addon, varias linhas
       int j;
-      for (j = 0; j < 4; j++) ajc_barra(66, y + 12 + j * 16, 150 + (j % 3) * 70 - (j == 3 ? 60 : 0), al * (j ? 0.45f : 0.8f));
+      for (j = 0; j < (selos ? 3 : 4); j++) ajc_barra(66, y + 12 + j * 16, 150 + (j % 3) * 70 - (j == 3 ? 60 : 0), al * (j ? 0.45f : 0.8f));
+      if (selos) { ajcSelo("4K", 66, y + 58, 12, 0, al); ajcSelo("HDR", 108, y + 58, 12, 0, al); ajcSelo("DV", 164, y + 58, 12, 0, al); }
       ajc_icone("aj_scroll-text", 560, y + 42, 22, 0.6f * al);
     } else {   // a logo do titulo no lugar do nome
       ajc_ret(66, y + 14, 150, 34, 8, 1, 1, 1, al * 0.9f);

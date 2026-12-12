@@ -4105,9 +4105,15 @@ static int linhaAnt = -1, focoVisto = -1;
 // says the resolution and HDR) and lay out as before the row existed. The
 // height follows the pack CHOICE, never its matching, so a pack that matches
 // late still never moves the list.
-static float addonSelosAlt(void) { return selospacote_ativo() >= 0 ? FOLHA_ADDON_SELOS : 0.0f; }
+// "Addon + selos" (ajustes_fonte_texto_selos) always has the row: the "Do Nuvio"
+// badge row (selosDoNuvio), at the Badge position the person chose.
+static float addonSelosAlt(void) {
+  return selospacote_ativo() >= 0 || ajustes_fonte_texto_selos() ? FOLHA_ADDON_SELOS : 0.0f;
+}
 // No row = the name's first line stops short of the addon column, as "Bottom".
-static int addonSelosEmbaixo(void) { return selospacote_ativo() < 0 || ajustes_selos_embaixo(); }
+static int addonSelosEmbaixo(void) {
+  return (selospacote_ativo() < 0 && !ajustes_fonte_texto_selos()) || ajustes_selos_embaixo();
+}
 #define ADDON_ICONE_W      30.0f    // 22 de icone + 8
 #define ADDON_BANDEIRA_W   30.0f    // 22 de bandeira (Twemoji, quadrada) + 8
 #define ADDON_GAP          18.0f    // depois de cada texto
@@ -5692,7 +5698,7 @@ static void folhaDados(void) {
   memcpy(key.decoder, decoder4k, sizeof decoder4k);
   memcpy(key.decoder + 4, decoderFalhaAltura, sizeof decoderFalhaAltura);
   int v[] = {n, (int)listaGeracao, filtro, soMp4, soCache, soDub, atual, preferida,
-    canalFolha, pedidoVod, ajustes_fonte_texto_addon(), ajustes_fonte_ordem_addon(),
+    canalFolha, pedidoVod, ajustes_fonte_texto_addon() + 2 * ajustes_fonte_texto_selos(), ajustes_fonte_ordem_addon(),
     ajustes_fonte_prioridade(), ajustes_fonte_primeira(), ajustes_fonte_hdr(),
     ajustes_fonte_idioma_audio(), ajustes_fonte_manual(), ajustes_fonte_escopo(),
     ajustes_fonte_regex_modo(), ajustes_fonte_usar_outros(), ajustes_fonte_ordem_uso(),
@@ -7617,12 +7623,82 @@ static float trocaEase(Uint32 agora) {
   if(ajustes_animacoes_reduzidas()||t>=1.0f) return 1.0f;
   t=1.0f-t; return 1.0f-t*t*t;
 }
+// A FILEIRA DE SELOS DO "DO NUVIO": rotulo de qualidade ("4K · HDR10"), o
+// pacote de selos ou os logos do app, MP4, idioma e "Nao e video", numa linha
+// de FOLHA_SELO_H a partir de (tx, cy). A mesma no "Addon + selos" (addonSelos),
+// com comDescricao = 0: la a descricao do addon ja esta escrita logo acima.
+static void selosDoNuvio(const Stream *s, uint64_t tira, float tx, float cy, float txtW, int sel, float anim,
+                         int comDescricao) {
+  float ar, ag, ab;
+  int ai;
+  uint64_t logos;
+  ajustes_acento(&ar,&ag,&ab);
+  ai=(int)(ar*255.0f+.5f);
+  logos=logosDa(s,tira);
+  { float t=sel?.78f:.52f, lw=0, mpW=0;
+    // ROTULO DE QUALIDADE no inicio da fileira (#202): "4K · HDR10". A
+    // resolucao no branco da linha, a faixa no champanhe do HDR ou no cinza
+    // do SDR (as cores do cabecalho do grupo), e o resto da fileira anda
+    // para a direita por ele.
+    float tx0=tx, txtW0=txtW;
+    { char rs[16], fx[16]; int hd;
+      rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
+      int cr=sel?240:200;
+      TxtLinha lr=txt_linha(TXT_HERO_META,rs,cr,cr,cr-2,255);
+      TxtLinha ls=txt_linha(TXT_HERO_META,"·",100,100,98,255);
+      TxtLinha lf=hd ? txt_linha(TXT_HERO_META,fx,(int)(120+(ai-120)*.45f),(int)(120+(ag*255-120)*.45f),(int)(118+(ab*255-118)*.45f)+18,255)
+                     : txt_linha(TXT_HERO_META,fx,sel?170:140,sel?170:140,sel?168:138,255);
+      float lx2=tx;
+      txt_desenhar_alpha(lr,lx2,cy+(FOLHA_SELO_H-lr.h)*.5f,anim); lx2+=lr.w+9;
+      txt_desenhar_alpha(ls,lx2,cy+(FOLHA_SELO_H-ls.h)*.5f,anim); lx2+=ls.w+9;
+      txt_desenhar_alpha(lf,lx2,cy+(FOLHA_SELO_H-lf.h)*.5f,anim); lx2+=lf.w+26;
+      tx0=lx2; txtW0=txtW-(lx2-tx); if(txtW0<80) txtW0=80; }
+    int ehMp4=!strcmp(containerDa(s),"MP4");
+    TxtLinha mp;
+    if(ehMp4){ mp=txt_linha(TXT_HERO_META,"MP4",ai,(int)(ag*255),(int)(ab*255),255); mpW=mp.w+18; }
+    // TODOS OS LOGOS NA MESMA TINTA (dono, 02/10: "podemos deixar elas
+    // todas brancas"). A rodada de "cor so no premium" deixava uns logos no
+    // acento e outros brancos, e na TV isso lia como inconsistencia, nao
+    // como hierarquia. O peso vem do brilho: apagado fora do foco, claro nele.
+    // SELOS COLORIDOS (Ajustes, #198): o dono manteve a opcao (03/10). Ligada,
+    // cada selo na peca da cor do seu grupo; desligada (o padrao do Glass
+    // UI), todos na mesma tinta branca.
+    int selosView = selosVistaDa((Stream *)s, 1);
+    if(selosView == SELOS_VISTA_PACOTE && selosPacoteVisiveis((Stream *)s)) {
+      lw=desenharSelosPacote(s,tx0,cy,txtW0-mpW,FOLHA_SELO_H,
+                             ajustes_selos_coloridos() && selospacote_ativo()<0?anim*(sel?1.0f:.85f):anim,t,1);
+      // O Crave (servico canadense) nao esta em nenhum dos dois pacotes
+      // embutidos: sai pela arte antiga para nao ser perdido.
+      if(selospacote_ativo()<0 && (logos&badges_bit("p-crave"))) {
+        float cw=badges_desenhar_tom(badges_bit("p-crave"),tx0+(lw>0?lw+16:0),cy,txtW0-mpW-lw-16,FOLHA_SELO_H,t,t,t,anim);
+        if(cw>0) lw+=(lw>0?16:0)+cw; }
+    } else if(selosView == SELOS_VISTA_LEGADO && logos) lw=ajustes_selos_coloridos()
+      ? badges_desenhar_selos(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,anim*(sel?1.0f:.85f))
+      : badges_desenhar_tom(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,t,t,t,anim);
+    else if(selosView == SELOS_VISTA_LEGADO && !ehMp4 && comDescricao){ char d[sizeof s->descricao];
+      snprintf(d,sizeof d,"%s",s->descricao);
+      for(char *p=d;*p;p++)if((unsigned char)*p<32)*p=' ';
+      int c=sel?180:130;
+      txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,d,c,c,c,255,txtW0),tx0,cy+(FOLHA_SELO_H-26)*.5f,anim); }
+    if(ehMp4){ txt_desenhar_alpha(mp,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-mp.h)*.5f,anim); lw+=(lw>0?18:0)+mp.w; }
+    // O IDIOMA, em texto no fim da fileira (nao ha logo para ele).
+    { const char *id=idiomaDa(s);
+      if(id){ int c=sel?230:190;
+        TxtLinha li=txt_linha(TXT_HERO_META,id,c,c,c,255);
+        if(lw+18+li.w<=txtW0){ txt_desenhar_alpha(li,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-li.h)*.5f,anim); lw+=(lw>0?18:0)+li.w; } } }
+    if(s->naoVideo){ int c=sel?185:140;
+      TxtLinha ln=txt_linha(TXT_HERO_META,"Não é vídeo",c,c-6,c-14,255);
+      if(lw+18+ln.w<=txtW0) { txt_desenhar_alpha(ln,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-ln.h)*.5f,anim); lw+=(lw>0?18:0)+ln.w; } }
+    }
+}
 // SELOS NO MODO "DO ADDON" (as linhas do 2.0.8.x): a fileira inteira do
 // pacote escolhido, ou os logos do app quando nao ha pacote, com a resolucao
 // (o grupo da folha nao aparece no texto do addon). Mesma regra das linhas
 // "Do Nuvio" (selosVistaDa): ate o pacote ficar pronto a fileira fica vazia,
 // sem trocar de estilo no meio da pagina; sem pacote, os logos do app.
 static void addonSelos(const Stream *s, float x, float y, float w, int sel, float anim) {
+  // "Addon + selos": a fileira do "Do Nuvio", a mesma funcao, sem a descricao.
+  if(ajustes_fonte_texto_selos()) { selosDoNuvio(s,0,x,y,w,sel,anim,0); return; }
   int vista=selosVistaDa((Stream *)s,0);
   if(vista==SELOS_VISTA_PACOTE)
     desenharSelosPacote(s,x,y,w,FOLHA_SELO_H,anim*(sel || selospacote_ativo()>=0?1:.85f),sel?1:.85f,0);
@@ -7933,8 +8009,9 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
         mx+=16+caixaAlta(fitPesada(i) ? "Escolha automática" : "Melhor para esta TV",
                          ai,(int)(ag*255),(int)(ab*255),mx+16,cy,anim)+18;
         // #284: no modo "do addon" a fileira de selos nao existe e a linha
-        // nao dizia a resolucao; ela vai junto da marca ("4K · HDR10").
-        if(ajustes_fonte_texto_addon()){
+        // nao dizia a resolucao; ela vai junto da marca ("4K · HDR10"). No
+        // "Addon + selos" o rotulo ja abre a fileira de selos.
+        if(ajustes_fonte_texto_addon() && !ajustes_fonte_texto_selos()){
           char rs[16], fx[16], rq[40]; int hd;
           rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
           snprintf(rq,sizeof rq,"%s · %s",rs,fx);
@@ -8032,62 +8109,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
     // badges, o mesmo "Ghost" do Xperience), tingido no cinza da linha. MP4
     // no acento no fim:
     // na LG e o container que vale escolher (ver pontos()).
-    logos=logosDa(s,tira);
-    { float t=sel?.78f:.52f, lw=0, mpW=0;
-      // ROTULO DE QUALIDADE no inicio da fileira (#202): "4K · HDR10". A
-      // resolucao no branco da linha, a faixa no champanhe do HDR ou no cinza
-      // do SDR (as cores do cabecalho do grupo), e o resto da fileira anda
-      // para a direita por ele.
-      float tx0=tx, txtW0=txtW;
-      { char rs[16], fx[16]; int hd;
-        rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
-        int cr=sel?240:200;
-        TxtLinha lr=txt_linha(TXT_HERO_META,rs,cr,cr,cr-2,255);
-        TxtLinha ls=txt_linha(TXT_HERO_META,"·",100,100,98,255);
-        TxtLinha lf=hd ? txt_linha(TXT_HERO_META,fx,(int)(120+(ai-120)*.45f),(int)(120+(ag*255-120)*.45f),(int)(118+(ab*255-118)*.45f)+18,255)
-                       : txt_linha(TXT_HERO_META,fx,sel?170:140,sel?170:140,sel?168:138,255);
-        float lx2=tx;
-        txt_desenhar_alpha(lr,lx2,cy+(FOLHA_SELO_H-lr.h)*.5f,anim); lx2+=lr.w+9;
-        txt_desenhar_alpha(ls,lx2,cy+(FOLHA_SELO_H-ls.h)*.5f,anim); lx2+=ls.w+9;
-        txt_desenhar_alpha(lf,lx2,cy+(FOLHA_SELO_H-lf.h)*.5f,anim); lx2+=lf.w+26;
-        tx0=lx2; txtW0=txtW-(lx2-tx); if(txtW0<80) txtW0=80; }
-      int ehMp4=!strcmp(containerDa(s),"MP4");
-      TxtLinha mp;
-      if(ehMp4){ mp=txt_linha(TXT_HERO_META,"MP4",ai,(int)(ag*255),(int)(ab*255),255); mpW=mp.w+18; }
-      // TODOS OS LOGOS NA MESMA TINTA (dono, 02/10: "podemos deixar elas
-      // todas brancas"). A rodada de "cor so no premium" deixava uns logos no
-      // acento e outros brancos, e na TV isso lia como inconsistencia, nao
-      // como hierarquia. O peso vem do brilho: apagado fora do foco, claro nele.
-      // SELOS COLORIDOS (Ajustes, #198): o dono manteve a opcao (03/10). Ligada,
-      // cada selo na peca da cor do seu grupo; desligada (o padrao do Glass
-      // UI), todos na mesma tinta branca.
-      int selosView = selosVistaDa((Stream *)s, 1);
-      if(selosView == SELOS_VISTA_PACOTE && selosPacoteVisiveis((Stream *)s)) {
-        lw=desenharSelosPacote(s,tx0,cy,txtW0-mpW,FOLHA_SELO_H,
-                               ajustes_selos_coloridos() && selospacote_ativo()<0?anim*(sel?1.0f:.85f):anim,t,1);
-        // O Crave (servico canadense) nao esta em nenhum dos dois pacotes
-        // embutidos: sai pela arte antiga para nao ser perdido.
-        if(selospacote_ativo()<0 && (logos&badges_bit("p-crave"))) {
-          float cw=badges_desenhar_tom(badges_bit("p-crave"),tx0+(lw>0?lw+16:0),cy,txtW0-mpW-lw-16,FOLHA_SELO_H,t,t,t,anim);
-          if(cw>0) lw+=(lw>0?16:0)+cw; }
-      } else if(selosView == SELOS_VISTA_LEGADO && logos) lw=ajustes_selos_coloridos()
-        ? badges_desenhar_selos(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,anim*(sel?1.0f:.85f))
-        : badges_desenhar_tom(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,t,t,t,anim);
-      else if(selosView == SELOS_VISTA_LEGADO && !ehMp4){ char d[sizeof s->descricao];
-        snprintf(d,sizeof d,"%s",s->descricao);
-        for(char *p=d;*p;p++)if((unsigned char)*p<32)*p=' ';
-        int c=sel?180:130;
-        txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,d,c,c,c,255,txtW0),tx0,cy+(FOLHA_SELO_H-26)*.5f,anim); }
-      if(ehMp4){ txt_desenhar_alpha(mp,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-mp.h)*.5f,anim); lw+=(lw>0?18:0)+mp.w; }
-      // O IDIOMA, em texto no fim da fileira (nao ha logo para ele).
-      { const char *id=idiomaDa(s);
-        if(id){ int c=sel?230:190;
-          TxtLinha li=txt_linha(TXT_HERO_META,id,c,c,c,255);
-          if(lw+18+li.w<=txtW0){ txt_desenhar_alpha(li,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-li.h)*.5f,anim); lw+=(lw>0?18:0)+li.w; } } }
-      if(s->naoVideo){ int c=sel?185:140;
-        TxtLinha ln=txt_linha(TXT_HERO_META,"Não é vídeo",c,c-6,c-14,255);
-        if(lw+18+ln.w<=txtW0) { txt_desenhar_alpha(ln,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-ln.h)*.5f,anim); lw+=(lw>0?18:0)+ln.w; } }
-      }
+    selosDoNuvio(s,tira,tx,cy,txtW,sel,anim,1);
     cy+=FOLHA_SELO_H+12;
     cy+=desenharFaixas(s,tx,cy,tr-tx,sel,anim);
     // O ARQUIVO, so na linha em foco: e o que distingue duas fontes iguais

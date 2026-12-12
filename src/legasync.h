@@ -49,6 +49,10 @@ int  legasync_aplicar_blob(const char *blob);
 int  legasync_aplicar_objeto(const char *obj);
 // O ajuste foi ligado/desligado (ajustes.c).
 void legasync_ajuste_mudou(void);
+// "Sincronizar agora" (Ajustes > Live TV): confere os arquivos desta TV no
+// proximo quadro e pede uma rodada do Google Drive (se ligado) sem esperar os
+// 5 minutos. O ciclo da conta quem pede e o chamador (sync_iniciar).
+void legasync_sincronizar_agora(void);
 
 // --- puro, exposto para teste ---------------------------------------------
 // FNV-1a de 64 bits, continuavel (h = 0 comeca).

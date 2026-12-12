@@ -808,9 +808,14 @@ typedef enum {
   // Live TV: carregar todas as fontes, so M3U/IPTV ou so addons (guia.c).
   // Local, append-only.
   AJ_LIVETV_FONTES,
-  // Descanso com o video pausado: relogio grande (o estilo Relogio) ou o
-  // escurecer com relogio pequeno. Local, append-only.
+  // Descanso com o video pausado: os mesmos tres estilos do descanso normal
+  // (ESM_ESTILO_*: Vitrine, Relogio, So escurecer). Ate a 2.0.9.32 eram dois
+  // (relogio grande/pequeno): migra uma vez (descansoPausaVersaoLocal).
+  // Local, append-only.
   AJ_DESCANSO_PAUSA,
+  // LegaSync: "Sincronizar agora" (acao), um ciclo da conta e uma rodada do
+  // Google Drive na hora, sem esperar os 5 minutos. Append-only.
+  AJ_LEGASYNC_AGORA,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -909,7 +914,8 @@ static const char *V_FONTE_HDR[] = { "Preferir", "Indiferente", "Evitar" };
 // ajuste nunca saiu numa versao publicada, entao os indices antigos nao migram.
 static const char *V_ESMAECER[] = { "Desligado", "30 s", "1 min", "2 min", "5 min", "10 min" };
 static const char *V_DESCANSO_ESTILO[] = { "Vitrine", "Relógio", "Só escurecer" };
-static const char *V_DESCANSO_PAUSA[]  = { "Relógio grande", "Relógio pequeno" };
+// Com o video pausado: os mesmos estilos (e textos) do descanso normal.
+static const char *V_DESCANSO_PAUSA[]  = { "Vitrine", "Relógio", "Só escurecer" };
 // Faixa de tamanho: o INDICE e o gravado; ajustes_tamanho_*_gb() devolve os GB.
 static const char *V_TAMANHO_GB[] = { "Sem limite", "1 GB", "2 GB", "4 GB", "8 GB", "15 GB", "30 GB" };
 static const int   TAMANHO_GB[]   = { 0, 1, 2, 4, 8, 15, 30 };
@@ -1063,8 +1069,9 @@ static const char *V_FONTE_REPOR[] = { "Desligado", "1 fonte", "2 fontes", "3 fo
 // O que cada linha da folha de Fontes mostra (dono, 02/10). 0 = o texto do
 // Nuvio (nome do conteudo em cima, logos de qualidade embaixo, tamanho); 1 =
 // o nome e a descricao como o addon formatou — quem monta o proprio formato no
-// AIOStreams quer ver o dele.
-static const char *V_FONTE_TEXTO[] = { "Do Nuvio", "Do addon", "Logo do título" };
+// AIOStreams quer ver o dele. 3 (no fim: os indices ja gravados nao mudam) =
+// o texto do addon como no 1 e a fileira de selos de qualidade do 0.
+static const char *V_FONTE_TEXTO[] = { "Do Nuvio", "Do addon", "Logo do título", "Addon + selos" };
 // Ver AJ_FONTE_ICONES. "Estilo padrão" e nao "Padrão": a chave "Padrão" ja
 // traduz para "Default", e o nome pedido e "Standard".
 static const char *V_FONTE_ICONES[] = { "Estilo padrão", "Minimalista" };
@@ -1508,7 +1515,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Escolher a fonte ao reproduzir", V_LIGA, 2), // local: ver ajustes_fonte_manual
   ESC("Fonte automática",           V_FONTE_AUTO, 2),  // local: ver fonteauto.h
   ESC("Outra fonte se falhar",      V_FONTE_REPOR, 4), // local: ver ajustes_fonte_repor
-  ESC("Texto das fontes",           V_FONTE_TEXTO, 3), // local: ver ajustes_fonte_texto_addon
+  ESC("Texto das fontes",           V_FONTE_TEXTO, 4), // local: ver ajustes_fonte_texto_addon
 
   ESC("Pôsteres horizontais",       V_LIGA, 2),   // modernLandscapePostersEnabled
   ESC("Fundo em tela cheia",        V_LIGA, 2),   // modernHeroFullScreenBackdropEnabled
@@ -2039,7 +2046,8 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("LegaSync: Google Drive"),
   ACAO("Procurar versão beta"),
   ESC("Fontes dos canais", V_LIVETV_FONTES, 3),            // local: liveTvFontesLocal
-  ESC("Descanso com o vídeo pausado", V_DESCANSO_PAUSA, 2), // local: descansoPausaLocal
+  ESC("Descanso com o vídeo pausado", V_DESCANSO_PAUSA, 3), // local: descansoPausaLocal
+  ACAO("Sincronizar agora"),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2420,6 +2428,7 @@ static const char *CHAVE[] = {
   "-atualizarBeta",
   "liveTvFontesLocal",
   "descansoPausaLocal",
+  "-legaSyncAgora",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -2594,7 +2603,9 @@ static int valor[] = {
 static const int valorPadrao[] = {
 #include "ajustes_ux_padrao.inc"
 };
-static int performanceAutoVersao, vidroOpacVersao, legSyncAudioVersao, fonteTextoVersao;
+static int performanceAutoVersao, vidroOpacVersao, legSyncAudioVersao, fonteTextoVersao, descansoPausaVersao;
+// O descansoPausaLocal que o ajustes.txt trouxe (-1 = nenhum): so ele migra.
+static int descansoPausaLido = -1;
 static const int performanceAuto[] = {
   AJ_AMPLIACAO_ALGO, AJ_AMPLIAR_UI, AJ_RESOLUCAO, AJ_GPU_EFEITOS,
   AJ_ANIM, AJ_VIDRO, AJ_VIDRO_FOSCO, AJ_VIDRO_QUALIDADE
@@ -2612,6 +2623,25 @@ static void performanceAutoMigrar(void) {
   if (fonteTextoVersao < 1) {
     if (valor[AJ_FONTE_TEXTO] == 0) valor[AJ_FONTE_TEXTO] = 1;
     fonteTextoVersao = 1;
+    gravar();
+  }
+  // 12/12/2026 (dono): o padrao passa a "Addon + selos" (o texto do addon e a
+  // fileira de selos do Nuvio); quem estava no padrao anterior ("Do addon")
+  // migra uma vez. "Do Nuvio" e "Logo do titulo" ficam como estao.
+  if (fonteTextoVersao < 2) {
+    if (valor[AJ_FONTE_TEXTO] == 1) valor[AJ_FONTE_TEXTO] = 3;
+    fonteTextoVersao = 2;
+    gravar();
+  }
+  // 12/12/2026 (dono): "Descanso com o video pausado" ganhou os tres estilos
+  // do descanso normal (ESM_ESTILO_*). Os dois valores antigos viram o que
+  // eles desenhavam: 0 Relogio grande -> Relogio (1), 1 Relogio pequeno ->
+  // So escurecer (2). Sem o valor no arquivo (instalacao nova ou de antes do
+  // ajuste) fica o padrao, que ja e o Relogio.
+  if (descansoPausaVersao < 1) {
+    if (descansoPausaLido >= 0)
+      valor[AJ_DESCANSO_PAUSA] = descansoPausaLido == 1 ? 2 : 1;   // ESM_ESTILO_ESCURECER : ESM_ESTILO_RELOGIO
+    descansoPausaVersao = 1;
     gravar();
   }
   if (vidroOpacVersao < 1) {
@@ -3188,7 +3218,7 @@ int ajustes_busca_cinemeta(void)   { return lig(AJ_BUSCA_CINEMETA); }
 int ajustes_esmaecer(void)         { int v = valor[AJ_ESMAECER]; return v < 0 || v > 5 ? 3 : v; }
 int ajustes_descanso_estilo(void)  { int v = valor[AJ_DESCANSO_ESTILO]; return v < 0 || v > 2 ? 0 : v; }
 int ajustes_descanso_fonte(void)   { int v = valor[AJ_DESCANSO_FONTE]; return v < 0 || v > 1 ? 0 : v; }
-int ajustes_descanso_pausa(void)   { int v = valor[AJ_DESCANSO_PAUSA]; return v < 0 || v > 1 ? 0 : v; }
+int ajustes_descanso_pausa(void)   { int v = valor[AJ_DESCANSO_PAUSA]; return v < 0 || v > 2 ? 1 : v; }
 // #202: -1 = ultimo modo usado; 0..7 = PlrAspecto a aplicar ao abrir o video.
 int ajustes_proporcao_padrao(void) { int v = valor[AJ_PROPORCAO_PADRAO]; return v < 1 || v > 8 ? -1 : v - 1; }
 // Experimental HDR menus left the menu: off everywhere, even if saved as on.
@@ -3236,7 +3266,8 @@ int ajustes_brilho_player(void)    { int v = valor[AJ_BRILHO_PLAYER]; return v <
 void ajustes_espelhar_enquetes(int ligado) { int n = ligado ? 0 : 1; if (valor[AJ_ENQUETES] != n) { valor[AJ_ENQUETES] = n; AJ_COM_ORIGEM(AJLOG_CENTRAL, gravar()); } }
 int ajustes_fonte_hdr(void)        { int v = valor[AJ_FONTE_HDR]; return v < 0 || v > 2 ? 0 : v; }
 int ajustes_fonte_ordem_addon(void)   { return valor[AJ_FONTE_ORDEM_ADDON] == 1; }
-int ajustes_fonte_texto_addon(void)   { return valor[AJ_FONTE_TEXTO] == 1; }
+int ajustes_fonte_texto_addon(void)   { return valor[AJ_FONTE_TEXTO] == 1 || valor[AJ_FONTE_TEXTO] == 3; }
+int ajustes_fonte_texto_selos(void)   { return valor[AJ_FONTE_TEXTO] == 3; }
 int ajustes_fonte_icones_minimalista(void) { return valor[AJ_FONTE_ICONES] == 1; }
 // "Logo do titulo" (dono, 03/10, em teste): o layout do Nuvio com a logo do
 // conteudo no lugar do nome escrito em cada linha. Indice 2: o 0 e o 1 ja
@@ -5266,7 +5297,8 @@ void ajustes_dir(const char *dir) {
   char caminho[600], linha[96];
   int viuLingua[3] = { 0, 0, 0 };
   int escalaVersao = 0;
-  performanceAutoVersao = vidroOpacVersao = legSyncAudioVersao = fonteTextoVersao = 0;
+  performanceAutoVersao = vidroOpacVersao = legSyncAudioVersao = fonteTextoVersao = descansoPausaVersao = 0;
+  descansoPausaLido = -1;
   for (unsigned i = 0; i < sizeof performanceAuto / sizeof *performanceAuto; i++)
     valor[performanceAuto[i]] = valorPadrao[performanceAuto[i]];
   /* viuLingua: [AJ_LEG_LINGUA, AJ_LEG_LINGUA2, AJ_AUD_LINGUA] vistos no
@@ -5372,6 +5404,10 @@ void ajustes_dir(const char *dir) {
     if (!strcmp(chave, "vidroOpacVersaoLocal")) { vidroOpacVersao = v; continue; }
     if (!strcmp(chave, "legSyncAudioVersaoLocal")) { legSyncAudioVersao = v; continue; }
     if (!strcmp(chave, "fonteTextoVersaoLocal")) { fonteTextoVersao = v; continue; }
+    if (!strcmp(chave, "descansoPausaVersaoLocal")) { descansoPausaVersao = v; continue; }
+    // Sem continue: o laco geral abaixo ainda le o valor; aqui so se anota o
+    // numero antigo para a migracao (performanceAutoMigrar).
+    if (!strcmp(chave, "descansoPausaLocal")) descansoPausaLido = v;
     if (!strcmp(chave, "performanceAutoVersaoLocal")) { performanceAutoVersao = v; continue; }
     // "resolucao_ui" (ate a 2.0.1) virou "resolucaoUi" com Automatica na
     // frente: ver res_migrar. A chave nova, quando existe, vence.
@@ -5769,6 +5805,7 @@ static int gravar(void) {
   fprintf(f, "vidroOpacVersaoLocal %d\n", vidroOpacVersao);
   fprintf(f, "legSyncAudioVersaoLocal %d\n", legSyncAudioVersao);
   fprintf(f, "fonteTextoVersaoLocal %d\n", fonteTextoVersao);
+  fprintf(f, "descansoPausaVersaoLocal %d\n", descansoPausaVersao);
   fprintf(f, "performanceAutoVersaoLocal %d\n", performanceAutoVersao);
   if (memoriaEscolhida) fprintf(f, "texturasEscolhaLocal 1\n");
   if (bibliotecaFonteEscolhida) fprintf(f, "bibliotecaFonteEscolhidaLocal 1\n");
@@ -8060,7 +8097,7 @@ static int inativa(int op) {
     // Tela de descanso: o estilo depende de haver descanso; os titulos, de ele
     // ser a vitrine.
     case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_PAUSA: return valor[AJ_ESMAECER] == 0;
-    case AJ_DESCANSO_FONTE:  return valor[AJ_ESMAECER] == 0 || ajustes_descanso_estilo() != 0;
+    case AJ_DESCANSO_FONTE:  return valor[AJ_ESMAECER] == 0 || (ajustes_descanso_estilo() != 0 && ajustes_descanso_pausa() != 0);
     case AJ_CW_OK: case AJ_CW_FONTE: case AJ_CW_PROXIMO:
     case AJ_CW_ESTILO: case AJ_CW_THUMB: case AJ_CW_FURTHEST:
     case AJ_CW_NAO_EXIBIDOS: case AJ_CW_ORDEM: case AJ_CW_CONCLUIDO: case AJ_CW_MINIMO: case AJ_CW_RETIDO_TAMBEM:
@@ -8070,8 +8107,8 @@ static int inativa(int op) {
     case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: return !lig(AJ_SEEKR_LIGADO);
     case AJ_FONTE_GRUPO_SESSOES: return !lig(AJ_FONTE_GRUPO);
     case AJ_LINK_PRAZO: return !lig(AJ_LINK_REUSAR);
-    case AJ_FONTE_ICONES: return valor[AJ_FONTE_TEXTO] != 1;
-    case AJ_SOURCE_BADGE_POSITION: return valor[AJ_FONTE_TEXTO] != 1;
+    case AJ_FONTE_ICONES: return !ajustes_fonte_texto_addon();
+    case AJ_SOURCE_BADGE_POSITION: return !ajustes_fonte_texto_addon();
     // Remover so vale para o pacote escolhido que foi posto nesta TV.
     case AJ_SELOS_PACOTE_REM: return selospacote_ativo() < 0 || !selospacote_da_tv(selospacote_ativo());
     case AJ_URL_REM: return valor[AJ_URL_LISTA] < 1;
@@ -8434,7 +8471,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
     case AJ_FONTE_ORDEM_ADDON: return "Por qualidade: as fontes vêm agrupadas por resolução, da maior para a menor, e do maior arquivo para o menor. Do addon: cada addon na ordem em que você o instalou, e as fontes de cada um na ordem em que ele mandou — para quem já ordena no AIOStreams. A escolha automática não muda.";
     case AJ_FONTE_ICONES: return "Vale só com Texto das fontes em Do addon. Estilo padrão: os emojis do formatador em cores (Twemoji) e os símbolos dele como ele desenhou. Minimalista: ícones de traço (Lucide) na cor do texto. No Minimalista, as bandeiras viram o código do idioma.";
-    case AJ_FONTE_TEXTO: return "Do Nuvio: o nome do título em cima e os logos de qualidade embaixo. Do addon: o nome e a descrição exatamente como o addon manda — para quem já formata o texto no AIOStreams. Logo do título: a logo do título no lugar do nome escrito.";
+    case AJ_FONTE_TEXTO: return "Do Nuvio: o nome do título em cima e os logos de qualidade embaixo. Do addon: o nome e a descrição exatamente como o addon manda — para quem já formata o texto no AIOStreams. Logo do título: a logo do título no lugar do nome escrito. Addon + selos (padrão): o texto do addon e, junto, a fileira de selos de qualidade do Nuvio.";
     case AJ_FONTE_PRAZO: return "As fontes aparecem na lista assim que cada add-on responde. A escolha automática não espera o mais lento: sai quando já há uma fonte boa ou depois deste tempo. Com uma fonte escolhida antes neste título, o add-on dela é sempre esperado.";
     case AJ_FONTE_TOCAR_CONFERINDO: return "Abre o player com a primeira fonte do automático na hora em que a conferência dela começa, em vez de esperar o resultado. Se a conferência reprovar a fonte, volta a esperar e segue para a próxima, sem baixar a qualidade. Torrent e fonte que precisa ser resolvida antes seguem o caminho de sempre.";
     case AJ_FONTE_AQUECER: return "Ao abrir a página de um título e quando as fontes chegam, abre antes a conexão com o debrid e com os hosts das primeiras fontes, para o Play não gastar esse tempo. Não resolve nenhum link e não cria arquivo no debrid.";
@@ -8474,12 +8511,13 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_ADDON_POSTER: return "Com um serviço de pôsteres ligado, o título que veio de um catálogo de addon fica com o pôster que o próprio addon manda, e o serviço só entra nos outros (Continuar assistindo, listas do Trakt, pôster genérico do Cinemeta). Sem o serviço, o pôster já é o do addon.";
     case AJ_ADDON_FUNDO: return "O card deitado, o destaque e a página do título usam o fundo que o addon manda no catálogo, mesmo com outro Background do hero ou com Destaque com outra arte. O addon que não manda fundo cai na fonte escolhida. A arte escolhida à mão em Trocar arte continua valendo mais.";
     case AJ_ADDON_LOGO: return "O logo do título que o addon manda não é trocado pelo logo traduzido do TMDB (Arte localizada) ao abrir o título. O addon que não manda logo continua recebendo o do TMDB.";
-    case AJ_DESCANSO_PAUSA: return "O que aparece quando o vídeo fica pausado até a tela descansar. Relógio grande mostra a hora grande sobre o preto; Relógio pequeno escurece a tela com um relógio pequeno andando.";
+    case AJ_DESCANSO_PAUSA: return "O que aparece quando o vídeo fica pausado até a tela descansar, com os mesmos estilos do descanso normal. Vitrine mostra títulos do catálogo em tela cheia; Relógio mostra a hora grande; Só escurecer apaga a tela quase toda, com um relógio pequeno. Qualquer tecla volta para o vídeo pausado.";
     case AJ_LIVETV_FONTES: return "Quais fontes o guia carrega. Só M3U e IPTV deixa de fora os canais dos addons e abre a sua lista bem mais rápido; Só addons deixa de fora as suas listas e contas de IPTV.";
     case AJ_LIVETV_RES: return "Quando o canal tem várias fontes (FHD, HD, SD ou as versões do mesmo canal no Xtream), a desta resolução entra primeiro. Se ela não abrir, entra a próxima.";
     case AJ_LIVETV_FORMATO: return "Automático usa o formato que a conta Xtream declara e lembra o que tocou. HLS ou TS pede esse formato primeiro, mesmo quando a conta só declara o outro.";
     case AJ_LIVETV_ESPERA: return "Quanto tempo o canal tem para mostrar a imagem antes de o app passar para a próxima fonte ou mostrar o erro. Automática espera 15 s no Xtream e 25 s nos addons.";
     case AJ_LIVETV_PROXY: return "Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.";
+    case AJ_LEGASYNC_AGORA: return "Sincroniza agora com a conta Nuvio e com o Google Drive, se conectado, sem esperar a rodada automática, que acontece a cada 5 minutos e nunca durante o vídeo.";
     case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.";
     case AJ_LEGASYNC_LIVETV: return "Guarda na conta Nuvio e no Google Drive, por perfil, o que o Nuvio deixa só nesta TV: a Live TV (contas de IPTV, listas por URL, grupos, favoritos e grades do guia), a biblioteca do LegacyTube e do LegacyMusic, as fileiras da home, as fontes e artes escolhidas, as categorias dos Salvos e os lembretes. Os endereços e as senhas das listas vão junto. Uma TV sem nada disso recebe sozinha.";
     case AJ_LIVETV_SUGERIR: return "Os canais que a lista não separa em categorias são agrupados por sugestão do Jev, que recebe só o nome do canal. As categorias que a lista já traz não mudam.";
@@ -10847,6 +10885,21 @@ static void eventoTela(const SDL_Event *e) {
     if (debTesteServico(focoOp) >= 0) { adTesteIniciar(debTesteServico(focoOp)); return; }
     if (focoOp == AJ_LEGASYNC_DRIVE) {
       if (legadrive_ligado()) legadrive_desconectar(); else legadrive_comecar();
+      return;
+    }
+    // SINCRONIZAR AGORA: o ciclo da conta (ajustes, Live TV do LegaSync,
+    // addons, progresso) e a rodada do Drive na hora, sem esperar os 5 minutos.
+    // Sem conta, o Drive ligado ainda sincroniza sozinho (legasync.h).
+    if (focoOp == AJ_LEGASYNC_AGORA) {
+      if (sessao_logada()) {
+        legasync_sincronizar_agora();
+        sync_marcar_ajustes_sujos();
+        sync_iniciar();
+        uxNotificar("Sincronizando a conta…");
+      } else if (legadrive_ligado()) {
+        legasync_sincronizar_agora();
+        uxNotificar("Sincronizando…");
+      } else uxNotificar("Entre na conta Nuvio para sincronizar.");
       return;
     }
     if (focoOp == AJ_TRAKT) {

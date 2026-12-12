@@ -284,15 +284,21 @@ static void cutucarDrive(void) { pthread_mutex_lock(&driveMu); driveCutucar = 1;
 static char *contaCopia;         // objeto legasync_v1 (malloc) ou NULL = a conta nao tem
 static int contaCopiaP = -1;     // perfil dela; -1 = nenhum blob chegou ainda
 
+static Uint32 lsProxima;         // proxima conferencia dos arquivos (legasync_passo)
+
+void legasync_sincronizar_agora(void) {
+  lsProxima = 0;   // a conferencia dos arquivos sai no proximo quadro
+  cutucarDrive();  // so vale com o Drive ligado (passoDrive)
+}
+
 void legasync_passo(void) {
-  static Uint32 proxima;
   Uint32 agora = SDL_GetTicks();
   int p, recebido;
   long long tLegado;
   LsCopia *m;
   passoDrive(agora);
-  if (agora < proxima) return;
-  proxima = agora + 10000u;
+  if (agora < lsProxima) return;
+  lsProxima = agora + 10000u;
   // Sem conta Nuvio o Drive ainda serve: a mudanca local vale para os dois.
   if (!ajustes_legasync_livetv() || (!sessao_logada() && !legadrive_ligado())) return;
   p = perfis_ativo();
