@@ -6547,7 +6547,10 @@ void app_atualizar(float dt, Uint32 agora) {
       // O episodio so fica definitivo DEPOIS de abrir o player. Refaça sempre
       // o pedido de legenda nesse ponto; a busca de prefetch pode ter comecado
       // no episodio anteriormente focado e o worker agora troca para o pedido
-      // mais recente sem publicar resultados velhos.
+      // mais recente sem publicar resultados velhos. Mesmo id do prefetch (em
+      // voo ou com lista) NAO recomeca: a guarda de addons_buscar_legendas
+      // devolve na hora e a lista do prefetch fica (log da TCL, 12/12: busca
+      // as 11:14:42, nenhuma nova ao abrir o player as 11:15:47).
       if (ci && ci->imdb[0]) {
         char alvoLeg[64]; alvoPlayer(alvoLeg, sizeof alvoLeg);
         addons_buscar_legendas(alvoLeg, ci->tipo);

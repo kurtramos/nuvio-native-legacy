@@ -30,6 +30,7 @@ float nv_acento_viva[3], nv_ambiente_forca, nv_ambiente_viva[4][3], nv_cor_fundo
 int nv_grad_ativo, perftv_enabled, perftv_uploads, perftv_blur, perftv_glass;
 GLuint tex_obter_icone(const char *caminho, float largLayout) { (void)caminho; (void)largLayout; return 0; }
 GLuint tex_obter_larg(const char *caminho, float largLayout) { (void)caminho; (void)largLayout; return 0; }
+GLuint tex_obter_icone_ui(const char *caminho, float largLayout) { (void)caminho; (void)largLayout; return 0; }
 SDL_Surface *IMG_Load_RW(SDL_RWops *src, int freesrc) { (void)src; (void)freesrc; return NULL; }
 
 #define W 640

@@ -82,6 +82,8 @@ GLuint tex_obter_larg(const char *s, float w) {
   if (tex_falhou(s)) return 0;
   snprintf(requested, sizeof requested, "%s", s ? s : ""); return texture;
 }
+// gfx_icone (12/2026): o icone nao e o logo do canal e nao conta em `requested`.
+GLuint tex_obter_icone_ui(const char *s, float w) { (void)s; (void)w; return 0; }
 float tex_aspecto(const char *s) { (void)s; return 2.0f; }
 int tex_cor_fundo(const char *s, float *r, float *g, float *b) { (void)s; (void)r; (void)g; (void)b; return 0; }
 int tex_logo_tom_unico(const char *s) { (void)s; return 0; }

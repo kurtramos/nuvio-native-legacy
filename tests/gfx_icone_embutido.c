@@ -47,7 +47,8 @@ void teste_glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 void teste_glUniform4f(GLint location, GLfloat a, GLfloat b, GLfloat c, GLfloat d) {
   (void)location; cor[0] = a; cor[1] = b; cor[2] = c; cor[3] = d;
 }
-GLuint tex_obter_larg(const char *cam, float w) {
+// gfx_icone pede o icone do pacote por tex_obter_icone_ui (12/2026).
+GLuint tex_obter_icone_ui(const char *cam, float w) {
   assert(w > 0); arquivos++;
   assert(strstr(cam, "/icones/"));
   return 0;  // pacote antigo: nao tem aj_smartphone.png
