@@ -61,6 +61,7 @@
 #define LTD_PAUSA_MS     1000u   // o provedor solta a conexao entre um pedido e outro
 #define LTD_TRECHO_B     786431L
 #define LTD_LINHA        70.0f   // altura de cada canal na lista
+#define LTD_LISTA_MS     60000u  // espera pela lista do guia antes de dizer "nenhum canal"
 #ifdef NV_TOUCH_UI
 static ToqueRolagem toqueLtd;
 static float toqueLtdOffset;
@@ -69,7 +70,9 @@ static void ltdPhoneReiniciar(void);
 #endif
 
 enum { F_HLS = 0, F_TS = 1 };
-enum { E_PARADO, E_REDE, E_PLAYER, E_PRONTO };
+// E_CANAIS: a lista do guia ainda nao chegou (o diagnostico aberto por Ajustes
+// logo depois de abrir o app); espera ate LTD_LISTA_MS e so entao testa.
+enum { E_PARADO, E_REDE, E_PLAYER, E_PRONTO, E_CANAIS };
 
 typedef struct {
   int  solicitado;
@@ -117,6 +120,9 @@ static struct {
   LtdRecomendacao rec;
   int recModo, tocouModo[5];   // modo do load que mais tocou; -1 = nenhum
   int aplicado, enviou;
+  int doGuia, pedidoDoGuia;    // aberto pelo VERDE no guia: vale a fileira em foco
+  int semCanais;               // a espera acabou sem canal
+  Uint32 listaDesde;
   _Atomic int fioOcupado;
   volatile int cancelado;
   pthread_t fio;
@@ -617,10 +623,52 @@ static void recomendar(void) {
 }
 
 // --- ciclo -----------------------------------------------------------------------
-static void comecar(void) {
+// Escolhe os canais e comeca o teste. `semLista` 1: a espera acabou vazia.
+static void escolherCanais(int semLista) {
   GuiaVariante v[LTD_MAX];
   static char bases[LTD_MAX][600];
   int i;
+  L.n = semLista ? 0 : guia_canais_para_teste(v, bases, LTD_MAX, L.doGuia, L.grupo, sizeof L.grupo);
+  if (semLista) L.grupo[0] = 0;
+  L.semCanais = L.n <= 0;
+  for (i = 0; i < L.n; i++) {
+    snprintf(L.it[i].nome, sizeof L.it[i].nome, "%s", v[i].nome);
+    snprintf(L.it[i].id, sizeof L.it[i].id, "%s", v[i].id);
+    snprintf(L.it[i].base, sizeof L.it[i].base, "%s", bases[i]);
+    L.it[i].xt = xtream_e_id(v[i].id);
+    L.it[i].alturaNome = v[i].altura;
+  }
+  printf("[livetv-diag] inicio: %d canal(is) de \"%s\" (%s, lista em %u ms), xtream=%d, resolucao principal=%d, "
+         "formato=%d, espera=%u ms\n", L.n, L.grupo, L.doGuia ? "fileira do guia" : "conta selecionada",
+         (unsigned)(SDL_GetTicks() - L.listaDesde), L.xtConfig, ajustes_livetv_resolucao(),
+         ajustes_livetv_formato(), ajustes_livetv_espera_ms());
+  fflush(stdout);
+  L.botao = 0;
+  if (L.n > 0) iniciarRede(0);
+  else L.estado = E_PRONTO;
+}
+
+// A LISTA DO GUIA. Na TCL (registro de 12/2026) o diagnostico aberto por
+// Ajustes leu a lista 26 s antes de o guia publicar os ~530 canais das 4
+// contas M3U e terminou sem testar nada. Agora: pede a carga e espera.
+//   - Do guia com canal na tela: testa ja (a fileira em foco, como sempre).
+//   - De Ajustes: espera a conta selecionada ter canal, ou a carga acabar.
+//   - Carga acabou sem canal, ou LTD_LISTA_MS sem nada: "Nenhum canal".
+static void esperarLista(Uint32 agora) {
+  int carregando = 0, n = guia_lista_canais(&carregando);
+  int esgotou = agora - L.listaDesde >= LTD_LISTA_MS;
+  if (L.cancelado) { L.estado = E_PRONTO; return; }
+  int semFonte = !n && !guia_tem_fontes();
+  if (n > 0 && (!carregando || esgotou || L.doGuia || guia_conta_selecionada_pronta())) escolherCanais(0);
+  else if (!carregando || esgotou || semFonte) {
+    printf("[livetv-diag] nenhum canal na lista do guia (%s em %u ms)\n",
+           semFonte ? "nenhuma fonte de canais" : esgotou ? "tempo esgotado" : "carga concluida",
+           (unsigned)(agora - L.listaDesde));
+    escolherCanais(1);
+  }
+}
+
+static void comecar(void) {
 #ifdef NV_TOUCH_UI
   ltdPhoneReiniciar();
 #endif
@@ -638,28 +686,29 @@ static void comecar(void) {
   memset(&L.conta, 0, sizeof L.conta);
   memset(&L.rec, 0, sizeof L.rec);
   L.xtConfig = xtream_configurado();
-  L.n = guia_canais_para_teste(v, bases, LTD_MAX, L.grupo, sizeof L.grupo);
-  for (i = 0; i < L.n; i++) {
-    snprintf(L.it[i].nome, sizeof L.it[i].nome, "%s", v[i].nome);
-    snprintf(L.it[i].id, sizeof L.it[i].id, "%s", v[i].id);
-    snprintf(L.it[i].base, sizeof L.it[i].base, "%s", bases[i]);
-    L.it[i].xt = xtream_e_id(v[i].id);
-    L.it[i].alturaNome = v[i].altura;
-  }
-  printf("[livetv-diag] inicio: %d canal(is) de \"%s\", xtream=%d, resolucao principal=%d, formato=%d, espera=%u ms\n",
-         L.n, L.grupo, L.xtConfig, ajustes_livetv_resolucao(), ajustes_livetv_formato(),
-         ajustes_livetv_espera_ms());
-  fflush(stdout);
-  L.botao = 0;
-  if (L.n > 0) iniciarRede(0);
-  else L.estado = E_PRONTO;
+  L.n = 0; L.atual = 0; L.botao = 0; L.semCanais = 0; L.grupo[0] = 0;
+  // Sem lista na sessao (guia nunca aberto) a carga comeca aqui: o cache na
+  // hora, a rede atras. Com a lista pronta nao faz nada.
+  guia_carregar();
+  L.listaDesde = SDL_GetTicks();
+  L.estado = E_CANAIS;
+  { int carregando = 0, n = guia_lista_canais(&carregando);
+    if (!(n > 0 && (!carregando || L.doGuia || guia_conta_selecionada_pronta()))) {
+      printf("[livetv-diag] esperando a lista de canais do guia (%d publicados, carregando=%d)\n", n, carregando);
+      fflush(stdout);
+    } }
+  esperarLista(L.listaDesde);
 }
+
+void livetvdiag_do_guia(void) { L.pedidoDoGuia = 1; }
 
 void livetvdiag_iniciar(void) {
 #ifdef NV_TOUCH_UI
   toqueLtdOffset = 0.0f; toquerol_limpar(&toqueLtd);
 #endif
   L.sair = 0;
+  L.doGuia = L.pedidoDoGuia;
+  L.pedidoDoGuia = 0;
   comecar();
 }
 
@@ -675,6 +724,7 @@ void livetvdiag_encerrar(void) {
 void livetvdiag_atualizar(float dt, Uint32 agora) {
   (void)dt;
   if (L.sair) return;
+  if (L.estado == E_CANAIS) { esperarLista(agora); return; }
   if (L.estado == E_REDE && !atomic_load(&L.fioOcupado)) {
     LtdItem *it = &L.it[L.atual];
     int f;
@@ -945,12 +995,20 @@ static void textoResultado(const LtdItem *it, char *res, size_t nr, char *det, s
     if (ref && ref->kbps > 0) { mbps(k, sizeof k, ref->kbps); snprintf(det + u, nd - (size_t)u, "%s%s", u ? " · " : "", k); } }
 }
 
+// Sem canal na lista: carregando, a espera acabou vazia, ou (do guia) a
+// fileira em foco nao tinha canal.
+static const char *textoSemCanais(void) {
+  if (L.estado == E_CANAIS) return "Carregando canais…";
+  if (L.semCanais && !L.doGuia) return "Nenhum canal disponível";
+  return "Abra o guia numa fileira com canais e volte aqui.";
+}
+
 static void desenharCanais(GfxRect r, float ar, float ag, float ab) {
   char sub[160], res[160], det[160];
   int i;
   painel(r, ar, ag, ab);
   if (L.n) snprintf(sub, sizeof sub, i18n("%d canais de “%s”, um de cada vez"), L.n, L.grupo);
-  else snprintf(sub, sizeof sub, "%s", i18n("Abra o guia numa fileira com canais e volte aqui."));
+  else snprintf(sub, sizeof sub, "%s", i18n(textoSemCanais()));
   titulo(r, "Canais testados", sub);
 #ifdef NV_TOUCH_UI
   if (layout_modo_mobile()) {
@@ -1065,6 +1123,11 @@ static void desenharRecomendacoes(GfxRect r, float ar, float ag, float ab) {
   int lista[B_N], n, i, semVideo = 0, hlsServido = 0;
   painel(r, ar, ag, ab);
   titulo(r, "Recomendações", NULL);
+  if (L.estado == E_CANAIS) {
+    txt_desenhar(txt_linha_corta(TXT_ILHA_NOME, i18n("Carregando canais…"), 243, 242, 239, 255, r.w - 64.0f),
+                 r.x + 32.0f, r.y + 62.0f);
+    return;
+  }
   if (L.estado != E_PRONTO) {
     float pct = L.n ? (float)L.atual / (float)L.n : 0.0f;
     snprintf(a, sizeof a, i18n("Testando %d de %d…"), L.atual + 1, L.n);
@@ -1079,6 +1142,7 @@ static void desenharRecomendacoes(GfxRect r, float ar, float ag, float ab) {
     if (!algumTocou(&L.it[i])) semVideo++;
     if (L.it[i].xt && L.it[i].f[F_HLS].servido) hlsServido++;
   }
+  if (L.semCanais) linhaRec(r, &y, i18n(textoSemCanais()), 244, 196, 150);
   if (L.aplicado) linhaRec(r, &y, i18n("Aplicado. Os próximos canais já usam estes ajustes."), 150, 222, 170);
   if (L.enviou) {
     int st = avisos_envio_estado();
@@ -1179,6 +1243,7 @@ static float ltdPhoneRec(float x, float y, float w, float a) {
     if (!algumTocou(&L.it[i])) semVideo++;
     if (L.it[i].xt && L.it[i].f[F_HLS].servido) hlsServido++;
   }
+  if (L.semCanais) LTD_PHONE_REC(i18n(textoSemCanais()));
   if (L.aplicado) LTD_PHONE_REC(i18n("Aplicado. Os próximos canais já usam estes ajustes."));
   if (L.enviou) {
     int st = avisos_envio_estado();
@@ -1249,7 +1314,7 @@ static float ltdPhoneCorpo(float x, float y, float w, float a) {
   }
   y += ltdPhoneSecao("Canais testados", x, y, w, a);
   if (L.n) snprintf(b, sizeof b, i18n("%d canais de “%s”, um de cada vez"), L.n, L.grupo);
-  else snprintf(b, sizeof b, "%s", i18n("Abra o guia numa fileira com canais e volte aqui."));
+  else snprintf(b, sizeof b, "%s", i18n(textoSemCanais()));
   y += ltdPhoneTexto(TXT_CAPTION, b, x, y, w, a) + 18;
   for (int i = 0; i < L.n; i++) {
     char res[160], det[160]; int cor;
@@ -1259,7 +1324,10 @@ static float ltdPhoneCorpo(float x, float y, float w, float a) {
     if (det[0]) y += ltdPhoneTexto(TXT_CAPTION, det, x, y, w, .55f * a) + 8;
     y += 20;
   }
-  if (L.estado != E_PRONTO) {
+  if (L.estado == E_CANAIS) {
+    y += ltdPhoneSecao("Recomendações", x, y, w, a);
+    y += ltdPhoneTexto(TXT_ILHA_ITEM, i18n("Carregando canais…"), x, y, w, a) + 18;
+  } else if (L.estado != E_PRONTO) {
     y += ltdPhoneSecao("Recomendações", x, y, w, a);
     snprintf(b, sizeof b, i18n("Testando %d de %d…"), L.n ? L.atual + 1 : 0, L.n);
     y += ltdPhoneTexto(TXT_ILHA_ITEM, b, x, y, w, a) + 14;

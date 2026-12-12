@@ -136,8 +136,15 @@ typedef struct { char id[80]; char nome[140]; int altura; } GuiaVariante;
 // O canal e as outras resolucoes dele na lista Xtream (ver guia.c); 0 = nao e Xtream.
 int  guia_variantes(const char *id, GuiaVariante *out, int max);
 // Canais da fileira em foco para o diagnostico da Live TV; `bases` (opcional)
-// recebe o addon de cada um, `grupo` o nome da fileira.
-int  guia_canais_para_teste(GuiaVariante *out, char bases[][600], int max, char *grupo, size_t ng);
+// recebe o addon de cada um, `grupo` o nome da fileira. `doFoco` 0 (aberto por
+// Ajustes): os canais da conta selecionada, ou da primeira fonte com canal.
+int  guia_canais_para_teste(GuiaVariante *out, char bases[][600], int max, int doFoco, char *grupo, size_t ng);
+// Canais publicados agora; `carregando` (opcional) 1 com a carga em curso.
+int  guia_lista_canais(int *carregando);
+// 1 = ha conta, lista M3U por URL ou addon de canais configurado (ou canal na lista).
+int  guia_tem_fontes(void);
+// 1 = a conta de Live TV selecionada ja tem canal na lista publicada.
+int  guia_conta_selecionada_pronta(void);
 int  guia_pediu_livetv_diag(void);
 // A fonte (chave ltv.h) do canal; 0 = fora da lista.
 int  guia_fonte_do_canal(const char *id, char *chave, size_t n);

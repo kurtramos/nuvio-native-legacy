@@ -1,6 +1,7 @@
 // Live TV por fonte — ver ltv.h.
 #include "ltv.h"
 #include "dados.h"
+#include "urlredir.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -597,7 +598,13 @@ int ltv_urls_de_texto(const char *t, LtvUrl *out, int max) {
       k = (size_t)(b - a - 1); if (k >= sizeof u.nome) k = sizeof u.nome - 1;
       memcpy(u.nome, a + 1, k); u.nome[k] = 0;
       k = (size_t)(fim - b - 1); if (k && b[k] == '\r') k--;
-      if (k && k < sizeof u.url) { memcpy(u.url, b + 1, k); u.url[k] = 0; out[n++] = u; }
+      if (k && k < sizeof u.url) {
+        memcpy(u.url, b + 1, k); u.url[k] = 0;
+        // Gravada antes do conserto com o link do Google (google.<tld>/url?q=):
+        // o guia ja pede a lista de verdade (urlredir.h).
+        urlredir_google(u.url, u.url, sizeof u.url);
+        out[n++] = u;
+      }
     }
     t = *fim ? fim + 1 : fim;
   }
@@ -645,8 +652,17 @@ int ltv_urls_copiar(LtvUrl *out, int max) {
 int ltv_urls_adicionar(int tipo, const char *nome, const char *url) {
   int i;
   size_t k;
+  char real[sizeof urls[0].url];
   if (!url) return -1;
   while (*url == ' ') url++;
+  // Link de resultado do Google no lugar da lista: guarda o destino. O nome
+  // que veio do host do link ("www.google.com") cede ao host de verdade.
+  if (urlredir_google(url, real, sizeof real)) {
+    char hostLink[64];
+    ltv_url_host(url, hostLink, sizeof hostLink);
+    if (nome && !strcmp(nome, hostLink)) nome = NULL;
+    url = real;
+  }
   k = strlen(url);
   while (k && (url[k - 1] == ' ' || url[k - 1] == '\n' || url[k - 1] == '\r')) k--;
   if (!k || k >= sizeof urls[0].url || strchr(url, '\t')) return -1;
