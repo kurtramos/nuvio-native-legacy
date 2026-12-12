@@ -301,6 +301,34 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     MAIS(),
     ROT("Memória"), OPC(AJ_TEX_MB),
 
+  // NUVIO LEGACY+ (o hub, mockups Hub.dc.html / HubPhone.dc.html): tudo o que
+  // so o Legacy+ tem, num lugar so. E uma SEGUNDA entrada para as mesmas
+  // linhas (mesmo valor[], mesmos editores e acoes): cada opcao continua na
+  // sua categoria de sempre, que e onde a busca e os atalhos pousam. So as
+  // linhas proprias do hub (AJ_NUVIO_CODIGO, AJ_LIVETV_ADDONS,
+  // AJ_LIVETV_CONTAS_IR e os "Em breve") moram so aqui. Cada ROT e uma
+  // sub-aba (o cabecalho da pagina mostra as abas; no celular, sub-secoes).
+  // A "Visao geral" e a cena da categoria (ajcCenaLegacy). Sem MAIS(): nada
+  // daqui fica escondido.
+  SEC("Legacy+", "Tudo o que só o Legacy+ tem, num lugar só", "aj_legacyplus"),
+    ROT("Sincronização e contas"),
+      OPC(AJ_LEGASYNC_LIVETV), OPC(AJ_LEGASYNC_AGORA), OPC(AJ_LEGASYNC_DRIVE), OPC(AJ_YT_CONTA), OPC(AJ_NUVIO_CODIGO),
+    ROT("TV ao vivo"),
+      OPC(AJ_LIVETV_FONTES), OPC(AJ_LIVETV_ADDONS), OPC(AJ_LIVETV_CONTAS_IR), OPC(AJ_LIVETV_DIAG),
+    ROT("LegacyTube"),
+#ifdef NV_ANDROID
+      OPC(AJ_LT_PAIS),
+#endif
+      OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),
+#ifdef NV_ANDROID
+    ROT("LegacyMusic"), OPC(AJ_LM_PAIS),
+#endif
+    ROT("Legacy Arena"), OPC(AJ_ARENA_BREVE),
+    ROT("Aparência"),
+      OPC(AJ_ABERTURA_ANIM), OPC(AJ_DESCANSO_PAUSA), OPC(AJ_FONTE_TEXTO), OPC(AJ_SOURCE_BADGE_POSITION),
+    ROT("Transmissão"), OPC(AJ_TRANSMISSAO_BREVE),
+    ROT("Atualizações"), OPC(AJ_ATUALIZAR_BETA), OPC(AJ_VERSAO_I),
+
   SEC("Sobre e ajuda", "Guia de uso, versão, atualização e registros", "aj_info"),
     OPC(AJ_GUIA),
     OPC(AJ_NOVIDADES20), OPC(AJ_DICASCONTROLE),
@@ -315,6 +343,10 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
 };
 #define AJ_N_TELA (int)(sizeof TELA / sizeof *TELA)
 #define AJ_MAX_SECOES 16
+// A categoria Legacy+ (o hub): as linhas dela repetem as de outras categorias.
+// O indice e o de AJS_LEGACY (ajustes_ux_visual.inc confere).
+#define AJS_LEGACY_HUB 10
+static int ajSecaoHub(int s) { return s == AJS_LEGACY_HUB; }
 
 // Texto exibido no painel ao selecionar uma categoria. Mesma ordem dos SECs.
 static const char *SECAO_AJUDA[] = {
@@ -328,6 +360,7 @@ static const char *SECAO_AJUDA[] = {
   "Cartaz em foco, de onde vem a arte e os trailers da home e da página do título.",
   "Perfil desta TV, sincronização, Trakt, Simkl e notificações.",
   "Recursos e diagnóstico deste aparelho.",
+  "Sincronização e contas Google, TV ao vivo, LegacyTube, LegacyMusic, aparência e atualizações: tudo o que só o Legacy+ tem.",
   "Versão instalada, atualização e envio de registros para a equipe do app.",
 };
 

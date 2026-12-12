@@ -1131,6 +1131,51 @@ static void ajcCenaIcone(int op, int sec) {
   ajc_barra(260, 256, 120, 0.3f);
 }
 
+// A VISAO GERAL DO HUB LEGACY+ (mockup Hub.dc.html): quatro cartoes de vidro,
+// cada um com o nome do bloco e tres linhas "rotulo ... valor" de agora, no
+// lugar da imagem da categoria. E a primeira "aba" do hub (o foco no cartao
+// da categoria). Os valores sao os das linhas (textoValor), ja traduzidos.
+static void ajcTextoCorta(const char *s, float px, int forte, float x, float y, float maxW, float alfa) {
+  TxtEstilo e = ajEstiloPx(px * C.s, forte);
+  TxtLinha l;
+  if ((int)e < 0 || !s || !s[0]) return;
+  l = txt_linha_corta(e, s, 243, 242, 239, 255, maxW * C.s);
+  txt_desenhar_alpha(l, ajc_x(x), ajc_y(y) + (px * C.s * 1.2f - l.h) * 0.5f, alfa * C.a);
+}
+static void ajcCenaLegacy(void) {
+  static const char *const TIT[4] = { "Sincronização e contas", "TV ao vivo", "Aparência", "Avanço e retrocesso" };
+  int OP[4][3] = {
+    { AJ_LEGASYNC_LIVETV, AJ_LEGASYNC_DRIVE, AJ_LEGASYNC_AGORA },
+    { AJ_LIVETV_FONTES, AJ_LIVETV_CONTAS_IR, AJ_LIVETV_DIAG },
+    { AJ_ABERTURA_ANIM, AJ_DESCANSO_PAUSA, AJ_SOURCE_BADGE_POSITION },
+    { AJ_SEEK_PASSO, AJ_SEEK_ACELERAR, AJ_VERSAO_I },
+  };
+  float k = ajc_onda(5.0f);
+#ifdef NV_ANDROID
+  OP[0][2] = AJ_YT_CONTA;   // a conta do YouTube so existe no Android
+#endif
+  ajc_luz(0, 0, 640, 360, 0, 560, 0, 420, 0.31f, 0.48f, 1.0f, 0.10f + 0.04f * k);
+  for (int c = 0; c < 4; c++) {
+    float cx = c % 2 ? 330.0f : 16.0f, cy = c < 2 ? 16.0f : 186.0f;
+    ajc_vidro(cx, cy, 294, 158, 20, 1);
+    ajcTextoCorta(TIT[c], 15.0f, 1, cx + 16, cy + 12, 262, 1.0f);
+    ajc_ret(cx + 16, cy + 36, 28, 3, 1.5f, 0.55f, 0.78f, 0.95f, 0.9f);
+    for (int r = 0; r < 3; r++) {
+      int op = OP[c][r];
+      char v[96];
+      float ry = cy + 50 + r * 34.0f;
+      if (!ajOpcaoDisponivel(op)) continue;
+      snprintf(v, sizeof v, "%s", textoValor(op));
+      ajcTextoCorta(rotuloOpcao(op), 14.0f, 0, cx + 16, ry, 150, 0.92f);
+      { TxtEstilo e = ajEstiloPx(13.0f * C.s, 0);
+        if ((int)e >= 0 && v[0]) {
+          TxtLinha l = txt_linha_corta(e, v, 243, 242, 239, 255, 112.0f * C.s);
+          txt_desenhar_alpha(l, ajc_x(cx + 294 - 14) - l.w, ajc_y(ry) + (14.0f * C.s * 1.2f - l.h) * 0.5f, 0.6f * C.a);
+        } }
+    }
+  }
+}
+
 // --- cenas proprias por opcao (2.0.3), uma pasta por grupo de categorias ---------------
 #include "ajustes_ux_cenas_reproducao.inc"
 #include "ajustes_ux_cenas_cartazes.inc"
@@ -1208,6 +1253,7 @@ static void ajcCenaCategoria(int sec) {
     case AJS_TVAOVIVO: ajcCenaAoVivo(-1); return;
     case AJS_CONTAS: ajcCenaPerfis(-1); return;
     case AJS_DESEMPENHO: ajcCenaDesempenho(AJ_MEDIDOR); return;
+    case AJS_LEGACY: ajcCenaLegacy(); return;
     default: ajcCenaIcone(-1, sec); return;
   }
 }

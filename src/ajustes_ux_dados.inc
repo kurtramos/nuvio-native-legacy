@@ -487,6 +487,13 @@ int ajustes_buscar(const char *consulta, AjusteBuscaResultado *resultados, int c
     uxIndiceAcrescentar(indice, sizeof indice, i18n(secao));
     uxIndiceAcrescentar(indice, sizeof indice, grupo);
     uxIndiceAcrescentar(indice, sizeof indice, i18n(grupo));
+    // A linha tambem esta no hub Legacy+: "legacy" acha todas elas.
+    { int k;
+      for (k = 0; k < AJ_N_TELA; k++)
+        if (TELA[k].tipo == IT_OPC && TELA[k].op == op && ajSecaoHub(secDoItem[k])) {
+          uxIndiceAcrescentar(indice, sizeof indice, "legacy+ legacy plus legacyplus hub");
+          break;
+        } }
     /* Lista positiva: ajudaOpcao(AJ_XTREAM_USUARIO) contem dado da conta.
      * Acoes/leituras entram so por rotulo/caminho; nao tocar seus valores. */
     if (uxTemPadrao(op) || op == AJ_FIL_LIMITE) {

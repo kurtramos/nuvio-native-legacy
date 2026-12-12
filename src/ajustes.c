@@ -2615,7 +2615,7 @@ static void montarTela(void) {
     } else if (it->tipo == IT_GRP) g = i;
     else if (it->tipo == IT_ROT) g = -1;   // rotulo fecha o grupo anterior
     else if (it->tipo == IT_MAIS) { depois = 1; if (s >= 0) maisItem[s] = i; }
-    else if (it->tipo == IT_OPC && depois && it->op >= 0 && it->op < AJ_N) uxAvancadaTab[it->op] = 1;
+    else if (it->tipo == IT_OPC && depois && it->op >= 0 && it->op < AJ_N && !ajSecaoHub(s)) uxAvancadaTab[it->op] = 1;
     secDoItem[i] = s < 0 ? 0 : s;
     grupoDoItem[i] = it->tipo == IT_OPC ? g : -1;
   }
@@ -7636,10 +7636,17 @@ int ajustes_teclado_na_tela(void) {
   for (i = 0; i < AJ_N_TELA; i++) if (TELA[i].tipo == IT_OPC && TELA[i].op == AJ_TECLADO_ANDROID) n++;
   return n;
 }
+// O hub Legacy+ repete linhas de outras categorias: conta so fora dele, e as
+// proprias do hub (que so existem la) contam uma vez.
+static int soNoHub(int op) {
+  return op == AJ_NUVIO_CODIGO || op == AJ_LIVETV_ADDONS || op == AJ_LIVETV_CONTAS_IR ||
+         op == AJ_ARENA_BREVE || op == AJ_TRANSMISSAO_BREVE;
+}
 static void conferirTela(void) {
   int i, vezes[AJ_N] = { 0 };
   for (i = 0; i < AJ_N_TELA; i++)
-    if (TELA[i].tipo == IT_OPC && TELA[i].op >= 0 && TELA[i].op < AJ_N)
+    if (TELA[i].tipo == IT_OPC && TELA[i].op >= 0 && TELA[i].op < AJ_N &&
+        (!ajSecaoHub(secDoItem[i]) || soNoHub(TELA[i].op)))
       vezes[TELA[i].op]++;
   for (i = 0; i < AJ_N; i++)
     if (vezes[i] != 1 && !(vezes[i] == 0 && foraDestaPlataforma(i)))
@@ -8500,7 +8507,10 @@ static int visivel(int i) {
     if (op == AJ_BUSCA_CINEMETA && valor[op] == 0 && !cinemetaInstalado()) return 0;
     // Keep unavailable algorithms visible, disabled with the actual reason.
     if (op == AJ_AMPLIACAO_NITIDEZ && valor[AJ_AMPLIACAO_ALGO] != 2 && valor[AJ_AMPLIACAO_ALGO] != 3) return 0;
-    if (uxAvancada(op) && !lig(AJ_AVANCADAS) && !maisAberto[secDoItem[i]]) return 0;
+    // Avancada = depois do MAIS() DESTA categoria (pela posicao, nao pela
+    // opcao): no hub Legacy+ a mesma linha aparece sem "Mais opcoes".
+    { int sc = secDoItem[i];
+      if (maisItem[sc] >= 0 && i > maisItem[sc] && !lig(AJ_AVANCADAS) && !maisAberto[sc]) return 0; }
   }
   // A linha "Mais opcoes" some com a pilula Avancadas ligada (ja esta tudo a vista).
   if (TELA[i].tipo == IT_MAIS) return !lig(AJ_AVANCADAS) && maisContar(secDoItem[i], NULL, 0) > 0;
@@ -8795,8 +8805,8 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LT_PAIS: return "De que país vêm as prateleiras do LegacyTube (ao vivo, música, jogos, podcasts, filmes) e a busca. Automático usa a região da TV. As prateleiras recarregam ao voltar ao LegacyTube.";
     case AJ_LM_PAIS: return "De que país vêm a Música em alta, a Seleção rápida, os humores, a busca e o rádio da LegacyMusic. Automático usa a região da TV. A tela recarrega ao voltar à LegacyMusic.";
     case AJ_LEGASYNC_AGORA: return "Sincroniza agora com a conta Nuvio e com o Google Drive, se conectado, sem esperar a rodada automática, que acontece a cada 5 minutos e nunca durante o vídeo.";
-    case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. OK mostra um código para digitar em google.com/device no celular; o login fica só nesta TV.";
-    case AJ_YT_CONTA: return "Suas inscrições, playlists e vídeos curtidos do YouTube aparecem no LegacyTube e no LegacyMusic, e se inscrever aqui vale na conta. OK mostra um código para digitar em google.com/device no celular. O login fica só nesta TV: não vai pela conta Nuvio nem pelo LegaSync.";
+    case AJ_LEGASYNC_DRIVE: return "Guarda a mesma cópia da Live TV na pasta Nuvio LegaSync do seu Google Drive; o app só vê o que ele mesmo criou. OK abre as contas do Google Drive desta TV: adicione outra (um código para digitar em google.com/device), escolha a ativa ou desconecte. As contas ficam só nesta TV.";
+    case AJ_YT_CONTA: return "Suas inscrições, playlists e vídeos curtidos do YouTube aparecem no LegacyTube e no LegacyMusic, e se inscrever aqui vale na conta. OK abre as contas do YouTube desta TV: adicione outra (um código para digitar em google.com/device), escolha a ativa ou desconecte. As contas ficam só nesta TV: não vão pela conta Nuvio nem pelo LegaSync.";
     case AJ_LEGASYNC_LIVETV: return "Guarda na conta Nuvio e no Google Drive, por perfil, o que o Nuvio deixa só nesta TV: a Live TV (contas de IPTV, listas por URL, grupos, favoritos e grades do guia), a biblioteca do LegacyTube e do LegacyMusic, as fileiras da home, as fontes e artes escolhidas, as categorias dos Salvos e os lembretes. Os endereços e as senhas das listas vão junto. Uma TV sem nada disso recebe sozinha.";
     case AJ_LIVETV_SUGERIR: return "Os canais que a lista não separa em categorias são agrupados por sugestão do Jev, que recebe só o nome do canal. As categorias que a lista já traz não mudam.";
     case AJ_LIVETV_MODO: return "Teste para TVs em que o canal chega mas não aparece. A é o modo de sempre; B não escolhe a faixa de vídeo antes de o canal abrir; C também manda o pedido no formato de transmissão ao vivo. O diagnóstico da Live TV testa os três.";
