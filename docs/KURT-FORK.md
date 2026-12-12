@@ -2,7 +2,7 @@
 
 This file records what this fork is, what it adds, how it is built and tested, and how it stays aligned with the two repos it comes from. Read it first when starting a new session.
 
-Last updated: 2026-12-12.
+Last updated: 2026-12-12 (batch 4 guide).
 
 ## 1. The three repos
 
@@ -44,6 +44,13 @@ Branches in our repo:
 | Pause screensaver choice | `fix/box-findings` | Settings: "Descanso com o vídeo pausado", big or small clock. |
 | Source text "Do addon" by default | `fix/box-findings` | Shows the add-on's own link names (tells PH from Korean versions apart). |
 | Custom subtitle font import | `fix/box-findings` | Avoids the Google TV stub file picker. |
+| Live TV guide: faster load, playlists first, hide add-ons at load | `feat/batch4-guia` | See "Live TV guide load (batch 4)" below. |
+
+**Live TV guide load (batch 4).** Measured with `tests/guia_carga_bench.c` (includes the real `guia.c`, synthetic network shaped like the TCL log: 9 add-ons with 84k metas, 4 M3U lists of 806 channels).
+- Slowness: the loader thread did O(n^2) work per add-on page. Fixed with hash indexes over the staging arrays (channels by source+id, groups, group inventory), an incremental `sCotaCompleta`, `categoriaPorNome` on a lowercased copy with `strstr`, a hash index in `livecat.c`, per-load cache of the chosen groups, and no `ftell`/`fseek` per inventory record. Same published list, same order (dump compared before/after at 30% and 100% scale, suggestions on and off). Loader CPU on a desktop: 30-70 s -> 0.35-0.8 s for 30000 channels. When nothing more can enter (`sCheio`: 30000 candidates, or the visible cap with suggestions off), each remaining add-on reads only its first page: 847 -> 306 requests. A source cut this way shows a smaller "total".
+- Partial publish: when the M3U/Xtream/Stalker accounts and the M3U URL list are done, the loader copies the staging (selected and compacted like the final publish, own arena), writes the per-source cache and the index for those sources, and hands the copy to the draw thread through `pendParcial` (release/acquire). The draw thread adopts it only if the screen has no add-on channels yet (so a full cached list is never replaced by a smaller one); focus stays on the same channel id, a pending focus for an add-on channel waits for the final publish. The final publish replaces everything as before. Only in "Fontes dos canais: Todas".
+- Hidden add-ons: "hide in guide" (#283, `guia-addons-pN.txt`, synced by LegaSync) is now applied at load: a hidden add-on's catalog is not downloaded or parsed (its manifest still says whether it has channels). Reach the list from the guide's top bar Options > Channel add-ons (TV: left/right hides, OK turns the add-on off app-wide; phone: the "In guide" switch per row) or by holding OK on a source chip > Channel add-ons (focus lands on that add-on). Each row shows "N channels · G groups" from the current list.
+- Logs: `[guia] listas de IPTV: ...`, `[guia] parcial ...`, one `[guia] addon <key>/<catalog>: pages, metas, +channels, network ms, parse ms` per add-on catalog, and `[guia] carga: total (IPTV, addons, suggestions)`.
 
 **What LegaSync syncs** (per profile): Live TV playlists and accounts (M3U, Xtream, Stalker), guide filters, reminders and manual EPG matches, LegacyTube library, home rows (not the per-TV row limit), source preferences, saved folders, chosen artwork, poster template (`posteres.txt`), and per-TV settings that are not about the hardware (`ajustes-tv-pN.txt`). It never syncs resolution, memory, GPU, audio output, HDR, external player, language or consent choices. Each file carries its own hash and time; a new TV takes the account's copy before it sends anything.
 
@@ -63,6 +70,7 @@ Branches in our repo:
 | Pictorium template "incomplete or too large" | `|` was not an allowed character | `src/ajustes.c` |
 | Every beta needed an uninstall | CI never used a fixed debug key | Fixed key + fingerprint check (`build.gradle.kts`, `build-apk.yml`) |
 | Icons blank (player, episodes, sources, watched check) until restart (TCL, 2.0.9.32) | Upload pump wedged (log: `bomb=8.0(0 tex)` every report, `fila-tex=8`, cache frozen). Most likely cause (URL not in the log): strip upload compared the item path with a 512-byte copy; a full-screen art path of 512+ bytes looped reserve/abort every frame, no other art uploaded, 8 items stuck in flight, so no new texture got a slot. UI icons also queued like posters | `uplPath` full size, no re-pick after abort; `gfx_icone` uses `tex_obter_icone_ui` (icon priority, evicted last) (`src/tex_cache.c`, `src/gfx.c`) |
+| Live TV guide empty for ~12 min on first open (TCL, 2.0.9.35), loader at ~90% CPU | Linear searches per channel in the add-on catalog path (`sCanalPorId` over every accepted channel per meta, `sCatDe`/`sGrupoInfo` over groups, `sCotaCompleta` recounting all channels per add, `livecat_secao` over 3000 cached names); pages kept downloading after the 30000 cap; nothing shown until every source finished | Hash indexes + incremental quota (`src/guia.c`, `src/livecat.c`), stop paging when nothing more can enter, IPTV lists published first. Bench: 30-70 s -> 0.4-0.8 s on a desktop, 847 -> 306 page requests |
 | Live TV add-ons asked for movie/series subtitles | Subtitle request ignored the `types`/`idPrefixes` the manifest declares for `subtitles` | `aceitaLegenda` (`src/addons.c`) |
 
 ## 5. Test devices and results
