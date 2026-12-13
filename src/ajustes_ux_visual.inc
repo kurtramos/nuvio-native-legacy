@@ -227,6 +227,14 @@ static const char *ajVisualIcone(int op) {
     case AJ_ABERTURA_ANIM: return "aj_clapperboard";
     case AJ_SEEK_PASSO: return "aj_fast-forward";
     case AJ_SEEK_ACELERAR: return "aj_activity";
+    case AJ_LT_QUALIDADE: return "aj_monitor-play";
+    case AJ_LT_FORMATO: return "aj_cpu";
+    case AJ_LT_FRACO: return "aj_turtle";
+    case AJ_LT_AUTOPLAY: return "aj_list-video";
+    case AJ_LT_VELOCIDADE: return "aj_gauge";
+    case AJ_LT_LEGENDAS: return "aj_captions";
+    case AJ_LT_AUDIO: return "aj_audio-lines";
+    case AJ_LT_DISLIKE: return "aj_thumbs-down";
     case AJ_DISCORD: return "aj_message-square";
     case AJ_ANIM: return "aj_activity";
     case AJ_ENQUETES: return "aj_bell";

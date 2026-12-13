@@ -836,6 +836,7 @@ static const char *ajSelo(int op) {
 #endif
   if (op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL) return "Android";
   if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return "Android";
+  if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return "Android";
   if (uxAvancada(op)) return "Avançado";
   if (!uxTemPadrao(op)) return NULL;
   return escopoDe(op) == ESC_TV ? "Esta TV" : "Este perfil";
@@ -1359,7 +1360,8 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
       rx += 20;
     }
     // "NOVO" no acento (e estado) ate a pessoa abrir o registro uma vez.
-    if (op == AJ_VER_REGISTRO && !registro_ja_aberto()) {
+    // As linhas do player do LegacyTube (step 3) tambem: sao novas no Legacy+.
+    if ((op == AJ_VER_REGISTRO && !registro_ja_aberto()) || (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE)) {
       int r8, g8, b8;
       float w = ajCaps(TXT_G16B, "Novo", 1.9f, -1, 0, 0);
       ajAcento8(&r8, &g8, &b8);

@@ -16,6 +16,7 @@
 #ifndef NV_LEGACYTUBE_H
 #define NV_LEGACYTUBE_H
 #include <stddef.h>
+#include "ltplayer.h"
 
 enum { LT_VIDEOS = 0, LT_MUSICA = 1 };
 enum { LT_PARADO = 0, LT_CARREGANDO = 1, LT_PRONTO = 2, LT_ERRO = -1 };
@@ -100,6 +101,27 @@ int  legacytube_barra_trechos(float *ini, float *fim, int max);
 // Uma vez por fim: 1 quando a ultima sessao de video acabou no fim (para a
 // reproducao automatica do "A seguir"), com o id em `id`.
 int  legacytube_terminou(char *id, size_t n);
+
+// --- o player do LegacyTube (Nuvio Legacy+ step 3, ltmenu.h) ---------------
+// 1 enquanto o player toca um VIDEO do LegacyTube (nao musica).
+int  legacytube_tocando(void);
+// Os extras do video que toca (escada de qualidade, faixas de audio,
+// capitulos, curtidas, descricao, storyboard: ltplayer.h). Nunca NULL.
+const LtpInfo *legacytube_info(void);
+// O item do video que toca (titulo, canal, canalUrl, avatar).
+const LtItem *legacytube_item_atual(void);
+// Troca a qualidade (itag da escada; 0 = Automatica; -1 = mantem) e/ou a faixa
+// de audio (id; "" = pelo ajuste; NULL = mantem) do video que toca: resolve de
+// novo em fundo e o player troca a fonte no mesmo ponto. 0 = nao deu agora.
+int  legacytube_trocar(int itag, const char *audioId);
+int  legacytube_trocando(void);
+int  legacytube_escolha_itag(void);   // a escolhida no menu (0 = Automatica)
+// O proximo trecho do SponsorBlock ainda nao pulado que comeca ate `janela`
+// segundos depois de `pos` ("Patrocinio a frente"). 1 = achou (em *t).
+int  legacytube_trecho_proximo(double pos, double janela, LtTrecho *t);
+// Chamada ao LegacyTube.kt que BLOQUEIA (so de fio de trabalho): o JSON, que
+// quem chama libera; NULL fora do Android.
+char *legacytube_chamar(const char *acao, const char *arg);
 
 // --- biblioteca do perfil ativo (fio da tela) -------------------------------
 struct LtBib;

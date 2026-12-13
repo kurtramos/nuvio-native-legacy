@@ -169,6 +169,7 @@ extern int trakt_scrobble_alvo(int, const TraktScrobbleAlvo *, double, double,
 #include "ilha_voo.h"   /* NV_ILHA_VOO_MS: quanto dura o voo da saida */
 #include "plrui.h"
 #include "legacytube.h"   // trechos do SponsorBlock na barra (legacytube_barra_trechos)
+#include "ltmenu.h"       // Nuvio Legacy+ step 3: o menu do player do LegacyTube
 #include "escala.h"
 #include "plrilha.h"
 #include "neste.h"
@@ -269,7 +270,7 @@ extern int trakt_scrobble_alvo(int, const TraktScrobbleAlvo *, double, double,
 // Na serie, Anterior/Proximo ficam ao lado do Play; o restante conserva a ordem.
 enum { PLR_PLAY, PLR_CC, PLR_AUDIO, PLR_ASPECTO,
        PLR_FONTES, PLR_EPISODIOS, PLR_PROXIMO, PLR_REINICIAR, PLR_NESTE,
-       PLR_PARTE_ANT, PLR_PARTE_PROX, PLR_NBTNS };
+       PLR_PARTE_ANT, PLR_PARTE_PROX, PLR_LTMENU, PLR_NBTNS };
 
 // Avanco em curso: enquanto vale, posSeg e do DONO e nao do pipeline.
 static int    scrubbing, scrubPassos, scrubTocava, scrubDir, scrubToque;
@@ -4029,6 +4030,8 @@ static int transporteAcoes(PlrAcao a[PLR_NBTNS]) {
     } }
   if (!ehCanal()) a[n++] = (PlrAcao){PLR_REINICIAR,
       player_recarregar_contexto() != 0 && video_duracao() > 0.5};
+  // LegacyTube (step 3): o menu do player (qualidade, audio, comentarios...).
+  if (!ehCanal() && ltmenu_disponivel()) a[n++] = (PlrAcao){PLR_LTMENU, 1};
   a[n++] = (PlrAcao){PLR_CC, 1};
   a[n++] = (PlrAcao){PLR_AUDIO, 1};
   a[n++] = (PlrAcao){PLR_ASPECTO, 1};
@@ -4448,8 +4451,14 @@ static int capitulosLigadosAqui(void) {
 }
 static int capitulosDoArquivo(MkvCap *c, int max) {
   int n, i, j, k = 0;
-  if (!capitulosLigadosAqui() || ehCanal() || max <= 0) return 0;
-  n = capmkv_lista(c, max);
+  if (ehCanal() || max <= 0) return 0;
+  // LEGACYTUBE (step 3): os capitulos do YouTube (StreamInfo.streamSegments)
+  // na mesma fileira e na mesma barra; o resto, os do arquivo.
+  n = ltmenu_capitulos(c, max);
+  if (n <= 0) {
+    if (!capitulosLigadosAqui()) return 0;
+    n = capmkv_lista(c, max);
+  }
   for (i = 1; i < n; i++)
     for (j = i; j > 0 && c[j].inicio < c[j - 1].inicio; j--) { MkvCap t = c[j]; c[j] = c[j - 1]; c[j - 1] = t; }
   for (i = 0; i < n; i++) {
@@ -5080,6 +5089,7 @@ static int ativarBotao(int i, int repetiu) {
     case PLR_AUDIO: pedFaixas = 1; printf("[player] OK on Audio: the audio sheet\n"); fflush(stdout); break;
     case PLR_FONTES: pedFontes = 1; break;
     case PLR_NESTE: nesteAberto = 1; nesteT = epT; nesteE = epE; break;
+    case PLR_LTMENU: esconderControles(); ltmenu_abrir(0); break;
     case PLR_EPISODIOS:
       if (ehCanal()) pedGuia = 1;
       else if (epE > 0) episodios_abrir(idxAtual(), epT, epE);
@@ -5134,6 +5144,8 @@ void player_evento(const SDL_Event *e) {
     else if (r == DVT_EV_HDR10) { video_dv_recusar(); video_dv_tela(0); }
     if (r != DVT_EV_NADA) return;
   }
+  // O MENU DO PLAYER DO LEGACYTUBE (ltmenu.h), aberto, fica com toda tecla.
+  if (aberto && !saindo && ltmenu_evento(e)) return;
   if (reacao_evento(e, visivel)) return;
   { int r = partescartao_evento(e);
     if (r) { if (r == 2) acordar(); return; } }
@@ -5303,6 +5315,10 @@ void player_evento(const SDL_Event *e) {
   // NA LIVE TV o "0" e o ULTIMO CANAL (decisao 5 do dono, plano do guia M7): e
   // o atalho mais usado de TV paga. A proporcao do canal fica no botao do OSD.
   // No filme continua a proporcao.
+  // LEGACYTUBE (step 3): a tecla Menu abre o menu do player.
+  if ((k == SDLK_MENU || k == SDLK_APPLICATION) && !ehCanal() && ltmenu_disponivel()) {
+    esconderControles(); ltmenu_abrir(0); return;
+  }
   if ((k == SDLK_0 || k == SDLK_KP_0) && ehCanal()) { pedUltimo = 1; return; }
   if (k == SDLK_0 || k == SDLK_KP_0) { player_aspecto_ciclar(); return; }
 
@@ -5348,6 +5364,12 @@ void player_evento(const SDL_Event *e) {
       // TorBox file): while that notice is up, OK switches instead of pausing.
       if (!e->key.repeat && video_tpk_queimar_tardio_ok()) { toastAte = 0; return; }   // the notice goes
 #endif
+      // LEGACYTUBE (step 3, mockup do menu do player): o OK que PAUSA abre o
+      // menu por cima do video pausado; VOLTAR nele fecha e retoma.
+      if (tocando && !e->key.repeat && ltmenu_disponivel()) {
+        botao = PLR_PLAY; barraFoco = 0;
+        alternarTocando(); ltmenu_abrir(1); return;
+      }
       // O OK com os controles escondidos e o Play/Pause: os controles sobem
       // com o foco NO PLAY, nao onde ficou da ultima vez (Legendas, Audio,
       // Proporcao). Sem isto o OK seguinte abria aquela folha (#109).
@@ -5502,6 +5524,13 @@ static void introTmdbTardio(Uint32 agora) {
 }
 
 void player_atualizar(float dt, Uint32 agora) {
+  // O MENU DO LEGACYTUBE (ltmenu.h) pede ao player: fechou (os controles
+  // voltam), fechou e retoma (tinha aberto pela pausa) ou alterna o Play.
+  { int lp = ltmenu_pedido();
+    if (lp && aberto && !saindo) {
+      if (lp == LTM_ALTERNAR || (lp == LTM_RETOMAR && !tocando)) alternarTocando();
+      if (lp == LTM_FECHOU) acordar();
+    } }
   { // Test build: say when the audio of another source starts, and why not.
     static int extVisto;
     char falha[160], t[384];
@@ -6636,7 +6665,11 @@ static void seekrMiniatura(float bx, float bw, float frac, float yBarra, float a
   int fita, n, k, est;
   float cx, top, sa = 1.0f - capAnim;
   (void)bw;
-  if (ehCanal() || !(scrubbing || posVisSolto) || a < 0.05f || sa <= 0.01f || !ajustes_seekr_habilitado()) return;
+  if (ehCanal() || !(scrubbing || posVisSolto) || a < 0.05f || sa <= 0.01f) return;
+  // LEGACYTUBE (step 3): o storyboard do YouTube quando nao ha miniaturas do
+  // arquivo/Seekr (ltmenu_previa decide; nada no modo aparelho fraco).
+  if (posSeg >= 0.0f && posSeg <= duracaoSeg && ltmenu_previa(bx, bw, frac, yBarra, (double)pousoScrub(posSeg), a * sa)) return;
+  if (!ajustes_seekr_habilitado()) return;
   // Barra do filme inteiro sobre OUTRA parte: as miniaturas sao do arquivo
   // aberto; ali, so o tempo.
   { float pv0 = posSeg;
@@ -6810,6 +6843,7 @@ static const char *iconeBotao(int i) {
     case PLR_PARTE_PROX: return "pl_skip-forward";
     case PLR_REINICIAR: return "pl_rotate-ccw";
     case PLR_NESTE:     return "pl_users";
+    case PLR_LTMENU:    return "aj_sliders-horizontal";
     default:            return epE > 0 ? "pl_list-video" : "pl_film";
   }
 }
@@ -6825,6 +6859,7 @@ static const char *rotuloBotao(int i) {
     case PLR_PARTE_PROX: return "Próxima parte";
     case PLR_REINICIAR: return "Assistir do começo";
     case PLR_NESTE:     return "Neste episódio";
+    case PLR_LTMENU:    return "Opções";
     default:            return ehCanal() ? "Guia" : epE > 0 ? "Epis\xc3\xb3""dios" : "Relacionados";
   }
 }

@@ -419,4 +419,12 @@
   0, // -liveTvContasIr: action row (Legacy+ hub)
   0, // -arenaBreve: read-only row (Legacy+ hub)
   0, // -transmissaoBreve: read-only row (Legacy+ hub)
+  0, // ltQualidadeLocal: Automatic (the screen and the decoder decide)
+  0, // ltFormatoLocal: Automatic, VP9 first
+  0, // ltFracoLocal: Automatic (weak GPU or low RAM)
+  0, // ltAutoplayLocal: On (V_LIGA 0)
+  3, // ltVelocidadeLocal: 1x (LTP_VEL[3])
+  0, // ltLegendasLocal: as the player decides
+  0, // ltAudioLocal: Original
+  0, // ltDislikeLocal: On (V_LIGA 0)
 

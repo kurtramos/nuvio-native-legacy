@@ -30,6 +30,12 @@ static const Item TELA[] = {
       OPC(AJ_PLR_FORMATO), OPC(AJ_PLR_FORMATO_POS), OPC(AJ_PLR_CODEC), OPC(AJ_SAIDA_PLAYER), OPC(AJ_PROPORCAO_PADRAO), OPC(AJ_BRILHO_PLAYER), OPC(AJ_HDR_UI),
     ROT("Avanço e retrocesso"),
       OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),   // Nuvio Legacy+: passo das setas no player (seekpasso.h)
+#ifdef NV_ANDROID
+    // Nuvio Legacy+ step 3: o player do LegacyTube (ltmenu.h). Tambem no hub.
+    ROT("LegacyTube"),
+      OPC(AJ_LT_QUALIDADE), OPC(AJ_LT_FORMATO), OPC(AJ_LT_FRACO), OPC(AJ_LT_AUTOPLAY),
+      OPC(AJ_LT_VELOCIDADE), OPC(AJ_LT_LEGENDAS), OPC(AJ_LT_AUDIO), OPC(AJ_LT_DISLIKE),
+#endif
     ROT("Miniatura ao avançar"),
       OPC(AJ_SEEKR_LIGADO),
 #ifndef NV_MINIATURAS
@@ -318,6 +324,9 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
 #ifdef NV_ANDROID
     // O passo do avanco mora na aba LegacyTube (vale para todo video do player).
     ROT("LegacyTube"), OPC(AJ_LT_PAIS), OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),
+      // step 3: o player do LegacyTube (Reproducao do mockup)
+      OPC(AJ_LT_QUALIDADE), OPC(AJ_LT_FORMATO), OPC(AJ_LT_FRACO), OPC(AJ_LT_AUTOPLAY),
+      OPC(AJ_LT_VELOCIDADE), OPC(AJ_LT_LEGENDAS), OPC(AJ_LT_AUDIO), OPC(AJ_LT_DISLIKE),
     ROT("LegacyMusic"), OPC(AJ_LM_PAIS),
 #else
     ROT("Avanço e retrocesso"), OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),   // sem LegacyTube fora do Android

@@ -201,6 +201,14 @@ static const char *uxSinonimos(int op) {
     case AJ_FONTE_PRIORIDADE: case AJ_FONTE_HDR: return "fonte automatica prioridade qualidade equilibrio fluidez hdr dolby vision dv hdr10 sdr cor escolha melhor resolucao addon aiostreams ordem primeira order first";
     case AJ_LOGO_APP: return "logo marca simbolo novo classico icone identidade nuvio tv retro play gradiente splash";
     case AJ_SEEK_PASSO: return "passo avanco retrocesso setas pular segundos minutos seek step skip forward rewind 10 s 30 s player";
+    case AJ_LT_QUALIDADE: return "legacytube youtube qualidade resolucao 4k 2160p 1440p 1080p 720p 480p automatica quality resolution";
+    case AJ_LT_FORMATO: return "legacytube youtube formato codec vp9 h264 h.264 av1 avc decodificador hardware format";
+    case AJ_LT_FRACO: return "legacytube youtube aparelho fraco leve memoria gpu lento 720p weak device low end";
+    case AJ_LT_AUTOPLAY: return "legacytube youtube reproduzir proximo automatico a seguir autoplay next";
+    case AJ_LT_VELOCIDADE: return "legacytube youtube velocidade rapido lento 1.5x 2x speed playback";
+    case AJ_LT_LEGENDAS: return "legacytube youtube legendas captions traducao automatica auto translate subtitles";
+    case AJ_LT_AUDIO: return "legacytube youtube idioma audio faixa dublado dublagem original language dub track";
+    case AJ_LT_DISLIKE: return "legacytube youtube nao gostei dislike return youtube dislike curtidas votos likes";
     case AJ_SEEK_ACELERAR: return "acelerar segurar tecla seta avanco rapido passo fixo seek hold accelerate speed up";
     case AJ_ABERTURA_ANIM: return "animacao abertura splash inicio legacy+ eco zoom pop logo entrada boot arranque carregamento launch animation";
     case AJ_ABERTURA: return "abertura splash inicio animacao zoom esmaecer fade direto rapido logo entrada boot arranque";

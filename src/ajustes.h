@@ -712,6 +712,25 @@ int   ajustes_abertura(void);
 // E "Acelerar ao segurar": 1 = ligado (padrao).
 int ajustes_seek_passo(void);
 int ajustes_seek_acelerar(void);
+// LEGACYTUBE NO PLAYER (Ajustes > LegacyTube e o hub Legacy+; ltmenu.h).
+// Qualidade padrao: indice de ltp_altura_do_ajuste (0 Automatica, 1 2160p ..
+// 6 360p). Formato: 0 VP9 primeiro, 1 preferir H.264, 2 preferir AV1, 3 so
+// H.264. Aparelho fraco: 0 Automatico, 1 Ligado, 2 Desligado. Velocidade:
+// indice de LTP_VEL (3 = 1x). Legendas ao abrir: 0 como no player, 1
+// desligadas, 2 idioma do app, 3 idioma do app com traducao automatica. Idioma
+// do audio: indice de ltp_audio_lingua. Os "definir" gravam (chips da pagina
+// do video e menu do player).
+int  ajustes_lt_qualidade(void);
+void ajustes_lt_qualidade_definir(int idx);
+int  ajustes_lt_formato(void);
+int  ajustes_lt_fraco(void);
+int  ajustes_lt_autoplay(void);
+void ajustes_lt_autoplay_definir(int ligado);
+int  ajustes_lt_velocidade(void);
+void ajustes_lt_velocidade_definir(int idx);
+int  ajustes_lt_legendas(void);
+int  ajustes_lt_audio(void);
+int  ajustes_lt_dislike(void);
 enum { AJ_ABERTURA_ANIM_DESLIGADA = 0, AJ_ABERTURA_ANIM_ECO = 1, AJ_ABERTURA_ANIM_ZOOM = 2,
        AJ_ABERTURA_ANIM_POP = 3 };
 int   ajustes_abertura_animacao(void);

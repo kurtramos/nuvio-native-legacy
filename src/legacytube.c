@@ -8,6 +8,9 @@
 #include "dados.h"
 #include "js.h"
 #include "ltbib.h"
+#include "ltplayer.h"
+#include "idiomacod.h"
+#include "perfiltv.h"
 #include "ondever.h"
 #include "perfis.h"
 #include "player.h"
@@ -44,13 +47,20 @@ static struct {
   LtItem it;               // o item como a tela tinha, com titulo/capa/duracao do resolver
   LtTrecho trechos[LT_MAX_TRECHOS];
   int nTrechos;
+  int troca;               // step 3: outra qualidade/faixa do MESMO video (a fonte troca no player)
 } pend;
+// Os extras do player (ltplayer.h) do pedido e da reproducao em curso: grandes
+// demais para irem dentro de pend/atual (o memcpy so acontece na abertura).
+static LtpInfo pendInfo, atualInfo;
 
 // A reproducao em curso (fio da tela).
 static struct {
   char url[2048];
   LtTrecho trechos[LT_MAX_TRECHOS];
   int nTrechos, viuAberto, modo, retomou, indice, velAplicada;
+  int legAplicada, quadrosProntos, velTroca;   // step 3: legendas ao abrir; a velocidade de antes da troca
+  int itag;                // a qualidade escolhida no menu do player (0 = pela regra)
+  char audio[48];          // a faixa escolhida no menu ("id:<faixa>"; "" = pelo ajuste)
   unsigned pulados;
   LtItem it;
   double retomar, ultPos, ultDur;
@@ -263,20 +273,29 @@ int legacytube_itens(LtItem *out, int max) { return legacytube_itens_slot(LT_SLO
 const char *legacytube_erro(void) { return legacytube_erro_slot(LT_SLOT_INICIO); }
 
 // --- tocar ------------------------------------------------------------------
-typedef struct { int modo, doInicio, qualidade, legendas; LtItem it; } Tocar;
+typedef struct {
+  int modo, doInicio, qualidade, legendas, formato, fraco, itag, troca;
+  char audio[48], traduzir[16];
+  LtItem it;
+} Tocar;
 
 static void *fioTocar(void *a) {
   Tocar *t = a;
-  char arg[48], *json;
+  char arg[200], *json;
   char url[2048] = "", ua[400] = "", e[200] = "", modo[48] = "", tit[200] = "", canal[100] = "", capa[600] = "",
        canalUrl[160] = "";
   LtTrecho tr[LT_MAX_TRECHOS];
   int nTr = 0;
   long dur = 0;
-  // "id|altura|legendas": a qualidade maxima do video e se as legendas do
-  // YouTube entram no .mpd (as duas escolhidas na pagina do video).
-  snprintf(arg, sizeof arg, "%s|%d|%d", t->it.id, t->qualidade, t->legendas);
+  LtpInfo *inf = NULL;
+  // "id|altura|legendas|formato|fraco|itag|audio|traduzir" (ltplayer.h): a
+  // qualidade padrao (0 = a tela), se as legendas do YouTube entram no .mpd,
+  // o codec preferido, o modo aparelho fraco, a escolha do menu do player e o
+  // idioma da legenda traduzida.
+  ltp_arg_resolver(arg, sizeof arg, t->it.id, t->qualidade, t->legendas, t->formato, t->fraco, t->itag,
+                   t->audio, t->traduzir);
   json = chamarKotlin(t->modo == LT_MUSICA ? "resolverMusica" : "resolver", arg);
+  if (json && t->modo == LT_VIDEOS && (inf = malloc(sizeof *inf)) != NULL) ltp_ler_info(json, inf);
   if (json) {
     textoJson(json, "erro", e, sizeof e);
     textoJson(json, "url", url, sizeof url);
@@ -290,7 +309,7 @@ static void *fioTocar(void *a) {
   }
   // SPONSORBLOCK: so os trechos que valem pular sem perguntar. Musica: o
   // trecho sem musica (conversa no clipe). 404 = o video nao tem trechos.
-  if (url[0] && !e[0]) {
+  if (url[0] && !e[0] && !t->troca) {   // a troca de qualidade mantem os trechos
     char q[400], *sb;
     snprintf(q, sizeof q, "https://sponsor.ajay.app/api/skipSegments?videoID=%s&categories=%s", t->it.id,
              t->modo == LT_MUSICA ? "%5B%22music_offtopic%22%2C%22sponsor%22%5D"
@@ -299,7 +318,7 @@ static void *fioTocar(void *a) {
     nTr = legacytube_ler_trechos(sb, tr, LT_MAX_TRECHOS);
     free(sb);
   }
-  printf("[legacytube] resolver %s: %s%s, %d trecho(s) do SponsorBlock\n", t->it.id,
+  printf("[legacytube] %s %s: %s%s, %d trecho(s) do SponsorBlock\n", t->troca ? "troca" : "resolver", t->it.id,
          url[0] && !e[0] ? modo : "falhou: ", url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr);
   fflush(stdout);
   pthread_mutex_lock(&trava);
@@ -315,39 +334,84 @@ static void *fioTocar(void *a) {
     if (canalUrl[0]) snprintf(pend.it.canalUrl, sizeof pend.it.canalUrl, "%s", canalUrl);
     snprintf(pend.detalhe, sizeof pend.detalhe, "%s", modo);
     if (dur > 0) pend.it.duracao = dur;
-    memcpy(pend.trechos, tr, sizeof tr);
-    pend.nTrechos = nTr;
+    if (!t->troca) { memcpy(pend.trechos, tr, sizeof tr); pend.nTrechos = nTr; }
+    pend.troca = t->troca;
+    if (inf) pendInfo = *inf; else ltp_zerar(&pendInfo);
   } else {
     pend.falhou = 1;
     snprintf(erroTocar, sizeof erroTocar, "%s", e[0] ? e : "sem resposta");
   }
   pthread_mutex_unlock(&trava);
-  free(json); free(t);
+  free(inf); free(json); free(t);
   return NULL;
+}
+
+// O que os Ajustes do LegacyTube pedem ao "resolver" (ltplayer.h).
+static void pedidoDosAjustes(Tocar *t) {
+  const char *iso = idioma_iso(ajustes_idioma());
+  const char *aud = ltp_audio_lingua(ajustes_lt_audio(), iso);
+  t->qualidade = ltp_altura_do_ajuste(ajustes_lt_qualidade());
+  t->legendas = legacytube_bib()->legendas;
+  t->formato = ajustes_lt_formato();
+  t->fraco = ltp_fraco(ajustes_lt_fraco(), ptv_gpu_fraca_atual());
+  if (aud) snprintf(t->audio, sizeof t->audio, "lang:%s", aud);
+  if (ajustes_lt_legendas() == 3 && iso && iso[0]) snprintf(t->traduzir, sizeof t->traduzir, "%s", iso);
+}
+
+static int disparar(Tocar *t) {
+  pthread_t f;
+  pthread_mutex_lock(&trava);
+  if (pend.resolvendo) { pthread_mutex_unlock(&trava); free(t); return 0; }
+  pend.resolvendo = 1; pend.pronto = pend.falhou = 0;
+  pthread_mutex_unlock(&trava);
+  if (pthread_create(&f, NULL, fioTocar, t) != 0) {
+    free(t);
+    pthread_mutex_lock(&trava); pend.resolvendo = 0; pthread_mutex_unlock(&trava);
+    return 0;
+  }
+  pthread_detach(f);
+  return 1;
 }
 
 void legacytube_tocar(int modo, const LtItem *it) { legacytube_tocar_de(modo, it, 0); }
 
 void legacytube_tocar_de(int modo, const LtItem *it, int doInicio) {
   Tocar *t;
-  pthread_t f;
   if (!it || !it->id[0] || !legacytube_disponivel()) return;
-  pthread_mutex_lock(&trava);
-  if (pend.resolvendo) { pthread_mutex_unlock(&trava); return; }
-  pend.resolvendo = 1; pend.pronto = pend.falhou = 0;
-  pthread_mutex_unlock(&trava);
+  if (legacytube_resolvendo()) return;
   t = calloc(1, sizeof *t);
-  if (!t) { pthread_mutex_lock(&trava); pend.resolvendo = 0; pthread_mutex_unlock(&trava); return; }
+  if (!t) return;
   t->modo = modo; t->it = *it; t->doInicio = doInicio;
-  t->qualidade = legacytube_bib()->qualidade;
-  t->legendas = legacytube_bib()->legendas;
-  if (pthread_create(&f, NULL, fioTocar, t) != 0) {
-    free(t);
-    pthread_mutex_lock(&trava); pend.resolvendo = 0; pthread_mutex_unlock(&trava);
-    return;
-  }
-  pthread_detach(f);
+  pedidoDosAjustes(t);
+  disparar(t);
 }
+
+// TROCA NO MENU DO PLAYER (step 3): a mesma pagina do YouTube (o Kotlin guarda
+// o StreamInfo por 20 min), outro par video/audio no .mpd; o player troca a
+// fonte e volta ao mesmo ponto (legacytube_passo).
+int legacytube_trocar(int itag, const char *audioId) {
+  Tocar *t;
+  if (!atual.url[0] || atual.modo != LT_VIDEOS || atual.it.vivo || !legacytube_disponivel()) return 0;
+  if (legacytube_resolvendo()) return 0;
+  t = calloc(1, sizeof *t);
+  if (!t) return 0;
+  t->modo = LT_VIDEOS; t->it = atual.it; t->troca = 1;
+  pedidoDosAjustes(t);
+  if (itag >= 0) atual.itag = itag;
+  if (audioId) {
+    if (audioId[0]) snprintf(atual.audio, sizeof atual.audio, "id:%s", audioId);
+    else atual.audio[0] = 0;
+  }
+  t->itag = atual.itag;
+  if (atual.audio[0]) snprintf(t->audio, sizeof t->audio, "%s", atual.audio);
+  return disparar(t);
+}
+int legacytube_trocando(void) {
+  int r;
+  pthread_mutex_lock(&trava); r = pend.resolvendo && atual.url[0]; pthread_mutex_unlock(&trava);
+  return r;
+}
+int legacytube_escolha_itag(void) { return atual.itag; }
 int legacytube_resolvendo(void) { int r; pthread_mutex_lock(&trava); r = pend.resolvendo; pthread_mutex_unlock(&trava); return r; }
 
 // --- biblioteca ---------------------------------------------------------------
@@ -462,6 +526,19 @@ int legacytube_barra_trechos(float *ini, float *fim, int max) {
   return legacytube_trechos_fracoes(atual.trechos, atual.nTrechos, dur, ini, fim, max);
 }
 
+// --- o player do LegacyTube (step 3, ltmenu.h) ---
+int legacytube_tocando(void) { return atual.url[0] && atual.modo == LT_VIDEOS && tocandoNosso(); }
+const LtpInfo *legacytube_info(void) { return &atualInfo; }
+const LtItem *legacytube_item_atual(void) { return &atual.it; }
+int legacytube_trecho_proximo(double pos, double janela, LtTrecho *t) {
+  for (int i = 0; i < atual.nTrechos; i++) {
+    if (atual.pulados & (1u << (i < 32 ? i : 31))) continue;
+    if (atual.trechos[i].ini > pos && atual.trechos[i].ini - pos <= janela) { if (t) *t = atual.trechos[i]; return 1; }
+  }
+  return 0;
+}
+char *legacytube_chamar(const char *acao, const char *arg) { return legacytube_disponivel() ? chamarKotlin(acao, arg) : NULL; }
+
 int legacytube_terminou(char *id, size_t n) {
   if (!terminouPend) return 0;
   terminouPend = 0;
@@ -483,6 +560,26 @@ void legacytube_passo(int naTela) {
   }
   // Saiu da tela do LegacyTube antes de o video resolver (voltou, abriu um
   // filme): o resultado atrasado nao toma o player.
+  if (abrir && pend.troca) {
+    // TROCA DE QUALIDADE/AUDIO (menu do player): a fonte nova entra na mesma
+    // sessao do player, no mesmo ponto e na mesma velocidade.
+    abrir = 0;
+    if (atual.url[0] && player_aberto() && tocandoNosso()) {
+      double pos = video_pronto() ? video_pos() : atual.ultPos;
+      char cab[440];
+      atual.velTroca = video_velocidade_atual();
+      snprintf(cab, sizeof cab, "User-Agent: %s", pend.ua);
+      video_definir_cabecalhos(pend.ua[0] ? cab : "");
+      atualInfo = pendInfo;
+      snprintf(atual.url, sizeof atual.url, "%s", pend.url);
+      player_definir_retomada_fonte(pos > 0 ? pos : 0.0);
+      player_voltar_a_esperar();
+      player_definir_fonte(pend.url);
+      atual.velAplicada = 0; atual.retomou = 1;
+      printf("[legacytube] troca %s (%s) em %.1f s\n", atual.it.id, pend.detalhe, pos);
+      fflush(stdout);
+    } else printf("[legacytube] troca chegou com o player fechado: descartada\n");
+  }
   if (abrir && !naTela) {
     printf("[legacytube] video resolvido depois de sair da tela: descartado\n");
     abrir = 0;
@@ -500,6 +597,8 @@ void legacytube_passo(int naTela) {
       memcpy(atual.trechos, pend.trechos, sizeof atual.trechos);
       atual.nTrechos = pend.nTrechos;
       atual.pulados = 0; atual.viuAberto = 0; atual.retomou = 0; atual.velAplicada = 0;
+      atual.legAplicada = 0; atual.quadrosProntos = 0; atual.velTroca = 0; atual.itag = 0; atual.audio[0] = 0;
+      atualInfo = pendInfo;
       terminouPend = 0;
       atual.modo = pend.modo;
       atual.it = pend.it;
@@ -555,11 +654,35 @@ void legacytube_passo(int naTela) {
       } else if (!atual.retomou) atual.retomou = 1;
       // VELOCIDADE da pagina do video: uma vez, com o pipeline pronto (o
       // player volta a 1x a cada titulo; o painel de audio continua mandando).
+      // Velocidade padrao (Ajustes > LegacyTube); depois de uma troca de
+      // qualidade, a que estava valendo.
       if (!atual.velAplicada) {
-        int v = legacytube_bib()->velocidade;
-        atual.velAplicada = 1;
+        int v = atual.velTroca > 0 ? atual.velTroca : LTP_VEL[ajustes_lt_velocidade()];
+        atual.velAplicada = 1; atual.velTroca = 0;
         if (atual.modo == LT_VIDEOS && !atual.it.vivo && v && v != VEL_NORMAL && video_velocidade_suportada())
           video_velocidade(v);
+      }
+      // LEGENDAS AO ABRIR (step 3): uma vez, quando as faixas chegam (ate ~6 s).
+      if (!atual.legAplicada && atual.modo == LT_VIDEOS) {
+        int modoLeg = ajustes_lt_legendas(), n = video_n_legenda();
+        if (!modoLeg) atual.legAplicada = 1;
+        else if (n > 0 || ++atual.quadrosProntos > 360) {
+          atual.legAplicada = 1;
+          if (modoLeg == 1) video_escolher_legenda(-1);
+          else {
+            const char *iso = idioma_iso(ajustes_idioma());
+            size_t li = iso ? strlen(iso) : 0;
+            for (int i = 0; li && i < n; i++) {
+              const VideoFaixa *f = video_legenda(i);
+              if (f && !strncmp(f->idioma, iso, li) && (f->idioma[li] == 0 || f->idioma[li] == '-')) {
+                video_escolher_legenda(i);
+                printf("[legacytube] legenda ao abrir: %s\n", f->rotulo);
+                fflush(stdout);
+                break;
+              }
+            }
+          }
+        }
       }
       if (pos > 0) atual.ultPos = pos;
       if (dur > 0) atual.ultDur = dur;
