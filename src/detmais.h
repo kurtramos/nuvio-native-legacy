@@ -23,7 +23,9 @@
 #include "gfx.h"
 
 // Ordem FIXA das linhas (a do uso: o trailer e o que mais se procura).
-enum { DMAIS_TRAILER = 0, DMAIS_EXPLORAR, DMAIS_ARTE, DMAIS_RECOMENDAR, DMAIS_SINOPSE, DMAIS_N };
+// DMAIS_TRANSMITIR (Nuvio Legacy+ step 4): "Enviar para a TV" (castui.h), so
+// no Android; no fim, a ordem das outras nao muda.
+enum { DMAIS_TRAILER = 0, DMAIS_EXPLORAR, DMAIS_ARTE, DMAIS_RECOMENDAR, DMAIS_SINOPSE, DMAIS_TRANSMITIR, DMAIS_N };
 
 // Abre com as acoes que existem neste titulo (`disp[i]` != 0), foco na
 // primeira. Sem nenhuma disponivel, nao abre.

@@ -100,6 +100,9 @@ const char *legacytube_erro(void);
 // ponto salvo no historico.
 void legacytube_tocar(int modo, const LtItem *it);
 void legacytube_tocar_de(int modo, const LtItem *it, int doInicio);
+// Enviar para a TV (castui.c): o video no ponto `pos` (segundos; 0 = do
+// comeco), mesmo fora da tela do LegacyTube.
+void legacytube_tocar_em(const LtItem *it, double pos);
 int  legacytube_resolvendo(void);
 // Fio da tela, todo quadro: abre o player quando a URL chega, retoma, pula os
 // trechos do SponsorBlock e grava o historico. Barato quando nada esta pendente.

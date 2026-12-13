@@ -238,6 +238,10 @@ static const char *ajVisualIcone(int op) {
     case AJ_LT_LEGENDAS: return "aj_captions";
     case AJ_LT_AUDIO: return "aj_audio-lines";
     case AJ_LT_DISLIKE: return "aj_thumbs-down";
+    case AJ_CAST_RECEBER: return "aj_cast";
+    case AJ_CAST_PERGUNTAR: return "aj_shield-check";
+    case AJ_CAST_PARES: return "aj_link";
+    case AJ_CAST_NOME: return "aj_tv";
     case AJ_DISCORD: return "aj_message-square";
     case AJ_ANIM: return "aj_activity";
     case AJ_ENQUETES: return "aj_bell";

@@ -447,3 +447,7 @@
   0, // ltAudioLocal: Original
   0, // ltDislikeLocal: On (V_LIGA 0)
 
+  0, // castReceberLocal: Automatic (on in the TV interface, off in Mobile mode)
+  1, // castPerguntarLocal: Off (V_LIGA 1: a paired phone casts without asking)
+  0, // -castPares: action row (the paired devices sheet)
+  0, // -castNome: action row (the name lives in transmissao-id.txt)

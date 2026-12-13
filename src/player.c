@@ -209,6 +209,7 @@ extern int trakt_scrobble_alvo(int, const TraktScrobbleAlvo *, double, double,
 #include "seekpasso.h"    // Settings "Passo do avanço" / "Acelerar ao segurar" (Nuvio Legacy+)
 #include "video_seekretry.h"
 #include "queda.h"
+#include "castui.h"        // Enviar para a TV (Nuvio Legacy+ step 4): o botao e o controle
 // Sem tecla por este tempo, o avanco termina: manda a posicao ao pipeline e
 // retoma. 420 ms e maior que o intervalo de repeticao do controle (que na C9
 // fica perto de 100 ms) e menor que o tempo de reacao de quem soltou de
@@ -270,7 +271,7 @@ extern int trakt_scrobble_alvo(int, const TraktScrobbleAlvo *, double, double,
 // Na serie, Anterior/Proximo ficam ao lado do Play; o restante conserva a ordem.
 enum { PLR_PLAY, PLR_CC, PLR_AUDIO, PLR_ASPECTO,
        PLR_FONTES, PLR_EPISODIOS, PLR_PROXIMO, PLR_REINICIAR, PLR_NESTE,
-       PLR_PARTE_ANT, PLR_PARTE_PROX, PLR_LTMENU, PLR_NBTNS };
+       PLR_PARTE_ANT, PLR_PARTE_PROX, PLR_LTMENU, PLR_CAST, PLR_NBTNS };
 
 // Avanco em curso: enquanto vale, posSeg e do DONO e nao do pipeline.
 static int    scrubbing, scrubPassos, scrubTocava, scrubDir, scrubToque;
@@ -1130,6 +1131,18 @@ static int retomadaNaPreparacao;
 // REPETIDAS de player_definir_episodio — uma delas dispara quando o nome do
 // episodio chega tarde (player_atualizar) e reatribuiria retomarPct.
 static int semRetomada;
+// ENVIAR PARA A TV (step 4): o ponto que o celular mandou. Vale para a proxima
+// abertura (ate 2 min) e sobrevive as re-chamadas de player_definir_episodio;
+// a fonte que abre leva ele e o consome.
+static double castRetomar = -1.0;
+static Uint32 castRetomarEm;
+// A saida pedida pela transmissao nao vira PiP (a TV toca agora).
+static int saidaSemMini;
+void player_retomar_em(double s) {
+  castRetomar = isfinite(s) && s >= 0.0 ? s : -1.0;
+  castRetomarEm = SDL_GetTicks();
+}
+static int castRetomarVale(void) { return castRetomar >= 0.0 && SDL_GetTicks() - castRetomarEm < 120000u; }
 int player_indice(void) { return idxAtual(); }
 const char *player_linha_episodio(void) { return linhaEp; }
 int  player_pediu_guia(void) { int v = pedGuia; pedGuia = 0; return v; }
@@ -1387,7 +1400,7 @@ void player_definir_episodio(int t, int e) {
   atualizarTipoItem();
   const CatItem *c = item();
   if (t != epT || e != epE) {
-    retomarFonteSeg = -1.0;
+    retomarFonteSeg = castRetomarVale() && aberto ? castRetomar : -1.0;
     memset(&scrobbleAlvo, 0, sizeof scrobbleAlvo); scrobbleAlvoPronto = 0;
     scrobbleTvdbCapturado = 0;
   }
@@ -2269,6 +2282,8 @@ void player_abrir(int indiceCatalogo, const char *url) {
   memset(&zapEst, 0, sizeof zapEst); bannerAV = 0.0f; botaoAV = 0; infoAV = 0; pedRecarregar = 0; pedUltimo = 0; pedNumero = 0; ltv_dig_limpar(&digitosCanal);
   avLat0 = -1.0; avAtraso = 0.0; avPausaDesde = 0;
   retomadaAplicada=0; semRetomada=0; retomarFonteSeg = -1.0; baseT = baseE = -1;
+  saidaSemMini = 0;
+  if (castRetomarVale()) retomarFonteSeg = castRetomar;   // Enviar para a TV: o ponto do celular
   abertoEm = SDL_GetTicks(); medirAbertura = 1; tocouMedido = 0; loadEm = 0;
 #if defined(NV_ANDROID) || defined(NV_NATIVE_SEEK_TEST)
   retomarSeg = 0.0;
@@ -2531,6 +2546,7 @@ static void tocarFonteInterno(const char *url) {
                                     retomadaNaPreparacao ? ponto : 0.0,
                                     retomadaNaPreparacao && retomarFonteSeg < 0.0 && ponto <= 0.0 ? retomarPct : 0.0);
     if (!comVideo) retomadaNaPreparacao = 0;
+    else castRetomar = -1.0;   // o ponto do celular foi usado
 #elif defined(NV_TPK)
     // .tpk (owner 18/11): the same point the seek after ready used (the source's
     // own seconds, else the percent) goes with the open; the host seeks in Ready,
@@ -3754,7 +3770,13 @@ static PlrRect miniDestino(void) {
 }
 
 int  player_minimizavel(void) {
-  return canalSessao && comVideo && !(xtream_e_id(player_id_canal()) && xtream_conexoes_limitadas());
+  return canalSessao && comVideo && !saidaSemMini && !(xtream_e_id(player_id_canal()) && xtream_conexoes_limitadas());
+}
+// O mesmo Voltar do player (grava o progresso, sai pelo caminho de sempre).
+void player_pedir_saida(void) {
+  if (!aberto) return;
+  saidaSemMini = 1;
+  saindo = 1; pediuSair = 1;
 }
 int  player_mini_ativo(void)  { return mini; }
 void player_manter_mini(void) {
@@ -4038,6 +4060,8 @@ static int transporteAcoes(PlrAcao a[PLR_NBTNS]) {
   a[n++] = (PlrAcao){PLR_FONTES, 1};
   if (temUltimoBotao()) a[n++] = (PlrAcao){PLR_EPISODIOS, 1};
   if (serie) a[n++] = (PlrAcao){PLR_NESTE, 1};
+  // Nuvio Legacy+ step 4: Enviar para a TV (no fim: a ordem de sempre nao muda).
+  if (castui_pode_enviar()) a[n++] = (PlrAcao){PLR_CAST, 1};
   return n;
 }
 static int transporteHabilitado(int id) {
@@ -4547,6 +4571,18 @@ static void alternarTocando(void) {
   pausaPessoa = !tocando;
   if (comVideo) video_pausar(!tocando);
 }
+// ENVIAR PARA A TV: o controle do celular (castui.c, fio da tela).
+void player_remoto_tocar(int tocar) {
+  if (!aberto || !comVideo) return;
+  if ((tocar != 0) != (tocando != 0)) alternarTocando();
+}
+void player_remoto_ir(double s) {
+  if (!aberto || !comVideo || ehCanal() || !isfinite(s)) return;
+  if (s < 0.0) s = 0.0;
+  if (duracaoSeg > 1.0f && s > duracaoSeg - 1.0f) s = duracaoSeg - 1.0f;
+  posSeg = posVis = (float)s; posVisV = 0.0f; posVisSolto = 0;
+  buscarUsuario(s);
+}
 
 // --- CANAL AO VIVO: fileira de botoes e dados do OSD proprio ----------------------
 // PAUSAR: so quando o fluxo tem janela de tempo (duracao > 0, o DVR do provedor).
@@ -4608,6 +4644,7 @@ static int avBotoes(int *ids) {
   ids[n++] = AV_B_RECARREGAR;
   ids[n++] = AV_B_FONTE;
   ids[n++] = AV_B_ULTIMO;
+  if (castui_pode_enviar()) ids[n++] = AV_B_CAST;   // Enviar para a TV (step 4)
   ids[n++] = AV_B_ASPECTO;   // no fim, como no mockup do Glass UI
   return n;
 }
@@ -4635,6 +4672,7 @@ static void avAtivar(int b) {
     case AV_B_RECARREGAR: pedRecarregar = 1; break;
     case AV_B_ULTIMO: pedUltimo = 1; break;
     case AV_B_FONTE: pedFontes = 1; break;
+    case AV_B_CAST: castui_abrir_envio(); break;
   }
 }
 
@@ -5090,6 +5128,7 @@ static int ativarBotao(int i, int repetiu) {
     case PLR_FONTES: pedFontes = 1; break;
     case PLR_NESTE: nesteAberto = 1; nesteT = epT; nesteE = epE; break;
     case PLR_LTMENU: esconderControles(); ltmenu_abrir(0); break;
+    case PLR_CAST: esconderControles(); castui_abrir_envio(); break;
     case PLR_EPISODIOS:
       if (ehCanal()) pedGuia = 1;
       else if (epE > 0) episodios_abrir(idxAtual(), epT, epE);
@@ -6848,6 +6887,7 @@ static const char *iconeBotao(int i) {
     case PLR_REINICIAR: return "pl_rotate-ccw";
     case PLR_NESTE:     return "pl_users";
     case PLR_LTMENU:    return "aj_sliders-horizontal";
+    case PLR_CAST:      return "aj_cast";
     default:            return epE > 0 ? "pl_list-video" : "pl_film";
   }
 }
@@ -6864,6 +6904,7 @@ static const char *rotuloBotao(int i) {
     case PLR_REINICIAR: return "Assistir do começo";
     case PLR_NESTE:     return "Neste episódio";
     case PLR_LTMENU:    return "Opções";
+    case PLR_CAST:      return "Enviar para a TV";
     default:            return ehCanal() ? "Guia" : epE > 0 ? "Epis\xc3\xb3""dios" : "Relacionados";
   }
 }

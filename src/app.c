@@ -32,6 +32,10 @@
 #include "jogos.h"
 #include "jogosui.h"
 #include "legacytube.h"
+#include "cast.h"
+#include "castui.h"
+#include "buscanorm.h"
+#include "progresso.h"
 #include "legacytubeui.h"
 #include "ltmenu.h"
 #include "lmusica.h"     // LegacyMusic: o tocador proprio e a tela (modo LT_MUSICA)
@@ -4148,6 +4152,239 @@ static void tocarCanal(const CatItem *it) {
 // tocam como fonte AUTOMATICA de filme (tentarProximaFonteVOD: erro, prazo de
 // abertura, trava, e o fim cedo do fluxo). Os dois pedem a proxima ao rodizio,
 // que segue a ordem da tela dando a volta; tentados todos, o cartao de erro.
+// --- ENVIAR PARA A TV (Nuvio Legacy+ step 4, cast.h / castui.h) ----------------
+// O que este aparelho toca agora (ou a pagina do titulo aberta), para mandar a
+// outro. A URL so vai no "Enviar esta fonte exata"; endereco local (o proxy
+// do app em 127.0.0.1) nao serve a outro aparelho e fica de fora.
+static void castUrlDaFonte(CastPedido *p) {
+  const Stream *s = stream_atual() >= 0 ? stream_item(stream_atual()) : NULL;
+  const char *u = s && s->url[0] ? s->url : video_url_atual();
+  const char *c = s && s->url[0] ? s->cabecalhos : video_cabecalhos();
+  p->url[0] = p->cabs[0] = 0;
+  if (!u || strncmp(u, "http", 4) || strstr(u, "://127.0.0.1") || strstr(u, "://localhost")) return;
+  snprintf(p->url, sizeof p->url, "%s", u);
+  snprintf(p->cabs, sizeof p->cabs, "%s", c ? c : "");
+}
+int app_cast_agora(CastPedido *p) {
+  const CatItem *ci;
+  memset(p, 0, sizeof *p);
+  if (player_aberto() && !player_quer_sair()) {
+    if (player_id_canal()[0]) {
+      p->tipo = CAST_LIVE;
+      snprintf(p->canalId, sizeof p->canalId, "%s", player_id_canal());
+      snprintf(p->canalNome, sizeof p->canalNome, "%s", player_titulo_canal());
+      snprintf(p->canalBase, sizeof p->canalBase, "%s", atualCanalBase);
+      snprintf(p->titulo, sizeof p->titulo, "%s", player_titulo_canal());
+      snprintf(p->sub, sizeof p->sub, "%s", i18n("Ao vivo"));
+      castUrlDaFonte(p);
+      return 1;
+    }
+    ci = cat_item(player_indice());
+    if (!ci || !ci->imdb[0]) return 0;
+    p->pos = player_posicao_seg();
+    p->dur = player_duracao_seg();
+    snprintf(p->titulo, sizeof p->titulo, "%s", ci->titulo);
+    if (!strncmp(ci->imdb, "yt:", 3)) {
+      p->tipo = CAST_YT;
+      snprintf(p->yt, sizeof p->yt, "%s", ci->imdb + 3);
+      snprintf(p->ytCanal, sizeof p->ytCanal, "%s", ci->sinopse);
+      snprintf(p->sub, sizeof p->sub, "%s", ci->sinopse);
+      return 1;
+    }
+    p->tipo = CAST_VOD;
+    snprintf(p->imdb, sizeof p->imdb, "%s", ci->imdb);
+    snprintf(p->tipoCat, sizeof p->tipoCat, "%s", ci->tipo);
+    if (!strcmp(ci->tipo, "series")) {
+      player_episodio_atual(&p->temporada, &p->episodio);
+      if (p->episodio > 0) snprintf(p->sub, sizeof p->sub, i18n("T%d:E%d"), p->temporada, p->episodio);
+    }
+    castUrlDaFonte(p);
+    return 1;
+  }
+  // A pagina do titulo: o episodio do card de Continuar (ou o primeiro), do
+  // ponto salvo deste aparelho.
+  if (detail_aberto() && (ci = cat_item(detail_indice())) && ci->imdb[0] && strncmp(ci->imdb, "yt:", 3)) {
+    char chave[48];
+    ProgRegistro r;
+    int serie = !strcmp(ci->tipo, "series");
+    p->tipo = CAST_VOD;
+    snprintf(p->imdb, sizeof p->imdb, "%s", ci->imdb);
+    snprintf(p->tipoCat, sizeof p->tipoCat, "%s", ci->tipo);
+    snprintf(p->titulo, sizeof p->titulo, "%s", ci->titulo);
+    if (serie) {
+      p->temporada = ci->episodio > 0 ? ci->temporada : 1;
+      p->episodio = ci->episodio > 0 ? ci->episodio : 1;
+      snprintf(p->sub, sizeof p->sub, i18n("T%d:E%d"), p->temporada, p->episodio);
+    }
+    prog_chave(chave, sizeof chave, ci->imdb, serie ? p->temporada : 0, serie ? p->episodio : 0);
+    if (prog_por_chave(chave, &r) && r.posSeg > 0 && r.durSeg > 0 && r.posSeg < r.durSeg - 60.0) {
+      p->pos = r.posSeg; p->dur = r.durSeg;
+    }
+    return 1;
+  }
+  return 0;
+}
+
+// O LADO QUE RECEBE (e o celular quando a TV devolve): executa o pedido pelo
+// caminho de sempre. Catalogo = o mesmo do Continuar assistindo (pagina +
+// reproduzir, com as fontes, os addons e o debrid DESTE aparelho), so que no
+// ponto que veio. Canal = o mesmo canal nas listas deste aparelho. LegacyTube =
+// o video no ponto. "Fonte exata" = o link como fonte manual.
+enum { CX_NADA = 0, CX_FECHAR, CX_ABRIR, CX_DETALHE, CX_CANAIS };
+static struct { int fase; CastPedido p; Uint32 desde; } castX;
+
+void app_cast_executar(const CastPedido *p) {
+  if (!p || !p->tipo) return;
+  castX.p = *p;
+  castX.fase = CX_FECHAR;
+  castX.desde = SDL_GetTicks();
+}
+int app_cast_executando(void) { return castX.fase != CX_NADA; }
+
+static int castAcharCanal(const CastPedido *p, CatItem *it) {
+  int n, i, carregando = 0;
+  char alvo[300], nome[300];
+  guia_preparar_busca();
+  n = guia_lista_canais(&carregando);
+  for (i = 0; i < n && p->canalId[0]; i++) {
+    const char *id = NULL, *nm = NULL, *base = NULL;
+    if (guia_canal_campos(i, &id, &nm, NULL, NULL, &base) && id && !strcmp(id, p->canalId))
+      return guia_item_do_canal(id, nm, base, it);
+  }
+  busca_normalizar(p->canalNome, alvo, sizeof alvo);
+  if (!alvo[0]) return 0;
+  for (i = 0; i < n; i++) {
+    const char *id = NULL, *nm = NULL, *base = NULL;
+    if (!guia_canal_campos(i, &id, &nm, NULL, NULL, &base) || !nm) continue;
+    busca_normalizar(nm, nome, sizeof nome);
+    if (!strcmp(nome, alvo)) return guia_item_do_canal(id, nm, base, it);
+  }
+  { int idx[4];
+    if (guia_buscar_canais(alvo, idx, 4) > 0) {
+      const char *id = NULL, *nm = NULL, *base = NULL;
+      if (guia_canal_campos(idx[0], &id, &nm, NULL, NULL, &base)) return guia_item_do_canal(id, nm, base, it);
+    } }
+  return 0;
+}
+
+// A fonte exata: o link do outro aparelho, aberto como fonte manual.
+static void castTocarExato(const CastPedido *p) {
+  CatItem *c;
+  Stream *s;
+  int k = -1, canal = p->tipo == CAST_LIVE;
+  if (!p->url[0]) return;
+  c = calloc(1, sizeof *c);
+  s = calloc(1, sizeof *s);
+  if (!c || !s) { free(c); free(s); return; }
+  if (!canal && p->imdb[0]) k = cat_indice_por_imdb(p->imdb);
+  if (k < 0) {
+    snprintf(c->imdb, sizeof c->imdb, "%s", canal ? (p->canalId[0] ? p->canalId : "cast:canal") : (p->imdb[0] ? p->imdb : "cast:video"));
+    snprintf(c->tipo, sizeof c->tipo, "%s", canal ? "channel" : (p->tipoCat[0] ? p->tipoCat : "movie"));
+    snprintf(c->titulo, sizeof c->titulo, "%s", canal ? p->canalNome : p->titulo);
+    k = cat_indice_por_imdb(c->imdb);
+    if (k < 0) k = cat_acrescentar(c);
+  }
+  if (k < 0) { free(c); free(s); return; }
+  snprintf(s->rotulo, sizeof s->rotulo, "%s", i18n("Fonte do celular"));
+  snprintf(s->url, sizeof s->url, "%s", p->url);
+  snprintf(s->cabecalhos, sizeof s->cabecalhos, "%s", p->cabs);
+  s->fileIdx = -1;
+  player_descartar_retido();
+  if (player_aberto() || player_retido()) player_encerrar();
+  novaGeracaoFonte(); limparFontePendente(); preparoEspera = 0;
+  aguardandoFonte = 0;
+  limparFonteVOD();
+  diagnostico_cancelar_vazao();
+  addons_legendas_esquecer();
+  if (!canal) player_retomar_em(p->pos);
+  player_abrir(k, NULL);
+  if (canal) player_marcar_canal(cat_item(k));
+  else if (p->temporada >= 0 && p->episodio > 0) player_definir_episodio(p->temporada, p->episodio);
+  stream_definir_alvo(cat_item(k) ? cat_item(k)->imdb : "");
+  stream_definir_lista(s, 1);
+  if (stream_n() > 0) { stream_definir_atual(0); abrirFonteManualDireta(stream_item(0)); }
+  else player_encerrar();
+  cc_zerar(s->url, sizeof s->url); cc_zerar(s->cabecalhos, sizeof s->cabecalhos);
+  free(c); free(s);
+  printf("[cast] tocando a fonte do celular\n");
+  fflush(stdout);
+}
+
+static void castAbrirTitulo(int k, const CastPedido *p) {
+  const CatItem *ci = cat_item(k);
+  cwTocarT = cwTocarE = 0; cwEspera = 0;
+  abrirPorIndice(k);
+  if (!detail_aberto() && ci) { desc_pedir_titulo(ci->imdb); castX.fase = CX_DETALHE; return; }
+  if (ci && !strcmp(ci->tipo, "series") && p->temporada >= 0 && p->episodio > 0) { cwTocarT = p->temporada; cwTocarE = p->episodio; }
+  cwRetomar = 1;
+  player_retomar_em(p->pos);
+  detail_pedir_reproduzir();
+  castX.fase = CX_NADA;
+  printf("[cast] abrindo o titulo pelas fontes deste aparelho\n");
+  fflush(stdout);
+}
+
+static void castPasso(void) {
+  CastPedido *p = &castX.p;
+  Uint32 esperou = SDL_GetTicks() - castX.desde;
+  switch (castX.fase) {
+    case CX_FECHAR:
+      // O que tocava aqui da lugar ao que veio (no quadro seguinte abre).
+      player_descartar_retido();
+      if (player_aberto() || player_retido() || player_mini_ativo()) { player_encerrar(); limparFonteVOD(); }
+      if (detail_aberto()) detail_fechar_seco();
+      if (menu_aberto()) menu_fechar();
+      castX.fase = CX_ABRIR;
+      return;
+    case CX_ABRIR:
+      if (p->tipo == CAST_YT) {
+        LtItem it;
+        memset(&it, 0, sizeof it);
+        snprintf(it.id, sizeof it.id, "%s", p->yt);
+        snprintf(it.titulo, sizeof it.titulo, "%s", p->titulo);
+        snprintf(it.canal, sizeof it.canal, "%s", p->ytCanal);
+        it.duracao = p->dur > 0 ? (long)p->dur : 0;
+        legacytube_tocar_em(&it, p->pos);
+        castX.fase = CX_NADA;
+        return;
+      }
+      if (p->tipo == CAST_LIVE) { castX.fase = CX_CANAIS; return; }
+      if (p->exato && p->url[0]) { castTocarExato(p); castX.fase = CX_NADA; return; }
+      { int k = p->tipoCat[0] ? cat_indice_por_imdb_tipo(p->imdb, p->tipoCat) : -1;
+        if (k < 0) k = cat_indice_por_imdb(p->imdb);
+        if (k >= 0) castAbrirTitulo(k, p);
+        else if (p->imdb[0]) { desc_pedir_titulo(p->imdb); castX.fase = CX_DETALHE; }
+        else castX.fase = CX_NADA; }
+      return;
+    case CX_DETALHE: {
+      const CatItem *ci = detail_aberto() ? cat_item(detail_indice()) : NULL;
+      if (ci && !strcmp(ci->imdb, p->imdb)) { castAbrirTitulo(detail_indice(), p); return; }
+      if (esperou > 25000u) {
+        ilha_avisar("cast", ILHA_ERRO, "aj_cast", i18n("Não deu para abrir o título nesta TV."), 5000u, 0);
+        castX.fase = CX_NADA;
+      }
+      return; }
+    case CX_CANAIS: {
+      CatItem *it = calloc(1, sizeof *it);
+      int carregando = 0;
+      if (it && castAcharCanal(p, it)) {
+        tocarCanal(it);
+        free(it);
+        castX.fase = CX_NADA;
+        return;
+      }
+      free(it);
+      guia_lista_canais(&carregando);
+      // A lista ainda carregando: tenta de novo a cada quadro por ate 30 s.
+      if (carregando && esperou < 30000u) return;
+      if (p->exato && p->url[0]) castTocarExato(p);
+      else ilha_avisar("cast", ILHA_ERRO, "aj_cast", i18n("Este canal não está nas listas desta TV."), 5000u, 0);
+      castX.fase = CX_NADA;
+      return; }
+    default: return;
+  }
+}
+
 static void tocarLinkDoJogo(int entrada, int link) {
   Stream *l = NULL;
   int n, esc = -1, k, idx = -1;
@@ -4966,6 +5203,9 @@ void app_evento(const SDL_Event *e) {
   // O painel de envio do registro (Ajustes > Enviar registro, ou o "Enviar
   // agora" do painel): modal, come o teclado enquanto aberto.
   if (registro_envio_evento(e)) return;
+  // ENVIAR PARA A TV (castui.h): o cartao "quer transmitir" na TV e, no
+  // celular, a folha de envio e o controle. Abertos, comem o teclado todo.
+  if (castui_evento(e)) return;
   // A CENTRAL DE CONTROLE (central.h, CH+ segurado) e uma camada: aberta, come
   // o teclado todo, por cima do player, das folhas e das ilhas.
   if (central_aberta()) { central_evento(e); return; }
@@ -7678,7 +7918,12 @@ void app_atualizar(float dt, Uint32 agora) {
       it.meta   = ci ? ci->meta : NULL;
       abrirTitulo(&it, 0, 1);
     } }
-  legacytube_passo(tela == TELA_LEGACYTUBE);   // abre o video resolvido e pula os trechos do SponsorBlock
+  legacytube_passo(tela == TELA_LEGACYTUBE);
+  // ENVIAR PARA A TV: o servidor, o pedido aceito (abre pelo caminho de
+  // sempre) e o controle (cast.h, castui.h).
+  cast_passo();
+  castPasso();
+  castui_atualizar(dt, agora);   // abre o video resolvido e pula os trechos do SponsorBlock
   lmus_passo(tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA);   // LegacyMusic: fila, fim da faixa; fora da tela o som para
   legasync_passo();     // LegaSync: a Live TV mudou nesta TV? sobe no proximo ciclo
   ytconta_passo();      // conta do YouTube: inscricoes na biblioteca, avisos, conta que saiu
@@ -8352,6 +8597,9 @@ void app_desenhar(Uint32 agora) {
     CAMADA_SE(dicascontrole_ocupado());
     dicascontrole_desenhar(agora);
   }
+  // ENVIAR PARA A TV por cima de tudo: o cartao da TV, a folha e o controle do
+  // celular, e a pilula "Transmitindo para ..." (castui.h; registra os alvos).
+  if (!registro_aberto() && tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL) castui_desenhar(agora);
 }
 
 int app_quer_sair(void) { return sair; }
@@ -8368,6 +8616,7 @@ int app_central_pode(void) {
 }
 
 void app_encerrar(void) {
+  cast_encerrar();   // o servidor e o fio do celular saem antes do resto
   avisos_encerrar();   // saida limpa: apaga a marca de sessao viva
   audioext_memoria_descarregar();   // o ultimo ajuste de sincronia ainda na espera
   preparoInvalidar();

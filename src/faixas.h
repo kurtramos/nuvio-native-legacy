@@ -59,6 +59,10 @@ const char *faixas_legenda_externa_id(void);
 // Choose the primary: embedded track `i` (-1 = off) / an addon entry COPY.
 void faixas_escolher_embutida(int i);
 void faixas_escolher_externa(const Legenda *copia);
+// Enviar para a TV (castui.c): a faixa de audio `i` (video_audio) e a
+// velocidade em centesimos, pelos caminhos da folha.
+void faixas_escolher_audio_remoto(int i);
+void faixas_velocidade_remota(int c);
 // The ASS/collector state label of embedded track `i` (NULL = nothing to say).
 const char *faixas_legenda_marca(int i);
 // Notes the playing file's own audio language (audioext_idioma_principal),

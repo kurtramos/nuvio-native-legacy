@@ -6933,6 +6933,13 @@ void stream_folha_atualizar(float dt, Uint32 agora) {
 #endif
   rolagem=anim_mola2(&velRol,rolagem,alvoRolagem(),dt,NV_MOLA2_SCROLL);
 }
+// ENVIAR PARA A TV: o controle do celular escolheu a fonte `i` da lista que a
+// TV tem agora; o roteador toca como se fosse o OK na folha.
+int stream_escolher_remoto(int i) {
+  if (i < 0 || i >= n) return 0;
+  escolha = i; escolhaGeracao = listaGeracao;
+  return 1;
+}
 int stream_folha_escolheu(int *out) {
   if(escolha<0) return 0;
   // A resposta da busca pode substituir a lista entre o OK e este quadro.

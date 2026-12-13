@@ -71,6 +71,13 @@ void player_definir_fonte_escolhida(int sim);
 int player_pediu_salto_parte(int *k, double *pos);
 // Busca pedida pelo app (o ponto escolhido numa parte recem-aberta).
 void player_buscar_para(double s);
+// ENVIAR PARA A TV (castui.c): o ponto de onde a proxima abertura comeca (o do
+// celular; 0 = do comeco), tocar/pausar e ir para um ponto pelo controle.
+void player_retomar_em(double s);
+void player_remoto_tocar(int tocar);
+void player_remoto_ir(double s);
+// O Voltar do player, pedido pela transmissao (sem virar PiP no canal).
+void player_pedir_saida(void);
 // O fim do arquivo que toca e do app (a fileira de arquivos da fonte): sem pos-reproducao.
 void player_fim_proprio(int sim);
 int player_transporte_pedido_pendente(void);

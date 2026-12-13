@@ -55,6 +55,8 @@ static struct {
   LtTrecho trechos[LT_MAX_TRECHOS];
   int nTrechos;
   int troca;               // step 3: outra qualidade/faixa do MESMO video (a fonte troca no player)
+  int forcado;             // Enviar para a TV: abre fora da tela do LegacyTube, no ponto forcarPos
+  double forcarPos;
 } pend;
 // Os extras do player (ltplayer.h) do pedido e da reproducao em curso: grandes
 // demais para irem dentro de pend/atual (o memcpy so acontece na abertura).
@@ -349,6 +351,8 @@ typedef struct {
   int modo, doInicio, qualidade, legendas, formato, fraco, itag, troca, sbMascara;
   char audio[48], traduzir[16];
   LtItem it;
+  int forcado;
+  double forcarPos;
 } Tocar;
 
 static void *fioTocar(void *a) {
@@ -400,6 +404,7 @@ static void *fioTocar(void *a) {
   pend.resolvendo = 0;
   if (url[0] && !e[0]) {
     pend.pronto = 1; pend.falhou = 0; pend.modo = t->modo; pend.doInicio = t->doInicio;
+    pend.forcado = t->troca ? 0 : t->forcado; pend.forcarPos = t->forcarPos;
     pend.it = t->it;
     snprintf(pend.url, sizeof pend.url, "%s", url);
     snprintf(pend.ua, sizeof pend.ua, "%s", ua);
@@ -458,6 +463,20 @@ void legacytube_tocar_de(int modo, const LtItem *it, int doInicio) {
   t = calloc(1, sizeof *t);
   if (!t) return;
   t->modo = modo; t->it = *it; t->doInicio = doInicio;
+  pedidoDosAjustes(t);
+  disparar(t);
+}
+
+// ENVIAR PARA A TV (step 4): o video `it` no ponto `pos`, mesmo fora da tela
+// do LegacyTube (o player abre por cima do que estiver aberto).
+void legacytube_tocar_em(const LtItem *it, double pos) {
+  Tocar *t;
+  if (!it || !it->id[0] || !legacytube_disponivel()) return;
+  if (legacytube_resolvendo()) return;
+  t = calloc(1, sizeof *t);
+  if (!t) return;
+  t->modo = LT_VIDEOS; t->it = *it; t->doInicio = pos <= 1.0;
+  t->forcado = 1; t->forcarPos = pos;
   pedidoDosAjustes(t);
   disparar(t);
 }
@@ -753,7 +772,7 @@ void legacytube_passo(int naTela) {
       fflush(stdout);
     } else printf("[legacytube] troca chegou com o player fechado: descartada\n");
   }
-  if (abrir && !naTela) {
+  if (abrir && !naTela && !pend.forcado) {
     printf("[legacytube] video resolvido depois de sair da tela: descartado\n");
     abrir = 0;
   }
@@ -778,6 +797,9 @@ void legacytube_passo(int naTela) {
       atual.it = pend.it;
       // Musica comeca sempre do inicio; video retoma de onde parou.
       atual.retomar = !pend.doInicio && pend.modo != LT_MUSICA && !pend.it.vivo && h ? ltbib_retomada(h->pos, h->dur) : 0.0;
+      // Enviar para a TV: o ponto que veio do celular (0 = do comeco).
+      if (pend.forcado) atual.retomar = !pend.it.vivo && pend.forcarPos > 1.0 ? pend.forcarPos : 0.0;
+      pend.forcado = 0;
       atual.ultPos = atual.retomar; atual.ultDur = (double)pend.it.duracao;
       snprintf(atual.url, sizeof atual.url, "%s", pend.url);
       atual.indice = k;
