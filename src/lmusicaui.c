@@ -60,6 +60,8 @@
 #include "lmusica.h"
 #include "lmletra.h"
 #include "lmanim.h"
+#include "lmparavoce.h"
+#include "eqtela.h"
 #include "legacytube.h"
 #include "ilha.h"
 #include "ytconta.h"
@@ -115,7 +117,7 @@ enum { ABA_INICIO, ABA_ALTA, ABA_HUMORES, ABA_BIB, N_ABAS };
 enum { S_LINHAS, S_RANK, S_CARTOES, S_HUMORES, S_DESTAQUES };
 enum { Z_TOPO, Z_CONT, Z_MINI };
 enum { NP_PROG, NP_TRANSP, NP_ACOES, NP_FILA, NP_LETRA };
-enum { AC_TOCAR, AC_A_SEGUIR, AC_RADIO, AC_SALVAR, AC_TIRAR_HIST, AC_N };
+enum { AC_TOCAR, AC_A_SEGUIR, AC_RADIO, AC_SALVAR, AC_SEGUIR, AC_EQ, AC_TIRAR_HIST, AC_N };
 // Os cartoes de "Escolhas para voce": o que o OK faz.
 enum { D_SELECAO, D_MIX, D_LISTA, D_MUSICA };
 enum { NIV_CHEIO, NIV_LEVE, NIV_BAIXO };
@@ -131,6 +133,7 @@ typedef struct {
 
 static Secao secs[MAX_SEC];
 static int nSecs, fSec;
+static int pvTemSinais;   // "Para voce": a pessoa ja deu algum sinal (lmparavoce.h)
 static int aba, zona, cursorTopo, sair, pediuRelogio, digitando, focoInicial;
 static int miniFoco, tocandoAberto, npZona, npIdx, humor = -1;
 static char consulta[200];
@@ -477,6 +480,18 @@ static void montar(void) {
     }
     secaoFim(s); k++;
     montarDestaques(&secs[kd], s, doRadio);
+    // PARA VOCE (lmparavoce.h): so com os sinais da propria pessoa.
+    { Secao *pv = &secs[k];
+      int est = lmus_lista_estado(LM_L_PARAVOCE);
+      secaoInicio(pv, S_CARTOES, i18n("Para você"));
+      snprintf(pv->sub, sizeof pv->sub, "%s", i18n("Das suas curtidas, dos seus rádios e dos artistas que você segue"));
+      if (pvTemSinais) {
+        pv->n = lmus_lista_itens(LM_L_PARAVOCE, pv->itens, LT_MAX_ITENS);
+        pv->carregando = !pv->n && est == LT_CARREGANDO;
+      }
+      if (!pv->n && !pv->carregando)
+        snprintf(pv->vazio, sizeof pv->vazio, "%s", i18n("Salve músicas, siga artistas ou comece um rádio para montar esta fileira."));
+      secaoFim(pv); k++; }
     // Tocadas recentemente: as capas quadradas (some sem historico).
     secaoInicio(&secs[k], S_CARTOES, i18n("Tocadas recentemente"));
     daBib(&secs[k], b->hist, b->nHist, 20);
@@ -520,6 +535,7 @@ static void montar(void) {
 static void pedirPicks(void) {
   const LtbEntrada *u = ultimaTocada();
   if (u) lmus_lista_pedir(LM_L_PICKS, "radioMusica", u->it.id);
+  pvTemSinais = lmpv_pedir();   // "Para voce" (o mesmo pedido de novo nao sai)
 }
 
 static void soltarRolagem(void) {
@@ -539,6 +555,7 @@ static void irAba(int a) {
 
 void lmusicaui_abrir(void) {
   sair = pediuRelogio = digitando = 0;
+  eqtela_fechar();
   aba = ABA_INICIO; zona = Z_TOPO; cursorTopo = 0; fSec = 0; rolY = 0.0f;
   consulta[0] = 0; proximaCopia = 0; menuAberto = 0; tocandoAberto = 0; humor = -1;
   for (int i = 0; i < MAX_SEC; i++) { secs[i].f = 0; secs[i].rolX = 0.0f; secs[i].titulo[0] = 0; }
@@ -679,6 +696,10 @@ static int abrirMenu(const LtItem *it) {
   if (lmus_tem()) menuAcoes[menuN++] = AC_A_SEGUIR;
   menuAcoes[menuN++] = AC_RADIO;
   menuAcoes[menuN++] = AC_SALVAR;
+  if (lmpv_pode_seguir(it)) menuAcoes[menuN++] = AC_SEGUIR;   // "Para voce": os artistas seguidos
+#ifdef NV_ANDROID
+  menuAcoes[menuN++] = AC_EQ;
+#endif
   if (ltbib_hist_achar(legacytube_bib(), it->id)) menuAcoes[menuN++] = AC_TIRAR_HIST;
   menuFoco = 0; menuAberto = 1;
   return 1;
@@ -689,6 +710,8 @@ static const char *rotuloAcao(int ac) {
     case AC_A_SEGUIR: return i18n("Tocar a seguir");
     case AC_RADIO: return i18n("Iniciar rádio");
     case AC_SALVAR: return ltbib_depois_tem(legacytube_bib(), menuItem.id) ? i18n("Tirar das salvas") : i18n("Salvar");
+    case AC_SEGUIR: return lmpv_segue(&menuItem) ? i18n("Deixar de seguir o artista") : i18n("Seguir o artista");
+    case AC_EQ: return i18n("Equalizador");
     default: return i18n("Tirar do histórico");
   }
 }
@@ -698,6 +721,8 @@ static const char *iconeAcao(int ac) {
     case AC_A_SEGUIR: return "aj_list-music";
     case AC_RADIO: return "aj_radio";
     case AC_SALVAR: return "aj_heart";
+    case AC_SEGUIR: return lmpv_segue(&menuItem) ? "aj_user" : "aj_user-plus";
+    case AC_EQ: return "aj_audio-lines";
     default: return "aj_trash";
   }
 }
@@ -714,6 +739,16 @@ static void executar(int ac) {
     case AC_A_SEGUIR: menuAberto = 0; lmus_tocar_a_seguir(&menuItem); break;
     case AC_RADIO: menuAberto = 0; lmus_radio(&menuItem); break;
     case AC_SALVAR: alternarSalva(&menuItem); break;
+    case AC_SEGUIR: {
+      char art[100], m[200];
+      int segue = lmpv_seguir_alternar(&menuItem);
+      artista(menuItem.canal, art, sizeof art);
+      snprintf(m, sizeof m, segue ? i18n("Seguindo %s") : i18n("Deixou de seguir %s"), art);
+      ilha_avisar("legacymusic", ILHA_INFO, segue ? "aj_user-plus" : "aj_user", m, 2500u, 0);
+      proximaCopia = 0;
+      if (segue) lmpv_pedir();
+      break; }
+    case AC_EQ: menuAberto = 0; eqtela_abrir(); break;
     default:
       menuAberto = 0;
       ltbib_hist_remover(legacytube_bib(), menuItem.id);
@@ -938,6 +973,7 @@ static void eventoMenu(const SDL_KeyboardEvent *k) {
 void lmusicaui_evento(const SDL_Event *e) {
   SDL_Keycode k;
   pediuRelogio = 0;
+  if (eqtela_aberta()) { eqtela_evento(e); return; }   // o Equalizador por cima (menu da musica)
   if (teclado_aberto()) { teclado_evento(e); return; }
   // Seta do controle: a rolagem volta a seguir o foco.
   if (e->type == SDL_KEYDOWN && !ponteiro_toque() && e->key.keysym.sym != SDLK_RETURN && e->key.keysym.sym != SDLK_KP_ENTER)
@@ -961,7 +997,14 @@ void lmusicaui_evento(const SDL_Event *e) {
     case SDLK_AUDIONEXT: lmus_proxima(); return;
     case SDLK_AUDIOPREV: lmus_anterior(); return;
     case SDLK_AUDIOSTOP: if (lmus_estado() == LM_TOCANDO) lmus_alternar_pausa(); return;
-    case SDLK_MENU: case SDLK_APPLICATION: abrirMenu(itemFocado()); return;
+    case SDLK_MENU: case SDLK_APPLICATION: {
+      // No Tocando agora, sem item da fila em foco: o menu da musica atual
+      // (seguir o artista, equalizador...).
+      const LtItem *it = itemFocado();
+      LtItem cur;
+      if (!it && tocandoAberto && lmus_atual(&cur)) it = &cur;
+      abrirMenu(it);
+      return; }
     default: break;
   }
   if (nv_tecla_voltar(e)) {
@@ -2007,4 +2050,5 @@ void lmusicaui_desenhar(Uint32 agora) {
   if (menuAberto) desenharMenu();
   gfx_escala_sair(escAnt);
   if (teclado_aberto()) teclado_desenhar(agora);
+  if (eqtela_aberta()) eqtela_desenhar(agora);
 }

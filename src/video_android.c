@@ -97,6 +97,7 @@
 #include "dados.h"
 #include "memlog.h"
 #include "passo.h"
+#include "som.h"
 #include <stdatomic.h>
 #endif
 
@@ -121,6 +122,9 @@ static jmethodID mTitulo, mDescartar, mMorno, mQuadro;
 // #202 (opcional, como os de cima): velocidade(centesimos). Casca sem ele =
 // sem a linha da velocidade.
 static jmethodID mVelocidade;
+// Legacy+ step 3 (opcional): som(int[]) -- equalizador, reforco, normalizacao
+// e pular silencio da reproducao que abre (som.h).
+static jmethodID mSom;
 // Reserva por audio da sincronia de legenda (06/11, opcional): casca sem
 // estes metodos = plataforma sem audio (o plano so tem a faixa embutida).
 static jmethodID mAudioSyncArmar, mAudioSyncAssumir, mAudioSyncParar;
@@ -168,6 +172,8 @@ static int resolverMetodos(JNIEnv *env) {
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mGanho = NULL; }
   mVelocidade = (*env)->GetStaticMethodID(env, gCls, "velocidade", "(I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mVelocidade = NULL; }
+  mSom = (*env)->GetStaticMethodID(env, gCls, "som", "([I)V");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mSom = NULL; }
   mPreparar = (*env)->GetStaticMethodID(env, gCls, "preparar", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mPreparar = NULL; }
   mPrepararProximo = (*env)->GetStaticMethodID(env, gCls, "prepararProximo", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
@@ -1509,6 +1515,7 @@ int video_tocar_retomada(const char *u, double segundos, double pct) {
     ? (int)(pct * 100.0 + 0.5) : 0;
   tbq_tocar(); tbqSegura = -1;
   snprintf(urlAtual, sizeof urlAtual, "%s", u ? u : "");
+  som_abrindo(urlAtual);   // Legacy+: o som desta reproducao vai antes da abertura
 #ifdef NV_ASS_LIBASS
   sondaZerar(urlAtual, limited);
 #endif
@@ -1556,6 +1563,18 @@ int cacheboost_backend_quadro(int acao) {
   JNIEnv *env = ambiente(); int r = 0;
   if (env && mQuadro) { r = (*env)->CallStaticIntMethod(env, gCls, mQuadro, acao); fimChamada(env); }
   return r;
+}
+// som.c: o vetor do som da reproducao (NvPlayer.som). Le no fio que chama.
+void video_android_som(const int *v, int n) {
+  JNIEnv *env = ambiente();
+  jintArray a;
+  if (!env || !mSom || !v || n <= 0) return;
+  a = (*env)->NewIntArray(env, n);
+  if (!a || (*env)->ExceptionCheck(env)) { fimChamada(env); return; }
+  (*env)->SetIntArrayRegion(env, a, 0, n, (const jint *)v);
+  (*env)->CallStaticVoidMethod(env, gCls, mSom, a);
+  (*env)->DeleteLocalRef(env, a);
+  fimChamada(env);
 }
 void cacheboost_backend_ganho(int pct) {
   if (pct < CB_VOL_MIN) pct = CB_VOL_MIN;
@@ -2693,6 +2712,7 @@ int tbq_host_doador_na_queima(void) { return TB_DOADOR_HLS && doa_disponivel() &
 #endif
 
 void video_bombear(void) {
+  som_passo();   // Legacy+: equalizador/reforco mudados durante a reproducao
   double pos = video_pos();
   int eraRecarga = recarregarPausa >= 0;
   if (tbqSegura >= 0 && (!ativo || falhou || (prontoLoad && (tocando || posMs > 0)))) tbqSegura = -1;

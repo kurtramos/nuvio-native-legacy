@@ -836,6 +836,7 @@ static const char *ajSelo(int op) {
 #endif
   if (op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL) return "Android";
   if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return "Android";
+  if (op >= AJ_LM_QUALIDADE && op <= AJ_EQ) return "Android";   // o som do Legacy+ (AJ_SOM)
   if (uxAvancada(op)) return "Avançado";
   if (!uxTemPadrao(op)) return NULL;
   return escopoDe(op) == ESC_TV ? "Esta TV" : "Este perfil";

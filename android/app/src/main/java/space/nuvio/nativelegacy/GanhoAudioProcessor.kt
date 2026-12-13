@@ -16,14 +16,33 @@ import java.nio.ByteOrder
 // boost is then unavailable; the sink-input format (SaidaAudioSink -> nativeAudioEstado) tells C.
 //
 // The gain is a volatile read per buffer: changes apply live, no reconfigure.
+//
+// Legacy+ step 3: the same processor also runs the equalizer, the LegacyTube
+// volume boost and LegacyMusic's volume normalization (SomCadeia, EqMath.kt),
+// as the C side set them for the current playback (NvPlayer.som ->
+// SomAjuste). Only PCM reaches here, so bitstream/passthrough audio is never
+// touched. Everything flat: the old path (a copy, or the F07 gain).
 @androidx.annotation.OptIn(UnstableApi::class)
 class GanhoAudioProcessor : BaseAudioProcessor() {
     @Volatile var ganho = 1f
+    private var cadeia: SomCadeia? = null
+    private var amostras = FloatArray(0)
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
         if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT || inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT)
             inputAudioFormat
         else AudioProcessor.AudioFormat.NOT_SET
+
+    // flush() applies a pending configure: the chain follows the new format.
+    override fun onFlush() {
+        val f = inputAudioFormat
+        if (f.channelCount <= 0 || f.sampleRate <= 0) { cadeia = null; return }
+        val c = cadeia
+        if (c == null || c.canais != f.channelCount || c.taxa != f.sampleRate) cadeia = SomCadeia(f.channelCount, f.sampleRate)
+        else c.zerarEstados()
+    }
+
+    override fun onReset() { cadeia = null; amostras = FloatArray(0) }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val n = inputBuffer.remaining()
@@ -31,7 +50,12 @@ class GanhoAudioProcessor : BaseAudioProcessor() {
         val out = replaceOutputBuffer(n)
         val g = ganho
         val src = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
-        if (g <= 1f) {
+        val cfg = SomAjuste.atual
+        val c = cadeia
+        if (c != null) c.atualizarSePreciso(cfg, SomAjuste.geracao)
+        if (c != null && (SomAjuste.ativo(cfg) || c.ocupada())) {
+            processarCadeia(c, src, out, g)
+        } else if (g <= 1f) {
             out.put(src)
         } else if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) {
             while (src.remaining() >= 2) out.putShort(GanhoMath.pcm16(src.short, g))
@@ -40,5 +64,26 @@ class GanhoAudioProcessor : BaseAudioProcessor() {
         }
         inputBuffer.position(inputBuffer.limit())
         out.flip()
+    }
+
+    private fun processarCadeia(c: SomCadeia, src: ByteBuffer, out: ByteBuffer, g: Float) {
+        val pcm16 = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT
+        val tam = if (pcm16) 2 else 4
+        val total = src.remaining() / tam
+        val quadros = total / c.canais
+        val usar = quadros * c.canais
+        if (amostras.size < usar) amostras = FloatArray(usar)
+        val a = amostras
+        if (pcm16) for (i in 0 until usar) a[i] = src.short / 32768f
+        else for (i in 0 until usar) a[i] = src.float
+        c.processar(a, quadros, maxOf(1f, g))
+        if (pcm16) {
+            for (i in 0 until usar) {
+                val v = (a[i] * 32768f).let { if (it >= 32767f) 32767f else if (it <= -32768f) -32768f else it }
+                out.putShort(Math.round(v).coerceIn(-32768, 32767).toShort())
+            }
+        } else for (i in 0 until usar) out.putFloat(a[i])
+        // A partial frame (never expected) passes as it came.
+        while (src.remaining() > 0) out.put(src.get())
     }
 }
