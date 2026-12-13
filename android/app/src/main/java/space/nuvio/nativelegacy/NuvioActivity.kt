@@ -575,6 +575,11 @@ class NuvioActivity : SDLActivity() {
     fun legacyTube(acao: String, arg: String): ByteArray =
         LegacyTube.chamar(this, acao, arg).toByteArray(Charsets.UTF_8)
 
+    // ENVIAR PARA A TV (src/cast.c, Transmissao.kt): nome do aparelho, anuncio e
+    // procura mDNS, MulticastLock. Chamado do fio da tela e do fio do celular.
+    fun transmissao(acao: String, arg: String): ByteArray =
+        Transmissao.chamar(applicationContext, acao, arg).toByteArray(Charsets.UTF_8)
+
     fun httpPedir(metodo: String, url: String, cabs: String, corpo: ByteArray?, prazoMs: Int): ByteArray {
         var con: java.net.HttpURLConnection? = null
         return try {
@@ -761,6 +766,7 @@ class NuvioActivity : SDLActivity() {
     }
 
     override fun onDestroy() {
+        Transmissao.parar(applicationContext)
         registroDownload.fechar()
         fontImport.fechar()
         vigia?.parar()

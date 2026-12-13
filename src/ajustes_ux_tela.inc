@@ -314,6 +314,9 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     OPC(AJ_NAV_RAPIDA), OPC(AJ_MEDIDOR), OPC(AJ_DIAGNOSTICO), OPC(AJ_VELOCIDADE), OPC(AJ_ESPACO),
 #ifdef NV_ANDROID
     OPC(AJ_LIMPAR_CACHE),
+    // Nuvio Legacy+ step 4: Enviar para a TV (cast.h). Tambem no hub Legacy+.
+    ROT("Transmissão"),
+      OPC(AJ_CAST_RECEBER), OPC(AJ_CAST_PERGUNTAR), OPC(AJ_CAST_PARES), OPC(AJ_CAST_NOME),
 #endif
     MAIS(),
     ROT("Memória"), OPC(AJ_TEX_MB),
@@ -356,7 +359,14 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     ROT("Legacy Arena"), OPC(AJ_ARENA_BREVE),
     ROT("Aparência"),
       OPC(AJ_ABERTURA_ANIM), OPC(AJ_DESCANSO_PAUSA), OPC(AJ_FONTE_TEXTO), OPC(AJ_SOURCE_BADGE_POSITION),
+#ifdef NV_ANDROID
+    // Step 4: as linhas de verdade do "Enviar para a TV" (o "Em breve"
+    // AJ_TRANSMISSAO_BREVE fica no enum, fora da lista).
+    ROT("Transmissão"),
+      OPC(AJ_CAST_RECEBER), OPC(AJ_CAST_PERGUNTAR), OPC(AJ_CAST_PARES), OPC(AJ_CAST_NOME),
+#else
     ROT("Transmissão"), OPC(AJ_TRANSMISSAO_BREVE),
+#endif
     ROT("Atualizações"), OPC(AJ_ATUALIZAR_BETA), OPC(AJ_VERSAO_I),
 
   SEC("Sobre e ajuda", "Guia de uso, versão, atualização e registros", "aj_info"),

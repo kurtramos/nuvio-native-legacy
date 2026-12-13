@@ -87,6 +87,7 @@
 #include "botoes.h"
 #include "som.h"
 #include "eqtela.h"
+#include "cast.h"
 #include "lmusica.h"
 #include "ponteiro.h"
 #include "addonsui.h"
@@ -883,6 +884,12 @@ typedef enum {
   // Formato e aparelho fraco sao desta TV; o resto e do perfil. Append-only.
   AJ_LT_QUALIDADE, AJ_LT_FORMATO, AJ_LT_FRACO, AJ_LT_AUTOPLAY, AJ_LT_VELOCIDADE,
   AJ_LT_LEGENDAS, AJ_LT_AUDIO, AJ_LT_DISLIKE,
+  // ENVIAR PARA A TV (step 4, cast.h): Receber transmissoes (0 Automatico =
+  // ligado na interface de TV, desligado no modo Celular; 1 Ligado; 2
+  // Desligado), Perguntar sempre (V_LIGA, Desligado), Aparelhos pareados
+  // (acao: a folha com remover) e Nome deste aparelho (acao: o teclado; o nome
+  // mora em transmissao-id.txt). Desta TV, fora do LegaSync. Android. Append-only.
+  AJ_CAST_RECEBER, AJ_CAST_PERGUNTAR, AJ_CAST_PARES, AJ_CAST_NOME,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -1075,6 +1082,7 @@ static const char *V_LT_SB[] = { "Padrão", "Personalizado" };
 static const char *V_LT_QUALIDADE[] = { "Automática", "2160p", "1440p", "1080p", "720p", "480p", "360p" };
 static const char *V_LT_FORMATO[] = { "Automático · VP9 primeiro", "Preferir H.264", "Preferir AV1", "Só H.264" };
 static const char *V_LT_FRACO[] = { "Automático", "Ligado", "Desligado" };
+static const char *V_CAST_RECEBER[] = { "Automático", "Ligado", "Desligado" };
 static const char *V_LT_VELOCIDADE[] = { "0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "1.75x", "2x" };
 static const char *V_LT_LEGENDAS[] = { "Como no player", "Desligadas", "Idioma do app", "Idioma do app · tradução automática" };
 static const char *V_LT_AUDIO[] = { "Original", "Idioma do app", "English", "Español", "Português", "Français", "Deutsch",
@@ -2212,6 +2220,10 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Legendas ao abrir", V_LT_LEGENDAS, 4),                 // local: ltLegendasLocal
   ESC("Idioma do áudio do LegacyTube", V_LT_AUDIO, 10),       // local: ltAudioLocal
   ESC("Mostrar \"não gostei\"", V_LIGA, 2),                  // local: ltDislikeLocal
+  ESC("Receber transmissões", V_CAST_RECEBER, 3),             // local: castReceberLocal (desta TV)
+  ESC("Perguntar sempre", V_LIGA, 2),                         // local: castPerguntarLocal (desta TV)
+  ACAO("Aparelhos pareados"),
+  ACAO("Nome deste aparelho"),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2631,6 +2643,10 @@ static const char *CHAVE[] = {
   "ltLegendasLocal",
   "ltAudioLocal",
   "ltDislikeLocal",
+  "castReceberLocal",
+  "castPerguntarLocal",
+  "-castPares",
+  "-castNome",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3852,6 +3868,7 @@ static int ajOpcaoDisponivel(int op) {
   if (AJ_SOM(op)) return 0;   // o som do Legacy+ mora no player do Android
   if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return 0;
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 0;
+  if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return 0;   // Enviar para a TV: so no Android
 #endif
 #ifndef NV_TOUCH_UI
   if (op == AJ_INTERFACE_MODO) return 0;
@@ -4103,6 +4120,18 @@ void ajustes_lt_velocidade_definir(int idx) { if (idx >= 0 && idx < 8) ajLtDefin
 int  ajustes_lt_legendas(void) { return ajLtFaixa(AJ_LT_LEGENDAS, 4, 0); }
 int  ajustes_lt_audio(void) { return ajLtFaixa(AJ_LT_AUDIO, 10, 0); }
 int  ajustes_lt_dislike(void) { return valor[AJ_LT_DISLIKE] != 1; }
+// ENVIAR PARA A TV: Automatico = ligado na interface de TV, desligado no Celular.
+int  ajustes_cast_receber(void) {
+  int v = valor[AJ_CAST_RECEBER];
+  if (v == 1) return 1;
+  if (v == 2) return 0;
+#ifdef NV_TOUCH_UI
+  return !layout_modo_mobile();
+#else
+  return 1;
+#endif
+}
+int  ajustes_cast_perguntar(void) { return valor[AJ_CAST_PERGUNTAR] == 0; }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
 int ajustes_abertura_detalhada(void) { return valor[AJ_TELA_ABERTURA] == 1; }
@@ -7134,6 +7163,7 @@ static int soNaTv(int op) {
     case AJ_LT_PAIS: case AJ_LM_PAIS:   // como o pais da grade: desta TV
     case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_LT_FORMATO: case AJ_LT_FRACO:   // o decodificador e a memoria sao desta TV
+    case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR:   // Enviar para a TV: cada aparelho decide
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
     case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS:
     case AJ_MEDIDOR: case AJ_ENVIO_AUTO: case AJ_AVANCADAS: case AJ_ITENS_FILEIRA:
@@ -7778,6 +7808,7 @@ static int foraDestaPlataforma(int op) {
   if (AJ_SOM(op)) return 1;
   if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return 1;
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 1;
+  if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return 1;
 #endif
 #ifndef NV_TB_QUEIMA
   // TorBox burn-in plays TorBox's HLS on the native players only (tbburn.h).
@@ -8418,6 +8449,15 @@ static const char *textoLeitura(int op) {
     return buf;
   }
   if (op == AJ_ARENA_BREVE || op == AJ_TRANSMISSAO_BREVE) return i18n("Em breve");
+  // ENVIAR PARA A TV: quantos pareados e o nome que os outros veem.
+  if (op == AJ_CAST_PARES) {
+    CpPar pp[CP_PARES_MAX];
+    int n = cast_pares(pp, CP_PARES_MAX);
+    if (!n) return i18n("Nenhum");
+    snprintf(buf, sizeof buf, i18n(n == 1 ? "%d aparelho" : "%d aparelhos"), n);
+    return buf;
+  }
+  if (op == AJ_CAST_NOME) return cast_meu_nome();
   if (op == AJ_EQ) {
     SomEq *e = som_eq();
     if (!e->ligado) return i18n("Desligado");
@@ -8961,6 +9001,10 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LT_LEGENDAS: return "Como no player: segue os ajustes de legenda do app. Idioma do app liga a legenda no idioma da interface quando o vídeo tem. Com tradução automática, o YouTube traduz a legenda original quando falta esse idioma.";
     case AJ_LT_AUDIO: return "Vídeos com várias faixas de áudio (dublagens) começam neste idioma. Original é o áudio em que o vídeo foi gravado.";
     case AJ_LT_DISLIKE: return "Mostra quantos não gostaram no menu do player, pelo Return YouTube Dislike (o ID do vídeo vai para returnyoutubedislikeapi.com).";
+    case AJ_CAST_RECEBER: return "Deixa um celular com o Nuvio Legacy+ na mesma rede Wi-Fi mandar o que está tocando para cá e virar o controle. Só funciona com o app aberto. Automático: ligado na interface de TV, desligado no modo Celular.";
+    case AJ_CAST_PERGUNTAR: return "Ligado: mesmo um celular pareado precisa de um OK aqui antes de cada transmissão. Desligado: só a primeira vez pergunta, com o código de 6 dígitos.";
+    case AJ_CAST_PARES: return "Os celulares que esta TV aceita sem perguntar e as TVs para onde este aparelho envia. OK num deles tira da lista; na próxima vez ele pede o código de novo. Ficam só neste aparelho.";
+    case AJ_CAST_NOME: return "O nome que os outros aparelhos veem ao enviar para cá ou ao receber deste. Vazio usa o nome do aparelho no Android.";
     case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
@@ -11053,6 +11097,7 @@ static void ltfAbrir(int op);
 #include "ajustes_ux_interacao.inc"
 #include "ajustes_ux_perfil.inc"
 #include "ajustes_ux_ltfeed.inc"   // LegacyTube: folhas de pular e limpar, feed e abas
+#include "ajustes_ux_cast.inc"     // Enviar para a TV: a folha dos aparelhos pareados
 
 static const char *uxCaminho(int op);
 static const char *uxBloco(int op);
@@ -11151,6 +11196,7 @@ static void eventoTela(const SDL_Event *e) {
   if (hcAberta) { hcEvento(k); return; }
   if (capFolha) { capFolhaEvento(k); return; }
   if (ltfFolha) { ltfEvento(k); return; }
+  if (cpfAberta) { cpfEvento(k); return; }
   if (frAberta) { frEvento(k); return; }
   // A folha de fileiras e modal, como a do vinculo acima.
   if (filAberta) { eventoFileiras(k); return; }
@@ -11400,6 +11446,14 @@ static void eventoTela(const SDL_Event *e) {
     // atalho para as contas de TV ao vivo (a linha da categoria TV ao vivo).
     if (focoOp == AJ_LIVETV_ADDONS) { guia_pedir_addons(); pediuTela = AJ_TELA_GUIA_TV; return; }
     if (focoOp == AJ_EQ) { eqtela_abrir(); return; }   // a tela do Equalizador (eqtela.h)
+    if (focoOp == AJ_CAST_PARES) { cpfAbrir(); return; }   // Enviar para a TV: a folha dos pareados
+    if (focoOp == AJ_CAST_NOME) {
+      stCampo = focoOp;
+      teclado_abrir_com("Nome deste aparelho", "Como os outros aparelhos veem este. Vazio usa o nome do Android.",
+                        CP_NOME_N - 1, NULL, cast_meu_nome());
+      teclado_aceitar_utf8(1);
+      return;
+    }
     if (focoOp == AJ_LIVETV_CONTAS_IR) { ajIrContasTvAoVivo(); return; }
     // SINCRONIZAR AGORA: o ciclo da conta (ajustes, Live TV do LegaSync,
     // addons, progresso) e a rodada do Drive na hora, sem esperar os 5 minutos.
@@ -11518,6 +11572,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       else if (stCampo == PF_CAMPO) { if (pfDigitado(teclado_texto())) r = TECLADO_NADA; }
       else if (stCampo == AJ_FANART_CHAVE)    fanartDefinir(teclado_texto());
       else if (stCampo == AJ_ANIMESKIP_ID)    animeskipDefinir(teclado_texto());
+      else if (stCampo == AJ_CAST_NOME)       { cast_nome_definir(teclado_texto()); uxNotificar("Ajuste salvo nesta TV."); }
       else if (stCampo == AJ_SEEKR_CHAVE)     { seekrDefinir(teclado_texto()); atomic_store_explicit(&skTeste, 0, memory_order_release); }
       else if (stCampo == AJ_SELOS_PACOTE_ADD) spAdicionar(teclado_texto());
       else if (stCampo == AJ_URL_M3U_ADD || stCampo == AJ_URL_XMLTV_ADD)
@@ -11701,6 +11756,12 @@ static const char *textoValor(int op) {
   if(op==AJ_GUIA_CATEGORIAS)return i18n("Abrir");
   if (op == AJ_CAPITULOS) return capTiposTexto(valor[op]);
   if (op == AJ_LT_SB_CATS) return ltfSbResumo();
+  // Receber transmissoes Automatico: diz o que vale aqui ("Automático · Ligado").
+  if (op == AJ_CAST_RECEBER && valor[op] == 0) {
+    static char rv[96];
+    snprintf(rv, sizeof rv, "%s \xc2\xb7 %s", i18n("Automático"), i18n(ajustes_cast_receber() ? "Ligado" : "Desligado"));
+    return rv;
+  }
   // Pais Automatico: diz qual pais o app achou ("Automático · PH").
   if ((op == AJ_LT_PAIS || op == AJ_LM_PAIS) && valor[op] == 0) {
     static char pa[64];
@@ -12321,6 +12382,7 @@ static AjPreview familiaPreviaOpcao(int op) {
 #include "ajustes_ux_desenho.inc"
 #include "ajustes_ux_perfil_desenho.inc"
 #include "ajustes_ux_ltfeed_desenho.inc"
+#include "ajustes_ux_cast_desenho.inc"
 
 #ifdef AJUSTES_TESTE
 void teclado_teste_texto(const char *t);
@@ -12376,6 +12438,7 @@ static void ajDesenharTudo(Uint32 agora) {
   else if (frAberta) desenhaFolhaPermitidos();
   if (capFolha) desenhaFolhaCapitulos();
   if (ltfFolha) desenhaFolhaLtFeed();
+  if (cpfAberta) desenhaFolhaCastPares();
   if (hcAberta) desenhaFolhaHeroCat();
 
   // Por cima de tudo: enquanto um vinculo esta em andamento, ele e a pergunta
@@ -12419,7 +12482,7 @@ int ajustes_relogio_cabe(void) {
 
 int ajustes_relogio_navegavel(void) {
   DisEstado da = discord_estado();
-  return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !ltfFolha && !uxEditor &&
+  return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !ltfFolha && !cpfAberta && !uxEditor &&
          !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha && !gcFolha &&
          da != DIS_PEDINDO && da != DIS_AGUARDANDO && da != DIS_ERRO;
 }
@@ -12592,7 +12655,7 @@ int ajustes_teste_quadro(const char *id) {
   uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1;
   memset(maisAberto, 0, sizeof maisAberto);
   scrollY = velY = 0; paginaA = 1;
-  filAberta = 0; riscoFolha = 0; desconFolha = 0; gcFolha = 0; apoioAberto = 0;
+  filAberta = 0; riscoFolha = 0; desconFolha = 0; gcFolha = 0; apoioAberto = 0; cpfAberta = 0;
   focarSecao(0); focoIndice = 1;
   ajArteFundoN = 12; ajMemFixa = 0; ajQuadroAddons = 0; ajQuadroPlugins = 0; ajVinculoTeste = 0;
   if (teclado_aberto()) { SDL_Event e = { 0 }; e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_ESCAPE; teclado_evento(&e); }
@@ -12895,6 +12958,7 @@ static int lsFicaNaTv(int op) {
     case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: case AJ_EXT_AUDIO_BUFOR:
     case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_LT_FORMATO: case AJ_LT_FRACO:
+    case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR:   // a TV recebe, o celular nao: nunca viajam
     case AJ_LEG1_ATRASO: case AJ_LEG2_ATRASO:   // o atraso e do titulo que tocava
       return 1;
     default:

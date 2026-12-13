@@ -219,6 +219,10 @@ static const char *uxSinonimos(int op) {
     case AJ_LT_LEGENDAS: return "legacytube youtube legendas captions traducao automatica auto translate subtitles";
     case AJ_LT_AUDIO: return "legacytube youtube idioma audio faixa dublado dublagem original language dub track";
     case AJ_LT_DISLIKE: return "legacytube youtube nao gostei dislike return youtube dislike curtidas votos likes";
+    case AJ_CAST_RECEBER: return "transmissao transmitir enviar para a tv receber cast casting celular controle remoto wifi rede send to tv receive";
+    case AJ_CAST_PERGUNTAR: return "transmissao perguntar sempre permitir codigo pareado cast ask every time";
+    case AJ_CAST_PARES: return "transmissao aparelhos pareados celulares tvs remover esquecer cast paired devices";
+    case AJ_CAST_NOME: return "nome deste aparelho tv celular transmissao cast device name";
     case AJ_SEEK_ACELERAR: return "acelerar segurar tecla seta avanco rapido passo fixo seek hold accelerate speed up";
     case AJ_ABERTURA_ANIM: return "animacao abertura splash inicio legacy+ eco zoom pop logo entrada boot arranque carregamento launch animation";
     case AJ_ABERTURA: return "abertura splash inicio animacao zoom esmaecer fade direto rapido logo entrada boot arranque";

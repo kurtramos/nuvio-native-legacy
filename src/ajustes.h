@@ -758,6 +758,10 @@ void ajustes_lt_velocidade_definir(int idx);
 int  ajustes_lt_legendas(void);
 int  ajustes_lt_audio(void);
 int  ajustes_lt_dislike(void);
+// ENVIAR PARA A TV (cast.h): o servidor desta TV esta permitido (Automatico =
+// interface de TV) e "Perguntar sempre" (1 = ate um pareado pede OK).
+int  ajustes_cast_receber(void);
+int  ajustes_cast_perguntar(void);
 enum { AJ_ABERTURA_ANIM_DESLIGADA = 0, AJ_ABERTURA_ANIM_ECO = 1, AJ_ABERTURA_ANIM_ZOOM = 2,
        AJ_ABERTURA_ANIM_POP = 3 };
 int   ajustes_abertura_animacao(void);

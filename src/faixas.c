@@ -4054,3 +4054,19 @@ const char *faixas_legenda_marca(int i) {
   rotuloLegenda(i, &marca);
   return marca;
 }
+
+// ENVIAR PARA A TV (castui.c): o controle do celular escolhe a faixa de audio e
+// a velocidade pelos mesmos caminhos da folha (a escolha fica lembrada no
+// titulo como se fosse na TV).
+void faixas_escolher_audio_remoto(int i) {
+  const VideoFaixa *f = video_audio(i);
+  if (!f || i == video_audio_atual()) return;
+  if (!player_id_canal()[0])
+    audioesc_lembrar_faixa(f->idioma, f->codec, f->rotulo, f->canais, video_audio_numero_memoria(f));
+  video_escolher_audio(i);
+}
+void faixas_velocidade_remota(int c) {
+  if (c < 25 || c > 400 || !video_velocidade_suportada()) return;
+  video_velocidade(c);
+  velPedidaUi = c;
+}

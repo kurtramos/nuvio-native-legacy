@@ -49,6 +49,7 @@ const char *detmais_rotulo(int acao) {
     case DMAIS_ARTE:       return "Trocar arte";
     case DMAIS_RECOMENDAR: return "Recomendar a um amigo";
     case DMAIS_SINOPSE:    return "Ler sinopse";
+    case DMAIS_TRANSMITIR: return "Enviar para a TV";
   }
   return "";
 }
@@ -61,6 +62,7 @@ const char *detmais_icone(int acao) {
     case DMAIS_ARTE:       return "arte";
     case DMAIS_RECOMENDAR: return "recomendar";
     case DMAIS_SINOPSE:    return "aj_file-text";
+    case DMAIS_TRANSMITIR: return "aj_cast";
   }
   return "";
 }

@@ -89,6 +89,7 @@
 #include "traktauth.h"
 #include "simklauth.h"
 #include "app.h"
+#include "cast.h"
 #include "audioext.h"
 #include "registro.h"
 #include "desempenho.h"
@@ -2070,6 +2071,9 @@ int main(int argc, char **argv) {
         fflush(stdout);
       }
       player_ciclo_evento(e.type);
+      // Enviar para a TV: o servidor so fica no ar com o app na frente.
+      if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND) cast_fundo(1);
+      else if (e.type == SDL_APP_DIDENTERFOREGROUND) cast_fundo(0);
       if (e.type == SDL_APP_DIDENTERFOREGROUND) { atualizacao_retomou(); quadroc_suspendeu(&quadroRel); telalead_esquecer(); }
 #ifdef NV_WEBOS
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND)

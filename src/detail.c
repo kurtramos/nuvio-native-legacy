@@ -97,6 +97,7 @@ static TituloTempo detalheTempo;
 #include "amigostitulo_ui.h"
 #include "temporadas_grafico.h"
 #include "detrotulo.h"
+#include "castui.h"
 static void ponteiroDetalhe(int r, int c);   // ponteiro do Magic Remote (#99)
 static int moverFileira(int dy);
 static void heroReiniciar(void);
@@ -2638,6 +2639,10 @@ static void maisDisponiveis(int d[DMAIS_N]) {
   d[DMAIS_RECOMENDAR] = temRecomendar();
   { const char *sin = sinopseDe(idx);
     d[DMAIS_SINOPSE] = sin && sin[0]; }
+  // Enviar para a TV: so titulos do catalogo (o LegacyTube envia do player).
+  { const CatItem *ci = cat_item(idx);
+    d[DMAIS_TRANSMITIR] = castui_pode_enviar() && ci && ci->imdb[0] && strncmp(ci->imdb, "yt:", 3) &&
+                          (!strcmp(ci->tipo, "movie") || !strcmp(ci->tipo, "series")); }
 }
 static int temMais(void) {
   int d[DMAIS_N], i;
@@ -2877,6 +2882,9 @@ static void executarMais(int dm) {
     // A tela de escolha come o teclado ate fechar (topo de detail_evento).
     trailer_fechar();
     trocaarte_abrir(cat_item(idx));
+  } else if (dm == DMAIS_TRANSMITIR) {
+    trailer_fechar();
+    castui_abrir_envio();
   } else if (dm == DMAIS_RECOMENDAR) {
     // A MESMA MODAL DO MENU DO CARTAZ, e nao uma segunda copia dela: ver
     // recenviar.h. Aberta, ela fica acima desta tela no roteador de app.c e
