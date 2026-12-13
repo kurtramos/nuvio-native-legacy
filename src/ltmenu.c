@@ -550,7 +550,6 @@ int ltmenu_evento(const SDL_Event *e) {
     if (k == SDLK_LEFT || k == SDLK_RIGHT) {
       int d = k == SDLK_LEFT ? -1 : 1;
       if (focavel(i + d) && fabsf(itY[i + d] - itY[i]) < 0.5f) j = i + d;
-      else if (k == SDLK_LEFT && itX[i] < 0.5f) { irAba(m.aba - 1); m.zona = 0; return 1; }
     } else if (k == SDLK_UP) {
       j = vizinho(i, -1);
       if (j < 0) { m.zona = 0; return 1; }
