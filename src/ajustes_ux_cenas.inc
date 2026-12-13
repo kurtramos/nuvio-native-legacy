@@ -1209,6 +1209,8 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_LT_SB_CATS: case AJ_LT_SB_PERGUNTAR: case AJ_LT_DEARROW_TIT: case AJ_LT_DEARROW_CAPA:
     case AJ_LT_SEM_SHORTS: case AJ_LT_SEM_VISTOS: case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: case AJ_LT_ABAS:
       ajcCenaIcone(op, sec); return;   // LegacyTube: o icone da linha
+    case AJ_LT_QUALIDADE: case AJ_LT_FORMATO: case AJ_LT_FRACO: case AJ_LT_AUTOPLAY: case AJ_LT_VELOCIDADE:
+    case AJ_LT_LEGENDAS: case AJ_LT_AUDIO: case AJ_LT_DISLIKE: ajcCenaIcone(op, sec); return;   // o icone da linha
     case AJ_DEBRID_RD: case AJ_DEBRID_TB: case AJ_DEBRID_PM: case AJ_DEBRID_AD: case AJ_DEBRID_AD_TESTAR:
     case AJ_DEBRID_RD_TESTAR: case AJ_DEBRID_TB_TESTAR: case AJ_DEBRID_PM_TESTAR: case AJ_TB_PLANO:
       ajcCenaServico(op, "aj_zap"); return;

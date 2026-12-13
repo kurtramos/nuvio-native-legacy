@@ -130,7 +130,7 @@ jobs:
 
       # Pure C tests of the Legacy+ sound code (equalizer math, lyrics parsing).
       - name: Sound and lyrics tests (C)
-        run: bash tests/someq.sh && bash tests/lmletra.sh && bash tests/ltfiltro.sh
+        run: bash tests/someq.sh && bash tests/lmletra.sh && bash tests/ltfiltro.sh && bash tests/ltplayer.sh
 
       - name: Add the Rust Android targets
         run: rustup target add aarch64-linux-android armv7-linux-androideabi

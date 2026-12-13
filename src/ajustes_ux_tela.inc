@@ -36,9 +36,12 @@ static const Item TELA[] = {
     ROT("LegacyMusic"),
       OPC(AJ_LM_QUALIDADE), OPC(AJ_LM_ENTRE), OPC(AJ_LM_NORMALIZAR), OPC(AJ_LM_PULAR_SILENCIO),
       OPC(AJ_LM_VELOCIDADE), OPC(AJ_LM_TIMER), OPC(AJ_LM_LETRAS), OPC(AJ_LM_RADIO_FIM), OPC(AJ_EQ),
-    ROT("LegacyTube"), OPC(AJ_LT_REFORCO),
-    // Nuvio Legacy+, passo 3 (ltfiltro.h): o SponsorBlock e o DeArrow do
-    // LegacyTube, e os filtros e as abas do feed. Tambem no hub Legacy+.
+    // Nuvio Legacy+ step 3: o player do LegacyTube (ltmenu.h) e o reforco de
+    // volume (som.h); depois o SponsorBlock e o DeArrow (ltfiltro.h) e os
+    // filtros e as abas do feed. Tambem no hub Legacy+.
+    ROT("LegacyTube"),
+      OPC(AJ_LT_QUALIDADE), OPC(AJ_LT_FORMATO), OPC(AJ_LT_FRACO), OPC(AJ_LT_AUTOPLAY),
+      OPC(AJ_LT_VELOCIDADE), OPC(AJ_LT_LEGENDAS), OPC(AJ_LT_AUDIO), OPC(AJ_LT_DISLIKE), OPC(AJ_LT_REFORCO),
     ROT("LegacyTube: pular e limpar"),
       OPC(AJ_LT_SB_CATS), OPC(AJ_LT_SB_PERGUNTAR), OPC(AJ_LT_DEARROW_TIT), OPC(AJ_LT_DEARROW_CAPA),
     ROT("LegacyTube: feed e abas"),
@@ -334,6 +337,9 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     // Depois dele, os blocos do passo 3 (ROTH: rotulos na lista, nao abas):
     // pular e limpar, feed e abas (com o pais no fim, como no mockup).
     ROT("LegacyTube"), OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR), OPC(AJ_LT_REFORCO),
+      // step 3: o player do LegacyTube (Reproducao do mockup)
+      OPC(AJ_LT_QUALIDADE), OPC(AJ_LT_FORMATO), OPC(AJ_LT_FRACO), OPC(AJ_LT_AUTOPLAY),
+      OPC(AJ_LT_VELOCIDADE), OPC(AJ_LT_LEGENDAS), OPC(AJ_LT_AUDIO), OPC(AJ_LT_DISLIKE),
     ROTH("Pular e limpar"),
       OPC(AJ_LT_SB_CATS), OPC(AJ_LT_SB_PERGUNTAR), OPC(AJ_LT_DEARROW_TIT), OPC(AJ_LT_DEARROW_CAPA),
     ROTH("Feed e abas"),

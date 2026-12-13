@@ -438,4 +438,12 @@
   0, // -ltPalavras: action row (list in the profile's LegacyTube library)
   0, // -ltCanais: action row (list in the profile's LegacyTube library)
   0, // -ltAbas: action row (tab order in the profile's LegacyTube library)
+  0, // ltQualidadeLocal: Automatic (the screen and the decoder decide)
+  0, // ltFormatoLocal: Automatic, VP9 first
+  0, // ltFracoLocal: Automatic (weak GPU or low RAM)
+  0, // ltAutoplayLocal: On (V_LIGA 0)
+  3, // ltVelocidadeLocal: 1x (LTP_VEL[3])
+  0, // ltLegendasLocal: as the player decides
+  0, // ltAudioLocal: Original
+  0, // ltDislikeLocal: On (V_LIGA 0)
 

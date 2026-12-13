@@ -791,13 +791,15 @@ static int acoesPagina(int *v) {
 static void chipAlternar(int c) {
   LtBib *b = legacytube_bib();
   switch (c) {
-    case CH_QUALIDADE: b->qualidade = ltbib_qualidade_proxima(b->qualidade); break;
+    // Qualidade, velocidade e reproducao automatica sao os AJUSTES do
+    // LegacyTube (step 3: Ajustes > Reproducao > LegacyTube e o hub Legacy+).
+    case CH_QUALIDADE: ajustes_lt_qualidade_definir((ajustes_lt_qualidade() + 1) % 7); return;
     case CH_LEGENDAS: b->legendas = !b->legendas; break;
-    case CH_VELOCIDADE: {
-      int i = vel_indice(b->velocidade ? b->velocidade : VEL_NORMAL);
-      b->velocidade = VEL_LISTA[(i + 1) % VEL_N];
-      break; }
-    case CH_AUTO: b->autoplay = !b->autoplay; if (!b->autoplay) pag.contaFim = 0; break;
+    case CH_VELOCIDADE: ajustes_lt_velocidade_definir((ajustes_lt_velocidade() + 1) % LTP_VEL_N); return;
+    case CH_AUTO:
+      ajustes_lt_autoplay_definir(!ajustes_lt_autoplay());
+      if (!ajustes_lt_autoplay()) pag.contaFim = 0;
+      return;
     default: return;
   }
   legacytube_bib_gravar();
@@ -1370,7 +1372,7 @@ void legacytubeui_atualizar(float dt, Uint32 agora) {
   // REPRODUCAO AUTOMATICA: o video da pagina acabou no fim.
   { char id[24];
     if (legacytube_terminou(id, sizeof id) && pag.aberta && !strcmp(id, pag.it.id) &&
-        legacytube_bib()->autoplay && pag.nRel > 0 && !menuAberto)
+        ajustes_lt_autoplay() && pag.nRel > 0 && !menuAberto)
       pag.contaFim = agora + CONTA_MS; }
   if (pag.contaFim && agora >= pag.contaFim) tocarProximo();
   if (!proximaCopia || agora >= proximaCopia) {
@@ -2171,10 +2173,13 @@ static const char *iconeAcaoPagina(int ap) {
 static void rotuloChip(int c, char *d, size_t n, const char **icone) {
   LtBib *b = legacytube_bib();
   switch (c) {
-    case CH_QUALIDADE: snprintf(d, n, "%dp", b->qualidade); *icone = "aj_monitor-play"; break;
+    case CH_QUALIDADE: {
+      int h = ltp_altura_do_ajuste(ajustes_lt_qualidade());
+      if (h) snprintf(d, n, "%dp", h); else snprintf(d, n, "%s", i18n("Automática"));
+      *icone = "aj_monitor-play"; break; }
     case CH_LEGENDAS: snprintf(d, n, "%s", i18n("Legendas")); *icone = b->legendas ? "aj_square-check" : "aj_square"; break;
-    case CH_VELOCIDADE: vel_rotulo(d, n, b->velocidade ? b->velocidade : VEL_NORMAL); *icone = "aj_gauge"; break;
-    default: snprintf(d, n, "%s", i18n("Reprodução automática")); *icone = b->autoplay ? "aj_square-check" : "aj_square"; break;
+    case CH_VELOCIDADE: vel_rotulo(d, n, LTP_VEL[ajustes_lt_velocidade()]); *icone = "aj_gauge"; break;
+    default: snprintf(d, n, "%s", i18n("Reprodução automática")); *icone = ajustes_lt_autoplay() ? "aj_square-check" : "aj_square"; break;
   }
 }
 
@@ -2197,7 +2202,7 @@ static void itemSeguir(GfxRect ln, int i, int f, float a) {
   else if (it->duracao > 0) { tempoTxt((double)it->duracao, dur, sizeof dur); selo(th.x + th.w - 6.0f, th.y + th.h - 6.0f, dur, 0, 0, 0, 0.78f); }
   if (i == 0) {
     rel0Rect = th; rel0RectEm = agoraQuadro ? agoraQuadro : 1u;
-    if (legacytube_bib()->autoplay) { kickerEm(TXT_CAPTION2, i18n("Toca em seguida"), tx, ty - 2.0f, 1.0f, 1.2f); ty += 26.0f; }
+    if (ajustes_lt_autoplay()) { kickerEm(TXT_CAPTION2, i18n("Toca em seguida"), tx, ty - 2.0f, 1.0f, 1.2f); ty += 26.0f; }
     if (pag.contaFim) {
       float p = 1.0f - (float)(Sint32)(pag.contaFim - agoraQuadro) / (float)CONTA_MS;
       gfx_cor(th, 10.0f / thH, 0, 0, 0, 0.5f);
@@ -2215,15 +2220,15 @@ static void itemSeguir(GfxRect ln, int i, int f, float a) {
 
 // O cabecalho de "A seguir" e o estado da reproducao automatica.
 static float cabecaSeguir(float x, float y, float w, float a) {
-  LtBib *b = legacytube_bib();
+  int ap = ajustes_lt_autoplay();
   TxtLinha t = txt_linha(TXT_ROW_TITULO, i18n("A seguir"), 243, 242, 239, 255);
   char st[160];
   TxtLinha s;
   txt_desenhar_alpha(t, x, y, a);
-  snprintf(st, sizeof st, "%s \xc2\xb7 %s", i18n("Reprodução automática"), b->autoplay ? i18n("Ligada") : i18n("Desligada"));
-  s = b->autoplay ? txt_linha_corta(TXT_CAPTION2, st, 76, 195, 138, 255, w)
+  snprintf(st, sizeof st, "%s \xc2\xb7 %s", i18n("Reprodução automática"), ap ? i18n("Ligada") : i18n("Desligada"));
+  s = ap ? txt_linha_corta(TXT_CAPTION2, st, 76, 195, 138, 255, w)
                   : txt_linha_corta(TXT_CAPTION2, st, 243, 242, 239, 255, w);
-  txt_desenhar_alpha(s, x, y + 4.0f + t.h, (b->autoplay ? 1.0f : 0.5f) * a);
+  txt_desenhar_alpha(s, x, y + 4.0f + t.h, (ap ? 1.0f : 0.5f) * a);
   return t.h + 4.0f + s.h;
 }
 

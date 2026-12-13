@@ -33,6 +33,7 @@
 #include "jogosui.h"
 #include "legacytube.h"
 #include "legacytubeui.h"
+#include "ltmenu.h"
 #include "lmusica.h"     // LegacyMusic: o tocador proprio e a tela (modo LT_MUSICA)
 #include "lmusicaui.h"
 #include "legasync.h"
@@ -7614,6 +7615,7 @@ void app_atualizar(float dt, Uint32 agora) {
 #endif
   NV_PASSO("app: player_atualizar");
   player_atualizar(dt, agora);
+  ltmenu_atualizar(dt, agora);   // o menu do player do LegacyTube (step 3)
   NV_PASSO("app: depois do player");
 #ifdef NV_TPK
   tpkborda_quadro();   // premult do GLView so enquanto o libass desenha (tpkborda.c)
@@ -7950,6 +7952,9 @@ static void desenharTelas(Uint32 agora) {
   if (player_aberto()) gfx_hdr_ui = player_ui_hdr();
   CAMADA_SE(player_aberto());
   player_desenhar(agora);
+  // O MENU DO PLAYER DO LEGACYTUBE (ltmenu.h) por cima do video e do OSD; a
+  // ilha do player (avisos como "Trocando para 1080p60") continua por cima.
+  if (player_aberto()) ltmenu_desenhar(agora);
   // O overlay do guia vai POR CIMA do player — o video continua atras do fundo
   // a 94%, que e o que diz "a TV nao parou" enquanto se troca de canal.
   if (guia_overlay_aberta()) { ponteiro_camada(); guia_desenhar(agora); }
