@@ -635,6 +635,8 @@ object LegacyTube {
             val corpo = r.body?.string() ?: return erro("vazia")
             return JSONObject().put("vtt", corpo.take(200_000)).put("lingua", s.languageTag ?: "").toString()
         }
+    }
+
     // FAIXAS DE AUDIO (step 3): original, dublado, dublado automaticamente
     // (xtags "acont=dubbed-auto"), descritivo. So o M4A com faixas (o par do .mpd).
     private fun audiosM4a(lista: List<AudioStream>): List<AudioStream> =
