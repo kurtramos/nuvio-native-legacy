@@ -1275,6 +1275,14 @@ object NvPlayer {
     @JvmStatic fun ganho(pct: Int) {
         principal.post { ganhoPct = GanhoMath.pct(pct); aplicarGanho() }
     }
+    // Legacy+ step 3 (src/som.c): equalizer, LegacyTube boost, LegacyMusic
+    // normalization and skip silence for the playback being opened. The
+    // processor reads SomAjuste per buffer (live, PCM only); skip silence is
+    // a player flag, applied here and in construirPlayer.
+    @JvmStatic fun som(v: IntArray) {
+        SomAjuste.definir(v)
+        principal.post { player?.let { if (it.skipSilenceEnabled != SomAjuste.pularSilencio()) it.skipSilenceEnabled = SomAjuste.pularSilencio() } }
+    }
     // C reapplies speed after each open; keep PCM policy with that player.
     @JvmStatic fun velocidade(centesimos: Int) {
         val v = centesimos.coerceIn(25, 400) / 100f
@@ -1791,6 +1799,7 @@ object NvPlayer {
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
         r.p.trackSelectionParameters = r.p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        if (SomAjuste.pularSilencio()) r.p.skipSilenceEnabled = true   // LegacyMusic (som)
     }
 
     private fun abrirMain(url: String, cabecalhos: String, reabrindo: Boolean,

@@ -11,10 +11,13 @@ import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.channel.ChannelInfo
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
+import org.schabi.newpipe.extractor.comments.CommentsInfo
+import org.schabi.newpipe.extractor.comments.CommentsInfoItem
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
@@ -44,8 +47,10 @@ import java.util.concurrent.TimeUnit
 // NewPipeExtractor (GPL-3.0, like this app). The C side calls chamar() from its
 // own worker thread through NuvioActivity.legacyTube; every answer is JSON, and
 // a failure is {"erro": "..."}. Nothing here touches the player: a video is
-// handed back as a local .mpd (video-only H.264 + M4A audio, the pair YouTube
-// serves above 360p), so NvPlayer opens it like any DASH source.
+// handed back as a local .mpd (a video-only stream + M4A audio, the pair YouTube
+// serves above 360p), so NvPlayer opens it like any DASH source. Step 3: the
+// video is H.264, VP9 or AV1 from the ladder in LtQualidade.kt, and the answer
+// carries the player menu's extras (src/ltmenu.c).
 object LegacyTube {
     private const val TAG = "NuvioLegacyTube"
     private const val UA_NAVEGADOR =
@@ -129,7 +134,11 @@ object LegacyTube {
     // URLs de canal, uma por linha), "canal" (arg = URL do canal), "kiosk" (arg =
     // id do kiosk: live, trending_music, trending_gaming,
     // trending_podcasts_episodes, trending_movies_and_shows), "radioMusica"
-    // (arg = id do video: a mistura que continua a partir dele, LegacyMusic).
+    // (arg = id do video: a mistura que continua a partir dele, LegacyMusic),
+    // "topico" (arg = noticias | esportes | shorts: as abas que o NewPipe
+    // 0.27.1 nao tem como kiosk, uma busca com o pais do feed) e
+    // "sugestoes" / "sugestoesMusica" (arg = o texto digitado: {"lista": "a\nb"}).
+    // "comentarios" (arg = "id|0" primeira pagina, "id|1" a proxima).
     fun chamar(ctx: Context, acaoComPais: String, arg: String): String {
         val acao = acaoComPais.substringBefore('@')
         return try {
@@ -157,6 +166,11 @@ object LegacyTube {
             "kiosk" -> kiosk(arg)
             "relacionados" -> relacionados(arg)
             "radioMusica" -> radioMusica(arg)
+            "paraVoce" -> paraVoce(arg)
+            "letraYoutube" -> letraYoutube(arg)
+            "topico" -> topico(arg)
+            "sugestoes", "sugestoesMusica" -> sugestoes(arg)
+            "comentarios" -> comentarios(arg)
             else -> erro("acao desconhecida")
         }
 
@@ -222,7 +236,44 @@ object LegacyTube {
     private fun paisPedido(): String =
         (paisDaChamada.get() ?: NewPipe.getPreferredContentCountry())?.countryCode?.uppercase(Locale.ROOT) ?: "US"
 
-    private fun semShorts(l: List<InfoItem>) = l.filter { it !is StreamInfoItem || !it.url.contains("/shorts/") }
+
+    // SHORTS (passo 3): as prateleiras, o feed e a busca vem com eles marcados
+    // ("short": 1) e o C esconde conforme o ajuste "Esconder Shorts" do perfil
+    // (ligado por padrao, como antes). So o "A seguir" continua sem eles aqui.
+    private fun ehShort(it: StreamInfoItem): Boolean =
+        it.url.contains("/shorts/") || try { it.isShortFormContent } catch (_: Throwable) { false }
+
+    // AS ABAS DE ASSUNTO (passo 3): Noticias e Esportes sao uma busca com o
+    // nome do pais em ingles (que a busca entende em qualquer regiao) e o pais
+    // forcado; Shorts, a busca "#shorts" so com os Shorts (sem nenhum, a lista toda).
+    private fun topico(id: String): String {
+        val pedido = paisPedido()
+        val nome = (try { Locale("", pedido).getDisplayCountry(Locale.ENGLISH) } catch (_: Throwable) { "" }).ifEmpty { pedido }
+        val q = when (id.trim()) {
+            "noticias" -> "news $nome"
+            "esportes" -> "sports highlights $nome"
+            "shorts" -> "#shorts"
+            else -> return erro("topico desconhecido")
+        }
+        val ex = comPais(ServiceList.YouTube.getSearchExtractor(q, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), ""))
+        ex.fetchPage()
+        var l: List<InfoItem> = ex.initialPage.items
+        if (id.trim() == "shorts") {
+            val so = l.filter { it is StreamInfoItem && ehShort(it) }
+            if (so.isNotEmpty()) l = so
+        }
+        return itens(l)
+    }
+
+    // SUGESTOES DA BUSCA (SuggestionExtractor do YouTube), no maximo 8.
+    private fun sugestoes(q: String): String {
+        val t = q.trim()
+        if (t.isEmpty()) return JSONObject().put("lista", "").toString()
+        val ex = ServiceList.YouTube.suggestionExtractor
+        paisDaChamada.get()?.let { ex.forceContentCountry(it) }
+        val l = ex.suggestionList(t).map { it.replace('\n', ' ').trim() }.filter { it.isNotEmpty() }.distinct().take(8)
+        return JSONObject().put("lista", l.joinToString("\n")).toString()
+    }
 
     // PRATELEIRAS DO INICIO: cada kiosk do YouTube e uma fileira. O padrao do
     // NewPipe 0.27.1 e "live" (a pagina Em alta saiu em 2025), entao o antigo
@@ -231,7 +282,7 @@ object LegacyTube {
         if (id !in KIOSKS_PARADA) {
             val ex = comPais(ServiceList.YouTube.kioskList.getExtractorById(id, null))
             ex.fetchPage()
-            return itens(semShorts(ex.initialPage.items))
+            return itens(ex.initialPage.items)
         }
         val pedido = paisPedido()
         val tentativas = LinkedHashSet<String>()
@@ -244,7 +295,7 @@ object LegacyTube {
                 val ex = ServiceList.YouTube.kioskList.getExtractorById(id, null)
                 ex.forceContentCountry(ContentCountry(cc))
                 ex.fetchPage()
-                val l = semShorts(ex.initialPage.items)
+                val l = ex.initialPage.items
                 if (l.any { it is StreamInfoItem }) {
                     if (cc != pedido) Log.i(TAG, "[legacytube] $id: sem parada em $pedido, usando $cc")
                     return itensJson(l).put("pais_usado", cc).put("reserva", if (cc != pedido) 1 else 0).toString()
@@ -274,7 +325,7 @@ object LegacyTube {
             val ex = ServiceList.YouTube.getSearchExtractor(q, listOf(f), "")
             ex.forceContentCountry(ContentCountry(pedido))
             ex.fetchPage()
-            itensJson(semShorts(ex.initialPage.items)).put("pais_usado", pedido).put("reserva", 0).toString()
+            itensJson(ex.initialPage.items).put("pais_usado", pedido).put("reserva", 0).toString()
         } catch (t: Throwable) {
             throw ultimo ?: t
         }
@@ -305,7 +356,7 @@ object LegacyTube {
     private fun relacionados(id: String): String {
         val info = infoDe(id.trim())
         val lista = info.relatedItems.filterIsInstance<StreamInfoItem>()
-            .filter { !it.url.contains("/shorts/") && idDe(it.url) != id.trim() }
+            .filter { !ehShort(it) && idDe(it.url) != id.trim() }
             .take(20)
         return itens(lista)
     }
@@ -366,6 +417,7 @@ object LegacyTube {
                 .put("vivo", if (vivo) 1 else 0)
                 .put("quando", quando(it))
                 .put("views", try { it.viewCount } catch (_: Throwable) { -1L })
+                .put("short", if (ehShort(it)) 1 else 0)
                 .put("capa", melhorImagem(it.thumbnails, 480)))
             if (a.length() >= 40) break
         }
@@ -374,11 +426,11 @@ object LegacyTube {
 
     // INSCRICOES: o RSS de cada canal (uma requisicao leve por canal, como o
     // NewPipe faz no "feed rapido"), seis por vez, juntado pela data. Shorts
-    // ficam de fora (na TV nao fazem sentido).
+    // vem marcados; o C esconde com "Esconder Shorts" (ligado por padrao).
     private fun ultimosDoCanal(url: String): List<StreamInfoItem> = try {
         val ex = ServiceList.YouTube.getFeedExtractor(url) ?: throw IllegalStateException("sem feed")
         ex.fetchPage()
-        ex.initialPage.items.filterIsInstance<StreamInfoItem>().filter { !it.url.contains("/shorts/") }.take(15)
+        ex.initialPage.items.filterIsInstance<StreamInfoItem>().take(15)
     } catch (t: Throwable) {
         Log.i(TAG, "[legacytube] feed de $url: ${t.javaClass.simpleName}")
         emptyList()
@@ -415,6 +467,22 @@ object LegacyTube {
 
     private fun temFaixas(initEnd: Int, indexEnd: Int) = initEnd > 0 && indexEnd > 0
 
+    // ESCOLHA DO VIDEO (step 3, LtQualidade.kt): todo video-only com faixas
+    // (H.264 e AV1 em MP4, VP9 em WebM), na escada do que este aparelho decodifica
+    // em hardware. Antes era so H.264.
+    private fun opcoesVideo(lista: List<VideoStream>): List<Pair<LtQualidade.Opcao, VideoStream>> =
+        lista.mapNotNull { v ->
+            if (!v.isUrl || v.deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP || !temFaixas(v.initEnd, v.indexEnd)) {
+                return@mapNotNull null
+            }
+            if (v.format != MediaFormat.MPEG_4 && v.format != MediaFormat.WEBM) return@mapNotNull null
+            val f = LtQualidade.Familia.de(v.codec) ?: return@mapNotNull null
+            val c = (v.codec ?: "").lowercase(Locale.ROOT)
+            // VP9 perfil 2 ("vp09.02...") e AV1 de 10 bits ("av01.0.08M.10..."): HDR.
+            val hdr = c.startsWith("vp09.02") || (c.startsWith("av01") && c.split('.').getOrNull(3) == "10")
+            LtQualidade.Opcao(v.itag, v.width, v.height, v.fps, f, hdr, v.bitrate) to v
+        }
+
     private fun melhorVideo(lista: List<VideoStream>, maxAltura: Int): VideoStream? =
         lista.filter {
             it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.format == MediaFormat.MPEG_4 &&
@@ -423,22 +491,36 @@ object LegacyTube {
 
     // LEGENDAS: as feitas por gente, e a automatica do idioma falado, em WebVTT
     // (o ExoPlayer le direto do .mpd; a escolha fica no seletor de legendas do player).
-    private fun legendas(lista: List<SubtitlesStream>): List<SubtitlesStream> {
+    // TRADUCAO AUTOMATICA (step 3): `traduzir` = idioma ("en") que a pessoa quer
+    // e o video nao tem; o YouTube traduz a legenda original com &tlang=.
+    private fun legendas(lista: List<SubtitlesStream>, traduzir: String): List<Pair<SubtitlesStream, String>> {
         val vtt = lista.filter { it.isUrl && it.format == MediaFormat.VTT && !it.content.isNullOrEmpty() }
         val manuais = vtt.filter { !it.isAutoGenerated }.distinctBy { it.languageTag }.take(12)
         val auto = vtt.filter { it.isAutoGenerated }.distinctBy { it.languageTag }.take(2)
-        return manuais + auto
+        val r = (manuais + auto).map { it to "" }.toMutableList()
+        val alvo = traduzir.lowercase(Locale.ROOT).take(8)
+        if (alvo.isNotEmpty() && r.none { (s, _) -> (s.languageTag ?: "").lowercase(Locale.ROOT).startsWith(alvo) }) {
+            val origem = manuais.firstOrNull() ?: auto.firstOrNull()
+            if (origem != null) r.add(origem to alvo)
+        }
+        return r
     }
 
-    private fun legendasXml(l: List<SubtitlesStream>): String {
+    private fun legendasXml(l: List<Pair<SubtitlesStream, String>>): String {
         val b = StringBuilder()
-        l.forEachIndexed { i, s ->
-            val tag = s.languageTag ?: "und"
-            val nome = (try { s.displayLanguageName } catch (_: Throwable) { null } ?: tag) + if (s.isAutoGenerated) " (auto)" else ""
+        l.forEachIndexed { i, (s, tlang) ->
+            val orig = s.languageTag ?: "und"
+            val tag = if (tlang.isNotEmpty()) tlang else orig
+            val nomeOrig = try { s.displayLanguageName } catch (_: Throwable) { null } ?: orig
+            val nome = if (tlang.isNotEmpty()) {
+                val alvo = try { Locale(tlang).getDisplayLanguage(Locale(tlang)) } catch (_: Throwable) { "" }.ifEmpty { tlang }
+                "$alvo \u00b7 ${orig.substringBefore('-')} \u2192 $tlang"
+            } else nomeOrig + if (s.isAutoGenerated) " (auto)" else ""
+            val url = if (tlang.isEmpty()) s.content else s.content + (if (s.content.contains('?')) "&" else "?") + "tlang=" + tlang
             b.append("<AdaptationSet mimeType=\"text/vtt\" contentType=\"text\" lang=\"${xml(tag)}\">\n")
             b.append("<Role schemeIdUri=\"urn:mpeg:dash:role:2011\" value=\"subtitle\"/>\n")
             b.append("<Label>${xml(nome)}</Label>\n")
-            b.append("<Representation id=\"s$i\" bandwidth=\"256\"><BaseURL>${xml(s.content)}</BaseURL></Representation>\n")
+            b.append("<Representation id=\"s$i\" bandwidth=\"256\"><BaseURL>${xml(url)}</BaseURL></Representation>\n")
             b.append("</AdaptationSet>\n")
         }
         return b.toString()
@@ -451,22 +533,172 @@ object LegacyTube {
                 (it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL)
         }.maxByOrNull { if (it.averageBitrate > 0) it.averageBitrate else it.bitrate }
 
+    // QUALIDADE DO AUDIO DA LEGACYMUSIC (Ajustes > LegacyMusic > Qualidade do
+    // audio): 0 Alta = o maior bitrate entre AAC (M4A) e Opus (WebM; so se a TV
+    // tem decodificador de Opus); 1 Normal = o AAC mais perto de 128 kbps;
+    // 2 Economia de dados = o menor. O YouTube Music nao serve FLAC, Hi-Res,
+    // Dolby Atmos nem DTS: o que toca volta em "codec"/"kbps" para a tela.
+    private fun taxaDe(a: AudioStream) = if (a.averageBitrate > 0) a.averageBitrate else a.bitrate
+
+    @Volatile private var opusTv: Boolean? = null
+    private fun temOpus(): Boolean = opusTv ?: try {
+        android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+            .any { !it.isEncoder && it.supportedTypes.any { t -> t.equals("audio/opus", true) } }
+    } catch (_: Throwable) { false }.also { opusTv = it }
+
+    private fun audioMusica(lista: List<AudioStream>, qualidade: Int): AudioStream? {
+        val ok = lista.filter {
+            it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP &&
+                (it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL)
+        }
+        val m4a = ok.filter { it.format == MediaFormat.M4A }
+        val opus = if (temOpus()) ok.filter { it.format == MediaFormat.WEBMA_OPUS } else emptyList()
+        return when (qualidade) {
+            1 -> m4a.minByOrNull { kotlin.math.abs(taxaDe(it) - 128_000) } ?: opus.maxByOrNull { taxaDe(it) }
+            2 -> (m4a + opus).filter { taxaDe(it) > 0 }.minByOrNull { taxaDe(it) } ?: m4a.firstOrNull()
+            else -> (m4a + opus).maxByOrNull { taxaDe(it) }
+        } ?: melhorAudio(lista, false)
+    }
+
+    // "PARA VOCE" DA LEGACYMUSIC (src/lmparavoce.c): uma linha por sinal da
+    // pessoa — "l <id>" (musica curtida/salva), "r <id>" (radio que ela
+    // comecou), "a <url do canal>" (artista que ela segue). Curtidas e radios
+    // trazem a mistura do YouTube Music de cada um (as primeiras musicas depois
+    // da semente); artistas, os envios novos do canal. Tudo intercalado, sem
+    // repetir nem devolver as sementes, no maximo 30.
+    private fun paraVoce(arg: String): String {
+        val linhas = arg.split('\n').map { it.trim() }.filter { it.length > 2 }.take(8)
+        if (linhas.isEmpty()) return JSONObject().put("itens", JSONArray()).toString()
+        val sementes = linhas.filter { it[0] != 'a' }.map { it.substring(2).trim() }.toSet()
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val futuros = linhas.map { l ->
+                pool.submit(Callable<List<StreamInfoItem>> {
+                    try {
+                        val v = l.substring(2).trim()
+                        if (l[0] == 'a') ultimosDoCanal(v).sortedByDescending { quando(it) }.take(6)
+                        else radioItens(v).take(10)
+                    } catch (t: Throwable) {
+                        Log.i(TAG, "[legacymusic] para voce ${l[0]}: ${t.javaClass.simpleName}")
+                        emptyList()
+                    }
+                })
+            }
+            val listas = futuros.map { f -> try { f.get(25, TimeUnit.SECONDS) } catch (_: Throwable) { emptyList() } }
+            val vistos = HashSet<String>(sementes)
+            val saida = ArrayList<InfoItem>()
+            var i = 0
+            while (saida.size < 30 && listas.any { it.size > i }) {
+                for (l in listas) {
+                    val item = l.getOrNull(i) ?: continue
+                    val id = idDe(item.url)
+                    if (id.isEmpty() || !vistos.add(id) || item.url.contains("/shorts/")) continue
+                    saida.add(item)
+                    if (saida.size >= 30) break
+                }
+                i++
+            }
+            if (saida.isEmpty()) return erro("nada para voce ainda")
+            return itens(saida)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    private fun radioItens(id0: String): List<StreamInfoItem> {
+        val id = id0.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(16)
+        if (id.isEmpty()) return emptyList()
+        for (lista in listOf("RDAMVM$id", "RD$id")) {
+            try {
+                val ex = comPais(ServiceList.YouTube.getPlaylistExtractor("https://www.youtube.com/watch?v=$id&list=$lista"))
+                ex.fetchPage()
+                val l = PlaylistInfo.getInfo(ex).relatedItems.filterIsInstance<StreamInfoItem>()
+                    .filter { idDe(it.url) != id }
+                if (l.isNotEmpty()) return l
+            } catch (_: Throwable) {}
+        }
+        return emptyList()
+    }
+
+    // LETRA PELAS LEGENDAS DO YOUTUBE (src/lmletra.c, quando o LRCLIB nao tem):
+    // so legenda feita por gente (a automatica de musica e "[Musica]"), em
+    // WebVTT, o texto cru (o C le os tempos). No maximo 200 KB.
+    private fun letraYoutube(arg: String): String {
+        val id = arg.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(16)
+        if (id.isEmpty()) return erro("sem id")
+        val info = infoDe(id)
+        val vtt = info.subtitles.filter { it.isUrl && it.format == MediaFormat.VTT && !it.isAutoGenerated && !it.content.isNullOrEmpty() }
+        val s = vtt.firstOrNull() ?: return erro("sem legenda")
+        val req = okhttp3.Request.Builder().url(s.content).header("User-Agent", UA_NAVEGADOR).build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) return erro("HTTP ${r.code}")
+            val corpo = r.body?.string() ?: return erro("vazia")
+            return JSONObject().put("vtt", corpo.take(200_000)).put("lingua", s.languageTag ?: "").toString()
+        }
+    }
+
+    // FAIXAS DE AUDIO (step 3): original, dublado, dublado automaticamente
+    // (xtags "acont=dubbed-auto"), descritivo. So o M4A com faixas (o par do .mpd).
+    private fun audiosM4a(lista: List<AudioStream>): List<AudioStream> =
+        lista.filter {
+            it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.format == MediaFormat.M4A &&
+                temFaixas(it.initEnd, it.indexEnd)
+        }
+
+    private fun taxa(a: AudioStream) = if (a.averageBitrate > 0) a.averageBitrate else a.bitrate
+
+    private fun tipoFaixa(a: AudioStream): String {
+        val x = try { a.itagItem?.xtags ?: "" } catch (_: Throwable) { "" }
+        if (x.contains("dubbed-auto")) return "auto"
+        return when (a.audioTrackType) {
+            AudioTrackType.ORIGINAL -> "original"
+            AudioTrackType.DUBBED -> "dublado"
+            AudioTrackType.DESCRIPTIVE -> "descritivo"
+            AudioTrackType.SECONDARY -> "secundario"
+            else -> ""
+        }
+    }
+
+    private fun linguaFaixa(a: AudioStream): String =
+        (a.audioLocale?.language ?: a.audioTrackId?.substringBefore('.') ?: "").lowercase(Locale.ROOT)
+
+    // pref: "id:<audioTrackId>" (escolhida no menu do player), "lang:<xx>" (o
+    // ajuste Idioma do audio) ou "" (a original).
+    private fun escolherAudio(lista: List<AudioStream>, pref: String): AudioStream? {
+        if (lista.isEmpty()) return null
+        if (pref.startsWith("id:")) {
+            val id = pref.substring(3)
+            lista.filter { (it.audioTrackId ?: "") == id }.maxByOrNull { taxa(it) }?.let { return it }
+        }
+        if (pref.startsWith("lang:")) {
+            val l = pref.substring(5).lowercase(Locale.ROOT)
+            val daLingua = lista.filter { linguaFaixa(it) == l }
+            (daLingua.filter { it.audioTrackType == AudioTrackType.ORIGINAL }.ifEmpty {
+                daLingua.filter { tipoFaixa(it) == "dublado" }.ifEmpty { daLingua.filter { tipoFaixa(it) != "descritivo" } }
+            }).maxByOrNull { taxa(it) }?.let { return it }
+        }
+        return lista.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
+            .maxByOrNull { taxa(it) } ?: lista.maxByOrNull { taxa(it) }
+    }
+
     private fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    private fun mpd(v: VideoStream, a: AudioStream, duracao: Long, subs: List<SubtitlesStream>): String {
+    private fun mpd(v: VideoStream, a: AudioStream, duracao: Long, subs: List<Pair<SubtitlesStream, String>>): String {
         val taxa = a.itagItem?.sampleRate?.takeIf { it > 0 } ?: 44100
         val canais = a.itagItem?.audioChannels?.takeIf { it > 0 } ?: 2
         val fps = if (v.fps > 0) v.fps else 30
+        val mime = if (v.format == MediaFormat.WEBM) "video/webm" else "video/mp4"
+        val lang = a.audioLocale?.toLanguageTag()?.takeIf { it.isNotEmpty() && it != "und" }
         return """<?xml version="1.0" encoding="UTF-8"?>
 <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" type="static" mediaPresentationDuration="PT${duracao}S" minBufferTime="PT1.5S">
 <Period>
-<AdaptationSet mimeType="video/mp4" contentType="video" subsegmentAlignment="true">
+<AdaptationSet mimeType="$mime" contentType="video" subsegmentAlignment="true">
 <Representation id="v" codecs="${xml(v.codec ?: "avc1.4d401f")}" bandwidth="${maxOf(v.bitrate, 1)}" width="${v.width}" height="${v.height}" frameRate="$fps">
 <BaseURL>${xml(v.content)}</BaseURL>
 <SegmentBase indexRange="${v.indexStart}-${v.indexEnd}"><Initialization range="${v.initStart}-${v.initEnd}"/></SegmentBase>
 </Representation>
 </AdaptationSet>
-<AdaptationSet mimeType="audio/mp4" contentType="audio" subsegmentAlignment="true">
+<AdaptationSet mimeType="audio/mp4" contentType="audio" subsegmentAlignment="true"${if (lang != null) " lang=\"${xml(lang)}\"" else ""}>
 <Representation id="a" codecs="${xml(a.codec ?: "mp4a.40.2")}" bandwidth="${maxOf(a.bitrate, 1)}" audioSamplingRate="$taxa">
 <AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="$canais"/>
 <BaseURL>${xml(a.content)}</BaseURL>
@@ -484,11 +716,85 @@ ${legendasXml(subs)}</Period>
         else UA_NAVEGADOR
     } catch (_: Throwable) { UA_NAVEGADOR }
 
+    private fun textoSimples(html: String?): String {
+        if (html.isNullOrEmpty()) return ""
+        return try {
+            android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
+        } catch (_: Throwable) { html.replace(Regex("<[^>]*>"), " ") }
+            .replace('\u00a0', ' ').replace(Regex("[ \\t]+"), " ").trim()
+    }
+
+    // EXTRAS DO PLAYER (step 3): a escada, as faixas de audio, os capitulos, as
+    // curtidas, a descricao e o storyboard da barra. O menu do player (src/ltmenu.c)
+    // le tudo da mesma resposta do "resolver".
+    private fun extras(r: JSONObject, info: StreamInfo, escada: List<LtQualidade.Opcao>, atualItag: Int, autoItag: Int,
+                       faixas: List<AudioStream>, audioAtual: AudioStream?, fraco: Boolean, tela: Int) {
+        r.put("likes", try { info.likeCount } catch (_: Throwable) { -1L })
+            .put("views", try { info.viewCount } catch (_: Throwable) { -1L })
+            .put("inscritos", try { info.uploaderSubscriberCount } catch (_: Throwable) { -1L })
+            .put("fraco", if (fraco) 1 else 0)
+            .put("tela", tela)
+            .put("atualItag", atualItag)
+            .put("autoItag", autoItag)
+            .put("audioAtual", audioAtual?.audioTrackId ?: "")
+            .put("descricao", textoSimples(try { info.description?.content() } catch (_: Throwable) { null }).take(1500))
+        val q = JSONArray()
+        for (o in escada.take(16)) {
+            q.put(JSONObject().put("itag", o.itag).put("h", o.altura).put("fps", o.fps)
+                .put("codec", o.familia.rotulo).put("hdr", if (o.hdr) 1 else 0))
+        }
+        r.put("qualidades", q)
+        val a = JSONArray()
+        val porId = faixas.filter { !it.audioTrackId.isNullOrEmpty() }.groupBy { it.audioTrackId!! }
+        if (porId.size >= 2) {
+            for ((id, l) in porId) {
+                val f = l.first()
+                val nome = f.audioTrackName?.takeIf { it.isNotEmpty() }
+                    ?: f.audioLocale?.let { l -> l.getDisplayLanguage(l) }?.takeIf { it.isNotEmpty() } ?: id
+                a.put(JSONObject().put("id", id).put("nome", nome.take(60)).put("tipo", tipoFaixa(f)))
+                if (a.length() >= 12) break
+            }
+        }
+        r.put("audios", a)
+        val c = JSONArray()
+        try {
+            for (s in info.streamSegments ?: emptyList()) {
+                c.put(JSONObject().put("t", s.startTimeSeconds).put("nome", (s.title ?: "").take(90)))
+                if (c.length() >= 60) break
+            }
+        } catch (_: Throwable) {}
+        r.put("capitulos", c)
+        // STORYBOARD: o maior conjunto com quadros de ate 320 px e ate 100 folhas.
+        try {
+            val sb = (info.previewFrames ?: emptyList())
+                .filter { it.urls.isNotEmpty() && it.urls.size <= 100 && it.frameWidth > 0 && it.durationPerFrame > 0 }
+                .let { l -> l.filter { it.frameWidth <= 320 }.maxByOrNull { it.frameWidth } ?: l.minByOrNull { it.frameWidth } }
+            if (sb != null) {
+                r.put("sbW", sb.frameWidth).put("sbH", sb.frameHeight).put("sbN", sb.totalCount)
+                    .put("sbMs", sb.durationPerFrame).put("sbX", sb.framesPerPageX).put("sbY", sb.framesPerPageY)
+                    .put("sbUrls", JSONArray(sb.urls))
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private var mpdSeq = 0
+
+    // arg: "id|altura|legendas|formato|fraco|itag|audio|traduzir". altura 0 =
+    // Automatica (a tela); formato e fraco como em LtQualidade; itag = a opcao
+    // escolhida no menu do player (0 = pela regra); audio = "id:<faixa>" /
+    // "lang:<xx>" / ""; traduzir = idioma da legenda traduzida ("" = nenhuma).
+    // Os tres primeiros sao os de antes (a LegacyMusic manda so eles).
     private fun resolver(ctx: Context, arg: String, musica: Boolean): String {
         val partes = arg.split('|')
         val id = partes[0]
-        val maxAltura = partes.getOrNull(1)?.toIntOrNull()?.takeIf { it in 144..1080 } ?: 1080
+        val alturaPedida = partes.getOrNull(1)?.toIntOrNull() ?: 1080
+        val maxAltura = if (alturaPedida == 0) 0 else alturaPedida.coerceIn(144, 2160)
         val comLegendas = partes.getOrNull(2) != "0"
+        val formato = partes.getOrNull(3)?.toIntOrNull() ?: 0
+        val fracoPedido = partes.getOrNull(4)?.toIntOrNull() ?: 2
+        val itagPedido = partes.getOrNull(5)?.toIntOrNull() ?: 0
+        val audioPref = partes.getOrNull(6) ?: ""
+        val traduzir = partes.getOrNull(7) ?: ""
         val info = infoDe(id)
         val capa = info.thumbnails.filter { it.height in 1..720 }.maxByOrNull { it.height }
             ?: info.thumbnails.lastOrNull()
@@ -503,26 +809,101 @@ ${legendasXml(subs)}</Period>
             return r.put("url", info.hlsUrl).put("ua", uaPara(info.hlsUrl)).put("vivo", true).put("modo", "hls").toString()
         }
         if (musica) {
-            val a = melhorAudio(info.audioStreams, false) ?: return erro("sem audio M4A")
-            return r.put("url", a.content).put("ua", uaPara(a.content)).put("modo", "audio").toString()
+            val qualidade = partes.getOrNull(3)?.toIntOrNull() ?: 0
+            val a = audioMusica(info.audioStreams, qualidade) ?: return erro("sem audio M4A")
+            val opus = a.format == MediaFormat.WEBMA_OPUS
+            val br = if (a.averageBitrate > 0) a.averageBitrate else a.bitrate
+            return r.put("url", a.content).put("ua", uaPara(a.content)).put("modo", "audio")
+                .put("codec", if (opus) "Opus" else "AAC").put("kbps", (br + 500) / 1000).toString()
         }
-        val v = melhorVideo(info.videoOnlyStreams, maxAltura)
-        val a = melhorAudio(info.audioStreams, true)
+        val fraco = fracoPedido == 1 || (fracoPedido == 2 && LtQualidade.ramFraca(ctx))
+        val tela = LtQualidade.alturaTela(ctx)
+        val hdrOk = !fraco && LtQualidade.telaHdr(ctx)
+        val pares = opcoesVideo(info.videoOnlyStreams)
+        var escada = LtQualidade.escada(pares.map { it.first }, formato, fraco, hdrOk) { LtQualidade.decodifica(it) }
+        // Nenhum decodificador em hardware respondeu (lista vazia no aparelho):
+        // o H.264 de sempre, ate 720p, para nunca ficar sem video.
+        if (escada.isEmpty()) {
+            escada = LtQualidade.escada(pares.map { it.first }, 3, true, false) { true }
+        }
+        val auto = LtQualidade.automatica(escada, tela, maxAltura)
+        val escolhida = escada.firstOrNull { it.itag == itagPedido } ?: auto
+        val v = escolhida?.let { e -> pares.firstOrNull { it.first.itag == e.itag }?.second }
+            ?: melhorVideo(info.videoOnlyStreams, if (maxAltura > 0) maxAltura else 1080)
+        val faixas = audiosM4a(info.audioStreams)
+        val a = escolherAudio(faixas, audioPref)
+        extras(r, info, escada, v?.itag ?: 0, auto?.itag ?: 0, faixas, a, fraco, tela)
         if (v != null && a != null && info.duration > 0) {
             val dir = File(ctx.cacheDir, "legacytube").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }   // so o ultimo: as URLs vencem em horas
-            val arq = File(dir, "lt-$id.mpd")
+            // Um nome por resolucao: trocar a qualidade ou o audio no player e uma
+            // FONTE NOVA (o player nao reabre a mesma URL).
+            val arq = File(dir, "lt-$id-${++mpdSeq}.mpd")
             val subs = if (!comLegendas) emptyList()
-                else try { legendas(info.subtitles) } catch (_: Throwable) { emptyList() }
+                else try { legendas(info.subtitles, traduzir) } catch (_: Throwable) { emptyList() }
             arq.writeText(mpd(v, a, info.duration, subs))
+            val fam = LtQualidade.Familia.de(v.codec)?.rotulo ?: (v.codec ?: "")
+            Log.i(TAG, "[legacytube] $id: ${v.height}p${if (v.fps > 30) v.fps else ""} $fam (itag ${v.itag}), " +
+                "escada ${escada.joinToString(" ") { "${it.altura}${if (it.fps > 30) "p${it.fps}" else "p"}/${it.familia.rotulo}" }}, " +
+                "tela ${tela}p${if (fraco) ", aparelho fraco" else ""}, audio ${a.audioTrackId ?: "unico"}")
             return r.put("url", Uri_file(arq)).put("ua", uaPara(v.content))
-                .put("modo", "dash ${v.height}p" + if (subs.isNotEmpty()) " +${subs.size} legenda(s)" else "").toString()
+                .put("modo", "dash ${v.height}p $fam" + if (subs.isNotEmpty()) " +${subs.size} legenda(s)" else "").toString()
         }
         // Sem par com faixas: o progressivo de 360p que o YouTube ainda mistura.
+        val teto = if (maxAltura > 0) maxAltura else 1080
         val mux = info.videoStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-            .let { l -> l.filter { it.height <= maxAltura }.ifEmpty { l } }
+            .let { l -> l.filter { it.height <= teto }.ifEmpty { l } }
             .maxByOrNull { it.height } ?: return erro("sem fonte tocavel")
         return r.put("url", mux.content).put("ua", uaPara(mux.content)).put("modo", "mux ${mux.height}p").toString()
+    }
+
+    // COMENTARIOS (step 3, menu do player): arg "id|0" = a primeira pagina,
+    // "id|1" = a proxima do mesmo video. So leitura.
+    private val comTrava = Any()
+    private var comId = ""
+    private var comInfo: CommentsInfo? = null
+    private var comProx: Page? = null
+
+    private fun comentarios(arg: String): String {
+        val id = arg.substringBefore('|').filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(16)
+        val mais = arg.substringAfter('|', "0") == "1"
+        if (id.isEmpty()) return erro("sem id")
+        val r = JSONObject()
+        val itens: List<CommentsInfoItem> = synchronized(comTrava) {
+            val info = comInfo
+            val lidos: List<CommentsInfoItem>
+            if (mais && comId == id && info != null) {
+                val p = comProx
+                if (p == null || !Page.isValid(p)) {
+                    lidos = emptyList()
+                } else {
+                    val pg = CommentsInfo.getMoreItems(ServiceList.YouTube, info, p)
+                    comProx = pg.nextPage
+                    lidos = pg.items
+                }
+                r.put("total", info.commentsCount)
+            } else {
+                val novo = CommentsInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+                comId = id; comInfo = novo; comProx = novo.nextPage
+                lidos = novo.relatedItems
+                r.put("total", novo.commentsCount).put("desligados", if (novo.isCommentsDisabled) 1 else 0)
+            }
+            r.put("mais", if (Page.isValid(comProx)) 1 else 0)
+            lidos
+        }
+        val a = JSONArray()
+        for (c in itens.take(40)) {
+            val texto = textoSimples(try { c.commentText?.content() } catch (_: Throwable) { null })
+            a.put(JSONObject()
+                .put("autor", (c.uploaderName ?: "").take(60))
+                .put("texto", texto.take(600))
+                .put("likes", try { c.likeCount } catch (_: Throwable) { -1 })
+                .put("respostas", try { c.replyCount } catch (_: Throwable) { -1 })
+                .put("quando", (c.textualUploadDate ?: "").take(30))
+                .put("fixado", if (c.isPinned) 1 else 0)
+                .put("coracao", if (c.isHeartedByUploader) 1 else 0))
+        }
+        return r.put("itens", a).toString()
     }
 
     private fun Uri_file(f: File) = "file://" + f.absolutePath

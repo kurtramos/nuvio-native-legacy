@@ -15,6 +15,12 @@
 // CACHE: as ultimas LML_CACHE letras na memoria, por id da faixa. Falha de
 // rede tenta de novo depois de um minuto; "sem letra" vale ate o app fechar.
 //
+// FONTES (Legacy+ step 3, Ajustes > Fontes de letras, ajustes_lm_letras):
+// LRCLIB sincronizada, LRCLIB simples e as legendas feitas por gente do
+// proprio video no YouTube (LegacyTube.kt "letraYoutube", WebVTT). A ordem:
+// LRCLIB sincronizada, legenda do YouTube, LRCLIB simples. Mudar as fontes
+// pede de novo.
+//
 // Fio da tela: lmletra_pedir / lmletra_estado / lmletra_de. A rede tem fio
 // proprio. O resto (puro, testado em tests/lmletra.c) nao toca em rede nem GL.
 #ifndef NV_LMLETRA_H
@@ -71,6 +77,13 @@ const char *lmletra_escolher(const char *json, double dur, const char **fim);
 // Le um objeto do LRCLIB ([ini, fim)) para `out` (memoria nova; liberar com
 // lmletra_liberar). 1 com letra; 0 sem (inclusive "instrumental").
 int  lmletra_ler(const char *ini, const char *fim, LmLetra *out);
+// O mesmo, so com as fontes permitidas (Ajustes > Fontes de letras).
+int  lmletra_ler_fontes(const char *ini, const char *fim, LmLetra *out, int permSinc, int permSimples);
+// Legendas WebVTT (as do YouTube) -> linhas com tempo: as tags (<c>, <i>,
+// tempos de palavra) e as entidades saem, as linhas de uma fala viram uma, a
+// mesma fala repetida em seguida entra uma vez. Devolve quantas.
+int  lmletra_vtt(const char *vtt, LmLinha *out, int max, char *txt, size_t nTxt);
+int  lmletra_de_vtt(const char *vtt, LmLetra *out);   // 1 com alguma linha
 void lmletra_liberar(LmLetra *l);
 
 #endif

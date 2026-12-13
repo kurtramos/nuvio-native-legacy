@@ -225,8 +225,19 @@ static const char *ajVisualIcone(int op) {
     case AJ_LOGO_APP: return "aj_image";
     case AJ_ABERTURA: return "aj_clapperboard";
     case AJ_ABERTURA_ANIM: return "aj_clapperboard";
+    case AJ_LM_QUALIDADE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
+    case AJ_LM_ENTRE: case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: return "aj_music";
+    case AJ_LT_REFORCO: case AJ_EQ: return "aj_audio-lines";
     case AJ_SEEK_PASSO: return "aj_fast-forward";
     case AJ_SEEK_ACELERAR: return "aj_activity";
+    case AJ_LT_QUALIDADE: return "aj_monitor-play";
+    case AJ_LT_FORMATO: return "aj_cpu";
+    case AJ_LT_FRACO: return "aj_turtle";
+    case AJ_LT_AUTOPLAY: return "aj_list-video";
+    case AJ_LT_VELOCIDADE: return "aj_gauge";
+    case AJ_LT_LEGENDAS: return "aj_captions";
+    case AJ_LT_AUDIO: return "aj_audio-lines";
+    case AJ_LT_DISLIKE: return "aj_thumbs-down";
     case AJ_DISCORD: return "aj_message-square";
     case AJ_ANIM: return "aj_activity";
     case AJ_ENQUETES: return "aj_bell";
@@ -238,6 +249,15 @@ static const char *ajVisualIcone(int op) {
     case AJ_DESCANSO_FONTE: return "aj_film";
     case AJ_DESCANSO_PAUSA: return "aj_pause";
     case AJ_LT_PAIS: case AJ_LM_PAIS: return "aj_globe";
+    case AJ_LT_SB_CATS: return "aj_skip-forward";
+    case AJ_LT_SB_PERGUNTAR: return "aj_shield-check";
+    case AJ_LT_DEARROW_TIT: return "aj_type";
+    case AJ_LT_DEARROW_CAPA: return "aj_image";
+    case AJ_LT_SEM_SHORTS: return "aj_smartphone";
+    case AJ_LT_SEM_VISTOS: return "aj_eye-off";
+    case AJ_LT_PALAVRAS: return "aj_text-align-justify";
+    case AJ_LT_CANAIS: return "aj_ban";
+    case AJ_LT_ABAS: return "aj_layout-list";
     case AJ_PROPORCAO_PADRAO: return "aj_maximize-2";
     case AJ_DTS_AC3: return "aj_audio-lines";
     case AJ_BRILHO_PLAYER: case AJ_HDR_UI: return "aj_sun-dim";

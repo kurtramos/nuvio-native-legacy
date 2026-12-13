@@ -419,4 +419,31 @@
   0, // -liveTvContasIr: action row (Legacy+ hub)
   0, // -arenaBreve: read-only row (Legacy+ hub)
   0, // -transmissaoBreve: read-only row (Legacy+ hub)
+  0, // lmQualidadeLocal: High, best available (LegacyMusic audio stream)
+  0, // lmEntreLocal: Gapless (next song resolved ahead)
+  0, // lmNormalizarLocal: On (V_LIGA 0)
+  1, // lmPularSilencioLocal: Off (V_LIGA 1)
+  2, // lmVelocidadeLocal: 1x, keeps pitch
+  0, // -lmTimer: sleep timer Off (not saved)
+  0, // lmLetrasLocal: all three lyrics sources
+  0, // lmRadioFimLocal: On (radio after the queue)
+  0, // ltReforcoLocal: LegacyTube volume boost Off
+  0, // -equalizador: action row (opens the Equalizer screen)
+  0, // ltSbCategoriasLocal: the default SponsorBlock categories (mask stored as a difference, ltfiltro.h)
+  1, // ltSbPerguntarLocal: Off (V_LIGA 1: skip by itself, with Undo)
+  0, // ltDearrowTitulosLocal: On
+  0, // ltDearrowCapasLocal: On
+  0, // ltSemShortsLocal: On (Shorts stay out of the feed, as before)
+  1, // ltSemVistosLocal: Off
+  0, // -ltPalavras: action row (list in the profile's LegacyTube library)
+  0, // -ltCanais: action row (list in the profile's LegacyTube library)
+  0, // -ltAbas: action row (tab order in the profile's LegacyTube library)
+  0, // ltQualidadeLocal: Automatic (the screen and the decoder decide)
+  0, // ltFormatoLocal: Automatic, VP9 first
+  0, // ltFracoLocal: Automatic (weak GPU or low RAM)
+  0, // ltAutoplayLocal: On (V_LIGA 0)
+  3, // ltVelocidadeLocal: 1x (LTP_VEL[3])
+  0, // ltLegendasLocal: as the player decides
+  0, // ltAudioLocal: Original
+  0, // ltDislikeLocal: On (V_LIGA 0)
 

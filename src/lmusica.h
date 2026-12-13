@@ -34,7 +34,8 @@ enum { LM_PARADO = 0, LM_RESOLVENDO = 1, LM_TOCANDO = 2, LM_PAUSADO = 3 };
 // --- listas proprias (fio proprio, estado LT_PARADO/CARREGANDO/PRONTO/ERRO) ---
 // LM_L_PICKS: o radio da ultima musica tocada (Selecao rapida).
 // LM_L_HUMOR: a busca do humor escolhido.
-enum { LM_L_PICKS = 0, LM_L_HUMOR = 1, LM_LISTAS = 2 };
+// LM_L_PARAVOCE: a fileira "Para voce" (lmparavoce.h, acao "paraVoce").
+enum { LM_L_PICKS = 0, LM_L_HUMOR = 1, LM_L_PARAVOCE = 2, LM_LISTAS = 3 };
 // `acao` do LegacyTube.kt ("radioMusica", "buscarMusica"); `arg` vai junto.
 // O mesmo pedido de novo, ainda valido, nao sai outra vez.
 void lmus_lista_pedir(int lista, const char *acao, const char *arg);
@@ -73,5 +74,14 @@ int  lmus_a_seguir(LtItem *out, int max);
 // Fio da tela, todo quadro. `naTela` = a LegacyMusic esta aberta: fora dela a
 // musica para (a pagina do titulo e a home tocam trailer no mesmo backend).
 void lmus_passo(int naTela);
+
+// --- Legacy+ step 3 -----------------------------------------------------------
+// O que toca de verdade ("AAC 128 kbps", "Opus 160 kbps"); 0 sem musica.
+int  lmus_audio_info(char *dst, size_t n);
+// Minutos que faltam no timer para dormir (0 = desligado ou fim da musica).
+int  lmus_timer_restante_min(void);
+// A ponte com o LegacyTube.kt (NuvioActivity.legacyTube), de qualquer fio.
+// Resposta em memoria nova (free) ou NULL (fora do Android, sem resposta).
+char *lmus_kotlin(const char *acao, const char *arg);
 
 #endif

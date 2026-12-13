@@ -712,6 +712,52 @@ int   ajustes_abertura(void);
 // E "Acelerar ao segurar": 1 = ligado (padrao).
 int ajustes_seek_passo(void);
 int ajustes_seek_acelerar(void);
+// LEGACY+ STEP 3, o som (Ajustes > Reproducao > LegacyTube e LegacyMusic e o
+// hub Legacy+). Qualidade: 0 Alta, 1 Normal, 2 Economia de dados. Entre as
+// musicas: 0 = sem intervalo, -1 = desligado, senao a transicao em segundos.
+// Velocidade em centesimos (100 = 1x). Timer: 0 desligado, 1..4 = 15/30/45/60
+// min, 5 = fim da musica; a geracao muda a cada escolha (recomeca a contagem).
+// Letras: bits 1 LRCLIB sincronizada, 2 LRCLIB simples, 4 legendas do YouTube.
+// Reforco do LegacyTube em dB (0, 3, 6, 9).
+int ajustes_lm_qualidade(void);
+int ajustes_lm_entre(void);
+int ajustes_lm_normalizar(void);
+int ajustes_lm_pular_silencio(void);
+int ajustes_lm_velocidade(void);
+int ajustes_lm_timer(void);
+unsigned ajustes_lm_timer_geracao(void);
+void ajustes_lm_timer_desligar(void);
+int ajustes_lm_letras(void);
+int ajustes_lm_radio_fim(void);
+int ajustes_lt_reforco_db(void);
+// LegacyTube, pular e limpar / feed (ltfiltro.h): a mascara das categorias do
+// SponsorBlock em vigor, "Perguntar antes de pular", DeArrow (titulos, capas)
+// e os filtros do feed. 1 = ligado.
+int ajustes_lt_sb_mascara(void);
+int ajustes_lt_sb_perguntar(void);
+int ajustes_lt_dearrow_titulos(void);
+int ajustes_lt_dearrow_capas(void);
+int ajustes_lt_sem_shorts(void);
+int ajustes_lt_sem_vistos(void);
+// LEGACYTUBE NO PLAYER (Ajustes > LegacyTube e o hub Legacy+; ltmenu.h).
+// Qualidade padrao: indice de ltp_altura_do_ajuste (0 Automatica, 1 2160p ..
+// 6 360p). Formato: 0 VP9 primeiro, 1 preferir H.264, 2 preferir AV1, 3 so
+// H.264. Aparelho fraco: 0 Automatico, 1 Ligado, 2 Desligado. Velocidade:
+// indice de LTP_VEL (3 = 1x). Legendas ao abrir: 0 como no player, 1
+// desligadas, 2 idioma do app, 3 idioma do app com traducao automatica. Idioma
+// do audio: indice de ltp_audio_lingua. Os "definir" gravam (chips da pagina
+// do video e menu do player).
+int  ajustes_lt_qualidade(void);
+void ajustes_lt_qualidade_definir(int idx);
+int  ajustes_lt_formato(void);
+int  ajustes_lt_fraco(void);
+int  ajustes_lt_autoplay(void);
+void ajustes_lt_autoplay_definir(int ligado);
+int  ajustes_lt_velocidade(void);
+void ajustes_lt_velocidade_definir(int idx);
+int  ajustes_lt_legendas(void);
+int  ajustes_lt_audio(void);
+int  ajustes_lt_dislike(void);
 enum { AJ_ABERTURA_ANIM_DESLIGADA = 0, AJ_ABERTURA_ANIM_ECO = 1, AJ_ABERTURA_ANIM_ZOOM = 2,
        AJ_ABERTURA_ANIM_POP = 3 };
 int   ajustes_abertura_animacao(void);

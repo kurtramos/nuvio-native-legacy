@@ -16,6 +16,7 @@
 #ifndef NV_LEGACYTUBE_H
 #define NV_LEGACYTUBE_H
 #include <stddef.h>
+#include "ltplayer.h"
 
 enum { LT_VIDEOS = 0, LT_MUSICA = 1 };
 enum { LT_PARADO = 0, LT_CARREGANDO = 1, LT_PRONTO = 2, LT_ERRO = -1 };
@@ -26,9 +27,14 @@ enum { LT_PARADO = 0, LT_CARREGANDO = 1, LT_PRONTO = 2, LT_ERRO = -1 };
 // LT_SLOT_RELAC: os videos relacionados ("A seguir") da pagina do video.
 // LT_SLOT_KMUSICA: a "Musica em alta" da LegacyMusic, com o pais da
 // LegacyMusic (a prateleira do LegacyTube usa o pais do LegacyTube).
+// LT_SLOT_T0..: as abas de assunto (Noticias, Esportes, Shorts), que o NewPipe
+// 0.27.1 nao tem como kiosk: uma busca com o pais do feed (LegacyTube.kt "topico").
 enum { LT_SLOT_INICIO = 0, LT_SLOT_FEED = 1, LT_SLOT_CANAL = 2, LT_SLOT_K0 = 3, LT_KIOSKS = 5,
        LT_SLOT_RELAC = LT_SLOT_K0 + LT_KIOSKS, LT_SLOT_KMUSICA = LT_SLOT_RELAC + 1,
-       LT_SLOTS = LT_SLOT_KMUSICA + 1 };
+       LT_SLOT_T0 = LT_SLOT_KMUSICA + 1, LT_TOPICOS = 3,
+       LT_SLOTS = LT_SLOT_T0 + LT_TOPICOS };
+enum { LT_T_NOTICIAS = 0, LT_T_ESPORTES = 1, LT_T_SHORTS = 2 };
+#define LT_TOPICO_IDS { "noticias", "esportes", "shorts" }
 #define LT_KIOSK_IDS { "live", "trending_music", "trending_gaming", "trending_podcasts_episodes", \
                        "trending_movies_and_shows" }
 enum { LT_K_AO_VIVO = 0, LT_K_MUSICA = 1, LT_K_GAMES = 2, LT_K_PODCASTS = 3, LT_K_FILMES = 4 };
@@ -45,6 +51,7 @@ typedef struct {
   int  vivo;               // 1 ao vivo agora
   long long quando;        // publicacao, segundos Unix; 0 desconhecida
   long long views;         // visualizacoes; <= 0 desconhecida
+  int  curto;              // 1 = Short (o Kotlin marca: url /shorts/)
 } LtItem;
 
 typedef struct { double ini, fim; char categoria[24]; } LtTrecho;
@@ -61,6 +68,12 @@ void legacytube_canal(const char *canalUrl);
 void legacytube_kiosk(int k);
 // A "Musica em alta" da LegacyMusic (slot LT_SLOT_KMUSICA).
 void legacytube_kiosk_musica(void);
+// Uma aba de assunto (t = LT_T_*), no slot LT_SLOT_T0 + t, com o pais do feed.
+void legacytube_topico(int t);
+// SUGESTOES DA BUSCA enquanto a pessoa digita: o ultimo pedido vale (os
+// atrasados sao jogados fora). A tela le as do texto `q` (0 = ainda nao).
+void legacytube_sugestoes_pedir(int modo, const char *q);
+int  legacytube_sugestoes(const char *q, char out[][96], int max);
 // PAIS DO FEED (Ajustes > LegacyTube e LegacyMusic): as prateleiras, a busca e
 // o radio vem do pais escolhido. A acao do LegacyTube.kt leva o pais depois de
 // '@': "kiosk@PH" (escolhido) ou "kiosk@~BR" (Automatico: o Kotlin usa a regiao
@@ -97,9 +110,42 @@ int  legacytube_trechos_de(const char *id, LtTrecho *out, int max);
 // Para a barra do PLAYER: os trechos do video do LegacyTube que toca agora,
 // em fracoes da duracao. 0 quando o player nao toca um video do LegacyTube.
 int  legacytube_barra_trechos(float *ini, float *fim, int max);
+// Os mesmos, com a cor de cada um (0xRRGGBB, a cor da categoria do
+// SponsorBlock). O Destaque vem como uma marca estreita.
+int  legacytube_barra_trechos_cor(float *ini, float *fim, unsigned *cor, int max);
+// O PILULA DO SPONSORBLOCK NO PLAYER (com o player do LegacyTube na tela):
+// "Pular patrocínio" (Perguntar antes de pular ligado), "Patrocínio pulado ·
+// Desfazer" (logo depois de um pulo sozinho) e "Ir para o destaque". O OK com
+// os controles escondidos e dela enquanto ela esta no ar: 1 = consumiu.
+int  legacytube_player_ok(void);
+// Desenha a pilula na tela virtual do OSD: `k` 0 = controles escondidos
+// (embaixo a esquerda, cheia), 1 = controles na tela (acima da barra, em
+// `yAlto`, a direita). `alvos`: registra o toque/ponteiro.
+void legacytube_player_desenhar(float k, float yAlto, float a, int alvos);
 // Uma vez por fim: 1 quando a ultima sessao de video acabou no fim (para a
 // reproducao automatica do "A seguir"), com o id em `id`.
 int  legacytube_terminou(char *id, size_t n);
+
+// --- o player do LegacyTube (Nuvio Legacy+ step 3, ltmenu.h) ---------------
+// 1 enquanto o player toca um VIDEO do LegacyTube (nao musica).
+int  legacytube_tocando(void);
+// Os extras do video que toca (escada de qualidade, faixas de audio,
+// capitulos, curtidas, descricao, storyboard: ltplayer.h). Nunca NULL.
+const LtpInfo *legacytube_info(void);
+// O item do video que toca (titulo, canal, canalUrl, avatar).
+const LtItem *legacytube_item_atual(void);
+// Troca a qualidade (itag da escada; 0 = Automatica; -1 = mantem) e/ou a faixa
+// de audio (id; "" = pelo ajuste; NULL = mantem) do video que toca: resolve de
+// novo em fundo e o player troca a fonte no mesmo ponto. 0 = nao deu agora.
+int  legacytube_trocar(int itag, const char *audioId);
+int  legacytube_trocando(void);
+int  legacytube_escolha_itag(void);   // a escolhida no menu (0 = Automatica)
+// O proximo trecho do SponsorBlock ainda nao pulado que comeca ate `janela`
+// segundos depois de `pos` ("Patrocinio a frente"). 1 = achou (em *t).
+int  legacytube_trecho_proximo(double pos, double janela, LtTrecho *t);
+// Chamada ao LegacyTube.kt que BLOQUEIA (so de fio de trabalho): o JSON, que
+// quem chama libera; NULL fora do Android.
+char *legacytube_chamar(const char *acao, const char *arg);
 
 // --- biblioteca do perfil ativo (fio da tela) -------------------------------
 struct LtBib;
@@ -118,9 +164,11 @@ void legacytube_bib_nome(int p, char *dst, size_t n);
 // "vivo","quando"}]} ou {"erro":"..."}. Devolve quantos itens leu, -1 com
 // erro (copiado em `erro`).
 int  legacytube_ler_itens(const char *json, LtItem *out, int max, char *erro, size_t nErro);
-// Resposta do /api/skipSegments: so os de actionType "skip" das categorias
-// pedidas. Devolve quantos.
+// Resposta do /api/skipSegments: os de actionType "skip" das categorias
+// pedidas e o Destaque ("poi", inicio = fim). Devolve quantos.
 int  legacytube_ler_trechos(const char *json, LtTrecho *out, int max);
+// O indice do trecho (nao pulado ainda, nao o Destaque) em que `pos` esta, ou -1.
+int  legacytube_trecho_indice(const LtTrecho *t, int n, double pos, unsigned pulado);
 // O fim do trecho em que `pos` caiu (com folga de 0,4 s no fim), ou -1.
 // `pulado` marca cada trecho ja pulado (uma vez por trecho).
 double legacytube_trecho_em(const LtTrecho *t, int n, double pos, unsigned *pulado, int *qual);

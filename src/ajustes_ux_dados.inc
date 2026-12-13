@@ -200,7 +200,25 @@ static const char *uxSinonimos(int op) {
     case AJ_FONTE_IDIOMA_AUDIO: return "fonte automatica idioma audio dublado dublagem dual multi anime ingles japones preferir dub language";
     case AJ_FONTE_PRIORIDADE: case AJ_FONTE_HDR: return "fonte automatica prioridade qualidade equilibrio fluidez hdr dolby vision dv hdr10 sdr cor escolha melhor resolucao addon aiostreams ordem primeira order first";
     case AJ_LOGO_APP: return "logo marca simbolo novo classico icone identidade nuvio tv retro play gradiente splash";
+    case AJ_LM_QUALIDADE: return "qualidade audio som bitrate kbps aac opus alta normal economia dados legacymusic musica quality data saver hi-res flac";
+    case AJ_LM_ENTRE: return "entre musicas sem intervalo gapless transicao crossfade fade legacymusic musica";
+    case AJ_LM_NORMALIZAR: return "normalizar volume igual loudness legacymusic musica normalize";
+    case AJ_LM_PULAR_SILENCIO: return "pular silencio skip silence legacymusic musica";
+    case AJ_LM_VELOCIDADE: return "velocidade musica tom pitch rapido lento speed legacymusic";
+    case AJ_LM_TIMER: return "timer dormir desligar sono sleep minutos fim da musica legacymusic";
+    case AJ_LM_LETRAS: return "letras letra lyrics lrclib legendas youtube fontes sincronizada legacymusic";
+    case AJ_LM_RADIO_FIM: return "radio fim da fila continuar musicas parecidas autoplay legacymusic";
+    case AJ_LT_REFORCO: return "reforco volume boost alto baixo db legacytube limitador";
+    case AJ_EQ: return "equalizador eq graves agudos bass treble preset rock pop voz classica limitador preamp som audio legacymusic legacytube filmes equalizer";
     case AJ_SEEK_PASSO: return "passo avanco retrocesso setas pular segundos minutos seek step skip forward rewind 10 s 30 s player";
+    case AJ_LT_QUALIDADE: return "legacytube youtube qualidade resolucao 4k 2160p 1440p 1080p 720p 480p automatica quality resolution";
+    case AJ_LT_FORMATO: return "legacytube youtube formato codec vp9 h264 h.264 av1 avc decodificador hardware format";
+    case AJ_LT_FRACO: return "legacytube youtube aparelho fraco leve memoria gpu lento 720p weak device low end";
+    case AJ_LT_AUTOPLAY: return "legacytube youtube reproduzir proximo automatico a seguir autoplay next";
+    case AJ_LT_VELOCIDADE: return "legacytube youtube velocidade rapido lento 1.5x 2x speed playback";
+    case AJ_LT_LEGENDAS: return "legacytube youtube legendas captions traducao automatica auto translate subtitles";
+    case AJ_LT_AUDIO: return "legacytube youtube idioma audio faixa dublado dublagem original language dub track";
+    case AJ_LT_DISLIKE: return "legacytube youtube nao gostei dislike return youtube dislike curtidas votos likes";
     case AJ_SEEK_ACELERAR: return "acelerar segurar tecla seta avanco rapido passo fixo seek hold accelerate speed up";
     case AJ_ABERTURA_ANIM: return "animacao abertura splash inicio legacy+ eco zoom pop logo entrada boot arranque carregamento launch animation";
     case AJ_ABERTURA: return "abertura splash inicio animacao zoom esmaecer fade direto rapido logo entrada boot arranque";
@@ -215,6 +233,15 @@ static const char *uxSinonimos(int op) {
     case AJ_LEGASYNC_DRIVE: return "conta google drive login entrar legasync copia pasta";
     case AJ_YT_CONTA: return "conta youtube google legacytube legacymusic playlists inscricoes curtidos login entrar";
     case AJ_LT_PAIS: return "pais regiao country region legacytube youtube em alta trending prateleiras busca feed";
+    case AJ_LT_SB_CATS: return "sponsorblock patrocinio pular trechos autopromocao inscricao abertura encerramento previa musica enrolacao destaque sponsor skip segments categories legacytube youtube";
+    case AJ_LT_SB_PERGUNTAR: return "perguntar pular sponsorblock confirmar desfazer ask before skipping undo legacytube";
+    case AJ_LT_DEARROW_TIT: return "dearrow titulos melhores isca clickbait comunidade better titles legacytube youtube";
+    case AJ_LT_DEARROW_CAPA: return "dearrow capas miniaturas melhores thumbnails clickbait better thumbnails legacytube youtube";
+    case AJ_LT_SEM_SHORTS: return "shorts esconder ocultar curtos feed hide shorts legacytube youtube";
+    case AJ_LT_SEM_VISTOS: return "vistos assistidos esconder ocultar feed hide watched legacytube youtube";
+    case AJ_LT_PALAVRAS: return "palavras escondidas filtro bloquear titulo hidden words filter legacytube youtube";
+    case AJ_LT_CANAIS: return "canais bloqueados nao mostrar canal bloquear blocked channels legacytube youtube";
+    case AJ_LT_ABAS: return "abas ordem mover esconder musica jogos noticias esportes shorts tabs order legacytube youtube";
     case AJ_LM_PAIS: return "pais regiao country region legacymusic youtube music musica em alta trending radio busca feed";
     case AJ_PROPORCAO_PADRAO: return "proporcao padrao aspecto aspect ratio zoom original recortar esticar preencher cinema tarja barras pretas formato tela tamanho imagem player";
     case AJ_HDR_UI: return "brilho interface hdr dolby vision dv branco esbranquicado leitoso vidro cor player legenda";
@@ -501,6 +528,7 @@ int ajustes_buscar(const char *consulta, AjusteBuscaResultado *resultados, int c
       uxIndiceAcrescentar(indice, sizeof indice, i18n(ajudaOpcao(op)));
       if (OPCOES[op].tipo == OP_ESCOLHA) {
         int n = op == AJ_AUD_LINGUA || op == AJ_AUD_LINGUA2 || op == AJ_LEG_LINGUA || op == AJ_LEG_LINGUA2 ? ling_opcao_n() : nValores(op);
+        if (op == AJ_LT_SB_CATS) n = 0;   // mascara: as categorias ja estao nos sinonimos
         for (j = 0; j < n; j++) {
           char texto[160];
           uxValorTexto(op, j, texto, sizeof texto);

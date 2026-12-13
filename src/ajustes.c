@@ -7,6 +7,9 @@
 #include "legadrive.h"
 #include "nuvem.h"
 #include "ytconta.h"
+#include "ltbib.h"
+#include "ltfiltro.h"
+#include "ondever.h"
 #include "ajustes.h"
 #include "dts/doador_tpk.h"
 #include "doador_plat.h"   // NV_DOADOR: the "Audio from another version" sheet
@@ -82,6 +85,9 @@
 #include "registro.h"
 #include "seguro.h"
 #include "botoes.h"
+#include "som.h"
+#include "eqtela.h"
+#include "lmusica.h"
 #include "ponteiro.h"
 #include "addonsui.h"
 #include "pluginsui.h"
@@ -845,8 +851,42 @@ typedef enum {
   // Leituras "Em breve": Legacy Arena e Transmissao. Nada vai ao disco
   // (chaves com '-'). Append-only.
   AJ_NUVIO_CODIGO, AJ_LIVETV_ADDONS, AJ_LIVETV_CONTAS_IR, AJ_ARENA_BREVE, AJ_TRANSMISSAO_BREVE,
+  // LEGACY+ STEP 3, O SOM (som.h, someq.h, lmusica.c). LegacyMusic: qualidade
+  // do audio (0 Alta, 1 Normal, 2 Economia), entre as musicas (0 sem intervalo,
+  // 1..6 transicao de 2..12 s, 7 desligado), normalizar e pular silencio
+  // (V_LIGA), velocidade (V_LM_VELOCIDADE), timer para dormir (chave com '-':
+  // nao grava, comeca desligado), fontes de letras (V_LM_LETRAS) e radio
+  // depois da fila. LegacyTube: reforco de volume (0, +3, +6, +9 dB). E a acao
+  // que abre o Equalizador (eqtela.h; os valores dele ficam em
+  // legacymusic-eq-pN.txt). Android. Por perfil. Append-only, CONTIGUOS (AJ_SOM).
+  AJ_LM_QUALIDADE, AJ_LM_ENTRE, AJ_LM_NORMALIZAR, AJ_LM_PULAR_SILENCIO, AJ_LM_VELOCIDADE,
+  AJ_LM_TIMER, AJ_LM_LETRAS, AJ_LM_RADIO_FIM, AJ_LT_REFORCO, AJ_EQ,
+  // LEGACYTUBE: PULAR E LIMPAR, FEED E ABAS (passo 3, ltfiltro.h). Por perfil,
+  // viajam com os ajustes do LegaSync (ajustes-tv-pN):
+  //  - AJ_LT_SB_CATS: as categorias do SponsorBlock, uma mascara gravada como
+  //    DIFERENCA do padrao (0 = o de sempre; ltf_sb_mascara). OK abre a folha.
+  //  - Perguntar antes de pular (V_LIGA, Desligado por padrao), Titulos e Capas
+  //    melhores do DeArrow (Ligados), Esconder Shorts (Ligado) e Esconder
+  //    videos vistos (Desligado).
+  //  - Palavras escondidas, Canais bloqueados e Abas: acoes; as listas moram
+  //    na biblioteca do perfil (ltbib.h), que o LegaSync ja leva.
+  // Android. Append-only.
+  AJ_LT_SB_CATS, AJ_LT_SB_PERGUNTAR, AJ_LT_DEARROW_TIT, AJ_LT_DEARROW_CAPA,
+  AJ_LT_SEM_SHORTS, AJ_LT_SEM_VISTOS, AJ_LT_PALAVRAS, AJ_LT_CANAIS, AJ_LT_ABAS,
+  // LEGACYTUBE NO PLAYER (step 3, ltmenu.h / ltplayer.h / LtQualidade.kt):
+  // Qualidade padrao (0 Automatica, 1 2160p .. 6 360p), Formato do video (0 VP9
+  // primeiro, 1 preferir H.264, 2 preferir AV1, 3 so H.264), Modo aparelho
+  // fraco (0 Automatico, 1 Ligado, 2 Desligado), Reproduzir o proximo (V_LIGA),
+  // Velocidade padrao (indice de LTP_VEL, 3 = 1x), Legendas ao abrir (0 como no
+  // player, 1 desligadas, 2 idioma do app, 3 + traducao automatica), Idioma do
+  // audio (ltp_audio_lingua) e "nao gostei" (V_LIGA, Return YouTube Dislike).
+  // Formato e aparelho fraco sao desta TV; o resto e do perfil. Append-only.
+  AJ_LT_QUALIDADE, AJ_LT_FORMATO, AJ_LT_FRACO, AJ_LT_AUTOPLAY, AJ_LT_VELOCIDADE,
+  AJ_LT_LEGENDAS, AJ_LT_AUDIO, AJ_LT_DISLIKE,
   AJ_N
 } OpcaoId;
+// As linhas do som do Legacy+ (todas so no Android).
+#define AJ_SOM(op) ((op) >= AJ_LM_QUALIDADE && (op) <= AJ_EQ)
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
                "Native provider Settings caps retain their persisted service IDs");
 
@@ -1019,6 +1059,26 @@ static const char *V_ABERTURA[] = { "Padrão", "Só esmaece", "Direto" };
 static const char *V_ABERTURA_ANIM[] = { "Automática", "Eco", "Zoom", "Pop", "Desligada" };
 // Passo do avanco (AJ_SEEK_PASSO): o indice e o gravado; os segundos estao em
 // seekpasso_seg (seekpasso.h), na mesma ordem.
+// LEGACY+ STEP 3: o som (ver AJ_LM_QUALIDADE). O indice e o gravado.
+static const char *V_LM_QUALIDADE[] = { "Alta · melhor disponível", "Normal", "Economia de dados" };
+static const char *V_LM_ENTRE[] = { "Sem intervalo", "Transição de 2 s", "Transição de 4 s", "Transição de 6 s",
+                                    "Transição de 8 s", "Transição de 10 s", "Transição de 12 s", "Desligado" };
+static const char *V_LM_VELOCIDADE[] = { "0,5×", "0,75×", "1× · mantém o tom", "1,25×", "1,5×", "1,75×", "2×" };
+static const char *V_LM_TIMER[] = { "Desligado", "15 min", "30 min", "45 min", "60 min", "Fim da música" };
+static const char *V_LM_LETRAS[] = { "3 ligadas", "Só sincronizadas", "Só LRCLIB", "Só legendas do YouTube", "Desligadas" };
+static const char *V_LT_REFORCO[] = { "Desligado", "+3 dB", "+6 dB", "+9 dB" };
+// Pulos do SponsorBlock (AJ_LT_SB_CATS): o valor e uma mascara (nValores da a
+// faixa toda; textoValor da o resumo). Estes dois so existem para quem le a
+// tabela sem saber disso.
+static const char *V_LT_SB[] = { "Padrão", "Personalizado" };
+// LegacyTube no player (AJ_LT_*): o indice e o gravado.
+static const char *V_LT_QUALIDADE[] = { "Automática", "2160p", "1440p", "1080p", "720p", "480p", "360p" };
+static const char *V_LT_FORMATO[] = { "Automático · VP9 primeiro", "Preferir H.264", "Preferir AV1", "Só H.264" };
+static const char *V_LT_FRACO[] = { "Automático", "Ligado", "Desligado" };
+static const char *V_LT_VELOCIDADE[] = { "0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "1.75x", "2x" };
+static const char *V_LT_LEGENDAS[] = { "Como no player", "Desligadas", "Idioma do app", "Idioma do app · tradução automática" };
+static const char *V_LT_AUDIO[] = { "Original", "Idioma do app", "English", "Español", "Português", "Français", "Deutsch",
+                                    "Italiano", "Filipino", "Bahasa Indonesia" };
 static const char *V_SEEK_PASSO[] = { "Automático", "1 s", "5 s", "10 s", "15 s", "30 s", "1 min", "5 min", "30 min" };
 // #202: "Instantâneo" e 15/30 s, como o "Stream Selection Timeout" do
 // oficial (0 = instantaneo; Unlimited = todos). O indice e o gravado em
@@ -2125,6 +2185,33 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Contas de TV ao vivo"),
   LER("Legacy Arena"),
   LER("Transmissão"),
+  ESC("Qualidade do áudio", V_LM_QUALIDADE, 3),              // local: lmQualidadeLocal
+  ESC("Entre as músicas", V_LM_ENTRE, 8),                    // local: lmEntreLocal
+  ESC("Normalizar volume", V_LIGA, 2),                       // local: lmNormalizarLocal
+  ESC("Pular silêncio", V_LIGA, 2),                          // local: lmPularSilencioLocal
+  ESC("Velocidade", V_LM_VELOCIDADE, 7),                     // local: lmVelocidadeLocal
+  ESC("Timer para dormir", V_LM_TIMER, 6),                   // -lmTimer (nao grava)
+  ESC("Fontes de letras", V_LM_LETRAS, 5),                   // local: lmLetrasLocal
+  ESC("Rádio depois da fila", V_LIGA, 2),                    // local: lmRadioFimLocal
+  ESC("Reforço de volume", V_LT_REFORCO, 4),                 // local: ltReforcoLocal
+  ACAO("Equalizador"),
+  ESC("Pulos do SponsorBlock", V_LT_SB, 2),                   // local: ltSbCategoriasLocal (mascara; n real em nValores)
+  ESC("Perguntar antes de pular", V_LIGA, 2),                 // local: ltSbPerguntarLocal
+  ESC("Títulos melhores (DeArrow)", V_LIGA, 2),               // local: ltDearrowTitulosLocal
+  ESC("Capas melhores (DeArrow)", V_LIGA, 2),                 // local: ltDearrowCapasLocal
+  ESC("Esconder Shorts", V_LIGA, 2),                          // local: ltSemShortsLocal
+  ESC("Esconder vídeos vistos", V_LIGA, 2),                   // local: ltSemVistosLocal
+  ACAO("Palavras escondidas"),
+  ACAO("Canais bloqueados"),
+  ACAO("Abas (segure OK para mover)"),
+  ESC("Qualidade padrão", V_LT_QUALIDADE, 7),                 // local: ltQualidadeLocal
+  ESC("Formato do vídeo", V_LT_FORMATO, 4),                   // local: ltFormatoLocal (desta TV)
+  ESC("Modo aparelho fraco", V_LT_FRACO, 3),                  // local: ltFracoLocal (desta TV)
+  ESC("Reproduzir o próximo", V_LIGA, 2),                     // local: ltAutoplayLocal
+  ESC("Velocidade padrão", V_LT_VELOCIDADE, 8),               // local: ltVelocidadeLocal
+  ESC("Legendas ao abrir", V_LT_LEGENDAS, 4),                 // local: ltLegendasLocal
+  ESC("Idioma do áudio do LegacyTube", V_LT_AUDIO, 10),       // local: ltAudioLocal
+  ESC("Mostrar \"não gostei\"", V_LIGA, 2),                  // local: ltDislikeLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2517,6 +2604,33 @@ static const char *CHAVE[] = {
   "-liveTvContasIr",
   "-arenaBreve",
   "-transmissaoBreve",
+  "lmQualidadeLocal",
+  "lmEntreLocal",
+  "lmNormalizarLocal",
+  "lmPularSilencioLocal",
+  "lmVelocidadeLocal",
+  "-lmTimer",
+  "lmLetrasLocal",
+  "lmRadioFimLocal",
+  "ltReforcoLocal",
+  "-equalizador",
+  "ltSbCategoriasLocal",
+  "ltSbPerguntarLocal",
+  "ltDearrowTitulosLocal",
+  "ltDearrowCapasLocal",
+  "ltSemShortsLocal",
+  "ltSemVistosLocal",
+  "-ltPalavras",
+  "-ltCanais",
+  "-ltAbas",
+  "ltQualidadeLocal",
+  "ltFormatoLocal",
+  "ltFracoLocal",
+  "ltAutoplayLocal",
+  "ltVelocidadeLocal",
+  "ltLegendasLocal",
+  "ltAudioLocal",
+  "ltDislikeLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -2579,6 +2693,9 @@ typedef struct {
 #define ROT(t)        { IT_ROT, -1, t, NULL, NULL }
 // Rotulo com a nota a direita no lugar da contagem ("para quem faz o app").
 #define ROTS(t, s)    { IT_ROT, -1, t, s, NULL }
+// Rotulo de BLOCO dentro de uma sub-aba do hub Legacy+: aparece na lista como
+// os outros, mas nao vira aba no cabecalho (aj2AbasHub). O `sub` vazio e a marca.
+#define ROTH(t)       { IT_ROT, -1, t, "", NULL }
 #define OPC(o)        { IT_OPC, o, NULL, NULL, NULL }
 #define MAIS()        { IT_MAIS, -1, "Mais opções", NULL, "aj_sliders-horizontal" }
 
@@ -3732,6 +3849,9 @@ static int ajOpcaoDisponivel(int op) {
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 0;
   if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 0;
   if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return 0;   // LegacyTube/LegacyMusic: so no Android
+  if (AJ_SOM(op)) return 0;   // o som do Legacy+ mora no player do Android
+  if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return 0;
+  if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 0;
 #endif
 #ifndef NV_TOUCH_UI
   if (op == AJ_INTERFACE_MODO) return 0;
@@ -3942,6 +4062,47 @@ int ajustes_abertura_animacao(void) {
 int ajustes_abertura_animacao_ligada(void) { return valor[AJ_ABERTURA_ANIM] != 4; }
 int ajustes_seek_passo(void) { int v = valor[AJ_SEEK_PASSO]; return v < 0 || v > 8 ? 0 : v; }
 int ajustes_seek_acelerar(void) { return valor[AJ_SEEK_ACELERAR] != 1; }
+// LEGACY+ STEP 3: o som da LegacyMusic e do LegacyTube (ver AJ_LM_QUALIDADE).
+static int ajFaixa(int op, int n) { int v = valor[op]; return v < 0 || v >= n ? 0 : v; }
+static unsigned lmTimerGer;
+int ajustes_lm_qualidade(void) { return ajFaixa(AJ_LM_QUALIDADE, 3); }
+int ajustes_lm_entre(void) { int v = ajFaixa(AJ_LM_ENTRE, 8); return v == 7 ? -1 : v * 2; }
+int ajustes_lm_normalizar(void) { return valor[AJ_LM_NORMALIZAR] == 0; }
+int ajustes_lm_pular_silencio(void) { return valor[AJ_LM_PULAR_SILENCIO] == 0; }
+int ajustes_lm_velocidade(void) {
+  static const int C[7] = { 50, 75, 100, 125, 150, 175, 200 };
+  return C[ajFaixa(AJ_LM_VELOCIDADE, 7)];
+}
+int ajustes_lm_timer(void) { return ajFaixa(AJ_LM_TIMER, 6); }
+unsigned ajustes_lm_timer_geracao(void) { return lmTimerGer; }
+void ajustes_lm_timer_desligar(void) { valor[AJ_LM_TIMER] = 0; }
+int ajustes_lm_letras(void) {
+  static const int M[5] = { 7, 5, 3, 4, 0 };   // bits: 1 LRCLIB sincronizada, 2 LRCLIB simples, 4 YouTube
+  return M[ajFaixa(AJ_LM_LETRAS, 5)];
+}
+int ajustes_lm_radio_fim(void) { return valor[AJ_LM_RADIO_FIM] == 0; }
+int ajustes_lt_reforco_db(void) { return ajFaixa(AJ_LT_REFORCO, 4) * 3; }
+int ajustes_lt_sb_mascara(void) { return ltf_sb_mascara(valor[AJ_LT_SB_CATS]); }
+int ajustes_lt_sb_perguntar(void) { return valor[AJ_LT_SB_PERGUNTAR] == 0; }
+int ajustes_lt_dearrow_titulos(void) { return valor[AJ_LT_DEARROW_TIT] != 1; }
+int ajustes_lt_dearrow_capas(void) { return valor[AJ_LT_DEARROW_CAPA] != 1; }
+int ajustes_lt_sem_shorts(void) { return valor[AJ_LT_SEM_SHORTS] != 1; }
+int ajustes_lt_sem_vistos(void) { return valor[AJ_LT_SEM_VISTOS] == 0; }
+// LegacyTube no player (ltmenu.h). Os "definir" sao dos chips da pagina do
+// video e do menu do player: gravam como a linha dos Ajustes gravaria.
+static int ajLtFaixa(int op, int max, int padrao) { int v = valor[op]; return v < 0 || v >= max ? padrao : v; }
+static void ajLtDefinir(int op, int v) { if (valor[op] == v) return; valor[op] = v; AJ_COM_ORIGEM(AJLOG_CENTRAL, gravar()); }
+int  ajustes_lt_qualidade(void) { return ajLtFaixa(AJ_LT_QUALIDADE, 7, 0); }
+void ajustes_lt_qualidade_definir(int idx) { if (idx >= 0 && idx < 7) ajLtDefinir(AJ_LT_QUALIDADE, idx); }
+int  ajustes_lt_formato(void) { return ajLtFaixa(AJ_LT_FORMATO, 4, 0); }
+int  ajustes_lt_fraco(void) { return ajLtFaixa(AJ_LT_FRACO, 3, 0); }
+int  ajustes_lt_autoplay(void) { return valor[AJ_LT_AUTOPLAY] != 1; }
+void ajustes_lt_autoplay_definir(int ligado) { ajLtDefinir(AJ_LT_AUTOPLAY, ligado ? 0 : 1); }
+int  ajustes_lt_velocidade(void) { return ajLtFaixa(AJ_LT_VELOCIDADE, 8, 3); }
+void ajustes_lt_velocidade_definir(int idx) { if (idx >= 0 && idx < 8) ajLtDefinir(AJ_LT_VELOCIDADE, idx); }
+int  ajustes_lt_legendas(void) { return ajLtFaixa(AJ_LT_LEGENDAS, 4, 0); }
+int  ajustes_lt_audio(void) { return ajLtFaixa(AJ_LT_AUDIO, 10, 0); }
+int  ajustes_lt_dislike(void) { return valor[AJ_LT_DISLIKE] != 1; }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
 int ajustes_abertura_detalhada(void) { return valor[AJ_TELA_ABERTURA] == 1; }
@@ -6972,6 +7133,7 @@ static int soNaTv(int op) {
     case AJ_LIVETV_FONTES:   // como as outras de Live TV: desta TV, nao do perfil
     case AJ_LT_PAIS: case AJ_LM_PAIS:   // como o pais da grade: desta TV
     case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
+    case AJ_LT_FORMATO: case AJ_LT_FRACO:   // o decodificador e a memoria sao desta TV
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
     case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS:
     case AJ_MEDIDOR: case AJ_ENVIO_AUTO: case AJ_AVANCADAS: case AJ_ITENS_FILEIRA:
@@ -7613,6 +7775,9 @@ static int foraDestaPlataforma(int op) {
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 1;
   if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 1;
   if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return 1;
+  if (AJ_SOM(op)) return 1;
+  if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return 1;
+  if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 1;
 #endif
 #ifndef NV_TB_QUEIMA
   // TorBox burn-in plays TorBox's HLS on the native players only (tbburn.h).
@@ -7727,7 +7892,7 @@ int ajustes_iniciar(void) {
   // linhas), e quem veio da 1.3.9 com o autoplay nascido ligado recebe o
   // reset unico em ajustes_dir() (marca trailer-1310.txt).
   ajIptvLimparForm(); iptvTipoPagina=0; memset(&iptvAlvo,0,sizeof iptvAlvo);
-  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0;
+  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0; eqtela_fechar();
 #ifdef NV_TOUCH_UI
   ajToqueLimpar(); ajToqueCamada(); memset(ajToqueOffset, 0, sizeof ajToqueOffset);
 #endif
@@ -8234,6 +8399,18 @@ static const char *textoLeitura(int op) {
     snprintf(buf, sizeof buf, i18n("há %d h"), (int)(seg / 3600u));
     return buf;
   }
+  // LEGACYTUBE: as listas do perfil (ltbib.h).
+  if (op == AJ_LT_PALAVRAS || op == AJ_LT_CANAIS) {
+    const LtBib *b = legacytube_bib();
+    int n = op == AJ_LT_PALAVRAS ? b->nPalavras : b->nBloq;
+    if (!n) return op == AJ_LT_PALAVRAS ? i18n("Nenhuma") : i18n("Nenhum");
+    snprintf(buf, sizeof buf, "%d", n);
+    return buf;
+  }
+  if (op == AJ_LT_ABAS) {
+    snprintf(buf, sizeof buf, i18n("%d de %d"), ltf_abas_n_visiveis(legacytube_bib()->abas), LTF_ABAS_N);
+    return buf;
+  }
   // AS LINHAS SO DO HUB LEGACY+.
   if (op == AJ_NUVIO_CODIGO) {
     const char *u = nuvem_base_link(), *h = u ? strstr(u, "://") : NULL;
@@ -8241,6 +8418,12 @@ static const char *textoLeitura(int op) {
     return buf;
   }
   if (op == AJ_ARENA_BREVE || op == AJ_TRANSMISSAO_BREVE) return i18n("Em breve");
+  if (op == AJ_EQ) {
+    SomEq *e = som_eq();
+    if (!e->ligado) return i18n("Desligado");
+    snprintf(buf, sizeof buf, "%s · %s", i18n("Ligado"), i18n(someq_preset_nome(e->preset)));
+    return buf;
+  }
   if (op == AJ_LIVETV_ADDONS) return i18n("Abrir");
   if (op == AJ_LIVETV_CONTAS_IR) {
     int n = iptv_contas(NULL, 0);
@@ -8745,12 +8928,39 @@ static const char *ajudaOpcaoBase(int op) {
       return "Equilíbrio: HDR e Dolby Vision ganham de SDR na mesma resolução ou numa abaixo, e uma fonte que a sua conexão claramente não sustenta desce. Qualidade máxima: a maior resolução permitida, depois Dolby Vision, HDR10+, HDR10 e SDR, sem rebaixar por velocidade. Começar rápido: prefere fontes em cache e arquivos menores, que abrem mais depressa. Sempre rebaixa uma fonte que a conexão medida não sustenta.";
     case AJ_LOGO_APP: return "O símbolo que o Nuvio mostra na abertura e nas telas de entrada. Novo é o play em degradê; Clássico é a TV retrô de sempre. Vale só nesta TV.";
     case AJ_ABERTURA_ANIM: return "Como o Nuvio Legacy+ abre. Automática usa Eco no modo TV e Pop no modo Mobile. Eco: o eco do símbolo desliza e o nome sobe; Zoom: o logo inteiro se aproxima; Pop: o logo salta e a pílula LEGACY+ aparece. No Eco e no Zoom, a linha embaixo segue o carregamento de verdade. Desligada: a abertura clássica, com o Logo do app e a Abertura do app. Vale só nesta TV.";
+    case AJ_LM_QUALIDADE: return "Qual áudio a LegacyMusic pede ao YouTube Music. Alta: o melhor que houver (AAC até 256 kbps ou Opus até 160 kbps, se a TV toca Opus). Normal: AAC de 128 kbps. Economia de dados: o menor. O YouTube Music não tem FLAC, Hi-Res, Dolby Atmos nem DTS; a linha mostra o que está tocando.";
+    case AJ_LM_ENTRE: return "Sem intervalo: a próxima música já fica pronta e começa logo depois da atual. Transição: o fim da música desce o volume e a próxima entra subindo, no tempo escolhido. Desligado: cada música abre quando a anterior termina.";
+    case AJ_LM_NORMALIZAR: return "Deixa as músicas num volume parecido: mede o volume de cada uma e ajusta devagar, até 6 dB para cima ou 9 dB para baixo.";
+    case AJ_LM_PULAR_SILENCIO: return "Pula os trechos em silêncio no começo, no meio e no fim das músicas.";
+    case AJ_LM_VELOCIDADE: return "Velocidade da LegacyMusic, de 0,5× a 2×, sem mudar o tom da voz.";
+    case AJ_LM_TIMER: return "Para a música depois do tempo escolhido, ou no fim da música que está tocando. O volume desce nos últimos segundos. Escolher de novo recomeça a contagem; o timer não fica salvo.";
+    case AJ_LM_LETRAS: return "De onde vem a letra do Tocando agora. LRCLIB: letras grátis, sincronizadas ou simples; legendas do YouTube: as feitas por gente no próprio vídeo, quando há. Só o título, o artista e a duração vão ao LRCLIB.";
+    case AJ_LM_RADIO_FIM: return "Quando a fila acaba, a LegacyMusic continua com músicas parecidas com a última. Desligado: a música para no fim da fila.";
+    case AJ_LT_REFORCO: return "Aumenta o volume dos vídeos do LegacyTube que vêm baixos. Um limitador evita distorção. Não vale para áudio em passthrough.";
+    case AJ_EQ: return "Equalizador de 10 bandas com pré-amplificação, graves, agudos e limitador. Escolha onde ele vale: LegacyMusic, LegacyTube e filmes e séries. Só muda áudio decodificado na TV; som em passthrough para a soundbar ou o receiver não passa por ele.";
     case AJ_SEEK_PASSO: return "Quanto cada toque nas setas avança ou volta no player: filmes, séries e LegacyTube. Automático é o de sempre: 10 s que crescem a cada toque, com o pouso nas miniaturas. Com um passo escolhido, o primeiro toque anda exatamente esse tempo e a barra mostra o salto (+10 s).";
     case AJ_NUVIO_CODIGO: return "Para entrar na conta Nuvio nesta TV sem digitar e-mail e senha: na tela de entrada, abra nuvio.tv/link no celular ou no computador e digite o código curto que a TV mostra, ou escaneie o QR.";
     case AJ_LIVETV_ADDONS: return "Abre o guia de TV no painel Addons de canais: ligue ou desligue cada addon de canais e escolha quais aparecem no guia.";
     case AJ_LIVETV_CONTAS_IR: return "Vai para as contas de TV ao vivo (listas M3U, Xtream e Stalker) em Ajustes › TV ao vivo.";
     case AJ_ARENA_BREVE: return "Mais opções da Legacy Arena chegam em breve.";
     case AJ_TRANSMISSAO_BREVE: return "Em breve: enviar do celular para a TV.";
+    case AJ_LT_SB_CATS: return "Que trechos do SponsorBlock o LegacyTube pula: patrocínio, autopromoção, lembretes de inscrição, abertura, encerramento, prévia, música fora do tema e enrolação. Destaque oferece ir direto ao melhor momento. Cada trecho aparece na barra com a cor dele. OK abre a lista.";
+    case AJ_LT_SB_PERGUNTAR: return "Desligado: o trecho é pulado sozinho e um aviso diz o que pulou, com OK para desfazer. Ligado: aparece \"Pular\" enquanto o trecho passa e só pula com OK.";
+    case AJ_LT_DEARROW_TIT: return "Títulos escritos pela comunidade do DeArrow, sem caixa alta nem isca de clique. Sem título da comunidade, fica o original. Só o código do vídeo sai da TV.";
+    case AJ_LT_DEARROW_CAPA: return "Capas da comunidade do DeArrow: um quadro do próprio vídeo no lugar da miniatura de isca. Sem capa da comunidade, fica a original.";
+    case AJ_LT_SEM_SHORTS: return "Tira os Shorts do Início, das inscrições e da busca. A aba Shorts continua mostrando os Shorts.";
+    case AJ_LT_SEM_VISTOS: return "Tira do Início, das inscrições e da busca os vídeos que você já viu até o fim neste perfil.";
+    case AJ_LT_PALAVRAS: return "Vídeos com estas palavras no título somem do Início, das inscrições e da busca. Maiúsculas não importam. Vale para este perfil e vai junto pelo LegaSync.";
+    case AJ_LT_CANAIS: return "Canais que não aparecem no Início, nas inscrições nem na busca. Acrescente pelo menu de um vídeo (segure OK) em \"Não mostrar este canal\". OK num canal daqui volta a mostrá-lo.";
+    case AJ_LT_ABAS: return "Quais abas aparecem no topo do LegacyTube e em que ordem. OK mostra ou esconde; segure OK para pegar a aba e mova com as setas. No celular, use as setas de cada linha. O Início fica sempre.";
+    case AJ_LT_QUALIDADE: return "A qualidade com que os vídeos do LegacyTube começam. Automática escolhe a maior que a tela e o aparelho tocam bem. No player, OK ou Menu abre o menu e troca na hora.";
+    case AJ_LT_FORMATO: return "O codec preferido quando o YouTube oferece mais de um. Só entram os que este aparelho decodifica em hardware. Só H.264 vai até 1080p.";
+    case AJ_LT_FRACO: return "Ligado: até 720p em H.264, sem prévias na barra e com menos animação. Automático liga em aparelhos com pouca memória ou GPU fraca.";
+    case AJ_LT_AUTOPLAY: return "Ligado: quando um vídeo acaba, o primeiro de \"A seguir\" começa depois de uma contagem.";
+    case AJ_LT_VELOCIDADE: return "A velocidade com que os vídeos do LegacyTube começam. No player, a aba Velocidade troca na hora.";
+    case AJ_LT_LEGENDAS: return "Como no player: segue os ajustes de legenda do app. Idioma do app liga a legenda no idioma da interface quando o vídeo tem. Com tradução automática, o YouTube traduz a legenda original quando falta esse idioma.";
+    case AJ_LT_AUDIO: return "Vídeos com várias faixas de áudio (dublagens) começam neste idioma. Original é o áudio em que o vídeo foi gravado.";
+    case AJ_LT_DISLIKE: return "Mostra quantos não gostaram no menu do player, pelo Return YouTube Dislike (o ID do vídeo vai para returnyoutubedislikeapi.com).";
     case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
@@ -10702,6 +10912,7 @@ static int definirValorDireto(int op, int novo) {
   if (op < 0 || op >= AJ_N || !ajOpcaoDisponivel(op) ||
       (OPCOES[op].tipo != OP_ESCOLHA && OPCOES[op].tipo != OP_NUMERO)) return 0;
   novo = limita(op, novo);
+  if (op == AJ_LM_TIMER) lmTimerGer++;   // escolher de novo o mesmo tempo recomeca a contagem
   if (ajFonte(op)) return ajFonteAplicar(op, novo);
   if (op == AJ_SALVOS_DEST && !ajustes_fonte_oferecida(novo, trakt_ativo(), simkl_ativo())) return 0;
   if(op==AJ_GUIA_ORDEM) {
@@ -10837,9 +11048,11 @@ static int ehInterruptor(int op) {
   return op >= 0 && OPCOES[op].tipo == OP_ESCOLHA && OPCOES[op].valores == V_LIGA;
 }
 
+static void ltfAbrir(int op);
 #include "ajustes_ux_dados.inc"
 #include "ajustes_ux_interacao.inc"
 #include "ajustes_ux_perfil.inc"
+#include "ajustes_ux_ltfeed.inc"   // LegacyTube: folhas de pular e limpar, feed e abas
 
 static const char *uxCaminho(int op);
 static const char *uxBloco(int op);
@@ -10849,6 +11062,9 @@ void ajustes_evento(const SDL_Event *e) {
 #ifdef NV_TOUCH_UI
   if (e->type == SDL_KEYDOWN) ajToqueLimpar();
 #endif
+  // O Equalizador (eqtela.h) por cima de tudo: tem a propria escala e os
+  // proprios alvos de ponteiro.
+  if (eqtela_aberta()) { eqtela_evento(e); return; }
   AJ_ESCALA_INI();
   if (guiaAberto) { guiaEvento(e); AJ_ESCALA_FIM(); return; }
   if (apoioAberto) { apoioEvento(e); AJ_ESCALA_FIM(); return; }
@@ -10888,6 +11104,7 @@ static void eventoTela(const SDL_Event *e) {
   if (e->type == SDL_KEYDOWN && (eaHoldArmado || eaHoldComer) &&
       (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER)) return;   // the held OK's repeats
   if (e->type == SDL_KEYDOWN) eaHoldArmado = eaHoldComer = 0;   // any other key cancels
+  if (ltfEventoBruto(e)) return;   // folha das abas do LegacyTube: segurar OK pega a aba
   // A MODAL DE DIGITACAO VEM ANTES DE TUDO, como em biblioteca.c e recenviar.c:
   // enquanto ela esta em pe, nenhuma tecla pertence a lista de opcoes atras.
   // Sem esta linha, o D-pad moveria o foco da lista por baixo da modal.
@@ -10933,6 +11150,7 @@ static void eventoTela(const SDL_Event *e) {
   if (gcFolha) { gcFolhaEvento(k); return; }
   if (hcAberta) { hcEvento(k); return; }
   if (capFolha) { capFolhaEvento(k); return; }
+  if (ltfFolha) { ltfEvento(k); return; }
   if (frAberta) { frEvento(k); return; }
   // A folha de fileiras e modal, como a do vinculo acima.
   if (filAberta) { eventoFileiras(k); return; }
@@ -10959,6 +11177,7 @@ static void eventoTela(const SDL_Event *e) {
       else snprintf(kc, sizeof kc, "%s", i18n(uxCaminho(focoOp)));
       teclado_contexto(kc); }
     if (focoOp == AJ_NT_ORDEM) { frAberta = 7; frFoco = frCol = 0; frMontar(); return; }
+    if (focoOp == AJ_LT_PALAVRAS || focoOp == AJ_LT_CANAIS || focoOp == AJ_LT_ABAS) { ltfAbrir(focoOp); return; }
     if(focoOp==AJ_IPTV_ORDEM) {
       frAberta=8;faRetornarFolha=0;faIptvSessao=nv_perfil_sessao_ler();faFoco=faCol=0;faMontar();return;
     }
@@ -11180,6 +11399,7 @@ static void eventoTela(const SDL_Event *e) {
     // HUB LEGACY+: o painel "Addons de canais" do guia (abre o guia nele) e o
     // atalho para as contas de TV ao vivo (a linha da categoria TV ao vivo).
     if (focoOp == AJ_LIVETV_ADDONS) { guia_pedir_addons(); pediuTela = AJ_TELA_GUIA_TV; return; }
+    if (focoOp == AJ_EQ) { eqtela_abrir(); return; }   // a tela do Equalizador (eqtela.h)
     if (focoOp == AJ_LIVETV_CONTAS_IR) { ajIrContasTvAoVivo(); return; }
     // SINCRONIZAR AGORA: o ciclo da conta (ajustes, Live TV do LegaSync,
     // addons, progresso) e a rodada do Drive na hora, sem esperar os 5 minutos.
@@ -11252,6 +11472,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   guiaAtualizar(dt);
   if (uxAviso[0] && SDL_TICKS_PASSED(agora, uxAvisoAte)) uxAviso[0] = 0;
   eaHoldPasso(agora);
+  ltfPasso(agora);
   montarTela();
   valor[AJ_PERFIL_PESQ] = recomenda_pesquisavel() ? 0 : 1;   // V_LIGA: 0 = Ligado
   valor[AJ_FONTE_REGEX_MODELO] = fonteregra_modelo_atual();   // espelho do padrao (#202)
@@ -11272,6 +11493,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   // COM A MODAL DE PESSOAS ABERTA O TECLADO E DELA: ler aqui consumiria o
   // resultado antes de ela ver (e o apelido digitado se perderia em silencio).
   if (!pessoas_aberto()) hcTecladoLer();
+  if (!pessoas_aberto()) ltfTecladoLer();
   { int r = pessoas_aberto() ? TECLADO_NADA : teclado_resultado();
     if (r == TECLADO_PRONTO && stCampo) {
       size_t cap;char *rascunho=ajIptvRascunho(stCampo,&cap);
@@ -11443,6 +11665,7 @@ static void aplicarIdioma(int op) {
 // unicas dinamicas: a lista vem de linguas.c e nao da tabela OPCOES, que e
 // const e foi escrita antes de linguas.c existir.
 static int nValores(int op) {
+  if (op == AJ_LT_SB_CATS) return LTF_SB_TODAS + 1;   // a mascara inteira (ltfiltro.h)
   if (ajFonte(op)) {
     int n = ajFonteBase(op) + legfontes_n();
 #ifdef NV_ANDROID
@@ -11477,6 +11700,14 @@ static const char *textoValor(int op) {
   if (op == AJ_FONTE_AUTO && ajustes_fonte_prioridade() == 3) return i18n("Primeira da lista");
   if(op==AJ_GUIA_CATEGORIAS)return i18n("Abrir");
   if (op == AJ_CAPITULOS) return capTiposTexto(valor[op]);
+  if (op == AJ_LT_SB_CATS) return ltfSbResumo();
+  // Pais Automatico: diz qual pais o app achou ("Automático · PH").
+  if ((op == AJ_LT_PAIS || op == AJ_LM_PAIS) && valor[op] == 0) {
+    static char pa[64];
+    char cc[8] = "";
+    ondever_pais(cc, sizeof cc);
+    if (strlen(cc) == 2) { snprintf(pa, sizeof pa, "%s \xc2\xb7 %s", i18n("Automático"), cc); return pa; }
+  }
   // Fora de 1080p/720p a linha mostra o valor EFETIVO, nao o gravado.
   if (op == AJ_AMPLIAR_UI && valor[op] != 2 && !ampliarUiVale()) return "Pela TV";
   if(ajIptvGerenciador(op))return i18n("Abrir");
@@ -11504,6 +11735,19 @@ static const char *textoValor(int op) {
     return buf;
   }
   if (op == AJ_FIL_LIMITE && fil_limite_ilimitado(valor[op])) return i18n("Ilimitado");
+  // O SOM DO LEGACY+: a qualidade diz o que toca de verdade ("AAC 128 kbps");
+  // o timer, quanto falta.
+  if (op == AJ_LM_QUALIDADE) {
+    static char q[120];
+    char info[40];
+    if (!lmus_audio_info(info, sizeof info)) return V_LM_QUALIDADE[ajustes_lm_qualidade()];
+    snprintf(q, sizeof q, "%s · %s", i18n(V_LM_QUALIDADE[ajustes_lm_qualidade()]), info);
+    return q;
+  }
+  if (op == AJ_LM_TIMER && ajustes_lm_timer() > 0 && ajustes_lm_timer() < 5) {
+    int min = lmus_timer_restante_min();
+    if (min > 0) { snprintf(buf, sizeof buf, i18n("faltam %d min"), min); return buf; }
+  }
   if (op == AJ_AUDIO_OFFSET) {
     legsync_audio_offset_texto(ajustes_audio_offset_ms(), buf, sizeof buf);
     return buf;
@@ -12076,6 +12320,7 @@ static AjPreview familiaPreviaOpcao(int op) {
 
 #include "ajustes_ux_desenho.inc"
 #include "ajustes_ux_perfil_desenho.inc"
+#include "ajustes_ux_ltfeed_desenho.inc"
 
 #ifdef AJUSTES_TESTE
 void teclado_teste_texto(const char *t);
@@ -12089,6 +12334,7 @@ void ajustes_desenhar(Uint32 agora) {
 #ifdef NV_TOUCH_UI
   ajToqueCamada();
 #endif
+  if (eqtela_aberta()) { eqtela_desenhar(agora); return; }   // tela cheia e opaca: os Ajustes nem desenham
   AJ_ESCALA_INI();
   ajDesenharTudo(agora);
   AJ_ESCALA_FIM();
@@ -12129,6 +12375,7 @@ static void ajDesenharTudo(Uint32 agora) {
   else if (frAberta == 3) desenhaFolhaOrdem();
   else if (frAberta) desenhaFolhaPermitidos();
   if (capFolha) desenhaFolhaCapitulos();
+  if (ltfFolha) desenhaFolhaLtFeed();
   if (hcAberta) desenhaFolhaHeroCat();
 
   // Por cima de tudo: enquanto um vinculo esta em andamento, ele e a pergunta
@@ -12172,7 +12419,7 @@ int ajustes_relogio_cabe(void) {
 
 int ajustes_relogio_navegavel(void) {
   DisEstado da = discord_estado();
-  return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !uxEditor &&
+  return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !ltfFolha && !uxEditor &&
          !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha && !gcFolha &&
          da != DIS_PEDINDO && da != DIS_AGUARDANDO && da != DIS_ERRO;
 }
@@ -12647,6 +12894,7 @@ static int lsFicaNaTv(int op) {
     case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO:
     case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: case AJ_EXT_AUDIO_BUFOR:
     case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
+    case AJ_LT_FORMATO: case AJ_LT_FRACO:
     case AJ_LEG1_ATRASO: case AJ_LEG2_ATRASO:   // o atraso e do titulo que tocava
       return 1;
     default:

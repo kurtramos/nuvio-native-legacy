@@ -75,6 +75,12 @@ void ltbib_ler(LtBib *b, const char *texto) {
       snprintf(c->nome, sizeof c->nome, "%s", n > 2 ? f[2] : "");
       snprintf(c->avatar, sizeof c->avatar, "%s", n > 3 ? f[3] : "");
       c->conta = n > 4 && !strcmp(f[4], "c");
+    } else if (n >= 2 && !strcmp(f[0], "w")) {
+      ltbib_palavra_add(b, f[1]);
+    } else if (n >= 2 && !strcmp(f[0], "x")) {
+      ltbib_bloq_add(b, f[1], n > 2 ? f[2] : "");
+    } else if (n >= 2 && !strcmp(f[0], "t")) {
+      snprintf(b->abas, sizeof b->abas, "%s", f[1]);
     } else if (!strcmp(f[0], "h") && b->nHist < LTB_HIST) {
       if (lerEntrada(&b->hist[b->nHist], f, n)) b->nHist++;
     } else if (!strcmp(f[0], "d") && b->nDepois < LTB_DEPOIS) {
@@ -97,7 +103,8 @@ static size_t escreverEntrada(char *d, size_t n, char tipo, const LtbEntrada *e)
 
 char *ltbib_texto(const LtBib *b) {
   // Por registro: os campos inteiros + numeros cabem em 1400 / 600 bytes.
-  size_t cap = 64 + (size_t)(b->nHist + b->nDepois) * 1400 + (size_t)b->nSubs * 600, k = 0;
+  size_t cap = 96 + (size_t)(b->nHist + b->nDepois) * 1400 + (size_t)b->nSubs * 600 +
+               (size_t)b->nPalavras * (LTB_PALAVRA_MAX + 4) + (size_t)b->nBloq * 270, k = 0;
   char *r = malloc(cap);
   if (!r) return NULL;
   k += (size_t)snprintf(r + k, cap - k, "q\t%d\n", b->qualidade ? b->qualidade : 1080);
@@ -112,6 +119,26 @@ char *ltbib_texto(const LtBib *b) {
     campo(nome, sizeof nome, b->subs[i].nome);
     campo(av, sizeof av, b->subs[i].avatar);
     k += (size_t)snprintf(r + k, cap - k, "s\t%s\t%s\t%s%s\n", url, nome, av, b->subs[i].conta ? "\tc" : "");
+    if (k >= cap) k = cap - 1;
+  }
+  // Filtros do feed (antes do historico: uma TV velha ignora estas linhas).
+  if (b->abas[0]) {
+    char a[LTB_ABAS_MAX];
+    campo(a, sizeof a, b->abas);
+    k += (size_t)snprintf(r + k, cap - k, "t\t%s\n", a);
+    if (k >= cap) k = cap - 1;
+  }
+  for (int i = 0; i < b->nPalavras && k + 1 < cap; i++) {
+    char w[LTB_PALAVRA_MAX];
+    campo(w, sizeof w, b->palavras[i]);
+    k += (size_t)snprintf(r + k, cap - k, "w\t%s\n", w);
+    if (k >= cap) k = cap - 1;
+  }
+  for (int i = 0; i < b->nBloq && k + 1 < cap; i++) {
+    char url[160], nome[100];
+    campo(url, sizeof url, b->bloq[i].url);
+    campo(nome, sizeof nome, b->bloq[i].nome);
+    k += (size_t)snprintf(r + k, cap - k, "x\t%s\t%s\n", url[0] ? url : "-", nome);
     if (k >= cap) k = cap - 1;
   }
   for (int i = 0; i < b->nHist && k + 1 < cap; i++) {
@@ -235,5 +262,60 @@ int ltbib_qualidade_proxima(int q) {
 
 int ltbib_vazia(const LtBib *b) {
   return !b->nHist && !b->nDepois && !b->nSubs && b->qualidade == 1080 && b->autoplay &&
-         (b->velocidade == 100 || !b->velocidade) && b->legendas;
+         (b->velocidade == 100 || !b->velocidade) && b->legendas &&
+         !b->nPalavras && !b->nBloq && !b->abas[0];
+}
+
+// --- filtros do feed ---------------------------------------------------------
+// Aparar espacos nas pontas (e TAB/quebra viram espaco, como no arquivo).
+static void aparado(char *d, size_t n, const char *s) {
+  size_t l;
+  while (s && (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r')) s++;
+  campo(d, n, s ? s : "");
+  l = strlen(d);
+  while (l && d[l - 1] == ' ') d[--l] = 0;
+}
+
+int ltbib_palavra_add(LtBib *b, const char *p) {
+  char w[LTB_PALAVRA_MAX];
+  aparado(w, sizeof w, p);
+  if (!w[0] || b->nPalavras >= LTB_PALAVRAS) return 0;
+  for (int i = 0; i < b->nPalavras; i++) if (!strcmp(b->palavras[i], w)) return 0;
+  snprintf(b->palavras[b->nPalavras++], LTB_PALAVRA_MAX, "%s", w);
+  return 1;
+}
+
+int ltbib_palavra_tirar(LtBib *b, int i) {
+  if (i < 0 || i >= b->nPalavras) return 0;
+  memmove(b->palavras[i], b->palavras[i + 1], LTB_PALAVRA_MAX * (size_t)(b->nPalavras - i - 1));
+  b->nPalavras--;
+  return 1;
+}
+
+int ltbib_bloq_tem(const LtBib *b, const char *url, const char *nome) {
+  for (int i = 0; i < b->nBloq; i++) {
+    const LtbBloq *c = &b->bloq[i];
+    if (url && url[0] && c->url[0] && !strcmp(c->url, url)) return 1;
+    if ((!c->url[0] || !url || !url[0]) && nome && nome[0] && c->nome[0] && !strcmp(c->nome, nome)) return 1;
+  }
+  return 0;
+}
+
+int ltbib_bloq_add(LtBib *b, const char *url, const char *nome) {
+  char u[160], nm[100];
+  aparado(u, sizeof u, url);
+  if (!strcmp(u, "-")) u[0] = 0;
+  aparado(nm, sizeof nm, nome);
+  if ((!u[0] && !nm[0]) || b->nBloq >= LTB_BLOQ || ltbib_bloq_tem(b, u, nm)) return 0;
+  snprintf(b->bloq[b->nBloq].url, sizeof b->bloq[0].url, "%s", u);
+  snprintf(b->bloq[b->nBloq].nome, sizeof b->bloq[0].nome, "%s", nm);
+  b->nBloq++;
+  return 1;
+}
+
+int ltbib_bloq_tirar(LtBib *b, int i) {
+  if (i < 0 || i >= b->nBloq) return 0;
+  memmove(&b->bloq[i], &b->bloq[i + 1], sizeof b->bloq[0] * (size_t)(b->nBloq - i - 1));
+  b->nBloq--;
+  return 1;
 }

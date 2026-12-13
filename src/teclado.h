@@ -127,5 +127,11 @@ int  teclado_resultado(void);
 const char *teclado_texto(void);
 // Zera o que foi digitado (senha): quem leu teclado_texto() e nao precisa mais.
 void teclado_esquecer(void);
+// SUGESTOES POR CIMA DA MODAL (busca do LegacyTube): 1 quando o foco esta no
+// alto da modal (primeira fileira da grade ou o campo), onde o CIMA nao faz
+// nada aqui dentro; quem desenha uma faixa acima pode tomar o foco.
+int  teclado_foco_no_topo(void);
+// Fecha a modal como o Concluir, com `s` no lugar do que foi digitado.
+void teclado_concluir_com(const char *s);
 
 #endif

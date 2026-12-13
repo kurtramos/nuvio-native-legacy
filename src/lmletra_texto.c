@@ -349,17 +349,20 @@ static char *cadeia(const char *ini, const char *fim, const char *chave) {
   return s;
 }
 
-int lmletra_ler(const char *ini, const char *fim, LmLetra *out) {
+int lmletra_ler(const char *ini, const char *fim, LmLetra *out) { return lmletra_ler_fontes(ini, fim, out, 1, 1); }
+
+int lmletra_ler_fontes(const char *ini, const char *fim, LmLetra *out, int permSinc, int permSimples) {
   const char *v;
-  char *s;
+  char *s = NULL;
   int sinc = 1;
   if (!ini || !out) return 0;
   memset(out, 0, sizeof *out);
+  if (!permSinc && !permSimples) return 0;
   if (!fim) fim = ini + strlen(ini);
   v = js_valor_raiz_em(ini, fim, "instrumental");
   if (v && *v == 't') return 0;
-  s = cadeia(ini, fim, "syncedLyrics");
-  if (!s) { s = cadeia(ini, fim, "plainLyrics"); sinc = 0; }
+  if (permSinc) s = cadeia(ini, fim, "syncedLyrics");
+  if (!s && permSimples) { s = cadeia(ini, fim, "plainLyrics"); sinc = 0; }
   if (!s) return 0;
   for (int tentativa = 0; tentativa < 2; tentativa++) {
     size_t cap = strlen(s) + 1;
@@ -373,10 +376,104 @@ int lmletra_ler(const char *ini, const char *fim, LmLetra *out) {
     // LRC sem nenhum tempo valido: tenta a simples do mesmo objeto.
     lmletra_liberar(out);
     free(s);
-    if (!sinc || !(s = cadeia(ini, fim, "plainLyrics"))) return 0;
+    if (!sinc || !permSimples || !(s = cadeia(ini, fim, "plainLyrics"))) return 0;
     sinc = 0;
   }
   free(s);
+  if (out->n <= 0) { lmletra_liberar(out); return 0; }
+  { LmLinha *l = realloc(out->linhas, sizeof *l * (size_t)out->n); if (l) out->linhas = l; }
+  return 1;
+}
+
+// --- legendas do YouTube (WebVTT) ---------------------------------------------
+// "HH:MM:SS.mmm" ou "MM:SS.mmm" -> ms; -1 invalido.
+static int vttTempo(const char *p) {
+  int a = 0, b = 0, c = 0, ms = 0, n = 0, partes = 0;
+  const char *q = p;
+  while (partes < 3) {
+    if (*q < '0' || *q > '9') return -1;
+    n = 0;
+    while (*q >= '0' && *q <= '9') n = n * 10 + (*q++ - '0');
+    if (partes == 0) a = n; else if (partes == 1) b = n; else c = n;
+    partes++;
+    if (*q == ':') { q++; continue; }
+    break;
+  }
+  if (*q != '.' && *q != ',') return -1;
+  q++;
+  for (int i = 0, m = 100; i < 3 && *q >= '0' && *q <= '9'; i++, m /= 10) ms += (*q++ - '0') * m;
+  if (partes == 2) return (a * 60 + b) * 1000 + ms;
+  if (partes == 3) return ((a * 60 + b) * 60 + c) * 1000 + ms;
+  return -1;
+}
+
+int lmletra_vtt(const char *vtt, LmLinha *out, int max, char *txt, size_t nTxt) {
+  const char *p = vtt;
+  size_t k = 0;
+  int n = 0;
+  if (!vtt || !out || max <= 0 || !txt || nTxt < 2) return 0;
+  while (*p && n < max) {
+    const char *fimL = strchr(p, '\n'), *seta;
+    size_t len = fimL ? (size_t)(fimL - p) : strlen(p);
+    seta = memchr(p, '-', len);
+    while (seta && (size_t)(seta - p) + 3 <= len && strncmp(seta, "-->", 3)) seta = memchr(seta + 1, '-', len - (size_t)(seta + 1 - p));
+    if (seta && (size_t)(seta - p) + 3 <= len && !strncmp(seta, "-->", 3)) {
+      int ms = vttTempo(p);
+      size_t ini = k;
+      p = fimL ? fimL + 1 : p + len;
+      // O texto da fala: as linhas ate a linha vazia, juntas com espaco, sem <tags>.
+      while (*p && *p != '\n' && *p != '\r') {
+        const char *f = strchr(p, '\n');
+        size_t l = f ? (size_t)(f - p) : strlen(p);
+        int dentro = 0;
+        if (k > ini && k + 1 < nTxt) txt[k++] = ' ';
+        for (size_t i = 0; i < l && k + 1 < nTxt; i++) {
+          char c = p[i];
+          if (c == '\r') continue;
+          if (c == '<') { dentro = 1; continue; }
+          if (c == '>' && dentro) { dentro = 0; continue; }
+          if (dentro) continue;
+          if (c == '&') {
+            static const struct { const char *e; char c; } E[] = { { "&amp;", '&' }, { "&lt;", '<' }, { "&gt;", '>' },
+                                                                 { "&quot;", '"' }, { "&#39;", '\'' }, { "&nbsp;", ' ' } };
+            int achou = 0;
+            for (size_t e = 0; e < sizeof E / sizeof *E; e++) {
+              size_t el = strlen(E[e].e);
+              if (i + el <= l && !strncmp(p + i, E[e].e, el)) { txt[k++] = E[e].c; i += el - 1; achou = 1; break; }
+            }
+            if (achou) continue;
+          }
+          txt[k++] = c;
+        }
+        p = f ? f + 1 : p + l;
+      }
+      while (k > ini && txt[k - 1] == ' ') k--;
+      { size_t a = ini; while (a < k && txt[a] == ' ') a++;
+        if (a > ini) { memmove(txt + ini, txt + a, k - a); k -= a - ini; } }
+      txt[k] = 0;
+      if (ms >= 0 && k > ini && !(n > 0 && !strcmp(txt + out[n - 1].off, txt + ini))) {
+        out[n].ms = ms; out[n].off = (int)ini; n++;
+        if (k + 1 < nTxt) k++;   // o NUL fica
+        else break;
+      } else k = ini;
+      continue;
+    }
+    p = fimL ? fimL + 1 : p + len;
+  }
+  ordenar(out, n);
+  return n;
+}
+
+int lmletra_de_vtt(const char *vtt, LmLetra *out) {
+  size_t cap;
+  if (!vtt || !out) return 0;
+  memset(out, 0, sizeof *out);
+  cap = strlen(vtt) + 1;
+  out->linhas = malloc(sizeof *out->linhas * LML_MAX_LINHAS);
+  out->texto = malloc(cap);
+  if (!out->linhas || !out->texto) { lmletra_liberar(out); return 0; }
+  out->n = lmletra_vtt(vtt, out->linhas, LML_MAX_LINHAS, out->texto, cap);
+  out->sincronizada = 1;
   if (out->n <= 0) { lmletra_liberar(out); return 0; }
   { LmLinha *l = realloc(out->linhas, sizeof *l * (size_t)out->n); if (l) out->linhas = l; }
   return 1;

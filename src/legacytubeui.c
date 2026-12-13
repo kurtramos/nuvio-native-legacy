@@ -10,8 +10,20 @@
 // titulo), a barra e a plrui_barra do player, os titulos de fileira sao os da
 // Home (TXT_ROW_TITULO) e o acento e o do tema (ajustes_acento).
 //
-// ABAS. LegacyTube: Inicio, Inscricoes, Ao vivo e Biblioteca, e a busca na
-// ponta direita da barra. LegacyMusic: Inicio, Historico e Salvas. "Abrir
+// ABAS. LegacyTube: Inicio, Inscricoes, Ao vivo, Musica, Jogos, Noticias,
+// Esportes, Shorts e Biblioteca (Ajustes > LegacyTube > Abas: quais aparecem e
+// em que ordem, por perfil; ltfiltro.h), e a busca na ponta direita da barra.
+// Musica e Jogos sao os kiosks do NewPipe 0.27.1; Noticias, Esportes e Shorts
+// nao existem como kiosk e sao uma busca com o pais do feed (LegacyTube.kt
+// "topico").
+//
+// PULAR E LIMPAR (passo 3): as fileiras do Inicio, as Inscricoes, a busca e as
+// abas da rede passam pelos filtros do perfil (esconder Shorts, vistos,
+// palavras e canais bloqueados; ltf_filtrar, na copia de 300 ms) e trocam
+// titulo/capa pelos do DeArrow quando ligado (ltda_aplicar, que nunca espera
+// a rede). O menu do item ganha "Nao mostrar este canal". A busca mostra as
+// sugestoes do YouTube enquanto a pessoa digita (350 ms parado), numa faixa
+// por cima do teclado: CIMA do alto do teclado entra nela, OK busca. LegacyMusic: Inicio, Historico e Salvas. "Abrir
 // canal" mostra a pagina do canal no lugar da aba (VOLTAR sai).
 //
 // INICIO (LegacyTube): o DESTAQUE de tela cheia (ate HEROI_N videos: o mais
@@ -66,6 +78,9 @@
 #include "legacytubeui.h"
 #include "legacytube.h"
 #include "ltbib.h"
+#include "ltdearrow.h"
+#include "ltfiltro.h"
+#include "ilha.h"
 #include "ajustes.h"
 #include "anim.h"
 #include "botoes.h"
@@ -123,8 +138,10 @@
 #define GRADE_MAX   YTC_ITENS  // a grade de uma playlist da conta (as outras ate LT_MAX_ITENS)
 #define CURTIDOS_REF "*curtidos"   // a "playlist" dos curtidos (ytconta.h)
 
-enum { ABA_INICIO, ABA_INSCRICOES, ABA_AO_VIVO, ABA_BIBLIOTECA, ABA_HISTORICO, ABA_DEPOIS, ABA_CANAL, ABA_LISTA };
-enum { AC_TOCAR, AC_INICIO, AC_DEPOIS, AC_INSCREVER, AC_CANAL, AC_TIRAR_HIST, AC_N };
+enum { ABA_INICIO, ABA_INSCRICOES, ABA_AO_VIVO, ABA_BIBLIOTECA, ABA_HISTORICO, ABA_DEPOIS, ABA_CANAL, ABA_LISTA,
+       ABA_MUSICA, ABA_JOGOS, ABA_NOTICIAS, ABA_ESPORTES, ABA_SHORTS };
+#define ABAS_MAX 12                       // abas na barra (LTF_ABAS_N + folga)
+enum { AC_TOCAR, AC_INICIO, AC_DEPOIS, AC_INSCREVER, AC_CANAL, AC_TIRAR_HIST, AC_BLOQUEAR, AC_N };
 enum { Z_TOPO, Z_CONTEUDO };
 enum { SEC_CARTOES, SEC_HEROI, SEC_CANAIS, SEC_LISTAS };   // SEC_LISTAS: playlists da conta (OK abre)
 // Pagina do video: as fileiras de foco e as acoes.
@@ -138,7 +155,13 @@ static char consulta[200], canalNome[100], canalUrl[160], canalAvatar[300], abri
 static char listaRef[48], listaNome[150];   // a playlist da conta aberta (ABA_LISTA)
 static Uint32 proximaCopia;
 static unsigned feedSubs;               // impressao das inscricoes do ultimo feed pedido
-static Uint32 feedQuando, kioskPedido[LT_KIOSKS];
+static Uint32 feedQuando, kioskPedido[LT_KIOSKS], topicoPedido[LT_TOPICOS];
+// SUGESTOES DA BUSCA: o texto do teclado e desde quando ele esta parado, o
+// ultimo pedido, as sugestoes na faixa e o foco nela (-1 = no teclado).
+static char sugTexto[120], sugPedido[120];
+static Uint32 sugDesde;
+static char sugV[8][96];
+static int sugN, sugFoco = -1;
 static CtxHold hold;
 static int focoInicial;                 // na abertura: vai ao conteudo quando ele aparecer
 
@@ -217,11 +240,29 @@ static unsigned focoChave;
 static Uint32 agoraQuadro;
 
 // --- abas -------------------------------------------------------------------------
+static int abaDaLetra(char l) {
+  switch (l) {
+    case 's': return ABA_INSCRICOES;
+    case 'v': return ABA_AO_VIVO;
+    case 'm': return ABA_MUSICA;
+    case 'g': return ABA_JOGOS;
+    case 'n': return ABA_NOTICIAS;
+    case 'e': return ABA_ESPORTES;
+    case 'h': return ABA_SHORTS;
+    case 'b': return ABA_BIBLIOTECA;
+    default: return ABA_INICIO;
+  }
+}
+// `v` com ABAS_MAX lugares. LegacyTube: as abas visiveis do perfil, na ordem
+// dele (o Inicio sempre); LegacyMusic: as tres de sempre.
 static int abasDoModo(int *v) {
   int n = 0;
-  v[n++] = ABA_INICIO;
-  if (modo == LT_VIDEOS) { v[n++] = ABA_INSCRICOES; v[n++] = ABA_AO_VIVO; v[n++] = ABA_BIBLIOTECA; }
-  else { v[n++] = ABA_HISTORICO; v[n++] = ABA_DEPOIS; }
+  if (modo == LT_VIDEOS) {
+    char l[LTF_ABAS_N + 1];
+    int k = ltf_abas_visiveis(legacytube_bib()->abas, l, LTF_ABAS_N);
+    for (int i = 0; i < k && n < ABAS_MAX; i++) v[n++] = abaDaLetra(l[i]);
+    if (!n) v[n++] = ABA_INICIO;
+  } else { v[n++] = ABA_INICIO; v[n++] = ABA_HISTORICO; v[n++] = ABA_DEPOIS; }
   return n;
 }
 
@@ -233,6 +274,11 @@ static const char *nomeAba(int a) {
     case ABA_BIBLIOTECA: return i18n("Biblioteca");
     case ABA_HISTORICO: return i18n("Histórico");
     case ABA_DEPOIS: return modo == LT_MUSICA ? i18n("Salvas") : i18n("Assistir depois");
+    case ABA_MUSICA: return i18n("Música");
+    case ABA_JOGOS: return i18n("Jogos");
+    case ABA_NOTICIAS: return i18n("Notícias");
+    case ABA_ESPORTES: return i18n("Esportes");
+    case ABA_SHORTS: return i18n("Shorts");
     case ABA_LISTA: return listaNome;
     default: return canalNome;
   }
@@ -270,6 +316,43 @@ static void garantirKiosk(int k, Uint32 agora, int forcar) {
   }
 }
 
+// Uma aba de assunto (Noticias, Esportes, Shorts): como os kiosks.
+static void garantirTopico(int t, Uint32 agora, int forcar) {
+  int est = legacytube_estado_slot(LT_SLOT_T0 + t);
+  Uint32 idade = topicoPedido[t] ? agora - topicoPedido[t] : 0xffffffffu;
+  if (est == LT_CARREGANDO) return;
+  if (forcar || est == LT_PARADO || !topicoPedido[t] ||
+      (est == LT_PRONTO && idade >= 20u * 60u * 1000u) || (est == LT_ERRO && idade >= 60u * 1000u)) {
+    legacytube_topico(t);
+    topicoPedido[t] = agora ? agora : 1;
+  }
+}
+// A aba da rede: pede (ou atualiza, com `forcar`) o que ela mostra.
+static void garantirAba(int a, Uint32 agora, int forcar) {
+  switch (a) {
+    case ABA_INSCRICOES: garantirFeed(agora, forcar); break;
+    case ABA_AO_VIVO: garantirKiosk(LT_K_AO_VIVO, agora, forcar); break;
+    case ABA_MUSICA: garantirKiosk(LT_K_MUSICA, agora, forcar); break;
+    case ABA_JOGOS: garantirKiosk(LT_K_GAMES, agora, forcar); break;
+    case ABA_NOTICIAS: garantirTopico(LT_T_NOTICIAS, agora, forcar); break;
+    case ABA_ESPORTES: garantirTopico(LT_T_ESPORTES, agora, forcar); break;
+    case ABA_SHORTS: garantirTopico(LT_T_SHORTS, agora, forcar); break;
+    default: break;
+  }
+}
+
+// OS FILTROS DO PERFIL (ltfiltro.h) e o DeArrow numa lista da rede. `shorts`:
+// esconder Shorts vale aqui (a aba Shorts nao esconde).
+static int limparLista(LtItem *v, float *prog, int n, int filtrar, int shorts) {
+  if (modo != LT_VIDEOS || n <= 0) return n;   // a musica fica como veio
+  if (filtrar) {
+    LtfFiltro f = { shorts && ajustes_lt_sem_shorts(), ajustes_lt_sem_vistos(), legacytube_bib() };
+    n = ltf_filtrar_par(&f, v, prog, n);
+  }
+  ltda_aplicar(v, n, ajustes_lt_dearrow_titulos(), ajustes_lt_dearrow_capas());
+  return n;
+}
+
 // A CASCATA: a tela abriu ou mudou de conteudo; cada fileira sobe com o
 // proprio atraso (a de cima primeiro) e a grade faz a onda.
 static void recomecarEntrada(void) {
@@ -283,8 +366,7 @@ static void irAba(int a) {
   aba = a;
   fIdx = 0; rolY = alvoY = 0.0f; proximaCopia = 0; fSec = 0;
   recomecarEntrada();
-  if (a == ABA_INSCRICOES) garantirFeed(SDL_GetTicks(), 0);
-  if (a == ABA_AO_VIVO) garantirKiosk(LT_K_AO_VIVO, SDL_GetTicks(), 0);
+  garantirAba(a, SDL_GetTicks(), 0);
   if (a == ABA_BIBLIOTECA) ytconta_garantir(0);
 }
 
@@ -298,6 +380,7 @@ void legacytubeui_abrir(int m) {
   for (int i = 0; i < MAX_SEC; i++) { secs[i].col = 0; secs[i].rolX = 0.0f; secs[i].titulo[0] = 0; }
   consulta[0] = canalNome[0] = canalUrl[0] = canalAvatar[0] = abrindoId[0] = 0; proximaCopia = 0;
   menuAberto = 0; feedQuando = 0;
+  sugTexto[0] = sugPedido[0] = 0; sugN = 0; sugFoco = -1; sugDesde = 0;
   memset(&pag, 0, sizeof pag);
   ctxhold_cancelar(&hold);
   focoInicial = 1; focoT = 1.0f; capW = 0.0f; buscaAbre = buscaAbreV = 0.0f;
@@ -328,6 +411,8 @@ static void abrirBusca(void) {
                     120, LT_ALFA_BUSCA, consulta);
   teclado_aceitar_utf8(1);
   digitando = 1;
+  snprintf(sugTexto, sizeof sugTexto, "%s", consulta);
+  sugPedido[0] = 0; sugN = 0; sugFoco = -1; sugDesde = SDL_GetTicks();
 }
 
 static void voltarDoCanal(void) {
@@ -431,6 +516,7 @@ static int abrirMenu(const LtItem *it) {
     if (aba != ABA_CANAL || pag.aberta) menuAcoes[menuN++] = AC_CANAL;
   }
   if (ltbib_hist_achar(legacytube_bib(), it->id)) menuAcoes[menuN++] = AC_TIRAR_HIST;
+  if (modo == LT_VIDEOS && (it->canalUrl[0] || it->canal[0])) menuAcoes[menuN++] = AC_BLOQUEAR;
   menuFoco = 0;
   menuAberto = 1;
   pag.contaFim = 0;
@@ -461,6 +547,7 @@ static void rotuloAcao(int ac, char *d, size_t n) {
       break;
     case AC_CANAL: snprintf(d, n, "%s", i18n("Abrir canal")); break;
     case AC_TIRAR_HIST: snprintf(d, n, "%s", i18n("Tirar do histórico")); break;
+    case AC_BLOQUEAR: snprintf(d, n, "%s", i18n("Não mostrar este canal")); break;
     default: d[0] = 0;
   }
 }
@@ -472,6 +559,7 @@ static const char *iconeAcao(int ac) {
     case AC_DEPOIS: return modo == LT_MUSICA ? "aj_heart" : "aj_clock";
     case AC_INSCREVER: return "aj_bell";
     case AC_CANAL: return "aj_user";
+    case AC_BLOQUEAR: return "aj_ban";
     default: return "aj_trash";
   }
 }
@@ -503,6 +591,16 @@ static void executarAcao(int ac) {
       ltbib_hist_remover(b, menuItem.id);
       legacytube_bib_gravar(); proximaCopia = 0;
       break;
+    case AC_BLOQUEAR: {
+      // Some do Inicio, das inscricoes e da busca na proxima copia; volta pelos
+      // Ajustes (LegacyTube > Canais bloqueados).
+      char m[200];
+      menuAberto = 0;
+      if (ltbib_bloq_add(b, menuItem.canalUrl, menuItem.canal)) legacytube_bib_gravar();
+      proximaCopia = 0;
+      snprintf(m, sizeof m, i18n("%s não aparece mais. Desfaça em Ajustes › LegacyTube."), menuItem.canal[0] ? menuItem.canal : i18n("O canal"));
+      ilha_avisar("legacytube", ILHA_INFO, "aj_ban", m, 4000u, 0);
+      break; }
     default: break;
   }
 }
@@ -608,10 +706,10 @@ static void heroiIr(const Secao *s, int i, Uint32 agora) {
 }
 
 // --- navegacao --------------------------------------------------------------------
-static int posicoesTopo(void) { int v[6]; return abasDoModo(v) + 1; }   // + a busca
+static int posicoesTopo(void) { int v[ABAS_MAX]; return abasDoModo(v) + 1; }   // + a busca
 
 static void irParaTopo(void) {
-  int v[6], n = abasDoModo(v);
+  int v[ABAS_MAX], n = abasDoModo(v);
   zona = Z_TOPO; cursorTopo = 0;
   for (int i = 0; i < n; i++) if (v[i] == aba) cursorTopo = i;
 }
@@ -693,13 +791,15 @@ static int acoesPagina(int *v) {
 static void chipAlternar(int c) {
   LtBib *b = legacytube_bib();
   switch (c) {
-    case CH_QUALIDADE: b->qualidade = ltbib_qualidade_proxima(b->qualidade); break;
+    // Qualidade, velocidade e reproducao automatica sao os AJUSTES do
+    // LegacyTube (step 3: Ajustes > Reproducao > LegacyTube e o hub Legacy+).
+    case CH_QUALIDADE: ajustes_lt_qualidade_definir((ajustes_lt_qualidade() + 1) % 7); return;
     case CH_LEGENDAS: b->legendas = !b->legendas; break;
-    case CH_VELOCIDADE: {
-      int i = vel_indice(b->velocidade ? b->velocidade : VEL_NORMAL);
-      b->velocidade = VEL_LISTA[(i + 1) % VEL_N];
-      break; }
-    case CH_AUTO: b->autoplay = !b->autoplay; if (!b->autoplay) pag.contaFim = 0; break;
+    case CH_VELOCIDADE: ajustes_lt_velocidade_definir((ajustes_lt_velocidade() + 1) % LTP_VEL_N); return;
+    case CH_AUTO:
+      ajustes_lt_autoplay_definir(!ajustes_lt_autoplay());
+      if (!ajustes_lt_autoplay()) pag.contaFim = 0;
+      return;
     default: return;
   }
   legacytube_bib_gravar();
@@ -775,10 +875,37 @@ static void eventoPagina(const SDL_KeyboardEvent *k) {
   }
 }
 
+// A faixa de sugestoes por cima do teclado da busca. 1 = a tecla foi dela.
+static int eventoSugestoes(const SDL_Event *e) {
+  SDL_Keycode k;
+  if (!digitando || !sugN || e->type != SDL_KEYDOWN) return 0;
+  k = e->key.keysym.sym;
+  if (sugFoco < 0) {
+    if (k == SDLK_UP && teclado_foco_no_topo()) { sugFoco = 0; return 1; }
+    return 0;
+  }
+  if (sugFoco >= sugN) sugFoco = sugN - 1;
+  switch (k) {
+    case SDLK_LEFT: if (sugFoco > 0) sugFoco--; return 1;
+    case SDLK_RIGHT: if (sugFoco < sugN - 1) sugFoco++; return 1;
+    case SDLK_DOWN: case SDLK_ESCAPE: case SDLK_AC_BACK: case SDLK_BACKSPACE: sugFoco = -1; return 1;
+    case SDLK_RETURN: case SDLK_KP_ENTER:
+      if (!e->key.repeat) { char q[96]; snprintf(q, sizeof q, "%s", sugV[sugFoco]); sugFoco = -1; teclado_concluir_com(q); }
+      return 1;
+    case SDLK_UP: return 1;
+    default: return 0;   // letras do teclado fisico: seguem para o campo
+  }
+}
+
 void legacytubeui_evento(const SDL_Event *e) {
-  int v[6], nAbas = abasDoModo(v);
+  int v[ABAS_MAX], nAbas = abasDoModo(v);
   pediuRelogio = 0;
-  if (teclado_aberto()) { teclado_evento(e); return; }
+  if (teclado_aberto()) {
+    if (eventoSugestoes(e)) return;
+    if (e->type == SDL_KEYDOWN) sugFoco = -1;
+    teclado_evento(e);
+    return;
+  }
   // Segurar OK num cartao: o menu. O toque curto toca (no KEYUP). Na pagina
   // do video so "A seguir" tem menu (os botoes respondem no KEYDOWN).
   { int aceita = !menuAberto && !pag.contaFim && itemFocado() != NULL && (!pag.aberta || pag.zona == PZ_LISTA);
@@ -836,8 +963,12 @@ void legacytubeui_evento(const SDL_Event *e) {
       break;
     case SDLK_RETURN: case SDLK_KP_ENTER:
       if (cursorTopo >= nAbas) { if (aba != ABA_INICIO) irAba(ABA_INICIO); abrirBusca(); }
-      else if (v[cursorTopo] == ABA_INSCRICOES) garantirFeed(SDL_GetTicks(), 1);   // OK na aba: atualiza
-      else if (v[cursorTopo] == ABA_AO_VIVO) garantirKiosk(LT_K_AO_VIVO, SDL_GetTicks(), 1);
+      else if (v[cursorTopo] == ABA_INSCRICOES || v[cursorTopo] == ABA_AO_VIVO || v[cursorTopo] == ABA_MUSICA ||
+               v[cursorTopo] == ABA_JOGOS || v[cursorTopo] == ABA_NOTICIAS || v[cursorTopo] == ABA_ESPORTES ||
+               v[cursorTopo] == ABA_SHORTS) {
+        if (aba != v[cursorTopo]) irAba(v[cursorTopo]);
+        garantirAba(v[cursorTopo], SDL_GetTicks(), 1);   // OK na aba: atualiza
+      }
       else if (v[cursorTopo] == ABA_BIBLIOTECA && aba == ABA_BIBLIOTECA) ytconta_garantir(1);   // OK na aba: atualiza a conta
       else if (v[cursorTopo] == ABA_INICIO && aba == ABA_INICIO) {
         Uint32 agora = SDL_GetTicks();
@@ -852,6 +983,7 @@ void legacytubeui_evento(const SDL_Event *e) {
 // --- listas ---------------------------------------------------------------------------
 // Uma prateleira da biblioteca (historico/salvos): `soEmCurso` = so o que esta
 // entre 5% e 94% visto (Continuar assistindo).
+// O DeArrow vale tambem aqui (o titulo guardado e o do YouTube).
 static void secaoDaBib(Secao *s, const LtbEntrada *v, int n, int comProg, int soEmCurso) {
   s->n = 0; s->carregando = 0;
   for (int i = 0; i < n && s->n < SEC_MAX; i++) {
@@ -863,11 +995,16 @@ static void secaoDaBib(Secao *s, const LtbEntrada *v, int n, int comProg, int so
     s->prog[s->n] = p;
     s->n++;
   }
+  if (modo == LT_VIDEOS) ltda_aplicar(s->itens, s->n, ajustes_lt_dearrow_titulos(), ajustes_lt_dearrow_capas());
 }
 
 static void secaoDoSlot(Secao *s, int slot) {
-  int est = legacytube_estado_slot(slot);
-  s->n = legacytube_itens_slot(slot, s->itens, SEC_MAX);
+  static LtItem todos[LT_MAX_ITENS];
+  int est = legacytube_estado_slot(slot), n = legacytube_itens_slot(slot, todos, LT_MAX_ITENS);
+  // Filtrados os 40 da rede, a fileira mostra ate SEC_MAX (o filtro nao a esvazia a toa).
+  n = limparLista(todos, NULL, n, 1, 1);
+  s->n = n < SEC_MAX ? n : SEC_MAX;
+  memcpy(s->itens, todos, sizeof(LtItem) * (size_t)s->n);
   // Ainda nao pedida (o kiosk que espera a vista chegar) tambem e "chegando".
   s->carregando = (est == LT_CARREGANDO || est == LT_PARADO) && !s->n;
   memset(s->prog, 0, sizeof s->prog);
@@ -925,6 +1062,14 @@ static int destaqueTem(const Secao *t, const char *id) {
   for (int i = 0; i < t->n; i++) if (!strcmp(t->itens[i].id, id)) return 1;
   return 0;
 }
+// O primeiro da fileira que passa nos filtros (com o DeArrow), para o destaque.
+static int primeiroLimpo(int slot, LtItem *um) {
+  static LtItem v[LT_MAX_ITENS];
+  int n = limparLista(v, NULL, legacytube_itens_slot(slot, v, LT_MAX_ITENS), 1, 1);
+  if (n < 1) return 0;
+  *um = v[0];
+  return 1;
+}
 static void montarDestaque(Secao *t) {
   static const int ordem[] = { LT_K_MUSICA, LT_K_GAMES, LT_K_FILMES, LT_K_PODCASTS };
   const char *nomes[LT_KIOSKS];
@@ -937,7 +1082,7 @@ static void montarDestaque(Secao *t) {
   memset(t->prog, 0, sizeof t->prog);
   if (legacytube_bib()->nSubs) {
     int est = legacytube_estado_slot(LT_SLOT_FEED);
-    if (legacytube_itens_slot(LT_SLOT_FEED, &um, 1) == 1) {
+    if (primeiroLimpo(LT_SLOT_FEED, &um)) {
       t->itens[t->n] = um;
       snprintf(t->kick[t->n], sizeof t->kick[0], "%s", i18n("Novo das suas inscrições"));
       t->n++;
@@ -945,7 +1090,7 @@ static void montarDestaque(Secao *t) {
   }
   for (int i = 0; t->n < HEROI_N && i < (int)(sizeof ordem / sizeof ordem[0]); i++) {
     int est = legacytube_estado_slot(LT_SLOT_K0 + ordem[i]);
-    if (legacytube_itens_slot(LT_SLOT_K0 + ordem[i], &um, 1) == 1) {
+    if (primeiroLimpo(LT_SLOT_K0 + ordem[i], &um)) {
       if (destaqueTem(t, um.id)) continue;
       t->itens[t->n] = um;
       if (um.vivo) snprintf(t->kick[t->n], sizeof t->kick[0], "%s \xc2\xb7 %s", i18n("Ao vivo"), nomes[ordem[i]]);
@@ -1088,6 +1233,11 @@ static int slotDaGrade(void) {
   switch (aba) {
     case ABA_INSCRICOES: return LT_SLOT_FEED;
     case ABA_AO_VIVO: return LT_SLOT_K0 + LT_K_AO_VIVO;
+    case ABA_MUSICA: return LT_SLOT_K0 + LT_K_MUSICA;
+    case ABA_JOGOS: return LT_SLOT_K0 + LT_K_GAMES;
+    case ABA_NOTICIAS: return LT_SLOT_T0 + LT_T_NOTICIAS;
+    case ABA_ESPORTES: return LT_SLOT_T0 + LT_T_ESPORTES;
+    case ABA_SHORTS: return LT_SLOT_T0 + LT_T_SHORTS;
     case ABA_CANAL: return LT_SLOT_CANAL;
     case ABA_INICIO: return LT_SLOT_INICIO;
     default: return -1;
@@ -1099,7 +1249,11 @@ static void montarGrade(void) {
   int slot = slotDaGrade(), antes = nGrade;
   nGrade = 0;
   memset(gradeProg, 0, sizeof gradeProg);
-  if (slot >= 0) nGrade = legacytube_itens_slot(slot, grade, LT_MAX_ITENS);
+  if (slot >= 0) {
+    // O canal aberto de proposito nao e filtrado (so ganha o DeArrow).
+    nGrade = legacytube_itens_slot(slot, grade, LT_MAX_ITENS);
+    nGrade = limparLista(grade, NULL, nGrade, aba != ABA_CANAL, aba != ABA_SHORTS);
+  }
   else if (aba == ABA_LISTA) nGrade = ytconta_lista_itens(listaRef, grade, GRADE_MAX);   // a playlist da conta
   else {
     const LtbEntrada *v = aba == ABA_HISTORICO ? b->hist : b->depois;
@@ -1126,6 +1280,7 @@ static void montarPagina(void) {
   if (!pag.aberta) return;
   pag.estRel = legacytube_estado_slot(LT_SLOT_RELAC);
   pag.nRel = legacytube_itens_slot(LT_SLOT_RELAC, pag.rel, SEC_MAX);
+  pag.nRel = limparLista(pag.rel, NULL, pag.nRel, 1, 1);
   if (pag.lista >= pag.nRel) pag.lista = pag.nRel ? pag.nRel - 1 : 0;
   if (pag.zona == PZ_LISTA && !pag.nRel) pag.zona = PZ_ACOES;
 }
@@ -1186,9 +1341,26 @@ static void heroiPasso(float dt, Uint32 agora) {
 void legacytubeui_atualizar(float dt, Uint32 agora) {
   agoraQuadro = agora;
   if (teclado_aberto()) teclado_atualizar(dt, agora);
+  // SUGESTOES: o texto parado ha 350 ms (2 letras ou mais) pede as do
+  // YouTube; as da faixa ficam ate as do texto novo chegarem.
+  if (digitando && teclado_aberto()) {
+    const char *t = teclado_texto();
+    char nv[8][96];
+    int n;
+    if (strcmp(t, sugTexto)) { snprintf(sugTexto, sizeof sugTexto, "%s", t); sugDesde = agora; sugFoco = -1; }
+    else if (strlen(sugTexto) >= 2 && strcmp(sugTexto, sugPedido) && agora - sugDesde >= 350u) {
+      snprintf(sugPedido, sizeof sugPedido, "%s", sugTexto);
+      legacytube_sugestoes_pedir(modo, sugTexto);
+    }
+    n = legacytube_sugestoes(sugTexto, nv, 8);
+    if (n > 0) { memcpy(sugV, nv, sizeof nv[0] * (size_t)n); sugN = n; }
+    else if (strlen(sugTexto) < 2) sugN = 0;
+    if (sugFoco >= sugN) sugFoco = sugN - 1;
+  }
   if (digitando && !teclado_aberto()) {
     int r = teclado_resultado();
     digitando = 0;
+    sugN = 0; sugFoco = -1;
     if (r == TECLADO_PRONTO) {
       snprintf(consulta, sizeof consulta, "%s", teclado_texto());
       fIdx = 0; rolY = alvoY = 0.0f; proximaCopia = 0;
@@ -1200,7 +1372,7 @@ void legacytubeui_atualizar(float dt, Uint32 agora) {
   // REPRODUCAO AUTOMATICA: o video da pagina acabou no fim.
   { char id[24];
     if (legacytube_terminou(id, sizeof id) && pag.aberta && !strcmp(id, pag.it.id) &&
-        legacytube_bib()->autoplay && pag.nRel > 0 && !menuAberto)
+        ajustes_lt_autoplay() && pag.nRel > 0 && !menuAberto)
       pag.contaFim = agora + CONTA_MS; }
   if (pag.contaFim && agora >= pag.contaFim) tocarProximo();
   if (!proximaCopia || agora >= proximaCopia) {
@@ -1334,7 +1506,7 @@ static void alvoToque(GfxRect r, PonteiroFn focar, PonteiroFn ativar, int a, int
   ponteiro_alvo(r.x, r.y, r.w, r.h, focar, ativar, a, b);
 }
 static void toqueAba(int i, int b) {
-  int v[6], n = abasDoModo(v);
+  int v[ABAS_MAX], n = abasDoModo(v);
   (void)b;
   if (pag.aberta || !toqueLivre()) return;
   zona = Z_TOPO; cursorTopo = i;
@@ -1536,6 +1708,11 @@ static const char *iconeAba(int a) {
     case ABA_AO_VIVO: return "aj_radio";
     case ABA_BIBLIOTECA: return "aj_library";
     case ABA_HISTORICO: return "aj_clock";
+    case ABA_MUSICA: return "aj_music";
+    case ABA_JOGOS: return "aj_gamepad-2";
+    case ABA_NOTICIAS: return "aj_newspaper";
+    case ABA_ESPORTES: return "aj_trophy";
+    case ABA_SHORTS: return "aj_smartphone";
     default: return "aj_bookmark";
   }
 }
@@ -1579,12 +1756,12 @@ static void desenharAvatar(GfxRect d, float a) {
 }
 
 static void desenharTopo(float dt) {
-  int v[6], n = abasDoModo(v), sel = -1, focoTopo = zona == Z_TOPO && !pag.aberta && !menuAberto && !teclado_aberto();
+  int v[ABAS_MAX], n = abasDoModo(v), sel = -1, focoTopo = zona == Z_TOPO && !pag.aberta && !menuAberto && !teclado_aberto();
   float p = pa_entrada(topoEm, 0.0f, 600.0f, agoraQuadro), top = NV_CHROME_TOP - 18.0f * (1.0f - p);
   float yc = top + NV_CHROME_H * 0.5f, pilH = NV_CHROME_H - 2.0f * NV_CHROME_INSET, pad = 22.0f;
   float xL = retrato() ? x0Conteudo() : fmaxf(x0Conteudo(), ajustes_ilha_x() + 202.0f), xDir = xDirConteudo();
-  float avD = 52.0f, xs[7], ws[7], trilhaX, trilhaW, fim, livre;
-  float wNome[6], wIcone = 76.0f, buscaF, buscaA, buscaW, og = gfx_opacidade_grupo;
+  float avD = 52.0f, xs[ABAS_MAX + 1], ws[ABAS_MAX + 1], trilhaX, trilhaW, fim, livre;
+  float wNome[ABAS_MAX], wIcone = 76.0f, buscaF, buscaA, buscaW, og = gfx_opacidade_grupo;
   int comNome = 1, soIcone = 0, n1 = n + 1;
   const char *ph = modo == LT_MUSICA ? i18n("Buscar músicas") : i18n("Buscar vídeos");
   for (int i = 0; i < n; i++) {
@@ -1996,10 +2173,13 @@ static const char *iconeAcaoPagina(int ap) {
 static void rotuloChip(int c, char *d, size_t n, const char **icone) {
   LtBib *b = legacytube_bib();
   switch (c) {
-    case CH_QUALIDADE: snprintf(d, n, "%dp", b->qualidade); *icone = "aj_monitor-play"; break;
+    case CH_QUALIDADE: {
+      int h = ltp_altura_do_ajuste(ajustes_lt_qualidade());
+      if (h) snprintf(d, n, "%dp", h); else snprintf(d, n, "%s", i18n("Automática"));
+      *icone = "aj_monitor-play"; break; }
     case CH_LEGENDAS: snprintf(d, n, "%s", i18n("Legendas")); *icone = b->legendas ? "aj_square-check" : "aj_square"; break;
-    case CH_VELOCIDADE: vel_rotulo(d, n, b->velocidade ? b->velocidade : VEL_NORMAL); *icone = "aj_gauge"; break;
-    default: snprintf(d, n, "%s", i18n("Reprodução automática")); *icone = b->autoplay ? "aj_square-check" : "aj_square"; break;
+    case CH_VELOCIDADE: vel_rotulo(d, n, LTP_VEL[ajustes_lt_velocidade()]); *icone = "aj_gauge"; break;
+    default: snprintf(d, n, "%s", i18n("Reprodução automática")); *icone = ajustes_lt_autoplay() ? "aj_square-check" : "aj_square"; break;
   }
 }
 
@@ -2022,7 +2202,7 @@ static void itemSeguir(GfxRect ln, int i, int f, float a) {
   else if (it->duracao > 0) { tempoTxt((double)it->duracao, dur, sizeof dur); selo(th.x + th.w - 6.0f, th.y + th.h - 6.0f, dur, 0, 0, 0, 0.78f); }
   if (i == 0) {
     rel0Rect = th; rel0RectEm = agoraQuadro ? agoraQuadro : 1u;
-    if (legacytube_bib()->autoplay) { kickerEm(TXT_CAPTION2, i18n("Toca em seguida"), tx, ty - 2.0f, 1.0f, 1.2f); ty += 26.0f; }
+    if (ajustes_lt_autoplay()) { kickerEm(TXT_CAPTION2, i18n("Toca em seguida"), tx, ty - 2.0f, 1.0f, 1.2f); ty += 26.0f; }
     if (pag.contaFim) {
       float p = 1.0f - (float)(Sint32)(pag.contaFim - agoraQuadro) / (float)CONTA_MS;
       gfx_cor(th, 10.0f / thH, 0, 0, 0, 0.5f);
@@ -2040,15 +2220,15 @@ static void itemSeguir(GfxRect ln, int i, int f, float a) {
 
 // O cabecalho de "A seguir" e o estado da reproducao automatica.
 static float cabecaSeguir(float x, float y, float w, float a) {
-  LtBib *b = legacytube_bib();
+  int ap = ajustes_lt_autoplay();
   TxtLinha t = txt_linha(TXT_ROW_TITULO, i18n("A seguir"), 243, 242, 239, 255);
   char st[160];
   TxtLinha s;
   txt_desenhar_alpha(t, x, y, a);
-  snprintf(st, sizeof st, "%s \xc2\xb7 %s", i18n("Reprodução automática"), b->autoplay ? i18n("Ligada") : i18n("Desligada"));
-  s = b->autoplay ? txt_linha_corta(TXT_CAPTION2, st, 76, 195, 138, 255, w)
+  snprintf(st, sizeof st, "%s \xc2\xb7 %s", i18n("Reprodução automática"), ap ? i18n("Ligada") : i18n("Desligada"));
+  s = ap ? txt_linha_corta(TXT_CAPTION2, st, 76, 195, 138, 255, w)
                   : txt_linha_corta(TXT_CAPTION2, st, 243, 242, 239, 255, w);
-  txt_desenhar_alpha(s, x, y + 4.0f + t.h, (b->autoplay ? 1.0f : 0.5f) * a);
+  txt_desenhar_alpha(s, x, y + 4.0f + t.h, (ap ? 1.0f : 0.5f) * a);
   return t.h + 4.0f + s.h;
 }
 
@@ -2329,6 +2509,47 @@ static void desenharMenu(void) {
   }
 }
 
+// AS SUGESTOES DA BUSCA: uma fileira de capsulas no alto da tela, por cima do
+// teclado (a capsula de foco branca da barra de abas). CIMA do alto do teclado
+// entra nela; o toque busca na hora.
+static void toqueSugestao(int i, int b) {
+  (void)b;
+  if (!digitando || !teclado_aberto() || i < 0 || i >= sugN) return;
+  { char q[96]; snprintf(q, sizeof q, "%s", sugV[i]); sugFoco = -1; teclado_concluir_com(q); }
+}
+static void desenharSugestoes(void) {
+  float x0 = x0Conteudo(), xMax = xDirConteudo(), h = 60.0f, y = NV_CHROME_TOP, gap = 12.0f;
+  float ws[8], xs[8], px = 0.0f, rol = 0.0f, largura = xMax - x0;
+  TxtLinha k = txt_linha(TXT_CAPTION2, i18n("Sugestões"), 243, 242, 239, 255);
+  int n = sugN < 8 ? sugN : 8;
+  for (int i = 0; i < n; i++) {
+    float w = (float)txt_largura(TXT_BODY, sugV[i]) + 24.0f + 22.0f + 12.0f + 24.0f;
+    if (w > 560.0f) w = 560.0f;
+    ws[i] = w; xs[i] = px; px += w + gap;
+  }
+  // A capsula em foco sempre a vista: a fileira anda o minimo.
+  if (sugFoco >= 0 && sugFoco < n && xs[sugFoco] + ws[sugFoco] > largura - (float)k.w - 24.0f)
+    rol = xs[sugFoco] + ws[sugFoco] - (largura - (float)k.w - 24.0f);
+  gfx_chrome((GfxRect){ x0 - 12.0f, y - 10.0f, largura + 24.0f, h + 20.0f }, 0.5f, 0.92f);
+  txt_desenhar_alpha(k, x0 + 8.0f, y + (h - k.h) * 0.5f, 0.6f);
+  gfx_recorte(x0 + k.w + 24.0f, y - 10.0f, largura - k.w - 24.0f, h + 20.0f);
+  for (int i = 0; i < n; i++) {
+    GfxRect r = { x0 + k.w + 24.0f + xs[i] - rol, y, ws[i], h };
+    int f = i == sugFoco;
+    float c = f ? 0x12 / 255.0f : 0.953f;
+    TxtLinha t;
+    if (r.x > xMax || r.x + r.w < x0) continue;
+    if (f) gfx_cor(r, 0.5f, 0xf3 / 255.0f, 0xf2 / 255.0f, 0xef / 255.0f, 1.0f);
+    else gfx_cor(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.10f);
+    gfx_icone((GfxRect){ r.x + 20.0f, r.y + (h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_search", c, c, c, f ? 1.0f : 0.7f);
+    t = f ? txt_linha_corta(TXT_BODY, sugV[i], TINTA_FOCO, 255, r.w - 78.0f)
+          : txt_linha_corta(TXT_BODY, sugV[i], 243, 242, 239, 255, r.w - 78.0f);
+    txt_desenhar_alpha(t, r.x + 54.0f, r.y + (h - t.h) * 0.5f, 1.0f);
+    alvoToque(r, NULL, toqueSugestao, i, 0);
+  }
+  gfx_sem_recorte();
+}
+
 void legacytubeui_desenhar(Uint32 agora) {
   static Uint32 antes;
   float dt = antes ? (float)(agora - antes) / 1000.0f : 0.0f;
@@ -2362,4 +2583,5 @@ void legacytubeui_desenhar(Uint32 agora) {
   }
   if (menuAberto) { ajustes_ui_veu(); desenharMenu(); }
   if (teclado_aberto()) teclado_desenhar(agora);
+  if (teclado_aberto() && digitando && sugN) desenharSugestoes();
 }
