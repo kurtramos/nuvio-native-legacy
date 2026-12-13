@@ -753,7 +753,7 @@ static void arDesenharLigas(float topoY) {
     int fav = arena_liga_favorita(i), foco = (arZona == AR_ZONA_LISTA && arFocoLista == i);
     if (r.y + r.h < topoY || r.y > NV_TELA_H) continue;
     gfx_cor(r, 16.0f / r.h, 1.0f, 1.0f, 1.0f, foco ? 0.14f : 0.05f);
-    gfx_contorno(r, 16.0f / r.h, foco ? 2.5f : 1.0f, 1.0f, 1.0f, 1.0f, foco ? 0.70f : 0.10f);
+    gfx_anel(r, 16.0f / r.h, foco ? 2.5f : 1.0f, 1.0f, 1.0f, 1.0f, foco ? 0.70f : 0.10f);
     alvo(r, clip, arPtLiga, NULL, i, 0);
     {
       TxtLinha tn = txt_linha_corta(TXT_G21B, li->nome, 244, 247, 251, 255, r.w - 220.0f);
