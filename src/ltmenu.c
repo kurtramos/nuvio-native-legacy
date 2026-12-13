@@ -756,18 +756,28 @@ void ltmenu_desenhar(Uint32 agora) {
     TxtLinha lt, lm;
     char meta[240], n[24];
     long long likes = in->likes, dis = -1;
+    int estreito;
+    float wTempo = 0.0f;
     plrui_tempo(t1, sizeof t1, pos);
     plrui_tempo(t2, sizeof t2, dur > 0 ? dur : (double)vid->duracao);
     snprintf(buf, sizeof buf, "%s / %s", t1, t2);
+    // O tempo: ao lado do titulo na folha larga; na estreita (celular em pe),
+    // na ponta da linha do capitulo, para o titulo ter a largura toda.
+    estreito = g.sw < 1200.0f;
     { TxtLinha tt = txt_linha(TXT_G20M, buf, 243, 242, 239, 200);
       xd = g.sx + g.sw - g.pad - 60.0f;
-      txt_desenhar_alpha(tt, xd - tt.w, g.topo + 6.0f, a);
-      xd -= tt.w + 24.0f; }
+      if (estreito) {
+        txt_desenhar_alpha(tt, g.sx + g.sw - g.pad - tt.w, g.topo + 86.0f, a);
+        wTempo = tt.w + 24.0f;
+      } else {
+        txt_desenhar_alpha(tt, xd - tt.w, g.topo + 6.0f, a);
+        xd -= tt.w + 24.0f;
+      } }
     // Fechar (o X): o alvo de toque do celular; na TV e so o lembrete do Voltar.
     { GfxRect xr = { g.sx + g.sw - g.pad - 44.0f, g.topo - 2.0f, 44.0f, 44.0f };
       gfx_icone((GfxRect){ xr.x + 8.0f, xr.y + 8.0f, 28.0f, 28.0f }, "pl_x", 1, 1, 1, 0.8f * a);
       if (ponteiro_ativo() && m.aberto) ponteiro_alvo(xr.x - 16.0f, xr.y - 16.0f, xr.w + 32.0f, xr.h + 32.0f, NULL, ptrFechar, 0, 0); }
-    lt = txt_linha_corta(TXT_G28B, vid->titulo, 243, 242, 239, 255, (g.mobile ? w - 60.0f : xd - x));
+    lt = txt_linha_corta(TXT_G28B, vid->titulo, 243, 242, 239, 255, (estreito ? w - 60.0f : xd - x));
     txt_desenhar_alpha(lt, x, g.topo, a);
     pthread_mutex_lock(&trava);
     if (votos.estado == 2 && !strcmp(votos.id, vid->id)) { if (likes < 0) likes = votos.likes; dis = votos.dislikes; }
@@ -792,12 +802,12 @@ void ltmenu_desenhar(Uint32 agora) {
         char c[160], cn[40];
         snprintf(cn, sizeof cn, i18n("Capítulo %d"), k + 1);
         snprintf(c, sizeof c, "%s \xc2\xb7 %s", cn, in->c[k].nome);
-        { TxtLinha lc = txt_linha_corta(TXT_G20B, c, 243, 242, 239, 230, w * 0.6f);
+        { TxtLinha lc = txt_linha_corta(TXT_G20B, c, 243, 242, 239, 230, (w - wTempo) * 0.6f);
           txt_desenhar_alpha(lc, xx, g.topo + 86.0f, a);
           xx += lc.w + 28.0f; }
       }
       if (legacytube_trecho_proximo(pos, 90.0, &tr)) {
-        TxtLinha ls = txt_linha_corta(TXT_G20M, i18n("Patrocínio à frente · pula sozinho"), 255, 200, 87, 255, x + w - xx - 22.0f);
+        TxtLinha ls = txt_linha_corta(TXT_G20M, i18n("Patrocínio à frente · pula sozinho"), 255, 200, 87, 255, x + w - wTempo - xx - 22.0f);
         gfx_cor((GfxRect){ xx, g.topo + 86.0f + 9.0f, 10.0f, 10.0f }, 0.5f, 1.0f, 0.78f, 0.34f, a);
         txt_desenhar_alpha(ls, xx + 20.0f, g.topo + 86.0f, a);
       }
