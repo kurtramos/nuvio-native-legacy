@@ -762,6 +762,10 @@ int  ajustes_lt_dislike(void);
 // interface de TV) e "Perguntar sempre" (1 = ate um pareado pede OK).
 int  ajustes_cast_receber(void);
 int  ajustes_cast_perguntar(void);
+// LEGACY ARENA (step 5, arena.h): esconder placar (sem spoiler) e sintonizar ao lembrar.
+int  ajustes_arena_esconder_placar(void);
+void ajustes_arena_esconder_placar_alternar(void);
+int  ajustes_arena_lembrete_sintonia(void);
 enum { AJ_ABERTURA_ANIM_DESLIGADA = 0, AJ_ABERTURA_ANIM_ECO = 1, AJ_ABERTURA_ANIM_ZOOM = 2,
        AJ_ABERTURA_ANIM_POP = 3 };
 int   ajustes_abertura_animacao(void);

@@ -242,6 +242,11 @@ static const char *ajVisualIcone(int op) {
     case AJ_CAST_PERGUNTAR: return "aj_shield-check";
     case AJ_CAST_PARES: return "aj_link";
     case AJ_CAST_NOME: return "aj_tv";
+    case AJ_ARENA_ESCONDER_PLACAR: return "aj_eye-off";
+    case AJ_ARENA_LEMBRETE_SINTONIA: return "aj_bell";
+    case AJ_ARENA_TIMES: return "aj_trophy";
+    case AJ_ARENA_LIGAS: return "aj_trophy";
+    case AJ_ARENA_LEMBRETES: return "aj_bell";
     case AJ_DISCORD: return "aj_message-square";
     case AJ_ANIM: return "aj_activity";
     case AJ_ENQUETES: return "aj_bell";

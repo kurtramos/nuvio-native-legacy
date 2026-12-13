@@ -1,0 +1,65 @@
+// LEGACY ARENA (Nuvio Legacy+ step 5): motor de dados da ESPN
+// (site.web.api.espn.com), cache leve em disco, preferencias por perfil
+// (times seguidos, ligas favoritas, lembretes de jogos) e casamento com a IPTV
+// do usuario (guia.h). A parte pura mora em arena_texto.h.
+#ifndef NV_ARENA_H
+#define NV_ARENA_H
+#include <stddef.h>
+#include "arena_texto.h"
+
+typedef struct {
+  int  valido;
+  int  porEpg;
+  char id[128], nome[140], base[600];
+} ArCanal;
+
+// Ciclo de vida (app.c / jogosui.c).
+void arena_abrir(void);          // entra na tela: carrega prefs + pede placares
+void arena_fechar(void);         // sai da tela: para o polling ao vivo
+void arena_passo(void);          // todo quadro (app.c): checa lembretes + troca de perfil
+void arena_encerrar(void);       // saida do app
+
+// Placares / agenda (diaOffset: 0 = hoje/ao vivo, 1 = amanha, 2 = +2d).
+void arena_pedir_dia(int diaOffset);
+void arena_pedir_liga(int ligaIdx);
+int  arena_jogos(ArJogo *out, int max);
+int  arena_carregando(void);
+int  arena_contar_ao_vivo(void);
+
+// Classificacao da liga `ligaIdx`.
+void arena_pedir_classif(int ligaIdx);
+int  arena_classif(int ligaIdx, ArClassif *out, int max, int *carregando);
+
+// Times de uma liga (para a tela/folha "Seguir times").
+void arena_pedir_times(int ligaIdx);
+int  arena_times(int ligaIdx, ArTime *out, int max, int *carregando);
+
+// Central do jogo (summary: estatisticas e lances-chave).
+void arena_pedir_resumo(int ligaIdx, const char *eventoId);
+int  arena_resumo(const char *eventoId, ArResumo *out, int *carregando);
+
+// Casamento com a IPTV da pessoa (fio da tela, usa guia_lista_canais + EPG).
+int  arena_casar_canal(const ArJogo *j, ArCanal *out);
+
+// Liga um jogo da ESPN ao jogo correspondente nos addons (jogos.h), ou -1.
+int  arena_vincular_addon(const ArJogo *j, const JgJogo *addons, int nAddons);
+
+// --- preferencias por perfil (LegaSync leva arena-times/ligas/lembretes) ---
+int  arena_seguidos(ArSeguido *out, int max);
+int  arena_segue_time(const char *chaveOuNome);
+int  arena_seguir_alternar(const char *chave, const char *nome, const char *sigla, int ligaIdx);
+int  arena_jogo_de_seguido(const ArJogo *j);
+
+int  arena_liga_favorita(int ligaIdx);
+int  arena_liga_favorita_alternar(int ligaIdx);
+int  arena_n_ligas_favoritas(void);
+
+int  arena_lembretes(ArLembrete *out, int max);
+int  arena_lembrete_ativo(const char *chave, int *autoSintonia);
+int  arena_lembrete_alternar(const ArJogo *j);
+int  arena_lembrete_remover(const char *chave);
+
+// Quando um lembrete com auto-sintonia dispara, app.c consome uma vez para
+// sintonizar o canal IPTV casado (ou abrir o jogo).
+int  arena_pediu_auto_canal(ArCanal *out);
+#endif

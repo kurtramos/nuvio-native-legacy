@@ -88,6 +88,7 @@
 #include "som.h"
 #include "eqtela.h"
 #include "cast.h"
+#include "arena.h"
 #include "lmusica.h"
 #include "ponteiro.h"
 #include "addonsui.h"
@@ -890,6 +891,10 @@ typedef enum {
   // (acao: a folha com remover) e Nome deste aparelho (acao: o teclado; o nome
   // mora em transmissao-id.txt). Desta TV, fora do LegaSync. Android. Append-only.
   AJ_CAST_RECEBER, AJ_CAST_PERGUNTAR, AJ_CAST_PARES, AJ_CAST_NOME,
+  // LEGACY ARENA (step 5, arena.h): esconder placar (sem spoiler), sintonizar
+  // ao lembrar, times seguidos, ligas favoritas e lembretes de jogos. Por
+  // perfil, viajam no LegaSync. Append-only.
+  AJ_ARENA_ESCONDER_PLACAR, AJ_ARENA_LEMBRETE_SINTONIA, AJ_ARENA_TIMES, AJ_ARENA_LIGAS, AJ_ARENA_LEMBRETES,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -2224,6 +2229,11 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Perguntar sempre", V_LIGA, 2),                         // local: castPerguntarLocal (desta TV)
   ACAO("Aparelhos pareados"),
   ACAO("Nome deste aparelho"),
+  ESC("Esconder placar", V_LIGA, 2),                         // local: arenaEsconderPlacarLocal
+  ESC("Sintonizar ao lembrar", V_LIGA, 2),                   // local: arenaLembreteSintoniaLocal
+  ACAO("Times seguidos"),
+  ACAO("Ligas favoritas"),
+  ACAO("Lembretes de jogos"),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2647,6 +2657,11 @@ static const char *CHAVE[] = {
   "castPerguntarLocal",
   "-castPares",
   "-castNome",
+  "arenaEsconderPlacarLocal",
+  "arenaLembreteSintoniaLocal",
+  "-arenaTimes",
+  "-arenaLigas",
+  "-arenaLembretes",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3861,6 +3876,8 @@ static int ajOpcaoDisponivel(int op) {
   if(op==AJ_IPTV_ORDEM)return iptv_contas(NULL,0)>0;
   if (op == AJ_FALHA_ADDON_LIMITE) return faAddonEditar[0] != 0;
   if (op == AJ_HDR_INTERFACE) return 0;
+  // Step 5: o "Em breve" da Legacy Arena deu lugar as linhas AJ_ARENA_*.
+  if (op == AJ_ARENA_BREVE) return 0;
 #ifndef NV_ANDROID
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 0;
   if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 0;
@@ -4134,6 +4151,12 @@ int  ajustes_cast_receber(void) {
 #endif
 }
 int  ajustes_cast_perguntar(void) { return valor[AJ_CAST_PERGUNTAR] == 0; }
+// LEGACY ARENA (step 5): esconder placar (V_LIGA: 0 = Ligado, 1 = Desligado).
+int  ajustes_arena_esconder_placar(void) { return valor[AJ_ARENA_ESCONDER_PLACAR] == 0; }
+void ajustes_arena_esconder_placar_alternar(void) {
+  ajLtDefinir(AJ_ARENA_ESCONDER_PLACAR, valor[AJ_ARENA_ESCONDER_PLACAR] == 0 ? 1 : 0);
+}
+int  ajustes_arena_lembrete_sintonia(void) { return valor[AJ_ARENA_LEMBRETE_SINTONIA] == 0; }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
 int ajustes_abertura_detalhada(void) { return valor[AJ_TELA_ABERTURA] == 1; }
@@ -7829,6 +7852,7 @@ static int foraDestaPlataforma(int op) {
 #ifdef __EMSCRIPTEN__
   if (op == AJ_P2P_LIGADO || op == AJ_P2P_URL || op == AJ_P2P_TESTAR || op == AJ_P2P_LIMITE || op == AJ_P2P_DESTINO) return 1;
 #endif
+  if (op == AJ_ARENA_BREVE) return 1;   // step 5: linhas AJ_ARENA_* tomaram o lugar
   return 0;
 }
 int ajustes_teclado_na_tela(void) {
@@ -8462,6 +8486,24 @@ static const char *textoLeitura(int op) {
     return buf;
   }
   if (op == AJ_CAST_NOME) return cast_meu_nome();
+  // LEGACY ARENA (step 5): contagens de times seguidos, ligas favoritas e lembretes.
+  if (op == AJ_ARENA_TIMES) {
+    int n = arena_seguidos(NULL, 0);
+    if (!n) return i18n("Nenhum");
+    snprintf(buf, sizeof buf, "%d", n);
+    return buf;
+  }
+  if (op == AJ_ARENA_LIGAS) {
+    int n = arena_n_ligas_favoritas();
+    snprintf(buf, sizeof buf, "%d", n);
+    return buf;
+  }
+  if (op == AJ_ARENA_LEMBRETES) {
+    int n = arena_lembretes(NULL, 0);
+    if (!n) return i18n("Nenhum");
+    snprintf(buf, sizeof buf, "%d", n);
+    return buf;
+  }
   if (op == AJ_EQ) {
     SomEq *e = som_eq();
     if (!e->ligado) return i18n("Desligado");
@@ -9009,6 +9051,11 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_CAST_PERGUNTAR: return "Ligado: mesmo um celular pareado precisa de um OK aqui antes de cada transmissão. Desligado: só a primeira vez pergunta, com o código de 6 dígitos.";
     case AJ_CAST_PARES: return "Os celulares que esta TV aceita sem perguntar e as TVs para onde este aparelho envia. OK num deles tira da lista; na próxima vez ele pede o código de novo. Ficam só neste aparelho.";
     case AJ_CAST_NOME: return "O nome que os outros aparelhos veem ao enviar para cá ou ao receber deste. Vazio usa o nome do aparelho no Android.";
+    case AJ_ARENA_ESCONDER_PLACAR: return "Esconde os placares e lances de gol na Legacy Arena para evitar spoilers. Também pode ser alternado no topo da Arena.";
+    case AJ_ARENA_LEMBRETE_SINTONIA: return "Quando um jogo com lembrete começar, sintoniza automaticamente o canal de IPTV casado se nada estiver tocando.";
+    case AJ_ARENA_TIMES: return "Os times que você acompanha na Legacy Arena. Eles aparecem em Próximos dos seus times e têm prioridade no destaque.";
+    case AJ_ARENA_LIGAS: return "As ligas exibidas nos placares ao vivo, agenda e classificação da Legacy Arena.";
+    case AJ_ARENA_LEMBRETES: return "Os jogos agendados com lembrete ativo na Legacy Arena. OK num deles tira da lista.";
     case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
@@ -11102,6 +11149,7 @@ static void ltfAbrir(int op);
 #include "ajustes_ux_perfil.inc"
 #include "ajustes_ux_ltfeed.inc"   // LegacyTube: folhas de pular e limpar, feed e abas
 #include "ajustes_ux_cast.inc"     // Enviar para a TV: a folha dos aparelhos pareados
+#include "ajustes_ux_arena.inc"    // Legacy Arena: folhas de ligas, times e lembretes
 
 static const char *uxCaminho(int op);
 static const char *uxBloco(int op);
@@ -11201,6 +11249,7 @@ static void eventoTela(const SDL_Event *e) {
   if (capFolha) { capFolhaEvento(k); return; }
   if (ltfFolha) { ltfEvento(k); return; }
   if (cpfAberta) { cpfEvento(k); return; }
+  if (arfModo) { arfEvento(k); return; }
   if (frAberta) { frEvento(k); return; }
   // A folha de fileiras e modal, como a do vinculo acima.
   if (filAberta) { eventoFileiras(k); return; }
@@ -11451,6 +11500,9 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp == AJ_LIVETV_ADDONS) { guia_pedir_addons(); pediuTela = AJ_TELA_GUIA_TV; return; }
     if (focoOp == AJ_EQ) { eqtela_abrir(); return; }   // a tela do Equalizador (eqtela.h)
     if (focoOp == AJ_CAST_PARES) { cpfAbrir(); return; }   // Enviar para a TV: a folha dos pareados
+    if (focoOp == AJ_ARENA_LIGAS) { arfAbrir(1); return; }
+    if (focoOp == AJ_ARENA_TIMES) { arfAbrir(2); return; }
+    if (focoOp == AJ_ARENA_LEMBRETES) { arfAbrir(3); return; }
     if (focoOp == AJ_CAST_NOME) {
       stCampo = focoOp;
       teclado_abrir_com("Nome deste aparelho", "Como os outros aparelhos veem este. Vazio usa o nome do Android.",
@@ -12387,6 +12439,7 @@ static AjPreview familiaPreviaOpcao(int op) {
 #include "ajustes_ux_perfil_desenho.inc"
 #include "ajustes_ux_ltfeed_desenho.inc"
 #include "ajustes_ux_cast_desenho.inc"
+#include "ajustes_ux_arena_desenho.inc"
 
 #ifdef AJUSTES_TESTE
 void teclado_teste_texto(const char *t);
@@ -12443,6 +12496,7 @@ static void ajDesenharTudo(Uint32 agora) {
   if (capFolha) desenhaFolhaCapitulos();
   if (ltfFolha) desenhaFolhaLtFeed();
   if (cpfAberta) desenhaFolhaCastPares();
+  if (arfModo) desenhaFolhaArena();
   if (hcAberta) desenhaFolhaHeroCat();
 
   // Por cima de tudo: enquanto um vinculo esta em andamento, ele e a pergunta
@@ -12486,7 +12540,7 @@ int ajustes_relogio_cabe(void) {
 
 int ajustes_relogio_navegavel(void) {
   DisEstado da = discord_estado();
-  return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !ltfFolha && !cpfAberta && !uxEditor &&
+  return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !ltfFolha && !cpfAberta && !arfModo && !uxEditor &&
          !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha && !gcFolha &&
          da != DIS_PEDINDO && da != DIS_AGUARDANDO && da != DIS_ERRO;
 }
@@ -12659,7 +12713,7 @@ int ajustes_teste_quadro(const char *id) {
   uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1;
   memset(maisAberto, 0, sizeof maisAberto);
   scrollY = velY = 0; paginaA = 1;
-  filAberta = 0; riscoFolha = 0; desconFolha = 0; gcFolha = 0; apoioAberto = 0; cpfAberta = 0;
+  filAberta = 0; riscoFolha = 0; desconFolha = 0; gcFolha = 0; apoioAberto = 0; cpfAberta = 0; arfModo = 0;
   focarSecao(0); focoIndice = 1;
   ajArteFundoN = 12; ajMemFixa = 0; ajQuadroAddons = 0; ajQuadroPlugins = 0; ajVinculoTeste = 0;
   if (teclado_aberto()) { SDL_Event e = { 0 }; e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_ESCAPE; teclado_evento(&e); }

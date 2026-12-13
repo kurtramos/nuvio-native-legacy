@@ -98,6 +98,9 @@ static void listar(int p, Lista *l) {
     snprintf(nome, sizeof nome, "guia-lembretes-p%d.txt", p); por(l, nome);   // lembretes de programa do guia
     snprintf(nome, sizeof nome, "ajustes-tv-p%d.txt", p); por(l, nome);       // VIRTUAL: ver ehAjustesTv
     snprintf(nome, sizeof nome, "posteres-p%d.txt", p); por(l, nome);         // = posteres.txt (ver ehPosteres)
+    snprintf(nome, sizeof nome, "arena-times-p%d.txt", p); por(l, nome);
+    snprintf(nome, sizeof nome, "arena-ligas-p%d.txt", p); por(l, nome);
+    snprintf(nome, sizeof nome, "arena-lembretes-p%d.txt", p); por(l, nome);
   }
 }
 

@@ -1,14 +1,14 @@
-// JOGOS (tela provisoria): os jogos que os addons de esporte listam, o mesmo
-// jogo de addons diferentes numa linha, e a direita TODOS os links que os
-// addons devolvem para ele (jogos.h). OK num link toca (app.c poe os links do
-// jogo na lista de fontes, para a folha do player trocar entre eles); OK numa
-// entrada sem link abre a pagina dela, como antes. Provisoria: quando a 2.1
-// sair, o achador entra no hub dela.
+// LEGACY ARENA (Nuvio Legacy+ step 5, rebrand de Jogos): placares ao vivo e
+// agenda da ESPN (site.web.api.espn.com, arena.h), casamento com canais de IPTV
+// (guia.h), times seguidos, lembretes, classificacao e TODOS os links dos
+// addons de esporte (jogos.h).
 #ifndef NV_JOGOSUI_H
 #define NV_JOGOSUI_H
 #include <SDL2/SDL.h>
+#include "arena.h"
 
 void jogosui_abrir(void);
+void jogosui_fechar(void);
 void jogosui_evento(const SDL_Event *e);
 void jogosui_atualizar(float dt, Uint32 agora);
 void jogosui_desenhar(Uint32 agora);
@@ -18,5 +18,7 @@ int  jogosui_pediu_relogio(void);
 int  jogosui_pediu_abrir(void);
 // O link escolhido (entrada e posicao, ver jogos_links_fontes), uma vez; 0 sem pedido.
 int  jogosui_pediu_link(int *entrada, int *link);
+// Canal de IPTV casado escolhido na Legacy Arena ("Assistir · <canal>"), uma vez.
+int  jogosui_pediu_canal(ArCanal *out);
 
 #endif

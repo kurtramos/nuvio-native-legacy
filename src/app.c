@@ -31,6 +31,7 @@
 #include "pluginsui.h"
 #include "jogos.h"
 #include "jogosui.h"
+#include "arena.h"
 #include "legacytube.h"
 #include "cast.h"
 #include "castui.h"
@@ -1139,6 +1140,7 @@ static void trocarTela(Tela nova) {
       nTr++; ultTr = agTr;
       printf("[transicao] tela %d -> %d t=%u\n", (int)tela, (int)nova, (unsigned)agTr);
     } }
+  if (tela == TELA_JOGOS && nova != TELA_JOGOS) jogosui_fechar();
   tela = nova;
   // Cada tela zera o proprio estado ao ser aberta: voltar para a busca com o
   // texto de duas navegacoes atras seria lixo, nao memoria util.
@@ -6379,8 +6381,14 @@ void app_atualizar(float dt, Uint32 agora) {
     if (!alvo && tela == TELA_AGENDA) alvo = agendaui_pediu_abrir();
     // JOGOS: a entrada escolhida ja entrou no catalogo (jogos_item_da_entrada).
     if (!alvo && tela == TELA_JOGOS) { int k = jogosui_pediu_abrir(); if (k >= 0) abrirPorIndice(k); }
-    // JOGOS: um link escolhido toca direto, com os links do jogo como fontes.
+    // JOGOS / LEGACY ARENA: um link escolhido toca direto, com os links do jogo como fontes.
     if (!alvo && tela == TELA_JOGOS) { int je, jl; if (jogosui_pediu_link(&je, &jl)) tocarLinkDoJogo(je, jl); }
+    // LEGACY ARENA: canal de IPTV casado ("Assistir · <canal>").
+    if (!alvo && tela == TELA_JOGOS) {
+      ArCanal ac;
+      CatItem it;
+      if (jogosui_pediu_canal(&ac) && guia_item_do_canal(ac.id, ac.nome, ac.base, &it)) tocarCanal(&it);
+    }
     // "ASSISTIR T<n>E<n>" DO MODAL DA AGENDA: abre o titulo e pede a
     // reproducao do episodio no mesmo passe — o caminho do cartao de Continuar
     // assistindo (issue #93): cwTocarT/E valem sobre o episodio que o detalhe
@@ -7922,6 +7930,10 @@ void app_atualizar(float dt, Uint32 agora) {
   // ENVIAR PARA A TV: o servidor, o pedido aceito (abre pelo caminho de
   // sempre) e o controle (cast.h, castui.h).
   cast_passo();
+  arena_passo();
+  { ArCanal ac; CatItem it;
+    if (!player_aberto() && arena_pediu_auto_canal(&ac) && guia_item_do_canal(ac.id, ac.nome, ac.base, &it))
+      tocarCanal(&it); }
   castPasso();
   castui_atualizar(dt, agora);   // abre o video resolvido e pula os trechos do SponsorBlock
   lmus_passo(tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA);   // LegacyMusic: fila, fim da faixa; fora da tela o som para
@@ -8617,6 +8629,7 @@ int app_central_pode(void) {
 
 void app_encerrar(void) {
   cast_encerrar();   // o servidor e o fio do celular saem antes do resto
+  arena_encerrar();
   avisos_encerrar();   // saida limpa: apaga a marca de sessao viva
   audioext_memoria_descarregar();   // o ultimo ajuste de sincronia ainda na espera
   preparoInvalidar();
