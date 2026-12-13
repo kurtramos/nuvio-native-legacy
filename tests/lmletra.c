@@ -118,6 +118,25 @@ int main(void) {
        le.n == 1, "ler: LRC invalido cai na simples");
     lmletra_liberar(&le); }
 
+  // Legacy+ step 3: fontes permitidas e legendas WebVTT do YouTube.
+  { const char *ambas = "{\"syncedLyrics\":\"[00:01.00]Um\\n[00:02.00]Dois\",\"plainLyrics\":\"Um\\nDois\"}";
+    LmLetra le;
+    OK(lmletra_ler_fontes(ambas, NULL, &le, 0, 1) == 1 && !le.sincronizada && le.n == 2, "fontes: so simples");
+    lmletra_liberar(&le);
+    OK(lmletra_ler_fontes(ambas, NULL, &le, 1, 0) == 1 && le.sincronizada && le.linhas[1].ms == 2000, "fontes: so sincronizada");
+    lmletra_liberar(&le);
+    OK(lmletra_ler_fontes("{\"plainLyrics\":\"A\"}", NULL, &le, 1, 0) == 0, "fontes: simples recusada");
+    OK(lmletra_ler_fontes(ambas, NULL, &le, 0, 0) == 0, "fontes: nenhuma"); }
+  { const char *vtt = "WEBVTT\nKind: captions\nLanguage: en\n\n1\n00:00:01.500 --> 00:00:04.000 align:start\n"
+                      "<c>Hello</c> &amp; world\nsecond line\n\n00:05.250 --> 00:07.000\n\u266a Hello &amp; world \u266a\n\n"
+                      "00:00:07.000 --> 00:00:08.000\n\u266a Hello &amp; world \u266a\n\n00:00:09.000 --> 00:00:10.000\n\n";
+    LmLetra le;
+    OK(lmletra_de_vtt(vtt, &le) == 1 && le.sincronizada && le.n == 2, "vtt: duas falas (repetida e vazia saem)");
+    OK(le.n == 2 && le.linhas[0].ms == 1500 && !strcmp(le.texto + le.linhas[0].off, "Hello & world second line"), "vtt: tags, entidade e linhas juntas");
+    OK(le.n == 2 && le.linhas[1].ms == 5250, "vtt: tempo mm:ss.mmm");
+    lmletra_liberar(&le);
+    OK(lmletra_de_vtt("WEBVTT\n\n", &le) == 0, "vtt: sem fala"); }
+
   printf(falhas ? "\nlmletra: %d falha(s)\n" : "\nlmletra: tudo ok\n", falhas);
   return falhas ? 1 : 0;
 }

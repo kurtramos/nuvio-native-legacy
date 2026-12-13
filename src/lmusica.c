@@ -1,5 +1,8 @@
 // Ver lmusica.h.
 #include "lmusica.h"
+#include "ajustes.h"
+#include "lmparavoce.h"
+#include "som.h"
 #include "idioma.h"
 #include "ilha.h"
 #include "js.h"
@@ -9,6 +12,7 @@
 #include "trailer.h"
 #include "video.h"
 #include <SDL2/SDL.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +59,7 @@ static char *chamarKotlin(const char *acao, const char *arg) {
 #else
 static char *chamarKotlin(const char *acao, const char *arg) { (void)acao; (void)arg; return NULL; }
 #endif
+char *lmus_kotlin(const char *acao, const char *arg) { return chamarKotlin(acao, arg); }
 
 // --- listas -----------------------------------------------------------------------
 // Os slots LM_LISTAS e seguinte sao internos: o radio da fila e a continuacao
@@ -64,11 +69,11 @@ static char *chamarKotlin(const char *acao, const char *arg) { (void)acao; (void
 static struct {
   LtItem itens[LT_MAX_ITENS];
   int n, estado, geracao;
-  char acao[24], arg[200];
+  char acao[24], arg[640];
   Uint32 quando;
 } listas[LM_LISTAS + 2];
 
-typedef struct { int slot, ger; char acao[24], arg[200]; } PedidoL;
+typedef struct { int slot, ger; char acao[24], arg[640]; } PedidoL;
 
 static void *fioLista(void *a) {
   PedidoL *p = a;
@@ -204,25 +209,33 @@ static void refazerOrdem(int ci, int fixa) {
 }
 
 // --- resolucao ---------------------------------------------------------------------------
-static struct {
+// `res` e a musica que vai tocar agora; `pre` e a PROXIMA, resolvida antes do
+// fim da atual (Entre as musicas: sem intervalo ou transicao), para ela
+// comecar sem esperar o YouTube.
+typedef struct {
   int ger, pronto, falhou;
-  char url[2048], ua[400], titulo[200], canal[100], capa[600], erro[200];
+  char id[24];
+  char url[2048], ua[400], titulo[200], canal[100], capa[600], erro[200], codec[8];
   long dur;
+  int kbps;
+  Uint32 quando;
   LtTrecho tr[LT_MAX_TRECHOS];
   int nTr;
-} res;
-static int gerRes;
+} Resolvido;
+static Resolvido res, pre;
+static int gerRes, gerPre;
 
-typedef struct { int ger; char id[24]; } PedidoR;
+typedef struct { int ger, qualidade, proxima; char id[24]; } PedidoR;
 
 static void *fioResolver(void *a) {
   PedidoR *p = a;
-  char arg[48], *json;
-  char url[2048] = "", ua[400] = "", e[200] = "", tit[200] = "", canal[100] = "", capa[600] = "";
+  char arg[64], *json;
+  char url[2048] = "", ua[400] = "", e[200] = "", tit[200] = "", canal[100] = "", capa[600] = "", codec[8] = "";
   LtTrecho tr[LT_MAX_TRECHOS];
-  int nTr = 0;
+  int nTr = 0, kbps = 0;
   long dur = 0;
-  snprintf(arg, sizeof arg, "%s|1080", p->id);
+  Resolvido *alvo = p->proxima ? &pre : &res;
+  snprintf(arg, sizeof arg, "%s|1080|0|%d", p->id, p->qualidade);
   json = chamarKotlin("resolverMusica", arg);
   if (json) {
     js_texto_raiz(json, "erro", e, sizeof e);
@@ -231,7 +244,9 @@ static void *fioResolver(void *a) {
     js_texto_raiz(json, "titulo", tit, sizeof tit);
     js_texto_raiz(json, "canal", canal, sizeof canal);
     js_texto_raiz(json, "capa", capa, sizeof capa);
+    js_texto_raiz(json, "codec", codec, sizeof codec);
     { const char *d = strstr(json, "\"duracao\":"); if (d) dur = strtol(d + 10, NULL, 10); }
+    { const char *k = strstr(json, "\"kbps\":"); if (k) kbps = (int)strtol(k + 7, NULL, 10); }
   }
   // SPONSORBLOCK na musica: o trecho sem musica do clipe (e patrocinio).
   if (url[0] && !e[0]) {
@@ -242,29 +257,48 @@ static void *fioResolver(void *a) {
     nTr = legacytube_ler_trechos(sb, tr, LT_MAX_TRECHOS);
     free(sb);
   }
-  printf("[legacymusic] resolver %s: %s%s, %d trecho(s)\n", p->id, url[0] && !e[0] ? "audio" : "falhou: ",
-         url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr);
+  printf("[legacymusic] resolver %s%s: %s%s, %d trecho(s)%s%s\n", p->proxima ? "(proxima) " : "", p->id,
+         url[0] && !e[0] ? "audio" : "falhou: ", url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr,
+         codec[0] ? " " : "", codec);
   fflush(stdout);
   pthread_mutex_lock(&trava);
-  if (p->ger == gerRes) {
+  if (p->ger == (p->proxima ? gerPre : gerRes)) {
     if (url[0] && !e[0]) {
-      res.pronto = 1; res.falhou = 0;
-      snprintf(res.url, sizeof res.url, "%s", url);
-      snprintf(res.ua, sizeof res.ua, "%s", ua);
-      snprintf(res.titulo, sizeof res.titulo, "%s", tit);
-      snprintf(res.canal, sizeof res.canal, "%s", canal);
-      snprintf(res.capa, sizeof res.capa, "%s", capa);
-      res.dur = dur;
-      memcpy(res.tr, tr, sizeof tr); res.nTr = nTr;
+      alvo->pronto = 1; alvo->falhou = 0;
+      snprintf(alvo->id, sizeof alvo->id, "%s", p->id);
+      snprintf(alvo->url, sizeof alvo->url, "%s", url);
+      snprintf(alvo->ua, sizeof alvo->ua, "%s", ua);
+      snprintf(alvo->titulo, sizeof alvo->titulo, "%s", tit);
+      snprintf(alvo->canal, sizeof alvo->canal, "%s", canal);
+      snprintf(alvo->capa, sizeof alvo->capa, "%s", capa);
+      snprintf(alvo->codec, sizeof alvo->codec, "%s", codec);
+      alvo->dur = dur; alvo->kbps = kbps; alvo->quando = SDL_GetTicks();
+      memcpy(alvo->tr, tr, sizeof tr); alvo->nTr = nTr;
     } else {
-      res.falhou = 1; res.pronto = 0;
-      snprintf(res.erro, sizeof res.erro, "%s", e[0] ? e : "sem resposta");
+      alvo->falhou = 1; alvo->pronto = 0;
+      snprintf(alvo->erro, sizeof alvo->erro, "%s", e[0] ? e : "sem resposta");
     }
-    res.ger = p->ger;
+    alvo->ger = p->ger;
   }
   pthread_mutex_unlock(&trava);
   free(json); free(p);
   return NULL;
+}
+
+static int pedirResolver(const char *id, int proxima) {
+  PedidoR *p = calloc(1, sizeof *p);
+  pthread_t t;
+  if (!p) return 0;
+  pthread_mutex_lock(&trava);
+  if (proxima) { gerPre++; pre.pronto = pre.falhou = 0; pre.id[0] = 0; p->ger = gerPre; }
+  else p->ger = gerRes;
+  pthread_mutex_unlock(&trava);
+  p->proxima = proxima;
+  p->qualidade = ajustes_lm_qualidade();
+  snprintf(p->id, sizeof p->id, "%s", id);
+  if (pthread_create(&t, NULL, fioResolver, p) != 0) { free(p); return 0; }
+  pthread_detach(t);
+  return 1;
 }
 
 // --- sessao de som (fio da tela) ---------------------------------------------------------------
@@ -272,19 +306,29 @@ static char urlAtual[2048];
 static LtTrecho trechos[LT_MAX_TRECHOS];
 static int nTrechos, volumePronto;
 static unsigned pulados;
+// LEGACY+ STEP 3. O volume que a LegacyMusic pediu ao backend (transicoes e o
+// fim do timer), a velocidade dela, o audio que toca e o timer para dormir.
+static int volEnviado = -1, velAplicada = 100, kbpsAtual;
+static char preId[24];         // a proxima ja pedida ao resolver (uma vez por musica)
+static char codecAtual[8];
+static unsigned timerGer;
+static int timerModo;          // 0 desligado, 1..4 minutos, 5 fim da musica
+static Uint32 timerFim;        // SDL_GetTicks do fim (minutos)
+static int timerParando;       // o volume ja esta descendo para parar
 
 static void pararSom(void) {
   if (urlAtual[0]) {
     const char *u = video_url_atual();
     if (u && !strcmp(u, urlAtual)) video_parar();
+    // A velocidade da musica nao pode ficar para o proximo dono do backend.
+    if (velAplicada != 100) { video_velocidade(100); velAplicada = 100; }
   }
   urlAtual[0] = 0;
+  codecAtual[0] = 0; kbpsAtual = 0;
 }
 
 static void resolverAtual(void) {
   int ci = atualIdx();
-  PedidoR *p;
-  pthread_t t;
   pararSom();
   if (ci < 0) { estado = LM_PARADO; return; }
   if (contAviso >= 0 && pos >= contAviso) {
@@ -293,14 +337,16 @@ static void resolverAtual(void) {
   }
   pthread_mutex_lock(&trava);
   gerRes++; res.pronto = res.falhou = 0;
+  // A PROXIMA JA RESOLVIDA (sem intervalo / transicao): entra na hora. A URL
+  // do googlevideo vale horas; 20 min de folga sobram.
+  if (pre.pronto && !strcmp(pre.id, fila[ci].id) && SDL_GetTicks() - pre.quando < 20u * 60u * 1000u) {
+    res = pre; res.ger = gerRes; res.pronto = 1;
+    pre.pronto = 0; pre.id[0] = 0; preId[0] = 0;
+  }
   pthread_mutex_unlock(&trava);
   estado = LM_RESOLVENDO;
-  p = calloc(1, sizeof *p);
-  if (!p) { estado = LM_PARADO; return; }
-  pthread_mutex_lock(&trava); p->ger = gerRes; pthread_mutex_unlock(&trava);
-  snprintf(p->id, sizeof p->id, "%s", fila[ci].id);
-  if (pthread_create(&t, NULL, fioResolver, p) != 0) { free(p); estado = LM_PARADO; return; }
-  pthread_detach(t);
+  if (res.pronto) return;
+  if (!pedirResolver(fila[ci].id, 0)) estado = LM_PARADO;
 }
 
 // Fim da faixa (`auto`) ou "Proxima". 0 = acabou a fila.
@@ -349,6 +395,7 @@ void lmus_tocar_a_seguir(const LtItem *it) {
 
 void lmus_radio(const LtItem *semente0) {
   if (!semente0 || !semente0->id[0]) return;
+  lmpv_radio_iniciado(semente0);   // "Para voce": os radios que a pessoa comeca
   lmus_tocar_lista(semente0, 1, 0);
   snprintf(radioId, sizeof radioId, "%s", semente0->id);
   radioPend = 1;
@@ -398,7 +445,8 @@ static int naFila(const char *id) {
 // Pede a continuacao a partir da atual (a ultima da fila).
 static void contPedir(void) {
   int ci = atualIdx();
-  if (ci < 0 || !legacytube_disponivel()) return;
+  if (ci < 0 || !legacytube_disponivel() || !ajustes_lm_radio_fim()) return;   // "Radio depois da fila"
+
   snprintf(contDe, sizeof contDe, "%s", fila[ci].id);
   contPend = 1;
   listaPedir(L_CONT, "radioMusica", fila[ci].id);
@@ -512,9 +560,80 @@ static void registrarHistorico(void) {
   legacytube_bib_gravar();
 }
 
+int lmus_audio_info(char *dst, size_t n) {
+  if (!dst || !n) return 0;
+  dst[0] = 0;
+  if (!urlAtual[0] || !codecAtual[0] || (estado != LM_TOCANDO && estado != LM_PAUSADO)) return 0;
+  if (kbpsAtual > 0) snprintf(dst, n, "%s %d kbps", codecAtual, kbpsAtual);
+  else snprintf(dst, n, "%s", codecAtual);
+  return 1;
+}
+int lmus_timer_restante_min(void) {
+  Sint32 f;
+  if (timerModo < 1 || timerModo > 4 || !timerFim) return 0;
+  f = (Sint32)(timerFim - SDL_GetTicks());
+  return f <= 0 ? 0 : (int)((f + 59999) / 60000);
+}
+
+// A PROXIMA da fila sem andar (a mesma conta de avancar(1)); NULL nenhuma ou
+// imprevisivel (repetir tudo com aleatorio sorteia de novo).
+static const LtItem *proximaDaFila(void) {
+  int ci = atualIdx();
+  if (ci < 0) return NULL;
+  if (repet == LM_REP_UMA) return &fila[ci];
+  if (pos + 1 < nFila) return &fila[ordem[pos + 1]];
+  if (repet == LM_REP_TUDO && !aleat && nFila > 0) return &fila[ordem[0]];
+  return NULL;
+}
+
+// O TIMER PARA DORMIR (Ajustes > LegacyMusic): escolher arma de novo.
+static void timerVigiar(void) {
+  unsigned g = ajustes_lm_timer_geracao();
+  int m = ajustes_lm_timer();
+  if (g == timerGer && m == timerModo) return;
+  timerGer = g; timerModo = m; timerParando = 0;
+  timerFim = m >= 1 && m <= 4 ? SDL_GetTicks() + (Uint32)(m * 15) * 60u * 1000u : 0;
+  printf("[legacymusic] timer: %s\n", m == 0 ? "desligado" : m == 5 ? "fim da musica" : "armado");
+  fflush(stdout);
+}
+static void timerDisparou(void) {
+  printf("[legacymusic] timer: parou a musica\n");
+  fflush(stdout);
+  if (estado == LM_TOCANDO) { video_pausar(1); estado = LM_PAUSADO; }
+  ajustes_lm_timer_desligar();
+  timerModo = 0; timerFim = 0; timerParando = 0; timerGer = ajustes_lm_timer_geracao();
+  ilha_avisar("legacymusic", ILHA_INFO, "aj_moon", i18n("Timer para dormir: música pausada"), 4000u, 0);
+}
+
+// O VOLUME DA MUSICA (0..100), recalculado todo quadro: a transicao entre
+// musicas (fade de entrada e de saida, metade do tempo escolhido cada) e os
+// ultimos 10 s do timer. So manda ao backend quando muda.
+static float rampa(double t, double dur) { float f = dur > 0 ? (float)(t / dur) : 1.0f; f = f < 0 ? 0 : f > 1 ? 1 : f; return f * f; }
+static void volumeMusica(void) {
+  double posS = video_pos(), dur = video_duracao();
+  int entre = ajustes_lm_entre();
+  float v = 1.0f;
+  int alvo;
+  if (entre > 0 && dur > (double)entre * 2.0 + 4.0) {
+    double meia = entre * 0.5;
+    v = fminf(v, rampa(posS, meia));
+    if (proximaDaFila() || repet == LM_REP_UMA) v = fminf(v, rampa(dur - posS, meia));
+  }
+  if (timerModo >= 1 && timerModo <= 4 && timerFim) {
+    Sint32 falta = (Sint32)(timerFim - SDL_GetTicks());
+    if (falta <= 10000) v = fminf(v, rampa(falta > 0 ? falta : 0, 10000.0));
+  } else if (timerModo == 5 && dur > 12.0) v = fminf(v, rampa(dur - posS, 10.0));
+  alvo = (int)(v * 100.0f + 0.5f);
+  if (alvo != volEnviado && (abs(alvo - volEnviado) >= 2 || alvo == 0 || alvo == 100)) {
+    video_volume(alvo);
+    volEnviado = alvo;
+  }
+}
+
 void lmus_passo(int naTela) {
   int pronto = 0, falha = 0;
   char erro[200] = "";
+  timerVigiar();
   // O radio da fila chega mesmo com a tela fechada (vale na proxima vez).
   if (radioPend) {
     int e = lmus_lista_estado(L_RADIO);
@@ -540,6 +659,7 @@ void lmus_passo(int naTela) {
     const char *u = video_url_atual();
     if (player_aberto() || trailer_aberto() || !u || strcmp(u, urlAtual)) {
       urlAtual[0] = 0;
+      if (velAplicada != 100) { video_velocidade(100); velAplicada = 100; }
       if (estado == LM_TOCANDO || estado == LM_PAUSADO) estado = LM_PARADO;
     }
   }
@@ -563,8 +683,17 @@ void lmus_passo(int naTela) {
     video_definir_cabecalhos(res.ua[0] ? cab : "");
     video_definir_dv(0);
     video_definir_mp4(1);
+    som_musica_url(res.url);   // o som desta abertura e o da LegacyMusic (som.h)
     if (!video_tocar(res.url)) { falhou("video_tocar"); return; }
     snprintf(urlAtual, sizeof urlAtual, "%s", res.url);
+    snprintf(codecAtual, sizeof codecAtual, "%s", res.codec);
+    kbpsAtual = res.kbps;
+    volEnviado = -1;
+    // VELOCIDADE (Ajustes > LegacyMusic), mantendo o tom; o backend aplica
+    // quando o pipeline fica pronto.
+    velAplicada = ajustes_lm_velocidade();
+    if (velAplicada != 100 && video_velocidade_suportada()) video_velocidade(velAplicada);
+    else velAplicada = 100;
     memcpy(trechos, res.tr, sizeof trechos);
     nTrechos = res.nTr; pulados = 0; volumePronto = 0;
     // O resolver traz titulo, artista, capa e duracao melhores que a lista.
@@ -579,11 +708,19 @@ void lmus_passo(int naTela) {
     return;
   }
   if (!urlAtual[0] || (estado != LM_TOCANDO && estado != LM_PAUSADO)) return;
-  // O trailer mudo de antes pode ter deixado o volume em 0.
-  if (!volumePronto && (video_pronto() || video_tocando())) { video_volume(100); volumePronto = 1; }
+  // O trailer mudo de antes pode ter deixado o volume em 0: o volume da musica
+  // e mandado assim que o backend fica pronto, e depois so quando muda.
+  if (video_pronto() || video_tocando()) { volumePronto = 1; volumeMusica(); }
   if (video_falhou()) { falhou("backend"); return; }
+  // O timer para dormir (minutos): o volume ja desceu nos ultimos 10 s.
+  if (estado == LM_TOCANDO && timerModo >= 1 && timerModo <= 4 && timerFim &&
+      (Sint32)(SDL_GetTicks() - timerFim) >= 0) { timerDisparou(); return; }
   if (video_terminou()) {
     falhas = 0;
+    if (timerModo == 5) {   // "Fim da musica": para aqui, sem a proxima
+      pararSom(); estado = LM_PARADO; timerDisparou();
+      return;
+    }
     if (!avancar(1)) {
       // Fim da fila sem repetir: segue com musicas parecidas com a ultima
       // (o pedido normalmente ja saiu quando ela comecou; se nao, sai agora).
@@ -592,6 +729,15 @@ void lmus_passo(int naTela) {
       pararSom(); estado = LM_PARADO;
     }
     return;
+  }
+  // SEM INTERVALO / TRANSICAO: a proxima e resolvida nos ultimos 30 s.
+  if (estado == LM_TOCANDO && ajustes_lm_entre() >= 0 && timerModo != 5) {
+    double d = video_duracao(), ps = video_pos();
+    const LtItem *px = proximaDaFila();
+    if (px && px->id[0] && d > 0 && d - ps < 30.0 && d - ps > 1.0 && strcmp(preId, px->id)) {
+      snprintf(preId, sizeof preId, "%s", px->id);   // uma vez por musica (falhou: resolve na hora)
+      pedirResolver(px->id, 1);
+    }
   }
   // A ultima da fila tocando: a continuacao e pedida ja, para nao haver pausa.
   if (estado == LM_TOCANDO && !contPend && !radioPend && repet == LM_REP_NAO && nFila > 0 && pos == nFila - 1 &&

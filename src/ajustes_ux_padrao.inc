@@ -419,4 +419,14 @@
   0, // -liveTvContasIr: action row (Legacy+ hub)
   0, // -arenaBreve: read-only row (Legacy+ hub)
   0, // -transmissaoBreve: read-only row (Legacy+ hub)
+  0, // lmQualidadeLocal: High, best available (LegacyMusic audio stream)
+  0, // lmEntreLocal: Gapless (next song resolved ahead)
+  0, // lmNormalizarLocal: On (V_LIGA 0)
+  1, // lmPularSilencioLocal: Off (V_LIGA 1)
+  2, // lmVelocidadeLocal: 1x, keeps pitch
+  0, // -lmTimer: sleep timer Off (not saved)
+  0, // lmLetrasLocal: all three lyrics sources
+  0, // lmRadioFimLocal: On (radio after the queue)
+  0, // ltReforcoLocal: LegacyTube volume boost Off
+  0, // -equalizador: action row (opens the Equalizer screen)
 

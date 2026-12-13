@@ -712,6 +712,24 @@ int   ajustes_abertura(void);
 // E "Acelerar ao segurar": 1 = ligado (padrao).
 int ajustes_seek_passo(void);
 int ajustes_seek_acelerar(void);
+// LEGACY+ STEP 3, o som (Ajustes > Reproducao > LegacyTube e LegacyMusic e o
+// hub Legacy+). Qualidade: 0 Alta, 1 Normal, 2 Economia de dados. Entre as
+// musicas: 0 = sem intervalo, -1 = desligado, senao a transicao em segundos.
+// Velocidade em centesimos (100 = 1x). Timer: 0 desligado, 1..4 = 15/30/45/60
+// min, 5 = fim da musica; a geracao muda a cada escolha (recomeca a contagem).
+// Letras: bits 1 LRCLIB sincronizada, 2 LRCLIB simples, 4 legendas do YouTube.
+// Reforco do LegacyTube em dB (0, 3, 6, 9).
+int ajustes_lm_qualidade(void);
+int ajustes_lm_entre(void);
+int ajustes_lm_normalizar(void);
+int ajustes_lm_pular_silencio(void);
+int ajustes_lm_velocidade(void);
+int ajustes_lm_timer(void);
+unsigned ajustes_lm_timer_geracao(void);
+void ajustes_lm_timer_desligar(void);
+int ajustes_lm_letras(void);
+int ajustes_lm_radio_fim(void);
+int ajustes_lt_reforco_db(void);
 enum { AJ_ABERTURA_ANIM_DESLIGADA = 0, AJ_ABERTURA_ANIM_ECO = 1, AJ_ABERTURA_ANIM_ZOOM = 2,
        AJ_ABERTURA_ANIM_POP = 3 };
 int   ajustes_abertura_animacao(void);

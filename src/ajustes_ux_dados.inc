@@ -200,6 +200,16 @@ static const char *uxSinonimos(int op) {
     case AJ_FONTE_IDIOMA_AUDIO: return "fonte automatica idioma audio dublado dublagem dual multi anime ingles japones preferir dub language";
     case AJ_FONTE_PRIORIDADE: case AJ_FONTE_HDR: return "fonte automatica prioridade qualidade equilibrio fluidez hdr dolby vision dv hdr10 sdr cor escolha melhor resolucao addon aiostreams ordem primeira order first";
     case AJ_LOGO_APP: return "logo marca simbolo novo classico icone identidade nuvio tv retro play gradiente splash";
+    case AJ_LM_QUALIDADE: return "qualidade audio som bitrate kbps aac opus alta normal economia dados legacymusic musica quality data saver hi-res flac";
+    case AJ_LM_ENTRE: return "entre musicas sem intervalo gapless transicao crossfade fade legacymusic musica";
+    case AJ_LM_NORMALIZAR: return "normalizar volume igual loudness legacymusic musica normalize";
+    case AJ_LM_PULAR_SILENCIO: return "pular silencio skip silence legacymusic musica";
+    case AJ_LM_VELOCIDADE: return "velocidade musica tom pitch rapido lento speed legacymusic";
+    case AJ_LM_TIMER: return "timer dormir desligar sono sleep minutos fim da musica legacymusic";
+    case AJ_LM_LETRAS: return "letras letra lyrics lrclib legendas youtube fontes sincronizada legacymusic";
+    case AJ_LM_RADIO_FIM: return "radio fim da fila continuar musicas parecidas autoplay legacymusic";
+    case AJ_LT_REFORCO: return "reforco volume boost alto baixo db legacytube limitador";
+    case AJ_EQ: return "equalizador eq graves agudos bass treble preset rock pop voz classica limitador preamp som audio legacymusic legacytube filmes equalizer";
     case AJ_SEEK_PASSO: return "passo avanco retrocesso setas pular segundos minutos seek step skip forward rewind 10 s 30 s player";
     case AJ_SEEK_ACELERAR: return "acelerar segurar tecla seta avanco rapido passo fixo seek hold accelerate speed up";
     case AJ_ABERTURA_ANIM: return "animacao abertura splash inicio legacy+ eco zoom pop logo entrada boot arranque carregamento launch animation";
