@@ -184,16 +184,18 @@ static const Item TELA[] = {
     ROT("Guia de TV"),
       OPC(AJ_GUIA_ORDEM), OPC(AJ_GUIA_FONTE), OPC(AJ_GUIA_RECARREGAR), OPC(AJ_EPG_PAIS), OPC(AJ_EPG_MEMORIA), OPC(AJ_GUIA_CATEGORIAS),
       OPC(AJ_URL_LISTA), OPC(AJ_URL_M3U_ADD), OPC(AJ_URL_XMLTV_ADD), OPC(AJ_URL_REM),
-      OPC(AJ_LIVETV_SUGERIR),
-    // Nuvio Legacy+ step 5: Legacy Arena (arena.h). Tambem no hub Legacy+.
-    ROT("Legacy Arena"),
-      OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
-      OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES), OPC(AJ_LEGASYNC_LIVETV), OPC(AJ_LEGASYNC_DRIVE), OPC(AJ_YT_CONTA), OPC(AJ_LEGASYNC_AGORA),
+      OPC(AJ_LIVETV_SUGERIR), OPC(AJ_LEGASYNC_LIVETV), OPC(AJ_LEGASYNC_DRIVE), OPC(AJ_YT_CONTA), OPC(AJ_LEGASYNC_AGORA),
     ROT("Se o canal não abre"),
       OPC(AJ_LIVETV_DIAG), OPC(AJ_LIVETV_FONTES), OPC(AJ_LIVETV_RES), OPC(AJ_LIVETV_ESPERA),
     MAIS(),
     ROT("Se o canal não abre"),
       OPC(AJ_LIVETV_FORMATO), OPC(AJ_LIVETV_MODO), OPC(AJ_LIVETV_PROXY),
+    // Nuvio Legacy+ step 5: Legacy Arena (arena.h). Em "Mais opcoes" porque as 40
+    // artes de bloco basico ja tem dono (AJ_ARTE_SEC); a sub-aba Legacy Arena do
+    // hub Legacy+ mostra as mesmas linhas sem nada escondido.
+    ROT("Legacy Arena"),
+      OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
+      OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES),
 
   // ---- TELAS ---------------------------------------------------------------------
   SEC("Tela inicial", "Estilo, fileiras, barra lateral e Continuar assistindo", "aj_layout-dashboard"),

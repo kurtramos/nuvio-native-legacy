@@ -117,6 +117,11 @@ static void testesPorArquivo(void) {
   OK(ls_nome_permitido("m3u-p1-s2.txt") && ls_nome_permitido("livetv-contas-p3.txt"), "nomes: os da Live TV passam");
   OK(!ls_nome_permitido("m3u-cache-p1.txt") && !ls_nome_permitido("../m3u-p1.txt") &&
      !ls_nome_permitido("ajustes.txt"), "nomes: cache, caminho e outros arquivos nao");
+  // Legacy Arena: as preferencias por perfil viajam; o cache da ESPN nunca.
+  OK(ls_nome_permitido("arena-times-p1.txt") && ls_nome_permitido("arena-ligas-p1.txt") &&
+     ls_nome_permitido("arena-lembretes-p1.txt"), "nomes: prefs da Legacy Arena passam");
+  OK(!ls_nome_permitido("arena-cache-sb-soccer-eng.1.json") && !ls_nome_permitido("arena-cache-sb-soccer-eng.1-d1.json") &&
+     !ls_nome_permitido("arena-cache-sm.json"), "nomes: cache da Legacy Arena nao");
   // As contas Google desta TV (lgdcontas.h) nunca viajam: indice e tokens.
   OK(!ls_nome_permitido("contas-google.txt") && !ls_nome_permitido("legadrive-1.txt") &&
      !ls_nome_permitido("legadrive.txt") && !ls_nome_permitido("ytconta-token-2.txt") &&

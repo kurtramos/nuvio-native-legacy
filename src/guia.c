@@ -8380,6 +8380,11 @@ int guia_canal_campos(int i, const char **id, const char **nome, const char **lo
   return 1;
 }
 
+int guia_programa_agora_i(int i, time_t t, EpgProg *p) {
+  if (i < 0 || i >= nCanais || !p) return 0;
+  return gAgora(&canais[i], t, p);
+}
+
 void guia_abrir_sessao(void) {
   // Nunca tocar no staging de um fio vivo. Ele sai no proximo limite de
   // pedido e o desenho descarta o resultado pela geracao da abertura.

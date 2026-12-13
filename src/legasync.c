@@ -2,6 +2,7 @@
 #include "legasync.h"
 #include "agenda.h"
 #include "ajustes.h"
+#include "arena.h"
 #include "arteescolha.h"
 #include "dados.h"
 #include "fileiras.h"
@@ -521,6 +522,7 @@ static int aplicarCopia(const char *o, int marcarRecebido) {
   arteesc_recarregar();
   agenda_recarregar();
   lembrete_carregar(p);
+  arena_recarregar();   // times seguidos, ligas e lembretes da Legacy Arena
   if (!ligado) ajustes_legasync_livetv_ligar();
   sync_marcar_ajustes_sujos();   // a copia da conta pode nao ter o que so existia aqui
   cutucarDrive();

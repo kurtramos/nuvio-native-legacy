@@ -40,6 +40,18 @@ int ar_liga_por_slug(const char *esporte, const char *liga) {
   return -1;
 }
 
+// `pat` (np bytes) dentro de [p,fim) ou NULL. Nunca passa de `fim`: uma chave
+// ausente nao varre o resto do documento (scoreboards de 200-500 KB a cada 50 s).
+static const char *acharEm(const char *p, const char *fim, const char *pat, size_t np) {
+  while (p && p + np <= fim) {
+    const char *q = memchr(p, pat[0], (size_t)(fim - p));
+    if (!q || q + np > fim) return NULL;
+    if (!memcmp(q, pat, np)) return q;
+    p = q + 1;
+  }
+  return NULL;
+}
+
 // Localiza um objeto filho `"chave":{...}` em [ini,fim), devolvendo inicio e fim.
 static int jsObj(const char *ini, const char *fim, const char *chave,
                  const char **oIni, const char **oFim) {
@@ -49,9 +61,10 @@ static int jsObj(const char *ini, const char *fim, const char *chave,
   if (!ini || !chave) return 0;
   if (!fim) fim = ini + strlen(ini);
   np = (size_t)snprintf(pat, sizeof pat, "\"%s\"", chave);
+  if (np >= sizeof pat) return 0;
   while (p < fim) {
-    const char *q = strstr(p, pat);
-    if (!q || q >= fim) return 0;
+    const char *q = acharEm(p, fim, pat, np);
+    if (!q) return 0;
     p = q + np;
     while (p < fim && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) p++;
     if (p >= fim || *p != ':') continue;
@@ -469,6 +482,53 @@ static int timeCasaEm(const char *textoNorm, const char *timeNorm) {
   return achou;
 }
 
+// O "nucleo" do nome de um canal ou emissora ja normalizado (jogos_normalizar):
+// sem selos de qualidade em lugar nenhum, sem codigo de pais no comeco ou no
+// fim, e sem espacos ("espn 2" e "espn2" ficam iguais). So o nucleo inteiro
+// casa a emissora: um pedaco ("fox" em "fox news", "nbc" em "cnbc") nunca.
+static int ehSelo(const char *t) {
+  static const char *const S[] = { "hd", "fhd", "uhd", "sd", "4k", "8k", "hevc", "h265", "h264", "1080p",
+                                   "1080", "720p", "720", "50fps", "60fps", "backup", "vip", "raw", NULL };
+  int i;
+  for (i = 0; S[i]; i++) if (!strcmp(t, S[i])) return 1;
+  return 0;
+}
+static int ehPais(const char *t) {
+  static const char *const P[] = { "us", "usa", "uk", "gb", "ca", "au", "nz", "ie", "es", "esp", "pt", "br", "mx",
+                                   "ar", "fr", "fra", "de", "ger", "it", "ita", "nl", "be", "tr", "in", "pk", "ph",
+                                   "za", "ng", "ke", "ae", "sa", "qa", "my", "sg", "id", "eng", "latam", NULL };
+  int i;
+  for (i = 0; P[i]; i++) if (!strcmp(t, P[i])) return 1;
+  return 0;
+}
+static void nucleoNome(const char *norm, char *dst, size_t n) {
+  char copia[160], *tok[24];
+  int nt = 0, i, ini = 0, fim;
+  size_t k = 0;
+  char *p;
+  if (!dst || !n) return;
+  dst[0] = 0;
+  snprintf(copia, sizeof copia, "%s", norm ? norm : "");
+  p = copia;
+  while (*p && nt < 24) {
+    char *t;
+    while (*p == ' ') p++;
+    if (!*p) break;
+    t = p;
+    while (*p && *p != ' ') p++;
+    if (*p) *p++ = 0;
+    if (!ehSelo(t)) tok[nt++] = t;   // selos primeiro: "... uk hd" ainda perde o "uk"
+  }
+  fim = nt;
+  if (fim - ini > 1 && ehPais(tok[ini])) ini++;
+  if (fim - ini > 1 && ehPais(tok[fim - 1])) fim--;
+  for (i = ini; i < fim; i++) {
+    const char *t = tok[i];
+    for (; *t && k + 1 < n; t++) dst[k++] = *t;
+  }
+  dst[k] = 0;
+}
+
 int ar_casar_iptv(const ArJogo *j, const char *const *canaisNome,
                   const char *const *canaisEpg, int nCanais, int *porEpg) {
   char casaN[96], foraN[96], ligaN[64];
@@ -488,15 +548,23 @@ int ar_casar_iptv(const ArJogo *j, const char *const *canaisNome,
       tok = p;
       while (*p && *p != '|') p++;
       if (*p) *p++ = 0;
-      jogos_normalizar(tok, ems[nEm], sizeof ems[nEm]);
+      // "ESPN+", "Paramount+": servicos de streaming, nao canais. Sem o "+" o
+      // nome viraria o do canal de TV ("espn"), que e outro.
+      if (strchr(tok, '+')) continue;
+      {
+        char norm[64];
+        jogos_normalizar(tok, norm, sizeof norm);
+        nucleoNome(norm, ems[nEm], sizeof ems[nEm]);
+      }
       if (strlen(ems[nEm]) >= 3) nEm++;
     }
   }
 
   for (i = 0; i < nCanais; i++) {
-    char cn[140] = "", ep[180] = "";
+    char cn[140] = "", ep[180] = "", nuc[140] = "";
     int pts = 0, ehEpg = 0, k;
     if (canaisNome[i] && canaisNome[i][0]) jogos_normalizar(canaisNome[i], cn, sizeof cn);
+    if (cn[0] && nEm > 0) nucleoNome(cn, nuc, sizeof nuc);
     if (canaisEpg && canaisEpg[i] && canaisEpg[i][0]) jogos_normalizar(canaisEpg[i], ep, sizeof ep);
     if (!cn[0] && !ep[0]) continue;
 
@@ -509,9 +577,9 @@ int ar_casar_iptv(const ArJogo *j, const char *const *canaisNome,
                (timeCasaEm(ep, casaN) || timeCasaEm(ep, foraN))) {
       pts = 85; ehEpg = 1;
     }
-    // 2. Emissora da ESPN no nome do canal
+    // 2. Emissora da ESPN = o nome inteiro do canal (nucleo contra nucleo)
     for (k = 0; k < nEm && pts < 100; k++) {
-      if (cn[0] && strstr(cn, ems[k])) {
+      if (nuc[0] && !strcmp(nuc, ems[k])) {
         int bpts = 65 + (int)(strlen(ems[k]) > 10 ? 10 : strlen(ems[k]));
         if (bpts > pts) { pts = bpts; ehEpg = 0; }
       }
@@ -533,15 +601,9 @@ void ar_mascarar_placar(int esconder, const char *placar, char *dst, size_t n) {
 }
 
 void ar_ord_pos(int pos, char *dst, size_t n) {
-  const char *suf = "th";
   if (!dst || !n) return;
   if (pos <= 0) { dst[0] = 0; return; }
-  if ((pos % 100) < 11 || (pos % 100) > 13) {
-    if (pos % 10 == 1) suf = "st";
-    else if (pos % 10 == 2) suf = "nd";
-    else if (pos % 10 == 3) suf = "rd";
-  }
-  snprintf(dst, n, "%d%s", pos, suf);
+  snprintf(dst, n, "#%d", pos);   // sem sufixo de idioma ("8th" so existe em ingles)
 }
 
 static void limparTab(const char *s, char *dst, size_t n) {
@@ -610,7 +672,9 @@ char *ar_ligas_fav_texto(const unsigned char *fav, int nLigas) {
   char *out = malloc(cap);
   int i;
   if (!out) return NULL;
-  out[0] = 0;
+  // Primeira linha fixa: o arquivo nunca fica vazio, e "nenhuma liga" (a
+  // pessoa desligou todas) nao volta a ser "ainda nao escolheu" (o padrao).
+  u = (size_t)snprintf(out, cap, "#ligas\n");
   for (i = 0; i < nLigas && i < ar_ligas_n(); i++) {
     if (!fav[i]) continue;
     u += (size_t)snprintf(out + u, cap - u, "%s/%s\n", LIGAS[i].esporte, LIGAS[i].liga);
@@ -645,7 +709,8 @@ int ar_ligas_fav_ler(const char *txt, unsigned char *fav, int nLigas) {
 }
 
 char *ar_lembretes_texto(const ArLembrete *v, int n) {
-  size_t cap = (size_t)(n > 0 ? n : 1) * 320 + 32, u = 0;
+  // Uma linha cabe em ~480 bytes (chave 48 + titulo 160 + liga 64 + times 2x80 + numeros).
+  size_t cap = (size_t)(n > 0 ? n : 1) * 512 + 32, u = 0;
   char *out = malloc(cap);
   int i;
   if (!out) return NULL;
@@ -657,8 +722,9 @@ char *ar_lembretes_texto(const ArLembrete *v, int n) {
     limparTab(v[i].liga, c3, sizeof c3);
     limparTab(v[i].casa, c4, sizeof c4);
     limparTab(v[i].fora, c5, sizeof c5);
-    u += (size_t)snprintf(out + u, cap - u, "%s\t%s\t%s\t%s\t%s\t%lld\t%d\n",
-                          c1, c2, c3, c4, c5, (long long)v[i].inicio, v[i].autoSintonia ? 1 : 0);
+    u += (size_t)snprintf(out + u, cap - u, "%s\t%s\t%s\t%s\t%s\t%lld\t%d\t%d\n",
+                          c1, c2, c3, c4, c5, (long long)v[i].inicio, v[i].autoSintonia ? 1 : 0,
+                          v[i].disparado ? 1 : 0);
     if (u + 2 >= cap) break;
   }
   return out;
@@ -671,7 +737,7 @@ int ar_lembretes_ler(const char *txt, ArLembrete *out, int max) {
   while (*p && n < max) {
     const char *eol = strchr(p, '\n');
     size_t len = eol ? (size_t)(eol - p) : strlen(p);
-    char linha[420], *f[7];
+    char linha[640], *f[8];
     int nf = 0;
     if (len >= sizeof linha) len = sizeof linha - 1;
     memcpy(linha, p, len); linha[len] = 0;
@@ -681,7 +747,7 @@ int ar_lembretes_ler(const char *txt, ArLembrete *out, int max) {
     {
       char *q = linha;
       f[nf++] = q;
-      while (*q && nf < 7) {
+      while (*q && nf < 8) {
         if (*q == '\t') { *q++ = 0; f[nf++] = q; }
         else q++;
       }
@@ -695,8 +761,20 @@ int ar_lembretes_ler(const char *txt, ArLembrete *out, int max) {
       snprintf(out[n].fora, sizeof out[n].fora, "%s", f[4]);
       out[n].inicio = (time_t)strtoll(f[5], NULL, 10);
       out[n].autoSintonia = nf >= 7 ? (atoi(f[6]) != 0) : 0;
+      out[n].disparado = nf >= 8 ? (atoi(f[7]) != 0) : 0;
       n++;
     }
   }
   return n;
+}
+
+int ar_lembretes_podar(ArLembrete *v, int n, time_t agora) {
+  int i, k = 0;
+  if (!v || n <= 0) return 0;
+  for (i = 0; i < n; i++) {
+    if (v[i].inicio > 0 && agora > v[i].inicio + AR_LEMBRETE_VALIDADE_S) continue;
+    if (k != i) v[k] = v[i];
+    k++;
+  }
+  return k;
 }

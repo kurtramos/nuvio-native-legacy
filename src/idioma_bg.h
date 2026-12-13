@@ -3220,6 +3220,7 @@
   T("Lista com capa maior", "Списък с по-голяма корица"),
   T("Lista completa", "Пълен списък"),
   T("Lista de canais M3U por URL, salva neste perfil.", "URL на M3U списъка с канали, запазен в този профил."),
+  T("Lista de lembretes cheia.", "Списъкът с напомняния е пълен."),
   T("Lista de prêmios configurada pelo usuário", "Списък с награди, зададен от потребителя"),
   T("Lista do Nuvio", "Списък на Nuvio"),
   T("Lista mantida à mão. Não é ranking: não existe medição pública de popularidade de addons Stremio.", "Списък, поддържан ръчно. Не е класация: няма публична мярка за популярността на добавките за Stremio."),

@@ -64,6 +64,10 @@ static int           nLembretes;
 static Uint32        ultimoCheckLembMs;
 static ArCanal       autoCanalPend;
 static int           temAutoCanalPend;
+static Uint32        autoCanalEm;
+#define AR_AUTO_VALIDADE_MS 90000u   // pedido de auto-sintonia vale 90 s; depois e velho
+
+static void salvarLembretes(void);
 
 static void carregarPrefs(int p) {
   char arq[64], *txt;
@@ -81,16 +85,25 @@ static void carregarPrefs(int p) {
   }
   snprintf(arq, sizeof arq, "arena-ligas-p%d.txt", p);
   if ((txt = dados_ler(arq)) != NULL) {
+    // O arquivo existe = a pessoa ja escolheu, mesmo que tenha desligado todas.
     unsigned char tmp[32];
-    if (ar_ligas_fav_ler(txt, tmp, n) > 0) memcpy(ligasFav, tmp, sizeof ligasFav);
+    memset(tmp, 0, sizeof tmp);
+    ar_ligas_fav_ler(txt, tmp, n);
+    memcpy(ligasFav, tmp, sizeof ligasFav);
     free(txt);
   }
   snprintf(arq, sizeof arq, "arena-lembretes-p%d.txt", p);
   if ((txt = dados_ler(arq)) != NULL) {
+    int antes;
     nLembretes = ar_lembretes_ler(txt, lembretes, AR_MAX_LEMBRETES);
     free(txt);
+    antes = nLembretes;
+    nLembretes = ar_lembretes_podar(lembretes, nLembretes, time(NULL));
+    if (nLembretes != antes) salvarLembretes();
   }
 }
+
+void arena_recarregar(void) { perfilCarreg = -1; }
 
 static void garantirPrefs(void) {
   int p = perfis_ativo();
@@ -100,7 +113,7 @@ static void garantirPrefs(void) {
 
 static void salvarSeguidos(void) {
   char arq[64], *txt;
-  garantirPrefs();
+  if (perfilCarreg < 0) garantirPrefs();
   snprintf(arq, sizeof arq, "arena-times-p%d.txt", perfilCarreg);
   txt = ar_seguidos_texto(seguidos, nSeguidos);
   if (txt) { dados_gravar(arq, txt); free(txt); }
@@ -108,7 +121,7 @@ static void salvarSeguidos(void) {
 
 static void salvarLigasFav(void) {
   char arq[64], *txt;
-  garantirPrefs();
+  if (perfilCarreg < 0) garantirPrefs();
   snprintf(arq, sizeof arq, "arena-ligas-p%d.txt", perfilCarreg);
   txt = ar_ligas_fav_texto(ligasFav, ar_ligas_n());
   if (txt) { dados_gravar(arq, txt); free(txt); }
@@ -116,42 +129,51 @@ static void salvarLigasFav(void) {
 
 static void salvarLembretes(void) {
   char arq[64], *txt;
-  garantirPrefs();
+  if (perfilCarreg < 0) return;   // chamado de dentro de carregarPrefs: o perfil ja esta marcado
   snprintf(arq, sizeof arq, "arena-lembretes-p%d.txt", perfilCarreg);
   txt = ar_lembretes_texto(lembretes, nLembretes);
   if (txt) { dados_gravar(arq, txt); free(txt); }
 }
 
-// Cache em disco simples: primeira linha = timestamp Unix, resto = JSON.
-static char *lerCache(const char *arq, int ttlSeg) {
-  char *raw = dados_ler(arq), *nl, *copia;
-  long long t;
+// Cache em disco: primeira linha = "<timestamp Unix> <etiqueta>", resto = JSON.
+// Os NOMES sao fixos (um por liga e dia relativo, um so para o resumo): a
+// etiqueta (a data ou o id do jogo) diz de que e o conteudo, e nada se acumula
+// no disco com os meses.
+static char *lerCache(const char *arq, int ttlSeg, const char *etiq) {
+  char *raw = dados_ler(arq), *nl, *copia, *e;
+  long long t, agora = (long long)time(NULL);
+  size_t ne;
   if (!raw) return NULL;
   nl = strchr(raw, '\n');
   if (!nl) { free(raw); return NULL; }
-  t = strtoll(raw, NULL, 10);
-  if (t <= 0 || (long long)time(NULL) - t > (long long)ttlSeg) { free(raw); return NULL; }
+  t = strtoll(raw, &e, 10);
+  // Relogio ainda nao acertado no boot (t no futuro) = velho, nao "fresco".
+  if (t <= 0 || t > agora + 60 || agora - t > (long long)ttlSeg) { free(raw); return NULL; }
+  while (e < nl && *e == ' ') e++;
+  ne = (size_t)(nl - e);
+  if (ne != strlen(etiq ? etiq : "") || (ne && memcmp(e, etiq, ne))) { free(raw); return NULL; }
   copia = strdup(nl + 1);
   free(raw);
   return copia;
 }
 
-static void gravarCache(const char *arq, const char *json) {
-  size_t nj = json ? strlen(json) : 0;
+static void gravarCache(const char *arq, const char *json, const char *etiq) {
+  size_t nj = json ? strlen(json) : 0, cap;
   char *buf;
   if (!nj || nj > 512 * 1024) return;
-  buf = malloc(nj + 32);
+  cap = nj + 96;
+  buf = malloc(cap);
   if (!buf) return;
-  snprintf(buf, nj + 32, "%lld\n%s", (long long)time(NULL), json);
+  snprintf(buf, cap, "%lld %.40s\n%s", (long long)time(NULL), etiq ? etiq : "", json);
   dados_gravar_leve(arq, buf);
   free(buf);
 }
 
-static char *baixarOuCache(const char *url, const char *cacheArq, int ttlSeg) {
-  char *txt = lerCache(cacheArq, ttlSeg);
+static char *baixarOuCache(const char *url, const char *cacheArq, int ttlSeg, const char *etiq) {
+  char *txt = lerCache(cacheArq, ttlSeg, etiq);
   if (txt) return txt;
   txt = rede_baixar(url, 12);
-  if (txt && txt[0]) gravarCache(cacheArq, txt);
+  if (txt && txt[0]) gravarCache(cacheArq, txt, etiq);
   return txt;
 }
 
@@ -182,26 +204,28 @@ static void executarJob(const ArJob *j) {
 
   if (j->tipo == JOB_SCOREBOARD) {
     char dia[12] = "";
-    ArJogo novos[64];
+    // static: so o fio de trabalho entra aqui, e ~250 KB na pilha estouram a
+    // pilha de 256 KB das fibras do build WASM de um fio so.
+    static ArJogo novos[64];
     int nn;
     if (j->diaOffset > 0) {
       dataYyyymmdd(j->diaOffset, dia);
       snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/scoreboard?dates=%s&limit=40",
                AR_ESPN_BASE, li->esporte, li->liga, dia);
-      snprintf(arq, sizeof arq, "arena-cache-sb-%s-%s-%s.json", li->esporte, li->liga, dia);
+      snprintf(arq, sizeof arq, "arena-cache-sb-%s-%s-d%d.json", li->esporte, li->liga, j->diaOffset);
     } else {
       snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/scoreboard?limit=40",
                AR_ESPN_BASE, li->esporte, li->liga);
       snprintf(arq, sizeof arq, "arena-cache-sb-%s-%s.json", li->esporte, li->liga);
     }
-    json = baixarOuCache(url, arq, j->diaOffset > 0 ? 300 : AR_CACHE_VIVO);
+    json = baixarOuCache(url, arq, j->diaOffset > 0 ? 300 : AR_CACHE_VIVO, dia);
     if (!json) return;
     nn = ar_parse_scoreboard(json, j->ligaIdx, novos, 64);
     free(json);
 
     pthread_mutex_lock(&trava);
     if (j->diaOffset == diaAtual) {
-      ArJogo ant[AR_MAX_JOGOS];
+      static ArJogo ant[AR_MAX_JOGOS];
       int nAnt = nJogos, i, k = 0;
       memcpy(ant, jogos, (size_t)nAnt * sizeof *ant);
       // Mantem jogos de outras ligas; substitui os desta liga.
@@ -219,7 +243,7 @@ static void executarJob(const ArJob *j) {
     snprintf(url, sizeof url, "%s/apis/v2/sports/%s/%s/standings",
              AR_ESPN_BASE, li->esporte, li->liga);
     snprintf(arq, sizeof arq, "arena-cache-st-%s-%s.json", li->esporte, li->liga);
-    json = baixarOuCache(url, arq, AR_CACHE_CLAS);
+    json = baixarOuCache(url, arq, AR_CACHE_CLAS, "");
     nc = json ? ar_parse_standings(json, tmp, AR_MAX_CLASSIF) : 0;
     free(json);
     pthread_mutex_lock(&trava);
@@ -235,7 +259,7 @@ static void executarJob(const ArJob *j) {
     snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/teams?limit=64",
              AR_ESPN_BASE, li->esporte, li->liga);
     snprintf(arq, sizeof arq, "arena-cache-tm-%s-%s.json", li->esporte, li->liga);
-    json = baixarOuCache(url, arq, AR_CACHE_TIMES);
+    json = baixarOuCache(url, arq, AR_CACHE_TIMES, "");
     nt = json ? ar_parse_teams(json, j->ligaIdx, tmp, AR_MAX_TIMES_LIGA) : 0;
     free(json);
     pthread_mutex_lock(&trava);
@@ -250,8 +274,8 @@ static void executarJob(const ArJob *j) {
     int ok = 0;
     snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/summary?event=%s",
              AR_ESPN_BASE, li->esporte, li->liga, j->eventoId);
-    snprintf(arq, sizeof arq, "arena-cache-sm-%s.json", j->eventoId);
-    json = baixarOuCache(url, arq, AR_CACHE_RES);
+    snprintf(arq, sizeof arq, "arena-cache-sm.json");   // um arquivo so: a etiqueta e o id do jogo
+    json = baixarOuCache(url, arq, AR_CACHE_RES, j->eventoId);
     if (json) { ok = ar_parse_summary(json, j->eventoId, &tmp); free(json); }
     pthread_mutex_lock(&trava);
     if (!strcmp(resumoAlvo, j->eventoId)) {
@@ -320,10 +344,22 @@ static void pedirFavoritas(int diaOffset) {
   ultimoPollMs = SDL_GetTicks();
 }
 
+// Com a trava: troca o dia da lista (esvazia os jogos do outro dia) e tira da
+// fila os placares pedidos para outro dia, que so ocupariam lugar.
+static void trocarDia(int diaOffset) {
+  int i, k = 0;
+  if (diaAtual != diaOffset) { diaAtual = diaOffset; nJogos = 0; }
+  for (i = 0; i < nFila; i++)
+    if (!(fila[i].tipo == JOB_SCOREBOARD && fila[i].diaOffset != diaOffset)) fila[k++] = fila[i];
+  nFila = k;
+}
+
 void arena_abrir(void) {
   garantirPrefs();
   aberta = 1;
-  diaAtual = 0;
+  pthread_mutex_lock(&trava);
+  trocarDia(0);
+  pthread_mutex_unlock(&trava);
   pedirFavoritas(0);
 }
 
@@ -333,14 +369,23 @@ void arena_pedir_dia(int diaOffset) {
   if (diaOffset < 0) diaOffset = 0;
   if (diaOffset > 3) diaOffset = 3;
   pthread_mutex_lock(&trava);
-  if (diaAtual != diaOffset) { diaAtual = diaOffset; nJogos = 0; }
+  trocarDia(diaOffset);
   pthread_mutex_unlock(&trava);
   pedirFavoritas(diaOffset);
 }
 
+int arena_dia(void) {
+  int d;
+  pthread_mutex_lock(&trava);
+  d = diaAtual;
+  pthread_mutex_unlock(&trava);
+  return d;
+}
+
 void arena_pedir_liga(int ligaIdx) {
-  ArJob j = { JOB_SCOREBOARD, ligaIdx, diaAtual, "" };
+  ArJob j = { JOB_SCOREBOARD, ligaIdx, 0, "" };
   if (ligaIdx < 0 || ligaIdx >= ar_ligas_n()) return;
+  j.diaOffset = arena_dia();
   enfileirar(&j);
 }
 
@@ -449,6 +494,10 @@ int arena_resumo(const char *eventoId, ArResumo *out, int *carregando) {
   return ok;
 }
 
+// Chamado pela tela so quando o jogo em destaque muda (e a cada 2 min), ao
+// abrir a Central e quando um lembrete dispara: nunca a cada quadro. O EPG e
+// lido pelo INDICE do canal (guia_programa_agora_i), sem a busca por id que
+// percorria a lista inteira para cada canal.
 int arena_casar_canal(const ArJogo *j, ArCanal *out) {
   int carreg = 0, n, i, idx, porEpg = 0;
   const char **nomes, **epgs;
@@ -458,18 +507,18 @@ int arena_casar_canal(const ArJogo *j, ArCanal *out) {
   if (!j) return 0;
   n = guia_lista_canais(&carreg);
   if (n <= 0) return 0;
-  if (n > 600) n = 600;   // teto leve para a caixa de 1 GB
+  if (n > 4000) n = 4000;   // teto de memoria (~0,5 MB) para a caixa de 1 GB
   nomes = calloc((size_t)n, sizeof *nomes);
   epgs  = calloc((size_t)n, sizeof *epgs);
   epgBuf = calloc((size_t)n, sizeof *epgBuf);
   if (!nomes || !epgs || !epgBuf) { free(nomes); free(epgs); free(epgBuf); return 0; }
   agora = time(NULL);
   for (i = 0; i < n; i++) {
-    const char *id = NULL, *nm = NULL;
+    const char *nm = NULL;
     EpgProg p;
-    if (guia_canal_campos(i, &id, &nm, NULL, NULL, NULL) && nm) {
+    if (guia_canal_campos(i, NULL, &nm, NULL, NULL, NULL) && nm) {
       nomes[i] = nm;
-      if (id && id[0] && guia_programa_agora(id, agora, &p) && p.titulo[0]) {
+      if (guia_programa_agora_i(i, agora, &p) && p.titulo[0]) {
         snprintf(epgBuf[i], sizeof epgBuf[i], "%s", p.titulo);
         epgs[i] = epgBuf[i];
       }
@@ -612,10 +661,11 @@ int arena_lembrete_alternar(const ArJogo *j) {
       return 0;
     }
   }
-  if (nLembretes >= AR_MAX_LEMBRETES) return 0;
+  nLembretes = ar_lembretes_podar(lembretes, nLembretes, time(NULL));
+  if (nLembretes >= AR_MAX_LEMBRETES) return -1;   // cheia (a tela avisa)
   memset(&lembretes[nLembretes], 0, sizeof lembretes[nLembretes]);
   snprintf(lembretes[nLembretes].chave, sizeof lembretes[nLembretes].chave, "%s", j->id);
-  snprintf(lembretes[nLembretes].titulo, sizeof lembretes[nLembretes].titulo, "%s vs %s", j->casa, j->fora);
+  snprintf(lembretes[nLembretes].titulo, sizeof lembretes[nLembretes].titulo, "%s \xe2\x80\x93 %s", j->casa, j->fora);
   snprintf(lembretes[nLembretes].liga, sizeof lembretes[nLembretes].liga, "%s", j->liga);
   snprintf(lembretes[nLembretes].casa, sizeof lembretes[nLembretes].casa, "%s", j->casa);
   snprintf(lembretes[nLembretes].fora, sizeof lembretes[nLembretes].fora, "%s", j->fora);
@@ -640,53 +690,72 @@ int arena_lembrete_remover(const char *chave) {
   return 0;
 }
 
+// Consumido uma vez. Um pedido com mais de 90 s (o app estava ocupado tocando
+// outra coisa) e descartado: nada sintoniza horas depois do inicio do jogo.
 int arena_pediu_auto_canal(ArCanal *out) {
   if (!temAutoCanalPend) return 0;
   temAutoCanalPend = 0;
+  if (SDL_GetTicks() - autoCanalEm > AR_AUTO_VALIDADE_MS) return 0;
   if (out) *out = autoCanalPend;
   return 1;
 }
 
 void arena_passo(void) {
   Uint32 agora = SDL_GetTicks();
+  int dia;
   garantirPrefs();
-  if (aberta && diaAtual == 0 && ultimoPollMs && agora - ultimoPollMs >= AR_POLL_MS) {
+  dia = arena_dia();
+  if (aberta && dia == 0 && ultimoPollMs && agora - ultimoPollMs >= AR_POLL_MS) {
     pedirFavoritas(0);
   }
   if (nLembretes > 0 && (!ultimoCheckLembMs || agora - ultimoCheckLembMs >= 15000u)) {
     time_t t = time(NULL);
-    int i;
+    int i, mudou = 0, antes = nLembretes;
     ultimoCheckLembMs = agora;
+    nLembretes = ar_lembretes_podar(lembretes, nLembretes, t);
+    if (nLembretes != antes) mudou = 1;
     for (i = 0; i < nLembretes; i++) {
       if (lembretes[i].disparado || !lembretes[i].inicio) continue;
       if (t >= lembretes[i].inicio - 60 && t <= lembretes[i].inicio + 900) {
         char msg[200];
-        lembretes[i].disparado = 1;
+        lembretes[i].disparado = 1;   // gravado abaixo: reiniciar o app nao avisa de novo
+        mudou = 1;
         snprintf(msg, sizeof msg, i18n("Começando agora: %s"), lembretes[i].titulo);
         ilha_avisar("arena", ILHA_INFO, "aj_trophy", msg, 6000u, 0);
-        if (lembretes[i].autoSintonia) {
+        // O ajuste vale na hora de disparar (desligar depois de criar o lembrete desliga).
+        if (lembretes[i].autoSintonia && ajustes_arena_lembrete_sintonia()) {
           ArJogo fake;
           ArCanal c;
           memset(&fake, 0, sizeof fake);
           snprintf(fake.casa, sizeof fake.casa, "%s", lembretes[i].casa);
           snprintf(fake.fora, sizeof fake.fora, "%s", lembretes[i].fora);
           snprintf(fake.liga, sizeof fake.liga, "%s", lembretes[i].liga);
-          if (arena_casar_canal(&fake, &c)) {
+          // So sintoniza sozinho quando o JOGO esta no canal (EPG/nome com os
+          // dois times), nunca so pela emissora.
+          if (arena_casar_canal(&fake, &c) && c.porEpg) {
             autoCanalPend = c;
             temAutoCanalPend = 1;
+            autoCanalEm = agora;
           }
         }
       }
     }
+    if (mudou) salvarLembretes();
   }
 }
 
 void arena_encerrar(void) {
+  int ocupado;
   if (!fioVivo) return;
   pthread_mutex_lock(&trava);
   encerrando = 1;
+  nFila = 0;
+  ocupado = trabalhando;
   pthread_cond_signal(&cond);
   pthread_mutex_unlock(&trava);
-  pthread_join(fio, NULL);
+  // Um download em curso (ate 12 s) nao segura a saida do app: o fio termina
+  // sozinho depois dele.
+  if (ocupado) pthread_detach(fio);
+  else pthread_join(fio, NULL);
   fioVivo = 0;
 }

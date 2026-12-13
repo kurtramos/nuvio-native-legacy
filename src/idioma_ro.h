@@ -3219,6 +3219,7 @@
   T("Lista com capa maior", "Listă cu copertă mai mare"),
   T("Lista completa", "Listă completă"),
   T("Lista de canais M3U por URL, salva neste perfil.", "URL-ul listei de canale M3U, salvat în acest profil."),
+  T("Lista de lembretes cheia.", "Lista de mementouri este plină."),
   T("Lista de prêmios configurada pelo usuário", "Listă de premii configurată de utilizator"),
   T("Lista do Nuvio", "Lista Nuvio"),
   T("Lista mantida à mão. Não é ranking: não existe medição pública de popularidade de addons Stremio.", "Listă ținută manual. Nu este un clasament: nu există o măsurare publică a popularității addon-urilor Stremio."),

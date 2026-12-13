@@ -18,9 +18,12 @@ void arena_abrir(void);          // entra na tela: carrega prefs + pede placares
 void arena_fechar(void);         // sai da tela: para o polling ao vivo
 void arena_passo(void);          // todo quadro (app.c): checa lembretes + troca de perfil
 void arena_encerrar(void);       // saida do app
+void arena_recarregar(void);     // LegaSync aplicou a copia da conta: rele as prefs do disco
 
-// Placares / agenda (diaOffset: 0 = hoje/ao vivo, 1 = amanha, 2 = +2d).
+// Placares / agenda (diaOffset: 0 = hoje/ao vivo, 1 = amanha, 2 = +2d). Uma
+// lista so: Ao vivo / Minha Arena voltam a pedir o dia 0 ao sair da Agenda.
 void arena_pedir_dia(int diaOffset);
+int  arena_dia(void);
 void arena_pedir_liga(int ligaIdx);
 int  arena_jogos(ArJogo *out, int max);
 int  arena_carregando(void);
@@ -56,7 +59,7 @@ int  arena_n_ligas_favoritas(void);
 
 int  arena_lembretes(ArLembrete *out, int max);
 int  arena_lembrete_ativo(const char *chave, int *autoSintonia);
-int  arena_lembrete_alternar(const ArJogo *j);
+int  arena_lembrete_alternar(const ArJogo *j);   // 1 ligou, 0 desligou, -1 lista cheia
 int  arena_lembrete_remover(const char *chave);
 
 // Quando um lembrete com auto-sintonia dispara, app.c consome uma vez para

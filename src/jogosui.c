@@ -56,7 +56,11 @@
 #include <string.h>
 #include <time.h>
 
-#define TOPO        120.0f
+// Os filtros do painel de addons. Na aba Add-ons da Legacy Arena eles descem
+// para baixo do cabecalho da Arena (duas linhas na tela estreita) e da linha de
+// andamento dos addons (arena_ui.inc).
+static float arTopoExtra(void);
+#define TOPO        (120.0f + arTopoExtra())
 #define CHIP_H       56.0f
 #define DEST_H_TV   420.0f
 #define CARD_W      408.0f   // 272 do mockup de 1280
@@ -1500,8 +1504,18 @@ static int toqueRolar_(const PonteiroRolagem *e) {
       else if (e->eixoY && y >= P.topoLista) alvoRolagem = 10;
       return alvoRolagem != 0;
     }
-    if (arModal != AR_MOD_NADA) { if (e->eixoY) alvoRolagem = 21; return alvoRolagem != 0; }
-    if (arAba != AR_ABA_ADDONS) { if (e->eixoY) alvoRolagem = 20; return alvoRolagem != 0; }
+    // Legacy Arena: 20 pagina, 21 folha, 22 abas, 23 ligas da Classificacao, 24 ligas da folha Seguir times.
+    if (arModal != AR_MOD_NADA) {
+      if (e->eixoY) alvoRolagem = 21;
+      else if (arModal == AR_MOD_TIMES && arNaFaixa(AR_FX_TIMES, x, y)) alvoRolagem = 24;
+      return alvoRolagem != 0;
+    }
+    if (!e->eixoY && arNaFaixa(AR_FX_ABAS, x, y)) { alvoRolagem = 22; return 1; }
+    if (arAba != AR_ABA_ADDONS) {
+      if (e->eixoY) alvoRolagem = 20;
+      else if (arAba == AR_ABA_CLASSIF && arNaFaixa(AR_FX_LIGAS, x, y)) alvoRolagem = 23;
+      return alvoRolagem != 0;
+    }
     if (e->eixoY) alvoRolagem = 1;
     else if (y >= TOPO - 14.0f && y <= TOPO + chipH() + 14.0f) alvoRolagem = 2;
     else for (int s = 0; s < SEC_N; s++) {
@@ -1518,8 +1532,14 @@ static int toqueRolar_(const PonteiroRolagem *e) {
     else if (alvoRolagem >= 3 && alvoRolagem < 3 + SEC_N) { livreX[alvoRolagem - 3] = 1; rolarX[alvoRolagem - 3] -= d; }
     else if (alvoRolagem == 10) { livreLista = 1; rolarLista -= d; }
     else if (alvoRolagem == 11) { livreLF = 1; rolarLF -= d; }
-    else if (alvoRolagem == 20) { arRolarY -= d; if (arRolarY < 0.0f) arRolarY = 0.0f; }
-    else if (alvoRolagem == 21) { arRolarModal -= d; if (arRolarModal < 0.0f) arRolarModal = 0.0f; }
+    // O limite de baixo/direita sai no desenho (arRolagem / arPilulas).
+    else if (alvoRolagem == 20) { arLivreY = 1; arRolarY -= d; if (arRolarY < 0.0f) arRolarY = 0.0f; }
+    else if (alvoRolagem == 21) { arLivreModal = 1; arRolarModal -= d; if (arRolarModal < 0.0f) arRolarModal = 0.0f; }
+    else if (alvoRolagem >= 22 && alvoRolagem <= 24) {
+      int q = alvoRolagem - 22;
+      arLivreX[q] = 1; arRolarX[q] -= d;
+      if (arRolarX[q] < 0.0f) arRolarX[q] = 0.0f;
+    }
   }
   if (e->fase == PONT_ROL_FIM || e->fase == PONT_ROL_CANCELAR) alvoRolagem = 0;
   return 1;

@@ -3219,6 +3219,7 @@
   { "Lista com capa maior", "List with larger cover" },
   { "Lista completa", "Full list" },
   { "Lista de canais M3U por URL, salva neste perfil.", "M3U channel playlist URL, saved in this profile." },
+  { "Lista de lembretes cheia.", "Reminder list is full." },
   { "Lista de prêmios configurada pelo usuário", "Awards list configured by the user" },
   { "Lista do Nuvio", "Nuvio list" },
   { "Lista mantida à mão. Não é ranking: não existe medição pública de popularidade de addons Stremio.", "A hand-kept list. Not a ranking: there is no public measure of Stremio add-on popularity." },

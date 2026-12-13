@@ -7931,8 +7931,13 @@ void app_atualizar(float dt, Uint32 agora) {
   // sempre) e o controle (cast.h, castui.h).
   cast_passo();
   arena_passo();
+  // Lembrete da Legacy Arena com auto-sintonia: o pedido e lido SEMPRE (ele
+  // expira em 90 s) e so sintoniza com nada tocando: nem video (aberto ou
+  // mantido quente), nem LegacyMusic, nem celular no controle, nem transmissao.
   { ArCanal ac; CatItem it;
-    if (!player_aberto() && arena_pediu_auto_canal(&ac) && guia_item_do_canal(ac.id, ac.nome, ac.base, &it))
+    if (arena_pediu_auto_canal(&ac) && !player_aberto() && !player_retido() && !lmus_tem() &&
+        !cast_tv_sessao(NULL, 0) && !cast_remoto_ativo() &&
+        guia_item_do_canal(ac.id, ac.nome, ac.base, &it))
       tocarCanal(&it); }
   castPasso();
   castui_atualizar(dt, agora);   // abre o video resolvido e pula os trechos do SponsorBlock

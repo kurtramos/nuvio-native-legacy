@@ -3219,6 +3219,7 @@
   T("Lista com capa maior", "Liste avec une jaquette plus grande"),
   T("Lista completa", "Liste complète"),
   T("Lista de canais M3U por URL, salva neste perfil.", "URL de la liste de chaînes M3U, enregistrée dans ce profil."),
+  T("Lista de lembretes cheia.", "La liste des rappels est pleine."),
   T("Lista de prêmios configurada pelo usuário", "Liste de prix configurée par l'utilisateur"),
   T("Lista do Nuvio", "Liste Nuvio"),
   T("Lista mantida à mão. Não é ranking: não existe medição pública de popularidade de addons Stremio.", "Liste tenue à la main. Ce n'est pas un classement: il n'existe aucune mesure publique de popularité des addons Stremio."),

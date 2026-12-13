@@ -3220,6 +3220,7 @@
   T("Lista com capa maior", "Daha büyük kapaklı liste"),
   T("Lista completa", "Tam liste"),
   T("Lista de canais M3U por URL, salva neste perfil.", "Bu profile kaydedilen M3U kanal listesi URL’si."),
+  T("Lista de lembretes cheia.", "Hatırlatıcı listesi dolu."),
   T("Lista de prêmios configurada pelo usuário", "Kullanıcının yapılandırdığı ödül listesi"),
   T("Lista do Nuvio", "Nuvio listesi"),
   T("Lista mantida à mão. Não é ranking: não existe medição pública de popularidade de addons Stremio.", "Elle tutulan bir liste. Sıralama değil: Stremio eklentilerinin popülerliği için herkese açık bir ölçü yok."),

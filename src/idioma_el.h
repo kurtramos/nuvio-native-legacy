@@ -3220,6 +3220,7 @@
   T("Lista com capa maior", "Λίστα με μεγαλύτερο εξώφυλλο"),
   T("Lista completa", "Πλήρης λίστα"),
   T("Lista de canais M3U por URL, salva neste perfil.", "URL λίστας καναλιών M3U, αποθηκευμένο σε αυτό το προφίλ."),
+  T("Lista de lembretes cheia.", "Η λίστα υπενθυμίσεων είναι πλήρης."),
   T("Lista de prêmios configurada pelo usuário", "Λίστα βραβείων ορισμένη από τον χρήστη"),
   T("Lista do Nuvio", "Λίστα Nuvio"),
   T("Lista mantida à mão. Não é ranking: não existe medição pública de popularidade de addons Stremio.", "Μια λίστα φτιαγμένη στο χέρι. Όχι κατάταξη: δεν υπάρχει δημόσιο μέτρο δημοφιλίας για πρόσθετα Stremio."),

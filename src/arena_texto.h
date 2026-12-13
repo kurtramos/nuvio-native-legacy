@@ -96,8 +96,11 @@ typedef struct {
   char   casa[80], fora[80];
   time_t inicio;
   int    autoSintonia;     // 1 = sintonizar canal/link ao comecar
-  int    disparado;        // 1 = ja avisou nesta sessao
+  int    disparado;        // 1 = ja avisou (gravado: reiniciar o app nao avisa de novo)
 } ArLembrete;
+
+// Um lembrete vale ate 3 h depois do inicio; depois sai da lista.
+#define AR_LEMBRETE_VALIDADE_S (3 * 3600)
 
 // Leitura dos JSONs da ESPN (site.web.api.espn.com).
 int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max);
@@ -112,14 +115,16 @@ int ar_detectar_gol(const ArJogo *ant, int nAnt, ArJogo *novo, int nNovo, unsign
 // Casa um jogo com a lista de canais da IPTV (nome do canal + programa atual
 // do EPG, se houver). Devolve o indice do melhor canal, ou -1 se nenhum casou.
 // `porEpg` (opcional) recebe 1 quando casou pelo titulo do jogo no canal/EPG,
-// 0 quando casou pela emissora.
+// 0 quando casou pela emissora. A emissora so casa com o nome INTEIRO do canal
+// (sem prefixo de pais nem selo de qualidade): "FOX" casa "US: FOX HD", nunca
+// "Fox News"; "NBC" nunca casa "CNBC"; "ESPN" nunca casa "ESPN 2".
 int ar_casar_iptv(const ArJogo *j, const char *const *canaisNome,
                   const char *const *canaisEpg, int nCanais, int *porEpg);
 
 // Mascara placar no modo sem spoiler (esconder != 0 -> "•").
 void ar_mascarar_placar(int esconder, const char *placar, char *dst, size_t n);
 
-// Formata a posicao de tabela em ingles/curto ("1st", "2nd", "3rd", "8th") ou "".
+// Formata a posicao de tabela sem idioma ("#8") ou "".
 void ar_ord_pos(int pos, char *dst, size_t n);
 
 // Serializacao dos arquivos de perfil (texto separado por TAB, uma linha por item).
@@ -129,5 +134,7 @@ char *ar_ligas_fav_texto(const unsigned char *fav, int nLigas);
 int   ar_ligas_fav_ler(const char *txt, unsigned char *fav, int nLigas);
 char *ar_lembretes_texto(const ArLembrete *v, int n);
 int   ar_lembretes_ler(const char *txt, ArLembrete *out, int max);
+// Tira os lembretes com inicio ha mais de AR_LEMBRETE_VALIDADE_S. Devolve o novo n.
+int   ar_lembretes_podar(ArLembrete *v, int n, time_t agora);
 
 #endif

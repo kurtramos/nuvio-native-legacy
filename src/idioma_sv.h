@@ -3220,6 +3220,7 @@
   T("Lista com capa maior", "Lista med större omslag"),
   T("Lista completa", "Hela listan"),
   T("Lista de canais M3U por URL, salva neste perfil.", "URL till M3U-kanallistan, sparad i den här profilen."),
+  T("Lista de lembretes cheia.", "Påminnelselistan är full."),
   T("Lista de prêmios configurada pelo usuário", "Prislista konfigurerad av användaren"),
   T("Lista do Nuvio", "Nuvio-lista"),
   T("Lista mantida à mão. Não é ranking: não existe medição pública de popularidade de addons Stremio.", "En handskriven lista. Ingen rankning: det finns ingen offentlig mätning av hur populära Stremio-add-ons är."),

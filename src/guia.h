@@ -185,5 +185,8 @@ int  guia_buscar_canais(const char *alvoNorm, int *indices, int max);
 void guia_preparar_busca(void);
 int  guia_canal_campos(int i, const char **id, const char **nome, const char **logo,
                        const char **cat, const char **base);
+// O programa no ar do canal de INDICE `i` (a mesma ordem de guia_canal_campos),
+// sem a busca por id de guia_programa_agora. Legacy Arena: casar jogos com canais.
+int  guia_programa_agora_i(int i, time_t t, EpgProg *p);
 
 #endif

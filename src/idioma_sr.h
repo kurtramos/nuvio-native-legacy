@@ -3220,6 +3220,7 @@
   T("Lista com capa maior", "Lista s većim omotom"),
   T("Lista completa", "Cela lista"),
   T("Lista de canais M3U por URL, salva neste perfil.", "URL M3U liste kanala, sačuvan u ovom profilu."),
+  T("Lista de lembretes cheia.", "Lista podsetnika je puna."),
   T("Lista de prêmios configurada pelo usuário", "Lista nagrada koju je podesio korisnik"),
   T("Lista do Nuvio", "Nuvio lista"),
   T("Lista mantida à mão. Não é ranking: não existe medição pública de popularidade de addons Stremio.", "Ručno vođena lista. Nije rang-lista: ne postoji javna mera popularnosti Stremio dodataka."),

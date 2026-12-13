@@ -3220,6 +3220,7 @@
   T("Lista com capa maior", "Sąrašas su didesniu viršeliu"),
   T("Lista completa", "Visas sąrašas"),
   T("Lista de canais M3U por URL, salva neste perfil.", "Šiame profilyje išsaugotas M3U kanalų sąrašo URL."),
+  T("Lista de lembretes cheia.", "Priminimų sąrašas pilnas."),
   T("Lista de prêmios configurada pelo usuário", "Naudotojo sukonfigūruotas apdovanojimų sąrašas"),
   T("Lista do Nuvio", "Nuvio sąrašas"),
   T("Lista mantida à mão. Não é ranking: não existe medição pública de popularidade de addons Stremio.", "Rankiniu būdu tvarkomas sąrašas. Tai ne reitingas: viešo Stremio papildinių populiarumo matavimo nėra."),

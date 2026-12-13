@@ -73,11 +73,23 @@ static void testar_gol_e_placar(void) {
   ar_mascarar_placar(1, "2", buf, sizeof buf);
   assert(!strcmp(buf, "\xe2\x80\xa2"));
 
-  ar_ord_pos(1, buf, sizeof buf); assert(!strcmp(buf, "1st"));
-  ar_ord_pos(2, buf, sizeof buf); assert(!strcmp(buf, "2nd"));
-  ar_ord_pos(3, buf, sizeof buf); assert(!strcmp(buf, "3rd"));
-  ar_ord_pos(8, buf, sizeof buf); assert(!strcmp(buf, "8th"));
-  ar_ord_pos(11, buf, sizeof buf); assert(!strcmp(buf, "11th"));
+  // Sem sufixo de idioma.
+  ar_ord_pos(1, buf, sizeof buf); assert(!strcmp(buf, "#1"));
+  ar_ord_pos(8, buf, sizeof buf); assert(!strcmp(buf, "#8"));
+  ar_ord_pos(0, buf, sizeof buf); assert(!strcmp(buf, ""));
+
+  // O destaque dourado continua entre duas leituras sem gol (ate 4,5 s).
+  {
+    ArJogo a2[1], n2[1];
+    a2[0] = novo[0];
+    n2[0] = novo[0];
+    n2[0].placarMudouEm = 0; n2[0].mudouLado = 0;
+    assert(ar_detectar_gol(a2, 1, n2, 1, 52000u) == 0);
+    assert(n2[0].placarMudouEm == 50000u && n2[0].mudouLado == 2);
+    n2[0].placarMudouEm = 0; n2[0].mudouLado = 0;
+    assert(ar_detectar_gol(a2, 1, n2, 1, 56000u) == 0);
+    assert(n2[0].placarMudouEm == 0);
+  }
 }
 
 static void testar_standings_teams_summary(void) {
@@ -134,6 +146,44 @@ static void testar_iptv_match(void) {
   // Com ambos os times no EPG: EPG vence a emissora (indice 2)
   assert(ar_casar_iptv(&j, nomes, epg2, 3, &porEpg) == 2);
   assert(porEpg == 1);
+
+  // Quase-iguais NUNCA casam pela emissora: so o nome inteiro do canal.
+  {
+    ArJogo nfl;
+    const char *canais[] = { "US: Fox News HD", "US: CNBC", "MSNBC", "ESPN 2", "ESPN Deportes", "UK: TNT Sports 1" };
+    memset(&nfl, 0, sizeof nfl);
+    snprintf(nfl.casa, sizeof nfl.casa, "Dallas Cowboys");
+    snprintf(nfl.fora, sizeof nfl.fora, "New York Giants");
+    snprintf(nfl.liga, sizeof nfl.liga, "NFL");
+    snprintf(nfl.emissoras, sizeof nfl.emissoras, "FOX|NBC|ESPN|TNT|ESPN+");
+    assert(ar_casar_iptv(&nfl, canais, NULL, 6, &porEpg) == -1);
+  }
+  // ...e o canal certo casa mesmo com prefixo de pais e selo de qualidade.
+  {
+    ArJogo nfl;
+    const char *canais[] = { "US: Fox News HD", "US: FOX FHD", "ESPN" };
+    memset(&nfl, 0, sizeof nfl);
+    snprintf(nfl.casa, sizeof nfl.casa, "Dallas Cowboys");
+    snprintf(nfl.fora, sizeof nfl.fora, "New York Giants");
+    snprintf(nfl.emissoras, sizeof nfl.emissoras, "FOX");
+    assert(ar_casar_iptv(&nfl, canais, NULL, 3, &porEpg) == 1);
+    assert(porEpg == 0);
+    // "ESPN+" e streaming: nao vira o canal ESPN.
+    snprintf(nfl.emissoras, sizeof nfl.emissoras, "ESPN+");
+    assert(ar_casar_iptv(&nfl, canais, NULL, 3, &porEpg) == -1);
+    // Pais no fim, depois do selo, tambem sai.
+    {
+      const char *c3[] = { "Sky Sports Main Event", "Sky Sports Football UK HD" };
+      snprintf(nfl.emissoras, sizeof nfl.emissoras, "Sky Sports Football");
+      assert(ar_casar_iptv(&nfl, c3, NULL, 2, &porEpg) == 1);
+    }
+    // "ESPN2" casa "ESPN 2" (espacos nao contam), nunca "ESPN".
+    {
+      const char *c2[] = { "ESPN", "US: ESPN 2 HD" };
+      snprintf(nfl.emissoras, sizeof nfl.emissoras, "ESPN2");
+      assert(ar_casar_iptv(&nfl, c2, NULL, 2, &porEpg) == 1);
+    }
+  }
 }
 
 static void testar_prefs(void) {
@@ -160,6 +210,13 @@ static void testar_prefs(void) {
   assert(fav2[0] == 1 && fav2[ar_liga_por_slug("basketball", "nba")] == 1);
   free(txt);
 
+  // Todas desligadas: o arquivo nao fica vazio (a marca diz "ja escolheu").
+  memset(fav, 0, sizeof fav);
+  txt = ar_ligas_fav_texto(fav, ar_ligas_n());
+  assert(txt != NULL && txt[0] != 0);
+  assert(ar_ligas_fav_ler(txt, fav2, ar_ligas_n()) == 0);
+  free(txt);
+
   memset(l, 0, sizeof l);
   snprintf(l[0].chave, sizeof l[0].chave, "704123");
   snprintf(l[0].titulo, sizeof l[0].titulo, "Lakers vs Celtics");
@@ -172,7 +229,48 @@ static void testar_prefs(void) {
   assert(txt != NULL);
   assert(ar_lembretes_ler(txt, l2, 4) == 1);
   assert(!strcmp(l2[0].chave, "704123") && l2[0].autoSintonia == 1 && l2[0].inicio == 1797200000LL);
+  assert(l2[0].disparado == 0);
   free(txt);
+
+  // "Ja avisou" e gravado: reiniciar o app nao avisa de novo.
+  l[0].disparado = 1;
+  txt = ar_lembretes_texto(l, 1);
+  assert(txt != NULL);
+  assert(ar_lembretes_ler(txt, l2, 4) == 1 && l2[0].disparado == 1);
+  free(txt);
+
+  // Arquivo de uma versao anterior (7 campos): le, sem "ja avisou".
+  assert(ar_lembretes_ler("1\tA vs B\tNBA\tA\tB\t1797200000\t1\n", l2, 4) == 1);
+  assert(l2[0].autoSintonia == 1 && l2[0].disparado == 0);
+
+  // Linha no tamanho maximo (todos os campos cheios) ainda le inteira.
+  {
+    ArLembrete g;
+    memset(&g, 0, sizeof g);
+    memset(g.chave, 'k', sizeof g.chave - 1);
+    memset(g.titulo, 't', sizeof g.titulo - 1);
+    memset(g.liga, 'l', sizeof g.liga - 1);
+    memset(g.casa, 'c', sizeof g.casa - 1);
+    memset(g.fora, 'f', sizeof g.fora - 1);
+    g.inicio = 1797200000LL; g.autoSintonia = 1; g.disparado = 1;
+    txt = ar_lembretes_texto(&g, 1);
+    assert(txt != NULL);
+    assert(ar_lembretes_ler(txt, l2, 4) == 1);
+    assert(l2[0].inicio == 1797200000LL && l2[0].autoSintonia == 1 && l2[0].disparado == 1);
+    assert(strlen(l2[0].fora) == sizeof g.fora - 1);
+    free(txt);
+  }
+
+  // Poda: some so o que comecou ha mais de 3 h.
+  {
+    ArLembrete v[3];
+    memset(v, 0, sizeof v);
+    snprintf(v[0].chave, sizeof v[0].chave, "velho");  v[0].inicio = 1000;
+    snprintf(v[1].chave, sizeof v[1].chave, "agora");  v[1].inicio = 1000 + 3 * 3600;
+    snprintf(v[2].chave, sizeof v[2].chave, "futuro"); v[2].inicio = 1000 + 9 * 3600;
+    assert(ar_lembretes_podar(v, 3, 1000 + 3 * 3600 + 10) == 2);
+    assert(!strcmp(v[0].chave, "agora") && !strcmp(v[1].chave, "futuro"));
+  }
 }
 
 int main(void) {

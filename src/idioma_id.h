@@ -3220,6 +3220,7 @@
   T("Lista com capa maior", "Daftar dengan sampul lebih besar"),
   T("Lista completa", "Daftar lengkap"),
   T("Lista de canais M3U por URL, salva neste perfil.", "URL daftar saluran M3U, disimpan di profil ini."),
+  T("Lista de lembretes cheia.", "Daftar pengingat penuh."),
   T("Lista de prêmios configurada pelo usuário", "Daftar penghargaan yang dikonfigurasi pengguna"),
   T("Lista do Nuvio", "Daftar Nuvio"),
   T("Lista mantida à mão. Não é ranking: não existe medição pública de popularidade de addons Stremio.", "Daftar yang disusun manual. Bukan peringkat: tidak ada ukuran publik untuk popularitas addon Stremio."),
