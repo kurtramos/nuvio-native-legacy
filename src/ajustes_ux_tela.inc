@@ -190,6 +190,12 @@ static const Item TELA[] = {
     MAIS(),
     ROT("Se o canal não abre"),
       OPC(AJ_LIVETV_FORMATO), OPC(AJ_LIVETV_MODO), OPC(AJ_LIVETV_PROXY),
+    // Nuvio Legacy+ step 5: Legacy Arena (arena.h). Em "Mais opcoes" porque as 40
+    // artes de bloco basico ja tem dono (AJ_ARTE_SEC); a sub-aba Legacy Arena do
+    // hub Legacy+ mostra as mesmas linhas sem nada escondido.
+    ROT("Legacy Arena"),
+      OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
+      OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES),
 
   // ---- TELAS ---------------------------------------------------------------------
   SEC("Tela inicial", "Estilo, fileiras, barra lateral e Continuar assistindo", "aj_layout-dashboard"),
@@ -356,7 +362,10 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
 #else
     ROT("Avanço e retrocesso"), OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),   // sem LegacyTube fora do Android
 #endif
-    ROT("Legacy Arena"), OPC(AJ_ARENA_BREVE),
+    // Step 5: as linhas de verdade da Legacy Arena (AJ_ARENA_BREVE fica no enum, fora da lista).
+    ROT("Legacy Arena"),
+      OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
+      OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES),
     ROT("Aparência"),
       OPC(AJ_ABERTURA_ANIM), OPC(AJ_DESCANSO_PAUSA), OPC(AJ_FONTE_TEXTO), OPC(AJ_SOURCE_BADGE_POSITION),
 #ifdef NV_ANDROID

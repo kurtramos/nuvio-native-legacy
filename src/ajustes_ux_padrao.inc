@@ -451,3 +451,9 @@
   1, // castPerguntarLocal: Off (V_LIGA 1: a paired phone casts without asking)
   0, // -castPares: action row (the paired devices sheet)
   0, // -castNome: action row (the name lives in transmissao-id.txt)
+
+  1, // arenaEsconderPlacarLocal: Off (V_LIGA 1: show scores by default)
+  0, // arenaLembreteSintoniaLocal: On (V_LIGA 0: auto-tune matched channel at kickoff)
+  0, // -arenaTimes: action row (followed teams sheet)
+  0, // -arenaLigas: action row (favourite leagues sheet)
+  0, // -arenaLembretes: action row (game reminders sheet)

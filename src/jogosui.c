@@ -40,6 +40,7 @@
 #include "ajustes.h"
 #include "anim.h"
 #include "botoes.h"
+#include "castui.h"
 #include "gfx.h"
 #include "idioma.h"
 #include "idiomacod.h"
@@ -55,7 +56,11 @@
 #include <string.h>
 #include <time.h>
 
-#define TOPO        120.0f
+// Os filtros do painel de addons. Na aba Add-ons da Legacy Arena eles descem
+// para baixo do cabecalho da Arena (duas linhas na tela estreita) e da linha de
+// andamento dos addons (arena_ui.inc).
+static float arTopoExtra(void);
+#define TOPO        (120.0f + arTopoExtra())
 #define CHIP_H       56.0f
 #define DEST_H_TV   420.0f
 #define CARD_W      408.0f   // 272 do mockup de 1280
@@ -138,6 +143,7 @@ static Uint32 painelEm;
 // Toque: o dedo rolou, e o foco nao puxa a rolagem ate a proxima tecla.
 static int    livreY, livreX[SEC_N], livreFiltros, livreLista, livreLF;
 
+static void arResetar(void);
 void jogosui_abrir(void) {
   modo = MODO_PAINEL; sair = pediuRelogio = 0;
   pedido = pedidoEntrada = pedidoLink = -1;
@@ -156,7 +162,10 @@ void jogosui_abrir(void) {
   painelT = 0.0f; fechando = 0; painelEm = 0;
   livreY = livreFiltros = livreLista = livreLF = 0;
   jogos_abrir();
+  arResetar();
+  arena_abrir();
 }
+void jogosui_fechar(void) { arena_fechar(); }
 int jogosui_quer_sair(void) { return sair; }
 int jogosui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
 int jogosui_pediu_abrir(void) { int v = pedido; pedido = -1; return v; }
@@ -1472,6 +1481,16 @@ static void desenharJogo(void) {
   gfx_opacidade_grupo = og;
 }
 
+// --- Legacy Arena (step 5) -----------------------------------------------------
+#include "arena_ui.inc"
+
+int jogosui_pediu_canal(ArCanal *out) {
+  if (!arTemPedidoCanal) return 0;
+  arTemPedidoCanal = 0;
+  if (out) *out = arPedidoCanal;
+  return 1;
+}
+
 // --- toque: o dedo rola fileiras, pagina e lista ---------------------------------
 static int alvoRolagem;   // 0 nada, 1 pagina, 2 filtros, 3 + secao, 10 lista, 11 filtros dos links
 static int toqueRolar_(const PonteiroRolagem *e) {
@@ -1483,6 +1502,18 @@ static int toqueRolar_(const PonteiroRolagem *e) {
       if (fechando) return 0;
       if (!e->eixoY && nLfs > 1 && y >= P.yLF - 14.0f && y <= P.yLF + chipH() + 14.0f) alvoRolagem = 11;
       else if (e->eixoY && y >= P.topoLista) alvoRolagem = 10;
+      return alvoRolagem != 0;
+    }
+    // Legacy Arena: 20 pagina, 21 folha, 22 abas, 23 ligas da Classificacao, 24 ligas da folha Seguir times.
+    if (arModal != AR_MOD_NADA) {
+      if (e->eixoY) alvoRolagem = 21;
+      else if (arModal == AR_MOD_TIMES && arNaFaixa(AR_FX_TIMES, x, y)) alvoRolagem = 24;
+      return alvoRolagem != 0;
+    }
+    if (!e->eixoY && arNaFaixa(AR_FX_ABAS, x, y)) { alvoRolagem = 22; return 1; }
+    if (arAba != AR_ABA_ADDONS) {
+      if (e->eixoY) alvoRolagem = 20;
+      else if (arAba == AR_ABA_CLASSIF && arNaFaixa(AR_FX_LIGAS, x, y)) alvoRolagem = 23;
       return alvoRolagem != 0;
     }
     if (e->eixoY) alvoRolagem = 1;
@@ -1501,6 +1532,14 @@ static int toqueRolar_(const PonteiroRolagem *e) {
     else if (alvoRolagem >= 3 && alvoRolagem < 3 + SEC_N) { livreX[alvoRolagem - 3] = 1; rolarX[alvoRolagem - 3] -= d; }
     else if (alvoRolagem == 10) { livreLista = 1; rolarLista -= d; }
     else if (alvoRolagem == 11) { livreLF = 1; rolarLF -= d; }
+    // O limite de baixo/direita sai no desenho (arRolagem / arPilulas).
+    else if (alvoRolagem == 20) { arLivreY = 1; arRolarY -= d; if (arRolarY < 0.0f) arRolarY = 0.0f; }
+    else if (alvoRolagem == 21) { arLivreModal = 1; arRolarModal -= d; if (arRolarModal < 0.0f) arRolarModal = 0.0f; }
+    else if (alvoRolagem >= 22 && alvoRolagem <= 24) {
+      int q = alvoRolagem - 22;
+      arLivreX[q] = 1; arRolarX[q] -= d;
+      if (arRolarX[q] < 0.0f) arRolarX[q] = 0.0f;
+    }
   }
   if (e->fase == PONT_ROL_FIM || e->fase == PONT_ROL_CANCELAR) alvoRolagem = 0;
   return 1;
@@ -1508,47 +1547,38 @@ static int toqueRolar_(const PonteiroRolagem *e) {
 static int toqueRolar(const PonteiroRolagem *e) { int r; TXT_INI(); r = toqueRolar_(e); TXT_FIM(); return r; }
 
 static void desenhar_(Uint32 agora) {
-  int lidos = 0, total = 0, pronto = jogos_andamento(&lidos, &total);
   float og = gfx_opacidade_grupo;
   agoraQ = agora;
   ajustes_ui_fundo();
   ponteiro_rolagem(toqueRolar);
-  // A folha de tela inteira (deitada) cobre o cabecalho: ele nao e desenhado.
-  if (!(modo == MODO_JOGO && !painelLayout().lado && painelLayout().p.y <= NV_CHROME_TOP + NV_CHROME_H))
-  // Cabecalho: titulo, frase e o andamento, cada um no seu lugar: o
-  // andamento acaba antes do relogio, a frase cabe no que sobra ou sai.
-  { float x = xConteudo(), lim = xRelogio(), yc = NV_CHROME_TOP + NV_CHROME_H * 0.5f;
-    char st[96];
-    TxtLinha tit = txt_linha(TXT_AJ_TIT28, i18n("Jogos"), TX), ts;
-    if (!pronto) snprintf(st, sizeof st, i18n("Lendo os addons… %d de %d"), lidos, total);
-    else if (total) snprintf(st, sizeof st, i18n("%d jogos em %d addons"), nLista, total);
-    else st[0] = 0;
-    txt_desenhar(tit, x, yc - tit.h * 0.5f);
-    x += tit.w + 18.0f;
-    ts = txt_linha_corta(TXT_AJ_ESTADO, st, TX, lim - x);
-    if (st[0] && lim - x > 60.0f) { txt_desenhar_alpha(ts, lim - ts.w, yc - ts.h * 0.5f, 0.55f); lim -= ts.w + 28.0f; }
-    if (lim - x > 160.0f) {
-      TxtLinha s = txt_linha_corta(TXT_AJ_ESTADO, i18n("Os jogos dos seus addons de esporte, juntos por partida."), TX, lim - x);
-      txt_desenhar_alpha(s, x, yc - s.h * 0.5f, 0.62f);
-    } }
   if (modo == MODO_JOGO) {
     float e = reduz() ? (painelT > 0.5f ? 1.0f : 0.0f) : anim_saida(painelT);
-    // O hub fica atras, apagado (e um pouco menor): a "folha por cima". Com
-    // efeitos minimos ele sai quando o painel termina de entrar.
     if (!(gfx_efeitos_minimos() && e >= 0.999f)) {
       int tr = !poucoEfeito() && !gfx_transformado();
       gfx_opacidade_grupo = og * (1.0f - (gfx_efeitos_minimos() ? 1.0f : 0.78f) * e);
       if (tr) gfx_transformar(NV_TELA_W * 0.5f, NV_TELA_H * 0.5f, 1.0f - 0.03f * e, 0.0f, 0.0f);
-      desenharPainel(0);
+      if (arAba == AR_ABA_ADDONS) { arDesenharCabecalho(agora); desenharPainel(0); }
+      else arDesenharTela(agora);
       if (tr) gfx_sem_transformar();
       gfx_opacidade_grupo = og;
     }
     desenharJogo();
-  } else desenharPainel(1);
+  } else if (arAba == AR_ABA_ADDONS) {
+    arDesenharCabecalho(agora);
+    desenharPainel(1);
+  } else {
+    arDesenharTela(agora);
+  }
   gfx_opacidade_grupo = og;
 }
 
 // Publicas: a camada da escala de texto, como a Home (escala.h).
-void jogosui_evento(const SDL_Event *e) { TXT_INI(); evento_(e); TXT_FIM(); }
-void jogosui_atualizar(float dt, Uint32 agora) { TXT_INI(); atualizar_(dt, agora); TXT_FIM(); }
+void jogosui_evento(const SDL_Event *e) {
+  TXT_INI();
+  pediuRelogio = 0;
+  if (e->type == SDL_KEYDOWN && modo != MODO_JOGO && arTecla(e->key.keysym.sym)) { TXT_FIM(); return; }
+  evento_(e);
+  TXT_FIM();
+}
+void jogosui_atualizar(float dt, Uint32 agora) { TXT_INI(); atualizar_(dt, agora); arAtualizarDados(agora); TXT_FIM(); }
 void jogosui_desenhar(Uint32 agora) { TXT_INI(); desenhar_(agora); TXT_FIM(); }

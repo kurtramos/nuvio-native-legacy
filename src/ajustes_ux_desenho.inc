@@ -1365,7 +1365,8 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
     // "NOVO" no acento (e estado) ate a pessoa abrir o registro uma vez.
     // As linhas do player do LegacyTube (step 3) tambem: sao novas no Legacy+.
     if ((op == AJ_VER_REGISTRO && !registro_ja_aberto()) || (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) ||
-        (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME)) {
+        (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) ||
+        (op >= AJ_ARENA_ESCONDER_PLACAR && op <= AJ_ARENA_LEMBRETES)) {
       int r8, g8, b8;
       float w = ajCaps(TXT_G16B, "Novo", 1.9f, -1, 0, 0);
       ajAcento8(&r8, &g8, &b8);
