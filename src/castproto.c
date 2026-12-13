@@ -98,8 +98,8 @@ int cp_auth_ler(const char *h, char id[CP_ID_N], long long *contador, long long 
   if (!soHex(a, 32) || !soHex(d, 64)) return 0;
   *contador = strtoll(b, &f, 10); if (*f || *contador <= 0) return 0;
   *hora = strtoll(c, &f, 10); if (*f || *hora <= 0) return 0;
-  snprintf(id, CP_ID_N, "%s", a);
-  snprintf(hex, 65, "%s", d);
+  memcpy(id, a, 33);
+  memcpy(hex, d, 65);
   return 1;
 }
 int cp_conferir(const unsigned char segredo[32], const char *metodo, const char *caminho,
