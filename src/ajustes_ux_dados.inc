@@ -215,6 +215,15 @@ static const char *uxSinonimos(int op) {
     case AJ_LEGASYNC_DRIVE: return "conta google drive login entrar legasync copia pasta";
     case AJ_YT_CONTA: return "conta youtube google legacytube legacymusic playlists inscricoes curtidos login entrar";
     case AJ_LT_PAIS: return "pais regiao country region legacytube youtube em alta trending prateleiras busca feed";
+    case AJ_LT_SB_CATS: return "sponsorblock patrocinio pular trechos autopromocao inscricao abertura encerramento previa musica enrolacao destaque sponsor skip segments categories legacytube youtube";
+    case AJ_LT_SB_PERGUNTAR: return "perguntar pular sponsorblock confirmar desfazer ask before skipping undo legacytube";
+    case AJ_LT_DEARROW_TIT: return "dearrow titulos melhores isca clickbait comunidade better titles legacytube youtube";
+    case AJ_LT_DEARROW_CAPA: return "dearrow capas miniaturas melhores thumbnails clickbait better thumbnails legacytube youtube";
+    case AJ_LT_SEM_SHORTS: return "shorts esconder ocultar curtos feed hide shorts legacytube youtube";
+    case AJ_LT_SEM_VISTOS: return "vistos assistidos esconder ocultar feed hide watched legacytube youtube";
+    case AJ_LT_PALAVRAS: return "palavras escondidas filtro bloquear titulo hidden words filter legacytube youtube";
+    case AJ_LT_CANAIS: return "canais bloqueados nao mostrar canal bloquear blocked channels legacytube youtube";
+    case AJ_LT_ABAS: return "abas ordem mover esconder musica jogos noticias esportes shorts tabs order legacytube youtube";
     case AJ_LM_PAIS: return "pais regiao country region legacymusic youtube music musica em alta trending radio busca feed";
     case AJ_PROPORCAO_PADRAO: return "proporcao padrao aspecto aspect ratio zoom original recortar esticar preencher cinema tarja barras pretas formato tela tamanho imagem player";
     case AJ_HDR_UI: return "brilho interface hdr dolby vision dv branco esbranquicado leitoso vidro cor player legenda";
@@ -501,6 +510,7 @@ int ajustes_buscar(const char *consulta, AjusteBuscaResultado *resultados, int c
       uxIndiceAcrescentar(indice, sizeof indice, i18n(ajudaOpcao(op)));
       if (OPCOES[op].tipo == OP_ESCOLHA) {
         int n = op == AJ_AUD_LINGUA || op == AJ_AUD_LINGUA2 || op == AJ_LEG_LINGUA || op == AJ_LEG_LINGUA2 ? ling_opcao_n() : nValores(op);
+        if (op == AJ_LT_SB_CATS) n = 0;   // mascara: as categorias ja estao nos sinonimos
         for (j = 0; j < n; j++) {
           char texto[160];
           uxValorTexto(op, j, texto, sizeof texto);

@@ -8,6 +8,13 @@
 #include "dados.h"
 #include "js.h"
 #include "ltbib.h"
+#include "ltfiltro.h"
+#include "escala.h"
+#include "gfx.h"
+#include "layout.h"
+#include "plrui.h"
+#include "ponteiro.h"
+#include "text.h"
 #include "ondever.h"
 #include "perfis.h"
 #include "player.h"
@@ -19,8 +26,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#ifdef NV_ANDROID
 #include <SDL2/SDL.h>
+#ifdef NV_ANDROID
 #include <jni.h>
 #endif
 
@@ -54,7 +61,12 @@ static struct {
   unsigned pulados;
   LtItem it;
   double retomar, ultPos, ultDur;
-} atual;
+  // A PILULA DO SPONSORBLOCK (legacytube_player_ok): o trecho oferecido
+  // ("Pular patrocinio"), o ultimo pulado sozinho ("Desfazer", ate
+  // desfazerAte) e o Destaque oferecido no comeco. -1 = nenhum.
+  int oferta, desfazer, destaque, destaqueFeito;
+  Uint32 desfazerAte;
+} atual = { .oferta = -1, .desfazer = -1, .destaque = -1 };
 
 int legacytube_disponivel(void) {
 #ifdef NV_ANDROID
@@ -188,7 +200,10 @@ static void conferirPais(void) {
              p[0] ? p : "auto");
       fflush(stdout);
       if (m == LT_MUSICA) esvaziar(LT_SLOT_KMUSICA);
-      else for (int k = 0; k < LT_KIOSKS; k++) esvaziar(LT_SLOT_K0 + k);
+      else {
+        for (int k = 0; k < LT_KIOSKS; k++) esvaziar(LT_SLOT_K0 + k);
+        for (int k = 0; k < LT_TOPICOS; k++) esvaziar(LT_SLOT_T0 + k);
+      }
     }
     snprintf(paisVisto[m], sizeof paisVisto[m], "%s", p);
   }
@@ -228,6 +243,63 @@ void legacytube_kiosk_musica(void) {
   pedir(LT_SLOT_KMUSICA, acao, ids[LT_K_MUSICA]);
 }
 
+void legacytube_topico(int t) {
+  static const char *const ids[LT_TOPICOS] = LT_TOPICO_IDS;
+  char acao[24];
+  legacytube_acao_pais("topico", LT_VIDEOS, acao, sizeof acao);
+  if (t >= 0 && t < LT_TOPICOS) pedir(LT_SLOT_T0 + t, acao, ids[t]);
+}
+
+// --- sugestoes da busca -------------------------------------------------------
+#define LT_SUG_MAX 8
+static struct {
+  int ger;                     // o ultimo pedido; resposta de outro e jogada fora
+  char q[120];                 // o texto das sugestoes guardadas
+  char v[LT_SUG_MAX][96];
+  int n;
+} sug;
+typedef struct { int ger, modo; char q[120]; } PedSug;
+static void *fioSugestoes(void *a) {
+  PedSug *p = a;
+  char *json = chamarKotlin(p->modo == LT_MUSICA ? "sugestoesMusica" : "sugestoes", p->q), lista[1200] = "";
+  if (json) js_texto_linhas(json, NULL, "lista", lista, sizeof lista);
+  pthread_mutex_lock(&trava);
+  if (p->ger == sug.ger) {
+    char *s = lista;
+    snprintf(sug.q, sizeof sug.q, "%s", p->q);
+    sug.n = 0;
+    while (s && *s && sug.n < LT_SUG_MAX) {
+      char *nl = strchr(s, '\n');
+      if (nl) *nl = 0;
+      if (*s) snprintf(sug.v[sug.n++], sizeof sug.v[0], "%s", s);
+      s = nl ? nl + 1 : NULL;
+    }
+  }
+  pthread_mutex_unlock(&trava);
+  free(json); free(p);
+  return NULL;
+}
+void legacytube_sugestoes_pedir(int modo, const char *q) {
+  PedSug *p;
+  pthread_t t;
+  if (!q || !q[0] || !legacytube_disponivel() || !(p = calloc(1, sizeof *p))) return;
+  pthread_mutex_lock(&trava);
+  p->ger = ++sug.ger;
+  pthread_mutex_unlock(&trava);
+  p->modo = modo;
+  snprintf(p->q, sizeof p->q, "%s", q);
+  if (pthread_create(&t, NULL, fioSugestoes, p) != 0) { free(p); return; }
+  pthread_detach(t);
+}
+int legacytube_sugestoes(const char *q, char out[][96], int max) {
+  int n = 0;
+  pthread_mutex_lock(&trava);
+  if (q && !strcmp(q, sug.q))
+    for (; n < sug.n && n < max; n++) snprintf(out[n], 96, "%s", sug.v[n]);
+  pthread_mutex_unlock(&trava);
+  return n;
+}
+
 void legacytube_relacionados(const char *id) {
   if (id && id[0]) pedir(LT_SLOT_RELAC, "relacionados", id);
 }
@@ -263,7 +335,7 @@ int legacytube_itens(LtItem *out, int max) { return legacytube_itens_slot(LT_SLO
 const char *legacytube_erro(void) { return legacytube_erro_slot(LT_SLOT_INICIO); }
 
 // --- tocar ------------------------------------------------------------------
-typedef struct { int modo, doInicio, qualidade, legendas; LtItem it; } Tocar;
+typedef struct { int modo, doInicio, qualidade, legendas, sbMascara; LtItem it; } Tocar;
 
 static void *fioTocar(void *a) {
   Tocar *t = a;
@@ -288,16 +360,19 @@ static void *fioTocar(void *a) {
     textoJson(json, "canalUrl", canalUrl, sizeof canalUrl);
     { const char *d = strstr(json, "\"duracao\":"); if (d) dur = strtol(d + 10, NULL, 10); }
   }
-  // SPONSORBLOCK: so os trechos que valem pular sem perguntar. Musica: o
-  // trecho sem musica (conversa no clipe). 404 = o video nao tem trechos.
+  // SPONSORBLOCK: as categorias escolhidas nos Ajustes (ltfiltro.h; o padrao
+  // e patrocinio, autopromocao, pedido de inscricao, musica fora do tema e o
+  // Destaque). Musica: so patrocinio e o trecho sem musica (conversa no
+  // clipe). Nenhuma ligada: nada e pedido. 404 = o video nao tem trechos.
   if (url[0] && !e[0]) {
-    char q[400], *sb;
-    snprintf(q, sizeof q, "https://sponsor.ajay.app/api/skipSegments?videoID=%s&categories=%s", t->it.id,
-             t->modo == LT_MUSICA ? "%5B%22music_offtopic%22%2C%22sponsor%22%5D"
-                                  : "%5B%22sponsor%22%2C%22selfpromo%22%2C%22interaction%22%5D");
-    sb = rede_baixar(q, 8);
-    nTr = legacytube_ler_trechos(sb, tr, LT_MAX_TRECHOS);
-    free(sb);
+    char q[600], *sb;
+    int m = t->sbMascara;
+    if (t->modo == LT_MUSICA) m &= (1 << LTF_SB_SPONSOR) | (1 << LTF_SB_MUSIC_OFFTOPIC);
+    if (ltf_sb_url(m, t->it.id, q, sizeof q)) {
+      sb = rede_baixar(q, 8);
+      nTr = legacytube_ler_trechos(sb, tr, LT_MAX_TRECHOS);
+      free(sb);
+    }
   }
   printf("[legacytube] resolver %s: %s%s, %d trecho(s) do SponsorBlock\n", t->it.id,
          url[0] && !e[0] ? modo : "falhou: ", url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr);
@@ -341,6 +416,7 @@ void legacytube_tocar_de(int modo, const LtItem *it, int doInicio) {
   t->modo = modo; t->it = *it; t->doInicio = doInicio;
   t->qualidade = legacytube_bib()->qualidade;
   t->legendas = legacytube_bib()->legendas;
+  t->sbMascara = ajustes_lt_sb_mascara();
   if (pthread_create(&f, NULL, fioTocar, t) != 0) {
     free(t);
     pthread_mutex_lock(&trava); pend.resolvendo = 0; pthread_mutex_unlock(&trava);
@@ -417,13 +493,7 @@ static int itemDoVideo(void) {
   return k;
 }
 
-static const char *nomeTrecho(const char *cat) {
-  if (!strcmp(cat, "sponsor")) return i18n("Patrocínio pulado");
-  if (!strcmp(cat, "selfpromo")) return i18n("Autopromoção pulada");
-  if (!strcmp(cat, "interaction")) return i18n("Pedido de inscrição pulado");
-  if (!strcmp(cat, "music_offtopic")) return i18n("Trecho sem música pulado");
-  return i18n("Trecho pulado");
-}
+static const char *nomeTrecho(const char *cat) { return i18n(ltf_sb_pulado(ltf_sb_indice(cat))); }
 
 static void tempoTxt(double s, char *d, size_t n) {
   long t = (long)s;
@@ -460,6 +530,110 @@ int legacytube_barra_trechos(float *ini, float *fim, int max) {
   dur = video_duracao();
   if (dur <= 0) dur = atual.ultDur;
   return legacytube_trechos_fracoes(atual.trechos, atual.nTrechos, dur, ini, fim, max);
+}
+
+int legacytube_barra_trechos_cor(float *ini, float *fim, unsigned *cor, int max) {
+  double dur;
+  int k = 0;
+  if (!atual.nTrechos || !tocandoNosso()) return 0;
+  dur = video_duracao();
+  if (dur <= 0) dur = atual.ultDur;
+  if (dur <= 0) return 0;
+  for (int i = 0; i < atual.nTrechos && k < max; i++) {
+    const LtTrecho *t = &atual.trechos[i];
+    double a = t->ini / dur, b = t->fim / dur;
+    if (t->fim - t->ini < 1.0) b = a + 0.004;   // o Destaque: uma marca estreita
+    if (a < 0.0) a = 0.0;
+    if (b > 1.0) b = 1.0;
+    if (b - a <= 0.0005) continue;
+    ini[k] = (float)a; fim[k] = (float)b; cor[k] = ltf_sb_cor(ltf_sb_indice(t->categoria)); k++;
+  }
+  return k;
+}
+
+// --- a pilula do SponsorBlock no player --------------------------------------
+static int sbAtiva(void) {
+  return atual.url[0] && tocandoNosso() && (atual.oferta >= 0 || atual.desfazer >= 0 || atual.destaque >= 0);
+}
+
+int legacytube_player_ok(void) {
+  if (!sbAtiva()) return 0;
+  if (atual.oferta >= 0 && atual.oferta < atual.nTrechos) {
+    int q = atual.oferta;
+    atual.pulados |= 1u << q;
+    atual.oferta = -1;
+    video_buscar(atual.trechos[q].fim);
+    printf("[legacytube] sponsorblock: %s pulado (perguntou)\n", atual.trechos[q].categoria);
+    fflush(stdout);
+    return 1;
+  }
+  if (atual.desfazer >= 0 && atual.desfazer < atual.nTrechos) {
+    // Volta ao comeco do trecho; ele continua marcado como pulado (nao pula de novo).
+    int q = atual.desfazer;
+    atual.desfazer = -1;
+    video_buscar(atual.trechos[q].ini);
+    printf("[legacytube] sponsorblock: pulo de %s desfeito\n", atual.trechos[q].categoria);
+    fflush(stdout);
+    return 1;
+  }
+  if (atual.destaque >= 0 && atual.destaque < atual.nTrechos) {
+    int q = atual.destaque;
+    atual.destaque = -1; atual.destaqueFeito = 1;
+    video_buscar(atual.trechos[q].ini);
+    return 1;
+  }
+  return 0;
+}
+static void sbToque(int a, int b) { (void)a; (void)b; legacytube_player_ok(); }
+
+void legacytube_player_desenhar(float k, float yAlto, float a, int alvos) {
+  char rot[160], t[24];
+  const char *ic = "pl_skip-forward", *dica = NULL;
+  TxtLinha l, d = { 0 };
+  float h = 64.0f, w, x, y, xa, ya, xb, yb, kt;
+  int sel, tinta;
+  if (a <= 0.004f || !sbAtiva()) return;
+  if (k < 0.0f) k = 0.0f;
+  if (k > 1.0f) k = 1.0f;
+  if (atual.oferta >= 0) {
+    int c = ltf_sb_indice(atual.trechos[atual.oferta].categoria);
+    // "Pular patrocínio", "Pular abertura"... (a categoria em minusculas no rotulo).
+    snprintf(rot, sizeof rot, i18n("Pular: %s"), i18n(ltf_sb_nome(c)));
+  } else if (atual.desfazer >= 0) {
+    const LtTrecho *tr = &atual.trechos[atual.desfazer];
+    tempoTxt(tr->fim - tr->ini, t, sizeof t);
+    snprintf(rot, sizeof rot, "%s \xc2\xb7 %s", nomeTrecho(tr->categoria), t);
+    ic = "pl_rotate-ccw";
+    dica = i18n("Desfazer");
+  } else {
+    snprintf(rot, sizeof rot, "%s", i18n("Ir para o destaque"));
+    ic = "pl_star";
+  }
+  // Com os controles escondidos ela e o foco (cheia no acento, OK e dela);
+  // com eles na tela sobe para a direita, acima da barra, como "Pular abertura".
+  sel = k < 0.5f;
+  tinta = sel ? plrui_tinta() : 243;
+  l = txt_linha(TXT_G21B, rot, tinta, tinta, tinta, 255);
+  if (dica) d = txt_linha(TXT_G21B, dica, tinta, tinta, tinta, 255);
+  w = 22.0f + 26.0f + 12.0f + (float)l.w + (dica ? 18.0f + 24.0f + 8.0f + (float)d.w : 0.0f) + 28.0f;
+  if (w > NV_VTELA_W - 2.0f * NV_PLAYER_OSD_MARGIN) w = NV_VTELA_W - 2.0f * NV_PLAYER_OSD_MARGIN;
+  xa = NV_PLAYER_OSD_MARGIN; ya = NV_VTELA_H - 120.0f;
+  xb = NV_VTELA_W - NV_PLAYER_OSD_MARGIN - w; yb = yAlto;
+  x = xa + (xb - xa) * k; y = ya + (yb - ya) * k;
+  { GfxRect p = { x, y, w, h };
+    if (alvos) ponteiro_alvo(p.x, p.y, p.w, p.h, NULL, sbToque, 0, 0);
+    if (sel) plrui_pilula_foco(p, a);
+    else plrui_disco_osd(p, a);
+    kt = tinta / 255.0f;
+    gfx_icone((GfxRect){ p.x + 22.0f, p.y + (h - 26.0f) * 0.5f, 26.0f, 26.0f }, ic, kt, kt, kt, a);
+    { float lx = p.x + 22.0f + 26.0f + 12.0f, lmax = p.w - (lx - p.x) - 28.0f - (dica ? 50.0f + (float)d.w : 0.0f);
+      if ((float)l.w > lmax) l = txt_linha_corta(TXT_G21B, rot, tinta, tinta, tinta, 255, lmax);
+      txt_desenhar_alpha(l, lx, p.y + (h - (float)l.h) * 0.5f, a);
+      if (dica) {
+        float dx = lx + (float)l.w + 18.0f;
+        gfx_icone((GfxRect){ dx, p.y + (h - 24.0f) * 0.5f, 24.0f, 24.0f }, "pl_check", kt, kt, kt, 0.8f * a);
+        txt_desenhar_alpha(d, dx + 32.0f, p.y + (h - (float)d.h) * 0.5f, a);
+      } } }
 }
 
 int legacytube_terminou(char *id, size_t n) {
@@ -500,6 +674,7 @@ void legacytube_passo(int naTela) {
       memcpy(atual.trechos, pend.trechos, sizeof atual.trechos);
       atual.nTrechos = pend.nTrechos;
       atual.pulados = 0; atual.viuAberto = 0; atual.retomou = 0; atual.velAplicada = 0;
+      atual.oferta = atual.desfazer = atual.destaque = -1; atual.destaqueFeito = 0;
       terminouPend = 0;
       atual.modo = pend.modo;
       atual.it = pend.it;
@@ -564,20 +739,35 @@ void legacytube_passo(int naTela) {
       if (pos > 0) atual.ultPos = pos;
       if (dur > 0) atual.ultDur = dur;
     }
-    // SPONSORBLOCK.
+    // SPONSORBLOCK. "Perguntar antes de pular" desligado (o padrao): pula
+    // sozinho e a pilula diz o que pulou, com "Desfazer" por 6 s. Ligado: a
+    // pilula "Pular: Patrocínio" fica no ar enquanto o trecho passa; passou
+    // sem OK, nao oferece de novo. O Destaque (poi_highlight) e oferecido nos
+    // primeiros 45 s, ate 5 s antes dele.
     if (nosso && atual.nTrechos) {
-      int q = -1;
-      double fim = legacytube_trecho_em(atual.trechos, atual.nTrechos, video_pos(), &atual.pulados, &q);
-      if (fim > 0) {
-        // "Patrocinio pulado · 0:42": quanto tempo a pessoa ganhou.
-        char m[120], t[24];
-        video_buscar(fim);
-        if (q >= 0) {
-          tempoTxt(atual.trechos[q].fim - atual.trechos[q].ini, t, sizeof t);
-          snprintf(m, sizeof m, "%s \xc2\xb7 %s", nomeTrecho(atual.trechos[q].categoria), t);
-        } else snprintf(m, sizeof m, "%s", i18n("Trecho pulado"));
-        ilha_avisar("sponsorblock", ILHA_INFO, "aj_fast-forward", m, 2500u, 0);
+      double pos = video_pos();
+      Uint32 ag = SDL_GetTicks();
+      if (ajustes_lt_sb_perguntar()) {
+        int q = legacytube_trecho_indice(atual.trechos, atual.nTrechos, pos, atual.pulados);
+        if (atual.oferta >= 0 && q != atual.oferta) { atual.pulados |= 1u << atual.oferta; atual.oferta = -1; }
+        if (q >= 0 && atual.oferta < 0) atual.oferta = q;
+      } else {
+        int q = -1;
+        double fim;
+        atual.oferta = -1;
+        fim = legacytube_trecho_em(atual.trechos, atual.nTrechos, pos, &atual.pulados, &q);
+        if (fim > 0) {
+          video_buscar(fim);
+          atual.desfazer = q; atual.desfazerAte = ag + 6000u;
+          printf("[legacytube] sponsorblock: %s pulado\n", q >= 0 ? atual.trechos[q].categoria : "?");
+          fflush(stdout);
+        }
       }
+      if (atual.desfazer >= 0 && (Sint32)(ag - atual.desfazerAte) >= 0) atual.desfazer = -1;
+      atual.destaque = -1;
+      if (!atual.destaqueFeito && pos < 45.0)
+        for (int i = 0; i < atual.nTrechos; i++)
+          if (atual.trechos[i].fim - atual.trechos[i].ini < 1.0 && pos < atual.trechos[i].ini - 5.0) { atual.destaque = i; break; }
     }
   }
 }

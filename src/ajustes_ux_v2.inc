@@ -1223,19 +1223,21 @@ static void aj2HubIr(int item, int b) {
   for (int j = item + 1; j < AJ_N_TELA && TELA[j].tipo == IT_OPC; j++)
     if (focavel(j)) { focar(j); focoIndice = 0; return; }
 }
+// ROTH (ajustes.c): rotulo de bloco dentro de uma sub-aba, nao uma aba.
+static int ajRotBloco(int i) { return TELA[i].tipo == IT_ROT && TELA[i].sub && !TELA[i].sub[0]; }
 static void aj2AbasHub(float x0, float x1, float yc, int alvos) {
   int s = AJS_LEGACY, atual = -1, i;
   float x = x0;
   if (x1 - x0 < 160.0f) return;
   if (!focoIndice && secAtual == s)
-    for (i = focoItem; i > secIni[s]; i--) if (TELA[i].tipo == IT_ROT) { atual = i; break; }
+    for (i = focoItem; i > secIni[s]; i--) if (TELA[i].tipo == IT_ROT && !ajRotBloco(i)) { atual = i; break; }
   for (i = secIni[s]; i < secFim(s); i++) {
     int item = i == secIni[s] ? -1 : i, on;
     const char *rot;
     TxtLinha l;
     float w;
     GfxRect r;
-    if (item >= 0 && (TELA[i].tipo != IT_ROT || !visivel(i))) continue;
+    if (item >= 0 && (TELA[i].tipo != IT_ROT || !visivel(i) || ajRotBloco(i))) continue;
     rot = item < 0 ? "Visão geral" : TELA[i].titulo;
     on = item == atual;
     l = on ? txt_linha(TXT_V2_24, rot, 7, 16, 26, 255) : ajTxt(TXT_V2_24, rot);

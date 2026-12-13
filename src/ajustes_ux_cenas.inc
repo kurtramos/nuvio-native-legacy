@@ -1203,6 +1203,9 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_ADDONS: case AJ_PLUGINS: case AJ_ADDONS_PRINCIPAL: case AJ_BUSCA_CINEMETA: case AJ_BUSCA_NUVIO: case AJ_BUSCA_ORIGEM: ajcCenaAddons(op); return;
     case AJ_IDIOMA: case AJ_TMDB_IDIOMA: ajcCenaIdioma(op); return;
     case AJ_LT_PAIS: case AJ_LM_PAIS: ajcCenaIcone(op, sec); return;   // o globo, nao a legenda
+    case AJ_LT_SB_CATS: case AJ_LT_SB_PERGUNTAR: case AJ_LT_DEARROW_TIT: case AJ_LT_DEARROW_CAPA:
+    case AJ_LT_SEM_SHORTS: case AJ_LT_SEM_VISTOS: case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: case AJ_LT_ABAS:
+      ajcCenaIcone(op, sec); return;   // LegacyTube: o icone da linha
     case AJ_DEBRID_RD: case AJ_DEBRID_TB: case AJ_DEBRID_PM: case AJ_DEBRID_AD: case AJ_DEBRID_AD_TESTAR:
     case AJ_DEBRID_RD_TESTAR: case AJ_DEBRID_TB_TESTAR: case AJ_DEBRID_PM_TESTAR: case AJ_TB_PLANO:
       ajcCenaServico(op, "aj_zap"); return;

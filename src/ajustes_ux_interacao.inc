@@ -123,6 +123,7 @@ static void uxAbrirEditor(int op) {
   // Audio from another source: its sheet with every option of it.
   if (op == AJ_EXT_AUDIO) { eaAbrir(); return; }
   if (op == AJ_CAPITULOS) { capFolhaAbrir(); return; }   // check sheet, not a value list
+  if (op == AJ_LT_SB_CATS) { ltfAbrir(op); return; }    // LegacyTube: a folha das categorias do SponsorBlock
   uxCancelar();
   if(op==AJ_GUIA_CATEGORIAS) {
     guia_preparar_busca();int n=guia_categorias(NULL,0);

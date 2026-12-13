@@ -238,6 +238,15 @@ static const char *ajVisualIcone(int op) {
     case AJ_DESCANSO_FONTE: return "aj_film";
     case AJ_DESCANSO_PAUSA: return "aj_pause";
     case AJ_LT_PAIS: case AJ_LM_PAIS: return "aj_globe";
+    case AJ_LT_SB_CATS: return "aj_skip-forward";
+    case AJ_LT_SB_PERGUNTAR: return "aj_shield-check";
+    case AJ_LT_DEARROW_TIT: return "aj_type";
+    case AJ_LT_DEARROW_CAPA: return "aj_image";
+    case AJ_LT_SEM_SHORTS: return "aj_smartphone";
+    case AJ_LT_SEM_VISTOS: return "aj_eye-off";
+    case AJ_LT_PALAVRAS: return "aj_text-align-justify";
+    case AJ_LT_CANAIS: return "aj_ban";
+    case AJ_LT_ABAS: return "aj_layout-list";
     case AJ_PROPORCAO_PADRAO: return "aj_maximize-2";
     case AJ_DTS_AC3: return "aj_audio-lines";
     case AJ_BRILHO_PLAYER: case AJ_HDR_UI: return "aj_sun-dim";

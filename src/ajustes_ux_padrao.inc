@@ -419,4 +419,13 @@
   0, // -liveTvContasIr: action row (Legacy+ hub)
   0, // -arenaBreve: read-only row (Legacy+ hub)
   0, // -transmissaoBreve: read-only row (Legacy+ hub)
+  0, // ltSbCategoriasLocal: the default SponsorBlock categories (mask stored as a difference, ltfiltro.h)
+  1, // ltSbPerguntarLocal: Off (V_LIGA 1: skip by itself, with Undo)
+  0, // ltDearrowTitulosLocal: On
+  0, // ltDearrowCapasLocal: On
+  0, // ltSemShortsLocal: On (Shorts stay out of the feed, as before)
+  1, // ltSemVistosLocal: Off
+  0, // -ltPalavras: action row (list in the profile's LegacyTube library)
+  0, // -ltCanais: action row (list in the profile's LegacyTube library)
+  0, // -ltAbas: action row (tab order in the profile's LegacyTube library)
 

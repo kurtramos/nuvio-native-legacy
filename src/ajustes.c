@@ -7,6 +7,9 @@
 #include "legadrive.h"
 #include "nuvem.h"
 #include "ytconta.h"
+#include "ltbib.h"
+#include "ltfiltro.h"
+#include "ondever.h"
 #include "ajustes.h"
 #include "dts/doador_tpk.h"
 #include "doador_plat.h"   // NV_DOADOR: the "Audio from another version" sheet
@@ -845,6 +848,18 @@ typedef enum {
   // Leituras "Em breve": Legacy Arena e Transmissao. Nada vai ao disco
   // (chaves com '-'). Append-only.
   AJ_NUVIO_CODIGO, AJ_LIVETV_ADDONS, AJ_LIVETV_CONTAS_IR, AJ_ARENA_BREVE, AJ_TRANSMISSAO_BREVE,
+  // LEGACYTUBE: PULAR E LIMPAR, FEED E ABAS (passo 3, ltfiltro.h). Por perfil,
+  // viajam com os ajustes do LegaSync (ajustes-tv-pN):
+  //  - AJ_LT_SB_CATS: as categorias do SponsorBlock, uma mascara gravada como
+  //    DIFERENCA do padrao (0 = o de sempre; ltf_sb_mascara). OK abre a folha.
+  //  - Perguntar antes de pular (V_LIGA, Desligado por padrao), Titulos e Capas
+  //    melhores do DeArrow (Ligados), Esconder Shorts (Ligado) e Esconder
+  //    videos vistos (Desligado).
+  //  - Palavras escondidas, Canais bloqueados e Abas: acoes; as listas moram
+  //    na biblioteca do perfil (ltbib.h), que o LegaSync ja leva.
+  // Android. Append-only.
+  AJ_LT_SB_CATS, AJ_LT_SB_PERGUNTAR, AJ_LT_DEARROW_TIT, AJ_LT_DEARROW_CAPA,
+  AJ_LT_SEM_SHORTS, AJ_LT_SEM_VISTOS, AJ_LT_PALAVRAS, AJ_LT_CANAIS, AJ_LT_ABAS,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -1019,6 +1034,10 @@ static const char *V_ABERTURA[] = { "Padrão", "Só esmaece", "Direto" };
 static const char *V_ABERTURA_ANIM[] = { "Automática", "Eco", "Zoom", "Pop", "Desligada" };
 // Passo do avanco (AJ_SEEK_PASSO): o indice e o gravado; os segundos estao em
 // seekpasso_seg (seekpasso.h), na mesma ordem.
+// Pulos do SponsorBlock (AJ_LT_SB_CATS): o valor e uma mascara (nValores da a
+// faixa toda; textoValor da o resumo). Estes dois so existem para quem le a
+// tabela sem saber disso.
+static const char *V_LT_SB[] = { "Padrão", "Personalizado" };
 static const char *V_SEEK_PASSO[] = { "Automático", "1 s", "5 s", "10 s", "15 s", "30 s", "1 min", "5 min", "30 min" };
 // #202: "Instantâneo" e 15/30 s, como o "Stream Selection Timeout" do
 // oficial (0 = instantaneo; Unlimited = todos). O indice e o gravado em
@@ -2125,6 +2144,15 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Contas de TV ao vivo"),
   LER("Legacy Arena"),
   LER("Transmissão"),
+  ESC("Pulos do SponsorBlock", V_LT_SB, 2),                   // local: ltSbCategoriasLocal (mascara; n real em nValores)
+  ESC("Perguntar antes de pular", V_LIGA, 2),                 // local: ltSbPerguntarLocal
+  ESC("Títulos melhores (DeArrow)", V_LIGA, 2),               // local: ltDearrowTitulosLocal
+  ESC("Capas melhores (DeArrow)", V_LIGA, 2),                 // local: ltDearrowCapasLocal
+  ESC("Esconder Shorts", V_LIGA, 2),                          // local: ltSemShortsLocal
+  ESC("Esconder vídeos vistos", V_LIGA, 2),                   // local: ltSemVistosLocal
+  ACAO("Palavras escondidas"),
+  ACAO("Canais bloqueados"),
+  ACAO("Abas (segure OK para mover)"),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2517,6 +2545,15 @@ static const char *CHAVE[] = {
   "-liveTvContasIr",
   "-arenaBreve",
   "-transmissaoBreve",
+  "ltSbCategoriasLocal",
+  "ltSbPerguntarLocal",
+  "ltDearrowTitulosLocal",
+  "ltDearrowCapasLocal",
+  "ltSemShortsLocal",
+  "ltSemVistosLocal",
+  "-ltPalavras",
+  "-ltCanais",
+  "-ltAbas",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -2579,6 +2616,9 @@ typedef struct {
 #define ROT(t)        { IT_ROT, -1, t, NULL, NULL }
 // Rotulo com a nota a direita no lugar da contagem ("para quem faz o app").
 #define ROTS(t, s)    { IT_ROT, -1, t, s, NULL }
+// Rotulo de BLOCO dentro de uma sub-aba do hub Legacy+: aparece na lista como
+// os outros, mas nao vira aba no cabecalho (aj2AbasHub). O `sub` vazio e a marca.
+#define ROTH(t)       { IT_ROT, -1, t, "", NULL }
 #define OPC(o)        { IT_OPC, o, NULL, NULL, NULL }
 #define MAIS()        { IT_MAIS, -1, "Mais opções", NULL, "aj_sliders-horizontal" }
 
@@ -3732,6 +3772,7 @@ static int ajOpcaoDisponivel(int op) {
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 0;
   if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 0;
   if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return 0;   // LegacyTube/LegacyMusic: so no Android
+  if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return 0;
 #endif
 #ifndef NV_TOUCH_UI
   if (op == AJ_INTERFACE_MODO) return 0;
@@ -3942,6 +3983,12 @@ int ajustes_abertura_animacao(void) {
 int ajustes_abertura_animacao_ligada(void) { return valor[AJ_ABERTURA_ANIM] != 4; }
 int ajustes_seek_passo(void) { int v = valor[AJ_SEEK_PASSO]; return v < 0 || v > 8 ? 0 : v; }
 int ajustes_seek_acelerar(void) { return valor[AJ_SEEK_ACELERAR] != 1; }
+int ajustes_lt_sb_mascara(void) { return ltf_sb_mascara(valor[AJ_LT_SB_CATS]); }
+int ajustes_lt_sb_perguntar(void) { return valor[AJ_LT_SB_PERGUNTAR] == 0; }
+int ajustes_lt_dearrow_titulos(void) { return valor[AJ_LT_DEARROW_TIT] != 1; }
+int ajustes_lt_dearrow_capas(void) { return valor[AJ_LT_DEARROW_CAPA] != 1; }
+int ajustes_lt_sem_shorts(void) { return valor[AJ_LT_SEM_SHORTS] != 1; }
+int ajustes_lt_sem_vistos(void) { return valor[AJ_LT_SEM_VISTOS] == 0; }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
 int ajustes_abertura_detalhada(void) { return valor[AJ_TELA_ABERTURA] == 1; }
@@ -7613,6 +7660,7 @@ static int foraDestaPlataforma(int op) {
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL || op == AJ_TUNNELING || op == AJ_QUADROS_TAXA) return 1;
   if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 1;
   if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return 1;
+  if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return 1;
 #endif
 #ifndef NV_TB_QUEIMA
   // TorBox burn-in plays TorBox's HLS on the native players only (tbburn.h).
@@ -8234,6 +8282,18 @@ static const char *textoLeitura(int op) {
     snprintf(buf, sizeof buf, i18n("há %d h"), (int)(seg / 3600u));
     return buf;
   }
+  // LEGACYTUBE: as listas do perfil (ltbib.h).
+  if (op == AJ_LT_PALAVRAS || op == AJ_LT_CANAIS) {
+    const LtBib *b = legacytube_bib();
+    int n = op == AJ_LT_PALAVRAS ? b->nPalavras : b->nBloq;
+    if (!n) return op == AJ_LT_PALAVRAS ? i18n("Nenhuma") : i18n("Nenhum");
+    snprintf(buf, sizeof buf, "%d", n);
+    return buf;
+  }
+  if (op == AJ_LT_ABAS) {
+    snprintf(buf, sizeof buf, i18n("%d de %d"), ltf_abas_n_visiveis(legacytube_bib()->abas), LTF_ABAS_N);
+    return buf;
+  }
   // AS LINHAS SO DO HUB LEGACY+.
   if (op == AJ_NUVIO_CODIGO) {
     const char *u = nuvem_base_link(), *h = u ? strstr(u, "://") : NULL;
@@ -8751,6 +8811,15 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LIVETV_CONTAS_IR: return "Vai para as contas de TV ao vivo (listas M3U, Xtream e Stalker) em Ajustes › TV ao vivo.";
     case AJ_ARENA_BREVE: return "Mais opções da Legacy Arena chegam em breve.";
     case AJ_TRANSMISSAO_BREVE: return "Em breve: enviar do celular para a TV.";
+    case AJ_LT_SB_CATS: return "Que trechos do SponsorBlock o LegacyTube pula: patrocínio, autopromoção, lembretes de inscrição, abertura, encerramento, prévia, música fora do tema e enrolação. Destaque oferece ir direto ao melhor momento. Cada trecho aparece na barra com a cor dele. OK abre a lista.";
+    case AJ_LT_SB_PERGUNTAR: return "Desligado: o trecho é pulado sozinho e um aviso diz o que pulou, com OK para desfazer. Ligado: aparece \"Pular\" enquanto o trecho passa e só pula com OK.";
+    case AJ_LT_DEARROW_TIT: return "Títulos escritos pela comunidade do DeArrow, sem caixa alta nem isca de clique. Sem título da comunidade, fica o original. Só o código do vídeo sai da TV.";
+    case AJ_LT_DEARROW_CAPA: return "Capas da comunidade do DeArrow: um quadro do próprio vídeo no lugar da miniatura de isca. Sem capa da comunidade, fica a original.";
+    case AJ_LT_SEM_SHORTS: return "Tira os Shorts do Início, das inscrições e da busca. A aba Shorts continua mostrando os Shorts.";
+    case AJ_LT_SEM_VISTOS: return "Tira do Início, das inscrições e da busca os vídeos que você já viu até o fim neste perfil.";
+    case AJ_LT_PALAVRAS: return "Vídeos com estas palavras no título somem do Início, das inscrições e da busca. Maiúsculas não importam. Vale para este perfil e vai junto pelo LegaSync.";
+    case AJ_LT_CANAIS: return "Canais que não aparecem no Início, nas inscrições nem na busca. Acrescente pelo menu de um vídeo (segure OK) em \"Não mostrar este canal\". OK num canal daqui volta a mostrá-lo.";
+    case AJ_LT_ABAS: return "Quais abas aparecem no topo do LegacyTube e em que ordem. OK mostra ou esconde; segure OK para pegar a aba e mova com as setas. No celular, use as setas de cada linha. O Início fica sempre.";
     case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
@@ -10837,9 +10906,11 @@ static int ehInterruptor(int op) {
   return op >= 0 && OPCOES[op].tipo == OP_ESCOLHA && OPCOES[op].valores == V_LIGA;
 }
 
+static void ltfAbrir(int op);
 #include "ajustes_ux_dados.inc"
 #include "ajustes_ux_interacao.inc"
 #include "ajustes_ux_perfil.inc"
+#include "ajustes_ux_ltfeed.inc"   // LegacyTube: folhas de pular e limpar, feed e abas
 
 static const char *uxCaminho(int op);
 static const char *uxBloco(int op);
@@ -10888,6 +10959,7 @@ static void eventoTela(const SDL_Event *e) {
   if (e->type == SDL_KEYDOWN && (eaHoldArmado || eaHoldComer) &&
       (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER)) return;   // the held OK's repeats
   if (e->type == SDL_KEYDOWN) eaHoldArmado = eaHoldComer = 0;   // any other key cancels
+  if (ltfEventoBruto(e)) return;   // folha das abas do LegacyTube: segurar OK pega a aba
   // A MODAL DE DIGITACAO VEM ANTES DE TUDO, como em biblioteca.c e recenviar.c:
   // enquanto ela esta em pe, nenhuma tecla pertence a lista de opcoes atras.
   // Sem esta linha, o D-pad moveria o foco da lista por baixo da modal.
@@ -10933,6 +11005,7 @@ static void eventoTela(const SDL_Event *e) {
   if (gcFolha) { gcFolhaEvento(k); return; }
   if (hcAberta) { hcEvento(k); return; }
   if (capFolha) { capFolhaEvento(k); return; }
+  if (ltfFolha) { ltfEvento(k); return; }
   if (frAberta) { frEvento(k); return; }
   // A folha de fileiras e modal, como a do vinculo acima.
   if (filAberta) { eventoFileiras(k); return; }
@@ -10959,6 +11032,7 @@ static void eventoTela(const SDL_Event *e) {
       else snprintf(kc, sizeof kc, "%s", i18n(uxCaminho(focoOp)));
       teclado_contexto(kc); }
     if (focoOp == AJ_NT_ORDEM) { frAberta = 7; frFoco = frCol = 0; frMontar(); return; }
+    if (focoOp == AJ_LT_PALAVRAS || focoOp == AJ_LT_CANAIS || focoOp == AJ_LT_ABAS) { ltfAbrir(focoOp); return; }
     if(focoOp==AJ_IPTV_ORDEM) {
       frAberta=8;faRetornarFolha=0;faIptvSessao=nv_perfil_sessao_ler();faFoco=faCol=0;faMontar();return;
     }
@@ -11252,6 +11326,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   guiaAtualizar(dt);
   if (uxAviso[0] && SDL_TICKS_PASSED(agora, uxAvisoAte)) uxAviso[0] = 0;
   eaHoldPasso(agora);
+  ltfPasso(agora);
   montarTela();
   valor[AJ_PERFIL_PESQ] = recomenda_pesquisavel() ? 0 : 1;   // V_LIGA: 0 = Ligado
   valor[AJ_FONTE_REGEX_MODELO] = fonteregra_modelo_atual();   // espelho do padrao (#202)
@@ -11272,6 +11347,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   // COM A MODAL DE PESSOAS ABERTA O TECLADO E DELA: ler aqui consumiria o
   // resultado antes de ela ver (e o apelido digitado se perderia em silencio).
   if (!pessoas_aberto()) hcTecladoLer();
+  if (!pessoas_aberto()) ltfTecladoLer();
   { int r = pessoas_aberto() ? TECLADO_NADA : teclado_resultado();
     if (r == TECLADO_PRONTO && stCampo) {
       size_t cap;char *rascunho=ajIptvRascunho(stCampo,&cap);
@@ -11443,6 +11519,7 @@ static void aplicarIdioma(int op) {
 // unicas dinamicas: a lista vem de linguas.c e nao da tabela OPCOES, que e
 // const e foi escrita antes de linguas.c existir.
 static int nValores(int op) {
+  if (op == AJ_LT_SB_CATS) return LTF_SB_TODAS + 1;   // a mascara inteira (ltfiltro.h)
   if (ajFonte(op)) {
     int n = ajFonteBase(op) + legfontes_n();
 #ifdef NV_ANDROID
@@ -11477,6 +11554,14 @@ static const char *textoValor(int op) {
   if (op == AJ_FONTE_AUTO && ajustes_fonte_prioridade() == 3) return i18n("Primeira da lista");
   if(op==AJ_GUIA_CATEGORIAS)return i18n("Abrir");
   if (op == AJ_CAPITULOS) return capTiposTexto(valor[op]);
+  if (op == AJ_LT_SB_CATS) return ltfSbResumo();
+  // Pais Automatico: diz qual pais o app achou ("Automático · PH").
+  if ((op == AJ_LT_PAIS || op == AJ_LM_PAIS) && valor[op] == 0) {
+    static char pa[64];
+    char cc[8] = "";
+    ondever_pais(cc, sizeof cc);
+    if (strlen(cc) == 2) { snprintf(pa, sizeof pa, "%s \xc2\xb7 %s", i18n("Automático"), cc); return pa; }
+  }
   // Fora de 1080p/720p a linha mostra o valor EFETIVO, nao o gravado.
   if (op == AJ_AMPLIAR_UI && valor[op] != 2 && !ampliarUiVale()) return "Pela TV";
   if(ajIptvGerenciador(op))return i18n("Abrir");
@@ -12076,6 +12161,7 @@ static AjPreview familiaPreviaOpcao(int op) {
 
 #include "ajustes_ux_desenho.inc"
 #include "ajustes_ux_perfil_desenho.inc"
+#include "ajustes_ux_ltfeed_desenho.inc"
 
 #ifdef AJUSTES_TESTE
 void teclado_teste_texto(const char *t);
@@ -12129,6 +12215,7 @@ static void ajDesenharTudo(Uint32 agora) {
   else if (frAberta == 3) desenhaFolhaOrdem();
   else if (frAberta) desenhaFolhaPermitidos();
   if (capFolha) desenhaFolhaCapitulos();
+  if (ltfFolha) desenhaFolhaLtFeed();
   if (hcAberta) desenhaFolhaHeroCat();
 
   // Por cima de tudo: enquanto um vinculo esta em andamento, ele e a pergunta
@@ -12172,7 +12259,7 @@ int ajustes_relogio_cabe(void) {
 
 int ajustes_relogio_navegavel(void) {
   DisEstado da = discord_estado();
-  return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !uxEditor &&
+  return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !ltfFolha && !uxEditor &&
          !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha && !gcFolha &&
          da != DIS_PEDINDO && da != DIS_AGUARDANDO && da != DIS_ERRO;
 }

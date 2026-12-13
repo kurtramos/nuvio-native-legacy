@@ -30,6 +30,14 @@ static const Item TELA[] = {
       OPC(AJ_PLR_FORMATO), OPC(AJ_PLR_FORMATO_POS), OPC(AJ_PLR_CODEC), OPC(AJ_SAIDA_PLAYER), OPC(AJ_PROPORCAO_PADRAO), OPC(AJ_BRILHO_PLAYER), OPC(AJ_HDR_UI),
     ROT("Avanço e retrocesso"),
       OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),   // Nuvio Legacy+: passo das setas no player (seekpasso.h)
+#ifdef NV_ANDROID
+    // Nuvio Legacy+, passo 3 (ltfiltro.h): o SponsorBlock e o DeArrow do
+    // LegacyTube, e os filtros e as abas do feed. Tambem no hub Legacy+.
+    ROT("LegacyTube: pular e limpar"),
+      OPC(AJ_LT_SB_CATS), OPC(AJ_LT_SB_PERGUNTAR), OPC(AJ_LT_DEARROW_TIT), OPC(AJ_LT_DEARROW_CAPA),
+    ROT("LegacyTube: feed e abas"),
+      OPC(AJ_LT_SEM_SHORTS), OPC(AJ_LT_SEM_VISTOS), OPC(AJ_LT_PALAVRAS), OPC(AJ_LT_CANAIS), OPC(AJ_LT_ABAS),
+#endif
     ROT("Miniatura ao avançar"),
       OPC(AJ_SEEKR_LIGADO),
 #ifndef NV_MINIATURAS
@@ -317,7 +325,14 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
       OPC(AJ_LIVETV_FONTES), OPC(AJ_LIVETV_ADDONS), OPC(AJ_LIVETV_CONTAS_IR), OPC(AJ_LIVETV_DIAG),
 #ifdef NV_ANDROID
     // O passo do avanco mora na aba LegacyTube (vale para todo video do player).
-    ROT("LegacyTube"), OPC(AJ_LT_PAIS), OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),
+    // Depois dele, os blocos do passo 3 (ROTH: rotulos na lista, nao abas):
+    // pular e limpar, feed e abas (com o pais no fim, como no mockup).
+    ROT("LegacyTube"), OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),
+    ROTH("Pular e limpar"),
+      OPC(AJ_LT_SB_CATS), OPC(AJ_LT_SB_PERGUNTAR), OPC(AJ_LT_DEARROW_TIT), OPC(AJ_LT_DEARROW_CAPA),
+    ROTH("Feed e abas"),
+      OPC(AJ_LT_SEM_SHORTS), OPC(AJ_LT_SEM_VISTOS), OPC(AJ_LT_PALAVRAS), OPC(AJ_LT_CANAIS), OPC(AJ_LT_ABAS),
+      OPC(AJ_LT_PAIS),
     ROT("LegacyMusic"), OPC(AJ_LM_PAIS),
 #else
     ROT("Avanço e retrocesso"), OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),   // sem LegacyTube fora do Android

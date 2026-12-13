@@ -836,6 +836,7 @@ static const char *ajSelo(int op) {
 #endif
   if (op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL) return "Android";
   if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return "Android";
+  if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return "Android";
   if (uxAvancada(op)) return "Avançado";
   if (!uxTemPadrao(op)) return NULL;
   return escopoDe(op) == ESC_TV ? "Esta TV" : "Este perfil";
@@ -1367,6 +1368,18 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
         char up[40];
         idioma_maiusc_em(ajustes_idioma(), up, sizeof up, i18n("Novo"));
         txt_tracking(TXT_G16B, up, r8, g8, b8, rx + 14, tyc - 10, aT, 1.9f);
+      }
+    }
+    // "NOVO" nas linhas do LegacyTube do passo 3 (pular e limpar, feed e abas).
+    if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) {
+      int r8, g8, b8;
+      float w = ajCaps(TXT_G16B, "Novo", 1.9f, -1, 0, 0);
+      ajAcento8(&r8, &g8, &b8);
+      if (rx + 16 + w < tx + maxW) {
+        char up[40];
+        idioma_maiusc_em(ajustes_idioma(), up, sizeof up, i18n("Novo"));
+        txt_tracking(TXT_G16B, up, r8, g8, b8, rx + 14, tyc - 10, aT, 1.9f);
+        rx += 14 + w;
       }
     }
     { const char *selo = ajSelo(op);
