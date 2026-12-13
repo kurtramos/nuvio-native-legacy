@@ -81,6 +81,9 @@ void plrui_barra_capitulos(float x, float y, float w, int foco, const float *tic
 // TRECHOS MARCADOS sobre o trilho (LegacyTube: o patrocinio do SponsorBlock):
 // faixas ambar de ini[i] a fim[i] (fracoes), na altura da barra.
 void plrui_barra_trechos(float x, float y, float w, int foco, const float *ini, const float *fim, int n, float a);
+// O mesmo, com a cor de cada trecho (0xRRGGBB): as categorias do SponsorBlock.
+void plrui_barra_trechos_cor(float x, float y, float w, int foco, const float *ini, const float *fim,
+                             const unsigned *cor, int n, float a);
 void plrui_barra(float x, float y, float w, float frac, float buf, int foco,
                  const float *caps, int nCaps, float a);
 

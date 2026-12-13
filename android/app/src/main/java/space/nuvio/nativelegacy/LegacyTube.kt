@@ -129,7 +129,10 @@ object LegacyTube {
     // URLs de canal, uma por linha), "canal" (arg = URL do canal), "kiosk" (arg =
     // id do kiosk: live, trending_music, trending_gaming,
     // trending_podcasts_episodes, trending_movies_and_shows), "radioMusica"
-    // (arg = id do video: a mistura que continua a partir dele, LegacyMusic).
+    // (arg = id do video: a mistura que continua a partir dele, LegacyMusic),
+    // "topico" (arg = noticias | esportes | shorts: as abas que o NewPipe
+    // 0.27.1 nao tem como kiosk, uma busca com o pais do feed) e
+    // "sugestoes" / "sugestoesMusica" (arg = o texto digitado: {"lista": "a\nb"}).
     fun chamar(ctx: Context, acaoComPais: String, arg: String): String {
         val acao = acaoComPais.substringBefore('@')
         return try {
@@ -159,6 +162,8 @@ object LegacyTube {
             "radioMusica" -> radioMusica(arg)
             "paraVoce" -> paraVoce(arg)
             "letraYoutube" -> letraYoutube(arg)
+            "topico" -> topico(arg)
+            "sugestoes", "sugestoesMusica" -> sugestoes(arg)
             else -> erro("acao desconhecida")
         }
 
@@ -224,7 +229,44 @@ object LegacyTube {
     private fun paisPedido(): String =
         (paisDaChamada.get() ?: NewPipe.getPreferredContentCountry())?.countryCode?.uppercase(Locale.ROOT) ?: "US"
 
-    private fun semShorts(l: List<InfoItem>) = l.filter { it !is StreamInfoItem || !it.url.contains("/shorts/") }
+
+    // SHORTS (passo 3): as prateleiras, o feed e a busca vem com eles marcados
+    // ("short": 1) e o C esconde conforme o ajuste "Esconder Shorts" do perfil
+    // (ligado por padrao, como antes). So o "A seguir" continua sem eles aqui.
+    private fun ehShort(it: StreamInfoItem): Boolean =
+        it.url.contains("/shorts/") || try { it.isShortFormContent } catch (_: Throwable) { false }
+
+    // AS ABAS DE ASSUNTO (passo 3): Noticias e Esportes sao uma busca com o
+    // nome do pais em ingles (que a busca entende em qualquer regiao) e o pais
+    // forcado; Shorts, a busca "#shorts" so com os Shorts (sem nenhum, a lista toda).
+    private fun topico(id: String): String {
+        val pedido = paisPedido()
+        val nome = (try { Locale("", pedido).getDisplayCountry(Locale.ENGLISH) } catch (_: Throwable) { "" }).ifEmpty { pedido }
+        val q = when (id.trim()) {
+            "noticias" -> "news $nome"
+            "esportes" -> "sports highlights $nome"
+            "shorts" -> "#shorts"
+            else -> return erro("topico desconhecido")
+        }
+        val ex = comPais(ServiceList.YouTube.getSearchExtractor(q, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), ""))
+        ex.fetchPage()
+        var l: List<InfoItem> = ex.initialPage.items
+        if (id.trim() == "shorts") {
+            val so = l.filter { it is StreamInfoItem && ehShort(it) }
+            if (so.isNotEmpty()) l = so
+        }
+        return itens(l)
+    }
+
+    // SUGESTOES DA BUSCA (SuggestionExtractor do YouTube), no maximo 8.
+    private fun sugestoes(q: String): String {
+        val t = q.trim()
+        if (t.isEmpty()) return JSONObject().put("lista", "").toString()
+        val ex = ServiceList.YouTube.suggestionExtractor
+        paisDaChamada.get()?.let { ex.forceContentCountry(it) }
+        val l = ex.suggestionList(t).map { it.replace('\n', ' ').trim() }.filter { it.isNotEmpty() }.distinct().take(8)
+        return JSONObject().put("lista", l.joinToString("\n")).toString()
+    }
 
     // PRATELEIRAS DO INICIO: cada kiosk do YouTube e uma fileira. O padrao do
     // NewPipe 0.27.1 e "live" (a pagina Em alta saiu em 2025), entao o antigo
@@ -233,7 +275,7 @@ object LegacyTube {
         if (id !in KIOSKS_PARADA) {
             val ex = comPais(ServiceList.YouTube.kioskList.getExtractorById(id, null))
             ex.fetchPage()
-            return itens(semShorts(ex.initialPage.items))
+            return itens(ex.initialPage.items)
         }
         val pedido = paisPedido()
         val tentativas = LinkedHashSet<String>()
@@ -246,7 +288,7 @@ object LegacyTube {
                 val ex = ServiceList.YouTube.kioskList.getExtractorById(id, null)
                 ex.forceContentCountry(ContentCountry(cc))
                 ex.fetchPage()
-                val l = semShorts(ex.initialPage.items)
+                val l = ex.initialPage.items
                 if (l.any { it is StreamInfoItem }) {
                     if (cc != pedido) Log.i(TAG, "[legacytube] $id: sem parada em $pedido, usando $cc")
                     return itensJson(l).put("pais_usado", cc).put("reserva", if (cc != pedido) 1 else 0).toString()
@@ -276,7 +318,7 @@ object LegacyTube {
             val ex = ServiceList.YouTube.getSearchExtractor(q, listOf(f), "")
             ex.forceContentCountry(ContentCountry(pedido))
             ex.fetchPage()
-            itensJson(semShorts(ex.initialPage.items)).put("pais_usado", pedido).put("reserva", 0).toString()
+            itensJson(ex.initialPage.items).put("pais_usado", pedido).put("reserva", 0).toString()
         } catch (t: Throwable) {
             throw ultimo ?: t
         }
@@ -307,7 +349,7 @@ object LegacyTube {
     private fun relacionados(id: String): String {
         val info = infoDe(id.trim())
         val lista = info.relatedItems.filterIsInstance<StreamInfoItem>()
-            .filter { !it.url.contains("/shorts/") && idDe(it.url) != id.trim() }
+            .filter { !ehShort(it) && idDe(it.url) != id.trim() }
             .take(20)
         return itens(lista)
     }
@@ -368,6 +410,7 @@ object LegacyTube {
                 .put("vivo", if (vivo) 1 else 0)
                 .put("quando", quando(it))
                 .put("views", try { it.viewCount } catch (_: Throwable) { -1L })
+                .put("short", if (ehShort(it)) 1 else 0)
                 .put("capa", melhorImagem(it.thumbnails, 480)))
             if (a.length() >= 40) break
         }
@@ -376,11 +419,11 @@ object LegacyTube {
 
     // INSCRICOES: o RSS de cada canal (uma requisicao leve por canal, como o
     // NewPipe faz no "feed rapido"), seis por vez, juntado pela data. Shorts
-    // ficam de fora (na TV nao fazem sentido).
+    // vem marcados; o C esconde com "Esconder Shorts" (ligado por padrao).
     private fun ultimosDoCanal(url: String): List<StreamInfoItem> = try {
         val ex = ServiceList.YouTube.getFeedExtractor(url) ?: throw IllegalStateException("sem feed")
         ex.fetchPage()
-        ex.initialPage.items.filterIsInstance<StreamInfoItem>().filter { !it.url.contains("/shorts/") }.take(15)
+        ex.initialPage.items.filterIsInstance<StreamInfoItem>().take(15)
     } catch (t: Throwable) {
         Log.i(TAG, "[legacytube] feed de $url: ${t.javaClass.simpleName}")
         emptyList()

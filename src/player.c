@@ -5168,6 +5168,10 @@ void player_evento(const SDL_Event *e) {
   // away. Called before any handler returns.
   pausao_activity();
   if (nesteAberto) { nesteAberto = 0; return; }
+  // LegacyTube: com os controles escondidos, o OK e da pilula do SponsorBlock
+  // enquanto ela esta no ar (legacytube.h).
+  if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && !visivel && !skipFoco && !capFoco && !ehCanal() &&
+      legacytube_player_ok()) return;
 
   // DIGITAR O NUMERO DO CANAL (M7): 1-9 (e o 0 com digitacao em curso) montam o
   // numero; 1,5 s sem tecla ou OK confirma; Voltar cancela so o numero.
@@ -7399,6 +7403,9 @@ static void desenharAcoesEpisodioCorpo(void);
 static void desenharAcoesEpisodio(void){
   ESCALA_INI();
   desenharAcoesEpisodioCorpo();
+  // LegacyTube: a pilula do SponsorBlock ("Pular", "Desfazer", "Ir para o
+  // destaque"), no mesmo lugar e com o mesmo movimento do "Pular abertura".
+  if (!ehCanal()) legacytube_player_desenhar(visivel ? anim : 0.0f, transporteBarraY() - 36.0f - 64.0f, entrada, ponteiroNoPlayer());
   ESCALA_FIM();
 }
 static void desenharAcoesEpisodioCorpo(void){
@@ -8971,11 +8978,13 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
       for (i = 0; i < nCaps; i++) if (caps[i] <= 0.0f || caps[i] >= 1.0f) caps[i--] = caps[--nCaps];
     }
     plrui_barra(bx, yBarra, bw, frac, bufFrac, barraFoco && !capFoco, caps, nCaps, a);
-    // LegacyTube: o patrocinio do SponsorBlock marcado na barra (pulado sozinho).
+    // LegacyTube: os trechos do SponsorBlock marcados na barra, cada um na
+    // cor da categoria (o Destaque e uma marca estreita).
     if (!ehCanal() && !filme) {
       float tIni[LT_MAX_TRECHOS], tFim[LT_MAX_TRECHOS];
-      int nTr = legacytube_barra_trechos(tIni, tFim, LT_MAX_TRECHOS);
-      if (nTr > 0) plrui_barra_trechos(bx, yBarra, bw, barraFoco && !capFoco, tIni, tFim, nTr, a);
+      unsigned tCor[LT_MAX_TRECHOS];
+      int nTr = legacytube_barra_trechos_cor(tIni, tFim, tCor, LT_MAX_TRECHOS);
+      if (nTr > 0) plrui_barra_trechos_cor(bx, yBarra, bw, barraFoco && !capFoco, tIni, tFim, tCor, nTr, a);
     } }
   desenharCapitulos(agora, bx, bw, yBarra, a, ac);
 #ifdef NV_HTTP_BUFFER_DIAG

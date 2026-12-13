@@ -1614,3 +1614,23 @@ static void teDesenhar(Uint32 agora) {
     }
   }
 }
+
+// SUGESTOES POR CIMA DA MODAL (a busca do LegacyTube): o foco esta no alto
+// (a primeira fileira da grade ou o campo), onde o CIMA nao faz nada aqui
+// dentro, e uma faixa acima da modal pode tomar o foco.
+int teclado_foco_no_topo(void) {
+  if (!aberto) return 0;
+  if (fileira < 0) return coluna == TE_B_CAMPO;
+  return proxFileira(fileira, -1) < 0;
+}
+
+// Fecha a modal como o Concluir, com `s` no campo (a sugestao escolhida).
+void teclado_concluir_com(const char *s) {
+  if (!aberto) return;
+  snprintf(texto, sizeof texto, "%s", s ? s : "");
+  if (maxN > 0 && maxN < (int)sizeof texto) texto[maxN] = 0;
+  n = utf8Inteiro(texto, (int)strlen(texto));
+  texto[n] = 0;
+  cursorApp = -1;
+  fechar(TECLADO_PRONTO);
+}

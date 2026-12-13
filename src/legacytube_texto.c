@@ -30,6 +30,7 @@ int legacytube_ler_itens(const char *json, LtItem *out, int max, char *erro, siz
     it->vivo = js_num(p, f, "vivo", 0) > 0;           // 0/1 (o Kotlin nao manda booleano)
     it->quando = (long long)js_num(p, f, "quando", 0);
     it->views = (long long)js_num(p, f, "views", 0);
+    it->curto = js_num(p, f, "short", 0) > 0;
     if (it->id[0] && it->titulo[0]) n++;
   }
   return n;
@@ -42,22 +43,34 @@ int legacytube_ler_trechos(const char *json, LtTrecho *out, int max) {
   for (p = js_raiz_array(json); p && n < max; p = js_prox(js_fim(p))) {
     const char *f = js_fim(p), *seg;
     char acao[24] = "skip";
+    int poi;
     LtTrecho t;
     if (!f || *p != '{') break;
     memset(&t, 0, sizeof t);
     js_texto_raiz_em(p, f, "category", t.categoria, sizeof t.categoria);
     js_texto_raiz_em(p, f, "actionType", acao, sizeof acao);
-    if (strcmp(acao, "skip")) continue;
+    poi = !strcmp(acao, "poi");
+    if (strcmp(acao, "skip") && !poi) continue;
     seg = js_valor_raiz_em(p, f, "segment");   // [inicio, fim] (js_array so le objetos e textos)
     if (!seg || seg >= f || *seg != '[') continue;
     t.ini = strtod(seg + 1, NULL);
     { const char *v = strchr(seg, ',');
       if (!v || v >= f) continue;
       t.fim = strtod(v + 1, NULL); }
-    if (t.fim - t.ini < 1.0) continue;   // trecho de menos de 1 s nao vale o salto
+    if (poi) t.fim = t.ini;                     // o Destaque e um ponto
+    else if (t.fim - t.ini < 1.0) continue;     // trecho de menos de 1 s nao vale o salto
     out[n++] = t;
   }
   return n;
+}
+
+int legacytube_trecho_indice(const LtTrecho *t, int n, double pos, unsigned pulado) {
+  for (int i = 0; i < n && i < 32; i++) {
+    if (pulado & (1u << i)) continue;
+    if (t[i].fim - t[i].ini < 1.0) continue;   // o Destaque nao se pula
+    if (pos >= t[i].ini && pos < t[i].fim - 0.4) return i;
+  }
+  return -1;
 }
 
 double legacytube_trecho_em(const LtTrecho *t, int n, double pos, unsigned *pulado, int *qual) {

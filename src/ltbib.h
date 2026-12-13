@@ -12,6 +12,9 @@
 //   s  <canalUrl> <nome> <avatar> [c]             (c = veio da conta do YouTube, ytconta.h)
 //   h  <modo> <id> <pos> <dur> <quando> <duracao> <titulo> <canal> <canalUrl> <capa>
 //   d  <modo> <id> <pos> <dur> <quando> <duracao> <titulo> <canal> <canalUrl> <capa>
+//   w  <palavra escondida>                         (filtros do feed, ltfiltro.h)
+//   x  <canalUrl> <nome>                           (canal bloqueado: "Nao mostrar este canal")
+//   t  <abas>                                      (ordem e visibilidade das abas, ltfiltro.h; so quando nao e a padrao)
 // Linhas que nao entende sao ignoradas (versao nova numa TV velha).
 #ifndef NV_LTBIB_H
 #define NV_LTBIB_H
@@ -20,6 +23,13 @@
 #define LTB_HIST   100
 #define LTB_DEPOIS 100
 #define LTB_SUBS   200   // as da conta do YouTube entram aqui tambem (ytconta.h)
+// FILTROS DO FEED (Ajustes > LegacyTube > Feed e abas): palavras escondidas,
+// canais bloqueados e a ordem das abas. Por perfil, no mesmo arquivo: o
+// LegaSync leva junto com a biblioteca.
+#define LTB_PALAVRAS 40
+#define LTB_PALAVRA_MAX 48
+#define LTB_BLOQ 100
+#define LTB_ABAS_MAX 16
 
 typedef struct {
   int modo;            // LT_VIDEOS | LT_MUSICA
@@ -33,6 +43,8 @@ typedef struct {
 // sem a marca, e so local e fica.
 typedef struct { char url[160], nome[100], avatar[300]; int conta; } LtbCanal;
 
+typedef struct { char url[160], nome[100]; } LtbBloq;
+
 typedef struct LtBib {
   LtbEntrada hist[LTB_HIST];   int nHist;     // mais recente primeiro
   LtbEntrada depois[LTB_DEPOIS]; int nDepois; // mais recente primeiro
@@ -41,6 +53,9 @@ typedef struct LtBib {
   int autoplay;                                // 1 (padrao): o primeiro de "A seguir" toca no fim
   int velocidade;                              // centesimos (100 padrao), aplicada ao abrir
   int legendas;                                // 1 (padrao): as legendas entram no .mpd
+  char palavras[LTB_PALAVRAS][LTB_PALAVRA_MAX]; int nPalavras;   // titulos com elas somem do feed
+  LtbBloq bloq[LTB_BLOQ];      int nBloq;     // canais que nao aparecem no feed
+  char abas[LTB_ABAS_MAX];                     // "" = a padrao (ltfiltro.h LTF_ABAS_PADRAO)
 } LtBib;
 
 void ltbib_zerar(LtBib *b);
@@ -64,6 +79,15 @@ int  ltbib_sub_tem(const LtBib *b, const char *url);
 int  ltbib_sub_alternar(LtBib *b, const char *url, const char *nome, const char *avatar);
 // As canalUrl separadas por '\n' (para legacytube_feed). Quem chama libera.
 char *ltbib_subs_urls(const LtBib *b);
+
+// Palavras escondidas: 1 quando entrou (repetida ou lista cheia: 0). O texto
+// e aparado; vazia nao entra.
+int  ltbib_palavra_add(LtBib *b, const char *p);
+int  ltbib_palavra_tirar(LtBib *b, int i);
+// Canais bloqueados (por URL; sem URL, pelo nome): 1 quando entrou.
+int  ltbib_bloq_add(LtBib *b, const char *url, const char *nome);
+int  ltbib_bloq_tirar(LtBib *b, int i);
+int  ltbib_bloq_tem(const LtBib *b, const char *url, const char *nome);
 
 // A proxima qualidade do botao (1080 -> 720 -> 480 -> 1080).
 int  ltbib_qualidade_proxima(int q);

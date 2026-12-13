@@ -730,6 +730,15 @@ void ajustes_lm_timer_desligar(void);
 int ajustes_lm_letras(void);
 int ajustes_lm_radio_fim(void);
 int ajustes_lt_reforco_db(void);
+// LegacyTube, pular e limpar / feed (ltfiltro.h): a mascara das categorias do
+// SponsorBlock em vigor, "Perguntar antes de pular", DeArrow (titulos, capas)
+// e os filtros do feed. 1 = ligado.
+int ajustes_lt_sb_mascara(void);
+int ajustes_lt_sb_perguntar(void);
+int ajustes_lt_dearrow_titulos(void);
+int ajustes_lt_dearrow_capas(void);
+int ajustes_lt_sem_shorts(void);
+int ajustes_lt_sem_vistos(void);
 enum { AJ_ABERTURA_ANIM_DESLIGADA = 0, AJ_ABERTURA_ANIM_ECO = 1, AJ_ABERTURA_ANIM_ZOOM = 2,
        AJ_ABERTURA_ANIM_POP = 3 };
 int   ajustes_abertura_animacao(void);
