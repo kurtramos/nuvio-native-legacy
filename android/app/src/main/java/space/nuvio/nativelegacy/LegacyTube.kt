@@ -601,7 +601,7 @@ ${legendasXml(subs)}</Period>
             for ((id, l) in porId) {
                 val f = l.first()
                 val nome = f.audioTrackName?.takeIf { it.isNotEmpty() }
-                    ?: f.audioLocale?.getDisplayLanguage(f.audioLocale)?.takeIf { it.isNotEmpty() } ?: id
+                    ?: f.audioLocale?.let { l -> l.getDisplayLanguage(l) }?.takeIf { it.isNotEmpty() } ?: id
                 a.put(JSONObject().put("id", id).put("nome", nome.take(60)).put("tipo", tipoFaixa(f)))
                 if (a.length() >= 12) break
             }
