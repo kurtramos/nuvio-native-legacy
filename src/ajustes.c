@@ -3876,6 +3876,8 @@ static int ajOpcaoDisponivel(int op) {
 #ifdef NV_ANDROID
   // Audio from another version: only an APK with the donor engine (dts/doador_android.c).
   if (op == AJ_EXT_AUDIO && !doa_disponivel()) return 0;
+  // Step 4: o "Em breve" da Transmissao deu lugar as linhas de verdade (AJ_CAST_*).
+  if (op == AJ_TRANSMISSAO_BREVE) return 0;
 #endif
   return op != AJ_LAYOUT_AJUSTES || ajLayoutSelecionavel();
 }
@@ -7809,6 +7811,8 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return 1;
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 1;
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return 1;
+#else
+  if (op == AJ_TRANSMISSAO_BREVE) return 1;   // step 4: no Android as linhas AJ_CAST_* tomam o lugar
 #endif
 #ifndef NV_TB_QUEIMA
   // TorBox burn-in plays TorBox's HLS on the native players only (tbburn.h).
