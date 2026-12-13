@@ -151,13 +151,13 @@ static void lerUltimoEvento(const char *cIni, const char *cFim, const ArJogo *j,
         else if (!strcmp(tid, j->foraId)) sigla = j->foraSigla;
       }
       if (clk[0] && atleta[0] && sigla[0])
-        snprintf(ult, sizeof ult, "%s %s \xc2\xb7 %s (%s)", tipo[0] ? tipo : "Event", clk, atleta, sigla);
+        snprintf(ult, sizeof ult, "%.32s %.16s \xc2\xb7 %.48s (%.10s)", tipo[0] ? tipo : "Event", clk, atleta, sigla);
       else if (clk[0] && atleta[0])
-        snprintf(ult, sizeof ult, "%s %s \xc2\xb7 %s", tipo[0] ? tipo : "Event", clk, atleta);
+        snprintf(ult, sizeof ult, "%.32s %.16s \xc2\xb7 %.48s", tipo[0] ? tipo : "Event", clk, atleta);
       else if (atleta[0])
-        snprintf(ult, sizeof ult, "%s \xc2\xb7 %s", tipo[0] ? tipo : "Event", atleta);
+        snprintf(ult, sizeof ult, "%.32s \xc2\xb7 %.48s", tipo[0] ? tipo : "Event", atleta);
       else
-        snprintf(ult, sizeof ult, "%s %s", tipo, clk);
+        snprintf(ult, sizeof ult, "%.40s %.16s", tipo, clk);
     }
     d = js_prox(df);
   }
@@ -174,7 +174,7 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
     const char *ef = js_fim(ev);
     const char *comp, *cf, *stIni, *stFim, *tpIni, *tpFim, *ct;
     ArJogo j;
-    char dataIso[48] = "", stStr[24] = "", detail[40] = "";
+    char dataIso[48] = "", stStr[24] = "", detail[28] = "";
     int sideIdx = 0;
     if (!ef) break;
     memset(&j, 0, sizeof j);
