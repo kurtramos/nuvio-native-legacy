@@ -556,7 +556,7 @@ static void arDesenharEscudo(float cx, float cy, float d, const char *nome, cons
     if (d >= 60.0f)
       gfx_anel((GfxRect){ cx - d * 0.5f, cy - d * 0.5f, d, d }, 0.5f, 1.5f, 1.0f, 1.0f, 1.0f, 0.16f);
     gfx_tex_aspect_atual = 0.0f;
-    gfx_rect((GfxRect){ cx - lw * 0.5f, cy - lh * 0.5f, lw, lh }, tex, GFX_NORMAL, 0, 0, 0, 0.0f, 1, 1, 1, 1.0f);
+    gfx_rect((GfxRect){ cx - lw * 0.5f, cy - lh * 0.5f, lw, lh }, tex, GFX_TEXTO, 0, 0, 0, 0.0f, 1, 1, 1, 1.0f);
     return;
   }
   gfx_cor((GfxRect){ cx - d * 0.5f, cy - d * 0.5f, d, d }, 0.5f, r, g, b, 0.92f);
