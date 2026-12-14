@@ -95,7 +95,11 @@ typedef struct {
   int  altura;             // 2160, 1080, 720... (o parser de fontes); 0 = nao disse
   char idioma[48];         // o primeiro idioma de audio que o addon declarou; "" = nao disse
   int  falhou;             // 1 = este link falhou ha pouco nesta TV (fontesmortas); 0 = nada se sabe
+  int  velMs;              // 0 = nao medido ainda, > 0 = latencia HEAD em ms, -1 = lento/sem resposta
 } JgLinha;
+
+// Sonda leve (HEAD em fundo) da velocidade dos links do jogo aberto no painel.
+void jogos_links_sondar(int id);
 
 // Pede (em fundo, um fio por entrada) os links das entradas do jogo `id` que
 // ainda nao foram pedidos; todos de novo passada a validade. Trocar de jogo

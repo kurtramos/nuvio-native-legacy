@@ -513,17 +513,82 @@ static int arTecla(SDL_Keycode k) {
 }
 
 // --- desenho da Legacy Arena ---------------------------------------------------
-static void arDesenharEscudo(float cx, float cy, float d, const char *nome, const char *sigla) {
+static int arHexDig(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+static void arCorTime(const char *hex, const char *nome, float *r, float *g, float *b) {
+  if (hex) {
+    const char *p = (*hex == '#') ? hex + 1 : hex;
+    int a = arHexDig(p[0]), c = arHexDig(p[1]), d = arHexDig(p[2]), e = arHexDig(p[3]), f = arHexDig(p[4]), h = arHexDig(p[5]);
+    if (a >= 0 && c >= 0 && d >= 0 && e >= 0 && f >= 0 && h >= 0) {
+      float rr = (a * 16 + c) / 255.0f, gg = (d * 16 + e) / 255.0f, bb = (f * 16 + h) / 255.0f;
+      // Garante luminosidade minima no fundo escuro (times pretos/azul-marinho ainda brilham).
+      float lum = 0.299f * rr + 0.587f * gg + 0.114f * bb;
+      if (lum < 0.22f) {
+        float k = (0.22f - lum);
+        rr = fminf(1.0f, rr + k); gg = fminf(1.0f, gg + k); bb = fminf(1.0f, bb + k);
+      }
+      *r = rr; *g = gg; *b = bb;
+      return;
+    }
+  }
+  corTime(nome, r, g, b);
+}
+
+static void arDesenharEscudo(float cx, float cy, float d, const char *nome, const char *sigla,
+                             const char *logoUrl, const char *corHex) {
   float r, g, b;
   char ini[8];
-  corTime(nome, &r, &g, &b);
-  gfx_cor((GfxRect){ cx - d * 0.5f, cy - d * 0.5f, d, d }, 0.5f, r, g, b, 0.95f);
-  gfx_anel((GfxRect){ cx - d * 0.5f, cy - d * 0.5f, d, d }, 0.5f, 2.5f, 1.0f, 1.0f, 1.0f, 0.24f);
+  GLuint tex = (logoUrl && logoUrl[0]) ? tex_obter_logo_larg(logoUrl, d) : 0;
+  arCorTime(corHex, nome, &r, &g, &b);
+  if (tex) {
+    float asp = tex_aspecto(logoUrl);
+    float inner = d * 0.80f, lw = inner, lh = inner;
+    if (asp > 0.05f && asp < 20.0f) {
+      if (asp >= 1.0f) lh = inner / asp;
+      else lw = inner * asp;
+    }
+    // Halo suave na cor oficial do time atras do escudo transparente da ESPN.
+    gfx_cor((GfxRect){ cx - d * 0.5f, cy - d * 0.5f, d, d }, 0.5f, r, g, b, d >= 70.0f ? 0.22f : 0.14f);
+    if (d >= 60.0f)
+      gfx_anel((GfxRect){ cx - d * 0.5f, cy - d * 0.5f, d, d }, 0.5f, 1.5f, 1.0f, 1.0f, 1.0f, 0.16f);
+    gfx_tex_aspect_atual = 0.0f;
+    gfx_rect((GfxRect){ cx - lw * 0.5f, cy - lh * 0.5f, lw, lh }, tex, GFX_NORMAL, 0, 0, 0, 0.0f, 1, 1, 1, 1.0f);
+    return;
+  }
+  gfx_cor((GfxRect){ cx - d * 0.5f, cy - d * 0.5f, d, d }, 0.5f, r, g, b, 0.92f);
+  gfx_anel((GfxRect){ cx - d * 0.5f, cy - d * 0.5f, d, d }, 0.5f, d >= 60.0f ? 2.0f : 1.0f, 1.0f, 1.0f, 1.0f, 0.24f);
   if (sigla && sigla[0]) snprintf(ini, sizeof ini, "%.4s", sigla);
   else jogos_iniciais(nome, ini, sizeof ini);
   {
-    TxtLinha t = txt_linha(d >= 80.0f ? TXT_G21B : TXT_G16B, ini, 255, 255, 255, 255);
-    txt_desenhar(t, cx - t.w * 0.5f, cy - t.h * 0.5f);
+    TxtEstilo st = d >= 76.0f ? TXT_G21B : d >= 34.0f ? TXT_G16B : TXT_PG_FIM;
+    TxtLinha t = txt_linha(st, ini, 255, 255, 255, 255);
+    if (t.w <= d - 4.0f) txt_desenhar(t, cx - t.w * 0.5f, cy - t.h * 0.5f);
+  }
+}
+
+// Pontos coloridos de forma (W verde, D ambar/cinza, L vermelho) centrados em cx.
+static void arDesenharFormaDots(float cx, float y, const char *forma) {
+  char itens[6];
+  int n = 0, i;
+  float dot = 10.0f, gap = 7.0f, tot, x;
+  if (!forma || !forma[0]) return;
+  for (i = 0; forma[i] && n < 5; i++) {
+    char c = forma[i];
+    if (c == 'W' || c == 'D' || c == 'L' || c == 'V' || c == 'E') itens[n++] = c;
+  }
+  if (!n) return;
+  tot = n * dot + (n - 1) * gap;
+  x = cx - tot * 0.5f;
+  for (i = 0; i < n; i++, x += dot + gap) {
+    float rr = 0.58f, gg = 0.64f, bb = 0.72f;
+    if (itens[i] == 'W' || itens[i] == 'V') { rr = 0.24f; gg = 0.86f; bb = 0.59f; }
+    else if (itens[i] == 'L') { rr = 0.96f; gg = 0.34f; bb = 0.36f; }
+    else { rr = 0.92f; gg = 0.72f; bb = 0.26f; }
+    gfx_cor((GfxRect){ x, y, dot, dot }, 0.5f, rr, gg, bb, 0.95f);
   }
 }
 
@@ -570,7 +635,7 @@ static void arDesenharCabecalho(Uint32 agora) {
   float x = xConteudo(), lim = xRelogio(), y = NV_CHROME_TOP + 10.0f, h = chipH();
   int nVivo = arena_contar_ao_vivo(), esc = ajustes_arena_esconder_placar();
   GfxRect clip = { x - 8.0f, y - 8.0f, lim - x + 16.0f, h + 16.0f };
-  static const char *const ABAS[AR_ABA_N] = { "Minha Arena", "Ao vivo", "Agenda", "Ligas", "Classificação", "Add-ons" };
+  static const char *const ABAS[AR_ABA_N] = { "Minha Arena", "Ao vivo", "Agenda", "Ligas", "Tabela", "Add-ons" };
   int i;
 
   // Brilho de fundo sutil (verde esmeralda + azul do mockup Arena.dc.html)
@@ -682,34 +747,49 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
 
   gfx_recorte(clip.x, clip.y, clip.w, clip.h);
 
-  // 1. DESTAQUE AO VIVO (Hero)
+  // 1. DESTAQUE AO VIVO (Hero broadcast com escudos reais e brilho das duas cores)
   {
     GfxRect hr = { x0, topoY - arRolarY, heroW, heroH };
-    gfx_cor(hr, 26.0f / hr.h, 0.11f, 0.22f, 0.42f, 0.85f);
-    gfx_anel(hr, 26.0f / hr.h, 2.0f, 1.0f, 1.0f, 1.0f, arZona == AR_ZONA_HERO ? 0.35f : 0.14f);
+    float cr1 = 0.24f, cg1 = 0.86f, cb1 = 0.59f, cr2 = 0.31f, cg2 = 0.52f, cb2 = 1.0f;
+    if (arHeroIdx >= 0 && arHeroIdx < arNJogos) {
+      arCorTime(arJogos[arHeroIdx].casaCor, arJogos[arHeroIdx].casa, &cr1, &cg1, &cb1);
+      arCorTime(arJogos[arHeroIdx].foraCor, arJogos[arHeroIdx].fora, &cr2, &cg2, &cb2);
+    }
+    gfx_cor(hr, 28.0f / hr.h, 0.055f, 0.070f, 0.105f, 0.94f);
+    if (!gfx_efeitos_minimos()) {
+      gfx_luz_canto(hr, 28.0f / hr.h, hr.w * 0.16f, hr.h * 0.44f, hr.h * 0.95f, cr1, cg1, cb1, 0.30f);
+      gfx_luz_canto(hr, 28.0f / hr.h, hr.w * 0.84f, hr.h * 0.44f, hr.h * 0.95f, cr2, cg2, cb2, 0.30f);
+    }
+    gfx_anel(hr, 28.0f / hr.h, arZona == AR_ZONA_HERO ? 2.5f : 1.5f, 1.0f, 1.0f, 1.0f, arZona == AR_ZONA_HERO ? 0.48f : 0.14f);
     if (arHeroIdx >= 0 && arHeroIdx < arNJogos) {
       const ArJogo *j = &arJogos[arHeroIdx];
       int agendado = j->estado == AR_ST_AGENDADO;
-      char pCasa[20], pFora[20], meta[160], rkC[48] = "", rkF[48] = "", ord[12];
-      float cy = hr.y + (emp ? 168.0f : 196.0f), crestD = emp ? 74.0f : 96.0f;
-      float bh = botaoH(), by = hr.y + hr.h - bh - 24.0f, bx = hr.x + 28.0f;
+      char pCasa[20], pFora[20], meta[160], ordC[16] = "", ordF[16] = "";
+      float cy = hr.y + (emp ? 162.0f : 192.0f), crestD = emp ? 78.0f : 108.0f;
+      float bh = botaoH(), by = hr.y + hr.h - bh - 22.0f, bx = hr.x + 28.0f;
       ar_mascarar_placar(esc, j->casaPlacar, pCasa, sizeof pCasa);
       ar_mascarar_placar(esc, j->foraPlacar, pFora, sizeof pFora);
 
-      // Linha superior: selo LIVE + liga + selo IPTV
+      // Linha superior: selo LIVE pulsante (ou hora) + liga + selo IPTV ou emissora
       {
-        float tx = hr.x + 28.0f, ty = hr.y + 24.0f;
+        float tx = hr.x + 28.0f, ty = hr.y + 22.0f;
         char selo[48];
-        if (j->estado == AR_ST_VIVO)
+        int vivo = j->estado == AR_ST_VIVO;
+        if (vivo)
           snprintf(selo, sizeof selo, "%s%s%s", i18n("AO VIVO"), j->relogio[0] ? " \xc2\xb7 " : "", j->relogio);
         else
           arHoraCurta(j->inicio, selo, sizeof selo);
         {
           TxtLinha ts = txt_linha(TXT_G16B, selo, 255, 255, 255, 255);
-          GfxRect sr = { tx, ty, ts.w + 22.0f, 34.0f };
-          gfx_cor(sr, 0.25f, j->estado == AR_ST_VIVO ? 1.0f : 0.24f, j->estado == AR_ST_VIVO ? 0.30f : 0.86f,
-                  j->estado == AR_ST_VIVO ? 0.31f : 0.59f, 0.95f);
-          txt_desenhar(ts, sr.x + 11.0f, sr.y + (sr.h - ts.h) * 0.5f);
+          float dotPad = vivo ? 16.0f : 0.0f;
+          GfxRect sr = { tx, ty, ts.w + 24.0f + dotPad, 34.0f };
+          gfx_cor(sr, 0.5f, vivo ? 0.94f : 0.24f, vivo ? 0.23f : 0.86f, vivo ? 0.26f : 0.59f, vivo ? 0.95f : 0.22f);
+          if (!vivo) gfx_anel(sr, 0.5f, 1.0f, 0.24f, 0.86f, 0.59f, 0.55f);
+          if (vivo) {
+            float pul = (!reduz() && !gfx_efeitos_minimos()) ? 0.55f + 0.45f * sinf((float)agora * 0.006f) : 1.0f;
+            gfx_cor((GfxRect){ sr.x + 12.0f, sr.y + sr.h * 0.5f - 4.0f, 8.0f, 8.0f }, 0.5f, 1.0f, 1.0f, 1.0f, pul);
+          }
+          txt_desenhar(ts, sr.x + 12.0f + dotPad, sr.y + (sr.h - ts.h) * 0.5f);
           tx += sr.w + 14.0f;
         }
         snprintf(meta, sizeof meta, "%s%s%s", j->liga, j->rodada[0] ? " \xc2\xb7 " : "", j->rodada);
@@ -723,41 +803,50 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
           snprintf(ip, sizeof ip, "%s \xc2\xb7 %s", i18n("Na sua IPTV"), arHeroCanal.nome);
           {
             TxtLinha ti = txt_linha_corta(TXT_G16B, ip, 156, 240, 201, 255, hr.x + hr.w - tx - 44.0f);
-            GfxRect ir = { tx, ty, ti.w + 22.0f, 34.0f };
+            GfxRect ir = { hr.x + hr.w - ti.w - 50.0f, ty, ti.w + 22.0f, 34.0f };
+            if (ir.x < tx) ir.x = tx;
             gfx_cor(ir, 0.5f, 0.24f, 0.86f, 0.59f, 0.18f);
+            gfx_anel(ir, 0.5f, 1.0f, 0.24f, 0.86f, 0.59f, 0.42f);
             txt_desenhar(ti, ir.x + 11.0f, ir.y + (ir.h - ti.h) * 0.5f);
+          }
+        } else if (j->emissoras[0] && hr.x + hr.w - tx > 110.0f) {
+          char em[64], *bar;
+          snprintf(em, sizeof em, "%s", j->emissoras);
+          bar = strchr(em, '|');
+          if (bar) *bar = 0;
+          {
+            TxtLinha ti = txt_linha_corta(TXT_G16B, em, 201, 212, 225, 255, hr.x + hr.w - tx - 44.0f);
+            GfxRect ir = { hr.x + hr.w - ti.w - 50.0f, ty, ti.w + 22.0f, 34.0f };
+            if (ir.x >= tx) {
+              gfx_cor(ir, 0.5f, 1.0f, 1.0f, 1.0f, 0.08f);
+              txt_desenhar(ti, ir.x + 11.0f, ir.y + (ir.h - ti.h) * 0.5f);
+            }
           }
         }
       }
 
-      // 3 colunas: Casa | Placar (ou hora) + evento | Fora
+      // 3 colunas: Casa | Placar (ou hora/VS) + estadio | Fora
       {
-        float c1 = hr.x + hr.w * 0.20f, c2 = hr.x + hr.w * 0.50f, c3 = hr.x + hr.w * 0.80f;
-        float nomeY = cy + crestD * 0.5f - 8.0f;
-        arDesenharEscudo(c1, cy - 22.0f, crestD, j->casa, j->casaSigla);
-        arDesenharEscudo(c3, cy - 22.0f, crestD, j->fora, j->foraSigla);
+        float c1 = hr.x + hr.w * 0.21f, c2 = hr.x + hr.w * 0.50f, c3 = hr.x + hr.w * 0.79f;
+        float nomeY = cy + crestD * 0.5f - 6.0f;
+        arDesenharEscudo(c1, cy - 22.0f, crestD, j->casa, j->casaSigla, j->casaLogo, j->casaCor);
+        arDesenharEscudo(c3, cy - 22.0f, crestD, j->fora, j->foraSigla, j->foraLogo, j->foraCor);
         {
-          TxtLinha tc = txt_linha_corta(TXT_G21B, j->casa, 244, 247, 251, 255, hr.w * 0.28f);
-          TxtLinha tf = txt_linha_corta(TXT_G21B, j->fora, 244, 247, 251, 255, hr.w * 0.28f);
+          char nC[96], nF[96];
+          ar_ord_pos(j->casaRank, ordC, sizeof ordC);
+          ar_ord_pos(j->foraRank, ordF, sizeof ordF);
+          snprintf(nC, sizeof nC, "%s%s%s", ordC, ordC[0] ? " " : "", j->casa);
+          snprintf(nF, sizeof nF, "%s%s%s", ordF, ordF[0] ? " " : "", j->fora);
+          TxtLinha tc = txt_linha_corta(TXT_G23B, nC, 248, 250, 252, 255, hr.w * 0.30f);
+          TxtLinha tf = txt_linha_corta(TXT_G23B, nF, 248, 250, 252, 255, hr.w * 0.30f);
           txt_desenhar(tc, c1 - tc.w * 0.5f, nomeY);
           txt_desenhar(tf, c3 - tf.w * 0.5f, nomeY);
         }
         if (!emp) {
-          ar_ord_pos(j->casaRank, ord, sizeof ord);
-          snprintf(rkC, sizeof rkC, "%s%s%s", ord, (ord[0] && j->casaForma[0]) ? " \xc2\xb7 " : "", j->casaForma);
-          ar_ord_pos(j->foraRank, ord, sizeof ord);
-          snprintf(rkF, sizeof rkF, "%s%s%s", ord, (ord[0] && j->foraForma[0]) ? " \xc2\xb7 " : "", j->foraForma);
-          if (rkC[0]) {
-            TxtLinha t = txt_linha_corta(TXT_G16B, rkC, 201, 212, 225, 255, hr.w * 0.28f);
-            txt_desenhar(t, c1 - t.w * 0.5f, nomeY + 30.0f);
-          }
-          if (rkF[0]) {
-            TxtLinha t = txt_linha_corta(TXT_G16B, rkF, 201, 212, 225, 255, hr.w * 0.28f);
-            txt_desenhar(t, c3 - t.w * 0.5f, nomeY + 30.0f);
-          }
+          arDesenharFormaDots(c1, nomeY + 34.0f, j->casaForma);
+          arDesenharFormaDots(c3, nomeY + 34.0f, j->foraForma);
         }
-        // Placar central (pisca em dourado por 1.8 s quando ha gol). Jogo que
-        // nao comecou mostra a hora, nunca "0 – 0".
+        // Placar central em pilula de vidro (pisca em dourado por 1.8 s quando ha gol).
         {
           char pl[48];
           int pisca = (!esc && !agendado && !reduz() && j->placarMudouEm && agora - j->placarMudouEm < 1800u);
@@ -765,23 +854,28 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
           else snprintf(pl, sizeof pl, "%s  \xe2\x80\x93  %s", pCasa[0] ? pCasa : "-", pFora[0] ? pFora : "-");
           {
             TxtLinha tp = txt_linha(TXT_AJ_TIT28, pl, 255, 255, 255, 255);
+            GfxRect pr = { c2 - tp.w * 0.5f - 24.0f, cy - tp.h * 0.5f - 26.0f, tp.w + 48.0f, tp.h + 24.0f };
             if (pisca) {
               float a = 1.0f - (float)(agora - j->placarMudouEm) / 1800.0f;
-              gfx_cor((GfxRect){ c2 - tp.w * 0.5f - 16.0f, cy - tp.h * 0.5f - 20.0f, tp.w + 32.0f, tp.h + 16.0f },
-                      0.3f, 0.95f, 0.76f, 0.19f, 0.45f * a);
+              gfx_cor(pr, 18.0f / pr.h, 0.95f, 0.76f, 0.19f, 0.45f * a);
+            } else {
+              gfx_cor(pr, 18.0f / pr.h, 1.0f, 1.0f, 1.0f, 0.07f);
+              gfx_anel(pr, 18.0f / pr.h, 1.0f, 1.0f, 1.0f, 1.0f, 0.14f);
             }
-            txt_desenhar(tp, c2 - tp.w * 0.5f, cy - tp.h * 0.5f - 12.0f);
-          }
-          // A linha do lance fica no meio, mais estreita que o vao entre os
-          // nomes dos times (nunca por cima deles).
-          if (!esc && !agendado && j->evento[0]) {
-            TxtLinha te = txt_linha_corta(TXT_G16B, j->evento, 201, 212, 225, 255, hr.w * 0.36f);
-            txt_desenhar(te, c2 - te.w * 0.5f, cy + 28.0f);
+            txt_desenhar(tp, c2 - tp.w * 0.5f, pr.y + (pr.h - tp.h) * 0.5f);
+            if (!esc && !agendado && j->evento[0]) {
+              TxtLinha te = txt_linha_corta(TXT_G16B, j->evento, 201, 212, 225, 255, hr.w * 0.34f);
+              txt_desenhar(te, c2 - te.w * 0.5f, pr.y + pr.h + 10.0f);
+            } else if (j->estadio[0]) {
+              TxtLinha te = txt_linha_corta(TXT_G16B, j->estadio, 169, 182, 198, 255, hr.w * 0.34f);
+              txt_desenhar(te, c2 - te.w * 0.5f, pr.y + pr.h + 10.0f);
+            }
           }
         }
       }
 
-      // Botoes de acao
+      // Divisor sutil + botoes de acao
+      gfx_cor((GfxRect){ hr.x + 28.0f, by - 14.0f, hr.w - 56.0f, 1.0f }, 0.0f, 1.0f, 1.0f, 1.0f, 0.08f);
       {
         char b0[120], b1[64], b2[48];
         float w0, w1, w2;
@@ -819,51 +913,74 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
     }
   }
 
-  // 2. PLACARES AO VIVO (coluna direita na TV, bloco empilhado no celular)
+  // 2. PLACARES AO VIVO (ou PROXIMOS DE HOJE quando nao ha jogo ao vivo — nunca uma caixa vazia!)
   {
-    float vh = emp ? (60.0f + (nVivo > 0 ? nVivo : 1) * rh) : heroH;
+    int listaDir[8], nDir = nVivo, modoUpNext = 0;
+    if (nVivo > 0) memcpy(listaDir, vivoIdx, (size_t)nVivo * sizeof(int));
+    else {
+      // Sem jogo ao vivo agora: mostra os proximos jogos do dia com escudos e horarios.
+      modoUpNext = 1;
+      for (i = 0; i < arNJogos && nDir < AR_VIVO_N; i++)
+        if (arJogos[i].estado == AR_ST_AGENDADO) listaDir[nDir++] = i;
+    }
+    float vh = emp ? (60.0f + (nDir > 0 ? nDir : 1) * rh) : heroH;
     GfxRect vr = { vivoX, vivoY - arRolarY, vivoW, vh };
-    gfx_cor(vr, 24.0f / vr.h, 1.0f, 1.0f, 1.0f, 0.05f);
+    gfx_cor(vr, 24.0f / vr.h, 0.055f, 0.070f, 0.105f, 0.88f);
     gfx_anel(vr, 24.0f / vr.h, 1.5f, 1.0f, 1.0f, 1.0f, 0.12f);
     {
-      TxtLinha tt = txt_linha(TXT_G16B, i18n("PLACARES AO VIVO"), 135, 150, 168, 255);
-      txt_desenhar(tt, vr.x + 22.0f, vr.y + 18.0f);
+      const char *cabDir = modoUpNext ? i18n("PRÓXIMOS DE HOJE") : i18n("PLACARES AO VIVO");
+      TxtLinha tt = txt_linha(TXT_G16B, cabDir, modoUpNext ? 156 : 255, modoUpNext ? 240 : 122, modoUpNext ? 201 : 123, 255);
+      if (!modoUpNext)
+        gfx_cor((GfxRect){ vr.x + 22.0f, vr.y + 23.0f, 8.0f, 8.0f }, 0.5f, 1.0f, 0.30f, 0.31f, 0.95f);
+      txt_desenhar(tt, vr.x + (modoUpNext ? 22.0f : 38.0f), vr.y + 18.0f);
     }
-    for (i = 0; i < nVivo; i++) {
-      const ArJogo *g = &arJogos[vivoIdx[i]];
-      GfxRect r = { vr.x + 14.0f, vr.y + 50.0f + i * rh, vr.w - 28.0f, rh - 6.0f };
-      int foco = (arZona == AR_ZONA_VIVO && arFocoVivo == i);
-      char pc[20], pf[20];
-      if (!emp && r.y + r.h > vr.y + vr.h) break;   // a coluna da TV tem a altura do destaque
+    for (i = 0; i < nDir; i++) {
+      const ArJogo *g = &arJogos[listaDir[i]];
+      GfxRect r = { vr.x + 14.0f, vr.y + 52.0f + i * rh, vr.w - 28.0f, rh - 6.0f };
+      int foco = (!modoUpNext && arZona == AR_ZONA_VIVO && arFocoVivo == i);
+      char pc[20], pf[20], hora[24];
+      if (!emp && r.y + r.h > vr.y + vr.h - 6.0f) break;
       ar_mascarar_placar(esc, g->casaPlacar, pc, sizeof pc);
       ar_mascarar_placar(esc, g->foraPlacar, pf, sizeof pf);
       if (foco) {
-        gfx_cor(r, 14.0f / r.h, 1.0f, 1.0f, 1.0f, 0.14f);
-        gfx_anel(r, 14.0f / r.h, 2.0f, 1.0f, 1.0f, 1.0f, 0.55f);
-      } else if (i == 0) {
-        gfx_cor(r, 14.0f / r.h, 1.0f, 1.0f, 1.0f, 0.06f);
+        gfx_cor(r, 14.0f / r.h, 1.0f, 1.0f, 1.0f, 0.15f);
+        gfx_anel(r, 14.0f / r.h, 2.0f, 1.0f, 1.0f, 1.0f, 0.58f);
+      } else {
+        gfx_cor(r, 14.0f / r.h, 1.0f, 1.0f, 1.0f, i % 2 == 0 ? 0.055f : 0.025f);
       }
-      alvo(r, clip, arFcVivo, arAtJogo, i, vivoIdx[i]);
-      {
-        TxtLinha tk = txt_linha_corta(TXT_G16B, g->relogio[0] ? g->relogio : i18n("AO VIVO"), 255, 122, 123, 255, 86.0f);
+      alvo(r, clip, modoUpNext ? NULL : arFcVivo, arAtJogo, i, listaDir[i]);
+      arDesenharEscudo(r.x + 22.0f, r.y + 18.0f, 22.0f, g->casa, g->casaSigla, g->casaLogo, g->casaCor);
+      arDesenharEscudo(r.x + 22.0f, r.y + r.h - 18.0f, 22.0f, g->fora, g->foraSigla, g->foraLogo, g->foraCor);
+      if (modoUpNext) {
+        arHoraCurta(g->inicio, hora, sizeof hora);
+        {
+          TxtLinha th = txt_linha(TXT_G16B, hora, 156, 240, 201, 255);
+          TxtLinha ta = txt_linha_corta(TXT_G18M, g->casa, 244, 247, 251, 255, r.w - th.w - 72.0f);
+          TxtLinha tb = txt_linha_corta(TXT_G18M, g->fora, 201, 212, 225, 255, r.w - th.w - 72.0f);
+          txt_desenhar(ta, r.x + 42.0f, r.y + 7.0f);
+          txt_desenhar(tb, r.x + 42.0f, r.y + r.h - tb.h - 7.0f);
+          txt_desenhar(th, r.x + r.w - th.w - 14.0f, r.y + (r.h - th.h) * 0.5f);
+        }
+      } else {
+        TxtLinha tk = txt_linha_corta(TXT_G16B, g->relogio[0] ? g->relogio : i18n("AO VIVO"), 255, 122, 123, 255, 76.0f);
         TxtLinha ta = txt_linha_corta(TXT_G18M, g->casa, 244, 247, 251, 255, r.w - 156.0f);
         TxtLinha tb = txt_linha_corta(TXT_G18M, g->fora, 201, 212, 225, 255, r.w - 156.0f);
         TxtLinha sa = txt_linha(TXT_G18M, pc, 244, 247, 251, 255);
         TxtLinha sb = txt_linha(TXT_G18M, pf, 201, 212, 225, 255);
-        txt_desenhar(tk, r.x + 12.0f, r.y + (r.h - tk.h) * 0.5f);
-        txt_desenhar(ta, r.x + 102.0f, r.y + 8.0f);
-        txt_desenhar(tb, r.x + 102.0f, r.y + r.h - tb.h - 8.0f);
-        txt_desenhar(sa, r.x + r.w - sa.w - 14.0f, r.y + 8.0f);
-        txt_desenhar(sb, r.x + r.w - sb.w - 14.0f, r.y + r.h - sb.h - 8.0f);
+        txt_desenhar(ta, r.x + 42.0f, r.y + 7.0f);
+        txt_desenhar(tb, r.x + 42.0f, r.y + r.h - tb.h - 7.0f);
+        txt_desenhar(tk, r.x + r.w - tk.w - 52.0f, r.y + (r.h - tk.h) * 0.5f);
+        txt_desenhar(sa, r.x + r.w - sa.w - 14.0f, r.y + 7.0f);
+        txt_desenhar(sb, r.x + r.w - sb.w - 14.0f, r.y + r.h - sb.h - 7.0f);
       }
     }
-    if (!nVivo) {
+    if (!nDir) {
       TxtLinha tv = txt_linha_corta(TXT_G18M, i18n("Sem placares ao vivo agora"), 169, 182, 198, 255, vr.w - 40.0f);
       txt_desenhar(tv, vr.x + 22.0f, vr.y + 62.0f);
     }
   }
 
-  // 3. PROXIMOS DOS SEUS TIMES
+  // 3. PROXIMOS DOS SEUS TIMES (com botao visivel "+ Seguir times" e escudos reais nos cartoes)
   {
     float py = proxY0 - arRolarY;
     ArSeguido segs[4];
@@ -874,23 +991,27 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
       snprintf(resumoSeg + u, sizeof resumoSeg - u, "%s%s", i ? " \xc2\xb7 " : "", segs[i].nome);
     }
     {
-      TxtLinha th = txt_linha_corta(TXT_G21B, i18n("Próximos dos seus times"), 244, 247, 251, 255, wTot * 0.6f);
-      char ed[200];
+      TxtLinha th = txt_linha_corta(TXT_G21B, i18n("Próximos dos seus times"), 244, 247, 251, 255, wTot * 0.55f);
+      char ed[220];
       TxtLinha te;
       int focoEd = (arZona == AR_ZONA_PROX && arFocoProx >= nProx);
       GfxRect er;
       txt_desenhar(th, x0, py);
-      snprintf(ed, sizeof ed, "%s%s%s", resumoSeg, resumoSeg[0] ? " \xc2\xb7 " : "", i18n("editar"));
-      te = txt_linha_corta(TXT_G18M, ed, focoEd ? 244 : 135, focoEd ? 247 : 150, focoEd ? 251 : 168, 255, wTot - th.w - 44.0f);
-      er = (GfxRect){ x0 + th.w + 6.0f, py - 6.0f, te.w + 20.0f, th.h + 12.0f };
+      if (resumoSeg[0]) snprintf(ed, sizeof ed, "%s \xc2\xb7 %s", resumoSeg, i18n("Seguir times"));
+      else snprintf(ed, sizeof ed, "+ %s", i18n("Seguir times"));
+      te = txt_linha_corta(TXT_G16B, ed, focoEd ? 18 : 156, focoEd ? 19 : 240, focoEd ? 22 : 201, 255, wTot - th.w - 56.0f);
+      er = (GfxRect){ x0 + th.w + 16.0f, py - 5.0f, te.w + 26.0f, th.h + 10.0f };
       if (focoEd) {
-        gfx_cor(er, 0.5f, 1.0f, 1.0f, 1.0f, 0.12f);
-        gfx_anel(er, 0.5f, 2.0f, 1.0f, 1.0f, 1.0f, 0.60f);
+        gfx_cor(er, 0.5f, 0.953f, 0.949f, 0.937f, 1.0f);
+        gfx_anel_fora(er, 0.5f, 3.0f, 2.5f, 1.0f, 1.0f, 1.0f, 0.85f);
+      } else {
+        gfx_cor(er, 0.5f, 0.24f, 0.86f, 0.59f, 0.16f);
+        gfx_anel(er, 0.5f, 1.2f, 0.24f, 0.86f, 0.59f, 0.48f);
       }
-      txt_desenhar(te, x0 + th.w + 16.0f, py + (th.h - te.h) * 0.5f);
+      txt_desenhar(te, er.x + 13.0f, er.y + (er.h - te.h) * 0.5f);
       alvo(er, clip, arFcProx, arAtProx, nProx, -1);
     }
-    py += 46.0f;
+    py += 48.0f;
     if (nProx > 0) {
       int cols = emp ? 1 : (nProx < AR_PROX_N ? nProx : AR_PROX_N);
       float gap = 18.0f, cw = (wTot - gap * (cols - 1)) / (float)cols;
@@ -901,10 +1022,14 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
         int foco = (arZona == AR_ZONA_PROX && arFocoProx == i);
         int autoS = 0, lemb = arena_lembrete_ativo(g->id, &autoS);
         char qdo[40];
+        float cr, cg, cb;
         if (r.y > NV_TELA_H || r.y + r.h < topoY) continue;
+        arCorTime(g->casaCor, g->casa, &cr, &cg, &cb);
         arHoraCurta(g->inicio, qdo, sizeof qdo);
-        gfx_cor(r, 20.0f / r.h, 1.0f, 1.0f, 1.0f, foco ? 0.14f : 0.05f);
-        gfx_anel(r, 20.0f / r.h, foco ? 2.5f : 1.5f, 1.0f, 1.0f, 1.0f, foco ? 0.70f : 0.11f);
+        gfx_cor(r, 20.0f / r.h, 0.060f, 0.075f, 0.110f, foco ? 0.96f : 0.86f);
+        if (!gfx_efeitos_minimos())
+          gfx_luz_canto(r, 20.0f / r.h, r.w * 0.12f, r.h * 0.10f, r.h * 0.85f, cr, cg, cb, foco ? 0.26f : 0.14f);
+        gfx_anel(r, 20.0f / r.h, foco ? 2.5f : 1.5f, 1.0f, 1.0f, 1.0f, foco ? 0.78f : 0.12f);
         alvo(r, clip, arFcProx, arAtProx, i, proxIdx[i]);
         {
           TxtLinha tq = txt_linha(TXT_G16B, qdo, 156, 240, 201, 255);
@@ -913,17 +1038,20 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
           gfx_cor((GfxRect){ r.x + r.w - tq.w - 34.0f, r.y + 12.0f, tq.w + 20.0f, 30.0f }, 0.5f, 0.24f, 0.86f, 0.59f, 0.16f);
           txt_desenhar(tq, r.x + r.w - tq.w - 24.0f, r.y + 12.0f + (30.0f - tq.h) * 0.5f);
         }
-        if (emp) {   // cartao baixo do celular: os dois times numa linha, o sino embaixo
+        if (emp) {   // cartao baixo do celular: escudos + dois times numa linha
           char tit[180];
           TxtLinha tt;
+          arDesenharEscudo(r.x + 30.0f, r.y + 66.0f, 26.0f, g->casa, g->casaSigla, g->casaLogo, g->casaCor);
           snprintf(tit, sizeof tit, "%s  \xe2\x80\x93  %s", g->casa, g->fora);
-          tt = txt_linha_corta(TXT_G21B, tit, 244, 247, 251, 255, r.w - 36.0f);
-          txt_desenhar(tt, r.x + 18.0f, r.y + 52.0f);
+          tt = txt_linha_corta(TXT_G21B, tit, 244, 247, 251, 255, r.w - 64.0f);
+          txt_desenhar(tt, r.x + 50.0f, r.y + 52.0f);
         } else {
-          TxtLinha ta = txt_linha_corta(TXT_G21B, g->casa, 244, 247, 251, 255, r.w - 36.0f);
-          TxtLinha tb = txt_linha_corta(TXT_G21B, g->fora, 201, 212, 225, 255, r.w - 36.0f);
-          txt_desenhar(ta, r.x + 18.0f, r.y + 58.0f);
-          txt_desenhar(tb, r.x + 18.0f, r.y + 88.0f);
+          arDesenharEscudo(r.x + 34.0f, r.y + 74.0f, 32.0f, g->casa, g->casaSigla, g->casaLogo, g->casaCor);
+          arDesenharEscudo(r.x + 34.0f, r.y + 116.0f, 32.0f, g->fora, g->foraSigla, g->foraLogo, g->foraCor);
+          TxtLinha ta = txt_linha_corta(TXT_G21B, g->casa, 244, 247, 251, 255, r.w - 76.0f);
+          TxtLinha tb = txt_linha_corta(TXT_G21B, g->fora, 201, 212, 225, 255, r.w - 76.0f);
+          txt_desenhar(ta, r.x + 58.0f, r.y + 74.0f - ta.h * 0.5f);
+          txt_desenhar(tb, r.x + 58.0f, r.y + 116.0f - tb.h * 0.5f);
         }
         {
           const char *nota = lemb ? (autoS ? i18n("Lembrete ligado · sintonizar") : i18n("Lembrete ligado"))
@@ -988,14 +1116,16 @@ static void arDesenharListaJogos(float topoY) {
       }
       snprintf(tit, sizeof tit, "%s  \xe2\x80\x93  %s", g->casa, g->fora);
       {
-        float wTexto = r.w - 156.0f - (pl[0] ? 150.0f : 22.0f);
+        float wTexto = r.w - 236.0f - (pl[0] ? 150.0f : 22.0f);
         TxtLinha tq = txt_linha_corta(TXT_G16B, qdo, g->estado == AR_ST_VIVO ? 255 : 156,
                                       g->estado == AR_ST_VIVO ? 122 : 240, g->estado == AR_ST_VIVO ? 123 : 201, 255, 130.0f);
         TxtLinha tt = txt_linha_corta(TXT_G21B, tit, 244, 247, 251, 255, wTexto);
         TxtLinha tl = txt_linha_corta(TXT_G16B, g->liga, 169, 182, 198, 255, wTexto);
         txt_desenhar(tq, r.x + 18.0f, r.y + (r.h - tq.h) * 0.5f);
-        txt_desenhar(tt, r.x + 156.0f, r.y + 14.0f);
-        txt_desenhar(tl, r.x + 156.0f, r.y + r.h - tl.h - 14.0f);
+        arDesenharEscudo(r.x + 170.0f, r.y + r.h * 0.5f, 34.0f, g->casa, g->casaSigla, g->casaLogo, g->casaCor);
+        arDesenharEscudo(r.x + 208.0f, r.y + r.h * 0.5f, 34.0f, g->fora, g->foraSigla, g->foraLogo, g->foraCor);
+        txt_desenhar(tt, r.x + 236.0f, r.y + 14.0f);
+        txt_desenhar(tl, r.x + 236.0f, r.y + r.h - tl.h - 14.0f);
         if (pl[0]) {
           TxtLinha tp = txt_linha(TXT_G21B, pl, 255, 255, 255, 255);
           txt_desenhar(tp, r.x + r.w - tp.w - 22.0f, r.y + (r.h - tp.h) * 0.5f);
@@ -1070,15 +1200,20 @@ static void arDesenharClassif(float topoY, Uint32 agora) {
       char posS[12], nums[64];
       if (r.y + r.h < y || r.y > NV_TELA_H) continue;
       gfx_cor(r, 12.0f / r.h, 1.0f, 1.0f, 1.0f, (i == arFocoLista && arZona == AR_ZONA_LISTA) ? 0.14f : (i % 2 ? 0.03f : 0.06f));
+      if (i < 4)
+        gfx_cor((GfxRect){ r.x + 4.0f, r.y + 10.0f, 4.0f, r.h - 20.0f }, 0.5f, 0.24f, 0.86f, 0.59f, 0.90f);
+      else if (nc >= 12 && i >= nc - 3)
+        gfx_cor((GfxRect){ r.x + 4.0f, r.y + 10.0f, 4.0f, r.h - 20.0f }, 0.5f, 0.96f, 0.34f, 0.36f, 0.85f);
       alvo(r, clip, arFcLista, NULL, i, 0);
       snprintf(posS, sizeof posS, "%d", cl[i].pos);
       snprintf(nums, sizeof nums, "%2d  %2d-%d-%d  %+3d  %3d", cl[i].jogos, cl[i].v, cl[i].e, cl[i].d, cl[i].saldo, cl[i].pontos);
       {
         TxtLinha tp = txt_linha(TXT_G18M, posS, 156, 240, 201, 255);
         TxtLinha td = txt_linha(TXT_G18M, nums, 201, 212, 225, 255);
-        TxtLinha tn = txt_linha_corta(TXT_G18M, cl[i].nome, 244, 247, 251, 255, r.w - td.w - 104.0f);
-        txt_desenhar(tp, r.x + 18.0f, r.y + (r.h - tp.h) * 0.5f);
-        txt_desenhar(tn, r.x + 64.0f, r.y + (r.h - tn.h) * 0.5f);
+        TxtLinha tn = txt_linha_corta(TXT_G18M, cl[i].nome, 244, 247, 251, 255, r.w - td.w - 144.0f);
+        txt_desenhar(tp, r.x + 20.0f, r.y + (r.h - tp.h) * 0.5f);
+        arDesenharEscudo(r.x + 74.0f, r.y + r.h * 0.5f, 30.0f, cl[i].nome, cl[i].sigla, cl[i].logo, NULL);
+        txt_desenhar(tn, r.x + 100.0f, r.y + (r.h - tn.h) * 0.5f);
         txt_desenhar(td, r.x + r.w - td.w - 20.0f, r.y + (r.h - td.h) * 0.5f);
       }
     }
@@ -1127,11 +1262,18 @@ static void arDesenharModal(Uint32 agora) {
     }
     y += 58.0f;
     {
-      char sub[200];
-      snprintf(sub, sizeof sub, "%s  %s  %s", arCentralJogo.casa, pl, arCentralJogo.fora);
-      TxtLinha ts = txt_linha_corta(TXT_AJ_TIT28, sub, 255, 255, 255, 255, m.w - 56.0f);
-      txt_desenhar(ts, m.x + (m.w - ts.w) * 0.5f, y);
-      y += ts.h + 22.0f;
+      float mcY = y + 36.0f;
+      arDesenharEscudo(m.x + m.w * 0.20f, mcY, 68.0f, arCentralJogo.casa, arCentralJogo.casaSigla, arCentralJogo.casaLogo, arCentralJogo.casaCor);
+      arDesenharEscudo(m.x + m.w * 0.80f, mcY, 68.0f, arCentralJogo.fora, arCentralJogo.foraSigla, arCentralJogo.foraLogo, arCentralJogo.foraCor);
+      {
+        TxtLinha ts = txt_linha_corta(TXT_AJ_TIT28, pl, 255, 255, 255, 255, m.w * 0.38f);
+        TxtLinha tc = txt_linha_corta(TXT_G21B, arCentralJogo.casa, 244, 247, 251, 255, m.w * 0.30f);
+        TxtLinha tf = txt_linha_corta(TXT_G21B, arCentralJogo.fora, 244, 247, 251, 255, m.w * 0.30f);
+        txt_desenhar(ts, m.x + (m.w - ts.w) * 0.5f, mcY - ts.h * 0.5f);
+        txt_desenhar(tc, m.x + m.w * 0.20f - tc.w * 0.5f, mcY + 42.0f);
+        txt_desenhar(tf, m.x + m.w * 0.80f - tf.w * 0.5f, mcY + 42.0f);
+      }
+      y += 116.0f;
     }
     // Botoes
     {
@@ -1220,9 +1362,11 @@ static void arDesenharModal(Uint32 agora) {
         alvo(r, rclip, arFcModal, arAtTime, i, 0);
         {
           TxtLinha ts = txt_linha(TXT_G16B, i18n(seg ? "Seguindo" : "Seguir"), seg ? 156 : 169, seg ? 240 : 182, seg ? 201 : 198, 255);
-          TxtLinha tn = txt_linha_corta(TXT_G18M, tms[i].nome, 244, 247, 251, 255, r.w - ts.w - 56.0f);
-          txt_desenhar(tn, r.x + 18.0f, r.y + (r.h - tn.h) * 0.5f);
-          txt_desenhar(ts, r.x + r.w - ts.w - 18.0f, r.y + (r.h - ts.h) * 0.5f);
+          TxtLinha tn = txt_linha_corta(TXT_G18M, tms[i].nome, 244, 247, 251, 255, r.w - ts.w - 104.0f);
+          arDesenharEscudo(r.x + 36.0f, r.y + r.h * 0.5f, 38.0f, tms[i].nome, tms[i].sigla, tms[i].logo, tms[i].cor);
+          txt_desenhar(tn, r.x + 68.0f, r.y + (r.h - tn.h) * 0.5f);
+          if (seg) gfx_cor((GfxRect){ r.x + r.w - ts.w - 34.0f, r.y + (r.h - 32.0f) * 0.5f, ts.w + 22.0f, 32.0f }, 0.5f, 0.24f, 0.86f, 0.59f, 0.18f);
+          txt_desenhar(ts, r.x + r.w - ts.w - 23.0f, r.y + (r.h - ts.h) * 0.5f);
         }
       }
       if (!nt) {

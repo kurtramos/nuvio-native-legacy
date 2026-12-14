@@ -11,16 +11,17 @@ static void testar_scoreboard(void) {
       "\"id\":\"704123\","
       "\"date\":\"2026-12-13T15:00:00Z\","
       "\"competitions\":[{"
+        "\"venue\":{\"fullName\":\"Deepdale\"},"
         "\"status\":{\"displayClock\":\"67'\",\"type\":{\"state\":\"in\",\"shortDetail\":\"67'\"}},"
         "\"notes\":[{\"headline\":\"Matchday 21\"}],"
         "\"broadcasts\":[{\"names\":[\"Sky Sports Football\",\"ESPN+\"]}],"
         "\"competitors\":["
           "{\"id\":\"394\",\"homeAway\":\"home\",\"score\":\"2\",\"form\":\"WWDLW\","
            "\"curatedRank\":{\"current\":8},"
-           "\"team\":{\"id\":\"394\",\"shortDisplayName\":\"Preston North End\",\"abbreviation\":\"PNE\"}},"
+           "\"team\":{\"id\":\"394\",\"shortDisplayName\":\"Preston North End\",\"abbreviation\":\"PNE\",\"color\":\"001D58\",\"logo\":\"https://a.espncdn.com/i/teamlogos/soccer/500/394.png\"}},"
           "{\"id\":\"369\",\"homeAway\":\"away\",\"score\":\"1\",\"form\":\"WWWDW\","
            "\"curatedRank\":{\"current\":3},"
-           "\"team\":{\"id\":\"369\",\"shortDisplayName\":\"Middlesbrough\",\"abbreviation\":\"MID\"}}"
+           "\"team\":{\"id\":\"369\",\"shortDisplayName\":\"Middlesbrough\",\"abbreviation\":\"MID\",\"color\":\"E11B22\",\"logo\":\"https://a.espncdn.com/i/teamlogos/soccer/500/369.png\"}}"
         "],"
         "\"details\":[{"
           "\"type\":{\"text\":\"Goal\"},"
@@ -39,13 +40,18 @@ static void testar_scoreboard(void) {
   assert(v[0].estado == AR_ST_VIVO);
   assert(!strcmp(v[0].relogio, "67'"));
   assert(!strcmp(v[0].rodada, "Matchday 21"));
+  assert(!strcmp(v[0].estadio, "Deepdale"));
   assert(!strcmp(v[0].casa, "Preston North End"));
   assert(!strcmp(v[0].casaSigla, "PNE"));
+  assert(!strcmp(v[0].casaCor, "001D58"));
+  assert(strstr(v[0].casaLogo, "394.png") != NULL);
   assert(!strcmp(v[0].casaPlacar, "2"));
   assert(v[0].casaRank == 8);
   assert(!strcmp(v[0].casaForma, "W W D L W"));
   assert(!strcmp(v[0].fora, "Middlesbrough"));
   assert(!strcmp(v[0].foraSigla, "MID"));
+  assert(!strcmp(v[0].foraCor, "E11B22"));
+  assert(strstr(v[0].foraLogo, "369.png") != NULL);
   assert(!strcmp(v[0].foraPlacar, "1"));
   assert(v[0].foraRank == 3);
   assert(strstr(v[0].emissoras, "Sky Sports Football") != NULL);

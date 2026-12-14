@@ -47,6 +47,9 @@ typedef struct {
   char   relogio[28];      // "67'", "Q3 4:12", "Set 2", "FT"
   char   casa[80], casaSigla[12], casaId[24], casaPlacar[20], casaForma[24];
   char   fora[80], foraSigla[12], foraId[24], foraPlacar[20], foraForma[24];
+  char   casaLogo[160], foraLogo[160];
+  char   casaCor[10], foraCor[10];
+  char   estadio[80];
   int    casaRank, foraRank;
   char   evento[128];      // ultimo gol/lance ou resumo curto
   char   emissoras[160];   // separadas por '|' ("Sky Sports Football|ESPN")
@@ -56,13 +59,13 @@ typedef struct {
 
 typedef struct {
   int  pos;
-  char id[24], nome[80], sigla[12];
+  char id[24], nome[80], sigla[12], logo[160];
   int  jogos, v, e, d, saldo, pontos;
   char forma[24];
 } ArClassif;
 
 typedef struct {
-  char id[24], nome[80], sigla[12];
+  char id[24], nome[80], sigla[12], logo[160], cor[10];
   int  ligaIdx;
 } ArTime;
 

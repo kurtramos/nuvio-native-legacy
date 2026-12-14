@@ -1321,11 +1321,12 @@ static void aj2DesenharPagina(float t) {
 #endif
     if (!ajRetrato()) direita -= sw + 36.0f;
   }
-  ajKickerAcento(i18n(kick), x + 2.0f, meio - 44.0f, 1);
+  float kw = ajKickerAcento(i18n(kick), x + 2.0f, meio - 44.0f, 1);
   { TxtLinha tt = ajTxtC(TXT_V2_TIT, nome, direita - x);
+    float tw = tt.w > kw + 2.0f ? tt.w : kw + 2.0f;
     txt_desenhar(tt, x, meio - 18.0f);
     if (uxIndice >= 2 && sec == AJS_LEGACY && !ajRetrato())
-      aj2AbasHub(x + tt.w + 40.0f, direita, meio, t > 0.997f && !uxEditor); }
+      aj2AbasHub(x + tw + 40.0f, direita, meio, t > 0.997f && !uxEditor); }
   gfx_opacidade_grupo = grupo;
 }
 

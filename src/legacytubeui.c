@@ -1760,6 +1760,10 @@ static void desenharTopo(float dt) {
   float p = pa_entrada(topoEm, 0.0f, 600.0f, agoraQuadro), top = NV_CHROME_TOP - 18.0f * (1.0f - p);
   float yc = top + NV_CHROME_H * 0.5f, pilH = NV_CHROME_H - 2.0f * NV_CHROME_INSET, pad = 22.0f;
   float xL = retrato() ? x0Conteudo() : fmaxf(x0Conteudo(), ajustes_ilha_x() + 202.0f), xDir = xDirConteudo();
+  { float ix, iy, iw, ih;
+    if (!retrato() && ilha_rect(&ix, &iy, &iw, &ih) && iw > 1.0f &&
+        iy < top + NV_CHROME_H + 16.0f && ix > NV_TELA_W * 0.45f && ix - 24.0f < xDir)
+      xDir = ix - 24.0f; }
   float avD = 52.0f, xs[ABAS_MAX + 1], ws[ABAS_MAX + 1], trilhaX, trilhaW, fim, livre;
   float wNome[ABAS_MAX], wIcone = 76.0f, buscaF, buscaA, buscaW, og = gfx_opacidade_grupo;
   int comNome = 1, soIcone = 0, n1 = n + 1;
@@ -2306,7 +2310,7 @@ static void desenharPaginaDentro(void) {
   int ret = retrato(), v[AP_N], n = acoesPagina(v), resolvendo;
   float x0 = x0Conteudo(), xDir = xDirConteudo(), og = gfx_opacidade_grupo;
   float colW = ret ? xDir - x0 : (xDir - LISTA_W) - 40.0f - x0;
-  float pw = colW, ph = pw * 9.0f / 16.0f, maxH = BASE_Y - CONT_Y0 - (movel() ? 440.0f : 320.0f);
+  float pw = colW, ph = pw * 9.0f / 16.0f, maxH = BASE_Y - CONT_Y0 - (movel() ? 440.0f : 460.0f);
   float rol = ret ? pag.rolPag : 0.0f, yTopo = CONT_Y0 - rol, y, k = 0.0f;
   float pagRowGap = movel() ? ALVO_MIN - BOTAO_H_SECUNDARIO : 14.0f;
   const LtItem *it = &pag.it;

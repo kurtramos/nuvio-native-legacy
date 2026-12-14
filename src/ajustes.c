@@ -11812,11 +11812,20 @@ static const char *textoValor(int op) {
   if(op==AJ_GUIA_CATEGORIAS)return i18n("Abrir");
   if (op == AJ_CAPITULOS) return capTiposTexto(valor[op]);
   if (op == AJ_LT_SB_CATS) return ltfSbResumo();
-  // Receber transmissoes Automatico: diz o que vale aqui ("Automático · Ligado").
-  if (op == AJ_CAST_RECEBER && valor[op] == 0) {
-    static char rv[96];
-    snprintf(rv, sizeof rv, "%s \xc2\xb7 %s", i18n("Automático"), i18n(ajustes_cast_receber() ? "Ligado" : "Desligado"));
-    return rv;
+  // Receber transmissoes: mostra o estado efetivo + IP local da TV (para conectar por IP se o roteador bloquear broadcast).
+  if (op == AJ_CAST_RECEBER) {
+    static char rv[128];
+    const char *ip = cast_recebendo() ? cast_meu_ip() : "";
+    if (valor[op] == 0) {
+      int lig = ajustes_cast_receber();
+      if (lig && ip[0]) snprintf(rv, sizeof rv, "%s \xc2\xb7 %s \xc2\xb7 %s", i18n("Automático"), i18n("Ligado"), ip);
+      else snprintf(rv, sizeof rv, "%s \xc2\xb7 %s", i18n("Automático"), i18n(lig ? "Ligado" : "Desligado"));
+      return rv;
+    }
+    if (valor[op] == 1 && ip[0]) {
+      snprintf(rv, sizeof rv, "%s \xc2\xb7 %s", i18n("Ligado"), ip);
+      return rv;
+    }
   }
   // Pais Automatico: diz qual pais o app achou ("Automático · PH").
   if ((op == AJ_LT_PAIS || op == AJ_LM_PAIS) && valor[op] == 0) {

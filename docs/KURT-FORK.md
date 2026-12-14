@@ -237,6 +237,14 @@ Before testing the YouTube account: in Google Cloud (project of the Drive client
 **Step 3 tube feed** (branch `feat/step3-tubefeed`, compile check only): to check on the TVs: SponsorBlock pill (auto skip + Undo, ask mode, Highlight) and coloured bar, DeArrow titles/thumbnails on the Mali-450 box (network load), filters, tab sheet hold-OK on TV and arrows on the phone, Notícias/Esportes/Shorts results in PH, search suggestions strip on TV and phone.
 **Step 3, LegacyTube player** (branch `feat/step3-tubeplayer`, compile-checked only): to check on the TVs: the ladder on the TCL (4K VP9/AV1 entries, Auto = screen) and on the SEI-120G (Automatic weak mode: only H.264 up to 720p, no previews), switching quality/audio mid-video (same position, no flash to the opening card), OK-pause opening the menu and Back resuming, comments paging, dislikes, chapters on the bar, storyboard while scrubbing, the menu on a phone in portrait (tabs scroll, two cards per row).
 
+**UI polish, Send to TV IP fallback & Legacy Arena broadcast redesign** (branch `fix/ui-arena-polish`):
+- LegacyTube video page bottom chips reservation increased on TV (`460 px`); top bar respects `ilha_rect()` so the expanded clock/mini-player capsule never overlaps the nav bar.
+- Settings: fixed `"NEW"`/`"ANDROID"` badge overlap (`rx` advance) and Legacy+ hub header `"Overview"` overlapping `"ACCOUNT AND SYSTEM"`.
+- Sources sheet: removed redundant per-frame `folhaGeometria()`/`montar()` calls and deferred badge texture uploads until open settles, smoothing open/close animations.
+- Send to TV: Android 14+ `hostAddresses` fallback in `Transmissao.kt`, manual `"Connect by IP"` (`cast_sondar_ip`) in the picker, and TV local IP shown in Settings.
+- Legacy Arena broadcast redesign: real ESPN team crests (`team.logo` via `tex_obter_logo_larg`), official team brand colors (`team.color`) driving dual-team ambient hero glow, stadium/broadcast badge, color-coded W/D/L form dots, `"UP NEXT TODAY"` right-panel fallback when no games are live, prominent `+ Follow teams` pill, standings zone bars + mini crests, and `"Standings"` tab translation.
+- Add-on Links drawer: deep frosted backdrop, `"Best first"` | `"By add-on"` sort toggle, quality pills (`4K`/`1080p`/`720p`/`HD`/`SD`), live background HEAD latency probe (`Fast`/`Good`/`Slow`), and `"All links"` translation.
+
 Then:
 - Merge iqui27 2.1 when released (section 6).
 - Optional filter for add-ons that return Korean links for PH titles.

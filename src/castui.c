@@ -23,6 +23,7 @@
 #include "ponteiro.h"
 #include "premium_anim.h"
 #include "streams.h"
+#include "teclado.h"
 #include "teclavoltar.h"
 #include "text.h"
 #include "video.h"
@@ -387,13 +388,13 @@ static void tvPasso(Uint32 agora) {
 // ===================================================================================
 // CELULAR: a folha "Enviar para a TV"
 // ===================================================================================
-enum { FI_TV = 0, FI_CONTINUAR, FI_MODO_TV, FI_MODO_EXATO, FI_TOCAR };
+enum { FI_TV = 0, FI_IP, FI_CONTINUAR, FI_MODO_TV, FI_MODO_EXATO, FI_TOCAR };
 typedef struct { int tipo, i; GfxRect r; } FItem;
-#define F_MAX (CAST_TV_MAX + 4)
+#define F_MAX (CAST_TV_MAX + 5)
 static struct {
-  int aberto, foco, continuar, exato, temPed, nTv, nIt, rolando, fechando;
+  int aberto, foco, continuar, exato, temPed, nTv, nIt, rolando, fechando, pedindoIp;
   float entra, rol, rolAlvo, conteudoH, areaY, areaH, capOpcoes;
-  char selId[CP_ID_N];
+  char selId[CP_ID_N], ultimoIp[48];
   CastPedido ped;
   CastTv tvs[CAST_TV_MAX];
   FItem it[F_MAX];
@@ -449,6 +450,10 @@ static void foAtivar(int k) {
       snprintf(fo.selId, sizeof fo.selId, "%s", fo.tvs[it->i].id);
       // Escolheu a TV: o foco desce para o botao de tocar.
       for (int j = 0; j < fo.nIt; j++) if (fo.it[j].tipo == FI_TOCAR) fo.foco = j;
+      break;
+    case FI_IP:
+      fo.pedindoIp = 1;
+      teclado_abrir_com("Conectar por IP", "Ex.: 192.168.1.50", 32, "0123456789.:", fo.ultimoIp);
       break;
     case FI_CONTINUAR: fo.continuar = !fo.continuar; break;
     case FI_MODO_TV: fo.exato = 0; break;
@@ -623,13 +628,16 @@ static void foDesenhar(Uint32 agora) {
     float yy = 34.0f, lh = mobile ? 104.0f : 92.0f, gap = 10.0f;
     int n = 0, largo = w >= 860.0f;
     fo.areaY = y0; fo.areaH = y1 - y0;
-    for (i = 0; i < fo.nTv && n < F_MAX - 4; i++) {
+    for (i = 0; i < fo.nTv && n < F_MAX - 5; i++) {
       fo.it[n].tipo = FI_TV; fo.it[n].i = i;
       fo.it[n].r = (GfxRect){ x, yy, w, lh };
       yy += lh + gap; n++;
     }
-    if (!fo.nTv) yy += 150.0f;   // o vazio
-    yy += 16.0f;
+    if (!fo.nTv) yy += 126.0f;   // o vazio
+    fo.it[n].tipo = FI_IP; fo.it[n].i = 0;
+    fo.it[n].r = (GfxRect){ x, yy, w, 76.0f };
+    yy += 76.0f + gap; n++;
+    yy += 12.0f;
     fo.capOpcoes = yy;
     yy += 34.0f;
     if (fo.temPed && fo.ped.pos > 30.0 && fo.ped.tipo != CAST_LIVE) {
@@ -711,6 +719,16 @@ static void foDesenhar(Uint32 agora) {
         else { l1 = txt_linha_corta(TXT_G23B, tv->nome, TX, 255, tw); l2 = txt_linha_corta(TXT_G20M, sub, TX, 160, tw); }
         txt_desenhar_alpha(l1, r.x + 92.0f, r.y + r.h * 0.5f - l1.h - 1.0f, ae * (ok ? 1.0f : 0.55f));
         txt_desenhar_alpha(l2, r.x + 92.0f, r.y + r.h * 0.5f + 3.0f, ae); }
+      ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, y0, y1, ptrFoFoco, ptrFoOk, i, 0);
+    } else if (it->tipo == FI_IP) {
+      if (foco) gfx_cor(r, 20.0f / r.h, 0.953f, 0.949f, 0.937f, ae);
+      else gfx_cor(r, 20.0f / r.h, 1, 1, 1, 0.06f * ae);
+      if (!foco) gfx_anel(r, 20.0f / r.h, 1.0f, AC_R, AC_G, AC_B, 0.35f * ae);
+      if (foco) gfx_icone((GfxRect){ r.x + 22.0f, r.y + (r.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_plus", 0.07f, 0.075f, 0.086f, ae);
+      else gfx_icone((GfxRect){ r.x + 22.0f, r.y + (r.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_plus", AC_R, AC_G, AC_B, ae);
+      { TxtLinha l1 = foco ? txt_linha_corta(TXT_G21B, i18n("Conectar por IP"), TINTA, 255, r.w - 86.0f)
+                           : txt_linha_corta(TXT_G21B, i18n("Conectar por IP"), TX, 255, r.w - 86.0f);
+        txt_desenhar_alpha(l1, r.x + 64.0f, r.y + (r.h - l1.h) * 0.5f, ae); }
       ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, y0, y1, ptrFoFoco, ptrFoOk, i, 0);
     } else if (it->tipo == FI_CONTINUAR) {
       char tt[24], m[80];
@@ -1080,7 +1098,7 @@ static void chipDesenhar(Uint32 agora) {
 int castui_aberto(void) { return tvc.ativo || rem.aberto || fo.aberto; }
 
 int castui_evento(const SDL_Event *e) {
-  if (!cast_disponivel()) return 0;
+  if (!cast_disponivel() || teclado_aberto()) return 0;
   if (e->type != SDL_KEYDOWN && e->type != SDL_KEYUP) return 0;
   if (tvc.ativo) return tvcEvento(e);
   if (rem.aberto) return remEvento(e);
@@ -1096,6 +1114,17 @@ void castui_atualizar(float dt, Uint32 agora) {
   tvPasso(agora);
   tvc.entra = aproximar(tvc.entra, tvc.ativo ? 1.0f : 0.0f, dt, 10.0f);
   // A folha: aceito pela TV = o celular para e vira o controle.
+  if (fo.pedindoIp && !teclado_aberto()) {
+    int r = teclado_resultado();
+    fo.pedindoIp = 0;
+    if (r == TECLADO_PRONTO) {
+      snprintf(fo.ultimoIp, sizeof fo.ultimoIp, "%s", teclado_texto());
+      if (cast_sondar_ip(fo.ultimoIp))
+        ilha_avisar("cast", ILHA_INFO, "aj_cast", i18n("Procurando TV nesse IP…"), 2500u, 0);
+      else
+        ilha_avisar("cast", ILHA_ERRO, "aj_wifi-off", i18n("Endereço IP inválido."), 3000u, 0);
+    }
+  }
   if (fo.aberto && cast_envio(&env) == CEV_ENVIADO) {
     fo.aberto = 0;
     cast_descobrir(0);

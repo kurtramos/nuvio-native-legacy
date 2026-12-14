@@ -6813,10 +6813,12 @@ static void focoDemorado(Uint32 agora) {
 void stream_folha_atualizar(float dt, Uint32 agora) {
   focoDemorado(agora);
   if (!aberta && anim <= .001f) selosVistaLimpar();
-  selosAquecerPasso();
+  if (aberta && anim > 0.92f) selosAquecerPasso();
   int nf;
-  focoDemorado(agora);
-  medirCabecalho();
+  if (aberta) {
+    focoDemorado(agora);
+    medirCabecalho();
+  }
   if (aberta || anim > 0.001f) folhaGeometria();
   anim=anim_mola(anim,aberta?1:0,dt,NV_MOLA_TELA);
   if(!aberta) { detAberto=0; if (ptAberto) partes_cancelar(); ptAberto=0; fmAberto=0; ctxhold_cancelar(&folhaHold); }
@@ -6884,25 +6886,27 @@ void stream_folha_atualizar(float dt, Uint32 agora) {
   // `upd`). Abrir (stream_folha_abrir), as teclas e o desenho montam de novo
   // por conta propria; o foco pedido com a folha fechada era sobrescrito ao
   // abrir, entao sai daqui tambem.
-  if (!aberta && anim < .005f) { focoFixo = -1; folhaRelogio = 0; return; }
-  folhaGeometria();
+  if (!aberta) {
+    if (anim < .005f) { focoFixo = -1; folhaRelogio = 0; }
+    return;
+  }
   // #205: a carta em foco que um fio de conferencia acabou de achar fora do
   // cache deixa o grupo por um lugar atras dos cached do seu grupo. Prender o
   // foco pelo indice ANTES do montar, com o Y da linha como ela esta agora —
   // depois do montar o focoFixo e reposto na linha nova (o mesmo padrao de
   // stream_lista_acrescentar).
   // The list cache check moved rows: the focused card stays where it is.
-  if (atomic_exchange(&loteFoco, 0) && aberta && grupo == 1 && foco >= 0 && foco < nOrdem &&
+  if (atomic_exchange(&loteFoco, 0) && grupo == 1 && foco >= 0 && foco < nOrdem &&
       filtrado(foco) >= 0) {
     focoFixo = filtrado(foco);
     focoFixoY = linhaTopo(foco);
   }
   { int fl = atomic_exchange(&foraCacheFoco, -1);
-    if (fl >= 0 && aberta && grupo == 1 && filtrado(foco) == fl) {
+    if (fl >= 0 && grupo == 1 && filtrado(foco) == fl) {
       focoFixo = fl;
       focoFixoY = foco >= 0 && foco < nOrdem ? linhaTopo(foco) : 0;
     } }
-  montar(automaticaDaFolha());
+  folhaDados();
   nf=nOrdem;
   if(grupo==2 && !chipsOcultos(NULL,0)) grupo=0;
   if(grupo==1 && foco>=nf) foco=nf>0?nf-1:0;
@@ -7664,6 +7668,7 @@ static Uint32 folhaAgora;
 // forma, e a ilha segue chamando o ultimo corpo enquanto encolhe.
 static void corpoIlhaFolha(GfxRect c, float a, void *u) {
   (void)u;
+  if (a < 0.04f || c.w < FOLHA_W * 0.50f) return;
   if (folhaRelogio && aberta && a > .5f && ponteiro_ativo()) ponteiro_camada();
   corpoFolha(c.x, c.w, a, folhaAgora, 1);
 }
