@@ -65,6 +65,8 @@
 #include "legacytube.h"
 #include "ilha.h"
 #include "ytconta.h"
+#include "perfis.h"
+#include "ilha.h"
 #include "ltbib.h"
 #include "ajustes.h"
 #include "anim.h"
@@ -806,6 +808,23 @@ static void eventoConteudo(SDL_Keycode k) {
   }
 }
 
+static int contaModal, contaFoco;
+static void lmAbrirConta(void) { contaModal = 1; contaFoco = 0; }
+static void lmFecharConta(void) { contaModal = 0; }
+static void lmAcaoConta(int idx) {
+  int lig = ytconta_ligada();
+  lmFecharConta();
+  if (idx == 0) {
+    if (lig) { ytconta_garantir(1); ilha_avisar(i18n("Sincronizando conta do YouTube…")); }
+    else ajustes_pedir_abrir_modulo(5);
+  } else if (idx == 1) {
+    ajustes_pedir_abrir_modulo(lig ? 5 : 4);
+  }
+}
+static void ptLmConta(int a, int b) { (void)a; (void)b; lmAbrirConta(); }
+static void ptLmContaItem(int a, int b) { (void)b; lmAcaoConta(a); }
+static void ptLmContaFechar(int a, int b) { (void)a; (void)b; lmFecharConta(); }
+
 static void eventoNavegar(SDL_Keycode k) {
   if (zona == Z_CONT) {
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { escolher(); return; }
@@ -840,10 +859,12 @@ static void eventoNavegar(SDL_Keycode k) {
       else sair = 1;
       break;
     case SDLK_RIGHT:
-      if (cursorTopo < N_ABAS) { cursorTopo++; if (cursorTopo < N_ABAS) irAba(cursorTopo); focoMudou(); }
+      if (cursorTopo < N_ABAS + 2) { cursorTopo++; if (cursorTopo < N_ABAS) irAba(cursorTopo); focoMudou(); }
       break;
     case SDLK_RETURN: case SDLK_KP_ENTER:
       if (cursorTopo == N_ABAS) abrirBusca();
+      else if (cursorTopo == N_ABAS + 1) ajustes_pedir_abrir_modulo(4);
+      else if (cursorTopo == N_ABAS + 2) lmAbrirConta();
       else if (cursorTopo == ABA_INICIO || cursorTopo == ABA_ALTA) { garantirKiosk(SDL_GetTicks(), 1); irAba(cursorTopo); }
       else irAba(cursorTopo);
       break;
@@ -989,6 +1010,17 @@ void lmusicaui_evento(const SDL_Event *e) {
   }
   if (e->type != SDL_KEYDOWN) return;
   focoInicial = 0;
+  if (contaModal) {
+    if (e->type != SDL_KEYDOWN) return;
+    if (nv_tecla_voltar(e)) { lmFecharConta(); return; }
+    switch (e->key.keysym.sym) {
+      case SDLK_UP: if (contaFoco > 0) contaFoco--; break;
+      case SDLK_DOWN: if (contaFoco < 2) contaFoco++; break;
+      case SDLK_RETURN: case SDLK_KP_ENTER: lmAcaoConta(contaFoco); break;
+      default: break;
+    }
+    return;
+  }
   if (menuAberto) { eventoMenu(&e->key); return; }
   k = e->key.keysym.sym;
   // As teclas de midia do controle, em qualquer lugar da LegacyMusic.
@@ -1623,6 +1655,7 @@ static void desenharSecoes(void) {
 // O topo: a marca a esquerda e as abas numa pilula de vidro centrada. Larga
 // (TV): o nome de cada aba; estreita: so os icones (a aba aberta com o nome,
 // se couber). A lupa no fim mostra a busca atual.
+static void ptLmAjustes(int a, int b) { (void)a; (void)b; ajustes_pedir_abrir_modulo(4); }
 static void desenharTopo(void) {
   float th = topoH(), yc = Y_TOPO + th * 0.5f, W = NV_TELA_W;
   float lx = retrato() || toque() ? x0() : fmaxf(x0(), ajustes_ilha_x() / lmEsc() + 202.0f), fim;
@@ -1657,7 +1690,30 @@ static void desenharTopo(void) {
   // tela); sem vidro, o #1A1C21 do topo A27 opaco.
   { GfxRect trilho = { px, Y_TOPO, tot, th };
     if (ajustes_vidro()) gfx_vidro_chip(trilho, 0.5f, 0.55f, 1.0f);
-    else gfx_cor(trilho, 0.5f, 0.102f, 0.110f, 0.129f, 1.0f); }
+    else gfx_cor(trilho, 0.5f, 0.102f, 0.110f, 0.129f, 1.0f);
+    // Atalho rapido de Ajustes (engrenagem) + Perfil/YouTube logo a direita do trilho.
+    { float bx = trilho.x + trilho.w + 14.0f;
+      if (bx + th <= W - margemD()) {
+        GfxRect sr = { bx, Y_TOPO, th, th };
+        int fAj = !tocandoAberto && !menuAberto && zona == Z_TOPO && cursorTopo == N_ABAS + 1;
+        gfx_cor(sr, 0.5f, 1.0f, 1.0f, 1.0f, fAj ? 0.96f : 0.08f);
+        gfx_anel(sr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, fAj ? 0.95f : 0.16f);
+        { float kc = fAj ? 0.06f : 0.95f;
+          gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings", kc, kc, kc, fAj ? 1.0f : 0.86f); }
+        alvo(sr, NULL, ptLmAjustes, 0, 0);
+        bx += th + 10.0f;
+      }
+      if (bx + th <= W - margemD()) {
+        GfxRect pr = { bx, Y_TOPO, th, th };
+        int fPr = !tocandoAberto && !menuAberto && zona == Z_TOPO && cursorTopo == N_ABAS + 2;
+        gfx_cor(pr, 0.5f, 1.0f, 1.0f, 1.0f, fPr ? 0.96f : 0.08f);
+        gfx_anel(pr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, fPr ? 0.95f : 0.16f);
+        { float kc = fPr ? 0.06f : 0.95f;
+          gfx_icone((GfxRect){ pr.x + (pr.w - 22.0f) * 0.5f, pr.y + (pr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_user", kc, kc, kc, fPr ? 1.0f : 0.88f); }
+        if (ytconta_ligada())
+          gfx_cor((GfxRect){ pr.x + pr.w - 13.0f, pr.y + pr.h - 13.0f, 11.0f, 11.0f }, 0.5f, 0.22f, 0.85f, 0.48f, 1.0f);
+        alvo(pr, NULL, ptLmConta, 0, 0);
+      } } }
   px += 6.0f;
   for (int i = 0; i <= N_ABAS; i++) {
     GfxRect r0 = { px, Y_TOPO + 6.0f, ws[i], th - 12.0f }, r;
@@ -2025,6 +2081,45 @@ static void desenharTocando(void) {
     gfx_opacidade_grupo = 1.0f; }
 }
 
+static void lmDesenharContaModal(void) {
+  int lig = ytconta_ligada();
+  char ytNome[150] = "", sub[220];
+  const ContaPerfil *pf = perfis_item_ativo();
+  const char *pNome = (pf && pf->nome[0]) ? pf->nome : i18n("Perfil local");
+  float mw = fminf(NV_TELA_W - 64.0f, retrato() ? 640.0f : 600.0f);
+  float mh = 360.0f, mx = (NV_TELA_W - mw) * 0.5f, my = (NV_TELA_H - mh) * 0.5f;
+  const char *ops[3];
+  if (lig) {
+    ytconta_nome(ytNome, sizeof ytNome);
+    snprintf(sub, sizeof sub, i18n("Sincronizado: %s · playlists, curtidas e gostos do YouTube"), ytNome[0] ? ytNome : "YouTube");
+    ops[0] = i18n("Sincronizar agora");
+    ops[1] = i18n("Gerenciar conta do YouTube");
+  } else {
+    snprintf(sub, sizeof sub, i18n("Sem conta do YouTube · usando dados locais de %s"), pNome);
+    ops[0] = i18n("Conectar conta do YouTube");
+    ops[1] = i18n("Ajustes da LegacyMusic");
+  }
+  ops[2] = i18n("Fechar");
+  gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0, 0.02f, 0.02f, 0.04f, 0.72f);
+  alvo((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, NULL, ptLmContaFechar, 0, 0);
+  gfx_vidro_ou_solido((GfxRect){ mx, my, mw, mh }, 26.0f / mh, GFX_VIDRO_DENS, 1.0f, 0.09f, 0.08f, 0.13f, 0.97f);
+  gfx_anel((GfxRect){ mx, my, mw, mh }, 26.0f / mh, 1.5f, 1, 1, 1, 0.16f);
+  { TxtLinha t = txt_linha_corta(TXT_AJ_TIT28, i18n("Perfil e YouTube"), TX, mw - 56.0f);
+    TxtLinha s = txt_linha_corta(TXT_ILHA_SUB_L, sub, 195, 200, 212, 255, mw - 56.0f);
+    txt_desenhar(t, mx + 28.0f, my + 24.0f);
+    txt_desenhar(s, mx + 28.0f, my + 24.0f + t.h + 8.0f); }
+  for (int i = 0; i < 3; i++) {
+    GfxRect r = { mx + 24.0f, my + 122.0f + i * 72.0f, mw - 48.0f, 60.0f };
+    int f = contaFoco == i;
+    if (f) gfx_cor(r, 16.0f / r.h, 0.96f, 0.97f, 0.98f, 1.0f);
+    else gfx_cor(r, 16.0f / r.h, 1, 1, 1, 0.08f);
+    { TxtLinha l = f ? txt_linha_corta(TXT_G21B, ops[i], 18, 18, 22, 255, r.w - 36.0f)
+                     : txt_linha_corta(TXT_G21B, ops[i], TX, r.w - 36.0f);
+      txt_desenhar(l, r.x + 18.0f, r.y + (r.h - l.h) * 0.5f); }
+    alvo(r, NULL, ptLmContaItem, i, 0);
+  }
+}
+
 void lmusicaui_desenhar(Uint32 agora) {
   float escAnt;
   agoraDes = agora;
@@ -2048,6 +2143,7 @@ void lmusicaui_desenhar(Uint32 agora) {
     desenharMini();
   }
   if (menuAberto) desenharMenu();
+  if (contaModal) lmDesenharContaModal();
   gfx_escala_sair(escAnt);
   if (teclado_aberto()) teclado_desenhar(agora);
   if (eqtela_aberta()) eqtela_desenhar(agora);

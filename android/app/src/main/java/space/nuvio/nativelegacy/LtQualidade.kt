@@ -79,6 +79,36 @@ object LtQualidade {
         return r.sortedWith(compareByDescending<Opcao> { it.altura }.thenByDescending { it.fps }.thenBy { if (it.hdr) 1 else 0 })
     }
 
+    // ESCADA COMPLETA (hardware-only): inclui todas as resolucoes e codecs
+    // (H.264, VP9, AV1) que o aparelho DECODIFICA EM HARDWARE, pegando o maior
+    // bitrate de cada (altura, fps, HDR, codec). Nunca libera 4K sem suporte de
+    // hardware, mas permite escolher entre VP9/AV1/H.264 e ver o bitrate real.
+    fun escadaCompleta(ops: List<Opcao>, formato: Int, hdrOk: Boolean,
+                       decodifica: (Opcao) -> Boolean): List<Opcao> {
+        val familias = ordem(formato)
+        val validas = ops.filter { o ->
+            o.familia in familias && (!o.hdr || hdrOk) && o.altura > 0 && decodifica(o)
+        }
+        val porClasse = validas.groupBy { it.classe }
+        val r = ArrayList<Opcao>()
+        for ((_, grupo) in porClasse) {
+            val melhoresPorCodec = familias.mapNotNull { f ->
+                grupo.filter { it.familia == f }.maxByOrNull { it.bitrate }
+            }
+            if (melhoresPorCodec.isEmpty()) continue
+            val h = melhoresPorCodec.first().altura
+            if (h >= 720) r.addAll(melhoresPorCodec)
+            else r.add(melhoresPorCodec.first())
+        }
+        val ordemCodec = familias.withIndex().associate { (i, f) -> f to i }
+        return r.sortedWith(
+            compareByDescending<Opcao> { it.altura }
+                .thenByDescending { it.fps }
+                .thenBy { if (it.hdr) 1 else 0 }
+                .thenBy { ordemCodec[it.familia] ?: 9 }
+        )
+    }
+
     // AUTOMATICA: a melhor SDR ate min(tela, teto) (teto 0 = so a tela). Sem
     // nenhuma ate ali, a menor da escada.
     fun automatica(escada: List<Opcao>, alturaTela: Int, teto: Int): Opcao? {

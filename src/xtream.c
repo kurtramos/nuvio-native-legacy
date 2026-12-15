@@ -801,6 +801,25 @@ static int urlFormato(const char *id, const char *ext, char *url, unsigned n) {
   return 1;
 }
 
+static int urlCatchup(const char *id, time_t ini, int durMin, char *url, unsigned n) {
+  char u[300], s[300], dt[32];
+  struct tm lt;
+  if (!xtream_e_id(id) || !url || n < 2 || ini <= 0) return 0;
+  if (durMin < 5) durMin = 5;
+  if (durMin > 360) durMin = 360;
+  localtime_r(&ini, &lt);
+  snprintf(dt, sizeof dt, "%04d-%02d-%02d:%02d-%02d",
+           lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min);
+  pthread_mutex_lock(&trava);
+  carregarTravado();
+  if (!servidor[0] || !usuario[0] || !senha[0]) { pthread_mutex_unlock(&trava); return 0; }
+  urlenc(usuario, u, sizeof u);
+  urlenc(senha, s, sizeof s);
+  snprintf(url, n, "%s/timeshift/%s/%s/%d/%s/%s.ts", servidor, u, s, durMin, dt, id + 7);
+  pthread_mutex_unlock(&trava);
+  return 1;
+}
+
 // --- grade curta por canal (#158) -------------------------------------------
 // get_short_epg devolve os proximos N programas de UM canal, sem baixar o
 // XMLTV inteiro do provedor — que no registro 6311 passou do teto de 32 MB e
@@ -936,6 +955,10 @@ int xtream_fonte_total(unsigned id) {
 int xtream_url_formato(const char *id, const char *ext, char *url, unsigned n) {
   unsigned f; char original[80]; if (!iptvid_ler("xtream:", id, &f, original, sizeof original)) return 0;
   unsigned a = usarFonte(f); int r = urlFormato(original, ext, url, n); usarFonte(a); return r;
+}
+int xtream_url_catchup(const char *id, time_t ini, int durMin, char *url, unsigned n) {
+  unsigned f; char original[80]; if (!iptvid_ler("xtream:", id, &f, original, sizeof original)) return 0;
+  unsigned a = usarFonte(f); int r = urlCatchup(original, ini, durMin, url, n); usarFonte(a); return r;
 }
 int xtream_epg_curto(const char *id, XtreamProg *out, int max, int *status) {
   unsigned f; char original[80]; if (status) *status = 0;

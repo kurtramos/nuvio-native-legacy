@@ -128,6 +128,8 @@ int xtream_url(const char *id, char *url, unsigned n);
 int xtream_formatos(const char *ext[2]);
 // A URL com a extensao pedida.
 int xtream_url_formato(const char *id, const char *ext, char *url, unsigned n);
+// URL de catch-up (timeshift) de um programa passado: durMin minutos a partir de ini.
+int xtream_url_catchup(const char *id, time_t ini, int durMin, char *url, unsigned n);
 // Avisa que esta URL tocou (loadCompleted): o formato dela vai primeiro nos
 // proximos canais da sessao.
 void xtream_formato_funcionou(const char *url);

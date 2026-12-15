@@ -1183,6 +1183,163 @@ static void ajcCenaLegacy(void) {
 #include "ajustes_ux_cenas_home.inc"
 #include "ajustes_ux_cenas_titulo.inc"
 
+// --- cenas animadas Legacy+ (som, LegacyTube, Enviar para a TV, Arena) -----------------
+static void ajcCenaSom(int op) {
+  float t = (float)(SDL_GetTicks() % 6000u) / 6000.0f;
+  float k = ajc_onda(2.6f);
+  ajc_luz(0, 0, 640, 360, 0, 320, 170, 290, 0.96f, 0.25f, 0.45f, 0.14f + 0.05f * k);
+  ajc_vidro(46, 34, 548, 292, 24, 1.0f);
+  // 10 barras animadas do equalizador / espectro de som
+  for (int i = 0; i < 10; i++) {
+    float ph = t * 6.28318f * 2.0f + i * 0.65f;
+    float h = 28.0f + 98.0f * (0.5f + 0.5f * sinf(ph));
+    if (op == AJ_LM_NORMALIZAR && ajcLig(op) > 0.5f) h = 58.0f + 26.0f * sinf(ph);
+    if (op == AJ_LT_REFORCO) h *= 0.85f + 0.18f * ajcValor(op);
+    if (h > 136.0f) h = 136.0f;
+    float bx = 92.0f + i * 46.0f;
+    if (i == 3 || i == 4 || i == 5) ajc_acento_ret(bx, 224.0f - h, 28.0f, h, 8.0f, 0.95f);
+    else ajc_ret(bx, 224.0f - h, 28.0f, h, 8.0f, 0.95f, 0.35f, 0.55f, 0.68f);
+  }
+  if (op == AJ_LM_NORMALIZAR) {
+    float lig = ajcLig(op);
+    ajc_ret(84, 152, 472, 3, 1.5f, 0.30f, 0.90f, 0.55f, 0.25f + 0.70f * lig);
+    ajcChaveCanto(lig);
+  } else if (op == AJ_LM_ENTRE) {
+    float p = fmodf(t * 2.0f, 1.0f);
+    ajc_ret(84, 248, 240 * (1.0f - p * 0.45f), 10, 5, 0.96f, 0.35f, 0.55f, 0.85f);
+    ajc_acento_ret(260 + 60 * (1.0f - p), 248, 220, 10, 5, 0.85f);
+    ajcSelo(i18n("Transição"), 84, 274, 14, 1.0f, 1.0f);
+  } else if (op == AJ_LM_PULAR_SILENCIO) {
+    float lig = ajcLig(op), pos = fmodf(t * 2.2f, 1.0f);
+    if (lig > 0.5f && pos > 0.35f && pos < 0.68f) pos = 0.72f;
+    ajc_neutro(84, 250, 472, 10, 5, 1.0f);
+    ajc_ret(248, 250, 140, 10, 4, 0.95f, 0.72f, 0.20f, 0.55f);
+    ajc_acento_ret(84, 250, 472 * pos, 10, 5, 1.0f);
+    ajcChaveCanto(lig);
+  } else if (op == AJ_LM_LETRAS) {
+    int ativo = ((int)(t * 6.0f)) % 3;
+    for (int r = 0; r < 3; r++) {
+      float ry = 244.0f + r * 24.0f;
+      if (r == ativo) ajc_acento_ret(110, ry, 280, 10, 5, 1.0f);
+      else ajc_barra(140, ry, 220, 0.42f);
+    }
+  } else {
+    float x = 84.0f;
+    int q = op == AJ_LM_QUALIDADE ? (int)(ajcValor(op) + 0.5f) : 0;
+    x += ajcSelo("Opus 160 kbps", x, 256, 14, q == 0 ? 1.0f : 0.0f, 1.0f) + 12.0f;
+    x += ajcSelo("AAC 128 kbps", x, 256, 14, q == 1 ? 1.0f : 0.0f, 1.0f) + 12.0f;
+    ajcSelo("64 kbps", x, 256, 14, q == 2 ? 1.0f : 0.0f, 1.0f);
+  }
+}
+
+static void ajcCenaLegacyTube(int op) {
+  float t = (float)(SDL_GetTicks() % 5000u) / 5000.0f;
+  float k = ajc_onda(3.0f);
+  ajc_luz(0, 0, 640, 360, 0, 520, 40, 320, 0.95f, 0.20f, 0.24f, 0.14f + 0.04f * k);
+  ajc_vidro(40, 28, 560, 304, 22, 1.0f);
+  if (op == AJ_LT_SB_CATS || op == AJ_LT_SB_PERGUNTAR) {
+    // Player com trecho Sponsor verde e salto automatico animado
+    float pos = t;
+    int pulou = pos >= 0.34f && pos < 0.62f;
+    float pDraw = pulou ? 0.64f : pos;
+    ajc_painel(68, 54, 504, 180, 14, 0.95f);
+    ajc_neutro(86, 252, 468, 12, 6, 1.0f);
+    ajc_ret(86 + 468 * 0.34f, 252, 468 * 0.28f, 12, 4, 0.18f, 0.84f, 0.44f, 0.95f);
+    ajc_acento_ret(86, 252, 468 * pDraw, 12, 6, 1.0f);
+    ajc_ret(86 + 468 * pDraw - 8, 246, 16, 24, 8, 1, 1, 1, 1.0f);
+    ajcSelo("SponsorBlock", 86, 280, 14, 1.0f, 1.0f);
+    if (pulou) ajcSelo(i18n("Pulando anúncio →"), 256, 126, 15, 1.0f, 1.0f);
+  } else if (op == AJ_LT_DEARROW_TIT || op == AJ_LT_DEARROW_CAPA) {
+    float lig = ajcLig(op);
+    ajc_painel(68, 60, 230, 140, 14, 0.95f);
+    ajc_ret(84, 78, 198, 104, 10, 0.88f, 0.22f, 0.22f, 0.45f * (1.0f - lig) + 0.12f);
+    ajcTexto("CLICKBAIT!!!", 16, 1, 98, 118, 0.85f * (1.0f - lig) + 0.15f);
+    ajc_painel(342, 60, 230, 140, 14, 0.95f);
+    ajc_acento_ret(358, 78, 198, 104, 10, 0.35f + 0.55f * lig);
+    ajcTexto("DeArrow", 16, 1, 412, 118, 0.45f + 0.55f * lig);
+    ajc_barra(358, 224, 190, 0.85f);
+    ajc_barra(358, 244, 128, 0.45f);
+    ajcChaveCanto(lig);
+  } else if (op == AJ_LT_QUALIDADE || op == AJ_LT_FORMATO || op == AJ_LT_FRACO) {
+    float x = 76.0f;
+    int ativo = ((int)(t * 3.0f)) % 3;
+    ajc_painel(68, 56, 504, 142, 14, 0.92f);
+    ajcSelo("4K · VP9 · 18 Mbps", 92, 92, 15, ativo == 0 ? 1.0f : 0.0f, 1.0f);
+    ajcSelo("1080p60 · AV1", 316, 92, 15, ativo == 1 ? 1.0f : 0.0f, 1.0f);
+    ajcSelo("720p · H.264", 92, 140, 15, ativo == 2 ? 1.0f : 0.0f, 1.0f);
+    x += ajcSelo("Hardware", x, 228, 14, 1.0f, 1.0f) + 12.0f;
+    x += ajcSelo("Opus", x, 228, 14, 0.7f, 1.0f) + 12.0f;
+    ajcSelo("AAC", x, 228, 14, 0.0f, 1.0f);
+    ajc_progresso(76, 282, 488, 0.30f + 0.55f * k, 1.0f);
+  } else {
+    float lig = (op == AJ_LT_SEM_SHORTS || op == AJ_LT_SEM_VISTOS || op == AJ_LT_AUTOPLAY || op == AJ_LT_DISLIKE) ? ajcLig(op) : 1.0f;
+    for (int i = 0; i < 3; i++) {
+      float cx = 74.0f + i * 168.0f;
+      float al = (i == 1 && (op == AJ_LT_SEM_SHORTS || op == AJ_LT_SEM_VISTOS)) ? (1.0f - 0.72f * lig) : 1.0f;
+      ajc_painel(cx, 62, 152, 118, 14, al);
+      ajc_ret(cx + 12, 76, 128, 72, 10, 0.90f, 0.22f, 0.26f, 0.35f * al);
+      ajc_barra(cx + 12, 158, 110, 0.6f * al);
+    }
+    ajc_progresso(74, 246, 492, t, 1.0f);
+    ajcSelo("LegacyTube", 74, 274, 14, 1.0f, 1.0f);
+    ajcChaveCanto(lig);
+  }
+}
+
+static void ajcCenaCast(int op) {
+  float t = (float)(SDL_GetTicks() % 3000u) / 3000.0f;
+  float lig = op == AJ_CAST_RECEBER ? ajcLig(op) : 1.0f;
+  ajc_luz(0, 0, 640, 360, 0, 340, 180, 260, 0.26f, 0.62f, 1.0f, 0.14f * lig);
+  // Celular a esquerda
+  ajc_vidro(78, 86, 116, 198, 20, 1.0f);
+  ajc_ret(92, 110, 88, 134, 10, 0.14f, 0.18f, 0.26f, 1.0f);
+  ajc_acento_ret(106, 158, 60, 28, 14, 0.95f);
+  // Ondas viajando do celular para a TV
+  for (int i = 0; i < 3; i++) {
+    float p = fmodf(t + i * 0.33f, 1.0f);
+    float wx = 216.0f + p * 110.0f;
+    float wa = sinf(p * 3.14159f) * lig;
+    ajc_acento_ret(wx, 174 - 16 * p, 10, 22 + 32 * p, 5, wa);
+  }
+  // TV a direita
+  ajc_vidro(348, 74, 218, 154, 18, 0.45f + 0.55f * lig);
+  ajc_ret(362, 88, 190, 126, 10, 0.10f, 0.14f, 0.22f, 0.55f + 0.45f * lig);
+  ajc_ret(424, 236, 66, 10, 5, 1, 1, 1, 0.30f);
+  if (op == AJ_CAST_PERGUNTAR && ajcLig(op) > 0.5f)
+    ajcSelo(i18n("Aceitar na TV?"), 386, 134, 14, 1.0f, 1.0f);
+  else
+    ajc_progresso(378, 194, 158, t * lig, 1.0f);
+  ajcChaveCanto(lig);
+}
+
+static void ajcCenaArena(int op) {
+  float t = (float)(SDL_GetTicks() % 4000u) / 4000.0f;
+  float k = ajc_onda(2.2f);
+  float esconde = op == AJ_ARENA_ESCONDER_PLACAR ? ajcLig(op) : 0.0f;
+  ajc_luz(0, 0, 640, 360, 0, 160, 120, 260, 0.95f, 0.25f, 0.25f, 0.12f + 0.04f * k);
+  ajc_luz(0, 0, 640, 360, 0, 480, 120, 260, 0.18f, 0.52f, 0.98f, 0.12f + 0.04f * k);
+  ajc_vidro(54, 58, 532, 244, 24, 1.0f);
+  // Selo LIVE piscando
+  ajc_ret(80, 80, 68, 24, 12, 0.92f, 0.18f, 0.22f, 0.72f + 0.28f * k);
+  ajcTexto("LIVE", 13, 1, 96, 84, 1.0f);
+  // Escudos dos dois times + placar
+  ajc_ret(96, 132, 66, 66, 33, 0.95f, 0.72f, 0.18f, 0.90f);
+  ajc_ret(478, 132, 66, 66, 33, 0.18f, 0.68f, 0.36f, 0.90f);
+  if (esconde > 0.5f) {
+    ajcSelo("•••  -  •••", 252, 148, 18, 0.0f, 1.0f);
+  } else {
+    ajcTexto("108  -  104", 26, 1, 248, 146, 1.0f);
+  }
+  ajc_barra(184, 232, 272, 0.45f);
+  // Alerta animado de gol / pontuacao entrando no topo direito
+  if (op == AJ_ARENA_ALERTAS || op == AJ_ARENA_LEMBRETES || op == AJ_ARENA_LEMBRETE_SINTONIA) {
+    float slide = t < 0.25f ? t / 0.25f : (t > 0.80f ? (1.0f - t) / 0.20f : 1.0f);
+    ajcSelo(op == AJ_ARENA_ALERTAS ? "LIVE · 108 - 104" : i18n("Começando agora"),
+            364, 78 - 18 * (1.0f - slide), 14, 1.0f, slide);
+  }
+  if (op == AJ_ARENA_ESCONDER_PLACAR) ajcChaveCanto(esconde);
+}
+
 // --- despacho ------------------------------------------------------------------------
 static void ajcCenaOpcao(int sec, int op) {
   if (ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
@@ -1205,17 +1362,17 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_LT_PAIS: case AJ_LM_PAIS: ajcCenaIcone(op, sec); return;   // o globo, nao a legenda
     case AJ_LM_QUALIDADE: case AJ_LM_ENTRE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
     case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: case AJ_LT_REFORCO: case AJ_EQ:
-      ajcCenaIcone(op, sec); return;   // o icone da linha (o som nao tem cena propria)
+      ajcCenaSom(op); return;
     case AJ_LT_SB_CATS: case AJ_LT_SB_PERGUNTAR: case AJ_LT_DEARROW_TIT: case AJ_LT_DEARROW_CAPA:
     case AJ_LT_SEM_SHORTS: case AJ_LT_SEM_VISTOS: case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: case AJ_LT_ABAS:
-      ajcCenaIcone(op, sec); return;   // LegacyTube: o icone da linha
     case AJ_LT_QUALIDADE: case AJ_LT_FORMATO: case AJ_LT_FRACO: case AJ_LT_AUTOPLAY: case AJ_LT_VELOCIDADE:
-    case AJ_LT_LEGENDAS: case AJ_LT_AUDIO: case AJ_LT_DISLIKE: ajcCenaIcone(op, sec); return;   // o icone da linha
+    case AJ_LT_LEGENDAS: case AJ_LT_AUDIO: case AJ_LT_DISLIKE:
+      ajcCenaLegacyTube(op); return;
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR: case AJ_CAST_PARES: case AJ_CAST_NOME:
-      ajcCenaIcone(op, sec); return;   // Enviar para a TV: o icone da linha
+      ajcCenaCast(op); return;
     case AJ_ARENA_ESCONDER_PLACAR: case AJ_ARENA_LEMBRETE_SINTONIA:
     case AJ_ARENA_TIMES: case AJ_ARENA_LIGAS: case AJ_ARENA_LEMBRETES: case AJ_ARENA_ALERTAS:
-      ajcCenaIcone(op, sec); return;   // Legacy Arena: o icone da linha
+      ajcCenaArena(op); return;
     case AJ_DEBRID_RD: case AJ_DEBRID_TB: case AJ_DEBRID_PM: case AJ_DEBRID_AD: case AJ_DEBRID_AD_TESTAR:
     case AJ_DEBRID_RD_TESTAR: case AJ_DEBRID_TB_TESTAR: case AJ_DEBRID_PM_TESTAR: case AJ_TB_PLANO:
       ajcCenaServico(op, "aj_zap"); return;

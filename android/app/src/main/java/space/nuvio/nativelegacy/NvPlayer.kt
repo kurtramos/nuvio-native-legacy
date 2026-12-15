@@ -1305,6 +1305,18 @@ object NvPlayer {
             Log.i(TAG, "[speed] requested=$v parameters=${p.playbackParameters.speed} pcm=$pcm")
         }
     }
+    @JvmStatic fun qualidadeMax(maxH: Int) {
+        val pedido = pedidos.get()
+        principal.post {
+            if (pedido != pedidos.get()) return@post
+            val p = player ?: return@post
+            val h = if (maxH > 0) maxH else Int.MAX_VALUE
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                .setMaxVideoSize(Int.MAX_VALUE, h)
+                .build()
+            Log.i(TAG, "[quality] maxH=${if (maxH > 0) maxH else 0}")
+        }
+    }
     private val janelaPedido = AtomicInteger()
     // Request -> applied on the UI thread (definida) -> acknowledged after a
     // traversal on a valid surface (aplicada). Lifecycle/layout events drop the

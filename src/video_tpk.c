@@ -5201,6 +5201,9 @@ void video_velocidade_recusada(void) {
   velEnviada = 100;
 }
 int  video_velocidade_bloqueada(void) { return 0; }
+int  video_qualidade_suportada(void) { return 0; }
+void video_qualidade_max(int h) { (void)h; }
+int  video_qualidade_max_atual(void) { return 0; }
 void video_forcar_sdr(void) {}
 void video_encerrar(void) { video_parar(); }
 

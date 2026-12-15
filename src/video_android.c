@@ -121,7 +121,8 @@ static jmethodID mCache, mGanho, mBuffer, mKbps;
 static jmethodID mTitulo, mDescartar, mMorno, mQuadro;
 // #202 (opcional, como os de cima): velocidade(centesimos). Casca sem ele =
 // sem a linha da velocidade.
-static jmethodID mVelocidade;
+static jmethodID mVelocidade, mQualidadeMax;
+static int qualMaxPedida;
 // Legacy+ step 3 (opcional): som(int[]) -- equalizador, reforco, normalizacao
 // e pular silencio da reproducao que abre (som.h).
 static jmethodID mSom;
@@ -172,6 +173,8 @@ static int resolverMetodos(JNIEnv *env) {
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mGanho = NULL; }
   mVelocidade = (*env)->GetStaticMethodID(env, gCls, "velocidade", "(I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mVelocidade = NULL; }
+  mQualidadeMax = (*env)->GetStaticMethodID(env, gCls, "qualidadeMax", "(I)V");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mQualidadeMax = NULL; }
   mSom = (*env)->GetStaticMethodID(env, gCls, "som", "([I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mSom = NULL; }
   mPreparar = (*env)->GetStaticMethodID(env, gCls, "preparar", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
@@ -3219,6 +3222,12 @@ void video_velocidade_recusada(void) { velRecusada = 1; velPedida = 100; }   // 
 // The Android bridge decodes to PCM at non-normal speeds, restoring encoded
 // output eligibility at 1x. VelMedidor still verifies the actual media clock.
 int  video_velocidade_bloqueada(void) { return 0; }
+int  video_qualidade_suportada(void) { return mQualidadeMax != NULL; }
+void video_qualidade_max(int h) {
+  qualMaxPedida = h > 0 ? h : 0;
+  if (mQualidadeMax && ativo) kInt(mQualidadeMax, qualMaxPedida);
+}
+int  video_qualidade_max_atual(void) { return qualMaxPedida; }
 void video_forcar_sdr(void) {}
 void video_encerrar(void) { video_parar(); }
 #endif

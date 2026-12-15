@@ -608,6 +608,9 @@ void video_encerrar(void) {}
 static int velMac = VEL_NORMAL;
 int  video_velocidade_suportada(void) { return 1; }
 void video_velocidade(int c) { velMac = c > 0 ? c : VEL_NORMAL; }
+int  video_qualidade_suportada(void) { return 0; }
+void video_qualidade_max(int h) { (void)h; }
+int  video_qualidade_max_atual(void) { return 0; }
 int  video_velocidade_atual(void) { return velMac; }
 void video_velocidade_recusada(void) { velMac = VEL_NORMAL; }
 // Capturas: o passthrough simulado (cacheboost_ganho_relato) esmaece a linha.

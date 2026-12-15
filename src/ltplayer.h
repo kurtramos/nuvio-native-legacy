@@ -9,24 +9,24 @@
 #define NV_LTPLAYER_H
 #include <stddef.h>
 
-#define LTP_QUAL_MAX  16
-#define LTP_AUDIO_MAX 12
+#define LTP_QUAL_MAX  24
+#define LTP_AUDIO_MAX 16
 #define LTP_CAP_MAX   60
 #define LTP_SB_MAX    100
 #define LTP_SB_URL    320
 #define LTP_VEL_N     8
 
-typedef struct { int itag, altura, fps, hdr; char codec[8]; } LtpQual;
+typedef struct { int itag, altura, fps, hdr, kbps; char codec[8]; } LtpQual;
 // tipo: "original", "dublado", "auto" (dublado automaticamente), "descritivo",
 // "secundario" ou "".
-typedef struct { char id[40], nome[64], tipo[12]; } LtpAudio;
+typedef struct { char id[48], nome[64], tipo[12], codec[8]; int kbps; } LtpAudio;
 typedef struct { double t; char nome[96]; } LtpCap;
 
 typedef struct {
   LtpQual q[LTP_QUAL_MAX]; int nq;
   int atualItag, autoItag;            // a que toca e a que a Automatica escolheria
   LtpAudio a[LTP_AUDIO_MAX]; int na;  // so com duas ou mais faixas
-  char audioAtual[40];
+  char audioAtual[48];
   LtpCap c[LTP_CAP_MAX]; int nc;
   long long likes, views, inscritos;  // < 0 = desconhecido
   int fraco, tela;                    // modo aparelho fraco em vigor; altura da tela

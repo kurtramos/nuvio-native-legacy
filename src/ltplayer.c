@@ -64,6 +64,7 @@ int ltp_ler_info(const char *json, LtpInfo *o) {
     q->altura = (int)numEm(p, f, "h", 0);
     q->fps = (int)numEm(p, f, "fps", 0);
     q->hdr = numEm(p, f, "hdr", 0) > 0;
+    q->kbps = (int)numEm(p, f, "kbps", 0);
     js_texto_raiz_em(p, f, "codec", q->codec, sizeof q->codec);
     if (q->itag > 0 && q->altura > 0) o->nq++;
   }
@@ -75,6 +76,8 @@ int ltp_ler_info(const char *json, LtpInfo *o) {
     js_texto_raiz_em(p, f, "id", a->id, sizeof a->id);
     js_texto_raiz_em(p, f, "nome", a->nome, sizeof a->nome);
     js_texto_raiz_em(p, f, "tipo", a->tipo, sizeof a->tipo);
+    js_texto_raiz_em(p, f, "codec", a->codec, sizeof a->codec);
+    a->kbps = (int)numEm(p, f, "kbps", 0);
     if (a->id[0]) o->na++;
   }
   for (p = js_array(json, NULL, "capitulos"); p && o->nc < LTP_CAP_MAX; p = js_prox(js_fim(p))) {

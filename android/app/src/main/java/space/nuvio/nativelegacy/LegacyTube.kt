@@ -637,13 +637,23 @@ object LegacyTube {
         }
     }
 
-    // FAIXAS DE AUDIO (step 3): original, dublado, dublado automaticamente
-    // (xtags "acont=dubbed-auto"), descritivo. So o M4A com faixas (o par do .mpd).
-    private fun audiosM4a(lista: List<AudioStream>): List<AudioStream> =
-        lista.filter {
-            it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.format == MediaFormat.M4A &&
+    // FAIXAS DE AUDIO (step 3 + Opus/AAC): original, dublado, dublado
+    // automaticamente (xtags "acont=dubbed-auto"), descritivo. Inclui M4A (AAC)
+    // e WebM Opus (quando o aparelho tem decodificador de Opus) com faixas.
+    private fun audiosDash(lista: List<AudioStream>): List<AudioStream> {
+        val comOpus = temOpus()
+        return lista.filter {
+            it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP &&
+                (it.format == MediaFormat.M4A || (comOpus && it.format == MediaFormat.WEBMA_OPUS)) &&
                 temFaixas(it.initEnd, it.indexEnd)
         }
+    }
+
+    private fun audioCodecRotulo(a: AudioStream): String =
+        if (a.format == MediaFormat.WEBMA_OPUS) "Opus" else "AAC"
+
+    private fun audioChave(a: AudioStream): String =
+        "${a.audioTrackId ?: ""}#${if (a.format == MediaFormat.WEBMA_OPUS) "opus" else "aac"}"
 
     private fun taxa(a: AudioStream) = if (a.averageBitrate > 0) a.averageBitrate else a.bitrate
 
@@ -662,13 +672,15 @@ object LegacyTube {
     private fun linguaFaixa(a: AudioStream): String =
         (a.audioLocale?.language ?: a.audioTrackId?.substringBefore('.') ?: "").lowercase(Locale.ROOT)
 
-    // pref: "id:<audioTrackId>" (escolhida no menu do player), "lang:<xx>" (o
-    // ajuste Idioma do audio) ou "" (a original).
+    // pref: "id:<audioTrackId>#<codec>" ou "id:<audioTrackId>" (escolhida no menu
+    // do player), "lang:<xx>" (o ajuste Idioma do audio) ou "" (a original).
     private fun escolherAudio(lista: List<AudioStream>, pref: String): AudioStream? {
         if (lista.isEmpty()) return null
         if (pref.startsWith("id:")) {
             val id = pref.substring(3)
-            lista.filter { (it.audioTrackId ?: "") == id }.maxByOrNull { taxa(it) }?.let { return it }
+            lista.filter { audioChave(it) == id }.maxByOrNull { taxa(it) }?.let { return it }
+            val base = id.substringBefore('#')
+            lista.filter { (it.audioTrackId ?: "") == base }.maxByOrNull { taxa(it) }?.let { return it }
         }
         if (pref.startsWith("lang:")) {
             val l = pref.substring(5).lowercase(Locale.ROOT)
@@ -688,6 +700,8 @@ object LegacyTube {
         val canais = a.itagItem?.audioChannels?.takeIf { it > 0 } ?: 2
         val fps = if (v.fps > 0) v.fps else 30
         val mime = if (v.format == MediaFormat.WEBM) "video/webm" else "video/mp4"
+        val audioMime = if (a.format == MediaFormat.WEBMA_OPUS) "audio/webm" else "audio/mp4"
+        val audioCodec = a.codec ?: if (a.format == MediaFormat.WEBMA_OPUS) "opus" else "mp4a.40.2"
         val lang = a.audioLocale?.toLanguageTag()?.takeIf { it.isNotEmpty() && it != "und" }
         return """<?xml version="1.0" encoding="UTF-8"?>
 <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" type="static" mediaPresentationDuration="PT${duracao}S" minBufferTime="PT1.5S">
@@ -698,8 +712,8 @@ object LegacyTube {
 <SegmentBase indexRange="${v.indexStart}-${v.indexEnd}"><Initialization range="${v.initStart}-${v.initEnd}"/></SegmentBase>
 </Representation>
 </AdaptationSet>
-<AdaptationSet mimeType="audio/mp4" contentType="audio" subsegmentAlignment="true"${if (lang != null) " lang=\"${xml(lang)}\"" else ""}>
-<Representation id="a" codecs="${xml(a.codec ?: "mp4a.40.2")}" bandwidth="${maxOf(a.bitrate, 1)}" audioSamplingRate="$taxa">
+<AdaptationSet mimeType="$audioMime" contentType="audio" subsegmentAlignment="true"${if (lang != null) " lang=\"${xml(lang)}\"" else ""}>
+<Representation id="a" codecs="${xml(audioCodec)}" bandwidth="${maxOf(taxa(a), 1)}" audioSamplingRate="$taxa">
 <AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="$canais"/>
 <BaseURL>${xml(a.content)}</BaseURL>
 <SegmentBase indexRange="${a.indexStart}-${a.indexEnd}"><Initialization range="${a.initStart}-${a.initEnd}"/></SegmentBase>
@@ -736,24 +750,27 @@ ${legendasXml(subs)}</Period>
             .put("tela", tela)
             .put("atualItag", atualItag)
             .put("autoItag", autoItag)
-            .put("audioAtual", audioAtual?.audioTrackId ?: "")
+            .put("audioAtual", audioAtual?.let { audioChave(it) } ?: "")
             .put("descricao", textoSimples(try { info.description?.content() } catch (_: Throwable) { null }).take(1500))
         val q = JSONArray()
-        for (o in escada.take(16)) {
+        for (o in escada.take(24)) {
             q.put(JSONObject().put("itag", o.itag).put("h", o.altura).put("fps", o.fps)
-                .put("codec", o.familia.rotulo).put("hdr", if (o.hdr) 1 else 0))
+                .put("codec", o.familia.rotulo).put("hdr", if (o.hdr) 1 else 0)
+                .put("kbps", (o.bitrate + 500) / 1000))
         }
         r.put("qualidades", q)
         val a = JSONArray()
-        val porId = faixas.filter { !it.audioTrackId.isNullOrEmpty() }.groupBy { it.audioTrackId!! }
-        if (porId.size >= 2) {
-            for ((id, l) in porId) {
-                val f = l.first()
-                val nome = f.audioTrackName?.takeIf { it.isNotEmpty() }
-                    ?: f.audioLocale?.let { l -> l.getDisplayLanguage(l) }?.takeIf { it.isNotEmpty() } ?: id
-                a.put(JSONObject().put("id", id).put("nome", nome.take(60)).put("tipo", tipoFaixa(f)))
-                if (a.length() >= 12) break
-            }
+        val porChave = faixas.groupBy { audioChave(it) }
+        for ((chave, l) in porChave) {
+            val f = l.maxByOrNull { taxa(it) } ?: continue
+            val nome = f.audioTrackName?.takeIf { it.isNotEmpty() }
+                ?: f.audioLocale?.let { loc -> loc.getDisplayLanguage(loc) }?.takeIf { it.isNotEmpty() }
+                ?: f.audioTrackId?.takeIf { it.isNotEmpty() }
+                ?: "Original"
+            val kbps = (taxa(f) + 500) / 1000
+            a.put(JSONObject().put("id", chave).put("nome", nome.take(60)).put("tipo", tipoFaixa(f))
+                .put("codec", audioCodecRotulo(f)).put("kbps", kbps))
+            if (a.length() >= 16) break
         }
         r.put("audios", a)
         val c = JSONArray()
@@ -820,17 +837,22 @@ ${legendasXml(subs)}</Period>
         val tela = LtQualidade.alturaTela(ctx)
         val hdrOk = !fraco && LtQualidade.telaHdr(ctx)
         val pares = opcoesVideo(info.videoOnlyStreams)
-        var escada = LtQualidade.escada(pares.map { it.first }, formato, fraco, hdrOk) { LtQualidade.decodifica(it) }
+        var escada = LtQualidade.escadaCompleta(pares.map { it.first }, formato, hdrOk) { LtQualidade.decodifica(it) }
         // Nenhum decodificador em hardware respondeu (lista vazia no aparelho):
         // o H.264 de sempre, ate 720p, para nunca ficar sem video.
         if (escada.isEmpty()) {
             escada = LtQualidade.escada(pares.map { it.first }, 3, true, false) { true }
         }
-        val auto = LtQualidade.automatica(escada, tela, maxAltura)
+        val escadaAuto = if (fraco) {
+            LtQualidade.escada(pares.map { it.first }, formato, true, false) { LtQualidade.decodifica(it) }.ifEmpty { escada }
+        } else {
+            LtQualidade.escada(pares.map { it.first }, formato, false, hdrOk) { LtQualidade.decodifica(it) }.ifEmpty { escada }
+        }
+        val auto = LtQualidade.automatica(escadaAuto, tela, maxAltura)
         val escolhida = escada.firstOrNull { it.itag == itagPedido } ?: auto
         val v = escolhida?.let { e -> pares.firstOrNull { it.first.itag == e.itag }?.second }
             ?: melhorVideo(info.videoOnlyStreams, if (maxAltura > 0) maxAltura else 1080)
-        val faixas = audiosM4a(info.audioStreams)
+        val faixas = audiosDash(info.audioStreams)
         val a = escolherAudio(faixas, audioPref)
         extras(r, info, escada, v?.itag ?: 0, auto?.itag ?: 0, faixas, a, fraco, tela)
         if (v != null && a != null && info.duration > 0) {

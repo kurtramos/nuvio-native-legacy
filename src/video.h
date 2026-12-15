@@ -620,6 +620,9 @@ void video_velocidade_recusada(void);
 // passthrough para o receptor (Android: o ExoPlayer nao muda o tempo de um
 // fluxo EAC3/AC3 que ele nao decodifica). A linha fica esmaecida com o motivo.
 int  video_velocidade_bloqueada(void);
+int  video_qualidade_suportada(void);
+void video_qualidade_max(int altura);   // 0 = automatico, ou 2160/1080/720/480/360
+int  video_qualidade_max_atual(void);
 
 void video_encerrar(void);
 

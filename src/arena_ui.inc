@@ -432,6 +432,7 @@ static void arFcModal(int i, int b) { (void)b; arFocoModal = i; }
 
 static void arAtAba(int i, int b)        { (void)b; arTrocarAba(i); }
 static void arAtEsconder(int a, int b)   { (void)a; (void)b; arEsconderAlternar(); }
+static void arAtAjustes(int a, int b)    { (void)a; (void)b; ajustes_pedir_abrir_modulo(2); }
 static void arAtJogo(int pos, int j)     { (void)pos; if (j >= 0 && j < arNJogos) arAbrirCentral(&arJogos[j]); }
 static void arAtProx(int pos, int j)     { (void)pos; if (j < 0) arAbrirTimesModal(); else arAlternarLembrete(j); }
 static void arAtDia(int d, int b)        { (void)b; arTrocarDia(d); }
@@ -775,8 +776,17 @@ static void arDesenharCabecalho(Uint32 agora) {
     x = ic.x + ic.w + 12.0f + t1.w + t2.w + 26.0f;
   }
 
-  // Botao "Esconder placar · Ligado/Desligado" a direita (antes do relogio),
-  // tambem no celular quando cabe na linha da marca.
+  // Botao rapido de Ajustes (engrenagem) antes do relogio + "Esconder placar".
+  {
+    GfxRect sr = { lim - h, y, h, h };
+    if (sr.x > x + 40.0f) {
+      gfx_cor(sr, 0.5f, 1.0f, 1.0f, 1.0f, 0.08f);
+      gfx_anel(sr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.16f);
+      gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings", 0.95f, 0.96f, 0.98f, 0.88f);
+      alvo(sr, clip, NULL, arAtAjustes, 0, 0);
+      lim = sr.x - 10.0f;
+    }
+  }
   {
     char rot[64];
     float bw;

@@ -1719,6 +1719,9 @@ void video_forcar_sdr(void) { }
 // acompanhando — o app web do Nuvio tambem so oferece 1x no AVPlay.
 int  video_velocidade_suportada(void) { return 0; }
 void video_velocidade(int c) { (void)c; }
+int  video_qualidade_suportada(void) { return 0; }
+void video_qualidade_max(int h) { (void)h; }
+int  video_qualidade_max_atual(void) { return 0; }
 int  video_velocidade_atual(void) { return 100; }
 void video_velocidade_recusada(void) {}
 int  video_velocidade_bloqueada(void) { return 0; }

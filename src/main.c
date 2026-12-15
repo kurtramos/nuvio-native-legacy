@@ -1719,6 +1719,14 @@ int main(int argc, char **argv) {
   logoapp_iniciar(dirArte);
   abertura_iniciar(dirArte);
   ajustes_texturas_dir(dirArte);   // materiais CC0 do tema Textura (recorte fraco)
+  // Mostra o primeiro quadro da animacao de abertura ja, antes de carregar fontes/conta/addons (evita 5 s de tela preta).
+  if (abertura_ativa()) {
+    glClearColor(NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    abertura_progresso(0, 4);
+    abertura_desenhar(SDL_GetTicks(), 0.0f, 1);
+    SDL_GL_SwapWindow(win);
+  }
 #ifdef __EMSCRIPTEN__
   // O ARRANQUE CEDE AO NAVEGADOR EM DOIS PONTOS (24/09/2026). Do topo do main
   // ate o primeiro quadro era UMA tarefa so do fio principal: 1,0 a 3,4 s nos
@@ -1791,6 +1799,13 @@ int main(int argc, char **argv) {
   simklauth_carregar_perfil(perfis_ativo());
   NV_ETAPA("app_iniciar");
   arranque_etapa("app_iniciar");
+  if (abertura_ativa()) {
+    glClearColor(NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    abertura_progresso(1, 4);
+    abertura_desenhar(SDL_GetTicks(), 0.016f, 1);
+    SDL_GL_SwapWindow(win);
+  }
   if (!app_iniciar(dirArte)) return 1;
   arranque_etapa("app_iniciar ok");
   NV_ETAPA("addons/catalogo");

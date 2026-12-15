@@ -192,6 +192,7 @@ static float gPreviewLargura(void);
 // 338 px, e um bloco de 5 min (o menor de grade de TV aberta) ainda tem 56.
 #define G_L_JANELA_MIN (gRetrato() ? 60 : 120)
 #define G_L_PASSO_MIN   30     // regua de meia em meia hora, como toda grade
+#define G_L_DESL_MIN   (-720)  // ate 12 h para tras (catch-up / programas passados)
 #define G_L_DESL_MAX   180     // ate 3 h a frente com DIREITA
 #define G_L_BASE    (NV_TELA_H - (gRetrato() ? 62.0f : 0.0f))
 #define G_L_FADE     36.0f     // esmaecimento nas bordas da area rolavel
@@ -292,6 +293,8 @@ typedef struct {
   short fonte;          // indice em ltvF[]
   short epgMetodo;      // EPG_M_* do casamento
   unsigned char sug;    // sem genero da fonte nem da heuristica: candidato a secao do Jev
+  unsigned char arquivo;
+  short arquivoDias;
   const char *grupoOriginal; // fallback before suggestions; persist this in source cache
 } GCanal;
 
@@ -609,6 +612,7 @@ typedef struct {
   const char *id, *nome, *logo, *desc, *epgId, *tvgNome, *url, *ua, *ref, *grupo, *tipo;
   int numero;
   int sug;              // 1 = sem categoria (livecat.h sugere uma depois da carga)
+  int arquivo, arquivoDias;
 } GCru;
 static int sGruposEscolhidos(int f, const char **v, int max);
 static int nomeNaLista(const char *nome, const char *const *v, int n);
@@ -770,6 +774,8 @@ static int sCanalAdd(int f, const GCru *c) {
   g->tipo = ltv_dup(&sArena, c->tipo);
   g->cat = cat;
   g->sug = c->sug ? 1 : 0;
+  g->arquivo = c->arquivo ? 1 : 0;
+  g->arquivoDias = (short)c->arquivoDias;
   g->grupoOriginal = sec ? ltv_dup(&sArena, original) : sCats[cat].nome;
   g->epg = -1;
   g->fonte = (short)f;
@@ -1693,6 +1699,8 @@ static int xtCanal(const XtreamItem *it, void *u) {
     }
   }
   c.numero = it->num;
+  c.arquivo = it->arquivo ? 1 : 0;
+  c.arquivoDias = it->arquivoDias;
   c.desc = c.tvgNome = c.url = c.ua = c.ref = "";
   sCanalAdd(x->fl, &c);
   return 1;
@@ -3684,9 +3692,21 @@ static void buscaAtualizar(float dt, Uint32 agora);
 static void buscaFechar(void);
 
 // O instante que o foco aponta, na grade cheia ou na faixa do mini guia.
+static char pedidoCatchupUrl[1024];
+static char pedidoCatchupTit[160];
+
+int guia_catchup_consumir(char *url, size_t nu, char *tit, size_t nt) {
+  if (!pedidoCatchupUrl[0]) return 0;
+  if (url && nu) snprintf(url, nu, "%s", pedidoCatchupUrl);
+  if (tit && nt) snprintf(tit, nt, "%s", pedidoCatchupTit);
+  pedidoCatchupUrl[0] = 0;
+  pedidoCatchupTit[0] = 0;
+  return 1;
+}
+
 static time_t tFocoAgora(void) {
   time_t t = time(NULL);
-  if (overlay) return tempoDesloc() > 0 ? janelaIni(t) + 10 * 60 : t;
+  if (overlay) return fabsf(tempoDesloc()) >= 1.0f ? janelaIni(t) + 10 * 60 : t;
   return instanteFoco(t);
 }
 
@@ -3696,16 +3716,11 @@ static int programaFocado(GCanal *c, EpgProg *p) {
   return gAgora(c, tFocoAgora(), p);
 }
 
-// OK NUMA CELULA DO FUTURO MARCA (OU DESMARCA) O LEMBRETE — programa que nao
-// comecou nao tem o que assistir, entao o OK ali so pode querer dizer "me
-// avisa". Pedido do dono (25/09/2026): "avisar de um programa que ainda vai
-// comecar". Em qualquer outra celula o OK e o de sempre: assistir o canal.
-// A celula so e do futuro com a grade ADIANTADA (DIREITA), que e justamente
-// o gesto de quem esta procurando o que vem depois.
 static void acaoOk(void) {
   GCanal *c = linhaItem(focoLin, focoCol);
   EpgProg p;
-  if (c && programaFocado(c, &p) && p.ini > time(NULL)) {
+  time_t agoraT = time(NULL);
+  if (c && programaFocado(c, &p) && p.ini > agoraT) {
     char msg[200];
     int r = lembrete_alternar(c->id, c->nome, p.titulo, c->base, p.ini, p.fim);
     if (r == 1) snprintf(msg, sizeof msg, i18n("Lembrete marcado: %s"), p.titulo);
@@ -3716,6 +3731,21 @@ static void acaoOk(void) {
     fflush(stdout);
     return;
   }
+  if (c && programaFocado(c, &p) && p.fim <= agoraT && fabsf(tempoDesloc()) >= 1.0f) {
+    int dias = c->arquivoDias > 0 ? c->arquivoDias : 7;
+    if (c->arquivo && xtream_e_id(c->id) && (agoraT - p.ini) <= (time_t)dias * 86400) {
+      int durMin = (int)((p.fim - p.ini + 59) / 60);
+      if (xtream_url_catchup(c->id, p.ini, durMin, pedidoCatchupUrl, sizeof pedidoCatchupUrl)) {
+        snprintf(pedidoCatchupTit, sizeof pedidoCatchupTit, "%s", p.titulo);
+        pedirCanal(c);
+        return;
+      }
+    }
+    glem_aviso_curto(i18n("Este canal não tem gravação deste programa"));
+    return;
+  }
+  pedidoCatchupUrl[0] = 0;
+  pedidoCatchupTit[0] = 0;
   pedirCanal(c);
 }
 
@@ -3739,7 +3769,7 @@ static void pedirCanal(GCanal *c) {
   // OK NO CANAL QUE JA TOCA (no preview, ou atras da faixa): tela cheia com o
   // MESMO fluxo, sem recarregar nada. Qualquer outro canal abre pelo caminho
   // de sempre — o player_abrir da sessao nova solta o preview.
-  if (!strcmp(c->id, player_id_canal()) &&
+  if (!pedidoCatchupUrl[0] && !strcmp(c->id, player_id_canal()) &&
       (player_mini_no_guia_ativo() || player_aberto())) {
     // Na faixa, o segundo OK (no canal que toca) abre o guia completo, como o
     // AZUL — o caminho de quem nao tem tecla colorida.
@@ -4679,7 +4709,7 @@ void guia_evento(const SDL_Event *e) {
       moverLista(k == SDLK_DOWN ? 1 : -1);
       return;
     }
-    if (k == SDLK_LEFT)  { if (janelaDesl > 0) janelaDesl -= G_L_PASSO_MIN; return; }
+    if (k == SDLK_LEFT)  { if (janelaDesl > G_L_DESL_MIN) janelaDesl -= G_L_PASSO_MIN; return; }
     if (k == SDLK_RIGHT) { if (janelaDesl < G_L_DESL_MAX) janelaDesl += G_L_PASSO_MIN; return; }
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
       // Require a fresh press: the opening OK may repeat past the time guard.
@@ -4787,7 +4817,7 @@ void guia_evento(const SDL_Event *e) {
   // Pedido do dono (21/09/2026): "se quiser trocar algo tem que subir a lista
   // toda". BAIXO no cabecalho volta para a linha em que estava.
   if (modoLista) {
-    if (k == SDLK_LEFT)  { if (janelaDesl > 0) janelaDesl -= G_L_PASSO_MIN;
+    if (k == SDLK_LEFT)  { if (janelaDesl > G_L_DESL_MIN) janelaDesl -= G_L_PASSO_MIN;
                            else { if (barraVisivel()) fontesEntrar(); else { focoTopo = 1; topoCol = G_TOPO_LISTA; } dicaUsou(); } return; }
     if (k == SDLK_RIGHT) { if (janelaDesl < G_L_DESL_MAX) janelaDesl += G_L_PASSO_MIN; return; }
   } else {
@@ -6912,7 +6942,7 @@ static time_t janelaIni(time_t agoraT) {
 // costuma cair no restinho do programa anterior (01:32-02:02 numa janela que
 // abre as 02:00), e o anel abracava uma lasca de 20 px.
 static time_t instanteFoco(time_t agoraT) {
-  if (!modoLista || tempoDesloc() <= 0) return agoraT;
+  if (!modoLista || fabsf(tempoDesloc()) < 1.0f) return agoraT;
   return janelaIni(agoraT) + 10 * 60;
 }
 
@@ -7074,7 +7104,8 @@ static void desenharLinhaLista(GCanal *c, float y, int focada, float a,
         // SINO do lembrete no canto direito da celula. A grade que mudou o
         // horario do programa leva o lembrete junto (ver lembrete.h).
         int li = ps[k].ini > agoraT ? lembrete_achar(c->id, ps[k].ini, ps[k].titulo) : -1;
-        float sinoW = li >= 0 && b.w > 64.0f ? 30.0f : 0.0f;
+        int temRec = ps[k].fim <= agoraT && c->arquivo && xtream_e_id(c->id);
+        float sinoW = (li >= 0 || temRec) && b.w > 64.0f ? 30.0f : 0.0f;
         TxtLinha t = txt_linha_corta(textoRetrato ? TXT_V2_ROT : TXT_CW_TITULO, ps[k].titulo, ct, ct, ct, 255,
                                      b.x + b.w - 14.0f - tx - sinoW);
         if (li >= 0) {
@@ -7084,6 +7115,9 @@ static void desenharLinhaLista(GCanal *c, float y, int focada, float a,
           ajustes_acento(&ar2, &ag2, &ab2);
           gfx_icone((GfxRect){ b.x + b.w - 34.0f, y + (h < 70.0f ? (h - 22.0f) * 0.5f : 10.0f),
                                22.0f, 22.0f }, "sino", ar2, ag2, ab2, a);
+        } else if (temRec) {
+          gfx_cor((GfxRect){ b.x + b.w - 26.0f, y + (h < 70.0f ? (h - 10.0f) * 0.5f : 16.0f),
+                             10.0f, 10.0f }, 0.5f, 0.22f, 0.84f, 0.48f, a);
         }
         if (h < 70.0f) {
           // Celula baixa (faixa): so o titulo, centrado, e a barra do quanto
@@ -7488,7 +7522,7 @@ static int vizinhoLista(int *l, int *c, int dir) {
 static void desenharBanda(float a, Uint32 agora) {
   time_t agoraT = time(NULL);
   time_t ini = janelaIni(agoraT);
-  time_t tFoco = tempoDesloc() > 0 ? ini + 10 * 60 : agoraT;
+  time_t tFoco = fabsf(tempoDesloc()) >= 1.0f ? ini + 10 * 60 : agoraT;
   float topo = NV_TELA_H - 36.0f - (float)G_B_LINHAS * G_B_ROW - 42.0f - 44.0f;
   float yR = topo + 44.0f, y0 = yR + 42.0f, fimY = y0 + (float)G_B_LINHAS * G_B_ROW - 8.0f;
   int ll[G_B_LINHAS], cc[G_B_LINHAS], n = 0, k, passo, subiu = 0;
@@ -7500,7 +7534,7 @@ static void desenharBanda(float a, Uint32 agora) {
 #ifdef NV_TOUCH_UI
   if (!toquerol_livre(&toqueTempo)) toqueTempoMin = (float)janelaDesl;
   toquePpm = G_L_FAIXA_W / G_L_JANELA_MIN;
-  toquerol_vincular(&toqueTempo, (GfxRect){ G_L_FAIXA_X, yR, G_L_FAIXA_W, fimY - yR }, gfx_escala(), 0.0f, G_L_DESL_MAX, 0, &toqueTempoMin);
+  toquerol_vincular(&toqueTempo, (GfxRect){ G_L_FAIXA_X, yR, G_L_FAIXA_W, fimY - yR }, gfx_escala(), (float)G_L_DESL_MIN, (float)G_L_DESL_MAX, 0, &toqueTempoMin);
   ponteiro_rolagem(toqueGuiaRolar);
 #endif
   ajustes_acento(&ar, &ag, &ab);
@@ -7993,10 +8027,17 @@ static void toqueGuiaRetomar(void) {
     if (focoCol < 0) focoCol = 0;
     focoTopo = 0;
   }
-  if (toquerol_livre(&toqueTempo)) janelaDesl = (int)((toqueTempoMin + G_L_PASSO_MIN * 0.5f) / G_L_PASSO_MIN) * G_L_PASSO_MIN;
+  if (toquerol_livre(&toqueTempo)) {
+    float q = toqueTempoMin / (float)G_L_PASSO_MIN;
+    janelaDesl = (int)(q >= 0.0f ? q + 0.5f : q - 0.5f) * G_L_PASSO_MIN;
+    if (janelaDesl < G_L_DESL_MIN) janelaDesl = G_L_DESL_MIN;
+    if (janelaDesl > G_L_DESL_MAX) janelaDesl = G_L_DESL_MAX;
+  }
   toqueLimpar();
 }
 #endif
+
+static void gPtrAjustes(int a, int b) { (void)a; (void)b; ajustes_pedir_abrir_modulo(1); }
 
 void guia_desenhar(Uint32 agora) {
 #ifdef NV_TOUCH_UI
@@ -8018,7 +8059,7 @@ void guia_desenhar(Uint32 agora) {
       toquerol_vincular(&toqueLista, (GfxRect){ G_AREA_X, G_L_TOPO, G_AREA_W, area }, gfx_escala(), 0.0f, fmaxf(0.0f, listaAltura() + G_L_FADE - area), 1, &rolL);
       if (!toquerol_livre(&toqueTempo)) toqueTempoMin = (float)janelaDesl;
       toquePpm = G_L_FAIXA_W / G_L_JANELA_MIN;
-      toquerol_vincular(&toqueTempo, (GfxRect){ G_L_FAIXA_X, G_TOPO, G_L_FAIXA_W, G_L_BASE - G_TOPO }, gfx_escala(), 0.0f, G_L_DESL_MAX, 0, &toqueTempoMin);
+      toquerol_vincular(&toqueTempo, (GfxRect){ G_L_FAIXA_X, G_TOPO, G_L_FAIXA_W, G_L_BASE - G_TOPO }, gfx_escala(), (float)G_L_DESL_MIN, (float)G_L_DESL_MAX, 0, &toqueTempoMin);
     } else {
       toquerol_vincular(&toqueGradeY, (GfxRect){ G_AREA_X, G_TOPO, G_AREA_W, area }, gfx_escala(), 0.0f, fmaxf(0.0f, nLinhas() * G_PASSO_Y - area), 1, &rolY);
       for (int k = 0; k < capToqueGrade; k++) toqueGradeX[k].offset = NULL;
@@ -8044,6 +8085,14 @@ void guia_desenhar(Uint32 agora) {
                            243, 242, 239, 255);
     float sx = G_AREA_X + (float)t.w + 20.0f;
     txt_desenhar_alpha(t, G_AREA_X, G_TOPO_Y + (G_TOPO_H - (float)t.h) * 0.5f, a);
+    if (!overlay) {
+      GfxRect gr = { sx, G_TOPO_Y + (G_TOPO_H - 44.0f) * 0.5f, 44.0f, 44.0f };
+      gfx_cor(gr, 0.5f, 1.0f, 1.0f, 1.0f, 0.08f * a);
+      gfx_anel(gr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.16f * a);
+      gfx_icone((GfxRect){ gr.x + 11.0f, gr.y + 11.0f, 22.0f, 22.0f }, "aj_settings", 0.95f, 0.96f, 0.98f, 0.88f * a);
+      ponteiro_alvo(gr.x, gr.y, gr.w, gr.h, NULL, gPtrAjustes, 0, 0);
+      sx += 58.0f;
+    }
     if (estado == G_BAIXANDO && nCanais > 0)   // lista do cache na tela, rede atras
       snprintf(sub, sizeof sub, i18n("%d canais · %d categorias · atualizando…"), nCanais, nCats);
     else if (estado == G_BAIXANDO)
