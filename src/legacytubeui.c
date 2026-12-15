@@ -727,7 +727,7 @@ static void acaoContaModal(int idx) {
   int lig = ytconta_ligada();
   fecharContaModal();
   if (idx == 0) {
-    if (lig) { ytconta_garantir(1); ilha_avisar(i18n("Sincronizando conta do YouTube…")); }
+    if (lig) { ytconta_garantir(1); ilha_avisar("ytconta_sync", ILHA_INFO, "aj_refresh-cw", i18n("Sincronizando conta do YouTube…"), 2600u, 0); }
     else ajustes_pedir_abrir_modulo(5);
   } else if (idx == 1) {
     ajustes_pedir_abrir_modulo(lig ? 5 : 3);
@@ -948,9 +948,11 @@ void legacytubeui_evento(const SDL_Event *e) {
       default: break;
     } }
   if (contaModal) {
+    SDL_Keycode ck;
     if (e->type != SDL_KEYDOWN) return;
-    if (nv_tecla_voltar(e)) { fecharContaModal(); return; }
-    switch (e->key.keysym.sym) {
+    ck = e->key.keysym.sym;
+    if (ck == SDLK_AC_BACK || ck == SDLK_ESCAPE || ck == SDLK_BACKSPACE) { fecharContaModal(); return; }
+    switch (ck) {
       case SDLK_UP: if (contaFoco > 0) contaFoco--; break;
       case SDLK_DOWN: if (contaFoco < 2) contaFoco++; break;
       case SDLK_RETURN: case SDLK_KP_ENTER: acaoContaModal(contaFoco); break;

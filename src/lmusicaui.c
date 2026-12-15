@@ -815,7 +815,7 @@ static void lmAcaoConta(int idx) {
   int lig = ytconta_ligada();
   lmFecharConta();
   if (idx == 0) {
-    if (lig) { ytconta_garantir(1); ilha_avisar(i18n("Sincronizando conta do YouTube…")); }
+    if (lig) { ytconta_garantir(1); ilha_avisar("ytconta_sync", ILHA_INFO, "aj_refresh-cw", i18n("Sincronizando conta do YouTube…"), 2600u, 0); }
     else ajustes_pedir_abrir_modulo(5);
   } else if (idx == 1) {
     ajustes_pedir_abrir_modulo(lig ? 5 : 4);
