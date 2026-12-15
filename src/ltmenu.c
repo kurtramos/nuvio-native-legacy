@@ -296,14 +296,15 @@ static void montar(void) {
       break;
     }
     case AB_SEGUIR: {
-      const LtLista *rel = legacytube_lista(LT_SLOT_RELAC);
-      int nRel = rel ? rel->n : 0;
+      static LtItem rel[24];
+      int est = legacytube_estado_slot(LT_SLOT_RELAC);
+      int nRel = legacytube_itens_slot(LT_SLOT_RELAC, rel, 24);
       if (!nRel) {
         if ((it = novo(IT_AVISO, AC_NADA, 0)) != NULL)
-          snprintf(it->tit, sizeof it->tit, "%s", i18n(rel && rel->estado == LT_CARREGANDO ? "Carregando…" : "Sem vídeos a seguir."));
+          snprintf(it->tit, sizeof it->tit, "%s", i18n(est == LT_CARREGANDO ? "Carregando…" : "Sem vídeos a seguir."));
       } else {
-        for (int k = 0; k < nRel && k < 24; k++) {
-          const LtItem *v = &rel->itens[k];
+        for (int k = 0; k < nRel; k++) {
+          const LtItem *v = &rel[k];
           char dur[24] = "";
           if (!(it = novo(IT_LINHA, AC_SEGUIR, k))) break;
           snprintf(it->tit, sizeof it->tit, "%s", v->titulo);
@@ -409,9 +410,10 @@ static void ativar(int i) {
       }
       break;
     case AC_SEGUIR: {
-      const LtLista *rel = legacytube_lista(LT_SLOT_RELAC);
-      if (rel && it->arg >= 0 && it->arg < rel->n) {
-        LtItem alvo = rel->itens[it->arg];
+      static LtItem rel[24];
+      int nRel = legacytube_itens_slot(LT_SLOT_RELAC, rel, 24);
+      if (it->arg >= 0 && it->arg < nRel) {
+        LtItem alvo = rel[it->arg];
         ltmenu_fechar();
         legacytube_tocar(LT_VIDEOS, &alvo);
       }
