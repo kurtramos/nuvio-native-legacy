@@ -6387,7 +6387,13 @@ void app_atualizar(float dt, Uint32 agora) {
     if (!alvo && tela == TELA_JOGOS) {
       ArCanal ac;
       CatItem it;
+      char hq[160];
       if (jogosui_pediu_canal(&ac) && guia_item_do_canal(ac.id, ac.nome, ac.base, &it)) tocarCanal(&it);
+      if (jogosui_pediu_highlights(hq, sizeof hq)) {
+        ltModo = LT_VIDEOS;
+        trocarTela(TELA_LEGACYTUBE);
+        legacytubeui_abrir_busca(hq);
+      }
     }
     // "ASSISTIR T<n>E<n>" DO MODAL DA AGENDA: abre o titulo e pede a
     // reproducao do episodio no mesmo passe — o caminho do cartao de Continuar

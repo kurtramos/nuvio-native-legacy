@@ -457,3 +457,4 @@
   0, // -arenaTimes: action row (followed teams sheet)
   0, // -arenaLigas: action row (favourite leagues sheet)
   0, // -arenaLembretes: action row (game reminders sheet)
+  1, // arenaAlertasLocal: 0 = Off, 1 = Followed teams, 2 = All live

@@ -894,7 +894,7 @@ typedef enum {
   // LEGACY ARENA (step 5, arena.h): esconder placar (sem spoiler), sintonizar
   // ao lembrar, times seguidos, ligas favoritas e lembretes de jogos. Por
   // perfil, viajam no LegaSync. Append-only.
-  AJ_ARENA_ESCONDER_PLACAR, AJ_ARENA_LEMBRETE_SINTONIA, AJ_ARENA_TIMES, AJ_ARENA_LIGAS, AJ_ARENA_LEMBRETES,
+  AJ_ARENA_ESCONDER_PLACAR, AJ_ARENA_LEMBRETE_SINTONIA, AJ_ARENA_TIMES, AJ_ARENA_LIGAS, AJ_ARENA_LEMBRETES, AJ_ARENA_ALERTAS,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -2234,6 +2234,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Times seguidos"),
   ACAO("Ligas favoritas"),
   ACAO("Lembretes de jogos"),
+  ESC("Alertas de placar ao vivo", ((const char *[]){ "Desligado", "Times seguidos", "Todos ao vivo" }), 3),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2662,6 +2663,7 @@ static const char *CHAVE[] = {
   "-arenaTimes",
   "-arenaLigas",
   "-arenaLembretes",
+  "arenaAlertasLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4157,6 +4159,7 @@ void ajustes_arena_esconder_placar_alternar(void) {
   ajLtDefinir(AJ_ARENA_ESCONDER_PLACAR, valor[AJ_ARENA_ESCONDER_PLACAR] == 0 ? 1 : 0);
 }
 int  ajustes_arena_lembrete_sintonia(void) { return valor[AJ_ARENA_LEMBRETE_SINTONIA] == 0; }
+int  ajustes_arena_alertas(void) { return valor[AJ_ARENA_ALERTAS]; }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
 int ajustes_abertura_detalhada(void) { return valor[AJ_TELA_ABERTURA] == 1; }
@@ -9056,6 +9059,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_ARENA_TIMES: return "Os times que você acompanha na Legacy Arena. Eles aparecem em Próximos dos seus times e têm prioridade no destaque.";
     case AJ_ARENA_LIGAS: return "As ligas exibidas nos placares ao vivo, agenda e classificação da Legacy Arena.";
     case AJ_ARENA_LEMBRETES: return "Os jogos agendados com lembrete ativo na Legacy Arena. OK num deles tira da lista.";
+    case AJ_ARENA_ALERTAS: return "Mostra avisos discretos de gols, placares e início de jogos enquanto você navega ou assiste. Respeita o modo Esconder placar.";
     case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";

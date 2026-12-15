@@ -72,9 +72,9 @@ static const EpgPais PAISES[] = {
   { "HR", "HR1" }, { "HU", "HU1" }, { "IE", "IE1" }, { "IL", "IL1" },
   { "IT", "IT1" }, { "LT", "LT1" }, { "LV", "LV1" }, { "MT", "MT1" },
   { "MX", "MX1" }, { "NL", "NL1" }, { "NO", "NO1" }, { "NZ", "NZ1" },
-  { "PE", "PE1" }, { "PT", "PT1" }, { "RO", "RO1 RO2" }, { "RS", "RS1" },
-  { "SE", "SE1" }, { "SK", "SK1" }, { "TR", "TR1 TR3" }, { "UK", "UK1" },
-  { "UY", "UY1" },
+  { "PE", "PE1" }, { "PH", "PH1 PH2" }, { "PT", "PT1" }, { "RO", "RO1 RO2" },
+  { "RS", "RS1" }, { "SE", "SE1" }, { "SG", "SG1" }, { "SK", "SK1" },
+  { "TR", "TR1 TR3" }, { "UK", "UK1" }, { "US", "US1" }, { "UY", "UY1" },
 };
 #define EPG_N_PAISES ((int)(sizeof PAISES / sizeof PAISES[0]))
 // Teto de arquivos numa carga: cada um e um XML inteiro em memoria durante o

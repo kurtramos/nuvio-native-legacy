@@ -1282,7 +1282,7 @@ static void desenharPainel(int ativo) {
     gfx_opacidade_grupo = og;
     // O recorte deixa o cartao crescido, o contorno e a sombra inteiros (o
     // primeiro cartao era cortado na borda esquerda).
-    clip = (GfxRect){ x0 - 44.0f, y + SEC_TIT - 30.0f, xFim() - x0 + 88.0f, h + 76.0f };
+    clip = (GfxRect){ x0 - 8.0f, y + SEC_TIT - 30.0f, xFim() - x0 + 52.0f, h + 76.0f };
     if (clip.y < clipY) { clip.h -= clipY - clip.y; clip.y = clipY; }
     if (clip.h <= 0.0f) continue;
     gfx_recorte(clip.x, clip.y, clip.w, clip.h);
@@ -1594,6 +1594,12 @@ int jogosui_pediu_canal(ArCanal *out) {
   if (!arTemPedidoCanal) return 0;
   arTemPedidoCanal = 0;
   if (out) *out = arPedidoCanal;
+  return 1;
+}
+int jogosui_pediu_highlights(char *out, size_t n) {
+  if (!arPedidoHighlights[0]) return 0;
+  if (out && n) snprintf(out, n, "%s", arPedidoHighlights);
+  arPedidoHighlights[0] = 0;
   return 1;
 }
 

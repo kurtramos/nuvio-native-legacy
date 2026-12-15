@@ -18,13 +18,16 @@
 
 #define AR_ESPN_BASE   "https://site.web.api.espn.com"
 #define AR_POLL_MS     50000u   // ~50 s ao vivo (leve na caixa de 1 GB)
+#define AR_POLL_BG_MS  90000u   // ~90 s em segundo plano quando Alertas de placar esta ligado
 #define AR_CACHE_VIVO  45       // s
 #define AR_CACHE_CLAS  900      // 15 min
 #define AR_CACHE_TIMES 86400    // 24 h
 #define AR_CACHE_RES   60       // 1 min
+#define AR_CACHE_TJ    300      // 5 min (agenda do time)
 #define AR_FILA_MAX    16
+#define AR_MAX_TIME_JOGOS 40
 
-enum { JOB_SCOREBOARD = 1, JOB_CLASSIF = 2, JOB_TIMES = 3, JOB_RESUMO = 4 };
+enum { JOB_SCOREBOARD = 1, JOB_CLASSIF = 2, JOB_TIMES = 3, JOB_RESUMO = 4, JOB_TIME_JOGOS = 5 };
 typedef struct {
   int  tipo;
   int  ligaIdx;
@@ -53,6 +56,15 @@ static int       nTimesLiga, timesLigaIdx = -1, timesCarreg;
 static ArResumo  resumo;
 static char      resumoAlvo[32];
 static int       resumoTem, resumoCarreg;
+
+static ArJogo    timeJogos[AR_MAX_TIME_JOGOS];
+static int       nTimeJogos, timeJogosCarreg;
+static char      timeJogosAlvo[32];
+
+// Alerta de placar/gol pendente (preenchido pelo fio trabalhador, consumido no fio da tela).
+static char      alertaPlacarPend[220];
+static int       temAlertaPlacar;
+static int       alertaPermitido(const ArJogo *g);
 
 // Preferencias do perfil ativo (fio da tela).
 static int           perfilCarreg = -1;
@@ -231,7 +243,34 @@ static void executarJob(const ArJob *j) {
       // Mantem jogos de outras ligas; substitui os desta liga.
       for (i = 0; i < nAnt && k < AR_MAX_JOGOS; i++)
         if (ant[i].ligaIdx != j->ligaIdx) jogos[k++] = ant[i];
-      ar_detectar_gol(ant, nAnt, novos, nn, SDL_GetTicks());
+      int mudou = ar_detectar_gol(ant, nAnt, novos, nn, SDL_GetTicks());
+      // Dispara alerta discreto de placar/gol ou inicio/fim quando "Alertas de placar ao vivo" estiver ligado.
+      if (nAnt > 0 && ajustes_arena_alertas() > 0) {
+        int esc = ajustes_arena_esconder_placar();
+        for (i = 0; i < nn; i++) {
+          const ArJogo *g = &novos[i];
+          const ArJogo *prev = NULL;
+          int p;
+          if (!alertaPermitido(g)) continue;
+          for (p = 0; p < nAnt; p++) if (!strcmp(ant[p].id, g->id)) { prev = &ant[p]; break; }
+          if (!prev) continue;
+          if (prev->estado == AR_ST_AGENDADO && g->estado == AR_ST_VIVO) {
+            snprintf(alertaPlacarPend, sizeof alertaPlacarPend, "%s: %s vs %s", i18n("Começando agora"), g->casa, g->fora);
+            temAlertaPlacar = 1; break;
+          }
+          if (!esc && g->estado == AR_ST_VIVO && g->mudouLado && mudou > 0) {
+            snprintf(alertaPlacarPend, sizeof alertaPlacarPend, "%s %s\xe2\x80\x93%s %s%s%s",
+                     g->casa, g->casaPlacar, g->foraPlacar, g->fora,
+                     g->relogio[0] ? " \xc2\xb7 " : "", g->relogio);
+            temAlertaPlacar = 1; break;
+          }
+          if (!esc && prev->estado == AR_ST_VIVO && g->estado == AR_ST_FIM) {
+            snprintf(alertaPlacarPend, sizeof alertaPlacarPend, "%s \xc2\xb7 %s %s\xe2\x80\x93%s %s",
+                     i18n("Fim de jogo"), g->casa, g->casaPlacar, g->foraPlacar, g->fora);
+            temAlertaPlacar = 1; break;
+          }
+        }
+      }
       for (i = 0; i < nn && k < AR_MAX_JOGOS; i++) jogos[k++] = novos[i];
       nJogos = k;
       if (nJogos > 1) qsort(jogos, (size_t)nJogos, sizeof *jogos, cmpJogos);
@@ -281,6 +320,22 @@ static void executarJob(const ArJob *j) {
     if (!strcmp(resumoAlvo, j->eventoId)) {
       if (ok) { resumo = tmp; resumoTem = 1; }
       resumoCarreg = 0;
+    }
+    pthread_mutex_unlock(&trava);
+  } else if (j->tipo == JOB_TIME_JOGOS) {
+    static ArJogo tmp[AR_MAX_TIME_JOGOS];
+    int nt;
+    snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/teams/%s/schedule",
+             AR_ESPN_BASE, li->esporte, li->liga, j->eventoId);
+    snprintf(arq, sizeof arq, "arena-cache-tj.json");
+    json = baixarOuCache(url, arq, AR_CACHE_TJ, j->eventoId);
+    nt = json ? ar_parse_scoreboard(json, j->ligaIdx, tmp, AR_MAX_TIME_JOGOS) : 0;
+    free(json);
+    pthread_mutex_lock(&trava);
+    if (!strcmp(timeJogosAlvo, j->eventoId)) {
+      if (nt > 0) memcpy(timeJogos, tmp, (size_t)nt * sizeof *tmp);
+      nTimeJogos = nt;
+      timeJogosCarreg = 0;
     }
     pthread_mutex_unlock(&trava);
   }
@@ -492,6 +547,44 @@ int arena_resumo(const char *eventoId, ArResumo *out, int *carregando) {
   }
   pthread_mutex_unlock(&trava);
   return ok;
+}
+
+void arena_pedir_time_jogos(int ligaIdx, const char *teamId) {
+  ArJob j;
+  if (ligaIdx < 0 || ligaIdx >= ar_ligas_n() || !teamId || !teamId[0]) return;
+  pthread_mutex_lock(&trava);
+  if (strcmp(timeJogosAlvo, teamId)) {
+    snprintf(timeJogosAlvo, sizeof timeJogosAlvo, "%s", teamId);
+    nTimeJogos = 0;
+  }
+  timeJogosCarreg = 1;
+  pthread_mutex_unlock(&trava);
+  memset(&j, 0, sizeof j);
+  j.tipo = JOB_TIME_JOGOS;
+  j.ligaIdx = ligaIdx;
+  snprintf(j.eventoId, sizeof j.eventoId, "%s", teamId);
+  enfileirar(&j);
+}
+
+int arena_time_jogos(const char *teamId, ArJogo *out, int max, int *carregando) {
+  int n = 0;
+  pthread_mutex_lock(&trava);
+  if (teamId && !strcmp(timeJogosAlvo, teamId)) {
+    if (carregando) *carregando = timeJogosCarreg;
+    if (out && max > 0) {
+      n = nTimeJogos < max ? nTimeJogos : max;
+      if (n > 0) memcpy(out, timeJogos, (size_t)n * sizeof *out);
+    }
+  } else if (carregando) *carregando = 0;
+  pthread_mutex_unlock(&trava);
+  return n;
+}
+
+static int alertaPermitido(const ArJogo *g) {
+  int modo = ajustes_arena_alertas();
+  if (modo <= 0 || !g) return 0;
+  if (modo == 2) return 1;
+  return arena_jogo_de_seguido(g);
 }
 
 // Chamado pela tela so quando o jogo em destaque muda (e a cada 2 min), ao
@@ -707,6 +800,19 @@ void arena_passo(void) {
   dia = arena_dia();
   if (aberta && dia == 0 && ultimoPollMs && agora - ultimoPollMs >= AR_POLL_MS) {
     pedirFavoritas(0);
+  } else if (!aberta && ajustes_arena_alertas() > 0 && (!ultimoPollMs || agora - ultimoPollMs >= AR_POLL_BG_MS)) {
+    // Poll leve em segundo plano (~90 s) para avisar gols/placares enquanto assiste.
+    if (ajustes_arena_alertas() == 2 || nSeguidos > 0) pedirFavoritas(0);
+  }
+  {
+    char al[220] = "";
+    pthread_mutex_lock(&trava);
+    if (temAlertaPlacar) {
+      snprintf(al, sizeof al, "%s", alertaPlacarPend);
+      temAlertaPlacar = 0;
+    }
+    pthread_mutex_unlock(&trava);
+    if (al[0]) ilha_avisar("arena-placar", ILHA_ACENTO, "aj_trophy", al, 5500u, 0);
   }
   if (nLembretes > 0 && (!ultimoCheckLembMs || agora - ultimoCheckLembMs >= 15000u)) {
     time_t t = time(NULL);

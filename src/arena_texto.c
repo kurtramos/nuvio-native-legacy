@@ -258,7 +258,11 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
         int rank = 0, ehCasa;
         if (!ctf || ctf > cf) break;
         js_texto(ct, ctf, "homeAway", ha, sizeof ha);
-        js_texto(ct, ctf, "score", placar, sizeof placar);
+        if (!js_texto(ct, ctf, "score", placar, sizeof placar)) {
+          const char *scIni, *scFim;
+          if (jsObj(ct, ctf, "score", &scIni, &scFim))
+            js_texto(scIni, scFim, "displayValue", placar, sizeof placar);
+        }
         js_texto(ct, ctf, "form", forma, sizeof forma);
         js_texto(ct, ctf, "id", tid, sizeof tid);
         if (jsObj(ct, ctf, "curatedRank", &rkIni, &rkFim)) {

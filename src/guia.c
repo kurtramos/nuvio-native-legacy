@@ -55,6 +55,7 @@
 #include "rolagemtoque.h"
 #include "telefoneui.h"
 #include "epg.h"
+#include "ondever.h"
 #include "rede.h"
 #include "addons.h"
 #include "sync.h"        /* sync_iniciar: o ciclo que traz a conta para esta TV */
@@ -4892,11 +4893,15 @@ static void epgPaisesEscolher(void) {
       if (cont[m] >= 10 && cont[m] * 20 >= nXt) ADD(cod[m]);
       cont[m] = 0;
     } }
-  { // 2. regiao do idioma dos metadados
+  { // 2. pais detectado (ondever_pais: ex. PH) e regiao do idioma dos metadados
+    char cc[8] = "";
+    ondever_pais(cc, sizeof cc);
+    if (strlen(cc) == 2) { if (!strcmp(cc, "GB")) snprintf(cc, sizeof cc, "UK"); ADD(cc); }
     const char *t = ajustes_tmdb_idioma();
     if (t && strlen(t) == 5 && t[2] == '-') { char r[3] = { t[3], t[4], 0 }; if (!strcmp(r, "GB")) snprintf(r, 3, "UK"); ADD(r); } }
-  // 3. idioma do app
+  // 3. idioma do app (ingles nunca cai no padrao BR/PT/MX/AR)
   if (ajustes_idioma() == IDIOMA_RO) ADD("RO");
+  else if (ajustes_idioma() == IDIOMA_EN) { ADD("US"); ADD("UK"); }
   #undef ADD
   // Portugues (e o pt-BR que o "da interface" devolve) cai nas cinco de sempre
   // sem precisar dizer: BR sozinho seria menos do que quem ja usa tinha.

@@ -20,5 +20,7 @@ int  jogosui_pediu_abrir(void);
 int  jogosui_pediu_link(int *entrada, int *link);
 // Canal de IPTV casado escolhido na Legacy Arena ("Assistir · <canal>"), uma vez.
 int  jogosui_pediu_canal(ArCanal *out);
+// Busca de melhores momentos no LegacyTube escolhida na Legacy Arena, uma vez.
+int  jogosui_pediu_highlights(char *out, size_t n);
 
 #endif

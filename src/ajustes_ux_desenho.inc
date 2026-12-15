@@ -1367,7 +1367,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
     if ((op == AJ_VER_REGISTRO && !registro_ja_aberto()) || (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) ||
         (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) ||
         (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) ||
-        (op >= AJ_ARENA_ESCONDER_PLACAR && op <= AJ_ARENA_LEMBRETES)) {
+        (op >= AJ_ARENA_ESCONDER_PLACAR && op <= AJ_ARENA_ALERTAS)) {
       int r8, g8, b8;
       float w = ajCaps(TXT_G16B, "Novo", 1.9f, -1, 0, 0);
       ajAcento8(&r8, &g8, &b8);

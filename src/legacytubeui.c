@@ -370,6 +370,16 @@ static void irAba(int a) {
   if (a == ABA_BIBLIOTECA) ytconta_garantir(0);
 }
 
+void legacytubeui_abrir_busca(const char *q) {
+  legacytubeui_abrir(LT_VIDEOS);
+  if (q && q[0]) {
+    snprintf(consulta, sizeof consulta, "%s", q);
+    legacytube_buscar(LT_VIDEOS, consulta);
+    zona = Z_CONTEUDO;
+    recomecarEntrada();
+  }
+}
+
 void legacytubeui_abrir(int m) {
   Uint32 agora = SDL_GetTicks();
   modo = m == LT_MUSICA ? LT_MUSICA : LT_VIDEOS;
@@ -1755,18 +1765,21 @@ static void desenharAvatar(GfxRect d, float a) {
   }
 }
 
+static float topoRolX;
 static void desenharTopo(float dt) {
   int v[ABAS_MAX], n = abasDoModo(v), sel = -1, focoTopo = zona == Z_TOPO && !pag.aberta && !menuAberto && !teclado_aberto();
   float p = pa_entrada(topoEm, 0.0f, 600.0f, agoraQuadro), top = NV_CHROME_TOP - 18.0f * (1.0f - p);
   float yc = top + NV_CHROME_H * 0.5f, pilH = NV_CHROME_H - 2.0f * NV_CHROME_INSET, pad = 22.0f;
   float xL = retrato() ? x0Conteudo() : fmaxf(x0Conteudo(), ajustes_ilha_x() + 202.0f), xDir = xDirConteudo();
-  { float ix, iy, iw, ih;
-    if (!retrato() && ilha_rect(&ix, &iy, &iw, &ih) && iw > 1.0f &&
-        iy < top + NV_CHROME_H + 16.0f && ix > NV_TELA_W * 0.45f && ix - 24.0f < xDir)
-      xDir = ix - 24.0f; }
-  float avD = 52.0f, xs[ABAS_MAX + 1], ws[ABAS_MAX + 1], trilhaX, trilhaW, fim, livre;
+  { float ix, iy, iw, ih, esc = gfx_escala();
+    if (!retrato() && esc > 0.01f && ilha_rect(&ix, &iy, &iw, &ih) && iw > 1.0f &&
+        iy / esc < top + NV_CHROME_H + 24.0f && ix / esc > NV_TELA_W * 0.35f) {
+      float lim = ix / esc - 26.0f;
+      if (lim < xDir) xDir = lim;
+    } }
+  float avD = 52.0f, xs[ABAS_MAX + 1], ws[ABAS_MAX + 1], trilhaX, trilhaW, fim, livre, totConteudo;
   float wNome[ABAS_MAX], wIcone = 76.0f, buscaF, buscaA, buscaW, og = gfx_opacidade_grupo;
-  int comNome = 1, soIcone = 0, n1 = n + 1;
+  int comNome = !retrato(), soIcone = retrato(), n1 = n + 1;
   const char *ph = modo == LT_MUSICA ? i18n("Buscar músicas") : i18n("Buscar vídeos");
   for (int i = 0; i < n; i++) {
     wNome[i] = (float)txt_largura(TXT_BODY, nomeAba(v[i])) + 2.0f * pad;
@@ -1776,15 +1789,9 @@ static void desenharTopo(float dt) {
   { float wq = consulta[0] ? fminf(280.0f, (float)txt_largura(TXT_BODY, consulta)) + 12.0f : 0.0f;
     buscaF = 64.0f + wq;
     buscaA = 64.0f + fmaxf(wq, (float)txt_largura(TXT_BODY, consulta[0] ? consulta : ph) + 12.0f) + 48.0f; }
-  // Quanto cabe: abas com nome; depois marca sem nome; depois so icones.
-  for (int nivel = 0; nivel < 3; nivel++) {
-    float tot = 2.0f * NV_CHROME_INSET + buscaF;
-    comNome = nivel == 0 && !retrato();
-    soIcone = nivel == 2 || (retrato() && nivel >= 1);
-    for (int i = 0; i < n; i++) tot += (soIcone && i != sel && !(focoTopo && cursorTopo == i) ? wIcone : wNome[i]) + 2.0f;
-    livre = (xDir - avD - 24.0f) - (xL + larguraMarca(comNome) + 28.0f);
-    if (tot <= livre) break;
-  }
+  // Mantem sempre a marca "LegacyTube" visivel na TV; a capsula rola de lado se tiver mais abas do que o vao ate o relogio.
+  livre = (xDir - avD - 20.0f) - (xL + larguraMarca(comNome) + 24.0f);
+  if (livre < 240.0f) { livre = (xDir - 12.0f) - (xL + larguraMarca(comNome) + 24.0f); }
   fim = 0.0f;
   { float px = 0.0f;
     for (int i = 0; i < n; i++) {
@@ -1798,16 +1805,30 @@ static void desenharTopo(float dt) {
     float aberta = buscaF + fmaxf(0.0f, fminf(buscaA - buscaF, sobra));
     buscaAbre = anim_mola2(&buscaAbreV, buscaAbre, alvo, dt, 16.0f);
     buscaW = buscaF + (aberta - buscaF) * anim_clamp(buscaAbre, 0.0f, 1.0f); }
-  trilhaW = 2.0f * NV_CHROME_INSET + fim + buscaW;
+  totConteudo = 2.0f * NV_CHROME_INSET + fim + buscaW;
+  trilhaW = fminf(totConteudo, fmaxf(220.0f, livre));
   trilhaX = (NV_TELA_W - trilhaW) * 0.5f;
-  { float mn = xL + larguraMarca(comNome) + 28.0f, mx = xDir - avD - 24.0f - trilhaW;
+  { float mn = xL + larguraMarca(comNome) + 24.0f, mx = xDir - avD - 20.0f - trilhaW;
+    if (mx < mn) mx = xDir - 12.0f - trilhaW;
     if (trilhaX > mx) trilhaX = mx;
     if (trilhaX < mn) trilhaX = mn; }
-  for (int i = 0; i < n; i++) xs[i] += trilhaX + NV_CHROME_INSET;
-  xs[n] = trilhaX + NV_CHROME_INSET + fim; ws[n] = buscaW;
+  // Rolagem horizontal dentro da capsula quando ha muitas abas (ou o relogio expandiu).
+  { float maxRol = fmaxf(0.0f, totConteudo - trilhaW), alvoR = topoRolX;
+    int fIdx = focoTopo ? cursorTopo : (sel >= 0 ? sel : 0);
+    if (fIdx >= 0 && fIdx <= n) {
+      float ix0 = (fIdx < n ? xs[fIdx] : fim) + NV_CHROME_INSET;
+      float iw0 = (fIdx < n ? ws[fIdx] : buscaW);
+      if (ix0 + iw0 - alvoR > trilhaW - 12.0f) alvoR = ix0 + iw0 - trilhaW + 12.0f;
+      if (ix0 - alvoR < 12.0f) alvoR = ix0 - 12.0f;
+    }
+    alvoR = anim_clamp(alvoR, 0.0f, maxRol);
+    topoRolX = ajustes_animacoes_reduzidas() ? alvoR : anim_mola(topoRolX, alvoR, dt, 14.0f); }
+  for (int i = 0; i < n; i++) xs[i] += trilhaX + NV_CHROME_INSET - topoRolX;
+  xs[n] = trilhaX + NV_CHROME_INSET + fim - topoRolX; ws[n] = buscaW;
   gfx_opacidade_grupo = og * p;
   desenharMarca(xL, yc, comNome);
   gfx_chrome((GfxRect){ trilhaX, top, trilhaW, NV_CHROME_H }, 0.5f, 1.0f);
+  gfx_recorte(trilhaX + 4.0f, top - 2.0f, trilhaW - 8.0f, NV_CHROME_H + 4.0f);
   if (sel >= 0)
     gfx_cor((GfxRect){ xs[sel], top + NV_CHROME_INSET, ws[sel], pilH }, 0.5f, 0xf3 / 255.0f, 0xf2 / 255.0f, 0xef / 255.0f, 0.18f);
   // A capsula de foco desliza entre as abas e a busca (a mola do menu de cima).
@@ -1843,6 +1864,7 @@ static void desenharTopo(float dt) {
     if (abre > 0.05f)
       gfx_icone((GfxRect){ b.x + b.w - 40.0f, yc - 11.0f, 22.0f, 22.0f }, "aj_mic", k, k, k, 0.6f * abre);
     if (!pag.aberta && toqueLivre()) alvoToque((GfxRect){ b.x, top, b.w, NV_CHROME_H }, toqueAba, NULL, n, 0); }
+  gfx_sem_recorte();
   if (trilhaX + trilhaW + 16.0f <= xDir - avD) desenharAvatar((GfxRect){ xDir - avD, yc - avD * 0.5f, avD, avD }, 1.0f);
   gfx_opacidade_grupo = og;
 }
