@@ -9,6 +9,7 @@ Last updated: 2026-12-13 (quick fixes 5, `feat/quickfix5`: charts country fallba
 Last updated: 2026-12-13 (step 3: LegacyTube player options, LegacyTube skip/feed/tabs, LegacyMusic sound, equalizer and "For you").
 Last updated: 2026-12-13 (step 4: Send to TV LAN casting, `feat/step4-cast`).
 Last updated: 2026-12-13 (step 5: Legacy Arena — ESPN live scores/standings, IPTV matching, followed teams & reminders, `feat/step5-arena`).
+Last updated: 2026-12-16 (review fixes on `fix/ui-arena-polish`: Arena wizard/Team Hub/links D-pad focus, locked alerts, per-league Team Hub cache, season window, safe link probing; LegacyTube Up Next via the page + filtered list, account modal input, top-bar focus, one audio entry per language; Live TV quality cap per playback, catch-up channel check + server time zone, splash timer, reduced-motion demos, guide gear focus, Live TV "Video" sheet, Arena header clear of the island).
 
 ## 1. The three repos
 

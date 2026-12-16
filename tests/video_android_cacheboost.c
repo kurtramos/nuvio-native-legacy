@@ -276,3 +276,4 @@ int main(void) {
   puts("video Android F07: cache armed per player open, sent on change before the open, gain and speed re-applied per open, trailers untouched: PASS");
   return 0;
 }
+const char *player_id_canal(void) { return ""; }
