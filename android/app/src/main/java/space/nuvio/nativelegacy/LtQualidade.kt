@@ -109,6 +109,18 @@ object LtQualidade {
         )
     }
 
+    // A escada do menu SEMPRE tem a opcao que a Automatica escolheu (no aparelho
+    // fraco a Automatica e H.264 e a escada completa pode ter so o VP9 daquela
+    // altura): sem ela o menu perde o "Max. suportada · <atual>" e o "Atual".
+    // Entra no lugar da altura/fps dela; sem repetir o itag.
+    fun comOpcao(escada: List<Opcao>, o: Opcao?): List<Opcao> {
+        if (o == null || escada.any { it.itag == o.itag }) return escada
+        val i = escada.indexOfFirst { it.altura < o.altura || (it.altura == o.altura && it.fps < o.fps) }
+        val r = ArrayList(escada)
+        if (i < 0) r.add(o) else r.add(i, o)
+        return r
+    }
+
     // AUTOMATICA: a melhor SDR ate min(tela, teto) (teto 0 = so a tela). Sem
     // nenhuma ate ali, a menor da escada.
     fun automatica(escada: List<Opcao>, alturaTela: Int, teto: Int): Opcao? {

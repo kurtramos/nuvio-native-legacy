@@ -84,6 +84,9 @@ void legacytube_acao_pais(const char *acao, int modo, char *dst, size_t n);
 // LT_SLOT_RELAC. O Kotlin guarda o ultimo StreamInfo: pedir junto com o
 // legacytube_tocar do mesmo video nao baixa a pagina duas vezes.
 void legacytube_relacionados(const char *id);
+// O mesmo, mas so pede quando o slot nao tem a lista de `id` (vazio, com erro
+// ou de outro video): o menu do player nao joga fora o que a pagina ja tem.
+void legacytube_relacionados_garantir(const char *id);
 int  legacytube_estado_slot(int slot);
 int  legacytube_itens_slot(int slot, LtItem *out, int max);
 const char *legacytube_erro_slot(int slot);

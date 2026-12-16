@@ -999,6 +999,21 @@ void lmusicaui_evento(const SDL_Event *e) {
   // Seta do controle: a rolagem volta a seguir o foco.
   if (e->type == SDL_KEYDOWN && !ponteiro_toque() && e->key.keysym.sym != SDLK_RETURN && e->key.keysym.sym != SDLK_KP_ENTER)
     soltarRolagem();
+  // A janela da conta fica por cima de tudo: o OK (e o segurar) e dela, nunca
+  // do cartao por baixo.
+  if (contaModal) {
+    ctxhold_cancelar(&hold);
+    if (e->type != SDL_KEYDOWN) return;
+    focoInicial = 0;
+    if (nv_tecla_voltar(e)) { lmFecharConta(); return; }
+    switch (e->key.keysym.sym) {
+      case SDLK_UP: if (contaFoco > 0) contaFoco--; break;
+      case SDLK_DOWN: if (contaFoco < 2) contaFoco++; break;
+      case SDLK_RETURN: case SDLK_KP_ENTER: if (!e->key.repeat) lmAcaoConta(contaFoco); break;
+      default: break;
+    }
+    return;
+  }
   switch (ctxhold_evento(&hold, e, !menuAberto && itemFocado() != NULL)) {
     case CTXH_CONSUMIDO: return;
     case CTXH_TOQUE:
@@ -1010,17 +1025,6 @@ void lmusicaui_evento(const SDL_Event *e) {
   }
   if (e->type != SDL_KEYDOWN) return;
   focoInicial = 0;
-  if (contaModal) {
-    if (e->type != SDL_KEYDOWN) return;
-    if (nv_tecla_voltar(e)) { lmFecharConta(); return; }
-    switch (e->key.keysym.sym) {
-      case SDLK_UP: if (contaFoco > 0) contaFoco--; break;
-      case SDLK_DOWN: if (contaFoco < 2) contaFoco++; break;
-      case SDLK_RETURN: case SDLK_KP_ENTER: lmAcaoConta(contaFoco); break;
-      default: break;
-    }
-    return;
-  }
   if (menuAberto) { eventoMenu(&e->key); return; }
   k = e->key.keysym.sym;
   // As teclas de midia do controle, em qualquer lugar da LegacyMusic.
@@ -1656,8 +1660,16 @@ static void desenharSecoes(void) {
 // (TV): o nome de cada aba; estreita: so os icones (a aba aberta com o nome,
 // se couber). A lupa no fim mostra a busca atual.
 static void ptLmAjustes(int a, int b) { (void)a; (void)b; ajustes_pedir_abrir_modulo(4); }
+static float somaTrilho(const float *ws) {
+  float t = 12.0f;
+  for (int i = 0; i <= N_ABAS; i++) t += ws[i] + (i ? 4.0f : 0.0f);
+  return t;
+}
 static void desenharTopo(void) {
   float th = topoH(), yc = Y_TOPO + th * 0.5f, W = NV_TELA_W;
+  // A engrenagem e o perfil ficam SEMPRE na tela (o foco das setas chega
+  // neles): o lugar deles e guardado antes do trilho.
+  float botoes = 2.0f * th + 10.0f + 14.0f;
   float lx = retrato() || toque() ? x0() : fmaxf(x0(), ajustes_ilha_x() / lmEsc() + 202.0f), fim;
   float ws[N_ABAS + 1], tot = 0.0f, px;
   int icones = W < 1500.0f, comNome = !estreito();
@@ -1679,21 +1691,37 @@ static void desenharTopo(void) {
   tot += 12.0f;
   if (comNome) {
     TxtLinha nome = txt_linha(TXT_AJ_TIT28, "LegacyMusic", TX);
-    if (fim + 14.0f + nome.w + 32.0f + tot <= W - margemD()) {
+    if (fim + 14.0f + nome.w + 32.0f + tot + botoes <= W - margemD()) {
       txt_desenhar(nome, fim + 14.0f, yc - nome.h * 0.5f);
       fim += 14.0f + nome.w;
     }
   }
+  // Sem lugar (celular em pe, janela estreita): as abas viram icones, a busca
+  // perde o texto, a aba aberta perde o nome e, no fim, todas encolhem juntas
+  // (nunca abaixo de 52, o alvo de toque).
+  { float cabe = W - margemD() - botoes - (fim + 16.0f);
+    if (tot > cabe && !icones) {
+      icones = 1;
+      for (int i = 0; i < N_ABAS; i++) ws[i] = i == aba && W >= 900.0f ? 64.0f + (float)ls[i].w + 20.0f : 72.0f;
+      tot = somaTrilho(ws);
+    }
+    if (tot > cabe && ws[N_ABAS] > 64.0f) { ws[N_ABAS] = 64.0f; tot = somaTrilho(ws); }
+    if (tot > cabe && aba < N_ABAS && ws[aba] > 72.0f) { ws[aba] = 72.0f; tot = somaTrilho(ws); }
+    if (tot > cabe) {
+      float k = (cabe - 12.0f - 4.0f * (float)N_ABAS) / (tot - 12.0f - 4.0f * (float)N_ABAS);
+      for (int i = 0; i <= N_ABAS; i++) ws[i] = fmaxf(52.0f, ws[i] * k);
+      tot = somaTrilho(ws);
+    } }
   px = fmaxf(fim + 28.0f, (W - tot) * 0.5f);
-  if (px + tot > W - margemD()) px = fmaxf(fim + 16.0f, W - margemD() - tot);
+  if (px + tot > W - margemD() - botoes) px = fmaxf(fim + 16.0f, W - margemD() - botoes - tot);
   // O trilho chapado (sem passada de desfoque: a mini barra ja e o vidro da
   // tela); sem vidro, o #1A1C21 do topo A27 opaco.
   { GfxRect trilho = { px, Y_TOPO, tot, th };
     if (ajustes_vidro()) gfx_vidro_chip(trilho, 0.5f, 0.55f, 1.0f);
     else gfx_cor(trilho, 0.5f, 0.102f, 0.110f, 0.129f, 1.0f);
     // Atalho rapido de Ajustes (engrenagem) + Perfil/YouTube logo a direita do trilho.
-    { float bx = trilho.x + trilho.w + 14.0f;
-      if (bx + th <= W - margemD()) {
+    { float bx = fminf(trilho.x + trilho.w + 14.0f, W - margemD() - 2.0f * th - 10.0f);
+      {
         GfxRect sr = { bx, Y_TOPO, th, th };
         int fAj = !tocandoAberto && !menuAberto && zona == Z_TOPO && cursorTopo == N_ABAS + 1;
         gfx_cor(sr, 0.5f, 1.0f, 1.0f, 1.0f, fAj ? 0.96f : 0.08f);
@@ -1703,7 +1731,7 @@ static void desenharTopo(void) {
         alvo(sr, NULL, ptLmAjustes, 0, 0);
         bx += th + 10.0f;
       }
-      if (bx + th <= W - margemD()) {
+      {
         GfxRect pr = { bx, Y_TOPO, th, th };
         int fPr = !tocandoAberto && !menuAberto && zona == Z_TOPO && cursorTopo == N_ABAS + 2;
         gfx_cor(pr, 0.5f, 1.0f, 1.0f, 1.0f, fPr ? 0.96f : 0.08f);
@@ -1730,7 +1758,7 @@ static void desenharTopo(void) {
                 sel ? 0.027f : 0.867f, sel ? 0.063f : 0.898f, sel ? 0.102f : 0.933f, 1.0f);
       ix += 38.0f;
     }
-    if ((i < N_ABAS && (!icones || r0.w > 80.0f)) || (i == N_ABAS && consulta[0]))
+    if ((i < N_ABAS && (!icones || r0.w > 80.0f)) || (i == N_ABAS && consulta[0] && r0.w > 80.0f))
       txt_desenhar_tom(ls[i], ix, yc - ls[i].h * 0.5f, sel ? 0.027f : 0.867f + 0.13f * ink * f,
                        sel ? 0.063f : 0.898f, sel ? 0.102f : 0.933f, sel ? 1.0f : 0.86f + 0.14f * f);
     if (!tocandoAberto && !menuAberto) alvo(r0, pfTopo, NULL, i, 0);

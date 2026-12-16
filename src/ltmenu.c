@@ -1,6 +1,7 @@
 // Ver ltmenu.h.
 #include "ltmenu.h"
 #include "legacytube.h"
+#include "legacytubeui.h"
 #include "ltbib.h"
 #include "ltplayer.h"
 #include "ajustes.h"
@@ -168,7 +169,9 @@ void ltmenu_abrir(int dePausa) {
   if (pa_nivel() == PA_PARADO) m.entra = 1.0f;
   snprintf(m.id, sizeof m.id, "%s", it->id);
   dadosDoVideo(it->id);
-  if (it->id[0]) legacytube_relacionados(it->id);
+  // So pede a lista de novo quando ela falta (vazia, com erro ou de outro
+  // video): pedir esvazia o "A seguir" da pagina e a reproducao automatica.
+  if (it->id[0]) legacytube_relacionados_garantir(it->id);
   // O foco comeca no que esta valendo (a qualidade que toca).
   montar();
   for (int i = 0; i < nItens; i++) if (itens[i].atual) { m.foco[AB_QUALIDADE] = i; break; }
@@ -298,7 +301,7 @@ static void montar(void) {
     case AB_SEGUIR: {
       static LtItem rel[24];
       int est = legacytube_estado_slot(LT_SLOT_RELAC);
-      int nRel = legacytube_itens_slot(LT_SLOT_RELAC, rel, 24);
+      int nRel = legacytubeui_a_seguir(rel, 24);   // os filtros da pagina: o 1o e o da reproducao automatica
       if (!nRel) {
         if ((it = novo(IT_AVISO, AC_NADA, 0)) != NULL)
           snprintf(it->tit, sizeof it->tit, "%s", i18n(est == LT_CARREGANDO ? "Carregando…" : "Sem vídeos a seguir."));
@@ -411,11 +414,12 @@ static void ativar(int i) {
       break;
     case AC_SEGUIR: {
       static LtItem rel[24];
-      int nRel = legacytube_itens_slot(LT_SLOT_RELAC, rel, 24);
-      if (it->arg >= 0 && it->arg < nRel) {
+      int nRel = legacytubeui_a_seguir(rel, 24);
+      if (it->arg >= 0 && it->arg < nRel && !legacytube_resolvendo()) {
         LtItem alvo = rel[it->arg];
+        // Pela pagina do video (legacytubeui.c): ela passa a ser a do escolhido.
         ltmenu_fechar();
-        legacytube_tocar(LT_VIDEOS, &alvo);
+        legacytubeui_tocar_item(&alvo);
       }
       break;
     }

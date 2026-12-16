@@ -345,14 +345,28 @@ static void garantirAba(int a, Uint32 agora, int forcar) {
 
 // OS FILTROS DO PERFIL (ltfiltro.h) e o DeArrow numa lista da rede. `shorts`:
 // esconder Shorts vale aqui (a aba Shorts nao esconde).
-static int limparLista(LtItem *v, float *prog, int n, int filtrar, int shorts) {
-  if (modo != LT_VIDEOS || n <= 0) return n;   // a musica fica como veio
+static int limparListaVideos(LtItem *v, float *prog, int n, int filtrar, int shorts) {
+  if (n <= 0) return n;
   if (filtrar) {
     LtfFiltro f = { shorts && ajustes_lt_sem_shorts(), ajustes_lt_sem_vistos(), legacytube_bib() };
     n = ltf_filtrar_par(&f, v, prog, n);
   }
   ltda_aplicar(v, n, ajustes_lt_dearrow_titulos(), ajustes_lt_dearrow_capas());
   return n;
+}
+static int limparLista(LtItem *v, float *prog, int n, int filtrar, int shorts) {
+  if (modo != LT_VIDEOS || n <= 0) return n;   // a musica fica como veio
+  return limparListaVideos(v, prog, n, filtrar, shorts);
+}
+
+// O "A seguir" do menu do player (ltmenu.c): a mesma lista da pagina do video,
+// com os mesmos filtros, para o primeiro ser o que a reproducao automatica toca.
+int legacytubeui_a_seguir(LtItem *out, int max) {
+  int n;
+  if (!out || max <= 0) return 0;
+  if (max > SEC_MAX) max = SEC_MAX;   // o mesmo tanto que a pagina le (montarPagina)
+  n = legacytube_itens_slot(LT_SLOT_RELAC, out, max);
+  return limparListaVideos(out, NULL, n, 1, 1);
 }
 
 // A CASCATA: a tela abriu ou mudou de conteudo; cada fileira sobe com o
@@ -508,6 +522,19 @@ static void tocarItem(const LtItem *it, int doInicio) {
   if (modo == LT_VIDEOS) abrirPagina(it);
   snprintf(abrindoId, sizeof abrindoId, "%s", it->id);
   legacytube_tocar_de(modo, it, doInicio);
+}
+
+// Um video escolhido no "A seguir" do menu do player: pelo mesmo caminho do
+// "A seguir" da pagina (a pagina passa a ser a dele, VOLTAR cai nela e a
+// reproducao automatica confere com ela). 0 = nao deu agora (ja resolvendo).
+int legacytubeui_tocar_item(const LtItem *it) {
+  LtItem c;
+  if (!it || !it->id[0] || legacytube_resolvendo()) return 0;
+  c = *it;
+  if (modo != LT_VIDEOS) { legacytube_tocar(LT_VIDEOS, &c); return 1; }
+  pag.contaFim = 0;
+  tocarItem(&c, 0);
+  return 1;
 }
 
 // --- menu do item ---------------------------------------------------------------
@@ -719,6 +746,16 @@ static void heroiIr(const Secao *s, int i, Uint32 agora) {
 
 // --- navegacao --------------------------------------------------------------------
 static int posicoesTopo(void) { int v[ABAS_MAX]; return abasDoModo(v) + 3; }   // + busca + ajustes + conta/perfil
+// Os botoes da ponta (ajustes, conta) que o ultimo desenho da barra mostrou: o
+// foco das setas so para no que esta na tela (desenharTopo).
+static int topoAjVis = 1, topoAvVis = 1;
+static int topoVisivel(int pos, int nAbas) {
+  if (pos < 0) return 0;
+  if (pos <= nAbas) return 1;
+  if (pos == nAbas + 1) return topoAjVis;
+  if (pos == nAbas + 2) return topoAvVis;
+  return 0;
+}
 
 static int contaModal, contaFoco;
 static void abrirContaModal(void) { contaModal = 1; contaFoco = 0; }
@@ -935,6 +972,22 @@ void legacytubeui_evento(const SDL_Event *e) {
     teclado_evento(e);
     return;
   }
+  // A janela da conta fica por cima de tudo: o OK (e o segurar) e dela, nunca
+  // do cartao por baixo.
+  if (contaModal) {
+    SDL_Keycode ck;
+    ctxhold_cancelar(&hold);
+    if (e->type != SDL_KEYDOWN) return;
+    ck = e->key.keysym.sym;
+    if (ck == SDLK_AC_BACK || ck == SDLK_ESCAPE || ck == SDLK_BACKSPACE) { fecharContaModal(); return; }
+    switch (ck) {
+      case SDLK_UP: if (contaFoco > 0) contaFoco--; break;
+      case SDLK_DOWN: if (contaFoco < 2) contaFoco++; break;
+      case SDLK_RETURN: case SDLK_KP_ENTER: if (!e->key.repeat) acaoContaModal(contaFoco); break;
+      default: break;
+    }
+    return;
+  }
   // Segurar OK num cartao: o menu. O toque curto toca (no KEYUP). Na pagina
   // do video so "A seguir" tem menu (os botoes respondem no KEYDOWN).
   { int aceita = !menuAberto && !pag.contaFim && itemFocado() != NULL && (!pag.aberta || pag.zona == PZ_LISTA);
@@ -947,19 +1000,6 @@ void legacytubeui_evento(const SDL_Event *e) {
       case CTXH_LONGO: abrirMenu(itemFocado()); return;
       default: break;
     } }
-  if (contaModal) {
-    SDL_Keycode ck;
-    if (e->type != SDL_KEYDOWN) return;
-    ck = e->key.keysym.sym;
-    if (ck == SDLK_AC_BACK || ck == SDLK_ESCAPE || ck == SDLK_BACKSPACE) { fecharContaModal(); return; }
-    switch (ck) {
-      case SDLK_UP: if (contaFoco > 0) contaFoco--; break;
-      case SDLK_DOWN: if (contaFoco < 2) contaFoco++; break;
-      case SDLK_RETURN: case SDLK_KP_ENTER: acaoContaModal(contaFoco); break;
-      default: break;
-    }
-    return;
-  }
   if (e->type != SDL_KEYDOWN) return;
   heroi.ultimaTecla = SDL_GetTicks();   // o destaque so gira de controle parado
 #ifdef NV_TOUCH_UI
@@ -994,16 +1034,24 @@ void legacytubeui_evento(const SDL_Event *e) {
     case SDLK_DOWN:
       if (temConteudo()) { zona = Z_CONTEUDO; if (!emPrateleiras()) fIdx = 0; }
       break;
-    case SDLK_RIGHT:
-      if (cursorTopo < posicoesTopo() - 1) cursorTopo++;
+    case SDLK_RIGHT: {
+      int c = cursorTopo + 1, np = posicoesTopo();
+      while (c < np && !topoVisivel(c, nAbas)) c++;   // botao fora da tela nao pega o foco
+      if (c < np) cursorTopo = c;
       if (cursorTopo < nAbas) irAba(v[cursorTopo]);
       break;
+    }
     case SDLK_LEFT:
       if (abaEmpilhada()) voltarDaPilha();
-      else if (cursorTopo > 0) { cursorTopo--; irAba(v[cursorTopo]); }
+      else if (cursorTopo > 0) {
+        cursorTopo--;
+        while (cursorTopo > nAbas && !topoVisivel(cursorTopo, nAbas)) cursorTopo--;
+        if (cursorTopo < nAbas) irAba(v[cursorTopo]);
+      }
       else sair = 1;
       break;
     case SDLK_RETURN: case SDLK_KP_ENTER:
+      if (!topoVisivel(cursorTopo, nAbas)) break;
       if (cursorTopo == nAbas) { if (aba != ABA_INICIO) irAba(ABA_INICIO); abrirBusca(); }
       else if (cursorTopo == nAbas + 1) ajustes_pedir_abrir_modulo(3);
       else if (cursorTopo == nAbas + 2) abrirContaModal();
@@ -1800,6 +1848,14 @@ static void desenharAvatar(GfxRect d, float a) {
 }
 
 static void toqueAjustesLt(int a, int b) { (void)a; (void)b; ajustes_pedir_abrir_modulo(3); }
+// O alvo de uma aba/da busca cortado a capsula [x0, x1): o pedaco que a
+// rolagem escondeu (por baixo da marca ou dos botoes) nao recebe o toque.
+static void alvoToqueTrilha(GfxRect r, float x0, float x1, int i) {
+  float a = fmaxf(r.x, x0), b = fminf(r.x + r.w, x1);
+  if (b - a < 8.0f) return;
+  r.x = a; r.w = b - a;
+  alvoToque(r, toqueAba, NULL, i, 0);
+}
 static float topoRolX;
 static void desenharTopo(float dt) {
   int v[ABAS_MAX], n = abasDoModo(v), sel = -1, focoTopo = zona == Z_TOPO && !pag.aberta && !menuAberto && !teclado_aberto();
@@ -1812,7 +1868,7 @@ static void desenharTopo(float dt) {
       float lim = ix / esc - 26.0f;
       if (lim < xDir) xDir = lim;
     } }
-  float avD = 52.0f, xs[ABAS_MAX + 1], ws[ABAS_MAX + 1], trilhaX, trilhaW, fim, livre, totConteudo;
+  float avD = 52.0f, xs[ABAS_MAX + 1], ws[ABAS_MAX + 1], trilhaX, trilhaW, fim, livre, totConteudo, reservaDir;
   float wNome[ABAS_MAX], wIcone = 76.0f, buscaF, buscaA, buscaW, og = gfx_opacidade_grupo;
   int comNome = !retrato(), soIcone = retrato(), n1 = n + 1;
   const char *ph = modo == LT_MUSICA ? i18n("Buscar músicas") : i18n("Buscar vídeos");
@@ -1825,8 +1881,12 @@ static void desenharTopo(float dt) {
     buscaF = 64.0f + wq;
     buscaA = 64.0f + fmaxf(wq, (float)txt_largura(TXT_BODY, consulta[0] ? consulta : ph) + 12.0f) + 48.0f; }
   // Mantem sempre a marca "LegacyTube" visivel na TV; a capsula rola de lado se tiver mais abas do que o vao ate o relogio.
-  livre = (xDir - avD - 20.0f) - (xL + larguraMarca(comNome) + 24.0f);
-  if (livre < 240.0f) { livre = (xDir - 12.0f) - (xL + larguraMarca(comNome) + 24.0f); }
+  // A ponta direita guarda lugar para os DOIS botoes (ajustes e conta): eles
+  // nunca somem com o foco ainda neles. Sem lugar, sai o nome da marca (o
+  // logo fica).
+  reservaDir = 2.0f * avD + 10.0f + 20.0f;
+  livre = (xDir - reservaDir) - (xL + larguraMarca(comNome) + 24.0f);
+  if (livre < 240.0f && comNome) { comNome = 0; livre = (xDir - reservaDir) - (xL + larguraMarca(comNome) + 24.0f); }
   fim = 0.0f;
   { float px = 0.0f;
     for (int i = 0; i < n; i++) {
@@ -1841,10 +1901,9 @@ static void desenharTopo(float dt) {
     buscaAbre = anim_mola2(&buscaAbreV, buscaAbre, alvo, dt, 16.0f);
     buscaW = buscaF + (aberta - buscaF) * anim_clamp(buscaAbre, 0.0f, 1.0f); }
   totConteudo = 2.0f * NV_CHROME_INSET + fim + buscaW;
-  trilhaW = fminf(totConteudo, fmaxf(220.0f, livre));
+  trilhaW = fminf(totConteudo, fmaxf(160.0f, livre));
   trilhaX = (NV_TELA_W - trilhaW) * 0.5f;
-  { float mn = xL + larguraMarca(comNome) + 24.0f, mx = xDir - avD - 20.0f - trilhaW;
-    if (mx < mn) mx = xDir - 12.0f - trilhaW;
+  { float mn = xL + larguraMarca(comNome) + 24.0f, mx = xDir - reservaDir - trilhaW;
     if (trilhaX > mx) trilhaX = mx;
     if (trilhaX < mn) trilhaX = mn; }
   // Rolagem horizontal dentro da capsula quando ha muitas abas (ou o relogio expandiu).
@@ -1883,7 +1942,7 @@ static void desenharTopo(float dt) {
       TxtLinha l = focada ? txt_linha(TXT_BODY, nomeAba(v[i]), TINTA_FOCO, 255) : txt_linha(TXT_BODY, nomeAba(v[i]), 243, 242, 239, 255);
       txt_desenhar_alpha(l, xs[i] + (ws[i] - l.w) * 0.5f, yc - l.h * 0.5f, al);
     }
-    if (!pag.aberta && toqueLivre()) alvoToque((GfxRect){ xs[i], top, ws[i], NV_CHROME_H }, toqueAba, NULL, i, 0);
+    if (!pag.aberta && toqueLivre()) alvoToqueTrilha((GfxRect){ xs[i], top, ws[i], NV_CHROME_H }, trilhaX + 4.0f, trilhaX + trilhaW - 4.0f, i);
   }
   // A busca.
   { GfxRect b = { xs[n], top + NV_CHROME_INSET, ws[n], pilH };
@@ -1898,11 +1957,13 @@ static void desenharTopo(float dt) {
       } }
     if (abre > 0.05f)
       gfx_icone((GfxRect){ b.x + b.w - 40.0f, yc - 11.0f, 22.0f, 22.0f }, "aj_mic", k, k, k, 0.6f * abre);
-    if (!pag.aberta && toqueLivre()) alvoToque((GfxRect){ b.x, top, b.w, NV_CHROME_H }, toqueAba, NULL, n, 0); }
+    if (!pag.aberta && toqueLivre()) alvoToqueTrilha((GfxRect){ b.x, top, b.w, NV_CHROME_H }, trilhaX + 4.0f, trilhaX + trilhaW - 4.0f, n); }
   gfx_sem_recorte();
   {
     float ax = xDir - avD;
+    topoAjVis = topoAvVis = 0;
     if (trilhaX + trilhaW + 12.0f <= ax) {
+      topoAvVis = 1;
       GfxRect ar = { ax, yc - avD * 0.5f, avD, avD };
       int fAv = focoTopo && cursorTopo == n + 2;
       desenharAvatar(ar, 1.0f);
@@ -1912,8 +1973,9 @@ static void desenharTopo(float dt) {
       if (!pag.aberta && toqueLivre()) alvoToque(ar, NULL, toqueContaLt, 0, 0);
       ax -= avD + 10.0f;
     }
-    if (trilhaX + trilhaW + 12.0f <= ax) {
+    if (topoAvVis && trilhaX + trilhaW + 12.0f <= ax) {
       GfxRect sr = { ax, yc - avD * 0.5f, avD, avD };
+      topoAjVis = 1;
       int fAj = focoTopo && cursorTopo == n + 1;
       if (fAj) gfx_cor(sr, 0.5f, 0xf3 / 255.0f, 0xf2 / 255.0f, 0xef / 255.0f, 1.0f);
       else gfx_chrome(sr, 0.5f, 1.0f);
@@ -1921,6 +1983,8 @@ static void desenharTopo(float dt) {
         gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings", kc, kc, kc, fAj ? 1.0f : 0.82f); }
       if (!pag.aberta && toqueLivre()) alvoToque(sr, NULL, toqueAjustesLt, 0, 0);
     }
+    // O foco que ficou num botao que nao coube volta para a busca.
+    if (zona == Z_TOPO && cursorTopo > n && !topoVisivel(cursorTopo, n)) cursorTopo = n;
   }
   gfx_opacidade_grupo = og;
 }
