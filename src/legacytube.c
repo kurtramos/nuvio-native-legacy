@@ -312,8 +312,21 @@ int legacytube_sugestoes(const char *q, char out[][96], int max) {
   return n;
 }
 
+// O video do ultimo pedido do LT_SLOT_RELAC (legacytube_relacionados_garantir).
+static char relacId[24];
 void legacytube_relacionados(const char *id) {
-  if (id && id[0]) pedir(LT_SLOT_RELAC, "relacionados", id);
+  if (!id || !id[0]) return;
+  pthread_mutex_lock(&trava); snprintf(relacId, sizeof relacId, "%s", id); pthread_mutex_unlock(&trava);
+  pedir(LT_SLOT_RELAC, "relacionados", id);
+}
+void legacytube_relacionados_garantir(const char *id) {
+  int tem;
+  if (!id || !id[0]) return;
+  pthread_mutex_lock(&trava);
+  tem = !strcmp(relacId, id) &&
+        (slots[LT_SLOT_RELAC].estado == LT_CARREGANDO || (slots[LT_SLOT_RELAC].estado == LT_PRONTO && slots[LT_SLOT_RELAC].n > 0));
+  pthread_mutex_unlock(&trava);
+  if (!tem) legacytube_relacionados(id);
 }
 
 int legacytube_estado_slot(int slot) {

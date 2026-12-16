@@ -753,16 +753,38 @@ ${legendasXml(subs)}</Period>
             .put("audioAtual", audioAtual?.let { audioChave(it) } ?: "")
             .put("descricao", textoSimples(try { info.description?.content() } catch (_: Throwable) { null }).take(1500))
         val q = JSONArray()
-        for (o in escada.take(24)) {
+        // Teto de 24 (o C): a da Automatica e a que toca nunca ficam de fora.
+        val protegidas = setOf(autoItag, atualItag) - 0
+        var lista: List<LtQualidade.Opcao> = escada.take(24)
+        val faltam = escada.drop(24).filter { it.itag in protegidas }
+        if (faltam.isNotEmpty()) {
+            val base = lista.toMutableList()
+            var k = base.size - 1
+            repeat(faltam.size) {
+                while (k >= 0 && base[k].itag in protegidas) k--
+                if (k >= 0) { base.removeAt(k); k-- }
+            }
+            lista = base + faltam   // vem depois das 24 na escada: a ordem fica
+        }
+        for (o in lista) {
             q.put(JSONObject().put("itag", o.itag).put("h", o.altura).put("fps", o.fps)
                 .put("codec", o.familia.rotulo).put("hdr", if (o.hdr) 1 else 0)
                 .put("kbps", (o.bitrate + 500) / 1000))
         }
         r.put("qualidades", q)
         val a = JSONArray()
-        val porChave = faixas.groupBy { audioChave(it) }
-        for ((chave, l) in porChave) {
-            val f = l.maxByOrNull { taxa(it) } ?: continue
+        // UMA LINHA POR FAIXA (idioma/tipo), nao uma por idioma e codec: o teto
+        // de 16 (LTP_AUDIO_MAX no C) cabe o dobro de dublagens. A faixa que toca
+        // fica com o codec que toca (o "Atual" confere com audioAtual); as outras
+        // com o preferido: Opus quando o aparelho decodifica e a faixa tem, senao AAC.
+        val comOpus = temOpus()
+        val porFaixa = faixas.groupBy { it.audioTrackId ?: "" }
+        for ((faixa, l) in porFaixa) {
+            val f = audioAtual?.takeIf { (it.audioTrackId ?: "") == faixa && l.contains(it) }
+                ?: (if (comOpus) l.filter { it.format == MediaFormat.WEBMA_OPUS }.maxByOrNull { taxa(it) } else null)
+                ?: l.filter { it.format == MediaFormat.M4A }.maxByOrNull { taxa(it) }
+                ?: l.maxByOrNull { taxa(it) } ?: continue
+            val chave = audioChave(f)
             val nome = f.audioTrackName?.takeIf { it.isNotEmpty() }
                 ?: f.audioLocale?.let { loc -> loc.getDisplayLanguage(loc) }?.takeIf { it.isNotEmpty() }
                 ?: f.audioTrackId?.takeIf { it.isNotEmpty() }
@@ -849,6 +871,7 @@ ${legendasXml(subs)}</Period>
             LtQualidade.escada(pares.map { it.first }, formato, false, hdrOk) { LtQualidade.decodifica(it) }.ifEmpty { escada }
         }
         val auto = LtQualidade.automatica(escadaAuto, tela, maxAltura)
+        escada = LtQualidade.comOpcao(escada, auto)
         val escolhida = escada.firstOrNull { it.itag == itagPedido } ?: auto
         val v = escolhida?.let { e -> pares.firstOrNull { it.first.itag == e.itag }?.second }
             ?: melhorVideo(info.videoOnlyStreams, if (maxAltura > 0) maxAltura else 1080)
