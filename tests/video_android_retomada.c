@@ -356,3 +356,4 @@ int main(int argc, char **argv) {
   puts("ok signed live progress, same-window buffer, actual allocator bytes, freeze and stale-session guards");
   puts("video Android retomada: PASS (JNI, geracoes, fallback e limites)");
 }
+const char *player_id_canal(void) { return ""; }

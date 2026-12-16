@@ -14,6 +14,7 @@ void cast_nome_definir(const char *n) { (void)n; }
 const char *cast_meu_nome_sistema(void) { return ""; }
 int  cast_recebendo(void) { return 0; }
 int  cast_porta(void) { return 0; }
+const char *cast_meu_ip(void) { return ""; }
 int  cast_pares(CpPar *o, int m) { (void)o; (void)m; return 0; }
 int  cast_par_remover(const char *id, char p) { (void)id; (void)p; return 0; }
 int  cast_tv_pergunta(CastPergunta *o) { if (o) memset(o, 0, sizeof *o); return 0; }
@@ -26,6 +27,7 @@ int  cast_tv_sessao(char *d, size_t n) { if (d && n) d[0] = 0; return 0; }
 void cast_tv_sessao_fim(void) {}
 void cast_descobrir(int l) { (void)l; }
 int  cast_procurando(void) { return 0; }
+int  cast_sondar_ip(const char *h) { (void)h; return 0; }
 int  cast_tvs(CastTv *o, int m) { (void)o; (void)m; return 0; }
 void cast_enviar(const char *t, const CastPedido *p) { (void)t; (void)p; }
 int  cast_envio(CastEnvio *o) { if (o) memset(o, 0, sizeof *o); return 0; }
@@ -1211,6 +1213,14 @@ static void sondar(void) {
   if (cp_json_num(resp, "porta", &p) && p > 0 && p < 65536) porta = (int)p;
   cp_json_num(resp, "agora", &agoraTv);
   pthread_mutex_lock(&trava);
+  // Remove marcador manual deste host antes de gravar a TV real com seu id.
+  for (i = 0; i < cel.nTvs; i++) {
+    if (!strncmp(cel.tvs[i].id, "manual-", 7) && !strcmp(cel.tvs[i].host, host)) {
+      memmove(&cel.tvs[i], &cel.tvs[i + 1], (size_t)(cel.nTvs - i - 1) * sizeof cel.tvs[0]);
+      cel.nTvs--;
+      break;
+    }
+  }
   tvVista(id, nome, modelo, host, porta, 1);
   pthread_mutex_unlock(&trava);
 }
@@ -1612,6 +1622,62 @@ void cast_descobrir(int ligar) {
   pthread_mutex_unlock(&trava);
 }
 int cast_procurando(void) { return cel.procurando; }
+int cast_sondar_ip(const char *hostPorta) {
+  char ip[48], *dp;
+  int porta = CAST_PORTA_TCP, i;
+  struct in_addr in;
+  if (!hostPorta) return 0;
+  while (*hostPorta == ' ' || *hostPorta == '\t') hostPorta++;
+  snprintf(ip, sizeof ip, "%s", hostPorta);
+  for (i = (int)strlen(ip) - 1; i >= 0 && (ip[i] == ' ' || ip[i] == '\t'); i--) ip[i] = 0;
+  dp = strchr(ip, ':');
+  if (dp) {
+    *dp++ = 0;
+    porta = atoi(dp);
+    if (porta < 1 || porta > 65535) porta = CAST_PORTA_TCP;
+  }
+  if (inet_pton(AF_INET, ip, &in) != 1 || !cp_ip_local(ntohl(in.s_addr))) return 0;
+  pthread_mutex_lock(&trava);
+  for (i = 0; i < cel.nTvs; i++) {
+    if (!strcmp(cel.tvs[i].host, ip)) {
+      cel.tvs[i].porta = porta;
+      cel.tvs[i].sondaEm = 0;
+      cel.tvs[i].acessivel = 0;
+      break;
+    }
+  }
+  if (i == cel.nTvs && cel.nTvs < CAST_TV_MAX) {
+    CastTv *t = &cel.tvs[cel.nTvs++];
+    memset(t, 0, sizeof *t);
+    snprintf(t->id, sizeof t->id, "manual-%s", ip);
+    snprintf(t->host, sizeof t->host, "%s", ip);
+    t->porta = porta;
+  }
+  cel.ultSonda = 0;
+  acordarFio();
+  pthread_mutex_unlock(&trava);
+  return 1;
+}
+const char *cast_meu_ip(void) {
+  static char ip[48];
+  static Uint32 em;
+  Uint32 agora = SDL_GetTicks();
+  struct ifaddrs *lista = NULL, *i;
+  if (ip[0] && agora - em < 5000u) return ip;
+  ip[0] = 0; em = agora;
+  if (!getifaddrs(&lista)) {
+    for (i = lista; i; i = i->ifa_next) {
+      if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || !(i->ifa_flags & IFF_UP) ||
+          (i->ifa_flags & IFF_LOOPBACK)) continue;
+      if (cp_ip_local(ntohl(((struct sockaddr_in *)i->ifa_addr)->sin_addr.s_addr))) {
+        inet_ntop(AF_INET, &((struct sockaddr_in *)i->ifa_addr)->sin_addr, ip, sizeof ip);
+        break;
+      }
+    }
+    freeifaddrs(lista);
+  }
+  return ip;
+}
 int cast_tvs(CastTv *out, int max) {
   int i, n = 0;
   pthread_mutex_lock(&trava);

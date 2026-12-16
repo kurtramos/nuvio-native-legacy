@@ -608,10 +608,11 @@ static int volFocavel(void) { return cacheboost_suportado(); }
 // `velPedidaUi` is what the person last asked; if the platform refuses
 // (LG/.tpk answer later), the row goes away and one notice says why.
 // Live channel: no speed (the live edge cannot be outrun).
-static int velVisivel(void) { return video_velocidade_suportada() && !player_id_canal()[0]; }
-// Visible but dimmed and not focusable while the audio goes out as passthrough
-// (Android: ExoPlayer cannot change the tempo of a bitstream it does not decode).
-static int velFocavel(void) { return velVisivel() && !video_velocidade_bloqueada(); }
+static int qualLiveAtivo(void) { return player_id_canal()[0] && video_qualidade_suportada(); }
+static const int QUAL_LIVE[] = { 0, 2160, 1080, 720, 480, 360 };
+#define QUAL_LIVE_N ((int)(sizeof QUAL_LIVE / sizeof QUAL_LIVE[0]))
+static int velVisivel(void) { return qualLiveAtivo() || (video_velocidade_suportada() && !player_id_canal()[0]); }
+static int velFocavel(void) { return qualLiveAtivo() || (velVisivel() && !video_velocidade_bloqueada()); }
 
 static void extMontar(int forcar);
 #ifdef NV_DOADOR
@@ -2206,6 +2207,13 @@ static void passoVolume(int d) {
   if (v != antes) cacheboost_backend_ganho(v);
 }
 static void passoVelocidade(int d) {
+  if (qualLiveAtivo()) {
+    int cur = video_qualidade_max_atual(), idx = 0, i;
+    for (i = 0; i < QUAL_LIVE_N; i++) if (QUAL_LIVE[i] == cur) { idx = i; break; }
+    idx = (idx + (d > 0 ? 1 : QUAL_LIVE_N - 1)) % QUAL_LIVE_N;
+    video_qualidade_max(QUAL_LIVE[idx]);
+    return;
+  }
   int antes = video_velocidade_atual(), v = vel_passo(antes, d);
   if (v != antes) { video_velocidade(v); velPedidaUi = v; }
 }
@@ -3313,27 +3321,36 @@ static void linhaVolume(float x, float y, float w, float a) {
 // the value between the < > discs when focused. Away from 1x the value takes
 // the accent, as the island's pill does.
 static void linhaVelocidade(float x, float y, float w, float a) {
-  int bloq = video_velocidade_bloqueada();
-  int sel = velFoco && !modo && !bloq, v = video_velocidade_atual();
+  int liveQ = qualLiveAtivo();
+  int bloq = liveQ ? 0 : video_velocidade_bloqueada();
+  int sel = velFoco && !modo && !bloq, v = liveQ ? video_qualidade_max_atual() : video_velocidade_atual();
   float da = bloq ? a * 0.5f : a, dir = x + w - 22.0f, yc = y + IL_LN_H * 0.5f, tx, tw;
   GfxRect lr = { x, y, w, IL_LN_H };
   int pont = a > 0.99f && ponteiro_ativo() && !bloq && !modo;   // so com a ilha assentada
-  char val[16];
+  char val[24];
   TxtLinha lv;
   if (sel) plrui_linha_foco(lr, 22.0f, a);
   if (pont) ponteiro_alvo(x, y, w, IL_LN_H, ponteiroVel, ponteiroVel, 0, 0);
-  rostoIdioma((GfxRect){ x + 22.0f, y + (IL_LN_H - 52.0f) * 0.5f, 52.0f, 52.0f }, NULL, "aj_gauge", sel, da);
-  vel_rotulo(val, sizeof val, v);
-  plrui_decimal(val);
-  if (v != VEL_NORMAL) {
+  rostoIdioma((GfxRect){ x + 22.0f, y + (IL_LN_H - 52.0f) * 0.5f, 52.0f, 52.0f }, NULL, liveQ ? "aj_sliders-horizontal" : "aj_gauge", sel, da);
+  if (liveQ) {
+    if (v == 0) snprintf(val, sizeof val, "%s", i18n("Auto"));
+    else if (v >= 2160) snprintf(val, sizeof val, "4K");
+    else snprintf(val, sizeof val, "%dp", v);
+  } else {
+    vel_rotulo(val, sizeof val, v);
+    plrui_decimal(val);
+  }
+  if ((liveQ && v != 0) || (!liveQ && v != VEL_NORMAL)) {
     float ar, ag, ab;
     ajustes_acento(&ar, &ag, &ab);
     lv = txt_linha(TXT_ILHA_FORTE, val, (int)(ar * 255.0f), (int)(ag * 255.0f), (int)(ab * 255.0f), 255);
   } else { int c = sel ? 255 : 219; lv = txt_linha(TXT_ILHA_FORTE, val, c, c, c - 2, 255); }
-  // Fixed slot ("1,75x") so the discs do not walk while the value changes.
+  // Fixed slot ("1,75x" or "1080p") so the discs do not walk while the value changes.
   { char larga[16]; float slot;
-    vel_rotulo(larga, sizeof larga, 175); plrui_decimal(larga);
+    if (liveQ) snprintf(larga, sizeof larga, "1080p");
+    else { vel_rotulo(larga, sizeof larga, 175); plrui_decimal(larga); }
     slot = (float)txt_largura(TXT_ILHA_FORTE, larga);
+    if ((float)lv.w > slot) slot = (float)lv.w;
     if (sel) {
       GfxRect d = { dir - 34.0f, yc - 17.0f, 34.0f, 34.0f };
       gfx_cor(d, 0.5f, 1, 1, 1, 0.10f * a);
@@ -3354,8 +3371,9 @@ static void linhaVelocidade(float x, float y, float w, float a) {
   tx = x + 22.0f + 52.0f + 18.0f;
   tw = dir - tx;
   { int c = sel ? 255 : 219, cs = 122;
-    TxtLinha ln = txt_linha_corta(TXT_ILHA_FORTE, "Velocidade", c, c, c - 2, 255, tw);
-    TxtLinha ls = txt_linha_corta(TXT_ILHA_GENERO, bloq ? "Indisponível com áudio pelo receptor"
+    TxtLinha ln = txt_linha_corta(TXT_ILHA_FORTE, liveQ ? "Qualidade" : "Velocidade", c, c, c - 2, 255, tw);
+    TxtLinha ls = txt_linha_corta(TXT_ILHA_GENERO, liveQ ? (v == 0 ? "Automática (melhor disponível)" : "Limite de resolução ao vivo")
+                                  : bloq ? "Indisponível com áudio pelo receptor"
                                   : v == VEL_NORMAL ? "Normal" : "Só neste vídeo",
                                   cs, cs, cs - 2, 255, tw);
     float th = (float)ln.h + 5.0f + (float)ls.h, ty = y + (IL_LN_H - th) * 0.5f;
@@ -3385,7 +3403,9 @@ static void corpoLista(GfxRect c, float a) {
   int col = modo ? 1 : 0, n = nLinhas(col), r, fim, i;
   float x0 = c.x + IL_PAD_X, w = c.w - IL_PAD_X * 2.0f, y = c.y + IL_PAD_Y;
   // Titulo (o filme ja esta no cabecalho); a direita, a contagem (audio) ou o segmentado (legendas).
-  { TxtLinha t = txt_linha(TXT_ILHA_PERGUNTA, modo ? "Legendas" : "\xc3\x81udio", 243, 242, 239, 255);
+  // Canal ao vivo com o teto de resolucao: a folha e de video e audio, "Video"
+  // (o mesmo nome do botao do OSD); sem a Qualidade, segue "Audio".
+  { TxtLinha t = txt_linha(TXT_ILHA_PERGUNTA, modo ? "Legendas" : qualLiveAtivo() ? "V\xc3\xad" "deo" : "\xc3\x81udio", 243, 242, 239, 255);
     float ty = y;
     txt_desenhar_alpha(t, x0 + 10.0f, ty, a);
     if (!modo) {

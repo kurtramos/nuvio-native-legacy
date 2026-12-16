@@ -3,12 +3,19 @@
 #ifndef NV_LEGACYTUBEUI_H
 #define NV_LEGACYTUBEUI_H
 #include <SDL2/SDL.h>
+#include "legacytube.h"
 
 void legacytubeui_abrir(int modo);     // LT_VIDEOS ou LT_MUSICA
+void legacytubeui_abrir_busca(const char *q); // abre LegacyTube ja buscando `q` (ex. highlights da Arena)
 void legacytubeui_evento(const SDL_Event *e);
 void legacytubeui_atualizar(float dt, Uint32 agora);
 void legacytubeui_desenhar(Uint32 agora);
 int  legacytubeui_quer_sair(void);
 int  legacytubeui_pediu_relogio(void);
+// O menu do player (ltmenu.c), aba "A seguir": a lista da pagina do video com
+// os mesmos filtros (o primeiro e o da reproducao automatica) e o toque num
+// deles pelo mesmo caminho da pagina. tocar_item: 0 = nao deu agora.
+int  legacytubeui_a_seguir(LtItem *out, int max);
+int  legacytubeui_tocar_item(const LtItem *it);
 
 #endif

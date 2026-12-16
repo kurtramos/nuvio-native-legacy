@@ -79,6 +79,10 @@ void ajustes_abrir_na_espera_fonte(void);
 // ganha "Voltar às novidades" e o Voltar dele devolve ao cartao
 // (ajustes_pediu_novidades, lido e zerado pelo app.c).
 void ajustes_abrir_no_guia(int daNovidades);
+// Atalho rapido das telas (1=TV Guide, 2=Legacy Arena, 3=LegacyTube, 4=LegacyMusic).
+void ajustes_abrir_modulo(int mod);
+void ajustes_pedir_abrir_modulo(int mod);
+int  ajustes_consumir_abrir_modulo(void);
 int  ajustes_pediu_novidades(void);
 // O guia esta na tela (por cima das ilhas de Ajustes).
 int  ajustes_guia_aberto(void);
@@ -766,6 +770,7 @@ int  ajustes_cast_perguntar(void);
 int  ajustes_arena_esconder_placar(void);
 void ajustes_arena_esconder_placar_alternar(void);
 int  ajustes_arena_lembrete_sintonia(void);
+int  ajustes_arena_alertas(void);         // 0 = Desligado, 1 = Times seguidos, 2 = Todos ao vivo
 enum { AJ_ABERTURA_ANIM_DESLIGADA = 0, AJ_ABERTURA_ANIM_ECO = 1, AJ_ABERTURA_ANIM_ZOOM = 2,
        AJ_ABERTURA_ANIM_POP = 3 };
 int   ajustes_abertura_animacao(void);

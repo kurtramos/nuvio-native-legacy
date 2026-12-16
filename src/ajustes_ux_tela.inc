@@ -195,7 +195,7 @@ static const Item TELA[] = {
     // hub Legacy+ mostra as mesmas linhas sem nada escondido.
     ROT("Legacy Arena"),
       OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
-      OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES),
+      OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES), OPC(AJ_ARENA_ALERTAS),
 
   // ---- TELAS ---------------------------------------------------------------------
   SEC("Tela inicial", "Estilo, fileiras, barra lateral e Continuar assistindo", "aj_layout-dashboard"),
@@ -365,7 +365,7 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     // Step 5: as linhas de verdade da Legacy Arena (AJ_ARENA_BREVE fica no enum, fora da lista).
     ROT("Legacy Arena"),
       OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
-      OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES),
+      OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES), OPC(AJ_ARENA_ALERTAS),
     ROT("Aparência"),
       OPC(AJ_ABERTURA_ANIM), OPC(AJ_DESCANSO_PAUSA), OPC(AJ_FONTE_TEXTO), OPC(AJ_SOURCE_BADGE_POSITION),
 #ifdef NV_ANDROID

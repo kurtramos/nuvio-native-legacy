@@ -894,7 +894,7 @@ typedef enum {
   // LEGACY ARENA (step 5, arena.h): esconder placar (sem spoiler), sintonizar
   // ao lembrar, times seguidos, ligas favoritas e lembretes de jogos. Por
   // perfil, viajam no LegaSync. Append-only.
-  AJ_ARENA_ESCONDER_PLACAR, AJ_ARENA_LEMBRETE_SINTONIA, AJ_ARENA_TIMES, AJ_ARENA_LIGAS, AJ_ARENA_LEMBRETES,
+  AJ_ARENA_ESCONDER_PLACAR, AJ_ARENA_LEMBRETE_SINTONIA, AJ_ARENA_TIMES, AJ_ARENA_LIGAS, AJ_ARENA_LEMBRETES, AJ_ARENA_ALERTAS,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -2234,6 +2234,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Times seguidos"),
   ACAO("Ligas favoritas"),
   ACAO("Lembretes de jogos"),
+  ESC("Alertas de placar ao vivo", ((const char *[]){ "Desligado", "Times seguidos", "Todos ao vivo" }), 3),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2662,6 +2663,7 @@ static const char *CHAVE[] = {
   "-arenaTimes",
   "-arenaLigas",
   "-arenaLembretes",
+  "arenaAlertasLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3135,13 +3137,16 @@ static int focoItem = 0;
 static int focoOp = -1;
 // Pedido do cartao de novidades ("Experimentar a cor viva"): a proxima
 // abertura pousa na linha da cor, dentro de Aparencia (ver ajustes_iniciar).
-static int abrirNaCor, abrirNaFonte, abrirNoLayout, abrirNoVidro, abrirNoTrakt, abrirNaEspera;
+static int abrirNaCor, abrirNaFonte, abrirNoLayout, abrirNoVidro, abrirNoTrakt, abrirNaEspera, abrirModulo, pediuAbrirModulo;
 void ajustes_abrir_na_cor(void) { abrirNaCor = 1; }
 void ajustes_abrir_na_fonte(void) { abrirNaFonte = 1; }
 void ajustes_abrir_no_layout(void) { abrirNoLayout = 1; }
 void ajustes_abrir_no_vidro(void) { abrirNoVidro = 1; }
 void ajustes_abrir_no_trakt(void) { abrirNoTrakt = 1; }
 void ajustes_abrir_na_espera_fonte(void) { abrirNaEspera = 1; }
+void ajustes_abrir_modulo(int mod) { abrirModulo = mod; }
+void ajustes_pedir_abrir_modulo(int mod) { pediuAbrirModulo = mod; }
+int  ajustes_consumir_abrir_modulo(void) { int m = pediuAbrirModulo; pediuAbrirModulo = 0; return m; }
 static int abrirNoGuia, guiaDaNovidades, pediuNovidades;
 void ajustes_abrir_no_guia(int daNovidades) { abrirNoGuia = 1; guiaDaNovidades = daNovidades ? 1 : 0; }
 int  ajustes_pediu_novidades(void) { int v = pediuNovidades; pediuNovidades = 0; return v; }
@@ -4157,6 +4162,7 @@ void ajustes_arena_esconder_placar_alternar(void) {
   ajLtDefinir(AJ_ARENA_ESCONDER_PLACAR, valor[AJ_ARENA_ESCONDER_PLACAR] == 0 ? 1 : 0);
 }
 int  ajustes_arena_lembrete_sintonia(void) { return valor[AJ_ARENA_LEMBRETE_SINTONIA] == 0; }
+int  ajustes_arena_alertas(void) { return valor[AJ_ARENA_ALERTAS]; }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
 int ajustes_abertura_detalhada(void) { return valor[AJ_TELA_ABERTURA] == 1; }
@@ -7973,6 +7979,14 @@ int ajustes_iniciar(void) {
   // #202: o OK da explicacao de espera na ilha do player cai na linha que manda
   // nela, dentro de Fontes e addons > Escolha da fonte.
   if (abrirNaEspera) { abrirNaEspera = 0; focarOpcao(AJ_FONTE_PRAZO); }
+  if (abrirModulo > 0) {
+    int m = abrirModulo; abrirModulo = 0;
+    if (m == 1) focarOpcao(AJ_GUIA_CATEGORIAS);
+    else if (m == 2) focarOpcao(AJ_ARENA_ESCONDER_PLACAR);
+    else if (m == 3) focarOpcao(AJ_LT_QUALIDADE);
+    else if (m == 4) focarOpcao(AJ_LM_QUALIDADE);
+    else if (m == 5) focarOpcao(AJ_YT_CONTA);
+  }
   // "Abrir o guia" do cartao da 1.8.0: a linha do guia em Sobre e ajuda e o
   // guia aberto por cima dela (Voltar devolve ao cartao).
   guiaFechar();
@@ -9056,6 +9070,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_ARENA_TIMES: return "Os times que você acompanha na Legacy Arena. Eles aparecem em Próximos dos seus times e têm prioridade no destaque.";
     case AJ_ARENA_LIGAS: return "As ligas exibidas nos placares ao vivo, agenda e classificação da Legacy Arena.";
     case AJ_ARENA_LEMBRETES: return "Os jogos agendados com lembrete ativo na Legacy Arena. OK num deles tira da lista.";
+    case AJ_ARENA_ALERTAS: return "Mostra avisos discretos de gols, placares e início de jogos enquanto você navega ou assiste. Respeita o modo Esconder placar.";
     case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
@@ -11812,11 +11827,20 @@ static const char *textoValor(int op) {
   if(op==AJ_GUIA_CATEGORIAS)return i18n("Abrir");
   if (op == AJ_CAPITULOS) return capTiposTexto(valor[op]);
   if (op == AJ_LT_SB_CATS) return ltfSbResumo();
-  // Receber transmissoes Automatico: diz o que vale aqui ("Automático · Ligado").
-  if (op == AJ_CAST_RECEBER && valor[op] == 0) {
-    static char rv[96];
-    snprintf(rv, sizeof rv, "%s \xc2\xb7 %s", i18n("Automático"), i18n(ajustes_cast_receber() ? "Ligado" : "Desligado"));
-    return rv;
+  // Receber transmissoes: mostra o estado efetivo + IP local da TV (para conectar por IP se o roteador bloquear broadcast).
+  if (op == AJ_CAST_RECEBER) {
+    static char rv[128];
+    const char *ip = cast_recebendo() ? cast_meu_ip() : "";
+    if (valor[op] == 0) {
+      int lig = ajustes_cast_receber();
+      if (lig && ip[0]) snprintf(rv, sizeof rv, "%s \xc2\xb7 %s \xc2\xb7 %s", i18n("Automático"), i18n("Ligado"), ip);
+      else snprintf(rv, sizeof rv, "%s \xc2\xb7 %s", i18n("Automático"), i18n(lig ? "Ligado" : "Desligado"));
+      return rv;
+    }
+    if (valor[op] == 1 && ip[0]) {
+      snprintf(rv, sizeof rv, "%s \xc2\xb7 %s", i18n("Ligado"), ip);
+      return rv;
+    }
   }
   // Pais Automatico: diz qual pais o app achou ("Automático · PH").
   if ((op == AJ_LT_PAIS || op == AJ_LM_PAIS) && valor[op] == 0) {

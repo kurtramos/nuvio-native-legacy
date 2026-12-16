@@ -48,9 +48,10 @@ typedef struct {
   int pronto;          // a resposta veio (com ou sem fonte)
   Stream *f;           // as fontes que ficaram (malloc), na ordem do addon
   int n;
+  int velMs[JG_LINKS_POR_ENTRADA];
 } LinkEnt;
 static LinkEnt lk[JG_LINK_ENTRADAS];
-static int nLk, lkJogo = -1, lkGer;
+static int nLk, lkJogo = -1, lkGer, sondaAtiva;
 static time_t lkEm;
 
 static int refsDoJogo(JgRef *r);
@@ -530,6 +531,7 @@ int jogos_linhas(int id, JgLinha *out, int max) {
                          o->detalhe, sizeof o->detalhe);
         o->altura = f->altura;
         o->falhou = fontesmortas_idade(f) >= 0;
+        o->velMs = refs[k].pos >= 0 && refs[k].pos < JG_LINKS_POR_ENTRADA ? lk[slot].velMs[refs[k].pos] : 0;
         if (stream_faixas_texto(f, 0, o->idioma, sizeof o->idioma) > 0) {
           char *v = strstr(o->idioma, ", ");
           if (v) *v = 0;
@@ -547,6 +549,116 @@ int jogos_linhas(int id, JgLinha *out, int max) {
   }
   pthread_mutex_unlock(&trava);
   return n;
+}
+
+// MEDICAO DE VELOCIDADE DOS LINKS (HEAD, seguindo redirecionamentos), so com
+// "Melhores primeiro" (jogosui.c). Um HEAD num link de resolver/debrid pode
+// fazer o servidor do addon resolver o arquivo de verdade: esses links nunca
+// sao medidos (velMs -3), nem nada que nao seja http(s). Teto de
+// JG_SONDA_MAX medicoes por lista de links (lkGer) ou abertura do painel. URLs
+// nunca vao para o log.
+#define JG_SONDA_MAX 24
+static int sondaGer = -1, sondasFeitas;   // sob a trava
+
+static int sondaPulavel(const char *url) {
+  static const char *const MARCAS[] = {
+    "resolve", "debrid", "/play/", "realdebrid", "real-debrid", "alldebrid", "premiumize", "torbox",
+    "magnet:", "offcloud", "easydebrid"
+  };
+  char low[512];
+  size_t i, n;
+  if (!url || !url[0]) return 1;
+  for (i = 0; url[i] && i < sizeof low - 1; i++) {
+    char c = url[i];
+    low[i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+  }
+  low[i] = 0;
+  if (strncmp(low, "http://", 7) && strncmp(low, "https://", 8)) return 1;
+  n = sizeof MARCAS / sizeof *MARCAS;
+  for (i = 0; i < n; i++) if (strstr(low, MARCAS[i])) return 1;
+  return 0;
+}
+
+// Sob a trava: o contador vale para a lista de links atual.
+static int sondaResta(void) {
+  if (sondaGer != lkGer) { sondaGer = lkGer; sondasFeitas = 0; }
+  return sondasFeitas < JG_SONDA_MAX;
+}
+
+void jogos_links_sondar_zerar(void) {
+  pthread_mutex_lock(&trava);
+  sondaGer = lkGer; sondasFeitas = 0;
+  pthread_mutex_unlock(&trava);
+}
+
+typedef struct { int ger; } SondaArgs;
+static void *fioSondaLinks(void *arg) {
+  SondaArgs *sa = (SondaArgs *)arg;
+  int ger = sa->ger;
+  free(sa);
+  for (;;) {
+    char url[1024] = "";
+    int slot = -1, pos = -1;
+    pthread_mutex_lock(&trava);
+    if (ger != lkGer || !sondaResta()) { sondaAtiva = 0; pthread_mutex_unlock(&trava); return NULL; }
+    for (int s = 0; s < nLk && slot < 0; s++) {
+      if (!lk[s].pronto || !lk[s].f) continue;
+      for (int i = 0; i < lk[s].n && i < JG_LINKS_POR_ENTRADA; i++) {
+        if (lk[s].velMs[i] != 0 || !lk[s].f[i].url[0]) continue;
+        if (sondaPulavel(lk[s].f[i].url)) { lk[s].velMs[i] = -3; continue; }   // nunca medido
+        slot = s; pos = i;
+        snprintf(url, sizeof url, "%s", lk[s].f[i].url);
+        lk[s].velMs[i] = -2;   // em andamento
+        sondasFeitas++;
+        break;
+      }
+    }
+    if (slot < 0) { sondaAtiva = 0; pthread_mutex_unlock(&trava); return NULL; }
+    pthread_mutex_unlock(&trava);
+    {
+      RedePedido p;
+      RedeResposta r;
+      int res = -1;
+      memset(&p, 0, sizeof p);
+      memset(&r, 0, sizeof r);
+      p.metodo = "HEAD";
+      p.url = url;
+      p.prazo_ms = 1800;
+      p.seguir = 1;
+      if (rede_pedir(&p, &r) && r.erro == REDE_OK && r.status > 0 && r.status < 500)
+        res = (int)(r.ms > 0 ? r.ms : 1);
+      rede_resposta_limpar(&r);
+      pthread_mutex_lock(&trava);
+      if (ger == lkGer && slot < nLk && pos < lk[slot].n && pos < JG_LINKS_POR_ENTRADA)
+        lk[slot].velMs[pos] = res;
+      pthread_mutex_unlock(&trava);
+    }
+  }
+}
+
+void jogos_links_sondar(int id) {
+  pthread_t th;
+  SondaArgs *sa;
+  pthread_mutex_lock(&trava);
+  if (id < 0 || id != lkJogo || sondaAtiva || !sondaResta()) { pthread_mutex_unlock(&trava); return; }
+  {
+    int pend = 0;
+    for (int s = 0; s < nLk && !pend; s++)
+      if (lk[s].pronto && lk[s].f)
+        for (int i = 0; i < lk[s].n && i < JG_LINKS_POR_ENTRADA; i++)
+          if (lk[s].velMs[i] == 0 && lk[s].f[i].url[0]) { pend = 1; break; }
+    if (!pend) { pthread_mutex_unlock(&trava); return; }
+  }
+  sa = malloc(sizeof *sa);
+  if (!sa) { pthread_mutex_unlock(&trava); return; }
+  sa->ger = lkGer;
+  sondaAtiva = 1;
+  pthread_mutex_unlock(&trava);
+  if (pthread_create(&th, NULL, fioSondaLinks, sa) == 0) pthread_detach(th);
+  else {
+    free(sa);
+    pthread_mutex_lock(&trava); sondaAtiva = 0; pthread_mutex_unlock(&trava);
+  }
 }
 
 int jogos_links_fontes(int entrada, int link, Stream **out, int *escolhida) {

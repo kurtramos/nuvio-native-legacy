@@ -121,11 +121,12 @@ object Transmissao {
         achados.clear(); fila.clear(); resolvendo = false
         val g = gerente(ctx) ?: return
         val l = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(tipo: String) {}
+            override fun onDiscoveryStarted(tipo: String) { Log.i(TAG, "[cast] procura mDNS no ar ($tipo)") }
             override fun onDiscoveryStopped(tipo: String) {}
             override fun onStartDiscoveryFailed(tipo: String, erro: Int) { Log.w(TAG, "[cast] procura mDNS falhou ($erro)") }
             override fun onStopDiscoveryFailed(tipo: String, erro: Int) {}
             override fun onServiceFound(s: NsdServiceInfo) {
+                Log.i(TAG, "[cast] mDNS achou servico")
                 synchronized(this@Transmissao) { fila.addLast(s); proximo(g) }
             }
             override fun onServiceLost(s: NsdServiceInfo) {
@@ -145,17 +146,24 @@ object Transmissao {
         resolvendo = true
         g.resolveService(s, object : NsdManager.ResolveListener {
             override fun onResolveFailed(info: NsdServiceInfo, erro: Int) {
+                Log.w(TAG, "[cast] mDNS resolve falhou ($erro)")
                 synchronized(this@Transmissao) { resolvendo = false; proximo(g) }
             }
             override fun onServiceResolved(info: NsdServiceInfo) {
                 synchronized(this@Transmissao) {
                     resolvendo = false
-                    val host = info.host
+                    val host: Inet4Address? = if (Build.VERSION.SDK_INT >= 34) {
+                        info.hostAddresses.firstOrNull { it is Inet4Address } as? Inet4Address
+                            ?: info.host as? Inet4Address
+                    } else {
+                        info.host as? Inet4Address
+                    }
                     val id = info.attributes["id"]?.let { String(it, Charsets.UTF_8) } ?: ""
-                    if (host is Inet4Address && id.length == 32 && procura != null) {
+                    if (host != null && id.length == 32 && procura != null) {
                         val modelo = info.attributes["modelo"]?.let { String(it, Charsets.UTF_8) } ?: ""
                         achados[info.serviceName] = listOf(id, limpo(info.serviceName), limpo(modelo),
                             host.hostAddress ?: "", info.port.toString()).joinToString("\t")
+                        Log.i(TAG, "[cast] mDNS resolvido (${info.port})")
                     }
                     proximo(g)
                 }

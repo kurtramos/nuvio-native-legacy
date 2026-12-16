@@ -1,6 +1,7 @@
 // Ver ltmenu.h.
 #include "ltmenu.h"
 #include "legacytube.h"
+#include "legacytubeui.h"
 #include "ltbib.h"
 #include "ltplayer.h"
 #include "ajustes.h"
@@ -30,9 +31,9 @@
 #include <string.h>
 #include <time.h>
 
-enum { AB_QUALIDADE, AB_AUDIO, AB_LEGENDAS, AB_VELOCIDADE, AB_CAPITULOS, AB_COMENTARIOS, AB_MAIS, AB_N };
+enum { AB_QUALIDADE, AB_AUDIO, AB_LEGENDAS, AB_VELOCIDADE, AB_CAPITULOS, AB_SEGUIR, AB_COMENTARIOS, AB_MAIS, AB_N };
 enum { IT_CARTAO, IT_LINHA, IT_COMENT, IT_TEXTO, IT_AVISO };
-enum { AC_NADA, AC_QUAL, AC_AUDIO, AC_LEG, AC_VEL, AC_CAP, AC_MAIS_COM, AC_DEPOIS, AC_INSCREVER };
+enum { AC_NADA, AC_QUAL, AC_AUDIO, AC_LEG, AC_VEL, AC_CAP, AC_SEGUIR, AC_MAIS_COM, AC_DEPOIS, AC_INSCREVER };
 
 #define IT_MAX   120
 #define COM_MAX  100
@@ -168,6 +169,9 @@ void ltmenu_abrir(int dePausa) {
   if (pa_nivel() == PA_PARADO) m.entra = 1.0f;
   snprintf(m.id, sizeof m.id, "%s", it->id);
   dadosDoVideo(it->id);
+  // So pede a lista de novo quando ela falta (vazia, com erro ou de outro
+  // video): pedir esvazia o "A seguir" da pagina e a reproducao automatica.
+  if (it->id[0]) legacytube_relacionados_garantir(it->id);
   // O foco comeca no que esta valendo (a qualidade que toca).
   montar();
   for (int i = 0; i < nItens; i++) if (itens[i].atual) { m.foco[AB_QUALIDADE] = i; break; }
@@ -211,16 +215,19 @@ static void montar(void) {
       if (k >= 0) ltp_qual_rotulo(&in->q[k], agora, sizeof agora);
       if ((it = novo(IT_CARTAO, AC_QUAL, 0)) != NULL) {
         snprintf(it->tit, sizeof it->tit, "%s", i18n("Automática"));
-        if (escolha == 0 && agora[0]) snprintf(it->sub, sizeof it->sub, "%s %s", i18n("Agora"), agora);
+        if (escolha == 0 && agora[0]) snprintf(it->sub, sizeof it->sub, "%s \xc2\xb7 %s", i18n("Máx. suportada"), agora);
+        else snprintf(it->sub, sizeof it->sub, "%s", i18n("Máx. suportada"));
         it->atual = escolha == 0;
       }
       for (int i = 0; i < in->nq; i++) {
         const LtpQual *q = &in->q[i];
-        char base[64];
+        char base[80], taxa[24] = "";
         if (!(it = novo(IT_CARTAO, AC_QUAL, q->itag))) break;
         ltp_qual_rotulo(q, it->tit, sizeof it->tit);
-        if (q->altura <= 480) snprintf(base, sizeof base, "%s", i18n("Economia de dados"));
-        else snprintf(base, sizeof base, "%s%s", q->altura >= 2160 ? "4K \xc2\xb7 " : "", q->codec);
+        if (q->kbps >= 1000) snprintf(taxa, sizeof taxa, " \xc2\xb7 %.1f Mbps", q->kbps / 1000.0);
+        else if (q->kbps > 0) snprintf(taxa, sizeof taxa, " \xc2\xb7 %d kbps", q->kbps);
+        if (q->altura <= 480) snprintf(base, sizeof base, "%s%s", q->codec[0] ? q->codec : i18n("Economia de dados"), taxa);
+        else snprintf(base, sizeof base, "%s%s%s", q->altura >= 2160 ? "4K \xc2\xb7 " : "", q->codec, taxa);
         if (q->itag == in->atualItag) snprintf(it->sub, sizeof it->sub, "%s \xc2\xb7 %s", base, i18n("Atual"));
         else snprintf(it->sub, sizeof it->sub, "%s", base);
         it->atual = escolha != 0 && q->itag == escolha;
@@ -228,15 +235,22 @@ static void montar(void) {
       break;
     }
     case AB_AUDIO:
-      if (in->na < 2) {
+      if (in->na < 1) {
         if ((it = novo(IT_AVISO, AC_NADA, 0)) != NULL) snprintf(it->tit, sizeof it->tit, "%s", i18n("Este vídeo tem uma faixa de áudio só."));
         break;
       }
       for (int i = 0; i < in->na; i++) {
+        const LtpAudio *au = &in->a[i];
+        const char *tp = nomeTipoAudio(au->tipo);
+        char extra[64] = "";
         if (!(it = novo(IT_LINHA, AC_AUDIO, i))) break;
-        snprintf(it->tit, sizeof it->tit, "%s", in->a[i].nome);
-        snprintf(it->sub, sizeof it->sub, "%s", nomeTipoAudio(in->a[i].tipo));
-        it->atual = !strcmp(in->a[i].id, in->audioAtual);
+        snprintf(it->tit, sizeof it->tit, "%s", au->nome);
+        if (au->codec[0] && au->kbps > 0) snprintf(extra, sizeof extra, "%s \xc2\xb7 %d kbps", au->codec, au->kbps);
+        else if (au->codec[0]) snprintf(extra, sizeof extra, "%s", au->codec);
+        else if (au->kbps > 0) snprintf(extra, sizeof extra, "%d kbps", au->kbps);
+        if (tp[0] && extra[0]) snprintf(it->sub, sizeof it->sub, "%s \xc2\xb7 %s", tp, extra);
+        else snprintf(it->sub, sizeof it->sub, "%s", extra[0] ? extra : tp);
+        it->atual = !strcmp(au->id, in->audioAtual);
         it->icone = "aj_audio-lines";
       }
       break;
@@ -281,6 +295,26 @@ static void montar(void) {
         else snprintf(it->tit, sizeof it->tit, i18n("Capítulo %d"), i + 1);
         plrui_tempo(it->sub, sizeof it->sub, in->c[i].t);
         it->atual = i == k;
+      }
+      break;
+    }
+    case AB_SEGUIR: {
+      static LtItem rel[24];
+      int est = legacytube_estado_slot(LT_SLOT_RELAC);
+      int nRel = legacytubeui_a_seguir(rel, 24);   // os filtros da pagina: o 1o e o da reproducao automatica
+      if (!nRel) {
+        if ((it = novo(IT_AVISO, AC_NADA, 0)) != NULL)
+          snprintf(it->tit, sizeof it->tit, "%s", i18n(est == LT_CARREGANDO ? "Carregando…" : "Sem vídeos a seguir."));
+      } else {
+        for (int k = 0; k < nRel; k++) {
+          const LtItem *v = &rel[k];
+          char dur[24] = "";
+          if (!(it = novo(IT_LINHA, AC_SEGUIR, k))) break;
+          snprintf(it->tit, sizeof it->tit, "%s", v->titulo);
+          if (v->duracao > 0) plrui_tempo(dur, sizeof dur, (double)v->duracao);
+          snprintf(it->sub, sizeof it->sub, "%s%s%s", v->canal, (v->canal[0] && dur[0]) ? " \xc2\xb7 " : "", dur);
+          it->icone = "play";
+        }
       }
       break;
     }
@@ -378,6 +412,17 @@ static void ativar(int i) {
         m.pedido = LTM_RETOMAR;   // pular de capitulo e assistir dali
       }
       break;
+    case AC_SEGUIR: {
+      static LtItem rel[24];
+      int nRel = legacytubeui_a_seguir(rel, 24);
+      if (it->arg >= 0 && it->arg < nRel && !legacytube_resolvendo()) {
+        LtItem alvo = rel[it->arg];
+        // Pela pagina do video (legacytubeui.c): ela passa a ser a do escolhido.
+        ltmenu_fechar();
+        legacytubeui_tocar_item(&alvo);
+      }
+      break;
+    }
     case AC_MAIS_COM: pedirComentarios(1); break;
     case AC_DEPOIS:
       ltbib_depois_alternar(legacytube_bib(), LT_VIDEOS, vid, (long long)time(NULL));
@@ -604,6 +649,7 @@ static const char *nomeAba(int a, char *buf, size_t n) {
     case AB_LEGENDAS: return i18n("Legendas");
     case AB_VELOCIDADE: return i18n("Velocidade");
     case AB_CAPITULOS: return i18n("Capítulos");
+    case AB_SEGUIR: return i18n("A seguir");
     case AB_COMENTARIOS: {
       char c[24] = "";
       pthread_mutex_lock(&trava);

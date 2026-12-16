@@ -32,6 +32,9 @@ void abertura_iniciar(const char *dirArte);
 // Desenha por cima do quadro; 0 quando ja acabou (e a textura foi liberada).
 // `pendentes` = artes em voo no cache (tex_estatisticas).
 int  abertura_desenhar(Uint32 agora, float dt, int pendentes);
+// O quadro 0 da abertura no arranque (antes das fontes/conta/app_iniciar), sem
+// iniciar estado nem relogio: a animacao comeca no 1o abertura_desenhar.
+void abertura_desenhar_previo(void);
 // 1 = a tela de baixo e o login, cujo fundo e da mesma familia do splash: a
 // saida nao cresce, so dissolve, e o que some e o logo — as listras ficam.
 void abertura_fundo_fica(int sim);

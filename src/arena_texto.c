@@ -177,6 +177,27 @@ static void lerUltimoEvento(const char *cIni, const char *cFim, const ArJogo *j,
   snprintf(dst, n, "%s", ult);
 }
 
+static void lerLogoTime(const char *ini, const char *fim, char *dst, size_t n) {
+  const char *lg, *lgf;
+  if (!dst || !n) return;
+  dst[0] = 0;
+  if (!ini || !fim || ini >= fim) return;
+  if (js_texto(ini, fim, "logo", dst, n) && !strncmp(dst, "http", 4)) return;
+  dst[0] = 0;
+  lg = js_array(ini, fim, "logos");
+  if (lg && lg < fim && (lgf = js_fim(lg)) != NULL && lgf <= fim) {
+    if (js_texto(lg, lgf, "href", dst, n) && !strncmp(dst, "http", 4)) return;
+    dst[0] = 0;
+  }
+  {
+    const char *fi, *ff;
+    if (jsObj(ini, fim, "flag", &fi, &ff)) {
+      if (js_texto(fi, ff, "href", dst, n) && !strncmp(dst, "http", 4)) return;
+      dst[0] = 0;
+    }
+  }
+}
+
 int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
   const ArLigaInfo *li = ar_liga_info(ligaIdx);
   const char *ev;
@@ -221,6 +242,11 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
           if (nf && nf <= cf) js_texto(nt, nf, "headline", j.rodada, sizeof j.rodada);
         }
       }
+      {
+        const char *vnIni, *vnFim;
+        if (jsObj(comp, cf, "venue", &vnIni, &vnFim))
+          js_texto(vnIni, vnFim, "fullName", j.estadio, sizeof j.estadio);
+      }
       lerEmissoras(comp, cf, j.emissoras, sizeof j.emissoras);
 
       ct = js_array(comp, cf, "competitors");
@@ -228,10 +254,15 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
         const char *ctf = js_fim(ct);
         const char *tmIni = NULL, *tmFim = NULL, *rkIni = NULL, *rkFim = NULL;
         char ha[16] = "", nome[80] = "", sigla[12] = "", tid[24] = "", placar[20] = "", forma[24] = "";
+        char logo[160] = "", cor[10] = "";
         int rank = 0, ehCasa;
         if (!ctf || ctf > cf) break;
         js_texto(ct, ctf, "homeAway", ha, sizeof ha);
-        js_texto(ct, ctf, "score", placar, sizeof placar);
+        if (!js_texto(ct, ctf, "score", placar, sizeof placar)) {
+          const char *scIni, *scFim;
+          if (jsObj(ct, ctf, "score", &scIni, &scFim))
+            js_texto(scIni, scFim, "displayValue", placar, sizeof placar);
+        }
         js_texto(ct, ctf, "form", forma, sizeof forma);
         js_texto(ct, ctf, "id", tid, sizeof tid);
         if (jsObj(ct, ctf, "curatedRank", &rkIni, &rkFim)) {
@@ -243,9 +274,12 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
             js_texto(tmIni, tmFim, "displayName", nome, sizeof nome);
           js_texto(tmIni, tmFim, "abbreviation", sigla, sizeof sigla);
           if (!tid[0]) js_texto(tmIni, tmFim, "id", tid, sizeof tid);
+          lerLogoTime(tmIni, tmFim, logo, sizeof logo);
+          js_texto(tmIni, tmFim, "color", cor, sizeof cor);
         } else if (jsObj(ct, ctf, "athlete", &tmIni, &tmFim)) {
           if (!js_texto(tmIni, tmFim, "shortName", nome, sizeof nome))
             js_texto(tmIni, tmFim, "displayName", nome, sizeof nome);
+          lerLogoTime(tmIni, tmFim, logo, sizeof logo);
         }
         if (!sigla[0] && nome[0]) jogos_iniciais(nome, sigla, sizeof sigla);
         ehCasa = !strcmp(ha, "home") || (!ha[0] && sideIdx == 0);
@@ -254,6 +288,8 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
           snprintf(j.casaSigla, sizeof j.casaSigla, "%s", sigla);
           snprintf(j.casaId, sizeof j.casaId, "%s", tid);
           snprintf(j.casaPlacar, sizeof j.casaPlacar, "%s", placar);
+          snprintf(j.casaLogo, sizeof j.casaLogo, "%s", logo);
+          snprintf(j.casaCor, sizeof j.casaCor, "%s", cor);
           lerFormaEspacos(forma, j.casaForma, sizeof j.casaForma);
           j.casaRank = rank;
         } else if (!j.fora[0]) {
@@ -261,6 +297,8 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
           snprintf(j.foraSigla, sizeof j.foraSigla, "%s", sigla);
           snprintf(j.foraId, sizeof j.foraId, "%s", tid);
           snprintf(j.foraPlacar, sizeof j.foraPlacar, "%s", placar);
+          snprintf(j.foraLogo, sizeof j.foraLogo, "%s", logo);
+          snprintf(j.foraCor, sizeof j.foraCor, "%s", cor);
           lerFormaEspacos(forma, j.foraForma, sizeof j.foraForma);
           j.foraRank = rank;
         }
@@ -288,6 +326,7 @@ static void lerEntriesStandings(const char *ini, const char *fim, ArClassif *out
       if (!js_texto(tmIni, tmFim, "shortDisplayName", c.nome, sizeof c.nome))
         js_texto(tmIni, tmFim, "displayName", c.nome, sizeof c.nome);
       js_texto(tmIni, tmFim, "abbreviation", c.sigla, sizeof c.sigla);
+      lerLogoTime(tmIni, tmFim, c.logo, sizeof c.logo);
     }
     st = js_array(en, ef, "stats");
     while (st && st < ef) {
@@ -357,6 +396,8 @@ int ar_parse_teams(const char *json, int ligaIdx, ArTime *out, int max) {
     if (!js_texto(oIni, oFim, "shortDisplayName", tm.nome, sizeof tm.nome))
       js_texto(oIni, oFim, "displayName", tm.nome, sizeof tm.nome);
     js_texto(oIni, oFim, "abbreviation", tm.sigla, sizeof tm.sigla);
+    lerLogoTime(oIni, oFim, tm.logo, sizeof tm.logo);
+    js_texto(oIni, oFim, "color", tm.cor, sizeof tm.cor);
     if (!tm.sigla[0] && tm.nome[0]) jogos_iniciais(tm.nome, tm.sigla, sizeof tm.sigla);
     if (tm.nome[0]) out[n++] = tm;
     t = js_prox(tf);
@@ -777,4 +818,59 @@ int ar_lembretes_podar(ArLembrete *v, int n, time_t agora) {
     k++;
   }
   return k;
+}
+
+// --- Team Hub e alertas ---------------------------------------------------------
+int ar_id_numerico(const char *s) {
+  int n = 0;
+  if (!s) return 0;
+  for (; *s; s++, n++)
+    if (*s < '0' || *s > '9') return 0;
+  return n > 0 && n < 20;
+}
+
+void ar_chave_time(int ligaIdx, const char *teamId, char *dst, size_t n) {
+  if (!dst || !n) return;
+  snprintf(dst, n, "%d:%s", ligaIdx, teamId ? teamId : "");
+}
+
+static int cmpInicioJogo(const void *a, const void *b) {
+  const ArJogo *x = (const ArJogo *)a, *y = (const ArJogo *)b;
+  if (x->inicio != y->inicio) return x->inicio < y->inicio ? -1 : 1;
+  return strcmp(x->id, y->id);
+}
+
+int ar_janela_time(ArJogo *v, int n, time_t agora, int maxPassados, int maxFuturos) {
+  int i, nP = 0, iniP, k = 0, nF = 0;
+  if (!v || n <= 0) return 0;
+  if (maxPassados < 0) maxPassados = 0;
+  if (maxFuturos < 0) maxFuturos = 0;
+  qsort(v, (size_t)n, sizeof *v, cmpInicioJogo);
+  for (i = 0; i < n; i++) if (v[i].estado == AR_ST_FIM) nP++;
+  iniP = nP > maxPassados ? nP - maxPassados : 0;   // ficam os mais recentes
+  nP = 0;
+  for (i = 0; i < n; i++) {
+    int manter = 0;
+    if (v[i].estado == AR_ST_FIM) {
+      manter = nP >= iniP;
+      nP++;
+    } else if (v[i].estado == AR_ST_AGENDADO && v[i].inicio > 0 && v[i].inicio < agora - 2 * 86400) {
+      manter = 0;   // agendado ha mais de 2 dias e nunca jogado (adiado): fora
+    } else if (nF < maxFuturos) {
+      manter = 1;
+      nF++;
+    }
+    if (manter) {
+      if (k != i) v[k] = v[i];
+      k++;
+    }
+  }
+  return k;
+}
+
+int ar_jogo_iminente(const ArJogo *g, time_t agora, int janelaSeg) {
+  if (!g) return 0;
+  if (g->estado == AR_ST_VIVO) return 1;
+  if (g->estado != AR_ST_AGENDADO || g->inicio <= 0) return 0;
+  return g->inicio <= agora + janelaSeg && g->inicio >= agora - 3 * 3600;
 }

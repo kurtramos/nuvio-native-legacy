@@ -156,3 +156,4 @@ int main(void) {
 
   puts("video Android janela: PASS (dedupe do reenvio, reaplicar intacto, reset por sessao)");
 }
+const char *player_id_canal(void) { return ""; }

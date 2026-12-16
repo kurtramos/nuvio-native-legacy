@@ -18,3 +18,4 @@ int main(void) {
   Java_space_nuvio_nativelegacy_NvPlayer_nativeEvento(&env, 0, EV_BUFFER, 0, 0);
   assert(redeFit.rebufs == 1);
 }
+const char *player_id_canal(void) { return ""; }

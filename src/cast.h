@@ -93,6 +93,7 @@ void cast_nome_definir(const char *nome); // "" volta ao do Android
 const char *cast_meu_nome_sistema(void);
 int  cast_recebendo(void);                // o servidor esta no ar
 int  cast_porta(void);
+const char *cast_meu_ip(void);            // IPv4 local da rede Wi-Fi (para conexao manual)
 
 // --- pares (os dois papeis) ------------------------------------------------------
 int  cast_pares(CpPar *out, int max);     // sem os segredos (zerados na copia)
@@ -118,6 +119,7 @@ void cast_tv_sessao_fim(void);
 // --- celular: procurar --------------------------------------------------------------
 void cast_descobrir(int ligar);
 int  cast_procurando(void);
+int  cast_sondar_ip(const char *hostPorta); // sonda manual por IP ("192.168.1.50" ou "ip:porta")
 int  cast_tvs(CastTv *out, int max);
 
 // --- celular: enviar ------------------------------------------------------------------

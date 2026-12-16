@@ -48,6 +48,7 @@
 #include "layout.h"
 #include "ponteiro.h"
 #include "revela.h"
+#include "tex_cache.h"
 #include "text.h"
 #define NV_TXT_TELA   // NV_TELA_W/H = tela virtual da escala de texto (escala.h)
 #include "escala.h"
@@ -121,6 +122,7 @@ typedef struct { int tipo; int altura; char idioma[48]; int n; } LFiltro;   // t
 static LFiltro lfs[MAX_LFILTROS];
 static int nLfs;
 static int vis[JG_MAX_LINHAS], nVis;   // linhas visiveis com o filtro dos links
+static int ordemMelhor = 1, focoOrdem;   // 1 = Melhores primeiro, 0 = Por addon
 
 static int idFocado = -1;
 static Uint32 proximaCopia, focadoDesde, agoraQ;
@@ -205,12 +207,29 @@ static float botaoH(void) { float t = toqueMin() * 0.75f; return t > BOTAO_H_PRI
 // O destaque logo abaixo dos filtros (que crescem no celular).
 static float destY(void) { return TOPO + chipH() + 28.0f; }
 static float linhaH(void) { float t = toqueMin(); return t > LINHA_H ? t : LINHA_H; }
+// A ilha no alto a direita no ultimo quadro, em px desta camada: o relogio, um
+// aviso ou o que toca em segundo plano (que aparece mesmo com o relogio
+// desligado e e bem mais larga). O modal/painel crescido (alto) nao conta: ele
+// cobre a tela enquanto esta aberto.
+static int ilhaNoAlto(GfxRect *r) {
+  float ix, iy, iw, ih, esc = gfx_escala();
+  if (esc <= 0.01f || !ilha_rect(&ix, &iy, &iw, &ih) || iw <= 1.0f || ih <= 1.0f) return 0;
+  r->x = ix / esc; r->y = iy / esc; r->w = iw / esc; r->h = ih / esc;
+  return r->y < NV_CHROME_TOP + NV_CHROME_H + 24.0f && r->h < 220.0f && r->x + r->w > NV_TELA_W * 0.5f;
+}
 // O canto esquerdo do relogio (a ilha no alto a direita), para o cabecalho
 // nao passar por baixo dele (TV, 12/12: o relogio cobria "400 jogos em N addons").
 static float xRelogio(void) {
+  {
+    GfxRect ir;
+    if (ilhaNoAlto(&ir)) {
+      float x = ir.x - 28.0f;
+      return x < xFim() ? x : xFim();
+    }
+  }
   if (!ajustes_relogio_ligado()) return xFim();
-  // Em px reais mesmo na camada do texto maior: sobra espaco, nunca falta.
-  { float x = NV_TELA_W - (NV_ILHA_MARGEM_D * gfx_escala_ui_base() + ilha_relogio_largura()) - 28.0f;
+  // Fallback antes do primeiro quadro da ilha: margem larga para nunca encostar no relogio.
+  { float x = NV_TELA_W - (NV_ILHA_MARGEM_D * gfx_escala_ui_base() + ilha_relogio_largura()) - 42.0f;
     return x < xFim() ? x : xFim(); }
 }
 
@@ -333,6 +352,54 @@ static int linhaPassa(const JgLinha *l) {
   return !strcmp(l->idioma, f->idioma);
 }
 
+static int qualidadeLinkScore(const JgLinha *a, char *d, size_t n) {
+  if (d && n) d[0] = 0;
+  if (!a || a->tipo != JG_LINHA_LINK) return 0;
+  if (a->altura >= 2160) { if (d && n) snprintf(d, n, "4K"); return 5; }
+  if (a->altura >= 1080) { if (d && n) snprintf(d, n, "%dp", a->altura); return 4; }
+  if (a->altura >= 720)  { if (d && n) snprintf(d, n, "%dp", a->altura); return 3; }
+  if (a->altura > 0)     { if (d && n) snprintf(d, n, "SD"); return 1; }
+  {
+    char tx[380];
+    snprintf(tx, sizeof tx, "%s %s", a->rotulo, a->detalhe);
+    if (strstr(tx, "4K") || strstr(tx, "4k") || strstr(tx, "2160") || strstr(tx, "UHD")) { if (d && n) snprintf(d, n, "4K"); return 5; }
+    if (strstr(tx, "1080") || strstr(tx, "FHD")) { if (d && n) snprintf(d, n, "1080p"); return 4; }
+    if (strstr(tx, "720")) { if (d && n) snprintf(d, n, "720p"); return 3; }
+    if (strstr(tx, "HD") || strstr(tx, "hd")) { if (d && n) snprintf(d, n, "HD"); return 2; }
+    if (strstr(tx, "SD") || strstr(tx, "480") || strstr(tx, "360")) { if (d && n) snprintf(d, n, "SD"); return 1; }
+  }
+  return 0;
+}
+static int velLinkScore(const JgLinha *a) {
+  if (!a || a->tipo != JG_LINHA_LINK) return 0;
+  if (a->velMs > 0 && a->velMs < 400) return 3;   // Fast
+  if (a->velMs >= 400 && a->velMs < 1000) return 2; // Good
+  if (a->velMs == 0 || a->velMs == -2 || a->velMs == -3) return 1;  // Checking / nao medido (resolve, debrid)
+  return 0;                                       // Slow
+}
+static int cmpMelhorLink(const void *pa, const void *pb) {
+  int ia = *(const int *)pa, ib = *(const int *)pb;
+  const JgLinha *a = &linhas[ia], *b = &linhas[ib];
+  int ta = (a->tipo == JG_LINHA_LINK) ? 1 : 0, tb = (b->tipo == JG_LINHA_LINK) ? 1 : 0;
+  if (ta != tb) return tb - ta;
+  if (a->falhou != b->falhou) return a->falhou - b->falhou;
+  {
+    int qa = qualidadeLinkScore(a, NULL, 0), qb = qualidadeLinkScore(b, NULL, 0);
+    if (qa != qb) return qb - qa;
+  }
+  {
+    int va = velLinkScore(a), vb = velLinkScore(b);
+    if (va != vb) return vb - va;
+  }
+  return ia - ib;
+}
+static void ptOrdem(int qual, int b) {
+  (void)b;
+  focoOrdem = qual ? 0 : 1;
+  ordemMelhor = qual ? 1 : 0;
+  focoLinha = 0; rolarLista = 0.0f; proximaCopia = 0;
+}
+
 static void copiar(Uint32 agora) {
   int focado, antes = idFocado, pede;
   nLista = jogos_lista(lista, JG_MAX_JOGOS);
@@ -353,9 +420,13 @@ static void copiar(Uint32 agora) {
     if (modo == MODO_JOGO && focoLinha < nVis) { fe = linhas[vis[focoLinha]].entrada; fl = linhas[vis[focoLinha]].link; }
     nLinhas = alvo >= 0 ? jogos_linhas(alvo, linhas, JG_MAX_LINHAS) : 0;
     if (modo != MODO_JOGO) return;
+    // A medicao de velocidade (HEAD nos links) so serve para "Melhores
+    // primeiro": em "Por addon" nada e pedido aos servidores dos addons.
+    if (ordemMelhor) jogos_links_sondar(jogoId);
     montarFiltrosLinks();
     nVis = 0;
     for (int i = 0; i < nLinhas; i++) if (linhaPassa(&linhas[i])) vis[nVis++] = i;
+    if (ordemMelhor && nVis > 1) qsort(vis, (size_t)nVis, sizeof vis[0], cmpMelhorLink);
     // O foco segue a MESMA linha quando chegam links de outro addon acima dela;
     // a entrada que estava "buscando" e virou links fica no primeiro deles.
     if (fe >= 0) {
@@ -365,9 +436,13 @@ static void copiar(Uint32 agora) {
       if (achou >= 0) focoLinha = achou;
     }
     if (focoLinha >= nVis) focoLinha = nVis ? nVis - 1 : 0;
-    // Sem filtros desenhados (um so, "Todos"), o foco fica na lista.
-    if (!nVis) coluna = 0;
-    else if (nLfs <= 1) coluna = 1; }
+    // Sem filtros desenhados (um so, "Todos"), o foco fica na lista. O foco nas
+    // pilulas de ordem ("Melhores primeiro | Por addon", coluna -1) fica onde
+    // esta: esta copia roda a cada 400 ms e nao pode puxa-lo de volta.
+    if (coluna >= 0) {
+      if (!nVis) coluna = 0;
+      else if (nLfs <= 1) coluna = 1;
+    } }
 }
 
 // OK numa linha: link toca; entrada (sem link ou ainda buscando) abre a pagina
@@ -384,6 +459,7 @@ static void abrirJogo(int id) {
   rolarLista = rolarLF = 0.0f; livreLista = livreLF = 0;
   if (painelT <= 0.01f) painelEm = reduz() ? 0u : (agoraQ ? agoraQ : 1u);
   jogos_links_pedir(id);
+  jogos_links_sondar_zerar();
   proximaCopia = 0;
 }
 static void voltarAoPainel(void) {
@@ -455,10 +531,12 @@ static void teclaPainel(SDL_Keycode k) {
 static void teclaJogo(SDL_Keycode k) {
   switch (k) {
     case SDLK_UP:
-      if (coluna == 1) { if (focoLinha > 0) focoLinha--; else if (nLfs > 1) coluna = 0; }
+      if (coluna == 1) { if (focoLinha > 0) focoLinha--; else coluna = nLfs > 1 ? 0 : -1; }
+      else if (coluna == 0) coluna = -1;
       break;
     case SDLK_DOWN:
-      if (coluna == 0) { if (nVis) coluna = 1; }
+      if (coluna == -1) coluna = nLfs > 1 ? 0 : (nVis ? 1 : -1);
+      else if (coluna == 0) { if (nVis) coluna = 1; }
       else if (focoLinha + 1 < nVis) focoLinha++;
       break;
     // Pagina inteira (teclado; CH+/CH- do controle nao chegam aqui como pagina).
@@ -469,13 +547,18 @@ static void teclaJogo(SDL_Keycode k) {
       }
       break;
     case SDLK_LEFT:
-      if (coluna == 0 && focoLF > 0) focoLF--; else fecharPainel();
+      if (coluna == -1 && focoOrdem > 0) focoOrdem--;
+      else if (coluna == 0 && focoLF > 0) focoLF--;
+      else fecharPainel();
       break;
     case SDLK_RIGHT:
-      if (coluna == 0 && focoLF + 1 < nLfs) focoLF++;
+      if (coluna == -1 && focoOrdem < 1) focoOrdem++;
+      else if (coluna == 0 && focoLF + 1 < nLfs) focoLF++;
       break;
     case SDLK_RETURN: case SDLK_KP_ENTER:
-      if (coluna == 0) {
+      if (coluna == -1) {
+        ordemMelhor = focoOrdem == 0 ? 1 : 0; focoLinha = 0; rolarLista = 0.0f; proximaCopia = 0;
+      } else if (coluna == 0) {
         if (focoLF < nLfs) { lfiltro = focoLF; focoLinha = 0; rolarLista = 0.0f; proximaCopia = 0; }
       } else if (focoLinha < nVis) escolher(vis[focoLinha]);
       break;
@@ -633,7 +716,7 @@ static float yLinha(int k, float *total) {
   const char *ultimo = NULL;
   for (int i = 0; i < nVis; i++) {
     const JgLinha *l = &linhas[vis[i]];
-    if (!ultimo || strcmp(ultimo, l->addon)) { y += GRUPO_H; ultimo = l->addon; }
+    if (!ordemMelhor && (!ultimo || strcmp(ultimo, l->addon))) { y += GRUPO_H; ultimo = l->addon; }
     if (i == k) alvo = y;
     y += lh + LINHA_GAP;
   }
@@ -1215,7 +1298,7 @@ static void desenharPainel(int ativo) {
     gfx_opacidade_grupo = og;
     // O recorte deixa o cartao crescido, o contorno e a sombra inteiros (o
     // primeiro cartao era cortado na borda esquerda).
-    clip = (GfxRect){ x0 - 44.0f, y + SEC_TIT - 30.0f, xFim() - x0 + 88.0f, h + 76.0f };
+    clip = (GfxRect){ x0 - 8.0f, y + SEC_TIT - 30.0f, xFim() - x0 + 52.0f, h + 76.0f };
     if (clip.y < clipY) { clip.h -= clipY - clip.y; clip.y = clipY; }
     if (clip.h <= 0.0f) continue;
     gfx_recorte(clip.x, clip.y, clip.w, clip.h);
@@ -1342,10 +1425,23 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
   snprintf(n, sizeof n, "%d", num);
   { TxtLinha tq = txt_linha(TXT_G16B, n, TX); txt_desenhar_alpha(tq, x, yc - tq.h * 0.5f, 0.5f); }
   x += 42.0f;
-  // A direita: falha recente, idioma declarado e o selo da qualidade.
+  // A direita: velocidade (Rapido/Bom/Lento), selo da qualidade (4K/1080p/720p/HD/SD), idioma e falha recente.
   if (a->tipo == JG_LINHA_LINK) {
-    qualidade(a->altura, qa, sizeof qa);
-    if (qa[0]) { dir -= larguraSelo(qa); selo(qa, dir, yc, a->altura >= 2160); dir -= 14.0f; }
+    if (a->velMs > 0 || a->velMs == -1) {
+      const char *vs = (a->velMs > 0 && a->velMs < 400) ? i18n("Rápido")
+                     : (a->velMs >= 400 && a->velMs < 1000) ? i18n("Bom") : i18n("Lento");
+      int vr = (a->velMs > 0 && a->velMs < 400) ? 61 : (a->velMs >= 400 && a->velMs < 1000) ? 96 : 245;
+      int vg = (a->velMs > 0 && a->velMs < 400) ? 220 : (a->velMs >= 400 && a->velMs < 1000) ? 165 : 158;
+      int vb = (a->velMs > 0 && a->velMs < 400) ? 151 : (a->velMs >= 400 && a->velMs < 1000) ? 250 : 11;
+      TxtLinha tv = txt_linha(TXT_G16B, vs, vr, vg, vb, 255);
+      dir -= tv.w;
+      txt_desenhar(tv, dir, yc - tv.h * 0.5f);
+      dir -= 16.0f;
+    }
+    {
+      int qs = qualidadeLinkScore(a, qa, sizeof qa);
+      if (qa[0]) { dir -= larguraSelo(qa); selo(qa, dir, yc, qs >= 5); dir -= 14.0f; }
+    }
     if (a->idioma[0]) { TxtLinha ti = txt_linha_corta(TXT_G18M, a->idioma, TX, 150.0f);
                         dir -= ti.w; txt_desenhar_alpha(ti, dir, yc - ti.h * 0.5f, 0.6f); dir -= 16.0f; }
     if (a->falhou) {
@@ -1354,7 +1450,10 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
       gfx_cor((GfxRect){ dir - 20.0f, yc - 6.0f, 12.0f, 12.0f }, 0.5f, 0.949f, 0.761f, 0.188f, 1.0f);
       dir -= 36.0f;
     }
-    snprintf(baixo, sizeof baixo, "%s", a->detalhe);
+    if (ordemMelhor && a->addon[0])
+      snprintf(baixo, sizeof baixo, "%s%s%s", a->addon, a->detalhe[0] ? " \xc2\xb7 " : "", a->detalhe);
+    else
+      snprintf(baixo, sizeof baixo, "%s", a->detalhe);
   } else snprintf(baixo, sizeof baixo, "%s", a->tipo == JG_LINHA_BUSCANDO ? i18n("Buscando links…") : a->rotulo);
   if (dir - x < 60.0f) dir = x + 60.0f;
   tn = txt_linha_corta(TXT_ILHA_ITEM, cima, TX, dir - x);
@@ -1377,27 +1476,50 @@ static void desenharJogo(void) {
     if (P.lado) alvo((GfxRect){ 0, 0, P.p.x, H }, tela, NULL, ptFechar, 0, 0);
     ponteiro_alvo(P.p.x, P.p.y, P.p.w, P.p.h, NULL, NULL, 0, 0);
   }
+  // Fundo fosco escuro em tela cheia: esconde o hub atras sem vazar texto.
+  if (!gfx_efeitos_minimos() && ajustes_vidro())
+    gfx_vidro_folha(tela, 0.0f, e);
+  gfx_cor(tela, 0.0f, 0.035f, 0.047f, 0.070f, 0.88f * e);
   // O jogo a esquerda (TV larga): sobe e aparece com o painel.
   if (P.lado) colunaJogo(j, xConteudo(), P.p.x - xConteudo() - 56.0f, e, (1.0f - e) * 20.0f);
-  // O painel: a ilha modal do app (vidro com o fosco que os Ajustes deixarem).
+  // O painel: superficie fosca escura com borda fina de vidro.
   { GfxRect r = P.p;
     if (P.lado) { r.y -= 40.0f; r.h += 80.0f; r.w += 40.0f; } else r.h += 40.0f;
     gfx_opacidade_grupo = og * (poucoEfeito() ? e : 1.0f);
-    ajustes_ui_ilha_a(r, 36, 1, 1.0f);
+    gfx_cor(r, P.lado ? 0.0f : 32.0f / r.h, 0.050f, 0.064f, 0.092f, 0.96f);
+    if (P.lado) gfx_cor((GfxRect){ P.p.x, 0.0f, 1.5f, H }, 0.0f, 1.0f, 1.0f, 1.0f, 0.10f);
+    else gfx_anel(r, 32.0f / r.h, 1.5f, 1.0f, 1.0f, 1.0f, 0.12f);
     if (!poucoEfeito()) gfx_luz_canto(r, 36.0f / r.h, 0.0f, 0.0f, r.h * 0.5f, 1, 1, 1, 0.04f); }
   { float pad = P.lado ? 36.0f : 40.0f, x = P.p.x + pad, w = P.p.w - 2.0f * pad, y = P.p.y + (P.lado ? 30.0f : 24.0f);
     char t[64];
     GfxRect clipP = P.p;
     if (!P.lado || W - P.p.w - xConteudo() < 360.0f) { cabecalhoFolha(j, x, y, w, !fechando, clipP); y += cabecalhoFolhaH(); }
     for (int i = 0; i < nLinhas; i++) { nl += linhas[i].tipo == JG_LINHA_LINK; busca |= linhas[i].tipo == JG_LINHA_BUSCANDO; }
-    // "Todos os links  51"
-    { float tw = w - 80.0f;
-      if (y < NV_CHROME_TOP + NV_CHROME_H && xRelogio() - x - 80.0f < tw) tw = xRelogio() - x - 80.0f;
-      TxtLinha tt = txt_linha_corta(TXT_V2_MENU_B, i18n(nl ? "Todos os links" : busca ? "Buscando links…" : "Onde assistir"), TX, tw);
-      txt_desenhar(tt, x, y);
-      if (nl) { snprintf(t, sizeof t, "%d", nl);
-                TxtLinha tn = txt_linha(TXT_G21B, t, TX);
-                txt_desenhar_alpha(tn, x + tt.w + 14.0f, y + tt.h - tn.h - 3.0f, 0.5f); } }
+    // "Todos os links  51" + seletor [Melhores primeiro | Por addon]
+    { float limDir = x + w;
+      float hOrd = chipH(), wOrd1 = botao_largura(i18n("Melhores primeiro"), NULL, ordemMelhor), wOrd2 = botao_largura(i18n("Por addon"), NULL, !ordemMelhor);
+      float totOrd = wOrd1 + 10.0f + wOrd2;
+      if (y < NV_CHROME_TOP + NV_CHROME_H && xRelogio() < limDir) limDir = xRelogio();
+      {
+        int cabeOrd = (limDir - x - totOrd > 210.0f);
+        float tw = (cabeOrd ? limDir - x - totOrd - 70.0f : limDir - x - 70.0f);
+        if (tw < 120.0f) tw = 120.0f;
+        TxtLinha tt = txt_linha_corta(TXT_V2_MENU_B, i18n(nl ? "Todos os links" : busca ? "Buscando links…" : "Onde assistir"), TX, tw);
+        txt_desenhar(tt, x, y);
+        if (nl) { snprintf(t, sizeof t, "%d", nl);
+                  TxtLinha tn = txt_linha(TXT_G21B, t, TX);
+                  txt_desenhar_alpha(tn, x + tt.w + 14.0f, y + tt.h - tn.h - 3.0f, 0.5f); }
+        if (cabeOrd) {
+          float ox = limDir - totOrd, oy = y + (tt.h - hOrd) * 0.5f;
+          GfxRect r1 = { ox, oy, wOrd1, hOrd }, r2 = { ox + wOrd1 + 10.0f, oy, wOrd2, hOrd };
+          botao_pilula(r1, i18n("Melhores primeiro"), NULL, coluna == -1 && focoOrdem == 0 ? 1.0f : 0.0f, ordemMelhor, 0, 1.0f);
+          botao_pilula(r2, i18n("Por addon"), NULL, coluna == -1 && focoOrdem == 1 ? 1.0f : 0.0f, !ordemMelhor, 0, 1.0f);
+          if (!fechando) {
+            alvo(r1, clipP, NULL, ptOrdem, 1, 0);
+            alvo(r2, clipP, NULL, ptOrdem, 0, 0);
+          }
+        }
+      } }
     // Filtros dos links (so com o que existe), numa fileira que rola.
     if (nLfs > 1) {
       float pos = 0.0f, ini = 0.0f, fim = 0.0f, cx, h = chipH(), tot;
@@ -1434,7 +1556,7 @@ static void desenharJogo(void) {
         const JgLinha *l = &linhas[vis[i]];
         float ys = top + yy - rolarLista, a = 1.0f, sobe = 0.0f;
         int visivel;
-        if (!ultimo || strcmp(ultimo, l->addon)) {
+        if (!ordemMelhor && (!ultimo || strcmp(ultimo, l->addon))) {
           char g[120], ini[8];
           int cont = 0;
           for (int k = i; k < nVis && !strcmp(linhas[vis[k]].addon, l->addon); k++) cont += linhas[vis[k]].tipo == JG_LINHA_LINK;
@@ -1490,6 +1612,12 @@ int jogosui_pediu_canal(ArCanal *out) {
   if (out) *out = arPedidoCanal;
   return 1;
 }
+int jogosui_pediu_highlights(char *out, size_t n) {
+  if (!arPedidoHighlights[0]) return 0;
+  if (out && n) snprintf(out, n, "%s", arPedidoHighlights);
+  arPedidoHighlights[0] = 0;
+  return 1;
+}
 
 // --- toque: o dedo rola fileiras, pagina e lista ---------------------------------
 static int alvoRolagem;   // 0 nada, 1 pagina, 2 filtros, 3 + secao, 10 lista, 11 filtros dos links
@@ -1504,7 +1632,8 @@ static int toqueRolar_(const PonteiroRolagem *e) {
       else if (e->eixoY && y >= P.topoLista) alvoRolagem = 10;
       return alvoRolagem != 0;
     }
-    // Legacy Arena: 20 pagina, 21 folha, 22 abas, 23 ligas da Classificacao, 24 ligas da folha Seguir times.
+    // Legacy Arena: 20 pagina, 21 folha, 22 abas, 23 ligas da Classificacao, 24 ligas da folha Seguir times,
+    // 25 times seguidos da Minha Arena (Team Hub).
     if (arModal != AR_MOD_NADA) {
       if (e->eixoY) alvoRolagem = 21;
       else if (arModal == AR_MOD_TIMES && arNaFaixa(AR_FX_TIMES, x, y)) alvoRolagem = 24;
@@ -1514,6 +1643,7 @@ static int toqueRolar_(const PonteiroRolagem *e) {
     if (arAba != AR_ABA_ADDONS) {
       if (e->eixoY) alvoRolagem = 20;
       else if (arAba == AR_ABA_CLASSIF && arNaFaixa(AR_FX_LIGAS, x, y)) alvoRolagem = 23;
+      else if (arAba == AR_ABA_MINHA && arNaFaixa(AR_FX_SEGS, x, y)) alvoRolagem = 25;
       return alvoRolagem != 0;
     }
     if (e->eixoY) alvoRolagem = 1;
@@ -1535,7 +1665,7 @@ static int toqueRolar_(const PonteiroRolagem *e) {
     // O limite de baixo/direita sai no desenho (arRolagem / arPilulas).
     else if (alvoRolagem == 20) { arLivreY = 1; arRolarY -= d; if (arRolarY < 0.0f) arRolarY = 0.0f; }
     else if (alvoRolagem == 21) { arLivreModal = 1; arRolarModal -= d; if (arRolarModal < 0.0f) arRolarModal = 0.0f; }
-    else if (alvoRolagem >= 22 && alvoRolagem <= 24) {
+    else if (alvoRolagem >= 22 && alvoRolagem <= 22 + AR_FX_N - 1) {
       int q = alvoRolagem - 22;
       arLivreX[q] = 1; arRolarX[q] -= d;
       if (arRolarX[q] < 0.0f) arRolarX[q] = 0.0f;

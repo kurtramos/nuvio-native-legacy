@@ -1676,7 +1676,19 @@ static int resolverCanalXtream(void) {
   const char *ext[2];
   int k = xtream_formatos_canal(player_id_canal(), ext), i, j, n = 0, nv, no = 0;
   int alvo = nv_res_opcao_altura(ajustes_livetv_resolucao());
+  char cuUrl[NV_MEDIA_URL_MAX], cuTit[160];
   memset(s, 0, sizeof s);
+  if (guia_catchup_consumir(player_id_canal(), cuUrl, sizeof cuUrl, cuTit, sizeof cuTit)) {
+    snprintf(s[0].url, sizeof s[0].url, "%s", cuUrl);
+    if (cuTit[0]) snprintf(s[0].rotulo, sizeof s[0].rotulo, "Catch-up \xc2\xb7 %s", cuTit);
+    else snprintf(s[0].rotulo, sizeof s[0].rotulo, "Catch-up");
+    snprintf(s[0].provedor, sizeof s[0].provedor, "%s", "xtream");
+    s[0].fileIdx = -1;
+    stream_definir_lista(s, 1);
+    printf("[livetv] xtream: catch-up iniciado\n");
+    fflush(stdout);
+    return 0;
+  }
   nv = guia_variantes(player_id_canal(), v, XT_VARIANTES_MAX);
   if (nv < 1) {
     snprintf(v[0].id, sizeof v[0].id, "%s", player_id_canal());
@@ -6387,7 +6399,20 @@ void app_atualizar(float dt, Uint32 agora) {
     if (!alvo && tela == TELA_JOGOS) {
       ArCanal ac;
       CatItem it;
+      char hq[160];
       if (jogosui_pediu_canal(&ac) && guia_item_do_canal(ac.id, ac.nome, ac.base, &it)) tocarCanal(&it);
+      if (jogosui_pediu_highlights(hq, sizeof hq)) {
+        ltModo = LT_VIDEOS;
+        trocarTela(TELA_LEGACYTUBE);
+        legacytubeui_abrir_busca(hq);
+      }
+    }
+    {
+      int mod = ajustes_consumir_abrir_modulo();
+      if (mod > 0) {
+        ajustes_abrir_modulo(mod);
+        trocarTela(TELA_AJUSTES);
+      }
     }
     // "ASSISTIR T<n>E<n>" DO MODAL DA AGENDA: abre o titulo e pede a
     // reproducao do episodio no mesmo passe — o caminho do cartao de Continuar

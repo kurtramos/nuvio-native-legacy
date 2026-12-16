@@ -79,6 +79,48 @@ object LtQualidade {
         return r.sortedWith(compareByDescending<Opcao> { it.altura }.thenByDescending { it.fps }.thenBy { if (it.hdr) 1 else 0 })
     }
 
+    // ESCADA COMPLETA (hardware-only): inclui todas as resolucoes e codecs
+    // (H.264, VP9, AV1) que o aparelho DECODIFICA EM HARDWARE, pegando o maior
+    // bitrate de cada (altura, fps, HDR, codec). Nunca libera 4K sem suporte de
+    // hardware, mas permite escolher entre VP9/AV1/H.264 e ver o bitrate real.
+    fun escadaCompleta(ops: List<Opcao>, formato: Int, hdrOk: Boolean,
+                       decodifica: (Opcao) -> Boolean): List<Opcao> {
+        val familias = ordem(formato)
+        val validas = ops.filter { o ->
+            o.familia in familias && (!o.hdr || hdrOk) && o.altura > 0 && decodifica(o)
+        }
+        val porClasse = validas.groupBy { it.classe }
+        val r = ArrayList<Opcao>()
+        for ((_, grupo) in porClasse) {
+            val melhoresPorCodec = familias.mapNotNull { f ->
+                grupo.filter { it.familia == f }.maxByOrNull { it.bitrate }
+            }
+            if (melhoresPorCodec.isEmpty()) continue
+            val h = melhoresPorCodec.first().altura
+            if (h >= 720) r.addAll(melhoresPorCodec)
+            else r.add(melhoresPorCodec.first())
+        }
+        val ordemCodec = familias.withIndex().associate { (i, f) -> f to i }
+        return r.sortedWith(
+            compareByDescending<Opcao> { it.altura }
+                .thenByDescending { it.fps }
+                .thenBy { if (it.hdr) 1 else 0 }
+                .thenBy { ordemCodec[it.familia] ?: 9 }
+        )
+    }
+
+    // A escada do menu SEMPRE tem a opcao que a Automatica escolheu (no aparelho
+    // fraco a Automatica e H.264 e a escada completa pode ter so o VP9 daquela
+    // altura): sem ela o menu perde o "Max. suportada · <atual>" e o "Atual".
+    // Entra no lugar da altura/fps dela; sem repetir o itag.
+    fun comOpcao(escada: List<Opcao>, o: Opcao?): List<Opcao> {
+        if (o == null || escada.any { it.itag == o.itag }) return escada
+        val i = escada.indexOfFirst { it.altura < o.altura || (it.altura == o.altura && it.fps < o.fps) }
+        val r = ArrayList(escada)
+        if (i < 0) r.add(o) else r.add(i, o)
+        return r
+    }
+
     // AUTOMATICA: a melhor SDR ate min(tela, teto) (teto 0 = so a tela). Sem
     // nenhuma ate ali, a menor da escada.
     fun automatica(escada: List<Opcao>, alturaTela: Int, teto: Int): Opcao? {
