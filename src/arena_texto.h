@@ -140,4 +140,16 @@ int   ar_lembretes_ler(const char *txt, ArLembrete *out, int max);
 // Tira os lembretes com inicio ha mais de AR_LEMBRETE_VALIDADE_S. Devolve o novo n.
 int   ar_lembretes_podar(ArLembrete *v, int n, time_t agora);
 
+// Team Hub: 1 = id ESPN so de digitos (o que vai na URL /teams/<id>/schedule).
+int  ar_id_numerico(const char *s);
+// Chave do time unica entre ligas ("<ligaIdx>:<id>"): ids da ESPN repetem
+// entre ligas (NBA/NFL/MLB 1-30).
+void ar_chave_time(int ligaIdx, const char *teamId, char *dst, size_t n);
+// A temporada inteira do /schedule vira uma janela: ordena por inicio e deixa
+// os `maxPassados` jogos encerrados mais recentes e os `maxFuturos` proximos
+// (agendado ha mais de 2 dias sem jogar = adiado, sai). Devolve o novo n.
+int  ar_janela_time(ArJogo *v, int n, time_t agora, int maxPassados, int maxFuturos);
+// 1 = ao vivo, ou agendado para comecar em ate `janelaSeg` (ou atrasado ate 3 h).
+int  ar_jogo_iminente(const ArJogo *g, time_t agora, int janelaSeg);
+
 #endif

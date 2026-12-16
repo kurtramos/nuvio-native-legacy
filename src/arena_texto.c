@@ -819,3 +819,58 @@ int ar_lembretes_podar(ArLembrete *v, int n, time_t agora) {
   }
   return k;
 }
+
+// --- Team Hub e alertas ---------------------------------------------------------
+int ar_id_numerico(const char *s) {
+  int n = 0;
+  if (!s) return 0;
+  for (; *s; s++, n++)
+    if (*s < '0' || *s > '9') return 0;
+  return n > 0 && n < 20;
+}
+
+void ar_chave_time(int ligaIdx, const char *teamId, char *dst, size_t n) {
+  if (!dst || !n) return;
+  snprintf(dst, n, "%d:%s", ligaIdx, teamId ? teamId : "");
+}
+
+static int cmpInicioJogo(const void *a, const void *b) {
+  const ArJogo *x = (const ArJogo *)a, *y = (const ArJogo *)b;
+  if (x->inicio != y->inicio) return x->inicio < y->inicio ? -1 : 1;
+  return strcmp(x->id, y->id);
+}
+
+int ar_janela_time(ArJogo *v, int n, time_t agora, int maxPassados, int maxFuturos) {
+  int i, nP = 0, iniP, k = 0, nF = 0;
+  if (!v || n <= 0) return 0;
+  if (maxPassados < 0) maxPassados = 0;
+  if (maxFuturos < 0) maxFuturos = 0;
+  qsort(v, (size_t)n, sizeof *v, cmpInicioJogo);
+  for (i = 0; i < n; i++) if (v[i].estado == AR_ST_FIM) nP++;
+  iniP = nP > maxPassados ? nP - maxPassados : 0;   // ficam os mais recentes
+  nP = 0;
+  for (i = 0; i < n; i++) {
+    int manter = 0;
+    if (v[i].estado == AR_ST_FIM) {
+      manter = nP >= iniP;
+      nP++;
+    } else if (v[i].estado == AR_ST_AGENDADO && v[i].inicio > 0 && v[i].inicio < agora - 2 * 86400) {
+      manter = 0;   // agendado ha mais de 2 dias e nunca jogado (adiado): fora
+    } else if (nF < maxFuturos) {
+      manter = 1;
+      nF++;
+    }
+    if (manter) {
+      if (k != i) v[k] = v[i];
+      k++;
+    }
+  }
+  return k;
+}
+
+int ar_jogo_iminente(const ArJogo *g, time_t agora, int janelaSeg) {
+  if (!g) return 0;
+  if (g->estado == AR_ST_VIVO) return 1;
+  if (g->estado != AR_ST_AGENDADO || g->inicio <= 0) return 0;
+  return g->inicio <= agora + janelaSeg && g->inicio >= agora - 3 * 3600;
+}

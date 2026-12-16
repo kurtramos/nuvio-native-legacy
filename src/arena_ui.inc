@@ -14,10 +14,13 @@
 
 enum { AR_ABA_MINHA = 0, AR_ABA_VIVO, AR_ABA_AGENDA, AR_ABA_LIGAS, AR_ABA_CLASSIF, AR_ABA_ADDONS, AR_ABA_N };
 enum { AR_MOD_NADA = 0, AR_MOD_CENTRAL = 1, AR_MOD_TIMES = 2, AR_MOD_TIME = 3 };
-enum { AR_ZONA_ABAS = 0, AR_ZONA_HERO, AR_ZONA_VIVO, AR_ZONA_PROX, AR_ZONA_LISTA };
-enum { AR_FX_ABAS = 0, AR_FX_LIGAS = 1, AR_FX_TIMES = 2, AR_FX_N };
+// AR_ZONA_SEGS: as pilulas dos times seguidos (abrem o Team Hub), entre o
+// "+ Seguir times" e os cartoes de "Proximos dos seus times".
+enum { AR_ZONA_ABAS = 0, AR_ZONA_HERO, AR_ZONA_VIVO, AR_ZONA_PROX, AR_ZONA_LISTA, AR_ZONA_SEGS };
+enum { AR_FX_ABAS = 0, AR_FX_LIGAS = 1, AR_FX_TIMES = 2, AR_FX_SEGS = 3, AR_FX_N };
 #define AR_VIVO_N   5         // placares ao vivo na Minha Arena (desenho e teclas usam o mesmo)
 #define AR_PROX_N   4         // "Proximos dos seus times"
+#define AR_SEG_N    6         // pilulas de times seguidos (Team Hub) na Minha Arena
 #define AR_STATUS_H 30.0f     // linha de andamento dos addons (aba Add-ons)
 
 static int     arAba = AR_ABA_MINHA;
@@ -44,6 +47,11 @@ static int     arWizPasso = 0;            // 0 = Passo 1 (Ligas), 1 = Passo 2 (T
 static ArSeguido arTimeHub;               // time selecionado no Team Hub (AR_MOD_TIME)
 static char    arTimeHubId[32];           // id ESPN do time no Team Hub
 static int     arTimeHubAba = 0;          // 0 = Proximos, 1 = Passados
+static int     arFocoHubSino;             // Team Hub: 1 = o foco esta no sino da linha (nao na linha)
+static ArJogo  arTj[AR_MAX_TIME_JOGOS];   // agenda do time no Team Hub (copiada em arAtualizarDados)
+static int     arNTj, arTjCarreg;
+static int     arFocoSeg;                 // pilula de time seguido em foco (AR_ZONA_SEGS)
+static int     arFocoVazio;               // Ao vivo vazio: 0 = "Ver Ao vivo nos Add-ons", 1 = "Ver Agenda de hoje"
 static Uint32  arProxCopia;
 static int     arHeroIdx = -1;            // indice em arJogos[] (refeito a cada copia)
 static char    arHeroId[32];              // id ESPN do destaque: o casamento so refaz quando ele muda
@@ -63,6 +71,7 @@ static void arResetar(void) {
   for (k = 0; k < AR_FX_N; k++) { arRolarX[k] = 0.0f; arLivreX[k] = 0; arFxH[k] = 0.0f; }
   arDia = 0; arTemPedidoCanal = 0; arPedidoHighlights[0] = 0; arProxCopia = 0;
   arWizPasso = 0; arTimeHubAba = 0; arTimeHubId[0] = 0;
+  arFocoHubSino = 0; arNTj = 0; arTjCarreg = 0; arFocoSeg = 0; arFocoVazio = 0;
   arHeroIdx = -1; arHeroId[0] = 0; arHeroAddonId = -1; arHeroCasadoEm = 0;
   arCentralAddonId = -1;
   memset(&arHeroCanal, 0, sizeof arHeroCanal);
@@ -84,6 +93,13 @@ static float arTopoExtra(void) {
   return t > 120.0f ? t - 120.0f : 0.0f;
 }
 static int arEmpilhado(void) { return estreita() || celular(); }
+// Onde a fileira [y0, y0 + h) do cabecalho para, para nao passar por baixo da
+// ilha (relogio, aviso, o que toca em segundo plano). `lim` = o fim sem ilha.
+static float arLimIlha(float y0, float h, float lim) {
+  GfxRect ir;
+  if (ilhaNoAlto(&ir) && ir.y < y0 + h + 6.0f && ir.y + ir.h > y0 - 6.0f && ir.x - 24.0f < lim) lim = ir.x - 24.0f;
+  return lim;
+}
 static int arNaFaixa(int k, float x, float y) {
   return k >= 0 && k < AR_FX_N && arFxH[k] > 0.0f && y >= arFxY[k] - 14.0f && y <= arFxY[k] + arFxH[k] + 14.0f &&
          x >= arFxX0[k] - 8.0f && x <= arFxX1[k] + 8.0f;
@@ -155,6 +171,13 @@ static void arAtualizarDados(Uint32 agora) {
   // Minha Arena e o polling ao vivo dependem disso).
   if (arAba != AR_ABA_AGENDA && arena_dia() != 0) arena_pedir_dia(0);
   arNJogos = arena_jogos(arJogos, AR_MAX_JOGOS);
+  // Team Hub: a agenda do time numa copia so, refeita aqui (a cada 500 ms ou
+  // ao abrir), nunca 40 jogos copiados na pilha a cada quadro e tecla.
+  if (arModal == AR_MOD_TIME) {
+    int c = 0;
+    arNTj = arena_time_jogos(arTimeHub.ligaIdx, arTimeHubId, arTj, AR_MAX_TIME_JOGOS, &c);
+    arTjCarreg = c;
+  }
 
   // A Central mostra o placar de agora, nao o da hora em que abriu.
   if (arModal == AR_MOD_CENTRAL) {
@@ -341,10 +364,15 @@ static void arAbrirTimeHub(const ArSeguido *s) {
   arTimeHub = *s;
   dp = strchr(s->chave, ':');
   snprintf(arTimeHubId, sizeof arTimeHubId, "%s", dp ? dp + 1 : s->chave);
-  arTimeHubAba = 0;
+  // Time seguido sem id numerico da ESPN (so o nome): sem agenda (a folha
+  // mostra o vazio) e o nome nunca vai na URL.
+  if (!ar_id_numerico(arTimeHubId)) arTimeHubId[0] = 0;
+  arTimeHubAba = 0; arFocoHubSino = 0;
+  arNTj = 0; arTjCarreg = arTimeHubId[0] != 0;
   arModal = AR_MOD_TIME;
   arFocoModal = 0; arRolarModal = 0.0f; arLivreModal = 0;
-  arena_pedir_time_jogos(s->ligaIdx, arTimeHubId);
+  if (arTimeHubId[0]) arena_pedir_time_jogos(s->ligaIdx, arTimeHubId);
+  arProxCopia = 0;   // a copia da agenda ja no proximo quadro
 }
 static void arAtWizPasso(int passo, int b) {
   (void)b;
@@ -362,35 +390,42 @@ static void arAtWizPasso(int passo, int b) {
 static void arAtTimeHubAba(int aba, int b) {
   (void)b;
   arTimeHubAba = aba ? 1 : 0;
-  arFocoModal = 0; arRolarModal = 0.0f; arLivreModal = 0;
+  arFocoModal = 0; arRolarModal = 0.0f; arLivreModal = 0; arFocoHubSino = 0;
+}
+// Indice em arTj do `idx`-esimo jogo da aba do Team Hub (Proximos/Passados), ou -1.
+static int arTjDaAba(int idx) {
+  int k = 0, i;
+  for (i = 0; i < arNTj; i++) {
+    int passado = (arTj[i].estado == AR_ST_FIM);
+    if ((arTimeHubAba == 1 && !passado) || (arTimeHubAba == 0 && passado)) continue;
+    if (k == idx) return i;
+    k++;
+  }
+  return -1;
+}
+static int arTjNaAba(void) {
+  int n = 0, i;
+  for (i = 0; i < arNTj; i++) {
+    int passado = (arTj[i].estado == AR_ST_FIM);
+    if ((arTimeHubAba == 1 && passado) || (arTimeHubAba == 0 && !passado)) n++;
+  }
+  return n;
 }
 static void arAtTimeHubSeg(int idx, int b) {
-  ArSeguido segs[6];
-  int ns = arena_seguidos(segs, 6);
+  ArSeguido segs[AR_SEG_N];
+  int ns = arena_seguidos(segs, AR_SEG_N);
   (void)b;
   if (idx >= 0 && idx < ns) arAbrirTimeHub(&segs[idx]);
 }
 static void arAtTimeHubJogo(int idx, int b) {
-  ArJogo tj[40];
-  int nt = arena_time_jogos(arTimeHubId, tj, 40, NULL), k = 0, i;
+  int i = arTjDaAba(idx);
   (void)b;
-  for (i = 0; i < nt; i++) {
-    int passado = (tj[i].estado == AR_ST_FIM);
-    if ((arTimeHubAba == 1 && !passado) || (arTimeHubAba == 0 && passado)) continue;
-    if (k == idx) { arAbrirCentral(&tj[i]); return; }
-    k++;
-  }
+  if (i >= 0) arAbrirCentral(&arTj[i]);
 }
 static void arAtTimeHubLemb(int idx, int b) {
-  ArJogo tj[40];
-  int nt = arena_time_jogos(arTimeHubId, tj, 40, NULL), k = 0, i;
+  int i = arTjDaAba(idx);
   (void)b;
-  for (i = 0; i < nt; i++) {
-    int passado = (tj[i].estado == AR_ST_FIM);
-    if ((arTimeHubAba == 1 && !passado) || (arTimeHubAba == 0 && passado)) continue;
-    if (k == idx) { arAvisarLembrete(arena_lembrete_alternar(&tj[i])); return; }
-    k++;
-  }
+  if (i >= 0) arAvisarLembrete(arena_lembrete_alternar(&arTj[i]));
 }
 static void arSelLigaTimes(int l) {
   if (l < 0 || l >= ar_ligas_n()) return;
@@ -429,6 +464,10 @@ static void arFcVivo(int i, int b)  { (void)b; arZona = AR_ZONA_VIVO; arFocoVivo
 static void arFcProx(int i, int b)  { (void)b; arZona = AR_ZONA_PROX; arFocoProx = i; }
 static void arFcLista(int i, int b) { (void)b; arZona = AR_ZONA_LISTA; arFocoLista = i; }
 static void arFcModal(int i, int b) { (void)b; arFocoModal = i; }
+static void arFcSeg(int i, int b)   { (void)b; arZona = AR_ZONA_SEGS; arFocoSeg = i; }
+static void arFcVazio(int a, int b) { (void)b; arZona = AR_ZONA_LISTA; arFocoVazio = (a == AR_ABA_AGENDA) ? 1 : 0; }
+static void arFcHubJogo(int i, int b) { (void)b; arFocoModal = i; arFocoHubSino = 0; }
+static void arFcHubSino(int i, int b) { (void)b; arFocoModal = i; arFocoHubSino = 1; }
 
 static void arAtAba(int i, int b)        { (void)b; arTrocarAba(i); }
 static void arAtEsconder(int a, int b)   { (void)a; (void)b; arEsconderAlternar(); }
@@ -465,42 +504,76 @@ static int arTecla(SDL_Keycode k) {
       if (arWizPasso == 1) { arAtWizPasso(0, 0); return 1; }
       arModal = AR_MOD_NADA; return 1;
     }
+    // O botao de acao ("Proximo" no passo 1, "Concluir" no passo 2, no alto a
+    // direita do titulo) e a parada de foco de indice n (n = ligas / times):
+    // Cima na primeira fileira ou Baixo na ultima chegam nele.
     if (arWizPasso == 0) {
       int nL = ar_ligas_n(), cols = estreita() ? 2 : 3;
+      int ultLin = nL > 0 ? (nL - 1) / cols : 0;
+      if (arFocoModal >= nL) {
+        arFocoModal = nL;
+        if (k == SDLK_DOWN && nL > 0) arFocoModal = 0;
+        else if (ok) arAtWizPasso(1, 0);
+        return 1;
+      }
       if (k == SDLK_LEFT && arFocoModal > 0) arFocoModal--;
       else if (k == SDLK_RIGHT && arFocoModal + 1 < nL) arFocoModal++;
-      else if (k == SDLK_UP && arFocoModal >= cols) arFocoModal -= cols;
-      else if (k == SDLK_DOWN && arFocoModal + cols < nL) arFocoModal += cols;
+      else if (k == SDLK_UP) arFocoModal = arFocoModal >= cols ? arFocoModal - cols : nL;
+      else if (k == SDLK_DOWN) {
+        if (arFocoModal + cols < nL) arFocoModal += cols;
+        else if (arFocoModal / cols < ultLin) arFocoModal = nL - 1;
+        else arFocoModal = nL;
+      }
       else if (ok) arAlternarLigaFav(arFocoModal);
       return 1;
     } else {
       ArTime tms[AR_MAX_TIMES_LIGA];
       int nt = arena_times(arLigaSel, tms, AR_MAX_TIMES_LIGA, NULL), cols = estreita() ? 1 : 2;
+      int ultLin = nt > 0 ? (nt - 1) / cols : 0;
+      if (arFocoModal >= nt) {   // "Concluir"
+        arFocoModal = nt;
+        if (k == SDLK_DOWN && nt > 0) arFocoModal = 0;
+        else if (k == SDLK_LEFT && arLigaSel > 0) arSelLigaTimes(arLigaSel - 1);
+        else if (k == SDLK_RIGHT && arLigaSel + 1 < ar_ligas_n()) arSelLigaTimes(arLigaSel + 1);
+        else if (ok) arModal = AR_MOD_NADA;
+        return 1;
+      }
       if (k == SDLK_LEFT) {
         if (cols > 1 && (arFocoModal % cols) > 0) arFocoModal--;
         else if (arLigaSel > 0) arSelLigaTimes(arLigaSel - 1);
       } else if (k == SDLK_RIGHT) {
         if (cols > 1 && (arFocoModal % cols) + 1 < cols && arFocoModal + 1 < nt) arFocoModal++;
         else if (arLigaSel + 1 < ar_ligas_n()) arSelLigaTimes(arLigaSel + 1);
-      } else if (k == SDLK_UP && arFocoModal >= cols) arFocoModal -= cols;
-      else if (k == SDLK_DOWN && arFocoModal + cols < nt) arFocoModal += cols;
+      } else if (k == SDLK_UP) arFocoModal = arFocoModal >= cols ? arFocoModal - cols : nt;
+      else if (k == SDLK_DOWN) {
+        if (arFocoModal + cols < nt) arFocoModal += cols;
+        else if (arFocoModal / cols < ultLin) arFocoModal = nt - 1;
+        else arFocoModal = nt;
+      }
       else if (ok) arSeguirTime(arFocoModal);
       return 1;
     }
   }
   if (arModal == AR_MOD_TIME) {
-    ArJogo tj[40];
-    int nt = arena_time_jogos(arTimeHubId, tj, 40, NULL), nf = 0, i;
-    for (i = 0; i < nt; i++) {
-      int passado = (tj[i].estado == AR_ST_FIM);
-      if ((arTimeHubAba == 1 && passado) || (arTimeHubAba == 0 && !passado)) nf++;
-    }
+    // Proximos: Direita vai da linha ao sino (lembrete) dela; Direita no sino
+    // (ou sem jogo) passa para Passados; Esquerda volta.
+    int nf = arTjNaAba();
+    if (arFocoModal >= nf) arFocoModal = nf > 0 ? nf - 1 : 0;
+    if (arTimeHubAba != 0 || !nf) arFocoHubSino = 0;
     if (voltar) { arModal = AR_MOD_NADA; return 1; }
-    if (k == SDLK_LEFT && arTimeHubAba > 0) arAtTimeHubAba(0, 0);
-    else if (k == SDLK_RIGHT && arTimeHubAba == 0) arAtTimeHubAba(1, 0);
+    if (k == SDLK_LEFT) {
+      if (arFocoHubSino) arFocoHubSino = 0;
+      else if (arTimeHubAba > 0) arAtTimeHubAba(0, 0);
+    } else if (k == SDLK_RIGHT) {
+      if (arTimeHubAba == 0 && nf > 0 && !arFocoHubSino) arFocoHubSino = 1;
+      else if (arTimeHubAba == 0) arAtTimeHubAba(1, 0);
+    }
     else if (k == SDLK_UP && arFocoModal > 0) arFocoModal--;
     else if (k == SDLK_DOWN && arFocoModal + 1 < nf) arFocoModal++;
-    else if (ok && nf > 0) arAtTimeHubJogo(arFocoModal, 0);
+    else if (ok && nf > 0) {
+      if (arFocoHubSino) arAtTimeHubLemb(arFocoModal, 0);
+      else arAtTimeHubJogo(arFocoModal, 0);
+    }
     return 1;
   }
   if (arAba == AR_ABA_ADDONS) {
@@ -538,9 +611,13 @@ static int arTecla(SDL_Keycode k) {
     int vivoIdx[8], nVivo = arColetarAoVivo(vivoIdx, AR_VIVO_N);
     int proxIdx[8], nProx = arColetarProximos(proxIdx, AR_PROX_N);
     int emp = arEmpilhado();
+    int nSeg = arena_seguidos(NULL, 0);
+    if (nSeg > AR_SEG_N) nSeg = AR_SEG_N;
     if (arZona == AR_ZONA_VIVO && !nVivo) arZona = AR_ZONA_HERO;
+    if (arZona == AR_ZONA_SEGS && !nSeg) { arZona = AR_ZONA_PROX; arFocoProx = nProx; }
     if (arFocoVivo >= nVivo) arFocoVivo = nVivo > 0 ? nVivo - 1 : 0;
     if (arFocoProx > nProx) arFocoProx = nProx;   // nProx = "editar"
+    if (arFocoSeg >= nSeg) arFocoSeg = nSeg > 0 ? nSeg - 1 : 0;
     if (arZona == AR_ZONA_HERO) {
       if (arFocoHero >= arHeroNBot) arFocoHero = arHeroNBot > 0 ? arHeroNBot - 1 : 0;
       if (k == SDLK_UP) arZona = AR_ZONA_ABAS;
@@ -559,21 +636,32 @@ static int arTecla(SDL_Keycode k) {
         if (arFocoVivo + 1 < nVivo) arFocoVivo++;
         else { arZona = AR_ZONA_PROX; arFocoProx = nProx > 0 ? 0 : nProx; }
       } else if (ok && arFocoVivo < nVivo) arAbrirCentral(&arJogos[vivoIdx[arFocoVivo]]);
-    } else {   // AR_ZONA_PROX: "editar" (arFocoProx == nProx) fica em cima dos cartoes
+    } else if (arZona == AR_ZONA_SEGS) {   // pilulas dos times seguidos -> Team Hub
+      if (k == SDLK_LEFT) { if (arFocoSeg > 0) arFocoSeg--; else sair = 1; }
+      else if (k == SDLK_RIGHT) { if (arFocoSeg + 1 < nSeg) arFocoSeg++; }
+      else if (k == SDLK_UP) { arZona = AR_ZONA_PROX; arFocoProx = nProx; }
+      else if (k == SDLK_DOWN) { if (nProx > 0) { arZona = AR_ZONA_PROX; arFocoProx = 0; } }
+      else if (ok) arAtTimeHubSeg(arFocoSeg, 0);
+    } else {   // AR_ZONA_PROX: "editar" (arFocoProx == nProx) fica em cima das pilulas e dos cartoes
       int naEdicao = arFocoProx >= nProx;
       int zonaCima = (emp && nVivo > 0) ? AR_ZONA_VIVO : AR_ZONA_HERO;
       if (naEdicao) {
         if (k == SDLK_UP) { arZona = zonaCima; if (zonaCima == AR_ZONA_VIVO) arFocoVivo = nVivo - 1; }
+        else if (k == SDLK_DOWN && nSeg > 0) { arZona = AR_ZONA_SEGS; arFocoSeg = 0; }
         else if (k == SDLK_DOWN && nProx > 0) arFocoProx = 0;
         else if (k == SDLK_LEFT) sair = 1;
         else if (ok) arAbrirTimesModal();
       } else if (emp) {   // cartoes um embaixo do outro
-        if (k == SDLK_UP) { if (arFocoProx > 0) arFocoProx--; else arFocoProx = nProx; }
+        if (k == SDLK_UP) {
+          if (arFocoProx > 0) arFocoProx--;
+          else if (nSeg > 0) arZona = AR_ZONA_SEGS;
+          else arFocoProx = nProx;
+        }
         else if (k == SDLK_DOWN) { if (arFocoProx + 1 < nProx) arFocoProx++; }
         else if (k == SDLK_LEFT) sair = 1;
         else if (ok) arAlternarLembrete(proxIdx[arFocoProx]);
       } else {            // cartoes lado a lado
-        if (k == SDLK_UP) arFocoProx = nProx;
+        if (k == SDLK_UP) { if (nSeg > 0) arZona = AR_ZONA_SEGS; else arFocoProx = nProx; }
         else if (k == SDLK_LEFT) { if (arFocoProx > 0) arFocoProx--; else sair = 1; }
         else if (k == SDLK_RIGHT) { if (arFocoProx + 1 < nProx) arFocoProx++; }
         else if (ok) arAlternarLembrete(proxIdx[arFocoProx]);
@@ -587,6 +675,15 @@ static int arTecla(SDL_Keycode k) {
     int itens[AR_MAX_JOGOS], nIt = arListaItens(itens, AR_MAX_JOGOS);
     int cols = arEmpilhado() ? 1 : 2;
     if (arFocoLista >= nIt) arFocoLista = nIt > 0 ? nIt - 1 : 0;
+    // Ao vivo sem jogo: os dois botoes do vazio ("Ver Ao vivo nos Add-ons" e
+    // "Ver Agenda de hoje") sao paradas de foco, lado a lado ou empilhados.
+    if (!nIt && arAba == AR_ABA_VIVO) {
+      if (k == SDLK_UP) { if (arFocoVazio > 0) arFocoVazio = 0; else arZona = AR_ZONA_ABAS; }
+      else if (k == SDLK_DOWN || k == SDLK_RIGHT) arFocoVazio = 1;
+      else if (k == SDLK_LEFT) { if (arFocoVazio > 0) arFocoVazio = 0; else sair = 1; }
+      else if (ok) arTrocarAba(arFocoVazio ? AR_ABA_AGENDA : AR_ABA_ADDONS);
+      return 1;
+    }
     if (k == SDLK_UP) { if (arFocoLista >= cols) arFocoLista -= cols; else arZona = AR_ZONA_ABAS; }
     else if (k == SDLK_DOWN) {
       if (arFocoLista + cols < nIt) arFocoLista += cols;
@@ -600,8 +697,6 @@ static int arTecla(SDL_Keycode k) {
       else if (arAba == AR_ABA_AGENDA && arDia < 2) arTrocarDia(arDia + 1);
     } else if (ok && arFocoLista < nIt) {
       arAbrirCentral(&arJogos[itens[arFocoLista]]);
-    } else if (ok && !nIt && arAba == AR_ABA_VIVO) {
-      arTrocarAba(AR_ABA_ADDONS);
     }
     return 1;
   }
@@ -754,7 +849,7 @@ static void arPilulas(int k, float x, float y, float lim, int n, const char *con
 static void arDesenharCabecalho(Uint32 agora) {
   float x = xConteudo(), lim = xRelogio(), y = NV_CHROME_TOP + 10.0f, h = chipH();
   int nVivo = arena_contar_ao_vivo(), esc = ajustes_arena_esconder_placar();
-  GfxRect clip = { x - 8.0f, y - 8.0f, lim - x + 16.0f, h + 16.0f };
+  float limAbas2 = 0.0f;   // > 0: Ajustes/Esconder placar desceram para a linha das abas (tela estreita)
   static const char *const ABAS[AR_ABA_N] = { "Minha Arena", "Ao vivo", "Agenda", "Ligas", "Tabela", "Add-ons" };
   int i;
 
@@ -776,32 +871,48 @@ static void arDesenharCabecalho(Uint32 agora) {
     x = ic.x + ic.w + 12.0f + t1.w + t2.w + 26.0f;
   }
 
-  // Botao rapido de Ajustes (engrenagem) antes do relogio + "Esconder placar".
-  {
-    GfxRect sr = { lim - h, y, h, h };
-    if (sr.x > x + 40.0f) {
-      gfx_cor(sr, 0.5f, 1.0f, 1.0f, 1.0f, 0.08f);
-      gfx_anel(sr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.16f);
-      gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings", 0.95f, 0.96f, 0.98f, 0.88f);
-      alvo(sr, clip, NULL, arAtAjustes, 0, 0);
-      lim = sr.x - 10.0f;
-    }
-  }
+  // Botao rapido de Ajustes (engrenagem) + "Esconder placar", sempre a
+  // esquerda da ilha (lim = xRelogio: o relogio, um aviso ou o que toca em
+  // segundo plano, que e bem mais largo). Na tela estreita (duas linhas), sem
+  // lugar ao lado da marca, os dois descem para a ponta direita da linha das
+  // abas, que fica abaixo da ilha.
   {
     char rot[64];
-    float bw;
-    int focoEsc = (arZona == AR_ZONA_ABAS && arFocoAba == AR_ABA_N);
+    float bw, yB = y, limB = lim, piso;
+    int focoEsc = (arZona == AR_ZONA_ABAS && arFocoAba == AR_ABA_N), desce;
+    GfxRect clipB;
     snprintf(rot, sizeof rot, "%s \xc2\xb7 %s", i18n("Esconder placar"), i18n(esc ? "Ligado" : "Desligado"));
     bw = botao_largura(rot, NULL, esc);
-    arEscVisivel = (lim - bw > x + (estreita() ? 24.0f : 120.0f));
+    desce = estreita() && lim - (h + 10.0f + bw) < x + 24.0f;
+    if (desce) {
+      yB = y + h + 14.0f;
+      limB = arLimIlha(yB, h, xFim());
+      piso = xConteudo() + 160.0f;   // as abas (que rolam) ainda ficam com um pedaco
+    } else {
+      piso = x + (estreita() ? 24.0f : 120.0f);
+    }
+    clipB = (GfxRect){ 0.0f, yB - 8.0f, NV_TELA_W, h + 16.0f };
+    {
+      GfxRect sr = { limB - h, yB, h, h };
+      if (sr.x > (desce ? xConteudo() : x) + 40.0f) {
+        gfx_cor(sr, 0.5f, 1.0f, 1.0f, 1.0f, 0.08f);
+        gfx_anel(sr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.16f);
+        gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings", 0.95f, 0.96f, 0.98f, 0.88f);
+        alvo(sr, clipB, NULL, arAtAjustes, 0, 0);
+        limB = sr.x - 10.0f;
+      }
+    }
+    arEscVisivel = (limB - bw > piso);
     if (arEscVisivel) {
-      GfxRect br = { lim - bw, y, bw, h };
+      GfxRect br = { limB - bw, yB, bw, h };
       botao_pilula(br, rot, NULL, focoEsc ? 1.0f : 0.0f, esc, 0, 1.0f);
-      alvo(br, clip, arFcAba, arAtEsconder, AR_ABA_N, 0);
-      lim = br.x - 16.0f;
+      alvo(br, clipB, arFcAba, arAtEsconder, AR_ABA_N, 0);
+      limB = br.x - 16.0f;
     } else if (arFocoAba == AR_ABA_N) {
       arFocoAba = AR_ABA_N - 1;
     }
+    if (desce) limAbas2 = limB;
+    else lim = limB;
   }
 
   // Pilulas das abas: rolam de lado quando nao cabem (a ultima, Add-ons, e o
@@ -811,7 +922,7 @@ static void arDesenharCabecalho(Uint32 agora) {
     const char *rot[AR_ABA_N];
     float cx = estreita() ? xConteudo() : x;
     float cy = estreita() ? (y + h + 14.0f) : y;
-    float cLim = estreita() ? xFim() : lim;
+    float cLim = estreita() ? (limAbas2 > 0.0f ? limAbas2 : arLimIlha(cy, h, xFim())) : lim;
     int foco = arZona == AR_ZONA_ABAS && arFocoAba < AR_ABA_N ? arFocoAba : -1;
     for (i = 0; i < AR_ABA_N; i++) {
       if (i == AR_ABA_VIVO && nVivo > 0) snprintf(buf[i], sizeof buf[i], "%s %d", i18n(ABAS[i]), nVivo);
@@ -858,7 +969,12 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
   int proxIdx[8], nProx = arColetarProximos(proxIdx, AR_PROX_N);
   float proxY0 = emp ? (vivoY + 60.0f + (nVivo > 0 ? nVivo : 1) * rh + 26.0f) : (topoY + heroH + 28.0f);
   float ch = emp ? 146.0f : 244.0f;
-  float fimConteudo = proxY0 + 46.0f + (nProx > 0 ? (emp ? nProx * (ch + 12.0f) : ch) : 30.0f) + 24.0f;
+  // Pilulas dos times seguidos (abrem o Team Hub): uma fileira propria que
+  // rola de lado, entre o titulo e os cartoes, na TV e no celular.
+  ArSeguido segs[AR_SEG_N];
+  int ns = arena_seguidos(segs, AR_SEG_N);
+  float segH = ns > 0 ? chipH() + 14.0f : 0.0f;
+  float fimConteudo = proxY0 + 46.0f + segH + (nProx > 0 ? (emp ? nProx * (ch + 12.0f) : ch) : 30.0f) + 24.0f;
   int i;
 
   // A rolagem acompanha o foco (coordenadas sem rolagem).
@@ -866,10 +982,11 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
     float f0 = topoY, f1 = topoY + 1.0f;
     if (arZona == AR_ZONA_HERO) { f0 = topoY; f1 = topoY + heroH; }
     else if (arZona == AR_ZONA_VIVO && arFocoVivo < nVivo) { f0 = vivoY + 50.0f + arFocoVivo * rh; f1 = f0 + rh; }
+    else if (arZona == AR_ZONA_SEGS && ns > 0) { f0 = proxY0 + 46.0f; f1 = f0 + chipH(); }
     else if (arZona == AR_ZONA_PROX) {
       if (arFocoProx >= nProx) { f0 = proxY0 - 6.0f; f1 = proxY0 + 44.0f; }
-      else if (emp) { f0 = proxY0 + 46.0f + arFocoProx * (ch + 12.0f); f1 = f0 + ch; }
-      else { f0 = proxY0 + 46.0f; f1 = f0 + ch; }
+      else if (emp) { f0 = proxY0 + 46.0f + segH + arFocoProx * (ch + 12.0f); f1 = f0 + ch; }
+      else { f0 = proxY0 + 46.0f + segH; f1 = f0 + ch; }
     }
     arRolagem(&arRolarY, arLivreY, f0, f1, topoY, vistaFim, fimConteudo);
   }
@@ -1109,27 +1226,14 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
     }
   }
 
-  // 3. PROXIMOS DOS SEUS TIMES (pilulas clicaveis dos times seguidos -> Team Hub + botao "+ Seguir times")
+  // 3. PROXIMOS DOS SEUS TIMES (pilulas dos times seguidos -> Team Hub + botao "+ Seguir times")
   {
     float py = proxY0 - arRolarY;
-    ArSeguido segs[6];
-    int ns = arena_seguidos(segs, 6);
     {
       TxtLinha th = txt_linha_corta(TXT_G23B, i18n("Próximos dos seus times"), 244, 247, 251, 255, wTot * 0.42f);
       float px = x0 + th.w + 18.0f;
       int focoEd = (arZona == AR_ZONA_PROX && arFocoProx >= nProx);
       txt_desenhar(th, x0, py);
-      // Pilulas individuais de cada time seguido: clicar abre o Team Hub (jogos passados + futuros).
-      for (i = 0; i < ns && !emp; i++) {
-        TxtLinha ts = txt_linha(TXT_G16B, segs[i].nome, 221, 229, 238, 255);
-        GfxRect sr = { px, py - 3.0f, ts.w + 22.0f, th.h + 6.0f };
-        if (sr.x + sr.w > x0 + wTot - 190.0f) break;
-        gfx_cor(sr, 0.5f, 1.0f, 1.0f, 1.0f, 0.08f);
-        gfx_anel(sr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.16f);
-        txt_desenhar(ts, sr.x + 11.0f, sr.y + (sr.h - ts.h) * 0.5f);
-        alvo(sr, clip, NULL, arAtTimeHubSeg, i, 0);
-        px += sr.w + 8.0f;
-      }
       {
         char ed[64];
         TxtLinha te;
@@ -1150,6 +1254,21 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
       }
     }
     py += 50.0f;
+    // Pilulas de cada time seguido (D-pad: AR_ZONA_SEGS; dedo: toque abre o
+    // Team Hub, arrastar de lado rola a fileira). So desenhadas inteiras dentro
+    // da area da Minha Arena: a fileira tem recorte proprio.
+    arFxH[AR_FX_SEGS] = 0.0f;
+    if (ns > 0) {
+      const char *rot[AR_SEG_N];
+      int foco = arZona == AR_ZONA_SEGS ? arFocoSeg : -1;
+      for (i = 0; i < ns; i++) rot[i] = segs[i].nome;
+      if (py >= topoY - 2.0f && py + chipH() <= NV_TELA_H) {
+        arPilulas(AR_FX_SEGS, x0, py, x0 + wTot, ns, rot, -1, foco, foco >= 0 ? foco : 0, -1, agora,
+                  arFcSeg, arAtTimeHubSeg);
+        gfx_recorte(clip.x, clip.y, clip.w, clip.h);   // arPilulas solta o recorte da Minha Arena
+      }
+      py += segH;
+    }
     if (nProx > 0) {
       int cols = emp ? 1 : (nProx < AR_PROX_N ? nProx : AR_PROX_N);
       float gap = 18.0f, cw = (wTot - gap * (cols - 1)) / (float)cols;
@@ -1324,20 +1443,35 @@ static void arDesenharListaJogos(float topoY) {
     }
     if (!nIt) {
       if (arAba == AR_ABA_VIVO && !arena_carregando()) {
-        GfxRect er = { x0, y + 10.0f, wTot, 220.0f };
-        float bh = botaoH(), bx = er.x + 32.0f, by = er.y + er.h - bh - 28.0f;
+        // Os dois botoes sao paradas de foco (arFocoVazio); sem lugar lado a
+        // lado (celular, tela estreita) um fica embaixo do outro.
+        float bh = botaoH(), maxW = wTot - 64.0f;
         float w1 = botao_largura(i18n("Ver Agenda de hoje"), NULL, 0);
         float w2 = botao_largura(i18n("Ver Ao vivo nos Add-ons"), NULL, 1);
+        int pilha = w2 + 14.0f + w1 > maxW;
+        GfxRect er = { x0, y + 10.0f, wTot, pilha ? 220.0f + bh + 12.0f : 220.0f };
+        float bx = er.x + 32.0f, by = er.y + er.h - bh - 28.0f;
+        GfxRect r2, r1;
+        int focoL = arZona == AR_ZONA_LISTA;
+        if (w1 > maxW) w1 = maxW;
+        if (w2 > maxW) w2 = maxW;
+        if (pilha) {
+          r2 = (GfxRect){ bx, by - bh - 12.0f, w2, bh };
+          r1 = (GfxRect){ bx, by, w1, bh };
+        } else {
+          r2 = (GfxRect){ bx, by, w2, bh };
+          r1 = (GfxRect){ bx + w2 + 14.0f, by, w1, bh };
+        }
         gfx_cor(er, 24.0f / er.h, 0.058f, 0.072f, 0.108f, 0.90f);
         gfx_anel(er, 24.0f / er.h, 1.5f, 1.0f, 1.0f, 1.0f, 0.12f);
         {
           TxtLinha t1 = txt_linha_corta(TXT_G23B, i18n("Nenhum jogo ao vivo na ESPN agora."), 244, 247, 251, 255, er.w - 64.0f);
           txt_desenhar(t1, er.x + 32.0f, er.y + 34.0f);
         }
-        botao_pilula((GfxRect){ bx, by, w2, bh }, i18n("Ver Ao vivo nos Add-ons"), NULL, arZona == AR_ZONA_LISTA ? 1.0f : 0.0f, 1, 0, 1.0f);
-        alvo((GfxRect){ bx, by, w2, bh }, clip, NULL, arAtAba, AR_ABA_ADDONS, 0);
-        botao_pilula((GfxRect){ bx + w2 + 14.0f, by, w1, bh }, i18n("Ver Agenda de hoje"), NULL, 0.0f, 0, 0, 1.0f);
-        alvo((GfxRect){ bx + w2 + 14.0f, by, w1, bh }, clip, NULL, arAtAba, AR_ABA_AGENDA, 0);
+        botao_pilula(r2, i18n("Ver Ao vivo nos Add-ons"), NULL, focoL && arFocoVazio == 0 ? 1.0f : 0.0f, 1, 0, 1.0f);
+        alvo(r2, clip, arFcVazio, arAtAba, AR_ABA_ADDONS, 0);
+        botao_pilula(r1, i18n("Ver Agenda de hoje"), NULL, focoL && arFocoVazio == 1 ? 1.0f : 0.0f, 0, 0, 1.0f);
+        alvo(r1, clip, arFcVazio, arAtAba, AR_ABA_AGENDA, 0);
       } else {
         TxtLinha tv = txt_linha_corta(TXT_V2_24, i18n(arena_carregando() ? "Carregando placares da Arena…" : "Nenhum jogo nesta aba agora."),
                                       169, 182, 198, 255, wTot - 40.0f);
@@ -1598,14 +1732,18 @@ static void arDesenharModal(Uint32 agora) {
     // Assistente em 2 passos: Passo 1 (Escolher ligas) -> Passo 2 (Seguir times com escudos reais)
     float y = m.y + 24.0f, bh = chipH();
     int i;
+    // Passo 2: os times da liga (o botao de acao e a parada de foco de indice nt).
+    ArTime tms[AR_MAX_TIMES_LIGA];
+    int carreg = 0, nt = arWizPasso == 1 ? arena_times(arLigaSel, tms, AR_MAX_TIMES_LIGA, &carreg) : 0;
+    int idxAct = arWizPasso == 0 ? ar_ligas_n() : nt;   // indice do botao "Proximo"/"Concluir" no foco
     {
       const char *tit = arWizPasso == 0 ? i18n("Passo 1: Escolha suas ligas") : i18n("Passo 2: Escolha seus times");
       TxtLinha tt = txt_linha_corta(TXT_G23B, tit, 248, 250, 252, 255, m.w - 260.0f);
       float wAct = botao_largura(arWizPasso == 0 ? i18n("Próximo") : i18n("Concluir"), NULL, 1);
       GfxRect rAct = { m.x + m.w - 86.0f - wAct, y - 4.0f, wAct, bh };
       txt_desenhar(tt, m.x + 28.0f, y + (bh - tt.h) * 0.5f - 4.0f);
-      botao_pilula(rAct, arWizPasso == 0 ? i18n("Próximo") : i18n("Concluir"), NULL, 0.0f, 1, 0, 1.0f);
-      alvo(rAct, clip, NULL, arWizPasso == 0 ? arAtWizPasso : arAtFecharModal, 1, 0);
+      botao_pilula(rAct, arWizPasso == 0 ? i18n("Próximo") : i18n("Concluir"), NULL, arFocoModal == idxAct ? 1.0f : 0.0f, 1, 0, 1.0f);
+      alvo(rAct, clip, arFcModal, arWizPasso == 0 ? arAtWizPasso : arAtFecharModal, idxAct, 0);
       alvo((GfxRect){ m.x + m.w - 72.0f, y - 6.0f, 52.0f, 52.0f }, clip, NULL, arAtFecharModal, 0, 0);
       gfx_icone((GfxRect){ m.x + m.w - 58.0f, y + 4.0f, 28.0f, 28.0f }, "aj_x", 1.0f, 1.0f, 1.0f, 0.75f);
     }
@@ -1615,8 +1753,8 @@ static void arDesenharModal(Uint32 agora) {
       float gap = 12.0f, cw = (m.w - 56.0f - gap * (cols - 1)) / (float)cols, ch = 88.0f, passo = ch + gap;
       float vistaFim = m.y + m.h - 20.0f;
       int lins = (nL + cols - 1) / cols;
-      if (arFocoModal >= nL) arFocoModal = nL > 0 ? nL - 1 : 0;
-      arRolagem(&arRolarModal, arLivreModal, y + (arFocoModal / cols) * passo, y + (arFocoModal / cols) * passo + ch,
+      if (arFocoModal > nL) arFocoModal = nL;   // nL = o botao "Proximo"
+      arRolagem(&arRolarModal, arLivreModal || arFocoModal >= nL, y + (arFocoModal / cols) * passo, y + (arFocoModal / cols) * passo + ch,
                 y, vistaFim, y + lins * passo + 16.0f);
       gfx_recorte(m.x + 16.0f, y, m.w - 32.0f, vistaFim - y);
       for (i = 0; i < nL; i++) {
@@ -1639,8 +1777,6 @@ static void arDesenharModal(Uint32 agora) {
       }
       gfx_sem_recorte();
     } else {
-      ArTime tms[AR_MAX_TIMES_LIGA];
-      int carreg = 0, nt = arena_times(arLigaSel, tms, AR_MAX_TIMES_LIGA, &carreg);
       int cols = estreita() ? 1 : 2;
       {
         const char *rot[32];
@@ -1654,8 +1790,8 @@ static void arDesenharModal(Uint32 agora) {
         float gap = 12.0f, cw = (m.w - 56.0f - gap * (cols - 1)) / (float)cols, ch = 74.0f, passo = ch + gap;
         float vistaFim = m.y + m.h - 20.0f;
         int lins = (nt + cols - 1) / cols;
-        if (arFocoModal >= nt) arFocoModal = nt > 0 ? nt - 1 : 0;
-        arRolagem(&arRolarModal, arLivreModal, y + (arFocoModal / cols) * passo, y + (arFocoModal / cols) * passo + ch,
+        if (arFocoModal > nt) arFocoModal = nt;   // nt = o botao "Concluir"
+        arRolagem(&arRolarModal, arLivreModal || arFocoModal >= nt, y + (arFocoModal / cols) * passo, y + (arFocoModal / cols) * passo + ch,
                   y, vistaFim, y + lins * passo + 16.0f);
         gfx_recorte(m.x + 16.0f, y, m.w - 32.0f, vistaFim - y);
         for (i = 0; i < nt; i++) {
@@ -1684,12 +1820,13 @@ static void arDesenharModal(Uint32 agora) {
     }
   } else if (arModal == AR_MOD_TIME) {
     // Team Hub: jogos passados (box score + melhores momentos) e futuros (sino + links de addons)
-    ArJogo tj[40];
-    int carreg = 0, nt = arena_time_jogos(arTimeHubId, tj, 40, &carreg), i, nf = 0;
-    int idxF[40];
+    // arTj: a copia feita em arAtualizarDados (nada de 40 jogos na pilha por quadro).
+    const ArJogo *tj = arTj;
+    int carreg = arTjCarreg, nt = arNTj, i, nf = 0;
+    int idxF[AR_MAX_TIME_JOGOS];
     int esc = ajustes_arena_esconder_placar();
     float y = m.y + 24.0f, bh = chipH();
-    for (i = 0; i < nt; i++) {
+    for (i = 0; i < nt && nf < AR_MAX_TIME_JOGOS; i++) {
       int passado = (tj[i].estado == AR_ST_FIM);
       if ((arTimeHubAba == 1 && passado) || (arTimeHubAba == 0 && !passado)) idxF[nf++] = i;
     }
@@ -1720,11 +1857,12 @@ static void arDesenharModal(Uint32 agora) {
         GfxRect r = { m.x + 28.0f, y + i * passo - arRolarModal, m.w - 56.0f, lh };
         GfxRect rclip = { m.x + 16.0f, y, m.w - 32.0f, vistaFim - y };
         int foco = (arFocoModal == i), passado = (g->estado == AR_ST_FIM);
+        int focoSino = foco && arFocoHubSino && !passado;   // o sino (lembrete) em foco, nao a linha
         char qdo[40], pl[48] = "";
         if (r.y + r.h < y || r.y > vistaFim) continue;
-        gfx_cor(r, 16.0f / r.h, 1.0f, 1.0f, 1.0f, foco ? 0.16f : 0.05f);
-        if (foco) gfx_anel(r, 16.0f / r.h, 2.0f, 1.0f, 1.0f, 1.0f, 0.72f);
-        alvo(r, rclip, arFcModal, arAtTimeHubJogo, i, 0);
+        gfx_cor(r, 16.0f / r.h, 1.0f, 1.0f, 1.0f, foco ? (focoSino ? 0.09f : 0.16f) : 0.05f);
+        if (foco && !focoSino) gfx_anel(r, 16.0f / r.h, 2.0f, 1.0f, 1.0f, 1.0f, 0.72f);
+        alvo(r, rclip, arFcHubJogo, arAtTimeHubJogo, i, 0);
         arHoraCurta(g->inicio, qdo, sizeof qdo);
         if (passado) {
           char pc[20], pf[20];
@@ -1748,9 +1886,10 @@ static void arDesenharModal(Uint32 agora) {
         } else {
           int lemb = arena_lembrete_ativo(g->id, NULL);
           GfxRect br = { r.x + r.w - 58.0f, r.y + (r.h - 44.0f) * 0.5f, 44.0f, 44.0f };
-          gfx_cor(br, 0.5f, lemb ? 0.24f : 1.0f, lemb ? 0.86f : 1.0f, lemb ? 0.59f : 1.0f, lemb ? 0.25f : 0.08f);
-          gfx_icone((GfxRect){ br.x + 11.0f, br.y + 11.0f, 22.0f, 22.0f }, "aj_bell", 1.0f, 1.0f, 1.0f, lemb ? 1.0f : 0.7f);
-          alvo(br, rclip, NULL, arAtTimeHubLemb, i, 0);
+          gfx_cor(br, 0.5f, lemb ? 0.24f : 1.0f, lemb ? 0.86f : 1.0f, lemb ? 0.59f : 1.0f, focoSino ? 0.30f : (lemb ? 0.25f : 0.08f));
+          if (focoSino) gfx_anel_fora(br, 0.5f, 3.0f, 2.5f, 1.0f, 1.0f, 1.0f, 0.85f);
+          gfx_icone((GfxRect){ br.x + 11.0f, br.y + 11.0f, 22.0f, 22.0f }, "aj_bell", 1.0f, 1.0f, 1.0f, lemb || focoSino ? 1.0f : 0.7f);
+          alvo(br, rclip, arFcHubSino, arAtTimeHubLemb, i, 0);
         }
       }
       if (!nf) {
@@ -1765,6 +1904,7 @@ static void arDesenharModal(Uint32 agora) {
 static void arDesenharTela(Uint32 agora) {
   float topoY = arCabFim() + (estreita() ? 18.0f : 22.0f);
   if (arAba != AR_ABA_CLASSIF) arFxH[AR_FX_LIGAS] = 0.0f;
+  if (arAba != AR_ABA_MINHA) arFxH[AR_FX_SEGS] = 0.0f;
   if (arModal != AR_MOD_TIMES) arFxH[AR_FX_TIMES] = 0.0f;
   arDesenharCabecalho(agora);
   if (arAba == AR_ABA_MINHA) arDesenharMinhaArena(agora, topoY);

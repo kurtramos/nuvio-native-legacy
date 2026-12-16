@@ -42,8 +42,14 @@ void arena_pedir_resumo(int ligaIdx, const char *eventoId);
 int  arena_resumo(const char *eventoId, ArResumo *out, int *carregando);
 
 // Agenda do time (jogos passados e futuros na ESPN: /teams/<id>/schedule).
+// Guardada pela chave "<ligaIdx>:<id>" (ids repetem entre ligas); a temporada
+// vira uma janela de AR_TJ_PASSADOS encerrados + AR_TJ_FUTUROS proximos.
+// `teamId` precisa ser o id numerico da ESPN (nome nunca vai na URL).
+#define AR_TJ_PASSADOS    15
+#define AR_TJ_FUTUROS     25
+#define AR_MAX_TIME_JOGOS (AR_TJ_PASSADOS + AR_TJ_FUTUROS)
 void arena_pedir_time_jogos(int ligaIdx, const char *teamId);
-int  arena_time_jogos(const char *teamId, ArJogo *out, int max, int *carregando);
+int  arena_time_jogos(int ligaIdx, const char *teamId, ArJogo *out, int max, int *carregando);
 
 // Casamento com a IPTV da pessoa (fio da tela, usa guia_lista_canais + EPG).
 int  arena_casar_canal(const ArJogo *j, ArCanal *out);
