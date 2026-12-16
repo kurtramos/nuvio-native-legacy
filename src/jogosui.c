@@ -207,18 +207,27 @@ static float botaoH(void) { float t = toqueMin() * 0.75f; return t > BOTAO_H_PRI
 // O destaque logo abaixo dos filtros (que crescem no celular).
 static float destY(void) { return TOPO + chipH() + 28.0f; }
 static float linhaH(void) { float t = toqueMin(); return t > LINHA_H ? t : LINHA_H; }
+// A ilha no alto a direita no ultimo quadro, em px desta camada: o relogio, um
+// aviso ou o que toca em segundo plano (que aparece mesmo com o relogio
+// desligado e e bem mais larga). O modal/painel crescido (alto) nao conta: ele
+// cobre a tela enquanto esta aberto.
+static int ilhaNoAlto(GfxRect *r) {
+  float ix, iy, iw, ih, esc = gfx_escala();
+  if (esc <= 0.01f || !ilha_rect(&ix, &iy, &iw, &ih) || iw <= 1.0f || ih <= 1.0f) return 0;
+  r->x = ix / esc; r->y = iy / esc; r->w = iw / esc; r->h = ih / esc;
+  return r->y < NV_CHROME_TOP + NV_CHROME_H + 24.0f && r->h < 220.0f && r->x + r->w > NV_TELA_W * 0.5f;
+}
 // O canto esquerdo do relogio (a ilha no alto a direita), para o cabecalho
 // nao passar por baixo dele (TV, 12/12: o relogio cobria "400 jogos em N addons").
 static float xRelogio(void) {
-  if (!ajustes_relogio_ligado()) return xFim();
   {
-    float ix, iy, iw, ih, esc = gfx_escala();
-    if (esc > 0.01f && ilha_rect(&ix, &iy, &iw, &ih) && iw > 1.0f &&
-        iy / esc < NV_CHROME_TOP + NV_CHROME_H + 24.0f && ix / esc > NV_TELA_W * 0.35f) {
-      float x = ix / esc - 28.0f;
+    GfxRect ir;
+    if (ilhaNoAlto(&ir)) {
+      float x = ir.x - 28.0f;
       return x < xFim() ? x : xFim();
     }
   }
+  if (!ajustes_relogio_ligado()) return xFim();
   // Fallback antes do primeiro quadro da ilha: margem larga para nunca encostar no relogio.
   { float x = NV_TELA_W - (NV_ILHA_MARGEM_D * gfx_escala_ui_base() + ilha_relogio_largura()) - 42.0f;
     return x < xFim() ? x : xFim(); }
@@ -365,7 +374,7 @@ static int velLinkScore(const JgLinha *a) {
   if (!a || a->tipo != JG_LINHA_LINK) return 0;
   if (a->velMs > 0 && a->velMs < 400) return 3;   // Fast
   if (a->velMs >= 400 && a->velMs < 1000) return 2; // Good
-  if (a->velMs == 0 || a->velMs == -2) return 1;  // Checking
+  if (a->velMs == 0 || a->velMs == -2 || a->velMs == -3) return 1;  // Checking / nao medido (resolve, debrid)
   return 0;                                       // Slow
 }
 static int cmpMelhorLink(const void *pa, const void *pb) {
@@ -411,7 +420,9 @@ static void copiar(Uint32 agora) {
     if (modo == MODO_JOGO && focoLinha < nVis) { fe = linhas[vis[focoLinha]].entrada; fl = linhas[vis[focoLinha]].link; }
     nLinhas = alvo >= 0 ? jogos_linhas(alvo, linhas, JG_MAX_LINHAS) : 0;
     if (modo != MODO_JOGO) return;
-    jogos_links_sondar(jogoId);
+    // A medicao de velocidade (HEAD nos links) so serve para "Melhores
+    // primeiro": em "Por addon" nada e pedido aos servidores dos addons.
+    if (ordemMelhor) jogos_links_sondar(jogoId);
     montarFiltrosLinks();
     nVis = 0;
     for (int i = 0; i < nLinhas; i++) if (linhaPassa(&linhas[i])) vis[nVis++] = i;
@@ -425,9 +436,13 @@ static void copiar(Uint32 agora) {
       if (achou >= 0) focoLinha = achou;
     }
     if (focoLinha >= nVis) focoLinha = nVis ? nVis - 1 : 0;
-    // Sem filtros desenhados (um so, "Todos"), o foco fica na lista.
-    if (!nVis) coluna = 0;
-    else if (nLfs <= 1) coluna = 1; }
+    // Sem filtros desenhados (um so, "Todos"), o foco fica na lista. O foco nas
+    // pilulas de ordem ("Melhores primeiro | Por addon", coluna -1) fica onde
+    // esta: esta copia roda a cada 400 ms e nao pode puxa-lo de volta.
+    if (coluna >= 0) {
+      if (!nVis) coluna = 0;
+      else if (nLfs <= 1) coluna = 1;
+    } }
 }
 
 // OK numa linha: link toca; entrada (sem link ou ainda buscando) abre a pagina
@@ -444,6 +459,7 @@ static void abrirJogo(int id) {
   rolarLista = rolarLF = 0.0f; livreLista = livreLF = 0;
   if (painelT <= 0.01f) painelEm = reduz() ? 0u : (agoraQ ? agoraQ : 1u);
   jogos_links_pedir(id);
+  jogos_links_sondar_zerar();
   proximaCopia = 0;
 }
 static void voltarAoPainel(void) {
@@ -1616,7 +1632,8 @@ static int toqueRolar_(const PonteiroRolagem *e) {
       else if (e->eixoY && y >= P.topoLista) alvoRolagem = 10;
       return alvoRolagem != 0;
     }
-    // Legacy Arena: 20 pagina, 21 folha, 22 abas, 23 ligas da Classificacao, 24 ligas da folha Seguir times.
+    // Legacy Arena: 20 pagina, 21 folha, 22 abas, 23 ligas da Classificacao, 24 ligas da folha Seguir times,
+    // 25 times seguidos da Minha Arena (Team Hub).
     if (arModal != AR_MOD_NADA) {
       if (e->eixoY) alvoRolagem = 21;
       else if (arModal == AR_MOD_TIMES && arNaFaixa(AR_FX_TIMES, x, y)) alvoRolagem = 24;
@@ -1626,6 +1643,7 @@ static int toqueRolar_(const PonteiroRolagem *e) {
     if (arAba != AR_ABA_ADDONS) {
       if (e->eixoY) alvoRolagem = 20;
       else if (arAba == AR_ABA_CLASSIF && arNaFaixa(AR_FX_LIGAS, x, y)) alvoRolagem = 23;
+      else if (arAba == AR_ABA_MINHA && arNaFaixa(AR_FX_SEGS, x, y)) alvoRolagem = 25;
       return alvoRolagem != 0;
     }
     if (e->eixoY) alvoRolagem = 1;
@@ -1647,7 +1665,7 @@ static int toqueRolar_(const PonteiroRolagem *e) {
     // O limite de baixo/direita sai no desenho (arRolagem / arPilulas).
     else if (alvoRolagem == 20) { arLivreY = 1; arRolarY -= d; if (arRolarY < 0.0f) arRolarY = 0.0f; }
     else if (alvoRolagem == 21) { arLivreModal = 1; arRolarModal -= d; if (arRolarModal < 0.0f) arRolarModal = 0.0f; }
-    else if (alvoRolagem >= 22 && alvoRolagem <= 24) {
+    else if (alvoRolagem >= 22 && alvoRolagem <= 22 + AR_FX_N - 1) {
       int q = alvoRolagem - 22;
       arLivreX[q] = 1; arRolarX[q] -= d;
       if (arRolarX[q] < 0.0f) arRolarX[q] = 0.0f;

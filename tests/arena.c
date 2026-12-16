@@ -279,12 +279,80 @@ static void testar_prefs(void) {
   }
 }
 
+static void testar_time_hub(void) {
+  char ch[48];
+  static ArJogo v[60];
+  time_t agora = 1797200000;
+  int i, n, nP = 0, nF = 0;
+
+  // So id numerico da ESPN vai na URL; nome de time nunca.
+  assert(ar_id_numerico("13"));
+  assert(!ar_id_numerico(""));
+  assert(!ar_id_numerico(NULL));
+  assert(!ar_id_numerico("Los Angeles Lakers"));
+  assert(!ar_id_numerico("13/../x"));
+
+  // A chave separa ligas: o 13 da NBA nao e o 13 da NFL.
+  ar_chave_time(3, "13", ch, sizeof ch);
+  assert(!strcmp(ch, "3:13"));
+  {
+    char ch2[48];
+    ar_chave_time(4, "13", ch2, sizeof ch2);
+    assert(strcmp(ch, ch2) != 0);
+  }
+
+  // Temporada de 60 jogos: 40 encerrados, 20 por vir (fora de ordem).
+  memset(v, 0, sizeof v);
+  for (i = 0; i < 60; i++) {
+    int k = (i * 37) % 60;   // embaralha
+    snprintf(v[i].id, sizeof v[i].id, "%d", k);
+    v[i].inicio = agora + (time_t)(k - 40) * 86400 + 3600;
+    v[i].estado = k < 40 ? AR_ST_FIM : AR_ST_AGENDADO;
+  }
+  n = ar_janela_time(v, 60, agora, 15, 25);
+  assert(n == 15 + 20);
+  for (i = 0; i < n; i++) {
+    if (v[i].estado == AR_ST_FIM) nP++; else nF++;
+    if (i) assert(v[i - 1].inicio <= v[i].inicio);
+  }
+  assert(nP == 15 && nF == 20);
+  // Ficam os encerrados mais recentes (25..39) e o proximo jogo (40).
+  assert(!strcmp(v[0].id, "25"));
+  assert(!strcmp(v[15].id, "40"));
+
+  // Teto dos proximos; agendado antigo nunca jogado (adiado) sai.
+  memset(v, 0, sizeof v);
+  for (i = 0; i < 30; i++) {
+    snprintf(v[i].id, sizeof v[i].id, "%d", i);
+    v[i].inicio = agora + (time_t)i * 86400;
+    v[i].estado = AR_ST_AGENDADO;
+  }
+  v[0].inicio = agora - 5 * 86400;
+  n = ar_janela_time(v, 30, agora, 15, 25);
+  assert(n == 25);
+  assert(!strcmp(v[0].id, "1"));
+
+  // Ao vivo ou comecando em ate 30 min conta; daqui a 2 h nao.
+  memset(v, 0, 2 * sizeof v[0]);
+  v[0].estado = AR_ST_VIVO;
+  assert(ar_jogo_iminente(&v[0], agora, 1800));
+  v[1].estado = AR_ST_AGENDADO;
+  v[1].inicio = agora + 1200;
+  assert(ar_jogo_iminente(&v[1], agora, 1800));
+  v[1].inicio = agora + 7200;
+  assert(!ar_jogo_iminente(&v[1], agora, 1800));
+  v[1].estado = AR_ST_FIM;
+  v[1].inicio = agora;
+  assert(!ar_jogo_iminente(&v[1], agora, 1800));
+}
+
 int main(void) {
   testar_scoreboard();
   testar_gol_e_placar();
   testar_standings_teams_summary();
   testar_iptv_match();
   testar_prefs();
+  testar_time_hub();
   printf("arena: ok\n");
   return 0;
 }
