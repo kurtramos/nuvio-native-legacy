@@ -1185,7 +1185,7 @@ static void ajcCenaLegacy(void) {
 
 // --- cenas animadas Legacy+ (som, LegacyTube, Enviar para a TV, Arena) -----------------
 static void ajcCenaSom(int op) {
-  float t = (float)(SDL_GetTicks() % 6000u) / 6000.0f;
+  float t = ajc_fase(6.0f);   // C.t: animacoes reduzidas e o instante fixo da captura
   float k = ajc_onda(2.6f);
   ajc_luz(0, 0, 640, 360, 0, 320, 170, 290, 0.96f, 0.25f, 0.45f, 0.14f + 0.05f * k);
   ajc_vidro(46, 34, 548, 292, 24, 1.0f);
@@ -1233,7 +1233,8 @@ static void ajcCenaSom(int op) {
 }
 
 static void ajcCenaLegacyTube(int op) {
-  float t = (float)(SDL_GetTicks() % 5000u) / 5000.0f;
+  // Parada (animacoes reduzidas): o meio da volta, com o salto do SponsorBlock a mostra.
+  float t = C.red ? 0.5f : ajc_fase(5.0f);
   float k = ajc_onda(3.0f);
   ajc_luz(0, 0, 640, 360, 0, 520, 40, 320, 0.95f, 0.20f, 0.24f, 0.14f + 0.04f * k);
   ajc_vidro(40, 28, 560, 304, 22, 1.0f);
@@ -1287,7 +1288,7 @@ static void ajcCenaLegacyTube(int op) {
 }
 
 static void ajcCenaCast(int op) {
-  float t = (float)(SDL_GetTicks() % 3000u) / 3000.0f;
+  float t = ajc_fase(3.0f);
   float lig = op == AJ_CAST_RECEBER ? ajcLig(op) : 1.0f;
   ajc_luz(0, 0, 640, 360, 0, 340, 180, 260, 0.26f, 0.62f, 1.0f, 0.14f * lig);
   // Celular a esquerda
@@ -1313,7 +1314,8 @@ static void ajcCenaCast(int op) {
 }
 
 static void ajcCenaArena(int op) {
-  float t = (float)(SDL_GetTicks() % 4000u) / 4000.0f;
+  // Parada: o alerta no lugar (no fim da volta ele ja saiu).
+  float t = C.red ? 0.5f : ajc_fase(4.0f);
   float k = ajc_onda(2.2f);
   float esconde = op == AJ_ARENA_ESCONDER_PLACAR ? ajcLig(op) : 0.0f;
   ajc_luz(0, 0, 640, 360, 0, 160, 120, 260, 0.95f, 0.25f, 0.25f, 0.12f + 0.04f * k);

@@ -633,3 +633,33 @@ static int lpDesenhar(Uint32 agora) {
   }
   return 1;
 }
+
+// QUADRO ZERO DO ARRANQUE (main.c, antes das fontes, da conta e do app_iniciar):
+// desenha o que a abertura mostra no instante 0, SEM mexer no estado nem nos
+// relogios. A linha do tempo (inicio, lpUlt, o estilo do Legacy+ com o perfil e
+// o modo ja lidos) so comeca no primeiro quadro do laco principal: numa TV de
+// 1 GB o arranque lento nao come a animacao nem estoura os tetos.
+void abertura_desenhar_previo(void) {
+  if (estado != 0) return;
+  if (lpOk) {
+    const int reduz = anim_politica_reduzida || ajustes_animacoes_reduzidas();
+    int e = ajustes_abertura_animacao();
+    if (e == AJ_ABERTURA_ANIM_DESLIGADA) e = AJ_ABERTURA_ANIM_ECO;
+    gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, LP_FUNDO_R, LP_FUNDO_G, LP_FUNDO_B, 1.0f);
+    // Menos movimento: o quadro final entra por esmaecer a partir do 0 (nada).
+    if (!reduz) lpQuadro(0.0f, e, 0.0f, e != AJ_ABERTURA_ANIM_POP, 1.0f, 1.0f);
+    return;
+  }
+  if (marca && arteCheia) {
+    gfx_tex_aspect_atual = 0.0f;
+    gfx_rect((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, marca, GFX_TEXTO, 0, 0, 0, 0.0f, 1, 1, 1, 1.0f);
+    return;
+  }
+  gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, AB_FUNDO_R, AB_FUNDO_G, AB_FUNDO_B, 1.0f);
+  if (marca) {
+    float w = marcaW, h = w / marcaAsp;
+    gfx_tex_aspect_atual = 0.0f;
+    gfx_rect((GfxRect){ NV_TELA_W * 0.5f - w * 0.5f, AB_CENTRO_Y - h * 0.5f, w, h },
+             marca, GFX_TEXTO, 0, 0, 0, 0.0f, 1, 1, 1, 1.0f);
+  }
+}

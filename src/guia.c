@@ -218,6 +218,10 @@ static float gPreviewLargura(void) {
 enum { G_TOPO_BUSCAR = 0, G_TOPO_CATEGORIAS, G_TOPO_CARTOES, G_TOPO_LISTA, G_TOPO_OPCOES, G_TOPO_ADDONS, G_TOPO_FILTROS, G_TOPO_DIAG,
        G_TOPO_LIMPAR, G_TOPO_PREVIEW, G_TOPO_N };
 #define G_TOPO_PRIMARIOS (G_TOPO_OPCOES + 1)
+// A engrenagem dos Ajustes rapidos ao lado do titulo (so no guia cheio): uma
+// parada de foco do cabecalho FORA dos chips (topoCol = G_TOPO_ENGR), acima e a
+// esquerda deles. CIMA nos chips, ou ESQUERDA no primeiro, leva a ela.
+#define G_TOPO_ENGR (-1)
 
 #ifdef NV_TOUCH_UI
 static GfxRect gTopoRects[G_TOPO_N];
@@ -3692,15 +3696,31 @@ static void buscaAtualizar(float dt, Uint32 agora);
 static void buscaFechar(void);
 
 // O instante que o foco aponta, na grade cheia ou na faixa do mini guia.
+// CATCH-UP PEDIDO: vale so para o canal que o pediu (o id, com o mesmo corte do
+// canalParaItem) e por GUIA_CATCHUP_MS. Um pedido que nao virou abertura (o
+// pedirCanal recusou, o guia fechou, outro canal abriu antes) nunca toca no
+// lugar de um canal ao vivo.
+#define GUIA_CATCHUP_MS 30000u
 static char pedidoCatchupUrl[1024];
 static char pedidoCatchupTit[160];
+static char pedidoCatchupId[sizeof pedido.imdb];
+static Uint32 pedidoCatchupEm;
 
-int guia_catchup_consumir(char *url, size_t nu, char *tit, size_t nt) {
-  if (!pedidoCatchupUrl[0]) return 0;
-  if (url && nu) snprintf(url, nu, "%s", pedidoCatchupUrl);
-  if (tit && nt) snprintf(tit, nt, "%s", pedidoCatchupTit);
+static void catchupLimpar(void) {
   pedidoCatchupUrl[0] = 0;
   pedidoCatchupTit[0] = 0;
+  pedidoCatchupId[0] = 0;
+  pedidoCatchupEm = 0;
+}
+
+int guia_catchup_consumir(const char *idCanal, char *url, size_t nu, char *tit, size_t nt) {
+  if (!pedidoCatchupUrl[0]) return 0;
+  if (SDL_GetTicks() - pedidoCatchupEm > GUIA_CATCHUP_MS) { catchupLimpar(); return 0; }
+  // Outro canal: o pedido nao e dele. Fica ate o seu canal abrir ou expirar.
+  if (!idCanal || !idCanal[0] || strcmp(idCanal, pedidoCatchupId)) return 0;
+  if (url && nu) snprintf(url, nu, "%s", pedidoCatchupUrl);
+  if (tit && nt) snprintf(tit, nt, "%s", pedidoCatchupTit);
+  catchupLimpar();
   return 1;
 }
 
@@ -3735,17 +3755,22 @@ static void acaoOk(void) {
     int dias = c->arquivoDias > 0 ? c->arquivoDias : 7;
     if (c->arquivo && xtream_e_id(c->id) && (agoraT - p.ini) <= (time_t)dias * 86400) {
       int durMin = (int)((p.fim - p.ini + 59) / 60);
+      // Um canal ja pedido e ainda nao aberto: o pedirCanal recusaria este.
+      if (pediuCanal) return;
       if (xtream_url_catchup(c->id, p.ini, durMin, pedidoCatchupUrl, sizeof pedidoCatchupUrl)) {
         snprintf(pedidoCatchupTit, sizeof pedidoCatchupTit, "%s", p.titulo);
+        snprintf(pedidoCatchupId, sizeof pedidoCatchupId, "%s", c->id);
+        pedidoCatchupEm = SDL_GetTicks();
         pedirCanal(c);
+        if (!pediuCanal) catchupLimpar();
         return;
       }
+      catchupLimpar();
     }
     glem_aviso_curto(i18n("Este canal não tem gravação deste programa"));
     return;
   }
-  pedidoCatchupUrl[0] = 0;
-  pedidoCatchupTit[0] = 0;
+  catchupLimpar();
   pedirCanal(c);
 }
 
@@ -4401,7 +4426,7 @@ static void sair(void) {
   if (painel) { if (paModo == 1 && fNivel) filtrosVoltar(); else painelFechar(); return; }
   if (catAberto) { catFechar(); return; }
   if (overlay) overlay = 0;
-  else { aberta = 0; querSair = 1; previewParar(); }
+  else { aberta = 0; querSair = 1; previewParar(); catchupLimpar(); }
   catAberto = 0; dirSeg = 0; okDesde = 0; focoTopo = 0;
 }
 
@@ -4601,7 +4626,8 @@ static int fontesEvento(SDL_Keycode k, Uint32 agora) {
 
 // Both the primary row and Options dispatch the existing guide actions.
 static void topoAcionar(int item) {
-  if (item == G_TOPO_BUSCAR) buscaAbrir();
+  if (item == G_TOPO_ENGR) ajustes_pedir_abrir_modulo(1);
+  else if (item == G_TOPO_BUSCAR) buscaAbrir();
   else if (item == G_TOPO_CATEGORIAS) catAbrir(2, 0);
   else if (item == G_TOPO_OPCOES) { opcoesAberto = 1; opcoesFoco = G_TOPO_ADDONS; }
   else if (item == G_TOPO_ADDONS) painelAbrir();
@@ -4779,7 +4805,14 @@ void guia_evento(const SDL_Event *e) {
   // a barra de fontes (ou as linhas), OK age. CIMA nao faz nada.
   if (focoTopo) {
     dirSeg = 0;
-    if (k == SDLK_LEFT)  { if (topoCol > 0) topoCol--; return; }
+    if (topoCol == G_TOPO_ENGR && overlay) topoCol = 0;   // sem engrenagem no overlay
+    if (topoCol == G_TOPO_ENGR) {
+      if (k == SDLK_RIGHT || k == SDLK_DOWN) { topoCol = 0; return; }
+      if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && !e->key.repeat) ajustes_pedir_abrir_modulo(1);
+      return;
+    }
+    if (k == SDLK_UP)    { if (!overlay) topoCol = G_TOPO_ENGR; return; }
+    if (k == SDLK_LEFT)  { if (topoCol > 0) topoCol--; else if (!overlay) topoCol = G_TOPO_ENGR; return; }
     if (k == SDLK_RIGHT) { if (topoCol + 1 < G_TOPO_PRIMARIOS) topoCol++; return; }
     if (k == SDLK_DOWN)  { focoTopo = 0; if (barraVisivel()) fontesEntrar(); return; }
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
@@ -8087,9 +8120,17 @@ void guia_desenhar(Uint32 agora) {
     txt_desenhar_alpha(t, G_AREA_X, G_TOPO_Y + (G_TOPO_H - (float)t.h) * 0.5f, a);
     if (!overlay) {
       GfxRect gr = { sx, G_TOPO_Y + (G_TOPO_H - 44.0f) * 0.5f, 44.0f, 44.0f };
-      gfx_cor(gr, 0.5f, 1.0f, 1.0f, 1.0f, 0.08f * a);
-      gfx_anel(gr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.16f * a);
-      gfx_icone((GfxRect){ gr.x + 11.0f, gr.y + 11.0f, 22.0f, 22.0f }, "aj_settings", 0.95f, 0.96f, 0.98f, 0.88f * a);
+      int engrFoco = focoTopo && topoCol == G_TOPO_ENGR && !guiaCamadaAberta();
+      if (engrFoco) {
+        // Foco do D-pad: a mesma pilula cheia no acento dos chips, icone na tinta do foco.
+        float ti = (float)ajustes_tinta_foco() / 255.0f;
+        plrui_pilula_foco(gr, a);
+        gfx_icone((GfxRect){ gr.x + 11.0f, gr.y + 11.0f, 22.0f, 22.0f }, "aj_settings", ti, ti, ti, a);
+      } else {
+        gfx_cor(gr, 0.5f, 1.0f, 1.0f, 1.0f, 0.08f * a);
+        gfx_anel(gr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.16f * a);
+        gfx_icone((GfxRect){ gr.x + 11.0f, gr.y + 11.0f, 22.0f, 22.0f }, "aj_settings", 0.95f, 0.96f, 0.98f, 0.88f * a);
+      }
       ponteiro_alvo(gr.x, gr.y, gr.w, gr.h, NULL, gPtrAjustes, 0, 0);
       sx += 58.0f;
     }
@@ -8459,6 +8500,7 @@ void guia_abrir_sessao(void) {
   fInventarioCat[0] = 0;
   focoPend[0] = pedidoBase[0] = previewId[0] = heroId[0] = 0;
   aberta = overlay = querSair = pediuCanal = 0;
+  catchupLimpar();
   focoLin = focoCol = focoTopo = topoCol = 0;
   rolY = velY = rolL = velL = entrada = 0.0f;
   free(rolXv); rolXv = NULL; capRolX = 0;

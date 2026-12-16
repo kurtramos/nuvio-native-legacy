@@ -37,6 +37,7 @@
 #include "idioma.h"
 #include "plrui.h"
 #include "plrilha.h"
+#include "video.h"   /* video_qualidade_suportada: a folha do botao tem Qualidade */
 #include "telefoneui.h"
 #include "rolagemtoque.h"
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
@@ -102,6 +103,9 @@ const char *aovivo_rotulo(int b) {
 static const char *rotuloDe(const AoVivoOsd *o, int b) {
   if (b == AV_B_PAUSA) return o->pausado ? "Continuar" : "Pausar";
   if (b == AV_B_FAV && o->favorito) return "Nos favoritos";
+  // A folha deste botao (faixas.c) traz Volume, Qualidade (teto de resolucao do
+  // ao vivo) e as faixas de audio: com a Qualidade nela, o nome e "Video".
+  if (b == AV_B_AUDIO && video_qualidade_suportada()) return "Vídeo";
   // O modo em vigor no proprio botao (Original, Zoom cinema...): o OK cicla,
   // e a pessoa ve para onde foi sem toast.
   if (b == AV_B_ASPECTO && o->aspecto && o->aspecto[0]) return o->aspecto;

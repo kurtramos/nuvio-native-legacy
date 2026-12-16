@@ -1678,7 +1678,7 @@ static int resolverCanalXtream(void) {
   int alvo = nv_res_opcao_altura(ajustes_livetv_resolucao());
   char cuUrl[NV_MEDIA_URL_MAX], cuTit[160];
   memset(s, 0, sizeof s);
-  if (guia_catchup_consumir(cuUrl, sizeof cuUrl, cuTit, sizeof cuTit)) {
+  if (guia_catchup_consumir(player_id_canal(), cuUrl, sizeof cuUrl, cuTit, sizeof cuTit)) {
     snprintf(s[0].url, sizeof s[0].url, "%s", cuUrl);
     if (cuTit[0]) snprintf(s[0].rotulo, sizeof s[0].rotulo, "Catch-up \xc2\xb7 %s", cuTit);
     else snprintf(s[0].rotulo, sizeof s[0].rotulo, "Catch-up");

@@ -107,6 +107,9 @@ typedef struct {
   int  teste;              // is_trial
   int  formatosDeclarados; // allowed_output_formats veio
   int  temM3u8, temTs;
+  // server_info: fuso do painel (time_now local contra timestamp_now UTC), em
+  // segundos a leste de UTC. fusoConhecido 0 = nao veio (vale o do aparelho).
+  int  fusoConhecido, fusoSeg;
 } XtreamConta;
 // Vai a rede (BLOQUEIA: fio do guia) e guarda a copia. 1 se veio user_info.
 int xtream_conta_ler(XtreamConta *c);

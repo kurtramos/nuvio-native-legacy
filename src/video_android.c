@@ -122,7 +122,11 @@ static jmethodID mTitulo, mDescartar, mMorno, mQuadro;
 // #202 (opcional, como os de cima): velocidade(centesimos). Casca sem ele =
 // sem a linha da velocidade.
 static jmethodID mVelocidade, mQualidadeMax;
-static int qualMaxPedida;
+// Live resolution cap (faixas): Kotlin builds a new ExoPlayer per open, so a cap
+// sent to the old player is gone. qualEnviada = what THIS player has (0 at each
+// abrirSessao); video_bombear re-sends qualMaxPedida once the player is ready,
+// like the speed. The cap is a Live TV choice: any other open resets it to 0.
+static int qualMaxPedida, qualEnviada;
 // Legacy+ step 3 (opcional): som(int[]) -- equalizador, reforco, normalizacao
 // e pular silencio da reproducao que abre (som.h).
 static jmethodID mSom;
@@ -1382,6 +1386,8 @@ static int abrirSessao(int inicioMs, int fracao) {
   JNIEnv *env;
   ativo = 1; superficieEstavel = 0; prontoLoad = primeiroQuadro = falhou = terminou = tocando = 0;
   velEnviada = 100;
+  qualEnviada = 0;
+  if (!player_id_canal()[0]) qualMaxPedida = 0;
   largura = altura = durMs = posMs = posNativoMs = 0; bufferando = 1; bufferDesde = SDL_GetTicks();
   tocandoDesde = 0; semDecoderAudio = 0; erroTxt[0] = 0; reconErroVideo = 0;
   pausaPedida = pausaVista = 0;
@@ -2746,6 +2752,10 @@ void video_bombear(void) {
     // e o medidor do player (VelMedidor), pela posicao contra o relogio.
     vel_log(velEnviada, "enviado ao ExoPlayer");
   }
+  if (mQualidadeMax && ativo && prontoLoad && qualEnviada != qualMaxPedida) {
+    qualEnviada = qualMaxPedida;
+    kInt(mQualidadeMax, qualEnviada);
+  }
   if (prontoLoad && pos > 0.5) reconIniciou = 1;
   if (prontoLoad && reconBuscarMs < 0) nv_recon_progresso(&recon, pos);
   // O seek do recarregar sai com o player ja tocando.
@@ -3225,7 +3235,7 @@ int  video_velocidade_bloqueada(void) { return 0; }
 int  video_qualidade_suportada(void) { return mQualidadeMax != NULL; }
 void video_qualidade_max(int h) {
   qualMaxPedida = h > 0 ? h : 0;
-  if (mQualidadeMax && ativo) kInt(mQualidadeMax, qualMaxPedida);
+  if (mQualidadeMax && ativo && prontoLoad) { qualEnviada = qualMaxPedida; kInt(mQualidadeMax, qualEnviada); }
 }
 int  video_qualidade_max_atual(void) { return qualMaxPedida; }
 void video_forcar_sdr(void) {}

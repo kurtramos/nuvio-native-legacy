@@ -73,7 +73,9 @@ int  guia_zap_ver(const char *idAtual, int dir, CatItem *saida);
 // Referer do canal. guia_m3u_canal 1 = achou; nada disso vai para o log.
 int  guia_e_m3u(const char *id);
 int  guia_m3u_canal(const char *id, char *url, size_t nu, char *ua, size_t nua, char *ref, size_t nr);
-int  guia_catchup_consumir(char *url, size_t nu, char *tit, size_t nt);
+// Catch-up pedido no guia para o canal `idCanal` (o que abre agora); 0 se o
+// pedido e de outro canal, expirou ou nao ha.
+int  guia_catchup_consumir(const char *idCanal, char *url, size_t nu, char *tit, size_t nt);
 int  guia_numero_canal(int numero, CatItem *saida, char *fonte, size_t nf, int aplicar);
 
 // Para o OSD do canal ao vivo (aovivo.h): posicao na ordem do guia, categoria,
