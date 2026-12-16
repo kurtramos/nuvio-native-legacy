@@ -1724,7 +1724,8 @@ int main(int argc, char **argv) {
     glClearColor(NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     abertura_progresso(0, 4);
-    abertura_desenhar(SDL_GetTicks(), 0.0f, 1);
+    // So o quadro 0: o relogio da animacao comeca no primeiro quadro do laco.
+    abertura_desenhar_previo();
     SDL_GL_SwapWindow(win);
   }
 #ifdef __EMSCRIPTEN__
@@ -1803,7 +1804,7 @@ int main(int argc, char **argv) {
     glClearColor(NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     abertura_progresso(1, 4);
-    abertura_desenhar(SDL_GetTicks(), 0.016f, 1);
+    abertura_desenhar_previo();
     SDL_GL_SwapWindow(win);
   }
   if (!app_iniciar(dirArte)) return 1;

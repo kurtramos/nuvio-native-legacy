@@ -3403,7 +3403,9 @@ static void corpoLista(GfxRect c, float a) {
   int col = modo ? 1 : 0, n = nLinhas(col), r, fim, i;
   float x0 = c.x + IL_PAD_X, w = c.w - IL_PAD_X * 2.0f, y = c.y + IL_PAD_Y;
   // Titulo (o filme ja esta no cabecalho); a direita, a contagem (audio) ou o segmentado (legendas).
-  { TxtLinha t = txt_linha(TXT_ILHA_PERGUNTA, modo ? "Legendas" : "\xc3\x81udio", 243, 242, 239, 255);
+  // Canal ao vivo com o teto de resolucao: a folha e de video e audio, "Video"
+  // (o mesmo nome do botao do OSD); sem a Qualidade, segue "Audio".
+  { TxtLinha t = txt_linha(TXT_ILHA_PERGUNTA, modo ? "Legendas" : qualLiveAtivo() ? "V\xc3\xad" "deo" : "\xc3\x81udio", 243, 242, 239, 255);
     float ty = y;
     txt_desenhar_alpha(t, x0 + 10.0f, ty, a);
     if (!modo) {

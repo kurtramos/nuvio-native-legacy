@@ -652,6 +652,40 @@ static int intDe(const char *ini, const char *fim, const char *chave, int padrao
   return atoi(b);
 }
 
+// Dias desde 1970-01-01 de uma data do calendario civil (sem fuso, sem libc).
+static long long diasCivil(int y, int m, int d) {
+  long long era, doe;
+  int yoe, doy;
+  y -= m <= 2;
+  era = (y >= 0 ? y : y - 399) / 400;
+  yoe = (int)(y - era * 400);
+  doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  doe = (long long)yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + doe - 719468;
+}
+
+// FUSO DO PAINEL: o /timeshift/ quer o inicio na hora LOCAL do servidor. O
+// server_info traz time_now ("2026-12-16 13:45:12", local) e timestamp_now
+// (epoch UTC) do mesmo instante: a diferenca, arredondada a 15 min, e o fuso.
+static void fusoServidor(const char *json, XtreamConta *c) {
+  const char *s = strstr(json, "\"server_info\""), *fim;
+  char b[40], agora[40];
+  int y, mo, d, h, mi, se;
+  long long ts, local, off;
+  if (!s || !(s = strchr(s, '{')) || !(fim = js_fim(s))) return;
+  if (!campoTextoOuNumero(s, fim, "timestamp_now", b, sizeof b) || b[0] < '0' || b[0] > '9') return;
+  ts = atoll(b);
+  if (!js_texto(s, fim, "time_now", agora, sizeof agora) ||
+      sscanf(agora, "%d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &se) != 6) return;
+  if (ts <= 0 || mo < 1 || mo > 12 || d < 1 || d > 31) return;
+  local = diasCivil(y, mo, d) * 86400LL + h * 3600LL + mi * 60LL + se;
+  off = local - ts;
+  off = off >= 0 ? (off + 450) / 900 * 900 : -((-off + 450) / 900 * 900);
+  if (off < -14 * 3600LL || off > 14 * 3600LL) return;
+  c->fusoConhecido = 1;
+  c->fusoSeg = (int)off;
+}
+
 int xtream_conta_parse(const char *json, XtreamConta *c) {
   const char *u, *fim;
   char b[32];
@@ -684,6 +718,7 @@ int xtream_conta_parse(const char *json, XtreamConta *c) {
         c->temTs = strstr(lista, "\"ts\"") != NULL;
       }
     } }
+  fusoServidor(json, c);
   return 1;
 }
 
@@ -710,6 +745,8 @@ static int contaLerSessao(XtreamConta *out, NvPerfilSessao sessao) {
            c.formatosDeclarados && c.temTs ? "ts" : "");
   else
     printf("[xtream] conta: HTTP %d, %s sem user_info\n", st, nomeClasse(classe));
+  if (c.valido && c.fusoConhecido)
+    printf("[xtream] fuso do servidor: UTC%+d min\n", c.fusoSeg / 60);
   fflush(stdout);
   free(corpo);
   pthread_mutex_lock(&trava);
@@ -807,12 +844,16 @@ static int urlCatchup(const char *id, time_t ini, int durMin, char *url, unsigne
   if (!xtream_e_id(id) || !url || n < 2 || ini <= 0) return 0;
   if (durMin < 5) durMin = 5;
   if (durMin > 360) durMin = 360;
-  localtime_r(&ini, &lt);
-  snprintf(dt, sizeof dt, "%04d-%02d-%02d:%02d-%02d",
-           lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min);
   pthread_mutex_lock(&trava);
   carregarTravado();
   if (!servidor[0] || !usuario[0] || !senha[0]) { pthread_mutex_unlock(&trava); return 0; }
+  // Hora LOCAL DO SERVIDOR (server_info, ver fusoServidor); sem ela, a do aparelho.
+  if (conta.valido && conta.fusoConhecido) {
+    time_t t = ini + (time_t)conta.fusoSeg;
+    gmtime_r(&t, &lt);
+  } else localtime_r(&ini, &lt);
+  snprintf(dt, sizeof dt, "%04d-%02d-%02d:%02d-%02d",
+           lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min);
   urlenc(usuario, u, sizeof u);
   urlenc(senha, s, sizeof s);
   snprintf(url, n, "%s/timeshift/%s/%s/%d/%s/%s.ts", servidor, u, s, durMin, dt, id + 7);
