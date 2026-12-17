@@ -1,0 +1,143 @@
+#include "lmstudio_core.h"
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static void testar_cue(void) {
+  const char *cue =
+    "PERFORMER \"Mara Lin\"\n"
+    "TITLE \"Live at the Pier\"\n"
+    "FILE \"live.flac\" WAVE\n"
+    "  TRACK 01 AUDIO\n"
+    "    TITLE \"Blue Hour Drive\"\n"
+    "    INDEX 01 00:00:00\n"
+    "  TRACK 02 AUDIO\n"
+    "    TITLE \"Harbor Lights\"\n"
+    "    PERFORMER \"Mara Lin feat. Ray\"\n"
+    "    INDEX 01 03:18:37\n"
+    "  TRACK 03 AUDIO\n"
+    "    TITLE \"Pier Echoes\"\n"
+    "    INDEX 01 07:00:00\n";
+  char alb[140], art[120];
+  LmsCueFaixa f[8];
+  int n = lms_cue_parse(cue, alb, sizeof alb, art, sizeof art, f, 8);
+  assert(n == 3);
+  assert(!strcmp(alb, "Live at the Pier"));
+  assert(!strcmp(art, "Mara Lin"));
+  assert(!strcmp(f[0].titulo, "Blue Hour Drive"));
+  assert(!strcmp(f[0].artista, "Mara Lin"));
+  assert(!strcmp(f[0].arquivo, "live.flac"));
+  assert(fabs(f[0].inicioSeg - 0.0) < 0.01);
+  assert(fabs(f[1].inicioSeg - (198.0 + 37.0 / 75.0)) < 0.02);
+  assert(fabs(f[0].duracaoSeg - f[1].inicioSeg) < 0.02);
+  assert(!strcmp(f[1].artista, "Mara Lin feat. Ray"));
+  assert(fabs(f[2].inicioSeg - 420.0) < 0.01);
+}
+
+static void testar_playlists(void) {
+  const char *m3u = "#EXTM3U\n#EXTINF:270,Aurora Avenue\n/music/aurora.flac\n/music/second.wav\n";
+  LmsPlItem it[8];
+  int n = lms_playlist_parse(m3u, it, 8);
+  assert(n == 2);
+  assert(!strcmp(it[0].caminho, "/music/aurora.flac"));
+  assert(!strcmp(it[0].titulo, "Aurora Avenue"));
+  assert(it[0].duracao == 270);
+  assert(!strcmp(it[1].caminho, "/music/second.wav"));
+
+  const char *pls = "[playlist]\nFile1=/usb/a.flac\nTitle1=Track One\nLength1=195\nNumberOfEntries=1\n";
+  n = lms_playlist_parse(pls, it, 8);
+  assert(n == 1);
+  assert(!strcmp(it[0].caminho, "/usb/a.flac"));
+  assert(!strcmp(it[0].titulo, "Track One"));
+  assert(it[0].duracao == 195);
+}
+
+static void testar_subsonic(void) {
+  char md5[33], url[512];
+  // RFC 1321 test vector: MD5("sesamec19b2d") = 26719a1196d2a940705a59634eb18eab
+  lms_md5_hex("sesamec19b2d", md5);
+  assert(!strcmp(md5, "26719a1196d2a940705a59634eb18eab"));
+
+  assert(lms_subsonic_url("http://192.168.1.20:4533/", "kurt", "sesame", "c19b2d", "ping", NULL, url, sizeof url));
+  assert(strstr(url, "http://192.168.1.20:4533/rest/ping.view?u=kurt&t=26719a1196d2a940705a59634eb18eab&s=c19b2d") != NULL);
+  assert(!lms_subsonic_url("ftp://bad", "u", "p", "s", "ping", NULL, url, sizeof url));
+
+  const char *pingOk = "{\"subsonic-response\":{\"status\":\"ok\",\"version\":\"1.16.1\"}}";
+  assert(lms_subsonic_ping_ok(pingOk) == 1);
+  assert(lms_subsonic_ping_ok("{\"subsonic-response\":{\"status\":\"failed\"}}") == 0);
+
+  const char *albJson = "{\"subsonic-response\":{\"status\":\"ok\",\"albumList2\":{\"album\":[{\"id\":\"al1\",\"name\":\"Northern Lights\",\"artist\":\"The Velvet Hours\",\"coverArt\":\"al-1\",\"songCount\":9,\"year\":2025}]}}}";
+  LmsSubAlbum a[4];
+  int na = lms_subsonic_parse_albuns(albJson, a, 4);
+  assert(na == 1);
+  assert(!strcmp(a[0].id, "al1"));
+  assert(!strcmp(a[0].nome, "Northern Lights"));
+  assert(!strcmp(a[0].artista, "The Velvet Hours"));
+  assert(a[0].faixas == 9 && a[0].ano == 2025);
+
+  const char *songJson = "{\"subsonic-response\":{\"status\":\"ok\",\"album\":{\"song\":[{\"id\":\"s1\",\"title\":\"Aurora Avenue\",\"artist\":\"The Velvet Hours\",\"album\":\"Northern Lights\",\"suffix\":\"flac\",\"duration\":270,\"bitDepth\":24,\"samplingRate\":96000,\"channelCount\":2}]}}}";
+  LmsSubFaixa s[4];
+  int ns = lms_subsonic_parse_faixas(songJson, s, 4);
+  assert(ns == 1);
+  assert(!strcmp(s[0].titulo, "Aurora Avenue"));
+  assert(!strcmp(s[0].sufixo, "flac"));
+  assert(s[0].bits == 24 && s[0].hz == 96000);
+}
+
+static void testar_cores_e_badges(void) {
+  LmsPaleta p;
+  lms_cores_capa(NULL, &p);
+  assert(p.acento[1] > 0.8f); // verde-menta padrao
+
+  unsigned char px[16 * 16 * 4];
+  for (int i = 0; i < 256; i++) {
+    px[i * 4 + 0] = 220; px[i * 4 + 1] = 60; px[i * 4 + 2] = 40; px[i * 4 + 3] = 255;
+  }
+  lms_cores_capa(px, &p);
+  assert(p.acento[0] > p.acento[2]);
+
+  char b[64];
+  lms_badge_qualidade("flac", 24, 96000, 0, 2, 0, b, sizeof b);
+  assert(!strcmp(b, "FLAC 24/96"));
+  lms_badge_qualidade("flac", 24, 96000, 0, 2, 1, b, sizeof b);
+  assert(strstr(b, "FLAC") && strstr(b, "24-bit") && strstr(b, "96 kHz") && strstr(b, "Stereo"));
+  lms_badge_qualidade("opus", 0, 0, 256, 2, 0, b, sizeof b);
+  assert(!strcmp(b, "OPUS 256"));
+}
+
+static void testar_romanizar_e_offsets(void) {
+  char out[128];
+  // Hangul: "안녕" -> "annyeong"
+  lms_romanizar("\xec\x95\x88\xeb\x85\x95", out, sizeof out);
+  assert(!strcmp(out, "annyeong"));
+  // Hiragana: "さよなら" -> "sayonara"
+  lms_romanizar("\xe3\x81\x95\xe3\x82\x88\xe3\x81\xaa\xe3\x82\x89", out, sizeof out);
+  assert(!strcmp(out, "sayonara"));
+  // ASCII stays untouched
+  lms_romanizar("Hey now, we'll be ok", out, sizeof out);
+  assert(!strcmp(out, "Hey now, we'll be ok"));
+
+  LmsOffsets o;
+  char buf[512];
+  lms_offsets_ler("", &o);
+  lms_offsets_definir(&o, "s1", 400);
+  lms_offsets_definir(&o, "s2", -600);
+  assert(lms_offsets_obter(&o, "s1") == 400);
+  assert(lms_offsets_obter(&o, "s2") == -600);
+  lms_offsets_gravar(&o, buf, sizeof buf);
+  LmsOffsets o2;
+  lms_offsets_ler(buf, &o2);
+  assert(lms_offsets_obter(&o2, "s1") == 400);
+  assert(lms_offsets_obter(&o2, "s2") == -600);
+}
+
+int main(void) {
+  testar_cue();
+  testar_playlists();
+  testar_subsonic();
+  testar_cores_e_badges();
+  testar_romanizar_e_offsets();
+  printf("lmstudio tests ok\n");
+  return 0;
+}

@@ -895,6 +895,11 @@ typedef enum {
   // ao lembrar, times seguidos, ligas favoritas e lembretes de jogos. Por
   // perfil, viajam no LegaSync. Append-only.
   AJ_ARENA_ESCONDER_PLACAR, AJ_ARENA_LEMBRETE_SINTONIA, AJ_ARENA_TIMES, AJ_ARENA_LIGAS, AJ_ARENA_LEMBRETES, AJ_ARENA_ALERTAS,
+  // LEGACYMUSIC STUDIO (step 6): design V1 Classico / V2 Studio, pele do
+  // Tocando agora (Padrao / Vinil / Poster), 16 acabamentos de vinil, cores
+  // da capa, estilo do autoplay (Familiar / Descoberta), romanizar letras e
+  // licencas de codigo aberto (Sobre e ajuda). Append-only.
+  AJ_LM_DESIGN, AJ_LM_SKIN, AJ_LM_VINIL, AJ_LM_CORES_CAPA, AJ_LM_AUTOPLAY_ESTILO, AJ_LM_ROMANIZAR, AJ_LM_LICENCAS,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -1638,6 +1643,15 @@ static const char *JF_ALFA_SENHA =
 
 static const char *V_MANTER_PRAZO[] = { "2 min", "5 min", "10 min", "30 min", "Sem limite" };
 static const char *V_AMIGOS_ESTILO[] = { "Feed de cartões", "Ao vivo em destaque", "Histórias com cartaz", "Faixa de presença", "Cartaz primeiro", "Rostos clássicos" };
+static const char *V_LM_DESIGN[] = { "V1 · Clássico", "V2 · Studio" };
+static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster" };
+static const char *V_LM_VINIL[] = {
+  "Preto clássico", "Verde aurora", "Roxo meia-noite", "Âmbar pôr do sol",
+  "Azul oceano", "Ouro prensado", "Marfim creme", "Vermelho rubi",
+  "Prismático", "Disco ilustrado", "Carbono riscado", "Prata escovado",
+  "Menta sálvia", "Musgo floresta", "Expresso", "Índigo"
+};
+static const char *V_LM_AUTOPLAY_ESTILO[] = { "Familiar", "Descoberta" };
 static const char *V_CONEXOES[] = { "Automático", "Ligado", "Desligado" };
 static const char *V_GUIA_FONTE[] = { "Todas as fontes", "Xtream", "M3U", "Stalker", "Addons" };
 static const Opcao OPCOES[AJ_N] = {
@@ -2235,6 +2249,13 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Ligas favoritas"),
   ACAO("Lembretes de jogos"),
   ESC("Alertas de placar ao vivo", ((const char *[]){ "Desligado", "Times seguidos", "Todos ao vivo" }), 3),
+  ESC("Design", V_LM_DESIGN, 2),                             // local: lmDesignLocal
+  ESC("Visual do Tocando agora", V_LM_SKIN, 3),              // local: lmSkinLocal
+  ESC("Acabamento do vinil", V_LM_VINIL, 16),                // local: lmVinilLocal
+  ESC("Cores da capa", V_LIGA, 2),                           // local: lmCoresCapaLocal
+  ESC("Estilo do AutoPlay", V_LM_AUTOPLAY_ESTILO, 2),        // local: lmAutoplayEstiloLocal
+  ESC("Romanizar letras", V_LIGA, 2),                        // local: lmRomanizarLocal
+  ACAO("Licenças de código aberto"),                         // -lmLicencas
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2664,6 +2685,13 @@ static const char *CHAVE[] = {
   "-arenaLigas",
   "-arenaLembretes",
   "arenaAlertasLocal",
+  "lmDesignLocal",
+  "lmSkinLocal",
+  "lmVinilLocal",
+  "lmCoresCapaLocal",
+  "lmAutoplayEstiloLocal",
+  "lmRomanizarLocal",
+  "-lmLicencas",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4163,6 +4191,29 @@ void ajustes_arena_esconder_placar_alternar(void) {
 }
 int  ajustes_arena_lembrete_sintonia(void) { return valor[AJ_ARENA_LEMBRETE_SINTONIA] == 0; }
 int  ajustes_arena_alertas(void) { return valor[AJ_ARENA_ALERTAS]; }
+int  ajustes_lm_design(void) { return ajFaixa(AJ_LM_DESIGN, 2); }
+int  ajustes_lm_skin(void) { return ajFaixa(AJ_LM_SKIN, 3); }
+void ajustes_lm_definir_skin(int v) {
+  if (v < 0 || v >= 3 || valor[AJ_LM_SKIN] == v) return;
+  valor[AJ_LM_SKIN] = v; gravar();
+}
+int  ajustes_lm_vinil(void) { return ajFaixa(AJ_LM_VINIL, 16); }
+void ajustes_lm_definir_vinil(int v) {
+  if (v < 0 || v >= 16 || valor[AJ_LM_VINIL] == v) return;
+  valor[AJ_LM_VINIL] = v; gravar();
+}
+int  ajustes_lm_cores_capa(void) { return valor[AJ_LM_CORES_CAPA] == 0; }
+int  ajustes_lm_autoplay_estilo(void) { return ajFaixa(AJ_LM_AUTOPLAY_ESTILO, 2); }
+void ajustes_lm_definir_autoplay_estilo(int v) {
+  if (v < 0 || v >= 2 || valor[AJ_LM_AUTOPLAY_ESTILO] == v) return;
+  valor[AJ_LM_AUTOPLAY_ESTILO] = v; gravar();
+}
+int  ajustes_lm_romanizar(void) { return valor[AJ_LM_ROMANIZAR] == 0; }
+void ajustes_lm_definir_romanizar(int v) {
+  int nv = v ? 0 : 1;
+  if (valor[AJ_LM_ROMANIZAR] == nv) return;
+  valor[AJ_LM_ROMANIZAR] = nv; gravar();
+}
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
 int ajustes_abertura_detalhada(void) { return valor[AJ_TELA_ABERTURA] == 1; }
@@ -7177,6 +7228,8 @@ static int somenteDesteAparelho(int op) {
     case AJ_NT_IMDB: case AJ_NT_TOMATES: case AJ_NT_AUDIENCIA: case AJ_NT_META:
     case AJ_NT_METAUSER: case AJ_NT_TRAKT: case AJ_NT_TMDB: case AJ_NT_LETTER:
     case AJ_NT_MAL: case AJ_NT_EBERT: case AJ_NT_SCORE:
+    case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL:
+    case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
       return 1;
     default:
       return 0;
@@ -7840,6 +7893,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return 1;
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 1;
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return 1;
+  if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return 1;
 #else
   if (op == AJ_TRANSMISSAO_BREVE) return 1;   // step 4: no Android as linhas AJ_CAST_* tomam o lugar
 #endif
@@ -9071,6 +9125,13 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_ARENA_LIGAS: return "As ligas exibidas nos placares ao vivo, agenda e classificação da Legacy Arena.";
     case AJ_ARENA_LEMBRETES: return "Os jogos agendados com lembrete ativo na Legacy Arena. OK num deles tira da lista.";
     case AJ_ARENA_ALERTAS: return "Mostra avisos discretos de gols, placares e início de jogos enquanto você navega ou assiste. Respeita o modo Esconder placar.";
+    case AJ_LM_DESIGN: return "Escolha entre o visual V1 Clássico (igual ao de sempre) e o V2 Studio (3 visuais do Tocando agora, cores da capa, biblioteca Hi-Res e Meu servidor).";
+    case AJ_LM_SKIN: return "Visual da tela Tocando agora no LegacyMusic Studio: Padrão, Vinil giratório com braço ou Pôster com letra palavra por palavra.";
+    case AJ_LM_VINIL: return "Escolha entre 16 acabamentos de disco para o visual Vinil do LegacyMusic Studio.";
+    case AJ_LM_CORES_CAPA: return "Extrai as cores dominantes da capa do álbum para tingir o destaque, o brilho e o fundo no LegacyMusic Studio.";
+    case AJ_LM_AUTOPLAY_ESTILO: return "Familiar prioriza músicas que você já curte e sua biblioteca; Descoberta traz artistas novos parecidos com o seu gosto.";
+    case AJ_LM_ROMANIZAR: return "Converte letras em coreano, japonês e cirílico para leitura em alfabeto latino.";
+    case AJ_LM_LICENCAS: return "Design adapted from ReChord (dabestakoh), BitChord and Mochy Music · GPL-3.0";
     case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
@@ -11334,6 +11395,11 @@ static void eventoTela(const SDL_Event *e) {
     }
     if (focoOp == AJ_ENVIAR_LOG) { registro_envio_abrir(); return; }
     if (focoOp == AJ_AVISO_LEGAL) { registro_legal_abrir(); return; }
+    if (focoOp == AJ_LM_LICENCAS) {
+      snprintf(uxAviso, sizeof uxAviso, "%s", "Design adapted from ReChord (dabestakoh), BitChord and Mochy Music \xc2\xb7 GPL-3.0");
+      uxAvisoAte = SDL_GetTicks() + 6000u;
+      return;
+    }
     if (focoOp == AJ_VER_REGISTRO) { registro_abrir(); return; }
 #ifdef NV_ANDROID
     if (focoOp == AJ_BAIXAR_REGISTRO) {

@@ -458,3 +458,10 @@
   0, // -arenaLigas: action row (favourite leagues sheet)
   0, // -arenaLembretes: action row (game reminders sheet)
   1, // arenaAlertasLocal: 0 = Off, 1 = Followed teams, 2 = All live
+  0, // lmDesignLocal: 0 = V1 Classic (default), 1 = V2 Studio
+  1, // lmSkinLocal: 0 = Default, 1 = Vinyl, 2 = Poster
+  1, // lmVinilLocal: 1 = Aurora green (0..15)
+  0, // lmCoresCapaLocal: 0 = On (V_LIGA 0)
+  1, // lmAutoplayEstiloLocal: 0 = Familiar, 1 = Discovery
+  1, // lmRomanizarLocal: 1 = Off (V_LIGA 1)
+  0, // -lmLicencas: open-source licences action row

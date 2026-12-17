@@ -171,6 +171,7 @@ object LegacyTube {
             "topico" -> topico(arg)
             "sugestoes", "sugestoesMusica" -> sugestoes(arg)
             "comentarios" -> comentarios(arg)
+            "bibliotecaLocal" -> LmBiblioteca.escanear(ctx)
             else -> erro("acao desconhecida")
         }
 

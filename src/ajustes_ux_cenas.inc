@@ -1342,6 +1342,47 @@ static void ajcCenaArena(int op) {
   if (op == AJ_ARENA_ESCONDER_PLACAR) ajcChaveCanto(esconde);
 }
 
+static void ajcCenaStudioDesign(int op) {
+  static const float SW[16][3] = {
+    {0.09f,0.10f,0.12f}, {0.14f,0.44f,0.34f}, {0.42f,0.16f,0.48f}, {0.72f,0.36f,0.16f},
+    {0.16f,0.34f,0.62f}, {0.76f,0.60f,0.16f}, {0.82f,0.80f,0.74f}, {0.64f,0.14f,0.18f},
+    {0.42f,0.76f,0.88f}, {0.26f,0.28f,0.32f}, {0.20f,0.22f,0.25f}, {0.62f,0.65f,0.68f},
+    {0.30f,0.52f,0.45f}, {0.22f,0.44f,0.20f}, {0.30f,0.18f,0.12f}, {0.32f,0.34f,0.70f},
+  };
+  int isStudio = valor[AJ_LM_DESIGN] == 1;
+  int vinil = valor[AJ_LM_VINIL] >= 0 && valor[AJ_LM_VINIL] < 16 ? valor[AJ_LM_VINIL] : 1;
+  float k = ajustes_animacoes_reduzidas() ? 0.5f : ajc_onda(3.0f);
+  ajc_luz(0, 0, 640, 360, 0, 440, 120, 300, 0.48f, 0.90f, 0.72f, 0.12f + 0.04f * k);
+  // Cartao V1 Classico
+  ajc_vidro(24, 28, 282, 178, 18, 1.0f);
+  if (!isStudio) ajc_foco(24, 28, 282, 178, 18, 1.0f);
+  ajc_ret(46, 52, 68, 68, 12, 0.92f, 0.34f, 0.58f, 0.92f);
+  ajc_barra(130, 64, 132, 0.85f);
+  ajc_barra(130, 86, 86, 0.45f);
+  ajc_ret(46, 136, 238, 6, 3, 1, 1, 1, 0.16f);
+  ajc_ret(46, 136, 118, 6, 3, 0.98f, 0.32f, 0.48f, 0.95f);
+  ajcTexto("V1 · Clássico", 15, 1, 46, 162, 0.92f);
+  // Cartao V2 Studio
+  ajc_vidro(334, 28, 282, 178, 18, 1.0f);
+  if (isStudio) ajc_foco(334, 28, 282, 178, 18, 1.0f);
+  ajc_ret(362, 48, 84, 84, 42, SW[vinil][0], SW[vinil][1], SW[vinil][2], 0.95f);
+  ajc_ret(389, 75, 30, 30, 15, 0.24f, 0.62f, 0.58f, 0.95f);
+  ajc_barra(462, 62, 124, 0.90f);
+  ajc_barra(462, 84, 82, 0.50f);
+  ajc_ret(462, 112, 22, 22, 11, 0.48f, 0.90f, 0.72f, 0.35f);
+  ajc_ret(492, 112, 22, 22, 11, 0.58f, 0.95f, 0.78f, 0.98f);
+  ajc_ret(522, 112, 22, 22, 11, 0.48f, 0.90f, 0.72f, 0.35f);
+  ajcTexto("V2 · Studio", 15, 1, 356, 162, 0.96f);
+  // 16 amostras de acabamento de vinil (como no mockup TV-Settings-Design.png)
+  for (int i = 0; i < 16; i++) {
+    int col = i % 12, lin = i / 12;
+    float sx = 32.0f + col * 48.0f, sy = 236.0f + lin * 46.0f;
+    ajc_ret(sx, sy, 34, 34, 17, SW[i][0], SW[i][1], SW[i][2], 1.0f);
+    if (i == vinil) ajc_foco(sx - 3, sy - 3, 40, 40, 20, 1.0f);
+  }
+  if (op == AJ_LM_CORES_CAPA || op == AJ_LM_ROMANIZAR) ajcChaveCanto(ajcLig(op));
+}
+
 // --- despacho ------------------------------------------------------------------------
 static void ajcCenaOpcao(int sec, int op) {
   if (ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
@@ -1365,6 +1406,9 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_LM_QUALIDADE: case AJ_LM_ENTRE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
     case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: case AJ_LT_REFORCO: case AJ_EQ:
       ajcCenaSom(op); return;
+    case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA:
+    case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
+      ajcCenaStudioDesign(op); return;
     case AJ_LT_SB_CATS: case AJ_LT_SB_PERGUNTAR: case AJ_LT_DEARROW_TIT: case AJ_LT_DEARROW_CAPA:
     case AJ_LT_SEM_SHORTS: case AJ_LT_SEM_VISTOS: case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: case AJ_LT_ABAS:
     case AJ_LT_QUALIDADE: case AJ_LT_FORMATO: case AJ_LT_FRACO: case AJ_LT_AUTOPLAY: case AJ_LT_VELOCIDADE:

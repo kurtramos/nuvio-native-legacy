@@ -1031,4 +1031,16 @@ int ajustes_buffer_conversion_stream(void);
 
 int ajustes_android_estereo(void); /* Android stereo PCM downmix */
 int ajustes_android_saida_audio(void); /* Android audio output: 0 Auto, 1 Original, 2 LPCM 24, 3 LPCM 16, 4 DD 5.1, 5 DD+ 5.1, 6 DD 2.0, 7 Stereo */
+
+// LegacyMusic Studio (step 6): 0 = V1 Classico, 1 = V2 Studio.
+int  ajustes_lm_design(void);
+int  ajustes_lm_skin(void);               // 0 Padrao, 1 Vinil, 2 Poster
+void ajustes_lm_definir_skin(int v);
+int  ajustes_lm_vinil(void);              // 0..15 acabamentos de vinil
+void ajustes_lm_definir_vinil(int v);
+int  ajustes_lm_cores_capa(void);         // 1 = cores da capa ligadas
+int  ajustes_lm_autoplay_estilo(void);    // 0 = Familiar, 1 = Descoberta
+void ajustes_lm_definir_autoplay_estilo(int v);
+int  ajustes_lm_romanizar(void);          // 1 = romanizar letras
+void ajustes_lm_definir_romanizar(int v);
 #endif
