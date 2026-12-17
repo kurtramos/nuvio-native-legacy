@@ -504,7 +504,7 @@ static void desenharInicio(void) {
     gfx_veu_css((GfxRect){ hr.x, hr.y + hr.h * 0.38f, hr.w, hr.h * 0.62f }, 24.0f / (hr.h * 0.62f), 1.0f, 1.0f, 0.88f);
     if (foc) gfx_anel_fora(hr, 24.0f / hr.h, 3.0f, 4.0f, 1, 1, 1, 0.96f);
     txt_desenhar(txt_linha(TXT_BODY, i18n("Continuar ouvindo"), 215, 228, 226, 255), hr.x + 34.0f, hr.y + hHero - 188.0f);
-    txt_desenhar(txt_linha_corta(TXT_TITLE1, hero.titulo, 252, 254, 255, 255, hr.w - 68.0f), hr.x + 34.0f, hr.y + hHero - 152.0f);
+    txt_desenhar(txt_linha_corta(TXT_TITULO1, hero.titulo, 252, 254, 255, 255, hr.w - 68.0f), hr.x + 34.0f, hr.y + hHero - 152.0f);
     txt_desenhar(txt_linha_corta(TXT_BODY, hero.canal, 200, 215, 212, 255, hr.w - 68.0f), hr.x + 34.0f, hr.y + hHero - 96.0f);
     // Pilula "Tocando agora" / "Ouvir" + selo de qualidade
     { TxtLinha np = txt_linha(TXT_G21B, temCur ? i18n("Tocando agora") : i18n("Ouvir"), 12, 22, 18, 255);
@@ -583,7 +583,7 @@ static void desenharBiblioteca(void) {
   if (retrato()) {
     // Phone Library (Phone-Library-My-server.png)
     float y = 26.0f;
-    txt_desenhar(txt_linha(TXT_TITLE1, aba == ST_SERVIDOR ? i18n("Meu servidor") : i18n("Biblioteca"), 248, 250, 252, 255), lx, y);
+    txt_desenhar(txt_linha(TXT_TITULO1, aba == ST_SERVIDOR ? i18n("Meu servidor") : i18n("Biblioteca"), 248, 250, 252, 255), lx, y);
     y += 58.0f;
     // Fonte chips
     { const char *fn[4] = { i18n("Todas"), i18n("Pendrive USB"), i18n("Este aparelho"), i18n("Meu servidor") };
@@ -848,7 +848,7 @@ static void desenharTocando(void) {
         gfx_cor((GfxRect){ 72.0f + b * 22.0f, ah + 42.0f - bh, 5.0f, bh }, 0.5f, ar, ag, ab, 0.90f);
       }
       // Letra grande + botoes verticais a direita
-      txt_desenhar(txt_linha_corta(TXT_TITLE1, lAtu, 250, 252, 255, 255, NV_TELA_W - 140.0f), 28.0f, ah + 84.0f);
+      txt_desenhar(txt_linha_corta(TXT_TITULO1, lAtu, 250, 252, 255, 255, NV_TELA_W - 140.0f), 28.0f, ah + 84.0f);
       if (lPrx[0]) txt_desenhar(txt_linha_corta(TXT_HEADLINE, lPrx, 150, 170, 168, 255, NV_TELA_W - 140.0f), 28.0f, ah + 144.0f);
       // Subtitulo de UMA linha (corrigindo o wrap do mockup!)
       txt_desenhar(txt_linha_corta(TXT_AJ_TIT28, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, NV_TELA_W - 140.0f), 28.0f, NV_TELA_H - 224.0f);
@@ -921,7 +921,7 @@ static void desenharTocando(void) {
         char *sp = strchr(tok, ' ');
         if (sp) *sp = 0;
         int destaque = wi <= ativoW;
-        TxtLinha wl = txt_linha(TXT_TITLE1, tok, destaque ? 255 : 165, destaque ? 255 : 182, destaque ? 255 : 180, 255);
+        TxtLinha wl = txt_linha(TXT_TITULO1, tok, destaque ? 255 : 165, destaque ? 255 : 182, destaque ? 255 : 180, 255);
         if (wx + wl.w > rx + rw && wx > rx) { wx = rx; wy += 64.0f; }
         txt_desenhar(wl, wx, wy);
         wx += wl.w + 14.0f;
@@ -981,7 +981,7 @@ static void desenharTocando(void) {
     { TxtLinha ql = txt_linha_corta(TXT_CAPTION2, qualLong, 200, 215, 212, 255, NV_TELA_W - 48.0f);
       txt_desenhar(ql, (NV_TELA_W - ql.w) * 0.5f, y); }
     y += 38.0f;
-    txt_desenhar(txt_linha_corta(TXT_TITLE1, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, NV_TELA_W - 180.0f), 28.0f, y);
+    txt_desenhar(txt_linha_corta(TXT_TITULO1, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, NV_TELA_W - 180.0f), 28.0f, y);
     txt_desenhar(txt_linha_corta(TXT_HEADLINE, cur.canal, 195, 212, 208, 255, NV_TELA_W - 180.0f), 28.0f, y + 50.0f);
     { GfxRect hb = { NV_TELA_W - 154.0f, y + 8.0f, 56.0f, 56.0f };
       gfx_cor(hb, 0.5f, ar, ag, ab, salva ? 0.96f : 0.20f);
@@ -1032,7 +1032,7 @@ static void desenharTocando(void) {
 
   float rx = 1040.0f, rw = xDir() - rx, y = 216.0f;
   txt_desenhar(txt_linha_corta(TXT_BODY, orig[0] ? orig : i18n("Tocando agora"), (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, rw), rx, y);
-  txt_desenhar(txt_linha_corta(TXT_TITLE1, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, rw), rx, y + 34.0f);
+  txt_desenhar(txt_linha_corta(TXT_TITULO1, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, rw), rx, y + 34.0f);
   txt_desenhar(txt_linha_corta(TXT_HEADLINE, cur.canal, 195, 212, 208, 255, rw), rx, y + 114.0f);
   txt_desenhar(txt_linha_corta(TXT_AJ_TIT28, lAtu, 245, 248, 250, 255, rw), rx, y + 186.0f);
 
@@ -1104,7 +1104,7 @@ static void desenharFila(void) {
     float cx = 96.0f, cw = qx - 196.0f;
     if (cw > 520.0f) cw = 520.0f;
     desenharCapa((GfxRect){ cx, 120.0f, cw, cw }, &cur, 28.0f);
-    txt_desenhar(txt_linha_corta(TXT_TITLE1, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, cw), cx, 120.0f + cw + 34.0f);
+    txt_desenhar(txt_linha_corta(TXT_TITULO1, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, cw), cx, 120.0f + cw + 34.0f);
     txt_desenhar(txt_linha_corta(TXT_HEADLINE, cur.canal, 200, 214, 212, 255, cw), cx, 120.0f + cw + 92.0f);
     { double d = lmus_dur(), p = lmus_pos();
       float f = d > 0 ? fminf(1.0f, fmaxf(0.0f, (float)(p / d))) : 0.0f;
@@ -1376,7 +1376,7 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
   LtItem cur;
   int tem = lmus_atual(&cur);
   agoraDes = agora;
-  if (eqtela_aberta()) { eqtela_atualizar(dt, agora); return; }
+  if (eqtela_aberta()) return;
   if (teclado_aberto()) {
     teclado_atualizar(dt, agora);
     int tr = teclado_resultado();
