@@ -210,7 +210,7 @@ int lms_playlist_parse(const char *texto, LmsPlItem *out, int max) {
             for (int j = n; j < idx; j++) memset(&out[j], 0, sizeof out[0]);
             n = idx;
           }
-          snprintf(out[idx - 1].caminho, sizeof out[0].caminho, "%s", eq + 1);
+          snprintf(out[idx - 1].caminho, sizeof out[0].caminho, "%.*s", (int)(sizeof out[0].caminho - 1), eq + 1);
         }
       } else if (sscanf(lin, "Title%d=", &idx) == 1 && idx >= 1 && idx <= max) {
         const char *eq = strchr(lin, '=');
@@ -219,7 +219,7 @@ int lms_playlist_parse(const char *texto, LmsPlItem *out, int max) {
             for (int j = n; j < idx; j++) memset(&out[j], 0, sizeof out[0]);
             n = idx;
           }
-          snprintf(out[idx - 1].titulo, sizeof out[0].titulo, "%s", eq + 1);
+          snprintf(out[idx - 1].titulo, sizeof out[0].titulo, "%.*s", (int)(sizeof out[0].titulo - 1), eq + 1);
         }
       } else if (sscanf(lin, "Length%d=", &idx) == 1 && idx >= 1 && idx <= max) {
         const char *eq = strchr(lin, '=');
@@ -252,12 +252,12 @@ int lms_playlist_parse(const char *texto, LmsPlItem *out, int max) {
     if (!strncmp(s, "#EXTINF:", 8)) {
       pendDur = atoi(s + 8);
       const char *virg = strchr(s + 8, ',');
-      snprintf(pendTit, sizeof pendTit, "%s", virg ? virg + 1 : "");
+      snprintf(pendTit, sizeof pendTit, "%.*s", (int)(sizeof pendTit - 1), virg ? virg + 1 : "");
     } else if (*s == '#') {
       continue;
     } else {
       memset(&out[n], 0, sizeof out[0]);
-      snprintf(out[n].caminho, sizeof out[0].caminho, "%s", s);
+      snprintf(out[n].caminho, sizeof out[0].caminho, "%.*s", (int)(sizeof out[0].caminho - 1), s);
       snprintf(out[n].titulo, sizeof out[0].titulo, "%s", pendTit);
       out[n].duracao = pendDur > 0 ? pendDur : 0;
       pendTit[0] = 0; pendDur = 0;
