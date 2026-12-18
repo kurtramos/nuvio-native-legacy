@@ -4647,6 +4647,7 @@
   T("Outras falhas", "Kegagalan lain"),
   T("Outros", "Lainnya"),
   T("Outros avisos", "Peringatan lain"),
+  T("Outros canais", "Saluran lain"),
   T("Outubro", "Oktober"),
   T("Ouvindo as falas… %d%%", "Mendengarkan ucapan… %d%%"),
   T("Ouvindo…", "Mendengarkan…"),

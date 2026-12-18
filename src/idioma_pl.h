@@ -4647,6 +4647,7 @@
   T("Outras falhas", "Inne błędy"),
   T("Outros", "Inne"),
   T("Outros avisos", "Inne ostrzeżenia"),
+  T("Outros canais", "Inne kanały"),
   T("Outubro", "Październik"),
   T("Ouvindo as falas… %d%%", "Słucham mowy… %d%%"),
   T("Ouvindo…", "Słucham…"),

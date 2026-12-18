@@ -4647,6 +4647,7 @@
   T("Outras falhas", "Druge napake"),
   T("Outros", "Drugo"),
   T("Outros avisos", "Druga opozorila"),
+  T("Outros canais", "Drugi kanali"),
   T("Outubro", "Oktober"),
   T("Ouvindo as falas… %d%%", "Poslušam govor… %d%%"),
   T("Ouvindo…", "Poslušam …"),

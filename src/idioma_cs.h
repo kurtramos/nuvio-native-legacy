@@ -4647,6 +4647,7 @@
   T("Outras falhas", "Další selhání"),
   T("Outros", "Jiné"),
   T("Outros avisos", "Další varování"),
+  T("Outros canais", "Další kanály"),
   T("Outubro", "Říjen"),
   T("Ouvindo as falas… %d%%", "Poslouchám řeč… %d%%"),
   T("Ouvindo…", "Poslouchám…"),

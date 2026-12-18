@@ -4646,6 +4646,7 @@
   T("Outras falhas", "Alte eșecuri"),
   T("Outros", "Altele"),
   T("Outros avisos", "Alte avertismente"),
+  T("Outros canais", "Alte canale"),
   T("Outubro", "Octombrie"),
   T("Ouvindo as falas… %d%%", "Se ascultă vorbirea… %d%%"),
   T("Ouvindo…", "Ascult…"),

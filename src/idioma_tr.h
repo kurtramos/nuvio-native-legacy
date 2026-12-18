@@ -4647,6 +4647,7 @@
   T("Outras falhas", "Diğer hatalar"),
   T("Outros", "Diğer"),
   T("Outros avisos", "Diğer uyarılar"),
+  T("Outros canais", "Diğer kanallar"),
   T("Outubro", "Ekim"),
   T("Ouvindo as falas… %d%%", "Konuşma dinleniyor… %d%%"),
   T("Ouvindo…", "Dinleniyor…"),

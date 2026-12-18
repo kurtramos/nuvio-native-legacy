@@ -4647,6 +4647,7 @@
   T("Outras falhas", "その他の失敗"),
   T("Outros", "その他"),
   T("Outros avisos", "その他の警告"),
+  T("Outros canais", "その他のチャンネル"),
   T("Outubro", "10月"),
   T("Ouvindo as falas… %d%%", "せりふを聞いています… %d%%"),
   T("Ouvindo…", "聞き取り中…"),

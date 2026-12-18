@@ -4647,6 +4647,7 @@
   T("Outras falhas", "Kitos klaidos"),
   T("Outros", "Kita"),
   T("Outros avisos", "Kiti įspėjimai"),
+  T("Outros canais", "Kiti kanalai"),
   T("Outubro", "Spalis"),
   T("Ouvindo as falas… %d%%", "Klausomasi kalbos… %d%%"),
   T("Ouvindo…", "Klausau…"),

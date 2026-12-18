@@ -4646,6 +4646,7 @@
   T("Outras falhas", "Другие сбои"),
   T("Outros", "Другое"),
   T("Outros avisos", "Другие предупреждения"),
+  T("Outros canais", "Другие каналы"),
   T("Outubro", "Октябрь"),
   T("Ouvindo as falas… %d%%", "Слушаю речь… %d%%"),
   T("Ouvindo…", "Слушаю…"),

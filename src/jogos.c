@@ -396,7 +396,8 @@ static void *fioLinks(void *arg) {
       // do evento; "Support us" nao e o jogo.
       if (strncmp(v[i].url, "http://", 7) && strncmp(v[i].url, "https://", 8)) continue;
       snprintf(texto, sizeof texto, "%s\n%s", v[i].rotulo, v[i].descricao);
-      if (jogos_nao_e_link(texto)) continue;
+      // Aviso do addon ("Tip: Use an external player...") tambem nao e link.
+      if (jogos_nao_e_link(texto) || jogos_link_aviso(v[i].rotulo, v[i].descricao)) continue;
       for (int j = 0; j < k && !dup; j++) dup = !strcmp(v[j].url, v[i].url);
       if (dup) continue;
       if (k != i) v[k] = v[i];
@@ -501,6 +502,14 @@ static int refsDoJogo(JgRef *r) {
     }
   return jogos_links_ordem(r, n, JG_MAX_LINKS, JG_LINKS_POR_ADDON);
 }
+// Link de outro esporte ou de evento encerrado (jogos_link_outro), para o jogo
+// `id`. Sob a trava.
+static int linkOutro(const Stream *f, int id) {
+  char texto[1200];
+  if (!f || id < 0 || id >= nJogos) return 0;
+  snprintf(texto, sizeof texto, "%s\n%s", f->rotulo, f->descricao);
+  return jogos_link_outro(texto, jogos[id].esporte, jogos[id].titulo);
+}
 static const Stream *linkDe(int entrada, int pos) {
   for (int s = 0; s < nLk; s++)
     if (lk[s].entrada == entrada) return pos >= 0 && pos < lk[s].n ? &lk[s].f[pos] : NULL;
@@ -530,6 +539,7 @@ int jogos_linhas(int id, JgLinha *out, int max) {
         jogos_link_texto(f->rotulo, f->descricao, e->addon, o->rotulo, sizeof o->rotulo,
                          o->detalhe, sizeof o->detalhe);
         o->altura = f->altura;
+        o->outro = linkOutro(f, id);
         o->falhou = fontesmortas_idade(f) >= 0;
         o->velMs = refs[k].pos >= 0 && refs[k].pos < JG_LINKS_POR_ENTRADA ? lk[slot].velMs[refs[k].pos] : 0;
         if (stream_faixas_texto(f, 0, o->idioma, sizeof o->idioma) > 0) {
@@ -670,12 +680,16 @@ int jogos_links_fontes(int entrada, int link, Stream **out, int *escolhida) {
       linkDe(entrada, link)) {
     nr = refsDoJogo(refs);
     v = nr > 0 ? malloc(sizeof *v * (size_t)nr) : NULL;
-    for (int k = 0; v && k < nr; k++) {
-      const Stream *f = linkDe(refs[k].entrada, refs[k].pos);
-      if (!f) continue;
-      if (refs[k].entrada == entrada && refs[k].pos == link) esc = n;
-      v[n++] = *f;
-    }
+    // Duas passadas: os links do jogo primeiro, os de "Outros canais" (outro
+    // esporte, evento encerrado) no fim. O pulo automatico segue esta ordem,
+    // entao so chega neles quando nao sobra mais nada.
+    for (int passo = 0; passo < 2; passo++)
+      for (int k = 0; v && k < nr; k++) {
+        const Stream *f = linkDe(refs[k].entrada, refs[k].pos);
+        if (!f || linkOutro(f, lkJogo) != passo) continue;
+        if (refs[k].entrada == entrada && refs[k].pos == link) esc = n;
+        v[n++] = *f;
+      }
   }
   pthread_mutex_unlock(&trava);
   if (esc < 0) { free(v); return 0; }

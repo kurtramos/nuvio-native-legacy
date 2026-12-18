@@ -4647,6 +4647,7 @@
   T("Outras falhas", "Άλλες αποτυχίες"),
   T("Outros", "Άλλο"),
   T("Outros avisos", "Άλλες προειδοποιήσεις"),
+  T("Outros canais", "Άλλα κανάλια"),
   T("Outubro", "Οκτώβριος"),
   T("Ouvindo as falas… %d%%", "Ακρόαση της ομιλίας… %d%%"),
   T("Ouvindo…", "Ακούω…"),
