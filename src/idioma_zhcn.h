@@ -4577,6 +4577,7 @@
   T("Outras falhas", "其他失败"),
   T("Outros", "其他"),
   T("Outros avisos", "其他警告"),
+  T("Outros canais", "其他频道"),
   T("Outubro", "10月"),
   T("Ouvindo as falas… %d%%", "正在聆听对白… %d%%"),
   T("Ouvindo…", "正在聆听…"),

@@ -4577,6 +4577,7 @@
   T("Outras falhas", "Lỗi khác"),
   T("Outros", "Khác"),
   T("Outros avisos", "Cảnh báo khác"),
+  T("Outros canais", "Kênh khác"),
   T("Outubro", "Tháng 10"),
   T("Ouvindo as falas… %d%%", "Đang nghe lời thoại… %d%%"),
   T("Ouvindo…", "Đang nghe…"),

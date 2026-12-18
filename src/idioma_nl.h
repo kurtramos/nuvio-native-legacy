@@ -4577,6 +4577,7 @@
   T("Outras falhas", "Andere fouten"),
   T("Outros", "Overig"),
   T("Outros avisos", "Andere waarschuwingen"),
+  T("Outros canais", "Andere kanalen"),
   T("Outubro", "Oktober"),
   T("Ouvindo as falas… %d%%", "Luistert naar de spraak… %d%%"),
   T("Ouvindo…", "Luisteren…"),

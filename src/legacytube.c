@@ -751,6 +751,20 @@ int legacytube_terminou(char *id, size_t n) {
   return 1;
 }
 
+// ESPERA PELO CATALOGO (TCL, troca para um perfil com ~32 addons): a troca de
+// perfil esvazia o catalogo (desc_esquecer_catalogo_perfil) e o do perfil novo
+// so e publicado quando os addons respondem. Nesse meio cat_acrescentar recusa
+// (n < 1) e o video resolvido virava "Nao deu para abrir este video". O
+// resultado resolvido (`pend`) fica guardado e e tentado de novo a cada quadro
+// ate o catalogo existir, por no maximo LT_ESPERA_CAT_MS.
+//
+// Por que esperar e nao deixar cat_acrescentar criar um catalogo de 1 item: a
+// descoberta le cat_n() > 0 e cat_home_apenas_fixas() para decidir se publica
+// a primeira Home em partes; um "yt:" solto no bloco vazio a fazia esperar o
+// ultimo catalogo (a Home inteira parada por minutos neste perfil).
+#define LT_ESPERA_CAT_MS 45000u
+static Uint32 esperaCatAte;
+
 void legacytube_passo(int naTela) {
   int abrir = 0, falhou = 0;
   conferirPais();
@@ -789,11 +803,40 @@ void legacytube_passo(int naTela) {
     printf("[legacytube] video resolvido depois de sair da tela: descartado\n");
     abrir = 0;
   }
+  // Catalogo vazio: o resolvido espera (ver LT_ESPERA_CAT_MS), com a ilha
+  // dizendo que esta abrindo. Outro video pedido no meio ganha a vez.
+  if (abrir && cat_n() < 1) {
+    Uint32 agora = SDL_GetTicks();
+    if (!esperaCatAte) {
+      esperaCatAte = agora + LT_ESPERA_CAT_MS;
+      if (!esperaCatAte) esperaCatAte = 1;
+      printf("[legacytube] catalogo vazio (perfil carregando): %s espera\n", pend.it.id);
+      fflush(stdout);
+    }
+    if ((int)(esperaCatAte - agora) > 0) {
+      pthread_mutex_lock(&trava);
+      if (!pend.resolvendo && !pend.pronto && !pend.falhou) pend.pronto = 1;
+      pthread_mutex_unlock(&trava);
+      abrir = 0;
+      ilha_atividade(i18n("Abrindo…"), -1.0f);
+    }
+  }
+  if (abrir) esperaCatAte = 0;
   if (abrir) {
     int k;
     // Um video trocando por outro sem sair do player: o anterior fecha a sessao.
     if (atual.url[0] && atual.viuAberto) registrarHistorico();
     k = itemDoVideo();
+    // Uma publicacao do catalogo (outro fio) entre o acrescimo e a abertura
+    // troca o bloco: o indice so vale se ainda for este video. player_abrir
+    // copia o item na hora (itemFixo) e depois re-resolve pelo id, entao uma
+    // publicacao POSTERIOR nao leva o player a outro titulo.
+    if (k >= 0) {
+      const CatItem *ck = cat_item(k);
+      char idv[40];
+      snprintf(idv, sizeof idv, "yt:%s", pend.it.id);
+      if (!ck || strcmp(ck->imdb, idv)) k = itemDoVideo();
+    }
     if (k >= 0) {
       char cab[440];
       const LtbEntrada *h = ltbib_hist_achar(legacytube_bib(), pend.it.id);
@@ -826,6 +869,8 @@ void legacytube_passo(int naTela) {
       player_do_inicio();
     } else {
       char m[300];
+      printf("[legacytube] %s sem lugar no catalogo (%d itens)\n", pend.it.id, cat_n());
+      fflush(stdout);
       snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), pend.it.titulo);
       ilha_avisar("legacytube", ILHA_ERRO, "aj_video", m, 5000u, 0);
     }

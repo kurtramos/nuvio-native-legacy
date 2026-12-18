@@ -4577,6 +4577,7 @@
   T("Outras falhas", "Andre fejl"),
   T("Outros", "Andre"),
   T("Outros avisos", "Andre advarsler"),
+  T("Outros canais", "Andre kanaler"),
   T("Outubro", "Oktober"),
   T("Ouvindo as falas… %d%%", "Lytter til talen… %d%%"),
   T("Ouvindo…", "Lytter…"),

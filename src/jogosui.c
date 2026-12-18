@@ -37,10 +37,12 @@
 // dedo rola fileiras, pagina e lista.
 #include "jogosui.h"
 #include "jogos.h"
+#include "addons.h"
 #include "ajustes.h"
 #include "anim.h"
 #include "botoes.h"
 #include "castui.h"
+#include "catalogo.h"
 #include "gfx.h"
 #include "idioma.h"
 #include "idiomacod.h"
@@ -144,8 +146,26 @@ static int    fechando;
 static Uint32 painelEm;
 // Toque: o dedo rolou, e o foco nao puxa a rolagem ate a proxima tecla.
 static int    livreY, livreX[SEC_N], livreFiltros, livreLista, livreLF;
+// "VER LINKS" DA ARENA SEM PAR NOS ADDONS AINDA (TCL, perfil com ~32 addons:
+// os addons levam minutos para responder). O botao levava para a aba Add-ons;
+// agora o painel de links abre na hora, procurando: a cada copia (400 ms) o
+// jogo da ESPN e casado de novo com os jogos dos addons que ja chegaram
+// (arena_vincular_addon) e, casou, o painel vira o do jogo. Os addons
+// terminaram sem par: "Nenhum link agora" e um botao para a aba Add-ons.
+static int     esperaLinks;           // 1 = painel aberto, jogo ainda sem par (jogoId -1)
+static ArJogo  esperaJogo;            // o jogo da ESPN
+static JgJogo  esperaCab;             // o cabecalho do painel enquanto procura
+// A ENTRADA ESCOLHIDA COM O CATALOGO VAZIO (troca de perfil: ver app.c,
+// esperarCatalogo): abre sozinha quando o catalogo existir.
+#define ESPERA_ENTRADA_MS 45000u
+static int     esperaEntrada = -1;
+static Uint32  esperaEntradaAte;
+// A lista de addons de quando os jogos foram lidos: aberta a tela com a lista
+// ainda chegando (troca de perfil), le de novo quando ela crescer.
+static unsigned versaoJogos;
 
 static void arResetar(void);
+static void arIrAddons(void);   // arena_ui.inc: a aba Add-ons da Arena
 void jogosui_abrir(void) {
   modo = MODO_PAINEL; sair = pediuRelogio = 0;
   pedido = pedidoEntrada = pedidoLink = -1;
@@ -163,6 +183,8 @@ void jogosui_abrir(void) {
   nHero = heroPos = 0; heroAntId = -1; heroMs = 0.0f; trocaT = 1.0f;
   painelT = 0.0f; fechando = 0; painelEm = 0;
   livreY = livreFiltros = livreLista = livreLF = 0;
+  esperaLinks = 0; esperaEntrada = -1;
+  versaoJogos = addons_versao();
   jogos_abrir();
   arResetar();
   arena_abrir();
@@ -402,7 +424,27 @@ static void ptOrdem(int qual, int b) {
 
 static void copiar(Uint32 agora) {
   int focado, antes = idFocado, pede;
+  // A lista de addons cresceu depois da leitura (perfil carregando): le de
+  // novo. Nunca com o painel de um jogo aberto (os ids mudariam debaixo dele).
+  if (addons_versao() != versaoJogos && !(modo == MODO_JOGO && jogoId >= 0)) {
+    int lidos = 0, total = 0;
+    if (jogos_andamento(&lidos, &total) && addons_n() > total) jogos_abrir();
+    versaoJogos = addons_versao();
+  }
   nLista = jogos_lista(lista, JG_MAX_JOGOS);
+  // "Ver links" esperando o par: casou, o painel vira o do jogo.
+  if (modo == MODO_JOGO && esperaLinks && jogoId < 0 && !fechando) {
+    int ai = arena_vincular_addon(&esperaJogo, lista, nLista);
+    if (ai >= 0) {
+      esperaLinks = 0;
+      jogoId = lista[ai].id;
+      coluna = 1; focoLinha = 0; rolarLista = 0.0f;
+      jogos_links_pedir(jogoId);
+      jogos_links_sondar_zerar();
+      printf("[arena] links: %s vs %s casado com o jogo %d dos addons\n", esperaJogo.casa, esperaJogo.fora, jogoId);
+      fflush(stdout);
+    }
+  }
   montarPainel();
   if (nLista && !entrou) { entrou = 1; entraEm = reduz() ? 0u : (agora ? agora : 1u); }
   if (modo == MODO_PAINEL) fileiraValida();
@@ -427,6 +469,12 @@ static void copiar(Uint32 agora) {
     nVis = 0;
     for (int i = 0; i < nLinhas; i++) if (linhaPassa(&linhas[i])) vis[nVis++] = i;
     if (ordemMelhor && nVis > 1) qsort(vis, (size_t)nVis, sizeof vis[0], cmpMelhorLink);
+    // "OUTROS CANAIS": link de outro esporte ou de evento encerrado vai para o
+    // fim, na ordem que ja tinha (melhores primeiro ou por addon), num grupo so.
+    { int t[JG_MAX_LINHAS], k = 0;
+      for (int i = 0; i < nVis; i++) if (!linhas[vis[i]].outro) t[k++] = vis[i];
+      for (int i = 0; i < nVis; i++) if (linhas[vis[i]].outro) t[k++] = vis[i];
+      if (k == nVis) memcpy(vis, t, sizeof vis[0] * (size_t)nVis); }
     // O foco segue a MESMA linha quando chegam links de outro addon acima dela;
     // a entrada que estava "buscando" e virou links fica no primeiro deles.
     if (fe >= 0) {
@@ -450,10 +498,19 @@ static void copiar(Uint32 agora) {
 static void escolher(int i) {
   if (i < 0 || i >= nLinhas) return;
   if (linhas[i].tipo == JG_LINHA_LINK) { pedidoEntrada = linhas[i].entrada; pedidoLink = linhas[i].link; }
-  else pedido = jogos_item_da_entrada(linhas[i].entrada);
+  else {
+    pedido = jogos_item_da_entrada(linhas[i].entrada);
+    esperaEntrada = -1;
+    // Catalogo vazio (perfil carregando): a pagina do evento abre quando ele existir.
+    if (pedido < 0 && cat_n() < 1) {
+      esperaEntrada = linhas[i].entrada;
+      esperaEntradaAte = SDL_GetTicks() + ESPERA_ENTRADA_MS;
+    }
+  }
 }
 static void abrirJogo(int id) {
   if (id < 0) return;
+  esperaLinks = 0;
   modo = MODO_JOGO; jogoId = id; fechando = 0;
   coluna = 1; focoLF = lfiltro = focoLinha = 0; nLfs = nVis = 0;
   rolarLista = rolarLF = 0.0f; livreLista = livreLF = 0;
@@ -462,7 +519,31 @@ static void abrirJogo(int id) {
   jogos_links_sondar_zerar();
   proximaCopia = 0;
 }
+// O painel de links aberto PROCURANDO o jogo da ESPN `j` nos addons (ver
+// esperaLinks). Mesma abertura de abrirJogo, sem jogo ainda.
+static void abrirJogoEspera(const ArJogo *j) {
+  if (!j) return;
+  esperaJogo = *j;
+  memset(&esperaCab, 0, sizeof esperaCab);
+  esperaCab.id = -1; esperaCab.nLinks = -1;
+  snprintf(esperaCab.titulo, sizeof esperaCab.titulo, "%s vs %s", j->casa, j->fora);
+  snprintf(esperaCab.liga, sizeof esperaCab.liga, "%s", j->liga);
+  esperaCab.esporte = j->esporte;
+  esperaCab.inicio = j->inicio;
+  esperaCab.estado = j->estado == AR_ST_VIVO ? JG_AO_VIVO : j->inicio ? JG_AGENDADO : JG_SEM_HORA;
+  if (j->estado == AR_ST_VIVO && j->relogio[0]) {
+    esperaCab.status = JG_ST_VIVO;
+    snprintf(esperaCab.statusTxt, sizeof esperaCab.statusTxt, "%s", j->relogio);
+  }
+  esperaLinks = 1;
+  modo = MODO_JOGO; jogoId = -1; fechando = 0;
+  coluna = 1; focoLF = lfiltro = focoLinha = 0; nLfs = nVis = nLinhas = 0;
+  rolarLista = rolarLF = 0.0f; livreLista = livreLF = 0;
+  if (painelT <= 0.01f) painelEm = reduz() ? 0u : (agoraQ ? agoraQ : 1u);
+  proximaCopia = 0;
+}
 static void voltarAoPainel(void) {
+  esperaLinks = 0;
   modo = MODO_PAINEL; jogoId = -1; coluna = 0; fechando = 0;
   painelT = 0.0f;
   proximaCopia = 0;
@@ -474,8 +555,10 @@ static void fecharPainel(void) {
 // "Assistir o melhor link": o primeiro link da lista (os addons da pessoa
 // primeiro); sem link lido ainda, abre a lista, que mostra a busca.
 static void assistirMelhor(void) {
-  for (int i = 0; i < nLinhas; i++)
-    if (linhas[i].tipo == JG_LINHA_LINK) { escolher(i); return; }
+  // Os de "Outros canais" (outro esporte, encerrado) so sem nenhum outro.
+  for (int passo = 0; passo < 2; passo++)
+    for (int i = 0; i < nLinhas; i++)
+      if (linhas[i].tipo == JG_LINHA_LINK && linhas[i].outro == passo) { escolher(i); return; }
   if (destaque >= 0) abrirJogo(lista[destaque].id);
 }
 
@@ -528,6 +611,14 @@ static void teclaPainel(SDL_Keycode k) {
     default: break;
   }
 }
+// O painel sem link nenhum e com os addons ja lidos: "Nenhum link agora" e o
+// botao para a aba Add-ons (o unico foco da lista vazia).
+static int semLinksBotao(void) {
+  int busca = 0;
+  if (modo != MODO_JOGO || nVis) return 0;
+  for (int i = 0; i < nLinhas; i++) busca |= linhas[i].tipo == JG_LINHA_BUSCANDO;
+  return !busca && jogos_andamento(NULL, NULL);
+}
 static void teclaJogo(SDL_Keycode k) {
   switch (k) {
     case SDLK_UP:
@@ -535,7 +626,7 @@ static void teclaJogo(SDL_Keycode k) {
       else if (coluna == 0) coluna = -1;
       break;
     case SDLK_DOWN:
-      if (coluna == -1) coluna = nLfs > 1 ? 0 : (nVis ? 1 : -1);
+      if (coluna == -1) coluna = nLfs > 1 ? 0 : (nVis ? 1 : (semLinksBotao() ? 0 : -1));
       else if (coluna == 0) { if (nVis) coluna = 1; }
       else if (focoLinha + 1 < nVis) focoLinha++;
       break;
@@ -556,7 +647,8 @@ static void teclaJogo(SDL_Keycode k) {
       else if (coluna == 0 && focoLF + 1 < nLfs) focoLF++;
       break;
     case SDLK_RETURN: case SDLK_KP_ENTER:
-      if (coluna == -1) {
+      if (coluna >= 0 && !nVis && semLinksBotao()) arIrAddons();
+      else if (coluna == -1) {
         ordemMelhor = focoOrdem == 0 ? 1 : 0; focoLinha = 0; rolarLista = 0.0f; proximaCopia = 0;
       } else if (coluna == 0) {
         if (focoLF < nLfs) { lfiltro = focoLF; focoLinha = 0; rolarLista = 0.0f; proximaCopia = 0; }
@@ -676,6 +768,33 @@ typedef struct {
   float yLF;               // y dos filtros dos links (se houver)
 } PainelL;
 static float cabecalhoFolhaH(void) { return 136.0f + 96.0f + 28.0f; }   // ver cabecalhoFolha
+// Onde a fileira [y, y + h) do cabecalho do painel termina a direita sem passar
+// por baixo da ilha (relogio, aviso, atividade, o que toca). TCL: as pilulas
+// "Melhores primeiro | Por addon" ficavam sob a pilula do relogio enquanto os
+// addons carregavam: a ilha crescida (atividade com detalhes) nao passava no
+// teto de altura de ilhaNoAlto e a conta caia na largura do relogio so. Aqui
+// vale a ilha inteira que encosta na fileira; o modal no meio da tela (largo)
+// cobre tudo e nao conta.
+static float limCabecalho(float y, float h, float lim) {
+  float ix, iy, iw, ih, esc = gfx_escala();
+  if (esc > 0.01f && ilha_rect(&ix, &iy, &iw, &ih) && iw > 1.0f && ih > 1.0f) {
+    GfxRect r = { ix / esc, iy / esc, iw / esc, ih / esc };
+    if (r.w < NV_TELA_W * 0.6f && r.x + r.w > NV_TELA_W * 0.5f &&
+        r.y < y + h + 8.0f && r.y + r.h > y - 8.0f && r.x - 24.0f < lim) lim = r.x - 24.0f;
+  } else if (y < NV_CHROME_TOP + NV_CHROME_H && xRelogio() < lim) lim = xRelogio();
+  return lim;
+}
+// As pilulas de ordem e o espaco que ocupam lado a lado.
+static float larguraOrdem(void) {
+  return botao_largura(i18n("Melhores primeiro"), NULL, ordemMelhor) + 10.0f +
+         botao_largura(i18n("Por addon"), NULL, !ordemMelhor);
+}
+// 1 = as pilulas de ordem nao cabem na linha do titulo (ilha, tela estreita):
+// descem para uma linha propria embaixo dele, em vez de sumir ou ficar sob a ilha.
+static int ordemEmBaixo(float x, float w, float y) {
+  return limCabecalho(y, chipH() + 10.0f, x + w) - x - larguraOrdem() <= 210.0f;
+}
+#define ORDEM_LINHA2_DY 62.0f   // a linha propria das pilulas, abaixo do titulo
 static PainelL painelLayout(void) {
   PainelL L;
   float W = NV_TELA_W, H = NV_TELA_H, e = reduz() ? (painelT > 0.5f ? 1.0f : 0.0f) : anim_saida(painelT);
@@ -699,6 +818,7 @@ static PainelL painelLayout(void) {
   }
   { float pad = L.lado ? 36.0f : 40.0f, y = L.p.y + (L.lado ? 30.0f : 24.0f);
     if (!L.lado || W - L.p.w - xConteudo() < 360.0f) y += cabecalhoFolhaH();
+    if (ordemEmBaixo(L.p.x + pad, L.p.w - 2.0f * pad, y)) y += chipH() + 14.0f;
     y += 70.0f;   // "Todos os links  51"
     L.yLF = y;
     if (nLfs > 1) y += chipH() + 22.0f;
@@ -709,14 +829,20 @@ static PainelL painelLayout(void) {
   }
   return L;
 }
-// As linhas da lista com os cabecalhos de addon: o y (sem rolagem) da linha `k`
+// O cabecalho que vem antes da linha `i` de vis[]: 0 nenhum, 1 o do addon (Por
+// addon), 2 "Outros canais" (os links de outro esporte/encerrados, no fim).
+static int cabecalhoAntes(int i) {
+  const JgLinha *l = &linhas[vis[i]], *p = i > 0 ? &linhas[vis[i - 1]] : NULL;
+  if (l->outro) return !p || !p->outro ? 2 : 0;
+  if (ordemMelhor) return 0;
+  return !p || strcmp(p->addon, l->addon) ? 1 : 0;
+}
+// As linhas da lista com os cabecalhos de grupo: o y (sem rolagem) da linha `k`
 // de vis[] e a altura total.
 static float yLinha(int k, float *total) {
   float y = 0.0f, alvo = 0.0f, lh = linhaH();
-  const char *ultimo = NULL;
   for (int i = 0; i < nVis; i++) {
-    const JgLinha *l = &linhas[vis[i]];
-    if (!ordemMelhor && (!ultimo || strcmp(ultimo, l->addon))) { y += GRUPO_H; ultimo = l->addon; }
+    if (cabecalhoAntes(i)) y += GRUPO_H;
     if (i == k) alvo = y;
     y += lh + LINHA_GAP;
   }
@@ -751,6 +877,15 @@ static void atualizar_(float dt, Uint32 agora) {
   if (dt <= 0.0f || dt > 0.25f) dt = 0.016f;
   agoraQ = agora;
   if (!proximaCopia || agora >= proximaCopia) { copiar(agora); proximaCopia = agora + 400u; }
+  // A pagina do evento que esperava o catalogo (ver escolher).
+  if (esperaEntrada >= 0) {
+    Uint32 t = SDL_GetTicks();
+    if (cat_n() > 0) { pedido = jogos_item_da_entrada(esperaEntrada); esperaEntrada = -1; }
+    else if ((int)(esperaEntradaAte - t) <= 0) {
+      esperaEntrada = -1;
+      ilha_avisar("abrir", ILHA_ERRO, NULL, i18n("Não deu para abrir o título nesta TV."), 4000u, 0);
+    } else ilha_atividade(i18n("Abrindo…"), -1.0f);
+  }
   // Painel de links: entra e sai na rampa do app (curva no desenho).
   if (modo == MODO_JOGO) {
     painelT = anim_rampa(painelT, fechando ? 0.0f : 1.0f, dt, PAINEL_MS);
@@ -979,6 +1114,7 @@ static void ptCartao(int s, int k) { focarCartao(s, k); }
 static void ptLF(int a, int b) { (void)b; coluna = 0; focoLF = a; }
 static void ptLinha(int a, int b) { (void)b; coluna = 1; focoLinha = a; }
 static void ptFechar(int a, int b) { (void)a; (void)b; fecharPainel(); }
+static void ptIrAddons(int a, int b) { (void)a; (void)b; arIrAddons(); }
 
 // Foco de cartao: sombra caida, vidro mais claro e contorno branco.
 static void focoCartaoDesenhar(GfxRect r, float raioPx, float f) {
@@ -1450,7 +1586,7 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
       gfx_cor((GfxRect){ dir - 20.0f, yc - 6.0f, 12.0f, 12.0f }, 0.5f, 0.949f, 0.761f, 0.188f, 1.0f);
       dir -= 36.0f;
     }
-    if (ordemMelhor && a->addon[0])
+    if ((ordemMelhor || a->outro) && a->addon[0])
       snprintf(baixo, sizeof baixo, "%s%s%s", a->addon, a->detalhe[0] ? " \xc2\xb7 " : "", a->detalhe);
     else
       snprintf(baixo, sizeof baixo, "%s", a->detalhe);
@@ -1467,7 +1603,7 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
 static void desenharJogo(void) {
   PainelL P = painelLayout();
   int ij = jogoIndice(jogoId), nl = 0, busca = 0;
-  const JgJogo *j = ij >= 0 ? &lista[ij] : NULL;
+  const JgJogo *j = ij >= 0 ? &lista[ij] : esperaLinks ? &esperaCab : NULL;
   float og = gfx_opacidade_grupo, W = NV_TELA_W, H = NV_TELA_H, e = P.e;
   GfxRect tela = { 0, 0, W, H };
   // Atras: toque fora do painel (folha em pe) fecha; o painel absorve o resto.
@@ -1496,21 +1632,23 @@ static void desenharJogo(void) {
     if (!P.lado || W - P.p.w - xConteudo() < 360.0f) { cabecalhoFolha(j, x, y, w, !fechando, clipP); y += cabecalhoFolhaH(); }
     for (int i = 0; i < nLinhas; i++) { nl += linhas[i].tipo == JG_LINHA_LINK; busca |= linhas[i].tipo == JG_LINHA_BUSCANDO; }
     // "Todos os links  51" + seletor [Melhores primeiro | Por addon]
-    { float limDir = x + w;
-      float hOrd = chipH(), wOrd1 = botao_largura(i18n("Melhores primeiro"), NULL, ordemMelhor), wOrd2 = botao_largura(i18n("Por addon"), NULL, !ordemMelhor);
+    { float hOrd = chipH(), wOrd1 = botao_largura(i18n("Melhores primeiro"), NULL, ordemMelhor), wOrd2 = botao_largura(i18n("Por addon"), NULL, !ordemMelhor);
       float totOrd = wOrd1 + 10.0f + wOrd2;
-      if (y < NV_CHROME_TOP + NV_CHROME_H && xRelogio() < limDir) limDir = xRelogio();
+      // A linha inteira para antes da ilha (titulo e pilulas): limCabecalho.
+      float limDir = limCabecalho(y, hOrd + 10.0f, x + w);
       {
-        int cabeOrd = (limDir - x - totOrd > 210.0f);
-        float tw = (cabeOrd ? limDir - x - totOrd - 70.0f : limDir - x - 70.0f);
+        int emBaixo = ordemEmBaixo(x, w, y);
+        float tw = (!emBaixo ? limDir - x - totOrd - 70.0f : limDir - x - 70.0f);
         if (tw < 120.0f) tw = 120.0f;
-        TxtLinha tt = txt_linha_corta(TXT_V2_MENU_B, i18n(nl ? "Todos os links" : busca ? "Buscando links…" : "Onde assistir"), TX, tw);
+        TxtLinha tt = txt_linha_corta(TXT_V2_MENU_B, i18n(nl ? "Todos os links" : (busca || esperaLinks) ? "Buscando links…" : "Onde assistir"), TX, tw);
         txt_desenhar(tt, x, y);
         if (nl) { snprintf(t, sizeof t, "%d", nl);
                   TxtLinha tn = txt_linha(TXT_G21B, t, TX);
                   txt_desenhar_alpha(tn, x + tt.w + 14.0f, y + tt.h - tn.h - 3.0f, 0.5f); }
-        if (cabeOrd) {
-          float ox = limDir - totOrd, oy = y + (tt.h - hOrd) * 0.5f;
+        {
+          // Ao lado do titulo, a direita (antes da ilha); sem lugar, numa linha
+          // propria embaixo dele, a esquerda (a ilha fica a direita).
+          float ox = emBaixo ? x : limDir - totOrd, oy = emBaixo ? y + ORDEM_LINHA2_DY : y + (tt.h - hOrd) * 0.5f;
           GfxRect r1 = { ox, oy, wOrd1, hOrd }, r2 = { ox + wOrd1 + 10.0f, oy, wOrd2, hOrd };
           botao_pilula(r1, i18n("Melhores primeiro"), NULL, coluna == -1 && focoOrdem == 0 ? 1.0f : 0.0f, ordemMelhor, 0, 1.0f);
           botao_pilula(r2, i18n("Por addon"), NULL, coluna == -1 && focoOrdem == 1 ? 1.0f : 0.0f, !ordemMelhor, 0, 1.0f);
@@ -1548,7 +1686,6 @@ static void desenharJogo(void) {
     }
     // Todos os links, por addon, entrando em cascata.
     { float top = P.topoLista, yy = 0.0f, lh = linhaH();
-      const char *ultimo = NULL;
       GfxRect clip = { P.xLista - 24.0f, top, P.wLista + 48.0f, P.fimLista - top };
       int ordem = 0;
       gfx_recorte(clip.x, clip.y, clip.w, clip.h);
@@ -1556,10 +1693,28 @@ static void desenharJogo(void) {
         const JgLinha *l = &linhas[vis[i]];
         float ys = top + yy - rolarLista, a = 1.0f, sobe = 0.0f;
         int visivel;
-        if (!ordemMelhor && (!ultimo || strcmp(ultimo, l->addon))) {
+        int cab = cabecalhoAntes(i);
+        if (cab == 2) {
+          // "Outros canais  N": sem escudo, mais apagado que o de um addon.
+          if (ys + GRUPO_H > top && ys < P.fimLista) {
+            char g[16];
+            if (painelEm) { a = revela_entra(painelEm, (float)(ordem < 12 ? ordem : 12) * NV_ENTRA_PASSO_MS + 120.0f, agoraQ); sobe = (1.0f - a) * 20.0f; }
+            ordem++;
+            gfx_opacidade_grupo = og * a;
+            snprintf(g, sizeof g, "%d", nVis - i);
+            gfx_cor((GfxRect){ P.xLista + 12.0f, ys + 10.0f + sobe, P.wLista - 24.0f, 1.0f }, 0.0f, 1.0f, 1.0f, 1.0f, 0.10f);
+            { TxtLinha ta = txt_linha_corta(TXT_G21B, i18n("Outros canais"), 201, 212, 225, 255, P.wLista - 120.0f);
+              TxtLinha tc = txt_linha(TXT_G18M, g, TX);
+              txt_desenhar_alpha(ta, P.xLista + 12.0f, ys + 14.0f + sobe + (33.0f - ta.h) * 0.5f, 0.8f);
+              txt_desenhar_alpha(tc, P.xLista + 12.0f + ta.w + 12.0f, ys + 14.0f + sobe + (33.0f - tc.h) * 0.5f, 0.5f); }
+            gfx_opacidade_grupo = og;
+          }
+          yy += GRUPO_H;
+          ys = top + yy - rolarLista;
+        } else if (cab == 1) {
           char g[120], ini[8];
           int cont = 0;
-          for (int k = i; k < nVis && !strcmp(linhas[vis[k]].addon, l->addon); k++) cont += linhas[vis[k]].tipo == JG_LINHA_LINK;
+          for (int k = i; k < nVis && !linhas[vis[k]].outro && !strcmp(linhas[vis[k]].addon, l->addon); k++) cont += linhas[vis[k]].tipo == JG_LINHA_LINK;
           if (ys + GRUPO_H > top && ys < P.fimLista) {
             float r, gg, b;
             if (painelEm) { a = revela_entra(painelEm, (float)(ordem < 12 ? ordem : 12) * NV_ENTRA_PASSO_MS + 120.0f, agoraQ); sobe = (1.0f - a) * 20.0f; }
@@ -1578,7 +1733,7 @@ static void desenharJogo(void) {
                           txt_desenhar_alpha(tc, P.xLista + 60.0f + ta.w + 12.0f, ys + 14.0f + sobe + (33.0f - tc.h) * 0.5f, 0.5f); } }
             gfx_opacidade_grupo = og;
           }
-          yy += GRUPO_H; ultimo = l->addon;
+          yy += GRUPO_H;
           ys = top + yy - rolarLista;
         }
         visivel = ys + lh >= top && ys <= P.fimLista;
@@ -1597,9 +1752,29 @@ static void desenharJogo(void) {
       }
       gfx_sem_recorte();
       if (painelEm && revela_onda_fim(painelEm, agoraQ - 600u)) painelEm = 0;
-      if (!nVis)
-        txt_desenhar_alpha(txt_linha_corta(TXT_V2_24, i18n(busca ? "Buscando links…" : "Nenhum link agora"), TX,
-                                           P.wLista - 40.0f), P.xLista + 20.0f, top + 8.0f, 0.6f); } }
+      if (!nVis) {
+        // Lista vazia: procurando (links chegando, ou o jogo da Arena ainda sem
+        // par com os addons lidos ate aqui), ou o fim da busca com o botao para
+        // a aba Add-ons.
+        int lidos = 0, total = 0, pronto = jogos_andamento(&lidos, &total);
+        int procura = busca || (esperaLinks && !pronto);
+        float ty = top + 8.0f;
+        TxtLinha tv = txt_linha_corta(TXT_V2_24, i18n(procura ? "Buscando links…" : "Nenhum link agora"), TX, P.wLista - 40.0f);
+        txt_desenhar_alpha(tv, P.xLista + 20.0f, ty, 0.6f);
+        ty += (float)tv.h + 16.0f;
+        if (!pronto && total > 0) {
+          char st[96];
+          snprintf(st, sizeof st, i18n("Lendo os addons… %d de %d"), lidos, total);
+          txt_desenhar_alpha(txt_linha_corta(TXT_G18M, st, TX, P.wLista - 40.0f), P.xLista + 20.0f, ty, 0.5f);
+        } else if (semLinksBotao()) {
+          const char *rb = i18n("Add-ons");
+          float bw = botao_largura(rb, NULL, 1), bh = botaoH();
+          GfxRect rbt = { P.xLista + 20.0f, ty, bw, bh };
+          if (bw > P.wLista - 40.0f) rbt.w = P.wLista - 40.0f;
+          botao_pilula(rbt, rb, NULL, coluna >= 0 ? 1.0f : 0.0f, 1, 0, 1.0f);
+          if (!fechando) alvo(rbt, clip, NULL, ptIrAddons, 0, 0);
+        }
+      } } }
   gfx_opacidade_grupo = og;
 }
 

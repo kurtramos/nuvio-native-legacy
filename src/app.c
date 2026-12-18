@@ -1243,16 +1243,112 @@ static void fitPassivaPermitir(void) {
 #endif
 }
 
-static void origemFontes(const CatItem *c) {
+static void origemFontesDe(const char *imdb, const char *origem) {
   char base[NV_ADDON_URL_MAX] = "";
   // CatItem.origem e "#<hash da base>" (descoberta.c); o id de manifesto so
   // aparece em cache antigo. desc_base_da_origem entende os dois.
   // So para id PROPRIO de addon (evento, canal, "streamed:..."): TMDB e anime
   // (kitsu/mal) seguem perguntando a todos — quem os publica quase nunca e quem
   // tem as fontes (Torrentio e afins declaram esses prefixos).
-  if (c && addons_id_opaco(c->imdb) && !desc_base_da_origem(c->origem, base, sizeof base))
-    addons_base_por_id_copiar(c->origem, base, sizeof base);
+  if (imdb && addons_id_opaco(imdb) && !desc_base_da_origem(origem, base, sizeof base))
+    addons_base_por_id_copiar(origem, base, sizeof base);
   addons_definir_origem(base);
+}
+static void origemFontes(const CatItem *c) {
+  origemFontesDe(c ? c->imdb : NULL, c ? c->origem : "");
+}
+
+// ITEM DE ADDON COM OS ADDONS AINDA CHEGANDO (TCL, perfil "Sports+" com ~32
+// addons: os manifestos levaram ~3 min depois da troca de perfil). O addon de
+// origem de um evento/canal so e achado pela base dele na lista (ou pelo id do
+// manifesto, em cache antigo, que so existe depois da sonda): antes disso a
+// busca saia ampla, para os addons sem manifesto lido, e voltava vazia — OK no
+// item "nao fazia nada", e minutos depois funcionava. Agora a busca ESPERA a
+// origem aparecer (ou os manifestos terminarem, ou ORIGEM_ESPERA_MS) e sai
+// sozinha, com a ilha mostrando "Lendo os addons… N de M". Nada bloqueia: a
+// conferencia e um passo por quadro (origemEsperaPasso).
+#define ORIGEM_ESPERA_MS 60000u
+static struct {
+  int ativo, renovar;
+  char alvo[64], imdb[64], tipo[24], origem[96];
+  Uint32 desde;
+} origemEspera;
+// Manifestos lidos dos addons ligados. 1 = todos (ou nenhum addon na lista).
+static int addonsLidos(int *lidos, int *total) {
+  int n = addons_n(), l = 0, t = 0;
+  for (int i = 0; i < n; i++) {
+    if (!addons_ativo(i)) continue;
+    t++;
+    if (addons_sondado(i)) l++;
+  }
+  if (lidos) *lidos = l;
+  if (total) *total = t;
+  return t > 0 && l >= t;
+}
+static int origemAchada(const char *imdb, const char *origem) {
+  char base[NV_ADDON_URL_MAX] = "";
+  if (!addons_id_opaco(imdb) || !origem || !origem[0] || !strcmp(origem, "cinemeta")) return 1;
+  if (desc_base_da_origem(origem, base, sizeof base)) return 1;
+  return addons_base_por_id_copiar(origem, base, sizeof base) && base[0];
+}
+// So ha o que esperar logo depois de a lista de addons mudar (troca de perfil,
+// sync da conta, abertura do app): um addon morto nunca tem o manifesto lido, e
+// sem esta janela um item cuja origem saiu da lista esperaria 60 s toda vez.
+#define ORIGEM_JANELA_MS (5u * 60u * 1000u)
+static unsigned origemVersaoVista;
+static Uint32 origemVersaoEm;
+static int origemVersaoTem;
+static void origemVersaoConferir(void) {
+  unsigned v = addons_versao();
+  if (!origemVersaoTem || v != origemVersaoVista) {
+    origemVersaoTem = 1; origemVersaoVista = v; origemVersaoEm = SDL_GetTicks();
+  }
+}
+// 1 = a busca de `alvo` ficou esperando a origem (sai em origemEsperaPasso).
+static int buscaEsperaOrigem(const CatItem *c, const char *alvo, int renovar) {
+  origemVersaoConferir();
+  if (!c || !alvo || !alvo[0] || origemAchada(c->imdb, c->origem) || addonsLidos(NULL, NULL) ||
+      SDL_GetTicks() - origemVersaoEm >= ORIGEM_JANELA_MS) {
+    origemEspera.ativo = 0;
+    return 0;
+  }
+  if (!origemEspera.ativo || strcmp(origemEspera.alvo, alvo)) {
+    origemEspera.desde = SDL_GetTicks();
+    printf("[addons] %s: addon de origem ainda sem manifesto; a busca espera os addons\n", alvo);
+    fflush(stdout);
+  }
+  origemEspera.ativo = 1;
+  origemEspera.renovar = renovar;
+  snprintf(origemEspera.alvo, sizeof origemEspera.alvo, "%s", alvo);
+  snprintf(origemEspera.imdb, sizeof origemEspera.imdb, "%s", c->imdb);
+  snprintf(origemEspera.tipo, sizeof origemEspera.tipo, "%s", c->tipo);
+  snprintf(origemEspera.origem, sizeof origemEspera.origem, "%s", c->origem);
+  return 1;
+}
+static void origemEsperaPasso(void) {
+  int lidos = 0, total = 0, pronto;
+  Uint32 agora;
+  origemVersaoConferir();
+  if (!origemEspera.ativo) return;
+  // Saiu do titulo (nem pagina, nem player): ninguem espera mais a lista.
+  if (!detail_aberto() && !player_aberto()) { origemEspera.ativo = 0; return; }
+  agora = SDL_GetTicks();
+  pronto = addonsLidos(&lidos, &total);
+  if (pronto || origemAchada(origemEspera.imdb, origemEspera.origem) ||
+      agora - origemEspera.desde >= ORIGEM_ESPERA_MS) {
+    origemEspera.ativo = 0;
+    printf("[addons] %s: busca que esperava a origem sai agora (%d de %d manifestos, %u ms)\n",
+           origemEspera.alvo, lidos, total, (unsigned)(agora - origemEspera.desde));
+    fflush(stdout);
+    stream_definir_alvo(origemEspera.alvo);
+    origemFontesDe(origemEspera.imdb, origemEspera.origem);
+    if (origemEspera.renovar) addons_buscar_renovar(origemEspera.alvo, origemEspera.tipo);
+    else addons_buscar(origemEspera.alvo, origemEspera.tipo);
+    return;
+  }
+  { char st[96];
+    snprintf(st, sizeof st, i18n("Lendo os addons… %d de %d"), lidos, total);
+    ilha_atividade(st, total > 0 ? (float)lidos / (float)total : -1.0f); }
 }
 
 static void buscarParaPlayerModo(int renovar) {
@@ -1277,8 +1373,10 @@ static void buscarParaPlayerModo(int renovar) {
   {
     const CatItem *c = cat_item(player_indice());
     if (c && alvo[0]) {
-      origemFontes(c);
-      if (renovar) addons_buscar_renovar(alvo,c->tipo); else addons_buscar(alvo,c->tipo);
+      if (!buscaEsperaOrigem(c, alvo, renovar)) {
+        origemFontes(c);
+        if (renovar) addons_buscar_renovar(alvo,c->tipo); else addons_buscar(alvo,c->tipo);
+      }
       addons_buscar_legendas(alvo,c->tipo);
     }
   }
@@ -4113,6 +4211,24 @@ static void tentarProximaFonteVOD(void) {
 // em toda troca de canal; o "0" e o botao do OSD voltam a ele (e trocam de lugar).
 static char ultCanalId[80], ultCanalNome[140], ultCanalBase[600];
 static char atualCanalBase[600];
+// ESPERA PELO CATALOGO (TCL, troca para um perfil com ~32 addons). A troca de
+// perfil esvazia o catalogo e o do perfil novo so sai quando os addons
+// respondem; nesse meio cat_acrescentar recusa (n < 1) e o canal da Arena/guia
+// ou o link do jogo escolhido nao faziam NADA. O pedido fica guardado e sai
+// sozinho assim que o catalogo existir (ate ESPERA_CAT_MS), com a ilha dizendo
+// que esta abrindo. Esperar, e nao criar um catalogo de 1 item: ver a nota em
+// legacytube.c (LT_ESPERA_CAT_MS).
+#define ESPERA_CAT_MS 45000u
+enum { EC_NADA = 0, EC_CANAL, EC_LINK };
+static struct { int tipo, entrada, link; Uint32 ate; CatItem it; } esperaCat;
+static void esperarCatalogo(int tipo, const CatItem *it, int entrada, int link) {
+  esperaCat.tipo = tipo; esperaCat.entrada = entrada; esperaCat.link = link;
+  if (it) esperaCat.it = *it;
+  esperaCat.ate = SDL_GetTicks() + ESPERA_CAT_MS;
+  printf("[app] catalogo vazio (perfil carregando): %s espera o catalogo\n",
+         tipo == EC_CANAL ? "canal" : "link do jogo");
+  fflush(stdout);
+}
 static void tocarCanal(const CatItem *it) {
   int ni;
   if (!it || !it->imdb[0]) return;
@@ -4124,7 +4240,11 @@ static void tocarCanal(const CatItem *it) {
   snprintf(atualCanalBase, sizeof atualCanalBase, "%s", guia_canal_origem());
   ni = cat_indice_por_imdb(it->imdb);
   if (ni < 0) ni = cat_acrescentar(it);
-  if (ni < 0) return;
+  if (ni < 0) {
+    if (cat_n() < 1) esperarCatalogo(EC_CANAL, it, -1, -1);
+    return;
+  }
+  esperaCat.tipo = EC_NADA;   // um canal que abriu cancela o pedido que esperava
   limparFonteVOD();
   if (player_aberto() || player_retido()) player_encerrar();
   diagnostico_cancelar_vazao();
@@ -4406,6 +4526,8 @@ static void tocarLinkDoJogo(int entrada, int link) {
   char url[NV_MEDIA_URL_MAX];
   if (aguardandoFonte == 2) return;
   k = jogos_item_da_entrada(entrada);
+  if (k < 0 && cat_n() < 1) { esperarCatalogo(EC_LINK, NULL, entrada, link); return; }
+  esperaCat.tipo = EC_NADA;
   ci = cat_item(k);
   if (!ci || !ci->imdb[0]) return;
   n = jogos_links_fontes(entrada, link, &l, &esc);
@@ -6853,7 +6975,8 @@ void app_atualizar(float dt, Uint32 agora) {
         // e serie, mesmo quando o catalogo ja trouxe elenco.
         if (!strcmp(ci->tipo, "series") || strcmp(ci->tipo, "movie") ||
             ci->nElenco == 0 || desc_elenco_precisa_pessoas(ci)) desc_episodios(i, 0);
-        { stream_definir_alvo(alvo); origemFontes(ci); addons_buscar(alvo, ci->tipo); }
+        { stream_definir_alvo(alvo);
+          if (!buscaEsperaOrigem(ci, alvo, 0)) { origemFontes(ci); addons_buscar(alvo, ci->tipo); } }
         aquecerAoAbrirTitulo();
         // Legendas do OpenSubtitles junto: sao dezenas por titulo e a busca
         // leva segundos. Pedir so quando o dono abre a folha de faixas faria
@@ -7952,6 +8075,20 @@ void app_atualizar(float dt, Uint32 agora) {
       abrirTitulo(&it, 0, 1);
     } }
   legacytube_passo(tela == TELA_LEGACYTUBE);
+  // A busca de fontes que esperava o addon de origem (ver buscaEsperaOrigem).
+  origemEsperaPasso();
+  // O canal / link do jogo que esperava o catalogo (ver esperarCatalogo).
+  if (esperaCat.tipo != EC_NADA) {
+    if (cat_n() > 0) {
+      int t = esperaCat.tipo;
+      esperaCat.tipo = EC_NADA;
+      if (t == EC_CANAL) { CatItem c = esperaCat.it; tocarCanal(&c); }
+      else tocarLinkDoJogo(esperaCat.entrada, esperaCat.link);
+    } else if ((int)(esperaCat.ate - SDL_GetTicks()) <= 0) {
+      esperaCat.tipo = EC_NADA;
+      ilha_avisar("abrir", ILHA_ERRO, NULL, i18n("Não deu para abrir o título nesta TV."), 4000u, 0);
+    } else ilha_atividade(i18n("Abrindo…"), -1.0f);
+  }
   // ENVIAR PARA A TV: o servidor, o pedido aceito (abre pelo caminho de
   // sempre) e o controle (cast.h, castui.h).
   cast_passo();

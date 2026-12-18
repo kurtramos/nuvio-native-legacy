@@ -4577,6 +4577,7 @@
   T("Outras falhas", "Egyéb hibák"),
   T("Outros", "Egyéb"),
   T("Outros avisos", "Egyéb figyelmeztetések"),
+  T("Outros canais", "Egyéb csatornák"),
   T("Outubro", "Október"),
   T("Ouvindo as falas… %d%%", "Beszéd figyelése… %d%%"),
   T("Ouvindo…", "Hallgatom…"),

@@ -4576,6 +4576,7 @@
   T("Outras falhas", "Otros fallos"),
   T("Outros", "Otros"),
   T("Outros avisos", "Otros avisos"),
+  T("Outros canais", "Otros canales"),
   T("Outubro", "Octubre"),
   T("Ouvindo as falas… %d%%", "Escuchando el habla… %d%%"),
   T("Ouvindo…", "Escuchando…"),

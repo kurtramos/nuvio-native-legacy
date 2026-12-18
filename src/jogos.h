@@ -97,6 +97,8 @@ typedef struct {
   int  falhou;             // 1 = este link falhou ha pouco nesta TV (fontesmortas); 0 = nada se sabe
   int  velMs;              // 0 = nao medido ainda, > 0 = latencia HEAD em ms, -1 = lento/sem resposta,
                            // -2 = medindo, -3 = nunca medido (resolve/debrid, nao http)
+  int  outro;              // 1 = link de outro esporte ou de evento encerrado (jogos_link_outro):
+                           // vai para o fim, no grupo "Outros canais", e o pulo automatico so chega nele no fim
 } JgLinha;
 
 // Sonda leve (HEAD em fundo) da velocidade dos links do jogo aberto no painel.
@@ -157,6 +159,15 @@ int  jogos_links_ordem(JgRef *r, int n, int maxTotal, int maxAddon);
 int  jogos_esporte(const char *texto);
 // 1 = linha de doacao ("Support us", Ko-fi, Patreon...), que nao e o jogo.
 int  jogos_nao_e_link(const char *texto);
+// 1 = o link e de OUTRO esporte ou de um evento encerrado: o texto dele (name +
+// title/description) diz "Ended", ou nomeia um esporte/liga diferente de
+// `esporte` (JG_ESP_*) sem nomear o do jogo ("Soccer PPV 36" num jogo da NBA).
+// Palavras que estao no titulo do proprio jogo (`jogo`) nao contam.
+// JG_ESP_OUTRO: so o "Ended" vale.
+int  jogos_link_outro(const char *texto, int esporte, const char *jogo);
+// 1 = a linha e um AVISO do addon ("Tip: Use an external player..."), nao um
+// link: nem conta como link, nem entra no pulo automatico.
+int  jogos_link_aviso(const char *rotulo, const char *descricao);
 // O texto da linha de um link: `l1` = name e a primeira linha do title/
 // description do addon, `l2` = o resto. Quebras viram " · "; o nome do addon
 // (que o parser poe no name vazio) e pedaco repetido saem.

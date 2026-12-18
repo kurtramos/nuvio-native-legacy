@@ -4577,6 +4577,7 @@
   T("Outras falhas", "Andra fel"),
   T("Outros", "Övrigt"),
   T("Outros avisos", "Andra varningar"),
+  T("Outros canais", "Andra kanaler"),
   T("Outubro", "Oktober"),
   T("Ouvindo as falas… %d%%", "Lyssnar på talet… %d%%"),
   T("Ouvindo…", "Lyssnar…"),

@@ -4577,6 +4577,7 @@
   T("Outras falhas", "إخفاقات أخرى"),
   T("Outros", "أخرى"),
   T("Outros avisos", "تحذيرات أخرى"),
+  T("Outros canais", "قنوات أخرى"),
   T("Outubro", "أكتوبر"),
   T("Ouvindo as falas… %d%%", "جارٍ الاستماع إلى الكلام… %d%%"),
   T("Ouvindo…", "جارٍ الاستماع…"),

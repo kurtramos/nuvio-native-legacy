@@ -355,6 +355,78 @@ int jogos_esporte(const char *texto) {
   return JG_ESP_OUTRO;
 }
 
+// --- link de outro esporte ou de evento encerrado ---------------------------
+// Addons de esporte devolvem para QUALQUER jogo os feeds genericos deles
+// ("Kaizu | Soccer PPV 36 · NL · Next", "... · Ended · Feed 1") — no painel de
+// um jogo da NBA isso era metade da lista. So nomes de esporte e de liga grande,
+// sem as siglas curtas da tabela de cima que tambem sao nome de time ("racing",
+// "copa", "t20"...): aqui um falso positivo empurra um link bom para o fim.
+static const char *const O_FUTEBOL[] = { "soccer", "futbol", "futebol", "football", "calcio", "premier league",
+                                         "la liga", "laliga", "bundesliga", "serie a", "ligue 1",
+                                         "champions league", "mls", "epl", NULL };
+static const char *const O_AMERICANO[] = { "nfl", "ncaaf", "american football", "college football", NULL };
+static const char *const O_BASQUETE[] = { "nba", "wnba", "ncaab", "basketball", "baloncesto", "basquete",
+                                          "basketbol", "euroleague", NULL };
+static const char *const O_HOQUEI[] = { "nhl", "hockey", NULL };
+static const char *const O_BEISEBOL[] = { "mlb", "baseball", NULL };
+static const char *const O_TENIS[] = { "tennis", "atp", "wta", NULL };
+static const char *const O_CRIQUETE[] = { "cricket", "ipl", NULL };
+static const char *const O_LUTA[] = { "ufc", "mma", "boxing", "wwe", "wrestling", NULL };
+static const char *const O_MOTOR[] = { "f1", "formula 1", "motogp", "nascar", "indycar", NULL };
+static const struct { int esporte; const char *const *palavras; } OUTRO_ESP[] = {
+  { JG_ESP_FUTEBOL, O_FUTEBOL }, { JG_ESP_AMERICANO, O_AMERICANO }, { JG_ESP_BASQUETE, O_BASQUETE },
+  { JG_ESP_HOQUEI, O_HOQUEI }, { JG_ESP_BEISEBOL, O_BEISEBOL }, { JG_ESP_TENIS, O_TENIS },
+  { JG_ESP_CRIQUETE, O_CRIQUETE }, { JG_ESP_LUTA, O_LUTA }, { JG_ESP_MOTOR, O_MOTOR },
+};
+// " palavra " dentro de `m` (ja normalizado e com espaco nas pontas).
+static int temPalavra(const char *m, const char *w) {
+  char p[48];
+  snprintf(p, sizeof p, " %s ", w);
+  return strstr(m, p) != NULL;
+}
+int jogos_link_outro(const char *texto, int esporte, const char *jogo) {
+  char n[600], m[604], nj[200], mj[204];
+  int proprio = 0, outro = 0;
+  jogos_normalizar(texto ? texto : "", n, sizeof n);
+  snprintf(m, sizeof m, " %s ", n);
+  if (temPalavra(m, "ended")) return 1;
+  if (esporte <= JG_ESP_OUTRO || esporte >= JG_ESP_N) return 0;
+  jogos_normalizar(jogo ? jogo : "", nj, sizeof nj);
+  snprintf(mj, sizeof mj, " %s ", nj);
+  for (size_t i = 0; i < sizeof OUTRO_ESP / sizeof *OUTRO_ESP; i++)
+    for (const char *const *w = OUTRO_ESP[i].palavras; *w; w++) {
+      // O nome do proprio jogo nao conta ("Inter Miami MLS" num jogo da MLS).
+      if (temPalavra(mj, *w) || !temPalavra(m, *w)) continue;
+      // "Football" num jogo da NFL e o proprio esporte, nao futebol.
+      if (esporte == JG_ESP_AMERICANO && !strcmp(*w, "football")) { proprio = 1; continue; }
+      if (OUTRO_ESP[i].esporte == esporte) proprio = 1;
+      else outro = 1;
+    }
+  return outro && !proprio;
+}
+
+// Linha de AVISO do addon, nao um link: "Tip: Use an external player",
+// "Note: ...", "Info: ...". Vale o comeco do nome ou do texto (emoji e
+// pontuacao da frente nao contam).
+static int comecaAviso(const char *s) {
+  static const char *const AVISO[] = { "tip", "tips", "note", "info", NULL };
+  if (!s) return 0;
+  while (*s && !((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') || (*s >= '0' && *s <= '9'))) s++;
+  for (int i = 0; AVISO[i]; i++) {
+    size_t k = strlen(AVISO[i]), j = 0;
+    const char *q;
+    while (j < k && (s[j] >= 'A' && s[j] <= 'Z' ? s[j] + 32 : s[j]) == AVISO[i][j]) j++;
+    if (j < k) continue;
+    q = s + k;
+    while (*q == ' ') q++;
+    if (*q == ':') return 1;
+  }
+  return 0;
+}
+int jogos_link_aviso(const char *rotulo, const char *descricao) {
+  return comecaAviso(rotulo) || comecaAviso(descricao);
+}
+
 // --- descricao do addon: liga e estado ------------------------------------
 // "League: English Championship Category: FOOTBALL Status: LIVE" (Nuvio Live
 // Sports) numa linha so, ou um rotulo por linha. A liga ficava com o resto

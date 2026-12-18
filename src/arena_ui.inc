@@ -250,15 +250,27 @@ static void arAbrirTimesModal(void) {
   }
 }
 
-// Abre o painel de links do jogo dos addons `id`; sem jogo casado, a aba Add-ons.
-static void arAbrirLinksDe(int id) {
+// Abre o painel de links do jogo dos addons `id`. Sem jogo casado ainda (os
+// addons ainda chegando), o painel abre do mesmo jeito, procurando o jogo da
+// ESPN `j` nos addons a cada copia (abrirJogoEspera): nunca mais a aba Add-ons
+// no lugar dos links. Sem `j`, a aba Add-ons, como antes.
+static void arAbrirLinksDe(int id, const ArJogo *j) {
   arModal = AR_MOD_NADA;
   if (arAddonIdx(id) >= 0) {
     abrirJogo(id);
+  } else if (j) {
+    abrirJogoEspera(j);
   } else {
     arAba = AR_ABA_ADDONS;
     arZona = AR_ZONA_LISTA;
   }
+}
+// O botao do painel sem links: fecha o painel e vai para a aba Add-ons.
+static void arIrAddons(void) {
+  voltarAoPainel();
+  arModal = AR_MOD_NADA;
+  arAba = AR_ABA_ADDONS; arFocoAba = AR_ABA_ADDONS;
+  arZona = AR_ZONA_LISTA;
 }
 
 static void arPedirCanal(const ArCanal *c) {
@@ -323,11 +335,11 @@ static void arPtHeroBtn(int i, int b) {
   }
   if (i == 0) {
     if (arHeroCanal.valido) arPedirCanal(&arHeroCanal);
-    else if (arAddonIdx(arHeroAddonId) >= 0) arAbrirLinksDe(arHeroAddonId);
+    else if (arAddonIdx(arHeroAddonId) >= 0) arAbrirLinksDe(arHeroAddonId, &arJogos[arHeroIdx]);
     else arAbrirCentral(&arJogos[arHeroIdx]);
   } else if (i == 1) {
     if (celular() && castui_pode_enviar()) castui_abrir_envio();
-    else arAbrirLinksDe(arHeroAddonId);
+    else arAbrirLinksDe(arHeroAddonId, &arJogos[arHeroIdx]);
   } else if (i == 2) {
     arAbrirCentral(&arJogos[arHeroIdx]);
   }
@@ -340,9 +352,9 @@ static void arPtCentralBtn(int i, int b) {
   if (i == -1) { arModal = AR_MOD_NADA; return; }
   if (i == 0) {
     if (arCentralCanal.valido) { arModal = AR_MOD_NADA; arPedirCanal(&arCentralCanal); }
-    else arAbrirLinksDe(arCentralAddonId);
+    else arAbrirLinksDe(arCentralAddonId, &arCentralJogo);
   } else if (i == 1) {
-    arAbrirLinksDe(arCentralAddonId);
+    arAbrirLinksDe(arCentralAddonId, &arCentralJogo);
   } else if (i == 2) {
     arAvisarLembrete(arena_lembrete_alternar(&arCentralJogo));
   } else if (i == 3) {

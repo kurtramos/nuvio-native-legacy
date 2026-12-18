@@ -4576,6 +4576,7 @@
   { "Outras falhas", "Other failures" },
   { "Outros", "Other" },
   { "Outros avisos", "Other warnings" },
+  { "Outros canais", "Other channels" },
   { "Outubro", "October" },
   { "Ouvindo as falas… %d%%", "Listening to the speech… %d%%" },
   { "Ouvindo…", "Listening…" },
