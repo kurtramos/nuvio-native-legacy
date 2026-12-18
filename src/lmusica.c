@@ -166,7 +166,7 @@ static char contDe[24];
 // As tocadas nesta sessao do app (as ultimas LM_TOCADAS): a continuacao evita
 // repeti-las enquanto houver outras.
 #define LM_TOCADAS 200
-static char tocadas[LM_TOCADAS][16];
+static char tocadas[LM_TOCADAS][24];
 static int nTocadas, iTocadas;
 
 static void marcarTocada(const char *id) {
@@ -214,48 +214,64 @@ static void refazerOrdem(int ci, int fixa) {
 // comecar sem esperar o YouTube.
 typedef struct {
   int ger, pronto, falhou;
-  char id[24];
-  char url[2048], ua[400], titulo[200], canal[100], capa[600], erro[200], codec[8];
+  char id[64];
+  char url[2048], ua[400], titulo[200], canal[100], capa[600], erro[200], codec[16], origem[96];
   long dur;
-  int kbps;
+  int kbps, bits, hz;
+  double iniSeg, fimSeg;
   Uint32 quando;
   LtTrecho tr[LT_MAX_TRECHOS];
   int nTr;
 } Resolvido;
 static Resolvido res, pre;
 static int gerRes, gerPre;
+static LmusResolvedorExt resolvedorExt;
+static LmusHistExt histExt;
 
-typedef struct { int ger, qualidade, proxima; char id[24]; } PedidoR;
+void lmus_definir_resolvedor_externo(LmusResolvedorExt fn) { resolvedorExt = fn; }
+void lmus_definir_hist_externo(LmusHistExt fn) { histExt = fn; }
+
+typedef struct { int ger, qualidade, proxima; char id[64]; } PedidoR;
 
 static void *fioResolver(void *a) {
   PedidoR *p = a;
-  char arg[64], *json;
-  char url[2048] = "", ua[400] = "", e[200] = "", tit[200] = "", canal[100] = "", capa[600] = "", codec[8] = "";
+  char arg[96], *json = NULL;
+  char url[2048] = "", ua[400] = "", e[200] = "", tit[200] = "", canal[100] = "", capa[600] = "", codec[16] = "", orig[96] = "";
   LtTrecho tr[LT_MAX_TRECHOS];
-  int nTr = 0, kbps = 0;
+  int nTr = 0, kbps = 0, bits = 0, hz = 0;
+  double iniSeg = 0.0, fimSeg = 0.0;
   long dur = 0;
   Resolvido *alvo = p->proxima ? &pre : &res;
-  snprintf(arg, sizeof arg, "%s|1080|0|%d", p->id, p->qualidade);
-  json = chamarKotlin("resolverMusica", arg);
-  if (json) {
-    js_texto_raiz(json, "erro", e, sizeof e);
-    js_texto_raiz(json, "url", url, sizeof url);
-    js_texto_raiz(json, "ua", ua, sizeof ua);
-    js_texto_raiz(json, "titulo", tit, sizeof tit);
-    js_texto_raiz(json, "canal", canal, sizeof canal);
-    js_texto_raiz(json, "capa", capa, sizeof capa);
-    js_texto_raiz(json, "codec", codec, sizeof codec);
-    { const char *d = strstr(json, "\"duracao\":"); if (d) dur = strtol(d + 10, NULL, 10); }
-    { const char *k = strstr(json, "\"kbps\":"); if (k) kbps = (int)strtol(k + 7, NULL, 10); }
-  }
-  // SPONSORBLOCK na musica: o trecho sem musica do clipe (e patrocinio).
-  if (url[0] && !e[0]) {
-    char q[300], *sb;
-    snprintf(q, sizeof q, "https://sponsor.ajay.app/api/skipSegments?videoID=%s&categories=%s", p->id,
-             "%5B%22music_offtopic%22%2C%22sponsor%22%5D");
-    sb = rede_baixar(q, 8);
-    nTr = legacytube_ler_trechos(sb, tr, LT_MAX_TRECHOS);
-    free(sb);
+  if (!strncmp(p->id, "loc:", 4) || !strncmp(p->id, "sub:", 4)) {
+    // Faixa local Hi-Res / .cue ou Subsonic (My server): nunca cai no NewPipe.
+    if (!resolvedorExt || !resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
+      snprintf(e, sizeof e, "%s", i18n("Faixa indisponível"));
+    }
+  } else if (resolvedorExt && resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
+    // Resolvedor externo tratou
+  } else {
+    snprintf(arg, sizeof arg, "%s|1080|0|%d", p->id, p->qualidade);
+    json = chamarKotlin("resolverMusica", arg);
+    if (json) {
+      js_texto_raiz(json, "erro", e, sizeof e);
+      js_texto_raiz(json, "url", url, sizeof url);
+      js_texto_raiz(json, "ua", ua, sizeof ua);
+      js_texto_raiz(json, "titulo", tit, sizeof tit);
+      js_texto_raiz(json, "canal", canal, sizeof canal);
+      js_texto_raiz(json, "capa", capa, sizeof capa);
+      js_texto_raiz(json, "codec", codec, sizeof codec);
+      { const char *d = strstr(json, "\"duracao\":"); if (d) dur = strtol(d + 10, NULL, 10); }
+      { const char *k = strstr(json, "\"kbps\":"); if (k) kbps = (int)strtol(k + 7, NULL, 10); }
+    }
+    // SPONSORBLOCK na musica: o trecho sem musica do clipe (e patrocinio).
+    if (url[0] && !e[0]) {
+      char q[300], *sb;
+      snprintf(q, sizeof q, "https://sponsor.ajay.app/api/skipSegments?videoID=%s&categories=%s", p->id,
+               "%5B%22music_offtopic%22%2C%22sponsor%22%5D");
+      sb = rede_baixar(q, 8);
+      nTr = legacytube_ler_trechos(sb, tr, LT_MAX_TRECHOS);
+      free(sb);
+    }
   }
   printf("[legacymusic] resolver %s%s: %s%s, %d trecho(s)%s%s\n", p->proxima ? "(proxima) " : "", p->id,
          url[0] && !e[0] ? "audio" : "falhou: ", url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr,
@@ -272,7 +288,9 @@ static void *fioResolver(void *a) {
       snprintf(alvo->canal, sizeof alvo->canal, "%s", canal);
       snprintf(alvo->capa, sizeof alvo->capa, "%s", capa);
       snprintf(alvo->codec, sizeof alvo->codec, "%s", codec);
-      alvo->dur = dur; alvo->kbps = kbps; alvo->quando = SDL_GetTicks();
+      snprintf(alvo->origem, sizeof alvo->origem, "%s", orig);
+      alvo->dur = dur; alvo->kbps = kbps; alvo->bits = bits; alvo->hz = hz; alvo->iniSeg = iniSeg; alvo->fimSeg = fimSeg;
+      alvo->quando = SDL_GetTicks();
       memcpy(alvo->tr, tr, sizeof tr); alvo->nTr = nTr;
     } else {
       alvo->falhou = 1; alvo->pronto = 0;
@@ -308,9 +326,10 @@ static int nTrechos, volumePronto;
 static unsigned pulados;
 // LEGACY+ STEP 3. O volume que a LegacyMusic pediu ao backend (transicoes e o
 // fim do timer), a velocidade dela, o audio que toca e o timer para dormir.
-static int volEnviado = -1, velAplicada = 100, kbpsAtual;
-static char preId[24];         // a proxima ja pedida ao resolver (uma vez por musica)
-static char codecAtual[8];
+static int volEnviado = -1, velAplicada = 100, kbpsAtual, bitsAtual, hzAtual;
+static double iniSegPend;
+static char preId[64];         // a proxima ja pedida ao resolver (uma vez por musica)
+static char codecAtual[16], origemAtual[96];
 static unsigned timerGer;
 static int timerModo;          // 0 desligado, 1..4 minutos, 5 fim da musica
 static Uint32 timerFim;        // SDL_GetTicks do fim (minutos)
@@ -324,7 +343,7 @@ static void pararSom(void) {
     if (velAplicada != 100) { video_velocidade(100); velAplicada = 100; }
   }
   urlAtual[0] = 0;
-  codecAtual[0] = 0; kbpsAtual = 0;
+  codecAtual[0] = 0; origemAtual[0] = 0; kbpsAtual = 0; bitsAtual = 0; hzAtual = 0; iniSegPend = 0.0;
 }
 
 static void resolverAtual(void) {
@@ -395,6 +414,10 @@ void lmus_tocar_a_seguir(const LtItem *it) {
 
 void lmus_radio(const LtItem *semente0) {
   if (!semente0 || !semente0->id[0]) return;
+  if (!strncmp(semente0->id, "loc:", 4) || !strncmp(semente0->id, "sub:", 4)) {
+    lmus_tocar_lista(semente0, 1, 0);
+    return;
+  }
   lmpv_radio_iniciado(semente0);   // "Para voce": os radios que a pessoa comeca
   lmus_tocar_lista(semente0, 1, 0);
   snprintf(radioId, sizeof radioId, "%s", semente0->id);
@@ -446,6 +469,7 @@ static int naFila(const char *id) {
 static void contPedir(void) {
   int ci = atualIdx();
   if (ci < 0 || !legacytube_disponivel() || !ajustes_lm_radio_fim()) return;   // "Radio depois da fila"
+  if (!strncmp(fila[ci].id, "loc:", 4) || !strncmp(fila[ci].id, "sub:", 4)) return;
 
   snprintf(contDe, sizeof contDe, "%s", fila[ci].id);
   contPend = 1;
@@ -556,6 +580,12 @@ static void registrarHistorico(void) {
   int ci = atualIdx();
   if (ci < 0) return;
   marcarTocada(fila[ci].id);
+  // Faixas locais ("loc:") ou de servidor proprio ("sub:") nunca entram no
+  // historico compartilhado com a V1 nem no arquivo sincronizado pelo LegaSync.
+  if (!strncmp(fila[ci].id, "loc:", 4) || !strncmp(fila[ci].id, "sub:", 4)) {
+    if (histExt) histExt(&fila[ci]);
+    return;
+  }
   ltbib_hist_registrar(legacytube_bib(), LT_MUSICA, &fila[ci], 0.0, (double)fila[ci].duracao, (long long)time(NULL));
   legacytube_bib_gravar();
 }
@@ -684,10 +714,24 @@ void lmus_passo(int naTela) {
     video_definir_dv(0);
     video_definir_mp4(1);
     som_musica_url(res.url);   // o som desta abertura e o da LegacyMusic (som.h)
-    if (!video_tocar(res.url)) { falhou("video_tocar"); return; }
+#ifdef NV_ANDROID
+    video_definir_recorte_tempo(res.url, res.iniSeg, res.fimSeg);
+#endif
+    if (!video_tocar(res.url)) {
+#ifdef NV_ANDROID
+      video_definir_recorte_tempo("", 0.0, 0.0);
+#endif
+      falhou("video_tocar"); return;
+    }
     snprintf(urlAtual, sizeof urlAtual, "%s", res.url);
     snprintf(codecAtual, sizeof codecAtual, "%s", res.codec);
-    kbpsAtual = res.kbps;
+    snprintf(origemAtual, sizeof origemAtual, "%s", res.origem);
+    kbpsAtual = res.kbps; bitsAtual = res.bits; hzAtual = res.hz;
+#ifdef NV_ANDROID
+    iniSegPend = 0.0;
+#else
+    iniSegPend = res.iniSeg;
+#endif
     volEnviado = -1;
     // VELOCIDADE (Ajustes > LegacyMusic), mantendo o tom; o backend aplica
     // quando o pipeline fica pronto.
@@ -710,7 +754,10 @@ void lmus_passo(int naTela) {
   if (!urlAtual[0] || (estado != LM_TOCANDO && estado != LM_PAUSADO)) return;
   // O trailer mudo de antes pode ter deixado o volume em 0: o volume da musica
   // e mandado assim que o backend fica pronto, e depois so quando muda.
-  if (video_pronto() || video_tocando()) { volumePronto = 1; volumeMusica(); }
+  if (video_pronto() || video_tocando()) {
+    volumePronto = 1; volumeMusica();
+    if (iniSegPend > 0.5) { video_buscar(iniSegPend); iniSegPend = 0.0; }
+  }
   if (video_falhou()) { falhou("backend"); return; }
   // O timer para dormir (minutos): o volume ja desceu nos ultimos 10 s.
   if (estado == LM_TOCANDO && timerModo >= 1 && timerModo <= 4 && timerFim &&
@@ -752,4 +799,25 @@ void lmus_passo(int naTela) {
                   q >= 0 ? nomeTrecho(trechos[q].categoria) : i18n("Trecho pulado"), 2500u, 0);
     }
   }
+}
+
+int lmus_audio_detalhe(char *codec, size_t nc, int *bits, int *hz, int *kbps,
+                       char *origem, size_t no) {
+  if (!codecAtual[0]) return 0;
+  if (codec && nc) snprintf(codec, nc, "%s", codecAtual);
+  if (bits) *bits = bitsAtual;
+  if (hz) *hz = hzAtual;
+  if (kbps) *kbps = kbpsAtual;
+  if (origem && no) snprintf(origem, no, "%s", origemAtual);
+  return 1;
+}
+
+int lmus_fila_mover(int kAseguir, int dir) {
+  int i1 = pos + 1 + kAseguir;
+  int i2 = i1 + (dir < 0 ? -1 : 1);
+  if (i1 <= pos || i1 >= nFila || i2 <= pos || i2 >= nFila) return 0;
+  int tmp = ordem[i1];
+  ordem[i1] = ordem[i2];
+  ordem[i2] = tmp;
+  return 1;
 }

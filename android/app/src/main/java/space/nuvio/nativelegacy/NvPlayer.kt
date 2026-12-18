@@ -1601,9 +1601,35 @@ object NvPlayer {
 
     // --- abrir / liberar ------------------------------------------------------
 
-    private fun itemMidia(url: String): MediaItem {
+    @Volatile private var recorteUrl: String = ""
+    @Volatile private var recorteIniMs: Long = 0L
+    @Volatile private var recorteFimMs: Long = 0L
+
+    @JvmStatic fun definirRecorte(url: String, iniMs: Long, fimMs: Long) {
+        recorteUrl = url
+        recorteIniMs = if (iniMs > 0L) iniMs else 0L
+        recorteFimMs = if (fimMs > recorteIniMs && fimMs > 0L) fimMs else 0L
+    }
+
+    // Mantem o recorte vinculado a `url` durante toda a sessao (inclusive em
+    // reaberturas de recuperacao), mas nunca vaza para uma URL diferente nem
+    // e limpo por um pre-preparo em segundo plano (realOpen == false).
+    private fun itemMidia(url: String, realOpen: Boolean = false): MediaItem {
         val baixa = url.lowercase()
         val item = MediaItem.Builder().setUri(url)
+        val rUrl = recorteUrl
+        val rIni = recorteIniMs
+        val rFim = recorteFimMs
+        if (rUrl.isNotEmpty() && rUrl == url && (rIni > 0L || rFim > 0L)) {
+            val cb = MediaItem.ClippingConfiguration.Builder()
+            if (rIni > 0L) cb.setStartPositionMs(rIni)
+            if (rFim > rIni && rFim > 0L) cb.setEndPositionMs(rFim)
+            item.setClippingConfiguration(cb.build())
+        } else if (realOpen && rUrl.isNotEmpty() && rUrl != url) {
+            recorteUrl = ""
+            recorteIniMs = 0L
+            recorteFimMs = 0L
+        }
         if (comoTs.contains(url)) item.setMimeType(MimeTypes.VIDEO_MP2T)
         else if (baixa.contains(".m3u8") || baixa.contains("m3u8?") || comoHls.contains(url) || manifestoHls(baixa)) item.setMimeType(MimeTypes.APPLICATION_M3U8)
         else if (baixa.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD)
@@ -1936,7 +1962,7 @@ object NvPlayer {
             aplicarEncaixe()
 
             if (preparada == null) {
-                val mediaItem = itemMidia(url)
+                val mediaItem = itemMidia(url, realOpen = true)
                 var inicioAceito = false
                 if (inicioMs > 0) {
                     try {

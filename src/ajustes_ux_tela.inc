@@ -34,6 +34,8 @@ static const Item TELA[] = {
     // Nuvio Legacy+ step 3: o som da LegacyMusic e do LegacyTube (som.h) e o
     // Equalizador (eqtela.h). Tambem no hub Legacy+.
     ROT("LegacyMusic"),
+      OPC(AJ_LM_DESIGN), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
+      OPC(AJ_LM_AUTOPLAY_ESTILO), OPC(AJ_LM_ROMANIZAR),
       OPC(AJ_LM_QUALIDADE), OPC(AJ_LM_ENTRE), OPC(AJ_LM_NORMALIZAR), OPC(AJ_LM_PULAR_SILENCIO),
       OPC(AJ_LM_VELOCIDADE), OPC(AJ_LM_TIMER), OPC(AJ_LM_LETRAS), OPC(AJ_LM_RADIO_FIM), OPC(AJ_EQ),
     // Nuvio Legacy+ step 3: o player do LegacyTube (ltmenu.h) e o reforco de
@@ -357,6 +359,8 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     // O som da LegacyMusic (mockup "LegacyMusic · Sound") e o Equalizador, que
     // tambem vale para o LegacyTube e os filmes ("Usar em").
     ROT("LegacyMusic"), OPC(AJ_LM_PAIS),
+      OPC(AJ_LM_DESIGN), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
+      OPC(AJ_LM_AUTOPLAY_ESTILO), OPC(AJ_LM_ROMANIZAR),
       OPC(AJ_LM_QUALIDADE), OPC(AJ_LM_ENTRE), OPC(AJ_LM_NORMALIZAR), OPC(AJ_LM_PULAR_SILENCIO),
       OPC(AJ_LM_VELOCIDADE), OPC(AJ_LM_TIMER), OPC(AJ_LM_LETRAS), OPC(AJ_LM_RADIO_FIM), OPC(AJ_EQ),
 #else
@@ -383,6 +387,7 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     OPC(AJ_NOVIDADES20), OPC(AJ_DICASCONTROLE),
     OPC(AJ_APOIAR),
     OPC(AJ_AVISO_LEGAL),
+    OPC(AJ_LM_LICENCAS),
     ROTS("App", ""), OPC(AJ_VERSAO_I), OPC(AJ_ATUALIZAR), OPC(AJ_ATUALIZAR_BETA), OPC(AJ_UPDATE_NOTIFICATIONS),
     ROTS("Registro", "para quem faz o app"),
       OPC(AJ_VER_REGISTRO), OPC(AJ_ENVIAR_LOG), OPC(AJ_ENVIO_AUTO), OPC(AJ_LOG_REDE),

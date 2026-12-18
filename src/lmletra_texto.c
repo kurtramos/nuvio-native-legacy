@@ -206,10 +206,12 @@ static void ordenar(LmLinha *l, int n) {   // insercao, estavel (a ordem do arqu
   }
 }
 
-int lmletra_lrc(const char *lrc, LmLinha *out, int max, char *txt, size_t nTxt) {
-  int n = 0;
+int lmletra_lrc_palavras(const char *lrc, LmLinha *out, int max, char *txt, size_t nTxt,
+                         LmPalavra *pals, int maxPals, int *nPals) {
+  int n = 0, np = 0;
   size_t usado = 0;
   const char *p = lrc;
+  if (nPals) *nPals = 0;
   if (!lrc || !out || max <= 0 || !txt || !nTxt) return 0;
   while (*p && n < max) {
     const char *fimL = strchr(p, '\n'), *q = p, *depois;
@@ -225,19 +227,34 @@ int lmletra_lrc(const char *lrc, LmLinha *out, int max, char *txt, size_t nTxt) 
       while (q < fimL && (*q == ' ' || *q == '\t')) q++;
     }
     if (nt) {
-      // O texto, sem o tempo de palavra (<mm:ss.xx>) e sem as pontas.
       size_t ini = usado;
+      int curPal = -1;
       while (q < fimL && (*q == ' ' || *q == '\t')) q++;
       for (; q < fimL && usado + 1 < nTxt; q++) {
-        if (*q == '<') { int ms = lerTempo(q, &depois); if (ms >= 0 && depois <= fimL) { q = depois - 1; continue; } }
+        if (*q == '<') {
+          int ms = lerTempo(q, &depois);
+          if (ms >= 0 && depois <= fimL) {
+            if (pals && np < maxPals) {
+              if (curPal >= 0) pals[curPal].fim = (int)(usado - ini);
+              curPal = np++;
+              pals[curPal].ms = ms;
+              pals[curPal].linhaOff = (int)ini;
+              pals[curPal].ini = (int)(usado - ini);
+              pals[curPal].fim = (int)(usado - ini);
+            }
+            q = depois - 1;
+            continue;
+          }
+        }
         if (*q == '\r') continue;
+        if (*q == ' ' && (usado == ini || txt[usado - 1] == ' ')) continue;
         txt[usado++] = *q;
       }
       while (usado > ini && (txt[usado - 1] == ' ' || txt[usado - 1] == '\t')) usado--;
-      // Espaco duplo (ou na frente) deixado pelo tempo de palavra: sai.
-      { size_t w = ini;
-        for (size_t r = ini; r < usado; r++) if (!(txt[r] == ' ' && (w == ini || txt[w - 1] == ' '))) txt[w++] = txt[r];
-        usado = w; }
+      if (curPal >= 0) {
+        pals[curPal].fim = (int)(usado - ini);
+        if (pals[curPal].ini > pals[curPal].fim) pals[curPal].ini = pals[curPal].fim;
+      }
       if (usado + 1 > nTxt) break;
       txt[usado++] = 0;
       for (int i = 0; i < nt && n < max; i++) { out[n].ms = tempos[i]; out[n].off = (int)ini; n++; }
@@ -246,7 +263,12 @@ int lmletra_lrc(const char *lrc, LmLinha *out, int max, char *txt, size_t nTxt) 
     p = *fimL ? fimL + 1 : fimL;
   }
   ordenar(out, n);
+  if (nPals) *nPals = np;
   return n;
+}
+
+int lmletra_lrc(const char *lrc, LmLinha *out, int max, char *txt, size_t nTxt) {
+  return lmletra_lrc_palavras(lrc, out, max, txt, nTxt, NULL, 0, NULL);
 }
 
 int lmletra_simples(const char *s, LmLinha *out, int max, char *txt, size_t nTxt) {
@@ -333,7 +355,7 @@ const char *lmletra_escolher(const char *json, double dur, const char **fim) {
 
 void lmletra_liberar(LmLetra *l) {
   if (!l) return;
-  free(l->linhas); free(l->texto);
+  free(l->linhas); free(l->texto); free(l->palavras);
   memset(l, 0, sizeof *l);
 }
 
@@ -368,9 +390,16 @@ int lmletra_ler_fontes(const char *ini, const char *fim, LmLetra *out, int permS
     size_t cap = strlen(s) + 1;
     out->linhas = malloc(sizeof *out->linhas * LML_MAX_LINHAS);
     out->texto = malloc(cap);
+    if (sinc) out->palavras = malloc(sizeof *out->palavras * LML_MAX_PALAVRAS);
     if (!out->linhas || !out->texto) { lmletra_liberar(out); free(s); return 0; }
-    out->n = sinc ? lmletra_lrc(s, out->linhas, LML_MAX_LINHAS, out->texto, cap)
+    out->n = sinc ? lmletra_lrc_palavras(s, out->linhas, LML_MAX_LINHAS, out->texto, cap,
+                                         out->palavras, out->palavras ? LML_MAX_PALAVRAS : 0, &out->nPalavras)
                   : lmletra_simples(s, out->linhas, LML_MAX_LINHAS, out->texto, cap);
+    if (out->palavras && out->nPalavras == 0) { free(out->palavras); out->palavras = NULL; }
+    else if (out->palavras && out->nPalavras > 0) {
+      LmPalavra *pr = realloc(out->palavras, sizeof *pr * (size_t)out->nPalavras);
+      if (pr) out->palavras = pr;
+    }
     out->sincronizada = sinc;
     if (out->n > 0) break;
     // LRC sem nenhum tempo valido: tenta a simples do mesmo objeto.

@@ -171,6 +171,11 @@ object LegacyTube {
             "topico" -> topico(arg)
             "sugestoes", "sugestoesMusica" -> sugestoes(arg)
             "comentarios" -> comentarios(arg)
+            "bibliotecaLocal" -> LmBiblioteca.escanear(ctx)
+            "permissaoAudio" -> JSONObject().put("ok", (ctx as? NuvioActivity)?.temPermissaoAudio() ?: true).toString()
+            "pedirPermissaoAudio" -> { (ctx as? NuvioActivity)?.pedirPermissaoAudio(); "{\"ok\":true}" }
+            "escolherPastaAudio" -> { (ctx as? NuvioActivity)?.escolherPastaAudio(); "{\"ok\":true}" }
+            "consumirRescanLocal" -> JSONObject().put("sim", (ctx as? NuvioActivity)?.consumirStudioRescan() ?: false).toString()
             else -> erro("acao desconhecida")
         }
 

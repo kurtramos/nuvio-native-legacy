@@ -229,6 +229,13 @@ static const char *uxSinonimos(int op) {
     case AJ_ARENA_LIGAS: return "legacy arena jogos ligas favoritas campeonatos leagues sports";
     case AJ_ARENA_LEMBRETES: return "legacy arena jogos lembretes agendados reminders sports";
     case AJ_ARENA_ALERTAS: return "legacy arena alertas placar gol ao vivo notificacoes live score alerts goals";
+    case AJ_LM_DESIGN: return "legacymusic studio design v1 v2 classico visual tema";
+    case AJ_LM_SKIN: return "legacymusic studio pele visual tocando agora padrao vinil poster";
+    case AJ_LM_VINIL: return "legacymusic studio vinil acabamento disco cores";
+    case AJ_LM_CORES_CAPA: return "legacymusic studio cores capa album dinamico";
+    case AJ_LM_AUTOPLAY_ESTILO: return "legacymusic studio autoplay familiar descoberta fila";
+    case AJ_LM_ROMANIZAR: return "legacymusic studio letras romanizar coreano japones romaji";
+    case AJ_LM_LICENCAS: return "licencas codigo aberto open source gpl creditos";
     case AJ_SEEK_ACELERAR: return "acelerar segurar tecla seta avanco rapido passo fixo seek hold accelerate speed up";
     case AJ_ABERTURA_ANIM: return "animacao abertura splash inicio legacy+ eco zoom pop logo entrada boot arranque carregamento launch animation";
     case AJ_ABERTURA: return "abertura splash inicio animacao zoom esmaecer fade direto rapido logo entrada boot arranque";

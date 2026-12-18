@@ -840,6 +840,7 @@ static const char *ajSelo(int op) {
   if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return "Android";
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return "Android";
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return "Android";
+  if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return "Android";
   if (uxAvancada(op)) return "Avançado";
   if (!uxTemPadrao(op)) return NULL;
   return escopoDe(op) == ESC_TV ? "Esta TV" : "Este perfil";
@@ -1367,7 +1368,8 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
     if ((op == AJ_VER_REGISTRO && !registro_ja_aberto()) || (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) ||
         (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) ||
         (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) ||
-        (op >= AJ_ARENA_ESCONDER_PLACAR && op <= AJ_ARENA_ALERTAS)) {
+        (op >= AJ_ARENA_ESCONDER_PLACAR && op <= AJ_ARENA_ALERTAS) ||
+        (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR)) {
       int r8, g8, b8;
       float w = ajCaps(TXT_G16B, "Novo", 1.9f, -1, 0, 0);
       ajAcento8(&r8, &g8, &b8);

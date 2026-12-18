@@ -226,7 +226,10 @@ static const char *ajVisualIcone(int op) {
     case AJ_ABERTURA: return "aj_clapperboard";
     case AJ_ABERTURA_ANIM: return "aj_clapperboard";
     case AJ_LM_QUALIDADE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
-    case AJ_LM_ENTRE: case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: return "aj_music";
+    case AJ_LM_ENTRE: case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM:
+    case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA:
+    case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR: return "aj_music";
+    case AJ_LM_LICENCAS: return "aj_file-text";
     case AJ_LT_REFORCO: case AJ_EQ: return "aj_audio-lines";
     case AJ_SEEK_PASSO: return "aj_fast-forward";
     case AJ_SEEK_ACELERAR: return "aj_activity";
