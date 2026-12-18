@@ -163,6 +163,7 @@ object LegacyTube {
             "resolverMusica" -> resolver(ctx, arg, true)
             "feed" -> feed(arg)
             "canal" -> canal(arg)
+            "canal_vivo" -> canalVivo(arg)
             "kiosk" -> kiosk(arg)
             "relacionados" -> relacionados(arg)
             "radioMusica" -> radioMusica(arg)
@@ -468,6 +469,32 @@ object LegacyTube {
         }
         val itensCanal = lista.ifEmpty { ultimosDoCanal(url) }
         return itens(itensCanal, info.name ?: "", info.url ?: url, avatar)
+    }
+
+    // PH Sports (step 7): checa a aba Ao vivo (LIVESTREAMS) de um ou mais canais
+    // oficiais separados por '|' e devolve os streams ao vivo no momento.
+    private fun canalVivo(urlsArg: String): String {
+        val urls = urlsArg.split('|', '\n').map { it.trim() }.filter { it.startsWith("http") }.take(4)
+        if (urls.isEmpty()) return erro("nenhum canal")
+        val vivos = mutableListOf<InfoItem>()
+        for (u in urls) {
+            try {
+                val info = ChannelInfo.getInfo(ServiceList.YouTube, u)
+                val aba = info.tabs.firstOrNull { it.contentFilters.contains(ChannelTabs.LIVESTREAMS) }
+                if (aba != null) {
+                    val tabItems = ChannelTabInfo.getInfo(ServiceList.YouTube, aba).relatedItems
+                    for (it in tabItems) {
+                        if (it is StreamInfoItem &&
+                            (it.streamType == StreamType.LIVE_STREAM || it.streamType == StreamType.AUDIO_LIVE_STREAM)) {
+                            vivos.add(it)
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.i(TAG, "[legacytube] canal_vivo: ${t.javaClass.simpleName}")
+            }
+        }
+        return itens(vivos)
     }
 
     private fun temFaixas(initEnd: Int, indexEnd: Int) = initEnd > 0 && indexEnd > 0

@@ -1457,5 +1457,28 @@ class NuvioActivity : SDLActivity() {
             )
         )
     }
+
+    // Legacy Arena 2 (step 7): checa e abre apps pagos (ex.: Pilipinas Live) ou Facebook
+    // sem nenhuma extracao de stream — apenas o intent normal do Android.
+    fun appInstalado(pacote: String): Boolean {
+        if (pacote.isEmpty()) return false
+        return try {
+            packageManager.getLaunchIntentForPackage(pacote) != null
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun abrirApp(pacote: String): Boolean {
+        if (pacote.isEmpty()) return false
+        return try {
+            val it = packageManager.getLaunchIntentForPackage(pacote) ?: return false
+            it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(it)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
 }
 

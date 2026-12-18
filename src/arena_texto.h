@@ -21,15 +21,23 @@
 #define AR_MAX_LEMBRETES  40
 #define AR_MAX_ESTAT      8
 #define AR_MAX_EVENTOS    12
+#define AR_MAX_LIGAS      64
+#define AR_MAX_SESSOES    16
+#define AR_MAX_PH_LIGAS   6
 
 enum { AR_ST_AGENDADO = 0, AR_ST_VIVO = 1, AR_ST_FIM = 2 };
+enum { AR_FONTE_ESPN = 0, AR_FONTE_TSDB = 1, AR_FONTE_PH_BASKET = 2, AR_FONTE_PH_VOLLEY = 3, AR_FONTE_PH_EPG = 4 };
+enum { AR_EV_PADRAO = 0, AR_EV_CORRIDA = 1, AR_EV_LUTA = 2, AR_EV_TENIS = 3 };
 
 typedef struct {
-  const char *esporte;     // slug ESPN: "soccer", "basketball", "tennis", ...
-  const char *liga;        // slug ESPN: "eng.1", "nba", ...
-  const char *nome;        // nome exibido: "Premier League", "NBA", ...
+  const char *esporte;     // slug ESPN ou identificador: "soccer", "basketball", ...
+  const char *liga;        // slug ESPN ou PH: "eng.1", "nba", "motogp", "ph.pba", ...
+  const char *nome;        // nome exibido: "Premier League", "NBA", "PBA", ...
   int         esp;         // JG_ESP_*
   int         padraoFav;   // 1 = ligada por padrao quando a pessoa ainda nao escolheu
+  int         fonte;       // AR_FONTE_*
+  int         ehPh;        // 1 = aparece na aba PH Sports
+  const char *extId;       // id TheSportsDB ("4407", "5708") ou nome busca API-Sports
 } ArLigaInfo;
 
 int ar_ligas_n(void);
@@ -40,22 +48,60 @@ typedef struct {
   char   id[32];
   int    ligaIdx;
   int    esporte;          // JG_ESP_*
+  int    tipoEvento;       // AR_EV_* (corrida, luta, tenis, padrao)
+  int    somenteAgenda;    // 1 = TheSportsDB (agenda e resultados, sem tempo ao vivo)
+  int    fonteApiSports;   // 1 = placar via chave API-Sports do usuario
   char   liga[64];
-  char   rodada[48];       // "Matchday 21", "Week 14", ""
+  char   rodada[48];       // "Matchday 21", "Week 14", "UFC 312", ""
   int    estado;           // AR_ST_*
   time_t inicio;           // Unix UTC; 0 = desconhecido
-  char   relogio[28];      // "67'", "Q3 4:12", "Set 2", "FT"
+  char   relogio[28];      // "67'", "Q3 4:12", "Lap 34/58", "FT"
   char   casa[80], casaSigla[12], casaId[24], casaPlacar[20], casaForma[24];
   char   fora[80], foraSigla[12], foraId[24], foraPlacar[20], foraForma[24];
   char   casaLogo[160], foraLogo[160];
   char   casaCor[10], foraCor[10];
   char   estadio[80];
   int    casaRank, foraRank;
-  char   evento[128];      // ultimo gol/lance ou resumo curto
+  char   evento[128];      // ultimo gol/lance ou top 3 pilotos / resumo curto
   char   emissoras[160];   // separadas por '|' ("Sky Sports Football|ESPN")
   unsigned placarMudouEm;  // SDL_GetTicks quando o placar mudou (pisca)
   int    mudouLado;        // 1 = casa, 2 = fora, 3 = ambos
+  // Corridas (F1/IndyCar/NASCAR): top 3 para o cartao ao vivo
+  char   piloto[3][40];
+  char   pilotoGap[3][20];
+  char   pilotoCor[3][10];
+  int    nPilotos;
+  int    nSessoes;         // numero de sessoes/lutas no evento
 } ArJogo;
+
+// Sessao de corrida (FP1/FP2/FP3/Quali/Sprint/Race) ou luta de card (UFC/PFL).
+typedef struct {
+  char   nome[48];         // "Practice 1", "Qualifying", "Race", "Main Event", "Middleweight"
+  int    estado;           // AR_ST_*
+  time_t inicio;
+  char   relogio[28];      // "Lap 34/58", "Round 2"
+  char   casa[64];         // lutador 1 ou lider / vencedor ("Verstappen")
+  char   fora[64];         // lutador 2 ou resultado ("Pole: Verstappen", "Norris P1")
+  char   peso[24];         // categoria peso ("MIDDLEWEIGHT", "STRAW", "")
+  int    ehPrincipal;      // 1 = Main Event ou Race
+  int    ehPrelim;         // 1 = Prelim bout
+} ArSessao;
+
+typedef struct {
+  char     eventoId[32];
+  char     titulo[96];     // "Abu Dhabi Grand Prix", "UFC 312"
+  char     subtitulo[128]; // "Yas Marina · Round 24"
+  int      tipoEvento;     // AR_EV_CORRIDA ou AR_EV_LUTA
+  int      nSessoes;
+  ArSessao sessoes[AR_MAX_SESSOES];
+} ArMultiEvento;
+
+// Fontes editaveis por liga PH (canais YouTube + pagina Facebook).
+typedef struct {
+  char ligaSlug[24];       // "ph.pba", "ph.mpbl", "ph.pvl", "ph.uaap", "ph.pfl"
+  char ytCanais[256];      // URLs de canais YouTube separados por '|'
+  char fbUrl[160];         // URL da pagina Facebook ("https://www.facebook.com/...")
+} ArPhFonte;
 
 typedef struct {
   int  pos;
@@ -151,5 +197,39 @@ void ar_chave_time(int ligaIdx, const char *teamId, char *dst, size_t n);
 int  ar_janela_time(ArJogo *v, int n, time_t agora, int maxPassados, int maxFuturos);
 // 1 = ao vivo, ou agendado para comecar em ate `janelaSeg` (ou atrasado ate 3 h).
 int  ar_jogo_iminente(const ArJogo *g, time_t agora, int janelaSeg);
+
+// --- Step 7 (Legacy Arena 2): multi-competicao, TheSportsDB, API-Sports, PH EPG ---
+
+// Le todas as sessoes de corrida (FP1..3, Quali, Sprint, Race) ou lutas de card
+// (Main Event, Main Card, Prelims) de um scoreboard/summary JSON da ESPN.
+int  ar_parse_multi_comp(const char *json, const char *eventoId, int esp, ArMultiEvento *out);
+
+// Le eventos de TheSportsDB (eventsnextleague.php / eventspastleague.php)
+// para MotoGP (4407) e Philippines Football League (5708). Agenda e resultados.
+int  ar_parse_thesportsdb(const char *json, int ligaIdx, ArJogo *out, int max);
+
+// API-Sports (v1.basketball.api-sports.io / v1.volleyball.api-sports.io).
+// Acha o id numerico da liga em /leagues?country=Philippines (ex.: "PBA", "MPBL", "PVL").
+int  ar_parse_apisports_liga_id(const char *json, const char *siglaLiga);
+// Le jogos de /games?league=<id>&date=<YYYY-MM-DD> (ehVolei: 0=basquete, 1=volei).
+int  ar_parse_apisports_jogos(const char *json, int ligaIdx, int ehVolei, ArJogo *out, int max);
+// Le x-ratelimit-requests-remaining e x-ratelimit-requests-limit dos cabecalhos HTTP.
+// Devolve 1 se encontrou o cabecalho restante.
+int  ar_parse_apisports_cota(const char *cabecalhos, int *restantes, int *limite);
+
+// Extrai jogos de PH Sports (PBA, MPBL, PVL, UAAP, PFL) dos titulos de EPG/canais
+// de IPTV da pessoa (ex.: "PBA: San Miguel vs Ginebra" no One Sports).
+typedef struct {
+  const char *canalNome;
+  const char *epgTitulo;
+  time_t      inicio;
+  time_t      fim;
+} ArEpgEntrada;
+int  ar_extrair_epg_ph(const ArEpgEntrada *entradas, int nEntradas, time_t agora, ArJogo *out, int max);
+
+// Fontes editaveis por liga PH (YouTube live + Facebook), gravadas localmente.
+int   ar_ph_fontes_padrao(ArPhFonte *out, int max);
+char *ar_ph_fontes_texto(const ArPhFonte *v, int n);
+int   ar_ph_fontes_ler(const char *txt, ArPhFonte *out, int max);
 
 #endif

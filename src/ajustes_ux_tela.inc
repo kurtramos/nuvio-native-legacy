@@ -198,6 +198,7 @@ static const Item TELA[] = {
     ROT("Legacy Arena"),
       OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
       OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES), OPC(AJ_ARENA_ALERTAS),
+      OPC(AJ_ARENA_TODAS_LIGAS), OPC(AJ_ARENA_APISPORTS),
 
   // ---- TELAS ---------------------------------------------------------------------
   SEC("Tela inicial", "Estilo, fileiras, barra lateral e Continuar assistindo", "aj_layout-dashboard"),
@@ -370,6 +371,7 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     ROT("Legacy Arena"),
       OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
       OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES), OPC(AJ_ARENA_ALERTAS),
+      OPC(AJ_ARENA_TODAS_LIGAS), OPC(AJ_ARENA_APISPORTS),
     ROT("Aparência"),
       OPC(AJ_ABERTURA_ANIM), OPC(AJ_DESCANSO_PAUSA), OPC(AJ_FONTE_TEXTO), OPC(AJ_SOURCE_BADGE_POSITION),
 #ifdef NV_ANDROID

@@ -240,6 +240,7 @@ void legacytube_feed(const char *urls) {
 }
 
 void legacytube_canal(const char *canalUrl) { pedir(LT_SLOT_CANAL, "canal", canalUrl); }
+void legacytube_canal_vivo(const char *canaisUrls) { pedir(LT_SLOT_CANAL, "canal_vivo", canaisUrls); }
 
 void legacytube_kiosk(int k) {
   static const char *const ids[LT_KIOSKS] = LT_KIOSK_IDS;

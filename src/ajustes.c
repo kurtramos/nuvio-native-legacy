@@ -900,6 +900,8 @@ typedef enum {
   // da capa, estilo do autoplay (Familiar / Descoberta), romanizar letras e
   // licencas de codigo aberto (Sobre e ajuda). Append-only.
   AJ_LM_DESIGN, AJ_LM_SKIN, AJ_LM_VINIL, AJ_LM_CORES_CAPA, AJ_LM_AUTOPLAY_ESTILO, AJ_LM_ROMANIZAR, AJ_LM_LICENCAS,
+  // LEGACY ARENA 2 (step 7): mostrar todas as ligas (por perfil) e chave API-Sports (so neste aparelho).
+  AJ_ARENA_TODAS_LIGAS, AJ_ARENA_APISPORTS,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -2256,6 +2258,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Estilo do AutoPlay", V_LM_AUTOPLAY_ESTILO, 2),        // local: lmAutoplayEstiloLocal
   ESC("Romanizar letras", V_LIGA, 2),                        // local: lmRomanizarLocal
   ACAO("Licenças de código aberto"),                         // -lmLicencas
+  ESC("Mostrar todas as ligas", V_LIGA, 2),                  // local: arenaTodasLigasLocal
+  ACAO("Chave API-Sports (PH)"),                             // -arenaApiSports (por aparelho, fora do LegaSync)
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2692,6 +2696,8 @@ static const char *CHAVE[] = {
   "lmAutoplayEstiloLocal",
   "lmRomanizarLocal",
   "-lmLicencas",
+  "arenaTodasLigasLocal",
+  "-arenaApiSports",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4191,6 +4197,10 @@ void ajustes_arena_esconder_placar_alternar(void) {
 }
 int  ajustes_arena_lembrete_sintonia(void) { return valor[AJ_ARENA_LEMBRETE_SINTONIA] == 0; }
 int  ajustes_arena_alertas(void) { return valor[AJ_ARENA_ALERTAS]; }
+int  ajustes_arena_todas_ligas(void) { return valor[AJ_ARENA_TODAS_LIGAS] == 0; }
+void ajustes_arena_todas_ligas_alternar(void) {
+  ajLtDefinir(AJ_ARENA_TODAS_LIGAS, valor[AJ_ARENA_TODAS_LIGAS] == 0 ? 1 : 0);
+}
 int  ajustes_lm_design(void) { return ajFaixa(AJ_LM_DESIGN, 2); }
 int  ajustes_lm_skin(void) { return ajFaixa(AJ_LM_SKIN, 3); }
 void ajustes_lm_definir_skin(int v) {
@@ -8572,6 +8582,19 @@ static const char *textoLeitura(int op) {
     snprintf(buf, sizeof buf, "%d", n);
     return buf;
   }
+  if (op == AJ_ARENA_APISPORTS) {
+    if (!arena_apisports_tem_chave()) return i18n("Não configurada");
+    {
+      char mask[32];
+      int rest = 0, lim = 100;
+      arena_apisports_chave_mascarada(mask, sizeof mask);
+      if (arena_apisports_cota(&rest, &lim))
+        snprintf(buf, sizeof buf, "%s \xc2\xb7 %d/%d", mask, rest, lim);
+      else
+        snprintf(buf, sizeof buf, "%s", mask);
+      return buf;
+    }
+  }
   if (op == AJ_EQ) {
     SomEq *e = som_eq();
     if (!e->ligado) return i18n("Desligado");
@@ -9132,6 +9155,8 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LM_AUTOPLAY_ESTILO: return "Familiar prioriza músicas que você já curte e sua biblioteca; Descoberta traz artistas novos parecidos com o seu gosto.";
     case AJ_LM_ROMANIZAR: return "Converte letras em coreano, japonês e cirílico para leitura em alfabeto latino.";
     case AJ_LM_LICENCAS: return "Design adapted from ReChord (dabestakoh), BitChord and Mochy Music · GPL-3.0";
+    case AJ_ARENA_TODAS_LIGAS: return "Busca jogos de todas as ligas na Legacy Arena, não só das favoritas. Desligado mantém o carregamento mais leve em aparelhos antigos.";
+    case AJ_ARENA_APISPORTS: return "Chave gratuita opcional da API-Sports para placares ao vivo de PBA, MPBL e PVL na aba PH Sports. Fica só neste aparelho e nunca é sincronizada.";
     case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";
     case AJ_FONTE_HDR: return "Preferir: fontes com HDR ou Dolby Vision vêm na frente. Indiferente: o formato não conta. Evitar: prefere SDR na mesma resolução. O Dolby Vision só entra se estiver ligado em Imagem e som; perfil 5 sem HDR10 fica atrás do HDR10, porque sai com cores erradas fora de TV Dolby Vision. Só vale para a escolha automática.";
@@ -11584,6 +11609,12 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp == AJ_ARENA_LIGAS) { arfAbrir(1); return; }
     if (focoOp == AJ_ARENA_TIMES) { arfAbrir(2); return; }
     if (focoOp == AJ_ARENA_LEMBRETES) { arfAbrir(3); return; }
+    if (focoOp == AJ_ARENA_APISPORTS) {
+      stCampo = focoOp;
+      teclado_abrir_com("Chave API-Sports (PH)", "Cole sua chave gratuita da API-Sports (vazio remove). Fica só neste aparelho.",
+                        80, NULL, "");
+      return;
+    }
     if (focoOp == AJ_CAST_NOME) {
       stCampo = focoOp;
       teclado_abrir_com("Nome deste aparelho", "Como os outros aparelhos veem este. Vazio usa o nome do Android.",
@@ -11710,6 +11741,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       else if (stCampo == AJ_FANART_CHAVE)    fanartDefinir(teclado_texto());
       else if (stCampo == AJ_ANIMESKIP_ID)    animeskipDefinir(teclado_texto());
       else if (stCampo == AJ_CAST_NOME)       { cast_nome_definir(teclado_texto()); uxNotificar("Ajuste salvo nesta TV."); }
+      else if (stCampo == AJ_ARENA_APISPORTS) { arena_apisports_definir_chave(teclado_texto()); uxNotificar("Ajuste salvo nesta TV."); }
       else if (stCampo == AJ_SEEKR_CHAVE)     { seekrDefinir(teclado_texto()); atomic_store_explicit(&skTeste, 0, memory_order_release); }
       else if (stCampo == AJ_SELOS_PACOTE_ADD) spAdicionar(teclado_texto());
       else if (stCampo == AJ_URL_M3U_ADD || stCampo == AJ_URL_XMLTV_ADD)

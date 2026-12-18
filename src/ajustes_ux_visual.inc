@@ -251,6 +251,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_ARENA_LIGAS: return "aj_trophy";
     case AJ_ARENA_LEMBRETES: return "aj_bell";
     case AJ_ARENA_ALERTAS: return "aj_bell";
+    case AJ_ARENA_TODAS_LIGAS: return "aj_trophy";
+    case AJ_ARENA_APISPORTS: return "aj_key";
     case AJ_DISCORD: return "aj_message-square";
     case AJ_ANIM: return "aj_activity";
     case AJ_ENQUETES: return "aj_bell";

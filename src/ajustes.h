@@ -1043,4 +1043,8 @@ int  ajustes_lm_autoplay_estilo(void);    // 0 = Familiar, 1 = Descoberta
 void ajustes_lm_definir_autoplay_estilo(int v);
 int  ajustes_lm_romanizar(void);          // 1 = romanizar letras
 void ajustes_lm_definir_romanizar(int v);
+
+// Legacy Arena 2 (step 7): 1 = buscar todas as ligas (nao so as favoritas).
+int  ajustes_arena_todas_ligas(void);
+void ajustes_arena_todas_ligas_alternar(void);
 #endif

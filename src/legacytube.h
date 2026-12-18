@@ -64,6 +64,8 @@ void legacytube_buscar(int modo, const char *consulta);
 void legacytube_feed(const char *urls);
 // Os videos de um canal (slot LT_SLOT_CANAL).
 void legacytube_canal(const char *canalUrl);
+// Streams ao vivo de um ou mais canais separados por '|' (slot LT_SLOT_CANAL).
+void legacytube_canal_vivo(const char *canaisUrls);
 // Uma prateleira do Inicio (k = LT_K_*), no slot LT_SLOT_K0 + k.
 void legacytube_kiosk(int k);
 // A "Musica em alta" da LegacyMusic (slot LT_SLOT_KMUSICA).

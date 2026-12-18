@@ -75,4 +75,31 @@ int  arena_lembrete_remover(const char *chave);
 // Quando um lembrete com auto-sintonia dispara, app.c consome uma vez para
 // sintonizar o canal IPTV casado (ou abrir o jogo).
 int  arena_pediu_auto_canal(ArCanal *out);
+
+// --- Step 7 (Legacy Arena 2) -------------------------------------------------
+// Jogos de uma liga especifica (pagina da liga: Ontem=-1, Hoje=0, Amanha=1).
+void arena_pedir_liga_dia(int ligaIdx, int diaOffset);
+int  arena_liga_jogos(int ligaIdx, int diaOffset, ArJogo *out, int max, int *carregando);
+
+// Detalhe multi-competicao (Race weekend F1/IndyCar/NASCAR, Fight card UFC/PFL).
+void arena_pedir_multi(int ligaIdx, const char *eventoId);
+int  arena_multi(const char *eventoId, ArMultiEvento *out, int *carregando);
+
+// API-Sports (por aparelho, NUNCA sincronizado via LegaSync, NUNCA logado).
+int  arena_apisports_tem_chave(void);
+void arena_apisports_chave_mascarada(char *dst, size_t n);
+void arena_apisports_definir_chave(const char *chave);
+int  arena_apisports_cota(int *restantes, int *limite);
+
+// PH Sports: fontes editaveis (canais YouTube + URL Facebook) e EPG da IPTV.
+int  arena_ph_fontes_obter(ArPhFonte *out, int max);
+void arena_ph_fontes_salvar(const ArPhFonte *v, int n);
+int  arena_ph_fonte_liga(const char *ligaSlug, ArPhFonte *out);
+void arena_atualizar_epg_ph(void);
+
+// Android intents para apps pagos (ex.: Pilipinas Live) e URLs externas (Facebook).
+// Sem extracao de stream: so abre o app instalado ou o navegador.
+int  arena_app_instalado(const char *pacote);
+int  arena_abrir_app(const char *pacote);
+int  arena_abrir_url_externa(const char *url);
 #endif

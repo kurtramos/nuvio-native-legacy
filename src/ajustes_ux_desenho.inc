@@ -1369,6 +1369,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
         (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) ||
         (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) ||
         (op >= AJ_ARENA_ESCONDER_PLACAR && op <= AJ_ARENA_ALERTAS) ||
+        op == AJ_ARENA_TODAS_LIGAS || op == AJ_ARENA_APISPORTS ||
         (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR)) {
       int r8, g8, b8;
       float w = ajCaps(TXT_G16B, "Novo", 1.9f, -1, 0, 0);

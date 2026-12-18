@@ -8,29 +8,40 @@
 #include "idioma.h"
 #include "ilha.h"
 #include "perfis.h"
+#include "perfiltv.h"
 #include "rede.h"
 #include <SDL2/SDL.h>
+#ifdef NV_ANDROID
+#include <jni.h>
+#endif
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-#define AR_ESPN_BASE   "https://site.web.api.espn.com"
-#define AR_POLL_MS     50000u   // ~50 s ao vivo (leve na caixa de 1 GB)
-#define AR_POLL_BG_MS  90000u   // ~90 s em segundo plano quando Alertas de placar esta ligado
+#define AR_ESPN_BASE      "https://site.web.api.espn.com"
+#define AR_TSDB_BASE      "https://www.thesportsdb.com/api/v1/json/123"
+#define AR_APISPORTS_BSK  "https://v1.basketball.api-sports.io"
+#define AR_APISPORTS_VOL  "https://v1.volleyball.api-sports.io"
+#define AR_POLL_MS        50000u   // ~50 s ao vivo (leve na caixa de 1 GB)
+#define AR_POLL_BG_MS     90000u   // ~90 s em segundo plano quando Alertas de placar esta ligado
 #define AR_POLL_BG_LENTO_MS 600000u   // 10 min: nenhum jogo que importa ao vivo nem perto de comecar
 #define AR_ALERTA_JANELA_S  1800      // "perto de comecar" = ate 30 min
-#define AR_CACHE_VIVO  45       // s
-#define AR_CACHE_CLAS  900      // 15 min
-#define AR_CACHE_TIMES 86400    // 24 h
-#define AR_CACHE_RES   60       // 1 min
-#define AR_CACHE_TJ    300      // 5 min (agenda do time)
-#define AR_FILA_MAX    16
-#define AR_TJ_LER_MAX  220      // jogos lidos do /schedule antes da janela (temporada da MLB ~ 180)
-#define AR_ALERTAS_MAX 16
+#define AR_CACHE_VIVO     45       // s
+#define AR_CACHE_TSDB     21600    // 6 h (TheSportsDB: agenda e resultados, poucos pedidos)
+#define AR_CACHE_AS_LIGA  604800   // 7 dias (/leagues?country=Philippines)
+#define AR_CACHE_AS_JOGOS 180      // 3 min (API-Sports: 100 chamadas/dia)
+#define AR_CACHE_CLAS     900      // 15 min
+#define AR_CACHE_TIMES    86400    // 24 h
+#define AR_CACHE_RES      60       // 1 min
+#define AR_CACHE_TJ       300      // 5 min (agenda do time)
+#define AR_FILA_MAX       48
+#define AR_TJ_LER_MAX     220      // jogos lidos do /schedule antes da janela (temporada da MLB ~ 180)
+#define AR_ALERTAS_MAX    16
 
-enum { JOB_SCOREBOARD = 1, JOB_CLASSIF = 2, JOB_TIMES = 3, JOB_RESUMO = 4, JOB_TIME_JOGOS = 5 };
+enum { JOB_SCOREBOARD = 1, JOB_CLASSIF = 2, JOB_TIMES = 3, JOB_RESUMO = 4,
+       JOB_TIME_JOGOS = 5, JOB_LIGA_DIA = 6, JOB_MULTI = 7 };
 typedef struct {
   int  tipo;
   int  ligaIdx;
@@ -65,6 +76,22 @@ static ArJogo    timeJogos[AR_MAX_TIME_JOGOS];
 static int       nTimeJogos, timeJogosCarreg;
 static char      timeJogosAlvo[48];       // "<ligaIdx>:<id>" (ids repetem entre ligas)
 
+// Pagina da liga (jogos de uma liga num dia: Ontem=-1, Hoje=0, Amanha=1).
+static ArJogo    ligaJogos[64];
+static int       nLigaJogos, ligaJogosIdx = -1, ligaJogosDia, ligaJogosCarreg;
+
+// Detalhe multi-competicao (Race weekend / Fight card).
+static ArMultiEvento multiEv;
+static char      multiAlvo[32];
+static int       multiTem, multiCarreg;
+
+// API-Sports (por aparelho, nunca sincronizado, nunca logado).
+static char      apiSportsChave[96];
+static int       apiSportsCarregado;
+static int       apiSportsRest = -1, apiSportsLim = 100;
+static ArPhFonte phFontes[AR_MAX_PH_LIGAS];
+static int       nPhFontes, phFontesCarregado;
+
 // Alertas de placar/gol CANDIDATOS: o fio trabalhador so enfileira (sob a
 // trava); o fio da tela filtra pelos times seguidos (alertaPermitido le as
 // preferencias, que so o fio da tela mexe) e avisa na ilha.
@@ -80,7 +107,7 @@ static int       alertaPermitido(const ArJogo *g);
 static int           perfilCarreg = -1;
 static ArSeguido     seguidos[AR_MAX_SEGUIDOS];
 static int           nSeguidos;
-static unsigned char ligasFav[32];
+static unsigned char ligasFav[AR_MAX_LIGAS];
 static ArLembrete    lembretes[AR_MAX_LEMBRETES];
 static int           nLembretes;
 static Uint32        ultimoCheckLembMs;
@@ -90,6 +117,37 @@ static Uint32        autoCanalEm;
 #define AR_AUTO_VALIDADE_MS 90000u   // pedido de auto-sintonia vale 90 s; depois e velho
 
 static void salvarLembretes(void);
+
+static void garantirApiSportsChave(void) {
+  char *txt;
+  if (apiSportsCarregado) return;
+  apiSportsCarregado = 1;
+  apiSportsChave[0] = 0;
+  txt = dados_ler("arena-apisports-key.txt");
+  if (txt) {
+    char *nl = strpbrk(txt, "\r\n");
+    if (nl) *nl = 0;
+    snprintf(apiSportsChave, sizeof apiSportsChave, "%s", txt);
+    free(txt);
+  }
+}
+
+static void garantirPhFontes(void) {
+  char *txt;
+  if (phFontesCarregado) return;
+  phFontesCarregado = 1;
+  nPhFontes = ar_ph_fontes_padrao(phFontes, AR_MAX_PH_LIGAS);
+  txt = dados_ler("arena-ph-fontes.txt");
+  if (txt) {
+    ArPhFonte lido[AR_MAX_PH_LIGAS];
+    int nl = ar_ph_fontes_ler(txt, lido, AR_MAX_PH_LIGAS);
+    if (nl > 0) {
+      memcpy(phFontes, lido, (size_t)nl * sizeof *lido);
+      nPhFontes = nl;
+    }
+    free(txt);
+  }
+}
 
 static void carregarPrefs(int p) {
   char arq[64], *txt;
@@ -108,7 +166,7 @@ static void carregarPrefs(int p) {
   snprintf(arq, sizeof arq, "arena-ligas-p%d.txt", p);
   if ((txt = dados_ler(arq)) != NULL) {
     // O arquivo existe = a pessoa ja escolheu, mesmo que tenha desligado todas.
-    unsigned char tmp[32];
+    unsigned char tmp[AR_MAX_LIGAS];
     memset(tmp, 0, sizeof tmp);
     ar_ligas_fav_ler(txt, tmp, n);
     memcpy(ligasFav, tmp, sizeof ligasFav);
@@ -210,6 +268,148 @@ static void dataYyyymmdd(int diaOffset, char dst[12]) {
   snprintf(dst, 12, "%04d%02d%02d", tmBuf.tm_year + 1900, tmBuf.tm_mon + 1, tmBuf.tm_mday);
 }
 
+static void dataIsoDia(int diaOffset, char dst[16]) {
+  time_t t = time(NULL) + (time_t)diaOffset * 86400;
+  struct tm tmBuf;
+#ifdef _WIN32
+  localtime_s(&tmBuf, &t);
+#else
+  localtime_r(&t, &tmBuf);
+#endif
+  snprintf(dst, 16, "%04d-%02d-%02d", tmBuf.tm_year + 1900, tmBuf.tm_mon + 1, tmBuf.tm_mday);
+}
+
+// Janela de jogos nas Filipinas (11:00..23:59 PHT = 03:00..16:00 UTC) para
+// economizar a cota gratuita de 100 chamadas/dia da API-Sports.
+static int janelaJogosPh(void) {
+  time_t ag = time(NULL);
+  struct tm g;
+#ifdef _WIN32
+  gmtime_s(&g, &ag);
+#else
+  gmtime_r(&ag, &g);
+#endif
+  return g.tm_hour >= 3 && g.tm_hour <= 16;
+}
+
+// GET autenticado na API-Sports (header x-apisports-key, le x-ratelimit-*).
+// A chave NUNCA vai no log nem na URL.
+static char *baixarApiSports(const char *url, const char *cacheArq, int ttlSeg, const char *etiq, const char *chave) {
+  char *txt = lerCache(cacheArq, ttlSeg, etiq);
+  char cabChave[140];
+  const char *cabs[2];
+  RedePedido ped;
+  RedeResposta resp;
+  if (txt) return txt;
+  if (!chave || !chave[0]) return NULL;
+  snprintf(cabChave, sizeof cabChave, "x-apisports-key: %s", chave);
+  cabs[0] = cabChave;
+  cabs[1] = NULL;
+  memset(&ped, 0, sizeof ped);
+  memset(&resp, 0, sizeof resp);
+  ped.url = url;
+  ped.cabecalhos = cabs;
+  ped.prazo_ms = 12000u;
+  ped.seguir = 1;
+  if (rede_pedir(&ped, &resp) && resp.status >= 200 && resp.status < 300 && resp.corpo && resp.corpo[0]) {
+    int rest = -1, lim = 100;
+    if (resp.cabecalhos && ar_parse_apisports_cota(resp.cabecalhos, &rest, &lim)) {
+      pthread_mutex_lock(&trava);
+      apiSportsRest = rest;
+      apiSportsLim = lim;
+      pthread_mutex_unlock(&trava);
+    }
+    gravarCache(cacheArq, resp.corpo, etiq);
+    txt = strdup(resp.corpo);
+  }
+  rede_resposta_limpar(&resp);
+  return txt;
+}
+
+// Baixa jogos de qualquer liga (ESPN, TheSportsDB ou API-Sports) para `out`.
+static int baixarJogosLiga(int ligaIdx, int diaOffset, ArJogo *out, int max) {
+  const ArLigaInfo *li = ar_liga_info(ligaIdx);
+  char url[256], arq[96], *json;
+  int ttlVivo = ptv_gpu_fraca_atual() ? 90 : AR_CACHE_VIVO;
+  if (!li || !out || max <= 0) return 0;
+
+  if (li->fonte == AR_FONTE_TSDB) {
+    int n = 0;
+    snprintf(url, sizeof url, "%s/eventsnextleague.php?id=%s", AR_TSDB_BASE, li->extId);
+    snprintf(arq, sizeof arq, "arena-cache-tsdb-nx-%s.json", li->extId);
+    json = baixarOuCache(url, arq, AR_CACHE_TSDB, li->extId);
+    if (json) {
+      n = ar_parse_thesportsdb(json, ligaIdx, out, max);
+      free(json);
+    }
+    if (n < max) {
+      snprintf(url, sizeof url, "%s/eventspastleague.php?id=%s", AR_TSDB_BASE, li->extId);
+      snprintf(arq, sizeof arq, "arena-cache-tsdb-ps-%s.json", li->extId);
+      json = baixarOuCache(url, arq, AR_CACHE_TSDB, li->extId);
+      if (json) {
+        n += ar_parse_thesportsdb(json, ligaIdx, out + n, max - n);
+        free(json);
+      }
+    }
+    return n;
+  }
+
+  if (li->fonte == AR_FONTE_PH_BASKET || li->fonte == AR_FONTE_PH_VOLLEY) {
+    char chave[96], diaIso[16];
+    const char *base = (li->fonte == AR_FONTE_PH_VOLLEY) ? AR_APISPORTS_VOL : AR_APISPORTS_BSK;
+    int ehVolei = (li->fonte == AR_FONTE_PH_VOLLEY);
+    int asLigaId = -1, n = 0;
+    pthread_mutex_lock(&trava);
+    snprintf(chave, sizeof chave, "%s", apiSportsChave);
+    pthread_mutex_unlock(&trava);
+    if (!chave[0]) return 0;
+    // Fora da janela de jogos PH e no polling ao vivo (dia 0), usa cache longo de 30 min.
+    {
+      int ttl = (diaOffset == 0 && janelaJogosPh()) ? AR_CACHE_AS_JOGOS : 1800;
+      snprintf(url, sizeof url, "%s/leagues?country=Philippines", base);
+      snprintf(arq, sizeof arq, "arena-cache-as-lg-%s.json", ehVolei ? "vol" : "bsk");
+      json = baixarApiSports(url, arq, AR_CACHE_AS_LIGA, "PH", chave);
+      if (json) {
+        asLigaId = ar_parse_apisports_liga_id(json, li->extId);
+        free(json);
+      }
+      if (asLigaId <= 0) return 0;
+      dataIsoDia(diaOffset, diaIso);
+      snprintf(url, sizeof url, "%s/games?league=%d&date=%s", base, asLigaId, diaIso);
+      snprintf(arq, sizeof arq, "arena-cache-as-%s-d%d.json", li->liga, diaOffset);
+      json = baixarApiSports(url, arq, ttl, diaIso, chave);
+      if (json) {
+        n = ar_parse_apisports_jogos(json, ligaIdx, ehVolei, out, max);
+        free(json);
+      }
+    }
+    return n;
+  }
+
+  if (li->fonte == AR_FONTE_PH_EPG) return 0;   // preenchido por arena_atualizar_epg_ph()
+
+  // ESPN (site.web.api.espn.com)
+  {
+    char dia[12] = "";
+    int nn = 0;
+    if (diaOffset != 0) {
+      dataYyyymmdd(diaOffset, dia);
+      snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/scoreboard?dates=%s&limit=40",
+               AR_ESPN_BASE, li->esporte, li->liga, dia);
+      snprintf(arq, sizeof arq, "arena-cache-sb-%s-%s-d%d.json", li->esporte, li->liga, diaOffset);
+    } else {
+      snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/scoreboard?limit=40",
+               AR_ESPN_BASE, li->esporte, li->liga);
+      snprintf(arq, sizeof arq, "arena-cache-sb-%s-%s.json", li->esporte, li->liga);
+    }
+    json = baixarOuCache(url, arq, diaOffset != 0 ? 300 : ttlVivo, dia);
+    if (!json) return 0;
+    nn = ar_parse_scoreboard(json, ligaIdx, out, max);
+    free(json);
+    return nn;
+  }
+}
+
 static int cmpJogos(const void *a, const void *b) {
   const ArJogo *x = (const ArJogo *)a, *y = (const ArJogo *)b;
   int px = x->estado == AR_ST_VIVO ? 0 : (x->estado == AR_ST_AGENDADO ? 1 : 2);
@@ -225,34 +425,22 @@ static void executarJob(const ArJob *j) {
   if (!li) return;
 
   if (j->tipo == JOB_SCOREBOARD) {
-    char dia[12] = "";
     // static: so o fio de trabalho entra aqui, e ~250 KB na pilha estouram a
     // pilha de 256 KB das fibras do build WASM de um fio so.
     static ArJogo novos[64];
-    int nn;
-    if (j->diaOffset > 0) {
-      dataYyyymmdd(j->diaOffset, dia);
-      snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/scoreboard?dates=%s&limit=40",
-               AR_ESPN_BASE, li->esporte, li->liga, dia);
-      snprintf(arq, sizeof arq, "arena-cache-sb-%s-%s-d%d.json", li->esporte, li->liga, j->diaOffset);
-    } else {
-      snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/scoreboard?limit=40",
-               AR_ESPN_BASE, li->esporte, li->liga);
-      snprintf(arq, sizeof arq, "arena-cache-sb-%s-%s.json", li->esporte, li->liga);
-    }
-    json = baixarOuCache(url, arq, j->diaOffset > 0 ? 300 : AR_CACHE_VIVO, dia);
-    if (!json) return;
-    nn = ar_parse_scoreboard(json, j->ligaIdx, novos, 64);
-    free(json);
+    int nn = baixarJogosLiga(j->ligaIdx, j->diaOffset, novos, 64);
+    if (nn <= 0 && li->fonte != AR_FONTE_ESPN) return;
 
     pthread_mutex_lock(&trava);
     if (j->diaOffset == diaAtual) {
       static ArJogo ant[AR_MAX_JOGOS];
       int nAnt = nJogos, i, k = 0;
       memcpy(ant, jogos, (size_t)nAnt * sizeof *ant);
-      // Mantem jogos de outras ligas; substitui os desta liga.
-      for (i = 0; i < nAnt && k < AR_MAX_JOGOS; i++)
+      // Mantem jogos de outras ligas (e jogos EPG da mesma liga se API-Sports veio vazio).
+      for (i = 0; i < nAnt && k < AR_MAX_JOGOS; i++) {
         if (ant[i].ligaIdx != j->ligaIdx) jogos[k++] = ant[i];
+        else if (nn == 0 && !strncmp(ant[i].id, "epg", 3)) jogos[k++] = ant[i];
+      }
       int mudou = ar_detectar_gol(ant, nAnt, novos, nn, SDL_GetTicks());
       // Alerta discreto de placar/gol ou inicio/fim quando "Alertas de placar
       // ao vivo" estiver ligado. Aqui so os CANDIDATOS (um por jogo): quem e
@@ -361,6 +549,36 @@ static void executarJob(const ArJob *j) {
     }
     pthread_mutex_unlock(&trava);
     free(tmp);
+  } else if (j->tipo == JOB_LIGA_DIA) {
+    static ArJogo tmp[64];
+    int nt = baixarJogosLiga(j->ligaIdx, j->diaOffset, tmp, 64);
+    if (nt > 1) qsort(tmp, (size_t)nt, sizeof *tmp, cmpJogos);
+    pthread_mutex_lock(&trava);
+    if (ligaJogosIdx == j->ligaIdx && ligaJogosDia == j->diaOffset) {
+      if (nt > 0) memcpy(ligaJogos, tmp, (size_t)nt * sizeof *tmp);
+      nLigaJogos = nt;
+      ligaJogosCarreg = 0;
+    }
+    pthread_mutex_unlock(&trava);
+  } else if (j->tipo == JOB_MULTI) {
+    ArMultiEvento tmp;
+    int ok = 0;
+    if (li->fonte == AR_FONTE_ESPN) {
+      snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/scoreboard?limit=40",
+               AR_ESPN_BASE, li->esporte, li->liga);
+      snprintf(arq, sizeof arq, "arena-cache-sb-%s-%s.json", li->esporte, li->liga);
+      json = baixarOuCache(url, arq, AR_CACHE_VIVO, "");
+      if (json) {
+        ok = ar_parse_multi_comp(json, j->eventoId, li->esp, &tmp);
+        free(json);
+      }
+    }
+    pthread_mutex_lock(&trava);
+    if (!strcmp(multiAlvo, j->eventoId)) {
+      if (ok) { multiEv = tmp; multiTem = 1; }
+      multiCarreg = 0;
+    }
+    pthread_mutex_unlock(&trava);
   }
 }
 
@@ -412,12 +630,29 @@ static void enfileirar(const ArJob *j) {
 
 static void pedirFavoritas(int diaOffset) {
   int i, n = ar_ligas_n(), pedidas = 0;
+  int todas = ajustes_arena_todas_ligas();
+  int teto = todas ? (ptv_gpu_fraca_atual() ? 18 : 32) : 10;
   garantirPrefs();
-  for (i = 0; i < n && pedidas < 8; i++) {
+  garantirApiSportsChave();
+  // Favoritas primeiro (aparecem logo na tela).
+  for (i = 0; i < n && pedidas < teto; i++) {
     if (!ligasFav[i]) continue;
     ArJob j = { JOB_SCOREBOARD, i, diaOffset, "" };
     enfileirar(&j);
     pedidas++;
+  }
+  // Com "Todas as ligas" ligado, enfileira as demais progressivamente.
+  if (todas) {
+    for (i = 0; i < n && pedidas < teto; i++) {
+      const ArLigaInfo *li = ar_liga_info(i);
+      if (ligasFav[i] || !li || li->fonte == AR_FONTE_PH_EPG) continue;
+      if ((li->fonte == AR_FONTE_PH_BASKET || li->fonte == AR_FONTE_PH_VOLLEY) && !apiSportsChave[0]) continue;
+      {
+        ArJob j = { JOB_SCOREBOARD, i, diaOffset, "" };
+        enfileirar(&j);
+        pedidas++;
+      }
+    }
   }
   ultimoPollMs = SDL_GetTicks();
 }
@@ -434,11 +669,14 @@ static void trocarDia(int diaOffset) {
 
 void arena_abrir(void) {
   garantirPrefs();
+  garantirApiSportsChave();
+  garantirPhFontes();
   aberta = 1;
   pthread_mutex_lock(&trava);
   trocarDia(0);
   pthread_mutex_unlock(&trava);
   pedirFavoritas(0);
+  arena_atualizar_epg_ph();
 }
 
 // Fora da tela a lista volta a ser a de hoje: os alertas de placar em segundo
@@ -939,4 +1177,257 @@ void arena_encerrar(void) {
   if (ocupado) pthread_detach(fio);
   else pthread_join(fio, NULL);
   fioVivo = 0;
+}
+
+// --- Step 7 (Legacy Arena 2) -------------------------------------------------
+
+void arena_pedir_liga_dia(int ligaIdx, int diaOffset) {
+  ArJob j;
+  if (ligaIdx < 0 || ligaIdx >= ar_ligas_n()) return;
+  if (diaOffset < -1) diaOffset = -1;
+  if (diaOffset > 2) diaOffset = 2;
+  pthread_mutex_lock(&trava);
+  if (ligaJogosIdx == ligaIdx && ligaJogosDia == diaOffset && (nLigaJogos > 0 || ligaJogosCarreg)) {
+    pthread_mutex_unlock(&trava);
+    return;
+  }
+  ligaJogosIdx = ligaIdx; ligaJogosDia = diaOffset; nLigaJogos = 0; ligaJogosCarreg = 1;
+  pthread_mutex_unlock(&trava);
+  memset(&j, 0, sizeof j);
+  j.tipo = JOB_LIGA_DIA; j.ligaIdx = ligaIdx; j.diaOffset = diaOffset;
+  enfileirar(&j);
+}
+
+int arena_liga_jogos(int ligaIdx, int diaOffset, ArJogo *out, int max, int *carregando) {
+  int n = 0;
+  pthread_mutex_lock(&trava);
+  if (carregando) *carregando = (ligaJogosIdx == ligaIdx && ligaJogosDia == diaOffset) ? ligaJogosCarreg : 0;
+  if (ligaJogosIdx == ligaIdx && ligaJogosDia == diaOffset && out && max > 0) {
+    n = nLigaJogos < max ? nLigaJogos : max;
+    if (n > 0) memcpy(out, ligaJogos, (size_t)n * sizeof *out);
+  }
+  pthread_mutex_unlock(&trava);
+  return n;
+}
+
+void arena_pedir_multi(int ligaIdx, const char *eventoId) {
+  ArJob j;
+  if (ligaIdx < 0 || ligaIdx >= ar_ligas_n() || !eventoId || !eventoId[0]) return;
+  pthread_mutex_lock(&trava);
+  if (!strcmp(multiAlvo, eventoId) && (multiTem || multiCarreg)) {
+    pthread_mutex_unlock(&trava);
+    return;
+  }
+  snprintf(multiAlvo, sizeof multiAlvo, "%s", eventoId);
+  multiTem = 0; multiCarreg = 1;
+  pthread_mutex_unlock(&trava);
+  memset(&j, 0, sizeof j);
+  j.tipo = JOB_MULTI; j.ligaIdx = ligaIdx;
+  snprintf(j.eventoId, sizeof j.eventoId, "%s", eventoId);
+  enfileirar(&j);
+}
+
+int arena_multi(const char *eventoId, ArMultiEvento *out, int *carregando) {
+  int ok = 0;
+  pthread_mutex_lock(&trava);
+  if (carregando) *carregando = (eventoId && !strcmp(multiAlvo, eventoId)) ? multiCarreg : 0;
+  if (eventoId && !strcmp(multiAlvo, eventoId) && multiTem && out) {
+    *out = multiEv;
+    ok = 1;
+  }
+  pthread_mutex_unlock(&trava);
+  return ok;
+}
+
+int arena_apisports_tem_chave(void) {
+  garantirApiSportsChave();
+  return apiSportsChave[0] != 0;
+}
+
+void arena_apisports_chave_mascarada(char *dst, size_t n) {
+  size_t len;
+  if (!dst || !n) return;
+  dst[0] = 0;
+  garantirApiSportsChave();
+  len = strlen(apiSportsChave);
+  if (!len) return;
+  if (len <= 6) snprintf(dst, n, "••••••");
+  else snprintf(dst, n, "••••%s", apiSportsChave + len - 4);
+}
+
+void arena_apisports_definir_chave(const char *chave) {
+  char limpa[96] = "";
+  size_t i, k = 0;
+  garantirApiSportsChave();
+  if (chave) {
+    for (i = 0; chave[i] && k + 1 < sizeof limpa; i++) {
+      if (chave[i] > ' ' && chave[i] < 127) limpa[k++] = chave[i];
+    }
+    limpa[k] = 0;
+  }
+  pthread_mutex_lock(&trava);
+  snprintf(apiSportsChave, sizeof apiSportsChave, "%s", limpa);
+  apiSportsRest = -1;
+  pthread_mutex_unlock(&trava);
+  // Per device, nunca no LegaSync, nunca no log.
+  dados_gravar("arena-apisports-key.txt", limpa);
+}
+
+int arena_apisports_cota(int *restantes, int *limite) {
+  int r, l;
+  pthread_mutex_lock(&trava);
+  r = apiSportsRest;
+  l = apiSportsLim > 0 ? apiSportsLim : 100;
+  pthread_mutex_unlock(&trava);
+  if (restantes) *restantes = r;
+  if (limite) *limite = l;
+  return r >= 0;
+}
+
+int arena_ph_fontes_obter(ArPhFonte *out, int max) {
+  int n;
+  garantirPhFontes();
+  if (!out || max <= 0) return nPhFontes;
+  n = nPhFontes < max ? nPhFontes : max;
+  if (n > 0) memcpy(out, phFontes, (size_t)n * sizeof *out);
+  return n;
+}
+
+void arena_ph_fontes_salvar(const ArPhFonte *v, int n) {
+  char *txt;
+  if (!v || n <= 0) return;
+  if (n > AR_MAX_PH_LIGAS) n = AR_MAX_PH_LIGAS;
+  memcpy(phFontes, v, (size_t)n * sizeof *v);
+  nPhFontes = n;
+  phFontesCarregado = 1;
+  txt = ar_ph_fontes_texto(phFontes, nPhFontes);
+  if (txt) { dados_gravar("arena-ph-fontes.txt", txt); free(txt); }
+}
+
+int arena_ph_fonte_liga(const char *ligaSlug, ArPhFonte *out) {
+  int i;
+  garantirPhFontes();
+  if (!ligaSlug || !ligaSlug[0]) return 0;
+  for (i = 0; i < nPhFontes; i++) {
+    if (!strcmp(phFontes[i].ligaSlug, ligaSlug)) {
+      if (out) *out = phFontes[i];
+      return 1;
+    }
+  }
+  return 0;
+}
+
+void arena_atualizar_epg_ph(void) {
+  int carreg = 0, nCan, i, nEnt = 0, nPh = 0;
+  ArEpgEntrada *ent;
+  char (*titBuf)[120];
+  static ArJogo phJogos[48];
+  time_t agora = time(NULL);
+  nCan = guia_lista_canais(&carreg);
+  if (nCan <= 0) return;
+  if (nCan > 2000) nCan = 2000;
+  ent = calloc((size_t)nCan, sizeof *ent);
+  titBuf = calloc((size_t)nCan, sizeof *titBuf);
+  if (!ent || !titBuf) { free(ent); free(titBuf); return; }
+  for (i = 0; i < nCan; i++) {
+    const char *nm = NULL;
+    EpgProg p;
+    if (guia_canal_campos(i, NULL, &nm, NULL, NULL, NULL) && nm &&
+        guia_programa_agora_i(i, agora, &p) && p.titulo[0]) {
+      snprintf(titBuf[nEnt], sizeof titBuf[0], "%s", p.titulo);
+      ent[nEnt].canalNome = nm;
+      ent[nEnt].epgTitulo = titBuf[nEnt];
+      ent[nEnt].inicio = p.inicio;
+      ent[nEnt].fim = p.fim;
+      nEnt++;
+    }
+  }
+  if (nEnt > 0) nPh = ar_extrair_epg_ph(ent, nEnt, agora, phJogos, 48);
+  free(ent); free(titBuf);
+  if (nPh <= 0) return;
+
+  pthread_mutex_lock(&trava);
+  if (diaAtual == 0) {
+    int k;
+    for (i = 0; i < nPh && nJogos < AR_MAX_JOGOS; i++) {
+      int ja = 0;
+      for (k = 0; k < nJogos; k++) {
+        if (jogos[k].ligaIdx == phJogos[i].ligaIdx &&
+            (!strcmp(jogos[k].id, phJogos[i].id) ||
+             (!strcmp(jogos[k].casa, phJogos[i].casa) && !strcmp(jogos[k].fora, phJogos[i].fora)))) {
+          ja = 1; break;
+        }
+      }
+      if (!ja) jogos[nJogos++] = phJogos[i];
+    }
+    if (nJogos > 1) qsort(jogos, (size_t)nJogos, sizeof *jogos, cmpJogos);
+  }
+  pthread_mutex_unlock(&trava);
+}
+
+int arena_app_instalado(const char *pacote) {
+#ifdef NV_ANDROID
+  JNIEnv *env;
+  jobject act;
+  jclass cls;
+  jmethodID mid;
+  jstring jp;
+  jboolean res = JNI_FALSE;
+  if (!pacote || !pacote[0]) return 0;
+  env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+  act = (jobject)SDL_AndroidGetActivity();
+  if (!env || !act) return 0;
+  cls = (*env)->GetObjectClass(env, act);
+  mid = cls ? (*env)->GetMethodID(env, cls, "appInstalado", "(Ljava/lang/String;)Z") : NULL;
+  if (mid) {
+    jp = (*env)->NewStringUTF(env, pacote);
+    if (jp) {
+      res = (*env)->CallBooleanMethod(env, act, mid, jp);
+      (*env)->DeleteLocalRef(env, jp);
+    }
+  }
+  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+  if (cls) (*env)->DeleteLocalRef(env, cls);
+  (*env)->DeleteLocalRef(env, act);
+  return res == JNI_TRUE ? 1 : 0;
+#else
+  (void)pacote;
+  return 0;
+#endif
+}
+
+int arena_abrir_app(const char *pacote) {
+#ifdef NV_ANDROID
+  JNIEnv *env;
+  jobject act;
+  jclass cls;
+  jmethodID mid;
+  jstring jp;
+  jboolean res = JNI_FALSE;
+  if (!pacote || !pacote[0]) return 0;
+  env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+  act = (jobject)SDL_AndroidGetActivity();
+  if (!env || !act) return 0;
+  cls = (*env)->GetObjectClass(env, act);
+  mid = cls ? (*env)->GetMethodID(env, cls, "abrirApp", "(Ljava/lang/String;)Z") : NULL;
+  if (mid) {
+    jp = (*env)->NewStringUTF(env, pacote);
+    if (jp) {
+      res = (*env)->CallBooleanMethod(env, act, mid, jp);
+      (*env)->DeleteLocalRef(env, jp);
+    }
+  }
+  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+  if (cls) (*env)->DeleteLocalRef(env, cls);
+  (*env)->DeleteLocalRef(env, act);
+  return res == JNI_TRUE ? 1 : 0;
+#else
+  (void)pacote;
+  return 0;
+#endif
+}
+
+int arena_abrir_url_externa(const char *url) {
+  if (!url || !url[0]) return 0;
+  return SDL_OpenURL(url) == 0 ? 1 : 0;
 }
