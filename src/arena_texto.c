@@ -406,7 +406,7 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
       snprintf(j.casa, sizeof j.casa, "%s", evNome[0] ? evNome : (li ? li->nome : "Race"));
       snprintf(j.casaSigla, sizeof j.casaSigla, "%s", li && !strcmp(li->liga, "f1") ? "F1" : "GP");
       snprintf(j.fora, sizeof j.fora, "%s", j.estadio[0] ? j.estadio : (li ? li->nome : ""));
-      snprintf(j.rodada, sizeof j.rodada, "%s", j.estadio);
+      snprintf(j.rodada, sizeof j.rodada, "%.47s", j.estadio);
       if (j.casa[0]) out[n++] = j;
     } else if (esp == JG_ESP_LUTA) {
       // Card de lutas (UFC/PFL): a luta principal (ao vivo ou ultima do array) vira o cartao
@@ -417,7 +417,7 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
       j.ligaIdx = ligaIdx; j.esporte = esp; j.tipoEvento = AR_EV_LUTA;
       snprintf(j.id, sizeof j.id, "%s", evId);
       snprintf(j.liga, sizeof j.liga, "%s", li ? li->nome : "");
-      snprintf(j.rodada, sizeof j.rodada, "%s", evNome);
+      snprintf(j.rodada, sizeof j.rodada, "%.47s", evNome);
       j.inicio = evInicio;
       while (c && c < ef) {
         const char *cf = js_fim(c);
@@ -451,7 +451,7 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
           memset(&j, 0, sizeof j);
           j.ligaIdx = ligaIdx; j.esporte = esp; j.tipoEvento = AR_EV_TENIS;
           snprintf(j.liga, sizeof j.liga, "%s", li ? li->nome : "");
-          snprintf(j.rodada, sizeof j.rodada, "%s", evNome);
+          snprintf(j.rodada, sizeof j.rodada, "%.47s", evNome);
           j.inicio = evInicio;
           if (!js_texto(c, cf, "id", j.id, sizeof j.id)) snprintf(j.id, sizeof j.id, "%s", evId);
           lerCompDoisLados(c, cf, &j);
@@ -469,7 +469,7 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
           memset(&j, 0, sizeof j);
           j.ligaIdx = ligaIdx; j.esporte = esp; j.tipoEvento = AR_EV_TENIS;
           snprintf(j.liga, sizeof j.liga, "%s", li ? li->nome : "");
-          snprintf(j.rodada, sizeof j.rodada, "%s", evNome);
+          snprintf(j.rodada, sizeof j.rodada, "%.47s", evNome);
           j.inicio = evInicio;
           if (!js_texto(comp, cf, "id", j.id, sizeof j.id)) snprintf(j.id, sizeof j.id, "%s", evId);
           lerCompDoisLados(comp, cf, &j);
@@ -1336,7 +1336,7 @@ int ar_parse_apisports_jogos(const char *json, int ligaIdx, int ehVolei, ArJogo 
       {
         char timer[16] = "";
         js_texto(stIni, stFim, "timer", timer, sizeof timer);
-        if (timer[0] && stShort[0]) snprintf(j.relogio, sizeof j.relogio, "%s %s", stShort, timer);
+        if (timer[0] && stShort[0]) snprintf(j.relogio, sizeof j.relogio, "%.12s %.12s", stShort, timer);
         else snprintf(j.relogio, sizeof j.relogio, "%s", stShort);
       }
     }
