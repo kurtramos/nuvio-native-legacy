@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "プレゼンスバー"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "ファイルに複数の音声トラックがある場合に選ばれるトラックです。その言語がファイルにない場合は、プレーヤーが最初のトラックを使います。"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "ファイルに複数の音声トラックがある場合に選ばれるトラックです。その言語がファイルにない場合は第2言語、次に作品の原語が使われます。"),
+  T("Faixa indisponível", "トラックは利用できません"),
   T("Faixas", "トラック"),
   T("Faixas de áudio", "音声トラック"),
   T("Falar", "話す"),

@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Traka prisutnosti"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Koji audio zapis se bira kada datoteka ima više njih. Ako jezika nema u datoteci, plejer koristi prvi."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Audio zapis koji se bira kada datoteka ima više zapisa. Ako datoteka nema taj jezik, važi drugi jezik, pa izvorni jezik naslova."),
+  T("Faixa indisponível", "Numera nije dostupna"),
   T("Faixas", "Trake"),
   T("Faixas de áudio", "Audio zapisi"),
   T("Falar", "Govori"),

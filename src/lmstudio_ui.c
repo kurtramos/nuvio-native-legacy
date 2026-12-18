@@ -191,7 +191,7 @@ static void atualizarBlurTex(const char *url, const unsigned char *px16) {
 // --- Cache da biblioteca + playlists (por geracao, 0 copia por quadro!) ----------
 static LmsFaixa libCache[LMS_LIB_MAX];
 static int libCacheN = 0;
-static LmsPlaylist plCache[LMS_PL_LIST_MAX];
+static LmsPlaylistMeta plCache[LMS_PL_LIST_MAX];
 static int plCacheN = 0;
 static unsigned libCacheGer = 0;
 static int libCacheFonte = -1, libCacheHiRes = -1, libCacheSort = -1;
@@ -412,10 +412,13 @@ static void irParaAba(int nova) {
   filaReordenando = 0;
   lyricsSheet = 0;
   if (aba == ST_BIBLIOTECA) {
+    zona = ST_Z_CONTEUDO;
+    libScroll = 0.0f;
     if (lmstudio_lib_permissao_audio()) lmstudio_lib_escanear_local(0);
     lmstudio_lib_atualizar_servidor(0);
   } else if (aba == ST_SERVIDOR) {
-    // Minor J: nao altera fonteSel permanentemente!
+    zona = ST_Z_CONTEUDO;
+    libScroll = 0.0f;
     lmstudio_lib_atualizar_servidor(0);
   } else if (aba == ST_TOCANDO) {
     zona = ST_Z_CONTROLES;
@@ -428,7 +431,12 @@ static void irParaAba(int nova) {
 static void ptAba(int a, int b) { (void)b; irParaAba(a); }
 static void ptSkin(int a, int b) { (void)b; ajustes_lm_definir_skin(a); if (a == 1) vinilSlide = animRed() ? 1.0f : 0.0f; }
 static void ptAutoplay(int a, int b) { (void)b; ajustes_lm_definir_autoplay_estilo(a); }
-static void ptFonte(int a, int b) { (void)b; fonteSel = a; focoIdx = 0; libScroll = 0.0f; }
+static void ptFonte(int a, int b) {
+  (void)b;
+  fonteSel = a;
+  if (aba == ST_SERVIDOR && a != LMS_FONT_SERV) aba = ST_BIBLIOTECA;
+  focoIdx = 0; libScroll = 0.0f;
+}
 static void ptLibFiltro(int a, int b) {
   (void)b;
   if (a == 4) libSoHiRes = !libSoHiRes;
@@ -553,7 +561,7 @@ static void ptFilaIr(int idx, int b) { (void)b; lmus_ir(idx); }
 static void ptFilaSegurar(int idx, int b) { (void)b; focoIdx = idx; filaReordenando = 1; }
 static void ptFilaMover(int idx, int dir) {
   if (lmus_fila_mover(idx, dir)) {
-    focoIdx += dir;
+    focoIdx = idx + dir;
     if (focoIdx < 0) focoIdx = 0;
     focoMudou = 1;
   }
@@ -846,7 +854,10 @@ static void desenharInicio(float W, float H) {
       desenharCapa(mr, 0.10f, src ? capaDeItem(src, cbuf, sizeof cbuf) : "", 0);
       gfx_rect(mr, 0, GFX_VEU_CARD, 0, 0, 0, 0.10f, 0, 0, 0, 0.85f);
       dTxtLim(TXT_BODY, src ? src->titulo : i18n("Descoberta"), mr.x + 12, mr.y + mr.h - 34, mr.w - 24, 248, 250, 252, 255);
-      if (src) alvo(mr, NULL, ptTocarHome, i, (i < nPv) ? 2 : 0);
+      if (src) {
+        float hx0 = fmaxf(mr.x, lx), hx1 = fminf(mr.x + mr.w, lx + cw);
+        if (hx1 > hx0 + 4.0f) ponteiro_alvo(hx0, mr.y, hx1 - hx0, mr.h, NULL, ptTocarHome, i, (i < nPv) ? 2 : 0);
+      }
     }
     gfx_sem_recorte();
     homeMaxScroll = fmaxf(0.0f, (y + homeScroll + mh + 180.0f) - H);
@@ -1381,14 +1392,28 @@ static void desenharTocando(float W, float H) {
     }
 
     float pyL = lyP + 210.0f;
+    float pH = fmaxf(38.0f, toqueMin());
+    float opW = fmaxf(52.0f, toqueMin());
+    float gapP = 10.0f;
+    float cxP = lxP;
     char offStr[48]; snprintf(offStr, sizeof offStr, "%s %+.1fs", i18n("Atraso"), offMs / 1000.0f);
-    desenharPilula((GfxRect){lxP, pyL, 126, 36}, i18n("Romanizar"), ajustes_lm_romanizar(),
+    desenharPilula((GfxRect){cxP, pyL, 126, pH}, i18n("Romanizar"), ajustes_lm_romanizar(),
                    zona == ST_Z_CONTROLES && focoIdx == 0, ptCtrl, 8, 0);
-    desenharPilula((GfxRect){lxP + 134, pyL, 52, 36}, "−", 0, zona == ST_Z_CONTROLES && focoIdx == 1, ptCtrl, 13, 0);
-    dTxtC(TXT_CAPTION, offStr, lxP + 236, pyL + 18, 0, 225, 236, 232, 240);
-    desenharPilula((GfxRect){lxP + 286, pyL, 52, 36}, "+", 0, zona == ST_Z_CONTROLES && focoIdx == 2, ptCtrl, 9, 0);
-    desenharPilula((GfxRect){lxP + 346, pyL, 134, 36}, i18n("Compartilhar"), 0,
-                   zona == ST_Z_CONTROLES && focoIdx == 3, ptCtrl, 10, 0);
+    cxP += 126 + gapP;
+    desenharPilula((GfxRect){cxP, pyL, opW, pH}, "−", 0, zona == ST_Z_CONTROLES && focoIdx == 1, ptCtrl, 13, 0);
+    cxP += opW + gapP;
+    float lblW = fmaxf(84.0f, largTxt(TXT_CAPTION, offStr) + 12.0f);
+    dTxtC(TXT_CAPTION, offStr, cxP + lblW * 0.5f, pyL + pH * 0.5f, lblW, 225, 236, 232, 240);
+    cxP += lblW + gapP;
+    desenharPilula((GfxRect){cxP, pyL, opW, pH}, "+", 0, zona == ST_Z_CONTROLES && focoIdx == 2, ptCtrl, 9, 0);
+    cxP += opW + gapP;
+    if (cxP + 134.0f <= lxP + lwP + 2.0f) {
+      desenharPilula((GfxRect){cxP, pyL, 134, pH}, i18n("Compartilhar"), 0,
+                     zona == ST_Z_CONTROLES && focoIdx == 3, ptCtrl, 10, 0);
+    } else {
+      desenharPilula((GfxRect){lxP, pyL + pH + 8.0f, 146, pH}, i18n("Compartilhar"), 0,
+                     zona == ST_Z_CONTROLES && focoIdx == 3, ptCtrl, 10, 0);
+    }
 
     float fy = H - (modoCelular() ? 148.0f : 124.0f);
     char sub1[240];
@@ -1490,7 +1515,7 @@ static void desenharLyricsSheet(float W, float H) {
   }
   int posMs = (int)(lmus_pos() * 1000.0) + offMs;
   int ativa = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : -1;
-  float step = fmaxf(52.0f, toqueMin());
+  float step = fmaxf(52.0f, toqueMin() + 6.0f);
   letraMaxScroll = let->n * step > lh ? let->n * step - lh : 0.0f;
   // Minor I: so auto-segue quando o usuario nao rolou manualmente nos ultimos 5 s
   if (ativa >= 0 && (Sint32)(SDL_GetTicks() - letraManualAte) >= 0) {
@@ -1938,9 +1963,9 @@ void lmstudio_ui_evento(const SDL_Event *e) {
       else if (focoIdx + 1 < nSeg) { focoIdx++; focoMudou = 1; }
       else { zona = ST_Z_BASE; filaBaseFoco = 0; }
     } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (ponteiro_ok_longo()) {
-        filaReordenando = !filaReordenando;
-      } else if (!e->key.repeat) {
+      // MUST #1: ptFilaSegurar ja ligou filaReordenando no toque longo; ignora o RETURN sintetico!
+      if (ponteiro_ok_longo()) return;
+      if (!e->key.repeat) {
         okSeguraDesde = SDL_GetTicks();
         okSeguraConsumido = 0;
       }

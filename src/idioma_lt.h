@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Buvimo juosta"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Kuris garso takelis parenkamas, kai faile jų yra daugiau nei vienas. Jei kalbos faile nėra, grotuvas naudoja pirmąjį."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Garso takelis, parenkamas, kai faile jų yra keli. Jei faile tos kalbos nėra, galioja antroji kalba, po to originali kūrinio kalba."),
+  T("Faixa indisponível", "Kūrinys nepasiekiamas"),
   T("Faixas", "Takeliai"),
   T("Faixas de áudio", "Garso takeliai"),
   T("Falar", "Kalbėti"),

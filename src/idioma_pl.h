@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Pasek obecności"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Którą ścieżkę dźwiękową wybrać, gdy plik ma więcej niż jedną. Jeśli języka nie ma w pliku, odtwarzacz używa pierwszej."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Ścieżka dźwiękowa wybierana, gdy plik ma ich kilka. Jeśli pliku nie ma w tym języku, obowiązuje drugi język, a potem język oryginału tytułu."),
+  T("Faixa indisponível", "Utwór niedostępny"),
   T("Faixas", "Ścieżki"),
   T("Faixas de áudio", "Ścieżki dźwiękowe"),
   T("Falar", "Mów"),

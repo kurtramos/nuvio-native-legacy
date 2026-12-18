@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Barra presenze"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Quale traccia audio viene scelta quando il file ne ha più di una. Se la lingua non è nel file, il lettore usa la prima."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Traccia audio scelta quando il file ne ha più di una. Se il file non ha quella lingua, vale la seconda lingua, poi la lingua originale del titolo."),
+  T("Faixa indisponível", "Traccia non disponibile"),
   T("Faixas", "Tracce"),
   T("Faixas de áudio", "Tracce audio"),
   T("Falar", "Parla"),

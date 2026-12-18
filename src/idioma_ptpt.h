@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Faixa de presença"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Faixa de áudio escolhida quando o ficheiro tem mais de uma. Se o idioma não existir no ficheiro, o leitor usa a primeira."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Faixa de áudio escolhida quando o ficheiro tem mais do que uma. Sem esse idioma no ficheiro, vale o segundo idioma e depois o idioma original do título."),
+  T("Faixa indisponível", "Faixa indisponível"),
   T("Faixas", "Faixas"),
   T("Faixas de áudio", "Faixas de áudio"),
   T("Falar", "Falar"),

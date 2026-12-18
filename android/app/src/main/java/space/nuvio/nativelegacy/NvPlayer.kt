@@ -1611,20 +1611,23 @@ object NvPlayer {
         recorteFimMs = if (fimMs > recorteIniMs && fimMs > 0L) fimMs else 0L
     }
 
+    // Mantem o recorte vinculado a `url` durante toda a sessao (inclusive em
+    // reaberturas de recuperacao), mas nunca vaza para uma URL diferente.
     private fun itemMidia(url: String): MediaItem {
         val baixa = url.lowercase()
         val item = MediaItem.Builder().setUri(url)
         val rUrl = recorteUrl
         val rIni = recorteIniMs
         val rFim = recorteFimMs
-        recorteUrl = ""
-        recorteIniMs = 0L
-        recorteFimMs = 0L
         if (rUrl.isNotEmpty() && rUrl == url && (rIni > 0L || rFim > 0L)) {
             val cb = MediaItem.ClippingConfiguration.Builder()
             if (rIni > 0L) cb.setStartPositionMs(rIni)
             if (rFim > rIni && rFim > 0L) cb.setEndPositionMs(rFim)
             item.setClippingConfiguration(cb.build())
+        } else if (rUrl.isNotEmpty() && rUrl != url) {
+            recorteUrl = ""
+            recorteIniMs = 0L
+            recorteFimMs = 0L
         }
         if (comoTs.contains(url)) item.setMimeType(MimeTypes.VIDEO_MP2T)
         else if (baixa.contains(".m3u8") || baixa.contains("m3u8?") || comoHls.contains(url) || manifestoHls(baixa)) item.setMimeType(MimeTypes.APPLICATION_M3U8)

@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Vrstica prisotnosti"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Kateri zvočni posnetek se izbere, ko ima datoteka več posnetkov. Če jezika v datoteki ni, predvajalnik uporabi prvega."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Zvočni posnetek, izbran, ko ima datoteka več posnetkov. Če datoteka tega jezika nima, velja drugi jezik, nato izvirni jezik naslova."),
+  T("Faixa indisponível", "Skladba ni na voljo"),
   T("Faixas", "Sledi"),
   T("Faixas de áudio", "Zvočni posnetki"),
   T("Falar", "Govori"),

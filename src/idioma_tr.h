@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Durum şeridi"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Dosyada birden fazla varsa hangi ses parçasının seçileceği. Dil dosyada yoksa oynatıcı ilkini kullanır."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Dosyada birden fazla ses parçası olduğunda seçilen parça. Dosyada bu dil yoksa ikinci dil, ardından yapımın orijinal dili kullanılır."),
+  T("Faixa indisponível", "Parça kullanılamıyor"),
   T("Faixas", "Parçalar"),
   T("Faixas de áudio", "Ses parçaları"),
   T("Falar", "Konuş"),

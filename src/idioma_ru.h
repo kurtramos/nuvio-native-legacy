@@ -2549,6 +2549,7 @@
   T("Faixa de presença", "Лента присутствия"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Аудиодорожка, которая выбирается, когда в файле их несколько. Если языка в файле нет, плеер берёт первую."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Аудиодорожка, которая выбирается, когда в файле их несколько. Если этого языка в файле нет, действует второй язык, затем язык оригинала."),
+  T("Faixa indisponível", "Трек недоступен"),
   T("Faixas", "Дорожки"),
   T("Faixas de áudio", "Аудиодорожки"),
   T("Falar", "Говорить"),

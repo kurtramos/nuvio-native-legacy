@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "شريط الحضور"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "أي مسار صوت يُختار عندما يحتوي الملف على أكثر من واحد. إذا لم تكن اللغة في الملف، يستخدم المشغل الأول."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "أي مسار صوت يُختار عندما يحتوي الملف على أكثر من واحد. إذا افتقر الملف إلى تلك اللغة، تُطبَّق اللغة الثانية، ثم اللغة الأصلية للعنوان."),
+  T("Faixa indisponível", "المقطع غير متوفر"),
   T("Faixas", "المسارات"),
   T("Faixas de áudio", "مسارات الصوت"),
   T("Falar", "تحدّث"),

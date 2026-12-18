@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Pita kehadiran"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Trek audio mana yang dipilih saat file punya lebih dari satu. Jika bahasanya tidak ada di file, pemutar memakai yang pertama."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Trek audio yang dipilih saat file punya lebih dari satu. Jika file tidak punya bahasa itu, bahasa kedua yang dipakai, lalu bahasa asli judul."),
+  T("Faixa indisponível", "Trek tidak tersedia"),
   T("Faixas", "Trek"),
   T("Faixas de áudio", "Trek audio"),
   T("Falar", "Bicara"),

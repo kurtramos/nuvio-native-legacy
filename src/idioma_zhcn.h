@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "在线状态栏"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "文件有多条音轨时选用哪一条。如果文件中没有该语言，播放器会使用第一条。"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "文件有多条音轨时选用的音轨。文件中没有该语言时，使用第二语言，然后是作品的原始语言。"),
+  T("Faixa indisponível", "曲目不可用"),
   T("Faixas", "轨道"),
   T("Faixas de áudio", "音轨"),
   T("Falar", "说话"),

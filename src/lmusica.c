@@ -245,7 +245,7 @@ static void *fioResolver(void *a) {
   if (!strncmp(p->id, "loc:", 4) || !strncmp(p->id, "sub:", 4)) {
     // Faixa local Hi-Res / .cue ou Subsonic (My server): nunca cai no NewPipe.
     if (!resolvedorExt || !resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
-      snprintf(e, sizeof e, "Faixa indisponível");
+      snprintf(e, sizeof e, "%s", i18n("Faixa indisponível"));
     }
   } else if (resolvedorExt && resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
     // Resolvedor externo tratou

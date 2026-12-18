@@ -36,10 +36,8 @@ typedef struct {
 
 typedef struct {
   char nome[120];
-  char dir[256];
   int  nItens;
-  LmsPlItem itens[48];
-} LmsPlaylist;
+} LmsPlaylistMeta;
 
 typedef struct {
   char url[256];
@@ -68,7 +66,7 @@ int  lmstudio_lib_contagens(int *nTotal, int *nUsb, int *nDisp, int *nServ);
 
 // Copia faixas filtradas por fonte (LMS_FONT_*) e opcionalmente so Hi-Res.
 int  lmstudio_lib_faixas(int fonte, int soHiRes, LmsFaixa *out, int max);
-int  lmstudio_lib_playlists(LmsPlaylist *out, int max);
+int  lmstudio_lib_playlists(LmsPlaylistMeta *out, int max);
 int  lmstudio_lib_playlist_tocar(int plIdx, LtItem *out, int max);
 int  lmstudio_lib_para_ltitem(const LmsFaixa *f, LtItem *dst);
 

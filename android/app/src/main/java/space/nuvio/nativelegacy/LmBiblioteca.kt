@@ -2,6 +2,7 @@ package space.nuvio.nativelegacy
 
 import android.content.ContentUris
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.AudioFormat
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -10,22 +11,26 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
+import android.util.Size
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 
 // Scanner de biblioteca Hi-Res local (LegacyMusic Studio, step 6):
-// Le MediaStore.Audio.Media (armazenamento interno, SD e pen drives USB montados),
-// pastas autorizadas via SAF (OPEN_DOCUMENT_TREE) para pendrives USB, .cue e .m3u/.m3u8/.pls.
+// Le MediaStore.Audio.Media e pastas autorizadas via SAF (OPEN_DOCUMENT_TREE)
+// para pendrives USB, .cue e .m3u/.m3u8/.pls. Copia capas locais para cacheDir
+// (caminho de arquivo puro, aceito por tex_cache.c em qualquer Android).
 object LmBiblioteca {
     private const val TAG = "NuvioStudioLib"
     private const val MAX_FAIXAS = 400
     private const val MAX_SONDAS = 80
+    private const val MAX_CAPA_BYTES = 512 * 1024
     private const val PREFS = "nuvio_studio_saf"
     private const val KEY_ARVORES = "arvores"
     private val ALBUM_ART_URI = Uri.parse("content://media/external/audio/albumart")
     private val CUE_FILE_RE = Regex("""(?im)^\s*FILE\s+(?:"([^"]+)"|(\S+))""")
+    private val AUDIO_EXTS = setOf("flac", "alac", "wav", "mp3", "m4a", "opus", "ogg", "aac", "ape", "wv")
 
     fun adicionarArvore(ctx: Context, treeUri: Uri) {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -44,8 +49,53 @@ object LmBiblioteca {
         return out
     }
 
-    // Le STREAMINFO de um arquivo FLAC (magic "fLaC" + bloco 0 de 34 bytes) para
-    // obter taxa de amostragem e profundidade de bits reais (16/24/32) em qualquer Android.
+    private fun stemLower(nome: String): String =
+        nome.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.').lowercase(Locale.ROOT)
+
+    private fun pastaCapas(ctx: Context): File = File(ctx.cacheDir, "studio-art").apply { mkdirs() }
+
+    // Copia uma imagem de Uri (content:// ou file://) para cacheDir e devolve caminho puro.
+    private fun cachearCapaUri(ctx: Context, chave: String, uri: Uri): String {
+        val dst = File(pastaCapas(ctx), "c_${chave.hashCode().toUInt().toString(16)}.jpg")
+        if (dst.isFile && dst.length() > 100L) return dst.absolutePath
+        return try {
+            ctx.contentResolver.openInputStream(uri)?.use { inp ->
+                val buf = ByteArray(MAX_CAPA_BYTES)
+                var total = 0
+                while (total < buf.size) {
+                    val r = inp.read(buf, total, buf.size - total)
+                    if (r <= 0) break
+                    total += r
+                }
+                if (total > 100) {
+                    dst.writeBytes(buf.copyOf(total))
+                    dst.absolutePath
+                } else ""
+            } ?: ""
+        } catch (_: Throwable) { "" }
+    }
+
+    // Extrai capa de album do MediaStore (loadThumbnail no Android 10+, albumart no 8/9).
+    private fun cachearCapaMedia(ctx: Context, contentUri: Uri, albumId: Long): String {
+        val chave = if (albumId > 0L) "alb_$albumId" else contentUri.toString()
+        val dst = File(pastaCapas(ctx), "c_${chave.hashCode().toUInt().toString(16)}.jpg")
+        if (dst.isFile && dst.length() > 100L) return dst.absolutePath
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                val bmp = ctx.contentResolver.loadThumbnail(contentUri, Size(320, 320), null)
+                dst.outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 85, out) }
+                bmp.recycle()
+                if (dst.isFile && dst.length() > 100L) return dst.absolutePath
+            } catch (_: Throwable) {}
+        }
+        if (albumId > 0L) {
+            val artUri = ContentUris.withAppendedId(ALBUM_ART_URI, albumId)
+            val p = cachearCapaUri(ctx, chave, artUri)
+            if (p.isNotEmpty()) return p
+        }
+        return ""
+    }
+
     private fun lerFlacInfo(ctx: Context, uri: Uri): Pair<Int, Int>? {
         return try {
             ctx.contentResolver.openInputStream(uri)?.use { inp ->
@@ -72,12 +122,8 @@ object LmBiblioteca {
     }
 
     private fun sondarHiRes(ctx: Context, uri: Uri, codec: String): Triple<Int, Int, Int> {
-        var hz = 0
-        var bits = 0
-        var kbps = 0
-        if (codec == "FLAC") {
-            lerFlacInfo(ctx, uri)?.let { (h, b) -> hz = h; bits = b }
-        }
+        var hz = 0; var bits = 0; var kbps = 0
+        if (codec == "FLAC") lerFlacInfo(ctx, uri)?.let { (h, b) -> hz = h; bits = b }
         if (hz == 0 || bits == 0) {
             val ex = MediaExtractor()
             try {
@@ -131,8 +177,86 @@ object LmBiblioteca {
         var nUsb = 0
         var nDisp = 0
         val sondas = intArrayOf(0)
+        // Dedup entre SAF, CUEs e MediaStore (por nome-base e stem de arquivos ja cobertos por CUE)
+        val cueUsadosStems = HashSet<String>()
+        val nomesVistos = HashSet<String>()
+        val globalArqMap = JSONObject()
 
-        // 1) MediaStore.Audio.Media (quando a permissao foi concedida)
+        // 1) Pastas SAF primeiro (para descobrir CUEs e capas antes do MediaStore e deduplicar!)
+        try {
+            val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val arvores = sp.getStringSet(KEY_ARVORES, emptySet()) ?: emptySet()
+            for (arvoreStr in arvores) {
+                if (itens.length() >= MAX_FAIXAS) break
+                val treeUri = Uri.parse(arvoreStr)
+                val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+                val ehUsb = !rootId.startsWith("primary:", true)
+                escanearSaf(ctx, treeUri, rootId, ehUsb, 0, sondas, itens, cues, playlists,
+                    cueUsadosStems, nomesVistos, globalArqMap) { isUsb ->
+                    if (isUsb) nUsb++ else nDisp++
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "[studio] escanear SAF: ${t.javaClass.simpleName}: ${t.message?.take(120)}")
+        }
+
+        // 2) Folhas .cue e playlists (.m3u/.m3u8/.pls) diretas em /storage/emulated/0/Music
+        try {
+            val musicDir = File("/storage/emulated/0/Music")
+            if (musicDir.isDirectory && musicDir.canRead()) {
+                musicDir.walkTopDown().maxDepth(3).filter { it.isFile }.forEach { f ->
+                    val ext = f.extension.lowercase(Locale.ROOT)
+                    if (ext == "cue" && cues.length() < 32) {
+                        val txt = try { f.readText().take(16000) } catch (_: Throwable) { "" }
+                        if (txt.isNotEmpty()) {
+                            val mapArq = JSONObject()
+                            var capaPath = ""
+                            f.parentFile?.listFiles()?.forEach { irm ->
+                                if (irm.isFile) {
+                                    val nl = irm.name.lowercase(Locale.ROOT)
+                                    if (ehCapaNome(nl) && capaPath.isEmpty()) capaPath = irm.absolutePath
+                                    else if (irm.extension.lowercase(Locale.ROOT) in AUDIO_EXTS) {
+                                        val u = Uri.fromFile(irm).toString()
+                                        mapArq.put(nl, u)
+                                        mapArq.put("stem:" + stemLower(nl), u)
+                                    }
+                                }
+                            }
+                            for (ref in arquivosDaCue(txt)) {
+                                cueUsadosStems.add(ref)
+                                cueUsadosStems.add(stemLower(ref))
+                            }
+                            cues.put(JSONObject()
+                                .put("dir", f.parent ?: "")
+                                .put("nome", f.nameWithoutExtension)
+                                .put("origem", "device")
+                                .put("saf", false)
+                                .put("capa", capaPath)
+                                .put("arquivos", mapArq)
+                                .put("cue", txt))
+                        }
+                    } else if ((ext == "m3u" || ext == "m3u8" || ext == "pls") && playlists.length() < 24) {
+                        val txt = try { f.readText().take(32000) } catch (_: Throwable) { "" }
+                        if (txt.isNotEmpty()) {
+                            val mapArq = JSONObject()
+                            f.parentFile?.listFiles()?.forEach { irm ->
+                                if (irm.isFile && irm.extension.lowercase(Locale.ROOT) in AUDIO_EXTS) {
+                                    mapArq.put(irm.name.lowercase(Locale.ROOT), Uri.fromFile(irm).toString())
+                                }
+                            }
+                            playlists.put(JSONObject()
+                                .put("nome", f.nameWithoutExtension.take(120))
+                                .put("dir", f.parent ?: "")
+                                .put("saf", false)
+                                .put("arquivos", mapArq)
+                                .put("conteudo", txt))
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
+
+        // 3) MediaStore.Audio.Media (pula arquivos ja cobertos por CUE ou ja vistos via SAF!)
         try {
             val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             val cols = ArrayList<String>().apply {
@@ -167,14 +291,24 @@ object LmBiblioteca {
                             else @Suppress("DEPRECATION") c.getColumnIndex(MediaStore.Audio.Media.DATA)
                 val iVol = if (Build.VERSION.SDK_INT >= 29) c.getColumnIndex(MediaStore.Audio.Media.VOLUME_NAME) else -1
 
+                val capaPorAlbum = HashMap<Long, String>()
                 while (c.moveToNext() && itens.length() < MAX_FAIXAS) {
                     val id = if (iId >= 0) c.getLong(iId) else continue
                     val nome = if (iNome >= 0) (c.getString(iNome) ?: "") else ""
+                    val nomeLow = nome.lowercase(Locale.ROOT)
                     val mime = if (iMime >= 0) (c.getString(iMime) ?: "") else ""
                     val path = if (iPath >= 0) (c.getString(iPath) ?: "") else ""
                     val vol = if (iVol >= 0) (c.getString(iVol) ?: "") else ""
                     val durMs = if (iDur >= 0) c.getLong(iDur) else 0L
-                    if (durMs < 5000L && !nome.lowercase(Locale.ROOT).endsWith(".flac")) continue
+                    if (durMs < 5000L && !nomeLow.endsWith(".flac")) continue
+
+                    val contentUri = ContentUris.withAppendedId(uri, id)
+                    if (nomeLow.isNotEmpty() && !globalArqMap.has(nomeLow)) {
+                        globalArqMap.put(nomeLow, contentUri.toString())
+                    }
+                    // Dedup: ja coberto por folha .cue ou ja indexado via SAF
+                    if (nomeLow in cueUsadosStems || stemLower(nomeLow) in cueUsadosStems) continue
+                    if (nomeLow.isNotEmpty() && !nomesVistos.add(nomeLow)) continue
 
                     val codec = codecDe(nome, mime)
                     val ehUsb = (vol.isNotEmpty() && !vol.equals("external_primary", true)) ||
@@ -182,9 +316,10 @@ object LmBiblioteca {
                         (path.startsWith("/storage/") && !path.startsWith("/storage/emulated/"))
                     if (ehUsb) nUsb++ else nDisp++
 
-                    val contentUri = ContentUris.withAppendedId(uri, id)
                     val albId = if (iAlbId >= 0) c.getLong(iAlbId) else 0L
-                    val capaUri = if (albId > 0L) ContentUris.withAppendedId(ALBUM_ART_URI, albId).toString() else ""
+                    val capaPath = if (albId > 0L) {
+                        capaPorAlbum.getOrPut(albId) { cachearCapaMedia(ctx, contentUri, albId) }
+                    } else ""
                     val tit = (if (iTit >= 0) c.getString(iTit) else null)?.takeIf { it.isNotBlank() }
                         ?: nome.substringBeforeLast('.')
                     val art = (if (iArt >= 0) c.getString(iArt) else null)
@@ -206,7 +341,7 @@ object LmBiblioteca {
                     itens.put(JSONObject()
                         .put("id", "loc:$id")
                         .put("url", contentUri.toString())
-                        .put("capa", capaUri)
+                        .put("capa", capaPath)
                         .put("titulo", tit.take(140))
                         .put("artista", art.take(120))
                         .put("album", alb.take(120))
@@ -224,66 +359,11 @@ object LmBiblioteca {
             Log.w(TAG, "[studio] escanear local: ${t.javaClass.simpleName}: ${t.message?.take(120)}")
         }
 
-        // 2) Pastas SAF autorizadas pelo usuario (USB drives, .cue e playlists no Android 13+)
-        try {
-            val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val arvores = sp.getStringSet(KEY_ARVORES, emptySet()) ?: emptySet()
-            for (arvoreStr in arvores) {
-                if (itens.length() >= MAX_FAIXAS) break
-                val treeUri = Uri.parse(arvoreStr)
-                val rootId = DocumentsContract.getTreeDocumentId(treeUri)
-                val ehUsb = !rootId.startsWith("primary:", true)
-                escanearSaf(ctx, treeUri, rootId, ehUsb, 0, sondas, itens, cues, playlists) { isUsb ->
-                    if (isUsb) nUsb++ else nDisp++
-                }
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "[studio] escanear SAF: ${t.javaClass.simpleName}: ${t.message?.take(120)}")
-        }
-
-        // 3) Folhas .cue e playlists (.m3u/.m3u8/.pls) na pasta Music (Android <= 12 ou acesso direto)
-        try {
-            val musicDir = File("/storage/emulated/0/Music")
-            if (musicDir.isDirectory && musicDir.canRead()) {
-                musicDir.walkTopDown().maxDepth(3).filter { it.isFile }.forEach { f ->
-                    val ext = f.extension.lowercase(Locale.ROOT)
-                    if (ext == "cue" && cues.length() < 32) {
-                        val txt = try { f.readText().take(16000) } catch (_: Throwable) { "" }
-                        if (txt.isNotEmpty()) {
-                            val mapArq = JSONObject()
-                            var capaPasta = ""
-                            f.parentFile?.listFiles()?.forEach { irm ->
-                                if (irm.isFile) {
-                                    val nl = irm.name.lowercase(Locale.ROOT)
-                                    if (ehCapaNome(nl) && capaPasta.isEmpty()) capaPasta = Uri.fromFile(irm).toString()
-                                    else mapArq.put(nl, Uri.fromFile(irm).toString())
-                                }
-                            }
-                            cues.put(JSONObject()
-                                .put("dir", f.parent ?: "")
-                                .put("nome", f.nameWithoutExtension)
-                                .put("origem", "device")
-                                .put("capa", capaPasta)
-                                .put("arquivos", mapArq)
-                                .put("cue", txt))
-                        }
-                    } else if ((ext == "m3u" || ext == "m3u8" || ext == "pls") && playlists.length() < 24) {
-                        val txt = try { f.readText().take(32000) } catch (_: Throwable) { "" }
-                        if (txt.isNotEmpty()) {
-                            playlists.put(JSONObject()
-                                .put("nome", f.nameWithoutExtension.take(120))
-                                .put("dir", f.parent ?: "")
-                                .put("conteudo", txt))
-                        }
-                    }
-                }
-            }
-        } catch (_: Throwable) {}
-
         return JSONObject()
             .put("itens", itens)
             .put("cues", cues)
             .put("playlists", playlists)
+            .put("arquivosGlobais", globalArqMap)
             .put("usb", nUsb)
             .put("device", nDisp)
             .toString()
@@ -294,6 +374,7 @@ object LmBiblioteca {
     private fun escanearSaf(
         ctx: Context, treeUri: Uri, docId: String, ehUsb: Boolean, depth: Int,
         sondas: IntArray, itens: JSONArray, cues: JSONArray, playlists: JSONArray,
+        cueUsadosStems: HashSet<String>, nomesVistos: HashSet<String>, globalArqMap: JSONObject,
         onAdd: (Boolean) -> Unit
     ) {
         if (depth > 3 || itens.length() >= MAX_FAIXAS) return
@@ -305,9 +386,10 @@ object LmBiblioteca {
         )
         val audiosNaPasta = ArrayList<SafAudio>()
         val mapArq = JSONObject()
-        val cuesNaPasta = ArrayList<Pair<String, String>>() // (nome, cueTxt)
+        val cuesNaPasta = ArrayList<Pair<String, String>>()
+        val plsNaPasta = ArrayList<Pair<String, String>>()
         val subPastas = ArrayList<String>()
-        var capaPasta = ""
+        var capaPath = ""
 
         ctx.contentResolver.query(childrenUri, cols, null, null, null)?.use { c ->
             while (c.moveToNext()) {
@@ -320,46 +402,61 @@ object LmBiblioteca {
                 }
                 val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cid)
                 val ext = nome.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                if (ehCapaNome(nome) && capaPasta.isEmpty()) {
-                    capaPasta = docUri.toString()
+                if (ehCapaNome(nome) && capaPath.isEmpty()) {
+                    capaPath = cachearCapaUri(ctx, "saf_$cid", docUri)
                 } else if (ext == "cue" && cues.length() + cuesNaPasta.size < 32) {
                     val txt = try {
                         ctx.contentResolver.openInputStream(docUri)?.bufferedReader()?.use { it.readText().take(16000) } ?: ""
                     } catch (_: Throwable) { "" }
                     if (txt.isNotEmpty()) cuesNaPasta.add(Pair(nome, txt))
-                } else if ((ext == "m3u" || ext == "m3u8" || ext == "pls") && playlists.length() < 24) {
+                } else if ((ext == "m3u" || ext == "m3u8" || ext == "pls") && playlists.length() + plsNaPasta.size < 24) {
                     val txt = try {
                         ctx.contentResolver.openInputStream(docUri)?.bufferedReader()?.use { it.readText().take(32000) } ?: ""
                     } catch (_: Throwable) { "" }
-                    if (txt.isNotEmpty()) {
-                        playlists.put(JSONObject()
-                            .put("nome", nome.substringBeforeLast('.').take(120))
-                            .put("dir", docId)
-                            .put("conteudo", txt))
-                    }
-                } else if (mime.startsWith("audio/") || ext in setOf("flac", "alac", "wav", "mp3", "m4a", "opus", "ogg", "aac")) {
-                    mapArq.put(nome.lowercase(Locale.ROOT), docUri.toString())
+                    if (txt.isNotEmpty()) plsNaPasta.add(Pair(nome, txt))
+                } else if (mime.startsWith("audio/") || ext in AUDIO_EXTS) {
+                    val nl = nome.lowercase(Locale.ROOT)
+                    mapArq.put(nl, docUri.toString())
+                    mapArq.put("stem:" + stemLower(nl), docUri.toString())
+                    globalArqMap.put(nl, docUri.toString())
                     audiosNaPasta.add(SafAudio(cid, nome, mime, docUri))
                 }
             }
         }
 
-        // Coleta arquivos referenciados por .cue nesta pasta para NAO duplica-los como faixas avulsas
-        val usadosPorCue = HashSet<String>()
+        // Registra CUEs da pasta e marca todos os arquivos/stems usados para nao duplicar
+        val usadosLocal = HashSet<String>()
         for ((nome, txt) in cuesNaPasta) {
-            usadosPorCue.addAll(arquivosDaCue(txt))
+            for (ref in arquivosDaCue(txt)) {
+                usadosLocal.add(ref)
+                usadosLocal.add(stemLower(ref))
+                cueUsadosStems.add(ref)
+                cueUsadosStems.add(stemLower(ref))
+            }
             cues.put(JSONObject()
                 .put("dir", docId)
                 .put("nome", nome.substringBeforeLast('.'))
                 .put("origem", if (ehUsb) "usb" else "device")
-                .put("capa", capaPasta)
+                .put("saf", true)
+                .put("capa", capaPath)
                 .put("arquivos", mapArq)
                 .put("cue", txt))
         }
 
+        for ((nome, txt) in plsNaPasta) {
+            playlists.put(JSONObject()
+                .put("nome", nome.substringBeforeLast('.').take(120))
+                .put("dir", docId)
+                .put("saf", true)
+                .put("arquivos", mapArq)
+                .put("conteudo", txt))
+        }
+
         for (a in audiosNaPasta) {
             if (itens.length() >= MAX_FAIXAS) break
-            if (a.nome.lowercase(Locale.ROOT) in usadosPorCue) continue
+            val nl = a.nome.lowercase(Locale.ROOT)
+            if (nl in usadosLocal || stemLower(nl) in usadosLocal) continue
+            nomesVistos.add(nl)
             val codec = codecDe(a.nome, a.mime)
             var hz = 0; var bits = 0; var kbps = 0
             if (codec == "FLAC" || codec == "WAV" || codec == "ALAC") {
@@ -375,7 +472,7 @@ object LmBiblioteca {
             itens.put(JSONObject()
                 .put("id", "loc:saf_${a.cid.hashCode().toUInt().toString(16)}")
                 .put("url", a.uri.toString())
-                .put("capa", capaPasta)
+                .put("capa", capaPath)
                 .put("titulo", a.nome.substringBeforeLast('.').take(140))
                 .put("artista", "")
                 .put("album", docId.substringAfterLast('/').take(120))
@@ -390,7 +487,8 @@ object LmBiblioteca {
         }
 
         for (sub in subPastas) {
-            escanearSaf(ctx, treeUri, sub, ehUsb, depth + 1, sondas, itens, cues, playlists, onAdd)
+            escanearSaf(ctx, treeUri, sub, ehUsb, depth + 1, sondas, itens, cues, playlists,
+                cueUsadosStems, nomesVistos, globalArqMap, onAdd)
         }
     }
 }

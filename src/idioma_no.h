@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Tilstedeværelseslinje"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Hvilket lydspor som velges når filen har mer enn ett. Hvis språket ikke finnes i filen, bruker spilleren det første."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Hvilket lydspor som velges når filen har flere. Mangler språket i filen, gjelder det andre språket og deretter tittelens originalspråk."),
+  T("Faixa indisponível", "Spor ikke tilgjengelig"),
   T("Faixas", "Spor"),
   T("Faixas de áudio", "Lydspor"),
   T("Falar", "Snakk"),

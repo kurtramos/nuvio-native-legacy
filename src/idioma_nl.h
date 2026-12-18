@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Aanwezigheidsbalk"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Welk audiospoor wordt gekozen als het bestand er meer dan één heeft. Staat de taal niet in het bestand, dan gebruikt de speler het eerste."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Audiospoor dat wordt gekozen als het bestand er meer dan één heeft. Zonder die taal in het bestand geldt de tweede taal, daarna de originele taal van de titel."),
+  T("Faixa indisponível", "Nummer niet beschikbaar"),
   T("Faixas", "Sporen"),
   T("Faixas de áudio", "Audiosporen"),
   T("Falar", "Spreken"),

@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Jelenléti sáv"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Melyik hangsáv legyen kiválasztva, ha a fájlban több van. Ha a nyelv nincs a fájlban, a lejátszó az elsőt használja."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "A választott hangsáv, ha a fájlban több is van. Ha a fájlban nincs meg ez a nyelv, a második nyelv érvényes, utána a cím eredeti nyelve."),
+  T("Faixa indisponível", "A szám nem elérhető"),
   T("Faixas", "Sávok"),
   T("Faixas de áudio", "Hangsávok"),
   T("Falar", "Beszéd"),

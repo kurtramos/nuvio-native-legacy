@@ -2549,6 +2549,7 @@
   { "Faixa de presença", "Presence strip" },
   { "Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Which audio track is picked when the file has more than one. If the language is not in the file, the player uses the first." },
   { "Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Which audio track is picked when the file has more than one. If the file lacks that language, the second language applies, then the title's original language." },
+  { "Faixa indisponível", "Track unavailable" },
   { "Faixas", "Tracks" },
   { "Faixas de áudio", "Audio tracks" },
   { "Falar", "Speak" },

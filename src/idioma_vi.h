@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Dải hiện diện"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Track âm thanh nào được chọn khi tệp có nhiều hơn một. Nếu ngôn ngữ không có trong tệp, trình phát dùng track đầu tiên."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Rãnh âm thanh được chọn khi tệp có nhiều rãnh. Nếu tệp không có ngôn ngữ đó, dùng ngôn ngữ thứ hai, rồi đến ngôn ngữ gốc của tựa phim."),
+  T("Faixa indisponível", "Bài hát không khả dụng"),
   T("Faixas", "Bản"),
   T("Faixas de áudio", "Track âm thanh"),
   T("Falar", "Nói"),

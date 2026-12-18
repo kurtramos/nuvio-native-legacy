@@ -2549,6 +2549,7 @@
   T("Faixa de presença", "Präsenzleiste"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Audiospur, die gewählt wird, wenn die Datei mehrere hat. Fehlt die Sprache in der Datei, nimmt der Player die erste."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Audiospur, die gewählt wird, wenn die Datei mehrere hat. Fehlt die Sprache in der Datei, gilt die zweite Sprache, dann die Originalsprache des Titels."),
+  T("Faixa indisponível", "Titel nicht verfügbar"),
   T("Faixas", "Spuren"),
   T("Faixas de áudio", "Audiospuren"),
   T("Falar", "Sprechen"),

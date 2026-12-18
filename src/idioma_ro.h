@@ -2549,6 +2549,7 @@
   T("Faixa de presença", "Bandă de prezență"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Pista audio aleasă când fișierul are mai multe. Dacă limba nu există în fișier, playerul o folosește pe prima."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Pista audio aleasă când fișierul are mai multe. Dacă fișierul nu are limba, se folosește a doua limbă, apoi limba originală a titlului."),
+  T("Faixa indisponível", "Piesă indisponibilă"),
   T("Faixas", "Piste"),
   T("Faixas de áudio", "Piste audio"),
   T("Falar", "Vorbește"),

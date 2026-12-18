@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Pás prítomnosti"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Ktorá zvuková stopa sa vyberie, keď súbor obsahuje viac stôp. Ak jazyk v súbore nie je, prehrávač použije prvú."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Zvuková stopa vybraná, keď má súbor viac stôp. Ak súbor tento jazyk nemá, platí druhý jazyk a potom pôvodný jazyk titulu."),
+  T("Faixa indisponível", "Skladba nie je k dispozícii"),
   T("Faixas", "Stopy"),
   T("Faixas de áudio", "Zvukové stopy"),
   T("Falar", "Hovoriť"),

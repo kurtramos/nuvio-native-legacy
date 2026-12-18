@@ -2549,6 +2549,7 @@
   T("Faixa de presença", "Franja de presencia"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Pista de audio elegida cuando el archivo tiene más de una. Si el idioma no existe en el archivo, el reproductor usa la primera."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Pista de audio elegida cuando el archivo tiene más de una. Si el archivo no tiene ese idioma, vale el segundo idioma y después el idioma original del título."),
+  T("Faixa indisponível", "Pista no disponible"),
   T("Faixas", "Pistas"),
   T("Faixas de áudio", "Pistas de audio"),
   T("Falar", "Hablar"),

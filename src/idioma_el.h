@@ -2550,6 +2550,7 @@
   T("Faixa de presença", "Λωρίδα παρουσίας"),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.", "Ποιο κομμάτι ήχου επιλέγεται όταν το αρχείο έχει περισσότερα από ένα. Αν η γλώσσα δεν υπάρχει στο αρχείο, το πρόγραμμα αναπαραγωγής χρησιμοποιεί το πρώτο."),
   T("Faixa de áudio escolhida quando o arquivo tem mais de uma. Sem esse idioma no arquivo, vale o segundo idioma, depois o idioma original do título.", "Το κομμάτι ήχου που επιλέγεται όταν το αρχείο έχει περισσότερα από ένα. Αν το αρχείο δεν έχει αυτή τη γλώσσα, ισχύει η δεύτερη γλώσσα και μετά η αρχική γλώσσα του τίτλου."),
+  T("Faixa indisponível", "Το κομμάτι δεν είναι διαθέσιμο"),
   T("Faixas", "Κομμάτια"),
   T("Faixas de áudio", "Κομμάτια ήχου"),
   T("Falar", "Ομιλία"),
