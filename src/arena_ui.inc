@@ -537,6 +537,7 @@ static void arFcHubSino(int i, int b) { (void)b; arFocoModal = i; arFocoHubSino 
 static void arAtAba(int i, int b)        { (void)b; arTrocarAba(i); }
 static void arAtEsconder(int a, int b)   { (void)a; (void)b; arEsconderAlternar(); }
 static void arAtAjustes(int a, int b)    { (void)a; (void)b; ajustes_pedir_abrir_modulo(2); }
+static void arAbrirMulti(const ArJogo *j);
 static void arAtJogo(int pos, int j)     {
   (void)pos;
   if (j >= 0 && j < arNJogos) {
