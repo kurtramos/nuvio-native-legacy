@@ -230,15 +230,6 @@ static void arAtualizarDados(Uint32 agora) {
   }
 
   // A Central mostra o placar de agora, nao o da hora em que abriu.
-  if (arModal == AR_MOD_LIGA) return arTeclaLigaPag(k, voltar, ok);
-  if (arModal == AR_MOD_MULTI) return arTeclaMulti(k, voltar, ok);
-  if (arModal == AR_MOD_FB_QR || arModal == AR_MOD_PH_WATCH) {
-    if (voltar) { arModal = AR_MOD_NADA; return 1; }
-    return 1;
-  }
-  if (arModal == AR_MOD_LIGA) { arDesenharModalLiga(m, clip, agora); return; }
-  if (arModal == AR_MOD_MULTI) { arDesenharModalMulti(m, clip); return; }
-  if (arModal == AR_MOD_PH_WATCH) { arDesenharModalPhWatch(m, clip); return; }
   if (arModal == AR_MOD_CENTRAL) {
     int k = arJogoPorId(arCentralJogo.id);
     if (k >= 0) arCentralJogo = arJogos[k];
@@ -596,9 +587,6 @@ static int arTecla(SDL_Keycode k) {
     if (voltar) { arModal = AR_MOD_NADA; return 1; }
     return 1;
   }
-  if (arModal == AR_MOD_LIGA) { arDesenharModalLiga(m, clip, agora); return; }
-  if (arModal == AR_MOD_MULTI) { arDesenharModalMulti(m, clip); return; }
-  if (arModal == AR_MOD_PH_WATCH) { arDesenharModalPhWatch(m, clip); return; }
   if (arModal == AR_MOD_CENTRAL) {
     if (voltar) { arModal = AR_MOD_NADA; return 1; }
     if (k == SDLK_LEFT && arFocoModal > 0) arFocoModal--;
@@ -1867,12 +1855,6 @@ static void arDesenharModal(Uint32 agora) {
   gfx_cor(m, 26.0f / m.h, 0.06f, 0.09f, 0.14f, 0.98f);
   gfx_anel(m, 26.0f / m.h, 2.0f, 1.0f, 1.0f, 1.0f, 0.16f);
 
-  if (arModal == AR_MOD_LIGA) return arTeclaLigaPag(k, voltar, ok);
-  if (arModal == AR_MOD_MULTI) return arTeclaMulti(k, voltar, ok);
-  if (arModal == AR_MOD_FB_QR || arModal == AR_MOD_PH_WATCH) {
-    if (voltar) { arModal = AR_MOD_NADA; return 1; }
-    return 1;
-  }
   if (arModal == AR_MOD_LIGA) { arDesenharModalLiga(m, clip, agora); return; }
   if (arModal == AR_MOD_MULTI) { arDesenharModalMulti(m, clip); return; }
   if (arModal == AR_MOD_PH_WATCH) { arDesenharModalPhWatch(m, clip); return; }
