@@ -172,6 +172,9 @@ object LegacyTube {
             "sugestoes", "sugestoesMusica" -> sugestoes(arg)
             "comentarios" -> comentarios(arg)
             "bibliotecaLocal" -> LmBiblioteca.escanear(ctx)
+            "permissaoAudio" -> JSONObject().put("ok", (ctx as? NuvioActivity)?.temPermissaoAudio() ?: true).toString()
+            "pedirPermissaoAudio" -> { (ctx as? NuvioActivity)?.pedirPermissaoAudio(); "{\"ok\":true}" }
+            "escolherPastaAudio" -> { (ctx as? NuvioActivity)?.escolherPastaAudio(); "{\"ok\":true}" }
             else -> erro("acao desconhecida")
         }
 

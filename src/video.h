@@ -40,6 +40,9 @@ int  video_tocar(const char *url);
 // MediaItem antes de prepare; o ack e da geracao desta abertura. Estado:
 // 0 aguardando, 1 aceito, -1 abertura normal (seek tardio como fallback).
 int  video_tocar_posicao(const char *url, double segundos);
+// Recorte [iniSeg, fimSeg] (Media3 ClippingConfiguration) para faixas .cue.
+// fimSeg <= 0 vai ate o fim do arquivo. Zera apos a proxima abertura.
+void video_definir_recorte_tempo(double iniSeg, double fimSeg);
 #endif
 #if defined(NV_ANDROID) || defined(NV_NATIVE_SEEK_TEST)
 // Initial seconds, or an account percentage resolved with container duration.

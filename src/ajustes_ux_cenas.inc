@@ -1361,7 +1361,7 @@ static void ajcCenaStudioDesign(int op) {
   ajc_barra(130, 86, 86, 0.45f);
   ajc_ret(46, 136, 238, 6, 3, 1, 1, 1, 0.16f);
   ajc_ret(46, 136, 118, 6, 3, 0.98f, 0.32f, 0.48f, 0.95f);
-  ajcTexto("V1 · Clássico", 15, 1, 46, 162, 0.92f);
+  ajcTexto(i18n("V1 · Clássico"), 15, 1, 46, 162, 0.92f);
   // Cartao V2 Studio
   ajc_vidro(334, 28, 282, 178, 18, 1.0f);
   if (isStudio) ajc_foco(334, 28, 282, 178, 18, 1.0f);
@@ -1372,7 +1372,7 @@ static void ajcCenaStudioDesign(int op) {
   ajc_ret(462, 112, 22, 22, 11, 0.48f, 0.90f, 0.72f, 0.35f);
   ajc_ret(492, 112, 22, 22, 11, 0.58f, 0.95f, 0.78f, 0.98f);
   ajc_ret(522, 112, 22, 22, 11, 0.48f, 0.90f, 0.72f, 0.35f);
-  ajcTexto("V2 · Studio", 15, 1, 356, 162, 0.96f);
+  ajcTexto(i18n("V2 · Studio"), 15, 1, 356, 162, 0.96f);
   // 16 amostras de acabamento de vinil (como no mockup TV-Settings-Design.png)
   for (int i = 0; i < 16; i++) {
     int col = i % 12, lin = i / 12;

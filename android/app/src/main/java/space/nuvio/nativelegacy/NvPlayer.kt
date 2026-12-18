@@ -1601,9 +1601,27 @@ object NvPlayer {
 
     // --- abrir / liberar ------------------------------------------------------
 
+    @Volatile private var recorteIniMs: Long = 0L
+    @Volatile private var recorteFimMs: Long = 0L
+
+    @JvmStatic fun definirRecorte(iniMs: Long, fimMs: Long) {
+        recorteIniMs = if (iniMs > 0L) iniMs else 0L
+        recorteFimMs = if (fimMs > recorteIniMs && fimMs > 0L) fimMs else 0L
+    }
+
     private fun itemMidia(url: String): MediaItem {
         val baixa = url.lowercase()
         val item = MediaItem.Builder().setUri(url)
+        val rIni = recorteIniMs
+        val rFim = recorteFimMs
+        recorteIniMs = 0L
+        recorteFimMs = 0L
+        if (rIni > 0L || rFim > 0L) {
+            val cb = MediaItem.ClippingConfiguration.Builder()
+            if (rIni > 0L) cb.setStartPositionMs(rIni)
+            if (rFim > rIni && rFim > 0L) cb.setEndPositionMs(rFim)
+            item.setClippingConfiguration(cb.build())
+        }
         if (comoTs.contains(url)) item.setMimeType(MimeTypes.VIDEO_MP2T)
         else if (baixa.contains(".m3u8") || baixa.contains("m3u8?") || comoHls.contains(url) || manifestoHls(baixa)) item.setMimeType(MimeTypes.APPLICATION_M3U8)
         else if (baixa.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD)

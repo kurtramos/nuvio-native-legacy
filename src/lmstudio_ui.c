@@ -1,21 +1,21 @@
 // Ver lmstudio_ui.h.
-// LegacyMusic Studio (step 6): TV (D-pad) e Mobile (toque, 320 px -> 4K).
-// Sem blur por quadro (usa GFX_CANAL_MUSICA congelado em GPU fraca / animacoes
-// reduzidas); 3 visuais do Tocando agora (Padrao, Vinil 16 acabamentos + braco,
-// Poster com letra palavra por palavra + arco/visualizador), Fila Familiar/Descoberta,
-// Biblioteca Hi-Res (USB/dispositivo/.cue) e Meu servidor (Subsonic/Navidrome/Jellyfin).
+// LEGACYMUSIC STUDIO (V2, step 6): TV (D-pad) e Mobile (toque, 320 px -> 4K),
+// 3 skins de Tocando agora (Padrao, Vinil translucido com 16 acabamentos + rotulo
+// giratorio + braco cromado + slide-in, Poster com letras palavra-por-palavra +
+// visualizador em arco), Inicio, Explorar, Biblioteca Hi-Res (grade de albuns,
+// Artistas/Pastas/Playlists, Ordenar, SAF/USB), Meu servidor (Subsonic/Navidrome/Jellyfin)
+// e Fila Familiar/Descoberta com reordenacao (lmus_fila_mover).
 #include "lmstudio_ui.h"
 #include "lmstudio_core.h"
 #include "lmstudio_lib.h"
 #include "ajustes.h"
-#include "castui.h"
 #include "eqtela.h"
+#include "escala.h"
 #include "gfx.h"
 #include "idioma.h"
 #include "ilha.h"
 #include "layout.h"
 #include "legacytube.h"
-#include "lmanim.h"
 #include "lmletra.h"
 #include "lmusica.h"
 #include "ltbib.h"
@@ -23,6 +23,7 @@
 #include "ponteiro.h"
 #include "premium_anim.h"
 #include "teclado.h"
+#include "teclavoltar.h"
 #include "tex_cache.h"
 #include "text.h"
 #include "ytconta.h"
@@ -30,116 +31,275 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <time.h>
 
-// --- Abas e zonas ------------------------------------------------------------------
-enum { ST_INICIO = 0, ST_EXPLORAR = 1, ST_BIBLIOTECA = 2, ST_SERVIDOR = 3, ST_N_ABAS = 4 };
-enum { ST_Z_TOPO = 0, ST_Z_CONTEUDO = 1, ST_Z_FONTES = 2 };
-enum { ST_V_NAVEGAR = 0, ST_V_TOCANDO = 1, ST_V_FILA = 2 };
-enum { ST_FILT_ALBUNS = 0, ST_FILT_ARTISTAS = 1, ST_FILT_PASTAS = 2, ST_FILT_PLAYLISTS = 3, ST_FILT_HIRES = 4, ST_FILT_N = 5 };
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
-static int aba = ST_INICIO, zona = ST_Z_CONTEUDO, vista = ST_V_NAVEGAR;
-static int cursorTopo, focoIdx, fonteSel = LMS_FONT_TODAS, filtSel = ST_FILT_ALBUNS;
-static int sair, pediuRelogio;
-static Uint32 agoraDes;
+// --- Escala responsiva (espelha V1 lmusicaui.c) ----------------------------------
+static int modoCelular(void) { return layout_modo_mobile(); }
+static float lmEsc(void) { return modoCelular() ? escala_min(1.25f) : 1.0f; }
+#define ST_W (NV_LAYOUT_REAL_W / lmEsc())
+#define ST_H (NV_LAYOUT_REAL_H / lmEsc())
+#define TOQUE_MIN 132.0f // 44 dp no telefone (1080 = lado curto)
+static int retrato(void) { return modoCelular() && ST_H > ST_W; }
+static int animRed(void) { return ajustes_animacoes_reduzidas() || pa_nivel() == PA_PARADO; }
+static float x0(void) { return retrato() ? 24.0f : 48.0f + ajustes_rail_largura_fixa() / lmEsc(); }
+static float toqueMin(void) { return modoCelular() ? TOQUE_MIN / lmEsc() : 0.0f; }
 
-// Tocando agora: 0 = seletor de pele, 1 = controles principais, 2 = barra inferior / opcoes
-static int npLinha = 1, npCol = 1;
-static int filaZona = 1, filaFoco = 0, filaAcao = 0; // 0 = Familiar/Descoberta, 1 = lista, 2 = bottom pills
-static int lyricsSheet, shareCardModal, contaModal, contaFoco;
-static int srvModal, srvFoco, srvCampoEdit = -1;
-static char srvUrlBuf[256], srvUserBuf[96], srvPassBuf[96], srvNomeBuf[96];
-static char buscaTxt[96];
-static int buscando;
-
-// Animacao do vinil e cores da capa
-static float vinilAng, bracoAng;
-static LmsPaleta palAtual, palAlvo;
-static char palId[64];
-static float rolY;
-
-// --- Helpers de layout responsivo --------------------------------------------------
-static int modoMovel(void) { return layout_modo_mobile(); }
-static int retrato(void) { return NV_TELA_H > NV_TELA_W; }
-static int animReduzida(void) { return ajustes_animacoes_reduzidas() || pa_nivel() == PA_PARADO; }
-static float x0(void) { return retrato() ? 24.0f : 64.0f; }
-static float xDir(void) { return NV_TELA_W - x0(); }
-
-static void alvoToque(GfxRect r, PonteiroFn foc, PonteiroFn atv, int a, int b) {
-  if (modoMovel()) {
-    float m = 52.0f;
+static void alvo(GfxRect r, PonteiroFn foc, PonteiroFn atv, int a, int b) {
+  float m = toqueMin();
+  if (m > 0.0f) {
     if (r.w < m) { r.x -= (m - r.w) * 0.5f; r.w = m; }
     if (r.h < m) { r.y -= (m - r.h) * 0.5f; r.h = m; }
   }
   ponteiro_alvo(r.x, r.y, r.w, r.h, foc, atv, a, b);
 }
 
-static void fmtTempo(double seg, char *dst, size_t n) {
-  int s = seg > 0 ? (int)(seg + 0.5) : 0;
-  int m = s / 60;
-  snprintf(dst, n, "%d:%02d", m, s % 60);
+// --- Helpers de texto (usam txt_linha / txt_linha_corta de text.h) ---------------
+static void dTxt(TxtEstilo es, const char *s, float x, float y, int r, int g, int b, int a) {
+  if (!s || !s[0]) return;
+  txt_desenhar(txt_linha(es, s, r, g, b, a), x, y);
+}
+static void dTxtLim(TxtEstilo es, const char *s, float x, float y, float maxW, int r, int g, int b, int a) {
+  if (!s || !s[0] || maxW < 8.0f) return;
+  txt_desenhar(txt_linha_corta(es, s, r, g, b, a, maxW), x, y);
+}
+static void dTxtC(TxtEstilo es, const char *s, float cx, float cy, float maxW, int r, int g, int b, int a) {
+  if (!s || !s[0]) return;
+  TxtLinha l = maxW > 8.0f ? txt_linha_corta(es, s, r, g, b, a, maxW) : txt_linha(es, s, r, g, b, a);
+  txt_desenhar(l, cx - l.w * 0.5f, cy - l.h * 0.5f);
+}
+static float largTxt(TxtEstilo es, const char *s) {
+  if (!s || !s[0]) return 0.0f;
+  return txt_linha(es, s, 255, 255, 255, 255).w;
 }
 
-static const char *capaDe(const LtItem *it, char *buf, size_t n) {
+// --- Telas, abas e zonas ---------------------------------------------------------
+enum { ST_INICIO = 0, ST_EXPLORAR = 1, ST_BIBLIOTECA = 2, ST_SERVIDOR = 3, ST_TOCANDO = 4, ST_FILA = 5 };
+enum { ST_Z_TOPO = 0, ST_Z_CONTEUDO = 1, ST_Z_FILTROS = 2, ST_Z_FONTES = 3, ST_Z_CONTROLES = 4 };
+
+static int aba = ST_INICIO;
+static int abaAnterior = ST_INICIO;
+static int zona = ST_Z_CONTEUDO;
+static int focoIdx = 0;
+static int cursorTopo = 0;
+static int fonteSel = LMS_FONT_TODAS;
+static int libFiltro = 0;       // 0 Albuns, 1 Artistas, 2 Pastas, 3 Playlists
+static int libSoHiRes = 0;
+static int libSort = 0;         // 0 Recentes, 1 A-Z, 2 Qualidade
+static float libScroll = 0.0f;
+static float homeScroll = 0.0f;
+static float filaScroll = 0.0f;
+static float letraScroll = 0.0f;
+static float libMaxScroll = 0.0f, homeMaxScroll = 360.0f, filaMaxScroll = 0.0f, letraMaxScroll = 0.0f;
+static int filaReordenando = 0;
+static int lyricsSheet = 0;
+static int lyricsFoco = 0;      // 0 fechar, 1 romanizar, 2 offset-, 3 offset+, 4 compartilhar
+static int shareModal = 0;
+static int srvModal = 0;
+static int srvCampoEdit = -1;
+static int srvFoco = 0;
+static int contaModal = 0;
+static int contaFoco = 0;
+static int buscando = 0;
+static int buscaAtiva = 0;
+static char buscaTxt[160];
+static char srvUrlBuf[256], srvUserBuf[96], srvPassBuf[96], srvNomeBuf[96];
+static int sair = 0, pediuRelogio = 0;
+
+// --- Animacoes e paleta extraida da capa -----------------------------------------
+static float vinilAng = 0.0f;
+static float bracoT = 0.0f;
+static float vinilSlide = 1.0f;
+static float vizFase = 0.0f;
+static LmsPaleta palAtual = { {0.49f, 0.90f, 0.72f}, {0.16f, 0.56f, 0.44f}, {0.03f, 0.08f, 0.07f} };
+static char palId[64];
+static char lastCapaUrl[512];
+
+// --- Textura de fundo pre-desfocada em cache (0 blur por quadro!) ----------------
+static GLuint blurTex = 0;
+static char blurKey[512];
+
+static void atualizarBlurTex(const char *url, const unsigned char *px16) {
+  if (!url || !url[0] || !px16) return;
+  if (!strcmp(blurKey, url) && blurTex) return;
+  unsigned char tmp[16 * 16 * 4], out[16 * 16 * 4];
+  memcpy(out, px16, sizeof out);
+  for (int pass = 0; pass < 2; pass++) {
+    for (int y = 0; y < 16; y++) {
+      for (int x = 0; x < 16; x++) {
+        int r = 0, g = 0, b = 0, c = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+          int xx = x + dx; if (xx < 0) xx = 0; if (xx > 15) xx = 15;
+          int idx = (y * 16 + xx) * 4;
+          r += out[idx]; g += out[idx + 1]; b += out[idx + 2]; c++;
+        }
+        int dst = (y * 16 + x) * 4;
+        tmp[dst] = (unsigned char)(r / c);
+        tmp[dst + 1] = (unsigned char)(g / c);
+        tmp[dst + 2] = (unsigned char)(b / c);
+        tmp[dst + 3] = 255;
+      }
+    }
+    for (int y = 0; y < 16; y++) {
+      for (int x = 0; x < 16; x++) {
+        int r = 0, g = 0, b = 0, c = 0;
+        for (int dy = -1; dy <= 1; dy++) {
+          int yy = y + dy; if (yy < 0) yy = 0; if (yy > 15) yy = 15;
+          int idx = (yy * 16 + x) * 4;
+          r += tmp[idx]; g += tmp[idx + 1]; b += tmp[idx + 2]; c++;
+        }
+        int dst = (y * 16 + x) * 4;
+        out[dst] = (unsigned char)(r / c);
+        out[dst + 1] = (unsigned char)(g / c);
+        out[dst + 2] = (unsigned char)(b / c);
+        out[dst + 3] = 255;
+      }
+    }
+  }
+  if (!blurTex) glGenTextures(1, &blurTex);
+  glBindTexture(GL_TEXTURE_2D, blurTex);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 16, 16, 0, GL_RGBA, GL_UNSIGNED_BYTE, out);
+  snprintf(blurKey, sizeof blurKey, "%s", url);
+}
+
+// --- Cache da biblioteca (evita copiar ~900 KB sob mutex a cada quadro!) ---------
+static LmsFaixa libCache[LMS_LIB_MAX];
+static int libCacheN = 0;
+static unsigned libCacheGer = 0;
+static int libCacheFonte = -1, libCacheHiRes = -1, libCacheSort = -1;
+
+#define ST_GRP_MAX 160
+typedef struct {
+  char chave[140];
+  char sub[120];
+  char badge[32];
+  char primeiroId[24];
+  int  nFaixas;
+  int  primeiroIdx;
+} StGrupo;
+static StGrupo libGrupos[ST_GRP_MAX];
+static int libGruposN = 0;
+static int libGruposFiltro = -1;
+
+static int cmpAZ(const void *a, const void *b) {
+  const LmsFaixa *x = (const LmsFaixa *)a, *y = (const LmsFaixa *)b;
+  return strcasecmp(x->titulo, y->titulo);
+}
+static int cmpQual(const void *a, const void *b) {
+  const LmsFaixa *x = (const LmsFaixa *)a, *y = (const LmsFaixa *)b;
+  int sx = x->bits * 100000 + x->hz + x->kbps;
+  int sy = y->bits * 100000 + y->hz + y->kbps;
+  return sy - sx;
+}
+
+static void reconstruirGrupos(void) {
+  libGruposN = 0;
+  libGruposFiltro = libFiltro;
+  if (libFiltro == 3) return;
+  for (int i = 0; i < libCacheN; i++) {
+    const LmsFaixa *f = &libCache[i];
+    const char *chave = (libFiltro == 0) ? (f->album[0] ? f->album : f->titulo)
+                      : (libFiltro == 1) ? (f->artista[0] ? f->artista : i18n("Artista desconhecido"))
+                      : (f->pasta[0] ? f->pasta : i18n("Este aparelho"));
+    int achou = -1;
+    for (int g = 0; g < libGruposN; g++) {
+      if (!strcasecmp(libGrupos[g].chave, chave)) { achou = g; break; }
+    }
+    if (achou >= 0) {
+      libGrupos[achou].nFaixas++;
+      if (f->ehCue) snprintf(libGrupos[achou].badge, sizeof libGrupos[0].badge, "CUE · %d", libGrupos[achou].nFaixas);
+    } else if (libGruposN < ST_GRP_MAX) {
+      StGrupo *g = &libGrupos[libGruposN++];
+      memset(g, 0, sizeof *g);
+      snprintf(g->chave, sizeof g->chave, "%s", chave);
+      snprintf(g->sub, sizeof g->sub, "%s",
+               libFiltro == 0 ? (f->artista[0] ? f->artista : f->codec)
+             : libFiltro == 1 ? f->codec : f->artista);
+      if (f->ehCue) snprintf(g->badge, sizeof g->badge, "CUE");
+      else lms_badge_qualidade(f->codec, f->bits, f->hz, f->kbps, f->canais, 0, g->badge, sizeof g->badge);
+      snprintf(g->primeiroId, sizeof g->primeiroId, "%s", f->id);
+      g->nFaixas = 1;
+      g->primeiroIdx = i;
+    }
+  }
+}
+
+static void atualizarLibCache(void) {
+  unsigned g = lmstudio_lib_geracao();
+  if (g == libCacheGer && libCacheFonte == fonteSel && libCacheHiRes == libSoHiRes && libCacheSort == libSort) {
+    if (libGruposFiltro != libFiltro) reconstruirGrupos();
+    return;
+  }
+  libCacheN = lmstudio_lib_faixas(fonteSel, libSoHiRes, libCache, LMS_LIB_MAX);
+  if (libSort == 1 && libCacheN > 1) qsort(libCache, (size_t)libCacheN, sizeof libCache[0], cmpAZ);
+  else if (libSort == 2 && libCacheN > 1) qsort(libCache, (size_t)libCacheN, sizeof libCache[0], cmpQual);
+  libCacheGer = g;
+  libCacheFonte = fonteSel;
+  libCacheHiRes = libSoHiRes;
+  libCacheSort = libSort;
+  reconstruirGrupos();
+}
+
+// --- Capa (nunca persiste URL de servidor em LtItem!) ----------------------------
+static const char *capaDeItem(const LtItem *it, char *buf, size_t n) {
   if (!it) return "";
+  if (!strncmp(it->id, "sub:", 4)) {
+    if (lmstudio_lib_capa_url(it->id, buf, n)) return buf;
+    return "";
+  }
   if (it->capa[0]) return it->capa;
-  if (it->id[0] && strncmp(it->id, "loc:", 4) && strncmp(it->id, "sub:", 4)) {
+  if (it->id[0] && strncmp(it->id, "loc:", 4)) {
     snprintf(buf, n, "https://i.ytimg.com/vi/%s/hqdefault.jpg", it->id);
     return buf;
   }
   return "";
 }
 
-static void atualizarPaleta(const LtItem *cur, float dt) {
-  if (!ajustes_lm_cores_capa() || !cur || !cur->id[0]) {
-    lms_cores_capa(NULL, &palAlvo);
-    palId[0] = 0;
-  } else if (strcmp(palId, cur->id)) {
-    char cbuf[256];
-    const char *url = capaDe(cur, cbuf, sizeof cbuf);
-    unsigned char px[16 * 16 * 4];
-    if (url[0] && tex_cores(url, px)) {
-      lms_cores_capa(px, &palAlvo);
-      snprintf(palId, sizeof palId, "%s", cur->id);
-    } else if (!palId[0]) {
-      lms_cores_capa(NULL, &palAlvo);
-    }
-  }
-  float k = animReduzida() ? 1.0f : fminf(1.0f, dt * 4.0f);
-  for (int i = 0; i < 3; i++) {
-    palAtual.acento[i] += (palAlvo.acento[i] - palAtual.acento[i]) * k;
-    palAtual.brilho[i] += (palAlvo.brilho[i] - palAtual.brilho[i]) * k;
-    palAtual.fundo[i]  += (palAlvo.fundo[i]  - palAtual.fundo[i])  * k;
-  }
-}
-
-static void desenharCapa(GfxRect r, const LtItem *it, float raioPx) {
-  char buf[256];
-  const char *url = capaDe(it, buf, sizeof buf);
-  GLuint t = url[0] ? tex_obter_larg(url, r.w) : 0;
-  if (!t) {
-    gfx_cor(r, raioPx / r.h, 0.11f, 0.16f, 0.17f, 1.0f);
-    gfx_luz_canto(r, raioPx / r.h, r.w * 0.25f, r.h * 0.25f, r.w * 0.8f,
-                  palAtual.brilho[0], palAtual.brilho[1], palAtual.brilho[2], 0.55f);
-    gfx_icone((GfxRect){ r.x + r.w * 0.32f, r.y + r.h * 0.32f, r.w * 0.36f, r.h * 0.36f },
-              "aj_music", palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.72f);
+static void atualizarPaleta(const LtItem *cur) {
+  if (!cur || !cur->id[0]) return;
+  if (!ajustes_lm_cores_capa()) {
+    lms_cores_capa(NULL, &palAtual);
     return;
   }
-  gfx_tex_aspect_atual = tex_aspecto(url);
-  gfx_card_forcar_cover_atual = 1.0f;
-  gfx_rect(r, t, GFX_CARD, 0.0f, 0, 0, raioPx / r.h, 1, 1, 1, 1);
-  gfx_card_forcar_cover_atual = 0.0f;
-  gfx_tex_aspect_atual = 0.0f;
+  char cbuf[512];
+  const char *curl = capaDeItem(cur, cbuf, sizeof cbuf);
+  if (!strcmp(palId, cur->id) && !strcmp(lastCapaUrl, curl)) return;
+  if (curl[0]) {
+    unsigned char px[16 * 16 * 4];
+    if (tex_cores(curl, px)) {
+      lms_cores_capa(px, &palAtual);
+      atualizarBlurTex(curl, px);
+      snprintf(palId, sizeof palId, "%s", cur->id);
+      snprintf(lastCapaUrl, sizeof lastCapaUrl, "%s", curl);
+    }
+  }
 }
 
-// --- Coleta de listas para Home / Explorar / Biblioteca / Servidor -----------------
+static void fmtTempo(double seg, char *dst, size_t n) {
+  int s = seg > 0 ? (int)(seg + 0.5) : 0;
+  snprintf(dst, n, "%d:%02d", s / 60, s % 60);
+}
+
 static int obterRecentes(LtItem *out, int max) {
+  int n = lmstudio_lib_hist(out, max);
   const LtBib *b = legacytube_bib();
-  int n = 0;
   if (b) {
-    for (int i = 0; i < b->nHist && n < max; i++)
-      if (b->hist[i].modo == LT_MUSICA) out[n++] = b->hist[i].it;
+    for (int i = 0; i < b->nHist && n < max; i++) {
+      if (b->hist[i].modo != LT_MUSICA) continue;
+      int dup = 0;
+      for (int j = 0; j < n; j++) if (!strcmp(out[j].id, b->hist[i].it.id)) { dup = 1; break; }
+      if (!dup) out[n++] = b->hist[i].it;
+    }
   }
-  if (n < max) {
+  if (n < max && legacytube_disponivel()) {
     LtItem tmp[20];
     int m = legacytube_itens_slot(LT_SLOT_INICIO, tmp, 20);
     for (int i = 0; i < m && n < max; i++) {
@@ -151,1231 +311,1326 @@ static int obterRecentes(LtItem *out, int max) {
   return n;
 }
 
-static void tocarMix(int idx) {
-  static LtItem lista[32];
-  int n = 0;
-  if (idx == 2) {
-    // Hi-Res Picks: faixas locais Hi-Res ou do servidor
-    LmsFaixa fx[32];
-    int nf = lmstudio_lib_faixas(LMS_FONT_TODAS, 1, fx, 32);
-    for (int i = 0; i < nf; i++) lmstudio_lib_para_ltitem(&fx[i], &lista[n++]);
+// --- Desenho base ----------------------------------------------------------------
+static void desenharFundoStudio(float W, float H, int comBlur) {
+  gfx_cor((GfxRect){0, 0, W, H}, 0, palAtual.fundo[0], palAtual.fundo[1], palAtual.fundo[2], 1.0f);
+  if (comBlur && blurTex && ajustes_lm_cores_capa()) {
+    gfx_rect((GfxRect){0, 0, W, H}, blurTex, GFX_SNAP, 0, 0, 0, 0, 1, 1, 1, 0.28f);
+    gfx_cor((GfxRect){0, 0, W, H}, 0, palAtual.fundo[0] * 0.5f, palAtual.fundo[1] * 0.5f, palAtual.fundo[2] * 0.5f, 0.72f);
   }
-  if (n == 0 && idx == 0) n = obterRecentes(lista, 24);
-  if (n == 0) n = lmus_lista_itens(LM_L_PARAVOCE, lista, 24);
-  if (n == 0) n = legacytube_itens_slot(LT_SLOT_INICIO, lista, 24);
-  if (n > 0) {
-    ajustes_lm_definir_autoplay_estilo(idx == 1 ? 1 : 0);
-    lmus_tocar_lista(lista, n, 0);
-    vista = ST_V_TOCANDO;
+  gfx_rect((GfxRect){-W * 0.12f, -H * 0.15f, W * 0.65f, H * 0.65f}, 0, GFX_SOMBRA, 0.42f, 0, 0, 0.5f,
+           palAtual.brilho[0], palAtual.brilho[1], palAtual.brilho[2], 0.34f);
+  gfx_rect((GfxRect){W * 0.42f, H * 0.28f, W * 0.68f, H * 0.72f}, 0, GFX_SOMBRA, 0.30f, 0, 0, 0.5f,
+           palAtual.acento[0] * 0.45f, palAtual.acento[1] * 0.45f, palAtual.acento[2] * 0.45f, 0.22f);
+}
+
+static void desenharCapa(GfxRect r, float raio, const char *url, int foco) {
+  GLuint t = (url && url[0]) ? tex_obter_larg(url, r.w) : 0;
+  if (t) {
+    gfx_tex_aspect_atual = tex_aspecto(url);
+    gfx_card_forcar_cover_atual = 1.0f;
+    gfx_rect(r, t, GFX_CARD, 0.0f, 0, 0, raio, 1, 1, 1, 1);
+    gfx_card_forcar_cover_atual = 0.0f;
+    gfx_tex_aspect_atual = 0.0f;
   } else {
-    ilha_avisar("studio_mix", ILHA_INFO, "aj_music", i18n("Carregando músicas…"), 2200u, 0);
+    gfx_cor(r, raio, palAtual.brilho[0] * 0.45f + 0.07f, palAtual.brilho[1] * 0.45f + 0.09f,
+            palAtual.brilho[2] * 0.45f + 0.11f, 1.0f);
+    gfx_anel(r, raio, 1.2f, 1, 1, 1, 0.12f);
+    gfx_icone((GfxRect){r.x + r.w * 0.32f, r.y + r.h * 0.32f, r.w * 0.36f, r.h * 0.36f},
+              "aj_music", palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.72f);
+  }
+  if (foco) gfx_anel_fora(r, raio, 3.0f, 3.0f, 1, 1, 1, 0.96f);
+}
+
+static void desenharPilula(GfxRect r, const char *rotulo, int ativa, int foco, PonteiroFn fn, int a, int b) {
+  float ar = ativa ? palAtual.acento[0] : 1.0f;
+  float ag = ativa ? palAtual.acento[1] : 1.0f;
+  float ab = ativa ? palAtual.acento[2] : 1.0f;
+  float aa = ativa ? 0.96f : (foco ? 0.22f : 0.09f);
+  gfx_cor(r, 0.5f, ar, ag, ab, aa);
+  if (foco) gfx_anel_fora(r, 0.5f, 2.5f, 2.5f, 1, 1, 1, 0.96f);
+  else gfx_anel(r, 0.5f, 1.0f, 1, 1, 1, ativa ? 0.22f : 0.14f);
+  int tr = ativa ? 12 : 240, tg = ativa ? 24 : 244, tb = ativa ? 20 : 248;
+  dTxtC(TXT_BODY, rotulo, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, tr, tg, tb, 255);
+  if (fn) alvo(r, NULL, fn, a, b);
+}
+
+static void desenharBotaoCirc(float cx, float cy, float d, const char *simb, int principal, int foco,
+                              PonteiroFn fn, int a, int b) {
+  GfxRect r = { cx - d * 0.5f, cy - d * 0.5f, d, d };
+  if (principal) {
+    gfx_rect((GfxRect){r.x - 10, r.y - 10, r.w + 20, r.h + 20}, 0, GFX_SOMBRA, 0.55f, 0, 0, 0.5f,
+             palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.50f);
+    gfx_cor(r, 0.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.98f);
+  } else {
+    gfx_cor(r, 0.5f, 1, 1, 1, foco ? 0.22f : 0.10f);
+    gfx_anel(r, 0.5f, 1.2f, 1, 1, 1, foco ? 0.65f : 0.18f);
+  }
+  if (foco) gfx_anel_fora(r, 0.5f, 3.0f, 3.0f, 1, 1, 1, 0.98f);
+  int tr = principal ? 12 : 242, tg = principal ? 24 : 245, tb = principal ? 20 : 248;
+  dTxtC(TXT_TITULO3, simb, cx, cy, 0, tr, tg, tb, 255);
+  if (fn) alvo(r, NULL, fn, a, b);
+}
+
+// --- Acoes de clique/toque -------------------------------------------------------
+static void irParaAba(int nova) {
+  if (nova != aba && (aba == ST_INICIO || aba == ST_EXPLORAR || aba == ST_BIBLIOTECA || aba == ST_SERVIDOR))
+    abaAnterior = aba;
+  aba = nova;
+  buscaAtiva = 0;
+  focoIdx = 0;
+  filaReordenando = 0;
+  lyricsSheet = 0;
+  if (aba == ST_BIBLIOTECA) {
+    if (lmstudio_lib_permissao_audio()) lmstudio_lib_escanear_local(0);
+    lmstudio_lib_atualizar_servidor(0);
+  } else if (aba == ST_SERVIDOR) {
+    fonteSel = LMS_FONT_SERV;
+    lmstudio_lib_atualizar_servidor(0);
+  } else if (aba == ST_TOCANDO) {
+    zona = ST_Z_CONTROLES;
+    vinilSlide = animRed() ? 1.0f : 0.0f;
+  } else {
+    zona = ST_Z_CONTEUDO;
   }
 }
 
-// --- Abertura e ciclo de vida ------------------------------------------------------
+static void ptAba(int a, int b) { (void)b; irParaAba(a); }
+static void ptSkin(int a, int b) { (void)b; ajustes_lm_definir_skin(a); if (a == 1) vinilSlide = animRed() ? 1.0f : 0.0f; }
+static void ptAutoplay(int a, int b) { (void)b; ajustes_lm_definir_autoplay_estilo(a); }
+static void ptFonte(int a, int b) { (void)b; fonteSel = a; focoIdx = 0; libScroll = 0.0f; }
+static void ptLibFiltro(int a, int b) {
+  (void)b;
+  if (a == 4) libSoHiRes = !libSoHiRes;
+  else if (a == 5) libSort = (libSort + 1) % 3;
+  else libFiltro = a;
+  focoIdx = 0; libScroll = 0.0f;
+}
+static void ptAjustes(int a, int b) { (void)a; (void)b; ajustes_abrir_modulo(5); }
+static void ptConta(int a, int b) { (void)a; (void)b; contaModal = 1; contaFoco = 0; }
+static void ptBuscar(int a, int b) {
+  (void)a; (void)b;
+  buscando = 1;
+  teclado_abrir(i18n("Buscar música ou artista"), buscaTxt, sizeof buscaTxt);
+}
+static void ptLimparBusca(int a, int b) { (void)a; (void)b; buscaAtiva = 0; buscaTxt[0] = 0; }
+static void ptPermAudio(int a, int b) { (void)a; (void)b; lmstudio_lib_pedir_permissao_audio(); }
+static void ptEscanearLocal(int a, int b) { (void)a; (void)b; lmstudio_lib_escanear_local(1); }
+static void ptEscolherPasta(int a, int b) { (void)a; (void)b; lmstudio_lib_escolher_pasta_usb(); lmstudio_lib_escanear_local(1); }
+static void ptSrvModal(int a, int b) {
+  (void)a; (void)b;
+  LmsServidorCfg c; lmstudio_lib_servidor_obter(&c);
+  snprintf(srvUrlBuf, sizeof srvUrlBuf, "%s", c.url);
+  snprintf(srvUserBuf, sizeof srvUserBuf, "%s", c.usuario);
+  snprintf(srvPassBuf, sizeof srvPassBuf, "%s", c.senha);
+  snprintf(srvNomeBuf, sizeof srvNomeBuf, "%s", c.nome[0] ? c.nome : "Meu servidor");
+  srvModal = 1; srvFoco = 0;
+}
+static void ptSrvDesconectar(int a, int b) { (void)a; (void)b; lmstudio_lib_servidor_desconectar(); }
+static void ptMood(int idx, int b) {
+  (void)b;
+  static const char *const Q[] = {
+    "chill lo-fi music", "focus study instrumental", "workout energy music",
+    "party dance hits", "acoustic indie songs", "late night jazz",
+    "synthwave retrowave", "classical piano"
+  };
+  if (idx >= 0 && idx < 8) {
+    snprintf(buscaTxt, sizeof buscaTxt, "%s", Q[idx]);
+    if (legacytube_disponivel()) lmus_lista_pedir(LM_L_HUMOR, "buscarMusica", buscaTxt);
+    buscaAtiva = 1; aba = ST_INICIO; zona = ST_Z_CONTEUDO; focoIdx = 0;
+  }
+}
+
+static void tocarGrupoLib(int gIdx) {
+  atualizarLibCache();
+  if (gIdx < 0 || gIdx >= libGruposN) return;
+  const char *chave = libGrupos[gIdx].chave;
+  LtItem fila[LM_FILA_MAX];
+  int n = 0;
+  for (int i = 0; i < libCacheN && n < LM_FILA_MAX; i++) {
+    const LmsFaixa *f = &libCache[i];
+    const char *k = (libFiltro == 0) ? (f->album[0] ? f->album : f->titulo)
+                  : (libFiltro == 1) ? (f->artista[0] ? f->artista : i18n("Artista desconhecido"))
+                  : (f->pasta[0] ? f->pasta : i18n("Este aparelho"));
+    if (!strcasecmp(k, chave)) lmstudio_lib_para_ltitem(f, &fila[n++]);
+  }
+  if (n > 0) { lmus_tocar_lista(fila, n, 0); irParaAba(ST_TOCANDO); }
+}
+
+static void ptGrupoLib(int idx, int b) { (void)b; tocarGrupoLib(idx); }
+static void ptFaixaLib(int idx, int b) {
+  (void)b;
+  atualizarLibCache();
+  if (idx < 0 || idx >= libCacheN) return;
+  LtItem fila[LM_FILA_MAX];
+  int ini = idx > 8 ? idx - 8 : 0, n = 0, alvoIdx = 0;
+  for (int i = ini; i < libCacheN && n < LM_FILA_MAX; i++) {
+    if (i == idx) alvoIdx = n;
+    lmstudio_lib_para_ltitem(&libCache[i], &fila[n++]);
+  }
+  if (n > 0) { lmus_tocar_lista(fila, n, alvoIdx); irParaAba(ST_TOCANDO); }
+}
+
+static void ptTocarHome(int idx, int origem) {
+  LtItem v[48];
+  int n = 0;
+  if (origem == 0 && legacytube_disponivel()) n = legacytube_itens_slot(LT_SLOT_INICIO, v, 48);
+  else if (origem == 1) n = obterRecentes(v, 24);
+  else if (origem == 2 && legacytube_disponivel()) n = lmus_lista_itens(LM_L_PARAVOCE, v, 48);
+  else if (origem == 3 && legacytube_disponivel()) n = lmus_lista_itens(LM_L_HUMOR, v, 48);
+  if (idx >= 0 && idx < n) { lmus_tocar_lista(v, n, idx); irParaAba(ST_TOCANDO); }
+}
+
+static void ptCtrl(int ac, int b) {
+  (void)b;
+  LtItem cur; int tem = lmus_atual(&cur);
+  if (ac == 0) lmus_anterior();
+  else if (ac == 1) lmus_alternar_pausa();
+  else if (ac == 2) lmus_proxima();
+  else if (ac == 3 && tem && strncmp(cur.id, "loc:", 4) && strncmp(cur.id, "sub:", 4)) {
+    ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &cur, (long long)time(NULL));
+    legacytube_bib_gravar();
+  }
+  else if (ac == 4) eqtela_abrir();
+  else if (ac == 5) ajustes_lm_definir_vinil((ajustes_lm_vinil() + 1) % LMS_VINIL_N);
+  else if (ac == 6) { lyricsSheet = !lyricsSheet; lyricsFoco = 0; }
+  else if (ac == 7) irParaAba(ST_FILA);
+  else if (ac == 8) ajustes_lm_definir_romanizar(!ajustes_lm_romanizar());
+  else if (ac == 9 && tem) {
+    int off = lmstudio_lib_offset_obter(cur.id) + 100;
+    if (off > 5000) off = 5000;
+    lmstudio_lib_offset_definir(cur.id, off);
+  }
+  else if (ac == 10) shareModal = 1;
+  else if (ac == 11) lmus_aleatorio_alternar();
+  else if (ac == 12) lmus_repetir_ciclar();
+  else if (ac == 13 && tem) {
+    int off = lmstudio_lib_offset_obter(cur.id) - 100;
+    if (off < -5000) off = -5000;
+    lmstudio_lib_offset_definir(cur.id, off);
+  }
+  else if (ac == 14) filaReordenando = !filaReordenando;
+}
+
+static void ptFilaIr(int idx, int b) { (void)b; lmus_ir(idx); }
+static void ptFilaMover(int idx, int dir) {
+  if (lmus_fila_mover(idx, dir)) {
+    focoIdx += dir;
+    if (focoIdx < 0) focoIdx = 0;
+  }
+}
+static void ptBuscarBarra(int pct1000, int b) {
+  (void)b;
+  double dur = lmus_dur();
+  if (dur > 1.0 && pct1000 >= 0 && pct1000 <= 1000) lmus_buscar(dur * (pct1000 / 1000.0));
+}
+static void ptLetraSeek(int ms, int b) { (void)b; if (ms >= 0) lmus_buscar(ms / 1000.0); }
+static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; }
+static void ptSyncYt(int a, int b) {
+  (void)a; (void)b;
+  if (ytconta_ligada()) {
+    ytconta_garantir(1);
+    ilha_avisar("ytconta_sync", ILHA_INFO, "aj_refresh-cw", i18n("Sincronizando conta do YouTube…"), 2600u, 0);
+  } else {
+    ajustes_abrir_modulo(5);
+  }
+  contaModal = 0;
+}
+
+// --- Rolagem por dedo (ponteiro_rolagem) -----------------------------------------
+static int stRolar(const PonteiroRolagem *e) {
+  if (!e->eixoY) return 0;
+  float *v = NULL, mx = 0.0f;
+  if (lyricsSheet) { v = &letraScroll; mx = letraMaxScroll; }
+  else if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) { v = &libScroll; mx = libMaxScroll; }
+  else if (aba == ST_FILA) { v = &filaScroll; mx = filaMaxScroll; }
+  else if (modoCelular() && aba == ST_INICIO) { v = &homeScroll; mx = homeMaxScroll; }
+  if (!v || mx <= 1.0f) return 0;
+  if (e->fase == PONT_ROL_INICIO) return 1;
+  if (e->fase == PONT_ROL_MOVER || e->fase == PONT_ROL_INERCIA) {
+    float n = *v - e->delta / lmEsc();
+    int parou = (n <= 0.0f || n >= mx);
+    if (n < 0.0f) n = 0.0f;
+    if (n > mx) n = mx;
+    *v = n;
+    return !parou;
+  }
+  return 0;
+}
+
+// --- Barra de progresso interativa (clique/toque faz seek) -----------------------
+static void desenharBarraProgresso(GfxRect bar, double pos, double dur, int comGlow) {
+  float frac = dur > 0.5 ? (float)(pos / dur) : 0.0f;
+  if (frac < 0.0f) frac = 0.0f;
+  if (frac > 1.0f) frac = 1.0f;
+  float fillW = bar.w * frac;
+  gfx_cor(bar, 0.5f, 1, 1, 1, 0.16f);
+  if (fillW > 2.0f) {
+    if (comGlow) {
+      gfx_rect((GfxRect){bar.x - 4, bar.y - 6, fillW + 8, bar.h + 12}, 0, GFX_SOMBRA, 0.45f, 0, 0, 0.5f,
+               palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.55f);
+    }
+    gfx_cor((GfxRect){bar.x, bar.y, fillW, bar.h}, 0.5f,
+            palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.98f);
+    gfx_cor((GfxRect){bar.x + fillW - 7.0f, bar.y + bar.h * 0.5f - 7.0f, 14.0f, 14.0f}, 0.5f, 1, 1, 1, 0.98f);
+  }
+  if (dur > 1.0) {
+    float segW = bar.w / 20.0f;
+    float hitH = fmaxf(bar.h + 24.0f, toqueMin());
+    for (int s = 0; s < 20; s++) {
+      GfxRect hr = { bar.x + s * segW, bar.y + bar.h * 0.5f - hitH * 0.5f, segW, hitH };
+      ponteiro_alvo(hr.x, hr.y, hr.w, hr.h, NULL, ptBuscarBarra, (s * 50) + 25, 0);
+    }
+  }
+}
+
+// --- Cabecalho TV e Celular (respeita ajustes_rail_largura_fixa e ilha) ----------
+static void desenharTopoTV(float W) {
+  float lx = x0();
+  float ilhaX = ajustes_ilha_x() / lmEsc();
+  float dirMax = (ilhaX > W * 0.55f) ? ilhaX - 18.0f : W - 44.0f;
+  const char *abas[4] = { i18n("Início"), i18n("Explorar"), i18n("Biblioteca"), i18n("Meu servidor") };
+  dTxt(TXT_AJ_TIT28, "LegacyMusic", lx, 34, 245, 248, 250, 255);
+  GfxRect badge = { lx + 206, 38, 86, 26 };
+  gfx_cor(badge, 0.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.95f);
+  dTxtC(TXT_CAPTION, "STUDIO", badge.x + badge.w * 0.5f, badge.y + badge.h * 0.5f, 0, 12, 24, 20, 255);
+
+  float tx = lx + 318;
+  for (int i = 0; i < 4; i++) {
+    int ativa = (aba == i);
+    int foc = (zona == ST_Z_TOPO && cursorTopo == i);
+    float tw = largTxt(TXT_BODY, abas[i]) + 38.0f;
+    if (tw < 96.0f) tw = 96.0f;
+    GfxRect pr = { tx, 30, tw, 44 };
+    if (ativa) gfx_cor(pr, 0.5f, 0.96f, 0.98f, 0.98f, 0.96f);
+    else if (foc) gfx_cor(pr, 0.5f, 1, 1, 1, 0.22f);
+    if (foc) gfx_anel_fora(pr, 0.5f, 2.5f, 2.5f, 1, 1, 1, 0.96f);
+    dTxtC(TXT_BODY, abas[i], pr.x + pr.w * 0.5f, pr.y + pr.h * 0.5f, pr.w - 16,
+          ativa ? 12 : 215, ativa ? 22 : 225, ativa ? 18 : 230, 255);
+    alvo(pr, NULL, ptAba, i, 0);
+    tx += tw + 10.0f;
+  }
+
+  float rx = dirMax - 44.0f;
+  desenharBotaoCirc(rx + 22, 52, 42, "⚙", 0, zona == ST_Z_TOPO && cursorTopo == 6, ptAjustes, 0, 0);
+  rx -= 52.0f;
+  desenharBotaoCirc(rx + 22, 52, 42, "👤", 0, zona == ST_Z_TOPO && cursorTopo == 5, ptConta, 0, 0);
+  rx -= 52.0f;
+  desenharBotaoCirc(rx + 22, 52, 42, "⌕", 0, zona == ST_Z_TOPO && cursorTopo == 4, ptBuscar, 0, 0);
+}
+
+static void desenharTopoCelular(float W) {
+  float lx = x0();
+  dTxt(TXT_TITULO3, "LegacyMusic", lx, 22, 245, 248, 250, 255);
+  GfxRect badge = { lx + 162, 24, 70, 22 };
+  gfx_cor(badge, 0.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.95f);
+  dTxtC(TXT_CAPTION, "STUDIO", badge.x + badge.w * 0.5f, badge.y + badge.h * 0.5f, 0, 12, 24, 20, 255);
+  desenharBotaoCirc(W - 36, 36, 40, "👤", 0, 0, ptConta, 0, 0);
+  desenharBotaoCirc(W - 86, 36, 40, "⚙", 0, 0, ptAjustes, 0, 0);
+}
+
+// Dock inferior do celular: SEMPRE preserva Inicio / Explorar / Biblioteca / Servidor / Buscar
+// mesmo quando ha musica tocando (mini-barra fica logo acima do dock!).
+static void desenharDockCelular(float W, float H) {
+  LtItem cur; int tem = lmus_atual(&cur);
+  float navH = fmaxf(58.0f, toqueMin());
+  float navY = H - navH - 10.0f;
+
+  if (tem && aba != ST_TOCANDO) {
+    float my = navY - 66.0f;
+    GfxRect mini = { 16, my, W - 32, 58 };
+    gfx_cor(mini, 0.5f, 0.08f, 0.14f, 0.12f, 0.94f);
+    gfx_anel(mini, 0.5f, 1.2f, 1, 1, 1, 0.18f);
+    char cbuf[512];
+    desenharCapa((GfxRect){mini.x + 8, mini.y + 7, 44, 44}, 0.22f, capaDeItem(&cur, cbuf, sizeof cbuf), 0);
+    dTxtLim(TXT_BODY, cur.titulo, mini.x + 62, mini.y + 8, mini.w - 124, 245, 248, 250, 255);
+    dTxtLim(TXT_CAPTION, cur.canal, mini.x + 62, mini.y + 32, mini.w - 124, 175, 190, 185, 230);
+    alvo((GfxRect){mini.x, mini.y, mini.w - 58, mini.h}, NULL, ptAba, ST_TOCANDO, 0);
+    desenharBotaoCirc(mini.x + mini.w - 29, mini.y + 29, 42, lmus_estado() == LM_TOCANDO ? "❚❚" : "▶",
+                      1, 0, ptCtrl, 1, 0);
+  }
+
+  GfxRect bar = { 12, navY, W - 24, navH };
+  gfx_cor(bar, 0.35f, 0.06f, 0.10f, 0.09f, 0.94f);
+  gfx_anel(bar, 0.35f, 1.0f, 1, 1, 1, 0.14f);
+  const char *ic[5] = { "⌂", "✦", "♫", "▤", "⌕" };
+  const char *lb[5] = { i18n("Início"), i18n("Explorar"), i18n("Biblioteca"), i18n("Servidor"), i18n("Buscar") };
+  float bw = bar.w / 5.0f;
+  for (int i = 0; i < 5; i++) {
+    int ativa = (i < 4 && aba == i) || (i == 4 && buscaAtiva);
+    GfxRect br = { bar.x + i * bw, bar.y, bw, bar.h };
+    if (ativa) gfx_cor((GfxRect){br.x + 4, br.y + 4, br.w - 8, br.h - 8}, 0.35f,
+                       palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.20f);
+    int r = ativa ? (int)(palAtual.acento[0] * 255) : 200;
+    int g = ativa ? (int)(palAtual.acento[1] * 255) : 210;
+    int b = ativa ? (int)(palAtual.acento[2] * 255) : 208;
+    dTxtC(TXT_BODY, ic[i], br.x + br.w * 0.5f, br.y + br.h * 0.34f, 0, r, g, b, 255);
+    dTxtC(TXT_CAPTION, lb[i], br.x + br.w * 0.5f, br.y + br.h * 0.72f, br.w - 6, r, g, b, 235);
+    if (i < 4) alvo(br, NULL, ptAba, i, 0);
+    else alvo(br, NULL, ptBuscar, 0, 0);
+  }
+}
+
+// --- Tela Inicio (TV + Celular + Resultados de Busca visiveis!) ------------------
+static void desenharInicio(float W, float H) {
+  if (buscaAtiva) {
+    float lx = x0(), y = modoCelular() ? 76.0f : 106.0f;
+    char tit[220];
+    snprintf(tit, sizeof tit, "%s: %s", i18n("Resultados"), buscaTxt);
+    dTxtLim(TXT_TITULO2, tit, lx, y, W - lx - 180, 245, 248, 250, 255);
+    desenharPilula((GfxRect){W - 168, y, 132, 38}, i18n("Limpar"), 0, 0, ptLimparBusca, 0, 0);
+    y += 54.0f;
+    LtItem yt[24];
+    int nYt = legacytube_disponivel() ? lmus_lista_itens(LM_L_HUMOR, yt, 24) : 0;
+    int est = legacytube_disponivel() ? lmus_lista_estado(LM_L_HUMOR) : LT_PRONTO;
+    if (est == LT_CARREGANDO && nYt == 0) {
+      dTxt(TXT_BODY, i18n("Buscando músicas..."), lx, y + 12, 195, 210, 205, 230);
+      return;
+    }
+    atualizarLibCache();
+    int nLocM = 0;
+    for (int i = 0; i < libCacheN && nLocM < 5 && y < H - 220; i++) {
+      if (strcasestr(libCache[i].titulo, buscaTxt) || strcasestr(libCache[i].artista, buscaTxt)) {
+        GfxRect r = { lx, y, W - lx - 48, 52 };
+        gfx_cor(r, 0.22f, 1, 1, 1, (zona == ST_Z_CONTEUDO && focoIdx == nLocM) ? 0.15f : 0.06f);
+        dTxtLim(TXT_BODY, libCache[i].titulo, r.x + 14, r.y + 6, r.w - 140, 245, 248, 250, 255);
+        dTxtLim(TXT_CAPTION, libCache[i].artista, r.x + 14, r.y + 28, r.w - 140, 175, 190, 185, 225);
+        alvo(r, NULL, ptFaixaLib, i, 0);
+        y += 58.0f; nLocM++;
+      }
+    }
+    int cols = modoCelular() ? 2 : 5;
+    float gap = 16.0f, cw = (W - lx - 48.0f - gap * (cols - 1)) / cols;
+    if (cw > 230.0f) cw = 230.0f;
+    for (int i = 0; i < nYt; i++) {
+      int col = i % cols, row = i / cols;
+      float cx = lx + col * (cw + gap), cy = y + row * (cw + 62.0f);
+      if (cy + cw > H - 90) break;
+      desenharCapa((GfxRect){cx, cy, cw, cw}, 0.08f, yt[i].capa, zona == ST_Z_CONTEUDO && focoIdx == nLocM + i);
+      dTxtLim(TXT_BODY, yt[i].titulo, cx, cy + cw + 6, cw, 242, 245, 248, 255);
+      dTxtLim(TXT_CAPTION, yt[i].canal, cx, cy + cw + 30, cw, 170, 185, 180, 220);
+      alvo((GfxRect){cx, cy, cw, cw + 46}, NULL, ptTocarHome, i, 3);
+    }
+    if (nLocM == 0 && nYt == 0) dTxt(TXT_BODY, i18n("Nenhum resultado encontrado."), lx, y + 12, 185, 198, 195, 230);
+    return;
+  }
+
+  float lx = x0();
+  LtItem cur, inicio[24], rec[16], pv[16];
+  int tem = lmus_atual(&cur);
+  int nIni = legacytube_disponivel() ? legacytube_itens_slot(LT_SLOT_INICIO, inicio, 24) : 0;
+  int nRec = obterRecentes(rec, 16);
+  int nPv = legacytube_disponivel() ? lmus_lista_itens(LM_L_PARAVOCE, pv, 16) : 0;
+  char cbuf[512];
+
+  if (modoCelular()) {
+    float y = 74.0f - homeScroll;
+    float cw = W - lx * 2.0f;
+    dTxt(TXT_TITULO3, i18n("Em destaque"), lx, y, 245, 248, 250, 255); y += 34.0f;
+    GfxRect hero = { lx, y, cw, fminf(cw * 0.86f, 340.0f) };
+    const LtItem *dest = tem ? &cur : (nRec > 0 ? &rec[0] : (nIni > 0 ? &inicio[0] : NULL));
+    desenharCapa(hero, 0.08f, dest ? capaDeItem(dest, cbuf, sizeof cbuf) : "", 0);
+    gfx_rect(hero, 0, GFX_VEU_CARD, 0, 0, 0, 0.08f, 0, 0, 0, 0.92f);
+    dTxt(TXT_CAPTION, i18n("Continuar ouvindo"), hero.x + 20, hero.y + hero.h - 118,
+         (int)(palAtual.acento[0]*255), (int)(palAtual.acento[1]*255), (int)(palAtual.acento[2]*255), 255);
+    dTxtLim(TXT_TITULO2, dest ? dest->titulo : i18n("Escolha uma música"), hero.x + 20, hero.y + hero.h - 94, hero.w - 40, 250, 252, 252, 255);
+    dTxtLim(TXT_BODY, dest ? dest->canal : "LegacyMusic Studio", hero.x + 20, hero.y + hero.h - 58, hero.w - 40, 200, 212, 210, 235);
+    desenharPilula((GfxRect){hero.x + 20, hero.y + hero.h - 32, 146, 28},
+                   tem ? i18n("Tocando agora") : i18n("Reproduzir"), 1, 0,
+                   tem ? ptAba : ptTocarHome, tem ? ST_TOCANDO : 0, tem ? 0 : 1);
+    y += hero.h + 26.0f;
+
+    dTxt(TXT_TITULO3, i18n("Recentes"), lx, y, 245, 248, 250, 255); y += 34.0f;
+    int mRec = nRec > 4 ? 4 : nRec;
+    for (int i = 0; i < mRec; i++) {
+      GfxRect r = { lx, y, cw, 60 };
+      gfx_cor(r, 0.22f, 1, 1, 1, 0.06f);
+      desenharCapa((GfxRect){r.x + 6, r.y + 6, 48, 48}, 0.18f, capaDeItem(&rec[i], cbuf, sizeof cbuf), 0);
+      dTxtLim(TXT_BODY, rec[i].titulo, r.x + 64, r.y + 8, r.w - 84, 245, 248, 250, 255);
+      dTxtLim(TXT_CAPTION, rec[i].canal, r.x + 64, r.y + 34, r.w - 84, 175, 190, 185, 225);
+      alvo(r, NULL, ptTocarHome, i, 1);
+      y += 66.0f;
+    }
+
+    // Fileira Mixes / Feito para voce no celular (mockup Phone Home!)
+    y += 14.0f;
+    dTxt(TXT_TITULO3, i18n("Feito para você"), lx, y, 245, 248, 250, 255); y += 34.0f;
+    float mw = (cw - 14.0f) * 0.5f;
+    for (int i = 0; i < 3; i++) {
+      float mx = lx + i * (mw + 12.0f);
+      if (mx > W) break;
+      const LtItem *src = (i < nPv) ? &pv[i] : (i < nIni ? &inicio[i] : NULL);
+      GfxRect mr = { mx, y, mw, mw * 0.80f };
+      desenharCapa(mr, 0.10f, src ? capaDeItem(src, cbuf, sizeof cbuf) : "", 0);
+      gfx_rect(mr, 0, GFX_VEU_CARD, 0, 0, 0, 0.10f, 0, 0, 0, 0.85f);
+      dTxtLim(TXT_BODY, src ? src->titulo : i18n("Descoberta"), mr.x + 12, mr.y + mr.h - 34, mr.w - 24, 248, 250, 252, 255);
+      alvo(mr, NULL, ptTocarHome, i, nPv > 0 ? 2 : 0);
+    }
+    homeMaxScroll = fmaxf(0.0f, (y + homeScroll + mw * 0.80f + 160.0f) - H);
+    return;
+  }
+
+  // --- TV Home (Em destaque + Recentes + Feito para voce com arte real!) ---
+  float y = 104.0f;
+  float availW = W - lx - 48.0f;
+  float heroW = availW * 0.44f;
+  if (heroW < 420.0f) heroW = 420.0f;
+  float heroH = fminf(H - 360.0f, 430.0f);
+  if (heroH < 280.0f) heroH = 280.0f;
+  GfxRect hero = { lx, y, heroW, heroH };
+  const LtItem *dest = tem ? &cur : (nRec > 0 ? &rec[0] : (nIni > 0 ? &inicio[0] : NULL));
+  int focHero = (zona == ST_Z_CONTEUDO && focoIdx == 0);
+  desenharCapa(hero, 0.06f, dest ? capaDeItem(dest, cbuf, sizeof cbuf) : "", focHero);
+  gfx_rect(hero, 0, GFX_VEU_CARD, 0, 0, 0, 0.06f, 0, 0, 0, 0.92f);
+  dTxt(TXT_CAPTION, i18n("Continuar ouvindo"), hero.x + 28, hero.y + hero.h - 148,
+       (int)(palAtual.acento[0]*255), (int)(palAtual.acento[1]*255), (int)(palAtual.acento[2]*255), 255);
+  dTxtLim(TXT_TITULO1, dest ? dest->titulo : i18n("Escolha uma música"), hero.x + 28, hero.y + hero.h - 120, hero.w - 56, 250, 252, 252, 255);
+  dTxtLim(TXT_BODY, dest ? dest->canal : "LegacyMusic Studio", hero.x + 28, hero.y + hero.h - 62, hero.w - 56, 200, 212, 210, 235);
+  alvo(hero, NULL, tem ? ptAba : ptTocarHome, tem ? ST_TOCANDO : 0, tem ? 0 : 1);
+
+  float rx = lx + heroW + 32.0f;
+  float rw = W - rx - 48.0f;
+  dTxt(TXT_TITULO3, i18n("Recentes"), rx, y - 4, 245, 248, 250, 255);
+  int mRec = nRec > 5 ? 5 : nRec;
+  for (int i = 0; i < mRec; i++) {
+    GfxRect rr = { rx, y + 36.0f + i * 76.0f, rw, 66 };
+    if (rr.y + rr.h > y + heroH + 10) break;
+    int foc = (zona == ST_Z_CONTEUDO && focoIdx == 1 + i);
+    gfx_cor(rr, 0.22f, 1, 1, 1, foc ? 0.16f : 0.06f);
+    if (foc) gfx_anel_fora(rr, 0.22f, 2.5f, 2.5f, 1, 1, 1, 0.96f);
+    desenharCapa((GfxRect){rr.x + 8, rr.y + 8, 50, 50}, 0.16f, capaDeItem(&rec[i], cbuf, sizeof cbuf), 0);
+    dTxtLim(TXT_BODY, rec[i].titulo, rr.x + 70, rr.y + 10, rr.w - 92, 245, 248, 250, 255);
+    dTxtLim(TXT_CAPTION, rec[i].canal, rr.x + 70, rr.y + 36, rr.w - 92, 175, 190, 185, 225);
+    alvo(rr, NULL, ptTocarHome, i, 1);
+  }
+
+  float my = y + heroH + 30.0f;
+  dTxt(TXT_TITULO3, i18n("Feito para você"), lx, my, 245, 248, 250, 255);
+  my += 36.0f;
+  int nMix = 5;
+  float gap = 18.0f;
+  float mw = (availW - gap * (nMix - 1)) / nMix;
+  float mh = fminf(H - my - 36.0f, mw * 0.72f);
+  if (mh < 120.0f) mh = 120.0f;
+  for (int i = 0; i < nMix; i++) {
+    const LtItem *src = (i < nPv) ? &pv[i] : (i + 1 < nIni ? &inicio[i + 1] : NULL);
+    GfxRect mr = { lx + i * (mw + gap), my, mw, mh };
+    int foc = (zona == ST_Z_CONTEUDO && focoIdx == 6 + i);
+    desenharCapa(mr, 0.08f, src ? capaDeItem(src, cbuf, sizeof cbuf) : "", foc);
+    gfx_rect(mr, 0, GFX_VEU_CARD, 0, 0, 0, 0.08f, 0, 0, 0, 0.85f);
+    dTxtLim(TXT_BODY, src ? src->titulo : i18n("Descoberta"), mr.x + 14, mr.y + mr.h - 48, mr.w - 28, 248, 250, 252, 255);
+    dTxtLim(TXT_CAPTION, src ? src->canal : "LegacyMusic Studio", mr.x + 14, mr.y + mr.h - 24, mr.w - 28, 180, 198, 192, 225);
+    alvo(mr, NULL, ptTocarHome, nPv > 0 ? i : (i + 1), nPv > 0 ? 2 : 0);
+  }
+}
+
+// --- Tela Explorar (distinta do Inicio: Humores/Generos + Em alta) ---------------
+static void desenharExplorar(float W, float H) {
+  float lx = x0();
+  float y = modoCelular() ? 76.0f : 108.0f;
+  float availW = W - lx - (modoCelular() ? 24.0f : 48.0f);
+
+  dTxt(TXT_TITULO3, i18n("Humores e gêneros"), lx, y, 245, 248, 250, 255);
+  y += 38.0f;
+  const char *moods[8] = {
+    i18n("Calmo"), i18n("Foco"), i18n("Treino"), i18n("Festa"),
+    i18n("Acústico"), "Jazz", "Lo-Fi", i18n("Clássicos")
+  };
+  static const float MC[8][3] = {
+    {0.18f, 0.56f, 0.52f}, {0.22f, 0.44f, 0.72f}, {0.78f, 0.30f, 0.28f}, {0.68f, 0.28f, 0.66f},
+    {0.72f, 0.48f, 0.24f}, {0.32f, 0.36f, 0.64f}, {0.42f, 0.30f, 0.62f}, {0.44f, 0.50f, 0.38f}
+  };
+  int cols = modoCelular() ? 2 : 4;
+  float gap = 14.0f;
+  float mw = (availW - gap * (cols - 1)) / cols;
+  float mh = modoCelular() ? 66.0f : 82.0f;
+  for (int i = 0; i < 8; i++) {
+    int c = i % cols, r = i / cols;
+    GfxRect mr = { lx + c * (mw + gap), y + r * (mh + gap), mw, mh };
+    int foc = (zona == ST_Z_CONTEUDO && focoIdx == i);
+    gfx_cor(mr, 0.22f, MC[i][0] * 0.55f, MC[i][1] * 0.55f, MC[i][2] * 0.55f, 0.92f);
+    gfx_cor((GfxRect){mr.x, mr.y, 7.0f, mr.h}, 0.5f, MC[i][0], MC[i][1], MC[i][2], 0.98f);
+    if (foc) gfx_anel_fora(mr, 0.22f, 2.5f, 2.5f, 1, 1, 1, 0.96f);
+    else gfx_anel(mr, 0.22f, 1.0f, 1, 1, 1, 0.14f);
+    dTxtLim(TXT_TITULO3, moods[i], mr.x + 22, mr.y + (mr.h - 28) * 0.5f, mr.w - 34, 248, 250, 252, 255);
+    alvo(mr, NULL, ptMood, i, 0);
+  }
+  y += (8 / cols) * (mh + gap) + 22.0f;
+
+  dTxt(TXT_TITULO3, i18n("Em alta"), lx, y, 245, 248, 250, 255);
+  y += 38.0f;
+  if (!legacytube_disponivel()) {
+    dTxt(TXT_BODY, i18n("Catálogo online disponível no Android; use Biblioteca ou Meu servidor."), lx, y + 6, 185, 198, 195, 230);
+    return;
+  }
+  LtItem emAlta[12];
+  int nA = legacytube_itens_slot(LT_SLOT_INICIO, emAlta, 12);
+  int ac = modoCelular() ? 2 : 5;
+  float aw = (availW - gap * (ac - 1)) / ac;
+  if (aw > 235.0f) aw = 235.0f;
+  for (int i = 0; i < nA && i < ac; i++) {
+    GfxRect cr = { lx + i * (aw + gap), y, aw, aw };
+    if (cr.y + cr.h + 44 > H - (modoCelular() ? 130.0f : 28.0f)) break;
+    int foc = (zona == ST_Z_CONTEUDO && focoIdx == 8 + i);
+    desenharCapa(cr, 0.08f, emAlta[i].capa, foc);
+    dTxtLim(TXT_BODY, emAlta[i].titulo, cr.x, cr.y + cr.h + 6, cr.w, 242, 245, 248, 255);
+    dTxtLim(TXT_CAPTION, emAlta[i].canal, cr.x, cr.y + cr.h + 30, cr.w, 175, 190, 185, 225);
+    alvo((GfxRect){cr.x, cr.y, cr.w, cr.h + 48}, NULL, ptTocarHome, i, 0);
+  }
+}
+
+// --- Biblioteca Hi-Res & Meu servidor (grade de albuns + scroll + SAF) -----------
+static void desenharBiblioteca(float W, float H) {
+  atualizarLibCache();
+  int nTot = 0, nUsb = 0, nDisp = 0, nServ = 0;
+  lmstudio_lib_contagens(&nTot, &nUsb, &nDisp, &nServ);
+  LmsServidorCfg sc; lmstudio_lib_servidor_obter(&sc);
+  int permOk = lmstudio_lib_permissao_audio();
+
+  float lx = x0();
+  float gx = lx, gy = modoCelular() ? 76.0f : 108.0f;
+  float gw = W - lx - (modoCelular() ? 24.0f : 48.0f);
+
+  if (!modoCelular()) {
+    float sw = 296.0f;
+    dTxt(TXT_CAPTION, i18n("FONTES"), lx, gy, 160, 178, 172, 230);
+    const char *fNomes[4] = { i18n("Todas as músicas"), i18n("Pendrive USB"), i18n("Este aparelho"),
+                              sc.nome[0] ? sc.nome : i18n("Meu servidor") };
+    int fCnt[4] = { nTot, nUsb, nDisp, nServ };
+    for (int i = 0; i < 4; i++) {
+      GfxRect sr = { lx, gy + 30.0f + i * 54.0f, sw, 46 };
+      int ativa = (fonteSel == i);
+      int foc = (zona == ST_Z_FONTES && focoIdx == i);
+      gfx_cor(sr, 0.26f, ativa ? palAtual.acento[0] : 1, ativa ? palAtual.acento[1] : 1,
+              ativa ? palAtual.acento[2] : 1, ativa ? 0.22f : (foc ? 0.14f : 0.04f));
+      if (foc) gfx_anel_fora(sr, 0.26f, 2.5f, 2.5f, 1, 1, 1, 0.96f);
+      dTxtLim(TXT_BODY, fNomes[i], sr.x + 16, sr.y + 10, sr.w - 78, 245, 248, 250, 255);
+      char cnt[16]; snprintf(cnt, sizeof cnt, "%d", fCnt[i]);
+      dTxt(TXT_CAPTION, cnt, sr.x + sr.w - 52, sr.y + 12, 175, 195, 188, 230);
+      alvo(sr, NULL, ptFonte, i, 0);
+    }
+    GfxRect addR = { lx, gy + 30.0f + 4 * 54.0f + 8.0f, sw, 44 };
+    desenharPilula(addR, i18n("+ Adicionar pasta USB"), 0, zona == ST_Z_FONTES && focoIdx == 4, ptEscolherPasta, 0, 0);
+
+    GfxRect card = { lx, addR.y + 62.0f, sw, 176 };
+    gfx_cor(card, 0.14f, 1, 1, 1, 0.06f);
+    gfx_anel(card, 0.14f, 1.0f, 1, 1, 1, 0.14f);
+    dTxtLim(TXT_BODY, i18n("Conectar ao meu servidor"), card.x + 16, card.y + 14, card.w - 32, 245, 248, 250, 255);
+    dTxtLim(TXT_CAPTION, sc.conectado ? sc.url : "Navidrome · Jellyfin · Subsonic", card.x + 16, card.y + 44, card.w - 32, 175, 195, 188, 225);
+    desenharPilula((GfxRect){card.x + 16, card.y + 80, card.w - 32, 38},
+                   sc.url[0] ? i18n("Editar servidor") : i18n("Conectar"), 1,
+                   zona == ST_Z_FONTES && focoIdx == 5, ptSrvModal, 0, 0);
+    if (sc.url[0]) {
+      desenharPilula((GfxRect){card.x + 16, card.y + 126, card.w - 32, 36},
+                     i18n("Desconectar"), 0, zona == ST_Z_FONTES && focoIdx == 6, ptSrvDesconectar, 0, 0);
+    }
+
+    gx = lx + sw + 34.0f;
+    gw = W - gx - 48.0f;
+  } else {
+    const char *fNomes[4] = { i18n("Todas"), "USB", i18n("Aparelho"), i18n("Servidor") };
+    float px = lx;
+    for (int i = 0; i < 4; i++) {
+      float pw = fmaxf(74.0f, largTxt(TXT_BODY, fNomes[i]) + 26.0f);
+      if (px + pw > W - 16) break;
+      desenharPilula((GfxRect){px, gy, pw, 36}, fNomes[i], fonteSel == i, 0, ptFonte, i, 0);
+      px += pw + 8.0f;
+    }
+    gy += 48.0f;
+    GfxRect scCard = { lx, gy, gw, 58 };
+    gfx_cor(scCard, 0.20f, 1, 1, 1, 0.07f);
+    gfx_anel(scCard, 0.20f, 1.0f, 1, 1, 1, 0.14f);
+    dTxtLim(TXT_BODY, sc.nome[0] ? sc.nome : i18n("Conectar ao meu servidor"), scCard.x + 14, scCard.y + 8, scCard.w - 140, 245, 248, 250, 255);
+    dTxtLim(TXT_CAPTION, sc.conectado ? sc.url : "Navidrome · Jellyfin · Subsonic", scCard.x + 14, scCard.y + 32, scCard.w - 140, 175, 195, 188, 225);
+    desenharPilula((GfxRect){scCard.x + scCard.w - 118, scCard.y + 11, 106, 36}, i18n("Configurar"), 1, 0, ptSrvModal, 0, 0);
+    gy += 70.0f;
+  }
+
+  // Pilulas de filtro + Ordenar (alcancaveis por D-pad na zona ST_Z_FILTROS!)
+  const char *sortNm[3] = { i18n("Recentes"), "A–Z", i18n("Qualidade") };
+  char sortLbl[64];
+  snprintf(sortLbl, sizeof sortLbl, "%s · %s", i18n("Ordenar"), sortNm[libSort]);
+  const char *filtros[6] = { i18n("Álbuns"), i18n("Artistas"), i18n("Pastas"), i18n("Playlists"), i18n("Só Hi-Res"), sortLbl };
+  float fx = gx;
+  for (int i = 0; i < 6; i++) {
+    float fw = largTxt(TXT_BODY, filtros[i]) + 30.0f;
+    if (fw < 88.0f) fw = 88.0f;
+    if (fx + fw > gx + gw + 4.0f) break;
+    int ativa = (i < 4 && libFiltro == i) || (i == 4 && libSoHiRes);
+    int foc = (zona == ST_Z_FILTROS && focoIdx == i);
+    desenharPilula((GfxRect){fx, gy, fw, 38}, filtros[i], ativa, foc, ptLibFiltro, i, 0);
+    fx += fw + 10.0f;
+  }
+  gy += 54.0f;
+
+  if (!permOk && fonteSel != LMS_FONT_SERV) {
+    GfxRect pb = { gx, gy, gw, 76 };
+    gfx_cor(pb, 0.18f, palAtual.acento[0] * 0.25f, palAtual.acento[1] * 0.25f, palAtual.acento[2] * 0.25f, 0.92f);
+    gfx_anel(pb, 0.18f, 1.2f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.55f);
+    dTxtLim(TXT_BODY, i18n("Permita acesso ao áudio local para ver suas músicas FLAC/MP3."), pb.x + 16, pb.y + 12, pb.w - 220, 245, 248, 250, 255);
+    dTxtLim(TXT_CAPTION, i18n("Para pendrives USB e arquivos .cue, use também + Adicionar pasta USB."), pb.x + 16, pb.y + 42, pb.w - 220, 185, 205, 198, 235);
+    desenharPilula((GfxRect){pb.x + pb.w - 196, pb.y + 18, 180, 40}, i18n("Permitir áudio"), 1, 0, ptPermAudio, 0, 0);
+    gy += 90.0f;
+  }
+
+  float areaH = H - gy - (modoCelular() ? 142.0f : 28.0f);
+  if (areaH < 120.0f) areaH = 120.0f;
+
+  int nItens = (libFiltro == 3) ? libCacheN : libGruposN;
+  if (nItens == 0) {
+    const char *msg = (lmstudio_lib_estado_local() == LT_CARREGANDO || lmstudio_lib_estado_servidor() == LT_CARREGANDO)
+                      ? i18n("Escaneando biblioteca...") : i18n("Nenhuma faixa encontrada nesta fonte.");
+    dTxt(TXT_BODY, msg, gx, gy + 20, 185, 200, 195, 235);
+    desenharPilula((GfxRect){gx, gy + 64, 210, 40}, i18n("Escanear novamente"), 0, 0, ptEscanearLocal, 0, 0);
+    libMaxScroll = 0.0f;
+    return;
+  }
+
+  if (zona == ST_Z_CONTEUDO) {
+    if (focoIdx < 0) focoIdx = 0;
+    if (focoIdx >= nItens) focoIdx = nItens - 1;
+  }
+
+  int cols = modoCelular() ? 2 : (gw > 1050.0f ? 5 : (gw > 800.0f ? 4 : 3));
+  float gap = 18.0f;
+  float cw = (gw - gap * (cols - 1)) / cols;
+  float ch = cw + 58.0f;
+  int linhas = (nItens + cols - 1) / cols;
+  float totalH = (libFiltro == 3) ? nItens * 64.0f : linhas * (ch + gap);
+  libMaxScroll = totalH > areaH ? totalH - areaH : 0.0f;
+  if (zona == ST_Z_CONTEUDO) {
+    float alvoY = (libFiltro == 3) ? focoIdx * 64.0f : (focoIdx / cols) * (ch + gap);
+    float itemH = (libFiltro == 3) ? 64.0f : ch;
+    if (alvoY < libScroll) libScroll = alvoY;
+    if (alvoY + itemH > libScroll + areaH) libScroll = alvoY + itemH - areaH;
+  }
+  if (libScroll < 0.0f) libScroll = 0.0f;
+  if (libScroll > libMaxScroll) libScroll = libMaxScroll;
+
+  gfx_recorte(gx - 6, gy - 4, gw + 12, areaH + 8);
+  char cbuf[512];
+  if (libFiltro == 3) {
+    for (int i = 0; i < libCacheN; i++) {
+      float ry = gy + i * 64.0f - libScroll;
+      if (ry + 60 < gy || ry > gy + areaH) continue;
+      GfxRect r = { gx, ry, gw, 56 };
+      int foc = (zona == ST_Z_CONTEUDO && focoIdx == i);
+      gfx_cor(r, 0.22f, 1, 1, 1, foc ? 0.16f : 0.05f);
+      if (foc) gfx_anel_fora(r, 0.22f, 2.0f, 2.0f, 1, 1, 1, 0.94f);
+      char badge[28];
+      lms_badge_qualidade(libCache[i].codec, libCache[i].bits, libCache[i].hz, libCache[i].kbps, 2, 0, badge, sizeof badge);
+      dTxtLim(TXT_BODY, libCache[i].titulo, r.x + 16, r.y + 8, r.w - 150, 245, 248, 250, 255);
+      dTxtLim(TXT_CAPTION, libCache[i].artista, r.x + 16, r.y + 32, r.w - 150, 175, 190, 185, 225);
+      dTxt(TXT_CAPTION, badge, r.x + r.w - 124, r.y + 18, (int)(palAtual.acento[0]*255),
+           (int)(palAtual.acento[1]*255), (int)(palAtual.acento[2]*255), 255);
+      ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, gy, gy + areaH, NULL, ptFaixaLib, i, 0);
+    }
+  } else {
+    for (int i = 0; i < libGruposN; i++) {
+      int col = i % cols, row = i / cols;
+      float cx = gx + col * (cw + gap);
+      float cy = gy + row * (ch + gap) - libScroll;
+      if (cy + ch < gy || cy > gy + areaH) continue;
+      int foc = (zona == ST_Z_CONTEUDO && focoIdx == i);
+      GfxRect cr = { cx, cy, cw, cw };
+      const char *curl = lmstudio_lib_capa_url(libGrupos[i].primeiroId, cbuf, sizeof cbuf) ? cbuf : "";
+      desenharCapa(cr, 0.08f, curl, foc);
+      if (libGrupos[i].badge[0]) {
+        float bw = fminf(cw - 20.0f, largTxt(TXT_CAPTION, libGrupos[i].badge) + 18.0f);
+        GfxRect br = { cr.x + 10, cr.y + cr.h - 32, bw, 22 };
+        gfx_cor(br, 0.35f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.94f);
+        dTxtC(TXT_CAPTION, libGrupos[i].badge, br.x + br.w * 0.5f, br.y + br.h * 0.5f, br.w - 8, 12, 24, 20, 255);
+      }
+      dTxtLim(TXT_BODY, libGrupos[i].chave, cx, cy + cw + 8, cw, 245, 248, 250, 255);
+      dTxtLim(TXT_CAPTION, libGrupos[i].sub, cx, cy + cw + 32, cw, 175, 190, 185, 225);
+      ponteiro_alvo_faixa(cx, cy, cw, ch, gy, gy + areaH, NULL, ptGrupoLib, i, 0);
+    }
+  }
+  gfx_sem_recorte();
+}
+
+// --- Now Playing: 3 Skins (Padrao, Vinil translucido + rotulo giratorio, Poster) -
+static void desenharSkinSeletor(float W) {
+  int skin = ajustes_lm_skin();
+  float ilhaX = ajustes_ilha_x() / lmEsc();
+  float dir = (!modoCelular() && ilhaX > W * 0.6f) ? ilhaX - 18.0f : W - 36.0f;
+  float sw = modoCelular() ? 250.0f : 312.0f;
+  GfxRect pill = { dir - sw, modoCelular() ? 22.0f : 32.0f, sw, 40.0f };
+  gfx_cor(pill, 0.5f, 1, 1, 1, 0.09f);
+  gfx_anel(pill, 0.5f, 1.0f, 1, 1, 1, 0.16f);
+  const char *sN[3] = { i18n("Padrão"), i18n("Vinil"), i18n("Pôster") };
+  float bw = pill.w / 3.0f;
+  for (int i = 0; i < 3; i++) {
+    GfxRect br = { pill.x + i * bw + 3, pill.y + 3, bw - 6, pill.h - 6 };
+    int ativa = (skin == i);
+    int foc = (zona == ST_Z_TOPO && cursorTopo == i);
+    if (ativa) gfx_cor(br, 0.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.96f);
+    if (foc) gfx_anel_fora(br, 0.5f, 2.0f, 2.0f, 1, 1, 1, 0.96f);
+    dTxtC(TXT_CAPTION, sN[i], br.x + br.w * 0.5f, br.y + br.h * 0.5f, br.w - 8,
+          ativa ? 12 : 220, ativa ? 24 : 230, ativa ? 20 : 235, 255);
+    alvo(br, NULL, ptSkin, i, 0);
+  }
+}
+
+static void desenharTocando(float W, float H) {
+  LtItem cur;
+  int tem = lmus_atual(&cur);
+  int skin = ajustes_lm_skin();
+  int red = animRed();
+  double pos = lmus_pos(), dur = lmus_dur();
+  char cbuf[512];
+  const char *curl = tem ? capaDeItem(&cur, cbuf, sizeof cbuf) : "";
+  char codec[16] = "", origem[96] = "", badge[64] = "", badgeLongo[96] = "";
+  int bits = 0, hz = 0, kbps = 0;
+  if (lmus_audio_detalhe(codec, sizeof codec, &bits, &hz, &kbps, origem, sizeof origem)) {
+    lms_badge_qualidade(codec, bits, hz, kbps, 2, 0, badge, sizeof badge);
+    lms_badge_qualidade(codec, bits, hz, kbps, 2, 1, badgeLongo, sizeof badgeLongo);
+  }
+  char tPos[16], tDur[16];
+  fmtTempo(pos, tPos, sizeof tPos);
+  fmtTempo(dur, tDur, sizeof tDur);
+  int tocando = (lmus_estado() == LM_TOCANDO);
+
+  desenharSkinSeletor(W);
+  desenharPilula((GfxRect){x0(), modoCelular() ? 22.0f : 32.0f, 112.0f, 40.0f}, i18n("Voltar"), 0, 0, ptAba, abaAnterior, 0);
+
+  if (skin == 1 && !retrato()) {
+    // --- VINIL (TV / Paisagem, espelha TV-Now-Playing-Vinyl.png) ---
+    const LmsVinil *v = &LMS_VINIL[ajustes_lm_vinil() % LMS_VINIL_N];
+    float d = fminf(H * 0.72f, W * 0.40f);
+    float slideOff = red ? 0.0f : (1.0f - vinilSlide) * -120.0f;
+    float cx = x0() + d * 0.54f + slideOff;
+    float cy = H * 0.53f;
+    GfxRect disc = { cx - d * 0.5f, cy - d * 0.5f, d, d };
+
+    gfx_rect((GfxRect){disc.x - 28, disc.y - 28, disc.w + 56, disc.h + 56}, 0, GFX_SOMBRA, 0.5f, 0, 0, 0.5f,
+             v->ar, v->ag, v->ab, 0.42f);
+    // Disco translucido (alpha 0.62, deixa o fundo e o halo brilharem atraves!)
+    gfx_cor(disc, 0.5f, v->r, v->g, v->b, 0.62f);
+    gfx_anel(disc, 0.5f, 2.2f, v->gr, v->gg, v->gb, 0.55f);
+    for (int g = 1; g <= 10; g++) {
+      float f = 0.40f + g * 0.056f;
+      float gd = d * f;
+      gfx_anel((GfxRect){cx - gd * 0.5f, cy - gd * 0.5f, gd, gd}, 0.5f, 1.0f,
+               v->gr, v->gg, v->gb, (g % 2 == 0) ? 0.24f : 0.11f);
+    }
+    // Reflexo estatico de luz diagonal (NAO gira com o disco!)
+    gfx_arco(disc, d * 0.28f, 0.06f, 0.10f, 1, 1, 1, 0.14f);
+    gfx_arco(disc, d * 0.28f, 0.56f, 0.10f, 1, 1, 1, 0.11f);
+
+    // Rotulo central com arte da capa GIRANDO de verdade via gfx_girar!
+    float ld = d * 0.36f;
+    GfxRect lbl = { cx - ld * 0.5f, cy - ld * 0.5f, ld, ld };
+    GLuint tCapa = curl[0] ? tex_obter_larg(curl, ld) : 0;
+    if (!red) gfx_girar(vinilAng, cx, cy);
+    if (tCapa) gfx_rect(lbl, tCapa, GFX_AVATAR, 0, 0, 0, 0.5f, 1, 1, 1, 1.0f);
+    else gfx_cor(lbl, 0.5f, v->ar * 0.5f, v->ag * 0.5f, v->ab * 0.5f, 0.95f);
+    if (!red) gfx_sem_girar();
+    gfx_anel(lbl, 0.5f, 2.0f, 0, 0, 0, 0.55f);
+    gfx_cor((GfxRect){cx - 8, cy - 8, 16, 16}, 0.5f, 0.85f, 0.88f, 0.90f, 0.95f);
+
+    // Braco cromado animado (gira para o sulco ao tocar)
+    float pivX = cx + d * 0.44f, pivY = cy - d * 0.40f;
+    gfx_cor((GfxRect){pivX - 30, pivY - 30, 60, 60}, 0.5f, 0.10f, 0.12f, 0.13f, 0.92f);
+    gfx_cor((GfxRect){pivX - 18, pivY - 18, 36, 36}, 0.5f, 0.82f, 0.86f, 0.88f, 0.96f);
+    float ang = 0.28f + bracoT * 0.24f;
+    float armLen = d * 0.62f;
+    float tipX = pivX - sinf(ang) * armLen, tipY = pivY + cosf(ang) * armLen;
+    for (int s = 0; s < 16; s++) {
+      float t = s / 15.0f;
+      float px = pivX + (tipX - pivX) * t, py = pivY + (tipY - pivY) * t;
+      gfx_cor((GfxRect){px - 4.5f, py - 4.5f, 9.0f, 9.0f}, 0.5f, 0.86f, 0.90f, 0.92f, 0.95f);
+    }
+    gfx_cor((GfxRect){tipX - 10, tipY - 6, 20, 32}, 0.28f, 0.14f, 0.16f, 0.18f, 0.98f);
+
+    // Painel direito (relativo a W!)
+    float rx = cx + d * 0.58f;
+    float rw = W - rx - 48.0f;
+    if (rw < 360.0f) { rx = W * 0.48f; rw = W - rx - 36.0f; }
+    float ry = H * 0.22f;
+    dTxtLim(TXT_CAPTION, origem[0] ? origem : "LegacyMusic Studio", rx, ry, rw,
+            (int)(palAtual.acento[0]*255), (int)(palAtual.acento[1]*255), (int)(palAtual.acento[2]*255), 255);
+    dTxtLim(TXT_TITULO1, tem ? cur.titulo : i18n("Nada tocando"), rx, ry + 26, rw, 238, 252, 245, 255);
+    dTxtLim(TXT_TITULO3, tem ? cur.canal : "", rx, ry + 86, rw, 195, 210, 206, 235);
+
+    const LmLetra *let = tem ? lmletra_de(cur.id) : NULL;
+    if (let && let->sincronizada && let->n > 0) {
+      int offMs = lmstudio_lib_offset_obter(cur.id);
+      int idxL = lmletra_linha_em(let->linhas, let->n, (int)(pos * 1000.0) + offMs);
+      if (idxL >= 0) {
+        char lbuf[260];
+        const char *raw = let->texto + let->linhas[idxL].off;
+        if (ajustes_lm_romanizar()) { lms_romanizar(raw, lbuf, sizeof lbuf); raw = lbuf; }
+        dTxtLim(TXT_TITULO3, raw, rx, ry + 132, rw, 245, 250, 248, 245);
+        alvo((GfxRect){rx, ry + 126, rw, 36}, NULL, ptCtrl, 6, 0);
+      }
+    }
+
+    float cyB = ry + 216.0f;
+    const char *ic[6] = { "⏮", tocando ? "❚❚" : "▶", "⏭", "♥", "≡", "◎" };
+    int acs[6] = { 0, 1, 2, 3, 4, 5 };
+    for (int i = 0; i < 6; i++) {
+      desenharBotaoCirc(rx + 28 + i * 70.0f, cyB, i == 1 ? 64.0f : 52.0f, ic[i], i == 1,
+                        zona == ST_Z_CONTROLES && focoIdx == i, ptCtrl, acs[i], 0);
+    }
+
+    float py = cyB + 64.0f;
+    if (badgeLongo[0]) {
+      GfxRect hr = { rx, py, 72, 24 };
+      gfx_cor(hr, 0.35f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.96f);
+      dTxtC(TXT_CAPTION, "HI-RES", hr.x + hr.w * 0.5f, hr.y + hr.h * 0.5f, 0, 12, 24, 20, 255);
+      dTxtLim(TXT_CAPTION, badgeLongo, rx + 84, py + 2, rw - 84, 225, 235, 232, 240);
+    }
+    desenharBarraProgresso((GfxRect){rx + 56, py + 44, rw - 112, 8}, pos, dur, 1);
+    dTxt(TXT_CAPTION, tPos, rx, py + 37, 190, 204, 200, 230);
+    dTxt(TXT_CAPTION, tDur, rx + rw - 46, py + 37, 190, 204, 200, 230);
+
+    float by = H - 96.0f;
+    float bw = fminf(176.0f, (rw - 24.0f) / 3.0f);
+    desenharPilula((GfxRect){rx, by, bw, 46}, i18n("Letras"), lyricsSheet, zona == ST_Z_CONTROLES && focoIdx == 6, ptCtrl, 6, 0);
+    desenharPilula((GfxRect){rx + bw + 12, by, bw, 46}, i18n("Equalizador"), 0, zona == ST_Z_CONTROLES && focoIdx == 7, ptCtrl, 4, 0);
+    desenharPilula((GfxRect){rx + (bw + 12) * 2, by, bw, 46}, i18n("Fila"), 0, zona == ST_Z_CONTROLES && focoIdx == 8, ptCtrl, 7, 0);
+    return;
+  }
+
+  if (skin == 2) {
+    // --- POSTER (TV + Celular, espelha TV-Now-Playing-Poster.png) ---
+    float artW = modoCelular() ? W : W * 0.54f;
+    float artH = modoCelular() ? H * 0.46f : H;
+    desenharCapa((GfxRect){0, 0, artW, artH}, 0.0f, curl, 0);
+    if (!modoCelular()) {
+      for (int s = 0; s < 12; s++) {
+        float t = (s + 1) / 12.0f;
+        float fw = artW * 0.34f / 12.0f;
+        gfx_cor((GfxRect){artW * 0.66f + s * fw, 0, fw + 1.5f, artH}, 0,
+                palAtual.fundo[0], palAtual.fundo[1], palAtual.fundo[2], t * t);
+      }
+    }
+    gfx_rect((GfxRect){0, artH * 0.45f, artW, artH * 0.55f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0,
+             palAtual.fundo[0], palAtual.fundo[1], palAtual.fundo[2], 1.0f);
+
+    // Arco de progresso + barras do visualizador (energia 0 em animacoes reduzidas!)
+    float arcW = modoCelular() ? W - 48.0f : artW * 0.84f;
+    float arcX = modoCelular() ? 24.0f : x0();
+    float arcY = modoCelular() ? artH - 36.0f : H - 150.0f;
+    float frac = dur > 0.5 ? (float)(pos / dur) : 0.0f;
+    if (frac < 0.0f) frac = 0.0f;
+    if (frac > 1.0f) frac = 1.0f;
+    int bars = 18;
+    for (int i = 0; i < bars; i++) {
+      float u = i / (float)(bars - 1);
+      float bx = arcX + u * arcW;
+      float arch = sinf(u * (float)M_PI) * 34.0f;
+      float by = arcY - arch;
+      float energia = (red || !tocando) ? 0.0f : (0.35f + 0.65f * fabsf(sinf(vizFase * 3.1f + i * 0.72f)));
+      float bh = 10.0f + energia * 32.0f;
+      int passou = (u <= frac);
+      gfx_cor((GfxRect){bx - 3.0f, by + 12.0f, 6.0f, bh}, 0.5f,
+              passou ? palAtual.acento[0] : 1.0f, passou ? palAtual.acento[1] : 1.0f,
+              passou ? palAtual.acento[2] : 1.0f, passou ? 0.92f : 0.25f);
+      gfx_cor((GfxRect){bx - arcW / (bars * 2.0f), by, arcW / bars + 2.0f, 5.0f}, 0.5f,
+              passou ? palAtual.acento[0] : 1.0f, passou ? palAtual.acento[1] : 1.0f,
+              passou ? palAtual.acento[2] : 1.0f, passou ? 0.96f : 0.22f);
+      if (dur > 1.0) ponteiro_alvo(bx - 16, by - 20, 32, 64, NULL, ptBuscarBarra, (int)(u * 1000.0f), 0);
+    }
+    float phX = arcX + frac * arcW;
+    float phY = arcY - sinf(frac * (float)M_PI) * 34.0f;
+    gfx_cor((GfxRect){phX - 9, phY - 7, 18, 18}, 0.5f, 1, 1, 1, 0.98f);
+    dTxt(TXT_CAPTION, tPos, arcX, arcY + 46, 220, 232, 228, 235);
+    dTxt(TXT_CAPTION, tDur, arcX + arcW - 44, arcY + 46, 220, 232, 228, 235);
+
+    // Painel de letras karaoke (relativo a W; passo >= 86 px sem sobreposicao!)
+    float lxP = modoCelular() ? 24.0f : artW + 24.0f;
+    float lwP = W - lxP - 36.0f;
+    float lyP = modoCelular() ? artH + 22.0f : 148.0f;
+
+    const LmLetra *let = tem ? lmletra_de(cur.id) : NULL;
+    int offMs = tem ? lmstudio_lib_offset_obter(cur.id) : 0;
+    if (let && let->n > 0) {
+      int posMs = (int)(pos * 1000.0) + offMs;
+      int curL = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : 0;
+      if (curL < 0) curL = 0;
+      int rom = ajustes_lm_romanizar();
+      if (curL > 0) {
+        char prev[240]; const char *r = let->texto + let->linhas[curL - 1].off;
+        if (rom) { lms_romanizar(r, prev, sizeof prev); r = prev; }
+        dTxtLim(TXT_TITULO3, r, lxP, lyP, lwP, 180, 198, 194, 150);
+      }
+      char ativo[260];
+      const char *rawAt = let->texto + let->linhas[curL].off;
+      if (rom) { lms_romanizar(rawAt, ativo, sizeof ativo); rawAt = ativo; }
+      float progPal = 1.0f;
+      if (!red && let->sincronizada) {
+        int achouPal = 0;
+        if (!rom && let->palavras && let->nPalavras > 0) {
+          int loff = let->linhas[curL].off, lenAt = (int)strlen(rawAt), ateByte = 0;
+          for (int p = 0; p < let->nPalavras; p++) {
+            if (let->palavras[p].linhaOff == loff) {
+              achouPal = 1;
+              if (posMs >= let->palavras[p].ms) ateByte = let->palavras[p].fim;
+            }
+          }
+          if (achouPal && lenAt > 0) progPal = (float)ateByte / (float)lenAt;
+        }
+        if (!achouPal) {
+          int iniMs = let->linhas[curL].ms;
+          int proxMs = (curL + 1 < let->n) ? let->linhas[curL + 1].ms : iniMs + 3500;
+          int span = proxMs > iniMs + 300 ? proxMs - iniMs : 3500;
+          progPal = (float)(posMs - iniMs) / (float)span;
+        }
+        if (progPal < 0.0f) progPal = 0.0f;
+        if (progPal > 1.0f) progPal = 1.0f;
+      }
+      float kY = lyP + 46.0f;
+      TxtLinha lBase = txt_linha_corta(TXT_TITULO1, rawAt, 200, 220, 214, 120, lwP);
+      txt_desenhar(lBase, lxP, kY);
+      if (progPal > 0.01f && lBase.w > 1.0f) {
+        gfx_recorte(lxP, kY - 4, lBase.w * progPal, lBase.h + 8);
+        txt_desenhar(txt_linha_corta(TXT_TITULO1, rawAt, 252, 255, 254, 255, lwP), lxP, kY);
+        gfx_sem_recorte();
+      }
+      if (curL + 1 < let->n) {
+        char nxt[240]; const char *r = let->texto + let->linhas[curL + 1].off;
+        if (rom) { lms_romanizar(r, nxt, sizeof nxt); r = nxt; }
+        dTxtLim(TXT_TITULO3, r, lxP, kY + fmaxf(86.0f, lBase.h + 18.0f), lwP, 180, 198, 194, 155);
+      }
+    } else {
+      dTxt(TXT_BODY, i18n("Sem letra sincronizada para esta música"), lxP, lyP + 40, 185, 200, 196, 210);
+    }
+
+    float pyL = lyP + 210.0f;
+    char offStr[48];
+    snprintf(offStr, sizeof offStr, "%s %+.1fs", i18n("Atraso"), offMs / 1000.0f);
+    desenharPilula((GfxRect){lxP, pyL, 126, 36}, i18n("Romanizar"), ajustes_lm_romanizar(),
+                   zona == ST_Z_CONTROLES && focoIdx == 0, ptCtrl, 8, 0);
+    desenharPilula((GfxRect){lxP + 134, pyL, 52, 36}, "−", 0, zona == ST_Z_CONTROLES && focoIdx == 1, ptCtrl, 13, 0);
+    dTxtC(TXT_CAPTION, offStr, lxP + 236, pyL + 18, 0, 225, 236, 232, 240);
+    desenharPilula((GfxRect){lxP + 286, pyL, 52, 36}, "+", 0, zona == ST_Z_CONTROLES && focoIdx == 2, ptCtrl, 9, 0);
+    desenharPilula((GfxRect){lxP + 346, pyL, 134, 36}, i18n("Compartilhar"), 0,
+                   zona == ST_Z_CONTROLES && focoIdx == 3, ptCtrl, 10, 0);
+
+    // Rodape do Poster: subtitulo em UMA UNICA LINHA com reticencias + botoes completos!
+    float fy = H - (modoCelular() ? 148.0f : 124.0f);
+    char sub1[240];
+    if (badge[0]) snprintf(sub1, sizeof sub1, "%s · %s", tem ? cur.canal : "", badge);
+    else snprintf(sub1, sizeof sub1, "%s", tem ? cur.canal : "");
+    float infoW = fmaxf(200.0f, lwP - 310.0f);
+    dTxtLim(TXT_TITULO2, tem ? cur.titulo : "", lxP, fy, infoW, 240, 252, 246, 255);
+    dTxtLim(TXT_BODY, sub1, lxP, fy + 40, infoW, 195, 212, 208, 235);
+
+    float bx = lxP + lwP - 252.0f;
+    desenharBotaoCirc(bx, fy + 26, 48, "⏮", 0, zona == ST_Z_CONTROLES && focoIdx == 4, ptCtrl, 0, 0);
+    desenharBotaoCirc(bx + 62, fy + 26, 58, tocando ? "❚❚" : "▶", 1, zona == ST_Z_CONTROLES && focoIdx == 5, ptCtrl, 1, 0);
+    desenharBotaoCirc(bx + 124, fy + 26, 48, "⏭", 0, zona == ST_Z_CONTROLES && focoIdx == 6, ptCtrl, 2, 0);
+    desenharBotaoCirc(bx + 182, fy + 26, 44, "♥", 0, zona == ST_Z_CONTROLES && focoIdx == 7, ptCtrl, 3, 0);
+    desenharBotaoCirc(bx + 234, fy + 26, 44, "≡", 0, zona == ST_Z_CONTROLES && focoIdx == 8, ptCtrl, 4, 0);
+
+    if (!modoCelular()) {
+      float by2 = H - 56.0f;
+      desenharPilula((GfxRect){lxP, by2, 128, 38}, i18n("Letras"), lyricsSheet, zona == ST_Z_CONTROLES && focoIdx == 9, ptCtrl, 6, 0);
+      desenharPilula((GfxRect){lxP + 138, by2, 120, 38}, i18n("Fila"), 0, zona == ST_Z_CONTROLES && focoIdx == 10, ptCtrl, 7, 0);
+    }
+    return;
+  }
+
+  // --- PADRAO (TV + Celular) ---
+  if (retrato()) {
+    float sz = fminf(W - 64.0f, H * 0.40f);
+    float ax = (W - sz) * 0.5f, ay = 82.0f;
+    desenharCapa((GfxRect){ax, ay, sz, sz}, 0.08f, curl, 0);
+    float ty = ay + sz + 22.0f;
+    dTxtLim(TXT_TITULO2, tem ? cur.titulo : i18n("Nada tocando"), 28, ty, W - 56, 245, 250, 248, 255);
+    dTxtLim(TXT_BODY, tem ? cur.canal : "", 28, ty + 38, W - 56, 190, 206, 202, 235);
+    desenharBarraProgresso((GfxRect){28, ty + 82, W - 56, 8}, pos, dur, 1);
+    dTxt(TXT_CAPTION, tPos, 28, ty + 96, 185, 200, 196, 225);
+    dTxt(TXT_CAPTION, tDur, W - 72, ty + 96, 185, 200, 196, 225);
+    float cyB = ty + 148.0f;
+    desenharBotaoCirc(W * 0.5f - 82, cyB, 52, "⏮", 0, 0, ptCtrl, 0, 0);
+    desenharBotaoCirc(W * 0.5f, cyB, 66, tocando ? "❚❚" : "▶", 1, 0, ptCtrl, 1, 0);
+    desenharBotaoCirc(W * 0.5f + 82, cyB, 52, "⏭", 0, 0, ptCtrl, 2, 0);
+    float by = cyB + 54.0f;
+    float bw = (W - 64.0f) / 3.0f;
+    desenharPilula((GfxRect){24, by, bw, 40}, i18n("Letras"), lyricsSheet, 0, ptCtrl, 6, 0);
+    desenharPilula((GfxRect){32 + bw, by, bw, 40}, i18n("Equalizador"), 0, 0, ptCtrl, 4, 0);
+    desenharPilula((GfxRect){40 + 2 * bw, by, bw, 40}, i18n("Fila"), 0, 0, ptCtrl, 7, 0);
+  } else {
+    float sz = fminf(H * 0.62f, W * 0.34f);
+    float ax = x0() + 20.0f, ay = (H - sz) * 0.52f;
+    desenharCapa((GfxRect){ax, ay, sz, sz}, 0.08f, curl, 0);
+    float rx = ax + sz + 52.0f, rw = W - rx - 48.0f, ry = ay + 24.0f;
+    dTxtLim(TXT_TITULO1, tem ? cur.titulo : i18n("Nada tocando"), rx, ry, rw, 245, 252, 248, 255);
+    dTxtLim(TXT_TITULO3, tem ? cur.canal : "", rx, ry + 60, rw, 195, 210, 206, 235);
+    if (badgeLongo[0]) dTxtLim(TXT_CAPTION, badgeLongo, rx, ry + 104, rw,
+                               (int)(palAtual.acento[0]*255), (int)(palAtual.acento[1]*255), (int)(palAtual.acento[2]*255), 255);
+    desenharBarraProgresso((GfxRect){rx + 56, ry + 154, rw - 112, 8}, pos, dur, 1);
+    dTxt(TXT_CAPTION, tPos, rx, ry + 147, 190, 204, 200, 230);
+    dTxt(TXT_CAPTION, tDur, rx + rw - 46, ry + 147, 190, 204, 200, 230);
+    float cyB = ry + 228.0f;
+    const char *ic[5] = { "⏮", tocando ? "❚❚" : "▶", "⏭", "♥", "≡" };
+    for (int i = 0; i < 5; i++)
+      desenharBotaoCirc(rx + 28 + i * 74.0f, cyB, i == 1 ? 66.0f : 52.0f, ic[i], i == 1,
+                        zona == ST_Z_CONTROLES && focoIdx == i, ptCtrl, i, 0);
+    float by = cyB + 74.0f;
+    desenharPilula((GfxRect){rx, by, 152, 44}, i18n("Letras"), lyricsSheet, zona == ST_Z_CONTROLES && focoIdx == 5, ptCtrl, 6, 0);
+    desenharPilula((GfxRect){rx + 164, by, 152, 44}, i18n("Fila"), 0, zona == ST_Z_CONTROLES && focoIdx == 6, ptCtrl, 7, 0);
+  }
+}
+
+// --- Painel de Letras Sincronizadas (lyricsSheet, com ponteiro_camada!) ----------
+static void desenharLyricsSheet(float W, float H) {
+  ponteiro_camada();
+  ponteiro_rolagem(stRolar);
+  ponteiro_alvo(0, 0, W, H, NULL, ptFecharSheet, 0, 0);
+  gfx_cor((GfxRect){0, 0, W, H}, 0, 0, 0, 0, 0.56f);
+
+  float pw = modoCelular() ? W - 24.0f : fminf(720.0f, W * 0.50f);
+  GfxRect p = { W - pw - 12.0f, 16.0f, pw, H - 32.0f };
+  ponteiro_alvo(p.x, p.y, p.w, p.h, NULL, NULL, 0, 0); // anteparo: absorve clique
+  gfx_cor(p, 0.04f, 0.05f, 0.09f, 0.08f, 0.96f);
+  gfx_anel(p, 0.04f, 1.2f, 1, 1, 1, 0.16f);
+
+  LtItem cur; int tem = lmus_atual(&cur);
+  int offMs = tem ? lmstudio_lib_offset_obter(cur.id) : 0;
+  dTxt(TXT_TITULO2, i18n("Letras"), p.x + 24, p.y + 20, 245, 248, 250, 255);
+  desenharPilula((GfxRect){p.x + p.w - 116, p.y + 18, 96, 36}, i18n("Fechar"), 0, lyricsFoco == 0, ptFecharSheet, 0, 0);
+
+  float cy = p.y + 70.0f;
+  char offStr[48]; snprintf(offStr, sizeof offStr, "%+.1fs", offMs / 1000.0f);
+  desenharPilula((GfxRect){p.x + 24, cy, 126, 36}, i18n("Romanizar"), ajustes_lm_romanizar(), lyricsFoco == 1, ptCtrl, 8, 0);
+  desenharPilula((GfxRect){p.x + 158, cy, 48, 36}, "−", 0, lyricsFoco == 2, ptCtrl, 13, 0);
+  dTxtC(TXT_CAPTION, offStr, p.x + 236, cy + 18, 0, 225, 236, 232, 245);
+  desenharPilula((GfxRect){p.x + 266, cy, 48, 36}, "+", 0, lyricsFoco == 3, ptCtrl, 9, 0);
+  desenharPilula((GfxRect){p.x + 324, cy, 134, 36}, i18n("Compartilhar"), 0, lyricsFoco == 4, ptCtrl, 10, 0);
+
+  float ly = cy + 54.0f, lh = p.y + p.h - ly - 20.0f;
+  const LmLetra *let = tem ? lmletra_de(cur.id) : NULL;
+  if (!let || let->n == 0) {
+    dTxt(TXT_BODY, i18n("Sem letra disponível para esta música."), p.x + 24, ly + 24, 185, 200, 196, 230);
+    letraMaxScroll = 0.0f;
+    return;
+  }
+  int posMs = (int)(lmus_pos() * 1000.0) + offMs;
+  int ativa = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : -1;
+  float step = 48.0f;
+  letraMaxScroll = let->n * step > lh ? let->n * step - lh : 0.0f;
+  if (ativa >= 0) {
+    float alv = ativa * step - lh * 0.38f;
+    if (alv < 0.0f) alv = 0.0f;
+    if (alv > letraMaxScroll) alv = letraMaxScroll;
+    letraScroll += (alv - letraScroll) * (animRed() ? 1.0f : 0.14f);
+  }
+  gfx_recorte(p.x + 12, ly, p.w - 24, lh);
+  int rom = ajustes_lm_romanizar();
+  for (int i = 0; i < let->n; i++) {
+    float y = ly + i * step - letraScroll;
+    if (y + step < ly || y > ly + lh) continue;
+    char lbuf[260];
+    const char *raw = let->texto + let->linhas[i].off;
+    if (rom) { lms_romanizar(raw, lbuf, sizeof lbuf); raw = lbuf; }
+    int ehAtiva = (i == ativa);
+    if (ehAtiva) gfx_cor((GfxRect){p.x + 18, y - 4, p.w - 36, step - 4}, 0.25f,
+                         palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.18f);
+    dTxtLim(ehAtiva ? TXT_TITULO3 : TXT_BODY, raw, p.x + 28, y + 6, p.w - 56,
+            ehAtiva ? 250 : 185, ehAtiva ? 255 : 200, ehAtiva ? 252 : 196, ehAtiva ? 255 : 185);
+    if (let->sincronizada && let->linhas[i].ms >= 0)
+      ponteiro_alvo_faixa(p.x + 18, y - 4, p.w - 36, step - 4, ly, ly + lh, NULL, ptLetraSeek, let->linhas[i].ms, 0);
+  }
+  gfx_sem_recorte();
+}
+
+// --- Fila Familiar / Descoberta (Select/Mover + clamping + scroll) ---------------
+static void desenharFila(float W, float H) {
+  LtItem cur, seg[LM_FILA_MAX];
+  int tem = lmus_atual(&cur);
+  int nSeg = lmus_a_seguir(seg, LM_FILA_MAX);
+  char cbuf[512];
+
+  float lx = x0();
+  float panelX = modoCelular() ? lx : W * 0.44f;
+  float panelW = W - panelX - (modoCelular() ? 24.0f : 48.0f);
+  float panelY = modoCelular() ? 76.0f : 72.0f;
+  float panelH = H - panelY - (modoCelular() ? 142.0f : 44.0f);
+
+  if (!modoCelular()) {
+    float sz = fminf(panelX - lx - 48.0f, 380.0f);
+    float ay = panelY + 24.0f;
+    desenharCapa((GfxRect){lx, ay, sz, sz}, 0.08f, tem ? capaDeItem(&cur, cbuf, sizeof cbuf) : "", 0);
+    dTxtLim(TXT_TITULO2, tem ? cur.titulo : "", lx, ay + sz + 22, sz, 238, 252, 245, 255);
+    dTxtLim(TXT_BODY, tem ? cur.canal : "", lx, ay + sz + 64, sz, 190, 206, 202, 235);
+    desenharBarraProgresso((GfxRect){lx, ay + sz + 106, sz, 7}, lmus_pos(), lmus_dur(), 1);
+    desenharPilula((GfxRect){lx, H - 94.0f, 136, 42}, i18n("Voltar"), 0, 0, ptAba, ST_TOCANDO, 0);
+  }
+
+  GfxRect card = { panelX, panelY, panelW, panelH };
+  gfx_cor(card, 0.04f, 0.04f, 0.08f, 0.07f, 0.90f);
+  gfx_anel(card, 0.04f, 1.2f, 1, 1, 1, 0.14f);
+
+  dTxt(TXT_TITULO2, i18n("Fila"), card.x + 24, card.y + 20, 245, 248, 250, 255);
+  int estAuto = ajustes_lm_autoplay_estilo();
+  desenharPilula((GfxRect){card.x + 124, card.y + 18, 120, 38}, i18n("Familiar"), estAuto == 0,
+                 zona == ST_Z_TOPO && cursorTopo == 0, ptAutoplay, 0, 0);
+  desenharPilula((GfxRect){card.x + 252, card.y + 18, 136, 38}, i18n("Descoberta"), estAuto == 1,
+                 zona == ST_Z_TOPO && cursorTopo == 1, ptAutoplay, 1, 0);
+  desenharPilula((GfxRect){card.x + card.w - 138, card.y + 18, 118, 38},
+                 filaReordenando ? i18n("Concluir") : i18n("Mover"), filaReordenando,
+                 zona == ST_Z_TOPO && cursorTopo == 2, ptCtrl, 14, 0);
+
+  if (zona == ST_Z_CONTEUDO && nSeg > 0) {
+    if (focoIdx < 0) focoIdx = 0;
+    if (focoIdx >= nSeg) focoIdx = nSeg - 1;
+  }
+
+  float listY = card.y + 78.0f, listH = card.h - 166.0f, rowH = 68.0f;
+  filaMaxScroll = nSeg * rowH > listH ? nSeg * rowH - listH : 0.0f;
+  if (zona == ST_Z_CONTEUDO && nSeg > 0) {
+    float ay = focoIdx * rowH;
+    if (ay < filaScroll) filaScroll = ay;
+    if (ay + rowH > filaScroll + listH) filaScroll = ay + rowH - listH;
+  }
+  if (filaScroll < 0.0f) filaScroll = 0.0f;
+  if (filaScroll > filaMaxScroll) filaScroll = filaMaxScroll;
+
+  gfx_recorte(card.x + 12, listY, card.w - 24, listH);
+  for (int i = 0; i < nSeg; i++) {
+    float ry = listY + i * rowH - filaScroll;
+    if (ry + rowH < listY || ry > listY + listH) continue;
+    GfxRect rr = { card.x + 18, ry, card.w - 36, 60 };
+    int foc = (zona == ST_Z_CONTEUDO && focoIdx == i);
+    gfx_cor(rr, 0.20f, 1, 1, 1, foc ? (filaReordenando ? 0.24f : 0.14f) : 0.04f);
+    if (foc) gfx_anel_fora(rr, 0.20f, 2.0f, 2.0f,
+                           filaReordenando ? palAtual.acento[0] : 1,
+                           filaReordenando ? palAtual.acento[1] : 1,
+                           filaReordenando ? palAtual.acento[2] : 1, 0.96f);
+    desenharCapa((GfxRect){rr.x + 8, rr.y + 8, 44, 44}, 0.18f, capaDeItem(&seg[i], cbuf, sizeof cbuf), 0);
+    dTxtLim(TXT_BODY, seg[i].titulo, rr.x + 64, rr.y + 8, rr.w - 190, 245, 248, 250, 255);
+    dTxtLim(TXT_CAPTION, seg[i].canal, rr.x + 64, rr.y + 32, rr.w - 190, 175, 190, 185, 225);
+    if (filaReordenando) {
+      desenharPilula((GfxRect){rr.x + rr.w - 102, rr.y + 12, 44, 36}, "↑", 0, 0, ptFilaMover, i, -1);
+      desenharPilula((GfxRect){rr.x + rr.w - 52, rr.y + 12, 44, 36}, "↓", 0, 0, ptFilaMover, i, 1);
+    } else {
+      if (foc) dTxt(TXT_CAPTION, "OK · =", rr.x + rr.w - 78, rr.y + 18, 185, 200, 195, 210);
+      ponteiro_alvo_faixa(rr.x, rr.y, rr.w, rr.h, listY, listY + listH, NULL, ptFilaIr, i, 0);
+    }
+  }
+  gfx_sem_recorte();
+
+  float by = card.y + card.h - 68.0f;
+  desenharPilula((GfxRect){card.x + 22, by, 54, 42}, "⇄", lmus_aleatorio(), 0, ptCtrl, 11, 0);
+  desenharPilula((GfxRect){card.x + 82, by, 54, 42}, lmus_repeticao() == LM_REP_UMA ? "↻1" : "↻",
+                 lmus_repeticao() != LM_REP_NAO, 0, ptCtrl, 12, 0);
+  desenharPilula((GfxRect){card.x + 142, by, 54, 42}, "∞", 1, 0, ptAutoplay, estAuto == 0 ? 1 : 0, 0);
+  dTxtLim(TXT_CAPTION, estAuto == 1 ? i18n("Descoberta: 70% novos artistas") : i18n("Familiar: músicas que você já ama"),
+          card.x + 210, by + 10, card.w - 228, 180, 198, 192, 230);
+}
+
+// --- Modais (ponteiro_camada impede click-through!) ------------------------------
+static void ptSrvCampo(int c, int b) {
+  (void)b;
+  srvCampoEdit = c;
+  if (c == 0) teclado_abrir(i18n("Endereço do servidor (http://...)"), srvUrlBuf, sizeof srvUrlBuf);
+  else if (c == 1) teclado_abrir(i18n("Usuário"), srvUserBuf, sizeof srvUserBuf);
+  else if (c == 2) teclado_abrir(i18n("Senha"), srvPassBuf, sizeof srvPassBuf);
+  else if (c == 3) {
+    lmstudio_lib_servidor_salvar(srvUrlBuf, srvUserBuf, srvPassBuf, srvNomeBuf);
+    srvModal = 0;
+  }
+}
+
+static void desenharSrvModal(float W, float H) {
+  ponteiro_camada();
+  ponteiro_alvo(0, 0, W, H, NULL, ptFecharSheet, 0, 0);
+  gfx_cor((GfxRect){0, 0, W, H}, 0, 0, 0, 0, 0.72f);
+  float mw = fminf(W - 48.0f, 620.0f), mh = 430.0f;
+  GfxRect m = { (W - mw) * 0.5f, (H - mh) * 0.5f, mw, mh };
+  ponteiro_alvo(m.x, m.y, m.w, m.h, NULL, NULL, 0, 0);
+  gfx_cor(m, 0.06f, 0.06f, 0.10f, 0.09f, 0.98f);
+  gfx_anel(m, 0.06f, 1.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.45f);
+  dTxt(TXT_TITULO2, i18n("Conectar ao meu servidor"), m.x + 28, m.y + 24, 245, 248, 250, 255);
+  dTxtLim(TXT_CAPTION, "Navidrome · Jellyfin · Subsonic API 1.16.1", m.x + 28, m.y + 66, m.w - 56, 175, 195, 188, 225);
+
+  const char *lbs[3] = { i18n("Endereço"), i18n("Usuário"), i18n("Senha") };
+  const char *vls[3] = { srvUrlBuf[0] ? srvUrlBuf : "http://192.168.1.20:4533",
+                         srvUserBuf[0] ? srvUserBuf : i18n("Digite o usuário"),
+                         srvPassBuf[0] ? "••••••••" : i18n("Digite a senha") };
+  for (int i = 0; i < 3; i++) {
+    GfxRect fr = { m.x + 28, m.y + 104 + i * 74.0f, m.w - 56, 58 };
+    int foc = (srvFoco == i);
+    gfx_cor(fr, 0.22f, 1, 1, 1, foc ? 0.16f : 0.07f);
+    if (foc) gfx_anel_fora(fr, 0.22f, 2.0f, 2.0f, 1, 1, 1, 0.96f);
+    dTxt(TXT_CAPTION, lbs[i], fr.x + 14, fr.y + 6, 175, 195, 188, 230);
+    dTxtLim(TXT_BODY, vls[i], fr.x + 14, fr.y + 28, fr.w - 28, 245, 248, 250, 255);
+    alvo(fr, NULL, ptSrvCampo, i, 0);
+  }
+  desenharPilula((GfxRect){m.x + 28, m.y + m.h - 68, 196, 44}, i18n("Salvar e conectar"), 1, srvFoco == 3, ptSrvCampo, 3, 0);
+  desenharPilula((GfxRect){m.x + m.w - 158, m.y + m.h - 68, 130, 44}, i18n("Cancelar"), 0, srvFoco == 4, ptFecharSheet, 0, 0);
+}
+
+static void desenharShareModal(float W, float H) {
+  ponteiro_camada();
+  ponteiro_alvo(0, 0, W, H, NULL, ptFecharSheet, 0, 0);
+  gfx_cor((GfxRect){0, 0, W, H}, 0, 0, 0, 0, 0.74f);
+  float mw = fminf(W - 48.0f, 560.0f), mh = 340.0f;
+  GfxRect m = { (W - mw) * 0.5f, (H - mh) * 0.5f, mw, mh };
+  ponteiro_alvo(m.x, m.y, m.w, m.h, NULL, NULL, 0, 0);
+  gfx_cor(m, 0.08f, palAtual.brilho[0] * 0.45f + 0.04f, palAtual.brilho[1] * 0.45f + 0.06f,
+          palAtual.brilho[2] * 0.45f + 0.06f, 0.98f);
+  gfx_anel(m, 0.08f, 1.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.55f);
+  LtItem cur; int tem = lmus_atual(&cur);
+  const LmLetra *let = tem ? lmletra_de(cur.id) : NULL;
+  const char *frase = tem ? cur.titulo : "";
+  if (let && let->n > 0) {
+    int idx = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, (int)(lmus_pos() * 1000.0) + lmstudio_lib_offset_obter(cur.id)) : 0;
+    if (idx >= 0) frase = let->texto + let->linhas[idx].off;
+  }
+  dTxt(TXT_CAPTION, i18n("Cartão de letra"), m.x + 28, m.y + 22,
+       (int)(palAtual.acento[0]*255), (int)(palAtual.acento[1]*255), (int)(palAtual.acento[2]*255), 255);
+  dTxtLim(TXT_TITULO2, frase, m.x + 28, m.y + 84, m.w - 56, 252, 255, 254, 255);
+  dTxtLim(TXT_BODY, tem ? cur.titulo : "", m.x + 28, m.y + 196, m.w - 56, 235, 245, 242, 245);
+  dTxtLim(TXT_CAPTION, tem ? cur.canal : "", m.x + 28, m.y + 224, m.w - 56, 195, 212, 208, 225);
+  desenharPilula((GfxRect){m.x + m.w - 148, m.y + m.h - 62, 120, 40}, i18n("Fechar"), 1, 1, ptFecharSheet, 0, 0);
+}
+
+static void desenharContaModal(float W, float H) {
+  ponteiro_camada();
+  ponteiro_alvo(0, 0, W, H, NULL, ptFecharSheet, 0, 0);
+  gfx_cor((GfxRect){0, 0, W, H}, 0, 0, 0, 0, 0.72f);
+  float mw = fminf(W - 48.0f, 520.0f), mh = 280.0f;
+  GfxRect m = { (W - mw) * 0.5f, (H - mh) * 0.5f, mw, mh };
+  ponteiro_alvo(m.x, m.y, m.w, m.h, NULL, NULL, 0, 0);
+  gfx_cor(m, 0.06f, 0.06f, 0.10f, 0.09f, 0.98f);
+  gfx_anel(m, 0.06f, 1.5f, 1, 1, 1, 0.18f);
+  dTxt(TXT_TITULO2, i18n("Perfil e YouTube"), m.x + 24, m.y + 22, 245, 248, 250, 255);
+  int lig = ytconta_ligada();
+  dTxtLim(TXT_BODY, lig ? i18n("Conta do YouTube conectada neste perfil.")
+                        : i18n("Usando dados locais deste perfil (nenhuma conta YouTube conectada)."),
+          m.x + 24, m.y + 84, m.w - 48, 195, 210, 206, 235);
+  desenharPilula((GfxRect){m.x + 24, m.y + m.h - 66, 210, 42},
+                 lig ? i18n("Sincronizar agora") : i18n("Conectar em Ajustes"), 1, contaFoco == 0, ptSyncYt, 0, 0);
+  desenharPilula((GfxRect){m.x + m.w - 148, m.y + m.h - 66, 124, 42}, i18n("Fechar"), 0, contaFoco == 1, ptFecharSheet, 0, 0);
+}
+
+// --- API publica -----------------------------------------------------------------
 void lmstudio_ui_abrir(void) {
   sair = 0; pediuRelogio = 0;
-  vista = ST_V_NAVEGAR;
-  lyricsSheet = shareCardModal = contaModal = srvModal = 0;
-  rolY = 0.0f;
-  lms_cores_capa(NULL, &palAtual);
-  palAlvo = palAtual;
-  palId[0] = 0;
   lmstudio_lib_iniciar();
-  lmstudio_lib_escanear_local(0);
+  if (legacytube_disponivel()) {
+    legacytube_buscar(LT_MUSICA, "");
+    lmus_lista_pedir(LM_L_PARAVOCE, "paraVoce", "");
+    ytconta_garantir(0);
+  }
+  if (lmstudio_lib_permissao_audio()) lmstudio_lib_escanear_local(0);
   lmstudio_lib_atualizar_servidor(0);
-  ytconta_garantir(0);
-  legacytube_buscar(LT_MUSICA, "");
+  aba = ST_INICIO; abaAnterior = ST_INICIO;
+  zona = ST_Z_CONTEUDO; focoIdx = 0;
+  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; buscaAtiva = 0;
 }
 
 int lmstudio_ui_quer_sair(void) { int r = sair; sair = 0; return r; }
 int lmstudio_ui_pediu_relogio(void) { int r = pediuRelogio; pediuRelogio = 0; return r; }
 
-// --- Fundo pintado no canal leve GFX_CANAL_MUSICA ----------------------------------
-typedef struct { LmsPaleta p; float w, h, t; int np; } StFundo;
-static StFundo stFundo;
-static void pintarFundoStudio(void *u) {
-  const StFundo *f = u;
-  GfxRect tela = { 0, 0, f->w, f->h };
-  float kx = f->w / 1920.0f, ky = f->h / 1080.0f, kr = kx < ky ? kx : ky;
-  float dr = animReduzida() ? 0.0f : sinf(f->t * 0.45f);
-  gfx_cor(tela, 0, f->p.fundo[0], f->p.fundo[1], f->p.fundo[2], 1.0f);
-  gfx_luz_canto(tela, 0, (420.0f + 90.0f * dr) * kx, (260.0f + 40.0f * dr) * ky, 740.0f * kr,
-                f->p.brilho[0], f->p.brilho[1], f->p.brilho[2], f->np ? 0.62f : 0.48f);
-  gfx_luz_canto(tela, 0, (1480.0f - 80.0f * dr) * kx, (760.0f - 30.0f * dr) * ky, 620.0f * kr,
-                f->p.acento[0] * 0.45f, f->p.acento[1] * 0.45f, f->p.acento[2] * 0.45f, 0.30f);
-  gfx_cor(tela, 0, 0.02f, 0.03f, 0.04f, 0.42f);
-}
-
-static void desenharFundo(void) {
-  double s = agoraDes * 0.001;
-  float hz = animReduzida() || gfx_efeitos_minimos() ? 0.0f : 15.0f;
-  float q = hz > 0.0f ? floorf((float)(s * hz)) : 0.0f;
-  float k[11];
-  GLuint t;
-  stFundo.p = palAtual; stFundo.w = NV_TELA_W; stFundo.h = NV_TELA_H;
-  stFundo.t = hz > 0.0f ? q / hz : 0.0f; stFundo.np = vista != ST_V_NAVEGAR;
-  k[0] = (float)stFundo.np; k[1] = fmodf(q, 100000.0f); k[2] = stFundo.w; k[3] = stFundo.h;
-  k[4] = palAtual.brilho[0]; k[5] = palAtual.brilho[1]; k[6] = palAtual.brilho[2];
-  k[7] = palAtual.fundo[0]; k[8] = palAtual.fundo[1]; k[9] = palAtual.fundo[2];
-  k[10] = palAtual.acento[1];
-  t = gfx_luz_canal(GFX_CANAL_MUSICA, k, 11, pintarFundoStudio, &stFundo);
-  if (t) gfx_luz_canal_desenhar(t, 1.0f, NULL, 1);
-  else gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0, palAtual.fundo[0], palAtual.fundo[1], palAtual.fundo[2], 1.0f);
-}
-
-// --- Callbacks de ponteiro / toque -------------------------------------------------
-static void ptAba(int a, int b) {
-  (void)b;
-  vista = ST_V_NAVEGAR; aba = a; zona = ST_Z_CONTEUDO; focoIdx = 0; rolY = 0.0f;
-  if (a == ST_SERVIDOR) lmstudio_lib_atualizar_servidor(0);
-  if (a == ST_BIBLIOTECA) lmstudio_lib_escanear_local(0);
-}
-static void ptAbrirTocando(int a, int b) { (void)a; (void)b; if (lmus_tem()) vista = ST_V_TOCANDO; }
-static void ptAbrirBusca(int a, int b) { (void)a; (void)b; buscando = 1; teclado_abrir_com(i18n("Buscar música"), "", 64, NULL, buscaTxt); }
-static void ptAbrirAjustes(int a, int b) { (void)a; (void)b; ajustes_pedir_abrir_modulo(4); }
-static void ptAbrirConta(int a, int b) { (void)a; (void)b; contaModal = 1; contaFoco = 0; }
-static void ptSkin(int s, int b) { (void)b; ajustes_lm_definir_skin(s); }
-static void ptMix(int i, int b) { (void)b; tocarMix(i); }
-static void ptRecente(int i, int b) {
-  (void)b;
-  LtItem r[12];
-  int n = obterRecentes(r, 12);
-  if (i >= 0 && i < n) { lmus_tocar_lista(r, n, i); vista = ST_V_TOCANDO; }
-}
-static void ptFonte(int f, int b) { (void)b; fonteSel = f; focoIdx = 0; rolY = 0.0f; }
-static void ptFiltro(int f, int b) { (void)b; filtSel = f; focoIdx = 0; rolY = 0.0f; }
-static void ptFaixaLib(int idx, int b) {
-  (void)b;
-  static LmsFaixa fx[LMS_LIB_MAX];
-  static LtItem its[LM_FILA_MAX];
-  int nf = lmstudio_lib_faixas(aba == ST_SERVIDOR ? LMS_FONT_SERV : fonteSel, filtSel == ST_FILT_HIRES, fx, LMS_LIB_MAX);
-  if (idx < 0 || idx >= nf) return;
-  int lim = nf < LM_FILA_MAX ? nf : LM_FILA_MAX;
-  int ini = idx >= lim ? idx - lim + 1 : 0;
-  for (int i = 0; i < lim && ini + i < nf; i++) lmstudio_lib_para_ltitem(&fx[ini + i], &its[i]);
-  lmus_tocar_lista(its, lim, idx - ini);
-  vista = ST_V_TOCANDO;
-}
-static void ptSrvAbrir(int a, int b) {
-  (void)a; (void)b;
-  LmsServidorCfg c;
-  lmstudio_lib_servidor_obter(&c);
-  snprintf(srvUrlBuf, sizeof srvUrlBuf, "%s", c.url);
-  snprintf(srvUserBuf, sizeof srvUserBuf, "%s", c.usuario);
-  snprintf(srvPassBuf, sizeof srvPassBuf, "%s", c.senha);
-  snprintf(srvNomeBuf, sizeof srvNomeBuf, "%s", c.nome[0] ? c.nome : "Home NAS");
-  srvModal = 1; srvFoco = 0; srvCampoEdit = -1;
-}
-static void ptNpAcao(int ac, int b) {
-  (void)b;
-  LtItem cur;
-  switch (ac) {
-    case 0: lmus_anterior(); break;
-    case 1: lmus_alternar_pausa(); break;
-    case 2: lmus_proxima(); break;
-    case 3: if (lmus_atual(&cur)) { ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &cur, (long long)time(NULL)); legacytube_bib_gravar(); } break;
-    case 4: eqtela_abrir(); break;
-    case 5: ajustes_lm_definir_vinil((ajustes_lm_vinil() + 1) % LMS_VINIL_N); break;
-    case 10: lyricsSheet = !lyricsSheet; break;
-    case 11: castui_abrir_envio(); break;
-    case 12: vista = (vista == ST_V_FILA ? ST_V_TOCANDO : ST_V_FILA); filaFoco = 0; break;
-    case 13: ajustes_lm_definir_romanizar(!ajustes_lm_romanizar()); break;
-    case 14: if (lmus_atual(&cur)) { int ms = lmstudio_lib_offset_obter(cur.id) + 200; if (ms > 2000) ms = -2000; lmstudio_lib_offset_definir(cur.id, ms); } break;
-    case 15: shareCardModal = !shareCardModal; break;
-    default: break;
-  }
-}
-static void ptFilaEstilo(int est, int b) { (void)b; ajustes_lm_definir_autoplay_estilo(est); }
-static void ptFilaItem(int k, int b) { (void)b; lmus_ir(k); vista = ST_V_TOCANDO; }
-static void ptFilaBottom(int a, int b) {
-  (void)b;
-  if (a == 0) lmus_aleatorio_alternar();
-  else if (a == 1) lmus_repetir_ciclar();
-  else ajustes_lm_definir_autoplay_estilo(1 - ajustes_lm_autoplay_estilo());
-}
-static void ptFecharModal(int a, int b) { (void)a; (void)b; contaModal = srvModal = shareCardModal = lyricsSheet = 0; }
-static void ptContaAcao(int i, int b) {
-  (void)b;
-  int lig = ytconta_ligada();
-  contaModal = 0;
-  if (i == 0) {
-    if (lig) { ytconta_garantir(1); ilha_avisar("ytconta_sync", ILHA_INFO, "aj_refresh-cw", i18n("Sincronizando conta do YouTube…"), 2600u, 0); }
-    else ajustes_pedir_abrir_modulo(5);
-  } else if (i == 1) {
-    ajustes_pedir_abrir_modulo(lig ? 5 : 4);
-  }
-}
-static void ptSrvItem(int i, int b) {
-  (void)b;
-  if (i == 0) { srvCampoEdit = 0; teclado_abrir_com(i18n("Endereço do servidor"), "http://192.168.1.20:4533", 200, NULL, srvUrlBuf); }
-  else if (i == 1) { srvCampoEdit = 1; teclado_abrir_com(i18n("Usuário"), "", 64, NULL, srvUserBuf); }
-  else if (i == 2) { srvCampoEdit = 2; teclado_abrir_com(i18n("Senha"), "", 64, NULL, srvPassBuf); teclado_tipo(TECLADO_TIPO_SENHA); }
-  else if (i == 3) {
-    lmstudio_lib_servidor_salvar(srvUrlBuf, srvUserBuf, srvPassBuf, srvNomeBuf);
-    srvModal = 0;
-    ilha_avisar("studio_srv", ILHA_INFO, "aj_server", i18n("Conectando ao servidor…"), 2600u, 0);
-  } else if (i == 4) {
-    lmstudio_lib_servidor_desconectar();
-    srvModal = 0;
-  } else {
-    srvModal = 0;
-  }
-}
-
-// --- Barra superior (TV) e barra inferior flutuante (Phone) ------------------------
-static void desenharTopoTV(void) {
-  const char *tabs[ST_N_ABAS] = { i18n("Início"), i18n("Explorar"), i18n("Biblioteca"), i18n("Meu servidor") };
-  float lx = x0(), y = 38.0f, h = 54.0f, yc = y + h * 0.5f;
-  float ar = palAtual.acento[0], ag = palAtual.acento[1], ab = palAtual.acento[2];
-  // Emblema disco + LegacyMusic + pilula STUDIO
-  gfx_anel((GfxRect){ lx, yc - 16.0f, 32.0f, 32.0f }, 0.5f, 3.0f, ar, ag, ab, 0.95f);
-  gfx_cor((GfxRect){ lx + 11.0f, yc - 5.0f, 10.0f, 10.0f }, 0.5f, ar, ag, ab, 0.95f);
-  lx += 44.0f;
-  { TxtLinha t = txt_linha(TXT_AJ_TIT28, "LegacyMusic", 243, 245, 248, 255);
-    txt_desenhar(t, lx, yc - t.h * 0.5f);
-    lx += t.w + 14.0f; }
-  { TxtLinha st = txt_linha(TXT_G16B, "STUDIO", 10, 24, 20, 255);
-    GfxRect pr = { lx, yc - 15.0f, (float)st.w + 22.0f, 30.0f };
-    gfx_cor(pr, 0.5f, ar, ag, ab, 0.96f);
-    txt_desenhar(st, pr.x + 11.0f, yc - st.h * 0.5f);
-    lx = pr.x + pr.w + 34.0f; }
-  // 4 Abas
-  for (int i = 0; i < ST_N_ABAS; i++) {
-    int sel = aba == i, foc = zona == ST_Z_TOPO && cursorTopo == i;
-    TxtLinha l = txt_linha(TXT_G21B, tabs[i], (sel || foc) ? 14 : 225, (sel || foc) ? 20 : 230, (sel || foc) ? 24 : 236, 255);
-    GfxRect r = { lx, y + 3.0f, (float)l.w + 38.0f, h - 6.0f };
-    if (sel) gfx_cor(r, 0.5f, 0.95f, 0.96f, 0.98f, 1.0f);
-    else if (foc) gfx_cor(r, 0.5f, ar, ag, ab, 0.94f);
-    else gfx_cor(r, 0.5f, 1, 1, 1, 0.05f);
-    if (foc) gfx_anel_fora(r, 0.5f, 2.0f, 3.0f, 1, 1, 1, 0.95f);
-    txt_desenhar(l, r.x + 19.0f, yc - l.h * 0.5f);
-    alvoToque(r, NULL, ptAba, i, 0);
-    lx = r.x + r.w + 12.0f;
-  }
-  // Direita: Avatar, Engrenagem, Busca, Mini Tocando agora
-  float rx = xDir();
-  // Avatar (cursorTopo == 7)
-  { GfxRect av = { rx - h, y, h, h };
-    int foc = zona == ST_Z_TOPO && cursorTopo == 7;
-    gfx_cor(av, 0.5f, 0.98f, 0.64f, 0.52f, 0.92f);
-    gfx_icone((GfxRect){ av.x + 15.0f, av.y + 15.0f, 24.0f, 24.0f }, "aj_user", 0.08f, 0.10f, 0.12f, 0.92f);
-    if (ytconta_ligada()) gfx_cor((GfxRect){ av.x + av.w - 13.0f, av.y + av.h - 13.0f, 11.0f, 11.0f }, 0.5f, 0.22f, 0.88f, 0.48f, 1.0f);
-    if (foc) gfx_anel_fora(av, 0.5f, 2.0f, 3.0f, 1, 1, 1, 0.95f);
-    alvoToque(av, NULL, ptAbrirConta, 0, 0);
-    rx -= h + 14.0f; }
-  // Engrenagem (cursorTopo == 6)
-  { GfxRect sr = { rx - h, y, h, h };
-    int foc = zona == ST_Z_TOPO && cursorTopo == 6;
-    gfx_cor(sr, 0.5f, 1, 1, 1, foc ? 0.95f : 0.10f);
-    if (foc) gfx_anel_fora(sr, 0.5f, 2.0f, 3.0f, 1, 1, 1, 0.95f);
-    { float kc = foc ? 0.06f : 0.95f;
-      gfx_icone((GfxRect){ sr.x + 15.0f, sr.y + 15.0f, 24.0f, 24.0f }, "aj_settings", kc, kc, kc, 0.95f); }
-    alvoToque(sr, NULL, ptAbrirAjustes, 0, 0);
-    rx -= h + 14.0f; }
-  // Busca (cursorTopo == 5)
-  { GfxRect br = { rx - h, y, h, h };
-    int foc = zona == ST_Z_TOPO && cursorTopo == 5;
-    gfx_cor(br, 0.5f, 1, 1, 1, foc ? 0.95f : 0.10f);
-    if (foc) gfx_anel_fora(br, 0.5f, 2.0f, 3.0f, 1, 1, 1, 0.95f);
-    { float kc = foc ? 0.06f : 0.95f;
-      gfx_icone((GfxRect){ br.x + 15.0f, br.y + 15.0f, 24.0f, 24.0f }, "aj_search", kc, kc, kc, 0.95f); }
-    alvoToque(br, NULL, ptAbrirBusca, 0, 0);
-    rx -= h + 14.0f; }
-  // Mini Now Playing pill (cursorTopo == 4)
-  { LtItem cur;
-    if (lmus_atual(&cur) && rx - lx > 220.0f) {
-      float mw = fminf(280.0f, rx - lx - 16.0f);
-      GfxRect mp = { rx - mw, y, mw, h };
-      int foc = zona == ST_Z_TOPO && cursorTopo == 4;
-      gfx_cor(mp, 0.5f, 1, 1, 1, foc ? 0.22f : 0.10f);
-      gfx_anel(mp, 0.5f, 1.5f, foc ? 1.0f : ar, foc ? 1.0f : ag, foc ? 1.0f : ab, foc ? 0.95f : 0.35f);
-      desenharCapa((GfxRect){ mp.x + 7.0f, mp.y + 7.0f, h - 14.0f, h - 14.0f }, &cur, (h - 14.0f) * 0.5f);
-      // 3 barras EQ
-      for (int b = 0; b < 3; b++) {
-        float eh = 8.0f + 12.0f * lmanim_eq(agoraDes * 0.001, b, lmus_estado() == LM_TOCANDO && !animReduzida() ? 1.0f : 0.2f);
-        gfx_cor((GfxRect){ mp.x + h + 4.0f + b * 6.0f, yc - eh * 0.5f, 3.5f, eh }, 0.5f, ar, ag, ab, 0.95f);
-      }
-      { TxtLinha nt = txt_linha_corta(TXT_BODY, cur.titulo, 245, 247, 250, 255, mw - h - 38.0f);
-        txt_desenhar(nt, mp.x + h + 26.0f, yc - nt.h * 0.5f); }
-      alvoToque(mp, NULL, ptAbrirTocando, 0, 0);
-    } }
-}
-
-static void desenharBarraPhone(void) {
-  float lx = x0(), W = NV_TELA_W, y = NV_TELA_H - 96.0f, h = 68.0f, yc = y + h * 0.5f;
-  // Home button
-  GfxRect bh = { lx, y, h, h };
-  gfx_cor(bh, 0.5f, 1, 1, 1, aba == ST_INICIO ? 0.20f : 0.10f);
-  gfx_icone((GfxRect){ bh.x + 19.0f, bh.y + 19.0f, 30.0f, 30.0f }, "aj_house", 1, 1, 1, 0.95f);
-  alvoToque(bh, NULL, ptAba, ST_INICIO, 0);
-  // Search button
-  GfxRect bs = { W - lx - h, y, h, h };
-  gfx_cor(bs, 0.5f, 1, 1, 1, 0.10f);
-  gfx_icone((GfxRect){ bs.x + 19.0f, bs.y + 19.0f, 30.0f, 30.0f }, "aj_search", 1, 1, 1, 0.95f);
-  alvoToque(bs, NULL, ptAbrirBusca, 0, 0);
-  // Center Mini Now Playing / Library pill
-  GfxRect mc = { bh.x + bh.w + 14.0f, y, bs.x - (bh.x + bh.w) - 28.0f, h };
-  gfx_cor(mc, 0.5f, 0.08f, 0.12f, 0.13f, 0.94f);
-  gfx_anel(mc, 0.5f, 1.0f, 1, 1, 1, 0.14f);
-  { LtItem cur;
-    if (lmus_atual(&cur)) {
-      desenharCapa((GfxRect){ mc.x + 10.0f, mc.y + 10.0f, h - 20.0f, h - 20.0f }, &cur, 10.0f);
-      { TxtLinha tt = txt_linha_corta(TXT_G21B, cur.titulo, 245, 248, 250, 255, mc.w - h - 62.0f);
-        TxtLinha ta = txt_linha_corta(TXT_CAPTION2, cur.canal, 175, 192, 190, 255, mc.w - h - 62.0f);
-        txt_desenhar(tt, mc.x + h, mc.y + 11.0f);
-        txt_desenhar(ta, mc.x + h, mc.y + 37.0f); }
-      alvoToque((GfxRect){ mc.x, mc.y, mc.w - 58.0f, mc.h }, NULL, ptAbrirTocando, 0, 0);
-      GfxRect bp = { mc.x + mc.w - 56.0f, mc.y + 8.0f, 48.0f, h - 16.0f };
-      gfx_icone((GfxRect){ bp.x + 11.0f, yc - 13.0f, 26.0f, 26.0f },
-                lmus_estado() == LM_TOCANDO ? "aj_pause" : "aj_play", 1, 1, 1, 0.95f);
-      alvoToque(bp, NULL, ptNpAcao, 1, 0);
-    } else {
-      TxtLinha t = txt_linha(TXT_BODY, i18n("Biblioteca"), 225, 232, 236, 255);
-      txt_desenhar(t, mc.x + (mc.w - t.w) * 0.5f, yc - t.h * 0.5f);
-      alvoToque(mc, NULL, ptAba, ST_BIBLIOTECA, 0);
-    } }
-}
-
-// --- Tela INICIO (Studio Home, TV + Phone) -----------------------------------------
-static void desenharInicio(void) {
-  static const char *const MIX_N[6] = { "Late Night Mix", "Discovery Mix", "Hi-Res Picks", "Focus Flow", "Quiet Piano", "Live Sessions" };
-  static const char *const MIX_S[6] = { "Familiar", "Descoberta", "Hi-Res", "Foco", "Calma", "Ao vivo" };
-  LtItem rec[8], hero;
-  int nRec = obterRecentes(rec, 8);
-  int temCur = lmus_atual(&hero);
-  if (!temCur && nRec > 0) hero = rec[0];
-  else if (!temCur) { memset(&hero, 0, sizeof hero); snprintf(hero.titulo, sizeof hero.titulo, "%s", i18n("Pronto para ouvir")); snprintf(hero.canal, sizeof hero.canal, "LegacyMusic Studio"); }
-
-  float lx = x0(), W = xDir() - lx;
-  float ar = palAtual.acento[0], ag = palAtual.acento[1], ab = palAtual.acento[2];
-
-  if (retrato()) {
-    // Phone Home (Phone-Home.png)
-    float y = 26.0f;
-    { TxtLinha t = txt_linha(TXT_AJ_TIT28, "LegacyMusic", 245, 248, 250, 255);
-      TxtLinha st = txt_linha(TXT_G16B, "STUDIO", 10, 24, 20, 255);
-      txt_desenhar(t, lx, y + 10.0f);
-      GfxRect pr = { lx + t.w + 10.0f, y + 12.0f, (float)st.w + 18.0f, 28.0f };
-      gfx_cor(pr, 0.5f, ar, ag, ab, 0.96f);
-      txt_desenhar(st, pr.x + 9.0f, pr.y + (pr.h - st.h) * 0.5f);
-      GfxRect av = { xDir() - 48.0f, y, 48.0f, 48.0f };
-      gfx_cor(av, 0.5f, 0.98f, 0.64f, 0.52f, 0.95f);
-      alvoToque(av, NULL, ptAbrirConta, 0, 0);
-      GfxRect sr = { av.x - 58.0f, y, 48.0f, 48.0f };
-      gfx_cor(sr, 0.5f, 1, 1, 1, 0.10f);
-      gfx_icone((GfxRect){ sr.x + 12.0f, sr.y + 12.0f, 24.0f, 24.0f }, "aj_settings", 1, 1, 1, 0.92f);
-      alvoToque(sr, NULL, ptAbrirAjustes, 0, 0); }
-    y += 72.0f;
-    // Featured Hero
-    txt_desenhar(txt_linha(TXT_HEADLINE, i18n("Em destaque"), 245, 248, 250, 255), lx, y);
-    y += 46.0f;
-    { GfxRect hr = { lx, y, W, fminf(460.0f, NV_TELA_H * 0.42f) };
-      desenharCapa(hr, &hero, 24.0f);
-      gfx_veu_css((GfxRect){ hr.x, hr.y + hr.h * 0.40f, hr.w, hr.h * 0.60f }, 24.0f / (hr.h * 0.60f), 1.0f, 1.0f, 0.85f);
-      txt_desenhar(txt_linha_corta(TXT_CAPTION2, i18n("Continuar ouvindo"), 215, 228, 226, 255, hr.w - 40.0f), hr.x + 22.0f, hr.y + hr.h - 134.0f);
-      txt_desenhar(txt_linha_corta(TXT_AJ_TIT28, hero.titulo, 250, 252, 254, 255, hr.w - 40.0f), hr.x + 22.0f, hr.y + hr.h - 106.0f);
-      txt_desenhar(txt_linha_corta(TXT_BODY, hero.canal, 195, 212, 210, 255, hr.w - 40.0f), hr.x + 22.0f, hr.y + hr.h - 70.0f);
-      alvoToque(hr, NULL, temCur ? ptAbrirTocando : ptRecente, 0, 0);
-      y += hr.h + 26.0f; }
-    // Recents
-    txt_desenhar(txt_linha(TXT_HEADLINE, i18n("Recentes"), 245, 248, 250, 255), lx, y);
-    y += 44.0f;
-    for (int i = 0; i < nRec && i < 4 && y + 72.0f < NV_TELA_H - 110.0f; i++) {
-      GfxRect rr = { lx, y, W, 68.0f };
-      gfx_cor(rr, 14.0f / rr.h, 1, 1, 1, 0.05f);
-      desenharCapa((GfxRect){ rr.x + 8.0f, rr.y + 8.0f, 52.0f, 52.0f }, &rec[i], 10.0f);
-      txt_desenhar(txt_linha_corta(TXT_G21B, rec[i].titulo, 245, 248, 250, 255, rr.w - 90.0f), rr.x + 72.0f, rr.y + 10.0f);
-      txt_desenhar(txt_linha_corta(TXT_CAPTION2, rec[i].canal, 175, 190, 190, 255, rr.w - 90.0f), rr.x + 72.0f, rr.y + 38.0f);
-      alvoToque(rr, NULL, ptRecente, i, 0);
-      y += 76.0f;
-    }
-    return;
-  }
-
-  // TV Studio Home (TV-Studio-Home.png)
-  float yHero = 128.0f, hHero = 448.0f, wHero = W * 0.51f;
-  // Esquerda: Hero "Continue listening"
-  { GfxRect hr = { lx, yHero, wHero, hHero };
-    int foc = zona == ST_Z_CONTEUDO && focoIdx == 0;
-    char badge[64] = "", codec[16] = "", orig[96] = "";
-    int bits = 0, hz = 0, kbps = 0;
-    desenharCapa(hr, &hero, 24.0f);
-    gfx_veu_css((GfxRect){ hr.x, hr.y + hr.h * 0.38f, hr.w, hr.h * 0.62f }, 24.0f / (hr.h * 0.62f), 1.0f, 1.0f, 0.88f);
-    if (foc) gfx_anel_fora(hr, 24.0f / hr.h, 3.0f, 4.0f, 1, 1, 1, 0.96f);
-    txt_desenhar(txt_linha(TXT_BODY, i18n("Continuar ouvindo"), 215, 228, 226, 255), hr.x + 34.0f, hr.y + hHero - 188.0f);
-    txt_desenhar(txt_linha_corta(TXT_TITULO1, hero.titulo, 252, 254, 255, 255, hr.w - 68.0f), hr.x + 34.0f, hr.y + hHero - 152.0f);
-    txt_desenhar(txt_linha_corta(TXT_BODY, hero.canal, 200, 215, 212, 255, hr.w - 68.0f), hr.x + 34.0f, hr.y + hHero - 96.0f);
-    // Pilula "Tocando agora" / "Ouvir" + selo de qualidade
-    { TxtLinha np = txt_linha(TXT_G21B, temCur ? i18n("Tocando agora") : i18n("Ouvir"), 12, 22, 18, 255);
-      GfxRect pb = { hr.x + 34.0f, hr.y + hHero - 58.0f, (float)np.w + 36.0f, 38.0f };
-      gfx_cor(pb, 0.5f, 0.96f, 0.97f, 0.98f, 1.0f);
-      txt_desenhar(np, pb.x + 18.0f, pb.y + (pb.h - np.h) * 0.5f);
-      if (lmus_audio_detalhe(codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig))
-        lms_badge_qualidade(codec, bits, hz, kbps, 2, 1, badge, sizeof badge);
-      else snprintf(badge, sizeof badge, "Hi-Res · Studio");
-      { TxtLinha qb = txt_linha_corta(TXT_CAPTION2, badge, 232, 242, 238, 255, hr.w - pb.w - 96.0f);
-        GfxRect qr = { pb.x + pb.w + 14.0f, pb.y, (float)qb.w + 26.0f, 38.0f };
-        gfx_cor(qr, 0.5f, 0.04f, 0.08f, 0.08f, 0.72f);
-        gfx_anel(qr, 0.5f, 1.0f, 1, 1, 1, 0.24f);
-        txt_desenhar(qb, qr.x + 13.0f, qr.y + (qr.h - qb.h) * 0.5f); } }
-    alvoToque(hr, NULL, temCur ? ptAbrirTocando : ptRecente, 0, 0); }
-
-  // Direita: Recentes (4 linhas)
-  float rx = lx + wHero + 38.0f, rw = W - wHero - 38.0f;
-  txt_desenhar(txt_linha(TXT_HEADLINE, i18n("Recentes"), 245, 248, 250, 255), rx, yHero + 4.0f);
-  for (int i = 0; i < nRec && i < 4; i++) {
-    GfxRect rr = { rx, yHero + 54.0f + i * 96.0f, rw, 84.0f };
-    int foc = zona == ST_Z_CONTEUDO && focoIdx == 1 + i;
-    int toc = temCur && !strcmp(hero.id, rec[i].id);
-    gfx_cor(rr, 16.0f / rr.h, 1, 1, 1, foc ? 0.16f : toc ? 0.09f : 0.03f);
-    if (foc) gfx_anel_fora(rr, 16.0f / rr.h, 2.0f, 3.0f, 1, 1, 1, 0.94f);
-    desenharCapa((GfxRect){ rr.x + 12.0f, rr.y + 12.0f, 60.0f, 60.0f }, &rec[i], 10.0f);
-    txt_desenhar(txt_linha_corta(TXT_G21B, rec[i].titulo, 245, 248, 250, 255, rr.w - 190.0f), rr.x + 88.0f, rr.y + 16.0f);
-    txt_desenhar(txt_linha_corta(TXT_CAPTION2, rec[i].canal, 175, 192, 190, 255, rr.w - 190.0f), rr.x + 88.0f, rr.y + 46.0f);
-    if (toc) {
-      TxtLinha pl = txt_linha(TXT_G16B, i18n("TOCANDO"), (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255);
-      txt_desenhar(pl, rr.x + rr.w - pl.w - 20.0f, rr.y + (rr.h - pl.h) * 0.5f);
-    } else if (rec[i].duracao > 0) {
-      char dt[16]; fmtTempo((double)rec[i].duracao, dt, sizeof dt);
-      TxtLinha pl = txt_linha(TXT_CAPTION2, dt, 165, 175, 180, 255);
-      txt_desenhar(pl, rr.x + rr.w - pl.w - 20.0f, rr.y + (rr.h - pl.h) * 0.5f);
-    }
-    alvoToque(rr, NULL, ptRecente, i, 0);
-  }
-
-  // Embaixo: "Mixes para voce" (6 cartoes quadrados)
-  float ym = yHero + hHero + 34.0f;
-  txt_desenhar(txt_linha(TXT_HEADLINE, i18n("Mixes para você"), 245, 248, 250, 255), lx, ym);
-  float gap = 24.0f, cw = (W - gap * 5.0f) / 6.0f, cy = ym + 46.0f;
-  for (int i = 0; i < 6; i++) {
-    GfxRect cr = { lx + i * (cw + gap), cy, cw, cw };
-    int foc = zona == ST_Z_CONTEUDO && focoIdx == 5 + i;
-    if (i < nRec) desenharCapa(cr, &rec[i], 18.0f);
-    else {
-      float crR[6] = {0.42f,0.28f,0.72f,0.16f,0.52f,0.18f};
-      float crG[6] = {0.16f,0.52f,0.36f,0.30f,0.58f,0.48f};
-      float crB[6] = {0.56f,0.22f,0.24f,0.58f,0.56f,0.52f};
-      gfx_cor(cr, 18.0f / cr.h, crR[i], crG[i], crB[i], 0.88f);
-      gfx_icone((GfxRect){ cr.x + cw * 0.34f, cr.y + cw * 0.34f, cw * 0.32f, cw * 0.32f }, "aj_music", 1, 1, 1, 0.72f);
-    }
-    if (foc) gfx_anel_fora(cr, 18.0f / cr.h, 3.0f, 4.0f, 1, 1, 1, 0.96f);
-    txt_desenhar(txt_linha_corta(TXT_G21B, MIX_N[i], 245, 248, 250, 255, cw), cr.x, cr.y + cw + 12.0f);
-    txt_desenhar(txt_linha_corta(TXT_CAPTION2, i18n(MIX_S[i]), 168, 182, 182, 255, cw), cr.x, cr.y + cw + 40.0f);
-    alvoToque((GfxRect){ cr.x, cr.y, cw, cw + 66.0f }, NULL, ptMix, i, 0);
-  }
-}
-
-// --- Tela BIBLIOTECA & MEU SERVIDOR (TV-Hi-Res-Library-My-server.png + Phone) ------
-static void desenharBiblioteca(void) {
-  static LmsFaixa fx[LMS_LIB_MAX];
-  int nTot = 0, nUsb = 0, nDisp = 0, nServ = 0;
-  lmstudio_lib_contagens(&nTot, &nUsb, &nDisp, &nServ);
-  LmsServidorCfg srv;
-  lmstudio_lib_servidor_obter(&srv);
-  int fonte = aba == ST_SERVIDOR ? LMS_FONT_SERV : fonteSel;
-  int nf = lmstudio_lib_faixas(fonte, filtSel == ST_FILT_HIRES, fx, LMS_LIB_MAX);
-
-  float lx = x0(), W = xDir() - lx;
-  float ar = palAtual.acento[0], ag = palAtual.acento[1], ab = palAtual.acento[2];
-  const char *filtRot[ST_FILT_N] = { i18n("Álbuns"), i18n("Artistas"), i18n("Pastas"), i18n("Playlists"), i18n("Só Hi-Res") };
-
-  if (retrato()) {
-    // Phone Library (Phone-Library-My-server.png)
-    float y = 26.0f;
-    txt_desenhar(txt_linha(TXT_TITULO1, aba == ST_SERVIDOR ? i18n("Meu servidor") : i18n("Biblioteca"), 248, 250, 252, 255), lx, y);
-    y += 58.0f;
-    // Fonte chips
-    { const char *fn[4] = { i18n("Todas"), i18n("Pendrive USB"), i18n("Este aparelho"), i18n("Meu servidor") };
-      float cx = lx;
-      for (int i = 0; i < 4; i++) {
-        int sel = fonte == i;
-        TxtLinha l = txt_linha(TXT_BODY, fn[i], sel ? 12 : 220, sel ? 22 : 228, sel ? 20 : 232, 255);
-        GfxRect r = { cx, y, (float)l.w + 28.0f, 44.0f };
-        if (r.x + r.w > xDir()) break;
-        gfx_cor(r, 0.5f, sel ? ar : 1.0f, sel ? ag : 1.0f, sel ? ab : 1.0f, sel ? 0.96f : 0.09f);
-        txt_desenhar(l, r.x + 14.0f, r.y + (r.h - l.h) * 0.5f);
-        alvoToque(r, NULL, ptFonte, i, 0);
-        cx = r.x + r.w + 10.0f;
-      } }
-    y += 58.0f;
-    // Banner servidor
-    { GfxRect sb = { lx, y, W, 76.0f };
-      char sub[120];
-      gfx_cor(sb, 18.0f / sb.h, 1, 1, 1, 0.08f);
-      gfx_icone((GfxRect){ sb.x + 18.0f, sb.y + 24.0f, 28.0f, 28.0f }, "aj_server", ar, ag, ab, 0.95f);
-      txt_desenhar(txt_linha_corta(TXT_G21B, srv.nome[0] ? srv.nome : i18n("Conectar ao meu servidor"), 245, 248, 250, 255, sb.w - 96.0f), sb.x + 60.0f, sb.y + 12.0f);
-      if (srv.conectado) snprintf(sub, sizeof sub, i18n("Conectado · %d músicas"), nServ);
-      else snprintf(sub, sizeof sub, "%s", i18n("Navidrome, Jellyfin ou Subsonic"));
-      txt_desenhar(txt_linha_corta(TXT_CAPTION2, sub, 175, 195, 192, 255, sb.w - 96.0f), sb.x + 60.0f, sb.y + 42.0f);
-      gfx_cor((GfxRect){ sb.x + sb.w - 28.0f, sb.y + 32.0f, 12.0f, 12.0f }, 0.5f,
-              srv.conectado ? ar : 0.6f, srv.conectado ? ag : 0.6f, srv.conectado ? ab : 0.6f, 0.95f);
-      alvoToque(sb, NULL, ptSrvAbrir, 0, 0); }
-    y += 92.0f;
-    // Grade 2 colunas
-    float gap = 16.0f, cw = (W - gap) * 0.5f;
-    for (int i = 0; i < nf && i < 12; i++) {
-      int col = i % 2, lin = i / 2;
-      float cy = y + lin * (cw + 74.0f);
-      if (cy > NV_TELA_H - 110.0f) break;
-      GfxRect cr = { lx + col * (cw + gap), cy, cw, cw };
-      LtItem it; lmstudio_lib_para_ltitem(&fx[i], &it);
-      char bdg[32]; lms_badge_qualidade(fx[i].codec, fx[i].bits, fx[i].hz, fx[i].kbps, fx[i].canais, 0, bdg, sizeof bdg);
-      desenharCapa(cr, &it, 18.0f);
-      { TxtLinha bl = txt_linha(TXT_G16B, bdg, 10, 24, 20, 255);
-        GfxRect br = { cr.x + 10.0f, cr.y + cr.h - 34.0f, (float)bl.w + 18.0f, 24.0f };
-        gfx_cor(br, 8.0f / br.h, ar, ag, ab, 0.95f);
-        txt_desenhar(bl, br.x + 9.0f, br.y + (br.h - bl.h) * 0.5f); }
-      txt_desenhar(txt_linha_corta(TXT_BODY, fx[i].titulo, 245, 248, 250, 255, cw), cr.x, cr.y + cw + 8.0f);
-      txt_desenhar(txt_linha_corta(TXT_CAPTION2, fx[i].artista, 175, 190, 190, 255, cw), cr.x, cr.y + cw + 36.0f);
-      alvoToque((GfxRect){ cr.x, cr.y, cw, cw + 60.0f }, NULL, ptFaixaLib, i, 0);
-    }
-    if (nf == 0)
-      txt_desenhar(txt_linha_corta(TXT_BODY, i18n("Nenhuma faixa encontrada nesta fonte ainda."), 175, 192, 190, 255, W), lx, y + 20.0f);
-    return;
-  }
-
-  // TV Library & My Server (TV-Hi-Res-Library-My-server.png)
-  float y0 = 128.0f, sideW = 360.0f;
-  // Esquerda: SOURCES sidebar
-  txt_desenhar(txt_linha(TXT_G16B, i18n("FONTES"), 155, 172, 170, 255), lx, y0);
-  { const char *sn[4] = { i18n("Todas as músicas"), i18n("Pendrive USB"), i18n("Este aparelho"), srv.nome[0] ? srv.nome : i18n("Meu servidor") };
-    const char *ic[4] = { "aj_music", "aj_hard-drive", "aj_smartphone", "aj_server" };
-    int cnt[4] = { nTot, nUsb, nDisp, nServ };
-    for (int i = 0; i < 4; i++) {
-      GfxRect r = { lx, y0 + 34.0f + i * 64.0f, sideW, 56.0f };
-      int sel = fonte == i, foc = zona == ST_Z_FONTES && focoIdx == i;
-      gfx_cor(r, 14.0f / r.h, 1, 1, 1, sel ? 0.12f : 0.02f);
-      if (foc) gfx_anel_fora(r, 14.0f / r.h, 2.0f, 3.0f, 1, 1, 1, 0.95f);
-      gfx_icone((GfxRect){ r.x + 16.0f, r.y + 16.0f, 24.0f, 24.0f }, ic[i], 1, 1, 1, sel ? 1.0f : 0.72f);
-      txt_desenhar(txt_linha_corta(TXT_G21B, sn[i], 245, 248, 250, 255, sideW - 110.0f), r.x + 54.0f, r.y + 14.0f);
-      if (i == 3 && srv.conectado) {
-        gfx_cor((GfxRect){ r.x + sideW - 26.0f, r.y + 22.0f, 12.0f, 12.0f }, 0.5f, ar, ag, ab, 0.95f);
-      } else {
-        char nb[16]; snprintf(nb, sizeof nb, "%d", cnt[i]);
-        TxtLinha nl = txt_linha(TXT_CAPTION2, nb, 175, 190, 188, 255);
-        txt_desenhar(nl, r.x + sideW - nl.w - 18.0f, r.y + (r.h - nl.h) * 0.5f);
-      }
-      alvoToque(r, NULL, ptFonte, i, 0);
-    }
-    // Cartao "Conectar ao meu servidor"
-    GfxRect sc = { lx, y0 + 318.0f, sideW, 190.0f };
-    int focS = zona == ST_Z_FONTES && focoIdx == 4;
-    gfx_cor(sc, 20.0f / sc.h, 1, 1, 1, 0.06f);
-    if (focS) gfx_anel_fora(sc, 20.0f / sc.h, 2.0f, 3.0f, 1, 1, 1, 0.95f);
-    txt_desenhar(txt_linha(TXT_G21B, i18n("Conectar ao meu servidor"), 245, 248, 250, 255), sc.x + 22.0f, sc.y + 22.0f);
-    txt_desenhar(txt_linha_corta(TXT_CAPTION2, i18n("Navidrome, Jellyfin ou Subsonic na sua rede."), 175, 192, 190, 255, sideW - 44.0f), sc.x + 22.0f, sc.y + 62.0f);
-    txt_desenhar(txt_linha_corta(TXT_CAPTION2, srv.url[0] ? srv.url : i18n("OK para configurar"), (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, sideW - 44.0f), sc.x + 22.0f, sc.y + 136.0f);
-    alvoToque(sc, NULL, ptSrvAbrir, 0, 0); }
-
-  // Direita: Filtros + Grade 5 colunas com selos Hi-Res
-  float gx = lx + sideW + 38.0f, gw = W - sideW - 38.0f;
-  { float px = gx;
-    for (int i = 0; i < ST_FILT_N; i++) {
-      int sel = filtSel == i;
-      TxtLinha l = txt_linha(TXT_G21B, filtRot[i], sel ? 12 : 225, sel ? 22 : 230, sel ? 20 : 235, 255);
-      GfxRect r = { px, y0, (float)l.w + 34.0f, 44.0f };
-      gfx_cor(r, 0.5f, sel ? ar : 1.0f, sel ? ag : 1.0f, sel ? ab : 1.0f, sel ? 0.96f : 0.08f);
-      txt_desenhar(l, r.x + 17.0f, r.y + (r.h - l.h) * 0.5f);
-      alvoToque(r, NULL, ptFiltro, i, 0);
-      px = r.x + r.w + 12.0f;
-    } }
-  if (nf == 0) {
-    const char *msg = (fonte == LMS_FONT_SERV && !srv.url[0])
-      ? i18n("Configure seu servidor Navidrome, Jellyfin ou Subsonic à esquerda.")
-      : i18n("Nenhuma faixa encontrada nesta fonte ainda.");
-    txt_desenhar(txt_linha_corta(TXT_BODY, msg, 180, 195, 195, 255, gw), gx, y0 + 96.0f);
-    return;
-  }
-  float gap = 22.0f, cw = (gw - gap * 4.0f) / 5.0f;
-  for (int i = 0; i < nf && i < 15; i++) {
-    int col = i % 5, lin = i / 5;
-    float cy = y0 + 70.0f + lin * (cw + 84.0f) - rolY;
-    if (cy + cw < y0 + 60.0f || cy > NV_TELA_H) continue;
-    GfxRect cr = { gx + col * (cw + gap), cy, cw, cw };
-    int foc = zona == ST_Z_CONTEUDO && focoIdx == i;
-    LtItem it; lmstudio_lib_para_ltitem(&fx[i], &it);
-    char bdg[32]; lms_badge_qualidade(fx[i].codec, fx[i].bits, fx[i].hz, fx[i].kbps, fx[i].canais, 0, bdg, sizeof bdg);
-    desenharCapa(cr, &it, 18.0f);
-    if (foc) gfx_anel_fora(cr, 18.0f / cr.h, 3.0f, 4.0f, 1, 1, 1, 0.96f);
-    { TxtLinha bl = txt_linha(TXT_G16B, bdg, 10, 24, 20, 255);
-      GfxRect br = { cr.x + 12.0f, cr.y + cr.h - 36.0f, (float)bl.w + 20.0f, 26.0f };
-      gfx_cor(br, 8.0f / br.h, ar, ag, ab, 0.95f);
-      txt_desenhar(bl, br.x + 10.0f, br.y + (br.h - bl.h) * 0.5f); }
-    txt_desenhar(txt_linha_corta(TXT_G21B, fx[i].titulo, 245, 248, 250, 255, cw), cr.x, cr.y + cw + 10.0f);
-    txt_desenhar(txt_linha_corta(TXT_CAPTION2, fx[i].artista, 175, 190, 190, 255, cw), cr.x, cr.y + cw + 40.0f);
-    alvoToque((GfxRect){ cr.x, cr.y, cw, cw + 68.0f }, NULL, ptFaixaLib, i, 0);
-  }
-}
-
-// --- Tela TOCANDO AGORA: 3 Visuais (Padrao, Vinil, Poster) -------------------------
-static void desenharSeletorPele(float rx, float y) {
-  const char *ns[3] = { i18n("Padrão"), i18n("Vinil"), i18n("Pôster") };
-  int skin = ajustes_lm_skin();
-  float ar = palAtual.acento[0], ag = palAtual.acento[1], ab = palAtual.acento[2];
-  float tw = 306.0f, h = 48.0f;
-  GfxRect tr = { rx - tw, y, tw, h };
-  gfx_cor(tr, 0.5f, 0.06f, 0.10f, 0.11f, 0.82f);
-  gfx_anel(tr, 0.5f, 1.0f, 1, 1, 1, 0.18f);
-  for (int i = 0; i < 3; i++) {
-    GfxRect pr = { tr.x + 5.0f + i * 99.0f, tr.y + 5.0f, 97.0f, h - 10.0f };
-    int sel = skin == i, foc = npLinha == 0 && npCol == i;
-    if (sel) gfx_cor(pr, 0.5f, ar, ag, ab, 0.96f);
-    else if (foc) gfx_cor(pr, 0.5f, 1, 1, 1, 0.18f);
-    if (foc) gfx_anel_fora(pr, 0.5f, 2.0f, 2.5f, 1, 1, 1, 0.95f);
-    { TxtLinha l = txt_linha(TXT_G16B, ns[i], sel ? 10 : 230, sel ? 24 : 235, sel ? 20 : 238, 255);
-      txt_desenhar(l, pr.x + (pr.w - l.w) * 0.5f, pr.y + (pr.h - l.h) * 0.5f); }
-    alvoToque(pr, NULL, ptSkin, i, 0);
-  }
-}
-
-static void desenharDiscoVinil(float cx, float cy, float R, const LtItem *cur) {
-  int vi = ajustes_lm_vinil();
-  const LmsVinil *v = &LMS_VINIL[vi];
-  // Sombra
-  gfx_cor((GfxRect){ cx - R - 10.0f, cy - R + 12.0f, (R + 10.0f) * 2.0f, (R + 10.0f) * 2.0f }, 0.5f, 0, 0, 0, 0.45f);
-  // Corpo do vinil translucido com cor do acabamento
-  gfx_cor((GfxRect){ cx - R, cy - R, R * 2.0f, R * 2.0f }, 0.5f, v->r, v->g, v->b, 0.96f);
-  // Sulcos concentricos
-  for (int g = 1; g <= 10; g++) {
-    float rg = R * (0.42f + 0.054f * g);
-    gfx_anel((GfxRect){ cx - rg, cy - rg, rg * 2.0f, rg * 2.0f }, 0.5f, 1.2f, v->gr, v->gg, v->gb, g % 2 ? 0.24f : 0.12f);
-  }
-  // Reflexo estatico diagonal sobre a camada giratoria
-  gfx_luz_canto((GfxRect){ cx - R, cy - R, R * 2.0f, R * 2.0f }, 0.5f, R * 0.55f, R * 0.45f, R * 1.1f, 1, 1, 1, 0.18f);
-  // Marcador giratorio discreto no disco (mostra a rotacao sem shader pesado)
-  { float mr = R * 0.72f;
-    float mx = cx + cosf(vinilAng) * mr, my = cy + sinf(vinilAng) * mr;
-    gfx_cor((GfxRect){ mx - 4.0f, my - 4.0f, 8.0f, 8.0f }, 0.5f, 1, 1, 1, 0.22f); }
-  // Rotulo central com a capa do album + furo
-  float lr = R * 0.36f;
-  desenharCapa((GfxRect){ cx - lr, cy - lr, lr * 2.0f, lr * 2.0f }, cur, lr);
-  gfx_anel((GfxRect){ cx - lr, cy - lr, lr * 2.0f, lr * 2.0f }, 0.5f, 2.0f, 0, 0, 0, 0.55f);
-  gfx_cor((GfxRect){ cx - 9.0f, cy - 9.0f, 18.0f, 18.0f }, 0.5f, 0.78f, 0.82f, 0.84f, 0.95f);
-  // Braco cromado (base + haste segmentada + capsula)
-  float px = cx + R * 0.82f, py = cy - R * 0.82f;
-  gfx_cor((GfxRect){ px - 38.0f, py - 38.0f, 76.0f, 76.0f }, 0.5f, 0.08f, 0.10f, 0.11f, 0.90f);
-  gfx_cor((GfxRect){ px - 20.0f, py - 20.0f, 40.0f, 40.0f }, 0.5f, 0.78f, 0.82f, 0.85f, 0.95f);
-  float ang = 1.72f + bracoAng * 0.26f;
-  float len = R * 1.32f;
-  for (int s = 0; s < 18; s++) {
-    float f = (float)s / 17.0f;
-    float sx = px + cosf(ang) * len * f;
-    float sy = py + sinf(ang) * len * f;
-    gfx_cor((GfxRect){ sx - 5.0f, sy - 5.0f, 10.0f, 10.0f }, 0.5f, 0.84f, 0.87f, 0.90f, 0.95f);
-  }
-  { float hx = px + cosf(ang) * len, hy = py + sinf(ang) * len;
-    gfx_cor((GfxRect){ hx - 12.0f, hy - 22.0f, 24.0f, 44.0f }, 0.25f, 0.14f, 0.16f, 0.18f, 0.98f); }
-}
-
-static void letraAtualTextos(const LtItem *cur, char *ant, size_t na, char *atual, size_t nc, char *prox, size_t np, float *progLinha) {
-  const LmLetra *l = lmletra_de(cur->id);
-  int offMs = lmstudio_lib_offset_obter(cur->id);
-  int posMs = (int)(lmus_pos() * 1000.0) + offMs;
-  ant[0] = atual[0] = prox[0] = 0;
-  *progLinha = 0.0f;
-  if (!l || l->n < 1 || !l->linhas || !l->texto) {
-    snprintf(atual, nc, "%s", cur->titulo);
-    return;
-  }
-  int k = 0;
-  for (int i = 0; i < l->n; i++) {
-    if (l->linhas[i].ms >= 0 && l->linhas[i].ms <= posMs) k = i;
-    else if (l->linhas[i].ms > posMs) break;
-  }
-  if (k > 0) snprintf(ant, na, "%s", l->texto + l->linhas[k - 1].off);
-  snprintf(atual, nc, "%s", l->texto + l->linhas[k].off);
-  if (k + 1 < l->n && l->linhas[k].ms >= 0 && l->linhas[k + 1].ms > l->linhas[k].ms) {
-    snprintf(prox, np, "%s", l->texto + l->linhas[k + 1].off);
-    int span = l->linhas[k + 1].ms - l->linhas[k].ms;
-    if (span > 200) *progLinha = animReduzida() ? 1.0f : fminf(1.0f, fmaxf(0.0f, (float)(posMs - l->linhas[k].ms) / (float)span));
-  } else {
-    if (k + 1 < l->n) snprintf(prox, np, "%s", l->texto + l->linhas[k + 1].off);
-    *progLinha = 1.0f;
-  }
-  if (ajustes_lm_romanizar()) {
-    char tmp[256];
-    if (ant[0]) { lms_romanizar(ant, tmp, sizeof tmp); snprintf(ant, na, "%s", tmp); }
-    if (atual[0]) { lms_romanizar(atual, tmp, sizeof tmp); snprintf(atual, nc, "%s", tmp); }
-    if (prox[0]) { lms_romanizar(prox, tmp, sizeof tmp); snprintf(prox, np, "%s", tmp); }
-  }
-}
-
-static void desenharTocando(void) {
-  LtItem cur;
-  if (!lmus_atual(&cur)) { vista = ST_V_NAVEGAR; return; }
-  int skin = ajustes_lm_skin();
-  float ar = palAtual.acento[0], ag = palAtual.acento[1], ab = palAtual.acento[2];
-  char codec[16] = "", orig[96] = "", qualLong[96] = "", qualShort[32] = "";
-  char tPos[16], tDur[16], lAnt[200], lAtu[200], lPrx[200];
-  int bits = 0, hz = 0, kbps = 0;
-  float progL = 0.0f;
-  double pos = lmus_pos(), dur = lmus_dur();
-  float prog = dur > 0 ? fminf(1.0f, fmaxf(0.0f, (float)(pos / dur))) : 0.0f;
-  fmtTempo(pos, tPos, sizeof tPos);
-  fmtTempo(dur > 0 ? dur : (double)cur.duracao, tDur, sizeof tDur);
-  if (lmus_audio_detalhe(codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig)) {
-    lms_badge_qualidade(codec, bits, hz, kbps, 2, 1, qualLong, sizeof qualLong);
-    lms_badge_qualidade(codec, bits, hz, kbps, 2, 0, qualShort, sizeof qualShort);
-  } else {
-    snprintf(qualLong, sizeof qualLong, "Studio Audio · Stereo");
-    snprintf(qualShort, sizeof qualShort, "AUDIO");
-  }
-  letraAtualTextos(&cur, lAnt, sizeof lAnt, lAtu, sizeof lAtu, lPrx, sizeof lPrx, &progL);
-  int salva = ltbib_depois_tem(legacytube_bib(), cur.id);
-
-  // --- POSTER SKIN (TV-Now-Playing-Poster.png + Phone-Now-Playing-Poster.png) ---
-  if (skin == 2) {
-    if (retrato()) {
-      // Phone Poster: arte no topo com fade suave inferior + arco + barras + karaoke
-      float ah = NV_TELA_H * 0.44f;
-      desenharCapa((GfxRect){ 0, 0, NV_TELA_W, ah }, &cur, 0.0f);
-      gfx_veu_css((GfxRect){ 0, ah * 0.48f, NV_TELA_W, ah * 0.54f }, 0, 1.0f, 1.0f, 0.96f);
-      desenharSeletorPele((NV_TELA_W + 306.0f) * 0.5f, 30.0f);
-      // Arco curvo de progresso
-      for (int s = 0; s < 36; s++) {
-        float f = (float)s / 35.0f;
-        float px = 20.0f + f * (NV_TELA_W - 40.0f);
-        float py = ah - 18.0f - sinf(f * 3.14159f) * 46.0f;
-        int ativo = f <= prog;
-        gfx_cor((GfxRect){ px - 4.0f, py - 3.0f, 10.0f, 6.0f }, 0.5f, ativo ? ar : 1.0f, ativo ? ag : 1.0f, ativo ? ab : 1.0f, ativo ? 0.96f : 0.22f);
-      }
-      { float hx = 20.0f + prog * (NV_TELA_W - 40.0f), hy = ah - 18.0f - sinf(prog * 3.14159f) * 46.0f;
-        gfx_cor((GfxRect){ hx - 10.0f, hy - 10.0f, 20.0f, 20.0f }, 0.5f, 1, 1, 1, 1.0f); }
-      // Visualizer rim bars
-      for (int b = 0; b < 12; b++) {
-        float bh = 8.0f + 26.0f * lmanim_eq(agoraDes * 0.001, b, lmus_estado() == LM_TOCANDO && !animReduzida() ? 1.0f : 0.15f);
-        gfx_cor((GfxRect){ 72.0f + b * 22.0f, ah + 42.0f - bh, 5.0f, bh }, 0.5f, ar, ag, ab, 0.90f);
-      }
-      // Letra grande + botoes verticais a direita
-      txt_desenhar(txt_linha_corta(TXT_TITULO1, lAtu, 250, 252, 255, 255, NV_TELA_W - 140.0f), 28.0f, ah + 84.0f);
-      if (lPrx[0]) txt_desenhar(txt_linha_corta(TXT_HEADLINE, lPrx, 150, 170, 168, 255, NV_TELA_W - 140.0f), 28.0f, ah + 144.0f);
-      // Subtitulo de UMA linha (corrigindo o wrap do mockup!)
-      txt_desenhar(txt_linha_corta(TXT_AJ_TIT28, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, NV_TELA_W - 140.0f), 28.0f, NV_TELA_H - 224.0f);
-      { char sub1[180]; snprintf(sub1, sizeof sub1, "%s \xc2\xb7 %s", cur.canal, qualShort);
-        txt_desenhar(txt_linha_corta(TXT_BODY, sub1, 195, 210, 208, 255, NV_TELA_W - 140.0f), 28.0f, NV_TELA_H - 180.0f); }
-      // Coluna direita de botoes
-      { const char *ics[4] = { "aj_heart", "aj_skip-back", lmus_estado() == LM_TOCANDO ? "aj_pause" : "aj_play", "aj_skip-forward" };
-        int acs[4] = { 3, 0, 1, 2 };
-        for (int i = 0; i < 4; i++) {
-          GfxRect br = { NV_TELA_W - 92.0f, ah + 76.0f + i * 74.0f, 64.0f, 64.0f };
-          int pri = i == 2;
-          gfx_cor(br, 0.5f, pri ? ar : 1.0f, pri ? ag : 1.0f, pri ? ab : 1.0f, pri ? 0.96f : 0.14f);
-          gfx_icone((GfxRect){ br.x + 18.0f, br.y + 18.0f, 28.0f, 28.0f }, ics[i], pri ? 0.04f : 1.0f, pri ? 0.08f : 1.0f, pri ? 0.07f : 1.0f, 1.0f);
-          alvoToque(br, NULL, ptNpAcao, acs[i], 0);
-        } }
-      // Barra inferior: Lyrics, Share, Queue
-      { const char *bi[3] = { "aj_quote", "aj_share", "aj_list-music" };
-        int ba[3] = { 10, 15, 12 };
-        for (int i = 0; i < 3; i++) {
-          GfxRect br = { NV_TELA_W * (0.18f + i * 0.32f) - 28.0f, NV_TELA_H - 86.0f, 56.0f, 56.0f };
-          gfx_icone((GfxRect){ br.x + 14.0f, br.y + 14.0f, 28.0f, 28.0f }, bi[i], 0.85f, 0.92f, 0.90f, 0.90f);
-          alvoToque(br, NULL, ptNpAcao, ba[i], 0);
-        } }
-      return;
-    }
-
-    // TV Poster (TV-Now-Playing-Poster.png): arte esquerda 54% com fade suave nas bordas direita E inferior!
-    float aw = NV_TELA_W * 0.54f;
-    desenharCapa((GfxRect){ 0, 0, aw, NV_TELA_H }, &cur, 0.0f);
-    // Fade suave nas duas bordas (corrige o defeito do canto no mockup!)
-    gfx_veu_css((GfxRect){ aw * 0.55f, 0, aw * 0.47f, NV_TELA_H }, 0, 1.0f, 1.0f, 0.96f);
-    gfx_veu_css((GfxRect){ 0, NV_TELA_H * 0.58f, aw + 40.0f, NV_TELA_H * 0.42f }, 0, 1.0f, 1.0f, 0.94f);
-    // Arco curvo + visualizador na base da arte
-    for (int s = 0; s < 48; s++) {
-      float f = (float)s / 47.0f;
-      float px = 42.0f + f * (aw - 84.0f);
-      float py = NV_TELA_H - 134.0f - sinf(f * 3.14159f) * 96.0f;
-      int ativo = f <= prog;
-      gfx_cor((GfxRect){ px - 4.0f, py - 3.5f, 10.0f, 7.0f }, 0.5f, ativo ? ar : 1.0f, ativo ? ag : 1.0f, ativo ? ab : 1.0f, ativo ? 0.98f : 0.24f);
-    }
-    { float hx = 42.0f + prog * (aw - 84.0f), hy = NV_TELA_H - 134.0f - sinf(prog * 3.14159f) * 96.0f;
-      gfx_cor((GfxRect){ hx - 12.0f, hy - 12.0f, 24.0f, 24.0f }, 0.5f, 1, 1, 1, 1.0f); }
-    for (int b = 0; b < 14; b++) {
-      float f = (float)(b + 1) / 15.0f;
-      float px = 42.0f + f * (aw - 84.0f);
-      float py = NV_TELA_H - 104.0f - sinf(f * 3.14159f) * 62.0f;
-      float bh = 10.0f + 40.0f * lmanim_eq(agoraDes * 0.001, b, lmus_estado() == LM_TOCANDO && !animReduzida() ? 1.0f : 0.15f);
-      int ativo = f <= prog;
-      gfx_cor((GfxRect){ px - 3.0f, py, 6.0f, bh }, 0.5f, ativo ? ar : 1.0f, ativo ? ag : 1.0f, ativo ? ab : 1.0f, ativo ? 0.92f : 0.30f);
-    }
-    txt_desenhar(txt_linha(TXT_BODY, tPos, 220, 232, 230, 255), 42.0f, NV_TELA_H - 84.0f);
-    { TxtLinha td = txt_linha(TXT_BODY, tDur, 200, 212, 210, 255);
-      txt_desenhar(td, aw - 42.0f - td.w, NV_TELA_H - 84.0f); }
-
-    // Direita: seletor de pele + Karaoke palavra por palavra + Romanized + Offset + controles
-    float rx = aw + 46.0f, rw = xDir() - rx;
-    desenharSeletorPele(xDir(), 48.0f);
-    if (lAnt[0]) txt_desenhar(txt_linha_corta(TXT_HEADLINE, lAnt, 130, 152, 150, 255, rw), rx, 194.0f);
-    // Karaoke palavra por palavra (destaca palavras ate progL)
-    { char copia[200];
-      snprintf(copia, sizeof copia, "%s", lAtu);
-      int totalW = 0;
-      for (char *p = copia; *p; p++) if (*p == ' ') totalW++;
-      totalW++;
-      int ativoW = (int)(progL * (float)totalW);
-      float wx = rx, wy = 266.0f;
-      char *tok = copia;
-      int wi = 0;
-      while (tok && *tok && wy < 460.0f) {
-        char *sp = strchr(tok, ' ');
-        if (sp) *sp = 0;
-        int destaque = wi <= ativoW;
-        TxtLinha wl = txt_linha(TXT_TITULO1, tok, destaque ? 255 : 165, destaque ? 255 : 182, destaque ? 255 : 180, 255);
-        if (wx + wl.w > rx + rw && wx > rx) { wx = rx; wy += 64.0f; }
-        txt_desenhar(wl, wx, wy);
-        wx += wl.w + 14.0f;
-        wi++;
-        tok = sp ? sp + 1 : NULL;
-      } }
-    if (lPrx[0]) txt_desenhar(txt_linha_corta(TXT_HEADLINE, lPrx, 130, 152, 150, 255, rw), rx, 488.0f);
-    // Pilulas Romanizar + Offset
-    { int rom = ajustes_lm_romanizar();
-      int offMs = lmstudio_lib_offset_obter(cur.id);
-      char offTxt[48]; snprintf(offTxt, sizeof offTxt, "%s %+.1fs", i18n("Ajuste"), offMs / 1000.0);
-      TxtLinha lr = txt_linha(TXT_G16B, rom ? i18n("Romanizado") : i18n("Romanizar"), rom ? 10 : 210, rom ? 24 : 225, rom ? 20 : 222, 255);
-      GfxRect rr = { rx, 562.0f, (float)lr.w + 28.0f, 38.0f };
-      gfx_cor(rr, 0.5f, rom ? ar : 1.0f, rom ? ag : 1.0f, rom ? ab : 1.0f, rom ? 0.94f : 0.10f);
-      if (npLinha == 2 && npCol == 0) gfx_anel_fora(rr, 0.5f, 2.0f, 2.5f, 1, 1, 1, 0.95f);
-      txt_desenhar(lr, rr.x + 14.0f, rr.y + (rr.h - lr.h) * 0.5f);
-      alvoToque(rr, NULL, ptNpAcao, 13, 0);
-
-      TxtLinha lo = txt_linha(TXT_G16B, offTxt, 215, 228, 225, 255);
-      GfxRect orr = { rr.x + rr.w + 14.0f, 562.0f, (float)lo.w + 28.0f, 38.0f };
-      gfx_cor(orr, 0.5f, 1, 1, 1, 0.10f);
-      if (npLinha == 2 && npCol == 1) gfx_anel_fora(orr, 0.5f, 2.0f, 2.5f, 1, 1, 1, 0.95f);
-      txt_desenhar(lo, orr.x + 14.0f, orr.y + (orr.h - lo.h) * 0.5f);
-      alvoToque(orr, NULL, ptNpAcao, 14, 0); }
-
-    // Rodape direito: Titulo + Subtitulo em UMA linha (corrigindo wrap!) + Controles + Compartilhar
-    float by = NV_TELA_H - 134.0f;
-    txt_desenhar(txt_linha_corta(TXT_AJ_TIT28, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, rw - 360.0f), rx, by);
-    { char sub1[180]; snprintf(sub1, sizeof sub1, "%s \xc2\xb7 %s", cur.canal, qualShort);
-      txt_desenhar(txt_linha_corta(TXT_BODY, sub1, 195, 212, 208, 255, rw - 360.0f), rx, by + 44.0f); }
-    { const char *ics[4] = { "aj_skip-back", lmus_estado() == LM_TOCANDO ? "aj_pause" : "aj_play", "aj_skip-forward", "aj_share" };
-      int acs[4] = { 0, 1, 2, 15 };
-      float bx = xDir() - 4 * 82.0f + 12.0f;
-      for (int i = 0; i < 4; i++) {
-        float d = i == 1 ? 74.0f : 64.0f;
-        GfxRect br = { bx + i * 82.0f, by + (74.0f - d) * 0.5f, d, d };
-        int foc = npLinha == 1 && npCol == i;
-        gfx_cor(br, 0.5f, i == 1 ? ar : 1.0f, i == 1 ? ag : 1.0f, i == 1 ? ab : 1.0f, i == 1 ? 0.96f : 0.12f);
-        if (foc) gfx_anel_fora(br, 0.5f, 3.0f, 3.5f, 1, 1, 1, 0.96f);
-        gfx_icone((GfxRect){ br.x + (d - 28.0f) * 0.5f, br.y + (d - 28.0f) * 0.5f, 28.0f, 28.0f },
-                  ics[i], i == 1 ? 0.04f : 1.0f, i == 1 ? 0.08f : 1.0f, i == 1 ? 0.07f : 1.0f, 1.0f);
-        alvoToque(br, NULL, ptNpAcao, acs[i], 0);
-      } }
-    return;
-  }
-
-  // --- DEFAULT & VINYL SKINS (TV-Now-Playing-Vinyl.png + Phone-Now-Playing-Default.png) ---
-  if (retrato()) {
-    float ah = NV_TELA_H * 0.48f;
-    if (skin == 1) desenharDiscoVinil(NV_TELA_W * 0.5f, ah * 0.54f, fminf(NV_TELA_W * 0.36f, ah * 0.38f), &cur);
-    else {
-      desenharCapa((GfxRect){ 0, 0, NV_TELA_W, ah }, &cur, 0.0f);
-      gfx_veu_css((GfxRect){ 0, ah * 0.55f, NV_TELA_W, ah * 0.45f }, 0, 1.0f, 1.0f, 0.94f);
-    }
-    desenharSeletorPele((NV_TELA_W + 306.0f) * 0.5f, 26.0f);
-    float y = ah + 12.0f;
-    { TxtLinha ql = txt_linha_corta(TXT_CAPTION2, qualLong, 200, 215, 212, 255, NV_TELA_W - 48.0f);
-      txt_desenhar(ql, (NV_TELA_W - ql.w) * 0.5f, y); }
-    y += 38.0f;
-    txt_desenhar(txt_linha_corta(TXT_TITULO1, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, NV_TELA_W - 180.0f), 28.0f, y);
-    txt_desenhar(txt_linha_corta(TXT_HEADLINE, cur.canal, 195, 212, 208, 255, NV_TELA_W - 180.0f), 28.0f, y + 50.0f);
-    { GfxRect hb = { NV_TELA_W - 154.0f, y + 8.0f, 56.0f, 56.0f };
-      gfx_cor(hb, 0.5f, ar, ag, ab, salva ? 0.96f : 0.20f);
-      gfx_icone((GfxRect){ hb.x + 15.0f, hb.y + 15.0f, 26.0f, 26.0f }, "aj_heart", salva ? 0.05f : 1.0f, salva ? 0.10f : 1.0f, salva ? 0.08f : 1.0f, 1.0f);
-      alvoToque(hb, NULL, ptNpAcao, 3, 0);
-      GfxRect mb = { NV_TELA_W - 86.0f, y + 8.0f, 56.0f, 56.0f };
-      gfx_cor(mb, 0.5f, 1, 1, 1, 0.12f);
-      gfx_icone((GfxRect){ mb.x + 15.0f, mb.y + 15.0f, 26.0f, 26.0f }, "aj_audio-lines", 1, 1, 1, 0.92f);
-      alvoToque(mb, NULL, ptNpAcao, 4, 0); }
-    y += 108.0f;
-    txt_desenhar(txt_linha_corta(TXT_G21B, lAtu, 240, 246, 244, 255, NV_TELA_W - 56.0f), 28.0f, y);
-    y += 46.0f;
-    // Barra de progresso brilhante
-    { GfxRect pb = { 28.0f, y, NV_TELA_W - 56.0f, 8.0f };
-      gfx_cor(pb, 0.5f, 1, 1, 1, 0.18f);
-      if (prog > 0.01f) gfx_cor((GfxRect){ pb.x, pb.y, pb.w * prog, pb.h }, 0.5f, ar, ag, ab, 0.98f);
-      txt_desenhar(txt_linha(TXT_CAPTION2, tPos, 185, 200, 198, 255), pb.x, y + 18.0f);
-      TxtLinha td = txt_linha(TXT_CAPTION2, tDur, 185, 200, 198, 255);
-      txt_desenhar(td, pb.x + pb.w - td.w, y + 18.0f); }
-    y += 72.0f;
-    // Transporte
-    { const char *ics[3] = { "aj_skip-back", lmus_estado() == LM_TOCANDO ? "aj_pause" : "aj_play", "aj_skip-forward" };
-      for (int i = 0; i < 3; i++) {
-        GfxRect br = { NV_TELA_W * (0.22f + i * 0.28f) - 34.0f, y, 68.0f, 68.0f };
-        gfx_icone((GfxRect){ br.x + 16.0f, br.y + 16.0f, 36.0f, 36.0f }, ics[i], ar, ag, ab, 0.98f);
-        alvoToque(br, NULL, ptNpAcao, i, 0);
-      } }
-    // Rodape: Lyrics, Send to TV, Queue
-    { const char *bi[3] = { "aj_quote", "aj_cast", "aj_list-music" };
-      int ba[3] = { 10, 11, 12 };
-      for (int i = 0; i < 3; i++) {
-        GfxRect br = { NV_TELA_W * (0.18f + i * 0.32f) - 28.0f, NV_TELA_H - 84.0f, 56.0f, 56.0f };
-        gfx_icone((GfxRect){ br.x + 14.0f, br.y + 14.0f, 28.0f, 28.0f }, bi[i], 0.85f, 0.92f, 0.90f, 0.90f);
-        alvoToque(br, NULL, ptNpAcao, ba[i], 0);
-      } }
-    return;
-  }
-
-  // TV Default / Vinyl (TV-Now-Playing-Vinyl.png)
-  desenharSeletorPele(xDir(), 48.0f);
-  if (skin == 1) {
-    desenharDiscoVinil(520.0f, NV_TELA_H * 0.52f, 405.0f, &cur);
-  } else {
-    GfxRect cr = { 140.0f, (NV_TELA_H - 640.0f) * 0.5f, 640.0f, 640.0f };
-    gfx_cor((GfxRect){ cr.x - 16.0f, cr.y + 16.0f, cr.w + 32.0f, cr.h + 32.0f }, 32.0f / (cr.h + 32.0f), 0, 0, 0, 0.42f);
-    desenharCapa(cr, &cur, 28.0f);
-  }
-
-  float rx = 1040.0f, rw = xDir() - rx, y = 216.0f;
-  txt_desenhar(txt_linha_corta(TXT_BODY, orig[0] ? orig : i18n("Tocando agora"), (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, rw), rx, y);
-  txt_desenhar(txt_linha_corta(TXT_TITULO1, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, rw), rx, y + 34.0f);
-  txt_desenhar(txt_linha_corta(TXT_HEADLINE, cur.canal, 195, 212, 208, 255, rw), rx, y + 114.0f);
-  txt_desenhar(txt_linha_corta(TXT_AJ_TIT28, lAtu, 245, 248, 250, 255, rw), rx, y + 186.0f);
-
-  // 6 botoes de transporte (Prev, Play/Pause, Next, Heart, Equalizer, Acabamento do vinil)
-  { const char *ics[6] = { "aj_skip-back", lmus_estado() == LM_TOCANDO ? "aj_pause" : "aj_play", "aj_skip-forward", "aj_heart", "aj_audio-lines", "aj_disc" };
-    int acs[6] = { 0, 1, 2, 3, 4, 5 };
-    float bx = rx, by = y + 278.0f;
-    for (int i = 0; i < 6; i++) {
-      float d = i == 1 ? 94.0f : 76.0f;
-      GfxRect br = { bx, by + (94.0f - d) * 0.5f, d, d };
-      int foc = npLinha == 1 && npCol == i;
-      int pri = i == 1;
-      gfx_cor(br, 0.5f, pri ? ar : 1.0f, pri ? ag : 1.0f, pri ? ab : 1.0f, pri ? 0.96f : (i == 3 && salva ? 0.28f : 0.12f));
-      if (foc) gfx_anel_fora(br, 0.5f, 3.0f, 4.0f, 1, 1, 1, 0.96f);
-      gfx_icone((GfxRect){ br.x + (d - 30.0f) * 0.5f, br.y + (d - 30.0f) * 0.5f, 30.0f, 30.0f },
-                ics[i], pri ? 0.04f : 1.0f, pri ? 0.08f : 1.0f, pri ? 0.07f : 1.0f, 1.0f);
-      alvoToque(br, NULL, ptNpAcao, acs[i], 0);
-      bx += d + 18.0f;
-    } }
-
-  // Selo HI-RES + barra de progresso
-  float py = y + 414.0f;
-  { TxtLinha hr = txt_linha(TXT_G16B, "HI-RES", 10, 24, 20, 255);
-    GfxRect hrr = { rx, py, (float)hr.w + 20.0f, 28.0f };
-    gfx_cor(hrr, 8.0f / hrr.h, ar, ag, ab, 0.96f);
-    txt_desenhar(hr, hrr.x + 10.0f, hrr.y + (hrr.h - hr.h) * 0.5f);
-    txt_desenhar(txt_linha_corta(TXT_BODY, qualLong, 232, 240, 238, 255, rw - hrr.w - 18.0f), hrr.x + hrr.w + 14.0f, py + 2.0f); }
-  { float by = py + 48.0f;
-    TxtLinha tp = txt_linha(TXT_CAPTION2, tPos, 185, 200, 198, 255);
-    TxtLinha td = txt_linha(TXT_CAPTION2, tDur, 185, 200, 198, 255);
-    float bx = rx + tp.w + 16.0f, bw = rw - tp.w - td.w - 32.0f;
-    txt_desenhar(tp, rx, by - 8.0f);
-    txt_desenhar(td, rx + rw - td.w, by - 8.0f);
-    gfx_cor((GfxRect){ bx, by, bw, 8.0f }, 0.5f, 1, 1, 1, 0.16f);
-    if (prog > 0.01f) gfx_cor((GfxRect){ bx, by, bw * prog, 8.0f }, 0.5f, ar, ag, ab, 0.98f); }
-
-  // 3 Pilulas de rodape: Letras, Enviar para a TV, Fila
-  { const char *rn[3] = { i18n("Letras"), i18n("Enviar para a TV"), i18n("Fila") };
-    const char *ri[3] = { "aj_quote", "aj_cast", "aj_list-music" };
-    int ra[3] = { 10, 11, 12 };
-    float bx = rx, by = NV_TELA_H - 122.0f, gap = 22.0f, bw = (rw - gap * 2.0f) / 3.0f;
-    for (int i = 0; i < 3; i++) {
-      GfxRect br = { bx + i * (bw + gap), by, bw, 62.0f };
-      int foc = npLinha == 2 && npCol == i;
-      gfx_cor(br, 0.5f, 1, 1, 1, foc ? 0.20f : 0.09f);
-      gfx_anel(br, 0.5f, 1.5f, 1, 1, 1, foc ? 0.96f : 0.18f);
-      { TxtLinha l = txt_linha_corta(TXT_G21B, rn[i], 242, 246, 245, 255, bw - 68.0f);
-        float tot = 24.0f + 10.0f + l.w, sx = br.x + (br.w - tot) * 0.5f;
-        gfx_icone((GfxRect){ sx, br.y + 19.0f, 24.0f, 24.0f }, ri[i], 1, 1, 1, 0.92f);
-        txt_desenhar(l, sx + 34.0f, br.y + (br.h - l.h) * 0.5f); }
-      alvoToque(br, NULL, ptNpAcao, ra[i], 0);
-    } }
-}
-
-// --- Tela FILA (Familiar | Descoberta, TV-Queue-Familiar-Discovery.png) ------------
-static void desenharFila(void) {
-  LtItem cur, prox[20];
-  int temCur = lmus_atual(&cur);
-  int nProx = lmus_a_seguir(prox, 20);
-  int estilo = ajustes_lm_autoplay_estilo();
-  float ar = palAtual.acento[0], ag = palAtual.acento[1], ab = palAtual.acento[2];
-
-  float qx = retrato() ? 24.0f : NV_TELA_W * 0.44f;
-  float qw = retrato() ? NV_TELA_W - 48.0f : xDir() - qx;
-  float qy = retrato() ? 48.0f : 70.0f, qh = NV_TELA_H - qy - (retrato() ? 110.0f : 62.0f);
-
-  // TV esquerda: capa + faixa atual + progresso
-  if (!retrato() && temCur) {
-    float cx = 96.0f, cw = qx - 196.0f;
-    if (cw > 520.0f) cw = 520.0f;
-    desenharCapa((GfxRect){ cx, 120.0f, cw, cw }, &cur, 28.0f);
-    txt_desenhar(txt_linha_corta(TXT_TITULO1, cur.titulo, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, cw), cx, 120.0f + cw + 34.0f);
-    txt_desenhar(txt_linha_corta(TXT_HEADLINE, cur.canal, 200, 214, 212, 255, cw), cx, 120.0f + cw + 92.0f);
-    { double d = lmus_dur(), p = lmus_pos();
-      float f = d > 0 ? fminf(1.0f, fmaxf(0.0f, (float)(p / d))) : 0.0f;
-      gfx_cor((GfxRect){ cx, 120.0f + cw + 156.0f, cw, 8.0f }, 0.5f, 1, 1, 1, 0.16f);
-      if (f > 0.01f) gfx_cor((GfxRect){ cx, 120.0f + cw + 156.0f, cw * f, 8.0f }, 0.5f, ar, ag, ab, 0.96f); }
-  }
-
-  // Cartao de vidro da Fila
-  GfxRect card = { qx, qy, qw, qh };
-  gfx_cor(card, 28.0f / qh, 0.04f, 0.09f, 0.09f, 0.86f);
-  gfx_anel(card, 28.0f / qh, 1.5f, 1, 1, 1, 0.14f);
-
-  // Cabecalho: "Fila" + toggle Familiar | Descoberta
-  txt_desenhar(txt_linha(TXT_AJ_TIT28, i18n("Fila"), 248, 250, 252, 255), qx + 34.0f, qy + 30.0f);
-  { float tx = qx + 148.0f, ty = qy + 28.0f;
-    GfxRect tr = { tx, ty, 276.0f, 46.0f };
-    gfx_cor(tr, 0.5f, 1, 1, 1, 0.08f);
-    const char *en[2] = { i18n("Familiar"), i18n("Descoberta") };
-    for (int i = 0; i < 2; i++) {
-      GfxRect pr = { tx + 4.0f + i * 134.0f, ty + 4.0f, 134.0f, 38.0f };
-      int sel = estilo == i, foc = filaZona == 0 && filaAcao == i;
-      if (sel) gfx_cor(pr, 0.5f, ar, ag, ab, 0.96f);
-      if (foc) gfx_anel_fora(pr, 0.5f, 2.0f, 2.5f, 1, 1, 1, 0.95f);
-      TxtLinha l = txt_linha(TXT_G16B, en[i], sel ? 10 : 220, sel ? 24 : 230, sel ? 20 : 230, 255);
-      txt_desenhar(l, pr.x + (pr.w - l.w) * 0.5f, pr.y + (pr.h - l.h) * 0.5f);
-      alvoToque(pr, NULL, ptFilaEstilo, i, 0);
-    } }
-
-  // Subtitulo AutoPlay
-  txt_desenhar(txt_linha_corta(TXT_CAPTION2,
-               estilo ? i18n("Descoberta: músicas novas parecidas com o seu gosto")
-                      : i18n("Familiar: músicas que você já curte e sua biblioteca"),
-               175, 195, 192, 255, qw - 68.0f), qx + 34.0f, qy + 92.0f);
-
-  // Lista de proximas faixas
-  float ly = qy + 138.0f, maxY = qy + qh - 104.0f;
-  for (int i = 0; i < nProx && ly + 78.0f < maxY; i++) {
-    GfxRect rr = { qx + 26.0f, ly, qw - 52.0f, 74.0f };
-    int foc = filaZona == 1 && filaFoco == i;
-    gfx_cor(rr, 16.0f / rr.h, 1, 1, 1, foc ? 0.14f : 0.03f);
-    if (foc) gfx_anel_fora(rr, 16.0f / rr.h, 2.0f, 3.0f, 1, 1, 1, 0.96f);
-    desenharCapa((GfxRect){ rr.x + 12.0f, rr.y + 10.0f, 54.0f, 54.0f }, &prox[i], 10.0f);
-    txt_desenhar(txt_linha_corta(TXT_G21B, prox[i].titulo, 245, 248, 250, 255, rr.w - 150.0f), rr.x + 80.0f, rr.y + 12.0f);
-    txt_desenhar(txt_linha_corta(TXT_CAPTION2, prox[i].canal, 175, 192, 190, 255, rr.w - 150.0f), rr.x + 80.0f, rr.y + 42.0f);
-    alvoToque(rr, NULL, ptFilaItem, i, 0);
-    ly += 82.0f;
-  }
-  if (nProx == 0)
-    txt_desenhar(txt_linha(TXT_BODY, i18n("O AutoPlay continuará escolhendo ao final."), 175, 192, 190, 255), qx + 34.0f, ly + 20.0f);
-
-  // Rodape: Shuffle | Repeat | AutoPlay
-  { float by = qy + qh - 80.0f;
-    GfxRect grp = { qx + 34.0f, by, 252.0f, 56.0f };
-    gfx_cor(grp, 0.5f, 1, 1, 1, 0.08f);
-    const char *ic[3] = { "aj_shuffle", lmus_repeticao() == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", "aj_radio" };
-    int on[3] = { lmus_aleatorio(), lmus_repeticao() != LM_REP_NAO, 1 };
-    for (int i = 0; i < 3; i++) {
-      GfxRect br = { grp.x + i * 84.0f, by, 84.0f, 56.0f };
-      int foc = filaZona == 2 && filaAcao == i;
-      if (on[i]) gfx_cor(br, 0.5f, ar, ag, ab, 0.92f);
-      if (foc) gfx_anel_fora(br, 0.5f, 2.0f, 2.5f, 1, 1, 1, 0.96f);
-      gfx_icone((GfxRect){ br.x + 29.0f, br.y + 15.0f, 26.0f, 26.0f }, ic[i],
-                on[i] ? 0.04f : 0.90f, on[i] ? 0.08f : 0.94f, on[i] ? 0.07f : 0.94f, 1.0f);
-      alvoToque(br, NULL, ptFilaBottom, i, 0);
-    } }
-}
-
-// --- Modais (Conta YouTube, Conectar Servidor, Cartao de Compartilhar Letra) -------
-static void desenharModais(void) {
-  float ar = palAtual.acento[0], ag = palAtual.acento[1], ab = palAtual.acento[2];
-  if (contaModal) {
-    int lig = ytconta_ligada();
-    char ytNome[150] = "", sub[220];
-    const ContaPerfil *pf = perfis_item_ativo();
-    const char *pNome = (pf && pf->nome[0]) ? pf->nome : i18n("Perfil local");
-    const char *ops[3];
-    float mw = fminf(NV_TELA_W - 64.0f, 600.0f), mh = 360.0f;
-    float mx = (NV_TELA_W - mw) * 0.5f, my = (NV_TELA_H - mh) * 0.5f;
-    if (lig) {
-      ytconta_nome(ytNome, sizeof ytNome);
-      snprintf(sub, sizeof sub, i18n("Sincronizado: %s · playlists, curtidas e gostos do YouTube"), ytNome[0] ? ytNome : "YouTube");
-      ops[0] = i18n("Sincronizar agora"); ops[1] = i18n("Gerenciar conta do YouTube");
-    } else {
-      snprintf(sub, sizeof sub, i18n("Sem conta do YouTube · usando dados locais de %s"), pNome);
-      ops[0] = i18n("Conectar conta do YouTube"); ops[1] = i18n("Ajustes da LegacyMusic");
-    }
-    ops[2] = i18n("Fechar");
-    gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0, 0, 0, 0, 0.72f);
-    alvoToque((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, NULL, ptFecharModal, 0, 0);
-    gfx_vidro_ou_solido((GfxRect){ mx, my, mw, mh }, 26.0f / mh, GFX_VIDRO_DENS, 1.0f, 0.06f, 0.10f, 0.10f, 0.97f);
-    txt_desenhar(txt_linha(TXT_AJ_TIT28, i18n("Perfil e YouTube"), 248, 250, 252, 255), mx + 28.0f, my + 24.0f);
-    txt_desenhar(txt_linha_corta(TXT_CAPTION2, sub, 185, 200, 198, 255, mw - 56.0f), mx + 28.0f, my + 70.0f);
-    for (int i = 0; i < 3; i++) {
-      GfxRect r = { mx + 24.0f, my + 122.0f + i * 72.0f, mw - 48.0f, 60.0f };
-      int f = contaFoco == i;
-      gfx_cor(r, 14.0f / r.h, f ? ar : 1.0f, f ? ag : 1.0f, f ? ab : 1.0f, f ? 0.96f : 0.08f);
-      txt_desenhar(txt_linha_corta(TXT_G21B, ops[i], f ? 10 : 242, f ? 24 : 245, f ? 20 : 246, 255, r.w - 32.0f), r.x + 18.0f, r.y + 16.0f);
-      alvoToque(r, NULL, ptContaAcao, i, 0);
-    }
-  } else if (srvModal) {
-    float mw = fminf(NV_TELA_W - 64.0f, 640.0f), mh = 510.0f;
-    float mx = (NV_TELA_W - mw) * 0.5f, my = (NV_TELA_H - mh) * 0.5f;
-    char l0[300], l1[140], l2[140];
-    snprintf(l0, sizeof l0, "%s: %s", i18n("Servidor"), srvUrlBuf[0] ? srvUrlBuf : "http://192.168.1.20:4533");
-    snprintf(l1, sizeof l1, "%s: %s", i18n("Usuário"), srvUserBuf[0] ? srvUserBuf : "—");
-    snprintf(l2, sizeof l2, "%s: %s", i18n("Senha"), srvPassBuf[0] ? "••••••••" : "—");
-    const char *ops[6] = { l0, l1, l2, i18n("Salvar e conectar"), i18n("Desconectar"), i18n("Fechar") };
-    gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0, 0, 0, 0, 0.74f);
-    alvoToque((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, NULL, ptFecharModal, 0, 0);
-    gfx_vidro_ou_solido((GfxRect){ mx, my, mw, mh }, 26.0f / mh, GFX_VIDRO_DENS, 1.0f, 0.06f, 0.10f, 0.10f, 0.97f);
-    txt_desenhar(txt_linha(TXT_AJ_TIT28, i18n("Conectar ao meu servidor"), 248, 250, 252, 255), mx + 28.0f, my + 24.0f);
-    for (int i = 0; i < 6; i++) {
-      GfxRect r = { mx + 24.0f, my + 86.0f + i * 66.0f, mw - 48.0f, 56.0f };
-      int f = srvFoco == i;
-      gfx_cor(r, 14.0f / r.h, f ? ar : 1.0f, f ? ag : 1.0f, f ? ab : 1.0f, f ? 0.96f : 0.08f);
-      txt_desenhar(txt_linha_corta(TXT_BODY, ops[i], f ? 10 : 242, f ? 24 : 245, f ? 20 : 246, 255, r.w - 32.0f), r.x + 18.0f, r.y + 14.0f);
-      alvoToque(r, NULL, ptSrvItem, i, 0);
-    }
-  } else if (shareCardModal) {
-    LtItem cur;
-    char lAnt[128], lAtu[200], lPrx[128]; float pL = 0;
-    if (lmus_atual(&cur)) {
-      letraAtualTextos(&cur, lAnt, sizeof lAnt, lAtu, sizeof lAtu, lPrx, sizeof lPrx, &pL);
-      float mw = fminf(NV_TELA_W - 64.0f, 560.0f), mh = 420.0f;
-      float mx = (NV_TELA_W - mw) * 0.5f, my = (NV_TELA_H - mh) * 0.5f;
-      gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0, 0, 0, 0, 0.78f);
-      alvoToque((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, NULL, ptFecharModal, 0, 0);
-      gfx_cor((GfxRect){ mx, my, mw, mh }, 26.0f / mh, palAtual.fundo[0] + 0.05f, palAtual.fundo[1] + 0.08f, palAtual.fundo[2] + 0.08f, 0.98f);
-      gfx_anel((GfxRect){ mx, my, mw, mh }, 26.0f / mh, 2.0f, ar, ag, ab, 0.75f);
-      desenharCapa((GfxRect){ mx + 28.0f, my + 28.0f, 76.0f, 76.0f }, &cur, 14.0f);
-      txt_desenhar(txt_linha_corta(TXT_G21B, cur.titulo, 248, 250, 252, 255, mw - 144.0f), mx + 120.0f, my + 34.0f);
-      txt_desenhar(txt_linha_corta(TXT_CAPTION2, cur.canal, 185, 202, 200, 255, mw - 144.0f), mx + 120.0f, my + 66.0f);
-      txt_desenhar(txt_linha_corta(TXT_HEADLINE, lAtu, 255, 255, 255, 255, mw - 56.0f), mx + 28.0f, my + 168.0f);
-      txt_desenhar(txt_linha(TXT_G16B, "LegacyMusic STUDIO", (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255), mx + 28.0f, my + mh - 52.0f);
-    }
-  }
-}
-
-// --- Eventos (TV D-pad + Teclado + Back) -------------------------------------------
-void lmstudio_ui_evento(const SDL_Event *e) {
-  pediuRelogio = 0;
-  if (eqtela_aberta()) { eqtela_evento(e); return; }
-  if (teclado_aberto()) { teclado_evento(e); return; }
-  if (e->type != SDL_KEYDOWN) return;
-  SDL_Keycode k = e->key.keysym.sym;
-  int voltar = k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE;
-
-  if (shareCardModal || lyricsSheet) {
-    if (voltar || k == SDLK_RETURN || k == SDLK_KP_ENTER) { shareCardModal = lyricsSheet = 0; }
-    return;
-  }
-  if (contaModal) {
-    if (voltar) { contaModal = 0; return; }
-    if (k == SDLK_UP && contaFoco > 0) contaFoco--;
-    else if (k == SDLK_DOWN && contaFoco < 2) contaFoco++;
-    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptContaAcao(contaFoco, 0);
-    return;
-  }
-  if (srvModal) {
-    if (voltar) { srvModal = 0; return; }
-    if (k == SDLK_UP && srvFoco > 0) srvFoco--;
-    else if (k == SDLK_DOWN && srvFoco < 5) srvFoco++;
-    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptSrvItem(srvFoco, 0);
-    return;
-  }
-
-  // Teclas de midia
-  if (k == SDLK_AUDIOPLAY || k == SDLK_PAUSE) { lmus_alternar_pausa(); return; }
-  if (k == SDLK_AUDIONEXT) { lmus_proxima(); return; }
-  if (k == SDLK_AUDIOPREV) { lmus_anterior(); return; }
-
-  if (vista == ST_V_FILA) {
-    if (voltar) { vista = ST_V_TOCANDO; return; }
-    if (k == SDLK_UP) { if (filaZona == 1 && filaFoco > 0) filaFoco--; else if (filaZona > 0) { filaZona--; filaAcao = 0; } }
-    else if (k == SDLK_DOWN) { if (filaZona == 0) { filaZona = 1; filaFoco = 0; } else if (filaZona == 1) { filaFoco++; if (filaFoco > 10) { filaZona = 2; filaAcao = 0; } } }
-    else if (k == SDLK_LEFT) { if (filaAcao > 0) filaAcao--; }
-    else if (k == SDLK_RIGHT) { int mx = filaZona == 0 ? 1 : 2; if (filaAcao < mx) filaAcao++; }
-    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (filaZona == 0) ptFilaEstilo(filaAcao, 0);
-      else if (filaZona == 1) ptFilaItem(filaFoco, 0);
-      else ptFilaBottom(filaAcao, 0);
-    }
-    return;
-  }
-
-  if (vista == ST_V_TOCANDO) {
-    if (voltar) { vista = ST_V_NAVEGAR; return; }
-    int maxCol = npLinha == 0 ? 2 : (npLinha == 1 ? (ajustes_lm_skin() == 2 ? 3 : 5) : (ajustes_lm_skin() == 2 ? 1 : 2));
-    if (k == SDLK_UP) { if (npLinha > 0) { npLinha--; if (npCol > 2) npCol = 0; } }
-    else if (k == SDLK_DOWN) { if (npLinha < 2) { npLinha++; if (npCol > 2) npCol = 0; } }
-    else if (k == SDLK_LEFT) { if (npCol > 0) npCol--; }
-    else if (k == SDLK_RIGHT) { if (npCol < maxCol) npCol++; }
-    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (npLinha == 0) ptSkin(npCol, 0);
-      else if (npLinha == 1) {
-        if (ajustes_lm_skin() == 2) ptNpAcao(npCol == 3 ? 15 : npCol, 0);
-        else ptNpAcao(npCol, 0);
-      } else {
-        if (ajustes_lm_skin() == 2) ptNpAcao(npCol == 0 ? 13 : 14, 0);
-        else ptNpAcao(10 + npCol, 0);
-      }
-    }
-    return;
-  }
-
-  // Navegacao principal
-  if (voltar) {
-    if (zona != ST_Z_TOPO) { zona = ST_Z_TOPO; cursorTopo = aba; }
-    else sair = 1;
-    return;
-  }
-  if (zona == ST_Z_TOPO) {
-    if (k == SDLK_UP) pediuRelogio = 1;
-    else if (k == SDLK_DOWN) { zona = (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) ? ST_Z_FONTES : ST_Z_CONTEUDO; focoIdx = 0; }
-    else if (k == SDLK_LEFT) { if (cursorTopo > 0) { cursorTopo--; if (cursorTopo < ST_N_ABAS) ptAba(cursorTopo, 0); } else sair = 1; }
-    else if (k == SDLK_RIGHT) { if (cursorTopo < 7) { cursorTopo++; if (cursorTopo < ST_N_ABAS) ptAba(cursorTopo, 0); } }
-    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (cursorTopo < ST_N_ABAS) ptAba(cursorTopo, 0);
-      else if (cursorTopo == 4) ptAbrirTocando(0, 0);
-      else if (cursorTopo == 5) ptAbrirBusca(0, 0);
-      else if (cursorTopo == 6) ptAbrirAjustes(0, 0);
-      else ptAbrirConta(0, 0);
-    }
-    return;
-  }
-  if (zona == ST_Z_FONTES) {
-    if (k == SDLK_UP) { if (focoIdx > 0) focoIdx--; else { zona = ST_Z_TOPO; cursorTopo = aba; } }
-    else if (k == SDLK_DOWN) { if (focoIdx < 4) focoIdx++; }
-    else if (k == SDLK_RIGHT) { zona = ST_Z_CONTEUDO; focoIdx = 0; }
-    else if (k == SDLK_LEFT) sair = 1;
-    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (focoIdx < 4) ptFonte(focoIdx, 0);
-      else ptSrvAbrir(0, 0);
-    }
-    return;
-  }
-  // Conteudo
-  if (aba == ST_INICIO || aba == ST_EXPLORAR) {
-    if (k == SDLK_UP) {
-      if (focoIdx >= 5) focoIdx = 0;
-      else if (focoIdx > 1) focoIdx--;
-      else { zona = ST_Z_TOPO; cursorTopo = aba; }
-    } else if (k == SDLK_DOWN) {
-      if (focoIdx == 0) focoIdx = 5;
-      else if (focoIdx >= 1 && focoIdx < 4) focoIdx++;
-      else if (focoIdx == 4) focoIdx = 5;
-    } else if (k == SDLK_RIGHT) {
-      if (focoIdx == 0) focoIdx = 1;
-      else if (focoIdx >= 5 && focoIdx < 10) focoIdx++;
-    } else if (k == SDLK_LEFT) {
-      if (focoIdx >= 1 && focoIdx <= 4) focoIdx = 0;
-      else if (focoIdx > 5) focoIdx--;
-      else sair = 1;
-    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (focoIdx == 0) { if (lmus_tem()) vista = ST_V_TOCANDO; else ptRecente(0, 0); }
-      else if (focoIdx >= 1 && focoIdx <= 4) ptRecente(focoIdx - 1, 0);
-      else ptMix(focoIdx - 5, 0);
-    }
-  } else {
-    if (k == SDLK_UP) { if (focoIdx >= 5) focoIdx -= 5; else { zona = ST_Z_TOPO; cursorTopo = aba; } }
-    else if (k == SDLK_DOWN) { focoIdx += 5; }
-    else if (k == SDLK_LEFT) { if (focoIdx % 5 == 0) { zona = ST_Z_FONTES; focoIdx = fonteSel; } else focoIdx--; }
-    else if (k == SDLK_RIGHT) { focoIdx++; }
-    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { ptFaixaLib(focoIdx, 0); }
-  }
-}
-
 void lmstudio_ui_atualizar(float dt, Uint32 agora) {
   LtItem cur;
   int tem = lmus_atual(&cur);
-  agoraDes = agora;
   if (eqtela_aberta()) return;
   if (teclado_aberto()) {
     teclado_atualizar(dt, agora);
@@ -1387,8 +1642,8 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
       else if (srvCampoEdit == 2) snprintf(srvPassBuf, sizeof srvPassBuf, "%s", t);
       else if (buscando && t[0]) {
         snprintf(buscaTxt, sizeof buscaTxt, "%s", t);
-        lmus_lista_pedir(LM_L_HUMOR, "buscarMusica", buscaTxt);
-        aba = ST_INICIO;
+        if (legacytube_disponivel()) lmus_lista_pedir(LM_L_HUMOR, "buscarMusica", buscaTxt);
+        buscaAtiva = 1; aba = ST_INICIO; zona = ST_Z_CONTEUDO; focoIdx = 0;
       }
       srvCampoEdit = -1; buscando = 0;
     } else if (tr == TECLADO_CANCELOU) {
@@ -1396,32 +1651,268 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
     }
     return;
   }
-  atualizarPaleta(tem ? &cur : NULL, dt);
-  if (tem) lmletra_pedir(cur.id, cur.titulo, cur.canal, (double)cur.duracao);
-  if (!animReduzida()) {
-    int toc = lmus_estado() == LM_TOCANDO;
-    if (toc) vinilAng = fmodf(vinilAng + dt * 1.15f, 6.283185f);
-    float alvoBraco = toc ? 1.0f : 0.0f;
-    bracoAng += (alvoBraco - bracoAng) * fminf(1.0f, dt * 6.0f);
+
+  if (tem) {
+    atualizarPaleta(&cur);
+    lmletra_pedir(cur.id, cur.titulo, cur.canal, (double)cur.duracao);
+  }
+  if (animRed()) {
+    vinilSlide = 1.0f;
+    bracoT = (lmus_estado() == LM_TOCANDO) ? 1.0f : 0.0f;
   } else {
-    bracoAng = lmus_estado() == LM_TOCANDO ? 1.0f : 0.0f;
+    if (vinilSlide < 1.0f) { vinilSlide += dt * 3.8f; if (vinilSlide > 1.0f) vinilSlide = 1.0f; }
+    if (lmus_estado() == LM_TOCANDO) {
+      vinilAng += dt * 1.15f;
+      if (vinilAng > 628.0f) vinilAng -= 628.0f;
+      bracoT += (1.0f - bracoT) * fminf(1.0f, dt * 6.0f);
+      vizFase += dt;
+    } else {
+      bracoT += (0.0f - bracoT) * fminf(1.0f, dt * 6.0f);
+    }
+  }
+}
+
+void lmstudio_ui_evento(const SDL_Event *e) {
+  if (eqtela_aberta()) { eqtela_evento(e); return; }
+  if (teclado_aberto()) { teclado_evento(e); return; }
+  if (!e) return;
+
+  if (e->type == SDL_MOUSEWHEEL) {
+    float d = -e->wheel.y * 90.0f / lmEsc();
+    if (lyricsSheet) { letraScroll += d; if (letraScroll < 0.0f) letraScroll = 0.0f; }
+    else if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) { libScroll += d; if (libScroll < 0.0f) libScroll = 0.0f; }
+    else if (aba == ST_FILA) { filaScroll += d; if (filaScroll < 0.0f) filaScroll = 0.0f; }
+    else if (modoCelular() && aba == ST_INICIO) { homeScroll += d; if (homeScroll < 0.0f) homeScroll = 0.0f; }
+    return;
+  }
+  if (e->type != SDL_KEYDOWN) return;
+  SDL_Keycode k = e->key.keysym.sym;
+
+  // Voltar universal (Esc, Android Back, LG BACK 482, Delete) via nv_tecla_voltar
+  if (nv_tecla_voltar(e)) {
+    if (shareModal) { shareModal = 0; return; }
+    if (srvModal) { srvModal = 0; return; }
+    if (contaModal) { contaModal = 0; return; }
+    if (lyricsSheet) { lyricsSheet = 0; return; }
+    if (buscaAtiva) { buscaAtiva = 0; return; }
+    if (aba == ST_FILA) { irParaAba(ST_TOCANDO); return; }
+    if (aba == ST_TOCANDO) { irParaAba(abaAnterior); return; }
+    if (aba != ST_INICIO) { irParaAba(ST_INICIO); return; }
+    sair = 1;
+    return;
+  }
+
+  if (shareModal) { if (k == SDLK_RETURN || k == SDLK_KP_ENTER) shareModal = 0; return; }
+  if (srvModal) {
+    if (k == SDLK_UP && srvFoco > 0) srvFoco--;
+    else if (k == SDLK_DOWN && srvFoco < 4) srvFoco++;
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (srvFoco <= 3) ptSrvCampo(srvFoco, 0); else srvModal = 0;
+    }
+    return;
+  }
+  if (contaModal) {
+    if (k == SDLK_LEFT && contaFoco > 0) contaFoco--;
+    else if (k == SDLK_RIGHT && contaFoco < 1) contaFoco++;
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (contaFoco == 0) ptSyncYt(0, 0); else contaModal = 0;
+    }
+    return;
+  }
+  if (lyricsSheet) {
+    if (k == SDLK_LEFT && lyricsFoco > 0) lyricsFoco--;
+    else if (k == SDLK_RIGHT && lyricsFoco < 4) lyricsFoco++;
+    else if (k == SDLK_UP) { letraScroll -= 72.0f; if (letraScroll < 0.0f) letraScroll = 0.0f; }
+    else if (k == SDLK_DOWN) { letraScroll += 72.0f; }
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (lyricsFoco == 0) lyricsSheet = 0;
+      else if (lyricsFoco == 1) ptCtrl(8, 0);
+      else if (lyricsFoco == 2) ptCtrl(13, 0);
+      else if (lyricsFoco == 3) ptCtrl(9, 0);
+      else if (lyricsFoco == 4) ptCtrl(10, 0);
+    }
+    return;
+  }
+
+  if (zona == ST_Z_TOPO) {
+    if (aba == ST_TOCANDO) {
+      if (k == SDLK_LEFT && cursorTopo > 0) cursorTopo--;
+      else if (k == SDLK_RIGHT && cursorTopo < 2) cursorTopo++;
+      else if (k == SDLK_DOWN) { zona = ST_Z_CONTROLES; focoIdx = 0; }
+      else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptSkin(cursorTopo, 0);
+      return;
+    }
+    if (aba == ST_FILA) {
+      if (k == SDLK_LEFT && cursorTopo > 0) cursorTopo--;
+      else if (k == SDLK_RIGHT && cursorTopo < 2) cursorTopo++;
+      else if (k == SDLK_DOWN) { zona = ST_Z_CONTEUDO; focoIdx = 0; }
+      else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+        if (cursorTopo < 2) ptAutoplay(cursorTopo, 0); else ptCtrl(14, 0);
+      }
+      return;
+    }
+    if (k == SDLK_LEFT && cursorTopo > 0) cursorTopo--;
+    else if (k == SDLK_RIGHT && cursorTopo < 6) cursorTopo++;
+    else if (k == SDLK_DOWN) {
+      zona = (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) ? ST_Z_FILTROS : ST_Z_CONTEUDO;
+      focoIdx = 0;
+    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (cursorTopo < 4) irParaAba(cursorTopo);
+      else if (cursorTopo == 4) ptBuscar(0, 0);
+      else if (cursorTopo == 5) ptConta(0, 0);
+      else if (cursorTopo == 6) ptAjustes(0, 0);
+    }
+    return;
+  }
+
+  if (aba == ST_TOCANDO) {
+    int skin = ajustes_lm_skin();
+    int maxBtn = (skin == 2) ? 10 : (skin == 1 ? 8 : 6);
+    if (k == SDLK_UP) { zona = ST_Z_TOPO; cursorTopo = skin; }
+    else if (k == SDLK_LEFT && focoIdx > 0) focoIdx--;
+    else if (k == SDLK_RIGHT && focoIdx < maxBtn) focoIdx++;
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (skin == 2) {
+        static const int M[11] = { 8, 13, 9, 10, 0, 1, 2, 3, 4, 6, 7 };
+        ptCtrl(M[focoIdx <= 10 ? focoIdx : 5], 0);
+      } else if (skin == 1) {
+        static const int M[9] = { 0, 1, 2, 3, 4, 5, 6, 4, 7 };
+        ptCtrl(M[focoIdx <= 8 ? focoIdx : 1], 0);
+      } else {
+        static const int M[7] = { 0, 1, 2, 3, 4, 6, 7 };
+        ptCtrl(M[focoIdx <= 6 ? focoIdx : 1], 0);
+      }
+    }
+    return;
+  }
+
+  if (aba == ST_FILA) {
+    LtItem seg[LM_FILA_MAX];
+    int nSeg = lmus_a_seguir(seg, LM_FILA_MAX);
+    if (k == SDLK_UP) {
+      if (filaReordenando && focoIdx > 0) ptFilaMover(focoIdx, -1);
+      else if (focoIdx > 0) focoIdx--;
+      else { zona = ST_Z_TOPO; cursorTopo = 0; }
+    } else if (k == SDLK_DOWN) {
+      if (filaReordenando && focoIdx + 1 < nSeg) ptFilaMover(focoIdx, 1);
+      else if (focoIdx + 1 < nSeg) focoIdx++;
+    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (filaReordenando) filaReordenando = 0;
+      else if (focoIdx >= 0 && focoIdx < nSeg) ptFilaIr(focoIdx, 0);
+    }
+    return;
+  }
+
+  if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) {
+    atualizarLibCache();
+    int nItens = (libFiltro == 3) ? libCacheN : libGruposN;
+    if (zona == ST_Z_FONTES) {
+      if (k == SDLK_UP) { if (focoIdx > 0) focoIdx--; else { zona = ST_Z_TOPO; cursorTopo = aba; } }
+      else if (k == SDLK_DOWN && focoIdx < 6) focoIdx++;
+      else if (k == SDLK_RIGHT) { zona = ST_Z_CONTEUDO; focoIdx = 0; }
+      else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+        if (focoIdx < 4) ptFonte(focoIdx, 0);
+        else if (focoIdx == 4) ptEscolherPasta(0, 0);
+        else if (focoIdx == 5) ptSrvModal(0, 0);
+        else if (focoIdx == 6) ptSrvDesconectar(0, 0);
+      }
+      return;
+    }
+    if (zona == ST_Z_FILTROS) {
+      if (k == SDLK_UP) { zona = ST_Z_TOPO; cursorTopo = aba; }
+      else if (k == SDLK_DOWN) { zona = ST_Z_CONTEUDO; focoIdx = 0; }
+      else if (k == SDLK_LEFT) { if (focoIdx > 0) focoIdx--; else { zona = ST_Z_FONTES; focoIdx = fonteSel; } }
+      else if (k == SDLK_RIGHT && focoIdx < 5) focoIdx++;
+      else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptLibFiltro(focoIdx, 0);
+      return;
+    }
+    int cols = (libFiltro == 3) ? 1 : (modoCelular() ? 2 : 5);
+    if (k == SDLK_UP) {
+      if (focoIdx >= cols) focoIdx -= cols;
+      else { zona = ST_Z_FILTROS; focoIdx = libFiltro; }
+    } else if (k == SDLK_DOWN) {
+      if (focoIdx + cols < nItens) focoIdx += cols;
+      else if (nItens > 0) focoIdx = nItens - 1;
+    } else if (k == SDLK_LEFT) {
+      if (focoIdx % cols == 0) { zona = ST_Z_FONTES; focoIdx = fonteSel; }
+      else if (focoIdx > 0) focoIdx--;
+    } else if (k == SDLK_RIGHT) {
+      if (focoIdx + 1 < nItens) focoIdx++;
+    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (libFiltro == 3) ptFaixaLib(focoIdx, 0);
+      else ptGrupoLib(focoIdx, 0);
+    }
+    return;
+  }
+
+  if (aba == ST_EXPLORAR) {
+    if (k == SDLK_UP) {
+      if (focoIdx >= 4) focoIdx -= 4;
+      else { zona = ST_Z_TOPO; cursorTopo = ST_EXPLORAR; }
+    } else if (k == SDLK_DOWN) {
+      if (focoIdx < 8) focoIdx += 4;
+    } else if (k == SDLK_LEFT && focoIdx > 0) focoIdx--;
+    else if (k == SDLK_RIGHT && focoIdx < 12) focoIdx++;
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (focoIdx < 8) ptMood(focoIdx, 0);
+      else ptTocarHome(focoIdx - 8, 0);
+    }
+    return;
+  }
+
+  if (k == SDLK_UP) {
+    if (focoIdx >= 6) focoIdx = 0;
+    else if (focoIdx > 1) focoIdx--;
+    else { zona = ST_Z_TOPO; cursorTopo = ST_INICIO; }
+  } else if (k == SDLK_DOWN) {
+    if (focoIdx == 0) focoIdx = 6;
+    else if (focoIdx < 5) focoIdx++;
+    else if (focoIdx < 10) focoIdx++;
+  } else if (k == SDLK_LEFT) {
+    if (focoIdx >= 1 && focoIdx <= 5) focoIdx = 0;
+    else if (focoIdx > 6) focoIdx--;
+  } else if (k == SDLK_RIGHT) {
+    if (focoIdx == 0) focoIdx = 1;
+    else if (focoIdx >= 6 && focoIdx < 10) focoIdx++;
+  } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+    LtItem cur;
+    if (focoIdx == 0) {
+      if (lmus_atual(&cur)) irParaAba(ST_TOCANDO); else ptTocarHome(0, 1);
+    } else if (focoIdx <= 5) ptTocarHome(focoIdx - 1, 1);
+    else ptTocarHome(focoIdx - 6, 2);
   }
 }
 
 void lmstudio_ui_desenhar(Uint32 agora) {
-  agoraDes = agora;
-  desenharFundo();
-  if (vista == ST_V_TOCANDO) {
-    desenharTocando();
-  } else if (vista == ST_V_FILA) {
-    desenharFila();
-  } else {
-    if (!retrato()) desenharTopoTV();
-    if (aba == ST_INICIO || aba == ST_EXPLORAR) desenharInicio();
-    else desenharBiblioteca();
-    if (retrato()) desenharBarraPhone();
+  float esc = lmEsc(), escAnt = gfx_escala();
+  gfx_escala_sair(esc);
+  float W = ST_W, H = ST_H;
+
+  ponteiro_rolagem(stRolar);
+
+  int usaBlur = (aba == ST_TOCANDO || aba == ST_FILA);
+  desenharFundoStudio(W, H, usaBlur);
+
+  if (aba != ST_TOCANDO && aba != ST_FILA) {
+    if (modoCelular()) desenharTopoCelular(W);
+    else desenharTopoTV(W);
   }
-  desenharModais();
-  if (teclado_aberto()) teclado_desenhar(agora);
+
+  if (aba == ST_INICIO) desenharInicio(W, H);
+  else if (aba == ST_EXPLORAR) desenharExplorar(W, H);
+  else if (aba == ST_BIBLIOTECA) desenharBiblioteca(W, H);
+  else if (aba == ST_SERVIDOR) { fonteSel = LMS_FONT_SERV; desenharBiblioteca(W, H); }
+  else if (aba == ST_TOCANDO) desenharTocando(W, H);
+  else if (aba == ST_FILA) desenharFila(W, H);
+
+  if (modoCelular() && aba != ST_TOCANDO) desenharDockCelular(W, H);
+
+  if (lyricsSheet) desenharLyricsSheet(W, H);
+  if (srvModal) desenharSrvModal(W, H);
+  if (shareModal) desenharShareModal(W, H);
+  if (contaModal) desenharContaModal(W, H);
+
   if (eqtela_aberta()) eqtela_desenhar(agora);
+  if (teclado_aberto()) teclado_desenhar(agora);
+  gfx_escala_sair(escAnt);
 }

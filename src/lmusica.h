@@ -87,8 +87,10 @@ char *lmus_kotlin(const char *acao, const char *arg);
 // --- Legacy+ step 6 (Studio: local Hi-Res / Subsonic + reordenar fila) --------
 typedef int (*LmusResolvedorExt)(const char *id, char *url, size_t nUrl,
                                  char *codec, size_t nCodec, int *bits, int *hz, int *kbps,
-                                 char *origem, size_t nOrigem, double *iniSeg);
+                                 char *origem, size_t nOrigem, double *iniSeg, double *fimSeg);
+typedef void (*LmusHistExt)(const LtItem *it);
 void lmus_definir_resolvedor_externo(LmusResolvedorExt fn);
+void lmus_definir_hist_externo(LmusHistExt fn);
 int  lmus_audio_detalhe(char *codec, size_t nc, int *bits, int *hz, int *kbps,
                         char *origem, size_t no);
 int  lmus_fila_mover(int kAseguir, int dir);

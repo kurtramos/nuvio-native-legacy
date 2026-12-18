@@ -129,7 +129,7 @@ static jmethodID mVelocidade, mQualidadeMax;
 static int qualMaxPedida, qualEnviada;
 // Legacy+ step 3 (opcional): som(int[]) -- equalizador, reforco, normalizacao
 // e pular silencio da reproducao que abre (som.h).
-static jmethodID mSom;
+static jmethodID mSom, mRecorte;
 // Reserva por audio da sincronia de legenda (06/11, opcional): casca sem
 // estes metodos = plataforma sem audio (o plano so tem a faixa embutida).
 static jmethodID mAudioSyncArmar, mAudioSyncAssumir, mAudioSyncParar;
@@ -181,6 +181,8 @@ static int resolverMetodos(JNIEnv *env) {
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mQualidadeMax = NULL; }
   mSom = (*env)->GetStaticMethodID(env, gCls, "som", "([I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mSom = NULL; }
+  mRecorte = (*env)->GetStaticMethodID(env, gCls, "definirRecorte", "(JJ)V");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mRecorte = NULL; }
   mPreparar = (*env)->GetStaticMethodID(env, gCls, "preparar", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mPreparar = NULL; }
   mPrepararProximo = (*env)->GetStaticMethodID(env, gCls, "prepararProximo", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
@@ -1591,6 +1593,14 @@ void cacheboost_backend_ganho(int pct) {
   if (!mGanho || !ativo || pct == ganhoEnviado) return;
   ganhoEnviado = pct;
   kInt(mGanho, pct);
+}
+void video_definir_recorte_tempo(double iniSeg, double fimSeg) {
+  JNIEnv *env = ambiente();
+  if (!env || !mRecorte) return;
+  jlong iMs = iniSeg > 0.0 ? (jlong)(iniSeg * 1000.0 + 0.5) : 0;
+  jlong fMs = fimSeg > iniSeg && fimSeg > 0.0 ? (jlong)(fimSeg * 1000.0 + 0.5) : 0;
+  (*env)->CallStaticVoidMethod(env, gCls, mRecorte, iMs, fMs);
+  fimChamada(env);
 }
 int video_tocar(const char *u) { return video_tocar_posicao(u, 0.0); }
 // Trailerio: MP4 or HLS. NvPlayer.itemMidia picks HLS from the ".m3u8" that

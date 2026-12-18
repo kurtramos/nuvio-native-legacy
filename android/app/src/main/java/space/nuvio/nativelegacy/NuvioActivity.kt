@@ -1220,6 +1220,8 @@ class NuvioActivity : SDLActivity() {
 
     private val PEDIDO_DITADO = 4711
     private val PEDIDO_MIC = 4712
+    private val PEDIDO_AUDIO = 4713
+    private val PEDIDO_PASTA_AUDIO = 4714
 
     // Chamado pelo C (android_st_ditar). Nao bloqueia.
     fun ditar(idioma: String): Boolean {
@@ -1249,6 +1251,11 @@ class NuvioActivity : SDLActivity() {
             log("voz: permissao ${if (ok) "concedida" else "negada"}")
             eventos.add("Ipermissao=${if (ok) "concedida" else "negada"}")
             if (ok) ouvir() else vozDoSistema("negada")
+            return
+        }
+        if (requestCode == PEDIDO_AUDIO) {
+            val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            log("studio: permissao audio ${if (ok) "concedida" else "negada"}")
             return
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -1334,6 +1341,18 @@ class NuvioActivity : SDLActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (registroDownload.resultado(requestCode, resultCode, data)) return
         if (fontImport.resultado(requestCode, resultCode, data)) return
+        if (requestCode == PEDIDO_PASTA_AUDIO) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            if (uri != null) {
+                try {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    LmBiblioteca.adicionarArvore(this, uri)
+                } catch (e: Throwable) {
+                    log("studio: falha ao salvar pasta USB/SAF: $e")
+                }
+            }
+            return
+        }
         if (requestCode == PEDIDO_DITADO) esperandoTela = false
         if (requestCode == PEDIDO_DITADO) {
             val t = if (resultCode == RESULT_OK)
@@ -1343,6 +1362,37 @@ class NuvioActivity : SDLActivity() {
         }
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    fun temPermissaoAudio(): Boolean {
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+                   else Manifest.permission.READ_EXTERNAL_STORAGE
+        return checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun pedirPermissaoAudio() {
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+                   else Manifest.permission.READ_EXTERNAL_STORAGE
+        runOnUiThread {
+            try { requestPermissions(arrayOf(perm), PEDIDO_AUDIO) }
+            catch (e: Throwable) { log("studio: pedirPermissaoAudio: $e") }
+        }
+    }
+
+    fun escolherPastaAudio() {
+        runOnUiThread {
+            try {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                             Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+                }
+                @Suppress("DEPRECATION")
+                startActivityForResult(i, PEDIDO_PASTA_AUDIO)
+            } catch (e: Throwable) {
+                log("studio: escolherPastaAudio: $e")
+            }
+        }
     }
 
     // As teclas chegam ao C pelo foco da SDLSurface. Se outra View (ou nenhuma)

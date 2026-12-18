@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 const LmsVinil LMS_VINIL[LMS_VINIL_N] = {
   { 0.08f, 0.09f, 0.11f,  0.22f, 0.24f, 0.28f,  0.61f, 0.93f, 0.78f, 0 }, // 0 Preto classico
@@ -136,28 +137,32 @@ int lms_cue_parse(const char *texto, char *albumOut, size_t nAlbum,
   if (albumOut && nAlbum) albumOut[0] = 0;
   if (artistaOut && nArtista) artistaOut[0] = 0;
   if (!texto || !out || max < 1) return 0;
+  if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF) p += 3;
 
+  // emFaixa: 0 = cabecalho do disco, 1 = dentro de uma faixa valida, 2 = faixa descartada (> max)
   while (*p) {
     const char *fim = p;
-    char lin[512];
+    char lin[512], sep;
     size_t k;
     while (*fim && *fim != '\n' && *fim != '\r') fim++;
     k = (size_t)(fim - p);
     if (k >= sizeof lin) k = sizeof lin - 1;
     memcpy(lin, p, k); lin[k] = 0;
-    p = *fim ? fim + 1 : fim;
-    if (*p == '\n' && fim > texto && fim[-1] == '\r') p++;
+    sep = *fim;
+    p = sep ? fim + 1 : fim;
+    if (sep == '\r' && *p == '\n') p++;
 
     const char *s = lin;
     while (*s == ' ' || *s == '\t') s++;
     if (!strncmp(s, "FILE ", 5)) {
       lerAspasOuResto(s + 5, arquivo, sizeof arquivo);
+      for (char *q = arquivo; *q; q++) if (*q == '\\') *q = '/';
     } else if (!strncmp(s, "TITLE ", 6)) {
-      if (emFaixa && n > 0) lerAspasOuResto(s + 6, out[n - 1].titulo, sizeof out[0].titulo);
-      else lerAspasOuResto(s + 6, album, sizeof album);
+      if (emFaixa == 1 && n > 0) lerAspasOuResto(s + 6, out[n - 1].titulo, sizeof out[0].titulo);
+      else if (emFaixa == 0) lerAspasOuResto(s + 6, album, sizeof album);
     } else if (!strncmp(s, "PERFORMER ", 10)) {
-      if (emFaixa && n > 0) lerAspasOuResto(s + 10, out[n - 1].artista, sizeof out[0].artista);
-      else lerAspasOuResto(s + 10, artista, sizeof artista);
+      if (emFaixa == 1 && n > 0) lerAspasOuResto(s + 10, out[n - 1].artista, sizeof out[0].artista);
+      else if (emFaixa == 0) lerAspasOuResto(s + 10, artista, sizeof artista);
     } else if (!strncmp(s, "TRACK ", 6)) {
       if (n < max) {
         int num = atoi(s + 6);
@@ -168,11 +173,12 @@ int lms_cue_parse(const char *texto, char *albumOut, size_t nAlbum,
         n++;
         emFaixa = 1;
       } else {
-        emFaixa = 0;
+        emFaixa = 2;
       }
-    } else if (!strncmp(s, "INDEX 01 ", 9) && emFaixa && n > 0) {
+    } else if (!strncmp(s, "INDEX 01 ", 9) && emFaixa == 1 && n > 0) {
       int mm = 0, ss = 0, ff = 0;
-      if (sscanf(s + 9, "%d:%d:%d", &mm, &ss, &ff) == 3) {
+      if (sscanf(s + 9, "%d:%d:%d", &mm, &ss, &ff) == 3 &&
+          mm >= 0 && ss >= 0 && ss < 60 && ff >= 0 && ff < 75) {
         out[n - 1].inicioSeg = mm * 60.0 + ss + ff / 75.0;
       }
     }
@@ -190,6 +196,8 @@ int lms_cue_parse(const char *texto, char *albumOut, size_t nAlbum,
 int lms_playlist_parse(const char *texto, LmsPlItem *out, int max) {
   int n = 0;
   if (!texto || !out || max < 1) return 0;
+  if ((unsigned char)texto[0] == 0xEF && (unsigned char)texto[1] == 0xBB && (unsigned char)texto[2] == 0xBF)
+    texto += 3;
   // Detecta PLS
   if (strstr(texto, "[playlist]") || strstr(texto, "File1=")) {
     const char *p = texto;
@@ -321,9 +329,10 @@ void lms_md5_hex(const char *texto, char out[33]) {
   out[32] = 0;
 }
 
-static void urlEnc(const char *s, char *dst, size_t n) {
+void lms_url_enc(const char *s, char *dst, size_t n) {
   static const char H[] = "0123456789ABCDEF";
   size_t j = 0;
+  if (!dst || n < 1) return;
   for (; s && *s && j + 4 < n; s++) {
     unsigned char c = (unsigned char)*s;
     if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') dst[j++] = (char)c;
@@ -332,25 +341,78 @@ static void urlEnc(const char *s, char *dst, size_t n) {
   dst[j] = 0;
 }
 
+void lms_file_uri(const char *dir, const char *arq, char *dst, size_t n) {
+  static const char H[] = "0123456789ABCDEF";
+  char raw[768];
+  size_t j = 0;
+  if (!dst || n < 8) { if (dst && n) dst[0] = 0; return; }
+  if (dir && dir[0] && arq && arq[0]) {
+    size_t dl = strlen(dir);
+    if (dir[dl - 1] == '/' || dir[dl - 1] == '\\') snprintf(raw, sizeof raw, "%s%s", dir, arq);
+    else snprintf(raw, sizeof raw, "%s/%s", dir, arq);
+  } else {
+    snprintf(raw, sizeof raw, "%s", (arq && arq[0]) ? arq : (dir ? dir : ""));
+  }
+  memcpy(dst, "file://", 7); j = 7;
+  for (const char *s = raw; *s && j + 4 < n; s++) {
+    unsigned char c = (unsigned char)(*s == '\\' ? '/' : *s);
+    if (isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~') dst[j++] = (char)c;
+    else { dst[j++] = '%'; dst[j++] = H[c >> 4]; dst[j++] = H[c & 15]; }
+  }
+  dst[j] = 0;
+}
+
+void lms_id_curto(const char *prefixo, const char *chave, char *dst, size_t n) {
+  uint64_t h = 14695981039346656037ULL;
+  if (!dst || n < 1) return;
+  for (const unsigned char *p = (const unsigned char *)(chave ? chave : ""); *p; p++) {
+    h ^= (uint64_t)*p;
+    h *= 1099511628211ULL;
+  }
+  snprintf(dst, n, "%s%012llx", prefixo ? prefixo : "", (unsigned long long)(h & 0xFFFFFFFFFFFFULL));
+}
+
+void lms_subsonic_salt(char out[17]) {
+  static unsigned seq = 0;
+  unsigned char b[6] = {0};
+  int got = 0;
+  FILE *f = fopen("/dev/urandom", "rb");
+  if (f) {
+    got = (fread(b, 1, sizeof b, f) == sizeof b);
+    fclose(f);
+  }
+  if (!got) {
+    uint64_t v = (uint64_t)time(NULL) ^ ((uint64_t)clock() << 21) ^ ((uintptr_t)out) ^ (++seq * 2654435761ULL);
+    for (int i = 0; i < 6; i++) {
+      v ^= v >> 12; v ^= v << 25; v ^= v >> 27;
+      b[i] = (unsigned char)((v * 2685821657736338717ULL) >> 56);
+    }
+  }
+  snprintf(out, 17, "%02x%02x%02x%02x%02x%02x", b[0], b[1], b[2], b[3], b[4], b[5]);
+}
+
 int lms_subsonic_url(const char *base, const char *usuario, const char *senha,
                      const char *salt, const char *metodo, const char *extra,
                      char *dst, size_t n) {
-  char u[160], comb[320], tok[33], b[256];
+  char u[160], comb[320], tok[33], b[256], rndSalt[17];
+  const char *sUse;
   size_t blen;
   if (!base || !base[0] || !usuario || !usuario[0] || !metodo || !metodo[0] || !dst || n < 32) return 0;
   snprintf(b, sizeof b, "%s", base);
   blen = strlen(b);
   while (blen > 0 && b[blen - 1] == '/') b[--blen] = 0;
   if (strncmp(b, "http://", 7) && strncmp(b, "https://", 8)) return 0;
-  urlEnc(usuario, u, sizeof u);
-  snprintf(comb, sizeof comb, "%s%s", senha ? senha : "", salt ? salt : "nuvio");
+  lms_url_enc(usuario, u, sizeof u);
+  if (salt && salt[0]) sUse = salt;
+  else { lms_subsonic_salt(rndSalt); sUse = rndSalt; }
+  snprintf(comb, sizeof comb, "%s%s", senha ? senha : "", sUse);
   lms_md5_hex(comb, tok);
   if (extra && extra[0])
     snprintf(dst, n, "%s/rest/%s.view?u=%s&t=%s&s=%s&v=1.16.1&c=NuvioLegacy&f=json&%s",
-             b, metodo, u, tok, salt ? salt : "nuvio", extra);
+             b, metodo, u, tok, sUse, extra);
   else
     snprintf(dst, n, "%s/rest/%s.view?u=%s&t=%s&s=%s&v=1.16.1&c=NuvioLegacy&f=json",
-             b, metodo, u, tok, salt ? salt : "nuvio");
+             b, metodo, u, tok, sUse);
   return 1;
 }
 
@@ -516,18 +578,27 @@ void lms_offsets_ler(const char *texto, LmsOffsets *o) {
   memset(o, 0, sizeof *o);
   if (!texto) return;
   while (*p && o->n < LMS_OFF_MAX) {
-    char id[64] = "";
-    int ms = 0;
-    const char *fim = p;
+    const char *fim = p, *tab;
+    char sep;
     while (*fim && *fim != '\n' && *fim != '\r') fim++;
-    if (sscanf(p, "%63[^\t\r\n]\t%d", id, &ms) == 2 && id[0]) {
-      if (ms < -5000) ms = -5000;
-      if (ms > 5000) ms = 5000;
-      snprintf(o->v[o->n].id, sizeof o->v[0].id, "%s", id);
-      o->v[o->n].ms = ms;
-      o->n++;
+    tab = memchr(p, '\t', (size_t)(fim - p));
+    if (tab && tab > p && tab + 1 < fim) {
+      size_t idLen = (size_t)(tab - p);
+      if (idLen >= sizeof o->v[0].id) idLen = sizeof o->v[0].id - 1;
+      char *endp = NULL;
+      long ms = strtol(tab + 1, &endp, 10);
+      if (endp && endp > tab + 1 && endp <= fim) {
+        if (ms < -5000) ms = -5000;
+        if (ms > 5000) ms = 5000;
+        memcpy(o->v[o->n].id, p, idLen);
+        o->v[o->n].id[idLen] = 0;
+        o->v[o->n].ms = (int)ms;
+        o->n++;
+      }
     }
-    p = *fim ? fim + 1 : fim;
+    sep = *fim;
+    p = sep ? fim + 1 : fim;
+    if (sep == '\r' && *p == '\n') p++;
   }
 }
 

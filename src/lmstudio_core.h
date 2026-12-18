@@ -66,9 +66,17 @@ int lms_playlist_parse(const char *texto, LmsPlItem *out, int max);
 
 // --- Subsonic API 1.16.1 (Navidrome / Jellyfin / Subsonic) ------------------------
 void lms_md5_hex(const char *texto, char out[33]);
+// Gera um salt aleatorio (>= 12 hex) por requisicao (/dev/urandom com fallback).
+void lms_subsonic_salt(char out[17]);
+// Codifica componente de query/parametro (RFC 3986).
+void lms_url_enc(const char *s, char *dst, size_t n);
+// Monta file:// percent-encoded a partir de diretorio e arquivo (normaliza '\' -> '/').
+void lms_file_uri(const char *dir, const char *arq, char *dst, size_t n);
+// Gera chave curta estavel (ex.: "sub:<12-hex>" / "loc:<12-hex>", <= 16 chars, cabe em LtItem.id[24]).
+void lms_id_curto(const char *prefixo, const char *chave, char *dst, size_t n);
 
 // Monta URL Subsonic com autenticacao por token (u, t=md5(senha+salt), s=salt).
-// `extra` opcional (ex.: "type=newest&size=40" ou "id=al-1"). Devolve 1 se ok.
+// Se salt for NULL ou vazio, gera salt aleatorio. `extra` opcional. Devolve 1 se ok.
 int lms_subsonic_url(const char *base, const char *usuario, const char *senha,
                      const char *salt, const char *metodo, const char *extra,
                      char *dst, size_t n);

@@ -33,10 +33,28 @@ static void testar_cue(void) {
   assert(fabs(f[0].duracaoSeg - f[1].inicioSeg) < 0.02);
   assert(!strcmp(f[1].artista, "Mara Lin feat. Ray"));
   assert(fabs(f[2].inicioSeg - 420.0) < 0.01);
+
+  // CRLF, UTF-8 BOM, backslash FILE normalization, invalid ff>74, and TITLE after max tracks
+  const char *cue2 =
+    "\xef\xbb\xbfPERFORMER \"Disc Art\"\r\n"
+    "TITLE \"Disc Album\"\r\n"
+    "FILE \"sub\\track one.flac\" WAVE\r\n"
+    "  TRACK 01 AUDIO\r\n"
+    "    TITLE \"First\"\r\n"
+    "    INDEX 01 00:10:90\r\n"   // invalid ff=90 ignored
+    "  TRACK 02 AUDIO\r\n"
+    "    TITLE \"Overflow Should Not Overwrite Album\"\r\n"
+    "    INDEX 01 01:00:00\r\n";
+  LmsCueFaixa f1[1];
+  n = lms_cue_parse(cue2, alb, sizeof alb, art, sizeof art, f1, 1);
+  assert(n == 1);
+  assert(!strcmp(alb, "Disc Album"));
+  assert(!strcmp(f1[0].arquivo, "sub/track one.flac"));
+  assert(fabs(f1[0].inicioSeg - 0.0) < 0.01); // invalid ff=90 rejected
 }
 
 static void testar_playlists(void) {
-  const char *m3u = "#EXTM3U\n#EXTINF:270,Aurora Avenue\n/music/aurora.flac\n/music/second.wav\n";
+  const char *m3u = "\xef\xbb\xbf#EXTM3U\r\n#EXTINF:270,Aurora Avenue\r\n/music/aurora.flac\r\n/music/second.wav\r\n";
   LmsPlItem it[8];
   int n = lms_playlist_parse(m3u, it, 8);
   assert(n == 2);
@@ -62,6 +80,20 @@ static void testar_subsonic(void) {
   assert(lms_subsonic_url("http://192.168.1.20:4533/", "kurt", "sesame", "c19b2d", "ping", NULL, url, sizeof url));
   assert(strstr(url, "http://192.168.1.20:4533/rest/ping.view?u=kurt&t=26719a1196d2a940705a59634eb18eab&s=c19b2d") != NULL);
   assert(!lms_subsonic_url("ftp://bad", "u", "p", "s", "ping", NULL, url, sizeof url));
+
+  // Random salt per call when salt == NULL
+  char u1[512], u2[512];
+  assert(lms_subsonic_url("http://192.168.1.20:4533", "kurt", "sesame", NULL, "ping", NULL, u1, sizeof u1));
+  assert(lms_subsonic_url("http://192.168.1.20:4533", "kurt", "sesame", NULL, "ping", NULL, u2, sizeof u2));
+  assert(strstr(u1, "&s=nuvio") == NULL && strstr(u1, "&s=nvstudio") == NULL);
+  assert(strcmp(u1, u2) != 0);
+
+  // Short deterministic id (< 24 chars) + percent-encoded file URI
+  char sid[24], furi[256];
+  lms_id_curto("sub:", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6", sid, sizeof sid);
+  assert(!strncmp(sid, "sub:", 4) && strlen(sid) == 16);
+  lms_file_uri("/storage/Music", "sub\\My Song #1.flac", furi, sizeof furi);
+  assert(!strcmp(furi, "file:///storage/Music/sub/My%20Song%20%231.flac"));
 
   const char *pingOk = "{\"subsonic-response\":{\"status\":\"ok\",\"version\":\"1.16.1\"}}";
   assert(lms_subsonic_ping_ok(pingOk) == 1);
@@ -130,6 +162,9 @@ static void testar_romanizar_e_offsets(void) {
   lms_offsets_ler(buf, &o2);
   assert(lms_offsets_obter(&o2, "s1") == 400);
   assert(lms_offsets_obter(&o2, "s2") == -600);
+  // Malformed line without tab must not swallow next line's number
+  lms_offsets_ler("badline\ns3\t250\n", &o2);
+  assert(o2.n == 1 && lms_offsets_obter(&o2, "s3") == 250);
 }
 
 int main(void) {

@@ -29,17 +29,24 @@
 
 #define LML_CACHE 6
 #define LML_MAX_LINHAS 400
+#define LML_MAX_PALAVRAS 4096
 
 // Uma linha: `ms` e o instante em que ela comeca (letra sincronizada) ou -1
 // (letra simples); `off` e o comeco do texto dela em LmLetra.texto (UTF-8,
 // terminado em NUL; "" = pausa instrumental).
 typedef struct { int ms; int off; } LmLinha;
 
+// Tempo por palavra em LRC estendido (<mm:ss.xx>): `linhaOff` liga a LmLinha.off,
+// `ini`..`fim` sao deslocamentos em bytes relativos ao inicio do texto da linha.
+typedef struct { int ms; int linhaOff; int ini; int fim; } LmPalavra;
+
 typedef struct {
   int sincronizada;   // 1 = LRC com tempos, linhas em ordem de tempo
   int n;
   LmLinha *linhas;
   char *texto;
+  LmPalavra *palavras;
+  int nPalavras;
 } LmLetra;
 
 enum { LML_NADA = 0, LML_BUSCANDO = 1, LML_PRONTA = 2, LML_SEM = 3, LML_ERRO = 4 };
@@ -62,6 +69,8 @@ void lmletra_limpar(const char *titulo, const char *canal, char *tit, size_t nTi
 // ([ar:], [ti:], [offset:]...) e linhas sem tempo ficam de fora; o tempo de
 // palavra (<mm:ss.xx>) sai do texto. Devolve quantas (0 = nada valido).
 int  lmletra_lrc(const char *lrc, LmLinha *out, int max, char *txt, size_t nTxt);
+int  lmletra_lrc_palavras(const char *lrc, LmLinha *out, int max, char *txt, size_t nTxt,
+                          LmPalavra *pals, int maxPals, int *nPals);
 // Letra simples -> linhas (ms -1); linhas vazias seguidas viram uma, as das
 // pontas saem.
 int  lmletra_simples(const char *s, LmLinha *out, int max, char *txt, size_t nTxt);

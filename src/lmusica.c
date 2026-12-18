@@ -166,7 +166,7 @@ static char contDe[24];
 // As tocadas nesta sessao do app (as ultimas LM_TOCADAS): a continuacao evita
 // repeti-las enquanto houver outras.
 #define LM_TOCADAS 200
-static char tocadas[LM_TOCADAS][16];
+static char tocadas[LM_TOCADAS][24];
 static int nTocadas, iTocadas;
 
 static void marcarTocada(const char *id) {
@@ -218,7 +218,7 @@ typedef struct {
   char url[2048], ua[400], titulo[200], canal[100], capa[600], erro[200], codec[16], origem[96];
   long dur;
   int kbps, bits, hz;
-  double iniSeg;
+  double iniSeg, fimSeg;
   Uint32 quando;
   LtTrecho tr[LT_MAX_TRECHOS];
   int nTr;
@@ -226,8 +226,10 @@ typedef struct {
 static Resolvido res, pre;
 static int gerRes, gerPre;
 static LmusResolvedorExt resolvedorExt;
+static LmusHistExt histExt;
 
 void lmus_definir_resolvedor_externo(LmusResolvedorExt fn) { resolvedorExt = fn; }
+void lmus_definir_hist_externo(LmusHistExt fn) { histExt = fn; }
 
 typedef struct { int ger, qualidade, proxima; char id[64]; } PedidoR;
 
@@ -237,10 +239,10 @@ static void *fioResolver(void *a) {
   char url[2048] = "", ua[400] = "", e[200] = "", tit[200] = "", canal[100] = "", capa[600] = "", codec[16] = "", orig[96] = "";
   LtTrecho tr[LT_MAX_TRECHOS];
   int nTr = 0, kbps = 0, bits = 0, hz = 0;
-  double iniSeg = 0.0;
+  double iniSeg = 0.0, fimSeg = 0.0;
   long dur = 0;
   Resolvido *alvo = p->proxima ? &pre : &res;
-  if (resolvedorExt && resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg)) {
+  if (resolvedorExt && resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
     // Faixa local Hi-Res / .cue ou Subsonic (My server): toca direto sem NewPipe.
   } else {
     snprintf(arg, sizeof arg, "%s|1080|0|%d", p->id, p->qualidade);
@@ -282,7 +284,7 @@ static void *fioResolver(void *a) {
       snprintf(alvo->capa, sizeof alvo->capa, "%s", capa);
       snprintf(alvo->codec, sizeof alvo->codec, "%s", codec);
       snprintf(alvo->origem, sizeof alvo->origem, "%s", orig);
-      alvo->dur = dur; alvo->kbps = kbps; alvo->bits = bits; alvo->hz = hz; alvo->iniSeg = iniSeg;
+      alvo->dur = dur; alvo->kbps = kbps; alvo->bits = bits; alvo->hz = hz; alvo->iniSeg = iniSeg; alvo->fimSeg = fimSeg;
       alvo->quando = SDL_GetTicks();
       memcpy(alvo->tr, tr, sizeof tr); alvo->nTr = nTr;
     } else {
@@ -568,6 +570,12 @@ static void registrarHistorico(void) {
   int ci = atualIdx();
   if (ci < 0) return;
   marcarTocada(fila[ci].id);
+  // Faixas locais ("loc:") ou de servidor proprio ("sub:") nunca entram no
+  // historico compartilhado com a V1 nem no arquivo sincronizado pelo LegaSync.
+  if (!strncmp(fila[ci].id, "loc:", 4) || !strncmp(fila[ci].id, "sub:", 4)) {
+    if (histExt) histExt(&fila[ci]);
+    return;
+  }
   ltbib_hist_registrar(legacytube_bib(), LT_MUSICA, &fila[ci], 0.0, (double)fila[ci].duracao, (long long)time(NULL));
   legacytube_bib_gravar();
 }
@@ -696,11 +704,19 @@ void lmus_passo(int naTela) {
     video_definir_dv(0);
     video_definir_mp4(1);
     som_musica_url(res.url);   // o som desta abertura e o da LegacyMusic (som.h)
+#ifdef NV_ANDROID
+    video_definir_recorte_tempo(res.iniSeg, res.fimSeg);
+#endif
     if (!video_tocar(res.url)) { falhou("video_tocar"); return; }
     snprintf(urlAtual, sizeof urlAtual, "%s", res.url);
     snprintf(codecAtual, sizeof codecAtual, "%s", res.codec);
     snprintf(origemAtual, sizeof origemAtual, "%s", res.origem);
-    kbpsAtual = res.kbps; bitsAtual = res.bits; hzAtual = res.hz; iniSegPend = res.iniSeg;
+    kbpsAtual = res.kbps; bitsAtual = res.bits; hzAtual = res.hz;
+#ifdef NV_ANDROID
+    iniSegPend = 0.0;
+#else
+    iniSegPend = res.iniSeg;
+#endif
     volEnviado = -1;
     // VELOCIDADE (Ajustes > LegacyMusic), mantendo o tom; o backend aplica
     // quando o pipeline fica pronto.
