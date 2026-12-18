@@ -30,6 +30,7 @@
 #include "trailerfonte.h"   // NV_TRAILER_CONTINUA_DETALHE, nas ajudas do trailer
 #include "tbburn.h"       // NV_TB_QUEIMA: which players burn in (TorBox rows)
 #include "dados.h"
+#include "sairmodo.h"
 #include "androidcache.h"
 #include "extplayer.h"
 #include "resolucao.h"
@@ -900,6 +901,13 @@ typedef enum {
   // da capa, estilo do autoplay (Familiar / Descoberta), romanizar letras e
   // licencas de codigo aberto (Sobre e ajuda). Append-only.
   AJ_LM_DESIGN, AJ_LM_SKIN, AJ_LM_VINIL, AJ_LM_CORES_CAPA, AJ_LM_AUTOPLAY_ESTILO, AJ_LM_ROMANIZAR, AJ_LM_LICENCAS,
+  // AO SAIR (mini player, sairmodo.h): o que acontece ao sair de um canal (TV
+  // ao vivo), de um video do LegacyTube e do app com a LegacyMusic tocando.
+  // Canal e LegacyTube: Mini player / Perguntar / So audio / Parar
+  // (SAIR_*); LegacyMusic: Continuar tocando / Perguntar / Parar (SAIRM_*).
+  // O do canal le o pip-modo.txt de antes uma vez (sairCanalVersaoLocal).
+  // Por perfil, neste aparelho. Append-only.
+  AJ_SAIR_CANAL, AJ_SAIR_LT, AJ_SAIR_LM,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -1652,6 +1660,9 @@ static const char *V_LM_VINIL[] = {
   "Menta sálvia", "Musgo floresta", "Expresso", "Índigo"
 };
 static const char *V_LM_AUTOPLAY_ESTILO[] = { "Familiar", "Descoberta" };
+// Ao sair (sairmodo.h): a ordem e a de SAIR_* / SAIRM_*.
+static const char *V_SAIR_VIDEO[] = { "Mini player", "Perguntar", "Só áudio", "Parar" };
+static const char *V_SAIR_MUSICA[] = { "Continuar tocando", "Perguntar", "Parar" };
 static const char *V_CONEXOES[] = { "Automático", "Ligado", "Desligado" };
 static const char *V_GUIA_FONTE[] = { "Todas as fontes", "Xtream", "M3U", "Stalker", "Addons" };
 static const Opcao OPCOES[AJ_N] = {
@@ -2256,6 +2267,9 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Estilo do AutoPlay", V_LM_AUTOPLAY_ESTILO, 2),        // local: lmAutoplayEstiloLocal
   ESC("Romanizar letras", V_LIGA, 2),                        // local: lmRomanizarLocal
   ACAO("Licenças de código aberto"),                         // -lmLicencas
+  ESC("Ao sair de um canal", V_SAIR_VIDEO, 4),               // local: sairCanalLocal
+  ESC("Ao sair de um vídeo", V_SAIR_VIDEO, 4),               // local: sairLegacyTubeLocal
+  ESC("Ao sair do app", V_SAIR_MUSICA, 3),                   // local: sairLegacyMusicLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2692,6 +2706,9 @@ static const char *CHAVE[] = {
   "lmAutoplayEstiloLocal",
   "lmRomanizarLocal",
   "-lmLicencas",
+  "sairCanalLocal",
+  "sairLegacyTubeLocal",
+  "sairLegacyMusicLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -2870,6 +2887,11 @@ static const int valorPadrao[] = {
 #include "ajustes_ux_padrao.inc"
 };
 static int performanceAutoVersao, vidroOpacVersao, legSyncAudioVersao, fonteTextoVersao, descansoPausaVersao;
+// "Ao sair de um canal" (AJ_SAIR_CANAL): 1 depois que existe uma escolha (da
+// linha dos Ajustes, do cartao da primeira saida ou migrada do pip-modo.txt).
+// 0 = nunca escolheu: a primeira saida de um canal mostra o cartao de sempre.
+static int sairCanalVersao;
+static void sairCanalMigrar(void);
 // O descansoPausaLocal que o ajustes.txt trouxe (-1 = nenhum): so ele migra.
 static int descansoPausaLido = -1;
 static const int performanceAuto[] = {
@@ -2877,6 +2899,7 @@ static const int performanceAuto[] = {
   AJ_ANIM, AJ_VIDRO, AJ_VIDRO_FOSCO, AJ_VIDRO_QUALIDADE
 };
 static void performanceAutoMigrar(void) {
+  sairCanalMigrar();
   // 06/11 (dono): a sincronia por audio (agora a reserva do Reshaped, Android)
   // passa a vir LIGADA; quem tinha o padrao antigo (desligado) migra uma vez.
   if (legSyncAudioVersao < 1) {
@@ -4172,6 +4195,37 @@ void ajustes_lt_velocidade_definir(int idx) { if (idx >= 0 && idx < 8) ajLtDefin
 int  ajustes_lt_legendas(void) { return ajLtFaixa(AJ_LT_LEGENDAS, 4, 0); }
 int  ajustes_lt_audio(void) { return ajLtFaixa(AJ_LT_AUDIO, 10, 0); }
 int  ajustes_lt_dislike(void) { return valor[AJ_LT_DISLIKE] != 1; }
+// AO SAIR (sairmodo.h). O pip-modo.txt da primeira saida (pipintro.c) vira a
+// escolha do canal uma vez: "1" Mini player, "0" Parar.
+static void sairCanalMigrar(void) {
+  char *s;
+  int m;
+  if (sairCanalVersao >= 1) return;
+  if (valor[AJ_SAIR_CANAL] != valorPadrao[AJ_SAIR_CANAL]) { sairCanalVersao = 1; return; }
+  s = dados_ler("pip-modo.txt");
+  m = sairmodo_de_pipmodo(s);
+  free(s);
+  if (m < 0) return;   // nunca escolheu: a primeira saida pergunta com o cartao de sempre
+  valor[AJ_SAIR_CANAL] = m;
+  sairCanalVersao = 1;
+  printf("[ajustes] ao sair de um canal: pip-modo.txt -> sairCanalLocal %d\n", m);
+  fflush(stdout);
+  gravar();
+}
+int  ajustes_sair_canal(void) {
+  if (sairCanalVersao < 1 && valor[AJ_SAIR_CANAL] == valorPadrao[AJ_SAIR_CANAL]) return -1;
+  return ajLtFaixa(AJ_SAIR_CANAL, SAIR_N, SAIR_PERGUNTAR);
+}
+void ajustes_sair_canal_definir(int modo) {
+  if (modo < 0 || modo >= SAIR_N) return;
+  sairCanalVersao = 1;
+  if (valor[AJ_SAIR_CANAL] == modo) { gravar(); return; }
+  ajLtDefinir(AJ_SAIR_CANAL, modo);
+}
+int  ajustes_sair_lt(void) { return ajLtFaixa(AJ_SAIR_LT, SAIR_N, SAIR_PARAR); }
+void ajustes_sair_lt_definir(int modo) { if (modo >= 0 && modo < SAIR_N) ajLtDefinir(AJ_SAIR_LT, modo); }
+int  ajustes_sair_lm(void) { return ajLtFaixa(AJ_SAIR_LM, SAIRM_N, SAIRM_PARAR); }
+void ajustes_sair_lm_definir(int modo) { if (modo >= 0 && modo < SAIRM_N) ajLtDefinir(AJ_SAIR_LM, modo); }
 // ENVIAR PARA A TV: Automatico = ligado na interface de TV, desligado no Celular.
 int  ajustes_cast_receber(void) {
   int v = valor[AJ_CAST_RECEBER];
@@ -5794,6 +5848,7 @@ void ajustes_dir(const char *dir) {
   int viuLingua[3] = { 0, 0, 0 };
   int escalaVersao = 0;
   performanceAutoVersao = vidroOpacVersao = legSyncAudioVersao = fonteTextoVersao = descansoPausaVersao = 0;
+  sairCanalVersao = 0;
   descansoPausaLido = -1;
   for (unsigned i = 0; i < sizeof performanceAuto / sizeof *performanceAuto; i++)
     valor[performanceAuto[i]] = valorPadrao[performanceAuto[i]];
@@ -5901,6 +5956,7 @@ void ajustes_dir(const char *dir) {
     if (!strcmp(chave, "legSyncAudioVersaoLocal")) { legSyncAudioVersao = v; continue; }
     if (!strcmp(chave, "fonteTextoVersaoLocal")) { fonteTextoVersao = v; continue; }
     if (!strcmp(chave, "descansoPausaVersaoLocal")) { descansoPausaVersao = v; continue; }
+    if (!strcmp(chave, "sairCanalVersaoLocal")) { sairCanalVersao = v; continue; }
     // Sem continue: o laco geral abaixo ainda le o valor; aqui so se anota o
     // numero antigo para a migracao (performanceAutoMigrar).
     if (!strcmp(chave, "descansoPausaLocal")) descansoPausaLido = v;
@@ -6302,6 +6358,9 @@ static int gravar(void) {
   fprintf(f, "legSyncAudioVersaoLocal %d\n", legSyncAudioVersao);
   fprintf(f, "fonteTextoVersaoLocal %d\n", fonteTextoVersao);
   fprintf(f, "descansoPausaVersaoLocal %d\n", descansoPausaVersao);
+  // Uma escolha diferente do padrao (pela linha dos Ajustes) ja e escolha.
+  if (vv[AJ_SAIR_CANAL] != valorPadrao[AJ_SAIR_CANAL]) sairCanalVersao = 1;
+  fprintf(f, "sairCanalVersaoLocal %d\n", sairCanalVersao);
   fprintf(f, "performanceAutoVersaoLocal %d\n", performanceAutoVersao);
   if (memoriaEscolhida) fprintf(f, "texturasEscolhaLocal 1\n");
   if (bibliotecaFonteEscolhida) fprintf(f, "bibliotecaFonteEscolhidaLocal 1\n");
@@ -7230,6 +7289,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_NT_MAL: case AJ_NT_EBERT: case AJ_NT_SCORE:
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL:
     case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
+    case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
     default:
       return 0;
@@ -7894,6 +7954,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 1;
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return 1;
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return 1;
+  if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
 #else
   if (op == AJ_TRANSMISSAO_BREVE) return 1;   // step 4: no Android as linhas AJ_CAST_* tomam o lugar
 #endif
@@ -9131,6 +9192,9 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LM_CORES_CAPA: return "Extrai as cores dominantes da capa do álbum para tingir o destaque, o brilho e o fundo no LegacyMusic Studio.";
     case AJ_LM_AUTOPLAY_ESTILO: return "Familiar prioriza músicas que você já curte e sua biblioteca; Descoberta traz artistas novos parecidos com o seu gosto.";
     case AJ_LM_ROMANIZAR: return "Converte letras em coreano, japonês e cirílico para leitura em alfabeto latino.";
+    case AJ_SAIR_CANAL: return "Voltar num canal: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
+    case AJ_SAIR_LT: return "Voltar num vídeo do LegacyTube: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
+    case AJ_SAIR_LM: return "Com o app fechado a música continua tocando, pergunta na volta ou para (o de sempre).";
     case AJ_LM_LICENCAS: return "Design adapted from ReChord (dabestakoh), BitChord and Mochy Music · GPL-3.0";
     case AJ_SEEK_ACELERAR: return "Ligado: segurando a seta, o passo cresce a cada repetição, partindo do Passo do avanço. Desligado: cada repetição anda sempre o mesmo passo.";
     case AJ_ABERTURA: return "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.";

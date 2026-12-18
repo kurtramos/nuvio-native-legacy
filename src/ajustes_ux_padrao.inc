@@ -465,3 +465,6 @@
   1, // lmAutoplayEstiloLocal: 0 = Familiar, 1 = Discovery
   1, // lmRomanizarLocal: 1 = Off (V_LIGA 1)
   0, // -lmLicencas: open-source licences action row
+  1, // sairCanalLocal: 1 = Ask (never chosen: the first exit shows the original PiP card; pip-modo.txt migrates)
+  3, // sairLegacyTubeLocal: 3 = Stop (Back closes the video, as before)
+  2, // sairLegacyMusicLocal: 2 = Stop (leaving the app pauses the music, as before)
