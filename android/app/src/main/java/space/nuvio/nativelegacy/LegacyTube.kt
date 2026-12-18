@@ -175,6 +175,7 @@ object LegacyTube {
             "permissaoAudio" -> JSONObject().put("ok", (ctx as? NuvioActivity)?.temPermissaoAudio() ?: true).toString()
             "pedirPermissaoAudio" -> { (ctx as? NuvioActivity)?.pedirPermissaoAudio(); "{\"ok\":true}" }
             "escolherPastaAudio" -> { (ctx as? NuvioActivity)?.escolherPastaAudio(); "{\"ok\":true}" }
+            "consumirRescanLocal" -> JSONObject().put("sim", (ctx as? NuvioActivity)?.consumirStudioRescan() ?: false).toString()
             else -> erro("acao desconhecida")
         }
 

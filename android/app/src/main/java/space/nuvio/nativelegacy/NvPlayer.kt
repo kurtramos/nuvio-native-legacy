@@ -1601,10 +1601,12 @@ object NvPlayer {
 
     // --- abrir / liberar ------------------------------------------------------
 
+    @Volatile private var recorteUrl: String = ""
     @Volatile private var recorteIniMs: Long = 0L
     @Volatile private var recorteFimMs: Long = 0L
 
-    @JvmStatic fun definirRecorte(iniMs: Long, fimMs: Long) {
+    @JvmStatic fun definirRecorte(url: String, iniMs: Long, fimMs: Long) {
+        recorteUrl = url
         recorteIniMs = if (iniMs > 0L) iniMs else 0L
         recorteFimMs = if (fimMs > recorteIniMs && fimMs > 0L) fimMs else 0L
     }
@@ -1612,11 +1614,13 @@ object NvPlayer {
     private fun itemMidia(url: String): MediaItem {
         val baixa = url.lowercase()
         val item = MediaItem.Builder().setUri(url)
+        val rUrl = recorteUrl
         val rIni = recorteIniMs
         val rFim = recorteFimMs
+        recorteUrl = ""
         recorteIniMs = 0L
         recorteFimMs = 0L
-        if (rIni > 0L || rFim > 0L) {
+        if (rUrl.isNotEmpty() && rUrl == url && (rIni > 0L || rFim > 0L)) {
             val cb = MediaItem.ClippingConfiguration.Builder()
             if (rIni > 0L) cb.setStartPositionMs(rIni)
             if (rFim > rIni && rFim > 0L) cb.setEndPositionMs(rFim)

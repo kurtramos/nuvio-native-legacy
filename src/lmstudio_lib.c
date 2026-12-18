@@ -6,6 +6,7 @@
 #include "perfis.h"
 #include "rede.h"
 #include <SDL2/SDL.h>
+#include <ctype.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +19,10 @@ static int nLoc, estLoc = LT_PARADO, nUsbCache, nDispCache;
 static Uint32 locQuando;
 static int permAudioCache = -1;
 static Uint32 permAudioQuando;
+static Uint32 rescanCheckQuando;
+
+static LmsPlaylist plsLoc[LMS_PL_LIST_MAX];
+static int nPlsLoc;
 
 static LmsFaixa faixasSrv[LMS_LIB_MAX];
 static int nSrv, estSrv = LT_PARADO;
@@ -27,9 +32,16 @@ static unsigned srvGen = 1;
 static int srvPend = 0;
 static unsigned libGer = 1;
 
-// Salt aleatorio por sessao para capas do servidor (evita rebaixar a cada quadro
-// e nunca e gravado em LtItem, disco ou LegaSync). Renovado ao trocar/reconectar servidor.
-static char capaSaltSessao[17];
+// Cache em RAM de URLs de capa por (id + geracao), com salt aleatorio POR REQUISICAO
+// (nunca reutiliza um unico salt global e nunca grava credenciais em LtItem/disco/LegaSync).
+typedef struct {
+  char id[24];
+  unsigned gen;
+  char url[640];
+} StCapaCache;
+#define ST_CAPA_CACHE_N 128
+static StCapaCache capaCache[ST_CAPA_CACHE_N];
+static int capaCachePos;
 
 // Historico local exclusivo do Studio (apenas loc:/sub:, nunca vai para V1 nem LegaSync).
 static LtItem histStudio[LMS_HIST_MAX];
@@ -47,6 +59,11 @@ static void sanitizarLinha(const char *src, char *dst, size_t n) {
     dst[j++] = *s;
   }
   dst[j] = 0;
+}
+
+static void limparCapaCache(void) {
+  memset(capaCache, 0, sizeof capaCache);
+  capaCachePos = 0;
 }
 
 static void arquivoPerfil(const char *base, char *dst, size_t n) {
@@ -124,11 +141,10 @@ static void carregarSrvCfg(void) {
   if (p < 1) p = 1;
   if (cfgPerfil == p) return;
   cfgPerfil = p;
-  // Troca de perfil: limpa a biblioteca do servidor do perfil anterior.
   memset(&srvCfg, 0, sizeof srvCfg);
   nSrv = 0; estSrv = LT_PARADO; srvQuando = 0; srvPend = 0;
   srvGen++; libGer++;
-  lms_subsonic_salt(capaSaltSessao);
+  limparCapaCache();
   arquivoPerfil("legacymusic-server", nome, sizeof nome);
   txt = dados_ler(nome);
   if (txt) {
@@ -152,7 +168,6 @@ void lmstudio_lib_iniciar(void) {
   lmus_definir_resolvedor_externo(lmstudio_lib_resolver);
   lmus_definir_hist_externo(lmstudio_lib_hist_registrar);
   pthread_mutex_lock(&trava);
-  lms_subsonic_salt(capaSaltSessao);
   carregarOffsets();
   carregarSrvCfg();
   carregarHistStudio();
@@ -162,7 +177,7 @@ void lmstudio_lib_iniciar(void) {
 int lmstudio_lib_permissao_audio(void) {
 #ifdef NV_ANDROID
   Uint32 agora = SDL_GetTicks();
-  if (permAudioCache >= 0 && agora - permAudioQuando < 1500u) return permAudioCache;
+  if (permAudioCache >= 0 && agora - permAudioQuando < 1000u) return permAudioCache;
   char *r = lmus_kotlin("permissaoAudio", "");
   int ok = (r && strstr(r, "\"ok\":true")) ? 1 : 0;
   free(r);
@@ -189,11 +204,37 @@ void lmstudio_lib_escolher_pasta_usb(void) {
 #endif
 }
 
+int lmstudio_lib_consumir_rescan(void) {
+#ifdef NV_ANDROID
+  Uint32 agora = SDL_GetTicks();
+  if (agora - rescanCheckQuando < 500u) return 0;
+  rescanCheckQuando = agora;
+  char *r = lmus_kotlin("consumirRescanLocal", "");
+  int sim = (r && strstr(r, "\"sim\":true")) ? 1 : 0;
+  free(r);
+  if (sim) permAudioCache = -1;
+  return sim;
+#else
+  return 0;
+#endif
+}
+
+// Extrai o nome-base em minusculas de um caminho (ex.: "dir/Track 01.FLAC" -> "track 01.flac")
+static void baseLower(const char *path, char *dst, size_t n) {
+  const char *s = path ? path : "";
+  const char *b = s;
+  size_t j = 0;
+  for (const char *p = s; *p; p++) if (*p == '/' || *p == '\\') b = p + 1;
+  for (; *b && j + 1 < n; b++) dst[j++] = (char)tolower((unsigned char)*b);
+  dst[j] = 0;
+}
+
 static void *fioLocal(void *arg) {
   (void)arg;
   char *json = lmus_kotlin("bibliotecaLocal", "");
   LmsFaixa *buf = calloc(LMS_LIB_MAX, sizeof *buf);
-  int n = 0, u = 0, d = 0;
+  LmsPlaylist *plBuf = calloc(LMS_PL_LIST_MAX, sizeof *plBuf);
+  int n = 0, nPl = 0, u = 0, d = 0;
   if (json && buf) {
     const char *p = js_array(json, NULL, "itens");
     while (p && n < LMS_LIB_MAX) {
@@ -205,6 +246,7 @@ static void *fioLocal(void *arg) {
       if (strlen(rawId) < sizeof x->id) snprintf(x->id, sizeof x->id, "%s", rawId);
       else lms_id_curto("loc:", rawId, x->id, sizeof x->id);
       js_texto(p, f, "url", x->url, sizeof x->url);
+      js_texto(p, f, "capa", x->capaLocal, sizeof x->capaLocal);
       js_texto(p, f, "titulo", x->titulo, sizeof x->titulo);
       js_texto(p, f, "artista", x->artista, sizeof x->artista);
       js_texto(p, f, "album", x->album, sizeof x->album);
@@ -223,19 +265,22 @@ static void *fioLocal(void *arg) {
       }
       p = js_prox(f);
     }
-    // Folhas .cue encontradas na pasta Music ou em pastas SAF/USB autorizadas
+
+    // Folhas .cue: casa cada faixa pelo nome exato do FILE (suporta multi-arquivo!)
     p = js_array(json, NULL, "cues");
     while (p && n < LMS_LIB_MAX) {
       const char *f = js_fim(p);
-      char dir[256] = "", nome[120] = "", orig[16] = "", audioUri[512] = "";
+      char dir[256] = "", nome[120] = "", orig[16] = "", capa[512] = "";
       char *cueTxt = malloc(16384);
       if (!f || *p != '{' || !cueTxt) { free(cueTxt); break; }
       cueTxt[0] = 0;
       js_texto(p, f, "dir", dir, sizeof dir);
       js_texto(p, f, "nome", nome, sizeof nome);
       js_texto(p, f, "origem", orig, sizeof orig);
-      js_texto(p, f, "audioUri", audioUri, sizeof audioUri);
+      js_texto(p, f, "capa", capa, sizeof capa);
       js_texto_linhas(p, f, "cue", cueTxt, 16384);
+      const char *arqObj = js_valor_raiz_em(p, f, "arquivos");
+      const char *arqFim = (arqObj && *arqObj == '{') ? js_fim(arqObj) : NULL;
       if (cueTxt[0]) {
         LmsCueFaixa cf[LMS_CUE_MAX];
         char alb[140] = "", art[120] = "";
@@ -243,12 +288,15 @@ static void *fioLocal(void *arg) {
         int ehUsb = !strcmp(orig, "usb");
         for (int k = 0; k < nc && n < LMS_LIB_MAX; k++) {
           LmsFaixa *x = &buf[n];
-          char chave[384];
+          char chave[384], bLow[260], uriMatch[1024] = "";
           memset(x, 0, sizeof *x);
           snprintf(chave, sizeof chave, "%s/%s#%d", dir, cf[k].arquivo, cf[k].num);
           lms_id_curto("loc:", chave, x->id, sizeof x->id);
-          if (audioUri[0]) snprintf(x->url, sizeof x->url, "%s", audioUri);
+          baseLower(cf[k].arquivo, bLow, sizeof bLow);
+          if (arqObj && arqFim && bLow[0]) js_texto(arqObj, arqFim, bLow, uriMatch, sizeof uriMatch);
+          if (uriMatch[0]) snprintf(x->url, sizeof x->url, "%s", uriMatch);
           else lms_file_uri(dir, cf[k].arquivo, x->url, sizeof x->url);
+          snprintf(x->capaLocal, sizeof x->capaLocal, "%s", capa);
           snprintf(x->titulo, sizeof x->titulo, "%s", cf[k].titulo[0] ? cf[k].titulo : nome);
           snprintf(x->artista, sizeof x->artista, "%s", cf[k].artista[0] ? cf[k].artista : art);
           snprintf(x->album, sizeof x->album, "%s", alb[0] ? alb : nome);
@@ -267,14 +315,39 @@ static void *fioLocal(void *arg) {
       free(cueTxt);
       p = js_prox(f);
     }
+
+    // Playlists locais reais (.m3u / .m3u8 / .pls) analisadas com lms_playlist_parse!
+    if (plBuf) {
+      p = js_array(json, NULL, "playlists");
+      while (p && nPl < LMS_PL_LIST_MAX) {
+        const char *f = js_fim(p);
+        char *cont = malloc(32768);
+        if (!f || *p != '{' || !cont) { free(cont); break; }
+        cont[0] = 0;
+        LmsPlaylist *pl = &plBuf[nPl];
+        memset(pl, 0, sizeof *pl);
+        js_texto(p, f, "nome", pl->nome, sizeof pl->nome);
+        js_texto(p, f, "dir", pl->dir, sizeof pl->dir);
+        js_texto_linhas(p, f, "conteudo", cont, 32768);
+        if (cont[0]) {
+          pl->nItens = lms_playlist_parse(cont, pl->itens, 48);
+          if (pl->nItens > 0) nPl++;
+        }
+        free(cont);
+        p = js_prox(f);
+      }
+    }
   }
   pthread_mutex_lock(&trava);
   if (buf) { memcpy(faixasLoc, buf, sizeof(LmsFaixa) * (size_t)n); nLoc = n; }
+  if (plBuf) { memcpy(plsLoc, plBuf, sizeof(LmsPlaylist) * (size_t)nPl); nPlsLoc = nPl; }
   nUsbCache = u; nDispCache = d;
   estLoc = LT_PRONTO;
   locQuando = SDL_GetTicks();
+  limparCapaCache();
   libGer++;
   pthread_mutex_unlock(&trava);
+  free(plBuf);
   free(buf);
   free(json);
   return NULL;
@@ -305,8 +378,14 @@ static void *fioServidor(void *arg) {
   pthread_mutex_lock(&trava);
   carregarSrvCfg();
   if (minhaGen != srvGen) {
+    if (srvPend) { reExec = 1; srvPend = 0; proxGen = srvGen; estSrv = LT_CARREGANDO; }
     pthread_mutex_unlock(&trava);
     free(buf);
+    if (reExec) {
+      pthread_t t;
+      if (pthread_create(&t, NULL, fioServidor, (void *)(uintptr_t)proxGen) == 0) pthread_detach(t);
+      else { pthread_mutex_lock(&trava); estSrv = LT_ERRO; pthread_mutex_unlock(&trava); }
+    }
     return NULL;
   }
   c = srvCfg;
@@ -316,7 +395,13 @@ static void *fioServidor(void *arg) {
     free(buf);
     pthread_mutex_lock(&trava);
     if (minhaGen == srvGen) { estSrv = LT_PARADO; srvCfg.conectado = 0; nSrv = 0; libGer++; }
+    if (srvPend) { reExec = 1; srvPend = 0; proxGen = srvGen; estSrv = LT_CARREGANDO; }
     pthread_mutex_unlock(&trava);
+    if (reExec) {
+      pthread_t t;
+      if (pthread_create(&t, NULL, fioServidor, (void *)(uintptr_t)proxGen) == 0) pthread_detach(t);
+      else { pthread_mutex_lock(&trava); estSrv = LT_ERRO; pthread_mutex_unlock(&trava); }
+    }
     return NULL;
   }
 
@@ -333,13 +418,13 @@ static void *fioServidor(void *arg) {
       estSrv = LT_ERRO; srvCfg.conectado = 0;
       snprintf(srvCfg.erro, sizeof srvCfg.erro, "Falha ao conectar ao servidor");
       libGer++;
-    } else if (srvPend) {
-      reExec = 1; srvPend = 0; proxGen = srvGen;
     }
+    if (srvPend) { reExec = 1; srvPend = 0; proxGen = srvGen; estSrv = LT_CARREGANDO; }
     pthread_mutex_unlock(&trava);
     if (reExec) {
       pthread_t t;
       if (pthread_create(&t, NULL, fioServidor, (void *)(uintptr_t)proxGen) == 0) pthread_detach(t);
+      else { pthread_mutex_lock(&trava); estSrv = LT_ERRO; pthread_mutex_unlock(&trava); }
     }
     return NULL;
   }
@@ -368,8 +453,6 @@ static void *fioServidor(void *arg) {
         for (int k = 0; k < ns && n < LMS_LIB_MAX; k++) {
           LmsFaixa *x = &buf[n];
           memset(x, 0, sizeof *x);
-          // Chave curta deterministica (16 chars) cabe em LtItem.id[24].
-          // Credenciais nunca ficam em LmsFaixa/LtItem: URL de stream e capa sao montadas sob demanda.
           lms_id_curto("sub:", sf[k].id, x->id, sizeof x->id);
           snprintf(x->remotoId, sizeof x->remotoId, "%s", sf[k].id);
           snprintf(x->capaId, sizeof x->capaId, "%s", sf[k].capaId[0] ? sf[k].capaId : albs[i].capaId);
@@ -397,12 +480,10 @@ static void *fioServidor(void *arg) {
     srvCfg.conectado = 1;
     srvCfg.erro[0] = 0;
     srvQuando = SDL_GetTicks();
+    limparCapaCache();
     libGer++;
   }
-  if (srvPend) {
-    reExec = 1; srvPend = 0; proxGen = srvGen;
-    estSrv = LT_CARREGANDO;
-  }
+  if (srvPend) { reExec = 1; srvPend = 0; proxGen = srvGen; estSrv = LT_CARREGANDO; }
   pthread_mutex_unlock(&trava);
   free(buf);
   if (reExec) {
@@ -499,14 +580,64 @@ int lmstudio_lib_faixas(int fonte, int soHiRes, LmsFaixa *out, int max) {
   return n;
 }
 
+int lmstudio_lib_playlists(LmsPlaylist *out, int max) {
+  int n = 0;
+  if (!out || max < 1) return 0;
+  pthread_mutex_lock(&trava);
+  n = nPlsLoc < max ? nPlsLoc : max;
+  if (n > 0) memcpy(out, plsLoc, sizeof(LmsPlaylist) * (size_t)n);
+  pthread_mutex_unlock(&trava);
+  return n;
+}
+
+int lmstudio_lib_playlist_tocar(int plIdx, LtItem *out, int max) {
+  int n = 0;
+  if (!out || max < 1) return 0;
+  pthread_mutex_lock(&trava);
+  if (plIdx >= 0 && plIdx < nPlsLoc) {
+    const LmsPlaylist *pl = &plsLoc[plIdx];
+    for (int i = 0; i < pl->nItens && n < max; i++) {
+      char bPl[260], bLoc[260];
+      baseLower(pl->itens[i].caminho, bPl, sizeof bPl);
+      // Tenta casar com faixa ja escaneada (para manter id, codec e capa)
+      int achou = -1;
+      for (int j = 0; j < nLoc; j++) {
+        baseLower(faixasLoc[j].url, bLoc, sizeof bLoc);
+        if (bPl[0] && (!strcasecmp(bPl, bLoc) || strstr(faixasLoc[j].url, bPl))) { achou = j; break; }
+      }
+      if (achou >= 0) {
+        lmstudio_lib_para_ltitem(&faixasLoc[achou], &out[n++]);
+      } else if (nLoc < LMS_LIB_MAX && pl->itens[i].caminho[0]) {
+        // Adiciona faixa sintetica da playlist na biblioteca local em RAM para tocar direto
+        LmsFaixa *x = &faixasLoc[nLoc];
+        memset(x, 0, sizeof *x);
+        lms_id_curto("loc:", pl->itens[i].caminho, x->id, sizeof x->id);
+        if (!strncmp(pl->itens[i].caminho, "http://", 7) || !strncmp(pl->itens[i].caminho, "https://", 8) ||
+            !strncmp(pl->itens[i].caminho, "content://", 10) || !strncmp(pl->itens[i].caminho, "file://", 7))
+          snprintf(x->url, sizeof x->url, "%s", pl->itens[i].caminho);
+        else
+          lms_file_uri(pl->dir, pl->itens[i].caminho, x->url, sizeof x->url);
+        snprintf(x->titulo, sizeof x->titulo, "%s", pl->itens[i].titulo[0] ? pl->itens[i].titulo : bPl);
+        snprintf(x->album, sizeof x->album, "%s", pl->nome);
+        snprintf(x->codec, sizeof x->codec, "AUDIO");
+        x->duracao = pl->itens[i].duracao;
+        x->origem = LMS_FONT_DISP;
+        nLoc++;
+        lmstudio_lib_para_ltitem(x, &out[n++]);
+      }
+    }
+  }
+  pthread_mutex_unlock(&trava);
+  return n;
+}
+
 int lmstudio_lib_para_ltitem(const LmsFaixa *f, LtItem *dst) {
   if (!f || !dst) return 0;
   memset(dst, 0, sizeof *dst);
   snprintf(dst->id, sizeof dst->id, "%s", f->id);
   snprintf(dst->titulo, sizeof dst->titulo, "%s", f->titulo);
   snprintf(dst->canal, sizeof dst->canal, "%s", f->artista);
-  // NUNCA gravar URL autenticada do servidor em LtItem.capa (evita vazamento ao LegaSync).
-  dst->capa[0] = 0;
+  dst->capa[0] = 0; // nunca grava URL de servidor ou local em LtItem
   dst->duracao = f->duracao;
   return 1;
 }
@@ -515,21 +646,46 @@ int lmstudio_lib_capa_url(const char *id, char *dst, size_t n) {
   int ok = 0;
   if (!dst || n < 1) return 0;
   dst[0] = 0;
-  if (!id || strncmp(id, "sub:", 4)) return 0;
+  if (!id || (strncmp(id, "sub:", 4) && strncmp(id, "loc:", 4))) return 0;
+
   pthread_mutex_lock(&trava);
   carregarSrvCfg();
-  if (srvCfg.url[0] && srvCfg.usuario[0]) {
+  // 1) Cache O(1) em RAM por (id + libGer): evita MD5 e varredura por quadro!
+  for (int i = 0; i < ST_CAPA_CACHE_N; i++) {
+    if (capaCache[i].gen == libGer && !strcmp(capaCache[i].id, id)) {
+      if (capaCache[i].url[0]) { snprintf(dst, n, "%s", capaCache[i].url); ok = 1; }
+      pthread_mutex_unlock(&trava);
+      return ok;
+    }
+  }
+  // 2) Cache miss: busca capa local ou gera URL getCoverArt com salt aleatorio novo
+  char built[640] = "";
+  if (!strncmp(id, "loc:", 4)) {
+    for (int i = 0; i < nLoc; i++) {
+      if (!strcmp(faixasLoc[i].id, id)) {
+        snprintf(built, sizeof built, "%s", faixasLoc[i].capaLocal);
+        break;
+      }
+    }
+  } else if (srvCfg.url[0] && srvCfg.usuario[0]) {
     for (int i = 0; i < nSrv; i++) {
       if (!strcmp(faixasSrv[i].id, id) && faixasSrv[i].capaId[0]) {
         char idEnc[128], extra[160];
         lms_url_enc(faixasSrv[i].capaId, idEnc, sizeof idEnc);
         snprintf(extra, sizeof extra, "id=%s&size=400", idEnc);
-        ok = lms_subsonic_url(srvCfg.url, srvCfg.usuario, srvCfg.senha,
-                              capaSaltSessao, "getCoverArt", extra, dst, n);
+        // salt == NULL -> gera salt aleatorio novo por requisicao/capa!
+        lms_subsonic_url(srvCfg.url, srvCfg.usuario, srvCfg.senha, NULL, "getCoverArt", extra, built, sizeof built);
         break;
       }
     }
   }
+  // Guarda inclusive cache negativo (built == "") para evitar re-varrer faixas sem capa
+  StCapaCache *slot = &capaCache[capaCachePos];
+  capaCachePos = (capaCachePos + 1) % ST_CAPA_CACHE_N;
+  snprintf(slot->id, sizeof slot->id, "%s", id);
+  slot->gen = libGer;
+  snprintf(slot->url, sizeof slot->url, "%s", built);
+  if (built[0]) { snprintf(dst, n, "%s", built); ok = 1; }
   pthread_mutex_unlock(&trava);
   return ok;
 }
@@ -540,14 +696,13 @@ void lmstudio_lib_hist_registrar(const LtItem *it) {
   carregarHistStudio();
   int achou = -1;
   for (int i = 0; i < nHistStudio; i++) if (!strcmp(histStudio[i].id, it->id)) { achou = i; break; }
-  if (achou > 0) {
-    memmove(&histStudio[1], &histStudio[0], sizeof(LtItem) * (size_t)achou);
-  } else if (achou < 0) {
+  if (achou > 0) memmove(&histStudio[1], &histStudio[0], sizeof(LtItem) * (size_t)achou);
+  else if (achou < 0) {
     if (nHistStudio < LMS_HIST_MAX) nHistStudio++;
     if (nHistStudio > 1) memmove(&histStudio[1], &histStudio[0], sizeof(LtItem) * (size_t)(nHistStudio - 1));
   }
   histStudio[0] = *it;
-  histStudio[0].capa[0] = 0; // nunca persistir URL de capa autenticada
+  histStudio[0].capa[0] = 0;
   salvarHistStudio();
   libGer++;
   pthread_mutex_unlock(&trava);
@@ -583,7 +738,7 @@ void lmstudio_lib_servidor_salvar(const char *url, const char *usuario, const ch
   srvCfg.conectado = 0; srvCfg.erro[0] = 0;
   nSrv = 0;
   srvGen++; libGer++;
-  lms_subsonic_salt(capaSaltSessao);
+  limparCapaCache();
   arquivoPerfil("legacymusic-server", arq, sizeof arq);
   snprintf(buf, sizeof buf, "url\t%s\nuser\t%s\npass\t%s\nname\t%s\n",
            srvCfg.url, srvCfg.usuario, srvCfg.senha, srvCfg.nome);
@@ -599,7 +754,7 @@ void lmstudio_lib_servidor_desconectar(void) {
   memset(&srvCfg, 0, sizeof srvCfg);
   nSrv = 0; estSrv = LT_PARADO; srvPend = 0;
   srvGen++; libGer++;
-  lms_subsonic_salt(capaSaltSessao);
+  limparCapaCache();
   arquivoPerfil("legacymusic-server", arq, sizeof arq);
   dados_gravar(arq, "");
   pthread_mutex_unlock(&trava);
@@ -645,7 +800,6 @@ int lmstudio_lib_resolver(const char *id, char *url, size_t nUrl, char *codec, s
         char idEnc[128], extra[144];
         lms_url_enc(f->remotoId, idEnc, sizeof idEnc);
         snprintf(extra, sizeof extra, "id=%s", idEnc);
-        // Salt aleatorio novo a cada reproducao!
         ok = lms_subsonic_url(srvCfg.url, srvCfg.usuario, srvCfg.senha, NULL, "stream", extra, url, nUrl);
       }
     } else if (f->url[0]) {

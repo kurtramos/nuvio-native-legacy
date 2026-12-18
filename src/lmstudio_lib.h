@@ -7,8 +7,9 @@
 #include "legacytube.h"
 #include "lmstudio_core.h"
 
-#define LMS_LIB_MAX   400
-#define LMS_HIST_MAX  40
+#define LMS_LIB_MAX    400
+#define LMS_HIST_MAX   40
+#define LMS_PL_LIST_MAX 24
 #define LMS_FONT_TODAS  0
 #define LMS_FONT_USB    1
 #define LMS_FONT_DISP   2
@@ -18,6 +19,7 @@ typedef struct {
   char id[24];         // chave curta ("loc:..." / "sub:<12-hex>"), cabe em LtItem.id[24]
   char remotoId[64];   // id real no servidor Subsonic/Navidrome/Jellyfin
   char capaId[64];     // coverArt id no servidor (URL assinada montada sob demanda)
+  char capaLocal[512]; // capa local (content://media/.../albumart ou cover.jpg)
   char url[1024];      // apenas faixas locais (content:// ou file:// percent-encoded)
   char titulo[140];
   char artista[120];
@@ -31,6 +33,13 @@ typedef struct {
   double inicioSeg;
   double duracaoSeg;   // > 0 em faixas .cue com fim conhecido
 } LmsFaixa;
+
+typedef struct {
+  char nome[120];
+  char dir[256];
+  int  nItens;
+  LmsPlItem itens[48];
+} LmsPlaylist;
 
 typedef struct {
   char url[256];
@@ -50,6 +59,7 @@ void lmstudio_lib_atualizar_servidor(int forcar);
 int  lmstudio_lib_permissao_audio(void);     // 1 concedida, 0 precisa pedir
 void lmstudio_lib_pedir_permissao_audio(void);
 void lmstudio_lib_escolher_pasta_usb(void);
+int  lmstudio_lib_consumir_rescan(void);     // 1 se permissao ou pasta SAF acabou de voltar
 
 int  lmstudio_lib_estado_local(void);        // LT_PARADO / LT_CARREGANDO / LT_PRONTO
 int  lmstudio_lib_estado_servidor(void);     // LT_PARADO / LT_CARREGANDO / LT_PRONTO / LT_ERRO
@@ -58,9 +68,12 @@ int  lmstudio_lib_contagens(int *nTotal, int *nUsb, int *nDisp, int *nServ);
 
 // Copia faixas filtradas por fonte (LMS_FONT_*) e opcionalmente so Hi-Res.
 int  lmstudio_lib_faixas(int fonte, int soHiRes, LmsFaixa *out, int max);
+int  lmstudio_lib_playlists(LmsPlaylist *out, int max);
+int  lmstudio_lib_playlist_tocar(int plIdx, LtItem *out, int max);
 int  lmstudio_lib_para_ltitem(const LmsFaixa *f, LtItem *dst);
 
-// Monta URL getCoverArt sob demanda (salt aleatorio por sessao, nunca gravada em LtItem/LegaSync).
+// Devolve URL de capa (local ou Subsonic getCoverArt com salt aleatorio por faixa,
+// em cache de RAM por id+geracao; nunca gravada em LtItem/LegaSync/disco).
 int  lmstudio_lib_capa_url(const char *id, char *dst, size_t n);
 
 // Historico local exclusivo do Studio para faixas loc:/sub: (nunca vai para V1 nem LegaSync).

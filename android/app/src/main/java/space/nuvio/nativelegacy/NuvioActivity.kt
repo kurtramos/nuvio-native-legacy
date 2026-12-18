@@ -1222,6 +1222,7 @@ class NuvioActivity : SDLActivity() {
     private val PEDIDO_MIC = 4712
     private val PEDIDO_AUDIO = 4713
     private val PEDIDO_PASTA_AUDIO = 4714
+    @Volatile private var studioRescanPend = false
 
     // Chamado pelo C (android_st_ditar). Nao bloqueia.
     fun ditar(idioma: String): Boolean {
@@ -1256,6 +1257,7 @@ class NuvioActivity : SDLActivity() {
         if (requestCode == PEDIDO_AUDIO) {
             val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             log("studio: permissao audio ${if (ok) "concedida" else "negada"}")
+            if (ok) studioRescanPend = true
             return
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -1347,6 +1349,7 @@ class NuvioActivity : SDLActivity() {
                 try {
                     contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     LmBiblioteca.adicionarArvore(this, uri)
+                    studioRescanPend = true
                 } catch (e: Throwable) {
                     log("studio: falha ao salvar pasta USB/SAF: $e")
                 }
@@ -1362,6 +1365,12 @@ class NuvioActivity : SDLActivity() {
         }
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    fun consumirStudioRescan(): Boolean {
+        val r = studioRescanPend
+        studioRescanPend = false
+        return r
     }
 
     fun temPermissaoAudio(): Boolean {

@@ -110,7 +110,8 @@ static void *fioLetra(void *a) {
     free(r);
   }
   // A legenda do YouTube (com tempo) e, por ultimo, a letra simples do LRCLIB.
-  if (!achou && (p->fontes & F_YT)) achou = letraYoutube(p->id, &le, &respondeu);
+  if (!achou && (p->fontes & F_YT) && strncmp(p->id, "loc:", 4) && strncmp(p->id, "sub:", 4))
+    achou = letraYoutube(p->id, &le, &respondeu);
   if (!achou && simplesObj) achou = lmletra_ler_fontes(simplesObj, NULL, &le, 0, 1);
   free(simplesObj);
   printf("[legacymusic] letra %s: %s\n", p->id,

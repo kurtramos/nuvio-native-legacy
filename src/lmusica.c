@@ -242,8 +242,13 @@ static void *fioResolver(void *a) {
   double iniSeg = 0.0, fimSeg = 0.0;
   long dur = 0;
   Resolvido *alvo = p->proxima ? &pre : &res;
-  if (resolvedorExt && resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
-    // Faixa local Hi-Res / .cue ou Subsonic (My server): toca direto sem NewPipe.
+  if (!strncmp(p->id, "loc:", 4) || !strncmp(p->id, "sub:", 4)) {
+    // Faixa local Hi-Res / .cue ou Subsonic (My server): nunca cai no NewPipe.
+    if (!resolvedorExt || !resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
+      snprintf(e, sizeof e, "Faixa indisponível");
+    }
+  } else if (resolvedorExt && resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
+    // Resolvedor externo tratou
   } else {
     snprintf(arg, sizeof arg, "%s|1080|0|%d", p->id, p->qualidade);
     json = chamarKotlin("resolverMusica", arg);
@@ -409,6 +414,10 @@ void lmus_tocar_a_seguir(const LtItem *it) {
 
 void lmus_radio(const LtItem *semente0) {
   if (!semente0 || !semente0->id[0]) return;
+  if (!strncmp(semente0->id, "loc:", 4) || !strncmp(semente0->id, "sub:", 4)) {
+    lmus_tocar_lista(semente0, 1, 0);
+    return;
+  }
   lmpv_radio_iniciado(semente0);   // "Para voce": os radios que a pessoa comeca
   lmus_tocar_lista(semente0, 1, 0);
   snprintf(radioId, sizeof radioId, "%s", semente0->id);
@@ -460,6 +469,7 @@ static int naFila(const char *id) {
 static void contPedir(void) {
   int ci = atualIdx();
   if (ci < 0 || !legacytube_disponivel() || !ajustes_lm_radio_fim()) return;   // "Radio depois da fila"
+  if (!strncmp(fila[ci].id, "loc:", 4) || !strncmp(fila[ci].id, "sub:", 4)) return;
 
   snprintf(contDe, sizeof contDe, "%s", fila[ci].id);
   contPend = 1;
@@ -705,9 +715,14 @@ void lmus_passo(int naTela) {
     video_definir_mp4(1);
     som_musica_url(res.url);   // o som desta abertura e o da LegacyMusic (som.h)
 #ifdef NV_ANDROID
-    video_definir_recorte_tempo(res.iniSeg, res.fimSeg);
+    video_definir_recorte_tempo(res.url, res.iniSeg, res.fimSeg);
 #endif
-    if (!video_tocar(res.url)) { falhou("video_tocar"); return; }
+    if (!video_tocar(res.url)) {
+#ifdef NV_ANDROID
+      video_definir_recorte_tempo("", 0.0, 0.0);
+#endif
+      falhou("video_tocar"); return;
+    }
     snprintf(urlAtual, sizeof urlAtual, "%s", res.url);
     snprintf(codecAtual, sizeof codecAtual, "%s", res.codec);
     snprintf(origemAtual, sizeof origemAtual, "%s", res.origem);

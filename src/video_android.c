@@ -181,7 +181,7 @@ static int resolverMetodos(JNIEnv *env) {
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mQualidadeMax = NULL; }
   mSom = (*env)->GetStaticMethodID(env, gCls, "som", "([I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mSom = NULL; }
-  mRecorte = (*env)->GetStaticMethodID(env, gCls, "definirRecorte", "(JJ)V");
+  mRecorte = (*env)->GetStaticMethodID(env, gCls, "definirRecorte", "(Ljava/lang/String;JJ)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mRecorte = NULL; }
   mPreparar = (*env)->GetStaticMethodID(env, gCls, "preparar", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mPreparar = NULL; }
@@ -1594,12 +1594,15 @@ void cacheboost_backend_ganho(int pct) {
   ganhoEnviado = pct;
   kInt(mGanho, pct);
 }
-void video_definir_recorte_tempo(double iniSeg, double fimSeg) {
+void video_definir_recorte_tempo(const char *url, double iniSeg, double fimSeg) {
   JNIEnv *env = ambiente();
   if (!env || !mRecorte) return;
+  jstring ju = (*env)->NewStringUTF(env, url ? url : "");
   jlong iMs = iniSeg > 0.0 ? (jlong)(iniSeg * 1000.0 + 0.5) : 0;
   jlong fMs = fimSeg > iniSeg && fimSeg > 0.0 ? (jlong)(fimSeg * 1000.0 + 0.5) : 0;
-  (*env)->CallStaticVoidMethod(env, gCls, mRecorte, iMs, fMs);
+  if (ju && !(*env)->ExceptionCheck(env))
+    (*env)->CallStaticVoidMethod(env, gCls, mRecorte, ju, iMs, fMs);
+  if (ju) (*env)->DeleteLocalRef(env, ju);
   fimChamada(env);
 }
 int video_tocar(const char *u) { return video_tocar_posicao(u, 0.0); }

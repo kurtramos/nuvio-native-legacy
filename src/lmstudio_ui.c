@@ -3,8 +3,8 @@
 // 3 skins de Tocando agora (Padrao, Vinil translucido com 16 acabamentos + rotulo
 // giratorio + braco cromado + slide-in, Poster com letras palavra-por-palavra +
 // visualizador em arco), Inicio, Explorar, Biblioteca Hi-Res (grade de albuns,
-// Artistas/Pastas/Playlists, Ordenar, SAF/USB), Meu servidor (Subsonic/Navidrome/Jellyfin)
-// e Fila Familiar/Descoberta com reordenacao (lmus_fila_mover).
+// Artistas/Pastas/Playlists .m3u/.pls, Ordenar, SAF/USB), Meu servidor
+// (Subsonic/Navidrome/Jellyfin) e Fila Familiar/Descoberta com mover/segurar OK.
 #include "lmstudio_ui.h"
 #include "lmstudio_core.h"
 #include "lmstudio_lib.h"
@@ -38,6 +38,17 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+// --- Portavel (sem strcasestr, que quebra no webOS) ------------------------------
+static int contemSemCaixa(const char *hay, const char *needle) {
+  if (!needle || !needle[0]) return 1;
+  if (!hay || !hay[0]) return 0;
+  size_t n = strlen(needle);
+  for (const char *p = hay; *p; p++) {
+    if (!strncasecmp(p, needle, n)) return 1;
+  }
+  return 0;
+}
+
 // --- Escala responsiva (espelha V1 lmusicaui.c) ----------------------------------
 static int modoCelular(void) { return layout_modo_mobile(); }
 static float lmEsc(void) { return modoCelular() ? escala_min(1.25f) : 1.0f; }
@@ -58,7 +69,7 @@ static void alvo(GfxRect r, PonteiroFn foc, PonteiroFn atv, int a, int b) {
   ponteiro_alvo(r.x, r.y, r.w, r.h, foc, atv, a, b);
 }
 
-// --- Helpers de texto (usam txt_linha / txt_linha_corta de text.h) ---------------
+// --- Helpers de texto ------------------------------------------------------------
 static void dTxt(TxtEstilo es, const char *s, float x, float y, int r, int g, int b, int a) {
   if (!s || !s[0]) return;
   txt_desenhar(txt_linha(es, s, r, g, b, a), x, y);
@@ -79,25 +90,35 @@ static float largTxt(TxtEstilo es, const char *s) {
 
 // --- Telas, abas e zonas ---------------------------------------------------------
 enum { ST_INICIO = 0, ST_EXPLORAR = 1, ST_BIBLIOTECA = 2, ST_SERVIDOR = 3, ST_TOCANDO = 4, ST_FILA = 5 };
-enum { ST_Z_TOPO = 0, ST_Z_CONTEUDO = 1, ST_Z_FILTROS = 2, ST_Z_FONTES = 3, ST_Z_CONTROLES = 4 };
+enum { ST_Z_TOPO = 0, ST_Z_CONTEUDO = 1, ST_Z_FILTROS = 2, ST_Z_FONTES = 3, ST_Z_CONTROLES = 4, ST_Z_BARRA = 5, ST_Z_BASE = 6 };
 
 static int aba = ST_INICIO;
 static int abaAnterior = ST_INICIO;
 static int zona = ST_Z_CONTEUDO;
 static int focoIdx = 0;
+static int focoMudou = 0; // MUST A: so acompanha foco apos tecla D-pad (nunca desfaz toque/roda)
 static int cursorTopo = 0;
 static int fonteSel = LMS_FONT_TODAS;
-static int libFiltro = 0;       // 0 Albuns, 1 Artistas, 2 Pastas, 3 Playlists
+static int libFiltro = 0;       // 0 Albuns, 1 Artistas, 2 Pastas, 3 Playlists (.m3u/.pls)
 static int libSoHiRes = 0;
 static int libSort = 0;         // 0 Recentes, 1 A-Z, 2 Qualidade
-static float libScroll = 0.0f;
-static float homeScroll = 0.0f;
-static float filaScroll = 0.0f;
-static float letraScroll = 0.0f;
-static float libMaxScroll = 0.0f, homeMaxScroll = 360.0f, filaMaxScroll = 0.0f, letraMaxScroll = 0.0f;
+static float libScroll = 0.0f, homeScroll = 0.0f, filaScroll = 0.0f, letraScroll = 0.0f, mixScroll = 0.0f;
+static float libMaxScroll = 0.0f, homeMaxScroll = 360.0f, filaMaxScroll = 0.0f, letraMaxScroll = 0.0f, mixMaxScroll = 0.0f;
+static float mixBandY0 = 0.0f, mixBandY1 = 0.0f;
+static float libGwCache = 1200.0f;
+static int nFiltrosVisiveis = 6;
+static int homeRecVisiveis = 0;
+static int homeMixVisiveis = 0;
+static int buscaLocIdx[8], buscaLocN = 0, buscaYtN = 0;
+static int permOkAnt = -1;
+
 static int filaReordenando = 0;
+static int filaBaseFoco = 0;    // 0 Aleatorio, 1 Repetir, 2 AutoPlay
+static Uint32 okSeguraDesde = 0;
+static int okSeguraConsumido = 0;
 static int lyricsSheet = 0;
 static int lyricsFoco = 0;      // 0 fechar, 1 romanizar, 2 offset-, 3 offset+, 4 compartilhar
+static Uint32 letraManualAte = 0;
 static int shareModal = 0;
 static int srvModal = 0;
 static int srvCampoEdit = -1;
@@ -119,12 +140,13 @@ static LmsPaleta palAtual = { {0.49f, 0.90f, 0.72f}, {0.16f, 0.56f, 0.44f}, {0.0
 static char palId[64];
 static char lastCapaUrl[512];
 
-// --- Textura de fundo pre-desfocada em cache (0 blur por quadro!) ----------------
+// --- Textura de fundo pre-desfocada em cache (reconstroi apos perda de contexto GL) ---
 static GLuint blurTex = 0;
 static char blurKey[512];
 
 static void atualizarBlurTex(const char *url, const unsigned char *px16) {
   if (!url || !url[0] || !px16) return;
+  if (blurTex && !glIsTexture(blurTex)) { blurTex = 0; blurKey[0] = 0; }
   if (!strcmp(blurKey, url) && blurTex) return;
   unsigned char tmp[16 * 16 * 4], out[16 * 16 * 4];
   memcpy(out, px16, sizeof out);
@@ -138,10 +160,8 @@ static void atualizarBlurTex(const char *url, const unsigned char *px16) {
           r += out[idx]; g += out[idx + 1]; b += out[idx + 2]; c++;
         }
         int dst = (y * 16 + x) * 4;
-        tmp[dst] = (unsigned char)(r / c);
-        tmp[dst + 1] = (unsigned char)(g / c);
-        tmp[dst + 2] = (unsigned char)(b / c);
-        tmp[dst + 3] = 255;
+        tmp[dst] = (unsigned char)(r / c); tmp[dst + 1] = (unsigned char)(g / c);
+        tmp[dst + 2] = (unsigned char)(b / c); tmp[dst + 3] = 255;
       }
     }
     for (int y = 0; y < 16; y++) {
@@ -153,10 +173,8 @@ static void atualizarBlurTex(const char *url, const unsigned char *px16) {
           r += tmp[idx]; g += tmp[idx + 1]; b += tmp[idx + 2]; c++;
         }
         int dst = (y * 16 + x) * 4;
-        out[dst] = (unsigned char)(r / c);
-        out[dst + 1] = (unsigned char)(g / c);
-        out[dst + 2] = (unsigned char)(b / c);
-        out[dst + 3] = 255;
+        out[dst] = (unsigned char)(r / c); out[dst + 1] = (unsigned char)(g / c);
+        out[dst + 2] = (unsigned char)(b / c); out[dst + 3] = 255;
       }
     }
   }
@@ -170,9 +188,11 @@ static void atualizarBlurTex(const char *url, const unsigned char *px16) {
   snprintf(blurKey, sizeof blurKey, "%s", url);
 }
 
-// --- Cache da biblioteca (evita copiar ~900 KB sob mutex a cada quadro!) ---------
+// --- Cache da biblioteca + playlists (por geracao, 0 copia por quadro!) ----------
 static LmsFaixa libCache[LMS_LIB_MAX];
 static int libCacheN = 0;
+static LmsPlaylist plCache[LMS_PL_LIST_MAX];
+static int plCacheN = 0;
 static unsigned libCacheGer = 0;
 static int libCacheFonte = -1, libCacheHiRes = -1, libCacheSort = -1;
 
@@ -183,11 +203,20 @@ typedef struct {
   char badge[32];
   char primeiroId[24];
   int  nFaixas;
-  int  primeiroIdx;
 } StGrupo;
 static StGrupo libGrupos[ST_GRP_MAX];
 static int libGruposN = 0;
 static int libGruposFiltro = -1;
+
+static int fonteEfetiva(void) { return (aba == ST_SERVIDOR) ? LMS_FONT_SERV : fonteSel; }
+
+static int libCols(float gw) {
+  if (libFiltro == 3) return 1;
+  if (modoCelular()) return 2;
+  if (gw > 1050.0f) return 5;
+  if (gw > 800.0f) return 4;
+  return 3;
+}
 
 static int cmpAZ(const void *a, const void *b) {
   const LmsFaixa *x = (const LmsFaixa *)a, *y = (const LmsFaixa *)b;
@@ -227,36 +256,37 @@ static void reconstruirGrupos(void) {
       else lms_badge_qualidade(f->codec, f->bits, f->hz, f->kbps, f->canais, 0, g->badge, sizeof g->badge);
       snprintf(g->primeiroId, sizeof g->primeiroId, "%s", f->id);
       g->nFaixas = 1;
-      g->primeiroIdx = i;
     }
   }
 }
 
 static void atualizarLibCache(void) {
   unsigned g = lmstudio_lib_geracao();
-  if (g == libCacheGer && libCacheFonte == fonteSel && libCacheHiRes == libSoHiRes && libCacheSort == libSort) {
+  int fEf = fonteEfetiva();
+  if (g == libCacheGer && libCacheFonte == fEf && libCacheHiRes == libSoHiRes && libCacheSort == libSort) {
     if (libGruposFiltro != libFiltro) reconstruirGrupos();
     return;
   }
-  libCacheN = lmstudio_lib_faixas(fonteSel, libSoHiRes, libCache, LMS_LIB_MAX);
+  libCacheN = lmstudio_lib_faixas(fEf, libSoHiRes, libCache, LMS_LIB_MAX);
+  plCacheN = lmstudio_lib_playlists(plCache, LMS_PL_LIST_MAX);
   if (libSort == 1 && libCacheN > 1) qsort(libCache, (size_t)libCacheN, sizeof libCache[0], cmpAZ);
   else if (libSort == 2 && libCacheN > 1) qsort(libCache, (size_t)libCacheN, sizeof libCache[0], cmpQual);
   libCacheGer = g;
-  libCacheFonte = fonteSel;
+  libCacheFonte = fEf;
   libCacheHiRes = libSoHiRes;
   libCacheSort = libSort;
   reconstruirGrupos();
 }
 
-// --- Capa (nunca persiste URL de servidor em LtItem!) ----------------------------
+// --- Capa (usa cache O(1) de lmstudio_lib_capa_url para loc:/sub:) ---------------
 static const char *capaDeItem(const LtItem *it, char *buf, size_t n) {
   if (!it) return "";
-  if (!strncmp(it->id, "sub:", 4)) {
+  if (!strncmp(it->id, "sub:", 4) || !strncmp(it->id, "loc:", 4)) {
     if (lmstudio_lib_capa_url(it->id, buf, n)) return buf;
     return "";
   }
   if (it->capa[0]) return it->capa;
-  if (it->id[0] && strncmp(it->id, "loc:", 4)) {
+  if (it->id[0]) {
     snprintf(buf, n, "https://i.ytimg.com/vi/%s/hqdefault.jpg", it->id);
     return buf;
   }
@@ -265,13 +295,11 @@ static const char *capaDeItem(const LtItem *it, char *buf, size_t n) {
 
 static void atualizarPaleta(const LtItem *cur) {
   if (!cur || !cur->id[0]) return;
-  if (!ajustes_lm_cores_capa()) {
-    lms_cores_capa(NULL, &palAtual);
-    return;
-  }
-  char cbuf[512];
+  if (!ajustes_lm_cores_capa()) { lms_cores_capa(NULL, &palAtual); return; }
+  if (blurTex && !glIsTexture(blurTex)) { blurTex = 0; blurKey[0] = 0; palId[0] = 0; }
+  char cbuf[640];
   const char *curl = capaDeItem(cur, cbuf, sizeof cbuf);
-  if (!strcmp(palId, cur->id) && !strcmp(lastCapaUrl, curl)) return;
+  if (!strcmp(palId, cur->id) && !strcmp(lastCapaUrl, curl) && blurTex) return;
   if (curl[0]) {
     unsigned char px[16 * 16 * 4];
     if (tex_cores(curl, px)) {
@@ -314,6 +342,7 @@ static int obterRecentes(LtItem *out, int max) {
 // --- Desenho base ----------------------------------------------------------------
 static void desenharFundoStudio(float W, float H, int comBlur) {
   gfx_cor((GfxRect){0, 0, W, H}, 0, palAtual.fundo[0], palAtual.fundo[1], palAtual.fundo[2], 1.0f);
+  if (blurTex && !glIsTexture(blurTex)) { blurTex = 0; blurKey[0] = 0; palId[0] = 0; }
   if (comBlur && blurTex && ajustes_lm_cores_capa()) {
     gfx_rect((GfxRect){0, 0, W, H}, blurTex, GFX_SNAP, 0, 0, 0, 0, 1, 1, 1, 0.28f);
     gfx_cor((GfxRect){0, 0, W, H}, 0, palAtual.fundo[0] * 0.5f, palAtual.fundo[1] * 0.5f, palAtual.fundo[2] * 0.5f, 0.72f);
@@ -379,13 +408,14 @@ static void irParaAba(int nova) {
   aba = nova;
   buscaAtiva = 0;
   focoIdx = 0;
+  focoMudou = 0;
   filaReordenando = 0;
   lyricsSheet = 0;
   if (aba == ST_BIBLIOTECA) {
     if (lmstudio_lib_permissao_audio()) lmstudio_lib_escanear_local(0);
     lmstudio_lib_atualizar_servidor(0);
   } else if (aba == ST_SERVIDOR) {
-    fonteSel = LMS_FONT_SERV;
+    // Minor J: nao altera fonteSel permanentemente!
     lmstudio_lib_atualizar_servidor(0);
   } else if (aba == ST_TOCANDO) {
     zona = ST_Z_CONTROLES;
@@ -416,7 +446,8 @@ static void ptBuscar(int a, int b) {
 static void ptLimparBusca(int a, int b) { (void)a; (void)b; buscaAtiva = 0; buscaTxt[0] = 0; }
 static void ptPermAudio(int a, int b) { (void)a; (void)b; lmstudio_lib_pedir_permissao_audio(); }
 static void ptEscanearLocal(int a, int b) { (void)a; (void)b; lmstudio_lib_escanear_local(1); }
-static void ptEscolherPasta(int a, int b) { (void)a; (void)b; lmstudio_lib_escolher_pasta_usb(); lmstudio_lib_escanear_local(1); }
+// MUST B: NAO escaneia antes do seletor retornar; onActivityResult dispara rescan automatico!
+static void ptEscolherPasta(int a, int b) { (void)a; (void)b; lmstudio_lib_escolher_pasta_usb(); }
 static void ptSrvModal(int a, int b) {
   (void)a; (void)b;
   LmsServidorCfg c; lmstudio_lib_servidor_obter(&c);
@@ -458,6 +489,12 @@ static void tocarGrupoLib(int gIdx) {
 }
 
 static void ptGrupoLib(int idx, int b) { (void)b; tocarGrupoLib(idx); }
+static void ptPlaylistLib(int idx, int b) {
+  (void)b;
+  LtItem fila[LM_FILA_MAX];
+  int n = lmstudio_lib_playlist_tocar(idx, fila, LM_FILA_MAX);
+  if (n > 0) { lmus_tocar_lista(fila, n, 0); irParaAba(ST_TOCANDO); }
+}
 static void ptFaixaLib(int idx, int b) {
   (void)b;
   atualizarLibCache();
@@ -493,7 +530,7 @@ static void ptCtrl(int ac, int b) {
   }
   else if (ac == 4) eqtela_abrir();
   else if (ac == 5) ajustes_lm_definir_vinil((ajustes_lm_vinil() + 1) % LMS_VINIL_N);
-  else if (ac == 6) { lyricsSheet = !lyricsSheet; lyricsFoco = 0; }
+  else if (ac == 6) { lyricsSheet = !lyricsSheet; lyricsFoco = 0; letraManualAte = 0; }
   else if (ac == 7) irParaAba(ST_FILA);
   else if (ac == 8) ajustes_lm_definir_romanizar(!ajustes_lm_romanizar());
   else if (ac == 9 && tem) {
@@ -513,10 +550,12 @@ static void ptCtrl(int ac, int b) {
 }
 
 static void ptFilaIr(int idx, int b) { (void)b; lmus_ir(idx); }
+static void ptFilaSegurar(int idx, int b) { (void)b; focoIdx = idx; filaReordenando = 1; }
 static void ptFilaMover(int idx, int dir) {
   if (lmus_fila_mover(idx, dir)) {
     focoIdx += dir;
     if (focoIdx < 0) focoIdx = 0;
+    focoMudou = 1;
   }
 }
 static void ptBuscarBarra(int pct1000, int b) {
@@ -524,7 +563,15 @@ static void ptBuscarBarra(int pct1000, int b) {
   double dur = lmus_dur();
   if (dur > 1.0 && pct1000 >= 0 && pct1000 <= 1000) lmus_buscar(dur * (pct1000 / 1000.0));
 }
-static void ptLetraSeek(int ms, int b) { (void)b; if (ms >= 0) lmus_buscar(ms / 1000.0); }
+// Minor I: seek de letra sincronizada compensa o offset configurado pelo usuario
+static void ptLetraSeek(int ms, int b) {
+  (void)b;
+  LtItem cur;
+  int offMs = lmus_atual(&cur) ? lmstudio_lib_offset_obter(cur.id) : 0;
+  double alvoSeg = (ms - offMs) / 1000.0;
+  if (alvoSeg < 0.0) alvoSeg = 0.0;
+  lmus_buscar(alvoSeg);
+}
 static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; }
 static void ptSyncYt(int a, int b) {
   (void)a; (void)b;
@@ -537,9 +584,26 @@ static void ptSyncYt(int a, int b) {
   contaModal = 0;
 }
 
-// --- Rolagem por dedo (ponteiro_rolagem) -----------------------------------------
+// --- Rolagem por dedo (vertical + horizontal na fileira Mixes do celular) --------
 static int stRolar(const PonteiroRolagem *e) {
-  if (!e->eixoY) return 0;
+  if (!e->eixoY) {
+    // Rolagem horizontal na fileira Mixes do celular
+    if (modoCelular() && aba == ST_INICIO && !buscaAtiva && mixMaxScroll > 1.0f) {
+      float ey = e->y / lmEsc();
+      if (ey >= mixBandY0 && ey <= mixBandY1) {
+        if (e->fase == PONT_ROL_INICIO) return 1;
+        if (e->fase == PONT_ROL_MOVER || e->fase == PONT_ROL_INERCIA) {
+          float n = mixScroll - e->delta / lmEsc();
+          int parou = (n <= 0.0f || n >= mixMaxScroll);
+          if (n < 0.0f) n = 0.0f;
+          if (n > mixMaxScroll) n = mixMaxScroll;
+          mixScroll = n;
+          return !parou;
+        }
+      }
+    }
+    return 0;
+  }
   float *v = NULL, mx = 0.0f;
   if (lyricsSheet) { v = &letraScroll; mx = letraMaxScroll; }
   else if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) { v = &libScroll; mx = libMaxScroll; }
@@ -553,13 +617,14 @@ static int stRolar(const PonteiroRolagem *e) {
     if (n < 0.0f) n = 0.0f;
     if (n > mx) n = mx;
     *v = n;
+    if (lyricsSheet) letraManualAte = SDL_GetTicks() + 5000u;
     return !parou;
   }
   return 0;
 }
 
-// --- Barra de progresso interativa (clique/toque faz seek) -----------------------
-static void desenharBarraProgresso(GfxRect bar, double pos, double dur, int comGlow) {
+// --- Barra de progresso interativa (toque/clique + foco D-pad Left/Right seek) ---
+static void desenharBarraProgresso(GfxRect bar, double pos, double dur, int comGlow, int foc) {
   float frac = dur > 0.5 ? (float)(pos / dur) : 0.0f;
   if (frac < 0.0f) frac = 0.0f;
   if (frac > 1.0f) frac = 1.0f;
@@ -574,6 +639,7 @@ static void desenharBarraProgresso(GfxRect bar, double pos, double dur, int comG
             palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.98f);
     gfx_cor((GfxRect){bar.x + fillW - 7.0f, bar.y + bar.h * 0.5f - 7.0f, 14.0f, 14.0f}, 0.5f, 1, 1, 1, 0.98f);
   }
+  if (foc) gfx_anel_fora((GfxRect){bar.x - 4, bar.y - 6, bar.w + 8, bar.h + 12}, 0.5f, 2.0f, 2.5f, 1, 1, 1, 0.96f);
   if (dur > 1.0) {
     float segW = bar.w / 20.0f;
     float hitH = fmaxf(bar.h + 24.0f, toqueMin());
@@ -584,7 +650,7 @@ static void desenharBarraProgresso(GfxRect bar, double pos, double dur, int comG
   }
 }
 
-// --- Cabecalho TV e Celular (respeita ajustes_rail_largura_fixa e ilha) ----------
+// --- Cabecalho TV e Celular ------------------------------------------------------
 static void desenharTopoTV(float W) {
   float lx = x0();
   float ilhaX = ajustes_ilha_x() / lmEsc();
@@ -629,24 +695,23 @@ static void desenharTopoCelular(float W) {
   desenharBotaoCirc(W - 86, 36, 40, "⚙", 0, 0, ptAjustes, 0, 0);
 }
 
-// Dock inferior do celular: SEMPRE preserva Inicio / Explorar / Biblioteca / Servidor / Buscar
-// mesmo quando ha musica tocando (mini-barra fica logo acima do dock!).
 static void desenharDockCelular(float W, float H) {
   LtItem cur; int tem = lmus_atual(&cur);
   float navH = fmaxf(58.0f, toqueMin());
   float navY = H - navH - 10.0f;
 
   if (tem && aba != ST_TOCANDO) {
-    float my = navY - 66.0f;
-    GfxRect mini = { 16, my, W - 32, 58 };
+    float mh = fmaxf(58.0f, toqueMin());
+    float my = navY - mh - 8.0f;
+    GfxRect mini = { 16, my, W - 32, mh };
     gfx_cor(mini, 0.5f, 0.08f, 0.14f, 0.12f, 0.94f);
     gfx_anel(mini, 0.5f, 1.2f, 1, 1, 1, 0.18f);
-    char cbuf[512];
-    desenharCapa((GfxRect){mini.x + 8, mini.y + 7, 44, 44}, 0.22f, capaDeItem(&cur, cbuf, sizeof cbuf), 0);
-    dTxtLim(TXT_BODY, cur.titulo, mini.x + 62, mini.y + 8, mini.w - 124, 245, 248, 250, 255);
-    dTxtLim(TXT_CAPTION, cur.canal, mini.x + 62, mini.y + 32, mini.w - 124, 175, 190, 185, 230);
-    alvo((GfxRect){mini.x, mini.y, mini.w - 58, mini.h}, NULL, ptAba, ST_TOCANDO, 0);
-    desenharBotaoCirc(mini.x + mini.w - 29, mini.y + 29, 42, lmus_estado() == LM_TOCANDO ? "❚❚" : "▶",
+    char cbuf[640];
+    desenharCapa((GfxRect){mini.x + 8, mini.y + (mh - 44) * 0.5f, 44, 44}, 0.22f, capaDeItem(&cur, cbuf, sizeof cbuf), 0);
+    dTxtLim(TXT_BODY, cur.titulo, mini.x + 62, mini.y + mh * 0.16f, mini.w - 128, 245, 248, 250, 255);
+    dTxtLim(TXT_CAPTION, cur.canal, mini.x + 62, mini.y + mh * 0.54f, mini.w - 128, 175, 190, 185, 230);
+    alvo((GfxRect){mini.x, mini.y, mini.w - 64, mini.h}, NULL, ptAba, ST_TOCANDO, 0);
+    desenharBotaoCirc(mini.x + mini.w - 30, mini.y + mh * 0.5f, 44, lmus_estado() == LM_TOCANDO ? "❚❚" : "▶",
                       1, 0, ptCtrl, 1, 0);
   }
 
@@ -671,7 +736,7 @@ static void desenharDockCelular(float W, float H) {
   }
 }
 
-// --- Tela Inicio (TV + Celular + Resultados de Busca visiveis!) ------------------
+// --- Tela Inicio (TV + Celular + Resultados de Busca D-pad reais!) ---------------
 static void desenharInicio(float W, float H) {
   if (buscaAtiva) {
     float lx = x0(), y = modoCelular() ? 76.0f : 106.0f;
@@ -685,33 +750,41 @@ static void desenharInicio(float W, float H) {
     int est = legacytube_disponivel() ? lmus_lista_estado(LM_L_HUMOR) : LT_PRONTO;
     if (est == LT_CARREGANDO && nYt == 0) {
       dTxt(TXT_BODY, i18n("Buscando músicas..."), lx, y + 12, 195, 210, 205, 230);
+      buscaLocN = 0; buscaYtN = 0;
       return;
     }
     atualizarLibCache();
-    int nLocM = 0;
-    for (int i = 0; i < libCacheN && nLocM < 5 && y < H - 220; i++) {
-      if (strcasestr(libCache[i].titulo, buscaTxt) || strcasestr(libCache[i].artista, buscaTxt)) {
-        GfxRect r = { lx, y, W - lx - 48, 52 };
-        gfx_cor(r, 0.22f, 1, 1, 1, (zona == ST_Z_CONTEUDO && focoIdx == nLocM) ? 0.15f : 0.06f);
-        dTxtLim(TXT_BODY, libCache[i].titulo, r.x + 14, r.y + 6, r.w - 140, 245, 248, 250, 255);
-        dTxtLim(TXT_CAPTION, libCache[i].artista, r.x + 14, r.y + 28, r.w - 140, 175, 190, 185, 225);
+    buscaLocN = 0;
+    float rowH = fmaxf(56.0f, toqueMin());
+    for (int i = 0; i < libCacheN && buscaLocN < 5 && y < H - 240; i++) {
+      if (contemSemCaixa(libCache[i].titulo, buscaTxt) || contemSemCaixa(libCache[i].artista, buscaTxt) ||
+          contemSemCaixa(libCache[i].album, buscaTxt)) {
+        buscaLocIdx[buscaLocN] = i;
+        GfxRect r = { lx, y, W - lx - 48, rowH };
+        int foc = (zona == ST_Z_CONTEUDO && focoIdx == buscaLocN);
+        gfx_cor(r, 0.22f, 1, 1, 1, foc ? 0.16f : 0.06f);
+        if (foc) gfx_anel_fora(r, 0.22f, 2.0f, 2.0f, 1, 1, 1, 0.94f);
+        dTxtLim(TXT_BODY, libCache[i].titulo, r.x + 14, r.y + 8, r.w - 140, 245, 248, 250, 255);
+        dTxtLim(TXT_CAPTION, libCache[i].artista, r.x + 14, r.y + 32, r.w - 140, 175, 190, 185, 225);
         alvo(r, NULL, ptFaixaLib, i, 0);
-        y += 58.0f; nLocM++;
+        y += rowH + 6.0f; buscaLocN++;
       }
     }
     int cols = modoCelular() ? 2 : 5;
     float gap = 16.0f, cw = (W - lx - 48.0f - gap * (cols - 1)) / cols;
     if (cw > 230.0f) cw = 230.0f;
+    buscaYtN = 0;
     for (int i = 0; i < nYt; i++) {
       int col = i % cols, row = i / cols;
       float cx = lx + col * (cw + gap), cy = y + row * (cw + 62.0f);
       if (cy + cw > H - 90) break;
-      desenharCapa((GfxRect){cx, cy, cw, cw}, 0.08f, yt[i].capa, zona == ST_Z_CONTEUDO && focoIdx == nLocM + i);
+      desenharCapa((GfxRect){cx, cy, cw, cw}, 0.08f, yt[i].capa, zona == ST_Z_CONTEUDO && focoIdx == buscaLocN + i);
       dTxtLim(TXT_BODY, yt[i].titulo, cx, cy + cw + 6, cw, 242, 245, 248, 255);
       dTxtLim(TXT_CAPTION, yt[i].canal, cx, cy + cw + 30, cw, 170, 185, 180, 220);
       alvo((GfxRect){cx, cy, cw, cw + 46}, NULL, ptTocarHome, i, 3);
+      buscaYtN++;
     }
-    if (nLocM == 0 && nYt == 0) dTxt(TXT_BODY, i18n("Nenhum resultado encontrado."), lx, y + 12, 185, 198, 195, 230);
+    if (buscaLocN == 0 && buscaYtN == 0) dTxt(TXT_BODY, i18n("Nenhum resultado encontrado."), lx, y + 12, 185, 198, 195, 230);
     return;
   }
 
@@ -721,7 +794,7 @@ static void desenharInicio(float W, float H) {
   int nIni = legacytube_disponivel() ? legacytube_itens_slot(LT_SLOT_INICIO, inicio, 24) : 0;
   int nRec = obterRecentes(rec, 16);
   int nPv = legacytube_disponivel() ? lmus_lista_itens(LM_L_PARAVOCE, pv, 16) : 0;
-  char cbuf[512];
+  char cbuf[640];
 
   if (modoCelular()) {
     float y = 74.0f - homeScroll;
@@ -742,35 +815,45 @@ static void desenharInicio(float W, float H) {
 
     dTxt(TXT_TITULO3, i18n("Recentes"), lx, y, 245, 248, 250, 255); y += 34.0f;
     int mRec = nRec > 4 ? 4 : nRec;
+    float rH = fmaxf(64.0f, toqueMin());
     for (int i = 0; i < mRec; i++) {
-      GfxRect r = { lx, y, cw, 60 };
+      GfxRect r = { lx, y, cw, rH };
       gfx_cor(r, 0.22f, 1, 1, 1, 0.06f);
-      desenharCapa((GfxRect){r.x + 6, r.y + 6, 48, 48}, 0.18f, capaDeItem(&rec[i], cbuf, sizeof cbuf), 0);
-      dTxtLim(TXT_BODY, rec[i].titulo, r.x + 64, r.y + 8, r.w - 84, 245, 248, 250, 255);
-      dTxtLim(TXT_CAPTION, rec[i].canal, r.x + 64, r.y + 34, r.w - 84, 175, 190, 185, 225);
+      desenharCapa((GfxRect){r.x + 8, r.y + (rH - 48) * 0.5f, 48, 48}, 0.18f, capaDeItem(&rec[i], cbuf, sizeof cbuf), 0);
+      dTxtLim(TXT_BODY, rec[i].titulo, r.x + 66, r.y + rH * 0.18f, r.w - 86, 245, 248, 250, 255);
+      dTxtLim(TXT_CAPTION, rec[i].canal, r.x + 66, r.y + rH * 0.56f, r.w - 86, 175, 190, 185, 225);
       alvo(r, NULL, ptTocarHome, i, 1);
-      y += 66.0f;
+      y += rH + 8.0f;
     }
 
-    // Fileira Mixes / Feito para voce no celular (mockup Phone Home!)
+    // Fileira Mixes com rolagem horizontal (3o+ cartao acessivel sem corte!)
     y += 14.0f;
     dTxt(TXT_TITULO3, i18n("Feito para você"), lx, y, 245, 248, 250, 255); y += 34.0f;
-    float mw = (cw - 14.0f) * 0.5f;
-    for (int i = 0; i < 3; i++) {
-      float mx = lx + i * (mw + 12.0f);
-      if (mx > W) break;
+    float mw = fmaxf(152.0f, (cw - 14.0f) * 0.48f);
+    float mh = mw * 0.80f;
+    int nMix = 4;
+    float totalMixW = nMix * (mw + 12.0f) - 12.0f;
+    mixMaxScroll = totalMixW > cw ? totalMixW - cw : 0.0f;
+    if (mixScroll < 0.0f) mixScroll = 0.0f;
+    if (mixScroll > mixMaxScroll) mixScroll = mixMaxScroll;
+    mixBandY0 = y; mixBandY1 = y + mh;
+    gfx_recorte(lx, y - 4, cw, mh + 8);
+    for (int i = 0; i < nMix; i++) {
+      float mx = lx + i * (mw + 12.0f) - mixScroll;
+      if (mx + mw < lx || mx > lx + cw) continue;
       const LtItem *src = (i < nPv) ? &pv[i] : (i < nIni ? &inicio[i] : NULL);
-      GfxRect mr = { mx, y, mw, mw * 0.80f };
+      GfxRect mr = { mx, y, mw, mh };
       desenharCapa(mr, 0.10f, src ? capaDeItem(src, cbuf, sizeof cbuf) : "", 0);
       gfx_rect(mr, 0, GFX_VEU_CARD, 0, 0, 0, 0.10f, 0, 0, 0, 0.85f);
       dTxtLim(TXT_BODY, src ? src->titulo : i18n("Descoberta"), mr.x + 12, mr.y + mr.h - 34, mr.w - 24, 248, 250, 252, 255);
-      alvo(mr, NULL, ptTocarHome, i, nPv > 0 ? 2 : 0);
+      if (src) alvo(mr, NULL, ptTocarHome, i, (i < nPv) ? 2 : 0);
     }
-    homeMaxScroll = fmaxf(0.0f, (y + homeScroll + mw * 0.80f + 160.0f) - H);
+    gfx_sem_recorte();
+    homeMaxScroll = fmaxf(0.0f, (y + homeScroll + mh + 180.0f) - H);
     return;
   }
 
-  // --- TV Home (Em destaque + Recentes + Feito para voce com arte real!) ---
+  // --- TV Home ---
   float y = 104.0f;
   float availW = W - lx - 48.0f;
   float heroW = availW * 0.44f;
@@ -791,6 +874,7 @@ static void desenharInicio(float W, float H) {
   float rx = lx + heroW + 32.0f;
   float rw = W - rx - 48.0f;
   dTxt(TXT_TITULO3, i18n("Recentes"), rx, y - 4, 245, 248, 250, 255);
+  homeRecVisiveis = 0;
   int mRec = nRec > 5 ? 5 : nRec;
   for (int i = 0; i < mRec; i++) {
     GfxRect rr = { rx, y + 36.0f + i * 76.0f, rw, 66 };
@@ -802,29 +886,31 @@ static void desenharInicio(float W, float H) {
     dTxtLim(TXT_BODY, rec[i].titulo, rr.x + 70, rr.y + 10, rr.w - 92, 245, 248, 250, 255);
     dTxtLim(TXT_CAPTION, rec[i].canal, rr.x + 70, rr.y + 36, rr.w - 92, 175, 190, 185, 225);
     alvo(rr, NULL, ptTocarHome, i, 1);
+    homeRecVisiveis++;
   }
 
   float my = y + heroH + 30.0f;
   dTxt(TXT_TITULO3, i18n("Feito para você"), lx, my, 245, 248, 250, 255);
   my += 36.0f;
-  int nMix = 5;
+  int nMix = (nPv > 0) ? (nPv < 5 ? nPv : 5) : (nIni > 1 ? (nIni - 1 < 5 ? nIni - 1 : 5) : 0);
+  homeMixVisiveis = nMix;
   float gap = 18.0f;
-  float mw = (availW - gap * (nMix - 1)) / nMix;
+  float mw = (availW - gap * 4.0f) / 5.0f;
   float mh = fminf(H - my - 36.0f, mw * 0.72f);
   if (mh < 120.0f) mh = 120.0f;
   for (int i = 0; i < nMix; i++) {
-    const LtItem *src = (i < nPv) ? &pv[i] : (i + 1 < nIni ? &inicio[i + 1] : NULL);
+    const LtItem *src = (nPv > 0) ? &pv[i] : &inicio[i + 1];
     GfxRect mr = { lx + i * (mw + gap), my, mw, mh };
     int foc = (zona == ST_Z_CONTEUDO && focoIdx == 6 + i);
-    desenharCapa(mr, 0.08f, src ? capaDeItem(src, cbuf, sizeof cbuf) : "", foc);
+    desenharCapa(mr, 0.08f, capaDeItem(src, cbuf, sizeof cbuf), foc);
     gfx_rect(mr, 0, GFX_VEU_CARD, 0, 0, 0, 0.08f, 0, 0, 0, 0.85f);
-    dTxtLim(TXT_BODY, src ? src->titulo : i18n("Descoberta"), mr.x + 14, mr.y + mr.h - 48, mr.w - 28, 248, 250, 252, 255);
-    dTxtLim(TXT_CAPTION, src ? src->canal : "LegacyMusic Studio", mr.x + 14, mr.y + mr.h - 24, mr.w - 28, 180, 198, 192, 225);
+    dTxtLim(TXT_BODY, src->titulo, mr.x + 14, mr.y + mr.h - 48, mr.w - 28, 248, 250, 252, 255);
+    dTxtLim(TXT_CAPTION, src->canal, mr.x + 14, mr.y + mr.h - 24, mr.w - 28, 180, 198, 192, 225);
     alvo(mr, NULL, ptTocarHome, nPv > 0 ? i : (i + 1), nPv > 0 ? 2 : 0);
   }
 }
 
-// --- Tela Explorar (distinta do Inicio: Humores/Generos + Em alta) ---------------
+// --- Tela Explorar ---------------------------------------------------------------
 static void desenharExplorar(float W, float H) {
   float lx = x0();
   float y = modoCelular() ? 76.0f : 108.0f;
@@ -843,7 +929,7 @@ static void desenharExplorar(float W, float H) {
   int cols = modoCelular() ? 2 : 4;
   float gap = 14.0f;
   float mw = (availW - gap * (cols - 1)) / cols;
-  float mh = modoCelular() ? 66.0f : 82.0f;
+  float mh = modoCelular() ? fmaxf(66.0f, toqueMin()) : 82.0f;
   for (int i = 0; i < 8; i++) {
     int c = i % cols, r = i / cols;
     GfxRect mr = { lx + c * (mw + gap), y + r * (mh + gap), mw, mh };
@@ -870,7 +956,7 @@ static void desenharExplorar(float W, float H) {
   if (aw > 235.0f) aw = 235.0f;
   for (int i = 0; i < nA && i < ac; i++) {
     GfxRect cr = { lx + i * (aw + gap), y, aw, aw };
-    if (cr.y + cr.h + 44 > H - (modoCelular() ? 130.0f : 28.0f)) break;
+    if (cr.y + cr.h + 44 > H - (modoCelular() ? 150.0f : 28.0f)) break;
     int foc = (zona == ST_Z_CONTEUDO && focoIdx == 8 + i);
     desenharCapa(cr, 0.08f, emAlta[i].capa, foc);
     dTxtLim(TXT_BODY, emAlta[i].titulo, cr.x, cr.y + cr.h + 6, cr.w, 242, 245, 248, 255);
@@ -879,9 +965,10 @@ static void desenharExplorar(float W, float H) {
   }
 }
 
-// --- Biblioteca Hi-Res & Meu servidor (grade de albuns + scroll + SAF) -----------
+// --- Biblioteca Hi-Res & Meu servidor --------------------------------------------
 static void desenharBiblioteca(float W, float H) {
   atualizarLibCache();
+  int fEf = fonteEfetiva();
   int nTot = 0, nUsb = 0, nDisp = 0, nServ = 0;
   lmstudio_lib_contagens(&nTot, &nUsb, &nDisp, &nServ);
   LmsServidorCfg sc; lmstudio_lib_servidor_obter(&sc);
@@ -899,7 +986,7 @@ static void desenharBiblioteca(float W, float H) {
     int fCnt[4] = { nTot, nUsb, nDisp, nServ };
     for (int i = 0; i < 4; i++) {
       GfxRect sr = { lx, gy + 30.0f + i * 54.0f, sw, 46 };
-      int ativa = (fonteSel == i);
+      int ativa = (fEf == i);
       int foc = (zona == ST_Z_FONTES && focoIdx == i);
       gfx_cor(sr, 0.26f, ativa ? palAtual.acento[0] : 1, ativa ? palAtual.acento[1] : 1,
               ativa ? palAtual.acento[2] : 1, ativa ? 0.22f : (foc ? 0.14f : 0.04f));
@@ -930,100 +1017,111 @@ static void desenharBiblioteca(float W, float H) {
   } else {
     const char *fNomes[4] = { i18n("Todas"), "USB", i18n("Aparelho"), i18n("Servidor") };
     float px = lx;
+    float ph = fmaxf(38.0f, toqueMin());
     for (int i = 0; i < 4; i++) {
       float pw = fmaxf(74.0f, largTxt(TXT_BODY, fNomes[i]) + 26.0f);
       if (px + pw > W - 16) break;
-      desenharPilula((GfxRect){px, gy, pw, 36}, fNomes[i], fonteSel == i, 0, ptFonte, i, 0);
+      desenharPilula((GfxRect){px, gy, pw, ph}, fNomes[i], fEf == i, 0, ptFonte, i, 0);
       px += pw + 8.0f;
     }
-    gy += 48.0f;
-    GfxRect scCard = { lx, gy, gw, 58 };
+    gy += ph + 10.0f;
+    GfxRect scCard = { lx, gy, gw, fmaxf(58.0f, toqueMin()) };
     gfx_cor(scCard, 0.20f, 1, 1, 1, 0.07f);
     gfx_anel(scCard, 0.20f, 1.0f, 1, 1, 1, 0.14f);
     dTxtLim(TXT_BODY, sc.nome[0] ? sc.nome : i18n("Conectar ao meu servidor"), scCard.x + 14, scCard.y + 8, scCard.w - 140, 245, 248, 250, 255);
     dTxtLim(TXT_CAPTION, sc.conectado ? sc.url : "Navidrome · Jellyfin · Subsonic", scCard.x + 14, scCard.y + 32, scCard.w - 140, 175, 195, 188, 225);
-    desenharPilula((GfxRect){scCard.x + scCard.w - 118, scCard.y + 11, 106, 36}, i18n("Configurar"), 1, 0, ptSrvModal, 0, 0);
-    gy += 70.0f;
+    desenharPilula((GfxRect){scCard.x + scCard.w - 118, scCard.y + (scCard.h - 38) * 0.5f, 106, 38}, i18n("Configurar"), 1, 0, ptSrvModal, 0, 0);
+    gy += scCard.h + 10.0f;
   }
+  libGwCache = gw;
 
-  // Pilulas de filtro + Ordenar (alcancaveis por D-pad na zona ST_Z_FILTROS!)
+  // Pilulas de filtro + Ordenar (registra quantas couberam para Minor H!)
   const char *sortNm[3] = { i18n("Recentes"), "A–Z", i18n("Qualidade") };
   char sortLbl[64];
   snprintf(sortLbl, sizeof sortLbl, "%s · %s", i18n("Ordenar"), sortNm[libSort]);
   const char *filtros[6] = { i18n("Álbuns"), i18n("Artistas"), i18n("Pastas"), i18n("Playlists"), i18n("Só Hi-Res"), sortLbl };
-  float fx = gx;
+  float fx = gx, fh = fmaxf(38.0f, toqueMin());
+  nFiltrosVisiveis = 0;
   for (int i = 0; i < 6; i++) {
     float fw = largTxt(TXT_BODY, filtros[i]) + 30.0f;
     if (fw < 88.0f) fw = 88.0f;
     if (fx + fw > gx + gw + 4.0f) break;
     int ativa = (i < 4 && libFiltro == i) || (i == 4 && libSoHiRes);
     int foc = (zona == ST_Z_FILTROS && focoIdx == i);
-    desenharPilula((GfxRect){fx, gy, fw, 38}, filtros[i], ativa, foc, ptLibFiltro, i, 0);
+    desenharPilula((GfxRect){fx, gy, fw, fh}, filtros[i], ativa, foc, ptLibFiltro, i, 0);
     fx += fw + 10.0f;
+    nFiltrosVisiveis++;
   }
-  gy += 54.0f;
+  gy += fh + 14.0f;
 
-  if (!permOk && fonteSel != LMS_FONT_SERV) {
-    GfxRect pb = { gx, gy, gw, 76 };
+  // Banner de permissao de audio (alcancavel por D-pad na zona ST_Z_CONTEUDO com focoIdx == -1 ou 0 quando vazio!)
+  int mostraPerm = (!permOk && fEf != LMS_FONT_SERV);
+  if (mostraPerm) {
+    GfxRect pb = { gx, gy, gw, 78 };
     gfx_cor(pb, 0.18f, palAtual.acento[0] * 0.25f, palAtual.acento[1] * 0.25f, palAtual.acento[2] * 0.25f, 0.92f);
     gfx_anel(pb, 0.18f, 1.2f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.55f);
     dTxtLim(TXT_BODY, i18n("Permita acesso ao áudio local para ver suas músicas FLAC/MP3."), pb.x + 16, pb.y + 12, pb.w - 220, 245, 248, 250, 255);
     dTxtLim(TXT_CAPTION, i18n("Para pendrives USB e arquivos .cue, use também + Adicionar pasta USB."), pb.x + 16, pb.y + 42, pb.w - 220, 185, 205, 198, 235);
-    desenharPilula((GfxRect){pb.x + pb.w - 196, pb.y + 18, 180, 40}, i18n("Permitir áudio"), 1, 0, ptPermAudio, 0, 0);
-    gy += 90.0f;
+    int focPerm = (zona == ST_Z_CONTEUDO && focoIdx == -1);
+    desenharPilula((GfxRect){pb.x + pb.w - 196, pb.y + 18, 180, 42}, i18n("Permitir áudio"), 1, focPerm, ptPermAudio, 0, 0);
+    gy += 92.0f;
   }
 
-  float areaH = H - gy - (modoCelular() ? 142.0f : 28.0f);
+  float areaH = H - gy - (modoCelular() ? 160.0f : 28.0f);
   if (areaH < 120.0f) areaH = 120.0f;
 
-  int nItens = (libFiltro == 3) ? libCacheN : libGruposN;
+  int nItens = (libFiltro == 3) ? plCacheN : libGruposN;
   if (nItens == 0) {
     const char *msg = (lmstudio_lib_estado_local() == LT_CARREGANDO || lmstudio_lib_estado_servidor() == LT_CARREGANDO)
                       ? i18n("Escaneando biblioteca...") : i18n("Nenhuma faixa encontrada nesta fonte.");
     dTxt(TXT_BODY, msg, gx, gy + 20, 185, 200, 195, 235);
-    desenharPilula((GfxRect){gx, gy + 64, 210, 40}, i18n("Escanear novamente"), 0, 0, ptEscanearLocal, 0, 0);
+    int focRescan = (zona == ST_Z_CONTEUDO && focoIdx == 0);
+    desenharPilula((GfxRect){gx, gy + 64, 210, 42}, i18n("Escanear novamente"), 0, focRescan, ptEscanearLocal, 0, 0);
     libMaxScroll = 0.0f;
     return;
   }
 
   if (zona == ST_Z_CONTEUDO) {
-    if (focoIdx < 0) focoIdx = 0;
+    if (focoIdx < (mostraPerm ? -1 : 0)) focoIdx = mostraPerm ? -1 : 0;
     if (focoIdx >= nItens) focoIdx = nItens - 1;
   }
 
-  int cols = modoCelular() ? 2 : (gw > 1050.0f ? 5 : (gw > 800.0f ? 4 : 3));
+  int cols = libCols(gw);
   float gap = 18.0f;
   float cw = (gw - gap * (cols - 1)) / cols;
   float ch = cw + 58.0f;
+  float plRowH = fmaxf(64.0f, toqueMin() + 8.0f);
   int linhas = (nItens + cols - 1) / cols;
-  float totalH = (libFiltro == 3) ? nItens * 64.0f : linhas * (ch + gap);
+  float totalH = (libFiltro == 3) ? nItens * plRowH : linhas * (ch + gap);
   libMaxScroll = totalH > areaH ? totalH - areaH : 0.0f;
-  if (zona == ST_Z_CONTEUDO) {
-    float alvoY = (libFiltro == 3) ? focoIdx * 64.0f : (focoIdx / cols) * (ch + gap);
-    float itemH = (libFiltro == 3) ? 64.0f : ch;
+
+  // MUST A: acompanha o foco APENAS quando focoMudou foi disparado pelo D-pad!
+  if (focoMudou && zona == ST_Z_CONTEUDO && focoIdx >= 0) {
+    float alvoY = (libFiltro == 3) ? focoIdx * plRowH : (focoIdx / cols) * (ch + gap);
+    float itemH = (libFiltro == 3) ? plRowH : ch;
     if (alvoY < libScroll) libScroll = alvoY;
     if (alvoY + itemH > libScroll + areaH) libScroll = alvoY + itemH - areaH;
+    focoMudou = 0;
   }
   if (libScroll < 0.0f) libScroll = 0.0f;
   if (libScroll > libMaxScroll) libScroll = libMaxScroll;
 
   gfx_recorte(gx - 6, gy - 4, gw + 12, areaH + 8);
-  char cbuf[512];
+  char cbuf[640];
   if (libFiltro == 3) {
-    for (int i = 0; i < libCacheN; i++) {
-      float ry = gy + i * 64.0f - libScroll;
-      if (ry + 60 < gy || ry > gy + areaH) continue;
-      GfxRect r = { gx, ry, gw, 56 };
+    // Playlists reais (.m3u / .m3u8 / .pls) analisadas com lms_playlist_parse!
+    for (int i = 0; i < plCacheN; i++) {
+      float ry = gy + i * plRowH - libScroll;
+      if (ry + plRowH < gy || ry > gy + areaH) continue;
+      GfxRect r = { gx, ry, gw, plRowH - 8.0f };
       int foc = (zona == ST_Z_CONTEUDO && focoIdx == i);
-      gfx_cor(r, 0.22f, 1, 1, 1, foc ? 0.16f : 0.05f);
+      gfx_cor(r, 0.22f, 1, 1, 1, foc ? 0.16f : 0.06f);
       if (foc) gfx_anel_fora(r, 0.22f, 2.0f, 2.0f, 1, 1, 1, 0.94f);
-      char badge[28];
-      lms_badge_qualidade(libCache[i].codec, libCache[i].bits, libCache[i].hz, libCache[i].kbps, 2, 0, badge, sizeof badge);
-      dTxtLim(TXT_BODY, libCache[i].titulo, r.x + 16, r.y + 8, r.w - 150, 245, 248, 250, 255);
-      dTxtLim(TXT_CAPTION, libCache[i].artista, r.x + 16, r.y + 32, r.w - 150, 175, 190, 185, 225);
-      dTxt(TXT_CAPTION, badge, r.x + r.w - 124, r.y + 18, (int)(palAtual.acento[0]*255),
-           (int)(palAtual.acento[1]*255), (int)(palAtual.acento[2]*255), 255);
-      ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, gy, gy + areaH, NULL, ptFaixaLib, i, 0);
+      char sub[48]; snprintf(sub, sizeof sub, "%d", plCache[i].nItens);
+      dTxtLim(TXT_BODY, plCache[i].nome, r.x + 16, r.y + r.h * 0.22f, r.w - 110, 245, 248, 250, 255);
+      dTxt(TXT_CAPTION, sub, r.x + r.w - 72, r.y + r.h * 0.34f,
+           (int)(palAtual.acento[0]*255), (int)(palAtual.acento[1]*255), (int)(palAtual.acento[2]*255), 255);
+      ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, gy, gy + areaH, NULL, ptPlaylistLib, i, 0);
     }
   } else {
     for (int i = 0; i < libGruposN; i++) {
@@ -1049,7 +1147,7 @@ static void desenharBiblioteca(float W, float H) {
   gfx_sem_recorte();
 }
 
-// --- Now Playing: 3 Skins (Padrao, Vinil translucido + rotulo giratorio, Poster) -
+// --- Now Playing: 3 Skins + D-pad seek na barra de progresso ---------------------
 static void desenharSkinSeletor(float W) {
   int skin = ajustes_lm_skin();
   float ilhaX = ajustes_ilha_x() / lmEsc();
@@ -1078,7 +1176,7 @@ static void desenharTocando(float W, float H) {
   int skin = ajustes_lm_skin();
   int red = animRed();
   double pos = lmus_pos(), dur = lmus_dur();
-  char cbuf[512];
+  char cbuf[640];
   const char *curl = tem ? capaDeItem(&cur, cbuf, sizeof cbuf) : "";
   char codec[16] = "", origem[96] = "", badge[64] = "", badgeLongo[96] = "";
   int bits = 0, hz = 0, kbps = 0;
@@ -1095,7 +1193,6 @@ static void desenharTocando(float W, float H) {
   desenharPilula((GfxRect){x0(), modoCelular() ? 22.0f : 32.0f, 112.0f, 40.0f}, i18n("Voltar"), 0, 0, ptAba, abaAnterior, 0);
 
   if (skin == 1 && !retrato()) {
-    // --- VINIL (TV / Paisagem, espelha TV-Now-Playing-Vinyl.png) ---
     const LmsVinil *v = &LMS_VINIL[ajustes_lm_vinil() % LMS_VINIL_N];
     float d = fminf(H * 0.72f, W * 0.40f);
     float slideOff = red ? 0.0f : (1.0f - vinilSlide) * -120.0f;
@@ -1105,20 +1202,16 @@ static void desenharTocando(float W, float H) {
 
     gfx_rect((GfxRect){disc.x - 28, disc.y - 28, disc.w + 56, disc.h + 56}, 0, GFX_SOMBRA, 0.5f, 0, 0, 0.5f,
              v->ar, v->ag, v->ab, 0.42f);
-    // Disco translucido (alpha 0.62, deixa o fundo e o halo brilharem atraves!)
     gfx_cor(disc, 0.5f, v->r, v->g, v->b, 0.62f);
     gfx_anel(disc, 0.5f, 2.2f, v->gr, v->gg, v->gb, 0.55f);
     for (int g = 1; g <= 10; g++) {
-      float f = 0.40f + g * 0.056f;
-      float gd = d * f;
+      float f = 0.40f + g * 0.056f, gd = d * f;
       gfx_anel((GfxRect){cx - gd * 0.5f, cy - gd * 0.5f, gd, gd}, 0.5f, 1.0f,
                v->gr, v->gg, v->gb, (g % 2 == 0) ? 0.24f : 0.11f);
     }
-    // Reflexo estatico de luz diagonal (NAO gira com o disco!)
     gfx_arco(disc, d * 0.28f, 0.06f, 0.10f, 1, 1, 1, 0.14f);
     gfx_arco(disc, d * 0.28f, 0.56f, 0.10f, 1, 1, 1, 0.11f);
 
-    // Rotulo central com arte da capa GIRANDO de verdade via gfx_girar!
     float ld = d * 0.36f;
     GfxRect lbl = { cx - ld * 0.5f, cy - ld * 0.5f, ld, ld };
     GLuint tCapa = curl[0] ? tex_obter_larg(curl, ld) : 0;
@@ -1129,12 +1222,10 @@ static void desenharTocando(float W, float H) {
     gfx_anel(lbl, 0.5f, 2.0f, 0, 0, 0, 0.55f);
     gfx_cor((GfxRect){cx - 8, cy - 8, 16, 16}, 0.5f, 0.85f, 0.88f, 0.90f, 0.95f);
 
-    // Braco cromado animado (gira para o sulco ao tocar)
     float pivX = cx + d * 0.44f, pivY = cy - d * 0.40f;
     gfx_cor((GfxRect){pivX - 30, pivY - 30, 60, 60}, 0.5f, 0.10f, 0.12f, 0.13f, 0.92f);
     gfx_cor((GfxRect){pivX - 18, pivY - 18, 36, 36}, 0.5f, 0.82f, 0.86f, 0.88f, 0.96f);
-    float ang = 0.28f + bracoT * 0.24f;
-    float armLen = d * 0.62f;
+    float ang = 0.28f + bracoT * 0.24f, armLen = d * 0.62f;
     float tipX = pivX - sinf(ang) * armLen, tipY = pivY + cosf(ang) * armLen;
     for (int s = 0; s < 16; s++) {
       float t = s / 15.0f;
@@ -1143,9 +1234,7 @@ static void desenharTocando(float W, float H) {
     }
     gfx_cor((GfxRect){tipX - 10, tipY - 6, 20, 32}, 0.28f, 0.14f, 0.16f, 0.18f, 0.98f);
 
-    // Painel direito (relativo a W!)
-    float rx = cx + d * 0.58f;
-    float rw = W - rx - 48.0f;
+    float rx = cx + d * 0.58f, rw = W - rx - 48.0f;
     if (rw < 360.0f) { rx = W * 0.48f; rw = W - rx - 36.0f; }
     float ry = H * 0.22f;
     dTxtLim(TXT_CAPTION, origem[0] ? origem : "LegacyMusic Studio", rx, ry, rw,
@@ -1158,8 +1247,7 @@ static void desenharTocando(float W, float H) {
       int offMs = lmstudio_lib_offset_obter(cur.id);
       int idxL = lmletra_linha_em(let->linhas, let->n, (int)(pos * 1000.0) + offMs);
       if (idxL >= 0) {
-        char lbuf[260];
-        const char *raw = let->texto + let->linhas[idxL].off;
+        char lbuf[260]; const char *raw = let->texto + let->linhas[idxL].off;
         if (ajustes_lm_romanizar()) { lms_romanizar(raw, lbuf, sizeof lbuf); raw = lbuf; }
         dTxtLim(TXT_TITULO3, raw, rx, ry + 132, rw, 245, 250, 248, 245);
         alvo((GfxRect){rx, ry + 126, rw, 36}, NULL, ptCtrl, 6, 0);
@@ -1169,10 +1257,9 @@ static void desenharTocando(float W, float H) {
     float cyB = ry + 216.0f;
     const char *ic[6] = { "⏮", tocando ? "❚❚" : "▶", "⏭", "♥", "≡", "◎" };
     int acs[6] = { 0, 1, 2, 3, 4, 5 };
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 6; i++)
       desenharBotaoCirc(rx + 28 + i * 70.0f, cyB, i == 1 ? 64.0f : 52.0f, ic[i], i == 1,
                         zona == ST_Z_CONTROLES && focoIdx == i, ptCtrl, acs[i], 0);
-    }
 
     float py = cyB + 64.0f;
     if (badgeLongo[0]) {
@@ -1181,12 +1268,11 @@ static void desenharTocando(float W, float H) {
       dTxtC(TXT_CAPTION, "HI-RES", hr.x + hr.w * 0.5f, hr.y + hr.h * 0.5f, 0, 12, 24, 20, 255);
       dTxtLim(TXT_CAPTION, badgeLongo, rx + 84, py + 2, rw - 84, 225, 235, 232, 240);
     }
-    desenharBarraProgresso((GfxRect){rx + 56, py + 44, rw - 112, 8}, pos, dur, 1);
+    desenharBarraProgresso((GfxRect){rx + 56, py + 44, rw - 112, 8}, pos, dur, 1, zona == ST_Z_BARRA);
     dTxt(TXT_CAPTION, tPos, rx, py + 37, 190, 204, 200, 230);
     dTxt(TXT_CAPTION, tDur, rx + rw - 46, py + 37, 190, 204, 200, 230);
 
-    float by = H - 96.0f;
-    float bw = fminf(176.0f, (rw - 24.0f) / 3.0f);
+    float by = H - 96.0f, bw = fminf(176.0f, (rw - 24.0f) / 3.0f);
     desenharPilula((GfxRect){rx, by, bw, 46}, i18n("Letras"), lyricsSheet, zona == ST_Z_CONTROLES && focoIdx == 6, ptCtrl, 6, 0);
     desenharPilula((GfxRect){rx + bw + 12, by, bw, 46}, i18n("Equalizador"), 0, zona == ST_Z_CONTROLES && focoIdx == 7, ptCtrl, 4, 0);
     desenharPilula((GfxRect){rx + (bw + 12) * 2, by, bw, 46}, i18n("Fila"), 0, zona == ST_Z_CONTROLES && focoIdx == 8, ptCtrl, 7, 0);
@@ -1194,14 +1280,12 @@ static void desenharTocando(float W, float H) {
   }
 
   if (skin == 2) {
-    // --- POSTER (TV + Celular, espelha TV-Now-Playing-Poster.png) ---
     float artW = modoCelular() ? W : W * 0.54f;
     float artH = modoCelular() ? H * 0.46f : H;
     desenharCapa((GfxRect){0, 0, artW, artH}, 0.0f, curl, 0);
     if (!modoCelular()) {
       for (int s = 0; s < 12; s++) {
-        float t = (s + 1) / 12.0f;
-        float fw = artW * 0.34f / 12.0f;
+        float t = (s + 1) / 12.0f, fw = artW * 0.34f / 12.0f;
         gfx_cor((GfxRect){artW * 0.66f + s * fw, 0, fw + 1.5f, artH}, 0,
                 palAtual.fundo[0], palAtual.fundo[1], palAtual.fundo[2], t * t);
       }
@@ -1209,19 +1293,19 @@ static void desenharTocando(float W, float H) {
     gfx_rect((GfxRect){0, artH * 0.45f, artW, artH * 0.55f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0,
              palAtual.fundo[0], palAtual.fundo[1], palAtual.fundo[2], 1.0f);
 
-    // Arco de progresso + barras do visualizador (energia 0 em animacoes reduzidas!)
     float arcW = modoCelular() ? W - 48.0f : artW * 0.84f;
     float arcX = modoCelular() ? 24.0f : x0();
     float arcY = modoCelular() ? artH - 36.0f : H - 150.0f;
     float frac = dur > 0.5 ? (float)(pos / dur) : 0.0f;
     if (frac < 0.0f) frac = 0.0f;
     if (frac > 1.0f) frac = 1.0f;
+    if (zona == ST_Z_BARRA)
+      gfx_anel_fora((GfxRect){arcX - 8, arcY - 42, arcW + 16, 92}, 0.25f, 2.0f, 2.5f, 1, 1, 1, 0.94f);
     int bars = 18;
     for (int i = 0; i < bars; i++) {
       float u = i / (float)(bars - 1);
       float bx = arcX + u * arcW;
-      float arch = sinf(u * (float)M_PI) * 34.0f;
-      float by = arcY - arch;
+      float arch = sinf(u * (float)M_PI) * 34.0f, by = arcY - arch;
       float energia = (red || !tocando) ? 0.0f : (0.35f + 0.65f * fabsf(sinf(vizFase * 3.1f + i * 0.72f)));
       float bh = 10.0f + energia * 32.0f;
       int passou = (u <= frac);
@@ -1233,13 +1317,11 @@ static void desenharTocando(float W, float H) {
               passou ? palAtual.acento[2] : 1.0f, passou ? 0.96f : 0.22f);
       if (dur > 1.0) ponteiro_alvo(bx - 16, by - 20, 32, 64, NULL, ptBuscarBarra, (int)(u * 1000.0f), 0);
     }
-    float phX = arcX + frac * arcW;
-    float phY = arcY - sinf(frac * (float)M_PI) * 34.0f;
+    float phX = arcX + frac * arcW, phY = arcY - sinf(frac * (float)M_PI) * 34.0f;
     gfx_cor((GfxRect){phX - 9, phY - 7, 18, 18}, 0.5f, 1, 1, 1, 0.98f);
     dTxt(TXT_CAPTION, tPos, arcX, arcY + 46, 220, 232, 228, 235);
     dTxt(TXT_CAPTION, tDur, arcX + arcW - 44, arcY + 46, 220, 232, 228, 235);
 
-    // Painel de letras karaoke (relativo a W; passo >= 86 px sem sobreposicao!)
     float lxP = modoCelular() ? 24.0f : artW + 24.0f;
     float lwP = W - lxP - 36.0f;
     float lyP = modoCelular() ? artH + 22.0f : 148.0f;
@@ -1299,8 +1381,7 @@ static void desenharTocando(float W, float H) {
     }
 
     float pyL = lyP + 210.0f;
-    char offStr[48];
-    snprintf(offStr, sizeof offStr, "%s %+.1fs", i18n("Atraso"), offMs / 1000.0f);
+    char offStr[48]; snprintf(offStr, sizeof offStr, "%s %+.1fs", i18n("Atraso"), offMs / 1000.0f);
     desenharPilula((GfxRect){lxP, pyL, 126, 36}, i18n("Romanizar"), ajustes_lm_romanizar(),
                    zona == ST_Z_CONTROLES && focoIdx == 0, ptCtrl, 8, 0);
     desenharPilula((GfxRect){lxP + 134, pyL, 52, 36}, "−", 0, zona == ST_Z_CONTROLES && focoIdx == 1, ptCtrl, 13, 0);
@@ -1309,7 +1390,6 @@ static void desenharTocando(float W, float H) {
     desenharPilula((GfxRect){lxP + 346, pyL, 134, 36}, i18n("Compartilhar"), 0,
                    zona == ST_Z_CONTROLES && focoIdx == 3, ptCtrl, 10, 0);
 
-    // Rodape do Poster: subtitulo em UMA UNICA LINHA com reticencias + botoes completos!
     float fy = H - (modoCelular() ? 148.0f : 124.0f);
     char sub1[240];
     if (badge[0]) snprintf(sub1, sizeof sub1, "%s · %s", tem ? cur.canal : "", badge);
@@ -1333,7 +1413,7 @@ static void desenharTocando(float W, float H) {
     return;
   }
 
-  // --- PADRAO (TV + Celular) ---
+  // --- PADRAO ---
   if (retrato()) {
     float sz = fminf(W - 64.0f, H * 0.40f);
     float ax = (W - sz) * 0.5f, ay = 82.0f;
@@ -1341,18 +1421,17 @@ static void desenharTocando(float W, float H) {
     float ty = ay + sz + 22.0f;
     dTxtLim(TXT_TITULO2, tem ? cur.titulo : i18n("Nada tocando"), 28, ty, W - 56, 245, 250, 248, 255);
     dTxtLim(TXT_BODY, tem ? cur.canal : "", 28, ty + 38, W - 56, 190, 206, 202, 235);
-    desenharBarraProgresso((GfxRect){28, ty + 82, W - 56, 8}, pos, dur, 1);
+    desenharBarraProgresso((GfxRect){28, ty + 82, W - 56, 8}, pos, dur, 1, zona == ST_Z_BARRA);
     dTxt(TXT_CAPTION, tPos, 28, ty + 96, 185, 200, 196, 225);
     dTxt(TXT_CAPTION, tDur, W - 72, ty + 96, 185, 200, 196, 225);
     float cyB = ty + 148.0f;
     desenharBotaoCirc(W * 0.5f - 82, cyB, 52, "⏮", 0, 0, ptCtrl, 0, 0);
     desenharBotaoCirc(W * 0.5f, cyB, 66, tocando ? "❚❚" : "▶", 1, 0, ptCtrl, 1, 0);
     desenharBotaoCirc(W * 0.5f + 82, cyB, 52, "⏭", 0, 0, ptCtrl, 2, 0);
-    float by = cyB + 54.0f;
-    float bw = (W - 64.0f) / 3.0f;
-    desenharPilula((GfxRect){24, by, bw, 40}, i18n("Letras"), lyricsSheet, 0, ptCtrl, 6, 0);
-    desenharPilula((GfxRect){32 + bw, by, bw, 40}, i18n("Equalizador"), 0, 0, ptCtrl, 4, 0);
-    desenharPilula((GfxRect){40 + 2 * bw, by, bw, 40}, i18n("Fila"), 0, 0, ptCtrl, 7, 0);
+    float by = cyB + 54.0f, bw = (W - 64.0f) / 3.0f;
+    desenharPilula((GfxRect){24, by, bw, 42}, i18n("Letras"), lyricsSheet, 0, ptCtrl, 6, 0);
+    desenharPilula((GfxRect){32 + bw, by, bw, 42}, i18n("Equalizador"), 0, 0, ptCtrl, 4, 0);
+    desenharPilula((GfxRect){40 + 2 * bw, by, bw, 42}, i18n("Fila"), 0, 0, ptCtrl, 7, 0);
   } else {
     float sz = fminf(H * 0.62f, W * 0.34f);
     float ax = x0() + 20.0f, ay = (H - sz) * 0.52f;
@@ -1362,7 +1441,7 @@ static void desenharTocando(float W, float H) {
     dTxtLim(TXT_TITULO3, tem ? cur.canal : "", rx, ry + 60, rw, 195, 210, 206, 235);
     if (badgeLongo[0]) dTxtLim(TXT_CAPTION, badgeLongo, rx, ry + 104, rw,
                                (int)(palAtual.acento[0]*255), (int)(palAtual.acento[1]*255), (int)(palAtual.acento[2]*255), 255);
-    desenharBarraProgresso((GfxRect){rx + 56, ry + 154, rw - 112, 8}, pos, dur, 1);
+    desenharBarraProgresso((GfxRect){rx + 56, ry + 154, rw - 112, 8}, pos, dur, 1, zona == ST_Z_BARRA);
     dTxt(TXT_CAPTION, tPos, rx, ry + 147, 190, 204, 200, 230);
     dTxt(TXT_CAPTION, tDur, rx + rw - 46, ry + 147, 190, 204, 200, 230);
     float cyB = ry + 228.0f;
@@ -1376,7 +1455,7 @@ static void desenharTocando(float W, float H) {
   }
 }
 
-// --- Painel de Letras Sincronizadas (lyricsSheet, com ponteiro_camada!) ----------
+// --- Painel de Letras Sincronizadas (pausa auto-follow ao rolar manualmente) -----
 static void desenharLyricsSheet(float W, float H) {
   ponteiro_camada();
   ponteiro_rolagem(stRolar);
@@ -1385,7 +1464,7 @@ static void desenharLyricsSheet(float W, float H) {
 
   float pw = modoCelular() ? W - 24.0f : fminf(720.0f, W * 0.50f);
   GfxRect p = { W - pw - 12.0f, 16.0f, pw, H - 32.0f };
-  ponteiro_alvo(p.x, p.y, p.w, p.h, NULL, NULL, 0, 0); // anteparo: absorve clique
+  ponteiro_alvo(p.x, p.y, p.w, p.h, NULL, NULL, 0, 0);
   gfx_cor(p, 0.04f, 0.05f, 0.09f, 0.08f, 0.96f);
   gfx_anel(p, 0.04f, 1.2f, 1, 1, 1, 0.16f);
 
@@ -1411,45 +1490,47 @@ static void desenharLyricsSheet(float W, float H) {
   }
   int posMs = (int)(lmus_pos() * 1000.0) + offMs;
   int ativa = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : -1;
-  float step = 48.0f;
+  float step = fmaxf(52.0f, toqueMin());
   letraMaxScroll = let->n * step > lh ? let->n * step - lh : 0.0f;
-  if (ativa >= 0) {
+  // Minor I: so auto-segue quando o usuario nao rolou manualmente nos ultimos 5 s
+  if (ativa >= 0 && (Sint32)(SDL_GetTicks() - letraManualAte) >= 0) {
     float alv = ativa * step - lh * 0.38f;
     if (alv < 0.0f) alv = 0.0f;
     if (alv > letraMaxScroll) alv = letraMaxScroll;
     letraScroll += (alv - letraScroll) * (animRed() ? 1.0f : 0.14f);
   }
+  if (letraScroll < 0.0f) letraScroll = 0.0f;
+  if (letraScroll > letraMaxScroll) letraScroll = letraMaxScroll;
   gfx_recorte(p.x + 12, ly, p.w - 24, lh);
   int rom = ajustes_lm_romanizar();
   for (int i = 0; i < let->n; i++) {
     float y = ly + i * step - letraScroll;
     if (y + step < ly || y > ly + lh) continue;
-    char lbuf[260];
-    const char *raw = let->texto + let->linhas[i].off;
+    char lbuf[260]; const char *raw = let->texto + let->linhas[i].off;
     if (rom) { lms_romanizar(raw, lbuf, sizeof lbuf); raw = lbuf; }
     int ehAtiva = (i == ativa);
-    if (ehAtiva) gfx_cor((GfxRect){p.x + 18, y - 4, p.w - 36, step - 4}, 0.25f,
+    if (ehAtiva) gfx_cor((GfxRect){p.x + 18, y - 2, p.w - 36, step - 4}, 0.25f,
                          palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.18f);
-    dTxtLim(ehAtiva ? TXT_TITULO3 : TXT_BODY, raw, p.x + 28, y + 6, p.w - 56,
+    dTxtLim(ehAtiva ? TXT_TITULO3 : TXT_BODY, raw, p.x + 28, y + (step - 28) * 0.5f, p.w - 56,
             ehAtiva ? 250 : 185, ehAtiva ? 255 : 200, ehAtiva ? 252 : 196, ehAtiva ? 255 : 185);
     if (let->sincronizada && let->linhas[i].ms >= 0)
-      ponteiro_alvo_faixa(p.x + 18, y - 4, p.w - 36, step - 4, ly, ly + lh, NULL, ptLetraSeek, let->linhas[i].ms, 0);
+      ponteiro_alvo_faixa(p.x + 18, y - 2, p.w - 36, step - 4, ly, ly + lh, NULL, ptLetraSeek, let->linhas[i].ms, 0);
   }
   gfx_sem_recorte();
 }
 
-// --- Fila Familiar / Descoberta (Select/Mover + clamping + scroll) ---------------
+// --- Fila Familiar / Descoberta (Select/Hold-to-move + D-pad footer + >=44dp) ----
 static void desenharFila(float W, float H) {
   LtItem cur, seg[LM_FILA_MAX];
   int tem = lmus_atual(&cur);
   int nSeg = lmus_a_seguir(seg, LM_FILA_MAX);
-  char cbuf[512];
+  char cbuf[640];
 
   float lx = x0();
   float panelX = modoCelular() ? lx : W * 0.44f;
   float panelW = W - panelX - (modoCelular() ? 24.0f : 48.0f);
   float panelY = modoCelular() ? 76.0f : 72.0f;
-  float panelH = H - panelY - (modoCelular() ? 142.0f : 44.0f);
+  float panelH = H - panelY - (modoCelular() ? 160.0f : 44.0f);
 
   if (!modoCelular()) {
     float sz = fminf(panelX - lx - 48.0f, 380.0f);
@@ -1457,7 +1538,7 @@ static void desenharFila(float W, float H) {
     desenharCapa((GfxRect){lx, ay, sz, sz}, 0.08f, tem ? capaDeItem(&cur, cbuf, sizeof cbuf) : "", 0);
     dTxtLim(TXT_TITULO2, tem ? cur.titulo : "", lx, ay + sz + 22, sz, 238, 252, 245, 255);
     dTxtLim(TXT_BODY, tem ? cur.canal : "", lx, ay + sz + 64, sz, 190, 206, 202, 235);
-    desenharBarraProgresso((GfxRect){lx, ay + sz + 106, sz, 7}, lmus_pos(), lmus_dur(), 1);
+    desenharBarraProgresso((GfxRect){lx, ay + sz + 106, sz, 7}, lmus_pos(), lmus_dur(), 1, 0);
     desenharPilula((GfxRect){lx, H - 94.0f, 136, 42}, i18n("Voltar"), 0, 0, ptAba, ST_TOCANDO, 0);
   }
 
@@ -1480,60 +1561,68 @@ static void desenharFila(float W, float H) {
     if (focoIdx >= nSeg) focoIdx = nSeg - 1;
   }
 
-  float listY = card.y + 78.0f, listH = card.h - 166.0f, rowH = 68.0f;
+  float listY = card.y + 78.0f, listH = card.h - 166.0f;
+  float rowH = fmaxf(68.0f, toqueMin() + 10.0f);
   filaMaxScroll = nSeg * rowH > listH ? nSeg * rowH - listH : 0.0f;
-  if (zona == ST_Z_CONTEUDO && nSeg > 0) {
+  // MUST A: so acompanha o foco apos tecla D-pad!
+  if (focoMudou && zona == ST_Z_CONTEUDO && nSeg > 0) {
     float ay = focoIdx * rowH;
     if (ay < filaScroll) filaScroll = ay;
     if (ay + rowH > filaScroll + listH) filaScroll = ay + rowH - listH;
+    focoMudou = 0;
   }
   if (filaScroll < 0.0f) filaScroll = 0.0f;
   if (filaScroll > filaMaxScroll) filaScroll = filaMaxScroll;
 
   gfx_recorte(card.x + 12, listY, card.w - 24, listH);
+  float mvW = fmaxf(44.0f, toqueMin());
   for (int i = 0; i < nSeg; i++) {
     float ry = listY + i * rowH - filaScroll;
     if (ry + rowH < listY || ry > listY + listH) continue;
-    GfxRect rr = { card.x + 18, ry, card.w - 36, 60 };
+    GfxRect rr = { card.x + 18, ry, card.w - 36, rowH - 8.0f };
     int foc = (zona == ST_Z_CONTEUDO && focoIdx == i);
     gfx_cor(rr, 0.20f, 1, 1, 1, foc ? (filaReordenando ? 0.24f : 0.14f) : 0.04f);
     if (foc) gfx_anel_fora(rr, 0.20f, 2.0f, 2.0f,
                            filaReordenando ? palAtual.acento[0] : 1,
                            filaReordenando ? palAtual.acento[1] : 1,
                            filaReordenando ? palAtual.acento[2] : 1, 0.96f);
-    desenharCapa((GfxRect){rr.x + 8, rr.y + 8, 44, 44}, 0.18f, capaDeItem(&seg[i], cbuf, sizeof cbuf), 0);
-    dTxtLim(TXT_BODY, seg[i].titulo, rr.x + 64, rr.y + 8, rr.w - 190, 245, 248, 250, 255);
-    dTxtLim(TXT_CAPTION, seg[i].canal, rr.x + 64, rr.y + 32, rr.w - 190, 175, 190, 185, 225);
+    desenharCapa((GfxRect){rr.x + 8, rr.y + (rr.h - 44) * 0.5f, 44, 44}, 0.18f, capaDeItem(&seg[i], cbuf, sizeof cbuf), 0);
+    float txtW = rr.w - (filaReordenando ? (mvW * 2 + 88) : 148);
+    dTxtLim(TXT_BODY, seg[i].titulo, rr.x + 64, rr.y + rr.h * 0.18f, txtW, 245, 248, 250, 255);
+    dTxtLim(TXT_CAPTION, seg[i].canal, rr.x + 64, rr.y + rr.h * 0.54f, txtW, 175, 190, 185, 225);
     if (filaReordenando) {
-      desenharPilula((GfxRect){rr.x + rr.w - 102, rr.y + 12, 44, 36}, "↑", 0, 0, ptFilaMover, i, -1);
-      desenharPilula((GfxRect){rr.x + rr.w - 52, rr.y + 12, 44, 36}, "↓", 0, 0, ptFilaMover, i, 1);
+      GfxRect upR = { rr.x + rr.w - mvW * 2 - 12, rr.y + (rr.h - mvW) * 0.5f, mvW, mvW };
+      GfxRect dnR = { rr.x + rr.w - mvW - 4,      rr.y + (rr.h - mvW) * 0.5f, mvW, mvW };
+      gfx_cor(upR, 0.5f, 1, 1, 1, 0.14f); dTxtC(TXT_BODY, "↑", upR.x + upR.w * 0.5f, upR.y + upR.h * 0.5f, 0, 245, 248, 250, 255);
+      gfx_cor(dnR, 0.5f, 1, 1, 1, 0.14f); dTxtC(TXT_BODY, "↓", dnR.x + dnR.w * 0.5f, dnR.y + dnR.h * 0.5f, 0, 245, 248, 250, 255);
+      ponteiro_alvo_faixa(upR.x, upR.y, upR.w, upR.h, listY, listY + listH, NULL, ptFilaMover, i, -1);
+      ponteiro_alvo_faixa(dnR.x, dnR.y, dnR.w, dnR.h, listY, listY + listH, NULL, ptFilaMover, i, 1);
     } else {
-      if (foc) dTxt(TXT_CAPTION, "OK · =", rr.x + rr.w - 78, rr.y + 18, 185, 200, 195, 210);
+      if (foc) dTxt(TXT_CAPTION, "OK · =", rr.x + rr.w - 78, rr.y + rr.h * 0.34f, 185, 200, 195, 210);
       ponteiro_alvo_faixa(rr.x, rr.y, rr.w, rr.h, listY, listY + listH, NULL, ptFilaIr, i, 0);
+      ponteiro_alvo_segurar(ptFilaSegurar);
     }
   }
   gfx_sem_recorte();
 
+  // Rodape da fila alcancavel por D-pad (zona ST_Z_BASE: 0=Aleatorio, 1=Repetir, 2=AutoPlay)
   float by = card.y + card.h - 68.0f;
-  desenharPilula((GfxRect){card.x + 22, by, 54, 42}, "⇄", lmus_aleatorio(), 0, ptCtrl, 11, 0);
+  desenharPilula((GfxRect){card.x + 22, by, 54, 42}, "⇄", lmus_aleatorio(), zona == ST_Z_BASE && filaBaseFoco == 0, ptCtrl, 11, 0);
   desenharPilula((GfxRect){card.x + 82, by, 54, 42}, lmus_repeticao() == LM_REP_UMA ? "↻1" : "↻",
-                 lmus_repeticao() != LM_REP_NAO, 0, ptCtrl, 12, 0);
-  desenharPilula((GfxRect){card.x + 142, by, 54, 42}, "∞", 1, 0, ptAutoplay, estAuto == 0 ? 1 : 0, 0);
+                 lmus_repeticao() != LM_REP_NAO, zona == ST_Z_BASE && filaBaseFoco == 1, ptCtrl, 12, 0);
+  desenharPilula((GfxRect){card.x + 142, by, 54, 42}, "∞", 1, zona == ST_Z_BASE && filaBaseFoco == 2, ptAutoplay, estAuto == 0 ? 1 : 0, 0);
   dTxtLim(TXT_CAPTION, estAuto == 1 ? i18n("Descoberta: 70% novos artistas") : i18n("Familiar: músicas que você já ama"),
           card.x + 210, by + 10, card.w - 228, 180, 198, 192, 230);
 }
 
-// --- Modais (ponteiro_camada impede click-through!) ------------------------------
+// --- Modais ----------------------------------------------------------------------
 static void ptSrvCampo(int c, int b) {
   (void)b;
   srvCampoEdit = c;
   if (c == 0) teclado_abrir(i18n("Endereço do servidor (http://...)"), srvUrlBuf, sizeof srvUrlBuf);
   else if (c == 1) teclado_abrir(i18n("Usuário"), srvUserBuf, sizeof srvUserBuf);
   else if (c == 2) teclado_abrir(i18n("Senha"), srvPassBuf, sizeof srvPassBuf);
-  else if (c == 3) {
-    lmstudio_lib_servidor_salvar(srvUrlBuf, srvUserBuf, srvPassBuf, srvNomeBuf);
-    srvModal = 0;
-  }
+  else if (c == 3) { lmstudio_lib_servidor_salvar(srvUrlBuf, srvUserBuf, srvPassBuf, srvNomeBuf); srvModal = 0; }
 }
 
 static void desenharSrvModal(float W, float H) {
@@ -1618,10 +1707,11 @@ void lmstudio_ui_abrir(void) {
     lmus_lista_pedir(LM_L_PARAVOCE, "paraVoce", "");
     ytconta_garantir(0);
   }
-  if (lmstudio_lib_permissao_audio()) lmstudio_lib_escanear_local(0);
+  permOkAnt = lmstudio_lib_permissao_audio();
+  if (permOkAnt) lmstudio_lib_escanear_local(0);
   lmstudio_lib_atualizar_servidor(0);
   aba = ST_INICIO; abaAnterior = ST_INICIO;
-  zona = ST_Z_CONTEUDO; focoIdx = 0;
+  zona = ST_Z_CONTEUDO; focoIdx = 0; focoMudou = 0;
   lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; buscaAtiva = 0;
 }
 
@@ -1652,6 +1742,21 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
     return;
   }
 
+  // MUST B: auto-rescan quando permissao e concedida ou seletor de pasta SAF retorna
+  if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) {
+    int pAgora = lmstudio_lib_permissao_audio();
+    int rescan = lmstudio_lib_consumir_rescan();
+    if (rescan || (permOkAnt == 0 && pAgora == 1)) lmstudio_lib_escanear_local(1);
+    permOkAnt = pAgora;
+  }
+
+  // Segurar OK na Fila (450 ms) entra no modo Mover (hold-to-move na TV!)
+  if (aba == ST_FILA && zona == ST_Z_CONTEUDO && okSeguraDesde && !okSeguraConsumido &&
+      (Sint32)(agora - okSeguraDesde) >= 450) {
+    filaReordenando = !filaReordenando;
+    okSeguraConsumido = 1;
+  }
+
   if (tem) {
     atualizarPaleta(&cur);
     lmletra_pedir(cur.id, cur.titulo, cur.canal, (double)cur.duracao);
@@ -1679,23 +1784,36 @@ void lmstudio_ui_evento(const SDL_Event *e) {
 
   if (e->type == SDL_MOUSEWHEEL) {
     float d = -e->wheel.y * 90.0f / lmEsc();
-    if (lyricsSheet) { letraScroll += d; if (letraScroll < 0.0f) letraScroll = 0.0f; }
+    if (lyricsSheet) { letraScroll += d; if (letraScroll < 0.0f) letraScroll = 0.0f; letraManualAte = SDL_GetTicks() + 5000u; }
     else if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) { libScroll += d; if (libScroll < 0.0f) libScroll = 0.0f; }
     else if (aba == ST_FILA) { filaScroll += d; if (filaScroll < 0.0f) filaScroll = 0.0f; }
     else if (modoCelular() && aba == ST_INICIO) { homeScroll += d; if (homeScroll < 0.0f) homeScroll = 0.0f; }
     return;
   }
+
+  // Soltar OK na Fila: se nao segurou 450 ms, toca a faixa!
+  if (e->type == SDL_KEYUP && (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER)) {
+    if (aba == ST_FILA && zona == ST_Z_CONTEUDO && okSeguraDesde) {
+      int eraLongo = okSeguraConsumido;
+      okSeguraDesde = 0; okSeguraConsumido = 0;
+      if (!eraLongo) {
+        if (filaReordenando) filaReordenando = 0;
+        else ptFilaIr(focoIdx, 0);
+      }
+    }
+    return;
+  }
+
   if (e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
 
-  // Voltar universal (Esc, Android Back, LG BACK 482, Delete) via nv_tecla_voltar
   if (nv_tecla_voltar(e)) {
     if (shareModal) { shareModal = 0; return; }
     if (srvModal) { srvModal = 0; return; }
     if (contaModal) { contaModal = 0; return; }
     if (lyricsSheet) { lyricsSheet = 0; return; }
     if (buscaAtiva) { buscaAtiva = 0; return; }
-    if (aba == ST_FILA) { irParaAba(ST_TOCANDO); return; }
+    if (aba == ST_FILA) { if (filaReordenando) filaReordenando = 0; else irParaAba(ST_TOCANDO); return; }
     if (aba == ST_TOCANDO) { irParaAba(abaAnterior); return; }
     if (aba != ST_INICIO) { irParaAba(ST_INICIO); return; }
     sair = 1;
@@ -1722,8 +1840,8 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   if (lyricsSheet) {
     if (k == SDLK_LEFT && lyricsFoco > 0) lyricsFoco--;
     else if (k == SDLK_RIGHT && lyricsFoco < 4) lyricsFoco++;
-    else if (k == SDLK_UP) { letraScroll -= 72.0f; if (letraScroll < 0.0f) letraScroll = 0.0f; }
-    else if (k == SDLK_DOWN) { letraScroll += 72.0f; }
+    else if (k == SDLK_UP) { letraScroll -= 72.0f; if (letraScroll < 0.0f) letraScroll = 0.0f; letraManualAte = SDL_GetTicks() + 5000u; }
+    else if (k == SDLK_DOWN) { letraScroll += 72.0f; letraManualAte = SDL_GetTicks() + 5000u; }
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
       if (lyricsFoco == 0) lyricsSheet = 0;
       else if (lyricsFoco == 1) ptCtrl(8, 0);
@@ -1745,7 +1863,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
     if (aba == ST_FILA) {
       if (k == SDLK_LEFT && cursorTopo > 0) cursorTopo--;
       else if (k == SDLK_RIGHT && cursorTopo < 2) cursorTopo++;
-      else if (k == SDLK_DOWN) { zona = ST_Z_CONTEUDO; focoIdx = 0; }
+      else if (k == SDLK_DOWN) { zona = ST_Z_CONTEUDO; focoIdx = 0; focoMudou = 1; }
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
         if (cursorTopo < 2) ptAutoplay(cursorTopo, 0); else ptCtrl(14, 0);
       }
@@ -1755,7 +1873,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
     else if (k == SDLK_RIGHT && cursorTopo < 6) cursorTopo++;
     else if (k == SDLK_DOWN) {
       zona = (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) ? ST_Z_FILTROS : ST_Z_CONTEUDO;
-      focoIdx = 0;
+      focoIdx = 0; focoMudou = 1;
     } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
       if (cursorTopo < 4) irParaAba(cursorTopo);
       else if (cursorTopo == 4) ptBuscar(0, 0);
@@ -1765,10 +1883,20 @@ void lmstudio_ui_evento(const SDL_Event *e) {
     return;
   }
 
+  // Tocando agora (incluindo D-pad seek na barra de progresso ST_Z_BARRA!)
   if (aba == ST_TOCANDO) {
     int skin = ajustes_lm_skin();
+    if (zona == ST_Z_BARRA) {
+      if (k == SDLK_LEFT) { double p = lmus_pos() - 10.0; lmus_buscar(p > 0.0 ? p : 0.0); }
+      else if (k == SDLK_RIGHT) { double d = lmus_dur(), p = lmus_pos() + 10.0; if (d > 1.0 && p > d - 1.0) p = d - 1.0; lmus_buscar(p); }
+      else if (k == SDLK_UP) { zona = ST_Z_CONTROLES; }
+      else if (k == SDLK_DOWN) { zona = ST_Z_CONTROLES; }
+      else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptCtrl(1, 0);
+      return;
+    }
     int maxBtn = (skin == 2) ? 10 : (skin == 1 ? 8 : 6);
     if (k == SDLK_UP) { zona = ST_Z_TOPO; cursorTopo = skin; }
+    else if (k == SDLK_DOWN) { zona = ST_Z_BARRA; }
     else if (k == SDLK_LEFT && focoIdx > 0) focoIdx--;
     else if (k == SDLK_RIGHT && focoIdx < maxBtn) focoIdx++;
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
@@ -1786,65 +1914,103 @@ void lmstudio_ui_evento(const SDL_Event *e) {
     return;
   }
 
+  // Fila (hold-to-move + rodape D-pad ST_Z_BASE!)
   if (aba == ST_FILA) {
     LtItem seg[LM_FILA_MAX];
     int nSeg = lmus_a_seguir(seg, LM_FILA_MAX);
+    if (zona == ST_Z_BASE) {
+      if (k == SDLK_UP) { zona = (nSeg > 0) ? ST_Z_CONTEUDO : ST_Z_TOPO; focoIdx = nSeg > 0 ? nSeg - 1 : 0; focoMudou = 1; }
+      else if (k == SDLK_LEFT && filaBaseFoco > 0) filaBaseFoco--;
+      else if (k == SDLK_RIGHT && filaBaseFoco < 2) filaBaseFoco++;
+      else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+        if (filaBaseFoco == 0) ptCtrl(11, 0);
+        else if (filaBaseFoco == 1) ptCtrl(12, 0);
+        else ptAutoplay(1 - ajustes_lm_autoplay_estilo(), 0);
+      }
+      return;
+    }
     if (k == SDLK_UP) {
       if (filaReordenando && focoIdx > 0) ptFilaMover(focoIdx, -1);
-      else if (focoIdx > 0) focoIdx--;
+      else if (focoIdx > 0) { focoIdx--; focoMudou = 1; }
       else { zona = ST_Z_TOPO; cursorTopo = 0; }
     } else if (k == SDLK_DOWN) {
       if (filaReordenando && focoIdx + 1 < nSeg) ptFilaMover(focoIdx, 1);
-      else if (focoIdx + 1 < nSeg) focoIdx++;
+      else if (focoIdx + 1 < nSeg) { focoIdx++; focoMudou = 1; }
+      else { zona = ST_Z_BASE; filaBaseFoco = 0; }
     } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (filaReordenando) filaReordenando = 0;
-      else if (focoIdx >= 0 && focoIdx < nSeg) ptFilaIr(focoIdx, 0);
+      if (ponteiro_ok_longo()) {
+        filaReordenando = !filaReordenando;
+      } else if (!e->key.repeat) {
+        okSeguraDesde = SDL_GetTicks();
+        okSeguraConsumido = 0;
+      }
     }
     return;
   }
 
+  // Biblioteca & Meu servidor (Fontes + Filtros + Grade/Playlists + Perm/Rescan D-pad!)
   if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) {
     atualizarLibCache();
-    int nItens = (libFiltro == 3) ? libCacheN : libGruposN;
+    LmsServidorCfg sc; lmstudio_lib_servidor_obter(&sc);
+    int nItens = (libFiltro == 3) ? plCacheN : libGruposN;
+    int mostraPerm = (!lmstudio_lib_permissao_audio() && fonteEfetiva() != LMS_FONT_SERV);
     if (zona == ST_Z_FONTES) {
+      int maxF = sc.url[0] ? 6 : 5; // Minor H: nao foca Desconectar quando invisivel
       if (k == SDLK_UP) { if (focoIdx > 0) focoIdx--; else { zona = ST_Z_TOPO; cursorTopo = aba; } }
-      else if (k == SDLK_DOWN && focoIdx < 6) focoIdx++;
-      else if (k == SDLK_RIGHT) { zona = ST_Z_CONTEUDO; focoIdx = 0; }
+      else if (k == SDLK_DOWN && focoIdx < maxF) focoIdx++;
+      else if (k == SDLK_RIGHT) { zona = ST_Z_CONTEUDO; focoIdx = mostraPerm ? -1 : 0; focoMudou = 1; }
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
         if (focoIdx < 4) ptFonte(focoIdx, 0);
         else if (focoIdx == 4) ptEscolherPasta(0, 0);
         else if (focoIdx == 5) ptSrvModal(0, 0);
-        else if (focoIdx == 6) ptSrvDesconectar(0, 0);
+        else if (focoIdx == 6 && sc.url[0]) ptSrvDesconectar(0, 0);
       }
       return;
     }
     if (zona == ST_Z_FILTROS) {
       if (k == SDLK_UP) { zona = ST_Z_TOPO; cursorTopo = aba; }
-      else if (k == SDLK_DOWN) { zona = ST_Z_CONTEUDO; focoIdx = 0; }
-      else if (k == SDLK_LEFT) { if (focoIdx > 0) focoIdx--; else { zona = ST_Z_FONTES; focoIdx = fonteSel; } }
-      else if (k == SDLK_RIGHT && focoIdx < 5) focoIdx++;
+      else if (k == SDLK_DOWN) { zona = ST_Z_CONTEUDO; focoIdx = mostraPerm ? -1 : 0; focoMudou = 1; }
+      else if (k == SDLK_LEFT) { if (focoIdx > 0) focoIdx--; else { zona = ST_Z_FONTES; focoIdx = fonteEfetiva(); } }
+      else if (k == SDLK_RIGHT && focoIdx + 1 < nFiltrosVisiveis) focoIdx++;
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptLibFiltro(focoIdx, 0);
       return;
     }
-    int cols = (libFiltro == 3) ? 1 : (modoCelular() ? 2 : 5);
+    // MUST B: botao "Permitir audio" (focoIdx == -1) ou "Escanear novamente" (nItens == 0)
+    if (focoIdx == -1 && mostraPerm) {
+      if (k == SDLK_UP) { zona = ST_Z_FILTROS; focoIdx = libFiltro; }
+      else if (k == SDLK_DOWN) { focoIdx = 0; focoMudou = 1; }
+      else if (k == SDLK_LEFT) { zona = ST_Z_FONTES; focoIdx = fonteEfetiva(); }
+      else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptPermAudio(0, 0);
+      return;
+    }
+    if (nItens == 0) {
+      if (k == SDLK_UP) { if (mostraPerm) focoIdx = -1; else { zona = ST_Z_FILTROS; focoIdx = libFiltro; } }
+      else if (k == SDLK_LEFT) { zona = ST_Z_FONTES; focoIdx = fonteEfetiva(); }
+      else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptEscanearLocal(0, 0);
+      return;
+    }
+    // SHOULD E: usa a MESMA funcao libCols(libGwCache) que o desenho!
+    int cols = libCols(libGwCache);
     if (k == SDLK_UP) {
-      if (focoIdx >= cols) focoIdx -= cols;
-      else { zona = ST_Z_FILTROS; focoIdx = libFiltro; }
+      if (focoIdx >= cols) { focoIdx -= cols; focoMudou = 1; }
+      else if (mostraPerm) focoIdx = -1;
+      else { zona = ST_Z_FILTROS; focoIdx = libFiltro < nFiltrosVisiveis ? libFiltro : 0; }
     } else if (k == SDLK_DOWN) {
-      if (focoIdx + cols < nItens) focoIdx += cols;
-      else if (nItens > 0) focoIdx = nItens - 1;
+      if (focoIdx + cols < nItens) { focoIdx += cols; focoMudou = 1; }
+      else { focoIdx = nItens - 1; focoMudou = 1; }
     } else if (k == SDLK_LEFT) {
-      if (focoIdx % cols == 0) { zona = ST_Z_FONTES; focoIdx = fonteSel; }
-      else if (focoIdx > 0) focoIdx--;
+      if (focoIdx % cols == 0) { zona = ST_Z_FONTES; focoIdx = fonteEfetiva(); }
+      else if (focoIdx > 0) { focoIdx--; focoMudou = 1; }
     } else if (k == SDLK_RIGHT) {
-      if (focoIdx + 1 < nItens) focoIdx++;
+      if (focoIdx + 1 < nItens) { focoIdx++; focoMudou = 1; }
     } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (libFiltro == 3) ptFaixaLib(focoIdx, 0);
+      if (libFiltro == 3) ptPlaylistLib(focoIdx, 0);
       else ptGrupoLib(focoIdx, 0);
     }
     return;
   }
 
+  // Explorar
   if (aba == ST_EXPLORAR) {
     if (k == SDLK_UP) {
       if (focoIdx >= 4) focoIdx -= 4;
@@ -1860,30 +2026,56 @@ void lmstudio_ui_evento(const SDL_Event *e) {
     return;
   }
 
+  // Item 14: navegacao e OK nos Resultados de Busca (nunca cai na Home!)
+  if (buscaAtiva) {
+    int totalB = buscaLocN + buscaYtN;
+    if (k == SDLK_UP) {
+      if (focoIdx > 0) focoIdx--;
+      else { zona = ST_Z_TOPO; cursorTopo = 4; }
+    } else if (k == SDLK_DOWN) {
+      if (focoIdx + 1 < totalB) focoIdx++;
+    } else if (k == SDLK_LEFT) {
+      if (focoIdx > 0) focoIdx--;
+    } else if (k == SDLK_RIGHT) {
+      if (focoIdx + 1 < totalB) focoIdx++;
+    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (focoIdx >= 0 && focoIdx < buscaLocN) ptFaixaLib(buscaLocIdx[focoIdx], 0);
+      else if (focoIdx >= buscaLocN && focoIdx < totalB) ptTocarHome(focoIdx - buscaLocN, 3);
+    }
+    return;
+  }
+
+  // Inicio (Minor H: clampa a homeRecVisiveis e homeMixVisiveis!)
   if (k == SDLK_UP) {
     if (focoIdx >= 6) focoIdx = 0;
     else if (focoIdx > 1) focoIdx--;
     else { zona = ST_Z_TOPO; cursorTopo = ST_INICIO; }
   } else if (k == SDLK_DOWN) {
-    if (focoIdx == 0) focoIdx = 6;
-    else if (focoIdx < 5) focoIdx++;
-    else if (focoIdx < 10) focoIdx++;
+    if (focoIdx == 0 && homeMixVisiveis > 0) focoIdx = 6;
+    else if (focoIdx >= 1 && focoIdx < homeRecVisiveis) focoIdx++;
+    else if (focoIdx >= 1 && focoIdx <= 5 && homeMixVisiveis > 0) focoIdx = 6;
   } else if (k == SDLK_LEFT) {
     if (focoIdx >= 1 && focoIdx <= 5) focoIdx = 0;
     else if (focoIdx > 6) focoIdx--;
   } else if (k == SDLK_RIGHT) {
-    if (focoIdx == 0) focoIdx = 1;
-    else if (focoIdx >= 6 && focoIdx < 10) focoIdx++;
+    if (focoIdx == 0 && homeRecVisiveis > 0) focoIdx = 1;
+    else if (focoIdx >= 6 && focoIdx < 6 + homeMixVisiveis - 1) focoIdx++;
   } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
     LtItem cur;
     if (focoIdx == 0) {
       if (lmus_atual(&cur)) irParaAba(ST_TOCANDO); else ptTocarHome(0, 1);
-    } else if (focoIdx <= 5) ptTocarHome(focoIdx - 1, 1);
-    else ptTocarHome(focoIdx - 6, 2);
+    } else if (focoIdx >= 1 && focoIdx <= homeRecVisiveis) ptTocarHome(focoIdx - 1, 1);
+    else if (focoIdx >= 6 && focoIdx < 6 + homeMixVisiveis) {
+      int i = focoIdx - 6;
+      LtItem pvTmp[2];
+      int temPv = legacytube_disponivel() && lmus_lista_itens(LM_L_PARAVOCE, pvTmp, 2) > 0;
+      ptTocarHome(temPv ? i : (i + 1), temPv ? 2 : 0);
+    }
   }
 }
 
 void lmstudio_ui_desenhar(Uint32 agora) {
+  (void)agora;
   float esc = lmEsc(), escAnt = gfx_escala();
   gfx_escala_sair(esc);
   float W = ST_W, H = ST_H;
@@ -1900,8 +2092,7 @@ void lmstudio_ui_desenhar(Uint32 agora) {
 
   if (aba == ST_INICIO) desenharInicio(W, H);
   else if (aba == ST_EXPLORAR) desenharExplorar(W, H);
-  else if (aba == ST_BIBLIOTECA) desenharBiblioteca(W, H);
-  else if (aba == ST_SERVIDOR) { fonteSel = LMS_FONT_SERV; desenharBiblioteca(W, H); }
+  else if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) desenharBiblioteca(W, H);
   else if (aba == ST_TOCANDO) desenharTocando(W, H);
   else if (aba == ST_FILA) desenharFila(W, H);
 
