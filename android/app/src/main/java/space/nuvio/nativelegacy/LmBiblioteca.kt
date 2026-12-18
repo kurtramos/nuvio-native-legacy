@@ -3,6 +3,7 @@ package space.nuvio.nativelegacy
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioFormat
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -19,18 +20,23 @@ import java.util.Locale
 
 // Scanner de biblioteca Hi-Res local (LegacyMusic Studio, step 6):
 // Le MediaStore.Audio.Media e pastas autorizadas via SAF (OPEN_DOCUMENT_TREE)
-// para pendrives USB, .cue e .m3u/.m3u8/.pls. Copia capas locais para cacheDir
-// (caminho de arquivo puro, aceito por tex_cache.c em qualquer Android).
+// para pendrives USB, .cue e .m3u/.m3u8/.pls. Copia capas locais (re-escaladas
+// se grandes, com limite total de 16 MB e escrita atomica .tmp->rename) para
+// cacheDir/studio-art/, devolvendo caminhos puros aceitos por tex_cache.c.
 object LmBiblioteca {
     private const val TAG = "NuvioStudioLib"
     private const val MAX_FAIXAS = 400
     private const val MAX_SONDAS = 80
-    private const val MAX_CAPA_BYTES = 512 * 1024
+    private const val MAX_CAPA_CACHE_BYTES = 16L * 1024L * 1024L
+    private const val MAX_CAPA_RAW_BYTES = 512 * 1024
     private const val PREFS = "nuvio_studio_saf"
     private const val KEY_ARVORES = "arvores"
     private val ALBUM_ART_URI = Uri.parse("content://media/external/audio/albumart")
     private val CUE_FILE_RE = Regex("""(?im)^\s*FILE\s+(?:"([^"]+)"|(\S+))""")
     private val AUDIO_EXTS = setOf("flac", "alac", "wav", "mp3", "m4a", "opus", "ogg", "aac", "ape", "wv")
+
+    // Cache negativo em RAM (evita re-tentar capas inexistentes em cada varredura)
+    private val capaNegativa = HashSet<String>()
 
     fun adicionarArvore(ctx: Context, treeUri: Uri) {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -52,47 +58,120 @@ object LmBiblioteca {
     private fun stemLower(nome: String): String =
         nome.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.').lowercase(Locale.ROOT)
 
+    // Normaliza caminho de pasta entre SAF ("primary:Music/Album") e MediaStore
+    // ("Music/Album/" ou "/storage/emulated/0/Music/Album/01.flac") para "music/album".
+    private fun normDir(raw: String, stripFile: Boolean = false): String {
+        var s = raw.replace('\\', '/').trim()
+        if (stripFile) {
+            val idx = s.lastIndexOf('/')
+            s = if (idx >= 0) s.substring(0, idx) else ""
+        }
+        if (s.startsWith("/storage/emulated/0/", true)) s = s.substring(20)
+        else if (s.startsWith("/sdcard/", true)) s = s.substring(8)
+        val colon = s.indexOf(':')
+        if (colon >= 0) s = s.substring(colon + 1)
+        return s.trim('/').lowercase(Locale.ROOT)
+    }
+
     private fun pastaCapas(ctx: Context): File = File(ctx.cacheDir, "studio-art").apply { mkdirs() }
 
-    // Copia uma imagem de Uri (content:// ou file://) para cacheDir e devolve caminho puro.
+    private fun podarCacheCapas(ctx: Context) {
+        val dir = pastaCapas(ctx)
+        val files = dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") } ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= MAX_CAPA_CACHE_BYTES) return
+        for (f in files.sortedBy { it.lastModified() }) {
+            if (total <= MAX_CAPA_CACHE_BYTES * 3 / 4) break
+            val len = f.length()
+            if (f.delete()) total -= len
+        }
+    }
+
+    // Decodifica e redimensiona para <= 320 px, gravando atomicamente (.tmp -> rename)
+    private fun gravarCapaAtomica(dst: File, bytes: ByteArray): String {
+        val tmp = File(dst.parentFile, dst.name + ".tmp")
+        try {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            if (opts.outWidth <= 0 || opts.outHeight <= 0) return ""
+            var sample = 1
+            while (opts.outWidth / (sample * 2) >= 320 && opts.outHeight / (sample * 2) >= 320) sample *= 2
+            val dec = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, dec) ?: return ""
+            val ok = try {
+                tmp.outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 85, out) }
+            } finally {
+                bmp.recycle()
+            }
+            if (ok && tmp.length() > 100L && tmp.renameTo(dst)) return dst.absolutePath
+            tmp.delete()
+        } catch (_: Throwable) {
+            tmp.delete()
+        }
+        return ""
+    }
+
+    // Copia imagem de Uri (content:// ou file://) para cacheDir sem nunca truncar a imagem.
     private fun cachearCapaUri(ctx: Context, chave: String, uri: Uri): String {
+        if (chave in capaNegativa) return ""
         val dst = File(pastaCapas(ctx), "c_${chave.hashCode().toUInt().toString(16)}.jpg")
         if (dst.isFile && dst.length() > 100L) return dst.absolutePath
-        return try {
+        val path = try {
             ctx.contentResolver.openInputStream(uri)?.use { inp ->
-                val buf = ByteArray(MAX_CAPA_BYTES)
+                // Le ate 4 MB para decodificar+redimensionar inteiro (nunca trunca arquivo > 512 KB!)
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16384)
                 var total = 0
-                while (total < buf.size) {
-                    val r = inp.read(buf, total, buf.size - total)
+                while (total < 4 * 1024 * 1024) {
+                    val r = inp.read(buf)
                     if (r <= 0) break
+                    out.write(buf, 0, r)
                     total += r
                 }
-                if (total > 100) {
-                    dst.writeBytes(buf.copyOf(total))
-                    dst.absolutePath
-                } else ""
+                val arr = out.toByteArray()
+                if (arr.size < 100) ""
+                else if (arr.size <= MAX_CAPA_RAW_BYTES) {
+                    val tmp = File(dst.parentFile, dst.name + ".tmp")
+                    try {
+                        tmp.writeBytes(arr)
+                        if (tmp.renameTo(dst)) dst.absolutePath else { tmp.delete(); "" }
+                    } catch (_: Throwable) { tmp.delete(); "" }
+                } else {
+                    gravarCapaAtomica(dst, arr)
+                }
             } ?: ""
         } catch (_: Throwable) { "" }
+        if (path.isEmpty()) capaNegativa.add(chave)
+        return path
     }
 
     // Extrai capa de album do MediaStore (loadThumbnail no Android 10+, albumart no 8/9).
     private fun cachearCapaMedia(ctx: Context, contentUri: Uri, albumId: Long): String {
         val chave = if (albumId > 0L) "alb_$albumId" else contentUri.toString()
+        if (chave in capaNegativa) return ""
         val dst = File(pastaCapas(ctx), "c_${chave.hashCode().toUInt().toString(16)}.jpg")
         if (dst.isFile && dst.length() > 100L) return dst.absolutePath
         if (Build.VERSION.SDK_INT >= 29) {
+            val tmp = File(dst.parentFile, dst.name + ".tmp")
             try {
                 val bmp = ctx.contentResolver.loadThumbnail(contentUri, Size(320, 320), null)
-                dst.outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 85, out) }
-                bmp.recycle()
-                if (dst.isFile && dst.length() > 100L) return dst.absolutePath
-            } catch (_: Throwable) {}
+                val ok = try {
+                    tmp.outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 85, out) }
+                } finally {
+                    bmp.recycle()
+                }
+                if (ok && tmp.length() > 100L && tmp.renameTo(dst)) return dst.absolutePath
+                tmp.delete()
+            } catch (_: Throwable) {
+                tmp.delete()
+            }
         }
         if (albumId > 0L) {
             val artUri = ContentUris.withAppendedId(ALBUM_ART_URI, albumId)
             val p = cachearCapaUri(ctx, chave, artUri)
             if (p.isNotEmpty()) return p
         }
+        capaNegativa.add(chave)
         return ""
     }
 
@@ -177,12 +256,12 @@ object LmBiblioteca {
         var nUsb = 0
         var nDisp = 0
         val sondas = intArrayOf(0)
-        // Dedup entre SAF, CUEs e MediaStore (por nome-base e stem de arquivos ja cobertos por CUE)
-        val cueUsadosStems = HashSet<String>()
-        val nomesVistos = HashSet<String>()
+        // Item A: dedup por PASTA + NOME (nunca global por nome de arquivo!)
+        val cueUsadosPorPasta = HashSet<String>()
+        val safCaminhosVistos = HashSet<String>()
         val globalArqMap = JSONObject()
 
-        // 1) Pastas SAF primeiro (para descobrir CUEs e capas antes do MediaStore e deduplicar!)
+        // 1) Pastas SAF primeiro
         try {
             val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val arvores = sp.getStringSet(KEY_ARVORES, emptySet()) ?: emptySet()
@@ -192,7 +271,7 @@ object LmBiblioteca {
                 val rootId = DocumentsContract.getTreeDocumentId(treeUri)
                 val ehUsb = !rootId.startsWith("primary:", true)
                 escanearSaf(ctx, treeUri, rootId, ehUsb, 0, sondas, itens, cues, playlists,
-                    cueUsadosStems, nomesVistos, globalArqMap) { isUsb ->
+                    cueUsadosPorPasta, safCaminhosVistos, globalArqMap) { isUsb ->
                     if (isUsb) nUsb++ else nDisp++
                 }
             }
@@ -206,6 +285,7 @@ object LmBiblioteca {
             if (musicDir.isDirectory && musicDir.canRead()) {
                 musicDir.walkTopDown().maxDepth(3).filter { it.isFile }.forEach { f ->
                     val ext = f.extension.lowercase(Locale.ROOT)
+                    val dirKey = normDir(f.parent ?: "")
                     if (ext == "cue" && cues.length() < 32) {
                         val txt = try { f.readText().take(16000) } catch (_: Throwable) { "" }
                         if (txt.isNotEmpty()) {
@@ -214,8 +294,10 @@ object LmBiblioteca {
                             f.parentFile?.listFiles()?.forEach { irm ->
                                 if (irm.isFile) {
                                     val nl = irm.name.lowercase(Locale.ROOT)
-                                    if (ehCapaNome(nl) && capaPath.isEmpty()) capaPath = irm.absolutePath
-                                    else if (irm.extension.lowercase(Locale.ROOT) in AUDIO_EXTS) {
+                                    if (ehCapaNome(nl) && capaPath.isEmpty()) {
+                                        // Item 2: copia para cacheDir/studio-art em vez de passar /storage/... cru
+                                        capaPath = cachearCapaUri(ctx, "file_${irm.absolutePath}", Uri.fromFile(irm))
+                                    } else if (irm.extension.lowercase(Locale.ROOT) in AUDIO_EXTS) {
                                         val u = Uri.fromFile(irm).toString()
                                         mapArq.put(nl, u)
                                         mapArq.put("stem:" + stemLower(nl), u)
@@ -223,8 +305,8 @@ object LmBiblioteca {
                                 }
                             }
                             for (ref in arquivosDaCue(txt)) {
-                                cueUsadosStems.add(ref)
-                                cueUsadosStems.add(stemLower(ref))
+                                cueUsadosPorPasta.add("$dirKey/$ref")
+                                cueUsadosPorPasta.add("$dirKey/stem:${stemLower(ref)}")
                             }
                             cues.put(JSONObject()
                                 .put("dir", f.parent ?: "")
@@ -256,7 +338,7 @@ object LmBiblioteca {
             }
         } catch (_: Throwable) {}
 
-        // 3) MediaStore.Audio.Media (pula arquivos ja cobertos por CUE ou ja vistos via SAF!)
+        // 3) MediaStore.Audio.Media (dedupe APENAS contra safCaminhosVistos e cueUsadosPorPasta!)
         try {
             val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             val cols = ArrayList<String>().apply {
@@ -306,9 +388,10 @@ object LmBiblioteca {
                     if (nomeLow.isNotEmpty() && !globalArqMap.has(nomeLow)) {
                         globalArqMap.put(nomeLow, contentUri.toString())
                     }
-                    // Dedup: ja coberto por folha .cue ou ja indexado via SAF
-                    if (nomeLow in cueUsadosStems || stemLower(nomeLow) in cueUsadosStems) continue
-                    if (nomeLow.isNotEmpty() && !nomesVistos.add(nomeLow)) continue
+                    // Item A: dedup por PASTA+NOME contra CUEs da mesma pasta e contra SAF
+                    val dirKey = normDir(path, stripFile = (Build.VERSION.SDK_INT < 29))
+                    if ("$dirKey/$nomeLow" in cueUsadosPorPasta || "$dirKey/stem:${stemLower(nomeLow)}" in cueUsadosPorPasta) continue
+                    if (nomeLow.isNotEmpty() && "$dirKey/$nomeLow" in safCaminhosVistos) continue
 
                     val codec = codecDe(nome, mime)
                     val ehUsb = (vol.isNotEmpty() && !vol.equals("external_primary", true)) ||
@@ -359,6 +442,8 @@ object LmBiblioteca {
             Log.w(TAG, "[studio] escanear local: ${t.javaClass.simpleName}: ${t.message?.take(120)}")
         }
 
+        podarCacheCapas(ctx)
+
         return JSONObject()
             .put("itens", itens)
             .put("cues", cues)
@@ -374,7 +459,7 @@ object LmBiblioteca {
     private fun escanearSaf(
         ctx: Context, treeUri: Uri, docId: String, ehUsb: Boolean, depth: Int,
         sondas: IntArray, itens: JSONArray, cues: JSONArray, playlists: JSONArray,
-        cueUsadosStems: HashSet<String>, nomesVistos: HashSet<String>, globalArqMap: JSONObject,
+        cueUsadosPorPasta: HashSet<String>, safCaminhosVistos: HashSet<String>, globalArqMap: JSONObject,
         onAdd: (Boolean) -> Unit
     ) {
         if (depth > 3 || itens.length() >= MAX_FAIXAS) return
@@ -390,6 +475,7 @@ object LmBiblioteca {
         val plsNaPasta = ArrayList<Pair<String, String>>()
         val subPastas = ArrayList<String>()
         var capaPath = ""
+        val dirKey = normDir(docId)
 
         ctx.contentResolver.query(childrenUri, cols, null, null, null)?.use { c ->
             while (c.moveToNext()) {
@@ -424,14 +510,13 @@ object LmBiblioteca {
             }
         }
 
-        // Registra CUEs da pasta e marca todos os arquivos/stems usados para nao duplicar
         val usadosLocal = HashSet<String>()
         for ((nome, txt) in cuesNaPasta) {
             for (ref in arquivosDaCue(txt)) {
                 usadosLocal.add(ref)
                 usadosLocal.add(stemLower(ref))
-                cueUsadosStems.add(ref)
-                cueUsadosStems.add(stemLower(ref))
+                cueUsadosPorPasta.add("$dirKey/$ref")
+                cueUsadosPorPasta.add("$dirKey/stem:${stemLower(ref)}")
             }
             cues.put(JSONObject()
                 .put("dir", docId)
@@ -456,7 +541,7 @@ object LmBiblioteca {
             if (itens.length() >= MAX_FAIXAS) break
             val nl = a.nome.lowercase(Locale.ROOT)
             if (nl in usadosLocal || stemLower(nl) in usadosLocal) continue
-            nomesVistos.add(nl)
+            safCaminhosVistos.add("$dirKey/$nl")
             val codec = codecDe(a.nome, a.mime)
             var hz = 0; var bits = 0; var kbps = 0
             if (codec == "FLAC" || codec == "WAV" || codec == "ALAC") {
@@ -488,7 +573,7 @@ object LmBiblioteca {
 
         for (sub in subPastas) {
             escanearSaf(ctx, treeUri, sub, ehUsb, depth + 1, sondas, itens, cues, playlists,
-                cueUsadosStems, nomesVistos, globalArqMap, onAdd)
+                cueUsadosPorPasta, safCaminhosVistos, globalArqMap, onAdd)
         }
     }
 }

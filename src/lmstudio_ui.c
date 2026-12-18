@@ -433,8 +433,8 @@ static void ptSkin(int a, int b) { (void)b; ajustes_lm_definir_skin(a); if (a ==
 static void ptAutoplay(int a, int b) { (void)b; ajustes_lm_definir_autoplay_estilo(a); }
 static void ptFonte(int a, int b) {
   (void)b;
+  if (aba == ST_SERVIDOR && a != LMS_FONT_SERV) irParaAba(ST_BIBLIOTECA);
   fonteSel = a;
-  if (aba == ST_SERVIDOR && a != LMS_FONT_SERV) aba = ST_BIBLIOTECA;
   focoIdx = 0; libScroll = 0.0f;
 }
 static void ptLibFiltro(int a, int b) {

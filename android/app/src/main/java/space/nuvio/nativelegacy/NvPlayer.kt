@@ -1612,8 +1612,9 @@ object NvPlayer {
     }
 
     // Mantem o recorte vinculado a `url` durante toda a sessao (inclusive em
-    // reaberturas de recuperacao), mas nunca vaza para uma URL diferente.
-    private fun itemMidia(url: String): MediaItem {
+    // reaberturas de recuperacao), mas nunca vaza para uma URL diferente nem
+    // e limpo por um pre-preparo em segundo plano (realOpen == false).
+    private fun itemMidia(url: String, realOpen: Boolean = false): MediaItem {
         val baixa = url.lowercase()
         val item = MediaItem.Builder().setUri(url)
         val rUrl = recorteUrl
@@ -1624,7 +1625,7 @@ object NvPlayer {
             if (rIni > 0L) cb.setStartPositionMs(rIni)
             if (rFim > rIni && rFim > 0L) cb.setEndPositionMs(rFim)
             item.setClippingConfiguration(cb.build())
-        } else if (rUrl.isNotEmpty() && rUrl != url) {
+        } else if (realOpen && rUrl.isNotEmpty() && rUrl != url) {
             recorteUrl = ""
             recorteIniMs = 0L
             recorteFimMs = 0L
@@ -1961,7 +1962,7 @@ object NvPlayer {
             aplicarEncaixe()
 
             if (preparada == null) {
-                val mediaItem = itemMidia(url)
+                val mediaItem = itemMidia(url, realOpen = true)
                 var inicioAceito = false
                 if (inicioMs > 0) {
                     try {

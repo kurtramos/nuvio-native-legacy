@@ -40,6 +40,7 @@ static int nSrv, estSrv = LT_PARADO;
 static Uint32 srvQuando;
 static LmsServidorCfg srvCfg;
 static unsigned srvGen = 1;
+static unsigned srvDataGen = 1;
 static int srvPend = 0;
 static unsigned libGer = 1;
 
@@ -154,7 +155,7 @@ static void carregarSrvCfg(void) {
   cfgPerfil = p;
   memset(&srvCfg, 0, sizeof srvCfg);
   nSrv = 0; estSrv = LT_PARADO; srvQuando = 0; srvPend = 0;
-  srvGen++; libGer++;
+  srvGen++; srvDataGen++; libGer++;
   limparCapaCache();
   arquivoPerfil("legacymusic-server", nome, sizeof nome);
   txt = dados_ler(nome);
@@ -247,17 +248,81 @@ static void stemLower(const char *base, char *dst, size_t n) {
   dst[len] = 0;
 }
 
+// Tabela hash O(1) para arquivosGlobais (evita re-varrer JSON por entrada de playlist)
+#define GLOB_MAP_N 1024
+typedef struct {
+  const char *k; size_t kl;
+  const char *v; size_t vl;
+} GlobSlot;
+
+static unsigned fnv1a(const char *s, size_t n) {
+  unsigned h = 2166136261u;
+  for (size_t i = 0; i < n; i++) { h ^= (unsigned char)s[i]; h *= 16777619u; }
+  return h;
+}
+
+static void globMapConstruir(const char *obj, const char *fim, GlobSlot *tab) {
+  memset(tab, 0, sizeof(GlobSlot) * GLOB_MAP_N);
+  if (!obj || !fim || *obj != '{') return;
+  const char *p = obj + 1;
+  while (p < fim) {
+    while (p < fim && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r' || *p == ',')) p++;
+    if (p >= fim || *p != '"') break;
+    const char *kIni = ++p;
+    while (p < fim && *p != '"') { if (*p == '\\' && p + 1 < fim) p++; p++; }
+    size_t kl = (size_t)(p - kIni);
+    if (p < fim) p++;
+    while (p < fim && *p != ':') p++;
+    if (p < fim) p++;
+    while (p < fim && (*p == ' ' || *p == '\t')) p++;
+    if (p >= fim || *p != '"') break;
+    const char *vIni = ++p;
+    while (p < fim && *p != '"') { if (*p == '\\' && p + 1 < fim) p++; p++; }
+    size_t vl = (size_t)(p - vIni);
+    if (p < fim) p++;
+    if (kl > 0 && vl > 0) {
+      unsigned h = fnv1a(kIni, kl) & (GLOB_MAP_N - 1);
+      for (int probe = 0; probe < GLOB_MAP_N; probe++) {
+        unsigned idx = (h + (unsigned)probe) & (GLOB_MAP_N - 1);
+        if (!tab[idx].k) { tab[idx].k = kIni; tab[idx].kl = kl; tab[idx].v = vIni; tab[idx].vl = vl; break; }
+      }
+    }
+  }
+}
+
+static int globMapBuscar(const GlobSlot *tab, const char *key, char *dst, size_t n) {
+  if (!tab || !key || !key[0] || !dst || n < 1) return 0;
+  size_t kl = strlen(key);
+  unsigned h = fnv1a(key, kl) & (GLOB_MAP_N - 1);
+  for (int probe = 0; probe < GLOB_MAP_N; probe++) {
+    unsigned idx = (h + (unsigned)probe) & (GLOB_MAP_N - 1);
+    if (!tab[idx].k) return 0;
+    if (tab[idx].kl == kl && !memcmp(tab[idx].k, key, kl)) {
+      size_t j = 0;
+      for (size_t i = 0; i < tab[idx].vl && j + 1 < n; i++) {
+        if (tab[idx].v[i] == '\\' && i + 1 < tab[idx].vl && tab[idx].v[i + 1] == '/') i++;
+        dst[j++] = tab[idx].v[i];
+      }
+      dst[j] = 0;
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static void *fioLocal(void *arg) {
   (void)arg;
   char *json = lmus_kotlin("bibliotecaLocal", "");
   LmsFaixa *buf = calloc(LMS_LIB_MAX, sizeof *buf);
   StPlaylist *plBuf = calloc(LMS_PL_LIST_MAX, sizeof *plBuf);
   LmsFaixa *plFxBuf = calloc(LMS_PL_TRACK_MAX, sizeof *plFxBuf);
+  GlobSlot *globTab = calloc(GLOB_MAP_N, sizeof *globTab);
   int n = 0, nPl = 0, nPlFx = 0, u = 0, d = 0, reExec = 0;
 
   if (json && buf) {
     const char *globObj = js_valor_raiz_em(json, NULL, "arquivosGlobais");
     const char *globFim = (globObj && *globObj == '{') ? js_fim(globObj) : NULL;
+    if (globTab) globMapConstruir(globObj, globFim, globTab);
 
     const char *p = js_array(json, NULL, "itens");
     while (p && n < LMS_LIB_MAX) {
@@ -380,7 +445,7 @@ static void *fioLocal(void *arg) {
               snprintf(uriMatch, sizeof uriMatch, "%s", tmpIt[k].caminho);
             } else {
               if (arqObj && arqFim && bLow[0]) js_texto(arqObj, arqFim, bLow, uriMatch, sizeof uriMatch);
-              if (!uriMatch[0] && globObj && globFim && bLow[0]) js_texto(globObj, globFim, bLow, uriMatch, sizeof uriMatch);
+              if (!uriMatch[0] && globTab && bLow[0]) globMapBuscar(globTab, bLow, uriMatch, sizeof uriMatch);
               if (!uriMatch[0] && !ehSaf && tmpIt[k].caminho[0]) lms_file_uri(dir, tmpIt[k].caminho, uriMatch, sizeof uriMatch);
             }
             if (!uriMatch[0]) continue;
@@ -422,7 +487,7 @@ static void *fioLocal(void *arg) {
   libGer++;
   if (locPend) { reExec = 1; locPend = 0; estLoc = LT_CARREGANDO; }
   pthread_mutex_unlock(&trava);
-  free(plFxBuf); free(plBuf); free(buf); free(json);
+  free(globTab); free(plFxBuf); free(plBuf); free(buf); free(json);
   if (reExec) {
     pthread_t t;
     if (pthread_create(&t, NULL, fioLocal, NULL) == 0) pthread_detach(t);
@@ -562,6 +627,7 @@ static void *fioServidor(void *arg) {
     srvCfg.conectado = 1;
     srvCfg.erro[0] = 0;
     srvQuando = SDL_GetTicks();
+    srvDataGen++;
     libGer++;
   }
   if (srvPend) { reExec = 1; srvPend = 0; proxGen = srvGen; estSrv = LT_CARREGANDO; }
@@ -707,9 +773,10 @@ int lmstudio_lib_capa_url(const char *id, char *dst, size_t n) {
 
   pthread_mutex_lock(&trava);
   carregarSrvCfg();
-  // SHOULD #6: chaveia em srvGen (para sub:) / locGen (para loc:), nunca em libGer!
+  // SHOULD #6 / Item B: chaveia em srvDataGen (sub:) / locGen (loc:),
+  // e nunca grava cache negativo enquanto a fonte ainda nao terminou de carregar!
   int ehLoc = !strncmp(id, "loc:", 4);
-  unsigned genChave = ehLoc ? (locGen | 0x80000000u) : (srvGen & 0x7FFFFFFFu);
+  unsigned genChave = ehLoc ? (locGen | 0x80000000u) : (srvDataGen & 0x7FFFFFFFu);
   for (int i = 0; i < ST_CAPA_CACHE_N; i++) {
     if (capaCache[i].gen == genChave && !strcmp(capaCache[i].id, id)) {
       if (capaCache[i].url[0]) { snprintf(dst, n, "%s", capaCache[i].url); ok = 1; }
@@ -733,11 +800,13 @@ int lmstudio_lib_capa_url(const char *id, char *dst, size_t n) {
       }
     }
   }
-  StCapaCache *slot = &capaCache[capaCachePos];
-  capaCachePos = (capaCachePos + 1) % ST_CAPA_CACHE_N;
-  snprintf(slot->id, sizeof slot->id, "%s", id);
-  slot->gen = genChave;
-  snprintf(slot->url, sizeof slot->url, "%s", built);
+  if (built[0] || (ehLoc ? estLoc == LT_PRONTO : estSrv == LT_PRONTO)) {
+    StCapaCache *slot = &capaCache[capaCachePos];
+    capaCachePos = (capaCachePos + 1) % ST_CAPA_CACHE_N;
+    snprintf(slot->id, sizeof slot->id, "%s", id);
+    slot->gen = genChave;
+    snprintf(slot->url, sizeof slot->url, "%s", built);
+  }
   if (built[0]) { snprintf(dst, n, "%s", built); ok = 1; }
   pthread_mutex_unlock(&trava);
   return ok;
@@ -790,7 +859,7 @@ void lmstudio_lib_servidor_salvar(const char *url, const char *usuario, const ch
   sanitizarLinha((nome && nome[0]) ? nome : "Meu servidor", srvCfg.nome, sizeof srvCfg.nome);
   srvCfg.conectado = 0; srvCfg.erro[0] = 0;
   nSrv = 0;
-  srvGen++; libGer++;
+  srvGen++; srvDataGen++; libGer++;
   limparCapaCache();
   arquivoPerfil("legacymusic-server", arq, sizeof arq);
   snprintf(buf, sizeof buf, "url\t%s\nuser\t%s\npass\t%s\nname\t%s\n",
@@ -806,7 +875,7 @@ void lmstudio_lib_servidor_desconectar(void) {
   carregarSrvCfg();
   memset(&srvCfg, 0, sizeof srvCfg);
   nSrv = 0; estSrv = LT_PARADO; srvPend = 0;
-  srvGen++; libGer++;
+  srvGen++; srvDataGen++; libGer++;
   limparCapaCache();
   arquivoPerfil("legacymusic-server", arq, sizeof arq);
   dados_gravar(arq, "");
