@@ -1337,7 +1337,7 @@ void arena_atualizar_epg_ph(void) {
       snprintf(titBuf[nEnt], sizeof titBuf[0], "%s", p.titulo);
       ent[nEnt].canalNome = nm;
       ent[nEnt].epgTitulo = titBuf[nEnt];
-      ent[nEnt].inicio = p.inicio;
+      ent[nEnt].inicio = p.ini;
       ent[nEnt].fim = p.fim;
       nEnt++;
     }
