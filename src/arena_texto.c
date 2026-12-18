@@ -347,13 +347,16 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
   while (ev && n < max) {
     const char *ef = js_fim(ev);
     const char *comp;
+    const char *compIni, *evCabFim;
     char evId[32] = "", dataIso[48] = "", evNome[80] = "";
     time_t evInicio = 0;
     if (!ef) break;
-    js_texto(ev, ef, "id", evId, sizeof evId);
-    if (!js_texto(ev, ef, "shortName", evNome, sizeof evNome))
-      js_texto(ev, ef, "name", evNome, sizeof evNome);
-    if (js_texto(ev, ef, "date", dataIso, sizeof dataIso)) {
+    compIni = acharEm(ev, ef, "\"competitions\"", 14);
+    evCabFim = compIni ? compIni : ef;
+    js_texto(ev, evCabFim, "id", evId, sizeof evId);
+    if (!js_texto(ev, evCabFim, "name", evNome, sizeof evNome))
+      js_texto(ev, evCabFim, "shortName", evNome, sizeof evNome);
+    if (js_texto(ev, evCabFim, "date", dataIso, sizeof dataIso)) {
       long long ms = js_ms_iso(dataIso);
       if (ms > 0) evInicio = (time_t)(ms / 1000LL);
     }
@@ -1102,8 +1105,12 @@ int ar_parse_multi_comp(const char *json, const char *eventoId, int esp, ArMulti
     else { ev = json; ef = json + strlen(json); }
   }
 
-  if (!js_texto(ev, ef, "name", out->titulo, sizeof out->titulo))
-    js_texto(ev, ef, "shortName", out->titulo, sizeof out->titulo);
+  {
+    const char *compIni = acharEm(ev, ef, "\"competitions\"", 14);
+    const char *evCabFim = compIni ? compIni : ef;
+    if (!js_texto(ev, evCabFim, "name", out->titulo, sizeof out->titulo))
+      js_texto(ev, evCabFim, "shortName", out->titulo, sizeof out->titulo);
+  }
   {
     const char *vnIni, *vnFim;
     if (jsObj(ev, ef, "venue", &vnIni, &vnFim))
