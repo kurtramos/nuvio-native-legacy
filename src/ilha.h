@@ -293,6 +293,14 @@ int  ilha_minimizando(void);
 // quadro: e de onde o painel de Salvos nasce e para onde ele recolhe. 0 quando
 // a ilha nao esta na tela.
 int  ilha_rect(float *x, float *y, float *w, float *h);
+// A PILULA (sem o modal/painel crescido) no ultimo quadro, ja nas unidades da
+// camada que chama (a escala ATIVA agora). 0 quando a ilha nao esta na tela.
+int  ilha_pilula_camada(GfxRect *r);
+// Ate onde um cabecalho na faixa [y0, y1) da camada que chama pode ir sem
+// passar por baixo da pilula no alto a direita (que cresce com o medidor de
+// desempenho, avisos e o que toca): o canto esquerdo dela menos `folga`, ou
+// xPadrao quando ela nao esta ali (ou ja fica alem dele). Vale cada quadro.
+float ilha_limite_dir(float y0, float y1, float folga, float xPadrao);
 // Largura do relogio em pixels reais, incluindo recuos e ponto de enquete.
 float ilha_relogio_largura(void);
 // 1 = outra superficie nasceu da pilula e esta no lugar dela (o painel de

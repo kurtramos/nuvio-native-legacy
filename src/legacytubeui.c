@@ -1862,12 +1862,9 @@ static void desenharTopo(float dt) {
   float p = pa_entrada(topoEm, 0.0f, 600.0f, agoraQuadro), top = NV_CHROME_TOP - 18.0f * (1.0f - p);
   float yc = top + NV_CHROME_H * 0.5f, pilH = NV_CHROME_H - 2.0f * NV_CHROME_INSET, pad = 22.0f;
   float xL = retrato() ? x0Conteudo() : fmaxf(x0Conteudo(), ajustes_ilha_x() + 202.0f), xDir = xDirConteudo();
-  { float ix, iy, iw, ih, esc = gfx_escala();
-    if (!retrato() && esc > 0.01f && ilha_rect(&ix, &iy, &iw, &ih) && iw > 1.0f &&
-        iy / esc < top + NV_CHROME_H + 24.0f && ix / esc > NV_TELA_W * 0.35f) {
-      float lim = ix / esc - 26.0f;
-      if (lim < xDir) xDir = lim;
-    } }
+  // A pilula da ilha (relogio + medidor de desempenho, avisos) no alto a
+  // direita: abas, busca e botoes ficam a esquerda dela, a cada quadro.
+  if (!retrato()) xDir = ilha_limite_dir(0.0f, top + NV_CHROME_H + 24.0f, 26.0f, xDir);
   float avD = 52.0f, xs[ABAS_MAX + 1], ws[ABAS_MAX + 1], trilhaX, trilhaW, fim, livre, totConteudo, reservaDir;
   float wNome[ABAS_MAX], wIcone = 76.0f, buscaF, buscaA, buscaW, og = gfx_opacidade_grupo;
   int comNome = !retrato(), soIcone = retrato(), n1 = n + 1;
@@ -1905,7 +1902,10 @@ static void desenharTopo(float dt) {
   trilhaX = (NV_TELA_W - trilhaW) * 0.5f;
   { float mn = xL + larguraMarca(comNome) + 24.0f, mx = xDir - reservaDir - trilhaW;
     if (trilhaX > mx) trilhaX = mx;
-    if (trilhaX < mn) trilhaX = mn; }
+    if (trilhaX < mn) trilhaX = mn;
+    // Vao estreito demais (ilha muito larga): a capsula encolhe e rola, os
+    // botoes saem (topoVisivel), mas nada passa por baixo da ilha.
+    if (trilhaX + trilhaW > xDir) trilhaW = fmaxf(64.0f, xDir - trilhaX); }
   // Rolagem horizontal dentro da capsula quando ha muitas abas (ou o relogio expandiu).
   { float maxRol = fmaxf(0.0f, totConteudo - trilhaW), alvoR = topoRolX;
     int fIdx = focoTopo ? cursorTopo : (sel >= 0 ? sel : 0);
@@ -1980,7 +1980,7 @@ static void desenharTopo(float dt) {
       if (fAj) gfx_cor(sr, 0.5f, 0xf3 / 255.0f, 0xf2 / 255.0f, 0xef / 255.0f, 1.0f);
       else gfx_chrome(sr, 0.5f, 1.0f);
       { float kc = fAj ? 0x12 / 255.0f : 0.953f;
-        gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings", kc, kc, kc, fAj ? 1.0f : 0.82f); }
+        gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings-2", kc, kc, kc, fAj ? 1.0f : 0.82f); }
       if (!pag.aberta && toqueLivre()) alvoToque(sr, NULL, toqueAjustesLt, 0, 0);
     }
     // O foco que ficou num botao que nao coube volta para a busca.

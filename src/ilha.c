@@ -109,6 +109,11 @@ static int mostraQual;
 static int coberta;
 static GfxRect ultRect;
 static int ultRectOk;
+// A PILULA do ultimo quadro sem o modal/painel crescido (so a forma: relogio,
+// medidor de desempenho, aviso, cartao) e a escala ATIVA em que ela foi
+// desenhada: ilha_limite_dir converte para a camada de quem pergunta.
+static GfxRect ultPil;
+static float ultEsc = 1.0f;
 
 // O modal: a pilula cresce ate ele (modalT 0 -> 1, a mesma mola da forma).
 // Dois donos: um CARTAO (modalAviso = 0, modalC/modalQual) ou um AVISO com
@@ -478,6 +483,29 @@ int ilha_rect(float *x, float *y, float *w, float *h) {
   if (!ultRectOk) return 0;
   *x = ultRect.x; *y = ultRect.y; *w = ultRect.w; *h = ultRect.h;
   return 1;
+}
+
+int ilha_pilula_camada(GfxRect *r) {
+  float e = gfx_escala(), k;
+  if (!ultRectOk || !r || ultPil.w <= 1.0f || ultPil.h <= 1.0f) return 0;
+  if (e <= 0.01f) e = 1.0f;
+  // A ilha desenha na tela virtual da escala dela (ESCALA_INI): px reais =
+  // px dela x ultEsc; na camada de quem chama, / a escala ativa agora.
+  k = (ultEsc > 0.01f ? ultEsc : 1.0f) / e;
+  r->x = ultPil.x * k; r->y = ultPil.y * k; r->w = ultPil.w * k; r->h = ultPil.h * k;
+  return 1;
+}
+
+float ilha_limite_dir(float y0, float y1, float folga, float xPadrao) {
+  GfxRect p;
+  float e = gfx_escala(), wCam, lim;
+  if (!ilha_pilula_camada(&p)) return xPadrao;
+  if (e <= 0.01f) e = 1.0f;
+  wCam = (float)NV_LAYOUT_REAL_W / e;
+  // So a pilula no alto a direita, na faixa vertical do cabecalho.
+  if (p.y >= y1 || p.y + p.h <= y0 || p.x + p.w < wCam * 0.5f) return xPadrao;
+  lim = p.x - folga;
+  return lim < xPadrao ? lim : xPadrao;
 }
 
 // --- o modal ---------------------------------------------------------------------
@@ -2231,6 +2259,7 @@ static void ilha_desenharCorpo_(Uint32 agora) {
              R.w *= k; R.h *= k; R.x = cx - R.w * 0.5f; R.y = cy - R.h * 0.5f; }
     }
     ultRect = R; ultRectOk = 1;
+    ultPil = r; ultEsc = gfx_escala();
     repouso = modalT <= 0.0f && corpoT <= 0.0f;
     if (coberta) { coberta = 0; return; }
     // O MODAL ESCURECE A TELA DE TRAS (veu do mockup, 40% / solido 42%): a
