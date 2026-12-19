@@ -1627,8 +1627,8 @@ int ar_ph_fontes_ler(const char *txt, ArPhFonte *out, int max) {
   while (*p && n < max) {
     const char *eol = strchr(p, '\n');
     size_t rawLen = eol ? (size_t)(eol - p) : strlen(p);
-    size_t len = rawLen < sizeof linha ? rawLen : sizeof linha - 1;
     char linha[512], *f[3];
+    size_t len = rawLen < sizeof linha ? rawLen : sizeof linha - 1;
     int nf = 0;
     memcpy(linha, p, len); linha[len] = 0;
     if (len > 0 && linha[len - 1] == '\r') linha[--len] = 0;
