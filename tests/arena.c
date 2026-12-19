@@ -574,7 +574,7 @@ static void testar_step7_round2(void) {
     };
     ArJogo v[4];
     int n = ar_extrair_epg_ph(e, 3, ag, v, 4);
-    assert(n == 1 && !strcmp(v[0].casa, "Kaya-Iloilo"));
+    assert(n == 1 && v[0].ligaIdx == pflPh && strstr(v[0].casa, "kaya") != NULL);
   }
 
   // Validacao de URL do Facebook (somente https:// + facebook.com / fb.watch)
