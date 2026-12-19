@@ -31,6 +31,10 @@ typedef enum {
 int  app_iniciar(const char *dirArte);
 void app_evento(const SDL_Event *e);
 void app_atualizar(float dt, Uint32 agora);
+// SOM NO FUNDO (Android, sairmodo.h): 1 enquanto o player deve seguir com o
+// app fora da tela; o passo reduzido que roda entao (main.c), sem desenho.
+int  app_tocando_no_fundo(void);
+void app_passo_fundo(float dt);
 void app_desenhar(Uint32 agora);
 int  app_quer_sair(void);
 // Nome curto da tela em cena ("home", "player", "episodios"...), para o log.

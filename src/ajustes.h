@@ -1047,4 +1047,13 @@ void ajustes_lm_definir_romanizar(int v);
 // Legacy Arena 2 (step 7): 1 = buscar todas as ligas (nao so as favoritas).
 int  ajustes_arena_todas_ligas(void);
 void ajustes_arena_todas_ligas_alternar(void);
+// AO SAIR (mini player, sairmodo.h). Canal e LegacyTube: SAIR_*; LegacyMusic:
+// SAIRM_*. ajustes_sair_canal devolve -1 enquanto nunca houve escolha (a
+// primeira saida mostra o cartao de sempre, pipintro.c).
+int  ajustes_sair_canal(void);
+void ajustes_sair_canal_definir(int modo);
+int  ajustes_sair_lt(void);
+void ajustes_sair_lt_definir(int modo);
+int  ajustes_sair_lm(void);
+void ajustes_sair_lm_definir(int modo);
 #endif

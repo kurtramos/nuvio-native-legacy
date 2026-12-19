@@ -404,6 +404,9 @@ static int converterToque(const SDL_TouchFingerEvent *e) {
 #define PONT_INERCIA_TAU  260.0f   // ms: constante do freio exponencial
 #define PONT_INERCIA_MAXP 2        // setas por quadro, no maximo
 enum { ARR_NADA = 0, ARR_ROLA, ARR_ALVO, ARR_CONTINUO, ARR_CONSUMIDO, ARR_BORDA };
+// 1 enquanto um dedo arrasta um alvo arrastavel (ponteiro_alvo_arrastavel):
+// o `ativar` dele foi chamado por um movimento, nao por um toque.
+int ponteiro_arrastando(void) { return arrModo == ARR_ALVO; }
 static int arrEixoY;
 static float arrAcum, arrUltX, arrUltY, arrVel;
 static Uint32 arrUltMs;

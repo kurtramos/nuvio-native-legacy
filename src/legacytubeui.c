@@ -875,6 +875,7 @@ static void tocarProximo(void) {
   if (pag.nRel <= 0) return;
   { LtItem it = pag.rel[0];
     pag.contaFim = 0;
+    legacytube_autoplay_marcar(it.id);   // mini player: o proximo do canto volta ao canto
     // O proximo voa da miniatura dele na coluna "A seguir".
     if (rel0RectEm) { focoRect = rel0Rect; focoRectEm = SDL_GetTicks(); }
     tocarItem(&it, 0); }

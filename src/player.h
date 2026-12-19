@@ -281,6 +281,22 @@ void player_manter_mini(void);
 void player_restaurar(void);
 void player_fechar_mini(void);
 void player_mini_desenhar(Uint32 agora);
+// LEGACYTUBE NO CANTO E SO AUDIO (mini player, sairmodo.h).
+// `player_minimizar_video`: o video que saiu da tela (player_quer_sair, ja
+//   fechado) vai para o MESMO canto do PiP de canal; 0 quando nao da (canal,
+//   sem video). `player_so_audio`: com o mini no ar, 1 esconde o video e
+//   mostra a barra "So audio" (o som segue); 0 volta ao canto.
+// `player_mini_tecla`: Menu foca a faixa do video/da barra (Tela cheia ou
+//   Mostrar video, Pausar, Fechar); 1 = a tecla foi dela.
+int  player_minimizar_video(void);
+int  player_mini_video_ativo(void);
+void player_so_audio(int ligado);
+int  player_so_audio_ativo(void);
+const char *player_mini_titulo(void);
+int  player_tocando_agora(void);
+void player_mini_alternar_pausa(void);
+int  player_mini_tecla(const SDL_Event *e);
+int  player_mini_focado(void);
 #ifdef NV_TOUCH_UI
 // The app supplies its current modal eligibility; saved touch callbacks check
 // it again before restoring or closing the PiP. Drawing keeps page targets.

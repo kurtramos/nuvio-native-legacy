@@ -1127,8 +1127,32 @@ object NvPlayer {
 
     // onPause: pausa (o C fica sabendo pelo evento 3) e guarda a posicao; o
     // player continua vivo para o onResume nao precisar de nada.
+    // SO AUDIO / CONTINUAR TOCANDO (mini player, sairmodo.h): o C liga quando o
+    // som deve seguir com o app fora da tela. Desligado (o padrao), sair do app
+    // pausa como sempre.
+    @Volatile @JvmStatic var manterNoFundo = false
+
+    // Liga/desliga o som no fundo: com ele ligado o player tem foco de audio
+    // (outro app tocando pausa este) e pausa com o fone desconectado; desligado
+    // volta ao de sempre, sem foco (#581: o volume da soundbar nao pausa).
+    @JvmStatic fun definirManterNoFundo(manter: Boolean) {
+        manterNoFundo = manter
+        principal.post {
+            val p = player ?: return@post
+            try {
+                p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), manter)
+                p.setHandleAudioBecomingNoisy(manter)
+            } catch (e: Exception) { Log.w(TAG, "foco de audio ($manter): $e") }
+        }
+    }
+
     @JvmStatic
     fun pausarPeloSistema() {
+        if (manterNoFundo && player != null) {
+            Log.i(TAG, "pausarPeloSistema: so audio, o som segue com o app fechado")
+            return
+        }
         cancelarPreparo(0)
         // Cancel queued opens but retain callbacks of the current paused session.
         val aindaAtual = pedidoAtivo == pedidos.get()
@@ -1833,8 +1857,11 @@ object NvPlayer {
             catch (e: Exception) { Log.w(TAG, "sessao de audio nova: $e") }
         }
         // Sem foco de audio: o volume da soundbar/HDMI nao pode pausar (#581).
+        // So com o som no fundo (mini player "So audio", LegacyMusic "Continuar
+        // tocando") o player pede o foco e para com o fone desconectado.
         r.p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), manterNoFundo)
+        r.p.setHandleAudioBecomingNoisy(manterNoFundo)
         r.p.trackSelectionParameters = r.p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         if (SomAjuste.pularSilencio()) r.p.skipSilenceEnabled = true   // LegacyMusic (som)
@@ -1926,7 +1953,8 @@ object NvPlayer {
             if (preparada != null) {
                 decoderDv = preparada.decoderDv
                 p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), manterNoFundo)
+                p.setHandleAudioBecomingNoisy(manterNoFundo)
                 try { nativeAudioEstado(r.audioFormato) } catch (_: UnsatisfiedLinkError) {}
             }
             aplicarGanho()

@@ -238,6 +238,7 @@ static int ajCenaSecao(int op) {
     case AJ_SEEK_PASSO: case AJ_SEEK_ACELERAR: return AJC_REP_DURANTE;
     case AJ_LT_QUALIDADE: case AJ_LT_FORMATO: case AJ_LT_FRACO: case AJ_LT_AUTOPLAY: case AJ_LT_VELOCIDADE:
     case AJ_LT_LEGENDAS: case AJ_LT_AUDIO: case AJ_LT_DISLIKE: return AJC_REP_DURANTE;
+    case AJ_SAIR_LT: return AJC_REP_DURANTE;
     case AJ_SEEKR_LIGADO: case AJ_SEEKR_CHAVE: case AJ_SEEKR_TESTAR: case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE:
     case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER:
       return AJC_REP_SEEKR;

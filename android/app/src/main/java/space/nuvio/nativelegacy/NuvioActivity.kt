@@ -139,6 +139,28 @@ class NuvioActivity : SDLActivity() {
         runOnUiThread { aplicarOrientacaoTouch() }
     }
 
+    // Mini player "So audio" / LegacyMusic "Continuar tocando" (src/android.c):
+    // o player segue com o app fora da tela, com foco de audio, a notificacao
+    // de midia e o servico em primeiro plano (TocarNoFundo.kt) enquanto ligado.
+    // Fio do SDL.
+    @Volatile private var pediuNotificacao = false
+    fun tocarNoFundo(manter: Boolean) {
+        NvPlayer.definirManterNoFundo(manter)
+        runOnUiThread {
+            if (manter && Build.VERSION.SDK_INT >= 33 && !pediuNotificacao &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                pediuNotificacao = true
+                try { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), PEDIDO_NOTIFICACAO) }
+                catch (e: Exception) { Log.w("nuvio", "notificacao: $e") }
+            }
+            TocarNoFundo.definir(this, manter)
+        }
+    }
+    // Os textos da notificacao (ja traduzidos pelo C, i18n).
+    fun tocarNoFundoTextos(titulo: String, pausar: String, tocar: String, parar: String) {
+        TocarNoFundo.textos(titulo, pausar, tocar, parar)
+    }
+
     // A fixed SDL window chooses orientation from its initial width/height.
     // Keep its later callbacks from overriding the selected interface policy.
     override fun setOrientationBis(w: Int, h: Int, resizable: Boolean, hint: String) {
@@ -1221,6 +1243,7 @@ class NuvioActivity : SDLActivity() {
     private val PEDIDO_DITADO = 4711
     private val PEDIDO_MIC = 4712
     private val PEDIDO_AUDIO = 4713
+    private val PEDIDO_NOTIFICACAO = 4714
     private val PEDIDO_PASTA_AUDIO = 4714
     @Volatile private var studioRescanPend = false
 
@@ -1258,6 +1281,11 @@ class NuvioActivity : SDLActivity() {
             val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             log("studio: permissao audio ${if (ok) "concedida" else "negada"}")
             if (ok) studioRescanPend = true
+            return
+        }
+        if (requestCode == PEDIDO_NOTIFICACAO) {
+            val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            log("som no fundo: notificacao ${if (ok) "permitida" else "negada"}")
             return
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)

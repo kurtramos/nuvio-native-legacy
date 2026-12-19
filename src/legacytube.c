@@ -608,7 +608,18 @@ static void registrarHistorico(void) {
 // O video do LegacyTube e o que o player toca agora?
 static int tocandoNosso(void) {
   const char *u;
-  if (!atual.url[0] || !player_aberto()) return 0;
+  // O video no canto (mini player) continua sendo a sessao: historico,
+  // SponsorBlock e o fim para o "A seguir" seguem valendo la.
+  if (!atual.url[0] || !(player_aberto() || player_mini_video_ativo())) return 0;
+  u = video_url_atual();
+  return (u && !strcmp(u, atual.url)) || player_indice() == atual.indice;
+}
+
+// O player acabou de sair da tela (player_quer_sair, ja fechado) com um video
+// do LegacyTube: o app decide se ele vai para o canto ("Ao sair de um video").
+int legacytube_video_saindo(void) {
+  const char *u;
+  if (!atual.url[0] || atual.modo != LT_VIDEOS) return 0;
   u = video_url_atual();
   return (u && !strcmp(u, atual.url)) || player_indice() == atual.indice;
 }
@@ -736,6 +747,11 @@ void legacytube_player_desenhar(float k, float yAlto, float a, int alvos) {
 int legacytube_tocando(void) { return atual.url[0] && atual.modo == LT_VIDEOS && tocandoNosso(); }
 const LtpInfo *legacytube_info(void) { return &atualInfo; }
 const LtItem *legacytube_item_atual(void) { return &atual.it; }
+// O video que a contagem do "A seguir" mandou tocar (mini player: so ELE volta
+// ao canto depois de o anterior acabar la).
+static char autoplayId[24];
+void legacytube_autoplay_marcar(const char *id) { snprintf(autoplayId, sizeof autoplayId, "%s", id ? id : ""); }
+const char *legacytube_autoplay_id(void) { return autoplayId; }
 int legacytube_trecho_proximo(double pos, double janela, LtTrecho *t) {
   for (int i = 0; i < atual.nTrechos; i++) {
     if (atual.pulados & (1u << (i < 32 ? i : 31))) continue;

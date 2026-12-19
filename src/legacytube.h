@@ -137,6 +137,12 @@ int  legacytube_terminou(char *id, size_t n);
 // --- o player do LegacyTube (Nuvio Legacy+ step 3, ltmenu.h) ---------------
 // 1 enquanto o player toca um VIDEO do LegacyTube (nao musica).
 int  legacytube_tocando(void);
+// Mini player: 1 quando o player que acabou de sair tocava um video do
+// LegacyTube (app.c decide se ele vai para o canto).
+int  legacytube_video_saindo(void);
+// O id que o "A seguir" (contagem da pagina) mandou tocar; "" = nenhum.
+void legacytube_autoplay_marcar(const char *id);
+const char *legacytube_autoplay_id(void);
 // Os extras do video que toca (escada de qualidade, faixas de audio,
 // capitulos, curtidas, descricao, storyboard: ltplayer.h). Nunca NULL.
 const LtpInfo *legacytube_info(void);

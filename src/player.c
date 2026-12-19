@@ -168,6 +168,9 @@ extern int trakt_scrobble_alvo(int, const TraktScrobbleAlvo *, double, double,
 #include "marco.h"
 #include "ilha_voo.h"   /* NV_ILHA_VOO_MS: quanto dura o voo da saida */
 #include "plrui.h"
+#include "premium_anim.h"
+#include "sairmodo.h"
+#include "perfiltv.h"
 #include "legacytube.h"   // trechos do SponsorBlock na barra (legacytube_barra_trechos)
 #include "ltmenu.h"       // Nuvio Legacy+ step 3: o menu do player do LegacyTube
 #include "escala.h"
@@ -722,6 +725,15 @@ static CatItem itemCanal;
 // `querMini` e o pedido do CH+/- feito dentro do PiP: so ele mantem a
 // miniatura na troca de canal — OK num canal (guia, home) volta a tela cheia.
 static int     mini, querMini;
+static int miniVideo, soAudio;
+// TV: o botao da faixa em foco (a tecla Menu foca); -1 = sem foco.
+static int miniFocoBtn = -1;
+static SDL_Keycode miniEngolirUp;
+// Celular: o canto onde o dedo deixou a janela (sairmodo_canto, 3 = baixo
+// a direita) e o arrasto em curso.
+static int miniCanto = 3;
+static int miniArrOn, miniArrMoveu;
+static float miniArrX0, miniArrY0, miniArrDx, miniArrDy;
 // MINI NO GUIA (25/09/2026): a mesma sessao "mini", mas o destino e o
 // PREVIEW 800x450 do guia e nao o canto da tela, e sem moldura, etiqueta nem
 // dica — quem fura a superficie e desenha em volta e o guia. E o que faz o
@@ -2257,9 +2269,11 @@ void player_abrir(int indiceCatalogo, const char *url) {
     // `miniGuia` armado pelo app (player_mini_no_guia) ANTES da busca tambem
     // manda a sessao nova direto para o preview — inclusive na conta
     // limitada, onde querMini e 0 (a conexao velha ja foi solta).
-    if ((ficaMini || miniGuia) && canalSessao) { mini = 1; aberto = 0; }
-    else if (mini || ficaMini) { mini = 0; miniGuia = 0; video_parar(); }
-    else miniGuia = 0;
+    // So audio so segue no zap DENTRO do canto (CH+/-); o preview do guia mostra o canal.
+    if ((ficaMini || miniGuia) && canalSessao) { mini = 1; aberto = 0; miniVideo = 0; if (miniGuia || !ficaMini) soAudio = 0; }
+    else if (mini || ficaMini) { mini = 0; miniGuia = 0; miniVideo = 0; soAudio = 0; video_parar(); }
+    else { miniGuia = 0; miniVideo = 0; soAudio = 0; }
+    miniFocoBtn = -1;
     janAtiva = 0;
     // O piso de arte conta o PiP: video no ar (mini/comVideo) com a UI toda
     // interativa e o pior caso do #415 — o comentario antigo prometia e o
@@ -3763,11 +3777,38 @@ int player_retomar_retido(const char *imdb, int t, int e) {
 #define PLR_PIP_X  (NV_TELA_W - 40.0f - 500.0f + 10.0f)
 #define PLR_PIP_Y  (NV_TELA_H - 40.0f - PLR_PIP_ILHA_H + 10.0f)
 
+// LEGACYTUBE NO CANTO (mini player, sairmodo.h): a MESMA miniatura serve a um
+// video do LegacyTube. `miniVideo` marca a sessao de video (sem AO VIVO: a
+// faixa tem titulo, tempo, Tela cheia, Pausar e Fechar). `soAudio` = "So
+// audio": o som segue, o video some (sem furo) e a barra "So audio" toma o
+// lugar da miniatura.
+static void alternarTocando(void);
+
+// Caixa fraca (GPU fraca, perfiltv.h): janela menor e sem sombra. "Animacoes
+// reduzidas" sozinho nao encolhe o PiP de uma TV forte.
+static float miniEscala(void) { return ptv_gpu_fraca_atual() ? 0.8f : 1.0f; }
+// A ILHA do canto: a moldura do video e a faixa de baixo (altura fixa).
+static GfxRect miniIlha(void) {
+  float k = miniEscala();
+  GfxRect il;
+  il.w = PLR_PIP_W * k + 20.0f;
+  il.h = PLR_PIP_H * k + (PLR_PIP_ILHA_H - PLR_PIP_H);
+  il.x = NV_TELA_W - 40.0f - il.w;
+  il.y = NV_TELA_H - 40.0f - il.h;
+  if (telefoneui_ativo()) {
+    if (!(miniCanto & 1)) il.x = 40.0f;
+    if (!(miniCanto & 2)) il.y = 140.0f;
+    if (miniArrMoveu) { il.x += miniArrDx; il.y += miniArrDy; }
+  }
+  return il;
+}
+
 // O destino em miniatura: a caixa e 16:9 e a proporcao do quadro e respeitada
 // DENTRO dela — um canal 4:3 letterboxa na caixa em vez de esticar.
 static PlrRect miniGuiaCaixa = { 1040.0f, 108.0f, 800.0f, 450.0f };
 static PlrRect miniDestino(void) {
-  PlrRect o = { PLR_PIP_X, PLR_PIP_Y, PLR_PIP_W, PLR_PIP_H };
+  GfxRect il = miniIlha();
+  PlrRect o = { il.x + 10.0f, il.y + 10.0f, il.w - 20.0f, PLR_PIP_H * miniEscala() };
   if (miniGuia) o = miniGuiaCaixa;
   float vw = (float)video_largura(), vh = (float)video_altura();
   if (vw > 1.0f && vh > 1.0f) {
@@ -3804,6 +3845,42 @@ void player_minimizar(void) {
   video_janela((int)(r.x + 0.5f), (int)(r.y + 0.5f),
                (int)(r.w + 0.5f), (int)(r.h + 0.5f));
 }
+
+// O VIDEO DO LEGACYTUBE NO CANTO: o mesmo PiP do canal, chamado na mesma hora
+// (o player ja saiu da tela e o fluxo segue no ar). Filme e serie nao entram:
+// quem chama (app.c) so pede para o LegacyTube.
+int player_minimizar_video(void) {
+  PlrRect r;
+  if (canalSessao || retido || !comVideo) return 0;
+  // Do player aberto (o proximo do "A seguir" voltando ao canto): a casca solta a tela.
+  if (aberto) avisarCascaAberto(0);
+  mini = 1; miniVideo = 1; miniGuia = 0; pediuSair = 0; visivel = 0; aberto = 0; saindo = 0;
+  miniFocoBtn = -1;
+#if defined(NV_ANDROID) && defined(NV_TOUCH_UI)
+  android_player_tela_cheia(0);
+#endif
+  pausao_fechar(); episodios_fechar(); posplay_fechar();
+  r = miniDestino();
+  video_janela((int)(r.x + 0.5f), (int)(r.y + 0.5f),
+               (int)(r.w + 0.5f), (int)(r.h + 0.5f));
+  return 1;
+}
+int  player_mini_video_ativo(void) { return mini && miniVideo; }
+void player_so_audio(int ligado) {
+  if (!mini) { soAudio = 0; return; }
+  soAudio = ligado != 0;
+  miniFocoBtn = -1;
+  printf("[player] mini: so audio %s\n", soAudio ? "ligado" : "desligado");
+  fflush(stdout);
+}
+int  player_so_audio_ativo(void) { return mini && soAudio; }
+// O titulo da sessao no canto (a notificacao do som no fundo).
+const char *player_mini_titulo(void) {
+  if (canalSessao) return itemCanal.titulo;
+  return temFixo ? itemFixo.titulo : "";
+}
+int  player_tocando_agora(void) { return tocando; }
+void player_mini_alternar_pausa(void) { if (mini && comVideo) alternarTocando(); }
 
 // Tela cheia "contain" pela proporcao do quadro: o fim da animacao de
 // crescer. O modo de proporcao de verdade (zoom, recorte) entra no ultimo
@@ -3858,8 +3935,13 @@ int player_janela_animando(float *x, float *y, float *w, float *h) {
 }
 
 void player_mini_no_guia(float x, float y, float w, float h) {
-  PlrRect de = miniDestino();
-  int eraCanto = mini && !miniGuia;
+  PlrRect de;
+  int eraCanto;
+  // O preview do guia e de CANAL: um video do LegacyTube no canto fecha antes.
+  if (mini && miniVideo) player_fechar_mini();
+  soAudio = 0;   // no preview o canal aparece
+  de = miniDestino();
+  eraCanto = mini && !miniGuia;
   miniGuiaCaixa = (PlrRect){ x, y, w, h };
   miniGuia = 1;
   // Um PiP de canto que vira preview do guia desliza do canto ate o preview.
@@ -3875,6 +3957,7 @@ void player_minimizar_para_guia(float x, float y, float w, float h) {
   miniGuiaCaixa = (PlrRect){ x, y, w, h };
   miniGuia = 1;
   mini = 1; pediuSair = 0; visivel = 0; aberto = 0; saindo = 0;
+  miniVideo = 0; soAudio = 0;
   avisarCascaAberto(0);
   pausao_fechar(); episodios_fechar(); posplay_fechar();
   janelaAnimar(de, miniDestino());
@@ -3882,6 +3965,7 @@ void player_minimizar_para_guia(float x, float y, float w, float h) {
 
 void player_restaurar(void) {
   if (!mini) return;
+  soAudio = 0; miniVideo = 0; miniFocoBtn = -1;
   if (miniGuia && comVideo) {
     // Do preview do guia para a tela cheia, crescendo, com o MESMO fluxo: nada
     // de video_tocar, nada de busca de fonte.
@@ -3903,6 +3987,7 @@ void player_restaurar(void) {
 void player_fechar_mini(void) {
   if (!mini) return;
   mini = 0; miniGuia = 0; janAtiva = 0;
+  miniVideo = 0; soAudio = 0; miniFocoBtn = -1;
   // comVideo pode ja ser 0 (zap em transito: a fonte nova nao chegou) e o
   // stream velho continuaria no ar — parar e seguro mesmo sem pipeline ativo.
   video_parar();
@@ -3921,21 +4006,180 @@ void player_mini_toque_guarda(int (*pode)(void)) { miniToqueGuarda = pode; }
 static int miniToquePode(void) {
   return mini && !miniGuia && telefoneui_ativo() && miniToqueGuarda && miniToqueGuarda();
 }
-static void miniToqueRestaurar(int a, int b) {
+// ARRASTAR A JANELA (celular): tocar = tela cheia; arrastar leva a janela
+// com o dedo e, ao soltar, ela assenta no canto mais perto (sairmodo_canto).
+// O ponteiro chama `focar` e `ativar` juntos num toque; num arrasto, `focar`
+// no comeco e `ativar` a cada movimento.
+static void miniArrFocar(int a, int b) {
   (void)a; (void)b;
-  if (miniToquePode()) player_restaurar();
+  miniArrOn = 1; miniArrMoveu = 0; miniArrDx = miniArrDy = 0.0f;
+  miniArrX0 = ponteiro_x(); miniArrY0 = ponteiro_y();
+}
+static void miniArrAtivar(int a, int b) {
+  float dx, dy;
+  (void)a; (void)b;
+  if (!miniToquePode()) return;
+  // TOQUE (o dedo subiu sem arrastar): tela cheia.
+  if (!ponteiro_arrastando()) {
+    if (!miniArrMoveu) { miniArrOn = 0; player_restaurar(); }
+    return;
+  }
+  if (!miniArrOn) miniArrFocar(0, 0);
+  dx = ponteiro_x() - miniArrX0; dy = ponteiro_y() - miniArrY0;
+  miniArrMoveu = 1; miniArrDx = dx; miniArrDy = dy;
+}
+static int dedosNaTela(void) {
+  int n = 0, i, d = SDL_GetNumTouchDevices();
+  for (i = 0; i < d; i++) n += SDL_GetNumTouchFingers(SDL_GetTouchDevice(i));
+  return n;
 }
 static void miniToqueFechar(int a, int b) {
   (void)a; (void)b;
   if (miniToquePode()) player_fechar_mini();
 }
 #endif
+// 0 = Tela cheia (no So audio, "Mostrar video"), 1 = Pausar/Tocar, 2 = Fechar.
+static void miniAcao(int i) {
+  if (!mini) return;
+  if (i == 0) {
+    if (soAudio) { soAudio = 0; miniFocoBtn = 0; }
+    else player_restaurar();
+  } else if (i == 1) alternarTocando();
+  else if (i == 2) player_fechar_mini();
+}
+#ifdef NV_TOUCH_UI
+static void miniToqueBotao(int a, int b) {
+  (void)b;
+  if (miniToquePode()) miniAcao(a);
+}
+#endif
+static const char *miniBotaoRotulo(int i) {
+  if (i == 0) return soAudio ? "Mostrar vídeo" : "Tela cheia";
+  if (i == 1) return tocando ? "Pausar" : "Continuar";
+  return "Fechar";
+}
+static void miniBotao(GfxRect b, int i, int foco) {
+  const char *ic = i == 0 ? (soAudio ? "aj_monitor-play" : "aj_maximize-2")
+                 : i == 1 ? (tocando ? "aj_pause" : "aj_play") : "aj_x";
+  float t = foco ? (float)plrui_tinta() / 255.0f : 1.0f, d = b.h * 0.5f;
+  if (foco) plrui_pilula_foco_video(b, 1.0f);
+  else plrui_botao_repouso_video(b, 1.0f);
+  gfx_icone((GfxRect){ b.x + (b.w - d) * 0.5f, b.y + (b.h - d) * 0.5f, d, d }, ic, t, t, t, 1.0f);
+#ifdef NV_TOUCH_UI
+  if (telefoneui_ativo())   // alvo de 48 no minimo, mesmo com o botao de 40
+    ponteiro_alvo(b.x - 4.0f, b.y - 4.0f, b.w + 8.0f, b.h + 8.0f, NULL, miniToqueBotao, i, 0);
+#endif
+}
+// TV: o rotulo do botao em foco, ou a dica da tecla Menu.
+static void miniDica(float x, float yc) {
+  if (telefoneui_ativo()) return;
+  if (miniFocoBtn >= 0) {
+    TxtLinha l = txt_linha(TXT_G18M, i18n(miniBotaoRotulo(miniFocoBtn)), 243, 242, 239, 255);
+    txt_desenhar_alpha(l, x, yc - (float)l.h * 0.5f, 0.9f);
+  } else {
+    const char *k[1] = { "Menu" }, *rt[1] = { "Controles" };
+    plrui_dicas_video(k, rt, 1, x, yc, 0, 1.0f);
+  }
+}
+// A faixa do VIDEO no canto (mockup Main): titulo e tempo; embaixo Tela cheia,
+// Pausar e Fechar.
+static void miniFaixaVideo(GfxRect il, float yVideoFim) {
+  char tempo[48], rot[200];
+  float x = il.x + 20.0f, yc = yVideoFim + 22.0f, bx = x, by;
+  TxtLinha tl, nm;
+  int i;
+  sairmodo_tempo(video_pos(), video_duracao(), tempo, (int)sizeof tempo);
+  tl = txt_linha(TXT_G18M, tempo, 243, 242, 239, 255);
+  txt_desenhar_alpha(tl, il.x + il.w - 20.0f - (float)tl.w, yc - (float)tl.h * 0.5f, 0.7f);
+  snprintf(rot, sizeof rot, "%s", temFixo && itemFixo.titulo[0] ? itemFixo.titulo : i18n("Vídeo"));
+  nm = txt_linha_corta(TXT_G18M, rot, 243, 242, 239, 255, il.x + il.w - 36.0f - (float)tl.w - x);
+  txt_desenhar_alpha(nm, x, yc - (float)nm.h * 0.5f, 1.0f);
+  by = yc + 18.0f;
+  for (i = 0; i < 3; i++) {
+    miniBotao((GfxRect){ bx, by, 40.0f, 40.0f }, i, miniFocoBtn == i);
+    bx += 40.0f + 10.0f;
+  }
+  miniDica(bx + 8.0f, by + 20.0f);
+}
+// SO AUDIO (mockup Phone, barra de baixo): o video sumiu, o som segue. Fone,
+// "So audio · tempo", o titulo, e Mostrar video / Pausar / Fechar.
+static void miniBarraAudio(void) {
+  float w = 640.0f, h = 92.0f, x, y, bx, tx;
+  char linha[120], tempo[48], rot[200];
+  TxtLinha l1, l2;
+  int i;
+  if (w > NV_TELA_W - 80.0f) w = NV_TELA_W - 80.0f;
+  x = NV_TELA_W - 40.0f - w; y = NV_TELA_H - 40.0f - h;
+  plrui_material_s((GfxRect){ x, y, w, h }, 26.0f, 0, 1.0f, ptv_gpu_fraca_atual());
+  gfx_icone((GfxRect){ x + 24.0f, y + (h - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_headphones", 1, 1, 1, 1.0f);
+  bx = x + w - 20.0f - 3.0f * 44.0f - 2.0f * 10.0f;
+  tx = x + 24.0f + 28.0f + 16.0f;
+  sairmodo_tempo(video_pos(), video_duracao(), tempo, (int)sizeof tempo);
+  if (!telefoneui_ativo() && miniFocoBtn >= 0)
+    snprintf(linha, sizeof linha, "%s", i18n(miniBotaoRotulo(miniFocoBtn)));
+  else if (!telefoneui_ativo())
+    snprintf(linha, sizeof linha, "%s \xc2\xb7 %s \xc2\xb7 %s", i18n("Só áudio"), tempo, i18n("Menu: controles"));
+  else snprintf(linha, sizeof linha, "%s \xc2\xb7 %s", i18n("Só áudio"), tempo);
+  if (canalSessao) snprintf(rot, sizeof rot, "%s", itemCanal.titulo[0] ? itemCanal.titulo : i18n("Canal"));
+  else snprintf(rot, sizeof rot, "%s", temFixo && itemFixo.titulo[0] ? itemFixo.titulo : i18n("Vídeo"));
+  l1 = txt_linha_corta(TXT_MINI, linha, 200, 200, 200, 255, bx - 16.0f - tx);
+  l2 = txt_linha_corta(TXT_G18M, rot, 243, 242, 239, 255, bx - 16.0f - tx);
+  txt_desenhar_alpha(l1, tx, y + 18.0f, 0.85f);
+  txt_desenhar_alpha(l2, tx, y + h - 20.0f - (float)l2.h, 1.0f);
+  for (i = 0; i < 3; i++) {
+    miniBotao((GfxRect){ bx, y + (h - 44.0f) * 0.5f, 44.0f, 44.0f }, i, miniFocoBtn == i);
+    bx += 44.0f + 10.0f;
+  }
+}
+
+// TECLAS DA FAIXA (TV): Menu foca os botoes do video no canto (ou da barra do
+// So audio); esquerda/direita andam, OK faz, Voltar ou Menu soltam o foco.
+// Com o foco na faixa, a tecla e dela (nada vaza para a tela de baixo).
+int player_mini_tecla(const SDL_Event *e) {
+  SDL_Keycode k;
+  int menu, voltar;
+  if (e->type == SDL_KEYUP) {
+    if (miniEngolirUp && e->key.keysym.sym == miniEngolirUp) { miniEngolirUp = 0; return 1; }
+    return 0;
+  }
+  if (e->type != SDL_KEYDOWN || !mini || miniGuia || !(miniVideo || soAudio)) return 0;
+  k = e->key.keysym.sym;
+  menu = k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10;
+  voltar = k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE || k == SDLK_DELETE ||
+           e->key.keysym.scancode == NV_SCANCODE_BACK;
+  if (miniFocoBtn < 0) {
+    if (!menu || e->key.repeat) return 0;
+    miniFocoBtn = 0; miniEngolirUp = k;
+    return 1;
+  }
+  miniEngolirUp = k;
+  if (menu || voltar || k == SDLK_UP || k == SDLK_DOWN) { miniFocoBtn = -1; return 1; }
+  if (k == SDLK_LEFT && miniFocoBtn > 0) miniFocoBtn--;
+  else if (k == SDLK_RIGHT && miniFocoBtn < 2) miniFocoBtn++;
+  else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) && !e->key.repeat) {
+    int i = miniFocoBtn;
+    if (i != 1) miniFocoBtn = -1;
+    if (i == 0 && soAudio) miniFocoBtn = 0;
+    miniAcao(i);
+  }
+  return 1;
+}
+int player_mini_focado(void) { return mini && miniFocoBtn >= 0; }
+
 void player_mini_desenhar(Uint32 agora) {
   static float lx = -1.0f, ly, lw, lh;
   PlrRect r; GfxRect f;
   float fr, fg, fb;
   (void)agora;
-  if (!mini) { lx = -1.0f; return; }
+  if (!mini) { lx = -1.0f; miniFocoBtn = -1; miniArrOn = miniArrMoveu = 0; return; }
+#ifdef NV_TOUCH_UI
+  // O dedo soltou a janela: ela assenta no canto mais perto.
+  if (miniArrMoveu && dedosNaTela() == 0) {
+    GfxRect a = miniIlha();
+    miniCanto = sairmodo_canto(a.x + a.w * 0.5f, a.y + a.h * 0.5f, NV_TELA_W, NV_TELA_H);
+    miniArrOn = miniArrMoveu = 0; miniArrDx = miniArrDy = 0.0f;
+  }
+#endif
   r = miniDestino();
   if (janAtiva) { lx = r.x; ly = r.y; lw = r.w; lh = r.h; }
   if (r.x != lx || r.y != ly || r.w != lw || r.h != lh) {
@@ -3950,16 +4194,37 @@ void player_mini_desenhar(Uint32 agora) {
   // the native window current across rotation, without painting over it.
   if (telefoneui_ativo() && !miniToquePode()) return;
 #endif
+  // SO AUDIO: sem furo (o video fica escondido atras da interface), so a barra.
+  if (soAudio) { miniBarraAudio(); return; }
   f = (GfxRect){ r.x, r.y, r.w, r.h };
   (void)fr; (void)fg; (void)fb;
   // A ILHA em volta (sem o anel de acento de 4 px), o furo com raio 22.
-  { GfxRect il = { telefoneui_ativo() ? PLR_PIP_X - 10 : f.x - 10.0f,
-                   telefoneui_ativo() ? PLR_PIP_Y - 10 : f.y - 10.0f, 500.0f, PLR_PIP_ILHA_H };
+  { GfxRect il = miniIlha();
     char rot[160];
     EpgProg ag;
-    float x = il.x + 20.0f, yc = f.y + f.h + 14.0f + 14.0f;
-    plrui_material(il, 30.0f, 0, 1.0f);
+    float yVideoFim = il.y + 10.0f + PLR_PIP_H * miniEscala();
+    float x = il.x + 20.0f, yc = yVideoFim + 14.0f + 14.0f;
+    plrui_material_s(il, 30.0f, 0, 1.0f, ptv_gpu_fraca_atual());
     gfx_furo_raio(f, 22.0f / f.h);
+#ifdef NV_TOUCH_UI
+    // Celular: a janela inteira arrasta (tocar = tela cheia); o X por cima.
+    if (telefoneui_ativo() && miniToquePode()) {
+      ponteiro_alvo(il.x, il.y, il.w, il.h, miniArrFocar, miniArrAtivar, 0, 0);
+      ponteiro_alvo_arrastavel();
+    }
+#endif
+    if (miniVideo) {
+      miniFaixaVideo(il, yVideoFim);
+#ifdef NV_TOUCH_UI
+      if (telefoneui_ativo() && miniToquePode()) {
+        GfxRect fechar = { il.x + il.w - 72, il.y + 16, 56, 56 };
+        plrui_botao_repouso_video(fechar, 1);
+        gfx_icone((GfxRect){fechar.x + 16, fechar.y + 16, 24, 24}, "aj_x", 1, 1, 1, 1);
+        ponteiro_alvo(fechar.x, fechar.y, fechar.w, fechar.h, NULL, miniToqueFechar, 0, 0);
+      }
+#endif
+      return;
+    }
     // AO VIVO em vermelho (estado da transmissao) e "Canal · programa".
     { const char *av = i18n("AO VIVO");
       TxtLinha l = txt_linha(TXT_MINI, av, 255, 255, 255, 255);
@@ -3981,7 +4246,6 @@ void player_mini_desenhar(Uint32 agora) {
     if (telefoneui_ativo()) {
       if (miniToquePode()) {
         GfxRect fechar = { il.x + il.w - 72, il.y + 16, 56, 56 };
-        ponteiro_alvo(il.x, il.y, il.w, il.h, NULL, miniToqueRestaurar, 0, 0);
         plrui_botao_repouso_video(fechar, 1);
         gfx_icone((GfxRect){fechar.x + 16, fechar.y + 16, 24, 24}, "aj_x", 1, 1, 1, 1);
         ponteiro_alvo(fechar.x, fechar.y, fechar.w, fechar.h, NULL, miniToqueFechar, 0, 0);

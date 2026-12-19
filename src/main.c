@@ -892,6 +892,13 @@ EM_ASYNC_JS(void, nv_ceder_quadro, (int ui), {
 #define NV_ETAPA(n) ((void)0)
 #endif
 static int nvPrimeiroQuadroFeito;
+#ifdef NV_ANDROID
+// O app esta fora da tela (SDL_APP_*BACKGROUND ate DIDENTERFOREGROUND). Com
+// SDL_HINT_ANDROID_BLOCK_ON_PAUSE = 0 (android.c) o laco segue rodando: nada
+// e desenhado (o contexto GL foi guardado pelo SDL) e so o passo do som no
+// fundo roda (app_passo_fundo), ou o laco dorme.
+static int androidFundo;
+#endif
 #ifdef __EMSCRIPTEN__
 static int window_primeiro_quadro_feito(void) { return nvPrimeiroQuadroFeito; }
 #endif
@@ -2087,6 +2094,10 @@ int main(int argc, char **argv) {
         fflush(stdout);
       }
       player_ciclo_evento(e.type);
+#ifdef NV_ANDROID
+      if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND) androidFundo = 1;
+      else if (e.type == SDL_APP_DIDENTERFOREGROUND || e.type == SDL_APP_WILLENTERFOREGROUND) androidFundo = 0;
+#endif
       // Enviar para a TV: o servidor so fica no ar com o app na frente.
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND) cast_fundo(1);
       else if (e.type == SDL_APP_DIDENTERFOREGROUND) cast_fundo(0);
@@ -2168,6 +2179,18 @@ int main(int argc, char **argv) {
 #endif
     texto_sistema_quadro();
     fEv = NV_DT(tEv);
+#ifdef NV_ANDROID
+    // FORA DA TELA: sem desenho nem troca de buffer. Com som no fundo, so o
+    // passo dele a 10 Hz; sem nada tocando, o laco dorme 4x por segundo
+    // esperando a volta.
+    if (androidFundo) {
+      int toca = app_tocando_no_fundo();
+      if (toca) app_passo_fundo(0.1f);
+      quadroc_suspendeu(&quadroRel);
+      SDL_Delay(toca ? 100u : 250u);
+      continue;
+    }
+#endif
 
     Uint32 agora = SDL_GetTicks();
     // dt VEM DO RELOGIO DE ALTA RESOLUCAO, nao de SDL_GetTicks.

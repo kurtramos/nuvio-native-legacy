@@ -153,6 +153,14 @@ Branches in our repo:
 
 **What LegaSync syncs** (per profile): Live TV playlists and accounts (M3U, Xtream, Stalker), guide filters, reminders and manual EPG matches, LegacyTube library, home rows (not the per-TV row limit), source preferences, saved folders, chosen artwork, poster template (`posteres.txt`), and per-TV settings that are not about the hardware (`ajustes-tv-pN.txt`). It never syncs resolution, memory, GPU, audio output, HDR, external player, language or consent choices. Each file carries its own hash and time; a new TV takes the account's copy before it sends anything.
 
+**Mini player / "When leaving"** (`feat/miniplayer`, approved mix 2026-12-18). Three per-profile rows (append-only `AJ_SAIR_CANAL` `sairCanalLocal`, `AJ_SAIR_LT` `sairLegacyTubeLocal`, `AJ_SAIR_LM` `sairLegacyMusicLocal`; pure logic `src/sairmodo.c`, tests `tests/sairmodo.sh` in CI):
+- Live TV "Ao sair de um canal" (Settings > Live TV > TV guide, and the Legacy+ hub): Mini player / Ask / Audio only / Stop. Default = never chosen: the first exit shows the original PiP card (`pipintro.c`), whose answer now also writes the row. `pip-modo.txt` migrates once ("1" Mini player, "0" Stop; `sairCanalVersaoLocal`).
+- LegacyTube "Ao sair de um vídeo" (default Stop = as before): Mini player puts the video in the SAME corner as the channel PiP (`player_minimizar_video`), with title, time and Full screen / Pause / Close; CH+ or Blue = full screen, Back on Home closes, Menu focuses the strip (left/right, OK). History, SponsorBlock and resume keep running in the corner (`tocandoNosso`); a video that ends in the corner closes it and the next one from the page autoplay goes back to the corner.
+- "Ask" = the small "Continuar assistindo?" card (`src/miniask.c`): Mini player / Audio only / Stop + "Remember my choice"; Back = Stop.
+- Audio only: the video is hidden (no hole), an "Audio only" bar shows title, time, Show video / Pause / Close; the player keeps playing when the app leaves the screen (`NvPlayer.manterNoFundo`, `android_player_tocar_no_fundo`). Mini player and Stop still pause on app exit.
+- LegacyMusic "Ao sair do app" (default Stop = as before): Keep playing keeps the music going with the app in the background; Ask pauses as before and asks on return.
+- Phone: the corner window drags to any corner (snaps on release), tap = full screen, X closes. Weak boxes (`pa_nivel` below rich): 80 % window, no shadow.
+
 ## 4. Bugs fixed
 
 | Bug | Cause | Fix (files) |
