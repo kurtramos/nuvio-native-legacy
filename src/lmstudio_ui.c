@@ -20,6 +20,7 @@
 #include "lmusica.h"
 #include "ltbib.h"
 #include "perfis.h"
+#include "perfiltv.h"
 #include "ponteiro.h"
 #include "premium_anim.h"
 #include "teclado.h"
@@ -57,6 +58,9 @@ static float lmEsc(void) { return modoCelular() ? escala_min(1.25f) : 1.0f; }
 #define TOQUE_MIN 132.0f // 44 dp no telefone (1080 = lado curto)
 static int retrato(void) { return modoCelular() && ST_H > ST_W; }
 static int animRed(void) { return ajustes_animacoes_reduzidas() || pa_nivel() == PA_PARADO; }
+// Caixa fraca (Mali-4xx/Midgard ou efeitos leves/minimos): sem brilhos de tela
+// cheia, sem reflexos sobrepostos; cada camada de tela cheia custa caro la.
+static int fraco(void) { return ptv_gpu_fraca_atual() || gfx_efeitos_minimos() || gfx_efeitos_leves(); }
 static float x0(void) { return retrato() ? 24.0f : 48.0f + ajustes_rail_largura_fixa() / lmEsc(); }
 static float toqueMin(void) { return modoCelular() ? TOQUE_MIN / lmEsc() : 0.0f; }
 
@@ -363,21 +367,53 @@ static void linhaSeg(float xa, float ya, float xb, float yb, float esp, float ha
 static void desenharFundoStudio(float W, float H, int comBlur) {
   const float *f = palAtual.fundo, *br = palAtual.brilho, *ac = palAtual.acento;
   GfxRect tela = { 0, 0, W, H };
-  gfx_cor(tela, 0, f[0] * 0.55f + 0.010f, f[1] * 0.55f + 0.014f, f[2] * 0.55f + 0.014f, 1.0f);
+  int fr = fraco();
   if (blurTex && !glIsTexture(blurTex)) { blurTex = 0; blurKey[0] = 0; palId[0] = 0; }
-  if (comBlur && blurTex && ajustes_lm_cores_capa()) {
-    // Arte desfocada (16x16 pre-borrada, sem custo por quadro) cobrindo a tela,
-    // tingida pela cor de fundo da capa: o "ambiente" do mockup.
-    gfx_rect(tela, blurTex, GFX_SNAP, 0, 0, 0, 0, 1, 1, 1, 0.70f);
-    gfx_cor(tela, 0, f[0] * 0.55f, f[1] * 0.55f, f[2] * 0.55f, 0.62f);
+  float tr = f[0] * 0.55f + 0.010f, tg = f[1] * 0.55f + 0.014f, tb = f[2] * 0.55f + 0.014f;
+  if (comBlur == 1 && blurTex && ajustes_lm_cores_capa()) {
+    // Arte desfocada (16x16 pre-borrada, sem custo por quadro) cobrindo a tela e
+    // tingida pela cor de fundo da capa NA MESMA PASSADA (uFoco do GFX_SNAP):
+    // uma camada opaca de tela cheia em vez de tres.
+    gfx_rect(tela, blurTex, GFX_SNAP, 0.70f, 0, 0, 0, tr, tg, tb, 1.0f);
+  } else {
+    gfx_cor(tela, 0, tr, tg, tb, 1.0f);
   }
+  // Poster: fundo liso na cor exata para onde a arte esvanece (sem emenda).
+  if (comBlur == 2) return;
   if (!gfx_efeitos_minimos()) {
-    gfx_rect((GfxRect){-W * 0.22f, -H * 0.45f, W * 0.85f, H * 1.05f}, 0, GFX_SOMBRA, 0.60f, 0, 0, 0.5f,
-             br[0], br[1], br[2], comBlur ? 0.40f : 0.46f);
-    gfx_rect((GfxRect){W * 0.40f, -H * 0.40f, W * 0.75f, H * 0.80f}, 0, GFX_SOMBRA, 0.45f, 0, 0, 0.5f,
-             ac[0] * 0.55f, ac[1] * 0.55f, ac[2] * 0.55f, comBlur ? 0.26f : 0.20f);
+    // Brilho principal (alto-esquerda) na cor da capa: fica ate na caixa fraca
+    // (uma mancha so); o segundo brilho e o veu de base so fora dela.
+    gfx_rect((GfxRect){-W * 0.25f, -H * 0.50f, W * 0.95f, H * 1.15f}, 0, GFX_SOMBRA, 0.75f, 0, 0, 0.5f,
+             br[0], br[1], br[2], comBlur ? 0.42f : 0.62f);
+    if (!fr)
+      gfx_rect((GfxRect){W * 0.38f, -H * 0.45f, W * 0.80f, H * 0.85f}, 0, GFX_SOMBRA, 0.55f, 0, 0, 0.5f,
+               ac[0] * 0.60f, ac[1] * 0.60f, ac[2] * 0.60f, comBlur ? 0.26f : 0.30f);
   }
-  gfx_rect((GfxRect){0, H * 0.50f, W, H * 0.50f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0, 0, 0, 0, comBlur ? 0.55f : 0.70f);
+  if (!fr) gfx_rect((GfxRect){0, H * 0.55f, W, H * 0.45f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0, 0, 0, 0, comBlur ? 0.50f : 0.62f);
+}
+
+// Capa maior para o hero/poster: as miniaturas do YouTube Music vem em 60-120 px
+// (=w120-h120...) e ficam pixeladas em tela cheia; pede 544 px.
+static const char *capaGrande(const char *u, char *buf, size_t n) {
+  if (!u || !u[0]) return u ? u : "";
+  const char *g = strstr(u, "googleusercontent.com");
+  if (!g) g = strstr(u, "ggpht.com");
+  if (g) {
+    const char *eq = strrchr(u, '=');
+    if (eq && eq > g && (eq[1] == 'w' || eq[1] == 's')) {
+      snprintf(buf, n, "%.*s=w544-h544-l90-rj", (int)(eq - u), u);
+      return buf;
+    }
+  }
+  const char *v = strstr(u, "i.ytimg.com/vi/");
+  if (v) {
+    const char *b = strrchr(u, '/');
+    if (b && (!strncmp(b, "/default.jpg", 12) || !strncmp(b, "/mqdefault.jpg", 14))) {
+      snprintf(buf, n, "%.*s/hqdefault.jpg", (int)(b - u), u);
+      return buf;
+    }
+  }
+  return u;
 }
 
 static void desenharCapa(GfxRect r, float raio, const char *url, int foco) {
@@ -401,7 +437,7 @@ static void desenharCapa(GfxRect r, float raio, const char *url, int foco) {
 
 // Sombra/brilho de foco atras de um cartao (some com efeitos minimos).
 static void brilhoAtras(GfxRect r, float raio, float exp, float cr, float cg, float cb, float a) {
-  if (gfx_efeitos_minimos() || a <= 0.01f) return;
+  if (fraco() || a <= 0.01f) return;
   gfx_rect((GfxRect){r.x - exp, r.y - exp * 0.6f, r.w + exp * 2.0f, r.h + exp * 2.0f}, 0, GFX_SOMBRA, 1.0f, 0, 0,
            raio, cr, cg, cb, a);
 }
@@ -484,7 +520,7 @@ static void desenharBarrasEq(float x, float y, float w, float h, float fase, int
   for (int i = 0; i < 3; i++) {
     float e = anima ? 0.35f + 0.65f * fabsf(sinf(fase * 4.2f + i * 1.7f)) : (i == 1 ? 1.0f : 0.6f);
     float bh = h * e;
-    gfx_cor((GfxRect){x + i * bw * 2.0f, y + h - bh, bw, bh}, 0.5f,
+    gfx_cor((GfxRect){x + i * bw * 2.0f, y + h - bh, bw, bh}, bw * 0.5f / fmaxf(bh, 1.0f),
             palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 1.0f);
   }
 }
@@ -730,7 +766,7 @@ static void desenharBarraProgresso(GfxRect bar, double pos, double dur, int comG
   gfx_cor(bar, 0.5f, 1, 1, 1, 0.14f);
   if (fillW > 2.0f) {
     GfxRect fr = { bar.x, bar.y, fillW, bar.h };
-    if (comGlow && !gfx_efeitos_minimos())
+    if (comGlow && !fraco())
       gfx_rect((GfxRect){bar.x - 6, bar.y - bar.h * 1.6f, fillW + 12, bar.h * 4.2f}, 0, GFX_SOMBRA, 0.75f, 0, 0, 0.5f,
                ac[0], ac[1], ac[2], 0.60f);
     // Degrade azul -> acento do mockup: base no acento + luz azulada vinda da esquerda.
@@ -1028,7 +1064,7 @@ static void desenharInicio(float W, float H) {
     y = cabecalho(i18n("Em destaque"), lx, y);
     GfxRect hero = { lx, y, cw, fminf(cw * 1.05f, H * 0.52f) };
     brilhoAtras(hero, 0.06f, 22.0f, palAtual.brilho[0], palAtual.brilho[1], palAtual.brilho[2], 0.50f);
-    desenharCapa(hero, 0.06f, dest ? capaDeItem(dest, cbuf, sizeof cbuf) : "", 0);
+    { char big[640]; desenharCapa(hero, 0.06f, dest ? capaGrande(capaDeItem(dest, cbuf, sizeof cbuf), big, sizeof big) : "", 0); }
     gfx_rect(hero, 0, GFX_VEU_CARD, 0, 0, 0, 0.06f, 0, 0, 0, 0.92f);
     HERO_TEXTO(hero, 22.0f, TXT_G30B, fmaxf(48.0f, toqueMin() * 0.5f));
     alvo((GfxRect){hero.x, hero.y, hero.w, hero.h * 0.6f}, NULL, tem ? ptAba : ptTocarHome, tem ? ST_TOCANDO : 0, tem ? 0 : 1);
@@ -1095,7 +1131,7 @@ static void desenharInicio(float W, float H) {
   GfxRect hero = { lx, y, heroW, heroH };
   int focHero = (zona == ST_Z_CONTEUDO && focoIdx == 0);
   brilhoAtras(hero, 0.05f, focHero ? 34.0f : 26.0f, palAtual.brilho[0], palAtual.brilho[1], palAtual.brilho[2], focHero ? 0.75f : 0.50f);
-  desenharCapa(hero, 0.05f, dest ? capaDeItem(dest, cbuf, sizeof cbuf) : "", focHero);
+  { char big[640]; desenharCapa(hero, 0.05f, dest ? capaGrande(capaDeItem(dest, cbuf, sizeof cbuf), big, sizeof big) : "", focHero); }
   gfx_rect(hero, 0, GFX_VEU_CARD, 0, 0, 0, 0.05f, 0, 0, 0, 0.90f);
   HERO_TEXTO(hero, 40.0f, TXT_TITULO3, 50.0f);
   alvo((GfxRect){hero.x, hero.y, hero.w, hero.h - 110.0f}, NULL, tem ? ptAba : ptTocarHome, tem ? ST_TOCANDO : 0, tem ? 0 : 1);
@@ -1545,8 +1581,9 @@ static void lerNP(StNP *n) {
   n->tem = lmus_atual(&n->cur);
   n->pos = lmus_pos(); n->dur = lmus_dur();
   if (n->tem) {
-    const char *u = capaDeItem(&n->cur, n->curl, sizeof n->curl);
-    if (u != n->curl) snprintf(n->curl, sizeof n->curl, "%s", u);
+    char cb[640], big[640];
+    const char *u = capaDeItem(&n->cur, cb, sizeof cb);
+    snprintf(n->curl, sizeof n->curl, "%s", capaGrande(u, big, sizeof big));
     const LtBib *bib = legacytube_bib();
     n->salvo = bib ? ltbib_depois_tem(bib, n->cur.id) : 0;
   }
@@ -1668,43 +1705,106 @@ static void colunaInfo(const StNP *n, float rx, float rw, float H, int comVinil)
   }
 }
 
+// --- Disco de vinil assado numa textura (sulcos + reflexos fixos + aro) ---------
+// Desenhar 30 aneis por quadro custava 30 quads do tamanho do disco: na caixa
+// Mali-450 o Vinil caia a 11 fps. Agora o disco e UMA textura gerada na CPU uma
+// vez por acabamento/tamanho (sem alocacao por quadro); so o rotulo gira.
+static GLuint discoTex = 0;
+static int discoChave = -1, discoLado = 0;
+
+static GLuint obterDiscoTex(const LmsVinil *v, int idxVinil, float d) {
+  int lado = (d > 620.0f && !fraco()) ? 768 : 512;
+  if (discoTex && !glIsTexture(discoTex)) { discoTex = 0; discoChave = -1; }
+  if (discoTex && discoChave == idxVinil && discoLado == lado) return discoTex;
+  unsigned char *px = (unsigned char *)malloc((size_t)lado * (size_t)lado * 4u);
+  if (!px) return 0;
+  float c = lado * 0.5f;
+  float br = v->r * 0.80f, bg = v->g * 0.80f, bb = v->b * 0.80f;
+  const float A1 = -2.36f, A2 = 0.79f;   // reflexos: alto-esquerda e baixo-direita
+  for (int y = 0; y < lado; y++) {
+    for (int x = 0; x < lado; x++) {
+      float dx = (x + 0.5f - c) / c, dy = (y + 0.5f - c) / c;
+      float r = sqrtf(dx * dx + dy * dy);
+      float R = br, G = bg, B = bb;
+      if (r <= 1.0f) {
+        // sulcos finos + faixas lisas entre musicas
+        if (r > 0.42f && r < 0.975f) {
+          float sul = 0.5f + 0.5f * sinf(r * 520.0f);
+          float k = 0.88f + 0.12f * sul;
+          float faixa = fabsf(r - 0.62f) < 0.006f || fabsf(r - 0.80f) < 0.006f;
+          if (faixa) k = 1.10f;
+          R *= k; G *= k; B *= k;
+          float gr = (fmodf(r * 60.0f, 1.0f) < 0.18f) ? 0.10f : 0.0f;
+          R += (v->gr - R) * gr; G += (v->gg - G) * gr; B += (v->gb - B) * gr;
+        } else if (r <= 0.42f) {
+          R *= 0.70f; G *= 0.70f; B *= 0.70f;
+        }
+        // brilho central suave na cor dos sulcos
+        float cg = (1.0f - r) * 0.18f;
+        R += (v->gr - R) * cg; G += (v->gg - G) * cg; B += (v->gb - B) * cg;
+        // reflexos fixos em leque
+        if (r > 0.30f) {
+          float ang = atan2f(dy, dx);
+          float d1 = fabsf(remainderf(ang - A1, 6.2831853f)), d2 = fabsf(remainderf(ang - A2, 6.2831853f));
+          float w = expf(-(d1 * d1) / 0.045f) * 0.30f + expf(-(d2 * d2) / 0.045f) * 0.20f;
+          w *= fminf(1.0f, (r - 0.30f) * 4.0f);
+          R += (1.0f - R) * w; G += (1.0f - G) * w; B += (1.0f - B) * w;
+        }
+        // aro
+        if (r > 0.975f) { float k = 0.55f; R += (v->gr - R) * k; G += (v->gg - G) * k; B += (v->gb - B) * k; }
+      }
+      unsigned char *o = px + ((size_t)y * lado + x) * 4;
+      o[0] = (unsigned char)c255(R); o[1] = (unsigned char)c255(G); o[2] = (unsigned char)c255(B); o[3] = 255;
+    }
+  }
+  if (!discoTex) glGenTextures(1, &discoTex);
+  glBindTexture(GL_TEXTURE_2D, discoTex);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, lado, lado, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+  free(px);
+  discoChave = idxVinil; discoLado = lado;
+  return discoTex;
+}
+
+// Retangulo de cor "em pe" (largura w, altura h) com cantos de pilula:
+// o raio do gfx_cor e normalizado pela ALTURA, entao numa peca fina e alta o
+// raio 0.5 virava uma lente (o tubo do braco sumia).
+static void haste(GfxRect r, float cr, float cg, float cb, float ca) {
+  gfx_cor(r, (r.w * 0.5f) / fmaxf(r.h, 1.0f), cr, cg, cb, ca);
+}
+
 // Disco de vinil translucido + braco cromado.
 static void desenharVinil(const StNP *n, float cx, float cy, float d, int red) {
-  const LmsVinil *v = &LMS_VINIL[ajustes_lm_vinil() % LMS_VINIL_N];
+  int iv = ajustes_lm_vinil() % LMS_VINIL_N;
+  const LmsVinil *v = &LMS_VINIL[iv];
+  int fr = fraco();
   GfxRect disc = { cx - d * 0.5f, cy - d * 0.5f, d, d };
   brilhoAtras(disc, 0.5f, d * 0.07f, v->ar, v->ag, v->ab, 0.40f);
-  if (!gfx_efeitos_minimos())
+  if (!fr)
     gfx_rect((GfxRect){disc.x + d * 0.02f, disc.y + d * 0.05f, d, d}, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.55f);
-  gfx_cor(disc, 0.5f, v->r * 0.85f, v->g * 0.85f, v->b * 0.85f, 0.86f);
-  gfx_luz_canto(disc, 0.5f, d * 0.5f, d * 0.5f, d * 0.5f, v->gr, v->gg, v->gb, 0.22f);
-  // Sulcos: aneis finos alternando intensidade, com uma faixa lisa entre faixas.
-  for (int g = 0; g < 30; g++) {
-    float f = 0.43f + g * 0.0185f, gd = d * f;
-    if (g == 11 || g == 21) continue;
-    gfx_anel((GfxRect){cx - gd * 0.5f, cy - gd * 0.5f, gd, gd}, 0.5f, 1.0f,
-             v->gr, v->gg, v->gb, (g % 3 == 0) ? 0.20f : 0.08f);
+  GLuint dt = obterDiscoTex(v, iv, d);
+  if (dt) {
+    gfx_tex_aspect_atual = 1.0f;
+    gfx_rect(disc, dt, GFX_AVATAR, 0, 0, 0, 0.5f, 1, 1, 1, 0.90f);
+    gfx_tex_aspect_atual = 0.0f;
+  } else {
+    gfx_cor(disc, 0.5f, v->r * 0.85f, v->g * 0.85f, v->b * 0.85f, 0.86f);
   }
-  gfx_anel(disc, 0.5f, 3.0f, v->gr, v->gg, v->gb, 0.55f);
-  gfx_anel((GfxRect){disc.x + 4, disc.y + 4, d - 8, d - 8}, 0.5f, 1.2f, 1, 1, 1, 0.12f);
-  // Reflexos fixos (a luz da sala nao gira com o disco).
-  gfx_arco(disc, d * 0.30f, 0.86f, 0.11f, 1, 1, 1, 0.13f);
-  gfx_arco(disc, d * 0.30f, 0.36f, 0.11f, 1, 1, 1, 0.09f);
-  gfx_arco(disc, d * 0.10f, 0.88f, 0.07f, 1, 1, 1, 0.10f);
 
-  // Camada que gira: rotulo com a arte + um brilho tenue nos sulcos.
+  // Camada que gira: so o rotulo com a arte.
   float ld = d * 0.40f;
   GfxRect lbl = { cx - ld * 0.5f, cy - ld * 0.5f, ld, ld };
   GLuint tCapa = n->curl[0] ? tex_obter_larg(n->curl, ld) : 0;
   if (!red) gfx_girar(vinilAng, cx, cy);
-  gfx_arco((GfxRect){cx - d * 0.40f, cy - d * 0.40f, d * 0.80f, d * 0.80f}, d * 0.12f, 0.15f, 0.04f, 1, 1, 1, 0.05f);
   if (tCapa) gfx_rect(lbl, tCapa, GFX_AVATAR, 0, 0, 0, 0.5f, 1, 1, 1, 1.0f);
   else gfx_cor(lbl, 0.5f, v->ar * 0.6f, v->ag * 0.6f, v->ab * 0.6f, 0.95f);
   if (!red) gfx_sem_girar();
   gfx_anel(lbl, 0.5f, 3.0f, 0, 0, 0, 0.55f);
-  gfx_anel((GfxRect){lbl.x - 6, lbl.y - 6, ld + 12, ld + 12}, 0.5f, 2.0f, v->gr, v->gg, v->gb, 0.25f);
   float sp = d * 0.032f;
-  gfx_cor((GfxRect){cx - sp * 0.5f, cy - sp * 0.5f, sp, sp}, 0.5f, 0.80f, 0.83f, 0.85f, 1.0f);
-  gfx_luz_canto((GfxRect){cx - sp * 0.5f, cy - sp * 0.5f, sp, sp}, 0.5f, sp * 0.3f, sp * 0.3f, sp * 0.7f, 1, 1, 1, 0.8f);
+  gfx_cor((GfxRect){cx - sp * 0.5f, cy - sp * 0.5f, sp, sp}, 0.5f, 0.84f, 0.86f, 0.88f, 1.0f);
 
   // Braco: base com degrade metalico, contrapeso, tubo reto e cabecote angulado.
   float pivX = cx + d * 0.45f, pivY = cy - d * 0.45f;
@@ -1712,45 +1812,44 @@ static void desenharVinil(const StNP *n, float cx, float cy, float d, int red) {
   GfxRect base = { pivX - bD * 0.5f, pivY - bD * 0.5f, bD, bD };
   brilhoAtras(base, 0.5f, bD * 0.25f, 0, 0, 0, 0.6f);
   gfx_cor(base, 0.5f, 0.07f, 0.08f, 0.09f, 0.97f);
-  gfx_luz_canto(base, 0.5f, bD * 0.30f, bD * 0.20f, bD * 0.9f, 1, 1, 1, 0.10f);
-  gfx_anel(base, 0.5f, 2.0f, 1, 1, 1, 0.10f);
+  if (!fr) gfx_luz_canto(base, 0.5f, bD * 0.30f, bD * 0.20f, bD * 0.9f, 1, 1, 1, 0.10f);
+  gfx_anel(base, 0.5f, 2.0f, 1, 1, 1, 0.12f);
 
   float ang = -0.14f + bracoT * 0.54f;
-  float L = d * 0.58f, w = fmaxf(9.0f, d * 0.016f);
-  // sombra do braco sobre o disco
-  if (!gfx_efeitos_minimos()) {
+  float L = d * 0.58f, w = fmaxf(8.0f, d * 0.016f);
+  if (!fr) {   // sombra do braco sobre o disco
     gfx_girar(ang, pivX + d * 0.012f, pivY + d * 0.02f);
-    gfx_cor((GfxRect){pivX + d * 0.012f - w, pivY + d * 0.02f, w * 2.0f, L}, 0.5f, 0, 0, 0, 0.28f);
+    haste((GfxRect){pivX + d * 0.012f - w * 0.7f, pivY + d * 0.02f, w * 1.4f, L}, 0, 0, 0, 0.30f);
     gfx_sem_girar();
   }
   gfx_girar(ang, pivX, pivY);
   // contrapeso (cilindro cromado acima do pivo)
-  GfxRect cw = { pivX - d * 0.035f, pivY - d * 0.20f, d * 0.07f, d * 0.13f };
-  gfx_cor(cw, 0.25f, 0.58f, 0.61f, 0.64f, 1.0f);
-  gfx_cor((GfxRect){cw.x + cw.w * 0.18f, cw.y, cw.w * 0.22f, cw.h}, 0.5f, 1, 1, 1, 0.55f);
-  gfx_cor((GfxRect){cw.x + cw.w * 0.70f, cw.y, cw.w * 0.22f, cw.h}, 0.5f, 0, 0, 0, 0.25f);
-  // tubo
-  GfxRect tubo = { pivX - w * 0.5f, pivY, w, L };
-  gfx_cor(tubo, 0.5f, 0.66f, 0.69f, 0.72f, 1.0f);
-  gfx_cor((GfxRect){tubo.x + w * 0.15f, tubo.y, w * 0.32f, L}, 0.5f, 1, 1, 1, 0.75f);
-  gfx_cor((GfxRect){tubo.x + w * 0.62f, tubo.y, w * 0.30f, L}, 0.5f, 0.15f, 0.16f, 0.18f, 0.40f);
+  GfxRect cw = { pivX - d * 0.036f, pivY - d * 0.20f, d * 0.072f, d * 0.13f };
+  gfx_cor(cw, 0.18f, 0.56f, 0.59f, 0.62f, 1.0f);
+  gfx_cor((GfxRect){cw.x + cw.w * 0.16f, cw.y + 2, cw.w * 0.22f, cw.h - 4}, 0.10f, 1, 1, 1, 0.55f);
+  gfx_cor((GfxRect){cw.x + cw.w * 0.70f, cw.y + 2, cw.w * 0.20f, cw.h - 4}, 0.10f, 0, 0, 0, 0.28f);
+  // tubo: corpo, linha de luz e borda escura (cromo)
+  GfxRect tubo = { pivX - w * 0.5f, pivY - d * 0.02f, w, L + d * 0.02f };
+  haste(tubo, 0.64f, 0.67f, 0.70f, 1.0f);
+  haste((GfxRect){tubo.x + w * 0.14f, tubo.y, w * 0.34f, tubo.h}, 1, 1, 1, 0.80f);
+  haste((GfxRect){tubo.x + w * 0.64f, tubo.y, w * 0.28f, tubo.h}, 0.12f, 0.13f, 0.15f, 0.45f);
   gfx_sem_girar();
   float ex = pivX - sinf(ang) * L, ey = pivY + cosf(ang) * L;
-  float ang2 = ang * 0.15f;
-  gfx_girar(ang2, ex, ey);
+  gfx_girar(ang * 0.15f, ex, ey);
   float hw = d * 0.060f, hh = d * 0.095f, nk = d * 0.06f;
-  gfx_cor((GfxRect){ex - w * 0.5f, ey - 2.0f, w, nk + 4.0f}, 0.5f, 0.66f, 0.69f, 0.72f, 1.0f);
-  gfx_cor((GfxRect){ex - w * 0.5f + w * 0.15f, ey - 2.0f, w * 0.32f, nk + 4.0f}, 0.5f, 1, 1, 1, 0.70f);
+  GfxRect pescoco = { ex - w * 0.5f, ey - w * 0.5f, w, nk + w };
+  haste(pescoco, 0.64f, 0.67f, 0.70f, 1.0f);
+  haste((GfxRect){pescoco.x + w * 0.14f, pescoco.y, w * 0.34f, pescoco.h}, 1, 1, 1, 0.75f);
   GfxRect cab = { ex - hw * 0.5f, ey + nk, hw, hh };
-  gfx_cor(cab, 0.22f, 0.13f, 0.14f, 0.15f, 1.0f);
-  gfx_luz_canto(cab, 0.22f, hw * 0.3f, 0, hw * 1.2f, 1, 1, 1, 0.14f);
-  gfx_anel(cab, 0.22f, 1.5f, 1, 1, 1, 0.16f);
+  gfx_cor(cab, 0.20f, 0.13f, 0.14f, 0.15f, 1.0f);
+  gfx_cor((GfxRect){cab.x + hw * 0.15f, cab.y + 3, hw * 0.25f, hh - 6}, 0.20f, 1, 1, 1, 0.12f);
+  gfx_anel(cab, 0.20f, 1.5f, 1, 1, 1, 0.18f);
   gfx_sem_girar();
   // botao do pivo cromado por cima
   float kD = d * 0.105f;
   GfxRect kn = { pivX - kD * 0.5f, pivY - kD * 0.5f, kD, kD };
-  gfx_cor(kn, 0.5f, 0.62f, 0.65f, 0.68f, 1.0f);
-  gfx_luz_canto(kn, 0.5f, kD * 0.32f, kD * 0.28f, kD * 0.75f, 1, 1, 1, 0.75f);
+  gfx_cor(kn, 0.5f, 0.60f, 0.63f, 0.66f, 1.0f);
+  gfx_luz_canto(kn, 0.5f, kD * 0.32f, kD * 0.28f, kD * 0.75f, 1, 1, 1, 0.70f);
   gfx_anel(kn, 0.5f, 1.5f, 0, 0, 0, 0.35f);
 }
 
@@ -1797,14 +1896,24 @@ static void desenharTocando(float W, float H) {
     const float *f = palAtual.fundo;
     float fr = f[0] * 0.55f + 0.010f, fg = f[1] * 0.55f + 0.014f, fb = f[2] * 0.55f + 0.014f;
     if (!pt) {
-      // Borda direita esvanecida: o GFX_VEU_BAIXO girado 90 graus vira rampa horizontal.
-      float fw = artW * 0.42f;
-      float ccx = artW - fw * 0.5f, ccy = H * 0.5f;
-      gfx_girar(-(float)M_PI * 0.5f, ccx, ccy);
-      gfx_rect((GfxRect){ccx - H * 0.5f, ccy - fw * 0.5f, H, fw}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0, fr, fg, fb, 1.0f);
-      gfx_sem_girar();
+      // Borda direita esvanecida em faixas de cor (gfx_cor, sem giro): a rampa
+      // e o smoothstep ao quadrado, 40 faixas para nao se ver degrau.
+      float fw = artW * 0.45f, x0f = artW - fw;
+      const int NF = fraco() ? 24 : 40;
+      for (int i = 0; i < NF; i++) {
+        float t = (i + 1) / (float)NF;
+        float g = t * t * (3.0f - 2.0f * t);
+        gfx_cor((GfxRect){x0f + fw * i / NF, 0, fw / NF + 1.0f, H}, 0, fr, fg, fb, g * g * 0.5f + g * 0.5f);
+      }
     }
-    gfx_rect((GfxRect){0, artH * 0.55f, artW, artH * 0.45f + 1.0f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0, fr, fg, fb, 1.0f);
+    { // base esvanecida (mesmas faixas: o veu de tela de fundo nao e confiavel aqui)
+      float vh = artH * 0.42f, y0v = artH - vh;
+      const int NV = fraco() ? 16 : 28;
+      for (int i = 0; i < NV; i++) {
+        float t = (i + 1) / (float)NV, g = t * t * (3.0f - 2.0f * t);
+        gfx_cor((GfxRect){0, y0v + vh * i / NV, artW, vh / NV + 1.0f}, 0, fr, fg, fb, g);
+      }
+    }
     gfx_rect((GfxRect){0, 0, artW, artH * 0.18f}, 0, GFX_VEU_TOPO, 0, 0, 0, 0, 0, 0, 0, 0.45f);
 
     // Arco de progresso (Bezier) + visualizador + cabeca de leitura.
@@ -1832,7 +1941,7 @@ static void desenharTocando(float W, float H) {
       float energia = (red || !n.tocando) ? 0.18f + 0.10f * (float)((i * 7) % 3) : (0.25f + 0.75f * fabsf(sinf(vizFase * 3.1f + i * 0.72f)));
       float bh = (pt ? 8.0f : 10.0f) + energia * (pt ? 34.0f : 54.0f);
       int passou = (u <= frac);
-      gfx_cor((GfxRect){bx - 3.5f, by, 7.0f, bh}, 0.5f,
+      gfx_cor((GfxRect){bx - 3.5f, by, 7.0f, bh}, 3.5f / bh,
               passou ? ac[0] : 1.0f, passou ? ac[1] : 1.0f, passou ? ac[2] : 1.0f, passou ? 0.92f : 0.28f);
       if (n.dur > 1.0) ponteiro_alvo(bx - arcW / bars * 0.5f, BZY(u) - 30, arcW / bars, 90, NULL, ptBuscarBarra, (int)(u * 1000.0f), 0);
     }
@@ -2107,7 +2216,7 @@ static void desenharFila(float W, float H) {
     float ay = 120.0f;
     GfxRect art = { lx + 30.0f, ay, sz, sz };
     brilhoAtras(art, 0.06f, sz * 0.12f, palAtual.brilho[0], palAtual.brilho[1], palAtual.brilho[2], 0.70f);
-    desenharCapa(art, 0.06f, tem ? capaDeItem(&cur, cbuf, sizeof cbuf) : "", 0);
+    { char big[640]; desenharCapa(art, 0.06f, tem ? capaGrande(capaDeItem(&cur, cbuf, sizeof cbuf), big, sizeof big) : "", 0); }
     float ty = ay + sz + 34.0f, tx = art.x, tw = panelX - tx - 50.0f;
     dTxtLim(TXT_TITULO2, tem ? cur.titulo : "", tx, ty, tw, c255(claro[0]), c255(claro[1]), c255(claro[2]), 255);
     ty += hT + 4.0f;
@@ -2720,7 +2829,8 @@ void lmstudio_ui_desenhar(Uint32 agora) {
 
   ponteiro_rolagem(stRolar);
 
-  int usaBlur = (aba == ST_TOCANDO || aba == ST_FILA);
+  int usaBlur = (aba == ST_TOCANDO || aba == ST_FILA) ? 1 : 0;
+  if (aba == ST_TOCANDO && ajustes_lm_skin() == 2 && !retrato()) usaBlur = 2;
   desenharFundoStudio(W, H, usaBlur);
 
   if (aba != ST_TOCANDO && aba != ST_FILA) {
