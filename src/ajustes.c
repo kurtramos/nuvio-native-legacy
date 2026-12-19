@@ -11751,7 +11751,8 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       else if (stCampo == AJ_CAST_NOME)       { cast_nome_definir(teclado_texto()); uxNotificar("Ajuste salvo nesta TV."); }
       else if (stCampo == AJ_ARENA_APISPORTS) {
         const char *tx = teclado_texto();
-        if (asMaskPrefill[0] && tx && !strcmp(tx, asMaskPrefill)) {
+        // Texto com * e a mascara editada (nao uma chave nova): a chave antiga fica.
+        if (asMaskPrefill[0] && tx && (!strcmp(tx, asMaskPrefill) || strchr(tx, '*'))) {
           asConfRem = 0;
           uxNotificar("Chave mantida.");
         } else if ((!tx || !tx[0]) && arena_apisports_tem_chave() && !asConfRem) {

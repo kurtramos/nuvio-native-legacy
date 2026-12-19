@@ -1657,9 +1657,10 @@ void arena_atualizar_epg_ph(void) {
   int carreg = 0, nCan, cap;
   Uint32 agoraMs = SDL_GetTicks();
   if (epgSnapAtivo) return;
-  if (ultimoEpgPhMs && agoraMs - ultimoEpgPhMs < 180000u && nPhEpgJogos > 0) return;
+  // Sem jogos achados, tenta de novo em 30 s (nao a cada quadro); com jogos, 180 s.
+  if (ultimoEpgPhMs && agoraMs - ultimoEpgPhMs < (nPhEpgJogos > 0 ? 180000u : 30000u)) return;
   nCan = guia_lista_canais(&carreg);
-  if (nCan <= 0) return;
+  if (nCan <= 0) { ultimoEpgPhMs = agoraMs ? agoraMs : 1u; return; }
   if (nCan > 2000) nCan = 2000;
   cap = nCan + 256;
   if (cap > AR_EPG_SNAP_MAX) cap = AR_EPG_SNAP_MAX;
