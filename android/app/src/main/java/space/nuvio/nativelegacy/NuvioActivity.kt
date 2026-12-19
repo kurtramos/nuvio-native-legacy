@@ -1457,5 +1457,17 @@ class NuvioActivity : SDLActivity() {
             )
         )
     }
+
+    // Legacy Arena 2 (step 7): checa se um app pago (ex.: Pilipinas Live) ou Facebook
+    // esta instalado — inclui apps Android TV (Leanback), como abrirApp(pacote) acima.
+    fun appInstalado(pacote: String): Boolean {
+        if (pacote.isEmpty()) return false
+        return try {
+            (packageManager.getLeanbackLaunchIntentForPackage(pacote)
+                ?: packageManager.getLaunchIntentForPackage(pacote)) != null
+        } catch (_: Throwable) {
+            false
+        }
+    }
 }
 

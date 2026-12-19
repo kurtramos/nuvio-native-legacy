@@ -48,8 +48,11 @@
 #include "idiomacod.h"
 #include "ilha.h"
 #include "layout.h"
+#include "legacytube.h"
 #include "ponteiro.h"
+#include "qr.h"
 #include "revela.h"
+#include "teclado.h"
 #include "tex_cache.h"
 #include "text.h"
 #define NV_TXT_TELA   // NV_TELA_W/H = tela virtual da escala de texto (escala.h)
@@ -234,21 +237,14 @@ static float linhaH(void) { float t = toqueMin(); return t > LINHA_H ? t : LINHA
 // desligado e e bem mais larga). O modal/painel crescido (alto) nao conta: ele
 // cobre a tela enquanto esta aberto.
 static int ilhaNoAlto(GfxRect *r) {
-  float ix, iy, iw, ih, esc = gfx_escala();
-  if (esc <= 0.01f || !ilha_rect(&ix, &iy, &iw, &ih) || iw <= 1.0f || ih <= 1.0f) return 0;
-  r->x = ix / esc; r->y = iy / esc; r->w = iw / esc; r->h = ih / esc;
-  return r->y < NV_CHROME_TOP + NV_CHROME_H + 24.0f && r->h < 220.0f && r->x + r->w > NV_TELA_W * 0.5f;
+  return ilha_pilula_camada(r);
 }
-// O canto esquerdo do relogio (a ilha no alto a direita), para o cabecalho
-// nao passar por baixo dele (TV, 12/12: o relogio cobria "400 jogos em N addons").
+// O canto esquerdo do relogio/ilha no alto a direita (cresce com o medidor de
+// desempenho, avisos e o que toca), para o cabecalho nunca passar por baixo.
 static float xRelogio(void) {
-  {
-    GfxRect ir;
-    if (ilhaNoAlto(&ir)) {
-      float x = ir.x - 28.0f;
-      return x < xFim() ? x : xFim();
-    }
-  }
+  float y0 = NV_CHROME_TOP, y1 = NV_CHROME_TOP + NV_CHROME_H + 24.0f;
+  float lim = ilha_limite_dir(y0, y1, 28.0f, xFim());
+  if (lim < xFim()) return lim;
   if (!ajustes_relogio_ligado()) return xFim();
   // Fallback antes do primeiro quadro da ilha: margem larga para nunca encostar no relogio.
   { float x = NV_TELA_W - (NV_ILHA_MARGEM_D * gfx_escala_ui_base() + ilha_relogio_largura()) - 42.0f;
@@ -1881,9 +1877,21 @@ static void desenhar_(Uint32 agora) {
 void jogosui_evento(const SDL_Event *e) {
   TXT_INI();
   pediuRelogio = 0;
+  if (teclado_aberto()) { teclado_evento(e); TXT_FIM(); return; }
   if (e->type == SDL_KEYDOWN && modo != MODO_JOGO && arTecla(e->key.keysym.sym)) { TXT_FIM(); return; }
   evento_(e);
   TXT_FIM();
 }
-void jogosui_atualizar(float dt, Uint32 agora) { TXT_INI(); atualizar_(dt, agora); arAtualizarDados(agora); TXT_FIM(); }
-void jogosui_desenhar(Uint32 agora) { TXT_INI(); desenhar_(agora); TXT_FIM(); }
+void jogosui_atualizar(float dt, Uint32 agora) {
+  TXT_INI();
+  if (teclado_aberto()) teclado_atualizar(dt, agora);
+  atualizar_(dt, agora);
+  arAtualizarDados(agora);
+  TXT_FIM();
+}
+void jogosui_desenhar(Uint32 agora) {
+  TXT_INI();
+  desenhar_(agora);
+  if (teclado_aberto()) teclado_desenhar(agora);
+  TXT_FIM();
+}

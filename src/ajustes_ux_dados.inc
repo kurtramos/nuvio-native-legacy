@@ -236,6 +236,8 @@ static const char *uxSinonimos(int op) {
     case AJ_LM_AUTOPLAY_ESTILO: return "legacymusic studio autoplay familiar descoberta fila";
     case AJ_LM_ROMANIZAR: return "legacymusic studio letras romanizar coreano japones romaji";
     case AJ_LM_LICENCAS: return "licencas codigo aberto open source gpl creditos";
+    case AJ_ARENA_TODAS_LIGAS: return "legacy arena todas as ligas all leagues futebol basquete";
+    case AJ_ARENA_APISPORTS: return "legacy arena api-sports chave key ph sports pba mpbl pvl filipinas";
     case AJ_SEEK_ACELERAR: return "acelerar segurar tecla seta avanco rapido passo fixo seek hold accelerate speed up";
     case AJ_ABERTURA_ANIM: return "animacao abertura splash inicio legacy+ eco zoom pop logo entrada boot arranque carregamento launch animation";
     case AJ_ABERTURA: return "abertura splash inicio animacao zoom esmaecer fade direto rapido logo entrada boot arranque";

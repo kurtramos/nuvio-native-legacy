@@ -346,6 +346,269 @@ static void testar_time_hub(void) {
   assert(!ar_jogo_iminente(&v[1], agora, 1800));
 }
 
+static void testar_step7_ligas_e_multi(void) {
+  // 6 novas ligas ESPN + MotoGP + PFL + PH Sports
+  int f1 = ar_liga_por_slug("racing", "f1");
+  int ufc = ar_liga_por_slug("mma", "ufc");
+  int atp = ar_liga_por_slug("tennis", "atp");
+  assert(ar_liga_por_slug("basketball", "euroleague") >= 0);
+  assert(ar_liga_por_slug("basketball", "fiba") >= 0);
+  assert(ar_liga_por_slug("soccer", "afc.champions") >= 0);
+  assert(ar_liga_por_slug("racing", "irl") >= 0);
+  assert(ar_liga_por_slug("racing", "nascar-premier") >= 0);
+  assert(ar_liga_por_slug("mma", "pfl") >= 0);
+  assert(ar_liga_por_slug("motorsport", "motogp") >= 0);
+  assert(ar_liga_por_slug("soccer", "ph.pfl") >= 0);
+  assert(ar_liga_por_slug("basketball", "ph.pba") >= 0);
+  assert(ar_liga_por_slug("basketball", "ph.mpbl") >= 0);
+  assert(ar_liga_por_slug("volleyball", "ph.pvl") >= 0);
+  assert(ar_liga_por_slug("sports", "ph.uaap") >= 0);
+
+  // F1: multiplas sessoes (FP1, Qualifying, Race ao vivo com top 3)
+  static const char f1Json[] =
+    "{\"events\":[{"
+      "\"id\":\"600041\","
+      "\"name\":\"Abu Dhabi Grand Prix\","
+      "\"date\":\"2026-12-06T13:00:00Z\","
+      "\"competitions\":["
+        "{\"type\":{\"text\":\"Practice 1\"},\"date\":\"2026-12-04T09:30:00Z\","
+         "\"status\":{\"type\":{\"state\":\"post\",\"shortDetail\":\"Final\"}},"
+         "\"competitors\":[{\"athlete\":{\"shortName\":\"Norris\"}}]},"
+        "{\"type\":{\"text\":\"Qualifying\"},\"date\":\"2026-12-05T14:00:00Z\","
+         "\"status\":{\"type\":{\"state\":\"post\",\"shortDetail\":\"Final\"}},"
+         "\"competitors\":[{\"athlete\":{\"shortName\":\"Verstappen\"}}]},"
+        "{\"type\":{\"text\":\"Race\"},\"date\":\"2026-12-06T13:00:00Z\","
+         "\"venue\":{\"fullName\":\"Yas Marina Circuit\"},"
+         "\"status\":{\"type\":{\"state\":\"in\",\"shortDetail\":\"Lap 34/58\"}},"
+         "\"competitors\":["
+           "{\"athlete\":{\"shortName\":\"Verstappen\"},\"team\":{\"color\":\"3671C6\"},\"gap\":\"Leader\"},"
+           "{\"athlete\":{\"shortName\":\"Norris\"},\"team\":{\"color\":\"FF8000\"},\"gap\":\"+2.4 s\"},"
+           "{\"athlete\":{\"shortName\":\"Leclerc\"},\"team\":{\"color\":\"E8002D\"},\"gap\":\"+7.9 s\"}"
+         "]}"
+      "]"
+    "}]}";
+  ArJogo v[4];
+  int n = ar_parse_scoreboard(f1Json, f1, v, 4);
+  assert(n == 1);
+  assert(v[0].tipoEvento == AR_EV_CORRIDA);
+  assert(v[0].estado == AR_ST_VIVO);
+  assert(!strcmp(v[0].casa, "Abu Dhabi Grand Prix"));
+  assert(!strcmp(v[0].relogio, "Lap 34/58"));
+  assert(v[0].nPilotos == 3);
+  assert(!strcmp(v[0].piloto[0], "Verstappen") && !strcmp(v[0].pilotoGap[1], "+2.4 s"));
+  assert(v[0].nSessoes == 3);
+
+  ArMultiEvento me;
+  assert(ar_parse_multi_comp(f1Json, "600041", JG_ESP_MOTOR, &me) == 1);
+  assert(me.nSessoes == 3);
+  assert(!strcmp(me.sessoes[0].nome, "Practice 1") && strstr(me.sessoes[0].fora, "Norris") != NULL);
+  assert(!strcmp(me.sessoes[1].nome, "Qualifying") && strstr(me.sessoes[1].fora, "Pole: Verstappen") != NULL);
+  assert(me.sessoes[2].ehPrincipal == 1 && me.sessoes[2].estado == AR_ST_VIVO);
+
+  // UFC: card invertido -> Main Event primeiro
+  static const char ufcJson[] =
+    "{\"events\":[{"
+      "\"id\":\"600055\","
+      "\"name\":\"UFC 312\","
+      "\"date\":\"2026-12-18T03:00:00Z\","
+      "\"competitions\":["
+        "{\"type\":{\"abbreviation\":\"STRAW\"},\"status\":{\"type\":{\"state\":\"pre\"}},"
+         "\"competitors\":[{\"athlete\":{\"shortName\":\"Zhang\"}},{\"athlete\":{\"shortName\":\"Suarez\"}}]},"
+        "{\"type\":{\"abbreviation\":\"MIDDLEWEIGHT\"},\"status\":{\"type\":{\"state\":\"pre\"}},"
+         "\"competitors\":[{\"athlete\":{\"shortName\":\"Du Plessis\"}},{\"athlete\":{\"shortName\":\"Strickland\"}}]}"
+      "]"
+    "}]}";
+  n = ar_parse_scoreboard(ufcJson, ufc, v, 4);
+  assert(n == 1 && v[0].tipoEvento == AR_EV_LUTA && v[0].nSessoes == 2);
+  assert(!strcmp(v[0].casa, "Du Plessis") && !strcmp(v[0].fora, "Strickland"));
+  assert(ar_parse_multi_comp(ufcJson, "600055", JG_ESP_LUTA, &me) == 1);
+  assert(me.nSessoes == 2 && me.sessoes[0].ehPrincipal == 1);
+  assert(!strcmp(me.sessoes[0].casa, "Du Plessis") && !strcmp(me.sessoes[1].casa, "Zhang"));
+
+  // Tenis: groupings[].competitions[] com varias partidas
+  static const char atpJson[] =
+    "{\"events\":[{"
+      "\"id\":\"9001\",\"name\":\"Australian Open\","
+      "\"groupings\":[{\"competitions\":["
+        "{\"id\":\"m1\",\"status\":{\"type\":{\"state\":\"in\",\"shortDetail\":\"Set 2\"}},"
+         "\"competitors\":[{\"athlete\":{\"shortName\":\"Sinner\"},\"score\":\"6\"},"
+                           "{\"athlete\":{\"shortName\":\"Alcaraz\"},\"score\":\"4\"}]},"
+        "{\"id\":\"m2\",\"status\":{\"type\":{\"state\":\"pre\"}},"
+         "\"competitors\":[{\"athlete\":{\"shortName\":\"Djokovic\"}},"
+                           "{\"athlete\":{\"shortName\":\"Zverev\"}}]}"
+      "]}]"
+    "}]}";
+  n = ar_parse_scoreboard(atpJson, atp, v, 4);
+  assert(n == 2 && v[0].tipoEvento == AR_EV_TENIS);
+  assert(!strcmp(v[0].casa, "Sinner") && !strcmp(v[1].casa, "Djokovic"));
+}
+
+static void testar_thesportsdb_e_apisports(void) {
+  // TheSportsDB: MotoGP + PFL
+  int mgp = ar_liga_por_slug("motorsport", "motogp");
+  int pfl = ar_liga_por_slug("soccer", "ph.pfl");
+  static const char mgpJson[] =
+    "{\"events\":[{"
+      "\"idEvent\":\"201001\",\"strEvent\":\"Valencia Grand Prix\","
+      "\"strVenue\":\"Circuit Ricardo Tormo\",\"intRound\":\"20\","
+      "\"dateEvent\":\"2026-11-15\",\"strTime\":\"13:00:00\",\"strStatus\":\"Not Started\""
+    "}]}";
+  ArJogo v[4];
+  int n = ar_parse_thesportsdb(mgpJson, mgp, v, 4);
+  assert(n == 1 && v[0].somenteAgenda == 1 && v[0].tipoEvento == AR_EV_CORRIDA);
+  assert(!strcmp(v[0].casa, "Valencia Grand Prix") && !strcmp(v[0].rodada, "Round 20") && v[0].inicio > 0);
+
+  static const char pflJson[] =
+    "{\"events\":[{"
+      "\"idEvent\":\"201002\",\"strEvent\":\"Kaya-Iloilo vs Manila Digger\","
+      "\"strHomeTeam\":\"Kaya-Iloilo\",\"strAwayTeam\":\"Manila Digger\","
+      "\"intHomeScore\":\"2\",\"intAwayScore\":\"1\",\"strStatus\":\"Match Finished\","
+      "\"strTimestamp\":\"2026-12-18T11:00:00+00:00\""
+    "}]}";
+  n = ar_parse_thesportsdb(pflJson, pfl, v, 4);
+  assert(n == 1 && v[0].estado == AR_ST_FIM && !strcmp(v[0].casaPlacar, "2") && !strcmp(v[0].foraPlacar, "1"));
+
+  // API-Sports: /leagues?country=Philippines + /games basquete & volei + rate limit headers
+  static const char lgJson[] =
+    "{\"response\":[{\"id\":117,\"name\":\"PBA\"},{\"id\":248,\"name\":\"MPBL\"}]}";
+  assert(ar_parse_apisports_liga_id(lgJson, "PBA") == 117);
+  assert(ar_parse_apisports_liga_id(lgJson, "MPBL") == 248);
+  assert(ar_parse_apisports_liga_id(lgJson, "NBA") == -1);
+
+  int pba = ar_liga_por_slug("basketball", "ph.pba");
+  int pvl = ar_liga_por_slug("volleyball", "ph.pvl");
+  static const char bskJson[] =
+    "{\"response\":[{"
+      "\"id\":9911,\"timestamp\":1797600000,"
+      "\"status\":{\"short\":\"Q2\",\"timer\":\"2:40\"},"
+      "\"teams\":{\"home\":{\"id\":1,\"name\":\"San Miguel Beermen\"},\"away\":{\"id\":2,\"name\":\"Barangay Ginebra\"}},"
+      "\"scores\":{\"home\":{\"total\":41},\"away\":{\"total\":38}}"
+    "}]}";
+  n = ar_parse_apisports_jogos(bskJson, pba, 0, v, 4);
+  assert(n == 1 && v[0].fonteApiSports == 1 && v[0].estado == AR_ST_VIVO);
+  assert(!strcmp(v[0].relogio, "Q2 2:40") && !strcmp(v[0].casaPlacar, "41") && !strcmp(v[0].foraPlacar, "38"));
+
+  static const char volJson[] =
+    "{\"response\":[{"
+      "\"id\":8822,\"timestamp\":1797605000,"
+      "\"status\":{\"short\":\"S3\"},"
+      "\"teams\":{\"home\":{\"id\":10,\"name\":\"Creamline\"},\"away\":{\"id\":11,\"name\":\"Petro Gazz\"}},"
+      "\"scores\":{\"home\":2,\"away\":1}"
+    "}]}";
+  n = ar_parse_apisports_jogos(volJson, pvl, 1, v, 4);
+  assert(n == 1 && v[0].estado == AR_ST_VIVO && !strcmp(v[0].casaPlacar, "2") && !strcmp(v[0].foraPlacar, "1"));
+
+  int rest = 0, lim = 0;
+  assert(ar_parse_apisports_cota("HTTP/1.1 200 OK\r\nx-ratelimit-requests-limit: 100\r\nx-ratelimit-requests-remaining: 63\r\n", &rest, &lim) == 1);
+  assert(rest == 63 && lim == 100);
+}
+
+static void testar_epg_ph_e_fontes(void) {
+  time_t agora = 1797600000;
+  ArEpgEntrada ent[3] = {
+    { "One Sports HD", "PBA: San Miguel Beermen vs Barangay Ginebra", agora - 600, agora + 3000 },
+    { "One Sports+",   "PVL: Creamline vs Petro Gazz",                agora + 3600, agora + 7200 },
+    { "CNN News",      "Evening World News",                          agora - 600, agora + 3000 }
+  };
+  ArJogo v[4];
+  int n = ar_extrair_epg_ph(ent, 3, agora, v, 4);
+  assert(n == 2);
+  assert(v[0].estado == AR_ST_VIVO && !strcmp(v[0].liga, "PBA") && strstr(v[0].emissoras, "One Sports") != NULL);
+  assert(v[1].estado == AR_ST_AGENDADO && !strcmp(v[1].liga, "PVL"));
+
+  ArPhFonte pad[6], lido[6];
+  int np = ar_ph_fontes_padrao(pad, 6);
+  char *txt;
+  assert(np == 5);
+  txt = ar_ph_fontes_texto(pad, np);
+  assert(txt != NULL);
+  assert(ar_ph_fontes_ler(txt, lido, 6) == 5);
+  assert(!strcmp(lido[0].ligaSlug, "ph.pba") && strstr(lido[0].fbUrl, "facebook.com") != NULL);
+  free(txt);
+}
+
+static void testar_step7_round2(void) {
+  // PFL MMA vs PFL (PH) nomes distintos
+  int pflMma = ar_liga_por_slug("mma", "pfl");
+  int pflPh  = ar_liga_por_slug("soccer", "ph.pfl");
+  assert(pflMma >= 0 && pflPh >= 0);
+  assert(strcmp(ar_liga_info(pflMma)->nome, ar_liga_info(pflPh)->nome) != 0);
+
+  // API-Sports deteccao de erros (nunca guardar em cache)
+  assert(ar_apisports_tem_erro("{\"errors\":{\"token\":\"invalid\"}}") == 1);
+  assert(ar_apisports_tem_erro("{\"errors\":[\"rate limit\"]}") == 1);
+  assert(ar_apisports_tem_erro("{\"errors\":[]}") == 0);
+  assert(ar_apisports_tem_erro("{\"errors\":{}}") == 0);
+  assert(ar_apisports_tem_erro("{\"response\":[]}") == 0);
+
+  // API-Sports liga lookup prefere nome exato + current:true
+  static const char lg2[] =
+    "{\"response\":["
+      "{\"id\":901,\"name\":\"PBA D-League\",\"seasons\":[{\"year\":2022,\"current\":false}]},"
+      "{\"id\":117,\"name\":\"PBA\",\"seasons\":[{\"year\":2026,\"current\":true}]}"
+    "]}";
+  assert(ar_parse_apisports_liga_id(lg2, "PBA") == 117);
+
+  // API-Sports POST/CANC/SUSP nao sao FT, mostram rotulo claro, e logo media.api-sports.io e descartado
+  {
+    int pba = ar_liga_por_slug("basketball", "ph.pba");
+    static const char postJson[] =
+      "{\"response\":["
+        "{\"id\":77,\"timestamp\":1797600000,\"status\":{\"short\":\"POST\"},"
+         "\"teams\":{\"home\":{\"id\":1,\"name\":\"TNT\",\"logo\":\"https://media.api-sports.io/1.png\"},"
+                    "\"away\":{\"id\":2,\"name\":\"Meralco\",\"logo\":\"https://media.api-sports.io/2.png\"}}},"
+        "{\"id\":78,\"timestamp\":1797600000,\"status\":{\"short\":\"CANC\"},"
+         "\"teams\":{\"home\":{\"id\":3,\"name\":\"Ginebra\"},\"away\":{\"id\":4,\"name\":\"Magnolia\"}}},"
+        "{\"id\":79,\"timestamp\":1797600000,\"status\":{\"short\":\"SUSP\"},"
+         "\"teams\":{\"home\":{\"id\":5,\"name\":\"SMB\"},\"away\":{\"id\":6,\"name\":\"ROS\"}}}"
+      "]}";
+    ArJogo v[4];
+    int n = ar_parse_apisports_jogos(postJson, pba, 0, v, 4);
+    assert(n == 3);
+    assert(v[0].estado == AR_ST_AGENDADO && !strcmp(v[0].relogio, "Postponed"));
+    assert(v[0].casaLogo[0] == 0 && v[0].foraLogo[0] == 0);
+    assert(v[1].estado == AR_ST_AGENDADO && !strcmp(v[1].relogio, "Cancelled"));
+    assert(v[2].estado == AR_ST_AGENDADO && !strcmp(v[2].relogio, "Suspended"));
+  }
+
+  // EPG PH: descarta Replay/Encore e PFL MMA sem palavras de futebol, e recalcula estado no tempo
+  {
+    time_t ag = 1797600000;
+    ArEpgEntrada e[3] = {
+      { "One Sports", "PBA Replay: Ginebra vs TNT", ag, ag + 3600 },
+      { "DAZN",       "PFL World Championship Fight Night", ag, ag + 3600 },
+      { "One Sports", "PFL Football: Kaya-Iloilo vs Stallion", ag, ag + 3600 }
+    };
+    ArJogo v[4];
+    int n = ar_extrair_epg_ph(e, 3, ag - 600, v, 4);
+    assert(n == 1 && v[0].ligaIdx == pflPh && strstr(v[0].casa, "kaya") != NULL);
+    assert(v[0].fim == ag + 3600 && v[0].estado == AR_ST_AGENDADO);
+    ar_epg_ph_recalcular_estado(&v[0], ag + 60);
+    assert(v[0].estado == AR_ST_VIVO && !strcmp(v[0].relogio, "LIVE"));
+    ar_epg_ph_recalcular_estado(&v[0], ag + 3600);
+    assert(v[0].estado == AR_ST_FIM && !strcmp(v[0].relogio, "FT"));
+  }
+
+  // Validacao de URL do Facebook (somente https:// + facebook.com / fb.watch)
+  assert(ar_fb_url_valida("https://www.facebook.com/pbaofficial") == 1);
+  assert(ar_fb_url_valida("https://fb.watch/abc123") == 1);
+  assert(ar_fb_url_valida("http://www.facebook.com/pbaofficial") == 0);
+  assert(ar_fb_url_valida("https://facebook.com.evil.com/x") == 0);
+  assert(ar_fb_url_valida("") == 0);
+
+  // Standings grupo/conferencia
+  {
+    static const char stConf[] =
+      "{\"children\":[{\"shortName\":\"West\",\"standings\":{\"entries\":["
+        "{\"team\":{\"id\":\"25\",\"shortDisplayName\":\"Thunder\",\"abbreviation\":\"OKC\"},"
+         "\"stats\":[{\"name\":\"rank\",\"value\":1},{\"name\":\"wins\",\"value\":24},{\"name\":\"losses\",\"value\":5}]}"
+      "]}}]}";
+    ArClassif cl[2];
+    int nc = ar_parse_standings(stConf, cl, 2);
+    assert(nc == 1 && !strcmp(cl[0].grupo, "West"));
+  }
+}
+
 int main(void) {
   testar_scoreboard();
   testar_gol_e_placar();
@@ -353,6 +616,10 @@ int main(void) {
   testar_iptv_match();
   testar_prefs();
   testar_time_hub();
+  testar_step7_ligas_e_multi();
+  testar_thesportsdb_e_apisports();
+  testar_epg_ph_e_fontes();
+  testar_step7_round2();
   printf("arena: ok\n");
   return 0;
 }

@@ -465,3 +465,5 @@
   1, // lmAutoplayEstiloLocal: 0 = Familiar, 1 = Discovery
   1, // lmRomanizarLocal: 1 = Off (V_LIGA 1)
   0, // -lmLicencas: open-source licences action row
+  1, // arenaTodasLigasLocal: Off (V_LIGA 1: favourites first, lighter on Globe box)
+  0, // -arenaApiSports: action row (per-device key in arena-apisports-key.txt)
