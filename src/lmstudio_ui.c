@@ -844,8 +844,11 @@ static void desenharTopoTV(float W) {
 
   LtItem cur;
   topoNowPill = 0;
+  float abasW = 0.0f;
+  for (int i = 0; i < 4; i++) abasW += largTxt(TXT_CALLOUT, abas[i]) + 52.0f + 14.0f;
   if (lmus_atual(&cur)) {
-    float pw = fminf(330.0f, limAbas - tx - 560.0f);
+    // A pilula "tocando" so entra se as quatro abas continuarem inteiras.
+    float pw = fminf(330.0f, limAbas - tx - abasW - 24.0f);
     if (pw >= 200.0f) {
       GfxRect np = { rx - d * 0.5f - 18.0f - pw, cy - 34.0f, pw, 68.0f };
       int foc = (zona == ST_Z_TOPO && cursorTopo == 4);
@@ -1350,11 +1353,11 @@ static void desenharBiblioteca(float W, float H) {
   const char *filtros[6] = { i18n("Álbuns"), i18n("Artistas"), i18n("Pastas"), i18n("Playlists"), i18n("Só Hi-Res"), sortLbl };
   float fh = fmaxf(54.0f, toqueMin() * 0.5f);
   if (modoCelular()) fh = fmaxf(48.0f, toqueMin() * 0.5f);
-  float sortW = largPilula(NULL, sortLbl, fh);
+  float sortW = largPilula(NULL, sortLbl, fh) + 20.0f;
   float fx = gx;
   nFiltrosVisiveis = 0;
   for (int i = 0; i < 6; i++) {
-    float fw = largPilula(NULL, filtros[i], fh);
+    float fw = largPilula(NULL, filtros[i], fh) + (i == 5 ? 20.0f : 0.0f);
     float px = fx;
     if (i == 5 && !modoCelular()) px = fmaxf(fx, gx + gw - sortW);
     if (px + fw > gx + gw + 4.0f) break;
@@ -1624,8 +1627,12 @@ static const char *letraAtual(const StNP *n, char *buf, size_t nb) {
 static void linhaSelo(const StNP *n, float x, float y, float w) {
   if (!n->badgeLongo[0]) return;
   float xx = x;
-  if (n->hiRes || n->codec[0]) {
-    const char *rot = n->hiRes ? "HI-RES" : n->codec;
+  if (!n->hiRes) {   // com perdas: so o formato, sem selo repetido ("Opus OPUS")
+    dTxtLim(TXT_G21B, n->badgeLongo, x, y + 4.0f, w, 225, 236, 232, 240);
+    return;
+  }
+  {
+    const char *rot = "HI-RES";
     TxtLinha sl = txt_linha(TXT_G16B, rot, n->hiRes ? 8 : 230, n->hiRes ? 24 : 240, n->hiRes ? 20 : 236, 255);
     GfxRect br = { xx, y, sl.w + 24.0f, sl.h + 12.0f };
     if (n->hiRes) gfx_cor(br, 0.25f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.96f);
@@ -1896,23 +1903,22 @@ static void desenharTocando(float W, float H) {
     const float *f = palAtual.fundo;
     float fr = f[0] * 0.55f + 0.010f, fg = f[1] * 0.55f + 0.014f, fb = f[2] * 0.55f + 0.014f;
     if (!pt) {
-      // Borda direita esvanecida em faixas de cor (gfx_cor, sem giro): a rampa
-      // e o smoothstep ao quadrado, 40 faixas para nao se ver degrau.
-      float fw = artW * 0.45f, x0f = artW - fw;
-      const int NF = fraco() ? 24 : 40;
-      for (int i = 0; i < NF; i++) {
-        float t = (i + 1) / (float)NF;
-        float g = t * t * (3.0f - 2.0f * t);
-        gfx_cor((GfxRect){x0f + fw * i / NF, 0, fw / NF + 1.0f, H}, 0, fr, fg, fb, g * g * 0.5f + g * 0.5f);
-      }
+      // Borda direita esvanecida: uma GFX_SOMBRA enorme cuja borda ESQUERDA cai
+      // no inicio do degrade; com uPar.x = largura da rampa em px ela fica cheia
+      // dali para a direita (box-shadow). Um quad so, sem faixas nem emendas.
+      float fw = artW * 0.42f, x0f = artW - fw;
+      if (!gfx_efeitos_minimos())
+        gfx_rect((GfxRect){x0f, -H * 2.0f, W * 2.0f, H * 5.0f}, 0, GFX_SOMBRA, 1.0f, fw * gfx_px_por_unidade(), 0, 0.0f, fr, fg, fb, 1.0f);
+      else
+        for (int i = 0; i < 12; i++)
+          gfx_cor((GfxRect){x0f + fw * i / 12.0f, 0, fw / 12.0f, H}, 0, fr, fg, fb, (i + 1) / 12.0f);
     }
-    { // base esvanecida (mesmas faixas: o veu de tela de fundo nao e confiavel aqui)
-      float vh = artH * 0.42f, y0v = artH - vh;
-      const int NV = fraco() ? 16 : 28;
-      for (int i = 0; i < NV; i++) {
-        float t = (i + 1) / (float)NV, g = t * t * (3.0f - 2.0f * t);
-        gfx_cor((GfxRect){0, y0v + vh * i / NV, artW, vh / NV + 1.0f}, 0, fr, fg, fb, g);
-      }
+    {
+      float vh = artH * 0.40f, y0v = artH - vh;
+      if (!gfx_efeitos_minimos())
+        gfx_rect((GfxRect){-W, y0v, W * 3.0f, H * 4.0f}, 0, GFX_SOMBRA, 1.0f, vh * gfx_px_por_unidade(), 0, 0.0f, fr, fg, fb, 1.0f);
+      else
+        gfx_rect((GfxRect){0, y0v, artW, vh + 1.0f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0, fr, fg, fb, 1.0f);
     }
     gfx_rect((GfxRect){0, 0, artW, artH * 0.18f}, 0, GFX_VEU_TOPO, 0, 0, 0, 0, 0, 0, 0, 0.45f);
 
@@ -2206,6 +2212,7 @@ static void desenharFila(float W, float H) {
   float panelX = modoCelular() ? lx : W * 0.44f;
   float panelW = W - panelX - (modoCelular() ? 24.0f : 56.0f);
   float panelY = modoCelular() ? 88.0f : 72.0f;
+  { GfxRect ip; if (!modoCelular() && ilha_pilula_camada(&ip) && ip.x + ip.w > panelX && ip.y + ip.h + 16.0f > panelY) panelY = ip.y + ip.h + 16.0f; }
   float panelH = H - panelY - (modoCelular() ? 170.0f : 60.0f);
 
   if (!modoCelular()) {
