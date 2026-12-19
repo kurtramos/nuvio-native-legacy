@@ -549,22 +549,29 @@ static void testar_step7_round2(void) {
     "]}";
   assert(ar_parse_apisports_liga_id(lg2, "PBA") == 117);
 
-  // API-Sports POST/CANC nao sao FT, e logo media.api-sports.io e descartado
+  // API-Sports POST/CANC/SUSP nao sao FT, mostram rotulo claro, e logo media.api-sports.io e descartado
   {
     int pba = ar_liga_por_slug("basketball", "ph.pba");
     static const char postJson[] =
-      "{\"response\":[{"
-        "\"id\":77,\"timestamp\":1797600000,\"status\":{\"short\":\"POST\"},"
-        "\"teams\":{\"home\":{\"id\":1,\"name\":\"TNT\",\"logo\":\"https://media.api-sports.io/1.png\"},"
-                   "\"away\":{\"id\":2,\"name\":\"Meralco\",\"logo\":\"https://media.api-sports.io/2.png\"}}"
-      "}]}";
-    ArJogo v[2];
-    int n = ar_parse_apisports_jogos(postJson, pba, 0, v, 2);
-    assert(n == 1 && v[0].estado == AR_ST_AGENDADO);
+      "{\"response\":["
+        "{\"id\":77,\"timestamp\":1797600000,\"status\":{\"short\":\"POST\"},"
+         "\"teams\":{\"home\":{\"id\":1,\"name\":\"TNT\",\"logo\":\"https://media.api-sports.io/1.png\"},"
+                    "\"away\":{\"id\":2,\"name\":\"Meralco\",\"logo\":\"https://media.api-sports.io/2.png\"}}},"
+        "{\"id\":78,\"timestamp\":1797600000,\"status\":{\"short\":\"CANC\"},"
+         "\"teams\":{\"home\":{\"id\":3,\"name\":\"Ginebra\"},\"away\":{\"id\":4,\"name\":\"Magnolia\"}}},"
+        "{\"id\":79,\"timestamp\":1797600000,\"status\":{\"short\":\"SUSP\"},"
+         "\"teams\":{\"home\":{\"id\":5,\"name\":\"SMB\"},\"away\":{\"id\":6,\"name\":\"ROS\"}}}"
+      "]}";
+    ArJogo v[4];
+    int n = ar_parse_apisports_jogos(postJson, pba, 0, v, 4);
+    assert(n == 3);
+    assert(v[0].estado == AR_ST_AGENDADO && !strcmp(v[0].relogio, "Postponed"));
     assert(v[0].casaLogo[0] == 0 && v[0].foraLogo[0] == 0);
+    assert(v[1].estado == AR_ST_AGENDADO && !strcmp(v[1].relogio, "Cancelled"));
+    assert(v[2].estado == AR_ST_AGENDADO && !strcmp(v[2].relogio, "Suspended"));
   }
 
-  // EPG PH: descarta Replay/Encore e PFL MMA sem palavras de futebol
+  // EPG PH: descarta Replay/Encore e PFL MMA sem palavras de futebol, e recalcula estado no tempo
   {
     time_t ag = 1797600000;
     ArEpgEntrada e[3] = {
@@ -573,8 +580,13 @@ static void testar_step7_round2(void) {
       { "One Sports", "PFL Football: Kaya-Iloilo vs Stallion", ag, ag + 3600 }
     };
     ArJogo v[4];
-    int n = ar_extrair_epg_ph(e, 3, ag, v, 4);
+    int n = ar_extrair_epg_ph(e, 3, ag - 600, v, 4);
     assert(n == 1 && v[0].ligaIdx == pflPh && strstr(v[0].casa, "kaya") != NULL);
+    assert(v[0].fim == ag + 3600 && v[0].estado == AR_ST_AGENDADO);
+    ar_epg_ph_recalcular_estado(&v[0], ag + 60);
+    assert(v[0].estado == AR_ST_VIVO && !strcmp(v[0].relogio, "LIVE"));
+    ar_epg_ph_recalcular_estado(&v[0], ag + 3600);
+    assert(v[0].estado == AR_ST_FIM && !strcmp(v[0].relogio, "FT"));
   }
 
   // Validacao de URL do Facebook (somente https:// + facebook.com / fb.watch)

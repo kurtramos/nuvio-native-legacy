@@ -41,7 +41,7 @@
 #define AR_ALERTAS_MAX    16
 
 enum { JOB_SCOREBOARD = 1, JOB_CLASSIF = 2, JOB_TIMES = 3, JOB_RESUMO = 4,
-       JOB_TIME_JOGOS = 5, JOB_LIGA_DIA = 6, JOB_MULTI = 7 };
+       JOB_TIME_JOGOS = 5, JOB_LIGA_DIA = 6, JOB_MULTI = 7, JOB_EPG_PH = 8 };
 typedef struct {
   int  tipo;
   int  ligaIdx;
@@ -101,9 +101,21 @@ static ArPhFonte phFontes[AR_MAX_PH_LIGAS];
 static int       nPhFontes, phFontesCarregado;
 
 // Jogos PH extraidos do EPG da IPTV (mantidos entre atualizacoes do worker).
-static ArJogo    phEpgJogos[48];
-static int       nPhEpgJogos;
-static Uint32    ultimoEpgPhMs;
+typedef struct {
+  char   canal[80];
+  char   titulo[120];
+  time_t inicio;
+  time_t fim;
+} ArEpgSnap;
+#define AR_EPG_SNAP_MAX 2256
+static ArJogo     phEpgJogos[48];
+static int        nPhEpgJogos;
+static Uint32     ultimoEpgPhMs;
+static ArEpgSnap *epgSnapBuf;
+static int        epgSnapCap, epgSnapN, epgSnapCur, epgSnapTotal, epgSnapAtivo;
+static ArEpgSnap *epgJobBuf;
+static int        epgJobN;
+static void       avancarSnapEpgPh(void);
 
 // Alertas de placar/gol CANDIDATOS: o fio trabalhador so enfileira (sob a
 // trava); o fio da tela filtra pelos times seguidos (alertaPermitido le as
@@ -351,7 +363,7 @@ static int ligaTemJogoVivo(int ligaIdx) {
 // faz chamada de rede.
 static char *baixarApiSports(int hostSlot, int ligaIdx, const char *url, const char *cacheArq,
                              int ttlSeg, const char *etiq, const char *chave, int permitirRede) {
-  char *txt = lerCache(cacheArq, ttlSeg, etiq);
+  char *txt = lerCache(cacheArq, permitirRede ? ttlSeg : 86400, etiq);
   char cabChave[140];
   const char *cabs[2];
   RedePedido ped;
@@ -371,6 +383,7 @@ static char *baixarApiSports(int hostSlot, int ligaIdx, const char *url, const c
   if (asDiaUtc != diaHoje) {
     asDiaUtc = diaHoje;
     memset(asChamadasHoje, 0, sizeof asChamadasHoje);
+    apiSportsRest = -1;
   }
   if ((apiSportsRest >= 0 && apiSportsRest <= 5) ||
       (ligaIdx >= 0 && ligaIdx < AR_MAX_LIGAS && asChamadasHoje[ligaIdx] >= 25) ||
@@ -522,18 +535,18 @@ static void executarJob(const ArJob *j) {
     // static: so o fio de trabalho entra aqui, e ~250 KB na pilha estouram a
     // pilha de 256 KB das fibras do build WASM de um fio so.
     static ArJogo novos[64];
-    int nn = baixarJogosLiga(j->ligaIdx, j->diaOffset, 0, novos, 64);
+    int nn = baixarJogosLiga(j->ligaIdx, j->diaOffset, 1, novos, 64);
     if (nn <= 0 && li->fonte != AR_FONTE_ESPN) return;
 
     pthread_mutex_lock(&trava);
     if (j->diaOffset == diaAtual) {
       static ArJogo ant[AR_MAX_JOGOS];
       int nAnt = nJogos, i, k = 0;
+      time_t agora = time(NULL);
       memcpy(ant, jogos, (size_t)nAnt * sizeof *ant);
-      // Mantem jogos de outras ligas (e jogos EPG da mesma liga se API-Sports veio vazio).
+      // Mantem jogos de outras ligas (epg* sao re-inseridos abaixo com estado atualizado).
       for (i = 0; i < nAnt && k < AR_MAX_JOGOS; i++) {
-        if (ant[i].ligaIdx != j->ligaIdx) jogos[k++] = ant[i];
-        else if (nn == 0 && !strncmp(ant[i].id, "epg", 3)) jogos[k++] = ant[i];
+        if (ant[i].ligaIdx != j->ligaIdx && strncmp(ant[i].id, "epg", 3) != 0) jogos[k++] = ant[i];
       }
       int mudou = ar_detectar_gol(ant, nAnt, novos, nn, SDL_GetTicks());
       // Alerta discreto de placar/gol ou inicio/fim quando "Alertas de placar
@@ -565,11 +578,12 @@ static void executarJob(const ArJob *j) {
         }
       }
       for (i = 0; i < nn && k < AR_MAX_JOGOS; i++) jogos[k++] = novos[i];
-      // Preserva jogos PH extraidos do EPG da IPTV no dia 0 (nunca somem no refresh).
+      // Preserva jogos PH extraidos do EPG da IPTV no dia 0, recalculando estado.
       if (diaAtual == 0 && nPhEpgJogos > 0) {
         int e, d;
         for (e = 0; e < nPhEpgJogos && k < AR_MAX_JOGOS; e++) {
           int ja = 0;
+          ar_epg_ph_recalcular_estado(&phEpgJogos[e], agora);
           for (d = 0; d < k; d++) {
             if (jogos[d].ligaIdx == phEpgJogos[e].ligaIdx &&
                 (!strcmp(jogos[d].id, phEpgJogos[e].id) ||
@@ -669,8 +683,10 @@ static void executarJob(const ArJob *j) {
     if (nt > 1) qsort(tmp, (size_t)nt, sizeof *tmp, cmpJogos);
     pthread_mutex_lock(&trava);
     if (ligaJogosIdx == j->ligaIdx && ligaJogosDia == j->diaOffset) {
-      if (nt > 0) memcpy(ligaJogos, tmp, (size_t)nt * sizeof *tmp);
-      nLigaJogos = nt;
+      if (nt > 0) {
+        memcpy(ligaJogos, tmp, (size_t)nt * sizeof *tmp);
+        nLigaJogos = nt;
+      }
       ligaJogosCarreg = 0;
       ligaJogosEm = SDL_GetTicks();
       dadosVersao++;
@@ -719,6 +735,54 @@ static void executarJob(const ArJob *j) {
       multiEm = SDL_GetTicks();
       dadosVersao++;
     }
+    pthread_mutex_unlock(&trava);
+  } else if (j->tipo == JOB_EPG_PH) {
+    static ArJogo phJogos[48];
+    ArEpgSnap *buf = NULL;
+    int nEnt = 0, nPh = 0, i;
+    time_t agora = time(NULL);
+    pthread_mutex_lock(&trava);
+    buf = epgJobBuf; nEnt = epgJobN;
+    epgJobBuf = NULL; epgJobN = 0;
+    pthread_mutex_unlock(&trava);
+    if (buf && nEnt > 0) {
+      ArEpgEntrada *ent = calloc((size_t)nEnt, sizeof *ent);
+      if (ent) {
+        for (i = 0; i < nEnt; i++) {
+          ent[i].canalNome = buf[i].canal;
+          ent[i].epgTitulo = buf[i].titulo;
+          ent[i].inicio = buf[i].inicio;
+          ent[i].fim = buf[i].fim;
+        }
+        nPh = ar_extrair_epg_ph(ent, nEnt, agora, phJogos, 48);
+        free(ent);
+      }
+    }
+    free(buf);
+    pthread_mutex_lock(&trava);
+    if (nPh > 0) memcpy(phEpgJogos, phJogos, (size_t)nPh * sizeof *phJogos);
+    nPhEpgJogos = nPh;
+    if (diaAtual == 0) {
+      int k = 0, e, d;
+      for (i = 0; i < nJogos; i++) {
+        if (strncmp(jogos[i].id, "epg", 3) != 0) jogos[k++] = jogos[i];
+      }
+      for (e = 0; e < nPhEpgJogos && k < AR_MAX_JOGOS; e++) {
+        int ja = 0;
+        ar_epg_ph_recalcular_estado(&phEpgJogos[e], agora);
+        for (d = 0; d < k; d++) {
+          if (jogos[d].ligaIdx == phEpgJogos[e].ligaIdx &&
+              (!strcmp(jogos[d].id, phEpgJogos[e].id) ||
+               (!strcmp(jogos[d].casa, phEpgJogos[e].casa) && !strcmp(jogos[d].fora, phEpgJogos[e].fora)))) {
+            ja = 1; break;
+          }
+        }
+        if (!ja) jogos[k++] = phEpgJogos[e];
+      }
+      nJogos = k;
+      if (nJogos > 1) qsort(jogos, (size_t)nJogos, sizeof *jogos, cmpJogos);
+    }
+    dadosVersao++;
     pthread_mutex_unlock(&trava);
   }
 }
@@ -1238,7 +1302,12 @@ void arena_passo(void) {
   dia = arena_dia();
   if (aberta && dia == 0 && ultimoPollMs && agora - ultimoPollMs >= AR_POLL_MS) {
     pedirFavoritas(0, 0);
-  } else if (!aberta && ajustes_arena_alertas() > 0 && (!ultimoPollMs || agora - ultimoPollMs >= AR_POLL_BG_MS) &&
+  }
+  if (aberta && dia == 0) {
+    if (epgSnapAtivo) avancarSnapEpgPh();
+    else if (!ultimoEpgPhMs || agora - ultimoEpgPhMs >= 180000u) arena_atualizar_epg_ph();
+  }
+  if (!aberta && ajustes_arena_alertas() > 0 && (!ultimoPollMs || agora - ultimoPollMs >= AR_POLL_BG_MS) &&
              (!proximaChecagemBg || agora - proximaChecagemBg < 0x80000000u)) {
     // Poll leve em segundo plano (~90 s) para avisar gols/placares enquanto
     // assiste; 10 min quando nada que importa esta ao vivo ou perto de comecar.
@@ -1324,6 +1393,8 @@ void arena_encerrar(void) {
   if (ocupado) pthread_detach(fio);
   else pthread_join(fio, NULL);
   fioVivo = 0;
+  free(epgSnapBuf); epgSnapBuf = NULL; epgSnapCap = epgSnapN = epgSnapCur = epgSnapTotal = epgSnapAtivo = 0;
+  free(epgJobBuf); epgJobBuf = NULL; epgJobN = 0;
 }
 
 // --- Step 7 (Legacy Arena 2) -------------------------------------------------
@@ -1423,9 +1494,17 @@ void arena_apisports_chave_mascarada(char *dst, size_t n) {
 }
 
 void arena_apisports_chave_editar(char *dst, size_t n) {
+  size_t len, i, vis;
   if (!dst || !n) return;
+  dst[0] = 0;
   garantirApiSportsChave();
-  snprintf(dst, n, "%s", apiSportsChave);
+  len = strlen(apiSportsChave);
+  if (!len) return;
+  if (len >= n) len = n - 1;
+  vis = len > 4 ? 4 : 0;
+  for (i = 0; i < len - vis; i++) dst[i] = '*';
+  for (; i < len; i++) dst[i] = apiSportsChave[i];
+  dst[len] = 0;
 }
 
 void arena_apisports_definir_chave(const char *chave) {
@@ -1520,73 +1599,81 @@ static int canalNomePh(const char *nm) {
   return 0;
 }
 
-void arena_atualizar_epg_ph(void) {
-  int carreg = 0, nCan, i, nEnt = 0, capEnt = 0, nPh = 0;
-  ArEpgEntrada *ent = NULL;
-  char (*titBuf)[120] = NULL;
-  static ArJogo phJogos[48];
-  Uint32 agoraMs = SDL_GetTicks();
+static void avancarSnapEpgPh(void) {
+  int carreg = 0, nCan, fim, i;
   time_t agora = time(NULL);
-  if (ultimoEpgPhMs && agoraMs - ultimoEpgPhMs < 180000u && nPhEpgJogos > 0) return;
+  if (!epgSnapAtivo || !epgSnapBuf) return;
   nCan = guia_lista_canais(&carreg);
-  if (nCan <= 0) return;
-  if (nCan > 2000) nCan = 2000;
-  capEnt = nCan + 256;
-  ent = calloc((size_t)capEnt, sizeof *ent);
-  titBuf = calloc((size_t)capEnt, sizeof *titBuf);
-  if (!ent || !titBuf) { free(ent); free(titBuf); return; }
-  ultimoEpgPhMs = agoraMs ? agoraMs : 1u;
-  for (i = 0; i < nCan && nEnt < capEnt; i++) {
+  if (nCan <= 0 || nCan < epgSnapCur) {
+    epgSnapAtivo = 0;
+    return;
+  }
+  if (epgSnapTotal > nCan) epgSnapTotal = nCan;
+  fim = epgSnapCur + 128;
+  if (fim > epgSnapTotal) fim = epgSnapTotal;
+  for (i = epgSnapCur; i < fim && epgSnapN < epgSnapCap; i++) {
     const char *id = NULL, *nm = NULL;
     EpgProg p;
     if (!guia_canal_campos(i, &id, &nm, NULL, NULL, NULL) || !nm) continue;
     if (guia_programa_agora_i(i, agora, &p) && p.titulo && p.titulo[0]) {
-      snprintf(titBuf[nEnt], sizeof titBuf[0], "%s", p.titulo);
-      ent[nEnt].canalNome = nm;
-      ent[nEnt].epgTitulo = titBuf[nEnt];
-      ent[nEnt].inicio = p.ini;
-      ent[nEnt].fim = p.fim;
-      nEnt++;
+      snprintf(epgSnapBuf[epgSnapN].canal, sizeof epgSnapBuf[0].canal, "%s", nm);
+      snprintf(epgSnapBuf[epgSnapN].titulo, sizeof epgSnapBuf[0].titulo, "%s", p.titulo);
+      epgSnapBuf[epgSnapN].inicio = p.ini;
+      epgSnapBuf[epgSnapN].fim = p.fim;
+      epgSnapN++;
     }
     // Canais esportivos PH: tambem varre a grade futura (proximas 36 h) para agenda.
-    if (id && id[0] && canalNomePh(nm) && nEnt < capEnt - 8) {
+    if (id && id[0] && canalNomePh(nm) && epgSnapN < epgSnapCap - 8) {
       EpgProg fut[8];
       int nf = guia_programa_faixa(id, agora + 60, agora + 36 * 3600, fut, 8), k;
-      for (k = 0; k < nf && nEnt < capEnt; k++) {
+      for (k = 0; k < nf && epgSnapN < epgSnapCap; k++) {
         if (!fut[k].titulo || !fut[k].titulo[0]) continue;
-        snprintf(titBuf[nEnt], sizeof titBuf[0], "%s", fut[k].titulo);
-        ent[nEnt].canalNome = nm;
-        ent[nEnt].epgTitulo = titBuf[nEnt];
-        ent[nEnt].inicio = fut[k].ini;
-        ent[nEnt].fim = fut[k].fim;
-        nEnt++;
+        snprintf(epgSnapBuf[epgSnapN].canal, sizeof epgSnapBuf[0].canal, "%s", nm);
+        snprintf(epgSnapBuf[epgSnapN].titulo, sizeof epgSnapBuf[0].titulo, "%s", fut[k].titulo);
+        epgSnapBuf[epgSnapN].inicio = fut[k].ini;
+        epgSnapBuf[epgSnapN].fim = fut[k].fim;
+        epgSnapN++;
       }
     }
   }
-  if (nEnt > 0) nPh = ar_extrair_epg_ph(ent, nEnt, agora, phJogos, 48);
-  free(ent); free(titBuf);
-  if (nPh <= 0) return;
+  epgSnapCur = fim;
+  if (epgSnapCur >= epgSnapTotal) {
+    ArJob j = { JOB_EPG_PH, 0, 0, "" };
+    Uint32 agoraMs = SDL_GetTicks();
+    epgSnapAtivo = 0;
+    ultimoEpgPhMs = agoraMs ? agoraMs : 1u;
+    pthread_mutex_lock(&trava);
+    free(epgJobBuf);
+    epgJobBuf = epgSnapBuf;
+    epgJobN = epgSnapN;
+    epgSnapBuf = NULL;
+    epgSnapCap = epgSnapN = epgSnapCur = epgSnapTotal = 0;
+    pthread_mutex_unlock(&trava);
+    enfileirar(&j);
+  }
+}
 
-  pthread_mutex_lock(&trava);
-  memcpy(phEpgJogos, phJogos, (size_t)nPh * sizeof *phJogos);
-  nPhEpgJogos = nPh;
-  if (diaAtual == 0) {
-    int k;
-    for (i = 0; i < nPh && nJogos < AR_MAX_JOGOS; i++) {
-      int ja = 0;
-      for (k = 0; k < nJogos; k++) {
-        if (jogos[k].ligaIdx == phJogos[i].ligaIdx &&
-            (!strcmp(jogos[k].id, phJogos[i].id) ||
-             (!strcmp(jogos[k].casa, phJogos[i].casa) && !strcmp(jogos[k].fora, phJogos[i].fora)))) {
-          ja = 1; break;
-        }
-      }
-      if (!ja) jogos[nJogos++] = phJogos[i];
-    }
-    if (nJogos > 1) qsort(jogos, (size_t)nJogos, sizeof *jogos, cmpJogos);
+void arena_atualizar_epg_ph(void) {
+  int carreg = 0, nCan, cap;
+  Uint32 agoraMs = SDL_GetTicks();
+  if (epgSnapAtivo) return;
+  if (ultimoEpgPhMs && agoraMs - ultimoEpgPhMs < 180000u && nPhEpgJogos > 0) return;
+  nCan = guia_lista_canais(&carreg);
+  if (nCan <= 0) return;
+  if (nCan > 2000) nCan = 2000;
+  cap = nCan + 256;
+  if (cap > AR_EPG_SNAP_MAX) cap = AR_EPG_SNAP_MAX;
+  if (!epgSnapBuf || epgSnapCap < cap) {
+    free(epgSnapBuf);
+    epgSnapBuf = calloc((size_t)cap, sizeof *epgSnapBuf);
+    epgSnapCap = epgSnapBuf ? cap : 0;
   }
-  dadosVersao++;
-  pthread_mutex_unlock(&trava);
+  if (!epgSnapBuf) return;
+  epgSnapN = 0;
+  epgSnapCur = 0;
+  epgSnapTotal = nCan;
+  epgSnapAtivo = 1;
+  avancarSnapEpgPh();
 }
 
 int arena_app_instalado(const char *pacote) {

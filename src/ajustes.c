@@ -1605,6 +1605,8 @@ typedef struct {
 // Qual campo do portal esta sendo digitado: 0 = nenhum, AJ_STALKER_PORTAL ou
 // AJ_STALKER_MAC. A modal e uma so; o destino do que sair dela e isto.
 static int stCampo;
+static char asMaskPrefill[96];
+static int asConfRem;
 // New credentials stay in memory until the explicit Save action.
 static struct {
   int tipo, nova, ativa, entradaInicial;
@@ -11610,11 +11612,14 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp == AJ_ARENA_TIMES) { arfAbrir(2); return; }
     if (focoOp == AJ_ARENA_LEMBRETES) { arfAbrir(3); return; }
     if (focoOp == AJ_ARENA_APISPORTS) {
-      char atual[96] = "";
-      arena_apisports_chave_editar(atual, sizeof atual);
+      asMaskPrefill[0] = 0;
+      arena_apisports_chave_editar(asMaskPrefill, sizeof asMaskPrefill);
       stCampo = focoOp;
-      teclado_abrir_com("Chave API-Sports (PH)", "Cole sua chave gratuita da API-Sports (vazio remove). Fica só neste aparelho.",
-                        80, NULL, atual);
+      teclado_abrir_com("Chave API-Sports (PH)",
+                        asConfRem
+                          ? "Deixe vazio e confirme novamente para remover a chave."
+                          : "Cole sua chave gratuita da API-Sports (vazio remove). Fica só neste aparelho.",
+                        80, NULL, asConfRem ? "" : asMaskPrefill);
       teclado_permitir_vazio(1);
       return;
     }
@@ -11744,7 +11749,20 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       else if (stCampo == AJ_FANART_CHAVE)    fanartDefinir(teclado_texto());
       else if (stCampo == AJ_ANIMESKIP_ID)    animeskipDefinir(teclado_texto());
       else if (stCampo == AJ_CAST_NOME)       { cast_nome_definir(teclado_texto()); uxNotificar("Ajuste salvo nesta TV."); }
-      else if (stCampo == AJ_ARENA_APISPORTS) { arena_apisports_definir_chave(teclado_texto()); uxNotificar("Ajuste salvo nesta TV."); }
+      else if (stCampo == AJ_ARENA_APISPORTS) {
+        const char *tx = teclado_texto();
+        if (asMaskPrefill[0] && tx && !strcmp(tx, asMaskPrefill)) {
+          asConfRem = 0;
+          uxNotificar("Chave mantida.");
+        } else if ((!tx || !tx[0]) && arena_apisports_tem_chave() && !asConfRem) {
+          asConfRem = 1;
+          uxNotificar("Confirme novamente em branco para remover a chave.");
+        } else {
+          asConfRem = 0;
+          arena_apisports_definir_chave(tx);
+          uxNotificar(tx && tx[0] ? "Ajuste salvo nesta TV." : "Chave removida.");
+        }
+      }
       else if (stCampo == AJ_SEEKR_CHAVE)     { seekrDefinir(teclado_texto()); atomic_store_explicit(&skTeste, 0, memory_order_release); }
       else if (stCampo == AJ_SELOS_PACOTE_ADD) spAdicionar(teclado_texto());
       else if (stCampo == AJ_URL_M3U_ADD || stCampo == AJ_URL_XMLTV_ADD)

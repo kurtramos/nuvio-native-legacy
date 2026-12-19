@@ -1418,8 +1418,14 @@ int ar_parse_apisports_jogos(const char *json, int ligaIdx, int ehVolei, ArJogo 
                !strcmp(stShort, "FIN") || !strcmp(stShort, "AWD") || !strcmp(stShort, "WO")) {
       j.estado = AR_ST_FIM;
     } else {
-      // NS, POST/PST (adiado), CANC, SUSP, ABD ficam como agendado/nao encerrado.
+      // NS, POST/PST (adiado), CANC/ABD (cancelado), SUSP (suspenso) ficam como agendado/nao encerrado.
       j.estado = AR_ST_AGENDADO;
+      if (!strcmp(stShort, "CANC") || !strcmp(stShort, "ABD"))
+        snprintf(j.relogio, sizeof j.relogio, "Cancelled");
+      else if (!strcmp(stShort, "SUSP"))
+        snprintf(j.relogio, sizeof j.relogio, "Suspended");
+      else if (!strcmp(stShort, "POST") || !strcmp(stShort, "PST"))
+        snprintf(j.relogio, sizeof j.relogio, "Postponed");
     }
 
     if (jsObj(r, rf, "teams", &tmIni, &tmFim)) {
@@ -1542,6 +1548,7 @@ int ar_extrair_epg_ph(const ArEpgEntrada *entradas, int nEntradas, time_t agora,
     snprintf(j.liga, sizeof j.liga, "%s", li ? li->nome : "");
     snprintf(j.id, sizeof j.id, "epg%d_%lld", ligaIdx, (long long)entradas[i].inicio);
     j.inicio = entradas[i].inicio;
+    j.fim = entradas[i].fim;
     if (can && can[0]) snprintf(j.emissoras, sizeof j.emissoras, "%s", can);
 
     // Tira prefixo "PBA: " / "PVL - " antes de separar os times
@@ -1563,19 +1570,24 @@ int ar_extrair_epg_ph(const ArEpgEntrada *entradas, int nEntradas, time_t agora,
     jogos_iniciais(j.casa, j.casaSigla, sizeof j.casaSigla);
     jogos_iniciais(j.fora, j.foraSigla, sizeof j.foraSigla);
 
-    if (entradas[i].inicio > 0 && entradas[i].fim > entradas[i].inicio &&
-        agora >= entradas[i].inicio && agora < entradas[i].fim) {
-      j.estado = AR_ST_VIVO;
-      snprintf(j.relogio, sizeof j.relogio, "LIVE");
-    } else if (entradas[i].fim > 0 && agora >= entradas[i].fim) {
-      j.estado = AR_ST_FIM;
-      snprintf(j.relogio, sizeof j.relogio, "FT");
-    } else {
-      j.estado = AR_ST_AGENDADO;
-    }
+    ar_epg_ph_recalcular_estado(&j, agora);
     out[n++] = j;
   }
   return n;
+}
+
+void ar_epg_ph_recalcular_estado(ArJogo *j, time_t agora) {
+  if (!j || strncmp(j->id, "epg", 3) != 0) return;
+  if (j->inicio > 0 && j->fim > j->inicio && agora >= j->inicio && agora < j->fim) {
+    j->estado = AR_ST_VIVO;
+    snprintf(j->relogio, sizeof j->relogio, "LIVE");
+  } else if (j->fim > 0 && agora >= j->fim) {
+    j->estado = AR_ST_FIM;
+    snprintf(j->relogio, sizeof j->relogio, "FT");
+  } else {
+    j->estado = AR_ST_AGENDADO;
+    j->relogio[0] = 0;
+  }
 }
 
 int ar_ph_fontes_padrao(ArPhFonte *out, int max) {

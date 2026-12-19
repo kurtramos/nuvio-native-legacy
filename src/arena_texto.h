@@ -55,6 +55,7 @@ typedef struct {
   char   rodada[48];       // "Matchday 21", "Week 14", "UFC 312", ""
   int    estado;           // AR_ST_*
   time_t inicio;           // Unix UTC; 0 = desconhecido
+  time_t fim;              // Unix UTC fim (EPG PH); 0 = desconhecido
   char   relogio[28];      // "67'", "Q3 4:12", "Lap 34/58", "FT"
   char   casa[80], casaSigla[12], casaId[24], casaPlacar[20], casaForma[24];
   char   fora[80], foraSigla[12], foraId[24], foraPlacar[20], foraForma[24];
@@ -236,6 +237,7 @@ typedef struct {
   time_t      fim;
 } ArEpgEntrada;
 int  ar_extrair_epg_ph(const ArEpgEntrada *entradas, int nEntradas, time_t agora, ArJogo *out, int max);
+void ar_epg_ph_recalcular_estado(ArJogo *j, time_t agora);
 
 // Fontes editaveis por liga PH (YouTube live + Facebook), gravadas localmente.
 int   ar_ph_fontes_padrao(ArPhFonte *out, int max);
