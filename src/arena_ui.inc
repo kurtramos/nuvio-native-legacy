@@ -14,7 +14,7 @@
 
 enum { AR_ABA_MINHA = 0, AR_ABA_VIVO, AR_ABA_AGENDA, AR_ABA_LIGAS, AR_ABA_PH, AR_ABA_CLASSIF, AR_ABA_ADDONS, AR_ABA_N };
 enum { AR_MOD_NADA = 0, AR_MOD_CENTRAL = 1, AR_MOD_TIMES = 2, AR_MOD_TIME = 3,
-       AR_MOD_LIGA = 4, AR_MOD_MULTI = 5, AR_MOD_PH_WATCH = 6, AR_MOD_FB_QR = 7 };
+       AR_MOD_LIGA = 4, AR_MOD_MULTI = 5, AR_MOD_PH_WATCH = 6, AR_MOD_FB_QR = 7, AR_MOD_PH_FONTES = 8 };
 // AR_ZONA_SEGS: as pilulas dos times seguidos (abrem o Team Hub), entre o
 // "+ Seguir times" e os cartoes de "Proximos dos seus times".
 // AR_ZONA_CHIPS: fileira de chips de liga em Ao vivo, Agenda e PH Sports.
@@ -45,12 +45,17 @@ static ArJogo  arMultiJogo;               // corrida ou luta aberta em AR_MOD_MU
 static ArMultiEvento arMultiEv;
 static int     arMultiTem, arMultiCarreg;
 static ArCanal arMultiCanal;
-static ArJogo  arPhWatchJogo;             // jogo PH aberto no sheet do celular (AR_MOD_PH_WATCH)
-static ArCanal arPhCanal;
+static ArJogo  arPhWatchJogo;             // jogo PH aberto no sheet (AR_MOD_PH_WATCH)
+static ArCanal arPhHeroCanal, arPhWatchCanal;
 static char    arPhHeroId[32];
 static char    arFbQrUrl[192];            // URL para o QR do Facebook na TV (AR_MOD_FB_QR)
 static int     arEsperandoYtVivo;         // 1 = checando aba Ao vivo do canal YouTube via NewPipe
-static int     arPilipinasInst = -1;      // cache de arena_app_instalado("com.cignal.pilipinaslive")
+static char    arYtAlvoCasa[64], arYtAlvoFora[64];
+static int     arPilipinasInst = -1;      // cache por sessao de arena_app_instalado
+static int     arModalRetorno = AR_MOD_NADA;
+static unsigned arUltVersao;
+static int     arGearVisivel = 1;
+static int     arPhEditLiga = -1, arPhEditCampo = 0;
 static int     arFocoModal;
 static float   arRolarY, arRolarModal;
 static int     arLivreY, arLivreModal;    // o dedo rolou: o foco nao puxa a rolagem ate a proxima tecla
@@ -95,7 +100,10 @@ static void arResetar(void) {
   arLigaPagIdx = 0; arLigaPagAba = 0; arLigaPagDia = 0; arLigaPagZona = 1;
   arNLigaPagJogos = 0; arLigaPagCarreg = 0;
   arMultiTem = 0; arMultiCarreg = 0; arFbQrUrl[0] = 0; arEsperandoYtVivo = 0;
-  arPhHeroId[0] = 0; memset(&arPhCanal, 0, sizeof arPhCanal);
+  arYtAlvoCasa[0] = 0; arYtAlvoFora[0] = 0;
+  arPilipinasInst = -1; arModalRetorno = AR_MOD_NADA; arUltVersao = 0;
+  arPhHeroId[0] = 0; memset(&arPhHeroCanal, 0, sizeof arPhHeroCanal);
+  memset(&arPhWatchCanal, 0, sizeof arPhWatchCanal);
   arTemPedidoCanal = 0; arPedidoHighlights[0] = 0; arProxCopia = 0;
   arWizPasso = 0; arTimeHubAba = 0; arTimeHubId[0] = 0;
   arFocoHubSino = 0; arNTj = 0; arTjCarreg = 0; arFocoSeg = 0; arFocoVazio = 0;
@@ -123,9 +131,7 @@ static int arEmpilhado(void) { return estreita() || celular(); }
 // Onde a fileira [y0, y0 + h) do cabecalho para, para nao passar por baixo da
 // ilha (relogio, aviso, o que toca em segundo plano). `lim` = o fim sem ilha.
 static float arLimIlha(float y0, float h, float lim) {
-  GfxRect ir;
-  if (ilhaNoAlto(&ir) && ir.y < y0 + h + 6.0f && ir.y + ir.h > y0 - 6.0f && ir.x - 24.0f < lim) lim = ir.x - 24.0f;
-  return lim;
+  return ilha_limite_dir(y0 - 6.0f, y0 + h + 6.0f, 24.0f, lim);
 }
 static int arNaFaixa(int k, float x, float y) {
   return k >= 0 && k < AR_FX_N && arFxH[k] > 0.0f && y >= arFxY[k] - 14.0f && y <= arFxY[k] + arFxH[k] + 14.0f &&
@@ -192,40 +198,86 @@ static void arHoraSo(time_t t, char *dst, size_t n) {
 
 static void arAtualizarDados(Uint32 agora) {
   int best = -1, i;
+  unsigned v;
+  // Resultado do teclado no editor de fontes PH (YouTube / Facebook)
+  if (arModal == AR_MOD_PH_FONTES) {
+    int tr = teclado_resultado();
+    if (tr == TECLADO_PRONTO && arPhEditLiga >= 0) {
+      ArPhFonte fs[AR_MAX_PH_LIGAS];
+      int nf = arena_ph_fontes_obter(fs, AR_MAX_PH_LIGAS);
+      const char *tx = teclado_texto();
+      if (arPhEditLiga < nf) {
+        if (arPhEditCampo == 0) {
+          snprintf(fs[arPhEditLiga].ytCanais, sizeof fs[arPhEditLiga].ytCanais, "%s", tx ? tx : "");
+          arena_ph_fontes_salvar(fs, nf);
+        } else {
+          if (!tx || !tx[0] || ar_fb_url_valida(tx)) {
+            snprintf(fs[arPhEditLiga].fbUrl, sizeof fs[arPhEditLiga].fbUrl, "%s", tx ? tx : "");
+            arena_ph_fontes_salvar(fs, nf);
+          } else {
+            ilha_avisar("arena", ILHA_INFO, "aj_globe", i18n("Use uma URL https://www.facebook.com/..."), 2800u, 0);
+          }
+        }
+      }
+      arPhEditLiga = -1;
+    } else if (tr == TECLADO_CANCELOU) {
+      arPhEditLiga = -1;
+    }
+  }
+  if (arEsperandoYtVivo) {
+    int st = legacytube_estado_slot(LT_SLOT_CANAL);
+    if (st == LT_PRONTO) {
+      LtItem it[16];
+      int ni = legacytube_itens_slot(LT_SLOT_CANAL, it, 16), escIdx = 0;
+      arEsperandoYtVivo = 0;
+      if (ni > 0) {
+        if (arYtAlvoCasa[0] || arYtAlvoFora[0]) {
+          int k;
+          char cNorm[64] = "", fNorm[64] = "", tNorm[200];
+          jogos_normalizar(arYtAlvoCasa, cNorm, sizeof cNorm);
+          jogos_normalizar(arYtAlvoFora, fNorm, sizeof fNorm);
+          for (k = 0; k < ni; k++) {
+            jogos_normalizar(it[k].titulo, tNorm, sizeof tNorm);
+            if ((cNorm[0] && strstr(tNorm, cNorm)) || (fNorm[0] && strstr(tNorm, fNorm))) { escIdx = k; break; }
+          }
+        }
+        legacytube_tocar_em(&it[escIdx], 0.0);
+      } else {
+        ilha_avisar("arena", ILHA_INFO, "aj_play", i18n("Nenhuma transmissão ao vivo no YouTube agora."), 2800u, 0);
+      }
+    } else if (st == LT_ERRO) {
+      arEsperandoYtVivo = 0;
+      ilha_avisar("arena", ILHA_INFO, "aj_play", i18n("Nenhuma transmissão ao vivo no YouTube agora."), 2800u, 0);
+    }
+  }
   if (arProxCopia && agora < arProxCopia) return;
   arProxCopia = agora + 500u;
   // Uma lista so na arena.c: fora da Agenda ela e sempre a de hoje (Ao vivo,
   // Minha Arena e o polling ao vivo dependem disso).
   if (arAba != AR_ABA_AGENDA && arena_dia() != 0) arena_pedir_dia(0);
-  arNJogos = arena_jogos(arJogos, AR_MAX_JOGOS);
-  // Team Hub: a agenda do time numa copia so, refeita aqui (a cada 500 ms ou
-  // ao abrir), nunca 40 jogos copiados na pilha a cada quadro e tecla.
-  if (arModal == AR_MOD_TIME) {
-    int c = 0;
-    arNTj = arena_time_jogos(arTimeHub.ligaIdx, arTimeHubId, arTj, AR_MAX_TIME_JOGOS, &c);
-    arTjCarreg = c;
-  }
-  if (arModal == AR_MOD_LIGA) {
-    int c = 0;
-    arNLigaPagJogos = arena_liga_jogos(arLigaPagIdx, arLigaPagDia, arLigaPagJogos, 64, &c);
-    arLigaPagCarreg = c;
-  }
-  if (arModal == AR_MOD_MULTI) {
-    int c = 0;
-    arMultiTem = arena_multi(arMultiJogo.id, &arMultiEv, &c);
-    arMultiCarreg = c;
-  }
-  if (arEsperandoYtVivo) {
-    int st = legacytube_estado_slot(LT_SLOT_CANAL);
-    if (st == LT_PRONTO) {
-      LtItem it[4];
-      int ni = legacytube_itens_slot(LT_SLOT_CANAL, it, 4);
-      arEsperandoYtVivo = 0;
-      if (ni > 0) legacytube_tocar_em(&it[0], 0.0);
-      else ilha_avisar("arena", ILHA_INFO, "aj_play", i18n("Nenhuma transmissão ao vivo no YouTube agora."), 2800u, 0);
-    } else if (st == LT_ERRO) {
-      arEsperandoYtVivo = 0;
-      ilha_avisar("arena", ILHA_INFO, "aj_play", i18n("Nenhuma transmissão ao vivo no YouTube agora."), 2800u, 0);
+  // Atualiza pagina da liga e corrida/luta se os dados ficaram velhos (SHOULD 10).
+  if (arModal == AR_MOD_LIGA) arena_pedir_liga_dia(arLigaPagIdx, arLigaPagDia);
+  if (arModal == AR_MOD_MULTI) arena_pedir_multi(arMultiJogo.ligaIdx, arMultiJogo.id);
+
+  // Copia sob trava SO quando a versao dos dados mudou (SHOULD 17).
+  v = arena_versao();
+  if (v != arUltVersao) {
+    arUltVersao = v;
+    arNJogos = arena_jogos(arJogos, AR_MAX_JOGOS);
+    if (arModal == AR_MOD_TIME) {
+      int c = 0;
+      arNTj = arena_time_jogos(arTimeHub.ligaIdx, arTimeHubId, arTj, AR_MAX_TIME_JOGOS, &c);
+      arTjCarreg = c;
+    }
+    if (arModal == AR_MOD_LIGA) {
+      int c = 0;
+      arNLigaPagJogos = arena_liga_jogos(arLigaPagIdx, arLigaPagDia, arLigaPagJogos, 64, &c);
+      arLigaPagCarreg = c;
+    }
+    if (arModal == AR_MOD_MULTI) {
+      int c = 0;
+      arMultiTem = arena_multi(arMultiJogo.id, &arMultiEv, &c);
+      arMultiCarreg = c;
     }
   }
 
@@ -274,6 +326,7 @@ static void arAtualizarDados(Uint32 agora) {
 static void arAbrirCentral(const ArJogo *j) {
   int ai;
   if (!j) return;
+  arModalRetorno = (arModal == AR_MOD_LIGA) ? AR_MOD_LIGA : AR_MOD_NADA;
   arCentralJogo = *j;
   ai = arena_vincular_addon(j, lista, nLista);
   arCentralAddonId = ai >= 0 ? lista[ai].id : -1;
@@ -426,6 +479,7 @@ static void arPtCentralBtn(int i, int b) {
 static void arAbrirTimeHub(const ArSeguido *s) {
   const char *dp;
   if (!s) return;
+  arModalRetorno = (arModal == AR_MOD_LIGA) ? AR_MOD_LIGA : AR_MOD_NADA;
   arTimeHub = *s;
   dp = strchr(s->chave, ':');
   snprintf(arTimeHubId, sizeof arTimeHubId, "%s", dp ? dp + 1 : s->chave);
@@ -518,7 +572,7 @@ static void arAlternarLigaFav(int l) {
 }
 static void arTrocarDia(int d) {
   if (d < 0 || d > 2) return;
-  arDia = d; arFocoLista = 0; arRolarY = 0.0f; arLivreY = 0;
+  arDia = d; arFiltroLiga = -1; arFocoChip = 0; arFocoLista = 0; arRolarY = 0.0f; arLivreY = 0;
   arena_pedir_dia(d);
 }
 
@@ -551,11 +605,11 @@ static void arAtLigaFav(int l, int b)    { (void)b; arAlternarLigaFav(l); }
 static void arAtLigaClassif(int l, int b){ (void)b; arSelLigaClassif(l); }
 static void arAtLigaTimes(int l, int b)  { (void)b; arSelLigaTimes(l); }
 static void arAtTime(int i, int b)       { (void)b; arSeguirTime(i); }
-static void arAtFecharModal(int a, int b){ (void)a; (void)b; arModal = AR_MOD_NADA; }
+static void arFecharModal(void);
+static void arAtFecharModal(int a, int b){ (void)a; (void)b; arFecharModal(); }
 
 // Step 7 (arena2_ui.inc)
 static void arAbrirPaginaLiga(int ligaIdx);
-static void arAbrirMulti(const ArJogo *j);
 static void arAbrirPhWatch(const ArJogo *j);
 static int  arMontarChipsLigas(int *ligaIds, int *conts, int max);
 static void arFcChip(int i, int b);
@@ -563,14 +617,20 @@ static void arAtChip(int i, int ligaId);
 static void arAtAbrirLiga(int l, int b);
 static int  arTeclaLigaPag(SDL_Keycode k, int voltar, int ok);
 static int  arTeclaMulti(SDL_Keycode k, int voltar, int ok);
+static int  arTeclaPhWatch(SDL_Keycode k, int voltar, int ok);
+static int  arTeclaPhFontes(SDL_Keycode k, int voltar, int ok);
 static int  arColetarPhJogos(int *idx, int max);
+static int  arPhHeroOpcoes(int heroJ, int *opts, int max);
 static void arAtPhHeroBtn(int opt, int jogoIdx);
 static void arAtPhCard(int pos, int jogoIdx);
-static int  arTemPilipinasLive(void);
+static int  arLigaTemFb(const char *ligaSlug, char *dst, size_t n);
+static void arTocarYtVivoPara(const char *ligaSlug, const char *casa, const char *fora);
+static void arAbrirFacebook(const char *ligaSlug);
 static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora);
 static void arDesenharModalMulti(GfxRect m, GfxRect clip);
 static void arDesenharPhSports(Uint32 agora, float topoY);
 static void arDesenharModalPhWatch(GfxRect m, GfxRect clip);
+static void arDesenharModalPhFontes(GfxRect m, GfxRect clip);
 static void arDesenharModalFbQr(void);
 
 // --- teclado (D-pad) da Legacy Arena ------------------------------------------
@@ -584,12 +644,14 @@ static int arTecla(SDL_Keycode k) {
 
   if (arModal == AR_MOD_LIGA) return arTeclaLigaPag(k, voltar, ok);
   if (arModal == AR_MOD_MULTI) return arTeclaMulti(k, voltar, ok);
-  if (arModal == AR_MOD_FB_QR || arModal == AR_MOD_PH_WATCH) {
-    if (voltar) { arModal = AR_MOD_NADA; return 1; }
+  if (arModal == AR_MOD_PH_WATCH) return arTeclaPhWatch(k, voltar, ok);
+  if (arModal == AR_MOD_PH_FONTES) return arTeclaPhFontes(k, voltar, ok);
+  if (arModal == AR_MOD_FB_QR) {
+    if (voltar) { arFecharModal(); return 1; }
     return 1;
   }
   if (arModal == AR_MOD_CENTRAL) {
-    if (voltar) { arModal = AR_MOD_NADA; return 1; }
+    if (voltar) { arFecharModal(); return 1; }
     if (k == SDLK_LEFT && arFocoModal > 0) arFocoModal--;
     else if (k == SDLK_RIGHT && arFocoModal < 5) arFocoModal++;
     else if (k == SDLK_UP) arRolarModal -= 80.0f;     // limitado no desenho
@@ -658,7 +720,7 @@ static int arTecla(SDL_Keycode k) {
     int nf = arTjNaAba();
     if (arFocoModal >= nf) arFocoModal = nf > 0 ? nf - 1 : 0;
     if (arTimeHubAba != 0 || !nf) arFocoHubSino = 0;
-    if (voltar) { arModal = AR_MOD_NADA; return 1; }
+    if (voltar) { arFecharModal(); return 1; }
     if (k == SDLK_LEFT) {
       if (arFocoHubSino) arFocoHubSino = 0;
       else if (arTimeHubAba > 0) arAtTimeHubAba(0, 0);
@@ -675,13 +737,23 @@ static int arTecla(SDL_Keycode k) {
     return 1;
   }
   if (arAba == AR_ABA_ADDONS) {
-    int maxA = arEscVisivel ? AR_ABA_N : AR_ABA_N - 1;
+    int maxA = arGearVisivel ? AR_ABA_N + 1 : (arEscVisivel ? AR_ABA_N : AR_ABA_N - 1);
     if (k == SDLK_UP && fileira == R_FILTROS && arZona != AR_ZONA_ABAS) { arZona = AR_ZONA_ABAS; arFocoAba = AR_ABA_ADDONS; return 1; }
     if (arZona == AR_ZONA_ABAS) {
-      if (k == SDLK_LEFT) { if (arFocoAba > 0) arFocoAba--; else sair = 1; }
-      else if (k == SDLK_RIGHT) { if (arFocoAba < maxA) arFocoAba++; else pediuRelogio = 1; }
-      else if (k == SDLK_DOWN) arZona = AR_ZONA_LISTA;
-      else if (ok) { if (arFocoAba == AR_ABA_N) arEsconderAlternar(); else arTrocarAba(arFocoAba); }
+      if (k == SDLK_LEFT) {
+        if (arFocoAba == AR_ABA_N + 1 && !arEscVisivel) arFocoAba = AR_ABA_N - 1;
+        else if (arFocoAba > 0) arFocoAba--;
+        else sair = 1;
+      } else if (k == SDLK_RIGHT) {
+        if (arFocoAba == AR_ABA_N - 1 && !arEscVisivel && arGearVisivel) arFocoAba = AR_ABA_N + 1;
+        else if (arFocoAba < maxA) arFocoAba++;
+        else pediuRelogio = 1;
+      } else if (k == SDLK_DOWN) arZona = AR_ZONA_LISTA;
+      else if (ok) {
+        if (arFocoAba == AR_ABA_N + 1) arAtAjustes(0, 0);
+        else if (arFocoAba == AR_ABA_N) arEsconderAlternar();
+        else arTrocarAba(arFocoAba);
+      }
       else if (voltar) sair = 1;
       return 1;
     }
@@ -696,16 +768,25 @@ static int arTecla(SDL_Keycode k) {
   }
 
   if (arZona == AR_ZONA_ABAS) {
-    int maxA = arEscVisivel ? AR_ABA_N : AR_ABA_N - 1;
+    int maxA = arGearVisivel ? AR_ABA_N + 1 : (arEscVisivel ? AR_ABA_N : AR_ABA_N - 1);
     if (arFocoAba > maxA) arFocoAba = maxA;
-    if (k == SDLK_LEFT) { if (arFocoAba > 0) arFocoAba--; else sair = 1; }
-    else if (k == SDLK_RIGHT) { if (arFocoAba < maxA) arFocoAba++; else pediuRelogio = 1; }
-    else if (k == SDLK_DOWN) {
+    if (k == SDLK_LEFT) {
+      if (arFocoAba == AR_ABA_N + 1 && !arEscVisivel) arFocoAba = AR_ABA_N - 1;
+      else if (arFocoAba > 0) arFocoAba--;
+      else sair = 1;
+    } else if (k == SDLK_RIGHT) {
+      if (arFocoAba == AR_ABA_N - 1 && !arEscVisivel && arGearVisivel) arFocoAba = AR_ABA_N + 1;
+      else if (arFocoAba < maxA) arFocoAba++;
+      else pediuRelogio = 1;
+    } else if (k == SDLK_DOWN) {
       if (arAba == AR_ABA_MINHA) arZona = AR_ZONA_HERO;
       else if (arAba == AR_ABA_VIVO || arAba == AR_ABA_AGENDA || arAba == AR_ABA_PH) { arZona = AR_ZONA_CHIPS; arFocoChip = 0; }
       else arZona = AR_ZONA_LISTA;
+    } else if (ok) {
+      if (arFocoAba == AR_ABA_N + 1) arAtAjustes(0, 0);
+      else if (arFocoAba == AR_ABA_N) arEsconderAlternar();
+      else arTrocarAba(arFocoAba);
     }
-    else if (ok) { if (arFocoAba == AR_ABA_N) arEsconderAlternar(); else arTrocarAba(arFocoAba); }
     return 1;
   }
 
@@ -833,22 +914,22 @@ static int arTecla(SDL_Keycode k) {
       return 1;
     }
     if (arZona == AR_ZONA_HERO) {
-      int opts[4], nB = 0;
-      if (arPhCanal.valido) opts[nB++] = 0;
-      opts[nB++] = 1; opts[nB++] = 2;
-      if (arTemPilipinasLive()) opts[nB++] = 3;
-      if (arFocoPhBot >= nB) arFocoPhBot = nB - 1;
+      int opts[6], nB = arPhHeroOpcoes(heroJ, opts, 6);
+      if (arFocoPhBot >= nB) arFocoPhBot = nB > 0 ? nB - 1 : 0;
       if (k == SDLK_UP) arZona = AR_ZONA_CHIPS;
       else if (k == SDLK_DOWN && nPh > 0) { arZona = AR_ZONA_LISTA; arFocoLista = 0; }
       else if (k == SDLK_LEFT) { if (arFocoPhBot > 0) arFocoPhBot--; else sair = 1; }
       else if (k == SDLK_RIGHT) {
         if (arFocoPhBot + 1 < nB) arFocoPhBot++;
         else if (!arEmpilhado() && nPh > 0) { arZona = AR_ZONA_LISTA; arFocoLista = 0; }
-      } else if (ok) arAtPhHeroBtn(opts[arFocoPhBot], heroJ);
+      } else if (ok && nB > 0) arAtPhHeroBtn(opts[arFocoPhBot], heroJ);
       return 1;
     }
     if (arFocoLista >= nPh) arFocoLista = nPh > 0 ? nPh - 1 : 0;
-    if (k == SDLK_UP) { if (arFocoLista > 0) arFocoLista--; else arZona = AR_ZONA_CHIPS; }
+    if (k == SDLK_UP) {
+      if (arFocoLista > 0) arFocoLista--;
+      else arZona = arEmpilhado() ? AR_ZONA_HERO : AR_ZONA_CHIPS;
+    }
     else if (k == SDLK_DOWN && arFocoLista + 1 < nPh) arFocoLista++;
     else if (k == SDLK_LEFT) arZona = AR_ZONA_HERO;
     else if (ok && nPh > 0) arAtPhCard(arFocoLista, phIdx[arFocoLista]);
@@ -1048,12 +1129,16 @@ static void arDesenharCabecalho(Uint32 agora) {
     clipB = (GfxRect){ 0.0f, yB - 8.0f, NV_TELA_W, h + 16.0f };
     {
       GfxRect sr = { limB - h, yB, h, h };
-      if (sr.x > (desce ? xConteudo() : x) + 40.0f) {
-        gfx_cor(sr, 0.5f, 1.0f, 1.0f, 1.0f, 0.08f);
-        gfx_anel(sr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.16f);
-        gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings", 0.95f, 0.96f, 0.98f, 0.88f);
-        alvo(sr, clipB, NULL, arAtAjustes, 0, 0);
+      int focoGear = (arZona == AR_ZONA_ABAS && arFocoAba == AR_ABA_N + 1);
+      arGearVisivel = (sr.x > (desce ? xConteudo() : x) + 40.0f);
+      if (arGearVisivel) {
+        gfx_cor(sr, 0.5f, 1.0f, 1.0f, 1.0f, focoGear ? 0.22f : 0.08f);
+        gfx_anel(sr, 0.5f, focoGear ? 2.5f : 1.0f, 1.0f, 1.0f, 1.0f, focoGear ? 0.90f : 0.16f);
+        gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings-2", 0.95f, 0.96f, 0.98f, 0.92f);
+        alvo(sr, clipB, arFcAba, arAtAjustes, AR_ABA_N + 1, 0);
         limB = sr.x - 10.0f;
+      } else if (arFocoAba == AR_ABA_N + 1) {
+        arFocoAba = AR_ABA_N - 1;
       }
     }
     arEscVisivel = (limB - bw > piso);
@@ -1595,29 +1680,34 @@ static void arDesenharListaJogos(float topoY, Uint32 agora) {
         gfx_cor(sr, 0.5f, vivo ? 0.94f : 0.24f, vivo ? 0.23f : 0.86f, vivo ? 0.26f : 0.59f, vivo ? 0.92f : 0.16f);
         txt_desenhar(tq, sr.x + 11.0f, sr.y + (sr.h - tq.h) * 0.5f);
       }
-      // Corrida (F1/IndyCar/NASCAR): top 3 pilotos com barra de cor + selo Fim de semana
+      // Corrida (F1/IndyCar/NASCAR): top 3 pilotos com barra de cor (mascarado com Esconder placar) + botao Fim de semana
       if (g->tipoEvento == AR_EV_CORRIDA && g->nPilotos > 0) {
         int p;
         for (p = 0; p < g->nPilotos && p < 3; p++) {
-          float py = r.y + 54.0f + p * 32.0f;
+          float py = r.y + 52.0f + p * 28.0f;
           float pr, pg, pb;
           char posS[6];
+          const char *pilTxt = esc ? "\xe2\x80\xa2" : g->piloto[p];
+          const char *gapTxt = esc ? "\xe2\x80\xa2" : g->pilotoGap[p];
           arCorTime(g->pilotoCor[p], g->piloto[p], &pr, &pg, &pb);
           snprintf(posS, sizeof posS, "%d", p + 1);
-          gfx_cor((GfxRect){ r.x + 42.0f, py + 4.0f, 4.0f, 20.0f }, 0.5f, pr, pg, pb, 0.95f);
+          gfx_cor((GfxRect){ r.x + 42.0f, py + 4.0f, 4.0f, 18.0f }, 0.5f, pr, pg, pb, 0.95f);
           {
             TxtLinha tp = txt_linha(TXT_G16B, posS, 169, 182, 198, 255);
-            TxtLinha tn = txt_linha_corta(TXT_G18M, g->piloto[p], 248, 250, 252, 255, r.w - 190.0f);
-            TxtLinha tg = txt_linha(TXT_G16B, g->pilotoGap[p], 169, 182, 198, 255);
-            txt_desenhar(tp, r.x + 20.0f, py + 4.0f);
-            txt_desenhar(tn, r.x + 56.0f, py + 2.0f);
-            txt_desenhar(tg, r.x + r.w - tg.w - 22.0f, py + 4.0f);
+            TxtLinha tn = txt_linha_corta(TXT_G18M, pilTxt, 248, 250, 252, 255, r.w - 190.0f);
+            TxtLinha tg = txt_linha(TXT_G16B, gapTxt, 169, 182, 198, 255);
+            txt_desenhar(tp, r.x + 20.0f, py + 3.0f);
+            txt_desenhar(tn, r.x + 56.0f, py + 1.0f);
+            txt_desenhar(tg, r.x + r.w - tg.w - 22.0f, py + 3.0f);
           }
         }
         {
-          TxtLinha trw = txt_linha(TXT_PG_FIM, i18n("Fim de semana"), 220, 230, 240, 255);
-          gfx_cor((GfxRect){ r.x + 20.0f, r.y + r.h - 32.0f, trw.w + 20.0f, 24.0f }, 0.5f, 1.0f, 1.0f, 1.0f, 0.10f);
-          txt_desenhar(trw, r.x + 30.0f, r.y + r.h - 32.0f + (24.0f - trw.h) * 0.5f);
+          TxtLinha trw = txt_linha(TXT_PG_FIM, i18n("Fim de semana"), 240, 244, 248, 255);
+          GfxRect brw = { r.x + 20.0f, r.y + r.h - 36.0f, trw.w + 24.0f, 28.0f };
+          gfx_cor(brw, 0.5f, 1.0f, 1.0f, 1.0f, 0.14f);
+          gfx_anel(brw, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.24f);
+          txt_desenhar(trw, brw.x + 12.0f, brw.y + (brw.h - trw.h) * 0.5f);
+          alvo(brw, clip, arFcLista, arAtJogo, i, itens[i]);
         }
       } else {
         // Dois times em linhas proprias com escudos reais de 36 px e placar alinhado a direita.
@@ -1637,16 +1727,49 @@ static void arDesenharListaJogos(float topoY, Uint32 agora) {
           txt_desenhar(sb, r.x + r.w - sb.w - 22.0f, y2 - sb.h * 0.5f);
         }
       }
-      // Rodape: emissora + estado de lembrete.
-      {
+      // Rodape: botoes PH ao vivo (YouTube / Facebook) ou emissora + estado de lembrete.
+      if (g->tipoEvento != AR_EV_CORRIDA) {
+        const ArLigaInfo *li = ar_liga_info(g->ligaIdx);
         int lemb = arena_lembrete_ativo(g->id, NULL);
-        if (em[0]) {
-          TxtLinha te = txt_linha_corta(TXT_PG_FIM, em, 150, 165, 184, 255, r.w * 0.55f);
-          txt_desenhar(te, r.x + 20.0f, r.y + r.h - te.h - 10.0f);
-        }
-        if (lemb) {
-          TxtLinha tl = txt_linha(TXT_PG_FIM, i18n("Lembrete ligado"), 156, 240, 201, 255);
-          txt_desenhar(tl, r.x + r.w - tl.w - 20.0f, r.y + r.h - tl.h - 10.0f);
+        if (li && li->ehPh && vivo) {
+          float bx = r.x + 20.0f, by = r.y + r.h - 34.0f;
+          if (em[0]) {
+            char wt[48];
+            snprintf(wt, sizeof wt, "%s \xc2\xb7 %.14s", i18n("Assistir"), em);
+            {
+              TxtLinha tw = txt_linha(TXT_PG_FIM, wt, 10, 18, 16, 255);
+              GfxRect bw = { bx, by, tw.w + 18.0f, 26.0f };
+              gfx_cor(bw, 0.5f, 0.24f, 0.86f, 0.59f, 0.92f);
+              txt_desenhar(tw, bw.x + 9.0f, bw.y + (bw.h - tw.h) * 0.5f);
+              bx += bw.w + 8.0f;
+            }
+          }
+          {
+            TxtLinha ty = txt_linha(TXT_PG_FIM, i18n("YouTube ao vivo"), 248, 250, 252, 255);
+            GfxRect byr = { bx, by, ty.w + 18.0f, 26.0f };
+            if (byr.x + byr.w < r.x + r.w - 16.0f) {
+              gfx_cor(byr, 0.5f, 0.34f, 0.12f, 0.14f, 0.92f);
+              txt_desenhar(ty, byr.x + 9.0f, byr.y + (byr.h - ty.h) * 0.5f);
+              bx += byr.w + 8.0f;
+            }
+          }
+          if (arLigaTemFb(li->liga, NULL, 0)) {
+            TxtLinha tf = txt_linha(TXT_PG_FIM, "Facebook", 248, 250, 252, 255);
+            GfxRect bfr = { bx, by, tf.w + 18.0f, 26.0f };
+            if (bfr.x + bfr.w < r.x + r.w - 16.0f) {
+              gfx_cor(bfr, 0.5f, 0.14f, 0.22f, 0.38f, 0.92f);
+              txt_desenhar(tf, bfr.x + 9.0f, bfr.y + (bfr.h - tf.h) * 0.5f);
+            }
+          }
+        } else {
+          if (em[0]) {
+            TxtLinha te = txt_linha_corta(TXT_PG_FIM, em, 150, 165, 184, 255, r.w * 0.55f);
+            txt_desenhar(te, r.x + 20.0f, r.y + r.h - te.h - 10.0f);
+          }
+          if (lemb) {
+            TxtLinha tl = txt_linha(TXT_PG_FIM, i18n("Lembrete ligado"), 156, 240, 201, 255);
+            txt_desenhar(tl, r.x + r.w - tl.w - 20.0f, r.y + r.h - tl.h - 10.0f);
+          }
         }
       }
     }
@@ -1674,7 +1797,11 @@ static void arDesenharListaJogos(float topoY, Uint32 agora) {
         gfx_cor(er, 24.0f / er.h, 0.058f, 0.072f, 0.108f, 0.90f);
         gfx_anel(er, 24.0f / er.h, 1.5f, 1.0f, 1.0f, 1.0f, 0.12f);
         {
-          TxtLinha t1 = txt_linha_corta(TXT_G23B, i18n("Nenhum jogo ao vivo na ESPN agora."), 244, 247, 251, 255, er.w - 64.0f);
+          char vazioTit[128];
+          const ArLigaInfo *fli = arFiltroLiga >= 0 ? ar_liga_info(arFiltroLiga) : NULL;
+          if (fli) snprintf(vazioTit, sizeof vazioTit, i18n("Nenhum jogo ao vivo em %s agora."), fli->nome);
+          else snprintf(vazioTit, sizeof vazioTit, "%s", i18n("Nenhum jogo ao vivo na ESPN agora."));
+          TxtLinha t1 = txt_linha_corta(TXT_G23B, vazioTit, 244, 247, 251, 255, er.w - 64.0f);
           txt_desenhar(t1, er.x + 32.0f, er.y + 34.0f);
         }
         botao_pilula(r2, i18n("Ver Ao vivo nos Add-ons"), NULL, focoL && arFocoVazio == 0 ? 1.0f : 0.0f, 1, 0, 1.0f);
@@ -1859,6 +1986,7 @@ static void arDesenharModal(Uint32 agora) {
   if (arModal == AR_MOD_LIGA) { arDesenharModalLiga(m, clip, agora); return; }
   if (arModal == AR_MOD_MULTI) { arDesenharModalMulti(m, clip); return; }
   if (arModal == AR_MOD_PH_WATCH) { arDesenharModalPhWatch(m, clip); return; }
+  if (arModal == AR_MOD_PH_FONTES) { arDesenharModalPhFontes(m, clip); return; }
   if (arModal == AR_MOD_CENTRAL) {
     ArResumo res;
     int carreg = 0, temRes = arena_resumo(arCentralJogo.id, &res, &carreg);

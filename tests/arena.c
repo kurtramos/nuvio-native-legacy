@@ -527,6 +527,76 @@ static void testar_epg_ph_e_fontes(void) {
   free(txt);
 }
 
+static void testar_step7_round2(void) {
+  // PFL MMA vs PFL (PH) nomes distintos
+  int pflMma = ar_liga_por_slug("mma", "pfl");
+  int pflPh  = ar_liga_por_slug("soccer", "ph.pfl");
+  assert(pflMma >= 0 && pflPh >= 0);
+  assert(strcmp(ar_liga_info(pflMma)->nome, ar_liga_info(pflPh)->nome) != 0);
+
+  // API-Sports deteccao de erros (nunca guardar em cache)
+  assert(ar_apisports_tem_erro("{\"errors\":{\"token\":\"invalid\"}}") == 1);
+  assert(ar_apisports_tem_erro("{\"errors\":[\"rate limit\"]}") == 1);
+  assert(ar_apisports_tem_erro("{\"errors\":[]}") == 0);
+  assert(ar_apisports_tem_erro("{\"errors\":{}}") == 0);
+  assert(ar_apisports_tem_erro("{\"response\":[]}") == 0);
+
+  // API-Sports liga lookup prefere nome exato + current:true
+  static const char lg2[] =
+    "{\"response\":["
+      "{\"id\":901,\"name\":\"PBA D-League\",\"seasons\":[{\"year\":2022,\"current\":false}]},"
+      "{\"id\":117,\"name\":\"PBA\",\"seasons\":[{\"year\":2026,\"current\":true}]}"
+    "]}";
+  assert(ar_parse_apisports_liga_id(lg2, "PBA") == 117);
+
+  // API-Sports POST/CANC nao sao FT, e logo media.api-sports.io e descartado
+  {
+    int pba = ar_liga_por_slug("basketball", "ph.pba");
+    static const char postJson[] =
+      "{\"response\":[{"
+        "\"id\":77,\"timestamp\":1797600000,\"status\":{\"short\":\"POST\"},"
+        "\"teams\":{\"home\":{\"id\":1,\"name\":\"TNT\",\"logo\":\"https://media.api-sports.io/1.png\"},"
+                   "\"away\":{\"id\":2,\"name\":\"Meralco\",\"logo\":\"https://media.api-sports.io/2.png\"}}"
+      "}]}";
+    ArJogo v[2];
+    int n = ar_parse_apisports_jogos(postJson, pba, 0, v, 2);
+    assert(n == 1 && v[0].estado == AR_ST_AGENDADO);
+    assert(v[0].casaLogo[0] == 0 && v[0].foraLogo[0] == 0);
+  }
+
+  // EPG PH: descarta Replay/Encore e PFL MMA sem palavras de futebol
+  {
+    time_t ag = 1797600000;
+    ArEpgEntrada e[3] = {
+      { "One Sports", "PBA Replay: Ginebra vs TNT", ag, ag + 3600 },
+      { "DAZN",       "PFL World Championship Fight Night", ag, ag + 3600 },
+      { "One Sports", "PFL Football: Kaya-Iloilo vs Stallion", ag, ag + 3600 }
+    };
+    ArJogo v[4];
+    int n = ar_extrair_epg_ph(e, 3, ag, v, 4);
+    assert(n == 1 && !strcmp(v[0].casa, "Kaya-Iloilo"));
+  }
+
+  // Validacao de URL do Facebook (somente https:// + facebook.com / fb.watch)
+  assert(ar_fb_url_valida("https://www.facebook.com/pbaofficial") == 1);
+  assert(ar_fb_url_valida("https://fb.watch/abc123") == 1);
+  assert(ar_fb_url_valida("http://www.facebook.com/pbaofficial") == 0);
+  assert(ar_fb_url_valida("https://facebook.com.evil.com/x") == 0);
+  assert(ar_fb_url_valida("") == 0);
+
+  // Standings grupo/conferencia
+  {
+    static const char stConf[] =
+      "{\"children\":[{\"shortName\":\"West\",\"standings\":{\"entries\":["
+        "{\"team\":{\"id\":\"25\",\"shortDisplayName\":\"Thunder\",\"abbreviation\":\"OKC\"},"
+         "\"stats\":[{\"name\":\"rank\",\"value\":1},{\"name\":\"wins\",\"value\":24},{\"name\":\"losses\",\"value\":5}]}"
+      "]}}]}";
+    ArClassif cl[2];
+    int nc = ar_parse_standings(stConf, cl, 2);
+    assert(nc == 1 && !strcmp(cl[0].grupo, "West"));
+  }
+}
+
 int main(void) {
   testar_scoreboard();
   testar_gol_e_placar();
@@ -537,6 +607,7 @@ int main(void) {
   testar_step7_ligas_e_multi();
   testar_thesportsdb_e_apisports();
   testar_epg_ph_e_fontes();
+  testar_step7_round2();
   printf("arena: ok\n");
   return 0;
 }

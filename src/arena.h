@@ -85,9 +85,13 @@ int  arena_liga_jogos(int ligaIdx, int diaOffset, ArJogo *out, int max, int *car
 void arena_pedir_multi(int ligaIdx, const char *eventoId);
 int  arena_multi(const char *eventoId, ArMultiEvento *out, int *carregando);
 
+// Versao monotônica dos dados em memoria (sobe quando jogos/classif/times/multi mudam).
+unsigned arena_versao(void);
+
 // API-Sports (por aparelho, NUNCA sincronizado via LegaSync, NUNCA logado).
 int  arena_apisports_tem_chave(void);
 void arena_apisports_chave_mascarada(char *dst, size_t n);
+void arena_apisports_chave_editar(char *dst, size_t n);
 void arena_apisports_definir_chave(const char *chave);
 int  arena_apisports_cota(int *restantes, int *limite);
 

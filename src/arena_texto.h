@@ -93,6 +93,7 @@ typedef struct {
   char     subtitulo[128]; // "Yas Marina · Round 24"
   int      tipoEvento;     // AR_EV_CORRIDA ou AR_EV_LUTA
   int      nSessoes;
+  int      nPrelimsExtra;  // lutas preliminares alem de AR_MAX_SESSOES (se houver)
   ArSessao sessoes[AR_MAX_SESSOES];
 } ArMultiEvento;
 
@@ -108,6 +109,7 @@ typedef struct {
   char id[24], nome[80], sigla[12], logo[160];
   int  jogos, v, e, d, saldo, pontos;
   char forma[24];
+  char grupo[40];          // conferencia/divisao ("Western Conference", "East", "")
 } ArClassif;
 
 typedef struct {
@@ -209,6 +211,8 @@ int  ar_parse_multi_comp(const char *json, const char *eventoId, int esp, ArMult
 int  ar_parse_thesportsdb(const char *json, int ligaIdx, ArJogo *out, int max);
 
 // API-Sports (v1.basketball.api-sports.io / v1.volleyball.api-sports.io).
+// 1 = resposta contem campo "errors" nao vazio (nunca guardar em cache).
+int  ar_apisports_tem_erro(const char *json);
 // Acha o id numerico da liga em /leagues?country=Philippines (ex.: "PBA", "MPBL", "PVL").
 int  ar_parse_apisports_liga_id(const char *json, const char *siglaLiga);
 // Le jogos de /games?league=<id>&date=<YYYY-MM-DD> (ehVolei: 0=basquete, 1=volei).
@@ -216,6 +220,12 @@ int  ar_parse_apisports_jogos(const char *json, int ligaIdx, int ehVolei, ArJogo
 // Le x-ratelimit-requests-remaining e x-ratelimit-requests-limit dos cabecalhos HTTP.
 // Devolve 1 se encontrou o cabecalho restante.
 int  ar_parse_apisports_cota(const char *cabecalhos, int *restantes, int *limite);
+
+// Filtra eventos para um dia local especifico (diaOffset: -1 ontem, 0 hoje, 1 amanha).
+int  ar_filtrar_dia(ArJogo *v, int n, time_t agora, int diaOffset);
+
+// 1 = URL HTTPS valida de facebook.com / fb.watch (aceita para abrir ou gerar QR).
+int  ar_fb_url_valida(const char *url);
 
 // Extrai jogos de PH Sports (PBA, MPBL, PVL, UAAP, PFL) dos titulos de EPG/canais
 // de IPTV da pessoa (ex.: "PBA: San Miguel vs Ginebra" no One Sports).

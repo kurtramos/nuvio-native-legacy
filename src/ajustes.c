@@ -11610,9 +11610,12 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp == AJ_ARENA_TIMES) { arfAbrir(2); return; }
     if (focoOp == AJ_ARENA_LEMBRETES) { arfAbrir(3); return; }
     if (focoOp == AJ_ARENA_APISPORTS) {
+      char atual[96] = "";
+      arena_apisports_chave_editar(atual, sizeof atual);
       stCampo = focoOp;
       teclado_abrir_com("Chave API-Sports (PH)", "Cole sua chave gratuita da API-Sports (vazio remove). Fica só neste aparelho.",
-                        80, NULL, "");
+                        80, NULL, atual);
+      teclado_permitir_vazio(1);
       return;
     }
     if (focoOp == AJ_CAST_NOME) {

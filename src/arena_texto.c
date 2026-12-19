@@ -33,10 +33,10 @@ static const ArLigaInfo LIGAS[] = {
   { "soccer",     "afc.champions",  "AFC Champions League", JG_ESP_FUTEBOL,   0, AR_FONTE_ESPN,      0, ""     },
   { "racing",     "irl",            "IndyCar",              JG_ESP_MOTOR,     0, AR_FONTE_ESPN,      0, ""     },
   { "racing",     "nascar-premier", "NASCAR Cup",           JG_ESP_MOTOR,     0, AR_FONTE_ESPN,      0, ""     },
-  { "mma",        "pfl",            "PFL",                  JG_ESP_LUTA,      0, AR_FONTE_ESPN,      0, ""     },
+  { "mma",        "pfl",            "PFL MMA",              JG_ESP_LUTA,      0, AR_FONTE_ESPN,      0, ""     },
   // TheSportsDB (agenda e resultados, cache longo)
   { "motorsport", "motogp",         "MotoGP",               JG_ESP_MOTOR,     0, AR_FONTE_TSDB,      0, "4407" },
-  { "soccer",     "ph.pfl",         "PFL",                  JG_ESP_FUTEBOL,   0, AR_FONTE_TSDB,      1, "5708" },
+  { "soccer",     "ph.pfl",         "PFL (PH)",             JG_ESP_FUTEBOL,   0, AR_FONTE_TSDB,      1, "5708" },
   // PH Sports (IPTV EPG + API-Sports opcional + YouTube live + Facebook)
   { "basketball", "ph.pba",         "PBA",                  JG_ESP_BASQUETE,  1, AR_FONTE_PH_BASKET, 1, "PBA"  },
   { "basketball", "ph.mpbl",        "MPBL",                 JG_ESP_BASQUETE,  0, AR_FONTE_PH_BASKET, 1, "MPBL" },
@@ -501,7 +501,7 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
   return n;
 }
 
-static void lerEntriesStandings(const char *ini, const char *fim, ArClassif *out, int *n, int max) {
+static void lerEntriesStandings(const char *ini, const char *fim, const char *grupo, ArClassif *out, int *n, int max) {
   const char *en = js_array(ini, fim, "entries");
   while (en && en < fim && *n < max) {
     const char *ef = js_fim(en);
@@ -509,6 +509,7 @@ static void lerEntriesStandings(const char *ini, const char *fim, ArClassif *out
     ArClassif c;
     if (!ef || ef > fim) break;
     memset(&c, 0, sizeof c);
+    if (grupo && grupo[0]) snprintf(c.grupo, sizeof c.grupo, "%.39s", grupo);
     if (jsObj(en, ef, "team", &tmIni, &tmFim)) {
       js_texto(tmIni, tmFim, "id", c.id, sizeof c.id);
       if (!js_texto(tmIni, tmFim, "shortDisplayName", c.nome, sizeof c.nome))
@@ -551,17 +552,22 @@ int ar_parse_standings(const char *json, ArClassif *out, int max) {
     while (ch && ch < fim && n < max) {
       const char *cf = js_fim(ch);
       const char *sIni, *sFim;
+      char grp[40] = "";
       if (!cf || cf > fim) break;
-      if (jsObj(ch, cf, "standings", &sIni, &sFim))
-        lerEntriesStandings(sIni, sFim, out, &n, max);
+      if (jsObj(ch, cf, "standings", &sIni, &sFim)) {
+        const char *cabFim = sIni > ch ? sIni : cf;
+        if (!js_texto(ch, cabFim, "shortName", grp, sizeof grp))
+          js_texto(ch, cabFim, "name", grp, sizeof grp);
+        lerEntriesStandings(sIni, sFim, grp, out, &n, max);
+      }
       ch = js_prox(cf);
     }
   } else {
     const char *sIni, *sFim;
     if (jsObj(json, fim, "standings", &sIni, &sFim))
-      lerEntriesStandings(sIni, sFim, out, &n, max);
+      lerEntriesStandings(sIni, sFim, "", out, &n, max);
     else
-      lerEntriesStandings(json, fim, out, &n, max);
+      lerEntriesStandings(json, fim, "", out, &n, max);
   }
   return n;
 }
@@ -1170,10 +1176,11 @@ int ar_parse_multi_comp(const char *json, const char *eventoId, int esp, ArMulti
     }
   } else {
     // Card de lutas (UFC / PFL): ESPN lista do primeiro prelim ate o Main Event no fim.
-    // Lemos tudo e depois invertemos para o Main Event ficar em primeiro!
+    // Mantemos uma janela deslizante das ULTIMAS AR_MAX_SESSOES lutas para nunca cortar
+    // o Main Event em cards com mais de 16 lutas, e invertemos para o Main Event ficar em 0.
     ArSessao tmp[AR_MAX_SESSOES];
-    int nt = 0, i;
-    while (c && c < ef && nt < AR_MAX_SESSOES) {
+    int nt = 0, totalLutas = 0, i;
+    while (c && c < ef) {
       const char *cf = js_fim(c);
       const char *tpIni, *tpFim, *stIni, *stFim, *stTpIni, *stTpFim, *ct;
       ArSessao s;
@@ -1215,9 +1222,17 @@ int ar_parse_multi_comp(const char *json, const char *eventoId, int esp, ArMulti
         }
         ct = js_prox(ctf);
       }
-      if (s.casa[0] && s.fora[0]) tmp[nt++] = s;
+      if (s.casa[0] && s.fora[0]) {
+        totalLutas++;
+        if (nt < AR_MAX_SESSOES) tmp[nt++] = s;
+        else {
+          memmove(tmp, tmp + 1, (size_t)(AR_MAX_SESSOES - 1) * sizeof *tmp);
+          tmp[AR_MAX_SESSOES - 1] = s;
+        }
+      }
       c = js_prox(cf);
     }
+    out->nPrelimsExtra = totalLutas > nt ? totalLutas - nt : 0;
     for (i = 0; i < nt; i++) {
       ArSessao s = tmp[nt - 1 - i];
       s.ehPrincipal = (i == 0);
@@ -1294,21 +1309,67 @@ int ar_parse_thesportsdb(const char *json, int ligaIdx, ArJogo *out, int max) {
   return n;
 }
 
+int ar_apisports_tem_erro(const char *json) {
+  const char *p, *fim;
+  if (!json || !json[0]) return 1;
+  fim = json + strlen(json);
+  p = acharEm(json, fim, "\"errors\"", 8);
+  if (!p) return 0;
+  p += 8;
+  while (p < fim && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) p++;
+  if (p >= fim || *p != ':') return 0;
+  p++;
+  while (p < fim && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) p++;
+  if (p >= fim) return 0;
+  if (*p == '[' || *p == '{') {
+    char fecha = (*p == '[') ? ']' : '}';
+    p++;
+    while (p < fim && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) p++;
+    return (p < fim && *p != fecha) ? 1 : 0;
+  }
+  return (*p == 'n' || *p == 'f') ? 0 : 1;   // null / false = sem erro
+}
+
+static int igualIcase(const char *a, const char *b) {
+  if (!a || !b) return 0;
+  while (*a && *b) {
+    if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return 0;
+    a++; b++;
+  }
+  return *a == 0 && *b == 0;
+}
+
 int ar_parse_apisports_liga_id(const char *json, const char *siglaLiga) {
   const char *r;
+  int melhorId = -1, melhorPts = 0;
   if (!json || !siglaLiga || !siglaLiga[0]) return -1;
   r = js_array(json, NULL, "response");
   while (r) {
     const char *rf = js_fim(r);
+    const char *sesIni;
     char nome[96] = "";
-    int id;
+    int id, pts = 0, temAtual = 0;
     if (!rf) break;
-    js_texto(r, rf, "name", nome, sizeof nome);
-    id = (int)js_num(r, rf, "id", 0);
-    if (id > 0 && nome[0] && contemIcase(nome, siglaLiga)) return id;
+    // Le id e name no topo do objeto da liga (antes de seasons[])
+    sesIni = acharEm(r, rf, "\"seasons\"", 9);
+    {
+      const char *cabFim = sesIni ? sesIni : rf;
+      js_texto(r, cabFim, "name", nome, sizeof nome);
+      id = (int)js_num(r, cabFim, "id", 0);
+    }
+    if (sesIni && acharEm(sesIni, rf, "\"current\":true", 14)) temAtual = 1;
+    else if (sesIni && acharEm(sesIni, rf, "\"current\": true", 15)) temAtual = 1;
+    if (id > 0 && nome[0]) {
+      if (igualIcase(nome, siglaLiga)) pts = 100;
+      else if (contemIcase(nome, siglaLiga)) pts = 40;
+      if (pts > 0) {
+        if (temAtual) pts += 50;
+        if (pts > melhorPts) { melhorPts = pts; melhorId = id; }
+      }
+    }
     r = js_prox(rf);
   }
-  return -1;
+  return melhorId;
 }
 
 int ar_parse_apisports_jogos(const char *json, int ligaIdx, int ehVolei, ArJogo *out, int max) {
@@ -1353,16 +1414,18 @@ int ar_parse_apisports_jogos(const char *json, int ligaIdx, int ehVolei, ArJogo 
         !strcmp(stShort, "S3") || !strcmp(stShort, "S4") || !strcmp(stShort, "S5") ||
         !strcmp(stShort, "LIVE")) {
       j.estado = AR_ST_VIVO;
-    } else if (!strcmp(stShort, "FT") || !strcmp(stShort, "AOT") || !strcmp(stShort, "POST")) {
+    } else if (!strcmp(stShort, "FT") || !strcmp(stShort, "AOT") || !strcmp(stShort, "AET") ||
+               !strcmp(stShort, "FIN") || !strcmp(stShort, "AWD") || !strcmp(stShort, "WO")) {
       j.estado = AR_ST_FIM;
     } else {
+      // NS, POST/PST (adiado), CANC, SUSP, ABD ficam como agendado/nao encerrado.
       j.estado = AR_ST_AGENDADO;
     }
 
     if (jsObj(r, rf, "teams", &tmIni, &tmFim)) {
       if (jsObj(tmIni, tmFim, "home", &hIni, &hFim)) {
         js_texto(hIni, hFim, "name", j.casa, sizeof j.casa);
-        js_texto(hIni, hFim, "logo", j.casaLogo, sizeof j.casaLogo);
+        // Nao copiamos logo (media.api-sports.io nao esta na lista de hosts permitidos).
         {
           int hid = (int)js_num(hIni, hFim, "id", 0);
           if (hid > 0) snprintf(j.casaId, sizeof j.casaId, "%d", hid);
@@ -1370,7 +1433,6 @@ int ar_parse_apisports_jogos(const char *json, int ligaIdx, int ehVolei, ArJogo 
       }
       if (jsObj(tmIni, tmFim, "away", &aIni, &aFim)) {
         js_texto(aIni, aFim, "name", j.fora, sizeof j.fora);
-        js_texto(aIni, aFim, "logo", j.foraLogo, sizeof j.foraLogo);
         {
           int aid = (int)js_num(aIni, aFim, "id", 0);
           if (aid > 0) snprintf(j.foraId, sizeof j.foraId, "%d", aid);
@@ -1434,6 +1496,11 @@ int ar_parse_apisports_cota(const char *cabecalhos, int *restantes, int *limite)
 }
 
 static int detectarLigaPhTexto(const char *titulo, const char *canal) {
+  // Descarta reprises, melhores momentos e programas gravados.
+  if (contemIcase(titulo, "replay") || contemIcase(titulo, "encore") ||
+      contemIcase(titulo, "rerun") || contemIcase(titulo, "highlights") ||
+      contemIcase(titulo, "rewind"))
+    return -1;
   if (contemIcase(titulo, "pba") || contemIcase(titulo, "philippine cup") ||
       contemIcase(titulo, "governors cup") || contemIcase(titulo, "commissioner") ||
       contemIcase(canal, "pba rush"))
@@ -1444,7 +1511,13 @@ static int detectarLigaPhTexto(const char *titulo, const char *canal) {
     return ar_liga_por_slug("volleyball", "ph.pvl");
   if (contemIcase(titulo, "uaap") || contemIcase(canal, "uaap varsity"))
     return ar_liga_por_slug("sports", "ph.uaap");
-  if (contemIcase(titulo, "philippines football") || contemIcase(titulo, "pfl"))
+  // PFL futebol PH so casa com contexto de futebol (nunca PFL MMA).
+  if (contemIcase(titulo, "philippines football") ||
+      (contemIcase(titulo, "pfl") &&
+       (contemIcase(titulo, "football") || contemIcase(titulo, "soccer") ||
+        contemIcase(titulo, "kaya") || contemIcase(titulo, "digger") ||
+        contemIcase(titulo, "stallion") || contemIcase(titulo, "united city") ||
+        contemIcase(titulo, "mendiola") || contemIcase(titulo, "taguig"))))
     return ar_liga_por_slug("soccer", "ph.pfl");
   return -1;
 }
@@ -1553,13 +1626,13 @@ int ar_ph_fontes_ler(const char *txt, ArPhFonte *out, int max) {
   if (!txt || !out || max <= 0) return 0;
   while (*p && n < max) {
     const char *eol = strchr(p, '\n');
-    size_t len = eol ? (size_t)(eol - p) : strlen(p);
+    size_t rawLen = eol ? (size_t)(eol - p) : strlen(p);
+    size_t len = rawLen < sizeof linha ? rawLen : sizeof linha - 1;
     char linha[512], *f[3];
     int nf = 0;
-    if (len >= sizeof linha) len = sizeof linha - 1;
     memcpy(linha, p, len); linha[len] = 0;
     if (len > 0 && linha[len - 1] == '\r') linha[--len] = 0;
-    p = eol ? eol + 1 : p + len;
+    p = eol ? eol + 1 : p + rawLen;
     if (!linha[0]) continue;
     {
       char *q = linha;
@@ -1578,4 +1651,51 @@ int ar_ph_fontes_ler(const char *txt, ArPhFonte *out, int max) {
     }
   }
   return n;
+}
+
+int ar_filtrar_dia(ArJogo *v, int n, time_t agora, int diaOffset) {
+  time_t alvo = agora + (time_t)diaOffset * 86400;
+  struct tm alvoTm;
+  int i, k = 0;
+  if (!v || n <= 0) return 0;
+#ifdef _WIN32
+  localtime_s(&alvoTm, &alvo);
+#else
+  localtime_r(&alvo, &alvoTm);
+#endif
+  for (i = 0; i < n; i++) {
+    struct tm jt;
+    if (v[i].inicio <= 0) continue;
+#ifdef _WIN32
+    localtime_s(&jt, &v[i].inicio);
+#else
+    localtime_r(&v[i].inicio, &jt);
+#endif
+    if (jt.tm_year == alvoTm.tm_year && jt.tm_yday == alvoTm.tm_yday) {
+      if (k != i) v[k] = v[i];
+      k++;
+    }
+  }
+  return k;
+}
+
+int ar_fb_url_valida(const char *url) {
+  const char *h, *fim;
+  size_t len;
+  char host[128];
+  if (!url || strncmp(url, "https://", 8) != 0) return 0;
+  h = url + 8;
+  fim = h;
+  while (*fim && *fim != '/' && *fim != '?' && *fim != '#' && *fim != ':') fim++;
+  len = (size_t)(fim - h);
+  if (len == 0 || len >= sizeof host) return 0;
+  memcpy(host, h, len);
+  host[len] = 0;
+  {
+    size_t i;
+    for (i = 0; i < len; i++) host[i] = (char)tolower((unsigned char)host[i]);
+  }
+  if (!strcmp(host, "facebook.com") || !strcmp(host, "fb.watch")) return 1;
+  if (len > 13 && !strcmp(host + len - 13, ".facebook.com")) return 1;
+  return 0;
 }
