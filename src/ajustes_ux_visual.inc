@@ -237,6 +237,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_LT_FORMATO: return "aj_cpu";
     case AJ_LT_FRACO: return "aj_turtle";
     case AJ_LT_AUTOPLAY: return "aj_list-video";
+    case AJ_SAIR_CANAL: case AJ_SAIR_LT: return "aj_picture-in-picture-2";
+    case AJ_SAIR_LM: return "aj_headphones";
     case AJ_LT_VELOCIDADE: return "aj_gauge";
     case AJ_LT_LEGENDAS: return "aj_captions";
     case AJ_LT_AUDIO: return "aj_audio-lines";

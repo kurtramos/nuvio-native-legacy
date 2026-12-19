@@ -22,6 +22,7 @@
 #include "anim.h"
 #include "layout.h"
 #include "player.h"
+#include "sairmodo.h"
 #define NV_ESCALA_TELA_ATIVA   // mede pela tela do fator ativo (escala.h)
 #include "escala.h"
 #include "ponteiro.h"
@@ -80,6 +81,8 @@ void pipintro_evento(const SDL_Event *e) {
   if (k == SDLK_RIGHT || k == SDLK_DOWN) { focoBtn = 1; return; }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
     dados_gravar(PI_ARQ, focoBtn == 0 ? "1\n" : "0\n");
+    // A mesma escolha na linha "Ao sair de um canal" (Ajustes > TV ao vivo).
+    ajustes_sair_canal_definir(focoBtn == 0 ? SAIR_MINI : SAIR_PARAR);
     aberto = 0;
     if (focoBtn == 1) player_fechar_mini();
     return;
@@ -88,6 +91,7 @@ void pipintro_evento(const SDL_Event *e) {
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE || e->key.keysym.scancode == NV_SCANCODE_BACK) {
     dados_gravar(PI_ARQ, "0\n");
+    ajustes_sair_canal_definir(SAIR_PARAR);
     aberto = 0;
     player_fechar_mini();
   }

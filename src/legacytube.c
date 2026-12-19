@@ -607,7 +607,18 @@ static void registrarHistorico(void) {
 // O video do LegacyTube e o que o player toca agora?
 static int tocandoNosso(void) {
   const char *u;
-  if (!atual.url[0] || !player_aberto()) return 0;
+  // O video no canto (mini player) continua sendo a sessao: historico,
+  // SponsorBlock e o fim para o "A seguir" seguem valendo la.
+  if (!atual.url[0] || !(player_aberto() || player_mini_video_ativo())) return 0;
+  u = video_url_atual();
+  return (u && !strcmp(u, atual.url)) || player_indice() == atual.indice;
+}
+
+// O player acabou de sair da tela (player_quer_sair, ja fechado) com um video
+// do LegacyTube: o app decide se ele vai para o canto ("Ao sair de um video").
+int legacytube_video_saindo(void) {
+  const char *u;
+  if (!atual.url[0] || atual.modo != LT_VIDEOS) return 0;
   u = video_url_atual();
   return (u && !strcmp(u, atual.url)) || player_indice() == atual.indice;
 }

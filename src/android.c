@@ -36,6 +36,8 @@ static void interfaceBool(const char *nome, int ativa) {
 }
 
 void android_interface_modo(int mobile) { interfaceBool("interfaceModo", mobile); }
+// So audio / Continuar tocando: o player nao pausa no onPause (NvPlayer.kt).
+void android_player_tocar_no_fundo(int manter) { interfaceBool("tocarNoFundo", manter); }
 int android_interface_mobile_auto(void) {
   const char *modo = getenv("NUVIO_INTERFACE_AUTO");
   return modo && !strcmp(modo, "1");

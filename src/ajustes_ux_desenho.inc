@@ -841,6 +841,7 @@ static const char *ajSelo(int op) {
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return "Android";
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return "Android";
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return "Android";
+  if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return "Android";
   if (uxAvancada(op)) return "Avançado";
   if (!uxTemPadrao(op)) return NULL;
   return escopoDe(op) == ESC_TV ? "Esta TV" : "Este perfil";

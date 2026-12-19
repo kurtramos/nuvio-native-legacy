@@ -134,6 +134,11 @@ class NuvioActivity : SDLActivity() {
 
     // Called by the SDL thread only for the full-screen player. Trailer,
     // retained-video and guide/PiP surfaces keep the browsing orientation.
+    // Mini player "So audio" / LegacyMusic "Continuar tocando" (src/android.c).
+    fun tocarNoFundo(manter: Boolean) {
+        NvPlayer.manterNoFundo = manter
+    }
+
     fun orientarPlayer(telaCheia: Boolean) {
         playerTelaCheiaTouch = telaCheia
         runOnUiThread { aplicarOrientacaoTouch() }

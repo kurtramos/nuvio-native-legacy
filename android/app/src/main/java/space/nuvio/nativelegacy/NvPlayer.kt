@@ -1127,8 +1127,17 @@ object NvPlayer {
 
     // onPause: pausa (o C fica sabendo pelo evento 3) e guarda a posicao; o
     // player continua vivo para o onResume nao precisar de nada.
+    // SO AUDIO / CONTINUAR TOCANDO (mini player, sairmodo.h): o C liga quando o
+    // som deve seguir com o app fora da tela. Desligado (o padrao), sair do app
+    // pausa como sempre.
+    @Volatile @JvmStatic var manterNoFundo = false
+
     @JvmStatic
     fun pausarPeloSistema() {
+        if (manterNoFundo && player != null) {
+            Log.i(TAG, "pausarPeloSistema: so audio, o som segue com o app fechado")
+            return
+        }
         cancelarPreparo(0)
         // Cancel queued opens but retain callbacks of the current paused session.
         val aindaAtual = pedidoAtivo == pedidos.get()

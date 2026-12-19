@@ -150,6 +150,9 @@
 #include "recintro.h"
 #include "atualizacao.h"
 #include "pipintro.h"
+#include "miniask.h"   // mini player: "Continuar assistindo?"
+#include "sairmodo.h"
+#include "android.h"
 #include "social.h"
 #include "amigoperfil.h"
 #include "amigosfil.h"
@@ -5257,7 +5260,14 @@ static int relogioPedidoPagina(void) {
   }
 }
 
+// LegacyMusic "Perguntar": a musica tocava quando o app perdeu a tela (miniPasso).
+static int lmPerguntarNaVolta;
 void app_evento(const SDL_Event *e) {
+  // LegacyMusic "Ao sair do app" = Perguntar: a pergunta fica para a volta.
+  if (e->type == SDL_WINDOWEVENT &&
+      (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST || e->window.event == SDL_WINDOWEVENT_HIDDEN) &&
+      lmus_tem() && lmus_estado() == LM_TOCANDO && ajustes_sair_lm() == SAIRM_PERGUNTAR)
+    lmPerguntarNaVolta = 1;
   if (musicaui_aberta()) {
     if (e->type == SDL_APP_WILLENTERBACKGROUND || e->type == SDL_APP_TERMINATING || e->type == SDL_QUIT)
       musicaui_fechar();
@@ -5406,7 +5416,8 @@ void app_evento(const SDL_Event *e) {
   // Android Guide/Menu and Tizen TV Guide also map to F10. During playback,
   // the live player or mini guide handles it below, preserving modal priority.
   if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_F10 &&
-      login_concluido() && perfilsel_concluido() && !player_aberto()) {
+      login_concluido() && perfilsel_concluido() && !player_aberto() &&
+      !player_mini_video_ativo() && !player_so_audio_ativo()) {   // Menu foca o mini player
     menu_fechar();
     trocarTela(TELA_GUIA);
     menu_definir_destino(MENU_GUIA);
@@ -5473,6 +5484,8 @@ void app_evento(const SDL_Event *e) {
   // A PERGUNTA DO PiP vem ANTES dele: ela decide o destino de um video que
   // esta no ar — o Voltar aqui escolhe "fechar o video", nao so fecha cartao.
   if (pipintro_aberto()) { pipintro_evento(e); return; }
+  // "Continuar assistindo?" (mini player, Perguntar): a mesma altura.
+  if (miniask_aberto()) { miniask_evento(e); return; }
   if (novidades_aberto()) { novidades_evento(e); return; }
   // O cartao da 1.1 vem logo depois, e come esquerda/direita como o do Social:
   // sao sete paginas, e deixar a tecla vazar moveria o foco da home debaixo
@@ -5604,6 +5617,9 @@ void app_evento(const SDL_Event *e) {
   // TELA_GUIA (bucket C / PiP no guia): Azul e CH+/- ja caem aqui ANTES de
   // guia_evento — restaurar e zapar com o guia tela cheia aberto. Voltar
   // continua com o guia (sair do guia, PiP segue), como um nivel de navegacao.
+  // A FAIXA DO VIDEO NO CANTO / A BARRA DO SO AUDIO: Menu foca os botoes
+  // (Tela cheia ou Mostrar video, Pausar, Fechar); com o foco, a tecla e dela.
+  if (player_mini_tecla(e)) return;
   if (player_mini_ativo() && !player_mini_no_guia_ativo() && e->type == SDL_KEYDOWN) {
     SDL_Keycode mk = e->key.keysym.sym;
     int msc = e->key.keysym.scancode;
@@ -5614,6 +5630,8 @@ void app_evento(const SDL_Event *e) {
       player_fechar_mini(); return;
     }
     if (mk == SDLK_s || msc == NV_SCANCODE_BLUE) { player_restaurar(); return; }
+    // Video do LegacyTube no canto: CH+ devolve a tela cheia (nao ha zap).
+    if (player_mini_video_ativo() && msc == NV_SCANCODE_CH_UP) { player_restaurar(); return; }
     if (msc == NV_SCANCODE_CH_UP || msc == NV_SCANCODE_CH_DOWN) {
       const char *id = player_id_canal();
       CatItem it;
@@ -5921,6 +5939,54 @@ static void recuperarErroFonte(void) {
     fflush(stdout);
     player_limpar_erro_fonte();
     canalFonteDesde = SDL_GetTicks();
+  }
+}
+
+// MINI PLAYER, POR QUADRO (sairmodo.h):
+//  - a resposta do "Continuar assistindo?" (miniask.h);
+//  - o video do LegacyTube que acabou no canto: fecha o canto (o historico e
+//    o "A seguir" da pagina seguem como sempre) e o proximo, se a pagina o
+//    tocar, volta ao canto assim que tiver imagem;
+//  - So audio / "Continuar tocando": o player segue com o app fechado;
+//  - LegacyMusic "Perguntar": a pergunta aparece na volta ao app.
+static int ltProximoAoCanto, ltProximoAudio;
+static Uint32 ltProximoAte;
+static void miniPasso(float dt) {
+  int sec, r;
+  miniask_atualizar(dt);
+  r = miniask_tomar(&sec);
+  if (r >= 0) {
+    if (sec == MINIASK_LM) {
+      if (r == SAIRM_CONTINUAR && lmus_tem() && !video_tocando()) video_pausar(0);
+    } else if (r == SAIR_PARAR) {
+      if (player_mini_ativo()) player_fechar_mini();
+    } else if (r == SAIR_AUDIO) player_so_audio(1);
+  }
+  if (player_mini_video_ativo() && video_terminou()) {
+    ltProximoAoCanto = 1; ltProximoAudio = player_so_audio_ativo();
+    ltProximoAte = SDL_GetTicks() + 25000u;
+    player_fechar_mini();
+  }
+  if (ltProximoAoCanto) {
+    if ((Sint32)(SDL_GetTicks() - ltProximoAte) >= 0 || player_mini_ativo()) ltProximoAoCanto = 0;
+    else if (player_aberto() && legacytube_tocando() && player_com_video() && video_pronto()) {
+      ltProximoAoCanto = 0;
+      if (player_minimizar_video() && ltProximoAudio) player_so_audio(1);
+    }
+  }
+#ifdef NV_ANDROID
+  { static int fundoAnt = -1;
+    int lmToca = lmus_tem() && lmus_estado() == LM_TOCANDO;
+    int f = sairmodo_manter_no_fundo(player_so_audio_ativo(), lmToca, ajustes_sair_lm());
+    if (f != fundoAnt) { android_player_tocar_no_fundo(f); fundoAnt = f; } }
+#endif
+  if (lmPerguntarNaVolta && !miniask_aberto()) {
+    SDL_Window *w = SDL_GL_GetCurrentWindow();
+    if (w && (SDL_GetWindowFlags(w) & SDL_WINDOW_INPUT_FOCUS)) {
+      lmPerguntarNaVolta = 0;
+      // So pergunta se o sistema pausou a musica de verdade.
+      if (lmus_tem() && !video_tocando()) miniask_abrir(MINIASK_LM);
+    }
   }
 }
 
@@ -7942,9 +8008,18 @@ void app_atualizar(float dt, Uint32 agora) {
   if (player_quer_sair() && player_eh_canal() && player_com_video() &&
       tela == TELA_GUIA && guia_aberta())
     guiaComCanalNoAr();
-  if (player_quer_sair() && !player_minimizavel() && ajustes_saida_player_home())
+  // LEGACYTUBE NO CANTO ("Ao sair de um video", sairmodo.h): Mini player,
+  // Perguntar e So audio levam o video ao MESMO canto do PiP de canal; Parar
+  // (o padrao) segue o caminho de sempre, logo abaixo.
+  int ltCanto = player_quer_sair() && !player_minimizavel() &&
+                ajustes_sair_lt() != SAIR_PARAR && legacytube_video_saindo();
+  if (player_quer_sair() && !player_minimizavel() && !ltCanto && ajustes_saida_player_home())
     player_preparar_retencao();
-  if (player_quer_sair() && !player_aberto()) {
+  if (player_quer_sair() && !player_aberto() && ltCanto && player_minimizar_video()) {
+    int d = ajustes_sair_lt();
+    if (d == SAIR_AUDIO) player_so_audio(1);
+    else if (d == SAIR_PERGUNTAR) miniask_abrir(MINIASK_LT);
+  } else if (player_quer_sair() && !player_aberto()) {
     if (player_minimizavel()) {
       // CANAL AO VIVO sai para PiP: o fluxo fica num canto da tela em vez de
       // morrer. O caminho de baixo e o dos filmes/series — progresso a
@@ -7953,10 +8028,19 @@ void app_atualizar(float dt, Uint32 agora) {
       // A PRIMEIRA vez pergunta: a miniatura ja abre atras do cartao, e a
       // pessoa decide vendo a coisa funcionando — "continuar no canto" ou
       // "fechar o video". A escolha fica gravada (pipintro.c).
-      int d = pipintro_decisao();
-      if (d < 0) { player_minimizar(); pipintro_abrir(); }
-      else if (d) player_minimizar();
-      else player_encerrar();
+      //
+      // "Ao sair de um canal" (Ajustes > TV ao vivo, sairmodo.h) decide; sem
+      // escolha ainda, o cartao da primeira saida de sempre (pipintro.c).
+      int d = ajustes_sair_canal();
+      if (d < 0) {
+        player_minimizar(); pipintro_abrir();
+        if (!pipintro_aberto() && player_mini_ativo()) miniask_abrir(MINIASK_CANAL);
+      } else if (d == SAIR_MINI) player_minimizar();
+      else if (d == SAIR_AUDIO) { player_minimizar(); player_so_audio(1); }
+      else if (d == SAIR_PERGUNTAR) {
+        player_minimizar();
+        if (player_mini_ativo()) miniask_abrir(MINIASK_CANAL);
+      } else player_encerrar();
     } else {
     int idx = player_indice();
     const CatItem *ci = idx >= 0 ? cat_item(idx) : NULL;
@@ -8175,6 +8259,7 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
   pipintro_atualizar(dt, agora);
+  miniPasso(dt);
   if(tela==TELA_SOCIAL) amigoperfil_atualizar(dt, agora);
   if(tela==TELA_ADDONS) addonsui_atualizar(dt, agora);
   if(tela==TELA_PLUGINS) pluginsui_atualizar(dt, agora);
@@ -8741,6 +8826,8 @@ void app_desenhar(Uint32 agora) {
   if (!registro_aberto()) recomenda_desenhar(agora);
   CAMADA_SE(pipintro_aberto());
   if (!registro_aberto()) pipintro_desenhar(agora);
+  CAMADA_SE(miniask_aberto());
+  if (!registro_aberto()) miniask_desenhar();
   if (!registro_aberto()) {
 #ifdef NV_TOUCH_UI
     if (layout_modo_mobile()) CAMADA_SE(spot_aberto());
