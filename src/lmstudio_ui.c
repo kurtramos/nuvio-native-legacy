@@ -340,17 +340,44 @@ static int obterRecentes(LtItem *out, int max) {
 }
 
 // --- Desenho base ----------------------------------------------------------------
+static int c255(float v) { int i = (int)(v * 255.0f + 0.5f); return i < 0 ? 0 : (i > 255 ? 255 : i); }
+// Tom claro do acento (titulo menta do mockup): mistura com branco em `k`.
+static void tomClaro(float k, float o[3]) {
+  for (int i = 0; i < 3; i++) o[i] = palAtual.acento[i] + (1.0f - palAtual.acento[i]) * k;
+}
+// Altura real de uma linha do estilo (respeita o tamanho de texto da TV): todo
+// empilhamento vertical mede em vez de chutar, senao o artista invade o titulo.
+static float altTxt(TxtEstilo es) {
+  TxtLinha l = txt_linha(es, "Ág", 255, 255, 255, 255);
+  return l.h > 0 ? (float)l.h : 24.0f;
+}
+
+// Segmento com nucleo e halo (GFX_LINHA, ver gfx.h): braco do vinil e arco do Poster.
+static void linhaSeg(float xa, float ya, float xb, float yb, float esp, float halo,
+                     float r, float g, float b, float a) {
+  if (a <= 0.004f) return;
+  GfxRect q = { fminf(xa, xb) - halo, fminf(ya, yb) - halo, fabsf(xb - xa) + 2.0f * halo, fabsf(yb - ya) + 2.0f * halo };
+  gfx_rect(q, 0, GFX_LINHA, esp / q.h, ((xb - xa) * (yb - ya) < 0.0f) ? 1.0f : 0.0f, 0, halo / q.h, r, g, b, a);
+}
+
 static void desenharFundoStudio(float W, float H, int comBlur) {
-  gfx_cor((GfxRect){0, 0, W, H}, 0, palAtual.fundo[0], palAtual.fundo[1], palAtual.fundo[2], 1.0f);
+  const float *f = palAtual.fundo, *br = palAtual.brilho, *ac = palAtual.acento;
+  GfxRect tela = { 0, 0, W, H };
+  gfx_cor(tela, 0, f[0] * 0.55f + 0.010f, f[1] * 0.55f + 0.014f, f[2] * 0.55f + 0.014f, 1.0f);
   if (blurTex && !glIsTexture(blurTex)) { blurTex = 0; blurKey[0] = 0; palId[0] = 0; }
   if (comBlur && blurTex && ajustes_lm_cores_capa()) {
-    gfx_rect((GfxRect){0, 0, W, H}, blurTex, GFX_SNAP, 0, 0, 0, 0, 1, 1, 1, 0.28f);
-    gfx_cor((GfxRect){0, 0, W, H}, 0, palAtual.fundo[0] * 0.5f, palAtual.fundo[1] * 0.5f, palAtual.fundo[2] * 0.5f, 0.72f);
+    // Arte desfocada (16x16 pre-borrada, sem custo por quadro) cobrindo a tela,
+    // tingida pela cor de fundo da capa: o "ambiente" do mockup.
+    gfx_rect(tela, blurTex, GFX_SNAP, 0, 0, 0, 0, 1, 1, 1, 0.70f);
+    gfx_cor(tela, 0, f[0] * 0.55f, f[1] * 0.55f, f[2] * 0.55f, 0.62f);
   }
-  gfx_rect((GfxRect){-W * 0.12f, -H * 0.15f, W * 0.65f, H * 0.65f}, 0, GFX_SOMBRA, 0.42f, 0, 0, 0.5f,
-           palAtual.brilho[0], palAtual.brilho[1], palAtual.brilho[2], 0.34f);
-  gfx_rect((GfxRect){W * 0.42f, H * 0.28f, W * 0.68f, H * 0.72f}, 0, GFX_SOMBRA, 0.30f, 0, 0, 0.5f,
-           palAtual.acento[0] * 0.45f, palAtual.acento[1] * 0.45f, palAtual.acento[2] * 0.45f, 0.22f);
+  if (!gfx_efeitos_minimos()) {
+    gfx_rect((GfxRect){-W * 0.22f, -H * 0.45f, W * 0.85f, H * 1.05f}, 0, GFX_SOMBRA, 0.60f, 0, 0, 0.5f,
+             br[0], br[1], br[2], comBlur ? 0.40f : 0.46f);
+    gfx_rect((GfxRect){W * 0.40f, -H * 0.40f, W * 0.75f, H * 0.80f}, 0, GFX_SOMBRA, 0.45f, 0, 0, 0.5f,
+             ac[0] * 0.55f, ac[1] * 0.55f, ac[2] * 0.55f, comBlur ? 0.26f : 0.20f);
+  }
+  gfx_rect((GfxRect){0, H * 0.50f, W, H * 0.50f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0, 0, 0, 0, comBlur ? 0.55f : 0.70f);
 }
 
 static void desenharCapa(GfxRect r, float raio, const char *url, int foco) {
@@ -364,41 +391,102 @@ static void desenharCapa(GfxRect r, float raio, const char *url, int foco) {
   } else {
     gfx_cor(r, raio, palAtual.brilho[0] * 0.45f + 0.07f, palAtual.brilho[1] * 0.45f + 0.09f,
             palAtual.brilho[2] * 0.45f + 0.11f, 1.0f);
+    gfx_luz_canto(r, raio, r.w * 0.25f, -r.h * 0.10f, r.w * 1.1f, 1, 1, 1, 0.10f);
     gfx_anel(r, raio, 1.2f, 1, 1, 1, 0.12f);
     gfx_icone((GfxRect){r.x + r.w * 0.32f, r.y + r.h * 0.32f, r.w * 0.36f, r.h * 0.36f},
               "aj_music", palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.72f);
   }
-  if (foco) gfx_anel_fora(r, raio, 3.0f, 3.0f, 1, 1, 1, 0.96f);
+  if (foco) gfx_anel_fora(r, raio, 4.0f, 4.0f, 1, 1, 1, 0.98f);
 }
 
-static void desenharPilula(GfxRect r, const char *rotulo, int ativa, int foco, PonteiroFn fn, int a, int b) {
-  float ar = ativa ? palAtual.acento[0] : 1.0f;
-  float ag = ativa ? palAtual.acento[1] : 1.0f;
-  float ab = ativa ? palAtual.acento[2] : 1.0f;
-  float aa = ativa ? 0.96f : (foco ? 0.22f : 0.09f);
-  gfx_cor(r, 0.5f, ar, ag, ab, aa);
-  if (foco) gfx_anel_fora(r, 0.5f, 2.5f, 2.5f, 1, 1, 1, 0.96f);
-  else gfx_anel(r, 0.5f, 1.0f, 1, 1, 1, ativa ? 0.22f : 0.14f);
-  int tr = ativa ? 12 : 240, tg = ativa ? 24 : 244, tb = ativa ? 20 : 248;
-  dTxtC(TXT_BODY, rotulo, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, tr, tg, tb, 255);
+// Sombra/brilho de foco atras de um cartao (some com efeitos minimos).
+static void brilhoAtras(GfxRect r, float raio, float exp, float cr, float cg, float cb, float a) {
+  if (gfx_efeitos_minimos() || a <= 0.01f) return;
+  gfx_rect((GfxRect){r.x - exp, r.y - exp * 0.6f, r.w + exp * 2.0f, r.h + exp * 2.0f}, 0, GFX_SOMBRA, 1.0f, 0, 0,
+           raio, cr, cg, cb, a);
+}
+
+// Pilula de vidro: inativa = vidro fosco, ativa = acento, foco = branca (TV).
+static void desenharPilulaIc(GfxRect r, const char *icone, const char *rotulo, int ativa, int foco,
+                             PonteiroFn fn, int a, int b) {
+  float claro[3]; tomClaro(0.35f, claro);
+  int tr, tg, tb; float ir, ig, ib;
+  if (ativa) {
+    gfx_cor(r, 0.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.96f);
+    if (foco) gfx_anel_fora(r, 0.5f, 3.0f, 3.0f, 1, 1, 1, 0.98f);
+    tr = 10; tg = 22; tb = 18; ir = 0.04f; ig = 0.09f; ib = 0.08f;
+  } else if (foco) {
+    brilhoAtras(r, 0.5f, 10.0f, 0, 0, 0, 0.35f);
+    gfx_cor(r, 0.5f, 0.97f, 0.98f, 0.98f, 0.97f);
+    tr = 10; tg = 18; tb = 16; ir = 0.04f; ig = 0.07f; ib = 0.06f;
+  } else {
+    gfx_cor(r, 0.5f, 1, 1, 1, 0.075f);
+    gfx_luz_canto(r, 0.5f, r.w * 0.25f, -r.h * 0.4f, r.w * 0.9f, 1, 1, 1, 0.05f);
+    gfx_anel(r, 0.5f, 1.2f, 1, 1, 1, 0.14f);
+    tr = c255(claro[0]); tg = c255(claro[1]); tb = c255(claro[2]);
+    ir = claro[0]; ig = claro[1]; ib = claro[2];
+    if (!icone) { tr = 236; tg = 242; tb = 240; }
+  }
+  float is = fminf(r.h * 0.46f, 30.0f);
+  TxtLinha l = txt_linha_corta(TXT_BODY, rotulo ? rotulo : "", tr, tg, tb, 255, r.w - (icone ? is + 34.0f : 22.0f));
+  float tw = l.w + (icone && rotulo && rotulo[0] ? is + 10.0f : (icone ? is : 0.0f));
+  float x = r.x + (r.w - tw) * 0.5f;
+  if (icone) {
+    gfx_icone((GfxRect){x, r.y + (r.h - is) * 0.5f, is, is}, icone, ir, ig, ib, 1.0f);
+    x += is + 10.0f;
+  }
+  if (rotulo && rotulo[0]) txt_desenhar(l, x, r.y + (r.h - l.h) * 0.5f);
   if (fn) alvo(r, NULL, fn, a, b);
 }
+static void desenharPilula(GfxRect r, const char *rotulo, int ativa, int foco, PonteiroFn fn, int a, int b) {
+  desenharPilulaIc(r, NULL, rotulo, ativa, foco, fn, a, b);
+}
+static float largPilula(const char *icone, const char *rotulo, float h) {
+  float is = fminf(h * 0.46f, 30.0f);
+  return largTxt(TXT_BODY, rotulo) + (icone ? is + 10.0f : 0.0f) + 48.0f;
+}
 
-static void desenharBotaoCirc(float cx, float cy, float d, const char *simb, int principal, int foco,
+// Botao redondo de vidro com ICONE de verdade (gfx_icone; a fonte nao tem os
+// simbolos de midia, por isso eles saiam como circulos vazios). `principal` =
+// o play: preenchido no acento, anel branco e brilho, como no mockup.
+static void desenharBotaoCirc(float cx, float cy, float d, const char *icone, int principal, int foco,
                               PonteiroFn fn, int a, int b) {
   GfxRect r = { cx - d * 0.5f, cy - d * 0.5f, d, d };
+  const float *ac = palAtual.acento;
+  float claro[3]; tomClaro(0.45f, claro);
+  float icr, icg, icb;
   if (principal) {
-    gfx_rect((GfxRect){r.x - 10, r.y - 10, r.w + 20, r.h + 20}, 0, GFX_SOMBRA, 0.55f, 0, 0, 0.5f,
-             palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.50f);
-    gfx_cor(r, 0.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.98f);
+    brilhoAtras(r, 0.5f, d * 0.30f, ac[0], ac[1], ac[2], foco ? 0.80f : 0.55f);
+    gfx_cor(r, 0.5f, ac[0], ac[1], ac[2], 1.0f);
+    gfx_luz_canto(r, 0.5f, d * 0.30f, d * 0.10f, d * 0.85f, 1, 1, 1, 0.22f);
+    gfx_anel_fora(r, 0.5f, fmaxf(3.0f, d * 0.05f), foco ? fmaxf(4.0f, d * 0.05f) : fmaxf(3.0f, d * 0.035f),
+                  1, 1, 1, foco ? 1.0f : 0.88f);
+    icr = palAtual.fundo[0] * 0.5f; icg = palAtual.fundo[1] * 0.5f; icb = palAtual.fundo[2] * 0.5f;
+  } else if (foco) {
+    brilhoAtras(r, 0.5f, d * 0.22f, 0, 0, 0, 0.40f);
+    gfx_cor(r, 0.5f, 0.97f, 0.98f, 0.98f, 0.98f);
+    icr = 0.04f; icg = 0.08f; icb = 0.07f;
   } else {
-    gfx_cor(r, 0.5f, 1, 1, 1, foco ? 0.22f : 0.10f);
-    gfx_anel(r, 0.5f, 1.2f, 1, 1, 1, foco ? 0.65f : 0.18f);
+    gfx_cor(r, 0.5f, 1, 1, 1, 0.085f);
+    gfx_luz_canto(r, 0.5f, d * 0.28f, -d * 0.10f, d * 0.95f, 1, 1, 1, 0.10f);
+    gfx_anel(r, 0.5f, 1.3f, 1, 1, 1, 0.17f);
+    icr = claro[0]; icg = claro[1]; icb = claro[2];
   }
-  if (foco) gfx_anel_fora(r, 0.5f, 3.0f, 3.0f, 1, 1, 1, 0.98f);
-  int tr = principal ? 12 : 242, tg = principal ? 24 : 245, tb = principal ? 20 : 248;
-  dTxtC(TXT_TITULO3, simb, cx, cy, 0, tr, tg, tb, 255);
+  float is = d * (principal ? 0.34f : 0.36f);
+  if (icone) gfx_icone((GfxRect){cx - is * 0.5f, cy - is * 0.5f, is, is}, icone, icr, icg, icb, 1.0f);
   if (fn) alvo(r, NULL, fn, a, b);
+}
+
+// Pequenas barras de equalizador (mini player / linha tocando). Paradas com
+// animacoes reduzidas.
+static void desenharBarrasEq(float x, float y, float w, float h, float fase, int anima) {
+  float bw = w / 5.0f;
+  for (int i = 0; i < 3; i++) {
+    float e = anima ? 0.35f + 0.65f * fabsf(sinf(fase * 4.2f + i * 1.7f)) : (i == 1 ? 1.0f : 0.6f);
+    float bh = h * e;
+    gfx_cor((GfxRect){x + i * bw * 2.0f, y + h - bh, bw, bh}, 0.5f,
+            palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 1.0f);
+  }
 }
 
 // --- Acoes de clique/toque -------------------------------------------------------
@@ -637,20 +725,27 @@ static void desenharBarraProgresso(GfxRect bar, double pos, double dur, int comG
   if (frac < 0.0f) frac = 0.0f;
   if (frac > 1.0f) frac = 1.0f;
   float fillW = bar.w * frac;
-  gfx_cor(bar, 0.5f, 1, 1, 1, 0.16f);
+  const float *ac = palAtual.acento;
+  gfx_cor(bar, 0.5f, 1, 1, 1, 0.14f);
   if (fillW > 2.0f) {
-    if (comGlow) {
-      gfx_rect((GfxRect){bar.x - 4, bar.y - 6, fillW + 8, bar.h + 12}, 0, GFX_SOMBRA, 0.45f, 0, 0, 0.5f,
-               palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.55f);
+    GfxRect fr = { bar.x, bar.y, fillW, bar.h };
+    if (comGlow && !gfx_efeitos_minimos())
+      gfx_rect((GfxRect){bar.x - 6, bar.y - bar.h * 1.6f, fillW + 12, bar.h * 4.2f}, 0, GFX_SOMBRA, 0.75f, 0, 0, 0.5f,
+               ac[0], ac[1], ac[2], 0.60f);
+    // Degrade azul -> acento do mockup: base no acento + luz azulada vinda da esquerda.
+    gfx_cor(fr, 0.5f, ac[0], ac[1], ac[2], 1.0f);
+    gfx_luz_canto(fr, 0.5f, 0.0f, bar.h * 0.5f, fmaxf(bar.h, fillW * 0.95f), 0.36f, 0.72f, 0.98f, 0.85f);
+    float kd = bar.h * 2.2f;
+    if (foc || comGlow) {
+      if (foc) brilhoAtras((GfxRect){bar.x + fillW - kd * 0.5f, bar.y + bar.h * 0.5f - kd * 0.5f, kd, kd}, 0.5f, kd * 0.5f,
+                           ac[0], ac[1], ac[2], 0.7f);
+      gfx_cor((GfxRect){bar.x + fillW - kd * 0.5f, bar.y + bar.h * 0.5f - kd * 0.5f, kd, kd}, 0.5f, 1, 1, 1, 0.98f);
     }
-    gfx_cor((GfxRect){bar.x, bar.y, fillW, bar.h}, 0.5f,
-            palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.98f);
-    gfx_cor((GfxRect){bar.x + fillW - 7.0f, bar.y + bar.h * 0.5f - 7.0f, 14.0f, 14.0f}, 0.5f, 1, 1, 1, 0.98f);
   }
-  if (foc) gfx_anel_fora((GfxRect){bar.x - 4, bar.y - 6, bar.w + 8, bar.h + 12}, 0.5f, 2.0f, 2.5f, 1, 1, 1, 0.96f);
+  if (foc) gfx_anel_fora((GfxRect){bar.x - 6, bar.y - 8, bar.w + 12, bar.h + 16}, 0.5f, 2.0f, 2.5f, 1, 1, 1, 0.96f);
   if (dur > 1.0) {
     float segW = bar.w / 20.0f;
-    float hitH = fmaxf(bar.h + 24.0f, toqueMin());
+    float hitH = fmaxf(bar.h + 28.0f, toqueMin());
     for (int s = 0; s < 20; s++) {
       GfxRect hr = { bar.x + s * segW, bar.y + bar.h * 0.5f - hitH * 0.5f, segW, hitH };
       ponteiro_alvo(hr.x, hr.y, hr.w, hr.h, NULL, ptBuscarBarra, (s * 50) + 25, 0);
@@ -659,86 +754,145 @@ static void desenharBarraProgresso(GfxRect bar, double pos, double dur, int comG
 }
 
 // --- Cabecalho TV e Celular ------------------------------------------------------
+// Logo: anel + ponto no acento (o "disco" do mockup), sem depender de PNG.
+static void desenharLogo(float x, float cy, float d) {
+  const float *ac = palAtual.acento;
+  GfxRect r = { x, cy - d * 0.5f, d, d };
+  gfx_anel(r, 0.5f, fmaxf(3.0f, d * 0.10f), ac[0], ac[1], ac[2], 1.0f);
+  float i = d * 0.36f;
+  gfx_anel((GfxRect){x + (d - i) * 0.5f, cy - i * 0.5f, i, i}, 0.5f, fmaxf(2.5f, d * 0.08f), ac[0], ac[1], ac[2], 1.0f);
+}
+static float desenharMarca(float x, float cy, int celular) {
+  float d = celular ? 34.0f : 46.0f;
+  desenharLogo(x, cy, d);
+  x += d + (celular ? 10.0f : 14.0f);
+  TxtLinha t = txt_linha(celular ? TXT_G26B : TXT_G30B, "LegacyMusic", 245, 248, 250, 255);
+  txt_desenhar(t, x, cy - t.h * 0.5f);
+  x += t.w + 12.0f;
+  TxtLinha s = txt_linha(TXT_G16B, "STUDIO", 8, 24, 20, 255);
+  GfxRect badge = { x, cy - (s.h + 10.0f) * 0.5f, s.w + 26.0f, s.h + 10.0f };
+  gfx_cor(badge, 0.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.96f);
+  txt_desenhar(s, badge.x + 13.0f, badge.y + 5.0f);
+  return badge.x + badge.w;
+}
+
+// Avatar redondo (degrade laranja-rosa do mockup) com o icone de perfil.
+static void desenharAvatar(float cx, float cy, float d, int foco, PonteiroFn fn) {
+  GfxRect r = { cx - d * 0.5f, cy - d * 0.5f, d, d };
+  if (foco) brilhoAtras(r, 0.5f, d * 0.25f, 1.0f, 0.55f, 0.45f, 0.55f);
+  gfx_cor(r, 0.5f, 0.98f, 0.62f, 0.42f, 1.0f);
+  gfx_luz_canto(r, 0.5f, d * 0.95f, d * 0.95f, d * 1.05f, 0.98f, 0.45f, 0.62f, 0.95f);
+  gfx_icone((GfxRect){cx - d * 0.22f, cy - d * 0.22f, d * 0.44f, d * 0.44f}, "mt_perfil", 0.35f, 0.12f, 0.10f, 0.85f);
+  if (foco) gfx_anel_fora(r, 0.5f, 3.0f, 3.0f, 1, 1, 1, 0.98f);
+  if (fn) alvo(r, NULL, fn, 0, 0);
+}
+
+static int topoNowPill = 0; // 1 = a pilula "tocando" foi desenhada (alvo do D-pad)
+
 static void desenharTopoTV(float W) {
   float lx = x0();
-  float ilhaX = ajustes_ilha_x() / lmEsc();
-  float dirMax = (ilhaX > W * 0.55f) ? ilhaX - 18.0f : W - 44.0f;
+  const float cy = 76.0f;
   const char *abas[4] = { i18n("Início"), i18n("Explorar"), i18n("Biblioteca"), i18n("Meu servidor") };
-  dTxt(TXT_AJ_TIT28, "LegacyMusic", lx, 34, 245, 248, 250, 255);
-  GfxRect badge = { lx + 206, 38, 86, 26 };
-  gfx_cor(badge, 0.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.95f);
-  dTxtC(TXT_CAPTION, "STUDIO", badge.x + badge.w * 0.5f, badge.y + badge.h * 0.5f, 0, 12, 24, 20, 255);
+  float tx = desenharMarca(lx, cy, 0) + 56.0f;
+  float dirMax = ilha_limite_dir(10.0f, cy + 48.0f, 22.0f, W - 48.0f);
 
-  float tx = lx + 318;
+  // Direita para a esquerda: avatar, ajustes, busca, pilula "tocando".
+  float d = 62.0f, rx = dirMax - d * 0.5f;
+  desenharAvatar(rx, cy, d, zona == ST_Z_TOPO && cursorTopo == 7, ptConta);
+  rx -= d + 18.0f;
+  desenharBotaoCirc(rx, cy, d, "mt_ajustes", 0, zona == ST_Z_TOPO && cursorTopo == 6, ptAjustes, 0, 0);
+  rx -= d + 18.0f;
+  desenharBotaoCirc(rx, cy, d, "aj_search", 0, zona == ST_Z_TOPO && cursorTopo == 5, ptBuscar, 0, 0);
+  float limAbas = rx - d * 0.5f - 18.0f;
+
+  LtItem cur;
+  topoNowPill = 0;
+  if (lmus_atual(&cur)) {
+    float pw = fminf(330.0f, limAbas - tx - 560.0f);
+    if (pw >= 200.0f) {
+      GfxRect np = { rx - d * 0.5f - 18.0f - pw, cy - 34.0f, pw, 68.0f };
+      int foc = (zona == ST_Z_TOPO && cursorTopo == 4);
+      if (foc) { brilhoAtras(np, 0.5f, 10.0f, 0, 0, 0, 0.35f); gfx_cor(np, 0.5f, 1, 1, 1, 0.22f); gfx_anel_fora(np, 0.5f, 3.0f, 3.0f, 1, 1, 1, 0.98f); }
+      else { gfx_cor(np, 0.5f, 1, 1, 1, 0.075f); gfx_anel(np, 0.5f, 1.2f, 1, 1, 1, 0.12f); }
+      char cbuf[640];
+      desenharCapa((GfxRect){np.x + 8, np.y + 8, 52, 52}, 0.5f, capaDeItem(&cur, cbuf, sizeof cbuf), 0);
+      desenharBarrasEq(np.x + 74, np.y + 22, 24, 24, vizFase, !animRed() && lmus_estado() == LM_TOCANDO);
+      dTxtC(TXT_G21B, cur.titulo, np.x + 112 + (np.w - 128) * 0.5f, cy, np.w - 128, 240, 246, 244, 255);
+      alvo(np, NULL, ptAba, ST_TOCANDO, 0);
+      limAbas = np.x - 18.0f;
+      topoNowPill = 1;
+    }
+  }
+
   for (int i = 0; i < 4; i++) {
     int ativa = (aba == i);
     int foc = (zona == ST_Z_TOPO && cursorTopo == i);
-    float tw = largTxt(TXT_BODY, abas[i]) + 38.0f;
-    if (tw < 96.0f) tw = 96.0f;
-    GfxRect pr = { tx, 30, tw, 44 };
-    if (ativa) gfx_cor(pr, 0.5f, 0.96f, 0.98f, 0.98f, 0.96f);
-    else if (foc) gfx_cor(pr, 0.5f, 1, 1, 1, 0.22f);
-    if (foc) gfx_anel_fora(pr, 0.5f, 2.5f, 2.5f, 1, 1, 1, 0.96f);
-    dTxtC(TXT_BODY, abas[i], pr.x + pr.w * 0.5f, pr.y + pr.h * 0.5f, pr.w - 16,
-          ativa ? 12 : 215, ativa ? 22 : 225, ativa ? 18 : 230, 255);
+    float tw = largTxt(TXT_CALLOUT, abas[i]) + 52.0f;
+    if (tx + tw > limAbas) break;
+    GfxRect pr = { tx, cy - 27.0f, tw, 54 };
+    if (ativa) gfx_cor(pr, 0.5f, 0.93f, 0.98f, 0.96f, 0.97f);
+    else if (foc) gfx_cor(pr, 0.5f, 1, 1, 1, 0.18f);
+    if (foc) gfx_anel_fora(pr, 0.5f, 3.0f, 3.0f, 1, 1, 1, 0.98f);
+    dTxtC(TXT_CALLOUT, abas[i], pr.x + pr.w * 0.5f, cy, pr.w - 16,
+          ativa ? 10 : 205, ativa ? 22 : 222, ativa ? 18 : 216, 255);
     alvo(pr, NULL, ptAba, i, 0);
-    tx += tw + 10.0f;
+    tx += tw + 14.0f;
   }
-
-  float rx = dirMax - 44.0f;
-  desenharBotaoCirc(rx + 22, 52, 42, "⚙", 0, zona == ST_Z_TOPO && cursorTopo == 6, ptAjustes, 0, 0);
-  rx -= 52.0f;
-  desenharBotaoCirc(rx + 22, 52, 42, "👤", 0, zona == ST_Z_TOPO && cursorTopo == 5, ptConta, 0, 0);
-  rx -= 52.0f;
-  desenharBotaoCirc(rx + 22, 52, 42, "⌕", 0, zona == ST_Z_TOPO && cursorTopo == 4, ptBuscar, 0, 0);
 }
 
 static void desenharTopoCelular(float W) {
   float lx = x0();
-  dTxt(TXT_TITULO3, "LegacyMusic", lx, 22, 245, 248, 250, 255);
-  GfxRect badge = { lx + 162, 24, 70, 22 };
-  gfx_cor(badge, 0.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.95f);
-  dTxtC(TXT_CAPTION, "STUDIO", badge.x + badge.w * 0.5f, badge.y + badge.h * 0.5f, 0, 12, 24, 20, 255);
-  desenharBotaoCirc(W - 36, 36, 40, "👤", 0, 0, ptConta, 0, 0);
-  desenharBotaoCirc(W - 86, 36, 40, "⚙", 0, 0, ptAjustes, 0, 0);
+  desenharMarca(lx, 44.0f, 1);
+  float d = fmaxf(48.0f, toqueMin() * 0.5f);
+  desenharAvatar(W - 24.0f - d * 0.5f, 44.0f, d, 0, ptConta);
+  desenharBotaoCirc(W - 24.0f - d * 1.5f - 12.0f, 44.0f, d, "mt_ajustes", 0, 0, ptAjustes, 0, 0);
 }
 
 static void desenharDockCelular(float W, float H) {
   LtItem cur; int tem = lmus_atual(&cur);
-  float navH = fmaxf(58.0f, toqueMin());
-  float navY = H - navH - 10.0f;
+  float navH = fmaxf(62.0f, toqueMin());
+  float navY = H - navH - 12.0f;
 
   if (tem && aba != ST_TOCANDO) {
-    float mh = fmaxf(58.0f, toqueMin());
-    float my = navY - mh - 8.0f;
+    float mh = fmaxf(66.0f, toqueMin());
+    float my = navY - mh - 10.0f;
     GfxRect mini = { 16, my, W - 32, mh };
-    gfx_cor(mini, 0.5f, 0.08f, 0.14f, 0.12f, 0.94f);
-    gfx_anel(mini, 0.5f, 1.2f, 1, 1, 1, 0.18f);
+    brilhoAtras(mini, 0.5f, 12.0f, 0, 0, 0, 0.45f);
+    gfx_cor(mini, 0.5f, 0.10f, 0.15f, 0.14f, 0.96f);
+    gfx_luz_canto(mini, 0.5f, mini.w * 0.2f, -mini.h * 0.3f, mini.w * 0.8f, 1, 1, 1, 0.06f);
+    gfx_anel(mini, 0.5f, 1.2f, 1, 1, 1, 0.14f);
     char cbuf[640];
-    desenharCapa((GfxRect){mini.x + 8, mini.y + (mh - 44) * 0.5f, 44, 44}, 0.22f, capaDeItem(&cur, cbuf, sizeof cbuf), 0);
-    dTxtLim(TXT_BODY, cur.titulo, mini.x + 62, mini.y + mh * 0.16f, mini.w - 128, 245, 248, 250, 255);
-    dTxtLim(TXT_CAPTION, cur.canal, mini.x + 62, mini.y + mh * 0.54f, mini.w - 128, 175, 190, 185, 230);
-    alvo((GfxRect){mini.x, mini.y, mini.w - 64, mini.h}, NULL, ptAba, ST_TOCANDO, 0);
-    desenharBotaoCirc(mini.x + mini.w - 30, mini.y + mh * 0.5f, 44, lmus_estado() == LM_TOCANDO ? "❚❚" : "▶",
-                      1, 0, ptCtrl, 1, 0);
+    float ad = mh - 16.0f;
+    desenharCapa((GfxRect){mini.x + 8, mini.y + 8, ad, ad}, 0.5f, capaDeItem(&cur, cbuf, sizeof cbuf), 0);
+    float tx = mini.x + ad + 22.0f, tw = mini.w - ad - 22.0f - mh - 8.0f;
+    float h1 = altTxt(TXT_G21B), h2 = altTxt(TXT_CAPTION), ty = mini.y + (mh - h1 - h2) * 0.5f;
+    dTxtLim(TXT_G21B, cur.titulo, tx, ty, tw, 245, 248, 250, 255);
+    dTxtLim(TXT_CAPTION, cur.canal, tx, ty + h1, tw, 175, 192, 188, 235);
+    alvo((GfxRect){mini.x, mini.y, mini.w - mh, mini.h}, NULL, ptAba, ST_TOCANDO, 0);
+    float bd = mh - 14.0f;
+    desenharBotaoCirc(mini.x + mini.w - 8.0f - bd * 0.5f, mini.y + mh * 0.5f, bd,
+                      lmus_estado() == LM_TOCANDO ? "pl_pause-f" : "pl_play-f", 1, 0, ptCtrl, 1, 0);
   }
 
   GfxRect bar = { 12, navY, W - 24, navH };
-  gfx_cor(bar, 0.35f, 0.06f, 0.10f, 0.09f, 0.94f);
-  gfx_anel(bar, 0.35f, 1.0f, 1, 1, 1, 0.14f);
-  const char *ic[5] = { "⌂", "✦", "♫", "▤", "⌕" };
+  gfx_cor(bar, 0.5f, 0.07f, 0.11f, 0.10f, 0.96f);
+  gfx_anel(bar, 0.5f, 1.0f, 1, 1, 1, 0.12f);
+  const char *ic[5] = { "mt_inicio", "mt_explorar", "mt_biblioteca", "aj_server", "aj_search" };
   const char *lb[5] = { i18n("Início"), i18n("Explorar"), i18n("Biblioteca"), i18n("Servidor"), i18n("Buscar") };
   float bw = bar.w / 5.0f;
+  float capH = altTxt(TXT_CAPTION2);
+  int comRot = navH >= 58.0f + capH * 0.5f;
   for (int i = 0; i < 5; i++) {
     int ativa = (i < 4 && aba == i) || (i == 4 && buscaAtiva);
     GfxRect br = { bar.x + i * bw, bar.y, bw, bar.h };
-    if (ativa) gfx_cor((GfxRect){br.x + 4, br.y + 4, br.w - 8, br.h - 8}, 0.35f,
-                       palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.20f);
-    int r = ativa ? (int)(palAtual.acento[0] * 255) : 200;
-    int g = ativa ? (int)(palAtual.acento[1] * 255) : 210;
-    int b = ativa ? (int)(palAtual.acento[2] * 255) : 208;
-    dTxtC(TXT_BODY, ic[i], br.x + br.w * 0.5f, br.y + br.h * 0.34f, 0, r, g, b, 255);
-    dTxtC(TXT_CAPTION, lb[i], br.x + br.w * 0.5f, br.y + br.h * 0.72f, br.w - 6, r, g, b, 235);
+    float cr = ativa ? palAtual.acento[0] : 0.78f, cg = ativa ? palAtual.acento[1] : 0.82f, cb = ativa ? palAtual.acento[2] : 0.81f;
+    float is = 28.0f;
+    float iy = comRot ? br.y + (br.h - is - capH - 2.0f) * 0.5f : br.y + (br.h - is) * 0.5f;
+    if (ativa) gfx_cor((GfxRect){br.x + br.w * 0.5f - 30.0f, iy - 6.0f, 60.0f, is + 12.0f}, 0.5f,
+                       palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.16f);
+    gfx_icone((GfxRect){br.x + (br.w - is) * 0.5f, iy, is, is}, ic[i], cr, cg, cb, 1.0f);
+    if (comRot) dTxtC(TXT_CAPTION2, lb[i], br.x + br.w * 0.5f, iy + is + 2.0f + capH * 0.5f, br.w - 6,
+                      c255(cr), c255(cg), c255(cb), 235);
     if (i < 4) alvo(br, NULL, ptAba, i, 0);
     else alvo(br, NULL, ptBuscar, 0, 0);
   }
