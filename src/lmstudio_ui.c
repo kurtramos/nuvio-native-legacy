@@ -1906,9 +1906,10 @@ static void desenharTocando(float W, float H) {
       // Borda direita esvanecida: uma GFX_SOMBRA enorme cuja borda ESQUERDA cai
       // no inicio do degrade; com uPar.x = largura da rampa em px ela fica cheia
       // dali para a direita (box-shadow). Um quad so, sem faixas nem emendas.
+      // Raio > 0 de proposito: com raio 0 o gfx usa uAlt = 8192 e a rampa vira degrau.
       float fw = artW * 0.42f, x0f = artW - fw;
       if (!gfx_efeitos_minimos())
-        gfx_rect((GfxRect){x0f, -H * 2.0f, W * 2.0f, H * 5.0f}, 0, GFX_SOMBRA, 1.0f, fw * gfx_px_por_unidade(), 0, 0.0f, fr, fg, fb, 1.0f);
+        gfx_rect((GfxRect){x0f, -H * 2.0f, W * 2.0f, H * 5.0f}, 0, GFX_SOMBRA, 1.0f, fw * gfx_px_por_unidade(), 0, 0.01f, fr, fg, fb, 1.0f);
       else
         for (int i = 0; i < 12; i++)
           gfx_cor((GfxRect){x0f + fw * i / 12.0f, 0, fw / 12.0f, H}, 0, fr, fg, fb, (i + 1) / 12.0f);
@@ -1916,11 +1917,10 @@ static void desenharTocando(float W, float H) {
     {
       float vh = artH * 0.40f, y0v = artH - vh;
       if (!gfx_efeitos_minimos())
-        gfx_rect((GfxRect){-W, y0v, W * 3.0f, H * 4.0f}, 0, GFX_SOMBRA, 1.0f, vh * gfx_px_por_unidade(), 0, 0.0f, fr, fg, fb, 1.0f);
+        gfx_rect((GfxRect){-W, y0v, W * 3.0f, H * 4.0f}, 0, GFX_SOMBRA, 1.0f, vh * gfx_px_por_unidade(), 0, 0.01f, fr, fg, fb, 1.0f);
       else
         gfx_rect((GfxRect){0, y0v, artW, vh + 1.0f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0, fr, fg, fb, 1.0f);
     }
-    gfx_rect((GfxRect){0, 0, artW, artH * 0.18f}, 0, GFX_VEU_TOPO, 0, 0, 0, 0, 0, 0, 0, 0.45f);
 
     // Arco de progresso (Bezier) + visualizador + cabeca de leitura.
     float arcX = pt ? 22.0f : 44.0f, arcW = pt ? W - 44.0f : artW * 0.74f;
