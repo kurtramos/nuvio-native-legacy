@@ -279,6 +279,13 @@ void android_iniciar(void) {
   __android_log_write(ANDROID_LOG_INFO, AND_TAG, "nucleo C iniciando");
   // O Voltar chega como SDLK_AC_BACK ao app; sem isto o SDL fecha a Activity.
   SDL_SetHint("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
+  // SOM NO FUNDO (mini player "So audio", LegacyMusic "Continuar tocando"):
+  // com o bloqueio do SDL na pausa o laco do C parava junto com a Activity, e
+  // a fila da LegacyMusic, o historico e o SponsorBlock do LegacyTube paravam
+  // depois da faixa. O SDL 2.30 escolhe o modo no arranque (Android_CreateDevice),
+  // entao o laco nunca bloqueia no SDL: main.c deixa de desenhar com o app
+  // escondido e dorme (quase nada de CPU) quando nada toca no fundo.
+  SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
   espelharNoLogcat();
   logaTv();
   limiarSegurar();
@@ -559,6 +566,41 @@ int android_abrir_externo(const char *url, const char *titulo, const char *pacot
   if (cls) (*env)->DeleteLocalRef(env, cls);
   (*env)->DeleteLocalRef(env, act);
   return ok;
+}
+// UTF-8 "modificado" do JNI: NewStringUTF nao aceita sequencias de 4 bytes
+// (emoji num titulo do YouTube derrubaria o app com CheckJNI). Elas saem.
+static void utfJni(const char *s, char *d, size_t n) {
+  size_t k = 0;
+  if (!n) return;
+  while (s && *s && k + 1 < n) {
+    unsigned char c = (unsigned char)*s;
+    if (c >= 0xF0) { s++; while ((((unsigned char)*s) & 0xC0) == 0x80) s++; continue; }
+    d[k++] = *s++;
+  }
+  d[k] = 0;
+}
+void android_player_fundo_textos(const char *titulo, const char *pausar, const char *tocar, const char *parar) {
+  JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+  jobject act = (jobject)SDL_AndroidGetActivity();
+  jclass cls = NULL;
+  jmethodID m;
+  jstring js[4] = { NULL, NULL, NULL, NULL };
+  char buf[4][300];
+  const char *a[4] = { titulo, pausar, tocar, parar };
+  int i;
+  if (!env || !act) { if (env && act) (*env)->DeleteLocalRef(env, act); return; }
+  for (i = 0; i < 4; i++) utfJni(a[i] ? a[i] : "", buf[i], sizeof buf[i]);
+  m = metodo(env, act, &cls, "tocarNoFundoTextos",
+             "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  if (m && !(*env)->ExceptionCheck(env)) {
+    for (i = 0; i < 4; i++) js[i] = (*env)->NewStringUTF(env, buf[i]);
+    if (js[0] && js[1] && js[2] && js[3] && !(*env)->ExceptionCheck(env))
+      (*env)->CallVoidMethod(env, act, m, js[0], js[1], js[2], js[3]);
+  }
+  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+  for (i = 0; i < 4; i++) if (js[i]) (*env)->DeleteLocalRef(env, js[i]);
+  if (cls) (*env)->DeleteLocalRef(env, cls);
+  (*env)->DeleteLocalRef(env, act);
 }
 // Players de video instalados: "pacote\tnome" por linha (NuvioActivity.listarPlayers).
 char *android_listar_players(void) {

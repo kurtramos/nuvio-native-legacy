@@ -4217,8 +4217,10 @@ int  ajustes_sair_canal(void) {
   return ajLtFaixa(AJ_SAIR_CANAL, SAIR_N, SAIR_PERGUNTAR);
 }
 void ajustes_sair_canal_definir(int modo) {
+  const char *pm = sairmodo_para_pipmodo(modo);
   if (modo < 0 || modo >= SAIR_N) return;
   sairCanalVersao = 1;
+  if (pm) dados_gravar("pip-modo.txt", pm);
   if (valor[AJ_SAIR_CANAL] == modo) { gravar(); return; }
   ajLtDefinir(AJ_SAIR_CANAL, modo);
 }
@@ -6358,8 +6360,15 @@ static int gravar(void) {
   fprintf(f, "legSyncAudioVersaoLocal %d\n", legSyncAudioVersao);
   fprintf(f, "fonteTextoVersaoLocal %d\n", fonteTextoVersao);
   fprintf(f, "descansoPausaVersaoLocal %d\n", descansoPausaVersao);
-  // Uma escolha diferente do padrao (pela linha dos Ajustes) ja e escolha.
-  if (vv[AJ_SAIR_CANAL] != valorPadrao[AJ_SAIR_CANAL]) sairCanalVersao = 1;
+  // A linha mudou (Ajustes, inclusive para "Perguntar") ou nao e o padrao:
+  // ja e escolha. O pip-modo.txt acompanha (Mini player "1", Parar "0"), e o
+  // cartao da primeira saida e a linha nunca discordam.
+  if (vv[AJ_SAIR_CANAL] != valorPadrao[AJ_SAIR_CANAL] ||
+      (ajSombraOk && vv[AJ_SAIR_CANAL] != ajSombra[AJ_SAIR_CANAL])) {
+    const char *pm = sairmodo_para_pipmodo(vv[AJ_SAIR_CANAL]);
+    if (pm && (!ajSombraOk || vv[AJ_SAIR_CANAL] != ajSombra[AJ_SAIR_CANAL])) dados_gravar("pip-modo.txt", pm);
+    sairCanalVersao = 1;
+  }
   fprintf(f, "sairCanalVersaoLocal %d\n", sairCanalVersao);
   fprintf(f, "performanceAutoVersaoLocal %d\n", performanceAutoVersao);
   if (memoriaEscolhida) fprintf(f, "texturasEscolhaLocal 1\n");

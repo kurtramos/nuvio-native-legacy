@@ -746,6 +746,11 @@ void legacytube_player_desenhar(float k, float yAlto, float a, int alvos) {
 int legacytube_tocando(void) { return atual.url[0] && atual.modo == LT_VIDEOS && tocandoNosso(); }
 const LtpInfo *legacytube_info(void) { return &atualInfo; }
 const LtItem *legacytube_item_atual(void) { return &atual.it; }
+// O video que a contagem do "A seguir" mandou tocar (mini player: so ELE volta
+// ao canto depois de o anterior acabar la).
+static char autoplayId[24];
+void legacytube_autoplay_marcar(const char *id) { snprintf(autoplayId, sizeof autoplayId, "%s", id ? id : ""); }
+const char *legacytube_autoplay_id(void) { return autoplayId; }
 int legacytube_trecho_proximo(double pos, double janela, LtTrecho *t) {
   for (int i = 0; i < atual.nTrechos; i++) {
     if (atual.pulados & (1u << (i < 32 ? i : 31))) continue;

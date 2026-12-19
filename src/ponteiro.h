@@ -136,6 +136,8 @@ void ponteiro_alvo_faixa(float x, float y, float w, float h, float y0, float y1,
 // sobre ele chama o `ativar` a cada movimento, em vez de rolar a tela. E a
 // barra de tempo do player.
 void ponteiro_alvo_arrastavel(void);
+// 1 quando o `ativar` em curso vem de um ARRASTO (e nao de um toque).
+int  ponteiro_arrastando(void);
 // Alvo com ativar proprio: opcionalmente permite OK longo por dedo usando
 // este foco (a aba de temporada, por exemplo). Nao altera clique nem hover.
 void ponteiro_alvo_segurar(PonteiroFn focar);

@@ -5416,7 +5416,7 @@ void app_evento(const SDL_Event *e) {
   // Android Guide/Menu and Tizen TV Guide also map to F10. During playback,
   // the live player or mini guide handles it below, preserving modal priority.
   if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_F10 &&
-      login_concluido() && perfilsel_concluido() && !player_aberto() &&
+      login_concluido() && perfilsel_concluido() && !player_aberto() && !miniask_aberto() &&
       !player_mini_video_ativo() && !player_so_audio_ativo()) {   // Menu foca o mini player
     menu_fechar();
     trocarTela(TELA_GUIA);
@@ -5949,6 +5949,14 @@ static void recuperarErroFonte(void) {
 //    tocar, volta ao canto assim que tiver imagem;
 //  - So audio / "Continuar tocando": o player segue com o app fechado;
 //  - LegacyMusic "Perguntar": a pergunta aparece na volta ao app.
+int app_tocando_no_fundo(void) {
+#ifdef NV_ANDROID
+  int lmToca = lmus_tem() && lmus_estado() == LM_TOCANDO;
+  return sairmodo_manter_no_fundo(player_so_audio_ativo(), lmToca, ajustes_sair_lm());
+#else
+  return 0;
+#endif
+}
 static int ltProximoAoCanto, ltProximoAudio;
 static Uint32 ltProximoAte;
 static void miniPasso(float dt) {
@@ -5964,20 +5972,38 @@ static void miniPasso(float dt) {
   }
   if (player_mini_video_ativo() && video_terminou()) {
     ltProximoAoCanto = 1; ltProximoAudio = player_so_audio_ativo();
-    ltProximoAte = SDL_GetTicks() + 25000u;
+    ltProximoAte = SDL_GetTicks() + 60000u;
+    legacytube_autoplay_marcar("");   // so conta o proximo que a contagem pedir daqui em diante
     player_fechar_mini();
   }
   if (ltProximoAoCanto) {
+    const char *ap = legacytube_autoplay_id();
     if ((Sint32)(SDL_GetTicks() - ltProximoAte) >= 0 || player_mini_ativo()) ltProximoAoCanto = 0;
-    else if (player_aberto() && legacytube_tocando() && player_com_video() && video_pronto()) {
+    else if (ap[0] && player_aberto() && legacytube_tocando() && player_com_video() && video_pronto()) {
+      // So o video do "A seguir": outro que a pessoa escolheu abre em tela cheia.
+      int doAutoplay = !strcmp(legacytube_item_atual()->id, ap);
       ltProximoAoCanto = 0;
-      if (player_minimizar_video() && ltProximoAudio) player_so_audio(1);
+      legacytube_autoplay_marcar("");
+      if (doAutoplay && player_minimizar_video() && ltProximoAudio) player_so_audio(1);
     }
   }
 #ifdef NV_ANDROID
+  // O titulo e os botoes da notificacao vao antes do pedido (e a cada troca de
+  // musica ou de video).
   { static int fundoAnt = -1;
-    int lmToca = lmus_tem() && lmus_estado() == LM_TOCANDO;
-    int f = sairmodo_manter_no_fundo(player_so_audio_ativo(), lmToca, ajustes_sair_lm());
+    static char tituloAnt[200];
+    int f = app_tocando_no_fundo();
+    if (f) {
+      char t[200];
+      LtItem it;
+      if (player_so_audio_ativo()) snprintf(t, sizeof t, "%s", player_mini_titulo());
+      else if (lmus_atual(&it)) snprintf(t, sizeof t, "%s", it.titulo);
+      else t[0] = 0;
+      if (fundoAnt != 1 || strcmp(t, tituloAnt)) {
+        snprintf(tituloAnt, sizeof tituloAnt, "%s", t);
+        android_player_fundo_textos(t, i18n("Pausar"), i18n("Continuar"), i18n("Parar"));
+      }
+    }
     if (f != fundoAnt) { android_player_tocar_no_fundo(f); fundoAnt = f; } }
 #endif
   if (lmPerguntarNaVolta && !miniask_aberto()) {
@@ -5988,6 +6014,15 @@ static void miniPasso(float dt) {
       if (lmus_tem() && !video_tocando()) miniask_abrir(MINIASK_LM);
     }
   }
+}
+
+// FORA DA TELA com som no fundo (main.c, sem desenho): so o que mantem o som
+// andando — a fila da LegacyMusic, o historico, o SponsorBlock e o fim do
+// LegacyTube, e o mini player.
+void app_passo_fundo(float dt) {
+  legacytube_passo(tela == TELA_LEGACYTUBE);
+  lmus_passo(tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA);
+  miniPasso(dt);
 }
 
 void app_atualizar(float dt, Uint32 agora) {
@@ -8013,6 +8048,7 @@ void app_atualizar(float dt, Uint32 agora) {
   // (o padrao) segue o caminho de sempre, logo abaixo.
   int ltCanto = player_quer_sair() && !player_minimizavel() &&
                 ajustes_sair_lt() != SAIR_PARAR && legacytube_video_saindo();
+  // Retencao so quando o canto nao vai acontecer (ou falhou, logo abaixo).
   if (player_quer_sair() && !player_minimizavel() && !ltCanto && ajustes_saida_player_home())
     player_preparar_retencao();
   if (player_quer_sair() && !player_aberto() && ltCanto && player_minimizar_video()) {
@@ -8020,6 +8056,7 @@ void app_atualizar(float dt, Uint32 agora) {
     if (d == SAIR_AUDIO) player_so_audio(1);
     else if (d == SAIR_PERGUNTAR) miniask_abrir(MINIASK_LT);
   } else if (player_quer_sair() && !player_aberto()) {
+    if (ltCanto && ajustes_saida_player_home()) player_preparar_retencao();   // o canto falhou: o de sempre
     if (player_minimizavel()) {
       // CANAL AO VIVO sai para PiP: o fluxo fica num canto da tela em vez de
       // morrer. O caminho de baixo e o dos filmes/series — progresso a

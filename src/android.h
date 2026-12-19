@@ -14,6 +14,8 @@ void android_interface_modo(int mobile);
 // Mini player "So audio" e LegacyMusic "Continuar tocando": 1 = o player
 // segue tocando com o app fora da tela; 0 = pausa no onPause (o de sempre).
 void android_player_tocar_no_fundo(int manter);
+// Os textos da notificacao do som no fundo (ja traduzidos): titulo e os botoes.
+void android_player_fundo_textos(const char *titulo, const char *pausar, const char *tocar, const char *parar);
 // Salva uma copia local do registro pelo seletor de arquivos do Android.
 // As mensagens ja vem traduzidas; nao envia nem altera o registro original.
 void android_baixar_registro(const char *arquivo, const char *sucesso, const char *falha);

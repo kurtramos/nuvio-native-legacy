@@ -292,6 +292,7 @@ int  player_minimizar_video(void);
 int  player_mini_video_ativo(void);
 void player_so_audio(int ligado);
 int  player_so_audio_ativo(void);
+const char *player_mini_titulo(void);
 int  player_tocando_agora(void);
 void player_mini_alternar_pausa(void);
 int  player_mini_tecla(const SDL_Event *e);
