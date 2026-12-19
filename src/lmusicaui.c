@@ -1670,6 +1670,10 @@ static void desenharTopo(void) {
   // A engrenagem e o perfil ficam SEMPRE na tela (o foco das setas chega
   // neles): o lugar deles e guardado antes do trilho.
   float botoes = 2.0f * th + 10.0f + 14.0f;
+  // A borda direita do topo: a margem, ou o canto esquerdo da pilula da ilha
+  // (relogio + medidor de desempenho, avisos) quando ela cresce ate aqui.
+  // Trilho, engrenagem e perfil ficam sempre a esquerda dela.
+  float xMax = ilha_limite_dir(Y_TOPO - 8.0f, Y_TOPO + th + 24.0f, 24.0f, W - margemD());
   float lx = retrato() || toque() ? x0() : fmaxf(x0(), ajustes_ilha_x() / lmEsc() + 202.0f), fim;
   float ws[N_ABAS + 1], tot = 0.0f, px;
   int icones = W < 1500.0f, comNome = !estreito();
@@ -1691,7 +1695,7 @@ static void desenharTopo(void) {
   tot += 12.0f;
   if (comNome) {
     TxtLinha nome = txt_linha(TXT_AJ_TIT28, "LegacyMusic", TX);
-    if (fim + 14.0f + nome.w + 32.0f + tot + botoes <= W - margemD()) {
+    if (fim + 14.0f + nome.w + 32.0f + tot + botoes <= xMax) {
       txt_desenhar(nome, fim + 14.0f, yc - nome.h * 0.5f);
       fim += 14.0f + nome.w;
     }
@@ -1699,7 +1703,7 @@ static void desenharTopo(void) {
   // Sem lugar (celular em pe, janela estreita): as abas viram icones, a busca
   // perde o texto, a aba aberta perde o nome e, no fim, todas encolhem juntas
   // (nunca abaixo de 52, o alvo de toque).
-  { float cabe = W - margemD() - botoes - (fim + 16.0f);
+  { float cabe = xMax - botoes - (fim + 16.0f);
     if (tot > cabe && !icones) {
       icones = 1;
       for (int i = 0; i < N_ABAS; i++) ws[i] = i == aba && W >= 900.0f ? 64.0f + (float)ls[i].w + 20.0f : 72.0f;
@@ -1713,21 +1717,21 @@ static void desenharTopo(void) {
       tot = somaTrilho(ws);
     } }
   px = fmaxf(fim + 28.0f, (W - tot) * 0.5f);
-  if (px + tot > W - margemD() - botoes) px = fmaxf(fim + 16.0f, W - margemD() - botoes - tot);
+  if (px + tot > xMax - botoes) px = fmaxf(fim + 16.0f, xMax - botoes - tot);
   // O trilho chapado (sem passada de desfoque: a mini barra ja e o vidro da
   // tela); sem vidro, o #1A1C21 do topo A27 opaco.
   { GfxRect trilho = { px, Y_TOPO, tot, th };
     if (ajustes_vidro()) gfx_vidro_chip(trilho, 0.5f, 0.55f, 1.0f);
     else gfx_cor(trilho, 0.5f, 0.102f, 0.110f, 0.129f, 1.0f);
     // Atalho rapido de Ajustes (engrenagem) + Perfil/YouTube logo a direita do trilho.
-    { float bx = fminf(trilho.x + trilho.w + 14.0f, W - margemD() - 2.0f * th - 10.0f);
+    { float bx = fminf(trilho.x + trilho.w + 14.0f, xMax - 2.0f * th - 10.0f);
       {
         GfxRect sr = { bx, Y_TOPO, th, th };
         int fAj = !tocandoAberto && !menuAberto && zona == Z_TOPO && cursorTopo == N_ABAS + 1;
         gfx_cor(sr, 0.5f, 1.0f, 1.0f, 1.0f, fAj ? 0.96f : 0.08f);
         gfx_anel(sr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, fAj ? 0.95f : 0.16f);
         { float kc = fAj ? 0.06f : 0.95f;
-          gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings", kc, kc, kc, fAj ? 1.0f : 0.86f); }
+          gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings-2", kc, kc, kc, fAj ? 1.0f : 0.86f); }
         alvo(sr, NULL, ptLmAjustes, 0, 0);
         bx += th + 10.0f;
       }
@@ -2014,7 +2018,7 @@ static void desenharTocando(void) {
   pp = niv == NIV_BAIXO ? pc : entra(npDesde, 300.0f, 700.0f);
   // Fechar (so no toque: o VOLTAR do sistema tambem fecha).
   if (toque() && registra) {
-    GfxRect b = { NV_TELA_W - margemD() - 64.0f, 24.0f, 64.0f, 64.0f };
+    GfxRect b = { ilha_limite_dir(16.0f, 96.0f, 16.0f, NV_TELA_W - margemD()) - 64.0f, 24.0f, 64.0f, 64.0f };
     gfx_cor(b, 0.5f, 1, 1, 1, 0.12f);
     gfx_icone((GfxRect){ b.x + 18.0f, b.y + 18.0f, 28.0f, 28.0f }, "aj_chevrons-down", 1, 1, 1, 0.9f);
     alvo(b, NULL, paFecharNp, 0, 0);

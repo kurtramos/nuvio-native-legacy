@@ -78,6 +78,7 @@
 #include "marco.h"
 #include "js.h"
 #include "gfx.h"
+#include "ilha.h"     /* ilha_limite_dir: o cabecalho fica a esquerda da pilula */
 #include "text.h"
 #include "tex_cache.h"
 #include "anim.h"
@@ -234,7 +235,9 @@ static void gTopoDistribuir(const float *larguras) {
     float grupo = w;
     if (i == G_TOPO_CARTOES)
       grupo += fminf(larguras[G_TOPO_LISTA], G_AREA_W * 0.5f);
-    if (i != G_TOPO_LISTA && x > G_AREA_X && x + grupo > G_AREA_DIR) {
+    // A linha que cruza a pilula da ilha (relogio + medidor) para antes dela.
+    if (i != G_TOPO_LISTA && x > G_AREA_X &&
+        x + grupo > ilha_limite_dir(y, y + G_TOPO_H, 16.0f, G_AREA_DIR)) {
       x = G_AREA_X;
       y += G_TOPO_H + 12.0f;
     }
@@ -6878,7 +6881,9 @@ static float desenharTopo(float a) {
     TxtLinha t;
     localtime_r(&tt, &lt); hora_tela(hora, sizeof hora, &lt);
     t = txt_linha(TXT_CALLOUT, hora, 236, 237, 242, 255);
-    x = G_AREA_DIR - (float)t.w;
+    // A pilula da ilha no alto a direita (aviso, medidor de desempenho) cresce
+    // por cima deste canto: a hora fica sempre a esquerda dela.
+    x = ilha_limite_dir(0.0f, G_TOPO_Y + G_TOPO_H + 8.0f, 24.0f, G_AREA_DIR) - (float)t.w;
     txt_desenhar_alpha(t, x, G_TOPO_Y + (G_TOPO_H - (float)t.h) * 0.5f, a);
     x -= 36.0f; }
   tituloDir = x;
@@ -8125,11 +8130,11 @@ void guia_desenhar(Uint32 agora) {
         // Foco do D-pad: a mesma pilula cheia no acento dos chips, icone na tinta do foco.
         float ti = (float)ajustes_tinta_foco() / 255.0f;
         plrui_pilula_foco(gr, a);
-        gfx_icone((GfxRect){ gr.x + 11.0f, gr.y + 11.0f, 22.0f, 22.0f }, "aj_settings", ti, ti, ti, a);
+        gfx_icone((GfxRect){ gr.x + 11.0f, gr.y + 11.0f, 22.0f, 22.0f }, "aj_settings-2", ti, ti, ti, a);
       } else {
         gfx_cor(gr, 0.5f, 1.0f, 1.0f, 1.0f, 0.08f * a);
         gfx_anel(gr, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.16f * a);
-        gfx_icone((GfxRect){ gr.x + 11.0f, gr.y + 11.0f, 22.0f, 22.0f }, "aj_settings", 0.95f, 0.96f, 0.98f, 0.88f * a);
+        gfx_icone((GfxRect){ gr.x + 11.0f, gr.y + 11.0f, 22.0f, 22.0f }, "aj_settings-2", 0.95f, 0.96f, 0.98f, 0.88f * a);
       }
       ponteiro_alvo(gr.x, gr.y, gr.w, gr.h, NULL, gPtrAjustes, 0, 0);
       sx += 58.0f;

@@ -2296,6 +2296,15 @@ void player_abrir(int indiceCatalogo, const char *url) {
   posSeg = 0.0f; relogio_zerar(&relLeg); velmed_zerar(&velMed);
   ultimoInput = SDL_GetTicks();
   esperandoFonte = (url == NULL);
+  // URL DIRETA (LegacyTube, LegacyMusic): nao vem da lista de fontes dos
+  // addons. A fonte "atual" da lista, o "Fonte N de M" e a linha do episodio
+  // eram do titulo ANTERIOR, e a abertura mostrava o addon dele sob o titulo
+  // (ex.: o nome de um addon de esportes ao abrir um video do LegacyTube).
+  if (url && *url) {
+    stream_definir_atual(-1);
+    tentativaN = tentativaM = 0;
+    linhaEp[0] = 0;
+  }
   // Legenda externa e da sessao que acabou, nao desta.
 #ifdef NV_ANDROID
   if (preTitulo.adotado && preTitulo.legenda && !preTitulo.mkv) faixas_reiniciar_preparada();

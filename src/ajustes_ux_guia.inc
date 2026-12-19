@@ -878,7 +878,7 @@ static void guiaTelefoneCabecalho(void) {
   TxtLinha t = ajTxtC(TXT_AJ_INSP, "Guia de uso", NV_VTELA_W - 224);
   ajNeutro(voltar, 32, .08f, AJ_CHIP_SOL, 1);
   ajNeutro(fechar, 32, .08f, AJ_CHIP_SOL, 1);
-  ajIcone("aj_arrow-left", voltar.x + 20, voltar.y + 20, 24, 1);
+  ajIcone("aj_chevron-left", voltar.x + 20, voltar.y + 20, 24, 1);
   ajIcone("aj_x", fechar.x + 20, fechar.y + 20, 24, 1);
   txt_desenhar(t, 112, 24 + (64 - t.h) * .5f);
   ponteiro_alvo(voltar.x, voltar.y, voltar.w, voltar.h, NULL, guiaPontVoltar, 1, 0);

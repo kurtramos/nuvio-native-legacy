@@ -991,7 +991,7 @@ static void remDesenhar(Uint32 agora) {
   // Topo: recolher, "TOCANDO EM" e a TV.
   { GfxRect m = { x, y, 56.0f, 56.0f };
     gfx_cor(m, 0.5f, 1, 1, 1, 0.08f * a);
-    gfx_icone((GfxRect){ m.x + 14, m.y + 14, 28, 28 }, "aj_chevron-down", 1, 1, 1, 0.9f * a);
+    gfx_icone((GfxRect){ m.x + 14, m.y + 14, 28, 28 }, "aj_chevrons-down", 1, 1, 1, 0.9f * a);
     alvo(m, NULL, ptrRemMin, 0, 0); }
   { char k[64];
     idioma_maiusc_em(ajustes_idioma(), k, sizeof k, i18n("Tocando em"));
