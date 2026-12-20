@@ -8,6 +8,7 @@
 #include <SDL2/SDL.h>
 
 void lmusicaui_abrir(void);
+void lmusicaui_retomar(void);   // volta dos Ajustes: como estava
 void lmusicaui_evento(const SDL_Event *e);
 void lmusicaui_atualizar(float dt, Uint32 agora);
 void lmusicaui_desenhar(Uint32 agora);

@@ -897,6 +897,11 @@ void legacytube_passo(int naTela) {
     // A URL que o player toca, ou o item "yt:" dele (o player pode reescrever a URL).
     int nosso = tocandoNosso();
     if (nosso) atual.viuAberto = 1;
+    // O player acabou de sair da tela e o app ainda decide o destino do video
+    // ("Ao sair de um video": canto, so audio, pergunta). Encerrar a sessao
+    // aqui apagava atual.url antes de legacytube_video_saindo() ser lido, e o
+    // video sempre fechava. A decisao vem no proximo passo do app.
+    else if (player_quer_sair() && !player_aberto() && legacytube_video_saindo()) return;
     else if (atual.viuAberto || !player_aberto()) {
       if (atual.viuAberto) {   // saiu do video: acabou a sessao
         registrarHistorico();

@@ -6,6 +6,7 @@
 #include "legacytube.h"
 
 void legacytubeui_abrir(int modo);     // LT_VIDEOS ou LT_MUSICA
+void legacytubeui_retomar(void);       // volta dos Ajustes: como estava
 void legacytubeui_abrir_busca(const char *q); // abre LegacyTube ja buscando `q` (ex. highlights da Arena)
 void legacytubeui_evento(const SDL_Event *e);
 void legacytubeui_atualizar(float dt, Uint32 agora);

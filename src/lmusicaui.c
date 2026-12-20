@@ -555,6 +555,10 @@ static void irAba(int a) {
   if (a == ABA_INICIO) pedirPicks();
 }
 
+// A volta dos Ajustes abertos pela engrenagem desta aba: a aba volta como estava
+// (aba, foco, rolagem), sem o recomeco de _abrir (app.c, voltarDosAjustes).
+void lmusicaui_retomar(void) { sair = pediuRelogio = digitando = 0; }
+
 void lmusicaui_abrir(void) {
   sair = pediuRelogio = digitando = 0;
   eqtela_fechar();

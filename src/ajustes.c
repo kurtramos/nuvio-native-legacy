@@ -3204,6 +3204,10 @@ void ajustes_abrir_no_vidro(void) { abrirNoVidro = 1; }
 void ajustes_abrir_no_trakt(void) { abrirNoTrakt = 1; }
 void ajustes_abrir_na_espera_fonte(void) { abrirNaEspera = 1; }
 void ajustes_abrir_modulo(int mod) { abrirModulo = mod; }
+// ABERTO PELA ENGRENAGEM DE UMA ABA (Guia, Arena, LegacyTube, LegacyMusic;
+// dono, 21/12): Voltar na secao aberta sai direto dos Ajustes, e o app devolve
+// a aba de onde veio (app.c, ajustesOrigem). Esquerda ainda leva ao indice.
+static int voltarDireto;
 void ajustes_pedir_abrir_modulo(int mod) { pediuAbrirModulo = mod; }
 int  ajustes_consumir_abrir_modulo(void) { int m = pediuAbrirModulo; pediuAbrirModulo = 0; return m; }
 static int abrirNoGuia, guiaDaNovidades, pediuNovidades;
@@ -8115,6 +8119,7 @@ int ajustes_iniciar(void) {
   // #202: o OK da explicacao de espera na ilha do player cai na linha que manda
   // nela, dentro de Fontes e addons > Escolha da fonte.
   if (abrirNaEspera) { abrirNaEspera = 0; focarOpcao(AJ_FONTE_PRAZO); }
+  voltarDireto = abrirModulo > 0;
   if (abrirModulo > 0) {
     int m = abrirModulo; abrirModulo = 0;
     if (m == 1) focarOpcao(AJ_GUIA_CATEGORIAS);

@@ -569,7 +569,7 @@ static void ptLibFiltro(int a, int b) {
   else libFiltro = a;
   focoIdx = 0; libScroll = 0.0f;
 }
-static void ptAjustes(int a, int b) { (void)a; (void)b; ajustes_abrir_modulo(5); }
+static void ptAjustes(int a, int b) { (void)a; (void)b; ajustes_pedir_abrir_modulo(4); }
 static void ptConta(int a, int b) { (void)a; (void)b; contaModal = 1; contaFoco = 0; }
 static void ptBuscar(int a, int b) {
   (void)a; (void)b;
@@ -712,7 +712,7 @@ static void ptSyncYt(int a, int b) {
     ytconta_garantir(1);
     ilha_avisar("ytconta_sync", ILHA_INFO, "aj_refresh-cw", i18n("Sincronizando conta do YouTube…"), 2600u, 0);
   } else {
-    ajustes_abrir_modulo(5);
+    ajustes_pedir_abrir_modulo(5);
   }
   contaModal = 0;
 }
@@ -2451,6 +2451,10 @@ static void desenharContaModal(float W, float H) {
 }
 
 // --- API publica -----------------------------------------------------------------
+// A volta dos Ajustes abertos pela engrenagem desta aba: a aba volta como estava
+// (aba, foco, rolagem), sem o recomeco de _abrir (app.c, voltarDosAjustes).
+void lmstudio_ui_retomar(void) { sair = 0; pediuRelogio = 0; }
+
 void lmstudio_ui_abrir(void) {
   sair = 0; pediuRelogio = 0;
   lmstudio_lib_iniciar();

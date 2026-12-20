@@ -313,6 +313,12 @@ void player_toque_modal_guarda(int (*pode)(void));
 // enquanto a janela anda — o guia fura ali durante o encolher.
 void player_mini_no_guia(float x, float y, float w, float h);
 int  player_mini_no_guia_ativo(void);
+// O canal assistido no preview do guia vai para o canto (guia fechou com
+// "Ao sair de um canal" = Mini player, Perguntar ou So audio). 0 = nao deu.
+int  player_mini_guia_para_canto(void);
+// 1 = o mini player do canto fica embaixo a ESQUERDA (Ajustes na TV: a lista
+// e os valores moram a direita). Vale ate pedir 0.
+void player_mini_a_esquerda(int sim);
 void player_minimizar_para_guia(float x, float y, float w, float h);
 int  player_janela_animando(float *x, float *y, float *w, float *h);
 

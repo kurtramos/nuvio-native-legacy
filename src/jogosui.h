@@ -8,6 +8,7 @@
 #include "arena.h"
 
 void jogosui_abrir(void);
+void jogosui_retomar(void);   // volta dos Ajustes: como estava
 void jogosui_fechar(void);
 void jogosui_evento(const SDL_Event *e);
 void jogosui_atualizar(float dt, Uint32 agora);

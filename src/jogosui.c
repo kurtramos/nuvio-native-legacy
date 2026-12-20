@@ -193,6 +193,9 @@ void jogosui_abrir(void) {
   arena_abrir();
 }
 void jogosui_fechar(void) { arena_fechar(); }
+// A volta dos Ajustes abertos pela engrenagem desta aba: a aba volta como estava
+// (aba, foco, rolagem), sem o recomeco de _abrir (app.c, voltarDosAjustes).
+void jogosui_retomar(void) { sair = pediuRelogio = 0; arena_abrir(); }
 int jogosui_quer_sair(void) { return sair; }
 int jogosui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
 int jogosui_pediu_abrir(void) { int v = pedido; pedido = -1; return v; }
@@ -772,12 +775,12 @@ static float cabecalhoFolhaH(void) { return 136.0f + 96.0f + 28.0f; }   // ver c
 // vale a ilha inteira que encosta na fileira; o modal no meio da tela (largo)
 // cobre tudo e nao conta.
 static float limCabecalho(float y, float h, float lim) {
-  float ix, iy, iw, ih, esc = gfx_escala();
-  if (esc > 0.01f && ilha_rect(&ix, &iy, &iw, &ih) && iw > 1.0f && ih > 1.0f) {
-    GfxRect r = { ix / esc, iy / esc, iw / esc, ih / esc };
-    if (r.w < NV_TELA_W * 0.6f && r.x + r.w > NV_TELA_W * 0.5f &&
-        r.y < y + h + 8.0f && r.y + r.h > y - 8.0f && r.x - 24.0f < lim) lim = r.x - 24.0f;
-  } else if (y < NV_CHROME_TOP + NV_CHROME_H && xRelogio() < lim) lim = xRelogio();
+  GfxRect p;
+  // A pilula na escala da camada que desenha (ilha_pilula_camada): ilha_rect
+  // vinha na escala da ilha e o titulo/pilulas do painel de links passavam por
+  // baixo do relogio com o medidor de desempenho ligado.
+  if (ilha_pilula_camada(&p)) return ilha_limite_dir(y - 8.0f, y + h + 8.0f, 24.0f, lim);
+  if (y < NV_CHROME_TOP + NV_CHROME_H && xRelogio() < lim) lim = xRelogio();
   return lim;
 }
 // As pilulas de ordem e o espaco que ocupam lado a lado.

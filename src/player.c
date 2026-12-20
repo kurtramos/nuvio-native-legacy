@@ -3786,6 +3786,8 @@ static void alternarTocando(void);
 
 // Caixa fraca (GPU fraca, perfiltv.h): janela menor e sem sombra. "Animacoes
 // reduzidas" sozinho nao encolhe o PiP de uma TV forte.
+static int miniEsquerda;
+void player_mini_a_esquerda(int sim) { miniEsquerda = sim != 0; }
 static float miniEscala(void) { return ptv_gpu_fraca_atual() ? 0.8f : 1.0f; }
 // A ILHA do canto: a moldura do video e a faixa de baixo (altura fixa).
 static GfxRect miniIlha(void) {
@@ -3795,6 +3797,9 @@ static GfxRect miniIlha(void) {
   il.h = PLR_PIP_H * k + (PLR_PIP_ILHA_H - PLR_PIP_H);
   il.x = NV_TELA_W - 40.0f - il.w;
   il.y = NV_TELA_H - 40.0f - il.h;
+  // Em Ajustes (TV) a lista e os valores ficam a direita: o canto vai para
+  // baixo a esquerda, sobre a coluna da explicacao (player_mini_a_esquerda).
+  if (miniEsquerda && !telefoneui_ativo()) il.x = 40.0f;
   if (telefoneui_ativo()) {
     if (!(miniCanto & 1)) il.x = 40.0f;
     if (!(miniCanto & 2)) il.y = 140.0f;
@@ -3948,6 +3953,17 @@ void player_mini_no_guia(float x, float y, float w, float h) {
   if (eraCanto && comVideo) janelaAnimar(de, miniDestino());
 }
 int  player_mini_no_guia_ativo(void) { return mini && miniGuia; }
+
+// O guia fechou com o canal assistido no preview e "Ao sair de um canal" pede
+// para seguir: o MESMO fluxo desliza do preview para o canto (sem recarregar).
+int player_mini_guia_para_canto(void) {
+  PlrRect de;
+  if (!mini || !miniGuia || !canalSessao || !comVideo || !player_minimizavel()) return 0;
+  de = miniDestino();
+  miniGuia = 0; miniVideo = 0; soAudio = 0; miniFocoBtn = -1;
+  janelaAnimar(de, miniDestino());
+  return 1;
+}
 
 void player_minimizar_para_guia(float x, float y, float w, float h) {
   PlrRect de;
