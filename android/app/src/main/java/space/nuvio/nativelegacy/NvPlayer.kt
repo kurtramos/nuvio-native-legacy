@@ -2843,7 +2843,14 @@ object NvPlayer {
                     Log.i(TAG, "[video] faixa de video: grupos=${grupos.size} suportada=$suportada escolhida=$escolhida " +
                         "alturas=$alturas tocando=${sel?.width}x${sel?.height}@${sel?.frameRate}fps ${sel?.sampleMimeType} kbps=${(sel?.bitrate ?: -1) / 1000}")
                 }
-                ev(EV_FAIXA_VIDEO, if (grupos.isNotEmpty()) 1 else 0, if (escolhida) 1 else 0)
+                // b: 0 = no video track selected, 1 = selected and within this TV's
+                // decoder, 2 = selected but beyond it (Media3 plays it anyway; on the
+                // Globe box 1080p@60 AVC dropped 61% of frames). C: video_alem_da_tv.
+                val alemDaTv = grupos.any { g ->
+                    g.isSelected && (0 until g.length).any { g.isTrackSelected(it) && !g.isTrackSupported(it, false) }
+                }
+                if (alemDaTv) Log.i(TAG, "[video] faixa escolhida alem do decoder desta TV")
+                ev(EV_FAIXA_VIDEO, if (grupos.isNotEmpty()) 1 else 0, if (!escolhida) 0 else if (alemDaTv) 2 else 1)
             }
             if (escolhaDoador >= 0 || escolhaArquivo >= 0) aplicarEscolhaDoador()
             tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }?.let { g ->

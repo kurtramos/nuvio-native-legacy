@@ -260,6 +260,8 @@ int    video_superficie_estavel(void);   // 1 depois da ultima recriacao da Surf
 int    video_quadro_visto(void);   // 1 depois do primeiro quadro desenhado (antes do "pronto")
 int    video_som_sem_imagem(void); // 1: a fonte TEM faixa de video, o som anda e nenhum quadro veio
 int    video_imagem_parada(void);  // 1: a imagem congelou (15 s sem quadro novo) com o som andando
+int    video_alem_da_tv(void);     // 1: a faixa de video escolhida passa do que o decoder desta TV declara
+int    video_perdendo_quadros(void); // 1: mais de 30% dos quadros descartados nos ultimos 10 s
 int    video_rede_lenta(void);   // !=0: download below the declared bitrate or repeated rebuffers (redefit.h)
 // Subtitle clock (same contract as the .tpk's, above): each Media3 position
 // stamped when it reaches C; 40 ms apart while libass draws.

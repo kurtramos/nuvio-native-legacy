@@ -4151,6 +4151,17 @@ static void tentarProximaFonteVOD(void) {
     fflush(stdout);
     motivo = 6;
   }
+  // LINK ALEM DESTA TV (fix C, Globe 21/12/2026: 1080p@60 com 61% dos quadros
+  // perdidos, o "lag" do dono): o decoder declara que nao da conta, ou mais de
+  // 30% dos quadros caem em 10 s. So pula se ha outro link ainda nao tentado —
+  // o ultimo continua tocando, mesmo engasgado, em vez de virar erro.
+  else if (player_link_jogo() && stream_rodizio_proxima(stream_atual()) >= 0 &&
+           (video_alem_da_tv() || video_perdendo_quadros())) {
+    printf("[jogos] o link %d passa do que esta TV decodifica (%s): proximo link\n", stream_atual(),
+           video_alem_da_tv() ? "decoder" : "quadros perdidos");
+    fflush(stdout);
+    motivo = 6;
+  }
 #endif
   // JOGO: o fluxo acabou longe do fim (ao vivo nao tem fim; rodizio.h). Sem
   // isto a tela ficava no ultimo quadro. Vira queda: o proximo link entra.
@@ -7674,6 +7685,14 @@ void app_atualizar(float dt, Uint32 agora) {
     // Link da Arena do tipo canal so com som: o mesmo caso do VOD (acima).
     if (!morta && player_link_jogo() && (video_som_sem_imagem() || video_imagem_parada())) {
       printf("[jogos] o link %d toca som sem imagem (ou a imagem congelou): proximo link\n", canalFonteIdx);
+      fflush(stdout);
+      morta = 1;
+    }
+    // Link alem desta TV (o mesmo caso do VOD, acima).
+    if (!morta && player_link_jogo() && stream_rodizio_proxima(canalFonteIdx) >= 0 &&
+        (video_alem_da_tv() || video_perdendo_quadros())) {
+      printf("[jogos] o link %d passa do que esta TV decodifica (%s): proximo link\n", canalFonteIdx,
+             video_alem_da_tv() ? "decoder" : "quadros perdidos");
       fflush(stdout);
       morta = 1;
     }

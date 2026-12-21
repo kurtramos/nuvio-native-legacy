@@ -625,7 +625,8 @@ static int envX, envY, envW, envH, envEnc, temEnv;
 static volatile int superficieEstavel;
 static volatile int ativo, prontoLoad, primeiroQuadro, falhou, terminou, tocando, largura, altura;
 // EV_FAIXA_VIDEO: 0 = sem faixa de video (ou ainda nao se sabe), 1 = tem e nao
-// foi escolhida (sem decoder nesta TV), 2 = tem e foi escolhida.
+// foi escolhida (sem decoder nesta TV), 2 = tem e foi escolhida, 3 = escolhida
+// mas alem do que o decoder desta TV declara (video_alem_da_tv).
 static volatile int faixaVideo;
 static volatile int conflito, semDecoderAudio;
 // PAUSA CONFIRMADA (player_suspender): o pedido daqui e o evento 3 do Kotlin
@@ -1354,7 +1355,7 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeEvento(JNIEn
     case EV_PRIMEIRO_QUADRO: marco("video: primeiro quadro (android)"); primeiroQuadro = 1; break;
     case EV_SUPERFICIE_ESTAVEL: superficieEstavel = 1; break;
     case EV_AUDIO_SEM_DECODER: semDecoderAudio = 1; break;
-    case EV_FAIXA_VIDEO: faixaVideo = a ? (b ? 2 : 1) : 0; break;
+    case EV_FAIXA_VIDEO: faixaVideo = a ? (b == 2 ? 3 : b ? 2 : 1) : 0; break;
     case EV_LIVE_SEGMENT:
       pthread_mutex_lock(&travaRetomada);
       if (ativo && (unsigned)b == sessao) liveSegmentoMs = a > 60000 ? 60000u : a > 0 ? (unsigned)a : 0u;
@@ -3049,7 +3050,32 @@ int  video_quadro_visto(void) { return primeiroQuadro; }
 int  video_som_sem_imagem(void) {
   Uint32 desde = tocandoDesde;
   if (!ativo || !prontoLoad || primeiroQuadro || !faixaVideo || !tocando || !desde) return 0;
-  return SDL_GetTicks() - desde >= (faixaVideo == 2 ? SOM_SEM_IMAGEM_SEL_MS : SOM_SEM_IMAGEM_SEM_DEC_MS);
+  return SDL_GetTicks() - desde >= (faixaVideo >= 2 ? SOM_SEM_IMAGEM_SEL_MS : SOM_SEM_IMAGEM_SEM_DEC_MS);
+}
+// ALEM DO DECODER DESTA TV (fix C, Globe 21/12/2026): o Android diz que o
+// decoder nao da conta da faixa escolhida (1080p@60 AVC no SEI-120G: NoSupport
+// sizeAndRate) e o Media3 toca assim mesmo, perdendo a maior parte dos quadros.
+int  video_alem_da_tv(void) { return ativo && faixaVideo == 3; }
+// QUADROS PERDIDOS DEMAIS: mais de 30% dos quadros descartados numa janela de
+// 10 s (com pelo menos 60 quadros nela). Totais de nativeStats, 1x/s.
+#define PERDA_JANELA_MS 10000u
+int  video_perdendo_quadros(void) {
+  static long long q0 = -1, p0;
+  static Uint32 t0;
+  static unsigned ses;
+  long long q, p;
+  Uint32 agora = SDL_GetTicks();
+  if (!ativo || !primeiroQuadro) { q0 = -1; return 0; }
+  pthread_mutex_lock(&travaStats);
+  q = statsValido ? statsAndroid.quadros : -1;
+  p = statsValido ? statsAndroid.quadrosPerdidos : -1;
+  pthread_mutex_unlock(&travaStats);
+  if (q < 0 || p < 0) { q0 = -1; return 0; }
+  if (ses != sessao || q0 < 0 || q < q0 || p < p0) { ses = sessao; q0 = q; p0 = p; t0 = agora; return 0; }
+  if (agora - t0 < PERDA_JANELA_MS) return 0;
+  { long long dq = q - q0, dp = p - p0;
+    q0 = q; p0 = p; t0 = agora;
+    return dq >= 60 && dp * 100 > dq * 30; }
 }
 // IMAGEM CONGELADA COM O SOM ANDANDO (Globe, 21/12/2026: um link DaddyLive 720p
 // ficou ~1 min no quadro 113 com 7-24 s no buffer, o player alternando entre
