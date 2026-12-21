@@ -3051,6 +3051,31 @@ int  video_som_sem_imagem(void) {
   if (!ativo || !prontoLoad || primeiroQuadro || !faixaVideo || !tocando || !desde) return 0;
   return SDL_GetTicks() - desde >= (faixaVideo == 2 ? SOM_SEM_IMAGEM_SEL_MS : SOM_SEM_IMAGEM_SEM_DEC_MS);
 }
+// IMAGEM CONGELADA COM O SOM ANDANDO (Globe, 21/12/2026: um link DaddyLive 720p
+// ficou ~1 min no quadro 113 com 7-24 s no buffer, o player alternando entre
+// tocando e carregando). video_som_sem_imagem nao pega: o primeiro quadro veio.
+// Conta: o total de quadros do decoder (nativeStats, 1x/s) parado por 15 s
+// enquanto a posicao andou 3 s ou mais (o som seguiu; no Globe ele andava aos trancos). Pausa e buffering de
+// verdade nao andam a posicao, entao nao contam. Chamada a cada quadro pelo
+// vigia do app (estado proprio, zerado a cada sessao).
+#define IMAGEM_PARADA_MS 15000u
+int  video_imagem_parada(void) {
+  static long long ult = -1;
+  static Uint32 desde;
+  static double posDesde;
+  static unsigned ses;
+  long long q;
+  double pos;
+  Uint32 agora = SDL_GetTicks();
+  if (!ativo || !primeiroQuadro) { ult = -1; return 0; }
+  pthread_mutex_lock(&travaStats);
+  q = statsValido ? statsAndroid.quadros : -1;
+  pthread_mutex_unlock(&travaStats);
+  if (q < 0) { ult = -1; return 0; }
+  pos = video_pos();
+  if (ses != sessao || ult < 0 || q != ult) { ses = sessao; ult = q; desde = agora; posDesde = pos; return 0; }
+  return agora - desde >= IMAGEM_PARADA_MS && pos - posDesde >= 3.0;
+}
 int  video_falhou(void) { return falhou; }
 int  video_audio_nao_suportado(void) { return semDecoderAudio; }
 int  video_seek_desistiu(void) { return 0; }

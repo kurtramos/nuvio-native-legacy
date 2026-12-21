@@ -4146,8 +4146,8 @@ static void tentarProximaFonteVOD(void) {
   // LINK DA ARENA SO COM SOM (video_som_sem_imagem): a fonte tem video e o
   // quadro nunca veio. Vira queda: o proximo link entra. So na Arena, onde o
   // dono viu (21/12/2026); filme e canal do guia seguem como eram.
-  else if (player_link_jogo() && video_som_sem_imagem()) {
-    printf("[jogos] o link %d toca som sem imagem: proximo link\n", stream_atual());
+  else if (player_link_jogo() && (video_som_sem_imagem() || video_imagem_parada())) {
+    printf("[jogos] o link %d toca som sem imagem (ou a imagem congelou): proximo link\n", stream_atual());
     fflush(stdout);
     motivo = 6;
   }
@@ -7672,8 +7672,8 @@ void app_atualizar(float dt, Uint32 agora) {
         bufferMs > travaMs || semDecoder;
 #ifdef NV_ANDROID
     // Link da Arena do tipo canal so com som: o mesmo caso do VOD (acima).
-    if (!morta && player_link_jogo() && video_som_sem_imagem()) {
-      printf("[jogos] o link %d toca som sem imagem: proximo link\n", canalFonteIdx);
+    if (!morta && player_link_jogo() && (video_som_sem_imagem() || video_imagem_parada())) {
+      printf("[jogos] o link %d toca som sem imagem (ou a imagem congelou): proximo link\n", canalFonteIdx);
       fflush(stdout);
       morta = 1;
     }

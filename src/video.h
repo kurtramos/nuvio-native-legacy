@@ -259,6 +259,7 @@ int    video_janela_pronta(void);   // latest native window request completed la
 int    video_superficie_estavel(void);   // 1 depois da ultima recriacao da Surface (HDR/DV)
 int    video_quadro_visto(void);   // 1 depois do primeiro quadro desenhado (antes do "pronto")
 int    video_som_sem_imagem(void); // 1: a fonte TEM faixa de video, o som anda e nenhum quadro veio
+int    video_imagem_parada(void);  // 1: a imagem congelou (15 s sem quadro novo) com o som andando
 int    video_rede_lenta(void);   // !=0: download below the declared bitrate or repeated rebuffers (redefit.h)
 // Subtitle clock (same contract as the .tpk's, above): each Media3 position
 // stamped when it reaches C; 40 ms apart while libass draws.

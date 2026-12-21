@@ -1662,7 +1662,11 @@ static void desenharJogo(void) {
         int emBaixo = ordemEmBaixo(x, w, y);
         float tw = (!emBaixo ? limDir - x - totOrd - 70.0f : limDir - x - 70.0f);
         if (tw < 120.0f) tw = 120.0f;
-        TxtLinha tt = txt_linha_corta(TXT_V2_MENU_B, i18n(nl ? "Todos os links" : (busca || esperaLinks) ? "Buscando links…" : "Onde assistir"), TX, tw);
+        // Jogo da Arena sem par: "Buscando" so enquanto os addons ainda estao
+        // sendo lidos. Lidos todos sem o jogo (Sports+ no Globe, 21/12/2026), o
+        // titulo ficava "Buscando links…" para sempre e parecia travado.
+        int lidosJ = 0, totalJ = 0, prontoJ = jogos_andamento(&lidosJ, &totalJ);
+        TxtLinha tt = txt_linha_corta(TXT_V2_MENU_B, i18n(nl ? "Todos os links" : (busca || (esperaLinks && !prontoJ)) ? "Buscando links…" : "Onde assistir"), TX, tw);
         txt_desenhar(tt, x, y);
         if (nl) { snprintf(t, sizeof t, "%d", nl);
                   TxtLinha tn = txt_linha(TXT_G21B, t, TX);
