@@ -326,7 +326,7 @@ static void ajcSvDiag(void) {
 }
 static void ajcSvRes(void) {
   static const char *Q[4] = { "4K", "1080p", "720p", "SD" };
-  int v = (int)(ajcValor(AJ_LIVETV_RES) + 0.5f), i, alvo = v > 0 ? v - 1 : 1;
+  int v = (int)(ajcValor(AJ_LIVETV_RES) + 0.5f), i, alvo = v > 4 ? 3 : v > 0 ? v - 1 : 1;
   float f = ajc_fase(3.0f);
   for (i = 0; i < 4; i++) {
     float y = 40 + i * 70;

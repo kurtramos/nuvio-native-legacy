@@ -205,6 +205,27 @@ static void arHoraSo(time_t t, char *dst, size_t n) {
 #endif
   snprintf(dst, n, "%02d:%02d", lt.tm_hour, lt.tm_min);
 }
+// PLACAR "casa – fora" EM TRES PECAS (teste do dono, 21/12/2026: o destaque da
+// Minha Arena mostrava "88" num jogo da NBA com os dois placares nos dados — a
+// linha unica "88  –  75" saia so com o primeiro numero). Cada numero e uma
+// linha propria e o traco e um retangulo, entao nada depende de a fonte
+// desenhar o "–". Mede sem desenhar com `desenhar` 0; devolve a largura e a
+// altura das pecas. (cx, cy) e o centro do conjunto.
+static float arPlacarPecas(TxtEstilo est, const char *pc, const char *pf, float cx, float cy,
+                           float alpha, int desenhar, float *altura) {
+  TxtLinha tc = txt_linha(est, pc && pc[0] ? pc : "-", 255, 255, 255, 255);
+  TxtLinha tf = txt_linha(est, pf && pf[0] ? pf : "-", 255, 255, 255, 255);
+  float h = tc.h > tf.h ? tc.h : tf.h;
+  float traco = h * 0.42f, vao = h * 0.36f, esp = traco * 0.16f;
+  float w = tc.w + vao + traco + vao + tf.w, x = cx - w * 0.5f;
+  if (esp < 2.0f) esp = 2.0f;
+  if (altura) *altura = h;
+  if (!desenhar) return w;
+  txt_desenhar_alpha(tc, x, cy - tc.h * 0.5f, alpha);
+  gfx_cor((GfxRect){ x + tc.w + vao, cy - esp * 0.5f, traco, esp }, 0.5f, 1.0f, 1.0f, 1.0f, 0.85f * alpha);
+  txt_desenhar_alpha(tf, x + tc.w + vao + traco + vao, cy - tf.h * 0.5f, alpha);
+  return w;
+}
 static void arAgendadoTexto(const ArJogo *g, int comDia, char *dst, size_t n) {
   if (g && !strcmp(g->relogio, "Cancelled")) { snprintf(dst, n, "%s", i18n("Cancelado")); return; }
   if (g && !strcmp(g->relogio, "Suspended")) { snprintf(dst, n, "%s", i18n("Suspenso")); return; }
@@ -1432,10 +1453,12 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
           char pl[48];
           int pisca = (!esc && !agendado && !reduz() && j->placarMudouEm && agora - j->placarMudouEm < 1800u);
           if (agendado) arHoraSo(j->inicio, pl, sizeof pl);
-          else snprintf(pl, sizeof pl, "%s  \xe2\x80\x93  %s", pCasa[0] ? pCasa : "-", pFora[0] ? pFora : "-");
           {
-            TxtLinha tp = txt_linha(TXT_AJ_TIT28, pl, 255, 255, 255, 255);
-            GfxRect pr = { c2 - tp.w * 0.5f - 24.0f, cy - tp.h * 0.5f - 26.0f, tp.w + 48.0f, tp.h + 24.0f };
+            TxtLinha tp = { 0, 0, 0, 0, 0 };
+            float tpw, tph = 0.0f;
+            if (agendado) { tp = txt_linha(TXT_AJ_TIT28, pl, 255, 255, 255, 255); tpw = (float)tp.w; tph = (float)tp.h; }
+            else tpw = arPlacarPecas(TXT_AJ_TIT28, pCasa, pFora, 0.0f, 0.0f, 1.0f, 0, &tph);
+            GfxRect pr = { c2 - tpw * 0.5f - 24.0f, cy - tph * 0.5f - 26.0f, tpw + 48.0f, tph + 24.0f };
             if (pisca) {
               float a = 1.0f - (float)(agora - j->placarMudouEm) / 1800.0f;
               gfx_cor(pr, 18.0f / pr.h, 0.95f, 0.76f, 0.19f, 0.45f * a);
@@ -1443,7 +1466,8 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
               gfx_cor(pr, 18.0f / pr.h, 1.0f, 1.0f, 1.0f, 0.07f);
               gfx_anel(pr, 18.0f / pr.h, 1.0f, 1.0f, 1.0f, 1.0f, 0.14f);
             }
-            txt_desenhar(tp, c2 - tp.w * 0.5f, pr.y + (pr.h - tp.h) * 0.5f);
+            if (agendado) txt_desenhar(tp, c2 - tp.w * 0.5f, pr.y + (pr.h - tp.h) * 0.5f);
+            else arPlacarPecas(TXT_AJ_TIT28, pCasa, pFora, c2, pr.y + pr.h * 0.5f, 1.0f, 1, NULL);
             if (!esc && !agendado && j->evento[0]) {
               TxtLinha te = txt_linha_corta(TXT_G16B, j->evento, 201, 212, 225, 255, hr.w * 0.34f);
               txt_desenhar(te, c2 - te.w * 0.5f, pr.y + pr.h + 10.0f);
@@ -2104,8 +2128,9 @@ static void arDesenharModal(Uint32 agora) {
     float y = m.y + 28.0f, bh = botaoH();
     ar_mascarar_placar(esc, arCentralJogo.casaPlacar, pc, sizeof pc);
     ar_mascarar_placar(esc, arCentralJogo.foraPlacar, pf, sizeof pf);
-    if (arCentralJogo.estado == AR_ST_AGENDADO) arHoraCurta(arCentralJogo.inicio, pl, sizeof pl);
-    else snprintf(pl, sizeof pl, "%s  \xe2\x80\x93  %s", pc[0] ? pc : "-", pf[0] ? pf : "-");
+    int mcAgendado = arCentralJogo.estado == AR_ST_AGENDADO;
+    pl[0] = 0;
+    if (mcAgendado) arHoraCurta(arCentralJogo.inicio, pl, sizeof pl);
 
     {
       TxtLinha tt = txt_linha_corta(TXT_G21B, i18n("Central do jogo"), 244, 247, 251, 255, m.w - 140.0f);
@@ -2119,10 +2144,12 @@ static void arDesenharModal(Uint32 agora) {
       arDesenharEscudo(m.x + m.w * 0.20f, mcY, 68.0f, arCentralJogo.casa, arCentralJogo.casaSigla, arCentralJogo.casaLogo, arCentralJogo.casaCor);
       arDesenharEscudo(m.x + m.w * 0.80f, mcY, 68.0f, arCentralJogo.fora, arCentralJogo.foraSigla, arCentralJogo.foraLogo, arCentralJogo.foraCor);
       {
-        TxtLinha ts = txt_linha_corta(TXT_AJ_TIT28, pl, 255, 255, 255, 255, m.w * 0.38f);
         TxtLinha tc = txt_linha_corta(TXT_G21B, arCentralJogo.casa, 244, 247, 251, 255, m.w * 0.30f);
         TxtLinha tf = txt_linha_corta(TXT_G21B, arCentralJogo.fora, 244, 247, 251, 255, m.w * 0.30f);
-        txt_desenhar(ts, m.x + (m.w - ts.w) * 0.5f, mcY - ts.h * 0.5f);
+        if (mcAgendado) {
+          TxtLinha ts = txt_linha_corta(TXT_AJ_TIT28, pl, 255, 255, 255, 255, m.w * 0.38f);
+          txt_desenhar(ts, m.x + (m.w - ts.w) * 0.5f, mcY - ts.h * 0.5f);
+        } else arPlacarPecas(TXT_AJ_TIT28, pc, pf, m.x + m.w * 0.5f, mcY, 1.0f, 1, NULL);
         txt_desenhar(tc, m.x + m.w * 0.20f - tc.w * 0.5f, mcY + 42.0f);
         txt_desenhar(tf, m.x + m.w * 0.80f - tf.w * 0.5f, mcY + 42.0f);
       }

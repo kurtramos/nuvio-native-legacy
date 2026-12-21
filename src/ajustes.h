@@ -359,6 +359,7 @@ float ajustes_espaco_titulos(void);    // espaco horizontal entre cartazes
 // (livetv_regras.h converte em altura). Formato do Xtream: 0 Automatico,
 // 1 HLS, 2 TS. Espera: 0 = a automatica de cada caminho, senao o prazo em ms.
 int   ajustes_livetv_resolucao(void);
+int   ajustes_tela_4k(void);          // a saida desta TV chega a 3840x2160
 int   ajustes_livetv_formato(void);
 unsigned ajustes_livetv_espera_ms(void);
 // O botao "Aplicar" do diagnostico da Live TV; -1 deixa o valor como esta.

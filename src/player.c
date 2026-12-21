@@ -906,6 +906,14 @@ static const char *rotuloAudioOsd(void) {
   return txt;
 }
 const char *player_id_canal(void) { return canalSessao ? itemCanal.imdb : ""; }
+// LINK DA LEGACY ARENA (21/12/2026): o evento do addon pode nao ser de canal
+// ("movie", "events") e mesmo assim e ao vivo. Ele segue a Resolucao
+// principal desta TV como o canal do guia: o teto do player na abertura
+// (video_android) e a linha de qualidade no lugar da velocidade (faixas).
+static int linkJogoSessao;
+void player_marcar_link_jogo(void) { linkJogoSessao = 1; }
+int  player_resolucao_da_tv(void) { return canalSessao || linkJogoSessao; }
+int  player_link_jogo(void) { return linkJogoSessao; }
 const char *player_tipo_canal(void) { return canalSessao ? itemCanal.tipo : ""; }
 
 // Programa do canal no ar: a XMLTV (epgIdx) ou, num canal Xtream que nao
@@ -2260,6 +2268,7 @@ void player_abrir(int indiceCatalogo, const char *url) {
     audioTitulo();
     artehero_logo_sessao_iniciar(temFixo ? &itemFixo : NULL);
     canalSessao = ci && nv_tipo_canal(ci->tipo);
+    linkJogoSessao = 0;   // so o link da Arena marca (player_marcar_link_jogo, depois daqui)
     stream_folha_canal(canalSessao);
     if (canalSessao) itemCanal = *ci;
     // So o CH+/- feito dentro do PiP (player_manter_mini) mantem a miniatura

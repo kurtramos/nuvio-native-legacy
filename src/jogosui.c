@@ -37,6 +37,7 @@
 // dedo rola fileiras, pagina e lista.
 #include "jogosui.h"
 #include "jogos.h"
+#include "livetv_regras.h"
 #include "addons.h"
 #include "ajustes.h"
 #include "anim.h"
@@ -398,6 +399,27 @@ static int velLinkScore(const JgLinha *a) {
   if (a->velMs == 0 || a->velMs == -2 || a->velMs == -3) return 1;  // Checking / nao medido (resolve, debrid)
   return 0;                                       // Slow
 }
+// RESOLUCAO PRINCIPAL DESTA TV NA ORDEM "Melhores primeiro" (21/12/2026). O
+// Globe (saida 720p, CPU fraca) engasgava nos links 1080p da Arena e a
+// escolha de resolucao so valia para o guia. Com um alvo, os links nele vem
+// primeiro, depois os menores (o maior antes), os que nao dizem a altura, e
+// por fim os maiores (o menor antes) — continuam na lista, e o pulo
+// automatico chega neles. Automatica numa tela sem 4K vale como 1080p: o 4K
+// vai para depois do 1080p. Automatica numa tela 4K: o maior primeiro, como
+// sempre foi. `alvoOrdem` e lido uma vez por ordenacao (copiar).
+static int alvoOrdem;
+static int alvoResLinks(void) {
+  int alvo = nv_res_opcao_altura(ajustes_livetv_resolucao());
+  if (!alvo && !ajustes_tela_4k()) alvo = 1080;
+  return alvo;
+}
+static int posResolucao(int q, int alvo) {
+  int h = q >= 5 ? 2160 : q == 4 ? 1080 : q >= 2 ? 720 : q == 1 ? 480 : 0;
+  if (!alvo) return q * 1000;
+  if (!h) return 500;
+  if (h <= alvo) return 1000 + h + q;   // + q: "720p" antes de "HD" (mesma altura)
+  return 400 - h / 10;
+}
 static int cmpMelhorLink(const void *pa, const void *pb) {
   int ia = *(const int *)pa, ib = *(const int *)pb;
   const JgLinha *a = &linhas[ia], *b = &linhas[ib];
@@ -405,7 +427,8 @@ static int cmpMelhorLink(const void *pa, const void *pb) {
   if (ta != tb) return tb - ta;
   if (a->falhou != b->falhou) return a->falhou - b->falhou;
   {
-    int qa = qualidadeLinkScore(a, NULL, 0), qb = qualidadeLinkScore(b, NULL, 0);
+    int qa = posResolucao(qualidadeLinkScore(a, NULL, 0), alvoOrdem);
+    int qb = posResolucao(qualidadeLinkScore(b, NULL, 0), alvoOrdem);
     if (qa != qb) return qb - qa;
   }
   {
@@ -467,7 +490,7 @@ static void copiar(Uint32 agora) {
     montarFiltrosLinks();
     nVis = 0;
     for (int i = 0; i < nLinhas; i++) if (linhaPassa(&linhas[i])) vis[nVis++] = i;
-    if (ordemMelhor && nVis > 1) qsort(vis, (size_t)nVis, sizeof vis[0], cmpMelhorLink);
+    if (ordemMelhor && nVis > 1) { alvoOrdem = alvoResLinks(); qsort(vis, (size_t)nVis, sizeof vis[0], cmpMelhorLink); }
     // "OUTROS CANAIS": link de outro esporte ou de evento encerrado vai para o
     // fim, na ordem que ja tinha (melhores primeiro ou por addon), num grupo so.
     { int t[JG_MAX_LINHAS], k = 0;
@@ -1885,8 +1908,17 @@ void jogosui_evento(const SDL_Event *e) {
   evento_(e);
   TXT_FIM();
 }
+// VIDEO NA TELA CHEIA POR CIMA DA ARENA (teste do dono, 21/12/2026): a copia
+// das listas a cada 400 ms (jogos_lista, painel, links ordenados) e a dos
+// placares a cada 500 ms continuavam com o video cobrindo tudo — `upd` de 30 a
+// 60 ms por quadro e travadas de 2 s no Globe, contra 2 a 7 ms com um canal do
+// guia. Ninguem ve a Arena atras do video: o app pula o passo dela
+// (jogosui_em_espera) e, na volta, a primeira copia sai no mesmo quadro.
+static int emEspera;
+void jogosui_em_espera(void) { emEspera = 1; }
 void jogosui_atualizar(float dt, Uint32 agora) {
   TXT_INI();
+  if (emEspera) { emEspera = 0; proximaCopia = 0; arProxCopia = 0; }
   if (teclado_aberto()) teclado_atualizar(dt, agora);
   atualizar_(dt, agora);
   arAtualizarDados(agora);

@@ -844,8 +844,8 @@ static const char *nomeFormatoOpcao(int f) {
   return f == 1 ? "HLS (.m3u8)" : f == 2 ? "TS (.ts)" : "Automático";
 }
 static const char *nomeResOpcao(int r) {
-  static const char *const N[] = { "Automática", "4K", "1080p", "720p", "SD" };
-  return r >= 0 && r < 5 ? N[r] : "Automática";
+  static const char *const N[] = { "Automática", "4K", "1080p", "720p", "SD", "360p" };
+  return r >= 0 && r < 6 ? N[r] : "Automática";
 }
 static const char *nomeEsperaOpcao(int e) {
   return e == 1 ? "25 s" : e == 2 ? "45 s" : "Automática";

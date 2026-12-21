@@ -228,6 +228,9 @@ const char *player_titulo_canal(void);   // nome do canal no ar ("" sem canal)
 // remapeado por uma republicacao da descoberta em plena reproducao, e zap/foco
 // do guia nao podem depender dele. "" quando a sessao nao e de canal.
 const char *player_id_canal(void);
+void player_marcar_link_jogo(void);   // o que abriu agora e link da Legacy Arena
+int  player_resolucao_da_tv(void);    // canal ou link da Arena: segue a Resolucao principal
+int  player_link_jogo(void);          // a sessao e de um link da Legacy Arena
 // Original resource type, including live-event add-ons using sport/sports.
 const char *player_tipo_canal(void);
 // Marca a sessao como CANAL com o item inteiro de quem abriu — usada pelo

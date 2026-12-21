@@ -10,6 +10,7 @@
 #include "telefoneui.h"
 #include "idioma.h"
 #include "player.h"
+#include "livetv_regras.h"
 #if defined(NV_TPK) || defined(NV_WEBOS)
 #include "pausao.h"
 #else
@@ -608,7 +609,10 @@ static int volFocavel(void) { return cacheboost_suportado(); }
 // `velPedidaUi` is what the person last asked; if the platform refuses
 // (LG/.tpk answer later), the row goes away and one notice says why.
 // Live channel: no speed (the live edge cannot be outrun).
-static int qualLiveAtivo(void) { return player_id_canal()[0] && video_qualidade_suportada(); }
+// Canal do guia e link da Legacy Arena (player_resolucao_da_tv): a linha mostra
+// a qualidade, e a escolha vira a Resolucao principal desta TV (21/12/2026,
+// dono: "mudou no player, as proximas seguem").
+static int qualLiveAtivo(void) { return player_resolucao_da_tv() && video_qualidade_suportada(); }
 static const int QUAL_LIVE[] = { 0, 2160, 1080, 720, 480, 360 };
 #define QUAL_LIVE_N ((int)(sizeof QUAL_LIVE / sizeof QUAL_LIVE[0]))
 static int velVisivel(void) { return qualLiveAtivo() || (video_velocidade_suportada() && !player_id_canal()[0]); }
@@ -2212,6 +2216,7 @@ static void passoVelocidade(int d) {
     for (i = 0; i < QUAL_LIVE_N; i++) if (QUAL_LIVE[i] == cur) { idx = i; break; }
     idx = (idx + (d > 0 ? 1 : QUAL_LIVE_N - 1)) % QUAL_LIVE_N;
     video_qualidade_max(QUAL_LIVE[idx]);
+    ajustes_livetv_aplicar(nv_res_altura_opcao(QUAL_LIVE[idx]), -1, -1);
     return;
   }
   int antes = video_velocidade_atual(), v = vel_passo(antes, d);

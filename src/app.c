@@ -4142,6 +4142,16 @@ static void tentarProximaFonteVOD(void) {
                        : fonteVODTentativas < VOD_FONTE_MAX_TENTATIVAS &&
                          stream_proxima_vod(stream_atual()) >= 0)) motivo = 4;
 #endif
+#ifdef NV_ANDROID
+  // LINK DA ARENA SO COM SOM (video_som_sem_imagem): a fonte tem video e o
+  // quadro nunca veio. Vira queda: o proximo link entra. So na Arena, onde o
+  // dono viu (21/12/2026); filme e canal do guia seguem como eram.
+  else if (player_link_jogo() && video_som_sem_imagem()) {
+    printf("[jogos] o link %d toca som sem imagem: proximo link\n", stream_atual());
+    fflush(stdout);
+    motivo = 6;
+  }
+#endif
   // JOGO: o fluxo acabou longe do fim (ao vivo nao tem fim; rodizio.h). Sem
   // isto a tela ficava no ultimo quadro. Vira queda: o proximo link entra.
   else if (stream_rodizio_ativo() && video_terminou() &&
@@ -4583,6 +4593,7 @@ static void tocarLinkDoJogo(int entrada, int link) {
   diagnostico_cancelar_vazao();
   addons_legendas_esquecer();
   player_abrir(k, NULL);
+  player_marcar_link_jogo();   // Resolucao principal desta TV, como o canal do guia
   // Depois do player_abrir: ele define a folha como de canal para o tipo
   // "sport"/"tv". Os filtros de filme/serie nao valem para o evento.
   stream_filtro_tipo(ci->tipo);
@@ -7659,6 +7670,14 @@ void app_atualizar(float dt, Uint32 agora) {
         (player_carregando() && desde > prazo && video_buffer_fim() <= 0.5) ||
         (player_carregando() && desde > teto) ||
         bufferMs > travaMs || semDecoder;
+#ifdef NV_ANDROID
+    // Link da Arena do tipo canal so com som: o mesmo caso do VOD (acima).
+    if (!morta && player_link_jogo() && video_som_sem_imagem()) {
+      printf("[jogos] o link %d toca som sem imagem: proximo link\n", canalFonteIdx);
+      fflush(stdout);
+      morta = 1;
+    }
+#endif
     // CANAL QUE PAROU DEPOIS DE TOCAR (#302): fim de fluxo, posicao parada ou
     // buffering por 8 s (HLS Android usa o prazo limitado do segmento).
     // EOF de live TPK com progresso reabre imediatamente
@@ -8336,7 +8355,11 @@ void app_atualizar(float dt, Uint32 agora) {
     case TELA_AJUSTES:    ajustes_atualizar(dt, agora);    break;
     case TELA_DIAGNOSTICO: diagnostico_atualizar(dt, agora); break;
     case TELA_LIVETV_DIAG: livetvdiag_atualizar(dt, agora); break;
-    case TELA_JOGOS:      jogosui_atualizar(dt, agora);    break;
+    // Video na tela cheia cobre a Arena (a mesma conta do desenho, mais abaixo):
+    // as copias de listas e placares dela param ate o video sair.
+    case TELA_JOGOS:      if (player_aberto() && !player_janela_animando(NULL, NULL, NULL, NULL)) jogosui_em_espera();
+                          else jogosui_atualizar(dt, agora);
+                          break;
     case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_atualizar(dt, agora); else lmusicaui_atualizar(dt, agora); } else legacytubeui_atualizar(dt, agora); break;
     default:              home_painel_aberto(spainel_aberto());
                           NV_PASSO("app: home_atualizar");

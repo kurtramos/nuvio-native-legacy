@@ -12,6 +12,7 @@ void jogosui_retomar(void);   // volta dos Ajustes: como estava
 void jogosui_fechar(void);
 void jogosui_evento(const SDL_Event *e);
 void jogosui_atualizar(float dt, Uint32 agora);
+void jogosui_em_espera(void);  // video na tela cheia cobre a Arena: o passo dela fica parado
 void jogosui_desenhar(Uint32 agora);
 int  jogosui_quer_sair(void);
 int  jogosui_pediu_relogio(void);
