@@ -151,6 +151,7 @@
 #include "atualizacao.h"
 #include "pipintro.h"
 #include "miniask.h"   // mini player: "Continuar assistindo?"
+#include "lmilha.h"    // a ilha da musica fora da aba (Pausar/Parar)
 #include "sairmodo.h"
 #include "android.h"
 #include "social.h"
@@ -5423,6 +5424,8 @@ static void lmForaVigiar(void) {
   naAbaAnt = naAba;
   // Os trailers da home nao tomam o som da musica que segue fora da aba.
   trailer_bloquear_lm(lmForaOk && !naAba);
+  // A ilha da musica: fora da aba, com som seguindo, sem video na frente.
+  lmilha_definir(lmForaOk && !naAba && lmus_tem() && !player_aberto() && !miniask_aberto());
 }
 static int lmPassoNaTela(void) { return lmNaAba() || lmForaOk; }
 void app_evento(const SDL_Event *e) {
@@ -5794,6 +5797,9 @@ void app_evento(const SDL_Event *e) {
     if (player_mini_ativo() && !player_mini_no_guia_ativo()) { player_mini_alternar_pausa(); return; }
     if (!telaLm && lmus_tem() && lmus_estado() != LM_PARADO) { lmus_alternar_pausa(); return; }
   }
+  // STOP do controle em qualquer aba: para a musica que segue fora da aba dela.
+  if (e->type == SDL_KEYDOWN && !e->key.repeat && !player_aberto() && e->key.keysym.sym == SDLK_AUDIOSTOP &&
+      !(tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA) && lmus_tem()) { lmus_parar(); return; }
   if (player_mini_ativo() && !player_mini_no_guia_ativo() && e->type == SDL_KEYDOWN) {
     SDL_Keycode mk = e->key.keysym.sym;
     int msc = e->key.keysym.scancode;
@@ -9108,6 +9114,7 @@ void app_desenhar(Uint32 agora) {
   if (!registro_aberto()) pipintro_desenhar(agora);
   CAMADA_SE(miniask_aberto());
   if (!registro_aberto()) miniask_desenhar();
+  if (!registro_aberto()) lmilha_desenhar();
   if (!registro_aberto()) {
 #ifdef NV_TOUCH_UI
     if (layout_modo_mobile()) CAMADA_SE(spot_aberto());
