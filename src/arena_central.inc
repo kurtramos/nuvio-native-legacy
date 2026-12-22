@@ -467,10 +467,12 @@ static void mcAcharTocando(void) {
   if (!player_link_jogo() || !(player_aberto() || player_mini_ativo())) { mcFps = 0.0f; mcQuadAnt = -1; return; }
   s = stream_item(stream_atual());
   // Primeiro pela origem gravada quando o player recebeu as fontes; a URL so de reserva.
-  { int e = -1, p = -1;
-    if (s && s->url[0] && jogos_fonte_origem(s->url, &e, &p))
+  { int e = -1;
+    unsigned long long a = 0;
+    if (s && s->url[0] && jogos_fonte_origem(s->url, &e, &a) && a)
       for (int i = 0; i < nVis; i++)
-        if (linhas[vis[i]].tipo == JG_LINHA_LINK && linhas[vis[i]].entrada == e && linhas[vis[i]].link == p) { mcTocVis = i; break; } }
+        if (linhas[vis[i]].tipo == JG_LINHA_LINK && linhas[vis[i]].entrada == e &&
+            jogos_link_assinatura(linhas[vis[i]].entrada, linhas[vis[i]].link) == a) { mcTocVis = i; break; } }
   if (mcTocVis < 0 && s && s->url[0])
     for (int i = 0; i < nVis; i++)
       if (linhas[vis[i]].tipo == JG_LINHA_LINK && jogos_link_url(linhas[vis[i]].entrada, linhas[vis[i]].link, url, sizeof url) &&

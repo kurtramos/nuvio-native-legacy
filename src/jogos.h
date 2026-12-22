@@ -109,7 +109,9 @@ void jogos_links_sondar(int id);
 int  jogos_link_url(int entrada, int link, char *url, size_t n);
 // A linha (entrada, posicao) de uma fonte que o player recebeu de
 // jogos_links_fontes (pela URL exata daquele momento). 1 = achou.
-int  jogos_fonte_origem(const char *url, int *entrada, int *link);
+int  jogos_fonte_origem(const char *url, int *entrada, unsigned long long *assinatura);
+// A assinatura (nome + descricao) do link (entrada, posicao) de agora; 0 = nao ha.
+unsigned long long jogos_link_assinatura(int entrada, int link);
 void jogos_links_sondar_zerar(void);
 
 // Pede (em fundo, um fio por entrada) os links das entradas do jogo `id` que

@@ -690,21 +690,34 @@ void jogos_links_sondar(int id) {
 // sua linha (entrada, posicao). Os addons renovam o token DENTRO do caminho da
 // URL a cada leitura, entao comparar com a lista atual nao serve.
 #define JG_SNAP_MAX 128
-static unsigned long long snapHash[JG_SNAP_MAX];
-static int snapEnt[JG_SNAP_MAX], snapPos[JG_SNAP_MAX], nSnap;
+// A LINHA nao e a posicao: o addon reordena a resposta entre leituras (TCL:
+// o mesmo indice virou "Soccer PPV 46"). Vale o addon (entrada) mais a
+// ASSINATURA do link (nome + descricao), que nao muda quando o token muda.
+static unsigned long long snapHash[JG_SNAP_MAX], snapAss[JG_SNAP_MAX];
+static int snapEnt[JG_SNAP_MAX], nSnap;
 static unsigned long long hashUrl(const char *s) {
   unsigned long long h = 1469598103934665603ULL;
   for (; s && *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ULL;
   return h;
 }
-int jogos_fonte_origem(const char *url, int *entrada, int *link) {
+static unsigned long long assinatura(const Stream *f) {
+  return f ? hashUrl(f->rotulo) * 31ULL ^ hashUrl(f->descricao) : 0ULL;
+}
+int jogos_fonte_origem(const char *url, int *entrada, unsigned long long *ass) {
   unsigned long long h = hashUrl(url);
   int ok = 0;
   pthread_mutex_lock(&trava);
   for (int i = 0; i < nSnap && !ok; i++)
-    if (snapHash[i] == h) { if (entrada) *entrada = snapEnt[i]; if (link) *link = snapPos[i]; ok = 1; }
+    if (snapHash[i] == h) { if (entrada) *entrada = snapEnt[i]; if (ass) *ass = snapAss[i]; ok = 1; }
   pthread_mutex_unlock(&trava);
   return ok;
+}
+unsigned long long jogos_link_assinatura(int entrada, int link) {
+  unsigned long long a;
+  pthread_mutex_lock(&trava);
+  a = assinatura(linkDe(entrada, link));
+  pthread_mutex_unlock(&trava);
+  return a;
 }
 
 int jogos_links_fontes(int entrada, int link, Stream **out, int *escolhida) {
@@ -725,7 +738,7 @@ int jogos_links_fontes(int entrada, int link, Stream **out, int *escolhida) {
         const Stream *f = linkDe(refs[k].entrada, refs[k].pos);
         if (!f || linkOutro(f, lkJogo) != passo) continue;
         if (refs[k].entrada == entrada && refs[k].pos == link) esc = n;
-        if (n < JG_SNAP_MAX) { snapHash[n] = hashUrl(f->url); snapEnt[n] = refs[k].entrada; snapPos[n] = refs[k].pos; }
+        if (n < JG_SNAP_MAX) { snapHash[n] = hashUrl(f->url); snapEnt[n] = refs[k].entrada; snapAss[n] = assinatura(f); }
         v[n++] = *f;
       }
   }
