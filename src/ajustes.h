@@ -733,6 +733,7 @@ int ajustes_seek_acelerar(void);
 // Letras: bits 1 LRCLIB sincronizada, 2 LRCLIB simples, 4 legendas do YouTube.
 // Reforco do LegacyTube em dB (0, 3, 6, 9).
 int ajustes_lm_qualidade(void);
+void ajustes_lm_qualidade_definir(int v);
 int ajustes_lm_entre(void);
 int ajustes_lm_normalizar(void);
 int ajustes_lm_pular_silencio(void);

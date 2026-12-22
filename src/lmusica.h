@@ -106,6 +106,11 @@ void lmus_tocar_lista_de(const LtItem *v, int n, int k, const char *fonte);
 // A linha enquanto a musica nao comeca: "Perguntando a X…" (addon) ou "Abrindo…".
 const char *lmus_texto_abrindo(char *dst, size_t n);
 const char *lmus_fonte(void);            // "yt", a chave do addon ou "" (local, parada)
+// Salvar a musica de um addon: o que se guarda e a do YouTube Music (a capa e o
+// id do addon podem levar o link da pessoa, e as salvas vao para a LegaSync).
+// 1 = `out` pronto, 0 = procurando (chame de novo), -1 = nao esta la.
+int  lmus_salvavel(const LtItem *it, LtItem *out);
+int  lmus_salva(const char *id);        // esta nas salvas (tambem a de um addon)
 void lmus_fonte_mudou(void);             // "Tocar de" mudou: a atual segue pela nova fonte
 
 #endif

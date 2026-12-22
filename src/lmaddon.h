@@ -62,6 +62,8 @@ typedef struct {
 void lmaddon_checar(const char *link, int troca);   // troca >= 0: link novo daquele addon
 void lmaddon_checar_parar(void);
 void lmaddon_cheque(LmaCheque *out);
+int  lmaddon_cheque_qualidades(LmaOpcao *out, int max, int *sel);   // LMC_OK: as que o addon oferece
+void lmaddon_cheque_qualidade(int q);
 int  lmaddon_adicionar(void);                       // indice na lista, ou -1
 int  lmaddon_usar_link_novo(void);                  // LMC_JATEM: troca o link do que ja existe
 
@@ -69,6 +71,7 @@ int  lmaddon_usar_link_novo(void);                  // LMC_JATEM: troca o link d
 typedef struct { LtItem it; char chave[16], fonte[80], selo[16]; int mais; } LmaAchado;
 void lmaddon_buscar(const char *q);
 int  lmaddon_buscando(void);                        // quantos ainda nao responderam
+int  lmaddon_busca_muda(void);                      // acabou e nenhum respondeu (fora do ar ou em pausa)
 int  lmaddon_achados(LmaAchado *out, int max);
 int  lmaddon_achados_n(void);
 unsigned lmaddon_busca_geracao(void);

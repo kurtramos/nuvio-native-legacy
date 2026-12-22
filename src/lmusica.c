@@ -455,6 +455,26 @@ static int outraFonte(int falhouAtual) {
   estado = LM_PARADO;
   return 0;
 }
+int lmus_salvavel(const LtItem *it, LtItem *out) {
+  char yt[24];
+  int r;
+  if (!lmaddon_eh(it->id)) { *out = *it; return 1; }
+  if ((r = lmaddon_yt(it, yt, sizeof yt)) <= 0) return r;
+  memset(out, 0, sizeof *out);
+  snprintf(out->id, sizeof out->id, "%s", yt);
+  snprintf(out->titulo, sizeof out->titulo, "%s", it->titulo);
+  snprintf(out->canal, sizeof out->canal, "%s", it->canal);
+  snprintf(out->capa, sizeof out->capa, "https://i.ytimg.com/vi/%s/hqdefault.jpg", yt);
+  out->duracao = it->duracao;
+  return 1;
+}
+int lmus_salva(const char *id) {
+  const LtBib *b = legacytube_bib();
+  char yt[24];
+  if (!b) return 0;
+  if (!lmaddon_eh(id)) return ltbib_depois_tem(b, id);
+  return lmaddon_yt_sabido(id, yt, sizeof yt) && ltbib_depois_tem(b, yt);
+}
 void lmus_fonte_mudou(void) {
   agoraFonte[0] = 0;
   pthread_mutex_lock(&trava); gerPre++; pre.pronto = pre.falhou = 0; pre.id[0] = 0; pthread_mutex_unlock(&trava);

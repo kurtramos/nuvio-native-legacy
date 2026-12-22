@@ -34,7 +34,7 @@ static const Item TELA[] = {
     // Nuvio Legacy+ step 3: o som da LegacyMusic e do LegacyTube (som.h) e o
     // Equalizador (eqtela.h). Tambem no hub Legacy+.
     ROT("LegacyMusic"),
-      OPC(AJ_LM_DESIGN), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
+      OPC(AJ_LM_DESIGN), OPC(AJ_LM_ADDONS), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
       OPC(AJ_LM_AUTOPLAY_ESTILO), OPC(AJ_LM_ROMANIZAR),
       OPC(AJ_LM_ESTILO_LETRA), OPC(AJ_LM_TRADUZIR), OPC(AJ_LM_TROCAR_TRAD), OPC(AJ_LM_MAQUINA),
       OPC(AJ_LM_SOM_MEC), OPC(AJ_LM_SOM_MEC_VOL),
@@ -372,7 +372,7 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     // O som da LegacyMusic (mockup "LegacyMusic · Sound") e o Equalizador, que
     // tambem vale para o LegacyTube e os filmes ("Usar em").
     ROT("LegacyMusic"), OPC(AJ_LM_PAIS),
-      OPC(AJ_LM_DESIGN), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
+      OPC(AJ_LM_DESIGN), OPC(AJ_LM_ADDONS), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
       OPC(AJ_LM_AUTOPLAY_ESTILO), OPC(AJ_LM_ROMANIZAR),
       OPC(AJ_LM_ESTILO_LETRA), OPC(AJ_LM_TRADUZIR), OPC(AJ_LM_TROCAR_TRAD), OPC(AJ_LM_MAQUINA),
       OPC(AJ_LM_SOM_MEC), OPC(AJ_LM_SOM_MEC_VOL),

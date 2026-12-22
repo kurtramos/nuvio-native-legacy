@@ -182,7 +182,7 @@ static void desenharBusca(float W, float H, float topo) {
     float hB = cel ? fmaxf(96.0f, toqueMin()) : rowH;
     y = buscaGrupo("aj_puzzle", i18n("Addons de música"), lx, y, dy);
     if (!celulas) {
-      dTxtLim(TXT_BODY, i18n("Nenhum dos seus addons tem isto."), lx, y + dy + 8.0f, larg, 185, 205, 198, 230);
+      dTxtLim(TXT_BODY, lmaddon_busca_muda() ? i18n("Nenhum dos seus addons respondeu agora.") : i18n("Nenhum dos seus addons tem isto."), lx, y + dy + 8.0f, larg, 185, 205, 198, 230);
       linhas = 1;
     }
     for (int k = 0; k < celulas; k++) {

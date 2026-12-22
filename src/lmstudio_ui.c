@@ -693,21 +693,15 @@ static void ptTocarHome(int idx, int origem) {
 static char salvarId[24];
 static void salvarDoAddon(void) {
   LtItem cur, it;
-  char yt[24];
   int r;
   if (!salvarId[0]) return;
   if (!lmus_atual(&cur) || strcmp(cur.id, salvarId)) { salvarId[0] = 0; return; }
-  if (!(r = lmaddon_yt(&cur, yt, sizeof yt))) return;     // procurando: _atualizar tenta de novo
+  if (!(r = lmus_salvavel(&cur, &it))) return;            // procurando: _atualizar tenta de novo
   salvarId[0] = 0;
   if (r < 0) {
     ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Não dá para salvar: esta música não está no YouTube Music"), 3500u, 0);
     return;
   }
-  memset(&it, 0, sizeof it);
-  snprintf(it.id, sizeof it.id, "%s", yt);
-  snprintf(it.titulo, sizeof it.titulo, "%s", cur.titulo); snprintf(it.canal, sizeof it.canal, "%s", cur.canal);
-  snprintf(it.capa, sizeof it.capa, "https://i.ytimg.com/vi/%s/hqdefault.jpg", yt);
-  it.duracao = cur.duracao;
   ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &it, (long long)time(NULL));
   legacytube_bib_gravar();
 }
@@ -1736,10 +1730,8 @@ static void lerNP(StNP *n) {
     char cb[640], big[640];
     const char *u = capaDeItem(&n->cur, cb, sizeof cb);
     snprintf(n->curl, sizeof n->curl, "%s", capaGrande(u, big, sizeof big));
-    const LtBib *bib = legacytube_bib();
-    char yt[24], quem[80];
-    n->salvo = !bib ? 0 : !lmaddon_eh(n->cur.id) ? ltbib_depois_tem(bib, n->cur.id)
-             : lmaddon_yt_sabido(n->cur.id, yt, sizeof yt) && ltbib_depois_tem(bib, yt);
+    char quem[80];
+    n->salvo = lmus_salva(n->cur.id);
     // Enquanto um addon nao responde, a linha do artista diz quem esta sendo perguntado.
     if (lmus_estado() == LM_RESOLVENDO && lmaddon_perguntando(quem, sizeof quem))
       snprintf(n->cur.canal, sizeof n->cur.canal, i18n("Perguntando a %s…"), quem);

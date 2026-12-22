@@ -65,6 +65,8 @@ void celb_atualizar(float dt) {
     if (campo && cast_tv_texto(parTexto, sizeof parTexto)) parDono = campo;
     if (!campo && parDono) { memset(parTexto, 0, sizeof parTexto); parDono = 0; } }
 #endif
+  // A pagina do addon saiu da tela sem fechar: o endereco nao fica no ar.
+  if (aberto && dono == CELB_ADDON && SDL_GetTicks() - vistoEm[CELB_ADDON] > 1500u) celb_fechar();
   if (!aberto) { animCartao = 0.0f; return; }
   animCartao = ajustes_animacoes_reduzidas() ? 1.0f : anim_mola(animCartao, 1.0f, dt, NV_MOLA_TELA);
 }
@@ -97,6 +99,8 @@ void celb_botao(int d, GfxRect r, int focado, PonteiroFn focar, int a, int b, fl
   gfx_icone((GfxRect){ c.x + c.w * 0.26f, c.y + c.h * 0.26f, c.w * 0.48f, c.h * 0.48f }, "aj_smartphone",
             t / 255.0f, t / 255.0f, t / 255.0f, alpha);
 }
+
+void celb_campo(int d) { if (d > CELB_NENHUM && d < CELB_N) vistoEm[d] = SDL_GetTicks(); }
 
 int celb_abrir(int d, const char *t) {
   if (d <= CELB_NENHUM || d >= CELB_N || !celb_disponivel()) return 0;
@@ -152,6 +156,8 @@ static void regerarPonteiro(int a, int b) { (void)a; (void)b; regerar(); }
 int celb_evento(const SDL_Event *e) {
   SDL_Keycode k;
   if (!aberto) return 0;
+  // Addons de musica: a pagina toda e do dono, Voltar sai dela (lmaddontela.c).
+  if (embutido && dono == CELB_ADDON) return 0;
   if (embutido) {
     // HOSPEDADO: o QR e um pedaco da tela do dono, nao uma camada por cima —
     // so o Voltar e dele (fecha o QR, nao a tela); o resto segue para o dono,

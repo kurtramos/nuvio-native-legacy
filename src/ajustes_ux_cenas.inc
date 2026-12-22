@@ -1413,7 +1413,7 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA:
     case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
     case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
-    case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL:
+    case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_ADDONS:
       ajcCenaStudioDesign(op); return;
     case AJ_LT_SB_CATS: case AJ_LT_SB_PERGUNTAR: case AJ_LT_DEARROW_TIT: case AJ_LT_DEARROW_CAPA:
     case AJ_LT_SEM_SHORTS: case AJ_LT_SEM_VISTOS: case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: case AJ_LT_ABAS:

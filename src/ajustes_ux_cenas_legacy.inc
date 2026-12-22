@@ -367,6 +367,45 @@ static void ajclEq(int op) {
   ajc_ret(60, 185, 520, 2, 1, 1, 1, 1, 0.2f);
   ajclValorSelo(op);
 }
+// Os addons de musica: a musica pergunta a cada lugar, de cima para baixo, e
+// toca do primeiro que tem. Os nomes sao os da propria pessoa (sem addon
+// nenhum, "Primeiro addon" e "Segundo addon"). Oito segundos por volta.
+static void ajclAddons(void) {
+  LmaVista v[LMA_MAX];
+  const char *nome[3] = { "", "", "YouTube Music" }, *st;
+  int n = lmaddon_lista(v, LMA_MAX), i, k = 0;
+  float f = ajc_fase(8.0f);
+  for (i = 0; i < n && k < 2; i++) if (v[i].ligado) nome[k++] = v[i].nome;
+  if (k < 1) nome[0] = i18n("Primeiro addon");
+  if (k < 2) nome[1] = i18n("Segundo addon");
+  ajclFundoMusica();
+  ajc_cartaz(36, 84, 150, 150, 5, 1);
+  ajc_icone("aj_music", 111, 159, 58, 0.85f);
+  ajcTexto("Harbor at Dusk", 19, 1, 36, 248, 1);
+  ajcTexto("Paper Coast", 16, 0, 36, 274, 0.7f);
+  for (i = 0; i < 3; i++) {
+    float y = 66 + i * 80, al = 1;
+    int acesa = i == 1 && f >= 0.50f, pede = (i == 0 && f >= 0.09f && f < 0.24f) || (i == 1 && f >= 0.33f && f < 0.50f);
+    st = "";
+    if (pede) st = i18n("Perguntando…");
+    else if (i == 0 && f >= 0.24f) { st = i18n("Não tem esta música"); al = 0.6f; }
+    else if (acesa) st = i18n("Tem. Toca daqui");
+    else if (i == 2 && f >= 0.56f) { st = i18n("Desta vez não precisou"); al = 0.6f; }
+    if (acesa) ajc_acento_ret(212, y, 396, 68, 18, 0.24f);
+    ajc_vidro(212, y, 396, 68, 18, al);
+    if (pede || acesa) ajc_foco(212, y, 396, 68, 18, pede ? 0.45f + 0.35f * ajc_onda(1.2f) : 1);
+    lmaddon_ladrilho(ajc_r(224, y + 12, 44, 44), i == 2 ? NULL : nome[i], C.a * al);
+    ajcTextoCorta(nome[i], 18, 1, 284, y + (st[0] ? 11 : 23), acesa ? 250 : 308, al);
+    if (st[0]) ajcTextoCorta(st, 15, 0, 284, y + 36, acesa ? 250 : 308, 0.75f * al);
+    if (acesa) {
+      int b;
+      for (b = 0; b < 4; b++) {
+        float h = 8 + 24 * ajclNivel(b * 1.9f);
+        ajc_acento_ret(556 + b * 9, y + 34 - h * 0.5f, 5, h, 2.5f, 1);
+      }
+    }
+  }
+}
 static void ajclReforco(int op) {
   int v = ajclV(op, 4), i;
   float t = ajc_t();
@@ -934,6 +973,7 @@ static int ajcNovaLegacy(int sec, int op) {
     case AJ_LM_TIMER: ajclTimer(op); return 1;
     case AJ_LM_RADIO_FIM: ajclRadioFim(op); return 1;
     case AJ_EQ: ajclEq(op); return 1;
+    case AJ_LM_ADDONS: ajclAddons(); return 1;
     case AJ_LT_REFORCO: ajclReforco(op); return 1;
     case AJ_CEL_MODO: ajclCelModo(op); return 1;
     case AJ_CEL_PAREADOS: ajclCelPareados(op); return 1;

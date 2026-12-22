@@ -489,6 +489,7 @@ static LmaCheque cheque;
 static LmaManifesto chequeMan;
 static char chequeBase[LMA_BASE_MAX], *chequeCru;
 static int chequeGer, chequeTroca = -1;
+static char chequeQual[48];           // a qualidade escolhida antes de adicionar
 static char chequeTrocaCh[16];
 typedef struct { int ger; char base[LMA_BASE_MAX]; } PedC;
 static int pararCheque(void *u) { int r; pthread_mutex_lock(&trava); r = ((PedC *)u)->ger != chequeGer; pthread_mutex_unlock(&trava); return r; }
@@ -521,7 +522,7 @@ void lmaddon_checar(const char *link, int troca) {
   PedC *p = NULL;
   int l;
   entrar();
-  chequeGer++;
+  chequeGer++; chequeQual[0] = 0;
   memset(&cheque, 0, sizeof cheque); cheque.ja = -1;
   chequeTroca = NA_LISTA(troca) ? troca : -1;
   snprintf(chequeTrocaCh, sizeof chequeTrocaCh, "%s", chequeTroca >= 0 ? lista[chequeTroca].f.chave : "");
@@ -550,10 +551,31 @@ void lmaddon_checar(const char *link, int troca) {
 }
 void lmaddon_checar_parar(void) { entrar(); chequeGer++; memset(&cheque, 0, sizeof cheque); cheque.ja = -1; sair(); }
 void lmaddon_cheque(LmaCheque *o) { entrar(); *o = cheque; sair(); }
+int lmaddon_cheque_qualidades(LmaOpcao *o, int max, int *sel) {
+  int n = 0;
+  entrar();
+  if (sel) *sel = 0;
+  if (cheque.estado == LMC_OK) {
+    n = chequeMan.nQual < max ? chequeMan.nQual : max;
+    memcpy(o, chequeMan.qual, sizeof *o * (size_t)n);
+    for (int k = 0; sel && k < n; k++) if (!strcmp(o[k].valor, lma_qualidade(&chequeMan, chequeQual))) *sel = k;
+  }
+  sair();
+  return n;
+}
+void lmaddon_cheque_qualidade(int q) {
+  entrar();
+  if (cheque.estado == LMC_OK && q >= 0 && q < chequeMan.nQual) {
+    snprintf(chequeQual, sizeof chequeQual, "%s", chequeMan.qual[q].valor);
+    snprintf(cheque.qualRotulo, sizeof cheque.qualRotulo, "%s", lma_qualidade_rotulo(&chequeMan, chequeQual));
+  }
+  sair();
+}
 static int porLink(int i) {         // com a trava: o link e a prova vao para lista[i]
   snprintf(lista[i].f.base, sizeof lista[i].f.base, "%s", chequeBase);
   snprintf(lista[i].f.id, sizeof lista[i].f.id, "%s", chequeMan.id);
   snprintf(lista[i].f.nome, sizeof lista[i].f.nome, "%s", chequeMan.nome);
+  if (chequeQual[0]) snprintf(lista[i].f.qual, sizeof lista[i].f.qual, "%s", chequeQual);
   salvarFicha(&lista[i]);
   gravarProva(i, LMC_OK, &chequeMan, chequeCru, cheque.ms);
   sync_marcar_ajustes_sujos();
@@ -880,6 +902,7 @@ int lmaddon_yt(const LtItem *it, char *yt, size_t n) {
 // --- busca ------------------------------------------------------------------------
 static LmaAchado *ach; static int nAch, faltam, gerBusca;
 static unsigned gerAch;
+static int respB;                    // addons que responderam a esta busca
 static char buscaQ[300];
 typedef struct { Alvo al; char q[300]; int ger; } PedB;
 static int pararBusca(void *u) { int r; pthread_mutex_lock(&trava); r = ((PedB *)u)->ger != gerBusca; pthread_mutex_unlock(&trava); return r; }
@@ -888,8 +911,8 @@ static void *fioBusca(void *arg) {
   Parar pr = { pararBusca, p };
   LmaFaixa *f = calloc(20, sizeof *f);
   char contou[N_ACH] = {0};
-  int n = 0;
-  if (f) buscarEm(&p->al, p->q, NULL, NULL, f, 20, &n, &pr);
+  int n = 0, c = P_SEM;
+  if (f) c = buscarEm(&p->al, p->q, NULL, NULL, f, 20, &n, &pr);
   pthread_mutex_lock(&trava);
   if (p->ger == gerBusca) {
     for (int i = 0; i < n && ach; i++) {
@@ -907,6 +930,7 @@ static void *fioBusca(void *arg) {
       ach[nAch].mais = 0;
       nAch++;
     }
+    if (c == P_OK || c == P_NAOE) respB++;
     faltam--; gerAch++;
   }
   pthread_mutex_unlock(&trava);
@@ -923,7 +947,7 @@ void lmaddon_buscar(const char *q) {
   int n = 0;
   entrar();
   if (!ach) ach = calloc(N_ACH, sizeof *ach);
-  gerBusca++; gerAch++; nAch = 0; faltam = 0;
+  gerBusca++; gerAch++; nAch = 0; faltam = 0; respB = 0;
   snprintf(buscaQ, sizeof buscaQ, "%s", q ? q : "");
   for (int i = 0; buscaQ[0] && ach && i < nLista; i++) {
     if (!lista[i].f.ligado || lista[i].estado == LMAE_QUEBRADO || pulando(&lista[i])) continue;
@@ -938,6 +962,7 @@ void lmaddon_buscar(const char *q) {
 }
 int lmaddon_buscando(void) { int r; pthread_mutex_lock(&trava); r = faltam; pthread_mutex_unlock(&trava); return r; }
 int lmaddon_achados_n(void) { int r; pthread_mutex_lock(&trava); r = nAch; pthread_mutex_unlock(&trava); return r; }
+int lmaddon_busca_muda(void) { int r; pthread_mutex_lock(&trava); r = !faltam && !respB; pthread_mutex_unlock(&trava); return r; }
 unsigned lmaddon_busca_geracao(void) { unsigned r; pthread_mutex_lock(&trava); r = gerAch; pthread_mutex_unlock(&trava); return r; }
 int lmaddon_achados(LmaAchado *o, int max) {
   int n;

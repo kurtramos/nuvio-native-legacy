@@ -12,7 +12,8 @@ mkdir -p "$d/inc/SDL2" "$d/dados"
 printf 'typedef unsigned Uint32; typedef int Sint32;\nUint32 SDL_GetTicks(void); void SDL_Delay(Uint32 ms);\n' > "$d/inc/SDL2/SDL.h"
 $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -Werror src/lmaddon.c src/lmaddon_core.c src/lmstudio_core.c src/js.c tests/lmaddon_rede.c \
   -I"$d/inc" -Isrc -lpthread -lm -o "$d/rede" -O1 -g
-"$d/rede" "$d/dados" | grep -v '^\[lmaddon\]'
+# A saida vai para um arquivo: num cano, o codigo de erro do teste se perderia.
+"$d/rede" "$d/dados" > "$d/saida" 2>&1 || { cat "$d/saida"; exit 1; }
+grep -v '^\[lmaddon\]' "$d/saida"
 # O link pode levar uma chave da pessoa: nunca no log.
-rm -rf "$d/dados"; mkdir "$d/dados"
-! "$d/rede" "$d/dados" | grep -q 'SEGREDO\|OUTRO'
+if grep -q 'SEGREDO\|OUTRO' "$d/saida"; then echo "lmaddon: um link apareceu no log"; exit 1; fi

@@ -725,7 +725,7 @@ static const char *rotuloAcao(int ac) {
     case AC_TOCAR: return i18n("Tocar");
     case AC_A_SEGUIR: return i18n("Tocar a seguir");
     case AC_RADIO: return i18n("Iniciar rádio");
-    case AC_SALVAR: return ltbib_depois_tem(legacytube_bib(), menuItem.id) ? i18n("Tirar das salvas") : i18n("Salvar");
+    case AC_SALVAR: return lmus_salva(menuItem.id) ? i18n("Tirar das salvas") : i18n("Salvar");
     case AC_SEGUIR: return lmpv_segue(&menuItem) ? i18n("Deixar de seguir o artista") : i18n("Seguir o artista");
     case AC_EQ: {   // com a predefinicao atual na linha: "Equalizador · Rock"
       static char eqRot[96];
@@ -747,10 +747,22 @@ static const char *iconeAcao(int ac) {
     default: return "aj_trash";
   }
 }
-static void alternarSalva(const LtItem *it) {
-  ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, it, (long long)time(NULL));
+// A de um addon so se salva pela do YouTube Music (lmus_salvavel): enquanto
+// procura, _atualizar tenta de novo.
+static LtItem salvarIt;
+static void salvarPendente(void) {
+  LtItem it;
+  int r;
+  if (!salvarIt.id[0] || !(r = lmus_salvavel(&salvarIt, &it))) return;
+  salvarIt.id[0] = 0;
+  if (r < 0) {
+    ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Não dá para salvar: esta música não está no YouTube Music"), 3500u, 0);
+    return;
+  }
+  ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &it, (long long)time(NULL));
   legacytube_bib_gravar(); proximaCopia = 0;
 }
+static void alternarSalva(const LtItem *it) { salvarIt = *it; salvarPendente(); }
 static void executar(int ac) {
   switch (ac) {
     case AC_TOCAR:
@@ -1266,6 +1278,7 @@ static float pesoFoco(int chave) {
 
 void lmusicaui_atualizar(float dt, Uint32 agora) {
   int niv = nivel();
+  if (salvarIt.id[0]) salvarPendente();
   if (teclado_aberto()) teclado_atualizar(dt, agora);
   if (digitando && !teclado_aberto()) {
     digitando = 0;
@@ -2013,7 +2026,7 @@ static const char *rotuloAcaoNp(int i, const LtItem *cur) {
     case 1:
       return lmus_repeticao() == LM_REP_TUDO ? i18n("Repetir tudo")
            : lmus_repeticao() == LM_REP_UMA ? i18n("Repetir uma") : i18n("Repetir desligado");
-    case 2: return ltbib_depois_tem(legacytube_bib(), cur->id) ? i18n("Tirar das salvas") : i18n("Salvar na biblioteca");
+    case 2: return lmus_salva(cur->id) ? i18n("Tirar das salvas") : i18n("Salvar na biblioteca");
     default: return lmus_radio_carregando() ? i18n("Carregando…") : i18n("Iniciar rádio");
   }
 }
@@ -2112,7 +2125,7 @@ static void desenharTocando(void) {
     gfx_opacidade_grupo = 1.0f; }
   // Fileira 2: aleatorio, repetir, salvar, radio; o nome do que esta em foco ao lado.
   { float d = 60.0f, gap = 18.0f, dy = 27.0f * (1.0f - pk), c = L.c2 + dy, x = L.ix;
-    int salva = ltbib_depois_tem(legacytube_bib(), cur.id);
+    int salva = lmus_salva(cur.id);
     const char *ic[4] = { "aj_shuffle", lmus_repeticao() == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", "aj_heart",
                           lmus_radio_carregando() ? "aj_loader" : "aj_radio" };
     int lig[4] = { lmus_aleatorio(), lmus_repeticao() != LM_REP_NAO, salva, 0 };

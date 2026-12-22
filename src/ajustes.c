@@ -89,6 +89,8 @@
 #include "botoes.h"
 #include "som.h"
 #include "eqtela.h"
+#include "lmaddon.h"
+#include "lmaddontela.h"
 #include "dvr.h"        /* DVR (nosso, pre-2.1) */
 #include "dvrnucleo.h"
 #include "dvrui.h"
@@ -939,6 +941,9 @@ typedef enum {
   // "Gravacoes" (acao: abre a lista, dvrui.h). Deste aparelho: os arquivos
   // moram nele. Android. Append-only.
   AJ_DVR_ESPACO, AJ_DVR_MARGEM, AJ_DVR_GRAVACOES,
+  // Os addons de musica (lmaddontela.h): acao, abre a pagina. A lista mora nos
+  // arquivos do lmaddon.h, por perfil. Android. Append-only.
+  AJ_LM_ADDONS,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -2330,6 +2335,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Espaço máximo do DVR", V_DVR_ESPACO, 4),              // local: dvrEspacoLocal
   ESC("Margem das gravações", V_DVR_MARGEM, 5),              // local: dvrMargemLocal
   ACAO("Gravações"),                                         // -dvrGravacoes: abre a lista
+  ACAO("Addons de música"),                                  // -lmAddons: abre a pagina (lmaddontela.h)
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2784,6 +2790,7 @@ static const char *CHAVE[] = {
   "dvrEspacoLocal",
   "dvrMargemLocal",
   "-dvrGravacoes",
+  "-lmAddons",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4371,6 +4378,7 @@ void ajustes_lm_definir_romanizar(int v) {
   valor[AJ_LM_ROMANIZAR] = nv; gravar();
 }
 int  ajustes_lm_estilo_letra(void) { return ajFaixa(AJ_LM_ESTILO_LETRA, 3); }
+void ajustes_lm_qualidade_definir(int v) { definirValorDireto(AJ_LM_QUALIDADE, v); }
 int  ajustes_lm_maquina(void) { return ajFaixa(AJ_LM_MAQUINA, 4); }
 // DVR (nosso, pre-2.1): indices de V_DVR_ESPACO / V_DVR_MARGEM.
 int  ajustes_dvr_espaco(void) { return ajFaixa(AJ_DVR_ESPACO, 4); }
@@ -7422,6 +7430,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
     case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL:
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
+    case AJ_LM_ADDONS: /* a LegacyMusic e so do Android */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
     default:
@@ -8091,6 +8100,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return 1;
   if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) return 1;
   if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return 1;   // DVR (dvr.h): so no Android
+  if (op == AJ_LM_ADDONS) return 1;   // a LegacyMusic e so do Android
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
 #else
   if (op == AJ_TRANSMISSAO_BREVE) return 1;   // step 4: no Android as linhas AJ_CAST_* tomam o lugar
@@ -8209,7 +8219,7 @@ int ajustes_iniciar(void) {
   // linhas), e quem veio da 1.3.9 com o autoplay nascido ligado recebe o
   // reset unico em ajustes_dir() (marca trailer-1310.txt).
   ajIptvLimparForm(); iptvTipoPagina=0; memset(&iptvAlvo,0,sizeof iptvAlvo);
-  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0; eqtela_fechar();
+  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0; eqtela_fechar(); lmaddontela_fechar();
 #ifdef NV_TOUCH_UI
   ajToqueLimpar(); ajToqueCamada(); memset(ajToqueOffset, 0, sizeof ajToqueOffset);
 #endif
@@ -8756,6 +8766,12 @@ static const char *textoLeitura(int op) {
     return buf;
   }
   if (op == AJ_CAST_NOME) return cast_meu_nome();
+  if (op == AJ_LM_ADDONS) {
+    int lig = 0;
+    if (!lmaddon_resumo(&lig)) return i18n("Nenhum ainda");
+    snprintf(buf, sizeof buf, i18n("%d ligados"), lig);
+    return buf;
+  }
   // DVR (nosso, pre-2.1): quantas gravacoes e o espaco que ocupam.
   if (op == AJ_DVR_GRAVACOES) {
     DvrItem *v = malloc(sizeof *v * DVR_MAX);
@@ -9370,6 +9386,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_DVR_ESPACO: return "Quanto as gravações podem ocupar. No limite a gravação para e nada é apagado sozinho.";
     case AJ_DVR_MARGEM: return "Minutos a mais antes e depois de cada programa agendado.";
     case AJ_DVR_GRAVACOES: return "Grave pelo botão Gravar do player ou segurando OK num programa do guia.";
+    case AJ_LM_ADDONS: return "Mais lugares para a LegacyMusic procurar uma música. Eles são perguntados primeiro, na sua ordem. O YouTube Music toca o que eles não têm. O app vem sem nenhum: você adiciona os links em que confia.";
     case AJ_LM_MAQUINA: return "A máquina do visual Hardware: toca-fitas, gravador de rolo, toca-discos ou rádio portátil. Os ponteiros, os rolos e o disco andam com a música.";
     case AJ_SAIR_CANAL: return "Voltar num canal: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
     case AJ_SAIR_LT: return "Voltar num vídeo do LegacyTube: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
@@ -11483,6 +11500,12 @@ void ajustes_evento(const SDL_Event *e) {
   // O Equalizador (eqtela.h) por cima de tudo: tem a propria escala e os
   // proprios alvos de ponteiro.
   if (eqtela_aberta()) { eqtela_evento(e); return; }
+  // Os addons de musica (lmaddontela.h): a mesma regra; o teclado, na escala dos Ajustes.
+  if (lmaddontela_aberta()) {
+    if (teclado_aberto()) { AJ_ESCALA_INI(); teclado_evento(e); AJ_ESCALA_FIM(); }
+    else lmaddontela_evento(e);
+    return;
+  }
   AJ_ESCALA_INI();
   if (guiaAberto) { guiaEvento(e); AJ_ESCALA_FIM(); return; }
   if (apoioAberto) { apoioEvento(e); AJ_ESCALA_FIM(); return; }
@@ -11824,6 +11847,7 @@ static void eventoTela(const SDL_Event *e) {
     // HUB LEGACY+: o painel "Addons de canais" do guia (abre o guia nele) e o
     // atalho para as contas de TV ao vivo (a linha da categoria TV ao vivo).
     if (focoOp == AJ_LIVETV_ADDONS) { guia_pedir_addons(); pediuTela = AJ_TELA_GUIA_TV; return; }
+    if (focoOp == AJ_LM_ADDONS) { lmaddontela_abrir(); return; }
     if (focoOp == AJ_EQ) { eqtela_abrir(); return; }   // a tela do Equalizador (eqtela.h)
     if (focoOp == AJ_DVR_GRAVACOES) { dvrui_abrir(); return; }   // DVR (nosso, pre-2.1): a lista
     if (focoOp == AJ_CAST_PARES) { cpfAbrir(); return; }   // Enviar para a TV: a folha dos pareados
@@ -11937,6 +11961,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   // Ajustes, como o OK em "Atualizar o aplicativo" ja fazia.
   if (atualizacao_busca_achou() && !atualizacao_aberta()) atualizacao_abrir();
   if (teclado_aberto() && !pessoas_aberto()) teclado_atualizar(dt, agora);
+  if (!pessoas_aberto()) lmaddontela_atualizar();   // le o teclado dela antes de todos
   // O resultado e CONSUMIDO NA LEITURA (ver teclado.h): ler duas vezes daria
   // TECLADO_NADA na segunda, e por isso a gravacao acontece aqui, uma vez.
   // COM A MODAL DE PESSOAS ABERTA O TECLADO E DELA: ler aqui consumiria o
@@ -12816,6 +12841,11 @@ void ajustes_desenhar(Uint32 agora) {
 #ifdef NV_TOUCH_UI
   ajToqueCamada();
 #endif
+  if (lmaddontela_aberta()) {   // tela cheia e opaca, como o Equalizador
+    lmaddontela_desenhar(agora);
+    if (teclado_aberto()) { AJ_ESCALA_INI(); teclado_desenhar(agora); AJ_ESCALA_FIM(); }
+    return;
+  }
   if (eqtela_aberta()) { eqtela_desenhar(agora); return; }   // tela cheia e opaca: os Ajustes nem desenham
   AJ_ESCALA_INI();
   ajDesenharTudo(agora);
@@ -12903,7 +12933,7 @@ int ajustes_relogio_cabe(void) {
 
 int ajustes_relogio_navegavel(void) {
   DisEstado da = discord_estado();
-  return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !ltfFolha && !cpfAberta && !arfModo && !uxEditor &&
+  return ajustes_relogio_cabe() && !lmaddontela_aberta() && !eqtela_aberta() && !filAberta && !frAberta && !capFolha && !ltfFolha && !cpfAberta && !arfModo && !uxEditor &&
          !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha && !gcFolha &&
          da != DIS_PEDINDO && da != DIS_AGUARDANDO && da != DIS_ERRO;
 }

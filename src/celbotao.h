@@ -33,7 +33,7 @@
 #include "gfx.h"
 #include "ponteiro.h"
 
-enum { CELB_NENHUM = 0, CELB_SPOT, CELB_BUSCA, CELB_TECLADO, CELB_AMIGO, CELB_N };
+enum { CELB_NENHUM = 0, CELB_SPOT, CELB_BUSCA, CELB_TECLADO, CELB_AMIGO, CELB_ADDON, CELB_N };
 
 int  celb_disponivel(void);
 // Desenha o botao em `r` (quadrado) e registra o alvo do ponteiro: passar por
@@ -53,6 +53,9 @@ int  celb_pegar(int dono, char *dst, size_t n);
 // Com o cartao aberto, todo evento de teclado e dele (Voltar fecha; OK com o
 // endereco vencido gera outro). 1 = consumido.
 int  celb_evento(const SDL_Event *e);
+// O campo desse dono esta na tela sem o botao (Addons de musica): o celular
+// pareado digita nele. Chamar por quadro.
+void celb_campo(int dono);
 // Uma vez por quadro (app.c): as molas do botao e do cartao.
 void celb_atualizar(float dt);
 // O cartao, por cima de tudo. Sem cartao (ou com o QR hospedado), nao faz nada.
