@@ -14,6 +14,7 @@ int  celular_porta(void) { return 0; }
 int  celular_modo_pin(void) { return 0; }
 const char *celular_pin(void) { return ""; }
 const char *celular_endereco(void) { return ""; }
+const char *celular_endereco_nome(void) { return ""; }
 int  celular_segundos_restantes(void) { return 0; }
 #else
 
@@ -55,6 +56,14 @@ static char token[CEL_TOKEN_N + 1], url[96], hostLan[64], hostLocal[64], origem[
 static char recebido[CEL_CORPO_MAX + 1];
 static int  modoPin, tentativas;
 static char pin[5], endereco[64];
+// NUVIO.LOCAL (codigo rapido): um responder mDNS minimo, so enquanto o cartao
+// esta aberto. Responde UMA pergunta, "quem e nuvio.local?" (tipo A), com o IP
+// da TV; nada mais, e nunca pergunta nada a ninguem. O Android so entrega
+// multicast com a MulticastLock (Transmissao.kt a segura com "Receber
+// transmissoes" ligado); sem ela o nome so nao resolve e o IP continua valendo.
+static int  mdns = -1;
+static unsigned char meuIp[4];
+static char hostMdns[64], enderecoNome[64];
 static int  temRecebido;
 static time_t expira;
 // Montadas na abertura (thread do app, por causa do i18n); o fio so le.
@@ -67,6 +76,7 @@ const char *celular_url(void) { return estado == CEL_ESPERANDO ? url : ""; }
 int celular_modo_pin(void) { return modoPin; }
 const char *celular_pin(void) { return estado == CEL_ESPERANDO && modoPin ? pin : ""; }
 const char *celular_endereco(void) { return estado == CEL_ESPERANDO ? endereco : ""; }
+const char *celular_endereco_nome(void) { return estado == CEL_ESPERANDO ? enderecoNome : ""; }
 int celular_segundos_restantes(void) {
   long r = estado == CEL_ESPERANDO ? (long)(expira - time(NULL)) : 0;
   return r > 0 ? (int)r : 0;
@@ -318,6 +328,79 @@ static void montarPaginas(const char *titulo) {
     idioma_iso(lang), cel, cv, usado);
 }
 
+// --- mDNS -----------------------------------------------------------------------
+static void mdnsAbrir(const char *ip) {
+  struct sockaddr_in a;
+  struct ip_mreq m;
+  int um = 1;
+  mdns = socket(AF_INET, SOCK_DGRAM, 0);
+  if (mdns < 0) return;
+  setsockopt(mdns, SOL_SOCKET, SO_REUSEADDR, &um, sizeof um);
+#ifdef SO_REUSEPORT
+  setsockopt(mdns, SOL_SOCKET, SO_REUSEPORT, &um, sizeof um);
+#endif
+  memset(&a, 0, sizeof a);
+  a.sin_family = AF_INET; a.sin_port = htons(5353); a.sin_addr.s_addr = htonl(INADDR_ANY);
+  memset(&m, 0, sizeof m);
+  if (bind(mdns, (struct sockaddr *)&a, sizeof a) ||
+      inet_pton(AF_INET, "224.0.0.251", &m.imr_multiaddr) != 1 || inet_pton(AF_INET, ip, &m.imr_interface) != 1 ||
+      setsockopt(mdns, IPPROTO_IP, IP_ADD_MEMBERSHIP, &m, sizeof m) || inet_pton(AF_INET, ip, meuIp) != 1) {
+    close(mdns); mdns = -1;
+    puts("[celular] nuvio.local indisponivel (mDNS)");
+    return;
+  }
+  puts("[celular] nuvio.local no ar (mDNS)");
+}
+// Le um pedido; se for "nuvio.local" tipo A (ou ANY), responde com o IP.
+static void mdnsAtender(void) {
+  static const unsigned char NOME[] = { 5, 'n', 'u', 'v', 'i', 'o', 5, 'l', 'o', 'c', 'a', 'l', 0 };
+  unsigned char b[512], r[64];
+  struct sockaddr_in de, grupo;
+  socklen_t t = sizeof de;
+  ssize_t n = recvfrom(mdns, b, sizeof b, 0, (struct sockaddr *)&de, &t);
+  size_t o = 12, k;
+  int qd, pediu = 0;
+  if (n < 12 || (b[2] & 0x80)) return;          // curto, ou e resposta
+  qd = (b[4] << 8) | b[5];
+  for (int q = 0; q < qd && o < (size_t)n; q++) {
+    int igual = 1;
+    unsigned tipo;
+    size_t ini = o;
+    while (o < (size_t)n && b[o] && !(b[o] & 0xC0)) o += 1 + b[o];
+    if (o >= (size_t)n || (b[o] & 0xC0)) return;   // sem compressao em pergunta nossa
+    o++;
+    if (o + 4 > (size_t)n) return;
+    if (o - ini != sizeof NOME) igual = 0;
+    for (k = 0; igual && k < sizeof NOME; k++) {
+      unsigned char c = b[ini + k];
+      if (c >= 'A' && c <= 'Z') c = (unsigned char)(c + 32);
+      if (c != NOME[k]) igual = 0;
+    }
+    tipo = (unsigned)((b[o] << 8) | b[o + 1]);
+    o += 4;
+    if (igual && (tipo == 1 || tipo == 255)) pediu = 1;
+  }
+  if (!pediu) return;
+  memset(r, 0, sizeof r);
+  r[2] = 0x84;                       // resposta autoritativa
+  r[7] = 1;                          // 1 resposta
+  memcpy(r + 12, NOME, sizeof NOME);
+  k = 12 + sizeof NOME;
+  r[k++] = 0; r[k++] = 1;            // tipo A
+  r[k++] = 0x80; r[k++] = 1;         // classe IN, cache-flush
+  r[k++] = 0; r[k++] = 0; r[k++] = 0; r[k++] = 120;   // TTL 120 s
+  r[k++] = 0; r[k++] = 4;
+  memcpy(r + k, meuIp, 4); k += 4;
+  memset(&grupo, 0, sizeof grupo);
+  grupo.sin_family = AF_INET; grupo.sin_port = htons(5353);
+  inet_pton(AF_INET, "224.0.0.251", &grupo.sin_addr);
+  sendto(mdns, r, k, 0, (struct sockaddr *)&grupo, sizeof grupo);
+  if (ntohs(de.sin_port) != 5353) {  // pergunta "legada" (porta alta): responde direto
+    r[0] = b[0]; r[1] = b[1];
+    sendto(mdns, r, k, 0, (struct sockaddr *)&de, t);
+  }
+}
+
 // --- HTTP -----------------------------------------------------------------------
 static long agoraMs(void) {
   struct timeval tv;
@@ -448,19 +531,21 @@ static int atender(int c, int *erros) {
   // aberto no celular que tentasse falar com a TV por outro nome (rebinding)
   // ou de outra origem para aqui.
   if (!cabecalho(cab, "Host", host, sizeof host) ||
-      (strcmp(host, hostLan) && strcmp(host, hostLocal))) {
+      (strcmp(host, hostLan) && strcmp(host, hostLocal) && (!hostMdns[0] || strcasecmp(host, hostMdns)))) {
     puts("[celular] recusado: Host de fora");
     responder(c, 403, pagUsado);
     return 0;
   }
   if (cabecalho(cab, "Origin", orig, sizeof orig)) {
     char o2[96];
+    char o3[96];
     snprintf(o2, sizeof o2, "http://%s", hostLocal);
+    snprintf(o3, sizeof o3, "http://%s", hostMdns[0] ? hostMdns : hostLocal);
     // "Referrer-Policy: same-origin" (e nao no-referrer) e o que faz o
     // navegador mandar o Origin de verdade no POST do formulario: com
     // no-referrer o Chrome manda "Origin: null" e o envio era recusado
     // (medido no Chrome, 02/10).
-    if (strcmp(orig, origem) && strcmp(orig, o2)) {
+    if (strcmp(orig, origem) && strcmp(orig, o2) && strcasecmp(orig, o3)) {
       puts("[celular] recusado: Origin de fora");
       responder(c, 403, pagUsado);
       return 0;
@@ -544,12 +629,14 @@ static void *servir(void *arg) {
   int erros = 0;
   (void)arg;
   while (estado == CEL_ESPERANDO) {
-    struct pollfd p[2];
+    struct pollfd p[3];
     int r;
     if (time(NULL) >= expira) { estado = CEL_EXPIROU; puts("[celular] expirou"); break; }
     p[0].fd = ouvir; p[0].events = POLLIN; p[0].revents = 0;
     p[1].fd = acorda[0]; p[1].events = POLLIN; p[1].revents = 0;
-    r = poll(p, 2, 500);
+    p[2].fd = mdns; p[2].events = POLLIN; p[2].revents = 0;
+    r = poll(p, mdns >= 0 ? 3 : 2, 500);
+    if (r > 0 && mdns >= 0 && (p[2].revents & POLLIN)) mdnsAtender();
     if (r < 0 && errno == EINTR) continue;
     if (r < 0 || (p[1].revents & POLLIN)) break;
     if (p[0].revents & POLLIN) {
@@ -577,6 +664,8 @@ void celular_fechar(void) {
     fioVivo = 0;
   }
   if (ouvir >= 0) { close(ouvir); ouvir = -1; }
+  if (mdns >= 0) { close(mdns); mdns = -1; }
+  hostMdns[0] = enderecoNome[0] = 0;
   if (acorda[0] >= 0) { close(acorda[0]); close(acorda[1]); acorda[0] = acorda[1] = -1; }
   pthread_mutex_lock(&trava);
   memset(recebido, 0, sizeof recebido);
@@ -630,6 +719,13 @@ ligada:
   if (modoPin) snprintf(url, sizeof url, "http://%s/", hostLan);
   else snprintf(url, sizeof url, "http://%s/%s", hostLan, token);
   snprintf(endereco, sizeof endereco, "%s", hostLan);
+  if (modoPin) {
+    mdnsAbrir(ip);
+    if (mdns >= 0) {
+      snprintf(hostMdns, sizeof hostMdns, "nuvio.local:%d", porta);
+      snprintf(enderecoNome, sizeof enderecoNome, "nuvio.local:%d", porta);
+    }
+  }
   montarPaginas(titulo);
   // O codigo rapido vale enquanto o cartao estiver aberto (30 min de teto);
   // o link, CEL_VALIDADE_S como sempre.

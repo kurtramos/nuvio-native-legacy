@@ -399,10 +399,12 @@ static void celb_desenharCorpo_(void) {
     const char *end = celular_endereco();
     if (pinModo) {
       const char *pin = celular_pin();
-      float blocoH = 16.0f + 6.0f + 34.0f + 6.0f + 22.0f + 24.0f + 16.0f + 10.0f + 82.0f;
+      const char *nome = celular_endereco_nome();
+      float blocoH = 16.0f + 6.0f + 34.0f + 6.0f + 22.0f + 24.0f + 16.0f + 10.0f + 82.0f + (nome[0] ? 30.0f : 0.0f);
       cy = y + (CB2_LADO - blocoH) * 0.5f;
       { TxtLinha t = txt_linha_corta(TXT_G14B, i18n("ABRA NO CELULAR"), 185, 190, 201, 255, cw); txt_desenhar_alpha(t, cx, cy, a); cy += 22.0f; }
       { TxtLinha t = txt_linha_corta(TXT_G28B, end, 245, 246, 248, 255, cw); txt_desenhar_alpha(t, cx, cy, a); cy += 40.0f; }
+      if (nome[0]) { TxtLinha t = txt_linha_cru(TXT_G20B, nome, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255); txt_desenhar_alpha(t, cx, cy, a); cy += 30.0f; }
       { TxtLinha t = txt_linha_corta(TXT_G18M, i18n("o mesmo endereço sempre"), 185, 190, 201, 255, cw); txt_desenhar_alpha(t, cx, cy, a); cy += 46.0f; }
       { TxtLinha t = txt_linha_corta(TXT_G14B, i18n("DEPOIS DIGITE ESTE PIN"), 185, 190, 201, 255, cw); txt_desenhar_alpha(t, cx, cy, a); cy += 26.0f; }
       for (int i = 0; i < 4 && pin[i]; i++) {
