@@ -181,7 +181,11 @@ static void hwTeclaDesenhar(GfxRect r, const char *icone, const char *rotulo, in
     gfx_icone((GfxRect){f.x + (f.w - is) * 0.5f, f.y + (f.h - is) * 0.5f, is, is}, icone,
               cor ? cor[0] : 0.16f, cor ? cor[1] : 0.16f, cor ? cor[2] : 0.17f, 1.0f);
   } else if (rotulo) {
-    dTxtC(TXT_G21B, rotulo, f.x + f.w * 0.5f, f.y + f.h * 0.5f, f.w - 10.0f, 40, 40, 44, 255);
+    // A maquina encolhe com a gaveta aberta: a fonte desce antes das reticencias.
+    TxtEstilo fo = TXT_G21B;
+    if (txt_largura(fo, rotulo) > f.w - 10.0f) fo = TXT_G16B;
+    if (txt_largura(fo, rotulo) > f.w - 10.0f) fo = TXT_CAPTION;
+    dTxtC(fo, rotulo, f.x + f.w * 0.5f, f.y + f.h * 0.5f, f.w - 10.0f, 40, 40, 44, 255);
   }
 }
 static void hwTecla(GfxRect r, const char *icone, const char *rotulo, int idx, int ativa, const float *cor) {
