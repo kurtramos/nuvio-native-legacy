@@ -669,6 +669,29 @@ static void testar_partida(void) {
   assert(ar_parse_partida("{\"header\":{}}", "x", &o) == 0);
 }
 
+// MINHA ARENA (22/12/2026): parciais, cestinha, ultimo lance e chance do scoreboard.
+static void testar_scoreboard_extras(void) {
+  static const char json[] =
+    "{\"events\":[{\"id\":\"401910163\",\"date\":\"2026-12-22T00:30:00Z\",\"competitions\":[{"
+      "\"status\":{\"type\":{\"state\":\"in\",\"shortDetail\":\"20.7 - 4th\"}},"
+      "\"situation\":{\"lastPlay\":{\"type\":{\"text\":\"Substitution\"},\"text\":\"Matas Buzelis enters the game\","
+        "\"probability\":{\"homeWinPercentage\":0.876,\"awayWinPercentage\":0.124}}},"
+      "\"competitors\":["
+        "{\"homeAway\":\"home\",\"score\":\"124\",\"team\":{\"id\":\"14\",\"shortDisplayName\":\"Heat\",\"abbreviation\":\"MIA\"},"
+         "\"linescores\":[{\"value\":40.0},{\"value\":25.0}],"
+         "\"leaders\":[{\"name\":\"points\",\"leaders\":[{\"displayValue\":\"24\",\"athlete\":{\"shortName\":\"G. Antetokounmpo\"}}]}]},"
+        "{\"homeAway\":\"away\",\"score\":\"120\",\"team\":{\"id\":\"4\",\"shortDisplayName\":\"Bulls\",\"abbreviation\":\"CHI\"},"
+         "\"linescores\":[{\"value\":28.0},{\"value\":25.0}]}"
+      "]}]}]}";
+  static ArJogo v[2];
+  int n = ar_parse_scoreboard(json, ar_liga_por_slug("basketball", "nba"), v, 2);
+  assert(n == 1);
+  assert(v[0].nPer == 2 && !strcmp(v[0].casaPer[0], "40") && !strcmp(v[0].foraPer[1], "25"));
+  assert(!strcmp(v[0].casaLider, "G. Antetokounmpo 24") && !v[0].foraLider[0]);
+  assert(!strcmp(v[0].ultimoLance, "Matas Buzelis enters the game"));   // nao o type.text
+  assert(v[0].temChance && v[0].chanceCasa == 88);
+}
+
 int main(void) {
   testar_scoreboard();
   testar_gol_e_placar();
@@ -681,6 +704,7 @@ int main(void) {
   testar_epg_ph_e_fontes();
   testar_step7_round2();
   testar_partida();
+  testar_scoreboard_extras();
   printf("arena: ok\n");
   return 0;
 }

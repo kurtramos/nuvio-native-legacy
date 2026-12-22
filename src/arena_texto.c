@@ -214,6 +214,39 @@ static void lerLogoTime(const char *ini, const char *fim, char *dst, size_t n) {
   }
 }
 
+// Parciais (linescores) e o primeiro lider do competidor (pontos/gols) no lado `lado`.
+static void lerParciaisLider(const char *ct, const char *ctf, ArJogo *j, int lado) {
+  const char *ls = js_array(ct, ctf, "linescores"), *ld;
+  char (*per)[6] = lado ? j->foraPer : j->casaPer;
+  int k = 0;
+  while (ls && ls < ctf && k < 8) {
+    const char *lf = js_fim(ls);
+    char dv[8] = "";
+    double v;
+    if (!lf || lf > ctf) break;
+    v = js_num(ls, lf, "value", -1.0);
+    if (!js_texto(ls, lf, "displayValue", dv, sizeof dv) && v >= 0.0) snprintf(dv, sizeof dv, "%d", (int)v);
+    memcpy(per[k], dv, 5); per[k][5] = 0;
+    k++;
+    ls = js_prox(lf);
+  }
+  if (k > j->nPer) j->nPer = k;
+  ld = js_array(ct, ctf, "leaders");
+  if (ld && ld < ctf) {
+    const char *ldf = js_fim(ld), *l1;
+    if (ldf && ldf <= ctf && (l1 = js_array(ld, ldf, "leaders")) != NULL && l1 < ldf) {
+      const char *l1f = js_fim(l1), *aIni, *aFim;
+      char nm[40] = "", dv[12] = "";
+      if (l1f && l1f <= ldf) {
+        js_texto(l1, l1f, "displayValue", dv, sizeof dv);
+        if (jsObj(l1, l1f, "athlete", &aIni, &aFim) && !js_texto(aIni, aFim, "shortName", nm, sizeof nm))
+          js_texto(aIni, aFim, "displayName", nm, sizeof nm);
+        if (nm[0]) snprintf(lado ? j->foraLider : j->casaLider, sizeof j->casaLider, "%.34s %.10s", nm, dv);
+      }
+    }
+  }
+}
+
 // Le uma competicao de dois lados (futebol, basquete, tenis, luta, etc.) para `j`.
 static void lerCompDoisLados(const char *comp, const char *cf, ArJogo *j) {
   const char *stIni, *stFim, *tpIni, *tpFim, *ct;
@@ -284,6 +317,9 @@ static void lerCompDoisLados(const char *comp, const char *cf, ArJogo *j) {
     }
     if (!sigla[0] && nome[0]) jogos_iniciais(nome, sigla, sizeof sigla);
     ehCasa = !strcmp(ha, "home") || (!ha[0] && sideIdx == 0);
+    // Parciais e cestinha do lado que este competidor ocupar (o mesmo teste de baixo).
+    { int lado = (ehCasa && !j->casa[0]) ? 0 : (!j->fora[0] ? 1 : -1);
+      if (lado >= 0) lerParciaisLider(ct, ctf, j, lado); }
     if (ehCasa && !j->casa[0]) {
       snprintf(j->casa, sizeof j->casa, "%s", nome);
       snprintf(j->casaSigla, sizeof j->casaSigla, "%s", sigla);
@@ -307,6 +343,17 @@ static void lerCompDoisLados(const char *comp, const char *cf, ArJogo *j) {
     ct = js_prox(ctf);
   }
   lerUltimoEvento(comp, cf, j, j->evento, sizeof j->evento);
+  // Ultimo lance e chance de vitoria (NBA, NFL, NHL, MLB...): situation.lastPlay.
+  {
+    const char *si, *sf, *lp, *lpf, *pb, *pbf;
+    if (jsObj(comp, cf, "situation", &si, &sf) && jsObj(si, sf, "lastPlay", &lp, &lpf)) {
+      js_texto_raiz_em(lp, lpf, "text", j->ultimoLance, sizeof j->ultimoLance);   // nao o type.text
+      if (jsObj(lp, lpf, "probability", &pb, &pbf)) {
+        double v = js_num(pb, pbf, "homeWinPercentage", -1.0);
+        if (v >= 0.0 && v <= 1.0) { j->temChance = 1; j->chanceCasa = (int)(v * 100.0 + 0.5); }
+      }
+    }
+  }
 }
 
 // Le top 3 pilotos de uma competicao de corrida (F1, IndyCar, NASCAR).

@@ -523,6 +523,9 @@ static void arPtHeroBtn(int i, int b) {
     else arAbrirLinksDe(arHeroAddonId, &arJogos[arHeroIdx]);
   } else if (i == 2) {
     arAbrirCentral(&arJogos[arHeroIdx]);
+  } else if (i == 3) {
+    arAbrirCentral(&arJogos[arHeroIdx]);
+    if (modo == MODO_JOGO && mcTem) mcAba = MC_VIDEOS;   // Destaques
   }
 }
 static void arAlternarLembrete(int jogoIdx) {
@@ -1339,7 +1342,12 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
   int emp = arEmpilhado();
   int esc = ajustes_arena_esconder_placar();
   float heroW = emp ? wTot : (wTot * 0.63f);
-  float heroH = emp ? 380.0f : 468.0f;
+  // MINHA ARENA COM DETALHE DA ESPN (mockup aprovado 22/12/2026): com parciais
+  // ou ultimo lance, o destaque ganha uma fileira (quadro de parciais + ultimo
+  // lance); a coluna "Placares ao vivo" ao lado cresce junto.
+  const ArJogo *hj = (arHeroIdx >= 0 && arHeroIdx < arNJogos) ? &arJogos[arHeroIdx] : NULL;
+  float heroExtra = (!emp && hj && hj->estado != AR_ST_AGENDADO && !esc && (hj->nPer > 0 || hj->ultimoLance[0])) ? 96.0f : 0.0f;
+  float heroH = emp ? 380.0f : 468.0f + heroExtra;
   float vivoX = emp ? x0 : (x0 + heroW + 24.0f);
   float vivoW = emp ? wTot : (wTot - heroW - 24.0f);
   float vivoY = emp ? (topoY + heroH + 22.0f) : topoY;
@@ -1470,8 +1478,16 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
           txt_desenhar(tf, c3 - tf.w * 0.5f, nomeY);
         }
         if (!emp) {
-          arDesenharFormaDots(c1, nomeY + 38.0f, j->casaForma);
-          arDesenharFormaDots(c3, nomeY + 38.0f, j->foraForma);
+          // O cestinha/artilheiro de cada lado (scoreboard); sem ele, a forma.
+          if (!esc && !agendado && (j->casaLider[0] || j->foraLider[0])) {
+            TxtLinha la = txt_linha_corta(TXT_G16B, j->casaLider, 169, 182, 198, 255, hr.w * 0.30f);
+            TxtLinha lb = txt_linha_corta(TXT_G16B, j->foraLider, 169, 182, 198, 255, hr.w * 0.30f);
+            txt_desenhar(la, c1 - la.w * 0.5f, nomeY + 40.0f);
+            txt_desenhar(lb, c3 - lb.w * 0.5f, nomeY + 40.0f);
+          } else {
+            arDesenharFormaDots(c1, nomeY + 38.0f, j->casaForma);
+            arDesenharFormaDots(c3, nomeY + 38.0f, j->foraForma);
+          }
         }
         // Placar central em pilula de vidro (pisca em dourado por 1.8 s quando ha gol).
         {
@@ -1493,17 +1509,62 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
             }
             if (agendado) txt_desenhar(tp, c2 - tp.w * 0.5f, pr.y + (pr.h - tp.h) * 0.5f);
             else arPlacarPecas(TXT_AJ_TIT28, pCasa, pFora, c2, pr.y + pr.h * 0.5f, 1.0f, 1, NULL);
-            if (!esc && !agendado && j->evento[0]) {
-              TxtLinha te = txt_linha_corta(TXT_G16B, j->evento, 201, 212, 225, 255, hr.w * 0.34f);
-              txt_desenhar(te, c2 - te.w * 0.5f, pr.y + pr.h + 10.0f);
-            } else if (j->estadio[0]) {
-              TxtLinha te = txt_linha_corta(TXT_G16B, j->estadio, 169, 182, 198, 255, hr.w * 0.34f);
-              txt_desenhar(te, c2 - te.w * 0.5f, pr.y + pr.h + 10.0f);
-            }
+            { float ey = pr.y + pr.h + 10.0f;
+              // Chance de vitoria (situation.lastPlay.probability) numa barra nas duas cores.
+              if (!esc && !agendado && j->temChance) {
+                float bw = 220.0f, bx2 = c2 - bw * 0.5f, k = (float)j->chanceCasa / 100.0f;
+                char pa[12], pb[12];
+                gfx_cor((GfxRect){ bx2, ey + 4.0f, bw * k, 8.0f }, 0.5f, cr1, cg1, cb1, 1.0f);
+                gfx_cor((GfxRect){ bx2 + bw * k, ey + 4.0f, bw * (1.0f - k), 8.0f }, 0.5f, cr2, cg2, cb2, 1.0f);
+                snprintf(pa, sizeof pa, "%d%%", j->chanceCasa);
+                snprintf(pb, sizeof pb, "%d%%", 100 - j->chanceCasa);
+                { TxtLinha ta = txt_linha(TXT_G14B, pa, 201, 212, 225, 255), tb = txt_linha(TXT_G14B, pb, 201, 212, 225, 255);
+                  txt_desenhar(ta, bx2, ey + 16.0f); txt_desenhar(tb, bx2 + bw - tb.w, ey + 16.0f); }
+                ey += 40.0f;
+              }
+              if (!esc && !agendado && j->evento[0]) {
+                TxtLinha te = txt_linha_corta(TXT_G16B, j->evento, 201, 212, 225, 255, hr.w * 0.34f);
+                txt_desenhar(te, c2 - te.w * 0.5f, ey);
+              } else if (j->estadio[0]) {
+                TxtLinha te = txt_linha_corta(TXT_G16B, j->estadio, 169, 182, 198, 255, hr.w * 0.34f);
+                txt_desenhar(te, c2 - te.w * 0.5f, ey);
+              } }
           }
         }
       }
 
+      // Parciais + ultimo lance (a fileira de heroExtra).
+      if (heroExtra > 0.0f) {
+        float ry = by - 14.0f - 92.0f, rx = hr.x + 28.0f, rFim = hr.x + hr.w - 28.0f;
+        if (j->nPer > 0) {
+          int np = j->nPer > 6 ? 6 : j->nPer;
+          float cw = 40.0f, gw = 70.0f + cw * (float)np + 16.0f;
+          GfxRect g = { rx, ry, gw, 80.0f };
+          gfx_cor(g, 14.0f / g.h, 0.02f, 0.03f, 0.05f, 0.45f);
+          for (int k = 0; k < np; k++) {
+            char h[6];
+            TxtLinha th;
+            snprintf(h, sizeof h, "%d", k + 1);
+            th = txt_linha(TXT_G14B, h, 169, 182, 198, 255);
+            txt_desenhar(th, g.x + 70.0f + cw * (float)k + (cw - th.w) * 0.5f, g.y + 8.0f);
+            for (int sd = 0; sd < 2; sd++) {
+              TxtLinha tv = txt_linha(TXT_G16B, sd ? j->foraPer[k] : j->casaPer[k], 244, 247, 251, 255);
+              txt_desenhar(tv, g.x + 70.0f + cw * (float)k + (cw - tv.w) * 0.5f, g.y + 30.0f + 24.0f * (float)sd);
+            }
+          }
+          for (int sd = 0; sd < 2; sd++) {
+            TxtLinha tn = txt_linha_corta(TXT_G16B, sd ? j->foraSigla : j->casaSigla, 244, 247, 251, 255, 60.0f);
+            txt_desenhar(tn, g.x + 12.0f, g.y + 30.0f + 24.0f * (float)sd);
+          }
+          rx += gw + 14.0f;
+        }
+        if (j->ultimoLance[0] && rFim - rx > 160.0f) {
+          GfxRect u = { rx, ry, rFim - rx, 80.0f };
+          gfx_cor(u, 14.0f / u.h, 0.02f, 0.03f, 0.05f, 0.45f);
+          { TxtLinha tk = txt_linha_corta(TXT_G14B, i18n("Último lance"), 169, 182, 198, 255, u.w - 32.0f); txt_desenhar(tk, u.x + 16.0f, u.y + 10.0f); }
+          txt_bloco_corta(TXT_G18M, j->ultimoLance, 244, 247, 251, u.x + 16.0f, u.y + 32.0f, u.w - 32.0f, 22.0f, 1.0f, 2);
+        }
+      }
       // Divisor sutil + botoes de acao
       gfx_cor((GfxRect){ hr.x + 28.0f, by - 14.0f, hr.w - 56.0f, 1.0f }, 0.0f, 1.0f, 1.0f, 1.0f, 0.08f);
       {
@@ -1532,6 +1593,16 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
           botao_pilula((GfxRect){ bx, by, w2, bh }, b2, NULL, arZona == AR_ZONA_HERO && arFocoHero == 2 ? 1.0f : 0.0f, 0, 0, 1.0f);
           alvo((GfxRect){ bx, by, w2, bh }, clip, arFcHero, arPtHeroBtn, 2, 0);
           arHeroNBot = 3;
+          // "Destaques": a central da partida na aba dos clipes (so ligas da ESPN).
+          { const ArLigaInfo *li = ar_liga_info(j->ligaIdx);
+            const char *b3 = i18n("Destaques");
+            float w3 = botao_largura(b3, NULL, 0);
+            if (li && li->fonte == AR_FONTE_ESPN && bx + w2 + 12.0f + w3 <= hr.x + hr.w - 20.0f) {
+              bx += w2 + 12.0f;
+              botao_pilula((GfxRect){ bx, by, w3, bh }, b3, NULL, arZona == AR_ZONA_HERO && arFocoHero == 3 ? 1.0f : 0.0f, 0, 0, 1.0f);
+              alvo((GfxRect){ bx, by, w3, bh }, clip, arFcHero, arPtHeroBtn, 3, 0);
+              arHeroNBot = 4;
+            } }
         }
       }
     } else {

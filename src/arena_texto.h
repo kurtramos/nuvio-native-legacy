@@ -73,6 +73,14 @@ typedef struct {
   char   pilotoCor[3][10];
   int    nPilotos;
   int    nSessoes;         // numero de sessoes/lutas no evento
+  // MINHA ARENA (22/12/2026): o que o scoreboard ja traz, sem baixar o summary:
+  // parciais por periodo, o cestinha/artilheiro de cada lado, o ultimo lance e
+  // a chance de vitoria da casa (situation.lastPlay.probability).
+  int    nPer;
+  char   casaPer[8][6], foraPer[8][6];
+  char   casaLider[48], foraLider[48];   // "G. Antetokounmpo 24"
+  char   ultimoLance[120];
+  int    temChance, chanceCasa;          // chanceCasa 0..100 quando temChance
 } ArJogo;
 
 // Sessao de corrida (FP1/FP2/FP3/Quali/Sprint/Race) ou luta de card (UFC/PFL).
