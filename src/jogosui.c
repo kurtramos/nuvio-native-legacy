@@ -64,6 +64,7 @@
 #include "escala.h"
 #include <math.h>
 #include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 #include <time.h>
 

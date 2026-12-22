@@ -80,6 +80,10 @@ static int     arLivreX[AR_FX_N];
 static float   arFxY[AR_FX_N], arFxH[AR_FX_N], arFxX0[AR_FX_N], arFxX1[AR_FX_N];
 static ArJogo  arJogos[AR_MAX_JOGOS];
 static int     arNJogos;
+static char    arBusca[48];      // a busca da Arena (arAtBusca); "" = nenhuma
+static int     arPedindoBusca;
+static void arTrocarAba(int i);
+static int  arContem(const char *t, const char *q);
 // 0 = jogo de time seguido, 1 = de liga favorita, 2 = os outros (arPrioCalcular).
 static unsigned char arPrioJ[AR_MAX_JOGOS];
 static ArJogo  arProxJ[AR_PROX_N];   // "Proximos dos seus times"
@@ -270,6 +274,14 @@ static void arModalEmpilhar(int ant) {
 static void arAtualizarDados(Uint32 agora) {
   int best = -1, i;
   unsigned v;
+  // Resultado do teclado da busca: filtra e vai para a Agenda.
+  if (arPedindoBusca && !teclado_aberto()) {
+    arPedindoBusca = 0;
+    if (teclado_resultado() == TECLADO_PRONTO) {
+      snprintf(arBusca, sizeof arBusca, "%s", teclado_texto());
+      if (arBusca[0]) { arFiltroLiga = -1; arTrocarAba(AR_ABA_AGENDA); arZona = AR_ZONA_LISTA; arFocoLista = 0; }
+    }
+  }
   // Resultado do teclado no editor de fontes PH (YouTube / Facebook)
   if (arModal == AR_MOD_PH_FONTES) {
     int tr = teclado_resultado();
@@ -582,6 +594,8 @@ static int arListaItens(int *itens, int max) {
   for (i = 0; i < arNJogos && n < max; i++) {
     if (arAba == AR_ABA_VIVO && arJogos[i].estado != AR_ST_VIVO) continue;
     if (arFiltroLiga >= 0 && arJogos[i].ligaIdx != arFiltroLiga) continue;
+    if (arBusca[0] && !arContem(arJogos[i].casa, arBusca) && !arContem(arJogos[i].fora, arBusca) &&
+        !arContem(arJogos[i].liga, arBusca)) continue;
     itens[n++] = i;
   }
   return n;
@@ -621,6 +635,10 @@ static void arPtHeroBtn(int i, int b) {
 static void arAlternarLembreteProx(int i) {
   if (i >= 0 && i < arNProxJ) arAvisarLembrete(arena_lembrete_alternar(&arProxJ[i]));
 }
+static void arAbrirCentral(const ArJogo *j);
+// No celular o cartao abre o jogo e o sino (44 px, a parte) liga o lembrete.
+static void arAtProxAbrir(int pos, int j) { (void)pos; if (j >= 0 && j < arNProxJ) arAbrirCentral(&arProxJ[j]); }
+static void arAtProxSino(int pos, int j)  { (void)pos; arAlternarLembreteProx(j); }
 static void arPtCentralBtn(int i, int b) {
   (void)b;
   if (i == -1) { arModal = AR_MOD_NADA; return; }
@@ -800,6 +818,26 @@ static void arFcHubSino(int i, int b) { (void)b; arFocoModal = i; arFocoHubSino 
 static void arAtAba(int i, int b)        { (void)b; arTrocarAba(i); }
 static void arAtEsconder(int a, int b)   { (void)a; (void)b; arEsconderAlternar(); }
 static void arAtAjustes(int a, int b)    { (void)a; (void)b; ajustes_pedir_abrir_modulo(2); }
+// BUSCA NA ARENA (Studio 2 / mockup "Arena on a phone", 22/12/2026): o botao
+// de lupa abre o teclado; o texto filtra a Agenda e o Ao vivo por time ou liga.
+// Buscar de novo com o campo vazio limpa.
+static void arAtBusca(int a, int b) {
+  (void)a; (void)b;
+  arPedindoBusca = 1;
+  teclado_abrir_com(i18n("Buscar jogos e times"), i18n("Time ou liga"), 40, NULL, arBusca);
+  teclado_permitir_vazio(1);
+}
+// strstr sem caixa (ASCII), para a busca.
+static int arContem(const char *t, const char *q) {
+  size_t k = strlen(q);
+  if (!k) return 1;
+  for (; t && *t; t++) {
+    size_t i = 0;
+    while (i < k && t[i] && tolower((unsigned char)t[i]) == tolower((unsigned char)q[i])) i++;
+    if (i == k) return 1;
+  }
+  return 0;
+}
 static void arAbrirMulti(const ArJogo *j);
 static void arAbrirPhWatch(const ArJogo *j);
 static int  arLigaTemFb(const char *ligaSlug, char *dst, size_t n);
@@ -987,7 +1025,7 @@ static int arTecla(SDL_Keycode k) {
     return 1;
   }
   if (arAba == AR_ABA_ADDONS) {
-    int maxA = arGearVisivel ? AR_ABA_N + 1 : (arEscVisivel ? AR_ABA_N : AR_ABA_N - 1);
+    int maxA = arGearVisivel ? AR_ABA_N + 2 : (arEscVisivel ? AR_ABA_N : AR_ABA_N - 1);
     if (k == SDLK_UP && fileira == R_FILTROS && arZona != AR_ZONA_ABAS) { arZona = AR_ZONA_ABAS; arFocoAba = AR_ABA_ADDONS; return 1; }
     if (arZona == AR_ZONA_ABAS) {
       if (k == SDLK_LEFT) {
@@ -1000,7 +1038,8 @@ static int arTecla(SDL_Keycode k) {
         else pediuRelogio = 1;
       } else if (k == SDLK_DOWN) arZona = AR_ZONA_LISTA;
       else if (ok) {
-        if (arFocoAba == AR_ABA_N + 1) arAtAjustes(0, 0);
+        if (arFocoAba == AR_ABA_N + 2) arAtAjustes(0, 0);
+        else if (arFocoAba == AR_ABA_N + 1) arAtBusca(0, 0);
         else if (arFocoAba == AR_ABA_N) arEsconderAlternar();
         else arTrocarAba(arFocoAba);
       }
@@ -1018,7 +1057,7 @@ static int arTecla(SDL_Keycode k) {
   }
 
   if (arZona == AR_ZONA_ABAS) {
-    int maxA = arGearVisivel ? AR_ABA_N + 1 : (arEscVisivel ? AR_ABA_N : AR_ABA_N - 1);
+    int maxA = arGearVisivel ? AR_ABA_N + 2 : (arEscVisivel ? AR_ABA_N : AR_ABA_N - 1);
     if (arFocoAba > maxA) arFocoAba = maxA;
     if (k == SDLK_LEFT) {
       if (arFocoAba == AR_ABA_N + 1 && !arEscVisivel) arFocoAba = AR_ABA_N - 1;
@@ -1033,7 +1072,8 @@ static int arTecla(SDL_Keycode k) {
       else if (arAba == AR_ABA_VIVO || arAba == AR_ABA_AGENDA || arAba == AR_ABA_PH) { arZona = AR_ZONA_CHIPS; arFocoChip = 0; }
       else arZona = AR_ZONA_LISTA;
     } else if (ok) {
-      if (arFocoAba == AR_ABA_N + 1) arAtAjustes(0, 0);
+      if (arFocoAba == AR_ABA_N + 2) arAtAjustes(0, 0);
+        else if (arFocoAba == AR_ABA_N + 1) arAtBusca(0, 0);
       else if (arFocoAba == AR_ABA_N) arEsconderAlternar();
       else arTrocarAba(arFocoAba);
     }
@@ -1420,15 +1460,28 @@ static void arDesenharCabecalho(Uint32 agora) {
     clipB = (GfxRect){ 0.0f, yB - 8.0f, NV_TELA_W, h + 16.0f };
     {
       GfxRect sr = { limB - h, yB, h, h };
-      int focoGear = (arZona == AR_ZONA_ABAS && arFocoAba == AR_ABA_N + 1);
+      int focoGear = (arZona == AR_ZONA_ABAS && arFocoAba == AR_ABA_N + 2);
       arGearVisivel = (sr.x > (desce ? xConteudo() : x) + 40.0f);
       if (arGearVisivel) {
         gfx_cor(sr, 0.5f, 1.0f, 1.0f, 1.0f, focoGear ? 0.22f : 0.08f);
         gfx_anel(sr, 0.5f, focoGear ? 2.5f : 1.0f, 1.0f, 1.0f, 1.0f, focoGear ? 0.90f : 0.16f);
         gfx_icone((GfxRect){ sr.x + (sr.w - 22.0f) * 0.5f, sr.y + (sr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_settings-2", 0.95f, 0.96f, 0.98f, 0.92f);
-        alvo(sr, clipB, arFcAba, arAtAjustes, AR_ABA_N + 1, 0);
+        alvo(sr, clipB, arFcAba, arAtAjustes, AR_ABA_N + 2, 0);
         limB = sr.x - 10.0f;
-      } else if (arFocoAba == AR_ABA_N + 1) {
+        // A lupa, ao lado da engrenagem: cheia no realce com uma busca ativa.
+        { GfxRect lr = { limB - h, yB, h, h };
+          int focoB = (arZona == AR_ZONA_ABAS && arFocoAba == AR_ABA_N + 1);
+          float ar_, ag_, ab_;
+          ajustes_acento(&ar_, &ag_, &ab_);
+          if (arBusca[0]) gfx_cor(lr, 0.5f, ar_, ag_, ab_, 0.95f);
+          else gfx_cor(lr, 0.5f, 1.0f, 1.0f, 1.0f, focoB ? 0.22f : 0.08f);
+          gfx_anel(lr, 0.5f, focoB ? 2.5f : 1.0f, 1.0f, 1.0f, 1.0f, focoB ? 0.90f : 0.16f);
+          { int t = arBusca[0] ? ajustes_tinta_foco() : 242;
+            gfx_icone((GfxRect){ lr.x + (lr.w - 22.0f) * 0.5f, lr.y + (lr.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_search",
+                      t / 255.0f, t / 255.0f, t / 255.0f, 0.95f); }
+          alvo(lr, clipB, arFcAba, arAtBusca, AR_ABA_N + 1, 0);
+          limB = lr.x - 10.0f; }
+      } else if (arFocoAba == AR_ABA_N + 2) {
         arFocoAba = AR_ABA_N - 1;
       }
     }
@@ -2033,7 +2086,16 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
         if (!gfx_efeitos_minimos())
           gfx_luz_canto(r, 20.0f / r.h, r.w * 0.12f, r.h * 0.10f, r.h * 0.85f, cr, cg, cb, foco ? 0.26f : 0.14f);
         gfx_anel(r, 20.0f / r.h, foco ? 2.5f : 1.5f, 1.0f, 1.0f, 1.0f, foco ? 0.78f : 0.12f);
-        alvo(r, clip, arFcProx, arAtProx, i, proxIdx[i]);
+        if (emp) {
+          // CELULAR: o cartao abre o jogo; o sino e um botao proprio de 44 px.
+          GfxRect sino = { r.x + r.w - 58.0f, r.y + (r.h - 44.0f) * 0.5f, 44.0f, 44.0f };
+          alvo(r, clip, arFcProx, arAtProxAbrir, i, proxIdx[i]);
+          if (lemb) gfx_cor(sino, 0.5f, 0.24f, 0.86f, 0.59f, 1.0f);
+          else { gfx_cor(sino, 0.5f, 1, 1, 1, 0.10f); gfx_anel(sino, 0.5f, 1.0f, 1, 1, 1, 0.2f); }
+          gfx_icone((GfxRect){ sino.x + 12.0f, sino.y + 12.0f, 20.0f, 20.0f }, "aj_bell",
+                    lemb ? 0.02f : 0.96f, lemb ? 0.14f : 0.96f, lemb ? 0.10f : 0.96f, 1.0f);
+          alvo(sino, clip, arFcProx, arAtProxSino, i, proxIdx[i]);
+        } else alvo(r, clip, arFcProx, arAtProx, i, proxIdx[i]);
         {
           TxtLinha tq = txt_linha(TXT_G16B, qdo, 156, 240, 201, 255);
           TxtLinha tl = txt_linha_corta(TXT_G16B, g->liga, 169, 182, 198, 255, r.w - tq.w - 70.0f);
