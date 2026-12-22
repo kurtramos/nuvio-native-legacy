@@ -607,6 +607,41 @@ static void testar_step7_round2(void) {
     int nc = ar_parse_standings(stConf, cl, 2);
     assert(nc == 1 && !strcmp(cl[0].grupo, "West"));
   }
+  // NBA como a ESPN manda: semente 15 primeiro, "points" e outra coisa, duas
+  // conferencias. Cada uma em ordem de semente; PCT e GB lidos.
+  {
+    static const char nba[] =
+      "{\"children\":[{\"name\":\"Eastern Conference\",\"standings\":{\"entries\":["
+        "{\"team\":{\"id\":\"15\",\"shortDisplayName\":\"Bucks\"},\"stats\":[{\"name\":\"playoffSeed\",\"value\":15},"
+          "{\"name\":\"points\",\"value\":-10.5},{\"name\":\"wins\",\"value\":5},{\"name\":\"losses\",\"value\":26},"
+          "{\"name\":\"winPercent\",\"value\":0.161,\"displayValue\":\".161\"},{\"name\":\"gamesBehind\",\"value\":17,\"displayValue\":\"17\"}]},"
+        "{\"team\":{\"id\":\"2\",\"shortDisplayName\":\"Celtics\"},\"stats\":[{\"name\":\"playoffSeed\",\"value\":1},"
+          "{\"name\":\"winPercent\",\"value\":0.8,\"displayValue\":\".800\"},{\"name\":\"gamesBehind\",\"value\":0,\"displayValue\":\"-\"}]}"
+      "]}},{\"name\":\"Western Conference\",\"standings\":{\"entries\":["
+        "{\"team\":{\"id\":\"9\",\"shortDisplayName\":\"Warriors\"},\"stats\":[{\"name\":\"playoffSeed\",\"value\":3},{\"name\":\"rank\",\"value\":7}]},"
+        "{\"team\":{\"id\":\"25\",\"shortDisplayName\":\"Thunder\"},\"stats\":[{\"name\":\"playoffSeed\",\"value\":1}]}"
+      "]}}]}";
+    ArClassif cl[8];
+    int nc = ar_parse_standings(nba, cl, 8);
+    assert(nc == 4);
+    assert(!strcmp(cl[0].nome, "Celtics") && cl[0].pos == 1 && !strcmp(cl[0].pct, ".800"));
+    assert(!strcmp(cl[1].nome, "Bucks") && cl[1].pos == 15 && cl[1].pontos == 0 && !strcmp(cl[1].gb, "17"));
+    assert(!strcmp(cl[2].nome, "Thunder") && !strcmp(cl[2].grupo, "Western Conference"));
+    assert(!strcmp(cl[3].nome, "Warriors") && cl[3].pos == 3);
+  }
+  // O proximo jogo do time na agenda: o ao vivo; senao o agendado mais cedo.
+  {
+    ArJogo v[3];
+    memset(v, 0, sizeof v);
+    v[0].estado = AR_ST_FIM; v[0].inicio = 1000;
+    v[1].estado = AR_ST_AGENDADO; v[1].inicio = 900000;
+    v[2].estado = AR_ST_AGENDADO; v[2].inicio = 500000;
+    assert(ar_proximo_do_time(v, 3, 400000) == 2);
+    v[1].estado = AR_ST_VIVO;
+    assert(ar_proximo_do_time(v, 3, 400000) == 1);
+    v[1].estado = AR_ST_FIM; v[2].estado = AR_ST_FIM;
+    assert(ar_proximo_do_time(v, 3, 400000) == -1);
+  }
 }
 
 // CENTRAL DA PARTIDA (22/12/2026): o /summary inteiro, com as armadilhas reais:

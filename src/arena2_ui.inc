@@ -592,26 +592,32 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
       }
     } else if (arLigaPagAba == 1) {
       const ArClassif *cl = arLigaPagClassif;
-      int carreg = arLigaPagClassifCarreg, nc = arNLigaPagClassif;
-      float lh = 56.0f, passo = lh + 4.0f;
-      if (arLigaPagZona == 2 && nc > 0)
-        arRolagem(&arRolarModal, arLivreModal, y + arFocoModal * passo, y + arFocoModal * passo + lh,
-                  y, vistaFim, y + nc * passo + 16.0f);
+      int carreg = arLigaPagClassifCarreg, nc = arNLigaPagClassif, pct = arClassifComPct(cl, nc);
+      float lh = 56.0f, passo = lh + 4.0f, tituloH = 44.0f, yRow[AR_MAX_CLASSIF], fimLista = 0.0f;
+      for (i = 0; i < nc && i < AR_MAX_CLASSIF; i++) { if (arClassifTitulo(cl, nc, i)) fimLista += tituloH; yRow[i] = fimLista; fimLista += passo; }
+      if (arLigaPagZona == 2 && nc > 0 && arFocoModal < nc)
+        arRolagem(&arRolarModal, arLivreModal, y + yRow[arFocoModal] - (arClassifTitulo(cl, nc, arFocoModal) ? tituloH : 0.0f), y + yRow[arFocoModal] + lh,
+                  y, vistaFim, y + fimLista + 16.0f);
       gfx_recorte(m.x + 16.0f, y, m.w - 32.0f, vistaFim - y);
-      for (i = 0; i < nc; i++) {
-        GfxRect r = { m.x + 28.0f, y + i * passo - arRolarModal, m.w - 56.0f, lh };
+      for (i = 0; i < nc && i < AR_MAX_CLASSIF; i++) {
+        GfxRect r = { m.x + 28.0f, y + yRow[i] - arRolarModal, m.w - 56.0f, lh };
         GfxRect rclip = { m.x + 16.0f, y, m.w - 32.0f, vistaFim - y };
-        int foco = (arLigaPagZona == 2 && arFocoModal == i);
+        int foco = (arLigaPagZona == 2 && arFocoModal == i), fx = arClassifFaixa(cl, nc, i, pct);
         char ps[10], ved[24], pts[12];
+        if (arClassifTitulo(cl, nc, i) && r.y > y && r.y - tituloH < vistaFim) {
+          TxtLinha tg = txt_linha_corta(TXT_G16B, cl[i].grupo, 156, 240, 201, 255, r.w - 20.0f);
+          txt_desenhar(tg, r.x + 4.0f, r.y - tituloH + (tituloH - tg.h) * 0.5f);
+        }
         if (r.y + r.h < y || r.y > vistaFim) continue;
         gfx_cor(r, 12.0f / r.h, 1.0f, 1.0f, 1.0f, foco ? 0.14f : (i % 2 ? 0.03f : 0.06f));
         if (foco) gfx_anel(r, 12.0f / r.h, 2.0f, 1.0f, 1.0f, 1.0f, 0.72f);
         alvo(r, rclip, arFcModal, arAtLigaPagClassifTime, i, 0);
         snprintf(ps, sizeof ps, "%d", cl[i].pos);
-        snprintf(ved, sizeof ved, "%d-%d-%d", cl[i].v, cl[i].e, cl[i].d);
-        snprintf(pts, sizeof pts, "%d", cl[i].pontos);
+        // NBA: campanha V-D e aproveitamento; futebol: V-E-D e pontos.
+        if (pct) { snprintf(ved, sizeof ved, "%d-%d", cl[i].v, cl[i].d); snprintf(pts, sizeof pts, "%s", cl[i].pct[0] ? cl[i].pct : "-"); }
+        else { snprintf(ved, sizeof ved, "%d-%d-%d", cl[i].v, cl[i].e, cl[i].d); snprintf(pts, sizeof pts, "%d", cl[i].pontos); }
         {
-          TxtLinha tp = txt_linha(TXT_G18M, ps, i < 4 ? 156 : 190, i < 4 ? 240 : 200, i < 4 ? 201 : 214, 255);
+          TxtLinha tp = txt_linha(TXT_G18M, ps, fx == 1 ? 156 : 190, fx == 1 ? 240 : 200, fx == 1 ? 201 : 214, 255);
           TxtLinha tn = txt_linha_corta(TXT_G20M, cl[i].nome, 248, 250, 252, 255, r.w - 260.0f);
           TxtLinha tv = txt_linha(TXT_G18M, ved, 185, 198, 214, 255);
           TxtLinha tpt = txt_linha(TXT_G20M, pts, 255, 255, 255, 255);

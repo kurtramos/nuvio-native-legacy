@@ -553,12 +553,24 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
   return n;
 }
 
+// A ESPN manda a NBA de baixo para cima (semente 15 primeiro): cada grupo
+// fica na ordem da posicao, estavel (insercao: sao no maximo ~30).
+static void ordenarGrupo(ArClassif *v, int n) {
+  for (int i = 1; i < n; i++) {
+    ArClassif t = v[i];
+    int j = i - 1;
+    while (j >= 0 && (v[j].pos <= 0 ? 9999 : v[j].pos) > (t.pos <= 0 ? 9999 : t.pos)) { v[j + 1] = v[j]; j--; }
+    v[j + 1] = t;
+  }
+}
 static void lerEntriesStandings(const char *ini, const char *fim, const char *grupo, ArClassif *out, int *n, int max) {
   const char *en = js_array(ini, fim, "entries");
+  int n0 = *n;
   while (en && en < fim && *n < max) {
     const char *ef = js_fim(en);
     const char *tmIni, *tmFim, *st;
     ArClassif c;
+    int semente = 0;
     if (!ef || ef > fim) break;
     memset(&c, 0, sizeof c);
     if (grupo && grupo[0]) snprintf(c.grupo, sizeof c.grupo, "%.39s", grupo);
@@ -577,7 +589,11 @@ static void lerEntriesStandings(const char *ini, const char *fim, const char *gr
       if (!sf || sf > ef) break;
       js_texto(st, sf, "name", nm, sizeof nm);
       val = js_num(st, sf, "value", 0);
-      if (!strcmp(nm, "rank") || !strcmp(nm, "playoffSeed")) c.pos = (int)val;
+      // A semente (NBA, NFL) vale mais que o rank; o rank so quando nao ha semente.
+      if (!strcmp(nm, "playoffSeed")) { c.pos = (int)val; semente = 1; }
+      else if (!strcmp(nm, "rank")) { if (!semente) c.pos = (int)val; }
+      else if (!strcmp(nm, "winPercent")) js_texto(st, sf, "displayValue", c.pct, sizeof c.pct);
+      else if (!strcmp(nm, "gamesBehind")) js_texto(st, sf, "displayValue", c.gb, sizeof c.gb);
       else if (!strcmp(nm, "gamesPlayed")) c.jogos = (int)val;
       else if (!strcmp(nm, "wins")) c.v = (int)val;
       else if (!strcmp(nm, "ties")) c.e = (int)val;
@@ -586,12 +602,14 @@ static void lerEntriesStandings(const char *ini, const char *fim, const char *gr
       else if (!strcmp(nm, "points")) c.pontos = (int)val;
       st = js_prox(sf);
     }
-    if (!c.pos) c.pos = *n + 1;
+    if (!c.pos) c.pos = *n - n0 + 1;
+    if (c.pct[0]) c.pontos = 0;   // na NBA "points" e outra coisa (-10.5)
     if (!c.jogos && (c.v || c.e || c.d)) c.jogos = c.v + c.e + c.d;
     if (!c.sigla[0] && c.nome[0]) jogos_iniciais(c.nome, c.sigla, sizeof c.sigla);
     if (c.nome[0]) out[(*n)++] = c;
     en = js_prox(ef);
   }
+  ordenarGrupo(out + n0, *n - n0);
 }
 
 int ar_parse_standings(const char *json, ArClassif *out, int max) {
@@ -1618,6 +1636,15 @@ static int cmpInicioJogo(const void *a, const void *b) {
   return strcmp(x->id, y->id);
 }
 
+int ar_proximo_do_time(const ArJogo *v, int n, time_t agora) {
+  int best = -1;
+  for (int i = 0; v && i < n; i++) {
+    if (v[i].estado == AR_ST_VIVO) return i;
+    if (v[i].estado != AR_ST_AGENDADO || v[i].inicio <= 0 || v[i].inicio < agora - 12 * 3600) continue;
+    if (best < 0 || v[i].inicio < v[best].inicio) best = i;
+  }
+  return best;
+}
 int ar_janela_time(ArJogo *v, int n, time_t agora, int maxPassados, int maxFuturos) {
   int i, nP = 0, iniP, k = 0, nF = 0;
   if (!v || n <= 0) return 0;

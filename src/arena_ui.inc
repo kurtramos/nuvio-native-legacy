@@ -80,6 +80,25 @@ static int     arLivreX[AR_FX_N];
 static float   arFxY[AR_FX_N], arFxH[AR_FX_N], arFxX0[AR_FX_N], arFxX1[AR_FX_N];
 static ArJogo  arJogos[AR_MAX_JOGOS];
 static int     arNJogos;
+// 0 = jogo de time seguido, 1 = de liga favorita, 2 = os outros (arPrioCalcular).
+static unsigned char arPrioJ[AR_MAX_JOGOS];
+static ArJogo  arProxJ[AR_PROX_N];   // "Proximos dos seus times"
+static int     arNProxJ;
+static void arPrioCalcular(void) {
+  for (int i = 0; i < arNJogos; i++)
+    arPrioJ[i] = arena_jogo_de_seguido(&arJogos[i]) ? 0 : arena_liga_favorita(arJogos[i].ligaIdx) ? 1 : 2;
+}
+// O jogo no estado `st` com a prioridade `p`: o primeiro ao vivo, ou o
+// agendado mais cedo. -1 = nenhum.
+static int arMelhorDe(int st, int p) {
+  int b = -1;
+  for (int i = 0; i < arNJogos; i++) {
+    if (arJogos[i].estado != st || arPrioJ[i] != p) continue;
+    if (st != AR_ST_AGENDADO) return i;
+    if (b < 0 || (arJogos[i].inicio && arJogos[i].inicio < arJogos[b].inicio)) b = i;
+  }
+  return b;
+}
 static ArJogo  arCentralJogo;
 static int     arCentralAddonId = -1;     // id do jogo nos addons (lista[].id), nunca o indice
 static ArCanal arCentralCanal;
@@ -304,6 +323,7 @@ static void arAtualizarDados(Uint32 agora) {
   }
   if (arProxCopia && agora < arProxCopia) return;
   arProxCopia = agora + 500u;
+  arena_pedir_prox_seguidos();   // barato: so refaz de 30 em 30 min
   // Uma lista so na arena.c: fora da Agenda ela e sempre a de hoje (Ao vivo,
   // Minha Arena e o polling ao vivo dependem disso).
   if (arAba != AR_ABA_AGENDA && arena_dia() != 0) arena_pedir_dia(0);
@@ -316,6 +336,7 @@ static void arAtualizarDados(Uint32 agora) {
   if (v != arUltVersao) {
     arUltVersao = v;
     arNJogos = arena_jogos(arJogos, AR_MAX_JOGOS);
+    arNProxJ = arena_prox_seguidos(arProxJ, AR_PROX_N);
     if (arModal == AR_MOD_TIME) {
       int c = 0;
       arNTj = arena_time_jogos(arTimeHub.ligaIdx, arTimeHubId, arTj, AR_MAX_TIME_JOGOS, &c);
@@ -394,12 +415,17 @@ static void arAtualizarDados(Uint32 agora) {
     if (k >= 0 && arJogos[k].estado != AR_ST_FIM) best = k;
     else arHeroFixo[0] = 0;
   }
-  for (i = 0; i < arNJogos && best < 0; i++)
-    if (arJogos[i].estado == AR_ST_VIVO && arena_jogo_de_seguido(&arJogos[i])) { best = i; break; }
-  if (best < 0)
-    for (i = 0; i < arNJogos; i++)
-      if (arJogos[i].estado == AR_ST_VIVO) { best = i; break; }
-  (void)0;
+  // FAVORITOS (dono, TCL: so NBA favorita e times da NBA seguidos, e o
+  // destaque mostrava NFL e futebol): ao vivo de time seguido, ao vivo de liga
+  // favorita, o proximo de time seguido, o proximo de liga favorita; so entao
+  // os outros ao vivo e o resto.
+  arPrioCalcular();
+  if (best < 0) best = arMelhorDe(AR_ST_VIVO, 0);
+  if (best < 0) best = arMelhorDe(AR_ST_VIVO, 1);
+  if (best < 0) best = arMelhorDe(AR_ST_AGENDADO, 0);
+  if (best < 0) best = arMelhorDe(AR_ST_AGENDADO, 1);
+  if (best < 0) best = arMelhorDe(AR_ST_VIVO, 2);
+  if (best < 0) for (i = 0; i < arNJogos; i++) if (arPrioJ[i] < 2) { best = i; break; }
   if (best < 0 && arNJogos > 0) best = 0;
   arHeroIdx = best;
   if (best < 0) {
@@ -527,20 +553,27 @@ static int arColetarAoVivo(int *idx, int max) {
   int i, n = 0, comHero = arHeroNBot < 3;
   if (comHero && arHeroIdx >= 0 && arHeroIdx < arNJogos && arJogos[arHeroIdx].estado == AR_ST_VIVO && max > 0)
     idx[n++] = arHeroIdx;
-  for (i = 0; i < arNJogos && n < max; i++)
-    if (arJogos[i].estado == AR_ST_VIVO && i != arHeroIdx) idx[n++] = i;
+  for (int p = 0; p < 3; p++)
+    for (i = 0; i < arNJogos && n < max; i++)
+      if (arJogos[i].estado == AR_ST_VIVO && i != arHeroIdx && arPrioJ[i] == p) idx[n++] = i;
   if (!n && arHeroIdx >= 0 && arHeroIdx < arNJogos && arJogos[arHeroIdx].estado == AR_ST_VIVO && max > 0)
     idx[n++] = arHeroIdx;
   return n;
 }
 
+// PROXIMOS DOS SEUS TIMES: o proximo jogo de cada time seguido, da agenda de
+// cada um (arena_prox_seguidos: pode ser daqui a dias). Sem time seguido, os
+// agendados de hoje, liga favorita primeiro. idx[] aponta para arProxJ.
 static int arColetarProximos(int *idx, int max) {
+  ArSeguido um[1];
   int i, n = 0;
-  // Primeiro jogos agendados de times seguidos, depois outros agendados.
-  for (i = 0; i < arNJogos && n < max; i++)
-    if (arJogos[i].estado == AR_ST_AGENDADO && arena_jogo_de_seguido(&arJogos[i])) idx[n++] = i;
-  for (i = 0; i < arNJogos && n < max; i++)
-    if (arJogos[i].estado == AR_ST_AGENDADO && !arena_jogo_de_seguido(&arJogos[i])) idx[n++] = i;
+  if (arena_seguidos(um, 1) <= 0) {
+    arNProxJ = 0;
+    for (int p = 1; p < 3; p++)
+      for (i = 0; i < arNJogos && arNProxJ < AR_PROX_N; i++)
+        if (arJogos[i].estado == AR_ST_AGENDADO && (arPrioJ[i] ? arPrioJ[i] : 1) == p) arProxJ[arNProxJ++] = arJogos[i];
+  }
+  for (i = 0; i < arNProxJ && n < max; i++) idx[n++] = i;
   return n;
 }
 
@@ -585,8 +618,8 @@ static void arPtHeroBtn(int i, int b) {
     if (modo == MODO_JOGO && mcTem) mcAba = MC_VIDEOS;   // Destaques
   }
 }
-static void arAlternarLembrete(int jogoIdx) {
-  if (jogoIdx >= 0 && jogoIdx < arNJogos) arAvisarLembrete(arena_lembrete_alternar(&arJogos[jogoIdx]));
+static void arAlternarLembreteProx(int i) {
+  if (i >= 0 && i < arNProxJ) arAvisarLembrete(arena_lembrete_alternar(&arProxJ[i]));
 }
 static void arPtCentralBtn(int i, int b) {
   (void)b;
@@ -806,7 +839,7 @@ static void arAtLivePhPill(int packed, int j) {
     }
   }
 }
-static void arAtProx(int pos, int j)     { (void)pos; if (j < 0) arAbrirTimesModal(); else arAlternarLembrete(j); }
+static void arAtProx(int pos, int j)     { (void)pos; if (j < 0) arAbrirTimesModal(); else arAlternarLembreteProx(j); }
 static void arAtDia(int d, int b)        { (void)b; arTrocarDia(d); }
 static void arAtLigaFav(int l, int b)    { (void)b; arAlternarLigaFav(l); }
 static void arAtLigaClassif(int l, int b){ (void)b; arSelLigaClassif(l); }
@@ -1060,12 +1093,12 @@ static int arTecla(SDL_Keycode k) {
         }
         else if (k == SDLK_DOWN) { if (arFocoProx + 1 < nProx) arFocoProx++; }
         else if (k == SDLK_LEFT) sair = 1;
-        else if (ok) arAlternarLembrete(proxIdx[arFocoProx]);
+        else if (ok) arAlternarLembreteProx(proxIdx[arFocoProx]);
       } else {            // cartoes lado a lado
         if (k == SDLK_UP) { if (nSeg > 0) arZona = AR_ZONA_SEGS; else arFocoProx = nProx; }
         else if (k == SDLK_LEFT) { if (arFocoProx > 0) arFocoProx--; else sair = 1; }
         else if (k == SDLK_RIGHT) { if (arFocoProx + 1 < nProx) arFocoProx++; }
-        else if (ok) arAlternarLembrete(proxIdx[arFocoProx]);
+        else if (ok) arAlternarLembreteProx(proxIdx[arFocoProx]);
       }
     }
     return 1;
@@ -1791,8 +1824,9 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
     else {
       // Sem jogo ao vivo agora: mostra os proximos jogos do dia com escudos e horarios.
       modoUpNext = 1;
-      for (i = 0; i < arNJogos && nDir < AR_VIVO_N; i++)
-        if (arJogos[i].estado == AR_ST_AGENDADO) listaDir[nDir++] = i;
+      for (int p = 0; p < 3; p++)
+        for (i = 0; i < arNJogos && nDir < AR_VIVO_N; i++)
+          if (arJogos[i].estado == AR_ST_AGENDADO && arPrioJ[i] == p) listaDir[nDir++] = i;
     }
     float vh = emp ? (60.0f + (nDir > 0 ? nDir : 1) * rh) : heroH;
     GfxRect vr = { vivoX, vivoY - arRolarY, vivoW, vh };
@@ -1954,7 +1988,7 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
       int cols = emp ? 1 : (nProx < AR_PROX_N ? nProx : AR_PROX_N);
       float gap = 18.0f, cw = (wTot - gap * (cols - 1)) / (float)cols;
       for (i = 0; i < nProx; i++) {
-        const ArJogo *g = &arJogos[proxIdx[i]];
+        const ArJogo *g = &arProxJ[proxIdx[i]];
         GfxRect r = emp ? (GfxRect){ x0, py + i * (ch + 12.0f), cw, ch }
                         : (GfxRect){ x0 + i * (cw + gap), py, cw, ch };
         int foco = (arZona == AR_ZONA_PROX && arFocoProx == i);
@@ -2322,11 +2356,45 @@ static void arDesenharLigas(float topoY) {
   gfx_sem_recorte();
 }
 
+// CLASSIFICACAO POR ESPORTE (dono, TCL item 4): com aproveitamento (NBA,
+// NFL, MLB) as colunas sao V | D | % | JA; no futebol J | V-E-D | SG | PTS.
+static int arClassifComPct(const ArClassif *cl, int nc) {
+  for (int i = 0; i < nc; i++) if (cl[i].pct[0]) return 1;
+  return 0;
+}
+static void arClassifCab(int pct, const char **h) {
+  h[0] = i18n(pct ? "V" : "J"); h[1] = i18n(pct ? "D" : "V-E-D");
+  h[2] = i18n(pct ? "%V" : "SG"); h[3] = i18n(pct ? "JA" : "PTS");
+}
+static void arClassifVals(const ArClassif *c, int pct, char v[4][24]) {
+  if (pct) {
+    snprintf(v[0], 24, "%d", c->v); snprintf(v[1], 24, "%d", c->d);
+    snprintf(v[2], 24, "%s", c->pct[0] ? c->pct : "-"); snprintf(v[3], 24, "%s", c->gb[0] ? c->gb : "-");
+  } else {
+    snprintf(v[0], 24, "%d", c->jogos); snprintf(v[1], 24, "%d-%d-%d", c->v, c->e, c->d);
+    snprintf(v[2], 24, "%+d", c->saldo); snprintf(v[3], 24, "%d", c->pontos);
+  }
+}
+// Titulo de grupo (conferencia) antes da linha i: quando ha mais de um grupo.
+static int arClassifTitulo(const ArClassif *cl, int nc, int i) {
+  int varios = 0;
+  for (int k = 1; k < nc && !varios; k++) varios = strcmp(cl[k].grupo, cl[0].grupo) != 0;
+  return varios && cl[i].grupo[0] && (i == 0 || strcmp(cl[i].grupo, cl[i - 1].grupo));
+}
+// A faixa colorida da linha: futebol, 4 primeiros verde e 3 ultimos vermelho;
+// NBA, 1-6 verde (playoffs) e 7-10 ambar (play-in).
+static int arClassifFaixa(const ArClassif *cl, int nc, int i, int pct) {
+  if (pct) return cl[i].pos >= 1 && cl[i].pos <= 6 ? 1 : cl[i].pos >= 7 && cl[i].pos <= 10 ? 3 : 0;
+  return i < 4 ? 1 : (nc >= 12 && i >= nc - 3) ? 2 : 0;
+}
+
 static void arDesenharClassif(float topoY, Uint32 agora) {
   float x0 = xConteudo(), wTot = xFim() - x0, y = topoY;
   GfxRect clip;
   ArClassif cl[AR_MAX_CLASSIF];
-  int carreg = 0, nc = arena_classif(arLigaSel, cl, AR_MAX_CLASSIF, &carreg), i;
+  int carreg = 0, nc = arena_classif(arLigaSel, cl, AR_MAX_CLASSIF, &carreg), i, pct;
+  const char *cab[4];
+  float yRow[AR_MAX_CLASSIF], tituloH = 46.0f;
 
   // Seletor de liga: rola de lado, todas as 19 ao alcance do dedo.
   {
@@ -2338,7 +2406,9 @@ static void arDesenharClassif(float topoY, Uint32 agora) {
     y += chipH() + 14.0f;
   }
 
-  // Cabecalho de colunas alinhado (# | TIME | J | V-E-D | SG | PTS).
+  // Cabecalho de colunas alinhado (# | TIME | J | V-E-D | SG | PTS, ou V | D | % | JA).
+  pct = arClassifComPct(cl, nc);
+  arClassifCab(pct, cab);
   if (nc > 0) {
     float cPts = x0 + wTot - 24.0f, cSg = cPts - 84.0f, cVed = cSg - 110.0f, cJ = cVed - 84.0f;
     GfxRect hr = { x0, y, wTot, 40.0f };
@@ -2346,10 +2416,10 @@ static void arDesenharClassif(float topoY, Uint32 agora) {
     {
       TxtLinha h0 = txt_linha(TXT_PG_FIM, "#", 135, 150, 168, 255);
       TxtLinha h1 = txt_linha(TXT_PG_FIM, i18n("TIME"), 135, 150, 168, 255);
-      TxtLinha h2 = txt_linha(TXT_PG_FIM, i18n("J"), 135, 150, 168, 255);
-      TxtLinha h3 = txt_linha(TXT_PG_FIM, i18n("V-E-D"), 135, 150, 168, 255);
-      TxtLinha h4 = txt_linha(TXT_PG_FIM, i18n("SG"), 135, 150, 168, 255);
-      TxtLinha h5 = txt_linha(TXT_PG_FIM, i18n("PTS"), 156, 240, 201, 255);
+      TxtLinha h2 = txt_linha(TXT_PG_FIM, cab[0], 135, 150, 168, 255);
+      TxtLinha h3 = txt_linha(TXT_PG_FIM, cab[1], 135, 150, 168, 255);
+      TxtLinha h4 = txt_linha(TXT_PG_FIM, cab[2], 135, 150, 168, 255);
+      TxtLinha h5 = txt_linha(TXT_PG_FIM, cab[3], 156, 240, 201, 255);
       txt_desenhar(h0, x0 + 22.0f, hr.y + (hr.h - h0.h) * 0.5f);
       txt_desenhar(h1, x0 + 110.0f, hr.y + (hr.h - h1.h) * 0.5f);
       txt_desenhar(h2, cJ - h2.w, hr.y + (hr.h - h2.h) * 0.5f);
@@ -2362,40 +2432,43 @@ static void arDesenharClassif(float topoY, Uint32 agora) {
 
   clip = (GfxRect){ x0 - 12.0f, y - 4.0f, wTot + 24.0f, NV_TELA_H - y + 12.0f };
   {
-    float lh = 60.0f, passo = lh + 4.0f;
+    float lh = 60.0f, passo = lh + 4.0f, fimLista = 0.0f;
     float cPts = x0 + wTot - 24.0f, cSg = cPts - 84.0f, cVed = cSg - 110.0f, cJ = cVed - 84.0f;
+    // A posicao de cada linha, com o titulo da conferencia antes do grupo.
+    for (i = 0; i < nc; i++) { if (arClassifTitulo(cl, nc, i)) fimLista += tituloH; yRow[i] = fimLista; fimLista += passo; }
     if (arFocoLista >= nc) arFocoLista = nc > 0 ? nc - 1 : 0;
     if (arZona == AR_ZONA_LISTA && nc > 0)
-      arRolagem(&arRolarY, arLivreY, y + arFocoLista * passo, y + arFocoLista * passo + lh, y, NV_TELA_H - 16.0f, y + nc * passo + 16.0f);
+      arRolagem(&arRolarY, arLivreY, y + yRow[arFocoLista] - (arClassifTitulo(cl, nc, arFocoLista) ? tituloH : 0.0f), y + yRow[arFocoLista] + lh, y, NV_TELA_H - 16.0f, y + fimLista + 16.0f);
     else
-      arRolagem(&arRolarY, 1, 0.0f, 0.0f, y, NV_TELA_H - 16.0f, y + nc * passo + 16.0f);
+      arRolagem(&arRolarY, 1, 0.0f, 0.0f, y, NV_TELA_H - 16.0f, y + fimLista + 16.0f);
     gfx_recorte(clip.x, y, clip.w, NV_TELA_H - y);
     for (i = 0; i < nc; i++) {
-      GfxRect r = { x0, y + i * passo - arRolarY, wTot, lh };
-      int foco = (i == arFocoLista && arZona == AR_ZONA_LISTA);
-      char posS[12], jS[12], vedS[24], sgS[12], ptsS[12];
+      GfxRect r = { x0, y + yRow[i] - arRolarY, wTot, lh };
+      int foco = (i == arFocoLista && arZona == AR_ZONA_LISTA), fx = arClassifFaixa(cl, nc, i, pct);
+      char posS[12], vals[4][24];
+      if (arClassifTitulo(cl, nc, i) && r.y - tituloH < NV_TELA_H && r.y > y) {
+        TxtLinha tg = txt_linha_corta(TXT_G16B, cl[i].grupo, 156, 240, 201, 255, wTot - 40.0f);
+        txt_desenhar(tg, x0 + 8.0f, r.y - tituloH + (tituloH - tg.h) * 0.5f);
+      }
       if (r.y + r.h < y || r.y > NV_TELA_H) continue;
       gfx_cor(r, 12.0f / r.h, 0.06f, 0.08f, 0.12f, foco ? 0.96f : (i % 2 ? 0.62f : 0.80f));
       if (foco) gfx_anel(r, 12.0f / r.h, 2.0f, 1.0f, 1.0f, 1.0f, 0.72f);
-      if (i < 4)
-        gfx_cor((GfxRect){ r.x + 4.0f, r.y + 10.0f, 5.0f, r.h - 20.0f }, 0.5f, 0.24f, 0.86f, 0.59f, 0.95f);
-      else if (nc >= 12 && i >= nc - 3)
-        gfx_cor((GfxRect){ r.x + 4.0f, r.y + 10.0f, 5.0f, r.h - 20.0f }, 0.5f, 0.96f, 0.34f, 0.36f, 0.90f);
+      if (fx)
+        gfx_cor((GfxRect){ r.x + 4.0f, r.y + 10.0f, 5.0f, r.h - 20.0f }, 0.5f, fx == 1 ? 0.24f : fx == 2 ? 0.96f : 0.96f,
+                fx == 1 ? 0.86f : fx == 2 ? 0.34f : 0.64f, fx == 1 ? 0.59f : fx == 2 ? 0.36f : 0.04f, 0.92f);
       alvo(r, clip, arFcLista, NULL, i, 0);
       snprintf(posS, sizeof posS, "%d", cl[i].pos);
-      snprintf(jS, sizeof jS, "%d", cl[i].jogos);
-      snprintf(vedS, sizeof vedS, "%d-%d-%d", cl[i].v, cl[i].e, cl[i].d);
-      snprintf(sgS, sizeof sgS, "%+d", cl[i].saldo);
-      snprintf(ptsS, sizeof ptsS, "%d", cl[i].pontos);
+      arClassifVals(&cl[i], pct, vals);
       {
-        TxtLinha tp = txt_linha(TXT_G18M, posS, i < 4 ? 156 : 201, i < 4 ? 240 : 212, i < 4 ? 201 : 225, 255);
+        TxtLinha tp = txt_linha(TXT_G18M, posS, fx == 1 ? 156 : 201, fx == 1 ? 240 : 212, fx == 1 ? 201 : 225, 255);
         TxtLinha tn = txt_linha_corta(TXT_G20M, cl[i].nome, 248, 250, 252, 255, cJ - x0 - 160.0f);
-        TxtLinha tj = txt_linha(TXT_G18M, jS, 185, 198, 214, 255);
-        TxtLinha tv = txt_linha(TXT_G18M, vedS, 185, 198, 214, 255);
-        TxtLinha ts = txt_linha(TXT_G18M, sgS, cl[i].saldo > 0 ? 156 : (cl[i].saldo < 0 ? 252 : 185),
-                                cl[i].saldo > 0 ? 240 : (cl[i].saldo < 0 ? 165 : 198),
-                                cl[i].saldo > 0 ? 201 : (cl[i].saldo < 0 ? 165 : 214), 255);
-        TxtLinha tpt = txt_linha(TXT_G21B, ptsS, 255, 255, 255, 255);
+        TxtLinha tj = txt_linha(TXT_G18M, vals[0], 185, 198, 214, 255);
+        TxtLinha tv = txt_linha(TXT_G18M, vals[1], 185, 198, 214, 255);
+        int sr = pct ? 0 : cl[i].saldo;
+        TxtLinha ts = txt_linha(TXT_G18M, vals[2], sr > 0 ? 156 : (sr < 0 ? 252 : 185),
+                                sr > 0 ? 240 : (sr < 0 ? 165 : 198),
+                                sr > 0 ? 201 : (sr < 0 ? 165 : 214), 255);
+        TxtLinha tpt = txt_linha(TXT_G21B, vals[3], 255, 255, 255, 255);
         txt_desenhar(tp, r.x + 22.0f, r.y + (r.h - tp.h) * 0.5f);
         arDesenharEscudo(r.x + 78.0f, r.y + r.h * 0.5f, 34.0f, cl[i].nome, cl[i].sigla, cl[i].logo, NULL);
         txt_desenhar(tn, r.x + 110.0f, r.y + (r.h - tn.h) * 0.5f);

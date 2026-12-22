@@ -68,6 +68,12 @@ int      arena_clipe_url(const char *id, char *url, size_t n);
 #define AR_TJ_FUTUROS     25
 #define AR_MAX_TIME_JOGOS (AR_TJ_PASSADOS + AR_TJ_FUTUROS)
 void arena_pedir_time_jogos(int ligaIdx, const char *teamId);
+// PROXIMOS DOS SEUS TIMES: o proximo jogo (ou o ao vivo) de cada time seguido
+// com id da ESPN, de ate 8 times, pela agenda de cada um. Pedir e barato
+// (refaz de 30 em 30 min ou quando os seguidos mudam). Ordem: ao vivo, depois
+// o mais cedo.
+void arena_pedir_prox_seguidos(void);
+int  arena_prox_seguidos(ArJogo *out, int max);
 int  arena_time_jogos(int ligaIdx, const char *teamId, ArJogo *out, int max, int *carregando);
 
 // Casamento com a IPTV da pessoa (fio da tela, usa guia_lista_canais + EPG).

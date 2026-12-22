@@ -120,6 +120,7 @@ typedef struct {
   int  jogos, v, e, d, saldo, pontos;
   char forma[24];
   char grupo[40];          // conferencia/divisao ("Western Conference", "East", "")
+  char pct[8], gb[8];      // aproveitamento e jogos atras (NBA, NFL, MLB...): ".621", "3.5"; "" no futebol
 } ArClassif;
 
 typedef struct {
@@ -323,6 +324,10 @@ void ar_chave_time(int ligaIdx, const char *teamId, char *dst, size_t n);
 // A temporada inteira do /schedule vira uma janela: ordena por inicio e deixa
 // os `maxPassados` jogos encerrados mais recentes e os `maxFuturos` proximos
 // (agendado ha mais de 2 dias sem jogar = adiado, sai). Devolve o novo n.
+// O PROXIMO JOGO de um time na agenda (/schedule): o ao vivo, senao o
+// agendado mais cedo que ainda nao passou de 12 h (adiados antigos ficam fora).
+// Devolve o indice em `v` ou -1.
+int  ar_proximo_do_time(const ArJogo *v, int n, time_t agora);
 int  ar_janela_time(ArJogo *v, int n, time_t agora, int maxPassados, int maxFuturos);
 // 1 = ao vivo, ou agendado para comecar em ate `janelaSeg` (ou atrasado ate 3 h).
 int  ar_jogo_iminente(const ArJogo *g, time_t agora, int janelaSeg);
