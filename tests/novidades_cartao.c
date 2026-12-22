@@ -37,8 +37,12 @@ static void novaSessao(void) {
   novidades201_teste_esquecer();
 }
 
+// O da 2.0.9 de cima fica visto: os casos abaixo sao do cartao do Legacy+
+// (o par em sequencia tem o seu proprio caso, doisCartoes).
 static void limpar(void) {
-  dados_apagar(novcartao_arquivo());
+  dados_apagar("novidades-209.txt");
+  dados_apagar("novidades-209-legacyplus.txt");
+  dados_gravar("novidades-209.txt", "1\n");
   dados_apagar(N202_ARQ);
   dados_apagar(N201_ARQ);
   dados_apagar("novidades-203.txt");
@@ -55,6 +59,25 @@ static void quadroHome(int homePronta, int player, int detalhe) {
     novidades202_primeira_vez();
     novidades201_primeira_vez();
   }
+}
+
+// Os dois cartoes: o da 2.0.9 abre, ao fechar o do Legacy+ entra no lugar;
+// cada um grava a sua marca so ao fechar.
+static void doisCartoes(void) {
+  limpar();
+  dados_apagar("novidades-209.txt");
+  dados_gravar("novidades-20-guia.txt", "1\n");
+  quadroHome(1, 0, 0);
+  assert(novcartao_aberto() && !strcmp(novcartao_versao(), "2.0.9"));
+  tecla(SDLK_ESCAPE);
+  assert(novcartao_aberto() && !strcmp(novcartao_versao(), "2.0.9 Legacy+"));
+  assert(existe("novidades-209.txt") && !existe("novidades-209-legacyplus.txt"));
+  tecla(SDLK_ESCAPE);
+  assert(!novcartao_aberto() && existe("novidades-209-legacyplus.txt"));
+  novaSessao();
+  quadroHome(1, 0, 0);
+  assert(!novcartao_aberto());
+  puts("PASS: dois cartoes: 2.0.9 e depois Legacy+, uma vez cada");
 }
 
 static void instalacaoNova(void) {
@@ -290,8 +313,9 @@ int main(int argc, char **argv) {
     else espacamento();
     return 0;
   }
-  assert(!strcmp(novcartao_versao(), "2.0.9 Legacy+"));
-  assert(!strcmp(novcartao_arquivo(), "novidades-209-legacyplus.txt"));
+  assert(!strcmp(novcartao_versao(), "2.0.9"));
+  assert(!strcmp(novcartao_arquivo(), "novidades-209.txt"));
+  doisCartoes();
   instalacaoNova();
   vindoDa202();
   vindoDa203();

@@ -180,9 +180,22 @@ __attribute__((unused)) static void novArteDesfocada(int numero, GfxRect r, floa
 
 // ======================================================= O CONTEUDO DA VERSAO
 // Para a proxima versao: um src/novidades/<versao>.inc novo, trocado aqui.
-// O do Legacy+ (209lp.inc) no lugar do da 2.0.9 de cima (209.inc, guardado).
+// DOIS CARTOES EM SEQUENCIA: o da 2.0.9 de cima e depois o do Legacy+, cada
+// um com a sua marca de "ja visto". Abre o primeiro nao visto; ao fechar um,
+// o proximo nao visto entra no lugar (sem esmaecer no meio). Quem ja viu o da
+// 2.0.9 recebe so o do Legacy+. Os .inc definem NOV_ATUAL; o #define da a
+// cada um um nome proprio.
+#define NOV_ATUAL NOV_209
+#include "novidades/209.inc"
+#undef NOV_ATUAL
+#define NOV_ATUAL NOV_209LP
 #include "novidades/209lp.inc"
-#define CT NOV_ATUAL
+#undef NOV_ATUAL
+static const NovConteudo *const NOVS[] = { &NOV_209, &NOV_209LP };
+#define NOV_N ((int)(sizeof NOVS / sizeof *NOVS))
+static int ctIdx;
+#define CT (*NOVS[ctIdx])
+static void usarConteudo(int i);
 
 static const char *artePorNumero(int n) {
   int i;
@@ -338,7 +351,7 @@ int novcartao_itens_visiveis(void) { montar(); return nVis; }
 const char *novcartao_versao(void) { return CT.versao; }
 const char *novcartao_arquivo(void) { return CT.arquivo; }
 void novcartao_teste_relogio(float s) { relogio = s; }
-void novcartao_teste_esquecer(void) { decidido = 0; aberto = 0; }
+void novcartao_teste_esquecer(void) { decidido = 0; aberto = 0; usarConteudo(0); }
 void novcartao_teste_plataforma(unsigned p) { plataformaTeste = p; idiomaMontado = -1; montar(); }
 float novcartao_teste_folga(void) { return folgaLista; }
 int novcartao_teste_cortadas(void) { return frasesCortadas; }
@@ -392,19 +405,43 @@ static void marcarAntigos(void) {
   }
 }
 
+// O primeiro cartao da sequencia a partir de `de` ainda sem a marca, ou -1.
+static int proximoNaoVisto(int de) {
+  int i;
+  for (i = de; i < NOV_N; i++) {
+    char *s = dados_ler(NOVS[i]->arquivo);
+    if (!s) return i;
+    free(s);
+  }
+  return -1;
+}
+
+// Troca o conteudo do cartao: as artes e a montagem sao do conteudo.
+static void usarConteudo(int i) {
+  ctIdx = i;
+  arte[0][0] = 0;
+  idiomaMontado = -1;
+}
+
 static void primeiraVez(void) {
   char *s;
+  int i;
   if (decidido) return;
   decidido = 1;
   marcarAntigos();
-  s = dados_ler(CT.arquivo);
-  if (s) { free(s); return; }
+  i = proximoNaoVisto(0);
+  if (i < 0) return;
   // Sem a marca do guia da 2.0 o guia abre agora (novidades20_primeira_vez,
-  // no mesmo quadro): ele ja conta o app inteiro, e um segundo cartao em
-  // seguida seria demais. Fica visto.
+  // no mesmo quadro): ele ja conta o app inteiro, e um cartao em seguida
+  // seria demais. Ficam todos vistos.
   s = dados_ler("novidades-20-guia.txt");
-  if (!s) { dados_gravar(CT.arquivo, "1\n"); return; }
+  if (!s) {
+    for (; i < NOV_N; i++) dados_gravar(NOVS[i]->arquivo, "1\n");
+    usarConteudo(NOV_N - 1);
+    return;
+  }
   free(s);
+  usarConteudo(i);
   comecar(0.0f);
 }
 
@@ -414,8 +451,15 @@ void novcartao_decidir(int homePronta, int playerAberto, int detalheAberto) {
 }
 
 static void fechar(void) {
-  aberto = 0;
+  int prox;
   dados_gravar(CT.arquivo, "1\n");
+  prox = proximoNaoVisto(ctIdx + 1);
+  if (prox >= 0) {            // o proximo cartao entra no lugar, ja aberto
+    usarConteudo(prox);
+    comecar(entrada);
+    return;
+  }
+  aberto = 0;
   dicascontrole_depois_novidades();
 }
 

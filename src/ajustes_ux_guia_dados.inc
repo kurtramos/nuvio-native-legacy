@@ -378,6 +378,15 @@ static const GuiaEnt GUIA_ENT[] = {
   { 12, "Guia de TV com listas", "aj_tv-minimal-play", 0, "x-guiatv",
     "Várias contas M3U, Xtream e Stalker no mesmo guia, com grade por país e lembretes. Só M3U e IPTV abre a sua lista mais rápido.",
     "Menu › Guia TV | Ajustes › TV ao vivo", AJ_LIVETV_FONTES, GT_GUIA_TV, GX_NADA, GV_NADA },
+  { 12, "Canais gratuitos (iptv-org)", "aj_server", 0, "x-iptvorg",
+    "Listas públicas e gratuitas por país, categoria ou idioma. Cada lista escolhida vira uma conta M3U no guia, até 6 ao mesmo tempo. Alguns canais podem não abrir.",
+    "Ajustes › TV ao vivo › Canais gratuitos (iptv-org)", AJ_IPTVORG, GT_NADA, GX_NADA, GV_NADA },
+  { 12, "Multiview", "aj_layout-dashboard", 0, "x-multiview",
+    "Até quatro canais na tela ao mesmo tempo. Segure OK num canal do guia ou num link da Arena para adicionar. OK escolhe o som, e segurar OK abre as opções.",
+    "Menu › Guia TV › Adicionar ao multiview", -1, GT_GUIA_TV, GX_NADA, GV_NADA },
+  { 12, "Gravações", "aj_circle-dot", 0, "x-dvr",
+    "Grave pelo botão Gravar do player ou segure OK num programa do guia para gravar ou agendar. Os arquivos ficam neste aparelho, e os agendamentos só gravam com o app aberto.",
+    "Menu › Guia TV › Gravações | Ajustes › TV ao vivo › Gravações", AJ_DVR_GRAVACOES, GT_NADA, GX_NADA, GV_NADA },
 };
 #define GUIA_NCAPS 13
-#define GUIA_NENT 119
+#define GUIA_NENT 122

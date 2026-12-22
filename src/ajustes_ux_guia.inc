@@ -111,6 +111,9 @@ static int guiaEntVisivel(int e) {
   int op, i;
   if (e < 0 || e >= GUIA_NENT) return 0;
   op = GUIA_ENT[e].alvo;
+#ifndef NV_ANDROID
+  if (!strcmp(GUIA_ENT[e].id, "x-multiview")) return 0;   // multiview: so o Android
+#endif
   if (GUIA_ENT[e].cap != GUIA_NCAPS - 1 || op < 0) return 1;
   if (foraDestaPlataforma(op) || !ajOpcaoDisponivel(op)) return 0;
   for (i = 0; i < AJ_N_TELA; i++) if (TELA[i].tipo == IT_OPC && TELA[i].op == op) return 1;
