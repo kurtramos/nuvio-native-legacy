@@ -295,6 +295,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only the written notes and their screenshots (docs/ is not in git
+      # except what is added on purpose).
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/release-notes
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           name: NuvioApk
@@ -311,13 +317,39 @@ jobs:
           cp "$f" "$asset"
           prev=$(gh release list -R "$GITHUB_REPOSITORY" -L 1 --json tagName -q '.[0].tagName' 2>/dev/null || true)
           base=${prev:-master}
-          {
-            echo "Nuvio Legacy+ beta build of kurt/main ($GITHUB_SHA)."
-            echo
-            echo "Changes since $base:"
-            gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" \
-              --jq '.commits[] | select(.parents | length == 1) | "- " + (.commit.message | split("\n")[0])' \
-              | tail -n 40 || echo "- (list unavailable)"
-          } > notes.md
+          # Every commit title since the last release (the compare API pages at
+          # 250; no tail cut: a long round used to lose its oldest changes).
+          gh api --paginate "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" \
+            --jq '.commits[] | select(.parents | length == 1) | "- " + (.commit.message | split("\n")[0])' \
+            > commits.txt 2>/dev/null || echo "- (list unavailable)" > commits.txt
+          n=$(grep -c '^- ' commits.txt || true)
+          # Written notes (docs/release-notes/next.md): the part before the
+          # first "---" line is what the TV's update pop-up shows (48 lines at
+          # most; image lines are skipped there). {{SHA}} and {{VER}} pin the
+          # screenshot links to this commit. The commit list goes below, folded.
+          # The file's first line "<!-- since: vX -->" must name the release
+          # it follows, so old notes are never published again.
+          if [ -f docs/release-notes/next.md ] && grep -q "^<!-- since: $base -->" docs/release-notes/next.md; then
+            {
+              sed -e '/^<!-- since: /d' -e "s/{{SHA}}/$GITHUB_SHA/g" -e "s/{{VER}}/$VER/g" docs/release-notes/next.md
+              echo
+              grep -q '^---' docs/release-notes/next.md || echo "---"
+              echo
+              echo "<details><summary>All $n changes since $base</summary>"
+              echo
+              cat commits.txt
+              echo
+              echo "</details>"
+              echo
+              echo "Build of kurt/main ($GITHUB_SHA)."
+            } > notes.md
+          else
+            {
+              echo "Nuvio Legacy+ beta build of kurt/main ($GITHUB_SHA)."
+              echo
+              echo "Changes since $base:"
+              cat commits.txt
+            } > notes.md
+          fi
           gh release create "v$VER" "$asset" -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Nuvio Legacy+ Beta $VER" --notes-file notes.md --latest
