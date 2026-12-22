@@ -1297,7 +1297,9 @@ static const char *V_IDIOMA[]    = { "Automático", "Português", "English", "Ro
                                      "Magyar", "Lietuvių", "Bosanski", "Srpski", "Български", "Ελληνικά",
                                      "Bahasa Indonesia", "Tiếng Việt", "日本語", "简体中文", "繁體中文",
                                      // IDIOMA_AR: text.c junta as letras (bidi.c) na fonte arabe.
-                                     "العربية" };
+                                     "العربية",
+                                     // IDIOMA_FIL (2026-12): Filipino (Tagalog).
+                                     "Filipino" };
 static const char *V_ANIM[]      = { "Completas", "Reduzidas", "Automático" };
 static const char *V_FONTE_UI[]  = { "Inter", "LG Display", "Droid Sans",
                                      "Montserrat", "Roboto",
@@ -5033,6 +5035,7 @@ const char *ajustes_tmdb_idioma(void) {
       case IDIOMA_ZHCN: return "zh-CN";
       case IDIOMA_ZHTW: return "zh-TW";
       case IDIOMA_AR: return "ar-SA";
+      case IDIOMA_FIL: return "fil-PH";
       default:        return "pt-BR";
     }
   }
