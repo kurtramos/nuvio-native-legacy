@@ -9,6 +9,8 @@
 // pede ao SDL que o Voltar chegue ao app em vez de fechar a Activity.
 void android_iniciar(void);
 void android_limpar_cache(void);
+// Fundo de verdade do SDL (onStop): a volta vem do SDL, nao do onResume.
+void android_fundo_real(void);
 // Saved device mode: changes the existing Activity, without recreating native state.
 void android_interface_modo(int mobile);
 // Mini player "So audio" e LegacyMusic "Continuar tocando": 1 = o player
