@@ -20,6 +20,8 @@
 #include "js.h"
 #include "layout.h"
 #include "legacytube.h"
+#include "lmaddon.h"
+#include "lmaddontela.h"
 #include "lmletra.h"
 #include "lmusica.h"
 #include "ltbib.h"
@@ -121,7 +123,10 @@ static float libGwCache = 1200.0f;
 static int nFiltrosVisiveis = 6;
 static int homeRecVisiveis = 0;
 static int homeMixVisiveis = 0;
-static int buscaLocIdx[8], buscaLocN = 0, buscaYtN = 0;
+static int buscaAddons = 0;      // esta busca pergunta aos addons de musica (lmstudio_busca.inc)
+static void buscaComecar(int digitada);
+static void buscaFechar(void);
+static void deAbrir(void);
 static int permOkAnt = -1;
 
 static int filaReordenando = 0;
@@ -135,6 +140,8 @@ static int shareModal = 0;
 static int maisModal = 0;       // Studio 2: o menu "..." do Tocando agora
 static int maisFoco = 0;        // 0 Equalizador, 1 Repetir, 2 Reproducao automatica, 3 Estilo do player,
                                 // 4 Caminho do audio, 5 Aleatorio, 6 Fila, 7 Compartilhar
+static int deModal = 0;         // "Tocar de" (lmstudio_tocarde.inc)
+static float deScroll = 0.0f, deMaxScroll = 0.0f, buscaScroll = 0.0f, buscaMaxScroll = 0.0f;
 static int caminhoModal = 0;    // Studio 2: o painel Caminho do audio (lmstudio_hw.inc)
 // Hardware: a gaveta de metal (0 fechada, 1 Fila, 2 Letras), quanto ja saiu
 // (0..1, animado em hwPasso) e a rolagem da fila dentro dela.
@@ -308,6 +315,8 @@ static const char *capaDeItem(const LtItem *it, char *buf, size_t n) {
     return "";
   }
   if (it->capa[0]) return it->capa;
+  // O historico guarda a musica de um addon sem a capa: ela esta no mapa dele.
+  if (lmaddon_eh(it->id)) { lmaddon_capa(it->id, buf, n); return buf; }
   if (it->id[0]) {
     snprintf(buf, n, "https://i.ytimg.com/vi/%s/hqdefault.jpg", it->id);
     return buf;
@@ -555,6 +564,7 @@ static void irParaAba(int nova) {
   lyricsSheet = 0;
   maisModal = 0;
   caminhoModal = 0;
+  deModal = 0;
   hwGaveta = 0; hwGavetaT = 0.0f;
   if (aba == ST_BIBLIOTECA) {
     zona = ST_Z_CONTEUDO;
@@ -603,7 +613,7 @@ static void ptBuscar(int a, int b) {
   buscando = 1;
   teclado_abrir(i18n("Buscar música ou artista"), buscaTxt, sizeof buscaTxt);
 }
-static void ptLimparBusca(int a, int b) { (void)a; (void)b; buscaAtiva = 0; buscaTxt[0] = 0; }
+static void ptLimparBusca(int a, int b) { (void)a; (void)b; buscaFechar(); buscaTxt[0] = 0; }
 static void ptPermAudio(int a, int b) { (void)a; (void)b; lmstudio_lib_pedir_permissao_audio(); }
 static void ptEscanearLocal(int a, int b) { (void)a; (void)b; lmstudio_lib_escanear_local(1); }
 // MUST B: NAO escaneia antes do seletor retornar; onActivityResult dispara rescan automatico!
@@ -627,8 +637,7 @@ static void ptMood(int idx, int b) {
   };
   if (idx >= 0 && idx < 8) {
     snprintf(buscaTxt, sizeof buscaTxt, "%s", Q[idx]);
-    if (legacytube_disponivel()) lmus_lista_pedir(LM_L_HUMOR, "buscarMusica", buscaTxt);
-    buscaAtiva = 1; aba = ST_INICIO; zona = ST_Z_CONTEUDO; focoIdx = 0;
+    buscaComecar(0);
   }
 }
 
@@ -674,8 +683,33 @@ static void ptTocarHome(int idx, int origem) {
   if (origem == 0 && legacytube_disponivel()) n = legacytube_itens_slot(LT_SLOT_INICIO, v, 48);
   else if (origem == 1) n = obterRecentes(v, 24);
   else if (origem == 2 && legacytube_disponivel()) n = lmus_lista_itens(LM_L_PARAVOCE, v, 48);
-  else if (origem == 3 && legacytube_disponivel()) n = lmus_lista_itens(LM_L_HUMOR, v, 48);
   if (idx >= 0 && idx < n) { lmus_tocar_lista(v, n, idx); irParaAba(ST_TOCANDO); }
+}
+
+// SALVAR A MUSICA DE UM ADDON. As Salvas vao para os outros aparelhos e para a
+// conta do YouTube, e o id e a capa de um addon sao so dele (o link pode levar
+// uma chave da pessoa). Entao fica salva a mesma musica no YouTube Music; ela
+// continua tocando do addon, pela ordem. Sem par la, nao da para salvar.
+static char salvarId[24];
+static void salvarDoAddon(void) {
+  LtItem cur, it;
+  char yt[24];
+  int r;
+  if (!salvarId[0]) return;
+  if (!lmus_atual(&cur) || strcmp(cur.id, salvarId)) { salvarId[0] = 0; return; }
+  if (!(r = lmaddon_yt(&cur, yt, sizeof yt))) return;     // procurando: _atualizar tenta de novo
+  salvarId[0] = 0;
+  if (r < 0) {
+    ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Não dá para salvar: esta música não está no YouTube Music"), 3500u, 0);
+    return;
+  }
+  memset(&it, 0, sizeof it);
+  snprintf(it.id, sizeof it.id, "%s", yt);
+  snprintf(it.titulo, sizeof it.titulo, "%s", cur.titulo); snprintf(it.canal, sizeof it.canal, "%s", cur.canal);
+  snprintf(it.capa, sizeof it.capa, "https://i.ytimg.com/vi/%s/hqdefault.jpg", yt);
+  it.duracao = cur.duracao;
+  ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &it, (long long)time(NULL));
+  legacytube_bib_gravar();
 }
 
 static void ptCtrl(int ac, int b) {
@@ -684,7 +718,8 @@ static void ptCtrl(int ac, int b) {
   if (ac == 0) lmus_anterior();
   else if (ac == 1) lmus_alternar_pausa();
   else if (ac == 2) lmus_proxima();
-  else if (ac == 3 && tem && strncmp(cur.id, "loc:", 4) && strncmp(cur.id, "sub:", 4)) {
+  else if (ac == 3 && tem && lmaddon_eh(cur.id)) { snprintf(salvarId, sizeof salvarId, "%s", cur.id); salvarDoAddon(); }
+  else if (ac == 3 && tem && !lmus_id_local(cur.id)) {
     ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &cur, (long long)time(NULL));
     legacytube_bib_gravar();
   }
@@ -735,7 +770,7 @@ static void ptLetraSeek(int ms, int b) {
   if (alvoSeg < 0.0) alvoSeg = 0.0;
   lmus_buscar(alvoSeg);
 }
-static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; caminhoModal = 0; }
+static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; caminhoModal = 0; deModal = 0; }
 static void ptSyncYt(int a, int b) {
   (void)a; (void)b;
   if (ytconta_ligada()) {
@@ -768,11 +803,13 @@ static int stRolar(const PonteiroRolagem *e) {
     return 0;
   }
   float *v = NULL, mx = 0.0f;
-  int letra = lyricsSheet || (aba == ST_TOCANDO && hwGaveta == 2);
-  if (letra) { v = &letraScroll; mx = letraMaxScroll; }
+  int letra = !deModal && (lyricsSheet || (aba == ST_TOCANDO && hwGaveta == 2));
+  if (deModal) { v = &deScroll; mx = deMaxScroll; }
+  else if (letra) { v = &letraScroll; mx = letraMaxScroll; }
   else if (aba == ST_TOCANDO && hwGaveta == 1) { v = &hwGavScroll; mx = hwGavMaxScroll; }
   else if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) { v = &libScroll; mx = libMaxScroll; }
   else if (aba == ST_FILA) { v = &filaScroll; mx = filaMaxScroll; }
+  else if (aba == ST_INICIO && buscaAtiva) { v = &buscaScroll; mx = buscaMaxScroll; }
   else if (modoCelular() && aba == ST_INICIO) { v = &homeScroll; mx = homeMaxScroll; }
   if (!v || mx <= 1.0f) return 0;
   if (e->fase == PONT_ROL_INICIO) return 1;
@@ -994,64 +1031,11 @@ static void cartaoArte(GfxRect cr, const char *url, const char *tit, const char 
 }
 static float alturaRotulosCartao(void) { return 18.0f + altTxt(TXT_G21B) + altTxt(TXT_CAPTION); }
 
+#include "lmstudio_busca.inc"
+
 static void desenharInicio(float W, float H) {
   float topo = modoCelular() ? 88.0f : 140.0f;
-  if (buscaAtiva) {
-    float lx = x0(), y = topo;
-    char tit[220];
-    snprintf(tit, sizeof tit, "%s: %s", i18n("Resultados"), buscaTxt);
-    float limW = largPilula("aj_x", i18n("Limpar"), 48.0f);
-    TxtLinha tl = txt_linha_corta(modoCelular() ? TXT_G26B : TXT_G30B, tit, 245, 248, 250, 255, W - lx - limW - 80.0f);
-    txt_desenhar(tl, lx, y);
-    desenharPilulaIc((GfxRect){W - 48.0f - limW, y + tl.h * 0.5f - 24.0f, limW, 48}, "aj_x", i18n("Limpar"), 0, 0, ptLimparBusca, 0, 0);
-    y += tl.h + 22.0f;
-    LtItem yt[24];
-    int nYt = legacytube_disponivel() ? lmus_lista_itens(LM_L_HUMOR, yt, 24) : 0;
-    int est = legacytube_disponivel() ? lmus_lista_estado(LM_L_HUMOR) : LT_PRONTO;
-    if (est == LT_CARREGANDO && nYt == 0) {
-      dTxt(TXT_BODY, i18n("Buscando músicas..."), lx, y + 12, 195, 210, 205, 230);
-      buscaLocN = 0; buscaYtN = 0;
-      return;
-    }
-    atualizarLibCache();
-    buscaLocN = 0;
-    float h1 = altTxt(TXT_G21B), h2 = altTxt(TXT_CAPTION);
-    float rowH = fmaxf(h1 + h2 + 24.0f, toqueMin());
-    char cbuf[640];
-    for (int i = 0; i < libCacheN && buscaLocN < 5 && y < H - 240; i++) {
-      if (contemSemCaixa(libCache[i].titulo, buscaTxt) || contemSemCaixa(libCache[i].artista, buscaTxt) ||
-          contemSemCaixa(libCache[i].album, buscaTxt)) {
-        buscaLocIdx[buscaLocN] = i;
-        GfxRect r = { lx, y, W - lx - 48, rowH };
-        int foc = (zona == ST_Z_CONTEUDO && focoIdx == buscaLocN);
-        gfx_cor(r, 0.20f, 1, 1, 1, foc ? 0.14f : 0.05f);
-        if (foc) gfx_anel_fora(r, 0.20f, 3.0f, 3.0f, 1, 1, 1, 0.96f);
-        float ad = rowH - 16.0f;
-        const char *curl = lmstudio_lib_capa_url(libCache[i].id, cbuf, sizeof cbuf) ? cbuf : "";
-        desenharCapa((GfxRect){r.x + 8, r.y + 8, ad, ad}, 0.16f, curl, 0);
-        float ty = r.y + (rowH - h1 - h2) * 0.5f;
-        dTxtLim(TXT_G21B, libCache[i].titulo, r.x + ad + 24, ty, r.w - ad - 180, 245, 248, 250, 255);
-        dTxtLim(TXT_CAPTION, libCache[i].artista, r.x + ad + 24, ty + h1, r.w - ad - 180, 170, 188, 182, 230);
-        alvo(r, NULL, ptFaixaLib, i, 0);
-        y += rowH + 8.0f; buscaLocN++;
-      }
-    }
-    int cols = modoCelular() ? 2 : 6;
-    float gap = modoCelular() ? 14.0f : 26.0f, cw = (W - lx - 48.0f - gap * (cols - 1)) / cols;
-    float rot = alturaRotulosCartao();
-    buscaYtN = 0;
-    for (int i = 0; i < nYt; i++) {
-      int col = i % cols, row = i / cols;
-      float cx = lx + col * (cw + gap), cy = y + row * (cw + rot + gap);
-      if (cy + cw + rot > H - (modoCelular() ? 150.0f : 10.0f)) break;
-      GfxRect cr = { cx, cy, cw, cw };
-      cartaoArte(cr, yt[i].capa, yt[i].titulo, yt[i].canal, NULL, zona == ST_Z_CONTEUDO && focoIdx == buscaLocN + i);
-      alvo((GfxRect){cx, cy, cw, cw + rot}, NULL, ptTocarHome, i, 3);
-      buscaYtN++;
-    }
-    if (buscaLocN == 0 && buscaYtN == 0) dTxt(TXT_BODY, i18n("Nenhum resultado encontrado."), lx, y + 12, 185, 198, 195, 230);
-    return;
-  }
+  if (buscaAtiva) { desenharBusca(W, H, topo); return; }
 
   float lx = x0();
   LtItem cur, inicio[24], rec[16], pv[16];
@@ -1753,7 +1737,12 @@ static void lerNP(StNP *n) {
     const char *u = capaDeItem(&n->cur, cb, sizeof cb);
     snprintf(n->curl, sizeof n->curl, "%s", capaGrande(u, big, sizeof big));
     const LtBib *bib = legacytube_bib();
-    n->salvo = bib ? ltbib_depois_tem(bib, n->cur.id) : 0;
+    char yt[24], quem[80];
+    n->salvo = !bib ? 0 : !lmaddon_eh(n->cur.id) ? ltbib_depois_tem(bib, n->cur.id)
+             : lmaddon_yt_sabido(n->cur.id, yt, sizeof yt) && ltbib_depois_tem(bib, yt);
+    // Enquanto um addon nao responde, a linha do artista diz quem esta sendo perguntado.
+    if (lmus_estado() == LM_RESOLVENDO && lmaddon_perguntando(quem, sizeof quem))
+      snprintf(n->cur.canal, sizeof n->cur.canal, i18n("Perguntando a %s…"), quem);
   }
   int kbps = 0;
   if (lmus_audio_detalhe(n->codec, sizeof n->codec, &n->bits, &n->hz, &kbps, n->origem, sizeof n->origem)) {
@@ -3051,9 +3040,19 @@ static void desenharShareModal(float W, float H) {
 // O Equalizador vem primeiro, com a predefinicao atual na linha; Repetir e
 // Reproducao automatica sao duas linhas separadas (uma nao mexe na outra).
 // Estilo do player anda pelos 4 visuais e depois pelas 4 maquinas do Hardware.
-#define MAIS_N 8
+// "Tocar de" so aparece com addons de musica e numa musica que eles podem ter.
+#define MAIS_N 9
+#include "lmstudio_tocarde.inc"
+static int maisLinhas(int *id) {
+  static const int L[MAIS_N] = { 0, 1, 2, 3, 8, 4, 5, 6, 7 };
+  LtItem cur;
+  int com = lmus_atual(&cur) && dePode(&cur), n = 0, v[MAIS_N];
+  for (int i = 0; i < MAIS_N; i++) if (L[i] != 8 || com) v[n++] = L[i];
+  if (id) memcpy(id, v, sizeof *v * (size_t)n);
+  return n;
+}
 // Tela baixa (telefone deitado): o menu vira duas colunas de 4 linhas.
-static int mais2Colunas(void) { return 22.0f * 2.0f + fmaxf(70.0f, toqueMin() + 8.0f) * MAIS_N > ST_H - 40.0f; }
+static int mais2Colunas(void) { return 22.0f * 2.0f + fmaxf(70.0f, toqueMin() + 8.0f) * maisLinhas(NULL) > ST_H - 40.0f; }
 static void estiloProx(void) {
   int s = ajustes_lm_skin();
   if (s < 4) { ptSkin(s + 1, 0); if (s + 1 == 4) ajustes_lm_definir_maquina(0); }
@@ -3061,9 +3060,11 @@ static void estiloProx(void) {
   else ptSkin(0, 0);
 }
 static void ptMais(int i, int b) {
+  int id[MAIS_N], n = maisLinhas(id);
   (void)b;
+  if (i < 0 || i >= n) return;
   maisFoco = i;
-  switch (i) {
+  switch (id[i]) {
     case 0: maisModal = 0; eqtela_abrir(); break;
     case 1: lmus_repetir_ciclar(); break;
     case 2: ajustes_lm_definir_radio_fim(!ajustes_lm_radio_fim()); break;
@@ -3071,6 +3072,7 @@ static void ptMais(int i, int b) {
     case 4: maisModal = 0; caminhoLer(); caminhoModal = 1; break;
     case 5: lmus_aleatorio_alternar(); break;
     case 6: maisModal = 0; irParaAba(ST_FILA); break;
+    case 8: maisModal = 0; deAbrir(); break;
     default: maisModal = 0; shareModal = 1; break;
   }
 }
@@ -3086,19 +3088,23 @@ static void desenharMaisModal(float W, float H) {
   int skin = ajustes_lm_skin();
   const char *estilo = skin == 4 ? hwNomeMaquina(ajustes_lm_maquina()) : i18n(SKN[skin >= 0 && skin < 4 ? skin : 0]);
   const char *ics[MAIS_N] = { "aj_sliders-horizontal", rep == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", "lms_infinity",
-                              "aj_disc-3", "aj_audio-lines", "aj_shuffle", "aj_list-music", "lms_share" };
+                              "aj_disc-3", "aj_audio-lines", "aj_shuffle", "aj_list-music", "lms_share", "aj_puzzle" };
   const char *rot[MAIS_N] = { i18n("Equalizador"),
                               rep == LM_REP_TUDO ? i18n("Repetir tudo") : rep == LM_REP_UMA ? i18n("Repetir uma") : i18n("Repetir desligado"),
                               i18n("Reprodução automática"), i18n("Estilo do player"), i18n("Caminho do áudio"),
-                              i18n("Aleatório"), i18n("Fila"), i18n("Compartilhar") };
+                              i18n("Aleatório"), i18n("Fila"), i18n("Compartilhar"), i18n("Tocar de") };
+  char de[80] = "";
+  if (!strcmp(lmus_fonte(), LMA_YT)) snprintf(de, sizeof de, "YouTube Music");
+  else if (lmus_fonte()[0]) lmaddon_nome_de(lmus_fonte(), de, sizeof de);
   const char *val[MAIS_N] = { eq && eq->ligado ? i18n(someq_preset_nome(eq->preset)) : i18n("Desligado"), NULL,
                               ajustes_lm_radio_fim() ? i18n("Ligado") : i18n("Desligado"), estilo,
                               cam.ok ? caminhoVeredito() : NULL,
-                              lmus_aleatorio() ? i18n("Ligado") : i18n("Desligado"), NULL, NULL };
-  int ativo[MAIS_N] = { 0, rep != LM_REP_NAO, ajustes_lm_radio_fim(), 0, 0, lmus_aleatorio(), 0, 0 };
+                              lmus_aleatorio() ? i18n("Ligado") : i18n("Desligado"), NULL, NULL, de[0] ? de : NULL };
+  int ativo[MAIS_N] = { 0, rep != LM_REP_NAO, ajustes_lm_radio_fim(), 0, 0, lmus_aleatorio(), 0, 0, 0 };
+  int lin[MAIS_N], nLin = maisLinhas(lin);
   float rowH = fmaxf(70.0f, toqueMin() + 8.0f), pad = 22.0f;
-  // Tela baixa (telefone deitado): duas colunas de 4 em vez de 8 linhas.
-  int cols = mais2Colunas() ? 2 : 1, porCol = (MAIS_N + cols - 1) / cols;
+  // Tela baixa (telefone deitado): duas colunas.
+  int cols = mais2Colunas() ? 2 : 1, porCol = (nLin + cols - 1) / cols;
   float mw = modoCelular() ? W - 32.0f : fminf(640.0f, W * 0.42f);
   float mh = pad * 2.0f + rowH * porCol;
   GfxRect m = { (W - mw) * 0.5f, (H - mh) * 0.5f, mw, mh };
@@ -3109,21 +3115,22 @@ static void desenharMaisModal(float W, float H) {
   gfx_cor(m, 0.06f, 0.05f, 0.09f, 0.08f, 0.97f);
   gfx_anel(m, 0.06f, 1.2f, 1, 1, 1, 0.16f);
   if (maisFoco < 0) maisFoco = 0;
-  if (maisFoco >= MAIS_N) maisFoco = MAIS_N - 1;
-  for (int i = 0; i < MAIS_N; i++) {
+  if (maisFoco >= nLin) maisFoco = nLin - 1;
+  for (int i = 0; i < nLin; i++) {
+    int q = lin[i];
     GfxRect r = { m.x + 10.0f + (i / porCol) * colW, m.y + pad + (i % porCol) * rowH, colW, rowH - 6.0f };
     int foc = (maisFoco == i);
     if (foc) { gfx_cor(r, 0.22f, 1, 1, 1, 0.12f); gfx_anel_fora(r, 0.22f, 2.0f, 2.5f, 1, 1, 1, 0.96f); }
     float is = fminf(34.0f, r.h * 0.5f);
-    gfx_icone((GfxRect){r.x + 18.0f, r.y + (r.h - is) * 0.5f, is, is}, ics[i],
-              ativo[i] ? ac[0] : 0.90f, ativo[i] ? ac[1] : 0.93f, ativo[i] ? ac[2] : 0.92f, 1.0f);
+    gfx_icone((GfxRect){r.x + 18.0f, r.y + (r.h - is) * 0.5f, is, is}, ics[q],
+              ativo[q] ? ac[0] : 0.90f, ativo[q] ? ac[1] : 0.93f, ativo[q] ? ac[2] : 0.92f, 1.0f);
     float tx = r.x + 18.0f + is + 18.0f, vw = 0.0f;
-    if (val[i]) {
-      TxtLinha vl = txt_linha_corta(TXT_BODY, val[i], c255(ac[0]), c255(ac[1]), c255(ac[2]), 255, r.w * 0.40f);
+    if (val[q]) {
+      TxtLinha vl = txt_linha_corta(TXT_BODY, val[q], c255(ac[0]), c255(ac[1]), c255(ac[2]), 255, r.w * 0.40f);
       vw = (float)vl.w;
       txt_desenhar(vl, r.x + r.w - 20.0f - vl.w, r.y + (r.h - vl.h) * 0.5f);
     }
-    TxtLinha tl = txt_linha_corta(TXT_G21B, rot[i], 245, 248, 250, 255, r.x + r.w - 40.0f - vw - tx);
+    TxtLinha tl = txt_linha_corta(TXT_G21B, rot[q], 245, 248, 250, 255, r.x + r.w - 40.0f - vw - tx);
     txt_desenhar(tl, tx, r.y + (r.h - tl.h) * 0.5f);
     alvo(r, NULL, ptMais, i, 0);
   }
@@ -3166,7 +3173,7 @@ void lmstudio_ui_abrir(void) {
   lmstudio_lib_atualizar_servidor(0);
   aba = ST_INICIO; abaAnterior = ST_INICIO;
   zona = ST_Z_CONTEUDO; focoIdx = 0; focoMudou = 0;
-  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; caminhoModal = 0; buscaAtiva = 0;
+  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; caminhoModal = 0; deModal = 0; buscaAtiva = 0;
 }
 
 int lmstudio_ui_quer_sair(void) { int r = sair; sair = 0; return r; }
@@ -3186,8 +3193,7 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
       else if (srvCampoEdit == 2) snprintf(srvPassBuf, sizeof srvPassBuf, "%s", t);
       else if (buscando && t[0]) {
         snprintf(buscaTxt, sizeof buscaTxt, "%s", t);
-        if (legacytube_disponivel()) lmus_lista_pedir(LM_L_HUMOR, "buscarMusica", buscaTxt);
-        buscaAtiva = 1; aba = ST_INICIO; zona = ST_Z_CONTEUDO; focoIdx = 0;
+        buscaComecar(1);
       }
       srvCampoEdit = -1; buscando = 0;
     } else if (tr == TECLADO_CANCELOU) {
@@ -3214,6 +3220,7 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
   hwPasso(dt, lmus_estado() == LM_TOCANDO);
   if (aba == ST_TOCANDO && ajustes_lm_skin() == 4) hwSomTalvezPreparar();
   if (camLerPedido || (caminhoModal && (Uint32)(agora - camLido) > 2000u)) { camLerPedido = 0; caminhoLer(); }
+  if (salvarId[0]) salvarDoAddon();
   if (tem) {
     atualizarPaleta(&cur);
     lmletra_pedir(cur.id, cur.titulo, cur.canal, (double)cur.duracao);
@@ -3253,6 +3260,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
     else if (aba == ST_TOCANDO && hwGaveta == 1) { hwGavScroll += d; if (hwGavScroll < 0.0f) hwGavScroll = 0.0f; }
     else if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) { libScroll += d; if (libScroll < 0.0f) libScroll = 0.0f; }
     else if (aba == ST_FILA) { filaScroll += d; if (filaScroll < 0.0f) filaScroll = 0.0f; }
+    else if (aba == ST_INICIO && buscaAtiva) { buscaScroll += d; if (buscaScroll < 0.0f) buscaScroll = 0.0f; }
     else if (modoCelular() && aba == ST_INICIO) { homeScroll += d; if (homeScroll < 0.0f) homeScroll = 0.0f; }
     return;
   }
@@ -3278,13 +3286,14 @@ void lmstudio_ui_evento(const SDL_Event *e) {
 
   if (nv_tecla_voltar(e)) {
     if (shareModal) { shareModal = 0; return; }
+    if (deModal) { deModal = 0; return; }
     if (caminhoModal) { caminhoModal = 0; return; }
     if (maisModal) { maisModal = 0; return; }
     if (srvModal) { srvModal = 0; return; }
     if (contaModal) { contaModal = 0; return; }
     if (aba == ST_TOCANDO && hwGaveta) { hwGaveta = 0; return; }
     if (lyricsSheet) { lyricsSheet = 0; return; }
-    if (buscaAtiva) { buscaAtiva = 0; return; }
+    if (buscaAtiva) { buscaVoltar(); return; }
     if (aba == ST_FILA) { if (filaReordenando) filaReordenando = 0; else irParaAba(ST_TOCANDO); return; }
     if (aba == ST_TOCANDO) { irParaAba(abaAnterior); return; }
     if (aba != ST_INICIO) { irParaAba(ST_INICIO); return; }
@@ -3294,11 +3303,12 @@ void lmstudio_ui_evento(const SDL_Event *e) {
 
   if (shareModal) { if (k == SDLK_RETURN || k == SDLK_KP_ENTER) shareModal = 0; return; }
   if (caminhoModal) { if (k == SDLK_RETURN || k == SDLK_KP_ENTER) caminhoModal = 0; return; }
+  if (deModal) { deTecla(k); return; }
   if (maisModal) {
     if (k == SDLK_UP && maisFoco > 0) maisFoco--;
-    else if (k == SDLK_DOWN && maisFoco < MAIS_N - 1) maisFoco++;
-    else if (k == SDLK_RIGHT && maisFoco + 4 < MAIS_N && mais2Colunas()) maisFoco += 4;
-    else if (k == SDLK_LEFT && maisFoco >= 4 && mais2Colunas()) maisFoco -= 4;
+    else if (k == SDLK_DOWN && maisFoco < maisLinhas(NULL) - 1) maisFoco++;
+    else if (k == SDLK_RIGHT && maisFoco + (maisLinhas(NULL) + 1) / 2 < maisLinhas(NULL) && mais2Colunas()) maisFoco += (maisLinhas(NULL) + 1) / 2;
+    else if (k == SDLK_LEFT && maisFoco >= (maisLinhas(NULL) + 1) / 2 && mais2Colunas()) maisFoco -= (maisLinhas(NULL) + 1) / 2;
     else if (k == SDLK_LEFT) maisModal = 0;
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptMais(maisFoco, 0);
     return;
@@ -3514,23 +3524,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   }
 
   // Item 14: navegacao e OK nos Resultados de Busca (nunca cai na Home!)
-  if (buscaAtiva) {
-    int totalB = buscaLocN + buscaYtN;
-    if (k == SDLK_UP) {
-      if (focoIdx > 0) focoIdx--;
-      else { zona = ST_Z_TOPO; cursorTopo = 5; }
-    } else if (k == SDLK_DOWN) {
-      if (focoIdx + 1 < totalB) focoIdx++;
-    } else if (k == SDLK_LEFT) {
-      if (focoIdx > 0) focoIdx--;
-    } else if (k == SDLK_RIGHT) {
-      if (focoIdx + 1 < totalB) focoIdx++;
-    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (focoIdx >= 0 && focoIdx < buscaLocN) ptFaixaLib(buscaLocIdx[focoIdx], 0);
-      else if (focoIdx >= buscaLocN && focoIdx < totalB) ptTocarHome(focoIdx - buscaLocN, 3);
-    }
-    return;
-  }
+  if (buscaAtiva) { buscaTecla(k); return; }
 
   // Inicio (Minor H: clampa a homeRecVisiveis e homeMixVisiveis!)
   if (k == SDLK_UP) {
@@ -3590,6 +3584,7 @@ void lmstudio_ui_desenhar(Uint32 agora) {
   if (lyricsSheet) desenharLyricsSheet(W, H);
   if (srvModal) desenharSrvModal(W, H);
   if (maisModal) desenharMaisModal(W, H);
+  if (deModal) desenharTocarDe(W, H);
   if (caminhoModal) desenharCaminhoModal(W, H);
   if (shareModal) desenharShareModal(W, H);
   if (contaModal) desenharContaModal(W, H);

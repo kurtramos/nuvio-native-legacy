@@ -833,6 +833,18 @@ int lmaddon_yt_agora(const char *id, const char *tit, const char *art, long dur,
   free(v);
   return yt[0] != 0;
 }
+int lmaddon_yt_sabido(const char *id, char *yt, size_t n) {
+  Adn *a;
+  yt[0] = 0;
+  entrar(); if ((a = adnDe(id))) snprintf(yt, n, "%s", a->yt); sair();
+  return yt[0] != 0;
+}
+void lmaddon_capa(const char *id, char *d, size_t n) {
+  Adn *a;
+  if (!n) return;
+  d[0] = 0;
+  entrar(); if ((a = adnDe(id))) snprintf(d, n, "%s", a->f.capa); sair();
+}
 static char ytPedido[24]; static int ytRodando;
 static void *fioYt(void *arg) {
   LtItem *it = arg;

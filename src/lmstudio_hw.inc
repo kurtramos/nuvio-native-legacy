@@ -764,7 +764,8 @@ static void desenharHardware(const StNP *n, float W, float H) {
 typedef struct {
   int ok;
   char codec[16];
-  int bits, hz, kbps, canais, origem;      // origem: 0 local, 1 servidor, 2 LegacyTube
+  int bits, hz, kbps, canais, origem;      // origem: 0 local, 1 servidor, 2 YouTube Music, 3 addon de musica
+  char addon[80];
   char decoder[96], disp[8];
   int saiHz, saiBits, saiFloat, offload;
   int eq, eqPreset, norm, reamostra;
@@ -781,6 +782,7 @@ static void caminhoLer(void) {
   cam.ok = 1;
   lmus_audio_detalhe(cam.codec, sizeof cam.codec, &cam.bits, &cam.hz, &cam.kbps, NULL, 0);
   cam.origem = !strncmp(cur.id, "loc:", 4) ? 0 : !strncmp(cur.id, "sub:", 4) ? 1 : 2;
+  if (cam.origem == 2 && lmus_fonte()[0] && strcmp(lmus_fonte(), LMA_YT) && lmaddon_nome_de(lmus_fonte(), cam.addon, sizeof cam.addon)) cam.origem = 3;
   char *js = lmus_kotlin("caminhoAudio", "");
   if (js) {
     js_texto(js, NULL, "decoder", cam.decoder, sizeof cam.decoder);
@@ -875,7 +877,7 @@ static void desenharCaminhoModal(float W, float H) {
   float ac[3]; caminhoCor(ac);
   // Os valores de cada etapa.
   char sFmt[24], sBits[24], sHz[24], sKb[24], sCan[24], sDec[96], sPcm[32], sEq[64], sRe[64], sSaiHz[24];
-  const char *sOrig = cam.origem == 0 ? i18n("Armazenamento local") : cam.origem == 1 ? i18n("Meu servidor") : "LegacyTube";
+  const char *sOrig = cam.origem == 0 ? i18n("Armazenamento local") : cam.origem == 1 ? i18n("Meu servidor") : cam.origem == 3 ? cam.addon : "LegacyTube";
   { size_t i; for (i = 0; i < sizeof sFmt - 1 && cam.codec[i]; i++) sFmt[i] = (char)toupper((unsigned char)cam.codec[i]); sFmt[i] = 0; }
   if (cam.bits > 0) snprintf(sBits, sizeof sBits, "%d-bit", cam.bits); else sBits[0] = 0;
   fmtKhz(cam.hz, sHz, sizeof sHz);

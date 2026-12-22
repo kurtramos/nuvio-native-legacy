@@ -90,6 +90,8 @@ int  lmaddon_perguntando(char *nome, size_t n);     // "Perguntando a X": 1 enqu
 // O video do YouTube Music da musica de um addon. 1 = achado, 0 = procurando
 // (em fundo), -1 = nao tem. `_agora` BLOQUEIA.
 int  lmaddon_yt(const LtItem *it, char *yt, size_t n);
+int  lmaddon_yt_sabido(const char *id, char *yt, size_t n);        // so o que o mapa ja sabe
+void lmaddon_capa(const char *id, char *dst, size_t n);           // a capa que o addon deu ("" sem)
 int  lmaddon_yt_agora(const char *id, const char *titulo, const char *artista, long dur, char *yt, size_t n);
 void lmaddon_tocou(const char *id);                 // guarda no disco: o historico toca de novo
 
