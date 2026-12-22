@@ -39,6 +39,8 @@ typedef struct {
   int alvo, tela, exemplo, visual;
 } GuiaEnt;
 #include "ajustes_ux_guia_dados.inc"
+// A cena do Guia nos Ajustes (ajcT_guia, ajustes_ux_cenas_titulo.inc) desenha 13 ladrilhos.
+_Static_assert(GUIA_NCAPS == 13, "atualize NCAP em ajcT_guia");
 #include "p2pmotor.h"
 
 // O cartao do P2P (gerado de guia.json) descreve so o servidor da rede. Num
