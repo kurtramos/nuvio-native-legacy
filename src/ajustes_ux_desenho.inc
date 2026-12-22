@@ -841,6 +841,7 @@ static const char *ajSelo(int op) {
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return "Android";
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return "Android";
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return "Android";
+  if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_TROCAR_TRAD) return "Android";
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return "Android";
   if (uxAvancada(op)) return "Avançado";
   if (!uxTemPadrao(op)) return NULL;
@@ -1371,7 +1372,8 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
         (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) ||
         (op >= AJ_ARENA_ESCONDER_PLACAR && op <= AJ_ARENA_ALERTAS) ||
         op == AJ_ARENA_TODAS_LIGAS || op == AJ_ARENA_APISPORTS ||
-        (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR)) {
+        (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) ||
+        (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_TROCAR_TRAD)) {
       int r8, g8, b8;
       float w = ajCaps(TXT_G16B, "Novo", 1.9f, -1, 0, 0);
       ajAcento8(&r8, &g8, &b8);

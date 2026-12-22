@@ -69,6 +69,8 @@
 #include "ilha.h"
 #include "ltbib.h"
 #include "ajustes.h"
+#include "som.h"
+#include "someq.h"
 #include "anim.h"
 #include "ctxlista.h"
 #include "escala.h"
@@ -698,13 +700,21 @@ static void fecharTocando(void) { tocandoAberto = 0; zona = Z_MINI; miniFoco = 0
 static int abrirMenu(const LtItem *it) {
   if (!it) return 0;
   menuItem = *it; menuN = 0;
+  { LtItem cur;   // Studio 2: no Tocando agora, a musica atual abre com o Equalizador primeiro
+    int ehAtual = tocandoAberto && lmus_atual(&cur) && !strcmp(cur.id, it->id);
+#ifdef NV_ANDROID
+    if (ehAtual) menuAcoes[menuN++] = AC_EQ;
+#else
+    (void)ehAtual;
+#endif
+  }
   menuAcoes[menuN++] = AC_TOCAR;
   if (lmus_tem()) menuAcoes[menuN++] = AC_A_SEGUIR;
   menuAcoes[menuN++] = AC_RADIO;
   menuAcoes[menuN++] = AC_SALVAR;
   if (lmpv_pode_seguir(it)) menuAcoes[menuN++] = AC_SEGUIR;   // "Para voce": os artistas seguidos
 #ifdef NV_ANDROID
-  menuAcoes[menuN++] = AC_EQ;
+  if (menuAcoes[0] != AC_EQ) menuAcoes[menuN++] = AC_EQ;
 #endif
   if (ltbib_hist_achar(legacytube_bib(), it->id)) menuAcoes[menuN++] = AC_TIRAR_HIST;
   menuFoco = 0; menuAberto = 1;
@@ -717,7 +727,12 @@ static const char *rotuloAcao(int ac) {
     case AC_RADIO: return i18n("Iniciar rádio");
     case AC_SALVAR: return ltbib_depois_tem(legacytube_bib(), menuItem.id) ? i18n("Tirar das salvas") : i18n("Salvar");
     case AC_SEGUIR: return lmpv_segue(&menuItem) ? i18n("Deixar de seguir o artista") : i18n("Seguir o artista");
-    case AC_EQ: return i18n("Equalizador");
+    case AC_EQ: {   // com a predefinicao atual na linha: "Equalizador · Rock"
+      static char eqRot[96];
+      const SomEq *e = som_eq();
+      snprintf(eqRot, sizeof eqRot, "%s · %s", i18n("Equalizador"),
+               e && e->ligado ? i18n(someq_preset_nome(e->preset)) : i18n("Desligado"));
+      return eqRot; }
     default: return i18n("Tirar do histórico");
   }
 }
@@ -1853,8 +1868,9 @@ static void desenharMini(void) {
     if (foco && miniFoco == 0) ajustes_ui_foco_linha(blk, 20.0f);
     capa((GfxRect){ blk.x + 6.0f, blk.y + 6.0f, blk.h - 12.0f, blk.h - 12.0f }, &cur, foco && miniFoco == 0 ? 1.0f : 0.0f, 12.0f, 0.0f);
     x = blk.x + blk.h + 10.0f;
-    // A dica do radio, a direita, so com repetir desligado e lugar sobrando.
-    if (lmus_repeticao() == LM_REP_NAO && blk.w > 1100.0f) {
+    // A dica do radio, a direita, com a reproducao automatica ligada (o Repetir
+    // tudo nao a desliga mais) e lugar sobrando.
+    if (ajustes_lm_radio_fim() && lmus_repeticao() != LM_REP_UMA && blk.w > 1100.0f) {
       TxtLinha th = txt_linha_corta(TXT_ILHA_SUB_L, i18n("O rádio continua depois da sua fila"), TX, blk.w * 0.36f);
       hint = (float)th.w + 24.0f;
       txt_desenhar_alpha(th, blk.x + blk.w - 12.0f - (float)th.w, yc - th.h * 0.5f, 0.55f);
@@ -1970,7 +1986,7 @@ static void desenharFila(GfxRect r, float pa) {
   if (!nSeguir) {
     txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_SUB_L, lmus_radio_carregando() ? i18n("Carregando…") : i18n("Iniciar rádio"),
                                        TX, r.w - 64.0f), r.x + 32.0f, ly + 8.0f, 0.5f);
-    if (lmus_repeticao() == LM_REP_NAO)
+    if (ajustes_lm_radio_fim() && lmus_repeticao() != LM_REP_UMA)
       txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_SUB_L, i18n("O rádio continua depois da sua fila"), TX, r.w - 64.0f),
                          r.x + 32.0f, ly + 48.0f, 0.42f);
   }

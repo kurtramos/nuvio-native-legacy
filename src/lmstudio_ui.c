@@ -1,8 +1,8 @@
 // Ver lmstudio_ui.h.
 // LEGACYMUSIC STUDIO (V2, step 6): TV (D-pad) e Mobile (toque, 320 px -> 4K),
-// 3 skins de Tocando agora (Padrao, Vinil translucido com 16 acabamentos + rotulo
+// 4 skins de Tocando agora (Padrao, Vinil translucido com 16 acabamentos + rotulo
 // giratorio + braco cromado + slide-in, Poster com letras palavra-por-palavra +
-// visualizador em arco), Inicio, Explorar, Biblioteca Hi-Res (grade de albuns,
+// visualizador em arco, Fita com dois carreteis de rolo), Inicio, Explorar, Biblioteca Hi-Res (grade de albuns,
 // Artistas/Pastas/Playlists .m3u/.pls, Ordenar, SAF/USB), Meu servidor
 // (Subsonic/Navidrome/Jellyfin) e Fila Familiar/Descoberta com mover/segurar OK.
 #include "lmstudio_ui.h"
@@ -13,6 +13,7 @@
 #include "escala.h"
 #include "gfx.h"
 #include "idioma.h"
+#include "idiomacod.h"
 #include "ilha.h"
 #include "layout.h"
 #include "legacytube.h"
@@ -21,6 +22,8 @@
 #include "ltbib.h"
 #include "perfis.h"
 #include "perfiltv.h"
+#include "som.h"
+#include "someq.h"
 #include "ponteiro.h"
 #include "premium_anim.h"
 #include "teclado.h"
@@ -124,6 +127,8 @@ static int lyricsSheet = 0;
 static int lyricsFoco = 0;      // 0 fechar, 1 romanizar, 2 offset-, 3 offset+, 4 compartilhar
 static Uint32 letraManualAte = 0;
 static int shareModal = 0;
+static int maisModal = 0;       // Studio 2: o menu "..." do Tocando agora
+static int maisFoco = 0;        // 0 Equalizador, 1 Repetir, 2 Reproducao automatica, 3 Aleatorio, 4 Fila, 5 Compartilhar
 static int srvModal = 0;
 static int srvCampoEdit = -1;
 static int srvFoco = 0;
@@ -535,6 +540,7 @@ static void irParaAba(int nova) {
   focoMudou = 0;
   filaReordenando = 0;
   lyricsSheet = 0;
+  maisModal = 0;
   if (aba == ST_BIBLIOTECA) {
     zona = ST_Z_CONTEUDO;
     libScroll = 0.0f;
@@ -680,6 +686,8 @@ static void ptCtrl(int ac, int b) {
     lmstudio_lib_offset_definir(cur.id, off);
   }
   else if (ac == 14) filaReordenando = !filaReordenando;
+  else if (ac == 15) { maisModal = 1; maisFoco = 0; }
+  else if (ac == 16) ajustes_lm_definir_radio_fim(!ajustes_lm_radio_fim());
 }
 
 static void ptFilaIr(int idx, int b) { (void)b; lmus_ir(idx); }
@@ -705,7 +713,7 @@ static void ptLetraSeek(int ms, int b) {
   if (alvoSeg < 0.0) alvoSeg = 0.0;
   lmus_buscar(alvoSeg);
 }
-static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; }
+static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; }
 static void ptSyncYt(int a, int b) {
   (void)a; (void)b;
   if (ytconta_ligada()) {
@@ -1472,12 +1480,12 @@ static void desenharBiblioteca(float W, float H) {
   gfx_sem_recorte();
 }
 
-// --- Now Playing: 3 Skins + D-pad seek na barra de progresso ---------------------
+// --- Now Playing: 4 Skins + D-pad seek na barra de progresso ---------------------
 static void desenharSkinSeletor(float W) {
   int skin = ajustes_lm_skin();
-  const char *sN[3] = { i18n("Padrão"), i18n("Vinil"), i18n("Pôster") };
-  float bw[3], tot = 12.0f;
-  for (int i = 0; i < 3; i++) { bw[i] = largTxt(TXT_G21B, sN[i]) + 48.0f; tot += bw[i]; }
+  const char *sN[4] = { i18n("Padrão"), i18n("Vinil"), i18n("Pôster"), i18n("Fita") };
+  float bw[4], tot = 12.0f;
+  for (int i = 0; i < 4; i++) { bw[i] = largTxt(TXT_G21B, sN[i]) + 48.0f; tot += bw[i]; }
   float h = modoCelular() ? fmaxf(52.0f, toqueMin() * 0.5f) : 60.0f;
   float cy = modoCelular() ? 44.0f : 76.0f;
   float x;
@@ -1488,7 +1496,7 @@ static void desenharSkinSeletor(float W) {
   gfx_cor(pill, 0.5f, 1, 1, 1, 0.07f);
   gfx_anel(pill, 0.5f, 1.2f, 1, 1, 1, 0.14f);
   float bx = pill.x + 6.0f;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     GfxRect br = { bx, pill.y + 6, bw[i], pill.h - 12 };
     int ativa = (skin == i);
     int foc = (zona == ST_Z_TOPO && cursorTopo == i);
@@ -1569,6 +1577,136 @@ static float desenharKaraoke(TxtEstilo es, const char *s, float x, float y, floa
   return n * lh;
 }
 
+// --- Estilos da letra (Studio 2, Ajustes > Estilo da letra) ----------------------
+// 0 Classico (como sempre), 1 Subir e brilhar (a linha atual mais clara, com um
+// halo que respira atras e uma subida curta quando vira a atual), 2 Palavra que
+// salta (cada palavra cantada sobe com uma mola e fica no alto; as que faltam
+// ficam apagadas). Sem tempo por palavra, o 2 cai no 1. Animacoes reduzidas:
+// sem movimento, so o estado final.
+enum { LS_CLASSICO = 0, LS_BRILHO = 1, LS_PALAVRA = 2 };
+static char lsId[24];
+static int lsIdx = -1;
+static Uint32 lsDesde;
+
+// 0..1 desde que a linha `idx` de `id` virou a atual (1 = parada).
+static float lsProgresso(const char *id, int idx) {
+  Uint32 agora = SDL_GetTicks();
+  if (!id) return 1.0f;
+  if (idx != lsIdx || strncmp(lsId, id, sizeof lsId - 1)) {
+    snprintf(lsId, sizeof lsId, "%s", id);
+    lsIdx = idx; lsDesde = agora;
+  }
+  if (animRed()) return 1.0f;
+  float t = (float)(agora - lsDesde) / 420.0f;
+  return t > 1.0f ? 1.0f : (t < 0.0f ? 0.0f : t);
+}
+// Subida da linha (px a somar em y): comeca abaixo e assenta com ease-out.
+static float lsSubida(float prog, float h) {
+  float k = 1.0f - prog;
+  return k * k * k * fminf(16.0f, h * 0.35f);
+}
+// Halo que respira atras da linha (no acento), parado com animacoes reduzidas.
+static void lsHalo(float x, float y, float w, float h) {
+  const float *ac = palAtual.acento;
+  float a = animRed() ? 0.30f : 0.24f + 0.10f * sinf((float)SDL_GetTicks() * 0.0017f);
+  if (w < 4.0f || h < 4.0f) return;
+  brilhoAtras((GfxRect){x - h * 0.30f, y + h * 0.10f, w + h * 0.60f, h * 0.80f}, 0.5f, h * 0.45f, ac[0], ac[1], ac[2], a);
+}
+// Mola com passagem do ponto (subamortecida): 0 -> 1 em ~0,35 s.
+static float lsMola(float seg) {
+  if (seg <= 0.0f) return 0.0f;
+  if (seg > 1.2f) return 1.0f;
+  const float z = 0.38f, w = 19.0f, wd = w * 0.925f;   // sqrt(1 - z*z)
+  return 1.0f - expf(-z * w * seg) * (cosf(wd * seg) + (z * w / wd) * sinf(wd * seg));
+}
+// As palavras com tempo da linha `idxL`: [*p0, *p1). 0 sem nenhuma.
+static int lsPalavras(const LmLetra *let, int idxL, int *p0, int *p1) {
+  static const LmLetra *cLet; static int cIdx = -1, c0, c1;
+  if (!let || !let->palavras || let->nPalavras <= 0 || idxL < 0 || idxL >= let->n) return 0;
+  if (cLet != let || cIdx != idxL) {
+    int loff = let->linhas[idxL].off;
+    c0 = c1 = -1;
+    for (int p = 0; p < let->nPalavras; p++) {
+      if (let->palavras[p].linhaOff != loff) { if (c0 >= 0) break; continue; }
+      if (c0 < 0) c0 = p;
+      c1 = p + 1;
+    }
+    cLet = let; cIdx = idxL;
+  }
+  if (c0 < 0) return 0;
+  *p0 = c0; *p1 = c1;
+  return 1;
+}
+// Palavra que salta: as palavras da linha `s` (texto cru da letra, sem
+// romanizar) em ate `maxL` linhas de `maxW`. Devolve a altura usada.
+static float lsDesenharPalavras(TxtEstilo es, const char *s, const LmLetra *let, int p0, int p1, int posMs,
+                                float x, float y, float maxW, int maxL) {
+  StTrecho t[4];
+  int n = quebrarTexto(es, s, maxW, t, maxL);
+  float lh = altTxt(es) * 0.94f, A = fmaxf(8.0f, fminf(14.0f, altTxt(es) * 0.20f));
+  int len = (int)strlen(s), red = animRed();
+  char tmp[300];
+  for (int i = 0; i < n; i++) {
+    float ly = y + i * lh;
+    for (int p = p0; p < p1; p++) {
+      const LmPalavra *pw = &let->palavras[p];
+      int a = pw->ini, b = pw->fim;
+      if (a < t[i].ini || a >= t[i].fim || a >= len) continue;
+      if (b > t[i].fim) b = t[i].fim;
+      while (a < b && s[a] == ' ') a++;
+      while (b > a && s[b - 1] == ' ') b--;
+      if (b <= a || b - a >= (int)sizeof tmp) continue;
+      int pl = a - t[i].ini;
+      if (pl >= (int)sizeof tmp) continue;
+      memcpy(tmp, s + t[i].ini, (size_t)pl); tmp[pl] = 0;
+      float wx = x + (pl > 0 ? (float)txt_largura(es, tmp) : 0.0f);
+      memcpy(tmp, s + a, (size_t)(b - a)); tmp[b - a] = 0;
+      TxtLinha l = txt_linha(es, tmp, 252, 255, 254, 255);
+      if (wx + l.w > x + maxW + 2.0f) break;
+      int cantada = posMs >= pw->ms;
+      float lift = cantada ? A * (red ? 1.0f : lsMola((float)(posMs - pw->ms) / 1000.0f)) : 0.0f;
+      txt_desenhar_alpha(l, wx, ly - lift, cantada ? 1.0f : 0.42f);
+    }
+  }
+  return n * lh;
+}
+// Uma linha so (cortada em `maxW`) no estilo escolhido: o Padrao, o Vinil e a
+// Fita (colunaInfo). `idxL`/`let` para o tempo por palavra; `cru` = o texto
+// pode usar o tempo por palavra (nao romanizado, nao trocado). Devolve a largura.
+static float lsLinhaUnica(TxtEstilo es, const char *s, const char *id, const LmLetra *let, int idxL, int cru,
+                          int posMs, float x, float y, float maxW) {
+  int estilo = ajustes_lm_estilo_letra(), p0, p1;
+  if (estilo == LS_CLASSICO || !s) {
+    TxtLinha ll = txt_linha_corta(es, s ? s : "", 248, 252, 250, 255, maxW);
+    txt_desenhar(ll, x, y);
+    return (float)ll.w;
+  }
+  float h = altTxt(es), prog = lsProgresso(id, idxL);
+  float yy = y + lsSubida(prog, h);
+  float w = fminf((float)txt_largura(es, s), maxW);
+  lsHalo(x, yy, w, h);
+  if (estilo == LS_PALAVRA && cru && lsPalavras(let, idxL, &p0, &p1)) {
+    lsDesenharPalavras(es, s, let, p0, p1, posMs, x, yy, maxW, 1);
+    return w;
+  }
+  TxtLinha ll = txt_linha_corta(es, s, 255, 255, 255, 255, maxW);
+  txt_desenhar(ll, x, yy);
+  return (float)ll.w;
+}
+
+// --- Traducao da letra (Studio 2, Ajustes > Traduzir letras) -----------------------
+// O idioma do app no codigo do servico (o chines vai com a variante).
+static const char *lsIdiomaApp(void) {
+  int i = ajustes_idioma();
+  if (i == IDIOMA_ZHCN) return "zh-CN";
+  if (i == IDIOMA_ZHTW) return "zh-TW";
+  return idioma_iso(i);
+}
+static const char *lsTraducao(const char *id, int idx) {
+  if (!ajustes_lm_traduzir() || !id || idx < 0) return NULL;
+  return lmletra_traducao(id, lsIdiomaApp(), idx);
+}
+
 // --- Now Playing: dados do quadro -------------------------------------------------
 typedef struct {
   LtItem cur; int tem, tocando, salvo;
@@ -1611,13 +1749,16 @@ static void botaoCoracao(float cx, float cy, float d, int salvo, int foco, Ponte
   }
 }
 
-// Linha da letra atual (texto unico) para Vinil/Padrao.
-static const char *letraAtual(const StNP *n, char *buf, size_t nb) {
+// Linha da letra atual (texto unico) para Vinil/Padrao/Fita. `idx` (opcional)
+// recebe o numero da linha.
+static const char *letraAtual(const StNP *n, char *buf, size_t nb, int *idx) {
   const LmLetra *let = n->tem ? lmletra_de(n->cur.id) : NULL;
+  if (idx) *idx = -1;
   if (!let || !let->sincronizada || let->n <= 0) return NULL;
   int offMs = lmstudio_lib_offset_obter(n->cur.id);
   int idxL = lmletra_linha_em(let->linhas, let->n, (int)(n->pos * 1000.0) + offMs);
   if (idxL < 0) return NULL;
+  if (idx) *idx = idxL;
   const char *raw = let->texto + let->linhas[idxL].off;
   if (ajustes_lm_romanizar()) { lms_romanizar(raw, buf, nb); return buf; }
   return raw;
@@ -1655,13 +1796,19 @@ static void colunaInfo(const StNP *n, float rx, float rw, float H, int comVinil)
   float pd = bd * 1.20f, bgap = bd * 0.30f;
 
   char lbuf[260];
-  const char *letra = letraAtual(n, lbuf, sizeof lbuf);
+  int idxL = -1;
+  const char *letra = letraAtual(n, lbuf, sizeof lbuf, &idxL);
+  // Traducao: pequena embaixo; com "Trocar", a traduzida e a grande.
+  const char *trad = letra ? lsTraducao(n->cur.id, idxL) : NULL;
+  int troca = trad && ajustes_lm_trocar_trad();
+  const char *lGrande = troca ? trad : letra, *lPequena = troca ? letra : trad;
   const char *tit = n->tem ? n->cur.titulo : i18n("Nada tocando");
   TxtEstilo esT = TXT_TITULO1;
   if (largTxt(esT, tit) > rw) esT = TXT_TITULO2;
   float hO = altTxt(TXT_G21B), hT = altTxt(esT), hA = altTxt(TXT_PLR_CORPO), hL = altTxt(TXT_HEADLINE);
   float hC = altTxt(TXT_CAPTION);
-  float tot = hO + 10 + hT + 2 + hA + 30 + (letra ? hL + 30 : 0) + pd + 40 + 40 + 22 + hC + 10;
+  float hP = lPequena ? hC + 4.0f : 0.0f;
+  float tot = hO + 10 + hT + 2 + hA + 30 + (letra ? hL + hP + 30 : 0) + pd + 40 + 40 + 22 + hC + 10;
   float pilH = 66.0f, pilY = H - 56.0f - pilH;
   float y = fmaxf(140.0f, (130.0f + pilY - 30.0f - tot) * 0.5f);
 
@@ -1672,11 +1819,14 @@ static void colunaInfo(const StNP *n, float rx, float rw, float H, int comVinil)
   dTxtLim(TXT_PLR_CORPO, n->tem ? n->cur.canal : "", rx, y, rw, 214, 226, 222, 240);
   y += hA + 30;
   if (letra) {
-    TxtLinha ll = txt_linha_corta(TXT_HEADLINE, letra, 248, 252, 250, 255, rw - 50);
-    txt_desenhar(ll, rx, y);
-    gfx_icone((GfxRect){rx + ll.w + 10, y + (ll.h - 30) * 0.5f, 30, 30}, "aj_chevron-right", ac[0], ac[1], ac[2], 0.9f);
-    alvo((GfxRect){rx, y, ll.w + 44, ll.h}, NULL, ptCtrl, 6, 0);
-    y += hL + 30;
+    const LmLetra *let = lmletra_de(n->cur.id);
+    int posMs = (int)(n->pos * 1000.0) + lmstudio_lib_offset_obter(n->cur.id);
+    float lw = lsLinhaUnica(TXT_HEADLINE, lGrande, n->cur.id, let, idxL, !troca && !ajustes_lm_romanizar(),
+                            posMs, rx, y, rw - 50);
+    gfx_icone((GfxRect){rx + lw + 10, y + (hL - 30) * 0.5f, 30, 30}, "aj_chevron-right", ac[0], ac[1], ac[2], 0.9f);
+    alvo((GfxRect){rx, y, lw + 44, hL + hP}, NULL, ptCtrl, 6, 0);
+    if (lPequena) dTxtLim(TXT_CAPTION, lPequena, rx, y + hL + 4.0f, rw - 50, 196, 212, 208, 215);
+    y += hL + hP + 30;
   }
   float cyB = y + pd * 0.5f, bx = rx;
   const char *ics[6] = { "lms_rewind", n->tocando ? "pl_pause-f" : "pl_play-f", "lms_forward", NULL, "aj_ellipsis", "aj_disc-3" };
@@ -1684,7 +1834,7 @@ static void colunaInfo(const StNP *n, float rx, float rw, float H, int comVinil)
     float d = (i == 1) ? pd : bd;
     int foc = (zona == ST_Z_CONTROLES && focoIdx == i);
     if (i == 3) botaoCoracao(bx + d * 0.5f, cyB, d, n->salvo, foc, ptCtrl, 3);
-    else desenharBotaoCirc(bx + d * 0.5f, cyB, d, ics[i], i == 1, foc, ptCtrl, i, 0);
+    else desenharBotaoCirc(bx + d * 0.5f, cyB, d, ics[i], i == 1, foc, ptCtrl, i == 4 ? 15 : i, 0);
     bx += d + bgap;
   }
   y += pd + 40;
@@ -1860,6 +2010,436 @@ static void desenharVinil(const StNP *n, float cx, float cy, float d, int red) {
   gfx_anel(kn, 0.5f, 1.5f, 0, 0, 0, 0.35f);
 }
 
+// A letra grande do Poster e da Fita: (a anterior), a atual em ate 3 linhas no
+// estilo escolhido, a traducao pequena e a proxima apagada. Devolve o y final.
+static float blocoLetraGrande(const StNP *n, const LmLetra *let, float lxP, float y, float lwP,
+                              TxtEstilo esK, TxtEstilo esV, int comAnterior) {
+  int red = animRed();
+  int offMs = lmstudio_lib_offset_obter(n->cur.id);
+  int posMs = (int)(n->pos * 1000.0) + offMs;
+  int curL = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : 0;
+  if (curL < 0) curL = 0;
+  int rom = ajustes_lm_romanizar();
+  // Traducao (Studio 2): pequena embaixo da linha atual; com "Trocar", a
+  // traduzida e a grande e as vizinhas tambem saem traduzidas.
+  const char *trAt = lsTraducao(n->cur.id, curL);
+  int troca = trAt && ajustes_lm_trocar_trad();
+  if (comAnterior && curL > 0) {
+    char prev[240]; const char *r = let->texto + let->linhas[curL - 1].off;
+    const char *tp = troca ? lsTraducao(n->cur.id, curL - 1) : NULL;
+    if (tp) r = tp;
+    else if (rom) { lms_romanizar(r, prev, sizeof prev); r = prev; }
+    dTxtLim(esV, r, lxP, y, lwP, 175, 205, 198, 120);
+  }
+  if (comAnterior) y += altTxt(esV) + 16.0f;
+  char ativo[260];
+  const char *rawAt = let->texto + let->linhas[curL].off;
+  if (rom) { lms_romanizar(rawAt, ativo, sizeof ativo); rawAt = ativo; }
+  int lenAt = (int)strlen(rawAt), ateByte = lenAt;
+  if (!red && let->sincronizada) {
+    int achouPal = 0;
+    if (!rom && let->palavras && let->nPalavras > 0) {
+      int loff = let->linhas[curL].off, ab = 0;
+      for (int p = 0; p < let->nPalavras; p++) {
+        if (let->palavras[p].linhaOff == loff) {
+          achouPal = 1;
+          if (posMs >= let->palavras[p].ms) ab = let->palavras[p].fim;
+        }
+      }
+      if (achouPal) ateByte = ab;
+    }
+    if (!achouPal) {
+      int iniMs = let->linhas[curL].ms;
+      int proxMs = (curL + 1 < let->n) ? let->linhas[curL + 1].ms : iniMs + 3500;
+      int span = proxMs > iniMs + 300 ? proxMs - iniMs : 3500;
+      float pp = (float)(posMs - iniMs) / (float)span;
+      if (pp < 0.0f) pp = 0.0f;
+      if (pp > 1.0f) pp = 1.0f;
+      ateByte = (int)(pp * lenAt);
+    }
+  }
+  int estilo = let->sincronizada ? ajustes_lm_estilo_letra() : LS_CLASSICO, p0, p1;
+  const char *grande = troca ? trAt : rawAt;
+  float hK = altTxt(esK), yy = y;
+  if (estilo != LS_CLASSICO) {
+    StTrecho tq[4];
+    int nq = quebrarTexto(esK, grande, lwP, tq, 3);
+    yy = y + lsSubida(lsProgresso(n->cur.id, curL), hK);
+    lsHalo(lxP, yy, fminf((float)txt_largura(esK, grande), lwP), nq * hK * 0.94f);
+  }
+  if (troca) y = yy + desenharKaraoke(esK, trAt, lxP, yy, lwP, (int)strlen(trAt), 3) + 6.0f;
+  else if (estilo == LS_PALAVRA && !rom && lsPalavras(let, curL, &p0, &p1))
+    y = yy + lsDesenharPalavras(esK, rawAt, let, p0, p1, posMs, lxP, yy, lwP, 3) + 6.0f;
+  else y = yy + desenharKaraoke(esK, rawAt, lxP, yy, lwP, ateByte, 3) + 6.0f;
+  if (troca || trAt) {
+    dTxtLim(esV, troca ? rawAt : trAt, lxP, y, lwP, 205, 222, 216, 210);
+    y += altTxt(esV) + 6.0f;
+  }
+  y += 10.0f;
+  if (curL + 1 < let->n) {
+    char nxt[240]; const char *r = let->texto + let->linhas[curL + 1].off;
+    const char *tn = troca ? lsTraducao(n->cur.id, curL + 1) : NULL;
+    if (tn) r = tn;
+    else if (rom) { lms_romanizar(r, nxt, sizeof nxt); r = nxt; }
+    dTxtLim(esV, r, lxP, y, lwP, 175, 205, 198, 130);
+  }
+  return y + altTxt(esV);
+}
+
+// --- Fita (Studio 2): gravador de rolo ---------------------------------------------
+// As pecas sao funcoes soltas de proposito: o carretel e o caminho da fita
+// (guias, cabeca, LED) servem tambem as maquinas do modo Hardware.
+static float fitaAng = 0.0f;       // giro acumulado (rad), so tocando
+static float fitaImpulso = 0.0f;   // giro extra pendente do "arrastar a fita" (seek)
+
+// Segmento reto de fita (retangulo fino girado de (xa,ya) a (xb,yb)).
+static void fitaSeg(float xa, float ya, float xb, float yb, float esp, float r, float g, float b, float a) {
+  float dx = xb - xa, dy = yb - ya, L = sqrtf(dx * dx + dy * dy);
+  if (L < 1.0f || a <= 0.004f) return;
+  gfx_girar(atan2f(dy, dx), xa, ya);
+  gfx_cor((GfxRect){xa, ya - esp * 0.5f, L, esp}, 0.0f, r, g, b, a);
+  gfx_sem_girar();
+}
+
+// Ponto onde a fita sai do circulo (cx,cy,r) rumo a (px,py): das duas
+// tangentes, `lado` > 0 escolhe a de maior y, < 0 a de menor y.
+static void fitaTangente(float cx, float cy, float r, float px, float py, int lado, float *ox, float *oy) {
+  float dx = px - cx, dy = py - cy, dist = sqrtf(dx * dx + dy * dy);
+  if (dist <= r + 0.5f) { *ox = cx + (dist > 0.0f ? dx / dist * r : r); *oy = cy + (dist > 0.0f ? dy / dist * r : 0.0f); return; }
+  float base = atan2f(dy, dx), meio = acosf(r / dist);
+  float x1 = cx + r * cosf(base + meio), y1 = cy + r * sinf(base + meio);
+  float x2 = cx + r * cosf(base - meio), y2 = cy + r * sinf(base - meio);
+  int primeiro = lado > 0 ? (y1 >= y2) : (y1 < y2);
+  *ox = primeiro ? x1 : x2; *oy = primeiro ? y1 : y2;
+}
+
+// Raio do rolo de fita enrolada num carretel de diametro `d` com `carga` (0..1).
+static float fitaRaioRolo(float d, float carga) {
+  float rCubo = d * 0.20f, rMax = d * 0.455f;
+  if (carga < 0.03f) carga = 0.03f;
+  if (carga > 1.0f) carga = 1.0f;
+  return rCubo + (rMax - rCubo) * carga;
+}
+
+// Carretel de rolo: disco escuro, rolo de fita marrom (espiras a cada ~3 px que
+// encolhem/crescem com a `carga`) visto pelas 3 janelas da flange de metal
+// escovado (aro + 3 raios largos em leque + cubo grande). `comArte`: o cubo
+// mostra a capa `curl` redonda. Gira `ang` (rad); `alpha` vale para tudo.
+static void desenharCarretel(float cx, float cy, float d, float carga, float ang, int comArte, const char *curl,
+                             float alpha) {
+  int fr = fraco();
+  float R = d * 0.5f, rCubo = d * 0.20f, rRolo = fitaRaioRolo(d, carga);
+  GfxRect disc = { cx - R, cy - R, d, d };
+  if (!fr) gfx_rect((GfxRect){disc.x + d * 0.02f, disc.y + d * 0.05f, d, d}, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.50f * alpha);
+  gfx_cor(disc, 0.5f, 0.035f, 0.038f, 0.045f, 0.98f * alpha);
+  // Rolo de fita: base + espiras (alternando dois marrons), no maximo ~36.
+  GfxRect rolo = { cx - rRolo, cy - rRolo, rRolo * 2.0f, rRolo * 2.0f };
+  gfx_cor(rolo, 0.5f, 0.36f, 0.23f, 0.14f, alpha);
+  { float largura = rRolo - rCubo, passo = fmaxf(3.0f, largura / (fr ? 14.0f : 36.0f));
+    int k = 0;
+    for (float r = rCubo + passo; r < rRolo - 0.5f; r += passo, k++) {
+      int claro = k & 1;
+      gfx_anel((GfxRect){cx - r, cy - r, r * 2.0f, r * 2.0f}, 0.5f, 1.1f,
+               claro ? 0.52f : 0.25f, claro ? 0.34f : 0.15f, claro ? 0.21f : 0.08f, 0.55f * alpha);
+    }
+  }
+  gfx_anel(rolo, 0.5f, 1.6f, 0.58f, 0.39f, 0.24f, 0.85f * alpha);
+  if (!fr) gfx_luz_canto(rolo, 0.5f, rRolo * 0.55f, rRolo * 0.35f, rRolo * 1.2f, 1, 0.92f, 0.82f, 0.10f * alpha);
+  // O que gira: um risco no rolo (mostra o giro) e os 3 raios em leque da
+  // flange (cada um: tres laminas abertas em ~30 graus, aco escovado).
+  gfx_girar(ang, cx, cy);
+  gfx_cor((GfxRect){cx + rCubo, cy - 1.0f, rRolo - rCubo - 2.0f, 2.0f}, 0.0f, 0.10f, 0.06f, 0.03f, 0.35f * alpha);
+  gfx_sem_girar();
+  { float wR = d * 0.17f, L = R * 0.93f;
+    static const float ABRE[3] = { -0.27f, 0.0f, 0.27f };
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++) {
+        gfx_girar(ang + (float)i * 2.0943951f + ABRE[j], cx, cy);
+        GfxRect lam = { cx - wR * 0.5f, cy - L, wR, L };
+        float tom = j == 0 ? 0.80f : j == 1 ? 0.70f : 0.58f;   // leque: claro -> escuro (luz de cima)
+        gfx_cor(lam, (wR * 0.10f) / fmaxf(L, 1.0f), tom, tom + 0.02f, tom + 0.05f, alpha);
+        if (j == 0 && !fr) gfx_luz_canto(lam, (wR * 0.10f) / fmaxf(L, 1.0f), wR * 0.2f, L * 0.10f, L * 0.8f, 1, 1, 1, 0.35f * alpha);
+        gfx_sem_girar();
+      }
+    }
+  }
+  // Aro de metal escovado.
+  { GfxRect aro = { cx - R * 0.98f, cy - R * 0.98f, d * 0.98f, d * 0.98f };
+    gfx_anel(aro, 0.5f, fmaxf(4.0f, d * 0.035f), 0.66f, 0.68f, 0.72f, 0.98f * alpha);
+    gfx_anel(aro, 0.5f, 1.4f, 1, 1, 1, 0.60f * alpha);
+    gfx_anel((GfxRect){aro.x + d * 0.035f, aro.y + d * 0.035f, aro.w - d * 0.07f, aro.h - d * 0.07f}, 0.5f, 1.2f,
+             0, 0, 0, 0.45f * alpha); }
+  // Cubo de metal em cone (com a capa no carretel `comArte`).
+  { GfxRect cubo = { cx - rCubo, cy - rCubo, rCubo * 2.0f, rCubo * 2.0f };
+    gfx_cor(cubo, 0.5f, 0.62f, 0.64f, 0.68f, alpha);
+    gfx_luz_canto(cubo, 0.5f, rCubo * 0.7f, rCubo * 0.55f, rCubo * 1.5f, 1, 1, 1, 0.60f * alpha);
+    gfx_anel(cubo, 0.5f, 1.5f, 0, 0, 0, 0.40f * alpha);
+    float ra = rCubo * 0.82f;
+    GLuint tCapa = (comArte && curl && curl[0]) ? tex_obter_larg(curl, ra * 2.0f) : 0;
+    if (tCapa) {
+      gfx_girar(ang, cx, cy);
+      gfx_rect((GfxRect){cx - ra, cy - ra, ra * 2.0f, ra * 2.0f}, tCapa, GFX_AVATAR, 0, 0, 0, 0.5f, 1, 1, 1, alpha);
+      gfx_sem_girar();
+      gfx_anel((GfxRect){cx - ra, cy - ra, ra * 2.0f, ra * 2.0f}, 0.5f, 1.5f, 0, 0, 0, 0.45f * alpha);
+    } else {
+      float ri = rCubo * 0.55f;
+      gfx_cor((GfxRect){cx - ri, cy - ri, ri * 2.0f, ri * 2.0f}, 0.5f, 0.56f, 0.58f, 0.62f, alpha);
+      gfx_luz_canto((GfxRect){cx - ri, cy - ri, ri * 2.0f, ri * 2.0f}, 0.5f, ri * 0.6f, ri * 0.5f, ri * 1.4f, 1, 1, 1, 0.45f * alpha);
+    }
+    float ex = fmaxf(6.0f, d * 0.03f);
+    gfx_cor((GfxRect){cx - ex * 0.5f, cy - ex * 0.5f, ex, ex}, 0.5f, 0.12f, 0.13f, 0.15f, alpha); }
+}
+
+// Rolete-guia de metal (raio `rr`).
+static void desenharGuiaFita(float x, float y, float rr, float alpha) {
+  GfxRect g = { x - rr, y - rr, rr * 2.0f, rr * 2.0f };
+  gfx_cor(g, 0.5f, 0.66f, 0.68f, 0.72f, alpha);
+  gfx_luz_canto(g, 0.5f, rr * 0.6f, rr * 0.5f, rr * 1.5f, 1, 1, 1, 0.50f * alpha);
+  gfx_anel(g, 0.5f, 1.2f, 0, 0, 0, 0.40f * alpha);
+  gfx_cor((GfxRect){x - rr * 0.3f, y - rr * 0.3f, rr * 0.6f, rr * 0.6f}, 0.5f, 0.18f, 0.19f, 0.21f, alpha);
+}
+// Cabeca de leitura: bloco de metal centrado em (x,y), girado `ang` (a fita
+// passa pela face de cima).
+static void desenharCabecaFita(float x, float y, float esc, float ang, float alpha) {
+  float hw = fmaxf(18.0f, esc * 0.13f), hh = fmaxf(14.0f, esc * 0.10f);
+  GfxRect cab = { x - hw * 0.5f, y - hh * 0.5f, hw, hh };
+  gfx_girar(ang, x, y);
+  gfx_cor(cab, 0.18f, 0.44f, 0.46f, 0.50f, alpha);
+  gfx_cor((GfxRect){cab.x + hw * 0.08f, cab.y + hh * 0.55f, hw * 0.84f, hh * 0.30f}, 0.3f, 0.55f, 0.42f, 0.20f, alpha);
+  gfx_luz_canto(cab, 0.18f, hw * 0.3f, 0.0f, hw * 1.1f, 1, 1, 1, 0.30f * alpha);
+  gfx_anel(cab, 0.18f, 1.2f, 0, 0, 0, 0.45f * alpha);
+  gfx_cor((GfxRect){x - hw * 0.18f, cab.y, hw * 0.36f, hh * 0.30f}, 0.3f, 0.86f, 0.88f, 0.92f, alpha);
+  gfx_sem_girar();
+}
+// LED verde: aceso tocando (pulsa sem animacoes reduzidas), apagado parado.
+static void desenharLedFita(float x, float y, float esc, int tocando, float alpha) {
+  float ld = fmaxf(8.0f, esc * 0.03f);
+  float pul = (!tocando) ? 0.25f : animRed() ? 1.0f : 0.70f + 0.30f * sinf((float)SDL_GetTicks() * 0.0042f);
+  GfxRect led = { x - ld * 0.5f, y - ld * 0.5f, ld, ld };
+  gfx_cor((GfxRect){led.x - ld * 0.35f, led.y - ld * 0.35f, ld * 1.7f, ld * 1.7f}, 0.25f, 0.10f, 0.11f, 0.12f, alpha);
+  if (tocando) brilhoAtras(led, 0.5f, ld * 1.2f, 0.25f, 0.95f, 0.40f, 0.55f * pul * alpha);
+  gfx_cor(led, 0.5f, 0.20f * pul + 0.05f, 0.85f * pul + 0.12f, 0.35f * pul + 0.08f, alpha);
+  gfx_luz_canto(led, 0.5f, ld * 0.35f, ld * 0.3f, ld * 0.8f, 1, 1, 1, 0.45f * pul * alpha);
+}
+
+// Caminho da fita: do rolo E (cxE,cyE,rE) pelas guias (gx,gy)[0..nG) ate o rolo
+// D. `ladoE`/`ladoD` escolhem a tangente em cada rolo (ver fitaTangente). A
+// cabeca e o LED ficam por conta de quem chama (posicao muda por layout).
+static void desenharCaminhoFita(float cxE, float cyE, float rE, int ladoE, float cxD, float cyD, float rD, int ladoD,
+                                const float *gx, const float *gy, int nG, float esc, float alpha) {
+  float rr = fmaxf(6.0f, esc * 0.045f), esp = fmaxf(2.0f, esc * 0.008f);
+  const float fr_ = 0.36f, fg_ = 0.23f, fb_ = 0.13f;
+  float tx, ty;
+  if (nG < 1) return;
+  fitaTangente(cxE, cyE, rE, gx[0], gy[0], ladoE, &tx, &ty);
+  fitaSeg(tx, ty, gx[0], gy[0], esp, fr_, fg_, fb_, alpha);
+  for (int i = 0; i + 1 < nG; i++) fitaSeg(gx[i], gy[i], gx[i + 1], gy[i + 1], esp, fr_, fg_, fb_, alpha);
+  fitaTangente(cxD, cyD, rD, gx[nG - 1], gy[nG - 1], ladoD, &tx, &ty);
+  fitaSeg(gx[nG - 1], gy[nG - 1], tx, ty, esp, fr_, fg_, fb_, alpha);
+  for (int i = 0; i < nG; i++) desenharGuiaFita(gx[i], gy[i], rr, alpha);
+}
+
+static void ptFita(int dir, int b) {
+  (void)b;
+  double d = lmus_dur(), p = lmus_pos() + dir * 10.0;
+  if (p < 0.0) p = 0.0;
+  if (d > 1.0 && p > d - 1.0) p = d - 1.0;
+  lmus_buscar(p);
+  if (!animRed()) fitaImpulso += dir * 2.4f;
+}
+
+static float fitaFrac(const StNP *n) {
+  float frac = n->dur > 0.5 ? (float)(n->pos / n->dur) : 0.0f;
+  return frac < 0.0f ? 0.0f : frac > 1.0f ? 1.0f : frac;
+}
+static void fitaFocoEToque(float cx1, float cy1, float d1, float cx2, float cy2, float d2, const StNP *n) {
+  if (zona == ST_Z_BARRA) {
+    gfx_anel_fora((GfxRect){cx1 - d1 * 0.5f, cy1 - d1 * 0.5f, d1, d1}, 0.5f, 6.0f, 3.0f, 1, 1, 1, 0.85f);
+    gfx_anel_fora((GfxRect){cx2 - d2 * 0.5f, cy2 - d2 * 0.5f, d2, d2}, 0.5f, 6.0f, 3.0f, 1, 1, 1, 0.85f);
+  }
+  if (n->dur > 1.0) {
+    alvo((GfxRect){cx1 - d1 * 0.5f, cy1 - d1 * 0.5f, d1, d1}, NULL, ptFita, -1, 0);
+    alvo((GfxRect){cx2 - d2 * 0.5f, cy2 - d2 * 0.5f, d2, d2}, NULL, ptFita, 1, 0);
+  }
+}
+
+// O deck da TV: carretel com a capa em (cx1,cy1), o outro 1,04 d a direita e
+// `dy` abaixo; a fita desce pela esquerda do de cima ate a guia A, corre
+// reta pelo LED e pela cabeca ate a guia B e entra no de baixo pela esquerda.
+// Toque num carretel arrasta a fita 10 s.
+static void desenharDeckFita(const StNP *n, float cx1, float cy1, float d, float dy) {
+  float frac = fitaFrac(n), cE = 1.0f - frac, cD = frac;
+  float cx2 = cx1 + d * 1.04f, cy2 = cy1 + dy;
+  int red = animRed();
+  float angE = red ? 0.0f : fitaAng * 1.18f, angD = red ? 0.0f : fitaAng * 0.92f;
+  float yG = cy1 + d * 0.68f;
+  float gx[2] = { cx1 - d * 0.26f, cx1 + d * 0.42f }, gy[2] = { yG, yG };
+  desenharCaminhoFita(cx1, cy1, fitaRaioRolo(d, cE), -1, cx2, cy2, fitaRaioRolo(d, cD), 1, gx, gy, 2, d, 1.0f);
+  desenharLedFita(cx1 - d * 0.07f, yG - d * 0.04f, d, n->tocando, 1.0f);
+  desenharCabecaFita(cx1 + d * 0.16f, yG + d * 0.025f, d, 0.0f, 1.0f);
+  desenharCarretel(cx1, cy1, d, cE, angE, 1, n->curl, 1.0f);
+  desenharCarretel(cx2, cy2, d, cD, angD, 0, NULL, 1.0f);
+  fitaFocoEToque(cx1, cy1, d, cx2, cy2, d, n);
+}
+
+// O deck do telefone em pe: os dois carreteis enormes, cortados pelas bordas
+// (o da capa no alto a direita, o outro no meio a esquerda), e a fita subindo
+// em diagonal pelo canto de cima a esquerda (guias, cabeca e LED).
+static float fitaRetratoBase(float W, float H) { return fminf(W, H * 0.47f); }
+static void desenharDeckFitaRetrato(const StNP *n, float W, float H) {
+  float frac = fitaFrac(n), cE = 1.0f - frac, cD = frac;
+  float b = fitaRetratoBase(W, H), d1 = b * 0.66f, d2 = b * 0.76f;
+  float cx1 = W - b * 0.29f, cy1 = H * 0.19f;
+  float cx2 = b * 0.20f, cy2 = cy1 + b * 0.64f;
+  int red = animRed();
+  float angE = red ? 0.0f : fitaAng * 1.18f, angD = red ? 0.0f : fitaAng * 0.92f;
+  // A fita sai do rolo de baixo, sobe pelas guias e entra no de cima.
+  float gx[3] = { cx2 - b * 0.135f, cx2 + b * 0.05f, cx1 - b * 0.34f };
+  float gy[3] = { cy2 - b * 0.395f, cy2 - b * 0.53f, cy1 - b * 0.24f };
+  desenharCaminhoFita(cx2, cy2, fitaRaioRolo(d2, cD), -1, cx1, cy1, fitaRaioRolo(d1, cE), -1, gx, gy, 3, d1, 1.0f);
+  { float ang = atan2f(gy[2] - gy[1], gx[2] - gx[1]), off = d1 * 0.05f;
+    float hx = (gx[1] + gx[2]) * 0.5f, hy = (gy[1] + gy[2]) * 0.5f;
+    desenharCabecaFita(hx - sinf(ang) * off, hy + cosf(ang) * off, d1, ang, 1.0f);
+    desenharLedFita(hx - b * 0.02f, gy[2] + b * 0.03f, d1, n->tocando, 1.0f); }
+  desenharCarretel(cx1, cy1, d1, cE, angE, 1, n->curl, 1.0f);
+  desenharCarretel(cx2, cy2, d2, cD, angD, 0, NULL, 1.0f);
+  fitaFocoEToque(cx1, cy1, d1, cx2, cy2, d2, n);
+}
+
+// Fundo da Fita: ardosia escura tingida pela cor da capa (palAtual).
+static void desenharFundoFita(float W, float H) {
+  const float *f = palAtual.fundo, *br = palAtual.brilho;
+  gfx_cor((GfxRect){0, 0, W, H}, 0, 0.085f + f[0] * 0.55f, 0.095f + f[1] * 0.55f, 0.115f + f[2] * 0.55f, 0.82f);
+  if (!fraco())
+    gfx_rect((GfxRect){-W * 0.20f, -H * 0.40f, W * 0.90f, H * 1.10f}, 0, GFX_SOMBRA, 0.75f, 0, 0, 0.5f,
+             br[0], br[1], br[2], 0.22f);
+}
+
+// Coluna da Fita na TV: a letra grande no alto (cantada clara, a cantar
+// apagada), embaixo titulo compacto, controles, selo, progresso e as pilulas
+// Letras/Equalizador/Fila. Mesmo foco do Padrao (0..4 botoes, 5..7 pilulas).
+// Sem letra sincronizada: o titulo grande no lugar dela.
+static void colunaFita(const StNP *n, float rx, float rw, float H) {
+  float claro[3]; tomClaro(0.55f, claro);
+  const int nB = 5;
+  float bd = fminf(76.0f, (rw - 40.0f) / (nB + 1.6f)), pd = bd * 1.20f, bgap = bd * 0.30f;
+  float pilH = 66.0f, pilY = H - 56.0f - pilH;
+  float hC = altTxt(TXT_CAPTION), hT = altTxt(TXT_G30B), hA = altTxt(TXT_BODY);
+  float progY = pilY - 30.0f - hC;
+  float cyB = progY - 26.0f - pd * 0.5f;
+  float tY = cyB - pd * 0.5f - 22.0f - hT - hA;
+  const LmLetra *let = n->tem ? lmletra_de(n->cur.id) : NULL;
+  int comLetra = let && let->n > 0 && let->sincronizada;
+  if (comLetra) {
+    TxtEstilo esK = rw > 600.0f ? TXT_TITULO1 : TXT_TITULO2;
+    blocoLetraGrande(n, let, rx, 150.0f, rw, esK, TXT_HEADLINE, 0);   // (o karaoke usa o recorte: sem recorte aqui)
+    alvo((GfxRect){rx, 150.0f, rw, fmaxf(60.0f, tY - 190.0f)}, NULL, ptCtrl, 6, 0);
+    dTxtLim(TXT_G30B, n->tem ? n->cur.titulo : i18n("Nada tocando"), rx, tY, rw, c255(claro[0]), c255(claro[1]), c255(claro[2]), 255);
+    dTxtLim(TXT_BODY, n->tem ? n->cur.canal : "", rx, tY + hT, rw, 210, 224, 220, 240);
+  } else {
+    const char *tit = n->tem ? n->cur.titulo : i18n("Nada tocando");
+    TxtEstilo esT = largTxt(TXT_TITULO1, tit) > rw ? TXT_TITULO2 : TXT_TITULO1;
+    float y = fmaxf(150.0f, tY - 260.0f);
+    dTxtLim(esT, tit, rx, y, rw, c255(claro[0]), c255(claro[1]), c255(claro[2]), 255);
+    y += altTxt(esT) + 4.0f;
+    dTxtLim(TXT_PLR_CORPO, n->tem ? n->cur.canal : "", rx, y, rw, 214, 226, 222, 240);
+    y += altTxt(TXT_PLR_CORPO) + 24.0f;
+    linhaSelo(n, rx, y, rw);
+  }
+  float bx = rx;
+  const char *ics[5] = { "lms_rewind", n->tocando ? "pl_pause-f" : "pl_play-f", "lms_forward", NULL, "aj_ellipsis" };
+  for (int i = 0; i < nB; i++) {
+    float d = (i == 1) ? pd : bd;
+    int foc = (zona == ST_Z_CONTROLES && focoIdx == i);
+    if (i == 3) botaoCoracao(bx + d * 0.5f, cyB, d, n->salvo, foc, ptCtrl, 3);
+    else desenharBotaoCirc(bx + d * 0.5f, cyB, d, ics[i], i == 1, foc, ptCtrl, i == 4 ? 15 : i, 0);
+    bx += d + bgap;
+  }
+  if (comLetra && n->badge[0] && bx + 20.0f < rx + rw)
+    dTxtLim(TXT_CAPTION, n->badge, bx + 12.0f, cyB - hC * 0.5f, rx + rw - bx - 12.0f, 200, 214, 210, 235);
+  float tw = fmaxf(largTxt(TXT_CAPTION, n->tPos), largTxt(TXT_CAPTION, n->tDur)) + 22.0f;
+  desenharBarraProgresso((GfxRect){rx + tw, progY + hC * 0.5f - 4, rw - tw * 2, 9}, n->pos, n->dur, 1, zona == ST_Z_BARRA);
+  dTxt(TXT_CAPTION, n->tPos, rx, progY, 200, 214, 210, 235);
+  { TxtLinha dl = txt_linha(TXT_CAPTION, n->tDur, 200, 214, 210, 235); txt_desenhar(dl, rx + rw - dl.w, progY); }
+  const char *pr[3] = { i18n("Letras"), i18n("Equalizador"), i18n("Fila") };
+  const char *pi[3] = { "aj_message-square", "aj_sliders-horizontal", "aj_list-music" };
+  int pac[3] = { 6, 4, 7 };
+  float pw[3], somaW = 0;
+  for (int i = 0; i < 3; i++) { pw[i] = largPilula(pi[i], pr[i], pilH); somaW += pw[i]; }
+  float gapP = (rw - somaW) / 2.0f;
+  if (gapP < 14.0f) gapP = 14.0f;
+  if (gapP > 120.0f) gapP = 120.0f;
+  float px = rx;
+  for (int i = 0; i < 3; i++) {
+    desenharPilulaIc((GfxRect){px, pilY, pw[i], pilH}, pi[i], pr[i], i == 0 && lyricsSheet,
+                     zona == ST_Z_CONTROLES && focoIdx == nB + i, ptCtrl, pac[i], 0);
+    px += pw[i] + gapP;
+  }
+}
+
+// O telefone em pe na Fita: os carreteis por cima, a coluna de botoes redondos
+// na borda direita (trocar visual, mais, coracao, voltar, tocar, avancar) e,
+// embaixo a esquerda, titulo, artista, origem, a linha da letra, o formato, o
+// progresso e Letras/Equalizador/Fila. Toques de >= 44 dp (alvo()).
+static void ptSkinProx(int a, int b) { (void)a; (void)b; ptSkin((ajustes_lm_skin() + 1) % 4, 0); }
+static void desenharFitaRetrato(const StNP *n, float W, float H) {
+  float claro[3]; tomClaro(0.50f, claro);
+  const float *ac = palAtual.acento;
+  desenharFundoFita(W, H);
+  desenharDeckFitaRetrato(n, W, H);
+  // Veu embaixo para o texto ler sobre o carretel cortado.
+  gfx_rect((GfxRect){0, H * 0.55f, W, H * 0.45f + 1.0f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0, 0.03f, 0.035f, 0.04f, 0.85f);
+  desenharSkinSeletor(W);
+  botaoVoltar(16.0f, 44.0f, abaAnterior);
+  float bd = fmaxf(64.0f, toqueMin() * 0.5f), gap = 14.0f;
+  float lx = 24.0f, lwFull = W - 48.0f;
+  float hC = altTxt(TXT_CAPTION), hT = altTxt(TXT_G30B), hA = altTxt(TXT_BODY), hL = altTxt(TXT_G21B);
+  float iconsY = H - 30.0f - bd * 0.5f;
+  float barY = iconsY - bd * 0.5f - 34.0f - hC;
+  float fmtY = barY - 22.0f - hC;
+  // Coluna de botoes na borda direita, terminando acima do formato.
+  { float colX = W - 20.0f - bd * 0.5f, yBot = fmtY - 16.0f - bd * 0.5f;
+    for (int i = 5; i >= 0; i--) {
+      float cy = yBot - (5 - i) * (bd + gap);
+      if (i == 0) desenharBotaoCirc(colX, cy, bd, "aj_rotate-cw", 0, 0, ptSkinProx, 0, 0);
+      else if (i == 1) desenharBotaoCirc(colX, cy, bd, "aj_ellipsis", 0, 0, ptCtrl, 15, 0);
+      else if (i == 2) botaoCoracao(colX, cy, bd, n->salvo, 0, ptCtrl, 3);
+      else if (i == 3) desenharBotaoCirc(colX, cy, bd, "lms_rewind", 0, 0, ptCtrl, 0, 0);
+      else if (i == 4) desenharBotaoCirc(colX, cy, bd, n->tocando ? "pl_pause-f" : "pl_play-f", 1, 0, ptCtrl, 1, 0);
+      else desenharBotaoCirc(colX, cy, bd, "lms_forward", 0, 0, ptCtrl, 2, 0);
+    } }
+  float lw = W - lx - bd - 44.0f;
+  // Texto, de baixo para cima a partir do formato.
+  char lbuf[260];
+  int idxL = -1;
+  const char *letra = letraAtual(n, lbuf, sizeof lbuf, &idxL);
+  const char *trad = letra ? lsTraducao(n->cur.id, idxL) : NULL;
+  int troca = trad && ajustes_lm_trocar_trad();
+  float hP = (letra && (troca ? letra : trad)) ? hC + 2.0f : 0.0f;
+  float yL = fmtY - 14.0f - (letra ? hL + hP : 0.0f);
+  float yO = yL - (n->origem[0] ? hC + 12.0f : 6.0f);
+  float yT = yO - hA - hT;
+  dTxtLim(TXT_G30B, n->tem ? n->cur.titulo : i18n("Nada tocando"), lx, yT, lw, c255(claro[0]), c255(claro[1]), c255(claro[2]), 255);
+  dTxtLim(TXT_BODY, n->tem ? n->cur.canal : "", lx, yT + hT, lw, 210, 224, 220, 240);
+  if (n->origem[0]) dTxtLim(TXT_CAPTION, n->origem, lx, yO, lw, 220, 230, 228, 235);
+  if (letra) {
+    int posMs = (int)(n->pos * 1000.0) + lmstudio_lib_offset_obter(n->cur.id);
+    float lwU = lsLinhaUnica(TXT_G21B, troca ? trad : letra, n->cur.id, lmletra_de(n->cur.id), idxL,
+                             !troca && !ajustes_lm_romanizar(), posMs, lx, yL, lw - 30.0f);
+    gfx_icone((GfxRect){lx + lwU + 8.0f, yL + (hL - 24.0f) * 0.5f, 24, 24}, "aj_chevron-right", ac[0], ac[1], ac[2], 0.85f);
+    if (hP > 0.0f) dTxtLim(TXT_CAPTION, troca ? letra : trad, lx, yL + hL + 2.0f, lw - 30.0f, 196, 212, 208, 215);
+    alvo((GfxRect){lx, yL, lwU + 40.0f, hL + hP}, NULL, ptCtrl, 6, 0);
+  }
+  if (n->badgeLongo[0]) dTxtC(TXT_CAPTION, n->badgeLongo, W * 0.5f, fmtY + hC * 0.5f, lwFull, 200, 214, 210, 235);
+  desenharBarraProgresso((GfxRect){lx, barY + 6, lwFull, 8}, n->pos, n->dur, 1, 0);
+  dTxt(TXT_CAPTION, n->tPos, lx, barY + 22.0f, 200, 214, 210, 235);
+  if (n->badge[0]) dTxtC(TXT_CAPTION, n->badge, W * 0.5f, barY + 22.0f + hC * 0.5f, lwFull * 0.5f, 200, 214, 210, 235);
+  { TxtLinha dl = txt_linha(TXT_CAPTION, n->tDur, 200, 214, 210, 235); txt_desenhar(dl, lx + lwFull - dl.w, barY + 22.0f); }
+  desenharBotaoCirc(lx + bd * 0.5f, iconsY, bd, "aj_message-square", 0, 0, ptCtrl, 6, 0);
+  desenharBotaoCirc(W * 0.5f, iconsY, bd, "aj_sliders-horizontal", 0, 0, ptCtrl, 4, 0);
+  desenharBotaoCirc(lx + lwFull - bd * 0.5f, iconsY, bd, "aj_list-music", 0, 0, ptCtrl, 7, 0);
+}
+
 static void desenharTocando(float W, float H) {
   StNP n;
   lerNP(&n);
@@ -1868,10 +2448,20 @@ static void desenharTocando(float W, float H) {
   const float *ac = palAtual.acento;
   float claro[3]; tomClaro(0.50f, claro);
 
-  // --- VINIL e PADRAO na TV / paisagem ---
-  if ((skin == 1 || skin == 0) && !retrato()) {
+  // --- VINIL, PADRAO e FITA na TV / paisagem ---
+  if ((skin == 1 || skin == 0 || skin == 3) && !retrato()) {
     float rx;
-    if (skin == 1) {
+    if (skin == 3) {
+      // Dois carreteis escalonados (o esquerdo mais alto), sem se tocar; a
+      // coluna de informacoes fica com pelo menos ~560 px.
+      float d = fminf(H * 0.42f, W * 0.24f);
+      float dMax = (W - x0() - 30.0f - 80.0f - 64.0f - 560.0f) / 2.04f;
+      if (d > dMax) d = fmaxf(dMax, H * 0.26f);
+      float cx1 = x0() + 30.0f + d * 0.5f, cy1 = H * 0.52f - d * 0.33f;
+      desenharFundoFita(W, H);
+      desenharDeckFita(&n, cx1, cy1, d, d * 0.66f);
+      rx = cx1 + d * 1.04f + d * 0.5f + 80.0f;
+    } else if (skin == 1) {
       float d = fminf(H * 0.80f, W * 0.44f);
       float slideOff = red ? 0.0f : (1.0f - vinilSlide) * -d * 0.35f;
       float cx = x0() + d * 0.5f + 20.0f + slideOff;
@@ -1890,7 +2480,8 @@ static void desenharTocando(float W, float H) {
     float rw = W - rx - 64.0f;
     desenharSkinSeletor(W);
     botaoVoltar(x0(), 76.0f, abaAnterior);
-    colunaInfo(&n, rx, rw, H, skin == 1);
+    if (skin == 3) colunaFita(&n, rx, rw, H);
+    else colunaInfo(&n, rx, rw, H, skin == 1);
     return;
   }
 
@@ -1980,49 +2571,7 @@ static void desenharTocando(float W, float H) {
     TxtEstilo esV = pt ? TXT_CALLOUT : TXT_HEADLINE;
     float y = lyP;
     if (let && let->n > 0) {
-      int posMs = (int)(n.pos * 1000.0) + offMs;
-      int curL = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : 0;
-      if (curL < 0) curL = 0;
-      int rom = ajustes_lm_romanizar();
-      if (curL > 0) {
-        char prev[240]; const char *r = let->texto + let->linhas[curL - 1].off;
-        if (rom) { lms_romanizar(r, prev, sizeof prev); r = prev; }
-        dTxtLim(esV, r, lxP, y, lwP, 175, 205, 198, 120);
-      }
-      y += altTxt(esV) + 16.0f;
-      char ativo[260];
-      const char *rawAt = let->texto + let->linhas[curL].off;
-      if (rom) { lms_romanizar(rawAt, ativo, sizeof ativo); rawAt = ativo; }
-      int lenAt = (int)strlen(rawAt), ateByte = lenAt;
-      if (!red && let->sincronizada) {
-        int achouPal = 0;
-        if (!rom && let->palavras && let->nPalavras > 0) {
-          int loff = let->linhas[curL].off, ab = 0;
-          for (int p = 0; p < let->nPalavras; p++) {
-            if (let->palavras[p].linhaOff == loff) {
-              achouPal = 1;
-              if (posMs >= let->palavras[p].ms) ab = let->palavras[p].fim;
-            }
-          }
-          if (achouPal) ateByte = ab;
-        }
-        if (!achouPal) {
-          int iniMs = let->linhas[curL].ms;
-          int proxMs = (curL + 1 < let->n) ? let->linhas[curL + 1].ms : iniMs + 3500;
-          int span = proxMs > iniMs + 300 ? proxMs - iniMs : 3500;
-          float pp = (float)(posMs - iniMs) / (float)span;
-          if (pp < 0.0f) pp = 0.0f;
-          if (pp > 1.0f) pp = 1.0f;
-          ateByte = (int)(pp * lenAt);
-        }
-      }
-      y += desenharKaraoke(esK, rawAt, lxP, y, lwP, ateByte, 3) + 16.0f;
-      if (curL + 1 < let->n) {
-        char nxt[240]; const char *r = let->texto + let->linhas[curL + 1].off;
-        if (rom) { lms_romanizar(r, nxt, sizeof nxt); r = nxt; }
-        dTxtLim(esV, r, lxP, y, lwP, 175, 205, 198, 130);
-      }
-      y += altTxt(esV) + 30.0f;
+      y = blocoLetraGrande(&n, let, lxP, y, lwP, esK, esV, 1) + 30.0f;
     } else {
       dTxtLim(TXT_HEADLINE, i18n("Sem letra sincronizada para esta música"), lxP, y + 40, lwP, 190, 206, 202, 220);
       y += 40 + altTxt(TXT_HEADLINE) + 40.0f;
@@ -2063,7 +2612,7 @@ static void desenharTocando(float W, float H) {
     float bx = pt ? (W - rowW) * 0.5f : lxP + lwP - rowW;
     if (bx < lxP && !pt) bx = lxP;
     const char *ics[5] = { "lms_rewind", n.tocando ? "pl_pause-f" : "pl_play-f", "lms_forward", NULL, "aj_ellipsis" };
-    int acs[5] = { 0, 1, 2, 3, 4 };
+    int acs[5] = { 0, 1, 2, 3, 15 };
     for (int i = 0; i < 5; i++) {
       float d = (i == 1) ? pd : bd;
       int foc = (zona == ST_Z_CONTROLES && focoIdx == 6 + i);
@@ -2074,9 +2623,10 @@ static void desenharTocando(float W, float H) {
     return;
   }
 
-  // --- PADRAO / VINIL no celular em retrato (mockup Phone-Now-Playing-Default) ---
+  // --- PADRAO / VINIL / FITA no celular em retrato (mockup Phone-Now-Playing-Default) ---
   {
     float artH = fminf(W * 1.05f, H * 0.50f);
+    if (skin == 3) { desenharFitaRetrato(&n, W, H); return; }
     desenharCapa((GfxRect){0, 0, W, artH}, 0.0f, n.curl, 0);
     const float *f = palAtual.fundo;
     gfx_rect((GfxRect){0, artH * 0.45f, W, artH * 0.55f + 1.0f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0,
@@ -2094,16 +2644,23 @@ static void desenharTocando(float W, float H) {
     dTxtLim(TXT_G30B, n.tem ? n.cur.titulo : i18n("Nada tocando"), lx, y, tw, c255(claro[0]), c255(claro[1]), c255(claro[2]), 255);
     dTxtLim(TXT_BODY, n.tem ? n.cur.canal : "", lx, y + hT, tw, 210, 224, 220, 240);
     float bcy = y + (hT + hA) * 0.5f;
-    desenharBotaoCirc(lx + lw - bd * 0.5f, bcy, bd, "aj_ellipsis", 0, 0, ptCtrl, 4, 0);
+    desenharBotaoCirc(lx + lw - bd * 0.5f, bcy, bd, "aj_ellipsis", 0, 0, ptCtrl, 15, 0);
     botaoCoracao(lx + lw - bd * 1.5f - 12.0f, bcy, bd, n.salvo, 0, ptCtrl, 3);
     y += fmaxf(hT + hA, bd) + 18.0f;
     char lbuf[260];
-    const char *letra = letraAtual(&n, lbuf, sizeof lbuf);
+    int idxL = -1;
+    const char *letra = letraAtual(&n, lbuf, sizeof lbuf, &idxL);
     if (letra) {
-      TxtLinha ll = txt_linha_corta(TXT_G21B, letra, 248, 252, 250, 255, lw - 30);
-      txt_desenhar(ll, lx, y);
-      alvo((GfxRect){lx, y, ll.w + 30, ll.h}, NULL, ptCtrl, 6, 0);
-      y += ll.h + 18.0f;
+      const char *trad = lsTraducao(n.cur.id, idxL);
+      int troca = trad && ajustes_lm_trocar_trad();
+      const char *lPequena = troca ? letra : trad;
+      float hL = altTxt(TXT_G21B), hP = lPequena ? altTxt(TXT_CAPTION) + 2.0f : 0.0f;
+      int posMs = (int)(n.pos * 1000.0) + lmstudio_lib_offset_obter(n.cur.id);
+      float lwU = lsLinhaUnica(TXT_G21B, troca ? trad : letra, n.cur.id, lmletra_de(n.cur.id), idxL,
+                               !troca && !ajustes_lm_romanizar(), posMs, lx, y, lw - 30);
+      if (lPequena) dTxtLim(TXT_CAPTION, lPequena, lx, y + hL + 2.0f, lw - 30, 196, 212, 208, 215);
+      alvo((GfxRect){lx, y, lwU + 30, hL + hP}, NULL, ptCtrl, 6, 0);
+      y += hL + hP + 18.0f;
     }
     desenharBarraProgresso((GfxRect){lx, y + 6, lw, 8}, n.pos, n.dur, 1, 0);
     y += 26.0f;
@@ -2169,7 +2726,12 @@ static void desenharLyricsSheet(float W, float H) {
   }
   int posMs = (int)(lmus_pos() * 1000.0) + offMs;
   int ativa = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : -1;
-  float step = fmaxf(altTxt(TXT_G30B) + 24.0f, toqueMin() + 6.0f);
+  // Com a traducao chegando, cada linha ganha a segunda (pequena) embaixo.
+  int comTrad = lsTraducao(cur.id, ativa >= 0 ? ativa : 0) != NULL;
+  if (!comTrad && ajustes_lm_traduzir())
+    for (int i = 0; i < let->n && i < 12 && !comTrad; i++) comTrad = lsTraducao(cur.id, i) != NULL;
+  float hTr = comTrad ? altTxt(TXT_CAPTION) + 4.0f : 0.0f;
+  float step = fmaxf(altTxt(TXT_G30B) + 24.0f + hTr, toqueMin() + 6.0f);
   letraMaxScroll = let->n * step > lh ? let->n * step - lh : 0.0f;
   // Minor I: so auto-segue quando o usuario nao rolou manualmente nos ultimos 5 s
   if (ativa >= 0 && (Sint32)(SDL_GetTicks() - letraManualAte) >= 0) {
@@ -2181,18 +2743,27 @@ static void desenharLyricsSheet(float W, float H) {
   if (letraScroll < 0.0f) letraScroll = 0.0f;
   if (letraScroll > letraMaxScroll) letraScroll = letraMaxScroll;
   gfx_recorte(p.x + 12, ly, p.w - 24, lh);
-  int rom = ajustes_lm_romanizar();
+  int rom = ajustes_lm_romanizar(), trocar = ajustes_lm_trocar_trad();
   for (int i = 0; i < let->n; i++) {
     float y = ly + i * step - letraScroll;
     if (y + step < ly || y > ly + lh) continue;
     char lbuf[260]; const char *raw = let->texto + let->linhas[i].off;
     if (rom) { lms_romanizar(raw, lbuf, sizeof lbuf); raw = lbuf; }
+    const char *tr = comTrad ? lsTraducao(cur.id, i) : NULL;
+    int troca = tr && trocar;
+    const char *grande = troca ? tr : raw, *pequena = troca ? raw : tr;
     int ehAtiva = (i == ativa);
     if (ehAtiva) gfx_cor((GfxRect){p.x + 18, y - 2, p.w - 36, step - 4}, 0.25f,
                          palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.18f);
     { TxtEstilo es = ehAtiva ? TXT_G30B : TXT_CALLOUT;
-      dTxtLim(es, raw, p.x + 30, y - 2 + (step - 4 - altTxt(es)) * 0.5f, p.w - 60,
-              ehAtiva ? 250 : 185, ehAtiva ? 255 : 200, ehAtiva ? 252 : 196, ehAtiva ? 255 : 185); }
+      float ty = y - 2 + (step - 4 - altTxt(es) - hTr) * 0.5f;
+      if (ehAtiva) {
+        lsLinhaUnica(es, grande, cur.id, let, i, !troca && !rom, posMs, p.x + 30, ty, p.w - 60);
+      } else {
+        dTxtLim(es, grande, p.x + 30, ty, p.w - 60, 185, 200, 196, 185);
+      }
+      if (pequena) dTxtLim(TXT_CAPTION, pequena, p.x + 30, ty + altTxt(es) + 4.0f, p.w - 60,
+                           ehAtiva ? 214 : 170, ehAtiva ? 228 : 186, ehAtiva ? 224 : 182, ehAtiva ? 225 : 165); }
     if (let->sincronizada && let->linhas[i].ms >= 0)
       ponteiro_alvo_faixa(p.x + 18, y - 2, p.w - 36, step - 4, ly, ly + lh, NULL, ptLetraSeek, let->linhas[i].ms, 0);
   }
@@ -2280,7 +2851,10 @@ static void desenharFila(float W, float H) {
   float h1 = altTxt(TXT_G26B), h2 = altTxt(TXT_CAPTION);
   gfx_icone((GfxRect){card.x + pad + 4, hy + (h1 + h2 - 40) * 0.5f, 48, 40}, "lms_infinity", ac[0], ac[1], ac[2], 1.0f);
   dTxtLim(TXT_G26B, i18n("Reprodução automática"), card.x + pad + 76, hy, card.w - pad * 2 - 80, 245, 248, 250, 255);
-  dTxtLim(TXT_CAPTION, estAuto == 1 ? i18n("Descoberta: 70% novos artistas") : i18n("Familiar: músicas que você já ama"),
+  char autoDesl[160];
+  snprintf(autoDesl, sizeof autoDesl, "%s · %s", i18n("Reprodução automática"), i18n("Desligado"));
+  dTxtLim(TXT_CAPTION, !ajustes_lm_radio_fim() ? autoDesl
+          : estAuto == 1 ? i18n("Descoberta: 70% novos artistas") : i18n("Familiar: músicas que você já ama"),
           card.x + pad + 76, hy + h1, card.w - pad * 2 - 80, 185, 202, 198, 235);
   hy += h1 + h2 + 18.0f;
 
@@ -2349,7 +2923,9 @@ static void desenharFila(float W, float H) {
   gfx_cor(grp, 0.5f, 0, 0, 0, 0.30f);
   gfx_anel(grp, 0.5f, 1.0f, 1, 1, 1, 0.10f);
   const char *bi[3] = { "aj_shuffle", lmus_repeticao() == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", "lms_infinity" };
-  int bat[3] = { lmus_aleatorio(), lmus_repeticao() != LM_REP_NAO, 1 };
+  // Repetir e Reproducao automatica sao independentes (Studio 2): o infinito
+  // liga/desliga a reproducao automatica; o estilo fica no seletor de cima.
+  int bat[3] = { lmus_aleatorio(), lmus_repeticao() != LM_REP_NAO, ajustes_lm_radio_fim() };
   for (int i = 0; i < 3; i++) {
     GfxRect br = { grp.x + i * segW, grp.y, segW, baseH };
     int foc = (zona == ST_Z_BASE && filaBaseFoco == i);
@@ -2361,9 +2937,10 @@ static void desenharFila(float W, float H) {
               bat[i] ? 0.04f : claro[0], bat[i] ? 0.09f : claro[1], bat[i] ? 0.08f : claro[2], 1.0f);
     if (i == 0) alvo(br, NULL, ptCtrl, 11, 0);
     else if (i == 1) alvo(br, NULL, ptCtrl, 12, 0);
-    else alvo(br, NULL, ptAutoplay, estAuto == 0 ? 1 : 0, 0);
+    else alvo(br, NULL, ptCtrl, 16, 0);
   }
-  dTxtLim(TXT_CAPTION, estAuto == 1 ? i18n("Descoberta: 70% novos artistas") : i18n("Familiar: músicas que você já ama"),
+  dTxtLim(TXT_CAPTION, !ajustes_lm_radio_fim() ? autoDesl
+          : estAuto == 1 ? i18n("Descoberta: 70% novos artistas") : i18n("Familiar: músicas que você já ama"),
           grp.x + grp.w + 24, by + (baseH - altTxt(TXT_CAPTION)) * 0.5f, card.x + card.w - pad - grp.x - grp.w - 24, 190, 206, 202, 235);
 }
 
@@ -2431,6 +3008,69 @@ static void desenharShareModal(float W, float H) {
   desenharPilula((GfxRect){m.x + m.w - 148, m.y + m.h - 62, 120, 40}, i18n("Fechar"), 1, 1, ptFecharSheet, 0, 0);
 }
 
+// --- Menu "..." do Tocando agora (Studio 2) -------------------------------------------
+// O Equalizador vem primeiro, com a predefinicao atual na linha; Repetir e
+// Reproducao automatica sao duas linhas separadas (uma nao mexe na outra).
+#define MAIS_N 6
+static void ptMais(int i, int b) {
+  (void)b;
+  maisFoco = i;
+  switch (i) {
+    case 0: maisModal = 0; eqtela_abrir(); break;
+    case 1: lmus_repetir_ciclar(); break;
+    case 2: ajustes_lm_definir_radio_fim(!ajustes_lm_radio_fim()); break;
+    case 3: lmus_aleatorio_alternar(); break;
+    case 4: maisModal = 0; irParaAba(ST_FILA); break;
+    default: maisModal = 0; shareModal = 1; break;
+  }
+}
+
+static void desenharMaisModal(float W, float H) {
+  ponteiro_camada();
+  ponteiro_alvo(0, 0, W, H, NULL, ptFecharSheet, 0, 0);
+  gfx_cor((GfxRect){0, 0, W, H}, 0, 0, 0, 0, 0.56f);
+  const float *ac = palAtual.acento;
+  const SomEq *eq = som_eq();
+  int rep = lmus_repeticao();
+  const char *ics[MAIS_N] = { "aj_sliders-horizontal", rep == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", "lms_infinity",
+                              "aj_shuffle", "aj_list-music", "lms_share" };
+  const char *rot[MAIS_N] = { i18n("Equalizador"),
+                              rep == LM_REP_TUDO ? i18n("Repetir tudo") : rep == LM_REP_UMA ? i18n("Repetir uma") : i18n("Repetir desligado"),
+                              i18n("Reprodução automática"), i18n("Aleatório"), i18n("Fila"), i18n("Compartilhar") };
+  const char *val[MAIS_N] = { eq && eq->ligado ? i18n(someq_preset_nome(eq->preset)) : i18n("Desligado"), NULL,
+                              ajustes_lm_radio_fim() ? i18n("Ligado") : i18n("Desligado"),
+                              lmus_aleatorio() ? i18n("Ligado") : i18n("Desligado"), NULL, NULL };
+  int ativo[MAIS_N] = { 0, rep != LM_REP_NAO, ajustes_lm_radio_fim(), lmus_aleatorio(), 0, 0 };
+  float rowH = fmaxf(70.0f, toqueMin() + 8.0f), pad = 22.0f;
+  float mw = modoCelular() ? W - 32.0f : fminf(640.0f, W * 0.42f);
+  float mh = pad * 2.0f + rowH * MAIS_N;
+  GfxRect m = { (W - mw) * 0.5f, (H - mh) * 0.5f, mw, mh };
+  if (!modoCelular()) { m.x = W - mw - 56.0f; m.y = fmaxf(90.0f, H - mh - 140.0f); }
+  ponteiro_alvo(m.x, m.y, m.w, m.h, NULL, NULL, 0, 0);
+  brilhoAtras(m, 0.06f, 24.0f, 0, 0, 0, 0.45f);
+  gfx_cor(m, 0.06f, 0.05f, 0.09f, 0.08f, 0.97f);
+  gfx_anel(m, 0.06f, 1.2f, 1, 1, 1, 0.16f);
+  if (maisFoco < 0) maisFoco = 0;
+  if (maisFoco >= MAIS_N) maisFoco = MAIS_N - 1;
+  for (int i = 0; i < MAIS_N; i++) {
+    GfxRect r = { m.x + 10.0f, m.y + pad + i * rowH, m.w - 20.0f, rowH - 6.0f };
+    int foc = (maisFoco == i);
+    if (foc) { gfx_cor(r, 0.22f, 1, 1, 1, 0.12f); gfx_anel_fora(r, 0.22f, 2.0f, 2.5f, 1, 1, 1, 0.96f); }
+    float is = fminf(34.0f, r.h * 0.5f);
+    gfx_icone((GfxRect){r.x + 18.0f, r.y + (r.h - is) * 0.5f, is, is}, ics[i],
+              ativo[i] ? ac[0] : 0.90f, ativo[i] ? ac[1] : 0.93f, ativo[i] ? ac[2] : 0.92f, 1.0f);
+    float tx = r.x + 18.0f + is + 18.0f, vw = 0.0f;
+    if (val[i]) {
+      TxtLinha vl = txt_linha_corta(TXT_BODY, val[i], c255(ac[0]), c255(ac[1]), c255(ac[2]), 255, r.w * 0.40f);
+      vw = (float)vl.w;
+      txt_desenhar(vl, r.x + r.w - 20.0f - vl.w, r.y + (r.h - vl.h) * 0.5f);
+    }
+    TxtLinha tl = txt_linha_corta(TXT_G21B, rot[i], 245, 248, 250, 255, r.x + r.w - 40.0f - vw - tx);
+    txt_desenhar(tl, tx, r.y + (r.h - tl.h) * 0.5f);
+    alvo(r, NULL, ptMais, i, 0);
+  }
+}
+
 static void desenharContaModal(float W, float H) {
   ponteiro_camada();
   ponteiro_alvo(0, 0, W, H, NULL, ptFecharSheet, 0, 0);
@@ -2468,7 +3108,7 @@ void lmstudio_ui_abrir(void) {
   lmstudio_lib_atualizar_servidor(0);
   aba = ST_INICIO; abaAnterior = ST_INICIO;
   zona = ST_Z_CONTEUDO; focoIdx = 0; focoMudou = 0;
-  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; buscaAtiva = 0;
+  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; buscaAtiva = 0;
 }
 
 int lmstudio_ui_quer_sair(void) { int r = sair; sair = 0; return r; }
@@ -2516,11 +3156,19 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
   if (tem) {
     atualizarPaleta(&cur);
     lmletra_pedir(cur.id, cur.titulo, cur.canal, (double)cur.duracao);
+    if (ajustes_lm_traduzir()) lmletra_traduzir_pedir(cur.id, lsIdiomaApp());
   }
   if (animRed()) {
     vinilSlide = 1.0f;
     bracoT = (lmus_estado() == LM_TOCANDO) ? 1.0f : 0.0f;
+    fitaImpulso = 0.0f;
   } else {
+    // Fita: os carreteis giram tocando e acompanham o "arrastar" (seek).
+    { float g = fitaImpulso * fminf(1.0f, dt * 7.0f);
+      fitaAng += g; fitaImpulso -= g;
+      if (fabsf(fitaImpulso) < 0.002f) fitaImpulso = 0.0f; }
+    // 50 voltas: 1,18 x e 0,92 x tambem fecham voltas inteiras (sem salto).
+    if (lmus_estado() == LM_TOCANDO) { fitaAng += dt * 1.5f; if (fitaAng > 314.15927f) fitaAng -= 314.15927f; }
     if (vinilSlide < 1.0f) { vinilSlide += dt * 3.8f; if (vinilSlide > 1.0f) vinilSlide = 1.0f; }
     if (lmus_estado() == LM_TOCANDO) {
       vinilAng += dt * 1.15f;
@@ -2565,6 +3213,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
 
   if (nv_tecla_voltar(e)) {
     if (shareModal) { shareModal = 0; return; }
+    if (maisModal) { maisModal = 0; return; }
     if (srvModal) { srvModal = 0; return; }
     if (contaModal) { contaModal = 0; return; }
     if (lyricsSheet) { lyricsSheet = 0; return; }
@@ -2577,6 +3226,13 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   }
 
   if (shareModal) { if (k == SDLK_RETURN || k == SDLK_KP_ENTER) shareModal = 0; return; }
+  if (maisModal) {
+    if (k == SDLK_UP && maisFoco > 0) maisFoco--;
+    else if (k == SDLK_DOWN && maisFoco < MAIS_N - 1) maisFoco++;
+    else if (k == SDLK_LEFT) maisModal = 0;
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptMais(maisFoco, 0);
+    return;
+  }
   if (srvModal) {
     if (k == SDLK_UP && srvFoco > 0) srvFoco--;
     else if (k == SDLK_DOWN && srvFoco < 4) srvFoco++;
@@ -2611,7 +3267,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   if (zona == ST_Z_TOPO) {
     if (aba == ST_TOCANDO) {
       if (k == SDLK_LEFT && cursorTopo > 0) cursorTopo--;
-      else if (k == SDLK_RIGHT && cursorTopo < 2) cursorTopo++;
+      else if (k == SDLK_RIGHT && cursorTopo < 3) cursorTopo++;
       else if (k == SDLK_DOWN) { zona = ST_Z_CONTROLES; focoIdx = (ajustes_lm_skin() == 2) ? 7 : 1; }
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptSkin(cursorTopo, 0);
       return;
@@ -2645,8 +3301,9 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   if (aba == ST_TOCANDO) {
     int skin = ajustes_lm_skin();
     if (zona == ST_Z_BARRA) {
-      if (k == SDLK_LEFT) { double p = lmus_pos() - 10.0; lmus_buscar(p > 0.0 ? p : 0.0); }
-      else if (k == SDLK_RIGHT) { double d = lmus_dur(), p = lmus_pos() + 10.0; if (d > 1.0 && p > d - 1.0) p = d - 1.0; lmus_buscar(p); }
+      // Na Fita, e como girar o carretel com a mao: os rolos acompanham.
+      if (k == SDLK_LEFT) ptFita(-1, 0);
+      else if (k == SDLK_RIGHT) ptFita(1, 0);
       else if (k == SDLK_UP) { zona = ST_Z_CONTROLES; }
       else if (k == SDLK_DOWN) { zona = ST_Z_CONTROLES; }
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptCtrl(1, 0);
@@ -2659,13 +3316,13 @@ void lmstudio_ui_evento(const SDL_Event *e) {
     else if (k == SDLK_RIGHT && focoIdx < maxBtn) focoIdx++;
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
       if (skin == 2) {
-        static const int M[11] = { 8, 13, 9, 10, 6, 7, 0, 1, 2, 3, 4 };
+        static const int M[11] = { 8, 13, 9, 10, 6, 7, 0, 1, 2, 3, 15 };
         ptCtrl(M[focoIdx <= 10 ? focoIdx : 5], 0);
       } else if (skin == 1) {
-        static const int M[9] = { 0, 1, 2, 3, 4, 5, 6, 4, 7 };
+        static const int M[9] = { 0, 1, 2, 3, 15, 5, 6, 4, 7 };
         ptCtrl(M[focoIdx <= 8 ? focoIdx : 1], 0);
       } else {
-        static const int M[8] = { 0, 1, 2, 3, 4, 6, 4, 7 };
+        static const int M[8] = { 0, 1, 2, 3, 15, 6, 4, 7 };
         ptCtrl(M[focoIdx <= 7 ? focoIdx : 1], 0);
       }
     }
@@ -2683,7 +3340,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
         if (filaBaseFoco == 0) ptCtrl(11, 0);
         else if (filaBaseFoco == 1) ptCtrl(12, 0);
-        else ptAutoplay(1 - ajustes_lm_autoplay_estilo(), 0);
+        else ptCtrl(16, 0);
       }
       return;
     }
@@ -2842,6 +3499,7 @@ void lmstudio_ui_desenhar(Uint32 agora) {
 
   int usaBlur = (aba == ST_TOCANDO || aba == ST_FILA) ? 1 : 0;
   if (aba == ST_TOCANDO && ajustes_lm_skin() == 2 && !retrato()) usaBlur = 2;
+  if (aba == ST_TOCANDO && ajustes_lm_skin() == 3) usaBlur = 0;   // Fita: ardosia lisa tingida pela capa
   desenharFundoStudio(W, H, usaBlur);
 
   if (aba != ST_TOCANDO && aba != ST_FILA) {
@@ -2859,6 +3517,7 @@ void lmstudio_ui_desenhar(Uint32 agora) {
 
   if (lyricsSheet) desenharLyricsSheet(W, H);
   if (srvModal) desenharSrvModal(W, H);
+  if (maisModal) desenharMaisModal(W, H);
   if (shareModal) desenharShareModal(W, H);
   if (contaModal) desenharContaModal(W, H);
 

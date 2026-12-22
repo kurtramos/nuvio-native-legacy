@@ -1380,7 +1380,8 @@ static void ajcCenaStudioDesign(int op) {
     ajc_ret(sx, sy, 34, 34, 17, SW[i][0], SW[i][1], SW[i][2], 1.0f);
     if (i == vinil) ajc_foco(sx - 3, sy - 3, 40, 40, 20, 1.0f);
   }
-  if (op == AJ_LM_CORES_CAPA || op == AJ_LM_ROMANIZAR) ajcChaveCanto(ajcLig(op));
+  if (op == AJ_LM_CORES_CAPA || op == AJ_LM_ROMANIZAR || op == AJ_LM_TRADUZIR || op == AJ_LM_TROCAR_TRAD)
+    ajcChaveCanto(ajcLig(op));
 }
 
 // --- despacho ------------------------------------------------------------------------
@@ -1408,6 +1409,7 @@ static void ajcCenaOpcao(int sec, int op) {
       ajcCenaSom(op); return;
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA:
     case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
+    case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD:
       ajcCenaStudioDesign(op); return;
     case AJ_LT_SB_CATS: case AJ_LT_SB_PERGUNTAR: case AJ_LT_DEARROW_TIT: case AJ_LT_DEARROW_CAPA:
     case AJ_LT_SEM_SHORTS: case AJ_LT_SEM_VISTOS: case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: case AJ_LT_ABAS:

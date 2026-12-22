@@ -95,4 +95,20 @@ int  lmletra_vtt(const char *vtt, LmLinha *out, int max, char *txt, size_t nTxt)
 int  lmletra_de_vtt(const char *vtt, LmLetra *out);   // 1 com alguma linha
 void lmletra_liberar(LmLetra *l);
 
+// --- TRADUCAO DA LETRA (Studio 2, Ajustes > Traduzir letras) -----------------
+// As linhas da letra pronta de `id` vao, uma vez por musica, para o
+// translate_a/single do Google (publico, sem chave), em fundo, em blocos de ate
+// LML_TRAD_BLOCO bytes juntados com "\n". So o texto da letra sai do aparelho:
+// nenhum id, conta ou titulo. O registro conta linhas, nunca mostra o texto.
+// O resultado fica na memoria (LML_CACHE musicas). Letra que ja esta no idioma
+// `tl` fica sem traducao. `tl` = codigo do Google ("en", "pt", "zh-CN"...).
+#define LML_TRAD_BLOCO 1800
+void lmletra_traduzir_pedir(const char *id, const char *tl);
+// A traducao da linha `i` (NULL: sem traducao, ainda chegando, linha vazia ou
+// mesmo idioma). Vale ate o proximo lmletra_traduzir_pedir de outra musica.
+const char *lmletra_traducao(const char *id, const char *tl, int i);
+// Puro: le a resposta (dt=t) para `dst` (os trechos traduzidos juntos) e o
+// idioma detectado para `idioma`. 1 com algum texto.
+int  lmletra_trad_json(const char *json, char *dst, size_t n, char *idioma, size_t nIdioma);
+
 #endif
