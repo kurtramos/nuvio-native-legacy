@@ -5633,8 +5633,9 @@ void app_evento(const SDL_Event *e) {
   if (novidades20_aberto()) {
     novidades20_evento(e);
     if (novidades20_pedido() == N20_PEDIU_GUIA) {
+      // So a instalacao nova tem o botao: o guia abre no capitulo Legacy+.
       menu_fechar();
-      ajustes_abrir_no_guia(0);
+      ajustes_abrir_guia_legacy();
       trocarTela(TELA_AJUSTES);
       menu_definir_destino(MENU_AJUSTES);
     }

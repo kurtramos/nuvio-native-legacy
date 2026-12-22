@@ -1384,9 +1384,12 @@ static void ajcCenaStudioDesign(int op) {
     ajcChaveCanto(ajcLig(op));
 }
 
+// As cenas proprias do Legacy+ (auditoria de 22/12): antes das genericas acima.
+#include "ajustes_ux_cenas_legacy.inc"
+
 // --- despacho ------------------------------------------------------------------------
 static void ajcCenaOpcao(int sec, int op) {
-  if (ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
+  if (ajcNovaLegacy(sec, op) || ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
       ajcNovaHome(sec, op) || ajcNovaTitulo(sec, op)) return;
   switch (op) {
     case AJ_HOME_LAYOUT: ajcCenaLayouts(); return;

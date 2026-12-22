@@ -102,6 +102,14 @@ const char *ajustes_guia_onde(int e);
 int  ajustes_guia_novo(int e);
 void ajustes_guia_imagem(int e, float x, float y, float w, float h);
 void ajustes_guia_ir(int e);
+// Abre Ajustes no Guia de uso ja no capitulo Legacy+ (o fim do tour da 2.0
+// numa instalacao nova): os recursos do fork, cada um com o seu exemplo.
+void ajustes_abrir_guia_legacy(void);
+// As cenas animadas do Legacy+ (o kit das previas dos Ajustes), para o cartao
+// de novidades: desenha em (x, y) na largura w e devolve a altura (w * 9/16).
+enum { AJ_CENA_PARTIDA = 0, AJ_CENA_MINHA_ARENA, AJ_CENA_ARENA_BUSCA, AJ_CENA_PIPELINE,
+       AJ_CENA_SKINS, AJ_CENA_MAQUINAS, AJ_CENA_CELULAR, AJ_CENA_IDIOMAS };
+float ajustes_cena_legacy(int qual, float x, float y, float w, float a);
 // A linha em foco (indice AJ_*; -1 com o foco num grupo), para os testes
 // conferirem onde a tela abriu.
 int  ajustes_opcao_em_foco(void);
