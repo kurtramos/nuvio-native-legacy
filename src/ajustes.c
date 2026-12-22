@@ -41,6 +41,7 @@
 #include "xtream.h"
 #include "m3u.h"
 #include "iptvfontes.h"
+#include "iptvorg.h"
 #include "perfisessao.h"
 #include "guia.h"
 #include "epg.h"
@@ -922,6 +923,10 @@ typedef enum {
   // LEGACYMUSIC STUDIO 2: a maquina do visual Hardware (Toca-fitas / Gravador
   // de rolo / Toca-discos / Radio portatil). Local, neste aparelho. Append-only.
   AJ_LM_MAQUINA,
+  // CANAIS GRATUITOS (iptv-org, iptvorg.h): o seletor de listas publicas por
+  // pais, categoria e idioma; cada uma vira uma conta M3U. Nao grava valor
+  // (as contas sao o estado). Append-only.
+  AJ_IPTVORG,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -2303,6 +2308,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Traduzir letras", V_LIGA, 2),                         // local: lmTraduzirLocal
   ESC("Trocar letra traduzida", V_LIGA, 2),                  // local: lmTrocarTradLocal
   ESC("Máquina do Hardware", V_LM_MAQUINA, 4),               // local: lmMaquinaLocal
+  ESC("Canais gratuitos (iptv-org)", NULL, 1),               // seletor; as contas M3U sao o estado
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2751,6 +2757,7 @@ static const char *CHAVE[] = {
   "lmTraduzirLocal",
   "lmTrocarTradLocal",
   "lmMaquinaLocal",
+  "-iptvOrg",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3061,7 +3068,7 @@ static int ajIptvLinhaVisivel(int op) {
   if(op==AJ_IPTV_CANCELAR || op==AJ_IPTV_NOME || op==AJ_IPTV_ATIVA)return iptvForm.tipo!=0;
   int tipo=ajIptvCampoTipo(op);
   if(tipo)return iptvForm.tipo==tipo && (!iptvForm.nova || op!=AJ_XTREAM_CONTA);
-  if(op==AJ_GUIA_CATEGORIAS || op==AJ_EPG_MEMORIA || op==AJ_GUIA_ORDEM || op==AJ_IPTV_ORDEM || op==AJ_GUIA_FONTE || op==AJ_GUIA_RECARREGAR || op==AJ_EPG_PAIS ||
+  if(op==AJ_GUIA_CATEGORIAS || op==AJ_IPTVORG || op==AJ_EPG_MEMORIA || op==AJ_GUIA_ORDEM || op==AJ_IPTV_ORDEM || op==AJ_GUIA_FONTE || op==AJ_GUIA_RECARREGAR || op==AJ_EPG_PAIS ||
      op==AJ_LIVETV_DIAG || op==AJ_LIVETV_RES || op==AJ_LIVETV_ESPERA || op==AJ_LIVETV_FONTES ||
      op==AJ_LIVETV_FORMATO || op==AJ_LIVETV_MODO || op==AJ_LIVETV_PROXY)
     return !iptvForm.tipo;
@@ -3524,6 +3531,17 @@ static int uxBufferDadosDisponivel(void) {
 static GuiaCategoria *uxCategorias;
 static unsigned char *uxCategoriasAbertura;
 static int uxNCategorias;
+// CANAIS GRATUITOS (iptv-org): o seletor reusa a lista de marcar das
+// categorias do guia (uxCategorias: nome, linha de baixo e `oculta` = marcada).
+// O caminho de cada item ("countries/ph") fica neste vetor paralelo.
+static char (*uxIorgCaminho)[IPTVORG_CAMINHO];
+// Os seletores de marcar varios (OK marca, Confirmar grava).
+static int uxMulti(int op) { return op == AJ_GUIA_CATEGORIAS || op == AJ_IPTVORG; }
+static int ajIorgMarcadas(void) {
+  int n = 0;
+  if (uxIorgCaminho) for (int i = 0; i < uxNCategorias; i++) n += uxCategorias[i].oculta != 0;
+  return n;
+}
 static int uxRestaurar, uxConfirmar, uxAvisoRisco;
 int  ajustes_teste_editor(int *pendente, int *rodape, int *restaurar, int *confirmar) {
   if (pendente) *pendente = uxPendente;
@@ -9229,6 +9247,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_XTREAM_CONEXOES: return "Conta com limite de conexões";
     case AJ_XTREAM_CONTA: return "O que o servidor Xtream disse da assinatura na última carga do Guia: se está ativa, quando vence e quantas telas estão em uso.";
     case AJ_GUIA_CATEGORIAS: return "Oculto no guia";
+    case AJ_IPTVORG: return "Listas públicas por país, categoria ou idioma, até 6 ao mesmo tempo. Cada uma vira uma conta M3U; as listas grandes mostram só parte dos canais. Os canais são transmissões públicas reunidas pelo projeto iptv-org: a disponibilidade varia e alguns podem não funcionar.";
     case AJ_EPG_MEMORIA: return "Pouca memória: programa atual e próximas 24 horas. Grade completa: programação disponível. Automático adapta ao aparelho. Não altera canais nem cache no disco.";
     case AJ_EPG_PAIS: return "De que país vem a programação dos canais no Guia. Automático escolhe pelo idioma e pelos nomes dos canais (RO:, |RO|…). A grade do próprio provedor Xtream entra sempre que existir.";
     case AJ_FONTE_MANUAL: return "Ao mandar reproduzir, abre a lista de fontes em vez de escolher sozinho. Canal ao vivo não pergunta.";
@@ -12060,7 +12079,7 @@ static int nValores(int op) {
 #endif
     return n + (legfontes_selecionada(ajFonteSlot(op)) >= 0);
   }
-  if(op==AJ_GUIA_CATEGORIAS)return uxNCategorias>0?uxNCategorias:1;
+  if(uxMulti(op))return uxNCategorias>0?uxNCategorias:1;
   if(ajIptvGerenciador(op)) { int n=ajIptvQuantos(ajIptvTipo(op));return (n?n:1)+1; }
   if(op==AJ_IPTV_CONTA){int n=iptv_contas(NULL,0);return n>0?n:1;}
   if (op == AJ_LEG_LINGUA || op == AJ_LEG_LINGUA2 || op == AJ_AUD_LINGUA || op == AJ_AUD_LINGUA2) return nLingua > 0 ? nLingua : 1;
@@ -12085,7 +12104,7 @@ static int nValores(int op) {
 static const char *textoValor(int op) {
   if (ajFonte(op)) return ajFonteNome(op, ajFonteAtual(op));
   if (op == AJ_FONTE_AUTO && ajustes_fonte_prioridade() == 3) return i18n("Primeira da lista");
-  if(op==AJ_GUIA_CATEGORIAS)return i18n("Abrir");
+  if(uxMulti(op))return i18n("Abrir");
   if (op == AJ_CAPITULOS) return capTiposTexto(valor[op]);
   if (op == AJ_LT_SB_CATS) return ltfSbResumo();
   // Receber transmissoes: mostra o estado efetivo + IP local da TV (para conectar por IP se o roteador bloquear broadcast).

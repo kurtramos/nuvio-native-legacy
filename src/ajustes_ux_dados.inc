@@ -21,7 +21,7 @@ static int uxValorAtual(int op) {
   if (ajFonte(op)) return ajFonteAtual(op);
   if (op == AJ_XTREAM_CONEXOES) return xtream_conexoes_modo();
   if (op == AJ_SALVOS_DEST) return ajustes_fonte_biblioteca();
-  if(op==AJ_GUIA_CATEGORIAS || op==AJ_IPTV_ACOES || op==AJ_IPTV_EXCLUIR)return 0;
+  if(uxMulti(op) || op==AJ_IPTV_ACOES || op==AJ_IPTV_EXCLUIR)return 0;
   if(ajIptvGerenciador(op))return ajIptvQuantos(ajIptvTipo(op))?ajIptvAtualTipo(ajIptvTipo(op)):1;
   if (ajLegendaPrincipal(op)) return ajLegendaValor(op);
   if (ajFalhaBackend(op)) return ajFalhaValor(op);
@@ -105,7 +105,7 @@ static void uxValorTexto(int op, int v, char *buf, size_t tam) {
   if (!buf || !tam) return;
   buf[0] = 0;
   if (op < 0 || op >= AJ_N) return;
-  if(op==AJ_GUIA_CATEGORIAS) {
+  if(uxMulti(op)) {
     snprintf(buf,tam,"%s",v>=0 && v<uxNCategorias?uxCategorias[v].nome:i18n("Nenhuma"));return;
   }
   if(op==AJ_IPTV_CONTA){snprintf(buf,tam,"%s",ajIptvNome(v));return;}
@@ -235,6 +235,7 @@ static const char *uxSinonimos(int op) {
     case AJ_LM_DESIGN: return "legacymusic studio design v1 v2 classico visual tema";
     case AJ_LM_SKIN: return "legacymusic studio pele visual tocando agora padrao vinil poster fita hardware";
     case AJ_LM_MAQUINA: return "legacymusic studio hardware maquina toca-fitas cassete rolo toca-discos radio boombox turntable reel cassette";
+    case AJ_IPTVORG: return "iptv-org iptv org canais gratuitos gratis free channels listas publicas m3u pais categoria idioma country category language";
     case AJ_LM_VINIL: return "legacymusic studio vinil acabamento disco cores";
     case AJ_LM_CORES_CAPA: return "legacymusic studio cores capa album dinamico";
     case AJ_LM_AUTOPLAY_ESTILO: return "legacymusic studio autoplay familiar descoberta fila";

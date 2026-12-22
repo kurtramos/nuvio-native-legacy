@@ -477,3 +477,4 @@
   1, // lmTraduzirLocal: Off (V_LIGA 1)
   1, // lmTrocarTradLocal: Off (V_LIGA 1)
   0, // lmMaquinaLocal: 0 = Cassette deck, 1 = Reel-to-reel, 2 = Turntable, 3 = Boombox
+  0, // -iptvOrg: action row (iptv-org free channel lists picker)
