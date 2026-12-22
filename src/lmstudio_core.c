@@ -112,6 +112,44 @@ void lms_badge_qualidade(const char *codec, int bits, int hz, int kbps, int cana
   }
 }
 
+// --- Caminho do audio (Studio 2) ---------------------------------------------------
+int lms_codec_sem_perdas(const char *codec) {
+  static const char *const SP[] = { "flac", "alac", "wav", "wave", "pcm", "aif", "aiff", "ape", "wv",
+                                    "wavpack", "dsd", "dsf", "dff", "tta", "lpcm" };
+  char c[16];
+  size_t i;
+  if (!codec || !codec[0]) return 0;
+  for (i = 0; i < sizeof c - 1 && codec[i]; i++) c[i] = (char)tolower((unsigned char)codec[i]);
+  c[i] = 0;
+  for (i = 0; i < sizeof SP / sizeof *SP; i++)
+    if (!strcmp(c, SP[i])) return 1;
+  return 0;
+}
+
+int lms_caminho_reamostra(const LmsCaminho *c) {
+  return c && c->hz > 0 && c->saidaHz > 0 && c->hz != c->saidaHz;
+}
+
+int lms_fidelidade(const LmsCaminho *c, int *veredito) {
+  int nota = 100, sp, hires;
+  if (!c) { if (veredito) *veredito = LMS_FID_COMPRIMIDO; return 0; }
+  sp = lms_codec_sem_perdas(c->codec);
+  hires = sp && (c->bits >= 24 || c->hz > 48000);
+  if (!sp) nota = c->kbps >= 256 ? 75 : c->kbps >= 160 ? 70 : c->kbps >= 128 ? 65 : 60;
+  if (c->eq || c->reforco) nota -= 10;
+  if (lms_caminho_reamostra(c)) nota -= 12;
+  if (c->bits >= 24 && c->saidaBits == 16) nota -= 8;
+  if (nota < 0) nota = 0;
+  if (veredito) {
+    if (sp && nota == 100) *veredito = LMS_FID_BITPERFEITO;
+    else if (hires && nota >= 80) *veredito = LMS_FID_HIRES;
+    else if (sp) *veredito = LMS_FID_SEMPERDAS;
+    else if (nota >= 65) *veredito = LMS_FID_ALTA;
+    else *veredito = LMS_FID_COMPRIMIDO;
+  }
+  return nota;
+}
+
 // --- .cue -------------------------------------------------------------------------
 static void lerAspasOuResto(const char *p, char *dst, size_t n) {
   while (*p == ' ' || *p == '\t') p++;

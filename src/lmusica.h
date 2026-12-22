@@ -13,7 +13,8 @@
 // historico e as Salvas sao os da biblioteca do LegacyTube (ltbib.h), por
 // perfil, modo LT_MUSICA.
 //
-// FIM DA FILA (repetir desligado): a musica nao para. Quando a ultima comeca,
+// FIM DA FILA (Reproducao automatica ligada, com ou sem "Repetir tudo"): a
+// musica nao para. Quando a ultima comeca,
 // o radio dela e pedido em fundo e as musicas parecidas entram no fim da fila
 // (sem repetir as que ja tocaram nesta sessao, enquanto houver outras), com o
 // aviso "Continuando com musicas parecidas". Sem radio, para como antes.

@@ -459,7 +459,7 @@
   0, // -arenaLembretes: action row (game reminders sheet)
   1, // arenaAlertasLocal: 0 = Off, 1 = Followed teams, 2 = All live
   0, // lmDesignLocal: 0 = V1 Classic (default), 1 = V2 Studio
-  1, // lmSkinLocal: 0 = Default, 1 = Vinyl, 2 = Poster
+  1, // lmSkinLocal: 0 = Default, 1 = Vinyl, 2 = Poster, 3 = Tape deck, 4 = Hardware
   1, // lmVinilLocal: 1 = Aurora green (0..15)
   0, // lmCoresCapaLocal: 0 = On (V_LIGA 0)
   1, // lmAutoplayEstiloLocal: 0 = Familiar, 1 = Discovery
@@ -473,3 +473,7 @@
   0, // celModoLocal: 0 = Quick code (fixed port + 4-digit PIN), 1 = one-time link, 2 = off
   0, // celPareadosLocal: 0 = On (V_LIGA 0): paired phones can type
   0, // celPortaLocal: 0 = 8090
+  0, // lmEstiloLetraLocal: 0 = Classic, 1 = Rise and glow, 2 = Word lift
+  1, // lmTraduzirLocal: Off (V_LIGA 1)
+  1, // lmTrocarTradLocal: Off (V_LIGA 1)
+  0, // lmMaquinaLocal: 0 = Cassette deck, 1 = Reel-to-reel, 2 = Turntable, 3 = Boombox

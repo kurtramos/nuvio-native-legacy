@@ -155,12 +155,19 @@ static LtItem fila[LM_FILA_MAX];
 static int nFila, ordem[LM_FILA_MAX], pos, aleat, repet, estado, falhas, radioPend;
 static char radioId[24];
 static unsigned semente = 2463534242u;
-// CONTINUACAO AUTOMATICA: com a ultima da fila tocando (repetir desligado), o
+// CONTINUACAO AUTOMATICA (Reproducao automatica, ajustes_lm_radio_fim): com a
+// ultima da fila tocando, o
 // radio dela e pedido em fundo; quando chega, as musicas novas entram no fim
 // da fila e a reproducao segue sem parar. `contDe` = a semente ja pedida (uma
 // vez por musica, inclusive quando falha); `contEsperando` = a fila acabou
 // antes de a continuacao chegar; `contAviso` = a posicao da primeira musica
 // acrescentada (o aviso sai quando ela comeca).
+// INDEPENDENTE DO REPETIR (Studio 2): "Repetir tudo" nao desliga nem esconde a
+// continuacao. Com as duas ligadas, as musicas parecidas seguem entrando no fim
+// da fila; a fila so volta ao comeco quando nada mais vem (reproducao
+// automatica desligada, faixa local ou do servidor, a continuacao falhou ou nao
+// trouxe nenhuma nova). "Repetir uma" repete a faixa e nada termina. So o
+// controle da Reproducao automatica a desliga.
 static int contPend, contEsperando, contAviso = -1;
 static char contDe[24];
 // As tocadas nesta sessao do app (as ultimas LM_TOCADAS): a continuacao evita
@@ -373,7 +380,7 @@ static int avancar(int automatico) {
   if (!nFila) return 0;
   if (automatico && repet == LM_REP_UMA) { resolverAtual(); return 1; }
   if (pos + 1 < nFila) pos++;
-  else if (repet == LM_REP_TUDO) { if (aleat) refazerOrdem(-1, -1); pos = 0; }
+  else if (repet == LM_REP_TUDO && !contPend) { if (aleat) refazerOrdem(-1, -1); pos = 0; }
   else return 0;
   resolverAtual();
   return 1;
@@ -460,6 +467,14 @@ static int filaAcrescentar(const LtItem *v, int n) {
   return nFila - ini;
 }
 
+// "Repetir tudo" sem continuacao: a fila volta ao comeco e toca.
+static void voltarAoComeco(void) {
+  if (!nFila) return;
+  if (aleat) refazerOrdem(-1, -1);
+  pos = 0; falhas = 0;
+  resolverAtual();
+}
+
 static int naFila(const char *id) {
   for (int i = 0; i < nFila; i++) if (!strcmp(fila[i].id, id)) return 1;
   return 0;
@@ -481,6 +496,7 @@ static void contPedir(void) {
 static void contAplicar(void) {
   static LtItem v[LT_MAX_ITENS], novas[LT_MAX_ITENS];
   int n = lmus_lista_itens(L_CONT, v, LT_MAX_ITENS), k = 0, entrou;
+  if (!ajustes_lm_radio_fim()) n = 0;   // a reproducao automatica foi desligada no caminho
   for (int passada = 0; passada < 2 && !k; passada++)
     for (int i = 0; i < n && k < LT_MAX_ITENS; i++) {
       int rep = 0;
@@ -491,7 +507,10 @@ static void contAplicar(void) {
   entrou = k ? filaAcrescentar(novas, k) : 0;
   printf("[legacymusic] continuacao de %s: %d de %d musica(s)\n", contDe, entrou, n);
   fflush(stdout);
-  if (!entrou) { contEsperando = 0; return; }
+  if (!entrou) {
+    if (contEsperando && repet == LM_REP_TUDO) { contEsperando = 0; voltarAoComeco(); return; }
+    contEsperando = 0; return;
+  }
   contAviso = nFila - entrou;
   if (contEsperando) { contEsperando = 0; falhas = 0; avancar(1); }
 }
@@ -614,7 +633,7 @@ static const LtItem *proximaDaFila(void) {
   if (ci < 0) return NULL;
   if (repet == LM_REP_UMA) return &fila[ci];
   if (pos + 1 < nFila) return &fila[ordem[pos + 1]];
-  if (repet == LM_REP_TUDO && !aleat && nFila > 0) return &fila[ordem[0]];
+  if (repet == LM_REP_TUDO && !aleat && nFila > 0 && !contPend) return &fila[ordem[0]];
   return NULL;
 }
 
@@ -675,7 +694,11 @@ void lmus_passo(int naTela) {
   if (contPend) {
     int e = lmus_lista_estado(L_CONT);
     if (e == LT_PRONTO) { contPend = 0; if (!naTela) contEsperando = 0; contAplicar(); }   // fora da tela nada toca
-    else if (e == LT_ERRO) { contPend = 0; contEsperando = 0; }   // sem continuacao: para, como antes
+    else if (e == LT_ERRO) {   // sem continuacao: para, como antes (com Repetir tudo, volta ao comeco)
+      int volta = contEsperando && naTela && repet == LM_REP_TUDO;
+      contPend = 0; contEsperando = 0;
+      if (volta) voltarAoComeco();
+    }
   }
   if (!naTela) {
     // Fora da LegacyMusic: o som para, a fila fica (Tocar retoma a atual).
@@ -773,7 +796,7 @@ void lmus_passo(int naTela) {
     if (!avancar(1)) {
       // Fim da fila sem repetir: segue com musicas parecidas com a ultima
       // (o pedido normalmente ja saiu quando ela comecou; se nao, sai agora).
-      if (!contPend && !radioPend && repet == LM_REP_NAO && strcmp(contDe, fila[atualIdx()].id)) contPedir();
+      if (!contPend && !radioPend && repet != LM_REP_UMA && strcmp(contDe, fila[atualIdx()].id)) contPedir();
       if (contPend) contEsperando = 1;
       pararSom(); estado = LM_PARADO;
     }
@@ -789,7 +812,7 @@ void lmus_passo(int naTela) {
     }
   }
   // A ultima da fila tocando: a continuacao e pedida ja, para nao haver pausa.
-  if (estado == LM_TOCANDO && !contPend && !radioPend && repet == LM_REP_NAO && nFila > 0 && pos == nFila - 1 &&
+  if (estado == LM_TOCANDO && !contPend && !radioPend && repet != LM_REP_UMA && nFila > 0 && pos == nFila - 1 &&
       strcmp(contDe, fila[atualIdx()].id))
     contPedir();
   if (estado == LM_TOCANDO && nTrechos) {
