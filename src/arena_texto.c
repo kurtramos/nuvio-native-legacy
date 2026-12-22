@@ -763,7 +763,8 @@ static void pCabecalho(const char *json, const char *fim, ArPartida *o) {
         pTxt(tm, tmf, "displayName", L->nome, sizeof L->nome);
         if (!pTxt(tm, tmf, "name", L->curto, sizeof L->curto)) memcpy(L->curto, L->sigla, sizeof L->sigla);   // sigla[8] cabe e ja termina em NUL
         pTxt(tm, tmf, "color", L->cor, sizeof L->cor);
-        if ((g = pPrim(pObj(tm, tmf, "logos", &gf), gf)) != NULL) pTxt(g, js_fim(g), "href", L->logo, sizeof L->logo);
+        g = pObj(tm, tmf, "logos", &gf);   // em dois passos: a ordem dos argumentos nao e garantida
+        if ((g = pPrim(g, gf)) != NULL) pTxt(g, js_fim(g), "href", L->logo, sizeof L->logo);
       }
       pTxt(e, ef, "score", L->placar, sizeof L->placar);
       if ((l = pObj(e, ef, "linescores", &lf)) != NULL) {
