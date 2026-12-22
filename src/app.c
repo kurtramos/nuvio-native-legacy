@@ -8242,6 +8242,8 @@ void app_atualizar(float dt, Uint32 agora) {
   // player_minimizavel exclui a conta Xtream limitada, mas AQUI o fluxo ja
   // esta no ar: encolher para o preview nao abre conexao nenhuma, e BACK tem
   // de se comportar como o botao GUIA (mesmo pipeline, sem recarregar).
+  // O clipe da ESPN acabou: fecha sozinho (o link do jogo volta logo depois).
+  if (clipeAtivo && player_aberto() && !player_quer_sair() && video_terminou()) player_encerrar();
   if (player_quer_sair() && player_eh_canal() && player_com_video() &&
       tela == TELA_GUIA && guia_aberta())
     guiaComCanalNoAr();
@@ -8259,7 +8261,11 @@ void app_atualizar(float dt, Uint32 agora) {
     else if (d == SAIR_PERGUNTAR) miniask_abrir(MINIASK_LT);
   } else if (player_quer_sair() && !player_aberto()) {
     if (ltCanto && ajustes_saida_player_home()) player_preparar_retencao();   // o canto falhou: o de sempre
-    if (player_minimizavel()) {
+    if (clipeAtivo) {
+      // CLIPE DA ESPN (central da partida): Voltar fecha e pronto — sem canto,
+      // sem "Continuar assistindo?"; o link do jogo volta pelo pedido de app.c.
+      player_encerrar();
+    } else if (player_minimizavel()) {
       // CANAL AO VIVO sai para PiP: o fluxo fica num canto da tela em vez de
       // morrer. O caminho de baixo e o dos filmes/series — progresso a
       // gravar e nada para continuar no canto.

@@ -294,6 +294,9 @@ void txt_encerrar(void);
 void txt_novo_quadro(void);
 
 TxtLinha txt_linha(TxtEstilo estilo, const char *s, int r, int g, int b, int a);
+// O mesmo, SEM passar pelo i18n: texto que vem de fora (ESPN) e pode ser igual
+// a uma chave em portugues ("Final" virava "Finale").
+TxtLinha txt_linha_cru(TxtEstilo estilo, const char *s, int r, int g, int b, int a);
 
 // Igual a txt_linha, mas escolhe uma familia explicita. Usado pela legenda
 // para manter sua preferencia independente da interface. Familia indisponivel

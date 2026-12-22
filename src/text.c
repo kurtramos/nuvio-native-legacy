@@ -2173,6 +2173,9 @@ int txt_largura(TxtEstilo estilo, const char *s) {
 TxtLinha txt_linha(TxtEstilo estilo, const char *s, int r, int g, int b, int a) {
   return linhaFamilia(estilo, i18n(s), r, g, b, a, fonteInterface, 0);
 }
+TxtLinha txt_linha_cru(TxtEstilo estilo, const char *s, int r, int g, int b, int a) {
+  return linhaFamilia(estilo, s ? s : "", r, g, b, a, fonteInterface, 0);
+}
 
 TxtLinha txt_linha_familia(TxtEstilo estilo, const char *s, int r, int g,
                            int b, int a, TxtFamilia familia) {

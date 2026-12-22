@@ -98,33 +98,65 @@ static void ptAba(int a, int b) {
   (void)b;
   mcAba = a; coluna = -2; mcRolar = 0.0f; mcFoco = 0; mcNoChip = 1;
 }
+// As abas: pilulas proprias, do tamanho do texto (as de botao_pilula tem
+// largura minima e o texto passava da borda quando nao cabiam, TCL 22/12/2026).
+// Sem lugar: fonte menor, depois sem as contagens.
 static void mcAbasDesenhar(float x, float y, float w, GfxRect clip) {
-  int v[MC_N], n = mcAbasVisiveis(v), atual = mcAbaValida();
-  float h = chipH(), xx = x, tot = 0.0f, esc = 1.0f;
+  int v[MC_N], n = mcAbasVisiveis(v), atual = mcAbaValida(), semConta = 0;
+  float h = chipH(), xx = x, pad = 22.0f, gap = 8.0f, tot;
+  TxtEstilo est = TXT_G21B;
   char rot[64];
+  float ar_, ag, ab;
   if (n <= 1) return;
-  for (int i = 0; i < n; i++) { mcRotuloAba(v[i], rot, sizeof rot); tot += botao_largura(rot, NULL, v[i] == atual) + 8.0f; }
-  // Tela estreita: as pilulas encolhem em vez de sair do painel.
-  if (tot > w && tot > 1.0f) esc = w / tot;
+  ajustes_acento(&ar_, &ag, &ab);
+  for (int tent = 0; tent < 3; tent++) {
+    est = tent == 0 ? TXT_G21B : TXT_G18M;
+    pad = tent == 0 ? 22.0f : 16.0f;
+    semConta = tent == 2;
+    tot = 0.0f;
+    for (int i = 0; i < n; i++) {
+      if (semConta) snprintf(rot, sizeof rot, "%s", i18n(MC_ROT[v[i]])); else mcRotuloAba(v[i], rot, sizeof rot);
+      tot += (float)txt_linha(est, rot, TX).w + pad * 2.0f + gap;
+    }
+    if (tot - gap <= w) break;
+  }
   for (int i = 0; i < n; i++) {
-    float bw;
-    mcRotuloAba(v[i], rot, sizeof rot);
-    bw = botao_largura(rot, NULL, v[i] == atual) * esc;
-    botao_pilula((GfxRect){ xx, y, bw, h }, rot, NULL, coluna == -2 && v[i] == atual ? 1.0f : 0.0f, v[i] == atual, 0, 1.0f);
-    if (!fechando) alvo((GfxRect){ xx, y, bw, h }, clip, NULL, ptAba, v[i], 0);
-    xx += bw + 8.0f * esc;
+    int sel = v[i] == atual, foco = coluna == -2 && sel;
+    TxtLinha t;
+    GfxRect r;
+    if (semConta) snprintf(rot, sizeof rot, "%s", i18n(MC_ROT[v[i]])); else mcRotuloAba(v[i], rot, sizeof rot);
+    t = sel ? txt_linha(est, rot, 255, 255, 255, 255) : txt_linha(est, rot, 221, 229, 238, 255);
+    r = (GfxRect){ xx, y, (float)t.w + pad * 2.0f, h };
+    if (r.x + r.w > x + w + 1.0f) break;
+    if (sel) gfx_cor(r, 0.5f, ar_, ag, ab, foco ? 1.0f : 0.55f);
+    else gfx_cor(r, 0.5f, 1, 1, 1, 0.06f);
+    if (foco) gfx_anel(r, 0.5f, 2.5f, 1, 1, 1, 0.9f);
+    else if (!sel) gfx_anel(r, 0.5f, 1.0f, 1, 1, 1, 0.14f);
+    txt_desenhar(t, r.x + pad, r.y + (h - t.h) * 0.5f);
+    if (!fechando) alvo(r, clip, NULL, ptAba, v[i], 0);
+    xx += r.w + gap;
   }
 }
 
 // --- coluna da esquerda (TV larga) -------------------------------------------
-static void mcCor(const char *hex, const char *nome, float *r, float *g, float *b) { arCorTime(hex, nome, r, g, b); }
+// A cor do time, clareada quando escura demais para o fundo (Minnesota marinho
+// sumia nas barras dos lances, TCL 22/12/2026).
+static void mcCor(const char *hex, const char *nome, float *r, float *g, float *b) {
+  float lum;
+  arCorTime(hex, nome, r, g, b);
+  lum = 0.2126f * *r + 0.7152f * *g + 0.0722f * *b;
+  if (lum < 0.35f) {
+    float k = (0.35f - lum) / 0.35f * 0.55f + 0.20f;
+    *r += (1.0f - *r) * k; *g += (1.0f - *g) * k; *b += (1.0f - *b) * k;
+  }
+}
 // O lado que lidera e por quanto: "Hornets na frente por 6".
-static void mcLidera(char *d, size_t n) {
-  int pc = atoi(mcJogo.casaPlacar), pf = atoi(mcJogo.foraPlacar);
+static void mcLidera(char *d, size_t n, const char *plC, const char *plF, int estado) {
+  int pc = atoi(plC), pf = atoi(plF);
   d[0] = 0;
-  if (mcJogo.estado == AR_ST_AGENDADO || !mcJogo.casaPlacar[0] || !mcJogo.foraPlacar[0]) return;
+  if (estado == AR_ST_AGENDADO || !plC[0] || !plF[0]) return;
   if (pc == pf) snprintf(d, n, "%s", i18n("Empatado"));
-  else snprintf(d, n, i18n(mcJogo.estado == AR_ST_FIM ? "%s venceu por %d" : "%s na frente por %d"),
+  else snprintf(d, n, i18n(estado == AR_ST_FIM ? "%s venceu por %d" : "%s na frente por %d"),
                 pc > pf ? (mc.lado[0].curto[0] ? mc.lado[0].curto : mcJogo.casa) : (mc.lado[1].curto[0] ? mc.lado[1].curto : mcJogo.fora),
                 pc > pf ? pc - pf : pf - pc);
 }
@@ -222,7 +254,12 @@ static int mcProntoVisivel(void) {
 // A coluna inteira. 1 = desenhou (a coluna antiga nao entra).
 static int mcColuna(float x, float w, float a, float dy) {
   float og = gfx_opacidade_grupo, H = NV_TELA_H, y = 130.0f + dy, cx = x + w * 0.5f;
-  int esc = mcEsc(), agendado = mcJogo.estado == AR_ST_AGENDADO;
+  // O summary (15 s) e mais novo que o scoreboard (50 s): placar, estado e
+  // relogio vem dele quando ja chegou (TCL: 113-118 contra 119 nos lances).
+  int estado = mcVer ? mc.estado : mcJogo.estado;
+  const char *plC = (mcVer && mc.lado[0].placar[0]) ? mc.lado[0].placar : mcJogo.casaPlacar;
+  const char *plF = (mcVer && mc.lado[1].placar[0]) ? mc.lado[1].placar : mcJogo.foraPlacar;
+  int esc = mcEsc(), agendado = estado == AR_ST_AGENDADO;
   char pc[20], pf[20], t[160];
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   if (!mcTem || a <= 0.01f) return mcTem;
@@ -244,7 +281,7 @@ static int mcColuna(float x, float w, float a, float dy) {
     } }
   // Linha 1: AO VIVO + relogio, liga e local.
   { float xx = x;
-    if (mcJogo.estado == AR_ST_VIVO) {
+    if (estado == AR_ST_VIVO) {
       const char *av = i18n("AO VIVO");
       TxtLinha tv = txt_linha(TXT_G16B, av, 255, 255, 255, 255);
       gfx_cor((GfxRect){ xx, y, tv.w + 46.0f, 38.0f }, 0.5f, VIVO_R, VIVO_G, VIVO_B, 1.0f);
@@ -254,7 +291,8 @@ static int mcColuna(float x, float w, float a, float dy) {
     }
     snprintf(t, sizeof t, "%s", mc.relogio[0] ? mc.relogio : mcJogo.relogio);
     if (agendado) arHoraCurta(mcJogo.inicio, t, sizeof t);
-    { TxtLinha tr = txt_linha_corta(TXT_G23B, t, TX, w * 0.4f); txt_desenhar(tr, xx, y + (38.0f - tr.h) * 0.5f); xx += tr.w + 18.0f; }
+    { TxtLinha tr = agendado ? txt_linha_corta(TXT_G23B, t, TX, w * 0.4f) : txt_linha_cru(TXT_G23B, t, TX);   // "Final" da ESPN nao e chave
+      txt_desenhar(tr, xx, y + (38.0f - tr.h) * 0.5f); xx += tr.w + 18.0f; }
     snprintf(t, sizeof t, "%s%s%s", mcJogo.liga, mc.local[0] ? " \xc2\xb7 " : "", mc.local);
     { TxtLinha tl = txt_linha_corta(TXT_G18M, t, 169, 182, 198, 255, x + w - xx); txt_desenhar(tl, xx, y + (38.0f - tl.h) * 0.5f); } }
   y += 70.0f;
@@ -279,11 +317,11 @@ static int mcColuna(float x, float w, float a, float dy) {
       TxtLinha tv = txt_linha_corta(TXT_AJ_TIT28, "vs", TX, w / 3.0f);
       txt_desenhar_alpha(tv, cx - tv.w * 0.5f, yc - tv.h * 0.5f, 0.6f);
     } else {
-      ar_mascarar_placar(esc, mcJogo.casaPlacar, pc, sizeof pc);
-      ar_mascarar_placar(esc, mcJogo.foraPlacar, pf, sizeof pf);
+      ar_mascarar_placar(esc, plC, pc, sizeof pc);
+      ar_mascarar_placar(esc, plF, pf, sizeof pf);
       arPlacarPecas(TXT_LOG_COD, pc, pf, cx, yc - 8.0f, 1.0f, 1, NULL);
       if (!esc) {
-        mcLidera(t, sizeof t);
+        mcLidera(t, sizeof t, plC, plF, estado);
         if (t[0]) { TxtLinha tl = txt_linha_corta(TXT_G18M, t, 169, 182, 198, 255, w / 3.0f); txt_desenhar(tl, cx - tl.w * 0.5f, yc + 52.0f); }
       }
     }
@@ -521,7 +559,7 @@ static void mcBox(GfxRect a) {
     if (coluna == 2 && !mcNoChip && k == mcFoco) { ajustes_ui_neutro(r, 14.0f, 0.16f); gfx_anel(r, 14.0f / MC_BOX_H, 2.5f, 1, 1, 1, 0.85f); }
     else gfx_cor(r, 14.0f / MC_BOX_H, 1, 1, 1, i == -2 ? 0.07f : 0.035f);
     if (i == -2) {
-      TxtLinha tn = txt_linha_corta(TXT_G18M, i18n("Total"), TX, 200.0f);
+      TxtLinha tn = txt_linha_cru(TXT_G18M, L->sigla, TX);   // "Total" traduzia como "Full"
       txt_desenhar(tn, r.x + 14.0f, y + (MC_BOX_H - tn.h) * 0.5f);
       for (int c = 0; c < nc; c++) {
         TxtLinha tv = txt_linha(TXT_G18M, L->tot[cols[c]][0] ? L->tot[cols[c]] : "", TX);
