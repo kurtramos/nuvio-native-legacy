@@ -721,7 +721,7 @@ static int teclaCentral(SDL_Keycode k) {
       else fecharPainel();
     } else if (k == SDLK_RIGHT) { if (p + 1 < n) mcTrocarAba(v[p + 1]); }
     else if (k == SDLK_DOWN || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (mcAbaValida() == MC_LINKS) coluna = nLfs > 1 ? -1 : (nVis ? 1 : -1);
+      if (mcAbaValida() == MC_LINKS) coluna = -1;   // "Melhores primeiro | Por addon", como antes
       else { coluna = 2; mcNoChip = 1; mcFocoChip = 0; }
     }
     return 1;

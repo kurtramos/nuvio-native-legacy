@@ -34,7 +34,9 @@ static int mcTemVideos(void) { return 1; } // "Mais destaques no LegacyTube" sem
 static int mcAbasVisiveis(int *v) {
   int n = 0;
   v[n++] = MC_LINKS;
-  if (!mcTem || !mcVer) return n;
+  // Com o jogo da ESPN as abas aparecem ja na abertura (Informacoes e Destaques
+  // sempre; as outras quando os dados chegam): a lista nao pula depois.
+  if (!mcTem) return n;
   if (mcTemLances()) v[n++] = MC_LANCES;
   if (mcTemBox()) v[n++] = MC_BOX;
   if (mcTemTimes()) v[n++] = MC_TIMES;
@@ -58,7 +60,9 @@ static int mcPosAba(int aba) {
 
 // Abre a central para o jogo da ESPN `j` (NULL = so links), na aba `aba`.
 static void mcDefinir(const ArJogo *j, int aba) {
-  if (j) {
+  const ArLigaInfo *li = j ? ar_liga_info(j->ligaIdx) : NULL;
+  // So a ESPN tem o /summary: TheSportsDB, API-Sports e o EPG PH ficam com Links.
+  if (j && li && li->fonte == AR_FONTE_ESPN) {
     if (!mcTem || strcmp(mcJogo.id, j->id)) { mcVer = 0; memset(&mc, 0, sizeof mc); }
     mcJogo = *j; mcTem = 1;
   } else { mcTem = 0; mcVer = 0; }
@@ -235,7 +239,7 @@ static int mcColuna(float x, float w, float a, float dy) {
   // A liga bem apagada atras (so nomes curtos: NBA, NFL, NHL, MLB, EPL...).
   { const ArLigaInfo *li = ar_liga_info(mcJogo.ligaIdx);
     if (li && li->nome && li->nome[0] && strlen(li->nome) <= 5 && !poucoEfeito()) {
-      TxtLinha tl = txt_linha(TXT_LOG_COD, li->nome, 255, 255, 255, 255);
+      TxtLinha tl = txt_linha(TXT_AJ_NUM110, li->nome, 255, 255, 255, 255);
       txt_desenhar_alpha(tl, x - 40.0f, H * 0.36f, 0.05f);
     } }
   // Linha 1: AO VIVO + relogio, liga e local.
