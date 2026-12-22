@@ -480,3 +480,6 @@
   1, // lmSomMecLocal: Off (V_LIGA 1)
   1, // lmSomMecVolLocal: 1 = 50% (25/50/75/100)
   0, // -iptvOrg: action row (iptv-org free channel lists picker)
+  1, // dvrEspacoLocal: 1 = 5 GB (0 = 2 GB, 2 = 10 GB, 3 = 20 GB)
+  2, // dvrMargemLocal: 2 = 2 min (0 = none, 1 = 1 min, 3 = 5 min, 4 = 10 min)
+  0, // -dvrGravacoes: action row (the recordings list, dvrui.h)

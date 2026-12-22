@@ -191,6 +191,9 @@ static const Item TELA[] = {
       OPC(AJ_URL_LISTA), OPC(AJ_URL_M3U_ADD), OPC(AJ_URL_XMLTV_ADD), OPC(AJ_URL_REM),
       OPC(AJ_LIVETV_SUGERIR), OPC(AJ_LEGASYNC_LIVETV), OPC(AJ_LEGASYNC_DRIVE), OPC(AJ_YT_CONTA), OPC(AJ_LEGASYNC_AGORA),
       OPC(AJ_SAIR_CANAL),   // mini player (sairmodo.h); tambem no hub Legacy+
+    // DVR (nosso, pre-2.1; dvr.h): a lista e o espaco. Tambem no hub Legacy+.
+    ROT("Gravações"),
+      OPC(AJ_DVR_GRAVACOES), OPC(AJ_DVR_ESPACO), OPC(AJ_DVR_MARGEM),
     ROT("Se o canal não abre"),
       OPC(AJ_LIVETV_DIAG), OPC(AJ_LIVETV_FONTES), OPC(AJ_LIVETV_RES), OPC(AJ_LIVETV_ESPERA),
     MAIS(),
@@ -352,6 +355,7 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
       OPC(AJ_LEGASYNC_LIVETV), OPC(AJ_LEGASYNC_AGORA), OPC(AJ_LEGASYNC_DRIVE), OPC(AJ_YT_CONTA), OPC(AJ_NUVIO_CODIGO),
     ROT("TV ao vivo"),
       OPC(AJ_LIVETV_FONTES), OPC(AJ_LIVETV_ADDONS), OPC(AJ_LIVETV_CONTAS_IR), OPC(AJ_IPTVORG), OPC(AJ_LIVETV_DIAG), OPC(AJ_SAIR_CANAL),
+      OPC(AJ_DVR_GRAVACOES), OPC(AJ_DVR_ESPACO), OPC(AJ_DVR_MARGEM),   // DVR (nosso, pre-2.1)
 #ifdef NV_ANDROID
     // O passo do avanco mora na aba LegacyTube (vale para todo video do player).
     // Depois dele, os blocos do passo 3 (ROTH: rotulos na lista, nao abas):

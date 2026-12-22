@@ -1070,6 +1070,10 @@ int  ajustes_lm_maquina(void);
 int  ajustes_lm_som_mec(void);
 int  ajustes_lm_som_mec_vol(void);
 void ajustes_lm_definir_maquina(int v);
+// DVR (nosso, pre-2.1; dvr.h): indice do "Espaco maximo do DVR" (0 2 GB,
+// 1 5 GB, 2 10 GB, 3 20 GB) e da "Margem das gravacoes" (0, 1, 2, 5, 10 min).
+int  ajustes_dvr_espaco(void);
+int  ajustes_dvr_margem(void);
 // A Reproducao automatica (AJ_LM_RADIO_FIM, "radio depois da fila") pelo
 // controle do Tocando agora; independente do Repetir.
 void ajustes_lm_definir_radio_fim(int ligado);

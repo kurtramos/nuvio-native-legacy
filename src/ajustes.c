@@ -89,6 +89,10 @@
 #include "botoes.h"
 #include "som.h"
 #include "eqtela.h"
+#include "dvr.h"        /* DVR (nosso, pre-2.1) */
+#include "dvrnucleo.h"
+#include "dvrui.h"
+#include "plrui.h"      /* plrui_decimal (linha Gravacoes) */
 #include "cast.h"
 #include "arena.h"
 #include "lmusica.h"
@@ -930,6 +934,11 @@ typedef enum {
   // pais, categoria e idioma; cada uma vira uma conta M3U. Nao grava valor
   // (as contas sao o estado). Append-only.
   AJ_IPTVORG,
+  // DVR (nosso, pre-2.1; dvr.h): espaco maximo das gravacoes (2/5/10/20 GB),
+  // margem antes e depois dos programas agendados (0/1/2/5/10 min) e a linha
+  // "Gravacoes" (acao: abre a lista, dvrui.h). Deste aparelho: os arquivos
+  // moram nele. Android. Append-only.
+  AJ_DVR_ESPACO, AJ_DVR_MARGEM, AJ_DVR_GRAVACOES,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -1685,6 +1694,9 @@ static const char *V_LM_DESIGN[] = { "V1 · Clássico", "V2 · Studio" };
 static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster", "Fita", "Hardware" };
 static const char *V_LM_MAQUINA[] = { "Toca-fitas", "Gravador de rolo", "Toca-discos", "Rádio portátil" };
 static const char *V_LM_SOM_MEC_VOL[] = { "25%", "50%", "75%", "100%" };
+// DVR (nosso, pre-2.1): os indices sao os de dvrn_limite_bytes/dvrn_margem_min.
+static const char *V_DVR_ESPACO[] = { "2 GB", "5 GB", "10 GB", "20 GB" };
+static const char *V_DVR_MARGEM[] = { "Sem margem", "1 min", "2 min", "5 min", "10 min" };
 static const char *V_LM_ESTILO_LETRA[] = { "Clássico", "Subir e brilhar", "Palavra que salta" };
 static const char *V_LM_VINIL[] = {
   "Preto clássico", "Verde aurora", "Roxo meia-noite", "Âmbar pôr do sol",
@@ -2315,6 +2327,9 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Sons mecânicos", V_LIGA, 2),                          // local: lmSomMecLocal
   ESC("Volume dos sons mecânicos", V_LM_SOM_MEC_VOL, 4),     // local: lmSomMecVolLocal
   ESC("Canais gratuitos (iptv-org)", NULL, 1),               // seletor; as contas M3U sao o estado
+  ESC("Espaço máximo do DVR", V_DVR_ESPACO, 4),              // local: dvrEspacoLocal
+  ESC("Margem das gravações", V_DVR_MARGEM, 5),              // local: dvrMargemLocal
+  ACAO("Gravações"),                                         // -dvrGravacoes: abre a lista
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2766,6 +2781,9 @@ static const char *CHAVE[] = {
   "lmSomMecLocal",
   "lmSomMecVolLocal",
   "-iptvOrg",
+  "dvrEspacoLocal",
+  "dvrMargemLocal",
+  "-dvrGravacoes",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4354,6 +4372,9 @@ void ajustes_lm_definir_romanizar(int v) {
 }
 int  ajustes_lm_estilo_letra(void) { return ajFaixa(AJ_LM_ESTILO_LETRA, 3); }
 int  ajustes_lm_maquina(void) { return ajFaixa(AJ_LM_MAQUINA, 4); }
+// DVR (nosso, pre-2.1): indices de V_DVR_ESPACO / V_DVR_MARGEM.
+int  ajustes_dvr_espaco(void) { return ajFaixa(AJ_DVR_ESPACO, 4); }
+int  ajustes_dvr_margem(void) { return ajFaixa(AJ_DVR_MARGEM, 5); }
 void ajustes_lm_definir_maquina(int v) {
   if (v < 0 || v >= 4 || valor[AJ_LM_MAQUINA] == v) return;
   valor[AJ_LM_MAQUINA] = v; gravar();
@@ -7400,6 +7421,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
     case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
     case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL:
+    case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
     default:
@@ -7420,6 +7442,7 @@ static int soNaTv(int op) {
     case AJ_LT_FORMATO: case AJ_LT_FRACO:   // o decodificador e a memoria sao desta TV
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR:   // Enviar para a TV: cada aparelho decide
     case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:   // a porta e a rede sao desta TV
+    case AJ_DVR_ESPACO: case AJ_DVR_MARGEM:   // DVR: as gravacoes moram neste aparelho
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
     case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS:
     case AJ_MEDIDOR: case AJ_ENVIO_AUTO: case AJ_AVANCADAS: case AJ_ITENS_FILEIRA:
@@ -8067,6 +8090,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return 1;
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return 1;
   if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) return 1;
+  if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return 1;   // DVR (dvr.h): so no Android
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
 #else
   if (op == AJ_TRANSMISSAO_BREVE) return 1;   // step 4: no Android as linhas AJ_CAST_* tomam o lugar
@@ -8732,6 +8756,18 @@ static const char *textoLeitura(int op) {
     return buf;
   }
   if (op == AJ_CAST_NOME) return cast_meu_nome();
+  // DVR (nosso, pre-2.1): quantas gravacoes e o espaco que ocupam.
+  if (op == AJ_DVR_GRAVACOES) {
+    DvrItem *v = malloc(sizeof *v * DVR_MAX);
+    int n = v ? dvr_lista(v, DVR_MAX) : 0;
+    char tam[32];
+    free(v);
+    if (!n) return i18n("Nenhuma");
+    dvrn_tamanho(dvr_usado(), tam, sizeof tam);
+    plrui_decimal(tam);
+    snprintf(buf, sizeof buf, i18n(n == 1 ? "%d gravação · %s" : "%d gravações · %s"), n, tam);
+    return buf;
+  }
   // LEGACY ARENA (step 5): contagens de times seguidos, ligas favoritas e lembretes.
   if (op == AJ_ARENA_TIMES) {
     int n = arena_seguidos(NULL, 0);
@@ -9331,6 +9367,9 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LM_TROCAR_TRAD: return "Com a tradução ligada, a linha traduzida fica grande e a original pequena embaixo.";
     case AJ_LM_SOM_MEC: return "No visual Hardware, um clique curto nas teclas, o tranco da fita ao tocar e pausar e a agulha descendo no toca-discos. Nunca toca durante um vídeo.";
     case AJ_LM_SOM_MEC_VOL: return "Volume dos sons mecânicos do visual Hardware, sem mexer no volume da música.";
+    case AJ_DVR_ESPACO: return "Quanto as gravações podem ocupar. No limite a gravação para e nada é apagado sozinho.";
+    case AJ_DVR_MARGEM: return "Minutos a mais antes e depois de cada programa agendado.";
+    case AJ_DVR_GRAVACOES: return "Grave pelo botão Gravar do player ou segurando OK num programa do guia.";
     case AJ_LM_MAQUINA: return "A máquina do visual Hardware: toca-fitas, gravador de rolo, toca-discos ou rádio portátil. Os ponteiros, os rolos e o disco andam com a música.";
     case AJ_SAIR_CANAL: return "Voltar num canal: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
     case AJ_SAIR_LT: return "Voltar num vídeo do LegacyTube: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
@@ -11786,6 +11825,7 @@ static void eventoTela(const SDL_Event *e) {
     // atalho para as contas de TV ao vivo (a linha da categoria TV ao vivo).
     if (focoOp == AJ_LIVETV_ADDONS) { guia_pedir_addons(); pediuTela = AJ_TELA_GUIA_TV; return; }
     if (focoOp == AJ_EQ) { eqtela_abrir(); return; }   // a tela do Equalizador (eqtela.h)
+    if (focoOp == AJ_DVR_GRAVACOES) { dvrui_abrir(); return; }   // DVR (nosso, pre-2.1): a lista
     if (focoOp == AJ_CAST_PARES) { cpfAbrir(); return; }   // Enviar para a TV: a folha dos pareados
     if (focoOp == AJ_ARENA_LIGAS) { arfAbrir(1); return; }
     if (focoOp == AJ_ARENA_TIMES) { arfAbrir(2); return; }
@@ -13341,6 +13381,7 @@ static int lsFicaNaTv(int op) {
     case AJ_LT_FORMATO: case AJ_LT_FRACO:
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR:   // a TV recebe, o celular nao: nunca viajam
     case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
+    case AJ_DVR_ESPACO: case AJ_DVR_MARGEM:   // DVR: o disco e deste aparelho
     case AJ_LEG1_ATRASO: case AJ_LEG2_ATRASO:   // o atraso e do titulo que tocava
       return 1;
     default:

@@ -76,6 +76,8 @@ static const char *icone(int b) {
     case AV_B_ASPECTO: return "pl_ratio";
     case AV_B_ULTIMO: return "pl_chevron-left";
     case AV_B_CAST: return "aj_cast";
+    case AV_B_GRAVAR: return "aj_circle-dot";   // DVR (nosso, pre-2.1)
+    case AV_B_RECUAR: return "pl_rotate-ccw";
     default: return NULL;
   }
 }
@@ -96,6 +98,8 @@ const char *aovivo_rotulo(int b) {
     case AV_B_ASPECTO: return "Proporção";
     case AV_B_ULTIMO: return "Último canal";
     case AV_B_CAST: return "Enviar para a TV";
+    case AV_B_GRAVAR: return "Gravar";          // DVR (nosso, pre-2.1)
+    case AV_B_RECUAR: return "Voltar 30 s";
     default: return "";
   }
 }
@@ -103,6 +107,7 @@ const char *aovivo_rotulo(int b) {
 static const char *rotuloDe(const AoVivoOsd *o, int b) {
   if (b == AV_B_PAUSA) return o->pausado ? "Continuar" : "Pausar";
   if (b == AV_B_FAV && o->favorito) return "Nos favoritos";
+  if (b == AV_B_GRAVAR && o->gravando) return "Parar gravação";   // DVR
   // A folha deste botao (faixas.c) traz Volume, Qualidade (teto de resolucao do
   // ao vivo) e as faixas de audio: com a Qualidade nela, o nome e "Video".
   if (b == AV_B_AUDIO && video_qualidade_suportada()) return "Vídeo";
@@ -117,6 +122,7 @@ static const char *iconeDe(const AoVivoOsd *o, int b) {
   // clicar"). `favorito` e relido a cada quadro (guia_e_favorito), entao o OK
   // troca o desenho no quadro seguinte.
   if (b == AV_B_FAV) return o->favorito ? "pl_star-f" : "pl_star";
+  if (b == AV_B_GRAVAR && o->gravando) return "aj_square";   // DVR: parar
   return b == AV_B_PAUSA ? (o->pausado ? "pl_play-f" : "pl_pause-f") : icone(b);
 }
 
@@ -372,6 +378,14 @@ static void aovivo_osd_desenharCorpo_(const AoVivoOsd *o, float a) {
       t = txt_linha(TXT_ILHA_SUB, l2, 243, 242, 239, 200);
       txt_desenhar_alpha(t, NV_TELA_W - NV_ILHA_MARGEM_D - t.w, yr, a);
       yr += t.h + 6.0f;
+    }
+    // DVR (nosso, pre-2.1): o ponto vermelho enquanto o canal e gravado.
+    if (o->gravando) {
+      TxtLinha lg = txt_linha(TXT_ILHA_SUB, i18n("Gravando"), 243, 92, 84, 255);
+      float gx = NV_TELA_W - NV_ILHA_MARGEM_D - lg.w;
+      gfx_cor((GfxRect){ gx - 22.0f, yr + ((float)lg.h - 12.0f) * 0.5f, 12.0f, 12.0f }, 0.5f, 0.95f, 0.30f, 0.28f, a);
+      txt_desenhar_alpha(lg, gx, yr, a);
+      yr += lg.h + 6.0f;
     }
     if (o->bufferando) {
       // "Carregando o fluxo" e estado de aviso: ambar.
