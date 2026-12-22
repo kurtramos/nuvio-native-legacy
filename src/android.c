@@ -70,11 +70,33 @@ void android_baixar_registro(const char *arquivo, const char *sucesso, const cha
   (*env)->DeleteLocalRef(env, act);
 }
 
+// O checkpoint do onPause e um SDL_APP_WILLENTERBACKGROUND nosso. No Android
+// 7+ o SDL so pausa no onStop: com um dialogo do sistema por cima (permissao,
+// voz) vem onPause e onResume sem onStop, e nenhum DIDENTERFOREGROUND chegava.
+// O laco ficava "no fundo" para sempre (tela congelada, servidor do celular
+// parado). Fica anotado aqui; um fundo de verdade do SDL apaga a nota e o
+// proprio SDL manda a volta.
+static SDL_atomic_t checkpointSemFundo;
+
 JNIEXPORT void JNICALL
 Java_space_nuvio_nativelegacy_NuvioActivity_nativeCheckpoint(JNIEnv *env, jobject act) {
   (void)env; (void)act;
   SDL_Event e = {0};
+  SDL_AtomicSet(&checkpointSemFundo, 1);
   e.type = SDL_APP_WILLENTERBACKGROUND;
+  SDL_PushEvent(&e);
+}
+
+void android_fundo_real(void) { SDL_AtomicSet(&checkpointSemFundo, 0); }
+
+JNIEXPORT void JNICALL
+Java_space_nuvio_nativelegacy_NuvioActivity_nativeRetomou(JNIEnv *env, jobject act) {
+  (void)env; (void)act;
+  if (!SDL_AtomicCAS(&checkpointSemFundo, 1, 0)) return;
+  SDL_Event e = {0};
+  e.type = SDL_APP_WILLENTERFOREGROUND;
+  SDL_PushEvent(&e);
+  e.type = SDL_APP_DIDENTERFOREGROUND;
   SDL_PushEvent(&e);
 }
 

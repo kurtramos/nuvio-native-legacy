@@ -740,6 +740,7 @@ class NuvioActivity : SDLActivity() {
     }
 
     private external fun nativeCheckpoint()
+    private external fun nativeRetomou()
 
     private fun checkpoint() {
         if (!mBrokenLibraries) try { nativeCheckpoint() } catch (_: UnsatisfiedLinkError) {}
@@ -763,6 +764,9 @@ class NuvioActivity : SDLActivity() {
     override fun onResume() {
         trimResumida = true
         super.onResume()
+        // Volta de um onPause sem onStop (dialogo do sistema por cima): o SDL
+        // nao avisa, entao o C recebe a volta daqui (android.c).
+        if (!mBrokenLibraries) try { nativeRetomou() } catch (_: UnsatisfiedLinkError) {}
         aplicarOrientacaoTouch()
         telaCheiaTouch()
         vigia?.frente(true)
