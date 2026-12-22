@@ -4292,9 +4292,10 @@ AddonIdentidadeEstado addons_identidade_estado(const char *id) {
     }
     if (!addon[i].id[0]) {
       // Disabled addons outside discovery's parallel slots may never be
-      // probed. An unknown disabled identity cannot keep a collection loading.
+      // probed. An unknown disabled identity must not force a missing
+      // collection add-on into "Couldn't load".
       if (addon[i].ativo && !addon[i].identidadeFalhou) estado = ADD_IDENTIDADE_PENDENTE;
-      else if (estado != ADD_IDENTIDADE_PENDENTE) estado = ADD_IDENTIDADE_FALHOU;
+      else if (addon[i].ativo && estado != ADD_IDENTIDADE_PENDENTE) estado = ADD_IDENTIDADE_FALHOU;
     }
   }
   pthread_mutex_unlock(&addonTrava);

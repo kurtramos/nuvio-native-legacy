@@ -1869,7 +1869,8 @@ static void formatarTitulo(const char *nome, const char *tipo, char *dst, size_t
 // URL e COPIADA na largada e o corpo so e entregue a quem pedir exatamente
 // aquela URL. Um addon trocado no meio simplesmente nao acha o seu corpo aqui
 // e baixa como antes — mais lento, nunca errado.
-#define MANI_MAX  12
+#define MANI_MAX  64
+#define MANI_CACHE_MAX 12
 #define MANI_FIOS  4
 static struct {
   char  url[NV_ADDON_PEDIDO_MAX];   // <base>/manifest.json inteiro (addonurl.h)
@@ -1924,7 +1925,7 @@ static struct {
   char    url[NV_ADDON_PEDIDO_MAX];
   unsigned versao;
   char   *corpo;
-} maniCache[MANI_MAX];
+} maniCache[MANI_CACHE_MAX];
 
 static int  maniN;
 static pthread_mutex_t maniTrava = PTHREAD_MUTEX_INITIALIZER;
@@ -1976,7 +1977,7 @@ void desc_home_carga(DescHomeCarga *estado) {
 // mani[] — que e de uma volta so. As duas funcoes abaixo rodam sob maniTrava.
 static int maniCacheAchar(const char *url, unsigned versao) {
   int i;
-  for (i = 0; i < MANI_MAX; i++)
+  for (i = 0; i < MANI_CACHE_MAX; i++)
     if (maniCache[i].corpo && maniCache[i].versao == versao &&
         !strcmp(maniCache[i].url, url))
       return i;
@@ -1989,7 +1990,7 @@ static int maniCacheAchar(const char *url, unsigned versao) {
 static int maniCacheColocar(const char *url, unsigned versao, char *corpo) {
   int i, alvo = -1;
   if (!corpo) return 0;
-  for (i = 0; i < MANI_MAX; i++) {
+  for (i = 0; i < MANI_CACHE_MAX; i++) {
     if (!maniCache[i].corpo) { alvo = i; break; }
     // Entrada com versao diferente e stale: reutiliza.
     if (maniCache[i].corpo && maniCache[i].versao != versao) { alvo = i; break; }
@@ -2037,7 +2038,7 @@ void desc_manifesto_cache_guardar(const char *url, unsigned versao, const char *
 static void maniCacheLimpar(void) {
   int i;
   pthread_mutex_lock(&maniTrava);
-  for (i = 0; i < MANI_MAX; i++) {
+  for (i = 0; i < MANI_CACHE_MAX; i++) {
     free(maniCache[i].corpo);
     maniCache[i].corpo = NULL;
     maniCache[i].url[0] = 0;
