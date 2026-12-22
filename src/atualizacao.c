@@ -129,12 +129,11 @@ static void at_sha256_hex(const unsigned char *buf, size_t n, char *hex65) {
 }
 #endif
 
-#define AT_URL   "https://api.github.com/repos/iqui27/nuvio-native-legacy/releases/latest"
-#define AT_ARQ   "atualizacao-vista.txt"
-#define AT_PAGINA "https://github.com/iqui27/nuvio-native-legacy/releases"
-// CANAL BETA (fork kurtramos): as builds do kurt/main, publicadas como release
-// "v<versao>.<n>" pelo build-apk.yml. Atualiza ESTE app por cima (mesma chave
-// fixa de assinatura). O canal normal continua sendo o das releases oficiais.
+// Fork Nuvio Legacy+ (kurtramos/nuvio-native-legacy): ambos os canais consultam
+// as releases do nosso fork, nunca o repositorio upstream (appId/assinatura diferentes).
+#define AT_URL         "https://api.github.com/repos/kurtramos/nuvio-native-legacy/releases/latest"
+#define AT_ARQ         "atualizacao-vista.txt"
+#define AT_PAGINA      "https://github.com/kurtramos/nuvio-native-legacy/releases"
 #define AT_URL_BETA    "https://api.github.com/repos/kurtramos/nuvio-native-legacy/releases/latest"
 #define AT_PAGINA_BETA "https://github.com/kurtramos/nuvio-native-legacy/releases"
 #define AT_APPID  NV_APP_ID
@@ -298,13 +297,8 @@ static SDL_Thread *fioInst;
 
 const char *atualizacao_nova(void) { return tagNova; }
 
-static int ehVersaoBeta(const char *v) {
-  int pontos = 0;
-  for (; *v; v++) if (*v == '.') pontos++;
-  return pontos >= 3;
-}
 static int canalAtual(void) {
-  if (canalBeta < 0) canalBeta = ehVersaoBeta(NV_VERSAO);
+  if (canalBeta < 0) canalBeta = 1;
   return canalBeta;
 }
 int atualizacao_canal_beta(void) { return canalAtual(); }
@@ -553,17 +547,30 @@ static void limparNotas(const char *md, char *dst, size_t tam) {
     // Imagem (banner, captura) nao e texto do cartao: "![x](url)" ou <img/<p>.
     if (!strncmp(linha, "![", 2) || !strncmp(linha, "<img", 4) || !strncmp(linha, "<p", 2)) continue;
     if (linha[0] == '#') {
+      char lim[1024];
       const char *t = linha;
       while (*t == '#') t++;
       while (*t == ' ') t++;
       // "Notes" e o rodape fixo de toda release: instalar, assinar.
       if (!strncmp(t, "Notes", 5) || !strncmp(t, "Notas", 5)) break;
-      j = (size_t)snprintf(linha, sizeof linha, "\x01%s", t);   // \x01 = secao
-      if (j >= sizeof linha) j = sizeof linha - 1;
+      j = (size_t)snprintf(lim, sizeof lim, "\x01%s", t);   // \x01 = secao (buffer separado: sem UB)
+      if (j >= sizeof lim) j = sizeof lim - 1;
+      memcpy(linha, lim, j + 1);
     } else {
       char lim[1024];
       const char *s = linha;
-      if (*s == '-' || *s == '*') { s++; while (*s == ' ') s++; j = (size_t)snprintf(lim, sizeof lim, "\xe2\x80\xa2 "); }
+      while (*s == ' ') s++;
+      if (*s == '-' || *s == '*') {
+        s++;
+        while (*s == ' ') s++;
+        memcpy(lim, "\xe2\x80\xa2 ", 4);
+        j = 4;
+      } else if (!strncmp(s, "\xe2\x80\xa2", 3)) {
+        s += 3;
+        while (*s == ' ') s++;
+        memcpy(lim, "\xe2\x80\xa2 ", 4);
+        j = 4;
+      }
       for (i = 0; s[i] && j + 4 < sizeof lim; i++) {
         if (s[i] == '*' || s[i] == '`') continue;
         lim[j++] = s[i];
