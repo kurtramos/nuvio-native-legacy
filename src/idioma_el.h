@@ -530,6 +530,7 @@
   T("AMARELO · livre", "ΚΙΤΡΙΝΟ · δωρεάν"),
   T("AMIGOS", "ΦΙΛΟΙ"),
   T("AO VIVO", "ΖΩΝΤΑΝΑ"),
+  T("AO VIVO NOS ADD-ONS", "ΖΩΝΤΑΝΑ ΣΤΑ ΠΡΟΣΘΕΤΑ"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "ΔΙΑΙΤΗΤΕΣ"),
   T("ARQUIVO", "ΑΡΧΕΙΟ"),

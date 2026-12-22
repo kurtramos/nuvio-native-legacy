@@ -530,6 +530,7 @@
   T("AMARELO · livre", "KUNING · gratis"),
   T("AMIGOS", "TEMAN"),
   T("AO VIVO", "LANGSUNG"),
+  T("AO VIVO NOS ADD-ONS", "LANGSUNG DI ADD-ON"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "WASIT"),
   T("ARQUIVO", "FILE"),

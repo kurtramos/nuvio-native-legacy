@@ -530,6 +530,7 @@
   T("AMARELO · livre", "SARI · ücretsiz"),
   T("AMIGOS", "ARKADAŞLAR"),
   T("AO VIVO", "CANLI"),
+  T("AO VIVO NOS ADD-ONS", "EKLENTİLERDE CANLI"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "HAKEMLER"),
   T("ARQUIVO", "DOSYA"),

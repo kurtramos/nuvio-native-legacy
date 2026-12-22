@@ -530,6 +530,7 @@
   T("AMARELO · livre", "黃色 · 空閒"),
   T("AMIGOS", "好友"),
   T("AO VIVO", "直播"),
+  T("AO VIVO NOS ADD-ONS", "外掛中直播"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "裁判"),
   T("ARQUIVO", "檔案"),

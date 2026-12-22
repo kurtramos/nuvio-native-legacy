@@ -530,6 +530,7 @@
   T("AMARELO · livre", "黄 · 空き"),
   T("AMIGOS", "フレンド"),
   T("AO VIVO", "ライブ"),
+  T("AO VIVO NOS ADD-ONS", "アドオンでライブ"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "審判"),
   T("ARQUIVO", "ファイル"),

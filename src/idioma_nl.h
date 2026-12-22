@@ -530,6 +530,7 @@
   T("AMARELO · livre", "GEEL · gratis"),
   T("AMIGOS", "VRIENDEN"),
   T("AO VIVO", "LIVE"),
+  T("AO VIVO NOS ADD-ONS", "LIVE IN ADD-ONS"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "SCHEIDSRECHTERS"),
   T("ARQUIVO", "BESTAND"),

@@ -530,6 +530,7 @@
   T("AMARELO · livre", "VÀNG · miễn phí"),
   T("AMIGOS", "BẠN BÈ"),
   T("AO VIVO", "TRỰC TIẾP"),
+  T("AO VIVO NOS ADD-ONS", "TRỰC TIẾP TRÊN ADD-ON"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "TRỌNG TÀI"),
   T("ARQUIVO", "TỆP"),

@@ -530,6 +530,7 @@
   T("AMARELO · livre", "AMARELO · livre"),
   T("AMIGOS", "AMIGOS"),
   T("AO VIVO", "EM DIRETO"),
+  T("AO VIVO NOS ADD-ONS", "EM DIRETO NOS ADD-ONS"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "ARBITRAGEM"),
   T("ARQUIVO", "FICHEIRO"),

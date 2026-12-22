@@ -529,6 +529,7 @@
   T("AMARELO · livre", "AMARILLO · libre"),
   T("AMIGOS", "AMIGOS"),
   T("AO VIVO", "EN VIVO"),
+  T("AO VIVO NOS ADD-ONS", "EN VIVO EN LOS COMPLEMENTOS"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "ÁRBITROS"),
   T("ARQUIVO", "ARCHIVO"),

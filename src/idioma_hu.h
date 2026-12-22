@@ -530,6 +530,7 @@
   T("AMARELO · livre", "SÁRGA · ingyenes"),
   T("AMIGOS", "ISMERŐSÖK"),
   T("AO VIVO", "ÉLŐ"),
+  T("AO VIVO NOS ADD-ONS", "ÉLŐ A KIEGÉSZÍTŐKBEN"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "JÁTÉKVEZETŐK"),
   T("ARQUIVO", "FÁJL"),

@@ -530,6 +530,7 @@
   T("AMARELO · livre", "الأصفر · مجاني"),
   T("AMIGOS", "الأصدقاء"),
   T("AO VIVO", "مباشر"),
+  T("AO VIVO NOS ADD-ONS", "مباشر في الإضافات"),
   T("AR · Argentina", "AR · الأرجنتين"),
   T("ARBITRAGEM", "الحكام"),
   T("ARQUIVO", "ملف"),

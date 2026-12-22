@@ -530,6 +530,7 @@
   T("AMARELO · livre", "ŽLTÁ · zadarmo"),
   T("AMIGOS", "PRIATELIA"),
   T("AO VIVO", "NAŽIVO"),
+  T("AO VIVO NOS ADD-ONS", "NAŽIVO V DOPLNKOCH"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "ROZHODCOVIA"),
   T("ARQUIVO", "SÚBOR"),

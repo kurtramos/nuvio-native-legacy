@@ -529,6 +529,7 @@
   T("AMARELO · livre", "GALBEN · liber"),
   T("AMIGOS", "PRIETENI"),
   T("AO VIVO", "LIVE"),
+  T("AO VIVO NOS ADD-ONS", "LIVE ÎN ADD-ON-URI"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "ARBITRI"),
   T("ARQUIVO", "FIȘIER"),

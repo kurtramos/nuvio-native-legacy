@@ -530,6 +530,7 @@
   T("AMARELO · livre", "GELTONAS · nemokamai"),
   T("AMIGOS", "DRAUGAI"),
   T("AO VIVO", "TIESIOGIAI"),
+  T("AO VIVO NOS ADD-ONS", "TIESIOGIAI PRIEDUOSE"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "TEISĖJAI"),
   T("ARQUIVO", "FAILAS"),

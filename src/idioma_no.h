@@ -530,6 +530,7 @@
   T("AMARELO · livre", "GUL · ledig"),
   T("AMIGOS", "VENNER"),
   T("AO VIVO", "DIREKTE"),
+  T("AO VIVO NOS ADD-ONS", "DIREKTE I TILLEGG"),
   T("AR · Argentina", "AR · Argentina"),
   T("ARBITRAGEM", "DOMMERE"),
   T("ARQUIVO", "FIL"),

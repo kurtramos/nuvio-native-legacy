@@ -749,6 +749,16 @@ static void arTrocarDia(int d) {
 static void arFcAba(int i, int b)   { (void)b; arZona = AR_ZONA_ABAS; arFocoAba = i; }
 static void arFcHero(int i, int b)  { (void)b; arZona = AR_ZONA_HERO; arFocoHero = i; }
 static void arFcVivo(int i, int b)  { (void)b; arZona = AR_ZONA_VIVO; arFocoVivo = i; }
+static void arAbrirLinksDe(int id, const ArJogo *j);
+// AO VIVO NOS ADD-ONS (dono, Globe: "No live scores" com a NBA ao vivo nos
+// addons): sem jogo ao vivo na ESPN, a caixa mostra os ao vivo dos addons
+// (indices de lista[]); OK abre os links do jogo.
+static int arAddonsAoVivo(int *idx, int max) {
+  int n = 0;
+  for (int i = 0; i < nLista && n < max; i++) if (lista[i].estado == JG_AO_VIVO) idx[n++] = i;
+  return n;
+}
+static void arAtAddVivo(int pos, int id) { (void)pos; arAbrirLinksDe(id, NULL); }
 // "LAL · IND" quando o titulo do clipe tem os dois times de um jogo do placar;
 // senao o nome curto da liga.
 static void arTagClipe(const ArClipe *c, char *d, size_t n) {
@@ -1035,6 +1045,8 @@ static int arTecla(SDL_Keycode k) {
     int proxIdx[8], nProx = arColetarProximos(proxIdx, AR_PROX_N);
     int emp = arEmpilhado();
     int nSeg = arena_seguidos(NULL, 0);
+    int addVivo[8], nAddV = nVivo ? 0 : arAddonsAoVivo(addVivo, AR_VIVO_N);
+    if (nAddV) nVivo = nAddV;   // as linhas da caixa sao as dos addons
     int nDestK = arNDest < (emp ? 2 : AR_DEST_N) ? arNDest : (emp ? 2 : AR_DEST_N);
     if (nSeg > AR_SEG_N) nSeg = AR_SEG_N;
     if (arZona == AR_ZONA_VIVO && !nVivo) arZona = AR_ZONA_HERO;
@@ -1061,7 +1073,10 @@ static int arTecla(SDL_Keycode k) {
         if (arFocoVivo + 1 < nVivo) arFocoVivo++;
         else if (nDestK > 0) { arZona = AR_ZONA_DEST; if (arFocoDest >= nDestK) arFocoDest = 0; }
         else { arZona = AR_ZONA_PROX; arFocoProx = nProx > 0 ? 0 : nProx; }
-      } else if (ok && arFocoVivo < nVivo) arFixarHero(arFocoVivo, vivoIdx[arFocoVivo]);   // fixa no destaque
+      } else if (ok && arFocoVivo < nVivo) {
+        if (nAddV) arAtAddVivo(arFocoVivo, lista[addVivo[arFocoVivo]].id);   // links do jogo dos addons
+        else arFixarHero(arFocoVivo, vivoIdx[arFocoVivo]);   // fixa no destaque
+      }
     } else if (arZona == AR_ZONA_DEST) {   // Destaques agora
       if (arFocoDest >= nDestK) arFocoDest = nDestK ? nDestK - 1 : 0;
       if (!nDestK) arZona = AR_ZONA_PROX;
@@ -1819,8 +1834,9 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
 
   // 2. PLACARES AO VIVO (ou PROXIMOS DE HOJE quando nao ha jogo ao vivo — nunca uma caixa vazia!)
   {
-    int listaDir[8], nDir = nVivo, modoUpNext = 0;
+    int listaDir[8], nDir = nVivo, modoUpNext = 0, addVivo[8], nAddV = nVivo ? 0 : arAddonsAoVivo(addVivo, AR_VIVO_N);
     if (nVivo > 0) memcpy(listaDir, vivoIdx, (size_t)nVivo * sizeof(int));
+    else if (nAddV) nDir = nAddV;
     else {
       // Sem jogo ao vivo agora: mostra os proximos jogos do dia com escudos e horarios.
       modoUpNext = 1;
@@ -1833,13 +1849,28 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
     gfx_cor(vr, 24.0f / vr.h, 0.055f, 0.070f, 0.105f, 0.88f);
     gfx_anel(vr, 24.0f / vr.h, 1.5f, 1.0f, 1.0f, 1.0f, 0.12f);
     {
-      const char *cabDir = modoUpNext ? i18n("PRÓXIMOS DE HOJE") : i18n("PLACARES AO VIVO");
+      const char *cabDir = modoUpNext ? i18n("PRÓXIMOS DE HOJE") : nAddV ? i18n("AO VIVO NOS ADD-ONS") : i18n("PLACARES AO VIVO");
       TxtLinha tt = txt_linha(TXT_G16B, cabDir, modoUpNext ? 156 : 255, modoUpNext ? 240 : 122, modoUpNext ? 201 : 123, 255);
       if (!modoUpNext)
         gfx_cor((GfxRect){ vr.x + 22.0f, vr.y + 23.0f, 8.0f, 8.0f }, 0.5f, 1.0f, 0.30f, 0.31f, 0.95f);
       txt_desenhar(tt, vr.x + (modoUpNext ? 22.0f : 38.0f), vr.y + 18.0f);
     }
-    for (i = 0; i < nDir; i++) {
+    for (i = 0; i < nAddV; i++) {   // ao vivo nos addons: titulo, liga e minuto
+      const JgJogo *a = &lista[addVivo[i]];
+      GfxRect r = { vr.x + 14.0f, vr.y + 52.0f + i * rh, vr.w - 28.0f, rh - 6.0f };
+      int foco = arZona == AR_ZONA_VIVO && arFocoVivo == i;
+      if (!emp && r.y + r.h > vr.y + vr.h - 6.0f) break;
+      gfx_cor(r, 14.0f / r.h, 1.0f, 1.0f, 1.0f, foco ? 0.15f : (i % 2 == 0 ? 0.055f : 0.025f));
+      if (foco) gfx_anel(r, 14.0f / r.h, 2.0f, 1.0f, 1.0f, 1.0f, 0.58f);
+      alvo(r, clip, arFcVivo, arAtAddVivo, i, a->id);
+      { TxtLinha tk = txt_linha_corta(TXT_G16B, a->statusTxt[0] ? a->statusTxt : i18n("AO VIVO"), 255, 122, 123, 255, 150.0f);
+        TxtLinha tt = txt_linha_corta(TXT_G20M, a->titulo, 244, 247, 251, 255, r.w - tk.w - 46.0f);
+        TxtLinha tl = txt_linha_corta(TXT_G16B, a->liga, 169, 182, 198, 255, r.w - tk.w - 46.0f);
+        txt_desenhar(tt, r.x + 16.0f, r.y + 8.0f);
+        txt_desenhar(tl, r.x + 16.0f, r.y + r.h - tl.h - 8.0f);
+        txt_desenhar(tk, r.x + r.w - tk.w - 14.0f, r.y + (r.h - tk.h) * 0.5f); }
+    }
+    for (i = 0; i < nDir && !nAddV; i++) {
       const ArJogo *g = &arJogos[listaDir[i]];
       GfxRect r = { vr.x + 14.0f, vr.y + 52.0f + i * rh, vr.w - 28.0f, rh - 6.0f };
       int foco = (!modoUpNext && arZona == AR_ZONA_VIVO && arFocoVivo == i);

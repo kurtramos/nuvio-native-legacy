@@ -529,6 +529,7 @@
   { "AMARELO · livre", "YELLOW · free" },
   { "AMIGOS", "FRIENDS" },
   { "AO VIVO", "LIVE" },
+  { "AO VIVO NOS ADD-ONS", "LIVE ON ADD-ONS" },
   { "AR · Argentina", "AR · Argentina" },
   { "ARBITRAGEM", "OFFICIALS" },
   { "ARQUIVO", "FILE" },
