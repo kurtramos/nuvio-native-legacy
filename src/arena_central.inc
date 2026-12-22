@@ -809,8 +809,8 @@ static float mcInfoConteudoH(float w) {
   (void)w;
   if (mc.nWp > 2 && !mcEsc()) h += 230.0f + 16.0f;
   linhas2 = 0.0f;
-  if (mc.lado[0].forma[0] || mc.nSerie) linhas2 += 1.0f;
-  if (mc.lado[0].nLes || mc.lado[1].nLes || mc.nClass) linhas2 += 1.0f;
+  if (!mcEsc() && (mc.lado[0].forma[0] || mc.nSerie)) linhas2 += 1.0f;
+  if (mc.lado[0].nLes || mc.lado[1].nLes || (mc.nClass && !mcEsc())) linhas2 += 1.0f;
   h += linhas2 * (230.0f + 16.0f);
   h += 136.0f;
   return h;
@@ -854,8 +854,8 @@ static void mcInfo(GfxRect a) {
       txt_desenhar(ta, gx, yy); txt_desenhar(tb, gx, yy + gh - tb.h); }
     y += 230.0f + 16.0f;
   }
-  // Ultimos 5 + serie da temporada.
-  if (mc.lado[0].forma[0] || mc.nSerie) {
+  // Ultimos 5 + serie da temporada (resultados: somem com "Esconder placar").
+  if (!mcEsc() && (mc.lado[0].forma[0] || mc.nSerie)) {
     float yy;
     if (mc.lado[0].forma[0] || mc.lado[1].forma[0]) {
       yy = mcCartao(a.x, y, cw, 230.0f, i18n("ÚLTIMOS 5 JOGOS"));
@@ -886,26 +886,26 @@ static void mcInfo(GfxRect a) {
     }
     y += 230.0f + 16.0f;
   }
-  // Lesoes + classificacao.
-  if (mc.lado[0].nLes || mc.lado[1].nLes || mc.nClass) {
+  // Lesoes + classificacao (a classificacao some com "Esconder placar").
+  if (mc.lado[0].nLes || mc.lado[1].nLes || (mc.nClass && !mcEsc())) {
     float yy;
-    int temLes = mc.lado[0].nLes || mc.lado[1].nLes;
+    int temLes = mc.lado[0].nLes || mc.lado[1].nLes, nClass = mcEsc() ? 0 : mc.nClass;
     if (temLes) {
-      yy = mcCartao(a.x, y, mc.nClass ? cw : a.w, 230.0f, i18n("LESÕES"));
+      yy = mcCartao(a.x, y, nClass ? cw : a.w, 230.0f, i18n("LESÕES"));
       for (int s = 0; s < 2; s++)
         for (int k = 0; k < mc.lado[s].nLes && yy < y + 200.0f; k++, yy += 30.0f) {
           const ArLesao *I = &mc.lado[s].les[k];
           snprintf(t, sizeof t, "%s%s%s", I->nome, I->tipo[0] ? " \xc2\xb7 " : "", I->tipo);
           { TxtLinha ts = txt_linha(TXT_G16B, I->status, !strcmp(I->status, "Out") ? 255 : 245, !strcmp(I->status, "Out") ? 138 : 163, !strcmp(I->status, "Out") ? 142 : 11, 255);
             TxtLinha tg = txt_linha_corta(TXT_G18M, mc.lado[s].sigla, (int)((s ? r2 : r_) * 255), (int)((s ? g2 : g_) * 255), (int)((s ? b2 : b_) * 255), 255, 60.0f);
-            float lw = (mc.nClass ? cw : a.w) - 36.0f - 68.0f - ts.w - 12.0f;
+            float lw = (nClass ? cw : a.w) - 36.0f - 68.0f - ts.w - 12.0f;
             TxtLinha tl = txt_linha_corta(TXT_G18M, t, TX, lw);
             txt_desenhar(tg, a.x + 18.0f, yy);
             txt_desenhar(tl, a.x + 18.0f + 68.0f, yy);
-            txt_desenhar(ts, a.x + (mc.nClass ? cw : a.w) - 18.0f - ts.w, yy + 2.0f); }
+            txt_desenhar(ts, a.x + (nClass ? cw : a.w) - 18.0f - ts.w, yy + 2.0f); }
         }
     }
-    if (mc.nClass) {
+    if (nClass) {
       float sx = temLes ? a.x + cw + 16.0f : a.x, sw = temLes ? cw : a.w;
       yy = mcCartao(sx, y, sw, 230.0f, mc.classifTit[0] ? mc.classifTit : i18n("CLASSIFICAÇÃO"));
       for (int k = 0, pos = 0; k < mc.nClass && yy < y + 200.0f; k++, yy += 30.0f) {

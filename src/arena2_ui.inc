@@ -575,7 +575,8 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
           }
           alvo(rr, clip, arFcLigaPagMiniRow, arAtLigaPagClassifTime, i, 0);
           snprintf(ps, sizeof ps, "%d", cl[i].pos);
-          snprintf(rec, sizeof rec, "%d-%d", cl[i].v, cl[i].d);
+          if (esc) rec[0] = 0;   // "Esconder placar": sem a campanha
+          else snprintf(rec, sizeof rec, "%d-%d", cl[i].v, cl[i].d);
           {
             TxtLinha tp = txt_linha(TXT_G16B, ps, 169, 182, 198, 255);
             TxtLinha tn = txt_linha_corta(TXT_G18M, cl[i].nome, 248, 250, 252, 255, rr.w - 120.0f);
@@ -592,7 +593,8 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
       }
     } else if (arLigaPagAba == 1) {
       const ArClassif *cl = arLigaPagClassif;
-      int carreg = arLigaPagClassifCarreg, nc = arNLigaPagClassif, pct = arClassifComPct(cl, nc);
+      // "Esconder placar": a tabela inteira some (ela conta os resultados).
+      int carreg = arLigaPagClassifCarreg, nc = esc ? 0 : arNLigaPagClassif, pct = arClassifComPct(cl, nc);
       float lh = 56.0f, passo = lh + 4.0f, tituloH = 44.0f, yRow[AR_MAX_CLASSIF], fimLista = 0.0f;
       for (i = 0; i < nc && i < AR_MAX_CLASSIF; i++) { if (arClassifTitulo(cl, nc, i)) fimLista += tituloH; yRow[i] = fimLista; fimLista += passo; }
       if (arLigaPagZona == 2 && nc > 0 && arFocoModal < nc)
@@ -629,7 +631,8 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
         }
       }
       if (!nc) {
-        TxtLinha tv = txt_linha(TXT_G18M, i18n(carreg ? "Carregando classificação…" : "Classificação indisponível para esta liga."), 169, 182, 198, 255);
+        TxtLinha tv = txt_linha_corta(TXT_G18M, esc && arNLigaPagClassif ? i18n("Placar escondido: desligue \"Esconder placar\" para ver.")
+                                      : i18n(carreg ? "Carregando classificação…" : "Classificação indisponível para esta liga."), 169, 182, 198, 255, m.w - 72.0f);
         txt_desenhar(tv, m.x + 36.0f, y + 18.0f);
       }
       gfx_sem_recorte();

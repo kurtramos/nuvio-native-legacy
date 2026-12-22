@@ -2424,6 +2424,7 @@ static void arDesenharClassif(float topoY, Uint32 agora) {
   GfxRect clip;
   ArClassif cl[AR_MAX_CLASSIF];
   int carreg = 0, nc = arena_classif(arLigaSel, cl, AR_MAX_CLASSIF, &carreg), i, pct;
+  int escPl = ajustes_arena_esconder_placar();
   const char *cab[4];
   float yRow[AR_MAX_CLASSIF], tituloH = 46.0f;
 
@@ -2437,6 +2438,12 @@ static void arDesenharClassif(float topoY, Uint32 agora) {
     y += chipH() + 14.0f;
   }
 
+  // ESCONDER PLACAR vale tambem para a classificacao (a tabela conta os resultados).
+  if (escPl && nc > 0) {
+    TxtLinha te = txt_linha_corta(TXT_V2_24, i18n("Placar escondido: desligue \"Esconder placar\" para ver."), 169, 182, 198, 255, wTot - 40.0f);
+    txt_desenhar(te, x0 + 10.0f, y + 20.0f);
+    return;
+  }
   // Cabecalho de colunas alinhado (# | TIME | J | V-E-D | SG | PTS, ou V | D | % | JA).
   pct = arClassifComPct(cl, nc);
   arClassifCab(pct, cab);
