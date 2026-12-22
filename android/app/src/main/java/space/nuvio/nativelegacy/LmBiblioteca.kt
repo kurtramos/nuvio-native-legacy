@@ -408,7 +408,10 @@ object LmBiblioteca {
                 val iVol = if (Build.VERSION.SDK_INT >= 29) c.getColumnIndex(MediaStore.Audio.Media.VOLUME_NAME) else -1
 
                 val capaPorAlbum = HashMap<Long, String>()
+                var lidas = 0; var curtas = 0; var repetidas = 0
+                Log.i(TAG, "[studio] mediastore: ${c.count} linha(s)")
                 while (c.moveToNext() && itens.length() < MAX_FAIXAS) {
+                    lidas++
                     val id = if (iId >= 0) c.getLong(iId) else continue
                     val nome = if (iNome >= 0) (c.getString(iNome) ?: "") else ""
                     val nomeLow = nome.lowercase(Locale.ROOT)
@@ -420,7 +423,7 @@ object LmBiblioteca {
                     // extensao e de audio: o MediaStore de muitas TVs (TCL, Android 11)
                     // nao le AIFF, MKA nem ALAC e deixa a duracao vazia.
                     if (durMs < 5000L && !nomeLow.endsWith(".flac")) {
-                        if (durMs > 0L || nomeLow.substringAfterLast('.', "") !in AUDIO_EXTS) continue
+                        if (durMs > 0L || nomeLow.substringAfterLast('.', "") !in AUDIO_EXTS) { curtas++; continue }
                     }
 
                     val contentUri = ContentUris.withAppendedId(uri, id)
@@ -429,8 +432,8 @@ object LmBiblioteca {
                     }
                     // Item A: dedup por PASTA+NOME contra CUEs da mesma pasta e contra SAF
                     val dirKey = normDir(path, stripFile = (Build.VERSION.SDK_INT < 29))
-                    if ("$dirKey/$nomeLow" in cueUsadosPorPasta || "$dirKey/stem:${stemLower(nomeLow)}" in cueUsadosPorPasta) continue
-                    if (nomeLow.isNotEmpty() && "$dirKey/$nomeLow" in safCaminhosVistos) continue
+                    if ("$dirKey/$nomeLow" in cueUsadosPorPasta || "$dirKey/stem:${stemLower(nomeLow)}" in cueUsadosPorPasta) { repetidas++; continue }
+                    if (nomeLow.isNotEmpty() && "$dirKey/$nomeLow" in safCaminhosVistos) { repetidas++; continue }
 
                     var codec = codecDe(nome, mime)
                     val ehUsb = (vol.isNotEmpty() && !vol.equals("external_primary", true)) ||
@@ -487,6 +490,7 @@ object LmBiblioteca {
                         .put("pasta", path.take(160))
                     )
                 }
+                Log.i(TAG, "[studio] mediastore: $lidas lida(s), $curtas curta(s), $repetidas repetida(s), ${itens.length()} faixa(s) no total")
             }
         } catch (t: Throwable) {
             Log.w(TAG, "[studio] escanear local: ${t.javaClass.simpleName}: ${t.message?.take(120)}")

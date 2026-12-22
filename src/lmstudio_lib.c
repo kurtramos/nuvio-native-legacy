@@ -473,6 +473,9 @@ static void *fioLocal(void *arg) {
       free(tmpIt);
     }
   }
+  printf("[studio] biblioteca local: %d faixa(s) (%d aparelho, %d usb), %d playlist(s)%s\n",
+         n, d, u, nPl, json ? "" : ", sem resposta");
+  fflush(stdout);
 
   pthread_mutex_lock(&trava);
   if (buf) { memcpy(faixasLoc, buf, sizeof(LmsFaixa) * (size_t)n); nLoc = n; }
