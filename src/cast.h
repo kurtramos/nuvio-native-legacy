@@ -115,6 +115,22 @@ void cast_tv_publicar_faixas(const CastFaixas *f);
 int  cast_tv_comando(CastCmd *out);
 int  cast_tv_sessao(char *deNome, size_t n);    // 1 enquanto ha um celular no controle
 void cast_tv_sessao_fim(void);
+// DIGITAR NA TV (Type from phone, 22/12/2026): o fio da tela publica qual
+// campo de texto esta aberto (CELB_*, 0 = nenhum ou "Digitar pelos celulares
+// pareados" desligado), e pega o texto que um celular PAREADO mandou (1 UMA
+// vez por texto). O texto nunca vai para o log.
+void cast_tv_campo(int campo);
+int  cast_tv_texto(char *dst, size_t n);
+
+// --- celular: digitar na TV pareada ----------------------------------------------------
+// Abre a ponte com a TV `tvId` (tem de estar pareada). 1 = abriu.
+int  cast_digitar_abrir(const char *tvId);
+// O texto inteiro do campo do celular; vai para a TV (o ultimo vence).
+void cast_digitar_texto(const char *t);
+// O campo aberto na TV: -1 nao se sabe (sem resposta), 0 nenhum, CELB_*.
+int  cast_digitar_campo(void);
+// Manda o que faltar e fecha.
+void cast_digitar_fechar(void);
 
 // --- celular: procurar --------------------------------------------------------------
 void cast_descobrir(int ligar);

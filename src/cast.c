@@ -25,6 +25,12 @@ void cast_tv_publicar_faixas(const CastFaixas *f) { (void)f; }
 int  cast_tv_comando(CastCmd *o) { (void)o; return 0; }
 int  cast_tv_sessao(char *d, size_t n) { if (d && n) d[0] = 0; return 0; }
 void cast_tv_sessao_fim(void) {}
+void cast_tv_campo(int campo) { (void)campo; }
+int  cast_tv_texto(char *d, size_t n) { (void)d; (void)n; return 0; }
+int  cast_digitar_abrir(const char *id) { (void)id; return 0; }
+void cast_digitar_texto(const char *t) { (void)t; }
+int  cast_digitar_campo(void) { return -1; }
+void cast_digitar_fechar(void) {}
 void cast_descobrir(int l) { (void)l; }
 int  cast_procurando(void) { return 0; }
 int  cast_sondar_ip(const char *h) { (void)h; return 0; }
@@ -365,6 +371,8 @@ static struct {
   CastEstado est;
   CastFaixas fx;
   CastCmd cmds[8]; int nCmd;
+  int campo;                       // o campo de texto aberto (CELB_*), 0 = nenhum
+  char texto[2048]; int temTexto;  // o que o celular pareado digitou
 } tv = { .tcp = -1, .udp = -1, .acorda = { -1, -1 } };
 
 int cast_recebendo(void) { return tv.noAr; }
@@ -691,6 +699,50 @@ static void rotaFaixas(int c, const char *pid, const unsigned char *seg, long lo
   pthread_mutex_unlock(&trava);
   responder(c, 200, resp, seg, ctr);
 }
+// DIGITAR NA TV: so celular pareado de verdade (nao a sessao de uma vez), e
+// so com um campo de texto aberto. O texto nao vai para o log, so o tamanho.
+static void rotaCampo(int c, int pareado, const unsigned char *seg, long long ctr) {
+  char resp[32];
+  int k;
+  pthread_mutex_lock(&trava);
+  k = pareado ? tv.campo : 0;
+  pthread_mutex_unlock(&trava);
+  snprintf(resp, sizeof resp, "{\"campo\":%d}", k);
+  responder(c, 200, resp, seg, ctr);
+}
+static void rotaTexto(int c, const char *corpo, int pareado, const unsigned char *seg, long long ctr) {
+  static char t[2048];
+  if (!pareado) { responder(c, 403, "{\"erro\":\"par\"}", seg, ctr); return; }
+  t[0] = 0;
+  cp_json_txt(corpo, "t", t, sizeof t);
+  pthread_mutex_lock(&trava);
+  if (!tv.campo) { pthread_mutex_unlock(&trava); memset(t, 0, sizeof t); responder(c, 409, "{\"erro\":\"campo\"}", seg, ctr); return; }
+  snprintf(tv.texto, sizeof tv.texto, "%s", t);
+  tv.temTexto = 1;
+  pthread_mutex_unlock(&trava);
+  printf("[cast] texto do celular pareado (%zu bytes)\n", strlen(t));
+  memset(t, 0, sizeof t);
+  responder(c, 200, "{\"e\":\"ok\"}", seg, ctr);
+}
+void cast_tv_campo(int campo) {
+  pthread_mutex_lock(&trava);
+  tv.campo = campo;
+  if (!campo && tv.temTexto) { memset(tv.texto, 0, sizeof tv.texto); tv.temTexto = 0; }
+  pthread_mutex_unlock(&trava);
+}
+int cast_tv_texto(char *dst, size_t n) {
+  int r = 0;
+  pthread_mutex_lock(&trava);
+  if (tv.temTexto) {
+    if (dst && n) snprintf(dst, n, "%s", tv.texto);
+    memset(tv.texto, 0, sizeof tv.texto);
+    tv.temTexto = 0;
+    r = 1;
+  }
+  pthread_mutex_unlock(&trava);
+  return r;
+}
+
 static void rotaCmd(int c, const char *corpo, const char *pid, const unsigned char *seg, long long ctr) {
   char nome[16] = "", resp[96];
   double d;
@@ -769,6 +821,8 @@ static void atender(int c, uint32_t ip) {
   else if (!strcmp(caminho, "/v1/estado")) rotaEstado(c, id, seg, ctr);
   else if (!strcmp(caminho, "/v1/faixas")) rotaFaixas(c, id, seg, ctr);
   else if (!strcmp(caminho, "/v1/cmd")) rotaCmd(c, corpo, id, seg, ctr);
+  else if (!strcmp(caminho, "/v1/campo")) rotaCampo(c, pareado, seg, ctr);
+  else if (!strcmp(caminho, "/v1/texto")) rotaTexto(c, corpo, pareado, seg, ctr);
   else responder(c, 404, NULL, seg, ctr);
   cc_zerar(seg, sizeof seg);
   memset(corpo, 0, nCorpo);
@@ -1025,7 +1079,15 @@ static struct {
   int trouxe;
   double trouxePos;
   CastPedido ultimoPed;
-} cel = { .udp = -1, .cond = PTHREAD_COND_INITIALIZER };
+  // digitar na TV pareada
+  int dig, digFechando, digCampo;
+  char digHost[48];
+  int digPorta;
+  unsigned char digSeg[32];
+  char digTexto[2048];
+  unsigned digGer, digEnviado;
+  long long digUlt;
+} cel = { .udp = -1, .cond = PTHREAD_COND_INITIALIZER, .digCampo = -1 };
 
 // Pedido HTTP do celular a TV. `resp` recebe o corpo; *status o codigo; com
 // segredo, a assinatura da resposta e conferida (falsa = 0).
@@ -1444,6 +1506,103 @@ static void cmdJson(const CastCmd *k, char *b, size_t n) {
   snprintf(b, n, "{\"c\":\"%s\",\"i\":%d,\"s\":%.1f}", k->cmd > 0 && k->cmd <= CC_TRAZER ? N[k->cmd] : "", k->i, k->s);
 }
 
+static void acordarFio(void);
+// DIGITAR NA TV: manda o texto quando muda e pergunta o campo a cada segundo.
+static void passoDigitar(void) {
+  static char corpo[2200], resp[256];
+  char host[48];
+  unsigned char seg[32];
+  int porta, st = 0, mandar, fechando;
+  unsigned ger;
+  long long t = agoraMs();
+  pthread_mutex_lock(&trava);
+  if (!cel.dig) { pthread_mutex_unlock(&trava); return; }
+  snprintf(host, sizeof host, "%s", cel.digHost); porta = cel.digPorta;
+  memcpy(seg, cel.digSeg, 32);
+  mandar = cel.digGer != cel.digEnviado;
+  ger = cel.digGer;
+  fechando = cel.digFechando;
+  if (mandar) {
+    size_t k = 0;
+    corpo[k++] = '{'; memcpy(corpo + k, "\"t\":\"", 5); k += 5;
+    cp_json_esc(corpo, sizeof corpo - 3, &k, cel.digTexto);
+    corpo[k++] = '"'; corpo[k++] = '}'; corpo[k] = 0;
+  }
+  pthread_mutex_unlock(&trava);
+  if (mandar) {
+    int ok = http(host, porta, "POST", "/v1/texto", corpo, seg, resp, sizeof resp, &st) && st == 200;
+    memset(corpo, 0, sizeof corpo);
+    pthread_mutex_lock(&trava);
+    if (ok || st == 409) cel.digEnviado = ger;   // 409: sem campo aberto; o proximo texto tenta de novo
+    if (st == 409) cel.digCampo = 0;
+    pthread_mutex_unlock(&trava);
+  }
+  if (fechando && (!mandar || st)) {
+    pthread_mutex_lock(&trava);
+    if (cel.digGer == cel.digEnviado || !st) {
+      cel.dig = cel.digFechando = 0; cel.digCampo = -1;
+      cc_zerar(cel.digSeg, sizeof cel.digSeg);
+      memset(cel.digTexto, 0, sizeof cel.digTexto);
+    }
+    pthread_mutex_unlock(&trava);
+    cc_zerar(seg, sizeof seg);
+    return;
+  }
+  if (t - cel.digUlt >= 1000) {
+    double d;
+    int campo = -1;
+    cel.digUlt = t;
+    if (http(host, porta, "POST", "/v1/campo", "{}", seg, resp, sizeof resp, &st) && st == 200 && cp_json_num(resp, "campo", &d))
+      campo = (int)d;
+    pthread_mutex_lock(&trava);
+    cel.digCampo = campo;
+    pthread_mutex_unlock(&trava);
+  }
+  cc_zerar(seg, sizeof seg);
+}
+int cast_digitar_abrir(const char *tvId) {
+  CpPar *p;
+  int ok = 0;
+  if (!tvId || !tvId[0]) return 0;
+  pthread_mutex_lock(&trava);
+  p = parDe(tvId, 't');
+  if (p) {
+    snprintf(cel.digHost, sizeof cel.digHost, "%s", p->host); cel.digPorta = p->porta;
+    // O endereco de agora (a TV pode ter trocado de IP desde o pareamento).
+    for (int i = 0; i < cel.nTvs; i++)
+      if (!strcmp(cel.tvs[i].id, tvId) && cel.tvs[i].host[0]) { snprintf(cel.digHost, sizeof cel.digHost, "%s", cel.tvs[i].host); cel.digPorta = cel.tvs[i].porta; }
+    memcpy(cel.digSeg, p->segredo, 32);
+    memset(cel.digTexto, 0, sizeof cel.digTexto);
+    cel.digGer = cel.digEnviado = 0; cel.digCampo = -1; cel.digUlt = 0; cel.digFechando = 0;
+    cel.dig = 1; ok = 1;
+    acordarFio();
+  }
+  pthread_mutex_unlock(&trava);
+  if (ok) puts("[cast] digitar na TV: aberto");
+  return ok;
+}
+void cast_digitar_texto(const char *t) {
+  pthread_mutex_lock(&trava);
+  if (cel.dig && strcmp(cel.digTexto, t ? t : "")) {
+    snprintf(cel.digTexto, sizeof cel.digTexto, "%s", t ? t : "");
+    cel.digGer++;
+    pthread_cond_signal(&cel.cond);
+  }
+  pthread_mutex_unlock(&trava);
+}
+int cast_digitar_campo(void) {
+  int k;
+  pthread_mutex_lock(&trava);
+  k = cel.dig ? cel.digCampo : -1;
+  pthread_mutex_unlock(&trava);
+  return k;
+}
+void cast_digitar_fechar(void) {
+  pthread_mutex_lock(&trava);
+  if (cel.dig) { cel.digFechando = 1; pthread_cond_signal(&cel.cond); }
+  pthread_mutex_unlock(&trava);
+}
+
 static void passoRemoto(void) {
   char resp[CORPO_MAX + 1], host[48], b[96];
   unsigned char seg[32];
@@ -1542,11 +1701,11 @@ static void *fioCelular(void *a) {
   long long ocioso = 0;
   (void)a;
   for (;;) {
-    int procurando, envio, remoto;
+    int procurando, envio, remoto, dig;
     long long t = agoraMs();
     pthread_mutex_lock(&trava);
-    procurando = cel.procurando; envio = cel.envioPedido; remoto = cel.remoto;
-    if (!procurando && !envio && !remoto) {
+    procurando = cel.procurando; envio = cel.envioPedido; remoto = cel.remoto; dig = cel.dig;
+    if (!procurando && !envio && !remoto && !dig) {
       if (!ocioso) ocioso = t;
       if (t - ocioso > 5000) {
         cel.fioVivo = 0;
@@ -1562,6 +1721,7 @@ static void *fioCelular(void *a) {
     }
     if (envio) executarEnvio();
     if (remoto) passoRemoto();
+    if (dig) passoDigitar();
     if (procurando && cel.udp >= 0) udpLer(150);
     else {
       struct timespec ts;
@@ -1570,7 +1730,8 @@ static void *fioCelular(void *a) {
       ts.tv_sec = agora.tv_sec; ts.tv_nsec = (long)agora.tv_usec * 1000L + 150L * 1000000L;
       if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
       pthread_mutex_lock(&trava);
-      if (!cel.envioPedido && !(cel.remoto && cel.nFila)) pthread_cond_timedwait(&cel.cond, &trava, &ts);
+      if (!cel.envioPedido && !(cel.remoto && cel.nFila) && !(cel.dig && (cel.digGer != cel.digEnviado || cel.digFechando)))
+        pthread_cond_timedwait(&cel.cond, &trava, &ts);
       pthread_mutex_unlock(&trava);
     }
   }

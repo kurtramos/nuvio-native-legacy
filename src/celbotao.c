@@ -7,6 +7,9 @@
 #include "ajustes.h"
 #include "idioma.h"
 #include "qr.h"
+#ifdef NV_ANDROID
+#include "cast.h"
+#endif
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
 #include <stdio.h>
@@ -32,6 +35,11 @@ static float   animBotao[CELB_N];
 static int     focoBotao[CELB_N];     // o que o ultimo desenho pediu
 static char    titulo[96];
 static GfxRect cartao;
+// DIGITAR NA TV pelo celular pareado: o campo aberto e o campo cujo botao foi
+// desenhado agora ha pouco (vistoEm); o texto que chega vai para ele.
+static Uint32  vistoEm[CELB_N];
+static char    parTexto[2048];
+static int     parDono;
 
 // "Desligado" em Como o celular se conecta: sem botao nem cartao (os
 // celulares pareados continuam podendo digitar, se ligado).
@@ -47,6 +55,16 @@ void celb_atualizar(float dt) {
     animBotao[d] = ajustes_animacoes_reduzidas() ? alvo : anim_mola(animBotao[d], alvo, dt, NV_MOLA_FOCO);
     focoBotao[d] = 0;   // o proximo desenho repoe; botao que sumiu apaga
   }
+#ifdef NV_ANDROID
+  { Uint32 agora = SDL_GetTicks();
+    int campo = 0;
+    for (d = 1; d < CELB_N; d++)
+      if (vistoEm[d] && agora - vistoEm[d] < 400u && (!campo || vistoEm[d] > vistoEm[campo])) campo = d;
+    if (!ajustes_cel_pareados()) campo = 0;
+    cast_tv_campo(campo);
+    if (campo && cast_tv_texto(parTexto, sizeof parTexto)) parDono = campo;
+    if (!campo && parDono) { memset(parTexto, 0, sizeof parTexto); parDono = 0; } }
+#endif
   if (!aberto) { animCartao = 0.0f; return; }
   animCartao = ajustes_animacoes_reduzidas() ? 1.0f : anim_mola(animCartao, 1.0f, dt, NV_MOLA_TELA);
 }
@@ -61,6 +79,7 @@ void celb_botao(int d, GfxRect r, int focado, PonteiroFn focar, int a, int b, fl
   { float e = gfx_escala(); ancora[d] = (GfxRect){ r.x * e, r.y * e, r.w * e, r.h * e }; }
   // A mola anda em celb_atualizar; com o cartao aberto o botao fica aceso.
   focoBotao[d] = focado;
+  vistoEm[d] = SDL_GetTicks();
   k = animBotao[d];
   if (ponteiro_ativo()) ponteiro_alvo(r.x - 4.0f, r.y - 4.0f, r.w + 8.0f, r.h + 8.0f, focar, NULL, a, b);
   ajustes_acento(&ar, &ag, &ab);
@@ -109,6 +128,15 @@ void celb_fechar(void) {
 void celb_fechar_dono(int d) { if (aberto && dono == d) celb_fechar(); }
 
 int celb_pegar(int d, char *dst, size_t n) {
+  // O celular pareado digitou: o texto vai para o campo aberto, com ou sem
+  // cartao (o cartao do mesmo campo fecha: o texto ja chegou por outro caminho).
+  if (parDono && parDono == d) {
+    if (dst && n) snprintf(dst, n, "%s", parTexto);
+    memset(parTexto, 0, sizeof parTexto);
+    parDono = 0;
+    if (aberto && dono == d) celb_fechar();
+    return 1;
+  }
   if (!aberto || dono != d) return 0;
   if (!celular_pegar(dst, n)) return 0;
   celb_fechar();
@@ -242,7 +270,6 @@ static const char *FRASE_LINK = "Um endereço aleatório novo a cada vez. O mais
 // no "Enviar para a TV" (papel 'c'), com "Digitar pelos celulares pareados"
 // ligado e o servidor da transmissao no ar. So no Android.
 #ifdef NV_ANDROID
-#include "cast.h"
 static const char *celb_celular_pareado(void) {
   static char nome[CP_NOME_N];
   CpPar p[CP_PARES_MAX];
