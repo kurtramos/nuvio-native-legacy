@@ -63,6 +63,7 @@ int main(void) {
   }
   { JgRef r[40];
     char u[40][24];
+    memset(r, 0, sizeof r);   // rotulo/descricao NULL: so a URL decide (sem isso, lixo = segfault)
     for (int i = 0; i < 40; i++) {
       snprintf(u[i], sizeof u[i], "https://x/%d", i);
       r[i].ordemAddon = i < 30 ? 0 : 1; r[i].entrada = i < 30 ? 0 : 1; r[i].pos = i; r[i].url = u[i];
