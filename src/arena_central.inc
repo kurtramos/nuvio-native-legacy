@@ -448,6 +448,12 @@ static int mcColuna(float x, float w, float a, float dy) {
   return 1;
 }
 
+// A mesma URL sem a consulta: os addons renovam o token (?t=...) a cada leitura
+// dos links e a linha que toca deixava de casar (TCL, 22/12/2026).
+static int mcMesmaUrl(const char *a, const char *b) {
+  size_t na = strcspn(a, "?#"), nb = strcspn(b, "?#");
+  return na == nb && na > 8 && !strncmp(a, b, na);
+}
 // A linha de vis[] que toca agora (pela URL da fonte atual do player) e os
 // quadros por segundo medidos. Chamada pela copia (400 ms) com o painel aberto.
 static void mcAcharTocando(void) {
@@ -459,16 +465,18 @@ static void mcAcharTocando(void) {
   if (s && s->url[0])
     for (int i = 0; i < nVis; i++)
       if (linhas[vis[i]].tipo == JG_LINHA_LINK && jogos_link_url(linhas[vis[i]].entrada, linhas[vis[i]].link, url, sizeof url) &&
-          !strcmp(url, s->url)) { mcTocVis = i; break; }
+          mcMesmaUrl(url, s->url)) { mcTocVis = i; break; }
   { VideoStats st;
     Uint32 t = SDL_GetTicks();
     video_stats_vazio(&st);
     video_estatisticas(&st);
-    if (st.quadros >= 0 && mcQuadAnt >= 0 && st.quadros >= mcQuadAnt && t - mcQuadEm >= 300u) {
+    // O contador do decodificador anda de 1 em 1 s (nativeStats): janela de
+    // 2 s, senao a conta alterna 0 e 60 (TCL: "36 fps" num video de 59,94).
+    if (st.quadros >= 0 && mcQuadAnt >= 0 && st.quadros >= mcQuadAnt && t - mcQuadEm >= 2000u) {
       float f = (float)(st.quadros - mcQuadAnt) * 1000.0f / (float)(t - mcQuadEm);
-      mcFps = mcFps > 1.0f ? mcFps * 0.6f + f * 0.4f : f;
+      mcFps = mcFps > 1.0f ? mcFps * 0.5f + f * 0.5f : f;
     }
-    if (t - mcQuadEm >= 300u || mcQuadAnt < 0) { mcQuadAnt = st.quadros; mcQuadEm = t; } }
+    if (t - mcQuadEm >= 2000u || mcQuadAnt < 0 || st.quadros < mcQuadAnt) { mcQuadAnt = st.quadros; mcQuadEm = t; } }
 }
 
 // --- conteudo das abas --------------------------------------------------------
