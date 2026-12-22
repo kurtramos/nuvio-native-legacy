@@ -100,6 +100,11 @@ int  lmus_fila_mover(int kAseguir, int dir);
 
 // --- addons de musica (lmaddon.h) ---------------------------------------------
 int  lmus_id_local(const char *id);      // "loc:" (aparelho/USB) ou "sub:" (Meu servidor)
+// Como lmus_tocar_lista, com a musica `k` vinda de `fonte` ("yt" ou a chave de um
+// addon) so desta vez: o grupo da busca em que a pessoa a escolheu.
+void lmus_tocar_lista_de(const LtItem *v, int n, int k, const char *fonte);
+// A linha enquanto a musica nao comeca: "Perguntando a X…" (addon) ou "Abrindo…".
+const char *lmus_texto_abrindo(char *dst, size_t n);
 const char *lmus_fonte(void);            // "yt", a chave do addon ou "" (local, parada)
 void lmus_fonte_mudou(void);             // "Tocar de" mudou: a atual segue pela nova fonte
 

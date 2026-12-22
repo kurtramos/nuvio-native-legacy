@@ -252,113 +252,117 @@ static int resolverParou(void *u) {
   return r;
 }
 
+// Os addons de musica (lmaddon.h), na ordem da pessoa. Nas duas aparencias; sem
+// addon nenhum isto volta na hora.
+static int porAddon(PedidoR *p, Resolvido *r) {
+  LmaToca *t = calloc(1, sizeof *t);
+  int ok = t && lmaddon_resolver(&p->q, !p->proxima, t, resolverParou, p);
+  if (ok) {
+    memset(r, 0, sizeof *r);
+    snprintf(r->url, sizeof r->url, "%s", t->url); snprintf(r->codec, sizeof r->codec, "%s", t->codec);
+    snprintf(r->origem, sizeof r->origem, "%s", t->nome); snprintf(r->fonte, sizeof r->fonte, "%s", t->chave);
+    r->bits = t->bits; r->hz = t->hz; r->kbps = t->kbps;
+  }
+  free(t);
+  return ok;
+}
+static int porYouTube(PedidoR *p, Resolvido *r) {
+  char arg[96], yt[64], *json;
+  int ehAdn = lmaddon_eh(p->id);
+  memset(r, 0, sizeof *r);
+  if (!ehAdn) snprintf(yt, sizeof yt, "%s", p->id);
+  else if (!lmaddon_yt_agora(p->id, p->q.titulo, p->q.artista, p->q.dur, yt, sizeof yt)) {
+    snprintf(r->erro, sizeof r->erro, "nenhum lugar tem");
+    return 0;
+  }
+  if (resolverParou(p)) return 0;
+  snprintf(arg, sizeof arg, "%s|1080|0|%d", yt, p->qualidade);
+  snprintf(r->fonte, sizeof r->fonte, LMA_YT);
+  json = chamarKotlin("resolverMusica", arg);
+  if (json) {
+    js_texto_raiz(json, "erro", r->erro, sizeof r->erro);
+    js_texto_raiz(json, "url", r->url, sizeof r->url);
+    js_texto_raiz(json, "ua", r->ua, sizeof r->ua);
+    js_texto_raiz(json, "titulo", r->titulo, sizeof r->titulo);
+    js_texto_raiz(json, "canal", r->canal, sizeof r->canal);
+    js_texto_raiz(json, "capa", r->capa, sizeof r->capa);
+    js_texto_raiz(json, "codec", r->codec, sizeof r->codec);
+    { const char *d = strstr(json, "\"duracao\":"); if (d) r->dur = strtol(d + 10, NULL, 10); }
+    { const char *k = strstr(json, "\"kbps\":"); if (k) r->kbps = (int)strtol(k + 7, NULL, 10); }
+    free(json);
+  }
+  if (!r->url[0] || r->erro[0]) return 0;
+  // SPONSORBLOCK na musica: o trecho sem musica do clipe (e patrocinio).
+  { char q[300], *sb;
+    snprintf(q, sizeof q, "https://sponsor.ajay.app/api/skipSegments?videoID=%s&categories=%s", yt,
+             "%5B%22music_offtopic%22%2C%22sponsor%22%5D");
+    sb = rede_baixar(q, 8);
+    r->nTr = legacytube_ler_trechos(sb, r->tr, LT_MAX_TRECHOS);
+    free(sb); }
+  if (ehAdn) r->titulo[0] = 0;   // o titulo do addon fica
+  return 1;
+}
+
 static void *fioResolver(void *a) {
   PedidoR *p = a;
-  char arg[96], *json = NULL;
-  char url[LMA_URL_MAX] = "", fonte[16] = "", ytId[64] = "", ua[400] = "", e[200] = "", tit[200] = "", canal[100] = "", capa[600] = "", codec[16] = "", orig[96] = "";
-  LtTrecho tr[LT_MAX_TRECHOS];
-  int nTr = 0, kbps = 0, bits = 0, hz = 0;
-  double iniSeg = 0.0, fimSeg = 0.0;
-  long dur = 0;
-  Resolvido *alvo = p->proxima ? &pre : &res;
-  int deAddon = 0, ehAdn = lmaddon_eh(p->id);
-  if (!lmus_id_local(p->id)) {
-    // ADDONS DE MUSICA primeiro, na ordem da pessoa (lmaddon.h). Nas duas
-    // aparencias; sem addon nenhum isto volta na hora.
-    LmaToca *t = calloc(1, sizeof *t);
-    deAddon = t && lmaddon_resolver(&p->q, !p->proxima, t, resolverParou, p);
-    if (deAddon) {
-      snprintf(url, sizeof url, "%s", t->url); snprintf(codec, sizeof codec, "%s", t->codec);
-      snprintf(orig, sizeof orig, "%s", t->nome); snprintf(fonte, sizeof fonte, "%s", t->chave);
-      bits = t->bits; hz = t->hz; kbps = t->kbps;
-    }
-    free(t);
-    if (!deAddon && ehAdn && !resolverParou(p) &&
-        !lmaddon_yt_agora(p->id, p->q.titulo, p->q.artista, p->q.dur, ytId, sizeof ytId))
-      snprintf(e, sizeof e, "nenhum lugar tem");
-    if (!ehAdn) snprintf(ytId, sizeof ytId, "%s", p->id);
-  }
-  if (deAddon || e[0] || (ehAdn && !ytId[0])) {
-    // Ja resolvida por um addon, ou nenhum lugar a tem.
-  } else if (lmus_id_local(p->id)) {
+  Resolvido *r = calloc(1, sizeof *r), *alvo = p->proxima ? &pre : &res;
+  int ok = 0, ytJa = 0;
+  if (!r) goto fim;
+  for (int i = 0; i < p->q.nTent; i++) ytJa |= !strcmp(p->q.tent[i], LMA_YT);
+  if (lmus_id_local(p->id)) {
     // Faixa local Hi-Res / .cue ou Subsonic (My server): nunca cai no NewPipe.
-    if (!resolvedorExt || !resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
-      snprintf(e, sizeof e, "%s", i18n("Faixa indisponível"));
-    }
-  } else if (resolvedorExt && resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
-    // Resolvedor externo tratou
-  } else {
-    snprintf(arg, sizeof arg, "%s|1080|0|%d", ytId, p->qualidade);
-    snprintf(fonte, sizeof fonte, LMA_YT);
-    json = chamarKotlin("resolverMusica", arg);
-    if (json) {
-      js_texto_raiz(json, "erro", e, sizeof e);
-      js_texto_raiz(json, "url", url, sizeof url);
-      js_texto_raiz(json, "ua", ua, sizeof ua);
-      js_texto_raiz(json, "titulo", tit, sizeof tit);
-      js_texto_raiz(json, "canal", canal, sizeof canal);
-      js_texto_raiz(json, "capa", capa, sizeof capa);
-      js_texto_raiz(json, "codec", codec, sizeof codec);
-      { const char *d = strstr(json, "\"duracao\":"); if (d) dur = strtol(d + 10, NULL, 10); }
-      { const char *k = strstr(json, "\"kbps\":"); if (k) kbps = (int)strtol(k + 7, NULL, 10); }
-    }
-    // SPONSORBLOCK na musica: o trecho sem musica do clipe (e patrocinio).
-    if (url[0] && !e[0]) {
-      char q[300], *sb;
-      snprintf(q, sizeof q, "https://sponsor.ajay.app/api/skipSegments?videoID=%s&categories=%s", ytId,
-               "%5B%22music_offtopic%22%2C%22sponsor%22%5D");
-      sb = rede_baixar(q, 8);
-      nTr = legacytube_ler_trechos(sb, tr, LT_MAX_TRECHOS);
-      free(sb);
-    }
-    if (ehAdn) tit[0] = 0;   // o titulo do addon fica
+    ok = resolvedorExt && resolvedorExt(p->id, r->url, sizeof r->url, r->codec, sizeof r->codec, &r->bits, &r->hz, &r->kbps,
+                                        r->origem, sizeof r->origem, &r->iniSeg, &r->fimSeg);
+    if (!ok) snprintf(r->erro, sizeof r->erro, "%s", i18n("Faixa indisponível"));
+  } else if (!(ok = porAddon(p, r)) && !resolverParou(p)) {
+    int escolhaYt = lmaddon_quer_yt(&p->q);
+    // YouTube Music, sempre o ultimo (ou a escolha de "Tocar de").
+    if (!ytJa) ok = porYouTube(p, r);
     // "Tocar de: YouTube Music" que nao tocou: a ordem da pessoa vale.
-    if ((!url[0] || e[0]) && p->q.nTent < LMA_MAX) {
-      LmaToca *t = calloc(1, sizeof *t);
+    if (!ok && escolhaYt && p->q.nTent <= LMA_MAX && !resolverParou(p)) {
       snprintf(p->q.tent[p->q.nTent++], sizeof p->q.tent[0], LMA_YT);
-      if (t && !resolverParou(p) && lmaddon_resolver(&p->q, !p->proxima, t, resolverParou, p)) {
-        e[0] = 0; ua[0] = 0; tit[0] = 0; dur = 0; nTr = 0;
-        snprintf(url, sizeof url, "%s", t->url); snprintf(codec, sizeof codec, "%s", t->codec);
-        snprintf(orig, sizeof orig, "%s", t->nome); snprintf(fonte, sizeof fonte, "%s", t->chave);
-        bits = t->bits; hz = t->hz; kbps = t->kbps;
-      }
-      free(t);
+      ok = porAddon(p, r);
     }
   }
+  ok = ok && r->url[0] && !r->erro[0];
   printf("[legacymusic] resolver %s%s: %s%s, %d trecho(s)%s%s\n", p->proxima ? "(proxima) " : "", p->id,
-         url[0] && !e[0] ? "audio" : "falhou: ", url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr,
-         codec[0] ? " " : "", codec);
+         ok ? "audio" : "falhou: ", ok ? "" : (r->erro[0] ? r->erro : "sem resposta"), r->nTr,
+         r->codec[0] ? " " : "", r->codec);
   fflush(stdout);
+  if (!ok && !r->erro[0]) snprintf(r->erro, sizeof r->erro, "sem resposta");
+fim:
   pthread_mutex_lock(&trava);
   if (p->ger == (p->proxima ? gerPre : gerRes)) {
-    if (url[0] && !e[0]) {
-      alvo->pronto = 1; alvo->falhou = 0;
+    if (ok) {
+      *alvo = *r;
+      alvo->pronto = 1;
       snprintf(alvo->id, sizeof alvo->id, "%s", p->id);
-      snprintf(alvo->url, sizeof alvo->url, "%s", url);
-      snprintf(alvo->ua, sizeof alvo->ua, "%s", ua);
-      snprintf(alvo->fonte, sizeof alvo->fonte, "%s", fonte);
-      snprintf(alvo->titulo, sizeof alvo->titulo, "%s", tit);
-      snprintf(alvo->canal, sizeof alvo->canal, "%s", canal);
-      snprintf(alvo->capa, sizeof alvo->capa, "%s", capa);
-      snprintf(alvo->codec, sizeof alvo->codec, "%s", codec);
-      snprintf(alvo->origem, sizeof alvo->origem, "%s", orig);
-      alvo->dur = dur; alvo->kbps = kbps; alvo->bits = bits; alvo->hz = hz; alvo->iniSeg = iniSeg; alvo->fimSeg = fimSeg;
       alvo->quando = SDL_GetTicks();
-      memcpy(alvo->tr, tr, sizeof tr); alvo->nTr = nTr;
     } else {
       alvo->falhou = 1; alvo->pronto = 0;
-      snprintf(alvo->erro, sizeof alvo->erro, "%s", e[0] ? e : "sem resposta");
+      snprintf(alvo->erro, sizeof alvo->erro, "%s", r ? r->erro : "memoria");
     }
     alvo->ger = p->ger;
   }
   pthread_mutex_unlock(&trava);
-  free(json); free(p);
+  free(r); free(p);
   return NULL;
 }
 
 // As fontes que ja falharam na musica ATUAL (o addon deu um link que nao toca).
 static char tentadas[LMA_MAX + 1][16];
 static int nTentadas;
+// Uma musica tocada de um grupo da busca toca desse grupo (so desta vez).
+static char agoraId[24], agoraFonte[16];
+
+static void montarQuero(const LtItem *it, LmaQuero *q) {
+  memset(q, 0, sizeof *q);
+  snprintf(q->id, sizeof q->id, "%s", it->id);
+  snprintf(q->titulo, sizeof q->titulo, "%s", it->titulo);
+  snprintf(q->artista, sizeof q->artista, "%s", it->canal);
+  q->dur = it->duracao;
+  if (agoraFonte[0] && !strcmp(agoraId, it->id)) snprintf(q->agora, sizeof q->agora, "%s", agoraFonte);
+}
 
 static int pedirResolver(const LtItem *it, int proxima) {
   PedidoR *p = calloc(1, sizeof *p);
@@ -371,10 +375,7 @@ static int pedirResolver(const LtItem *it, int proxima) {
   p->proxima = proxima;
   p->qualidade = ajustes_lm_qualidade();
   snprintf(p->id, sizeof p->id, "%s", it->id);
-  snprintf(p->q.id, sizeof p->q.id, "%s", it->id);
-  snprintf(p->q.titulo, sizeof p->q.titulo, "%s", it->titulo);
-  snprintf(p->q.artista, sizeof p->q.artista, "%s", it->canal);
-  p->q.dur = it->duracao;
+  montarQuero(it, &p->q);
   if (!proxima) { memcpy(p->q.tent, tentadas, sizeof tentadas); p->q.nTent = nTentadas; }
   if (pthread_create(&t, NULL, fioResolver, p) != 0) { free(p); return 0; }
   pthread_detach(t);
@@ -431,29 +432,48 @@ static void resolverAtual(void) {
   if (res.pronto) return;
   if (!pedirResolver(&fila[ci], 0)) estado = LM_PARADO;
 }
-// A mesma musica, de novo, por outro lugar. `falhou` = o de agora nao serviu.
+// A mesma musica, de novo, por outro lugar. `falhouAtual` = o de agora nao serviu.
 static int outraFonte(int falhouAtual) {
   int ci = atualIdx();
   double onde = (estado == LM_TOCANDO || estado == LM_PAUSADO) ? video_pos() : 0.0;
   if (ci < 0) return 0;
+  if (onde < 3.0) onde = voltarSeg > 0.0 ? voltarSeg : lmus_id_local(fila[ci].id) ? 0.0 : iniSegPend;
   if (falhouAtual) {
-    if (!fonteAtual[0] || !strcmp(fonteAtual, LMA_YT) || nTentadas >= LMA_MAX) return 0;
+    if (!fonteAtual[0] || nTentadas >= LMA_MAX) return 0;
+    if (!strcmp(fonteAtual, LMA_YT)) {   // o ultimo da fila de fontes, salvo se foi a escolha
+      LmaQuero q;
+      montarQuero(&fila[ci], &q);
+      if (!lmaddon_quer_yt(&q)) return 0;
+    }
     snprintf(tentadas[nTentadas++], sizeof tentadas[0], "%s", fonteAtual);
   } else nTentadas = 0;
   pararSom();
   pthread_mutex_lock(&trava); gerRes++; res.pronto = res.falhou = 0; pthread_mutex_unlock(&trava);
-  voltarSeg = onde > 3.0 ? onde : 0.0;
+  voltarSeg = onde;
   estado = LM_RESOLVENDO;
   if (pedirResolver(&fila[ci], 0)) return 1;
   estado = LM_PARADO;
   return 0;
 }
 void lmus_fonte_mudou(void) {
+  agoraFonte[0] = 0;
   pthread_mutex_lock(&trava); gerPre++; pre.pronto = pre.falhou = 0; pre.id[0] = 0; pthread_mutex_unlock(&trava);
   preId[0] = 0;
   if (estado == LM_TOCANDO || estado == LM_PAUSADO || estado == LM_RESOLVENDO) outraFonte(0);
 }
+void lmus_tocar_lista_de(const LtItem *v, int n, int k, const char *fonte) {
+  if (!v || n <= 0) return;
+  if (k < 0 || k >= n) k = 0;
+  snprintf(agoraId, sizeof agoraId, "%s", v[k].id); snprintf(agoraFonte, sizeof agoraFonte, "%s", fonte ? fonte : "");
+  lmus_tocar_lista(v, n, k);
+}
 const char *lmus_fonte(void) { return fonteAtual; }
+const char *lmus_texto_abrindo(char *dst, size_t n) {
+  char nome[80];
+  if (lmaddon_perguntando(nome, sizeof nome)) snprintf(dst, n, i18n("Perguntando a %s…"), nome);
+  else snprintf(dst, n, "%s", i18n("Abrindo…"));
+  return dst;
+}
 
 // Fim da faixa (`auto`) ou "Proxima". 0 = acabou a fila.
 static int avancar(int automatico) {

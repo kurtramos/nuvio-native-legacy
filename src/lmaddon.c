@@ -21,7 +21,8 @@
 #define T_CHEQUE  10000u
 #define CORPO_MAX (2u * 1024u * 1024u)
 #define N_CACHE   128
-#define N_ADN     300
+#define N_ADN     400      // o mapa das musicas de addon (id curto -> faixa)
+#define N_TOCOU   200      // destas, quantas do historico vao para o disco
 #define N_ACH     60
 #define N_ESC     300
 
@@ -34,14 +35,14 @@ typedef struct {
   Uint32 pulaDesde;        // 0 = nao pulado
 } Addon;
 typedef struct { char musica[24], chave[16], faixa[400]; } Casado;
-typedef struct { char id[24], chave[16], yt[24]; int ytNao, tocou; LmaFaixa f; } Adn;
+typedef struct { char id[24], chave[16], yt[24]; int ytNao, tocou; unsigned vez; LmaFaixa f; } Adn;
 
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static Addon lista[LMA_MAX];
 static int nLista, perfilCarregado = -999;
 static unsigned geracao = 1;
 static Casado *cache; static int iCache;
-static Adn *adn; static int iAdn;
+static Adn *adn; static unsigned vezAdn;
 static struct { char id[24], chave[16]; } esc[N_ESC]; static int nEsc;
 
 static void toca(void) { geracao++; }
@@ -92,9 +93,12 @@ static void salvarAdn(void) {
   for (int i = 0; i < N_ADN; i++) if (adn[i].tocou) max += sizeof(Adn) + 32;
   if (!(t = malloc(max))) return;
   t[0] = 0;
-  for (int k = 0; k < N_ADN; k++) {
-    Adn *a = &adn[(iAdn + k) % N_ADN];
-    if (!a->tocou || !a->id[0]) continue;
+  // Da que tocou ha mais tempo para a mais nova: a leitura refaz a mesma ordem.
+  for (unsigned ult = 0; ; ) {
+    Adn *a = NULL;
+    for (int k = 0; k < N_ADN; k++) if (adn[k].tocou && adn[k].id[0] && adn[k].vez > ult && (!a || adn[k].vez < a->vez)) a = &adn[k];
+    if (!a) break;
+    ult = a->vez;
     j += (size_t)snprintf(t + j, max - j, "%s\t%s\t%s\t%ld\t%s\t%s\t%s\t%s\n", a->id, a->chave, a->yt, a->f.duracao,
                           a->f.id, a->f.titulo, a->f.artista, a->f.capa);
   }
@@ -111,16 +115,26 @@ static void campoTab(const char *l, size_t t, int k, char *d, size_t n) {
   q = memchr(p, '\t', (size_t)(f - p));
   snprintf(d, n, "%.*s", (int)((q ? q : f) - p), p);
 }
+// Um lugar no mapa: um vazio, senao a busca mais antiga que nunca tocou (as do
+// historico so saem em adnTocou).
 static Adn *adnNovo(void) {
-  Adn *a;
+  Adn *a = NULL;
   if (!adn && !(adn = calloc(N_ADN, sizeof *adn))) return NULL;
-  // As que ja tocaram (historico) ficam; as so buscadas dao lugar primeiro.
-  { int k = 0;
-    while (k < 200 && adn[(iAdn + k) % N_ADN].tocou) k++;
-    if (k >= 200) k = 0;
-    a = &adn[(iAdn + k) % N_ADN]; iAdn = (iAdn + k + 1) % N_ADN; }
+  for (int i = 0; i < N_ADN; i++) {
+    if (!adn[i].id[0]) { a = &adn[i]; break; }
+    if (!adn[i].tocou && (!a || adn[i].vez < a->vez)) a = &adn[i];
+  }
+  if (!a) return NULL;
   memset(a, 0, sizeof *a);
+  a->vez = ++vezAdn;
   return a;
+}
+static void adnTocou(Adn *a) {
+  Adn *v = NULL;
+  int n = 0;
+  a->tocou = 1; a->vez = ++vezAdn;
+  for (int i = 0; i < N_ADN; i++) if (adn[i].tocou) { n++; if (!v || adn[i].vez < v->vez) v = &adn[i]; }
+  if (n > N_TOCOU && v) v->tocou = 0;
 }
 static Adn *adnDe(const char *id) {
   for (int i = 0; adn && i < N_ADN; i++) if (adn[i].id[0] && !strcmp(adn[i].id, id)) return &adn[i];
@@ -171,7 +185,7 @@ static void carregar(void) {
   int p = perfis_ativo(), n;
   char ch[LMA_MAX][16], nome[64], *t;
   if (p == perfilCarregado) return;
-  if (p != perfilCarregado && perfilCarregado != -999) { free(adn); adn = NULL; iAdn = 0; free(cache); cache = NULL; iCache = 0; }
+  if (p != perfilCarregado && perfilCarregado != -999) { free(adn); adn = NULL; vezAdn = 0; free(cache); cache = NULL; iCache = 0; }
   perfilCarregado = p; nLista = 0; nEsc = 0;
   n = chaves(p, ch);
   for (int i = 0; i < n; i++) {
@@ -219,9 +233,10 @@ static void carregar(void) {
     if (!strncmp(l, "adn:", 4) && (a = adnNovo())) {
       campoTab(l, k, 0, a->id, sizeof a->id); campoTab(l, k, 1, a->chave, sizeof a->chave);
       campoTab(l, k, 2, a->yt, sizeof a->yt); campoTab(l, k, 3, d, sizeof d);
-      a->f.duracao = strtol(d, NULL, 10); a->tocou = 1;
+      a->f.duracao = strtol(d, NULL, 10);
       campoTab(l, k, 4, a->f.id, sizeof a->f.id); campoTab(l, k, 5, a->f.titulo, sizeof a->f.titulo);
       campoTab(l, k, 6, a->f.artista, sizeof a->f.artista); campoTab(l, k, 7, a->f.capa, sizeof a->f.capa);
+      adnTocou(a);
     }
     l += k; if (*l) l++;
   }
@@ -232,18 +247,28 @@ static void entrar(void) { pthread_mutex_lock(&trava); carregar(); }
 static void sair(void) { pthread_mutex_unlock(&trava); }
 void lmaddon_recarregar(void) {
   pthread_mutex_lock(&trava);
-  if (perfilCarregado != -999) {
-    // O "Tocar de", o mapa e o que ja casou valem: so a lista vem do disco.
-    Adn *g = adn; int ig = iAdn;
-    adn = NULL; iAdn = 0;
+  if (perfilCarregado != -999 && perfilCarregado == perfis_ativo()) {
+    // O mapa, o que ja casou e a pausa de 5 minutos valem: so a lista vem do disco.
+    static Addon velha[LMA_MAX];
+    Adn *g = adn; unsigned v = vezAdn;
+    int nv = nLista;
+    memcpy(velha, lista, sizeof velha);
+    adn = NULL; vezAdn = 0;
     perfilCarregado = -999; carregar();
-    if (g) { free(adn); adn = g; iAdn = ig; }
+    if (g) { free(adn); adn = g; vezAdn = v; }
+    for (int i = 0; i < nLista; i++)
+      for (int k = 0; k < nv; k++)
+        if (!strcmp(lista[i].f.chave, velha[k].f.chave)) {
+          lista[i].checando = velha[k].checando;
+          if (!strcmp(lista[i].f.base, velha[k].f.base)) lista[i].pulaDesde = velha[k].pulaDesde;
+        }
   }
   sair();
 }
 
 // --- lista ----------------------------------------------------------------------
 static int pulando(const Addon *a) { return a->pulaDesde && SDL_GetTicks() - a->pulaDesde < PULA_MS; }
+static void pular(Addon *a, int sim) { Uint32 t = SDL_GetTicks(); a->pulaDesde = !sim ? 0 : t ? t : 1u; }
 static const char *nomeDe(const Addon *a) { return a->f.meuNome[0] ? a->f.meuNome : a->f.nome[0] ? a->f.nome : i18n("Addon de música"); }
 
 int lmaddon_n(void) { int n; entrar(); n = nLista; sair(); return n; }
@@ -408,7 +433,8 @@ typedef struct { char chave[16], base[LMA_BASE_MAX]; int p; } PedR;
 static void gravarProva(int i, int c, const LmaManifesto *m, const char *cru, unsigned ms) {
   char nome[64];
   Addon *a = &lista[i];
-  a->estado = estadoDoCheque(c); a->em = (long long)time(NULL); a->pulaDesde = 0;
+  a->estado = estadoDoCheque(c); a->em = (long long)time(NULL);
+  pular(a, a->estado == LMAE_SEM || a->estado == LMAE_PRESO);
   if (c == LMC_OK) {
     a->man = *m; a->temMan = 1; a->ms = ms;
     nomeMan(perfilCarregado, a->f.chave, nome, sizeof nome);
@@ -577,8 +603,7 @@ static void anotar(const Alvo *al, int c) {         // o que a rede disse deste 
   if (al->p == perfilCarregado && (i = achar(al->chave)) >= 0) {
     Addon *a = &lista[i];
     int e = c == P_OK ? LMAE_OK : c == P_PRESO ? LMAE_PRESO : LMAE_SEM;
-    if (c == P_OK) a->pulaDesde = 0;
-    else { a->pulaDesde = SDL_GetTicks(); if (!a->pulaDesde) a->pulaDesde = 1; }
+    pular(a, c != P_OK);
     if (a->estado != e) { a->estado = e; a->em = (long long)time(NULL); salvarLocal(); toca(); }
     else if (c != P_OK) toca();
   }
@@ -634,7 +659,7 @@ static void registrarAdn(const char *chave, const LmaFaixa *f, LtItem *it) {   /
   snprintf(it->canal, sizeof it->canal, "%s", f->artista);
   snprintf(it->capa, sizeof it->capa, "%s", f->capa);
   it->duracao = f->duracao;
-  if ((a = adnDe(it->id))) return;
+  if ((a = adnDe(it->id))) { a->vez = a->tocou ? a->vez : ++vezAdn; return; }
   if (!(a = adnNovo())) return;
   snprintf(a->id, sizeof a->id, "%s", it->id);
   snprintf(a->chave, sizeof a->chave, "%s", chave);
@@ -645,18 +670,19 @@ void lmaddon_tocou(const char *id) {
   Adn *a;
   if (!lmaddon_eh(id)) return;
   entrar();
-  if ((a = adnDe(id)) && !a->tocou) { a->tocou = 1; salvarAdn(); }
+  if ((a = adnDe(id))) { adnTocou(a); salvarAdn(); }
   sair();
 }
 
 // --- tocar ------------------------------------------------------------------------
 static char perguntaA[80];
+static unsigned perguntaVez;       // um pedido antigo nao apaga o nome do novo
 int lmaddon_perguntando(char *nome, size_t n) {
   int r;
   pthread_mutex_lock(&trava); r = perguntaA[0] != 0; if (nome && n) snprintf(nome, n, "%s", perguntaA); pthread_mutex_unlock(&trava);
   return r;
 }
-static void avisarNome(const char *s) { pthread_mutex_lock(&trava); snprintf(perguntaA, sizeof perguntaA, "%s", s); pthread_mutex_unlock(&trava); }
+static void avisarNome(unsigned vez, const char *s) { pthread_mutex_lock(&trava); if (vez == perguntaVez) snprintf(perguntaA, sizeof perguntaA, "%s", s); pthread_mutex_unlock(&trava); }
 static int jaTentou(const LmaQuero *q, const char *ch) { for (int i = 0; i < q->nTent; i++) if (!strcmp(q->tent[i], ch)) return 1; return 0; }
 
 static int cacheLer(const char *mus, const char *ch, char *faixa, size_t n) {
@@ -724,23 +750,36 @@ static int tocarDe(Alvo *al, const LmaQuero *q, const char *direta, LmaToca *r, 
   free(url); free(s);
   return ok;
 }
+// Com a trava. A escolha que vale para esta musica: a de agora (o grupo da busca)
+// ou a guardada em "Tocar de".
+static const char *escolhaDe(const LmaQuero *q) {
+  if (q->agora[0]) return q->agora;
+  for (int i = 0; i < nEsc; i++) if (!strcmp(esc[i].id, q->id)) return esc[i].chave;
+  return "";
+}
+int lmaddon_quer_yt(const LmaQuero *q) {
+  int r;
+  entrar(); r = !strcmp(escolhaDe(q), LMA_YT) && !jaTentou(q, LMA_YT); sair();
+  return r;
+}
 int lmaddon_resolver(const LmaQuero *q, int avisar, LmaToca *r, int (*fp)(void *), void *u) {
   Parar pr = { fp, u };
-  Alvo *al = calloc(LMA_MAX, sizeof *al);
-  char escolha[16] = "", origem[16] = "", direta[400] = "";
+  Alvo *al;
+  char escolha[16], origem[16] = "", direta[400] = "";
+  unsigned vez = 0;
   int n = 0, ok = 0;
-  if (!al) return 0;
+  if (!lmaddon_n() || !(al = calloc(LMA_MAX, sizeof *al))) return 0;
   entrar();
-  for (int i = 0; i < nEsc; i++) if (!strcmp(esc[i].id, q->id)) snprintf(escolha, sizeof escolha, "%s", esc[i].chave);
+  if (avisar) { vez = ++perguntaVez; perguntaA[0] = 0; }
+  snprintf(escolha, sizeof escolha, "%s", escolhaDe(q));
   if (lmaddon_eh(q->id)) { Adn *a = adnDe(q->id); if (a) { snprintf(origem, sizeof origem, "%s", a->chave); snprintf(direta, sizeof direta, "%s", a->f.id); } }
   if (strcmp(escolha, LMA_YT) || jaTentou(q, LMA_YT)) {
-    // A escolha da pessoa, depois o addon de onde a musica veio, depois a ordem.
-    for (int passo = 0; passo < 3; passo++)
+    // A escolha da pessoa; sem ela, a ordem da lista.
+    for (int passo = 0; passo < 2; passo++)
       for (int i = 0; i < nLista; i++) {
         const char *ch = lista[i].f.chave;
         int ja = 0;
-        if (passo == 0 && strcmp(ch, escolha)) continue;
-        if (passo == 1 && strcmp(ch, origem)) continue;
+        if (!passo && strcmp(ch, escolha)) continue;
         for (int k = 0; k < n; k++) ja |= !strcmp(al[k].chave, ch);
         if (ja || !lista[i].f.ligado || lista[i].estado == LMAE_QUEBRADO || pulando(&lista[i]) || jaTentou(q, ch)) continue;
         copiarAlvo(&lista[i], &al[n++]);
@@ -750,10 +789,10 @@ int lmaddon_resolver(const LmaQuero *q, int avisar, LmaToca *r, int (*fp)(void *
   for (int i = 0; i < n && !ok && !parou(&pr); i++) {
     int dir = origem[0] && !strcmp(al[i].chave, origem) && direta[0];
     if (!dir && (!q->artista[0] || q->dur <= 0)) continue;
-    if (avisar) avisarNome(al[i].nome);
+    if (avisar) avisarNome(vez, al[i].nome);
     ok = tocarDe(&al[i], q, dir ? direta : NULL, r, &pr);
   }
-  if (avisar) avisarNome("");
+  if (avisar) avisarNome(vez, "");
   free(al);
   return ok;
 }
@@ -781,7 +820,12 @@ int lmaddon_yt_agora(const char *id, const char *tit, const char *art, long dur,
   }
   if (m >= 0) snprintf(yt, n, "%s", v[m].id);
   entrar();
-  if ((a = adnDe(id))) {
+  if (!(a = adnDe(id)) && (a = adnNovo())) {       // veio dos favoritos e o mapa ja a esqueceu
+    snprintf(a->id, sizeof a->id, "%s", id); a->f.duracao = dur;
+    snprintf(a->f.titulo, sizeof a->f.titulo, "%s", tit); snprintf(a->f.artista, sizeof a->f.artista, "%s", art);
+    semTab(a->f.titulo); semTab(a->f.artista);
+  }
+  if (a) {
     if (yt[0]) snprintf(a->yt, sizeof a->yt, "%s", yt); else a->ytNao = respondeu;
     if (yt[0] && a->tocou) salvarAdn();
   }
@@ -831,6 +875,7 @@ static void *fioBusca(void *arg) {
   PedB *p = arg;
   Parar pr = { pararBusca, p };
   LmaFaixa *f = calloc(20, sizeof *f);
+  char contou[N_ACH] = {0};
   int n = 0;
   if (f) buscarEm(&p->al, p->q, NULL, NULL, f, 20, &n, &pr);
   pthread_mutex_lock(&trava);
@@ -841,7 +886,7 @@ static void *fioBusca(void *arg) {
       // (nada muda de lugar com o foco em cima).
       for (k = 0; k < nAch; k++)
         if (strcmp(ach[k].chave, p->al.chave) && lma_casar(ach[k].it.titulo, ach[k].it.canal, ach[k].it.duracao, f[i].titulo, f[i].artista, f[i].duracao) >= 80) break;
-      if (k < nAch) { ach[k].mais++; continue; }
+      if (k < nAch) { if (!contou[k]) { contou[k] = 1; ach[k].mais++; } continue; }
       if (nAch >= N_ACH) break;
       registrarAdn(p->al.chave, &f[i], &ach[nAch].it);
       snprintf(ach[nAch].chave, sizeof ach[0].chave, "%s", p->al.chave);

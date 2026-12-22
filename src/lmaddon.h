@@ -80,10 +80,12 @@ typedef struct {
   char id[24], titulo[200], artista[100];
   long dur;
   char tent[LMA_MAX + 1][16]; int nTent;            // fontes que ja falharam nesta musica
+  char agora[16];                                   // de onde tocar so desta vez ("" = Tocar de, depois a ordem)
 } LmaQuero;
 typedef struct { char url[LMA_URL_MAX], codec[16], chave[16], nome[80]; int bits, hz, kbps; } LmaToca;
 // 1 = `r` toca. 0 = nenhum addon tem: YouTube Music. BLOQUEIA. `parar` cancela.
 int  lmaddon_resolver(const LmaQuero *q, int avisar, LmaToca *r, int (*parar)(void *), void *u);
+int  lmaddon_quer_yt(const LmaQuero *q);             // a escolha e o YouTube Music, ainda nao tentado
 int  lmaddon_perguntando(char *nome, size_t n);     // "Perguntando a X": 1 enquanto espera
 // O video do YouTube Music da musica de um addon. 1 = achado, 0 = procurando
 // (em fundo), -1 = nao tem. `_agora` BLOQUEIA.

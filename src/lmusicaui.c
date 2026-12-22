@@ -1829,7 +1829,7 @@ static void desenharMini(void) {
   LtItem cur;
   GfxRect r;
   float x, yc, dir, p = miniSobe;
-  char art[100];
+  char art[100], abre[120];
   TxtLinha tt, ta;
   double pos = lmus_pos(), dur = lmus_dur();
   int foco = zona == Z_MINI && !tocandoAberto && !menuAberto, registra = !tocandoAberto && !menuAberto && p > 0.9f;
@@ -1878,7 +1878,7 @@ static void desenharMini(void) {
     maxT = blk.x + blk.w - hint - 16.0f - x - 44.0f;
     artista(cur.canal, art, sizeof art);
     tt = txt_linha_corta(TXT_ILHA_NOME, cur.titulo, TX, maxT > 40.0f ? maxT : 40.0f);
-    ta = txt_linha_corta(TXT_ILHA_SUB_L, lmus_estado() == LM_RESOLVENDO ? i18n("Abrindo…") : art, TX, maxT > 40.0f ? maxT : 40.0f);
+    ta = txt_linha_corta(TXT_ILHA_SUB_L, lmus_estado() == LM_RESOLVENDO ? lmus_texto_abrindo(abre, sizeof abre) : art, TX, maxT > 40.0f ? maxT : 40.0f);
     txt_desenhar(tt, x, yc - (float)(tt.h + ta.h + 2) * 0.5f);
     txt_desenhar_alpha(ta, x, yc - (float)(tt.h + ta.h + 2) * 0.5f + tt.h + 2.0f, 0.62f);
     { float ex = x + (float)(tt.w > ta.w ? tt.w : ta.w) + 18.0f;
@@ -2022,7 +2022,7 @@ static const char *rotuloAcaoNp(int i, const LtItem *cur) {
 static void desenharTocando(void) {
   LtItem cur;
   NpLay L;
-  char art[100], tp[24], td[24];
+  char art[100], abre[120], tp[24], td[24];
   double pos = lmus_pos(), dur = lmus_dur();
   int niv = nivel(), registra = !menuAberto, comPainel;
   float pc, pt, pk, pp;
@@ -2064,7 +2064,7 @@ static void desenharTocando(void) {
     tt = txt_linha_corta(TXT_LOG_T34, cur.titulo, TX, L.iw - 64.0f);
     txt_desenhar(tt, L.ix, y);
     artista(cur.canal, art, sizeof art);
-    ta = txt_linha_corta(TXT_V2_26, lmus_estado() == LM_RESOLVENDO ? i18n("Abrindo…") : art, TX, L.iw - 64.0f);
+    ta = txt_linha_corta(TXT_V2_26, lmus_estado() == LM_RESOLVENDO ? lmus_texto_abrindo(abre, sizeof abre) : art, TX, L.iw - 64.0f);
     txt_desenhar_alpha(ta, L.ix, y + (float)tt.h + 6.0f, 0.75f);
     eqBarras(L.ix + L.iw - 34.0f, y + (float)tt.h * 0.5f + 16.0f, 33.0f, 6.0f, 4.5f, 3, 1, 1, 1, 0.95f);
     gfx_opacidade_grupo = 1.0f; }
