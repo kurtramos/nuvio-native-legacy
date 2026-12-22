@@ -389,4 +389,5 @@ static const GuiaEnt GUIA_ENT[] = {
     "Menu › Guia TV › Gravações | Ajustes › TV ao vivo › Gravações", AJ_DVR_GRAVACOES, GT_NADA, GX_NADA, GV_NADA },
 };
 #define GUIA_NCAPS 13
-#define GUIA_NENT 122
+// Contado pelo tamanho da tabela: um numero escrito a mao ja cortou a ultima entrada.
+#define GUIA_NENT ((int)(sizeof GUIA_ENT / sizeof *GUIA_ENT))

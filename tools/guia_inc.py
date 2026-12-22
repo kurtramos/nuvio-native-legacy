@@ -114,7 +114,7 @@ def main():
             c(e["id"]), c(e["txt"]), c(onde), alvo, tela, ex, VISUAL.get(e["id"], "GV_NADA")))
     out.append("};")
     out.append("#define GUIA_NCAPS %d" % len(caps))
-    out.append("#define GUIA_NENT %d" % len(ent))
+    out.append("#define GUIA_NENT ((int)(sizeof GUIA_ENT / sizeof *GUIA_ENT))")
     out.append("")
     SAIDA.write_text("\n".join(out), encoding="utf-8")
     print("%s: %d capitulos, %d recursos, %d com Ver exemplo" % (SAIDA.relative_to(RAIZ), len(caps), len(ent),
