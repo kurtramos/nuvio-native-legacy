@@ -2563,6 +2563,9 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   if (e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
 
+  if (k == SDLK_PAUSE || k == SDLK_AUDIOPLAY) { lmus_alternar_pausa(); return; }
+  if (k == SDLK_AUDIOSTOP) { lmus_parar(); return; }
+
   if (nv_tecla_voltar(e)) {
     if (shareModal) { shareModal = 0; return; }
     if (srvModal) { srvModal = 0; return; }

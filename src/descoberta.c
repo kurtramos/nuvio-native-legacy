@@ -641,12 +641,20 @@ static void fotosDoElenco(CatItem *d, const char *imdbSerie, int serie, int mant
         // mandou no catalogo fica; o do TMDB so entra em quem nao tinha.
         int manterAddon = ajustes_logo_addon() && d->origem[0] && logoAntes[0] &&
                           !ehSvg(logoAntes) && strcmp(logoAntes, d->poster);
-        { if (esc[0] && !manterAddon) {
+        if (!manterAddon) {
+          if (esc[0]) {
             snprintf(d->logo, sizeof d->logo,
                      "https://image.tmdb.org/t/p/w500%s", esc);
             snprintf(d->logoIdioma, sizeof d->logoIdioma, "%s", escIso);
             snprintf(d->logoIdiomaUrl, sizeof d->logoIdiomaUrl, "%s", d->logo);
-          } }
+          } else if (imObj && imFim) {
+            // TMDB nao tem logo no idioma da interface nem em ingles: limpa
+            // logo antigo (ex.: escrita estrangeira) para exibir o titulo em texto.
+            d->logo[0] = 0;
+            d->logoIdioma[0] = 0;
+            d->logoIdiomaUrl[0] = 0;
+          }
+        }
         // LIMPA O QUE JA ESTAVA ENVENENADO: item do cache do catalogo pode ter
         // entrado com logo .svg (desta funcao antes do filtro, ou de um addon
         // que mande svg em `logo` — ver deMeta). Sem uso possivel, fora.
@@ -1861,7 +1869,8 @@ static void formatarTitulo(const char *nome, const char *tipo, char *dst, size_t
 // URL e COPIADA na largada e o corpo so e entregue a quem pedir exatamente
 // aquela URL. Um addon trocado no meio simplesmente nao acha o seu corpo aqui
 // e baixa como antes — mais lento, nunca errado.
-#define MANI_MAX  12
+#define MANI_MAX  64
+#define MANI_CACHE_MAX 12
 #define MANI_FIOS  4
 static struct {
   char  url[NV_ADDON_PEDIDO_MAX];   // <base>/manifest.json inteiro (addonurl.h)
@@ -1916,7 +1925,7 @@ static struct {
   char    url[NV_ADDON_PEDIDO_MAX];
   unsigned versao;
   char   *corpo;
-} maniCache[MANI_MAX];
+} maniCache[MANI_CACHE_MAX];
 
 static int  maniN;
 static pthread_mutex_t maniTrava = PTHREAD_MUTEX_INITIALIZER;
@@ -1968,7 +1977,7 @@ void desc_home_carga(DescHomeCarga *estado) {
 // mani[] — que e de uma volta so. As duas funcoes abaixo rodam sob maniTrava.
 static int maniCacheAchar(const char *url, unsigned versao) {
   int i;
-  for (i = 0; i < MANI_MAX; i++)
+  for (i = 0; i < MANI_CACHE_MAX; i++)
     if (maniCache[i].corpo && maniCache[i].versao == versao &&
         !strcmp(maniCache[i].url, url))
       return i;
@@ -1981,7 +1990,7 @@ static int maniCacheAchar(const char *url, unsigned versao) {
 static int maniCacheColocar(const char *url, unsigned versao, char *corpo) {
   int i, alvo = -1;
   if (!corpo) return 0;
-  for (i = 0; i < MANI_MAX; i++) {
+  for (i = 0; i < MANI_CACHE_MAX; i++) {
     if (!maniCache[i].corpo) { alvo = i; break; }
     // Entrada com versao diferente e stale: reutiliza.
     if (maniCache[i].corpo && maniCache[i].versao != versao) { alvo = i; break; }
@@ -2029,7 +2038,7 @@ void desc_manifesto_cache_guardar(const char *url, unsigned versao, const char *
 static void maniCacheLimpar(void) {
   int i;
   pthread_mutex_lock(&maniTrava);
-  for (i = 0; i < MANI_MAX; i++) {
+  for (i = 0; i < MANI_CACHE_MAX; i++) {
     free(maniCache[i].corpo);
     maniCache[i].corpo = NULL;
     maniCache[i].url[0] = 0;
@@ -6389,7 +6398,7 @@ static int textoDoTmdb(const char *tipo, const char *id, char *tit, size_t nt,
   { char incImg[80] = "";
     if (querLogo)
       snprintf(incImg, sizeof incImg,
-               "&append_to_response=images&include_image_language=%.2s",
+               "&append_to_response=images&include_image_language=%.2s,en",
                desc_tmdb_idioma());
     snprintf(url, sizeof url, "%s/%s/%ld?api_key=%s&language=%s%s",
              TMDB, serie ? "tv" : "movie", idT, chave, desc_tmdb_idioma(), incImg); }
@@ -6404,17 +6413,17 @@ static int textoDoTmdb(const char *tipo, const char *id, char *tit, size_t nt,
     const char *im = strstr(c, "\"images\"");
     const char *imObj = im ? strchr(im, '{') : NULL;
     const char *imFim = imObj ? js_fim(imObj) : NULL;
-    const char *p = (imObj && imFim) ? js_array(imObj, imFim, "logos") : NULL;
-    char base[3];
+    char base[3], esc[160] = "";
     snprintf(base, sizeof base, "%.2s", desc_tmdb_idioma());
-    while (p && !logo[0]) {
-      const char *f = js_fim(p);
-      char iso[8] = "", fp[160] = "";
-      js_texto(p, f, "iso_639_1", iso, sizeof iso);
-      js_texto(p, f, "file_path", fp, sizeof fp);
-      if (fp[0] == '/' && !ehSvg(fp) && !strcmp(iso, base))
-        snprintf(logo, nl, "https://image.tmdb.org/t/p/w500%s", fp);
-      p = js_prox(f);
+    if (imObj && imFim) {
+      size_t tam = (size_t)(imFim - imObj) + 1;
+      char *imCopia = (char *)malloc(tam + 1);
+      if (imCopia) {
+        memcpy(imCopia, imObj, tam); imCopia[tam] = 0;
+        if (af_tmdb_logo(imCopia, base, esc, sizeof esc, NULL, 0) && esc[0])
+          snprintf(logo, nl, "https://image.tmdb.org/t/p/w500%s", esc);
+        free(imCopia);
+      }
     }
   }
   free(c);
