@@ -1567,14 +1567,38 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
           txt_desenhar(th, r.x + r.w - th.w - 14.0f, r.y + (r.h - th.h) * 0.5f);
         }
       } else {
-        TxtLinha tk = txt_linha_corta(TXT_G16B, g->relogio[0] ? g->relogio : i18n("AO VIVO"), 255, 122, 123, 255, 76.0f);
-        TxtLinha ta = txt_linha_corta(TXT_G20M, g->casa, 244, 247, 251, 255, r.w - 166.0f);
-        TxtLinha tb = txt_linha_corta(TXT_G20M, g->fora, 201, 212, 225, 255, r.w - 166.0f);
+        // O RELOGIO INTEIRO (dono, TCL 22/12/2026: "5:03 -..." perdia o quarto):
+        // "5:03 - 3rd" vira duas linhas, tempo em cima e periodo embaixo; sem o
+        // " - " ("End of 1st", "Halftime") fica numa linha de ate 150 px. Os
+        // nomes encolhem pelo que o relogio ocupa de fato.
+        char k1[32], k2[32];
+        const char *rel = g->relogio[0] ? g->relogio : i18n("AO VIVO");
+        const char *sep = strstr(rel, " - ");
         TxtLinha sa = txt_linha(TXT_G20M, pc, 244, 247, 251, 255);
         TxtLinha sb = txt_linha(TXT_G20M, pf, 201, 212, 225, 255);
-        txt_desenhar(ta, r.x + 48.0f, r.y + 8.0f);
-        txt_desenhar(tb, r.x + 48.0f, r.y + r.h - tb.h - 8.0f);
-        txt_desenhar(tk, r.x + r.w - tk.w - 52.0f, r.y + (r.h - tk.h) * 0.5f);
+        float wPl = (sa.w > sb.w ? sa.w : sb.w) + 14.0f, xk;
+        TxtLinha tk, tk2 = { 0 };
+        if (sep) {
+          size_t n1 = (size_t)(sep - rel);
+          if (n1 >= sizeof k1) n1 = sizeof k1 - 1;
+          memcpy(k1, rel, n1); k1[n1] = 0;
+          { size_t n2 = strlen(sep + 3);
+            if (n2 >= sizeof k2) n2 = sizeof k2 - 1;
+            memcpy(k2, sep + 3, n2); k2[n2] = 0; }
+          tk = txt_linha_corta(TXT_G16B, k1, 255, 122, 123, 255, 110.0f);
+          tk2 = txt_linha_corta(TXT_G16B, k2, 255, 122, 123, 255, 110.0f);
+        } else tk = txt_linha_corta(TXT_G16B, rel, 255, 122, 123, 255, 150.0f);
+        { float wk = tk.w > tk2.w ? tk.w : tk2.w;
+          xk = r.x + r.w - wPl - 16.0f - wk;
+          { TxtLinha ta = txt_linha_corta(TXT_G20M, g->casa, 244, 247, 251, 255, xk - 14.0f - (r.x + 48.0f));
+            TxtLinha tb = txt_linha_corta(TXT_G20M, g->fora, 201, 212, 225, 255, xk - 14.0f - (r.x + 48.0f));
+            txt_desenhar(ta, r.x + 48.0f, r.y + 8.0f);
+            txt_desenhar(tb, r.x + 48.0f, r.y + r.h - tb.h - 8.0f); }
+          if (sep) {
+            float hT = tk.h + 2.0f + tk2.h, y0 = r.y + (r.h - hT) * 0.5f;
+            txt_desenhar(tk, xk + wk - tk.w, y0);
+            txt_desenhar(tk2, xk + wk - tk2.w, y0 + tk.h + 2.0f);
+          } else txt_desenhar(tk, xk + wk - tk.w, r.y + (r.h - tk.h) * 0.5f); }
         txt_desenhar(sa, r.x + r.w - sa.w - 14.0f, r.y + 8.0f);
         txt_desenhar(sb, r.x + r.w - sb.w - 14.0f, r.y + r.h - sb.h - 8.0f);
       }
