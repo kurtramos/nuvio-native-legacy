@@ -322,6 +322,8 @@ int  player_mini_guia_para_canto(void);
 // 1 = o mini player do canto fica embaixo a ESQUERDA (Ajustes na TV: a lista
 // e os valores moram a direita). Vale ate pedir 0.
 void player_mini_a_esquerda(int sim);
+// 1 = a dica do mini do canto diz "Direita · Tela cheia" (painel de links da Arena).
+void player_mini_dica_direita(int sim);
 void player_minimizar_para_guia(float x, float y, float w, float h);
 int  player_janela_animando(float *x, float *y, float *w, float *h);
 

@@ -5741,7 +5741,15 @@ void app_evento(const SDL_Event *e) {
     }
     if (mk == SDLK_s || msc == NV_SCANCODE_BLUE) { player_restaurar(); return; }
     // Video do LegacyTube no canto: CH+ devolve a tela cheia (nao ha zap).
-    if (player_mini_video_ativo() && msc == NV_SCANCODE_CH_UP) { player_restaurar(); return; }
+    // Link da Legacy Arena no canto tambem (dono, TCL 22/12/2026: "CH+ nao
+    // abre a tela cheia"): sem canal do guia, o zap abaixo nao fazia nada.
+    if ((player_mini_video_ativo() || (player_link_jogo() && !player_id_canal()[0])) &&
+        msc == NV_SCANCODE_CH_UP) { player_restaurar(); return; }
+    // No painel de links da Arena, DIREITA sem para onde andar devolve a tela
+    // cheia: a ESQUERDA ja e "voltar" (dono, 22/12/2026).
+    if (mk == SDLK_RIGHT && !e->key.repeat && tela == TELA_JOGOS && jogosui_direita_livre()) {
+      player_restaurar(); return;
+    }
     if (msc == NV_SCANCODE_CH_UP || msc == NV_SCANCODE_CH_DOWN) {
       const char *id = player_id_canal();
       CatItem it;
@@ -8266,7 +8274,11 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
 #endif
-  player_mini_a_esquerda(tela == TELA_AJUSTES);   // o canto nao cobre a lista de Ajustes
+  // O canto nao cobre a lista de Ajustes nem a dos links da Arena (dono, 22/12/2026);
+  // no painel da Arena a dica do canto vira "Direita · Tela cheia".
+  { int arena = tela == TELA_JOGOS && jogosui_painel_links_aberto();
+    player_mini_a_esquerda(tela == TELA_AJUSTES || arena);
+    player_mini_dica_direita(arena); }
   NV_PASSO("app: player_atualizar");
   player_atualizar(dt, agora);
   ltmenu_atualizar(dt, agora);   // o menu do player do LegacyTube (step 3)

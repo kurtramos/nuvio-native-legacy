@@ -3795,8 +3795,9 @@ static void alternarTocando(void);
 
 // Caixa fraca (GPU fraca, perfiltv.h): janela menor e sem sombra. "Animacoes
 // reduzidas" sozinho nao encolhe o PiP de uma TV forte.
-static int miniEsquerda;
+static int miniEsquerda, miniDicaDireita;
 void player_mini_a_esquerda(int sim) { miniEsquerda = sim != 0; }
+void player_mini_dica_direita(int sim) { miniDicaDireita = sim != 0; }
 static float miniEscala(void) { return ptv_gpu_fraca_atual() ? 0.8f : 1.0f; }
 // A ILHA do canto: a moldura do video e a faixa de baixo (altura fixa).
 static GfxRect miniIlha(void) {
@@ -4286,7 +4287,10 @@ void player_mini_desenhar(Uint32 agora) {
         "Azul",
 #endif
         "Voltar" }, *rt[2] = { "Tela cheia", "Fechar" };
-      plrui_dicas_video(k, rt, 2, il.x + 20.0f, yc + 14.0f + 8.0f + 15.0f, 0, 1.0f); } }
+      // No painel de links da Arena: DIREITA devolve a tela cheia e o Voltar
+      // fecha o painel, nao o mini (app.c) — so a dica da Direita.
+      if (miniDicaDireita) { k[0] = "Direita"; plrui_dicas_video(k, rt, 1, il.x + 20.0f, yc + 14.0f + 8.0f + 15.0f, 0, 1.0f); }
+      else plrui_dicas_video(k, rt, 2, il.x + 20.0f, yc + 14.0f + 8.0f + 15.0f, 0, 1.0f); } }
 }
 
 // O ultimo botao da fileira: "Episodios" numa serie, "Relacionados" num filme

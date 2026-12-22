@@ -1635,9 +1635,12 @@ static void desenharJogo(void) {
     ponteiro_alvo(P.p.x, P.p.y, P.p.w, P.p.h, NULL, NULL, 0, 0);
   }
   // Fundo fosco escuro em tela cheia: esconde o hub atras sem vazar texto.
-  if (!gfx_efeitos_minimos() && ajustes_vidro())
-    gfx_vidro_folha(tela, 0.0f, e);
-  gfx_cor(tela, 0.0f, 0.035f, 0.047f, 0.070f, 0.88f * e);
+  // Aberto de vez nao ha hub atras (desenhar_): o veu sai opaco, sem o vidro.
+  if (e < 0.999f) {
+    if (!gfx_efeitos_minimos() && ajustes_vidro())
+      gfx_vidro_folha(tela, 0.0f, e);
+    gfx_cor(tela, 0.0f, 0.035f, 0.047f, 0.070f, 0.88f * e);
+  } else gfx_cor(tela, 0.0f, 0.035f, 0.047f, 0.070f, 1.0f);
   // O jogo a esquerda (TV larga): sobe e aparece com o painel.
   if (P.lado) colunaJogo(j, xConteudo(), P.p.x - xConteudo() - 56.0f, e, (1.0f - e) * 20.0f);
   // O painel: superficie fosca escura com borda fina de vidro.
@@ -1884,7 +1887,11 @@ static void desenhar_(Uint32 agora) {
   ponteiro_rolagem(toqueRolar);
   if (modo == MODO_JOGO) {
     float e = reduz() ? (painelT > 0.5f ? 1.0f : 0.0f) : anim_saida(painelT);
-    if (!(gfx_efeitos_minimos() && e >= 0.999f)) {
+    // PAINEL ABERTO DE VEZ (TCL, 22/12/2026: 13,9 fps parado na lista, swap
+    // ~40 ms, fill 5,95x): o hub inteiro desenhado a 22% por baixo de um vidro
+    // de tela cheia e de um veu de 88% — uns 2% visiveis, a GPU pagando tudo a
+    // cada quadro. Aberto, o hub nao e desenhado; so na entrada e na saida.
+    if (e < 0.999f) {
       int tr = !poucoEfeito() && !gfx_transformado();
       gfx_opacidade_grupo = og * (1.0f - (gfx_efeitos_minimos() ? 1.0f : 0.78f) * e);
       if (tr) gfx_transformar(NV_TELA_W * 0.5f, NV_TELA_H * 0.5f, 1.0f - 0.03f * e, 0.0f, 0.0f);
@@ -1920,6 +1927,11 @@ void jogosui_evento(const SDL_Event *e) {
 // (jogosui_em_espera) e, na volta, a primeira copia sai no mesmo quadro.
 static int emEspera;
 void jogosui_em_espera(void) { emEspera = 1; }
+int jogosui_painel_links_aberto(void) { return modo == MODO_JOGO && !fechando; }
+int jogosui_direita_livre(void) {
+  if (modo != MODO_JOGO || fechando || teclado_aberto()) return 0;
+  return coluna == 1 || (coluna == -1 && focoOrdem >= 1) || (coluna == 0 && focoLF + 1 >= nLfs);
+}
 void jogosui_atualizar(float dt, Uint32 agora) {
   TXT_INI();
   if (emEspera) { emEspera = 0; proximaCopia = 0; arProxCopia = 0; }

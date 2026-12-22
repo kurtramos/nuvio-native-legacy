@@ -20,6 +20,11 @@ int  jogosui_pediu_relogio(void);
 int  jogosui_pediu_abrir(void);
 // O link escolhido (entrada e posicao, ver jogos_links_fontes), uma vez; 0 sem pedido.
 int  jogosui_pediu_link(int *entrada, int *link);
+// O painel de links de um jogo esta aberto (o mini player vai para a esquerda).
+int  jogosui_painel_links_aberto(void);
+// DIREITA no painel de links sem para onde andar (a lista, o fim das pilulas):
+// com o mini player no ar, ela devolve a tela cheia (dono, 22/12/2026).
+int  jogosui_direita_livre(void);
 // Canal de IPTV casado escolhido na Legacy Arena ("Assistir · <canal>"), uma vez.
 int  jogosui_pediu_canal(ArCanal *out);
 // Busca de melhores momentos no LegacyTube escolhida na Legacy Arena, uma vez.

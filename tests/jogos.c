@@ -165,6 +165,22 @@ int main(void) {
        !strcmp(r[2].url, "https://p/b?t=2"), "links: fica o primeiro, ordem mantida");
   }
 
+  // Link de outro jogo (TCL, 22/12/2026): "Next | Knicks vs. Cavaliers" no Hornets x 76ers.
+  { const char *jg = "Charlotte Hornets vs Philadelphia 76ers";
+    OK(jogos_link_outro("Leaf (Strong)\nNext | Knicks vs. Cavaliers... 1920x1080", JG_ESP_BASQUETE, jg),
+       "outro jogo: nenhum lado do vs no nome do jogo");
+    OK(!jogos_link_outro("Kaizu | 7:00 | Charlotte Hornets vs...", JG_ESP_BASQUETE, jg),
+       "outro jogo: um lado bate, fica");
+    OK(!jogos_link_outro("Leaf (Strong)\nNBA: PHILADELPHIA 76ERS HD 1920x1080", JG_ESP_BASQUETE, jg),
+       "outro jogo: sem vs, fica");
+    OK(!jogos_link_outro("76ers vs Hornets HD", JG_ESP_BASQUETE, jg), "outro jogo: lados trocados, fica");
+    OK(!jogos_link_outro("CHA vs PHI", JG_ESP_BASQUETE, jg), "outro jogo: sigla nao julga");
+    OK(!jogos_link_outro("Next vs Live", JG_ESP_BASQUETE, jg), "outro jogo: enfeite nao julga");
+    OK(!jogos_link_outro("Knicks vs Cavaliers", JG_ESP_BASQUETE, "NBA TV"), "outro jogo: jogo sem vs, fica");
+    OK(jogos_link_outro("Knicks vs Cavaliers \xc2\xb7 Feed 1\nHornets 76ers replay", JG_ESP_BASQUETE, jg),
+       "outro jogo: so as palavras coladas no vs julgam");
+  }
+
   printf("%s (%d falha(s))\n", falhas ? "FALHOU" : "tudo ok", falhas);
   return falhas ? 1 : 0;
 }
