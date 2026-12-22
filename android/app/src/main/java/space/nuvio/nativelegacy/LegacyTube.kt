@@ -177,6 +177,7 @@ object LegacyTube {
             "pedirPermissaoAudio" -> { (ctx as? NuvioActivity)?.pedirPermissaoAudio(); "{\"ok\":true}" }
             "escolherPastaAudio" -> { (ctx as? NuvioActivity)?.escolherPastaAudio(); "{\"ok\":true}" }
             "consumirRescanLocal" -> JSONObject().put("sim", (ctx as? NuvioActivity)?.consumirStudioRescan() ?: false).toString()
+            "caminhoAudio" -> NvPlayer.caminhoAudio(ctx)
             else -> erro("acao desconhecida")
         }
 

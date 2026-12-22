@@ -1,8 +1,9 @@
 // Ver lmstudio_ui.h.
 // LEGACYMUSIC STUDIO (V2, step 6): TV (D-pad) e Mobile (toque, 320 px -> 4K),
-// 4 skins de Tocando agora (Padrao, Vinil translucido com 16 acabamentos + rotulo
+// 5 skins de Tocando agora (Padrao, Vinil translucido com 16 acabamentos + rotulo
 // giratorio + braco cromado + slide-in, Poster com letras palavra-por-palavra +
-// visualizador em arco, Fita com dois carreteis de rolo), Inicio, Explorar, Biblioteca Hi-Res (grade de albuns,
+// visualizador em arco, Fita com dois carreteis de rolo, Hardware com 4 maquinas
+// em lmstudio_hw.inc, que tem tambem o painel Caminho do audio), Inicio, Explorar, Biblioteca Hi-Res (grade de albuns,
 // Artistas/Pastas/Playlists .m3u/.pls, Ordenar, SAF/USB), Meu servidor
 // (Subsonic/Navidrome/Jellyfin) e Fila Familiar/Descoberta com mover/segurar OK.
 #include "lmstudio_ui.h"
@@ -15,6 +16,7 @@
 #include "idioma.h"
 #include "idiomacod.h"
 #include "ilha.h"
+#include "js.h"
 #include "layout.h"
 #include "legacytube.h"
 #include "lmletra.h"
@@ -31,6 +33,7 @@
 #include "tex_cache.h"
 #include "text.h"
 #include "ytconta.h"
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -128,7 +131,9 @@ static int lyricsFoco = 0;      // 0 fechar, 1 romanizar, 2 offset-, 3 offset+, 
 static Uint32 letraManualAte = 0;
 static int shareModal = 0;
 static int maisModal = 0;       // Studio 2: o menu "..." do Tocando agora
-static int maisFoco = 0;        // 0 Equalizador, 1 Repetir, 2 Reproducao automatica, 3 Aleatorio, 4 Fila, 5 Compartilhar
+static int maisFoco = 0;        // 0 Equalizador, 1 Repetir, 2 Reproducao automatica, 3 Estilo do player,
+                                // 4 Caminho do audio, 5 Aleatorio, 6 Fila, 7 Compartilhar
+static int caminhoModal = 0;    // Studio 2: o painel Caminho do audio (lmstudio_hw.inc)
 static int srvModal = 0;
 static int srvCampoEdit = -1;
 static int srvFoco = 0;
@@ -139,6 +144,7 @@ static int buscaAtiva = 0;
 static char buscaTxt[160];
 static char srvUrlBuf[256], srvUserBuf[96], srvPassBuf[96], srvNomeBuf[96];
 static int sair = 0, pediuRelogio = 0;
+static int camLerPedido = 0;    // reler o Caminho do audio no proximo passo (menu "..." abriu)
 
 // --- Animacoes e paleta extraida da capa -----------------------------------------
 static float vinilAng = 0.0f;
@@ -541,6 +547,7 @@ static void irParaAba(int nova) {
   filaReordenando = 0;
   lyricsSheet = 0;
   maisModal = 0;
+  caminhoModal = 0;
   if (aba == ST_BIBLIOTECA) {
     zona = ST_Z_CONTEUDO;
     libScroll = 0.0f;
@@ -560,7 +567,13 @@ static void irParaAba(int nova) {
 }
 
 static void ptAba(int a, int b) { (void)b; irParaAba(a); }
-static void ptSkin(int a, int b) { (void)b; ajustes_lm_definir_skin(a); if (a == 1) vinilSlide = animRed() ? 1.0f : 0.0f; }
+// Hardware ja escolhido: escolher de novo troca a maquina (a ordem do mockup).
+static void ptSkin(int a, int b) {
+  (void)b;
+  if (a == 4 && ajustes_lm_skin() == 4) { ajustes_lm_definir_maquina((ajustes_lm_maquina() + 1) % 4); return; }
+  ajustes_lm_definir_skin(a);
+  if (a == 1) vinilSlide = animRed() ? 1.0f : 0.0f;
+}
 static void ptAutoplay(int a, int b) { (void)b; ajustes_lm_definir_autoplay_estilo(a); }
 static void ptFonte(int a, int b) {
   (void)b;
@@ -686,8 +699,9 @@ static void ptCtrl(int ac, int b) {
     lmstudio_lib_offset_definir(cur.id, off);
   }
   else if (ac == 14) filaReordenando = !filaReordenando;
-  else if (ac == 15) { maisModal = 1; maisFoco = 0; }
+  else if (ac == 15) { maisModal = 1; maisFoco = 0; camLerPedido = 1; }
   else if (ac == 16) ajustes_lm_definir_radio_fim(!ajustes_lm_radio_fim());
+  else if (ac == 17) lmus_parar();   // a tecla Parar do Hardware
 }
 
 static void ptFilaIr(int idx, int b) { (void)b; lmus_ir(idx); }
@@ -713,7 +727,7 @@ static void ptLetraSeek(int ms, int b) {
   if (alvoSeg < 0.0) alvoSeg = 0.0;
   lmus_buscar(alvoSeg);
 }
-static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; }
+static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; caminhoModal = 0; }
 static void ptSyncYt(int a, int b) {
   (void)a; (void)b;
   if (ytconta_ligada()) {
@@ -1483,9 +1497,12 @@ static void desenharBiblioteca(float W, float H) {
 // --- Now Playing: 4 Skins + D-pad seek na barra de progresso ---------------------
 static void desenharSkinSeletor(float W) {
   int skin = ajustes_lm_skin();
-  const char *sN[4] = { i18n("Padrão"), i18n("Vinil"), i18n("Pôster"), i18n("Fita") };
-  float bw[4], tot = 12.0f;
-  for (int i = 0; i < 4; i++) { bw[i] = largTxt(TXT_G21B, sN[i]) + 48.0f; tot += bw[i]; }
+  const char *sN[5] = { i18n("Padrão"), i18n("Vinil"), i18n("Pôster"), i18n("Fita"), i18n("Hardware") };
+  float bw[5], tot = 12.0f, folga = 48.0f, maxTot = retrato() ? W - 150.0f : W * 0.62f;
+  { float soma = 0.0f;
+    for (int i = 0; i < 5; i++) soma += largTxt(TXT_G21B, sN[i]);
+    if (soma + 12.0f + folga * 5.0f > maxTot) folga = fmaxf(16.0f, (maxTot - soma - 12.0f) / 5.0f); }
+  for (int i = 0; i < 5; i++) { bw[i] = largTxt(TXT_G21B, sN[i]) + folga; tot += bw[i]; }
   float h = modoCelular() ? fmaxf(52.0f, toqueMin() * 0.5f) : 60.0f;
   float cy = modoCelular() ? 44.0f : 76.0f;
   float x;
@@ -1496,7 +1513,7 @@ static void desenharSkinSeletor(float W) {
   gfx_cor(pill, 0.5f, 1, 1, 1, 0.07f);
   gfx_anel(pill, 0.5f, 1.2f, 1, 1, 1, 0.14f);
   float bx = pill.x + 6.0f;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 5; i++) {
     GfxRect br = { bx, pill.y + 6, bw[i], pill.h - 12 };
     int ativa = (skin == i);
     int foc = (zona == ST_Z_TOPO && cursorTopo == i);
@@ -2381,7 +2398,7 @@ static void colunaFita(const StNP *n, float rx, float rw, float H) {
 // na borda direita (trocar visual, mais, coracao, voltar, tocar, avancar) e,
 // embaixo a esquerda, titulo, artista, origem, a linha da letra, o formato, o
 // progresso e Letras/Equalizador/Fila. Toques de >= 44 dp (alvo()).
-static void ptSkinProx(int a, int b) { (void)a; (void)b; ptSkin((ajustes_lm_skin() + 1) % 4, 0); }
+static void ptSkinProx(int a, int b) { (void)a; (void)b; ptSkin((ajustes_lm_skin() + 1) % 5, 0); }
 static void desenharFitaRetrato(const StNP *n, float W, float H) {
   float claro[3]; tomClaro(0.50f, claro);
   const float *ac = palAtual.acento;
@@ -2440,10 +2457,13 @@ static void desenharFitaRetrato(const StNP *n, float W, float H) {
   desenharBotaoCirc(lx + lwFull - bd * 0.5f, iconsY, bd, "aj_list-music", 0, 0, ptCtrl, 7, 0);
 }
 
+#include "lmstudio_hw.inc"
+
 static void desenharTocando(float W, float H) {
   StNP n;
   lerNP(&n);
   int skin = ajustes_lm_skin();
+  if (skin == 4) { desenharHardware(&n, W, H); return; }
   int red = animRed();
   const float *ac = palAtual.acento;
   float claro[3]; tomClaro(0.50f, claro);
@@ -3011,7 +3031,16 @@ static void desenharShareModal(float W, float H) {
 // --- Menu "..." do Tocando agora (Studio 2) -------------------------------------------
 // O Equalizador vem primeiro, com a predefinicao atual na linha; Repetir e
 // Reproducao automatica sao duas linhas separadas (uma nao mexe na outra).
-#define MAIS_N 6
+// Estilo do player anda pelos 4 visuais e depois pelas 4 maquinas do Hardware.
+#define MAIS_N 8
+// Tela baixa (telefone deitado): o menu vira duas colunas de 4 linhas.
+static int mais2Colunas(void) { return 22.0f * 2.0f + fmaxf(70.0f, toqueMin() + 8.0f) * MAIS_N > ST_H - 40.0f; }
+static void estiloProx(void) {
+  int s = ajustes_lm_skin();
+  if (s < 4) { ptSkin(s + 1, 0); if (s + 1 == 4) ajustes_lm_definir_maquina(0); }
+  else if (ajustes_lm_maquina() < 3) ajustes_lm_definir_maquina(ajustes_lm_maquina() + 1);
+  else ptSkin(0, 0);
+}
 static void ptMais(int i, int b) {
   (void)b;
   maisFoco = i;
@@ -3019,8 +3048,10 @@ static void ptMais(int i, int b) {
     case 0: maisModal = 0; eqtela_abrir(); break;
     case 1: lmus_repetir_ciclar(); break;
     case 2: ajustes_lm_definir_radio_fim(!ajustes_lm_radio_fim()); break;
-    case 3: lmus_aleatorio_alternar(); break;
-    case 4: maisModal = 0; irParaAba(ST_FILA); break;
+    case 3: estiloProx(); break;
+    case 4: maisModal = 0; caminhoLer(); caminhoModal = 1; break;
+    case 5: lmus_aleatorio_alternar(); break;
+    case 6: maisModal = 0; irParaAba(ST_FILA); break;
     default: maisModal = 0; shareModal = 1; break;
   }
 }
@@ -3032,20 +3063,28 @@ static void desenharMaisModal(float W, float H) {
   const float *ac = palAtual.acento;
   const SomEq *eq = som_eq();
   int rep = lmus_repeticao();
+  static const char *const SKN[4] = { "Padrão", "Vinil", "Pôster", "Fita" };
+  int skin = ajustes_lm_skin();
+  const char *estilo = skin == 4 ? hwNomeMaquina(ajustes_lm_maquina()) : i18n(SKN[skin >= 0 && skin < 4 ? skin : 0]);
   const char *ics[MAIS_N] = { "aj_sliders-horizontal", rep == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", "lms_infinity",
-                              "aj_shuffle", "aj_list-music", "lms_share" };
+                              "aj_disc-3", "aj_audio-lines", "aj_shuffle", "aj_list-music", "lms_share" };
   const char *rot[MAIS_N] = { i18n("Equalizador"),
                               rep == LM_REP_TUDO ? i18n("Repetir tudo") : rep == LM_REP_UMA ? i18n("Repetir uma") : i18n("Repetir desligado"),
-                              i18n("Reprodução automática"), i18n("Aleatório"), i18n("Fila"), i18n("Compartilhar") };
+                              i18n("Reprodução automática"), i18n("Estilo do player"), i18n("Caminho do áudio"),
+                              i18n("Aleatório"), i18n("Fila"), i18n("Compartilhar") };
   const char *val[MAIS_N] = { eq && eq->ligado ? i18n(someq_preset_nome(eq->preset)) : i18n("Desligado"), NULL,
-                              ajustes_lm_radio_fim() ? i18n("Ligado") : i18n("Desligado"),
+                              ajustes_lm_radio_fim() ? i18n("Ligado") : i18n("Desligado"), estilo,
+                              cam.ok ? caminhoVeredito() : NULL,
                               lmus_aleatorio() ? i18n("Ligado") : i18n("Desligado"), NULL, NULL };
-  int ativo[MAIS_N] = { 0, rep != LM_REP_NAO, ajustes_lm_radio_fim(), lmus_aleatorio(), 0, 0 };
+  int ativo[MAIS_N] = { 0, rep != LM_REP_NAO, ajustes_lm_radio_fim(), 0, 0, lmus_aleatorio(), 0, 0 };
   float rowH = fmaxf(70.0f, toqueMin() + 8.0f), pad = 22.0f;
+  // Tela baixa (telefone deitado): duas colunas de 4 em vez de 8 linhas.
+  int cols = mais2Colunas() ? 2 : 1, porCol = (MAIS_N + cols - 1) / cols;
   float mw = modoCelular() ? W - 32.0f : fminf(640.0f, W * 0.42f);
-  float mh = pad * 2.0f + rowH * MAIS_N;
+  float mh = pad * 2.0f + rowH * porCol;
   GfxRect m = { (W - mw) * 0.5f, (H - mh) * 0.5f, mw, mh };
   if (!modoCelular()) { m.x = W - mw - 56.0f; m.y = fmaxf(90.0f, H - mh - 140.0f); }
+  float colW = (m.w - 20.0f) / cols;
   ponteiro_alvo(m.x, m.y, m.w, m.h, NULL, NULL, 0, 0);
   brilhoAtras(m, 0.06f, 24.0f, 0, 0, 0, 0.45f);
   gfx_cor(m, 0.06f, 0.05f, 0.09f, 0.08f, 0.97f);
@@ -3053,7 +3092,7 @@ static void desenharMaisModal(float W, float H) {
   if (maisFoco < 0) maisFoco = 0;
   if (maisFoco >= MAIS_N) maisFoco = MAIS_N - 1;
   for (int i = 0; i < MAIS_N; i++) {
-    GfxRect r = { m.x + 10.0f, m.y + pad + i * rowH, m.w - 20.0f, rowH - 6.0f };
+    GfxRect r = { m.x + 10.0f + (i / porCol) * colW, m.y + pad + (i % porCol) * rowH, colW, rowH - 6.0f };
     int foc = (maisFoco == i);
     if (foc) { gfx_cor(r, 0.22f, 1, 1, 1, 0.12f); gfx_anel_fora(r, 0.22f, 2.0f, 2.5f, 1, 1, 1, 0.96f); }
     float is = fminf(34.0f, r.h * 0.5f);
@@ -3108,7 +3147,7 @@ void lmstudio_ui_abrir(void) {
   lmstudio_lib_atualizar_servidor(0);
   aba = ST_INICIO; abaAnterior = ST_INICIO;
   zona = ST_Z_CONTEUDO; focoIdx = 0; focoMudou = 0;
-  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; buscaAtiva = 0;
+  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; caminhoModal = 0; buscaAtiva = 0;
 }
 
 int lmstudio_ui_quer_sair(void) { int r = sair; sair = 0; return r; }
@@ -3153,6 +3192,8 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
     okSeguraConsumido = 1;
   }
 
+  hwPasso(dt, lmus_estado() == LM_TOCANDO);
+  if (camLerPedido || (caminhoModal && (Uint32)(agora - camLido) > 2000u)) { camLerPedido = 0; caminhoLer(); }
   if (tem) {
     atualizarPaleta(&cur);
     lmletra_pedir(cur.id, cur.titulo, cur.canal, (double)cur.duracao);
@@ -3213,6 +3254,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
 
   if (nv_tecla_voltar(e)) {
     if (shareModal) { shareModal = 0; return; }
+    if (caminhoModal) { caminhoModal = 0; return; }
     if (maisModal) { maisModal = 0; return; }
     if (srvModal) { srvModal = 0; return; }
     if (contaModal) { contaModal = 0; return; }
@@ -3226,9 +3268,12 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   }
 
   if (shareModal) { if (k == SDLK_RETURN || k == SDLK_KP_ENTER) shareModal = 0; return; }
+  if (caminhoModal) { if (k == SDLK_RETURN || k == SDLK_KP_ENTER) caminhoModal = 0; return; }
   if (maisModal) {
     if (k == SDLK_UP && maisFoco > 0) maisFoco--;
     else if (k == SDLK_DOWN && maisFoco < MAIS_N - 1) maisFoco++;
+    else if (k == SDLK_RIGHT && maisFoco + 4 < MAIS_N && mais2Colunas()) maisFoco += 4;
+    else if (k == SDLK_LEFT && maisFoco >= 4 && mais2Colunas()) maisFoco -= 4;
     else if (k == SDLK_LEFT) maisModal = 0;
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptMais(maisFoco, 0);
     return;
@@ -3267,7 +3312,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   if (zona == ST_Z_TOPO) {
     if (aba == ST_TOCANDO) {
       if (k == SDLK_LEFT && cursorTopo > 0) cursorTopo--;
-      else if (k == SDLK_RIGHT && cursorTopo < 3) cursorTopo++;
+      else if (k == SDLK_RIGHT && cursorTopo < 4) cursorTopo++;
       else if (k == SDLK_DOWN) { zona = ST_Z_CONTROLES; focoIdx = (ajustes_lm_skin() == 2) ? 7 : 1; }
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptSkin(cursorTopo, 0);
       return;
@@ -3309,13 +3354,15 @@ void lmstudio_ui_evento(const SDL_Event *e) {
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptCtrl(1, 0);
       return;
     }
-    int maxBtn = (skin == 2) ? 10 : (skin == 1 ? 8 : 7);
+    int maxBtn = (skin == 2) ? 10 : (skin == 1 ? 8 : 7);   // Hardware: as 8 teclas (0..7)
     if (k == SDLK_UP) { zona = ST_Z_TOPO; cursorTopo = skin; }
     else if (k == SDLK_DOWN) { zona = ST_Z_BARRA; }
     else if (k == SDLK_LEFT && focoIdx > 0) focoIdx--;
     else if (k == SDLK_RIGHT && focoIdx < maxBtn) focoIdx++;
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (skin == 2) {
+      if (skin == 4) {
+        ptHw(focoIdx <= 7 ? focoIdx : 1, 0);
+      } else if (skin == 2) {
         static const int M[11] = { 8, 13, 9, 10, 6, 7, 0, 1, 2, 3, 15 };
         ptCtrl(M[focoIdx <= 10 ? focoIdx : 5], 0);
       } else if (skin == 1) {
@@ -3499,7 +3546,7 @@ void lmstudio_ui_desenhar(Uint32 agora) {
 
   int usaBlur = (aba == ST_TOCANDO || aba == ST_FILA) ? 1 : 0;
   if (aba == ST_TOCANDO && ajustes_lm_skin() == 2 && !retrato()) usaBlur = 2;
-  if (aba == ST_TOCANDO && ajustes_lm_skin() == 3) usaBlur = 0;   // Fita: ardosia lisa tingida pela capa
+  if (aba == ST_TOCANDO && ajustes_lm_skin() >= 3) usaBlur = 0;   // Fita / Hardware: fundo liso tingido pela capa
   desenharFundoStudio(W, H, usaBlur);
 
   if (aba != ST_TOCANDO && aba != ST_FILA) {
@@ -3518,6 +3565,7 @@ void lmstudio_ui_desenhar(Uint32 agora) {
   if (lyricsSheet) desenharLyricsSheet(W, H);
   if (srvModal) desenharSrvModal(W, H);
   if (maisModal) desenharMaisModal(W, H);
+  if (caminhoModal) desenharCaminhoModal(W, H);
   if (shareModal) desenharShareModal(W, H);
   if (contaModal) desenharContaModal(W, H);
 

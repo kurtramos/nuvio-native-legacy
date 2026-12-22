@@ -1040,7 +1040,7 @@ int ajustes_android_saida_audio(void); /* Android audio output: 0 Auto, 1 Origin
 
 // LegacyMusic Studio (step 6): 0 = V1 Classico, 1 = V2 Studio.
 int  ajustes_lm_design(void);
-int  ajustes_lm_skin(void);               // 0 Padrao, 1 Vinil, 2 Poster, 3 Fita
+int  ajustes_lm_skin(void);               // 0 Padrao, 1 Vinil, 2 Poster, 3 Fita, 4 Hardware
 void ajustes_lm_definir_skin(int v);
 int  ajustes_lm_vinil(void);              // 0..15 acabamentos de vinil
 void ajustes_lm_definir_vinil(int v);
@@ -1055,6 +1055,10 @@ void ajustes_lm_definir_romanizar(int v);
 int  ajustes_lm_estilo_letra(void);
 int  ajustes_lm_traduzir(void);           // 1 = ligado
 int  ajustes_lm_trocar_trad(void);        // 1 = ligado
+// Studio 2: a maquina do visual Hardware (skin 4): 0 Toca-fitas, 1 Gravador
+// de rolo, 2 Toca-discos, 3 Radio portatil.
+int  ajustes_lm_maquina(void);
+void ajustes_lm_definir_maquina(int v);
 // A Reproducao automatica (AJ_LM_RADIO_FIM, "radio depois da fila") pelo
 // controle do Tocando agora; independente do Repetir.
 void ajustes_lm_definir_radio_fim(int ligado);

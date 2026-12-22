@@ -229,7 +229,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_LM_ENTRE: case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM:
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA:
     case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
-    case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: return "aj_music";
+    case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA: return "aj_music";
     case AJ_LM_LICENCAS: return "aj_file-text";
     case AJ_LT_REFORCO: case AJ_EQ: return "aj_audio-lines";
     case AJ_SEEK_PASSO: return "aj_fast-forward";

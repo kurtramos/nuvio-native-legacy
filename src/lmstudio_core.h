@@ -41,6 +41,32 @@ void lms_cores_capa(const unsigned char *px16, LmsPaleta *out);
 void lms_badge_qualidade(const char *codec, int bits, int hz, int kbps, int canais,
                          int longo, char *dst, size_t n);
 
+// --- Caminho do audio (Studio 2): nota de fidelidade 0..100 -----------------------
+// O que o painel "Caminho do audio" sabe da musica atual. 0 / -1 = desconhecido.
+typedef struct {
+  const char *codec;   // "flac", "opus", "mp3"... (lms_codec_sem_perdas decide)
+  int bits, hz, kbps;  // da fonte
+  int eq;              // equalizador valendo na musica
+  int reforco;         // reforco / normalizacao de volume ligados
+  int saidaHz;         // taxa do AudioTrack (0 = ainda nao abriu)
+  int saidaBits;       // bits do PCM que sai (0 = desconhecido)
+} LmsCaminho;
+enum { LMS_FID_BITPERFEITO = 0, LMS_FID_HIRES, LMS_FID_SEMPERDAS, LMS_FID_ALTA, LMS_FID_COMPRIMIDO };
+// 1 se o codec e sem perdas (FLAC, ALAC, WAV/PCM, AIFF, APE, WavPack, DSD, TTA).
+int lms_codec_sem_perdas(const char *codec);
+// 1 quando a saida roda noutra taxa que a fonte (as duas conhecidas).
+int lms_caminho_reamostra(const LmsCaminho *c);
+// A nota (0..100) e o veredito (LMS_FID_*). Regra (simples, de proposito):
+//   comeca em 100;
+//   fonte com perdas: teto de 75 (>= 256 kbps), 70 (>= 160), 65 (>= 128) ou 60;
+//   equalizador ou reforco/normalizacao ligados: -10;
+//   reamostragem (taxa de saida != da fonte): -12;
+//   fonte de 24 bits saindo em 16 bits: -8.
+// Veredito: 100 sem perdas = Bit-perfect; sem perdas Hi-Res (>= 24 bits ou
+// > 48 kHz) com >= 80 = Hi-Res; sem perdas = Sem perdas; com perdas com >= 65 =
+// Alta qualidade; o resto = Comprimido.
+int lms_fidelidade(const LmsCaminho *c, int *veredito);
+
 // --- .cue -------------------------------------------------------------------------
 typedef struct {
   int   num;

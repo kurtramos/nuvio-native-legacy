@@ -136,6 +136,20 @@ static void testar_cores_e_badges(void) {
   assert(strstr(b, "FLAC") && strstr(b, "24-bit") && strstr(b, "96 kHz") && strstr(b, "Stereo"));
   lms_badge_qualidade("opus", 0, 0, 256, 2, 0, b, sizeof b);
   assert(!strcmp(b, "OPUS 256"));
+
+  // Caminho do audio: a nota de fidelidade.
+  int v = -1;
+  LmsCaminho c = { "flac", 24, 96000, 0, 0, 0, 96000, 24 };
+  assert(lms_fidelidade(&c, &v) == 100 && v == LMS_FID_BITPERFEITO);
+  c.saidaHz = 48000; c.saidaBits = 16;   // reamostra e corta para 16 bits
+  assert(lms_fidelidade(&c, &v) == 80 && v == LMS_FID_HIRES);
+  c.eq = 1;
+  assert(lms_fidelidade(&c, &v) == 70 && v == LMS_FID_SEMPERDAS);
+  LmsCaminho o = { "opus", 0, 48000, 160, 0, 0, 48000, 16 };
+  assert(lms_fidelidade(&o, &v) == 70 && v == LMS_FID_ALTA);
+  o.kbps = 96; o.reforco = 1;
+  assert(lms_fidelidade(&o, &v) == 50 && v == LMS_FID_COMPRIMIDO);
+  assert(lms_codec_sem_perdas("FLAC") && !lms_codec_sem_perdas("aac"));
 }
 
 static void testar_romanizar_e_offsets(void) {

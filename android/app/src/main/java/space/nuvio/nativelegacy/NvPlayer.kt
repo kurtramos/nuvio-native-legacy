@@ -181,6 +181,58 @@ object NvPlayer {
     @JvmStatic fun audioFalhasAgora(): Long = audioFalhas
     @JvmStatic fun contexto(): android.content.Context? = activity?.applicationContext
 
+    // CAMINHO DO AUDIO (LegacyMusic Studio 2): o decoder de audio, o formato que
+    // entra nele e o AudioTrack que sai, do player atual (ou do preparado que
+    // ele adotou). Gravados pelos AnalyticsListener; o C le por
+    // LegacyTube.chamar("caminhoAudio") -> caminhoAudio(), de qualquer fio.
+    @Volatile private var caminhoDecoder = ""
+    @Volatile private var caminhoEntrada: Format? = null
+    @Volatile private var caminhoSaida: AudioSink.AudioTrackConfig? = null
+
+    private fun bitsDoPcm(enc: Int): Int = when (enc) {
+        C.ENCODING_PCM_8BIT -> 8
+        C.ENCODING_PCM_16BIT -> 16
+        C.ENCODING_PCM_24BIT -> 24
+        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32
+        else -> 0
+    }
+
+    // Por onde o som sai: o primeiro tipo presente, na ordem de quem toma a
+    // rota (fone Bluetooth, USB, fone com fio, HDMI, alto-falante).
+    private fun dispositivoSaida(ctx: Context): String = try {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val tipos = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).map { it.type }.toSet()
+        when {
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP in tipos -> "bt"
+            android.media.AudioDeviceInfo.TYPE_USB_DEVICE in tipos -> "usb"
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES in tipos ||
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET in tipos -> "fone"
+            android.media.AudioDeviceInfo.TYPE_HDMI in tipos ||
+                android.media.AudioDeviceInfo.TYPE_HDMI_ARC in tipos -> "hdmi"
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER in tipos -> "alto"
+            else -> ""
+        }
+    } catch (_: Exception) { "" }
+
+    @JvmStatic fun caminhoAudio(ctx: Context): String {
+        val o = org.json.JSONObject()
+        o.put("decoder", caminhoDecoder)
+        caminhoEntrada?.let { f ->
+            o.put("inHz", if (f.sampleRate > 0) f.sampleRate else 0)
+            o.put("inCanais", if (f.channelCount > 0) f.channelCount else 0)
+            o.put("inKbps", if (f.bitrate > 0) f.bitrate / 1000 else 0)
+            o.put("inMime", f.sampleMimeType ?: "")
+        }
+        caminhoSaida?.let { t ->
+            o.put("outHz", t.sampleRate)
+            o.put("outBits", bitsDoPcm(t.encoding))
+            o.put("outFloat", if (t.encoding == C.ENCODING_PCM_FLOAT) 1 else 0)
+            o.put("offload", if (t.offload) 1 else 0)
+        }
+        o.put("saida", dispositivoSaida(ctx))
+        return o.toString()
+    }
+
     private var statsTiques = 0
     private var bufferAlvoMs = androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MAX_BUFFER_MS
     private var bufferMinMs = 0
@@ -753,6 +805,9 @@ object NvPlayer {
         @Volatile var fonteBusca = false
         @Volatile var faixasFonteProntas = false
         var decoderDv = false
+        @Volatile var decoderAudio = ""
+        @Volatile var entradaAudio: Format? = null
+        @Volatile var saidaAudio: AudioSink.AudioTrackConfig? = null
     }
 
     private fun preparoAtual(s: Preparo) = preparo === s && s.pedido == pedidosPreparo.get()
@@ -882,6 +937,17 @@ object NvPlayer {
                 override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String,
                                                        initializedTimestampMs: Long, initializationDurationMs: Long) {
                     if (preparoAtual(s)) s.decoderDv = decoderDolby(decoderName)
+                }
+                override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String,
+                                                       initializedTimestampMs: Long, initializationDurationMs: Long) {
+                    s.decoderAudio = decoderName
+                }
+                override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format,
+                                                       decoderReuseEvaluation: DecoderReuseEvaluation?) {
+                    s.entradaAudio = format
+                }
+                override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
+                    s.saidaAudio = audioTrackConfig
                 }
             }
             s.ouvinte = ouv; s.analitico = ana
@@ -1951,8 +2017,12 @@ object NvPlayer {
             cacheMidia = r.cache; cacheEstado = r.cacheEstado
             if (preparada == null && r.cache != null) { tituloAberto = titulo; chaveAberta = url.substringBefore('#') }
             bufferAlvoMs = r.alvoMs; bufferMinMs = r.carga.minMs; bufferBytes = r.carga.bytes
+            caminhoDecoder = ""; caminhoEntrada = null; caminhoSaida = null
             if (preparada != null) {
                 decoderDv = preparada.decoderDv
+                caminhoDecoder = preparada.decoderAudio
+                caminhoEntrada = preparada.entradaAudio
+                caminhoSaida = preparada.saidaAudio
                 p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), manterNoFundo)
                 p.setHandleAudioBecomingNoisy(manterNoFundo)
@@ -3012,11 +3082,13 @@ object NvPlayer {
 
         override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String,
                                                initializedTimestampMs: Long, initializationDurationMs: Long) {
+            if (atual(minha)) caminhoDecoder = decoderName
             relatarAudio(minha, "decoder=$decoderName initMs=$initializationDurationMs")
         }
 
         override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format,
                                                decoderReuseEvaluation: DecoderReuseEvaluation?) {
+            if (atual(minha)) caminhoEntrada = format
             relatarAudio(minha, "entrada mime=${format.sampleMimeType} canais=${format.channelCount} hz=${format.sampleRate}")
             if (atual(minha)) recursosAtuais?.saida?.let { relatarAudio(minha, it.linha(format)) }
             if (atual(minha)) entradaDoador = DoadorFonte.ehDoador(format)
@@ -3024,6 +3096,7 @@ object NvPlayer {
 
         override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
             if (atual(minha)) tunelado = audioTrackConfig.tunneling
+            if (atual(minha)) caminhoSaida = audioTrackConfig
             if (atual(minha) && entradaDoador && doador != null)
                 doadorEvento(5, if (androidx.media3.common.util.Util.isEncodingLinearPcm(audioTrackConfig.encoding)) 1 else 0, 0L, "")
             relatarAudio(minha, "AudioTrack encoding=${audioTrackConfig.encoding} hz=${audioTrackConfig.sampleRate} canaisMask=${audioTrackConfig.channelConfig} offload=${audioTrackConfig.offload} tunneling=${audioTrackConfig.tunneling}")
