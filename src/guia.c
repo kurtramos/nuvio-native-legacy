@@ -1018,11 +1018,14 @@ static int cargaBaseLigada(const char *base) {
     if (!strcmp(addonsCarga[i].base, base)) return addonsCarga[i].ativo && !addonsCarga[i].oculto;
   return 0;
 }
-static char *cargaBaixar(const char *url) {
+static char *cargaBaixarPrazo(const char *url, int seg) {
   RedeControle ctl = {0};
   if (!cargaAtual()) return NULL;
   ctl.cancelado = &cargaCancelada;
-  return rede_baixar_medido_controle(url, 15, NULL, &ctl, NULL);
+  return rede_baixar_medido_controle(url, seg, NULL, &ctl, NULL);
+}
+static char *cargaBaixar(const char *url) {
+  return cargaBaixarPrazo(url, 15);
 }
 
 static int sabeCanal(const char *base) {   // 1, 0, ou -1 = desconhecido
@@ -1396,7 +1399,8 @@ static int xtAviso(char *sub, size_t tam);
 static void epgPaisesEscolher(void);
 
 static void sondaManifestos(void) {
-  int a;
+  int a, sondadosRede = 0;
+  Uint32 tSonda = SDL_GetTicks();
   sNSabe = 0;
   for (a = 0; cargaAtual() && a < nAddonsCarga && sNFontes < G_MAX_FONTE; a++) {
     const char *base;
@@ -1435,12 +1439,16 @@ static void sondaManifestos(void) {
         }
         continue;
       } }
-    // ADDON DESLIGADO TAMBEM E LIDO, so que nao vira fonte. Custa um GET por
-    // addon desligado (medido: 0 a 3 numa conta tipica) e e o que permite ao
-    // painel dizer se vale a pena religa-lo para o guia.
+    // ADDON DESLIGADO TAMBEM E LIDO, so que nao vira fonte. Em perfis com
+    // muitos addons (>12), sondar dezenas de addons desligados ou mortos em
+    // serie travava o guia por minutos (Globe box); limita o tempo total e usa
+    // prazo curto no manifesto.
+    if (!ativo && nAddonsCarga > 12) continue;
+    if (sondadosRede > 0 && SDL_GetTicks() - tSonda >= 12000u) continue;
+    sondadosRede++;
     corpo = nv_addon_pedido_coube(ad->nome, nv_addon_url(url, sizeof url, base, "/manifest.json"),
                                   sizeof url)
-            ? cargaBaixar(url) : NULL;
+            ? cargaBaixarPrazo(url, 4) : NULL;
     if (!cargaAtual()) { free(corpo); return; }
     if (!ativo) {
       if (corpo) {
@@ -2487,11 +2495,21 @@ static void *fioGuia(void *u) {
     // completa com o que a home nao montou. ADDON DESLIGADO NAO ENTRA.
     sondaManifestos();
     // ADDONS: uma fonte da barra por addon (base), com todos os catalogos dele.
-    for (i = 0; cargaAtual() && i < sNFontes; i++) {
-      int fl = sFonte(LTV_ADDON, sFontes[i].base, nomeDoAddon(sFontes[i].base), sFontes[i].base);
-      if (fl < 0) continue;
-      if (carregarCatalogo(&sFontes[i], fl)) ok = 1;
-    }
+    { int parcAddon = 0;
+      Uint32 ultParcAddon = 0;
+      for (i = 0; cargaAtual() && i < sNFontes; i++) {
+        int fl = sFonte(LTV_ADDON, sFontes[i].base, nomeDoAddon(sFontes[i].base), sFontes[i].base);
+        if (fl < 0) continue;
+        if (carregarCatalogo(&sFontes[i], fl)) {
+          ok = 1;
+          if (cargaParcial && cargaAtual() && sNCanais > 0 && i + 1 < sNFontes &&
+              (!parcAddon || SDL_GetTicks() - ultParcAddon >= 3000u)) {
+            parcialMontar();
+            parcAddon = 1;
+            ultParcAddon = SDL_GetTicks();
+          }
+        }
+      } }
     // Fonte de addon sem canal nenhum (todos os catalogos falharam): o cache.
     for (i = 0; i < sNFontes; i++) {
       int fl = sFonte(LTV_ADDON, sFontes[i].base, "", sFontes[i].base);
