@@ -50,6 +50,16 @@ void     arena_pedir_partida(int ligaIdx, const char *eventoId);
 unsigned arena_partida_versao(const char *eventoId, int *carregando);
 int      arena_partida_copiar(const char *eventoId, ArPartida *out);
 
+// DESTAQUES AGORA (Minha Arena): clipes do /news das ligas pedidas (a cada
+// 5 min no maximo por liga), os mais novos primeiro. O link do clipe e
+// resolvido so quando escolhido: arena_clipe_url devolve 2 pronto, 1 buscando,
+// -1 falhou, 0 outro clipe.
+void     arena_pedir_destaques(const int *ligas, int n);
+unsigned arena_destaques_versao(void);
+int      arena_destaques(ArClipe *out, int max);
+void     arena_pedir_clipe(const char *id);
+int      arena_clipe_url(const char *id, char *url, size_t n);
+
 // Agenda do time (jogos passados e futuros na ESPN: /teams/<id>/schedule).
 // Guardada pela chave "<ligaIdx>:<id>" (ids repetem entre ligas); a temporada
 // vira uma janela de AR_TJ_PASSADOS encerrados + AR_TJ_FUTUROS proximos.

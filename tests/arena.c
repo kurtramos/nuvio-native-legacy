@@ -693,6 +693,27 @@ static void testar_scoreboard_extras(void) {
   assert(!strcmp(v[0].casaRec, "19-9") && !v[0].foraRec[0]);
 }
 
+// DESTAQUES AGORA (22/12/2026): videos do /news da liga e o link do clipe.
+static void testar_clipes(void) {
+  static const char news[] =
+    "{\"articles\":["
+      "{\"type\":\"Story\",\"id\":1,\"headline\":\"Texto\",\"images\":[{\"url\":\"https://x/a.jpg\"}]},"
+      "{\"type\":\"Media\",\"id\":50854432,\"headline\":\"Phoenix Suns vs. Minnesota Timberwolves: Game Highlights\","
+       "\"published\":\"2026-12-22T03:44:51Z\",\"images\":[{\"url\":\"https://x/t.jpg\"}],"
+       "\"categories\":[{\"type\":\"athlete\",\"description\":\"Devin Booker\"},{\"type\":\"team\",\"description\":\"Phoenix Suns\"},"
+         "{\"type\":\"team\",\"description\":\"Minnesota Timberwolves\"}]}]}";
+  static const char clip[] =
+    "{\"videos\":[{\"headline\":\"x\",\"duration\":74,\"links\":{\"source\":{\"href\":\"https://x/sd.mp4\",\"HD\":{\"href\":\"https://x/hd.mp4\"}}}}]}";
+  ArClipe c[4];
+  char u[300];
+  int d = 0;
+  assert(ar_parse_noticias_clipes(news, 5, c, 4) == 1);
+  assert(!strcmp(c[0].id, "50854432") && c[0].nTimes == 2 && !strcmp(c[0].times[1], "Minnesota Timberwolves") &&
+         c[0].ligaIdx == 5 && c[0].quando > 0 && !strcmp(c[0].thumb, "https://x/t.jpg"));
+  assert(ar_parse_clipe_url(clip, u, sizeof u, &d) == 1 && !strcmp(u, "https://x/hd.mp4") && d == 74);
+  assert(ar_parse_clipe_url("{}", u, sizeof u, &d) == 0);
+}
+
 int main(void) {
   testar_scoreboard();
   testar_gol_e_placar();
@@ -706,6 +727,7 @@ int main(void) {
   testar_step7_round2();
   testar_partida();
   testar_scoreboard_extras();
+  testar_clipes();
   printf("arena: ok\n");
   return 0;
 }

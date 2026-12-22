@@ -38,13 +38,19 @@
 #define AR_CACHE_PART     12       // s: a central pede a cada 15 s ao vivo
 #define AR_PART_VIVO_MS   15000u
 #define AR_PART_PARADO_MS 120000u
+#define AR_CACHE_NOT      300      // s: o /news da liga (Destaques agora)
+#define AR_NOT_MS         300000u  // a Minha Arena pede de novo a cada 5 min
+#define AR_CACHE_CLIPE    3600
+#define AR_CLIPE_BASE     "https://content.core.api.espn.com/v1/video/clips/"
+#define AR_DEST_MAX       16
 #define AR_CACHE_TJ       300      // 5 min (agenda do time)
 #define AR_FILA_MAX       48
 #define AR_TJ_LER_MAX     220      // jogos lidos do /schedule antes da janela (temporada da MLB ~ 180)
 #define AR_ALERTAS_MAX    16
 
 enum { JOB_SCOREBOARD = 1, JOB_CLASSIF = 2, JOB_TIMES = 3, JOB_RESUMO = 4,
-       JOB_TIME_JOGOS = 5, JOB_LIGA_DIA = 6, JOB_MULTI = 7, JOB_EPG_PH = 8, JOB_PARTIDA = 9 };
+       JOB_TIME_JOGOS = 5, JOB_LIGA_DIA = 6, JOB_MULTI = 7, JOB_EPG_PH = 8, JOB_PARTIDA = 9,
+       JOB_NOTICIAS = 10, JOB_CLIPE = 11 };
 typedef struct {
   int  tipo;
   int  ligaIdx;
@@ -81,6 +87,15 @@ static char      partidaAlvo[32];
 static int       partidaTem, partidaCarreg;
 static unsigned  partidaVer;
 static Uint32    partidaEm;
+
+// Destaques agora (Minha Arena): clipes do /news das ligas de hoje, os mais
+// novos primeiro; e o link do clipe escolhido (resolvido quando pedido).
+static ArClipe   dest[AR_DEST_MAX];
+static int       nDest;
+static unsigned  destVer = 1u;
+static Uint32    destPedidoEm[AR_MAX_LIGAS];
+static char      clipeAlvo[24], clipeUrl[300];
+static int       clipeEstado;   // 0 nada, 1 buscando, 2 pronto, -1 falhou
 
 static ArJogo    timeJogos[AR_MAX_TIME_JOGOS];
 static int       nTimeJogos, timeJogosCarreg;
@@ -658,6 +673,40 @@ static void executarJob(const ArJob *j) {
       dadosVersao++;
     }
     pthread_mutex_unlock(&trava);
+  } else if (j->tipo == JOB_NOTICIAS) {
+    ArClipe tmp[12];
+    int nt = 0;
+    snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/news?limit=30", AR_ESPN_BASE, li->esporte, li->liga);
+    snprintf(arq, sizeof arq, "arena-cache-nw-%s-%s.json", li->esporte, li->liga);
+    json = baixarOuCache(url, arq, AR_CACHE_NOT, "");
+    if (json) { nt = ar_parse_noticias_clipes(json, j->ligaIdx, tmp, 12); free(json); }
+    pthread_mutex_lock(&trava);
+    if (nt > 0) {
+      int k = 0;
+      ArClipe tudo[AR_DEST_MAX + 12];
+      for (int i = 0; i < nDest; i++) if (dest[i].ligaIdx != j->ligaIdx) tudo[k++] = dest[i];
+      for (int i = 0; i < nt; i++) tudo[k++] = tmp[i];
+      // Os mais novos primeiro (insercao: sao poucos).
+      for (int i = 1; i < k; i++) for (int m = i; m > 0 && tudo[m].quando > tudo[m - 1].quando; m--) { ArClipe t = tudo[m]; tudo[m] = tudo[m - 1]; tudo[m - 1] = t; }
+      nDest = k < AR_DEST_MAX ? k : AR_DEST_MAX;
+      memcpy(dest, tudo, (size_t)nDest * sizeof *dest);
+      destVer++;
+    }
+    pthread_mutex_unlock(&trava);
+  } else if (j->tipo == JOB_CLIPE) {
+    char u[300] = "";
+    int dur = 0, ok = 0;
+    if (!ar_id_numerico(j->eventoId)) return;
+    snprintf(url, sizeof url, "%s%s", AR_CLIPE_BASE, j->eventoId);
+    snprintf(arq, sizeof arq, "arena-cache-cl.json");
+    json = baixarOuCache(url, arq, AR_CACHE_CLIPE, j->eventoId);
+    if (json) { ok = ar_parse_clipe_url(json, u, sizeof u, &dur); free(json); }
+    pthread_mutex_lock(&trava);
+    if (!strcmp(clipeAlvo, j->eventoId)) {
+      if (ok) { snprintf(clipeUrl, sizeof clipeUrl, "%s", u); clipeEstado = 2; }
+      else clipeEstado = -1;
+    }
+    pthread_mutex_unlock(&trava);
   } else if (j->tipo == JOB_PARTIDA) {
     // O MESMO /summary do resumo, lido inteiro (ar_parse_partida). Arquivo e
     // validade proprios: ao vivo a central pede a cada 15 s.
@@ -1067,6 +1116,58 @@ void arena_pedir_partida(int ligaIdx, const char *eventoId) {
   snprintf(j.eventoId, sizeof j.eventoId, "%s", eventoId);
   enfileirar(&j);
 }
+void arena_pedir_destaques(const int *ligas, int n) {
+  Uint32 agora = SDL_GetTicks();
+  for (int i = 0; i < n; i++) {
+    ArJob j;
+    int l = ligas[i];
+    const ArLigaInfo *li = ar_liga_info(l);
+    if (l < 0 || l >= AR_MAX_LIGAS || !li || li->fonte != AR_FONTE_ESPN) continue;
+    if (destPedidoEm[l] && agora - destPedidoEm[l] < AR_NOT_MS) continue;
+    destPedidoEm[l] = agora ? agora : 1u;
+    memset(&j, 0, sizeof j);
+    j.tipo = JOB_NOTICIAS; j.ligaIdx = l;
+    enfileirar(&j);
+  }
+}
+unsigned arena_destaques_versao(void) {
+  unsigned v;
+  pthread_mutex_lock(&trava);
+  v = destVer;
+  pthread_mutex_unlock(&trava);
+  return v;
+}
+int arena_destaques(ArClipe *out, int max) {
+  int n;
+  pthread_mutex_lock(&trava);
+  n = nDest < max ? nDest : max;
+  if (n > 0 && out) memcpy(out, dest, (size_t)n * sizeof *out);
+  pthread_mutex_unlock(&trava);
+  return n;
+}
+void arena_pedir_clipe(const char *id) {
+  ArJob j;
+  if (!id || !ar_id_numerico(id)) return;
+  pthread_mutex_lock(&trava);
+  snprintf(clipeAlvo, sizeof clipeAlvo, "%s", id);
+  clipeUrl[0] = 0; clipeEstado = 1;
+  pthread_mutex_unlock(&trava);
+  memset(&j, 0, sizeof j);
+  j.tipo = JOB_CLIPE; j.ligaIdx = 0;
+  snprintf(j.eventoId, sizeof j.eventoId, "%s", id);
+  enfileirar(&j);
+}
+int arena_clipe_url(const char *id, char *url, size_t n) {
+  int e = 0;
+  pthread_mutex_lock(&trava);
+  if (id && !strcmp(clipeAlvo, id)) {
+    e = clipeEstado;
+    if (e == 2 && url && n) snprintf(url, n, "%s", clipeUrl);
+  }
+  pthread_mutex_unlock(&trava);
+  return e;
+}
+
 unsigned arena_partida_versao(const char *eventoId, int *carregando) {
   unsigned v = 0;
   pthread_mutex_lock(&trava);

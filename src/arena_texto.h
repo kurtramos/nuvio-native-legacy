@@ -266,6 +266,22 @@ typedef struct {
   ArVideo vid[AR_P_VIDEOS];
 } ArPartida;
 
+// DESTAQUES AGORA (Minha Arena, 22/12/2026): os videos do /news da liga (os
+// itens "Media", com os times nas categorias). O link do video vem depois, de
+// /v1/video/clips/<id> (content.core.api.espn.com), so quando a pessoa escolhe.
+typedef struct {
+  char   id[24];
+  char   titulo[120];
+  char   thumb[200];
+  char   times[2][48];       // nomes como a ESPN escreve ("Phoenix Suns")
+  int    nTimes;
+  time_t quando;             // publicado (UTC); 0 = nao se sabe
+  int    ligaIdx;
+} ArClipe;
+int ar_parse_noticias_clipes(const char *json, int ligaIdx, ArClipe *out, int max);
+// A URL do mp4 (HD, senao a padrao) e a duracao (s) de um clipe. 1 = achou.
+int ar_parse_clipe_url(const char *json, char *url, size_t n, int *duracao);
+
 // Le o /summary inteiro em `out` (zerado aqui). 1 quando veio o cabecalho
 // (os dois times); 0 quando o JSON nao e de um jogo.
 int ar_parse_partida(const char *json, const char *eventoId, ArPartida *out);

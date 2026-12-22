@@ -1170,6 +1170,57 @@ static void pVideos(const char *json, const char *fim, ArPartida *o) {
   }
 }
 
+int ar_parse_noticias_clipes(const char *json, int ligaIdx, ArClipe *out, int max) {
+  const char *fim, *af, *a, *e;
+  int n = 0;
+  if (!json || !out || max <= 0) return 0;
+  fim = json + strlen(json);
+  a = pObj(json, fim, "articles", &af);
+  for (e = pPrim(a, af); e && e < af && n < max; ) {
+    const char *ef = pFimEl(e), *cf, *c, *x;
+    char tipo[16] = "", dt[32] = "";
+    ArClipe *C = &out[n];
+    memset(C, 0, sizeof *C);
+    pTxt(e, ef, "type", tipo, sizeof tipo);
+    if (!strcmp(tipo, "Media")) {
+      double id = pNum(e, ef, "id", 0);
+      if (id > 0) snprintf(C->id, sizeof C->id, "%.0f", id);
+      pTxt(e, ef, "headline", C->titulo, sizeof C->titulo);
+      { const char *imf, *im = pObj(e, ef, "images", &imf), *i1 = pPrim(im, imf);
+        if (i1) pTxt(i1, pFimEl(i1), "url", C->thumb, sizeof C->thumb); }
+      if (pTxt(e, ef, "published", dt, sizeof dt)) C->quando = (time_t)(js_ms_iso(dt) / 1000);
+      if ((c = pObj(e, ef, "categories", &cf)) != NULL)
+        for (x = pPrim(c, cf); x && x < cf && C->nTimes < 2; ) {
+          const char *xf = pFimEl(x);
+          char t[16] = "";
+          if (pTxt(x, xf, "type", t, sizeof t) && !strcmp(t, "team") &&
+              pTxt(x, xf, "description", C->times[C->nTimes], sizeof C->times[0]) && C->times[C->nTimes][0]) C->nTimes++;
+          x = js_prox(xf);
+        }
+      C->ligaIdx = ligaIdx;
+      if (C->id[0] && C->titulo[0] && !strncmp(C->thumb, "https://", 8)) n++;
+    }
+    e = js_prox(ef);
+  }
+  return n;
+}
+
+int ar_parse_clipe_url(const char *json, char *url, size_t n, int *duracao) {
+  const char *fim, *vf, *v, *v1, *v1f, *lf, *l, *sf, *s;
+  if (!json || !url || !n) return 0;
+  url[0] = 0;
+  if (duracao) *duracao = 0;
+  fim = json + strlen(json);
+  v = pObj(json, fim, "videos", &vf);
+  v1 = v ? pPrim(v, vf) : json;   // /clips/<id> responde {"videos":[{...}]}
+  if (!v1) return 0;
+  v1f = v ? pFimEl(v1) : fim;
+  if (duracao) *duracao = (int)pNum(v1, v1f, "duration", 0);
+  if ((l = pObj(v1, v1f, "links", &lf)) != NULL && (s = pObj(l, lf, "source", &sf)) != NULL)
+    if (!pTxt2(s, sf, "HD", "href", url, n)) pTxt(s, sf, "href", url, n);
+  return !strncmp(url, "https://", 8);
+}
+
 int ar_parse_partida(const char *json, const char *eventoId, ArPartida *o) {
   const char *fim;
   unsigned char perTodos[1500];

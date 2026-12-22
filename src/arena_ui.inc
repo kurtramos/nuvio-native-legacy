@@ -18,13 +18,22 @@ enum { AR_MOD_NADA = 0, AR_MOD_CENTRAL = 1, AR_MOD_TIMES = 2, AR_MOD_TIME = 3,
 // AR_ZONA_SEGS: as pilulas dos times seguidos (abrem o Team Hub), entre o
 // "+ Seguir times" e os cartoes de "Proximos dos seus times".
 // AR_ZONA_CHIPS: fileira de chips de liga em Ao vivo, Agenda e PH Sports.
-enum { AR_ZONA_ABAS = 0, AR_ZONA_HERO, AR_ZONA_VIVO, AR_ZONA_PROX, AR_ZONA_LISTA, AR_ZONA_SEGS, AR_ZONA_CHIPS };
+// AR_ZONA_DEST: a fileira "Destaques agora" (clipes da ESPN) da Minha Arena.
+enum { AR_ZONA_ABAS = 0, AR_ZONA_HERO, AR_ZONA_VIVO, AR_ZONA_PROX, AR_ZONA_LISTA, AR_ZONA_SEGS, AR_ZONA_CHIPS, AR_ZONA_DEST };
 enum { AR_FX_ABAS = 0, AR_FX_LIGAS = 1, AR_FX_TIMES = 2, AR_FX_SEGS = 3, AR_FX_CHIPS = 4, AR_FX_N };
 #define AR_VIVO_N   5         // placares ao vivo na Minha Arena (desenho e teclas usam o mesmo)
 #define AR_PROX_N   4         // "Proximos dos seus times"
 #define AR_SEG_N    6         // pilulas de times seguidos (Team Hub) na Minha Arena
 #define AR_STATUS_H 30.0f     // linha de andamento dos addons (aba Add-ons)
 
+// DESTAQUES AGORA e o JOGO FIXADO no destaque (dono, 22/12/2026).
+#define AR_DEST_N   4
+static ArClipe arDest[8];
+static int     arNDest, arFocoDest;
+static unsigned arDestVer;
+static char    arDestPedido[24];          // o clipe cujo link esta sendo resolvido
+static Uint32  arDestPedidoEm;
+static char    arHeroFixo[32];            // id do jogo fixado (OK em Placares ao vivo); "" = automatico
 static int     arAba = AR_ABA_MINHA;
 static int     arModal = AR_MOD_NADA;
 static int     arZona = AR_ZONA_HERO;
@@ -336,13 +345,61 @@ static void arAtualizarDados(Uint32 agora) {
     if (k >= 0) arCentralJogo = arJogos[k];
   }
 
-  // Destaque: primeiro ao vivo de time seguido, senao primeiro ao vivo, senao
-  // o primeiro da lista.
-  for (i = 0; i < arNJogos; i++)
+  // DESTAQUES AGORA: o /news das ligas da ESPN com jogo ao vivo ou encerrado hoje.
+  if (arAba == AR_ABA_MINHA) {
+    int ls[3], nl = 0;
+    for (i = 0; i < arNJogos && nl < 3; i++) {
+      const ArLigaInfo *li = ar_liga_info(arJogos[i].ligaIdx);
+      int ja = 0;
+      if (!li || li->fonte != AR_FONTE_ESPN || arJogos[i].estado == AR_ST_AGENDADO) continue;
+      for (int k = 0; k < nl; k++) ja |= ls[k] == arJogos[i].ligaIdx;
+      if (!ja) ls[nl++] = arJogos[i].ligaIdx;
+    }
+    if (nl) arena_pedir_destaques(ls, nl);
+    if (arena_destaques_versao() != arDestVer) {
+      ArClipe tmp[16];
+      int nt = arena_destaques(tmp, 16), k = 0;
+      arDestVer = arena_destaques_versao();
+      // Os clipes de um jogo do placar de hoje primeiro (titulo com os dois times).
+      for (int pass = 0; pass < 2; pass++)
+        for (int c = 0; c < nt && k < 8; c++) {
+          int casa = 0;
+          for (int g = 0; g < arNJogos && !casa; g++)
+            casa = arJogos[g].casa[0] && arJogos[g].fora[0] && strstr(tmp[c].titulo, arJogos[g].casa) && strstr(tmp[c].titulo, arJogos[g].fora);
+          if (casa == (pass == 0)) arDest[k++] = tmp[c];
+        }
+      arNDest = k;
+      if (arFocoDest >= arNDest) arFocoDest = arNDest ? arNDest - 1 : 0;
+    }
+  }
+  // O clipe escolhido: com o link resolvido, a app toca (jogosui_pediu_video).
+  if (arDestPedido[0]) {
+    char u[300];
+    int e = arena_clipe_url(arDestPedido, u, sizeof u);
+    if (e == 2) {
+      for (i = 0; i < arNDest; i++)
+        if (!strcmp(arDest[i].id, arDestPedido)) { snprintf(mcPedidoTit, sizeof mcPedidoTit, "%s", arDest[i].titulo); break; }
+      snprintf(mcPedidoUrl, sizeof mcPedidoUrl, "%s", u);
+      arDestPedido[0] = 0;
+    } else if (e == -1 || agora - arDestPedidoEm > 15000u) {
+      ilha_avisar("arena", ILHA_INFO, "aj_alert-circle", i18n("Não foi possível abrir o clipe."), 2600u, 0);
+      arDestPedido[0] = 0;
+    }
+  }
+
+  // Destaque: o jogo FIXADO (OK em Placares ao vivo) enquanto nao acaba; senao
+  // primeiro ao vivo de time seguido, senao primeiro ao vivo, senao o primeiro.
+  if (arHeroFixo[0]) {
+    int k = arJogoPorId(arHeroFixo);
+    if (k >= 0 && arJogos[k].estado != AR_ST_FIM) best = k;
+    else arHeroFixo[0] = 0;
+  }
+  for (i = 0; i < arNJogos && best < 0; i++)
     if (arJogos[i].estado == AR_ST_VIVO && arena_jogo_de_seguido(&arJogos[i])) { best = i; break; }
   if (best < 0)
     for (i = 0; i < arNJogos; i++)
       if (arJogos[i].estado == AR_ST_VIVO) { best = i; break; }
+  (void)0;
   if (best < 0 && arNJogos > 0) best = 0;
   arHeroIdx = best;
   if (best < 0) {
@@ -659,6 +716,36 @@ static void arTrocarDia(int d) {
 static void arFcAba(int i, int b)   { (void)b; arZona = AR_ZONA_ABAS; arFocoAba = i; }
 static void arFcHero(int i, int b)  { (void)b; arZona = AR_ZONA_HERO; arFocoHero = i; }
 static void arFcVivo(int i, int b)  { (void)b; arZona = AR_ZONA_VIVO; arFocoVivo = i; }
+// "LAL · IND" quando o titulo do clipe tem os dois times de um jogo do placar;
+// senao o nome curto da liga.
+static void arTagClipe(const ArClipe *c, char *d, size_t n) {
+  const ArLigaInfo *li = ar_liga_info(c->ligaIdx);
+  d[0] = 0;
+  for (int g = 0; g < arNJogos; g++)
+    if (arJogos[g].casa[0] && arJogos[g].fora[0] && strstr(c->titulo, arJogos[g].casa) && strstr(c->titulo, arJogos[g].fora)) {
+      snprintf(d, n, "%.8s \xc2\xb7 %.8s", arJogos[g].casaSigla, arJogos[g].foraSigla);
+      return;
+    }
+  if (li && li->nome) snprintf(d, n, "%.40s", li->nome);
+}
+static void arFcDest(int i, int b) { (void)b; arZona = AR_ZONA_DEST; arFocoDest = i; }
+// OK num clipe: pede o link (o fio resolve) e a atualizacao manda tocar.
+static void arAtDest(int i, int b) {
+  (void)b;
+  if (i < 0 || i >= arNDest) return;
+  arZona = AR_ZONA_DEST; arFocoDest = i;
+  snprintf(arDestPedido, sizeof arDestPedido, "%s", arDest[i].id);
+  arDestPedidoEm = SDL_GetTicks();
+  arena_pedir_clipe(arDest[i].id);
+}
+// OK num placar ao vivo: o jogo vai para o destaque e fica la (fixado) ate acabar.
+static void arFixarHero(int pos, int j) {
+  (void)pos;
+  if (j < 0 || j >= arNJogos) return;
+  snprintf(arHeroFixo, sizeof arHeroFixo, "%s", arJogos[j].id);
+  arZona = AR_ZONA_HERO; arFocoHero = 0;
+  arRolarY = 0.0f;
+}
 static void arFcProx(int i, int b)  { (void)b; arZona = AR_ZONA_PROX; arFocoProx = i; }
 static void arFcLista(int i, int b) { (void)b; arZona = AR_ZONA_LISTA; arFocoLista = i; arFocoLivePhPill = -1; }
 static void arFcModal(int i, int b) { (void)b; arFocoModal = i; }
@@ -915,6 +1002,7 @@ static int arTecla(SDL_Keycode k) {
     int proxIdx[8], nProx = arColetarProximos(proxIdx, AR_PROX_N);
     int emp = arEmpilhado();
     int nSeg = arena_seguidos(NULL, 0);
+    int nDestK = arNDest < (emp ? 2 : AR_DEST_N) ? arNDest : (emp ? 2 : AR_DEST_N);
     if (nSeg > AR_SEG_N) nSeg = AR_SEG_N;
     if (arZona == AR_ZONA_VIVO && !nVivo) arZona = AR_ZONA_HERO;
     if (arZona == AR_ZONA_SEGS && !nSeg) { arZona = AR_ZONA_PROX; arFocoProx = nProx; }
@@ -926,6 +1014,7 @@ static int arTecla(SDL_Keycode k) {
       if (k == SDLK_UP) arZona = AR_ZONA_ABAS;
       else if (k == SDLK_DOWN) {
         if (emp && nVivo > 0) { arZona = AR_ZONA_VIVO; arFocoVivo = 0; }
+        else if (nDestK > 0) { arZona = AR_ZONA_DEST; if (arFocoDest >= nDestK) arFocoDest = 0; }
         else { arZona = AR_ZONA_PROX; arFocoProx = nProx > 0 ? 0 : nProx; }
       } else if (k == SDLK_LEFT) { if (arFocoHero > 0) arFocoHero--; else sair = 1; }
       else if (k == SDLK_RIGHT) {
@@ -937,8 +1026,17 @@ static int arTecla(SDL_Keycode k) {
       else if (k == SDLK_UP) { if (arFocoVivo > 0) arFocoVivo--; else arZona = emp ? AR_ZONA_HERO : AR_ZONA_ABAS; }
       else if (k == SDLK_DOWN) {
         if (arFocoVivo + 1 < nVivo) arFocoVivo++;
+        else if (nDestK > 0) { arZona = AR_ZONA_DEST; if (arFocoDest >= nDestK) arFocoDest = 0; }
         else { arZona = AR_ZONA_PROX; arFocoProx = nProx > 0 ? 0 : nProx; }
-      } else if (ok && arFocoVivo < nVivo) arAbrirCentral(&arJogos[vivoIdx[arFocoVivo]]);
+      } else if (ok && arFocoVivo < nVivo) arFixarHero(arFocoVivo, vivoIdx[arFocoVivo]);   // fixa no destaque
+    } else if (arZona == AR_ZONA_DEST) {   // Destaques agora
+      if (arFocoDest >= nDestK) arFocoDest = nDestK ? nDestK - 1 : 0;
+      if (!nDestK) arZona = AR_ZONA_PROX;
+      else if (k == SDLK_LEFT) { if (arFocoDest > 0) arFocoDest--; else sair = 1; }
+      else if (k == SDLK_RIGHT) { if (arFocoDest + 1 < nDestK) arFocoDest++; }
+      else if (k == SDLK_UP) { if (emp && nVivo > 0) { arZona = AR_ZONA_VIVO; arFocoVivo = nVivo - 1; } else arZona = AR_ZONA_HERO; }
+      else if (k == SDLK_DOWN) { arZona = AR_ZONA_PROX; arFocoProx = nProx > 0 ? 0 : nProx; }
+      else if (ok) arAtDest(arFocoDest, 0);
     } else if (arZona == AR_ZONA_SEGS) {   // pilulas dos times seguidos -> Team Hub
       if (k == SDLK_LEFT) { if (arFocoSeg > 0) arFocoSeg--; else sair = 1; }
       else if (k == SDLK_RIGHT) { if (arFocoSeg + 1 < nSeg) arFocoSeg++; }
@@ -947,7 +1045,7 @@ static int arTecla(SDL_Keycode k) {
       else if (ok) arAtTimeHubSeg(arFocoSeg, 0);
     } else {   // AR_ZONA_PROX: "editar" (arFocoProx == nProx) fica em cima das pilulas e dos cartoes
       int naEdicao = arFocoProx >= nProx;
-      int zonaCima = (emp && nVivo > 0) ? AR_ZONA_VIVO : AR_ZONA_HERO;
+      int zonaCima = nDestK > 0 ? AR_ZONA_DEST : (emp && nVivo > 0) ? AR_ZONA_VIVO : AR_ZONA_HERO;
       if (naEdicao) {
         if (k == SDLK_UP) { arZona = zonaCima; if (zonaCima == AR_ZONA_VIVO) arFocoVivo = nVivo - 1; }
         else if (k == SDLK_DOWN && nSeg > 0) { arZona = AR_ZONA_SEGS; arFocoSeg = 0; }
@@ -1441,7 +1539,12 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
   GfxRect clip = { x0 - 12.0f, topoY - 8.0f, wTot + 24.0f, NV_TELA_H - topoY + 16.0f };
   int vivoIdx[8], nVivo = arColetarAoVivo(vivoIdx, AR_VIVO_N);
   int proxIdx[8], nProx = arColetarProximos(proxIdx, AR_PROX_N);
-  float proxY0 = emp ? (vivoY + 60.0f + (nVivo > 0 ? nVivo : 1) * rh + 26.0f) : (topoY + heroH + 28.0f);
+  // DESTAQUES AGORA entre o destaque/placares e "Proximos dos seus times" (mockup).
+  int destCols = emp ? 2 : AR_DEST_N, nDestV = arNDest < destCols ? arNDest : destCols;
+  float destCw = (wTot - 20.0f * (float)(destCols - 1)) / (float)destCols, destCardH = destCw * 9.0f / 16.0f + 78.0f;
+  float destY0 = emp ? (vivoY + 60.0f + (nVivo > 0 ? nVivo : 1) * rh + 26.0f) : (topoY + heroH + 28.0f);
+  float destH = nDestV ? 52.0f + destCardH + 34.0f : 0.0f;
+  float proxY0 = destY0 + destH;
   float ch = emp ? 146.0f : 244.0f;
   // Pilulas dos times seguidos (abrem o Team Hub): uma fileira propria que
   // rola de lado, entre o titulo e os cartoes, na TV e no celular.
@@ -1457,6 +1560,7 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
     if (arZona == AR_ZONA_HERO) { f0 = topoY; f1 = topoY + heroH; }
     else if (arZona == AR_ZONA_VIVO && arFocoVivo < nVivo) { f0 = vivoY + 50.0f + arFocoVivo * rh; f1 = f0 + rh; }
     else if (arZona == AR_ZONA_SEGS && ns > 0) { f0 = proxY0 + 46.0f; f1 = f0 + chipH(); }
+    else if (arZona == AR_ZONA_DEST && nDestV) { f0 = destY0 - 6.0f; f1 = destY0 + destH; }
     else if (arZona == AR_ZONA_PROX) {
       if (arFocoProx >= nProx) { f0 = proxY0 - 6.0f; f1 = proxY0 + 44.0f; }
       else if (emp) { f0 = proxY0 + 46.0f + segH + arFocoProx * (ch + 12.0f); f1 = f0 + ch; }
@@ -1511,6 +1615,11 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
           }
           txt_desenhar(ts, sr.x + 12.0f + dotPad, sr.y + (sr.h - ts.h) * 0.5f);
           tx += sr.w + 14.0f;
+        }
+        // Fixado pela pessoa (OK em Placares ao vivo): o alfinete ao lado do selo.
+        if (arHeroFixo[0] && !strcmp(arHeroFixo, j->id)) {
+          gfx_icone((GfxRect){ tx, ty + 6.0f, 22.0f, 22.0f }, "aj_pin", 0.953f, 0.949f, 0.937f, 0.95f);
+          tx += 34.0f;
         }
         snprintf(meta, sizeof meta, "%s%s%s", j->liga, j->rodada[0] ? " \xc2\xb7 " : "", j->rodada);
         {
@@ -1706,7 +1815,7 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
       } else {
         gfx_cor(r, 14.0f / r.h, 1.0f, 1.0f, 1.0f, i % 2 == 0 ? 0.055f : 0.025f);
       }
-      alvo(r, clip, modoUpNext ? NULL : arFcVivo, arAtJogo, i, listaDir[i]);
+      alvo(r, clip, modoUpNext ? NULL : arFcVivo, modoUpNext ? arAtJogo : arFixarHero, i, listaDir[i]);
       arDesenharEscudo(r.x + 26.0f, r.y + 20.0f, 26.0f, g->casa, g->casaSigla, g->casaLogo, g->casaCor);
       arDesenharEscudo(r.x + 26.0f, r.y + r.h - 20.0f, 26.0f, g->fora, g->foraSigla, g->foraLogo, g->foraCor);
       if (modoUpNext) {
@@ -1759,6 +1868,38 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
     if (!nDir) {
       TxtLinha tv = txt_linha_corta(TXT_G18M, i18n("Sem placares ao vivo agora"), 169, 182, 198, 255, vr.w - 40.0f);
       txt_desenhar(tv, vr.x + 22.0f, vr.y + 62.0f);
+    }
+  }
+
+  // 2b. DESTAQUES AGORA: os clipes da ESPN dos jogos de hoje (OK toca).
+  if (nDestV) {
+    float dy = destY0 - arRolarY;
+    { TxtLinha th = txt_linha(TXT_G23B, i18n("Destaques agora"), 244, 247, 251, 255);
+      TxtLinha ts = txt_linha_corta(TXT_G18M, i18n("Da ESPN · jogos de hoje"), 169, 182, 198, 255, wTot - th.w - 20.0f);
+      txt_desenhar(th, x0, dy);
+      txt_desenhar(ts, x0 + th.w + 16.0f, dy + th.h - ts.h - 2.0f); }
+    for (i = 0; i < nDestV; i++) {
+      const ArClipe *c = &arDest[i];
+      GfxRect cr = { x0 + (destCw + 20.0f) * (float)i, dy + 52.0f, destCw, destCardH };
+      float th = destCw * 9.0f / 16.0f;
+      int foco = arZona == AR_ZONA_DEST && arFocoDest == i, buscando = arDestPedido[0] && !strcmp(arDestPedido, c->id);
+      GLuint tex = c->thumb[0] ? tex_obter_larg(c->thumb, destCw) : 0;
+      char tag[48];
+      gfx_cor(cr, 20.0f / cr.h, 1, 1, 1, 0.04f);
+      if (tex) gfx_rect((GfxRect){ cr.x, cr.y, cr.w, th }, tex, GFX_CARD, 0, 0, 0, 20.0f / th, 1, 1, 1, 1.0f);
+      else gfx_cor((GfxRect){ cr.x, cr.y, cr.w, th }, 20.0f / th, 0.11f, 0.16f, 0.24f, 1.0f);
+      arTagClipe(c, tag, sizeof tag);
+      if (tag[0]) {
+        TxtLinha tt = txt_linha_cru(TXT_G14B, tag, 244, 247, 251, 255);
+        gfx_cor((GfxRect){ cr.x + 14.0f, cr.y + 14.0f, tt.w + 18.0f, 28.0f }, 0.3f, 0.02f, 0.03f, 0.05f, 0.75f);
+        txt_desenhar(tt, cr.x + 23.0f, cr.y + 28.0f - tt.h * 0.5f);
+      }
+      gfx_cor((GfxRect){ cr.x + cr.w * 0.5f - 28.0f, cr.y + th * 0.5f - 28.0f, 56.0f, 56.0f }, 0.5f, 0.02f, 0.03f, 0.05f, buscando ? 0.85f : 0.6f);
+      if (buscando) gfx_arco((GfxRect){ cr.x + cr.w * 0.5f - 18.0f, cr.y + th * 0.5f - 18.0f, 36.0f, 36.0f }, 3.0f, (float)(agora % 1000u) / 1000.0f, 0.3f, 1, 1, 1, 1.0f);
+      else gfx_icone((GfxRect){ cr.x + cr.w * 0.5f - 12.0f, cr.y + th * 0.5f - 12.0f, 24.0f, 24.0f }, "aj_play", 1, 1, 1, 1);
+      txt_bloco_corta(TXT_G18M, c->titulo, 244, 247, 251, cr.x + 16.0f, cr.y + th + 12.0f, cr.w - 32.0f, 24.0f, 1.0f, 2);
+      if (foco) gfx_anel(cr, 20.0f / cr.h, 2.5f, 1, 1, 1, 0.85f);
+      alvo(cr, clip, arFcDest, arAtDest, i, 0);
     }
   }
 
