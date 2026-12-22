@@ -133,7 +133,7 @@ static void mcLidera(char *d, size_t n) {
 static void mcCartaoTocando(GfxRect r) {
   const Stream *s = stream_item(stream_atual());
   VideoStats st;
-  char a[48], b[48], c[48], tit[200];
+  char a[48], b[48], c[48], tit[sizeof ((Stream *)0)->rotulo];
   float x = r.x + 26.0f, y = r.y + 24.0f, w = r.w - 52.0f;
   float ar_, ag, ab;
   ajustes_acento(&ar_, &ag, &ab);
@@ -345,8 +345,8 @@ static int mcChips(char rot[][24], int max) {
     for (int p = 1; p <= np && n < max - 1; p++) snprintf(rot[n++], 24, "%d", p);
     snprintf(rot[n++], 24, "%s", i18n("Só pontos"));
   } else if (mcAba == MC_BOX) {
-    snprintf(rot[n++], 24, "%s", mc.lado[0].curto[0] ? mc.lado[0].curto : mcJogo.casa);
-    snprintf(rot[n++], 24, "%s", mc.lado[1].curto[0] ? mc.lado[1].curto : mcJogo.fora);
+    snprintf(rot[n++], 24, "%.23s", mc.lado[0].curto[0] ? mc.lado[0].curto : mcJogo.casa);
+    snprintf(rot[n++], 24, "%.23s", mc.lado[1].curto[0] ? mc.lado[1].curto : mcJogo.fora);
   } else if (mcAba == MC_INFO) {
     snprintf(rot[n++], 24, "%s", i18n(arena_lembrete_ativo(mcJogo.id, NULL) ? "Lembrete ligado" : "Lembrar"));
     snprintf(rot[n++], 24, "%s %.12s", i18n(arena_segue_time(mcJogo.casa) ? "Seguindo" : "Seguir"), mcJogo.casaSigla[0] ? mcJogo.casaSigla : mcJogo.casa);
@@ -636,7 +636,7 @@ static float mcInfoConteudoH(float w) {
 }
 static void mcInfo(GfxRect a) {
   float y = a.y - mcRolar, cw = (a.w - 16.0f) * 0.5f, r_, g_, b_, r2, g2, b2;
-  char t[200];
+  char t[320];
   mcCor(mcJogo.casaCor, mcJogo.casa, &r_, &g_, &b_);
   mcCor(mcJogo.foraCor, mcJogo.fora, &r2, &g2, &b2);
   gfx_recorte(a.x - 16.0f, a.y, a.w + 32.0f, a.h);

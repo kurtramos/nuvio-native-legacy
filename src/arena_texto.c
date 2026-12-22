@@ -665,6 +665,7 @@ int ar_parse_summary(const char *json, const char *eventoId, ArResumo *out) {
 // type{} ANTES do "text" do proprio lance.
 static const char *pObj(const char *ini, const char *fim, const char *chave, const char **f) {
   const char *v = ini ? js_valor_raiz_em(ini, fim, chave) : NULL;
+  *f = NULL;   // sempre definido: quem chama passa o fim adiante mesmo sem objeto
   if (!v || (*v != '{' && *v != '[')) return NULL;
   *f = js_fim(v);
   return (*f && *f <= fim) ? v : NULL;
@@ -760,7 +761,7 @@ static void pCabecalho(const char *json, const char *fim, ArPartida *o) {
         pTxt(tm, tmf, "id", L->id, sizeof L->id);
         pTxt(tm, tmf, "abbreviation", L->sigla, sizeof L->sigla);
         pTxt(tm, tmf, "displayName", L->nome, sizeof L->nome);
-        if (!pTxt(tm, tmf, "name", L->curto, sizeof L->curto)) snprintf(L->curto, sizeof L->curto, "%s", L->sigla);
+        if (!pTxt(tm, tmf, "name", L->curto, sizeof L->curto)) memcpy(L->curto, L->sigla, sizeof L->sigla);   // sigla[8] cabe e ja termina em NUL
         pTxt(tm, tmf, "color", L->cor, sizeof L->cor);
         if ((g = pPrim(pObj(tm, tmf, "logos", &gf), gf)) != NULL) pTxt(g, js_fim(g), "href", L->logo, sizeof L->logo);
       }
@@ -1075,7 +1076,7 @@ static void pClassif(const char *json, const char *fim, ArPartida *o) {
         if ((st = pObj(x, xf, "stats", &stf)) != NULL)
           for (y = pPrim(st, stf); y && y < stf; ) {
             const char *yf = pFimEl(y);
-            char nm[24] = "", dv[12] = "";
+            char nm[24] = "", dv[8] = "";
             pTxt(y, yf, "name", nm, sizeof nm);
             pTxt(y, yf, "displayValue", dv, sizeof dv);
             if (!strcmp(nm, "wins")) snprintf(v, sizeof v, "%s", dv);
