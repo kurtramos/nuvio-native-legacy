@@ -10,6 +10,7 @@
 #include "lmstudio_core.h"
 #include "lmstudio_lib.h"
 #include "ajustes.h"
+#include "dados.h"
 #include "eqtela.h"
 #include "escala.h"
 #include "gfx.h"
@@ -32,6 +33,7 @@
 #include "teclavoltar.h"
 #include "tex_cache.h"
 #include "text.h"
+#include "video.h"
 #include "ytconta.h"
 #include <ctype.h>
 #include <math.h>
@@ -134,6 +136,11 @@ static int maisModal = 0;       // Studio 2: o menu "..." do Tocando agora
 static int maisFoco = 0;        // 0 Equalizador, 1 Repetir, 2 Reproducao automatica, 3 Estilo do player,
                                 // 4 Caminho do audio, 5 Aleatorio, 6 Fila, 7 Compartilhar
 static int caminhoModal = 0;    // Studio 2: o painel Caminho do audio (lmstudio_hw.inc)
+// Hardware: a gaveta de metal (0 fechada, 1 Fila, 2 Letras), quanto ja saiu
+// (0..1, animado em hwPasso) e a rolagem da fila dentro dela.
+static int hwGaveta = 0;
+static float hwGavetaT = 0.0f;
+static float hwGavScroll = 0.0f, hwGavMaxScroll = 0.0f;
 static int srvModal = 0;
 static int srvCampoEdit = -1;
 static int srvFoco = 0;
@@ -548,6 +555,7 @@ static void irParaAba(int nova) {
   lyricsSheet = 0;
   maisModal = 0;
   caminhoModal = 0;
+  hwGaveta = 0; hwGavetaT = 0.0f;
   if (aba == ST_BIBLIOTECA) {
     zona = ST_Z_CONTEUDO;
     libScroll = 0.0f;
@@ -760,7 +768,9 @@ static int stRolar(const PonteiroRolagem *e) {
     return 0;
   }
   float *v = NULL, mx = 0.0f;
-  if (lyricsSheet) { v = &letraScroll; mx = letraMaxScroll; }
+  int letra = lyricsSheet || (aba == ST_TOCANDO && hwGaveta == 2);
+  if (letra) { v = &letraScroll; mx = letraMaxScroll; }
+  else if (aba == ST_TOCANDO && hwGaveta == 1) { v = &hwGavScroll; mx = hwGavMaxScroll; }
   else if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) { v = &libScroll; mx = libMaxScroll; }
   else if (aba == ST_FILA) { v = &filaScroll; mx = filaMaxScroll; }
   else if (modoCelular() && aba == ST_INICIO) { v = &homeScroll; mx = homeMaxScroll; }
@@ -772,7 +782,7 @@ static int stRolar(const PonteiroRolagem *e) {
     if (n < 0.0f) n = 0.0f;
     if (n > mx) n = mx;
     *v = n;
-    if (lyricsSheet) letraManualAte = SDL_GetTicks() + 5000u;
+    if (letra) letraManualAte = SDL_GetTicks() + 5000u;
     return !parou;
   }
   return 0;
@@ -2457,6 +2467,64 @@ static void desenharFitaRetrato(const StNP *n, float W, float H) {
   desenharBotaoCirc(lx + lwFull - bd * 0.5f, iconsY, bd, "aj_list-music", 0, 0, ptCtrl, 7, 0);
 }
 
+// A lista da letra (linha cantada em destaque, traducao embaixo, toque busca)
+// na coluna px..px+pw, de ly ate ly+lh. Usada pela folha Letras e pela gaveta
+// de metal do Hardware (lmstudio_hw.inc). Rola por letraScroll.
+static void letraLista(float px, float pw, float ly, float lh) {
+  LtItem cur; int tem = lmus_atual(&cur);
+  int offMs = tem ? lmstudio_lib_offset_obter(cur.id) : 0;
+  const LmLetra *let = tem ? lmletra_de(cur.id) : NULL;
+  if (!let || let->n == 0) {
+    dTxt(TXT_BODY, i18n("Sem letra disponível para esta música."), px + 24, ly + 24, 185, 200, 196, 230);
+    letraMaxScroll = 0.0f;
+    return;
+  }
+  int posMs = (int)(lmus_pos() * 1000.0) + offMs;
+  int ativa = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : -1;
+  // Com a traducao chegando, cada linha ganha a segunda (pequena) embaixo.
+  int comTrad = lsTraducao(cur.id, ativa >= 0 ? ativa : 0) != NULL;
+  if (!comTrad && ajustes_lm_traduzir())
+    for (int i = 0; i < let->n && i < 12 && !comTrad; i++) comTrad = lsTraducao(cur.id, i) != NULL;
+  float hTr = comTrad ? altTxt(TXT_CAPTION) + 4.0f : 0.0f;
+  float step = fmaxf(altTxt(TXT_G30B) + 24.0f + hTr, toqueMin() + 6.0f);
+  letraMaxScroll = let->n * step > lh ? let->n * step - lh : 0.0f;
+  // Minor I: so auto-segue quando o usuario nao rolou manualmente nos ultimos 5 s
+  if (ativa >= 0 && (Sint32)(SDL_GetTicks() - letraManualAte) >= 0) {
+    float alv = ativa * step - lh * 0.38f;
+    if (alv < 0.0f) alv = 0.0f;
+    if (alv > letraMaxScroll) alv = letraMaxScroll;
+    letraScroll += (alv - letraScroll) * (animRed() ? 1.0f : 0.14f);
+  }
+  if (letraScroll < 0.0f) letraScroll = 0.0f;
+  if (letraScroll > letraMaxScroll) letraScroll = letraMaxScroll;
+  gfx_recorte(px + 12, ly, pw - 24, lh);
+  int rom = ajustes_lm_romanizar(), trocar = ajustes_lm_trocar_trad();
+  for (int i = 0; i < let->n; i++) {
+    float y = ly + i * step - letraScroll;
+    if (y + step < ly || y > ly + lh) continue;
+    char lbuf[260]; const char *raw = let->texto + let->linhas[i].off;
+    if (rom) { lms_romanizar(raw, lbuf, sizeof lbuf); raw = lbuf; }
+    const char *tr = comTrad ? lsTraducao(cur.id, i) : NULL;
+    int troca = tr && trocar;
+    const char *grande = troca ? tr : raw, *pequena = troca ? raw : tr;
+    int ehAtiva = (i == ativa);
+    if (ehAtiva) gfx_cor((GfxRect){px + 18, y - 2, pw - 36, step - 4}, 0.25f,
+                         palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.18f);
+    { TxtEstilo es = ehAtiva ? TXT_G30B : TXT_CALLOUT;
+      float ty = y - 2 + (step - 4 - altTxt(es) - hTr) * 0.5f;
+      if (ehAtiva) {
+        lsLinhaUnica(es, grande, cur.id, let, i, !troca && !rom, posMs, px + 30, ty, pw - 60);
+      } else {
+        dTxtLim(es, grande, px + 30, ty, pw - 60, 185, 200, 196, 185);
+      }
+      if (pequena) dTxtLim(TXT_CAPTION, pequena, px + 30, ty + altTxt(es) + 4.0f, pw - 60,
+                           ehAtiva ? 214 : 170, ehAtiva ? 228 : 186, ehAtiva ? 224 : 182, ehAtiva ? 225 : 165); }
+    if (let->sincronizada && let->linhas[i].ms >= 0)
+      ponteiro_alvo_faixa(px + 18, y - 2, pw - 36, step - 4, ly, ly + lh, NULL, ptLetraSeek, let->linhas[i].ms, 0);
+  }
+  gfx_sem_recorte();
+}
+
 #include "lmstudio_hw.inc"
 
 static void desenharTocando(float W, float H) {
@@ -2738,56 +2806,7 @@ static void desenharLyricsSheet(float W, float H) {
   desenharPilulaIc((GfxRect){cx, cy, sw, ch}, "lms_share", i18n("Compartilhar"), 0, lyricsFoco == 4, ptCtrl, 10, 0);
 
   float ly = cy + ch + 22.0f, lh = p.y + p.h - ly - 20.0f;
-  const LmLetra *let = tem ? lmletra_de(cur.id) : NULL;
-  if (!let || let->n == 0) {
-    dTxt(TXT_BODY, i18n("Sem letra disponível para esta música."), p.x + 24, ly + 24, 185, 200, 196, 230);
-    letraMaxScroll = 0.0f;
-    return;
-  }
-  int posMs = (int)(lmus_pos() * 1000.0) + offMs;
-  int ativa = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : -1;
-  // Com a traducao chegando, cada linha ganha a segunda (pequena) embaixo.
-  int comTrad = lsTraducao(cur.id, ativa >= 0 ? ativa : 0) != NULL;
-  if (!comTrad && ajustes_lm_traduzir())
-    for (int i = 0; i < let->n && i < 12 && !comTrad; i++) comTrad = lsTraducao(cur.id, i) != NULL;
-  float hTr = comTrad ? altTxt(TXT_CAPTION) + 4.0f : 0.0f;
-  float step = fmaxf(altTxt(TXT_G30B) + 24.0f + hTr, toqueMin() + 6.0f);
-  letraMaxScroll = let->n * step > lh ? let->n * step - lh : 0.0f;
-  // Minor I: so auto-segue quando o usuario nao rolou manualmente nos ultimos 5 s
-  if (ativa >= 0 && (Sint32)(SDL_GetTicks() - letraManualAte) >= 0) {
-    float alv = ativa * step - lh * 0.38f;
-    if (alv < 0.0f) alv = 0.0f;
-    if (alv > letraMaxScroll) alv = letraMaxScroll;
-    letraScroll += (alv - letraScroll) * (animRed() ? 1.0f : 0.14f);
-  }
-  if (letraScroll < 0.0f) letraScroll = 0.0f;
-  if (letraScroll > letraMaxScroll) letraScroll = letraMaxScroll;
-  gfx_recorte(p.x + 12, ly, p.w - 24, lh);
-  int rom = ajustes_lm_romanizar(), trocar = ajustes_lm_trocar_trad();
-  for (int i = 0; i < let->n; i++) {
-    float y = ly + i * step - letraScroll;
-    if (y + step < ly || y > ly + lh) continue;
-    char lbuf[260]; const char *raw = let->texto + let->linhas[i].off;
-    if (rom) { lms_romanizar(raw, lbuf, sizeof lbuf); raw = lbuf; }
-    const char *tr = comTrad ? lsTraducao(cur.id, i) : NULL;
-    int troca = tr && trocar;
-    const char *grande = troca ? tr : raw, *pequena = troca ? raw : tr;
-    int ehAtiva = (i == ativa);
-    if (ehAtiva) gfx_cor((GfxRect){p.x + 18, y - 2, p.w - 36, step - 4}, 0.25f,
-                         palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.18f);
-    { TxtEstilo es = ehAtiva ? TXT_G30B : TXT_CALLOUT;
-      float ty = y - 2 + (step - 4 - altTxt(es) - hTr) * 0.5f;
-      if (ehAtiva) {
-        lsLinhaUnica(es, grande, cur.id, let, i, !troca && !rom, posMs, p.x + 30, ty, p.w - 60);
-      } else {
-        dTxtLim(es, grande, p.x + 30, ty, p.w - 60, 185, 200, 196, 185);
-      }
-      if (pequena) dTxtLim(TXT_CAPTION, pequena, p.x + 30, ty + altTxt(es) + 4.0f, p.w - 60,
-                           ehAtiva ? 214 : 170, ehAtiva ? 228 : 186, ehAtiva ? 224 : 182, ehAtiva ? 225 : 165); }
-    if (let->sincronizada && let->linhas[i].ms >= 0)
-      ponteiro_alvo_faixa(p.x + 18, y - 2, p.w - 36, step - 4, ly, ly + lh, NULL, ptLetraSeek, let->linhas[i].ms, 0);
-  }
-  gfx_sem_recorte();
+  letraLista(p.x, p.w, ly, lh);
 }
 
 // --- Fila Familiar / Descoberta (Select/Hold-to-move + D-pad footer + >=44dp) ----
@@ -3193,6 +3212,7 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
   }
 
   hwPasso(dt, lmus_estado() == LM_TOCANDO);
+  if (aba == ST_TOCANDO && ajustes_lm_skin() == 4) hwSomTalvezPreparar();
   if (camLerPedido || (caminhoModal && (Uint32)(agora - camLido) > 2000u)) { camLerPedido = 0; caminhoLer(); }
   if (tem) {
     atualizarPaleta(&cur);
@@ -3229,7 +3249,8 @@ void lmstudio_ui_evento(const SDL_Event *e) {
 
   if (e->type == SDL_MOUSEWHEEL) {
     float d = -e->wheel.y * 90.0f / lmEsc();
-    if (lyricsSheet) { letraScroll += d; if (letraScroll < 0.0f) letraScroll = 0.0f; letraManualAte = SDL_GetTicks() + 5000u; }
+    if (lyricsSheet || (aba == ST_TOCANDO && hwGaveta == 2)) { letraScroll += d; if (letraScroll < 0.0f) letraScroll = 0.0f; letraManualAte = SDL_GetTicks() + 5000u; }
+    else if (aba == ST_TOCANDO && hwGaveta == 1) { hwGavScroll += d; if (hwGavScroll < 0.0f) hwGavScroll = 0.0f; }
     else if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) { libScroll += d; if (libScroll < 0.0f) libScroll = 0.0f; }
     else if (aba == ST_FILA) { filaScroll += d; if (filaScroll < 0.0f) filaScroll = 0.0f; }
     else if (modoCelular() && aba == ST_INICIO) { homeScroll += d; if (homeScroll < 0.0f) homeScroll = 0.0f; }
@@ -3261,6 +3282,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
     if (maisModal) { maisModal = 0; return; }
     if (srvModal) { srvModal = 0; return; }
     if (contaModal) { contaModal = 0; return; }
+    if (aba == ST_TOCANDO && hwGaveta) { hwGaveta = 0; return; }
     if (lyricsSheet) { lyricsSheet = 0; return; }
     if (buscaAtiva) { buscaAtiva = 0; return; }
     if (aba == ST_FILA) { if (filaReordenando) filaReordenando = 0; else irParaAba(ST_TOCANDO); return; }
@@ -3297,6 +3319,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
     }
     return;
   }
+  if (aba == ST_TOCANDO && hwGaveta) { hwNavGaveta(k); return; }
   if (lyricsSheet) {
     if (k == SDLK_LEFT && lyricsFoco > 0) lyricsFoco--;
     else if (k == SDLK_RIGHT && lyricsFoco < 4) lyricsFoco++;
@@ -3348,6 +3371,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   // Tocando agora (incluindo D-pad seek na barra de progresso ST_Z_BARRA!)
   if (aba == ST_TOCANDO) {
     int skin = ajustes_lm_skin();
+    if (skin == 4) { hwNavTeclas(k); return; }   // Hardware: a grade das 8 teclas (lmstudio_hw.inc)
     if (zona == ST_Z_BARRA) {
       // Na Fita, e como girar o carretel com a mao: os rolos acompanham.
       if (k == SDLK_LEFT) ptFita(-1, 0);
@@ -3357,15 +3381,13 @@ void lmstudio_ui_evento(const SDL_Event *e) {
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptCtrl(1, 0);
       return;
     }
-    int maxBtn = (skin == 2) ? 10 : (skin == 1 ? 8 : 7);   // Hardware: as 8 teclas (0..7)
+    int maxBtn = (skin == 2) ? 10 : (skin == 1 ? 8 : 7);
     if (k == SDLK_UP) { zona = ST_Z_TOPO; cursorTopo = skin; }
     else if (k == SDLK_DOWN) { zona = ST_Z_BARRA; }
     else if (k == SDLK_LEFT && focoIdx > 0) focoIdx--;
     else if (k == SDLK_RIGHT && focoIdx < maxBtn) focoIdx++;
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (skin == 4) {
-        ptHw(focoIdx <= 7 ? focoIdx : 1, 0);
-      } else if (skin == 2) {
+      if (skin == 2) {
         static const int M[11] = { 8, 13, 9, 10, 6, 7, 0, 1, 2, 3, 15 };
         ptCtrl(M[focoIdx <= 10 ? focoIdx : 5], 0);
       } else if (skin == 1) {

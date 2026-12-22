@@ -11,6 +11,12 @@
 // cada maquina estao numa grade de 1000 de largura (u = largura / 1000).
 // Caixa fraca: sem os riscos do escovado nem sombras; animacoes reduzidas: nada
 // gira, os ponteiros ficam parados.
+//
+// EXTRAS: sons mecanicos opcionais (clique da tecla, tranco da fita, agulha;
+// sintetizados em lmstudio_core.c e tocados por um SoundPool no Kotlin), a
+// GAVETA DE METAL das teclas Fila e Letras (sai de baixo da maquina na TV, sobe
+// da borda de baixo no telefone), VUs tambem no radio, e as 8 teclas numa grade
+// de 2 linhas no D-pad (lms_hw_nav).
 
 // --- Nivel dos VUs -------------------------------------------------------------
 // O player nao expoe o nivel do som; os ponteiros seguem uma pseudo-musica suave
@@ -34,7 +40,84 @@ static void hwPasso(float dt, int tocando) {
     hwVu[c] += (meta - hwVu[c]) * fminf(1.0f, dt * vel);
   }
   if (tocando && !red) { hwTempo += dt; if (hwTempo > 1000.0f) hwTempo -= 1000.0f; }
+  // A gaveta desliza (sai rapido e assenta); animacoes reduzidas: na hora.
+  { float alvoG = hwGaveta ? 1.0f : 0.0f;
+    if (red) hwGavetaT = alvoG;
+    else {
+      hwGavetaT += (alvoG - hwGavetaT) * fminf(1.0f, dt * 11.0f);
+      if (fabsf(alvoG - hwGavetaT) < 0.004f) hwGavetaT = alvoG;
+    } }
 }
+
+// --- Sons mecanicos -----------------------------------------------------------------
+// Na primeira vez no Hardware com a opcao ligada: sintetiza os 4 sons, grava
+// como WAV na pasta de dados e o Kotlin (SomMecanico.kt) carrega num SoundPool
+// de sonificacao, que nao pede o foco de audio: a musica segue tocando.
+static int hwSomEstado = 0;   // 0 nao preparado, 1 pronto, -1 sem como tocar
+static void hwSomTalvezPreparar(void) {
+  if (hwSomEstado || !ajustes_lm_som_mec()) return;
+  hwSomEstado = -1;
+#ifdef NV_ANDROID
+  const char *d = dados_dir();
+  if (!d || !d[0]) return;
+  short *buf = (short *)malloc(sizeof *buf * LMS_SOM_MAX);
+  if (!buf) return;
+  int ok = 1;
+  for (int id = 0; id < LMS_SOM_N && ok; id++) {
+    char cam[600];
+    unsigned char cab[44];
+    int n = lms_som_mec(id, buf, LMS_SOM_MAX);
+    snprintf(cam, sizeof cam, "%s/sommec%d.wav", d, id);
+    FILE *f = fopen(cam, "wb");
+    lms_wav_cabecalho(cab, n);
+    ok = f && fwrite(cab, 1, sizeof cab, f) == sizeof cab && fwrite(buf, sizeof *buf, (size_t)n, f) == (size_t)n;
+    if (f && fclose(f) != 0) ok = 0;
+  }
+  free(buf);
+  if (!ok) return;
+  char *r = lmus_kotlin("somMecCarregar", d);
+  if (r && strstr(r, "\"ok\":true")) hwSomEstado = 1;
+  free(r);
+#endif
+}
+static void hwSom(int id) {
+  if (!ajustes_lm_som_mec()) return;
+  // Nunca durante um video (o player aberto com outra coisa que nao musica).
+  if (video_tocando() && som_contexto() != SOM_CTX_MUSICA) return;
+  hwSomTalvezPreparar();
+  if (hwSomEstado != 1) return;
+  char a[32];
+  snprintf(a, sizeof a, "%d %d", id, ajustes_lm_som_mec_vol());
+  free(lmus_kotlin("somMec", a));
+}
+// O som de cada tecla: clique sempre (menos no toque na janela/disco, `clique`
+// 0); tocar/pausar e parar dao o tranco da fita (toca-fitas, rolo, radio) e,
+// no toca-discos, a agulha pousa quando a musica parte.
+static void hwSomTecla(int i, int clique) {
+  int maq = ajustes_lm_maquina(), toc = lmus_estado() == LM_TOCANDO;
+  if (clique) hwSom(LMS_SOM_CLIQUE);
+  if (i == 1) {
+    if (maq == 2) { if (!toc) hwSom(LMS_SOM_AGULHA); }
+    else hwSom(toc ? LMS_SOM_PARA : LMS_SOM_PARTE);
+  } else if (i == 3 && toc && maq != 2) {
+    hwSom(LMS_SOM_PARA);
+  }
+}
+
+// --- Gaveta (estado) ---------------------------------------------------------------
+static int hwGavetaTipo = 1;     // o que a gaveta mostra (fica durante o fechamento)
+static int hwGavFoco = 0;        // -1 = tecla Fechar; 0.. = linha da fila
+static int hwGavFocoMudou = 0;
+static int hwGavN = 0;           // linhas da fila no ultimo quadro
+static int hwBarraVis = 0;       // a barra do visor foi desenhada no ultimo quadro
+static void hwGavetaAbrir(int tipo) {
+  if (hwGaveta == tipo) { hwGaveta = 0; return; }
+  hwGaveta = tipo; hwGavetaTipo = tipo;
+  hwGavFoco = tipo == 1 ? 0 : -1; hwGavFocoMudou = 1;
+  hwGavScroll = 0.0f; letraManualAte = 0; lyricsSheet = 0;
+}
+static void ptHwFecharGaveta(int a, int b) { (void)a; (void)b; hwGaveta = 0; }
+static void ptHwGavetaIr(int i, int b) { (void)b; lmus_ir(i); hwGavFoco = 0; hwGavScroll = 0.0f; }
 
 // --- Pecas -----------------------------------------------------------------------
 // Raio de gfx_cor em fracao da ALTURA de r para `px` pixels de canto.
@@ -73,13 +156,16 @@ static void hwMarca(float x, float y) {
 
 // Tecla de metal: saia escura embaixo (a profundidade), face clara com luz no
 // topo; `ativa` = afundada (play tocando, letras abertas). `cor` tinge o icone.
+// `b` = 1: o toque veio da janela do cassete / do disco (sem o clique da tecla).
 static void ptHw(int i, int b) {
   static const int M[8] = { 0, 1, 2, 17, 3, 6, 7, 15 };
-  (void)b;
-  if (i >= 0 && i < 8) ptCtrl(M[i], 0);
+  if (i < 0 || i >= 8) return;
+  hwSomTecla(i, !b);
+  if (i == 5) { hwGavetaAbrir(2); return; }   // Letras e Fila: a gaveta de metal
+  if (i == 6) { hwGavetaAbrir(1); return; }
+  ptCtrl(M[i], 0);
 }
-static void hwTecla(GfxRect r, const char *icone, const char *rotulo, int idx, int ativa, const float *cor) {
-  int foc = (zona == ST_Z_CONTROLES && focoIdx == idx);
+static void hwTeclaDesenhar(GfxRect r, const char *icone, const char *rotulo, int foc, int ativa, const float *cor) {
   float rr = hwR(r, fminf(12.0f, r.h * 0.20f));
   float prof = fmaxf(4.0f, r.h * 0.09f), afunda = ativa ? prof * 0.45f : 0.0f;
   gfx_cor((GfxRect){r.x, r.y + prof, r.w, r.h}, rr, 0.06f, 0.06f, 0.07f, 0.95f);
@@ -97,6 +183,9 @@ static void hwTecla(GfxRect r, const char *icone, const char *rotulo, int idx, i
   } else if (rotulo) {
     dTxtC(TXT_G21B, rotulo, f.x + f.w * 0.5f, f.y + f.h * 0.5f, f.w - 10.0f, 40, 40, 44, 255);
   }
+}
+static void hwTecla(GfxRect r, const char *icone, const char *rotulo, int idx, int ativa, const float *cor) {
+  hwTeclaDesenhar(r, icone, rotulo, zona == ST_Z_CONTROLES && focoIdx == idx && !hwGaveta, ativa, cor);
   alvo(r, NULL, ptHw, idx, 0);
 }
 
@@ -115,8 +204,8 @@ static void hwTeclas(GfxRect K, int ini, int qtd, int cols, float gap, const StN
       case 2: hwTecla(r, "lms_forward", NULL, i, 0, NULL); break;
       case 3: hwTecla(r, "aj_square", NULL, i, 0, NULL); break;
       case 4: hwTecla(r, n->salvo ? "lms_heart" : "aj_heart", NULL, i, n->salvo, n->salvo ? VERM : NULL); break;
-      case 5: hwTecla(r, NULL, i18n("Letras"), i, lyricsSheet, NULL); break;
-      case 6: hwTecla(r, NULL, i18n("Fila"), i, 0, NULL); break;
+      case 5: hwTecla(r, NULL, i18n("Letras"), i, hwGaveta == 2, NULL); break;
+      case 6: hwTecla(r, NULL, i18n("Fila"), i, hwGaveta == 1, NULL); break;
       default: hwTecla(r, "aj_ellipsis", NULL, i, 0, NULL); break;
     }
   }
@@ -187,6 +276,7 @@ static void hwDisplay(GfxRect D, const StNP *n, int comArte) {
     dTxtLim(TXT_CAPTION, q, x, y, w, 120, 224, 150, 255); }
   y += hQ;
   if (!comBarra) return;
+  hwBarraVis = 1;
   GfxRect bar = { x, y + hB - 6.0f, w, 6.0f };
   float frac = fitaFrac(n);
   gfx_cor(bar, 0.5f, 1, 1, 1, 0.12f);
@@ -238,7 +328,7 @@ static void hwCassete(GfxRect C, float u, const StNP *n) {
   gfx_anel(J, 0.5f, 1.5f, 0, 0, 0, 0.50f);
   dTxtC(TXT_G21B, n->tem ? n->cur.titulo : "", K.x + K.w * 0.5f, K.y + K.h * 0.84f, K.w * 0.80f, 255, 248, 240, 255);
   gfx_brilho_topo(C, rr, 0.45f, 1, 1, 1, 0.07f);
-  alvo(C, NULL, ptCtrl, 1, 0);
+  alvo(C, NULL, ptHw, 1, 1);
 }
 
 // Gravador de rolo: os carreteis da Fita lado a lado (capa nos dois cubos), o
@@ -270,7 +360,7 @@ static void hwToca(GfxRect C, float u, const StNP *n) {
   gfx_luz_canto(pr, 0.5f, dp * 0.30f, dp * 0.20f, dp * 0.90f, 1, 1, 1, 0.18f);
   gfx_anel(pr, 0.5f, 2.0f, 0, 0, 0, 0.35f);
   desenharVinil(n, cx, cy, d, animRed());
-  alvo(pr, NULL, ptCtrl, 1, 0);
+  alvo(pr, NULL, ptHw, 1, 1);
 }
 
 // Alto-falante do radio: aro de metal, tela preta, cone em aneis concentricos
@@ -303,7 +393,7 @@ static void hwPorta(GfxRect P, float u, const StNP *n) {
   float r = fminf(J.h * 0.28f, J.w * 0.09f);
   hwCubo(J.x + J.w * 0.38f, J.y + J.h * 0.5f, r, red ? 0.0f : fitaAng * 1.18f);
   hwCubo(J.x + J.w * 0.62f, J.y + J.h * 0.5f, r, red ? 0.0f : fitaAng * 0.92f);
-  alvo(P, NULL, ptCtrl, 1, 0);
+  alvo(P, NULL, ptHw, 1, 1);
   (void)n;
 }
 static void hwFalantes(GfxRect C, float pulso) {
@@ -342,6 +432,9 @@ static void hwMaquinaTV(int maq, GfxRect B, float u, const StNP *n) {
     float pulso = animRed() ? 1.0f : 1.0f + 0.035f * (hwVu[0] + hwVu[1]) * 0.5f;
     hwFalantes(hwRet(B, u, 14, 70, 972, 460), pulso);
     hwDisplay(hwRet(B, u, 285, 96, 430, 96), n, 1);
+    // Os dois VUs ambar ladeando o visor, acima dos alto-falantes.
+    hwVU(hwRet(B, u, 115, 98, 150, 74), hwVu[0]);
+    hwVU(hwRet(B, u, 735, 98, 150, 74), hwVu[1]);
     hwPorta(hwRet(B, u, 285, 206, 430, 104), u, n);
     hwTeclas(hwRet(B, u, 305, 328, 390, 58), 0, 4, 4, gap, n);
     hwTeclas(hwRet(B, u, 305, 398, 390, 58), 4, 4, 4, gap, n);
@@ -386,8 +479,9 @@ static void hwMaquinaRetrato(int maq, GfxRect B, float u, const StNP *n) {
       hwFalante(C.x + d * 0.55f, C.y + C.h * 0.5f, d, pulso);
       hwFalante(C.x + C.w - d * 0.55f, C.y + C.h * 0.5f, d, pulso); }
     hwPorta(hwRet(B, u, 340, 130, 320, 190), u, n);
+    hwVUs(hwRet(B, u, 350, 334, 300, 64), u);   // os VUs embaixo da porta, entre os falantes
     { float lw = txt_tracking(TXT_G16B, "LEGACY+", 0, 0, 0, -1.0f, 0, 1.0f, 3.0f);
-      hwMarca(B.x + 500.0f * u - lw * 0.5f, B.y + 360.0f * u); }
+      hwMarca(B.x + 500.0f * u - lw * 0.5f, B.y + 416.0f * u); }
     return;
   }
   hwChassi(B, u);
@@ -404,20 +498,221 @@ static void hwMaquinaRetrato(int maq, GfxRect B, float u, const StNP *n) {
   }
 }
 
+// --- A GAVETA DE METAL (Fila / Letras) -------------------------------------------
+// Alvo de toque recortado na faixa visivel (o resto da gaveta ainda esta dentro
+// da maquina), >= 44 dp no telefone.
+static void hwAlvoFaixa(GfxRect r, float y0, float y1, PonteiroFn fn, int a, int b) {
+  float m = toqueMin();
+  if (r.w < m) { r.x -= (m - r.w) * 0.5f; r.w = m; }
+  if (r.h < m) { r.y -= (m - r.h) * 0.5f; r.h = m; }
+  ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, y0, y1, NULL, fn, a, b);
+}
+
+// O miolo em A (posicao final, presa a frente da gaveta), visivel entre y0 e y1:
+// a musica atual no alto (capa, titulo, artista, o nome gravado e a tecla
+// Fechar) e, no visor escuro embaixo, a fila (A seguir) ou a letra.
+static void hwGavetaMiolo(GfxRect A, float y0, float y1, const StNP *n) {
+  if (y1 - y0 < 4.0f) return;
+  int tipo = hwGavetaTipo;
+  float hT = altTxt(TXT_G26B), hA = altTxt(TXT_CAPTION);
+  float kd = fmaxf(56.0f, toqueMin());
+  float hh = fmaxf(hT + hA + 20.0f, kd);
+  gfx_recorte(A.x - 12.0f, y0, A.w + 24.0f, y1 - y0);
+  // Tecla Fechar (metal, como as da maquina).
+  GfxRect kf = { A.x + A.w - kd, A.y + (hh - kd) * 0.5f, kd, kd };
+  hwTeclaDesenhar(kf, "aj_x", NULL, hwGaveta && hwGavFoco < 0, 0, NULL);
+  hwAlvoFaixa(kf, y0, y1, ptHwFecharGaveta, 0, 0);
+  float x = A.x, w = A.w - kd - 16.0f;
+  // O nome gravado no metal (FILA / LETRAS), se sobra lugar.
+  { const char *rot = tipo == 2 ? i18n("Letras") : i18n("Fila");
+    char up[64]; size_t i;
+    for (i = 0; i < sizeof up - 1 && rot[i]; i++) up[i] = (char)toupper((unsigned char)rot[i]);
+    up[i] = 0;
+    float lw = txt_tracking(TXT_G16B, up, 0, 0, 0, -1.0f, 0, 1.0f, 3.0f);
+    if (w > lw + 320.0f) {
+      txt_tracking(TXT_G16B, up, 206, 206, 200, x + w - lw, A.y + (hh - altTxt(TXT_G16B)) * 0.5f, 0.92f, 3.0f);
+      w -= lw + 24.0f;
+    } }
+  // A musica atual.
+  if (n->tem) {
+    float ad = hh - 8.0f;
+    desenharCapa((GfxRect){x, A.y + 4.0f, ad, ad}, 0.12f, n->curl, 0);
+    x += ad + 16.0f; w -= ad + 16.0f;
+  }
+  { float ty = A.y + (hh - hT - hA) * 0.5f;
+    dTxtLim(TXT_G26B, n->tem ? n->cur.titulo : i18n("Nada tocando"), x, ty, w, 244, 244, 240, 255);
+    if (n->tem) dTxtLim(TXT_CAPTION, n->cur.canal, x, ty + hT, w, 190, 192, 190, 240); }
+  // O sulco gravado embaixo do cabecalho.
+  gfx_cor((GfxRect){A.x, A.y + hh + 6.0f, A.w, 1.5f}, 0.0f, 0, 0, 0, 0.35f);
+  gfx_cor((GfxRect){A.x, A.y + hh + 7.5f, A.w, 1.0f}, 0.0f, 1, 1, 1, 0.18f);
+  GfxRect L = { A.x, A.y + hh + 16.0f, A.w, A.h - hh - 16.0f };
+  if (L.h > 20.0f) {
+    float rr = hwR(L, 14.0f);
+    gfx_cor(L, rr, 0.035f, 0.045f, 0.055f, 0.96f);
+    gfx_anel(L, rr, 1.5f, 1, 1, 1, 0.09f);
+  }
+  gfx_sem_recorte();
+  if (L.h <= 20.0f) return;
+  float ly = L.y + 8.0f, lh = L.h - 16.0f;
+  float cy0 = fmaxf(ly, y0), cy1 = fminf(ly + lh, y1);
+  if (tipo == 2) {   // Letras: a mesma lista da folha Letras
+    if (cy1 - cy0 > 24.0f) letraLista(L.x, L.w, cy0, cy1 - cy0);
+    return;
+  }
+  LtItem seg[LM_FILA_MAX];
+  int nSeg = lmus_a_seguir(seg, LM_FILA_MAX);
+  char cbuf[640];
+  hwGavN = nSeg;
+  if (hwGavFoco >= nSeg) hwGavFoco = nSeg - 1;
+  float rowH = fmaxf(fmaxf(76.0f, altTxt(TXT_G21B) + hA + 24.0f), toqueMin() + 8.0f);
+  hwGavMaxScroll = nSeg * rowH > lh ? nSeg * rowH - lh : 0.0f;
+  if (hwGavFocoMudou && hwGavFoco >= 0) {
+    float ay = hwGavFoco * rowH;
+    if (ay < hwGavScroll) hwGavScroll = ay;
+    if (ay + rowH > hwGavScroll + lh) hwGavScroll = ay + rowH - lh;
+  }
+  hwGavFocoMudou = 0;
+  if (hwGavScroll > hwGavMaxScroll) hwGavScroll = hwGavMaxScroll;
+  if (hwGavScroll < 0.0f) hwGavScroll = 0.0f;
+  if (cy1 - cy0 < 2.0f) return;
+  gfx_recorte(L.x + 4.0f, cy0, L.w - 8.0f, cy1 - cy0);
+  if (nSeg == 0) {
+    dTxtC(TXT_BODY, i18n("Nada na fila."), L.x + L.w * 0.5f, ly + fminf(lh * 0.5f, 60.0f), L.w - 40.0f, 170, 186, 182, 230);
+  }
+  float hN = altTxt(TXT_G21B);
+  for (int i = 0; i < nSeg; i++) {
+    float ry = ly + i * rowH - hwGavScroll;
+    if (ry + rowH < cy0 || ry > cy1) continue;
+    GfxRect rr = { L.x + 10.0f, ry, L.w - 20.0f, rowH - 6.0f };
+    int foc = hwGaveta == 1 && hwGavFoco == i;
+    if (foc) {
+      gfx_cor(rr, hwR(rr, 10.0f), 0.96f, 0.72f, 0.28f, 0.16f);
+      gfx_anel_fora(rr, hwR(rr, 10.0f), 3.0f, 3.0f, 1, 1, 1, 0.98f);
+    }
+    // O numero em ambar, como no visor.
+    char nb[12]; snprintf(nb, sizeof nb, "%d", i + 1);
+    float nw = largTxt(TXT_G21B, "00") + 12.0f;
+    dTxtC(TXT_G21B, nb, rr.x + nw * 0.5f + 4.0f, rr.y + rr.h * 0.5f, 0, 245, 184, 72, 255);
+    float ad = rr.h - 16.0f;
+    desenharCapa((GfxRect){rr.x + nw + 8.0f, rr.y + 8.0f, ad, ad}, 0.12f, capaDeItem(&seg[i], cbuf, sizeof cbuf), 0);
+    float tx = rr.x + nw + ad + 26.0f, tw = rr.x + rr.w - 12.0f - tx;
+    float ty = rr.y + (rr.h - hN - hA) * 0.5f;
+    dTxtLim(TXT_G21B, seg[i].titulo, tx, ty, tw, 245, 246, 244, 255);
+    dTxtLim(TXT_CAPTION, seg[i].canal, tx, ty + hN, tw, 170, 186, 182, 230);
+    ponteiro_alvo_faixa(rr.x, rr.y, rr.w, rr.h, cy0, cy1, NULL, ptHwGavetaIr, i, 0);
+  }
+  gfx_sem_recorte();
+}
+
+// TV / paisagem: a gaveta sai de BAIXO da maquina (desenhada antes dela; a
+// maquina encolhe e sobe para abrir o espaco). O miolo anda preso a frente.
+static void hwGavetaTV(GfxRect B, float u, float gavH, float W, const StNP *n) {
+  float dw = fmaxf(B.w * 0.90f, fminf(W - 96.0f, 760.0f));
+  if (dw > W - 32.0f) dw = W - 32.0f;
+  float gx = B.x + (B.w - dw) * 0.5f, base = B.y + B.h, frente = base + gavH * hwGavetaT;
+  float lip = 24.0f, fh = 34.0f;
+  GfxRect G = { gx, base - lip, dw, frente - base + lip };
+  if (G.h < lip + 2.0f) return;
+  hwChassi(G, u);
+  if (frente - fh > base) {   // a frente: faixa mais escura com o puxador
+    GfxRect F = { gx + 10.0f, frente - fh, dw - 20.0f, fh - 8.0f };
+    gfx_cor(F, hwR(F, 8.0f), 0.13f, 0.13f, 0.14f, 1.0f);
+    gfx_anel(F, hwR(F, 8.0f), 1.0f, 1, 1, 1, 0.10f);
+    float pw = fminf(220.0f, dw * 0.30f);
+    GfxRect P = { gx + (dw - pw) * 0.5f, F.y + (F.h - 10.0f) * 0.5f, pw, 10.0f };
+    gfx_cor(P, 0.5f, 0.70f, 0.70f, 0.71f, 1.0f);
+    gfx_brilho_topo(P, 0.5f, 0.6f, 1, 1, 1, 0.45f);
+  }
+  float pad = 24.0f;
+  GfxRect A = { gx + pad, frente - gavH + 14.0f, dw - 2.0f * pad, gavH - 14.0f - fh - 12.0f };
+  hwGavetaMiolo(A, base, frente - fh, n);
+}
+
+// Telefone em pe: a gaveta sobe da borda de baixo, por cima de tudo (camada
+// propria; toque fora fecha).
+static void hwGavetaFolha(float W, float H, float u, const StNP *n) {
+  float t = hwGavetaT, gavH = fminf(H * 0.70f, H - 150.0f);
+  ponteiro_camada();
+  ponteiro_rolagem(stRolar);
+  ponteiro_alvo(0, 0, W, H, NULL, ptHwFecharGaveta, 0, 0);
+  gfx_cor((GfxRect){0, 0, W, H}, 0, 0, 0, 0, 0.50f * t);
+  float y = H - gavH * t;
+  GfxRect G = { 8.0f, y, W - 16.0f, gavH + 40.0f };
+  ponteiro_alvo(G.x, G.y, G.w, G.h, NULL, NULL, 0, 0);
+  hwChassi(G, u);
+  { float pw = fminf(120.0f, G.w * 0.30f);
+    GfxRect P = { (W - pw) * 0.5f, y + 12.0f, pw, 8.0f };
+    gfx_cor(P, 0.5f, 0.62f, 0.62f, 0.63f, 1.0f); }
+  GfxRect A = { G.x + 16.0f, y + 32.0f, G.w - 32.0f, gavH - 32.0f - 20.0f };
+  hwGavetaMiolo(A, y, H, n);
+}
+
+// --- D-pad ---------------------------------------------------------------------------
+// Duas linhas empilhadas no toca-discos, no radio e no telefone; lado a lado no
+// toca-fitas e no gravador de rolo na TV.
+static int hwEmLinhas(void) { return retrato() || ajustes_lm_maquina() >= 2; }
+
+// O foco nas teclas: setas andam pela grade (nunca buscam); Cima da linha de
+// cima sobe ao seletor de estilo; Baixo da de baixo desce a barra do visor, so
+// se ela esta na tela. Na barra, Esquerda/Direita andam 10 s.
+static void hwNavTeclas(SDL_Keycode k) {
+  int ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
+  if (zona == ST_Z_BARRA && hwBarraVis) {
+    if (k == SDLK_LEFT) ptFita(-1, 0);
+    else if (k == SDLK_RIGHT) ptFita(1, 0);
+    else if (k == SDLK_UP) zona = ST_Z_CONTROLES;
+    else if (ok) ptHw(1, 0);
+    return;
+  }
+  zona = ST_Z_CONTROLES;
+  if (focoIdx < 0 || focoIdx > 7) focoIdx = 1;
+  int dir = k == SDLK_UP ? LMS_HW_CIMA : k == SDLK_DOWN ? LMS_HW_BAIXO
+          : k == SDLK_LEFT ? LMS_HW_ESQ : k == SDLK_RIGHT ? LMS_HW_DIR : -1;
+  if (dir < 0) { if (ok) ptHw(focoIdx, 0); return; }
+  int nv = focoIdx, r = lms_hw_nav(focoIdx, dir, hwEmLinhas(), hwBarraVis, &nv);
+  focoIdx = nv;
+  if (r == LMS_HW_TOPO) { zona = ST_Z_TOPO; cursorTopo = 4; }
+  else if (r == LMS_HW_BARRA) zona = ST_Z_BARRA;
+}
+
+// Gaveta aberta: Fila = Cima/Baixo andam (Cima da primeira vai a Fechar), OK
+// toca; Letras = Cima/Baixo rolam, OK fecha. Voltar fecha (lmstudio_ui_evento).
+static void hwNavGaveta(SDL_Keycode k) {
+  int ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
+  if (hwGaveta == 2) {
+    if (k == SDLK_UP || k == SDLK_DOWN) {
+      letraScroll += k == SDLK_UP ? -72.0f : 72.0f;
+      if (letraScroll < 0.0f) letraScroll = 0.0f;
+      letraManualAte = SDL_GetTicks() + 5000u;
+    } else if (ok) hwGaveta = 0;
+    return;
+  }
+  if (k == SDLK_UP) { if (hwGavFoco >= 0) hwGavFoco--; hwGavFocoMudou = 1; }
+  else if (k == SDLK_DOWN) { if (hwGavFoco < hwGavN - 1) hwGavFoco++; hwGavFocoMudou = 1; }
+  else if (ok) { if (hwGavFoco < 0) hwGaveta = 0; else ptHwGavetaIr(hwGavFoco, 0); }
+}
+
 static void desenharHardware(const StNP *n, float W, float H) {
   int maq = ajustes_lm_maquina();
   int pt = retrato();
+  hwBarraVis = 0;
   hwFundo(W, H);
   if (!pt) {
     static const float HB[4] = { 520.0f, 520.0f, 520.0f, 560.0f };
     float top = modoCelular() ? 96.0f : 130.0f, rodape = 64.0f;
-    float bw = fminf(W - 128.0f, (H - top - rodape) * 1000.0f / HB[maq]);
+    // Gaveta aberta: a maquina encolhe e sobe, a gaveta ocupa o espaco embaixo.
+    float gavH = fminf(H * 0.44f, 520.0f), res = hwGavetaT * (gavH + 10.0f);
+    float livre = H - top - rodape - res;
+    float bw = fminf(W - 128.0f, livre * 1000.0f / HB[maq]);
     if (bw > 1600.0f) bw = 1600.0f;
+    if (bw < 200.0f) bw = 200.0f;
     float u = bw / 1000.0f, bh = HB[maq] * u;
-    GfxRect B = { (W - bw) * 0.5f, top + fmaxf(0.0f, (H - top - rodape - bh) * 0.5f), bw, bh };
+    GfxRect B = { (W - bw) * 0.5f, top + fmaxf(0.0f, (livre - bh) * 0.5f), bw, bh };
+    if (hwGavetaT > 0.002f) hwGavetaTV((GfxRect){B.x, B.y, bw, bh}, u, gavH, W, n);
     hwMaquinaTV(maq, B, u, n);
-    // O nome da maquina embaixo (toque troca de maquina).
-    { TxtLinha l = txt_linha(TXT_G21B, hwNomeMaquina(maq), 214, 210, 204, 235);
+    // O nome da maquina embaixo (toque troca de maquina); some com a gaveta.
+    if (hwGavetaT <= 0.002f) {
+      TxtLinha l = txt_linha(TXT_G21B, hwNomeMaquina(maq), 214, 210, 204, 235);
       float ly = B.y + bh + 18.0f;
       if (ly + l.h < H - 4.0f) {
         txt_desenhar(l, B.x + 8.0f, ly);
@@ -453,6 +748,7 @@ static void desenharHardware(const StNP *n, float W, float H) {
     } }
   desenharSkinSeletor(W);
   botaoVoltar(16.0f, 44.0f, abaAnterior);
+  if (hwGavetaT > 0.002f) hwGavetaFolha(W, H, u, n);
 }
 
 // --- CAMINHO DO AUDIO ---------------------------------------------------------------
@@ -662,7 +958,14 @@ static void desenharCaminhoModal(float W, float H) {
     float ty = anel.y + d * 0.5f - (altTxt(TXT_G16B) + 6.0f + altTxt(TXT_TITULO2) + 10.0f + altTxt(TXT_G16B) + 14.0f) * 0.5f;
     txt_tracking(TXT_G16B, i18n("Fidelidade"), 196, 192, 186, tx, ty, 1.0f, 2.0f);
     ty += altTxt(TXT_G16B) + 6.0f;
-    dTxtLim(TXT_TITULO2, cam.ok ? caminhoVeredito() : i18n("Nada tocando"), tx, ty, tw, 248, 248, 246, 255);
+    // O veredito encolhe ate caber (Comprimido/Sem perdas em de/ru/fil cabem
+    // inteiros na TV e no telefone de 320 px); so no menor corpo vira "...".
+    { static const TxtEstilo ES[5] = { TXT_TITULO2, TXT_TITULO3, TXT_G30B, TXT_G26B, TXT_G21B };
+      const char *ver = cam.ok ? caminhoVeredito() : i18n("Nada tocando");
+      int e = 0;
+      while (e < 4 && largTxt(ES[e], ver) > tw) e++;
+      float hv = altTxt(ES[e]);
+      dTxtLim(ES[e], ver, tx, ty + (altTxt(TXT_TITULO2) - hv) * 0.5f, tw, 248, 248, 246, 255); }
     ty += altTxt(TXT_TITULO2) + 10.0f;
     { char chip[64];
       lms_badge_qualidade(cam.codec, cam.bits, cam.hz, cam.kbps, 2, 0, chip, sizeof chip);

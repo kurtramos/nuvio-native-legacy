@@ -1058,6 +1058,9 @@ int  ajustes_lm_trocar_trad(void);        // 1 = ligado
 // Studio 2: a maquina do visual Hardware (skin 4): 0 Toca-fitas, 1 Gravador
 // de rolo, 2 Toca-discos, 3 Radio portatil.
 int  ajustes_lm_maquina(void);
+// Sons mecanicos do Hardware: ligado? e o volume em % (25, 50, 75 ou 100).
+int  ajustes_lm_som_mec(void);
+int  ajustes_lm_som_mec_vol(void);
 void ajustes_lm_definir_maquina(int v);
 // A Reproducao automatica (AJ_LM_RADIO_FIM, "radio depois da fila") pelo
 // controle do Tocando agora; independente do Repetir.

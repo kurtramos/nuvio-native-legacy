@@ -674,3 +674,94 @@ void lms_offsets_definir(LmsOffsets *o, const char *id, int ms) {
     o->v[LMS_OFF_MAX - 1].ms = ms;
   }
 }
+
+// --- Hardware: navegacao das teclas ------------------------------------------------
+int lms_hw_nav(int foco, int dir, int emLinhas, int barra, int *novo) {
+  if (foco < 0 || foco > 7) foco = 1;
+  int lin = foco / 4, col = foco % 4;
+  *novo = foco;
+  switch (dir) {
+    case LMS_HW_CIMA:
+      if (emLinhas && lin == 1) { *novo = foco - 4; return LMS_HW_FICA; }
+      return LMS_HW_TOPO;
+    case LMS_HW_BAIXO:
+      if (emLinhas && lin == 0) { *novo = foco + 4; return LMS_HW_FICA; }
+      return barra ? LMS_HW_BARRA : LMS_HW_FICA;
+    case LMS_HW_ESQ:
+      if (emLinhas ? col > 0 : foco > 0) *novo = foco - 1;
+      return LMS_HW_FICA;
+    default:
+      if (emLinhas ? col < 3 : foco < 7) *novo = foco + 1;
+      return LMS_HW_FICA;
+  }
+}
+
+// --- Sons mecanicos ------------------------------------------------------------------
+// Ruido de um LCG (deterministico: o mesmo som em todo aparelho), filtros de um
+// polo e tons que decaem. Nada de tabela: ~17 mil amostras no total.
+static unsigned somSemente;
+static float somRuido(void) {
+  somSemente = somSemente * 1664525u + 1013904223u;
+  return (float)((somSemente >> 9) & 0x7FFFu) / 16383.5f - 1.0f;
+}
+int lms_som_mec(int id, short *out, int max) {
+  static const float DUR[LMS_SOM_N] = { 0.035f, 0.16f, 0.12f, 0.45f };
+  const float PI2 = 6.2831853f, hz = (float)LMS_SOM_HZ;
+  if (id < 0 || id >= LMS_SOM_N || !out || max <= 0) return 0;
+  int n = (int)(DUR[id] * hz);
+  if (n > max) n = max;
+  somSemente = 0x9E3779B9u + (unsigned)id * 7919u;
+  float hpIn = 0.0f, hpOut = 0.0f, lp = 0.0f, fase = 0.0f, estalo = 0.0f;
+  for (int i = 0; i < n; i++) {
+    float t = (float)i / hz, r = somRuido(), v;
+    if (id == LMS_SOM_CLIQUE) {
+      // Estalo da tecla: ruido passa-alta que some em 2,5 ms, a mola (1,9 kHz)
+      // e o corpo da tecla (420 Hz).
+      float hp = r - hpIn + 0.92f * hpOut;
+      hpIn = r; hpOut = hp;
+      v = 0.55f * hp * expf(-t / 0.0025f) + 0.30f * sinf(PI2 * 1900.0f * t) * expf(-t / 0.006f) +
+          0.25f * sinf(PI2 * 420.0f * t) * expf(-t / 0.012f);
+    } else if (id == LMS_SOM_PARTE || id == LMS_SOM_PARA) {
+      // Tranco do mecanismo: baque grave caindo de tom e ruido abafado; ao
+      // partir, um segundo estalo aos 55 ms (o cabrestante puxando a fita).
+      int parte = id == LMS_SOM_PARTE;
+      float f0 = parte ? 110.0f : 85.0f, f1 = parte ? 70.0f : 48.0f, tau = parte ? 0.045f : 0.035f;
+      float f = f1 + (f0 - f1) * expf(-t / 0.03f);
+      fase += PI2 * f / hz;
+      lp += (r - lp) * 0.12f;
+      v = 0.75f * sinf(fase) * expf(-t / tau) + 0.9f * lp * expf(-t / 0.008f);
+      float t2 = t - 0.055f;
+      if (parte && t2 >= 0.0f)
+        v += 0.25f * r * expf(-t2 / 0.003f) + 0.12f * sinf(PI2 * 1300.0f * t2) * expf(-t2 / 0.005f);
+    } else {
+      // Agulha pousando: baque curto de 60 Hz, chiado abafado que cai e os
+      // estalos esparsos do sulco.
+      fase += PI2 * 60.0f / hz;
+      lp += (r - lp) * 0.25f;
+      float resto = 1.0f - t / DUR[id];
+      v = 0.6f * sinf(fase) * expf(-t / 0.05f) + 0.35f * lp * expf(-t / 0.012f) + 0.06f * lp * resto;
+      if (r > 0.985f && t > 0.03f) estalo = 0.45f * resto;
+      v += estalo * (somRuido() > 0.0f ? 1.0f : -1.0f);
+      estalo *= 0.55f;
+    }
+    float fim = (float)(n - i) / (0.003f * hz);   // 3 ms de saida: sem estalo no corte
+    if (fim < 1.0f) v *= fim;
+    if (v > 1.0f) v = 1.0f;
+    if (v < -1.0f) v = -1.0f;
+    out[i] = (short)(v * 26000.0f);
+  }
+  return n;
+}
+static void wavU32(unsigned char *p, unsigned v) {
+  p[0] = (unsigned char)(v & 255u); p[1] = (unsigned char)((v >> 8) & 255u);
+  p[2] = (unsigned char)((v >> 16) & 255u); p[3] = (unsigned char)((v >> 24) & 255u);
+}
+void lms_wav_cabecalho(unsigned char out[44], int n) {
+  unsigned dados = (unsigned)(n > 0 ? n : 0) * 2u;
+  memcpy(out, "RIFF", 4); wavU32(out + 4, 36u + dados);
+  memcpy(out + 8, "WAVEfmt ", 8); wavU32(out + 16, 16u);
+  out[20] = 1; out[21] = 0; out[22] = 1; out[23] = 0;   // PCM, mono
+  wavU32(out + 24, (unsigned)LMS_SOM_HZ); wavU32(out + 28, (unsigned)LMS_SOM_HZ * 2u);
+  out[32] = 2; out[33] = 0; out[34] = 16; out[35] = 0;  // 2 bytes por quadro, 16 bits
+  memcpy(out + 36, "data", 4); wavU32(out + 40, dados);
+}

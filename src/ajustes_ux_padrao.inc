@@ -477,3 +477,5 @@
   1, // lmTraduzirLocal: Off (V_LIGA 1)
   1, // lmTrocarTradLocal: Off (V_LIGA 1)
   0, // lmMaquinaLocal: 0 = Cassette deck, 1 = Reel-to-reel, 2 = Turntable, 3 = Boombox
+  1, // lmSomMecLocal: Off (V_LIGA 1)
+  1, // lmSomMecVolLocal: 1 = 50% (25/50/75/100)

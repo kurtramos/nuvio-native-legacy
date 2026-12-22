@@ -541,6 +541,9 @@ void lmus_buscar(double seg) {
   if (estado != LM_TOCANDO && estado != LM_PAUSADO) return;
   if (seg < 0) seg = 0;
   video_buscar(seg);
+  // Pausada continua pausada: o tocador podia voltar a tocar depois do seek
+  // com a tecla mostrando Tocar (TCL, Hardware). Reafirma a pausa (idempotente).
+  if (estado == LM_PAUSADO) video_pausar(1);
 }
 void lmus_aleatorio_alternar(void) { aleat = !aleat; refazerOrdem(atualIdx(), -1); }
 void lmus_repetir_ciclar(void) { repet = (repet + 1) % 3; }
