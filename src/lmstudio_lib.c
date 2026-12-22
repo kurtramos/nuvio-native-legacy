@@ -312,7 +312,11 @@ static int globMapBuscar(const GlobSlot *tab, const char *key, char *dst, size_t
 
 static void *fioLocal(void *arg) {
   (void)arg;
+  printf("[studio] varredura local: pedindo ao Android\n");
+  fflush(stdout);
   char *json = lmus_kotlin("bibliotecaLocal", "");
+  printf("[studio] varredura local: resposta %s (%d bytes)\n", json ? "ok" : "vazia", json ? (int)strlen(json) : 0);
+  fflush(stdout);
   LmsFaixa *buf = calloc(LMS_LIB_MAX, sizeof *buf);
   StPlaylist *plBuf = calloc(LMS_PL_LIST_MAX, sizeof *plBuf);
   LmsFaixa *plFxBuf = calloc(LMS_PL_TRACK_MAX, sizeof *plFxBuf);
@@ -503,6 +507,8 @@ void lmstudio_lib_escanear_local(int forcar) {
   pthread_t t;
   Uint32 agora = SDL_GetTicks();
   pthread_mutex_lock(&trava);
+  printf("[studio] escanear local: forcar=%d estado=%d\n", forcar, estLoc);
+  fflush(stdout);
   if (estLoc == LT_CARREGANDO) {
     if (forcar) locPend = 1;
     pthread_mutex_unlock(&trava);
