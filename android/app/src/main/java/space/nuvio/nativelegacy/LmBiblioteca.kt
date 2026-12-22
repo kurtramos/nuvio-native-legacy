@@ -416,7 +416,12 @@ object LmBiblioteca {
                     val path = if (iPath >= 0) (c.getString(iPath) ?: "") else ""
                     val vol = if (iVol >= 0) (c.getString(iVol) ?: "") else ""
                     val durMs = if (iDur >= 0) c.getLong(iDur) else 0L
-                    if (durMs < 5000L && !nomeLow.endsWith(".flac")) continue
+                    // Curto conhecido (toque, aviso) sai. Sem duracao (NULL/0) fica se a
+                    // extensao e de audio: o MediaStore de muitas TVs (TCL, Android 11)
+                    // nao le AIFF, MKA nem ALAC e deixa a duracao vazia.
+                    if (durMs < 5000L && !nomeLow.endsWith(".flac")) {
+                        if (durMs > 0L || nomeLow.substringAfterLast('.', "") !in AUDIO_EXTS) continue
+                    }
 
                     val contentUri = ContentUris.withAppendedId(uri, id)
                     if (nomeLow.isNotEmpty() && !globalArqMap.has(nomeLow)) {
