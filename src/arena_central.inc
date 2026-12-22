@@ -701,7 +701,7 @@ static void mcBox(GfxRect a) {
       continue;
     }
     { const ArAtleta *A = &L->atl[i];
-      TxtLinha tn = txt_linha_corta(TXT_G18M, A->nome, TX, 160.0f);
+      TxtLinha tn = txt_linha_corta(TXT_G18M, A->nome, TX, 230.0f - 14.0f - 44.0f);   // a coluna inteira menos a posicao
       TxtLinha tp = txt_linha(TXT_G14B, A->pos, 169, 182, 198, 255);
       float al = A->naoJogou ? 0.45f : 1.0f;
       txt_desenhar_alpha(tn, r.x + 14.0f, y + (MC_BOX_H - tn.h) * 0.5f, al);

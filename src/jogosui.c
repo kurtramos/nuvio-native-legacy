@@ -543,7 +543,9 @@ static void copiar(Uint32 agora) {
       if (k == nVis) memcpy(vis, t, sizeof vis[0] * (size_t)nVis); }
     // O foco segue a MESMA linha quando chegam links de outro addon acima dela;
     // a entrada que estava "buscando" e virou links fica no primeiro deles.
-    if (fe >= 0) {
+    // So quando a pessoa ja desceu na lista: no topo (foco 0) o melhor link que
+    // chega fica no topo e a lista nao rola sozinha (TCL, 22/12/2026: abria no 17).
+    if (fe >= 0 && focoLinha > 0) {
       int achou = -1;
       for (int i = 0; i < nVis && achou < 0; i++) if (linhas[vis[i]].entrada == fe && linhas[vis[i]].link == fl) achou = i;
       for (int i = 0; i < nVis && achou < 0; i++) if (linhas[vis[i]].entrada == fe) achou = i;
