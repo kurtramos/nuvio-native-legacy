@@ -345,11 +345,11 @@ object LegacyTube {
     private var infoQuando = 0L
     private var infoUltimo: StreamInfo? = null
 
-    private fun infoDe(id: String): StreamInfo {
+    private fun infoDe(id: String, forcarNovo: Boolean = false): StreamInfo {
         synchronized(infoTrava) {
             val agora = System.currentTimeMillis()
             val c = infoUltimo
-            if (c != null && infoId == id && agora - infoQuando < 20 * 60 * 1000L) return c
+            if (!forcarNovo && c != null && infoId == id && agora - infoQuando < 20 * 60 * 1000L) return c
             val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
             infoId = id
             infoQuando = agora
@@ -866,7 +866,8 @@ ${legendasXml(subs)}</Period>
         val itagPedido = partes.getOrNull(5)?.toIntOrNull() ?: 0
         val audioPref = partes.getOrNull(6) ?: ""
         val traduzir = partes.getOrNull(7) ?: ""
-        val info = infoDe(id)
+        val retry403 = partes.getOrNull(8)?.toIntOrNull() ?: 0
+        val info = infoDe(id, forcarNovo = retry403 > 0)
         val capa = info.thumbnails.filter { it.height in 1..720 }.maxByOrNull { it.height }
             ?: info.thumbnails.lastOrNull()
         val r = JSONObject()
@@ -908,9 +909,20 @@ ${legendasXml(subs)}</Period>
         val v = escolhida?.let { e -> pares.firstOrNull { it.first.itag == e.itag }?.second }
             ?: melhorVideo(info.videoOnlyStreams, if (maxAltura > 0) maxAltura else 1080)
         val faixas = audiosDash(info.audioStreams)
-        val a = escolherAudio(faixas, audioPref)
+        // Mantem o mesmo cliente (VisionOS vs Web) entre video e audio no .mpd
+        // para o User-Agent bater nas duas faixas e evitar HTTP 403 no meio do video.
+        val vVis = v?.let { try { YoutubeParsingHelper.isVisionOsStreamingUrl(it.content) } catch (_: Throwable) { false } } ?: false
+        val faixasComp = faixas.filter {
+            try { YoutubeParsingHelper.isVisionOsStreamingUrl(it.content) == vVis } catch (_: Throwable) { true }
+        }.ifEmpty { faixas }
+        val a = escolherAudio(faixasComp, audioPref)
         extras(r, info, escada, v?.itag ?: 0, auto?.itag ?: 0, faixas, a, fraco, tela)
-        if (v != null && a != null && info.duration > 0) {
+        // Na 2a tentativa apos HTTP 403 em DASH, tenta HLS ou progressivo muxado.
+        if (retry403 >= 2) {
+            if (!info.hlsUrl.isNullOrEmpty()) {
+                return r.put("url", info.hlsUrl).put("ua", uaPara(info.hlsUrl)).put("modo", "hls fallback").toString()
+            }
+        } else if (v != null && a != null && info.duration > 0) {
             val dir = File(ctx.cacheDir, "legacytube").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }   // so o ultimo: as URLs vencem em horas
             // Um nome por resolucao: trocar a qualidade ou o audio no player e uma

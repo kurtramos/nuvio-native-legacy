@@ -78,6 +78,8 @@ static struct {
   // desfazerAte) e o Destaque oferecido no comeco. -1 = nenhum.
   int oferta, desfazer, destaque, destaqueFeito;
   Uint32 desfazerAte;
+  int tent403;             // tentativas de renovacao de fonte apos HTTP 403 no meio do video
+  Uint32 ultTent403Ms;
 } atual = { .oferta = -1, .desfazer = -1, .destaque = -1 };
 
 int legacytube_disponivel(void) {
@@ -362,7 +364,7 @@ const char *legacytube_erro(void) { return legacytube_erro_slot(LT_SLOT_INICIO);
 
 // --- tocar ------------------------------------------------------------------
 typedef struct {
-  int modo, doInicio, qualidade, legendas, formato, fraco, itag, troca, sbMascara;
+  int modo, doInicio, qualidade, legendas, formato, fraco, itag, troca, sbMascara, retry403;
   char audio[48], traduzir[16];
   LtItem it;
   int forcado;
@@ -384,6 +386,10 @@ static void *fioTocar(void *a) {
   // idioma da legenda traduzida.
   ltp_arg_resolver(arg, sizeof arg, t->it.id, t->qualidade, t->legendas, t->formato, t->fraco, t->itag,
                    t->audio, t->traduzir);
+  if (t->retry403 > 0) {
+    size_t len = strlen(arg);
+    snprintf(arg + len, sizeof arg - len, "|%d", t->retry403);
+  }
   json = chamarKotlin(t->modo == LT_MUSICA ? "resolverMusica" : "resolver", arg);
   if (json && t->modo == LT_VIDEOS && (inf = malloc(sizeof *inf)) != NULL) ltp_ler_info(json, inf);
   if (json) {
@@ -864,6 +870,7 @@ void legacytube_passo(int naTela) {
       atual.pulados = 0; atual.viuAberto = 0; atual.retomou = 0; atual.velAplicada = 0;
       atual.oferta = atual.desfazer = atual.destaque = -1; atual.destaqueFeito = 0;
       atual.legAplicada = 0; atual.quadrosProntos = 0; atual.velTroca = 0; atual.itag = 0; atual.audio[0] = 0;
+      atual.tent403 = 0; atual.ultTent403Ms = 0;
       atualInfo = pendInfo;
       terminouPend = 0;
       atual.modo = pend.modo;
@@ -962,6 +969,28 @@ void legacytube_passo(int naTela) {
       }
       if (pos > 0) atual.ultPos = pos;
       if (dur > 0) atual.ultDur = dur;
+    }
+    // HTTP 403 no meio do video (comum no YouTube apos ~1 min): renova a fonte
+    // direto no NewPipe (tentativa 1 = DASH novo sem cache; tentativa 2 = HLS /
+    // progressivo) e retoma do mesmo segundo sem fechar o player.
+    if (nosso && atual.modo == LT_VIDEOS && !atual.it.vivo && atual.tent403 < 2 && !legacytube_resolvendo()) {
+      const char *err = video_erro_texto();
+      Uint32 ag = SDL_GetTicks();
+      if (err && err[0] && strstr(err, "403") && (!atual.ultTent403Ms || ag - atual.ultTent403Ms > 5000u)) {
+        Tocar *t = calloc(1, sizeof *t);
+        if (t) {
+          atual.tent403++;
+          atual.ultTent403Ms = ag ? ag : 1u;
+          t->modo = LT_VIDEOS; t->it = atual.it; t->troca = 1; t->retry403 = atual.tent403;
+          pedidoDosAjustes(t);
+          t->itag = atual.itag;
+          if (atual.audio[0]) snprintf(t->audio, sizeof t->audio, "%s", atual.audio);
+          printf("[legacytube] HTTP 403 em %s (tentativa %d): renovando fonte em %.1f s\n",
+                 atual.it.id, atual.tent403, atual.ultPos);
+          fflush(stdout);
+          disparar(t);
+        }
+      }
     }
     // SPONSORBLOCK. "Perguntar antes de pular" desligado (o padrao): pula
     // sozinho e a pilula diz o que pulou, com "Desfazer" por 6 s. Ligado: a
