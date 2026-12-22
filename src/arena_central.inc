@@ -324,7 +324,7 @@ static int mcColuna(float x, float w, float a, float dy) {
   // As luzes dos times e o nome curto da liga bem grande e apagado atras.
   if (!poucoEfeito()) {
     float r, g, b;
-    GfxRect col = { 0.0f, 0.0f, x + w + 40.0f, H };
+    GfxRect col = { 0.0f, 0.0f, x + w + 64.0f, H };   // ate a borda do painel (sem a faixa escura no meio)
     mcCor(mcJogo.casaCor, mcJogo.casa, &r, &g, &b);
     gfx_luz_canto(col, 0.0f, col.w * 0.18f, H * 0.24f, col.w * 0.55f, r, g, b, 0.36f);
     mcCor(mcJogo.foraCor, mcJogo.fora, &r, &g, &b);
@@ -739,6 +739,9 @@ static float mcTimesConteudoH(void) {
   if (nl > 3) nl = 3;
   return (nl ? 190.0f : 0.0f) + 44.0f + (float)mc.nEst * (MC_EST_H + 6.0f);
 }
+// O nome curto do time ("Hornets", como no mockup); a sigla se nao veio.
+static const char *mcNomeCurto(int s) { return mc.lado[s].curto[0] ? mc.lado[s].curto : mc.lado[s].sigla; }
+
 static void mcTimes(GfxRect a) {
   float y = a.y - mcRolar, r_, g_, b_, r2, g2, b2;
   int nl = mc.lado[0].nLid < mc.lado[1].nLid ? mc.lado[0].nLid : mc.lado[1].nLid;
@@ -769,8 +772,8 @@ static void mcTimes(GfxRect a) {
     y += 140.0f + 38.0f;
   }
   if (mcEsc()) { mcAvisoEscondido(a.x, y, a.w); gfx_sem_recorte(); return; }
-  { TxtLinha ta = txt_linha_corta(TXT_G16B, mc.lado[0].sigla, (int)(r_ * 255), (int)(g_ * 255), (int)(b_ * 255), 255, 120.0f);
-    TxtLinha tb = txt_linha_corta(TXT_G16B, mc.lado[1].sigla, (int)(r2 * 255), (int)(g2 * 255), (int)(b2 * 255), 255, 120.0f);
+  { TxtLinha ta = txt_linha_corta(TXT_G16B, mcNomeCurto(0), (int)(r_ * 255), (int)(g_ * 255), (int)(b_ * 255), 255, 150.0f);
+    TxtLinha tb = txt_linha_corta(TXT_G16B, mcNomeCurto(1), (int)(r2 * 255), (int)(g2 * 255), (int)(b2 * 255), 255, 150.0f);
     TxtLinha tm = txt_linha(TXT_G16B, i18n("ESTATÍSTICAS DOS TIMES"), 169, 182, 198, 255);
     txt_desenhar(ta, a.x, y); txt_desenhar(tb, a.x + a.w - tb.w, y); txt_desenhar(tm, a.x + (a.w - tm.w) * 0.5f, y);
     y += tm.h + 14.0f; }
@@ -809,7 +812,7 @@ static float mcInfoConteudoH(float w) {
   if (mc.lado[0].forma[0] || mc.nSerie) linhas2 += 1.0f;
   if (mc.lado[0].nLes || mc.lado[1].nLes || mc.nClass) linhas2 += 1.0f;
   h += linhas2 * (230.0f + 16.0f);
-  h += 120.0f;
+  h += 136.0f;
   return h;
 }
 static void mcInfo(GfxRect a) {
@@ -823,8 +826,10 @@ static void mcInfo(GfxRect a) {
     float yy = mcCartao(a.x, y, a.w, 230.0f, i18n("CHANCE DE VITÓRIA")), gh = 140.0f, gx = a.x + 18.0f, gw = a.w - 36.0f;
     float mid = yy + gh * 0.5f, bw = gw / (float)mc.nWp;
     int ult = mc.wp[mc.nWp - 1];
-    snprintf(t, sizeof t, "%s %d%%", ult >= 50 ? mc.lado[0].sigla : mc.lado[1].sigla, ult >= 50 ? ult : 100 - ult);
-    { TxtLinha tp = txt_linha(TXT_G23B, t, TX); txt_desenhar(tp, a.x + a.w - 18.0f - tp.w, y + 10.0f); }
+    snprintf(t, sizeof t, "%s %d%%", mcNomeCurto(ult >= 50 ? 0 : 1), ult >= 50 ? ult : 100 - ult);
+    { float cr = ult >= 50 ? r_ : r2, cg = ult >= 50 ? g_ : g2, cb = ult >= 50 ? b_ : b2;
+      TxtLinha tp = txt_linha(TXT_G23B, t, (int)(cr * 255), (int)(cg * 255), (int)(cb * 255), 255);
+      txt_desenhar(tp, a.x + a.w - 18.0f - tp.w, y + 10.0f); }
     // 50% tracejado; divisoes dos periodos; a linha da casa ligando os pontos
     // (segmentos verticais entre amostras vizinhas, 4 px), o ultimo ponto em destaque.
     for (float tx = gx; tx < gx + gw; tx += 10.0f) gfx_cor((GfxRect){ tx, mid, 4.0f, 1.0f }, 0.0f, 1, 1, 1, 0.16f);
@@ -832,11 +837,15 @@ static void mcInfo(GfxRect a) {
       float y0 = yy + gh - (float)mc.wp[i] / 100.0f * gh;
       float y1 = i + 1 < mc.nWp ? yy + gh - (float)mc.wp[i + 1] / 100.0f * gh : y0;
       float lo = y0 < y1 ? y0 : y1, hi = y0 < y1 ? y1 : y0;
-      if (i > 0 && mc.wpPer[i] != mc.wpPer[i - 1] && mc.wpPer[i]) {
+      if (mc.wpPer[i] && (i == 0 || mc.wpPer[i] != mc.wpPer[i - 1])) {
         char q[8];
-        gfx_cor((GfxRect){ gx + bw * (float)i, yy, 1.0f, gh }, 0.0f, 1, 1, 1, 0.08f);
-        snprintf(q, sizeof q, "%d", mc.wpPer[i]);
-        { TxtLinha tq = txt_linha_cru(TXT_G14B, q, 140, 150, 165, 255); txt_desenhar(tq, gx + bw * (float)i + 6.0f, yy + gh - tq.h); }
+        int quartos = mcJogo.esporte == JG_ESP_BASQUETE || mcJogo.esporte == JG_ESP_AMERICANO;
+        if (i > 0) gfx_cor((GfxRect){ gx + bw * (float)i, yy, 1.0f, gh }, 0.0f, 1, 1, 1, 0.08f);
+        if (quartos && mc.wpPer[i] <= 4) snprintf(q, sizeof q, "Q%d", mc.wpPer[i]);
+        else if (quartos) snprintf(q, sizeof q, "OT%d", mc.wpPer[i] - 4);
+        else snprintf(q, sizeof q, "%d", mc.wpPer[i]);
+        // O 1o periodo fica depois da sigla de baixo (as duas na mesma linha).
+        { TxtLinha tq = txt_linha_cru(TXT_G14B, q, 140, 150, 165, 255); txt_desenhar(tq, gx + bw * (float)i + (i ? 6.0f : 70.0f), yy + gh - tq.h); }
       }
       gfx_cor((GfxRect){ gx + bw * (float)i, lo - 2.0f, bw + 1.0f, hi - lo + 4.0f }, 0.0f, r_, g_, b_, 1.0f);
       if (i + 1 == mc.nWp) gfx_cor((GfxRect){ gx + bw * (float)i - 7.0f, y0 - 7.0f, 14.0f, 14.0f }, 0.5f, r_, g_, b_, 1.0f);
@@ -851,12 +860,12 @@ static void mcInfo(GfxRect a) {
     if (mc.lado[0].forma[0] || mc.lado[1].forma[0]) {
       yy = mcCartao(a.x, y, cw, 230.0f, i18n("ÚLTIMOS 5 JOGOS"));
       for (int s = 0; s < 2; s++, yy += 56.0f) {
-        TxtLinha tn = txt_linha_corta(TXT_G18M, mc.lado[s].sigla, TX, 80.0f);
+        TxtLinha tn = txt_linha_corta(TXT_G18M, mcNomeCurto(s), TX, 112.0f);
         txt_desenhar(tn, a.x + 18.0f, yy + 8.0f);
         for (int k = 0; mc.lado[s].forma[k] && k < 5; k++) {
           char c[2] = { mc.lado[s].forma[k], 0 };
           int v = c[0] == 'W', l = c[0] == 'L';
-          GfxRect q = { a.x + 110.0f + 46.0f * (float)k, yy, 38.0f, 38.0f };
+          GfxRect q = { a.x + 140.0f + 46.0f * (float)k, yy, 38.0f, 38.0f };
           TxtLinha tc = txt_linha(TXT_G16B, c, v ? 61 : l ? 255 : 200, v ? 220 : l ? 138 : 200, v ? 151 : l ? 142 : 200, 255);
           gfx_cor(q, 0.28f, v ? 0.24f : l ? 1.0f : 0.6f, v ? 0.86f : l ? 0.54f : 0.6f, v ? 0.59f : l ? 0.56f : 0.6f, 0.18f);
           txt_desenhar(tc, q.x + (q.w - tc.w) * 0.5f, q.y + (q.h - tc.h) * 0.5f);
@@ -886,37 +895,63 @@ static void mcInfo(GfxRect a) {
       for (int s = 0; s < 2; s++)
         for (int k = 0; k < mc.lado[s].nLes && yy < y + 200.0f; k++, yy += 30.0f) {
           const ArLesao *I = &mc.lado[s].les[k];
-          snprintf(t, sizeof t, "%s \xc2\xb7 %s%s%s", mc.lado[s].sigla, I->nome, I->tipo[0] ? " \xc2\xb7 " : "", I->tipo);
+          snprintf(t, sizeof t, "%s%s%s", I->nome, I->tipo[0] ? " \xc2\xb7 " : "", I->tipo);
           { TxtLinha ts = txt_linha(TXT_G16B, I->status, !strcmp(I->status, "Out") ? 255 : 245, !strcmp(I->status, "Out") ? 138 : 163, !strcmp(I->status, "Out") ? 142 : 11, 255);
-            float lw = (mc.nClass ? cw : a.w) - 36.0f - ts.w - 12.0f;
+            TxtLinha tg = txt_linha_corta(TXT_G18M, mc.lado[s].sigla, (int)((s ? r2 : r_) * 255), (int)((s ? g2 : g_) * 255), (int)((s ? b2 : b_) * 255), 255, 60.0f);
+            float lw = (mc.nClass ? cw : a.w) - 36.0f - 68.0f - ts.w - 12.0f;
             TxtLinha tl = txt_linha_corta(TXT_G18M, t, TX, lw);
-            txt_desenhar(tl, a.x + 18.0f, yy);
+            txt_desenhar(tg, a.x + 18.0f, yy);
+            txt_desenhar(tl, a.x + 18.0f + 68.0f, yy);
             txt_desenhar(ts, a.x + (mc.nClass ? cw : a.w) - 18.0f - ts.w, yy + 2.0f); }
         }
     }
     if (mc.nClass) {
       float sx = temLes ? a.x + cw + 16.0f : a.x, sw = temLes ? cw : a.w;
       yy = mcCartao(sx, y, sw, 230.0f, mc.classifTit[0] ? mc.classifTit : i18n("CLASSIFICAÇÃO"));
-      for (int k = 0; k < mc.nClass && yy < y + 200.0f; k++, yy += 30.0f) {
+      for (int k = 0, pos = 0; k < mc.nClass && yy < y + 200.0f; k++, yy += 30.0f) {
         const ArClassLinha *C = &mc.classif[k];
-        if (C->cab) { TxtLinha tc = txt_linha_corta(TXT_G14B, C->time, 169, 182, 198, 255, sw - 36.0f); txt_desenhar(tc, sx + 18.0f, yy + 6.0f); continue; }
-        { TxtLinha tn = txt_linha_corta(C->destaque ? TXT_G18M : TXT_G18M, C->time, TX, sw - 150.0f), tv = txt_linha(TXT_G18M, C->vd, TX);
+        char ps[8];
+        if (C->cab) { pos = 0; TxtLinha tc = txt_linha_corta(TXT_G14B, C->time, 169, 182, 198, 255, sw - 36.0f); txt_desenhar(tc, sx + 18.0f, yy + 6.0f); continue; }
+        snprintf(ps, sizeof ps, "%d", ++pos);
+        { TxtLinha tn = txt_linha_corta(C->destaque ? TXT_G20B : TXT_G18M, C->time, TX, sw - 196.0f), tv = txt_linha(C->destaque ? TXT_G20B : TXT_G18M, C->vd, TX);
+          TxtLinha tp = txt_linha_cru(C->destaque ? TXT_G20B : TXT_G18M, ps, TX);
           float al = C->destaque ? 1.0f : 0.62f;
           if (C->destaque) gfx_cor((GfxRect){ sx + 10.0f, yy - 3.0f, sw - 20.0f, 28.0f }, 0.3f, 1, 1, 1, 0.07f);
-          txt_desenhar_alpha(tn, sx + 18.0f, yy, al);
+          txt_desenhar_alpha(tp, sx + 18.0f, yy, al);
+          txt_desenhar_alpha(tn, sx + 18.0f + 46.0f, yy, al);
           txt_desenhar_alpha(tv, sx + sw - 18.0f - tv.w, yy, al); }
       }
     }
     y += 230.0f + 16.0f;
   }
-  // Local, TV, arbitragem.
-  { float yy = mcCartao(a.x, y, a.w, 110.0f, i18n("LOCAL · NA TV · ARBITRAGEM"));
-    char pub[32] = "";
-    if (mc.publico > 0) snprintf(pub, sizeof pub, " \xc2\xb7 %d", mc.publico);
-    snprintf(t, sizeof t, "%s%s%s%s", mc.local, mc.cidade[0] ? " \xc2\xb7 " : "", mc.cidade, pub);
-    { TxtLinha tl = txt_linha_corta(TXT_G18M, t[0] ? t : "-", TX, a.w - 36.0f); txt_desenhar(tl, a.x + 18.0f, yy); yy += tl.h + 6.0f; }
-    snprintf(t, sizeof t, "%s%s%s", mc.tv, mc.tv[0] && mc.juizes[0] ? "  \xc2\xb7  " : "", mc.juizes);
-    { TxtLinha tl = txt_linha_corta(TXT_G16B, t, 169, 182, 198, 255, a.w - 36.0f); txt_desenhar(tl, a.x + 18.0f, yy); } }
+  // Local | Na TV | Arbitragem: tres colunas, cada uma com a linha forte e a de apoio (mockup).
+  { float c3 = (a.w - 36.0f) / 3.0f, ky;
+    char forte[3][140], apoio[3][160];
+    const char *kick[3];
+    int nJ = 0;
+    kick[0] = i18n("LOCAL"); kick[1] = i18n("NA TV"); kick[2] = i18n("ARBITRAGEM");
+    snprintf(forte[0], sizeof forte[0], "%s", mc.local[0] ? mc.local : "-");
+    if (mc.publico > 0) snprintf(apoio[0], sizeof apoio[0], "%s%s%d", mc.cidade, mc.cidade[0] ? " \xc2\xb7 " : "", mc.publico);
+    else snprintf(apoio[0], sizeof apoio[0], "%s", mc.cidade);
+    // A TV vem "A · B · C": a primeira em destaque, o resto embaixo.
+    { const char *sep = strstr(mc.tv, " \xc2\xb7 ");
+      size_t n1 = sep ? (size_t)(sep - mc.tv) : strlen(mc.tv);
+      if (n1 >= sizeof forte[1]) n1 = sizeof forte[1] - 1;
+      memcpy(forte[1], mc.tv, n1); forte[1][n1] = 0;
+      if (!forte[1][0]) snprintf(forte[1], sizeof forte[1], "-");
+      snprintf(apoio[1], sizeof apoio[1], "%s", sep ? sep + 4 : ""); }
+    if (mc.juizes[0]) { nJ = 1; for (const char *p = mc.juizes; (p = strstr(p, ", ")) != NULL; p += 2) nJ++; }
+    if (nJ) snprintf(forte[2], sizeof forte[2], i18n("%d árbitros"), nJ); else snprintf(forte[2], sizeof forte[2], "-");
+    snprintf(apoio[2], sizeof apoio[2], "%s", mc.juizes);
+    gfx_cor((GfxRect){ a.x, y, a.w, 120.0f }, 20.0f / 120.0f, 1, 1, 1, 0.045f);
+    for (int k = 0; k < 3; k++) {
+      float cx = a.x + 18.0f + c3 * (float)k, cwid = c3 - 16.0f;
+      TxtLinha tk = txt_linha_corta(TXT_G14B, kick[k], 169, 182, 198, 255, cwid);
+      TxtLinha tf = txt_linha_corta(TXT_G20B, forte[k], TX, cwid);
+      txt_desenhar(tk, cx, y + 16.0f); ky = y + 16.0f + tk.h + 10.0f;
+      txt_desenhar(tf, cx, ky); ky += tf.h + 4.0f;
+      if (apoio[k][0]) { TxtLinha ta = txt_linha_corta(TXT_G18R, apoio[k], 169, 182, 198, 255, cwid); txt_desenhar(ta, cx, ky); }
+    } }
   gfx_sem_recorte();
 }
 
@@ -932,11 +967,15 @@ static void mcVideos(GfxRect a, GfxRect clip) {
   gfx_recorte(a.x - 16.0f, a.y, a.w + 32.0f, a.h);
   if (!mc.nVid) { TxtLinha t = txt_linha(TXT_G18M, i18n("A ESPN ainda não tem clipes deste jogo."), 169, 182, 198, 255); txt_desenhar(t, a.x, a.y + 10.0f); }
   // "Mais no LegacyTube", embaixo da grade (mockup).
-  { const char *rb = i18n("Mais no LegacyTube");
-    float bw2 = botao_largura(rb, NULL, 0), bh2 = botaoH();
+  { const char *rb = i18n("Mais destaques no LegacyTube");
+    float bw2 = botao_largura(rb, "aj_video", 0), bh2 = botaoH();
     float by2 = (mc.nVid ? a.y + (float)((mc.nVid + 1) / 2) * (ch + 18.0f) - mcRolar + 4.0f : a.y + 56.0f);
     if (by2 + bh2 > a.y && by2 < a.y + a.h) {
-      botao_pilula((GfxRect){ a.x, by2, bw2, bh2 }, rb, NULL, coluna == 2 && !mcNoChip && mcFocoVid == mc.nVid ? 1.0f : 0.0f, 0, 0, 1.0f);
+      botao_pilula((GfxRect){ a.x, by2, bw2, bh2 }, rb, "aj_video", coluna == 2 && !mcNoChip && mcFocoVid == mc.nVid ? 1.0f : 0.0f, 0, 0, 1.0f);
+      // A nota do mockup ao lado do botao: o que acontece com o link do jogo.
+      { float nw = a.w - bw2 - 24.0f;
+        if (nw > 160.0f) { TxtLinha tn = txt_linha_corta(TXT_G16B, i18n("Um clipe pausa o link do jogo; ele volta quando o clipe termina."), 140, 150, 165, 255, nw);
+          txt_desenhar(tn, a.x + bw2 + 24.0f, by2 + (bh2 - tn.h) * 0.5f); } }
       if (!fechando) alvo((GfxRect){ a.x, by2, bw2, bh2 }, clip, NULL, ptMaisLt, 0, 0);
     } }
   for (int i = 0; i < mc.nVid; i++) {

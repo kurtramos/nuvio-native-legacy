@@ -1132,8 +1132,12 @@ static int ltdDoGuia;
 // Perfil, nao a home. Qualquer outra troca de tela esquece.
 static int socialDoPerfil;
 
+// O GUIA ABERTO DE DENTRO DA LEGACY ARENA (a tecla Guia/Menu com o canal do
+// jogo no ar, item 31 do dono): Voltar no guia volta para a Arena, nao para a Home.
+static int guiaVoltaArena;
 static void trocarTela(Tela nova) {
   if (nova == tela) return;
+  if (nova == TELA_GUIA) guiaVoltaArena = tela == TELA_JOGOS;
   if (nova != TELA_SOCIAL) socialDoPerfil = 0;
   if (nova != TELA_AJUSTES) ajustesOrigemOk = 0;   // saiu dos Ajustes por outro caminho
   if (tela == TELA_AJUSTES) ajustes_encerrar();
@@ -5776,6 +5780,17 @@ void app_evento(const SDL_Event *e) {
   // A FAIXA DO VIDEO NO CANTO / A BARRA DO SO AUDIO: Menu foca os botoes
   // (Tela cheia ou Mostrar video, Pausar, Fechar); com o foco, a tecla e dela.
   if (player_mini_tecla(e)) return;
+  // PLAY/PAUSE DO CONTROLE FORA DO PLAYER (dono, item 23; Antigravity achou:
+  // NuvioActivity manda Play/Pause como SDLK_PAUSE e so o player e as telas do
+  // LegacyMusic tratavam — nas outras abas a tecla sumia). Com o player em tela
+  // cheia ele mesmo trata; fora dele: o mini do canto primeiro, depois a musica
+  // que toca por tras (as telas do LegacyMusic seguem tratando a propria).
+  if (e->type == SDL_KEYDOWN && !e->key.repeat && !player_aberto() &&
+      (e->key.keysym.sym == SDLK_PAUSE || e->key.keysym.sym == SDLK_AUDIOPLAY)) {
+    int telaLm = tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA;
+    if (player_mini_ativo() && !player_mini_no_guia_ativo()) { player_mini_alternar_pausa(); return; }
+    if (!telaLm && lmus_tem() && lmus_estado() != LM_PARADO) { lmus_alternar_pausa(); return; }
+  }
   if (player_mini_ativo() && !player_mini_no_guia_ativo() && e->type == SDL_KEYDOWN) {
     SDL_Keycode mk = e->key.keysym.sym;
     int msc = e->key.keysym.scancode;
@@ -7002,6 +7017,10 @@ void app_atualizar(float dt, Uint32 agora) {
         menu_abrir();
       } else if (tela == TELA_AJUSTES && ajustesOrigemOk) {
         voltarDosAjustes();
+      } else if (tela == TELA_GUIA && guiaVoltaArena) {
+        guiaVoltaArena = 0;
+        trocarTela(TELA_JOGOS);
+        menu_definir_destino(MENU_JOGOS);
       } else if (tela == TELA_SOCIAL && socialDoPerfil) {
         trocarTela(TELA_PERFIL);
         menu_definir_destino(MENU_PERFIL);
