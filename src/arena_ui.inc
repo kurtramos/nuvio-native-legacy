@@ -258,6 +258,12 @@ static float arPlacarPecas(TxtEstilo est, const char *pc, const char *pf, float 
   txt_desenhar_alpha(tf, x + tc.w + vao + traco + vao, cy - tf.h * 0.5f, alpha);
   return w;
 }
+// O texto de status da ESPN para um jogo encerrado e "Final", que tambem e uma
+// chave do dicionario (o "Final" de temporada de serie): o desenho traduz toda
+// linha e virava "Finale". Jogo encerrado mostra a nossa palavra.
+static const char *arRelogioFim(const char *rel) {
+  return !strcmp(rel, "Final") ? i18n("Encerrado") : rel;
+}
 static void arAgendadoTexto(const ArJogo *g, int comDia, char *dst, size_t n) {
   if (g && !strcmp(g->relogio, "Cancelled")) { snprintf(dst, n, "%s", i18n("Cancelado")); return; }
   if (g && !strcmp(g->relogio, "Suspended")) { snprintf(dst, n, "%s", i18n("Suspenso")); return; }
@@ -2231,7 +2237,7 @@ static void arDesenharListaJogos(float topoY, Uint32 agora) {
       if (vivo || fim) {
         ar_mascarar_placar(esc, g->casaPlacar, pc, sizeof pc);
         ar_mascarar_placar(esc, g->foraPlacar, pf, sizeof pf);
-        snprintf(qdo, sizeof qdo, "%s", g->relogio[0] ? g->relogio : i18n(vivo ? "AO VIVO" : "Fim de jogo"));
+        snprintf(qdo, sizeof qdo, "%s", g->relogio[0] ? arRelogioFim(g->relogio) : i18n(vivo ? "AO VIVO" : "Fim de jogo"));
       } else {
         arAgendadoTexto(g, 1, qdo, sizeof qdo);
       }

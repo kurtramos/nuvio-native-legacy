@@ -484,7 +484,7 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
         if (vivo || fim) {
           ar_mascarar_placar(esc, g->casaPlacar, pc, sizeof pc);
           ar_mascarar_placar(esc, g->foraPlacar, pf, sizeof pf);
-          snprintf(qdo, sizeof qdo, "%s", g->relogio[0] ? g->relogio : i18n(vivo ? "AO VIVO" : "Fim de jogo"));
+          snprintf(qdo, sizeof qdo, "%s", g->relogio[0] ? arRelogioFim(g->relogio) : i18n(vivo ? "AO VIVO" : "Fim de jogo"));
         } else {
           arAgendadoTexto(g, 0, qdo, sizeof qdo);
         }

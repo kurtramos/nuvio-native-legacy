@@ -249,7 +249,10 @@ static void mcCartaoPronto(GfxRect r, GfxRect clip) {
   for (int i = 0; i < nVis && best < 0; i++) if (linhas[vis[i]].tipo == JG_LINHA_LINK && !linhas[vis[i]].outro) best = vis[i];
   { TxtLinha k = txt_linha(TXT_G16B, i18n("PRONTO PARA ASSISTIR"), (int)(ar_ * 255), (int)(ag * 255), (int)(ab * 255), 255);
     txt_desenhar(k, x, y); y += k.h + 14.0f; }
-  if (nl) snprintf(t, sizeof t, i18n("%d links de %d addons"), nl, nAd);
+  // Um link vem sempre de um addon so; varios links podem vir de um so addon.
+  if (nl == 1) snprintf(t, sizeof t, "%s", i18n("1 link de 1 addon"));
+  else if (nl && nAd == 1) snprintf(t, sizeof t, i18n("%d links de 1 addon"), nl);
+  else if (nl) snprintf(t, sizeof t, i18n("%d links de %d addons"), nl, nAd);
   else snprintf(t, sizeof t, "%s", i18n("Buscando links…"));
   { TxtLinha tt = txt_linha_corta(TXT_G30B, t, TX, w); txt_desenhar(tt, x, y); y += tt.h + 12.0f; }
   if (best >= 0) {
