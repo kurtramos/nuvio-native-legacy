@@ -231,6 +231,30 @@ object LmBiblioteca {
         } catch (_: Throwable) { null }
     }
 
+    // Profundidade do ALAC pelo ALACSpecificConfig (bitDepth no byte 5). O csd-0
+    // pode vir so com a config (24 bytes), com versao/flags na frente (28) ou com
+    // a caixa 'alac' inteira (tamanho + 'alac' + versao/flags: 12 a mais).
+    private fun alacBits(f: MediaFormat): Int {
+        try {
+            if (f.containsKey("bits-per-sample")) {
+                val b = f.getInteger("bits-per-sample")
+                if (b == 16 || b == 20 || b == 24 || b == 32) return b
+            }
+            val bb = f.getByteBuffer("csd-0") ?: return 0
+            val b = ByteArray(bb.remaining())
+            bb.duplicate().get(b)
+            val off = when {
+                b.size >= 12 && b[4] == 'a'.code.toByte() && b[5] == 'l'.code.toByte() &&
+                    b[6] == 'a'.code.toByte() && b[7] == 'c'.code.toByte() -> 12
+                b.size == 28 -> 4
+                else -> 0
+            }
+            if (b.size < off + 24) return 0
+            val d = b[off + 5].toInt() and 0xff
+            return if (d == 16 || d == 20 || d == 24 || d == 32) d else 0
+        } catch (_: Throwable) { return 0 }
+    }
+
     private fun sondarHiRes(ctx: Context, uri: Uri, codec: String): Triple<Int, Int, Int> {
         var hz = 0; var bits = 0; var kbps = 0
         if (codec == "FLAC") lerFlacInfo(ctx, uri)?.let { (h, b) -> hz = h; bits = b }
@@ -242,6 +266,9 @@ object LmBiblioteca {
                 if (ex.trackCount > 0) {
                     val f = ex.getTrackFormat(0)
                     if (hz == 0 && f.containsKey(MediaFormat.KEY_SAMPLE_RATE)) hz = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    // ALAC e comprimido: o extrator nao diz PCM de 24 bits (caia em 16).
+                    // A profundidade real esta no cabecalho ALAC (csd-0).
+                    if (bits == 0 && codec == "ALAC") bits = alacBits(f)
                     if (bits == 0 && Build.VERSION.SDK_INT >= 24 && f.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                         bits = when (f.getInteger(MediaFormat.KEY_PCM_ENCODING)) {
                             AudioFormat.ENCODING_PCM_8BIT -> 8
