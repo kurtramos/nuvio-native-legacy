@@ -1121,7 +1121,7 @@ static const char *V_LT_VELOCIDADE[] = { "0.25x", "0.5x", "0.75x", "1x", "1.25x"
 static const char *V_LT_LEGENDAS[] = { "Como no player", "Desligadas", "Idioma do app", "Idioma do app · tradução automática" };
 static const char *V_LT_AUDIO[] = { "Original", "Idioma do app", "English", "Español", "Português", "Français", "Deutsch",
                                     "Italiano", "Filipino", "Bahasa Indonesia" };
-static const char *V_SEEK_PASSO[] = { "Automático", "1 s", "5 s", "10 s", "15 s", "30 s", "1 min", "5 min", "30 min" };
+static const char *V_SEEK_PASSO[] = { "Automático", "1 s", "5 s", "10 s", "15 s", "30 s", "1 min", "5 min", "30 min", "2 min" };
 // #202: "Instantâneo" e 15/30 s, como o "Stream Selection Timeout" do
 // oficial (0 = instantaneo; Unlimited = todos). O indice e o gravado em
 // fonteEsperaLocal; o fontePrazoLocal de antes (3 s, 5 s, 8 s, Todos) migra na
@@ -2240,7 +2240,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("País da LegacyMusic", V_LT_PAIS, AJ_N_LT_PAIS),       // local: legacyMusicPaisLocal
   ACAO("Conta do YouTube"),
   ESC("Animação de abertura", V_ABERTURA_ANIM, 5),            // local: aberturaAnimLocal
-  ESC("Passo do avanço", V_SEEK_PASSO, 9),                    // local: seekPassoLocal
+  ESC("Passo do avanço", V_SEEK_PASSO, 10),                    // local: seekPassoLocal
   ESC("Acelerar ao segurar", V_LIGA, 2),                      // local: seekAcelerarLocal
   LER("Entrar no Nuvio com um código"),
   ACAO("Addons de canais"),
@@ -4198,7 +4198,7 @@ int ajustes_abertura_animacao(void) {
 }
 // Sem depender do modo da interface (que pode nao estar definido no arranque).
 int ajustes_abertura_animacao_ligada(void) { return valor[AJ_ABERTURA_ANIM] != 4; }
-int ajustes_seek_passo(void) { int v = valor[AJ_SEEK_PASSO]; return v < 0 || v > 8 ? 0 : v; }
+int ajustes_seek_passo(void) { int v = valor[AJ_SEEK_PASSO]; return v < 0 || v > 9 ? 0 : v; }
 int ajustes_seek_acelerar(void) { return valor[AJ_SEEK_ACELERAR] != 1; }
 // LEGACY+ STEP 3: o som da LegacyMusic e do LegacyTube (ver AJ_LM_QUALIDADE).
 static int ajFaixa(int op, int n) { int v = valor[op]; return v < 0 || v >= n ? 0 : v; }

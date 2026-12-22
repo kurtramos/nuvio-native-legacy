@@ -16,7 +16,7 @@ static void rotulo(float s, const char *esperado) {
 
 int main(void) {
   const SeekParams outros = SEEKG_OUTROS, padrao = SEEKG_PADRAO;
-  const int seg[SEEKPASSO_N] = { 0, 1, 5, 10, 15, 30, 60, 300, 1800 };
+  const int seg[SEEKPASSO_N] = { 0, 1, 5, 10, 15, 30, 60, 300, 1800, 120 };
   int i;
   // Indice gravado -> segundos; fora da lista = Automatico.
   for (i = 0; i < SEEKPASSO_N; i++) CHECK(seekpasso_seg(i) == seg[i], "seg(%d) = %d", i, seekpasso_seg(i));
