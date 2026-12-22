@@ -31,6 +31,7 @@
 #include "pluginsui.h"
 #include "jogos.h"
 #include "jogosui.h"
+#include "multivisao.h"   // multiview (nosso, pre-2.1)
 #include "arena.h"
 #include "legacytube.h"
 #include "cast.h"
@@ -4693,6 +4694,72 @@ static void tocarLinkDoJogo(int entrada, int link) {
   }
 }
 
+// --- MULTIVIEW (nosso, pre-2.1; ver multivisao.c e docs/KURT-FORK.md) -------
+// O guia e a Arena pedem (mv_pedir_*); aqui o pedido e atendido: a URL do
+// quadro novo (o canal que ja toca empresta a dele), a capacidade, o player
+// principal PARADO (os decodificadores sao dos quadros) e, com a lista vazia,
+// o que tocava entra primeiro, com o som.
+static void mvPararPrincipal(void) {
+  player_descartar_retido();
+  if (player_mini_ativo()) player_fechar_mini();
+  if (player_aberto() || player_retido()) player_encerrar();
+  novaGeracaoFonte(); limparFontePendente(); preparoEspera = 0;
+  aguardandoFonte = 0;
+  stream_rodizio_parar();
+  if (lmus_tem()) lmus_parar();
+}
+// O que toca agora vira fonte de quadro (0 = nada tocando que sirva).
+static int mvDoPlayer(MvFonte *f) {
+  const Stream *st = stream_atual() >= 0 ? stream_item(stream_atual()) : NULL;
+  memset(f, 0, sizeof *f);
+  f->entrada = f->link = -1;
+  if (!(player_aberto() || player_mini_ativo()) || !st || !st->url[0]) return 0;
+  if (player_id_canal()[0]) {
+    f->origem = MV_ORIG_CANAL;
+    snprintf(f->id, sizeof f->id, "%s", player_id_canal());
+    snprintf(f->nome, sizeof f->nome, "%s", player_titulo_canal());
+    snprintf(f->base, sizeof f->base, "%s", atualCanalBase);
+  } else if (player_link_jogo() && ultJogoEntrada >= 0) {
+    const CatItem *ci = cat_item(player_indice());
+    f->origem = MV_ORIG_LINK;
+    f->entrada = ultJogoEntrada; f->link = ultJogoLink;
+    snprintf(f->nome, sizeof f->nome, "%s", ci ? ci->titulo : "");
+  } else return 0;
+  snprintf(f->url, sizeof f->url, "%s", st->url);
+  snprintf(f->cab, sizeof f->cab, "%s", st->cabecalhos);
+  return mv_resolver(f);   // so valida (proxy local nao serve)
+}
+static void mvAtender(MvFonte *f) {
+  static MvFonte atual;
+  int temAtual = mvDoPlayer(&atual);
+  if (f->origem == MV_ORIG_CANAL && temAtual && atual.origem == MV_ORIG_CANAL && !strcmp(atual.id, f->id)) {
+    snprintf(f->url, sizeof f->url, "%s", atual.url);
+    snprintf(f->cab, sizeof f->cab, "%s", atual.cab);
+  }
+  if (!mv_resolver(f)) {
+    ilha_avisar("multiview", ILHA_ERRO, NULL,
+                f->origem == MV_ORIG_CANAL
+                  ? i18n("Este canal precisa tocar antes: abra-o e adicione de novo.")
+                  : i18n("Este link não abre no multiview."), 4500, 0);
+    return;
+  }
+  // Semeia so com a lista vazia e quando o que toca nao e o proprio pedido.
+  if (mv_n() > 0 || (temAtual && !strcmp(atual.url, f->url))) temAtual = 0;
+  if (!mv_cabe(f, temAtual)) return;
+  mvPararPrincipal();
+  if (temAtual) mv_adicionar(&atual);
+  mv_adicionar(f);
+  if (mv_n() > 0) mv_abrir();
+}
+static void mvTelaCheia(const MvFonte *f) {
+  CatItem it;
+  printf("[multiview] tela cheia: %s\n", f->origem == MV_ORIG_CANAL ? "canal" : "link da Arena");
+  fflush(stdout);
+  if (f->origem == MV_ORIG_CANAL) {
+    if (guia_item_do_canal(f->id, f->nome, f->base, &it)) tocarCanal(&it);
+  } else if (f->origem == MV_ORIG_LINK) tocarLinkDoJogo(f->entrada, f->link);
+}
+
 // O CANAL NO AR VAI PARA O GUIA, sem recarregar (25/09/2026). O mesmo fluxo
 // muda so de retangulo: da tela cheia (ou do PiP de canto) para o preview
 // 800x450, com a janela andando em degraus (player_minimizar_para_guia). O
@@ -5513,6 +5580,8 @@ void app_evento(const SDL_Event *e) {
       !registro_aberto()) { stream_folha_evento(e); return; }
 #endif
   if (registro_evento(e)) return;
+  // MULTIVIEW (multivisao.c): aberto, e a tela inteira e come o teclado.
+  if (mv_aberto()) { mv_evento(e); return; }
   // O painel de envio do registro (Ajustes > Enviar registro, ou o "Enviar
   // agora" do painel): modal, come o teclado enquanto aberto.
   if (registro_envio_evento(e)) return;
@@ -6225,6 +6294,12 @@ void app_atualizar(float dt, Uint32 agora) {
   // Animacoes reduzidas valem para TODA mola e rampa do app (anim.h), nao so
   // para as telas que lembravam de perguntar. Uma leitura por quadro.
   anim_politica_reduzida = ajustes_animacoes_reduzidas();
+  // MULTIVIEW: pedidos do guia/Arena, as saidas (tela cheia, guia) e o passo.
+  { static MvFonte mvF;
+    if (mv_pedido(&mvF)) mvAtender(&mvF);
+    if (mv_pediu_tela_cheia(&mvF)) mvTelaCheia(&mvF);
+    if (mv_pediu_guia() && tela != TELA_GUIA) trocarTela(TELA_GUIA);
+    mv_atualizar(dt, agora); }
   // Os quatro ajustes da memoria de fonte (Reproducao > Escolha da fonte),
   // tambem uma leitura por quadro: fontepref.h.
   // "Preferir o mesmo grupo de fonte" governa as duas memorias: a escolha a
@@ -8856,6 +8931,16 @@ static int miniToquePermitido(void) {
 
 void app_desenhar(Uint32 agora) {
   relogioFocoValidar();
+  // MULTIVIEW: tela inteira (os quadros sao furos para os players do
+  // Kotlin); so a ilha por cima, para os avisos dele.
+  if (mv_aberto() && !registro_aberto()) {
+    gfx_sem_recorte();
+    mv_desenhar(agora);
+    ilha_relogio_visivel(0);
+    ilha_posicionar(1);
+    ilha_desenhar(agora);
+    return;
+  }
   // O GUIA DA 2.0 e tela inteira e opaco: nada do app por baixo (uma camada
   // de tela cheia a menos; o fundo dele e o assado do Borrada).
   if (novidades20_aberto() && !registro_aberto() && !player_aberto()) {

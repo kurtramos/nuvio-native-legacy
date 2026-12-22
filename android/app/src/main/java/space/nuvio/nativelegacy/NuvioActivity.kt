@@ -258,6 +258,7 @@ class NuvioActivity : SDLActivity() {
         mSurface.setZOrderMediaOverlay(true)
         mSurface.holder.setFormat(PixelFormat.TRANSLUCENT)
         NvPlayer.iniciar(this, camada)
+        Multivisao.iniciar(this, camada)   // multiview (nosso, pre-2.1): mesma camada
         NvPlayer.interfaceModo(interfaceMobile)
     }
 
@@ -770,6 +771,7 @@ class NuvioActivity : SDLActivity() {
         aplicarOrientacaoTouch()
         telaCheiaTouch()
         vigia?.frente(true)
+        Multivisao.retomar()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -786,6 +788,7 @@ class NuvioActivity : SDLActivity() {
         val ini = SystemClock.elapsedRealtime()
         vigia?.frente(false)
         NvPlayer.pausarPeloSistema()
+        Multivisao.pausar()
         val msPlayer = SystemClock.elapsedRealtime() - ini
         super.onPause()
         Log.i("nuvio", "[android] pausa: ${SystemClock.elapsedRealtime() - ini} ms no fio da interface (player $msPlayer ms)")
@@ -798,6 +801,7 @@ class NuvioActivity : SDLActivity() {
         vigia?.parar()
         fecharRede()
         NvPlayer.encerrar()
+        Multivisao.encerrar()
         val saindo = isFinishing
         super.onDestroy()
         // O nucleo C guarda estado global: sair do app e matar o processo, para

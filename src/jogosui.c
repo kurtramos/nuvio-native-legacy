@@ -36,6 +36,8 @@
 // minimo 44 dp (132 px reais: o lado curto da tela tem 1080 = ~360 dp) e o
 // dedo rola fileiras, pagina e lista.
 #include "jogosui.h"
+#include "ctxlista.h"
+#include "multivisao.h"   // segurar OK num link: multiview
 #include "perfiltv.h"
 #include "player.h"
 #include "streams.h"
@@ -805,8 +807,36 @@ static void teclaJogo(SDL_Keycode k) {
     default: break;
   }
 }
+// MULTIVIEW (nosso, pre-2.1; multivisao.h): SEGURAR OK num link o acrescenta
+// ao multiview; o toque curto toca o link como antes (agora no KEYUP, o
+// protocolo de ctxlista.h).
+static CtxHold mvHold;
+static int mvLinkFocado(void) {
+  return modo == MODO_JOGO && !fechando && coluna == 1 && focoLinha >= 0 && focoLinha < nVis &&
+         linhas[vis[focoLinha]].tipo == JG_LINHA_LINK;
+}
+static void mvPedirLinkFocado(void) {
+  const JgLinha *l;
+  const char *tit = "";
+  if (!mvLinkFocado()) return;
+  autoTocar = 0; autoDesde = 0;   // o "Assistir" automatico nao toca por tras do multiview
+  l = &linhas[vis[focoLinha]];
+  for (int i = 0; i < nLista; i++) if (lista[i].id == jogoId) { tit = lista[i].titulo; break; }
+  mv_pedir_link(l->entrada, l->link, tit[0] ? tit : l->rotulo);
+}
 static void evento_(const SDL_Event *e) {
   pediuRelogio = 0;
+  if (mv_disponivel() && modo == MODO_JOGO) {
+    switch (ctxhold_evento(&mvHold, e, mvLinkFocado())) {
+      case CTXH_CONSUMIDO: return;
+      case CTXH_TOQUE:
+        autoTocar = 0; autoDesde = 0;
+        if (mvLinkFocado()) escolher(vis[focoLinha]);
+        return;
+      case CTXH_LONGO: mvPedirLinkFocado(); return;   // dedo segurado
+      default: break;
+    }
+  }
   if (e->type != SDL_KEYDOWN) return;
   // Uma tecla devolve a rolagem ao foco (o dedo tinha rolado livre).
   livreY = livreFiltros = livreLista = livreLF = 0;
@@ -2145,6 +2175,10 @@ int jogosui_direita_livre(void) {
 }
 void jogosui_atualizar(float dt, Uint32 agora) {
   TXT_INI();
+  if (!mvLinkFocado()) ctxhold_cancelar(&mvHold);
+  else if (ctxhold_passo(&mvHold, agora, 0)) { mvPedirLinkFocado(); ctxhold_cancelar(&mvHold); }
+  else if (mvHold.armado && agora - mvHold.desde >= 150u)
+    ilha_atividade(i18n("Segure para o multiview"), ctxhold_progresso(&mvHold, agora));
   if (emEspera) { emEspera = 0; proximaCopia = 0; arProxCopia = 0; }
   if (teclado_aberto()) teclado_atualizar(dt, agora);
   atualizar_(dt, agora);
