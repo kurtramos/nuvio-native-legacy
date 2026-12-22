@@ -609,6 +609,66 @@ static void testar_step7_round2(void) {
   }
 }
 
+// CENTRAL DA PARTIDA (22/12/2026): o /summary inteiro, com as armadilhas reais:
+// os times do boxscore fora da ordem casa/fora, o "text" do lance depois do
+// type.text, textos em array (labels/stats) e o lado pelo id do time.
+static void testar_partida(void) {
+  static const char json[] =
+    "{\"boxscore\":{\"teams\":["
+      "{\"team\":{\"id\":\"22\"},\"statistics\":[{\"label\":\"FG\",\"displayValue\":\"30-78\"},{\"label\":\"Rebounds\",\"displayValue\":\"30\"}]},"
+      "{\"team\":{\"id\":\"17\"},\"statistics\":[{\"label\":\"FG\",\"displayValue\":\"29-64\"},{\"label\":\"Rebounds\",\"displayValue\":\"38\"}]}],"
+     "\"players\":[{\"team\":{\"id\":\"17\"},\"statistics\":[{\"labels\":[\"MIN\",\"PTS\",\"+/-\"],"
+       "\"athletes\":[{\"athlete\":{\"displayName\":\"Julius Randle\",\"shortName\":\"J. Randle\",\"jersey\":\"30\",\"position\":{\"abbreviation\":\"F\"}},"
+         "\"starter\":true,\"didNotPlay\":false,\"stats\":[\"22\",\"10\",\"+9\"]}],"
+       "\"totals\":[\"\",\"99\",\"\"]}]}]},"
+     "\"plays\":["
+       "{\"type\":{\"id\":\"110\",\"text\":\"Driving Layup Shot\"},\"text\":\"Jrue Holiday makes driving layup\",\"awayScore\":79,\"homeScore\":99,"
+        "\"period\":{\"number\":4},\"clock\":{\"displayValue\":\"8:40\"},\"scoringPlay\":true,\"scoreValue\":2,\"team\":{\"id\":\"22\"}},"
+       "{\"type\":{\"text\":\"Full Timeout\"},\"text\":\"Nets Full timeout\",\"awayScore\":79,\"homeScore\":99,"
+        "\"period\":{\"number\":4},\"clock\":{\"displayValue\":\"8:40\"},\"scoringPlay\":false,\"scoreValue\":0,\"team\":{\"id\":\"17\"}}],"
+     "\"winprobability\":[{\"homeWinPercentage\":0.5},{\"homeWinPercentage\":0.996}],"
+     "\"leaders\":[{\"team\":{\"id\":\"17\"},\"leaders\":[{\"name\":\"points\",\"displayName\":\"Points\","
+       "\"leaders\":[{\"displayValue\":\"19\",\"athlete\":{\"displayName\":\"Egor Demin\",\"shortName\":\"E. Demin\"}}]}]}],"
+     "\"gameInfo\":{\"venue\":{\"fullName\":\"Barclays Center\",\"address\":{\"city\":\"Brooklyn\",\"state\":\"NY\"}},\"attendance\":17732,"
+       "\"officials\":[{\"displayName\":\"Mark Lindsay\"},{\"displayName\":\"Nate Green\"}]},"
+     "\"videos\":[{\"headline\":\"Avdija jam\",\"duration\":25,\"thumbnail\":\"https://x/t.jpg\","
+       "\"links\":{\"source\":{\"href\":\"https://x/a.mp4\",\"HD\":{\"href\":\"https://x/hd.mp4\"}}}}],"
+     "\"header\":{\"competitions\":[{\"status\":{\"period\":4,\"type\":{\"state\":\"in\",\"shortDetail\":\"8:40 - 4th\"}},"
+       "\"broadcasts\":[{\"media\":{\"shortName\":\"NBA League Pass\"}},{\"media\":{\"shortName\":\"NBA League Pass\"}},{\"media\":{\"shortName\":\"KUNP 16\"}}],"
+       "\"competitors\":["
+        "{\"homeAway\":\"home\",\"score\":\"99\",\"team\":{\"id\":\"17\",\"abbreviation\":\"BKN\",\"displayName\":\"Brooklyn Nets\",\"name\":\"Nets\",\"color\":\"000000\","
+          "\"logos\":[{\"href\":\"https://a.espncdn.com/i/teamlogos/nba/500/bkn.png\"}]},"
+          "\"linescores\":[{\"displayValue\":\"32\"},{\"displayValue\":\"31\"}],\"record\":[{\"summary\":\"10-18\"}]},"
+        "{\"homeAway\":\"away\",\"score\":\"79\",\"team\":{\"id\":\"22\",\"abbreviation\":\"POR\",\"displayName\":\"Portland Trail Blazers\",\"name\":\"Trail Blazers\"},"
+          "\"linescores\":[{\"displayValue\":\"26\"},{\"displayValue\":\"23\"}]}]}]}}";
+  static ArPartida o;
+  assert(ar_parse_partida(json, "401910162", &o) == 1);
+  assert(o.estado == AR_ST_VIVO && !strcmp(o.relogio, "8:40 - 4th") && o.periodo == 4);
+  assert(!strcmp(o.tv, "NBA League Pass \xc2\xb7 KUNP 16"));
+  assert(!strcmp(o.lado[0].sigla, "BKN") && !strcmp(o.lado[1].sigla, "POR") && !strcmp(o.lado[1].curto, "Trail Blazers"));
+  assert(o.lado[0].nPer == 2 && !strcmp(o.lado[0].per[1], "31") && !strcmp(o.lado[0].recorde, "10-18"));
+  assert(!strcmp(o.lado[0].logo, "https://a.espncdn.com/i/teamlogos/nba/500/bkn.png"));
+  // Times do boxscore em ordem fora/casa: cada valor no seu lado.
+  assert(o.nEst == 2 && !strcmp(o.estCasa[0], "29-64") && !strcmp(o.estFora[0], "30-78") && !strcmp(o.estFora[1], "30"));
+  assert(o.nCols == 3 && !strcmp(o.col[2], "+/-"));
+  assert(o.lado[0].nAtl == 1 && !strcmp(o.lado[0].atl[0].nome, "J. Randle") && !strcmp(o.lado[0].atl[0].pos, "F") &&
+         o.lado[0].atl[0].titular && !o.lado[0].atl[0].naoJogou && !strcmp(o.lado[0].atl[0].est[2], "+9") &&
+         !strcmp(o.lado[0].tot[1], "99"));
+  // O texto do lance, nao o do type.
+  assert(o.nJog == 2 && o.jogTotal == 2 && !strcmp(o.jog[0].texto, "Jrue Holiday makes driving layup"));
+  assert(o.jog[0].marca == 1 && o.jog[0].pontos == 2 && o.jog[0].lado == 2 && o.jog[0].periodo == 4 &&
+         o.jog[0].placarCasa == 99 && o.jog[0].placarFora == 79 && !strcmp(o.jog[0].rel, "8:40"));
+  assert(o.jog[1].marca == 0 && o.jog[1].lado == 1);
+  assert(o.nWp == 2 && o.wp[0] == 50 && o.wp[1] == 100 && o.wpPer[1] == 4);
+  assert(o.lado[0].nLid == 1 && !strcmp(o.lado[0].lidCat[0], "Points") && !strcmp(o.lado[0].lidNome[0], "E. Demin") &&
+         !strcmp(o.lado[0].lidVal[0], "19"));
+  assert(!strcmp(o.local, "Barclays Center") && !strcmp(o.cidade, "Brooklyn, NY") && o.publico == 17732 &&
+         !strcmp(o.juizes, "Mark Lindsay, Nate Green"));
+  assert(o.nVid == 1 && !strcmp(o.vid[0].url, "https://x/hd.mp4") && !strcmp(o.vid[0].dur, "0:25"));
+  // Sem os dois times: nao e um jogo.
+  assert(ar_parse_partida("{\"header\":{}}", "x", &o) == 0);
+}
+
 int main(void) {
   testar_scoreboard();
   testar_gol_e_placar();
@@ -620,6 +680,7 @@ int main(void) {
   testar_thesportsdb_e_apisports();
   testar_epg_ph_e_fontes();
   testar_step7_round2();
+  testar_partida();
   printf("arena: ok\n");
   return 0;
 }
