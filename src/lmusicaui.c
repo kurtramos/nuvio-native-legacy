@@ -1036,7 +1036,7 @@ void lmusicaui_evento(const SDL_Event *e) {
     case SDLK_AUDIOPLAY: case SDLK_PAUSE: lmus_alternar_pausa(); return;
     case SDLK_AUDIONEXT: lmus_proxima(); return;
     case SDLK_AUDIOPREV: lmus_anterior(); return;
-    case SDLK_AUDIOSTOP: if (lmus_estado() == LM_TOCANDO) lmus_alternar_pausa(); return;
+    case SDLK_AUDIOSTOP: lmus_parar(); return;
     case SDLK_MENU: case SDLK_APPLICATION: {
       // No Tocando agora, sem item da fila em foco: o menu da musica atual
       // (seguir o artista, equalizador...).
