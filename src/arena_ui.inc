@@ -1337,6 +1337,91 @@ static void arDesenharCabecalho(Uint32 agora) {
   }
 }
 
+// O DESTAQUE COM O DETALHE DA ESPN no layout exato do mockup aprovado da Minha
+// Arena (22/12/2026), no cartao de 580 de altura: escudos de 124 em y 92,
+// nome (26) e "campanha · cestinha" (16); no meio o placar grande, a barra da
+// chance de vitoria (240) e as porcentagens; a fileira de y 352 com o quadro
+// de parciais (Q1..Q4, T) e o ultimo lance. Os botoes seguem no lugar.
+static void arHeroDetalhe(GfxRect hr, const ArJogo *j, Uint32 agora, float cr1, float cg1, float cb1, float cr2, float cg2, float cb2) {
+  float ix = hr.x + 60.0f, iw = hr.w - 120.0f, c1 = ix + iw / 6.0f, c2 = ix + iw * 0.5f, c3 = ix + iw * 5.0f / 6.0f;
+  float crY = hr.y + 92.0f + 62.0f, d = 124.0f;
+  char pCasa[20], pFora[20], t[160];
+  int vivo = j->estado == AR_ST_VIVO;
+  int quartos = j->esporte == JG_ESP_BASQUETE || j->esporte == JG_ESP_AMERICANO;
+  ar_mascarar_placar(0, j->casaPlacar, pCasa, sizeof pCasa);
+  ar_mascarar_placar(0, j->foraPlacar, pFora, sizeof pFora);
+  for (int sd = 0; sd < 2; sd++) {
+    float cc = sd ? c3 : c1;
+    const char *rec = sd ? j->foraRec : j->casaRec, *lid = sd ? j->foraLider : j->casaLider;
+    if (sd) arDesenharEscudo(c3, crY, d, j->fora, j->foraSigla, j->foraLogo, j->foraCor);
+    else arDesenharEscudo(c1, crY, d, j->casa, j->casaSigla, j->casaLogo, j->casaCor);
+    { TxtLinha tn = txt_linha_corta(TXT_G26B, sd ? j->fora : j->casa, 248, 250, 252, 255, iw / 3.0f - 12.0f);
+      txt_desenhar(tn, cc - tn.w * 0.5f, crY + d * 0.5f + 10.0f); }
+    snprintf(t, sizeof t, "%s%s%s", rec, rec[0] && lid[0] ? " \xc2\xb7 " : "", lid);
+    if (t[0]) { TxtLinha ts = txt_linha_cru(TXT_G16B, t, 169, 182, 198, 255);
+                if (ts.w > iw / 3.0f) ts = txt_linha_corta(TXT_G16B, lid, 169, 182, 198, 255, iw / 3.0f);
+                txt_desenhar(ts, cc - ts.w * 0.5f, crY + d * 0.5f + 48.0f); }
+  }
+  // O placar grande; um gol/cesta acende um brilho dourado por 1,8 s.
+  { float sy = hr.y + 158.0f;
+    if (!reduz() && j->placarMudouEm && agora - j->placarMudouEm < 1800u) {
+      float a = 1.0f - (float)(agora - j->placarMudouEm) / 1800.0f;
+      gfx_cor((GfxRect){ c2 - 150.0f, sy - 56.0f, 300.0f, 112.0f }, 0.3f, 0.95f, 0.76f, 0.19f, 0.30f * a);
+    }
+    arPlacarPecas(TXT_LOG_COD, pCasa, pFora, c2, sy, 1.0f, 1, NULL);
+    if (j->temChance) {
+      float bw = 240.0f, bx = c2 - bw * 0.5f, k = (float)j->chanceCasa / 100.0f, by = sy + 56.0f;
+      char pa[12], pb[12];
+      gfx_cor((GfxRect){ bx, by, bw * k, 8.0f }, 0.5f, cr1, cg1, cb1, 1.0f);
+      gfx_cor((GfxRect){ bx + bw * k, by, bw * (1.0f - k), 8.0f }, 0.5f, cr2, cg2, cb2, 1.0f);
+      snprintf(pa, sizeof pa, "%d%%", j->chanceCasa);
+      snprintf(pb, sizeof pb, "%d%%", 100 - j->chanceCasa);
+      { TxtLinha ta = txt_linha_cru(TXT_G14B, pa, 169, 182, 198, 255), tb = txt_linha_cru(TXT_G14B, pb, 169, 182, 198, 255);
+        txt_desenhar(ta, bx, by + 14.0f); txt_desenhar(tb, bx + bw - tb.w, by + 14.0f); }
+    } }
+  // A fileira de baixo: parciais e ultimo lance (caixas escuras de raio 16).
+  { float ry = hr.y + 352.0f, rx = ix, rh = 94.0f, rFim = ix + iw;
+    if (j->nPer > 0) {
+      int np = j->nPer > 6 ? 6 : j->nPer;
+      float nw = 76.0f, cw = 40.0f, tw = 46.0f, gw = 16.0f + nw + cw * (float)np + tw + 16.0f;
+      GfxRect g = { rx, ry, gw, rh };
+      gfx_cor(g, 16.0f / rh, 0.02f, 0.03f, 0.05f, 0.45f);
+      for (int k = 0; k <= np; k++) {
+        char h[8];
+        float colx = k < np ? g.x + 16.0f + nw + cw * (float)k : g.x + 16.0f + nw + cw * (float)np, colw = k < np ? cw : tw;
+        int atual = vivo && k == np - 1;
+        TxtLinha th;
+        if (k == np) snprintf(h, sizeof h, "T");
+        else if (quartos) snprintf(h, sizeof h, "Q%d", k + 1);
+        else snprintf(h, sizeof h, "%d", k + 1);
+        th = atual ? txt_linha_cru(TXT_G16B, h, 61, 220, 151, 255) : txt_linha_cru(TXT_G16B, h, 169, 182, 198, 255);
+        txt_desenhar(th, colx + (colw - th.w) * 0.5f, g.y + 10.0f);
+        for (int sd = 0; sd < 2; sd++) {
+          const char *v = k < np ? (sd ? j->foraPer[k] : j->casaPer[k]) : (sd ? j->foraPlacar : j->casaPlacar);
+          TxtLinha tv = txt_linha_cru(k == np ? TXT_G18M : TXT_G16B, v[0] ? v : "-", 244, 247, 251, 255);
+          txt_desenhar(tv, colx + (colw - tv.w) * 0.5f, g.y + 10.0f + 26.0f * (float)(sd + 1));
+        }
+      }
+      for (int sd = 0; sd < 2; sd++) {
+        TxtLinha tn = txt_linha_cru(TXT_G16B, sd ? j->foraSigla : j->casaSigla, 244, 247, 251, 255);
+        txt_desenhar(tn, g.x + 16.0f, g.y + 10.0f + 26.0f * (float)(sd + 1));
+      }
+      rx += gw + 14.0f;
+    }
+    if (j->ultimoLance[0] && rFim - rx > 160.0f) {
+      GfxRect u = { rx, ry, rFim - rx, rh };
+      char k[96], rel[32], *traco;
+      snprintf(rel, sizeof rel, "%s", j->relogio);
+      traco = strstr(rel, " - ");
+      if (traco) *traco = 0;
+      idioma_maiusc(k, sizeof k, i18n("Último lance"));
+      if (rel[0] && vivo) { size_t n = strlen(k); snprintf(k + n, sizeof k - n, " \xc2\xb7 %s", rel); }
+      gfx_cor(u, 16.0f / rh, 0.02f, 0.03f, 0.05f, 0.45f);
+      { TxtLinha tk = txt_linha_cru(TXT_G14B, k, 169, 182, 198, 255); txt_desenhar(tk, u.x + 18.0f, u.y + 14.0f); }
+      txt_bloco_corta(TXT_G18M, j->ultimoLance, 244, 247, 251, u.x + 18.0f, u.y + 40.0f, u.w - 36.0f, 24.0f, 1.0f, 2);
+    } }
+}
+
 static void arDesenharMinhaArena(Uint32 agora, float topoY) {
   float x0 = xConteudo(), wTot = xFim() - x0;
   int emp = arEmpilhado();
@@ -1346,7 +1431,7 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
   // ou ultimo lance, o destaque ganha uma fileira (quadro de parciais + ultimo
   // lance); a coluna "Placares ao vivo" ao lado cresce junto.
   const ArJogo *hj = (arHeroIdx >= 0 && arHeroIdx < arNJogos) ? &arJogos[arHeroIdx] : NULL;
-  float heroExtra = (!emp && hj && hj->estado != AR_ST_AGENDADO && !esc && (hj->nPer > 0 || hj->ultimoLance[0])) ? 96.0f : 0.0f;
+  float heroExtra = (!emp && hj && hj->estado != AR_ST_AGENDADO && !esc && (hj->nPer > 0 || hj->ultimoLance[0])) ? 112.0f : 0.0f;
   float heroH = emp ? 380.0f : 468.0f + heroExtra;
   float vivoX = emp ? x0 : (x0 + heroW + 24.0f);
   float vivoW = emp ? wTot : (wTot - heroW - 24.0f);
@@ -1460,7 +1545,10 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
         }
       }
 
-      // 3 colunas: Casa | Placar (ou hora/VS) + estadio | Fora
+      // 3 colunas: Casa | Placar (ou hora/VS) + estadio | Fora. Com o detalhe
+      // da ESPN, o layout exato do mockup da Minha Arena (arHeroDetalhe).
+      if (heroExtra > 0.0f) arHeroDetalhe(hr, j, agora, cr1, cg1, cb1, cr2, cg2, cb2);
+      else
       {
         float c1 = hr.x + hr.w * 0.21f, c2 = hr.x + hr.w * 0.50f, c3 = hr.x + hr.w * 0.79f;
         float nomeY = cy + crestD * 0.5f - 6.0f;
@@ -1533,38 +1621,6 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
         }
       }
 
-      // Parciais + ultimo lance (a fileira de heroExtra).
-      if (heroExtra > 0.0f) {
-        float ry = by - 14.0f - 92.0f, rx = hr.x + 28.0f, rFim = hr.x + hr.w - 28.0f;
-        if (j->nPer > 0) {
-          int np = j->nPer > 6 ? 6 : j->nPer;
-          float cw = 40.0f, gw = 70.0f + cw * (float)np + 16.0f;
-          GfxRect g = { rx, ry, gw, 80.0f };
-          gfx_cor(g, 14.0f / g.h, 0.02f, 0.03f, 0.05f, 0.45f);
-          for (int k = 0; k < np; k++) {
-            char h[6];
-            TxtLinha th;
-            snprintf(h, sizeof h, "%d", k + 1);
-            th = txt_linha(TXT_G14B, h, 169, 182, 198, 255);
-            txt_desenhar(th, g.x + 70.0f + cw * (float)k + (cw - th.w) * 0.5f, g.y + 8.0f);
-            for (int sd = 0; sd < 2; sd++) {
-              TxtLinha tv = txt_linha(TXT_G16B, sd ? j->foraPer[k] : j->casaPer[k], 244, 247, 251, 255);
-              txt_desenhar(tv, g.x + 70.0f + cw * (float)k + (cw - tv.w) * 0.5f, g.y + 30.0f + 24.0f * (float)sd);
-            }
-          }
-          for (int sd = 0; sd < 2; sd++) {
-            TxtLinha tn = txt_linha_corta(TXT_G16B, sd ? j->foraSigla : j->casaSigla, 244, 247, 251, 255, 60.0f);
-            txt_desenhar(tn, g.x + 12.0f, g.y + 30.0f + 24.0f * (float)sd);
-          }
-          rx += gw + 14.0f;
-        }
-        if (j->ultimoLance[0] && rFim - rx > 160.0f) {
-          GfxRect u = { rx, ry, rFim - rx, 80.0f };
-          gfx_cor(u, 14.0f / u.h, 0.02f, 0.03f, 0.05f, 0.45f);
-          { TxtLinha tk = txt_linha_corta(TXT_G14B, i18n("Último lance"), 169, 182, 198, 255, u.w - 32.0f); txt_desenhar(tk, u.x + 16.0f, u.y + 10.0f); }
-          txt_bloco_corta(TXT_G18M, j->ultimoLance, 244, 247, 251, u.x + 16.0f, u.y + 32.0f, u.w - 32.0f, 22.0f, 1.0f, 2);
-        }
-      }
       // Divisor sutil + botoes de acao
       gfx_cor((GfxRect){ hr.x + 28.0f, by - 14.0f, hr.w - 56.0f, 1.0f }, 0.0f, 1.0f, 1.0f, 1.0f, 0.08f);
       {
@@ -1572,6 +1628,7 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
         float w0, w1, w2;
         int ai = arAddonIdx(arHeroAddonId);
         if (arHeroCanal.valido) snprintf(b0, sizeof b0, "%s \xc2\xb7 %.24s", i18n("Assistir"), arHeroCanal.nome);
+        else if (heroExtra > 0.0f) snprintf(b0, sizeof b0, "%s", i18n("Assistir · melhor link"));
         else snprintf(b0, sizeof b0, "%s", i18n("Assistir"));
         if (celular() && castui_pode_enviar()) snprintf(b1, sizeof b1, "%s", i18n("Enviar para a TV"));
         else if (ai >= 0 && lista[ai].nLinks > 0) snprintf(b1, sizeof b1, i18n("Todos os %d links"), lista[ai].nLinks);

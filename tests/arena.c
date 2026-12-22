@@ -678,7 +678,7 @@ static void testar_scoreboard_extras(void) {
         "\"probability\":{\"homeWinPercentage\":0.876,\"awayWinPercentage\":0.124}}},"
       "\"competitors\":["
         "{\"homeAway\":\"home\",\"score\":\"124\",\"team\":{\"id\":\"14\",\"shortDisplayName\":\"Heat\",\"abbreviation\":\"MIA\"},"
-         "\"linescores\":[{\"value\":40.0},{\"value\":25.0}],"
+         "\"linescores\":[{\"value\":40.0},{\"value\":25.0}],\"records\":[{\"name\":\"overall\",\"summary\":\"19-9\"}],"
          "\"leaders\":[{\"name\":\"points\",\"leaders\":[{\"displayValue\":\"24\",\"athlete\":{\"shortName\":\"G. Antetokounmpo\"}}]}]},"
         "{\"homeAway\":\"away\",\"score\":\"120\",\"team\":{\"id\":\"4\",\"shortDisplayName\":\"Bulls\",\"abbreviation\":\"CHI\"},"
          "\"linescores\":[{\"value\":28.0},{\"value\":25.0}]}"
@@ -690,6 +690,7 @@ static void testar_scoreboard_extras(void) {
   assert(!strcmp(v[0].casaLider, "G. Antetokounmpo 24") && !v[0].foraLider[0]);
   assert(!strcmp(v[0].ultimoLance, "Matas Buzelis enters the game"));   // nao o type.text
   assert(v[0].temChance && v[0].chanceCasa == 88);
+  assert(!strcmp(v[0].casaRec, "19-9") && !v[0].foraRec[0]);
 }
 
 int main(void) {

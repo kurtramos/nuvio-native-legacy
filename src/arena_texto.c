@@ -231,6 +231,11 @@ static void lerParciaisLider(const char *ct, const char *ctf, ArJogo *j, int lad
     ls = js_prox(lf);
   }
   if (k > j->nPer) j->nPer = k;
+  { const char *rc = js_array(ct, ctf, "records");
+    if (rc && rc < ctf) {
+      const char *rcf = js_fim(rc);
+      if (rcf && rcf <= ctf) js_texto(rc, rcf, "summary", lado ? j->foraRec : j->casaRec, sizeof j->casaRec);
+    } }
   ld = js_array(ct, ctf, "leaders");
   if (ld && ld < ctf) {
     const char *ldf = js_fim(ld), *l1;

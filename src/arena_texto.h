@@ -79,6 +79,7 @@ typedef struct {
   int    nPer;
   char   casaPer[8][6], foraPer[8][6];
   char   casaLider[48], foraLider[48];   // "G. Antetokounmpo 24"
+  char   casaRec[16], foraRec[16];       // campanha ("19-9"), records[0].summary
   char   ultimoLance[120];
   int    temChance, chanceCasa;          // chanceCasa 0..100 quando temChance
 } ArJogo;

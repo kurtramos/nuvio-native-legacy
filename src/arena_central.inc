@@ -405,7 +405,11 @@ static int mcColuna(float x, float w, float a, float dy) {
       int atual = k < np && estado == AR_ST_VIVO && k + 1 == mc.periodo;
       float colx = k < np ? bx + 24.0f + nw + cw * (float)k : bx + tw - 24.0f - tcw, colw = k < np ? cw : tcw;
       TxtLinha th;
-      if (k < np) snprintf(h, sizeof h, "%d", k + 1); else snprintf(h, sizeof h, "T");
+      // Q1..Q4 no basquete e no futebol americano, P1..P3 no hoquei (mockup).
+      if (k == np) snprintf(h, sizeof h, "T");
+      else if (mcJogo.esporte == JG_ESP_BASQUETE || mcJogo.esporte == JG_ESP_AMERICANO) snprintf(h, sizeof h, "Q%d", k + 1);
+      else if (mcJogo.esporte == JG_ESP_HOQUEI) snprintf(h, sizeof h, "P%d", k + 1);
+      else snprintf(h, sizeof h, "%d", k + 1);
       th = atual ? txt_linha_cru(TXT_G18M, h, (int)(ar_ * 255), (int)(ag * 255), (int)(ab * 255), 255) : txt_linha_cru(TXT_G18M, h, 169, 182, 198, 255);
       txt_desenhar(th, colx + (colw - th.w) * 0.5f, yy + 14.0f);
       for (int sd = 0; sd < 2; sd++) {

@@ -276,7 +276,8 @@ static float chipH(void) { float t = toqueMin() * 0.66f; return t > CHIP_H ? t :
 static float botaoH(void) { float t = toqueMin() * 0.75f; return t > BOTAO_H_PRIMARIO ? t : BOTAO_H_PRIMARIO; }
 // O destaque logo abaixo dos filtros (que crescem no celular).
 static float destY(void) { return TOPO + chipH() + 28.0f; }
-static float linhaH(void) { float t = toqueMin(); return t > LINHA_H ? t : LINHA_H; }
+// Na central (abas) a linha do link e a do mockup: 66 em vez de 84.
+static float linhaH(void) { float t = toqueMin(), b = mcTemAbas() ? 66.0f : LINHA_H; return t > b ? t : b; }
 // A ilha no alto a direita no ultimo quadro, em px desta camada: o relogio, um
 // aviso ou o que toca em segundo plano (que aparece mesmo com o relogio
 // desligado e e bem mais larga). O modal/painel crescido (alto) nao conta: ele
@@ -746,13 +747,16 @@ static int teclaCentral(SDL_Keycode k) {
 static void teclaJogo(SDL_Keycode k) {
   if (teclaCentral(k)) return;
   switch (k) {
+    // CENTRAL (abas): a ordem e os filtros dividem UMA fileira (mockup):
+    // Cima sai dela para as abas, Baixo para a lista, Esquerda/Direita anda nela.
     case SDLK_UP:
-      if (coluna == 1) { if (focoLinha > 0) focoLinha--; else coluna = nLfs > 1 ? 0 : -1; }
-      else if (coluna == 0) coluna = -1;
+      if (coluna == 1) { if (focoLinha > 0) focoLinha--; else coluna = mcTemAbas() ? -1 : (nLfs > 1 ? 0 : -1); }
+      else if (coluna == 0) coluna = mcTemAbas() ? -2 : -1;
       else if (coluna == -1 && mcTemAbas()) coluna = -2;
       break;
     case SDLK_DOWN:
-      if (coluna == -1) coluna = nLfs > 1 ? 0 : (nVis ? 1 : (semLinksBotao() ? 0 : -1));
+      if ((coluna == -1 || coluna == 0) && mcTemAbas()) coluna = nVis ? 1 : (semLinksBotao() ? 0 : coluna);
+      else if (coluna == -1) coluna = nLfs > 1 ? 0 : (nVis ? 1 : (semLinksBotao() ? 0 : -1));
       else if (coluna == 0) { if (nVis) coluna = 1; }
       else if (focoLinha + 1 < nVis) focoLinha++;
       break;
@@ -766,10 +770,12 @@ static void teclaJogo(SDL_Keycode k) {
     case SDLK_LEFT:
       if (coluna == -1 && focoOrdem > 0) focoOrdem--;
       else if (coluna == 0 && focoLF > 0) focoLF--;
+      else if (coluna == 0 && mcTemAbas()) { coluna = -1; focoOrdem = 1; }
       else fecharPainel();
       break;
     case SDLK_RIGHT:
       if (coluna == -1 && focoOrdem < 1) focoOrdem++;
+      else if (coluna == -1 && mcTemAbas() && nLfs > 1) { coluna = 0; focoLF = 0; }
       else if (coluna == 0 && focoLF + 1 < nLfs) focoLF++;
       break;
     case SDLK_RETURN: case SDLK_KP_ENTER:
@@ -892,6 +898,7 @@ typedef struct {
   float e;                 // a animacao (0..1, ja com a curva)
   float topoLista, fimLista, xLista, wLista;
   float yLF;               // y dos filtros dos links (se houver)
+  float xLF, wLF;          // onde os filtros comecam e quanto cabem (central: depois da ordem)
 } PainelL;
 static float cabecalhoFolhaH(void) { return 136.0f + 96.0f + 28.0f; }   // ver cabecalhoFolha
 // Onde a fileira [y, y + h) do cabecalho do painel termina a direita sem passar
@@ -945,10 +952,18 @@ static PainelL painelLayout(void) {
   { float pad = L.lado ? 36.0f : 40.0f, y = L.p.y + (L.lado ? 30.0f : 24.0f);
     if (!L.lado || W - L.p.w - xConteudo() < 360.0f) y += cabecalhoFolhaH();
     y += mcAbasH();   // as abas da central (so com o jogo da ESPN)
-    if (ordemEmBaixo(L.p.x + pad, L.p.w - 2.0f * pad, y)) y += chipH() + 14.0f;
-    y += 70.0f;   // "Todos os links  51"
-    L.yLF = y;
-    if (nLfs > 1) y += chipH() + 22.0f;
+    L.xLF = L.p.x + pad; L.wLF = L.p.w - 2.0f * pad;
+    if (mcTemAbas()) {
+      // Central: sem o titulo "Todos os links"; ordem e filtros na mesma fileira.
+      L.yLF = y;
+      L.xLF += larguraOrdem() + 18.0f; L.wLF -= larguraOrdem() + 18.0f;
+      y += chipH() + 20.0f;
+    } else {
+      if (ordemEmBaixo(L.p.x + pad, L.p.w - 2.0f * pad, y)) y += chipH() + 14.0f;
+      y += 70.0f;   // "Todos os links  51"
+      L.yLF = y;
+      if (nLfs > 1) y += chipH() + 22.0f;
+    }
     L.topoLista = y;
     L.fimLista = L.p.y + L.p.h - 16.0f;
     L.xLista = L.p.x + pad - 12.0f;
@@ -1748,9 +1763,9 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
       snprintf(baixo, sizeof baixo, "%s", a->detalhe);
   } else snprintf(baixo, sizeof baixo, "%s", a->tipo == JG_LINHA_BUSCANDO ? i18n("Buscando links…") : a->rotulo);
   if (dir - x < 60.0f) dir = x + 60.0f;
-  tn = txt_linha_corta(TXT_ILHA_ITEM, cima, TX, dir - x);
+  tn = txt_linha_corta(mcTemAbas() ? TXT_G20B : TXT_ILHA_ITEM, cima, TX, dir - x);
   if (baixo[0]) {
-    tt = txt_linha_corta(TXT_G18M, baixo, TX, dir - x);
+    tt = txt_linha_corta(mcTemAbas() ? TXT_G16B : TXT_G18M, baixo, TX, dir - x);
     txt_desenhar(tn, x, yc - (tn.h + 3 + tt.h) * 0.5f);
     txt_desenhar_alpha(tt, x, yc - (tn.h + 3 + tt.h) * 0.5f + tn.h + 3, 0.6f);
   } else txt_desenhar(tn, x, yc - tn.h * 0.5f);
@@ -1800,6 +1815,14 @@ static void desenharJogo(void) {
       }
     }
     for (int i = 0; i < nLinhas; i++) { nl += linhas[i].tipo == JG_LINHA_LINK; busca |= linhas[i].tipo == JG_LINHA_BUSCANDO; }
+    // CENTRAL: so as pilulas de ordem no comeco da fileira (os filtros seguem nela).
+    if (mcTemAbas()) {
+      float hOrd = chipH(), w1 = botao_largura(i18n("Melhores primeiro"), NULL, ordemMelhor), w2 = botao_largura(i18n("Por addon"), NULL, !ordemMelhor);
+      GfxRect r1 = { x, P.yLF, w1, hOrd }, r2 = { x + w1 + 10.0f, P.yLF, w2, hOrd };
+      botao_pilula(r1, i18n("Melhores primeiro"), NULL, coluna == -1 && focoOrdem == 0 ? 1.0f : 0.0f, ordemMelhor, 0, 1.0f);
+      botao_pilula(r2, i18n("Por addon"), NULL, coluna == -1 && focoOrdem == 1 ? 1.0f : 0.0f, !ordemMelhor, 0, 1.0f);
+      if (!fechando) { alvo(r1, clipP, NULL, ptOrdem, 1, 0); alvo(r2, clipP, NULL, ptOrdem, 0, 0); }
+    } else
     // "Todos os links  51" + seletor [Melhores primeiro | Por addon]
     { float hOrd = chipH(), wOrd1 = botao_largura(i18n("Melhores primeiro"), NULL, ordemMelhor), wOrd2 = botao_largura(i18n("Por addon"), NULL, !ordemMelhor);
       float totOrd = wOrd1 + 10.0f + wOrd2;
@@ -1834,7 +1857,7 @@ static void desenharJogo(void) {
     // Filtros dos links (so com o que existe), numa fileira que rola.
     if (nLfs > 1) {
       float pos = 0.0f, ini = 0.0f, fim = 0.0f, cx, h = chipH(), tot;
-      GfxRect clip = { x - 12.0f, P.yLF - 14.0f, w + 24.0f, h + 32.0f };
+      GfxRect clip = { P.xLF - 12.0f, P.yLF - 14.0f, P.wLF + 24.0f, h + 32.0f };
       for (int k = 0; k < nLfs; k++) {
         char rot[96]; float bw;
         rotuloLF(k, rot, sizeof rot);
@@ -1843,9 +1866,9 @@ static void desenharJogo(void) {
         pos += bw + 10.0f;
       }
       tot = pos - 10.0f;
-      if (!livreLF) { if (fim - rolarLF > w) rolarLF = fim - w; if (ini < rolarLF) rolarLF = ini; }
-      rolarLF = limita(rolarLF, 0.0f, tot - w > 0.0f ? tot - w : 0.0f);
-      cx = x - rolarLF;
+      if (!livreLF) { if (fim - rolarLF > P.wLF) rolarLF = fim - P.wLF; if (ini < rolarLF) rolarLF = ini; }
+      rolarLF = limita(rolarLF, 0.0f, tot - P.wLF > 0.0f ? tot - P.wLF : 0.0f);
+      cx = P.xLF - rolarLF;
       gfx_recorte(clip.x, clip.y, clip.w, clip.h);
       for (int k = 0; k < nLfs; k++) {
         char rot[96]; float bw;
@@ -2103,7 +2126,7 @@ int jogosui_direita_livre(void) {
   if (coluna == -3) return 0;
   if (coluna == -2) { int v[MC_N], n = mcAbasVisiveis(v); return mcPosAba(mcAbaValida()) + 1 >= n; }
   if (coluna == 2) return mcAbaValida() == MC_LINKS || mcDireitaLivre();
-  return coluna == 1 || (coluna == -1 && focoOrdem >= 1) || (coluna == 0 && focoLF + 1 >= nLfs);
+  return coluna == 1 || (coluna == -1 && focoOrdem >= 1 && !(mcTemAbas() && nLfs > 1)) || (coluna == 0 && focoLF + 1 >= nLfs);
 }
 void jogosui_atualizar(float dt, Uint32 agora) {
   TXT_INI();
