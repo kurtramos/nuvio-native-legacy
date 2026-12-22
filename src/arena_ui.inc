@@ -418,6 +418,12 @@ static void arAbrirLinksDe(int id, const ArJogo *j) {
     arZona = AR_ZONA_LISTA;
   }
 }
+// WATCH: o painel de links e, chegando os links, o melhor toca sozinho
+// (autoTocar em jogosui.c). Sem par nos addons ainda, o painel procura (esperaLinks).
+static void arAssistirDe(int id, const ArJogo *j) {
+  arAbrirLinksDe(id, j);
+  if (modo == MODO_JOGO) { autoTocar = 1; autoDesde = 0; }
+}
 // O botao do painel sem links: fecha o painel e vai para a aba Add-ons.
 static void arIrAddons(void) {
   voltarAoPainel();
@@ -491,8 +497,7 @@ static void arPtHeroBtn(int i, int b) {
   }
   if (i == 0) {
     if (arHeroCanal.valido) arPedirCanal(&arHeroCanal);
-    else if (arAddonIdx(arHeroAddonId) >= 0) arAbrirLinksDe(arHeroAddonId, &arJogos[arHeroIdx]);
-    else arAbrirCentral(&arJogos[arHeroIdx]);
+    else arAssistirDe(arHeroAddonId, &arJogos[arHeroIdx]);
   } else if (i == 1) {
     if (celular() && castui_pode_enviar()) castui_abrir_envio();
     else arAbrirLinksDe(arHeroAddonId, &arJogos[arHeroIdx]);
@@ -508,7 +513,7 @@ static void arPtCentralBtn(int i, int b) {
   if (i == -1) { arModal = AR_MOD_NADA; return; }
   if (i == 0) {
     if (arCentralCanal.valido) { arModal = AR_MOD_NADA; arPedirCanal(&arCentralCanal); }
-    else arAbrirLinksDe(arCentralAddonId, &arCentralJogo);
+    else arAssistirDe(arCentralAddonId, &arCentralJogo);
   } else if (i == 1) {
     arAbrirLinksDe(arCentralAddonId, &arCentralJogo);
   } else if (i == 2) {

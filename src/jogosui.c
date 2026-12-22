@@ -156,6 +156,13 @@ static int    livreY, livreX[SEC_N], livreFiltros, livreLista, livreLF;
 // jogo da ESPN e casado de novo com os jogos dos addons que ja chegaram
 // (arena_vincular_addon) e, casou, o painel vira o do jogo. Os addons
 // terminaram sem par: "Nenhum link agora" e um botao para a aba Add-ons.
+// WATCH TOCA O MELHOR LINK DIRETO (dono, 22/12/2026): o painel abre como
+// antes e, AUTO_MS depois do primeiro link valido (outros addons e a medicao
+// de velocidade chegando), o primeiro da ordem "Melhores primeiro" toca
+// sozinho. Qualquer tecla no painel cancela (a pessoa vai escolher).
+#define AUTO_MS 2500u
+static int     autoTocar;
+static Uint32  autoDesde;
 static int     esperaLinks;           // 1 = painel aberto, jogo ainda sem par (jogoId -1)
 static ArJogo  esperaJogo;            // o jogo da ESPN
 static JgJogo  esperaCab;             // o cabecalho do painel enquanto procura
@@ -506,6 +513,23 @@ static void copiar(Uint32 agora) {
       if (achou >= 0) focoLinha = achou;
     }
     if (focoLinha >= nVis) focoLinha = nVis ? nVis - 1 : 0;
+    if (autoTocar) {
+      int best = -1, busca = 0;
+      Uint32 t = SDL_GetTicks();
+      for (int i = 0; i < nLinhas; i++) busca |= linhas[i].tipo == JG_LINHA_BUSCANDO;
+      for (int i = 0; i < nVis && best < 0; i++)
+        if (linhas[vis[i]].tipo == JG_LINHA_LINK && !linhas[vis[i]].outro) best = i;
+      if (best >= 0) {
+        if (!autoDesde) autoDesde = t ? t : 1u;
+        if (t - autoDesde >= AUTO_MS || (!busca && !esperaLinks && jogos_andamento(NULL, NULL))) {
+          autoTocar = 0; autoDesde = 0;
+          focoLinha = best; coluna = 1;
+          printf("[arena] Assistir: toca o melhor link (%d de %d)\n", best + 1, nVis);
+          fflush(stdout);
+          escolher(vis[best]);
+        }
+      } else if (!esperaLinks && !busca && jogos_andamento(NULL, NULL)) autoTocar = 0;   // nada para tocar: fica a lista
+    }
     // Sem filtros desenhados (um so, "Todos"), o foco fica na lista. O foco nas
     // pilulas de ordem ("Melhores primeiro | Por addon", coluna -1) fica onde
     // esta: esta copia roda a cada 400 ms e nao pode puxa-lo de volta.
@@ -565,7 +589,7 @@ static void abrirJogoEspera(const ArJogo *j) {
   proximaCopia = 0;
 }
 static void voltarAoPainel(void) {
-  esperaLinks = 0;
+  esperaLinks = 0; autoTocar = 0; autoDesde = 0;
   modo = MODO_PAINEL; jogoId = -1; coluna = 0; fechando = 0;
   painelT = 0.0f;
   proximaCopia = 0;
@@ -690,7 +714,7 @@ static void evento_(const SDL_Event *e) {
   for (int s = 0; s < SEC_N; s++) livreX[s] = 0;
   // Tecla com o painel saindo: ele sai de vez e a tecla vale para o hub.
   if (modo == MODO_JOGO && fechando) voltarAoPainel();
-  if (modo == MODO_JOGO) teclaJogo(e->key.keysym.sym);
+  if (modo == MODO_JOGO) { autoTocar = 0; autoDesde = 0; teclaJogo(e->key.keysym.sym); }
   else teclaPainel(e->key.keysym.sym);
 }
 
