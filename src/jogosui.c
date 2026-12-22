@@ -36,6 +36,10 @@
 // minimo 44 dp (132 px reais: o lado curto da tela tem 1080 = ~360 dp) e o
 // dedo rola fileiras, pagina e lista.
 #include "jogosui.h"
+#include "perfiltv.h"
+#include "player.h"
+#include "streams.h"
+#include "video.h"
 #include "jogos.h"
 #include "livetv_regras.h"
 #include "addons.h"
@@ -163,6 +167,30 @@ static int    livreY, livreX[SEC_N], livreFiltros, livreLista, livreLF;
 #define AUTO_MS 2500u
 static int     autoTocar;
 static Uint32  autoDesde;
+// CENTRAL DA PARTIDA (arena_central.inc): o jogo da ESPN do painel, o summary
+// copiado, a aba e o foco. coluna -2 = abas, 2 = conteudo da aba, -3 = botoes
+// do cartao "Pronto para assistir" na coluna da esquerda.
+enum { MC_LINKS = 0, MC_LANCES, MC_BOX, MC_TIMES, MC_INFO, MC_VIDEOS, MC_N };
+static int       mcTem, mcCarreg, mcAba, mcFoco, mcFiltro, mcLadoBox, mcNoChip = 1, mcFocoChip, mcFocoVid, mcFocoPronto;
+static unsigned  mcVer;
+static float     mcRolar;
+static ArJogo    mcJogo;
+static ArPartida mc;
+static char      mcPedidoUrl[300], mcPedidoTit[120];
+static int   mcTemAbas(void);
+static float mcAbasH(void);
+static int   mcAbaValida(void);
+static int   mcPosAba(int aba);
+static int   mcAbasVisiveis(int *v);
+static void  mcAbasDesenhar(float x, float y, float w, GfxRect clip);
+static void  mcConteudo(GfxRect a, GfxRect clip);
+static int   mcColuna(float x, float w, float a, float dy);
+static int   mcTecla(SDL_Keycode k);
+static int   mcDireitaLivre(void);
+static void  mcCopiar(void);
+static void  mcDefinir(const ArJogo *j, int aba);
+static int   mcProntoVisivel(void);
+static void  mcTocarVideo(int i);
 static int     esperaLinks;           // 1 = painel aberto, jogo ainda sem par (jogoId -1)
 static ArJogo  esperaJogo;            // o jogo da ESPN
 static JgJogo  esperaCab;             // o cabecalho do painel enquanto procura
@@ -451,6 +479,7 @@ static void ptOrdem(int qual, int b) {
   focoLinha = 0; rolarLista = 0.0f; proximaCopia = 0;
 }
 
+static void escolher(int i);
 static void copiar(Uint32 agora) {
   int focado, antes = idFocado, pede;
   // A lista de addons cresceu depois da leitura (perfil carregando): le de
@@ -491,6 +520,7 @@ static void copiar(Uint32 agora) {
     if (modo == MODO_JOGO && focoLinha < nVis) { fe = linhas[vis[focoLinha]].entrada; fl = linhas[vis[focoLinha]].link; }
     nLinhas = alvo >= 0 ? jogos_linhas(alvo, linhas, JG_MAX_LINHAS) : 0;
     if (modo != MODO_JOGO) return;
+    mcCopiar();
     // A medicao de velocidade (HEAD nos links) so serve para "Melhores
     // primeiro": em "Por addon" nada e pedido aos servidores dos addons.
     if (ordemMelhor) jogos_links_sondar(jogoId);
@@ -557,6 +587,7 @@ static void escolher(int i) {
 static void abrirJogo(int id) {
   if (id < 0) return;
   esperaLinks = 0;
+  mcDefinir(NULL, MC_LINKS);
   modo = MODO_JOGO; jogoId = id; fechando = 0;
   coluna = 1; focoLF = lfiltro = focoLinha = 0; nLfs = nVis = 0;
   rolarLista = rolarLF = 0.0f; livreLista = livreLF = 0;
@@ -582,6 +613,7 @@ static void abrirJogoEspera(const ArJogo *j) {
     snprintf(esperaCab.statusTxt, sizeof esperaCab.statusTxt, "%s", j->relogio);
   }
   esperaLinks = 1;
+  mcDefinir(j, MC_LINKS);
   modo = MODO_JOGO; jogoId = -1; fechando = 0;
   coluna = 1; focoLF = lfiltro = focoLinha = 0; nLfs = nVis = nLinhas = 0;
   rolarLista = rolarLF = 0.0f; livreLista = livreLF = 0;
@@ -665,11 +697,52 @@ static int semLinksBotao(void) {
   for (int i = 0; i < nLinhas; i++) busca |= linhas[i].tipo == JG_LINHA_BUSCANDO;
   return !busca && jogos_andamento(NULL, NULL);
 }
+static void ptPronto(int a, int b);
+static void mcTrocarAba(int aba) { mcAba = aba; mcRolar = 0.0f; mcFoco = 0; mcNoChip = 1; mcFocoChip = 0; mcFocoVid = 0; }
+// CENTRAL DA PARTIDA: as colunas novas antes das dos links. -3 = botoes do
+// cartao "Pronto para assistir" (esquerda), -2 = abas, 2 = conteudo da aba.
+// ESQUERDA continua "voltar" na lista e no conteudo (dono); o cartao da
+// esquerda se alcanca pela ESQUERDA na primeira aba.
+static int teclaCentral(SDL_Keycode k) {
+  int voltar = k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE;
+  if (coluna == -3) {
+    if (voltar) fecharPainel();
+    else if (k == SDLK_LEFT) { if (mcFocoPronto > 0) mcFocoPronto--; else fecharPainel(); }
+    else if (k == SDLK_RIGHT) { if (mcFocoPronto < 1) mcFocoPronto++; else coluna = mcTemAbas() ? -2 : 1; }
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptPronto(mcFocoPronto, 0);
+    return 1;
+  }
+  if (coluna == -2) {
+    int v[MC_N], n = mcAbasVisiveis(v), p = mcPosAba(mcAbaValida());
+    if (voltar) fecharPainel();
+    else if (k == SDLK_LEFT) {
+      if (p > 0) mcTrocarAba(v[p - 1]);
+      else if (mcProntoVisivel()) { coluna = -3; mcFocoPronto = 0; }
+      else fecharPainel();
+    } else if (k == SDLK_RIGHT) { if (p + 1 < n) mcTrocarAba(v[p + 1]); }
+    else if (k == SDLK_DOWN || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (mcAbaValida() == MC_LINKS) coluna = nLfs > 1 ? -1 : (nVis ? 1 : -1);
+      else { coluna = 2; mcNoChip = 1; mcFocoChip = 0; }
+    }
+    return 1;
+  }
+  if (coluna == 2) {
+    if (mcAbaValida() == MC_LINKS) { coluna = 1; return 0; }   // a aba sumiu: volta a lista
+    if (voltar) { fecharPainel(); return 1; }
+    if (mcTecla(k)) return 1;
+    if (k == SDLK_UP) coluna = -2;
+    else if (k == SDLK_LEFT) fecharPainel();
+    return 1;
+  }
+  return 0;
+}
 static void teclaJogo(SDL_Keycode k) {
+  if (teclaCentral(k)) return;
   switch (k) {
     case SDLK_UP:
       if (coluna == 1) { if (focoLinha > 0) focoLinha--; else coluna = nLfs > 1 ? 0 : -1; }
       else if (coluna == 0) coluna = -1;
+      else if (coluna == -1 && mcTemAbas()) coluna = -2;
       break;
     case SDLK_DOWN:
       if (coluna == -1) coluna = nLfs > 1 ? 0 : (nVis ? 1 : (semLinksBotao() ? 0 : -1));
@@ -864,6 +937,7 @@ static PainelL painelLayout(void) {
   }
   { float pad = L.lado ? 36.0f : 40.0f, y = L.p.y + (L.lado ? 30.0f : 24.0f);
     if (!L.lado || W - L.p.w - xConteudo() < 360.0f) y += cabecalhoFolhaH();
+    y += mcAbasH();   // as abas da central (so com o jogo da ESPN)
     if (ordemEmBaixo(L.p.x + pad, L.p.w - 2.0f * pad, y)) y += chipH() + 14.0f;
     y += 70.0f;   // "Todos os links  51"
     L.yLF = y;
@@ -1538,6 +1612,7 @@ static void colunaJogo(const JgJogo *j, float x, float w, float a, float dy) {
   char m[160], ta[160], tb[160], t[160];
   float y = 210.0f + dy, og = gfx_opacidade_grupo;
   int nl = 0, nAd = 0;
+  if (mcColuna(x, w, a, dy)) return;   // a central da partida (jogo da ESPN)
   if (a <= 0.01f || !j) return;
   gfx_opacidade_grupo = og * a;
   seloEstado(j, x, y + 18.0f, 1);
@@ -1679,6 +1754,16 @@ static void desenharJogo(void) {
     char t[64];
     GfxRect clipP = P.p;
     if (!P.lado || W - P.p.w - xConteudo() < 360.0f) { cabecalhoFolha(j, x, y, w, !fechando, clipP); y += cabecalhoFolhaH(); }
+    // CENTRAL DA PARTIDA: as abas; fora de Links, o conteudo da aba no lugar da lista.
+    if (mcTemAbas()) {
+      mcAbasDesenhar(x, y, limCabecalho(y, chipH(), x + w) - x, clipP);
+      y += mcAbasH();
+      if (mcAbaValida() != MC_LINKS) {
+        mcConteudo((GfxRect){ x, y, w, P.p.y + P.p.h - 24.0f - y }, clipP);
+        gfx_opacidade_grupo = og;
+        return;
+      }
+    }
     for (int i = 0; i < nLinhas; i++) { nl += linhas[i].tipo == JG_LINHA_LINK; busca |= linhas[i].tipo == JG_LINHA_BUSCANDO; }
     // "Todos os links  51" + seletor [Melhores primeiro | Por addon]
     { float hOrd = chipH(), wOrd1 = botao_largura(i18n("Melhores primeiro"), NULL, ordemMelhor), wOrd2 = botao_largura(i18n("Por addon"), NULL, !ordemMelhor);
@@ -1833,6 +1918,7 @@ static void desenharJogo(void) {
 
 // --- Legacy Arena (step 5) -----------------------------------------------------
 #include "arena_ui.inc"
+#include "arena_central.inc"
 
 int jogosui_pediu_canal(ArCanal *out) {
   if (!arTemPedidoCanal) return 0;
@@ -1954,6 +2040,9 @@ void jogosui_em_espera(void) { emEspera = 1; }
 int jogosui_painel_links_aberto(void) { return modo == MODO_JOGO && !fechando; }
 int jogosui_direita_livre(void) {
   if (modo != MODO_JOGO || fechando || teclado_aberto()) return 0;
+  if (coluna == -3) return 0;
+  if (coluna == -2) { int v[MC_N], n = mcAbasVisiveis(v); return mcPosAba(mcAbaValida()) + 1 >= n; }
+  if (coluna == 2) return mcAbaValida() == MC_LINKS || mcDireitaLivre();
   return coluna == 1 || (coluna == -1 && focoOrdem >= 1) || (coluna == 0 && focoLF + 1 >= nLfs);
 }
 void jogosui_atualizar(float dt, Uint32 agora) {

@@ -35,13 +35,16 @@
 #define AR_CACHE_CLAS     900      // 15 min
 #define AR_CACHE_TIMES    86400    // 24 h
 #define AR_CACHE_RES      60       // 1 min
+#define AR_CACHE_PART     12       // s: a central pede a cada 15 s ao vivo
+#define AR_PART_VIVO_MS   15000u
+#define AR_PART_PARADO_MS 120000u
 #define AR_CACHE_TJ       300      // 5 min (agenda do time)
 #define AR_FILA_MAX       48
 #define AR_TJ_LER_MAX     220      // jogos lidos do /schedule antes da janela (temporada da MLB ~ 180)
 #define AR_ALERTAS_MAX    16
 
 enum { JOB_SCOREBOARD = 1, JOB_CLASSIF = 2, JOB_TIMES = 3, JOB_RESUMO = 4,
-       JOB_TIME_JOGOS = 5, JOB_LIGA_DIA = 6, JOB_MULTI = 7, JOB_EPG_PH = 8 };
+       JOB_TIME_JOGOS = 5, JOB_LIGA_DIA = 6, JOB_MULTI = 7, JOB_EPG_PH = 8, JOB_PARTIDA = 9 };
 typedef struct {
   int  tipo;
   int  ligaIdx;
@@ -71,6 +74,13 @@ static int       nTimesLiga, timesLigaIdx = -1, timesCarreg;
 static ArResumo  resumo;
 static char      resumoAlvo[32];
 static int       resumoTem, resumoCarreg;
+
+// Central da partida (~90 KB no heap, alocada na primeira leitura).
+static ArPartida *partida;
+static char      partidaAlvo[32];
+static int       partidaTem, partidaCarreg;
+static unsigned  partidaVer;
+static Uint32    partidaEm;
 
 static ArJogo    timeJogos[AR_MAX_TIME_JOGOS];
 static int       nTimeJogos, timeJogosCarreg;
@@ -648,6 +658,27 @@ static void executarJob(const ArJob *j) {
       dadosVersao++;
     }
     pthread_mutex_unlock(&trava);
+  } else if (j->tipo == JOB_PARTIDA) {
+    // O MESMO /summary do resumo, lido inteiro (ar_parse_partida). Arquivo e
+    // validade proprios: ao vivo a central pede a cada 15 s.
+    ArPartida *tmp = malloc(sizeof *tmp);
+    int ok = 0;
+    snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/summary?event=%s",
+             AR_ESPN_BASE, li->esporte, li->liga, j->eventoId);
+    snprintf(arq, sizeof arq, "arena-cache-pt.json");
+    json = tmp ? baixarOuCache(url, arq, AR_CACHE_PART, j->eventoId) : NULL;
+    if (json) { ok = ar_parse_partida(json, j->eventoId, tmp); free(json); }
+    pthread_mutex_lock(&trava);
+    if (!strcmp(partidaAlvo, j->eventoId)) {
+      if (ok) {
+        if (!partida) partida = malloc(sizeof *partida);
+        if (partida) { memcpy(partida, tmp, sizeof *partida); partidaTem = 1; partidaVer++; if (!partidaVer) partidaVer = 1; }
+      }
+      partidaCarreg = 0;
+      partidaEm = SDL_GetTicks();
+    }
+    pthread_mutex_unlock(&trava);
+    free(tmp);
   } else if (j->tipo == JOB_TIME_JOGOS) {
     // A temporada inteira vem do /schedule: le ate AR_TJ_LER_MAX (memoria
     // so durante o job) e guarda a janela de encerrados recentes + proximos.
@@ -1014,6 +1045,47 @@ void arena_pedir_resumo(int ligaIdx, const char *eventoId) {
   resumoTem = 0; resumoCarreg = 1;
   pthread_mutex_unlock(&trava);
   enfileirar(&j);
+}
+
+void arena_pedir_partida(int ligaIdx, const char *eventoId) {
+  ArJob j;
+  Uint32 agora = SDL_GetTicks();
+  int pede = 0;
+  if (ligaIdx < 0 || ligaIdx >= ar_ligas_n() || !eventoId || !eventoId[0]) return;
+  pthread_mutex_lock(&trava);
+  if (strcmp(partidaAlvo, eventoId)) {
+    snprintf(partidaAlvo, sizeof partidaAlvo, "%s", eventoId);
+    partidaTem = 0; partidaCarreg = 1; pede = 1;
+  } else if (!partidaCarreg) {
+    Uint32 prazo = (partidaTem && partida && partida->estado != AR_ST_VIVO) ? AR_PART_PARADO_MS : AR_PART_VIVO_MS;
+    if (agora - partidaEm >= prazo) { partidaCarreg = 1; pede = 1; }
+  }
+  pthread_mutex_unlock(&trava);
+  if (!pede) return;
+  memset(&j, 0, sizeof j);
+  j.tipo = JOB_PARTIDA; j.ligaIdx = ligaIdx;
+  snprintf(j.eventoId, sizeof j.eventoId, "%s", eventoId);
+  enfileirar(&j);
+}
+unsigned arena_partida_versao(const char *eventoId, int *carregando) {
+  unsigned v = 0;
+  pthread_mutex_lock(&trava);
+  if (eventoId && !strcmp(partidaAlvo, eventoId)) {
+    if (carregando) *carregando = partidaCarreg;
+    if (partidaTem) v = partidaVer;
+  } else if (carregando) *carregando = 0;
+  pthread_mutex_unlock(&trava);
+  return v;
+}
+int arena_partida_copiar(const char *eventoId, ArPartida *out) {
+  int ok = 0;
+  pthread_mutex_lock(&trava);
+  if (out && partida && partidaTem && eventoId && !strcmp(partidaAlvo, eventoId)) {
+    memcpy(out, partida, sizeof *out);
+    ok = 1;
+  }
+  pthread_mutex_unlock(&trava);
+  return ok;
 }
 
 int arena_resumo(const char *eventoId, ArResumo *out, int *carregando) {

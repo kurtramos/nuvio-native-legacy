@@ -29,5 +29,7 @@ int  jogosui_direita_livre(void);
 int  jogosui_pediu_canal(ArCanal *out);
 // Busca de melhores momentos no LegacyTube escolhida na Legacy Arena, uma vez.
 int  jogosui_pediu_highlights(char *out, size_t n);
+// Um clipe da ESPN escolhido na aba Destaques da central (URL https e titulo).
+int  jogosui_pediu_video(char *url, size_t nu, char *titulo, size_t nt);
 
 #endif

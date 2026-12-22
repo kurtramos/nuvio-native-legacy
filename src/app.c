@@ -4580,6 +4580,51 @@ static void castPasso(void) {
   }
 }
 
+// O ultimo link de jogo da Arena que tocou: o clipe da central volta para ele.
+static int ultJogoEntrada = -1, ultJogoLink = -1;
+static void tocarLinkDoJogo(int entrada, int link);
+// LEGACY ARENA · DESTAQUES (central da partida, 22/12/2026): um clipe da ESPN
+// (mp4 https do /summary) toca como uma fonte direta de um item proprio
+// ("espnclip:<hash>"). Ha um player so: o link do jogo que estava no mini
+// player para e, quando o clipe fecha (fim, Voltar, Parar), volta no canto.
+static int clipeAtivo, clipeVoltaEntrada = -1, clipeVoltaLink = -1;
+static void tocarClipeEspn(const char *url, const char *titulo) {
+  CatItem it;
+  Stream s;
+  unsigned h = 2166136261u;
+  int ni;
+  if (!url || strncmp(url, "https://", 8)) return;
+  for (const char *p = url; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+  memset(&it, 0, sizeof it);
+  snprintf(it.imdb, sizeof it.imdb, "espnclip:%08x", h);
+  snprintf(it.titulo, sizeof it.titulo, "%s", titulo && titulo[0] ? titulo : "ESPN");
+  snprintf(it.tipo, sizeof it.tipo, "tv");
+  ni = cat_indice_por_imdb(it.imdb);
+  if (ni < 0) ni = cat_acrescentar(&it);
+  if (ni < 0) return;
+  clipeVoltaEntrada = player_link_jogo() ? ultJogoEntrada : -1;
+  clipeVoltaLink = ultJogoLink;
+  printf("[arena] clipe da ESPN: %s (volta o link do jogo: %s)\n", it.titulo, clipeVoltaEntrada >= 0 ? "sim" : "nao");
+  fflush(stdout);
+  player_descartar_retido();
+  if (player_mini_ativo()) player_fechar_mini();
+  if (player_aberto() || player_retido()) player_encerrar();
+  novaGeracaoFonte(); limparFontePendente(); preparoEspera = 0;
+  aguardandoFonte = 0;
+  limparFonteVOD();
+  stream_rodizio_parar();
+  player_abrir(ni, NULL);
+  memset(&s, 0, sizeof s);
+  snprintf(s.url, sizeof s.url, "%s", url);
+  snprintf(s.rotulo, sizeof s.rotulo, "ESPN");
+  s.mp4 = 1;
+  stream_definir_alvo(it.imdb);
+  stream_definir_lista(&s, 1);
+  stream_definir_atual(0);
+  abrirFonteManualDireta(stream_item(0));
+  clipeAtivo = 1;
+}
+
 static void tocarLinkDoJogo(int entrada, int link) {
   Stream *l = NULL;
   int n, esc = -1, k, idx = -1;
@@ -4595,6 +4640,7 @@ static void tocarLinkDoJogo(int entrada, int link) {
   if (n <= 0 || esc < 0) { free(l); return; }
   snprintf(url, sizeof url, "%s", l[esc].url);
   printf("[jogos] link %d de %d: %s\n", esc + 1, n, l[esc].rotulo);
+  ultJogoEntrada = entrada; ultJogoLink = link;
   fflush(stdout);
   player_descartar_retido();
   if (player_aberto() || player_retido()) player_encerrar();
@@ -6734,8 +6780,21 @@ void app_atualizar(float dt, Uint32 agora) {
     if (!alvo && tela == TELA_AGENDA) alvo = agendaui_pediu_abrir();
     // JOGOS: a entrada escolhida ja entrou no catalogo (jogos_item_da_entrada).
     if (!alvo && tela == TELA_JOGOS) { int k = jogosui_pediu_abrir(); if (k >= 0) abrirPorIndice(k); }
+    // O clipe da central fechou (fim, Voltar, Parar): o link do jogo volta no canto.
+    if (clipeAtivo) {
+      clipeAtivo = 0;
+      if (clipeVoltaEntrada >= 0) {
+        int e = clipeVoltaEntrada, l = clipeVoltaLink;
+        clipeVoltaEntrada = -1;
+        if (player_mini_ativo()) player_fechar_mini();
+        if (tela == TELA_JOGOS) player_manter_mini();
+        tocarLinkDoJogo(e, l);
+      }
+    }
     // JOGOS / LEGACY ARENA: um link escolhido toca direto, com os links do jogo como fontes.
     if (!alvo && tela == TELA_JOGOS) { int je, jl; if (jogosui_pediu_link(&je, &jl)) tocarLinkDoJogo(je, jl); }
+    // LEGACY ARENA · DESTAQUES: um clipe da ESPN escolhido na central.
+    if (!alvo && tela == TELA_JOGOS) { char vu[300], vt[120]; if (jogosui_pediu_video(vu, sizeof vu, vt, sizeof vt)) tocarClipeEspn(vu, vt); }
     // LEGACY ARENA: canal de IPTV casado ("Assistir · <canal>").
     if (!alvo && tela == TELA_JOGOS) {
       ArCanal ac;

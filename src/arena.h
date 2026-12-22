@@ -41,6 +41,15 @@ int  arena_times(int ligaIdx, ArTime *out, int max, int *carregando);
 void arena_pedir_resumo(int ligaIdx, const char *eventoId);
 int  arena_resumo(const char *eventoId, ArResumo *out, int *carregando);
 
+// CENTRAL DA PARTIDA: o /summary inteiro (ArPartida). Chamar a cada copia da
+// tela enquanto a central esta aberta: pede de novo a cada 15 s ao vivo (2 min
+// fora dele); fechada a central, ninguem pede e nada e baixado.
+// `arena_partida_versao` muda a cada leitura nova (0 = nada ainda);
+// `arena_partida_copiar` so copia quando o id bate (1 = copiou).
+void     arena_pedir_partida(int ligaIdx, const char *eventoId);
+unsigned arena_partida_versao(const char *eventoId, int *carregando);
+int      arena_partida_copiar(const char *eventoId, ArPartida *out);
+
 // Agenda do time (jogos passados e futuros na ESPN: /teams/<id>/schedule).
 // Guardada pela chave "<ligaIdx>:<id>" (ids repetem entre ligas); a temporada
 // vira uma janela de AR_TJ_PASSADOS encerrados + AR_TJ_FUTUROS proximos.

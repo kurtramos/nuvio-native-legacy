@@ -374,7 +374,26 @@ static void arAtualizarDados(Uint32 agora) {
 
 static void arAbrirCentral(const ArJogo *j) {
   int ai;
+  const ArLigaInfo *li;
   if (!j) return;
+  // CENTRAL DA PARTIDA (dono, 22/12/2026): jogo da ESPN abre a tela inteira
+  // (abas Lances, Box score, Estatisticas, Informacoes, Destaques e Links) no
+  // lugar do modal; agendado abre em Informacoes. O modal de baixo (liga,
+  // Team Hub) fica: o Voltar do painel cai nele de novo. As outras fontes
+  // (TheSportsDB, API-Sports, EPG PH) seguem no modal antigo.
+  li = ar_liga_info(j->ligaIdx);
+  if (li && li->fonte == AR_FONTE_ESPN) {
+    arCentralJogo = *j;
+    ai = arena_vincular_addon(j, lista, nLista);
+    arCentralAddonId = ai >= 0 ? lista[ai].id : -1;
+    memset(&arCentralCanal, 0, sizeof arCentralCanal);
+    arena_casar_canal(j, &arCentralCanal);
+    if (arModal == AR_MOD_CENTRAL) arModal = AR_MOD_NADA;
+    if (ai >= 0) abrirJogo(lista[ai].id); else abrirJogoEspera(j);
+    mcDefinir(j, j->estado == AR_ST_AGENDADO ? MC_INFO : MC_LANCES);
+    coluna = -2;
+    return;
+  }
   if (arModal == AR_MOD_LIGA || arModal == AR_MOD_TIME) arModalEmpilhar(arModal);
   else arModalPilhaN = 0;
   arCentralJogo = *j;
@@ -411,6 +430,7 @@ static void arAbrirLinksDe(int id, const ArJogo *j) {
   arModal = AR_MOD_NADA;
   if (arAddonIdx(id) >= 0) {
     abrirJogo(id);
+    if (j) mcDefinir(j, MC_LINKS);   // a central conhece o jogo da ESPN (abas)
   } else if (j) {
     abrirJogoEspera(j);
   } else {
