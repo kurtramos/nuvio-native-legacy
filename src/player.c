@@ -3796,8 +3796,22 @@ static void alternarTocando(void);
 // Caixa fraca (GPU fraca, perfiltv.h): janela menor e sem sombra. "Animacoes
 // reduzidas" sozinho nao encolhe o PiP de uma TV forte.
 static int miniEsquerda, miniDicaDireita;
+// O retangulo do mini do canto em PIXELS REAIS (o do ultimo desenho, ja com a
+// escala da camada do player): a central da Arena desenha numa camada com
+// outra escala e encaixa o "Agora tocando" ao lado (TCL, 22/12/2026: o
+// cartao ficava por baixo do mini).
+static float miniRx, miniRy, miniRw, miniRh;
+static int   miniRTem;
 void player_mini_a_esquerda(int sim) { miniEsquerda = sim != 0; }
 void player_mini_dica_direita(int sim) { miniDicaDireita = sim != 0; }
+int player_mini_retangulo(float *x, float *y, float *w, float *h) {
+  if (!mini || !miniRTem) return 0;
+  if (x) *x = miniRx;
+  if (y) *y = miniRy;
+  if (w) *w = miniRw;
+  if (h) *h = miniRh;
+  return 1;
+}
 static float miniEscala(void) { return ptv_gpu_fraca_atual() ? 0.8f : 1.0f; }
 // A ILHA do canto: a moldura do video e a faixa de baixo (altura fixa).
 static GfxRect miniIlha(void) {
@@ -4197,7 +4211,10 @@ void player_mini_desenhar(Uint32 agora) {
   PlrRect r; GfxRect f;
   float fr, fg, fb;
   (void)agora;
-  if (!mini) { lx = -1.0f; miniFocoBtn = -1; miniArrOn = miniArrMoveu = 0; return; }
+  if (!mini) { lx = -1.0f; miniFocoBtn = -1; miniArrOn = miniArrMoveu = 0; miniRTem = 0; return; }
+  { GfxRect il = miniIlha(); float e = gfx_escala();
+    if (e <= 0.01f) e = 1.0f;
+    miniRx = il.x * e; miniRy = il.y * e; miniRw = il.w * e; miniRh = il.h * e; miniRTem = !miniGuia; }
 #ifdef NV_TOUCH_UI
   // O dedo soltou a janela: ela assenta no canto mais perto.
   if (miniArrMoveu && dedosNaTela() == 0) {

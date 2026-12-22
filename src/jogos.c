@@ -516,6 +516,20 @@ static const Stream *linkDe(int entrada, int pos) {
   return NULL;
 }
 
+// A URL do link (entrada, posicao) ja lido: a central acha qual linha toca
+// comparando com a fonte atual do player. 1 = achou.
+int jogos_link_url(int entrada, int link, char *url, size_t n) {
+  const Stream *f;
+  int ok = 0;
+  if (!url || !n) return 0;
+  url[0] = 0;
+  pthread_mutex_lock(&trava);
+  f = linkDe(entrada, link);
+  if (f && f->url[0]) { snprintf(url, n, "%s", f->url); ok = 1; }
+  pthread_mutex_unlock(&trava);
+  return ok;
+}
+
 int jogos_linhas(int id, JgLinha *out, int max) {
   int es[JG_MAX_ACHADOS], ne, nr = 0, n = 0;
   pthread_mutex_lock(&trava);

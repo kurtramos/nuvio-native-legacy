@@ -105,6 +105,8 @@ typedef struct {
 // So para "Melhores primeiro"; pula links de resolver/debrid; teto de 24 por
 // lista de links. jogos_links_sondar_zerar: nova abertura do painel, novo teto.
 void jogos_links_sondar(int id);
+// A URL do link (entrada, posicao) ja lido (para achar qual linha toca). 1 = achou.
+int  jogos_link_url(int entrada, int link, char *url, size_t n);
 void jogos_links_sondar_zerar(void);
 
 // Pede (em fundo, um fio por entrada) os links das entradas do jogo `id` que

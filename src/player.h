@@ -324,6 +324,8 @@ int  player_mini_guia_para_canto(void);
 void player_mini_a_esquerda(int sim);
 // 1 = a dica do mini do canto diz "Direita · Tela cheia" (painel de links da Arena).
 void player_mini_dica_direita(int sim);
+// O mini do canto em pixels reais (do ultimo desenho); 0 = sem mini no canto.
+int  player_mini_retangulo(float *x, float *y, float *w, float *h);
 void player_minimizar_para_guia(float x, float y, float w, float h);
 int  player_janela_animando(float *x, float *y, float *w, float *h);
 

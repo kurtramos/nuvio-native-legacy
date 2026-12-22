@@ -177,6 +177,12 @@ static float     mcRolar;
 static ArJogo    mcJogo;
 static ArPartida mc;
 static char      mcPedidoUrl[300], mcPedidoTit[120];
+static int       mcTocVis = -1;            // a linha de vis[] que toca agora (-1 = nenhuma)
+static float     mcFps;                    // quadros por segundo medidos (0 = nao se sabe)
+static long long mcQuadAnt = -1;
+static Uint32    mcQuadEm;
+static void  mcAcharTocando(void);
+static void  mcEntrar(void);
 static int   mcTemAbas(void);
 static float mcAbasH(void);
 static int   mcAbaValida(void);
@@ -543,6 +549,7 @@ static void copiar(Uint32 agora) {
       if (achou >= 0) focoLinha = achou;
     }
     if (focoLinha >= nVis) focoLinha = nVis ? nVis - 1 : 0;
+    mcAcharTocando();
     if (autoTocar) {
       int best = -1, busca = 0;
       Uint32 t = SDL_GetTicks();
@@ -722,7 +729,7 @@ static int teclaCentral(SDL_Keycode k) {
     } else if (k == SDLK_RIGHT) { if (p + 1 < n) mcTrocarAba(v[p + 1]); }
     else if (k == SDLK_DOWN || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
       if (mcAbaValida() == MC_LINKS) coluna = -1;   // "Melhores primeiro | Por addon", como antes
-      else { coluna = 2; mcNoChip = 1; mcFocoChip = 0; }
+      else mcEntrar();
     }
     return 1;
   }
@@ -951,10 +958,13 @@ static PainelL painelLayout(void) {
 }
 // O cabecalho que vem antes da linha `i` de vis[]: 0 nenhum, 1 o do addon (Por
 // addon), 2 "Outros canais" (os links de outro esporte/encerrados, no fim).
+// 3 = o titulo de faixa de qualidade em "Melhores primeiro" (mockup da central,
+// 22/12/2026: "1080P · Melhor para esta TV", "720P · 14 links").
+static int nivelQualidade(const JgLinha *l) { char q[16]; return qualidadeLinkScore(l, q, sizeof q); }
 static int cabecalhoAntes(int i) {
   const JgLinha *l = &linhas[vis[i]], *p = i > 0 ? &linhas[vis[i - 1]] : NULL;
   if (l->outro) return !p || !p->outro ? 2 : 0;
-  if (ordemMelhor) return 0;
+  if (ordemMelhor) return (l->tipo == JG_LINHA_LINK && (!p || p->outro || nivelQualidade(p) != nivelQualidade(l))) ? 3 : 0;
   return !p || strcmp(p->addon, l->addon) ? 1 : 0;
 }
 // As linhas da lista com os cabecalhos de grupo: o y (sem rolagem) da linha `k`
@@ -1672,11 +1682,18 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
   char baixo[300], qa[16], n[8];
   const char *cima = a->tipo == JG_LINHA_LINK ? a->rotulo : a->addon;
   TxtLinha tn, tt;
+  int tocando = num - 1 == mcTocVis;
+  float ar_, ag, ab;
+  ajustes_acento(&ar_, &ag, &ab);
   if (focado) {
     if (!gfx_efeitos_minimos())
       gfx_rect((GfxRect){ ln.x - 12.0f, ln.y + 8.0f, ln.w + 24.0f, ln.h + 22.0f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.38f);
     ajustes_ui_neutro(ln, raio, 0.16f);
     gfx_anel(ln, raio / ln.h, 2.5f, 1, 1, 1, 0.85f);
+  } else if (tocando) {
+    // A linha que toca no mini player (mockup: contorno e fundo na cor de destaque).
+    gfx_cor(ln, raio / ln.h, ar_, ag, ab, 0.10f);
+    gfx_anel(ln, raio / ln.h, 2.0f, ar_, ag, ab, 1.0f);
   } else gfx_cor(ln, raio / ln.h, 1, 1, 1, 0.04f);
   // Numero na ordem da lista (a do pulo automatico).
   snprintf(n, sizeof n, "%d", num);
@@ -1684,20 +1701,38 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
   x += 42.0f;
   // A direita: velocidade (Rapido/Bom/Lento), selo da qualidade (4K/1080p/720p/HD/SD), idioma e falha recente.
   if (a->tipo == JG_LINHA_LINK) {
-    if (a->velMs > 0 || a->velMs == -1) {
-      const char *vs = (a->velMs > 0 && a->velMs < 400) ? i18n("Rápido")
-                     : (a->velMs >= 400 && a->velMs < 1000) ? i18n("Bom") : i18n("Lento");
-      int vr = (a->velMs > 0 && a->velMs < 400) ? 61 : (a->velMs >= 400 && a->velMs < 1000) ? 96 : 245;
-      int vg = (a->velMs > 0 && a->velMs < 400) ? 220 : (a->velMs >= 400 && a->velMs < 1000) ? 165 : 158;
-      int vb = (a->velMs > 0 && a->velMs < 400) ? 151 : (a->velMs >= 400 && a->velMs < 1000) ? 250 : 11;
-      TxtLinha tv = txt_linha(TXT_G16B, vs, vr, vg, vb, 255);
-      dir -= tv.w;
-      txt_desenhar(tv, dir, yc - tv.h * 0.5f);
-      dir -= 16.0f;
-    }
+    // Velocidade: as 3 barras do mockup (3 Rapido, 2 Bom, 1 Lento, vazias sem medida) e o rotulo.
+    { int medido = a->velMs > 0 || a->velMs == -1;
+      int barras = !medido ? 0 : (a->velMs > 0 && a->velMs < 400) ? 3 : (a->velMs >= 400 && a->velMs < 1000) ? 2 : 1;
+      int vr = barras == 3 ? 61 : barras == 2 ? 96 : 245;
+      int vg = barras == 3 ? 220 : barras == 2 ? 165 : 158;
+      int vb = barras == 3 ? 151 : barras == 2 ? 250 : 11;
+      float bx0;
+      if (medido) {
+        const char *vs = barras == 3 ? i18n("Rápido") : barras == 2 ? i18n("Bom") : i18n("Lento");
+        TxtLinha tv = txt_linha(TXT_G16B, vs, vr, vg, vb, 255);
+        dir -= tv.w;
+        txt_desenhar(tv, dir, yc - tv.h * 0.5f);
+        dir -= 10.0f;
+      }
+      bx0 = dir - 21.0f;
+      for (int k = 0; k < 3; k++) {
+        float hb = 8.0f + 5.0f * (float)k;
+        int cheia = k < barras;
+        gfx_cor((GfxRect){ bx0 + 8.0f * (float)k, yc + 9.0f - hb, 5.0f, hb }, 0.3f,
+                cheia ? vr / 255.0f : 1.0f, cheia ? vg / 255.0f : 1.0f, cheia ? vb / 255.0f : 1.0f, cheia ? 1.0f : 0.15f);
+      }
+      dir = bx0 - 16.0f; }
     {
       int qs = qualidadeLinkScore(a, qa, sizeof qa);
       if (qa[0]) { dir -= larguraSelo(qa); selo(qa, dir, yc, qs >= 5); dir -= 14.0f; }
+    }
+    if (tocando) {
+      TxtLinha tp = txt_linha(TXT_G14B, i18n("TOCANDO"), 255, 255, 255, 255);
+      GfxRect b = { dir - tp.w - 24.0f, yc - 15.0f, tp.w + 24.0f, 30.0f };
+      gfx_cor(b, 0.5f, ar_, ag, ab, 1.0f);
+      txt_desenhar(tp, b.x + 12.0f, yc - tp.h * 0.5f);
+      dir = b.x - 14.0f;
     }
     if (a->idioma[0]) { TxtLinha ti = txt_linha_corta(TXT_G18M, a->idioma, TX, 150.0f);
                         dir -= ti.w; txt_desenhar_alpha(ti, dir, yc - ti.h * 0.5f, 0.6f); dir -= 16.0f; }
@@ -1832,7 +1867,32 @@ static void desenharJogo(void) {
         float ys = top + yy - rolarLista, a = 1.0f, sobe = 0.0f;
         int visivel;
         int cab = cabecalhoAntes(i);
-        if (cab == 2) {
+        if (cab == 3) {
+          // Faixa de qualidade: "1080P" na cor de destaque (a primeira, a melhor
+          // para esta TV) e a contagem da faixa.
+          if (ys + GRUPO_H > top && ys < P.fimLista) {
+            char q[16], up[24], g[64];
+            int cont = 0, nv = nivelQualidade(l);
+            float ar_, ag, ab;
+            for (int k = i; k < nVis && !linhas[vis[k]].outro && nivelQualidade(&linhas[vis[k]]) == nv; k++) cont++;
+            qualidadeLinkScore(l, q, sizeof q);
+            if (q[0]) idioma_maiusc(up, sizeof up, q); else snprintf(up, sizeof up, "%s", i18n("Qualidade desconhecida"));
+            if (i == 0) snprintf(g, sizeof g, "%s", i18n("Melhor para esta TV"));
+            else snprintf(g, sizeof g, i18n("%d links"), cont);
+            if (painelEm) { a = revela_entra(painelEm, (float)(ordem < 12 ? ordem : 12) * NV_ENTRA_PASSO_MS + 120.0f, agoraQ); sobe = (1.0f - a) * 20.0f; }
+            ordem++;
+            gfx_opacidade_grupo = og * a;
+            ajustes_acento(&ar_, &ag, &ab);
+            { TxtLinha ta = i == 0 ? txt_linha(TXT_G18M, up, (int)(ar_ * 255), (int)(ag * 255), (int)(ab * 255), 255)
+                                   : txt_linha(TXT_G18M, up, 120, 170, 250, 255);
+              TxtLinha tc = txt_linha_corta(TXT_G16B, g, 169, 182, 198, 255, P.wLista - ta.w - 60.0f);
+              txt_desenhar(ta, P.xLista + 12.0f, ys + 18.0f + sobe + (30.0f - ta.h) * 0.5f);
+              txt_desenhar(tc, P.xLista + 12.0f + ta.w + 14.0f, ys + 18.0f + sobe + (30.0f - tc.h) * 0.5f); }
+            gfx_opacidade_grupo = og;
+          }
+          yy += GRUPO_H;
+          ys = top + yy - rolarLista;
+        } else if (cab == 2) {
           // "Outros canais  N": sem escudo, mais apagado que o de um addon.
           if (ys + GRUPO_H > top && ys < P.fimLista) {
             char g[16];
