@@ -473,3 +473,6 @@
   0, // celModoLocal: 0 = Quick code (fixed port + 4-digit PIN), 1 = one-time link, 2 = off
   0, // celPareadosLocal: 0 = On (V_LIGA 0): paired phones can type
   0, // celPortaLocal: 0 = 8090
+  0, // lmEstiloLetraLocal: 0 = Classic, 1 = Rise and glow, 2 = Word lift
+  1, // lmTraduzirLocal: Off (V_LIGA 1)
+  1, // lmTrocarTradLocal: Off (V_LIGA 1)

@@ -507,3 +507,65 @@ int lmletra_de_vtt(const char *vtt, LmLetra *out) {
   { LmLinha *l = realloc(out->linhas, sizeof *l * (size_t)out->n); if (l) out->linhas = l; }
   return 1;
 }
+
+// --- Traducao (Studio 2): a resposta do translate_a/single com dt=t ---------------
+// [[["traduzido","original",null,null,N],...],null,"en",...]: os trechos
+// traduzidos (primeiro item de cada um) em ordem, e o idioma detectado no
+// terceiro item da raiz.
+static const char *pulaBranco(const char *p) {
+  while (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t') p++;
+  return p;
+}
+// Pula um valor JSON qualquer (array, objeto, texto ou literal) e devolve o fim.
+static const char *pulaValor(const char *p) {
+  p = pulaBranco(p);
+  if (*p == '[' || *p == '{') return js_fim(p);
+  if (*p == '"') {
+    for (p++; *p && *p != '"'; p++) if (*p == '\\' && p[1]) p++;
+    return *p ? p + 1 : p;
+  }
+  while (*p && *p != ',' && *p != ']' && *p != '}') p++;
+  return p;
+}
+
+int lmletra_trad_json(const char *json, char *dst, size_t n, char *idioma, size_t nIdioma) {
+  const char *p, *segs, *segFim;
+  size_t usado = 0;
+  if (!dst || n < 2) return 0;
+  dst[0] = 0;
+  if (idioma && nIdioma) idioma[0] = 0;
+  if (!json) return 0;
+  p = pulaBranco(json);
+  if (*p != '[') return 0;
+  segs = pulaBranco(p + 1);
+  if (*segs != '[') return 0;
+  segFim = js_fim(segs);
+  if (!segFim || segFim <= segs) return 0;
+  p = segs + 1;
+  while (p < segFim) {
+    p = pulaBranco(p);
+    if (*p == ',') { p++; continue; }
+    if (*p == ']' || !*p) break;
+    if (*p == '[') {
+      const char *el = p, *elFim = js_fim(el), *v = pulaBranco(el + 1);
+      if (*v == '"') {
+        if (!js_cadeia_exata(v, dst + usado, n - usado)) return 0;   // nao coube
+        usado += strlen(dst + usado);
+      }
+      p = elFim;
+    } else {
+      p = pulaValor(p);
+    }
+  }
+  // O idioma detectado: o terceiro item da raiz.
+  p = pulaBranco(segFim);
+  if (*p == ',') {
+    p = pulaValor(p + 1);
+    p = pulaBranco(p);
+    if (*p == ',') {
+      p = pulaBranco(p + 1);
+      if (*p == '"' && idioma && nIdioma) js_cadeia(p, idioma, nIdioma);
+    }
+  }
+  return usado > 0;
+}

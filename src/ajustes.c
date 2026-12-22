@@ -915,6 +915,10 @@ typedef enum {
   // Desligado), se celulares pareados no Enviar para a TV podem digitar, e a
   // porta fixa. Desta TV, fora do LegaSync. Append-only.
   AJ_CEL_MODO, AJ_CEL_PAREADOS, AJ_CEL_PORTA,
+  // LEGACYMUSIC STUDIO 2: estilo da letra (Classico / Subir e brilhar /
+  // Palavra que salta), traduzir as letras para o idioma do app e trocar a
+  // traduzida para a linha grande. Locais, neste aparelho. Append-only.
+  AJ_LM_ESTILO_LETRA, AJ_LM_TRADUZIR, AJ_LM_TROCAR_TRAD,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -1663,7 +1667,8 @@ static const char *JF_ALFA_SENHA =
 static const char *V_MANTER_PRAZO[] = { "2 min", "5 min", "10 min", "30 min", "Sem limite" };
 static const char *V_AMIGOS_ESTILO[] = { "Feed de cartões", "Ao vivo em destaque", "Histórias com cartaz", "Faixa de presença", "Cartaz primeiro", "Rostos clássicos" };
 static const char *V_LM_DESIGN[] = { "V1 · Clássico", "V2 · Studio" };
-static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster" };
+static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster", "Fita" };
+static const char *V_LM_ESTILO_LETRA[] = { "Clássico", "Subir e brilhar", "Palavra que salta" };
 static const char *V_LM_VINIL[] = {
   "Preto clássico", "Verde aurora", "Roxo meia-noite", "Âmbar pôr do sol",
   "Azul oceano", "Ouro prensado", "Marfim creme", "Vermelho rubi",
@@ -2272,7 +2277,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Lembretes de jogos"),
   ESC("Alertas de placar ao vivo", ((const char *[]){ "Desligado", "Times seguidos", "Todos ao vivo" }), 3),
   ESC("Design", V_LM_DESIGN, 2),                             // local: lmDesignLocal
-  ESC("Visual do Tocando agora", V_LM_SKIN, 3),              // local: lmSkinLocal
+  ESC("Visual do Tocando agora", V_LM_SKIN, 4),              // local: lmSkinLocal
   ESC("Acabamento do vinil", V_LM_VINIL, 16),                // local: lmVinilLocal
   ESC("Cores da capa", V_LIGA, 2),                           // local: lmCoresCapaLocal
   ESC("Estilo do AutoPlay", V_LM_AUTOPLAY_ESTILO, 2),        // local: lmAutoplayEstiloLocal
@@ -2286,6 +2291,9 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Como o celular se conecta", V_CEL_MODO, 3),           // local: celModoLocal (desta TV)
   ESC("Digitar pelos celulares pareados", V_LIGA, 2),        // local: celPareadosLocal (desta TV)
   ESC("Porta fixa", V_CEL_PORTA, 4),                         // local: celPortaLocal (desta TV)
+  ESC("Estilo da letra", V_LM_ESTILO_LETRA, 3),              // local: lmEstiloLetraLocal
+  ESC("Traduzir letras", V_LIGA, 2),                         // local: lmTraduzirLocal
+  ESC("Trocar letra traduzida", V_LIGA, 2),                  // local: lmTrocarTradLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2730,6 +2738,9 @@ static const char *CHAVE[] = {
   "celModoLocal",
   "celPareadosLocal",
   "celPortaLocal",
+  "lmEstiloLetraLocal",
+  "lmTraduzirLocal",
+  "lmTrocarTradLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4280,9 +4291,9 @@ void ajustes_arena_todas_ligas_alternar(void) {
   ajLtDefinir(AJ_ARENA_TODAS_LIGAS, valor[AJ_ARENA_TODAS_LIGAS] == 0 ? 1 : 0);
 }
 int  ajustes_lm_design(void) { return ajFaixa(AJ_LM_DESIGN, 2); }
-int  ajustes_lm_skin(void) { return ajFaixa(AJ_LM_SKIN, 3); }
+int  ajustes_lm_skin(void) { return ajFaixa(AJ_LM_SKIN, 4); }
 void ajustes_lm_definir_skin(int v) {
-  if (v < 0 || v >= 3 || valor[AJ_LM_SKIN] == v) return;
+  if (v < 0 || v >= 4 || valor[AJ_LM_SKIN] == v) return;
   valor[AJ_LM_SKIN] = v; gravar();
 }
 int  ajustes_lm_vinil(void) { return ajFaixa(AJ_LM_VINIL, 16); }
@@ -4301,6 +4312,14 @@ void ajustes_lm_definir_romanizar(int v) {
   int nv = v ? 0 : 1;
   if (valor[AJ_LM_ROMANIZAR] == nv) return;
   valor[AJ_LM_ROMANIZAR] = nv; gravar();
+}
+int  ajustes_lm_estilo_letra(void) { return ajFaixa(AJ_LM_ESTILO_LETRA, 3); }
+int  ajustes_lm_traduzir(void) { return valor[AJ_LM_TRADUZIR] == 0; }
+int  ajustes_lm_trocar_trad(void) { return valor[AJ_LM_TROCAR_TRAD] == 0; }
+void ajustes_lm_definir_radio_fim(int v) {
+  int nv = v ? 0 : 1;
+  if (valor[AJ_LM_RADIO_FIM] == nv) return;
+  valor[AJ_LM_RADIO_FIM] = nv; gravar();
 }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
@@ -7331,6 +7350,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_NT_MAL: case AJ_NT_EBERT: case AJ_NT_SCORE:
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL:
     case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
+    case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD:
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
     default:
@@ -7997,6 +8017,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 1;
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return 1;
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return 1;
+  if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_TROCAR_TRAD) return 1;
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
 #else
   if (op == AJ_TRANSMISSAO_BREVE) return 1;   // step 4: no Android as linhas AJ_CAST_* tomam o lugar
@@ -9247,11 +9268,14 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_ARENA_LEMBRETES: return "Os jogos agendados com lembrete ativo na Legacy Arena. OK num deles tira da lista.";
     case AJ_ARENA_ALERTAS: return "Mostra avisos discretos de gols, placares e início de jogos enquanto você navega ou assiste. Respeita o modo Esconder placar.";
     case AJ_LM_DESIGN: return "Escolha entre o visual V1 Clássico (igual ao de sempre) e o V2 Studio (3 visuais do Tocando agora, cores da capa, biblioteca Hi-Res e Meu servidor).";
-    case AJ_LM_SKIN: return "Visual da tela Tocando agora no LegacyMusic Studio: Padrão, Vinil giratório com braço ou Pôster com letra palavra por palavra.";
+    case AJ_LM_SKIN: return "Visual da tela Tocando agora no LegacyMusic Studio: Padrão, Vinil giratório com braço, Pôster com letra palavra por palavra ou Fita com dois carretéis.";
     case AJ_LM_VINIL: return "Escolha entre 16 acabamentos de disco para o visual Vinil do LegacyMusic Studio.";
     case AJ_LM_CORES_CAPA: return "Extrai as cores dominantes da capa do álbum para tingir o destaque, o brilho e o fundo no LegacyMusic Studio.";
     case AJ_LM_AUTOPLAY_ESTILO: return "Familiar prioriza músicas que você já curte e sua biblioteca; Descoberta traz artistas novos parecidos com o seu gosto.";
     case AJ_LM_ROMANIZAR: return "Converte letras em coreano, japonês e cirílico para leitura em alfabeto latino.";
+    case AJ_LM_ESTILO_LETRA: return "Como a linha cantada aparece: Clássico, Subir e brilhar (a linha sobe com um brilho suave) ou Palavra que salta (cada palavra salta quando é cantada).";
+    case AJ_LM_TRADUZIR: return "Quando a letra está em outro idioma, mostra a tradução no idioma do app embaixo de cada linha. Só o texto da letra é enviado ao serviço de tradução.";
+    case AJ_LM_TROCAR_TRAD: return "Com a tradução ligada, a linha traduzida fica grande e a original pequena embaixo.";
     case AJ_SAIR_CANAL: return "Voltar num canal: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
     case AJ_SAIR_LT: return "Voltar num vídeo do LegacyTube: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
     case AJ_SAIR_LM: return "Com o app fechado a música continua tocando, pergunta na volta ou para (o de sempre).";
