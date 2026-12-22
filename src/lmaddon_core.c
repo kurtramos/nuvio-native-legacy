@@ -1,0 +1,689 @@
+// Ver lmaddon_core.h.
+#include "lmaddon_core.h"
+#include "js.h"
+#include "lmstudio_core.h"
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int comeca(const char *s, const char *p) {
+  for (; *p; s++, p++) if (tolower((unsigned char)*s) != *p) return 0;
+  return 1;
+}
+static int contem(const char *s, const char *p) {
+  for (; *s; s++) if (comeca(s, p)) return 1;
+  return 0;
+}
+static int igual(const char *a, const char *b) {
+  for (; *a && *b; a++, b++) if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return 0;
+  return *a == *b;
+}
+
+// --- o link ---------------------------------------------------------------------
+void lma_host(const char *url, char *dst, size_t n) {
+  const char *p, *f, *q, *arroba = NULL;
+  size_t t;
+  if (!dst || !n) return;
+  dst[0] = 0;
+  if (!url) return;
+  p = strstr(url, "://"); p = p ? p + 3 : url;
+  f = p + strcspn(p, "/?#");
+  for (q = p; q < f; q++) if (*q == '@') arroba = q;
+  if (arroba) p = arroba + 1;
+  if (*p == '[') { q = memchr(p, ']', (size_t)(f - p)); if (q) f = q + 1; }
+  else { q = memchr(p, ':', (size_t)(f - p)); if (q) f = q; }
+  t = (size_t)(f - p);
+  if (t >= n) t = n - 1;
+  memcpy(dst, p, t); dst[t] = 0;
+}
+int lma_url_de_casa(const char *url) {
+  char h[256];
+  unsigned a, b, c, d;
+  char sobra;
+  size_t t;
+  lma_host(url, h, sizeof h);
+  for (char *p = h; *p; p++) *p = (char)tolower((unsigned char)*p);
+  t = strlen(h);
+  if (!t) return 0;
+  if (h[0] == '[')
+    return !strcmp(h, "[::1]") || comeca(h, "[fe8") || comeca(h, "[fe9") || comeca(h, "[fea") ||
+           comeca(h, "[feb") || comeca(h, "[fc") || comeca(h, "[fd");
+  if (sscanf(h, "%u.%u.%u.%u%c", &a, &b, &c, &d, &sobra) == 4 && a < 256 && b < 256 && c < 256 && d < 256)
+    return a == 10 || a == 127 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ||
+           (a == 169 && b == 254);
+  if (!strcmp(h, "localhost")) return 1;
+  if (!strchr(h, '.')) {
+    // "nas" e um nome da casa; "134744072" e "0x8080808" sao IPs disfarcados.
+    return isalpha((unsigned char)h[0]) != 0;
+  }
+  return (t > 6 && !strcmp(h + t - 6, ".local")) || (t > 4 && !strcmp(h + t - 4, ".lan")) ||
+         (t > 10 && !strcmp(h + t - 10, ".home.arpa"));
+}
+int lma_url_segura(const char *url) {
+  char h[256];
+  if (!url) return 0;
+  for (const char *p = url; *p; p++) if ((unsigned char)*p <= 32 || *p == 127) return 0;
+  lma_host(url, h, sizeof h);
+  if (!h[0]) return 0;
+  if (comeca(url, "https://")) return 1;
+  return comeca(url, "http://") && lma_url_de_casa(url);
+}
+int lma_link_base(const char *txt, char *dst, size_t n) {
+  char b[LMA_BASE_MAX], query[LMA_BASE_MAX] = "", *p, *q;
+  size_t t;
+  int http = 0;
+  if (!dst || !n) return LMA_LINK_RUIM;
+  dst[0] = 0;
+  if (!txt) return LMA_LINK_VAZIO;
+  while (*txt && (unsigned char)*txt <= 32) txt++;
+  t = strlen(txt);
+  while (t && (unsigned char)txt[t - 1] <= 32) t--;
+  if (!t) return LMA_LINK_VAZIO;
+  if (t + 9 >= sizeof b) return LMA_LINK_RUIM;
+  p = memchr(txt, ':', t) ? strstr(txt, "://") : NULL;
+  if (p && p < txt + t) {
+    // "stremio://" e so um https com outro nome.
+    size_t e = (size_t)(p - txt);
+    if (comeca(txt, "http://")) http = 1;
+    else if (!comeca(txt, "https://") && !comeca(txt, "stremio://")) return LMA_LINK_RUIM;
+    txt += e + 3; t -= e + 3;
+  } else {
+    char tmp[LMA_BASE_MAX];
+    snprintf(tmp, sizeof tmp, "%.*s", (int)t, txt);
+    http = lma_url_de_casa(tmp) && (strpbrk(tmp, ".:/") != NULL);
+  }
+  snprintf(b, sizeof b, "%s%.*s", http ? "http://" : "https://", (int)t, txt);
+  for (p = b; *p; p++) if ((unsigned char)*p <= 32 || *p == 127 || *p == '"' || *p == '<' || *p == '>') return LMA_LINK_RUIM;
+  if ((p = strchr(b, '#'))) *p = 0;
+  if ((p = strchr(b, '?'))) { snprintf(query, sizeof query, "%s", p); *p = 0; }
+  p = strstr(b, "://") + 3;
+  for (t = strlen(b); t && b[t - 1] == '/' && b + t > p; ) b[--t] = 0;
+  if ((q = strrchr(p, '/')) && strlen(q) > 5 && igual(q + strlen(q) - 5, ".json")) *q = 0;
+  for (t = strlen(b); t && b[t - 1] == '/' && b + t > p; ) b[--t] = 0;
+  { char h[256];
+    lma_host(b, h, sizeof h);
+    if (!h[0] || (!strchr(h, '.') && h[0] != '[' && !lma_url_de_casa(b))) return LMA_LINK_RUIM;
+    // Uma palavra solta ("musica") nao e um endereco.
+    if (!strchr(h, '.') && h[0] != '[' && strcmp(h, "localhost") && !strpbrk(p, ":/")) return LMA_LINK_RUIM;
+    if (h[0] == '.' || strstr(h, "..")) return LMA_LINK_RUIM;
+    // A porta, quando vem, e so de numeros ("javascript:alert(1)" nao e host).
+    { const char *f = p + strcspn(p, "/"), *a = p, *c;
+      for (c = p; c < f; c++) if (*c == '@' || *c == ']') a = c + 1;
+      if ((c = memchr(a, ':', (size_t)(f - a))) && (c + 1 == f || c + 1 + strspn(c + 1, "0123456789") != f)) return LMA_LINK_RUIM; } }
+  if (!lma_url_segura(b)) return LMA_LINK_INSEGURO;
+  if (query[0] == '?' && !query[1]) query[0] = 0;
+  if (strlen(b) + strlen(query) >= n) return LMA_LINK_RUIM;
+  snprintf(dst, n, "%s%s", b, query);
+  return LMA_LINK_OK;
+}
+
+// --- JSON: um escalar qualquer da raiz do objeto --------------------------------
+// Fim do objeto; NULL quando a resposta veio cortada (js_fim devolve o fim do texto).
+static const char *objeto(const char *p) {
+  const char *f = js_fim(p);
+  return f && f > p + 1 && f[-1] == (*p == '[' ? ']' : '}') ? f : NULL;
+}
+static int escalar(const char *ini, const char *fim, const char *chave, char *dst, size_t n) {
+  const char *v = js_valor_raiz_em(ini, fim, chave);
+  size_t t;
+  if (!v || !n) return 0;
+  if (*v == '"') return js_texto_raiz_em(ini, fim, chave, dst, n);
+  if (*v == '{' || *v == '[') return 0;
+  t = strcspn(v, ",}] \t\r\n");
+  if (fim && v + t > fim) t = (size_t)(fim - v);
+  if (!t || t >= n || (t == 4 && !memcmp(v, "null", 4))) return 0;
+  memcpy(dst, v, t); dst[t] = 0;
+  return 1;
+}
+static double numero(const char *ini, const char *fim, const char *chave) {
+  char s[48];
+  double v;
+  if (!escalar(ini, fim, chave, s, sizeof s)) return 0;
+  v = strtod(s, NULL);
+  return isfinite(v) && v > 0 && v < 1e12 ? v : 0;
+}
+static int verdade(const char *ini, const char *fim, const char *chave) {
+  char s[16];
+  return escalar(ini, fim, chave, s, sizeof s) && (igual(s, "true") || !strcmp(s, "1"));
+}
+// "bitrate": 320 e tambem "320 kbps".
+static double numeroDoTexto(const char *s, const char *unidade) {
+  for (const char *p = s; *p; p++) {
+    if (isdigit((unsigned char)*p) && (p == s || (!isdigit((unsigned char)p[-1]) && p[-1] != '.'))) {
+      char *f;
+      double v = strtod(p, &f);
+      while (*f == ' ' || *f == '-') f++;
+      if (comeca(f, unidade)) return v;
+    }
+  }
+  return 0;
+}
+
+// --- manifest.json --------------------------------------------------------------
+static int valorDesligado(const char *s) {
+  return igual(s, "0") || igual(s, "false") || igual(s, "off") || igual(s, "none") || igual(s, "never") || igual(s, "stereo");
+}
+static int lerOpcoes(const char *p, const char *f, LmaOpcao *o, int max) {
+  int n = 0;
+  for (const char *e = js_array(p, f, "options"); e && n < max; ) {
+    LmaOpcao x = {{0}, {0}};
+    const char *fe;
+    int i;
+    if (*e == '{') {
+      fe = js_fim(e);
+      if (!fe || fe > f) break;
+      escalar(e, fe, "value", x.valor, sizeof x.valor);
+      js_texto_raiz_em(e, fe, "label", x.rotulo, sizeof x.rotulo);
+    } else if (*e == '"') {
+      js_cadeia(e, x.valor, sizeof x.valor);
+      for (fe = e + 1; fe < f && *fe != '"'; fe++) if (*fe == '\\') fe++;
+      fe++;
+    } else break;
+    if (x.valor[0]) {
+      if (!x.rotulo[0]) snprintf(x.rotulo, sizeof x.rotulo, "%s", x.valor);
+      for (i = 0; i < n && strcmp(o[i].valor, x.valor); i++) {}
+      if (i == n) o[n++] = x;
+    }
+    e = js_prox(fe);
+  }
+  return n;
+}
+int lma_manifesto_ler(const char *json, LmaManifesto *m) {
+  const char *p, *f, *a;
+  memset(m, 0, sizeof *m);
+  if (!json) return 0;
+  while (*json && (unsigned char)*json <= 32) json++;
+  if (!strncmp(json, "\xef\xbb\xbf", 3)) json += 3;
+  if (*json != '{' || !(f = objeto(json))) return 0;
+  p = json;
+  if (!escalar(p, f, "id", m->id, sizeof m->id) || !m->id[0]) return 0;
+  if (!js_texto_raiz_em(p, f, "name", m->nome, sizeof m->nome) || !m->nome[0]) snprintf(m->nome, sizeof m->nome, "%s", m->id);
+  escalar(p, f, "version", m->versao, sizeof m->versao);
+  // `resources` em texto: vazio ou com "search" = musica. Addon de filme traz
+  // "stream"/"meta"/"catalog", muitas vezes como objetos {"name":"stream"}.
+  a = js_valor_raiz_em(p, f, "resources");
+  if (!a || *a != '[') m->toca = 1;
+  else {
+    const char *fa = js_fim(a), *q = a + 1;
+    while (q < f && (unsigned char)*q <= 32) q++;
+    if (!fa || *q == ']') m->toca = 1;
+    else for (; q < fa; q++) if (*q == '"' && comeca(q, "\"search\"")) m->toca = 1;
+  }
+  a = js_valor_raiz_em(p, f, "bitchordAuth");
+  m->preso = a && !comeca(a, "false") && !comeca(a, "null") && *a != '0' && !comeca(a, "\"\"");
+  m->metadados = verdade(p, f, "searchMetadata");
+  a = js_valor_raiz_em(p, f, "settings");
+  if (a && *a == '[') {
+    const char *e = a + 1;
+    while (e < f && (unsigned char)*e <= 32) e++;
+    while (e && *e == '{') {
+      const char *fe = js_fim(e);
+      LmaOpcao o[LMA_OPC_MAX];
+      LmaPar par = {{0}, {0}};
+      int n;
+      if (!fe || fe > f) break;
+      n = lerOpcoes(e, fe, o, LMA_OPC_MAX);
+      js_texto_raiz_em(e, fe, "key", par.chave, sizeof par.chave);
+      escalar(e, fe, "default", par.valor, sizeof par.valor);
+      if (igual(par.chave, "quality")) {
+        m->nQual = n; memcpy(m->qual, o, sizeof *o * (size_t)n);
+        for (int i = 0; i < n; i++) if (!strcmp(o[i].valor, par.valor)) m->qualPadrao = i;
+        if (n < 1 && par.valor[0]) {
+          snprintf(m->qual[0].valor, sizeof m->qual[0].valor, "%.47s", par.valor);
+          snprintf(m->qual[0].rotulo, sizeof m->qual[0].rotulo, "%.63s", par.valor);
+          m->nQual = 1;
+        }
+      } else if (par.chave[0] && m->nPar < LMA_PAR_MAX) {
+        int guarda = par.valor[0] != 0;
+        // Som espacial: o app toca estereo; pede o "desligado" que o addon oferece.
+        if (igual(par.chave, "atmos")) {
+          guarda = 0;
+          for (int i = 0; i < n && !guarda; i++)
+            if (valorDesligado(o[i].valor)) { snprintf(par.valor, sizeof par.valor, "%s", o[i].valor); guarda = 1; }
+          if (!guarda && !n) { snprintf(par.valor, sizeof par.valor, "false"); guarda = 1; }
+        }
+        if (guarda) m->par[m->nPar++] = par;
+      }
+      e = js_prox(fe);
+    }
+  }
+  return 1;
+}
+static int qualIdx(const LmaManifesto *m, const char *esc) {
+  if (!m || m->nQual < 1) return -1;
+  for (int i = 0; esc && esc[0] && i < m->nQual; i++) if (!strcmp(m->qual[i].valor, esc)) return i;
+  return m->qualPadrao;
+}
+const char *lma_qualidade(const LmaManifesto *m, const char *esc) {
+  int i = qualIdx(m, esc);
+  return i < 0 ? "" : m->qual[i].valor;
+}
+const char *lma_qualidade_rotulo(const LmaManifesto *m, const char *esc) {
+  int i = qualIdx(m, esc);
+  return i < 0 ? "" : m->qual[i].rotulo;
+}
+
+// --- enderecos ------------------------------------------------------------------
+typedef struct { char *d; size_t n, j; int cheio, tem; } Mont;
+static void poe(Mont *m, const char *s) {
+  size_t t = strlen(s);
+  if (m->cheio || m->j + t >= m->n) { m->cheio = 1; return; }
+  memcpy(m->d + m->j, s, t + 1); m->j += t;
+}
+static void poeEnc(Mont *m, const char *s) {
+  size_t t = strlen(s) * 3 + 8;
+  char *b = malloc(t);
+  if (!b) { m->cheio = 1; return; }
+  lms_url_enc(s, b, t); poe(m, b); free(b);
+}
+static void param(Mont *m, const char *k, const char *v) {
+  poe(m, m->tem ? "&" : "?"); m->tem = 1;
+  poeEnc(m, k); poe(m, "="); poeEnc(m, v);
+}
+// base[?query] -> base + caminho; a query volta antes dos outros parametros.
+static void monta(Mont *m, const char *base, const char *cam, const char *seg) {
+  const char *q = strchr(base, '?');
+  char b[LMA_BASE_MAX];
+  snprintf(b, sizeof b, "%.*s", (int)(q ? (size_t)(q - base) : strlen(base)), base);
+  m->d[0] = 0;
+  poe(m, b); poe(m, cam);
+  if (seg) poeEnc(m, seg);
+  if (q && q[1]) { poe(m, q); m->tem = 1; }
+}
+static int fecha(Mont *m) { if (m->cheio && m->n) m->d[0] = 0; return !m->cheio; }
+static void ajustesNaUrl(Mont *m, const LmaManifesto *mf, const char *esc) {
+  const char *q;
+  if (!mf) return;
+  for (int i = 0; i < mf->nPar; i++) param(m, mf->par[i].chave, mf->par[i].valor);
+  q = lma_qualidade(mf, esc);
+  if (q[0]) param(m, "quality", q);
+}
+int lma_url_manifesto(const char *base, char *dst, size_t n) {
+  Mont m = { dst, n, 0, 0, 0 };
+  monta(&m, base, "/manifest.json", NULL);
+  return fecha(&m);
+}
+static void corta(const char *s, char *dst, size_t n) {   // corta em fronteira UTF-8
+  size_t t = strlen(s);
+  if (t >= n) { t = n - 1; while (t && ((unsigned char)s[t] & 0xC0) == 0x80) t--; }
+  memcpy(dst, s, t); dst[t] = 0;
+}
+int lma_url_busca(const char *base, const LmaManifesto *mf, const char *q, const char *titulo,
+                  const char *artista, const char *esc, char *dst, size_t n) {
+  Mont m = { dst, n, 0, 0, 0 };
+  char s[201];
+  monta(&m, base, "/search", NULL);
+  param(&m, "q", q);
+  if (mf && mf->metadados) {
+    if (titulo && titulo[0]) { corta(titulo, s, sizeof s); param(&m, "title", s); }
+    if (artista && artista[0]) { corta(artista, s, sizeof s); param(&m, "artist", s); }
+  }
+  ajustesNaUrl(&m, mf, esc);
+  return fecha(&m);
+}
+int lma_url_stream(const char *base, const LmaManifesto *mf, const char *faixa, const char *esc, char *dst, size_t n) {
+  Mont m = { dst, n, 0, 0, 0 };
+  if (!faixa || !faixa[0] || !strcmp(faixa, ".") || !strcmp(faixa, "..")) { if (n) dst[0] = 0; return 0; }
+  monta(&m, base, "/stream/", faixa);
+  ajustesNaUrl(&m, mf, esc);
+  return fecha(&m);
+}
+
+// --- qualidade anunciada --------------------------------------------------------
+static const char *CODECS[] = { "flac", "alac", "wav", "aiff", "opus", "vorbis", "aac", "mp3", "ogg", "m4a", NULL };
+static void acharCodec(const char *s, char *dst, size_t n) {
+  if (dst[0]) return;
+  for (int i = 0; CODECS[i]; i++) if (contem(s, CODECS[i])) { snprintf(dst, n, "%s", CODECS[i]); return; }
+}
+static int ehHiRes(const char *s) {
+  return contem(s, "hi-res") || contem(s, "hires") || contem(s, "hi_res") || numeroDoTexto(s, "bit") >= 24;
+}
+int lma_busca_ler(const char *json, LmaFaixa *out, int max) {
+  const char *f, *a, *e;
+  int n = 0;
+  if (!json) return -1;
+  while (*json && *json != '{') json++;
+  if (!*json || !(f = objeto(json))) return -1;
+  a = js_valor_raiz_em(json, f, "tracks");
+  if (!a || *a != '[') return -1;
+  for (e = a + 1; e < f && (unsigned char)*e <= 32; e++) {}
+  while (e && *e == '{' && n < max) {
+    const char *fe = js_fim(e);
+    LmaFaixa *x = &out[n];
+    char q[96] = "", fm[96] = "";
+    double d;
+    if (!fe || fe > f) break;
+    memset(x, 0, sizeof *x);
+    escalar(e, fe, "id", x->id, sizeof x->id);
+    js_texto_raiz_em(e, fe, "title", x->titulo, sizeof x->titulo);
+    if (!js_texto_raiz_em(e, fe, "artist", x->artista, sizeof x->artista)) {
+      const char *ar = js_valor_raiz_em(e, fe, "artists");
+      if (ar && *ar == '[') {
+        for (ar++; ar < fe && (unsigned char)*ar <= 32; ar++) {}
+        if (*ar == '"') js_cadeia(ar, x->artista, sizeof x->artista);
+        else if (*ar == '{') js_texto_raiz_em(ar, js_fim(ar), "name", x->artista, sizeof x->artista);
+      }
+    }
+    js_texto_raiz_em(e, fe, "album", x->album, sizeof x->album);
+    if (!js_texto_raiz_em(e, fe, "artworkURL", x->capa, sizeof x->capa) || !x->capa[0])
+      js_texto_raiz_em(e, fe, "albumArtworkURL", x->capa, sizeof x->capa);
+    if (!lma_url_segura(x->capa)) x->capa[0] = 0;
+    d = numero(e, fe, "duration");
+    if (d > 36000) d /= 1000;             // veio em milissegundos
+    x->duracao = d <= 36000 ? (long)(d + 0.5) : 0;
+    escalar(e, fe, "audioQuality", q, sizeof q);
+    escalar(e, fe, "format", fm, sizeof fm);
+    acharCodec(fm, x->codec, sizeof x->codec);
+    acharCodec(q, x->codec, sizeof x->codec);
+    x->hires = ehHiRes(q) || ehHiRes(fm);
+    x->semPerdas = x->hires || contem(q, "lossless") || contem(fm, "lossless") || lms_codec_sem_perdas(x->codec);
+    if (x->id[0] && x->titulo[0]) n++;
+    e = js_prox(fe);
+  }
+  return n;
+}
+const char *lma_faixa_selo(const LmaFaixa *f, char *dst, size_t n) {
+  dst[0] = 0;
+  if (f->hires) snprintf(dst, n, "Hi-Res");
+  else if (f->codec[0]) lms_badge_qualidade(f->codec, 0, 0, 0, 0, 0, dst, n);
+  else if (f->semPerdas) snprintf(dst, n, "FLAC");
+  return dst;
+}
+
+// --- stream ---------------------------------------------------------------------
+int lma_stream_ler(const char *json, LmaStream *s) {
+  static const char *const TXT[] = { "codec", "fileCodec", "format", "streamQuality", "quality", "audioQuality",
+                                     "container", "containerFormat", NULL };
+  static const char *const TIPO[] = { "manifest", "mediaType", "mimeType", "format", "container", "containerFormat", NULL };
+  const char *f, *v;
+  char t[128];
+  double d;
+  memset(s, 0, sizeof *s);
+  if (!json) return LMA_ST_SEM;
+  while (*json && *json != '{') json++;
+  if (!*json || !(f = objeto(json))) return LMA_ST_SEM;
+  v = js_valor_raiz_em(json, f, "encrypted");
+  if (v && !comeca(v, "null")) {
+    if (*v == '{' || *v == '[') return LMA_ST_CIFRADO;
+    if (escalar(json, f, "encrypted", t, sizeof t) && t[0] && !igual(t, "false") && !igual(t, "none") && strcmp(t, "0")) return LMA_ST_CIFRADO;
+  }
+  js_texto_raiz_em(json, f, "url", s->url, sizeof s->url);
+  if (!s->url[0]) return LMA_ST_SEM;
+  if (!lma_url_segura(s->url)) { s->url[0] = 0; return LMA_ST_INSEGURO; }
+  for (int i = 0; TXT[i]; i++) {
+    t[0] = 0;
+    if (!escalar(json, f, TXT[i], t, sizeof t)) continue;
+    acharCodec(t, s->codec, sizeof s->codec);
+    if (!s->bits) s->bits = (int)numeroDoTexto(t, "bit");
+    if (!s->hz) s->hz = (int)(numeroDoTexto(t, "khz") * 1000 + 0.5);
+    if (!s->kbps) s->kbps = (int)numeroDoTexto(t, "kbps");
+  }
+  if ((d = numero(json, f, "sampleRate")) > 0) s->hz = (int)(d < 1000 ? d * 1000 + 0.5 : d);
+  if ((d = numero(json, f, "bitDepth")) > 0) s->bits = (int)d;
+  if ((d = numero(json, f, "bitrate")) > 0) s->kbps = (int)(d > 3000 && !lms_codec_sem_perdas(s->codec) ? d / 1000 : d > 20000 ? d / 1000 : d);
+  if (s->bits < 8 || s->bits > 64) s->bits = 0;
+  if (s->hz < 8000 || s->hz > 800000) s->hz = 0;
+  if (s->kbps < 8 || s->kbps > 30000) s->kbps = 0;
+  for (int i = 0; TIPO[i]; i++) {
+    t[0] = 0;
+    if (!escalar(json, f, TIPO[i], t, sizeof t)) continue;
+    if (contem(t, "hls") || contem(t, "mpegurl") || contem(t, "m3u8")) s->hls = 1;
+    if (contem(t, "dash") || igual(t, "mpd")) s->dash = 1;
+  }
+  { char semQ[LMA_URL_MAX];
+    snprintf(semQ, sizeof semQ, "%.*s", (int)strcspn(s->url, "?#"), s->url);
+    if (contem(semQ, ".m3u8")) s->hls = 1;
+    else if (contem(semQ, ".mpd")) s->dash = 1;
+    if (!s->codec[0] && !s->hls && !s->dash) {
+      const char *e = strrchr(semQ, '.');
+      if (e && strlen(e) <= 6) acharCodec(e, s->codec, sizeof s->codec);
+    } }
+  if (s->hls) s->dash = 0;
+  return LMA_ST_OK;
+}
+
+// --- a mesma musica -------------------------------------------------------------
+// Minusculas, sem acento nas letras latinas, e tudo que nao e letra vira um
+// espaco. Escritas nao latinas ficam como estao.
+static void normal(const char *s, char *dst, size_t n) {
+  static const char L1[] = "aaaaaaaceeeeiiiidnooooo ouuuuypsaaaaaaaceeeeiiiidnooooo ouuuuypy";
+  static const char LA[] = "aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiiijjkkkllllllllllnnnnnnnnnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs";
+  size_t j = 0;
+  int esp = 1;
+  while (*s && j + 5 < n) {
+    unsigned char c = (unsigned char)*s;
+    char k = 0;
+    if (c < 0x80) { s++; if (isalnum(c)) k = (char)tolower(c); else if (c == '\'') continue; }
+    else if (c == 0xC3 && s[1]) { k = L1[((unsigned char)s[1] - 0x80) & 63]; s += 2; }
+    else if ((c == 0xC4 || c == 0xC5) && s[1]) { k = LA[((c - 0xC4) << 6) | (((unsigned char)s[1] - 0x80) & 63)]; s += 2; }
+    else if (c == 0xE2 && (unsigned char)s[1] == 0x80 && s[2]) {     // aspas e tracos tipograficos
+      int apos = (unsigned char)s[2] == 0x99 || (unsigned char)s[2] == 0x98;
+      s += 3; if (apos) continue;
+    } else {
+      dst[j++] = *s++;
+      while (((unsigned char)*s & 0xC0) == 0x80 && j + 5 < n) dst[j++] = *s++;
+      esp = 0; continue;
+    }
+    if (k == ' ') k = 0;
+    if (k) { dst[j++] = k; esp = 0; }
+    else if (!esp) { dst[j++] = ' '; esp = 1; }
+  }
+  while (j && dst[j - 1] == ' ') j--;
+  dst[j] = 0;
+}
+static int palavra(const char *s, const char *p) {      // palavra (ou expressao) inteira
+  size_t t = strlen(p);
+  for (const char *q = s; (q = strstr(q, p)); q++)
+    if ((q == s || q[-1] == ' ') && (q[t] == 0 || q[t] == ' ')) return 1;
+  return 0;
+}
+// Versoes diferentes da mesma musica: tocar uma no lugar da outra e um erro.
+static const char *VERSOES[] = { "live", "ao vivo", "en vivo", "en directo", "remix", "rmx", "instrumental", "karaoke",
+  "acoustic", "acustico", "sped up", "slowed", "nightcore", "cover", "demo", "reverb", "8d", "a cappella", "acapella",
+  "orchestral", "unplugged", "extended", "piano version", "8d audio", NULL };
+static unsigned versao(const char *norm) {
+  unsigned v = 0;
+  for (int i = 0; VERSOES[i]; i++) if (palavra(norm, VERSOES[i])) v |= 1u << (i == 2 || i == 3 ? 1 : i == 9 ? 8 : i == 6 ? 5 : i);
+  if (v & 2) v = (v & ~2u) | 1u;                        // "ao vivo" e "live" sao a mesma coisa
+  return v;
+}
+// Enfeites que nao mudam a musica: entre parenteses, colchetes ou no fim.
+static int enfeite(const char *norm) {
+  static const char *E[] = { "official", "oficial", "lyric", "lyrics", "letra", "video", "clipe", "visualizer", "audio",
+    "remaster", "remastered", "remasterizado", "remasterizada", "hd", "hq", "4k", "feat", "ft", "featuring", "with", "prod",
+    "explicit", "clean", "mv", "m v", "deluxe", "bonus track", "album version", "single version", "radio edit", "from", NULL };
+  for (int i = 0; E[i]; i++) if (palavra(norm, E[i])) return 1;
+  return 0;
+}
+void lma_artista_limpo(const char *artista, char *dst, size_t n) {
+  size_t t;
+  corta(artista ? artista : "", dst, n);
+  t = strlen(dst);
+  if (t > 8 && igual(dst + t - 8, " - topic")) dst[t - 8] = 0;
+  else if (t > 4 && !strcmp(dst + t - 4, "VEVO")) dst[t - 4] = 0;
+}
+// 1 se `b` tem um dos artistas de `a` (separados por virgula, &, feat, x).
+static int umArtista(const char *a, const char *b) {
+  char p[200];
+  size_t j = 0;
+  const char *s = a;
+  char nb[220];
+  normal(b, nb, sizeof nb);
+  if (!nb[0]) return 0;
+  for (;;) {
+    int sep = !*s || *s == ',' || *s == '&' || *s == ';' || *s == '/' || comeca(s, " feat") || comeca(s, " ft.") || comeca(s, " x ") || comeca(s, " and ") || comeca(s, " e ");
+    if (sep) {
+      char np[220];
+      p[j] = 0; normal(p, np, sizeof np); j = 0;
+      if (np[0] && (palavra(nb, np) || !strcmp(nb, np))) return 1;
+      if (!*s) return 0;
+      if (*s == ' ') { s++; while (*s && *s != ' ') s++; if (!*s) return 0; continue; }
+    } else if (j + 1 < sizeof p) p[j++] = *s;
+    s++;
+  }
+}
+static int mesmoArtista(const char *a, const char *b) {
+  char x[200], y[200], nx[220], ny[220];
+  size_t i, j;
+  lma_artista_limpo(a, x, sizeof x); lma_artista_limpo(b, y, sizeof y);
+  if (umArtista(x, y) || umArtista(y, x)) return 1;
+  // "Mara Lin" x "MaraLin": sem espacos.
+  normal(x, nx, sizeof nx); normal(y, ny, sizeof ny);
+  for (i = j = 0; nx[i]; i++) if (nx[i] != ' ') nx[j++] = nx[i];
+  nx[j] = 0;
+  for (i = j = 0; ny[i]; i++) if (ny[i] != ' ') ny[j++] = ny[i];
+  ny[j] = 0;
+  return nx[0] && !strcmp(nx, ny);
+}
+void lma_titulo_limpo(const char *titulo, const char *artista, char *dst, size_t n) {
+  char t[400], art[200];
+  size_t j = 0;
+  char *p;
+  corta(titulo ? titulo : "", t, sizeof t);
+  // "Artista - Musica" (o jeito dos videos): fica a musica.
+  if (artista && artista[0] && ((p = strstr(t, " - ")) || (p = strstr(t, " \xe2\x80\x93 ")))) {
+    size_t salto = p[1] == '-' ? 3 : 5;
+    char esq[400];
+    snprintf(esq, sizeof esq, "%.*s", (int)(p - t), t);
+    lma_artista_limpo(artista, art, sizeof art);
+    if (mesmoArtista(esq, art) && p[salto]) memmove(t, p + salto, strlen(p + salto) + 1);
+    else {
+      // "Musica - Remastered 2011": cai so o enfeite.
+      char dir[420];
+      normal(p + salto, dir, sizeof dir);
+      if (enfeite(dir) && !versao(dir)) *p = 0;
+    }
+  }
+  for (p = t; *p && j + 1 < n; ) {
+    if (*p == '(' || *p == '[') {
+      char f = *p == '(' ? ')' : ']', *q = strchr(p, f);
+      if (q) {
+        char d[300], nd[320];
+        snprintf(d, sizeof d, "%.*s", (int)(q - p - 1), p + 1);
+        normal(d, nd, sizeof nd);
+        if (enfeite(nd) && !versao(nd)) { p = q + 1; while (j && dst[j - 1] == ' ') j--; continue; }
+      }
+    }
+    if (j && *p == ' ' && (comeca(p, " feat. ") || comeca(p, " ft. ") || comeca(p, " feat "))) break;
+    dst[j++] = *p++;
+  }
+  while (j && (dst[j - 1] == ' ' || dst[j - 1] == '|' || dst[j - 1] == '-')) j--;
+  dst[j] = 0;
+  if (!j) corta(titulo ? titulo : "", dst, n);
+}
+void lma_consulta(const char *titulo, const char *artista, char *dst, size_t n) {
+  char t[260], a[160];
+  lma_titulo_limpo(titulo, artista, t, sizeof t);
+  lma_artista_limpo(artista, a, sizeof a);
+  snprintf(dst, n, "%s%s%s", t, a[0] ? " " : "", a);
+}
+int lma_casar(const char *titA, const char *artA, long durA, const char *titB, const char *artB, long durB) {
+  char a[260], b[260], na[300], nb[300];
+  long d;
+  int nota;
+  if (!titA || !titB || !artA || !artB || !artA[0] || !artB[0] || durA <= 0 || durB <= 0) return 0;
+  d = labs(durA - durB);
+  if (d > 8) return 0;
+  if (!mesmoArtista(artA, artB)) return 0;
+  normal(titA, na, sizeof na); normal(titB, nb, sizeof nb);
+  if (versao(na) != versao(nb)) return 0;
+  lma_titulo_limpo(titA, artA, a, sizeof a);
+  lma_titulo_limpo(titB, artB, b, sizeof b);
+  normal(a, na, sizeof na); normal(b, nb, sizeof nb);
+  if (!na[0] || !nb[0]) return 0;
+  if (!strcmp(na, nb)) nota = 100;
+  else {
+    // Um titulo dentro do outro so vale se for quase todo ele e a duracao bate.
+    size_t la = strlen(na), lb = strlen(nb), menor = la < lb ? la : lb, maior = la < lb ? lb : la;
+    if (d > 3 || menor * 10 < maior * 6) return 0;
+    if (!palavra(la < lb ? nb : na, la < lb ? na : nb)) return 0;
+    nota = 70;
+  }
+  return nota - (int)d * 3;
+}
+int lma_melhor(const char *titulo, const char *artista, long dur, const LmaFaixa *f, int n) {
+  int m = -1, mn = 0;
+  for (int i = 0; i < n; i++) {
+    int v = lma_casar(titulo, artista, dur, f[i].titulo, f[i].artista, f[i].duracao);
+    if (v > mn) { mn = v; m = i; }
+  }
+  return m;
+}
+
+// --- ficha no disco -------------------------------------------------------------
+int lma_chave_valida(const char *s) {
+  int i;
+  for (i = 0; s[i]; i++) if (!isdigit((unsigned char)s[i]) && !(s[i] >= 'a' && s[i] <= 'f')) return 0;
+  return i == 12;
+}
+static void campo(const char *txt, const char *nome, char *dst, size_t n) {
+  size_t k = strlen(nome);
+  for (const char *p = txt; *p; ) {
+    size_t t = strcspn(p, "\r\n");
+    if (t > k && !memcmp(p, nome, k) && p[k] == '\t') {
+      char lin[LMA_BASE_MAX + 64];
+      snprintf(lin, sizeof lin, "%.*s", (int)(t - k - 1), p + k + 1);
+      corta(lin, dst, n);
+      return;
+    }
+    p += t;
+    while (*p == '\r' || *p == '\n') p++;
+  }
+}
+int lma_ficha_ler(const char *txt, LmaFicha *f) {
+  char lig[8] = "1", bruta[LMA_BASE_MAX] = "", chave[16];
+  snprintf(chave, sizeof chave, "%s", f->chave);
+  memset(f, 0, sizeof *f);
+  snprintf(f->chave, sizeof f->chave, "%s", chave);
+  if (!txt || strncmp(txt, "addon1", 6)) return 0;
+  campo(txt, "url", bruta, sizeof bruta);
+  // O arquivo pode vir de outro aparelho: passa pela mesma porta do teclado.
+  if (lma_link_base(bruta, f->base, sizeof f->base) != LMA_LINK_OK) return 0;
+  campo(txt, "id", f->id, sizeof f->id);
+  campo(txt, "name", f->nome, sizeof f->nome);
+  campo(txt, "myname", f->meuNome, sizeof f->meuNome);
+  campo(txt, "quality", f->qual, sizeof f->qual);
+  campo(txt, "on", lig, sizeof lig);
+  f->ligado = lig[0] != '0';
+  return 1;
+}
+static void limpo(const char *s, char *dst, size_t n) {
+  corta(s, dst, n);
+  for (; *dst; dst++) if ((unsigned char)*dst < 32) *dst = ' ';
+}
+int lma_ficha_escrever(const LmaFicha *f, char *dst, size_t n) {
+  char id[96], nome[80], meu[80], q[48];
+  int r;
+  limpo(f->id, id, sizeof id); limpo(f->nome, nome, sizeof nome);
+  limpo(f->meuNome, meu, sizeof meu); limpo(f->qual, q, sizeof q);
+  r = snprintf(dst, n, "addon1\nurl\t%s\nid\t%s\nname\t%s\nmyname\t%s\nquality\t%s\non\t%d\n",
+               f->base, id, nome, meu, q, f->ligado ? 1 : 0);
+  return r > 0 && (size_t)r < n;
+}
+int lma_ordem_ler(const char *txt, char (*out)[16], int max) {
+  int n = 0;
+  if (!txt) return 0;
+  while (*txt && n < max) {
+    size_t t = strcspn(txt, "\r\n");
+    if (t == 12) {
+      int i;
+      memcpy(out[n], txt, 12); out[n][12] = 0;
+      for (i = 0; i < n && strcmp(out[i], out[n]); i++) {}
+      if (i == n && lma_chave_valida(out[n])) n++;
+    }
+    txt += t;
+    while (*txt == '\r' || *txt == '\n') txt++;
+  }
+  return n;
+}
+void lma_mover(void *v, size_t tam, int n, int de, int para) {
+  char *p = v, *t;
+  if (de < 0 || de >= n || para < 0 || para >= n || de == para || !(t = malloc(tam))) return;
+  memcpy(t, p + (size_t)de * tam, tam);
+  if (de < para) memmove(p + (size_t)de * tam, p + (size_t)(de + 1) * tam, (size_t)(para - de) * tam);
+  else memmove(p + (size_t)(para + 1) * tam, p + (size_t)para * tam, (size_t)(de - para) * tam);
+  memcpy(p + (size_t)para * tam, t, tam);
+  free(t);
+}

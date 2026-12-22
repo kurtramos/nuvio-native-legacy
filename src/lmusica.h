@@ -98,4 +98,9 @@ int  lmus_audio_detalhe(char *codec, size_t nc, int *bits, int *hz, int *kbps,
                         char *origem, size_t no);
 int  lmus_fila_mover(int kAseguir, int dir);
 
+// --- addons de musica (lmaddon.h) ---------------------------------------------
+int  lmus_id_local(const char *id);      // "loc:" (aparelho/USB) ou "sub:" (Meu servidor)
+const char *lmus_fonte(void);            // "yt", a chave do addon ou "" (local, parada)
+void lmus_fonte_mudou(void);             // "Tocar de" mudou: a atual segue pela nova fonte
+
 #endif
