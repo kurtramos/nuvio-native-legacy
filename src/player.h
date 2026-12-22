@@ -228,6 +228,9 @@ const char *player_titulo_canal(void);   // nome do canal no ar ("" sem canal)
 // remapeado por uma republicacao da descoberta em plena reproducao, e zap/foco
 // do guia nao podem depender dele. "" quando a sessao nao e de canal.
 const char *player_id_canal(void);
+void player_marcar_link_jogo(void);   // o que abriu agora e link da Legacy Arena
+int  player_resolucao_da_tv(void);    // canal ou link da Arena: segue a Resolucao principal
+int  player_link_jogo(void);          // a sessao e de um link da Legacy Arena
 // Original resource type, including live-event add-ons using sport/sports.
 const char *player_tipo_canal(void);
 // Marca a sessao como CANAL com o item inteiro de quem abriu — usada pelo
@@ -313,6 +316,12 @@ void player_toque_modal_guarda(int (*pode)(void));
 // enquanto a janela anda — o guia fura ali durante o encolher.
 void player_mini_no_guia(float x, float y, float w, float h);
 int  player_mini_no_guia_ativo(void);
+// O canal assistido no preview do guia vai para o canto (guia fechou com
+// "Ao sair de um canal" = Mini player, Perguntar ou So audio). 0 = nao deu.
+int  player_mini_guia_para_canto(void);
+// 1 = o mini player do canto fica embaixo a ESQUERDA (Ajustes na TV: a lista
+// e os valores moram a direita). Vale ate pedir 0.
+void player_mini_a_esquerda(int sim);
 void player_minimizar_para_guia(float x, float y, float w, float h);
 int  player_janela_animando(float *x, float *y, float *w, float *h);
 

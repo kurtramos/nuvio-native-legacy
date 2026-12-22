@@ -396,6 +396,10 @@ void legacytubeui_abrir_busca(const char *q) {
   }
 }
 
+// A volta dos Ajustes abertos pela engrenagem desta aba: a aba volta como estava
+// (aba, foco, rolagem), sem o recomeco de _abrir (app.c, voltarDosAjustes).
+void legacytubeui_retomar(void) { sair = pediuRelogio = digitando = 0; }
+
 void legacytubeui_abrir(int m) {
   Uint32 agora = SDL_GetTicks();
   modo = m == LT_MUSICA ? LT_MUSICA : LT_VIDEOS;

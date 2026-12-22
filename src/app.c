@@ -967,11 +967,17 @@ const char *app_tela_nome(void) {
 }
 static int saiuPorEsquerda, saiuPorCima;   // a ultima tecla foi ESQUERDA ou CIMA (ver app_evento)
 static int ltModo;                         // LegacyTube (LT_VIDEOS) ou LegacyMusic (LT_MUSICA)
+// A aba cuja engrenagem abriu os Ajustes (voltarDosAjustes). Vale ate sair dos
+// Ajustes; outra tela aberta no meio (barra lateral) apaga.
+static Tela ajustesOrigem;
+static int ajustesOrigemOk, ajustesOrigemLt, ajustesOrigemDesign;
 // A barra e uma camada de navegacao, mas nao pode disputar o Guia de TV nem
 // um canal minimizado. Manter a regra aqui evita que cada tela invente sua
 // propria nocao de PiP/Guia.
+// Com o mini player no canto a barra tambem abre (dono, 21/12): o canto fica
+// embaixo a direita e so pega tecla com o foco dele (Menu, player_mini_tecla).
 static int sidebar_permitida(void) {
-  return tela != TELA_GUIA && !player_mini_ativo();
+  return tela != TELA_GUIA;
 }
 #ifdef NV_TOUCH_UI
 static int sidebarToquePode(void) {
@@ -1129,6 +1135,7 @@ static int socialDoPerfil;
 static void trocarTela(Tela nova) {
   if (nova == tela) return;
   if (nova != TELA_SOCIAL) socialDoPerfil = 0;
+  if (nova != TELA_AJUSTES) ajustesOrigemOk = 0;   // saiu dos Ajustes por outro caminho
   if (tela == TELA_AJUSTES) ajustes_encerrar();
   if (tela == TELA_LIVETV_DIAG) livetvdiag_encerrar();
   // ESQUERDA na borda do Perfil so pede a barra e deixa a pagina aberta (#371).
@@ -1162,6 +1169,35 @@ static void trocarTela(Tela nova) {
     case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_abrir(); else lmusicaui_abrir(); } else legacytubeui_abrir(ltModo); break;
     default: break;
   }
+}
+
+// VOLTAR DOS AJUSTES PARA A ABA DA ENGRENAGEM (dono, 21/12: "se abri Ajustes
+// pela Legacy Arena, Voltar tem de voltar para a Legacy Arena"). A aba volta
+// como estava (aba de cima, foco, rolagem): _retomar, nao o recomeco de
+// _abrir. O guia reabre inteiro (o preview precisa recomecar). A LegacyMusic
+// que trocou de desenho (Classico/Studio) nos Ajustes abre do comeco.
+static void guiaComCanalNoAr(void);
+static void voltarDosAjustes(void) {
+  Tela o = ajustesOrigem;
+  ajustesOrigemOk = 0;
+  if (o == TELA_GUIA) {
+    // O canal que foi para o canto ao sair do guia volta ao preview (como MENU_GUIA).
+    if (player_mini_ativo() && player_id_canal()[0]) guiaComCanalNoAr();
+    else trocarTela(TELA_GUIA);
+    menu_definir_destino(MENU_GUIA);
+    return;
+  }
+  ajustes_encerrar();
+  printf("[transicao] tela %d -> %d (volta dos Ajustes)\n", (int)tela, (int)o);
+  tela = o;
+  if (o == TELA_JOGOS) { jogosui_retomar(); menu_definir_destino(MENU_JOGOS); return; }
+  ltModo = ajustesOrigemLt;
+  menu_definir_destino(ltModo == LT_MUSICA ? MENU_LEGACYMUSIC : MENU_LEGACYTUBE);
+  if (ltModo != LT_MUSICA) legacytubeui_retomar();
+  else if (ajustes_lm_design() != ajustesOrigemDesign) {
+    if (ajustes_lm_design() == 1) lmstudio_ui_abrir(); else lmusicaui_abrir();
+  } else if (ajustes_lm_design() == 1) lmstudio_ui_retomar();
+  else lmusicaui_retomar();
 }
 
 static void alvoPlayer(char *alvo, size_t tam) {
@@ -4106,6 +4142,27 @@ static void tentarProximaFonteVOD(void) {
                        : fonteVODTentativas < VOD_FONTE_MAX_TENTATIVAS &&
                          stream_proxima_vod(stream_atual()) >= 0)) motivo = 4;
 #endif
+#ifdef NV_ANDROID
+  // LINK DA ARENA SO COM SOM (video_som_sem_imagem): a fonte tem video e o
+  // quadro nunca veio. Vira queda: o proximo link entra. So na Arena, onde o
+  // dono viu (21/12/2026); filme e canal do guia seguem como eram.
+  else if (player_link_jogo() && (video_som_sem_imagem() || video_imagem_parada())) {
+    printf("[jogos] o link %d toca som sem imagem (ou a imagem congelou): proximo link\n", stream_atual());
+    fflush(stdout);
+    motivo = 6;
+  }
+  // LINK ALEM DESTA TV (fix C, Globe 21/12/2026: 1080p@60 com 61% dos quadros
+  // perdidos, o "lag" do dono): o decoder declara que nao da conta, ou mais de
+  // 30% dos quadros caem em 10 s. So pula se ha outro link ainda nao tentado —
+  // o ultimo continua tocando, mesmo engasgado, em vez de virar erro.
+  else if (player_link_jogo() && stream_rodizio_proxima(stream_atual()) >= 0 &&
+           (video_alem_da_tv() || video_perdendo_quadros())) {
+    printf("[jogos] o link %d passa do que esta TV decodifica (%s): proximo link\n", stream_atual(),
+           video_alem_da_tv() ? "decoder" : "quadros perdidos");
+    fflush(stdout);
+    motivo = 6;
+  }
+#endif
   // JOGO: o fluxo acabou longe do fim (ao vivo nao tem fim; rodizio.h). Sem
   // isto a tela ficava no ultimo quadro. Vira queda: o proximo link entra.
   else if (stream_rodizio_ativo() && video_terminou() &&
@@ -4547,6 +4604,7 @@ static void tocarLinkDoJogo(int entrada, int link) {
   diagnostico_cancelar_vazao();
   addons_legendas_esquecer();
   player_abrir(k, NULL);
+  player_marcar_link_jogo();   // Resolucao principal desta TV, como o canal do guia
   // Depois do player_abrir: ele define a folha como de canal para o tipo
   // "sport"/"tv". Os filtros de filme/serie nao valem para o evento.
   stream_filtro_tipo(ci->tipo);
@@ -4606,6 +4664,24 @@ static void cwRetidoSincronizar(void) {
   }
 }
 
+// O canal que a pessoa ASSISTIA e o Voltar levou ao preview do guia. Ao fechar
+// o guia com ele ainda no preview vale "Ao sair de um canal" (sairmodo.h); o
+// preview de quem so navega pelo guia para, como sempre.
+static char guiaCanalAssistido[80];
+static int guiaSaidaSegueCanal(void) {
+  int d;
+  if (!guiaCanalAssistido[0] || strcmp(guiaCanalAssistido, player_id_canal())) return 0;
+  d = ajustes_sair_canal();
+  if (d != SAIR_MINI && d != SAIR_AUDIO && d != SAIR_PERGUNTAR) return 0;
+  if (!player_mini_guia_para_canto()) return 0;
+  guiaCanalAssistido[0] = 0;
+  if (d == SAIR_AUDIO) player_so_audio(1);
+  else if (d == SAIR_PERGUNTAR) miniask_abrir(MINIASK_CANAL);
+  printf("[guia] saiu do guia: canal assistido segue (modo %d)\n", d);
+  fflush(stdout);
+  return 1;
+}
+
 static void guiaComCanalNoAr(void) {
   char id[80];
   float x, y, w, h;
@@ -4619,6 +4695,7 @@ static void guiaComCanalNoAr(void) {
     else trocarTela(TELA_GUIA);
   }
   guia_adotar_canal(id);
+  snprintf(guiaCanalAssistido, sizeof guiaCanalAssistido, "%s", id);
   printf("[guia] canal no ar foi para o preview, sem recarregar\n");
   fflush(stdout);
 }
@@ -5262,6 +5339,39 @@ static int relogioPedidoPagina(void) {
 
 // LegacyMusic "Perguntar": a musica tocava quando o app perdeu a tela (miniPasso).
 static int lmPerguntarNaVolta;
+// LEGACYMUSIC FORA DA ABA (pedido do dono, 21/12): Voltar da LegacyMusic para
+// outra aba parava a musica sempre ("fora da tela o som para"). Agora vale a
+// escolha "Ao sair" da LegacyMusic: Continuar tocando = segue tocando no resto
+// do app; Perguntar = segue tocando e o cartao pergunta (Parar para); Parar =
+// o de sempre. lmForaOk = a musica pode seguir fora da aba (volta a 0 ao
+// entrar na aba de novo ou quando a musica para).
+static int lmForaOk;
+// Os Ajustes abertos pela engrenagem da LegacyMusic contam como a aba: a musica
+// segue enquanto a pessoa mexe nos ajustes dela (antes parava).
+static int lmNaAba(void) {
+  return (tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA) ||
+         (tela == TELA_AJUSTES && ajustesOrigemOk && ajustesOrigem == TELA_LEGACYTUBE && ajustesOrigemLt == LT_MUSICA);
+}
+static int lmTocandoOuTrocando(void) {
+  return lmus_tem() && (lmus_estado() == LM_TOCANDO || lmus_estado() == LM_RESOLVENDO ||
+                        lmus_esperando_continuacao());
+}
+static void lmForaVigiar(void) {
+  static int naAbaAnt;
+  int naAba = lmNaAba();
+  if (naAba || !lmus_tem() || (lmus_estado() == LM_PARADO && !lmus_esperando_continuacao())) lmForaOk = 0;
+  if (naAbaAnt && !naAba && lmTocandoOuTrocando()) {
+    int m = ajustes_sair_lm();
+    if (m == SAIRM_CONTINUAR) lmForaOk = 1;
+    else if (m == SAIRM_PERGUNTAR) { lmForaOk = 1; if (!miniask_aberto()) miniask_abrir(MINIASK_LM); }
+  }
+  // Mudou para Continuar tocando com a musica ja fora da aba: segue.
+  if (!naAba && lmTocandoOuTrocando() && ajustes_sair_lm() == SAIRM_CONTINUAR) lmForaOk = 1;
+  naAbaAnt = naAba;
+  // Os trailers da home nao tomam o som da musica que segue fora da aba.
+  trailer_bloquear_lm(lmForaOk && !naAba);
+}
+static int lmPassoNaTela(void) { return lmNaAba() || lmForaOk; }
 void app_evento(const SDL_Event *e) {
   // LegacyMusic "Ao sair do app" = Perguntar: a pergunta fica para a volta.
   if (e->type == SDL_WINDOWEVENT &&
@@ -5643,15 +5753,8 @@ void app_evento(const SDL_Event *e) {
       return;
     }
   }
-  // O PiP continua podendo acompanhar a navegacao, mas a barra nao pode
-  // capturar o D-pad por cima dele. Se um canal foi minimizado enquanto a
-  // barra estava em animacao, fecha a camada antes de devolver as teclas.
-  if (player_mini_ativo() && menu_aberto()) {
-    menu_fechar();
-    return;
-  }
   // A BARRA LATERAL VEM DE QUALQUER TELA (dono, 21/09/2026: "hoje ela so
-  // funciona na home"), menos do guia e com o PiP aberto. Cada tela sai com
+  // funciona na home"), menos do guia (com o PiP no canto tambem, 21/12). Cada tela sai com
   // ESQUERDA quando nao ha mais para onde ir a esquerda; aqui, se a saida foi
   // por essa tecla, a home volta JA com a barra aberta em vez de exigir um
   // segundo ESQUERDA. `saiuPorEsquerda` e o que o bloco de sair le.
@@ -5951,7 +6054,10 @@ static void recuperarErroFonte(void) {
 //  - LegacyMusic "Perguntar": a pergunta aparece na volta ao app.
 int app_tocando_no_fundo(void) {
 #ifdef NV_ANDROID
-  int lmToca = lmus_tem() && lmus_estado() == LM_TOCANDO;
+  // RESOLVENDO conta: e a troca de musica (a proxima da fila buscando o
+  // audio). Sem ela o laco de fundo dormia bem no fim da faixa, a proxima
+  // nunca comecava com o app fechado, e a notificacao piscava a cada troca.
+  int lmToca = lmTocandoOuTrocando();
   return sairmodo_manter_no_fundo(player_so_audio_ativo(), lmToca, ajustes_sair_lm());
 #else
   return 0;
@@ -5966,6 +6072,8 @@ static void miniPasso(float dt) {
   if (r >= 0) {
     if (sec == MINIASK_LM) {
       if (r == SAIRM_CONTINUAR && lmus_tem() && !video_tocando()) video_pausar(0);
+      // Perguntado ao sair da aba (lmForaVigiar): Parar para a musica agora.
+      else if (r == SAIRM_PARAR && !lmNaAba()) lmForaOk = 0;
     } else if (r == SAIR_PARAR) {
       if (player_mini_ativo()) player_fechar_mini();
     } else if (r == SAIR_AUDIO) player_so_audio(1);
@@ -6021,7 +6129,8 @@ static void miniPasso(float dt) {
 // LegacyTube, e o mini player.
 void app_passo_fundo(float dt) {
   legacytube_passo(tela == TELA_LEGACYTUBE);
-  lmus_passo(tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA);
+  lmForaVigiar();
+  lmus_passo(lmPassoNaTela());
   miniPasso(dt);
 }
 
@@ -6634,6 +6743,11 @@ void app_atualizar(float dt, Uint32 agora) {
     {
       int mod = ajustes_consumir_abrir_modulo();
       if (mod > 0) {
+        // A engrenagem de uma aba: Voltar devolve a ela, como estava.
+        if (tela != TELA_AJUSTES) {
+          ajustesOrigem = tela; ajustesOrigemLt = ltModo; ajustesOrigemDesign = ajustes_lm_design();
+          ajustesOrigemOk = tela == TELA_JOGOS || tela == TELA_LEGACYTUBE || tela == TELA_GUIA;
+        }
         ajustes_abrir_modulo(mod);
         trocarTela(TELA_AJUSTES);
       }
@@ -6816,6 +6930,8 @@ void app_atualizar(float dt, Uint32 agora) {
       // só para alcançar a navegação principal.
       if ((saiuPorEsquerda || saiuPorCima) && sidebar_permitida()) {
         menu_abrir();
+      } else if (tela == TELA_AJUSTES && ajustesOrigemOk) {
+        voltarDosAjustes();
       } else if (tela == TELA_SOCIAL && socialDoPerfil) {
         trocarTela(TELA_PERFIL);
         menu_definir_destino(MENU_PERFIL);
@@ -7565,6 +7681,22 @@ void app_atualizar(float dt, Uint32 agora) {
         (player_carregando() && desde > prazo && video_buffer_fim() <= 0.5) ||
         (player_carregando() && desde > teto) ||
         bufferMs > travaMs || semDecoder;
+#ifdef NV_ANDROID
+    // Link da Arena do tipo canal so com som: o mesmo caso do VOD (acima).
+    if (!morta && player_link_jogo() && (video_som_sem_imagem() || video_imagem_parada())) {
+      printf("[jogos] o link %d toca som sem imagem (ou a imagem congelou): proximo link\n", canalFonteIdx);
+      fflush(stdout);
+      morta = 1;
+    }
+    // Link alem desta TV (o mesmo caso do VOD, acima).
+    if (!morta && player_link_jogo() && stream_rodizio_proxima(canalFonteIdx) >= 0 &&
+        (video_alem_da_tv() || video_perdendo_quadros())) {
+      printf("[jogos] o link %d passa do que esta TV decodifica (%s): proximo link\n", canalFonteIdx,
+             video_alem_da_tv() ? "decoder" : "quadros perdidos");
+      fflush(stdout);
+      morta = 1;
+    }
+#endif
     // CANAL QUE PAROU DEPOIS DE TOCAR (#302): fim de fluxo, posicao parada ou
     // buffering por 8 s (HLS Android usa o prazo limitado do segmento).
     // EOF de live TPK com progresso reabre imediatamente
@@ -7911,7 +8043,10 @@ void app_atualizar(float dt, Uint32 agora) {
       player_manter_mini();
       tocarCanal(&it);
     } }
-  if (guia_pediu_parar_preview() && player_mini_no_guia_ativo()) player_fechar_mini();
+  if (guia_pediu_parar_preview() && player_mini_no_guia_ativo()) {
+    // O guia fechou com o canal assistido no preview: "Ao sair de um canal".
+    if (guia_aberta() || !guiaSaidaSegueCanal()) player_fechar_mini();
+  }
   // OK no canal que ja toca no preview: tela cheia crescendo, SEM carregar.
   if (guia_pediu_restaurar() && player_mini_no_guia_ativo()) {
     player_restaurar();
@@ -7926,7 +8061,7 @@ void app_atualizar(float dt, Uint32 agora) {
   // Sessao do preview sem guia na tela (saiu por um caminho que nao passou
   // pelo sair() do guia): nao fica tocando escondida.
   if (player_mini_no_guia_ativo() && !player_janela_animando(NULL, NULL, NULL, NULL) &&
-      (tela != TELA_GUIA || !guia_aberta()))
+      (tela != TELA_GUIA || !guia_aberta()) && !guiaSaidaSegueCanal())
     player_fechar_mini();
 
   // CH+/- COM CANAL NO AR: zap na ordem do guia (`dir` e o deslocamento que o
@@ -8131,6 +8266,7 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
 #endif
+  player_mini_a_esquerda(tela == TELA_AJUSTES);   // o canto nao cobre a lista de Ajustes
   NV_PASSO("app: player_atualizar");
   player_atualizar(dt, agora);
   ltmenu_atualizar(dt, agora);   // o menu do player do LegacyTube (step 3)
@@ -8225,7 +8361,8 @@ void app_atualizar(float dt, Uint32 agora) {
       tocarCanal(&it); }
   castPasso();
   castui_atualizar(dt, agora);   // abre o video resolvido e pula os trechos do SponsorBlock
-  lmus_passo(tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA);   // LegacyMusic: fila, fim da faixa; fora da tela o som para
+  lmForaVigiar();
+  lmus_passo(lmPassoNaTela());   // LegacyMusic: fila, fim da faixa; fora da aba o som para, salvo "Ao sair" (lmForaVigiar)
   legasync_passo();     // LegaSync: a Live TV mudou nesta TV? sobe no proximo ciclo
   ytconta_passo();      // conta do YouTube: inscricoes na biblioteca, avisos, conta que saiu
   switch (tela) {
@@ -8237,7 +8374,11 @@ void app_atualizar(float dt, Uint32 agora) {
     case TELA_AJUSTES:    ajustes_atualizar(dt, agora);    break;
     case TELA_DIAGNOSTICO: diagnostico_atualizar(dt, agora); break;
     case TELA_LIVETV_DIAG: livetvdiag_atualizar(dt, agora); break;
-    case TELA_JOGOS:      jogosui_atualizar(dt, agora);    break;
+    // Video na tela cheia cobre a Arena (a mesma conta do desenho, mais abaixo):
+    // as copias de listas e placares dela param ate o video sair.
+    case TELA_JOGOS:      if (player_aberto() && !player_janela_animando(NULL, NULL, NULL, NULL)) jogosui_em_espera();
+                          else jogosui_atualizar(dt, agora);
+                          break;
     case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_atualizar(dt, agora); else lmusicaui_atualizar(dt, agora); } else legacytubeui_atualizar(dt, agora); break;
     default:              home_painel_aberto(spainel_aberto());
                           NV_PASSO("app: home_atualizar");

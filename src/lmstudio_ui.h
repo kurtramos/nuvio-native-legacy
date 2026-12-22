@@ -6,6 +6,7 @@
 #include <SDL2/SDL.h>
 
 void lmstudio_ui_abrir(void);
+void lmstudio_ui_retomar(void);   // volta dos Ajustes: como estava
 void lmstudio_ui_evento(const SDL_Event *e);
 void lmstudio_ui_atualizar(float dt, Uint32 agora);
 void lmstudio_ui_desenhar(Uint32 agora);

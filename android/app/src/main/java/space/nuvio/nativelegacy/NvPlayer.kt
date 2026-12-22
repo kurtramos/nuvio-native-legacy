@@ -97,6 +97,7 @@ object NvPlayer {
     private const val EV_SUPERFICIE_ESTAVEL = 10
     private const val EV_LIVE_RECOVERY = 11
     private const val EV_LIVE_SEGMENT = 12
+    private const val EV_FAIXA_VIDEO = 13   // a = tem faixa de video, b = ela foi escolhida (video_som_sem_imagem)
     private const val EV_INTERNO = 0x100   // OR-ed into tipo: the donor's internal rebuild/seek in place
 
     private const val TELA_W = 1920   // coordenadas de layout do app
@@ -2827,6 +2828,30 @@ object NvPlayer {
         override fun onTracksChanged(tracks: Tracks) {
             if (!atual(minha)) return
             publicarFaixas(tracks)
+            run {
+                val grupos = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+                val escolhida = grupos.any { it.isSelected }
+                if (grupos.isNotEmpty()) {
+                    val suportada = grupos.any { it.isSupported }
+                    // Variants offered (HLS master) and the one playing: whether a
+                    // resolution cap can pick something smaller. No URL, numbers only.
+                    val alturas = grupos.flatMap { g -> (0 until g.length).map { g.getTrackFormat(it).height } }
+                        .filter { it > 0 }.distinct().sortedDescending()
+                    val sel = grupos.firstOrNull { it.isSelected }?.let { g ->
+                        (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) }
+                    }
+                    Log.i(TAG, "[video] faixa de video: grupos=${grupos.size} suportada=$suportada escolhida=$escolhida " +
+                        "alturas=$alturas tocando=${sel?.width}x${sel?.height}@${sel?.frameRate}fps ${sel?.sampleMimeType} kbps=${(sel?.bitrate ?: -1) / 1000}")
+                }
+                // b: 0 = no video track selected, 1 = selected and within this TV's
+                // decoder, 2 = selected but beyond it (Media3 plays it anyway; on the
+                // Globe box 1080p@60 AVC dropped 61% of frames). C: video_alem_da_tv.
+                val alemDaTv = grupos.any { g ->
+                    g.isSelected && (0 until g.length).any { g.isTrackSelected(it) && !g.isTrackSupported(it, false) }
+                }
+                if (alemDaTv) Log.i(TAG, "[video] faixa escolhida alem do decoder desta TV")
+                ev(EV_FAIXA_VIDEO, if (grupos.isNotEmpty()) 1 else 0, if (!escolhida) 0 else if (alemDaTv) 2 else 1)
+            }
             if (escolhaDoador >= 0 || escolhaArquivo >= 0) aplicarEscolhaDoador()
             tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }?.let { g ->
                 for (i in 0 until g.length) if (g.isTrackSelected(i)) { decidirTaxa(minha, g.getTrackFormat(i).frameRate); break }

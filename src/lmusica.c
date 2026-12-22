@@ -533,6 +533,8 @@ void lmus_parar(void) {
 }
 
 int lmus_estado(void) { return estado; }
+// A fila acabou e a continuacao (musicas parecidas) ainda vem: vai tocar.
+int lmus_esperando_continuacao(void) { return contEsperando && contPend; }
 int lmus_tem(void) { return atualIdx() >= 0; }
 int lmus_atual(LtItem *out) {
   int ci = atualIdx();

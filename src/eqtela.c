@@ -17,6 +17,7 @@
 #include "escala.h"
 #include "gfx.h"
 #include "idioma.h"
+#include "ilha.h"
 #include "layout.h"
 #include "lmanim.h"
 #include "perfiltv.h"
@@ -139,7 +140,10 @@ static void montarLayout(void) {
   y = 36.0f;
   // Cabecalho: voltar, titulo, chave Ligado.
   L.fechar = (GfxRect){ L.x0, y, 56.0f, 56.0f };
-  L.topo[T_LIGA] = (GfxRect){ L.x0 + L.w - 84.0f, y + 8.0f, 84.0f, 44.0f };
+  // A chave Ligado fica a esquerda da pilula do relogio (e do medidor de
+  // desempenho), que mora no alto a direita (ilha.h).
+  { float xr = ilha_limite_dir(y - rolY, y - rolY + 56.0f, 20.0f, L.x0 + L.w);
+    L.topo[T_LIGA] = (GfxRect){ xr - 84.0f, y + 8.0f, 84.0f, 44.0f }; }
   y += 56.0f + 22.0f;
   // "Usar em": tres fichas (quebram linha se faltar largura).
   { static const char *N[3] = { "LegacyMusic", "LegacyTube", "Filmes e séries" };

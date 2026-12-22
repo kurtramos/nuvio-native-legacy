@@ -999,7 +999,7 @@ static const char *V_FOCO_TRAILER[] = { "Desligado", "Tela cheia", "No card" };
 // Medidor de desempenho NA ILHA DO RELOGIO (desempenho.h, 03/10). O indice e o
 // gravado em "medidorFormaLocal"; a chave antiga (V_LIGA) migra no carregar.
 static const char *V_MEDIDOR[]   = { "Desligado", "Mínimo", "Menor", "Grande" };
-static const char *V_LIVETV_RES[] = { "Automática", "4K", "1080p", "720p", "SD" };
+static const char *V_LIVETV_RES[] = { "Automática", "4K", "1080p", "720p", "SD", "360p" };
 static const char *V_LIVETV_FONTES[] = { "Todas", "Só M3U e IPTV", "Só addons" };
 static const char *V_LIVETV_FMT[] = { "Automático", "HLS (.m3u8)", "TS (.ts)" };
 static const char *V_LIVETV_ESPERA[] = { "Automática", "25 s", "45 s" };
@@ -1924,7 +1924,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Arte das pastas da conta",        V_LIGA, 2),   // local: colArteContaLocal
   ESC("Selos coloridos",                 V_LIGA, 2),   // local: selosColoridosLocal
   ESC("Som do trailer na página do título", V_LIGA, 2), // local: trailerDetalheSomLocal
-  ESC("Resolução principal",             V_LIVETV_RES, 5),    // local: liveTvResolucaoLocal
+  ESC("Resolução principal",             V_LIVETV_RES, 6),    // local: liveTvResolucaoLocal
   ESC("Formato do Xtream",               V_LIVETV_FMT, 3),    // local: xtreamFormatoLocal
   ESC("Espera para abrir o canal",       V_LIVETV_ESPERA, 3), // local: liveTvEsperaLocal
   ACAO("Diagnóstico da Live TV"),
@@ -3204,6 +3204,10 @@ void ajustes_abrir_no_vidro(void) { abrirNoVidro = 1; }
 void ajustes_abrir_no_trakt(void) { abrirNoTrakt = 1; }
 void ajustes_abrir_na_espera_fonte(void) { abrirNaEspera = 1; }
 void ajustes_abrir_modulo(int mod) { abrirModulo = mod; }
+// ABERTO PELA ENGRENAGEM DE UMA ABA (Guia, Arena, LegacyTube, LegacyMusic;
+// dono, 21/12): Voltar na secao aberta sai direto dos Ajustes, e o app devolve
+// a aba de onde veio (app.c, ajustesOrigem). Esquerda ainda leva ao indice.
+static int voltarDireto;
 void ajustes_pedir_abrir_modulo(int mod) { pediuAbrirModulo = mod; }
 int  ajustes_consumir_abrir_modulo(void) { int m = pediuAbrirModulo; pediuAbrirModulo = 0; return m; }
 static int abrirNoGuia, guiaDaNovidades, pediuNovidades;
@@ -4691,6 +4695,7 @@ int   ajustes_selos_embaixo(void)     {
   return v == 1 || (v == 0 && ajustes_fonte_texto_selos());
 }
 int   ajustes_livetv_resolucao(void)  { return valor[AJ_LIVETV_RES]; }
+int   ajustes_tela_4k(void)           { return painel4k(); }
 int   ajustes_livetv_fontes(void) { int v = valor[AJ_LIVETV_FONTES]; return v >= 0 && v <= 2 ? v : LTV_FONTES_TODAS; }
 int   ajustes_livetv_formato(void)    { return valor[AJ_LIVETV_FORMATO]; }
 int   ajustes_livetv_modo(void)       { return valor[AJ_LIVETV_MODO]; }
@@ -4708,7 +4713,7 @@ unsigned ajustes_livetv_espera_ms(void) {
   return valor[AJ_LIVETV_ESPERA] == 1 ? 25000u : valor[AJ_LIVETV_ESPERA] == 2 ? 45000u : 0u;
 }
 void  ajustes_livetv_aplicar(int resolucao, int formato, int espera) {
-  if (resolucao >= 0 && resolucao < 5) valor[AJ_LIVETV_RES] = resolucao;
+  if (resolucao >= 0 && resolucao < 6) valor[AJ_LIVETV_RES] = resolucao;
   if (formato >= 0 && formato < 3) valor[AJ_LIVETV_FORMATO] = formato;
   if (espera >= 0 && espera < 3) valor[AJ_LIVETV_ESPERA] = espera;
   AJ_COM_ORIGEM(AJLOG_CENTRAL, gravar());
@@ -8115,6 +8120,7 @@ int ajustes_iniciar(void) {
   // #202: o OK da explicacao de espera na ilha do player cai na linha que manda
   // nela, dentro de Fontes e addons > Escolha da fonte.
   if (abrirNaEspera) { abrirNaEspera = 0; focarOpcao(AJ_FONTE_PRAZO); }
+  voltarDireto = abrirModulo > 0;
   if (abrirModulo > 0) {
     int m = abrirModulo; abrirModulo = 0;
     if (m == 1) focarOpcao(AJ_GUIA_CATEGORIAS);

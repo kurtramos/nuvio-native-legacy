@@ -41,6 +41,7 @@
 #include "video.h"
 #include "trailer.h"
 #include "player.h"
+#include "livetv_regras.h"
 #include "mediaurl.h"
 #include "ajustes.h"
 #include "xtream.h"
@@ -125,7 +126,8 @@ static jmethodID mVelocidade, mQualidadeMax;
 // Live resolution cap (faixas): Kotlin builds a new ExoPlayer per open, so a cap
 // sent to the old player is gone. qualEnviada = what THIS player has (0 at each
 // abrirSessao); video_bombear re-sends qualMaxPedida once the player is ready,
-// like the speed. The cap is a Live TV choice: any other open resets it to 0.
+// like the speed. The cap is the TV's Main resolution (Settings > Live TV), for
+// guide channels and Legacy Arena links; any other open resets it to 0.
 static int qualMaxPedida, qualEnviada;
 // Legacy+ step 3 (opcional): som(int[]) -- equalizador, reforco, normalizacao
 // e pular silencio da reproducao que abre (som.h).
@@ -622,6 +624,10 @@ static int envX, envY, envW, envH, envEnc, temEnv;
 // video_pronto() so e 1 com imagem (ver o cabecalho).
 static volatile int superficieEstavel;
 static volatile int ativo, prontoLoad, primeiroQuadro, falhou, terminou, tocando, largura, altura;
+// EV_FAIXA_VIDEO: 0 = sem faixa de video (ou ainda nao se sabe), 1 = tem e nao
+// foi escolhida (sem decoder nesta TV), 2 = tem e foi escolhida, 3 = escolhida
+// mas alem do que o decoder desta TV declara (video_alem_da_tv).
+static volatile int faixaVideo;
 static volatile int conflito, semDecoderAudio;
 // PAUSA CONFIRMADA (player_suspender): o pedido daqui e o evento 3 do Kotlin
 // DEPOIS dele. O evento chega do fio principal ~3 ms depois (medido na TCL,
@@ -1117,9 +1123,11 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeStats(JNIEnv
   if (redefit_segundo(&redeFit, bytes, carregando, redeKbps, (int)bufferMs, &mbps)) {
     redeMbps = mbps;
     /* English, numbers only: never URL, host or token. */
-    printf("[rede] mbps=%.1f loading_s=%d/%d buffer_ms=%d declared_kbps=%d min_ms=%d max_ms=%d max_mb=%d sample_allocated_bytes=%d sample_peak_bytes=%d rebuffers=%d short=%d\n",
+    // frames/dropped (21/12/2026): o engasgo dos links 1080p da Arena no Globe
+    // precisa de numero, nao de impressao — totais da sessao, -1 sem video.
+    printf("[rede] mbps=%.1f loading_s=%d/%d buffer_ms=%d declared_kbps=%d min_ms=%d max_ms=%d max_mb=%d sample_allocated_bytes=%d sample_peak_bytes=%d rebuffers=%d short=%d frames=%lld dropped=%lld\n",
            mbps, redeFit.cargaUlt, REDEFIT_JANELA_S, (int)bufferMs, redeKbps, (int)minMs, (int)alvoMs,
-           (int)alvoMb, memoria, pico, redeFit.rebufs, redeFit.baixas);
+           (int)alvoMb, memoria, pico, redeFit.rebufs, redeFit.baixas, (long long)quadros, (long long)perdidos);
   }
   if (redeFit.sinal && !sinal)
     printf("[stream_fit] playback flagged reason=throughput mbps=%.1f declared_kbps=%d\n", mbps, redeKbps);
@@ -1294,7 +1302,8 @@ JNIEXPORT jint JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeLimitedStatu
 
 enum { EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_FIM = 4, EV_ERRO = 5,
        EV_TAMANHO = 6, EV_BUFFER = 7, EV_PRIMEIRO_QUADRO = 8, EV_AUDIO_SEM_DECODER = 9,
-       EV_SUPERFICIE_ESTAVEL = 10, EV_LIVE_RECOVERY = 11, EV_LIVE_SEGMENT = 12 };
+       EV_SUPERFICIE_ESTAVEL = 10, EV_LIVE_RECOVERY = 11, EV_LIVE_SEGMENT = 12,
+       EV_FAIXA_VIDEO = 13 };
 
 // EV_INTERNO (the donor, CONTRACT section 2): the event comes from a quiet seek
 // in place Kotlin made for the donor's mapping (doadorMapa seekInPlace), not
@@ -1346,6 +1355,7 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeEvento(JNIEn
     case EV_PRIMEIRO_QUADRO: marco("video: primeiro quadro (android)"); primeiroQuadro = 1; break;
     case EV_SUPERFICIE_ESTAVEL: superficieEstavel = 1; break;
     case EV_AUDIO_SEM_DECODER: semDecoderAudio = 1; break;
+    case EV_FAIXA_VIDEO: faixaVideo = a ? (b == 2 ? 3 : b ? 2 : 1) : 0; break;
     case EV_LIVE_SEGMENT:
       pthread_mutex_lock(&travaRetomada);
       if (ativo && (unsigned)b == sessao) liveSegmentoMs = a > 60000 ? 60000u : a > 0 ? (unsigned)a : 0u;
@@ -1389,9 +1399,11 @@ static int abrirSessao(int inicioMs, int fracao) {
   ativo = 1; superficieEstavel = 0; prontoLoad = primeiroQuadro = falhou = terminou = tocando = 0;
   velEnviada = 100;
   qualEnviada = 0;
-  if (!player_id_canal()[0]) qualMaxPedida = 0;
+  // Canal do guia e link da Legacy Arena: o teto e a Resolucao principal desta
+  // TV (a linha de qualidade do player grava nela). Qualquer outra abertura: 0.
+  qualMaxPedida = player_resolucao_da_tv() ? nv_res_opcao_altura(ajustes_livetv_resolucao()) : 0;
   largura = altura = durMs = posMs = posNativoMs = 0; bufferando = 1; bufferDesde = SDL_GetTicks();
-  tocandoDesde = 0; semDecoderAudio = 0; erroTxt[0] = 0; reconErroVideo = 0;
+  tocandoDesde = 0; semDecoderAudio = 0; erroTxt[0] = 0; reconErroVideo = 0; faixaVideo = 0;
   pausaPedida = pausaVista = 0;
   hdrAtual = "none"; dvAtual = atmosAtual = 0;
   pthread_mutex_lock(&travaStats); statsValido = 0;
@@ -3026,6 +3038,70 @@ int  video_pronto(void) {
 int  video_ativo(void) { return ativo; }
 int  video_superficie_estavel(void) { return superficieEstavel; }
 int  video_quadro_visto(void) { return primeiroQuadro; }
+// SOM SEM IMAGEM (dono, 21/12/2026: "as vezes o stream toca so o audio"; sair
+// do app e abrir de novo resolvia). video_pronto aceita so audio depois de
+// ANDROID_FURO_PRAZO_MS — e o que deixa uma radio tocar — entao um link de
+// video cujo quadro nunca vem parecia tocando. Aqui so conta a fonte que TEM
+// faixa de video (EV_FAIXA_VIDEO; a radio nao tem): 4 s com a faixa sem
+// decoder nesta TV, 10 s com ela escolhida e nenhum quadro. O app trata como
+// fonte que falhou (o proximo link entra, como numa queda).
+#define SOM_SEM_IMAGEM_SEL_MS 10000u
+#define SOM_SEM_IMAGEM_SEM_DEC_MS 4000u
+int  video_som_sem_imagem(void) {
+  Uint32 desde = tocandoDesde;
+  if (!ativo || !prontoLoad || primeiroQuadro || !faixaVideo || !tocando || !desde) return 0;
+  return SDL_GetTicks() - desde >= (faixaVideo >= 2 ? SOM_SEM_IMAGEM_SEL_MS : SOM_SEM_IMAGEM_SEM_DEC_MS);
+}
+// ALEM DO DECODER DESTA TV (fix C, Globe 21/12/2026): o Android diz que o
+// decoder nao da conta da faixa escolhida (1080p@60 AVC no SEI-120G: NoSupport
+// sizeAndRate) e o Media3 toca assim mesmo, perdendo a maior parte dos quadros.
+int  video_alem_da_tv(void) { return ativo && faixaVideo == 3; }
+// QUADROS PERDIDOS DEMAIS: mais de 30% dos quadros descartados numa janela de
+// 10 s (com pelo menos 60 quadros nela). Totais de nativeStats, 1x/s.
+#define PERDA_JANELA_MS 10000u
+int  video_perdendo_quadros(void) {
+  static long long q0 = -1, p0;
+  static Uint32 t0;
+  static unsigned ses;
+  long long q, p;
+  Uint32 agora = SDL_GetTicks();
+  if (!ativo || !primeiroQuadro) { q0 = -1; return 0; }
+  pthread_mutex_lock(&travaStats);
+  q = statsValido ? statsAndroid.quadros : -1;
+  p = statsValido ? statsAndroid.quadrosPerdidos : -1;
+  pthread_mutex_unlock(&travaStats);
+  if (q < 0 || p < 0) { q0 = -1; return 0; }
+  if (ses != sessao || q0 < 0 || q < q0 || p < p0) { ses = sessao; q0 = q; p0 = p; t0 = agora; return 0; }
+  if (agora - t0 < PERDA_JANELA_MS) return 0;
+  { long long dq = q - q0, dp = p - p0;
+    q0 = q; p0 = p; t0 = agora;
+    return dq >= 60 && dp * 100 > dq * 30; }
+}
+// IMAGEM CONGELADA COM O SOM ANDANDO (Globe, 21/12/2026: um link DaddyLive 720p
+// ficou ~1 min no quadro 113 com 7-24 s no buffer, o player alternando entre
+// tocando e carregando). video_som_sem_imagem nao pega: o primeiro quadro veio.
+// Conta: o total de quadros do decoder (nativeStats, 1x/s) parado por 15 s
+// enquanto a posicao andou 3 s ou mais (o som seguiu; no Globe ele andava aos trancos). Pausa e buffering de
+// verdade nao andam a posicao, entao nao contam. Chamada a cada quadro pelo
+// vigia do app (estado proprio, zerado a cada sessao).
+#define IMAGEM_PARADA_MS 15000u
+int  video_imagem_parada(void) {
+  static long long ult = -1;
+  static Uint32 desde;
+  static double posDesde;
+  static unsigned ses;
+  long long q;
+  double pos;
+  Uint32 agora = SDL_GetTicks();
+  if (!ativo || !primeiroQuadro) { ult = -1; return 0; }
+  pthread_mutex_lock(&travaStats);
+  q = statsValido ? statsAndroid.quadros : -1;
+  pthread_mutex_unlock(&travaStats);
+  if (q < 0) { ult = -1; return 0; }
+  pos = video_pos();
+  if (ses != sessao || ult < 0 || q != ult) { ses = sessao; ult = q; desde = agora; posDesde = pos; return 0; }
+  return agora - desde >= IMAGEM_PARADA_MS && pos - posDesde >= 3.0;
+}
 int  video_falhou(void) { return falhou; }
 int  video_audio_nao_suportado(void) { return semDecoderAudio; }
 int  video_seek_desistiu(void) { return 0; }

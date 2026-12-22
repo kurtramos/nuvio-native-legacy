@@ -74,6 +74,8 @@ int  lmus_a_seguir(LtItem *out, int max);
 // Fio da tela, todo quadro. `naTela` = a LegacyMusic esta aberta: fora dela a
 // musica para (a pagina do titulo e a home tocam trailer no mesmo backend).
 void lmus_passo(int naTela);
+// A fila acabou e as musicas parecidas ainda estao chegando (vao tocar).
+int lmus_esperando_continuacao(void);
 
 // --- Legacy+ step 3 -----------------------------------------------------------
 // O que toca de verdade ("AAC 128 kbps", "Opus 160 kbps"); 0 sem musica.

@@ -58,6 +58,7 @@ void trailer_recorte(int vw, int vh, float z, float dw, float dh,
 void trailer_fechar(void);
 // Music page owns the shared media backend, including between previews.
 void trailer_bloquear_musica(int sim);
+void trailer_bloquear_lm(int sim);
 int  trailer_aberto(void);
 // Tests (desktop): fake native trailer. -1 off, 0 open but no image (stall), 1 playing.
 void trailer_teste_falso(int tocando);

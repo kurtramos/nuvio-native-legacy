@@ -28,13 +28,16 @@ static inline int nv_tipo_canal(const char *tipo) {
 }
 
 // --- resolucao -----------------------------------------------------------------
-// Opcao de Ajustes "Resolucao principal": 0 Automatica, 1 4K, 2 1080p, 3 720p, 4 SD.
+// Opcao de Ajustes "Resolucao principal": 0 Automatica, 1 4K, 2 1080p, 3 720p, 4 SD,
+// 5 360p (21/12/2026: a mesma lista da linha de qualidade do player, que agora
+// grava aqui; vale para o guia e para os links da Legacy Arena).
+#define NV_RES_OPCOES 6
 static inline int nv_res_opcao_altura(int opcao) {
-  static const int A[] = { 0, 2160, 1080, 720, 480 };
-  return opcao >= 0 && opcao <= 4 ? A[opcao] : 0;
+  static const int A[NV_RES_OPCOES] = { 0, 2160, 1080, 720, 480, 360 };
+  return opcao >= 0 && opcao < NV_RES_OPCOES ? A[opcao] : 0;
 }
 static inline int nv_res_altura_opcao(int altura) {
-  return altura >= 2160 ? 1 : altura >= 1080 ? 2 : altura >= 720 ? 3 : altura > 0 ? 4 : 0;
+  return altura >= 2160 ? 1 : altura >= 1080 ? 2 : altura >= 720 ? 3 : altura >= 480 ? 4 : altura > 0 ? 5 : 0;
 }
 
 // Palavra isolada (sem letra/numero colado dos dois lados), sem caixa.

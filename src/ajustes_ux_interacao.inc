@@ -616,8 +616,9 @@ static int uxEvento(SDL_Keycode k) {
   }
   if (k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT ||
       k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) uxRetornarOp = -1;
+  if (uxVoltar(k) && voltarDireto) { voltarDireto = 0; sairArmado = 0; sair = 1; return 1; }
   if (uxVoltar(k) || k == SDLK_LEFT) {
-    focoIndice = 1; sairArmado = 0; return 1;
+    focoIndice = 1; sairArmado = 0; voltarDireto = 0; return 1;
   }
   if (k == SDLK_UP || k == SDLK_DOWN) {
     int dir = k == SDLK_DOWN ? 1 : -1, i;

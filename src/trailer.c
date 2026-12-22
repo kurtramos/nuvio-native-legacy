@@ -439,8 +439,10 @@ static GfxRect naTela(GfxRect r) {
   return (GfxRect){ r.x * k, r.y * k, r.w * k, r.h * k };
 }
 
-static int bloqueadoMusica;
+static int bloqueadoMusica, bloqueadoLm;
 void trailer_bloquear_musica(int sim) { bloqueadoMusica = sim; }
+// A LegacyMusic tocando fora da aba dela (app.c, lmForaVigiar).
+void trailer_bloquear_lm(int sim) { bloqueadoLm = sim; }
 #ifndef __EMSCRIPTEN__
 static void nativoResetar(void) {
   tocouFonte = 0;
@@ -455,7 +457,7 @@ static void nativoResetar(void) {
 
 #ifdef NV_TRAILERIO
 int trailer_abrir_trailerio(const char *id, const char *tipo, GfxRect r, int som, int automatico) {
-  if (bloqueadoMusica || !trailerio_id(id, tipo) || !trailer_suportado()) return 0;
+  if (bloqueadoMusica || bloqueadoLm || !trailerio_id(id, tipo) || !trailer_suportado()) return 0;
   // This title's trailer is already playing in the background (autoplay):
   // go full screen and keep playing, as trailer_abrir does for the same source,
   // instead of closing it and looking it up again from the start.
@@ -548,7 +550,7 @@ static void trailerioProximaFonte(void) {
 
 void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
   int nova;
-  if (bloqueadoMusica) return;
+  if (bloqueadoMusica || bloqueadoLm) return;
   if (!trailer_suportado() || !fonte || !fonte[0]) return;
 #ifdef NV_TRAILERIO
   if (tioEstado != TIO_INATIVO) trailer_fechar();

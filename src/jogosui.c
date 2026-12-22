@@ -37,6 +37,7 @@
 // dedo rola fileiras, pagina e lista.
 #include "jogosui.h"
 #include "jogos.h"
+#include "livetv_regras.h"
 #include "addons.h"
 #include "ajustes.h"
 #include "anim.h"
@@ -193,6 +194,9 @@ void jogosui_abrir(void) {
   arena_abrir();
 }
 void jogosui_fechar(void) { arena_fechar(); }
+// A volta dos Ajustes abertos pela engrenagem desta aba: a aba volta como estava
+// (aba, foco, rolagem), sem o recomeco de _abrir (app.c, voltarDosAjustes).
+void jogosui_retomar(void) { sair = pediuRelogio = 0; arena_abrir(); }
 int jogosui_quer_sair(void) { return sair; }
 int jogosui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
 int jogosui_pediu_abrir(void) { int v = pedido; pedido = -1; return v; }
@@ -395,6 +399,27 @@ static int velLinkScore(const JgLinha *a) {
   if (a->velMs == 0 || a->velMs == -2 || a->velMs == -3) return 1;  // Checking / nao medido (resolve, debrid)
   return 0;                                       // Slow
 }
+// RESOLUCAO PRINCIPAL DESTA TV NA ORDEM "Melhores primeiro" (21/12/2026). O
+// Globe (saida 720p, CPU fraca) engasgava nos links 1080p da Arena e a
+// escolha de resolucao so valia para o guia. Com um alvo, os links nele vem
+// primeiro, depois os menores (o maior antes), os que nao dizem a altura, e
+// por fim os maiores (o menor antes) — continuam na lista, e o pulo
+// automatico chega neles. Automatica numa tela sem 4K vale como 1080p: o 4K
+// vai para depois do 1080p. Automatica numa tela 4K: o maior primeiro, como
+// sempre foi. `alvoOrdem` e lido uma vez por ordenacao (copiar).
+static int alvoOrdem;
+static int alvoResLinks(void) {
+  int alvo = nv_res_opcao_altura(ajustes_livetv_resolucao());
+  if (!alvo && !ajustes_tela_4k()) alvo = 1080;
+  return alvo;
+}
+static int posResolucao(int q, int alvo) {
+  int h = q >= 5 ? 2160 : q == 4 ? 1080 : q >= 2 ? 720 : q == 1 ? 480 : 0;
+  if (!alvo) return q * 1000;
+  if (!h) return 500;
+  if (h <= alvo) return 1000 + h + q;   // + q: "720p" antes de "HD" (mesma altura)
+  return 400 - h / 10;
+}
 static int cmpMelhorLink(const void *pa, const void *pb) {
   int ia = *(const int *)pa, ib = *(const int *)pb;
   const JgLinha *a = &linhas[ia], *b = &linhas[ib];
@@ -402,7 +427,8 @@ static int cmpMelhorLink(const void *pa, const void *pb) {
   if (ta != tb) return tb - ta;
   if (a->falhou != b->falhou) return a->falhou - b->falhou;
   {
-    int qa = qualidadeLinkScore(a, NULL, 0), qb = qualidadeLinkScore(b, NULL, 0);
+    int qa = posResolucao(qualidadeLinkScore(a, NULL, 0), alvoOrdem);
+    int qb = posResolucao(qualidadeLinkScore(b, NULL, 0), alvoOrdem);
     if (qa != qb) return qb - qa;
   }
   {
@@ -464,7 +490,7 @@ static void copiar(Uint32 agora) {
     montarFiltrosLinks();
     nVis = 0;
     for (int i = 0; i < nLinhas; i++) if (linhaPassa(&linhas[i])) vis[nVis++] = i;
-    if (ordemMelhor && nVis > 1) qsort(vis, (size_t)nVis, sizeof vis[0], cmpMelhorLink);
+    if (ordemMelhor && nVis > 1) { alvoOrdem = alvoResLinks(); qsort(vis, (size_t)nVis, sizeof vis[0], cmpMelhorLink); }
     // "OUTROS CANAIS": link de outro esporte ou de evento encerrado vai para o
     // fim, na ordem que ja tinha (melhores primeiro ou por addon), num grupo so.
     { int t[JG_MAX_LINHAS], k = 0;
@@ -772,12 +798,12 @@ static float cabecalhoFolhaH(void) { return 136.0f + 96.0f + 28.0f; }   // ver c
 // vale a ilha inteira que encosta na fileira; o modal no meio da tela (largo)
 // cobre tudo e nao conta.
 static float limCabecalho(float y, float h, float lim) {
-  float ix, iy, iw, ih, esc = gfx_escala();
-  if (esc > 0.01f && ilha_rect(&ix, &iy, &iw, &ih) && iw > 1.0f && ih > 1.0f) {
-    GfxRect r = { ix / esc, iy / esc, iw / esc, ih / esc };
-    if (r.w < NV_TELA_W * 0.6f && r.x + r.w > NV_TELA_W * 0.5f &&
-        r.y < y + h + 8.0f && r.y + r.h > y - 8.0f && r.x - 24.0f < lim) lim = r.x - 24.0f;
-  } else if (y < NV_CHROME_TOP + NV_CHROME_H && xRelogio() < lim) lim = xRelogio();
+  GfxRect p;
+  // A pilula na escala da camada que desenha (ilha_pilula_camada): ilha_rect
+  // vinha na escala da ilha e o titulo/pilulas do painel de links passavam por
+  // baixo do relogio com o medidor de desempenho ligado.
+  if (ilha_pilula_camada(&p)) return ilha_limite_dir(y - 8.0f, y + h + 8.0f, 24.0f, lim);
+  if (y < NV_CHROME_TOP + NV_CHROME_H && xRelogio() < lim) lim = xRelogio();
   return lim;
 }
 // As pilulas de ordem e o espaco que ocupam lado a lado.
@@ -1636,7 +1662,11 @@ static void desenharJogo(void) {
         int emBaixo = ordemEmBaixo(x, w, y);
         float tw = (!emBaixo ? limDir - x - totOrd - 70.0f : limDir - x - 70.0f);
         if (tw < 120.0f) tw = 120.0f;
-        TxtLinha tt = txt_linha_corta(TXT_V2_MENU_B, i18n(nl ? "Todos os links" : (busca || esperaLinks) ? "Buscando links…" : "Onde assistir"), TX, tw);
+        // Jogo da Arena sem par: "Buscando" so enquanto os addons ainda estao
+        // sendo lidos. Lidos todos sem o jogo (Sports+ no Globe, 21/12/2026), o
+        // titulo ficava "Buscando links…" para sempre e parecia travado.
+        int lidosJ = 0, totalJ = 0, prontoJ = jogos_andamento(&lidosJ, &totalJ);
+        TxtLinha tt = txt_linha_corta(TXT_V2_MENU_B, i18n(nl ? "Todos os links" : (busca || (esperaLinks && !prontoJ)) ? "Buscando links…" : "Onde assistir"), TX, tw);
         txt_desenhar(tt, x, y);
         if (nl) { snprintf(t, sizeof t, "%d", nl);
                   TxtLinha tn = txt_linha(TXT_G21B, t, TX);
@@ -1882,8 +1912,17 @@ void jogosui_evento(const SDL_Event *e) {
   evento_(e);
   TXT_FIM();
 }
+// VIDEO NA TELA CHEIA POR CIMA DA ARENA (teste do dono, 21/12/2026): a copia
+// das listas a cada 400 ms (jogos_lista, painel, links ordenados) e a dos
+// placares a cada 500 ms continuavam com o video cobrindo tudo — `upd` de 30 a
+// 60 ms por quadro e travadas de 2 s no Globe, contra 2 a 7 ms com um canal do
+// guia. Ninguem ve a Arena atras do video: o app pula o passo dela
+// (jogosui_em_espera) e, na volta, a primeira copia sai no mesmo quadro.
+static int emEspera;
+void jogosui_em_espera(void) { emEspera = 1; }
 void jogosui_atualizar(float dt, Uint32 agora) {
   TXT_INI();
+  if (emEspera) { emEspera = 0; proximaCopia = 0; arProxCopia = 0; }
   if (teclado_aberto()) teclado_atualizar(dt, agora);
   atualizar_(dt, agora);
   arAtualizarDados(agora);
