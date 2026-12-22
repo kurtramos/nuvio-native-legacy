@@ -16,6 +16,7 @@
 #include "legacytube.h"
 #include "legadrive.h"
 #include "lembrete.h"
+#include "lmaddon.h"
 #include "ltv.h"
 #include "m3u.h"
 #include "perfis.h"
@@ -44,6 +45,8 @@ static void por(Lista *l, const char *nome) {
   for (int i = 0; i < l->n; i++) if (!strcmp(l->nome[i], nome)) return;
   if (l->n < LS_MAX_ARQ) snprintf(l->nome[l->n++], sizeof l->nome[0], "%s", nome);
 }
+
+static void porAddon(void *l, const char *nome) { por(l, nome); }
 
 // Os nomes vem do proprio codigo de cada modulo (iptvfontes.c, m3u.c,
 // xtream.c, stalker.c, ltv.c, guia.c). Modo e previa do guia ficam: sao desta TV.
@@ -102,6 +105,7 @@ static void listar(int p, Lista *l) {
     snprintf(nome, sizeof nome, "arena-times-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "arena-ligas-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "arena-lembretes-p%d.txt", p); por(l, nome);
+    lmaddon_nomes(p, porAddon, l);   // addons de musica: um arquivo por addon e a ordem (o link pode ter chave: nunca no log)
   }
 }
 
@@ -523,6 +527,7 @@ static int aplicarCopia(const char *o, int marcarRecebido) {
   agenda_recarregar();
   lembrete_carregar(p);
   arena_recarregar();   // times seguidos, ligas e lembretes da Legacy Arena
+  lmaddon_recarregar(); lmaddon_checar_novos();   // addons de musica: os que chegaram agora sao verificados aqui
   if (!ligado) ajustes_legasync_livetv_ligar();
   sync_marcar_ajustes_sujos();   // a copia da conta pode nao ter o que so existia aqui
   cutucarDrive();

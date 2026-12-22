@@ -12,6 +12,10 @@
 #include <time.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 
 static int falhas;
 #define CHECA(x) do { if (!(x)) { printf("FALHOU linha %d: %s\n", __LINE__, #x); falhas++; } } while (0)
@@ -75,6 +79,9 @@ int rede_pedir(const RedePedido *p, RedeResposta *r) {
 void rede_resposta_limpar(RedeResposta *r) { free(r->corpo); memset(r, 0, sizeof *r); }
 
 // --- ajuda ----------------------------------------------------------------------
+static char nomes[LMA_MAX + 1][64]; static int nNomes;
+static void umNome(void *u, const char *n) { (void)u; if (nNomes <= LMA_MAX) snprintf(nomes[nNomes++], sizeof nomes[0], "%s", n); }
+static void listarNomes(void) { nNomes = 0; lmaddon_nomes(perfil, umNome, NULL); }
 static LmaCheque checar(const char *l) {
   LmaCheque c;
   lmaddon_checar(l, -1);
@@ -171,6 +178,35 @@ int main(int c, char **v) {
   // Remover tira os arquivos.
   lmaddon_remover(0); CHECA(lmaddon_n() == 2 && strcmp(ver(0).nome, "Addon b"));
   perfil = 2; lmaddon_n(); perfil = 1; CHECA(lmaddon_n() == 2);
+  // LegaSync: outro aparelho recebe so o que lmaddon_nomes da; remover la tira daqui.
+  { char tv[300], fone[300], *c[LMA_MAX + 1], man[80], sai[64], fica[80];
+    LmaVista v0 = ver(0), v1 = ver(1);
+    snprintf(tv, sizeof tv, "%s", pasta); snprintf(fone, sizeof fone, "%.290s/fone", pasta);
+#ifdef _WIN32
+    mkdir(fone);
+#else
+    mkdir(fone, 0700);
+#endif
+    listarNomes(); CHECA(nNomes == 3);
+    for (int i = 0; i < nNomes; i++) { CHECA(!strncmp(nomes[i], "lm-addon-", 9)); c[i] = dados_ler(nomes[i]); CHECA(c[i] != NULL); }
+    strcpy(pasta, fone);
+    lmaddon_recarregar(); CHECA(lmaddon_n() == 0);
+    for (int i = 0; i < nNomes; i++) { if (c[i]) dados_gravar(nomes[i], c[i]); free(c[i]); }
+    lmaddon_recarregar();
+    CHECA(lmaddon_n() == 2 && !strcmp(ver(0).chave, v0.chave) && !strcmp(ver(1).chave, v1.chave) && ver(0).estado == LMAE_NOVO);
+    lmaddon_checar_novos();
+    for (int i = 0; i < 400 && (ver(0).checando || ver(1).checando); i++) usleep(5000);
+    CHECA(ver(0).estado == LMAE_OK);
+    snprintf(man, sizeof man, "legacymusic-addon-man-p1-%s.json", v0.chave);
+    { char *m = dados_ler(man); CHECA(m != NULL); free(m); }
+    // O outro aparelho removeu o primeiro: a ficha some, a ordem chega nova.
+    snprintf(sai, sizeof sai, "lm-addon-p1-%s.txt", v0.chave); snprintf(fica, sizeof fica, "%s\n", v1.chave);
+    dados_apagar(sai); dados_gravar("lm-addon-ordem-p1.txt", fica);
+    lmaddon_recarregar();
+    CHECA(lmaddon_n() == 1 && !strcmp(ver(0).chave, v1.chave));
+    { char *m = dados_ler(man); CHECA(m == NULL); free(m); }
+    listarNomes(); CHECA(nNomes == 2);
+    strcpy(pasta, tv); lmaddon_recarregar(); CHECA(lmaddon_n() == 2); }
   if (falhas) { printf("lmaddon_rede: %d falha(s)\n", falhas); return 1; }
   printf("lmaddon_rede: ok\n");
   return 0;

@@ -22,6 +22,7 @@
 #include "legadrive.h"
 #include "lmaddon.h"
 #include "perfiltv.h"
+#include "perfis.h"
 #include "ponteiro.h"
 #include "sessao.h"
 #include "teclado.h"
@@ -327,7 +328,7 @@ static void linhaEstado(const LmaVista *v, float x, float y, float lim, float a)
   if (ic) IC(ic, x, y + (h - t) * 0.5f, t, c, a); else giro(x, y + (h - t) * 0.5f, t, c, a);
   T(e, d, x + t + 6.0f * U, y, lim - t - 6.0f * U, c, a);
 }
-static int sincroniza(void) { return ajustes_legasync_livetv() && (sessao_logada() || legadrive_ligado()); }
+static int sincroniza(void) { return perfis_ativo() > 0 && ajustes_legasync_livetv() && (sessao_logada() || legadrive_ligado()); }
 
 // Lugar de V[i] entre os ligados (1..m); 0 = desligado.
 static int lugar(int i, int *m) {

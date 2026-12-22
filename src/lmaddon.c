@@ -262,6 +262,10 @@ void lmaddon_recarregar(void) {
           lista[i].checando = velha[k].checando;
           if (!strcmp(lista[i].f.base, velha[k].f.base)) lista[i].pulaDesde = velha[k].pulaDesde;
         }
+    for (int k = 0; k < nv; k++) if (achar(velha[k].f.chave) < 0) {      // removido em outro aparelho
+      char nome[64];
+      nomeMan(perfilCarregado, velha[k].f.chave, nome, sizeof nome); dados_apagar(nome);
+    }
   }
   sair();
 }

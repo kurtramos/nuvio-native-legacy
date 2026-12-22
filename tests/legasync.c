@@ -120,6 +120,24 @@ static void testesPorArquivo(void) {
   // Legacy Arena: as preferencias por perfil viajam; o cache da ESPN nunca.
   OK(ls_nome_permitido("arena-times-p1.txt") && ls_nome_permitido("arena-ligas-p1.txt") &&
      ls_nome_permitido("arena-lembretes-p1.txt"), "nomes: prefs da Legacy Arena passam");
+  // Addons de musica: a ficha de cada um e a ordem viajam; o que e desta TV
+  // (manifest guardado, estado, fonte por musica) nunca.
+  OK(ls_nome_permitido("lm-addon-p1-0123456789ab.txt") && ls_nome_permitido("lm-addon-ordem-p1.txt") &&
+     ls_nome_extra("lm-addon-p{P}-0123456789ab.txt") && ls_nome_extra("lm-addon-ordem-p{P}.txt"), "nomes: addons de musica passam");
+  OK(!ls_nome_permitido("legacymusic-addons-p1.txt") && !ls_nome_permitido("legacymusic-addon-man-p1-0123456789ab.json") &&
+     !ls_nome_permitido("legacymusic-fonte-p1.txt") && !ls_nome_permitido("legacymusic-adn-p1.txt"), "nomes: o resto dos addons de musica nao");
+  { char ga[80], la[80];
+    legasync_nome_generico("lm-addon-p3-0123456789ab.txt", 3, ga, sizeof ga); legasync_nome_local(ga, 5, la, sizeof la);
+    OK(!strcmp(ga, "lm-addon-p{P}-0123456789ab.txt") && !strcmp(la, "lm-addon-p5-0123456789ab.txt"), "nomes: addon de musica entre perfis"); }
+  // Remover em um aparelho apaga no outro; o addon que so o outro tinha fica.
+  { static LsCopia tv, fone;
+    poe(&tv, "lm-addon-p{P}-aaaaaaaaaaaa.txt", "a", 100); poe(&fone, "lm-addon-p{P}-aaaaaaaaaaaa.txt", "a", 100);
+    poe(&fone, "lm-addon-p{P}-bbbbbbbbbbbb.txt", "b", 150);
+    poe(&tv, "lm-addon-p{P}-aaaaaaaaaaaa.txt", NULL, 200);
+    ls_mesclar(&fone, &tv); ls_mesclar(&tv, &fone);
+    OK(!de(&fone, "lm-addon-p{P}-aaaaaaaaaaaa.txt") && de(&fone, "lm-addon-p{P}-bbbbbbbbbbbb.txt") &&
+       !de(&tv, "lm-addon-p{P}-aaaaaaaaaaaa.txt") && de(&tv, "lm-addon-p{P}-bbbbbbbbbbbb.txt"), "addons de musica: remover vale nos dois, o do outro fica");
+    ls_copia_limpar(&tv); ls_copia_limpar(&fone); }
   OK(!ls_nome_permitido("arena-cache-sb-soccer-eng.1.json") && !ls_nome_permitido("arena-cache-sb-soccer-eng.1-d1.json") &&
      !ls_nome_permitido("arena-cache-sm.json"), "nomes: cache da Legacy Arena nao");
   // As contas Google desta TV (lgdcontas.h) nunca viajam: indice e tokens.
