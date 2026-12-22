@@ -701,7 +701,7 @@ int lmstudio_lib_contagens(int *nTotal, int *nUsb, int *nDisp, int *nServ) {
 }
 
 static int ehHiRes(const LmsFaixa *f) {
-  return !strcasecmp(f->codec, "FLAC") || !strcasecmp(f->codec, "ALAC") ||
+  return !strcasecmp(f->codec, "FLAC") || !strcasecmp(f->codec, "ALAC") || !strcasecmp(f->codec, "AIFF") ||
          !strcasecmp(f->codec, "WAV") || !strcasecmp(f->codec, "CUE") || f->bits >= 24;
 }
 
