@@ -235,6 +235,9 @@ static const char *uxSinonimos(int op) {
     case AJ_LM_DESIGN: return "legacymusic studio design v1 v2 classico visual tema";
     case AJ_LM_SKIN: return "legacymusic studio pele visual tocando agora padrao vinil poster fita hardware";
     case AJ_LM_MAQUINA: return "legacymusic studio hardware maquina toca-fitas cassete rolo toca-discos radio boombox turntable reel cassette";
+    case AJ_DVR_GRAVACOES: return "dvr gravacoes gravar gravacao agendar recordings record schedule tv ao vivo";
+    case AJ_DVR_ESPACO: return "dvr espaco maximo armazenamento disco gravacoes storage limit gb";
+    case AJ_DVR_MARGEM: return "dvr margem antes depois minutos agendamento padding margin";
     case AJ_LM_VINIL: return "legacymusic studio vinil acabamento disco cores";
     case AJ_LM_CORES_CAPA: return "legacymusic studio cores capa album dinamico";
     case AJ_LM_AUTOPLAY_ESTILO: return "legacymusic studio autoplay familiar descoberta fila";

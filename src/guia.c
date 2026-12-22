@@ -91,6 +91,8 @@
 #include "player.h"     /* o preview e uma sessao "mini no guia" do player */
 #include "lembrete.h"   /* lembrete de programa futuro */
 #include "guialembrete.h"
+#include "dvr.h"     /* DVR (nosso, pre-2.1): gravar/agendar o programa em foco */
+#include "dvrui.h"
 #include "streams.h"    /* Stream: url do preview vinda do fio */
 #include "livetv_regras.h" /* variantes FHD/HD/SD do mesmo canal */
 #include "teclado.h"       /* a busca do guia */
@@ -4483,12 +4485,42 @@ static void fontesEscolher(int i) {
 enum { FOP_AZ, FOP_GRUPOS, FOP_FUSO, FOP_RECARREGAR, FOP_LIMPAR, FOP_ADDONS, FOP_N };
 static void gpAbrir(int f);
 static void fopCanalAbrir(GCanal *c) { fopAberto = 1; fopModo = FOP_CANAL; fopFoco = 0; fopCanal = c; }
-static int fopItens(void) { return fopModo == FOP_CANAL ? 2 : fopModo == FOP_GRADE ? 2 + sugN : FOP_N; }
+// DVR (nosso, pre-2.1): as opcoes do canal ganham "Gravar este programa"
+// (ou cancelar/parar) e "Gravações" (a lista, dvrui.h).
+static int fopCanalItens(void) { return dvr_disponivel() ? 4 : 2; }
+static int fopItens(void) { return fopModo == FOP_CANAL ? fopCanalItens() : fopModo == FOP_GRADE ? 2 + sugN : FOP_N; }
+// O programa em foco: no ar ou futuro, agenda (o no ar comeca ja); se ja
+// esta agendado ou gravando, cancela/para. Sem grade: grava 1 h a partir de
+// agora. Programa passado nao grava (o catch-up e o OK).
+static void dvrPrograma(GCanal *c) {
+  EpgProg p;
+  time_t agoraT = time(NULL);
+  char msg[240];
+  int id, r;
+  DvrItem it;
+  if (!c || !dvr_disponivel()) return;
+  if (!programaFocado(c, &p)) { p.ini = agoraT; p.fim = agoraT + 3600; p.titulo = c->nome; }
+  if (p.fim <= agoraT) { glem_aviso_curto(i18n(dvr_erro_texto(DVR_E_PASSADO))); return; }
+  if ((id = dvr_achar(c->id, p.ini)) != 0) {
+    if (dvr_item(id, &it) && it.estado == DVR_GRAVANDO) { dvr_parar(id); glem_aviso_curto(i18n("Gravação parada")); }
+    else { dvr_cancelar(id); glem_aviso_curto(i18n("Gravação cancelada")); }
+    return;
+  }
+  r = dvr_agendar(c->id, c->nome, p.titulo, p.ini, p.fim);
+  if (r > 0 && p.ini <= agoraT) { dvr_passo(); return; }   // o aviso "Gravando" sai do motor
+  if (r > 0) snprintf(msg, sizeof msg, i18n("Gravação agendada: %s"), p.titulo);
+  else snprintf(msg, sizeof msg, "%s", i18n(dvr_erro_texto(r)));
+  glem_aviso_curto(msg);
+  printf("[dvr] guia: %s\n", r > 0 ? "agendada" : "recusada");
+  fflush(stdout);
+}
 static void fopCanalOk(void) {
   GCanal *c = fopCanal;
   if (!c) { fopAberto = 0; return; }
   if (fopModo == FOP_CANAL) {
     if (fopFoco == 0) { favAlternar(c); fopAberto = 0; return; }
+    if (fopFoco == 2) { fopAberto = 0; dvrPrograma(c); return; }
+    if (fopFoco == 3) { fopAberto = 0; dvrui_abrir(); return; }
     // As sugestoes: as grades com programa mais parecidas com o nome (fuzzy so
     // SUGERE, nunca casa sozinho), e a atual primeiro quando ha.
     sugN = epg_sugerir(c->tvgNome[0] ? c->tvgNome : c->nome, sug, G_SUG);
@@ -4500,6 +4532,13 @@ static void fopCanalOk(void) {
   else mapaDefinir(c, epg_canal_fonte(sug[fopFoco - 2]), epg_canal_id(sug[fopFoco - 2]));
   epgCoberturaZerar();
   fopAberto = 0;
+}
+// Toque/ponteiro nas opcoes do canal e na lista de grades (DVR: os itens novos
+// precisam de alvo no modo Celular).
+static void ptFopFocar(int i, int b) { (void)b; if (fopAberto && fopModo != FOP_FONTE && i < fopItens()) fopFoco = i; }
+static void ptFopAtivar(int i, int b) {
+  (void)b;
+  if (fopAberto && fopModo != FOP_FONTE && i < fopItens()) { fopFoco = i; fopCanalOk(); }
 }
 static int limparConfirm, limparFoco;   // confirmacao do "Limpar lista"
 static void fopMudar(int dir) {
@@ -4803,6 +4842,15 @@ void guia_evento(const SDL_Event *e) {
   if (e->key.keysym.scancode == G_SCANCODE_YELLOW || k == SDLK_l) {
     dirSeg = 0; catAberto = 0;
     alternarModo();
+    return;
+  }
+  // DVR (nosso, pre-2.1): a tecla REC (F11, ver NuvioActivity) e o `r` do
+  // teclado gravam / agendam o programa em foco (de novo: cancela/para).
+  if (!overlay && (k == SDLK_F11 || k == SDLK_r) && !e->key.repeat && !focoTopo && !focoFontes &&
+      dvr_disponivel()) {
+    GCanal *c = linhaItem(focoLin, focoCol);
+    dirSeg = 0; fopAberto = 0;
+    if (c) dvrPrograma(c);
     return;
   }
 
@@ -6128,6 +6176,21 @@ static void desenharHero(float a, time_t agoraT, time_t tFoco) {
       txt_desenhar_alpha(t, x + 38.0f, y + (30.0f - (float)t.h) * 0.5f, ha);
       y += 30.0f + 18.0f;
     }
+    // DVR (nosso, pre-2.1): gravando / agendado, e como gravar (segurar OK
+    // abre as opcoes do canal, onde mora "Gravar este programa").
+    if (tem && !overlay && p.fim > agoraT && dvr_disponivel()) {
+      int gid = dvr_achar(c->id, p.ini);
+      DvrItem gi;
+      int gravando = gid && dvr_item(gid, &gi) && gi.estado == DVR_GRAVANDO;
+      const char *txt = gravando ? i18n("Gravando  ·  segure OK para parar")
+                      : gid ? i18n("Gravação agendada  ·  segure OK para cancelar")
+                            : i18n("Segure OK para gravar");
+      TxtLinha t = txt_linha(TXT_DET_META, txt, gid ? 243 : 196, gid ? 120 : 198, gid ? 112 : 206, 255);
+      gfx_icone((GfxRect){ x, y + 2.0f, 26.0f, 26.0f }, "aj_circle-dot",
+                gid ? 0.95f : 0.75f, gid ? 0.30f : 0.76f, gid ? 0.28f : 0.80f, ha);
+      txt_desenhar_alpha(t, x + 38.0f, y + (30.0f - (float)t.h) * 0.5f, ha);
+      y += 30.0f + 18.0f;
+    }
     if (noAr) {
       float f = (p.fim > p.ini)
                 ? anim_clamp((float)(agoraT - p.ini) / (float)(p.fim - p.ini), 0.0f, 1.0f)
@@ -6495,6 +6558,18 @@ static void desenharFontes(float a) {
     if (fopModo == FOP_CANAL) {
       snprintf(it[0], sizeof it[0], "%s%s", fopCanal->fav ? "\xe2\x98\x85 " : "", i18n("Favorito"));
       snprintf(it[1], sizeof it[1], "%s", i18n("Escolher grade deste canal"));
+      if (nIt > 2) {   // DVR (nosso, pre-2.1)
+        EpgProg pp;
+        int tem = programaFocado(fopCanal, &pp), gid = tem ? dvr_achar(fopCanal->id, pp.ini) : 0;
+        DvrItem gi;
+        if (gid && dvr_item(gid, &gi) && gi.estado == DVR_GRAVANDO)
+          snprintf(it[2], sizeof it[2], "%s", i18n("Parar gravação"));
+        else if (gid) snprintf(it[2], sizeof it[2], "%s", i18n("Cancelar a gravação agendada"));
+        else if (tem && pp.ini > time(NULL)) snprintf(it[2], sizeof it[2], i18n("Agendar gravação: %s"), pp.titulo);
+        else if (tem) snprintf(it[2], sizeof it[2], i18n("Gravar agora: %s"), pp.titulo);
+        else snprintf(it[2], sizeof it[2], "%s", i18n("Gravar este canal por 1 hora"));
+        snprintf(it[3], sizeof it[3], "%s", i18n("Gravações"));
+      }
     } else {
       int e = epgDo(fopCanal);
       snprintf(it[0], sizeof it[0], "%s%s%s", i18n("Automática"), e >= 0 ? " \xc2\xb7 " : "",
@@ -6512,6 +6587,7 @@ static void desenharFontes(float a) {
       GfxRect r = { c.x + 12.0f, c.y + 52.0f + (float)k * 58.0f, c.w - 24.0f, 50.0f };
       int foc = k == fopFoco, cc = foc ? tf2 : 225;
       TxtLinha t;
+      ponteiro_alvo(r.x, r.y, r.w, r.h, ptFopFocar, ptFopAtivar, k, 0);   // DVR: toque nas opcoes
       if (foc) plrui_linha_foco(r, 18.0f, a);
       t = txt_linha_corta(TXT_BODY, it[k], cc, cc, cc, 255, r.w - 28.0f);
       txt_desenhar_alpha(t, r.x + 14.0f, r.y + (r.h - (float)t.h) * 0.5f, a);

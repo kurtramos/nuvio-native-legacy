@@ -151,6 +151,8 @@
 #include "atualizacao.h"
 #include "pipintro.h"
 #include "miniask.h"   // mini player: "Continuar assistindo?"
+#include "dvr.h"       // DVR (nosso, pre-2.1): o motor, a tela e tocar gravacao
+#include "dvrui.h"
 #include "lmilha.h"    // a ilha da musica fora da aba (Pausar/Parar)
 #include "sairmodo.h"
 #include "android.h"
@@ -5652,6 +5654,8 @@ void app_evento(const SDL_Event *e) {
   if (pipintro_aberto()) { pipintro_evento(e); return; }
   // "Continuar assistindo?" (mini player, Perguntar): a mesma altura.
   if (miniask_aberto()) { miniask_evento(e); return; }
+  // DVR (nosso, pre-2.1): a tela Gravacoes e camada do app, por cima de tudo.
+  if (dvrui_aberta()) { dvrui_evento(e); return; }
   if (novidades_aberto()) { novidades_evento(e); return; }
   // O cartao da 1.1 vem logo depois, e come esquerda/direita como o do Social:
   // sao sete paginas, e deixar a tecla vazar moveria o foco da home debaixo
@@ -6141,6 +6145,38 @@ int app_tocando_no_fundo(void) {
   return 0;
 #endif
 }
+// DVR (nosso, pre-2.1; dvr.h): TOCAR UMA GRAVACAO. A tela pediu
+// (dvr_pedir_tocar); aqui ela vira um item "dv:<id>" do catalogo (privado:
+// jfid.h id_privado, nunca vai a addon, Trakt nem conta) e abre no player
+// normal com a URL file:// — tipo "movie", entao a barra de tempo busca.
+static void dvrAbrirGravacao(void) {
+  DvrItem g;
+  char url[1400];
+  CatItem *c;
+  int k;
+  if (!dvr_tocar_consumir(&g, url, sizeof url)) return;
+  c = calloc(1, sizeof *c);
+  if (!c) return;
+  snprintf(c->imdb, sizeof c->imdb, "dv:%d", g.id);
+  snprintf(c->tipo, sizeof c->tipo, "%s", "movie");
+  snprintf(c->titulo, sizeof c->titulo, "%s", g.titulo[0] ? g.titulo : g.canal);
+  snprintf(c->genero, sizeof c->genero, "%s \xc2\xb7 %s", i18n("Gravação"), g.canal);
+  snprintf(c->sinopse, sizeof c->sinopse, "%s", g.canal);
+  k = cat_indice_por_imdb_tipo(c->imdb, c->tipo);
+  if (k < 0) k = cat_acrescentar(c);
+  free(c);
+  if (k < 0) {
+    ilha_avisar("dvr", ILHA_ERRO, "aj_circle-dot", i18n("Não deu para abrir a gravação"), 4000u, 0);
+    return;
+  }
+  if (player_aberto()) player_encerrar();
+  video_definir_cabecalhos("");
+  printf("[dvr] tocando gravacao g%d\n", g.id);
+  fflush(stdout);
+  player_abrir(k, url);
+  player_do_inicio();
+}
+
 static int ltProximoAoCanto, ltProximoAudio;
 static Uint32 ltProximoAte;
 static void miniPasso(float dt) {
@@ -6206,6 +6242,7 @@ static void miniPasso(float dt) {
 // andando — a fila da LegacyMusic, o historico, o SponsorBlock e o fim do
 // LegacyTube, e o mini player.
 void app_passo_fundo(float dt) {
+  dvr_passo();   // DVR: agenda e fim das gravacoes tambem com o app em segundo plano
   legacytube_passo(tela == TELA_LEGACYTUBE);
   lmForaVigiar();
   lmus_passo(lmPassoNaTela());
@@ -6214,6 +6251,8 @@ void app_passo_fundo(float dt) {
 
 void app_atualizar(float dt, Uint32 agora) {
   relogioFocoValidar();
+  dvr_passo();          // DVR (nosso, pre-2.1): agenda, fim, espaco e avisos
+  dvrAbrirGravacao();   // a tela Gravacoes pediu Assistir
   ajustes_fontes_atualizar();
   { static int morno = -1; int ligado = ajustes_retomada_morna();
     if (morno != ligado) { morno = ligado; cacheboost_backend_morno(ligado); }
@@ -9154,6 +9193,8 @@ void app_desenhar(Uint32 agora) {
   // ENVIAR PARA A TV por cima de tudo: o cartao da TV, a folha e o controle do
   // celular, e a pilula "Transmitindo para ..." (castui.h; registra os alvos).
   if (!registro_aberto() && tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL) castui_desenhar(agora);
+  // DVR (nosso, pre-2.1): a tela Gravacoes (desenha so aberta ou fechando).
+  if (!registro_aberto()) dvrui_desenhar(agora);
 }
 
 int app_quer_sair(void) { return sair; }
@@ -9170,6 +9211,7 @@ int app_central_pode(void) {
 }
 
 void app_encerrar(void) {
+  dvr_encerrar();    // DVR: o que gravava fica como parcial no indice
   cast_encerrar();   // o servidor e o fio do celular saem antes do resto
   arena_encerrar();
   avisos_encerrar();   // saida limpa: apaga a marca de sessao viva

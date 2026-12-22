@@ -1476,6 +1476,10 @@ class NuvioActivity : SDLActivity() {
             // vira F5 (so abrir).
             KeyEvent.KEYCODE_SEARCH -> KeyEvent.KEYCODE_F6
             KeyEvent.KEYCODE_PROG_YELLOW -> KeyEvent.KEYCODE_F5
+            // DVR (nosso, pre-2.1; src/dvr.h): a tecla REC grava o canal no
+            // player e o programa em foco no guia. O C le F11 (o SDL2 nao
+            // mapeia MEDIA_RECORD).
+            KeyEvent.KEYCODE_MEDIA_RECORD -> KeyEvent.KEYCODE_F11
             else -> return super.dispatchKeyEvent(ev)
         }
         return super.dispatchKeyEvent(

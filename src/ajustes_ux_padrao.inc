@@ -477,3 +477,6 @@
   1, // lmTraduzirLocal: Off (V_LIGA 1)
   1, // lmTrocarTradLocal: Off (V_LIGA 1)
   0, // lmMaquinaLocal: 0 = Cassette deck, 1 = Reel-to-reel, 2 = Turntable, 3 = Boombox
+  1, // dvrEspacoLocal: 1 = 5 GB (0 = 2 GB, 2 = 10 GB, 3 = 20 GB)
+  2, // dvrMargemLocal: 2 = 2 min (0 = none, 1 = 1 min, 3 = 5 min, 4 = 10 min)
+  0, // -dvrGravacoes: action row (the recordings list, dvrui.h)

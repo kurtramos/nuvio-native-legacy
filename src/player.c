@@ -141,6 +141,8 @@ extern int trakt_scrobble_alvo(int, const TraktScrobbleAlvo *, double, double,
 #include "visto.h"     /* fim de episodio/filme para Simkl e conta */
 #include "vistoep.h"   /* o check de "assistido" na lista de episodios (issue #100) */
 #include "pausao.h"
+#include "dvr.h"       /* DVR (nosso, pre-2.1): Gravar e Voltar 30 s no canal */
+#include "dvrnucleo.h"
 #include "relogiofim.h"
 #include "aovivo.h"
 #include "ltv.h"
@@ -3361,7 +3363,7 @@ static void fecharSessao(int manter, int trocaFonte) {
     int ia = ci ? cat_indice_por_imdb_tipo(ci->imdb, ci->tipo) : -1;
     // LegacyTube keeps its own history and resume point (ltbib): a "yt:" card
     // on the home row would open the add-on pipeline and send the id out.
-    if (ci && id_youtube(ci->imdb)) ia = -2;
+    if (ci && (id_youtube(ci->imdb) || id_dvr(ci->imdb))) ia = -2;   // DVR: a gravacao nao vira progresso
     if (ia >= 0) {
       home_registrar_retorno(ia, pos, durG);
       ilhacart_player_saiu(ia, pos, durG, epT, epE);
@@ -4946,9 +4948,78 @@ static void avVoltarAoVivo(void) {
 // Mostrar "Voltar ao vivo" a partir de 10 s atras: abaixo disso o atraso e
 // ruido de rede, e o botao piscaria.
 #define AV_ATRASO_BOTAO_S 10
+
+// DVR (nosso, pre-2.1; dvr.h) — TIMESHIFT NA JANELA DO PROVEDOR: com o canal
+// pausavel (HLS com janela de tempo), "Voltar 30 s" e ESQUERDA/DIREITA com o
+// OSD escondido andam 30 s dentro da janela, sem passar do ao vivo. Canal sem
+// janela continua sem pausa (gravar e o caminho para assistir depois).
+#define AV_PASSO_S 30.0
+static void avSaltar(int dir) {
+  double pos = video_pos(), fim = video_duracao() - (avLat0 > 0.0 ? avLat0 : 0.0), alvo;
+  char m[120];
+  int atras;
+  if (!avPodePausar()) return;
+  alvo = pos + (double)dir * AV_PASSO_S;
+  if (alvo < 0.0) alvo = 0.0;
+  if (alvo > fim) alvo = fim;
+  video_buscar(alvo);
+  atras = (int)(fim - alvo + 0.5);
+  avAtraso = atras > 0 ? (double)atras : 0.0;
+  if (!tocando) avPausaDesde = SDL_GetTicks();
+  if (atras >= AV_ATRASO_BOTAO_S) {
+    char d[24];
+    plrui_tempo(d, sizeof d, (double)atras);
+    snprintf(m, sizeof m, i18n("%s atrás do ao vivo"), d);
+  } else snprintf(m, sizeof m, "%s", i18n("No ao vivo"));
+  player_toast(m, 1800u);
+}
+// GRAVAR o canal no ar (dvr_gravar_agora): a fonte que o player abriu, com os
+// cabecalhos dela, ate o fim do programa da grade (mais a margem dos Ajustes)
+// ou, sem grade, ate a pessoa parar. Apertar de novo para.
+static void avGravar(void) {
+  const char *id = player_id_canal(), *url = video_url_atual();
+  int g, r;
+  char tit[160] = "", m[200];
+  time_t fim = 0;
+  if (!dvr_disponivel() || !id[0]) return;
+  if ((g = dvr_gravando_canal(id)) != 0) {
+    dvr_parar(g);
+    player_toast(i18n("Gravação parada"), 3000u);
+    return;
+  }
+  if (!comVideo || erroFonte) return;   // so a fonte que esta tocando de verdade
+  // Conta de uma tela so: a gravacao abriria a segunda conexao e o
+  // provedor derrubaria o canal que esta tocando.
+  if (xtream_e_id(id) && xtream_conexoes_limitadas()) {
+    player_toast(i18n("A conta Xtream permite uma tela só: gravar pararia este canal"), 4000u);
+    return;
+  }
+  { AoVivoEpg e;
+    EpgProg fx[40];
+    time_t agT = time(NULL);
+    int nf = guia_programa_faixa(id, agT - 4 * 3600, agT + 12 * 3600, fx, 40);
+    memset(&e, 0, sizeof e);
+    pEpgAtualizar();
+    if (nf < 1 || !aovivo_epg_de_faixa(fx, nf, agT, &e)) aovivo_epg_montar(epgIdx, id, agT, &e);
+    if (e.temAgora && e.agoraFim > agT) {
+      snprintf(tit, sizeof tit, "%s", e.agoraTit);
+      fim = e.agoraFim + (time_t)dvrn_margem_min(ajustes_dvr_margem()) * 60;
+    } }
+  r = dvr_gravar_agora(id, itemCanal.titulo, tit[0] ? tit : itemCanal.titulo, url, video_cabecalhos(), fim);
+  if (r > 0) {
+    if (fim) {
+      char h[16];
+      hora_tela_t(h, sizeof h, fim);
+      snprintf(m, sizeof m, i18n("Gravando até %s"), h);
+    } else snprintf(m, sizeof m, "%s", i18n("Gravando. Aperte Gravar de novo para parar."));
+  } else snprintf(m, sizeof m, "%s", i18n(dvr_erro_texto(r)));
+  player_toast(m, 3500u);
+}
+
 static int avBotoes(int *ids) {
   int n = 0;
   if (avPodePausar()) ids[n++] = AV_B_PAUSA;
+  if (avPodePausar() && dvr_disponivel()) ids[n++] = AV_B_RECUAR;   // DVR: timeshift na janela
   if (avAtrasoS(SDL_GetTicks()) >= AV_ATRASO_BOTAO_S) ids[n++] = AV_B_AOVIVO;
   ids[n++] = AV_B_GUIA;
   ids[n++] = AV_B_ANT;
@@ -4957,6 +5028,7 @@ static int avBotoes(int *ids) {
 #ifdef NV_SHOT_HOOKS
   else if (shotFav) ids[n++] = AV_B_FAV;
 #endif
+  if (dvr_disponivel() && comVideo) ids[n++] = AV_B_GRAVAR;   // DVR (nosso, pre-2.1)
   ids[n++] = AV_B_AUDIO;
   ids[n++] = AV_B_LEGENDA;
   ids[n++] = AV_B_INFO;
@@ -4992,6 +5064,8 @@ static void avAtivar(int b) {
     case AV_B_ULTIMO: pedUltimo = 1; break;
     case AV_B_FONTE: pedFontes = 1; break;
     case AV_B_CAST: castui_abrir_envio(); break;
+    case AV_B_GRAVAR: avGravar(); break;      // DVR (nosso, pre-2.1)
+    case AV_B_RECUAR: avSaltar(-1); break;
   }
 }
 
@@ -5029,6 +5103,7 @@ static void avMontarOsd(AoVivoOsd *o) {
 #ifdef NV_SHOT_HOOKS
   if (shotFav) o->favorito = shotFav == 2;
 #endif
+  o->gravando = dvr_gravando_canal(id) != 0;   // DVR (nosso, pre-2.1)
   o->pausado = !tocando && avPodePausar();
   o->atrasoS = avAtrasoS(SDL_GetTicks());
 #ifdef NV_SHOT_HOOKS
@@ -5102,6 +5177,11 @@ static void avTecla(SDL_Keycode k) {
   if (botaoAV < 0) botaoAV = 0;
   if (!visivel) {
     soBarra = 0;
+    // DVR (nosso, pre-2.1): escondido, ESQUERDA/DIREITA andam 30 s na janela.
+    if ((k == SDLK_LEFT || k == SDLK_RIGHT) && avPodePausar() && dvr_disponivel()) {
+      avSaltar(k == SDLK_RIGHT ? 1 : -1);
+      return;
+    }
     // Escondido, o OK e o gesto do aparelho: pausa se pausa, senao mostra o OSD.
     if (ok && avPodePausar()) { botaoAV = 0; alternarTocando(); }
     acordar();
@@ -5697,6 +5777,9 @@ void player_evento(const SDL_Event *e) {
     if (sc == NV_SCANCODE_CH_UP   || k == SDLK_PAGEUP)   { avZap(1);  return; }
     if (sc == NV_SCANCODE_CH_DOWN || k == SDLK_PAGEDOWN) { avZap(-1); return; }
     if (k == SDLK_F10 || k == SDLK_MENU) { pedGuiaCheio = 1; return; }
+    // DVR (nosso, pre-2.1): a tecla REC do controle (NuvioActivity: F11) e o
+    // `r` do teclado gravam / param a gravacao do canal.
+    if ((k == SDLK_F11 || k == SDLK_r) && !e->key.repeat && dvr_disponivel()) { avGravar(); acordar(); return; }
     if (k == SDLK_DOWN || k == SDLK_s || sc == NV_SCANCODE_BLUE) {
       pedGuia = 1; return;
     }

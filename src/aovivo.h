@@ -60,6 +60,9 @@ enum { AV_B_PAUSA, AV_B_GUIA, AV_B_ANT, AV_B_PROX, AV_B_FAV, AV_B_AUDIO,
        AV_B_ASPECTO,  // proporcao/zoom, os modos do player de filme
        AV_B_ULTIMO,   // ultimo canal (recall): o mesmo do "0" na Live TV
        AV_B_CAST,     // Enviar para a TV (Nuvio Legacy+ step 4)
+       // DVR (nosso, pre-2.1; dvr.h): Gravar / Parar gravacao, e "Voltar 30 s"
+       // na janela de tempo do provedor (o timeshift do canal).
+       AV_B_GRAVAR, AV_B_RECUAR,
        AV_B_N };
 
 #define AV_INFO_LINHAS 7
@@ -80,6 +83,7 @@ typedef struct {
   // As MESMAS marcas do OSD de filme (FormatoMarca) no topo do painel de
   // Informacoes, no lugar de "Imagem: HDR10" em texto.
   int nMarcas, marcas[4];
+  int gravando;                      // DVR: este canal esta sendo gravado
 } AoVivoOsd;
 // Foco, barra e botoes leem o acento de ajustes_acento() (via botoes.c), como
 // o guia: o OSD nao recebe cor de quem chama.

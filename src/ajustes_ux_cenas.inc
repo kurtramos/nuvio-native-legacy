@@ -1419,6 +1419,8 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR: case AJ_CAST_PARES: case AJ_CAST_NOME:
     case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
       ajcCenaCast(op); return;
+    case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES:   // DVR (nosso, pre-2.1)
+      ajcCenaServico(op, "aj_circle-dot"); return;
     case AJ_ARENA_ESCONDER_PLACAR: case AJ_ARENA_LEMBRETE_SINTONIA:
     case AJ_ARENA_TIMES: case AJ_ARENA_LIGAS: case AJ_ARENA_LEMBRETES: case AJ_ARENA_ALERTAS:
     case AJ_ARENA_TODAS_LIGAS: case AJ_ARENA_APISPORTS:
