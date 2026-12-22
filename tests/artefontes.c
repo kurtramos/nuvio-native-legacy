@@ -70,9 +70,9 @@ int main(int argc, char **argv) {
        "idioma: logo ar, o primeiro (svg fora)");
     OK(af_tmdb_logo(c, "de", o, sizeof o, iso, sizeof iso) && !strcmp(o, "/len.png") && !strcmp(iso, "en"),
        "idioma: sem de, o ingles (nunca ko)");
-    OK(af_tmdb_logo("{\"logos\":[{\"file_path\":\"/lko.png\",\"iso_639_1\":\"ko\"},{\"file_path\":\"/n.png\",\"iso_639_1\":null}]}",
-                    "ar", o, sizeof o, iso, sizeof iso) && !strcmp(o, "/n.png") && !strcmp(iso, "und"),
-       "idioma: sem ar nem en, o sem idioma");
+    OK(!af_tmdb_logo("{\"logos\":[{\"file_path\":\"/lko.png\",\"iso_639_1\":\"ko\"},{\"file_path\":\"/n.png\",\"iso_639_1\":null}]}",
+                    "ar", o, sizeof o, iso, sizeof iso),
+       "idioma: sem ar nem en, null fica fora (titulo em texto)");
     OK(!af_tmdb_logo("{\"logos\":[{\"file_path\":\"/lko.png\",\"iso_639_1\":\"ko\"}]}", "ar", o, sizeof o, iso, sizeof iso),
        "idioma: so ko = nenhum logo"); }
 
