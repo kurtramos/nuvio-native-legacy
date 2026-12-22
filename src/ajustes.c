@@ -3244,11 +3244,14 @@ void ajustes_abrir_modulo(int mod) { abrirModulo = mod; }
 static int voltarDireto;
 void ajustes_pedir_abrir_modulo(int mod) { pediuAbrirModulo = mod; }
 int  ajustes_consumir_abrir_modulo(void) { int m = pediuAbrirModulo; pediuAbrirModulo = 0; return m; }
-static int abrirNoGuia, guiaDaNovidades, pediuNovidades;
+static int abrirNoGuia, guiaDaNovidades, pediuNovidades, guiaNoLegacy;
 void ajustes_abrir_no_guia(int daNovidades) { abrirNoGuia = 1; guiaDaNovidades = daNovidades ? 1 : 0; }
+// Instalacao nova (fim do tour da 2.0): o guia abre no capitulo Legacy+.
+void ajustes_abrir_guia_legacy(void) { abrirNoGuia = 1; guiaDaNovidades = 0; guiaNoLegacy = 1; }
 int  ajustes_pediu_novidades(void) { int v = pediuNovidades; pediuNovidades = 0; return v; }
 // A tela do Guia de uso (ajustes_ux_guia.inc), aberta por cima das ilhas.
 static void guiaAbrir(int daNov);
+static void guiaIrCapitulo(const char *icone);
 static void guiaFechar(void);
 static void guiaEvento(const SDL_Event *e);
 static void guiaDesenhar(void);
@@ -8187,7 +8190,10 @@ int ajustes_iniciar(void) {
   // "Abrir o guia" do cartao da 1.8.0: a linha do guia em Sobre e ajuda e o
   // guia aberto por cima dela (Voltar devolve ao cartao).
   guiaFechar();
-  if (abrirNoGuia) { abrirNoGuia = 0; focarOpcao(AJ_GUIA); guiaAbrir(guiaDaNovidades); guiaDaNovidades = 0; }
+  if (abrirNoGuia) {
+    abrirNoGuia = 0; focarOpcao(AJ_GUIA); guiaAbrir(guiaDaNovidades); guiaDaNovidades = 0;
+    if (guiaNoLegacy) { guiaNoLegacy = 0; guiaIrCapitulo("aj_legacyplus"); }
+  }
   if (uxAbrirOp >= 0) { int op = uxAbrirOp; uxAbrirOp = -1; focarOpcao(op); }
   if (uxVoltarOp >= 0) { int op = uxVoltarOp; uxVoltarOp = -1; focarOpcao(op); }
   uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1;
@@ -9665,7 +9671,7 @@ static const char *ajudaOpcaoBase(int op) {
 #endif
     case AJ_MEDIDOR: return "Mostra quadros por segundo, o pior quadro e a memória dentro da ilha do relógio, atualizados a cada 3 s. Mínimo fica na linha da hora, Menor ganha uma segunda linha e Grande abre o painel completo. Quando a ilha mostra um aviso, o medidor se recolhe e volta depois.";
     case AJ_AVISO_LEGAL: return "Aviso legal";
-    case AJ_GUIA: return "O que o Nuvio faz, em 12 capítulos. Cada recurso diz onde fica e tem um atalho para ele.";
+    case AJ_GUIA: return "O que o Nuvio faz, em 13 capítulos. Cada recurso diz onde fica e tem um atalho para ele.";
     case AJ_DICASCONTROLE: return "Dicas do controle";
     case AJ_NOVIDADES20: return "O tour do que mudou na 2.0, capítulo por capítulo, com o que vale neste aparelho. Abre do começo.";
     case AJ_APOIAR: return "Se o Nuvio te ajuda e você quiser apoiar quem faz o app, aponte a câmera do celular para um dos códigos. É opcional: nada muda no app.";

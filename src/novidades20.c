@@ -1413,7 +1413,7 @@ static void telaHero(float a, float dy) {
     txt_desenhar_alpha(n, x, 446 + dy, a);
     txt_desenhar_alpha(v, x + n.w, 446 + dy, a); }
   y = 610 + dy;
-  centrado(novo ? "Boas-vindas ao Nuvio. Este tour mostra o que a 2.0 trouxe; o resto do app está no Guia de uso. Dá uns quatro minutos."
+  centrado(novo ? "Boas-vindas ao Nuvio Legacy+. Este tour mostra a 2.0; o capítulo Legacy+ do Guia de uso mostra o resto. Dá uns quatro minutos."
                  : "Visual novo, servidores da sua casa e um monte de coisa que a gente tirou do caminho. Dá uns quatro minutos.",
            TXT_G28R, 960, y, 1100, 42, 0.82f * a, 3);
   { static const char *const R[3] = { "Começar o guia", "Só o que muda pra mim", "Ver depois" };
@@ -1810,7 +1810,7 @@ static float n20TelefoneConteudo(float x, float y, float w, float a) {
   if (t == N20_HERO) {
     y += telefonecartao_titulo("Nuvio 2.0", x, y, w, a);
     y += telefonecartao_texto(TXT_G28R,
-       novo ? "Boas-vindas ao Nuvio. Este tour mostra o que a 2.0 trouxe; o resto do app está no Guia de uso. Dá uns quatro minutos."
+       novo ? "Boas-vindas ao Nuvio Legacy+. Este tour mostra a 2.0; o capítulo Legacy+ do Guia de uso mostra o resto. Dá uns quatro minutos."
             : "Visual novo, servidores da sua casa e um monte de coisa que a gente tirou do caminho. Dá uns quatro minutos.",
        x, y, w, 42, .82f * a) + 24;
     y += telefonecartao_texto(TXT_G18R, "Seu aparelho", x, y, w, 28, .6f * a) + 8;

@@ -137,7 +137,7 @@ static int vale(unsigned mask) { return !mask || (mask & plataforma()); }
 // ------------------------------------------------------------- pecas comuns
 // (tambem das cenas do conteudo)
 static float sai3(float t) { float u = 1.0f - anim_clamp(t, 0.0f, 1.0f); return 1.0f - u * u * u; }
-static float janela(float t, float ini, float dur) { return anim_clamp((t - ini) / dur, 0.0f, 1.0f); }
+__attribute__((unused)) static float janela(float t, float ini, float dur) { return anim_clamp((t - ini) / dur, 0.0f, 1.0f); }
 // As cenas de uma versao podem nao usar todas as pecas.
 __attribute__((unused)) static float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
@@ -180,7 +180,8 @@ __attribute__((unused)) static void novArteDesfocada(int numero, GfxRect r, floa
 
 // ======================================================= O CONTEUDO DA VERSAO
 // Para a proxima versao: um src/novidades/<versao>.inc novo, trocado aqui.
-#include "novidades/209.inc"
+// O do Legacy+ (209lp.inc) no lugar do da 2.0.9 de cima (209.inc, guardado).
+#include "novidades/209lp.inc"
 #define CT NOV_ATUAL
 
 static const char *artePorNumero(int n) {
