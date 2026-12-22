@@ -53,9 +53,9 @@ SRC = RAIZ / "src"
 # Na ordem de IDIOMA_* (idiomacod.h). O nome do arquivo e idioma_<cod>.h.
 IDIOMAS = ("ro", "uk", "ru", "fr", "de", "es", "it", "nl", "pl", "tr", "ptpt", "sv",
            "da", "no", "cs", "sk", "sl", "hu", "lt", "bs", "sr", "bg", "el", "id",
-           "vi", "ja", "zhcn", "zhtw", "ar", "fil")
+           "vi", "ja", "zhcn", "zhtw", "ar", "fil", "ko")
 CIRILICOS = ("uk", "ru", "bg")
-NAO_LATINOS = CIRILICOS + ("el", "ja", "zhcn", "zhtw", "ar")
+NAO_LATINOS = CIRILICOS + ("el", "ja", "zhcn", "zhtw", "ar", "ko")
 CJK = ("ja", "zhcn", "zhtw")
 # Escrita que cada lingua nao latina tem de mostrar em toda traducao "de verdade".
 ESCRITA = {
@@ -64,9 +64,11 @@ ESCRITA = {
     "ja": "[\u3040-\u30ff\u3400-\u9fff]",
     "zhcn": "[\u3400-\u9fff]", "zhtw": "[\u3400-\u9fff]",
     "ar": "[\u0600-\u06ff]",
+    "ko": "[\uac00-\ud7a3\u1100-\u11ff\u3130-\u318f]",
 }
 FONTES = RAIZ / "deploy" / "app" / "fonts"
 FONTE_CJK = "DroidSansFallback-Subset.ttf"
+FONTE_KO = "NotoSansKR-Subset.ttf"   # tools/fonte-coreana.py (text.c, ESC_COREANO)
 # A fonte arabe embarcada (tools/fonte-arabe.py): a unica no WASM da Samsung.
 FONTE_ARABE = "NotoSansArabic-Regular-Subset.ttf"
 
@@ -231,6 +233,8 @@ def conferir():
     fontes = {f.name: cmap_ttf(f) for f in sorted(FONTES.glob("*.ttf"))}
     inter = [fontes[n] for n in sorted(fontes) if n.startswith("InterDisplay-")]
     cjk = fontes.get(FONTE_CJK)
+    ko = fontes.get(FONTE_KO)
+    if ko is None: erro("fonts: falta %s (rode tools/fonte-coreana.py)" % FONTE_KO)
     arabe = fontes.get(FONTE_ARABE)
     if arabe is None: erro("fonts: falta %s (fonte arabe embarcada)" % FONTE_ARABE)
     if len(inter) != 3: erro("fonts: esperava os 3 pesos da InterDisplay, achei %d" % len(inter))
@@ -250,6 +254,7 @@ def conferir():
             if all(ord(ch) in c for c in inter): continue
             if cod in CJK and cjk is not None and ord(ch) in cjk: continue
             if cod == "ar" and arabe is not None and ord(ch) in arabe: continue
+            if cod == "ko" and ko is not None and ord(ch) in ko: continue
             erro("idioma_%s.h:%d: U+%04X (%s) nao existe na Inter%s" %
                  (cod, n, ord(ch), ch, " nem em " + FONTE_CJK if cod in CJK else ""))
     return mestra, erros

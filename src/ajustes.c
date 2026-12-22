@@ -1299,7 +1299,9 @@ static const char *V_IDIOMA[]    = { "Automático", "Português", "English", "Ro
                                      // IDIOMA_AR: text.c junta as letras (bidi.c) na fonte arabe.
                                      "العربية",
                                      // IDIOMA_FIL (2026-12): Filipino (Tagalog).
-                                     "Filipino" };
+                                     "Filipino",
+                                     // IDIOMA_KO (2026-12): text.c desenha o hangul em ESC_COREANO.
+                                     "한국어" };
 static const char *V_ANIM[]      = { "Completas", "Reduzidas", "Automático" };
 static const char *V_FONTE_UI[]  = { "Inter", "LG Display", "Droid Sans",
                                      "Montserrat", "Roboto",
@@ -5036,6 +5038,7 @@ const char *ajustes_tmdb_idioma(void) {
       case IDIOMA_ZHTW: return "zh-TW";
       case IDIOMA_AR: return "ar-SA";
       case IDIOMA_FIL: return "fil-PH";
+      case IDIOMA_KO: return "ko-KR";
       default:        return "pt-BR";
     }
   }
