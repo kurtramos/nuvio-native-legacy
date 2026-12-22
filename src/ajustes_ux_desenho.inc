@@ -514,7 +514,7 @@ static void ajToqueBotoes(float direita, float yc, float a) {
     GfxRect r = { direita - t.w - 40.0f, yc - 24.0f, t.w + 40.0f, 48.0f };
     if (i == 0) ajPilulaAcento(r, 24.0f, a);
     else ajNeutro(r, 24.0f, 0.10f, AJ_CHIP_SOL, a);
-    if(uxOp==AJ_GUIA_CATEGORIAS && uxRodape==i+1) {
+    if(uxMulti(uxOp) && uxRodape==i+1) {
       float ar,ag,ab;ajustes_acento(&ar,&ag,&ab);
       gfx_anel_fora(r,0.5f,0,3,ar,ag,ab,a);
     }
@@ -1373,7 +1373,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
         (op >= AJ_ARENA_ESCONDER_PLACAR && op <= AJ_ARENA_ALERTAS) ||
         op == AJ_ARENA_TODAS_LIGAS || op == AJ_ARENA_APISPORTS ||
         (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) ||
-        (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL)) {
+        (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) || op == AJ_IPTVORG) {
       int r8, g8, b8;
       float w = ajCaps(TXT_G16B, "Novo", 1.9f, -1, 0, 0);
       ajAcento8(&r8, &g8, &b8);

@@ -1143,6 +1143,7 @@ static float aj2CabecalhoEditor(GfxRect m) {
   else snprintf(linha, sizeof linha, "%s", i18n(uxEscopoValor(uxOp, uxPendente)));
   if(uxOp==AJ_IPTV_EXCLUIR)snprintf(linha,sizeof linha,"%s",iptvAlvo.nome);
   if(uxOp==AJ_GUIA_CATEGORIAS)snprintf(linha,sizeof linha,"%s: %d · %s",i18n("Categorias"),uxNCategorias,i18n(uxEscopoValor(uxOp,uxPendente)));
+  if(uxOp==AJ_IPTVORG)snprintf(linha,sizeof linha,"%s: %d / %d · %s",i18n("Listas"),ajIorgMarcadas(),IPTVORG_MAX_LISTAS,i18n(uxEscopoValor(uxOp,uxPendente)));
   { TxtLinha t = ajTxtC(TXT_V2_26, linha, m.w - 104);
     txt_desenhar_alpha(t, x, y + (29.0f - t.h) * 0.5f, 0.55f); }
   return y + 29.0f + 30.0f;
@@ -1196,9 +1197,9 @@ static void ajPontBufferConexaoAbrir(int foco,int b) {
   if(ajPontEdVale() && uxOp==AJ_BUFFER)uxBufferConexaoAbrir(foco);
 }
 static void ajIptvToqueEscolher(int i,int b) {
-  if(!ajPontEdVale() || (uxOp!=AJ_GUIA_CATEGORIAS && uxOp!=AJ_IPTV_CONTA && !ajIptvMenu(uxOp)) || i<0 || i>=nValores(uxOp))return;
+  if(!ajPontEdVale() || (!uxMulti(uxOp) && uxOp!=AJ_IPTV_CONTA && !ajIptvMenu(uxOp)) || i<0 || i>=nValores(uxOp))return;
   ajPontEdValor(i,b);
-  if(uxOp==AJ_GUIA_CATEGORIAS)uxCategoriaAlternar(i);else uxAplicar();
+  if(uxMulti(uxOp))uxCategoriaAlternar(i);else uxAplicar();
 
 }
 static void ajPontEdNumero(int a, int b) { (void)a; (void)b; if (ajPontEdVale()) uxRodape = 0; }
@@ -1209,14 +1210,14 @@ static void ajPontEdPasso(int d, int b) {
 }
 static void aj2RodapeEditor(GfxRect m, float colW, const AjDica *d, int n) {
   float y = m.y + m.h - 40 - 64;
-  if(uxOp==AJ_GUIA_CATEGORIAS && ajPontEditor)
+  if(uxMulti(uxOp) && ajPontEditor)
     ajToqueBotoes(m.x+m.w-52.0f,y+32.0f,1.0f);
 #ifdef NV_TOUCH_UI
   // A phone saved in TV still needs explicit controls to select Mobile or Auto.
   else if (ajPontEditor && (ajTelaCheia() || uxOp == AJ_INTERFACE_MODO))
     ajToqueBotoes(m.x + m.w - 52.0f, y + 32.0f, 1.0f);
 #endif
-  if(uxOp==AJ_GUIA_CATEGORIAS)return;
+  if(uxMulti(uxOp))return;
   if (ajRetrato()) y -= 76.0f;
   if (uxTemPadrao(uxOp)) {
     int foco=uxRodape==1;
@@ -1378,7 +1379,7 @@ static void aj2EditorNumero(GfxRect m) {
     if (ef && ef[0] && y + 12 + 80 <= aj2EditorBase(m) + 4.0f) {
       y += 12; y += aj2Ef("aj_info", i18n(ef), lx, y, lw, 1); } }
   if (pw > 0) aj2PreviaPendente(m.x + m.w - 52 - pw, aj2CabecalhoEditor(m), pw);
-  { AjDica d[3] = { { "← →", "Ajustar" }, { "OK", uxOp==AJ_GUIA_CATEGORIAS?"Selecionar":"Confirmar" }, { "Voltar", "Cancelar" } };
+  { AjDica d[3] = { { "← →", "Ajustar" }, { "OK", uxMulti(uxOp)?"Selecionar":"Confirmar" }, { "Voltar", "Cancelar" } };
     aj2RodapeEditor(m, lw, d, 3); }
 }
 static void aj2EditorEscolha(GfxRect m) {
@@ -1386,7 +1387,7 @@ static void aj2EditorEscolha(GfxRect m) {
   int n = nValores(uxOp), i, primeiro, vis;
   float y, lx, lw, pw = 520.0f, y0;
   float passo=100.0f;
-  if(uxOp==AJ_GUIA_CATEGORIAS) {
+  if(uxMulti(uxOp)) {
     passo=fmaxf(passo,(float)ajTxt(TXT_V2_ROT,"Mg").h+ajTxt(TXT_V2_24,"Mg").h+36.0f);
     pw=0;
   }
@@ -1396,7 +1397,7 @@ static void aj2EditorEscolha(GfxRect m) {
   if (m.w - 104 - pw - 56 < 560) pw = 0;
   lx = m.x + 52; lw = pw > 0 ? m.w - 104 - pw - 56 : m.w - 104;
   vis = (int)((aj2EditorBase(m) - y) / passo);
-  if (vis < ((uxOp==AJ_GUIA_CATEGORIAS || uxOp==AJ_BUFFER)?1:3)) vis = (uxOp==AJ_GUIA_CATEGORIAS || uxOp==AJ_BUFFER)?1:3;
+  if (vis < ((uxMulti(uxOp) || uxOp==AJ_BUFFER)?1:3)) vis = (uxMulti(uxOp) || uxOp==AJ_BUFFER)?1:3;
   primeiro = uxPendente - vis / 2;
   if (primeiro + vis > n) primeiro = n - vis;
   if (primeiro < 0) primeiro = 0;
@@ -1428,7 +1429,7 @@ static void aj2EditorEscolha(GfxRect m) {
     if (uxOp == AJ_TEX_MB && texAcima(i)) snprintf(t, sizeof t, "%s", i18n(o->valores[i]));
     if (ajPontEditor) {
       PonteiroFn ac = uxOp == AJ_TEX_MB && texAcima(i) ? NULL : ajPontEdValor;
-      PonteiroFn ativar = uxOp==AJ_GUIA_CATEGORIAS || uxOp==AJ_IPTV_CONTA || ajIptvMenu(uxOp) ? ajIptvToqueEscolher : NULL;
+      PonteiroFn ativar = uxMulti(uxOp) || uxOp==AJ_IPTV_CONTA || ajIptvMenu(uxOp) ? ajIptvToqueEscolher : NULL;
 #ifdef NV_TOUCH_UI
       if (ajTelaCheia())
         ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, y0, aj2EditorBase(m), ac, ativar, i, 0);
@@ -1438,7 +1439,7 @@ static void aj2EditorEscolha(GfxRect m) {
     }
     if (foco) ajFocoLinha(r, uxOp==AJ_BUFFER && uxBufferConexoesDisponivel()?20:28, 1, 1);
     else if(uxOp==AJ_BUFFER && uxBufferConexoesDisponivel())gfx_anel(r,20.0f/r.h,1,1,1,1,0.12f);
-    if(uxOp==AJ_GUIA_CATEGORIAS && i<uxNCategorias) {
+    if(uxMulti(uxOp) && i<uxNCategorias) {
       // A dedicated trailing checkbox cannot overlap the two text lines.
       float textoX=r.x+30,limite=fmaxf(1,r.w-104);
       TxtLinha nome=ajTxtC(TXT_V2_ROT,t,limite);
@@ -1480,7 +1481,7 @@ static void aj2EditorEscolha(GfxRect m) {
         txt_desenhar_alpha(m, mx - m.w, r.y + (96 - m.h) * 0.5f, 0.5f);
       }
     }
-    if (uxOp!=AJ_GUIA_CATEGORIAS && i == uxOriginal && uxOp!=AJ_IPTV_ACOES && uxOp!=AJ_IPTV_EXCLUIR && (!ajIptvGerenciador(uxOp) || ajIptvDoTipo(ajIptvTipo(uxOp),i)==iptv_conta_indice())) {
+    if (!uxMulti(uxOp) && i == uxOriginal && uxOp!=AJ_IPTV_ACOES && uxOp!=AJ_IPTV_EXCLUIR && (!ajIptvGerenciador(uxOp) || ajIptvDoTipo(ajIptvTipo(uxOp),i)==iptv_conta_indice())) {
       TxtLinha s = ajTxt(TXT_V2_28, "Salvo");
       float sx = r.x + r.w - 30 - s.w;
       txt_desenhar_alpha(s, sx, r.y + (r.h - s.h) * 0.5f, 0.55f);
@@ -1569,7 +1570,7 @@ static void aj2EditorEscolha(GfxRect m) {
       ajBloco(TXT_V2_24,b,px,y0+ph+24+h+12,pw,32,0.7f,2);
     }
   }
-  { AjDica d[3] = { { "↑ ↓", "Escolher" }, { "OK", uxOp==AJ_GUIA_CATEGORIAS?"Selecionar":"Confirmar" }, { "Voltar", "Cancelar" } };
+  { AjDica d[3] = { { "↑ ↓", "Escolher" }, { "OK", uxMulti(uxOp)?"Selecionar":"Confirmar" }, { "Voltar", "Cancelar" } };
     if(uxBufferPai.ativo)d[2].l=i18n(rotuloOpcao(AJ_BUFFER));
     aj2RodapeEditor(m, lw, d, 3); }
 }

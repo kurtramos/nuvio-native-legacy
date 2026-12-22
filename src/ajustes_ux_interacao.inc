@@ -18,6 +18,7 @@ static void uxNotificar(const char *s) {
 static void uxCancelar(void) {
   free(uxCategorias);uxCategorias=NULL;uxNCategorias=0;
   free(uxCategoriasAbertura);uxCategoriasAbertura=NULL;
+  free(uxIorgCaminho);uxIorgCaminho=NULL;
   uxEditor = uxRestaurar = uxConfirmar = uxRodape = uxAvisoRisco = 0;
   uxBufferDadosFoco=0;
   uxBufferPai.ativo=0;
@@ -118,6 +119,7 @@ static int uxLigarRequisitos(int op, int aplicar) {
   return res;
 }
 static void eaAbrir(void);
+static int ajIorgAbrir(void);
 static void uxAbrirEditor(int op) {
   if (op < 0 || op >= AJ_N || !ajOpcaoDisponivel(op) || soLeitura(op)) return;
   // Audio from another source: its sheet with every option of it.
@@ -134,6 +136,10 @@ static void uxAbrirEditor(int op) {
       uxNCategorias=guia_categorias(uxCategorias,n);
       for(int i=0;i<uxNCategorias;i++)uxCategoriasAbertura[i]=uxCategorias[i].oculta;
     }
+    iptvListaSessao=nv_perfil_sessao_ler();
+  }
+  if(op==AJ_IPTVORG) {
+    if(!ajIorgAbrir()) { uxCancelar();uxNotificar("Não foi possível agora. Tente novamente.");return; }
     iptvListaSessao=nv_perfil_sessao_ler();
   }
   uxOp = op; uxOriginal = uxValorAtual(op); uxPendente = uxOriginal;
@@ -237,6 +243,113 @@ static void ajIptvSalvar(void) {
   ajIptvEspelhar();guia_recarregar(1);registro_aviso_legal();
   ajIptvListaAbrir(tipo);uxNotificar("Ajuste salvo nesta TV.");
 }
+// CANAIS GRATUITOS (iptv-org, iptvorg.h). O seletor: o pais deste aparelho
+// primeiro, Internacional, as categorias, os idiomas e depois os outros paises.
+// Marcada = ja existe uma conta M3U com a URL daquela lista; Confirmar cria
+// as novas ("iptv-org · Philippines") e apaga as desmarcadas.
+static const char *ajIorgPaisNome(const char *iso2) {
+  static char b[8];
+  for (int v = 1; v < AJ_N_LT_PAIS; v++)
+    if (V_LT_PAIS[v][0] == iso2[0] && V_LT_PAIS[v][1] == iso2[1]) return V_LT_PAIS[v];
+  snprintf(b, sizeof b, "%.2s", iso2);
+  return b;
+}
+static void ajIorgItem(int *n, const char *caminho, const char *nome, const char *linha) {
+  GuiaCategoria *c = &uxCategorias[*n];
+  snprintf(c->nome, sizeof c->nome, "%s", nome);
+  if (iptvorg_grande(caminho)) snprintf(c->conta, sizeof c->conta, "%s · %s", linha, i18n("Lista grande"));
+  else snprintf(c->conta, sizeof c->conta, "%s", linha);
+  snprintf(uxIorgCaminho[*n], IPTVORG_CAMINHO, "%s", caminho);
+  (*n)++;
+}
+static int ajIorgAbrir(void) {
+  const IptvOrgLista *cat, *idi;
+  int nc = iptvorg_categorias(&cat), ni = iptvorg_idiomas(&idi), max = 2 + nc + ni + AJ_N_LT_PAIS, n = 0;
+  char pais[4] = "", cam[IPTVORG_CAMINHO];
+  uxCategorias = calloc((size_t)max, sizeof *uxCategorias);
+  uxCategoriasAbertura = calloc((size_t)max, 1);
+  uxIorgCaminho = calloc((size_t)max, sizeof *uxIorgCaminho);
+  if (!uxCategorias || !uxCategoriasAbertura || !uxIorgCaminho) return 0;
+  ondever_pais(pais, sizeof pais);
+  if (iptvorg_pais_caminho(pais, cam, sizeof cam)) ajIorgItem(&n, cam, ajIorgPaisNome(pais), i18n("Seu país"));
+  ajIorgItem(&n, "countries/int", i18n("Internacional"), "iptv-org");
+  for (int i = 0; i < nc; i++) ajIorgItem(&n, cat[i].caminho, i18n(cat[i].nome), i18n("Categoria"));
+  for (int i = 0; i < ni; i++) ajIorgItem(&n, idi[i].caminho, i18n(idi[i].nome), i18n("Idioma"));
+  for (int v = 1; v < AJ_N_LT_PAIS && n < max; v++) {
+    if (V_LT_PAIS[v][0] == pais[0] && V_LT_PAIS[v][1] == pais[1]) continue;
+    char iso[3] = { V_LT_PAIS[v][0], V_LT_PAIS[v][1], 0 };
+    if (iptvorg_pais_caminho(iso, cam, sizeof cam)) ajIorgItem(&n, cam, V_LT_PAIS[v], i18n("País"));
+  }
+  uxNCategorias = n;
+  // As contas M3U deste perfil que ja apontam para uma lista do iptv-org.
+  IptvConta cs[IPTV_MAX_CONTAS];
+  int k = iptv_contas(cs, IPTV_MAX_CONTAS);
+  for (int j = 0; j < k; j++) {
+    char url[1100], grade[1100];
+    if (cs[j].tipo != IPTV_M3U || !m3u_fonte_urls(cs[j].id, url, sizeof url, grade, sizeof grade) ||
+        !iptvorg_caminho(url, cam, sizeof cam)) continue;
+    for (int i = 0; i < n; i++) if (!strcmp(uxIorgCaminho[i], cam)) uxCategorias[i].oculta = 1;
+  }
+  for (int i = 0; i < n; i++) uxCategoriasAbertura[i] = (unsigned char)uxCategorias[i].oculta;
+  return 1;
+}
+// 1 se a conta M3U `c` aponta para a lista `caminho` do iptv-org.
+static int ajIorgDaLista(const IptvConta *c, const char *caminho) {
+  char url[1100], grade[1100], cam[IPTVORG_CAMINHO];
+  return c->tipo == IPTV_M3U && m3u_fonte_urls(c->id, url, sizeof url, grade, sizeof grade) &&
+         iptvorg_caminho(url, cam, sizeof cam) && !strcmp(cam, caminho);
+}
+static void ajIorgAplicar(void) {
+  if (!nv_perfil_sessao_atual(iptvListaSessao) || !uxIorgCaminho) { uxCancelar(); return; }
+  int novas = 0, saem = 0, falhou = 0, adicionou = 0, mudou = 0;
+  for (int i = 0; i < uxNCategorias; i++) {
+    novas += uxCategorias[i].oculta && !uxCategoriasAbertura[i];
+    saem += !uxCategorias[i].oculta && uxCategoriasAbertura[i];
+  }
+  if (!novas && !saem) { uxCancelar(); return; }
+  if (iptv_contas(NULL, 0) - saem + novas > IPTV_MAX_CONTAS) { uxNotificar("Não foi possível agora. Tente novamente."); return; }
+  IptvConta antes;
+  int tinha = iptv_conta_selecionada(&antes);
+  // As desmarcadas saem primeiro: liberam vaga para as novas.
+  for (int i = 0; i < uxNCategorias; i++) {
+    if (uxCategorias[i].oculta || !uxCategoriasAbertura[i]) continue;
+    IptvConta cs[IPTV_MAX_CONTAS];
+    int k = iptv_contas(cs, IPTV_MAX_CONTAS);
+    for (int j = k - 1; j >= 0; j--) {
+      if (!ajIorgDaLista(&cs[j], uxIorgCaminho[i])) continue;
+      IptvConta c;
+      if (iptv_conta_selecionar(j) && iptv_conta_remover(&c)) { ajIptvEsquecer(&c); mudou = 1; }
+      else falhou = 1;
+    }
+  }
+  for (int i = 0; i < uxNCategorias; i++) {
+    if (!uxCategorias[i].oculta || uxCategoriasAbertura[i]) continue;
+    char url[256], nome[96];
+    const char *rot = strstr(uxCategorias[i].nome, " · ");
+    rot = rot ? rot + strlen(" · ") : uxCategorias[i].nome;
+    snprintf(nome, sizeof nome, "iptv-org · %s", rot);
+    if (!iptvorg_url(uxIorgCaminho[i], url, sizeof url) || !iptv_conta_adicionar(IPTV_M3U)) { falhou = 1; continue; }
+    ajIptvEspelhar();
+    if (m3u_conta_definir(url, "") && iptv_conta_renomear(nome)) { adicionou = mudou = 1; continue; }
+    IptvConta c;
+    if (iptv_conta_remover(&c)) ajIptvEsquecer(&c);
+    falhou = 1;
+  }
+  // A conta que estava escolhida na lista de contas continua escolhida.
+  if (tinha) {
+    IptvConta cs[IPTV_MAX_CONTAS];
+    int k = iptv_contas(cs, IPTV_MAX_CONTAS);
+    for (int j = 0; j < k; j++)
+      if (cs[j].id == antes.id && cs[j].tipo == antes.tipo) { iptv_conta_selecionar(j); break; }
+  }
+  ajIptvEspelhar();
+  if (mudou) guia_recarregar(1);
+  if (adicionou) registro_aviso_legal();
+  printf("[iptvorg] %d lista(s) nova(s), %d removida(s)%s\n", novas, saem, falhou ? ", com falha" : "");
+  fflush(stdout);
+  uxCancelar();
+  uxNotificar(falhou ? "Não foi possível agora. Tente novamente." : "Ajuste salvo nesta TV.");
+}
 static int uxRiscoFinal(int op, int novo) {
   if (op == AJ_FIL_LIMITE && fil_limite_pede_aviso(uxValorAtual(op), novo))
     return SEG_AVISO_FILEIRAS;
@@ -275,6 +388,7 @@ static void uxAplicar(void) {
 #endif
     uxCancelar();return;
   }
+  if(uxOp==AJ_IPTVORG) { ajIorgAplicar();return; }
   if(uxOp==AJ_GUIA_CATEGORIAS) {
     if(!nv_perfil_sessao_atual(iptvListaSessao)) { uxCancelar();return; }
     int n=0;
@@ -368,6 +482,9 @@ static int uxAlternarLayout(void) {
 }
 static void uxCategoriaAlternar(int i) {
   if(!nv_perfil_sessao_atual(iptvListaSessao)) { uxCancelar();return; }
+  if(uxOp==AJ_IPTVORG && i>=0 && i<uxNCategorias && !uxCategorias[i].oculta && ajIorgMarcadas()>=IPTVORG_MAX_LISTAS) {
+    uxNotificar("Até 6 listas do iptv-org ao mesmo tempo.");return;
+  }
   if(i>=0 && i<uxNCategorias)uxCategorias[i].oculta=!uxCategorias[i].oculta;
 }
 static int uxEvento(SDL_Keycode k) {
@@ -392,7 +509,7 @@ static int uxEvento(SDL_Keycode k) {
       }
       return 1;
     }
-    if(uxEditor==1 && uxOp==AJ_GUIA_CATEGORIAS) {
+    if(uxEditor==1 && uxMulti(uxOp)) {
       if(!nv_perfil_sessao_atual(iptvListaSessao)) { uxCancelar();return 1; }
       if(uxOk(k)) {
         if(uxRodape==1)uxAplicar();
