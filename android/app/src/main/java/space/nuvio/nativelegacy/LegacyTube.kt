@@ -178,6 +178,8 @@ object LegacyTube {
             "escolherPastaAudio" -> { (ctx as? NuvioActivity)?.escolherPastaAudio(); "{\"ok\":true}" }
             "consumirRescanLocal" -> JSONObject().put("sim", (ctx as? NuvioActivity)?.consumirStudioRescan() ?: false).toString()
             "caminhoAudio" -> NvPlayer.caminhoAudio(ctx)
+            "somMecCarregar" -> SomMecanico.carregar(arg)
+            "somMec" -> SomMecanico.tocar(arg)
             else -> erro("acao desconhecida")
         }
 

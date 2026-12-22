@@ -922,6 +922,9 @@ typedef enum {
   // LEGACYMUSIC STUDIO 2: a maquina do visual Hardware (Toca-fitas / Gravador
   // de rolo / Toca-discos / Radio portatil). Local, neste aparelho. Append-only.
   AJ_LM_MAQUINA,
+  // LEGACYMUSIC STUDIO 2: sons mecanicos das teclas do Hardware (clique,
+  // tranco da fita, agulha) e o volume deles. Locais. Append-only.
+  AJ_LM_SOM_MEC, AJ_LM_SOM_MEC_VOL,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -1676,6 +1679,7 @@ static const char *V_AMIGOS_ESTILO[] = { "Feed de cartões", "Ao vivo em destaqu
 static const char *V_LM_DESIGN[] = { "V1 · Clássico", "V2 · Studio" };
 static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster", "Fita", "Hardware" };
 static const char *V_LM_MAQUINA[] = { "Toca-fitas", "Gravador de rolo", "Toca-discos", "Rádio portátil" };
+static const char *V_LM_SOM_MEC_VOL[] = { "25%", "50%", "75%", "100%" };
 static const char *V_LM_ESTILO_LETRA[] = { "Clássico", "Subir e brilhar", "Palavra que salta" };
 static const char *V_LM_VINIL[] = {
   "Preto clássico", "Verde aurora", "Roxo meia-noite", "Âmbar pôr do sol",
@@ -2303,6 +2307,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Traduzir letras", V_LIGA, 2),                         // local: lmTraduzirLocal
   ESC("Trocar letra traduzida", V_LIGA, 2),                  // local: lmTrocarTradLocal
   ESC("Máquina do Hardware", V_LM_MAQUINA, 4),               // local: lmMaquinaLocal
+  ESC("Sons mecânicos", V_LIGA, 2),                          // local: lmSomMecLocal
+  ESC("Volume dos sons mecânicos", V_LM_SOM_MEC_VOL, 4),     // local: lmSomMecVolLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2751,6 +2757,8 @@ static const char *CHAVE[] = {
   "lmTraduzirLocal",
   "lmTrocarTradLocal",
   "lmMaquinaLocal",
+  "lmSomMecLocal",
+  "lmSomMecVolLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4331,6 +4339,8 @@ void ajustes_lm_definir_maquina(int v) {
 }
 int  ajustes_lm_traduzir(void) { return valor[AJ_LM_TRADUZIR] == 0; }
 int  ajustes_lm_trocar_trad(void) { return valor[AJ_LM_TROCAR_TRAD] == 0; }
+int  ajustes_lm_som_mec(void) { return valor[AJ_LM_SOM_MEC] == 0; }
+int  ajustes_lm_som_mec_vol(void) { return 25 * (ajFaixa(AJ_LM_SOM_MEC_VOL, 4) + 1); }
 void ajustes_lm_definir_radio_fim(int v) {
   int nv = v ? 0 : 1;
   if (valor[AJ_LM_RADIO_FIM] == nv) return;
@@ -7368,6 +7378,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL:
     case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
     case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
+    case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL:
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
     default:
@@ -8034,7 +8045,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 1;
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return 1;
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return 1;
-  if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_MAQUINA) return 1;
+  if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) return 1;
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
 #else
   if (op == AJ_TRANSMISSAO_BREVE) return 1;   // step 4: no Android as linhas AJ_CAST_* tomam o lugar
@@ -9293,6 +9304,8 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LM_ESTILO_LETRA: return "Como a linha cantada aparece: Clássico, Subir e brilhar (a linha sobe com um brilho suave) ou Palavra que salta (cada palavra salta quando é cantada).";
     case AJ_LM_TRADUZIR: return "Quando a letra está em outro idioma, mostra a tradução no idioma do app embaixo de cada linha. Só o texto da letra é enviado ao serviço de tradução.";
     case AJ_LM_TROCAR_TRAD: return "Com a tradução ligada, a linha traduzida fica grande e a original pequena embaixo.";
+    case AJ_LM_SOM_MEC: return "No visual Hardware, um clique curto nas teclas, o tranco da fita ao tocar e pausar e a agulha descendo no toca-discos. Nunca toca durante um vídeo.";
+    case AJ_LM_SOM_MEC_VOL: return "Volume dos sons mecânicos do visual Hardware, sem mexer no volume da música.";
     case AJ_LM_MAQUINA: return "A máquina do visual Hardware: toca-fitas, gravador de rolo, toca-discos ou rádio portátil. Os ponteiros, os rolos e o disco andam com a música.";
     case AJ_SAIR_CANAL: return "Voltar num canal: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
     case AJ_SAIR_LT: return "Voltar num vídeo do LegacyTube: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";

@@ -148,4 +148,26 @@ void lms_offsets_gravar(const LmsOffsets *o, char *dst, size_t n);
 int  lms_offsets_obter(const LmsOffsets *o, const char *id);
 void lms_offsets_definir(LmsOffsets *o, const char *id, int ms);
 
+// --- Hardware: as 8 teclas numa grade de 2 linhas x 4 (lmstudio_hw.inc) --------
+// Teclas 0..3 na linha de cima, 4..7 na de baixo. `emLinhas` = as duas linhas
+// estao empilhadas (toca-discos, radio, telefone); 0 = lado a lado (toca-fitas
+// e gravador de rolo na TV: Esquerda/Direita andam pelas 8). `barra` = a barra
+// de progresso do visor esta na tela. Devolve LMS_HW_FICA (o foco continua nas
+// teclas, *novo = a tecla), LMS_HW_TOPO (sobe ao seletor de estilo) ou
+// LMS_HW_BARRA (desce a barra). Nunca busca: so as teclas </> e a barra buscam.
+enum { LMS_HW_CIMA = 0, LMS_HW_BAIXO = 1, LMS_HW_ESQ = 2, LMS_HW_DIR = 3 };
+enum { LMS_HW_FICA = 0, LMS_HW_TOPO = 1, LMS_HW_BARRA = 2 };
+int lms_hw_nav(int foco, int dir, int emLinhas, int barra, int *novo);
+
+// --- Sons mecanicos do Hardware (sintetizados, sem arquivos no APK) --------------
+// 0 clique de tecla, 1 tranco da fita partindo, 2 tranco da fita parando,
+// 3 agulha pousando. PCM 16 bits mono a LMS_SOM_HZ; devolve as amostras
+// escritas (<= max). LMS_SOM_MAX cabe o maior. lms_wav_cabecalho monta os 44
+// bytes do WAV para `n` amostras.
+#define LMS_SOM_HZ 22050
+#define LMS_SOM_MAX 10000
+enum { LMS_SOM_CLIQUE = 0, LMS_SOM_PARTE = 1, LMS_SOM_PARA = 2, LMS_SOM_AGULHA = 3, LMS_SOM_N = 4 };
+int  lms_som_mec(int id, short *out, int max);
+void lms_wav_cabecalho(unsigned char out[44], int n);
+
 #endif
