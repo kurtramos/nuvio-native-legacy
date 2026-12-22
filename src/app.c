@@ -4640,7 +4640,10 @@ static void tocarLinkDoJogo(int entrada, int link) {
   esperaCat.tipo = EC_NADA;
   ci = cat_item(k);
   if (!ci || !ci->imdb[0]) return;
-  n = jogos_links_fontes(entrada, link, &l, &esc);
+  // Na ordem da tela do painel (item 26): o pulo automatico vai para o
+  // proximo link que a pessoa ve, nao para o proximo do mesmo addon.
+  { int oe[JG_MAX_LINHAS], ol[JG_MAX_LINHAS], no = jogosui_ordem_links(oe, ol, JG_MAX_LINHAS);
+    n = jogos_links_fontes_ordem(entrada, link, oe, ol, no, &l, &esc); }
   if (n <= 0 || esc < 0) { free(l); return; }
   snprintf(url, sizeof url, "%s", l[esc].url);
   printf("[jogos] link %d de %d: %s\n", esc + 1, n, l[esc].rotulo);

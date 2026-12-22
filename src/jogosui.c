@@ -239,6 +239,16 @@ void jogosui_fechar(void) { arena_fechar(); }
 // (aba, foco, rolagem), sem o recomeco de _abrir (app.c, voltarDosAjustes).
 void jogosui_retomar(void) { sair = pediuRelogio = 0; arena_abrir(); }
 int jogosui_quer_sair(void) { return sair; }
+int jogosui_ordem_links(int *entrada, int *link, int max) {
+  int n = 0;
+  if (modo != MODO_JOGO || jogoId < 0) return 0;
+  for (int i = 0; i < nVis && n < max; i++) {
+    const JgLinha *l = &linhas[vis[i]];
+    if (l->tipo != JG_LINHA_LINK) continue;
+    entrada[n] = l->entrada; link[n] = l->link; n++;
+  }
+  return n;
+}
 int jogosui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
 int jogosui_pediu_abrir(void) { int v = pedido; pedido = -1; return v; }
 int jogosui_pediu_link(int *entrada, int *link) {

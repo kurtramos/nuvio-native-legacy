@@ -8,6 +8,9 @@
 #include "arena.h"
 
 void jogosui_abrir(void);
+// Os links do painel do jogo NA ORDEM DA TELA (com o filtro e "Melhores
+// primeiro"), para o pulo automatico seguir a mesma ordem. 0 = sem painel.
+int jogosui_ordem_links(int *entrada, int *link, int max);
 void jogosui_retomar(void);   // volta dos Ajustes: como estava
 void jogosui_fechar(void);
 void jogosui_evento(const SDL_Event *e);

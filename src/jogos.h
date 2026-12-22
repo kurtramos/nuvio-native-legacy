@@ -127,6 +127,12 @@ int  jogos_linhas(int id, JgLinha *out, int max);
 // quantos; 0 quando o link ja nao existe (lista refeita).
 struct Stream;
 int  jogos_links_fontes(int entrada, int link, struct Stream **out, int *escolhida);
+// O mesmo, com a ORDEM DA TELA (item 26 do dono: o pulo automatico seguia a
+// ordem dos addons, nao "Melhores primeiro"): os pares (ordEnt[i], ordLnk[i])
+// vem primeiro nessa ordem, o resto depois na ordem de sempre. nOrd = 0 ou a
+// escolhida fora da lista: igual a jogos_links_fontes.
+int  jogos_links_fontes_ordem(int entrada, int link, const int *ordEnt, const int *ordLnk, int nOrd,
+                              struct Stream **out, int *escolhida);
 
 // --- puro, exposto para teste ---------------------------------------------
 // Minusculas ASCII, acento latino vira a letra, emoji e pontuacao viram

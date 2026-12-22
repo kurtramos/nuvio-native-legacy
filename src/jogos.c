@@ -721,8 +721,13 @@ unsigned long long jogos_link_assinatura(int entrada, int link) {
 }
 
 int jogos_links_fontes(int entrada, int link, Stream **out, int *escolhida) {
+  return jogos_links_fontes_ordem(entrada, link, NULL, NULL, 0, out, escolhida);
+}
+int jogos_links_fontes_ordem(int entrada, int link, const int *ordEnt, const int *ordLnk, int nOrd,
+                             Stream **out, int *escolhida) {
   Stream *v = NULL;
-  int nr, n = 0, esc = -1;
+  int nr, n = 0, esc = -1, usar = 0;
+  unsigned char posto[JG_MAX_LINKS];
   *out = NULL; *escolhida = -1;
   pthread_mutex_lock(&trava);
   if (lkJogo >= 0 && entrada >= 0 && entrada < nEnts && ents[entrada].jogo == lkJogo &&
@@ -730,13 +735,27 @@ int jogos_links_fontes(int entrada, int link, Stream **out, int *escolhida) {
     nr = refsDoJogo(refs);
     v = nr > 0 ? malloc(sizeof *v * (size_t)nr) : NULL;
     nSnap = 0;
+    memset(posto, 0, sizeof posto);
+    // A ordem da tela so vale se a escolhida esta nela (o painel e deste jogo).
+    for (int i = 0; ordEnt && ordLnk && i < nOrd && !usar; i++) usar = ordEnt[i] == entrada && ordLnk[i] == link;
+    for (int i = 0; usar && v && i < nOrd; i++)
+      for (int k = 0; k < nr; k++) {
+        const Stream *f;
+        if (posto[k] || refs[k].entrada != ordEnt[i] || refs[k].pos != ordLnk[i]) continue;
+        if ((f = linkDe(refs[k].entrada, refs[k].pos)) == NULL) break;
+        posto[k] = 1;
+        if (refs[k].entrada == entrada && refs[k].pos == link) esc = n;
+        if (n < JG_SNAP_MAX) { snapHash[n] = hashUrl(f->url); snapEnt[n] = refs[k].entrada; snapAss[n] = assinatura(f); }
+        v[n++] = *f;
+        break;
+      }
     // Duas passadas: os links do jogo primeiro, os de "Outros canais" (outro
     // esporte, evento encerrado) no fim. O pulo automatico segue esta ordem,
     // entao so chega neles quando nao sobra mais nada.
     for (int passo = 0; passo < 2; passo++)
       for (int k = 0; v && k < nr; k++) {
         const Stream *f = linkDe(refs[k].entrada, refs[k].pos);
-        if (!f || linkOutro(f, lkJogo) != passo) continue;
+        if (!f || posto[k] || linkOutro(f, lkJogo) != passo) continue;
         if (refs[k].entrada == entrada && refs[k].pos == link) esc = n;
         if (n < JG_SNAP_MAX) { snapHash[n] = hashUrl(f->url); snapEnt[n] = refs[k].entrada; snapAss[n] = assinatura(f); }
         v[n++] = *f;
