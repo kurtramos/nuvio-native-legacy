@@ -470,3 +470,6 @@
   1, // sairCanalLocal: 1 = Ask (never chosen: the first exit shows the original PiP card; pip-modo.txt migrates)
   3, // sairLegacyTubeLocal: 3 = Stop (Back closes the video, as before)
   2, // sairLegacyMusicLocal: 2 = Stop (leaving the app pauses the music, as before)
+  0, // celModoLocal: 0 = Quick code (fixed port + 4-digit PIN), 1 = one-time link, 2 = off
+  0, // celPareadosLocal: 0 = On (V_LIGA 0): paired phones can type
+  0, // celPortaLocal: 0 = 8090

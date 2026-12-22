@@ -1415,6 +1415,7 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_LT_LEGENDAS: case AJ_LT_AUDIO: case AJ_LT_DISLIKE:
       ajcCenaLegacyTube(op); return;
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR: case AJ_CAST_PARES: case AJ_CAST_NOME:
+    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
       ajcCenaCast(op); return;
     case AJ_ARENA_ESCONDER_PLACAR: case AJ_ARENA_LEMBRETE_SINTONIA:
     case AJ_ARENA_TIMES: case AJ_ARENA_LIGAS: case AJ_ARENA_LEMBRETES: case AJ_ARENA_ALERTAS:

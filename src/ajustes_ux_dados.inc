@@ -223,6 +223,9 @@ static const char *uxSinonimos(int op) {
     case AJ_CAST_PERGUNTAR: return "transmissao perguntar sempre permitir codigo pareado cast ask every time";
     case AJ_CAST_PARES: return "transmissao aparelhos pareados celulares tvs remover esquecer cast paired devices";
     case AJ_CAST_NOME: return "nome deste aparelho tv celular transmissao cast device name";
+    case AJ_CEL_MODO: return "digitar pelo celular codigo rapido pin link qr endereco type on your phone quick code";
+    case AJ_CEL_PAREADOS: return "digitar pelo celular pareado teclado enviar para a tv type on tv keyboard paired phone";
+    case AJ_CEL_PORTA: return "porta fixa digitar pelo celular 8090 port quick code";
     case AJ_ARENA_ESCONDER_PLACAR: return "legacy arena jogos esportes placar esconder spoiler hide scores sports";
     case AJ_ARENA_LEMBRETE_SINTONIA: return "legacy arena jogos lembrete sintonizar canal auto tune reminder sports";
     case AJ_ARENA_TIMES: return "legacy arena jogos times seguidos favoritos follow teams sports";

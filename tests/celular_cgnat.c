@@ -4,6 +4,8 @@
 void ajustes_acento(float*r,float*g,float*b){*r=*g=*b=1;}
 int ajustes_tinta_foco(void){return 0;}
 int ajustes_idioma(void){return 0;}
+int ajustes_cel_modo(void){return 1;}
+int ajustes_cel_porta(void){return 8090;}
 const char *i18n(const char*s){return s;}
 static in_addr_t A(const char*s){in_addr_t a; inet_pton(AF_INET,s,&a); return a;}
 int main(void){

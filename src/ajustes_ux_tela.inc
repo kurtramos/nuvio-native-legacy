@@ -329,6 +329,10 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     ROT("Transmissão"),
       OPC(AJ_CAST_RECEBER), OPC(AJ_CAST_PERGUNTAR), OPC(AJ_CAST_PARES), OPC(AJ_CAST_NOME),
 #endif
+    // Digitar pelo celular (celular.h): codigo rapido, link de uso unico,
+    // celulares pareados. Tambem no hub Legacy+.
+    ROT("Digitar pelo celular"),
+      OPC(AJ_CEL_MODO), OPC(AJ_CEL_PAREADOS), OPC(AJ_CEL_PORTA),
     MAIS(),
     ROT("Memória"), OPC(AJ_TEX_MB),
 
@@ -384,6 +388,8 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
 #else
     ROT("Transmissão"), OPC(AJ_TRANSMISSAO_BREVE),
 #endif
+    ROT("Digitar pelo celular"),
+      OPC(AJ_CEL_MODO), OPC(AJ_CEL_PAREADOS), OPC(AJ_CEL_PORTA),
     ROT("Atualizações"), OPC(AJ_ATUALIZAR_BETA), OPC(AJ_VERSAO_I),
 
   SEC("Sobre e ajuda", "Guia de uso, versão, atualização e registros", "aj_info"),

@@ -57,6 +57,18 @@ const char *celular_url(void);
 // ate n-1 bytes.
 int  celular_pegar(char *dst, size_t n);
 
+// CODIGO RAPIDO (dono, 22/12/2026, mockup "Type from phone upgrades"): com
+// ajustes_cel_modo() == 0 o servidor escuta na porta fixa (8090.., cai numa
+// livre se ela estiver ocupada) no caminho "/" e pede um PIN de 4 digitos,
+// novo a cada abertura; CEL_PIN_TENTATIVAS PINs errados fecham o servidor
+// (CEL_FALHOU). O endereco nao muda entre aberturas: da para salvar no
+// celular. No modo link (1) tudo e como antes.
+#define CEL_PIN_TENTATIVAS 5
+int  celular_modo_pin(void);            // 1 = o servidor no ar e o do codigo rapido
+const char *celular_pin(void);          // "4827" (so com o servidor no ar)
+const char *celular_endereco(void);     // "192.168.5.249:8090" (sem http://)
+int  celular_segundos_restantes(void);  // ate expirar (modo link); 0 fora do ar
+
 // --- testes ---
 int  celular_porta(void);
 #endif

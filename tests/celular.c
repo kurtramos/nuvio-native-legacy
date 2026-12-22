@@ -17,6 +17,9 @@ const char *i18n(const char *s) { return s; }
 int ajustes_idioma(void) { return 0; }
 void ajustes_acento(float *r, float *g, float *b) { *r = 0.96f; *g = 0.55f; *b = 0.2f; }
 int ajustes_tinta_foco(void) { return 18; }
+static int modoTeste = 1;   // 1 = link de uso unico (os testes de sempre); 0 = codigo rapido
+int ajustes_cel_modo(void) { return modoTeste; }
+int ajustes_cel_porta(void) { return 18090; }
 
 static char saida[16384];
 static int curl(const char *args) {
@@ -144,6 +147,36 @@ int main(void) {
   assert(celular_pegar(txt, sizeof txt) && !strcmp(txt, "ação"));
   celular_fechar();
 
-  puts("PASS: celular (servidor, token, Host/Origin, metodo, teto, uso unico, bloqueio)");
+  // CODIGO RAPIDO: porta fixa, caminho "/", PIN de 4 digitos; PIN errado conta
+  // e CEL_PIN_TENTATIVAS erros fecham; o certo entrega o texto.
+  modoTeste = 0;
+  assert(celular_abrir("Busca"));
+  assert(celular_modo_pin() && celular_porta() == 18090 && strlen(celular_pin()) == 4);
+  assert(strstr(celular_endereco(), ":18090") && !strcmp(strrchr(celular_url(), '/'), "/"));
+  snprintf(local, sizeof local, "http://127.0.0.1:%d/", celular_porta());
+  snprintf(a, sizeof a, "'%s'", local);
+  assert(curl(a) == 200 && strstr(saida, "name=p") && strstr(saida, "<textarea"));
+  { char errado[8]; snprintf(errado, sizeof errado, "%04d", (atoi(celular_pin()) + 1) % 10000);
+    snprintf(a, sizeof a, "--data-urlencode 'p=%s' --data-urlencode 't=oi' '%s'", errado, local);
+    assert(curl(a) == 200 && strstr(saida, "class=err"));
+    assert(celular_estado() == CEL_ESPERANDO && !celular_pegar(txt, sizeof txt)); }
+  snprintf(a, sizeof a, "--data-urlencode 'p=%s' --data-urlencode 't=the last of us' '%s'", celular_pin(), local);
+  assert(curl(a) == 200);
+  assert(celular_pegar(txt, sizeof txt) && !strcmp(txt, "the last of us"));
+  celular_fechar();
+  // Bloqueio do PIN.
+  assert(celular_abrir("Busca"));
+  { char errado[8]; snprintf(errado, sizeof errado, "%04d", (atoi(celular_pin()) + 1) % 10000);
+    snprintf(local, sizeof local, "http://127.0.0.1:%d/", celular_porta());
+    for (i = 0; i < CEL_PIN_TENTATIVAS; i++) {
+      snprintf(a, sizeof a, "--data-urlencode 'p=%s' --data-urlencode 't=x' '%s'", errado, local);
+      curl(a);
+    } }
+  usleep(100 * 1000);
+  assert(celular_estado() == CEL_FALHOU);
+  celular_fechar();
+  modoTeste = 1;
+
+  puts("PASS: celular (servidor, token, Host/Origin, metodo, teto, uso unico, bloqueio, codigo rapido + PIN)");
   return 0;
 }

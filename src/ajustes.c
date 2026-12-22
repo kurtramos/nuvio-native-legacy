@@ -910,6 +910,11 @@ typedef enum {
   // O do canal le o pip-modo.txt de antes uma vez (sairCanalVersaoLocal).
   // Por perfil, neste aparelho. Append-only.
   AJ_SAIR_CANAL, AJ_SAIR_LT, AJ_SAIR_LM,
+  // DIGITAR PELO CELULAR (celular.h): como o celular chega na TV (Codigo
+  // rapido = porta fixa + PIN de 4 digitos; Link de uso unico = o de antes;
+  // Desligado), se celulares pareados no Enviar para a TV podem digitar, e a
+  // porta fixa. Desta TV, fora do LegaSync. Append-only.
+  AJ_CEL_MODO, AJ_CEL_PAREADOS, AJ_CEL_PORTA,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -1103,6 +1108,8 @@ static const char *V_LT_QUALIDADE[] = { "Automática", "2160p", "1440p", "1080p"
 static const char *V_LT_FORMATO[] = { "Automático · VP9 primeiro", "Preferir H.264", "Preferir AV1", "Só H.264" };
 static const char *V_LT_FRACO[] = { "Automático", "Ligado", "Desligado" };
 static const char *V_CAST_RECEBER[] = { "Automático", "Ligado", "Desligado" };
+static const char *V_CEL_MODO[] = { "Código rápido", "Link de uso único", "Desligado" };
+static const char *V_CEL_PORTA[] = { "8090", "8091", "8092", "8093" };
 static const char *V_LT_VELOCIDADE[] = { "0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "1.75x", "2x" };
 static const char *V_LT_LEGENDAS[] = { "Como no player", "Desligadas", "Idioma do app", "Idioma do app · tradução automática" };
 static const char *V_LT_AUDIO[] = { "Original", "Idioma do app", "English", "Español", "Português", "Français", "Deutsch",
@@ -2276,6 +2283,9 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Ao sair de um canal", V_SAIR_VIDEO, 4),               // local: sairCanalLocal
   ESC("Ao sair de um vídeo", V_SAIR_VIDEO, 4),               // local: sairLegacyTubeLocal
   ESC("Ao sair do app", V_SAIR_MUSICA, 3),                   // local: sairLegacyMusicLocal
+  ESC("Como o celular se conecta", V_CEL_MODO, 3),           // local: celModoLocal (desta TV)
+  ESC("Digitar pelos celulares pareados", V_LIGA, 2),        // local: celPareadosLocal (desta TV)
+  ESC("Porta fixa", V_CEL_PORTA, 4),                         // local: celPortaLocal (desta TV)
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2717,6 +2727,9 @@ static const char *CHAVE[] = {
   "sairCanalLocal",
   "sairLegacyTubeLocal",
   "sairLegacyMusicLocal",
+  "celModoLocal",
+  "celPareadosLocal",
+  "celPortaLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4252,6 +4265,9 @@ int  ajustes_cast_receber(void) {
 #endif
 }
 int  ajustes_cast_perguntar(void) { return valor[AJ_CAST_PERGUNTAR] == 0; }
+int  ajustes_cel_modo(void) { return valor[AJ_CEL_MODO]; }              // 0 codigo rapido, 1 link, 2 desligado
+int  ajustes_cel_pareados(void) { return valor[AJ_CEL_PAREADOS] == 0; }
+int  ajustes_cel_porta(void) { int v = valor[AJ_CEL_PORTA]; return 8090 + (v >= 0 && v < 4 ? v : 0); }
 // LEGACY ARENA (step 5): esconder placar (V_LIGA: 0 = Ligado, 1 = Desligado).
 int  ajustes_arena_esconder_placar(void) { return valor[AJ_ARENA_ESCONDER_PLACAR] == 0; }
 void ajustes_arena_esconder_placar_alternar(void) {
@@ -7334,6 +7350,7 @@ static int soNaTv(int op) {
     case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_LT_FORMATO: case AJ_LT_FRACO:   // o decodificador e a memoria sao desta TV
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR:   // Enviar para a TV: cada aparelho decide
+    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:   // a porta e a rede sao desta TV
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
     case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS:
     case AJ_MEDIDOR: case AJ_ENVIO_AUTO: case AJ_AVANCADAS: case AJ_ITENS_FILEIRA:
@@ -9220,6 +9237,9 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_CAST_PERGUNTAR: return "Ligado: mesmo um celular pareado precisa de um OK aqui antes de cada transmissão. Desligado: só a primeira vez pergunta, com o código de 6 dígitos.";
     case AJ_CAST_PARES: return "Os celulares que esta TV aceita sem perguntar e as TVs para onde este aparelho envia. OK num deles tira da lista; na próxima vez ele pede o código de novo. Ficam só neste aparelho.";
     case AJ_CAST_NOME: return "O nome que os outros aparelhos veem ao enviar para cá ou ao receber deste. Vazio usa o nome do aparelho no Android.";
+    case AJ_CEL_MODO: return "Código rápido: o mesmo endereço sempre (dá para salvar no celular) e um PIN novo de 4 dígitos a cada vez. Link de uso único: um endereço aleatório que vale uma vez, por 5 minutos. Desligado: sem QR nem endereço na TV.";
+    case AJ_CEL_PAREADOS: return "Celulares pareados no Enviar para a TV ganham um teclado: o que você digita aparece no campo aberto na TV. Vale em qualquer modo.";
+    case AJ_CEL_PORTA: return "A porta do Código rápido. Troque só se outro app já usa a 8090.";
     case AJ_ARENA_ESCONDER_PLACAR: return "Esconde os placares e lances de gol na Legacy Arena para evitar spoilers. Também pode ser alternado no topo da Arena.";
     case AJ_ARENA_LEMBRETE_SINTONIA: return "Quando um jogo com lembrete começar, sintoniza automaticamente o canal de IPTV casado se nada estiver tocando.";
     case AJ_ARENA_TIMES: return "Os times que você acompanha na Legacy Arena. Eles aparecem em Próximos dos seus times e têm prioridade no destaque.";
@@ -13240,6 +13260,7 @@ static int lsFicaNaTv(int op) {
     case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_LT_FORMATO: case AJ_LT_FRACO:
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR:   // a TV recebe, o celular nao: nunca viajam
+    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
     case AJ_LEG1_ATRASO: case AJ_LEG2_ATRASO:   // o atraso e do titulo que tocava
       return 1;
     default:

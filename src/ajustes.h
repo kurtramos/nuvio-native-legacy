@@ -767,6 +767,11 @@ int  ajustes_lt_dislike(void);
 // interface de TV) e "Perguntar sempre" (1 = ate um pareado pede OK).
 int  ajustes_cast_receber(void);
 int  ajustes_cast_perguntar(void);
+// DIGITAR PELO CELULAR: 0 codigo rapido (porta fixa + PIN), 1 link de uso
+// unico, 2 desligado; celulares pareados podem digitar; a porta fixa (8090..8093).
+int  ajustes_cel_modo(void);
+int  ajustes_cel_pareados(void);
+int  ajustes_cel_porta(void);
 // LEGACY ARENA (step 5, arena.h): esconder placar (sem spoiler) e sintonizar ao lembrar.
 int  ajustes_arena_esconder_placar(void);
 void ajustes_arena_esconder_placar_alternar(void);

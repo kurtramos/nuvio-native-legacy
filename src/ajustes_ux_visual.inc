@@ -247,6 +247,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_CAST_PERGUNTAR: return "aj_shield-check";
     case AJ_CAST_PARES: return "aj_link";
     case AJ_CAST_NOME: return "aj_tv";
+    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA: return "aj_smartphone";
     case AJ_ARENA_ESCONDER_PLACAR: return "aj_eye-off";
     case AJ_ARENA_LEMBRETE_SINTONIA: return "aj_bell";
     case AJ_ARENA_TIMES: return "aj_trophy";
