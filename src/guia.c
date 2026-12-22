@@ -41,6 +41,7 @@
 // nunca tocam no staging — mesma disciplina do epg.c.
 #include "horafmt.h"
 #include "guia.h"
+#include "multivisao.h"   // "Adicionar ao multiview" nas opcoes do canal
 #include "fontecab.h"
 #include "idcanal.h"
 #include "registro.h"
@@ -4483,12 +4484,14 @@ static void fontesEscolher(int i) {
 enum { FOP_AZ, FOP_GRUPOS, FOP_FUSO, FOP_RECARREGAR, FOP_LIMPAR, FOP_ADDONS, FOP_N };
 static void gpAbrir(int f);
 static void fopCanalAbrir(GCanal *c) { fopAberto = 1; fopModo = FOP_CANAL; fopFoco = 0; fopCanal = c; }
-static int fopItens(void) { return fopModo == FOP_CANAL ? 2 : fopModo == FOP_GRADE ? 2 + sugN : FOP_N; }
+// Item 2 (so onde ha multiview, multivisao.h): "Adicionar ao multiview".
+static int fopItens(void) { return fopModo == FOP_CANAL ? 2 + mv_disponivel() : fopModo == FOP_GRADE ? 2 + sugN : FOP_N; }
 static void fopCanalOk(void) {
   GCanal *c = fopCanal;
   if (!c) { fopAberto = 0; return; }
   if (fopModo == FOP_CANAL) {
     if (fopFoco == 0) { favAlternar(c); fopAberto = 0; return; }
+    if (fopFoco == 2) { mv_pedir_canal(c->id, c->nome, c->base); fopAberto = 0; return; }
     // As sugestoes: as grades com programa mais parecidas com o nome (fuzzy so
     // SUGERE, nunca casa sozinho), e a atual primeiro quando ha.
     sugN = epg_sugerir(c->tvgNome[0] ? c->tvgNome : c->nome, sug, G_SUG);
@@ -6495,6 +6498,7 @@ static void desenharFontes(float a) {
     if (fopModo == FOP_CANAL) {
       snprintf(it[0], sizeof it[0], "%s%s", fopCanal->fav ? "\xe2\x98\x85 " : "", i18n("Favorito"));
       snprintf(it[1], sizeof it[1], "%s", i18n("Escolher grade deste canal"));
+      if (mv_disponivel()) snprintf(it[2], sizeof it[2], "%s", mv_rotulo_acao());
     } else {
       int e = epgDo(fopCanal);
       snprintf(it[0], sizeof it[0], "%s%s%s", i18n("Automática"), e >= 0 ? " \xc2\xb7 " : "",
