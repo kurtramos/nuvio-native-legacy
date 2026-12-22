@@ -90,7 +90,7 @@ typedef struct {
 
 int lms_playlist_parse(const char *texto, LmsPlItem *out, int max);
 
-// --- Subsonic API 1.16.1 (Navidrome / Jellyfin / Subsonic) ------------------------
+// --- Subsonic API 1.16.1 (Navidrome, Gonic, Subsonic...) ------------------------
 void lms_md5_hex(const char *texto, char out[33]);
 // Gera um salt aleatorio (>= 12 hex) por requisicao (/dev/urandom com fallback).
 void lms_subsonic_salt(char out[17]);
@@ -123,6 +123,8 @@ typedef struct {
   char artista[120];
   char album[120];
   char capaId[64];
+  char albumId[64];
+  int  disco, faixa;   // lugar no album (0 = nao veio)
   char sufixo[16];     // "flac", "mp3", "opus", "alac", "wav"
   int  duracao;
   int  kbps;

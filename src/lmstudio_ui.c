@@ -5,7 +5,7 @@
 // visualizador em arco, Fita com dois carreteis de rolo, Hardware com 4 maquinas
 // em lmstudio_hw.inc, que tem tambem o painel Caminho do audio), Inicio, Explorar, Biblioteca Hi-Res (grade de albuns,
 // Artistas/Pastas/Playlists .m3u/.pls, Ordenar, SAF/USB), Meu servidor
-// (Subsonic/Navidrome/Jellyfin) e Fila Familiar/Descoberta com mover/segurar OK.
+// (Subsonic/Navidrome) e Fila Familiar/Descoberta com mover/segurar OK.
 #include "lmstudio_ui.h"
 #include "lmstudio_core.h"
 #include "lmstudio_lib.h"
@@ -218,24 +218,28 @@ static void atualizarBlurTex(const char *url, const unsigned char *px16) {
 }
 
 // --- Cache da biblioteca + playlists (por geracao, 0 copia por quadro!) ----------
-static LmsFaixa libCache[LMS_LIB_MAX];
+static LmsFaixa *libCache;                           // cresce com o servidor
+static int libCacheCab;
+static unsigned libCacheVer = 1;                     // muda a cada releitura
 static int libCacheN = 0;
 static LmsPlaylistMeta plCache[LMS_PL_LIST_MAX];
 static int plCacheN = 0;
 static unsigned libCacheGer = 0;
-static int libCacheFonte = -1, libCacheHiRes = -1, libCacheSort = -1;
+static int libCacheFonte = -1, libCacheHiRes = -1;
 
-#define ST_GRP_MAX 160
+#define ST_GRP_MAX 2000
 typedef struct {
   char chave[140];
   char sub[120];
   char badge[32];
   char primeiroId[24];
   int  nFaixas;
+  unsigned albumH;                                   // dois albuns com o mesmo nome no servidor
+  int  qual, ordem;
 } StGrupo;
-static StGrupo libGrupos[ST_GRP_MAX];
+static StGrupo *libGrupos;                           // ST_GRP_MAX, na primeira leitura
 static int libGruposN = 0;
-static int libGruposFiltro = -1;
+static int libGruposFiltro = -1, libGruposSort = -1;
 
 static int fonteEfetiva(void) { return (aba == ST_SERVIDOR) ? LMS_FONT_SERV : fonteSel; }
 
@@ -247,36 +251,50 @@ static int libCols(float gw) {
   return 3;
 }
 
+// Ordenar vale para os cartoes (album, artista, pasta); as faixas de cada um
+// ficam na ordem do album.
 static int cmpAZ(const void *a, const void *b) {
-  const LmsFaixa *x = (const LmsFaixa *)a, *y = (const LmsFaixa *)b;
-  return strcasecmp(x->titulo, y->titulo);
+  const StGrupo *x = a, *y = b;
+  int c = strcasecmp(x->chave, y->chave);
+  return c ? c : x->ordem - y->ordem;
 }
 static int cmpQual(const void *a, const void *b) {
-  const LmsFaixa *x = (const LmsFaixa *)a, *y = (const LmsFaixa *)b;
-  int sx = x->bits * 100000 + x->hz + x->kbps;
-  int sy = y->bits * 100000 + y->hz + y->kbps;
-  return sy - sx;
+  const StGrupo *x = a, *y = b;
+  return x->qual != y->qual ? (x->qual < y->qual ? 1 : -1) : x->ordem - y->ordem;
+}
+static const char *grupoChave(const LmsFaixa *f) {
+  return (libFiltro == 0) ? (f->album[0] ? f->album : f->titulo)
+       : (libFiltro == 1) ? (f->artista[0] ? f->artista : i18n("Artista desconhecido"))
+       : (f->pasta[0] ? f->pasta : f->origem == LMS_FONT_SERV ? i18n("Meu servidor") : i18n("Este aparelho"));
 }
 
 static void reconstruirGrupos(void) {
+  static short tab[ST_GRP_MAX * 2 + 1];              // chave -> grupo (0 = livre): milhares de faixas
+  const unsigned nTab = sizeof tab / sizeof *tab;
   libGruposN = 0;
-  libGruposFiltro = libFiltro;
+  libGruposFiltro = libFiltro; libGruposSort = libSort;
   if (libFiltro == 3) return;
+  if (!libGrupos && !(libGrupos = malloc(sizeof *libGrupos * ST_GRP_MAX))) return;
+  memset(tab, 0, sizeof tab);
   for (int i = 0; i < libCacheN; i++) {
     const LmsFaixa *f = &libCache[i];
-    const char *chave = (libFiltro == 0) ? (f->album[0] ? f->album : f->titulo)
-                      : (libFiltro == 1) ? (f->artista[0] ? f->artista : i18n("Artista desconhecido"))
-                      : (f->pasta[0] ? f->pasta : i18n("Este aparelho"));
-    int achou = -1;
-    for (int g = 0; g < libGruposN; g++) {
-      if (!strcasecmp(libGrupos[g].chave, chave)) { achou = g; break; }
+    const char *chave = grupoChave(f);
+    unsigned alb = libFiltro == 0 ? f->albumH : 0, h = 2166136261u ^ alb;
+    int achou = -1, q = f->bits * 100000 + f->hz + f->kbps;
+    for (const char *p = chave; *p; p++) h = (h ^ (unsigned)tolower((unsigned char)*p)) * 16777619u;
+    for (h %= nTab; tab[h]; h = (h + 1) % nTab) {
+      const StGrupo *g = &libGrupos[tab[h] - 1];
+      if (g->albumH == alb && !strcasecmp(g->chave, chave)) { achou = tab[h] - 1; break; }
     }
     if (achou >= 0) {
       libGrupos[achou].nFaixas++;
+      if (q > libGrupos[achou].qual) libGrupos[achou].qual = q;
       if (f->ehCue) snprintf(libGrupos[achou].badge, sizeof libGrupos[0].badge, "CUE · %d", libGrupos[achou].nFaixas);
     } else if (libGruposN < ST_GRP_MAX) {
       StGrupo *g = &libGrupos[libGruposN++];
+      tab[h] = (short)libGruposN;
       memset(g, 0, sizeof *g);
+      g->albumH = alb; g->qual = q; g->ordem = libGruposN;
       snprintf(g->chave, sizeof g->chave, "%s", chave);
       snprintf(g->sub, sizeof g->sub, "%s",
                libFiltro == 0 ? (f->artista[0] ? f->artista : f->codec)
@@ -287,23 +305,28 @@ static void reconstruirGrupos(void) {
       g->nFaixas = 1;
     }
   }
+  if (libSort && libGruposN > 1) qsort(libGrupos, (size_t)libGruposN, sizeof *libGrupos, libSort == 1 ? cmpAZ : cmpQual);
 }
 
 static void atualizarLibCache(void) {
   unsigned g = lmstudio_lib_geracao();
-  int fEf = fonteEfetiva();
-  if (g == libCacheGer && libCacheFonte == fEf && libCacheHiRes == libSoHiRes && libCacheSort == libSort) {
-    if (libGruposFiltro != libFiltro) reconstruirGrupos();
+  int fEf = fonteEfetiva(), total;
+  if (g == libCacheGer && libCacheFonte == fEf && libCacheHiRes == libSoHiRes) {
+    if (libGruposFiltro != libFiltro || libGruposSort != libSort) reconstruirGrupos();
     return;
   }
-  libCacheN = lmstudio_lib_faixas(fEf, libSoHiRes, libCache, LMS_LIB_MAX);
+  total = lmstudio_lib_contagens(NULL, NULL, NULL, NULL);
+  if (total > libCacheCab || total < libCacheCab / 4) {   // folga pequena: acompanha o tamanho da biblioteca
+    int cab = total + 64;
+    LmsFaixa *v = realloc(libCache, sizeof *v * (size_t)cab);
+    if (v) { libCache = v; libCacheCab = cab; }
+  }
+  libCacheN = libCache ? lmstudio_lib_faixas(fEf, libSoHiRes, libCache, libCacheCab) : 0;
+  libCacheVer++;
   plCacheN = lmstudio_lib_playlists(plCache, LMS_PL_LIST_MAX);
-  if (libSort == 1 && libCacheN > 1) qsort(libCache, (size_t)libCacheN, sizeof libCache[0], cmpAZ);
-  else if (libSort == 2 && libCacheN > 1) qsort(libCache, (size_t)libCacheN, sizeof libCache[0], cmpQual);
   libCacheGer = g;
   libCacheFonte = fEf;
   libCacheHiRes = libSoHiRes;
-  libCacheSort = libSort;
   reconstruirGrupos();
 }
 
@@ -645,14 +668,12 @@ static void tocarGrupoLib(int gIdx) {
   atualizarLibCache();
   if (gIdx < 0 || gIdx >= libGruposN) return;
   const char *chave = libGrupos[gIdx].chave;
+  unsigned alb = libGrupos[gIdx].albumH;
   LtItem fila[LM_FILA_MAX];
   int n = 0;
   for (int i = 0; i < libCacheN && n < LM_FILA_MAX; i++) {
     const LmsFaixa *f = &libCache[i];
-    const char *k = (libFiltro == 0) ? (f->album[0] ? f->album : f->titulo)
-                  : (libFiltro == 1) ? (f->artista[0] ? f->artista : i18n("Artista desconhecido"))
-                  : (f->pasta[0] ? f->pasta : i18n("Este aparelho"));
-    if (!strcasecmp(k, chave)) lmstudio_lib_para_ltitem(f, &fila[n++]);
+    if ((libFiltro || f->albumH == alb) && !strcasecmp(grupoChave(f), chave)) lmstudio_lib_para_ltitem(f, &fila[n++]);
   }
   if (n > 0) { lmus_tocar_lista(fila, n, 0); irParaAba(ST_TOCANDO); }
 }
@@ -1319,7 +1340,7 @@ static void desenharBiblioteca(float W, float H) {
     float cy = card.y + 26.0f;
     dTxtLim(TXT_G26B, i18n("Conectar ao meu servidor"), card.x + 26, cy, card.w - 52, 245, 248, 250, 255);
     cy += h1 + 8.0f;
-    dTxtLim(TXT_CAPTION, sc.conectado ? sc.url : "Navidrome · Jellyfin · Subsonic", card.x + 26, cy, card.w - 52, 170, 190, 184, 230);
+    dTxtLim(TXT_CAPTION, sc.conectado ? sc.url : "Navidrome · Subsonic", card.x + 26, cy, card.w - 52, 170, 190, 184, 230);
     cy += h2 + 20.0f;
     desenharPilulaIc((GfxRect){card.x + 26, cy, card.w - 52, bh}, "aj_server",
                      sc.url[0] ? i18n("Editar servidor") : i18n("Conectar"), 1,
@@ -1349,7 +1370,7 @@ static void desenharBiblioteca(float W, float H) {
     gfx_icone((GfxRect){scCard.x + 18, scCard.y + (scCard.h - 34) * 0.5f, 34, 34}, "aj_server", ac[0], ac[1], ac[2], 1.0f);
     float ty = scCard.y + (scCard.h - h1 - h2) * 0.5f;
     dTxtLim(TXT_G21B, sc.nome[0] ? sc.nome : i18n("Conectar ao meu servidor"), scCard.x + 66, ty, scCard.w - 200, 245, 248, 250, 255);
-    dTxtLim(TXT_CAPTION, sc.conectado ? sc.url : "Navidrome · Jellyfin · Subsonic", scCard.x + 66, ty + h1, scCard.w - 200, 170, 190, 184, 230);
+    dTxtLim(TXT_CAPTION, sc.conectado ? sc.url : "Navidrome · Subsonic", scCard.x + 66, ty + h1, scCard.w - 200, 170, 190, 184, 230);
     float cw2 = largPilula(NULL, i18n("Configurar"), 44.0f);
     desenharPilula((GfxRect){scCard.x + scCard.w - cw2 - 12, scCard.y + (scCard.h - 44) * 0.5f, cw2, 44}, i18n("Configurar"), 1, 0, ptSrvModal, 0, 0);
     gy += scCard.h + 14.0f;
@@ -2984,7 +3005,7 @@ static void desenharSrvModal(float W, float H) {
   gfx_cor(m, 0.06f, 0.06f, 0.10f, 0.09f, 0.98f);
   gfx_anel(m, 0.06f, 1.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.45f);
   dTxt(TXT_TITULO2, i18n("Conectar ao meu servidor"), m.x + 28, m.y + 24, 245, 248, 250, 255);
-  dTxtLim(TXT_CAPTION, "Navidrome · Jellyfin · Subsonic API 1.16.1", m.x + 28, m.y + 66, m.w - 56, 175, 195, 188, 225);
+  dTxtLim(TXT_CAPTION, "Navidrome · Subsonic API 1.16.1", m.x + 28, m.y + 66, m.w - 56, 175, 195, 188, 225);
 
   const char *lbs[3] = { i18n("Endereço"), i18n("Usuário"), i18n("Senha") };
   const char *vls[3] = { srvUrlBuf[0] ? srvUrlBuf : "http://192.168.1.20:4533",

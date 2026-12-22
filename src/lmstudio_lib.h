@@ -1,4 +1,4 @@
-// BIBLIOTECA HI-RES LOCAL + MEU SERVIDOR (Subsonic/Navidrome/Jellyfin)
+// BIBLIOTECA HI-RES LOCAL + MEU SERVIDOR (Subsonic/Navidrome)
 // do LegacyMusic Studio (step 6). Um fio de fundo unico, cache em memoria,
 // credenciais locais por perfil (legacymusic-server-pN.txt, nunca sincronizadas
 // nem gravadas em log) e historico local exclusivo do Studio para faixas loc:/sub:.
@@ -7,7 +7,8 @@
 #include "legacytube.h"
 #include "lmstudio_core.h"
 
-#define LMS_LIB_MAX    400
+#define LMS_LIB_MAX    400      // faixas do aparelho e do pendrive
+#define LMS_SRV_MAX    6000     // faixas do servidor (~750 bytes cada, so o que ele tem)
 #define LMS_HIST_MAX   40
 #define LMS_PL_LIST_MAX 24
 #define LMS_FONT_TODAS  0
@@ -17,10 +18,8 @@
 
 typedef struct {
   char id[24];         // chave curta ("loc:..." / "sub:<12-hex>"), cabe em LtItem.id[24]
-  char remotoId[64];   // id real no servidor Subsonic/Navidrome/Jellyfin
+  char remotoId[64];   // id real no servidor Subsonic/Navidrome
   char capaId[64];     // coverArt id no servidor (URL assinada montada sob demanda)
-  char capaLocal[512]; // capa local (content://media/.../albumart ou cover.jpg)
-  char url[1024];      // apenas faixas locais (content:// ou file:// percent-encoded)
   char titulo[140];
   char artista[120];
   char album[120];
@@ -30,6 +29,8 @@ typedef struct {
   int  bits, hz, kbps, canais;
   int  origem;         // LMS_FONT_USB / LMS_FONT_DISP / LMS_FONT_SERV
   int  ehCue;
+  unsigned albumH;     // servidor: o album (hash do id); 0 nas locais
+  int  posAlb, posFx;  // servidor: ordem do album (mais novo primeiro) e da faixa nele
   double inicioSeg;
   double duracaoSeg;   // > 0 em faixas .cue com fim conhecido
 } LmsFaixa;
@@ -78,7 +79,7 @@ int  lmstudio_lib_capa_url(const char *id, char *dst, size_t n);
 void lmstudio_lib_hist_registrar(const LtItem *it);
 int  lmstudio_lib_hist(LtItem *out, int max);
 
-// Configuracao do servidor Subsonic/Navidrome/Jellyfin (local, nunca sincronizado).
+// Configuracao do servidor Subsonic/Navidrome (local, nunca sincronizado).
 void lmstudio_lib_servidor_obter(LmsServidorCfg *out);
 void lmstudio_lib_servidor_salvar(const char *url, const char *usuario, const char *senha, const char *nome);
 void lmstudio_lib_servidor_desconectar(void);

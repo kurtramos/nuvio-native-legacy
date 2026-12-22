@@ -503,6 +503,9 @@ int lms_subsonic_parse_faixas(const char *json, LmsSubFaixa *out, int max) {
     js_texto(p, f, "album", out[n].album, sizeof out[0].album);
     js_texto(p, f, "coverArt", out[n].capaId, sizeof out[0].capaId);
     js_texto(p, f, "suffix", out[n].sufixo, sizeof out[0].sufixo);
+    js_texto(p, f, "albumId", out[n].albumId, sizeof out[0].albumId);
+    out[n].disco = (int)js_num(p, f, "discNumber", 0);
+    out[n].faixa = (int)js_num(p, f, "track", 0);
     out[n].duracao = (int)js_num(p, f, "duration", 0);
     out[n].kbps = (int)js_num(p, f, "bitRate", 0);
     out[n].bits = (int)js_num(p, f, "bitDepth", 0);

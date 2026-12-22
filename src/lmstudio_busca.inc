@@ -152,9 +152,15 @@ static void desenharBusca(float W, float H, float topo) {
 
   // Sua biblioteca
   if (!buscaTodas) {
-    for (int i = 0; i < libCacheN && nLoc < BUSCA_LOC; i++)
-      if (contemSemCaixa(libCache[i].titulo, buscaTxt) || contemSemCaixa(libCache[i].artista, buscaTxt) ||
-          contemSemCaixa(libCache[i].album, buscaTxt)) buscaLocIdx[nLoc++] = i;
+    // Milhares de faixas: so procura de novo quando o texto ou a biblioteca muda.
+    static char locTxt[sizeof buscaTxt]; static unsigned locVer; static int locN;
+    if (locVer != libCacheVer || strcmp(locTxt, buscaTxt)) {
+      locVer = libCacheVer; snprintf(locTxt, sizeof locTxt, "%s", buscaTxt); locN = 0;
+      for (int i = 0; i < libCacheN && locN < BUSCA_LOC; i++)
+        if (contemSemCaixa(libCache[i].titulo, buscaTxt) || contemSemCaixa(libCache[i].artista, buscaTxt) ||
+            contemSemCaixa(libCache[i].album, buscaTxt)) buscaLocIdx[locN++] = i;
+    }
+    nLoc = locN;
     if (nLoc) {
       y = buscaGrupo("aj_library", i18n("Sua biblioteca"), lx, y, dy);
       for (int k = 0; k < nLoc; k++) {
