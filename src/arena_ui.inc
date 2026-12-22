@@ -1601,6 +1601,10 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
         int vivo = j->estado == AR_ST_VIVO;
         if (vivo)
           snprintf(selo, sizeof selo, "%s%s%s", i18n("AO VIVO"), j->relogio[0] ? " \xc2\xb7 " : "", j->relogio);
+        // Encerrado mostra "Encerrado", nao a hora em que comecou (TCL 22/12/2026:
+        // "Today 08:00" num jogo que ja tinha acabado).
+        else if (j->estado == AR_ST_FIM)
+          snprintf(selo, sizeof selo, "%s", i18n("Encerrado"));
         else
           arHoraCurta(j->inicio, selo, sizeof selo);
         {
