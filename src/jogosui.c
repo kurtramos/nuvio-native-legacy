@@ -1759,10 +1759,12 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
       gfx_cor((GfxRect){ dir - 20.0f, yc - 6.0f, 12.0f, 12.0f }, 0.5f, 0.949f, 0.761f, 0.188f, 1.0f);
       dir -= 36.0f;
     }
-    if ((ordemMelhor || a->outro) && a->addon[0])
-      snprintf(baixo, sizeof baixo, "%s%s%s", a->addon, a->detalhe[0] ? " \xc2\xb7 " : "", a->detalhe);
-    else
-      snprintf(baixo, sizeof baixo, "%s", a->detalhe);
+    // Detalhe que e so uma URL ("https://sports.highfly.to/eyJ...", TCL 22/12/2026) nao vai para a tela.
+    { const char *det = strncmp(a->detalhe, "http", 4) ? a->detalhe : "";
+      if ((ordemMelhor || a->outro) && a->addon[0])
+        snprintf(baixo, sizeof baixo, "%s%s%s", a->addon, det[0] ? " \xc2\xb7 " : "", det);
+      else
+        snprintf(baixo, sizeof baixo, "%s", det); }
   } else snprintf(baixo, sizeof baixo, "%s", a->tipo == JG_LINHA_BUSCANDO ? i18n("Buscando links…") : a->rotulo);
   if (dir - x < 60.0f) dir = x + 60.0f;
   tn = txt_linha_corta(mcTemAbas() ? TXT_G20B : TXT_ILHA_ITEM, cima, TX, dir - x);

@@ -685,6 +685,28 @@ void jogos_links_sondar(int id) {
   }
 }
 
+// A ORIGEM DE CADA FONTE TOCADA (central da partida, 22/12/2026): no momento em
+// que a lista de fontes do player e montada, cada URL (pelo hash) fica ligada a
+// sua linha (entrada, posicao). Os addons renovam o token DENTRO do caminho da
+// URL a cada leitura, entao comparar com a lista atual nao serve.
+#define JG_SNAP_MAX 128
+static unsigned long long snapHash[JG_SNAP_MAX];
+static int snapEnt[JG_SNAP_MAX], snapPos[JG_SNAP_MAX], nSnap;
+static unsigned long long hashUrl(const char *s) {
+  unsigned long long h = 1469598103934665603ULL;
+  for (; s && *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ULL;
+  return h;
+}
+int jogos_fonte_origem(const char *url, int *entrada, int *link) {
+  unsigned long long h = hashUrl(url);
+  int ok = 0;
+  pthread_mutex_lock(&trava);
+  for (int i = 0; i < nSnap && !ok; i++)
+    if (snapHash[i] == h) { if (entrada) *entrada = snapEnt[i]; if (link) *link = snapPos[i]; ok = 1; }
+  pthread_mutex_unlock(&trava);
+  return ok;
+}
+
 int jogos_links_fontes(int entrada, int link, Stream **out, int *escolhida) {
   Stream *v = NULL;
   int nr, n = 0, esc = -1;
@@ -694,6 +716,7 @@ int jogos_links_fontes(int entrada, int link, Stream **out, int *escolhida) {
       linkDe(entrada, link)) {
     nr = refsDoJogo(refs);
     v = nr > 0 ? malloc(sizeof *v * (size_t)nr) : NULL;
+    nSnap = 0;
     // Duas passadas: os links do jogo primeiro, os de "Outros canais" (outro
     // esporte, evento encerrado) no fim. O pulo automatico segue esta ordem,
     // entao so chega neles quando nao sobra mais nada.
@@ -702,9 +725,11 @@ int jogos_links_fontes(int entrada, int link, Stream **out, int *escolhida) {
         const Stream *f = linkDe(refs[k].entrada, refs[k].pos);
         if (!f || linkOutro(f, lkJogo) != passo) continue;
         if (refs[k].entrada == entrada && refs[k].pos == link) esc = n;
+        if (n < JG_SNAP_MAX) { snapHash[n] = hashUrl(f->url); snapEnt[n] = refs[k].entrada; snapPos[n] = refs[k].pos; }
         v[n++] = *f;
       }
   }
+  nSnap = n < JG_SNAP_MAX ? n : JG_SNAP_MAX;
   pthread_mutex_unlock(&trava);
   if (esc < 0) { free(v); return 0; }
   *out = v; *escolhida = esc;

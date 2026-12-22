@@ -107,6 +107,9 @@ typedef struct {
 void jogos_links_sondar(int id);
 // A URL do link (entrada, posicao) ja lido (para achar qual linha toca). 1 = achou.
 int  jogos_link_url(int entrada, int link, char *url, size_t n);
+// A linha (entrada, posicao) de uma fonte que o player recebeu de
+// jogos_links_fontes (pela URL exata daquele momento). 1 = achou.
+int  jogos_fonte_origem(const char *url, int *entrada, int *link);
 void jogos_links_sondar_zerar(void);
 
 // Pede (em fundo, um fio por entrada) os links das entradas do jogo `id` que

@@ -6781,7 +6781,10 @@ void app_atualizar(float dt, Uint32 agora) {
     // JOGOS: a entrada escolhida ja entrou no catalogo (jogos_item_da_entrada).
     if (!alvo && tela == TELA_JOGOS) { int k = jogosui_pediu_abrir(); if (k >= 0) abrirPorIndice(k); }
     // O clipe da central fechou (fim, Voltar, Parar): o link do jogo volta no canto.
-    if (clipeAtivo) {
+    // So depois que a saida do player terminou (o Voltar do clipe passa por
+    // player_quer_sair e fecha la embaixo; aqui antes disso perdia a marca e o
+    // clipe caia no "Continuar assistindo?" do canal, TCL 22/12/2026).
+    if (clipeAtivo && !player_quer_sair() && !player_retido()) {
       clipeAtivo = 0;
       if (clipeVoltaEntrada >= 0) {
         int e = clipeVoltaEntrada, l = clipeVoltaLink;
