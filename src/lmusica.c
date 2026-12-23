@@ -901,14 +901,20 @@ static int abriuNoLugar(void) {
 }
 // Leva a musica ao lugar pedido e espera que ela la chegue. A Samsung diz o
 // lugar antigo ate o salto acabar, e a de 2018 a 2020, pausada, so salta quando
-// volta a tocar; o Android diz o novo um instante depois do pronto. Ha um prazo
-// (a tocar): se o tocador recusar o salto, volta a valer o lugar dele.
+// volta a tocar: ha um prazo (a tocar), e se ela recusar o salto volta a valer o
+// lugar dela. O Android so demora um instante depois do pronto: o que ele diz a
+// seguir vale logo (uma fonte que nao salta recomeca do 0:00, e a barra tambem).
 static void chegarAoLugar(void) {
+  double p = video_pos();
+  int certo = chegou(p);
+#ifdef NV_ANDROID
+  certo |= p > 0.5;
+#endif
   if (iniSegPend < 0.0) return;
   if (!iniSegEm) {
     if (abriuNoLugar()) iniSegEm = SDL_GetTicks() | 1u;
     else mandarSalto();
-  } else if (chegou(video_pos())) iniSegPend = -1.0;
+  } else if (certo) iniSegPend = -1.0;
   else if (estado == LM_PAUSADO) iniSegEm = SDL_GetTicks() | 1u;
   else if (saltoHa() > 8.0) iniSegPend = -1.0;
 }

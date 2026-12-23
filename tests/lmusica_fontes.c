@@ -163,7 +163,7 @@ static int surdo;                    // LG e Samsung: pausa e salto antes do pro
 // andar. `antigo`: a do .wgt diz o novo ate o quadro seguinte, e volta ao antigo.
 // `cedo`: na LG a tecla Tocar conta como "tocando" antes de o tocador abrir.
 static struct { const char *nome; Uint32 demora; int segura, antigo, cedo; } tv = { "", 0, 0, 0, 0 };
-static int recusaLugar; static double durFaixa = 200.0;
+static int recusaLugar, naoSalta; static double durFaixa = 200.0;
 static int abrir(const char *u, double s, int retomada) {
   memset(&T, 0, sizeof T);
   snprintf(T.url, sizeof T.url, "%s", u); T.ativo = 1; T.pos = s; T.retomada = retomada; T.menor = 1e9;
@@ -171,13 +171,13 @@ static int abrir(const char *u, double s, int retomada) {
 }
 int video_iniciar_auto(void) { return 1; }
 int video_tocar(const char *u) { return abrir(u, 0, -1); }
-int video_tocar_posicao(const char *u, double s) { return recusaLugar ? abrir(u, 0, -1) : abrir(u, s, 1); }
+int video_tocar_posicao(const char *u, double s) { return recusaLugar ? abrir(u, 0, -1) : abrir(u, naoSalta ? 0 : s, 1); }
 int video_retomada_inicial_estado(void) { return T.retomada; }
 void video_parar(void) { T.ativo = T.pronto = 0; }
 void video_pausar(int p) { if (tv.cedo && !T.pronto) T.cedo = !p; if (T.pronto || !surdo) T.pausa = p; }
 void video_buscar(double s) {
   if (!T.pronto && surdo) return;
-  if (!tv.demora) { T.pos = T.dito = s; return; }
+  if (!tv.demora) { T.pos = T.dito = naoSalta ? 0 : s; return; }
   T.vai = 1; T.alvo = s; T.pouso = SDL_GetTicks() + tv.demora;
   if (tv.antigo) T.dito = s;
 }
@@ -419,6 +419,10 @@ int main(int c, char **v) {
   lmus_alternar_pausa(); ATE(de(B)); CHECA(!T.pausa);
   // O link cai com ela pausada: outra fonte assume, ainda pausada.
   lmus_alternar_pausa(); T.falhou = 1; ATE(!strcmp(lmus_fonte(), A)); quadros(10); CHECA(lmus_estado() == LM_PAUSADO && T.pausa);
+  // Uma fonte que nao sabe saltar recomeca do 0:00, e a barra diz isso logo.
+  lmus_alternar_pausa(); quadros(5); lmus_buscar(90); quadros(5); CHECA(PERTO(lmus_pos(), 90)); naoSalta = 1;
+  lmaddon_escolher(m.id, B); lmus_fonte_mudou(); ATE(de(B)); quadros(20); CHECA(T.pos < 3 && lmus_pos() < 3);
+  lmus_buscar(90); quadros(20); CHECA(T.pos < 3 && lmus_pos() < 3); naoSalta = 0;
   // E a proxima musica comeca tocando.
   lmus_tocar_lista(l, 1, 0); ATE(de(A)); CHECA(!T.pausa);
   saltosAoAbrir(&m); lugarPedido(&m); aoAcaso(&m, SEMENTE);
