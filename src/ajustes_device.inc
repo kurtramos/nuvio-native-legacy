@@ -3,6 +3,8 @@
 #include "fontepref.h"
 #include "salvosorg.h"
 
+static int lsLeva(int op);   // ajustes.c: os ajustes que a LegaSync leva
+
 // Account-private device backup. Only the fixed allowlist can become a local
 // filename; neither JSON property names nor a remote path reach filesystem APIs.
 static int ajusteAparelho(int op) {
@@ -179,6 +181,28 @@ static char *ajusteFileirasMesclar(char *shared, char *device) {
                     n && shared[n - 1] != '\n' ? "\n" : "", device ? device : "");
   return out;
 }
+// A LegaSync manda nas fileiras (legasync_manda): da copia deste aparelho so volta
+// o limite, que e dele. O resto fica byte a byte como ela o escreveu; em outra ordem,
+// pareceria mudado nesta TV. NULL = nada a mudar.
+static char *ajusteFileirasLimite(const char *atual, const char *device) {
+  const char *l = NULL;
+  for (const char *p = device; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL)
+    if (!strncmp(p, "limite ", 7)) { l = p; break; }
+  if (!l) return NULL;
+  size_t nl = strcspn(l, "\n"), n = 0, na = atual ? strlen(atual) : 0;
+  char *out = malloc(na + nl + 3);
+  if (!out) return NULL;
+  for (const char *p = atual; p && *p;) {
+    const char *f = strchr(p, '\n');
+    size_t k = f ? (size_t)(f + 1 - p) : strlen(p);
+    if (strncmp(p, "limite ", 7)) { memcpy(out + n, p, k); n += k; }
+    p += k;
+  }
+  if (n && out[n - 1] != '\n') out[n++] = '\n';
+  memcpy(out + n, l, nl); n += nl;
+  out[n++] = '\n'; out[n] = 0;
+  return out;
+}
 static void ajusteHex(Jsw *w, const char *key, const char *text) {
   if (!text) { jsw_chave(w, key); jsw_bruto(w, "null"); return; }
   size_t n = strlen(text); char *hex = malloc(n * 2 + 1);
@@ -256,9 +280,22 @@ static int ajustesDeviceAplicar(const char *json) {
   if (!*id || !ajJsonGet(json, json + strlen(json), "c_devices_v1", &devices, &de) ||
       !ajJsonGet(devices, de, id, &dev, &end)) return 0;
   int changed = 0;
+  // O QUE A LEGASYNC LEVA NAO VOLTA DAQUI (legasync_manda). Esta copia e a ultima que
+  // ESTE aparelho enviou; a da LegaSync acabou de ser aplicada e pode ter vindo de outro
+  // depois disso. Por cima dela, a lista antiga voltava e ia para a conta como mudanca de
+  // agora. Perguntado antes de tudo: a copia tambem traz o liga/desliga da LegaSync.
+  char lsNome[128];
+  unsigned char lsArq[AJ_DEVICE_FILES];
+  snprintf(lsNome, sizeof lsNome, "ajustes-tv-p%d.txt", perfis_ativo());
+  int lsAj = legasync_manda(lsNome);
+  for (int i = 0; i < AJ_DEVICE_FILES; i++) {
+    lsNome[0] = 0; ajusteDeviceFile(i, lsNome, sizeof lsNome);
+    if (i == 4) snprintf(lsNome, sizeof lsNome, "posteres-p%d.txt", perfis_ativo());   // o nome dele la
+    lsArq[i] = ls_nome_permitido(lsNome) && legasync_manda(lsNome);
+  }
   ajustesSnapshotAtual();
   if (ajJsonGet(dev, end, "values", &values, &ve)) {
-    for (int i = 0; i < AJ_N; i++) if (ajusteAparelho(i)) {
+    for (int i = 0; i < AJ_N; i++) if (ajusteAparelho(i) && !(lsAj && lsLeva(i))) {
       char key[96]; snprintf(key, sizeof key, "c_%s", CHAVE[i]);
       if (!ajJsonGet(values, ve, key, &v, &f)) continue;
       char *tail; long num = strtol(v, &tail, 10);
@@ -298,6 +335,7 @@ static int ajustesDeviceAplicar(const char *json) {
       snprintf(key, sizeof key, "file%d", i);
       if (!ajJsonGet(values, ve, key, &v, &f)) continue;
       ajusteDeviceFile(i, name, sizeof name); if (!*name) continue;
+      if (lsArq[i] && i != 8) continue;
       if (f - v == 4 && !strncmp(v, "null", 4)) {
         char *old = dados_ler(name);
         if (i != 8 && old) { dados_apagar(name); changed++; }
@@ -305,7 +343,8 @@ static int ajustesDeviceAplicar(const char *json) {
       }
       char *text = ajusteUnhex(v, f); if (!text) continue;
       if (i == 8) {
-        char *shared = dados_ler(name), *merged = ajusteFileirasMesclar(shared, text);
+        char *shared = dados_ler(name);
+        char *merged = lsArq[i] ? ajusteFileirasLimite(shared, text) : ajusteFileirasMesclar(shared, text);
         free(shared); free(text); text = merged;
         if (!text) continue;
       }

@@ -383,11 +383,18 @@ int   ajustes_livetv_sugerir(void);   // Jev sugere categoria so para canal sem 
 int   ajustes_legasync_livetv(void);  // LegaSync: a Live TV do perfil vai para a conta (legasync.h)
 void  ajustes_legasync_livetv_ligar(void);
 // LegaSync dos ajustes que ficam so nesta TV (legasync.c, "ajustes-tv-p{P}.txt"):
-// o texto "chave valor" por linha (malloc), e o caminho de volta (quantos
-// mudaram). espelhar: legenda principal em valor[] antes de ler (fio da tela).
+// o texto "chave valor" por linha (malloc; NULL enquanto se editam os ajustes de
+// outro perfil), e o caminho de volta (quantos mudaram). espelhar: legenda
+// principal em valor[] antes de ler (fio da tela).
 char *ajustes_legasync_texto(void);
 int   ajustes_legasync_aplicar(const char *txt);
 void  ajustes_legasync_espelhar(void);
+// As impressoes desse texto, em partes: `chaves`, so os nomes (muda quando uma versao
+// nova traz ajustes novos); `doPerfil`, os que sao do perfil (os outros sao um por TV).
+void  ajustes_legasync_impressoes(unsigned long long *chaves, unsigned long long *doPerfil);
+// Uma vez, quando o app abre, antes de legasync_iniciar: termina um "Sair da conta" que o
+// app nao chegou a terminar (fechado no meio), com ninguem na conta.
+void  ajustes_sair_retomar(void);
 // posteres.txt mudou por fora (LegaSync): rele e reconfigura o provedor.
 void  ajustes_posteres_recarregar(void);
 int   ajustes_descanso_pausa(void);   // com o video pausado: ESM_ESTILO_* (0 vitrine, 1 relogio, 2 so escurecer)

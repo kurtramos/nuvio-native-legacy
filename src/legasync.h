@@ -33,6 +33,15 @@
 //   - O mesmo conteudo nos dois lados: fica a marca mais nova. Uma TV que perdeu as
 //     dela (outra pessoa passou por ali) marca tudo com 0, e esse 0 na conta deixava
 //     uma copia velha de outro aparelho vencer.
+//   - A mesma marca com outro conteudo: fica o da conta, e nada sobe. Duas TVs com
+//     versoes diferentes do app tem textos de ajustes diferentes (uma nao conhece as
+//     chaves da outra) e respondiam uma a outra para sempre.
+//   - SO E MUDANCA O QUE A PESSOA MUDOU. Abrir um perfil, atualizar o app ou aplicar uma
+//     copia nao da marca nova a nada (varrer): o que e um so na TV (posteres.txt, e os
+//     ajustes que valem para todos os perfis) chega ao perfil como o outro o deixou.
+//   - Desligado nao e apagado. Enquanto a pessoa deixa o ajuste desligado, nada sobe nem
+//     chega, e o que ela tirar daqui e so daqui. Ao ligar de novo, o que mudou ou sumiu
+//     nesse tempo perde para a conta, como numa TV nova.
 #ifndef NV_LEGASYNC_H
 #define NV_LEGASYNC_H
 
@@ -47,8 +56,17 @@
 // novo); senao sao de quem esta na conta, e passam a dizer isso. Nao da para esperar
 // legasync_passo: na tela de login ele nao roda (app_atualizar).
 void legasync_iniciar(void);
-// Fio da tela, todo quadro (barato: confere os arquivos a cada 10 s).
+// Fio da tela, todo quadro (barato: confere os arquivos a cada 10 s). Parado enquanto
+// a pessoa edita os ajustes de OUTRO perfil: os valores na memoria sao os dele.
 void legasync_passo(void);
+// O perfil ativo vai sair (perfilEncerrarSessao, com ele ainda ativo): a ultima
+// conferencia dele, com a hora certa, e como ele deixa o que e um so na TV.
+void legasync_perfil_saindo(void);
+// 1 quando quem manda neste arquivo (nome local, do perfil ativo) e a copia da conta: a
+// LegaSync esta ligada, ja leu a conta e tem marca dele. A copia de seguranca que o blob
+// guarda de CADA aparelho (ajustes_device.inc) e mais velha e nao passa por cima: ela
+// devolvia a lista antiga desta TV, e a volta ia para a conta como mudanca de agora.
+int  legasync_manda(const char *nomeLocal);
 // O objeto JSON a costurar no blob (chave "legasync_v1"), ou NULL quando
 // desligado / nada a enviar / esta TV ainda nao leu a conta. `base` e o blob
 // da conta que recebe a costura: a copia dele entra na mescla. Fio do sync.
@@ -68,7 +86,7 @@ int  legasync_aplicar_objeto(const char *obj);
 // fica tambem com a marca: se a mesma pessoa voltar, o que ela mudou e ainda nao
 // tinha subido vale. Para outra pessoa, nenhuma marca vale.
 void legasync_esquecer(void);
-// O ajuste foi ligado/desligado (ajustes.c).
+// O ajuste foi ligado/desligado (ajustes.c), no perfil ativo ou no que esta em edicao.
 void legasync_ajuste_mudou(void);
 // "Sincronizar agora" (Ajustes > Live TV): confere os arquivos desta TV no
 // proximo quadro e pede uma rodada do Google Drive (se ligado) sem esperar os
@@ -90,9 +108,11 @@ void legasync_nome_local(const char *generico, int perfil, char *dst, unsigned n
 // copia v2, ms depois); `c` o conteudo (NULL na marca sem conteudo).
 #define LS_MAX_ENT 96
 typedef struct { char g[64]; unsigned long long h; long long t; char *c; } LsArq;
-// `conta`: so no estado local, de quem sao as marcas (hash do usuario do Nuvio; 0 =
-// nao se sabe, ou so o Google Drive).
-typedef struct { LsArq a[LS_MAX_ENT]; int n; unsigned long long conta; } LsCopia;
+// O resto so existe no estado local. `conta`: de quem sao as marcas (hash do usuario do
+// Nuvio; 0 = nao se sabe, ou so o Google Drive). `desligado`: a pessoa desligou a LegaSync
+// nesta TV. `ajChaves` e `ajPerfil`: as impressoes dos ajustes na ultima conferencia
+// (ajustes_legasync_impressoes).
+typedef struct { LsArq a[LS_MAX_ENT]; int n, desligado; unsigned long long conta, ajChaves, ajPerfil; } LsCopia;
 void   ls_copia_limpar(LsCopia *c);                       // libera os conteudos; n = 0
 LsArq *ls_achar(LsCopia *c, const char *g);
 LsArq *ls_por(LsCopia *c, const char *g);                 // acha ou cria (zerada); NULL cheia

@@ -119,6 +119,18 @@ static void indiceGarantir(void) {
              idx.ativa[LGD_DRIVE], idx.ativa[LGD_YOUTUBE]);
       fflush(stdout);
     }
+  } else {
+    // Quem saiu da conta com o disco cheio: o login do Drive foi apagado, e o indice nao
+    // pode ser regravado (legadrive_esquecer). A conta, com o e-mail dele, ficava na lista.
+    int fora = 0;
+    for (int i = idx.n[LGD_DRIVE] - 1; i >= 0; i--) {
+      char arq[48], *login;
+      lgc_arquivo(LGD_DRIVE, idx.c[LGD_DRIVE][i].id, arq, sizeof arq);
+      if ((login = dados_ler(arq))) { free(login); continue; }
+      lgc_remover(&idx, LGD_DRIVE, idx.c[LGD_DRIVE][i].id);
+      fora++;
+    }
+    if (fora) gravarIndice();
   }
   free(t);
 }

@@ -11498,6 +11498,46 @@ static void ltfAbrir(int op);
 static const char *uxCaminho(int op);
 static const char *uxBloco(int op);
 static void eventoTela(const SDL_Event *e);
+// SAIR DA CONTA. O que era da pessoa, depois de a sessao sair do disco.
+static void sairLimpar(void) {
+  legasync_esquecer();   // antes de qualquer arquivo sair do disco (legasync.h); desliga tambem o Google Drive
+  traktauth_esquecer();
+  simklauth_esquecer();
+  simkl_esquecer();
+  // A ordem e o liga/desliga das fileiras sao da home de QUEM SAIU, como a
+  // ordem que vem da conta (ver catordem_esquecer). Sem isto, a proxima
+  // pessoa herda a home montada pela anterior.
+  fil_esquecer();
+  // As listas FIXADAS tambem sao da conta que saiu: uma lista do Trakt
+  // presa na Biblioteca continuaria ali, com o nome de quem foi embora, e
+  // a fileira dela na home tentaria buscar itens com o token novo.
+  lst_esquecer_conta();
+  // A sessao sozinha nao basta: addons, Trakt, perfil e progresso ficariam
+  // para a proxima pessoa. Ver o cabecalho de sync_esquecer_usuario.
+  sync_esquecer_usuario();
+}
+// O app pode morrer no meio disso (a TV sem energia, o Android fechando): sem
+// sessao e com as listas ainda no disco, a proxima pessoa ficava com elas, e a
+// LegaSync dela as mandava para a conta dela. A marca fica no disco ate o fim, e a
+// abertura seguinte termina o que faltou.
+#define AJ_SAINDO "saindo.txt"
+static void sairDaConta(void) {
+  dados_gravar(AJ_SAINDO, "1\n");
+  sessao_sair();
+  sairLimpar();
+  dados_apagar(AJ_SAINDO);
+}
+void ajustes_sair_retomar(void) {
+  char *t = dados_ler(AJ_SAINDO);
+  if (!t) return;
+  free(t);
+  dados_apagar(AJ_SAINDO);       // primeiro: uma limpeza que falhe nao se repete a cada abertura
+  if (sessao_logada()) return;   // morreu antes de a sessao sair: ninguem saiu
+  printf("[ajustes] sair da conta tinha ficado no meio: terminando a limpeza\n");
+  fflush(stdout);
+  sairLimpar();
+}
+
 void ajustes_evento(const SDL_Event *e) {
   pediuRelogio = 0;
 #ifdef NV_TOUCH_UI
@@ -11913,22 +11953,7 @@ static void eventoTela(const SDL_Event *e) {
       // Sair apaga a sessao do disco. Chega aqui so no SEGUNDO OK (ver
       // pedeConfirmacao, acima): o primeiro arma e a linha diz o que o
       // proximo faz; qualquer movimento desarma (focar).
-      sessao_sair();
-      legasync_esquecer();   // antes de qualquer arquivo sair do disco (legasync.h); desliga tambem o Google Drive
-      traktauth_esquecer();
-      simklauth_esquecer();
-      simkl_esquecer();
-      // A ordem e o liga/desliga das fileiras sao da home de QUEM SAIU, como a
-      // ordem que vem da conta (ver catordem_esquecer). Sem isto, a proxima
-      // pessoa herda a home montada pela anterior.
-      fil_esquecer();
-      // As listas FIXADAS tambem sao da conta que saiu: uma lista do Trakt
-      // presa na Biblioteca continuaria ali, com o nome de quem foi embora, e
-      // a fileira dela na home tentaria buscar itens com o token novo.
-      lst_esquecer_conta();
-      // A sessao sozinha nao basta: addons, Trakt, perfil e progresso ficariam
-      // para a proxima pessoa. Ver o cabecalho de sync_esquecer_usuario.
-      sync_esquecer_usuario();
+      sairDaConta();
       sair = 1;   // volta para a home, que cai no login no proximo quadro
     }
   }
@@ -13436,7 +13461,7 @@ void ajustes_legasync_espelhar(void) { ajLegendaEspelhar(); }
 
 char *ajustes_legasync_texto(void) {
   size_t cap = (size_t)AJ_N * 64 + 16, w = 0;
-  char *s = malloc(cap);
+  char *s = edPerfil ? NULL : malloc(cap);   // em edicao, valor[] e de outro perfil
   if (!s) return NULL;
   s[0] = 0;
   for (int op = 0; op < AJ_N && w < cap; op++) {
@@ -13444,6 +13469,18 @@ char *ajustes_legasync_texto(void) {
     w += (size_t)snprintf(s + w, cap - w, "%s %d\n", CHAVE[op], valor[op]);
   }
   return s;
+}
+
+void ajustes_legasync_impressoes(unsigned long long *chaves, unsigned long long *doPerfil) {
+  *chaves = *doPerfil = 0;
+  for (int op = 0; op < AJ_N; op++) {
+    char v[16];
+    if (!lsLeva(op)) continue;
+    *chaves = legasync_hash(*chaves, CHAVE[op]);
+    if (soNaTv(op)) continue;
+    snprintf(v, sizeof v, "%d", valor[op]);
+    *doPerfil = legasync_hash(legasync_hash(*doPerfil, CHAVE[op]), v);
+  }
 }
 
 int ajustes_legasync_aplicar(const char *txt) {

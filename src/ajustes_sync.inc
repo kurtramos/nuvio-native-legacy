@@ -119,6 +119,11 @@ static char *ajustesExtras(void) {
 static int ajustesExtrasAplicar(const char *json, const char *web) {
   const char *a, *b, *v, *f;
   const char *webEnd = web + strlen(web);
+  // As fileiras (store1) sao as de quem enviou por ultimo QUALQUER ajuste; com a LegaSync
+  // vale a copia dela, que tem a hora da mudanca (ver ajustesDeviceAplicar).
+  char lsFil[64];
+  snprintf(lsFil, sizeof lsFil, "fileirasui-p%d.txt", perfis_ativo());
+  int lsFileiras = legasync_manda(lsFil);
   // Resolve device fields and provider scope before choosing shared filenames.
   int mudou = ajustesDeviceAplicar(json);
   if (!acharValor(json, json + strlen(json), "c_settings_v1", &a, &b) || *a != '{' ||
@@ -145,6 +150,7 @@ static int ajustesExtrasAplicar(const char *json, const char *web) {
   for (int k = 0; k < 4; k++) {
     char key[24], nome[128] = "";
     snprintf(key, sizeof key, "store%d", k);
+    if (k == 1 && lsFileiras) continue;
     if (!acharValor(a, b, key, &v, &f) || *v != '"') continue;
     char *t = ajusteUnhex(v, f);
     if (t) {

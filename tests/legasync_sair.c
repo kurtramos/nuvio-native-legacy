@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static int falhas;
 #define CHECA(x) do { if (!(x)) { printf("FALHOU linha %d: %s\n", __LINE__, #x); falhas++; } } while (0)
@@ -29,7 +30,8 @@ static int falhas;
 static char pasta[400];
 static void cam(const char *n, char *d, size_t t) { snprintf(d, t, "%s/%s", pasta, n); }
 const char *dados_dir(void) { return pasta; }
-int dados_gravar(const char *n, const char *c) { char p[500]; FILE *f; cam(n, p, sizeof p); if (!(f = fopen(p, "wb"))) return 0; fwrite(c, 1, strlen(c), f); fclose(f); return 1; }
+static int cheio;                                              // disco cheio: nada e gravado
+int dados_gravar(const char *n, const char *c) { char p[500]; FILE *f; cam(n, p, sizeof p); if (cheio || !(f = fopen(p, "wb"))) return 0; fwrite(c, 1, strlen(c), f); fclose(f); return 1; }
 char *dados_ler(const char *n) {
   char p[500], *b; long t; FILE *f;
   cam(n, p, sizeof p);
@@ -55,7 +57,9 @@ static int quantos(const char *pre) { DIR *d = opendir(pasta); struct dirent *e;
 
 // --- o resto do app --------------------------------------------------------------
 static Uint32 relogio = 1000;
-Uint32 SDL_GetTicks(void) { return relogio += 20000u; }        // cada passo ja confere os arquivos
+static time_t hora = 1800000000;                               // a hora da LegaSync (legasync_sair.sh)
+Uint32 SDL_GetTicks(void) { hora += 20; return relogio += 20000u; }   // cada passo ja confere os arquivos
+time_t horaDoTeste(time_t *t) { if (t) *t = hora; return hora; }
 static int perfil = 1;
 int perfis_ativo(void) { return perfil; }
 static const char *quem = "ana";                                // quem esta na conta; "" = ninguem
@@ -65,11 +69,27 @@ int sessao_logada(void) { return quem[0] != 0; }
 static void passo(void) { if (quem[0]) legasync_passo(); }
 static void abrir(void) { legasync_iniciar(); }
 const char *sessao_usuario(void) { return quem; }
-int ajustes_legasync_livetv(void) { return 1; }
-void ajustes_legasync_livetv_ligar(void) {}
+// O ajuste da LegaSync, e os que viajam: "cor" e do perfil, "relogio" e um por TV, e
+// "novo" so a versao nova do app tem. Sem comAjustes, nenhum. `editando`: os de outro perfil.
+static int ligada = 1, editando, comAjustes, versaoNova, cor[3], um, novo;
+int ajustes_legasync_livetv(void) { return ligada; }
+void ajustes_legasync_livetv_ligar(void) { ligada = 1; }
+int ajustes_edicao_perfil(void) { return editando; }
 void ajustes_legasync_espelhar(void) {}
-char *ajustes_legasync_texto(void) { return NULL; }
-int ajustes_legasync_aplicar(const char *s) { (void)s; return 0; }
+char *ajustes_legasync_texto(void) {
+  char b[80];
+  if (!comAjustes || editando) return NULL;
+  snprintf(b, sizeof b, versaoNova ? "cor %d\nrelogio %d\nnovo %d\n" : "cor %d\nrelogio %d\n", cor[perfil], um, novo);
+  return strdup(b);
+}
+int ajustes_legasync_aplicar(const char *s) {
+  const char *t; int antes = cor[perfil] * 100 + um * 10 + novo;
+  if ((t = strstr(s, "cor "))) cor[perfil] = atoi(t + 4);
+  if ((t = strstr(s, "relogio "))) um = atoi(t + 8);
+  if (versaoNova && (t = strstr(s, "novo "))) novo = atoi(t + 5);
+  return antes != cor[perfil] * 100 + um * 10 + novo;
+}
+void ajustes_legasync_impressoes(unsigned long long *chaves, unsigned long long *doPerfil) { *chaves = versaoNova ? 3 : 2; *doPerfil = 1 + (unsigned)cor[perfil] * 10 + (versaoNova ? (unsigned)novo : 0); }
 void ajustes_posteres_recarregar(void) {}
 void agenda_recarregar(void) {} void arena_recarregar(void) {} void arteesc_recarregar(void) {} void fil_recarregar(void) {}
 void fontepref_recarregar(void) {} void guia_recarregar(int f) { (void)f; } void guia_reler_escolhas(void) {}
@@ -298,12 +318,159 @@ static void driveDeAntes(void) {
   sair(); guardarNoDrive(ANA, NULL); free(casa);
 }
 
+// --- so e mudanca o que a pessoa mudou -------------------------------------------
+#define AJT "ajustes-tv-p{P}.txt"
+#define LISTA "m3u-p{P}-s1.txt"
+#define BIBL "legacytube-p{P}.txt"
+// Outro aparelho mudou `g` agora (NULL = apagou): a copia da conta, com ele.
+static char *mudaFora(const char *conta, const char *g, const char *c) {
+  static LsCopia x; LsArq *e; char *r;
+  hora += 30;
+  if (!conta || !ls_copia_ler(conta, &x)) ls_copia_limpar(&x);
+  e = ls_por(&x, g); free(e->c); e->c = c ? strdup(c) : NULL; e->h = c ? legasync_hash(0, c) : 0; e->t = (long long)hora * 1000;
+  r = ls_copia_texto(&x, "fone", 300000); ls_copia_limpar(&x);
+  return r;
+}
+static char *dentro(const char *copia, const char *g) { static LsCopia x; LsArq *e; char *r = NULL; if (copia && ls_copia_ler(copia, &x)) { e = ls_achar(&x, g); if (e && e->c) r = strdup(e->c); } ls_copia_limpar(&x); return r; }
+static int temEm(const char *copia, const char *g, const char *c) { char *d = dentro(copia, g); int r = c ? d && strstr(d, c) : !d; free(d); return r; }
+// O que sobe agora sobre `conta` traz `c` em `g` (NULL = nao traz o arquivo)?
+static int subiria(const char *conta, const char *g, const char *c) { char *s = sobe(conta); int r = temEm(s ? s : conta, g, c); free(s); return r; }
+static void troca(char **a, char *b) { free(*a); *a = b; }
+static void trocarPerfil(int p) { legasync_perfil_saindo(); perfil = p; }
+static void limparTv(void) { static const char *const P[] = { "l", "m3u", "guia", "posteres" }; for (unsigned i = 0; i < 4; i++) dados_apagar_prefixo(P[i]); perfil = 1; ligada = 1; quem = "ana"; }
+
+// 18. Desligada nesta TV, e as listas tiradas so daqui: elas nao voltam sozinhas, a
+// LegaSync nao se liga e nada some da conta. Ligada de novo, vale o que a conta tem.
+// `velha`: desligada numa versao que nao anotava isso.
+static void desligada(int velha) {
+  char *conta;
+  limparTv(); conta = umaPessoa(); chega(conta); passo();
+  ligada = 0; if (!velha) legasync_ajuste_mudou();
+  apagarDela(); for (int i = 0; i < 3; i++) { passo(); chega(conta); }
+  CHECA(!ligada && !tem("m3u-p1-s1.txt", "a.test") && !sobe(conta));
+  // Enquanto isso, o celular mudou a biblioteca; e aqui alguem mexeu nela e pos outra lista.
+  dados_gravar("legacytube-p1.txt", "bib velha\n"); troca(&conta, mudaFora(conta, BIBL, "bib do celular\n"));
+  dados_gravar("livetv-contas-p1.txt", "next\t2\naccount\t1\t2\t1\tVisita\n"); passo(); chega(conta); hora += 60;
+  ligada = 1; legasync_ajuste_mudou(); passo(); passo();
+  CHECA(tem("m3u-p1-s1.txt", "a.test") && tem("livetv-contas-p1.txt", "Casa") && tem("legacytube-p1.txt", "bib do celular"));
+  CHECA(subiria(conta, LISTA, "a.test") && subiria(conta, "livetv-contas-p{P}.txt", "Casa") && subiria(conta, BIBL, "bib do celular"));
+  // O que muda daqui em diante vale, como sempre.
+  dados_gravar("legacytube-p1.txt", "bib nova\n"); passo(); CHECA(subiria(conta, BIBL, "bib nova"));
+  sair(); free(conta);
+}
+// Mas a TV que nunca a usou, desligada e sem listas, recebe e liga (instalacao nova); mesmo
+// quando a primeira copia que chegou nao trazia nada.
+static void nuncaUsou(void) {
+  char *conta;
+  limparTv(); conta = umaPessoa(); limparTv(); ligada = 0;
+  passo(); chega(NULL); passo(); chega("{\"v\":3,\"t\":5,\"arquivos\":{},\"marcas\":{}}"); passo();
+  CHECA(!ligada); chega(conta); CHECA(ligada && tem("m3u-p1-s1.txt", "a.test"));
+  sair(); free(conta);
+}
+// 19. Com o Drive ligado e nada mudando, uma rodada a cada 5 minutos, e nao uma por quadro.
+static void semParar(void) {
+  int n; char *conta;
+  limparTv(); conta = umaPessoa(); guardarNoDrive(ANA, NULL); ligar(LGD_DRIVE, ANA); minutos();
+  CHECA(iptvDa(noDrive[ANA])); n = pedidos[ANA];
+  for (int i = 0; i < 150; i++) { passo(); assentar(); if (i % 15 == 0) chega(conta); }   // 50 minutos
+  CHECA(pedidos[ANA] - n < 90);
+  dados_gravar("legacytube-p1.txt", "bib nova\n"); passo(); assentar(); passo(); assentar();
+  CHECA(naCopia(noDrive[ANA], "bib nova"));                    // e o que muda aqui vai na hora
+  sair(); guardarNoDrive(ANA, NULL); free(conta);
+}
+// 20. Sair com o disco cheio: o estado antigo, com as marcas das listas, nao pode ficar.
+static void discoCheio(void) {
+  char *conta;
+  limparTv(); conta = umaPessoa(); dados_gravar("legacytube-p1.txt", "bib da ana\n"); passo(); troca(&conta, sobe(conta)); chega(conta);
+  cheio = 1; sair(); cheio = 0; CHECA(!quantos("legasync-p"));
+  quem = "ana"; passo(); chega(conta); passo();
+  CHECA(tem("m3u-p1-s1.txt", "a.test") && subiria(conta, LISTA, "a.test") && subiria(conta, "lm-addon-p{P}-aaaaaaaaaaaa.txt", "chave-da-ana"));
+  sair(); free(conta);
+}
+// 21. Dois perfis. O que e um so na TV (posteres.txt, "relogio") chega ao outro perfil como
+// este o deixou: abrir um perfil nao muda a copia dele na conta, nem passa por cima do que
+// mudou fora.
+static void doisPerfis(void) {
+  char *c[3] = { NULL, NULL, NULL }; const char *P = "posteres-p{P}.txt";
+  limparTv(); comAjustes = 1; cor[1] = cor[2] = um = 0;
+  c[1] = mudaFora(NULL, P, "modelo um\n"); troca(&c[1], mudaFora(c[1], AJT, "cor 1\nrelogio 1\n"));
+  c[2] = mudaFora(NULL, P, "modelo dois\n"); troca(&c[2], mudaFora(c[2], AJT, "cor 2\nrelogio 2\n"));
+  passo(); chega(c[1]); passo(); CHECA(tem("posteres.txt", "um") && um == 1 && cor[1] == 1);
+  trocarPerfil(2); passo(); chega(c[2]); passo(); CHECA(tem("posteres.txt", "dois") && um == 2 && cor[2] == 2 && subiria(c[2], P, "dois"));
+  for (int i = 0; i < 4; i++) {                                 // ir e voltar, antes e depois de a conta chegar
+    int p = i & 1 ? 2 : 1; const char *q = p == 1 ? "um" : "dois", *t = p == 1 ? "cor 1\nrelogio 1\n" : "cor 2\nrelogio 2\n";
+    trocarPerfil(p); passo(); CHECA(subiria(c[p], P, q) && subiria(c[p], AJT, t));
+    chega(c[p]); passo(); passo(); CHECA(tem("posteres.txt", q) && cor[p] == p && subiria(c[p], P, q) && subiria(c[p], AJT, t));
+  }
+  // Com a TV no 2, o celular muda no 1 um ajuste do perfil: abrir o 1 aqui nao o desfaz.
+  troca(&c[1], mudaFora(c[1], AJT, "cor 5\nrelogio 1\n")); hora += 60;
+  um = 3; passo(); trocarPerfil(1); passo(); chega(c[1]); passo(); CHECA(cor[1] == 5 && subiria(c[1], AJT, "cor 5"));
+  // O que muda no perfil aberto vale e sobe, e nao vai para o outro.
+  dados_gravar("posteres.txt", "modelo tres\n"); cor[1] = 6; passo(); CHECA(subiria(c[1], P, "tres") && subiria(c[1], AJT, "cor 6"));
+  troca(&c[1], sobe(c[1])); trocarPerfil(2); passo(); CHECA(subiria(c[2], P, "dois") && subiria(c[2], AJT, "cor 2"));
+  chega(c[2]); passo(); CHECA(tem("posteres.txt", "dois"));
+  // Este nao tem modelo na conta: o do outro nao vai para la.
+  troca(&c[1], mudaFora(c[1], P, NULL)); trocarPerfil(1); passo(); chega(c[1]); passo(); CHECA(!tem("posteres.txt", "modelo") && subiria(c[1], P, NULL));
+  trocarPerfil(2); passo(); CHECA(subiria(c[2], P, "dois")); chega(c[2]); passo(); CHECA(tem("posteres.txt", "dois"));
+  // O dono mudou os ajustes do 2 com o 1 aberto: no 2 isso e mudanca, e sobe.
+  trocarPerfil(1); passo(); cor[2] = 7; trocarPerfil(2); passo(); CHECA(subiria(c[2], AJT, "cor 7"));
+  // Mudou e trocou de perfil no segundo seguinte: vale a hora em que mudou, nao a de quando voltou.
+  dados_gravar("legacytube-p2.txt", "bib da tv\n"); trocarPerfil(1); passo();
+  troca(&c[2], mudaFora(c[2], BIBL, "bib do celular\n")); hora += 60;
+  trocarPerfil(2); passo(); chega(c[2]); passo(); CHECA(tem("legacytube-p2.txt", "bib do celular") && subiria(c[2], BIBL, "bib do celular"));
+  comAjustes = 0; sair(); free(c[1]); free(c[2]);
+}
+// 22. Duas versoes do app na mesma casa: o texto dos ajustes nunca e igual nas duas. Depois
+// de aplicar o da outra, esta nao tem nada a dizer; atualizar o app tambem nao e mudanca.
+static void duasVersoes(void) {
+  char *conta, *c; long long t;
+  limparTv(); comAjustes = 1; versaoNova = 0; cor[1] = um = novo = 0; chega(NULL); passo();
+  conta = mudaFora(NULL, AJT, "cor 3\nrelogio 1\nnovo 9\n"); t = marcaNa(conta, AJT);
+  chega(conta); CHECA(cor[1] == 3); for (int i = 0; i < 5; i++) { passo(); c = sobe(conta); CHECA(marcaNa(c, AJT) == t && temEm(c, AJT, "novo 9")); chega(c); free(c); }
+  versaoNova = 1; passo(); passo(); c = sobe(conta); CHECA(marcaNa(c, AJT) == t && temEm(c, AJT, "novo 9")); free(c);
+  troca(&conta, mudaFora(conta, AJT, "cor 4\nrelogio 1\nnovo 8\n")); hora += 60; passo(); chega(conta); CHECA(cor[1] == 4 && novo == 8);
+  cor[1] = 5; passo(); c = sobe(conta); CHECA(marcaNa(c, AJT) > marcaNa(conta, AJT) && temEm(c, AJT, "cor 5\nrelogio 1\nnovo 8")); free(c);
+  // 23. Editando os ajustes de outro perfil: nada e conferido, nem o liga/desliga dele vale aqui.
+  troca(&conta, sobe(conta)); chega(conta); t = marcaNa(conta, AJT);
+  for (int l = 0; l < 2; l++) {
+    editando = 2; ligada = l; for (int i = 0; i < 3; i++) passo(); legasync_perfil_saindo(); editando = 0; ligada = 1; passo();
+    c = sobe(conta); CHECA(marcaNa(c, AJT) == t && temEm(c, AJT, "cor 5")); free(c);
+  }
+  comAjustes = versaoNova = 0; sair(); free(conta);
+}
+// 24. Quem manda no arquivo: a copia da conta, quando ha marca dele, ou a copia de
+// seguranca deste aparelho (ajustes_device.inc).
+static void quemManda(void) {
+  char *conta;
+  limparTv(); conta = umaPessoa(); CHECA(legasync_manda("m3u-p1-s1.txt") && !legasync_manda("ltv-urls-p1.txt"));
+  sair(); quem = "ana"; CHECA(!legasync_manda("m3u-p1-s1.txt"));
+  chega(conta); CHECA(legasync_manda("m3u-p1-s1.txt"));
+  troca(&conta, mudaFora(conta, LISTA, NULL)); chega(conta); CHECA(legasync_manda("m3u-p1-s1.txt") && !tem("m3u-p1-s1.txt", "a.test"));   // apagada la: nao volta
+  ligada = 0; CHECA(!legasync_manda("m3u-p1-s1.txt")); ligada = 1;
+  sair(); free(conta);
+}
+// O indice das contas Google ficou de uma saida com o disco cheio: a conta do Drive, com o
+// e-mail e sem o login, sai dele ao abrir. A do YouTube, com o login, fica.
+// Dois processos: o indice e lido uma vez por abertura.
+static int indiceVelho(void) {
+  if (!tem("contas-google.txt", "b@g.test")) {                  // a primeira abertura: liga as contas, e o login do Drive some
+    quem = ""; ligar(LGD_YOUTUBE, ANA); ligar(LGD_DRIVE, BIA); CHECA(tem("contas-google.txt", "b@g.test") && quantos("legadrive-") == 1);
+    dados_apagar_prefixo("legadrive-");
+    return falhas != 0;
+  }
+  legadrive_carregar();
+  CHECA(semDrive() && !tem("contas-google.txt", "b@g.test") && contasDe(LGD_YOUTUBE) == 1 && legadrive_tem_youtube());
+  if (falhas) printf("legasync_sair (indice): %d falha(s)\n", falhas); else printf("legasync_sair (indice): ok\n");
+  return falhas != 0;
+}
+
 int main(int argc, char **argv) {
   char *casa, *b, *volta, *outra;
   int k;
   if (argc < 2) return 2;
   snprintf(pasta, sizeof pasta, "%s", argv[1]);
   if (argc > 2 && !strcmp(argv[2], "junto")) return loginJunto();
+  if (argc > 2 && !strcmp(argv[2], "indice")) return indiceVelho();
   // 1. O defeito, como era: as marcas ficam, e a conta perde as listas.
   casa = umaPessoa(); apagarDela(); chega(casa); passo();
   b = blob(casa); volta = legasync_exportar(b);
@@ -385,6 +552,8 @@ int main(int argc, char **argv) {
   for (k = 0; k < 4; k++) atualizou(k);
   outraNoMeio();
   driveDeAntes();
+  desligada(0); desligada(1); nuncaUsou();
+  semParar(); discoCheio(); doisPerfis(); duasVersoes(); quemManda();
   if (falhas) { printf("legasync_sair: %d falha(s)\n", falhas); return 1; }
   printf("legasync_sair: ok\n");
   return 0;

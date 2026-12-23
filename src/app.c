@@ -4854,6 +4854,7 @@ static void salvoParaConta(const CatItem *ci, int salvo) {
 // Finish under the outgoing identity. Selection advances the session epoch
 // immediately afterwards; old jobs may finish but cannot update the new UI.
 static void perfilEncerrarSessao(void) {
+  legasync_perfil_saindo();   // antes de tudo: os arquivos e os ajustes ainda sao os dele
   // End input capture before resetting the Home it belongs to. Hit targets
   // from the outgoing frame cannot activate under the destination profile.
   ponteiro_abrir_sessao();
@@ -5039,6 +5040,7 @@ int app_iniciar(const char *dirArte) {
   // funcao e chamada agora e a cada mudanca; "nao perguntado" chega como 0.
   recomenda_ao_mudar_alcance(atividade_definir_permitido);
   perfis_lembrar_ultimo_configurar(ajustes_lembrar_perfil());
+  ajustes_sair_retomar();   // um "Sair da conta" que o app nao chegou a terminar
 #ifdef NV_LINUX_DESKTOP
   if (!uiPreview)
 #endif
