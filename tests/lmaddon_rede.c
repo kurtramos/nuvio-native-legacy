@@ -328,6 +328,9 @@ int main(int c, char **v) {
     // Mudou o link: so as do servidor antigo.
     CHECA(checarTroca("https://k2.test", k).estado == LMC_OK && lmaddon_adicionar() == n);
     CHECA(!comCapa(id[0]) && comCapa(id[1]) && !noDisco(arq, "k1.test") && noDisco(arq, "img.example"));
+    // Achada de novo, so pela busca: a capa volta e fica, mesmo sem tocar mais nada.
+    lmaddon_buscar("cover"); esperaBusca(); CHECA(comCapa(id[0]) && noDisco(arq, "k2.test"));
+    perfil = 2; lmaddon_n(); perfil = 1; lmaddon_n(); CHECA(comCapa(id[0]) && comCapa(id[1]));
     tocarCapas(k, id); CHECA(noDisco(arq, "k2.test"));
     // O link mudou em outro aparelho.
     fichaDeFora(1, k, "https://k3.test"); lmaddon_recarregar(); CHECA(!comCapa(id[0]) && !noDisco(arq, "k2.test") && noDisco(arq, "img.example"));

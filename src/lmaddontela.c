@@ -79,7 +79,7 @@ static int trocaDe = -1, linkDoCel, estAntes;         // trocaDe: o lugar dele n
 static LmaCheque ck;
 static enum { TK_NADA = 0, TK_LINK, TK_NOME } tk;
 static char tkCh[16];
-static Uint32 okDesde, agoraQ;
+static Uint32 okDesde, agoraQ, perguntaEm;            // perguntaEm: quando "Remover?" abriu
 static int okArmado;
 // Mover: a lista mostrada ja vem na ordem nova; nada muda ate soltar.
 static int movendo, movDe, movPara, movToque;
@@ -1455,7 +1455,7 @@ static void ativar(int id) {
       int p = destino(i, id == O_SOBE ? -1 : 1);
       if (p < 0 || listaMudou()) return;
       lmaddon_mover(selCh, p); atualizarLista(); i = selIdx();
-      if (!cel()) selItem = I_LINHA + i;
+      if (!cel()) { selItem = I_LINHA + i; focoMudou = 1; }   // a lista anda com a linha
       // A seta que acabou passa o foco para a outra.
       if (destino(i, id == O_SOBE ? -1 : 1) < 0) foco = id == O_SOBE ? O_DESCE : O_SOBE;
       return; }
@@ -1467,11 +1467,14 @@ static void ativar(int id) {
       teclado_permitir_vazio(1); teclado_aceitar_utf8(1);
       tk = TK_NOME; return;
     case O_LINK: if (i >= 0) irLink(selCh); return;
-    case O_REMOVE: if (i >= 0) { focoVolta = foco; zonaVolta = zona; modal = M_REMOVER; rolM = 0.0f; focar(R_FICA, 0); } return;
+    case O_REMOVE: if (i >= 0) { focoVolta = foco; zonaVolta = zona; modal = M_REMOVER; rolM = 0.0f; perguntaEm = SDL_GetTicks(); focar(R_FICA, 0); } return;
     case O_FECHAR: fecharFolha(0, 0); return;
     case R_FICA: fecharFolha(0, 0); return;
     case R_REMOVE:
       if (modal != M_REMOVER) { focar(selItem, 0); return; }   // o segundo toque do mesmo quadro
+      // No celular este botao abre debaixo do dedo: um toque duplo no "Remover" das
+      // opcoes nao pode responder a pergunta.
+      if (cel() && SDL_GetTicks() - perguntaEm < 500u) return;
       if (i >= 0) lmaddon_remover(selCh);
       mostrarNaLista(i > 0 ? i - 1 : 0); return;
     case L_CAMPO: digitarLink(); return;
@@ -1517,7 +1520,12 @@ static void navegar(int dx, int dy) {
   int a = itemDe(foco), m = -1;
   float mc = 0.0f;
   if (itCam != camAgora()) return;                    // a pergunta abriu ou fechou e ainda nao foi desenhada
-  if (a < 0) { if ((m = primeiro(zona)) < 0) m = primeiro(0); if (m >= 0) focar(it[m].id, it[m].zona); return; }
+  if (a < 0) {                                        // o que tinha o foco saiu da tela
+    if (dx < 0 && zona == 1 && tela == T_LISTA && !modal) m = itemDe(selItem);   // Esquerda no painel e sempre a lista
+    if (m < 0 && (m = primeiro(zona)) < 0) m = primeiro(0);
+    if (m >= 0) focar(it[m].id, it[m].zona);
+    return;
+  }
   // Na lista a ordem manda: as linhas roladas para fora continuam la.
   if (dy && tela == T_LISTA && !modal && nV && it[a].zona == 0) {
     for (int i = a + dy; i >= 0 && i < nIt; i += dy) if (it[i].zona == 0 && !it[i].off) { focar(it[i].id, 0); return; }
@@ -1641,8 +1649,13 @@ void lmaddontela_desenhar(Uint32 agora) {
   U = cel() ? 3.0f / 1.75f : 1.5f;
   cores();
   marcarLinha();                                      // o foco andou sobre a lista que estava na tela
-  if (!movendo) atualizarLista();
-  else if (listaMudou()) moverSoltar(0);              // a LegaSync mexeu na lista
+  if (listaMudou()) {                                 // a LegaSync mexeu na lista
+    if (movendo) moverSoltar(0);
+    else {
+      if (tela == T_LISTA && !folha && !modal) ponteiro_cancelar_toque();   // a linha debaixo do dedo agora e de outro
+      atualizarLista();
+    }
+  }
   // Soltou o dedo: o addon fica onde esta.
   if (movendo && movToque && !ponteiro_arrastando()) moverSoltar(1);
   if (tela == T_LISTA && !movendo && nV) seguirAddon();
@@ -1650,7 +1663,10 @@ void lmaddontela_desenhar(Uint32 agora) {
     okArmado = 0;
     if (foco >= I_LINHA && foco < I_LINHA + nV) moverComecar(foco - I_LINHA, 0);
   }
-  if (tela == T_LISTA && !nV && (modal || folha)) { modal = M_NADA; folha = 0; focar(I_ADD, 0); }
+  if (tela == T_LISTA && !nV) {
+    okArmado = 0;                                     // o OK apertado era na linha de quem saiu
+    if (modal || folha) { modal = M_NADA; folha = 0; focar(I_ADD, 0); }
+  }
   if (tela == T_LINK && trocaCh[0] && (trocaDe = achar(trocaCh)) < 0 && !teclado_aberto()) mostrarNaLista(0);
   if (tela == T_LINK) {
     lmaddon_cheque(&ck);

@@ -773,8 +773,11 @@ static void idAdn(const char *chave, const char *faixa, char *d, size_t n) {
   snprintf(s, sizeof s, "%s/%s", chave, faixa);
   lms_id_curto("adn:", s, d, n);
 }
-static void registrarAdn(const char *chave, const LmaFaixa *f, LtItem *it) {   // com a trava
+// Com a trava. 1 quando uma musica do historico, sem capa (semCapas), voltou a ter
+// uma: quem chama grava o mapa, que e de onde o tocador tira a capa.
+static int registrarAdn(const char *chave, const LmaFaixa *f, LtItem *it) {
   Adn *a;
+  int voltou = 0;
   memset(it, 0, sizeof *it);
   idAdn(chave, f->id, it->id, sizeof it->id);
   snprintf(it->titulo, sizeof it->titulo, "%s", f->titulo);
@@ -789,13 +792,15 @@ static void registrarAdn(const char *chave, const LmaFaixa *f, LtItem *it) {   /
     a->f = *f;
     if (a->f.duracao <= 0) a->f.duracao = dur;
     if (!a->f.capa[0]) memcpy(a->f.capa, capa, sizeof capa);
+    voltou = a->tocou && !capa[0] && a->f.capa[0];
   } else {
-    if (!(a = adnNovo())) return;
+    if (!(a = adnNovo())) return 0;
     snprintf(a->id, sizeof a->id, "%s", it->id);
     a->f = *f;
   }
   snprintf(a->chave, sizeof a->chave, "%s", chave);
   semTab(a->f.titulo); semTab(a->f.artista); semTab(a->f.id); semTab(a->f.capa);
+  return voltou;
 }
 void lmaddon_tocou(const char *id) {
   Adn *a;
@@ -1029,7 +1034,7 @@ static void *fioBusca(void *arg) {
   Parar pr = { pararBusca, p };
   LmaFaixa *f = calloc(20, sizeof *f);
   char contou[N_ACH] = {0};
-  int n = 0, meus = 0, c = P_SEM;
+  int n = 0, meus = 0, capas = 0, c = P_SEM;
   if (f) c = buscarEm(&p->al, p->q, NULL, NULL, f, 20, &n, &pr);
   pthread_mutex_lock(&trava);
   if (p->ger == gerBusca) {
@@ -1042,13 +1047,14 @@ static void *fioBusca(void *arg) {
         if (strcmp(ach[k].chave, p->al.chave) && lma_casar(ach[k].it.titulo, ach[k].it.canal, ach[k].it.duracao, f[i].titulo, f[i].artista, f[i].duracao) >= 80) break;
       if (k < nAch) { if (!contou[k]) { contou[k] = 1; ach[k].mais++; } continue; }
       if (nAch >= N_ACH || meus++ >= p->cota) continue;   // a mesa e de todos: o mais lento tambem aparece
-      registrarAdn(p->al.chave, &f[i], &ach[nAch].it);
+      capas |= registrarAdn(p->al.chave, &f[i], &ach[nAch].it);
       snprintf(ach[nAch].chave, sizeof ach[0].chave, "%s", p->al.chave);
       snprintf(ach[nAch].fonte, sizeof ach[0].fonte, "%s", p->al.nome);
       lma_faixa_selo(&f[i], ach[nAch].selo, sizeof ach[0].selo);
       ach[nAch].mais = 0;
       nAch++;
     }
+    if (capas) salvarAdn();
     if (c == P_OK || c == P_NAOE) respB++;
     faltam--; gerAch++;
   }

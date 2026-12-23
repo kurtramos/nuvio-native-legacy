@@ -27,6 +27,7 @@
 #include "ltbib.h"
 #include "perfis.h"
 #include "perfiltv.h"
+#include "sessao.h"
 #include "som.h"
 #include "someq.h"
 #include "ponteiro.h"
@@ -712,11 +713,16 @@ static void ptTocarHome(int idx, int origem) {
 // uma chave da pessoa). Entao fica salva a mesma musica no YouTube Music; ela
 // continua tocando do addon, pela ordem. Sem par la, nao da para salvar.
 static LtItem salvarIt;   // guarda a musica inteira: a que toca pode mudar enquanto procura
-static int salvarPerfil;  // de quem e o coracao: outro perfil nao recebe a musica
+// De quem e o coracao: o perfil e a conta (todo mundo tem um perfil 1). Outra
+// pessoa nao recebe a musica.
+static char salvarDe[100];
+static void quemSalva(char *d, size_t n) { snprintf(d, n, "%d %s", perfis_ativo(), sessao_usuario()); }
 static void salvarDoAddon(void) {
   LtItem it;
+  char quem[sizeof salvarDe];
   int r;
-  if (salvarIt.id[0] && salvarPerfil != perfis_ativo()) salvarIt.id[0] = 0;
+  quemSalva(quem, sizeof quem);
+  if (strcmp(salvarDe, quem)) salvarIt.id[0] = 0;
   if (!salvarIt.id[0] || !(r = lmus_salvavel(&salvarIt, &it))) return;   // procurando: _atualizar tenta de novo
   salvarIt.id[0] = 0;
   if (r < 0) {
@@ -733,7 +739,7 @@ static void ptCtrl(int ac, int b) {
   if (ac == 0) lmus_anterior();
   else if (ac == 1) lmus_alternar_pausa();
   else if (ac == 2) lmus_proxima();
-  else if (ac == 3 && tem && lmaddon_eh(cur.id)) { salvarIt = cur; salvarPerfil = perfis_ativo(); salvarDoAddon(); }
+  else if (ac == 3 && tem && lmaddon_eh(cur.id)) { salvarIt = cur; quemSalva(salvarDe, sizeof salvarDe); salvarDoAddon(); }
   else if (ac == 3 && tem && !lmus_id_local(cur.id)) {
     ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &cur, (long long)time(NULL));
     legacytube_bib_gravar();

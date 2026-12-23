@@ -66,6 +66,7 @@
 #include "ilha.h"
 #include "ytconta.h"
 #include "perfis.h"
+#include "sessao.h"
 #include "ilha.h"
 #include "ltbib.h"
 #include "ajustes.h"
@@ -750,11 +751,16 @@ static const char *iconeAcao(int ac) {
 // A de um addon so se salva pela do YouTube Music (lmus_salvavel): enquanto
 // procura, _atualizar tenta de novo.
 static LtItem salvarIt;
-static int salvarPerfil;   // de quem e o coracao: outro perfil nao recebe a musica
+// De quem e o coracao: o perfil e a conta (todo mundo tem um perfil 1). Outra
+// pessoa nao recebe a musica.
+static char salvarDe[100];
+static void quemSalva(char *d, size_t n) { snprintf(d, n, "%d %s", perfis_ativo(), sessao_usuario()); }
 static void salvarPendente(void) {
   LtItem it;
+  char quem[sizeof salvarDe];
   int r;
-  if (salvarIt.id[0] && salvarPerfil != perfis_ativo()) salvarIt.id[0] = 0;
+  quemSalva(quem, sizeof quem);
+  if (strcmp(salvarDe, quem)) salvarIt.id[0] = 0;
   if (!salvarIt.id[0] || !(r = lmus_salvavel(&salvarIt, &it))) return;
   salvarIt.id[0] = 0;
   if (r < 0) {
@@ -764,7 +770,7 @@ static void salvarPendente(void) {
   ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &it, (long long)time(NULL));
   legacytube_bib_gravar(); proximaCopia = 0;
 }
-static void alternarSalva(const LtItem *it) { salvarIt = *it; salvarPerfil = perfis_ativo(); salvarPendente(); }
+static void alternarSalva(const LtItem *it) { salvarIt = *it; quemSalva(salvarDe, sizeof salvarDe); salvarPendente(); }
 static void executar(int ac) {
   switch (ac) {
     case AC_TOCAR:
