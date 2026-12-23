@@ -4,7 +4,7 @@
 // (lmus_tocar_lista_de). Os addons respondem cada um no seu tempo: enquanto
 // isso os lugares deles dizem "Perguntando…", as musicas so entram no fim, e o
 // grupo so encolhe quando o foco nao esta abaixo dele — o item em foco nunca
-// sai do lugar.
+// sai do lugar. Sem addon na busca, a lista de sempre: sem os nomes dos grupos.
 enum { BI_LOC = 0, BI_ADN, BI_TODAS, BI_YT };
 typedef struct { int tipo, k; GfxRect r; } BuscaItem;     // r na pagina, sem a rolagem
 #define BUSCA_LOC 6
@@ -14,6 +14,8 @@ static int buscaItN = 0;
 static int buscaFocoT = -1, buscaFocoK = 0;              // -1: o primeiro que houver
 static int buscaTodas = 0;                               // "Mostrar todas": so os addons
 static int buscaReserva = 0;                             // linhas guardadas para o grupo dos addons
+static float buscaAltura = -1.0f;                        // a altura delas na tela (fecha devagar no telefone); -1 = ja no lugar
+static Uint32 buscaQuando = 0;
 static float buscaVoltaScroll = 0.0f;
 static LmaAchado buscaAch[BUSCA_ADN];
 static int buscaAchN = 0;
@@ -28,20 +30,21 @@ static void buscaComecar(int digitada) {
   if (legacytube_disponivel()) lmus_lista_pedir(LM_L_HUMOR, "buscarMusica", buscaTxt);
   buscaAtiva = 1; aba = ST_INICIO; zona = ST_Z_CONTEUDO; focoIdx = 0;
   buscaFocoT = -1; buscaFocoK = 0; buscaTodas = 0; buscaScroll = 0.0f;
-  buscaReserva = buscaAddons ? (modoCelular() ? 3 : 2) : 0;
+  buscaReserva = buscaAddons ? (modoCelular() ? 4 : 2) : 0;   // tres e "Mostrar todas"
+  buscaAltura = -1.0f;
   buscaAchN = 0;
 }
 static void buscaFechar(void) { buscaAtiva = 0; lmaddon_buscar(""); }
 // Voltar: das "todas" para os grupos, dos grupos para o Inicio.
 static void buscaVoltar(void) {
-  if (buscaTodas) { buscaTodas = 0; buscaScroll = buscaVoltaScroll; buscaFocoT = BI_TODAS; buscaFocoK = 0; focoMudou = 1; }
+  if (buscaTodas) { buscaTodas = 0; buscaAltura = -1.0f; buscaScroll = buscaVoltaScroll; buscaFocoT = BI_TODAS; buscaFocoK = 0; focoMudou = 1; }
   else buscaFechar();
 }
 
 static void ptBuscaItem(int tipo, int k) {
   buscaFocoT = tipo; buscaFocoK = k;
   if (tipo == BI_LOC) { if (k >= 0 && k < BUSCA_LOC) ptFaixaLib(buscaLocIdx[k], 0); }
-  else if (tipo == BI_TODAS) { buscaTodas = 1; buscaVoltaScroll = buscaScroll; buscaScroll = 0.0f; buscaFocoT = BI_ADN; buscaFocoK = 0; }
+  else if (tipo == BI_TODAS) { buscaTodas = 1; buscaAltura = -1.0f; buscaVoltaScroll = buscaScroll; buscaScroll = 0.0f; buscaFocoT = BI_ADN; buscaFocoK = 0; }
   else if (tipo == BI_YT) {
     LtItem v[48];
     int n = lmus_lista_itens(LM_L_HUMOR, v, 48);
@@ -82,7 +85,8 @@ static void buscaMusica(GfxRect r, const char *capa, const char *tit, const char
   if (foc) gfx_anel_fora(r, 0.24f, 4.0f, 4.0f, 1, 1, 1, 0.98f);
   desenharCapa((GfxRect){ r.x + 12.0f, r.y + (r.h - ad) * 0.5f, ad, ad }, 0.18f, capa, 0);
   if (mais > 0) snprintf(m, sizeof m, "+%d", mais);
-  { float maxF = modoCelular() ? r.w * 0.40f : 236.0f;
+  if (fonte) {
+    float maxF = modoCelular() ? r.w * 0.40f : 236.0f;
     TxtLinha lm = txt_linha(TXT_CAPTION, m[0] ? m : " ", 169, 198, 188, 235);
     TxtLinha lf = txt_linha_corta(TXT_CAPTION, fonte, 207, 231, 221, 240, maxF - ld - 10.0f - (m[0] ? (float)lm.w + 8.0f : 0.0f));
     float cy, x;
@@ -119,19 +123,34 @@ static const char *buscaFonteLoc(const LmsFaixa *f, char *buf, size_t n, const c
 
 static void desenharBusca(float W, float H, float topo) {
   static LtItem yt[24];
-  int cel = modoCelular(), cols = cel ? 1 : 2, nYt, est, falta, nLoc = 0;
+  int cel = modoCelular(), cols = cel || !buscaAddons ? 1 : 2, nYt, est, falta, nLoc = 0;
   float lx = x0(), larg = W - lx - (cel ? lx : 48.0f), gap = cel ? 14.0f : 18.0f;
   float rowH = cel ? fmaxf(112.0f, toqueMin() * 0.94f) : 90.0f, colW = (larg - gap * (float)(cols - 1)) / (float)cols;
-  float pe = cel ? H - 150.0f : H - 14.0f, y, dy, y0;
+  float pe = cel ? dockCelTopo(H, lmus_tem()) - 12.0f : H - 14.0f, y, dy, y0;   // o fim da pagina passa do mini player
   char tit[220], cbuf[640], fb[96];
   if (cel) rowH = fmaxf(rowH, toqueMin());
+  if (!buscaAddons) { rowH = fmaxf(altTxt(TXT_G21B) + altTxt(TXT_CAPTION) + 24.0f, toqueMin()); gap = 8.0f; }
 
   // O titulo e Limpar ficam; os grupos rolam por baixo.
   snprintf(tit, sizeof tit, "%s: %s", i18n("Resultados"), buscaTxt);
   { float hP = fmaxf(54.0f, toqueMin()), limW = largPilula("aj_x", i18n("Limpar"), hP);
-    TxtLinha tl = txt_linha_corta(cel ? TXT_G26B : TXT_G30B, tit, 245, 248, 250, 255, larg - limW - 24.0f);
+    float tecW = cel || buscaTodas ? 0.0f : largTxt(TXT_G18M, i18n("Voltar")) + 26.0f;   // na TV, a tecla que faz o mesmo
+    GfxRect p = { lx + larg - limW - (tecW > 0.0f ? tecW : 0.0f), topo, limW + tecW, hP };
+    TxtLinha tl = txt_linha_corta(cel ? TXT_G26B : TXT_G30B, tit, 245, 248, 250, 255, larg - p.w - 24.0f);
     txt_desenhar(tl, lx, topo + (hP - (float)tl.h) * 0.5f);
-    desenharPilulaIc((GfxRect){ lx + larg - limW, topo, limW, hP }, "aj_x", i18n("Limpar"), 0, 0, ptLimparBusca, 0, 0);
+    if (tecW <= 0.0f) desenharPilulaIc(p, "aj_x", i18n("Limpar"), 0, 0, ptLimparBusca, 0, 0);
+    else {
+      float claro[3], is = fminf(hP * 0.46f, 30.0f);
+      GfxRect q = { p.x + p.w - tecW - 10.0f, topo + (hP - 38.0f) * 0.5f, tecW, 38.0f };
+      TxtLinha l, t = txt_linha(TXT_G18M, i18n("Voltar"), 246, 250, 249, 255);
+      tomClaro(0.35f, claro);
+      l = txt_linha(TXT_BODY, i18n("Limpar"), c255(claro[0]), c255(claro[1]), c255(claro[2]), 255);
+      desenharPilulaIc(p, NULL, NULL, 0, 0, ptLimparBusca, 0, 0);
+      gfx_icone((GfxRect){ p.x + 22.0f, topo + (hP - is) * 0.5f, is, is }, "aj_x", claro[0], claro[1], claro[2], 1.0f);
+      txt_desenhar(l, p.x + 32.0f + is, topo + (hP - (float)l.h) * 0.5f);
+      gfx_cor(q, 0.28f, 1, 1, 1, 0.12f); gfx_anel(q, 0.28f, 1.2f, 1, 1, 1, 0.16f);
+      txt_desenhar(t, q.x + (q.w - (float)t.w) * 0.5f, q.y + (q.h - (float)t.h) * 0.5f);
+    }
     y0 = topo + hP + 14.0f; }
 
   nYt = legacytube_disponivel() ? lmus_lista_itens(LM_L_HUMOR, yt, 24) : 0;
@@ -160,9 +179,9 @@ static void desenharBusca(float W, float H, float topo) {
         if (contemSemCaixa(libCache[i].titulo, buscaTxt) || contemSemCaixa(libCache[i].artista, buscaTxt) ||
             contemSemCaixa(libCache[i].album, buscaTxt)) buscaLocIdx[locN++] = i;
     }
-    nLoc = locN;
+    nLoc = buscaAddons || locN < 5 ? locN : 5;
     if (nLoc) {
-      y = buscaGrupo("aj_library", i18n("Sua biblioteca"), lx, y, dy);
+      if (buscaAddons) y = buscaGrupo("aj_library", i18n("Sua biblioteca"), lx, y, dy);
       for (int k = 0; k < nLoc; k++) {
         const LmsFaixa *f = &libCache[buscaLocIdx[k]];
         GfxRect r = { lx + (float)(k % cols) * (colW + gap), y + (float)(k / cols) * (rowH + gap), colW, rowH };
@@ -172,7 +191,7 @@ static void desenharBusca(float W, float H, float topo) {
           lms_badge_qualidade(f->codec, f->bits, f->hz, f->kbps, 0, 0, selo, sizeof selo);
           buscaFonteLoc(f, fb, sizeof fb, &ic);
           buscaMusica((GfxRect){ r.x, r.y + dy, r.w, r.h }, lmstudio_lib_capa_url(f->id, cbuf, sizeof cbuf) ? cbuf : "",
-                      f->titulo, f->artista, selo, fb, ic, 0, buscaEmFoco(BI_LOC, k));
+                      f->titulo, f->artista, buscaAddons ? selo : "", buscaAddons ? fb : NULL, ic, 0, buscaEmFoco(BI_LOC, k));
           TOQUE(r, BI_LOC, k);
         }
       }
@@ -221,9 +240,16 @@ static void desenharBusca(float W, float H, float topo) {
         txt_desenhar_alpha(l, d.x + 26.0f, d.y + (d.h - (float)l.h) * 0.5f, 0.65f + 0.35f * p);
       }
     }
-    // As linhas guardadas so se vao com o foco fora do YouTube Music.
-    if (linhas > buscaReserva || (!falta && !buscaEmFoco(BI_YT, buscaFocoK) && !cel)) buscaReserva = linhas;
-    y += (float)(buscaTodas ? linhas : buscaReserva > linhas ? buscaReserva : linhas) * (rowH + gap) + 10.0f;
+    // As linhas guardadas so se vao quando todos responderam e ninguem esta
+    // abaixo delas: na TV, o foco no YouTube Music; no telefone, a pagina rolada
+    // ou um dedo agora mesmo na tela.
+    if (!buscaTodas && (linhas > buscaReserva || (!falta && (cel ? buscaScroll < 1.0f && (Uint32)(SDL_GetTicks() - ponteiro_last_motion()) > 600u
+                                                                : !buscaEmFoco(BI_YT, buscaFocoK))))) buscaReserva = linhas;
+    { float alvoH = (float)(buscaTodas ? linhas : buscaReserva) * (rowH + gap), dt = fminf(0.05f, (float)(Uint32)(SDL_GetTicks() - buscaQuando) / 1000.0f);
+      buscaQuando = SDL_GetTicks();
+      if (!cel || animRed() || buscaAltura < 0.0f || alvoH > buscaAltura || buscaAltura - alvoH < 1.0f) buscaAltura = alvoH;
+      else buscaAltura += (alvoH - buscaAltura) * fminf(1.0f, dt * 9.0f);
+      y += buscaAltura + 10.0f; }
   }
 
   // YouTube Music
@@ -232,7 +258,9 @@ static void desenharBusca(float W, float H, float topo) {
     float g = cel ? 28.0f : 39.0f, cw, rot = alturaRotulosCartao();
     if (cel) g = 20.0f;
     cw = (larg - g * (float)(cy - 1)) / (float)cy;
-    if (nYt || est == LT_CARREGANDO) y = buscaGrupo("aj_music", "YouTube Music", lx, y, dy);
+    // Deitado, duas por linha dariam uma capa mais alta do que se ve de uma vez.
+    for (float cabe = dockCelTopo(H, 1) - 12.0f - y0; cel && cy < 8 && cw + rot > cabe; cw = (larg - g * (float)(cy - 1)) / (float)cy) cy++;
+    if (buscaAddons && (nYt || est == LT_CARREGANDO)) y = buscaGrupo("aj_music", "YouTube Music", lx, y, dy);
     if (!nYt && est == LT_CARREGANDO) { dTxt(TXT_BODY, i18n("Buscando músicas..."), lx, y + dy + 8.0f, 195, 210, 205, 230); y += 60.0f; }
     for (int i = 0; i < nYt; i++) {
       GfxRect r = { lx + (float)(i % cy) * (cw + g), y + (float)(i / cy) * (cw + rot + 22.0f), cw, cw + rot };

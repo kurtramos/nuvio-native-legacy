@@ -970,14 +970,17 @@ static void desenharTopoCelular(float W) {
   desenharBotaoCirc(W - 24.0f - d * 1.5f - 12.0f, 44.0f, d, "mt_ajustes", 0, 0, ptAjustes, 0, 0);
 }
 
+// Telefone: onde comecam a barra de baixo e, com musica, o mini player sobre ela.
+static float dockCelNav(float H) { return H - fmaxf(62.0f, toqueMin()) - 12.0f; }
+static float dockCelTopo(float H, int comMusica) { return dockCelNav(H) - (comMusica ? fmaxf(66.0f, toqueMin()) + 10.0f : 0.0f); }
 static void desenharDockCelular(float W, float H) {
   LtItem cur; int tem = lmus_atual(&cur);
   float navH = fmaxf(62.0f, toqueMin());
-  float navY = H - navH - 12.0f;
+  float navY = dockCelNav(H);
 
   if (tem && aba != ST_TOCANDO) {
     float mh = fmaxf(66.0f, toqueMin());
-    float my = navY - mh - 10.0f;
+    float my = dockCelTopo(H, 1);
     GfxRect mini = { 16, my, W - 32, mh };
     brilhoAtras(mini, 0.5f, 12.0f, 0, 0, 0, 0.45f);
     gfx_cor(mini, 0.5f, 0.10f, 0.15f, 0.14f, 0.96f);
