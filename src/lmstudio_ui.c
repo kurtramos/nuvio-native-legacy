@@ -711,14 +711,12 @@ static void ptTocarHome(int idx, int origem) {
 // conta do YouTube, e o id e a capa de um addon sao so dele (o link pode levar
 // uma chave da pessoa). Entao fica salva a mesma musica no YouTube Music; ela
 // continua tocando do addon, pela ordem. Sem par la, nao da para salvar.
-static char salvarId[24];
+static LtItem salvarIt;   // guarda a musica inteira: a que toca pode mudar enquanto procura
 static void salvarDoAddon(void) {
-  LtItem cur, it;
+  LtItem it;
   int r;
-  if (!salvarId[0]) return;
-  if (!lmus_atual(&cur) || strcmp(cur.id, salvarId)) { salvarId[0] = 0; return; }
-  if (!(r = lmus_salvavel(&cur, &it))) return;            // procurando: _atualizar tenta de novo
-  salvarId[0] = 0;
+  if (!salvarIt.id[0] || !(r = lmus_salvavel(&salvarIt, &it))) return;   // procurando: _atualizar tenta de novo
+  salvarIt.id[0] = 0;
   if (r < 0) {
     ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Não dá para salvar: esta música não está no YouTube Music"), 3500u, 0);
     return;
@@ -733,7 +731,7 @@ static void ptCtrl(int ac, int b) {
   if (ac == 0) lmus_anterior();
   else if (ac == 1) lmus_alternar_pausa();
   else if (ac == 2) lmus_proxima();
-  else if (ac == 3 && tem && lmaddon_eh(cur.id)) { snprintf(salvarId, sizeof salvarId, "%s", cur.id); salvarDoAddon(); }
+  else if (ac == 3 && tem && lmaddon_eh(cur.id)) { salvarIt = cur; salvarDoAddon(); }
   else if (ac == 3 && tem && !lmus_id_local(cur.id)) {
     ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &cur, (long long)time(NULL));
     legacytube_bib_gravar();
@@ -3233,7 +3231,7 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
   hwPasso(dt, lmus_estado() == LM_TOCANDO);
   if (aba == ST_TOCANDO && ajustes_lm_skin() == 4) hwSomTalvezPreparar();
   if (camLerPedido || (caminhoModal && (Uint32)(agora - camLido) > 2000u)) { camLerPedido = 0; caminhoLer(); }
-  if (salvarId[0]) salvarDoAddon();
+  salvarDoAddon();
   if (tem) {
     atualizarPaleta(&cur);
     lmletra_pedir(cur.id, cur.titulo, cur.canal, (double)cur.duracao);

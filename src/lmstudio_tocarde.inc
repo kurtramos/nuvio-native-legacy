@@ -4,6 +4,8 @@
 // direita; telefone: folha de baixo.
 static int deFoco = 0, deFocoMudou = 0;
 static char deId[24];
+static long deDur = 0;
+static void dePedir(const LtItem *it) { snprintf(deId, sizeof deId, "%s", it->id); deDur = it->duracao; lmaddon_fontes_pedir(it); }
 typedef struct { char chave[16], nome[80], sub[96]; int pode, toca, marcada; } DeLinha;
 static DeLinha deLin[LMA_MAX + 2];
 static int deN = 0;
@@ -12,8 +14,7 @@ static int dePode(const LtItem *it) { return it->id[0] && !lmus_id_local(it->id)
 static void deAbrir(void) {
   LtItem cur;
   if (!lmus_atual(&cur) || !dePode(&cur)) return;
-  snprintf(deId, sizeof deId, "%s", cur.id);
-  lmaddon_fontes_pedir(&cur);
+  dePedir(&cur);
   deModal = 1; deFoco = 0; deScroll = 0.0f; deFocoMudou = 0;
 }
 static void deMontar(const LtItem *cur) {
@@ -50,15 +51,19 @@ static void deMontar(const LtItem *cur) {
 static void ptDe(int i, int b) {
   LtItem cur;
   char antes[16];
+  int mesma;
   (void)b;
   if (i < 0 || i >= deN || !deLin[i].pode || !lmus_atual(&cur) || strcmp(cur.id, deId)) return;
   deFoco = i;
   lmaddon_escolha(cur.id, antes, sizeof antes);
   deModal = 0;
-  if (!strcmp(antes, deLin[i].chave)) return;
-  lmaddon_escolher(cur.id, deLin[i].chave);
-  // Ja toca dali: so guarda a escolha, a musica nao recomeca.
-  if (!deLin[i].toca) lmus_fonte_mudou();
+  // Ja toca dali: so guarda a escolha, a musica nao recomeca. A escolha que ja
+  // era a marcada so vale de novo se a musica veio de outro lugar (o addon nao
+  // tocou, ou ela saiu de um grupo da busca).
+  mesma = !strcmp(antes, deLin[i].chave);
+  if (!mesma) lmaddon_escolher(cur.id, deLin[i].chave);
+  if (deLin[i].toca || (mesma && !lmus_so_desta_vez() && (!i || lmus_estado() == LM_RESOLVENDO))) return;
+  lmus_fonte_mudou();
 }
 static void ptDeFechar(int a, int b) { (void)a; (void)b; deModal = 0; }
 static void deTecla(SDL_Keycode k) {
@@ -76,7 +81,8 @@ static void desenharTocarDe(float W, float H) {
   float pad = cel ? 26.0f : 42.0f, rowH, gap, topoL, fimL, y, hT, dicaH = cel ? 0.0f : 60.0f;
   GfxRect m;
   if (!lmus_atual(&cur) || !dePode(&cur)) { deModal = 0; return; }
-  if (strcmp(cur.id, deId)) { snprintf(deId, sizeof deId, "%s", cur.id); lmaddon_fontes_pedir(&cur); deFoco = 0; }   // a musica andou
+  if (strcmp(cur.id, deId)) { dePedir(&cur); deFoco = 0; }   // a musica andou
+  else if (deDur <= 0 && cur.duracao > 0) dePedir(&cur);     // o addon nao disse a duracao; o tocador disse
   deMontar(&cur);
   rowH = fmaxf(cel ? 92.0f : 96.0f, cel ? toqueMin() + 6.0f : 0.0f); gap = cel ? 12.0f : 14.0f;
   ponteiro_camada();

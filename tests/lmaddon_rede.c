@@ -202,7 +202,8 @@ int main(int c, char **v) {
   strcpy(q.agora, ver(1).chave); CHECA(!strcmp(ver(1).nome, "Addon c") && !strcmp(toca(&q), "Addon a"));
   strcpy(q.agora, LMA_YT); CHECA(lmaddon_quer_yt(&q));
   strcpy(q.tent[0], LMA_YT); q.nTent = 1; CHECA(!lmaddon_quer_yt(&q) && !strcmp(toca(&q), "Addon a")); q.nTent = 0;
-  lmaddon_escolher(q.id, LMA_YT); strcpy(q.agora, ver(1).chave); CHECA(!lmaddon_quer_yt(&q) && !toca(&q)[0]);   // o c nao tem: YouTube Music
+  lmaddon_escolher(q.id, LMA_YT); strcpy(q.agora, ver(1).chave); CHECA(lmaddon_quer_yt(&q) && !toca(&q)[0]);   // o c nao tem: YouTube Music
+  strcpy(q.tent[0], LMA_YT); q.nTent = 1; CHECA(!lmaddon_quer_yt(&q) && !strcmp(toca(&q), "Addon b")); q.nTent = 0;   // e, sem ele, a ordem
   q.agora[0] = 0;
   CHECA(lmaddon_quer_yt(&q) && !toca(&q)[0]);
   strcpy(q.tent[0], LMA_YT); q.nTent = 1; CHECA(!lmaddon_quer_yt(&q) && !strcmp(toca(&q), "Addon b")); q.nTent = 0;

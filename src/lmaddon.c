@@ -850,7 +850,7 @@ static const char *escolhaDe(const LmaQuero *q) {
 }
 int lmaddon_quer_yt(const LmaQuero *q) {
   int r;
-  entrar(); r = !strcmp(escolhaDe(q), LMA_YT); sair();
+  entrar(); r = !jaTentou(q, LMA_YT) && (!strcmp(q->agora, LMA_YT) || !strcmp(guardada(q->id), LMA_YT)); sair();
   return r;
 }
 int lmaddon_resolver(const LmaQuero *q, int avisar, LmaToca *r, int (*fp)(void *), void *u) {
