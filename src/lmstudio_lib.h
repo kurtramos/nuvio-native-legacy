@@ -83,6 +83,7 @@ int  lmstudio_lib_hist(LtItem *out, int max);
 void lmstudio_lib_servidor_obter(LmsServidorCfg *out);
 void lmstudio_lib_servidor_salvar(const char *url, const char *usuario, const char *senha, const char *nome);
 void lmstudio_lib_servidor_desconectar(void);
+void lmstudio_lib_servidor_esquecer(void);       // saiu da conta: o de todos os perfis
 
 // Offsets de letra por musica (ms), persistidos em legacymusic-lyrics-offset-pN.txt.
 int  lmstudio_lib_offset_obter(const char *id);

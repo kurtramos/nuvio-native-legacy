@@ -62,6 +62,17 @@ LsArq *ls_por(LsCopia *c, const char *g) {
   return e;
 }
 
+LsArq *ls_por_vivo(LsCopia *c, const char *g) {
+  LsArq *e = ls_por(c, g);
+  if (e || !c || !g || !g[0] || strlen(g) >= sizeof c->a[0].g) return e;
+  for (int i = 0; i < c->n; i++) if (!c->a[i].h && (!e || c->a[i].t < e->t)) e = &c->a[i];
+  if (!e) return NULL;
+  free(e->c);
+  memset(e, 0, sizeof *e);
+  snprintf(e->g, sizeof e->g, "%s", g);
+  return e;
+}
+
 int ls_nome_extra(const char *g) {
   static const char *const extras[] = { "legacytube-", "fileirasui-", "fontepref-", "salvos-org-",
                                         "arte-escolhida-", "lembretes-", "guia-lembretes-", "ajustes-tv-", "posteres-p",

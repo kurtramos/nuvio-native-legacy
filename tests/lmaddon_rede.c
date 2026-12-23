@@ -43,6 +43,17 @@ char *dados_ler(const char *n) {
   return b;
 }
 int dados_apagar(const char *n) { char p[500]; cam(n, p, sizeof p); return remove(p) == 0; }
+int dados_apagar_prefixo(const char *pre) {
+  int n = 0, achou = 1;
+  while (achou) {
+    DIR *d = opendir(pasta);
+    struct dirent *e;
+    for (achou = 0; d && !achou && (e = readdir(d)); ) if (!strncmp(e->d_name, pre, strlen(pre))) achou = dados_apagar(e->d_name);
+    if (d) closedir(d);
+    n += achou;
+  }
+  return n;
+}
 void legacytube_acao_pais(const char *a, int m, char *d, size_t n) { (void)m; snprintf(d, n, "%s", a); }
 static int ytTem = 1, ytFora, ytPedidos;
 char *lmus_kotlin(const char *a, const char *b) { (void)a; (void)b; ytPedidos++; return strdup("{}"); }

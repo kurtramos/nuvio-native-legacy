@@ -32,7 +32,7 @@
 #include <string.h>
 #include <time.h>
 
-#define LS_MAX_ARQ   80
+#define LS_MAX_ARQ   120   // 32 contas de IPTV, 41 nomes de addons de musica e o resto
 #define LS_MAX_BYTES (384 * 1024)   // a Live TV inteira cabe com folga; mais que isso nao vai ao blob
 
 // --- arquivos da Live TV do perfil -------------------------------------------
@@ -184,7 +184,7 @@ static int varrer(int p, LsCopia *m, int recebido, long long tLegado) {
     legasync_nome_generico(l.nome[i], p, g, sizeof g);
     e = ls_achar(m, g);
     if (!e) {
-      if (!hc || !(e = ls_por(m, g))) continue;
+      if (!hc || !(e = ls_por_vivo(m, g))) continue;
       e->h = hc; e->t = tNovo; mudou = 1;
     } else if (e->h != hc) { e->h = hc; e->t = tNovo; mudou = 1; }
     visto[e - m->a] = 1;
@@ -363,6 +363,16 @@ void legasync_passo(void) {
     }
   }
   free(m);
+}
+
+void legasync_esquecer(void) {
+  dados_apagar_prefixo("legasync-p");
+  free(contaCopia);
+  contaCopia = NULL; contaCopiaP = -1;
+  pthread_mutex_lock(&driveMu);
+  free(drivePendente);
+  drivePendente = NULL; drivePendenteLeu = drivePendenteForcar = 0;
+  pthread_mutex_unlock(&driveMu);
 }
 
 void legasync_ajuste_mudou(void) {

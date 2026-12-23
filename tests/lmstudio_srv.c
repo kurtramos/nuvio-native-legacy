@@ -10,10 +10,12 @@
 
 static int falhas;
 #define CHECA(x) do { if (!(x)) { printf("FALHOU linha %d: %s\n", __LINE__, #x); falhas++; } } while (0)
+static int apagouSrv;
 Uint32 SDL_GetTicks(void) { return 1000; }
 int perfis_ativo(void) { return 1; }
 char *dados_ler(const char *n) { (void)n; return NULL; }
 int dados_gravar(const char *n, const char *c) { (void)n; (void)c; return 1; }
+int dados_apagar_prefixo(const char *p) { return !strcmp(p, "legacymusic-server-p") && ++apagouSrv; }
 int dados_gravar_bin(const char *n, const void *c, long k) { (void)n; (void)c; (void)k; return 1; }
 char *lmus_kotlin(const char *a, const char *b) { (void)a; (void)b; return NULL; }
 void lmus_definir_resolvedor_externo(LmusResolvedorExt fn) { (void)fn; }
@@ -72,6 +74,10 @@ int main(void) {
   { char url[640] = "", c[16]; int b, h, k; double a, z; char o[40];
     CHECA(lmstudio_lib_resolver(v[4000].id, url, sizeof url, c, sizeof c, &b, &h, &k, o, sizeof o, &a, &z) && strstr(url, "id=s571-3")); }
   lmstudio_lib_servidor_desconectar();
+  CHECA(lmstudio_lib_faixas(LMS_FONT_SERV, 0, v, LMS_SRV_MAX) == 0);
+  // Sair da conta: some do disco e da memoria, com a senha junto.
+  CHECA(ler() > 0); lmstudio_lib_servidor_esquecer();
+  { LmsServidorCfg g; lmstudio_lib_servidor_obter(&g); CHECA(apagouSrv && !g.url[0] && !g.usuario[0] && !g.senha[0]); }
   CHECA(lmstudio_lib_faixas(LMS_FONT_SERV, 0, v, LMS_SRV_MAX) == 0);
   if (falhas) { printf("lmstudio_srv: %d falha(s)\n", falhas); return 1; }
   printf("lmstudio_srv: ok\n");

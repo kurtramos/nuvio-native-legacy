@@ -5,6 +5,7 @@
 #include "app_id.h"
 #include "dados.h"
 #include "androidcache.h"
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -616,6 +617,26 @@ int dados_apagar(const char *nome) {
   sujo = 1;
 #endif
   return 1;
+}
+
+int dados_apagar_prefixo(const char *prefixo) {
+  int total = 0;
+  if (!prefixo || !prefixo[0] || !dados_dir()) return 0;
+  // Apagar no meio de um readdir pode pular um vizinho: repete ate nao sobrar.
+  for (int volta = 0, n = 1; n && volta < 8; volta++) {
+    DIR *dir = opendir(dados_dir());
+    struct dirent *e;
+    n = 0;
+    while (dir && (e = readdir(dir))) {
+      char nome[256];
+      if (strncmp(e->d_name, prefixo, strlen(prefixo))) continue;
+      snprintf(nome, sizeof nome, "%s", e->d_name);
+      n += dados_apagar(nome) != 0;
+    }
+    if (dir) closedir(dir);
+    total += n;
+  }
+  return total;
 }
 
 void dados_uuid(char *dst, unsigned tam) {

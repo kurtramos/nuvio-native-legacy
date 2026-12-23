@@ -47,6 +47,11 @@ char *legasync_exportar(const char *base);
 int  legasync_aplicar_blob(const char *blob);
 // O mesmo, com o objeto da copia na mao (aponta para o '{'): o do Google Drive.
 int  legasync_aplicar_objeto(const char *obj);
+// Saiu da conta: tira as marcas de todos os perfis e as copias que ainda iam
+// ser aplicadas. Chamar ANTES de apagar os arquivos da pessoa: com a marca no
+// disco e o arquivo fora, a conferencia seguinte le "apagado nesta TV agora",
+// que vence a copia da conta e apaga as listas em todos os aparelhos.
+void legasync_esquecer(void);
 // O ajuste foi ligado/desligado (ajustes.c).
 void legasync_ajuste_mudou(void);
 // "Sincronizar agora" (Ajustes > Live TV): confere os arquivos desta TV no
@@ -73,6 +78,9 @@ typedef struct { LsArq a[LS_MAX_ENT]; int n; } LsCopia;
 void   ls_copia_limpar(LsCopia *c);                       // libera os conteudos; n = 0
 LsArq *ls_achar(LsCopia *c, const char *g);
 LsArq *ls_por(LsCopia *c, const char *g);                 // acha ou cria (zerada); NULL cheia
+// O mesmo para um arquivo que existe aqui: com a tabela cheia, a marca de
+// apagado mais velha da o lugar. NULL so quando todas sao de arquivos vivos.
+LsArq *ls_por_vivo(LsCopia *c, const char *g);
 int    ls_nome_extra(const char *g);                      // biblioteca, fileiras, lembretes...
 int    ls_nome_permitido(const char *nomeLocal);          // o que uma copia pode escrever aqui
 // 1 quando `remoto` deve substituir `local` (NULL = nao existe aqui).

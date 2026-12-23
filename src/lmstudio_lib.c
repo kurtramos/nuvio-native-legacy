@@ -968,6 +968,17 @@ void lmstudio_lib_servidor_desconectar(void) {
   pthread_mutex_unlock(&trava);
 }
 
+void lmstudio_lib_servidor_esquecer(void) {
+  pthread_mutex_lock(&trava);
+  dados_apagar_prefixo("legacymusic-server-p");
+  memset(&srvCfg, 0, sizeof srvCfg);
+  cfgPerfil = -1;
+  nSrv = 0; estSrv = LT_PARADO; srvQuando = 0; srvPend = 0;
+  srvGen++; srvDataGen++; libGer++;
+  limparCapaCache();
+  pthread_mutex_unlock(&trava);
+}
+
 int lmstudio_lib_offset_obter(const char *id) {
   int ms;
   pthread_mutex_lock(&trava);

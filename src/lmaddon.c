@@ -1134,15 +1134,7 @@ int lmaddon_nome_de(const char *chave, char *d, size_t n) {
 void lmaddon_esquecer_todos(void) {
   static const char *const PRE[] = { "lm-addon-", "legacymusic-addons-p", "legacymusic-addon-man-p", "legacymusic-fonte-p", "legacymusic-adn-p" };
   pthread_mutex_lock(&trava);
-  for (int volta = 0, n = 1; n && volta < 8; volta++) {
-    DIR *d = dados_dir() ? opendir(dados_dir()) : NULL;
-    struct dirent *e;
-    n = 0;
-    while (d && (e = readdir(d)))
-      for (size_t i = 0; i < sizeof PRE / sizeof *PRE; i++)
-        if (!strncmp(e->d_name, PRE[i], strlen(PRE[i]))) { char nome[256]; snprintf(nome, sizeof nome, "%s", e->d_name); n += dados_apagar(nome) != 0; break; }
-    if (d) closedir(d);
-  }
+  for (size_t i = 0; i < sizeof PRE / sizeof *PRE; i++) dados_apagar_prefixo(PRE[i]);
   free(adn); adn = NULL; vezAdn = 0;
   free(cache); cache = NULL; iCache = 0;
   memset(lista, 0, sizeof lista); nLista = 0; nEsc = 0; perfilCarregado = -999;
