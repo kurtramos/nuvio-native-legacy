@@ -395,7 +395,8 @@ static unsigned pulados;
 // LEGACY+ STEP 3. O volume que a LegacyMusic pediu ao backend (transicoes e o
 // fim do timer), a velocidade dela, o audio que toca e o timer para dormir.
 static int volEnviado = -1, velAplicada = 100, kbpsAtual, bitsAtual, hzAtual;
-static double iniSegPend;
+static double iniSegPend = -1.0;   // o lugar a que ela ainda tem de chegar (-1 = nenhum)
+static Uint32 iniSegEm;            // quando o salto para la foi mandado (0 = ainda nao)
 static char preId[64];         // a proxima ja pedida ao resolver (uma vez por musica)
 static char codecAtual[16], origemAtual[96];
 static unsigned timerGer;
@@ -411,7 +412,8 @@ static void pararSom(void) {
     if (velAplicada != 100) { video_velocidade(100); velAplicada = 100; }
   }
   urlAtual[0] = 0;
-  fonteAtual[0] = 0; codecAtual[0] = 0; origemAtual[0] = 0; kbpsAtual = 0; bitsAtual = 0; hzAtual = 0; iniSegPend = 0.0;
+  fonteAtual[0] = 0; codecAtual[0] = 0; origemAtual[0] = 0; kbpsAtual = 0; bitsAtual = 0; hzAtual = 0;
+  iniSegPend = -1.0; iniSegEm = 0;
 }
 
 static void resolverAtual(void) {
@@ -441,9 +443,9 @@ static void resolverAtual(void) {
 // A mesma musica, de novo, por outro lugar. `falhouAtual` = o de agora nao serviu.
 static int outraFonte(int falhouAtual) {
   int ci = atualIdx();
-  double onde = (estado == LM_TOCANDO || estado == LM_PAUSADO) ? video_pos() : 0.0;
+  double onde = lmus_pos();   // o lugar pedido, se ela ainda nao chegou la
   if (ci < 0) return 0;
-  if (onde < 3.0) onde = voltarSeg > 0.0 ? voltarSeg : lmus_id_local(fila[ci].id) ? 0.0 : iniSegPend;
+  if (estado != LM_RESOLVENDO && onde < 3.0) onde = 0.0;
   if (falhouAtual) {
     if (!fonteAtual[0] || nTentadas >= LMA_MAX) return 0;
     if (!strcmp(fonteAtual, LMA_YT)) {   // o ultimo da fila de fontes, salvo se foi a escolha
@@ -674,7 +676,7 @@ void lmus_proxima(void) {
 }
 void lmus_anterior(void) {
   if (atualIdx() < 0) return;
-  if ((estado == LM_TOCANDO || estado == LM_PAUSADO) && lmus_pos() > 3.0) { lmus_buscar(0.0); return; }
+  if (estado != LM_PARADO && lmus_pos() > 3.0) { lmus_buscar(0.0); return; }
   if (pos > 0) pos--;
   falhas = 0;
   resolverAtual();
@@ -684,17 +686,38 @@ void lmus_ir(int k) {
   pos += 1 + k; falhas = 0;
   resolverAtual();
 }
-void lmus_buscar(double seg) {
-  if (seg < 0) seg = 0;
-  if (estado == LM_RESOLVENDO && voltarSeg > 0.0) { voltarSeg = seg; return; }   // trocando de fonte: ela abre la
-  if (estado != LM_TOCANDO && estado != LM_PAUSADO) return;
-  // Ainda abrindo, vale o lugar que a pessoa escolheu agora: a LG so ouve o
-  // salto com o tocador pronto, e a fonte seguinte (se esta nao tocar) abre la.
-  iniSegPend = volumePronto ? 0.0 : seg;
-  video_buscar(seg);
+// O tocador ja ouve o que se manda? No Android basta tocar (o "pronto" de so
+// audio chega segundos depois). Na LG "tocando" vem logo com a tecla Tocar,
+// antes de ele abrir, e o que se manda entao perde-se.
+static int tocadorOuve(void) {
+#ifdef NV_ANDROID
+  return video_pronto() || video_tocando();
+#else
+  return video_pronto();
+#endif
+}
+static void mandarSalto(void) {
+  iniSegEm = SDL_GetTicks() | 1u;
+  video_buscar(iniSegPend);
   // Pausada continua pausada: o tocador podia voltar a tocar depois do seek
   // com a tecla mostrando Tocar (TCL, Hardware). Reafirma a pausa (idempotente).
   if (estado == LM_PAUSADO) video_pausar(1);
+}
+void lmus_buscar(double seg) {
+  double d = lmus_dur();
+  if (d > 0.0 && seg > d) seg = d;
+  if (seg < 0) seg = 0;
+  if (estado == LM_RESOLVENDO) { voltarSeg = seg; return; }   // ainda procurada: abre la
+  if (estado != LM_TOCANDO && estado != LM_PAUSADO) return;
+  // Ate la chegar, este e o lugar dela: para a barra, para o salto seguinte e
+  // para a fonte que assumir se esta nao tocar.
+  iniSegPend = seg; iniSegEm = 0;
+#ifdef NV_ANDROID
+  mandarSalto();
+  if (!volumePronto) iniSegEm = 0;      // ele guarda-o ate abrir: confere-se entao
+#else
+  if (tocadorOuve()) mandarSalto();     // senao vai quando ele abrir
+#endif
 }
 void lmus_aleatorio_alternar(void) { aleat = !aleat; refazerOrdem(atualIdx(), -1); }
 void lmus_repetir_ciclar(void) { repet = (repet + 1) % 3; }
@@ -719,13 +742,21 @@ int lmus_abrindo_id(const char *id) {
   int ci = atualIdx();
   return id && ci >= 0 && estado == LM_RESOLVENDO && !strcmp(fila[ci].id, id);
 }
-// Enquanto outra fonte e procurada e abre, o lugar em que ela vai continuar.
+// Ha quantos segundos o salto foi mandado (o |1 pode estar 1 ms a frente do relogio).
+static double saltoHa(void) {
+  Sint32 d = iniSegEm ? (Sint32)(SDL_GetTicks() - iniSegEm) : 0;
+  return d > 0 ? d / 1000.0 : 0.0;
+}
+// O tocador ja diz o lugar pedido (ou o que tocou desde entao)?
+static int chegou(double p) { return p > iniSegPend - 2.5 && p < iniSegPend + 2.5 + saltoHa(); }
+// Enquanto outra fonte e procurada e abre, o lugar em que ela vai continuar; e
+// enquanto um salto nao acaba, o lugar dele.
 double lmus_pos(void) {
   double p;
   if (estado == LM_RESOLVENDO) return voltarSeg;
   if (estado != LM_TOCANDO && estado != LM_PAUSADO) return 0.0;
   p = video_pos();
-  return iniSegPend > 0.5 && p < 0.5 ? iniSegPend : p;
+  return iniSegPend >= 0.0 && !chegou(p) ? iniSegPend : p;
 }
 double lmus_dur(void) {
   int ci = atualIdx();
@@ -864,10 +895,22 @@ static int esperaDuracao(int ci) {
 // abertura; o salto pedido antes do pronto o Android faz.)
 static int abriuNoLugar(void) {
 #ifdef NV_ANDROID
-  return video_retomada_inicial_estado() == 1 || fabs(video_pos() - iniSegPend) < 1.0;
-#else
-  return 0;
+  if (video_retomada_inicial_estado() == 1) return 1;
 #endif
+  return fabs(video_pos() - iniSegPend) < 1.0;
+}
+// Leva a musica ao lugar pedido e espera que ela la chegue. A Samsung diz o
+// lugar antigo ate o salto acabar, e a de 2018 a 2020, pausada, so salta quando
+// volta a tocar; o Android diz o novo um instante depois do pronto. Ha um prazo
+// (a tocar): se o tocador recusar o salto, volta a valer o lugar dele.
+static void chegarAoLugar(void) {
+  if (iniSegPend < 0.0) return;
+  if (!iniSegEm) {
+    if (abriuNoLugar()) iniSegEm = SDL_GetTicks() | 1u;
+    else mandarSalto();
+  } else if (chegou(video_pos())) iniSegPend = -1.0;
+  else if (estado == LM_PAUSADO) iniSegEm = SDL_GetTicks() | 1u;
+  else if (saltoHa() > 8.0) iniSegPend = -1.0;
 }
 
 void lmus_passo(int naTela) {
@@ -970,12 +1013,12 @@ void lmus_passo(int naTela) {
     snprintf(codecAtual, sizeof codecAtual, "%s", res.codec);
     snprintf(origemAtual, sizeof origemAtual, "%s", res.origem);
     kbpsAtual = res.kbps; bitsAtual = res.bits; hzAtual = res.hz;
-#ifdef NV_ANDROID
-    iniSegPend = 0.0;
-#else
-    iniSegPend = res.iniSeg;
+    iniSegPend = -1.0; iniSegEm = 0;
+#ifndef NV_ANDROID
+    if (res.iniSeg > 0.5) iniSegPend = res.iniSeg;
 #endif
-    if (voltarSeg > 0.0) { iniSegPend = voltarSeg; voltarSeg = 0.0; }
+    if (voltarSeg > 0.5) iniSegPend = voltarSeg;
+    voltarSeg = 0.0;
     volEnviado = -1;
     // VELOCIDADE (Ajustes > LegacyMusic), mantendo o tom; o backend aplica
     // quando o pipeline fica pronto.
@@ -999,12 +1042,11 @@ void lmus_passo(int naTela) {
   if (!urlAtual[0] || (estado != LM_TOCANDO && estado != LM_PAUSADO)) return;
   // O trailer mudo de antes pode ter deixado o volume em 0: o volume da musica
   // e mandado assim que o backend fica pronto, e depois so quando muda.
-  if (video_pronto() || video_tocando()) {
+  if (tocadorOuve()) {
     // A LG e a Samsung nao ouvem a pausa pedida antes do pronto.
     if (!volumePronto && estado == LM_PAUSADO) video_pausar(1);
     volumePronto = 1; volumeMusica();
-    if (iniSegPend > 0.5 && !abriuNoLugar()) { video_buscar(iniSegPend); if (estado == LM_PAUSADO) video_pausar(1); iniSegPend = 0.0; }
-    else if (video_pos() > 0.5) iniSegPend = 0.0;   // o Android diz o lugar um instante depois do pronto
+    chegarAoLugar();
   }
   if (video_falhou()) { if (outraFonte(1)) return; falhou("backend"); return; }
   // O timer para dormir (minutos): o volume ja desceu nos ultimos 10 s.
@@ -1038,8 +1080,8 @@ void lmus_passo(int naTela) {
   if (estado == LM_TOCANDO && !contPend && !radioPend && repet != LM_REP_UMA && nFila > 0 && pos == nFila - 1 &&
       strcmp(contDe, fila[atualIdx()].id))
     contPedir();
-  // Enquanto ela nao chega ao lugar certo, o 0:00 do tocador nao e o comeco.
-  if (estado == LM_TOCANDO && nTrechos && iniSegPend <= 0.5) {
+  // Enquanto ela nao chega ao lugar certo, o que o tocador diz nao conta.
+  if (estado == LM_TOCANDO && nTrechos && iniSegPend < 0.0) {
     int q = -1;
     double fim = legacytube_trecho_em(trechos, nTrechos, video_pos(), &pulados, &q);
     if (fim > 0) {

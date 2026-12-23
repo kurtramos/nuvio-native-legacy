@@ -4,7 +4,8 @@
 // com a musica pausada, a volta ao mesmo ponto, os saltos enquanto a fonte nova
 // ainda abre, o comeco pulado de um clipe, a ordem depois que uma fonte nao toca,
 // a musica sem duracao e a continuacao da fila. O script o compila duas vezes: o
-// caminho do Android e o da LG e da Samsung (que nao ouvem nada antes do pronto).
+// caminho do Android e o da LG e da Samsung (que nao ouvem nada antes do pronto;
+// a Samsung diz o lugar antigo ate um salto acabar).
 #include "ajustes.h"
 #include "idioma.h"
 #include "ilha.h"
@@ -153,8 +154,15 @@ void trailer_fechar(void) {}
 // --- o tocador: como o do Android com so audio (video_pronto so 3 s depois de tocar) --
 // `pos` e o lugar de verdade; `dito`, o que ele conta de 250 em 250 ms desde a
 // abertura (logo depois do pronto ainda pode ser 0).
-static struct { char url[LMA_URL_MAX]; int ativo, pausa, pronto, falhou, fim, retomada, quadros; double pos, dito, dur, menor; Uint32 desde; } T;
+static struct {
+  char url[LMA_URL_MAX]; int ativo, pausa, pronto, falhou, fim, retomada, quadros, cedo, andou, vai; double pos, dito, dur, menor, alvo; Uint32 desde, pouso;
+} T;
 static int surdo;                    // LG e Samsung: pausa e salto antes do pronto se perdem
+// Como a TV salta: na LG (e no Android) o lugar novo e dito na hora; na Samsung
+// so `demora` ms depois. `segura`: a de 2018 a 2020 guarda o salto ate a musica
+// andar. `antigo`: a do .wgt diz o novo ate o quadro seguinte, e volta ao antigo.
+// `cedo`: na LG a tecla Tocar conta como "tocando" antes de o tocador abrir.
+static struct { const char *nome; Uint32 demora; int segura, antigo, cedo; } tv = { "", 0, 0, 0, 0 };
 static int recusaLugar; static double durFaixa = 200.0;
 static int abrir(const char *u, double s, int retomada) {
   memset(&T, 0, sizeof T);
@@ -166,12 +174,17 @@ int video_tocar(const char *u) { return abrir(u, 0, -1); }
 int video_tocar_posicao(const char *u, double s) { return recusaLugar ? abrir(u, 0, -1) : abrir(u, s, 1); }
 int video_retomada_inicial_estado(void) { return T.retomada; }
 void video_parar(void) { T.ativo = T.pronto = 0; }
-void video_pausar(int p) { if (T.pronto || !surdo) T.pausa = p; }
-void video_buscar(double s) { if (T.pronto || !surdo) T.pos = T.dito = s; }
+void video_pausar(int p) { if (tv.cedo && !T.pronto) T.cedo = !p; if (T.pronto || !surdo) T.pausa = p; }
+void video_buscar(double s) {
+  if (!T.pronto && surdo) return;
+  if (!tv.demora) { T.pos = T.dito = s; return; }
+  T.vai = 1; T.alvo = s; T.pouso = SDL_GetTicks() + tv.demora;
+  if (tv.antigo) T.dito = s;
+}
 double video_pos(void) { return T.pronto ? T.dito : 0; }
 double video_duracao(void) { return T.pronto ? T.dur : 0; }
-int video_tocando(void) { return T.ativo && T.pronto && !T.pausa && !T.fim; }
-int video_pronto(void) { return video_tocando() && T.desde && SDL_GetTicks() - T.desde >= 3000u; }
+int video_tocando(void) { return T.ativo && (T.pronto || T.cedo) && !T.pausa && !T.fim; }
+int video_pronto(void) { return surdo ? T.pronto : video_tocando() && T.desde && SDL_GetTicks() - T.desde >= 3000u; }
 int video_ativo(void) { return T.ativo; }
 int video_falhou(void) { return T.falhou; }
 int video_terminou(void) { return T.fim; }
@@ -186,16 +199,21 @@ void video_definir_recorte_tempo(const char *u, double i, double f) { (void)u; (
 static void quadro(void) {
   assentar(); SDL_Delay(50);
   if (T.ativo && ++T.quadros == 3) { if (strstr(T.url, "ruim")) T.falhou = 1; else { T.pronto = 1; T.dur = durFaixa; } }
-  if (video_tocando()) {
+  if (T.pronto && video_tocando()) {
     if (!T.desde) T.desde = SDL_GetTicks();
     if (T.pos < T.menor) T.menor = T.pos;      // o que se ouviu mais perto do comeco
     if ((T.pos += 0.05) >= T.dur) T.fim = 1;
+    T.andou = 1;
   }
-  if (T.quadros % 5 == 0) T.dito = T.pos;
+  if (T.vai && tv.segura && !T.andou) T.pouso = SDL_GetTicks() + tv.demora;
+  if (T.vai && (Sint32)(SDL_GetTicks() - T.pouso) >= 0) { T.vai = 0; T.pos = T.dito = T.alvo; }
+  if (T.quadros % 5 == 0 || (T.vai && tv.antigo)) T.dito = T.pos;
   lmus_passo(1);
 }
 #define ATE(x) do { for (int q_ = 0; q_ < 4000 && !(x); q_++) quadro(); CHECA(x); } while (0)
 static void quadros(int n) { while (n--) quadro(); }
+// Um segundo depois de ela abrir, mais o que a TV demora num salto.
+static void assentada(void) { quadros(20 + (int)(tv.demora / 50u)); }
 
 static char A[16], B[16], C[16], D[16];
 static void por(const char *link, char *chave) {
@@ -230,42 +248,137 @@ static void trocarPara(const LtItem *m, const char *ch) { lmaddon_escolher(m->id
 static void saltosAoAbrir(const LtItem *m) {
   emUmMinutoEMeio(m, A); trocarPara(m, B);
   CHECA(!T.pronto && PERTO(lmus_pos(), 90)); lmus_buscar(lmus_pos() + 10); CHECA(PERTO(lmus_pos(), 100));
-  quadros(20); CHECA(de(B) && PERTO(T.pos, 100) && PERTO(lmus_pos(), 100)); if (!surdo) CHECA(T.menor > 99);
+  assentada(); CHECA(de(B) && PERTO(T.pos, 100) && PERTO(lmus_pos(), 100)); if (!surdo) CHECA(T.menor > 99);
   // Tres vezes, uma delas ja antes de a fonte nova responder.
   emUmMinutoEMeio(m, A); lmaddon_escolher(m->id, B); lmus_fonte_mudou();
   CHECA(lmus_estado() == LM_RESOLVENDO && PERTO(lmus_pos(), 90)); lmus_buscar(lmus_pos() + 10); CHECA(PERTO(lmus_pos(), 100));
   ATE(!strcmp(lmus_fonte(), B)); lmus_buscar(lmus_pos() + 10); quadros(1); lmus_buscar(lmus_pos() + 10);
-  quadros(20); CHECA(de(B) && PERTO(T.pos, 120));
+  assentada(); CHECA(de(B) && PERTO(T.pos, 120));
   // Para tras tambem, ate o comeco.
-  emUmMinutoEMeio(m, A); trocarPara(m, B); lmus_buscar(20); quadros(20); CHECA(PERTO(T.pos, 20));
-  emUmMinutoEMeio(m, A); trocarPara(m, B); lmus_buscar(-5); quadros(20); CHECA(T.pos < 3 && lmus_pos() < 3);
+  emUmMinutoEMeio(m, A); trocarPara(m, B); lmus_buscar(20); assentada(); CHECA(PERTO(T.pos, 20));
+  emUmMinutoEMeio(m, A); trocarPara(m, B); lmus_buscar(-5); assentada(); CHECA(T.pos < 3 && lmus_pos() < 3);
   // Essa fonte nao toca: a seguinte abre no lugar escolhido.
   ruim = "b.test"; emUmMinutoEMeio(m, A); trocarPara(m, B); lmus_buscar(120);
-  ATE(!strcmp(lmus_fonte(), A)); quadros(20); CHECA(de(A) && PERTO(T.pos, 120)); ruim = "";
+  ATE(!strcmp(lmus_fonte(), A)); assentada(); CHECA(de(A) && PERTO(T.pos, 120)); ruim = "";
   // Uma musica que ainda abre pela primeira vez: o mesmo.
-  lmaddon_escolher(m->id, ""); lmus_tocar_lista(m, 1, 0); ATE(de(A)); CHECA(!T.pronto); lmus_buscar(60); quadros(20);
+  lmaddon_escolher(m->id, ""); lmus_tocar_lista(m, 1, 0); ATE(de(A)); CHECA(!T.pronto); lmus_buscar(60); assentada();
   CHECA(de(A) && PERTO(T.pos, 60) && PERTO(lmus_pos(), 60));
   // "Anterior" com a fonte nova abrindo no 1:30 volta ao comeco DESTA musica.
   { LtItem d[2], at; d[0] = *m; d[1] = *m; snprintf(d[0].id, sizeof d[0].id, "outra");
     lmus_tocar_lista(d, 2, 1); ATE(de(A)); ATE(video_tocando()); quadros(10); lmus_buscar(90); quadros(3); trocarPara(m, B);
-    lmus_anterior(); quadros(20); CHECA(lmus_atual(&at) && !strcmp(at.id, m->id) && de(B) && T.pos < 3); }
+    lmus_anterior(); assentada(); CHECA(lmus_atual(&at) && !strcmp(at.id, m->id) && de(B) && T.pos < 3); }
   // Pausada (logo no comeco ou no meio), a fonte nova fica parada e nao toca sozinha.
   for (int k = 0; k < 2; k++) {
     lmaddon_escolher(m->id, ""); lmus_tocar_lista(m, 1, 0); ATE(de(A)); ATE(video_tocando()); quadros(30);
     if (k) lmus_buscar(90);
     quadros(2); lmus_alternar_pausa(); trocarPara(m, B); quadros(60);
     CHECA(lmus_estado() == LM_PAUSADO && !video_tocando() && PERTO(lmus_pos(), k ? 90 : 0));   // antes dos 3 s, do comeco
-    lmus_alternar_pausa(); quadros(20); CHECA(de(B) && PERTO(T.pos, k ? 90.5 : 0.5));
+    lmus_alternar_pausa(); assentada(); CHECA(de(B) && PERTO(T.pos, k ? 90.5 : 0.5));
+  }
+}
+// O lugar pedido vale para tudo ate o tocador la chegar: para a barra, para o
+// salto seguinte, para "Anterior" e para a fonte que assumir se esta cair.
+static void lugarPedido(const LtItem *m) {
+  LtItem d[2], at; double p;
+  // Outra fonte: a barra nunca volta atras, nem com ela ja aberta e o salto a caminho.
+  emUmMinutoEMeio(m, A); lmaddon_escolher(m->id, B); lmus_fonte_mudou();
+  for (int i = 0; i < 60; i++) { quadro(); if (lmus_pos() < 89) { CHECA(!"a barra voltou atras"); break; } }
+  CHECA(de(B) && T.pos > 89 && T.pos < 95);
+  // Um +10 com ela abrindo e outro logo depois do pronto, com o primeiro salto ainda a caminho.
+  emUmMinutoEMeio(m, A); trocarPara(m, B); lmus_buscar(lmus_pos() + 10); ATE(T.pronto); lmus_buscar(lmus_pos() + 10);
+  assentada(); CHECA(de(B) && PERTO(T.pos, 110) && PERTO(lmus_pos(), 110));
+  // Ela cai nesse mesmo momento: a outra continua de la.
+  emUmMinutoEMeio(m, A); trocarPara(m, B); ATE(T.pronto); T.falhou = 1; ATE(de(A)); assentada(); CHECA(PERTO(T.pos, 90) && PERTO(lmus_pos(), 90));
+  // Pausada: fica la o tempo que for preciso, +10 conta de la, e Tocar toca de la.
+  emUmMinutoEMeio(m, A); lmus_alternar_pausa(); trocarPara(m, B); quadros(400);
+  CHECA(lmus_estado() == LM_PAUSADO && !video_tocando() && PERTO(lmus_pos(), 90)); lmus_buscar(lmus_pos() + 10); quadros(400);
+  CHECA(!video_tocando() && PERTO(lmus_pos(), 100)); lmus_alternar_pausa(); quadros(1); CHECA(PERTO(lmus_pos(), 100));
+  assentada(); CHECA(de(B) && PERTO(T.pos, 100) && PERTO(lmus_pos(), 100));
+  // Tocar com ela ainda abrindo; e Tocar e Pausar outra vez.
+  emUmMinutoEMeio(m, A); lmus_alternar_pausa(); trocarPara(m, B); quadros(1); CHECA(!T.pronto); lmus_alternar_pausa(); assentada();
+  CHECA(de(B) && PERTO(T.pos, 90) && PERTO(lmus_pos(), 90));
+  emUmMinutoEMeio(m, A); lmus_alternar_pausa(); trocarPara(m, B); lmus_alternar_pausa(); quadros(1); CHECA(!T.pronto); lmus_alternar_pausa(); quadros(100);
+  CHECA(lmus_estado() == LM_PAUSADO && !video_tocando() && PERTO(lmus_pos(), 90));
+  // No comeco da musica, ou depois de voltar ao comeco, com a fonte nova ainda procurada.
+  lmaddon_escolher(m->id, ""); lmus_tocar_lista(m, 1, 0); ATE(de(A)); ATE(T.pronto); quadros(20);
+  lmaddon_escolher(m->id, B); lmus_fonte_mudou(); CHECA(lmus_estado() == LM_RESOLVENDO); lmus_buscar(60); CHECA(PERTO(lmus_pos(), 60));
+  ATE(de(B)); assentada(); CHECA(PERTO(T.pos, 60));
+  lmus_buscar(8); assentada(); lmaddon_escolher(m->id, A); lmus_fonte_mudou(); CHECA(lmus_estado() == LM_RESOLVENDO);
+  lmus_buscar(lmus_pos() - 10); CHECA(lmus_pos() < 0.1); lmus_buscar(lmus_pos() + 10); lmus_buscar(lmus_pos() + 10); CHECA(PERTO(lmus_pos(), 20));
+  lmus_buscar(9999); CHECA(lmus_pos() <= 200); lmus_buscar(20);   // nunca alem do fim
+  ATE(de(A)); assentada(); CHECA(PERTO(T.pos, 20) && PERTO(lmus_pos(), 20));
+  // "Anterior" com ela ainda procurada: o comeco desta musica, e so depois a de antes.
+  d[0] = *m; d[1] = *m; snprintf(d[0].id, sizeof d[0].id, "outra");
+  for (int k = 1; k < 3; k++) {
+    lmaddon_escolher(m->id, ""); lmus_tocar_lista(d, 2, 1); ATE(de(A)); ATE(T.pronto); lmus_buscar(90); assentada();
+    lmaddon_escolher(m->id, B); lmus_fonte_mudou(); CHECA(lmus_estado() == LM_RESOLVENDO);
+    for (int i = 0; i < k; i++) { lmus_anterior(); CHECA(lmus_pos() < 0.1); }
+    CHECA(lmus_atual(&at) && !strcmp(at.id, k == 1 ? m->id : "outra")); ATE(lmus_estado() == LM_TOCANDO); assentada(); CHECA(T.pos < 3);
+  }
+  // Sem trocar de fonte: dois saltos seguidos somam-se, para a frente e para tras...
+  emUmMinutoEMeio(m, A); assentada(); p = T.pos;
+  lmus_buscar(lmus_pos() + 10); lmus_buscar(lmus_pos() + 10); if (!tv.antigo) lmus_passo(1);
+  CHECA(PERTO(lmus_pos(), p + 20)); quadros(1); CHECA(PERTO(lmus_pos(), p + 20)); assentada(); CHECA(PERTO(T.pos, p + 20) && PERTO(lmus_pos(), p + 20));
+  p = T.pos; lmus_buscar(lmus_pos() - 10); if (!tv.antigo) lmus_passo(1);
+  CHECA(PERTO(lmus_pos(), p - 10)); quadros(1); lmus_buscar(lmus_pos() - 10); quadros(1); CHECA(PERTO(lmus_pos(), p - 20)); assentada(); CHECA(PERTO(T.pos, p - 20) && PERTO(lmus_pos(), p - 20));
+  // ... e a barra segue a musica depois disso.
+  quadros(200); CHECA(lmus_pos() > p - 20 + 9 && lmus_pos() - T.pos < 0.3 && T.pos - lmus_pos() < 0.3);
+  // "Anterior" duas vezes seguidas: o comeco, e a de antes.
+  lmus_tocar_lista(d, 2, 1); ATE(de(A)); ATE(T.pronto); lmus_buscar(90); assentada();
+  lmus_anterior(); CHECA(lmus_pos() < 0.1 && lmus_atual(&at) && !strcmp(at.id, m->id)); lmus_anterior(); CHECA(lmus_atual(&at) && !strcmp(at.id, "outra"));
+  // Um salto que a TV nunca faz: a barra volta a dizer onde a musica esta.
+  if (tv.demora) {
+    Uint32 antes = tv.demora;
+    emUmMinutoEMeio(m, A); assentada(); tv.demora = 3600000u; lmus_buscar(180); quadros(40); CHECA(PERTO(lmus_pos(), 180));
+    quadros(160); CHECA(T.pos > 95 && T.pos < 110 && lmus_pos() - T.pos < 0.3 && T.pos - lmus_pos() < 0.3); tv.demora = antes;
+  }
+}
+// Toques ao acaso (saltos, pausa, troca de fonte, a fonte que cai): a barra diz
+// sempre o ultimo lugar pedido mais o que tocou desde entao, e a musica acaba la.
+#ifndef SEMENTE
+#define SEMENTE 7
+#endif
+static void aoAcaso(const LtItem *m, unsigned s) {
+  const char *f = A;
+  double quer = 90; Uint32 desde = 0; int caiu = 0, antes = falhas;
+#define SORTE(n) ((int)((s = s * 1103515245u + 12345u) >> 16) % (n))
+  // Na Samsung um salto de menos de 2,5 s nao se distingue de "ja chegou".
+  const double folga = tv.demora ? 2.6 : 0.6;
+#define NO_LUGAR(x) ((x) > quer - folga && (x) < quer + (SDL_GetTicks() - desde) / 1000.0 + folga)
+  emUmMinutoEMeio(m, A);
+  for (int v = 0; v < 200 && falhas == antes; v++) {
+    lmus_buscar(quer = 40 + SORTE(100)); desde = SDL_GetTicks();
+    for (int k = 1 + SORTE(8); k > 0; k--) {
+      double p = lmus_pos();
+      int o = SORTE(8);
+      if (o < 2 && p < 160) { lmus_buscar(quer = p + 10); desde = SDL_GetTicks(); }
+      else if (o == 2 && p > 20) { lmus_buscar(quer = p - 10); desde = SDL_GetTicks(); }
+      else if (o == 3) lmus_alternar_pausa();
+      else if (o == 4) { f = f == A ? B : A; lmaddon_escolher(m->id, f); lmus_fonte_mudou(); caiu = 0; }
+      else if (o == 5 && !caiu && T.pronto && lmus_estado() != LM_RESOLVENDO) { T.falhou = 1; caiu = 1; quadros(1); }
+      CHECA(NO_LUGAR(lmus_pos())); quadros(SORTE(3) ? SORTE(8) : SORTE(60)); CHECA(NO_LUGAR(lmus_pos()));
+    }
+    ATE(lmus_estado() != LM_RESOLVENDO && T.pronto); quadros(2); CHECA(video_tocando() == (lmus_estado() == LM_TOCANDO));
+    if (lmus_estado() == LM_PAUSADO) lmus_alternar_pausa();
+    assentada(); CHECA(lmus_estado() == LM_TOCANDO && NO_LUGAR(T.pos) && NO_LUGAR(lmus_pos()) && lmus_pos() - T.pos < 0.3 && T.pos - lmus_pos() < 0.3);
+    if (falhas != antes) printf("  ^ ao acaso, volta %d\n", v);
   }
 }
 // LG e Samsung: sem YouTube Music, e surdas antes do pronto.
 static int outrasTvs(void) {
+  static const struct { const char *nome; Uint32 demora; int segura, antigo, cedo; } TVS[] = {
+    { "LG", 0, 0, 0, 1 }, { "Samsung", 800, 0, 0, 0 }, { "Samsung de 2018 a 2020", 800, 1, 0, 0 }, { "Samsung .wgt", 1200, 0, 1, 0 } };
   LtItem m;
   surdo = 1;
   por("https://a.test", A); por("https://b.test", B);
   m = doAddon("night drive", A, 'a');
-  saltosAoAbrir(&m);
-  lmus_parar(); assentar();
+  for (size_t i = 0; i < sizeof TVS / sizeof *TVS; i++) {
+    int antes = falhas;
+    memcpy(&tv, &TVS[i], sizeof tv);
+    saltosAoAbrir(&m); lugarPedido(&m); aoAcaso(&m, SEMENTE);
+    lmus_parar(); assentar();
+    if (falhas != antes) printf("  ^ %s\n", tv.nome);
+  }
   if (falhas) { printf("lmusica_fontes (LG, Samsung): %d falha(s)\n", falhas); return 1; }
   printf("lmusica_fontes (LG, Samsung): ok\n");
   return 0;
@@ -308,7 +421,7 @@ int main(int c, char **v) {
   lmus_alternar_pausa(); T.falhou = 1; ATE(!strcmp(lmus_fonte(), A)); quadros(10); CHECA(lmus_estado() == LM_PAUSADO && T.pausa);
   // E a proxima musica comeca tocando.
   lmus_tocar_lista(l, 1, 0); ATE(de(A)); CHECA(!T.pausa);
-  saltosAoAbrir(&m);
+  saltosAoAbrir(&m); lugarPedido(&m); aoAcaso(&m, SEMENTE);
 
   // Um clipe com o comeco sem musica (0:00 a 0:12): pulado quando ela comeca do
   // zero, e nunca quando ela continua de 1:30, vinda de um addon.
