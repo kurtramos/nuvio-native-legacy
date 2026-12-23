@@ -111,8 +111,9 @@ const char *lmus_fonte(void);            // "yt", a chave do addon ou "" (local,
 // id do addon podem levar o link da pessoa, e as salvas vao para a LegaSync).
 // 1 = `out` pronto, 0 = procurando (chame de novo), -1 = nao esta la.
 int  lmus_salvavel(const LtItem *it, LtItem *out);
-// O coracao: salva ou tira. A de um addon espera pelo par em fundo, numa fila;
-// `_passo` (todo quadro) acaba as que ja o tem. 1 = as salvas mudaram agora.
+// O coracao: salva ou tira, como a tela o mostra (lmus_salva). A de um addon ainda sem
+// par espera por ele em fundo, numa fila, e entao so salva; `_passo` (todo quadro)
+// acaba as que ja o tem. 1 = as salvas mudaram agora.
 int  lmus_salvar_alternar(const LtItem *it);
 int  lmus_salvar_passo(void);
 int  lmus_salva(const char *id);        // esta nas salvas (tambem a de um addon)

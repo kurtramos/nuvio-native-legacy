@@ -38,7 +38,7 @@ H
 um() {   # flag do alvo, pasta dele
   mkdir -p "$d/$2/dados"
   $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$1" -DNV_GLES_NO_MAC -include tests/fios.h "$LMUSICA" src/lmaddon.c src/lmaddon_core.c \
-    src/lmstudio_core.c src/legacytube_texto.c src/js.c src/redeurl.c tests/fios.c tests/lmusica_fontes.c -I"$d/inc" -Isrc -lpthread -lm -o "$d/$2/t" -O1 -g
+    src/lmstudio_core.c src/legacytube_texto.c src/ltbib.c src/js.c src/redeurl.c tests/fios.c tests/lmusica_fontes.c -I"$d/inc" -Isrc -lpthread -lm -o "$d/$2/t" -O1 -g
   "$d/$2/t" "$d/$2/dados" > "$d/$2/saida" 2>&1 || { grep -v '^\[legacymusic\]\|^\[lmaddon\]' "$d/$2/saida"; exit 1; }
   grep -v '^\[legacymusic\]\|^\[lmaddon\]' "$d/$2/saida"
 }

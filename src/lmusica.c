@@ -495,6 +495,14 @@ int lmus_salva(const char *id) {
 static struct { LtItem it; char de[100]; } salvar[N_SALVAR];
 static int nSalvar;
 static void quemSalva(char *d, size_t n) { snprintf(d, n, "%d %s", perfis_ativo(), sessao_usuario()); }
+// `r` e o de lmus_salvavel (-2 = de quem ja saiu). Quem esperou viu o coracao vazio e
+// pediu para SALVAR: se outra copia da mesma musica ja a salvou, trocar de novo tirava-a.
+static int acabarCoracao(int r, const LtItem *it, int esperou) {
+  if (r == -1) ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Não dá para salvar: esta música não está no YouTube Music"), 3500u, 0);
+  if (r <= 0 || (esperou && ltbib_depois_tem(legacytube_bib(), it->id))) return 0;
+  ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, it, (long long)time(NULL));
+  return 1;
+}
 int lmus_salvar_passo(void) {
   char quem[sizeof salvar[0].de];
   int mudou = 0;
@@ -505,21 +513,23 @@ int lmus_salvar_passo(void) {
     int r = strcmp(salvar[i].de, quem) ? -2 : lmus_salvavel(&salvar[i].it, &it);
     if (!r) { i++; continue; }                         // procurando: tenta de novo no quadro seguinte
     memmove(&salvar[i], &salvar[i + 1], sizeof *salvar * (size_t)(--nSalvar - i));
-    if (r == -1) ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Não dá para salvar: esta música não está no YouTube Music"), 3500u, 0);
-    else if (r > 0) { ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &it, (long long)time(NULL)); mudou = 1; }
+    mudou |= acabarCoracao(r, &it, 1);
   }
   if (mudou) legacytube_bib_gravar();
   return mudou;
 }
 int lmus_salvar_alternar(const LtItem *it) {
   char quem[sizeof salvar[0].de];
-  int i;
+  LtItem x;
+  int i, r, mudou = 0;
   quemSalva(quem, sizeof quem);
   for (i = 0; i < nSalvar && (strcmp(salvar[i].it.id, it->id) || strcmp(salvar[i].de, quem)); i++) {}
-  if (i == nSalvar && nSalvar < N_SALVAR) {            // a mesma, ainda a espera: um coracao so
+  if (i < nSalvar) return lmus_salvar_passo();         // a mesma, ainda a espera: um coracao so
+  if ((r = lmus_salvavel(it, &x))) { if ((mudou = acabarCoracao(r, &x, 0))) legacytube_bib_gravar(); }
+  else if (nSalvar < N_SALVAR) {
     salvar[nSalvar].it = *it; snprintf(salvar[nSalvar].de, sizeof salvar[0].de, "%s", quem); nSalvar++;
-  }
-  return lmus_salvar_passo();
+  } else ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Muitas tentativas. Espere um minuto e tente de novo."), 3500u, 0);
+  return lmus_salvar_passo() | mudou;
 }
 void lmus_fonte_mudou(void) {
   agoraFonte[0] = 0;

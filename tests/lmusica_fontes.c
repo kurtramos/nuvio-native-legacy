@@ -66,9 +66,12 @@ int rede_pedir(const RedePedido *p, RedeResposta *r) {
   pthread_mutex_lock(&tr); if (strlen(pedidos) + strlen(p->url) + 2 < sizeof pedidos) { strcat(pedidos, p->url); strcat(pedidos, "\n"); } pthread_mutex_unlock(&tr);
   if (strstr(p->url, "/manifest.json")) snprintf(b, sizeof b, "{\"id\":\"id.%.1s\",\"name\":\"Addon %.1s\",\"version\":\"1.0\",\"resources\":[\"search\",\"stream\"]}", h, h);
   else if (strstr(p->url, "/search")) {
-    if (h[0] == 'a' && strstr(p->url, "coracoes")) {     // cinco musicas do mesmo addon, sem par conhecido
+    const char *cor = h[0] == 'a' ? strstr(p->url, "coracoes-") : NULL;
+    if (cor) {     // cinco musicas do mesmo addon (a quarta e a primeira, de outro album); com outra letra, os ids sao outros
+      static const char *const TIT[] = { "Night Drive", "Quiet Harbour", "Silver Rain", "Night Drive", "North Star" };
+      static const int DUR[] = { 200, 150, 180, 200, 170 };
       size_t j = (size_t)snprintf(b, sizeof b, "{\"tracks\":[");
-      for (int i = 0; i < 5; i++) j += (size_t)snprintf(b + j, sizeof b - j, "%s{\"id\":\"h%d\",\"title\":\"Night Drive\",\"artist\":\"Neon Coast\",\"duration\":200}", i ? "," : "", i);
+      for (int i = 0; i < 5; i++) j += (size_t)snprintf(b + j, sizeof b - j, "%s{\"id\":\"h%c%d\",\"title\":\"%s\",\"artist\":\"Neon Coast\",\"duration\":%d}", i ? "," : "", cor[9], i, TIT[i], DUR[i]);
       snprintf(b + j, sizeof b - j, "]}");
     } else
     if (h[0] == 'c' || (soDe && h[0] != soDe)) snprintf(b, sizeof b, "{\"tracks\":[]}");
@@ -100,7 +103,8 @@ static char *responder(const char *acao, const char *arg) {
   if (!strcmp(acao, "buscarMusica")) {
     __atomic_add_fetch(&buscas, 1, __ATOMIC_SEQ_CST);
     fio_preso(&buscaLenta);
-    return strdup("{\"itens\":[" ITEM("YTpar", "Night Drive", "Neon Coast", "201") "," ITEM("YTcais", "Quiet Harbour", "Neon Coast", "150") "]}");
+    return strdup("{\"itens\":[" ITEM("YTpar", "Night Drive", "Neon Coast", "201") "," ITEM("YTcais", "Quiet Harbour", "Neon Coast", "150") ","
+                  ITEM("YTchuva", "Silver Rain", "Neon Coast", "181") "," ITEM("YTnorte", "North Star", "Neon Coast", "170") "]}");
   }
   if (!strcmp(acao, "radioMusica")) return strdup(RADIO);
   return strdup("");
@@ -131,13 +135,10 @@ int legacytube_disponivel(void) { return 1; }
 #else
 int legacytube_disponivel(void) { return 0; }
 #endif
-static LtBib bib;
+static LtBib bib;                    // as salvas de verdade (src/ltbib.c)
 struct LtBib *legacytube_bib(void) { return &bib; }
-void legacytube_bib_gravar(void) {}
-static int salvas;
-int ltbib_depois_alternar(LtBib *b, int m, const LtItem *it, long long q) { (void)b; (void)m; (void)it; (void)q; salvas++; return 1; }
-int ltbib_depois_tem(const LtBib *b, const char *id) { (void)b; (void)id; return 0; }
-void ltbib_hist_registrar(LtBib *b, int m, const LtItem *it, double p, double d, long long q) { (void)b; (void)m; (void)it; (void)p; (void)d; (void)q; }
+static int gravadas;
+void legacytube_bib_gravar(void) { gravadas++; }
 void lmpv_radio_iniciado(const LtItem *s) { (void)s; }
 
 // --- ajustes e o resto da tela ----------------------------------------------------
@@ -149,8 +150,8 @@ unsigned ajustes_lm_timer_geracao(void) { return 0; }
 void ajustes_lm_timer_desligar(void) {}
 static int radioFim;
 int ajustes_lm_radio_fim(void) { return radioFim; }
-static int avisosErro;
-void ilha_avisar(const char *c, int tipo, const char *i, const char *t, unsigned ms, int p) { (void)c; (void)i; (void)t; (void)ms; (void)p; avisosErro += tipo == ILHA_ERRO; }
+static int avisosErro, avisosInfo;
+void ilha_avisar(const char *c, int tipo, const char *i, const char *t, unsigned ms, int p) { (void)c; (void)i; (void)t; (void)ms; (void)p; avisosErro += tipo == ILHA_ERRO; avisosInfo += tipo == ILHA_INFO; }
 void som_musica_url(const char *u) { (void)u; }
 int player_aberto(void) { return 0; }
 int player_mini_ativo(void) { return 0; }
@@ -401,6 +402,48 @@ static int outrasTvs(void) {
   return 0;
 }
 
+// O CORACAO numa musica de addon: ela salva a mesma do YouTube Music, e o par demora.
+static void achadosDe(const char *q, LmaAchado *h) {
+  soDe = 'a'; lmaddon_buscar(q); assentar(); soDe = 0;
+  CHECA(lmaddon_achados(h, 8) == 5);
+}
+static void esperar(int n) { for (int i = 0; i < n; i++) { quadro(); lmus_salvar_passo(); } }
+#define SALVA(id) ltbib_depois_tem(&bib, id)
+static void coracoes(void) {
+  LmaAchado h[8];
+  LtItem yt = musica("YTpar", "Night Drive", 201), x;
+  ltbib_zerar(&bib);
+  // Seguidos, com o par ainda procurado: nenhum se perde, e dois toques na mesma sao um so.
+  achadosDe("coracoes-a", h); fio_mudar(&buscaLenta, 1);
+  for (int i = 0; i < 3; i++) { CHECA(!lmus_salvar_alternar(&h[i].it)); CHECA(!lmus_salvar_alternar(&h[i].it)); }
+  quadros(3); lmus_salvar_passo(); CHECA(!bib.nDepois); fio_mudar(&buscaLenta, 0); esperar(200);
+  CHECA(bib.nDepois == 3 && SALVA("YTpar") && SALVA("YTcais") && SALVA("YTchuva") && lmus_salva(h[0].it.id));
+  // Com o par ja sabido, o coracao cheio tira e o vazio poe, logo.
+  CHECA(lmus_salvar_alternar(&h[0].it) && !SALVA("YTpar") && !lmus_salva(h[0].it.id)); CHECA(lmus_salvar_alternar(&h[0].it) && SALVA("YTpar"));
+  // Duas copias da mesma musica a espera: fica salva (a segunda nao tira a primeira).
+  ltbib_zerar(&bib); achadosDe("coracoes-b", h); fio_mudar(&buscaLenta, 1);
+  lmus_salvar_alternar(&h[0].it); lmus_salvar_alternar(&h[3].it); fio_mudar(&buscaLenta, 0); esperar(200);
+  CHECA(bib.nDepois == 1 && SALVA("YTpar") && lmus_salva(h[0].it.id) && lmus_salva(h[3].it.id));
+  // Uma a espera, e o coracao na do YouTube Music: tambem fica.
+  ltbib_zerar(&bib); achadosDe("coracoes-c", h); fio_mudar(&buscaLenta, 1);
+  lmus_salvar_alternar(&h[0].it); CHECA(lmus_salvar_alternar(&yt) && SALVA("YTpar")); fio_mudar(&buscaLenta, 0); esperar(200);
+  CHECA(bib.nDepois == 1 && SALVA("YTpar"));
+  // Ja salva antes pelo YouTube Music: o coracao, que aparecia vazio, enche; o toque seguinte tira.
+  ltbib_zerar(&bib); lmus_salvar_alternar(&yt); achadosDe("coracoes-d", h); CHECA(SALVA("YTpar") && !lmus_salva(h[0].it.id)); lmus_salvar_alternar(&h[0].it); esperar(100);
+  CHECA(SALVA("YTpar") && lmus_salva(h[0].it.id)); CHECA(lmus_salvar_alternar(&h[0].it) && !bib.nDepois);
+  // O de quem saiu nao vai para outra pessoa.
+  ltbib_zerar(&bib); achadosDe("coracoes-e", h); fio_mudar(&buscaLenta, 1);
+  lmus_salvar_alternar(&h[1].it); quem = "bob"; lmus_salvar_alternar(&h[4].it); fio_mudar(&buscaLenta, 0); esperar(200); quem = "ana";
+  CHECA(bib.nDepois == 1 && SALVA("YTnorte"));
+  // Dezesseis esperam; o seguinte avisa em vez de sumir, e a do YouTube Music nao precisa de lugar.
+  ltbib_zerar(&bib); achadosDe("coracoes-f", h); fio_mudar(&buscaLenta, 1); x = h[2].it;
+  for (int i = 0; i < 16; i++) { snprintf(x.id, sizeof x.id, "adn:cheia%02d", i); lmus_salvar_alternar(&x); }
+  avisosInfo = 0; lmus_salvar_alternar(&h[1].it); CHECA(avisosInfo == 1);
+  CHECA(lmus_salvar_alternar(&yt) && SALVA("YTpar")); gravadas = 0; fio_mudar(&buscaLenta, 0); esperar(900);
+  CHECA(bib.nDepois == 2 && SALVA("YTchuva") && !SALVA("YTcais") && gravadas == 1);
+  lmus_salvar_alternar(&h[1].it); esperar(100); CHECA(SALVA("YTcais"));      // e ha lugar outra vez
+}
+
 int main(int c, char **v) {
   LtItem m, l[2], x;
   snprintf(pasta, sizeof pasta, "%s", c > 1 ? v[1] : ".");
@@ -474,16 +517,7 @@ int main(int c, char **v) {
   ATE(lmus_estado() == LM_PARADO); quadros(20);
   { LtItem at; CHECA(lmus_estado() == LM_PARADO && lmus_atual(&at) && !strcmp(at.id, l[0].id)); } ruim = ""; ytRuim = 0;
 
-  // Coracoes seguidos em musicas de addon, com o par delas ainda procurado: nenhum
-  // se perde, dois toques na mesma sao um so, e os de quem saiu nao vao para outro.
-  { LmaAchado h[8]; int n;
-    soDe = 'a'; lmaddon_buscar("coracoes"); assentar(); soDe = 0; n = lmaddon_achados(h, 8); CHECA(n == 5);
-    salvas = 0; fio_mudar(&buscaLenta, 1);
-    for (int i = 0; i < 3; i++) { lmus_salvar_alternar(&h[i].it); lmus_salvar_alternar(&h[i].it); }
-    quadros(3); lmus_salvar_passo(); CHECA(!salvas); fio_mudar(&buscaLenta, 0);
-    for (int i = 0; i < 200; i++) { quadro(); lmus_salvar_passo(); } CHECA(salvas == 3);
-    fio_mudar(&buscaLenta, 1); lmus_salvar_alternar(&h[3].it); quem = "bob"; lmus_salvar_alternar(&h[4].it); fio_mudar(&buscaLenta, 0);
-    for (int i = 0; i < 200; i++) { quadro(); lmus_salvar_passo(); } CHECA(salvas == 4); quem = "ana"; }
+  coracoes();
 
   // A de um addon que nao diz a duracao: a do tocador serve, e a fila continua.
   por("https://d.test", D); radioFim = 1; durFaixa = 150; buscas = 0;
