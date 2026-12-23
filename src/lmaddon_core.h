@@ -21,6 +21,9 @@ enum { LMA_LINK_OK = 0, LMA_LINK_VAZIO, LMA_LINK_RUIM, LMA_LINK_INSEGURO };
 // "/" sobrando, com esquema. A query do link fica ("base?chave=x"). http:// so
 // passa num endereco de casa (lma_url_de_casa).
 int  lma_link_base(const char *txt, char *dst, size_t n);
+// O link no meio de um texto colado (a mensagem inteira, com aspas, com pontuacao).
+// 1 = achou um; 0 = nao ha link, e dst fica com a primeira palavra (ou vazio).
+int  lma_link_do_texto(const char *txt, char *dst, size_t n);
 // 1 se o host e da rede de casa: 10/8, 172.16/12, 192.168/16, 169.254/16,
 // 127/8, localhost, *.local, *.lan, *.home.arpa, nome sem ponto e IPv6 local.
 int  lma_url_de_casa(const char *url);

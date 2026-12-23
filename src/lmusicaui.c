@@ -750,9 +750,11 @@ static const char *iconeAcao(int ac) {
 // A de um addon so se salva pela do YouTube Music (lmus_salvavel): enquanto
 // procura, _atualizar tenta de novo.
 static LtItem salvarIt;
+static int salvarPerfil;   // de quem e o coracao: outro perfil nao recebe a musica
 static void salvarPendente(void) {
   LtItem it;
   int r;
+  if (salvarIt.id[0] && salvarPerfil != perfis_ativo()) salvarIt.id[0] = 0;
   if (!salvarIt.id[0] || !(r = lmus_salvavel(&salvarIt, &it))) return;
   salvarIt.id[0] = 0;
   if (r < 0) {
@@ -762,7 +764,7 @@ static void salvarPendente(void) {
   ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &it, (long long)time(NULL));
   legacytube_bib_gravar(); proximaCopia = 0;
 }
-static void alternarSalva(const LtItem *it) { salvarIt = *it; salvarPendente(); }
+static void alternarSalva(const LtItem *it) { salvarIt = *it; salvarPerfil = perfis_ativo(); salvarPendente(); }
 static void executar(int ac) {
   switch (ac) {
     case AC_TOCAR:

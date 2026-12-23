@@ -25,6 +25,10 @@ static void testar_link(void) {
   base("192.168.1.20:8080", LMA_LINK_OK, "http://192.168.1.20:8080");
   base("http://nas:9000/manifest.json", LMA_LINK_OK, "http://nas:9000");
   base("http://nas.local/manifest.json", LMA_LINK_OK, "http://nas.local");
+  base("http://nas/manifest.json", LMA_LINK_OK, "http://nas"); base("nas/manifest.json", LMA_LINK_OK, "http://nas"); base("https://nas/manifest.json", LMA_LINK_OK, "https://nas");
+  base("http://nas", LMA_LINK_OK, "http://nas"); base("nas", LMA_LINK_RUIM, ""); base("localhost:9000", LMA_LINK_OK, "http://localhost:9000");
+  base("a.example/cfg?u=https://b.example/y", LMA_LINK_OK, "https://a.example/cfg?u=https://b.example/y"); base("a.example/https://b.example/y", LMA_LINK_OK, "https://a.example/https://b.example/y");
+  base("veja:https://a.example/x", LMA_LINK_RUIM, ""); base("(https://a.example/x)", LMA_LINK_RUIM, ""); base("://a.example", LMA_LINK_RUIM, ""); base("https://", LMA_LINK_RUIM, "");
   base("http://192.168.1.20.a.example/", LMA_LINK_INSEGURO, "");
   // usuario:senha@ nao vai no pedido: recusado aqui, e nao "sem resposta" depois.
   base("http://192.168.1.20@a.example/", LMA_LINK_RUIM, "");
@@ -50,6 +54,49 @@ static void testar_link(void) {
   assert(!lma_url_de_casa("http://[fd00::1/") && !lma_url_segura("https://[fd00::1]x/") && lma_url_de_casa("http://[fe80::1%25wlan0]:80/"));
   assert(!lma_url_segura("https://a.example/a b") && !lma_url_segura("https:///x") && !lma_url_segura("data:x"));
   lma_host("https://u:segredo@a.example:8443/KEY", h, sizeof h); assert(!strcmp(h, "a.example"));
+}
+// O link no meio do que foi colado.
+static void texto(const char *in, int r, const char *out) {
+  char b[1100];
+  int v = lma_link_do_texto(in, b, sizeof b);
+  if (v != r || strcmp(b, out)) { fprintf(stderr, "texto \"%s\": %d \"%s\"\n", in, v, b); assert(0); }
+}
+static void testar_texto(void) {
+#define M "https://a.example/K-e_y=/manifest.json"
+  char g[3000];
+  // Um link limpo nao muda.
+  static const char *const LIMPO[] = { M, "http://192.168.1.20:7000/k/manifest.json", "stremio://a.example/manifest.json", "a.example/x", "nas:9000",
+    "nas/manifest.json", "http://[fd00::20]:8080/manifest.json", "[fd00::20]:8080/x", "https://a.example/a=1|b=2/manifest.json", "https://a.example/manifest.json?k=1&b=(2)#x",
+    "https://a.example/cfg?u=https://b.example/manifest.json", "a.example/cfg?u=https://b.example/y", "https://p.example/https://a.example/x", "https://a.example/x?t=abc==",
+    "https://a.example/manifest.json/", "http://a.example/manifest.json", "https://a.example/\xc3\xa9/x", "https://a.example/~u/$x/m-_" };
+  for (size_t i = 0; i < sizeof LIMPO / sizeof *LIMPO; i++) {
+    char b[LMA_BASE_MAX], d[LMA_BASE_MAX];
+    int r = lma_link_base(LIMPO[i], b, sizeof b);
+    texto(LIMPO[i], 1, LIMPO[i]);
+    // O que se guarda e lido de novo sem mudar.
+    if (r == LMA_LINK_OK) assert(lma_link_base(b, d, sizeof d) == LMA_LINK_OK && !strcmp(b, d)); else assert(r == LMA_LINK_INSEGURO);
+  }
+  // Uma mensagem inteira, com o que cerca o link.
+  texto("  Here it is: " M " enjoy!", 1, M); texto("\n" M "\r\n", 1, M);
+  texto("(" M ")", 1, M); texto("[Add-on](" M ")", 1, M); texto("[a.b/c](" M ").", 1, M); texto("<" M ">", 1, M); texto("\"" M "\",", 1, M);
+  texto("'" M "'", 1, M); texto("`" M "`", 1, M); texto("**" M "**", 1, M); texto("_" M "_", 1, M); texto(M ":", 1, M); texto(M "?", 1, M); texto(M "...", 1, M);
+  texto("veja:" M, 1, M); texto("Link" M, 1, M); texto("1." M, 1, M); texto("HTTPS://A.example/Manifest.JSON!", 1, "HTTPS://A.example/Manifest.JSON");
+  texto("(a.example/x)", 1, "a.example/x"); texto("https://a.example/x.", 1, "https://a.example/x"); texto("https://a.example/x_(1).", 1, "https://a.example/x_(1)");
+  // Pontuacao de outras escritas e espacos que nao se ve.
+  texto(M "\xe3\x80\x82", 1, M); texto("\xe3\x80\x8c" M "\xe3\x80\x8d", 1, M); texto("\xef\xbc\x88" M "\xef\xbc\x89", 1, M); texto(M "\xe3\x82\x92\xe8\xbf\xbd\xe5\x8a\xa0", 1, M);
+  texto("\xef\xbb\xbf" M, 1, M); texto(M "\xc2\xa0oi", 1, M); texto(M "\xe2\x80\x8b", 1, M); texto("\xe2\x80\x9c" M "\xe2\x80\x9d", 1, M); texto("\xc2\xab" M "\xc2\xbb", 1, M);
+  // Varios links: o que termina em manifest.json, depois o que tem https.
+  texto("Site: https://site.example  Addon: " M, 1, M); texto(M " https://b.example/manifest.json", 1, M); texto("https://site.example https://b.example", 1, "https://site.example");
+  texto("a.example/K/manifest.json\nhttps://chat.example/x", 1, "a.example/K/manifest.json"); texto("a.example/K/manifest.json " M, 1, M);
+  texto("It ends in manifest.json: https://a.example/x", 1, "https://a.example/x"); texto("https://chat.example/x and/or a.example/y", 1, "https://chat.example/x");
+  texto("ftp://b.example/x a.example/y", 1, "a.example/y"); texto("Try a.example/y and/or b.example/z", 1, "a.example/y"); texto("http://a.example/manifest.json", 1, "http://a.example/manifest.json");
+  // Sem link: a primeira palavra (ou a que mais parece um), e a tela diz o que faltou.
+  texto("", 0, ""); texto(NULL, 0, ""); texto(" \n\xc2\xa0 ", 0, ""); texto("...", 0, ""); texto("ola mundo", 0, "ola"); texto("and/or", 0, "and/or"); texto("https://", 0, "https:/" "/"); texto("oi ftp://b.example/x", 0, "ftp://b.example/x"); texto("://", 0, "://"); texto("x://", 0, "x://");
+  // Comprido demais nao vira outro link, e nada passa do lugar que tem.
+  memset(g, 'a', sizeof g - 1); g[sizeof g - 1] = 0; memcpy(g, "https://a.example/", 18);
+  { char b[1100], c[8] = "1234567"; assert(!lma_link_do_texto(g, b, sizeof b) && strlen(b) == LMA_BASE_MAX - 1); assert(lma_link_do_texto(M, c, sizeof c) == 1 && !strcmp(c, "https:/")); }
+  g[2000] = ' '; memcpy(g + 2001, M, sizeof M); texto(g, 1, M);
+#undef M
 }
 static void testar_manifesto(void) {
   LmaManifesto m;
@@ -210,7 +257,8 @@ static void testar_ficha(void) {
   lma_mover(v, sizeof *v, 4, 0, 2); assert(v[0] == 1 && v[2] == 4 && v[3] == 3);
 }
 int main(void) {
-  testar_link(); testar_manifesto(); testar_busca(); testar_stream(); testar_casar(); testar_ficha();
+  testar_link();
+  testar_texto(); testar_manifesto(); testar_busca(); testar_stream(); testar_casar(); testar_ficha();
   printf("lmaddon: ok\n");
   return 0;
 }

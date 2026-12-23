@@ -92,6 +92,8 @@ enum { ESC_ADDON = 0, ESC_NOVO, ESC_YT };
 typedef struct { int id, zona, off; GfxRect r; } Item;
 static Item it[80];
 static int nIt, medindo, menor;
+static int itCam = -1;                                // de que camada e a lista `it`
+static int camAgora(void) { return tela * 100 + modal * 10 + folha * 2 + movendo; }
 static float folga, cy0, cy1;                         // sobra do cartao; faixa que recebe toque
 static float aperto = 0.86f;                          // com `menor`: quanto as linhas das opcoes encolhem
 
@@ -101,6 +103,28 @@ static int selIdx(void) { return achar(selCh); }
 
 static void focar(int id, int z) { foco = id; zona = z; focoMudou = 1; }
 static void atualizarLista(void) { nV = lmaddon_lista(V, LMA_MAX); }
+// TV: o painel mostra a linha em foco.
+static void marcarLinha(void) {
+  if (tela != T_LISTA || cel() || zona || modal || movendo) return;
+  if (foco >= I_LINHA && foco < I_LINHA + nV) { selItem = foco; snprintf(selCh, sizeof selCh, "%s", V[foco - I_LINHA].chave); }
+  else if (foco == I_ADD || foco == I_YT) selItem = foco;
+}
+// A lista muda por baixo (LegaSync): o foco e o painel seguem o addon, nao o lugar.
+// Se ele saiu, ficam com quem tomou o lugar dele.
+static void seguirAddon(void) {
+  int i = selIdx(), era = selItem - I_LINHA, linha = era >= 0 && era < LMA_MAX;
+  if (i < 0) {
+    i = !linha ? 0 : era < nV ? era : nV - 1;
+    snprintf(selCh, sizeof selCh, "%s", V[i].chave);
+    folha = 0; okArmado = 0;
+    if (modal != M_ESCOLHA || esc.de != ESC_YT) modal = M_NADA;
+    if (linha && !modal) { selItem = I_LINHA + i; focar(selItem, 0); }
+  }
+  if (linha && selItem != I_LINHA + i) {
+    if (foco == selItem) foco = I_LINHA + i;
+    selItem = I_LINHA + i; focoMudou = 1;
+  }
+}
 // Entrou, saiu ou trocou de lugar algum (LegaSync) desde o ultimo quadro? Se
 // nao, V fica com os dados de agora.
 static int listaMudou(void) {
@@ -113,6 +137,14 @@ static int listaMudou(void) {
 }
 
 static void limparLink(void) { memset(linkTxt, 0, sizeof linkTxt); linkDoCel = 0; }
+// O que a pessoa colou, digitou ou mandou do celular. Sem um link la dentro, fica
+// como veio: ela ve o que escreveu.
+static void porLink(const char *t) {
+  char l[sizeof linkTxt];
+  int achou = lma_link_do_texto(t, l, sizeof l);
+  snprintf(linkTxt, sizeof linkTxt, "%.*s", (int)sizeof linkTxt - 1, achou ? l : t);
+  memset(l, 0, sizeof l);
+}
 static void irLista(void) {
   lmaddon_checar_parar();
   limparLink();
@@ -137,7 +169,7 @@ static void mostrarNaLista(int i) {
 }
 
 void lmaddontela_abrir(void) {
-  aberta = 1;
+  aberta = 1; itCam = -1;
   movendo = 0; okArmado = 0; tk = TK_NADA; rolL = rolLAlvo = 0.0f;
   mostrarNaLista(0);
   lmaddon_checar_novos();
@@ -240,7 +272,7 @@ static void anel(GfxRect r, float px) { if (!medindo) gfx_anel_fora(r, ra(r, px)
 
 static void ptFoco(int id, int z) { if (!movendo) { foco = id; zona = z; } }
 static void ptAtiva(int id, int z) { if (movendo) return; foco = id; zona = z; ativar(id); }
-static void alvo(GfxRect r, PonteiroFn f, PonteiroFn atv, int a, int b) {
+static int alvo(GfxRect r, PonteiroFn f, PonteiroFn atv, int a, int b) {   // 0 = fora da faixa que recebe toque
   if (cel()) {
     float m = TOQUE_MIN / laEsc();
     if (r.w < m) { r.x -= (m - r.w) * 0.5f; r.w = m; }
@@ -248,7 +280,9 @@ static void alvo(GfxRect r, PonteiroFn f, PonteiroFn atv, int a, int b) {
   }
   if (r.y < cy0) { r.h -= cy0 - r.y; r.y = cy0; }
   if (r.y + r.h > cy1) r.h = cy1 - r.y;
-  if (r.h > 6.0f) ponteiro_alvo(r.x, r.y, r.w, r.h, f, atv, a, b);
+  if (r.h <= 6.0f) return 0;
+  ponteiro_alvo(r.x, r.y, r.w, r.h, f, atv, a, b);
+  return 1;
 }
 static void item(int id, GfxRect r, int z, int off) {
   if (medindo) return;
@@ -777,7 +811,7 @@ static void listaTv(void) {
   if (cabem > nV) cabem = nV;
   vis = (float)cabem * (h + g);
   { float mx = (float)(nV - cabem) * (h + g);
-    int i = movendo ? movPara : foco - I_LINHA;
+    int i = movendo ? movPara : selItem - I_LINHA;    // com as opcoes abertas, a linha delas
     if (i >= 0 && i < nV && (focoMudou || movendo)) {
       float a = (float)i * (h + g);
       if (a < rolLAlvo) rolLAlvo = a;
@@ -875,8 +909,7 @@ static void listaCel(float y) {
         item(I_LINHA + i, (GfxRect){ r.x, r.y, r.w - 104.0f * U, r.h }, 0, 0);
         alvo((GfxRect){ r.x + r.w - 102.0f * U, r.y + 8.0f * U, 54.0f * U, r.h - 16.0f * U }, NULL, ptAtiva, 400 + i, 0);
       }
-      alvo((GfxRect){ r.x + r.w - 46.0f * U, r.y + 4.0f, 46.0f * U, r.h - 8.0f }, NULL, ptAlca, i, 0);
-      ponteiro_alvo_arrastavel();
+      if (alvo((GfxRect){ r.x + r.w - 46.0f * U, r.y + 4.0f, 46.0f * U, r.h - 8.0f }, NULL, ptAlca, i, 0)) ponteiro_alvo_arrastavel();
     }
   }
   y += (float)nV * (h + g);
@@ -1438,6 +1471,7 @@ static void ativar(int id) {
     case O_FECHAR: fecharFolha(0, 0); return;
     case R_FICA: fecharFolha(0, 0); return;
     case R_REMOVE:
+      if (modal != M_REMOVER) { focar(selItem, 0); return; }   // o segundo toque do mesmo quadro
       if (i >= 0) lmaddon_remover(selCh);
       mostrarNaLista(i > 0 ? i - 1 : 0); return;
     case L_CAMPO: digitarLink(); return;
@@ -1445,18 +1479,11 @@ static void ativar(int id) {
     case L_CANCELAR: { int t = trocaDe; mostrarNaLista(t >= 0 ? t : 0); if (t < 0 && nV) focar(I_ADD, 0); return; }
     case L_LIMPAR: pararCheque(); limparLink(); return;
     case L_COLAR: {
-      char *t = SDL_GetClipboardText();
-      if (t && t[0]) {
-        const char *p = t, *m = strstr(t, "://");
-        size_t n;
-        // Uma mensagem inteira copiada: vale a palavra que tem o link.
-        if (m) for (p = m; p > t && (isalnum((unsigned char)p[-1]) || strchr("+.-", p[-1])); ) p--;
-        else while (*p && (unsigned char)*p <= 32) p++;
-        n = strcspn(p, " \t\r\n<>\"");
-        while (m && n && (strchr(".,;!", p[n - 1]) || (p[n - 1] == ')' && !memchr(p, '(', n)))) n--;
-        pararCheque(); snprintf(linkTxt, sizeof linkTxt, "%.*s", (int)(n < sizeof linkTxt ? n : sizeof linkTxt - 1), p);
-      } else digitarLink();
+      char *t = SDL_GetClipboardText(), l[sizeof linkTxt] = "";
+      if (t) lma_link_do_texto(t, l, sizeof l);
       SDL_free(t);
+      if (l[0]) { pararCheque(); snprintf(linkTxt, sizeof linkTxt, "%s", l); memset(l, 0, sizeof l); }
+      else digitarLink();
       return; }
     case L_PARAR: pararCheque(); focar(L_CAMPO, 0); return;
     case L_PIN: celb_fechar_dono(CELB_ADDON); return;        // o proximo quadro abre outro
@@ -1489,6 +1516,7 @@ static int primeiro(int z) { for (int i = 0; i < nIt; i++) if (it[i].zona == z &
 static void navegar(int dx, int dy) {
   int a = itemDe(foco), m = -1;
   float mc = 0.0f;
+  if (itCam != camAgora()) return;                    // a pergunta abriu ou fechou e ainda nao foi desenhada
   if (a < 0) { if ((m = primeiro(zona)) < 0) m = primeiro(0); if (m >= 0) focar(it[m].id, it[m].zona); return; }
   // Na lista a ordem manda: as linhas roladas para fora continuam la.
   if (dy && tela == T_LISTA && !modal && nV && it[a].zona == 0) {
@@ -1548,7 +1576,7 @@ void lmaddontela_evento(const SDL_Event *e) {
     return;
   }
   if (ok) {
-    if (e->key.repeat) return;
+    if (e->key.repeat || itCam != camAgora()) return;
     if (itemDe(foco) < 0) { navegar(0, 1); return; }
     if (!cel() && !modal && foco >= I_LINHA && foco < I_LINHA + nV) {
       if (ponteiro_ok_longo()) moverComecar(foco - I_LINHA, 0);
@@ -1572,7 +1600,7 @@ void lmaddontela_atualizar(void) {
   if (!aberta) return;
   if (tela == T_LINK && celb_pegar(CELB_ADDON, t, sizeof t)) {
     if (teclado_aberto()) teclado_concluir_com(t);
-    else if (ck.estado != LMC_OK) { pararCheque(); snprintf(linkTxt, sizeof linkTxt, "%.*s", (int)sizeof linkTxt - 1, t); linkDoCel = 1; modal = M_NADA; checarLink(); }
+    else if (ck.estado != LMC_OK) { pararCheque(); porLink(t); linkDoCel = 1; modal = M_NADA; checarLink(); }
     memset(t, 0, sizeof t);
   }
   if (tk == TK_NADA) return;
@@ -1583,7 +1611,7 @@ void lmaddontela_atualizar(void) {
   } else if (r == TECLADO_PRONTO && tela == T_LINK) {
     if (strcmp(linkTxt, teclado_texto())) {           // outro link: a resposta na tela era do de antes
       pararCheque();
-      snprintf(linkTxt, sizeof linkTxt, "%.*s", (int)sizeof linkTxt - 1, teclado_texto());
+      porLink(teclado_texto());
     }
     linkDoCel = 0;
     focar(linkTxt[0] && ck.estado == LMC_NADA ? L_CHECAR : L_CAMPO, 0);
@@ -1612,18 +1640,15 @@ void lmaddontela_desenhar(Uint32 agora) {
   agoraQ = agora;
   U = cel() ? 3.0f / 1.75f : 1.5f;
   cores();
+  marcarLinha();                                      // o foco andou sobre a lista que estava na tela
   if (!movendo) atualizarLista();
   else if (listaMudou()) moverSoltar(0);              // a LegaSync mexeu na lista
   // Soltou o dedo: o addon fica onde esta.
   if (movendo && movToque && !ponteiro_arrastando()) moverSoltar(1);
+  if (tela == T_LISTA && !movendo && nV) seguirAddon();
   if (okArmado && !movendo && (Uint32)(agora - okDesde) < 0x80000000u && agora - okDesde >= (Uint32)NV_HOLD_MS) {
     okArmado = 0;
     if (foco >= I_LINHA && foco < I_LINHA + nV) moverComecar(foco - I_LINHA, 0);
-  }
-  // O addon das opcoes sumiu (removido em outro aparelho).
-  if (tela == T_LISTA && nV && selIdx() < 0) {
-    snprintf(selCh, sizeof selCh, "%s", V[0].chave);
-    modal = M_NADA; folha = 0; selItem = I_LINHA; focar(I_LINHA, 0);
   }
   if (tela == T_LISTA && !nV && (modal || folha)) { modal = M_NADA; folha = 0; focar(I_ADD, 0); }
   if (tela == T_LINK && trocaCh[0] && (trocaDe = achar(trocaCh)) < 0 && !teclado_aberto()) mostrarNaLista(0);
@@ -1645,10 +1670,7 @@ void lmaddontela_desenhar(Uint32 agora) {
       else if (!celb_aberto() && !teclado_aberto()) celb_abrir_embutido(CELB_ADDON, i18n("Link do addon"));
     }
   }
-  if (tela == T_LISTA && !cel() && zona == 0 && !modal && !movendo) {
-    if (foco >= I_LINHA && foco < I_LINHA + nV) { selItem = foco; snprintf(selCh, sizeof selCh, "%s", V[foco - I_LINHA].chave); }
-    else if (foco == I_ADD || foco == I_YT) selItem = foco;
-  }
+  marcarLinha();
   escAnt = gfx_escala();
   gfx_escala_sair(laEsc());
   camada();
@@ -1684,14 +1706,15 @@ void lmaddontela_desenhar(Uint32 agora) {
   if (folha && selIdx() >= 0) porCima(corpoOpcoes, 476);
   if (modal == M_ESCOLHA) porCima(corpoEscolha, 520);
   else if (modal == M_REMOVER) porCima(corpoRemover, 620);
+  focoMudou = 0; itCam = camAgora();
   // O foco num item que sumiu (a verificacao acabou, a seta apagou) cai no vizinho.
   if (!cel() && !movendo && itemDe(foco) < 0) {
-    int m = primeiro(zona);
+    int m = tela == T_LISTA && !modal && !zona ? itemDe(selItem) : -1;
+    if (m < 0) m = primeiro(zona);
     if (foco == O_CHECAR && itemDe(O_LIGA) >= 0) m = -1;   // "Verificar agora" volta quando a resposta chegar
     else if (m < 0) m = primeiro(0);
-    if (m >= 0) { foco = it[m].id; zona = it[m].zona; }
+    if (m >= 0) focar(it[m].id, it[m].zona);          // o proximo quadro a traz para a tela
   }
-  focoMudou = 0;
   gfx_escala_sair(escAnt);
 }
 

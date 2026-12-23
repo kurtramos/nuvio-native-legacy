@@ -94,7 +94,7 @@ int lma_url_segura(const char *url) {
 int lma_link_base(const char *txt, char *dst, size_t n) {
   char b[LMA_BASE_MAX], query[LMA_BASE_MAX] = "", *p, *q;
   size_t t;
-  int http = 0;
+  int http = 0, solta;
   if (!dst || !n) return LMA_LINK_RUIM;
   dst[0] = 0;
   if (!txt) return LMA_LINK_VAZIO;
@@ -103,8 +103,10 @@ int lma_link_base(const char *txt, char *dst, size_t n) {
   while (t && (unsigned char)txt[t - 1] <= 32) t--;
   if (!t) return LMA_LINK_VAZIO;
   if (t + 9 >= sizeof b) return LMA_LINK_RUIM;
-  p = memchr(txt, ':', t) ? strstr(txt, "://") : NULL;
-  if (p && p < txt + t) {
+  solta = !memchr(txt, '/', t) && !memchr(txt, ':', t);
+  // So o "://" do comeco e o do link ("a.example/cfg?u=https://b.example" nao tem esquema).
+  p = (char *)txt + strspn(txt, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-");
+  if (p < txt + t && comeca(p, "://")) {
     // "stremio://" e so um https com outro nome.
     size_t e = (size_t)(p - txt);
     if (comeca(txt, "http://")) http = 1;
@@ -127,7 +129,7 @@ int lma_link_base(const char *txt, char *dst, size_t n) {
     lma_host(b, h, sizeof h);
     if (!h[0] || (!strchr(h, '.') && h[0] != '[' && !lma_url_de_casa(b))) return LMA_LINK_RUIM;
     // Uma palavra solta ("musica") nao e um endereco.
-    if (!strchr(h, '.') && h[0] != '[' && strcmp(h, "localhost") && !strpbrk(p, ":/")) return LMA_LINK_RUIM;
+    if (solta && !strchr(h, '.') && strcmp(h, "localhost")) return LMA_LINK_RUIM;
     if (h[0] == '.' || strstr(h, "..")) return LMA_LINK_RUIM;
     // A porta, quando vem, e so de numeros ("javascript:alert(1)" nao e host).
     // usuario:senha@ o pedido nao leva: melhor dizer aqui do que "sem resposta".
@@ -140,6 +142,66 @@ int lma_link_base(const char *txt, char *dst, size_t n) {
   if (strlen(b) + strlen(query) >= n) return LMA_LINK_RUIM;
   snprintf(dst, n, "%s%s", b, query);
   return LMA_LINK_OK;
+}
+
+// O que nunca faz parte de um link, em p: espaco (tambem o que nao se ve), aspas e
+// a pontuacao de outras escritas. Devolve o tamanho, ou 0.
+static int separa(const char *p) {
+  const unsigned char *u = (const unsigned char *)p;
+  if (u[0] <= 32 || u[0] == 127 || u[0] == '"' || u[0] == '<' || u[0] == '>') return 1;
+  if (u[0] == 0xC2 && (u[1] == 0xA0 || u[1] == 0xAB || u[1] == 0xBB)) return 2;
+  if (u[0] == 0xE2 && (u[1] == 0x80 || u[1] == 0x81) && u[2]) return 3;               // U+2000..207F
+  if (u[0] == 0xE3 && u[1] == 0x80 && u[2]) return 3;                                 // U+3000..303F
+  if (u[0] == 0xEF && (u[1] == 0xBC || u[1] == 0xBD) && u[2]) return 3;               // U+FF00..FF7F
+  return u[0] == 0xEF && u[1] == 0xBB && u[2] == 0xBF ? 3 : 0;                        // BOM
+}
+// Onde comeca o link da palavra [a, f): "veja:https://x" comeca no https, mas um
+// "https://" dentro de outro link ("a.example/cfg?u=https://b.example") nao conta.
+static const char *linkInicio(const char *a, const char *f) {
+  static const char *const E[] = { "https://", "http://", "stremio://" };
+  const char *m = strstr(a, "://"), *s;
+  for (size_t k = 0; m && m < f && k < sizeof E / sizeof *E; k++) {
+    size_t t = strlen(E[k]) - 3;
+    if ((size_t)(m - a) < t || !comeca(s = m - t, E[k])) continue;
+    if (s == a || !strchr("=/&?#%", s[-1])) return s;
+    break;
+  }
+  while (a < f && strchr("({'`*_", *a)) a++;
+  return a;
+}
+// E onde termina: sem a pontuacao da frase, sem o que fecha um parentese de fora.
+static const char *linkFim(const char *s, const char *f) {
+  for (const char *m = s; m < f; m++) if (comeca(m, "/manifest.json")) {
+    if (m + 14 < f && !isalnum((unsigned char)m[14]) && !strchr("?#/&", m[14])) f = m + 14;
+    break;
+  }
+  for (; f > s; f--) {
+    char c = f[-1], abre = c == ')' ? '(' : c == ']' ? '[' : c == '}' ? '{' : 0;
+    if (!strchr(".,;:!?'`*", c) && !(abre && !memchr(s, abre, (size_t)(f - s)))) break;
+  }
+  return f;
+}
+int lma_link_do_texto(const char *txt, char *dst, size_t n) {
+  int melhor = -1;
+  if (!dst || !n) return 0;
+  dst[0] = 0;
+  while (txt && *txt) {
+    char b[LMA_BASE_MAX], x[LMA_BASE_MAX];
+    const char *s, *f = txt;
+    int k = separa(txt), r;
+    if (k) { txt += k; continue; }
+    while (*f && !separa(f)) f++;
+    s = linkInicio(txt, f); txt = f; f = linkFim(s, f);
+    if (f <= s) continue;
+    snprintf(b, sizeof b, "%.*s", (int)((size_t)(f - s) < sizeof b ? (size_t)(f - s) : sizeof b - 1), s);
+    // O que termina em manifest.json vale mais do que o convite do grupo que vem
+    // junto; com "https://", mais do que sem.
+    k = lma_link_base(b, x, sizeof x);
+    if (k != LMA_LINK_OK && k != LMA_LINK_INSEGURO) r = strstr(b, "://") ? 1 : 0;
+    else { lma_host(b, x, sizeof x); r = (contem(b, "/manifest.json") ? 4 : 2) + (strstr(b, "://") != NULL); if (r == 2 && !strpbrk(x, ".[") && !strchr(b, ':')) r = 0; }
+    if (r > melhor) { melhor = r; snprintf(dst, n, "%s", b); }
+  }
+  return melhor >= 2;
 }
 
 // --- JSON: um escalar qualquer da raiz do objeto --------------------------------
