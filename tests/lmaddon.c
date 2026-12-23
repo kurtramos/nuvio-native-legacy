@@ -64,6 +64,16 @@ static void texto(const char *in, int r, const char *out) {
   if (v != r || strcmp(b, out)) { fprintf(stderr, "texto \"%s\": %d \"%s\"\n", in, v, b); assert(0); }
 }
 static void testar_texto(void) {
+  // Colado de um forum, de uma conversa ou de uma pagina.
+  texto("[url]https://a.example/x[/url]", 1, "https://a.example/x");
+  texto("[url=https://a.example/x]Add-on[/url]", 1, "https://a.example/x");
+  texto("<https://a.example/x|Add-on>", 1, "https://a.example/x");
+  texto("_https://a.example/x_", 1, "https://a.example/x");
+  texto("&lt;https://a.example/x&gt;", 1, "https://a.example/x");
+  texto("https://a.example/x\\n", 1, "https://a.example/x");
+  texto("https://a.example/x\xec\x9e\x85\xeb\x8b\x88\xeb\x8b\xa4", 1, "https://a.example/x");
+  texto("FLAC 44.1/16: a.example/x", 1, "a.example/x");
+  texto("24.12.2026/14:05 a.example/x", 1, "a.example/x");
 #define M "https://a.example/K-e_y=/manifest.json"
   char g[3000];
   // Um link limpo nao muda.
@@ -207,6 +217,7 @@ static void testar_pares(void) {
   par("Fire feat. Mila - Club Mix", MN, 200, "Fire", MN, 200, 0);
   par("Fire feat. Mila - Club Mix", MN, 200, "Fire (feat. Mila) - Club Mix", MN, 200, 100);
   par("Fire feat. Mila (Official Video)", MN, 200, "Fire", MN, 200, 100);
+  par("Fire feat. Ray", MN, 200, "Fire", MN, 200, 75);      // so um dos lados diz o Ray: toca, mas a busca nao junta
   // Um enfeite no mesmo pedaco nao esconde a regravacao, a parte, a lingua.
   par("Blue Hour (Re-Recorded / Remastered)", "A", 192, "Blue Hour", "A", 192, 0);
   par("Blue Hour (Rerecorded) [Remastered]", "A", 192, "Blue Hour (Re-Recorded)", "A", 192, 0);
@@ -237,7 +248,7 @@ static void testar_pares(void) {
   par("Big Town - 1999 ft. Ray (Official Video)", "Big Town", 189, "1999", "Big Town, Ray", 189, 100);
   par("Big Town - 1999 feat. Ray", "Big Town", 189, "1999 (feat. Ray)", "Big Town, Ray", 189, 100);
   par("Big Town - Audio (Official Video) ft. Ray, Ana", "Big Town", 206, "Audio", "Big Town, Ray, Ana", 206, 100);
-  par("Big Town - Official Audio ft. Ray", "Big Town", 206, "Big Town", "Big Town", 206, 100);
+  par("Big Town - Official Audio ft. Ray", "Big Town", 206, "Big Town", "Big Town", 206, 75);
   // O filme diz qual "Main Title" e; o mesmo filme, escrito de outro jeito, nao separa.
   par("Main Title (From \"The Long Road\")", "Jo Vale", 150, "Main Title (From \"Glass City\")", "Jo Vale", 152, 0);
   par("Main Title (From \"The Long Road\")", "Jo Vale", 150, "Main Title (From the Motion Picture \"The Long Road\")", "Jo Vale", 150, 100);
@@ -247,6 +258,44 @@ static void testar_pares(void) {
   par("Blue Hour", "Angel y Luis", 200, "Blue Hour", "Angel Moreno", 200, 0);
   par("Blue Hour", "Angel y Luis", 200, "Blue Hour", "Luis", 200, 100);
   par("Mara Lin - Blue Hour", "MaraLinVevo", 200, "Blue Hour", "Mara Lin", 200, 100);
+  // Nomes: outro convidado, outro regente, um sobrenome em comum, quem toca as musicas dos outros.
+  par("Blue Hour (feat. Ana Reis)", "Mara Lin", 200, "Blue Hour (feat. Bob Sol)", "Mara Lin", 200, 0);
+  par("Blue Hour", "Mara Lin, Ana Reis", 200, "Blue Hour", "Mara Lin, Bob Sol", 200, 0);
+  par("Symphony No. 5", "City Orchestra, Ana Reis", 440, "Symphony No. 5", "City Orchestra, Bob Sol", 440, 0);
+  par("Blue Hour", "Lin & Reis", 200, "Blue Hour", "Ana Lin", 200, 0);
+  par("Blue Hour", "Lin & Reis", 200, "Blue Hour", "Mara Lin & Ana Reis", 200, 100);
+  par("Blue Hour", "Mara Lin & Tom Reis", 200, "Blue Hour", "Mara Lin, Antonio Carlos Reis", 200, 100);
+  par("Blue Hour", "Mara Lin", 200, "Blue Hour", "A Tribute to Mara Lin", 200, 0);
+  par("Blue Hour", "Mara Lin", 200, "Blue Hour", "The Great Mara Lin Show", 200, 0);
+  par("Blue Hour", "acdcVEVO", 200, "Blue Hour", "AC/DC", 200, 100);
+  // A orquestra no titulo e uma regravacao, menos se o outro lado a diz no artista.
+  par("Blue Hour (with The City Philharmonic Orchestra)", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 0);
+  par("Blue Hour (with The City Philharmonic Orchestra)", "Mara Lin", 200, "Blue Hour", "Mara Lin, The City Philharmonic Orchestra", 200, 100);
+  par("Blue Hour", "Mara Lin", 200, "Blue Hour", "Mara Lin, City Symphony Orchestra", 200, 100);
+  // Entre parenteses, uma palavra desconhecida pode ser outra gravacao.
+  par("Blue Hour (Club Mix feat. Ray)", "Mara Lin", 200, "Blue Hour (feat. Ray)", "Mara Lin", 200, 0);
+  par("Blue Hour (Official Piano Video)", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 0);
+  par("Blue Hour (New Recording / Remastered)", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 0);
+  par("Blue Hour (From the Basement)", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 0);
+  par("Blue Hour (Love Theme from \"Glass City\")", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 100);
+  par("Blue Hour (Official Video) [4K 60fps Upgrade]", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 100);
+  par("Blue Hour (The Official 2010 City Cup Song)", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 100);
+  par("Mara Lin Piano Tutorial - Blue Hour", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 0);
+  // A mesma palavra escrita de outro jeito.
+  par("Rock & Blue", "Mara Lin", 200, "Rock and Blue", "Mara Lin", 200, 100);
+  par("Sol & Mar", "Mara Lin", 200, "Sol e Mar", "Mara Lin", 200, 100);
+  par("Rock n Blue", "Mara Lin", 200, "Rock and Blue", "Mara Lin", 200, 100);
+  par("T.N.X.", "Mara Lin", 200, "TNX", "Mara Lin", 200, 96);
+  par("Blue Hour, Pt. II", "Mara Lin", 200, "Blue Hour (Part 2)", "Mara Lin", 200, 100);
+  par("Blue Hour, Pt. I", "Mara Lin", 200, "Blue Hour (Part 2)", "Mara Lin", 200, 0);
+  par("Bl!ng", "Li$a", 200, "Bling", "Lisa", 200, 100);
+  par("Blue Hour (part. Ana Reis)", "Mara Lin", 200, "Blue Hour", "Mara Lin, Ana Reis", 200, 100);
+  par("Blue Hour (Participa\xc3\xa7\xc3\xa3o Especial de Ana Reis)", "Mara Lin", 200, "Blue Hour", "Mara Lin, Ana Reis", 200, 100);
+  par("Blue Hour (7\" Version)", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 75);
+  par("\xeb\xb4\x84\xeb\x82\xa0 (Spring Day)", "Mara Lin", 200, "Spring Day", "Mara Lin", 200, 70);
+  // De dois que servem, o que diz os mesmos nomes.
+  { LmaFaixa f[2] = { { .titulo = "Blue Hour (feat. Ana Reis)", .artista = "Mara Lin, Ana Reis", .duracao = 200 }, { .titulo = "Blue Hour", .artista = "Mara Lin", .duracao = 201 } };
+    if (lma_melhor("Blue Hour", "Mara Lin", 200, f, 2) != 1 || lma_melhor("Blue Hour (feat. Ana Reis)", "Mara Lin", 201, f, 2) != 0) { fprintf(stderr, "melhor: o outro\n"); errosPar++; } }
   // O que se pergunta ao addon.
   consulta("Fire ft Mila - Radio Edit", MN, "Fire Night Crew, Mila");
   consulta("Fire (feat. Mila) - Club Mix", MN, "Fire - Club Mix Night Crew, Mila");
@@ -277,7 +326,7 @@ static void testar_casar(void) {
   assert(!lma_casar("Dance the Night", "A", 200, "Dance the Night With Me", "A", 200) && !lma_casar("Song, Pt. 1", "A", 200, "Song, Pt. 2", "A", 200));
   assert(lma_casar("Blue Hour Drive Official Video", "Mara Lin", 271, "Blue Hour Drive", "Mara Lin", 270) == 67);
   assert(lma_casar("Hi", "A", 200, "Hi (Remastered 2011)", "A", 200) == 100 && lma_casar("Hi Remastered 2011", "A", 200, "Hi", "A", 200) == 70);
-  assert(lma_casar("Blue Hour Drive feat. Ray", "Mara Lin", 270, "Blue Hour Drive", "Mara Lin", 270) == 100);
+  assert(lma_casar("Blue Hour Drive feat. Ray", "Mara Lin", 270, "Blue Hour Drive", "Mara Lin", 270) == 75);
   assert(lma_casar("Blue Hour Drive Mara Lin", "Mara Lin", 270, "Blue Hour Drive", "Mara Lin", 270) == 70);
   // O nome do artista no titulo: a banda "Live", a musica com o nome da banda, "Red Queen" do "Queen".
   assert(lma_casar("Live - Blue Hour", "Live", 325, "Blue Hour", "Live", 325) == 100 && !lma_casar("Live - Blue Hour (Live)", "Live", 325, "Blue Hour", "Live", 325));
@@ -295,7 +344,8 @@ static void testar_casar(void) {
     for (size_t i = 0; i < sizeof J / sizeof *J; i++) {
       char t[120];
       snprintf(t, sizeof t, "%s - Blue Hour (Official Video)", J[i]);
-      assert(lma_casar(t, "Mara Lin", 200, "Blue Hour", "Mara Lin, Ray Sol", 200) == 100);
+      { int v = lma_casar(t, "Mara Lin", 200, "Blue Hour", "Mara Lin, Ray Sol", 200), q = strstr(t, "Ana") ? 75 : 100;     // a Ana nao esta do outro lado
+        if (v != q) { fprintf(stderr, "%s: %d\n", t, v); assert(0); } }
       lma_consulta(t, "Mara Lin", d, sizeof d); assert(!strcmp(d, "Blue Hour Mara Lin"));
     } }
   // A frente so contem o artista: vale de um lado por vez, com um pouco menos de certeza.
@@ -307,7 +357,7 @@ static void testar_casar(void) {
   assert(lma_casar("Ana - The Four Winds - Winter (Official Audio)", "Ana", 210, "The Four Winds - Winter", "Ana", 210) == 100);
   assert(lma_casar("Big Town - Song - Part 2 (Official Video)", "Big Town", 240, "Song - Part 2", "Big Town", 240) == 100);
   assert(!lma_casar("Song - (Part 1)", "A", 200, "Song - (Part 2)", "A", 200) && lma_casar("Song - (Official Video)", "A", 200, "Song", "A", 200) == 100);
-  assert(!lma_casar("Hello - With You", "A", 190, "Hello", "A", 190) && !lma_casar("Hello (With You)", "A", 190, "Hello", "A", 190) && lma_casar("Hello (with Ray Sol)", "A", 190, "Hello", "A", 190) == 100);
+  assert(!lma_casar("Hello - With You", "A", 190, "Hello", "A", 190) && !lma_casar("Hello (With You)", "A", 190, "Hello", "A", 190) && lma_casar("Hello (with Ray Sol)", "A", 190, "Hello", "A", 190) == 75);
   // Um numero e do nome; um ano perto de um enfeite, nao.
   assert(!lma_casar("Interlude 2 Official Audio", "A", 60, "Interlude", "A", 61) && !lma_casar("Interlude 2 (Official Audio)", "A", 60, "Interlude", "A", 61));
   assert(lma_casar("Big Town - 1999 (2019 Remaster)", "Big Town", 379, "1999", "Big Town", 379) == 100 && lma_casar("Big Town - Audio (Official Video)", "Big Town", 200, "Audio", "Big Town", 200) == 100);
