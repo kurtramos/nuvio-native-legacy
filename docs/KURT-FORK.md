@@ -234,7 +234,7 @@ Branch `feat/music-addons`. Compile-checked and logic-tested only: not built as 
 - The list can change by sync while the page is open: the focus and the options panel follow the add-on, not the row. Keys wait until a dialog that just opened or closed has been drawn.
 - A pasted or sent text can be a whole message: `lma_link_do_texto()` finds the link in it, and one that ends in `manifest.json` is preferred.
 - A link with `user:password@` is refused. `http://` is accepted only for a home address.
-- Play from keeps the position, and stays paused if the song was paused. A jump made while the new source is opening is kept. A song picked in a search group plays from there only that time. If the chosen source fails, the user's order goes on.
+- Play from keeps the position, and stays paused if the song was paused. A jump made while the new source is searched for or opening is kept, and Previous then restarts that song. A song picked in a search group plays from there only that time. If the chosen source fails, the user's order goes on.
 - With no add-ons, Studio search keeps its former look and Play from is hidden.
 - Signing out removes the add-ons and the My server login of every profile on that device.
 
@@ -250,7 +250,9 @@ Branch `feat/music-addons`. Compile-checked and logic-tested only: not built as 
 
 **For the page code:** call `ponteiro_alvo_arrastavel()` only when `alvo()` registered the target. Otherwise it marks the target registered before it (once, dragging from the back arrow closed the page).
 
-**Tests:** `tests/lmaddon.sh` (core, network against a local server, two devices), `tests/lmusica_fontes.sh` (the real player and add-on code: where a song plays from), `tests/legasync.sh`, `tests/legasync_sair.sh` (signing out and in), `tests/lmstudio.sh`. `tests/fios.c/.h` count the app's own threads, so a test waits for the real work instead of a number of frames. On Windows they also avoid the pthread library, which sometimes loses a thread that is created and then detached.
+**For the player code:** the place asked for (`iniSegPend` in `src/lmusica.c`) is the song's place until the player reports it. Samsung keeps reporting the old place until a jump lands, and the 2018 to 2020 TVs jump only once the song is playing. LG and Samsung lose anything sent before "ready". So read the place with `lmus_pos()`, never `video_pos()`, for the bar, the next jump and a change of source.
+
+**Tests:** `tests/lmaddon.sh` (core, network against a local server, two devices), `tests/lmusica_fontes.sh` (the real player and add-on code: where a song plays from, on Android, LG and Samsung), `tests/legasync.sh`, `tests/legasync_sair.sh` (signing out and in), `tests/lmstudio.sh`. `tests/fios.c/.h` count the app's own threads, so a test waits for the real work instead of a number of frames. On Windows they also avoid the pthread library, which sometimes loses a thread that is created and then detached.
 
 **To check on a device:** the page with the remote and with touch, moving an add-on, a real add-on playing, Play from, the list arriving on a second device, all text on 320 px phones.
 
