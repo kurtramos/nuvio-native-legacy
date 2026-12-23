@@ -449,6 +449,20 @@ static void quemManda(void) {
   ligada = 0; CHECA(!legasync_manda("m3u-p1-s1.txt")); ligada = 1;
   sair(); free(conta);
 }
+// 25. A sessao da ana e recusada (ela nao saiu) e a bia entra. Ligar a LegaSync antes de
+// chegar a copia da conta dela: a ultima que chegou aqui e a da ana, e nao serve.
+static void copiaDeOutra(void) {
+  char *ana, *bia, *c;
+  limparTv(); dados_gravar("legacytube-p1.txt", "bib da ana\n"); ana = umaPessoa(); hora += 60; chega(ana); passo();
+  bia = mudaFora(NULL, BIBL, "bib da bia\n"); troca(&bia, mudaFora(bia, LISTA, "url\thttp://b.test/9.m3u\n"));
+  dados_gravar("legacytube-p1.txt", "bib nova da ana\n"); passo(); troca(&ana, sobe(ana)); chega(ana);
+  ligada = 0; legasync_ajuste_mudou(); quem = ""; passo(); quem = "bia"; passo();
+  ligada = 1; legasync_ajuste_mudou(); passo(); c = sobe(bia); CHECA(!c); free(c);
+  chega(bia); passo(); CHECA(tem("legacytube-p1.txt", "da bia") && subiria(bia, BIBL, "bib da bia") && subiria(bia, LISTA, "b.test"));
+  // A ana volta, e a copia que chegou e a dela: ligar aplica na hora.
+  quem = "ana"; ligada = 0; legasync_ajuste_mudou(); chega(ana); ligada = 1; legasync_ajuste_mudou(); CHECA(tem("legacytube-p1.txt", "nova da ana"));
+  sair(); free(ana); free(bia);
+}
 // O indice das contas Google ficou de uma saida com o disco cheio: a conta do Drive, com o
 // e-mail e sem o login, sai dele ao abrir. A do YouTube, com o login, fica.
 // Dois processos: o indice e lido uma vez por abertura.
@@ -553,7 +567,7 @@ int main(int argc, char **argv) {
   outraNoMeio();
   driveDeAntes();
   desligada(0); desligada(1); nuncaUsou();
-  semParar(); discoCheio(); doisPerfis(); duasVersoes(); quemManda();
+  semParar(); discoCheio(); doisPerfis(); duasVersoes(); quemManda(); copiaDeOutra();
   if (falhas) { printf("legasync_sair: %d falha(s)\n", falhas); return 1; }
   printf("legasync_sair: ok\n");
   return 0;

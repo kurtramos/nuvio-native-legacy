@@ -382,6 +382,7 @@ static void cutucarDrive(void) { pthread_mutex_lock(&driveMu); driveCutucar = 1;
 // o ajuste aplica esta, sem esperar o proximo blob (que pode nem mudar).
 static char *contaCopia;         // objeto legasync_v1 (malloc) ou NULL = a conta nao tem
 static int contaCopiaP = -1;     // perfil dela; -1 = nenhum blob chegou ainda
+static unsigned long long contaCopiaDe;   // de quem ela e (contaAgora): recusada a sessao, outra pessoa pode entrar
 
 static Uint32 lsProxima;         // proxima conferencia dos arquivos (legasync_passo)
 
@@ -543,7 +544,7 @@ void legasync_ajuste_mudou(void) {
   }
   if (outro || !ligou) return;
   // Ligou: a copia da conta que ja chegou vale agora (le antes de enviar).
-  if (contaCopiaP == p) aplicarCopia(contaCopia, 1);
+  if (contaCopiaP == p && contaCopiaDe == contaAgora()) aplicarCopia(contaCopia, 1);
   cutucarDrive();
 }
 
@@ -607,6 +608,7 @@ int legasync_aplicar_blob(const char *blob) {
   contaCopia = NULL;
   if (o) { const char *of = js_fim(o); if (of) contaCopia = strndup(o, (size_t)(of - o)); }
   contaCopiaP = perfis_ativo();
+  contaCopiaDe = contaAgora();
   return aplicarCopia(contaCopia, ajustes_legasync_livetv());
 }
 
