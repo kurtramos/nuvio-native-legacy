@@ -220,7 +220,7 @@ static void testar_pares(void) {
   par("Fire feat. Ray", MN, 200, "Fire", MN, 200, 75);      // so um dos lados diz o Ray: toca, mas a busca nao junta
   // Um enfeite no mesmo pedaco nao esconde a regravacao, a parte, a lingua.
   par("Blue Hour (Re-Recorded / Remastered)", "A", 192, "Blue Hour", "A", 192, 0);
-  par("Blue Hour (Rerecorded) [Remastered]", "A", 192, "Blue Hour (Re-Recorded)", "A", 192, 0);
+  par("Blue Hour (Rerecorded) [Remastered]", "A", 192, "Blue Hour (Re-Recorded)", "A", 192, 96);      // a mesma regravacao, escrita de outro jeito
   par("The Four Winds - Winter HD", "A", 200, "The Four Winds - Summer HD", "A", 204, 0);
   par("The Four Winds - Winter Official Audio", "A", 200, "The Four Winds", "A", 200, 0);
   par("Song (Part 1 Official Video)", "A", 200, "Song (Part 2 Official Video)", "A", 201, 0);
