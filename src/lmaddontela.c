@@ -194,6 +194,18 @@ static void TC(TxtEstilo e, const char *s, float cx, float cy, float lim, Cor c,
 static float P(TxtEstilo e, const char *s, float x, float y, float w, Cor c, float a, int max) {
   return txt_bloco_corta(e, s, c.r, c.g, c.b, x, y, w, altE(e) * 1.17f, medindo ? 0.0f : a, max);
 }
+// Uma linha; se nao couber e houver altura (`alt`), duas. Devolve a altura usada.
+static float T2(TxtEstilo e, const char *s, float x, float y, float lim, float alt, Cor c, float a) {
+  if (largE(e, s) > lim) {
+    int m0 = medindo;
+    float h;
+    medindo = 1; h = P(e, s, 0, 0, lim, c, 0, 2); medindo = m0;
+    if (h <= alt) return P(e, s, x, y, lim, c, a, 2);
+  }
+  T(e, s, x, y, lim, c, a);
+  return altE(e);
+}
+static float medir2(TxtEstilo e, const char *s, float lim, float alt) { float h; int m0 = medindo; medindo = 1; h = T2(e, s, 0, 0, lim, alt, C1, 0); medindo = m0; return h; }
 static void IC(const char *n, float x, float y, float t, Cor c, float a) {
   if (!medindo) gfx_icone((GfxRect){ x, y, t, t }, n, c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, a);
 }
@@ -344,18 +356,15 @@ static const char *estado(const LmaVista *v, char *d, size_t n, Cor *c) {
            : !v->pulando ? i18n("Sem resposta") : curto ? i18n("Sem resposta, pulado") : i18n("Sem resposta. Pulado por 5 minutos"));
   return v->estado == LMAE_QUEBRADO ? "aj_unlink" : v->estado == LMAE_PRESO ? "aj_lock" : "aj_triangle-alert";
 }
-// Devolve a altura: no telefone um texto comprido usa duas linhas.
-static float linhaEstado(const LmaVista *v, float x, float y, float lim, float a) {
+// Devolve a altura: um texto comprido usa duas linhas quando ha `alt` para elas.
+static float linhaEstado(const LmaVista *v, float x, float y, float lim, float alt, float a) {
   char d[160];
   Cor c;
   const char *ic = estado(v, d, sizeof d, &c);
   TxtEstilo e = E(cel() ? 13.0f : 15.0f, 0);
   float t = 16.0f * U, h = altE(e);
   if (ic) IC(ic, x, y + (h - t) * 0.5f, t, c, a); else giro(x, y + (h - t) * 0.5f, t, c, a);
-  lim -= t + 6.0f * U;
-  if (cel() && largE(e, d) > lim) return P(e, d, x + t + 6.0f * U, y, lim, c, a, 2);
-  T(e, d, x + t + 6.0f * U, y, lim, c, a);
-  return h;
+  return T2(e, d, x + t + 6.0f * U, y, lim - t - 6.0f * U, alt, c, a);
 }
 static int sincroniza(void) { return perfis_ativo() > 0 && ajustes_legasync_livetv() && (sessao_logada() || legadrive_ligado()); }
 
@@ -398,7 +407,7 @@ static float cabecalho(const char *cima, const char *tit, const char *ic, const 
     TxtEstilo e1 = E(12, 1), e2 = E(23, 1);
     GfxRect r = { x, y, b, b };
     float h = altE(e1) + altE(e2);
-    if (largE(e2, tit) > lim - tx) e2 = E(19, 1);
+    for (float q = 19.0f; q > 14.0f && largE(e2, tit) > lim - tx; q -= 2.0f) e2 = E(q, 1);
     gfx_cor(r, 0.34f, 1, 1, 1, 0.09f); gfx_anel(r, 0.34f, 1.4f, 1, 1, 1, 0.18f);
     IC("aj_chevron-left", x + 11.0f * U, y + 11.0f * U, 22.0f * U, C1, 1.0f);
     T(e1, cima, tx, y + (b - h) * 0.5f, lim - tx, cAcT, 1.0f);
@@ -452,13 +461,16 @@ static float barraBaixo(float extra) {
 // --- opcoes de um addon (painel na TV, folha no telefone) -----------------------------
 static float linhaOp(int id, float x, float y, float w, float h, const char *t, const char *s, Cor cs, Cor ct, int seta, int ultima, float dir) {
   TxtEstilo e1 = E(cel() ? 16.0f : 17.0f, 1), e2 = E(cel() ? 13.0f : 14.0f, 0);
-  float h1 = altE(e1), h2 = s && s[0] ? altE(e2) : 0.0f, lim = w - dir - (seta ? 28.0f * U : 0.0f), ty;
+  float h1, h2 = 0.0f, lim = w - dir - (seta ? 28.0f * U : 0.0f), alt, ty;
   GfxRect r = { x - 10.0f * U, y, w + 20.0f * U, h };
-  ty = y + (h - h1 - h2) * 0.5f;
   if (medindo) return y + h;
+  for (float q = 14.0f; q > 11.0f && largE(e1, t) > lim; q -= 1.0f) e1 = E(q, 1);
+  h1 = altE(e1); alt = cel() ? h - h1 : 0.0f;
+  if (s && s[0]) h2 = medir2(e2, s, lim, alt);
+  ty = y + (h - h1 - h2) * 0.5f;
   if (id && emFoco(id)) { GfxRect f = { r.x, r.y + 2.0f, r.w, r.h - 4.0f }; gfx_cor(f, ra(f, 14), 1, 1, 1, 0.12f); gfx_anel(f, ra(f, 14), 3.5f, 1, 1, 1, 0.96f); }
   T(e1, t, x, ty, lim, ct, 1.0f);
-  if (h2 > 0.0f) T(e2, s, x, ty + h1, lim, cs, 1.0f);
+  if (h2 > 0.0f) T2(e2, s, x, ty + h1, lim, alt, cs, 1.0f);
   if (seta) IC("aj_chevron-right", x + w - 18.0f * U, y + (h - 18.0f * U) * 0.5f, 18.0f * U, C2, 1.0f);
   if (!ultima) gfx_cor((GfxRect){ x, y + h - 1.0f, w, 1.5f }, 0, 1, 1, 1, 0.10f);
   if (id) item(id, r, 1, 0);
@@ -636,7 +648,7 @@ static void linhaAddon(int pos, GfxRect r, int num) {
   const LmaVista *v = &V[i];
   float a = movendo && !sobe ? 0.75f : 1.0f, k = 44.0f * U, x = r.x + (c ? 15.0f : 14.0f) * U, dir = r.x + r.w - (c ? 4.0f : 16.0f) * U, tx = x + k + (c ? 11.0f : 14.0f) * U;
   TxtEstilo e1 = E(c ? 16.0f : 19.0f, 1), e2 = E(c ? 13.0f : 15.0f, 0);
-  float h1 = altE(e1), h2 = altE(e2), ty;
+  float h1 = altE(e1), h2 = altE(e2), alt = c ? r.h - h1 - 8.0f * U : 0.0f, ty;
   char n[8];
   if (sobe && movToque) { r.y = movY - r.h * 0.5f; r.x += 8.0f * U; x += 8.0f * U; dir += 8.0f * U; tx += 8.0f * U; }
   if (sobe) { gfx_cor(r, ra(r, 20), 0.105f, 0.125f, 0.157f, 1.0f); gfx_cor(r, ra(r, 20), ac[0], ac[1], ac[2], 0.20f); gfx_anel(r, ra(r, 20), 1.5f, ac[0], ac[1], ac[2], 0.55f); if (!c) anel(r, 20); }
@@ -663,38 +675,45 @@ static void linhaAddon(int pos, GfxRect r, int num) {
       float w = fminf(largE(e, s), r.w * 0.32f);
       if (s[0]) { T(e, s, dir - w, r.y + (r.h - altE(e)) * 0.5f, w + 2.0f, C2, a); dir -= w + 14.0f * U; } }
   }
-  if (!sobe) { int m0 = medindo; medindo = 1; h2 = linhaEstado(v, 0, 0, dir - tx, a); medindo = m0; }
+  if (!sobe) { int m0 = medindo; medindo = 1; h2 = linhaEstado(v, 0, 0, dir - tx, alt, a); medindo = m0; }
   ty = r.y + (r.h - h1 - h2 - 2.0f) * 0.5f;
   T(e1, v->nome, tx, ty, dir - tx, C1, a);
   if (sobe) { char s[64]; int m; snprintf(s, sizeof s, i18n("Era o número %d"), lugar(movDe, &m) ? lugar(movDe, &m) : movDe + 1); T(e2, s, tx, ty + h1 + 2.0f, dir - tx, C2, 1.0f); }
-  else linhaEstado(v, tx, ty + h1 + 2.0f, dir - tx, a);
+  else linhaEstado(v, tx, ty + h1 + 2.0f, dir - tx, alt, a);
 }
 static void ptAlca(int i, int b);
 static void linhaYT(GfxRect r) {
-  int c = cel(), id = I_YT;
-  float k = 44.0f * U, x = r.x + (c ? 15.0f : 14.0f) * U, dir = r.x + r.w - 16.0f * U, tx = x + k + (c ? 11.0f : 14.0f) * U, a = movendo ? 0.75f : 1.0f;
+  int c = cel(), id = I_YT, cima = 0;
+  float k = 44.0f * U, x = r.x + (c ? 15.0f : 14.0f) * U, dir = r.x + r.w - 43.0f * U, tx = x + k + (c ? 11.0f : 14.0f) * U, a = movendo ? 0.75f : 1.0f;
   TxtEstilo e1 = E(c ? 16.0f : 19.0f, 1), e2 = E(c ? 13.0f : 15.0f, 0), e3 = E(c ? 15.0f : 16.0f, 0);
-  float ty = r.y + (r.h - altE(e1) - altE(e2) - 2.0f) * 0.5f, w, livre;
+  float h1 = altE(e1), h2, alt = c ? r.h - h1 - 8.0f * U : 0.0f, ty, w = largE(e3, qualYT()), v = 12.0f * U, livre = dir - tx, lim;
   const char *s = c ? i18n("Sempre por último. Toca o resto") : i18n("Sempre por último. Toca o que os outros não têm");
-  int cima = 0;
+  char junto[200];
   if (!c && (emFoco(id) || (selItem == id && !movendo))) {
     gfx_cor(r, ra(r, 20), ac[0], ac[1], ac[2], 0.18f); gfx_anel(r, ra(r, 20), 1.5f, ac[0], ac[1], ac[2], 0.55f);
     if (emFoco(id)) anel(r, 20);
   } else sub(r, 20, a);
   lmaddon_ladrilho((GfxRect){ x, r.y + (r.h - k) * 0.5f, k, k }, NULL, a);
   if (c) no(x + 5.0f * U, r.y + (r.h - k) * 0.5f + 5.0f * U, 23.0f * U, NULL, "aj_lock", 2);
-  IC("aj_chevron-right", dir - 19.0f * U, r.y + (r.h - 19.0f * U) * 0.5f, 19.0f * U, C2, a);
-  dir -= 27.0f * U;
-  livre = dir - tx;
-  if (c) {                                            // o nome sai inteiro; sem lugar, a qualidade sobe para a linha dele
-    float lim = livre - largE(e1, "YouTube Music") - 12.0f * U;
-    if (largE(e3, qualYT()) > lim) e3 = E(13, 0);
-    w = fminf(largE(e3, qualYT()), lim);
-    cima = largE(e2, s) > livre - w - 12.0f * U;
-  } else w = fminf(largE(e3, qualYT()), r.w * 0.3f);
-  T(e3, qualYT(), dir - w, cima ? ty + (altE(e1) - altE(e3)) * 0.5f : r.y + (r.h - altE(e3)) * 0.5f, w + 2.0f, C2, a);
-  T(e1, "YouTube Music", tx, ty, livre - w - 12.0f * U, C1, a);
-  T(e2, s, tx, ty + altE(e1) + 2.0f, cima ? livre : livre - w - 12.0f * U, C2, a);
+  IC("aj_chevron-right", dir + 8.0f * U, r.y + (r.h - 19.0f * U) * 0.5f, 19.0f * U, C2, a);
+  if (!c) {
+    w = fminf(w, r.w * 0.3f);
+    lim = livre - w - v;
+    if (largE(e2, s) > lim) s = i18n("Sempre por último. Toca o resto");
+  } else {
+    // O nome sai inteiro. Sem lugar para tudo, a qualidade sobe para a linha
+    // dele; nem assim, vai na linha de baixo.
+    float ao = livre - largE(e1, "YouTube Music") - v;
+    if (w > ao) { e3 = E(13, 0); w = largE(e3, qualYT()); }
+    if (w > ao) { snprintf(junto, sizeof junto, "%s · %s", i18n("Sempre por último"), qualYT()); s = junto; w = -v; }
+    else cima = largE(e2, s) > livre - w - v;
+    lim = cima ? livre : livre - w - v;
+  }
+  h2 = medir2(e2, s, lim, alt);
+  ty = r.y + (r.h - h1 - h2 - 2.0f) * 0.5f;
+  if (w > 0.0f) T(e3, qualYT(), dir - w, cima ? ty + (h1 - altE(e3)) * 0.5f : r.y + (r.h - altE(e3)) * 0.5f, w + 2.0f, C2, a);
+  T(e1, "YouTube Music", tx, ty, livre - w - v, C1, a);
+  T2(e2, s, tx, ty + h1 + 2.0f, lim, alt, C2, a);
   item(id, r, 0, 0);
 }
 static void linhaAdd(GfxRect r) {
@@ -746,10 +765,11 @@ static void ptAlca(int i, int b) {
 static void ptSolta(int a, int b) { (void)a; (void)b; if (movendo) moverSoltar(1); }
 static void listaTv(void) {
   float x = x0(), w = larg(), wl = w * 0.5836f, xr = x + 56.0f * U, wr = wl - 56.0f * U, y = 158.0f * U, h = 70.0f * U, g = 11.0f * U, vis, fim;
+  const char *dz = i18n("Perguntados de cima para baixo. O primeiro que tiver a música toca.");
   TxtEstilo e = E(17, 0);
   char s[8];
   int num = 0, cabem;
-  T(e, i18n("Perguntados de cima para baixo. O primeiro que tiver a música toca."), xr, y, wr, C2, 1.0f);
+  T(largE(e, dz) > wr ? E(15, 0) : e, dz, xr, y, wr, C2, 1.0f);
   y += 35.0f * U;
   // Adicionar e YouTube Music ficam; o que passa da altura rola entre eles.
   cabem = (int)((LH - 50.0f * U - 14.0f * U - y - (52.0f + 70.0f + 11.0f) * U) / (h + g));
@@ -871,13 +891,14 @@ static float passo(int n, const char *t, const char *s, float x, float y, float 
   TxtEstilo e = E(cel() ? 16.0f : 19.0f, 1);
   char q[4];
   int m0 = medindo;
-  medindo = 1; h = altE(e) + 3.0f * U + P(E(cel() ? 14.0f : 16.0f, 0), s, 0, 0, x + w - tx, C2, 0, 3); medindo = m0;
+  float ht = medir2(e, t, x + w - tx, 1e4f);
+  medindo = 1; h = ht + 3.0f * U + P(E(cel() ? 14.0f : 16.0f, 0), s, 0, 0, x + w - tx, C2, 0, 3); medindo = m0;
   h = fmaxf(h, d);
   if (!medindo && !ultimo) gfx_cor((GfxRect){ x + d * 0.5f - 1.5f, y + d, 3.0f, h - d + vao(16) }, 0, ac[0], ac[1], ac[2], 0.55f);
   snprintf(q, sizeof q, "%d", n);
   no(x + d * 0.5f, y + d * 0.5f, d, q, NULL, 1);
-  T(e, t, tx, y + 1.0f * U, x + w - tx, C1, 1.0f);
-  P(E(cel() ? 14.0f : 16.0f, 0), s, tx, y + altE(e) + 3.0f * U, x + w - tx, C2, 1.0f, 3);
+  T2(e, t, tx, y + 1.0f * U, x + w - tx, 1e4f, C1, 1.0f);
+  P(E(cel() ? 14.0f : 16.0f, 0), s, tx, y + ht + 3.0f * U, x + w - tx, C2, 1.0f, 3);
   return h + (ultimo ? 0.0f : vao(16));
 }
 static float corpoVazio(float x, float y, float w) {
@@ -1044,6 +1065,7 @@ static float corpoFone(float x, float y, float w) {
     botao(L_PIN, 1, xd - wb, y + 1.0f * U, wb, 40, s, NULL, B_VIDRO);
     xd -= wb;
   }
+  if (largE(e, i18n("Digitar pelo celular")) > xd - x - k - 25.0f * U) e = E(18, 1);
   T(e, i18n("Digitar pelo celular"), x + k + 13.0f * U, y + (k - altE(e)) * 0.5f, xd - x - k - 25.0f * U, C1, 1.0f);
   y += k + vao(22) + folga * 0.5f;
   if (roda) {
@@ -1067,11 +1089,11 @@ static float corpoFone(float x, float y, float w) {
     if (pin) {
       const char *nome = celular_endereco_nome(), *p = celular_pin();
       char s[120];
-      T(eo, i18n("ABRA NO CELULAR"), cx, yy, cw, cAcT, a); yy += altE(eo) + 5.0f * U;
+      yy += T2(eo, i18n("ABRA NO CELULAR"), cx, yy, cw, 1e4f, cAcT, a) + 5.0f * U;
       T(E(largE(E(22, 1), celular_endereco()) > cw ? 18.0f : 22.0f, 1), celular_endereco(), cx, yy, cw, C1, a); yy += altE(E(22, 1)) + 5.0f * U;
       if (nome[0]) { snprintf(s, sizeof s, i18n("ou %s"), nome); T(E(15, 0), s, cx, yy, cw, C3, a); yy += altE(E(15, 0)); }
       yy += 18.0f * U;
-      T(eo, i18n("DEPOIS DIGITE ESTE PIN"), cx, yy, cw, cAcT, a); yy += altE(eo) + 9.0f * U;
+      yy += T2(eo, i18n("DEPOIS DIGITE ESTE PIN"), cx, yy, cw, 1e4f, cAcT, a) + 9.0f * U;
       for (int i = 0; i < 4 && p[i] && !medindo; i++) {
         float pw = fminf(48.0f * U, (cw - 24.0f * U) / 4.0f);
         GfxRect r = { cx + (float)i * (pw + 8.0f * U), yy, pw, 60.0f * U };
@@ -1082,7 +1104,7 @@ static float corpoFone(float x, float y, float w) {
       }
     } else {
       const char *u = celular_url();
-      T(eo, i18n("OU DIGITE ESTE ENDEREÇO"), cx, yy, cw, cAcT, a); yy += altE(eo) + 6.0f * U;
+      yy += T2(eo, i18n("OU DIGITE ESTE ENDEREÇO"), cx, yy, cw, 1e4f, cAcT, a) + 6.0f * U;
       P(E(17, 0), u + (strncmp(u, "http://", 7) ? 0 : 7), cx, yy, cw, C1, a, 4);
     } }
   y += q + vao(18) + folga * 0.25f;
@@ -1194,7 +1216,8 @@ static float corpoOnde(float x, float y, float w) {
     y += ondeLinha(x, y, w, 1, ck.nome, 1, 0) + g;
     no(x + d * 0.5f, y + h * 0.5f, d, NULL, NULL, 3);
     if (!medindo) { GfxRect r = { x + d + 12.0f * U, y, w - d - 12.0f * U, h }; gfx_anel(r, ra(r, 20), 1.5f, 1, 1, 1, 0.22f); }
-    T(e, i18n("Os próximos que você adicionar ficam aqui"), x + d + 28.0f * U, y + (h - altE(e)) * 0.5f, w - d - 44.0f * U, C2, 1.0f);
+    { const char *px = i18n("Os próximos que você adicionar ficam aqui");
+      T2(e, px, x + d + 28.0f * U, y + (h - medir2(e, px, w - d - 44.0f * U, h)) * 0.5f, w - d - 44.0f * U, h, C2, 1.0f); }
     y += h + g;
   }
   y += ondeLinha(x, y, w, 0, NULL, 0, 1);
