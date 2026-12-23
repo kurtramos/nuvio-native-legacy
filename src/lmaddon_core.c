@@ -115,7 +115,9 @@ int lma_link_base(const char *txt, char *dst, size_t n) {
   } else {
     char tmp[LMA_BASE_MAX];
     snprintf(tmp, sizeof tmp, "%.*s", (int)t, txt);
-    http = lma_url_de_casa(tmp) && (strpbrk(tmp, ".:/") != NULL);
+    http = strpbrk(tmp, ".:/") != NULL;
+    tmp[strcspn(tmp, "/?#")] = 0;                       // o "://" de um link la dentro nao e o deste
+    http = http && lma_url_de_casa(tmp);
   }
   snprintf(b, sizeof b, "%s%.*s", http ? "http://" : "https://", (int)t, txt);
   for (p = b; *p; p++) if ((unsigned char)*p <= 32 || *p == 127 || *p == '"' || *p == '<' || *p == '>') return LMA_LINK_RUIM;
@@ -144,29 +146,42 @@ int lma_link_base(const char *txt, char *dst, size_t n) {
   return LMA_LINK_OK;
 }
 
-// O que nunca faz parte de um link, em p: espaco (tambem o que nao se ve), aspas e
-// a pontuacao de outras escritas. Devolve o tamanho, ou 0.
+// O que nunca faz parte de um link, em p: espaco (tambem o que nao se ve), aspas,
+// a pontuacao de outras escritas, setas e emojis. Devolve o tamanho, ou 0.
 static int separa(const char *p) {
   const unsigned char *u = (const unsigned char *)p;
   if (u[0] <= 32 || u[0] == 127 || u[0] == '"' || u[0] == '<' || u[0] == '>') return 1;
   if (u[0] == 0xC2 && (u[1] == 0xA0 || u[1] == 0xAB || u[1] == 0xBB)) return 2;
+  if (u[0] == 0xD8 && (u[1] == 0x8C || u[1] == 0x9B || u[1] == 0x9F)) return 2;       // virgula, ponto e virgula e ? arabes
+  if (u[0] == 0xE0 && u[1] == 0xA5 && (u[2] == 0xA4 || u[2] == 0xA5)) return 3;       // o ponto do hindi
   if (u[0] == 0xE2 && (u[1] == 0x80 || u[1] == 0x81) && u[2]) return 3;               // U+2000..207F
+  if (u[0] == 0xE2 && u[1] >= 0x86 && u[1] <= 0xAF && u[2]) return 3;                 // U+2180..2BFF: setas e sinais
+  if (u[0] == 0xEF && u[1] == 0xB8 && (u[2] == 0x8E || u[2] == 0x8F)) return 3;       // o que vem colado num emoji
+  if (u[0] == 0xF0 && u[1] == 0x9F && u[2] && u[3]) return 4;                         // emojis
   if (u[0] == 0xE3 && u[1] == 0x80 && u[2]) return 3;                                 // U+3000..303F
   if (u[0] == 0xEF && (u[1] == 0xBC || u[1] == 0xBD) && u[2]) return 3;               // U+FF00..FF7F
   return u[0] == 0xEF && u[1] == 0xBB && u[2] == 0xBF ? 3 : 0;                        // BOM
 }
+// O link comeca aqui com "https://" (ou outro dos tres)? O tamanho, ou 0.
+static size_t esquema(const char *s) { return comeca(s, "https://") ? 8 : comeca(s, "http://") ? 7 : comeca(s, "stremio://") ? 10 : 0; }
 // Onde comeca o link da palavra [a, f): "veja:https://x" comeca no https, mas um
 // "https://" dentro de outro link ("a.example/cfg?u=https://b.example") nao conta.
 static const char *linkInicio(const char *a, const char *f) {
-  static const char *const E[] = { "https://", "http://", "stremio://" };
-  const char *m = strstr(a, "://"), *s;
-  for (size_t k = 0; m && m < f && k < sizeof E / sizeof *E; k++) {
-    size_t t = strlen(E[k]) - 3;
-    if ((size_t)(m - a) < t || !comeca(s = m - t, E[k])) continue;
-    if (s == a || !strchr("=/&?#%", s[-1])) return s;
-    break;
+  const char *s, *r;
+  size_t t;
+  for (s = a; s < f && !esquema(s); ) s++;
+  if (s < f && (s == a || !strchr("=/&?#%", s[-1]) || !(memchr(a, '.', (size_t)(s - a)) || memchr(a, ':', (size_t)(s - a))))) {
+    while (s + (t = esquema(s)) < f && esquema(s + t)) s += t;                        // "https://https://x"
+    return s;
   }
-  while (a < f && strchr("({'`*_", *a)) a++;
+  while (a < f && strchr("({'`*_-:=,.|>", *a) && !comeca(a, "://")) a++;
+  // "Link:a.example/x" e "IP=192.168.1.20:7000": sem o rotulo colado. "nas:7000" fica.
+  for (r = a; r < f && (isalnum((unsigned char)*r) || *r == '_'); ) r++;
+  if (r > a && r + 1 < f && (*r == ':' || *r == '=')) {
+    const char *h = r + 1, *e = h;
+    while (e < f && !strchr("/?#:", *e)) e++;
+    if (!memchr(h, '@', (size_t)(e - h)) && (memchr(h, '.', (size_t)(e - h)) || (e < f && *e == ':' && isalpha((unsigned char)*h)))) return h;
+  }
   return a;
 }
 // E onde termina: sem a pontuacao da frase, sem o que fecha um parentese de fora.
@@ -175,6 +190,11 @@ static const char *linkFim(const char *s, const char *f) {
     if (m + 14 < f && !isalnum((unsigned char)m[14]) && !strchr("?#/&", m[14])) f = m + 14;
     break;
   }
+  // Dois links colados: "[https://x](https://x)", "https://x,https://y", "192.168.1.2:80,192.168.1.3:80".
+  { const char *h = s + esquema(s), *e = h;
+    while (e < f && !strchr("/?#", *e)) e++;
+    for (const char *m = h; m < f; m++)
+      if ((m[0] == ']' && m + 1 < f && m[1] == '(') || ((*m == ',' || *m == ';') && (m < e || esquema(m + 1)))) { f = m; break; } }
   for (; f > s; f--) {
     char c = f[-1], abre = c == ')' ? '(' : c == ']' ? '[' : c == '}' ? '{' : 0;
     if (!strchr(".,;:!?'`*", c) && !(abre && !memchr(s, abre, (size_t)(f - s)))) break;
@@ -183,25 +203,34 @@ static const char *linkFim(const char *s, const char *f) {
 }
 int lma_link_do_texto(const char *txt, char *dst, size_t n) {
   int melhor = -1;
+  const char *fim = txt;
   if (!dst || !n) return 0;
   dst[0] = 0;
-  while (txt && *txt) {
+  if (!txt) return 0;
+  while (*fim && fim - txt < 65536) fim++;              // um texto maior do que isso nao e um link colado
+  while (txt < fim) {
     char b[LMA_BASE_MAX], x[LMA_BASE_MAX];
     const char *s, *f = txt;
     int k = separa(txt), r;
     if (k) { txt += k; continue; }
     while (*f && !separa(f)) f++;
-    s = linkInicio(txt, f); txt = f; f = linkFim(s, f);
+    s = linkInicio(txt, f); txt = f; f = linkFim(s, f - s < LMA_BASE_MAX ? f : s + LMA_BASE_MAX);
     if (f <= s) continue;
     snprintf(b, sizeof b, "%.*s", (int)((size_t)(f - s) < sizeof b ? (size_t)(f - s) : sizeof b - 1), s);
     // O que termina em manifest.json vale mais do que o convite do grupo que vem
-    // junto; com "https://", mais do que sem.
+    // junto; com "https://", mais do que sem; com porta ou caminho, mais do que uma
+    // palavra com ponto ("v1.2"); e o seguro, mais do que o igual sem o "s".
     k = lma_link_base(b, x, sizeof x);
     if (k != LMA_LINK_OK && k != LMA_LINK_INSEGURO) r = strstr(b, "://") ? 1 : 0;
-    else { lma_host(b, x, sizeof x); r = (contem(b, "/manifest.json") ? 4 : 2) + (strstr(b, "://") != NULL); if (r == 2 && !strpbrk(x, ".[") && !strchr(b, ':')) r = 0; }
+    else {
+      lma_host(b, x, sizeof x);
+      r = contem(b, "/manifest.json") ? 6 : strpbrk(b, ":/") ? 4 : 2;
+      if (r < 6 && !strpbrk(x, ".[") && !strchr(b, ':')) r = 0;
+      else r = 2 * (r + (esquema(b) != 0)) + (k == LMA_LINK_OK);
+    }
     if (r > melhor) { melhor = r; snprintf(dst, n, "%s", b); }
   }
-  return melhor >= 2;
+  return melhor >= 4;
 }
 
 // --- JSON: um escalar qualquer da raiz do objeto --------------------------------
@@ -594,14 +623,18 @@ static int palavra(const char *s, const char *p) {      // palavra (ou expressao
     if ((q == s || q[-1] == ' ') && (q[t] == 0 || q[t] == ' ')) return 1;
   return 0;
 }
-// Versoes diferentes da mesma musica: tocar uma no lugar da outra e um erro.
-static const char *VERSOES[] = { "live", "ao vivo", "en vivo", "en directo", "remix", "rmx", "instrumental", "karaoke",
-  "acoustic", "acustico", "sped up", "slowed", "nightcore", "cover", "demo", "reverb", "8d", "a cappella", "acapella",
-  "orchestral", "unplugged", "extended", "piano version", "8d audio", NULL };
+// Versoes diferentes da mesma musica: tocar uma no lugar da outra e um erro. Os
+// nomes com o mesmo numero sao a mesma versao.
+static const struct { const char *nome; int v; } VERSOES[] = {
+  { "live", 0 }, { "ao vivo", 0 }, { "en vivo", 0 }, { "en directo", 0 }, { "remix", 1 }, { "rmx", 1 }, { "instrumental", 2 },
+  { "karaoke", 3 }, { "acoustic", 4 }, { "acustico", 4 }, { "acustica", 4 }, { "sped up", 5 }, { "slowed", 6 }, { "nightcore", 7 },
+  { "cover", 8 }, { "demo", 9 }, { "reverb", 10 }, { "8d", 11 }, { "a cappella", 12 }, { "acapella", 12 }, { "orchestral", 13 },
+  { "unplugged", 14 }, { "extended", 15 }, { "piano version", 16 }, { "re recorded", 17 }, { "rerecorded", 17 }, { "concert", 0 },
+  { "concierto", 0 }, { "session", 18 }, { "sessions", 18 }, { "stripped", 19 }, { "rehearsal", 20 }, { "reprise", 21 }, { "outtake", 22 },
+  { "alternate", 23 } };
 static unsigned versao(const char *norm) {
   unsigned v = 0;
-  for (int i = 0; VERSOES[i]; i++) if (palavra(norm, VERSOES[i])) v |= 1u << (i == 2 || i == 3 ? 1 : i == 9 ? 8 : i == 6 ? 5 : i);
-  if (v & 2) v = (v & ~2u) | 1u;                        // "ao vivo" e "live" sao a mesma coisa
+  for (size_t i = 0; i < sizeof VERSOES / sizeof *VERSOES; i++) if (palavra(norm, VERSOES[i].nome)) v |= 1u << VERSOES[i].v;
   return v;
 }
 // A proxima palavra de um texto normalizado; 0 = acabou.
@@ -614,15 +647,26 @@ static int proxima(const char **p, char *w, size_t n) {
 }
 static int naLista(const char *w, const char *const *l) { for (; *l; l++) if (!strcmp(w, *l)) return 1; return 0; }
 static int ano(const char *w) { return strlen(w) == 4 && strspn(w, "0123456789") == 4 && (!strncmp(w, "19", 2) || !strncmp(w, "20", 2)); }
+// Palavras que so enfeitam o titulo; as que so enfeitam junto de outra ("Music
+// Video", "Radio Edit"); e as que abrem os nomes: dali em diante sao so nomes.
+static const char *const DECO[] = { "official", "oficial", "officiel", "ufficiale", "offizielles", "lyric", "lyrics", "letra", "video",
+  "videoclip", "videoclipe", "clipe", "visualizer", "visualiser", "audio", "remaster", "remastered", "remasterizado", "remasterizada",
+  "hd", "hq", "4k", "mv", "explicit", NULL };
+static const char *const JUNTO[] = { "music", "clip", "clean", "deluxe", "digital", "digitally", "newly", "bonus", "track", "album",
+  "single", "radio", "original", "mono", "stereo", "edit", "mix", "version", "performance", "anniversary", "edition", "studio", "full",
+  "length", "lp", "the", "us", "uk", "m", "v", NULL };
+static const char *const NOMES[] = { "feat", "ft", "featuring", "prod", "from", "with", NULL };
 // Enfeites que nao mudam a musica: entre parenteses, colchetes ou no fim.
 static int enfeite(const char *norm) {
-  static const char *E[] = { "official", "oficial", "lyric", "lyrics", "letra", "video", "clipe", "visualizer", "audio",
-    "remaster", "remastered", "remasterizado", "remasterizada", "hd", "hq", "4k", "feat", "ft", "featuring", "prod",
-    "explicit", "clean", "mv", "m v", "deluxe", "bonus track", "album version", "single version", "radio edit", "from", NULL };
+  static const char *const E[] = { "clean", "deluxe", "feat", "ft", "featuring", "prod", "from", NULL };
+  static const char *const F[] = { "m v", "bonus track", "album version", "single version", "radio edit", NULL };
   // "(with Ray)" e um convidado; "(With You)" e do titulo.
   static const char *const TIT[] = { "me", "you", "u", "us", "him", "her", "them", "it", "my", "your", "our", "a", "an", "or", "out", "no", "all", "love", NULL };
-  for (int i = 0; E[i]; i++) if (palavra(norm, E[i])) return 1;
-  if (!strncmp(norm, "with ", 5)) { char w[40]; const char *p = norm + 5; return proxima(&p, w, sizeof w) && !naLista(w, TIT); }
+  const char *p = norm;
+  char w[40];
+  while (proxima(&p, w, sizeof w)) if (naLista(w, DECO) || naLista(w, E)) return 1;
+  for (int i = 0; F[i]; i++) if (palavra(norm, F[i])) return 1;
+  if (!strncmp(norm, "with ", 5)) { p = norm + 5; return proxima(&p, w, sizeof w) && !naLista(w, TIT); }
   return 0;
 }
 // "Original Mix", "2019 Mix", "Mono Version": a mesma gravacao, se as duracoes
@@ -644,7 +688,7 @@ void lma_artista_limpo(const char *artista, char *dst, size_t n) {
   corta(artista ? artista : "", dst, n);
   t = strlen(dst);
   if (t > 8 && igual(dst + t - 8, " - topic")) dst[t - 8] = 0;
-  else if (t > 4 && !strcmp(dst + t - 4, "VEVO")) dst[t - 4] = 0;
+  else if (t > 4 && igual(dst + t - 4, "vevo")) dst[t - 4] = 0;
 }
 // De um nome feito so de sinais nao sobra nada normalizado: vale como esta escrito.
 static void soSinais(const char *s, char *dst, size_t n) {
@@ -653,15 +697,17 @@ static void soSinais(const char *s, char *dst, size_t n) {
   corta(s, dst, n);
   for (t = strlen(dst); t && dst[t - 1] == ' '; ) dst[--t] = 0;
 }
-// Um por um, os artistas de "A, B & C feat. D", ja normalizados. 0 = acabou.
-static int proximoArtista(const char **ps, char *np, size_t n) {
+// Um por um, os artistas de "A, B & C feat. D", ja normalizados. 0 = acabou. So com
+// `todos` o nome tambem se divide em " y ", " vs " e " with ", que muita banda tem no
+// nome: um pedaco ("Sleeping" de "Sleeping With Sirens") nao vale no meio de outro.
+static int proximoArtista(const char **ps, char *np, size_t n, int todos) {
   char p[200];
   size_t j = 0;
   const char *s = *ps;
   while (s) {
     int frase = comeca(s, " feat ") || comeca(s, " feat.") || comeca(s, " featuring ") || comeca(s, " ft.") || comeca(s, " ft ") ||
-                comeca(s, " x ") || comeca(s, " and ") || comeca(s, " e ") || comeca(s, " y ") || comeca(s, " vs ") || comeca(s, " vs. ") ||
-                comeca(s, " with ");
+                comeca(s, " x ") || comeca(s, " and ") || comeca(s, " e ") ||
+                (todos && (comeca(s, " y ") || comeca(s, " vs ") || comeca(s, " vs. ") || comeca(s, " with ")));
     if (*s && !frase && *s != ',' && *s != '&' && *s != ';' && *s != '/') { if (j + 1 < sizeof p) p[j++] = *s; s++; continue; }
     p[j] = 0; j = 0;
     if (!*s) s = NULL;
@@ -690,9 +736,9 @@ static int mesmoNome(const char *a, const char *b) {    // normalizados: "Mara L
 static int umArtista(const char *a, const char *b, int inteiro) {
   char np[220], nb[220];
   normal(b, nb, sizeof nb);
-  while (proximoArtista(&a, np, sizeof np)) {
+  while (proximoArtista(&a, np, sizeof np, inteiro)) {
     if (!inteiro) { if (palavra(nb, np)) return 1; }
-    else for (const char *r = b; proximoArtista(&r, nb, sizeof nb); ) if (mesmoNome(np, nb)) return 1;
+    else for (const char *r = b; proximoArtista(&r, nb, sizeof nb, 1); ) if (mesmoNome(np, nb)) return 1;
   }
   return 0;
 }
@@ -719,27 +765,34 @@ static int mesmoArtista(const char *a, const char *b) {
 // 2011", "feat. ...". `tem` = 1 quando ja se sabe que ha um enfeite. Um numero
 // que nao e um ano faz parte do nome ("Interlude 2").
 static int soEnfeite(const char *p, int tem) {
-  static const char *const E[] = { "official", "oficial", "lyric", "lyrics", "letra", "video", "videoclip", "videoclipe", "clipe",
-    "visualizer", "visualiser", "audio", "remaster", "remastered", "remasterizado", "remasterizada", "hd", "hq", "4k", "mv",
-    "explicit", NULL };
-  static const char *const FEAT[] = { "feat", "ft", "featuring", "prod", NULL }, *const NEUTRA[] = { "music", "version", "digital", NULL };
+  static const char *const NEUTRA[] = { "music", "version", "digital", "clip", NULL };
   char w[40];
   while (proxima(&p, w, sizeof w)) {
-    if (!w[0]) continue;
-    if (naLista(w, FEAT)) return 1;                     // daqui em diante sao nomes
-    if (naLista(w, E)) tem = 1;
+    if (!w[0]) continue;                                // o espaco que sobrou do nome do artista
+    if (naLista(w, NOMES) && strcmp(w, "from") && strcmp(w, "with")) return 1;   // daqui em diante sao nomes
+    if (naLista(w, DECO)) tem = 1;
     else if (!naLista(w, NEUTRA) && !ano(w)) return 0;
   }
   return tem;
 }
-// O primeiro (ou o ultimo) " - " do titulo, com o que vem depois em `dir`.
+// Um " - " em p (tambem o traco comprido): o tamanho, ou 0.
+static int ehTraco(const char *p) { return !strncmp(p, " - ", 3) ? 3 : !strncmp(p, " \xe2\x80\x93 ", 5) ? 5 : 0; }
+// O primeiro (ou o ultimo) " - " do titulo, com o que vem depois em `dir`. O que
+// esta entre parenteses, "(2012 - Remaster)", nao conta.
 static char *traco(char *t, int ultimo, char **dir) {
   char *r = NULL;
+  int dentro = 0;
   for (char *p = t; *p && (!r || ultimo); p++) {
-    int k = !strncmp(p, " - ", 3) ? 3 : !strncmp(p, " \xe2\x80\x93 ", 5) ? 5 : 0;
-    if (k && p > t) { r = p; *dir = p + k; }
+    int k = ehTraco(p);
+    if ((*p == '(' && strchr(p, ')')) || (*p == '[' && strchr(p, ']'))) dentro++;
+    else if ((*p == ')' || *p == ']') && dentro) dentro--;
+    if (k && p > t && !dentro) { r = p; *dir = p + k; }
   }
   return r;
+}
+// " feat. X", " ft X": daqui em diante e o convidado.
+static int convidado(const char *p) {
+  return comeca(p, " feat. ") || comeca(p, " feat ") || comeca(p, " featuring ") || comeca(p, " ft. ") || comeca(p, " ft ");
 }
 // O texto sem o que esta entre parenteses ou colchetes, normalizado.
 static void semParenteses(const char *s, char *dst, size_t n) {
@@ -753,40 +806,89 @@ static void semParenteses(const char *s, char *dst, size_t n) {
   t[j] = 0;
   normal(t, dst, n);
 }
+// "Part 2", "Take 3", "Spanish Version", "Club Mix": so diz qual e a gravacao, e
+// o titulo e o que vem antes ("Killer Queen - Take 2" nao e "Take 2" do Queen).
+static int soMarca(const char *nd) {
+  static const char *const FIM[] = { "version", "ver", "mix", "edit", "take", NULL };
+  size_t k = !strncmp(nd, "part ", 5) || !strncmp(nd, "take ", 5) ? 5 : !strncmp(nd, "pt ", 3) ? 3 : 0;
+  const char *u = strrchr(nd, ' ');
+  return (k && isdigit((unsigned char)nd[k])) || (u && naLista(u + 1, FIM));
+}
 // "Artista - Musica" (o jeito dos videos): fica a musica. O artista tem de ser a
 // frente inteira: "Killer Queen - Remastered 2011" do Queen nao e isso, e "Bad
-// Company - 2015 Remaster" e a musica que tem o nome da banda. Com `solto`, basta
+// Company - 2015 Remaster" e a musica que tem o nome da banda. O convidado nao faz
+// da frente o artista ("Fire ft. Mila - Radio Edit", da Mila), e com a versao nela a
+// frente fica ("Adele Live - Hello" nao e a de estudio). Com `solto`, basta
 // a frente CONTER o artista ("The Jimi Hendrix Experience" de Jimi Hendrix) e o
 // resto ser um nome. 1 = saiu assim.
 static int semArtista(char *t, const char *artista, int solto) {
-  char esq[400], art[200], nd[420], *d = NULL, *p = artista && artista[0] ? traco(t, 0, &d) : NULL;
+  char esq[400], art[200], nd[420], ne[420], na[220], *r, *d = NULL, *p = artista && artista[0] ? traco(t, 0, &d) : NULL;
   int s;
   if (!p || !*d) return 0;
   semParenteses(d, nd, sizeof nd);
+  for (char *q = nd; *q; q++) if (convidado(q)) { *q = 0; break; }        // "1999 ft. X": o titulo e "1999"
   if ((strstr(nd, "remaster") || strchr(nd, ' ')) && soEnfeite(nd, 0)) return 0;
   snprintf(esq, sizeof esq, "%.*s", (int)(p - t), t);
   lma_artista_limpo(artista, art, sizeof art);
+  normal(esq, ne, sizeof ne); normal(art, na, sizeof na);
+  if (versao(ne) && ((versao(ne) & ~versao(na)) || (!umArtista(esq, art, 1) && !nomesIguais(esq, art)))) return 0;
+  for (char *q = esq; *q; q++) if (convidado(q) || comeca(q, " with ") || !strncmp(q, " (", 2) || !strncmp(q, " [", 2)) { *q = 0; break; }
   s = !umArtista(esq, art, 1) && !umArtista(esq, art, 0) && !nomesIguais(esq, art);
-  if (s && !(solto && nd[0] && !enfeite(nd) && !mistura(nd) && !versao(nd) && umArtista(art, esq, 0))) return 0;
+  if (s && !(solto && nd[0] && !enfeite(nd) && !mistura(nd) && !versao(nd) && (traco(d, 0, &r) || !soMarca(nd)) &&
+             umArtista(art, esq, 0))) return 0;
   memmove(t, d, strlen(d) + 1);
   return s;
 }
 enum { SOLTO = 1, MISTURA = 2 };      // semArtista com `solto`; "(Original Mix)" tambem e enfeite
-static int sobra(const char *norm, int modo) { return (enfeite(norm) || ((modo & MISTURA) && mistura(norm))) && !versao(norm); }
+// A gravacao e outra: a parte ("Part 2"), a lingua, ou uma "version" que nao e das
+// conhecidas ("Spanish Version", "2023 Version"). O que vem depois de "feat" e
+// "from" sao nomes, e nao conta.
+static int outraGravacao(const char *norm) {
+  static const char *const OUTRA[] = { "part", "parts", "pt", "pts", "take", "spanish", "espanol", "english", "ingles", "portuguese",
+    "portugues", "french", "german", "italian", "italiano", "japanese", "korean", "chinese", NULL };
+  const char *p = norm;
+  char w[40], antes[40] = "album";
+  while (proxima(&p, w, sizeof w) && !naLista(w, NOMES)) {
+    if (!w[0]) continue;
+    if (naLista(w, OUTRA)) return 1;
+    if ((!strcmp(w, "version") || !strcmp(w, "ver")) && !naLista(antes, DECO) && !naLista(antes, JUNTO) && !(ano(antes) && strstr(norm, "remaster"))) return 1;
+    snprintf(antes, sizeof antes, "%s", w);
+  }
+  return 0;
+}
+// So enfeite, e nada que diga que a gravacao e outra.
+static int sobra(const char *norm, int modo) {
+  return (enfeite(norm) || ((modo & MISTURA) && mistura(norm))) && !versao(norm) && !outraGravacao(norm);
+}
+// Depois de um " - ", o enfeite tem de vir primeiro: "Remastered 2011" e "24-Bit
+// Digital Remaster" caem; "Winter Official Audio" e a parte "Winter".
+static int comecaEnfeite(const char *norm) {
+  int bit = palavra(norm, "bit");
+  char w[40];
+  while (proxima(&norm, w, sizeof w)) {
+    size_t k = strlen(w), dig = strspn(w, "0123456789");
+    if (naLista(w, DECO) || naLista(w, NOMES) || ano(w)) return 1;
+    if (!naLista(w, JUNTO) && !(bit && (dig == k || !strcmp(w, "bit"))) && !(dig && dig + 2 == k && strstr("st nd rd th", w + dig))) return 0;
+  }
+  return 1;
+}
 static void limpar(const char *titulo, const char *artista, int modo, char *dst, size_t n) {
   char t[400], *p, *d = NULL;
   size_t j = 0;
+  int conv = 0, caiu = 0;
   corta(titulo ? titulo : "", t, sizeof t);
   semArtista(t, artista, modo & SOLTO);
-  // "Musica - Remastered 2011": cai so o enfeite, do fim para o comeco. O nome da
-  // parte ("Winter", em "Winter (Official Audio)") fica.
+  // "Musica - Remastered 2011" e "Musica - 1998 - Remaster": cai so o enfeite, do fim
+  // para o comeco. O nome da parte ("Winter", em "Winter (Official Audio)") fica.
   while ((p = traco(t, 1, &d))) {
     char dir[420], sem[420];
     normal(d, dir, sizeof dir); semParenteses(d, sem, sizeof sem);
-    if (!sobra(dir, modo) || (sem[0] && !sobra(sem, modo))) break;
-    *p = 0;
+    if (!(caiu && ano(dir)) && (!sobra(dir, modo) || (sem[0] && (!sobra(sem, modo) || !comecaEnfeite(sem))))) break;
+    *p = 0; caiu = 1;
   }
-  for (p = t; *p && j + 1 < n; ) {
+  // `conv`: dentro do nome do convidado. Ele cai; a versao que vem depois, entre
+  // parenteses ou de um " - " ("feat. Bob (Spanish Version)"), fica.
+  for (p = t; *p && j + 2 < n; ) {
     if (*p == '(' || *p == '[') {
       char f = *p == '(' ? ')' : ']', *q = strchr(p, f);
       if (q) {
@@ -794,10 +896,12 @@ static void limpar(const char *titulo, const char *artista, int modo, char *dst,
         snprintf(e, sizeof e, "%.*s", (int)(q - p - 1), p + 1);
         normal(e, ne, sizeof ne);
         if (sobra(ne, modo)) { p = q + 1; while (j && dst[j - 1] == ' ') j--; continue; }
+        if (conv) { dst[j++] = ' '; while (p <= q && j + 1 < n) dst[j++] = *p++; continue; }
       }
     }
-    if (j && *p == ' ' && (comeca(p, " feat. ") || comeca(p, " feat ") || comeca(p, " featuring ") || comeca(p, " ft. ") || comeca(p, " ft "))) break;
-    dst[j++] = *p++;
+    if (conv && ehTraco(p)) conv = 0;
+    else if (j && convidado(p)) conv = 1;
+    if (conv) p++; else dst[j++] = *p++;
   }
   while (j && (dst[j - 1] == ' ' || dst[j - 1] == '|' || dst[j - 1] == '-')) j--;
   dst[j] = 0;
@@ -836,15 +940,38 @@ static int soSobraEnfeite(const char *maior, const char *menor, const char *artA
     k = strlen(nx);
     if (k && !strncmp(r, nx, k) && (!r[k] || r[k] == ' ')) { p = r + k; tem = 1; }
   }
-  return soEnfeite(p, tem);
+  return soEnfeite(p, tem) && !outraGravacao(p);
+}
+// "Part 2" e "Pt. 2" sao a mesma parte; "Parts" e "Pts." tambem.
+static void partePt(char *s) {
+  for (char *p = s; (p = strstr(p, "part")); p++) {
+    size_t k = strcspn(p, " ");
+    if ((p == s || p[-1] == ' ') && (k == 4 || (k == 5 && p[4] == 's'))) memmove(p + 1, p + 3, strlen(p + 3) + 1);
+  }
+}
+// "Main Title (From "Filme A")" e "Main Title (From "Filme B")" sao duas musicas:
+// 1 se os dois dizem de onde vem e nenhuma palavra que conte aparece nos dois.
+static int outroFilme(const char *na, const char *nb) {
+  static const char *const COMUM[] = { "the", "and", "from", "original", "motion", "picture", "soundtrack", "film", "movie", "series", "show",
+    "game", "album", "musical", "version", "music", "official", "video", "audio", "remastered", "feat", NULL };
+  const char *a = strstr(na, " from "), *b = strstr(nb, " from ");
+  char w[40];
+  int ta = 0, tb = 0;
+  if (!a || !b) return 0;
+  for (const char *p = b + 6; proxima(&p, w, sizeof w); ) if (strlen(w) > 2 && !naLista(w, COMUM)) tb = 1;
+  for (const char *p = a + 6; proxima(&p, w, sizeof w); ) if (strlen(w) > 2 && !naLista(w, COMUM)) { ta = 1; if (palavra(b + 6, w)) return 0; }
+  return ta && tb;
 }
 // Os dois titulos, cada um limpo do seu jeito: 100 iguais, 70 iguais a menos de um enfeite, 0 outra musica.
 static int comparar(const char *titA, const char *artA, int mA, const char *titB, const char *artB, int mB, long d) {
   char a[260], b[260], na[300], nb[300];
   int ab;
   if (versaoDe(titA, artA, mA) != versaoDe(titB, artB, mB)) return 0;
+  normal(titA, na, sizeof na); normal(titB, nb, sizeof nb);
+  if (outroFilme(na, nb)) return 0;
   limpar(titA, artA, mA, a, sizeof a); limpar(titB, artB, mB, b, sizeof b);
   normal(a, na, sizeof na); normal(b, nb, sizeof nb);
+  partePt(na); partePt(nb);
   if (!na[0] || !nb[0]) return !na[0] && !nb[0] && igual(a, b) ? 100 : 0;      // um titulo so de sinais
   if (!strcmp(na, nb)) return 100;
   ab = strlen(na) < strlen(nb);

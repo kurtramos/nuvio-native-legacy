@@ -229,11 +229,12 @@ Branch `feat/music-addons`. Compile-checked and logic-tested only: not built as 
 **Rules**
 - Same song: the artist matches, the version is the same (live, remix, acoustic...) and the lengths are within 8 seconds. A title contained in the other one only counts when the rest is a version note or the artist's name, and the lengths are within 3 seconds.
 - Names count as the same when artists are joined by `&`, `y`, `ft`, `vs` or `with`, or when a channel writes the name as one word. Original, mono and year mixes match only when the lengths agree too; a re-recording never does. A part or a number in a title is never decoration: "Interlude 2" is not "Interlude". When in doubt it is a miss, and YouTube Music plays the song.
+- What says "another recording" is never dropped, wherever it stands: before the dash with the artist ("Artist Live - Song"), after the guest ("Song feat. Guest (Spanish Version)"), or in the same brackets as "Official Video" or "Remastered". Soundtrack titles that name two different films are two songs. "Part 2" and "Pt. 2" are the same part. The words are in the lists above `enfeite()` in `lmaddon_core.c`.
 - A refused stream (HTTP 401/403) counts against that song only. Three in a row count against the add-on, which is then shown as working only with its own app.
 - At most 12 add-ons. If two devices together have more, the extra ones keep their files and come in when a place frees.
 - Removing an add-on drops the covers it gave and deletes its saved manifest, also when the removal comes by sync. When its link moves to another server, the covers from the old one go. An answer that arrives after that is ignored.
 - The list can change by sync while the page is open: the focus and the options panel follow the add-on, not the row. Keys wait until a dialog that just opened or closed has been drawn.
-- A pasted or sent text can be a whole message: `lma_link_do_texto()` finds the link in it, and one that ends in `manifest.json` is preferred.
+- A pasted or sent text can be a whole message: `lma_link_do_texto()` finds the link in it. It prefers one that ends in `manifest.json`, then one with `https://`, then an address with a port or a path, and last a plain word with a dot. It reads the first 64 KB.
 - A link with `user:password@` is refused. `http://` is accepted only for a home address.
 - Play from keeps the position, and stays paused if the song was paused. A jump made while the new source is searched for or opening is kept, and Previous then restarts that song. A song picked in a search group plays from there only that time. If the chosen source fails, the user's order goes on.
 - With no add-ons, Studio search keeps its former look and Play from is hidden.

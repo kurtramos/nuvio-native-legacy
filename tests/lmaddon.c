@@ -43,6 +43,8 @@ static void testar_link(void) {
   base("file:///etc/passwd", LMA_LINK_RUIM, "");
   base("javascript:alert(1)", LMA_LINK_RUIM, "");
   base("musica", LMA_LINK_RUIM, "");
+  // O "https://" de um link la dentro nao muda o endereco de casa.
+  base("192.168.1.20:7000/cfg?u=https://b.example", LMA_LINK_OK, "http://192.168.1.20:7000/cfg?u=https://b.example");
   base("duas palavras.example", LMA_LINK_RUIM, "");
   base("   ", LMA_LINK_VAZIO, "");
   assert(lma_url_de_casa("http://172.16.0.1/") && lma_url_de_casa("http://172.31.9.1") && !lma_url_de_casa("http://172.32.0.1"));
@@ -90,6 +92,21 @@ static void testar_texto(void) {
   texto("a.example/K/manifest.json\nhttps://chat.example/x", 1, "a.example/K/manifest.json"); texto("a.example/K/manifest.json " M, 1, M);
   texto("It ends in manifest.json: https://a.example/x", 1, "https://a.example/x"); texto("https://chat.example/x and/or a.example/y", 1, "https://chat.example/x");
   texto("ftp://b.example/x a.example/y", 1, "a.example/y"); texto("Try a.example/y and/or b.example/z", 1, "a.example/y"); texto("http://a.example/manifest.json", 1, "http://a.example/manifest.json");
+  // Um endereco com porta ou caminho vale mais do que uma palavra com ponto; e o https, mais do que o mesmo http.
+  texto("The add-on (v1.2) runs on 192.168.1.20:7000", 1, "192.168.1.20:7000"); texto("Use a home address, e.g. 192.168.1.20:7000", 1, "192.168.1.20:7000");
+  texto("Music add-on 2.0: a.example/KEY", 1, "a.example/KEY"); texto("Open x.apk then add nas:7000", 1, "nas:7000"); texto("It is a.example", 1, "a.example");
+  texto("http://a.example/x https://a.example/x", 1, "https://a.example/x"); texto("http://a.example/K/manifest.json " M, 1, M);
+  // Colado na palavra de antes, ou com um rotulo.
+  texto("Do you have the link?" M, 1, M); texto("addon=" M, 1, M); texto("addon/" M, 1, M); texto("#" M, 1, M); texto("https://" M, 1, M);
+  texto("Link:a.example/x", 1, "a.example/x"); texto("IP=192.168.1.20:7000", 1, "192.168.1.20:7000"); texto("ip:nas:7000", 1, "nas:7000"); texto("- a.example/x", 1, "a.example/x");
+  // Dois links sem espaco entre eles: o primeiro.
+  texto(M "," M, 1, M); texto("https://a.example/x,https://b.example/y", 1, "https://a.example/x"); texto("[https://a.example/x](https://a.example/x)", 1, "https://a.example/x");
+  texto("192.168.1.2:80,192.168.1.3:80", 1, "192.168.1.2:80"); texto("https://a.example/x=1,y=2;z", 1, "https://a.example/x=1,y=2;z");
+  // Setas, emojis e a pontuacao arabe e hindi nao sao do link.
+  texto("\xe2\x86\x92" "a.example/x\xf0\x9f\x98\x80", 1, "a.example/x"); texto("https://a.example/x\xe2\x9c\x85\xef\xb8\x8f", 1, "https://a.example/x");
+  texto("https://a.example/x\xd8\x8c", 1, "https://a.example/x"); texto("https://a.example/x\xd8\x9f", 1, "https://a.example/x"); texto("https://a.example/x\xe0\xa5\xa4", 1, "https://a.example/x");
+  // Com usuario e senha nao se usa, e fica como veio.
+  texto("u:p@a.example/x", 0, "u:p@a.example/x"); texto("https://u:p@a.example/x", 0, "https://u:p@a.example/x");
   // Sem link: a primeira palavra (ou a que mais parece um), e a tela diz o que faltou.
   texto("", 0, ""); texto(NULL, 0, ""); texto(" \n\xc2\xa0 ", 0, ""); texto("...", 0, ""); texto("ola mundo", 0, "ola"); texto("and/or", 0, "and/or"); texto("https://", 0, "https:/" "/"); texto("oi ftp://b.example/x", 0, "ftp://b.example/x"); texto("://", 0, "://"); texto("x://", 0, "x://");
   // Comprido demais nao vira outro link, e nada passa do lugar que tem.
@@ -155,6 +172,90 @@ static void testar_stream(void) {
   assert(lma_stream_ler("{\"url\":\"http://192.168.1.4/a\"}", &s) == LMA_ST_OK);
   assert(lma_stream_ler("{\"url\":\"file:///sdcard/a\"}", &s) == LMA_ST_INSEGURO);
   assert(lma_stream_ler("{\"error\":\"not found\"}", &s) == LMA_ST_SEM && lma_stream_ler("", &s) == LMA_ST_SEM);
+}
+// Os dois titulos, nos dois sentidos: a nota esperada (0 = nao sao a mesma gravacao).
+static int errosPar;
+static void par(const char *a, const char *aa, long da, const char *b, const char *ab, long db, int nota) {
+  int v = lma_casar(a, aa, da, b, ab, db), w = lma_casar(b, ab, db, a, aa, da);
+  if (v != nota || w != nota) { fprintf(stderr, "par \"%s\" / %s e \"%s\" / %s: %d %d, esperava %d\n", a, aa, b, ab, v, w, nota); errosPar++; }
+}
+static void consulta(const char *t, const char *a, const char *q) {
+  char d[300];
+  lma_consulta(t, a, d, sizeof d);
+  if (strcmp(d, q)) { fprintf(stderr, "consulta \"%s\" / %s: \"%s\", esperava \"%s\"\n", t, a, d, q); errosPar++; }
+}
+static void testar_pares(void) {
+  static const char *const MN = "Night Crew, Mila";
+  // A versao escrita na frente, com o nome do artista.
+  par("Mara Lin Unplugged - Blue Hour", "Mara Lin", 276, "Blue Hour", "Mara Lin", 273, 0);
+  par("Mara Lin Live at the Hall - Blue Hour", "Mara Lin", 288, "Blue Hour", "Mara Lin", 285, 0);
+  par("Mara Lin (Live) - Blue Hour", "Mara Lin", 285, "Blue Hour", "Mara Lin", 285, 0);
+  par("Mara Lin in Concert - Blue Hour", "Mara Lin", 285, "Blue Hour", "Mara Lin", 285, 0);
+  par("Mara Lin Session - Blue Hour", "Mara Lin", 285, "Blue Hour", "Mara Lin", 285, 0);
+  par("Simon & Lin Live - Blue Hour", "Simon & Lin", 310, "Blue Hour", "Simon & Lin", 308, 0);
+  par("Live Live - Blue Hour", "Live", 285, "Blue Hour", "Live", 285, 0);
+  par("The Cover Kids - Blue Hour", "Cover Kids", 285, "Blue Hour", "The Cover Kids", 285, 100);
+  // O convidado na frente do traco: "Fire" e o titulo, nao o artista.
+  par("Fire ft Mila - Radio Edit", MN, 200, "Water ft Mila - Radio Edit", MN, 204, 0);
+  par("Fire feat. Mila - Radio Edit", MN, 200, "Water feat. Mila - Radio Edit", MN, 204, 0);
+  par("Fire feat. Mila - Live", MN, 200, "Water feat. Mila - Live", MN, 204, 0);
+  par("Fire with Mila - Live", MN, 200, "Water with Mila - Live", MN, 204, 0);
+  par("Fire ft Mila - Radio Edit", MN, 200, "Fire (feat. Mila) [Radio Edit]", MN, 200, 100);
+  par("Mila (Official) - Blue Hour", "Mila", 200, "Blue Hour", "Mila", 200, 100);
+  // O que vem depois do convidado ainda diz qual e a gravacao.
+  par("Fire feat. Mila (Spanish Version)", MN, 200, "Fire", MN, 200, 0);
+  par("Fire feat. Mila - Club Mix", MN, 200, "Fire", MN, 200, 0);
+  par("Fire feat. Mila - Club Mix", MN, 200, "Fire (feat. Mila) - Club Mix", MN, 200, 100);
+  par("Fire feat. Mila (Official Video)", MN, 200, "Fire", MN, 200, 100);
+  // Um enfeite no mesmo pedaco nao esconde a regravacao, a parte, a lingua.
+  par("Blue Hour (Re-Recorded / Remastered)", "A", 192, "Blue Hour", "A", 192, 0);
+  par("Blue Hour (Rerecorded) [Remastered]", "A", 192, "Blue Hour (Re-Recorded)", "A", 192, 0);
+  par("The Four Winds - Winter HD", "A", 200, "The Four Winds - Summer HD", "A", 204, 0);
+  par("The Four Winds - Winter Official Audio", "A", 200, "The Four Winds", "A", 200, 0);
+  par("Song (Part 1 Official Video)", "A", 200, "Song (Part 2 Official Video)", "A", 201, 0);
+  par("Song (Spanish Version Official Video)", "A", 200, "Song", "A", 200, 0);
+  par("Song (Official Japanese Video)", "A", 200, "Song", "A", 200, 0);
+  par("Song (2023 Version Official Video)", "A", 200, "Song", "A", 200, 0);
+  par("Song (Take 2 / Remastered)", "A", 200, "Song", "A", 200, 0);
+  par("Song (Stripped Official Video)", "A", 200, "Song", "A", 200, 0);
+  // E o que e so enfeite continua a cair.
+  par("Song - 24-Bit Digital Remaster", "A", 200, "Song", "A", 200, 100);
+  par("Song - 40th Anniversary Version / 2010 Remastered", "A", 200, "Song", "A", 200, 100);
+  par("Song - Single Version / Remastered 2011", "A", 200, "Song", "A", 200, 100);
+  par("Song (Remastered 2009 Version)", "A", 200, "Song", "A", 200, 100);
+  par("Song - The Official Video", "A", 200, "Song", "A", 200, 100);
+  par("Song (Clip Officiel)", "A", 200, "Song", "A", 200, 100);
+  par("Song (2012 - Remaster)", "A", 254, "Song", "A", 254, 100);
+  par("Song - 1998 - Remaster", "A", 254, "Song", "A", 254, 100);
+  par("Song - 1998", "A", 254, "Song", "A", 254, 0);
+  par("Mara Lin Blue Hour Drive Official Video", "Mara Lin", 270, "Blue Hour Drive", "Mara Lin", 270, 70);
+  // A mesma parte, escrita de dois jeitos.
+  par("Song, Pt. 2", "A", 239, "Song, Part 2", "A", 239, 100);
+  par("Song (Pts. 1-5)", "A", 239, "Song (Parts 1-5)", "A", 239, 100);
+  par("Song, Pt. 1", "A", 239, "Song, Part 2", "A", 239, 0);
+  // O titulo e um ano, ou "Audio", com um convidado depois.
+  par("Big Town - 1999 ft. Ray (Official Video)", "Big Town", 189, "1999", "Big Town, Ray", 189, 100);
+  par("Big Town - 1999 feat. Ray", "Big Town", 189, "1999 (feat. Ray)", "Big Town, Ray", 189, 100);
+  par("Big Town - Audio (Official Video) ft. Ray, Ana", "Big Town", 206, "Audio", "Big Town, Ray, Ana", 206, 100);
+  par("Big Town - Official Audio ft. Ray", "Big Town", 206, "Big Town", "Big Town", 206, 100);
+  // O filme diz qual "Main Title" e; o mesmo filme, escrito de outro jeito, nao separa.
+  par("Main Title (From \"The Long Road\")", "Jo Vale", 150, "Main Title (From \"Glass City\")", "Jo Vale", 152, 0);
+  par("Main Title (From \"The Long Road\")", "Jo Vale", 150, "Main Title (From the Motion Picture \"The Long Road\")", "Jo Vale", 150, 100);
+  par("Blue Hour (From \"The Long Road: Part 1\")", "Jo Vale", 150, "Blue Hour", "Jo Vale", 150, 100);
+  // Artistas: um pedaco de "X With Y" ou "X y Y" nao vale no meio de outro nome.
+  par("Blue Hour", "Sleeping With Wolves", 200, "Blue Hour", "Sleeping at Noon", 200, 0);
+  par("Blue Hour", "Angel y Luis", 200, "Blue Hour", "Angel Moreno", 200, 0);
+  par("Blue Hour", "Angel y Luis", 200, "Blue Hour", "Luis", 200, 100);
+  par("Mara Lin - Blue Hour", "MaraLinVevo", 200, "Blue Hour", "Mara Lin", 200, 100);
+  // O que se pergunta ao addon.
+  consulta("Fire ft Mila - Radio Edit", MN, "Fire Night Crew, Mila");
+  consulta("Fire (feat. Mila) - Club Mix", MN, "Fire - Club Mix Night Crew, Mila");
+  consulta("Big Town - 1999 ft. Ray", "Big Town", "1999 Big Town");
+  consulta("Song (2012 - Remaster)", "A", "Song A");
+  consulta("Red Queen - Take 2", "Queen", "Red Queen - Take 2 Queen");
+  consulta("Red Queen - Spanish Version", "Queen", "Red Queen - Spanish Version Queen");
+  consulta("The Mara Lin Experience - Purple Rain - Take 2", "Mara Lin", "Purple Rain - Take 2 Mara Lin");
+  assert(!errosPar);
 }
 static void testar_casar(void) {
   char d[300];
@@ -258,7 +359,7 @@ static void testar_ficha(void) {
 }
 int main(void) {
   testar_link();
-  testar_texto(); testar_manifesto(); testar_busca(); testar_stream(); testar_casar(); testar_ficha();
+  testar_texto(); testar_manifesto(); testar_busca(); testar_stream(); testar_casar(); testar_pares(); testar_ficha();
   printf("lmaddon: ok\n");
   return 0;
 }
