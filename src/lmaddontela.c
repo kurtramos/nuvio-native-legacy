@@ -1157,6 +1157,7 @@ static float corpoAchado(float x, float y, float w) {
   { GfxRect r = { x, y, w, h };
     float yy = y + (h - altE(eq) - altE(eq2) - 2.0f) * 0.5f;
     if (ck.nQual > 0) snprintf(s, sizeof s, i18n("%s. Dá para mudar depois."), ck.qualRotulo); else snprintf(s, sizeof s, "%s", i18n("Escolhida pelo addon"));
+    if (ck.nQual > 0 && largE(eq2, s) > w - 56.0f * U) snprintf(s, sizeof s, "%s", ck.qualRotulo);   // celular estreito: a seta ja diz que muda
     sub(r, c ? 18 : 20, 1.0f);
     T(eq, i18n("Qualidade"), x + 16.0f * U, yy, w - 56.0f * U, C1, 1.0f);
     T(eq2, s, x + 16.0f * U, yy + altE(eq) + 2.0f, w - 56.0f * U, C2, 1.0f);
