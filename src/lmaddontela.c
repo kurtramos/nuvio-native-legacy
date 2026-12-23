@@ -875,9 +875,9 @@ static int erroDe(Erro *e) {
       snprintf(e->txt, sizeof e->txt, "%s", i18n("Links que começam com http:// só funcionam para endereços da sua casa, como 192.168.1.20.")); return 1;
     case LMC_NAOE: e->ic = "aj_unlink"; e->tit = i18n("Isso não é um link de addon"); e->b1 = i18n("Mudar o link");
       snprintf(e->txt, sizeof e->txt, "%s", i18n("Não há addon nesse endereço. Procure o link que termina em manifest.json.")); return 1;
-    case LMC_JATEM: e->ic = "aj_circle-check"; e->neutro = 1; e->tit = i18n("Você já tem este"); e->b1 = i18n("Usar o link novo"); e->b2 = i18n("Mostrar");
+    case LMC_JATEM: e->ic = "aj_circle-check"; e->neutro = 1; e->tit = i18n("Você já tem este"); e->b1 = i18n("Usar o link novo"); e->b2 = i18n("Mostrar na lista");
       snprintf(e->txt, sizeof e->txt, i18n("%s é o número %d da sua lista, com outro link."), ck.nome, ck.ja + 1); return 1;
-    case LMC_JATEM_IGUAL: e->ic = "aj_circle-check"; e->neutro = 1; e->tit = i18n("Você já tem este"); e->b1 = i18n("Mostrar");
+    case LMC_JATEM_IGUAL: e->ic = "aj_circle-check"; e->neutro = 1; e->tit = i18n("Você já tem este"); e->b1 = i18n("Mostrar na lista");
       snprintf(e->txt, sizeof e->txt, i18n("%s é o número %d da sua lista, com este mesmo link."), ck.nome, ck.ja + 1); return 1;
     case LMC_CHEIO: e->ic = "aj_list-ordered"; e->neutro = 1; e->tit = i18n("A sua lista está cheia"); e->b1 = i18n("Voltar para a lista");
       snprintf(e->txt, sizeof e->txt, i18n("Cabem %d addons. Remova um para pôr outro no lugar."), LMA_MAX); return 1;
@@ -1099,7 +1099,7 @@ static float corpoAchado(float x, float y, float w) {
   y += folga + vao(18);
   IC("aj_circle-alert", x, y + 1.0f * U, 20.0f * U, CAV, 1.0f);
   y += P(E(16, 0), i18n("Ele vai ver as músicas que você busca e toca, e o seu endereço IP. Só adicione se confia em quem o mantém."), x + 33.0f * U, y, w - 33.0f * U, C2, 1.0f, 4) + vao(18);
-  { float wb = botao(F_ADD, 0, x, y, 0, 52, trocaDe >= 0 ? i18n("Usar o link novo") : i18n("Adicionar"), trocaDe >= 0 ? "aj_check" : "aj_plus", B_CHEIO);
+  { float wb = botao(F_ADD, 0, x, y, 0, 52, trocaDe >= 0 ? i18n("Usar o link novo") : i18n("Adicionar este"), trocaDe >= 0 ? "aj_check" : "aj_plus", B_CHEIO);
     botao(F_NAO, 0, x + wb + 14.0f * U, y, 0, 52, trocaDe >= 0 ? i18n("Cancelar") : i18n("Não adicionar"), NULL, B_VIDRO); }
   return y + 52.0f * U;
 }
@@ -1197,7 +1197,7 @@ static void telaLink(float y0) {
       P(e, av, x + 28.0f * U, yb, w - 28.0f * U, C2, 1.0f, 5);
       yb += extra;
       botao(F_NAO, 0, x, yb, wn, 52, n, NULL, B_VIDRO);
-      botao(F_ADD, 0, x + wn + 10.0f * U, yb, w - wn - 10.0f * U, 52, trocaDe >= 0 ? i18n("Usar o link novo") : i18n("Adicionar"), trocaDe >= 0 ? "aj_check" : "aj_plus", B_CHEIO);
+      botao(F_ADD, 0, x + wn + 10.0f * U, yb, w - wn - 10.0f * U, 52, trocaDe >= 0 ? i18n("Usar o link novo") : i18n("Adicionar este"), trocaDe >= 0 ? "aj_check" : "aj_plus", B_CHEIO);
     } else if (ck.estado == LMC_RODANDO) botao(L_PARAR, 0, x, yb, w, 52, i18n("Parar de verificar"), NULL, B_VIDRO);
     else if (erro) botao(L_CANCELAR, 0, x, yb, w, 52, i18n("Cancelar"), NULL, B_VIDRO);
     else {
