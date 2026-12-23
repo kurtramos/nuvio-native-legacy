@@ -235,7 +235,9 @@ Branch `feat/music-addons`. Compile-checked and logic-tested only: not built as 
 - A refused stream (HTTP 401/403) counts against that song only. Three in a row count against the add-on, which is then shown as working only with its own app.
 - At most 12 add-ons. If two devices together have more, the extra ones keep their files and come in when a place frees.
 - Removing an add-on drops the covers it gave and deletes its saved manifest, also when the removal comes by sync. When its link moves to another server, the covers from the old one go. An answer that arrives after that is ignored.
-- The list can change by sync while the page is open: the focus and the options panel follow the add-on, not the row. Keys wait until a dialog that just opened or closed has been drawn.
+- The list can change by sync while the page is open: the focus and the options panel follow the add-on, not the row. A finger that is already down when that happens is cancelled, because another add-on is under it now. Keys wait until a dialog that just opened or closed has been drawn.
+- On a phone the red Remove button of the question opens under the finger that asked for it, so it ignores taps for half a second.
+- A heart on an add-on song waits until its YouTube Music version is found. It belongs to the profile and the account that tapped it. The profile number alone is not enough: everybody has a profile 1.
 - A pasted or sent text can be a whole message: `lma_link_do_texto()` finds the link in it. It prefers one that ends in `manifest.json`, then one with `https://`, then an address with a port or a path, and last a plain word with a dot. It reads the first 64 KB.
 - A link with `user:password@` is refused. `http://` is accepted only for a home address.
 - Play from keeps the position, and stays paused if the song was paused. A jump made while the new source is searched for or opening is kept, and Previous then restarts that song. A song picked in a search group plays from there only that time. If the chosen source fails, the user's order goes on.
