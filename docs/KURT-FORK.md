@@ -87,7 +87,7 @@ Branches in our repo:
 | Settings demos audit, Legacy+ guide, What's new | `feat/guias` | Audit in `docs/settings-demos-audit.md`. New scenes in `src/ajustes_ux_cenas_legacy.inc` (`ajcNovaLegacy`, first in the dispatch): Studio skins/machines/lyric styles/translation/romanize/cover colours/autoplay, sound rows that showed the quality chips, Type on your phone (mode, paired, port), the Arena rows that shared one scoreboard, mini player rows, LegaSync and YouTube account, LegacyTube player/feed rows, Live TV sources, Interface mode, app language (with Filipino and Korean), main subtitle rows. User guide chapter 13 "Legacy+" (15 entries, hidden when their setting is not on this device; guide-only scenes for My Arena, Match centre, Arena search, Audio pipeline; TV index scrolls). New installs: the 2.0 tour points to and opens that chapter. What's new card `src/novidades/209lp.inc` ("2.0.9 Legacy+") with the same scenes (`ajustes_cena_legacy`). `tools/guia_inc.py` must not be re-run without porting the hand edits. |
 | Nuvio sign-in with a short code | `feat/quickfix5` | `src/sessao.c` first calls RPC `start_device_login_session` (`p_device_nonce`, `p_redirect_base_url` = `DEVICE_LOGIN_WEB_BASE_URL`, `p_device_type` "tv", `p_device_name`); `device_code` goes to the existing `poll_tv_login_session` / `tv-logins-exchange`, `user_code` is shown, `verification_uri_complete` is the QR, `expires_at` gives the countdown (outside 30 s..1 h of the TV clock: the old 10 min cap). Missing RPC (PostgREST "could not find the function") or any non-server refusal falls back to `start_tv_login_session` as before; a server that doesn't answer shows the usual error. `src/login.c` (mockup `castmock/CodeLogin.dc.html`): "1. Acesse nuvio.tv/link", "2. Digite este código" with the code as big letter tiles (ABC–123), amber dot + "vence em m:ss", buttons "Entrar com e-mail e senha" and "Novo código" (side by side, arrows move), QR on the right. Mobile portrait: one column, no QR, buttons stacked full width, plus "Abrir nuvio.tv/link" (Android, `SDL_OpenURL`, opens the page with the code). Mobile pills 116 px with 144 px touch targets (>= 44 dp at 1080 virtual short edge on 350 dp+ phones). New build value `DEVICE_LOGIN_WEB_BASE_URL` (`tools/env.sh` -> `NV_DEVICE_LOGIN_BASE`, CMake `NV_KEYS`, `tools/arm.sh`; `nuvem_base_link()` in `src/nuvem.c`), default `https://nuvio.tv/link`. Tests `tests/login418.c`, `tests/sessao_fora.c` updated (device RPC absent -> old flow; device RPC present -> short code). |
 | LegacyMusic music add-ons | `feat/music-addons` | A separate list of music add-ons for LegacyMusic, next to YouTube Music. The list ships empty and the app names no add-on. See "Music add-ons" below. |
-| My server: whole library | `feat/music-addons` | `src/lmstudio_lib.c` reads every song through `search3` with an empty query, in pages of 500 (fallback: `getAlbum` for each album), up to 6,000 songs. Albums, artists and folders sort as cards and keep track order. Test: `tests/lmstudio_srv.c`. |
+| My server: whole library | `feat/music-addons` | `src/lmstudio_lib.c` reads every song through `search3` with an empty query, in pages of 500 (fallback: `getAlbum` for each album), up to 6,000 songs. A server with more is read album by album, newest first, so the newest stay. A refresh cut by the network keeps the list already on screen and is repeated about a minute later; three unanswered requests in a row stop it. Cover addresses stay the same for the whole session. Albums, artists and folders sort as cards and keep track order. Test: `tests/lmstudio_srv.c`. |
 | Multiview (ours, pre-2.1) | `feat/multiview` | 2 to 4 live channels/Arena links at once. See "Multiview (ours, pre-2.1)" below. |
 
 **Legacy+ hub (step 2).** Settings category "Legacy+" before "About and help" (mockups `castmock/Hub.dc.html`, `HubPhone.dc.html`). It is a SECOND entry point to the same rows (`OPC()` repeated in `ajustes_ux_tela.inc`, same `valor[]`, editors and actions); each row stays in its own category, where search results and shortcuts land (first occurrence in `TELA`). Sub-sections (`ROT`): Sync and accounts (LegaSync, Sync now with "há N min" from `sync_ultimo_ok` / `legasync_drive_ultimo_ok`, Google Drive and YouTube accounts, "Entrar no Nuvio com um código" = `nuvio.tv/link`), Live TV (channel sources, "Addons de canais" = `guia_pedir_addons()` + opens the guide on its add-ons panel, "Contas de TV ao vivo" jumps to Settings › Live TV, diagnostics), LegacyTube (country, seek step, speed up), LegacyMusic (country), Legacy Arena ("Em breve"), Aparência (launch animation, paused screensaver, source text, badge position), Transmissão ("Em breve"), Atualizações (beta updates, version). Hub-only rows: `AJ_NUVIO_CODIGO`, `AJ_LIVETV_ADDONS`, `AJ_LIVETV_CONTAS_IR`, `AJ_ARENA_BREVE`, `AJ_TRANSMISSAO_BREVE` (keys with `-`, nothing saved). TV: the page header shows sub-tabs ("Visão geral" + one per sub-section, `aj2AbasHub`); the lit tab follows the focused row, click/tap jumps to the sub-section (remote: up/down through the rows as in every category). The category scene is the Overview (`ajcCenaLegacy`: four glass cards with live values). Portrait phones: no tabs, the list blocks are the sub-sections. Index: the Legacy+ symbol as the icon (`gfx_icone("aj_legacyplus")` draws `art/marcas/logo-novo-simbolo.png` in colour), a "NOVO" badge (#8C9BFF) and a cyan-violet tint on the grid card. "Advanced" is now by position in the category (`visivel`), so hub rows are never behind "More options"; search adds "legacy" to rows that are also in the hub; `conferirTela` allows the hub's repeats (`AJS_LEGACY_HUB`, `soNoHub`). Test `tests/ajustes_ux_dados.c` updated for 12 categories.
@@ -219,6 +219,15 @@ Branch `feat/music-addons`. Compile-checked and logic-tested only: not built as 
 - Source priority: the search group the song was picked from, then the saved "Play from", then the user's order.
 - Saving an add-on song saves its YouTube Music version; if there is none, the app says so.
 
+**Rules**
+- Same song: the artist matches, the version is the same (live, remix, acoustic...) and the lengths are within 8 seconds. A title contained in the other one only counts when the rest is a version note or the artist's name, and the lengths are within 3 seconds.
+- A refused stream (HTTP 401/403) counts against that song only. Three in a row count against the add-on, which is then shown as working only with its own app.
+- At most 12 add-ons. If two devices together have more, the extra ones keep their files and come in when a place frees.
+- A link with `user:password@` is refused. `http://` is accepted only for a home address.
+- Play from keeps the position, and stays paused if the song was paused. A song picked in a search group plays from there only that time. If the chosen source fails, the user's order goes on.
+- With no add-ons, Studio search keeps its former look and Play from is hidden.
+- Signing out removes the add-ons and the My server login of every profile on that device.
+
 **Format** (HTTP + JSON): `/manifest.json`, `/search?q=`, `/stream/{id}?quality=`. Encrypted streams and sign-in protected add-ons are refused, never worked around.
 
 **Privacy:** a link can hold a personal key. Logs and screens show only the host; the link field while adding is the one exception.
@@ -229,7 +238,7 @@ Branch `feat/music-addons`. Compile-checked and logic-tested only: not built as 
 
 **Code:** `src/lmaddon.c/.h` and `src/lmaddon_core.h` (list, search, streams), `src/lmaddontela.c` (Settings page), `src/lmstudio_tocarde.inc` (Play from), `src/lmstudio_busca.inc` (search groups), `src/lmusica.c` (source choice), `src/legasync.c` and `src/legasync_texto.c` (sync).
 
-**Tests:** `tests/lmaddon.sh` (core, network against a local server, two devices), `tests/legasync.sh`, `tests/lmstudio.sh`.
+**Tests:** `tests/lmaddon.sh` (core, network against a local server, two devices), `tests/lmusica_fontes.sh` (the real player and add-on code: where a song plays from), `tests/legasync.sh`, `tests/legasync_sair.sh` (signing out and in), `tests/lmstudio.sh`.
 
 **To check on a device:** the page with the remote and with touch, moving an add-on, a real add-on playing, Play from, the list arriving on a second device, all text on 320 px phones.
 
@@ -238,6 +247,7 @@ Branch `feat/music-addons`. Compile-checked and logic-tested only: not built as 
 | Bug | Cause | Fix (files) |
 |---|---|---|
 | M3U playlists lost between devices | A new device sent its empty list before reading the account | LegaSync copy v3 with per-file marks (`src/legasync*.c`) |
+| Signing out and in again could delete the synced lists on every device | LegaSync kept its per-file marks while the files were deleted, so at the next sign-in the missing files counted as "deleted here just now" and beat the copy in the account | `legasync_esquecer()` runs first in the sign-out (`src/legasync.c`, `src/sync.c`; test `tests/legasync_sair.sh`) |
 | Google Drive "couldn't do that now" | Google refuses `drive.appdata` for TV sign-in | `drive.file` plus a folder (`src/legadrive.c`) |
 | Simkl HTTP 400 | Old `/oauth/pin` is refused for OAuth2 apps | `/oauth2/device` + `/oauth2/token` (`src/simklauth.c`) |
 | Trakt 401 | Wrong Client ID in the secret | Secret corrected by Kurt |
@@ -305,11 +315,11 @@ How to take a new release:
 - Kurt decides: say what will be done and ask before doing it.
 - Batch all fixes, then one build and one test round.
 - No AI or Claude attribution lines in commits or PRs.
-- New UI text must be translated in all 29 language files.
+- New UI text must be translated in all 31 language files.
 
 ## 8. Pending
 
-**Music add-ons and My server** (`feat/music-addons`): no APK build yet, on hold until Kurt says so. The 147 new texts are machine-translated and checked by script (nothing missing, printf markers, alphabet), not by native speakers.
+**Music add-ons and My server** (`feat/music-addons`): no APK build yet, on hold until Kurt says so. The 147 new texts are machine-translated, checked by script (nothing missing, printf markers, alphabet) and read again by a second AI reader per language (95 corrections), not by native speakers.
 
 **DVR (`feat/dvr`)**, not built or tested on a device yet: test record from the player (Xtream .ts, Xtream HLS, M3U), schedule from the guide (start/stop on time with the app in the background), play/seek a recording, delete, the space limit and the low-space stop. Not done: a rolling local timeshift buffer for channels without a provider window (Media3's file source fixes the length when it opens, so playing a growing file needs a custom DataSource tested on a device); recording add-on/Stalker channels on a schedule (their URL needs the player's source resolution); scheduled recordings with the app fully closed (would need an Android foreground service).
 
