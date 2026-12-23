@@ -172,6 +172,7 @@ static int surdo;                    // LG e Samsung: pausa e salto antes do pro
 // andar. `antigo`: a do .wgt diz o novo ate o quadro seguinte, e volta ao antigo.
 // `cedo`: na LG a tecla Tocar conta como "tocando" antes de o tocador abrir.
 static struct { const char *nome; Uint32 demora; int segura, antigo, cedo; } tv = { "", 0, 0, 0, 0 };
+static int paradoNoSalto;            // o que ela diz nao anda enquanto o salto nao acaba (a do .tpk)
 static int recusaLugar, naoSalta; static double durFaixa = 200.0;
 static int abrir(const char *u, double s, int retomada) {
   memset(&T, 0, sizeof T);
@@ -216,7 +217,7 @@ static void quadro(void) {
   }
   if (T.vai && tv.segura && !T.andou) T.pouso = SDL_GetTicks() + tv.demora;
   if (T.vai && (Sint32)(SDL_GetTicks() - T.pouso) >= 0) { T.vai = 0; T.pos = T.dito = T.alvo; }
-  if (T.quadros % 5 == 0 || (T.vai && tv.antigo)) T.dito = T.pos;
+  if ((T.quadros % 5 == 0 && !(paradoNoSalto && T.vai)) || (T.vai && tv.antigo)) T.dito = T.pos;
   lmus_passo(1);
 }
 #define ATE(x) do { for (int q_ = 0; q_ < 4000 && !(x); q_++) quadro(); CHECA(x); } while (0)
@@ -338,9 +339,9 @@ static void lugarPedido(const LtItem *m) {
   // Um -10 lento: a TV diz o lugar antigo ate acabar, e a barra nunca volta a ele.
   if (tv.demora && !tv.antigo) {
     Uint32 antes = tv.demora;
-    emUmMinutoEMeio(m, A); assentada(); p = T.pos; tv.demora = 7900u; lmus_buscar(lmus_pos() - 10);
-    for (int i = 0; i < 150; i++) { quadro(); if (!PERTO(lmus_pos(), p - 10)) { CHECA(!"a barra mostrou o lugar antigo"); break; } }
-    quadros(20); CHECA(PERTO(T.pos, p - 10) && PERTO(lmus_pos(), p - 10)); tv.demora = antes;
+    emUmMinutoEMeio(m, A); assentada(); p = T.pos; tv.demora = 7900u; paradoNoSalto = 1; lmus_buscar(lmus_pos() - 10);
+    for (int i = 0; i < 180; i++) { quadro(); if (!PERTO(lmus_pos(), p - 10)) { CHECA(!"a barra mostrou o lugar antigo"); break; } }
+    quadros(20); CHECA(PERTO(T.pos, p - 10) && PERTO(lmus_pos(), p - 10)); tv.demora = antes; paradoNoSalto = 0;
   }
   // Um salto que a TV nunca faz: a barra volta a dizer onde a musica esta.
   if (tv.demora) {
