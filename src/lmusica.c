@@ -674,7 +674,7 @@ void lmus_proxima(void) {
 }
 void lmus_anterior(void) {
   if (atualIdx() < 0) return;
-  if ((estado == LM_TOCANDO || estado == LM_PAUSADO) && video_pos() > 3.0) { iniSegPend = 0.0; video_buscar(0.0); return; }
+  if ((estado == LM_TOCANDO || estado == LM_PAUSADO) && lmus_pos() > 3.0) { lmus_buscar(0.0); return; }
   if (pos > 0) pos--;
   falhas = 0;
   resolverAtual();
@@ -685,9 +685,12 @@ void lmus_ir(int k) {
   resolverAtual();
 }
 void lmus_buscar(double seg) {
-  if (estado != LM_TOCANDO && estado != LM_PAUSADO) return;
   if (seg < 0) seg = 0;
-  iniSegPend = 0.0;   // a pessoa escolheu outro lugar antes do salto da abertura
+  if (estado == LM_RESOLVENDO && voltarSeg > 0.0) { voltarSeg = seg; return; }   // trocando de fonte: ela abre la
+  if (estado != LM_TOCANDO && estado != LM_PAUSADO) return;
+  // Ainda abrindo, vale o lugar que a pessoa escolheu agora: a LG so ouve o
+  // salto com o tocador pronto, e a fonte seguinte (se esta nao tocar) abre la.
+  iniSegPend = volumePronto ? 0.0 : seg;
   video_buscar(seg);
   // Pausada continua pausada: o tocador podia voltar a tocar depois do seek
   // com a tecla mostrando Tocar (TCL, Hardware). Reafirma a pausa (idempotente).
@@ -716,7 +719,14 @@ int lmus_abrindo_id(const char *id) {
   int ci = atualIdx();
   return id && ci >= 0 && estado == LM_RESOLVENDO && !strcmp(fila[ci].id, id);
 }
-double lmus_pos(void) { return (estado == LM_TOCANDO || estado == LM_PAUSADO) ? video_pos() : 0.0; }
+// Enquanto outra fonte e procurada e abre, o lugar em que ela vai continuar.
+double lmus_pos(void) {
+  double p;
+  if (estado == LM_RESOLVENDO) return voltarSeg;
+  if (estado != LM_TOCANDO && estado != LM_PAUSADO) return 0.0;
+  p = video_pos();
+  return iniSegPend > 0.5 && p < 0.5 ? iniSegPend : p;
+}
 double lmus_dur(void) {
   int ci = atualIdx();
   double d = (estado == LM_TOCANDO || estado == LM_PAUSADO) ? video_duracao() : 0.0;
@@ -850,10 +860,11 @@ static void duracaoDoTocador(void) {
 static int esperaDuracao(int ci) {
   return fila[ci].duracao <= 0 && (estado == LM_RESOLVENDO || ((estado == LM_TOCANDO || estado == LM_PAUSADO) && !video_pronto()));
 }
-// A abertura ja foi no lugar certo? (Uma casca antiga pode recusar a posicao.)
+// Ela ja esta no lugar pedido? (Uma casca antiga pode recusar a posicao da
+// abertura; o salto pedido antes do pronto o Android faz.)
 static int abriuNoLugar(void) {
 #ifdef NV_ANDROID
-  return video_retomada_inicial_estado() == 1;
+  return video_retomada_inicial_estado() == 1 || fabs(video_pos() - iniSegPend) < 1.0;
 #else
   return 0;
 #endif
@@ -989,9 +1000,11 @@ void lmus_passo(int naTela) {
   // O trailer mudo de antes pode ter deixado o volume em 0: o volume da musica
   // e mandado assim que o backend fica pronto, e depois so quando muda.
   if (video_pronto() || video_tocando()) {
+    // A LG e a Samsung nao ouvem a pausa pedida antes do pronto.
+    if (!volumePronto && estado == LM_PAUSADO) video_pausar(1);
     volumePronto = 1; volumeMusica();
-    if (iniSegPend > 0.5 && !abriuNoLugar()) { video_buscar(iniSegPend); if (estado == LM_PAUSADO) video_pausar(1); }
-    iniSegPend = 0.0;
+    if (iniSegPend > 0.5 && !abriuNoLugar()) { video_buscar(iniSegPend); if (estado == LM_PAUSADO) video_pausar(1); iniSegPend = 0.0; }
+    else if (video_pos() > 0.5) iniSegPend = 0.0;   // o Android diz o lugar um instante depois do pronto
   }
   if (video_falhou()) { if (outraFonte(1)) return; falhou("backend"); return; }
   // O timer para dormir (minutos): o volume ja desceu nos ultimos 10 s.
@@ -1025,7 +1038,8 @@ void lmus_passo(int naTela) {
   if (estado == LM_TOCANDO && !contPend && !radioPend && repet != LM_REP_UMA && nFila > 0 && pos == nFila - 1 &&
       strcmp(contDe, fila[atualIdx()].id))
     contPedir();
-  if (estado == LM_TOCANDO && nTrechos) {
+  // Enquanto ela nao chega ao lugar certo, o 0:00 do tocador nao e o comeco.
+  if (estado == LM_TOCANDO && nTrechos && iniSegPend <= 0.5) {
     int q = -1;
     double fim = legacytube_trecho_em(trechos, nTrechos, video_pos(), &pulados, &q);
     if (fim > 0) {

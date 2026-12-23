@@ -1,8 +1,10 @@
 // tests/lmusica_fontes.sh: de onde cada musica da LegacyMusic toca, com o
 // src/lmusica.c e o src/lmaddon.c DE VERDADE (o caminho do Android) e a rede, o
 // Kotlin, o disco, o relogio e o tocador dublados: "so desta vez", "Tocar de"
-// com a musica pausada, a volta ao mesmo ponto, a ordem depois que uma fonte nao
-// toca, a musica sem duracao e a continuacao da fila.
+// com a musica pausada, a volta ao mesmo ponto, os saltos enquanto a fonte nova
+// ainda abre, o comeco pulado de um clipe, a ordem depois que uma fonte nao toca,
+// a musica sem duracao e a continuacao da fila. O script o compila duas vezes: o
+// caminho do Android e o da LG e da Samsung (que nao ouvem nada antes do pronto).
 #include "ajustes.h"
 #include "idioma.h"
 #include "ilha.h"
@@ -23,10 +25,43 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <process.h>
+#endif
 
 static int falhas;
 #define CHECA(x) do { if (!(x)) { printf("FALHOU linha %d: %s\n", __LINE__, #x); falhas++; } } while (0)
+
+// --- os fios do app: o script troca o pthread_create dele por este -----------------
+// O relogio do teste e de mentira; os fios nao. Antes de cada quadro ele espera os
+// que estao trabalhando, e o resultado nao depende da pressa da maquina.
+#undef pthread_create
+static pthread_mutex_t tf = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t mudou = PTHREAD_COND_INITIALIZER;
+static int ativos, presos, buscaLenta;      // presos: os que o teste segura de proposito (buscaLenta)
+typedef struct { void *(*f)(void *); void *p; } Fio;
+static void contar(int a, int p) { pthread_mutex_lock(&tf); ativos += a; presos += p; pthread_cond_broadcast(&mudou); pthread_mutex_unlock(&tf); }
+static void *rodar(void *a) { Fio f = *(Fio *)a; free(a); f.f(f.p); contar(-1, 0); return NULL; }
+#ifdef _WIN32
+// Para rodar este teste no Windows: a biblioteca de fios de la (winpthreads) as
+// vezes perde um fio criado e solto em seguida.
+static unsigned __stdcall porta(void *a) { rodar(a); return 0; }
+static int criar(pthread_t *t, const pthread_attr_t *a, void *x) { (void)a; memset(t, 0, sizeof *t); return _beginthreadex(NULL, 0, porta, x, 0, NULL) ? 0 : 11; }
+#else
+static int criar(pthread_t *t, const pthread_attr_t *a, void *x) { return pthread_create(t, a, rodar, x); }
+#endif
+int conta_create(pthread_t *t, const pthread_attr_t *a, void *(*f)(void *), void *p) {
+  Fio *x = malloc(sizeof *x);
+  int e;
+  x->f = f; x->p = p; contar(1, 0);
+  if ((e = criar(t, a, x)) != 0) { contar(-1, 0); free(x); }
+  return e;
+}
+static int esperar(void) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += 30; return pthread_cond_timedwait(&mudou, &tf, &t) == 0; }
+static void assentar(void) { pthread_mutex_lock(&tf); while (ativos > presos && esperar()) {} pthread_mutex_unlock(&tf); }
+static void segurar(int s) { pthread_mutex_lock(&tf); buscaLenta = s; pthread_cond_broadcast(&mudou); pthread_mutex_unlock(&tf); }
 
 // --- relogio, disco, perfil ------------------------------------------------------
 static pthread_mutex_t tr = PTHREAD_MUTEX_INITIALIZER;
@@ -52,6 +87,7 @@ int dados_apagar_prefixo(const char *p) { (void)p; return 0; }
 
 // --- os addons: a.test e b.test tem "Night Drive"; d.test nao diz a duracao ------
 static const char *ruim = "";        // hosts cujo link nao toca
+static char soDe;                    // so este addon acha (a mesma musica em dois vira uma linha, a do mais rapido)
 static char pedidos[16384];
 int rede_pedir(const RedePedido *p, RedeResposta *r) {
   char b[2048] = "", h[64] = "";
@@ -60,7 +96,7 @@ int rede_pedir(const RedePedido *p, RedeResposta *r) {
   pthread_mutex_lock(&tr); if (strlen(pedidos) + strlen(p->url) + 2 < sizeof pedidos) { strcat(pedidos, p->url); strcat(pedidos, "\n"); } pthread_mutex_unlock(&tr);
   if (strstr(p->url, "/manifest.json")) snprintf(b, sizeof b, "{\"id\":\"id.%.1s\",\"name\":\"Addon %.1s\",\"version\":\"1.0\",\"resources\":[\"search\",\"stream\"]}", h, h);
   else if (strstr(p->url, "/search")) {
-    if (h[0] == 'c') snprintf(b, sizeof b, "{\"tracks\":[]}");
+    if (h[0] == 'c' || (soDe && h[0] != soDe)) snprintf(b, sizeof b, "{\"tracks\":[]}");
     else if (h[0] == 'd') snprintf(b, sizeof b, "{\"tracks\":[{\"id\":\"d1\",\"title\":\"Quiet Harbour\",\"artist\":\"Neon Coast\",\"artworkURL\":\"https://d.test/capa.jpg\"}]}");
     else snprintf(b, sizeof b, "{\"tracks\":[{\"id\":\"%.1s1\",\"title\":\"Night Drive\",\"artist\":\"Neon Coast\",\"duration\":200,\"format\":\"flac\"}]}", h);
   } else if (strstr(p->url, "/stream/"))
@@ -69,12 +105,15 @@ int rede_pedir(const RedePedido *p, RedeResposta *r) {
   return 1;
 }
 void rede_resposta_limpar(RedeResposta *r) { free(r->corpo); memset(r, 0, sizeof *r); }
-char *rede_baixar(const char *u, int s) { (void)u; (void)s; return NULL; }
+static const char *trechos;          // o que o SponsorBlock diz dos clipes
+char *rede_baixar(const char *u, int s) { (void)s; return trechos && strstr(u, "/skipSegments") ? strdup(trechos) : NULL; }
 
 // --- o Kotlin (YouTube Music), pela ponte JNI de verdade ---------------------------
-static int ytFora, ytRuim, buscaLenta, buscas;
+static int ytFora, ytRuim, buscas;
 typedef struct { int n; char s[1]; } Bytes;
-static const char *acaoPedida, *const RADIO = "r1|Similar One|Other Artist|180\nr2|Similar Two|Other Artist|190\n";
+static const char *acaoPedida;
+#define ITEM(id, t, a, d) "{\"id\":\"" id "\",\"titulo\":\"" t "\",\"canal\":\"" a "\",\"duracao\":" d "}"
+static const char *const RADIO = "{\"itens\":[" ITEM("r1", "Similar One", "Other Artist", "180") "," ITEM("r2", "Similar Two", "Other Artist", "190") "]}";
 static char *responder(const char *acao, const char *arg) {
   char b[600] = "", id[64] = "";
   if (!strcmp(acao, "resolverMusica")) {
@@ -85,8 +124,10 @@ static char *responder(const char *acao, const char *arg) {
   }
   if (!strcmp(acao, "buscarMusica")) {
     __atomic_add_fetch(&buscas, 1, __ATOMIC_SEQ_CST);
-    for (int i = 0; i < 400 && __atomic_load_n(&buscaLenta, __ATOMIC_SEQ_CST); i++) usleep(1000);
-    return strdup("YTpar|Night Drive|Neon Coast|201\nYTcais|Quiet Harbour|Neon Coast|150\n");
+    pthread_mutex_lock(&tf);
+    if (buscaLenta) { presos++; pthread_cond_broadcast(&mudou); while (buscaLenta && esperar()) {} presos--; }
+    pthread_mutex_unlock(&tf);
+    return strdup("{\"itens\":[" ITEM("YTpar", "Night Drive", "Neon Coast", "201") "," ITEM("YTcais", "Quiet Harbour", "Neon Coast", "150") "]}");
   }
   if (!strcmp(acao, "radioMusica")) return strdup(RADIO);
   return strdup("");
@@ -112,18 +153,11 @@ static JNIEnv jenv = &TAB;
 void *SDL_AndroidGetJNIEnv(void) { return &jenv; }
 void *SDL_AndroidGetActivity(void) { return &jenv; }
 void legacytube_acao_pais(const char *a, int m, char *d, size_t n) { (void)m; snprintf(d, n, "%s", a); }
-int legacytube_ler_itens(const char *j, LtItem *o, int max, char *e, size_t ne) {
-  int n = 0;
-  (void)e; (void)ne;
-  for (const char *p = j; p && *p && n < max; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
-    memset(&o[n], 0, sizeof o[n]);
-    if (sscanf(p, "%23[^|]|%199[^|]|%99[^|]|%ld", o[n].id, o[n].titulo, o[n].canal, &o[n].duracao) == 4) n++;
-  }
-  return n;
-}
-int legacytube_ler_trechos(const char *j, LtTrecho *o, int m) { (void)j; (void)o; (void)m; return 0; }
-double legacytube_trecho_em(const LtTrecho *t, int n, double p, unsigned *u, int *q) { (void)t; (void)n; (void)p; (void)u; (void)q; return 0; }
+#ifdef NV_ANDROID
 int legacytube_disponivel(void) { return 1; }
+#else
+int legacytube_disponivel(void) { return 0; }
+#endif
 static LtBib bib;
 struct LtBib *legacytube_bib(void) { return &bib; }
 void legacytube_bib_gravar(void) {}
@@ -152,7 +186,10 @@ int trailer_aberto(void) { return 0; }
 void trailer_fechar(void) {}
 
 // --- o tocador: como o do Android com so audio (video_pronto so 3 s depois de tocar) --
-static struct { char url[LMA_URL_MAX]; int ativo, pausa, pronto, falhou, fim, retomada, quadros; double pos, dur, menor; Uint32 desde; } T;
+// `pos` e o lugar de verdade; `dito`, o que ele conta de 250 em 250 ms desde a
+// abertura (logo depois do pronto ainda pode ser 0).
+static struct { char url[LMA_URL_MAX]; int ativo, pausa, pronto, falhou, fim, retomada, quadros; double pos, dito, dur, menor; Uint32 desde; } T;
+static int surdo;                    // LG e Samsung: pausa e salto antes do pronto se perdem
 static int recusaLugar; static double durFaixa = 200.0;
 static int abrir(const char *u, double s, int retomada) {
   memset(&T, 0, sizeof T);
@@ -164,9 +201,9 @@ int video_tocar(const char *u) { return abrir(u, 0, -1); }
 int video_tocar_posicao(const char *u, double s) { return recusaLugar ? abrir(u, 0, -1) : abrir(u, s, 1); }
 int video_retomada_inicial_estado(void) { return T.retomada; }
 void video_parar(void) { T.ativo = T.pronto = 0; }
-void video_pausar(int p) { T.pausa = p; }
-void video_buscar(double s) { T.pos = s; }
-double video_pos(void) { return T.pronto ? T.pos : 0; }
+void video_pausar(int p) { if (T.pronto || !surdo) T.pausa = p; }
+void video_buscar(double s) { if (T.pronto || !surdo) T.pos = T.dito = s; }
+double video_pos(void) { return T.pronto ? T.dito : 0; }
 double video_duracao(void) { return T.pronto ? T.dur : 0; }
 int video_tocando(void) { return T.ativo && T.pronto && !T.pausa && !T.fim; }
 int video_pronto(void) { return video_tocando() && T.desde && SDL_GetTicks() - T.desde >= 3000u; }
@@ -182,13 +219,14 @@ void video_definir_dv(int d) { (void)d; }
 void video_definir_mp4(int m) { (void)m; }
 void video_definir_recorte_tempo(const char *u, double i, double f) { (void)u; (void)i; (void)f; }
 static void quadro(void) {
-  usleep(300); SDL_Delay(50);
+  assentar(); SDL_Delay(50);
   if (T.ativo && ++T.quadros == 3) { if (strstr(T.url, "ruim")) T.falhou = 1; else { T.pronto = 1; T.dur = durFaixa; } }
   if (video_tocando()) {
     if (!T.desde) T.desde = SDL_GetTicks();
     if (T.pos < T.menor) T.menor = T.pos;      // o que se ouviu mais perto do comeco
     if ((T.pos += 0.05) >= T.dur) T.fim = 1;
   }
+  if (T.quadros % 5 == 0) T.dito = T.pos;
   lmus_passo(1);
 }
 #define ATE(x) do { for (int q_ = 0; q_ < 4000 && !(x); q_++) quadro(); CHECA(x); } while (0)
@@ -198,26 +236,80 @@ static char A[16], B[16], C[16], D[16];
 static void por(const char *link, char *chave) {
   LmaCheque c; LmaVista v[LMA_MAX]; int i;
   lmaddon_checar(link, NULL);
-  for (int k = 0; k < 2000; k++) { lmaddon_cheque(&c); if (c.estado != LMC_RODANDO) break; usleep(1000); }
+  assentar(); lmaddon_cheque(&c); CHECA(c.estado != LMC_RODANDO);
   i = lmaddon_adicionar(); lmaddon_lista(v, LMA_MAX);
   CHECA(i >= 0); snprintf(chave, 16, "%s", i >= 0 ? v[i].chave : "");
 }
 static LtItem musica(const char *id, const char *t, long dur) { LtItem i; memset(&i, 0, sizeof i); snprintf(i.id, sizeof i.id, "%s", id); snprintf(i.titulo, sizeof i.titulo, "%s", t); snprintf(i.canal, sizeof i.canal, "Neon Coast"); i.duracao = dur; return i; }
 static int de(const char *ch) { return lmus_estado() == LM_TOCANDO && !strcmp(lmus_fonte(), ch); }
-static LtItem doAddon(const char *q, const char *ch) {
+static LtItem doAddon(const char *q, const char *ch, char host) {
   LmaAchado a[60]; int n; LtItem it;
   memset(&it, 0, sizeof it);
-  lmaddon_buscar(q);
-  for (int k = 0; k < 2000 && lmaddon_buscando(); k++) usleep(1000);
+  soDe = host; lmaddon_buscar(q);
+  assentar(); CHECA(!lmaddon_buscando()); soDe = 0;
   n = lmaddon_achados(a, 60);
   for (int i = 0; i < n; i++) if (!strcmp(a[i].chave, ch) && !it.id[0]) it = a[i].it;
   CHECA(it.id[0]);
   return it;
 }
 
+// Toca `m` de onde for a vez dela e leva a 1:30.
+static void emUmMinutoEMeio(const LtItem *m, const char *ch) {
+  lmaddon_escolher(m->id, ""); lmus_tocar_lista(m, 1, 0); ATE(de(ch)); ATE(video_tocando()); quadros(10);
+  lmus_buscar(90); quadros(3); CHECA(lmus_pos() > 89 && lmus_pos() < 91);
+}
+static void trocarPara(const LtItem *m, const char *ch) { lmaddon_escolher(m->id, ch); lmus_fonte_mudou(); ATE(!strcmp(lmus_fonte(), ch)); }
+#define PERTO(x, a) ((x) > (a) - 0.5 && (x) < (a) + 3.0)
+// A pessoa mexe na barra enquanto a fonte nova ainda e procurada ou abre: vale o
+// lugar que ela escolheu, contado de onde a musica estava, e a barra nao volta ao 0:00.
+static void saltosAoAbrir(const LtItem *m) {
+  emUmMinutoEMeio(m, A); trocarPara(m, B);
+  CHECA(!T.pronto && PERTO(lmus_pos(), 90)); lmus_buscar(lmus_pos() + 10); CHECA(PERTO(lmus_pos(), 100));
+  quadros(20); CHECA(de(B) && PERTO(T.pos, 100) && PERTO(lmus_pos(), 100)); if (!surdo) CHECA(T.menor > 99);
+  // Tres vezes, uma delas ja antes de a fonte nova responder.
+  emUmMinutoEMeio(m, A); lmaddon_escolher(m->id, B); lmus_fonte_mudou();
+  CHECA(lmus_estado() == LM_RESOLVENDO && PERTO(lmus_pos(), 90)); lmus_buscar(lmus_pos() + 10); CHECA(PERTO(lmus_pos(), 100));
+  ATE(!strcmp(lmus_fonte(), B)); lmus_buscar(lmus_pos() + 10); quadros(1); lmus_buscar(lmus_pos() + 10);
+  quadros(20); CHECA(de(B) && PERTO(T.pos, 120));
+  // Para tras tambem, ate o comeco.
+  emUmMinutoEMeio(m, A); trocarPara(m, B); lmus_buscar(20); quadros(20); CHECA(PERTO(T.pos, 20));
+  emUmMinutoEMeio(m, A); trocarPara(m, B); lmus_buscar(-5); quadros(20); CHECA(T.pos < 3 && lmus_pos() < 3);
+  // Essa fonte nao toca: a seguinte abre no lugar escolhido.
+  ruim = "b.test"; emUmMinutoEMeio(m, A); trocarPara(m, B); lmus_buscar(120);
+  ATE(!strcmp(lmus_fonte(), A)); quadros(20); CHECA(de(A) && PERTO(T.pos, 120)); ruim = "";
+  // Uma musica que ainda abre pela primeira vez: o mesmo.
+  lmaddon_escolher(m->id, ""); lmus_tocar_lista(m, 1, 0); ATE(de(A)); CHECA(!T.pronto); lmus_buscar(60); quadros(20);
+  CHECA(de(A) && PERTO(T.pos, 60) && PERTO(lmus_pos(), 60));
+  // "Anterior" com a fonte nova abrindo no 1:30 volta ao comeco DESTA musica.
+  { LtItem d[2], at; d[0] = *m; d[1] = *m; snprintf(d[0].id, sizeof d[0].id, "outra");
+    lmus_tocar_lista(d, 2, 1); ATE(de(A)); ATE(video_tocando()); quadros(10); lmus_buscar(90); quadros(3); trocarPara(m, B);
+    lmus_anterior(); quadros(20); CHECA(lmus_atual(&at) && !strcmp(at.id, m->id) && de(B) && T.pos < 3); }
+  // Pausada (logo no comeco ou no meio), a fonte nova fica parada e nao toca sozinha.
+  for (int k = 0; k < 2; k++) {
+    lmaddon_escolher(m->id, ""); lmus_tocar_lista(m, 1, 0); ATE(de(A)); ATE(video_tocando()); quadros(30);
+    if (k) lmus_buscar(90);
+    quadros(2); lmus_alternar_pausa(); trocarPara(m, B); quadros(60);
+    CHECA(lmus_estado() == LM_PAUSADO && !video_tocando() && PERTO(lmus_pos(), k ? 90 : 0));   // antes dos 3 s, do comeco
+    lmus_alternar_pausa(); quadros(20); CHECA(de(B) && PERTO(T.pos, k ? 90.5 : 0.5));
+  }
+}
+// LG e Samsung: sem YouTube Music, e surdas antes do pronto.
+static int outrasTvs(void) {
+  LtItem m;
+  surdo = 1;
+  por("https://a.test", A); por("https://b.test", B);
+  m = doAddon("night drive", A, 'a');
+  saltosAoAbrir(&m);
+  lmus_parar(); assentar();
+  if (falhas) { printf("lmusica_fontes (LG, Samsung): %d falha(s)\n", falhas); return 1; }
+  printf("lmusica_fontes (LG, Samsung): ok\n");
+  return 0;
+}
+
 int main(int c, char **v) {
   LtItem m, l[2], x;
   snprintf(pasta, sizeof pasta, "%s", c > 1 ? v[1] : ".");
+  if (!legacytube_disponivel()) return outrasTvs();
   por("https://a.test", A); por("https://b.test", B); por("https://c.test", C);
   m = musica("yt00000001", "Night Drive", 200);
 
@@ -251,6 +343,19 @@ int main(int c, char **v) {
   lmus_alternar_pausa(); T.falhou = 1; ATE(!strcmp(lmus_fonte(), A)); quadros(10); CHECA(lmus_estado() == LM_PAUSADO && T.pausa);
   // E a proxima musica comeca tocando.
   lmus_tocar_lista(l, 1, 0); ATE(de(A)); CHECA(!T.pausa);
+  saltosAoAbrir(&m);
+
+  // Um clipe com o comeco sem musica (0:00 a 0:12): pulado quando ela comeca do
+  // zero, e nunca quando ela continua de 1:30, vinda de um addon.
+  trechos = "[{\"category\":\"music_offtopic\",\"actionType\":\"skip\",\"segment\":[0,12.5],\"UUID\":\"x\"}]";
+  lmaddon_escolher(m.id, LMA_YT); lmus_tocar_lista(&m, 1, 0); ATE(de(LMA_YT)); quadros(20); CHECA(PERTO(T.pos, 12.5));
+  for (recusaLugar = 0; recusaLugar < 2; recusaLugar++) {
+    emUmMinutoEMeio(&m, A); trocarPara(&m, LMA_YT); quadros(20); CHECA(de(LMA_YT) && PERTO(T.pos, 90));
+    emUmMinutoEMeio(&m, A); trocarPara(&m, LMA_YT); lmus_buscar(110); quadros(20); CHECA(de(LMA_YT) && PERTO(T.pos, 110));
+    // O link do addon cai e o YouTube Music assume.
+    emUmMinutoEMeio(&m, A); ruim = "a.test b.test"; T.falhou = 1; ATE(de(LMA_YT)); quadros(20); CHECA(PERTO(T.pos, 90)); ruim = "";
+  }
+  recusaLugar = 0; trechos = NULL;
 
   // A escolha e o YouTube Music e ele nao toca: a ordem da pessoa vale.
   lmaddon_escolher(m.id, LMA_YT); ytRuim = 1; lmus_tocar_lista(&m, 1, 0); ATE(de(A)); ytRuim = 0;
@@ -272,18 +377,18 @@ int main(int c, char **v) {
 
   // A de um addon que nao diz a duracao: a do tocador serve, e a fila continua.
   por("https://d.test", D); radioFim = 1; durFaixa = 150; buscas = 0;
-  x = doAddon("quiet harbour", D); CHECA(x.duracao <= 0);
+  x = doAddon("quiet harbour", D, 'd'); CHECA(x.duracao <= 0);
   x.capa[0] = 0;                                    // como volta do historico
   lmus_tocar_lista_de(&x, 1, 0, D); ATE(de(D)); quadros(20);
   { LtItem at; CHECA(lmus_atual(&at) && at.duracao == 150 && strstr(at.capa, "capa.jpg")); }
   ATE(lmus_a_seguir(l, 2) == 2); CHECA(!strcmp(l[0].id, "r1") && buscas == 1);
   // Sair dela no meio da procura do par nao acaba com a continuacao.
-  radioFim = 0; l[0] = m; l[1] = doAddon("night drive", A);
-  lmus_tocar_lista(l, 2, 1); ATE(de(A)); radioFim = 1; __atomic_store_n(&buscaLenta, 1, __ATOMIC_SEQ_CST); quadros(5);
-  lmus_anterior(); quadros(5); __atomic_store_n(&buscaLenta, 0, __ATOMIC_SEQ_CST); ATE(de(A)); quadros(300);
+  radioFim = 0; l[0] = m; l[1] = doAddon("night drive", A, 'a');
+  lmus_tocar_lista(l, 2, 1); ATE(de(A)); radioFim = 1; segurar(1); quadros(5);
+  lmus_anterior(); quadros(5); segurar(0); ATE(de(A)); quadros(300);
   lmus_proxima(); ATE(lmus_estado() == LM_TOCANDO); ATE(lmus_a_seguir(l, 2) == 2); CHECA(!strcmp(l[0].id, "r1"));
 
-  lmus_parar(); usleep(50000);
+  lmus_parar(); assentar();
   if (falhas) { printf("lmusica_fontes: %d falha(s)\n", falhas); return 1; }
   printf("lmusica_fontes: ok\n");
   return 0;

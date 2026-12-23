@@ -1,6 +1,7 @@
 #!/bin/bash
 # De onde cada musica da LegacyMusic toca: src/lmusica.c e src/lmaddon.c de
-# verdade, no caminho do Android, com rede, Kotlin, disco e tocador dublados.
+# verdade, no caminho do Android e no da LG e da Samsung, com rede, Kotlin,
+# disco e tocador dublados.
 #
 #   bash tests/lmusica_fontes.sh
 set -eu
@@ -9,7 +10,7 @@ d="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-lmusica-fontes.XXXXXX")"
 trap 'rm -rf "$d"' EXIT
 CC="${CC:-cc}"
 LMUSICA="${LMUSICA:-src/lmusica.c}"      # para provar que o teste ve um defeito antigo
-mkdir -p "$d/inc/SDL2" "$d/inc/GLES2" "$d/dados"
+mkdir -p "$d/inc/SDL2" "$d/inc/GLES2"
 cat > "$d/inc/SDL2/SDL.h" <<'H'
 #pragma once
 typedef unsigned Uint32; typedef int Sint32; typedef unsigned char Uint8; typedef int SDL_Keycode;
@@ -34,7 +35,23 @@ struct Tabela {
   jsize (*GetArrayLength)(JNIEnv *, jbyteArray); void (*GetByteArrayRegion)(JNIEnv *, jbyteArray, jsize, jsize, jbyte *);
 };
 H
-$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -DNV_ANDROID -DNV_GLES_NO_MAC "$LMUSICA" src/lmaddon.c src/lmaddon_core.c src/lmstudio_core.c \
-  src/js.c src/redeurl.c tests/lmusica_fontes.c -I"$d/inc" -Isrc -lpthread -lm -o "$d/t" -O1 -g
-"$d/t" "$d/dados" > "$d/saida" 2>&1 || { grep -v '^\[legacymusic\]\|^\[lmaddon\]' "$d/saida"; exit 1; }
-grep -v '^\[legacymusic\]\|^\[lmaddon\]' "$d/saida"
+# O teste conta os fios que o app cria (conta_create, em tests/lmusica_fontes.c).
+cat > "$d/inc/conta.h" <<'H'
+#pragma once
+#include <pthread.h>
+int conta_create(pthread_t *t, const pthread_attr_t *a, void *(*f)(void *), void *p);
+#define pthread_create conta_create
+H
+um() {   # flag do alvo, pasta dele
+  mkdir -p "$d/$2/dados"
+  $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$1" -DNV_GLES_NO_MAC -include "$d/inc/conta.h" "$LMUSICA" src/lmaddon.c src/lmaddon_core.c \
+    src/lmstudio_core.c src/legacytube_texto.c src/js.c src/redeurl.c tests/lmusica_fontes.c -I"$d/inc" -Isrc -lpthread -lm -o "$d/$2/t" -O1 -g
+  "$d/$2/t" "$d/$2/dados" > "$d/$2/saida" 2>&1 || { grep -v '^\[legacymusic\]\|^\[lmaddon\]' "$d/$2/saida"; exit 1; }
+  grep -v '^\[legacymusic\]\|^\[lmaddon\]' "$d/$2/saida"
+}
+r=0
+um -DNV_ANDROID android & a=$!
+um -UNV_ANDROID outras & b=$!
+wait $a || r=1
+wait $b || r=1
+exit $r
