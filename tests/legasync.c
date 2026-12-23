@@ -50,6 +50,19 @@ static void testesPorArquivo(void) {
   OK(de(&celular, "m3u-p{P}-s1.txt") != NULL, "celular: as listas continuam");
   OK(ls_impressao(&celular) == ls_impressao(&caixa), "depois das duas mesclas as copias sao iguais");
 
+  // O mesmo conteudo nos dois lados: fica a marca mais nova. Com a marca 0 (a TV perdeu
+  // as dela: outra pessoa passou por ali), uma copia velha de outro aparelho venceria.
+  { static LsCopia aqui, la; LsArq *e;
+    poe(&aqui, "legacytube-p{P}.txt", "bib nova\n", 0);    poe(&la, "legacytube-p{P}.txt", "bib nova\n", 5000);
+    poe(&aqui, "guia-ltv-fav-p{P}.txt", "fav\n", 9000);    poe(&la, "guia-ltv-fav-p{P}.txt", "fav\n", 4000);
+    poe(&aqui, "m3u-p{P}-s4.txt", NULL, 10);                poe(&la, "m3u-p{P}-s4.txt", NULL, 6000);
+    OK(ls_mesclar(&aqui, &la) == 0 && ls_achar(&aqui, "legacytube-p{P}.txt")->t == 5000 && ls_achar(&aqui, "guia-ltv-fav-p{P}.txt")->t == 9000 &&
+       ls_achar(&aqui, "m3u-p{P}-s4.txt")->t == 6000 && !ls_achar(&aqui, "m3u-p{P}-s4.txt")->h, "mesmo conteudo: fica a marca mais nova");
+    // O arquivo daqui sumiu depois da conferencia (exportarCom, t -2): fica o de la.
+    e = ls_achar(&aqui, "legacytube-p{P}.txt"); free(e->c); e->c = NULL; e->t = -2;
+    OK(!ls_mesclar(&aqui, &la) && de(&aqui, "legacytube-p{P}.txt") && !strcmp(de(&aqui, "legacytube-p{P}.txt"), "bib nova\n") && e->t == 5000, "mesmo conteudo: o que sumiu daqui fica o da conta");
+    ls_copia_limpar(&aqui); ls_copia_limpar(&la); }
+
   // Texto ida e volta (v3): conteudo com tab, quebra, aspas e acento; o apagado vai como marca.
   poe(&caixa, "guia-filtro-p{P}.txt", NULL, 3000);
   poe(&caixa, "salvos-org-p{P}.txt", "a \"b\"\\c\tNot\xc3\xad" "cias\n", 2500);

@@ -30,11 +30,23 @@
 //     instante (ms) e vence.
 //   - O que sobe e a copia daqui MESCLADA com a da conta: um arquivo mais novo
 //     que esta TV ainda nao aplicou nunca se perde no envio.
+//   - O mesmo conteudo nos dois lados: fica a marca mais nova. Uma TV que perdeu as
+//     dela (outra pessoa passou por ali) marca tudo com 0, e esse 0 na conta deixava
+//     uma copia velha de outro aparelho vencer.
 #ifndef NV_LEGASYNC_H
 #define NV_LEGASYNC_H
 
 #include <stddef.h>
 
+// Uma vez, quando o app abre (app_iniciar): a sessao guardada ja foi lida e nenhuma
+// copia chegou ainda. Nas versoes ate a 2.0.9.104 as marcas nao diziam de quem eram,
+// e sair da conta tirava as listas do disco sem tirar as marcas: a conferencia
+// seguinte lia "apagado nesta TV agora" e as listas sumiam da conta e de todos os
+// aparelhos. Em todos os perfis: ninguem na conta, ou marca de um arquivo que ja nao
+// esta aqui = sobra de quem saiu, e as marcas do perfil nao valem (a conta e lida de
+// novo); senao sao de quem esta na conta, e passam a dizer isso. Nao da para esperar
+// legasync_passo: na tela de login ele nao roda (app_atualizar).
+void legasync_iniciar(void);
 // Fio da tela, todo quadro (barato: confere os arquivos a cada 10 s).
 void legasync_passo(void);
 // O objeto JSON a costurar no blob (chave "legasync_v1"), ou NULL quando

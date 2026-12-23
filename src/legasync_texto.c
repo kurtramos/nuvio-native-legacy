@@ -117,6 +117,11 @@ int ls_mesclar(LsCopia *base, const LsCopia *outra) {
   for (int i = 0; outra && i < outra->n; i++) {
     const LsArq *r = &outra->a[i];
     LsArq *l = ls_achar(base, r->g);
+    if (l && l->h == r->h) {                          // o mesmo conteudo: vale a marca mais nova
+      if (r->t > l->t) l->t = r->t;
+      if (!l->c && r->c) l->c = strdup(r->c);         // o daqui sumiu depois da conferencia (exportarCom)
+      continue;
+    }
     if (!ls_vence(l, r)) continue;
     if (!l && !(l = ls_por(base, r->g))) continue;
     if (copiarArq(l, r)) n++;

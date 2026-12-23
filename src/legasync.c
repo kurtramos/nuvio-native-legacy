@@ -145,7 +145,6 @@ static unsigned long long contaAgora(void) {   // 0 = ninguem
   const char *u = sessao_logada() ? sessao_usuario() : "";
   return u[0] ? legasync_hash(0, u) : 0;
 }
-static int abriuLogado = -1;   // havia uma sessao guardada quando o app abriu (-1: ainda nao olhou)
 static void estadoLer(int p, LsCopia *m, int *recebido, long long *tLegado) {
   unsigned long long c = contaAgora();
   char nome[40], *s;
@@ -153,10 +152,9 @@ static void estadoLer(int p, LsCopia *m, int *recebido, long long *tLegado) {
   s = dados_ler(nome);
   ls_estado_ler(s, m, recebido, tLegado);
   free(s);
-  // Marcas de outra pessoa nao valem. As de uma versao antiga nao dizem de quem
-  // sao: valem para quem ja estava nesta TV. Se ninguem estava, quem saiu naquela
-  // versao deixou marcas de listas que ja nao estao aqui (ver legasync_esquecer).
-  if (c && (m->conta ? m->conta != c : abriuLogado == 0)) { ls_copia_limpar(m); *recebido = 0; *tLegado = 0; }
+  // Marcas de outra pessoa nao valem. (As de uma versao antiga, que nao diziam de
+  // quem eram: legasync_iniciar.)
+  if (c && m->conta && m->conta != c) { ls_copia_limpar(m); *recebido = 0; *tLegado = 0; }
   if (c) m->conta = c;
 }
 static void estadoGravar(int p, const LsCopia *m, int recebido) {
@@ -353,7 +351,6 @@ void legasync_passo(void) {
   int p, recebido;
   long long tLegado;
   LsCopia *m;
-  if (abriuLogado < 0) abriuLogado = sessao_logada();
   passoDrive(agora);
   if (agora < lsProxima) return;
   lsProxima = agora + 10000u;
@@ -383,6 +380,43 @@ static int ficaNoAparelho(const char *g) {
   static const char *const F[] = { "legacytube-", "guia-categorias-", "guia-ltv-fav-", "guia-addons-", "guia-filtro-", "ltv-epgmapa", "arena-" };
   for (unsigned i = 0; i < sizeof F / sizeof *F; i++) if (!strncmp(g, F[i], strlen(F[i]))) return 1;
   return 0;
+}
+// Ha marca de um arquivo que ja nao esta aqui. (Os dois nomes virtuais nao contam:
+// o texto deles e do perfil ativo.)
+static int faltaArquivo(int p, const LsCopia *m) {
+  for (int i = 0; i < m->n; i++) {
+    char local[80], *c;
+    int falta;
+    legasync_nome_local(m->a[i].g, p, local, sizeof local);
+    if (!m->a[i].h || ehAjustesTv(local) || ehPosteres(local)) continue;
+    c = dados_ler(local);
+    falta = !c || !c[0];
+    free(c);
+    if (falta) return 1;
+  }
+  return 0;
+}
+void legasync_iniciar(void) {
+  int fora = !sessao_logada(), dono = 0;
+  unsigned long long c = contaAgora();
+  LsCopia *m = calloc(1, sizeof *m);
+  if (!m) return;
+  for (int p = 0; p <= 32; p++) {                     // 32: ver ajustes_perfil_esquecer
+    char nome[40], *s;
+    int recebido;
+    long long tLegado;
+    nomeEstado(p, nome, sizeof nome);
+    if (!(s = dados_ler(nome))) continue;
+    ls_estado_ler(s, m, &recebido, &tLegado);
+    free(s);
+    if (m->conta) dono = 1;
+    else if (fora || faltaArquivo(p, m)) dados_apagar(nome);
+    else if (c && !tLegado) { m->conta = c; estadoGravar(p, m, recebido); }
+  }
+  free(m);
+  // Ninguem na conta, e nenhuma marca que diga de quem e: o Google Drive ligado e
+  // de quem saiu numa versao que ainda nao o desligava.
+  if (fora && !dono) legadrive_esquecer();
 }
 void legasync_esquecer(void) {
   LsCopia *m = calloc(1, sizeof *m);
@@ -499,6 +533,7 @@ static int aplicarCopia(const char *o, int marcarRecebido) {
     for (int i = 0; i < r->n; i++) {
       LsArq *re = &r->a[i], *lo = ls_achar(m, re->g);
       char local[80];
+      if (lo && lo->h == re->h && re->t > lo->t) lo->t = re->t;   // o mesmo conteudo: vale a marca mais nova
       int vence = ls_vence(lo, re) ||
                   (entrando && lo && lo->t <= 0 && re->h && re->c && lo->h != re->h) ||
                   // Primeira rodada de outra conta do Drive: a copia dela vence onde difere.

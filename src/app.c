@@ -5039,6 +5039,10 @@ int app_iniciar(const char *dirArte) {
   // funcao e chamada agora e a cada mudanca; "nao perguntado" chega como 0.
   recomenda_ao_mudar_alcance(atividade_definir_permitido);
   perfis_lembrar_ultimo_configurar(ajustes_lembrar_perfil());
+#ifdef NV_LINUX_DESKTOP
+  if (!uiPreview)
+#endif
+  legasync_iniciar();   // antes do primeiro sync, e com ou sem conta (legasync.h)
   // Sem conta, o app abre no login. Com sessao gravada ele nem passa por ela —
   // pedir o codigo de novo a cada arranque seria o mesmo que nao ter gravado.
 #ifdef NV_LINUX_DESKTOP

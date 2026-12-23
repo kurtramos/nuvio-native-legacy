@@ -10,7 +10,7 @@ trap 'rm -rf "$d"' EXIT
 CC="${CC:-cc}"
 LEGASYNC="${LEGASYNC:-src/legasync.c}"      # para provar que o teste ve um defeito antigo
 LEGADRIVE="${LEGADRIVE:-src/legadrive.c}"
-mkdir -p "$d/inc/SDL2" "$d/inc/GLES2" "$d/dados" "$d/dados2" "$d/dados3"
+mkdir -p "$d/inc/SDL2" "$d/inc/GLES2" "$d/dados" "$d/dados2"
 cat > "$d/inc/SDL2/SDL.h" <<'H'
 #pragma once
 typedef unsigned Uint32; typedef int Sint32; typedef unsigned char Uint8;
@@ -27,6 +27,6 @@ $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -DNV_GLES_NO_MAC -DNV_GDRIVE_CLIE
   "$LEGASYNC" "$LEGADRIVE" src/legasync_texto.c src/lgdcontas.c src/ytconta_texto.c src/ltbib.c src/js.c src/jsw.c tests/fios.c tests/legasync_sair.c \
   -I"$d/inc" -Isrc -lpthread -lm -o "$d/t" -O1 -g
 r=0
-{ "$d/t" "$d/dados" || r=1; "$d/t" "$d/dados2" fora || r=1; "$d/t" "$d/dados3" junto || r=1; } > "$d/saida" 2>&1
+{ "$d/t" "$d/dados" || r=1; "$d/t" "$d/dados2" junto || r=1; } > "$d/saida" 2>&1
 if [ $r = 0 ]; then grep -v '^\[' "$d/saida"; else cat "$d/saida"; fi
 exit $r
