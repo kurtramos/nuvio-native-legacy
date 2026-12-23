@@ -118,7 +118,6 @@ static void testar_casar(void) {
   assert(lma_casar("Don\xe2\x80\x99t Go", "A", 200, "Don't Go", "A", 200) == 100);
   assert(lma_casar("Song - Remastered 2011", "A", 200, "Song", "A", 201));
   assert(!lma_casar("Song (Live)", "A", 200, "Song", "A", 200));
-  assert(lma_casar("Song (Live)", "A", 200, "Song - Ao Vivo", "A", 200) == 0 || 1);
   assert(!lma_casar("Song", "A", 200, "Song (Remix)", "A", 200));
   assert(!lma_casar("Song", "A", 200, "Song", "A", 215));
   assert(!lma_casar("Song", "Mara", 200, "Song", "Ray", 200));
@@ -140,6 +139,39 @@ static void testar_casar(void) {
   assert(!lma_casar("Song - Part 1 - Remastered 2011", "A", 280, "Song - Part 2 - Remastered 2011", "A", 280));
   assert(lma_casar("Song (feat. Ray) (Live)", "A", 200, "Song", "A", 200) == 0 && lma_casar("Song feat. Ray (Live)", "A", 200, "Song", "A", 200) == 0);
   assert(lma_casar("The Lins - Song", "Lins", 200, "Song", "The Lins", 200) == 100 && lma_casar("Song", "A & Ray", 200, "Song", "Ray", 200) == 100);
+  // O canal junta o nome ("TheNightOwlsVEVO") e os videos juntam artistas de varios jeitos.
+  assert(lma_casar("The Night Owls - Blue Hour (Official Video)", "TheNightOwlsVEVO", 262, "Blue Hour", "The Night Owls", 260) == 94);
+  assert(lma_casar("Earth, Fire & Rain - May (Official HD Video)", "EarthFireandRainVEVO", 215, "May", "Earth, Fire & Rain", 215) == 100);
+  assert(lma_casar("Ana y Luis - Corre! (Video Oficial)", "Ana & Luis", 270, "\xc2\xa1""Corre!", "Ana & Luis", 270) == 100);
+  { static const char *const J[] = { "Mara Lin y Ray Sol", "Mara Lin ft Ray Sol", "Mara Lin ft. Ray Sol", "Mara Lin vs. Ray Sol", "Mara Lin vs Ray Sol feat. Ana", "Mara Lin with Ray Sol", "Mara Lin X Ray Sol", "Mara Lin, Ray Sol" };
+    for (size_t i = 0; i < sizeof J / sizeof *J; i++) {
+      char t[120];
+      snprintf(t, sizeof t, "%s - Blue Hour (Official Video)", J[i]);
+      assert(lma_casar(t, "Mara Lin", 200, "Blue Hour", "Mara Lin, Ray Sol", 200) == 100);
+      lma_consulta(t, "Mara Lin", d, sizeof d); assert(!strcmp(d, "Blue Hour Mara Lin"));
+    } }
+  // A frente so contem o artista: vale de um lado por vez, com um pouco menos de certeza.
+  assert(lma_casar("The Mara Lin Experience - Purple Rain (Official Audio)", "Mara Lin", 171, "Purple Rain", "Mara Lin", 171) == 95);
+  assert(!lma_casar("Red Queen - Single Night", "Queen", 180, "White Queen - Single Night", "Queen", 180));
+  assert(!lma_casar("Red Queen - Single Version", "Queen", 180, "White Queen - Single Version", "Queen", 180) && lma_casar("Red Queen - Single Version", "Queen", 180, "Red Queen", "Queen", 180) == 100);
+  // As partes de uma obra nao sao enfeite, mesmo com um enfeite entre parenteses depois.
+  assert(!lma_casar("The Four Winds - Winter (Official Audio)", "A", 210, "The Four Winds - Autumn (Official Audio)", "A", 212));
+  assert(lma_casar("Ana - The Four Winds - Winter (Official Audio)", "Ana", 210, "The Four Winds - Winter", "Ana", 210) == 100);
+  assert(lma_casar("Big Town - Song - Part 2 (Official Video)", "Big Town", 240, "Song - Part 2", "Big Town", 240) == 100);
+  assert(!lma_casar("Song - (Part 1)", "A", 200, "Song - (Part 2)", "A", 200) && lma_casar("Song - (Official Video)", "A", 200, "Song", "A", 200) == 100);
+  assert(!lma_casar("Hello - With You", "A", 190, "Hello", "A", 190) && !lma_casar("Hello (With You)", "A", 190, "Hello", "A", 190) && lma_casar("Hello (with Ray Sol)", "A", 190, "Hello", "A", 190) == 100);
+  // Um numero e do nome; um ano perto de um enfeite, nao.
+  assert(!lma_casar("Interlude 2 Official Audio", "A", 60, "Interlude", "A", 61) && !lma_casar("Interlude 2 (Official Audio)", "A", 60, "Interlude", "A", 61));
+  assert(lma_casar("Big Town - 1999 (2019 Remaster)", "Big Town", 379, "1999", "Big Town", 379) == 100 && lma_casar("Big Town - Audio (Official Video)", "Big Town", 200, "Audio", "Big Town", 200) == 100);
+  assert(lma_casar("Big Town - 2009 Remastered Version", "Big Town", 380, "Big Town", "Big Town", 380) == 100 && lma_casar("Big Town - 1998 Digital Remaster", "Big Town", 380, "Big Town", "Big Town", 380) == 100);
+  // Outra mistura da mesma gravacao: so com a duracao de perto, e a igual vem primeiro. Regravada nao vale.
+  { static const char *const M[] = { "Blue Hour (Original Mix)", "Blue Hour (2019 Mix)", "Blue Hour (Mono)", "Blue Hour - Mono Version", "Blue Hour (Edit)", "Blue Hour - 2009 Stereo Mix" };
+    for (size_t i = 0; i < sizeof M / sizeof *M; i++) assert(lma_casar(M[i], "A", 186, "Blue Hour", "A", 187) == 72 && !lma_casar(M[i], "A", 186, "Blue Hour", "A", 191) && lma_casar(M[i], "A", 186, M[i], "A", 191) == 85); }
+  assert(!lma_casar("Blue Hour (2023 Version)", "A", 186, "Blue Hour", "A", 186) && !lma_casar("Blue Hour (Extended Mix)", "A", 186, "Blue Hour", "A", 186) && !lma_casar("Blue Hour (Mix)", "A", 186, "Blue Hour", "A", 186));
+  // Nomes feitos so de sinais valem como estao escritos.
+  assert(lma_casar("Burn", "\xc2\xa5$", 191, "Burn", "\xc2\xa5$", 191) == 100 && lma_casar("\xc2\xa5$ - Burn (Official Audio)", "\xc2\xa5$", 191, "Burn", "\xc2\xa5$, Ray Sol", 191) == 100);
+  assert(!lma_casar("Burn", "\xc2\xa5$", 191, "Burn", "\xc2\xa3$", 191) && !lma_casar("Burn", "\xc2\xa5$", 191, "Burn", "Ray", 191));
+  assert(lma_casar("\xc3\xb7", "A", 191, "\xc3\xb7", "A", 191) == 100 && !lma_casar("\xc3\xb7", "A", 191, "\xc2\xbf", "A", 191) && !lma_casar("\xc3\xb7", "A", 191, "Song", "A", 191));
   // Maiusculas e acentos fora do latim comum: cirilico, grego (sem acento em maiusculas), vietnamita, romeno, acento solto.
   assert(lma_casar("\xd0\x93\xd1\x80\xd1\x83\xd0\xbf\xd0\xbf\xd0\xb0", "A", 200, "\xd0\x93\xd0\xa0\xd0\xa3\xd0\x9f\xd0\x9f\xd0\x90", "A", 200) == 100);
   assert(lma_casar("\xd0\x81\xd0\xbb\xd0\xba\xd0\xb0", "A", 200, "\xd0\x95\xd0\x9b\xd0\x9a\xd0\x90", "A", 200) == 100);
@@ -157,7 +189,9 @@ static void testar_casar(void) {
   { LmaFaixa f[2] = {{{0},{0},{0},{0},{0},0,0,0,{0}}};
     snprintf(f[0].titulo, 200, "Song (Live)"); snprintf(f[0].artista, 100, "A"); f[0].duracao = 200;
     snprintf(f[1].titulo, 200, "Song"); snprintf(f[1].artista, 100, "A"); f[1].duracao = 202;
-    assert(lma_melhor("Song", "A", 200, f, 2) == 1 && lma_melhor("Outra", "A", 200, f, 2) == -1); }
+    assert(lma_melhor("Song", "A", 200, f, 2) == 1 && lma_melhor("Outra", "A", 200, f, 2) == -1);
+    snprintf(f[0].titulo, 200, "Song (2019 Mix)"); f[1].duracao = 200;      // a mesma mistura vem primeiro
+    assert(lma_melhor("Song", "A", 200, f, 2) == 1 && lma_melhor("Song - 2019 Mix", "A", 200, f, 2) == 0); }
 }
 static void testar_ficha(void) {
   LmaFicha a, b;
