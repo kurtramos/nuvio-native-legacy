@@ -74,9 +74,9 @@ int main(void) {
   curto(1100000000LL, "1.1B"); curto(25000000000LL, "25B");
 
   // --- rotulo e ajustes ---
-  { LtpQual q = { 1, 1080, 60, 0, "VP9" }; ltp_qual_rotulo(&q, b, sizeof b); CHECK(!strcmp(b, "1080p60"), "1080p60 (%s)", b); }
-  { LtpQual q = { 1, 2160, 30, 1, "VP9" }; ltp_qual_rotulo(&q, b, sizeof b); CHECK(!strcmp(b, "2160p HDR"), "2160p HDR (%s)", b); }
-  { LtpQual q = { 1, 720, 25, 0, "H.264" }; ltp_qual_rotulo(&q, b, sizeof b); CHECK(!strcmp(b, "720p"), "720p (%s)", b); }
+  { LtpQual q = { 1, 1080, 60, 0, 0, "VP9" }; ltp_qual_rotulo(&q, b, sizeof b); CHECK(!strcmp(b, "1080p60"), "1080p60 (%s)", b); }
+  { LtpQual q = { 1, 2160, 30, 1, 0, "VP9" }; ltp_qual_rotulo(&q, b, sizeof b); CHECK(!strcmp(b, "2160p HDR"), "2160p HDR (%s)", b); }
+  { LtpQual q = { 1, 720, 25, 0, 0, "H.264" }; ltp_qual_rotulo(&q, b, sizeof b); CHECK(!strcmp(b, "720p"), "720p (%s)", b); }
   CHECK(ltp_altura_do_ajuste(0) == 0 && ltp_altura_do_ajuste(1) == 2160 && ltp_altura_do_ajuste(6) == 360 && ltp_altura_do_ajuste(9) == 0, "alturas");
   CHECK(LTP_VEL[ltp_vel_indice(100)] == 100 && LTP_VEL[ltp_vel_indice(130)] == 125 && LTP_VEL[ltp_vel_indice(10)] == 25, "velocidades");
   CHECK(ltp_audio_lingua(0, "pt") == NULL && !strcmp(ltp_audio_lingua(1, "pt"), "pt") && ltp_audio_lingua(1, "") == NULL &&
