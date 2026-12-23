@@ -386,6 +386,10 @@ static int ficaNoAparelho(const char *g) {
 }
 void legasync_esquecer(void) {
   LsCopia *m = calloc(1, sizeof *m);
+  // O Drive era de quem saiu: a proxima pessoa nao recebe dele nem escreve
+  // nele. Uma rodada no ar para no pedido seguinte e o que ela trouxer e de uma
+  // conta que ja nao e a ativa (passoDrive).
+  legadrive_esquecer();
   for (int p = 0; p <= 32; p++) {                     // 32: ver ajustes_perfil_esquecer
     char nome[40];
     int recebido = 0;
@@ -406,6 +410,7 @@ void legasync_esquecer(void) {
   free(drivePendente);
   drivePendente = NULL; drivePendenteLeu = drivePendenteForcar = 0;
   pthread_mutex_unlock(&driveMu);
+  driveUltimoOk = 0;   // o "ha N min" era da rodada dele
 }
 
 void legasync_ajuste_mudou(void) {

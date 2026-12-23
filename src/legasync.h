@@ -48,8 +48,9 @@ int  legasync_aplicar_blob(const char *blob);
 // O mesmo, com o objeto da copia na mao (aponta para o '{'): o do Google Drive.
 int  legasync_aplicar_objeto(const char *obj);
 // Saiu da conta: tira as marcas do que sai do disco, em todos os perfis, e as
-// copias que ainda iam ser aplicadas. Chamar ANTES de apagar os arquivos da
-// pessoa: com a marca no disco e o arquivo fora, a conferencia seguinte le
+// copias que ainda iam ser aplicadas, e desliga o Google Drive desta TV
+// (legadrive_esquecer; o que esta no Drive fica). Chamar ANTES de apagar os
+// arquivos da pessoa: com a marca no disco e o arquivo fora, a conferencia seguinte le
 // "apagado nesta TV agora", que vence a copia da conta e apaga as listas em
 // todos os aparelhos. O que fica no aparelho (a biblioteca, os favoritos do guia)
 // fica tambem com a marca: se a mesma pessoa voltar, o que ela mudou e ainda nao

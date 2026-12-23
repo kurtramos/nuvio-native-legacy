@@ -3341,6 +3341,9 @@ static void ajContaRotulo(int c, const LgdConta *k, char *d, size_t n) {
 static int desconFolha;
 static int desconFoco;           // 0 = Cancelar, 1 = Desconectar
 static int desconConta;          // a conta (lgd_contas id) que a pergunta desconecta; 0 = a ativa
+// O que para quando o Drive sai desta TV: a pergunta acima e a linha "Sair da
+// conta" ja armada (ajudaOpcao).
+#define AJ_DRIVE_PARA_AQUI "O LegaSync pelo Google Drive para nesta TV. A pasta Nuvio LegaSync e as cópias continuam no seu Google Drive, e você pode conectar de novo quando quiser."
 
 // AS CONTAS GOOGLE DE UM SERVICO (varias por servico, legadrive.h; mockup
 // Accounts.dc.html): a lista com a pilula "Ativa", "Usar esta conta" nas
@@ -9816,6 +9819,9 @@ static const char *ajudaOpcaoBase(int op) {
 static const char *ajudaOpcao(int op) {
   const char *base = ajudaOpcaoBase(op);
   static char b[2048];
+  // Sair da conta desliga tambem o Google Drive (legasync_esquecer). Com ele
+  // ligado, a linha diz isso entre o primeiro OK e o segundo.
+  if (op == AJ_SAIR && sairArmado == op && legadrive_ligado()) return AJ_DRIVE_PARA_AQUI;
   // O endereco da pagina vai junto da ajuda, ao vivo (muda com o IP da TV).
   if (op == AJ_LOG_REDE && logrede_url()[0]) {
     snprintf(b, sizeof b, "%s\n%s", i18n(base), logrede_url());
@@ -11908,7 +11914,7 @@ static void eventoTela(const SDL_Event *e) {
       // pedeConfirmacao, acima): o primeiro arma e a linha diz o que o
       // proximo faz; qualquer movimento desarma (focar).
       sessao_sair();
-      legasync_esquecer();   // antes de qualquer arquivo sair do disco (legasync.h)
+      legasync_esquecer();   // antes de qualquer arquivo sair do disco (legasync.h); desliga tambem o Google Drive
       traktauth_esquecer();
       simklauth_esquecer();
       simkl_esquecer();

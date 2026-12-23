@@ -825,7 +825,7 @@ static void desenhaDesconFolha(void) {
   char perg[240], nome[160] = "", prox[160] = "", troca[240] = "";
   const char *texto = i18n(c == LGD_YOUTUBE
     ? "O LegacyTube e o LegacyMusic desta TV deixam de usar esta conta. Suas inscrições e playlists continuam na sua conta Google, e você pode entrar de novo quando quiser."
-    : "O LegaSync pelo Google Drive para nesta TV. A pasta Nuvio LegaSync e as cópias continuam no seu Google Drive, e você pode conectar de novo quando quiser.");
+    : AJ_DRIVE_PARA_AQUI);
   GfxRect m = { 0, 0, 800, 0 };
   float x, y, bw, hPerg, hTxt, hTroca = 0, wc, wd;
   int empilha;

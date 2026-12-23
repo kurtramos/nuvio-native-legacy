@@ -46,6 +46,7 @@ typedef struct {
   int fioVivo, carregou, caiu;
   int ytCopiado;              // so o Drive: o YouTube do login antigo ja foi copiado
   int contaId;                // a conta ativa (lgdcontas.h); 0 = nenhuma
+  int saiu;                   // saiu da conta do Nuvio com o login no ar: a resposta nao entra
   unsigned geracao;           // muda a cada login, troca, saida e queda do token
   volatile int cancelar;
 } Conta;
@@ -513,10 +514,11 @@ static void *fluxo(void *u) {
       // Um login novo e uma CONTA NOVA da lista (lgdcontas.h), e vira a
       // ativa; as outras ficam. A mesma conta Google de novo junta quando a
       // identidade chegar (lgd_definir_identidade).
-      { int novo;
+      { int novo, saiu;
         pthread_mutex_lock(&mu);
         indiceGarantir();
-        novo = lgc_novo(&idx, k->serv, (long long)time(NULL));
+        saiu = k->saiu;
+        novo = saiu ? 0 : lgc_novo(&idx, k->serv, (long long)time(NULL));
         if (novo) {
           lgc_ativar(&idx, k->serv, novo);
           k->contaId = novo;
@@ -532,7 +534,7 @@ static void *fluxo(void *u) {
         }
         pthread_mutex_unlock(&mu);
         memset(ref, 0, sizeof ref); memset(ac, 0, sizeof ac);
-        if (!novo) { definir(k, LGD_ERRO, FALHA); goto fim; }
+        if (!novo) { if (!saiu) definir(k, LGD_ERRO, FALHA); goto fim; }
         printf("%s %s conectado (conta %d)\n", k->reg, k->nome, novo); fflush(stdout);
         if (k->serv == LGD_DRIVE) { identTentada[novo < (int)(sizeof identTentada / sizeof *identTentada) ? novo : 0] = 1; identidadeDrive(novo); }
       }
@@ -564,7 +566,7 @@ void lgd_comecar(int c) {
   lgd_carregar_se_preciso(c);   // o login novo nao pode ser sobrescrito por uma leitura atrasada
   pthread_mutex_lock(&mu);
   if (k->fioVivo) { pthread_mutex_unlock(&mu); return; }
-  k->fioVivo = 1; k->cancelar = 0; k->estado = LGD_PEDINDO; k->codigo[0] = 0; k->urlVerif[0] = 0; k->erro[0] = 0;
+  k->fioVivo = 1; k->cancelar = 0; k->saiu = 0; k->estado = LGD_PEDINDO; k->codigo[0] = 0; k->urlVerif[0] = 0; k->erro[0] = 0;
   pthread_mutex_unlock(&mu);
   if (pthread_create(&f, NULL, fluxo, k) == 0) pthread_detach(f);
   else { pthread_mutex_lock(&mu); k->fioVivo = 0; k->estado = LGD_ERRO; pthread_mutex_unlock(&mu); }
@@ -580,6 +582,25 @@ void lgd_cancelar(int c) {
 
 void legadrive_comecar(void) { lgd_comecar(LGD_DRIVE); }
 void legadrive_cancelar(void) { lgd_cancelar(LGD_DRIVE); }
+
+void legadrive_esquecer(void) {
+  int n = 0;
+  lgd_carregar_se_preciso(LGD_YOUTUBE);   // antes: o login antigo dos dois da ao YouTube a copia dele (migrarYoutube)
+  DRIVE->cancelar = 1;
+  pthread_mutex_lock(&mu);
+  DRIVE->saiu = 1;
+  for (; idx.n[LGD_DRIVE]; n++) {
+    // A ativa por ultimo: nenhuma outra chega a tomar o lugar dela.
+    int i = idx.n[LGD_DRIVE] > 1 && idx.c[LGD_DRIVE][0].id == DRIVE->contaId;
+    tirarConta(DRIVE, idx.c[LGD_DRIVE][i].id);
+  }
+  DRIVE->estado = LGD_PARADO; DRIVE->erro[0] = 0;
+  // Um token fora do indice (o app caiu no meio de um login) tambem sai.
+  dados_apagar_prefixo("legadrive-");
+  dados_apagar(LGC_ARQ_DRIVE_ANTIGO);
+  pthread_mutex_unlock(&mu);
+  if (n) { printf("[legasync] google drive: saiu da conta, %d conta(s) desligada(s) nesta TV\n", n); fflush(stdout); }
+}
 
 // --- a copia no Drive ---------------------------------------------------------------
 // O corpo como texto (copia com NUL; o corpo de rede_pedir e binario).

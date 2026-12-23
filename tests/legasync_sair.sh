@@ -1,6 +1,6 @@
 #!/bin/bash
-# Sair da conta com a LegaSync ligada (src/legasync.c de verdade), com disco,
-# conta e Drive dublados. Sem rede, sem SDL e sem OpenGL.
+# Sair da conta com a LegaSync ligada: src/legasync.c e src/legadrive.c de
+# verdade, com disco, conta e Google dublados. Sem rede, sem SDL e sem OpenGL.
 #
 #   bash tests/legasync_sair.sh
 set -eu
@@ -8,7 +8,9 @@ cd "$(dirname "$0")/.."
 d="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-legasync-sair.XXXXXX")"
 trap 'rm -rf "$d"' EXIT
 CC="${CC:-cc}"
-mkdir -p "$d/inc/SDL2" "$d/inc/GLES2" "$d/dados"
+LEGASYNC="${LEGASYNC:-src/legasync.c}"      # para provar que o teste ve um defeito antigo
+LEGADRIVE="${LEGADRIVE:-src/legadrive.c}"
+mkdir -p "$d/inc/SDL2" "$d/inc/GLES2" "$d/dados" "$d/dados2" "$d/dados3"
 cat > "$d/inc/SDL2/SDL.h" <<'H'
 #pragma once
 typedef unsigned Uint32; typedef int Sint32; typedef unsigned char Uint8;
@@ -21,8 +23,10 @@ typedef unsigned GLuint, GLenum; typedef int GLint, GLsizei; typedef float GLflo
 static inline void glTexImage2D(GLenum a, GLint b, GLint c, GLsizei w, GLsizei h, GLint e, GLenum f, GLenum t, const void *p) { (void)a; (void)b; (void)c; (void)w; (void)h; (void)e; (void)f; (void)t; (void)p; }
 static inline void glTexSubImage2D(GLenum a, GLint b, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, const void *p) { (void)a; (void)b; (void)x; (void)y; (void)w; (void)h; (void)f; (void)t; (void)p; }
 H
-$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -DNV_GLES_NO_MAC src/legasync.c src/legasync_texto.c src/js.c src/jsw.c tests/legasync_sair.c \
+$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -DNV_GLES_NO_MAC -DNV_GDRIVE_CLIENT_ID='"id"' -DNV_GDRIVE_CLIENT_SECRET='"seg"' -include tests/fios.h \
+  "$LEGASYNC" "$LEGADRIVE" src/legasync_texto.c src/lgdcontas.c src/ytconta_texto.c src/ltbib.c src/js.c src/jsw.c tests/fios.c tests/legasync_sair.c \
   -I"$d/inc" -Isrc -lpthread -lm -o "$d/t" -O1 -g
-mkdir "$d/dados2"
-{ "$d/t" "$d/dados" && "$d/t" "$d/dados2" fora; } > "$d/saida" 2>&1 || { cat "$d/saida"; exit 1; }
-grep -v '^\[legasync\]' "$d/saida"
+r=0
+{ "$d/t" "$d/dados" || r=1; "$d/t" "$d/dados2" fora || r=1; "$d/t" "$d/dados3" junto || r=1; } > "$d/saida" 2>&1
+if [ $r = 0 ]; then grep -v '^\[' "$d/saida"; else cat "$d/saida"; fi
+exit $r

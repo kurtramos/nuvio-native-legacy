@@ -1,22 +1,26 @@
 // tests/legasync_sair.sh: sair da conta com a LegaSync ligada, com o
-// src/legasync.c DE VERDADE e o disco, a conta e o Drive dublados.
+// src/legasync.c e o src/legadrive.c DE VERDADE e o disco, a conta e o Google
+// dublados.
 //
 // O defeito: sair apaga as listas de IPTV do aparelho, e as marcas da LegaSync
 // ficavam. Ao entrar de novo, "o arquivo que eu conhecia sumiu" virava
 // "apagado agora nesta TV", vencia a copia da conta e as listas sumiam de
 // todos os aparelhos. `velho` repete esse caminho (sem legasync_esquecer) para
 // o teste provar que ve o defeito.
+//
+// O Google Drive sai junto com a pessoa: ligado, ele trazia as listas dela de
+// volta depois de sair, e a proxima pessoa lia e escrevia no Drive dela.
 #include "legasync.h"
 #include "iptvfontes.h"
 #include "ilha.h"
 #include "legadrive.h"
 #include "js.h"
+#include "rede.h"
 #include <SDL2/SDL.h>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 static int falhas;
 #define CHECA(x) do { if (!(x)) { printf("FALHOU linha %d: %s\n", __LINE__, #x); falhas++; } } while (0)
@@ -47,6 +51,7 @@ int dados_apagar_prefixo(const char *pre) {
 }
 const char *dados_aparelho_id(void) { return "tv"; }
 static int tem(const char *n, const char *trecho) { char *s = dados_ler(n); int r = s && strstr(s, trecho); free(s); return r; }
+static int quantos(const char *pre) { DIR *d = opendir(pasta); struct dirent *e; int n = 0; while (d && (e = readdir(d))) n += !strncmp(e->d_name, pre, strlen(pre)); if (d) closedir(d); return n; }
 
 // --- o resto do app --------------------------------------------------------------
 static Uint32 relogio = 1000;
@@ -79,13 +84,45 @@ void ltv_urls_carregar(int p) { (void)p; } void ltv_pref_carregar(int p) { (void
 void m3u_fontes_invalidar(void) {} void xtream_fontes_invalidar(void) {} void stalker_fontes_invalidar(void) {} void sorg_recarregar(void) {}
 void sync_marcar_ajustes_sujos(void) {}
 void ilha_avisar(const char *c, int e, const char *i, const char *t, unsigned ms, int a) { (void)c; (void)e; (void)i; (void)t; (void)ms; (void)a; }
-// O Google Drive: uma rodada traz `noDrive` e guarda a hora em que acabou.
-static int drive, rodadas; static const char *noDrive;
-int legadrive_ligado(void) { return drive; }
-void legadrive_carregar(void) {}
-int lgd_conta_ativa(int s) { (void)s; return drive; }
-int legadrive_baixar(int p, char **r, char *id, size_t n, int conta) { (void)p; (void)conta; snprintf(id, n, "x"); *r = noDrive ? strdup(noDrive) : NULL; __atomic_add_fetch(&rodadas, 1, __ATOMIC_SEQ_CST); return 1; }
-int legadrive_enviar(int p, const char *id, const char *t, int conta) { (void)p; (void)id; (void)t; (void)conta; return 1; }
+
+// --- o Google dublado --------------------------------------------------------------
+// O legadrive.c de verdade fala com este servidor. Duas contas Google, a da ana e a
+// da bia: o token diz de quem e o pedido, e cada uma guarda a sua copia. `prende`
+// segura a resposta do proximo pedido com esse trecho no endereco (soltar), para a
+// pessoa sair da conta com ele no ar.
+enum { ANA, BIA };
+static const char *const TOK[2] = { "tok-ana", "tok-bia" };
+static char *noDrive[2];                                        // a copia no Drive de cada uma; NULL = nenhuma
+static int pedidos[2], aprova, preso;
+static const char *prende;
+static void segurar(const char *onde) { if (prende && strstr(onde, prende)) { prende = NULL; fio_preso(&preso); } }
+static void soltar(void) { fio_mudar(&preso, 0); assentar(); }
+char *rede_postar_st(const char *url, int seg, const char *const *cab, const char *corpo, int *st) {
+  char b[200]; int c = strstr(corpo, TOK[BIA]) ? BIA : ANA;
+  (void)seg; (void)cab;
+  *st = 200;
+  if (strstr(url, "device/code")) return strdup("{\"user_code\":\"AAAA\",\"verification_url\":\"g.test\",\"device_code\":\"dev\",\"interval\":0,\"expires_in\":600}");
+  if (strstr(corpo, "device_code=dev")) { segurar("login"); c = aprova; }   // o celular aprovou
+  snprintf(b, sizeof b, "{\"refresh_token\":\"%s\",\"access_token\":\"%s\",\"expires_in\":3600}", TOK[c], TOK[c]);
+  return strdup(b);
+}
+int rede_pedir(const RedePedido *p, RedeResposta *r) {
+  int c = strstr(p->cabecalhos[0], TOK[BIA]) ? BIA : ANA;
+  const char *t = "{\"id\":\"copia\"}";
+  pedidos[c]++;
+  segurar(p->url);
+  if (strstr(p->url, "/about")) t = c == BIA ? "{\"user\":{\"emailAddress\":\"b@g.test\"}}" : "{\"user\":{\"emailAddress\":\"a@g.test\"}}";
+  else if (strstr(p->url, "alt=media")) t = noDrive[c];
+  else if (strstr(p->url, "/files?q=")) t = !strstr(p->url, "legasync-livetv") ? "{\"files\":[{\"id\":\"pasta\"}]}" : noDrive[c] ? "{\"files\":[{\"id\":\"copia\"}]}" : "{\"files\":[]}";
+  else if (strstr(p->url, "/upload/")) {                        // em partes, a copia e a segunda
+    const char *s = p->corpo, *f = strstr(s, "\r\n--nvlegasync--");
+    if (f) s = strstr(strstr(s, "\r\n\r\n") + 4, "\r\n\r\n") + 4;
+    free(noDrive[c]); noDrive[c] = strndup(s, f ? (size_t)(f - s) : strlen(s));
+  }
+  r->status = 200; r->corpo = strdup(t); r->n_corpo = strlen(t);
+  return 1;
+}
+void rede_resposta_limpar(RedeResposta *r) { free(r->corpo); r->corpo = NULL; r->n_corpo = 0; }
 
 // --- roteiro ---------------------------------------------------------------------
 static const char *CONTAS = "next\t2\naccount\t1\t2\t1\tCasa\n", *M3U = "url\thttp://a.test/1.m3u\n", *ADN = "addon1\nurl\thttps://a.test/chave-da-ana\n";
@@ -110,6 +147,76 @@ static char *umaPessoa(void) {
 static void apagarDela(void) { dados_apagar_prefixo("livetv-contas-p"); dados_apagar_prefixo("m3u-p"); dados_apagar_prefixo("lm-addon-"); }
 // Ajustes > Sair da conta (AJ_SAIR e sync_esquecer_usuario).
 static void sair(void) { quem = ""; legasync_esquecer(); apagarDela(); legasync_esquecer(); }
+// Alguns minutos com o app aberto: as rodadas do Drive (a cada 5 min) acabam e entram.
+static void minutos(void) { for (int i = 0; i < 40; i++) { legasync_passo(); assentar(); } }
+static void ligar(int servico, int conta) { aprova = conta; lgd_comecar(servico); assentar(); }
+static void guardarNoDrive(int c, const char *copia) { free(noDrive[c]); noDrive[c] = copia ? strdup(copia) : NULL; }
+static int contasDe(int servico) { LgdConta l[8]; return lgd_contas(servico, l, 8); }
+static int semDrive(void) { return !legadrive_ligado() && legadrive_estado() == LGD_PARADO && !contasDe(LGD_DRIVE) && !quantos("legadrive") && !tem("contas-google.txt", "\tdrive\t"); }
+
+// O Google Drive sai com a pessoa. `outra` e a copia que a conta da bia guarda.
+static void oDrive(const char *outra) {
+  static const char *const NO_AR[] = { "files?q=", "alt=media", "/upload/" };
+  char *casa, *nova, *c; int n;
+  quem = "ana"; casa = umaPessoa();
+  // 11. Duas contas do Drive e uma do YouTube: saem as do Drive, so desta TV.
+  guardarNoDrive(ANA, NULL); guardarNoDrive(BIA, NULL);
+  ligar(LGD_YOUTUBE, ANA); ligar(LGD_DRIVE, BIA); ligar(LGD_DRIVE, ANA); minutos();
+  CHECA(contasDe(LGD_DRIVE) == 2 && quantos("legadrive-") == 2 && iptvDa(noDrive[ANA]) && naCopia(noDrive[ANA], "chave-da-ana"));
+  dados_gravar("legadrive-77.txt", "tok-solto\n");              // um login que o app nao acabou de guardar
+  sair(); CHECA(semDrive());
+  CHECA(legadrive_tem_youtube() && contasDe(LGD_YOUTUBE) == 1 && quantos("ytconta-token-") == 1 && tem("contas-google.txt", "\tyoutube\t"));
+  n = pedidos[ANA] + pedidos[BIA]; minutos();                   // na tela de login
+  CHECA(pedidos[ANA] + pedidos[BIA] == n && !tem("m3u-p1-s1.txt", "a.test") && iptvDa(noDrive[ANA]));
+  // A bia entra: nada vem do Drive da ana, e nada dela vai para la.
+  quem = "bia"; minutos(); chega(outra); minutos();
+  CHECA(pedidos[ANA] + pedidos[BIA] == n && tem("m3u-p1-s1.txt", "b.test") && iptvDa(noDrive[ANA]) && !naCopia(noDrive[ANA], "b.test"));
+  // E liga o dela, que ja tinha uma copia: a de sempre, primeiro a de la.
+  guardarNoDrive(BIA, outra); ligar(LGD_DRIVE, BIA); minutos();
+  CHECA(legadrive_ligado() && contasDe(LGD_DRIVE) == 1 && tem("m3u-p1-s1.txt", "b.test") && naCopia(noDrive[BIA], "b.test") && !naCopia(noDrive[BIA], "a.test"));
+  sair(); CHECA(semDrive());
+  // 12. Sair com uma rodada no ar, presa em cada um dos pedidos dela.
+  for (unsigned i = 0; i < sizeof NO_AR / sizeof *NO_AR; i++) {
+    quem = "ana"; legasync_passo(); chega(casa); guardarNoDrive(ANA, casa); ligar(LGD_DRIVE, ANA); minutos();
+    CHECA(tem("m3u-p1-s1.txt", "a.test"));
+    preso = 1; prende = NO_AR[i]; dados_gravar("legacytube-p1.txt", i & 1 ? "bib um\n" : "bib dois\n"); minutos();
+    CHECA(!prende);                                             // o pedido saiu, e esta preso
+    n = pedidos[ANA]; sair(); quem = "bia"; minutos(); chega(outra); minutos(); soltar(); minutos();
+    CHECA(semDrive() && pedidos[ANA] == n && tem("m3u-p1-s1.txt", "b.test"));
+    CHECA(iptvDa(noDrive[ANA]) && !naCopia(noDrive[ANA], "b.test")); sair();
+  }
+  // 13. Sair com um login a espera do codigo, e o celular aprovar depois: nao entra.
+  for (int ja = 0; ja < 2; ja++) {
+    quem = "ana"; if (ja) ligar(LGD_DRIVE, BIA);
+    preso = 1; prende = "login"; aprova = ANA; legadrive_comecar(); assentar(); CHECA(!prende);
+    if (ja) legadrive_cancelar();                               // Voltar na tela do codigo, e so entao sair
+    sair(); soltar(); CHECA(semDrive());
+    ligar(LGD_DRIVE, ANA); CHECA(legadrive_ligado()); sair();   // depois disso, um login novo entra
+  }
+  // 14. A ana volta e liga o Drive de novo: nada dela se perde, na conta nem no Drive.
+  for (int antes = 0; antes < 2; antes++) {                     // antes: o Drive primeiro, a conta depois
+    quem = "ana"; legasync_passo(); if (!antes) { chega(casa); minutos(); }
+    guardarNoDrive(ANA, casa); ligar(LGD_DRIVE, ANA); minutos(); if (antes) chega(casa);
+    minutos(); c = sobe(casa);
+    CHECA(tem("m3u-p1-s1.txt", "a.test") && tem("lm-addon-p1-aaaaaaaaaaaa.txt", "chave-da-ana") && iptvDa(c) && naCopia(c, "chave-da-ana") && iptvDa(noDrive[ANA]) && naCopia(noDrive[ANA], "chave-da-ana"));
+    free(c); sair();
+  }
+  // Uma copia velha no Drive nao desfaz o que mudou na conta enquanto ele estava fora.
+  quem = "ana"; legasync_passo(); chega(casa); legasync_passo(); dados_gravar("m3u-p1-s1.txt", "url\thttp://novo.test/1.m3u\n"); legasync_passo(); nova = sobe(casa);
+  guardarNoDrive(ANA, casa); ligar(LGD_DRIVE, ANA); minutos(); c = sobe(nova); CHECA(naCopia(c, "novo.test")); free(c);
+  chega(nova); minutos(); CHECA(tem("m3u-p1-s1.txt", "novo.test") && naCopia(noDrive[ANA], "novo.test"));
+  sair(); CHECA(semDrive() && legadrive_tem_youtube());
+  free(nova); free(casa); guardarNoDrive(ANA, NULL); guardarNoDrive(BIA, NULL);
+}
+// O login antigo, do Drive e do YouTube juntos, que esta TV ainda nao separou: o
+// Drive sai, e a conta do YouTube passa a ter o dela.
+static int loginJunto(void) {
+  dados_gravar("legadrive.txt", "tok-ana\nscope https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/youtube\n");
+  sair();
+  CHECA(semDrive() && legadrive_tem_youtube() && contasDe(LGD_YOUTUBE) == 1 && quantos("ytconta-token-") == 1);
+  if (falhas) printf("legasync_sair (login antigo): %d falha(s)\n", falhas); else printf("legasync_sair (login antigo): ok\n");
+  return falhas != 0;
+}
 // Uma TV que ficou fora da conta com a versao antiga, e esta agora acabou de abrir.
 static int abriuFora(void) {
   char *casa = umaPessoa(), *c;
@@ -128,6 +235,7 @@ int main(int argc, char **argv) {
   int k;
   if (argc < 2) return 2;
   snprintf(pasta, sizeof pasta, "%s", argv[1]);
+  if (argc > 2 && !strcmp(argv[2], "junto")) return loginJunto();
   if (argc > 2) { quem = ""; legasync_passo(); quem = "ana"; return abriuFora(); }
   // 1. O defeito, como era: as marcas ficam, e a conta perde as listas.
   casa = umaPessoa(); apagarDela(); chega(casa); legasync_passo();
@@ -148,13 +256,13 @@ int main(int argc, char **argv) {
   b = blob(outra); volta = legasync_exportar(b);
   CHECA(volta && strstr(volta, "b.test") && !strstr(volta, "a.test") && !strstr(volta, "chave-da-ana"));
   free(b); free(volta); free(outra);
-  // 4. Uma copia do Drive que ja tinha chegado quando a pessoa saiu nao entra.
-  quem = "ana"; legasync_esquecer(); apagarDela(); drive = 1; noDrive = casa; relogio = 100000;
-  legasync_passo();
-  for (k = 0; k < 400 && !__atomic_load_n(&rodadas, __ATOMIC_SEQ_CST); k++) usleep(5000);
-  usleep(50000);
-  legasync_esquecer(); drive = 0; legasync_passo();
-  CHECA(rodadas == 1 && !tem("m3u-p1-s1.txt", "a.test"));
+  // 4. Uma copia do Drive que ja tinha chegado quando a pessoa saiu nao entra, e as
+  // rodadas seguintes nao a trazem de volta.
+  quem = "ana"; legasync_esquecer(); apagarDela(); guardarNoDrive(ANA, casa); ligar(LGD_DRIVE, ANA);
+  legasync_passo(); assentar(); CHECA(pedidos[ANA] > 1);
+  sair(); minutos();
+  CHECA(!tem("m3u-p1-s1.txt", "a.test"));
+  quem = "ana";
   free(casa);
   // 6. O que ela mudou e ainda nao tinha subido vale quando ELA volta: a biblioteca
   // e o guia ficam no aparelho. As listas voltam da conta.
@@ -188,6 +296,7 @@ int main(int argc, char **argv) {
     // E a MESMA pessoa: nada se perde.
     dados_gravar(BIB, "bib mais nova\n"); legasync_passo(); quem = ""; legasync_passo(); quem = "ana"; chega(casa); legasync_passo(); c = sobe(casa);
     CHECA(tem(BIB, "bib mais nova") && naCopia(c, "bib mais nova")); free(c);
+    quem = ""; sair(); oDrive(outra);
     free(casa); free(outra); }
   // 9. Dois perfis: ela sai pelo perfil 1, e o que mudou no 2 tambem vale quando volta.
   { char *c, *dois;
