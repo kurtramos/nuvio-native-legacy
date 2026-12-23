@@ -68,6 +68,11 @@ static void testar_texto(void) {
   texto("[url]https://a.example/x[/url]", 1, "https://a.example/x");
   texto("[url=https://a.example/x]Add-on[/url]", 1, "https://a.example/x");
   texto("<https://a.example/x|Add-on>", 1, "https://a.example/x");
+  texto("|https://a.example/x|Add-on|", 1, "https://a.example/x"); texto("Add-on|https://a.example/x|home", 1, "https://a.example/x"); texto("https://a.example/x|", 1, "https://a.example/x"); texto("https://a.example/x|https://b.example/y", 1, "https://a.example/x");
+  texto("https://a.example|Add-on", 1, "https://a.example"); texto("192.168.1.20:7000|Add-on", 1, "192.168.1.20:7000");
+  // O "|" dos ajustes que o addon escreve no link fica, inteiro.
+  texto("https://a.example/sort=quality|limit=5", 1, "https://a.example/sort=quality|limit=5"); texto("https://a.example/sort=quality|limit=5/configure", 1, "https://a.example/sort=quality|limit=5/configure");
+  texto("<https://a.example/sort=quality|limit=5/manifest.json|Add-on>", 1, "https://a.example/sort=quality|limit=5/manifest.json");
   texto("_https://a.example/x_", 1, "https://a.example/x");
   texto("&lt;https://a.example/x&gt;", 1, "https://a.example/x");
   texto("https://a.example/x\\n", 1, "https://a.example/x");
@@ -391,6 +396,123 @@ static void testar_casar(void) {
     snprintf(f[0].titulo, 200, "Song (2019 Mix)"); f[1].duracao = 200;      // a mesma mistura vem primeiro
     assert(lma_melhor("Song", "A", 200, f, 2) == 1 && lma_melhor("Song - 2019 Mix", "A", 200, f, 2) == 0); }
 }
+// Cada etiqueta ao lado do titulo puro, com a mesma duracao: as que so enfeitam, em
+// qualquer lingua, dao 100; as que dizem que a gravacao e outra, 0.
+static void testar_etiquetas(void) {
+  static const char *const ENFEITE[] = {
+    "High Quality", "Official Audio Stream", "Official Video with Lyrics", "with Lyrics", "w/ Lyrics", "Lyrics on Screen", "Audio Only", "Only Audio",
+    "Lyrics Only", "Official Animated Video", "Official Vertical Video", "Official Static Video", "Official Pseudo Video", "Official Mood Video",
+    "Official Visuals", "Official Promo Video", "Official Musicvideo", "Dirty", "Uncensored Version", "Official World Premiere", "OUT NOW",
+    "Fan-Made Music Video", "Unofficial Music Video", "4K Upscale", "4K Ultra HD", "CD Quality Audio", "FLAC", "Hi-Res", "24bit Audio", "320kbps",
+    "Produced by Ana Reis", "Official Video Directed by Ana Reis", "Lyric Video by Ana Reis", "Title Track", "Hidden Track", "with English Subtitles",
+    "Eng Subs", "Color Coded Lyrics Eng/Rom/Han", "Full Song", "Dolby Atmos", "Offical Video", "Official Lyrical Video", "Short Film",
+    "Official Dance Video", "Dance Practice", "Video Musical Oficial", "Visualizador", "Canción Oficial", "Estreno", "Subtitulado en Español",
+    "Letra e Tradução", "Legendado PT-BR", "Lançamento 2023", "Clipe Oficial", "Vidéo officielle", "Paroles officielles", "Version remasterisée",
+    "Offizielles Musikvideo", "Offizieller Videoclip", "Mit Songtext", "Officiële Muziekvideo", "Met Tekst", "Video con testo", "Rimasterizzato 2011",
+    "Oficjalny Teledysk", "Z tekstem", "Oficiální videoklip", "S textem", "Hivatalos Szöveges Video", "Versuri", "Officiell Musikvideo",
+    "Officiella videon", "Offisiell musikkvideo", "Virallinen musiikkivideo", "Službeni Spot", "Zvanični video", "Uradni videospot",
+    "Resmi Müzik Videosu", "Şarkı Sözleri", "Official Video Klip", "Video Lirik Resmi", "Επίσημο Βίντεο Κλιπ", "Στίχοι", "Официальный клип",
+    "Премьера клипа, 2021", "Текст песни", "Офіційне відео", "Прем'єра пісні", "Официално видео", "公式ミュージックビデオ", "歌詞付き", "リリックビデオ", "공식 뮤직비디오", "가사",
+    "官方MV", "官方 Music Video", "24-Bit Mastering", "1999 Digital Remaster/24-Bit Mastering", "New Remaster", "2011 New Digital Remaster",
+    "Original Recording Remastered", "Remastered 2003/Rudy Van Gelder Edition", "RVG Edition", "50th Anniversary Edition", "Collector's Edition",
+    "Japanese Bonus Track", "Non-Album Single", "B-Side", "Amended Album Version", "2021 Remaster by Ana Reis", "96kHz/24-bit Remaster",
+    "From Studio 54", "Original 1965 Recording Remastered", "24-Bit Digitally Remastered 02" };
+  static const char *const OUTRA[] = {
+    "Official Live Video", "Official Video - Live", "Official Livestream", "Official Audio from the Tiny Desk Concert", "From THE FIRST TAKE",
+    "From the Basement", "From the Studio", "From the Desk", "In the Studio", "Official Video in the Studio", "Official Studio Performance",
+    "Studio Session Video", "Official One Take Video", "Official Vevo Performance", "Official TV Performance", "TV Version", "Official Tour Video",
+    "Official Acoustic Video", "Official Piano Video", "Official Guitar Video", "Official Strings Video", "Official Choir Video",
+    "With Backing Vocals", "with strings", "with piano", "Official Instrumental Video", "Karaoke Video with Lyrics", "Instrumental with Lyrics",
+    "Official Karaoke Video", "Official Demo Audio", "Early Take / Remastered", "Take 5 Remastered", "Remastered Rehearsal Audio",
+    "Official Remix Video", "Remixed by Ana Reis", "Official Ana Reis Edit", "Remix with Lyrics", "Official Club Video", "Official Festival Mix",
+    "Dance Version", "Official Dance Mix", "Soundtrack Mix", "Promo Edit", "Sped-Up Audio", "Slowed Audio", "Bass Boosted Audio", "8 Bit Audio",
+    "8-Bit Version", "Lofi Audio", "Official Cover Video", "Official Kids Video", "English Audio", "Official Spanish Video", "New Version Audio",
+    "New Recording", "New Official Recording", "2012 Recording", "Newly Recorded", "Mara's Version Lyric Video", "Official Solo Version",
+    "Official Duet Video", "Duet Version", "Official Home Video", "Home Version", "Official Snippet", "Official Video Teaser", "Audio Preview",
+    "Making of the Video", "Video Tutorial", "Remastered Live Version", "Alternate Mix / Remastered", "Rough Mix Remastered", "Mono Alternate Take",
+    "Outtake / Remastered", "Official 12\" Mix", "New Mix Remaster", "Unofficial Remix", "Fan Made Remix", "Uncensored Live", "Vertical Live Video",
+    "Animated Cover", "Bonus Track Live", "Bonus Track Demo", "B-Side Remix", "Title Track Reprise", "Full Song Remix",
+    "Rudy Van Gelder Alternate Take", "Original Recording Session", "Officiell Akustisk Video", "Offizielles Live Video", "Clip Officiel Remix",
+    "Clipe Oficial Ao Vivo", "Lirik Karaoke", "公式ライブ", "공식 라이브", "官方现场版", "Премьера ремикса" };
+  char t[200];
+  for (size_t i = 0; i < sizeof ENFEITE / sizeof *ENFEITE; i++) {
+    snprintf(t, sizeof t, "Mara Lin - Blue Hour (%s)", ENFEITE[i]);
+    par(t, "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 100);
+    consulta(t, "Mara Lin", "Blue Hour Mara Lin");
+    snprintf(t, sizeof t, "Blue Hour [%s] (Live)", ENFEITE[i]);                 // e nao escondem a versao que vem junto
+    par(t, "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 0);
+  }
+  for (size_t i = 0; i < sizeof OUTRA / sizeof *OUTRA; i++) {
+    snprintf(t, sizeof t, "Mara Lin - Blue Hour (%s)", OUTRA[i]);
+    par(t, "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 0);
+    snprintf(t, sizeof t, "Blue Hour (%s) [Official Video]", OUTRA[i]);
+    par(t, "Mara Lin", 200, "Blue Hour (Official Audio)", "Mara Lin", 200, 0);
+  }
+  assert(!errosPar);
+}
+// Quem toca: canais, nomes trocados, orquestras, duetos, listas cortadas. E os numeros.
+static void testar_nomes(void) {
+  static const char *const MESMO[][2] = { { "Mara Lin Official", "Mara Lin" }, { "MaraLinOfficialVEVO", "Mara Lin" }, { "MaraLinOfficial", "Mara Lin" },
+    { "Mara Lin Official Channel", "Mara Lin" }, { "Mara Lin (Official)", "Mara Lin" }, { "Mara Lin Oficial", "Mara Lin" }, { "Mara Lin Music", "Mara Lin" },
+    { "Mara Lin TV", "Mara Lin" }, { "DJ Mara Lin", "Mara Lin" }, { "Ma\xc3\xaetre Mara Lin", "Mara Lin" }, { "Young Mara Lin", "Mara Lin" }, { "Lin Mara", "Mara Lin" },
+    { "Grupo Sol e Mar", "Sol e Mar" }, { "Ye", "Kanye West" }, { "Mara Lin & Ye", "Mara Lin, Kanye West" }, { "Tupac", "2Pac" }, { "The Chicks", "Dixie Chicks" },
+    { "Berliner Philharmoniker", "Berlin Philharmonic Orchestra" }, { "Wiener Philharmoniker", "Vienna Philharmonic" }, { "Wiener Symphoniker", "Vienna Symphony" },
+    { "M\xc3\xbcnchner Philharmoniker", "Munich Philharmonic" }, { "Royal Concertgebouw Orchestra", "Concertgebouworkest" },
+    { "Gewandhausorchester Leipzig", "Leipzig Gewandhaus Orchestra" } };
+  static const char *const DIFERENTE[][2] = { { "Ana Reis", "Ana Lin" }, { "DJ Ana", "DJ Rui" }, { "Lil Ana", "Lil Rui" }, { "Ana Official", "Rui Official" },
+    { "Grupo Sol", "Grupo Mar" }, { "The Mara Lin Tribute", "Mara Lin" }, { "Mara Lin Cover Band", "Mara Lin" }, { "Ye", "Yes" }, { "The Music", "The Band" },
+    { "Wiener Philharmoniker", "Wiener Symphoniker" }, { "Wiener Philharmoniker", "Berlin Philharmonic" }, { "Berliner Philharmoniker", "Philharmonia Orchestra" },
+    { "City Symphony Orchestra", "City Philharmonic Orchestra" }, { "Berliner Philharmoniker & Ana Reis", "Berliner Philharmoniker & Rui Sol" },
+    { "Ana Reis, Berliner Philharmoniker", "Ana Reis, Wiener Philharmoniker" } };
+  static const char *const FRENTE[] = { "Glenn Lin & His Orchestra", "Glenn Lin Orchestra", "The Glenn Lin Orchestra", "Glenn Lin & His Famous Orchestra",
+    "Glenn Lin y su Orquesta", "Glenn Lin et son orchestre", "Glenn Lin und sein Orchester", "Orquesta Glenn Lin" };
+  static const char *const CANAL[] = { "Glenn Lin", "GlennLinVEVO", "Glenn Lin - Topic", "Glenn Lin & His Orchestra", "Glenn Lin Orchestra" };
+  char t[200], d[200];
+  for (size_t i = 0; i < sizeof MESMO / sizeof *MESMO; i++) par("Blue Hour", MESMO[i][0], 200, "Blue Hour", MESMO[i][1], 200, 100);
+  for (size_t i = 0; i < sizeof DIFERENTE / sizeof *DIFERENTE; i++) par("Blue Hour", DIFERENTE[i][0], 200, "Blue Hour", DIFERENTE[i][1], 200, 0);
+  // O canal, sem o que diz que ele e o canal. "Unofficial" e do nome.
+  { static const char *const C[][2] = { { "Mara Lin - Topic", "Mara Lin" }, { "Queen Official", "Queen" }, { "QueenOfficialVEVO", "Queen" }, { "Queen (Official)", "Queen" },
+      { "Mara Lin Unofficial", "Mara Lin Unofficial" }, { "Official", "Official" }, { "VEVO", "VEVO" }, { "", "" } };
+    for (size_t i = 0; i < sizeof C / sizeof *C; i++) { lma_artista_limpo(C[i][0], d, sizeof d); if (strcmp(d, C[i][1])) { fprintf(stderr, "canal \"%s\": \"%s\"\n", C[i][0], d); errosPar++; } } }
+  // A orquestra dele e o artista, escrita de qualquer jeito dos dois lados...
+  for (size_t f = 0; f < sizeof FRENTE / sizeof *FRENTE; f++) for (size_t c = 0; c < sizeof CANAL / sizeof *CANAL; c++) for (size_t o = 0; o < sizeof CANAL / sizeof *CANAL; o++) {
+    int v, w;
+    snprintf(t, sizeof t, "%s - Blue Hour (Official Audio)", FRENTE[f]);
+    v = lma_casar(t, CANAL[c], 216, "Blue Hour", CANAL[o], 216); w = lma_casar("Blue Hour", CANAL[o], 216, t, CANAL[c], 216);
+    if (v < 95 || w < 95) { fprintf(stderr, "orquestra \"%s\" / %s e %s: %d %d\n", t, CANAL[c], CANAL[o], v, w); errosPar++; }
+    v = lma_casar(t, CANAL[c], 216, "Blue Hour (Live)", CANAL[o], 216) + lma_casar(t, CANAL[c], 216, "Red Hour", CANAL[o], 216);
+    if (v) { fprintf(stderr, "orquestra \"%s\" / %s: outra musica\n", t, CANAL[c]); errosPar++; }
+  }
+  par("Electric Sky Orchestra - Blue Hour (Official Video)", "ElectricSkyOrchestraVEVO", 200, "Blue Hour", "Electric Sky Orchestra", 200, 100);
+  // ... e a dos outros, uma regravacao, menos quando o outro lado tambem a diz.
+  par("Mara Lin with The City Philharmonic Orchestra - Blue Hour", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 0);
+  par("Mara Lin & The City Philharmonic Orchestra - Blue Hour", "MaraLinVEVO", 200, "Blue Hour", "Mara Lin", 200, 0);
+  par("Mara Lin & The City Philharmonic Orchestra - Blue Hour", "Mara Lin", 200, "Blue Hour", "Mara Lin, The City Philharmonic Orchestra", 200, 100);
+  par("Ray Sol & His Orchestra - Blue Hour", "Glenn Lin", 200, "Blue Hour", "Glenn Lin", 200, 0);
+  par("Glenn Lin & His Orchestra - Blue Hour (Orchestral Version)", "Glenn Lin", 200, "Blue Hour", "Glenn Lin", 200, 0);
+  // Quem canta junto. "(with lyrics)" nao e ninguem.
+  par("Blue Hour (Duet with Ray Sol)", "Mara Lin", 200, "Blue Hour", "Mara Lin, Ray Sol", 200, 100);
+  par("Blue Hour (Duet with Ray Sol)", "Mara Lin", 200, "Blue Hour", "Mara Lin", 200, 75);
+  par("Blue Hour (Duet with Ray Sol)", "Mara Lin", 200, "Blue Hour (feat. Ana Reis)", "Mara Lin", 200, 0);
+  par("Mara Lin - Blue Hour (with lyrics)", "Mara Lin", 200, "Blue Hour", "Mara Lin, Ray Sol", 200, 100);
+  par("Mara Lin - Blue Hour ft. Ray Sol, Kanye West", "MaraLinVEVO", 200, "Blue Hour", "Mara Lin, Ray Sol, Ye", 200, 100);
+  // Um elenco inteiro nao cabe em LmaFaixa.artista: o nome cortado no fim nao separa.
+  { static const char TODOS[] = "Ana Reis, Ray Sol, Lia Mar, Teo Luz, Ivo Paz, Eva Rio, Leo Sal, Gil Cruz, Nina Flor, Hugo Vale, Zara Vento, Bia Sul";
+    char corte[100];
+    snprintf(corte, sizeof corte, "%s", TODOS);
+    par("Blue Hour", corte, 200, "Blue Hour", TODOS, 200, 100);
+    par("Blue Hour (feat. Bia Sul)", corte, 200, "Blue Hour", TODOS, 200, 100);
+    par("Blue Hour", corte, 200, "Blue Hour", "Zoe Um, Zoe Dois", 200, 0); }
+  // Entre dois numeros o espaco conta; a virgula dos milhares, nao.
+  par("Stage 1-1", "Mara Lin", 120, "Stage 11", "Mara Lin", 120, 0);
+  par("Psalm 11:9", "Mara Lin", 180, "Psalm 119", "Mara Lin", 180, 0);
+  par("Chapter 1.12", "Mara Lin", 180, "Chapter 11.2", "Mara Lin", 180, 0);
+  par("Symphony No. 4: 1. Allegro", "City Orchestra", 400, "Symphony No. 41: Allegro", "City Orchestra", 400, 0);
+  par("10,000 Nights", "Mara Lin", 200, "10000 Nights", "Mara Lin", 200, 100);
+  par("1, 2, 3", "Mara Lin", 200, "1 2 3", "Mara Lin", 200, 100);
+  par("1, 2, 3", "Mara Lin", 200, "123", "Mara Lin", 200, 0);
+  assert(!errosPar);
+}
 static void testar_ficha(void) {
   LmaFicha a, b;
   char t[2048], ord[4][16];
@@ -409,7 +531,7 @@ static void testar_ficha(void) {
 }
 int main(void) {
   testar_link();
-  testar_texto(); testar_manifesto(); testar_busca(); testar_stream(); testar_casar(); testar_pares(); testar_ficha();
+  testar_texto(); testar_manifesto(); testar_busca(); testar_stream(); testar_casar(); testar_pares(); testar_etiquetas(); testar_nomes(); testar_ficha();
   printf("lmaddon: ok\n");
   return 0;
 }
