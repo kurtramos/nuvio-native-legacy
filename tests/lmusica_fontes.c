@@ -25,43 +25,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <unistd.h>
-#ifdef _WIN32
-#include <process.h>
-#endif
 
 static int falhas;
 #define CHECA(x) do { if (!(x)) { printf("FALHOU linha %d: %s\n", __LINE__, #x); falhas++; } } while (0)
-
-// --- os fios do app: o script troca o pthread_create dele por este -----------------
-// O relogio do teste e de mentira; os fios nao. Antes de cada quadro ele espera os
-// que estao trabalhando, e o resultado nao depende da pressa da maquina.
-#undef pthread_create
-static pthread_mutex_t tf = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t mudou = PTHREAD_COND_INITIALIZER;
-static int ativos, presos, buscaLenta;      // presos: os que o teste segura de proposito (buscaLenta)
-typedef struct { void *(*f)(void *); void *p; } Fio;
-static void contar(int a, int p) { pthread_mutex_lock(&tf); ativos += a; presos += p; pthread_cond_broadcast(&mudou); pthread_mutex_unlock(&tf); }
-static void *rodar(void *a) { Fio f = *(Fio *)a; free(a); f.f(f.p); contar(-1, 0); return NULL; }
-#ifdef _WIN32
-// Para rodar este teste no Windows: a biblioteca de fios de la (winpthreads) as
-// vezes perde um fio criado e solto em seguida.
-static unsigned __stdcall porta(void *a) { rodar(a); return 0; }
-static int criar(pthread_t *t, const pthread_attr_t *a, void *x) { (void)a; memset(t, 0, sizeof *t); return _beginthreadex(NULL, 0, porta, x, 0, NULL) ? 0 : 11; }
-#else
-static int criar(pthread_t *t, const pthread_attr_t *a, void *x) { return pthread_create(t, a, rodar, x); }
-#endif
-int conta_create(pthread_t *t, const pthread_attr_t *a, void *(*f)(void *), void *p) {
-  Fio *x = malloc(sizeof *x);
-  int e;
-  x->f = f; x->p = p; contar(1, 0);
-  if ((e = criar(t, a, x)) != 0) { contar(-1, 0); free(x); }
-  return e;
-}
-static int esperar(void) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += 30; return pthread_cond_timedwait(&mudou, &tf, &t) == 0; }
-static void assentar(void) { pthread_mutex_lock(&tf); while (ativos > presos && esperar()) {} pthread_mutex_unlock(&tf); }
-static void segurar(int s) { pthread_mutex_lock(&tf); buscaLenta = s; pthread_cond_broadcast(&mudou); pthread_mutex_unlock(&tf); }
 
 // --- relogio, disco, perfil ------------------------------------------------------
 static pthread_mutex_t tr = PTHREAD_MUTEX_INITIALIZER;
@@ -109,7 +76,7 @@ static const char *trechos;          // o que o SponsorBlock diz dos clipes
 char *rede_baixar(const char *u, int s) { (void)s; return trechos && strstr(u, "/skipSegments") ? strdup(trechos) : NULL; }
 
 // --- o Kotlin (YouTube Music), pela ponte JNI de verdade ---------------------------
-static int ytFora, ytRuim, buscas;
+static int ytFora, ytRuim, buscaLenta, buscas;
 typedef struct { int n; char s[1]; } Bytes;
 static const char *acaoPedida;
 #define ITEM(id, t, a, d) "{\"id\":\"" id "\",\"titulo\":\"" t "\",\"canal\":\"" a "\",\"duracao\":" d "}"
@@ -124,9 +91,7 @@ static char *responder(const char *acao, const char *arg) {
   }
   if (!strcmp(acao, "buscarMusica")) {
     __atomic_add_fetch(&buscas, 1, __ATOMIC_SEQ_CST);
-    pthread_mutex_lock(&tf);
-    if (buscaLenta) { presos++; pthread_cond_broadcast(&mudou); while (buscaLenta && esperar()) {} presos--; }
-    pthread_mutex_unlock(&tf);
+    fio_preso(&buscaLenta);
     return strdup("{\"itens\":[" ITEM("YTpar", "Night Drive", "Neon Coast", "201") "," ITEM("YTcais", "Quiet Harbour", "Neon Coast", "150") "]}");
   }
   if (!strcmp(acao, "radioMusica")) return strdup(RADIO);
@@ -384,8 +349,8 @@ int main(int c, char **v) {
   ATE(lmus_a_seguir(l, 2) == 2); CHECA(!strcmp(l[0].id, "r1") && buscas == 1);
   // Sair dela no meio da procura do par nao acaba com a continuacao.
   radioFim = 0; l[0] = m; l[1] = doAddon("night drive", A, 'a');
-  lmus_tocar_lista(l, 2, 1); ATE(de(A)); radioFim = 1; segurar(1); quadros(5);
-  lmus_anterior(); quadros(5); segurar(0); ATE(de(A)); quadros(300);
+  lmus_tocar_lista(l, 2, 1); ATE(de(A)); radioFim = 1; fio_mudar(&buscaLenta, 1); quadros(5);
+  lmus_anterior(); quadros(5); fio_mudar(&buscaLenta, 0); ATE(de(A)); quadros(300);
   lmus_proxima(); ATE(lmus_estado() == LM_TOCANDO); ATE(lmus_a_seguir(l, 2) == 2); CHECA(!strcmp(l[0].id, "r1"));
 
   lmus_parar(); assentar();

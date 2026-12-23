@@ -10,7 +10,8 @@ $CC ${CFLAGS_TESTE:-} -Wall -Wextra -Werror src/lmaddon_core.c src/lmstudio_core
 "$d/nucleo"
 mkdir -p "$d/inc/SDL2" "$d/dados"
 printf 'typedef unsigned Uint32; typedef int Sint32;\nUint32 SDL_GetTicks(void); void SDL_Delay(Uint32 ms);\n' > "$d/inc/SDL2/SDL.h"
-$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -Werror src/lmaddon.c src/lmaddon_core.c src/lmstudio_core.c src/js.c src/redeurl.c tests/lmaddon_rede.c \
+LMADDON="${LMADDON:-src/lmaddon.c}"      # para provar que o teste ve um defeito antigo
+$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -Werror -include tests/fios.h "$LMADDON" src/lmaddon_core.c src/lmstudio_core.c src/js.c src/redeurl.c tests/fios.c tests/lmaddon_rede.c \
   -I"$d/inc" -Isrc -lpthread -lm -o "$d/rede" -O1 -g
 # A saida vai para um arquivo: num cano, o codigo de erro do teste se perderia.
 "$d/rede" "$d/dados" > "$d/saida" 2>&1 || { cat "$d/saida"; exit 1; }

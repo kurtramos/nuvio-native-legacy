@@ -148,6 +148,21 @@ static Adn *adnDe(const char *id) {
   return NULL;
 }
 
+// Com a trava. As capas que um addon deu costumam ficar no servidor dele, as vezes
+// com a chave da pessoa no caminho: saem do mapa e do disco com o addon (`base`
+// NULL) ou, quando o link muda, as do servidor antigo.
+static void semCapas(const char *chave, const char *base) {
+  char h[160] = "", c[160];
+  int gravar = 0;
+  if (base) lma_host(base, h, sizeof h);
+  for (int i = 0; adn && i < N_ADN; i++) {
+    if (!adn[i].f.capa[0] || strcmp(adn[i].chave, chave)) continue;
+    if (base) { lma_host(adn[i].f.capa, c, sizeof c); if (strcmp(c, h)) continue; }
+    adn[i].f.capa[0] = 0; gravar |= adn[i].tocou;
+  }
+  if (gravar) salvarAdn();
+}
+
 static int achar(const char *chave) {
   for (int i = 0; i < nLista; i++) if (!strcmp(lista[i].f.chave, chave)) return i;
   return -1;
@@ -192,39 +207,50 @@ void lmaddon_nomes(int p, void (*cb)(void *, const char *), void *u) {
   nomeOrdem(p, nome, sizeof nome); cb(u, nome);
 }
 
+static int naLista(char (*v)[16], int n, const char *s) { for (int i = 0; i < n; i++) if (!strcmp(v[i], s)) return 1; return 0; }
+static int lerFicha(int p, const char *chave, LmaFicha *f) {   // 0 = nao esta no disco
+  char nome[64], *t;
+  int ok;
+  memset(f, 0, sizeof *f);
+  snprintf(f->chave, sizeof f->chave, "%s", chave);
+  nomeFicha(p, chave, nome, sizeof nome);
+  t = dados_ler(nome);
+  ok = t && lma_ficha_ler(t, f);
+  free(t);
+  return ok;
+}
+
 // Com a trava. Le o perfil da vez se ele ainda nao esta na memoria.
 static void carregar(void) {
-  int p = perfis_ativo(), n, sabe[LMA_MAX] = {0};
-  char ch[N_DISCO][16], nome[64], *t;
+  int p = perfis_ativo(), n, nd = 0, sabe[LMA_MAX] = {0}, velhas = 0;
+  char ch[N_DISCO][16], disco[N_DISCO][16], nome[64], *t;   // `disco`: as que tem ficha, tambem as que nao couberam
   if (p == perfilCarregado) return;
   if (p != perfilCarregado && perfilCarregado != -999) { free(adn); adn = NULL; vezAdn = 0; free(cache); cache = NULL; iCache = 0; }
   perfilCarregado = p; nLista = 0; nEsc = 0;
   n = chaves(p, ch);
-  for (int i = 0; i < n && nLista < LMA_MAX; i++) {
-    Addon *a = &lista[nLista];
+  for (int i = 0; i < n; i++) {
+    LmaFicha f;
+    Addon *a;
+    if (!lerFicha(p, ch[i], &f)) continue;
+    snprintf(disco[nd++], sizeof *disco, "%s", ch[i]);
+    rede_log_privado(f.base);
+    if (nLista == LMA_MAX) continue;
+    a = &lista[nLista++];
     memset(a, 0, sizeof *a);
-    snprintf(a->f.chave, sizeof a->f.chave, "%s", ch[i]);
-    nomeFicha(p, ch[i], nome, sizeof nome);
+    a->f = f;
+    nomeMan(p, ch[i], nome, sizeof nome);
     t = dados_ler(nome);
-    if (t && lma_ficha_ler(t, &a->f)) {
-      char *m;
-      nomeMan(p, ch[i], nome, sizeof nome);
-      m = dados_ler(nome);
-      a->temMan = m && lma_manifesto_ler(m, &a->man);
-      free(m);
-      rede_log_privado(a->f.base);
-      nLista++;
-    }
+    a->temMan = t && lma_manifesto_ler(t, &a->man);
     free(t);
   }
   nomeLocal(p, "addons", nome, sizeof nome);
   t = dados_ler(nome);
   for (const char *l = t; l && *l; ) {
-    char c[16], m[16], agora[16]; int e = 0, i; unsigned ms = 0; long long em = 0;
+    char c[16] = "", m[16], agora[16]; int e = 0, i; unsigned ms = 0; long long em = 0;
     if (sscanf(l, "%15s\t%d\t%u\t%lld\t%15s", c, &e, &ms, &em, m) == 5 && (i = achar(c)) >= 0 && e >= LMAE_NOVO && e <= LMAE_PRESO) {
       marcaDe(lista[i].f.base, agora, sizeof agora);
       if (!strcmp(m, agora)) { sabe[i] = 1; lista[i].estado = e; lista[i].ms = ms; lista[i].em = em; }
-    }
+    } else if (lma_chave_valida(c) && !naLista(disco, nd, c)) { nomeMan(p, c, nome, sizeof nome); dados_apagar(nome); }   // removido em outro aparelho
     l = strchr(l, '\n'); if (l) l++;
   }
   free(t);
@@ -251,16 +277,20 @@ static void carregar(void) {
     char d[24];
     Adn *a;
     if (!strncmp(l, "adn:", 4) && (a = adnNovo())) {
+      int i;
       campoTab(l, k, 0, a->id, sizeof a->id); campoTab(l, k, 1, a->chave, sizeof a->chave);
       campoTab(l, k, 2, a->yt, sizeof a->yt); campoTab(l, k, 3, d, sizeof d);
       a->f.duracao = strtol(d, NULL, 10);
       campoTab(l, k, 4, a->f.id, sizeof a->f.id); campoTab(l, k, 5, a->f.titulo, sizeof a->f.titulo);
       campoTab(l, k, 6, a->f.artista, sizeof a->f.artista); campoTab(l, k, 7, a->f.capa, sizeof a->f.capa);
+      // O addon saiu, ou mudou de link, com este perfil fora da tela (semCapas).
+      if (a->f.capa[0] && (!naLista(disco, nd, a->chave) || ((i = achar(a->chave)) >= 0 && !sabe[i]))) { a->f.capa[0] = 0; velhas = 1; }
       adnTocou(a);
     }
     l += k; if (*l) l++;
   }
   free(t);
+  if (velhas) salvarAdn();
   toca();
 }
 static void entrar(void) { pthread_mutex_lock(&trava); carregar(); }
@@ -271,7 +301,7 @@ static void cacheSem(const char *ch) { for (int i = 0; cache && i < N_CACHE; i++
 static void reler(void) {
   static Addon velha[LMA_MAX];
   Adn *g = adn; unsigned v = vezAdn;
-  int nv = nLista;
+  int nv = nLista, trocou = 0;
   memcpy(velha, lista, sizeof velha);
   adn = NULL; vezAdn = 0;
   perfilCarregado = -999; carregar();
@@ -281,12 +311,16 @@ static void reler(void) {
     if (i >= 0) {
       lista[i].checando = velha[k].checando;
       if (!strcmp(lista[i].f.base, velha[k].f.base)) { lista[i].pulaDesde = velha[k].pulaDesde; lista[i].recusas = velha[k].recusas; continue; }
-    } else {                                          // removido em outro aparelho
+      semCapas(velha[k].f.chave, velha[k].f.base); trocou = 1;
+    } else {                                          // removido em outro aparelho (ou deixou de caber)
       char nome[64];
+      LmaFicha f;
       nomeMan(perfilCarregado, velha[k].f.chave, nome, sizeof nome); dados_apagar(nome);
+      if (!lerFicha(perfilCarregado, velha[k].f.chave, &f)) semCapas(velha[k].f.chave, NULL);
     }
     cacheSem(velha[k].f.chave);
   }
+  if (trocou) salvarAdn();                            // carregar() tirou do disco tambem as capas de fora, que continuam valendo
 }
 void lmaddon_recarregar(void) {
   pthread_mutex_lock(&trava);
@@ -376,10 +410,10 @@ void lmaddon_mover(const char *chave, int para) {
 }
 void lmaddon_remover(const char *chave) {
   char nome[64];
-  int i;
+  int i, entrou = 0;
   entrar();
   if ((i = achar(chave)) >= 0) {
-    cacheSem(lista[i].f.chave);
+    cacheSem(lista[i].f.chave); semCapas(lista[i].f.chave, NULL);
     nomeFicha(perfilCarregado, lista[i].f.chave, nome, sizeof nome); dados_apagar(nome);
     nomeMan(perfilCarregado, lista[i].f.chave, nome, sizeof nome); dados_apagar(nome);
     for (int k = 0; k < nEsc; ) {
@@ -388,9 +422,10 @@ void lmaddon_remover(const char *chave) {
     memmove(&lista[i], &lista[i + 1], sizeof *lista * (size_t)(nLista - i - 1));
     nLista--;
     salvarOrdem(); salvarLocal(); salvarEsc(); mudou();
-    if (nLista == LMA_MAX - 1) reler();               // vagou um lugar: entra o que estava no disco sem caber
+    if (nLista == LMA_MAX - 1) { reler(); entrou = nLista == LMA_MAX; }   // vagou um lugar: entra o que estava no disco sem caber
   }
   sair();
+  if (entrou) lmaddon_checar_novos();
 }
 
 // --- pedidos --------------------------------------------------------------------
@@ -621,6 +656,7 @@ void lmaddon_cheque_qualidade(int q) {
   sair();
 }
 static int porLink(int i) {         // com a trava: o link e a prova vao para lista[i]
+  if (lista[i].f.base[0] && strcmp(lista[i].f.base, chequeBase)) semCapas(lista[i].f.chave, lista[i].f.base);
   snprintf(lista[i].f.base, sizeof lista[i].f.base, "%s", chequeBase);
   snprintf(lista[i].f.id, sizeof lista[i].f.id, "%s", chequeMan.id);
   snprintf(lista[i].f.nome, sizeof lista[i].f.nome, "%s", chequeMan.nome);
@@ -745,11 +781,20 @@ static void registrarAdn(const char *chave, const LmaFaixa *f, LtItem *it) {   /
   snprintf(it->canal, sizeof it->canal, "%s", f->artista);
   snprintf(it->capa, sizeof it->capa, "%s", f->capa);
   it->duracao = f->duracao;
-  if ((a = adnDe(it->id))) { a->vez = a->tocou ? a->vez : ++vezAdn; return; }
-  if (!(a = adnNovo())) return;
-  snprintf(a->id, sizeof a->id, "%s", it->id);
+  if ((a = adnDe(it->id))) {                        // ja no mapa: vale o que o addon diz agora, sem perder o que ele calou
+    long dur = a->f.duracao;
+    char capa[sizeof a->f.capa];
+    memcpy(capa, a->f.capa, sizeof capa);
+    if (!a->tocou) a->vez = ++vezAdn;
+    a->f = *f;
+    if (a->f.duracao <= 0) a->f.duracao = dur;
+    if (!a->f.capa[0]) memcpy(a->f.capa, capa, sizeof capa);
+  } else {
+    if (!(a = adnNovo())) return;
+    snprintf(a->id, sizeof a->id, "%s", it->id);
+    a->f = *f;
+  }
   snprintf(a->chave, sizeof a->chave, "%s", chave);
-  a->f = *f;
   semTab(a->f.titulo); semTab(a->f.artista); semTab(a->f.id); semTab(a->f.capa);
 }
 void lmaddon_tocou(const char *id) {
@@ -988,6 +1033,7 @@ static void *fioBusca(void *arg) {
   if (f) c = buscarEm(&p->al, p->q, NULL, NULL, f, 20, &n, &pr);
   pthread_mutex_lock(&trava);
   if (p->ger == gerBusca) {
+    if (!doAlvo(&p->al)) n = 0;                      // saiu da lista ou mudou de link enquanto respondia
     for (int i = 0; i < n && ach; i++) {
       int k;
       // A mesma musica noutro addon: conta no "+N" da que ja esta na tela

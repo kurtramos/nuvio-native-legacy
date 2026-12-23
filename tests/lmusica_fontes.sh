@@ -35,17 +35,10 @@ struct Tabela {
   jsize (*GetArrayLength)(JNIEnv *, jbyteArray); void (*GetByteArrayRegion)(JNIEnv *, jbyteArray, jsize, jsize, jbyte *);
 };
 H
-# O teste conta os fios que o app cria (conta_create, em tests/lmusica_fontes.c).
-cat > "$d/inc/conta.h" <<'H'
-#pragma once
-#include <pthread.h>
-int conta_create(pthread_t *t, const pthread_attr_t *a, void *(*f)(void *), void *p);
-#define pthread_create conta_create
-H
 um() {   # flag do alvo, pasta dele
   mkdir -p "$d/$2/dados"
-  $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$1" -DNV_GLES_NO_MAC -include "$d/inc/conta.h" "$LMUSICA" src/lmaddon.c src/lmaddon_core.c \
-    src/lmstudio_core.c src/legacytube_texto.c src/js.c src/redeurl.c tests/lmusica_fontes.c -I"$d/inc" -Isrc -lpthread -lm -o "$d/$2/t" -O1 -g
+  $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$1" -DNV_GLES_NO_MAC -include tests/fios.h "$LMUSICA" src/lmaddon.c src/lmaddon_core.c \
+    src/lmstudio_core.c src/legacytube_texto.c src/js.c src/redeurl.c tests/fios.c tests/lmusica_fontes.c -I"$d/inc" -Isrc -lpthread -lm -o "$d/$2/t" -O1 -g
   "$d/$2/t" "$d/$2/dados" > "$d/$2/saida" 2>&1 || { grep -v '^\[legacymusic\]\|^\[lmaddon\]' "$d/$2/saida"; exit 1; }
   grep -v '^\[legacymusic\]\|^\[lmaddon\]' "$d/$2/saida"
 }
