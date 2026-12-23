@@ -37,6 +37,8 @@ static Uint32 relogio = 1000;
 Uint32 SDL_GetTicks(void) { Uint32 r; pthread_mutex_lock(&tr); r = relogio; pthread_mutex_unlock(&tr); return r; }
 void SDL_Delay(Uint32 ms) { pthread_mutex_lock(&tr); relogio += ms; pthread_mutex_unlock(&tr); }
 int perfis_ativo(void) { return 1; }
+static const char *quem = "ana";
+const char *sessao_usuario(void) { return quem; }
 const char *i18n(const char *s) { return s; }
 void sync_marcar_ajustes_sujos(void) {}
 static char pasta[300];
@@ -64,6 +66,11 @@ int rede_pedir(const RedePedido *p, RedeResposta *r) {
   pthread_mutex_lock(&tr); if (strlen(pedidos) + strlen(p->url) + 2 < sizeof pedidos) { strcat(pedidos, p->url); strcat(pedidos, "\n"); } pthread_mutex_unlock(&tr);
   if (strstr(p->url, "/manifest.json")) snprintf(b, sizeof b, "{\"id\":\"id.%.1s\",\"name\":\"Addon %.1s\",\"version\":\"1.0\",\"resources\":[\"search\",\"stream\"]}", h, h);
   else if (strstr(p->url, "/search")) {
+    if (h[0] == 'a' && strstr(p->url, "coracoes")) {     // cinco musicas do mesmo addon, sem par conhecido
+      size_t j = (size_t)snprintf(b, sizeof b, "{\"tracks\":[");
+      for (int i = 0; i < 5; i++) j += (size_t)snprintf(b + j, sizeof b - j, "%s{\"id\":\"h%d\",\"title\":\"Night Drive\",\"artist\":\"Neon Coast\",\"duration\":200}", i ? "," : "", i);
+      snprintf(b + j, sizeof b - j, "]}");
+    } else
     if (h[0] == 'c' || (soDe && h[0] != soDe)) snprintf(b, sizeof b, "{\"tracks\":[]}");
     else if (h[0] == 'd') snprintf(b, sizeof b, "{\"tracks\":[{\"id\":\"d1\",\"title\":\"Quiet Harbour\",\"artist\":\"Neon Coast\",\"artworkURL\":\"https://d.test/capa.jpg\"}]}");
     else snprintf(b, sizeof b, "{\"tracks\":[{\"id\":\"%.1s1\",\"title\":\"Night Drive\",\"artist\":\"Neon Coast\",\"duration\":200,\"format\":\"flac\"}]}", h);
@@ -127,6 +134,8 @@ int legacytube_disponivel(void) { return 0; }
 static LtBib bib;
 struct LtBib *legacytube_bib(void) { return &bib; }
 void legacytube_bib_gravar(void) {}
+static int salvas;
+int ltbib_depois_alternar(LtBib *b, int m, const LtItem *it, long long q) { (void)b; (void)m; (void)it; (void)q; salvas++; return 1; }
 int ltbib_depois_tem(const LtBib *b, const char *id) { (void)b; (void)id; return 0; }
 void ltbib_hist_registrar(LtBib *b, int m, const LtItem *it, double p, double d, long long q) { (void)b; (void)m; (void)it; (void)p; (void)d; (void)q; }
 void lmpv_radio_iniciado(const LtItem *s) { (void)s; }
@@ -326,6 +335,13 @@ static void lugarPedido(const LtItem *m) {
   // "Anterior" duas vezes seguidas: o comeco, e a de antes.
   lmus_tocar_lista(d, 2, 1); ATE(de(A)); ATE(T.pronto); lmus_buscar(90); assentada();
   lmus_anterior(); CHECA(lmus_pos() < 0.1 && lmus_atual(&at) && !strcmp(at.id, m->id)); lmus_anterior(); CHECA(lmus_atual(&at) && !strcmp(at.id, "outra"));
+  // Um -10 lento: a TV diz o lugar antigo ate acabar, e a barra nunca volta a ele.
+  if (tv.demora && !tv.antigo) {
+    Uint32 antes = tv.demora;
+    emUmMinutoEMeio(m, A); assentada(); p = T.pos; tv.demora = 7900u; lmus_buscar(lmus_pos() - 10);
+    for (int i = 0; i < 150; i++) { quadro(); if (!PERTO(lmus_pos(), p - 10)) { CHECA(!"a barra mostrou o lugar antigo"); break; } }
+    quadros(20); CHECA(PERTO(T.pos, p - 10) && PERTO(lmus_pos(), p - 10)); tv.demora = antes;
+  }
   // Um salto que a TV nunca faz: a barra volta a dizer onde a musica esta.
   if (tv.demora) {
     Uint32 antes = tv.demora;
@@ -456,6 +472,17 @@ int main(int c, char **v) {
   lmus_tocar_lista(l, 2, 0); ATE(de(A)); lmus_alternar_pausa(); ruim = "a.test b.test"; ytRuim = 1; T.falhou = 1;
   ATE(lmus_estado() == LM_PARADO); quadros(20);
   { LtItem at; CHECA(lmus_estado() == LM_PARADO && lmus_atual(&at) && !strcmp(at.id, l[0].id)); } ruim = ""; ytRuim = 0;
+
+  // Coracoes seguidos em musicas de addon, com o par delas ainda procurado: nenhum
+  // se perde, dois toques na mesma sao um so, e os de quem saiu nao vao para outro.
+  { LmaAchado h[8]; int n;
+    soDe = 'a'; lmaddon_buscar("coracoes"); assentar(); soDe = 0; n = lmaddon_achados(h, 8); CHECA(n == 5);
+    salvas = 0; fio_mudar(&buscaLenta, 1);
+    for (int i = 0; i < 3; i++) { lmus_salvar_alternar(&h[i].it); lmus_salvar_alternar(&h[i].it); }
+    quadros(3); lmus_salvar_passo(); CHECA(!salvas); fio_mudar(&buscaLenta, 0);
+    for (int i = 0; i < 200; i++) { quadro(); lmus_salvar_passo(); } CHECA(salvas == 3);
+    fio_mudar(&buscaLenta, 1); lmus_salvar_alternar(&h[3].it); quem = "bob"; lmus_salvar_alternar(&h[4].it); fio_mudar(&buscaLenta, 0);
+    for (int i = 0; i < 200; i++) { quadro(); lmus_salvar_passo(); } CHECA(salvas == 4); quem = "ana"; }
 
   // A de um addon que nao diz a duracao: a do tocador serve, e a fila continua.
   por("https://d.test", D); radioFim = 1; durFaixa = 150; buscas = 0;

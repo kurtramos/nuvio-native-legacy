@@ -8,8 +8,10 @@
 #include "ilha.h"
 #include "js.h"
 #include "ltbib.h"
+#include "perfis.h"
 #include "player.h"
 #include "rede.h"
+#include "sessao.h"
 #include "trailer.h"
 #include "video.h"
 #include <SDL2/SDL.h>
@@ -397,6 +399,7 @@ static unsigned pulados;
 static int volEnviado = -1, velAplicada = 100, kbpsAtual, bitsAtual, hzAtual;
 static double iniSegPend = -1.0;   // o lugar a que ela ainda tem de chegar (-1 = nenhum)
 static Uint32 iniSegEm;            // quando o salto para la foi mandado (0 = ainda nao)
+static double iniSegAntes = -1.0;  // o que o tocador dizia nesse momento (-1 = nada foi mandado)
 static char preId[64];         // a proxima ja pedida ao resolver (uma vez por musica)
 static char codecAtual[16], origemAtual[96];
 static unsigned timerGer;
@@ -484,6 +487,39 @@ int lmus_salva(const char *id) {
   if (!b) return 0;
   if (!lmaddon_eh(id)) return ltbib_depois_tem(b, id);
   return lmaddon_yt_sabido(id, yt, sizeof yt) && ltbib_depois_tem(b, yt);
+}
+// OS CORACOES QUE ESPERAM: o par no YouTube Music de cada musica demora uns segundos,
+// e nesse tempo a pessoa pode salvar outra. Cada um guarda de quem e (o perfil e a
+// conta: todo mundo tem um perfil 1), e outra pessoa nao recebe a musica.
+#define N_SALVAR 16
+static struct { LtItem it; char de[100]; } salvar[N_SALVAR];
+static int nSalvar;
+static void quemSalva(char *d, size_t n) { snprintf(d, n, "%d %s", perfis_ativo(), sessao_usuario()); }
+int lmus_salvar_passo(void) {
+  char quem[sizeof salvar[0].de];
+  int mudou = 0;
+  if (!nSalvar) return 0;
+  quemSalva(quem, sizeof quem);
+  for (int i = 0; i < nSalvar; ) {
+    LtItem it;
+    int r = strcmp(salvar[i].de, quem) ? -2 : lmus_salvavel(&salvar[i].it, &it);
+    if (!r) { i++; continue; }                         // procurando: tenta de novo no quadro seguinte
+    memmove(&salvar[i], &salvar[i + 1], sizeof *salvar * (size_t)(--nSalvar - i));
+    if (r == -1) ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Não dá para salvar: esta música não está no YouTube Music"), 3500u, 0);
+    else if (r > 0) { ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &it, (long long)time(NULL)); mudou = 1; }
+  }
+  if (mudou) legacytube_bib_gravar();
+  return mudou;
+}
+int lmus_salvar_alternar(const LtItem *it) {
+  char quem[sizeof salvar[0].de];
+  int i;
+  quemSalva(quem, sizeof quem);
+  for (i = 0; i < nSalvar && (strcmp(salvar[i].it.id, it->id) || strcmp(salvar[i].de, quem)); i++) {}
+  if (i == nSalvar && nSalvar < N_SALVAR) {            // a mesma, ainda a espera: um coracao so
+    salvar[nSalvar].it = *it; snprintf(salvar[nSalvar].de, sizeof salvar[0].de, "%s", quem); nSalvar++;
+  }
+  return lmus_salvar_passo();
 }
 void lmus_fonte_mudou(void) {
   agoraFonte[0] = 0;
@@ -698,6 +734,7 @@ static int tocadorOuve(void) {
 }
 static void mandarSalto(void) {
   iniSegEm = SDL_GetTicks() | 1u;
+  iniSegAntes = video_pos();
   video_buscar(iniSegPend);
   // Pausada continua pausada: o tocador podia voltar a tocar depois do seek
   // com a tecla mostrando Tocar (TCL, Hardware). Reafirma a pausa (idempotente).
@@ -747,8 +784,15 @@ static double saltoHa(void) {
   Sint32 d = iniSegEm ? (Sint32)(SDL_GetTicks() - iniSegEm) : 0;
   return d > 0 ? d / 1000.0 : 0.0;
 }
-// O tocador ja diz o lugar pedido (ou o que tocou desde entao)?
-static int chegou(double p) { return p > iniSegPend - 2.5 && p < iniSegPend + 2.5 + saltoHa(); }
+// O tocador ja diz o lugar pedido (ou o que tocou desde entao)? Na Samsung o que ele
+// diz fica parado no lugar antigo ate o salto acabar, e num salto lento para tras
+// (-10) esse lugar passava por "o que tocou desde entao".
+static int chegou(double p) {
+#ifndef NV_ANDROID
+  if (iniSegEm && iniSegAntes >= 0.0 && fabs(p - iniSegAntes) < 0.01 && fabs(iniSegAntes - iniSegPend) > 0.5) return 0;
+#endif
+  return p > iniSegPend - 2.5 && p < iniSegPend + 2.5 + saltoHa();
+}
 // Enquanto outra fonte e procurada e abre, o lugar em que ela vai continuar; e
 // enquanto um salto nao acaba, o lugar dele.
 double lmus_pos(void) {
@@ -912,7 +956,7 @@ static void chegarAoLugar(void) {
 #endif
   if (iniSegPend < 0.0) return;
   if (!iniSegEm) {
-    if (abriuNoLugar()) iniSegEm = SDL_GetTicks() | 1u;
+    if (abriuNoLugar()) { iniSegEm = SDL_GetTicks() | 1u; iniSegAntes = -1.0; }
     else mandarSalto();
   } else if (certo) iniSegPend = -1.0;
   else if (estado == LM_PAUSADO) iniSegEm = SDL_GetTicks() | 1u;

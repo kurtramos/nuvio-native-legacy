@@ -748,29 +748,7 @@ static const char *iconeAcao(int ac) {
     default: return "aj_trash";
   }
 }
-// A de um addon so se salva pela do YouTube Music (lmus_salvavel): enquanto
-// procura, _atualizar tenta de novo.
-static LtItem salvarIt;
-// De quem e o coracao: o perfil e a conta (todo mundo tem um perfil 1). Outra
-// pessoa nao recebe a musica.
-static char salvarDe[100];
-static void quemSalva(char *d, size_t n) { snprintf(d, n, "%d %s", perfis_ativo(), sessao_usuario()); }
-static void salvarPendente(void) {
-  LtItem it;
-  char quem[sizeof salvarDe];
-  int r;
-  quemSalva(quem, sizeof quem);
-  if (strcmp(salvarDe, quem)) salvarIt.id[0] = 0;
-  if (!salvarIt.id[0] || !(r = lmus_salvavel(&salvarIt, &it))) return;
-  salvarIt.id[0] = 0;
-  if (r < 0) {
-    ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Não dá para salvar: esta música não está no YouTube Music"), 3500u, 0);
-    return;
-  }
-  ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &it, (long long)time(NULL));
-  legacytube_bib_gravar(); proximaCopia = 0;
-}
-static void alternarSalva(const LtItem *it) { salvarIt = *it; quemSalva(salvarDe, sizeof salvarDe); salvarPendente(); }
+static void alternarSalva(const LtItem *it) { if (lmus_salvar_alternar(it)) proximaCopia = 0; }
 static void executar(int ac) {
   switch (ac) {
     case AC_TOCAR:
@@ -1286,7 +1264,7 @@ static float pesoFoco(int chave) {
 
 void lmusicaui_atualizar(float dt, Uint32 agora) {
   int niv = nivel();
-  if (salvarIt.id[0]) salvarPendente();
+  if (lmus_salvar_passo()) proximaCopia = 0;
   if (teclado_aberto()) teclado_atualizar(dt, agora);
   if (digitando && !teclado_aberto()) {
     digitando = 0;

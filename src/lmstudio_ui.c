@@ -712,26 +712,7 @@ static void ptTocarHome(int idx, int origem) {
 // conta do YouTube, e o id e a capa de um addon sao so dele (o link pode levar
 // uma chave da pessoa). Entao fica salva a mesma musica no YouTube Music; ela
 // continua tocando do addon, pela ordem. Sem par la, nao da para salvar.
-static LtItem salvarIt;   // guarda a musica inteira: a que toca pode mudar enquanto procura
-// De quem e o coracao: o perfil e a conta (todo mundo tem um perfil 1). Outra
-// pessoa nao recebe a musica.
-static char salvarDe[100];
-static void quemSalva(char *d, size_t n) { snprintf(d, n, "%d %s", perfis_ativo(), sessao_usuario()); }
-static void salvarDoAddon(void) {
-  LtItem it;
-  char quem[sizeof salvarDe];
-  int r;
-  quemSalva(quem, sizeof quem);
-  if (strcmp(salvarDe, quem)) salvarIt.id[0] = 0;
-  if (!salvarIt.id[0] || !(r = lmus_salvavel(&salvarIt, &it))) return;   // procurando: _atualizar tenta de novo
-  salvarIt.id[0] = 0;
-  if (r < 0) {
-    ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Não dá para salvar: esta música não está no YouTube Music"), 3500u, 0);
-    return;
-  }
-  ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &it, (long long)time(NULL));
-  legacytube_bib_gravar();
-}
+// (lmus_salvar_alternar cuida disso e da espera.)
 
 static void ptCtrl(int ac, int b) {
   (void)b;
@@ -739,11 +720,7 @@ static void ptCtrl(int ac, int b) {
   if (ac == 0) lmus_anterior();
   else if (ac == 1) lmus_alternar_pausa();
   else if (ac == 2) lmus_proxima();
-  else if (ac == 3 && tem && lmaddon_eh(cur.id)) { salvarIt = cur; quemSalva(salvarDe, sizeof salvarDe); salvarDoAddon(); }
-  else if (ac == 3 && tem && !lmus_id_local(cur.id)) {
-    ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, &cur, (long long)time(NULL));
-    legacytube_bib_gravar();
-  }
+  else if (ac == 3 && tem && !lmus_id_local(cur.id)) lmus_salvar_alternar(&cur);
   else if (ac == 4) eqtela_abrir();
   else if (ac == 5) ajustes_lm_definir_vinil((ajustes_lm_vinil() + 1) % LMS_VINIL_N);
   else if (ac == 6) { lyricsSheet = !lyricsSheet; lyricsFoco = 0; letraManualAte = 0; }
@@ -3242,7 +3219,7 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
   hwPasso(dt, lmus_estado() == LM_TOCANDO);
   if (aba == ST_TOCANDO && ajustes_lm_skin() == 4) hwSomTalvezPreparar();
   if (camLerPedido || (caminhoModal && (Uint32)(agora - camLido) > 2000u)) { camLerPedido = 0; caminhoLer(); }
-  salvarDoAddon();
+  lmus_salvar_passo();
   if (tem) {
     atualizarPaleta(&cur);
     lmletra_pedir(cur.id, cur.titulo, cur.canal, (double)cur.duracao);
