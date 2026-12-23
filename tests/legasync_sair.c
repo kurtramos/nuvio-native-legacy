@@ -51,7 +51,8 @@ static int tem(const char *n, const char *trecho) { char *s = dados_ler(n); int 
 // --- o resto do app --------------------------------------------------------------
 static Uint32 relogio = 1000;
 Uint32 SDL_GetTicks(void) { return relogio += 20000u; }        // cada passo ja confere os arquivos
-int perfis_ativo(void) { return 1; }
+static int perfil = 1;
+int perfis_ativo(void) { return perfil; }
 static const char *quem = "ana";                                // quem esta na conta; "" = ninguem
 int sessao_logada(void) { return quem[0] != 0; }
 const char *sessao_usuario(void) { return quem; }
@@ -188,7 +189,18 @@ int main(int argc, char **argv) {
     dados_gravar(BIB, "bib mais nova\n"); legasync_passo(); quem = ""; legasync_passo(); quem = "ana"; chega(casa); legasync_passo(); c = sobe(casa);
     CHECA(tem(BIB, "bib mais nova") && naCopia(c, "bib mais nova")); free(c);
     free(casa); free(outra); }
-  // 9. Tabela cheia de marcas de apagado: o arquivo novo toma a mais velha.
+  // 9. Dois perfis: ela sai pelo perfil 1, e o que mudou no 2 tambem vale quando volta.
+  { char *c, *dois;
+    quem = "ana"; dados_apagar_prefixo("l"); dados_apagar_prefixo("m3u"); dados_apagar_prefixo("guia");
+    perfil = 2; chega(NULL); dados_gravar("livetv-contas-p2.txt", CONTAS); dados_gravar("m3u-p2-s1.txt", M3U); dados_gravar("legacytube-p2.txt", "bib dois\n");
+    legasync_passo(); dois = sobe(NULL); CHECA(iptvDa(dois) && naCopia(dois, "bib dois"));
+    dados_gravar("legacytube-p2.txt", "bib dois nova\n"); legasync_passo();
+    perfil = 1; chega(NULL); legasync_passo(); sair();
+    CHECA(tem("legasync-p2.txt", "legacytube-") && !tem("legasync-p2.txt", "m3u-") && !tem("m3u-p2-s1.txt", "a.test"));
+    quem = "ana"; perfil = 2; legasync_passo(); CHECA(!(c = sobe(dois))); free(c); chega(dois); legasync_passo(); c = sobe(dois);
+    CHECA(tem("m3u-p2-s1.txt", "a.test") && tem("legacytube-p2.txt", "bib dois nova") && naCopia(c, "bib dois nova") && iptvDa(c));
+    free(c); free(dois); perfil = 1; }
+  // 10. Tabela cheia de marcas de apagado: o arquivo novo toma a mais velha.
   { static LsCopia c; LsArq *e; char g[64];
     for (k = 0; k < LS_MAX_ENT; k++) { snprintf(g, sizeof g, "m3u-p{P}-s%d.txt", k); e = ls_por(&c, g); e->h = k == 3 ? 7 : 0; e->t = 1000 + (k == 5 ? -900 : k); }
     CHECA(!ls_por(&c, "novo") && (e = ls_por_vivo(&c, "novo")) && e == &c.a[5] && !e->t && !ls_achar(&c, "m3u-p{P}-s5.txt") && ls_achar(&c, "m3u-p{P}-s3.txt") && c.n == LS_MAX_ENT);

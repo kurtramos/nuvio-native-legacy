@@ -378,8 +378,7 @@ void legasync_passo(void) {
 }
 
 // O que sair da conta NAO apaga do aparelho (sync_esquecer_usuario). Na duvida, fora
-// daqui: um nome a menos perde o que mudou nos ultimos minutos; um a mais, com o
-// arquivo apagado e outro criado sem conta, trocaria a lista que esta na conta.
+// daqui: um nome a menos so perde o que mudou nos ultimos minutos.
 static int ficaNoAparelho(const char *g) {
   static const char *const F[] = { "legacytube-", "guia-categorias-", "guia-ltv-fav-", "guia-addons-", "guia-filtro-", "ltv-epgmapa", "arena-" };
   for (unsigned i = 0; i < sizeof F / sizeof *F; i++) if (!strncmp(g, F[i], strlen(F[i]))) return 1;
