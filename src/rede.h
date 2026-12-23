@@ -516,6 +516,10 @@ const char *rede_url_publica(const char *url, char *dst, unsigned tam);
 // ficam so com o host e, no fim, o id do titulo. Regra em redeurl.c; teste em
 // tests/redeurl_log.sh.
 const char *rede_url_log(const char *url, char *dst, unsigned tam);
+// Daqui em diante rede_url_log mostra so o host deste endereco: o link que a
+// pessoa digitou pode ter a chave dela em qualquer pedaco do caminho, e as capas
+// vem do mesmo lugar (lmaddon.c).
+void rede_log_privado(const char *url);
 // O criterio de "segmento suspeito" acima, exposto para o teste.
 int rede_segmento_suspeito(const char *s, unsigned n);
 

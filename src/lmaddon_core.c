@@ -32,27 +32,48 @@ void lma_host(const char *url, char *dst, size_t n) {
   f = p + strcspn(p, "/?#");
   for (q = p; q < f; q++) if (*q == '@') arroba = q;
   if (arroba) p = arroba + 1;
-  if (*p == '[') { q = memchr(p, ']', (size_t)(f - p)); if (q) f = q + 1; }
+  if (*p == '[') {
+    // Depois do colchete so pode vir a porta: "[fd]a.example" nao e um endereco.
+    q = memchr(p, ']', (size_t)(f - p));
+    if (!q || (q + 1 < f && q[1] != ':')) return;
+    f = q + 1;
+  }
   else { q = memchr(p, ':', (size_t)(f - p)); if (q) f = q; }
   t = (size_t)(f - p);
   if (t >= n) t = n - 1;
   memcpy(dst, p, t); dst[t] = 0;
 }
+// "a.b.c.d" escrito do jeito comum. Um zero na frente ("010") e octal para uns
+// programas e decimal para outros: nao vale como endereco de casa.
+static int octetos(const char *h, int *o) {
+  for (int i = 0; i < 4; i++) {
+    int k = (int)strspn(h, "0123456789");
+    if (k < 1 || k > 3 || (k > 1 && h[0] == '0') || h[k] != (i < 3 ? '.' : 0)) return 0;
+    if ((o[i] = atoi(h)) > 255) return 0;
+    if (i < 3) h += k + 1;
+  }
+  return 1;
+}
 int lma_url_de_casa(const char *url) {
   char h[256];
-  unsigned a, b, c, d;
-  char sobra;
+  int o[4];
   size_t t;
   lma_host(url, h, sizeof h);
   for (char *p = h; *p; p++) *p = (char)tolower((unsigned char)*p);
   t = strlen(h);
   if (!t) return 0;
-  if (h[0] == '[')
-    return !strcmp(h, "[::1]") || comeca(h, "[fe8") || comeca(h, "[fe9") || comeca(h, "[fea") ||
-           comeca(h, "[feb") || comeca(h, "[fc") || comeca(h, "[fd");
-  if (sscanf(h, "%u.%u.%u.%u%c", &a, &b, &c, &d, &sobra) == 4 && a < 256 && b < 256 && c < 256 && d < 256)
-    return a == 10 || a == 127 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ||
-           (a == 169 && b == 254);
+  if (h[0] == '[') {
+    size_t k = 1 + strspn(h + 1, "0123456789abcdef:.");
+    if (h[k] != ']' && h[k] != '%') return 0;
+    if (!strcmp(h, "[::1]")) return 1;
+    // fe80::/10 e fc00::/7: so com o primeiro grupo inteiro ("fd::1" e 00fd::1).
+    return strcspn(h + 1, ":]%") == 4 && h[5] == ':' &&
+           (comeca(h, "[fe8") || comeca(h, "[fe9") || comeca(h, "[fea") || comeca(h, "[feb") ||
+            comeca(h, "[fc") || comeca(h, "[fd"));
+  }
+  if (octetos(h, o))
+    return o[0] == 10 || o[0] == 127 || (o[0] == 172 && o[1] >= 16 && o[1] <= 31) || (o[0] == 192 && o[1] == 168) ||
+           (o[0] == 169 && o[1] == 254);
   if (!strcmp(h, "localhost")) return 1;
   if (!strchr(h, '.')) {
     // "nas" e um nome da casa; "134744072" e "0x8080808" sao IPs disfarcados.
@@ -109,8 +130,10 @@ int lma_link_base(const char *txt, char *dst, size_t n) {
     if (!strchr(h, '.') && h[0] != '[' && strcmp(h, "localhost") && !strpbrk(p, ":/")) return LMA_LINK_RUIM;
     if (h[0] == '.' || strstr(h, "..")) return LMA_LINK_RUIM;
     // A porta, quando vem, e so de numeros ("javascript:alert(1)" nao e host).
+    // usuario:senha@ o pedido nao leva: melhor dizer aqui do que "sem resposta".
     { const char *f = p + strcspn(p, "/"), *a = p, *c;
-      for (c = p; c < f; c++) if (*c == '@' || *c == ']') a = c + 1;
+      if (memchr(p, '@', (size_t)(f - p))) return LMA_LINK_RUIM;
+      for (c = p; c < f; c++) if (*c == ']') a = c + 1;
       if ((c = memchr(a, ':', (size_t)(f - a))) && (c + 1 == f || c + 1 + strspn(c + 1, "0123456789") != f)) return LMA_LINK_RUIM; } }
   if (!lma_url_segura(b)) return LMA_LINK_INSEGURO;
   if (query[0] == '?' && !query[1]) query[0] = 0;
@@ -445,8 +468,26 @@ int lma_stream_ler(const char *json, LmaStream *s) {
 }
 
 // --- a mesma musica -------------------------------------------------------------
-// Minusculas, sem acento nas letras latinas, e tudo que nao e letra vira um
-// espaco. Escritas nao latinas ficam como estao.
+// Uma letra de fora do ASCII: minuscula e sem acento (0 = nao e letra, some). Em
+// grego tudo em maiusculas se escreve sem acento; em russo, U+0451 quase sempre
+// e escrita como U+0435.
+static unsigned letra(unsigned u) {
+  static const unsigned short T[][2] = { { 0x386, 0x3B1 }, { 0x388, 0x3B5 }, { 0x389, 0x3B7 }, { 0x38A, 0x3B9 },
+    { 0x38C, 0x3BF }, { 0x38E, 0x3C5 }, { 0x38F, 0x3C9 }, { 0x390, 0x3B9 }, { 0x3AA, 0x3B9 }, { 0x3AB, 0x3C5 },
+    { 0x3AC, 0x3B1 }, { 0x3AD, 0x3B5 }, { 0x3AE, 0x3B7 }, { 0x3AF, 0x3B9 }, { 0x3B0, 0x3C5 }, { 0x3C2, 0x3C3 },
+    { 0x3CA, 0x3B9 }, { 0x3CB, 0x3C5 }, { 0x3CC, 0x3BF }, { 0x3CD, 0x3C5 }, { 0x3CE, 0x3C9 }, { 0x401, 0x435 },
+    { 0x451, 0x435 }, { 0x1A0, 'o' }, { 0x1A1, 'o' }, { 0x1AF, 'u' }, { 0x1B0, 'u' }, { 0x218, 's' },
+    { 0x219, 's' }, { 0x21A, 't' }, { 0x21B, 't' } };
+  for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (T[i][0] == u) return T[i][1];
+  if (u >= 0x300 && u <= 0x36F) return 0;                                   // acento solto (letra + acento)
+  if ((u >= 0x391 && u <= 0x3A9) || (u >= 0x410 && u <= 0x42F)) return u + 0x20;
+  if (u >= 0x400 && u <= 0x40F) return u + 0x50;
+  if ((u >= 0x460 && u <= 0x481) || (u >= 0x48A && u <= 0x4BF) || (u >= 0x4D0 && u <= 0x52F)) return u | 1u;
+  if (u >= 0x1EA0 && u <= 0x1EF9) return u < 0x1EB8 ? 'a' : u < 0x1EC8 ? 'e' : u < 0x1ECC ? 'i' : u < 0x1EE4 ? 'o' : u < 0x1EF2 ? 'u' : 'y';
+  return u;
+}
+// Minusculas, sem acento, e tudo que nao e letra vira um espaco. As escritas sem
+// maiusculas ficam como estao.
 static void normal(const char *s, char *dst, size_t n) {
   static const char L1[] = "aaaaaaaceeeeiiiidnooooo ouuuuypsaaaaaaaceeeeiiiidnooooo ouuuuypy";
   static const char LA[] = "aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiiijjkkkllllllllllnnnnnnnnnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs";
@@ -461,6 +502,18 @@ static void normal(const char *s, char *dst, size_t n) {
     else if (c == 0xE2 && (unsigned char)s[1] == 0x80 && s[2]) {     // aspas e tracos tipograficos
       int apos = (unsigned char)s[2] == 0x99 || (unsigned char)s[2] == 0x98;
       s += 3; if (apos) continue;
+    } else if (c == 0xC2 && s[1]) s += 2;                               // sinais e o espaco que nao quebra
+    else if ((c > 0xC2 && c < 0xE0 && s[1]) || (c == 0xE1 && s[1] && s[2])) {
+      int tam = c == 0xE1 ? 3 : 2;
+      unsigned u = c == 0xE1 ? 0x1000u | ((unsigned)((unsigned char)s[1] & 63) << 6) | ((unsigned char)s[2] & 63)
+                             : ((unsigned)(c & 31) << 6) | ((unsigned char)s[1] & 63);
+      unsigned m = letra(u);
+      if (m == u) for (int i = 0; i < tam; i++) dst[j++] = s[i];
+      else if (m >= 0x80) { dst[j++] = (char)(0xC0 | (m >> 6)); dst[j++] = (char)(0x80 | (m & 63)); }
+      else if (m) dst[j++] = (char)m;
+      s += tam;
+      if (m) esp = 0;
+      continue;
     } else {
       dst[j++] = *s++;
       while (((unsigned char)*s & 0xC0) == 0x80 && j + 5 < n) dst[j++] = *s++;
@@ -504,57 +557,107 @@ void lma_artista_limpo(const char *artista, char *dst, size_t n) {
   if (t > 8 && igual(dst + t - 8, " - topic")) dst[t - 8] = 0;
   else if (t > 4 && !strcmp(dst + t - 4, "VEVO")) dst[t - 4] = 0;
 }
-// 1 se `b` tem um dos artistas de `a` (separados por virgula, &, feat, x).
-static int umArtista(const char *a, const char *b) {
+// Um por um, os artistas de "A, B & C feat. D", ja normalizados. 0 = acabou.
+static int proximoArtista(const char **ps, char *np, size_t n) {
   char p[200];
   size_t j = 0;
-  const char *s = a;
-  char nb[220];
-  normal(b, nb, sizeof nb);
-  if (!nb[0]) return 0;
-  for (;;) {
-    int sep = !*s || *s == ',' || *s == '&' || *s == ';' || *s == '/' || comeca(s, " feat") || comeca(s, " ft.") || comeca(s, " x ") || comeca(s, " and ") || comeca(s, " e ");
-    if (sep) {
-      char np[220];
-      p[j] = 0; normal(p, np, sizeof np); j = 0;
-      if (np[0] && (palavra(nb, np) || !strcmp(nb, np))) return 1;
-      if (!*s) return 0;
-      if (*s == ' ') { s++; while (*s && *s != ' ') s++; if (!*s) return 0; continue; }
-    } else if (j + 1 < sizeof p) p[j++] = *s;
-    s++;
+  const char *s = *ps;
+  while (s) {
+    int frase = comeca(s, " feat") || comeca(s, " ft.") || comeca(s, " x ") || comeca(s, " and ") || comeca(s, " e ");
+    if (*s && !frase && *s != ',' && *s != '&' && *s != ';' && *s != '/') { if (j + 1 < sizeof p) p[j++] = *s; s++; continue; }
+    p[j] = 0; j = 0;
+    if (!*s) s = NULL;
+    else { s++; if (frase) s += strcspn(s, " "); }
+    normal(p, np, n);
+    if (np[0]) { *ps = s; return 1; }
+  }
+  *ps = NULL;
+  return 0;
+}
+static int mesmoNome(const char *a, const char *b) {    // normalizados: "Mara Lin" e "MaraLin", "The X" e "X"
+  if (!strncmp(a, "the ", 4)) a += 4;
+  if (!strncmp(b, "the ", 4)) b += 4;
+  if (!*a || !*b) return 0;
+  for (;; a++, b++) {
+    while (*a == ' ') a++;
+    while (*b == ' ') b++;
+    if (*a != *b) return 0;
+    if (!*a) return 1;
   }
 }
+// 1 se `b` tem um dos artistas de `a`: no meio do nome ou, com `inteiro`, como um
+// dos artistas dele.
+static int umArtista(const char *a, const char *b, int inteiro) {
+  char np[220], nb[220];
+  normal(b, nb, sizeof nb);
+  while (proximoArtista(&a, np, sizeof np)) {
+    if (!inteiro) { if (palavra(nb, np)) return 1; }
+    else for (const char *r = b; proximoArtista(&r, nb, sizeof nb); ) if (mesmoNome(np, nb)) return 1;
+  }
+  return 0;
+}
+static int nomesIguais(const char *a, const char *b) {
+  char na[220], nb[220];
+  normal(a, na, sizeof na); normal(b, nb, sizeof nb);
+  return mesmoNome(na, nb);
+}
 static int mesmoArtista(const char *a, const char *b) {
-  char x[200], y[200], nx[220], ny[220];
-  size_t i, j;
+  char x[200], y[200];
   lma_artista_limpo(a, x, sizeof x); lma_artista_limpo(b, y, sizeof y);
-  if (umArtista(x, y) || umArtista(y, x)) return 1;
-  // "Mara Lin" x "MaraLin": sem espacos.
-  normal(x, nx, sizeof nx); normal(y, ny, sizeof ny);
-  for (i = j = 0; nx[i]; i++) if (nx[i] != ' ') nx[j++] = nx[i];
-  nx[j] = 0;
-  for (i = j = 0; ny[i]; i++) if (ny[i] != ' ') ny[j++] = ny[i];
-  ny[j] = 0;
-  return nx[0] && !strcmp(nx, ny);
+  return umArtista(x, y, 0) || umArtista(y, x, 0) || nomesIguais(x, y);
+}
+// O que sobra de um titulo nao muda a musica: "official video", "remastered
+// 2011", "feat. ...". `tem` = 1 quando ja se sabe que ha um enfeite.
+static int soEnfeite(const char *p, int tem) {
+  static const char *E[] = { "official", "oficial", "lyric", "lyrics", "letra", "video", "videoclip", "videoclipe", "clipe",
+    "visualizer", "visualiser", "audio", "remaster", "remastered", "remasterizado", "remasterizada", "hd", "hq", "4k", "mv",
+    "explicit", NULL };
+  while (*p) {
+    char w[40];
+    size_t k = strcspn(p, " ");
+    int e = 0;
+    snprintf(w, sizeof w, "%.*s", (int)k, p);
+    p += k + (p[k] == ' ');
+    if (!w[0]) continue;
+    if (!strcmp(w, "feat") || !strcmp(w, "ft") || !strcmp(w, "featuring") || !strcmp(w, "prod")) return 1;   // daqui em diante sao nomes
+    for (int i = 0; E[i] && !e; i++) e = !strcmp(w, E[i]);
+    if (e) tem = 1;
+    else if (strcmp(w, "music") && w[strspn(w, "0123456789")]) return 0;
+  }
+  return tem;
+}
+// O primeiro (ou o ultimo) " - " do titulo, com o que vem depois em `dir`.
+static char *traco(char *t, int ultimo, char **dir) {
+  char *r = NULL;
+  for (char *p = t; *p && (!r || ultimo); p++) {
+    int k = !strncmp(p, " - ", 3) ? 3 : !strncmp(p, " \xe2\x80\x93 ", 5) ? 5 : 0;
+    if (k && p > t) { r = p; *dir = p + k; }
+  }
+  return r;
+}
+// "Artista - Musica" (o jeito dos videos): fica a musica. O artista tem de ser a
+// frente inteira: "Killer Queen - Remastered 2011" do Queen nao e isso, e "Bad
+// Company - 2015 Remaster" e a musica que tem o nome da banda.
+static void semArtista(char *t, const char *artista) {
+  char esq[400], art[200], nd[420], *d = NULL, *p = artista && artista[0] ? traco(t, 0, &d) : NULL;
+  if (!p || !*d) return;
+  normal(d, nd, sizeof nd);
+  if (strstr(nd, "remaster") && soEnfeite(nd, 0)) return;
+  snprintf(esq, sizeof esq, "%.*s", (int)(p - t), t);
+  lma_artista_limpo(artista, art, sizeof art);
+  if (umArtista(esq, art, 1) || umArtista(esq, art, 0) || nomesIguais(esq, art)) memmove(t, d, strlen(d) + 1);
 }
 void lma_titulo_limpo(const char *titulo, const char *artista, char *dst, size_t n) {
-  char t[400], art[200];
+  char t[400], *p, *d = NULL;
   size_t j = 0;
-  char *p;
   corta(titulo ? titulo : "", t, sizeof t);
-  // "Artista - Musica" (o jeito dos videos): fica a musica.
-  if (artista && artista[0] && ((p = strstr(t, " - ")) || (p = strstr(t, " \xe2\x80\x93 ")))) {
-    size_t salto = p[1] == '-' ? 3 : 5;
-    char esq[400];
-    snprintf(esq, sizeof esq, "%.*s", (int)(p - t), t);
-    lma_artista_limpo(artista, art, sizeof art);
-    if (mesmoArtista(esq, art) && p[salto]) memmove(t, p + salto, strlen(p + salto) + 1);
-    else {
-      // "Musica - Remastered 2011": cai so o enfeite.
-      char dir[420];
-      normal(p + salto, dir, sizeof dir);
-      if (enfeite(dir) && !versao(dir)) *p = 0;
-    }
+  semArtista(t, artista);
+  // "Musica - Remastered 2011": cai so o enfeite, do fim para o comeco.
+  while ((p = traco(t, 1, &d))) {
+    char dir[420];
+    normal(d, dir, sizeof dir);
+    if (!enfeite(dir) || versao(dir)) break;
+    *p = 0;
   }
   for (p = t; *p && j + 1 < n; ) {
     if (*p == '(' || *p == '[') {
@@ -579,6 +682,34 @@ void lma_consulta(const char *titulo, const char *artista, char *dst, size_t n) 
   lma_artista_limpo(artista, a, sizeof a);
   snprintf(dst, n, "%s%s%s", t, a[0] ? " " : "", a);
 }
+// Que versao e: do titulo sem o artista na frente ("Live - Lightning" e da banda
+// Live) e ainda com o que vem depois do "feat.".
+static unsigned versaoDe(const char *titulo, const char *artista) {
+  char t[400], nt[420];
+  corta(titulo, t, sizeof t);
+  semArtista(t, artista);
+  normal(t, nt, sizeof nt);
+  return versao(nt);
+}
+// `menor` cabe inteiro em `maior` e o que sobra e so enfeite ou o nome do artista.
+// "I Want You" e "I Want You Back" sao duas musicas; "Interlude" e "Interlude 2" tambem.
+static int soSobraEnfeite(const char *maior, const char *menor, const char *artA, const char *artB) {
+  size_t t = strlen(menor);
+  char r[640];
+  const char *q = maior, *p = r;
+  int tem = 0;
+  while ((q = strstr(q, menor)) && !((q == maior || q[-1] == ' ') && (!q[t] || q[t] == ' '))) q++;
+  if (!q) return 0;
+  snprintf(r, sizeof r, "%.*s%s", (int)(q - maior), maior, q + t + (q[t] == ' '));
+  for (int i = 0; i < 2 && !tem; i++) {
+    char x[200], nx[220];
+    size_t k;
+    lma_artista_limpo(i ? artB : artA, x, sizeof x); normal(x, nx, sizeof nx);
+    k = strlen(nx);
+    if (k && !strncmp(r, nx, k) && (!r[k] || r[k] == ' ')) { p = r + k; tem = 1; }
+  }
+  return soEnfeite(p, tem);
+}
 int lma_casar(const char *titA, const char *artA, long durA, const char *titB, const char *artB, long durB) {
   char a[260], b[260], na[300], nb[300];
   long d;
@@ -587,18 +718,15 @@ int lma_casar(const char *titA, const char *artA, long durA, const char *titB, c
   d = labs(durA - durB);
   if (d > 8) return 0;
   if (!mesmoArtista(artA, artB)) return 0;
-  normal(titA, na, sizeof na); normal(titB, nb, sizeof nb);
-  if (versao(na) != versao(nb)) return 0;
+  if (versaoDe(titA, artA) != versaoDe(titB, artB)) return 0;
   lma_titulo_limpo(titA, artA, a, sizeof a);
   lma_titulo_limpo(titB, artB, b, sizeof b);
   normal(a, na, sizeof na); normal(b, nb, sizeof nb);
   if (!na[0] || !nb[0]) return 0;
   if (!strcmp(na, nb)) nota = 100;
   else {
-    // Um titulo dentro do outro so vale se for quase todo ele e a duracao bate.
-    size_t la = strlen(na), lb = strlen(nb), menor = la < lb ? la : lb, maior = la < lb ? lb : la;
-    if (d > 3 || menor * 10 < maior * 6) return 0;
-    if (!palavra(la < lb ? nb : na, la < lb ? na : nb)) return 0;
+    int ab = strlen(na) < strlen(nb);
+    if (d > 3 || !soSobraEnfeite(ab ? nb : na, ab ? na : nb, artA, artB)) return 0;
     nota = 70;
   }
   return nota - (int)d * 3;

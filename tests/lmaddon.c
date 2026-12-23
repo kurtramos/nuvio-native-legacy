@@ -26,7 +26,14 @@ static void testar_link(void) {
   base("http://nas:9000/manifest.json", LMA_LINK_OK, "http://nas:9000");
   base("http://nas.local/manifest.json", LMA_LINK_OK, "http://nas.local");
   base("http://192.168.1.20.a.example/", LMA_LINK_INSEGURO, "");
-  base("http://192.168.1.20@a.example/", LMA_LINK_INSEGURO, "");
+  // usuario:senha@ nao vai no pedido: recusado aqui, e nao "sem resposta" depois.
+  base("http://192.168.1.20@a.example/", LMA_LINK_RUIM, "");
+  base("https://eu:SEGREDO@a.example/manifest.json", LMA_LINK_RUIM, "");
+  base("http://eu:SEGREDO@192.168.1.20:8080", LMA_LINK_RUIM, "");
+  base("https://a.example/u@b/manifest.json?m=c@d", LMA_LINK_OK, "https://a.example/u@b?m=c@d");
+  base("http://[fd00::20]:8080/manifest.json", LMA_LINK_OK, "http://[fd00::20]:8080");
+  base("http://[fd]a.example/", LMA_LINK_RUIM, "");
+  base("http://010.8.8.8/manifest.json", LMA_LINK_INSEGURO, "");
   base("http://134744072/", LMA_LINK_RUIM, ""); base("https://134744072/", LMA_LINK_RUIM, "");
   base("ftp://a.example/", LMA_LINK_RUIM, "");
   base("file:///etc/passwd", LMA_LINK_RUIM, "");
@@ -36,6 +43,11 @@ static void testar_link(void) {
   base("   ", LMA_LINK_VAZIO, "");
   assert(lma_url_de_casa("http://172.16.0.1/") && lma_url_de_casa("http://172.31.9.1") && !lma_url_de_casa("http://172.32.0.1"));
   assert(lma_url_de_casa("http://[::1]:80/") && lma_url_de_casa("http://[fd00::2]/") && !lma_url_de_casa("http://[2001:db8::1]/"));
+  // Escritas que outro programa pode ler como um endereco de fora.
+  assert(!lma_url_de_casa("http://010.8.8.8/") && !lma_url_de_casa("http://10.8.8.010/") && !lma_url_de_casa("http://+10.0.0.1/"));
+  assert(!lma_url_de_casa("http://10.0.0.256/") && !lma_url_de_casa("http://10.0.0/") && !lma_url_de_casa("http://10.0.0.1.2/") && lma_url_de_casa("http://10.0.0.0/"));
+  assert(!lma_url_de_casa("http://[fd]a.example/") && !lma_url_de_casa("http://[fc.example]/") && !lma_url_de_casa("http://[fd::1]/"));
+  assert(!lma_url_de_casa("http://[fd00::1/") && !lma_url_segura("https://[fd00::1]x/") && lma_url_de_casa("http://[fe80::1%25wlan0]:80/"));
   assert(!lma_url_segura("https://a.example/a b") && !lma_url_segura("https:///x") && !lma_url_segura("data:x"));
   lma_host("https://u:segredo@a.example:8443/KEY", h, sizeof h); assert(!strcmp(h, "a.example"));
 }
@@ -112,6 +124,31 @@ static void testar_casar(void) {
   assert(!lma_casar("Song", "Mara", 200, "Song", "Ray", 200));
   assert(!lma_casar("Song", "", 200, "Song", "Ray", 200) && !lma_casar("Song", "Ray", 0, "Song", "Ray", 200));
   assert(!lma_casar("Love", "A", 200, "Love Me Like You Do", "A", 200));
+  // Um titulo dentro do outro: so quando o que sobra e enfeite.
+  assert(!lma_casar("I Want You", "A", 200, "I Want You Back", "A", 201) && !lma_casar("Interlude", "A", 60, "Interlude 2", "A", 62));
+  assert(!lma_casar("We Are Never Coming Home", "A", 193, "We Are Never Coming Home (A's Version)", "A", 193));
+  assert(!lma_casar("Dance the Night", "A", 200, "Dance the Night With Me", "A", 200) && !lma_casar("Song, Pt. 1", "A", 200, "Song, Pt. 2", "A", 200));
+  assert(lma_casar("Blue Hour Drive Official Video", "Mara Lin", 271, "Blue Hour Drive", "Mara Lin", 270) == 67);
+  assert(lma_casar("Hi", "A", 200, "Hi (Remastered 2011)", "A", 200) == 100 && lma_casar("Hi Remastered 2011", "A", 200, "Hi", "A", 200) == 70);
+  assert(lma_casar("Blue Hour Drive feat. Ray", "Mara Lin", 270, "Blue Hour Drive", "Mara Lin", 270) == 100);
+  assert(lma_casar("Blue Hour Drive Mara Lin", "Mara Lin", 270, "Blue Hour Drive", "Mara Lin", 270) == 70);
+  // O nome do artista no titulo: a banda "Live", a musica com o nome da banda, "Red Queen" do "Queen".
+  assert(lma_casar("Live - Blue Hour", "Live", 325, "Blue Hour", "Live", 325) == 100 && !lma_casar("Live - Blue Hour (Live)", "Live", 325, "Blue Hour", "Live", 325));
+  assert(lma_casar("Red Queen - Remastered 2011", "Queen", 180, "Red Queen", "Queen", 180) == 100);
+  assert(!lma_casar("Red Queen - Live", "Queen", 180, "Red Queen", "Queen", 180) && !lma_casar("Red Queen - Remastered 2011", "Queen", 180, "White Queen - Remastered 2011", "Queen", 180));
+  assert(lma_casar("Big Town - 2015 Remaster", "Big Town", 280, "Big Town (2015 Remaster)", "Big Town", 280) == 100);
+  assert(!lma_casar("Song - Part 1 - Remastered 2011", "A", 280, "Song - Part 2 - Remastered 2011", "A", 280));
+  assert(lma_casar("Song (feat. Ray) (Live)", "A", 200, "Song", "A", 200) == 0 && lma_casar("Song feat. Ray (Live)", "A", 200, "Song", "A", 200) == 0);
+  assert(lma_casar("The Lins - Song", "Lins", 200, "Song", "The Lins", 200) == 100 && lma_casar("Song", "A & Ray", 200, "Song", "Ray", 200) == 100);
+  // Maiusculas e acentos fora do latim comum: cirilico, grego (sem acento em maiusculas), vietnamita, romeno, acento solto.
+  assert(lma_casar("\xd0\x93\xd1\x80\xd1\x83\xd0\xbf\xd0\xbf\xd0\xb0", "A", 200, "\xd0\x93\xd0\xa0\xd0\xa3\xd0\x9f\xd0\x9f\xd0\x90", "A", 200) == 100);
+  assert(lma_casar("\xd0\x81\xd0\xbb\xd0\xba\xd0\xb0", "A", 200, "\xd0\x95\xd0\x9b\xd0\x9a\xd0\x90", "A", 200) == 100);
+  assert(lma_casar("\xce\x9a\xce\xb1\xce\xbb\xcf\x8c\xcf\x82", "A", 200, "\xce\x9a\xce\x91\xce\x9b\xce\x9f\xce\xa3", "A", 200) == 100);
+  assert(lma_casar("N\xc6\xa1i n\xc3\xa0y", "A", 200, "N\xc6\xa0I N\xc3\x80Y", "A", 200) == 100 && lma_casar("\xe1\xba\xbf", "A", 200, "\xe1\xba\xbe", "A", 200) == 100);
+  assert(lma_casar("\xc8\x98i", "A", 200, "\xc5\x9fi", "A", 200) == 100 && lma_casar("Caf\xc3\xa9", "A", 200, "Cafe\xcc\x81", "A", 200) == 100);
+  assert(!lma_casar("\xd0\x90\xd0\x91", "A", 200, "\xd0\x90\xd0\x92", "A", 200) && lma_casar("Blue\xc2\xa0Hour", "A", 200, "Blue Hour", "A", 200) == 100);
+  // UTF-8 cortado no fim nao le alem do texto.
+  assert(!lma_casar("Song \xe1\xba", "A", 200, "Outra", "A", 200) && !lma_casar("Song \xd0", "A", 200, "Outra", "A", 200) && !lma_casar("Song \xc2", "A", 200, "Outra", "A", 200));
   assert(lma_casar("\xe5\xa4\x9c\xe3\x81\xab", "YO", 200, "\xe5\xa4\x9c\xe3\x81\xab", "YO", 200) == 100);
   assert(!lma_casar("\xe5\xa4\x9c", "YO", 200, "\xe6\x9c\x9d", "YO", 200));
   lma_consulta("Mara Lin - Blue Hour Drive (Official Video) [HD]", "Mara Lin - Topic", d, sizeof d);

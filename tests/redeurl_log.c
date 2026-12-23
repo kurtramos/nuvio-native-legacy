@@ -64,6 +64,18 @@ int main(void) {
   semVazar("https://btttr.cc/MINHACHAVE/pp/tt1.jpg", "MINHACHAVE");
   semVazar("https://BTTTR.CC/MINHACHAVE/tt1.jpg", "MINHACHAVE");
   semVazar("https://x.elfhosted.com/MINHACHAVE/tt1.jpg", "MINHACHAVE");
+  // Host de um addon que a pessoa digitou: nem o pedaco curto aparece.
+  caso("https://musica.example.net/k9f2a81/cover/12.jpg", "https://musica.example.net/k9f2a81/cover/12.jpg");
+  rede_log_privado("https://musica.example.net/k9f2a81"); rede_log_privado("https://musica.example.net/k9f2a81");
+  caso("https://musica.example.net/k9f2a81/cover/12.jpg?t=1", "https://musica.example.net/<redigido>/<redigido>/<redigido>?<redigido>");
+  caso("https://Musica.Example.NET:8443/12.jpg", "https://Musica.Example.NET:8443/<redigido>");
+  caso("https://outra.example.net/cover/12.jpg", "https://outra.example.net/cover/12.jpg");
+  rede_log_privado(NULL); rede_log_privado(""); rede_log_privado("musica"); rede_log_privado("https:///x");
+  rede_log_privado("http://eu:MINHACHAVE@192.168.1.9:80/x");
+  semVazar("http://192.168.1.9/MINHACHAVE/a.png", "MINHACHAVE");
+  { char u[80];                                   // muitos: os primeiros podem sair, nada estoura
+    for (int i = 0; i < 200; i++) { snprintf(u, sizeof u, "https://h%d.example/c", i); rede_log_privado(u); }
+    semVazar("https://h199.example/MINHACHAVE/a.png", "MINHACHAVE"); }
   if (falhas) { printf("redeurl_log: %d falha(s)\n", falhas); return 1; }
   puts("redeurl_log: ok");
   return 0;

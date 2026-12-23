@@ -23,6 +23,7 @@
 #include "lmaddon.h"
 #include "perfiltv.h"
 #include "perfis.h"
+#include "plrui.h"
 #include "ponteiro.h"
 #include "sessao.h"
 #include "teclado.h"
@@ -69,10 +70,12 @@ static char selCh[16];                                // o addon das opcoes
 static int selItem;                                   // a linha da lista que o painel mostra
 static LmaVista V[LMA_MAX];
 static int nV;
-static float rol, rolMax, rolF, rolFMax, rolL, rolLAlvo;
+static float rol, rolMax, rolF, rolFMax, rolM, rolMMax, rolL, rolLAlvo;   // pagina, folha, pergunta, lista da TV
+static int rolaPara = -1, rolFim;                     // telefone: a linha a mostrar; ir ao fim da pagina
 static int focoMudou;
 static char linkTxt[1100];
-static int trocaDe = -1, linkDoCel, estAntes;
+static char trocaCh[16];                              // o addon que muda de link
+static int trocaDe = -1, linkDoCel, estAntes;         // trocaDe: o lugar dele neste quadro
 static LmaCheque ck;
 static enum { TK_NADA = 0, TK_LINK, TK_NOME } tk;
 static char tkCh[16];
@@ -90,6 +93,7 @@ typedef struct { int id, zona, off; GfxRect r; } Item;
 static Item it[80];
 static int nIt, medindo, menor;
 static float folga, cy0, cy1;                         // sobra do cartao; faixa que recebe toque
+static float aperto = 0.86f;                          // com `menor`: quanto as linhas das opcoes encolhem
 
 static void ativar(int id);
 static int achar(const char *ch) { for (int i = 0; i < nV; i++) if (!strcmp(V[i].chave, ch)) return i; return -1; }
@@ -97,31 +101,44 @@ static int selIdx(void) { return achar(selCh); }
 
 static void focar(int id, int z) { foco = id; zona = z; focoMudou = 1; }
 static void atualizarLista(void) { nV = lmaddon_lista(V, LMA_MAX); }
+// Entrou, saiu ou trocou de lugar algum (LegaSync) desde o ultimo quadro? Se
+// nao, V fica com os dados de agora.
+static int listaMudou(void) {
+  LmaVista v2[LMA_MAX];
+  int n = lmaddon_lista(v2, LMA_MAX);
+  if (n != nV) return 1;
+  for (int i = 0; i < n; i++) if (strcmp(v2[i].chave, V[i].chave)) return 1;
+  memcpy(V, v2, sizeof V);
+  return 0;
+}
 
 static void limparLink(void) { memset(linkTxt, 0, sizeof linkTxt); linkDoCel = 0; }
 static void irLista(void) {
   lmaddon_checar_parar();
   limparLink();
   celb_fechar_dono(CELB_ADDON);
-  tela = T_LISTA; trocaDe = -1; modal = M_NADA; folha = 0; rol = 0.0f;
+  tela = T_LISTA; trocaCh[0] = 0; trocaDe = -1; modal = M_NADA; folha = 0; rol = rolF = rolM = 0.0f; rolFim = 0;
   atualizarLista();
 }
-static void irLink(int troca) {
+static void irLink(const char *chave) {               // "" = um addon novo
   lmaddon_checar_parar();
   limparLink();
-  tela = T_LINK; trocaDe = troca; modal = M_NADA; folha = 0; rol = 0.0f; estAntes = LMC_NADA;
+  snprintf(trocaCh, sizeof trocaCh, "%s", chave);
+  trocaDe = trocaCh[0] ? achar(trocaCh) : -1;
+  tela = T_LINK; modal = M_NADA; folha = 0; rol = rolF = rolM = 0.0f; rolFim = 0; estAntes = LMC_NADA;
   focar(L_CAMPO, 0);
 }
 static void mostrarNaLista(int i) {
   irLista();
   if (i < 0 || i >= nV) i = 0;
+  rolaPara = i;
   if (nV) { snprintf(selCh, sizeof selCh, "%s", V[i].chave); selItem = I_LINHA + i; focar(I_LINHA + i, 0); }
   else focar(I_ADD, 0);
 }
 
 void lmaddontela_abrir(void) {
   aberta = 1;
-  movendo = 0; okArmado = 0; tk = TK_NADA; rolL = rolLAlvo = rolF = 0.0f;
+  movendo = 0; okArmado = 0; tk = TK_NADA; rolL = rolLAlvo = 0.0f;
   mostrarNaLista(0);
   lmaddon_checar_novos();
 }
@@ -237,22 +254,25 @@ static float botaoW(const char *s, const char *ic, float h) {
   return largE(E(px, 1), s) + (h >= 50.0f ? 48.0f : 32.0f) * U + (ic ? 29.0f * U : 0.0f);
 }
 static float botao(int id, int z, float x, float y, float w, float h, const char *s, const char *ic, int tipo) {
-  float px = h >= 50.0f ? (cel() ? 16.0f : 18.0f) : 15.0f, is = 20.0f * U, tw;
+  float px = h >= 50.0f ? (cel() ? 16.0f : 18.0f) : 15.0f, is = 20.0f * U, vi = ic ? is + 9.0f * U : 0.0f, tw;
   TxtEstilo e = E(px, 1);
   GfxRect r;
   Cor c = tipo == B_CHEIO ? cTinta : tipo == B_OFF ? COFF : tipo == B_RUIM ? CRUIM : C1;
   if (w <= 0.0f) w = botaoW(s, ic, h);
   r = (GfxRect){ x, y, w, h * U };
   if (medindo) return w;
+  // Texto comprido (outras linguas): primeiro sai o icone, depois a letra encolhe.
+  if (ic && largE(e, s) > w - 24.0f - vi) { ic = NULL; vi = 0.0f; }
+  while (px > 13.0f && largE(e, s) > w - 24.0f) e = E(px -= 1.0f, 1);
   if (tipo == B_CHEIO) {
     if (!fraco()) gfx_rect((GfxRect){ r.x - 14.0f, r.y - 4.0f, r.w + 28.0f, r.h + 26.0f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, ac[0], ac[1], ac[2], 0.35f);
     gfx_cor(r, 0.5f, ac[0], ac[1], ac[2], 1.0f);
   } else if (tipo == B_RUIM) { gfx_cor(r, 0.5f, 1.0f, 0.43f, 0.36f, 0.16f); gfx_anel(r, 0.5f, 1.5f, 1.0f, 0.55f, 0.49f, 0.5f); }
   else if (tipo == B_OFF) { gfx_cor(r, 0.5f, 0.106f, 0.118f, 0.145f, 0.9f); gfx_anel(r, 0.5f, 1.5f, 1, 1, 1, 0.14f); }
   else { gfx_cor(r, 0.5f, 1, 1, 1, emFoco(id) ? 0.20f : 0.10f); gfx_anel(r, 0.5f, 1.5f, 1, 1, 1, 0.21f); }
-  tw = fminf(largE(e, s), r.w - 24.0f - (ic ? is + 9.0f * U : 0.0f));
-  { float tx = r.x + (r.w - tw - (ic ? is + 9.0f * U : 0.0f)) * 0.5f;
-    if (ic) { IC(ic, tx, r.y + (r.h - is) * 0.5f, is, c, 1.0f); tx += is + 9.0f * U; }
+  tw = fminf(largE(e, s), r.w - 24.0f - vi);
+  { float tx = r.x + (r.w - tw - vi) * 0.5f;
+    if (ic) { IC(ic, tx, r.y + (r.h - is) * 0.5f, is, c, 1.0f); tx += vi; }
     T(e, s, tx, r.y + (r.h - altE(e)) * 0.5f, tw + 2.0f, c, 1.0f); }
   if (emFoco(id)) anel(r, 100.0f);
   item(id, r, z, tipo == B_OFF);
@@ -279,12 +299,17 @@ static float cuidado(const char *ic, const char *s, float x, float y, float w) {
 // sobra em `folga`. h <= 0: a altura sai do conteudo.
 typedef float (*Corpo)(float x, float y, float w);
 static float medir(Corpo f, float w) { float h; int m = medindo; medindo = 1; folga = 0.0f; h = f(0, 0, w); medindo = m; return h; }
+static float altCartao(Corpo f, float w, float padX, float padY) { menor = 0; return medir(f, w - 2.0f * padX * U) + 2.0f * padY * U; }
 static GfxRect cartao(Corpo f, float x, float y, float w, float h, float padX, float padY, float raio) {
   GfxRect r;
   float q;
   menor = 0;
   q = medir(f, w - 2.0f * padX * U);
-  if (h > 0.0f && q > h - 2.0f * padY * U) { menor = 1; q = medir(f, w - 2.0f * padX * U); }
+  if (h > 0.0f && q > h - 2.0f * padY * U) {
+    float antes = 0.0f;                               // so as opcoes usam `aperto`: nos outros o segundo passo ja para
+    menor = 1;
+    for (aperto = 0.86f; (q = medir(f, w - 2.0f * padX * U)) > h - 2.0f * padY * U && q != antes && aperto > 0.71f; antes = q) aperto -= 0.04f;
+  }
   if (h <= 0.0f) h = q + 2.0f * padY * U;
   r = (GfxRect){ x, y, w, h };
   vidro(r, raio);
@@ -319,14 +344,18 @@ static const char *estado(const LmaVista *v, char *d, size_t n, Cor *c) {
            : !v->pulando ? i18n("Sem resposta") : curto ? i18n("Sem resposta, pulado") : i18n("Sem resposta. Pulado por 5 minutos"));
   return v->estado == LMAE_QUEBRADO ? "aj_unlink" : v->estado == LMAE_PRESO ? "aj_lock" : "aj_triangle-alert";
 }
-static void linhaEstado(const LmaVista *v, float x, float y, float lim, float a) {
+// Devolve a altura: no telefone um texto comprido usa duas linhas.
+static float linhaEstado(const LmaVista *v, float x, float y, float lim, float a) {
   char d[160];
   Cor c;
   const char *ic = estado(v, d, sizeof d, &c);
   TxtEstilo e = E(cel() ? 13.0f : 15.0f, 0);
   float t = 16.0f * U, h = altE(e);
   if (ic) IC(ic, x, y + (h - t) * 0.5f, t, c, a); else giro(x, y + (h - t) * 0.5f, t, c, a);
-  T(e, d, x + t + 6.0f * U, y, lim - t - 6.0f * U, c, a);
+  lim -= t + 6.0f * U;
+  if (cel() && largE(e, d) > lim) return P(e, d, x + t + 6.0f * U, y, lim, c, a, 2);
+  T(e, d, x + t + 6.0f * U, y, lim, c, a);
+  return h;
 }
 static int sincroniza(void) { return perfis_ativo() > 0 && ajustes_legasync_livetv() && (sessao_logada() || legadrive_ligado()); }
 
@@ -472,7 +501,7 @@ static float corpoOpcoes(float x, float y, float w) {
   int i = selIdx(), m, l, c = cel();
   char s[260], ha[64];
   LmaVista *v;
-  float h, y1, kh = menor ? 0.86f : 1.0f;            // com o aviso, as linhas encolhem junto
+  float h, y1, kh = menor ? aperto : 1.0f;           // com o aviso, as linhas encolhem junto
   if (i < 0) return y;
   v = &V[i];
   versaoHost(v->versao, v->host, v->casa, s, sizeof s);
@@ -503,7 +532,7 @@ static float corpoOpcoes(float x, float y, float w) {
   if (v->haSeg >= 0) haQuanto(v->haSeg, ha, sizeof ha); else ha[0] = 0;
   if (v->checando) snprintf(s, sizeof s, "%s", i18n("Verificando…"));
   else if (v->haSeg < 0) snprintf(s, sizeof s, "%s", i18n("Ainda não verificado"));
-  else if (v->estado == LMAE_OK && v->ms) { char q[64]; snprintf(q, sizeof q, i18n("Respondeu em %.1f s"), fmaxf(0.1f, (float)v->ms / 1000.0f)); snprintf(s, sizeof s, "%s, %s", q, ha); }
+  else if (v->estado == LMAE_OK && v->ms) { char q[64]; snprintf(q, sizeof q, i18n("Respondeu em %.1f s"), fmaxf(0.1f, (float)v->ms / 1000.0f)); plrui_decimal(q); snprintf(s, sizeof s, "%s, %s", q, ha); }
   else snprintf(s, sizeof s, "%s, %s", v->estado == LMAE_OK ? i18n("Funcionando") : v->estado == LMAE_QUEBRADO ? i18n("O link parou de funcionar") : v->estado == LMAE_PRESO ? i18n("Só responde ao app dele") : i18n("Sem resposta"), ha);
   { const char *b = i18n("Verificar agora");
     float hb = c ? 44.0f : 38.0f, wb = botaoW(b, NULL, hb);
@@ -609,14 +638,13 @@ static void linhaAddon(int pos, GfxRect r, int num) {
   TxtEstilo e1 = E(c ? 16.0f : 19.0f, 1), e2 = E(c ? 13.0f : 15.0f, 0);
   float h1 = altE(e1), h2 = altE(e2), ty;
   char n[8];
-  if (sobe && movToque) { r.y = movY - r.h * 0.5f; r.x += 8.0f * U; }
-  ty = r.y + (r.h - h1 - h2 - 2.0f) * 0.5f;
+  if (sobe && movToque) { r.y = movY - r.h * 0.5f; r.x += 8.0f * U; x += 8.0f * U; dir += 8.0f * U; tx += 8.0f * U; }
   if (sobe) { gfx_cor(r, ra(r, 20), 0.105f, 0.125f, 0.157f, 1.0f); gfx_cor(r, ra(r, 20), ac[0], ac[1], ac[2], 0.20f); gfx_anel(r, ra(r, 20), 1.5f, ac[0], ac[1], ac[2], 0.55f); if (!c) anel(r, 20); }
   else if (!c && (emFoco(id) || (selItem == id && !movendo))) {
     gfx_cor(r, ra(r, 20), ac[0], ac[1], ac[2], 0.18f); gfx_anel(r, ra(r, 20), 1.5f, ac[0], ac[1], ac[2], 0.55f);
     if (emFoco(id)) anel(r, 20);
   } else sub(r, 20, a);
-  lmaddon_ladrilho((GfxRect){ x + (sobe && movToque ? 8.0f * U : 0), r.y + (r.h - k) * 0.5f, k, k }, v->nome, v->ligado ? a : a * 0.75f);
+  lmaddon_ladrilho((GfxRect){ x, r.y + (r.h - k) * 0.5f, k, k }, v->nome, v->ligado ? a : a * 0.75f);
   if (c) {
     snprintf(n, sizeof n, "%d", num);
     if (v->ligado) no(x + 5.0f * U, r.y + (r.h - k) * 0.5f + 5.0f * U, 23.0f * U, n, NULL, 0);
@@ -635,6 +663,8 @@ static void linhaAddon(int pos, GfxRect r, int num) {
       float w = fminf(largE(e, s), r.w * 0.32f);
       if (s[0]) { T(e, s, dir - w, r.y + (r.h - altE(e)) * 0.5f, w + 2.0f, C2, a); dir -= w + 14.0f * U; } }
   }
+  if (!sobe) { int m0 = medindo; medindo = 1; h2 = linhaEstado(v, 0, 0, dir - tx, a); medindo = m0; }
+  ty = r.y + (r.h - h1 - h2 - 2.0f) * 0.5f;
   T(e1, v->nome, tx, ty, dir - tx, C1, a);
   if (sobe) { char s[64]; int m; snprintf(s, sizeof s, i18n("Era o número %d"), lugar(movDe, &m) ? lugar(movDe, &m) : movDe + 1); T(e2, s, tx, ty + h1 + 2.0f, dir - tx, C2, 1.0f); }
   else linhaEstado(v, tx, ty + h1 + 2.0f, dir - tx, a);
@@ -644,7 +674,9 @@ static void linhaYT(GfxRect r) {
   int c = cel(), id = I_YT;
   float k = 44.0f * U, x = r.x + (c ? 15.0f : 14.0f) * U, dir = r.x + r.w - 16.0f * U, tx = x + k + (c ? 11.0f : 14.0f) * U, a = movendo ? 0.75f : 1.0f;
   TxtEstilo e1 = E(c ? 16.0f : 19.0f, 1), e2 = E(c ? 13.0f : 15.0f, 0), e3 = E(c ? 15.0f : 16.0f, 0);
-  float ty = r.y + (r.h - altE(e1) - altE(e2) - 2.0f) * 0.5f, w = largE(e3, qualYT());
+  float ty = r.y + (r.h - altE(e1) - altE(e2) - 2.0f) * 0.5f, w, livre;
+  const char *s = c ? i18n("Sempre por último. Toca o resto") : i18n("Sempre por último. Toca o que os outros não têm");
+  int cima = 0;
   if (!c && (emFoco(id) || (selItem == id && !movendo))) {
     gfx_cor(r, ra(r, 20), ac[0], ac[1], ac[2], 0.18f); gfx_anel(r, ra(r, 20), 1.5f, ac[0], ac[1], ac[2], 0.55f);
     if (emFoco(id)) anel(r, 20);
@@ -653,11 +685,16 @@ static void linhaYT(GfxRect r) {
   if (c) no(x + 5.0f * U, r.y + (r.h - k) * 0.5f + 5.0f * U, 23.0f * U, NULL, "aj_lock", 2);
   IC("aj_chevron-right", dir - 19.0f * U, r.y + (r.h - 19.0f * U) * 0.5f, 19.0f * U, C2, a);
   dir -= 27.0f * U;
-  w = fminf(w, r.w * 0.3f);
-  T(e3, qualYT(), dir - w, r.y + (r.h - altE(e3)) * 0.5f, w + 2.0f, C2, a);
-  dir -= w + 12.0f * U;
-  T(e1, "YouTube Music", tx, ty, dir - tx, C1, a);
-  T(e2, c ? i18n("Sempre por último. Toca o resto") : i18n("Sempre por último. Toca o que os outros não têm"), tx, ty + altE(e1) + 2.0f, dir - tx, C2, a);
+  livre = dir - tx;
+  if (c) {                                            // o nome sai inteiro; sem lugar, a qualidade sobe para a linha dele
+    float lim = livre - largE(e1, "YouTube Music") - 12.0f * U;
+    if (largE(e3, qualYT()) > lim) e3 = E(13, 0);
+    w = fminf(largE(e3, qualYT()), lim);
+    cima = largE(e2, s) > livre - w - 12.0f * U;
+  } else w = fminf(largE(e3, qualYT()), r.w * 0.3f);
+  T(e3, qualYT(), dir - w, cima ? ty + (altE(e1) - altE(e3)) * 0.5f : r.y + (r.h - altE(e3)) * 0.5f, w + 2.0f, C2, a);
+  T(e1, "YouTube Music", tx, ty, livre - w - 12.0f * U, C1, a);
+  T(e2, s, tx, ty + altE(e1) + 2.0f, cima ? livre : livre - w - 12.0f * U, C2, a);
   item(id, r, 0, 0);
 }
 static void linhaAdd(GfxRect r) {
@@ -684,21 +721,26 @@ static void moverComecar(int i, int toque) {
   okArmado = 0; focoMudou = 1;
 }
 static void moverSoltar(int vale) {
-  int de = movDe, para = movPara;
+  int de = movDe, para = movPara, dedo = movToque;
+  if (listaMudou()) vale = 0;                         // o lugar visto era da lista de antes
   movendo = 0; movToque = 0;
-  if (vale && de != para) lmaddon_mover(de, para);
+  if (!vale && dedo) ponteiro_cancelar_toque();       // o mesmo dedo nao pega outro
+  if (vale && de != para) lmaddon_mover(movCh, para);
   atualizarLista();
   { int i = achar(movCh);
     if (i >= 0) { snprintf(selCh, sizeof selCh, "%s", movCh); selItem = I_LINHA + i; focar(I_LINHA + i, 0); } }
 }
+static void moverPara(void) {                         // o lugar debaixo do dedo
+  int p = (int)floorf((movY + rol - listaY0) / listaPasso);
+  movPara = p < 0 ? 0 : p >= nV ? nV - 1 : p;
+}
 static void ptAlca(int i, int b) {
-  float y = ponteiro_y() / laEsc();
   (void)b;
   if (!ponteiro_arrastando()) { if (!movendo) ptAtiva(I_LINHA + i, 0); return; }
   if (!movendo) moverComecar(i, 1);
   if (!movendo) return;
-  movY = y;
-  { int p = (int)floorf((y + rol - listaY0) / listaPasso); movPara = p < 0 ? 0 : p >= nV ? nV - 1 : p; }
+  movY = ponteiro_y() / laEsc();
+  moverPara();
 }
 
 static void ptSolta(int a, int b) { (void)a; (void)b; if (movendo) moverSoltar(1); }
@@ -765,26 +807,37 @@ static void listaTv(void) {
   if (movendo) ponteiro_alvo(0, 0, LW, LH, NULL, ptSolta, 0, 0);   // mouse: o clique solta
 }
 static void listaCel(float y) {
-  float x = x0(), w = larg(), h = 74.0f * U, g = 10.0f * U;
-  TxtEstilo e = E(15, 0), eb = E(15, 1);
-  char s[260];
+  float x = x0(), w = larg(), h = 74.0f * U, g = 10.0f * U, alt;
+  TxtEstilo e = E(15, 0), eb = E(15, 1), ep = E(14, 0);
+  char s1[260], s2[260];
+  const char *pe = movendo ? i18n("O YouTube Music fica sempre por último. Não quer arrastar? As setas nas opções fazem o mesmo.")
+                 : sincroniza() ? i18n("Toque em um para ver as opções, ou arraste pelos pontos para mover. Esta lista é deste perfil e sincroniza com a LegaSync.")
+                 : i18n("Toque em um para ver as opções, ou arraste pelos pontos para mover. Esta lista é deste perfil e fica só neste aparelho.");
   int num = 0;
-  y += 22.0f * U - rol;
   if (movendo) {
     int viu = 0, prox = -1;
     for (int i = 0; i < nV; i++) { int k = naTela(i); if (k == movDe) viu = 1; else if (viu && prox < 0 && V[k].ligado) prox = k; }
-    snprintf(s, sizeof s, i18n("Movendo %s."), V[movDe].nome);
-    y += P(eb, s, x, y, w, C1, 1.0f, 1);
-    if (prox >= 0) snprintf(s, sizeof s, i18n("Solte para deixar aqui. Ele vai ser perguntado antes de %s."), V[prox].nome);
-    else snprintf(s, sizeof s, "%s", i18n("Solte para deixar aqui. Ele vai ser perguntado logo antes do YouTube Music."));
+    snprintf(s1, sizeof s1, i18n("Movendo %s."), V[movDe].nome);
+    if (prox >= 0) snprintf(s2, sizeof s2, i18n("Solte para deixar aqui. Ele vai ser perguntado antes de %s."), V[prox].nome);
+    else snprintf(s2, sizeof s2, "%s", i18n("Solte para deixar aqui. Ele vai ser perguntado logo antes do YouTube Music."));
   } else {
-    resumo(s, sizeof s);
-    y += P(eb, s, x, y, w, C1, 1.0f, 1);
-    snprintf(s, sizeof s, "%s", i18n("Perguntados de cima para baixo. O primeiro que tiver a música toca."));
+    resumo(s1, sizeof s1);
+    snprintf(s2, sizeof s2, "%s", i18n("Perguntados de cima para baixo. O primeiro que tiver a música toca."));
   }
-  // Duas linhas sempre: a lista nao pula quando o texto muda.
-  P(e, s, x, y, w, C2, 1.0f, 2);
-  y += altE(e) * 1.17f * 2.0f + 16.0f * U;
+  // A altura toda antes de desenhar: a rolagem ja sai certa neste quadro.
+  medindo = 1;
+  alt = 22.0f * U + P(eb, s1, 0, 0, w, C1, 0, 1) + altE(e) * 1.17f * 2.0f + 16.0f * U;   // o texto ocupa duas linhas sempre
+  rolMax = fmaxf(0.0f, y + alt + (float)nV * (h + g) + 54.0f * U + g + h + 18.0f * U + P(ep, pe, 0, 0, w - 4.0f * U, C3, 0, 5) + 30.0f * U - LH);
+  medindo = 0;
+  if (rolaPara >= 0) {                                // "Mostrar na lista", ou o que acabou de entrar
+    float a = y + alt + (float)rolaPara * (h + g);
+    rol = a + h + 24.0f * U > LH ? a + h * 0.5f - (y + LH) * 0.5f : 0.0f;
+    rolaPara = -1;
+  }
+  rol = anim_clamp(rol, 0.0f, rolMax);
+  P(eb, s1, x, y + 22.0f * U - rol, w, C1, 1.0f, 1);
+  P(e, s2, x, y + alt - 16.0f * U - altE(e) * 1.17f * 2.0f - rol, w, C2, 1.0f, 2);
+  y += alt - rol;
   listaY0 = y + rol; listaPasso = h + g;
   gfx_cor((GfxRect){ x + 36.0f * U, y + h * 0.5f, 3.0f, (float)nV * (h + g) + 54.0f * U + g }, 0, 1, 1, 1, 0.24f);
   for (int passo = 0; passo < 2; passo++) {
@@ -809,11 +862,7 @@ static void listaCel(float y) {
   y += (float)nV * (h + g);
   { GfxRect r = { x, y, w, 54.0f * U }; gfx_cor(r, ra(r, 21), 0.045f, 0.05f, 0.066f, 0.92f); linhaAdd(r); y += r.h + g; }
   { GfxRect r = { x, y, w, h }; gfx_cor(r, ra(r, 21), 0.045f, 0.05f, 0.066f, 0.92f); linhaYT(r); y += h + 18.0f * U; }
-  y += P(E(14, 0), movendo ? i18n("O YouTube Music fica sempre por último. Não quer arrastar? As setas nas opções fazem o mesmo.")
-                 : sincroniza() ? i18n("Toque em um para ver as opções, ou arraste pelos pontos para mover. Esta lista é deste perfil e sincroniza com a LegaSync.")
-                 : i18n("Toque em um para ver as opções, ou arraste pelos pontos para mover. Esta lista é deste perfil e fica só neste aparelho."),
-         x + 2.0f * U, y, w - 4.0f * U, C3, 1.0f, 5);
-  rolMax = fmaxf(0.0f, y + rol + 30.0f * U - LH);
+  P(ep, pe, x + 2.0f * U, y, w - 4.0f * U, C3, 1.0f, 5);
 }
 
 // --- primeira vez, sem addons ---------------------------------------------------------
@@ -1077,7 +1126,7 @@ static float corpoAchado(float x, float y, float w) {
   versaoHost(ck.versao, ck.host, 0, s, sizeof s);
   T(e2, s, tx, ty + altE(e0) + altE(e1), x + w - tx, C3, 1.0f);
   y += k + vao(c ? 14 : 24);
-  snprintf(s, sizeof s, i18n("Respondeu em %.1f s"), fmaxf(0.1f, (float)ck.ms / 1000.0f));
+  snprintf(s, sizeof s, i18n("Respondeu em %.1f s"), fmaxf(0.1f, (float)ck.ms / 1000.0f)); plrui_decimal(s);
   y += visto("aj_check", s, x, y, w) + vao(10);
   y += visto("aj_check", i18n("A busca de teste funcionou"), x, y, w);
   if (ck.casa) y += vao(10) + visto("aj_house", i18n("Só funciona em casa"), x, y + vao(10), w);
@@ -1174,21 +1223,28 @@ static void telaLink(float y0) {
     }
     return;
   }
-  { float y = y0 + 20.0f * U - rol, extra = 0.0f, yb;
+  { float y, extra = 0.0f, tudo, yb;
     const char *av = i18n("Ele vai ver as músicas que você busca e toca, e o seu endereço IP. Só adicione se confia em quem o mantém.");
     TxtEstilo e = E(14, 0);
     GfxRect r;
+    if (achou) {
+      medindo = 1; extra = P(e, av, 0, 0, w - 28.0f * U, C2, 0, 5) + 13.0f * U; medindo = 0;
+      tudo = altCartao(corpoAchado, w, 18, 17) + 12.0f * U + altCartao(corpoOnde, w, 18, 17);
+    } else tudo = altCartao(corpoLink, w, 18, 20) + 14.0f * U + (erro ? 0.0f : altCartao(corpoSaber, w, 18, 18));
+    rolMax = fmaxf(0.0f, y0 + 130.0f * U + tudo + extra - LH);
+    if (rolFim) rol = rolMax;                         // o erro e os botoes dele ficam no fim do cartao
+    rolFim = 0;
+    rol = anim_clamp(rol, 0.0f, rolMax);
+    y = y0 + 20.0f * U - rol;
     gfx_recorte(0, y0 + 6.0f * U, LW, LH); cy0 = y0 + 6.0f * U;
     if (achou) {
       r = cartao(corpoAchado, x, y, w, 0, 18, 17, 25); y += r.h + 12.0f * U;
-      r = cartao(corpoOnde, x, y, w, 0, 18, 17, 25); y += r.h;
-      medindo = 1; extra = P(e, av, 0, 0, w - 28.0f * U, C2, 0, 5) + 13.0f * U; medindo = 0;
+      cartao(corpoOnde, x, y, w, 0, 18, 17, 25);
     } else {
       r = cartao(corpoLink, x, y, w, 0, 18, 20, 25); y += r.h + 14.0f * U;
-      if (!erro) { r = cartao(corpoSaber, x, y, w, 0, 18, 18, 25); y += r.h; }
+      if (!erro) cartao(corpoSaber, x, y, w, 0, 18, 18, 25);
     }
     gfx_sem_recorte();
-    rolMax = fmaxf(0.0f, y + rol + 110.0f * U + extra - LH);
     yb = barraBaixo(extra);
     if (achou) {
       const char *n = trocaDe >= 0 ? i18n("Cancelar") : i18n("Não adicionar");
@@ -1250,39 +1306,41 @@ static float corpoRemover(float x, float y, float w) {
 }
 static void fecharFolha(int a, int b) {
   (void)a; (void)b;
-  if (modal) { modal = M_NADA; focar(focoVolta, zonaVolta); }
-  else { folha = 0; selItem = I_LINHA + (selIdx() < 0 ? 0 : selIdx()); }
-  rolF = 0.0f;
+  if (modal) { modal = M_NADA; rolM = 0.0f; focar(focoVolta, zonaVolta); }
+  else { folha = 0; rolF = 0.0f; selItem = I_LINHA + (selIdx() < 0 ? 0 : selIdx()); }
 }
+static int rolar(const PonteiroRolagem *e);
 // Um corpo por cima de tudo: no centro (TV) ou como folha de baixo (telefone).
 static void porCima(Corpo f, float largPx) {
   int c = cel();
   float pad = c ? 20.0f * U : 36.0f * U, w = c ? fminf(LW, 640.0f * U) : fminf(largPx * U, LW - 80.0f * U), h, lim, x = (LW - w) * 0.5f, y;
+  float *rl = f == corpoOpcoes ? &rolF : &rolM, *mx = f == corpoOpcoes ? &rolFMax : &rolMMax;   // a pergunta rola sem mexer na folha de tras
   GfxRect r;
   camada();
+  ponteiro_rolagem(rolar);                            // camada() tira a de antes
   ponteiro_alvo(0, 0, LW, LH, NULL, fecharFolha, 0, 0);
   gfx_cor((GfxRect){ 0, 0, LW, LH }, 0, 0.018f, 0.022f, 0.034f, c ? 0.62f : 0.74f);
   menor = 0;
   h = medir(f, w - 2.0f * pad) + (c ? 31.0f + 26.0f : 70.0f) * U;
   lim = LH - (c ? 30.0f : 60.0f) * U;
-  rolFMax = fmaxf(0.0f, h - lim);
+  *mx = fmaxf(0.0f, h - lim);
   if (h > lim) h = lim;
   y = c ? LH - h : (LH - h) * 0.5f;
   r = (GfxRect){ x, y, w, c ? h + 60.0f : h };
   ponteiro_alvo(r.x, r.y, r.w, r.h, NULL, NULL, 0, 0);
   solido(r, 32);
-  if (rolF > rolFMax) rolF = rolFMax;
-  if (!c && rolFMax > 0.0f && focoMudou)          // o foco leva a folha junto (TV)
-    for (int i = 0; i < esc.n && modal == M_ESCOLHA; i++) if (foco == E_OPC + i) rolF = rolFMax * (float)i / (float)(esc.n > 1 ? esc.n - 1 : 1);
-  if (rolFMax > 0.0f) { gfx_recorte(x, y + 8.0f, w, h - 8.0f); cy0 = y; }
+  if (*rl > *mx) *rl = *mx;
+  if (!c && *mx > 0.0f && focoMudou)              // o foco leva a folha junto (TV)
+    for (int i = 0; i < esc.n && modal == M_ESCOLHA; i++) if (foco == E_OPC + i) *rl = *mx * (float)i / (float)(esc.n > 1 ? esc.n - 1 : 1);
   if (c) gfx_cor((GfxRect){ LW * 0.5f - 21.0f * U, y + 12.0f * U, 42.0f * U, 5.0f * U }, 0.5f, 1, 1, 1, 0.36f);
+  if (*mx > 0.0f) { float yc = y + (c ? 22.0f * U : 8.0f); gfx_recorte(x, yc, w, y + h - yc); cy0 = yc; }
   folga = 0.0f;
-  f(x + pad, y + (c ? 31.0f * U : 35.0f * U) - rolF, w - 2.0f * pad);
-  if (rolFMax > 0.0f) { gfx_sem_recorte(); cy0 = 0.0f; }
+  f(x + pad, y + (c ? 31.0f * U : 35.0f * U) - *rl, w - 2.0f * pad);
+  if (*mx > 0.0f) { gfx_sem_recorte(); cy0 = 0.0f; }
 }
 
 // --- acoes ------------------------------------------------------------------------------
-static const char *const ALFA_LINK = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-/?=&%~_+,;@!$*#";
+static const char *const ALFA_LINK = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-/?=&%~_+,;@!$*#|[](){}'^";
 static const char *const ALFA_NOME = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .:-_&+'()!";
 static void digitarLink(void) {
   teclado_contexto(i18n("Addons de música"));
@@ -1290,7 +1348,7 @@ static void digitarLink(void) {
   teclado_permitir_vazio(1);
   tk = TK_LINK;
 }
-static void checarLink(void) { if (linkTxt[0]) { lmaddon_checar(linkTxt, trocaDe); lmaddon_cheque(&ck); } }
+static void checarLink(void) { if (linkTxt[0]) { lmaddon_checar(linkTxt, trocaCh[0] ? trocaCh : NULL); lmaddon_cheque(&ck); } }
 static void pararCheque(void) { lmaddon_checar_parar(); lmaddon_cheque(&ck); linkDoCel = 0; }
 static void abrirEscolha(int de) {
   LmaOpcao o[LMA_OPC_MAX];
@@ -1305,12 +1363,12 @@ static void abrirEscolha(int de) {
     esc.n = 3; esc.sel = ajustes_lm_qualidade();
   } else {
     if (de == ESC_NOVO) { esc.n = lmaddon_cheque_qualidades(o, LMA_OPC_MAX, &esc.sel); snprintf(esc.tit, sizeof esc.tit, "%s", i18n("Qualidade")); }
-    else if (i >= 0) { esc.n = lmaddon_qualidades(i, o, LMA_OPC_MAX); esc.sel = V[i].qual; snprintf(esc.tit, sizeof esc.tit, "%s · %.70s", i18n("Qualidade"), V[i].nome); }
+    else if (i >= 0) { esc.n = lmaddon_qualidades(selCh, o, LMA_OPC_MAX); esc.sel = V[i].qual; snprintf(esc.tit, sizeof esc.tit, "%s · %.70s", i18n("Qualidade"), V[i].nome); }
     for (int k = 0; k < esc.n; k++) snprintf(esc.op[k], sizeof esc.op[k], "%s", o[k].rotulo);
   }
   if (!esc.n) return;
   if (esc.sel < 0 || esc.sel >= esc.n) esc.sel = 0;
-  focoVolta = foco; zonaVolta = zona; modal = M_ESCOLHA; rolF = 0.0f;
+  focoVolta = foco; zonaVolta = zona; modal = M_ESCOLHA; rolM = 0.0f;
   focar(E_OPC + esc.sel, 0);
 }
 static void ativar(int id) {
@@ -1319,11 +1377,11 @@ static void ativar(int id) {
     int k = id - E_OPC;
     if (esc.de == ESC_YT) ajustes_lm_qualidade_definir(k);
     else if (esc.de == ESC_NOVO) lmaddon_cheque_qualidade(k);
-    else if (i >= 0) lmaddon_qualidade(i, k);
+    else if (i >= 0) lmaddon_qualidade(selCh, k);
     fecharFolha(0, 0);
     return;
   }
-  if (id >= 400 && id < 400 + nV) { lmaddon_ligar(id - 400, !V[id - 400].ligado); foco = I_LINHA + id - 400; return; }   // a chave na linha
+  if (id >= 400 && id < 400 + nV) { lmaddon_ligar(V[id - 400].chave, !V[id - 400].ligado); foco = I_LINHA + id - 400; return; }   // a chave na linha
   if (id >= I_LINHA && id < I_LINHA + nV) {
     snprintf(selCh, sizeof selCh, "%s", V[id - I_LINHA].chave); selItem = id;
     if (cel()) { folha = 1; rolF = 0.0f; focar(O_LIGA, 1); } else focar(O_LIGA, 1);
@@ -1331,15 +1389,15 @@ static void ativar(int id) {
   }
   switch (id) {
     case I_VOLTAR: { SDL_Event e; SDL_zero(e); e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_AC_BACK; lmaddontela_evento(&e); return; }
-    case I_ADD: irLink(-1); return;
+    case I_ADD: irLink(""); return;
     case I_YT: abrirEscolha(ESC_YT); return;
-    case O_LIGA: if (i >= 0) lmaddon_ligar(i, !V[i].ligado); return;
+    case O_LIGA: if (i >= 0) lmaddon_ligar(selCh, !V[i].ligado); return;
     case O_QUAL: abrirEscolha(!cel() && selItem == I_YT ? ESC_YT : ESC_ADDON); return;
-    case O_CHECAR: if (i >= 0) lmaddon_rechecar(i); return;
+    case O_CHECAR: if (i >= 0) lmaddon_rechecar(selCh); return;
     case O_SOBE: case O_DESCE: {
       int p = destino(i, id == O_SOBE ? -1 : 1);
-      if (p < 0) return;
-      lmaddon_mover(i, p); atualizarLista(); i = selIdx();
+      if (p < 0 || listaMudou()) return;
+      lmaddon_mover(selCh, p); atualizarLista(); i = selIdx();
       if (!cel()) selItem = I_LINHA + i;
       // A seta que acabou passa o foco para a outra.
       if (destino(i, id == O_SOBE ? -1 : 1) < 0) foco = id == O_SOBE ? O_DESCE : O_SOBE;
@@ -1351,12 +1409,12 @@ static void ativar(int id) {
       teclado_abrir_com(i18n("Nome do addon"), i18n("Só aparece nos seus aparelhos. Vazio volta ao nome dele."), 48, ALFA_NOME, V[i].nome);
       teclado_permitir_vazio(1); teclado_aceitar_utf8(1);
       tk = TK_NOME; return;
-    case O_LINK: if (i >= 0) irLink(i); return;
-    case O_REMOVE: if (i >= 0) { focoVolta = foco; zonaVolta = zona; modal = M_REMOVER; rolF = 0.0f; focar(R_FICA, 0); } return;
+    case O_LINK: if (i >= 0) irLink(selCh); return;
+    case O_REMOVE: if (i >= 0) { focoVolta = foco; zonaVolta = zona; modal = M_REMOVER; rolM = 0.0f; focar(R_FICA, 0); } return;
     case O_FECHAR: fecharFolha(0, 0); return;
     case R_FICA: fecharFolha(0, 0); return;
     case R_REMOVE:
-      if (i >= 0) lmaddon_remover(i);
+      if (i >= 0) lmaddon_remover(selCh);
       mostrarNaLista(i > 0 ? i - 1 : 0); return;
     case L_CAMPO: digitarLink(); return;
     case L_CHECAR: linkDoCel = 0; checarLink(); return;
@@ -1365,27 +1423,33 @@ static void ativar(int id) {
     case L_COLAR: {
       char *t = SDL_GetClipboardText();
       if (t && t[0]) {
-        const char *p = t;
+        const char *p = t, *m = strstr(t, "://");
         size_t n;
-        while (*p && (unsigned char)*p <= 32) p++;
-        n = strcspn(p, " \t\r\n");
+        // Uma mensagem inteira copiada: vale a palavra que tem o link.
+        if (m) for (p = m; p > t && (isalnum((unsigned char)p[-1]) || strchr("+.-", p[-1])); ) p--;
+        else while (*p && (unsigned char)*p <= 32) p++;
+        n = strcspn(p, " \t\r\n<>\"");
+        while (m && n && (strchr(".,;!", p[n - 1]) || (p[n - 1] == ')' && !memchr(p, '(', n)))) n--;
         pararCheque(); snprintf(linkTxt, sizeof linkTxt, "%.*s", (int)(n < sizeof linkTxt ? n : sizeof linkTxt - 1), p);
       } else digitarLink();
       SDL_free(t);
       return; }
     case L_PARAR: pararCheque(); focar(L_CAMPO, 0); return;
     case L_PIN: celb_fechar_dono(CELB_ADDON); return;        // o proximo quadro abre outro
-    case L_E1:
+    case L_E1: {
+      int antes = ck.estado;
+      lmaddon_cheque(&ck);
+      if (ck.estado != antes) return;                         // a lista mudou por baixo: o proximo quadro mostra
       switch (ck.estado) {
         case LMC_FILMES: case LMC_PRESO: pararCheque(); limparLink(); focar(L_CAMPO, 0); return;
         case LMC_SEM: checarLink(); return;
-        case LMC_JATEM: { int k = lmaddon_usar_link_novo(); mostrarNaLista(k); return; }
+        case LMC_JATEM: { int k = lmaddon_usar_link_novo(); if (k >= 0) mostrarNaLista(k); return; }
         case LMC_JATEM_IGUAL: mostrarNaLista(ck.ja); return;
         case LMC_CHEIO: mostrarNaLista(0); return;
         default: pararCheque(); focar(L_CAMPO, 0); digitarLink(); return;
-      }
+      } }
     case L_E2:
-      if (ck.estado == LMC_JATEM) mostrarNaLista(ck.ja);
+      if (ck.estado == LMC_JATEM) { lmaddon_cheque(&ck); if (ck.estado == LMC_JATEM) mostrarNaLista(ck.ja); }
       else { pararCheque(); focar(L_CAMPO, 0); digitarLink(); }
       return;
     case F_QUAL: abrirEscolha(ESC_NOVO); return;
@@ -1491,19 +1555,21 @@ void lmaddontela_atualizar(void) {
   r = teclado_resultado();
   if (r == TECLADO_NADA) { if (!teclado_aberto()) tk = TK_NADA; return; }
   if (r == TECLADO_PRONTO && tk == TK_NOME) {
-    atualizarLista();
-    if (achar(tkCh) >= 0) lmaddon_renomear(achar(tkCh), teclado_texto());
+    lmaddon_renomear(tkCh, teclado_texto());
   } else if (r == TECLADO_PRONTO && tela == T_LINK) {
-    snprintf(linkTxt, sizeof linkTxt, "%.*s", (int)sizeof linkTxt - 1, teclado_texto());
+    if (strcmp(linkTxt, teclado_texto())) {           // outro link: a resposta na tela era do de antes
+      pararCheque();
+      snprintf(linkTxt, sizeof linkTxt, "%.*s", (int)sizeof linkTxt - 1, teclado_texto());
+    }
     linkDoCel = 0;
-    focar(linkTxt[0] ? L_CHECAR : L_CAMPO, 0);
+    focar(linkTxt[0] && ck.estado == LMC_NADA ? L_CHECAR : L_CAMPO, 0);
   }
   if (tk == TK_LINK) teclado_esquecer();
   tk = TK_NADA;
 }
 
 static int rolar(const PonteiroRolagem *e) {
-  float *v = modal || folha ? &rolF : &rol, mx = modal || folha ? rolFMax : rolMax;
+  float *v = modal ? &rolM : folha ? &rolF : &rol, mx = modal ? rolMMax : folha ? rolFMax : rolMax;
   if (!cel() || movendo) return 0;
   switch (e->fase) {
     case PONT_ROL_INICIO: return e->eixoY && mx > 0.0f;
@@ -1523,12 +1589,7 @@ void lmaddontela_desenhar(Uint32 agora) {
   U = cel() ? 3.0f / 1.75f : 1.5f;
   cores();
   if (!movendo) atualizarLista();
-  else {                                              // a lista mudou por baixo (LegaSync)?
-    LmaVista v2[LMA_MAX];
-    int n = lmaddon_lista(v2, LMA_MAX), mesma = n == nV;
-    for (int i = 0; mesma && i < n; i++) mesma = !strcmp(v2[i].chave, V[i].chave);
-    if (mesma) memcpy(V, v2, sizeof V); else moverSoltar(0);
-  }
+  else if (listaMudou()) moverSoltar(0);              // a LegaSync mexeu na lista
   // Soltou o dedo: o addon fica onde esta.
   if (movendo && movToque && !ponteiro_arrastando()) moverSoltar(1);
   if (okArmado && !movendo && (Uint32)(agora - okDesde) < 0x80000000u && agora - okDesde >= (Uint32)NV_HOLD_MS) {
@@ -1540,11 +1601,13 @@ void lmaddontela_desenhar(Uint32 agora) {
     snprintf(selCh, sizeof selCh, "%s", V[0].chave);
     modal = M_NADA; folha = 0; selItem = I_LINHA; focar(I_LINHA, 0);
   }
+  if (tela == T_LISTA && !nV && (modal || folha)) { modal = M_NADA; folha = 0; focar(I_ADD, 0); }
+  if (tela == T_LINK && trocaCh[0] && (trocaDe = achar(trocaCh)) < 0 && !teclado_aberto()) mostrarNaLista(0);
   if (tela == T_LINK) {
     lmaddon_cheque(&ck);
-    if (trocaDe >= nV) trocaDe = -1;
     if (ck.estado != estAntes) {
       estAntes = ck.estado; rol = 0.0f;
+      rolFim = cel() && ck.estado != LMC_NADA && ck.estado != LMC_RODANDO && ck.estado != LMC_OK;
       if (ck.estado == LMC_RODANDO) focar(L_PARAR, 0);
       else if (ck.estado == LMC_OK) focar(F_ADD, 0);
       else if (ck.estado != LMC_NADA) focar(L_E1, 0);
@@ -1566,12 +1629,12 @@ void lmaddontela_desenhar(Uint32 agora) {
   gfx_escala_sair(laEsc());
   camada();
   ponteiro_rolagem(rolar);
-  rolMax = 0.0f; menor = 0; medindo = 0;
-  if (movendo && movToque) {                          // perto das bordas a lista anda sozinha
-    float b = 90.0f * U;
-    if (movY < b) rol -= 7.0f; else if (movY > LH - b) rol += 7.0f;
-    if (rol < 0.0f) rol = 0.0f;
+  if (movendo && movToque) {                          // perto das bordas a lista anda sozinha, e o lugar vai junto
+    if (movY < 90.0f * U) rol -= 7.0f; else if (movY > LH - fminf(90.0f * U, LH * 0.16f)) rol += 7.0f;
+    rol = anim_clamp(rol, 0.0f, rolMax);
+    moverPara();
   }
+  rolMax = 0.0f; menor = 0; medindo = 0;
   fundo();
   if (tela == T_LISTA) {
     if (nV) { resumo(s1, sizeof s1); snprintf(s2, sizeof s2, "%s", sincroniza() ? i18n("Este perfil · sincroniza com a LegaSync") : i18n("Só neste aparelho")); }

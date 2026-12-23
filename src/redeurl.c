@@ -65,7 +65,8 @@ const char *rede_url_publica(const char *url, char *dst, unsigned tam) {
 //     (config serializada). Excecao so para o ULTIMO segmento quando ele tem
 //     cara de arquivo de midia (radical [A-Za-z0-9_-] ate 40 + extensao
 //     conhecida): o nome do arquivo do TMDB tem 27-32 chars e e o que diz
-//     QUAL imagem falhou.
+//     QUAL imagem falhou;
+//   - num host avisado por rede_log_privado, todo segmento vira <redigido>.
 #define RL_RED "<redigido>"
 
 static int rl_hostChaveNoCaminho(const char *h, unsigned n) {
@@ -85,6 +86,37 @@ static int rl_hostChaveNoCaminho(const char *h, unsigned n) {
     unsigned k = (unsigned)strlen(pedacos[i]), j;
     for (j = 0; j + k <= n; j++) if (!strncasecmp(h + j, pedacos[i], k)) return 1;
   }
+  return 0;
+}
+
+// Hosts em que a chave da pessoa pode estar em QUALQUER pedaco do caminho, curto
+// que seja: os dos addons que ela mesma digitou (lmaddon.c). So o hash do host
+// fica aqui; dois hosts com o mesmo hash so redigem mais. Lido de varios fios.
+#define RL_PRIV 64
+static unsigned rlPriv[RL_PRIV], rlPrivProx;
+static unsigned rl_marcaHost(const char *h, unsigned n) {      // sem a porta; nunca 0
+  unsigned v = 2166136261u, i;
+  for (i = 0; i < n && h[i] != ':'; i++) v = (v ^ (unsigned)tolower((unsigned char)h[i])) * 16777619u;
+  return v ? v : 1u;
+}
+static const char *rl_autoridade(const char *url, unsigned *n) {
+  const char *e = url ? strstr(url, "://") : NULL, *a, *p;
+  if (!e) return NULL;
+  for (a = p = e + 3; *p && *p != '/' && *p != '?' && *p != '#'; p++) if (*p == '@') a = p + 1;
+  *n = (unsigned)(p - a);
+  return a;
+}
+void rede_log_privado(const char *url) {
+  unsigned n = 0, m, i;
+  const char *a = rl_autoridade(url, &n);
+  if (!a || !n) return;
+  m = rl_marcaHost(a, n);
+  for (i = 0; i < RL_PRIV; i++) if (__atomic_load_n(&rlPriv[i], __ATOMIC_RELAXED) == m) return;
+  __atomic_store_n(&rlPriv[__atomic_fetch_add(&rlPrivProx, 1u, __ATOMIC_RELAXED) % RL_PRIV], m, __ATOMIC_RELAXED);
+}
+static int rl_privado(const char *h, unsigned n) {
+  unsigned m = rl_marcaHost(h, n), i;
+  for (i = 0; i < RL_PRIV; i++) if (__atomic_load_n(&rlPriv[i], __ATOMIC_RELAXED) == m) return 1;
   return 0;
 }
 
@@ -141,7 +173,7 @@ int rede_segmento_suspeito(const char *s, unsigned n) {
 const char *rede_url_log(const char *url, char *dst, unsigned tam) {
   const char *e, *h, *a, *p, *fimHost;
   unsigned n = 0;
-  int chaveNoCaminho;
+  int chaveNoCaminho, privado;
   if (!dst || tam == 0) return "";
   dst[0] = 0;
   if (!url || !*url) return dst;
@@ -155,6 +187,7 @@ const char *rede_url_log(const char *url, char *dst, unsigned tam) {
   RL_POE(url, h - url);
   RL_POE(a, fimHost - a);
   chaveNoCaminho = rl_hostChaveNoCaminho(a, (unsigned)(fimHost - a));
+  privado = rl_privado(a, (unsigned)(fimHost - a));
   p = fimHost;
   while (*p == '/') {
     const char *s = p + 1, *f = s;
@@ -164,7 +197,8 @@ const char *rede_url_log(const char *url, char *dst, unsigned tam) {
     RL_POE("/", 1);
     if (f > s) {
       unsigned k = (unsigned)(f - s);
-      if (chaveNoCaminho) red = !(ultimo && rl_idTitulo(s, k));
+      if (privado) red = 1;
+      else if (chaveNoCaminho) red = !(ultimo && rl_idTitulo(s, k));
       else if (ultimo && rl_arquivoMidia(s, k)) red = 0;
       else red = rede_segmento_suspeito(s, k);
       if (red) RL_POE(RL_RED, sizeof RL_RED - 1);

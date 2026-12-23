@@ -12,6 +12,7 @@
 #include <time.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <dirent.h>
 #include <sys/stat.h>
 #ifdef _WIN32
 #include <direct.h>
@@ -43,34 +44,41 @@ char *dados_ler(const char *n) {
 }
 int dados_apagar(const char *n) { char p[500]; cam(n, p, sizeof p); return remove(p) == 0; }
 void legacytube_acao_pais(const char *a, int m, char *d, size_t n) { (void)m; snprintf(d, n, "%s", a); }
-static int ytTem = 1, ytPedidos;
+static int ytTem = 1, ytFora, ytPedidos;
 char *lmus_kotlin(const char *a, const char *b) { (void)a; (void)b; ytPedidos++; return strdup("{}"); }
 int legacytube_ler_itens(const char *j, LtItem *o, int max, char *e, size_t ne) {
   (void)j; (void)max; (void)e; (void)ne;
+  if (ytFora) return -1;
   if (!ytTem) return 0;
   memset(o, 0, sizeof *o);
   strcpy(o->id, "YTpar"); strcpy(o->titulo, "Night Drive"); strcpy(o->canal, "Neon Coast"); o->duracao = 201;
   return 1;
 }
 // Os addons de mentira: a.test e b.test tem a musica, c.test nao; `cai` = sem resposta.
-static char pedidos[8192]; static const char *cai = "", *preso = "";
-static int streamRuim;
+static char pedidos[8192]; static const char *cai = "", *preso = "", *quebra = "";
+static int streamRuim, streamPreso;
 int rede_pedir(const RedePedido *p, RedeResposta *r) {
-  char b[900] = "", h[64];
+  char b[4096] = "", h[64];
   int st = 200;
   memset(r, 0, sizeof *r);
   sscanf(p->url, "https://%63[^/?]", h);
   pthread_mutex_lock(&tr); if (strlen(pedidos) + strlen(p->url) + 2 < sizeof pedidos) { strcat(pedidos, p->url); strcat(pedidos, "\n"); } pthread_mutex_unlock(&tr);
   if (cai[0] && strstr(cai, h)) return 0;
   if (preso[0] && strstr(preso, h)) { r->status = 403; r->corpo = strdup("{}"); return 1; }
+  if (quebra[0] && strstr(quebra, h)) { r->status = 404; r->corpo = strdup("{}"); return 1; }
   if (!strcmp(h, "filmes.test")) snprintf(b, sizeof b, "{\"id\":\"f\",\"name\":\"F\",\"version\":\"1\",\"resources\":[\"stream\",\"catalog\"],\"types\":[\"movie\"]}");
   else if (strstr(p->url, "/manifest.json")) snprintf(b, sizeof b, "{\"id\":\"id.%.1s\",\"name\":\"Addon %.1s\",\"version\":\"1.0\",\"resources\":[\"search\",\"stream\"]}", h, h);
   else if (strstr(p->url, "/search")) {
     if (h[0] == 'c') snprintf(b, sizeof b, "{\"tracks\":[]}");
+    else if (strchr("qrst", h[0])) {                // 20 musicas so dele
+      size_t j = (size_t)snprintf(b, sizeof b, "{\"tracks\":[");
+      for (int i = 0; i < 20; i++) j += (size_t)snprintf(b + j, sizeof b - j, "%s{\"id\":\"%d\",\"title\":\"Tune %.1s %d\",\"artist\":\"Neon Coast\",\"duration\":100}", i ? "," : "", i, h, i);
+      snprintf(b + j, sizeof b - j, "]}");
+    }
     else snprintf(b, sizeof b, "{\"tracks\":[{\"id\":\"%.1s1\",\"title\":\"Night Drive\",\"artist\":\"Neon Coast\",\"duration\":200,\"format\":\"flac\"},"
                                "{\"id\":\"%.1s2\",\"title\":\"Only %.1s\",\"artist\":\"Neon Coast\",\"duration\":100}]}", h, h, h);
   } else if (strstr(p->url, "/stream/")) {
-    if (streamRuim) { r->status = 404; r->corpo = strdup("{}"); return 1; }
+    if (streamRuim || streamPreso) { r->status = streamRuim ? 404 : 403; r->corpo = strdup("{}"); return 1; }
     snprintf(b, sizeof b, "{\"url\":\"https://media.%s/x.flac\",\"codec\":\"flac\",\"bitDepth\":24,\"sampleRate\":96000}", h);
   } else st = 404;
   r->status = st; r->corpo = strdup(b); r->n_corpo = strlen(b);
@@ -79,16 +87,39 @@ int rede_pedir(const RedePedido *p, RedeResposta *r) {
 void rede_resposta_limpar(RedeResposta *r) { free(r->corpo); memset(r, 0, sizeof *r); }
 
 // --- ajuda ----------------------------------------------------------------------
-static char nomes[LMA_MAX + 1][64]; static int nNomes;
-static void umNome(void *u, const char *n) { (void)u; if (nNomes <= LMA_MAX) snprintf(nomes[nNomes++], sizeof nomes[0], "%s", n); }
+static char nomes[48][64]; static int nNomes;
+static void umNome(void *u, const char *n) { (void)u; if (nNomes < 48) snprintf(nomes[nNomes++], sizeof nomes[0], "%s", n); }
 static void listarNomes(void) { nNomes = 0; lmaddon_nomes(perfil, umNome, NULL); }
 static LmaCheque checar(const char *l) {
   LmaCheque c;
-  lmaddon_checar(l, -1);
+  lmaddon_checar(l, NULL);
+  for (int i = 0; i < 400; i++) { lmaddon_cheque(&c); if (c.estado != LMC_RODANDO) break; usleep(5000); }
+  return c;
+}
+static LmaCheque checarTroca(const char *l, const char *chave) {
+  LmaCheque c;
+  lmaddon_checar(l, chave);
   for (int i = 0; i < 400; i++) { lmaddon_cheque(&c); if (c.estado != LMC_RODANDO) break; usleep(5000); }
   return c;
 }
 static LmaVista ver(int i) { LmaVista v[LMA_MAX]; memset(v, 0, sizeof v); lmaddon_lista(v, LMA_MAX); return v[i]; }
+static void esperaCheque(void) {
+  for (int i = 0; i < 400; i++) { LmaVista v[LMA_MAX]; int n = lmaddon_lista(v, LMA_MAX), k = 0; for (int j = 0; j < n; j++) k += v[j].checando; if (!k) break; usleep(5000); }
+}
+// O que a LegaSync faz: grava a ficha (ou a tira) e manda reler.
+static void fichaDeFora(int p, const char *chave, const char *link) {
+  char n[64], t[300];
+  snprintf(n, sizeof n, "lm-addon-p%d-%s.txt", p, chave);
+  if (!link) { dados_apagar(n); return; }
+  snprintf(t, sizeof t, "addon1\nurl\t%s\nid\tid.x\nname\tDe fora\non\t1\n", link);
+  dados_gravar(n, t);
+}
+static int haArquivo(const char *pedaco) {
+  DIR *d = opendir(pasta); struct dirent *e; int n = 0;
+  while (d && (e = readdir(d))) n += strstr(e->d_name, pedaco) != NULL;
+  if (d) closedir(d);
+  return n;
+}
 static LmaQuero quero(const char *id) { LmaQuero q; memset(&q, 0, sizeof q); snprintf(q.id, sizeof q.id, "%s", id); strcpy(q.titulo, "Night Drive"); strcpy(q.artista, "Neon Coast"); q.dur = 200; return q; }
 static void esperaBusca(void) { for (int i = 0; i < 400 && lmaddon_buscando(); i++) usleep(5000); }
 static const char *toca(const LmaQuero *q) { static LmaToca t; memset(&t, 0, sizeof t); return lmaddon_resolver(q, 1, &t, NULL, NULL) ? t.nome : ""; }
@@ -127,11 +158,11 @@ int main(int c, char **v) {
   // A ordem manda; quem nao tem passa a vez.
   CHECA(!strcmp(toca(&q), "Addon a"));
   CHECA(strstr(pedidos, "https://a.test/OUTRO/stream/a1"));
-  lmaddon_mover(2, 0);
+  lmaddon_mover(ver(2).chave, 0);
   CHECA(!strcmp(ver(0).nome, "Addon c") && !strcmp(toca(&q), "Addon a"));
-  lmaddon_mover(2, 0);
+  lmaddon_mover(ver(2).chave, 0); lmaddon_mover("ffffffffffff", 1); lmaddon_mover(chB, 7);
   CHECA(!strcmp(toca(&q), "Addon b"));
-  lmaddon_ligar(0, 0); CHECA(!strcmp(toca(&q), "Addon a")); lmaddon_ligar(0, 1);
+  lmaddon_ligar(chB, 0); CHECA(!strcmp(toca(&q), "Addon a")); lmaddon_ligar(chB, 1);
 
   // Quem ja falhou nesta musica fica de fora.
   strcpy(q.tent[0], chB); q.nTent = 1; CHECA(!strcmp(toca(&q), "Addon a")); q.nTent = 0;
@@ -145,11 +176,24 @@ int main(int c, char **v) {
   SDL_Delay(5 * 60 * 1000 + 10); CHECA(!ver(0).pulando && !strcmp(toca(&q), "Addon b") && ver(0).estado == LMAE_OK);
   // 404 de UMA musica nao e falha do addon.
   streamRuim = 1; CHECA(!toca(&q)[0] && !ver(0).pulando && ver(0).estado == LMAE_OK); streamRuim = 0;
+  // Nem um 403 de uma musica; tres seguidos ja sao dele, e uma que toca zera a conta.
+  streamPreso = 1; CHECA(!toca(&q)[0] && !toca(&q)[0] && !ver(0).pulando && ver(0).estado == LMAE_OK);
+  streamPreso = 0; CHECA(!strcmp(toca(&q), "Addon b"));
+  streamPreso = 1; toca(&q); toca(&q); CHECA(ver(0).estado == LMAE_OK);
+  toca(&q); CHECA(ver(0).estado == LMAE_PRESO && ver(0).pulando); streamPreso = 0;
+  SDL_Delay(5 * 60 * 1000 + 10); CHECA(!strcmp(toca(&q), "Addon b") && ver(0).estado == LMAE_OK);
 
   // "Tocar de" fica com a musica; o grupo da busca vale so desta vez.
   lmaddon_escolher(q.id, chA); CHECA(!strcmp(toca(&q), "Addon a"));
-  strcpy(q.agora, chB); CHECA(!strcmp(toca(&q), "Addon b")); q.agora[0] = 0;
-  lmaddon_escolher(q.id, LMA_YT); CHECA(lmaddon_quer_yt(&q) && !toca(&q)[0]);
+  strcpy(q.agora, chB); CHECA(!strcmp(toca(&q), "Addon b"));
+  // O grupo da busca nao tocou: vale o "Tocar de", e so depois a ordem.
+  strcpy(q.tent[0], chB); q.nTent = 1; CHECA(!strcmp(toca(&q), "Addon a")); q.nTent = 0;
+  strcpy(q.agora, ver(1).chave); CHECA(!strcmp(ver(1).nome, "Addon c") && !strcmp(toca(&q), "Addon a"));
+  strcpy(q.agora, LMA_YT); CHECA(lmaddon_quer_yt(&q));
+  strcpy(q.tent[0], LMA_YT); q.nTent = 1; CHECA(!lmaddon_quer_yt(&q) && !strcmp(toca(&q), "Addon a")); q.nTent = 0;
+  lmaddon_escolher(q.id, LMA_YT); strcpy(q.agora, ver(1).chave); CHECA(!lmaddon_quer_yt(&q) && !toca(&q)[0]);   // o c nao tem: YouTube Music
+  q.agora[0] = 0;
+  CHECA(lmaddon_quer_yt(&q) && !toca(&q)[0]);
   strcpy(q.tent[0], LMA_YT); q.nTent = 1; CHECA(!lmaddon_quer_yt(&q) && !strcmp(toca(&q), "Addon b")); q.nTent = 0;
   lmaddon_escolher(q.id, ""); lmaddon_escolha(q.id, s, sizeof s); CHECA(!s[0]);
   // Sem duracao nao da para ter certeza: YouTube Music.
@@ -167,16 +211,27 @@ int main(int c, char **v) {
   }
   CHECA(!strcmp(toca(&q), s));
   lmaddon_tocou(idA);
-  { char yt[24]; ytPedidos = 0;
+  { char yt[24]; LtItem it; ytPedidos = 0;
     CHECA(lmaddon_yt_agora("adn:perdida00000", "Night Drive", "Neon Coast", 200, yt, sizeof yt) && !strcmp(yt, "YTpar"));
-    CHECA(lmaddon_yt_agora("adn:perdida00000", "Night Drive", "Neon Coast", 200, yt, sizeof yt) && ytPedidos == 1); }
+    CHECA(lmaddon_yt_agora("adn:perdida00000", "Night Drive", "Neon Coast", 200, yt, sizeof yt) && ytPedidos == 1);
+    // Sem a duracao: so titulo e artista iguais, e um "nao" nao vale para sempre.
+    CHECA(lmaddon_yt_agora("adn:semduracao1", "Night Drive (Official Video)", "Neon Coast", 0, yt, sizeof yt) && !strcmp(yt, "YTpar"));
+    CHECA(!lmaddon_yt_agora("adn:semduracao2", "Night Drive Two", "Neon Coast", 0, yt, sizeof yt));
+    CHECA(!lmaddon_yt_agora("adn:semduracao3", "Night Drive", "Outro", 0, yt, sizeof yt));
+    // Uma falha de rede: a resposta e "nao", mas pouco depois ele tenta de novo.
+    memset(&it, 0, sizeof it); strcpy(it.id, "adn:semrede00000"); strcpy(it.titulo, "Night Drive"); strcpy(it.canal, "Neon Coast"); it.duracao = 200;
+    ytFora = 1; for (n = 0; n < 400 && !lmaddon_yt(&it, yt, sizeof yt); n++) usleep(5000);
+    ytPedidos = 0; CHECA(lmaddon_yt(&it, yt, sizeof yt) == -1 && lmaddon_yt(&it, yt, sizeof yt) == -1 && !ytPedidos);
+    ytFora = 0; SDL_Delay(16000);
+    for (n = 0; n < 400 && !lmaddon_yt(&it, yt, sizeof yt); n++) usleep(5000);
+    CHECA(!strcmp(yt, "YTpar") && ytPedidos == 1); }
 
   // Outro perfil: outra lista. De volta: tudo do disco.
   perfil = 2; CHECA(lmaddon_n() == 0);
   perfil = 1; CHECA(lmaddon_n() == 3 && !strcmp(ver(0).nome, "Addon b"));
   CHECA(!strcmp(toca(&q), s));
   // Remover tira os arquivos.
-  lmaddon_remover(0); CHECA(lmaddon_n() == 2 && strcmp(ver(0).nome, "Addon b"));
+  lmaddon_remover(chB); lmaddon_remover(chB); CHECA(lmaddon_n() == 2 && strcmp(ver(0).nome, "Addon b"));
   perfil = 2; lmaddon_n(); perfil = 1; CHECA(lmaddon_n() == 2);
   // LegaSync: outro aparelho recebe so o que lmaddon_nomes da; remover la tira daqui.
   { char tv[300], fone[300], *c[LMA_MAX + 1], man[80], sai[64], fica[80];
@@ -207,6 +262,72 @@ int main(int c, char **v) {
     { char *m = dados_ler(man); CHECA(m == NULL); free(m); }
     listarNomes(); CHECA(nNomes == 2);
     strcpy(pasta, tv); lmaddon_recarregar(); CHECA(lmaddon_n() == 2); }
+
+  // Um link que parou de funcionar e chega novo pela LegaSync: e verificado de novo
+  // e volta a tocar, tambem quando chegou com outro perfil na tela.
+  { char k[16]; LmaVista v;
+    snprintf(k, sizeof k, "%s", ver(1).chave); CHECA(!strcmp(k, chA));
+    lmaddon_mover(k, 0); lmaddon_escolher(q.id, ""); q = quero("yt00000001");
+    quebra = "a.test"; lmaddon_rechecar(k); esperaCheque(); v = ver(0); CHECA(v.estado == LMAE_QUEBRADO && !toca(&q)[0]);
+    lmaddon_recarregar(); CHECA(ver(0).estado == LMAE_QUEBRADO);                    // o mesmo link: nada muda
+    fichaDeFora(1, k, "https://d.test/SEGREDO"); lmaddon_recarregar(); v = ver(0);
+    CHECA(v.estado == LMAE_NOVO && !v.versao[0] && v.haSeg == -1 && !strcmp(v.host, "d.test"));
+    lmaddon_checar_novos(); esperaCheque(); CHECA(ver(0).estado == LMAE_OK && !strcmp(toca(&q), "Addon d"));
+    quebra = "d.test"; lmaddon_rechecar(k); esperaCheque(); CHECA(ver(0).estado == LMAE_QUEBRADO);
+    perfil = 2; CHECA(lmaddon_n() == 0); fichaDeFora(1, k, "https://e.test"); perfil = 1;
+    CHECA(ver(0).estado == LMAE_NOVO && !strcmp(ver(0).host, "e.test") && !strcmp(toca(&q), "De fora") && ver(0).estado == LMAE_OK); quebra = ""; }
+
+  // Mudar o link: vale para o addon escolhido, mesmo que a lista ande no meio.
+  { char x[16], y[16];
+    checar("https://f.test"); CHECA(lmaddon_adicionar() == 2);
+    snprintf(x, sizeof x, "%s", ver(0).chave); snprintf(y, sizeof y, "%s", ver(2).chave);
+    CHECA(checarTroca("https://g.test", x).estado == LMC_OK);
+    lmaddon_mover(x, 2);
+    CHECA(lmaddon_adicionar() == 2 && !strcmp(ver(2).chave, x) && !strcmp(ver(2).host, "g.test") && !strcmp(ver(1).host, "f.test"));
+    ch = checar("https://f.test/SEGREDO2"); CHECA(ch.estado == LMC_JATEM && ch.ja == 1);
+    lmaddon_mover(y, 0); lmaddon_cheque(&ch); CHECA(ch.ja == 0);
+    CHECA(lmaddon_usar_link_novo() == 0 && !strcmp(ver(0).chave, y) && !strcmp(ver(2).host, "g.test"));
+    // O que ja estava na lista foi removido em outro aparelho: o link e de um addon novo.
+    ch = checar("https://f.test/SEGREDO3"); CHECA(ch.estado == LMC_JATEM);
+    fichaDeFora(1, y, NULL); lmaddon_recarregar(); lmaddon_cheque(&ch);
+    CHECA(ch.estado == LMC_OK && ch.ja == -1 && !strcmp(ch.nome, "Addon f") && lmaddon_usar_link_novo() == -1 && lmaddon_adicionar() == 2);
+    // O que ia mudar de link foi removido: nada muda.
+    snprintf(y, sizeof y, "%s", ver(2).chave); CHECA(checarTroca("https://h.test", y).estado == LMC_OK);
+    fichaDeFora(1, y, NULL); lmaddon_recarregar(); CHECA(lmaddon_adicionar() == -1 && lmaddon_n() == 2); }
+
+  // Dois aparelhos juntos com mais do que cabe: a LegaSync ve todos, e o que
+  // nao coube entra quando vaga um lugar.
+  { char k[16], l[40], ult[16];
+    while (lmaddon_n()) lmaddon_remover(ver(0).chave);
+    CHECA(!haArquivo("lm-addon-p1-") && !haArquivo("addon-man-p1-"));
+    for (int i = 14; i >= 0; i--) { snprintf(k, sizeof k, "%012x", 0xabc000 + i); snprintf(l, sizeof l, "https://m%02d.test", i); fichaDeFora(1, k, l); }
+    lmaddon_recarregar(); CHECA(lmaddon_n() == LMA_MAX);
+    listarNomes(); CHECA(nNomes == 16);
+    for (int i = 0; i < LMA_MAX; i++) { snprintf(k, sizeof k, "%012x", 0xabc000 + i); CHECA(!strcmp(ver(i).chave, k)); }
+    CHECA(checar("https://n.test").estado == LMC_CHEIO);
+    snprintf(ult, sizeof ult, "%012x", 0xabc000 + 12);
+    lmaddon_remover(ver(3).chave); CHECA(lmaddon_n() == LMA_MAX && !strcmp(ver(LMA_MAX - 1).chave, ult));
+    listarNomes(); CHECA(nNomes == 15);
+    lmaddon_remover(ver(0).chave); lmaddon_remover(ver(0).chave); lmaddon_remover(ver(0).chave);
+    CHECA(lmaddon_n() == 11); listarNomes(); CHECA(nNomes == 12); }
+
+  // A busca em muitos: cada um tem a sua parte da tela.
+  { int por[4] = {0};
+    while (lmaddon_n()) lmaddon_remover(ver(0).chave);
+    for (int i = 0; i < 4; i++) { snprintf(s, sizeof s, "https://%c.test", "qrst"[i]); checar(s); CHECA(lmaddon_adicionar() == i); }
+    lmaddon_buscar("tune"); esperaBusca(); n = lmaddon_achados(a, 60); CHECA(n == 60);
+    for (int i = 0; i < n; i++) for (int j = 0; j < 4; j++) por[j] += !strcmp(a[i].chave, ver(j).chave);
+    CHECA(por[0] == 15 && por[1] == 15 && por[2] == 15 && por[3] == 15);
+    lmaddon_remover(ver(3).chave); lmaddon_buscar("tune"); esperaBusca(); CHECA(lmaddon_achados_n() == 60);
+    lmaddon_remover(ver(0).chave); lmaddon_buscar("tune"); esperaBusca(); CHECA(lmaddon_achados_n() == 40); }
+
+  // Saiu da conta: nada de addon nenhum, de perfil nenhum, fica no aparelho.
+  lmaddon_buscar("tune"); esperaBusca(); lmaddon_achados(a, 1); lmaddon_tocou(a[0].it.id); lmaddon_escolher("yt1", ver(0).chave);
+  perfil = 3; checar("https://b.test"); CHECA(lmaddon_adicionar() == 0); dados_gravar("legacymusic-outra-p1.txt", "fica\n");
+  CHECA(haArquivo("lm-addon-p1-") == 2 && haArquivo("lm-addon-p3-") == 1 && haArquivo("legacymusic-adn-p1") && haArquivo("legacymusic-fonte-p1") && haArquivo("addon-man-p3-"));
+  lmaddon_esquecer_todos();
+  CHECA(!haArquivo("lm-addon-") && !haArquivo("legacymusic-addon") && !haArquivo("legacymusic-adn") && !haArquivo("legacymusic-fonte") && haArquivo("legacymusic-outra-p1"));
+  CHECA(lmaddon_n() == 0 && !lmaddon_achados_n() && !lmaddon_fontes(NULL, 0)); perfil = 1; CHECA(lmaddon_n() == 0);
   if (falhas) { printf("lmaddon_rede: %d falha(s)\n", falhas); return 1; }
   printf("lmaddon_rede: ok\n");
   return 0;

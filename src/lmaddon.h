@@ -38,17 +38,19 @@ int  lmaddon_n(void);
 int  lmaddon_lista(LmaVista *out, int max);      // na ordem de perguntar
 int  lmaddon_resumo(int *ligados);               // quantos ha
 unsigned lmaddon_geracao(void);                  // muda quando a lista muda
-int  lmaddon_qualidades(int i, LmaOpcao *out, int max);
-void lmaddon_ligar(int i, int ligado);
-void lmaddon_renomear(int i, const char *nome);
-void lmaddon_qualidade(int i, int q);
-void lmaddon_mover(int de, int para);
-void lmaddon_remover(int i);
-void lmaddon_rechecar(int i);
+// Pela chave (LmaVista.chave), nunca pelo lugar: a LegaSync muda a lista por baixo.
+int  lmaddon_qualidades(const char *chave, LmaOpcao *out, int max);
+void lmaddon_ligar(const char *chave, int ligado);
+void lmaddon_renomear(const char *chave, const char *nome);
+void lmaddon_qualidade(const char *chave, int q);
+void lmaddon_mover(const char *chave, int para);         // para = lugar novo (0..n-1)
+void lmaddon_remover(const char *chave);
+void lmaddon_rechecar(const char *chave);
 // Verifica os que chegaram de outro aparelho e nunca foram verificados aqui.
 void lmaddon_checar_novos(void);
 void lmaddon_recarregar(void);                   // a LegaSync escreveu os arquivos
 void lmaddon_nomes(int perfil, void (*cb)(void *u, const char *nome), void *u);
+void lmaddon_esquecer_todos(void);               // saiu da conta: todos os perfis
 
 // --- verificar um link (nada entra na lista ate lmaddon_adicionar) --------------
 enum { LMC_NADA = 0, LMC_RODANDO, LMC_OK, LMC_FILMES, LMC_PRESO, LMC_SEM, LMC_INSEGURO, LMC_NAOE, LMC_JATEM, LMC_JATEM_IGUAL, LMC_CHEIO };
@@ -57,9 +59,9 @@ typedef struct {
   char host[128], nome[80], versao[24], qualRotulo[64];
   int  casa, nQual;
   unsigned ms;
-  int  ja;                 // LMC_JATEM*: o lugar dele na lista
+  int  ja;                 // LMC_JATEM*: o lugar dele na lista agora; -1 nos outros
 } LmaCheque;
-void lmaddon_checar(const char *link, int troca);   // troca >= 0: link novo daquele addon
+void lmaddon_checar(const char *link, const char *troca);   // troca: a chave do addon que muda de link, ou NULL
 void lmaddon_checar_parar(void);
 void lmaddon_cheque(LmaCheque *out);
 int  lmaddon_cheque_qualidades(LmaOpcao *out, int max, int *sel);   // LMC_OK: as que o addon oferece
