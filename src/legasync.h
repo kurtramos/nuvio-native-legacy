@@ -47,10 +47,13 @@ char *legasync_exportar(const char *base);
 int  legasync_aplicar_blob(const char *blob);
 // O mesmo, com o objeto da copia na mao (aponta para o '{'): o do Google Drive.
 int  legasync_aplicar_objeto(const char *obj);
-// Saiu da conta: tira as marcas de todos os perfis e as copias que ainda iam
-// ser aplicadas. Chamar ANTES de apagar os arquivos da pessoa: com a marca no
-// disco e o arquivo fora, a conferencia seguinte le "apagado nesta TV agora",
-// que vence a copia da conta e apaga as listas em todos os aparelhos.
+// Saiu da conta: tira as marcas do que sai do disco, em todos os perfis, e as
+// copias que ainda iam ser aplicadas. Chamar ANTES de apagar os arquivos da
+// pessoa: com a marca no disco e o arquivo fora, a conferencia seguinte le
+// "apagado nesta TV agora", que vence a copia da conta e apaga as listas em
+// todos os aparelhos. O que fica no aparelho (a biblioteca, os favoritos do guia)
+// fica tambem com a marca: se a mesma pessoa voltar, o que ela mudou e ainda nao
+// tinha subido vale. Para outra pessoa, nenhuma marca vale.
 void legasync_esquecer(void);
 // O ajuste foi ligado/desligado (ajustes.c).
 void legasync_ajuste_mudou(void);
@@ -74,7 +77,9 @@ void legasync_nome_local(const char *generico, int perfil, char *dst, unsigned n
 // copia v2, ms depois); `c` o conteudo (NULL na marca sem conteudo).
 #define LS_MAX_ENT 96
 typedef struct { char g[64]; unsigned long long h; long long t; char *c; } LsArq;
-typedef struct { LsArq a[LS_MAX_ENT]; int n; } LsCopia;
+// `conta`: so no estado local, de quem sao as marcas (hash do usuario do Nuvio; 0 =
+// nao se sabe, ou so o Google Drive).
+typedef struct { LsArq a[LS_MAX_ENT]; int n; unsigned long long conta; } LsCopia;
 void   ls_copia_limpar(LsCopia *c);                       // libera os conteudos; n = 0
 LsArq *ls_achar(LsCopia *c, const char *g);
 LsArq *ls_por(LsCopia *c, const char *g);                 // acha ou cria (zerada); NULL cheia

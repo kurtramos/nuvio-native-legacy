@@ -11908,6 +11908,7 @@ static void eventoTela(const SDL_Event *e) {
       // pedeConfirmacao, acima): o primeiro arma e a linha diz o que o
       // proximo faz; qualquer movimento desarma (focar).
       sessao_sair();
+      legasync_esquecer();   // antes de qualquer arquivo sair do disco (legasync.h)
       traktauth_esquecer();
       simklauth_esquecer();
       simkl_esquecer();

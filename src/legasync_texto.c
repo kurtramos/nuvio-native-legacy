@@ -44,7 +44,7 @@ void legasync_nome_local(const char *generico, int perfil, char *dst, unsigned n
 void ls_copia_limpar(LsCopia *c) {
   if (!c) return;
   for (int i = 0; i < c->n; i++) { free(c->a[i].c); c->a[i].c = NULL; }
-  c->n = 0;
+  c->n = 0; c->conta = 0;
 }
 
 LsArq *ls_achar(LsCopia *c, const char *g) {
@@ -271,7 +271,7 @@ char *ls_copia_texto(const LsCopia *c, const char *de, size_t maxBytes) {
   return r;
 }
 
-// Estado local: "v\t3", "recebido\t0|1" e uma linha por arquivo
+// Estado local: "v\t3", "recebido\t0|1", "conta\t<hash>" e uma linha por arquivo
 // "m\t<hash>\t<t>\t<nome generico>". O formato antigo ("hash\t..\nt\t..")
 // vira tLegado: a TV ja trocava copias com a conta.
 int ls_estado_ler(const char *s, LsCopia *m, int *recebido, long long *tLegado) {
@@ -296,6 +296,7 @@ int ls_estado_ler(const char *s, LsCopia *m, int *recebido, long long *tLegado) 
     if (n < sizeof linha) {
       memcpy(linha, l, n); linha[n] = 0;
       if (sscanf(linha, "recebido\t%d", &r) == 1) { if (recebido) *recebido = r != 0; }
+      else if (sscanf(linha, "conta\t%llx", &h) == 1) m->conta = h;
       else if (sscanf(linha, "m\t%llx\t%lld\t%95[^\n]", &h, &t, g) == 3) {
         LsArq *e = ls_por(m, g);
         if (e) { e->h = h; e->t = t; }
@@ -307,11 +308,12 @@ int ls_estado_ler(const char *s, LsCopia *m, int *recebido, long long *tLegado) 
 }
 
 char *ls_estado_texto(const LsCopia *m, int recebido) {
-  size_t cap = 32 + (size_t)(m ? m->n : 0) * 120;
+  size_t cap = 72 + (size_t)(m ? m->n : 0) * 120;
   char *s = malloc(cap);
   size_t w;
   if (!s) return NULL;
   w = (size_t)snprintf(s, cap, "v\t3\nrecebido\t%d\n", recebido ? 1 : 0);
+  if (m && m->conta) w += (size_t)snprintf(s + w, cap - w, "conta\t%llx\n", m->conta);
   for (int i = 0; m && i < m->n && w < cap; i++)
     w += (size_t)snprintf(s + w, cap - w, "m\t%llx\t%lld\t%s\n", m->a[i].h, m->a[i].t, m->a[i].g);
   return s;

@@ -141,12 +141,23 @@ static char *lerSincronizavel(const char *nome) {
 // --- estado local (por perfil, nunca sobe) ------------------------------------
 // As marcas por arquivo e o "recebido" (ver legasync.h). legasync-p{P}.txt.
 static void nomeEstado(int p, char *d, unsigned n) { snprintf(d, n, "legasync-p%d.txt", p); }
+static unsigned long long contaAgora(void) {   // 0 = ninguem
+  const char *u = sessao_logada() ? sessao_usuario() : "";
+  return u[0] ? legasync_hash(0, u) : 0;
+}
+static int abriuLogado = -1;   // havia uma sessao guardada quando o app abriu (-1: ainda nao olhou)
 static void estadoLer(int p, LsCopia *m, int *recebido, long long *tLegado) {
+  unsigned long long c = contaAgora();
   char nome[40], *s;
   nomeEstado(p, nome, sizeof nome);
   s = dados_ler(nome);
   ls_estado_ler(s, m, recebido, tLegado);
   free(s);
+  // Marcas de outra pessoa nao valem. As de uma versao antiga nao dizem de quem
+  // sao: valem para quem ja estava nesta TV. Se ninguem estava, quem saiu naquela
+  // versao deixou marcas de listas que ja nao estao aqui (ver legasync_esquecer).
+  if (c && (m->conta ? m->conta != c : abriuLogado == 0)) { ls_copia_limpar(m); *recebido = 0; *tLegado = 0; }
+  if (c) m->conta = c;
 }
 static void estadoGravar(int p, const LsCopia *m, int recebido) {
   char nome[40], *s = ls_estado_texto(m, recebido);
@@ -342,6 +353,7 @@ void legasync_passo(void) {
   int p, recebido;
   long long tLegado;
   LsCopia *m;
+  if (abriuLogado < 0) abriuLogado = sessao_logada();
   passoDrive(agora);
   if (agora < lsProxima) return;
   lsProxima = agora + 10000u;
@@ -365,8 +377,30 @@ void legasync_passo(void) {
   free(m);
 }
 
+// O que sair da conta NAO apaga do aparelho (sync_esquecer_usuario). Na duvida, fora
+// daqui: um nome a menos perde o que mudou nos ultimos minutos; um a mais, com o
+// arquivo apagado e outro criado sem conta, trocaria a lista que esta na conta.
+static int ficaNoAparelho(const char *g) {
+  static const char *const F[] = { "legacytube-", "guia-categorias-", "guia-ltv-fav-", "guia-addons-", "guia-filtro-", "ltv-epgmapa", "arena-" };
+  for (unsigned i = 0; i < sizeof F / sizeof *F; i++) if (!strncmp(g, F[i], strlen(F[i]))) return 1;
+  return 0;
+}
 void legasync_esquecer(void) {
-  dados_apagar_prefixo("legasync-p");
+  LsCopia *m = calloc(1, sizeof *m);
+  for (int p = 0; p <= 32; p++) {                     // 32: ver ajustes_perfil_esquecer
+    char nome[40];
+    int recebido = 0;
+    long long tLegado = 0;
+    nomeEstado(p, nome, sizeof nome);
+    if (m) estadoLer(p, m, &recebido, &tLegado);
+    if (!m || !m->conta) { dados_apagar(nome); continue; }
+    if (recebido && p == perfis_ativo() && ajustes_legasync_livetv()) varrer(p, m, recebido, tLegado);   // o que mudou nos ultimos segundos
+    for (int i = 0; i < m->n; ) if (m->a[i].t > 1 && ficaNoAparelho(m->a[i].g)) i++; else m->a[i] = m->a[--m->n];
+    // Sem "recebido": a conta e lida de novo antes de esta TV enviar, e o que
+    // aparecer ou sumir ate la perde para a copia dela (varrer).
+    if (m->n) estadoGravar(p, m, 0); else dados_apagar(nome);
+  }
+  free(m);
   free(contaCopia);
   contaCopia = NULL; contaCopiaP = -1;
   pthread_mutex_lock(&driveMu);

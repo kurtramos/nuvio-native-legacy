@@ -52,7 +52,9 @@ static int tem(const char *n, const char *trecho) { char *s = dados_ler(n); int 
 static Uint32 relogio = 1000;
 Uint32 SDL_GetTicks(void) { return relogio += 20000u; }        // cada passo ja confere os arquivos
 int perfis_ativo(void) { return 1; }
-int sessao_logada(void) { return 1; }
+static const char *quem = "ana";                                // quem esta na conta; "" = ninguem
+int sessao_logada(void) { return quem[0] != 0; }
+const char *sessao_usuario(void) { return quem; }
 int ajustes_legasync_livetv(void) { return 1; }
 void ajustes_legasync_livetv_ligar(void) {}
 void ajustes_legasync_espelhar(void) {}
@@ -88,6 +90,9 @@ int legadrive_enviar(int p, const char *id, const char *t, int conta) { (void)p;
 static const char *CONTAS = "next\t2\naccount\t1\t2\t1\tCasa\n", *M3U = "url\thttp://a.test/1.m3u\n", *ADN = "addon1\nurl\thttps://a.test/chave-da-ana\n";
 static char *blob(const char *copia) { size_t n = strlen(copia ? copia : "") + 40; char *s = malloc(n); if (copia) snprintf(s, n, "{\"legasync_v1\":%s}", copia); else snprintf(s, n, "{}"); return s; }
 static void chega(const char *copia) { char *b = blob(copia); legasync_aplicar_blob(b); free(b); }
+// A copia que sobe agora, sobre a da conta. Quem chama libera.
+static char *sobe(const char *conta) { char *b = blob(conta), *c = legasync_exportar(b); free(b); return c; }
+static int naCopia(const char *c, const char *trecho) { return c && strstr(c, trecho) != NULL; }
 static int iptvDa(const char *copia) { return copia && strstr(copia, "1.m3u") != NULL; }
 // A pessoa, com as listas dela nesta TV; devolve a copia que a conta guarda.
 static char *umaPessoa(void) {
@@ -102,12 +107,27 @@ static char *umaPessoa(void) {
 }
 // O que sync_esquecer_usuario apaga (iptv_contas_esquecer_todas, lmaddon_esquecer_todos).
 static void apagarDela(void) { dados_apagar_prefixo("livetv-contas-p"); dados_apagar_prefixo("m3u-p"); dados_apagar_prefixo("lm-addon-"); }
+// Ajustes > Sair da conta (AJ_SAIR e sync_esquecer_usuario).
+static void sair(void) { quem = ""; legasync_esquecer(); apagarDela(); legasync_esquecer(); }
+// Uma TV que ficou fora da conta com a versao antiga, e esta agora acabou de abrir.
+static int abriuFora(void) {
+  char *casa = umaPessoa(), *c;
+  apagarDela();                                             // a versao antiga: so as listas saiam, as marcas ficavam
+  { char *e = dados_ler("legasync-p1.txt"), *k = e ? strstr(e, "conta\t") : NULL, *f = k ? strchr(k, '\n') : NULL;
+    CHECA(e && f); if (f) memmove(k, f + 1, strlen(f + 1) + 1); if (e) dados_gravar("legasync-p1.txt", e); free(e); }
+  legasync_passo(); chega(casa); legasync_passo();
+  c = sobe(casa); CHECA(tem("m3u-p1-s1.txt", "a.test") && iptvDa(c) && naCopia(c, "chave-da-ana"));
+  free(c); free(casa);
+  if (falhas) printf("legasync_sair (abriu fora da conta): %d falha(s)\n", falhas); else printf("legasync_sair (abriu fora da conta): ok\n");
+  return falhas != 0;
+}
 
 int main(int argc, char **argv) {
   char *casa, *b, *volta, *outra;
   int k;
   if (argc < 2) return 2;
   snprintf(pasta, sizeof pasta, "%s", argv[1]);
+  if (argc > 2) { quem = ""; legasync_passo(); quem = "ana"; return abriuFora(); }
   // 1. O defeito, como era: as marcas ficam, e a conta perde as listas.
   casa = umaPessoa(); apagarDela(); chega(casa); legasync_passo();
   b = blob(casa); volta = legasync_exportar(b);
@@ -128,14 +148,47 @@ int main(int argc, char **argv) {
   CHECA(volta && strstr(volta, "b.test") && !strstr(volta, "a.test") && !strstr(volta, "chave-da-ana"));
   free(b); free(volta); free(outra);
   // 4. Uma copia do Drive que ja tinha chegado quando a pessoa saiu nao entra.
-  legasync_esquecer(); apagarDela(); drive = 1; noDrive = casa; relogio = 100000;
+  quem = "ana"; legasync_esquecer(); apagarDela(); drive = 1; noDrive = casa; relogio = 100000;
   legasync_passo();
   for (k = 0; k < 400 && !__atomic_load_n(&rodadas, __ATOMIC_SEQ_CST); k++) usleep(5000);
   usleep(50000);
   legasync_esquecer(); drive = 0; legasync_passo();
   CHECA(rodadas == 1 && !tem("m3u-p1-s1.txt", "a.test"));
   free(casa);
-  // 5. Tabela cheia de marcas de apagado: o arquivo novo toma a mais velha.
+  // 6. O que ela mudou e ainda nao tinha subido vale quando ELA volta: a biblioteca
+  // e o guia ficam no aparelho. As listas voltam da conta.
+  { char *c; const char *BIB = "legacytube-p1.txt", *FAV = "guia-ltv-fav-p1.txt";
+    dados_apagar(BIB); dados_apagar(FAV); casa = umaPessoa(); free(casa);
+    dados_gravar(BIB, "bib antiga\n"); dados_gravar(FAV, "fav antigo\n"); legasync_passo(); casa = sobe(NULL); CHECA(naCopia(casa, "bib antiga") && naCopia(casa, "fav antigo"));
+    dados_gravar(BIB, "bib nova\n"); legasync_passo();                       // marcada, e nao subiu
+    dados_gravar(FAV, "fav novo\n");                                         // nem marcada: nos ultimos segundos
+    sair(); CHECA(tem("legasync-p1.txt", "legacytube-") && !tem("legasync-p1.txt", "m3u-") && !tem("legasync-p1.txt", "lm-addon-") && !tem("legasync-p1.txt", "ana"));
+    quem = "ana"; legasync_passo(); CHECA(!(c = sobe(casa))); free(c);      // antes de ler a conta, nada sobe
+    chega(casa); legasync_passo(); c = sobe(casa);
+    CHECA(tem(BIB, "bib nova") && tem(FAV, "fav novo") && tem("m3u-p1-s1.txt", "a.test"));
+    CHECA(naCopia(c, "bib nova") && naCopia(c, "fav novo") && iptvDa(c) && naCopia(c, "chave-da-ana")); free(c);
+    // Ela esvaziou a biblioteca antes de sair: continua vazia.
+    dados_apagar(BIB); legasync_passo(); sair(); quem = "ana"; legasync_passo(); chega(casa); legasync_passo(); c = sobe(casa);
+    CHECA(!tem(BIB, "bib") && !naCopia(c, "bib antiga") && tem(FAV, "fav novo")); free(c);
+    // Fora da conta, uma lista nova pega o mesmo nome e a biblioteca muda: a conta vence.
+    dados_gravar(BIB, "bib antiga\n"); legasync_passo(); free(casa); casa = sobe(NULL);
+    sair(); dados_gravar("livetv-contas-p1.txt", "next\t2\naccount\t1\t2\t1\tVisita\n"); dados_gravar("m3u-p1-s1.txt", "url\thttp://visita.test/2.m3u\n"); dados_gravar(BIB, "bib da visita\n");
+    legasync_passo(); quem = "ana"; legasync_passo(); chega(casa); legasync_passo(); c = sobe(casa);
+    CHECA(tem("m3u-p1-s1.txt", "a.test") && tem("livetv-contas-p1.txt", "Casa") && tem(BIB, "bib antiga"));
+    CHECA(iptvDa(c) && !naCopia(c, "visita")); free(c);
+    // 7. OUTRA pessoa entra: as marcas da ana, mais novas, nao valem contra a conta dela.
+    dados_gravar(BIB, "bib da ana\n"); legasync_passo(); sair(); quem = "bia";
+    outra = strdup("{\"v\":3,\"t\":5,\"h\":\"0\",\"de\":\"x\",\"arquivos\":{\"legacytube-p{P}.txt\":\"bib da bia\\n\",\"livetv-contas-p{P}.txt\":\"next\\t2\\naccount\\t1\\t2\\t1\\tOutra\\n\",\"m3u-p{P}-s1.txt\":\"url\\thttp://b.test/9.m3u\\n\"},\"marcas\":{\"legacytube-p{P}.txt\":\"1:5\",\"livetv-contas-p{P}.txt\":\"1:5\",\"m3u-p{P}-s1.txt\":\"1:5\"}}");
+    legasync_passo(); chega(outra); legasync_passo(); c = sobe(outra);
+    CHECA(tem(BIB, "bib da bia") && tem("m3u-p1-s1.txt", "b.test") && naCopia(c, "bib da bia") && naCopia(c, "b.test") && !naCopia(c, "bib da ana") && !naCopia(c, "a.test")); free(c);
+    // 8. A sessao foi recusada e outra pessoa entrou SEM "Sair": idem, nos dois sentidos.
+    quem = ""; legasync_passo(); quem = "ana"; legasync_passo(); CHECA(!(c = sobe(casa))); free(c); chega(casa); legasync_passo(); c = sobe(casa);
+    CHECA(tem(BIB, "bib antiga") && tem("m3u-p1-s1.txt", "a.test") && !naCopia(c, "bib da bia") && !naCopia(c, "b.test")); free(c);
+    // E a MESMA pessoa: nada se perde.
+    dados_gravar(BIB, "bib mais nova\n"); legasync_passo(); quem = ""; legasync_passo(); quem = "ana"; chega(casa); legasync_passo(); c = sobe(casa);
+    CHECA(tem(BIB, "bib mais nova") && naCopia(c, "bib mais nova")); free(c);
+    free(casa); free(outra); }
+  // 9. Tabela cheia de marcas de apagado: o arquivo novo toma a mais velha.
   { static LsCopia c; LsArq *e; char g[64];
     for (k = 0; k < LS_MAX_ENT; k++) { snprintf(g, sizeof g, "m3u-p{P}-s%d.txt", k); e = ls_por(&c, g); e->h = k == 3 ? 7 : 0; e->t = 1000 + (k == 5 ? -900 : k); }
     CHECA(!ls_por(&c, "novo") && (e = ls_por_vivo(&c, "novo")) && e == &c.a[5] && !e->t && !ls_achar(&c, "m3u-p{P}-s5.txt") && ls_achar(&c, "m3u-p{P}-s3.txt") && c.n == LS_MAX_ENT);

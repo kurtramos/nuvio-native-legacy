@@ -23,5 +23,6 @@ static inline void glTexSubImage2D(GLenum a, GLint b, GLint x, GLint y, GLsizei 
 H
 $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -DNV_GLES_NO_MAC src/legasync.c src/legasync_texto.c src/js.c src/jsw.c tests/legasync_sair.c \
   -I"$d/inc" -Isrc -lpthread -lm -o "$d/t" -O1 -g
-"$d/t" "$d/dados" > "$d/saida" 2>&1 || { cat "$d/saida"; exit 1; }
+mkdir "$d/dados2"
+{ "$d/t" "$d/dados" && "$d/t" "$d/dados2" fora; } > "$d/saida" 2>&1 || { cat "$d/saida"; exit 1; }
 grep -v '^\[legasync\]' "$d/saida"
