@@ -6142,7 +6142,7 @@
   T("Sem referência", "Geen referentie"),
   T("Sem resposta", "Geen antwoord"),
   T("Sem resposta, pulado", "Geen antwoord, overgeslagen"),
-  T("Sem resposta. Pulado por 5 minutos", "Geen antwoord. 5 minuten overgeslagen"),
+  T("Sem resposta. Pulado por 5 minutos", "Geen antwoord. 5 min. lang overgeslagen"),
   T("Sem segunda legenda", "Geen tweede ondertitel"),
   T("Sem sinal", "Geen signaal"),
   T("Sem som", "Geen geluid"),

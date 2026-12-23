@@ -3634,7 +3634,7 @@
   T("Mais itens por fileira usam mais memória; em TVs com 1 GB a Home pode ficar lenta ou fechar. Se o app fechar, ele volta sozinho ao valor anterior.", "Más elementos por fila usan más memoria; en TVs con 1 GB el Inicio puede ir lento o cerrarse. Si la app se cierra, vuelve sola al valor anterior."),
   T("Mais lugares para a LegacyMusic procurar uma música. Eles são perguntados primeiro, na sua ordem. O YouTube Music toca o que eles não têm. O app vem sem nenhum: você adiciona os links em que confia.", "Más sitios donde LegacyMusic puede buscar una canción. Se les pregunta primero, en tu orden. YouTube Music reproduce lo que no tengan. La app no trae ninguno: tú añades los enlaces en los que confías."),
   T("Mais lugares para achar uma música", "Más sitios donde encontrar una canción"),
-  T("Mais lugares para procurar uma música. Eles são perguntados primeiro, na sua ordem, e o YouTube Music toca o que eles não têm. Para uma música só, use Tocar de no menu dela.", "Más sitios donde buscar una canción. Se les pregunta primero, en tu orden, y YouTube Music reproduce lo que no tengan. Para una sola canción, usa Reproducir desde en su menú."),
+  T("Mais lugares para procurar uma música. Eles são perguntados primeiro, na sua ordem, e o YouTube Music toca o que eles não têm. Para uma música só, use Tocar de no menu dela.", "Más sitios donde buscar una canción. Se les pregunta primero, en tu orden, y YouTube Music reproduce lo que no tengan. Para una sola canción, usa «Reproducir desde» en su menú."),
   T("Mais no LegacyTube", "Más en LegacyTube"),
   T("Mais notas", "Más notas"),
   T("Mais novidades", "Más novedades"),

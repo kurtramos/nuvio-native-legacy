@@ -2297,7 +2297,7 @@
   T("Ele fica na sua conta: escolha esta fonte de novo em alguns minutos.", "Nó vẫn ở trong tài khoản của bạn: hãy chọn lại nguồn này sau vài phút."),
   T("Ele fica no mesmo lugar da ordem. Só o link muda.", "Nó giữ nguyên vị trí trong thứ tự. Chỉ liên kết thay đổi."),
   T("Ele não tem músicas. Adicione na sua conta Nuvio: o Legacy+ pega de lá.", "Nó không có bài hát nào. Hãy thêm nó vào tài khoản Nuvio của bạn: Legacy+ sẽ lấy từ đó."),
-  T("Ele parou de responder. As músicas o pulam por 5 minutos, depois ele ganha outra chance.", "Nó đã ngừng trả lời. Các bài hát bỏ qua nó trong 5 phút, sau đó thử lại."),
+  T("Ele parou de responder. As músicas o pulam por 5 minutos, depois ele ganha outra chance.", "Nó đã ngừng trả lời. Nó sẽ bị bỏ qua trong 5 phút, sau đó được thử lại."),
   T("Ele recebe em até um minuto", "Họ nhận được trong vòng một phút"),
   T("Ele só responde ao app para que foi feito, então o Legacy+ não toca nada dele.", "Nó chỉ trả lời ứng dụng riêng của mình, nên Legacy+ không phát được từ nó."),
   T("Ele vai ver as músicas que você busca e toca, e o seu endereço IP. Só adicione se confia em quem o mantém.", "Nó sẽ thấy các bài hát bạn tìm và phát, cùng địa chỉ IP của bạn. Chỉ thêm nếu bạn tin người quản lý nó."),
