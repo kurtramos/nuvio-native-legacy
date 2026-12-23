@@ -96,6 +96,9 @@ int main(void) {
   // Mais musicas do que cabem: ficam as mais novas (a busca vazia da as mais velhas).
   comBusca = 1; ALB = 1000; CHECA(ler() == LMS_SRV_MAX);
   { int ruim = 0; for (int i = 0; i < LMS_SRV_MAX; i++) { char id[24]; sprintf(id, "s%d-%d", i / FX, i % FX); ruim += strcmp(v[i].remotoId, id) != 0; } CHECA(!ruim); }
+  // A rede cai logo depois da lista de albuns, ou no meio dela: as da busca ficam.
+  { static const int CAI[] = { 13, 14, 60, 400 };
+    for (int k = 0; k < 4; k++) { caiEm = CAI[k]; CHECA(ler() == LMS_SRV_MAX); caiEm = -1; CHECA(reler(2) == LMS_SRV_MAX && !strcmp(v[0].remotoId, "s0-0")); } }
   comLista = 0; CHECA(ler() == LMS_SRV_MAX); comLista = 1; ALB = 700;                             // sem a lista de albuns, valem as da busca
   // A capa tem sempre o mesmo endereco, mesmo depois de muitas outras (e de outra leitura).
   { char a[640] = "", b[640] = "", x[640];

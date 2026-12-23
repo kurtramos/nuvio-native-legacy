@@ -627,7 +627,9 @@ static int srvTudo(const LmsServidorCfg *c, unsigned gen, LmsFaixa *v, int *cort
       free(r);
       if (!k || !strcmp(al[0].id, ultimo)) break;
       snprintf(ultimo, sizeof ultimo, "%s", al[0].id);
-      if (porAlbum && !pos) n = 0;                 // a lista existe: o que a busca deu sai
+      // A lista existe: ela vai tomar o lugar do que a busca deu. Ate acabar (sao
+      // muitos pedidos), e se a rede cair no meio, vale o da busca.
+      if (porAlbum && !pos) { qsort(v, (size_t)n, sizeof *v, cmpSrv); srvParcial(v, n, gen); n = 0; }
       for (int i = 0; i < k; i++, nAlb++) {
         unsigned h = hashId(al[i].id);
         if (!porAlbum) { for (int j = 0; j < n; j++) if (v[j].albumH == h && v[j].posAlb == 0x7FFFFFFF) v[j].posAlb = nAlb; continue; }
