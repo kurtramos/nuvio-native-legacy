@@ -79,7 +79,7 @@ static struct {
   int oferta, desfazer, destaque, destaqueFeito;
   Uint32 desfazerAte;
   int renovou;             // renovacoes da fonte depois que o video parou (legacytube_regra_parou)
-  Uint32 renovouMs, abriuMs;   // a ultima delas; quando a fonte foi entregue ao player
+  Uint32 renovouMs, abriuMs;   // a ultima delas; desde quando o video espera a imagem
   double renovouPos;
 } atual = { .oferta = -1, .desfazer = -1, .destaque = -1 };
 
@@ -1000,7 +1000,11 @@ void legacytube_passo(int naTela) {
       int cod = video_erro_codigo(), acao;
       // Andou dois minutos depois da ultima renovacao: a proxima parada comeca a conta de novo.
       if (atual.renovou && !cod && video_pronto() && atual.ultPos > atual.renovouPos + 120.0) atual.renovou = 0;
-      acao = legacytube_regra_parou(cod, video_falhou(), video_pronto() ? 0 : ag - atual.abriuMs, atual.renovou,
+      // A espera pela imagem conta desde a ultima vez que ela esteve na tela, nao desde a abertura:
+      // no meio do video a rede cai e o player reabre sozinho (video_reconexao.h, ate 3 vezes), e
+      // essa conta ja nasceria vencida. Enquanto ele tenta, ela nao corre.
+      if (video_pronto() || video_reconectando()) atual.abriuMs = ag;
+      acao = legacytube_regra_parou(cod, video_falhou(), ag - atual.abriuMs, atual.renovou,
                                     ag - atual.renovouMs, atual.it.vivo || atual.modo != LT_VIDEOS);
       if (acao == LT_RENOVA) {
         Tocar *t = calloc(1, sizeof *t);
