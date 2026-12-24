@@ -603,6 +603,10 @@ class NuvioActivity : SDLActivity() {
     fun transmissao(acao: String, arg: String): ByteArray =
         Transmissao.chamar(applicationContext, acao, arg).toByteArray(Charsets.UTF_8)
 
+    // AS OUTRAS VERSOES DO NUVIO (src/outraver.c, OutraVersao.kt): o fio da tela
+    // e o do download chamam.
+    fun outraVersao(acao: String, arg: String): String = OutraVersao.chamar(this, acao, arg)
+
     fun httpPedir(metodo: String, url: String, cabs: String, corpo: ByteArray?, prazoMs: Int): ByteArray {
         var con: java.net.HttpURLConnection? = null
         return try {
@@ -756,7 +760,7 @@ class NuvioActivity : SDLActivity() {
         } catch (_: Exception) {}
         // Instalador ou tela de voz por cima NAO e sair do app: trocar o icone
         // ali fecharia a tarefa embaixo deles (ver aplicarIconePendente).
-        if (!instalando && !esperandoTela && !isChangingConfigurations &&
+        if (!instalando && !OutraVersao.telaPorCima && !esperandoTela && !isChangingConfigurations &&
             !registroDownload.escolhendoArquivo && !fontImport.escolhendoArquivo) aplicarIconePendente()
         super.onStop()
         Log.i("nuvio", "[android] parada: ${SystemClock.elapsedRealtime() - ini} ms no fio da interface")
@@ -764,6 +768,7 @@ class NuvioActivity : SDLActivity() {
 
     override fun onResume() {
         trimResumida = true
+        OutraVersao.telaPorCima = false
         super.onResume()
         // Volta de um onPause sem onStop (dialogo do sistema por cima): o SDL
         // nao avisa, entao o C recebe a volta daqui (android.c).

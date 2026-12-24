@@ -484,3 +484,5 @@
   2, // dvrMargemLocal: 2 = 2 min (0 = none, 1 = 1 min, 3 = 5 min, 4 = 10 min)
   0, // -dvrGravacoes: action row (the recordings list, dvrui.h)
   0, // -lmAddons: action row (the music add-ons page, lmaddontela.h)
+  0, // -outraEstavel: action row (the original Nuvio Legacy app, outraver.h)
+  0, // -outraNamer: action row (Namer's prebuild app, outraver.h)

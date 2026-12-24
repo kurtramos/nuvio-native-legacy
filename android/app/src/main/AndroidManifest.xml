@@ -16,6 +16,9 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Para a auto-atualizacao instalar o APK baixado (fase seguinte). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Outras versoes do Nuvio (OutraVersao.kt): quando a instalada tem outra
+         assinatura ela sai antes, pela tela do sistema, que pede a confirmacao. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <!-- Ditado dentro do app (SpeechRecognizer, src/sistexto.h): pedida em
          tempo de execucao no primeiro uso do microfone. Negada, o app cai na

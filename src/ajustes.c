@@ -948,6 +948,9 @@ typedef enum {
   // Os addons de musica (lmaddontela.h): acao, abre a pagina. A lista mora nos
   // arquivos do lmaddon.h, por perfil. Android. Append-only.
   AJ_LM_ADDONS,
+  // As outras versoes do Nuvio (outraver.h): o original e o prebuild do Namer.
+  // Acao, abre o cartao delas; o estado e o app instalado. Android. Append-only.
+  AJ_OV_ESTAVEL, AJ_OV_NAMER,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -2340,6 +2343,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Margem das gravações", V_DVR_MARGEM, 5),              // local: dvrMargemLocal
   ACAO("Gravações"),                                         // -dvrGravacoes: abre a lista
   ACAO("Addons de música"),                                  // -lmAddons: abre a pagina (lmaddontela.h)
+  ACAO("Nuvio Legacy original (estável)"),                   // -outraEstavel: abre o cartao (outraver.h)
+  ACAO("Nuvio Legacy do Namer (prebuild)"),                  // -outraNamer: idem
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2795,6 +2800,8 @@ static const char *CHAVE[] = {
   "dvrMargemLocal",
   "-dvrGravacoes",
   "-lmAddons",
+  "-outraEstavel",
+  "-outraNamer",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3524,6 +3531,7 @@ static float ajToqueRegistrar(int id, GfxRect r, float *offset, float maximo, fl
   return *offset;
 }
 #endif
+#include "ajustes_ux_outraver.inc"   // As outras versoes do Nuvio: o valor das linhas e o cartao
 static float paginaA = 1.0f;   // entrada da pagina da categoria (0..1)
 static int sair = 0;
 static int pediuRelogio;
@@ -7438,6 +7446,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL:
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
     case AJ_LM_ADDONS: /* a LegacyMusic e so do Android */
+    case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
     default:
@@ -8108,6 +8117,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) return 1;
   if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return 1;   // DVR (dvr.h): so no Android
   if (op == AJ_LM_ADDONS) return 1;   // a LegacyMusic e so do Android
+  if (AJ_OV(op)) return 1;   // as outras versoes do Nuvio: o que se instala e um APK
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
 #else
   if (op == AJ_TRANSMISSAO_BREVE) return 1;   // step 4: no Android as linhas AJ_CAST_* tomam o lugar
@@ -8226,7 +8236,7 @@ int ajustes_iniciar(void) {
   // linhas), e quem veio da 1.3.9 com o autoplay nascido ligado recebe o
   // reset unico em ajustes_dir() (marca trailer-1310.txt).
   ajIptvLimparForm(); iptvTipoPagina=0; memset(&iptvAlvo,0,sizeof iptvAlvo);
-  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0; eqtela_fechar(); lmaddontela_fechar();
+  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0; ovFolha = 0; eqtela_fechar(); lmaddontela_fechar();
 #ifdef NV_TOUCH_UI
   ajToqueLimpar(); ajToqueCamada(); memset(ajToqueOffset, 0, sizeof ajToqueOffset);
 #endif
@@ -8779,6 +8789,9 @@ static const char *textoLeitura(int op) {
     snprintf(buf, sizeof buf, i18n("%d ligados"), lig);
     return buf;
   }
+#ifdef NV_ANDROID
+  if (AJ_OV(op)) return ovValor(op);
+#endif
   // DVR (nosso, pre-2.1): quantas gravacoes e o espaco que ocupam.
   if (op == AJ_DVR_GRAVACOES) {
     DvrItem *v = malloc(sizeof *v * DVR_MAX);
@@ -9394,6 +9407,8 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_DVR_MARGEM: return "Minutos a mais antes e depois de cada programa agendado.";
     case AJ_DVR_GRAVACOES: return "Grave pelo botão Gravar do player ou segurando OK num programa do guia.";
     case AJ_LM_ADDONS: return "Mais lugares para a LegacyMusic procurar uma música. Eles são perguntados primeiro, na sua ordem. O YouTube Music toca o que eles não têm. O app vem sem nenhum: você adiciona os links em que confia.";
+    case AJ_OV_ESTAVEL: return "O app original, de iqui27, na versão estável. É outro app: fica ao lado deste, com login e ajustes próprios. OK mostra o que mudou e instala, atualiza ou abre.";
+    case AJ_OV_NAMER: return "O prebuild do Namer, com novidades antes da versão estável. É outro app: fica ao lado deste, com login e ajustes próprios. OK mostra o que mudou e instala, atualiza ou abre.";
     case AJ_LM_MAQUINA: return "A máquina do visual Hardware: toca-fitas, gravador de rolo, toca-discos ou rádio portátil. Os ponteiros, os rolos e o disco andam com a música.";
     case AJ_SAIR_CANAL: return "Voltar num canal: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
     case AJ_SAIR_LT: return "Voltar num vídeo do LegacyTube: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
@@ -9878,6 +9893,8 @@ static const char *efeitoOpcao(int op) {
       default: return NULL;
     }
   }
+  if (AJ_OV(op))
+    return "Estas versões nunca avisam sozinhas: a página delas no GitHub só é consultada quando esta linha está na tela.";
   if (op == AJ_ICONE_APP)
 #ifdef NV_ANDROID
     return "Também troca o ícone e o banner na tela inicial da TV quando você sai do app. O launcher pode levar alguns segundos para atualizar e pode mudar o app de lugar na lista.";
@@ -11669,6 +11686,9 @@ static void eventoTela(const SDL_Event *e) {
   if (riscoFolha) { riscoFolhaEvento(k); return; }
   if (desconFolha) { desconFolhaEvento(k); return; }
   if (gcFolha) { gcFolhaEvento(k); return; }
+#ifdef NV_ANDROID
+  if (ovFolha) { ovEvento(k); return; }
+#endif
   if (hcAberta) { hcEvento(k); return; }
   if (capFolha) { capFolhaEvento(k); return; }
   if (ltfFolha) { ltfEvento(k); return; }
@@ -11928,6 +11948,9 @@ static void eventoTela(const SDL_Event *e) {
     // atalho para as contas de TV ao vivo (a linha da categoria TV ao vivo).
     if (focoOp == AJ_LIVETV_ADDONS) { guia_pedir_addons(); pediuTela = AJ_TELA_GUIA_TV; return; }
     if (focoOp == AJ_LM_ADDONS) { lmaddontela_abrir(); return; }
+#ifdef NV_ANDROID
+    if (AJ_OV(focoOp)) { ovAbrir(focoOp); return; }
+#endif
     if (focoOp == AJ_EQ) { eqtela_abrir(); return; }   // a tela do Equalizador (eqtela.h)
     if (focoOp == AJ_DVR_GRAVACOES) { dvrui_abrir(); return; }   // DVR (nosso, pre-2.1): a lista
     if (focoOp == AJ_CAST_PARES) { cpfAbrir(); return; }   // Enviar para a TV: a folha dos pareados
@@ -12028,6 +12051,9 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   if (atualizacao_busca_achou() && !atualizacao_aberta()) atualizacao_abrir();
   if (teclado_aberto() && !pessoas_aberto()) teclado_atualizar(dt, agora);
   if (!pessoas_aberto()) lmaddontela_atualizar();   // le o teclado dela antes de todos
+#ifdef NV_ANDROID
+  ovPasso(dt, agora);
+#endif
   // O resultado e CONSUMIDO NA LEITURA (ver teclado.h): ler duas vezes daria
   // TECLADO_NADA na segunda, e por isso a gravacao acontece aqui, uma vez.
   // COM A MODAL DE PESSOAS ABERTA O TECLADO E DELA: ler aqui consumiria o
@@ -12842,6 +12868,7 @@ static AjPreview familiaPreviaOpcao(int op) {
       return AJPV_CONTA;
     case AJ_SALVOS_DEST: case AJ_TRAKT: case AJ_SIMKL: case AJ_DISCORD: case AJ_HIST_CONTA: case AJ_SOCIAL:
       return AJPV_RASTREIO;
+    case AJ_OV_ESTAVEL: case AJ_OV_NAMER:
     case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_ENVIAR_LOG: case AJ_GUIA: case AJ_NOVIDADES20: case AJ_DICASCONTROLE: case AJ_APOIAR:
     case AJ_ENVIO_AUTO: case AJ_VER_REGISTRO: case AJ_LOG_REDE: case AJ_UPDATE_NOTIFICATIONS:
 #ifdef NV_ANDROID
@@ -12894,6 +12921,7 @@ static AjPreview familiaPreviaOpcao(int op) {
 #include "ajustes_ux_ltfeed_desenho.inc"
 #include "ajustes_ux_cast_desenho.inc"
 #include "ajustes_ux_arena_desenho.inc"
+#include "ajustes_ux_outraver_desenho.inc"
 
 #ifdef AJUSTES_TESTE
 void teclado_teste_texto(const char *t);
@@ -12943,6 +12971,9 @@ static void ajDesenharTudo(Uint32 agora) {
     ESCALA_REAL_INI(); desenhaFileiras(); ESCALA_REAL_FIM(); }
   if (riscoFolha) desenhaRiscoFolha();
   if (gcFolha) desenhaContasGoogle();
+#ifdef NV_ANDROID
+  if (ovFolha) desenhaOutraVersao();
+#endif
   if (desconFolha) desenhaDesconFolha();
   if (pfTela) pfDesenhar();
   else pfFaixaEdicao();
@@ -13000,7 +13031,7 @@ int ajustes_relogio_cabe(void) {
 int ajustes_relogio_navegavel(void) {
   DisEstado da = discord_estado();
   return ajustes_relogio_cabe() && !lmaddontela_aberta() && !eqtela_aberta() && !filAberta && !frAberta && !capFolha && !ltfFolha && !cpfAberta && !arfModo && !uxEditor &&
-         !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha && !gcFolha &&
+         !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha && !gcFolha && !ovFolha &&
          da != DIS_PEDINDO && da != DIS_AGUARDANDO && da != DIS_ERRO;
 }
 
@@ -13172,7 +13203,7 @@ int ajustes_teste_quadro(const char *id) {
   uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1;
   memset(maisAberto, 0, sizeof maisAberto);
   scrollY = velY = 0; paginaA = 1;
-  filAberta = 0; riscoFolha = 0; desconFolha = 0; gcFolha = 0; apoioAberto = 0; cpfAberta = 0; arfModo = 0;
+  filAberta = 0; riscoFolha = 0; desconFolha = 0; gcFolha = 0; ovFolha = 0; apoioAberto = 0; cpfAberta = 0; arfModo = 0;
   focarSecao(0); focoIndice = 1;
   ajArteFundoN = 12; ajMemFixa = 0; ajQuadroAddons = 0; ajQuadroPlugins = 0; ajVinculoTeste = 0;
   if (teclado_aberto()) { SDL_Event e = { 0 }; e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_ESCAPE; teclado_evento(&e); }

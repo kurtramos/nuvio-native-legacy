@@ -399,6 +399,9 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     ROT("Digitar pelo celular"),
       OPC(AJ_CEL_MODO), OPC(AJ_CEL_PAREADOS), OPC(AJ_CEL_PORTA),
     ROT("Atualizações"), OPC(AJ_ATUALIZAR_BETA), OPC(AJ_VERSAO_I),
+#ifdef NV_ANDROID
+      OPC(AJ_OV_ESTAVEL), OPC(AJ_OV_NAMER),
+#endif
 
   SEC("Sobre e ajuda", "Guia de uso, versão, atualização e registros", "aj_info"),
     OPC(AJ_GUIA),
@@ -407,6 +410,9 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     OPC(AJ_AVISO_LEGAL),
     OPC(AJ_LM_LICENCAS),
     ROTS("App", ""), OPC(AJ_VERSAO_I), OPC(AJ_ATUALIZAR), OPC(AJ_ATUALIZAR_BETA), OPC(AJ_UPDATE_NOTIFICATIONS),
+#ifdef NV_ANDROID
+    ROTS("Outras versões do Nuvio", ""), OPC(AJ_OV_ESTAVEL), OPC(AJ_OV_NAMER),
+#endif
     ROTS("Registro", "para quem faz o app"),
       OPC(AJ_VER_REGISTRO), OPC(AJ_ENVIAR_LOG), OPC(AJ_ENVIO_AUTO), OPC(AJ_LOG_REDE),
 #ifdef NV_ANDROID

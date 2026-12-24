@@ -273,7 +273,8 @@ static int ajCenaSecao(int op) {
 case AJ_AMPLIAR_UI: case AJ_AMPLIACAO_ALGO: case AJ_AMPLIACAO_NITIDEZ: case AJ_HDR_INTERFACE: case AJ_RESOLUCAO: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS: case AJ_NAV_RAPIDA: return AJC_DES_TELA;
     case AJ_MEDIDOR: case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: return AJC_DES_DIAG;
     case AJ_GUIA: return AJC_SOB_GUIA;
-    case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_UPDATE_NOTIFICATIONS: return AJC_SOB_APP;
+    case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_UPDATE_NOTIFICATIONS:
+    case AJ_OV_ESTAVEL: case AJ_OV_NAMER: return AJC_SOB_APP;
     default: return -1;
   }
 }
@@ -1318,7 +1319,7 @@ static void ajcSobGuia(int A) {
 }
 // O app: o simbolo, a versao, a atualizacao baixando e o que ha de novo.
 static void ajcSobApp(int A) {
-  int i;
+  int i, linha = AJ_OV(ajc.op) ? ajc.op : AJ_ATUALIZAR;   // de quem fala o cartao da direita
   ajCenaArte(ajArte(AJA_FUNDO, A), (GfxRect){ ajc.x, ajc.y, 640 * ajc.s, ajc.h }, 22, 0.66f);
   CVID(36, 36, 220, 288, 24);
   logoapp_miniatura(logoapp_atual(), CR(76, 60, 140, 140), 1, 1.0f);
@@ -1327,10 +1328,10 @@ static void ajcSobApp(int A) {
   ajcTxt(textoValor(AJ_VERSAO_I), 11, 0, 60, 262, 180, 0.55f);
   CVID(272, 36, 332, 288, 24);
   CICON("aj_download", 292, 56, 24, 0.9f);
-  ajcTxt(rotuloOpcao(AJ_ATUALIZAR), 13, 1, 326, 59, 260, 1);
-  ajcTxt(textoValor(AJ_ATUALIZAR), 11, 0, 326, 80, 260, 0.6f);
+  ajcTxt(rotuloOpcao(linha), 13, 1, 326, 59, 260, 1);
+  ajcTxt(textoValor(linha), 11, 0, 326, 80, 260, 0.6f);
   gfx_cor(CR(292, 108, 292, 8), 0.5f, 1, 1, 1, 0.12f); CACC(292, 108, 186, 8, 1);
-  ajcFoco(AJ_ATUALIZAR, 286, 48, 304, 76, 12);
+  ajcFoco(linha, 286, 48, 304, 76, 12);
   for (i = 0; i < 4; i++) { CICON("aj_sparkles", 292, 146 + i * 42, 18, 0.7f); CBAR(320, 152 + i * 42, 220 - i * 30, 0.5f); }
 }
 

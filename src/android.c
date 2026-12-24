@@ -650,6 +650,43 @@ int android_abrir_loja(const char *pacote, const char *nome) {
   return chamarBool("abrirLoja", "(Ljava/lang/String;Ljava/lang/String;)Z", pacote, nome ? nome : "");
 }
 
+// AS OUTRAS VERSOES DO NUVIO (android.h): uma acao do OutraVersao.kt, que
+// responde em texto ASCII. 0 = "" (nao, ou falhou).
+static int outraVersao(const char *acao, const char *arg, char *dst, size_t n) {
+  JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+  jobject act = env ? (jobject)SDL_AndroidGetActivity() : NULL;
+  jclass cls = NULL;
+  jmethodID m;
+  jstring ja = NULL, jb = NULL, js = NULL;
+  dst[0] = 0;
+  if (!env || !act) return 0;
+  m = metodo(env, act, &cls, "outraVersao", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+  if (m && !(*env)->ExceptionCheck(env)) {
+    ja = (*env)->NewStringUTF(env, acao);
+    if (ja && !(*env)->ExceptionCheck(env)) jb = (*env)->NewStringUTF(env, arg);
+    if (ja && jb && !(*env)->ExceptionCheck(env)) js = (jstring)(*env)->CallObjectMethod(env, act, m, ja, jb);
+  }
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); js = NULL; }
+  if (js) {
+    const char *c = (*env)->GetStringUTFChars(env, js, NULL);
+    if (c) { snprintf(dst, n, "%s", c); (*env)->ReleaseStringUTFChars(env, js, c); }
+    (*env)->DeleteLocalRef(env, js);
+  }
+  if (ja) (*env)->DeleteLocalRef(env, ja);
+  if (jb) (*env)->DeleteLocalRef(env, jb);
+  if (cls) (*env)->DeleteLocalRef(env, cls);
+  (*env)->DeleteLocalRef(env, act);
+  return dst[0] != 0;
+}
+int android_app_versao(const char *pacote, char *dst, size_t n) { return outraVersao("instalada", pacote, dst, n); }
+int android_apk_dados(const char *caminho, char *dst, size_t n) { return outraVersao("arquivo", caminho, dst, n); }
+int android_pode_instalar(void) { char r[8]; return outraVersao("permitir", "", r, sizeof r) ? atoi(r) : 0; }
+int android_instalar_outro_apk(const char *caminho) {
+  char r[8];
+  return outraVersao("instalar", caminho, r, sizeof r) ? atoi(r) : 0;
+}
+int android_remover_app(const char *pacote) { char r[8]; return outraVersao("remover", pacote, r, sizeof r); }
+
 // Ver android.h. A resposta vem como byte[]: 4 bytes de status (big-endian) e
 // 4 bytes de Retry-After em segundos e o corpo; status 0 = falha de transporte.
 char *android_http(const char *verbo, const char *url, const char *cabs,
