@@ -143,7 +143,7 @@ namespace NuvioTpk
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnPos();
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnEscolher(int tipo, int idx);
 
-        const int EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_FIM = 4, EV_ERRO = 5, EV_TAMANHO = 6, EV_BUFFER = 7, EV_VELOCIDADE = 8, EV_PRESO = 9, EV_CONSULTA_LENTA = 10, EV_BUSCOU = 11, EV_BUSCA_FALHOU = 12, EV_RETOMADA = 14;   // 13 = fps/bitrate (StreamInfo)
+        const int EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_FIM = 4, EV_ERRO = 5, EV_TAMANHO = 6, EV_BUFFER = 7, EV_VELOCIDADE = 8, EV_PRESO = 9, EV_CONSULTA_LENTA = 10, EV_BUSCOU = 11, EV_BUSCA_FALHOU = 12, EV_RETOMADA = 14, EV_INICIO = 15;   // 13 = fps/bitrate (StreamInfo)
 
         readonly Func<Display> fazDisplay;
         readonly Action<Action> principal;
@@ -155,7 +155,7 @@ namespace NuvioTpk
 
         VideoWindowMetrics windowMetrics = new VideoWindowMetrics();
         Player player;
-        int sessao, playerSessao;
+        int sessao, playerSessao, velAudioGer;
         volatile int posMs;
         // So uma leitura real do firmware (GetPlayPosition) conta aqui: o alvo
         // que o ack do SetPlayPositionAsync grava em posMs NAO e leitura. -1
@@ -283,6 +283,10 @@ namespace NuvioTpk
             // #resume: 4 = seek EXATO para idx ms (so a volta depois do fundo);
             // 5 = mudo (1) / som de volta (0) da reabertura muda.
             if (tipo == 4) { Buscar(idx, 0, true); return; }
+            // 6 = log what the TV player itself decodes (owner 24/11/2026, log 19:
+            // Married Couple, a copied AC3 5.1 rendition with burn-in had sound
+            // for a few seconds after each seek, then none). Diagnostic only.
+            if (tipo == 6) { LogAudioDaTv(idx); return; }
             if (tipo == 5)
             {
                 try { player.Muted = idx != 0; Log("[fundo] muted=" + (idx != 0)); }
@@ -306,6 +310,26 @@ namespace NuvioTpk
             catch (Exception e) { if (tipo != 2) Log("escolher " + tipo + "/" + idx + ": " + e.Message); }
         }
 
+        // idx: 0 = after prepare, 1 = after a seek landed, 2 = periodic (10 s).
+        void LogAudioDaTv(int idx)
+        {
+            string por = idx == 0 ? "after prepare" : idx == 1 ? "after a seek" : "10s";
+            string estado = "?", codec = "?", props = "?", sel = "?", mudo = "?", vol = "?";
+            try { estado = player.State.ToString(); } catch { }
+            try { codec = player.StreamInfo.GetAudioCodec() ?? "(none)"; } catch (Exception e) { codec = e.GetType().Name; }
+            try
+            {
+                var a = player.StreamInfo.GetAudioProperties();
+                props = a.Channels + " ch, " + a.SampleRate + " Hz, " + a.BitRate + " b/s";
+            }
+            catch (Exception e) { props = e.GetType().Name; }
+            try { sel = player.AudioTrackInfo.Selected + " of " + player.AudioTrackInfo.GetCount(); } catch (Exception e) { sel = e.GetType().Name; }
+            try { mudo = player.Muted.ToString(); } catch { }
+            try { vol = player.Volume.ToString(System.Globalization.CultureInfo.InvariantCulture); } catch { }
+            Log("[audio-tv] " + por + ": state " + estado + ", codec " + codec + ", " + props + ", track " + sel +
+                ", muted " + mudo + ", player volume " + vol);
+        }
+
         // VELOCIDADE (#202). A documentacao diz que SetPlaybackRate lanca
         // InvalidOperationException em streaming e NotAvailableException com
         // audio offload; a resposta vai ao C (EV_VELOCIDADE, b = 1 aceitou), que
@@ -315,9 +339,37 @@ namespace NuvioTpk
             float v = Math.Max(25, Math.Min(400, centesimos)) / 100f;
             try
             {
-                player.SetPlaybackRate(v);
+                Player p = player;
+                int minha = Volatile.Read(ref sessao);
+                int ger = Interlocked.Increment(ref velAudioGer);
+                FioVideo f = Volatile.Read(ref fio);
+                p.SetPlaybackRate(v);
                 Log("velocidade " + v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ok");
                 NvVid.Evento(EV_VELOCIDADE, centesimos, 1);
+                // #745: em Tizen a TV pode aceitar a taxa e deixar a faixa de
+                // audio muda ate ela ser escolhida de novo. O setter de
+                // PlayerTrackInfo.Selected sempre faz a chamada nativa, mesmo
+                // para o mesmo indice; repetir a faixa atual reproduz o
+                // contorno confirmado pelo relator sem trocar idioma. Espera
+                // curta para o firmware aplicar a taxa antes da reescolha.
+                if (centesimos != 100 && p != null && f != null)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(350);
+                        f.Post(_ =>
+                        {
+                            if (ger != Volatile.Read(ref velAudioGer) || minha != Volatile.Read(ref sessao) || player != p || playerSessao != minha) return;
+                            try
+                            {
+                                int sel = p.AudioTrackInfo.Selected;
+                                p.AudioTrackInfo.Selected = sel;
+                                Log("velocidade: audio " + sel + " reescolhido");
+                            }
+                            catch (Exception e) { Log("velocidade: reescolha de audio: " + e.GetType().Name + " " + e.Message); }
+                        }, null);
+                    });
+                }
             }
             catch (Exception e)
             {
@@ -541,7 +593,7 @@ namespace NuvioTpk
                     int ms = p.GetPlayPosition();
                     long fim = Stopwatch.GetTimestamp();
                     lock (trocaTrava) {
-                        if (minha == sessao && player == p && ger == posGer) { posMs = ms; Informar(ms, 0, inicio, fim); }
+                        if (minha == sessao && player == p && ger == posGer) { posMs = ms; posAmostraTs = inicio + (fim - inicio) / 2; Informar(ms, 0, inicio, fim); }
                     }
                 }
             } catch (InvalidOperationException e) {
@@ -761,11 +813,20 @@ namespace NuvioTpk
                 // muda, busca o ponto ANTES do Start e, se pausado, pausa nele.
                 bool retAtivo = false, retPausado = false;
                 int retMs = 0;
+                // Owner 18/11: "X-Nuvio-Start: ms" = open at the saved point (Continue
+                // watching, the burned stream): a fast seek in Ready, then Start, with
+                // sound. Answers EV_INICIO (where it landed, or -1: the C seeks itself).
+                int iniMs = 0;
                 foreach (var linha in (cabecalhos ?? "").Split('\n'))
                 {
                     int i = linha.IndexOf(':');
                     if (i <= 0) continue;
                     string nome = linha.Substring(0, i).Trim(), valor = linha.Substring(i + 1).Trim();
+                    if (nome == "X-Nuvio-Start")
+                    {
+                        if (!int.TryParse(valor, out iniMs) || iniMs < 0) iniMs = 0;
+                        continue;
+                    }
                     // #resume: a reabertura depois do fundo nasce muda; o C
                     // devolve o som (Escolher 5) com o video ja pausado no ponto.
                     if (nome == "X-Nuvio-Resume")
@@ -822,6 +883,16 @@ namespace NuvioTpk
                 NvVid.Evento(EV_PRONTO, dur, 0);
                 if (minha != Volatile.Read(ref sessao)) return;
                 int retPousou = -1;
+                if (iniMs > 0 && !retAtivo)
+                {
+                    long t1 = Stopwatch.GetTimestamp();
+                    int pousou = await SeekAntesDoStart(p, minha, iniMs, false);
+                    if (minha != Volatile.Read(ref sessao)) return;
+                    Log("[video] start at the saved point: seek to " + iniMs + " ms before Start " + (pousou >= 0 ? "ok" : "failed") +
+                        " in " + MsDesde(t1) + " ms (open to here " + MsDesde(retT0) + " ms)");
+                    if (pousou >= 0) lock (trocaTrava) { if (minha == sessao && player == p) posMs = pousou; }
+                    NvVid.Evento(EV_INICIO, pousou, 0);
+                }
                 if (retAtivo && retMs > 0)
                 {
                     long t1 = Stopwatch.GetTimestamp();
@@ -1197,9 +1268,11 @@ namespace NuvioTpk
 
         // Seek com o player em Ready (depois do Prepare, antes do Start): exato,
         // e o rapido se o exato for recusado. -1 = nao buscou (o C busca depois).
-        async Task<int> SeekAntesDoStart(Player p, int minha, int ms)
+        // exato = false (open at the saved point): the fast seek only, like the
+        // app's own resume seek.
+        async Task<int> SeekAntesDoStart(Player p, int minha, int ms, bool exato = true)
         {
-            foreach (bool exata in new[] { true, false })
+            foreach (bool exata in exato ? new[] { true, false } : new[] { false })
             {
                 try
                 {

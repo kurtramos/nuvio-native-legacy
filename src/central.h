@@ -22,6 +22,11 @@
 void central_abrir(void);
 void central_fechar(void);
 int  central_aberta(void);
+// Aviso curto na faixa de cima da central: aberta, ela cobre a ilha do relogio.
+void central_avisar(const char *texto);
+void central_definir_origem_opcoes(int ativo);
+int  central_veio_de_opcoes(void);
+int  central_consumir_retorno_opcoes(void);
 // Aberta: come o teclado todo.
 void central_evento(const SDL_Event *e);
 // Por quadro, antes do desenho: pede a ilha esticada (fora do player).

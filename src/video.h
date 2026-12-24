@@ -54,6 +54,20 @@ int  video_tocar_posicao(const char *url, double segundos);
 // sobre a duracao do container ANTES do primeiro quadro; mesmo ack/estado.
 int  video_tocar_retomada(const char *url, double segundos, double pct);
 int  video_retomada_inicial_estado(void);
+#endif
+#ifdef NV_TPK
+// .tpk (owner 18/11): the point goes with the open; the host seeks in Ready,
+// before Start. Same estado (0 waiting, 1 applied, -1 the seek after ready).
+int  video_tocar_retomada(const char *url, double segundos, double pct);
+int  video_retomada_inicial_estado(void);
+#endif
+#ifdef NV_WEBOS
+// webOS: exact seconds are sent in the load as transmission.playTime.start
+// (milliseconds). Percent-only account resume cannot become an absolute time
+// before the duration is known and keeps the settled-pipeline seek fallback.
+int  video_tocar_retomada(const char *url, double segundos, double pct);
+#endif
+#ifdef NV_ANDROID
 // Fonte preparada na pagina do titulo: player pausado, sem imagem, audio ou
 // eventos da sessao de reproducao. Token identifica o dono; zero cancela todos.
 int  video_precarregar(const char *url, const char *cabecalhos, double segundos,
@@ -93,6 +107,13 @@ void video_janela(int x, int y, int w, int h);
 // que tira da vista a barra preta embutida no quadro.
 void video_janela_fonte(int sx, int sy, int sw, int sh,
                         int dx, int dy, int dw, int dh);
+
+#ifdef NV_ANDROID
+// O mesmo recorte pedido ANTES do videoInfo, para um quadro esperado de
+// qw x qh: a superficie nasce no tamanho final (video_android.c).
+void video_janela_prevista(int qw, int qh, int sx, int sy, int sw, int sh,
+                           int dx, int dy, int dw, int dh);
+#endif
 
 // 1 quando o alvo CONSEGUE recortar a fonte; 0 quando so sabe encaixar e
 // esticar. Quem oferece os modos de aspecto pergunta antes, para nao anunciar
@@ -216,24 +237,44 @@ int  video_modo_live_consumir(void);
 // Numero da tentativa (1..3) enquanto uma queda esta em curso, esperando ou
 // recarregando; 0 fora disso. Enquanto nao e 0, video_falhou fica em 0.
 int    video_reconectando(void);
+#ifdef NV_WEBOS_HLS_TEST
+// Changes when the same open starts again in another way (webOS HLS: the
+// other segment format): the app's opening deadlines count again from it.
+unsigned video_abertura_geracao(void);
+#endif
 #ifdef NV_TPK
 // Seek sent and not yet confirmed by the TV (video_tpk.c), and a counter of
 // seeks the TV refused (EV_BUSCA_FALHOU). Used by player.c to hold the bar on
 // the target instead of the stale position.
 int      video_busca_em_voo(void);
-int      video_tpk_reabrindo(void);
+int      video_tpk_busca_tv(void);   // the TV's own seek still pending (no converter wait)
 unsigned video_busca_falhas(void);
+// 1 from a seek until the first real reading of where the TV landed (the TV
+// seeks to a keyframe, seconds before the target). Subtitles hide meanwhile.
+// The player is being reopened on the same source (the local fix for hidden
+// subtitle tracks, a CDN link renewal, a reconnection) and its track list is
+// not back yet. faixas.c waits for it before deciding an early subtitle pick.
+int      video_tpk_reabrindo(void);
+int      video_pos_incerta(void);
+// Frame rate and HDR of the playing file (MKV header); 0 = unknown.
+int      video_tpk_quadro(double *fps, int *hdr);
+// Colour of the playing MKV's video (Colour element): MatrixCoefficients and
+// Range as in the file (0 = not stated), and HDR. 0 = no MKV video track.
+int      video_tpk_cor(int *matriz, int *faixa, int *hdr);
+#endif
+// Measurements for the libass log (assrender.c, "[ass] 10s tv"): position
+// readings since the last call. n = arrived, fora = dropped (query older than
+// the last seek), somaMs / maxMs = time the query took. Resets the counters.
+// Every platform that builds the new engine (ASS_NOVO) has one: video_tpk.c
+// (the host's 40 ms clock), video.c on webOS (its own 40 ms clock thread).
+void     video_ass_leituras(int *n, int *fora, long *somaMs, int *maxMs);
 // SUBTITLE CLOCK (owner 25/10). The host reads the TV's position with a query
 // that takes 50-600 ms and stamps the MIDDLE of it (CLOCK_MONOTONIC, s); half
 // the duration is the uncertainty. 1 = there is a reading; *seq changes with
 // every new one. Same transform as video_pos (converted stream offset).
-int      video_pos_carimbada(double *pos, double *carimbo, double *incerteza, unsigned *seq);
-// 1 from a seek until the first real reading of where the TV landed (the TV
-// seeks to a keyframe, seconds before the target). Subtitles hide meanwhile.
-int      video_pos_incerta(void);
-// Frame rate and HDR of the playing file (MKV header); 0 = unknown.
-int      video_tpk_quadro(double *fps, int *hdr);
-#endif
+// webOS (video.c): the arrival of each currentTime event, uncertainty 0; 0
+// while a seek is in flight. player.c feeds it to relogio_amostra there.
+int      video_relogio_amostra(double *pos, double *carimbo, double *incerteza, unsigned *seq);
 int    video_tocando(void);
 // Pausa comprovada pelo backend da sessao atual, nao a intencao local de
 // video_pausar. Alvos sem confirmacao confiavel devolvem 0.
@@ -244,6 +285,8 @@ int    video_janela_pronta(void);   // latest native window request completed la
 int    video_superficie_estavel(void);   // 1 depois da ultima recriacao da Surface (HDR/DV)
 int    video_quadro_visto(void);   // 1 depois do primeiro quadro desenhado (antes do "pronto")
 int    video_rede_lenta(void);   // !=0: download below the declared bitrate or repeated rebuffers (redefit.h)
+// Subtitle clock (video_relogio_amostra, declared above for every platform):
+// each Media3 position stamped when it reaches C; 40 ms apart while libass draws.
 #endif
 int    video_ativo(void);    // 1 assim que ha mediaId — e o que abre o furo
 int    video_falhou(void);   // 1 depois de um errorText real na fonte atual
@@ -334,6 +377,7 @@ int video_fonte_tocou(void);
 int video_truehd_convertido(void); // Selected TrueHD audio has a prepared AAC/AC3 output.
 #endif
 const char *video_dts_saida(void);  // actual local conversion output, empty for native playback
+int video_tv_dts(void);             // the TV declares DTS (webOS tv.model.edidType); 0 elsewhere/unknown
 int    video_audio_nao_suportado(void);  // uMS errorCode 200: video segue sem som
 int    video_seek_desistiu(void);  // webOS: seek recusado 3x; segue tocando de onde esta
 int    video_terminou(void); // 1 depois do fim de fluxo (endOfStream) da fonte atual
@@ -415,13 +459,15 @@ void video_simular_estatisticas(const VideoStats *s);   // capturas; NULL zera
 // total do arquivo nunca casa pelo ordinal (mkv_casar_legendas exige contagem
 // igual) — nenhuma faixa ASS ia ao overlay do app, todas ficavam com a TV. O
 // lado do arquivo (MKV_MAX_FAIXAS) ja era 64.
-#define NV_FAIXA_MAX 64
+// 192 (17/11): remux com 145 faixas, 137 legendas (ver mkv.h).
+#define NV_FAIXA_MAX 192
 
 typedef struct {
   char rotulo[112];  // "Ingles · Atmos 5.1" ou "Legenda 3"; 112: full file track title (menu cuts by width)
   char idioma[8];    // "en"; vazio quando o arquivo nao etiqueta
   int  numero;       // indice que o selectTrack espera
   int  ordinalMkv;   // ordinal da legenda (AVPlay; no .tpk, o do arquivo, faixasmkv.c); -1 se nao informado
+  int  ordinalMkvConfirmado; // em audio, ordinalMkv veio da ordem do arquivo, nao da posicao na lista da TV
   // CodecID do Matroska ("S_TEXT/ASS", "S_TEXT/UTF8", "S_HDMV/PGS"), lido do
   // cabecalho do MKV; vazio fora de MKV. A folha de faixas marca a legenda
   // ASS com isto (#92): e a faixa que o pipeline da TV desenha mal.
@@ -519,7 +565,7 @@ typedef struct {
   int posicao;    // 0..7  -> position -3..4 no uMS
   int borda;      // 0 nenhuma, 1 contorno, 2 sombra
   int atrasoMs;   // negativo adianta
-  int opacidade;  // stable ID: legopacidade.h; 20 levels from 5% to 100%
+  int opacidade;  // text opacity %, 10..100 in steps of 10 (owner 14/11/2026; was 0..3 = 100/75/50/25)
   int familia;    // TxtFamilia; aplicada ao overlay externo (OpenSubtitles)
   int negrito;    // 1 = peso negrito no overlay (so o que o app desenha)
   int corBorda;   // -1 unset (legacy outline); 0 Black, 1 White, 2 Yellow, 3 Green, 4 Blue, 5 Red
@@ -581,6 +627,11 @@ const char *video_webos_hdr_observado(void);
 // usada pelos modos de zoom do player.
 int  video_largura(void);
 int  video_altura(void);
+#ifdef NV_WEBOS
+// Decoder+largura+altura de um unico videoInfo. Os eventos da webOS chegam
+// fora do fio de desenho; o player usa este instantaneo no calculo de recorte.
+int  video_decoder_dimensoes(int *w, int *h);
+#endif
 
 // --- TELA PRETA COM AUDIO TOCANDO -------------------------------------------
 //
@@ -637,6 +688,14 @@ void video_velocidade_recusada(void);
 // fluxo EAC3/AC3 que ele nao decodifica). A linha fica esmaecida com o motivo.
 int  video_velocidade_bloqueada(void);
 
+// Atraso do audio principal (F11-12, +-5000 ms, passo 50 ms).
+// Alvos sem suporte no pipeline devolvem 0 em suportado e ignoram definir.
+#define VIDEO_AUDIO_ATRASO_MAX_MS   5000
+#define VIDEO_AUDIO_ATRASO_PASSO_MS 50
+int  video_audio_atraso_suportado(void);
+int  video_audio_atraso_obter(void);
+void video_audio_atraso_definir(int ms);
+
 void video_encerrar(void);
 
 // SO NO MAC (capturas tests/*_shot.c): o coto do pipeline passa a responder o
@@ -659,6 +718,7 @@ typedef struct {
   int dvCandidato;          // video_dv_candidato
   VideoDvFase dvFase;       // video_dv_fase
   int buscaMove;            // 1: video_buscar move `pos` (0 = o coto mudo de sempre)
+  int ativaAoTocar;         // simula aquisição/liberação do plano por tocar/parar
 } VideoSimulacao;
 // Capturas/testes: o que video_dv_tela e video_dv_recusar receberam (contagem
 // de chamadas e ultimo valor), para provar o mudo e a escolha do HDR10.

@@ -9,6 +9,7 @@
 // CREDENCIAIS ficam em art/trakt.txt ("token<TAB>clientId"), arquivo do dono:
 // tratar como segredo, nao versionar. Sem o arquivo o modulo simplesmente nao
 // faz nada e a fileira cai no que veio no pacote.
+#include "jsw.h"
 #include "vistoep.h"
 #ifndef NV_TRAKT_H
 #define NV_TRAKT_H
@@ -61,6 +62,10 @@ int  trakt_cabecalhos(const char **cab, char *aut, size_t nAut,
 int  trakt_cabecalhos_publicos(const char **cab, char *chave, size_t nChave);
 int  trakt_ativo(void);
 int  trakt_aguardando(void);
+// Assinatura da credencial atual, sem expor o token; 0 quando nao ha credencial.
+// Ela identifica o vinculo mesmo durante uma sessao morta em renovacao; quem
+// envia rede deve checar trakt_sessao_e_morta() antes de usar a credencial.
+int  trakt_conta_assinatura(char out[65]);
 // Outros workers (extras) capturam ambas as geracoes antes da rede. Troca do
 // Trakt no mesmo perfil invalida resposta sem limpar provas da conta/local.
 unsigned long long trakt_credencial_geracao(void);
@@ -82,6 +87,8 @@ int  trakt_sessao_e_morta(void);
 // local.properties). Enquanto isto nao existia, o vinculo Trakt do app nativo
 // era o do dono do pacote — para todo mundo que instalasse.
 int  trakt_definir(const char *token, const char *clientId);
+// O vínculo, quando presente, já foi verificado no arquivo local por traktauth.
+int  trakt_definir_restauracao(const char *token, const char *clientId, int perfil, const char *vinculo);
 // 1 quando o Trakt ja esta ligado com EXATAMENTE este token e este client id.
 // Quem recebe a credencial da conta a cada ciclo de sync usa isto para nao
 // remontar a home inteira por uma credencial que nao mudou.
@@ -91,6 +98,7 @@ int  trakt_credencial_igual(const char *token, const char *clientId);
 // logout continua ESCREVENDO (trakt_marcar) na conta de quem saiu, com o que a
 // proxima pessoa assistir.
 void trakt_esquecer(void);
+void trakt_descartar_sessao(void);
 // Reset transient tracker state for every profile opening; saved auth stays.
 void trakt_abrir_sessao(void);
 
@@ -140,6 +148,10 @@ int trakt_e_a_seguir(const char *id);
 // Historico lido confirmou o mesmo episodio depois do progresso informado.
 int trakt_cw_concluiu(const char *id, long long progressoMs);
 int trakt_cw_concluiu_tvdb(const char *id, int tvdbEp, long long progressoMs);
+#ifdef NV_TEST_TRAKT_HOOKS
+void trakt_teste_registrar_visto(const char *id, int t, int e, long long ms);
+void trakt_teste_registrar_visto_tvdb(const char *id, int t, int e, long long ms, int tvdbEp);
+#endif
 // Oculta/reexibe a serie no progresso do Trakt (POST /users/hidden/progress_watched).
 // Sincrono, para fio de trabalho. 0 sem Trakt ou sem IMDb.
 int trakt_progresso_ocultar(const char *imdb, int ocultar);
@@ -174,7 +186,10 @@ int  trakt_scrobble_alvo(int evento, const TraktScrobbleAlvo *alvo, double posSe
 int  trakt_lista(const char *qual, CatItem *saida, int max);
 // A MESMA LEITURA, mas o vetor cresce por realloc (devolve em *saida, liberar
 // com free). Evita reservar TRAKT_LISTA_MAX * sizeof(CatItem) (16 KB cada) de
-// antemao. Pagina a watchlist; para no teto.
+// antemao. Pagina a watchlist; para no teto. Falhas HTTP ou de transporte
+// retornam um valor negativo.
+enum { TRAKT_LISTA_FALHA_REDE = -1, TRAKT_LISTA_FALHA_HTTP = -2,
+       TRAKT_LISTA_DESATUALIZADA = -3 };
 int  trakt_lista_cresc(const char *qual, CatItem **saida, int max);
 // Teto de itens POR LISTA (watchlist, colecao), filmes + series.
 #define TRAKT_LISTA_MAX 400
@@ -184,6 +199,14 @@ int  trakt_lista_cresc(const char *qual, CatItem **saida, int max);
 // o que faltava era escrever de volta: o botao "+" so mexia num vetor local e a
 // lista nos outros aparelhos nunca sabia.
 void trakt_watchlist(const char *imdb, int adicionar);
+// Variante da escrita que carrega uma autoria local da operacao. Ela nao vai
+// ao servidor: serve so para ligar a resposta `added` a esta intencao.
+int  trakt_watchlist_tipo_autoria(const char *imdb, const char *tipo, int adicionar,
+                                  uint64_t autoria);
+// 1 apenas quando uma adicao confirmada deste titulo/tipo teve contador
+// `added` e a mesma autoria — prova de que aquela operacao criou a entrada.
+// Resposta ambigua, `existing`, ausencia em cache ou presenca posterior valem 0.
+int  trakt_watchlist_criou(const char *imdb, const char *tipo, uint64_t autoria);
 
 // Marca (ou desmarca) o titulo como ASSISTIDO em /sync/history.
 //
@@ -202,6 +225,24 @@ int trakt_ler_filmes_vistos(const char *corpo);
 // Nota de 1 a 10 em /sync/ratings (a reacao dos creditos, reacao.c). Nao
 // bloqueia; 0 quando o Trakt esta desligado ou o id nao e IMDb.
 int trakt_avaliar(const char *imdb, const char *tipo, int nota);
+int trakt_avaliar_rev(const char *imdb, const char *tipo, int nota, int perfil, unsigned long long rev,
+                      const char *hexDono, const char *vinculo, int conferirRemota);
+int trakt_nota_vinculo(int perfil, char *out);
+// Consulta bloqueante da identidade da mesma autorizacao mostrada na ficha.
+int trakt_nota_conta(int perfil, const char *vinculo, char *out, size_t tam);
 // Pure payload builder: title or series IMDb:season:episode; zero removes.
 int trakt_nota_corpo(char *dst, size_t tam, const char *imdb, const char *tipo, int nota);
+// RESENHAS (Cinema B, CB-14b/CB-14c). Publicar manda um comentario PUBLICO em
+// POST /comments (o Trakt pede ao menos 5 palavras); curtir usa
+// POST/DELETE /comments/<id>/like. Nao bloqueiam: um pedido por vez, o
+// resultado em trakt_resenha_estado. 0 sem Trakt, sem IMDb ou com outro pedido
+// em curso. A nota da resenha vai a parte, por trakt_avaliar.
+#define TRAKT_RESENHA_MIN_PALAVRAS 5
+enum { TK_RESENHA_NADA = 0, TK_RESENHA_ENVIANDO, TK_RESENHA_OK, TK_RESENHA_FALHA };
+int trakt_resenha_palavras(const char *texto);
+void trakt_resenha_corpo(Jsw *w, const char *imdb, const char *tipo, const char *texto, int spoiler);
+int trakt_resenha_publicar(const char *imdb, const char *tipo, const char *texto, int spoiler);
+int trakt_resenha_curtir(long long comentario, int curtir);
+int trakt_resenha_estado(void);
+void trakt_resenha_estado_limpar(void);
 #endif

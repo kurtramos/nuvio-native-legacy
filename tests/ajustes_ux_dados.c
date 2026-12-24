@@ -254,6 +254,14 @@ static void bloqueadosESegredos(void) {
   /* Prova que a ajuda legada realmente contem um valor privado nesta fixture. */
   assert(strstr(ajudaOpcao(AJ_XTREAM_USUARIO), marcador));
   assert(ajustes_buscar(marcador, resultados, AJ_N) == 0);
+  /* Campos do Xtream so existem com o editor da conta aberto (ver ajIptvLinhaVisivel
+   * e tests/ajustes_iptv.c): a fixture simula exatamente esse estado. Desde a
+   * reorganizacao multi-conta (PR 596), usuario e legivel na linha e a senha
+   * sai mascarada; a privacidade que vale aqui e o segredo nao ser indexado,
+   * provado pelo assert acima. */
+  assert(iptv_conta_adicionar(IPTV_XTREAM));
+  iptvForm.tipo = IPTV_XTREAM;
+  iptvForm.sessao = nv_perfil_sessao_ler();
   n = ajustes_buscar("usuário Xtream", resultados, AJ_N);
   i = indiceResultado(AJ_XTREAM_USUARIO, n);
   assert(i >= 0 && !strcmp(resultados[i].valor, "Abrir"));
@@ -270,6 +278,8 @@ static void bloqueadosESegredos(void) {
   uxValorTexto(AJ_PERFIL_ATIVO, 0, texto, sizeof texto);
   assert(!strcmp(texto, "Ver detalhes"));
   assert(!memcmp(copia, valor, sizeof copia));
+  ajIptvLimparForm();
+  { IptvConta removida; iptv_conta_remover(&removida); }
   xtream_esquecer();
 }
 
@@ -368,6 +378,7 @@ static void artePorSubmenu(void) {
       int sharedOk = (s == AJS_REPRODUCAO && (n == 22 || n == 18 || n == 19)) ||
                      (s == AJS_TVAOVIVO && n == 19) ||
                      (s == AJS_CONTAS && (n == 28 || n == 23)) ||
+                     (s == AJS_APARENCIA && g == 5 && n == 3) ||   // Pagina do titulo promovida: a arte da familia
                      (s == AJS_SOBRE && g == 1 && n == AJ_ARTE_SEC[s][0]);
       assert(!visto[n] || sharedOk);
       visto[n] = 1;
@@ -395,7 +406,9 @@ static void artePorSubmenu(void) {
       if (TELA[k2].tipo != IT_OPC || uxAvancada(TELA[k2].op)) continue;   // "Mais opcoes" repete as cenas do bloco basico
       c = ajCenaSecao(TELA[k2].op);
       if (c < 0 || c == ultimaC) continue;
-      assert(c < AJC_N && (!vistoC[c] || TELA[k2].op == AJ_TMDB_IDIOMA));   // um bloco, uma cena: nada repetido em outro lugar
+      // AJ_TMDB_IDIOMA e AJ_SALVOS_DEST repetem a cena da familia de proposito
+      // (idioma TMDB e o destino dos Salvos repetem a cena da familia em dois blocos).
+      assert(c < AJC_N && (!vistoC[c] || TELA[k2].op == AJ_TMDB_IDIOMA || TELA[k2].op == AJ_SALVOS_DEST));   // um bloco, uma cena: nada repetido em outro lugar
       vistoC[c] = 1; ultimaC = c;
     } }
   assert(ajCenaChave(AJS_CONTAS, -1) != ajCenaChave(AJS_CARTAZES, -1));
@@ -598,7 +611,42 @@ static void conexoesBufferDisco(const char *dir) {
   memcpy(valor, antes, sizeof valor);
 }
 
-int main(void) {
+static void progressoTemporadaContrato(void) {
+  // O assistente conserva o ID anterior. Novas preferências entram depois dele.
+  assert(AJ_SRV_GUIADO == AJ_SENSE_BYOK_APAGAR + 1 && !strcmp(CHAVE[AJ_SRV_GUIADO], "-srvGuiado"));
+  assert(OPCOES[AJ_SRV_GUIADO].tipo == OP_ACAO);
+  assert(AJ_DORMIU == AJ_SRV_GUIADO + 1 && !strcmp(CHAVE[AJ_DORMIU], "dormiuLocal"));
+  assert(AJ_KIT_HOME_REMOVER == AJ_DORMIU + 1 && !strcmp(CHAVE[AJ_KIT_HOME_REMOVER], "-kitHomeRemover"));
+  assert(OPCOES[AJ_KIT_HOME_REMOVER].tipo == OP_ACAO && valorPadrao[AJ_KIT_HOME_REMOVER] == 0);
+  assert(AJ_ANDROID_ESTEREO == AJ_KIT_HOME_REMOVER + 1 && !strcmp(CHAVE[AJ_ANDROID_ESTEREO], "androidStereoDownmixLocal"));
+  assert(AJ_DET_PROG_TRILHA == AJ_ANDROID_ESTEREO + 1 && AJ_N > AJ_DET_PROG_TRILHA);
+  assert(!strcmp(CHAVE[AJ_DET_PROG_TRILHA], "detalheProgressoTrilhaLocal"));
+  assert(OPCOES[AJ_DET_PROG_TRILHA].n == 2 && valorPadrao[AJ_DET_PROG_TRILHA] == 0);
+  assert(!strcmp(OPCOES[AJ_DET_PROG_TRILHA].valores[0], "Barras"));
+  assert(!strcmp(OPCOES[AJ_DET_PROG_TRILHA].valores[1], "Trilha"));
+  assert(!ajustes_detalhe_progresso_trilha() && somenteDesteAparelho(AJ_DET_PROG_TRILHA));
+  valor[AJ_DET_PROG_TRILHA] = 1;
+  assert(ajustes_detalhe_progresso_trilha());
+  valor[AJ_DET_PROG_TRILHA] = valorPadrao[AJ_DET_PROG_TRILHA];
+}
+
+int main(int argc, char **argv) {
+  progressoTemporadaContrato();
+  if (argc == 2 && !strcmp(argv[1], "--progresso-temporada")) {
+    valor[AJ_JF_LIGADO] = 0;
+    montarTela();
+    focarOpcao(AJ_SRV_GUIADO);
+    SDL_Event ok = {0};
+    ok.key.keysym.sym = SDLK_RETURN;
+    ok.type = SDL_KEYDOWN;
+    ajustes_evento(&ok);
+    ok.type = SDL_KEYUP;
+    ajustes_evento(&ok);
+    assert(srvsetup_aberto());
+    srvsetup_fechar();
+    puts("ajustes_ux_dados: IDs, abertura do assistente e preferência local Barras/Trilha ok");
+    return 0;
+  }
   char dir[NVT_MAX]; nvt_set(dir, sizeof dir, "/nuvio-aj-ux-dados-XXXXXX");
   assert(AJ_DISCORD == AJ_ICONE_APP + 1 && AJ_TAMANHO_AJUSTES == AJ_DISCORD + 1 && AJ_LOGO_TRAILER == AJ_TAMANHO_AJUSTES + 1 && AJ_LEG_LINGUA2 == AJ_LOGO_TRAILER + 1 && AJ_LEG_SYNC_AUDIO == AJ_LEG_LINGUA2 + 1 && AJ_CACHE_SEEK == AJ_LEG_SYNC_AUDIO + 1 && AJ_TRAILER_ZOOM_TPK == AJ_CACHE_SEEK + 1 && AJ_PLUGINS == AJ_TRAILER_ZOOM_TPK + 1 && AJ_JF_LIGADO == AJ_PLUGINS + 1 && AJ_JF_SAIR == AJ_PLUGINS + 4 && AJ_AVANCADAS == AJ_JF_SAIR + 1 && AJ_LEG2_POS == AJ_AVANCADAS + 1 && AJ_EM_SERVIDOR == AJ_LEG2_BORDA + 1 && AJ_PX_SAIR == AJ_EM_SERVIDOR + 5 && AJ_FONTE_PRIORIDADE == AJ_PX_SAIR + 1 && AJ_FONTE_HDR == AJ_ABERTURA - 2 && AJ_LOGO_APP == AJ_FONTE_HDR + 1 && AJ_ENQUETES == AJ_ABERTURA + 1 && AJ_ENQUETES == AJ_FONTE_ESCOPO - 14);
   assert(!strcmp(CHAVE[AJ_LOGO_APP], "logoAppLocal") && !strcmp(CHAVE[AJ_ABERTURA], "aberturaAppLocal") && OPCOES[AJ_LOGO_APP].n == 2 && OPCOES[AJ_ABERTURA].n == 3 && valorPadrao[AJ_LOGO_APP] == 0 && valorPadrao[AJ_ABERTURA] == 0 && somenteDesteAparelho(AJ_LOGO_APP) && somenteDesteAparelho(AJ_ABERTURA));
@@ -742,9 +790,6 @@ int main(void) {
   assert(indiceResultado(AJ_LAYOUT_AJUSTES, ajustes_buscar("lista", resultados, AJ_N)) >= 0);
   // #334: limite de espaco do P2P, local, Automatico por padrao.
   assert(AJ_P2P_LIMITE == AJ_LAYOUT_AJUSTES + 1 && AJ_P2P_DESTINO == AJ_P2P_LIMITE + 1 && AJ_FONTE_ORDEM_ADDON == AJ_DIRECT_CACHE_USB + 1);
-  assert(AJ_SRV_GUIADO == AJ_CASA_AJUDAR + 1 && !strcmp(CHAVE[AJ_SRV_GUIADO], "-srvGuiado"));
-  assert(AJ_KIT_HOME_REMOVER == AJ_SRV_GUIADO + 1 && !strcmp(CHAVE[AJ_KIT_HOME_REMOVER], "-kitHomeRemover"));
-  assert(OPCOES[AJ_KIT_HOME_REMOVER].tipo == OP_ACAO && valorPadrao[AJ_KIT_HOME_REMOVER] == 0);
   assert(!strcmp(CHAVE[AJ_P2P_LIMITE], "p2pLimiteLocal") && OPCOES[AJ_P2P_LIMITE].n == 5);
   assert(valorPadrao[AJ_P2P_LIMITE] == 0 && ajustes_p2p_limite_mb() == 0);
   assert(somenteDesteAparelho(AJ_P2P_LIMITE) && (dePerfil(AJ_P2P_LIMITE) == (escopoDe(AJ_P2P_LIMITE) == ESC_PERFIL_CONTA || escopoDe(AJ_P2P_LIMITE) == ESC_PERFIL_LOCAL)));
@@ -936,11 +981,11 @@ int main(void) {
         if (!strcmp(rot, "Fontes e programação")) cntFnt++;
         else if (!strcmp(rot, "Exibição do guia")) cntExib++;
       } else if (sec == AJS_SOBRE) {
-        if (!strcmp(rot, "Farol")) cntFarol++;
+        if (!strcmp(rot, "Sense")) cntFarol++;   // 2.1 (092/093): Farol e Sense numa página só
       }
     }
-    assert(cntPainel == 11 && cntCaps == 12 && cntAb == 11);
-    assert(cntFnt == 9 && cntExib == 11 && cntFarol == 6);
+    assert(cntPainel == 11 && cntCaps == 15 && cntAb == 12); // +envio, chave do TheIntroDB e ID do AniSkip; +AJ_DORMIU em integracao/2.1
+    assert(cntFnt == 9 && cntExib == 11 && cntFarol == 10);
     assert(!strcmp(uxBloco(AJ_CW_FONTE), "Continuar assistindo") && uxSecaoDe(AJ_CW_FONTE) == AJS_HOME);
     assert(!strcmp(uxBloco(AJ_CW_PROXIMO), "Continuar assistindo") && uxSecaoDe(AJ_CW_PROXIMO) == AJS_HOME);
     assert(!strcmp(uxBloco(AJ_OCULTAR_NLANC), "Fileiras") && uxSecaoDe(AJ_OCULTAR_NLANC) == AJS_HOME);

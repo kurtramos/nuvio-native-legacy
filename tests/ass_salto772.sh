@@ -6,7 +6,7 @@ TMPDIR="${TMPDIR%/}"
 # tests/ass_salto772.c.
 #   [A] src/relogio.c: saltos +2/+5/+50/-57 s a 1x/1,5x/2x, engasgo >= 0,25 s
 #       sem nova posicao (r->saida nao volta) e dois Relogios independentes.
-#   [B] src/assrender.c (com libass): o salto visto na posicao do VIDEO
+#   [B] src/assrender.c src/fontefamilias.c (com libass): o salto visto na posicao do VIDEO
 #       (assrender_posicao_video) derruba o quadro/pedido do instante velho
 #       mesmo com o relogio da legenda parado.
 #   [C] sonda sol-f64r2 incorporada: 24 quadros com o relogio parado na
@@ -27,7 +27,7 @@ if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists libass; then
     read -ra platform <<< "$(pkg-config --cflags --libs sdl2 gl)"
   fi
   "${CC:-cc}" -DNV_ASS_LIBASS -DNV_TEST_PLAINASS_LINKED -include tests/ass_pisca_gl.h -Isrc \
-    tests/ass_salto772.c src/relogio.c src/assrender.c src/assperf.c src/asspeso.c src/assfios.c src/plainass.c tests/ass_render_stub.c \
+    tests/ass_salto772.c src/relogio.c src/assrender.c src/memlog.c tests/farol_ev_stub.c tests/ass_grupo_stub.c src/assperf.c src/asspeso.c src/assfios.c src/plainass.c tests/ass_render_stub.c \
     -o "$D/test" -O1 -g -Wall -lm "${flags[@]}" \
     $(pkg-config --cflags --libs libass fribidi) "${platform[@]}" -pthread \
     -Wno-deprecated-declarations -Wno-macro-redefined

@@ -56,6 +56,8 @@ static int stubPlayerAberto, stubPlayerRetido, stubPlayerMini, stubResolver;
 int player_aberto(void)       { return stubPlayerAberto; }
 int player_retido(void)       { return stubPlayerRetido; }
 int player_mini_ativo(void)   { return stubPlayerMini; }
+void plrui_tempo(char *b, size_t n, double s) { if (b && n) snprintf(b, n, "%d", (int)s); }
+void plrui_folha_leitura(GfxRect r, float raioPx, float a) { (void)r; (void)raioPx; (void)a; }
 int player_ultimo_titulo(CatItem *out, int *temporada, int *episodio) {
   (void)out; (void)temporada; (void)episodio; return 0;
 }
@@ -96,6 +98,9 @@ int  debrid_sem_plano(void) { return 0; }
 const char *debrid_sem_plano_nome(int m) { (void)m; return NULL; }
 const char *debrid_sem_plano_frase(int m) { (void)m; return NULL; }
 TraEstado traktauth_estado(void) { return 0; }
+int  trakt_ativo(void) { return 0; }
+int  trakt_sessao_e_morta(void) { return 0; }
+int  trakt_recusada(void) { return 0; }
 int  recomenda_ativo(void) { return 0; }
 int  recomenda_n_pedidos(void) { return 0; }
 int  recomenda_pedido(int i, RecPessoa *s) { (void)i; (void)s; return 0; }
@@ -106,6 +111,31 @@ const char *rec_genero_rotulo(int i) { (void)i; return ""; }
 int  perfis_sessao_atual(uint64_t g) { (void)g; return 1; }
 uint64_t perfis_sessao_geracao(void) { return 1; }
 const ContaPerfil *perfis_item_ativo(void) { return NULL; }
+float modal21_cabecalho(GfxRect box, float padX, float topoY, const char *titulo,
+                        const char *hora, const char *inicial, unsigned corBadge, float a) {
+  (void)box; (void)padX; (void)titulo; (void)hora; (void)inicial; (void)corBadge; (void)a;
+  return topoY + 52.0f;
+}
+float modal21_botao_largura(const char *rotulo, const char *icone) {
+  (void)rotulo; (void)icone; return 120.0f;
+}
+float modal21_botao(GfxRect r, const char *rotulo, const char *icone,
+                    int focado, int estilo, float a) {
+  (void)rotulo; (void)icone; (void)focado; (void)estilo; (void)a;
+  return r.w > 0.0f ? r.w : 120.0f;
+}
+float modal21_botao_f(GfxRect r, const char *rotulo, const char *icone,
+                      float foco, int estilo, float a) {
+  return modal21_botao(r, rotulo, icone, foco > 0.5f, estilo, a);
+}
+void gfx_transformar(float ox, float oy, float s, float dx, float dy) { (void)ox; (void)oy; (void)s; (void)dx; (void)dy; }
+void gfx_sem_transformar(void) {}
+GfxRecorteAnt gfx_recorte_dentro(float x, float y, float w, float h) {
+  (void)x; (void)y; (void)w; (void)h;
+  return (GfxRecorteAnt){ 0 };
+}
+void gfx_recorte_voltar(GfxRecorteAnt ant) { (void)ant; }
+
 
 void ilhasalvar_acao(const char *c, int b) { (void)c; (void)b; }
 void ilhasalvar_passo(Uint32 a)          { (void)a; }
@@ -117,6 +147,11 @@ void juntos_acao(const char *c, int b)   { (void)c; (void)b; }
 void juntosui_atualizar(Uint32 a)        { (void)a; }
 void dormiu_acao(const char *c, int b)   { (void)c; (void)b; }
 void diarionuvem_acao(int b)             { (void)b; }
+void paraagora_ilha_acao(const char *c, int b) { (void)c; (void)b; }
+int roteiro_sem_rede(void) { return 0; }
+int senseui_ilha_estado(char *txt, size_t tam) { (void)txt; (void)tam; return 0; }
+void diarionuvem_acao_desligar(int b)    { (void)b; }
+void travarede_ilha_acao(const char *c, int b) { (void)c; (void)b; }
 void avisos_ilha_acao(const char *c, int b) { (void)c; (void)b; }
 void ilhaacao_botao(int b)               { (void)b; }
 void ilhacart_vendo_acao(const char *c)  { (void)c; }
@@ -124,11 +159,16 @@ void avisodisp_por(const char *c)        { (void)c; }
 int  avisodisp_tem(const char *c)        { (void)c; return 0; }
 
 // ------------------------------------------------------------------ gfx ---
+int gfx_sense_fluxo(GfxRect r, float raio, float fase, int campo, float a) { return 0; }
+int gfx_sense_material(GfxRect r, float raio, int mat, float still, float p1, float p2, float a) { return 0; }
+void gfx_degrade(GfxRect r, float raio, int horizontal, int n, const float *pos, const unsigned *cor) {}
 void gfx_rect(GfxRect r, GLuint t, GfxModo m, float f, float raio, float s,
               float a, float cr, float cg, float cb, float ca) {
   (void)r; (void)t; (void)m; (void)f; (void)raio; (void)s; (void)a;
   (void)cr; (void)cg; (void)cb; (void)ca;
 }
+void gfx_girar(float rad, float cx, float cy) { (void)rad; (void)cx; (void)cy; }
+void gfx_sem_girar(void) {}
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) {
   (void)r; (void)raio; (void)cr; (void)cg; (void)cb; (void)ca;
 }
@@ -158,6 +198,12 @@ void gfx_recorte(float x, float y, float w, float h) { (void)x; (void)y; (void)w
 void gfx_sem_recorte(void)                           {}
 void gfx_vidro_chip(GfxRect r, float raio, float f, float a) { (void)r; (void)raio; (void)f; (void)a; }
 void gfx_vidro_material(GfxRect r, float raio, float d, float a) { (void)r; (void)raio; (void)d; (void)a; }
+void gfx_material_tv(GfxRect r, float raio, int p, float a) { (void)r; (void)raio; (void)p; (void)a; }
+void gfx_vidro_cobrir(void) {}
+int gfx_vidro_camada;
+GLuint gfx_modal_blur_obter(void) { return 0u; }
+GLuint gfx_vidro_fonte_fixa(GLuint t) { (void)t; return 0u; }
+int layout_modo_mobile(void) { return 0; }
 void gfx_vidro_miolo(GfxRect r, float raio, float cr, float cg, float cb, float ca, float a) {
   (void)r; (void)raio; (void)cr; (void)cg; (void)cb; (void)ca; (void)a;
 }
@@ -208,6 +254,7 @@ GLuint tex_obter_larg_qualquer(const char *c, float l) { (void)c; (void)l; retur
 
 // ------------------------------------------------------------------ ui ----
 void  ajustes_acento(float *r, float *g, float *b) { if (r) *r = 0.4f; if (g) *g = 0.7f; if (b) *b = 1.0f; }
+int   ajustes_farol_avisos(void)  { return 1; }
 int   ajustes_relogio_12h(void)   { return 0; }
 int   ajustes_relogio_ligado(void){ return 1; }
 int   ajustes_animacoes_reduzidas(void) { return 0; }
@@ -225,6 +272,12 @@ int   desempenho_forma(void)                                   { return DS_DESLI
 void  desempenho_linha(int forma, float x, float yc, float a)  { (void)forma; (void)x; (void)yc; (void)a; }
 float desempenho_linha_w(int forma)                            { (void)forma; return 0.0f; }
 void  menu_avatar(float x, float y, float size, float alpha)   { (void)x; (void)y; (void)size; (void)alpha; }
+void menu_avatar_perfil(float x, float y, float size, float alpha) { menu_avatar(x, y, size, alpha); }
+void menu_avatar_d21(float x, float y, float size, float alpha) { menu_avatar(x, y, size, alpha); }
+unsigned gfx_mat_foco_tinta(void) { return GFX_CINZA_RGB(16); }
+int   ajustes_idioma(void) { return 0; }
+TxtEstilo sinopse_estilo(TxtEstilo original) { return original; }
+unsigned ajustes_tinta_sobre_acento(void) { return GFX_CINZA_RGB(255); }
 float plrui_botao(float x, float y, const char *rotulo, const char *icone, float foco, float a) {
   (void)x; (void)y; (void)rotulo; (void)icone; (void)foco; (void)a; return 0.0f;
 }

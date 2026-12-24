@@ -150,7 +150,7 @@ static int arquivoPrincipal(const char *item, const char *fim) {
       js_texto_raiz_em(el, ef, "name", nome, sizeof nome);
     if (!tbVideo(nome)) continue;
     tam = js_num(el, ef, "size", 0);
-    if (tam > maior) { maior = tam; id = (int)js_num(el, ef, "id", 0); }
+    if (tam > maior) { maior = tam; id = js_int(el, ef, "id", 0); }
   }
   return id;
 }
@@ -164,8 +164,8 @@ static void parseData(const char *json) {
   p = strchr(p, '[');
   if (!p) return;
   p++;
-  while (*p && nItens < TBUI_MAX) {
-    while (*p && *p != '{') p++;
+  while (*p && *p != ']' && nItens < TBUI_MAX) {
+    while (*p && *p != '{' && *p != ']') p++;
     if (*p != '{') break;
     f = js_fim(p);
     if (!f) break;
@@ -188,7 +188,7 @@ static void parseData(const char *json) {
       snprintf(itens[nItens].hash, sizeof itens[nItens].hash, "%s", hash);
       nItens++;
     }
-    p = f + 1;
+    p = f;
   }
 }
 

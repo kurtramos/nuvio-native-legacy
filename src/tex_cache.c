@@ -1,4 +1,8 @@
+#ifdef NV_ANDROID
+#include "android.h"
+#endif
 #include "tex_cache.h"
+#include "tick32.h"
 #include "marco.h"
 #include "gif.h"
 #include <dirent.h>
@@ -51,6 +55,7 @@ static int arqDiscoTem(const char *dst);
 #include <stdint.h>
 #include "cachearte.h"
 #include "artefalta.h"
+#include <ctype.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -161,6 +166,11 @@ typedef struct {
   // Quando tentar de novo (ticks) e quantas vezes ja falhou. Ver o enum Estado.
   Uint32 tentarEm;
   int    falhas;
+  // #676: relogio da cadeia (2+10+60 cumulativos desde a primeira falha).
+  // Avanca em TODA falha, real ou de bloqueio puro; nenhuma retentativa sai
+  // antes do slot que a numeracao de tentativas usaria.
+  Uint32 cadeiaProx;
+  int    cadeiaPasso;
   unsigned long ultimoQuadro;
   Uint32 ultimoPedido;
   // Marcos de fila para separar espera de rede/decode/upload do tempo de CPU.
@@ -178,6 +188,10 @@ typedef struct {
   // e tingir o segundo como marca pinta um QUADRADO CHAPADO (o "logo branco"
   // do guia na C9, 25/09/2026). Ver tex_logo_tom_unico.
   int desvio1;
+  // QUANTO DA ARTE E OPACO, em %, MAIS UM (0 = ainda nao medido, como desvio1).
+  // Um logo recortado pode encostar nas quatro bordas (as letras cheias do
+  // Marvel Studios) e a borda dele sai opaca: so a area diz que ele e vazado.
+  int opaco1;
   // COR DE FUNDO da arte: a media da BORDA quando ela e opaca (logo com
   // fundo proprio), -2 quando a borda e transparente (logo recortado), -1
   // enquanto nao se sabe. Ver tex_cor_fundo.
@@ -275,6 +289,8 @@ static SDL_Surface *uplSup;
 static int uplY;
 // 1 = os niveis da piramide da CPU ja tiveram o passo deles (ver tex_bombear).
 static int uplNiveis;
+static int uplReusada;
+static int uplComMip;
 // Libera a superficie de um item com os niveis da piramide da CPU (abaixo).
 static void liberarSup(SDL_Surface *s);
 // Bytes baixados que ainda nao foram consumidos pelo decode (LG e Tizen).
@@ -669,6 +685,7 @@ static void podar(void);
 static void soltarCpu(int falhas);
 static int pressaoAtiva(void);
 static int pressaoSevera(void);
+static long limiteBytes(void);
 static volatile int pressaoPlay = 100;   // tex_pressao_reproducao (abaixo)
 static int pressaoPlayLigada;
 // webOS/.tpk: faixa do piso de reproducao, alimentada pelo relatorio de 3 s
@@ -676,10 +693,190 @@ static int pressaoPlayLigada;
 // la o piso e fixo por MemTotal (tex_pressao_play_pct).
 static volatile int pressaoPlayMin = 100;
 
+long tex_c3_pool_hits;
+long tex_c3_pool_misses;
+long tex_c3_subuploads;
+long tex_c3_teximage_calls;
+int  tex_c3_pool_itens;
+long tex_c3_pool_bytes;
+long tex_c3_budget_defer;
+
+#define NV_TEX_POOL_MAX 24
+#define NV_TEX_POOL_BYTES_CAP (16L * 1024L * 1024L)
+
+typedef struct {
+  GLuint tex;
+  int w, h;
+  int comMip;
+  long bytes;
+  unsigned long uso;
+} TexPoolSlot;
+
+static TexPoolSlot texPool[NV_TEX_POOL_MAX];
+static int texPoolN = 0;
+static long texPoolBytes = 0;
+static unsigned long texPoolRelogio = 0;
+static int c3ArqDesligado = 0;
+static int c3ArqLido = 0;
+
+static int c3TokenContem(const char *s) {
+  if (!s) return 0;
+  while (*s) {
+    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n' ||
+           *s == ',' || *s == ';' || *s == ':') s++;
+    const char *ini = s;
+    while (*s && *s != ' ' && *s != '\t' && *s != '\r' && *s != '\n' &&
+           *s != ',' && *s != ';' && *s != ':') s++;
+    size_t n = (size_t)(s - ini);
+    if (n == 2 && (ini[0] == 'c' || ini[0] == 'C') && ini[1] == '3') return 1;
+    if (n == 3 && (ini[0] == 'a' || ini[0] == 'A') &&
+        (ini[1] == 'l' || ini[1] == 'L') && (ini[2] == 'l' || ini[2] == 'L'))
+      return 1;
+  }
+  return 0;
+}
+
+static void c3AtualizarArq(void) {
+  FILE *f = fopen("/tmp/nuvio-opt-off", "r");
+  c3ArqLido = 1;
+  if (!f) { c3ArqDesligado = 0; return; }
+  char buf[256];
+  size_t n = fread(buf, 1, sizeof buf - 1, f);
+  fclose(f);
+  buf[n] = 0;
+  c3ArqDesligado = c3TokenContem(buf);
+}
+
+static int c3_opt_ativo(void) {
+  if (!c3ArqLido) c3AtualizarArq();
+  if (c3ArqDesligado) return 0;
+  const char *env = getenv("NUVIO_OPT_OFF");
+  if (env && c3TokenContem(env)) return 0;
+  return 1;
+}
+
+int tex_c3_ativo(void) {
+  c3AtualizarArq();
+  return c3_opt_ativo();
+}
+
+static void texPoolSinc(void) {
+  tex_c3_pool_itens = texPoolN;
+  tex_c3_pool_bytes = texPoolBytes;
+}
+
+static long texPoolLimiteBytes(void) {
+  long lim = limiteBytes();
+  long cap = lim / 6;
+  if (cap > NV_TEX_POOL_BYTES_CAP) cap = NV_TEX_POOL_BYTES_CAP;
+  if (cap < 0) cap = 0;
+  return cap;
+}
+
+static int texPoolDescartarExceto(int exceto) {
+  int alvo = -1;
+  unsigned long menor = ~0UL;
+  for (int idx = 0; idx < texPoolN; idx++) {
+    if (idx == exceto) continue;
+    if (alvo < 0 || texPool[idx].uso < menor) {
+      menor = texPool[idx].uso;
+      alvo = idx;
+    }
+  }
+  if (alvo < 0) return 0;
+  GLuint tex = texPool[alvo].tex;
+  long bytes = texPool[alvo].bytes;
+  texPoolN--;
+  if (alvo < texPoolN) texPool[alvo] = texPool[texPoolN];
+  memset(&texPool[texPoolN], 0, sizeof texPool[texPoolN]);
+  texPoolBytes -= bytes;
+  if (texPoolBytes < 0) texPoolBytes = 0;
+  texPoolSinc();
+  if (tex) {
+    gfx_tex_esquecer(tex);
+    glDeleteTextures(1, &tex);
+  }
+  return 1;
+}
+
+static void texPoolLimpar(void) {
+  for (int idx = 0; idx < texPoolN; idx++) {
+    if (texPool[idx].tex) {
+      gfx_tex_esquecer(texPool[idx].tex);
+      glDeleteTextures(1, &texPool[idx].tex);
+    }
+  }
+  memset(texPool, 0, sizeof texPool);
+  texPoolN = 0;
+  texPoolBytes = 0;
+  texPoolSinc();
+}
+
+static void texPoolDevolver(GLuint tex, int w, int h, int comMip, long bytes) {
+  if (!tex) return;
+  gfx_tex_esquecer(tex);
+  long lim = limiteBytes();
+  long cap = texPoolLimiteBytes();
+  if (!c3_opt_ativo() || pressaoAtiva() || pressaoPlay < 100 ||
+      w <= 0 || h <= 0 || bytes <= 0 || bytes > cap || cap <= 0 ||
+      bytesUsados + bytes > lim) {
+    glDeleteTextures(1, &tex);
+    return;
+  }
+  while (texPoolN >= NV_TEX_POOL_MAX || texPoolBytes + bytes > cap ||
+         bytesUsados + texPoolBytes + bytes > lim) {
+    if (!texPoolDescartarExceto(-1)) break;
+  }
+  if (texPoolN >= NV_TEX_POOL_MAX || texPoolBytes + bytes > cap ||
+      bytesUsados + texPoolBytes + bytes > lim) {
+    glDeleteTextures(1, &tex);
+    return;
+  }
+  texPool[texPoolN].tex = tex;
+  texPool[texPoolN].w = w;
+  texPool[texPoolN].h = h;
+  texPool[texPoolN].comMip = comMip ? 1 : 0;
+  texPool[texPoolN].bytes = bytes;
+  texPool[texPoolN].uso = ++texPoolRelogio;
+  texPoolN++;
+  texPoolBytes += bytes;
+  texPoolSinc();
+}
+
+static int texPoolAchar(int w, int h, int comMip) {
+  int melhor = -1;
+  unsigned long maior = 0;
+  int wantMip = comMip ? 1 : 0;
+  for (int idx = 0; idx < texPoolN; idx++) {
+    if (texPool[idx].w == w && texPool[idx].h == h &&
+        texPool[idx].comMip == wantMip) {
+      if (melhor < 0 || texPool[idx].uso > maior) {
+        maior = texPool[idx].uso;
+        melhor = idx;
+      }
+    }
+  }
+  return melhor;
+}
+
+static GLuint texPoolRetirar(int idx) {
+  if (idx < 0 || idx >= texPoolN) return 0;
+  GLuint tex = texPool[idx].tex;
+  long bytes = texPool[idx].bytes;
+  texPoolN--;
+  if (idx < texPoolN) texPool[idx] = texPool[texPoolN];
+  memset(&texPool[texPoolN], 0, sizeof texPool[texPoolN]);
+  texPoolBytes -= bytes;
+  if (texPoolBytes < 0) texPoolBytes = 0;
+  texPoolSinc();
+  return tex;
+}
+
 void tex_novo_quadro(void) {
   tex_n_busca = 0;
   tex_ms_busca = 0.0;
   (void)texFreqMs;
+  c3AtualizarArq();
   if (!mtx) return;
   SDL_LockMutex(mtx);
   quadroAtual++;
@@ -707,6 +904,7 @@ void tex_novo_quadro(void) {
   // O piso de reproducao (pressaoPlay) so despeja via poda: soltarCpu aqui
   // mataria todo DECODIFICADO que a bomba ainda nao pegou — arte do OSD/posplay
   // entraria em decode->mata->decode durante TODA a sessao (rev #415).
+  if (!c3_opt_ativo() || pressaoAtiva() || pressaoPlay < 100) texPoolLimpar();
   if (pressaoAtiva() || pressaoPlay < 100) podar();
   SDL_UnlockMutex(mtx);
 }
@@ -797,6 +995,51 @@ static int residente(const Item *it) {
   return !pressaoAtiva() && pressaoPlay == 100 &&
          distancia(it) <= cachePerfil().fileiras;
 }
+// #676: continuidade da cadeia de retentativa para itens reciclados frios.
+// A reciclagem devolve o slot, mas a disciplina da URL sobrevive aqui: a
+// recriacao herda falhas/tentarEm/cadeia e nasce FALHOU — o caminho normal de
+// re-pedido avalia o vencimento como se o slot nunca tivesse sido reciclado.
+// Sem isto a recriacao nascia PENDENTE e saia na hora, e a falha seguinte
+// reiniciava o recuo no degrau de 2 s — medido na bancada: retentativa ~6 s
+// antes do vencimento apos erro HTTP 500 (que nao grava bloqueio proprio).
+// Tabela pequena e LRU: estouro e falha-aberta (a cadeia reinicia, como antes
+// do patch). Consumida na recriacao — item que recupera nao carrega heranca.
+// Mesma trava do cache (mtx): gravacao e leitura acontecem sob ela.
+#define NV_CADEIA_N 64
+typedef struct {
+  unsigned long h;
+  Uint32 tentarEm, cadeiaProx;
+  int falhas, cadeiaPasso;
+  unsigned long uso;
+} CadeiaCont;
+static CadeiaCont cadeiaTab[NV_CADEIA_N];
+static unsigned long cadeiaUso;
+static void cadeiaGuardar(unsigned long h, const Item *it) {
+  int livre = -1, maisVelho = 0;
+  for (int k = 0; k < NV_CADEIA_N; k++) {
+    if (!cadeiaTab[k].falhas) { livre = k; break; }
+    if (cadeiaTab[k].uso < cadeiaTab[maisVelho].uso) maisVelho = k;
+  }
+  int alvo = livre >= 0 ? livre : maisVelho;
+  cadeiaTab[alvo].h = h;
+  cadeiaTab[alvo].tentarEm = it->tentarEm;
+  cadeiaTab[alvo].cadeiaProx = it->cadeiaProx;
+  cadeiaTab[alvo].falhas = it->falhas;
+  cadeiaTab[alvo].cadeiaPasso = it->cadeiaPasso;
+  cadeiaTab[alvo].uso = ++cadeiaUso;
+}
+static int cadeiaRetomar(unsigned long h, Item *it) {
+  for (int k = 0; k < NV_CADEIA_N; k++)
+    if (cadeiaTab[k].falhas && cadeiaTab[k].h == h) {
+      it->falhas = cadeiaTab[k].falhas;
+      it->tentarEm = cadeiaTab[k].tentarEm;
+      it->cadeiaProx = cadeiaTab[k].cadeiaProx;
+      it->cadeiaPasso = cadeiaTab[k].cadeiaPasso;
+      cadeiaTab[k].falhas = 0;   // consumida: sucesso posterior nao herda nada
+      return 1;
+    }
+  return 0;
+}
 static int despejar(int forcar);
 static int slotLivre(void) {
   if (emVoo() >= (ptv_plataforma() == PTV_ANDROID && nMax / 3 > 8 ? 8 : nMax / 3)) return -1;   // pede de novo no proximo quadro
@@ -812,7 +1055,28 @@ static int slotLivre(void) {
     }
   // The picker keeps GLuints from update until draw. A new request must
   // wait for a cold slot rather than invalidate artwork still in use.
-  return despejar(0);
+  int des = despejar(0);
+  if (des >= 0) return des;
+  // #676: cache cheio de falhos frios — recicla um FALHOU fora da tela. O
+  // FALHOU visivel e re-pedido a cada quadro e fica quente(): seu recuo e
+  // sua ordem de tentativas ficam intactos. O que saiu da tela nunca volta
+  // a tentar — nao ha scanner de fundo — e segurar o slot e peso morto
+  // permanente: medido na bancada, a pane longa enche o cache inteiro de
+  // FALHOU frios com falhas<3 e nada mais carrega nem depois da volta do
+  // servidor. Se o painel rolar de volta, o pedido recria o item do zero —
+  // a mesma reinicializacao que a reciclagem de falhas>=3 acima ja fazia.
+  for (int i = 0; i < nMax; i++)
+    if (itens[i].estado == FALHOU && !quente(&itens[i])) {
+      // A cadeia de retentativa da URL atravessa a reciclagem (ver cadeiaTab):
+      // a recriacao continua dela em vez de reiniciar no degrau de 2 s.
+      if (itens[i].caminho[0] && itens[i].falhas && !itens[i].localDireto)
+        cadeiaGuardar(itens[i].hash, &itens[i]);
+      soltarBruto(&itens[i]);
+      memset(&itens[i], 0, sizeof(Item));
+      itens[i].lum = -1; itens[i].corR = -1;
+      return i;
+    }
+  return -1;
 }
 
 // VITIMA LRU ENTRE OS PRONTOS, FRIOS PRIMEIRO. Devolve o slot ja limpo, ou -1.
@@ -893,9 +1157,13 @@ sai:
   if (!frio) return -1;
   tex_despejos++; tex_despejos_total++;
   if (!frio) { tex_despejos_quentes++; tex_despejos_quentes_total++; }
-  if (itens[melhor].tex) { gfx_tex_esquecer(itens[melhor].tex); glDeleteTextures(1, &itens[melhor].tex); }
-  bytesUsados -= bytesTextura(&itens[melhor]);
+  long bAnt = bytesTextura(&itens[melhor]);
+  bytesUsados -= bAnt;
   if (bytesUsados < 0) bytesUsados = 0;
+  if (itens[melhor].tex) {
+    texPoolDevolver(itens[melhor].tex, itens[melhor].w, itens[melhor].h,
+                    itens[melhor].mip, bAnt);
+  }
   soltarBruto(&itens[melhor]);
   memset(&itens[melhor], 0, sizeof(Item));
   itens[melhor].lum = -1;   // 0 seria "preto"; o desconhecido e -1
@@ -1044,7 +1312,10 @@ static void soltarCpu(int falhas) {
 
 static void podar(void) {
   long lim = limiteBytes();
-  while (bytesUsados > lim)
+  if (!c3_opt_ativo() || pressaoAtiva() || pressaoPlay < 100) texPoolLimpar();
+  while (bytesUsados + texPoolBytes > lim && texPoolN > 0)
+    if (!texPoolDescartarExceto(-1)) break;
+  while (bytesUsados + texPoolBytes > lim)
     if (despejar(0) < 0) break;
 }
 
@@ -1081,6 +1352,7 @@ void tex_aliviar(void) {
   tex_pressao_memoria(80);
   if (!mtx) return;
   SDL_LockMutex(mtx);
+  texPoolLimpar();
   soltarCpu(1);
   podar();
   SDL_UnlockMutex(mtx);
@@ -1834,6 +2106,69 @@ __attribute__((unused)) static void negPor(const char *url, int segundos, int fi
 }
 int tex_negativas_poupadas(void) { return negAcertos; }
 
+// #676: consulta completa ao bloqueio — diz
+// se a entrada e fixa (404/410, 24 h) ou temporaria (timeout/corpo curto,
+// 30 s) e quanto falta para vencer. Thread-local: sem corrida por construcao.
+static int negConsultar(const char *url, int *fixa, long *restanteMs) {
+  unsigned long h = hashCaminho(url);
+  long agora = (long)time(NULL);
+  int i, r = 0;
+  pthread_once(&negCarregada, negCarregar);
+  pthread_mutex_lock(&negMtx);
+  for (i = 0; i < NV_NEG_N; i++)
+    if (negArte[i].h == h && negArte[i].ate > agora) {
+      r = 1;
+      negAcertos++;
+      if (fixa) *fixa = negArte[i].fixa;
+      if (restanteMs) *restanteMs = (negArte[i].ate - agora) * 1000L;
+      break;
+    }
+  pthread_mutex_unlock(&negMtx);
+  return r;
+}
+#if defined(NV_TPK40) || defined(NV_UM_FIO)
+// Tizen 4/5 e fibras: sem TLS de compilador (o carregador de ELF do
+// NuvioTpk40 nao aplica PT_TLS; ver o comentario de RedeFio em rede.c).
+// O mesmo estado por item vive numa struct por fio criada via pthread_key.
+typedef struct {
+  int hitLocal, hitFixa;
+  long hitRestante;
+  int redeReal;
+  unsigned long redeBase;
+} NegFio;
+static pthread_key_t negFioChave;
+static pthread_once_t negFioUma = PTHREAD_ONCE_INIT;
+static int negFioChaveValida;
+// Sem memoria: reserva PARTILHADA. Degrada so o desconto do bloqueio
+// (o item pode nao ganhar o atalho de 404/410), nunca derruba o app.
+static NegFio negFioReserva;
+static void negFioSoltar(void *p) { if (p != &negFioReserva) free(p); }
+static void negFioCriarChave(void) { negFioChaveValida = pthread_key_create(&negFioChave, negFioSoltar) == 0; }
+static NegFio *negFio(void) {
+  NegFio *f;
+  pthread_once(&negFioUma, negFioCriarChave);
+  if (!negFioChaveValida) return &negFioReserva;
+  f = (NegFio *)pthread_getspecific(negFioChave);
+  if (!f) {
+    f = (NegFio *)calloc(1, sizeof *f);
+    if (!f) return &negFioReserva;
+    if (pthread_setspecific(negFioChave, f) != 0) { free(f); return &negFioReserva; }
+  }
+  return f;
+}
+#define negHitLocal    (negFio()->hitLocal)
+#define negHitFixa     (negFio()->hitFixa)
+#define negHitRestante (negFio()->hitRestante)
+#define negRedeReal    (negFio()->redeReal)
+#define negRedeBase    (negFio()->redeBase)
+#else
+static __thread int  negHitLocal;     // 1 quando houve bloqueio local NESTE item
+static __thread int  negHitFixa;      // aderente: qualquer entrada fixa (404/410) no item
+static __thread long negHitRestante;  // ms ate o vencimento da entrada
+static __thread int  negRedeReal;     // 1 quando QUALQUER rede real aconteceu no item
+static __thread unsigned long negRedeBase;  // transporte do fio no inicio do item
+#endif
+
 #ifndef __EMSCRIPTEN__
 // Redirect de still: so enderecos publicos conhecidos, sem I/O sob a trava.
 #define NV_ARTE_REDIRECT_MAX 64
@@ -1895,9 +2230,12 @@ static char *baixarImagemTamanho(const char *url, long *n, TexFetchTrace *trace,
   // item conserva a chave virtual; o arquivo usa a variante real quando muda.
   // -1 = nao ha essa arte: falha como um 404, e quem desenha cai na seguinte.
   { char real[NV_TEX_URL_MAX];
-    int r;
+    int r, transporte = 0;
     Uint32 t = SDL_GetTicks();
-    r = arte_fonte_resolver(url, real, sizeof real);
+    r = arte_fonte_resolver_transporte(url, real, sizeof real, &transporte);
+    // a resolucao da fonte fez rede de verdade (consulta ao TMDB): a falha
+    // nao e de bloqueio puro e conta tentativa como qualquer outra (#676).
+    if (transporte) negRedeReal = 1;
     if (trace) trace->resolveMs += SDL_GetTicks() - t;
     if (r < 0) {
       printf("[tex] fonte sem fundo para: %s\n", urlLog(url, urlLogBuf, sizeof urlLogBuf));
@@ -1939,7 +2277,14 @@ static char *baixarImagemTamanho(const char *url, long *n, TexFetchTrace *trace,
   }
   // Ja se sabe que esta URL nao tem arte (ver negTem): falha na hora, sem
   // ocupar o fio — quem desenha cai na proxima fonte como num 404.
-  if (negTem(url)) return NULL;
+  { int fx = 0; long rest = 0;
+    if (negConsultar(url, &fx, &rest)) {
+      negHitLocal = 1;
+      if (fx) negHitFixa = 1;   // aderente no item: qualquer 404/410 impede o desconto
+      else if (rest > negHitRestante) negHitRestante = rest;
+      return NULL;
+    }
+    negRedeReal = 1; }  // passou do bloqueio: daqui para baixo e rede de verdade
   long tetoAnterior = rede_teto;
   rede_teto = (long)cachePerfil().corpoMb * 1048576;
   // 8 s e nao 25: isto e uma IMAGEM. Com 25 s, duas URLs mortas seguravam os
@@ -2056,7 +2401,7 @@ validarImagem:
       return NULL;
     } }
   // Assinatura dos bytes: "o destaque baixou a mesma imagem do card?"
-  // (artereserva.h, arte_mesma_imagem). Um FNV do corpo que ja esta na mao.
+  // (artereserva.h, arte_mesma_imagem). Hash nao criptografico do corpo que ja esta na mao.
   arte_bytes_registrar(url, corpo, *n);
 #ifndef __EMSCRIPTEN__
   if (final[0]) lembrarRedirectArte(url, final);
@@ -2292,6 +2637,8 @@ static int salvarPedidoMovido(const char *pedido, const char *url, int limite,
 
 static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *foiRede,
                           TexFetchTrace *trace) {
+  negHitLocal = 0; negHitFixa = 0; negHitRestante = 0; negRedeReal = 0;
+  negRedeBase = rede_transporte_fio();
   TexFetchTrace localTrace = {0};
   if (!trace) trace = &localTrace;
   trace->urlTamanho[0] = 0;
@@ -2545,9 +2892,31 @@ static int threadRede(void *arg) {
       if (itens[idx].tex) { desistir(idx); SDL_UnlockMutex(mtx); continue; }
       itens[idx].estado = FALHOU;
       itens[idx].urgente = 0;
-      itens[idx].falhas++;
-      itens[idx].tentarEm = SDL_GetTicks() +
-          (itens[idx].falhas == 1 ? 2000 : (itens[idx].falhas == 2 ? 10000 : 60000));
+      {
+        // #676: o relogio da cadeia avanca nos passos da numeracao de
+        // tentativas (primeira espera 2 s, depois 10, depois 60 sempre) em
+        // TODA falha — real ou de bloqueio puro. Nenhuma retentativa sai antes
+        // do slot da cadeia; a do bloqueio pode sair mais tarde, no vencimento
+        // do bloqueio + margem.
+        Uint32 agoraF = SDL_GetTicks();
+        if (!itens[idx].cadeiaProx) itens[idx].cadeiaProx = agoraF + 2000;
+        else itens[idx].cadeiaProx += (itens[idx].cadeiaPasso < 2 ? 10000 : 60000);
+        itens[idx].cadeiaPasso++;
+        if (!negRedeReal && rede_transporte_fio() != negRedeBase) negRedeReal = 1;
+        if (negHitLocal && !negHitFixa && !negRedeReal) {
+          // bloqueio temporario puro: nao consome tentativa; volta no maximo
+          // entre o slot da cadeia e o vencimento do bloqueio.
+          Uint32 snap = agoraF + (Uint32)negHitRestante + 250;
+          itens[idx].tentarEm = (int)(itens[idx].cadeiaProx - snap) > 0 ? itens[idx].cadeiaProx : snap;
+        } else {
+          itens[idx].falhas++;
+          {
+            Uint32 rec = agoraF +
+                (itens[idx].falhas == 1 ? 2000 : (itens[idx].falhas == 2 ? 10000 : 60000));
+            itens[idx].tentarEm = (int)(itens[idx].cadeiaProx - rec) > 0 ? itens[idx].cadeiaProx : rec;
+          }
+        }
+      }
       SDL_UnlockMutex(mtx);
       continue;
       }
@@ -2839,13 +3208,20 @@ void tex_piramide_liberar(SDL_Surface *base) { liberarSup(base); }
 
 // Sobe os niveis 1..n encadeados em `base` na textura ligada. Devolve quantos
 // bytes subiu (para tex_upl_bytes).
-static long subirNiveis(SDL_Surface *base) {
+static long subirNiveis(SDL_Surface *base, int reusada) {
   long bytes = 0;
   int nivel = 1;
   SDL_Surface *s;
   for (s = (SDL_Surface *)base->userdata; s; s = (SDL_Surface *)s->userdata, nivel++) {
-    glTexImage2D(GL_TEXTURE_2D, nivel, GL_RGBA, s->w, s->h, 0, GL_RGBA,
-                 GL_UNSIGNED_BYTE, s->pixels);
+    if (reusada) {
+      glTexSubImage2D(GL_TEXTURE_2D, nivel, 0, 0, s->w, s->h, GL_RGBA,
+                      GL_UNSIGNED_BYTE, s->pixels);
+      tex_c3_subuploads++;
+    } else {
+      glTexImage2D(GL_TEXTURE_2D, nivel, GL_RGBA, s->w, s->h, 0, GL_RGBA,
+                   GL_UNSIGNED_BYTE, s->pixels);
+      tex_c3_teximage_calls++;
+    }
     bytes += (long)s->w * s->h * 4;
   }
   return bytes;
@@ -2931,6 +3307,34 @@ static SDL_Surface *decodeArteArquivo(const char *caminho, int limite,
   return s;
 }
 
+// JPEG nao tem canal alfa. WebP lossy SIMPLES (VP8) tambem nao: fora do
+// conteiner estendido nao existe onde guardar o alfa. VP8X/VP8L continuam na
+// varredura — a flag do conteiner e o alpha_is_used do fluxo sao avisos do
+// codificador, nao prova dos pixels decodificados.
+static int formatoSemAlfa(const unsigned char fmt[32], int nFmt) {
+  if (nFmt >= 2 && fmt[0] == 0xFF && fmt[1] == 0xD8) return 1;
+  if (nFmt >= 30 && !memcmp(fmt, "RIFF", 4) && !memcmp(fmt + 8, "WEBP", 4) &&
+      !memcmp(fmt + 12, "VP8 ", 4)) return 1;
+  return 0;
+}
+
+#ifdef NV_TEX_TESTE_OPACA
+static long texOpacaVarreduras;
+#endif
+static int arteOpaca(SDL_Surface *conv, const unsigned char fmt[32], int nFmt) {
+  if (!conv || conv->format->BytesPerPixel != 4 || conv->w <= 0 || conv->h <= 0) return 0;
+  if (formatoSemAlfa(fmt, nFmt)) return 1;
+#ifdef NV_TEX_TESTE_OPACA
+  texOpacaVarreduras++;
+#endif
+  int yy, xx, opaca = 1;
+  for (yy = 0; yy < conv->h && opaca; yy++) {
+    const unsigned char *ln = (const unsigned char *)conv->pixels + (size_t)yy * conv->pitch;
+    for (xx = 0; xx < conv->w; xx++) if (ln[(size_t)xx * 4 + 3] != 255) { opaca = 0; break; }
+  }
+  return opaca;
+}
+
 static int threadDecode(void *arg) {
   (void)arg;
   // PRIORIDADE BAIXA, e isto nao e detalhe.
@@ -2946,7 +3350,11 @@ static int threadDecode(void *arg) {
   // jank que justificou o LOW era do decode INTEIRO + media de area; com o
   // decode escalado e a bilinear o trabalho por arte caiu 5x, e a TV tem
   // quatro nucleos. Se o pior quadro voltar a 40 ms com pend>0, volta o LOW.
+#ifdef NV_ANDROID
+  android_prioridade(0);   // o SDL de Android nao muda o nice daqui (visto na TCL: ficava em -4)
+#else
   SDL_SetThreadPriority(SDL_THREAD_PRIORITY_NORMAL);
+#endif
   for (;;) {
     SDL_LockMutex(mtx);
     while (rodando && (decIni == decFim || !decodeCabe()))
@@ -3012,12 +3420,15 @@ static int threadDecode(void *arg) {
 #endif
 
     Uint32 t0 = SDL_GetTicks(), tLoad;
-    unsigned char magDec[4] = {0, 0, 0, 0};
-    int temMagDec = 0;
+    unsigned char fmtDec[32] = {0};
+    int nFmtDec = 0, temMagDec = 0;
     int srcW = 0, srcH = 0;
     SDL_Surface *bruta = NULL;
     SDL_Surface *conv = NULL;
     if (bruto) {
+      nFmtDec = nBruto >= 32 ? 32 : (int)nBruto;
+      if (nFmtDec > 0) memcpy(fmtDec, bruto, (size_t)nFmtDec);
+      temMagDec = nFmtDec >= 4;
       bruta = decodeArteMem(bruto, (size_t)nBruto, limite, &srcW, &srcH);
       free(bruto);
     } else
@@ -3035,7 +3446,7 @@ static int threadDecode(void *arg) {
     // (discoDireto) nao passou pelo fio de rede, que e quem a lia.
 #ifndef __EMSCRIPTEN__
     { FILE *g = fopen(caminho, "rb");
-      if (g) { temMagDec = fread(magDec, 1, 4, g) == 4; fclose(g); } }
+      if (g) { nFmtDec = (int)fread(fmtDec, 1, sizeof fmtDec, g); temMagDec = nFmtDec >= 4; fclose(g); } }
 #endif
     // JPEG SAI DO DECODIFICADOR JA REDUZIDO (jpegrapido.h): 1/2, 1/4 ou 1/8
     // dentro da DCT, o que cobre o pedido. srcW/srcH ficam com o tamanho do
@@ -3174,30 +3585,24 @@ static int threadDecode(void *arg) {
     // na mao e roda em prioridade baixa. Amostra de 4 em 4 nos dois eixos —
     // 1/16 dos pixels bastam para dizer se uma arte e escura, e a conta inteira
     // num logo de 700x271 seria trabalho sem retorno.
-    int lumMedia = -1, cromaMedia = 0, desvio1 = 0;
+    int lumMedia = -1, cromaMedia = 0, desvio1 = 0, opaco1 = 0;
     int corR = -1, corG = 0, corB = 0, opaca = 0;
-    // OPACA DE PONTA A PONTA? Conferido pixel a pixel (para no primeiro alfa <
-    // 255): e o que deixa o desenho dispensar a camada de tela cheia que ficaria
-    // inteira atras desta arte (gfx_arte_opaca_atual). Uma amostra nao basta —
-    // um pixel transparente perdido mostraria o fundo errado. ~2 M leituras num
-    // heroi de 1920x1080, nesta thread de baixa prioridade.
-    if (conv && conv->format->BytesPerPixel == 4 && conv->w > 0 && conv->h > 0) {
-      int yy, xx;
-      opaca = 1;
-      for (yy = 0; yy < conv->h && opaca; yy++) {
-        const unsigned char *ln = (const unsigned char *)conv->pixels + (size_t)yy * conv->pitch;
-        for (xx = 0; xx < conv->w; xx++) if (ln[(size_t)xx * 4 + 3] != 255) { opaca = 0; break; }
-      }
-    }
+    // OPACA DE PONTA A PONTA? JPEG e WebP lossy simples respondem pelo formato,
+    // sem custo; os formatos/casos com alfa possivel continuam na varredura exata (para no primeiro
+    // alfa < 255): e o que deixa o desenho dispensar a camada de tela cheia que
+    // ficaria inteira atras desta arte (gfx_arte_opaca_atual). Uma amostra nao
+    // basta — um pixel transparente perdido mostraria o fundo errado.
+    opaca = arteOpaca(conv, fmtDec, nFmtDec);
     if (conv && conv->format->BytesPerPixel == 4) {
       const unsigned char *px = (const unsigned char *)conv->pixels;
-      long soma = 0, somaC = 0, n = 0;
+      long soma = 0, somaC = 0, n = 0, nTudo = 0;
       double soma2 = 0.0;
       int yy, xx;
       for (yy = 0; yy < conv->h; yy += 4) {
         const unsigned char *ln = px + (size_t)yy * conv->pitch;
         for (xx = 0; xx < conv->w; xx += 4) {
           const unsigned char *q = ln + (size_t)xx * 4;   // ABGR8888: R,G,B,A
+          nTudo++;
           if (q[3] < 200) continue;                       // so o que e opaco
           { int lu = (q[0] * 299 + q[1] * 587 + q[2] * 114) / 1000;
             soma += lu; soma2 += (double)lu * (double)lu; }
@@ -3207,6 +3612,7 @@ static int threadDecode(void *arg) {
           n++;
         }
       }
+      if (nTudo > 0) opaco1 = (int)(n * 100 / nTudo) + 1;
       if (n > 0) {
         double m = (double)soma / (double)n, v = soma2 / (double)n - m * m;
         lumMedia = (int)(soma / n); cromaMedia = (int)(somaC / n);
@@ -3293,7 +3699,7 @@ static int threadDecode(void *arg) {
       continue;
     }
     if (temMagDec && !itens[idx].temMagica) {
-      memcpy(itens[idx].magica, magDec, 4); itens[idx].temMagica = 1;
+      memcpy(itens[idx].magica, fmtDec, 4); itens[idx].temMagica = 1;
     }
     if (itens[idx].estado == PENDENTE && !conv && pedidoObsoleto(&itens[idx])) {
       // A imagem terminou depois de o card sair da tela E NAO DECODIFICOU: nao
@@ -3327,6 +3733,7 @@ static int threadDecode(void *arg) {
         }
       itens[idx].croma = cromaMedia;
       itens[idx].desvio1 = desvio1;
+      itens[idx].opaco1 = opaco1;
       itens[idx].corR = corR; itens[idx].corG = corG; itens[idx].corB = corB;
       itens[idx].sup = conv;
       if (conv) {
@@ -3612,6 +4019,7 @@ void tex_definir_orcamento_mb(int mb) {
   SDL_LockMutex(mtx);
   { float e = escalaOrc();
     orcamento = (long)(aplicado * e * e) * 1024L * 1024L; }
+  texPoolLimpar();
   // Slots so CRESCEM ao vivo: encolher com itens alem do novo nMax deixaria
   // texturas vivas fora do alcance do LRU. O teto absoluto continua valendo.
   { int porBytes = aplicado * 3 / 2;
@@ -3683,10 +4091,11 @@ int tex_esquecer(const char *caminho) {
   if (i >= 0 && (itens[i].estado == PRONTO || itens[i].estado == FALHOU) &&
       !itens[i].naFilaDec) {
     if (itens[i].tex) {
-      gfx_tex_esquecer(itens[i].tex);
-      glDeleteTextures(1, &itens[i].tex);
-      bytesUsados -= bytesTextura(&itens[i]);
+      long bAnt = bytesTextura(&itens[i]);
+      bytesUsados -= bAnt;
       if (bytesUsados < 0) bytesUsados = 0;
+      texPoolDevolver(itens[i].tex, itens[i].w, itens[i].h,
+                      itens[i].mip, bAnt);
     }
     soltarBruto(&itens[i]);
     memset(&itens[i], 0, sizeof(Item));
@@ -3757,6 +4166,10 @@ static int estadoPoster(const char *url) {
 int tex_iniciar(int max_itens) {
   uploadThread = SDL_ThreadID();
   uploadContext = SDL_GL_GetCurrentContext();
+  c3AtualizarArq();
+  memset(texPool, 0, sizeof texPool);
+  texPoolN = 0; texPoolBytes = 0; texPoolRelogio = 0;
+  texPoolSinc();
   int mb = orcamentoMB();
   mipCpuAtivo();  // decide antes dos fios de decode (NUVIO_TEX_MIP)
   posterprov_hook_estado(estadoPoster);
@@ -3849,6 +4262,8 @@ void tex_encerrar(void) {
 #endif
   if (uplTex) glDeleteTextures(1, &uplTex);
   uplTex = 0; uplIdx = -1; uplSup = NULL; uplY = 0; uplNiveis = 0;
+  uplReusada = 0; uplComMip = 0;
+  texPoolLimpar();
   for (int i = 0; i < nMax; i++) {
     if (itens[i].tex) glDeleteTextures(1, &itens[i].tex);
     if (itens[i].sup) liberarSup(itens[i].sup);
@@ -4043,7 +4458,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     // `< 4` e nao `< 3`: quatro tentativas no total, que e o que a tabela de
     // recuo sempre descreveu. O prazo de 60 s deixa de ser codigo morto e o
     // slot volta a ser reciclavel.
-    if (itens[i].falhas < 4 && SDL_GetTicks() >= itens[i].tentarEm) {
+    if (itens[i].falhas < 4 && nv_tick32_venceu(SDL_GetTicks(), itens[i].tentarEm)) {
       itens[i].estado = PENDENTE;
       itens[i].uso = ++relogio;
       if (itens[i].localDireto) {
@@ -4187,7 +4602,14 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
       itens[novo].urgente = urgente;
       itens[novo].passageiro = passageiro || pedidoFora == 3 ? 1 : 0;
       itens[novo].localDireto = caminhoLocal(caminho);
-      if (itens[novo].localDireto) {
+      if (!itens[novo].localDireto && cadeiaRetomar(h, &itens[novo])) {
+        // #676: recriacao de item que a reciclagem de FALHOU frio devolveu —
+        // nasce FALHOU com a cadeia herdada, e nao PENDENTE enfileirado na
+        // hora: o re-pedido (quadro seguinte) avalia o vencimento em
+        // tentarEm como se o slot nunca tivesse saido do cache, e a falha
+        // seguinte avanca no degrau certo em vez de reiniciar no de 2 s.
+        itens[novo].estado = FALHOU;
+      } else if (itens[novo].localDireto) {
         // Fila cheia nao transforma caminho local em espera de rede nem trava
         // a UI; o estado PENDENTE sera reenfileirado no proximo pedido.
         (void)enfileirarDecodeSemEspera(novo);
@@ -4578,6 +5000,19 @@ int tex_cor_fundo(const char *caminho, float *r, float *g, float *b) {
   return ok;
 }
 
+int tex_vazada(const char *caminho) {
+  int r = 0;
+  unsigned long h;
+  int i;
+  if (!caminho || !*caminho) return 0;
+  h = hashCaminho(caminho);
+  BUSCA_MEDIDA(i, caminho, h);
+  if (i >= 0 && itens[i].tex && itens[i].opaco1 > 0)
+    r = itens[i].opaco1 - 1 < NV_ARTE_VAZADA_OPACO;
+  SDL_UnlockMutex(mtx);
+  return r;
+}
+
 int tex_logo_tom_unico(const char *caminho) {
   int r = -1;
   unsigned long h;
@@ -4601,7 +5036,10 @@ int tex_marca_escura(const char *caminho) {
   // lum < 0 e "ainda nao medi": responde NAO, para nao tingir arte que ainda
   // vai chegar. Errar para o lado de nao mexer.
   if (i >= 0 && itens[i].tex && itens[i].lum >= 0)
-    r = (itens[i].lum < NV_LOGO_LUM_MIN && itens[i].croma < NV_LOGO_CROMA_MAX);
+    // Varios tons (Breaking Bad: quadros claros com letra escura) vira bloco
+    // chapado quando a cor sai so do alfa: fica com as cores dele.
+    r = (itens[i].lum < NV_LOGO_LUM_MIN && itens[i].croma < NV_LOGO_CROMA_MAX &&
+         itens[i].desvio1 - 1 <= NV_LOGO_TOM_UNICO_DESVIO);
   SDL_UnlockMutex(mtx);
   return r;
 }
@@ -4645,6 +5083,7 @@ static int envioFalhou(int alvo, GLuint t, SDL_Surface *sup) {
   glDeleteTextures(1, &t);
   if (uplIdx == alvo) {
     uplTex = 0; uplIdx = -1; uplSup = NULL; uplY = 0; uplNiveis = 0;
+    uplReusada = 0; uplComMip = 0;
   }
   SDL_LockMutex(mtx);
   if (itens[alvo].sup == sup) itens[alvo].sup = NULL;
@@ -4661,9 +5100,22 @@ static int envioFalhou(int alvo, GLuint t, SDL_Surface *sup) {
   return 1;
 }
 
+static int calcularComMip(int w, int h, int card, int temUserdata) {
+  int comMip = temPiramide(w, h, card);
+#ifdef __EMSCRIPTEN__
+  { int lp = (w > 0) && ((w & (w - 1)) == 0);
+    int ap = (h > 0) && ((h & (h - 1)) == 0);
+    if (!lp || !ap) comMip = 0; }
+#endif
+  // CPU mip allocation failure must not schedule GPU generation on the
+  // render thread. A linear base texture remains complete and usable.
+  if (comMip && mipCpuAtivo() && !temUserdata) comMip = 0;
+  return comMip;
+}
+
 // Publica a textura `t` (ja com todos os pixels) no item `alvo`. Chamada sem
 // a trava; `sup` ja saiu do item.
-static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
+static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, int comMip, Uint32 uploadEm,
                           Uint32 glMs, Uint32 filaWait, const char *uploadPath) {
     // Mipmaps servem a duas coisas: reduzir o serrilhado quando a arte aparece
   // menor que o original, e — a razao de terem entrado agora — permitir o fundo
@@ -4681,32 +5133,6 @@ static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
   // sem piramide a amostragem e indefinida e a textura sai PRETA.
   // temPiramide() e a fonte unica desta decisao: a contabilidade de bytes usa a
   // mesma funcao, entao cobranca e geracao nunca divergem.
-  int comMip = temPiramide(sup->w, sup->h, itens[alvo].card);
-#ifdef __EMSCRIPTEN__
-  // WEBGL 1 RECUSA MIPMAP EM TEXTURA NAO-POTENCIA-DE-DOIS, e o preco e o card
-  // PRETO. glGenerateMipmap numa NPOT devolve GL_INVALID_OPERATION e nao gera
-  // piramide nenhuma; o MIN_FILTER logo abaixo continua pedindo
-  // GL_LINEAR_MIPMAP_NEAREST, a textura fica INCOMPLETA, e textura incompleta
-  // amostra preto. Sem erro em C, sem erro no log do app: a unica pista fica no
-  // console do navegador, "GL_INVALID_OPERATION: glGenerateMipmap: The texture
-  // is a non-power-of-two texture", que foi o dono quem abriu e viu.
-  //
-  // No webOS isto FUNCIONA porque o driver Mali expoe OES_texture_npot, que
-  // levanta a restricao. O WebGL 1 nao expoe essa extensao de jeito nenhum.
-  // Por isso a guarda e so do alvo Emscripten: mudar o comportamento no LG
-  // custaria a piramide da arte NPOT de la, que hoje serve o desfoque da pagina
-  // de detalhe e nao tem defeito nenhum.
-  //
-  // Coerente com o que o comentario acima ja avisava: "sem mipmap o filtro TEM
-  // de ser GL_LINEAR". Consequencia aceita: no Tizen a arte NPOT nao tem
-  // piramide, entao o desfoque da pagina de detalhe fica mais fraco nela.
-  { int lp = (sup->w > 0) && ((sup->w & (sup->w - 1)) == 0);
-    int ap = (sup->h > 0) && ((sup->h & (sup->h - 1)) == 0);
-    if (!lp || !ap) comMip = 0; }
-#endif
-  // CPU mip allocation failure must not schedule GPU generation on the
-  // render thread. A linear base texture remains complete and usable.
-  if (comMip && mipCpuAtivo() && !sup->userdata) comMip = 0;
   if (envioFalhou(alvo, t, sup)) return 0;
   Uint32 mipEm = SDL_GetTicks();
   glBindTexture(GL_TEXTURE_2D, t);
@@ -4747,17 +5173,18 @@ static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
     // despejar arte que estava na tela, um quadro depois de ela subir. Era mais
     // uma fonte de "poster que some".
   if (itens[alvo].tex) {
-    gfx_tex_esquecer(itens[alvo].tex);
-    glDeleteTextures(1, &itens[alvo].tex);
-    bytesUsados -= bytesTextura(&itens[alvo]);
+    long bAnt = bytesTextura(&itens[alvo]);
+    bytesUsados -= bAnt;
     if (bytesUsados < 0) bytesUsados = 0;
+    texPoolDevolver(itens[alvo].tex, itens[alvo].w, itens[alvo].h,
+                    itens[alvo].mip, bAnt);
   }
   int logoPedido = itens[alvo].urgente == 2;
   itens[alvo].tex = t; itens[alvo].w = sup->w; itens[alvo].h = sup->h;
   itens[alvo].mip = comMip;
   itens[alvo].estado = PRONTO;
   itens[alvo].urgente = 0;
-  itens[alvo].falhas = 0;
+  itens[alvo].falhas = 0; itens[alvo].cadeiaProx = 0; itens[alvo].cadeiaPasso = 0;
   bytesUsados += bytesTextura(&itens[alvo]);
   podar();
   SDL_UnlockMutex(mtx);
@@ -4783,6 +5210,7 @@ static void medirEnvio(int classe, Uint64 inicio) {
 static void uplAbortar(void) {
   if (uplTex) glDeleteTextures(1, &uplTex);
   uplTex = 0; uplIdx = -1; uplSup = NULL; uplY = 0; uplNiveis = 0;
+  uplReusada = 0; uplComMip = 0;
 }
 
 int tex_bombear(int max_por_quadro) {
@@ -4794,6 +5222,10 @@ int tex_bombear(int max_por_quadro) {
       SDL_GL_GetCurrentContext() != uploadContext) return 0;
   int subiu = 0, trabalhou = 0, porClasse[3] = {0};
   unsigned char blocked[MAX_ITENS_ABS] = {0};
+  int c3Ativo = c3_opt_ativo();
+  long quadroBytes = 0;
+  long orcQuadroBytes = NV_TEX_FAIXA_BYTES * 2;
+  if (orcQuadroBytes < 512L * 1024L) orcQuadroBytes = 512L * 1024L;
   // UMA LINHA POR SESSAO com o caminho da piramide e a GPU: e o que separa,
   // num log de usuario, "lixo com mip=gpu" de "lixo com mip=cpu".
   { static int logado;
@@ -4808,7 +5240,7 @@ int tex_bombear(int max_por_quadro) {
   Uint64 inicio = SDL_GetPerformanceCounter();
   double freq = (double)SDL_GetPerformanceFrequency();
   for (int passo = 0; passo < max_por_quadro + nMax + 16; passo++) {
-    if (trabalhou &&
+    if (!c3Ativo && trabalhou &&
         (double)(SDL_GetPerformanceCounter() - inicio) * 1000.0 / freq >=
             NV_TEX_UPLOAD_BUDGET_MS)
       break;
@@ -4835,28 +5267,37 @@ int tex_bombear(int max_por_quadro) {
           if (uplY + linhas > sup->h) linhas = sup->h - uplY;
           glTexSubImage2D(GL_TEXTURE_2D, 0, 0, uplY, sup->w, linhas, GL_RGBA, GL_UNSIGNED_BYTE,
                           (const unsigned char *)sup->pixels + (size_t)uplY * sup->pitch);
-          tex_upl_bytes += (long)sup->w * linhas * 4;
+          tex_c3_subuploads++;
+          { long faixaBytes = (long)sup->w * linhas * 4;
+            tex_upl_bytes += faixaBytes;
+            quadroBytes += faixaBytes; }
           uplY += linhas;
         } else {
           // Niveis da piramide da CPU: um passo proprio depois da ultima
           // faixa, para entrar no mesmo orcamento por quadro (somados, um
           // terco do nivel 0).
-          tex_upl_bytes += subirNiveis(sup);
+          if (sup->userdata && uplComMip) {
+            long mb = subirNiveis(sup, uplReusada);
+            tex_upl_bytes += mb;
+            quadroBytes += mb;
+          }
         }
         gfx_tex_esquecer(0);
         if (envioFalhou(alvo, uplTex, sup)) { trabalhou = 1; break; }
         uplGlMs += SDL_GetTicks() - em;
         trabalhou = 1;
         if (uplY < sup->h) { medirEnvio(2, passoEm); break; }
-        if (sup->userdata && !uplNiveis) { uplNiveis = 1; medirEnvio(2, passoEm); break; }
+        if (sup->userdata && uplComMip && !uplNiveis) { uplNiveis = 1; medirEnvio(2, passoEm); break; }
         // Ultima faixa: a textura esta inteira, publica.
         { GLuint t = uplTex;
+          int comMipFinal = uplComMip;
           SDL_LockMutex(mtx);
           itens[alvo].sup = NULL;
           SDL_UnlockMutex(mtx);
           uplTex = 0; uplIdx = -1; uplSup = NULL; uplY = 0; uplNiveis = 0;
+          uplReusada = 0; uplComMip = 0;
           tex_upl_n++;
-          subiu += publicarEnvio(alvo, t, sup, uplEm, uplGlMs, uplFila, uplPath); }
+          subiu += publicarEnvio(alvo, t, sup, comMipFinal, uplEm, uplGlMs, uplFila, uplPath); }
       }
       medirEnvio(2, passoEm);
       break;
@@ -4866,6 +5307,8 @@ int tex_bombear(int max_por_quadro) {
     //    empate na ordem dos slots (a de sempre). Um cartaz que chega antes
     //    nao segura o heroi, que e o que a pessoa esta olhando.
     SDL_Surface *sup = NULL; int alvo = -1, nivel = -1, classe = 0;
+    int comMip = 0, reusada = 0;
+    GLuint reusedTex = 0;
     Uint32 filaEm = 0, filaWait = 0;
     char uploadPath[NV_TEX_URL_MAX] = "";
     // Defer queued work if a network/decode worker holds the cache lock.
@@ -4878,10 +5321,18 @@ int tex_bombear(int max_por_quadro) {
     if (alvo >= 0) {
       SDL_Surface *s = itens[alvo].sup;
       classe = (long)s->w * s->h * 4 > 1024L * 1024 ? 2 : nivel == 2 ? 1 : 0;
+      comMip = calcularComMip(s->w, s->h, itens[alvo].card, s->userdata != NULL);
+      long extra = bytesTexturaMip(s->w, s->h, comMip);
+      if (c3Ativo && trabalhou && quadroBytes + extra > orcQuadroBytes) {
+        tex_c3_budget_defer++;
+        SDL_UnlockMutex(mtx);
+        break;
+      }
       double gasto = (SDL_GetPerformanceCounter() - inicio) * 1000.0 / freq;
       // Um passo caro pode exceder o teto SOLO (8 ms), mas nunca trava a fila.
       // Depois do primeiro passo, so admite o proximo se seu pior caso cabe.
-      if (porClasse[classe] >= 3 ||
+      if ((trabalhou && gasto >= NV_TEX_UPLOAD_BUDGET_MS) ||
+          porClasse[classe] >= 3 ||
           (trabalhou && (classe == 2 || gasto + uplPiorMs[classe] > NV_TEX_UPLOAD_BUDGET_MS))) {
         SDL_UnlockMutex(mtx);
         break;
@@ -4889,18 +5340,31 @@ int tex_bombear(int max_por_quadro) {
       // Pruning cannot free current/last-frame artwork. Reserve room before
       // allocating on the GPU; keep the decoded result queued if only hot
       // textures remain, so drawing never triggers another download/decode.
-      long extra = bytesTexturaMip(s->w, s->h,
-                                  temPiramide(s->w, s->h, itens[alvo].card));
       // The previous texture remains live until publication; charge both.
       // Publication releases the old texture only after allocating the new one.
       // Charge both on every platform, including promotions.
       long lim = limiteBytes();
-      while (bytesUsados + extra > lim)
+      if (!c3Ativo || pressaoAtiva() || pressaoPlay < 100) texPoolLimpar();
+      int poolIdx = c3Ativo ? texPoolAchar(s->w, s->h, comMip) : -1;
+      long delta = poolIdx >= 0 ? 0 : extra;
+      while (bytesUsados + texPoolBytes + delta > lim) {
+        if (texPoolDescartarExceto(poolIdx)) {
+          if (poolIdx >= 0) poolIdx = texPoolAchar(s->w, s->h, comMip);
+          continue;
+        }
         if (despejar(0) < 0) break;
-      if (bytesUsados + extra > lim) {
+      }
+      if (bytesUsados + texPoolBytes + delta > lim) {
         blocked[alvo] = 1;  // Retry next frame; smaller uploads may still fit.
         SDL_UnlockMutex(mtx);
         continue;
+      }
+      if (poolIdx >= 0) {
+        reusedTex = texPoolRetirar(poolIdx);
+        reusada = (reusedTex != 0);
+        if (reusada) tex_c3_pool_hits++;
+      } else if (c3Ativo) {
+        tex_c3_pool_misses++;
       }
       sup = s;
       filaEm = itens[alvo].filaUploadEm; itens[alvo].filaUploadEm = 0;
@@ -4921,26 +5385,44 @@ int tex_bombear(int max_por_quadro) {
     Uint64 passoEm = SDL_GetPerformanceCounter();
     Uint32 uploadEm = SDL_GetTicks();
     while (glGetError() != GL_NO_ERROR) { }
-    GLuint t = 0; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t);
+    GLuint t = reusedTex;
+    if (!reusada) glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
     if ((long)sup->w * sup->h * 4 > NV_TEX_FAIXA_BYTES) {
       // So reserva; as faixas vem no passo 1 (deste quadro, se sobrar
       // orcamento, ou dos seguintes).
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+      if (!reusada) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        tex_c3_teximage_calls++;
+      }
       gfx_tex_esquecer(0);
       if (envioFalhou(alvo, t, sup)) { trabalhou = 1; break; }
       uplIdx = alvo; uplTex = t; uplSup = sup; uplY = 0; uplNiveis = 0;
+      uplReusada = reusada; uplComMip = comMip;
       uplEm = uploadEm; uplGlMs = SDL_GetTicks() - uploadEm; uplFila = filaWait;
       snprintf(uplPath, sizeof uplPath, "%s", uploadPath);
       medirEnvio(2, passoEm);
       if ((SDL_GetPerformanceCounter() - inicio) * 1000.0 / freq >= 8.0) break;
       continue;
     }
+    long baseBytes = (long)sup->w * sup->h * 4;
     tex_upl_n++;
-    tex_upl_bytes += (long)sup->w * sup->h * 4;
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, sup->pixels);
-    if (sup->userdata) tex_upl_bytes += subirNiveis(sup);
+    tex_upl_bytes += baseBytes;
+    quadroBytes += baseBytes;
+    if (reusada) {
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sup->w, sup->h, GL_RGBA, GL_UNSIGNED_BYTE, sup->pixels);
+      tex_c3_subuploads++;
+    } else {
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, sup->pixels);
+      tex_c3_teximage_calls++;
+    }
+    if (sup->userdata && comMip) {
+      long mb = subirNiveis(sup, reusada);
+      tex_upl_bytes += mb;
+      quadroBytes += mb;
+    }
     trabalhou = 1;
-    subiu += publicarEnvio(alvo, t, sup, uploadEm, SDL_GetTicks() - uploadEm, filaWait, uploadPath);
+    subiu += publicarEnvio(alvo, t, sup, comMip, uploadEm, SDL_GetTicks() - uploadEm, filaWait, uploadPath);
     medirEnvio(classe, passoEm);
     porClasse[classe]++;
     if (classe == 2) break;

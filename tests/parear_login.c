@@ -8,6 +8,7 @@
 static Uint32 tick;
 static SesEstado estado;
 static const char *codigo;
+static const char *pagina = "parear.exemplo/c";
 static int redeFalhou, pedidos, mostrouPendente, mostrouFalha, focoNovo;
 static PonteiroFn alvoNovo;
 static int indiceNovo;
@@ -34,7 +35,7 @@ void ajustes_acento(float *r, float *g, float *b) { *r = *g = *b = 1.0f; }
 unsigned ajustes_tinta_sobre_acento(void) { return TINTA_TESTE; }
 void parear_rede_passo(const char *url, int ligado) { (void)url; (void)ligado; }
 const char *parear_rede_codigo(void) { return codigo; }
-const char *parear_rede_pagina(void) { return "parear.exemplo/c"; }
+const char *parear_rede_pagina(void) { return pagina; }
 void parear_rede_esquecer(void) {}
 int parear_rede_falhou(void) { return redeFalhou; }
 int parear_rede_renovar(void) {
@@ -60,9 +61,27 @@ void teclado_evento(const SDL_Event *evento) { (void)evento; }
 void teclado_atualizar(float dt, Uint32 agora) { (void)dt; (void)agora; }
 int teclado_resultado(void) { return TECLADO_NADA; }
 const char *teclado_texto(void) { return ""; }
+void teclado_fechar_imediato(void) {}
 void teclado_esquecer(void) {}
 const char *i18n(const char *texto) { return texto; }
+int layout_modo_mobile(void) { return 0; }
+int ajustes_animacoes_reduzidas(void) { return 0; }
+int gfx_transformado(void) { return 0; }
+int parear_codigo_d64(const char *s) {
+  if (!s || strlen(s) != 9 || s[4] != '-') return 0;
+  for (int i = 0; i < 4; i++)
+    if (s[i] < 'A' || s[i] > 'Z' || s[5 + i] < '0' || s[5 + i] > '9') return 0;
+  return 1;
+}
+int parear_rede_d64_restante(void) { return -1; }
+void sessao_convidado_comecar(void) {}
+void sessao_convidado_cancelar(void) {}
+void boot_atualizar(float dt, int red) { (void)dt; (void)red; }
+int boot_ativo(void) { return 0; }
+int boot_painel_liberado(void) { return 1; }
+void boot_pular(void) {}
 
+TxtEstilo txt_papel_vod(int corpo, int peso) { (void)corpo; (void)peso; return (TxtEstilo)0; }
 TxtEstilo txt_papel(int corpo, int peso) { (void)corpo; (void)peso; return (TxtEstilo)0; }
 int txt_largura(TxtEstilo estilo, const char *texto) { (void)estilo; (void)texto; return 10; }
 TxtLinha txt_linha(TxtEstilo estilo, const char *texto, int r, int g, int b, int a) {
@@ -72,13 +91,11 @@ TxtLinha txt_linha(TxtEstilo estilo, const char *texto, int r, int g, int b, int
 TxtLinha txt_linha_bruta(TxtEstilo estilo, const char *texto, int r, int g, int b, int a) {
   return txt_linha(estilo, texto, r, g, b, a);
 }
+static int rotuloNovo;
 TxtLinha txt_linha_corta(TxtEstilo estilo, const char *texto, int r, int g, int b, int a, float larg) {
   (void)larg;
   if (!strcmp(texto, "Gerando um código novo…")) mostrouPendente = 1;
-  // O foco do CTA pinta o rotulo na tinta sobre o acento.
-  if (!strcmp(texto, "Novo código"))
-    focoNovo = r == (int)(TINTA_TESTE >> 16) && g == (int)((TINTA_TESTE >> 8) & 255u) &&
-               b == (int)(TINTA_TESTE & 255u);
+  rotuloNovo = !strcmp(texto, "Novo código");
   return txt_linha(estilo, texto, r, g, b, a);
 }
 float txt_tracking(TxtEstilo estilo, const char *texto, int r, int g, int b,
@@ -92,6 +109,14 @@ float txt_tracking(TxtEstilo estilo, const char *texto, int r, int g, int b,
 }
 void txt_desenhar_alpha(TxtLinha linha, float x, float y, float alpha) {
   (void)linha; (void)x; (void)y; (void)alpha;
+}
+void txt_desenhar_tom(TxtLinha linha, float x, float y, float r, float g, float b, float alpha) {
+  // O foco do CTA pinta o rotulo na tinta sobre o acento, no desenho da linha branca.
+  if (rotuloNovo)
+    focoNovo = (int)(r * 255.0f + 0.5f) == (int)(TINTA_TESTE >> 16) &&
+               (int)(g * 255.0f + 0.5f) == (int)((TINTA_TESTE >> 8) & 255u) &&
+               (int)(b * 255.0f + 0.5f) == (int)(TINTA_TESTE & 255u);
+  txt_desenhar_alpha(linha, x, y, alpha);
 }
 float txt_bloco_corta(TxtEstilo estilo, const char *texto, int r, int g, int b,
                      float x, float y, float larg, float leading, float alpha, int maxLinhas) {
@@ -179,6 +204,11 @@ static void conferirRenovacao(Uint32 inicio, int status) {
 }
 
 int main(void) {
+  pagina = "parear.exemplo/c";
+  assert(!strcmp(lgPaginaExibicao(), "parear.exemplo/c"));
+  pagina = "";
+  assert(!strcmp(lgPaginaExibicao(), "nuvio.app/tv"));
+  pagina = "parear.exemplo/c";
   conferirRenovacao(1000, 0);
   conferirRenovacao(1001, 503);
   puts("parear login: ok");

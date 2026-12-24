@@ -37,7 +37,7 @@ typedef struct {
   PlrIlhaCorpo corpo;
   void *u;
   int aberta;               // 1 = pilula aberta de 64 (aviso), 0 = 56
-  int modal;                // 1 = miolo do modal (.86)
+  int modal;                // 1 = miolo do modal (.86); 2 = cartao $glass-modal, opaco no Solido
   int video;                // 1 = video vivo atras (botao/isla translucidos, nunca opacos)
   int ancoraTopo;           // 1 = (centro) o corpo acompanha o TOPO da forma enquanto ela cresce ou encolhe, em vez de ficar centrado no tamanho final
   int centro;               // 1 = cartao SOZINHO no meio da tela (sem relogio nem medidor); so o corpo
@@ -53,6 +53,10 @@ typedef struct {
   float insetEsq;           // recuo esquerdo do cabecalho do corpo (o titulo); 0 = 28
   int semSombra;            // 1 = material sem a sombra caida (Fontes)
   int tituloLeve;           // 1 = titulo delicado (PLR_TIT_*): Medium um degrau abaixo, cinza polido
+  float topoPersonalizado;  // topo da folha em px, 0 usa o padrao
+  int semDivisor;           // corpo com separadores proprios
+  int tituloP5c;            // pergunta de saida com avaliacao
+  int folha;                // folha do player (F11-10..16): titulo $txt-title, hora em peso normal e a camada de leitura sobre o vidro
 } PlrIlhaPedido;
 
 // Titulo delicado (#205, "Central de controle"): #A8ADB5 no vidro escuro (~8:1).
@@ -65,6 +69,19 @@ void plrilha_pedir(const PlrIlhaPedido *p);
 // A pilula da hora acompanhando o OSD: `a` e a opacidade dos controles.
 // `falta` em segundos ate o fim do titulo (< 0 = sem "termina as": canal).
 void plrilha_relogio(float a, double falta);
+// Clean resting D21 capsule for VOD P0 (clock + avatar only, no "Termina as").
+void plrilha_relogio_p0(float a);
+void plrilha_hora_atual(char *h, size_t n);
+// "termina as 21:58" do titulo em reproducao; 0 = sem duracao (canal).
+int  plrilha_fim_atual(char *out, size_t n);
+// Suppress island drawing for this frame while a top-right sheet owns the anchor.
+void plrilha_suprimir_quadro(void);
+// Quem suprimiu e esta recolhendo ate a capsula: no quadro em que sair, ela
+// continua deste retangulo, inteira, em vez de acender do zero.
+void plrilha_nascer_de(GfxRect r);
+// A-01 a A-12. Cede só a cápsula passiva neste quadro, mantendo pedidos,
+// avisos, OSD, progresso de pressão e anel de carregamento.
+void plrilha_ceder_relogio(void);
 // #202: a velocidade da reproducao em centesimos (velocidade.h). Fora de
 // 100 a pilula mostra "1,5x" depois do "termina as". Vale ate a proxima chamada.
 void plrilha_velocidade(int cent);
@@ -73,6 +90,8 @@ void plrilha_velocidade(int cent);
 void plrilha_titulo(const char *t);
 // 1 = ancorada a direita (Posicao do relogio), para o OSD por as marcas de
 // formato no outro canto.
+// 1 = a hora esta na tela por causa dos controles do player (nao por um aviso).
+int  plrilha_relogio_no_ar(void);
 int  plrilha_direita(void);
 // Esconde a ilha neste quadro (a folha de Fontes por cima de tudo).
 void plrilha_esconder(void);
@@ -92,6 +111,7 @@ void plrilha_shot_hora(time_t t);
 int plrilha_shot_centro(GfxRect *r);
 // A linha do ultimo quadro: x do texto, x do fim da linha, se tinha "termina as".
 void plrilha_shot_linha(float *txtX, float *fimX, int *temFim);
+void plrilha_shot_reset(void);
 #endif
 
 #endif

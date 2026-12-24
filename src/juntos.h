@@ -15,6 +15,7 @@
 #include "streams.h"
 
 #define JUNTOS_CONVIDADOS_MAX 10
+#define JUNTOS_FONTE_ESPERA_MS 8000u
 
 typedef enum {
   JF_OCIOSO = 0,
@@ -47,6 +48,8 @@ void juntos_preparar(const char *imdb, int temporada, int episodio, const char *
 // Convidar mais gente para a sala aberta (anfitriao).
 int  juntos_convidar(const char *const *convidados, int n);   // 1 = sent or queued
 int  juntos_controle_anfitriao(int soAnfitriao);   // a trava "So eu controlo"
+int  juntos_definir_espera(int seg);               // anfitriao: 10 / 20 / 60 s de espera
+int  juntos_pedir_pausa(void);                     // convidado sem controle pede pausa ao anfitriao
 int juntos_precisa_auth(void);
 const char *juntos_codigo(void);                   // "K7M2QX" da sala aberta ("" sem)
 
@@ -62,7 +65,46 @@ int  juntos_precarregando(void); // paused preparation, including scheduled star
 int  juntos_comecar(void);       // "Comecar" no cartao da sala
 int  juntos_encerrar(void);      // anfitriao: "Encerrar sessao"
 void juntos_pedir_celular(void); // pede o codigo do QR; a URL sai em juntos_url_celular
+int  juntos_pedir_celular_para(const char *celId, const char *celNome); // alvo Companion (L-08/P-16)
+void juntos_invalidar_qr(void);  // L-07 (N04): invalida codigo e geracao QR anterior
+unsigned juntos_qr_gen(void);    // geracao atual do pedido de QR (descarta respostas velhas)
+const char *juntos_bilhete_celular(void); // codigo curto de 8 chars recebido em JSV_CELULAR
 const char *juntos_url_celular(void);   // "" ate a sala responder; vale 10 min
+Uint32 juntos_url_celular_em(void);     // SDL_GetTicks() quando o QR chegou (validade 10 min)
+unsigned juntos_sessao_gen(void);       // geracao monotonica da sessao/sala (descarta respostas velhas)
+const char *juntos_alvo_celular_nome(void); // destinatario pendente da sala/geracao atual
+void juntos_confirmar_envio_celular(const char *celNome, int ok); // P-16: confirma envio ao Companion
+int  juntos_confirmar_envio_celular_sessao(const char *sid, unsigned sessGen,
+                                           const char *celNome, int ok);
+int  juntos_entregar_bilhete_celular(const char *sid, unsigned sessGen, const char *cod,
+                                     const char *destFallback,
+                                     int (*enviarFn)(const char *salaId, const char *codigoCel, const char *celId));
+int  juntos_celular_enviado_confirmado(char *celNomeDst, size_t cap);
+void juntos_limpar_envio_celular(void);
+int  juntos_conexao_caiu(void);         // 1 no lobby ou player congelado sem conexao (T28b / P-10..P-11)
+int  juntos_reconectando(void);         // 1 enquanto tenta reconectar no lobby/sessao (T28a / P-08)
+int  juntos_reconectar_em_voo(void);    // 1 enquanto requisicao de reconexao esta ativa (anti-repeticao)
+int  juntos_consumir_reconectado(void); // 1 uma vez ao concluir reconexao (P-09)
+void juntos_tentar_reconectar(void);    // tenta reconectar agora a partir de T28b / P-11 (ignora se em voo)
+// Moderacao N13/N14 (P-03) e sucessor confirmado (P-07/P-14)
+int  juntos_remover_membro(const char *quem);
+int  juntos_passar_controle(const char *quem);
+int  juntos_sucessor_confirmado(char *nomeDst, size_t nomeCap);
+// Prazos monotonicos N05 (P-12/P-13) e N02 (P-14/P-15) separados de toasts comuns
+int  juntos_n05_estado(uint64_t agoraMs, uint64_t *restanteSeg, char *quemId, size_t idCap,
+                       char *nome, size_t nomeCap);
+int  juntos_n02_estado(uint64_t agoraMs, uint64_t *restanteSeg, char *antigoHost, size_t hostCap,
+                       int *paraMim);
+int  juntos_n02_posse_confirmada(void);
+int  juntos_comecar_sem_esperar(void);  // P-13: "Comecar sem <Nome>"
+int  juntos_perfil_infantil(void);      // P-20/P-21: perfil infantil efetivo
+// Trava de serie T41 (P-22/P-23): sai da sala e guarda bloqueio ate resposta de licenca
+void juntos_sair_por_trava(const char *imdb, int t, int e, const char *donoNome);
+int  juntos_trava_bloqueado(char *imdb, size_t ni, int *t, int *e, char *donoNome, size_t nd);
+void juntos_trava_pedir_licenca(void);
+void juntos_trava_resposta_licenca(int aprovada);
+int  juntos_trava_pode_reproduzir(void);
+void juntos_trava_limpar(void);
 
 // --- app.c: abrir o titulo da sala e escolher a fonte pela impressao ---------------------
 // 1 uma vez quando a sala pede que o app abra um titulo (o convidado entrou,
@@ -76,6 +118,7 @@ int  juntos_escolhendo_fonte(void);
 int  juntos_escolher_fonte(const Stream *lista, int n, Uint32 agora, Uint32 desdeMs);
 // Reuse the room fingerprint when the existing VOD watchdog retries.
 void juntos_preferir_reserva(void);
+int  juntos_pediu_trocar_fonte(void);
 
 // --- player.c ---------------------------------------------------------------------------
 // A pessoa pausou/continuou (OK, PAUSE). 1 = a sala cuidou (o player nao mexe
@@ -101,6 +144,12 @@ void juntos_banner_dispensar(void);
 // Source choice is distinct from transport/buffering progress.
 int juntos_aguarda_fonte(void);
 void juntos_fonte_escolhida(void);
+// Marca que nenhuma fonte casou/carregou para o titulo ou episodio atual.
+void juntos_marcar_sem_fonte(void);
+// Anfitriao cancelou a folha inicial de fontes em JF_PREPARADO; sai do preparo sem iniciar sala.
+void juntos_cancelar_preparo(void);
+// Marca o titulo atual da sala com DIARIO_F_JUNTOS no diario do perfil local (sem alterar comPerfis).
+void juntos_registrar_diario(void);
 int  juntos_sou_anfitriao(void);
 int  juntos_pode_controlar(void);
 

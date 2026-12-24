@@ -21,12 +21,19 @@ static void desktopSocialMenu(int index,int unused) {
 #define NV_TXT_TELA   // called inside home's text-scale layer: NV_TELA_W/H = virtual screen (escala.h)
 #include "escala.h"
 #include "layout.h"
+#include "modal21.h"
 #include "focoprof.h"
 #include "ponteiro.h"
 #include "idioma.h"
 #include "rolagemtoque.h"
+#include "homem6.h"
+#include "nv_tokens.h"
+#include "sessao.h"
+#include "sync.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 // MEDIDAS, em px de layout (1920x1080).
 //   AF_D    o rosto: 8 % da largura da tela, como no desenho aprovado.
@@ -57,6 +64,7 @@ static float ultX0 = -1.0f, ultAlt = 240.0f;
 static Uint32 abertoDesde;
 static char pedTitulo[24], pedPerfil[96];
 static int temTitulo, temPerfil, temAjustes;
+static int temAdicionar = 0;
 // Cache do indice do catalogo do item em foco (a home pergunta varias vezes
 // por quadro e cat_indice_por_imdb varre o catalogo).
 static unsigned cacheRev = ~0u, cacheCat = ~0u;
@@ -81,10 +89,22 @@ static int afNum(void);
 static GfxRect afRect(int i,float x0,float y);
 #endif
 int amigosfil_dentro(void) { return dentro; }
-int amigosfil_convite(void) { return socialvis_n_amigos() == 0; }
+static int afCarregando(void);
+static int afSemAtividade(void);
+static void afRegistrarPonte(void);
+int amigosfil_convite(void) {
+  afRegistrarPonte();
+  if (afCarregando()) return 0;
+  return socialvis_n_amigos() == 0;
+}
 int amigosfil_n_colunas(void) {
+  afRegistrarPonte();
+  if (afCarregando()) return 0;
   int n = socialvis_n_amigos();
-  if (ajustes_amigos_estilo() != 5) return n > 0 ? afNum() : 1;
+  if (ajustes_amigos_estilo() != 5) {
+    int m = afNum();
+    return n > 0 && m > 0 ? m : 1;
+  }
   return n > 0 ? n : 1;
 }
 
@@ -231,8 +251,16 @@ int amigosfil_tecla(SDL_Keycode k, int *coluna) {
 
 void amigosfil_ok(int coluna) {
   const SvAmigo *a;
+  if (afCarregando()) return;
   if (ajustes_amigos_estilo() != 5 && !amigosfil_convite()) {
     afMontar();
+    if (afSemAtividade()) {
+      const SvAmigo *am0 = socialvis_amigo(0);
+      if (am0 && am0->id[0]) { snprintf(pedPerfil, sizeof pedPerfil, "%s", am0->id); temPerfil = 1; }
+      else if (recomenda_ativo() && recenviar_abrir_amigos()) {}
+      else temAjustes = 1;
+      return;
+    }
     const SvEvento *ev = afEvento(coluna);
     const SvAmigo *am = afAmigo(coluna);
     if (ev && ev->imdb[0]) { snprintf(pedTitulo, sizeof pedTitulo, "%s", ev->imdb); temTitulo = 1; }
@@ -240,11 +268,6 @@ void amigosfil_ok(int coluna) {
     return;
   }
   if (amigosfil_convite()) {
-    if (ajustes_amigos_estilo() == 0 && recomenda_ativo() && celb_digitar_disponivel()) {
-      celb_abrir_embutido(CELB_AMIGO, i18n("Código do amigo")); return;
-    }
-    // O QR DO CELULAR quando o pacote tem o servidor dele; senao a tela de
-    // amigos com o codigo; sem o servico de recomendacoes, Ajustes.
     if (recomenda_ativo() && celb_digitar_disponivel()) { celb_abrir(CELB_AMIGO, "Código do amigo"); return; }
     if (recomenda_ativo() && recenviar_abrir_amigos()) return;
     temAjustes = 1;
@@ -275,6 +298,7 @@ int amigosfil_pediu_perfil(char *id, size_t tam) {
   return 1;
 }
 int amigosfil_pediu_ajustes(void) { int v = temAjustes; temAjustes = 0; return v; }
+int amigosfil_pediu_adicionar(void) { int v = temAdicionar; temAdicionar = 0; return v; }
 
 static float alvoScroll(int coluna, float x0, float alt) {
   float alvo, util = amigosfilDireita();
@@ -386,7 +410,7 @@ static void desenhaConvite(float x0, float y, float alt, int focada, Uint32 agor
     txt_desenhar(t1, tx, yy);
     yy += (float)t1.h + 8.0f;
     yy += txt_bloco(TXT_CAPTION, i18n("Veja o que eles estão assistindo e troquem recomendações."),
-                    200, 198, 210, tx, yy, tw, 30.0f, 1.0f, 2) + 10.0f;
+                    200, 198, 210, tx, yy, tw, 30.0f, 1.0f, 1) + 10.0f;   /* 1 linha: o codigo cabe (prancha F5cWJ, 14/12/2026) */
     { float yOk = r.y + r.h - 30.0f - 30.0f;
     { char linha[160];
       if (cel) snprintf(linha, sizeof linha, "%s", i18n("OK · digite o código de um amigo pelo celular"));

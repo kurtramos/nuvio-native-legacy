@@ -161,6 +161,10 @@ void ponteiro_teste_cursor_sistema(SDL_bool (*fn)(SDL_bool)) { cursorSistema = f
 
 // Costura de teste, so leitura, INTENCIONAL no release: nenhum codigo de src/ a chama (so tests/menuep.c, ponteiro_telas.c).
 int ponteiro_teste_lista(const PonteiroAlvo **v) { if (v) *v = lista[pronto]; return nLista[pronto]; }
+// Costura de teste, so leitura: o indice que o hit-test acha em (x,y) real,
+// para a sonda de hover diagnosticar alvo sobreposto.
+int ponteiro_teste_hit(float x, float y) { return ponteiro_achar(lista[pronto], nLista[pronto], x, y); }
+
 
 float ponteiro_x(void) { return px; }
 float ponteiro_y(void) { return py; }
@@ -301,6 +305,8 @@ static void esconder(const char *porque) {
   if (cursorSistema) { cursorSistema(SDL_FALSE); sistemaEscondido = 1; }
 #endif
 }
+
+void ponteiro_ocultar(void) { esconder("tela"); }
 
 // O cursor volta (movimento que venceu o limiar, clique, 484 legitimo).
 static void reaparecer(void) {
@@ -1063,8 +1069,15 @@ static int ponteiroEvento(const SDL_Event *e, void (*entregar)(const SDL_Event *
       if (e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED) { dy = -dy; dx = -dx; }
       // Um passo por dente, com freio: o trackpad do Mac manda dezenas de
       // eventos por gesto e cada um viraria uma seta.
-      if (agora - rodaEm < PONT_RODA_MS) return 1;
       if (!dy && !dx) return 1;
+      // A rodinha e atividade da mao tanto quanto mover ou clicar. Sem isto o
+      // cursor dormia depois de quatro segundos rolando a Vitrine, embora a
+      // pessoa continuasse usando o controle (#658). Mesmo os dentes freados
+      // abaixo renovam a contagem.
+      ultimoMov = agora;
+      mouseInput = 1;
+      reaparecer();
+      if (agora - rodaEm < PONT_RODA_MS) return 1;
       rodaEm = agora;
       { SDL_Keycode k = dy > 0 ? SDLK_UP : dy < 0 ? SDLK_DOWN
                       : dx > 0 ? SDLK_RIGHT : SDLK_LEFT;

@@ -26,6 +26,7 @@ extern int dts_tpk_stub_aberturas(void);
 
 const char *i18n(const char *s) { return s; }
 const char *ling_nome(const char *c) { return c; }
+const char *ling_do_player_tizen(const char *c) { return (c && !strcmp(c, "der")) ? "de" : c; }   // #1289, igual a linguas.c
 int ling_casa(const char *c, const char *p) { return c && p && !strcmp(c, p); }
 const char *ling_audio(void) { return ""; }
 const char *ling_audio2(void) { return ""; }
@@ -99,6 +100,12 @@ int partes_numero(const PartesLista *l, int k) { (void)l; return k + 1; }
 int partes_principais(const PartesLista *l) { (void)l; return 2; }
 void partes_link_pedir(int a, int b, int c, int d) { (void)a; (void)b; (void)c; (void)d; }
 static void parteFalhou(const char *s) { (void)s; }
+
+// 2.1: video_tpk.c chama o adiantamento do mkvfix (mkvfix.h), fora do que
+// tests/mkvfix_mp4_stub.c cobre; aqui ele nao faz nada.
+void mkvfix_adiantar(double alvoSeg, double durSeg) { (void)alvoSeg; (void)durSeg; }
+void mkvfix_adiantar_pressa(void) {}
+void mkvfix_adiantar_soltar(const char *porque) { (void)porque; }
 
 // O estado que o trecho extraido espera do app.c.
 static int trocou, parteForcar, parteContagemFeita;

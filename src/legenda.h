@@ -101,6 +101,12 @@ const char *legenda_idioma(const char *idioma, const char *arquivo);
  * heuristica de deteccao. */
 int legenda_extrair_srt(const char *corpo, LegendaCue **saida);
 int legenda_extrair_ass(const char *corpo, LegendaCue **saida);
+/* Remove anotacoes SDH do texto simples de um bloco, in-place. O parser so
+ * aplica quando "Evitar legendas SDH" esta ligado; exposto para regressao. */
+void legenda_limpar_sdh_texto(char *s);
+/* Devolve uma copia malloc do documento ASS com o mesmo strip no texto dos
+ * Dialogue, preservando tags/posicionamento; NULL sem memoria. */
+char *legenda_limpar_sdh_ass_documento(const char *corpo);
 /* 1 quando o corpo se parece com ASS/SSA. */
 int legenda_eh_ass(const char *corpo);
 /* 1 while the subtitle on (this generation) is an ASS/SSA document. */
@@ -119,8 +125,9 @@ enum {
   LEGENDA_DOC_JANELA = 1u << 3, /* COMPLETO somente entre janelaInicio/Fim */
   /* Timing-only reference whose cue ENDS are partly estimated (an index point
    * without CueDuration: end = next start, capped). Starts are exact. The
-   * engine then matches on starts only. Set only by legref's index mode
-   * (.tpk 6+); no other document carries it. */
+   * engine then matches on starts only. Set by legref's index mode (.tpk 6+)
+   * and by the donor's subtitle match (doadorleg.c); no other document
+   * carries it. */
   LEGENDA_DOC_FIM_ESTIMADO = 1u << 4
 };
 typedef struct {

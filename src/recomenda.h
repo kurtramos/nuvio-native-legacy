@@ -172,6 +172,7 @@ void recomenda_envio_limpar(void);
 
 // Copia ate `max` contatos. Devolve quantos copiou.
 int  recomenda_contatos(RecContato *saida, int max);
+int  recomenda_e_contato(const char *id);   // id inteiro nos contatos atuais
 
 // --- APARECER PARA OUTRAS PESSOAS -------------------------------------------
 //
@@ -456,6 +457,8 @@ int  recomenda_achado(int i, RecPessoa *saida);
 // para o titulo da lista.
 int  recomenda_achados_origem(void);
 int  recomenda_cartao(RecPessoa *saida);         // o ultimo perfil aberto
+// Só se o servidor confirmou a amizade e o id consta nos contatos atuais.
+int  recomenda_cartao_amigo(const char *pub, char *id, size_t tam);
 // Titulos "vistos recentemente" do cartao aberto (so vem se a pessoa ligou).
 int  recomenda_cartao_n_recentes(void);
 int  recomenda_cartao_recente(int i, char *titulo, size_t tam);
@@ -463,6 +466,8 @@ int  recomenda_n_pedidos(void);                  // pedidos RECEBIDOS pendentes
 int  recomenda_pedido(int i, RecPessoa *saida);
 int  recomenda_n_bloqueados(void);
 int  recomenda_bloqueado(int i, char *pub, size_t tp, char *nome, size_t tn);
+// Mesmo snapshot, com o instante em segundos Unix. Zero em servidor antigo.
+int  recomenda_bloqueado_data(int i, char *pub, size_t tp, char *nome, size_t tn, long long *criado);
 
 // --- ATIVIDADE ---------------------------------------------------------------
 //
@@ -656,6 +661,12 @@ enum { REC_REC_ENTREGUE = 0, REC_REC_ABERTA, REC_REC_COMECOU, REC_REC_TERMINOU,
 #define REC_AMIGO_GOSTOU 10
 #define REC_AMIGO_RECS   20
 typedef struct {
+  char pessoaId[96], pessoaNome[64], pessoaAvatar[256], imdb[24], midia[8], texto[512];
+  int  nota10, tags, spoiler;
+  long long atualizado;
+} RecResenha;
+
+typedef struct {
   char id[96];          // o que foi pedido (contato) ou "pub:<handle>"
   char nome[64];
   char avatar[256];     // vazio para amigo de amigo
@@ -682,6 +693,13 @@ typedef struct {
   // (antigo) — a tela mostra "desconhecido", nunca zero.
   int  temCmp, filmesTotal, filmesIguais, seriesTotal, seriesIguais;
   int  comumFilmes, comumSeries, cobEu, cobEle;
+  // Onda 4: conquistas, resenhas e generos em comum (quando compartilha).
+  int  nConquistas;
+  struct { char chave[88], nome[96]; int nivel, vistos, total; long long quando; } conquistas[6];
+  int  nResenhas;
+  RecResenha resenhas[6];
+  char generos[2][48];
+  int  nGeneros;
 } RecAmigo;
 
 // Enfileira a leitura. Se o cache em disco for desta pessoa, ele ja fica
@@ -692,6 +710,12 @@ void recomenda_fundir_respostas(const char *corpo);
 int  recomenda_amigo_pedir(const char *id);
 int  recomenda_amigo(RecAmigo *saida);    // 1 = ha dados (cache ou novos)
 int  recomenda_amigo_estado(void);        // REC_SOC_* (NADA/INDO/OK/FALHA/NAO_ACHOU/NEGADO)
+
+// Resenhas por titulo (GET /v1/resenhas?imdb=tt... e POST /v1/resenha).
+void recomenda_resenhas_pedir(const char *imdb);
+int  recomenda_resenhas(const char *imdb, RecResenha *saida, int max);
+int  recomenda_resenha_enviar(const char *imdb, const char *midia, int nota10, int tags,
+                              const char *texto, int spoiler, int visivel);
 
 // --- IDENTIDADE UNIFICADA (F08) -----------------------------------------------
 // Contrato: docs/releases/1.8.0/F08-SOCIAL-IDENTIDADE.md. A pessoa canonica e o

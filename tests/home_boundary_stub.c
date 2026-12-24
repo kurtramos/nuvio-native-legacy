@@ -13,6 +13,8 @@ __attribute__((weak)) float gfx_escala_txt(void) { return 1.0f; }
 __attribute__((weak)) float gfx_escala_tela_txt(void) { return 1.0f; }
 __attribute__((weak)) float gfx_escala_txt_entrar(void) { return scale; }
 __attribute__((weak)) float gfx_poster_k(void) { return 1.0f; }
+__attribute__((weak)) int layout_modo_mobile(void) { return 0; }
+__attribute__((weak)) int sensesofa_ativo(void) { return 0; }
 __attribute__((weak)) unsigned addons_versao(void) { return 0; }
 __attribute__((weak)) int contalib_tem_conta(void) { return 0; }
 __attribute__((weak)) int trakt_ativo(void) { return 0; }
@@ -70,6 +72,23 @@ __attribute__((weak)) int fontefalha_addons(void) { return 0; }
 __attribute__((weak)) void fontefalha_filtro(FonteFiltroConfig *saida) { if (saida) memset(saida, 0, sizeof *saida); }
 __attribute__((weak)) int fontefalha_provedor_limite(int servico) { (void)servico; return 0; }
 __attribute__((weak)) int fontefalha_addon_limite(const char *chave) { (void)chave; return 0; }
+
+// Fronteiras de cache/metadata e da trava de episodios que a Home consulta,
+// mas que estes fixtures isolados nunca exercitam.
+__attribute__((weak)) const char *sessao_usuario(void) { return ""; }
+__attribute__((weak)) const char *dados_dir(void) { return ""; }
+__attribute__((weak)) const char *desc_tmdb_idioma(void) { return "pt-BR"; }
+__attribute__((weak)) const char *desc_genero_pt(const char *genero) { return genero; }
+__attribute__((weak)) unsigned trava_geracao(void) { return 0; }
+__attribute__((weak)) unsigned trava_identidade_geracao(void) { return 0; }
+__attribute__((weak)) int trava_n(void) { return 0; }
+__attribute__((weak)) int continuar_trava_peso(const CatItem *ci, int idx) {
+  (void)ci; (void)idx; return 0;
+}
+__attribute__((weak)) int continuar_estreia(const CatItem *ci, int maiusc, char *out, size_t n) {
+  (void)ci; (void)maiusc; (void)out; (void)n; return 0;
+}
+
 // O aviso de fim do M6 (m6SobeFim) pergunta pela tela vazia e pelos catalogos
 // que a descoberta deixou de fora; o fixture tem catalogo e pediu todos.
 __attribute__((weak)) int homevazio_ativo(int fileiras) { return fileiras <= 0; }
@@ -77,3 +96,24 @@ __attribute__((weak)) int desc_catalogos_fora(void) { return 0; }
 // O OK da Home marca de onde o cartaz saiu (farolsinal.c, fora destes fixtures).
 #include "farolsinal.h"
 __attribute__((weak)) void farolsinal_origem(const CatItem *ci, int origem) { (void)ci; (void)origem; }
+
+// Local YouTube trailer resolver boundary (traileryt.c / trailerfonte.c).
+#include "traileryt.h"
+__attribute__((weak)) int  trailerfonte_yt_local(void) { return 0; }
+__attribute__((weak)) void traileryt_sondar(void) {}
+__attribute__((weak)) void traileryt_pedir(const char *ytId, const char *lang, int maxHeight) {
+  (void)ytId; (void)lang; (void)maxHeight;
+}
+__attribute__((weak)) const char *traileryt_url(const char *ytId, int *tipo) {
+  (void)ytId; if (tipo) *tipo = TRYT_TIPO_DESCONHECIDO; return NULL;
+}
+__attribute__((weak)) int  traileryt_respondeu(const char *ytId) { (void)ytId; return 1; }
+__attribute__((weak)) void traileryt_falhou_url(const char *url) { (void)url; }
+__attribute__((weak)) void extras_trailer_audio_iso(char *dst) { if (dst) dst[0] = 0; }
+__attribute__((weak)) void extras_hero_trailer_pedir(const char *imdb, int serie, long tmdbId) {
+  (void)imdb; (void)serie; (void)tmdbId;
+}
+__attribute__((weak)) int  extras_hero_trailer_obter(const char *imdb, char *dst, unsigned cap) {
+  (void)imdb; if (dst && cap) dst[0] = 0; return 0;
+}
+__attribute__((weak)) int  extras_hero_trailer_idioma_preferido(const char *imdb) { (void)imdb; return 0; }

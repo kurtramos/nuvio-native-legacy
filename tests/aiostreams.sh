@@ -15,6 +15,7 @@ else
   SDL_L=($(pkg-config --libs sdl2))
   LIVE_L=(-pthread -ldl -lm)
 fi
+if [ "${SANITIZE:-0}" = 1 ]; then GC+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
 cc tests/aiostreams.c src/aiostreams.c src/js.c src/stream_parse.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/badges.c -Isrc -o "$work/test" -O1 -g \
   "${GC[@]}" "${SDL_C[@]}" -lm
 "$work/test"
@@ -40,15 +41,18 @@ node tests/aiopair_live.mjs "$work/live" "$work"
 bash tests/aiojson.sh
 bash tests/aio_session.sh
 bash tests/aio_wave4_test.sh
+bash tests/hub_aiostreams_lote1.sh
 bash tests/aio_wave5_test.sh
 python3 - <<'PY'
 from pathlib import Path
 source = Path('src/aiostreamsui.c').read_text()
-workspace = source.split('static void workspace(void) {', 1)[1].split('if(pagina==TITULO)', 1)[0]
+workspace = source.split('static void workspace(void) {', 1)[1].split('if (pagina == TITULO)', 1)[0]
 assert 'dashboard();' in workspace and 'sidebar();' in workspace
 assert 'T21_VEIL' not in workspace
-assert 'float L=72+88+28+232*anim_clamp(sidebarOpen,0,1)' in source
-assert '"aj_lock"' in source and 'dashboardCartao(c,(GfxRect){L+c*(tw+20),400,tw,110},1)' in source
+assert '#define HUB_RAIL_X' in source and 'HUB_RAIL_W           104.0f' in source
+assert 'HUB_LIST_W           760.0f' in source and 'HUB_INSP_W           912.0f' in source
+assert 'HUB_W1WJJ_ACT_SLOT_H 72.0f' in source and 'HUB_W1WJJ_BTN_H      60.0f' in source
+assert '"aj_lock"' in source and '150.0f}, 1' in source
 assert 'Connect with UUID and password' not in source
-print('aiostreams dashboard: persistent rail, content reflow, compact locked state')
+print('aiostreams HUB-1 dashboard: nPaio 104px rail, two-island 760+912 split, W1WJJ 12+60=72')
 PY

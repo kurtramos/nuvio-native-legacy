@@ -10,6 +10,16 @@ class_name = "AioPair"
 tag = "v1-aiopair"
 new_sqlite_classes = ["AioPair"]
 
+# MusicKit proof: short-lived pairing state serializer. The Music User Token is
+# used only in memory to save the album and discarded immediately (no handoff).
+[[durable_objects.bindings]]
+name = "MUSICA_PAIR"
+class_name = "MusicaPair"
+
+[[migrations]]
+tag = "v1-musica-pair"
+new_sqlite_classes = ["MusicaPair"]
+
 [build]
 command = "bash ../../tools/recomendacoes-guard.sh"
 
@@ -68,6 +78,12 @@ FAROL_LLM = "1"
 # sem ela, <este worker>/c.
 # PAREAR_BASES = "https://<site-da-conta>/tv-login"
 # PAREAR_PAGINA = "https://<dominio-curto>/c"
+#
+# NUVIO COMPANION (Onda 3, src/companion.js + src/webpush.js):
+# Web Push VAPID (P-256 base64url raw: VAPID_PUBLICA 65 bytes 0x04||x||y;
+# nunca colocar chaves reais aqui):
+# VAPID_PUBLICA = "<base64url-raw-65-bytes>"
+# VAPID_CONTATO = "mailto:contato@<dominio>"
 
 # Limpeza da retencao de 90 dias.
 [triggers]
@@ -91,5 +107,13 @@ crons = ["17 4 * * *"]
 #                       /v1/farol/busca; sem ela responde 503). `wrangler secret put TMDB_KEY`
 #   FAROL_SAL           sal do HMAC(conta) das cotas do Farol (nunca guardar id cru)
 #   FAROL_LLM_KEY       chave do provedor LLM de /v1/farol/busca (`wrangler secret put FAROL_LLM_KEY`)
+#   VAPID_PRIVADA       chave privada P-256 VAPID (`wrangler secret put VAPID_PRIVADA`:
+#                       base64url raw scalar `d` 32 bytes, PKCS8 ou JWK)
+#   ADMIN_API_TOKEN     credencial exclusiva do painel admin (/admin/api/*; fail-closed
+#                       503 quando ausente ou igual a DIAG_TOKEN/LOGLINK_TOKEN)
+#   ADMIN_VIEWER_TOKEN  (opcional) credencial somente-leitura (role "viewer", 403 em mutacoes)
+#   ADMIN_COOKIE_SECRET (opcional) segredo dedicado para assinar cookies HMAC da sessao admin
+# Opcional em [vars]:
+#   ADMIN_AMBIENTE      = "dev" | "staging" | "prod" (padrao "prod" em runtime)
 # Opcional em [vars]: TRILHA_TRAKT_TOP250 = "<id numerico da lista publica do Trakt>"
 #   (o dono escolhe a lista dos "250 mais bem avaliados"; sem ela so o TMDB).

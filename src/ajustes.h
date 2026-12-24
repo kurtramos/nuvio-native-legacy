@@ -80,7 +80,11 @@ void ajustes_abrir_na_secao(int s);
 // O "Reconectar" do modal do Trakt na ilha (02/10): pousa na linha do Trakt,
 // onde o OK comeca o pareamento.
 void ajustes_abrir_no_trakt(void);
+void ajustes_abrir_no_simkl(void);   // D4-06: o Conectar Simkl dos Salvos
 void ajustes_abrir_no_gosto(void);
+void ajustes_abrir_na_permissao_sense(void);
+// O atalho do More da pagina do titulo: a proxima abertura foca Page style.
+void ajustes_abrir_no_estilo_pagina(void);
 // Fontes e addons > Escolha da fonte, na linha "Espera pelos add-ons": o destino
 // do OK na explicacao da espera na ilha do player (#202).
 void ajustes_abrir_na_espera_fonte(void);
@@ -133,6 +137,7 @@ int ajustes_animacoes_reduzidas_usuario(void);
 int ajustes_esmaecer(void);
 int ajustes_brilho_player(void);
 int ajustes_tunneling(void); // Android-only tunneled playback; default off.
+int ajustes_android_estereo(void); // Android-only optional PCM stereo downmix; default off.
 int ajustes_abrir_tocando(void); // "Abrir tocando" (minhanoite.h); default off.
 int ajustes_barras_pretas(void); // Android-only black letterbox bars; default off.
 int ajustes_afr(void);       // #641 Android-only display refresh-rate match; default off.
@@ -170,6 +175,8 @@ int ajustes_pausa_ambiente(void);
 int ajustes_classif_player(void);   // 1 = mostra a classificacao/guia parental no player (padrao)
 // "O que achou?" nos creditos (reacao.h). Ligado de fabrica.
 int ajustes_reacao_creditos(void);
+// "Pegou no sono" (dormiu.h): detecta sessao que morreu tocando. Ligado de fabrica.
+int ajustes_dormiu(void);
 // Formato do player (4K, HDR, Atmos, idioma do audio). Estilo: PLR_FMT_*; padrao
 // Pilula; a posicao e outro ajuste (PLR_POS_*).
 enum { PLR_FMT_TEXTO = 0, PLR_FMT_PILULA, PLR_FMT_MARCAS, PLR_FMT_SELOS, PLR_FMT_OFF, PLR_FMT_N };
@@ -311,6 +318,7 @@ int  ajustes_vidro(void);
 int  ajustes_vidro_contorno(void);
 // Accent focus is independent of glass: tinted glass or a solid tinted plate.
 int  ajustes_foco_acento(void);
+int  ajustes_brilho_cartao(void);   // brilho atras do cartao em foco na Home (local, Ligado)
 // Ajustes > Conta, "Usar os addons do perfil principal" (padrao ligado): o
 // perfil que nao e o principal le os addons do principal. Ver perfis_ativo_addons.
 int  ajustes_addons_do_principal(void);
@@ -596,6 +604,14 @@ int   ajustes_envio_auto(void);
 int ajustes_detalhe_topo(void);
 int ajustes_detalhe_elenco_visto(void);
 void ajustes_detalhe_alternar_spoilers(void);
+int ajustes_detalhe_progresso_trilha(void);
+// Fluxo 02 · P-01: o estilo da pagina de detalhe (Settings › Page style).
+#define PAGINA_ESTILO_ORBITA  0
+#define PAGINA_ESTILO_TABS    1
+#define PAGINA_ESTILO_PALCO   2
+#define PAGINA_ESTILO_VITRINE 3
+int ajustes_pagina_estilo(void);
+const char *ajustes_pagina_estilo_nome(void);   // chave i18n ("Vitrine")
 float ajustes_detalhe_veu(void);
 int   ajustes_trailer_auto(void);      // trailer mudo no fundo da pagina de titulo
 int   ajustes_trailer_hero(void);      // trailer no destaque da home
@@ -681,6 +697,9 @@ int   ajustes_det_espaco(void);     // title page row spacing: 0 Compacto, 1 Nor
 float ajustes_escala_texto(void);   // 0,85..1,3 (Escala de texto e componentes); 1 = de sempre
 // Settings only: 0.8/0.9/1.0, default 0.9; independent of global UI zoom.
 float ajustes_tamanho_ajustes(void);
+// Gerenciar add-ons e Plugins na TV: fundo, trilho, caminho e ilhas (ajustes_subpag.inc).
+void  ajustes_subpag_moldura(int plugins, const char *const *cam, int n, GfxRect *lista, GfxRect *insp);
+int   ajustes_tv(void);   // a TV deitada, onde as folhas saem do relogio (folhatv.h)
 // #339: 1 = Settings as a single stacked list (Ajustes › Aparência › Layout dos Ajustes). LOCAL.
 int   ajustes_layout_lista(void);
 int   ajustes_esconder_logo_trailer(void);   // 1 = hide the corner title logo while a trailer plays
@@ -736,14 +755,30 @@ int   ajustes_perdi(void);
 const char *ajustes_perdi_chave(void);
 void ajustes_gemini_recarregar(void);   // gemini.txt mudou por outra tela (pecatv)
 int   ajustes_legenda_ass_peso(void);        // ASSPESO_* (asspeso.h): 0 Automatico, 1 Sempre completo, 2 Texto simples (local, fora do .tpk)
-int   ajustes_legenda_evitar_sdh(void);      // #743: 1 = auto-pick skips SDH/CC tracks (local, default off)
+int   ajustes_legenda_evitar_sdh(void);      // #743: 1 = auto-pick skips SDH/CC; parser strips SDH text if one is loaded
 int   ajustes_ass_motor(void);               // .tpk: 1 = motor novo de ASS (padrao), 0 = motor antigo
+int   ajustes_tb_pro(void);
+int   ajustes_leg_queimar(void);
 int   ajustes_legenda_sync_auto(void);       // local, ligada por padrão
 int   ajustes_audio_original(void);
 int   ajustes_audio_normalizar(void);
 int   ajustes_legenda_estilo_ligado(void);
 int   ajustes_audio_offset_ms(void);        // Converted audio presentation, -500..500 ms; default 0.
 int   ajustes_legenda_sync_audio(void);      // 1 = offer "Por audio" in subtitle AutoSync (F06; local, default off)
+int   ajustes_legenda_sync_audio_movel(void); // 1 = it may sample the film on mobile data (local, default off)
+// The second subtitle's style fields, for the player's Style column (Main /
+// Second). _leg2_op gives the setting behind a field (-1 none); _op_* read and
+// step any setting like Left/Right in Settings (saved, applied live).
+enum { AJ2_TAMANHO, AJ2_FONTE, AJ2_COR, AJ2_OPACIDADE, AJ2_FUNDO, AJ2_POSICAO, AJ2_LUGAR,
+       AJ2_BORDA, AJ2_COR_BORDA, AJ2_NEGRITO, AJ2_N };
+int         ajustes_leg2_op(int campo);
+const char *ajustes_op_rotulo(int op);
+const char *ajustes_op_texto(int op);
+int         ajustes_op_passo(int op, int dir);
+int         ajustes_op_indice(int op);          // the stored value (index of the choice)
+int         ajustes_op_definir(int op, int v);  // saved and applied like Settings
+int         ajustes_op_n(int op);               // how many choices
+void        ajustes_leg2_restaurar(void);
 int   ajustes_trailer_zoom_tpk(void);        // #241: 1 = experimental trailer zoom on the native .tpk (local, default off)
 int   ajustes_teclado_na_tela(void);         // times the Teclado option is on the Ajustes list (0 = hidden here)
 int   ajustes_teclado_android(void);          // Android keyboard: 0 automatic, 1 app grid, 2 system IME (local)
@@ -775,6 +810,8 @@ void  ajustes_teste_escala(int percentual); // fixture only; does not persist
 // Last frame: two distinct Pencil titles drawn with intermediate alpha and slide.
 int   ajustes_teste_transicao(void);   // 1 enquanto a lista da secao nova entra (2.1, tres ilhas)
 float ajustes_teste_movimento(void);   // andamento do movimento das ilhas (nav21)
+int   ajustes_teste_focar_opcao(int op);
+int   ajustes_teste_op_pagina_estilo(void);
 #endif
 // Fundo atras dos paineis (Aparencia › Fundo): 0 Arte, 1 Arte borrada, 2 Frost.
 int   ajustes_fundo(void);
@@ -1057,6 +1094,7 @@ int ajustes_show_skip_recap(void);
 int ajustes_show_skip_credits(void);
 int ajustes_show_skip_cena(void);
 int ajustes_marcar_cena(void);   // tecla de marcar cena no player; padrao ligado
+int ajustes_intro_envio(void);    // #494: confirmar envio de marcadores apos pulo manual
 
 // FAROL (#26): diferenca de ajustes por lista branca (farolajustes.h). Para
 // cada ajuste da lista cujo valor difere do padrao de fabrica desta TV, cb
@@ -1115,3 +1153,5 @@ int ajustes_audio_externo_serie(void);
 int ajustes_audio_externo_seguir(void);
 int ajustes_audio_externo_aviso(void);
 int ajustes_audio_externo_auto(void);
+int   ajustes_audio_externo_ocultar_copias(void);    // "From another source": one row per file (default on)
+int   ajustes_audio_externo_ordem_addon(void);       // "Sort like the addons" (default off: sorted for audio)

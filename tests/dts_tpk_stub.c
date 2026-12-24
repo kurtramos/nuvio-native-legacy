@@ -40,8 +40,8 @@ int dts_tpk_e_url(const char *u) { (void)u; return 0; }
 int video_faixa_dts(const VideoFaixa *f) { (void)f; return 0; }
 
 // video_tpk.c passes audio offset and HDR10+ settings to the remuxer.
-int ajustes_audio_offset_ms(void) { return 0; }
-void dts_remux_set_audio_offset_ms(int ms) { (void)ms; }
+__attribute__((weak)) int ajustes_audio_offset_ms(void) { return 0; }
+__attribute__((weak)) void dts_remux_set_audio_offset_ms(int ms) { (void)ms; }
 int ajustes_hdr10p_strip(void) { return 0; }
 void dts_remux_set_hdr10p_strip(int on) { (void)on; }
 
@@ -51,8 +51,4 @@ int ajustes_audio_normalizar(void) { return 0; }
 void dts_engine_set_normalize(int on) { (void)on; }
 // audioescolha.c weak-imports this preference in standalone tests; allow every codec here.
 int ajustes_bitstream_codec(int codec) { (void)codec; return 1; }
-// audioescolha.c reads the language preferences (linguas.c is not linked).
-int ling_prefere_original(void) { return 0; }
-const char *ling_audio_preferido(void) { return ""; }
-int ling_prefere_regional(const char *p) { (void)p; return 0; }
-int ling_afinidade(const char *c, const char *p) { (void)c; (void)p; return 1; }
+// linguas.c passou a ser linkado de verdade neste harness (puro parsing, sem deps).

@@ -49,6 +49,7 @@ typedef struct {
   unsigned ms;         /* duracao real; nunca inventa janelas de 1 s */
   unsigned inicio_ms;  /* relativo ao primeiro byte do corpo */
   int completa;        /* >=1 s; amostra final curta vale 0 */
+  int status;          /* HTTP da resposta em curso: 206 = o trecho pedido */
 } RedeIntervalo;
 typedef struct {
   const char *metodo;   /* NULL = GET; GET/HEAD/POST/PUT/PATCH/DELETE */
@@ -278,6 +279,13 @@ char *rede_baixar_trecho(const char *url, int segundos, long ini, long fim,
 char *rede_baixar_trecho_st(const char *url, int segundos, long long ini, long long fim,
                             long *tam, int *status, int *erro,
                             char *final, unsigned tamFinal);
+/* Igual a rede_baixar_trecho_st, com os cabecalhos exigidos pela fonte
+ * (behaviorHints do addon). Um cabecalho Range do chamador nunca substitui o
+ * intervalo pedido aqui. */
+char *rede_baixar_trecho_st_cab(const char *url, int segundos, const char *const *cabecalhos,
+                                long long ini, long long fim,
+                                long *tam, int *status, int *erro,
+                                char *final, unsigned tamFinal);
 
 // Teto de pedido aprendido para o host de `url` (esquema, host e porta), em
 // bytes; 0 = o host nunca cortou um Range nesta sessao. Um host que corta e
@@ -312,6 +320,8 @@ typedef struct { int (*parar)(void *); void *usuario; int instalado; } RedeParar
 /* Replace the worker/fiber hook and return the previous hook for restoration. */
 RedePararEstado rede_parar_trocar(int (*parar)(void *), void *usuario);
 int rede_deve_parar(void);
+void rede_fio_fechar(void);
+int rede_torbox_em_voo(int *pico);
 
 // Teto de bytes da transferencia corrente (0 = sem teto). E interno ao modulo;
 // esta exposto so porque rede_baixar_trecho o usa. Nao mexer de fora.
@@ -353,6 +363,7 @@ int rede_url_final_cab(const char *url, int segundos, const char *const *cabecal
 int rede_url_final_tipo(const char *url, int segundos, const char *const *cabecalhos,
                         char *dst, unsigned tam, int *status,
                         char *mime, unsigned mimeTam, long *corpo);
+int rede_url_final_curl(void);
 
 #ifdef NV_VIDAA
 // VARIANTE PARA A VIDAA. rede_url_final so devolve 0/1, e na VIDAA um 0 pode
@@ -585,6 +596,9 @@ void rede_tls_fechar(RedeTls *t);
 void rede_zerar_cache(void);
 unsigned rede_cache_geracao(void);   // sobe a cada rede_zerar_cache (testes/log)
 // Login TLS falhou: sonda CONNECT_ONLY (bundle/sistema/semca) so para log (#737).
-int rede_sonda_tls(const char *url);
+int rede_sonda_tls(const char *url, int r3[3]);
 
 #endif
+
+// Transferencias reais iniciadas neste fio (pedir2, apos o negcache).
+unsigned long rede_transporte_fio(void);

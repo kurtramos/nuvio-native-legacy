@@ -42,13 +42,35 @@ if [ "${1:-}" = --capturas ] || [ "${1:-}" = --capturas-b ] ||
 fi
 flags=()
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
-# So perfis.c, js.c e jsw.c: a regra nao depende de SDL, de rede nem da tela, e
-# linkar o app inteiro aqui tornaria o teste lento e fragil.
-cc ${flags[@]+"${flags[@]}"} src/perfis.c src/admin.c src/js.c src/jsw.c tests/perfilsel.c \
+# So perfis.c, js.c, jsw.c e a maquina de estado de ilhaacao.c: a regra nao
+# abre janela, textura ou rede, e linkar o app inteiro tornaria o teste frágil.
+cc ${flags[@]+"${flags[@]}"} src/perfis.c src/admin.c src/js.c src/jsw.c src/ilhaacao.c tests/perfilsel.c \
   -Isrc -o ${TMPDIR:-/tmp}/nuvio-perfilsel-tests -O1 -g \
   -Wall -Wno-deprecated-declarations -Wno-macro-redefined
 
 DIR=$(mktemp -d); trap 'rm -rf "$DIR"' EXIT
 NUVIO_TESTE_DIR="$DIR" ${TMPDIR:-/tmp}/nuvio-perfilsel-tests
 NUVIO_TESTE_DIR="$DIR" ${TMPDIR:-/tmp}/nuvio-perfilsel-tests dois
+python3 - <<'PY'
+from pathlib import Path
+src = Path('src/perfilsel.c').read_text()
+arranque = src.index('int arranquePronto = arranqueAutomatico && perfis_arranque_automatico_pronto();')
+ramo_p8 = src.index('if (p8Ativo) {', arranque)
+assert arranque < ramo_p8
+cond_arranque = src[arranque:ramo_p8]
+assert 'perfis_arranque_automatico_manter();' in cond_arranque
+pos = src.index('if (!perfisedit_aberto() && estadoSync() == SYNC_PRONTO', ramo_p8)
+cond = src[pos:src.index('concluido = 1;', pos)]
+assert 'perfis_sem_escolha' in cond
+ed = Path('src/perfisedit.c').read_text()
+novo = ed.index('if (!remover && alvo < 0)')
+atribuicao = ed.index('t->lista[slot].indice = pexNovoIndice;', novo)
+assert ed.index('avatar_store_apagar_perfil(pexNovoIndice)', novo) < atribuicao
+app = Path('src/app.c').read_text()
+troca = app[app.index('if (menu_pediu_trocar()'):]
+troca = troca[:troca.index('return;', troca.index('perfilsel_iniciar();'))]
+assert 'perfilsel_iniciar();' in troca and 'perfilsel_iniciar_arranque' not in troca
+assert app.count('perfilsel_iniciar_arranque()') == 2
+print('perfilsel arranque automatico: condicao ligada')
+PY
 echo "perfilsel: tudo ok"

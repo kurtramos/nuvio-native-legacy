@@ -3,6 +3,8 @@
 // cancela. A lista mostra valor e chevron, a ficha explica alcance e padrao.
 // IDs, chaves persistidas e indices de valores continuam os legados.
 #include "ajustes.h"
+#include "relogiocap.h"
+#include "psestilos.h"
 #include "nv_tokens.h"
 #include "assperf.h"   // ass_novo_registrar: a chave do motor ASS mora aqui
 #include "assrender.h" // assrender_aplicar_invalidacao na troca do motor
@@ -12,6 +14,8 @@
 #include "ios.h"
 #endif
 #include "segfontes.h"
+#include "introcontrib.h"
+#include "credfio.h"
 #include "perdi.h"
 #include "legfontes.h"
 #include "logrede.h"
@@ -43,9 +47,12 @@
 #include "iptvfontes.h"
 #include "perfisessao.h"
 #include "guia.h"
+#include "folhatv.h"
 #include "epg.h"
 #include "xtepg.h"
 #include "teclado.h"
+#include "modal21.h"
+#include "modal21_topo.h"
 #include "memlog.h"
 #include "descoberta.h"
 #include "extras.h"
@@ -90,18 +97,21 @@ extern void farolgostoui_abrir_aprendeu(void) __attribute__((weak_import));
 extern void farolgostoui_abrir_zerar(void) __attribute__((weak_import));
 extern int  farolgostoui_llm_ativo(void) __attribute__((weak_import));
 extern int  farolgostoui_llm_definir(int ligado) __attribute__((weak_import));
+extern void dormiu_definir_ativo(int ligado) __attribute__((weak_import));
 #elif defined(__GNUC__) || defined(__clang__)
 extern void farolilha_definir_ativo(int ligado) __attribute__((weak));
 extern void farolgostoui_abrir_aprendeu(void) __attribute__((weak));
 extern void farolgostoui_abrir_zerar(void) __attribute__((weak));
 extern int  farolgostoui_llm_ativo(void) __attribute__((weak));
 extern int  farolgostoui_llm_definir(int ligado) __attribute__((weak));
+extern void dormiu_definir_ativo(int ligado) __attribute__((weak));
 #else
 void farolilha_definir_ativo(int ligado);
 void farolgostoui_abrir_aprendeu(void);
 void farolgostoui_abrir_zerar(void);
 int  farolgostoui_llm_ativo(void);
 int  farolgostoui_llm_definir(int ligado);
+void dormiu_definir_ativo(int ligado);
 #endif
 #include "sensebyok.h"
 #include "celular.h"
@@ -778,9 +788,9 @@ typedef enum {
   AJ_MENU_CARTAZ,      // Device-local, append-only: 0 On (default, enriched card), 1 Off (side list only).
   AJ_TITULO_FIL,       // #205: titulo das fileiras da Home, 0 Classico, 1 Ilha, 2 Editorial, 3 Acento; local, append-only
   AJ_VIDRO_QUALIDADE,  // glass quality: 0 Automatica (frost + governor), 1 Desempenho (smoked, no blur), 2 Alta (frost); local, append-only
-  AJ_FUNDO_DIN,        // #205: fundo da Dinamica, 0 = Cinza, 1 = Cor, 2 = Imersivo, 3 = Cinza escuro; local, append-only
+  AJ_FUNDO_DIN,        // #205: fundo da Dinamica, 0 = Cinza, 1 = Cor, 2 = Imersivo, 3 = Cinza escuro, 4 = Brilho; local, append-only
   AJ_FUNDO_DIN_COR,    // #205: a cor do fundo "Cor" (indice de FUNDO_DIN_TEMA); local, append-only
-  AJ_ESCALA_TEXTO,     // text and component scale (gfx.h): 85/90/100/110/120/130%, default 85%; local, append-only
+  AJ_ESCALA_TEXTO,     // text and component scale (gfx.h): 85/90/100/110/120/130%, default 100%; local, append-only
   // MEMORIA DA FONTE (dono, 15-16/10/2026). Prefer Binge Group (a escolha a
   // mao valendo para o titulo inteiro E a memoria do automatico, fontepref.h)
   // e Reuse Binge Group (o mesmo entre sessoes): Ligado, Ligado, o
@@ -1018,7 +1028,30 @@ typedef enum {
   AJ_SENSE_BYOK_CHAVE,
   AJ_SENSE_BYOK_APAGAR,
   AJ_SRV_GUIADO,
+  AJ_DORMIU,         // "Pegou no sono" (dormiu.h): local, ligado de fabrica.
   AJ_KIT_HOME_REMOVER,
+  // Android PCM surround downmix. Device-local and disabled by default; append-only.
+  AJ_ANDROID_ESTEREO,
+  AJ_DET_PROG_TRILHA,
+  // Fluxo 02 · P-01 (Kfdu2): o estilo da pagina de detalhe do titulo na TV.
+  // 0 Orbit (padrao) · 1 Tabs · 2 Stage · 3 Showcase. Por aparelho/perfil.
+  AJ_PAGINA_ESTILO,
+  AJ_LEG_QUEIMAR,
+  // "From another source" (2.0.9, #866): copies of one file shown once, and
+  // sort like the addons. LOCAL, append-only.
+  AJ_EXT_AUDIO_COPIAS, AJ_EXT_AUDIO_ORDEM,
+  // Sincronia por audio (Android): ler os trechos do filme a frente tambem em
+  // rede movel (Reshaped: "sampling on mobile data"). LOCAL, append-only, Desligado (2.0.9).
+  AJ_LEG_SYNC_AUDIO_MOVEL,
+  // #494: envio voluntario de marcadores. O toggle e LOCAL, desligado de
+  // fabrica; as duas linhas seguintes sao acoes/credenciais em dados, nunca
+  // valores posicionais na conta. Append-only.
+  AJ_INTRO_ENVIO,
+  AJ_INTRODB_CHAVE,
+  AJ_ANISKIP_CONTRIB_ID,
+  // Brilho da arte atras do cartao em foco nas fileiras da Home (dono,
+  // 17/12/2026: toggle geral). LOCAL, Ligado de fabrica, append-only.
+  AJ_BRILHO_CARTAO,
   AJ_N
 } OpcaoId;
 #define AJ_OPENSEEK_ULT AJ_OPENSEEK_REJEITAR
@@ -1056,7 +1089,7 @@ static const char *V_TITULO_FIL[] = { "Clássico", "Ilha", "Editorial", "Acento"
 static const char *V_DEGRADES[] = { "Automático", "Forte", "Desligado" };
 static const char *V_AFR[] = { "Desligado", "Automático" };
 static const char *V_VIDRO_QUALIDADE[] = { "Automática", "Desempenho", "Alta" };
-static const char *V_FUNDO_DIN[] = { "Cinza", "Cor", "Imersivo", "Cinza escuro" };
+static const char *V_FUNDO_DIN[] = { "Cinza", "Cor", "Imersivo", "Cinza escuro", "Brilho" };
 // A cor do fundo "Cor" sai da paleta do acento (TEMA_ACENTO), em ordem de
 // matiz. Sem o Branco (o fundo e escuro) e sem os dinamicos. Os nomes sao os
 // de V_TEMA, ja traduzidos; o indice gravado e o desta lista (append-only).
@@ -1177,7 +1210,12 @@ _Static_assert(sizeof V_COLECAO_EXIBICAO / sizeof *V_COLECAO_EXIBICAO == VT_LAY_
 static const char *V_TAMANHO_UI[] = { "100%", "120%", "130%", "150%", "80%", "85%", "90%", "115%", "Automático" };
 static const char *V_TAMANHO_AJUSTES[] = { "80%", "90%", "100%" };
 static const char *V_ESCALA_TEXTO[] = { "85%", "90%", "100%", "110%", "120%", "130%" };   // stored in escalaTextoLocal
-#define ESCALA_TEXTO_PADRAO 0
+#define ESCALA_TEXTO_PADRAO 2
+#define ESCALA_TEXTO_VERSAO 2
+// What was effective before the first ajustes_perfil_padrao(); the next restore
+// compares against it so a profile that lands exactly on the defaults still
+// reaches gravar() and the renderer.
+static int perfilAntesPadrao[AJ_N], perfilAntesPadraoFonte, perfilAntesPadraoOk;
 static const char *V_DET_ESPACO[] = { "Compacto", "Normal", "Confortável" };   // stored in detEspacoLocal
 static const char *V_INTERFACE_MODO[] = { "TV", "Mobile", "Automático" };
 static const char *V_MENU_POS[] = { "Na lateral", "No topo" };   // #461
@@ -1342,7 +1380,7 @@ static const char *V_IDIOMA[]    = { "Automático", "Português", "English", "Ro
                                      "Magyar", "Lietuvių", "Bosanski", "Srpski", "Български", "Ελληνικά",
                                      "Bahasa Indonesia", "Tiếng Việt", "日本語", "简体中文", "繁體中文",
                                      // IDIOMA_AR: text.c junta as letras (bidi.c) na fonte arabe.
-                                     "العربية" };
+                                     "العربية", "Català" };
 static const char *V_ANIM[]      = { "Completas", "Reduzidas", "Automático" };
 static const char *V_FONTE_UI[]  = { "Inter", "LG Display", "Droid Sans",
                                      "Montserrat", "Roboto",
@@ -1491,10 +1529,12 @@ static const char *V_TMDB_LING[] = {
   "العربية",
   // Official NuvioTV 9f17e8bf: TmdbMetadataService.normalizeTmdbLanguage
   // maps the account's es-419 to es-MX before sending TMDB requests.
-  "Espanhol (América Latina)"
+  "Espanhol (América Latina)",
+  // Entra no fim para nao mover os indices gravados dos idiomas anteriores.
+  "Català"
 };
-_Static_assert(sizeof V_TMDB_LING / sizeof *V_TMDB_LING == 34,
-               "V_TMDB_LING casa com ESC(..., 34), W_TMDB_LING e L[] de ajustes_tmdb_idioma");
+_Static_assert(sizeof V_TMDB_LING / sizeof *V_TMDB_LING == 35,
+               "V_TMDB_LING casa com ESC(..., 35), W_TMDB_LING e L[] de ajustes_tmdb_idioma");
 _Static_assert(sizeof V_IDIOMA / sizeof *V_IDIOMA == IDIOMA_N + 1,
                "V_IDIOMA: \"Automático\" e um rotulo por IDIOMA_* de idiomacod.h");
 // Preenchido em rotulosDeIdioma(), no arranque: os nomes saem de linguas.c em
@@ -1684,6 +1724,9 @@ static struct {
   char nome[96], servidor[256], usuario[96], senha[96], mac[32];
   char url[1100], epg[1100];
 } iptvForm;
+// O assistente da conta nova na folha da TV (ajustes_folha_contas.inc). `passo` 0 =
+// fechado; a pagina de tras nao muda enquanto ele esta aberto.
+static struct { int passo, foco, campo, mostra, modo, erro, errCampo; } afCt;
 static IptvConta iptvAlvo;
 static NvPerfilSessao iptvAlvoSessao;
 static int iptvTipoPagina;
@@ -1692,6 +1735,13 @@ static const char *V_IPTV_EXCLUIR[] = { "Cancelar", "Remover" };
 static const char *V_EPG_MEMORIA[] = { "Automático", "Pouca memória", "Grade completa" };
 static const char *V_GUIA_ORDEM[] = { "Categoria", "Conta" };
 static NvPerfilSessao iptvListaSessao;
+
+// Na TV todo teclado dos Ajustes nasce na folha (teclado_folha.inc), nao na modal central.
+static int triBladeLayout(void);
+static const char *afXtTitulo(int op), *afXtDica(int op);   // ajustes_folha_contas.inc
+static void ajTecladoFolha(void) { if (triBladeLayout()) teclado_apresentacao(TECLADO_FOLHA_TV); }
+#define teclado_abrir_com(...) (ajTecladoFolha(), teclado_abrir_com(__VA_ARGS__))
+static void ajPinDono(int indice);   // de quem e o PIN (ajustes_folha.inc)
 
 // Alfabetos da modal. Sao diferentes porque os campos sao diferentes: endereco
 // precisa de ponto, dois pontos e hifen; MAC so de hexadecimal e dois pontos, e
@@ -1726,10 +1776,16 @@ static const char *V_PREVIA_PROV[] = { "Seekr.tv", "OpenSeek (servidor próprio)
 #define NV_PREVIA_N 2
 #endif
 static const char *V_MANTER_PRAZO[] = { "2 min", "5 min", "10 min", "30 min", "Sem limite" };
-static const char *V_AMIGOS_ESTILO[] = { "Feed de cartões", "Ao vivo em destaque", "Histórias com cartaz", "Faixa de presença", "Cartaz primeiro", "Rostos clássicos" };
+static const char *V_AMIGOS_ESTILO[] = { "Em alta entre amigos", "Diário por dia", "Diário por amigo" };
 static const char *V_CONEXOES[] = { "Automático", "Ligado", "Desligado" };
 static const char *V_GUIA_FONTE[] = { "Todas as fontes", "Xtream", "M3U", "Stalker", "Addons" };
 static const char *V_AUTO_LIGA[] = { "Ligado", "Desligado", "Automático" };
+static const char *V_DET_PROG[] = { "Barras", "Trilha" };
+// So Vitrine e Orbita (dono, 17/12/2026: Abas e Palco saem; Vitrine de
+// fabrica). O valor gravado e o indice DESTA lista (chave nova
+// paginaEstilo2Local); ajustes_pagina_estilo devolve o PAGINA_ESTILO_* de
+// ajustes.h, e a chave antiga paginaEstiloLocal (0..3) vira Vitrine ao ler.
+static const char *V_PAGINA_ESTILO[] = { "Vitrine", "Órbita" };
 static const Opcao OPCOES[AJ_N] = {
   ESC("Qualidade máxima",           V_QUALIDADE, 4),
   ESC("Dolby Vision",               V_LIGA, 2),
@@ -1886,7 +1942,7 @@ static const Opcao OPCOES[AJ_N] = {
   // nativo sempre enriqueceu por ele — nascer desligado apagaria elenco com
   // foto, ficha e trailers de quem ja usa o app sem nunca ter visto o ajuste.
   ESC("TMDB",                       V_LIGA, 2),   // tmdb_enabled
-  ESC("Idioma dos metadados",       V_TMDB_LING, 34), // tmdb_language
+  ESC("Idioma dos metadados",       V_TMDB_LING, 35), // tmdb_language
   ESC("Arte localizada",            V_LIGA, 2),   // tmdb_use_artwork
   ESC("Título e sinopse",           V_LIGA, 2),   // tmdb_use_basic_info
   ESC("Ficha técnica",              V_LIGA, 2),   // tmdb_use_details
@@ -2141,7 +2197,7 @@ static const Opcao OPCOES[AJ_N] = {
 
   ESC("Configuração dos provedores", V_PROVEDORES_ESCOPO, 2),
   ESC("Títulos no Mural", V_LIGA, 2),  // local: muralTitulosLocal (#521)
-  ESC("Estilo da fileira de amigos", V_AMIGOS_ESTILO, 6),
+  ESC("Estilo da fileira de amigos", V_AMIGOS_ESTILO, 3),
   ESC("Preferir o idioma do áudio",    V_LIGA, 2),   // local: fonteIdiomaAudioLocal (fontenota.h)
   ESC("Segundo idioma do áudio",         V_LINGUA, 2),
 #ifdef NV_ANDROID
@@ -2177,7 +2233,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Menu de contexto enriquecido", V_LIGA, 2),              // local: menuCartazLocal
   ESC("Título das fileiras", V_TITULO_FIL, 4),   // local: rowTitleStyleLocal
   ESC("Qualidade do vidro", V_VIDRO_QUALIDADE, 3),   // local: vidroQualidadeLocal
-  ESC("Fundo da Dinâmica", V_FUNDO_DIN, 4),                  // local: fundoDinamicaLocal
+  ESC("Fundo da Dinâmica", V_FUNDO_DIN, 5),                  // local: fundoDinamicaLocal
   ESC("Cor do fundo", V_FUNDO_DIN_COR, 17),                  // local: fundoDinamicaCorLocal
   ESC("Escala de texto e componentes", V_ESCALA_TEXTO, 6),   // local: escalaTextoLocal
   ESC("Preferir o mesmo grupo de fonte", V_LIGA, 2),          // local: fonteGrupoLocal
@@ -2359,7 +2415,19 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO(FT_SENSE_BYOK_CHAVE),
   ACAO(FT_SENSE_BYOK_APAGAR),
   ACAO("Configurar um servidor"),
+  ESC("Pegou no sono", V_LIGA, 2),                     // local: dormiuLocal
   ACAO("Remover kit de Home"),
+  ESC("Downmix estéreo Android", V_LIGA, 2),
+  ESC("Progresso da temporada", V_DET_PROG, 2),
+  ESC("Estilo de página", V_PAGINA_ESTILO, 2),
+  ESC("Queimar ASS pelo TorBox", V_LIGA, 2),             // local: legendaQueimarLocal (2.0.9)
+  ESC("Hide duplicates", V_LIGA, 2),                        // local: externalAudioHideCopiesLocal (2.0.9)
+  ESC("Sort like the addons", V_LIGA, 2),                   // local: externalAudioSortAddonsLocal (2.0.9)
+  ESC("Sincronia por áudio em rede móvel", V_LIGA, 2),   // local: legendaSyncAudioMovelLocal (Android, 2.0.9)
+  ESC("Enviar marcadores de pulo", V_LIGA, 2),          // local: introEnvioLocal (#494)
+  ACAO("Chave do TheIntroDB"),
+  ACAO("ID de contribuinte do AniSkip"),
+  ESC("Brilho dos cartões", V_LIGA, 2),                 // local: brilhoCartaoLocal (17/12/2026)
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2806,7 +2874,19 @@ static const char *CHAVE[] = {
   "-senseByokChave",
   "-senseByokApagar",
   "-srvGuiado",
+  "dormiuLocal",
   "-kitHomeRemover",
+  "androidStereoDownmixLocal",
+  "detalheProgressoTrilhaLocal",
+  "paginaEstilo2Local",
+  "legendaQueimarLocal",
+  "externalAudioHideCopiesLocal",
+  "externalAudioSortAddonsLocal",   // new key in 2.0.9: the old one held an index of another list
+  "legendaSyncAudioMovelLocal",
+  "introEnvioLocal",
+  "-introdbChave",
+  "-aniskipContribId",
+  "brilhoCartaoLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -2961,6 +3041,7 @@ static void pstAtivar(int op);
 static void pstTesteRecolher(void);
 static const char *pstTexto(int op);
 static char dvrSmbTesteMsg[160];
+static int dvrSmbTesteOk;   // o ultimo teste passou
 static int ajDvrSmbInfo(char *host, size_t nhost, char *share, size_t nshare,
                         char *user, size_t nuser, int *temPass) {
 #if (defined(__GNUC__) || defined(__clang__)) && !defined(_WIN32)
@@ -3037,7 +3118,8 @@ static void dvrSmbAtivar(int op) {
     teclado_tipo(TECLADO_TIPO_SENHA);
     teclado_mascarar(1);
   } else if (op == AJ_DVR_SMB_TESTAR) {
-    if (!ajDvrSmbTestar(dvrSmbTesteMsg, sizeof dvrSmbTesteMsg) && !dvrSmbTesteMsg[0])
+    dvrSmbTesteOk = ajDvrSmbTestar(dvrSmbTesteMsg, sizeof dvrSmbTesteMsg) > 0;
+    if (!dvrSmbTesteOk && !dvrSmbTesteMsg[0])
       snprintf(dvrSmbTesteMsg, sizeof dvrSmbTesteMsg, "%s", i18n("Falha ao testar conexão SMB"));
     uxNotificar(dvrSmbTesteMsg);
   }
@@ -3102,10 +3184,39 @@ static float legendaEspera;
 static int bibliotecaFonteEscolhida;
 static int valor[] = {
 #include "ajustes_ux_padrao.inc"
+  0,
+  0, /* Hide duplicates: On */
+  1, /* Sort like the addons: Off */
+  1, /* Sincronia por audio em rede movel: Off */
+  1, /* introEnvioLocal: Desligado — envio de marcadores e opt-in (#494) */
+  0, /* chave do TheIntroDB: acao (introdb.txt) */
+  0, /* ID de contribuinte do AniSkip: acao (aniskip-contrib.txt) */
+  0, /* brilhoCartaoLocal: Ligado (17/12/2026) */
 };
+// S-19/S-21 (fluxo08 D0oiIl): o ajuste que o pacote "Avaliar TV" do Sense
+// mudou leva a marca do Sense na linha e a frase de origem na ajuda, enquanto
+// o valor for o aplicado. Mudado a mao depois, a ajuda diz que o Desfazer
+// tudo nao o reverte (a transacao ja recusa por conflito). Vale na sessao.
+static struct { int ativo, antes, depois; time_t quando; } ajSenseMarca[AJ_N];
+static int ajSenseMarcaValor(int op) {
+  return op >= 0 && op < AJ_N && ajSenseMarca[op].ativo ? (valor[op] == ajSenseMarca[op].depois ? 1 : 2) : 0;
+}
+
 static const int valorPadrao[] = {
 #include "ajustes_ux_padrao.inc"
+  0,
+  0, /* Hide duplicates: On */
+  1, /* Sort like the addons: Off */
+  1, /* Sincronia por audio em rede movel: Off */
+  1, /* introEnvioLocal: Desligado — envio de marcadores e opt-in (#494) */
+  0, /* chave do TheIntroDB: acao (introdb.txt) */
+  0, /* ID de contribuinte do AniSkip: acao (aniskip-contrib.txt) */
+  0, /* brilhoCartaoLocal: Ligado (17/12/2026) */
 };
+_Static_assert(sizeof valor / sizeof *valor == AJ_N,
+               "valor[] fora de sincronia com o enum AJ_*");
+_Static_assert(sizeof valorPadrao / sizeof *valorPadrao == AJ_N,
+               "valorPadrao[] fora de sincronia com o enum AJ_*");
 static int performanceAutoVersao, vidroOpacVersao;
 static const int performanceAuto[] = {
   AJ_AMPLIACAO_ALGO, AJ_AMPLIAR_UI, AJ_RESOLUCAO, AJ_GPU_EFEITOS,
@@ -3128,7 +3239,7 @@ static void ajIptvEspelhar(void) {
   IptvConta c;
   int existe=iptv_conta_selecionada(&c);
   valor[AJ_IPTV_CONTA]=iptv_conta_indice();
-  valor[AJ_IPTV_ATIVA]=(iptvForm.tipo && iptvForm.nova ? iptvForm.ativa : existe && c.ativa) ? 0 : 1;
+  valor[AJ_IPTV_ATIVA]=(iptvForm.tipo && iptvForm.nova && !afCt.passo ? iptvForm.ativa : existe && c.ativa) ? 0 : 1;
   if(existe) {
     if(c.tipo==IPTV_XTREAM)xtream_fonte_selecionar(c.id);
     else if(c.tipo==IPTV_M3U)m3u_fonte_selecionar(c.id);
@@ -3167,9 +3278,13 @@ static const char *ajIptvAdicionarNome(int tipo) {
   return tipo==IPTV_XTREAM?"Adicionar conta Xtream":tipo==IPTV_M3U?"Adicionar lista M3U":"Adicionar portal Stalker";
 }
 static void ajIptvNovaAbrir(int op);
+static int ajIptvAlvoAtual(void);
+static int ajIptvLinhaPropria(void);
 static void ajIptvSalvar(void);
 static void ajIptvVoltar(void);
-static void ajIptvLimparForm(void) { memset(&iptvForm,0,sizeof iptvForm); }
+static void ajIptvLimparForm(void) { memset(&iptvForm,0,sizeof iptvForm);memset(&afCt,0,sizeof afCt); }
+// O formulario que ocupa a PAGINA (o da folha da TV nao ocupa).
+static int ajIptvFormPagina(void) { return afCt.passo?0:iptvForm.tipo; }
 static int ajIptvMenu(int op) { return ajIptvGerenciador(op) || op==AJ_IPTV_ACOES || op==AJ_IPTV_EXCLUIR; }
 static int ajIptvCampoTipo(int op) {
   if(op==AJ_XTREAM_SERVIDOR || op==AJ_XTREAM_USUARIO || op==AJ_XTREAM_SENHA || op==AJ_XTREAM_CONTA)return IPTV_XTREAM;
@@ -3192,21 +3307,30 @@ static char *ajIptvRascunho(int op,size_t *n) {
   return NULL;
 }
 static int ajIptvLinhaVisivel(int op) {
-  if(ajIptvGerenciador(op))return !iptvForm.tipo;
+  if(ajIptvGerenciador(op))return !ajIptvFormPagina();
+  // A TV deitada mostra a pagina inteira das pranchas: a conta escolhida, o
+  // nome, o liga e desliga, os "Adicionar" e a remocao, alem dos gerenciadores.
+  if(triBladeLayout() && !ajIptvFormPagina()) {
+    if(op==AJ_IPTV_CONTA || op==AJ_IPTV_NOME || op==AJ_IPTV_ATIVA || op==AJ_IPTV_REMOVER || op==AJ_IPTV_ACOES)return iptv_contas(NULL,0)>0;
+    if(ajIptvAdicionar(op))return 1;
+  }
   if(op==AJ_IPTV_ACOES || op==AJ_IPTV_EXCLUIR || ajIptvAdicionar(op) || op==AJ_IPTV_CONTA || op==AJ_IPTV_REMOVER)return 0;
-  if(op==AJ_IPTV_SALVAR)return iptvForm.tipo && iptvForm.nova;
-  if(op==AJ_IPTV_CANCELAR || op==AJ_IPTV_NOME || op==AJ_IPTV_ATIVA)return iptvForm.tipo!=0;
+  if(op==AJ_IPTV_SALVAR)return ajIptvFormPagina() && iptvForm.nova;
+  if(op==AJ_IPTV_CANCELAR || op==AJ_IPTV_NOME || op==AJ_IPTV_ATIVA)return ajIptvFormPagina()!=0;
   int tipo=ajIptvCampoTipo(op);
-  if(tipo)return iptvForm.tipo==tipo && (!iptvForm.nova || op!=AJ_XTREAM_CONTA);
+  if(tipo)return ajIptvFormPagina()==tipo && (!iptvForm.nova || op!=AJ_XTREAM_CONTA);
+  /* A dock do Guia v5 fixa a prévia em tela cheia; a preferência antiga fica
+   * só como valor append-only de migração e não aparece mais como atalho. */
+  if(op==AJ_GUIA_PREVIA_GRANDE)return 0;
   if(op==AJ_LIVETV_AGRUPAR || op==AJ_GUIA_CATEGORIAS || op==AJ_EPG_MEMORIA || op==AJ_GUIA_ORDEM || op==AJ_IPTV_ORDEM || op==AJ_GUIA_FONTE || op==AJ_GUIA_RECARREGAR || op==AJ_EPG_PAIS ||
-     op==AJ_ABRIR_TOCANDO || op==AJ_GUIA_PREVIA_GRANDE || op==AJ_GUIA_PREVIA_DESTACAR || op==AJ_GUIA_PREVIA_SOM || op==AJ_GUIA_DIAS ||
+     op==AJ_ABRIR_TOCANDO || op==AJ_GUIA_PREVIA_DESTACAR || op==AJ_GUIA_PREVIA_SOM || op==AJ_GUIA_DIAS ||
      op==AJ_GUIA_NOMES_LIMPOS || op==AJ_GUIA_TRANSPARENTE || op==AJ_TELA_INICIAL ||
      op==AJ_ESPORTES_SEM_SPOILER || op==AJ_ESPORTES_AUTOSINTONIA ||
      (op>=AJ_DVR_SMB_ATIVO && op<=AJ_DVR_SMB_TESTAR) ||
      op==AJ_COR_GUIA_VERMELHA || op==AJ_COR_GUIA_VERDE || op==AJ_COR_GUIA_AMARELA || op==AJ_COR_GUIA_AZUL ||
      op==AJ_LIVETV_DIAG || op==AJ_LIVETV_RES || op==AJ_LIVETV_ESPERA ||
      op==AJ_LIVETV_FORMATO || op==AJ_LIVETV_MODO || op==AJ_LIVETV_PROXY || op==AJ_TIMESHIFT_LOCAL)
-    return !iptvForm.tipo;
+    return !ajIptvFormPagina();
   return 1;
 }
 static void previaAplicar(void);
@@ -3398,7 +3522,7 @@ static void triFocar(int op);
 static void triIniciar(void);
 // Pedido do cartao de novidades ("Experimentar a cor viva"): a proxima
 // abertura pousa na linha da cor, dentro de Aparencia (ver ajustes_iniciar).
-static int abrirNaCor, abrirNaFonte, abrirNoLayout, abrirNoVidro, abrirNoTrakt, abrirNaEspera, abrirFileiras, abrirNoGosto;
+static int abrirNaCor, abrirNaFonte, abrirNoLayout, abrirNoVidro, abrirNoTrakt, abrirNaEspera, abrirFileiras, abrirNoGosto, abrirNaPermissao;
 void ajustes_abrir_na_cor(void) { abrirNaCor = 1; }
 void ajustes_abrir_na_fonte(void) { abrirNaFonte = 1; }
 void ajustes_abrir_fileiras(void) { abrirFileiras = 1; }
@@ -3406,6 +3530,9 @@ void ajustes_abrir_no_layout(void) { abrirNoLayout = 1; }
 void ajustes_abrir_no_vidro(void) { abrirNoVidro = 1; }
 void ajustes_abrir_no_trakt(void) { abrirNoTrakt = 1; }
 void ajustes_abrir_no_gosto(void) { abrirNoGosto = 1; ajustes_abrir_opcao(AJ_FAROL_RECOMENDAR); }
+/* D8-02: "Rever permissao" cai no item "So nesta TV" do mesmo painel. */
+void ajustes_abrir_na_permissao_sense(void) { abrirNaPermissao = 1; ajustes_abrir_opcao(AJ_FAROL_LLM_SO_ESTA_TV); }
+void ajustes_abrir_no_estilo_pagina(void) { ajustes_abrir_opcao(AJ_PAGINA_ESTILO); }
 void ajustes_abrir_na_espera_fonte(void) { abrirNaEspera = 1; }
 static int abrirNoGuia, guiaDaNovidades, pediuNovidades;
 static int abrirNoByok;
@@ -3588,6 +3715,16 @@ static int guiaDoIndice;   // o guia foi aberto por um cartao da grade: Voltar v
 static int uxChipLinha[3];
 static int uxUltimoItem[AJ_MAX_SECOES];
 static int uxAbrirOp = -1, uxAbrirSubacao, uxPediuBusca, uxVeioBusca, uxRetornarOp = -1;
+// De que folha dos Ajustes a linha foi aberta (1 = Buscar, 2 = Diferentes): Voltar devolve a ela.
+static int uxBuscaLocal;
+static void uxVoltarBusca(void);
+static Folha ajFolha;   // a folha da TV (ajustes_folha.inc)
+static int afSujo = 1;
+static int ajFolhaAbrindo(void), afVinculoEvento(SDL_Keycode k, int erro), afBuscaTeclado(int r);
+static int triBladeLayout(void);
+static void afFilEvento(SDL_Keycode k), afAtualizar(float dt);
+static void afCtAbrir(int tipo), afCtEvento(SDL_Keycode k), afCtDigitado(void);
+static int afDepFoco;   // a dependencia: 0 = ver o ajuste, 1 = fechar
 enum { TRI_BUSCA_SUB_NADA, TRI_BUSCA_SUB_TESTE, TRI_BUSCA_SUB_SERVIDOR, TRI_BUSCA_SUB_EDITOR };
 static int triBuscaAuthOp = -1, triBuscaAuthSub = 0, triBuscaAuthFoco = 0;
 static int triSheetModo = 0, triSheetOp = -1, triSheetFoco = 0;
@@ -3645,9 +3782,10 @@ void ajustes_abrir_opcao_acao(int op, int subacao) {
   else if (op == AJ_EM_SAIR || op == AJ_EM_SERVIDOR) { if (op == AJ_EM_SAIR) subacao = 2; op = AJ_EM_ENTRAR; }
   else if (op == AJ_PX_SAIR || op == AJ_PX_SERVIDOR) { if (op == AJ_PX_SAIR) subacao = 2; op = AJ_PX_ENTRAR; }
   if (op < 0 || op >= AJ_N || !ajOpcaoDisponivel(op) || foraDestaPlataforma(op)) return;
-  uxAbrirOp = op; uxAbrirSubacao = subacao; uxVeioBusca = 1;
+  uxAbrirOp = op; uxAbrirSubacao = subacao; uxVeioBusca = 1; uxBuscaLocal = 0;
 }
 void ajustes_abrir_opcao(int op) { ajustes_abrir_opcao_acao(op, 0); }
+void ajustes_abrir_no_simkl(void) { ajustes_abrir_opcao(AJ_SIMKL); }
 
 
 // Rotulo da fonte do destaque (fil_hero_fonte). Definida junto da folha de
@@ -3778,7 +3916,19 @@ static int perfilSeguro;
 static int saidaLimitada, saidaH;
 void ajustes_ui_saida(int w, int h) { saidaLimitada = w > 0 && h > 0 && (w < 3840 || h < 2160); saidaH = h; }
 int ajustes_ampliar_app(void) {
-  // Automatic keeps the existing panel check and GPU gate in gpun_ampliar_app.
+#ifdef NV_ANDROID
+  // On a 1080p graphics plane Auto need not allocate a 4K surface just to
+  // upscale 1080p (TCL G08: ~50 ms per presented frame). Explicit App wins.
+  if (valor[AJ_AMPLIAR_UI] == 2 && ajustes_1080p() && !layout_modo_mobile()) {
+    static int plano1080 = -1;
+    if (plano1080 < 0) {
+      const char *s = getenv("NUVIO_ANDROID_UI_1080");
+      plano1080 = s && !strcmp(s, "1");
+      printf("[gpu-nivel] android auto 1080p: plano1080=%d\n", plano1080);
+    }
+    if (plano1080) return 0;
+  }
+#endif
   return painel4k() && (valor[AJ_AMPLIAR_UI] == 1 || valor[AJ_AMPLIAR_UI] == 2) && !SEGURO;
 }
 // #205: a escolha so tem efeito com a resolucao em 1080p/720p (main.c
@@ -3825,6 +3975,7 @@ int ajustes_pausa_notas(void)         { return lig(AJ_PAUSA_NOTAS); }
 int ajustes_pausa_elenco(void)        { return lig(AJ_PAUSA_ELENCO); }
 int ajustes_pausa_ambiente(void)      { return lig(AJ_PAUSA_AMBIENTE); }
 int ajustes_reacao_creditos(void)     { return lig(AJ_REACAO_CREDITOS); }
+int ajustes_dormiu(void)              { return lig(AJ_DORMIU); }
 int ajustes_plr_codec(void)           { return lig(AJ_PLR_CODEC); }
 int ajustes_plr_formato_pos(void)     { int v = valor[AJ_PLR_FORMATO_POS]; return v >= 0 && v < PLR_POS_N ? v : PLR_POS_CANTO; }
 int ajustes_plr_formato(void)         { int v = valor[AJ_PLR_FORMATO]; return v >= 0 && v < PLR_FMT_N ? v : PLR_FMT_MARCAS; }
@@ -3838,6 +3989,7 @@ int ajustes_show_skip_recap(void)     { return lig(AJ_SHOW_SKIP_RECAP); }
 int ajustes_show_skip_credits(void)   { return lig(AJ_SHOW_SKIP_CREDITS); }
 int ajustes_show_skip_cena(void)      { return lig(AJ_SHOW_SKIP_CENA); }
 int ajustes_marcar_cena(void)         { return lig(AJ_MARCAR_CENA); }
+int ajustes_intro_envio(void)          { return lig(AJ_INTRO_ENVIO); }
 int ajustes_update_notifications(void) { return lig(AJ_UPDATE_NOTIFICATIONS); }
 int ajustes_lembrar_perfil(void)      { return lig(AJ_REMEMBER_PROFILE); }
 int ajustes_capitulos(void)           { return valor[AJ_CAPITULOS] & 7; }
@@ -3862,6 +4014,13 @@ int ajustes_descanso_fonte(void)   { int v = valor[AJ_DESCANSO_FONTE]; return v 
 int ajustes_proporcao_padrao(void) { int v = valor[AJ_PROPORCAO_PADRAO]; return v < 1 || v > 8 ? -1 : v - 1; }
 // Experimental HDR menus left the menu: off everywhere, even if saved as on.
 int ajustes_hdr_interface(void) { return 0; }
+int ajustes_android_estereo(void) {
+#ifdef NV_ANDROID
+  return lig(AJ_ANDROID_ESTEREO);
+#else
+  return 0;
+#endif
+}
 int ajustes_tunneling(void) {
 #ifdef NV_ANDROID
   return valor[AJ_TUNNELING] == 1;
@@ -4092,6 +4251,7 @@ static void ajustes_heranca_restaurar_base(void) {
   memset(herdadoBase, 0, sizeof herdadoBase);
 }
 int ajustes_foco_acento(void) { return lig(AJ_FOCO_ACENTO); }
+int ajustes_brilho_cartao(void) { return lig(AJ_BRILHO_CARTAO); }
 float ajustes_vidro_opacidade(void) {
   static const float F[] = { 0.60f, 0.70f, 0.78f, 0.86f, 0.92f };
   int v = valor[AJ_VIDRO_OPAC];
@@ -4166,15 +4326,13 @@ int ajustes_nota_fonte(int pos) {
   return notaFontes[0] < 0 ? nf_na_posicao_ord(pos, valor[AJ_NT_ORDEM] == 1) : notaFontes[pos];
 }
 int ajustes_det_espaco(void) { int v = valor[AJ_DET_ESPACO]; return v >= 0 && v <= 2 ? v : 1; }
-float ajustes_escala_texto(void) {
-  static const float F[] = { 0.85f, 0.9f, 1.0f, 1.1f, 1.2f, 1.3f };
-  int v = valor[AJ_ESCALA_TEXTO];
-  return v >= 0 && v < 6 ? F[v] : 0.85f;
-}
-float ajustes_tamanho_ui(void) {
-  int v = valor[AJ_TAMANHO_UI];
-  return ui_size_choice(v, v == UI_SIZE_AUTO ? tamanhoUiAutomatico() : 1.0f);
-}
+// SEM ESCALA (dono, 14/12/2026): "temos que tirar a escala de todo app". A
+// interface e o texto sao desenhados sempre a 100%; o Tamanho da interface
+// (inclusive o Automatico pelo tamanho do painel) e a Escala do texto saem
+// dos Ajustes. Fatores fracionarios redimensionavam a tela inteira e deixavam
+// bordas e imagens serrilhadas. Os valores gravados ficam, sem efeito.
+float ajustes_escala_texto(void) { return 1.0f; }
+float ajustes_tamanho_ui(void) { (void)tamanhoUiAutomatico; return 1.0f; }
 #ifdef AJUSTES_TESTE
 static int ajEscalaTestePct;
 void ajustes_teste_escala(int percentual) {
@@ -4191,9 +4349,9 @@ static float ajEscalaBase(void) {
 #ifdef AJUSTES_TESTE
   if (ajEscalaTestePct) return ajEscalaTestePct / 100.0f;
 #endif
-  float s = v >= 0 && v < 3 ? F[v] : 1.0f;
-  if (gfx_escala_ui_base() < 1) s *= gfx_escala_ui_base();
-  return s;
+  // Sem escala de usuario (dono, 14/12/2026): o painel de Ajustes fica a 100%.
+  (void)F; (void)v;
+  return 1.0f;
 }
 float ajustes_tamanho_ajustes(void) {
   float s = ajEscalaBase() * gfx_escala_txt();
@@ -4255,9 +4413,9 @@ static int ajOpcaoDisponivel(int op) {
   if(op==AJ_XTREAM_SERVIDOR || op==AJ_XTREAM_USUARIO || op==AJ_XTREAM_SENHA || op==AJ_XTREAM_CONTA)tipo=IPTV_XTREAM;
   if(op==AJ_M3U_URL || op==AJ_M3U_EPG)tipo=IPTV_M3U;
   if(op==AJ_STALKER_PORTAL || op==AJ_STALKER_MAC)tipo=IPTV_STALKER;
-  if(tipo)return iptvForm.tipo && iptvForm.nova ? iptvForm.tipo==tipo : iptv_conta_selecionada(&c) && c.tipo==tipo;
+  if(tipo)return ajIptvFormPagina() && iptvForm.nova ? iptvForm.tipo==tipo : iptv_conta_selecionada(&c) && c.tipo==tipo;
   if(op==AJ_XTREAM_LIMPAR || op==AJ_M3U_LIMPAR || op==AJ_STALKER_LIMPAR)return 0;
-  if(op==AJ_IPTV_CONTA || op==AJ_IPTV_NOME || op==AJ_IPTV_ATIVA || op==AJ_IPTV_REMOVER)return (iptvForm.tipo && iptvForm.nova) || iptv_contas(NULL,0)>0;
+  if(op==AJ_IPTV_CONTA || op==AJ_IPTV_NOME || op==AJ_IPTV_ATIVA || op==AJ_IPTV_REMOVER)return (ajIptvFormPagina() && iptvForm.nova) || iptv_contas(NULL,0)>0;
   if(ajIptvAdicionar(op))return iptv_contas(NULL,0)<IPTV_MAX_CONTAS;
   if(ajIptvGerenciador(op))return 1;
   if(op==AJ_IPTV_ORDEM)return iptv_contas(NULL,0)>0;
@@ -4294,14 +4452,48 @@ static void ajPenFeaturesApply(void) {
 }
 int ajustes_audio_offset_ms(void) { return audsync_offset_ms(valor[AJ_AUDIO_OFFSET]); }
 int ajustes_legenda_sync_auto(void) { return lig(AJ_LEG_SYNC_AUTO); }
+int ajustes_tb_pro(void) { return debrid_tb_plano() == 2; }
+int ajustes_leg_queimar(void) {
+#ifdef NV_TPK
+  return lig(AJ_LEG_QUEIMAR) && ajustes_tb_pro();
+#else
+  return 0;
+#endif
+}
+// Generic read/step of a setting by op (the Style column's Second rows):
+// the same effect as Left/Right in Settings, saved and applied live.
+static const char *rotuloOpcao(int op);
+static int passoAdiante(int op, int dir);
+static int definirValorDireto(int op, int novo);
+const char *ajustes_op_rotulo(int op) { return op >= 0 && op < AJ_N ? rotuloOpcao(op) : ""; }
+const char *ajustes_op_texto(int op) { return op >= 0 && op < AJ_N ? textoValor(op) : ""; }
+int ajustes_op_indice(int op) { return op >= 0 && op < AJ_N ? valor[op] : 0; }
+int ajustes_op_definir(int op, int v) { return op >= 0 && op < AJ_N ? definirValorDireto(op, v) : 0; }
+int ajustes_op_n(int op) { return op >= 0 && op < AJ_N ? nValores(op) : 0; }
+int ajustes_op_passo(int op, int dir) { return op >= 0 && op < AJ_N ? definirValorDireto(op, passoAdiante(op, dir < 0 ? -1 : 1)) : 0; }
+int ajustes_leg2_op(int campo) {
+  static const int OP[AJ2_N] = {
+    [AJ2_TAMANHO] = AJ_LEG2_TAMANHO, [AJ2_FONTE] = AJ_LEG2_FONTE, [AJ2_COR] = AJ_LEG2_COR,
+    [AJ2_OPACIDADE] = AJ_LEG2_OPACIDADE, [AJ2_FUNDO] = AJ_LEG2_FUNDO, [AJ2_POSICAO] = AJ_LEG2_POSICAO,
+    [AJ2_LUGAR] = AJ_LEG2_POS, [AJ2_BORDA] = AJ_LEG2_BORDA, [AJ2_COR_BORDA] = AJ_LEG2_COR_BORDA,
+    [AJ2_NEGRITO] = AJ_LEG2_NEGRITO };
+  return campo >= 0 && campo < AJ2_N ? OP[campo] : -1;
+}
+void ajustes_leg2_restaurar(void) {
+  int i;
+  for (i = 0; i < AJ2_N; i++) { int op = ajustes_leg2_op(i); if (op >= 0) valor[op] = valorPadrao[op]; }
+  gravar();
+}
 int ajustes_teclado_android(void) { int v = valor[AJ_TECLADO_ANDROID]; return v < 0 || v > 2 ? 0 : v; }   // 0 auto, 1 do app, 2 do Android
 int ajustes_peca(void) { return valor[AJ_PECA] == 0; }
 int ajustes_mic_busca(void) { return valor[AJ_MIC_BUSCA]; }   // 0 auto, 1 ligado, 2 desligado
 int ajustes_trailer_zoom_tpk(void) { return lig(AJ_TRAILER_ZOOM_TPK); }   // 1 = Ligado
 #ifdef NV_ANDROID
 int ajustes_legenda_sync_audio(void) { return lig(AJ_LEG_SYNC_AUDIO); }
+int ajustes_legenda_sync_audio_movel(void) { return lig(AJ_LEG_SYNC_AUDIO_MOVEL); }
 #else
 int ajustes_legenda_sync_audio(void) { return 0; }   // escondida fora do Android
+int ajustes_legenda_sync_audio_movel(void) { return 0; }
 #endif
 int ajustes_legenda_forcada_auto(void) { return lig(AJ_LEG_FORCADA); }   // #287, padrao Ligado
 int ajustes_abrir_tocando(void) { return lig(AJ_ABRIR_TOCANDO); }   // padrao Desligado
@@ -4324,6 +4516,9 @@ static void assMotorPublicar(void) {
 int ajustes_ass_motor(void) { return __atomic_load_n(&assMotorEspelho, __ATOMIC_ACQUIRE); }
 static void farolAvisosPublicar(void) {
   if (farolilha_definir_ativo) farolilha_definir_ativo(ajustes_farol_avisos());
+}
+static void dormiuPublicar(void) {
+  if (dormiu_definir_ativo) dormiu_definir_ativo(ajustes_dormiu());
 }
 static void farolGostoEspelhar(void) {
   valor[AJ_FAROL_RECOMENDAR] = farolsinal_recomendar() ? 0 : 1;
@@ -4492,7 +4687,7 @@ const char *ajustes_palco_fundo_rotulo(int modo) {
 int ajustes_titulo_fil(void) { int v = valor[AJ_TITULO_FIL]; return v >= 0 && v <= 3 ? v : 0; }
 int ajustes_abertura_estilo(void) { return valor[AJ_ABERTURA_ESTILO] == 1; }   // 0 Centro (A3), 1 Canto (B3)
 int ajustes_menu_cartaz_simples(void) { return valor[AJ_MENU_CARTAZ] == 1; }
-int ajustes_fundo_din(void) { int v = valor[AJ_FUNDO_DIN]; return v >= 0 && v <= 3 ? v : 0; }
+int ajustes_fundo_din(void) { int v = valor[AJ_FUNDO_DIN]; return v >= 0 && v <= 4 ? v : 0; }
 void ajustes_fundo_din_cor(float rgb[3]) {
   int v = valor[AJ_FUNDO_DIN_COR];
   if (v < 0 || v >= FUNDO_DIN_N_COR) v = FUNDO_DIN_COR_PADRAO;   // arquivo de outra versao
@@ -4950,6 +5145,14 @@ void ajustes_definir_salvos_destino(int destino) {
 int ajustes_data_completa(void)       { return lig(AJ_DET_DATA_CHEIA); }
 int ajustes_detalhe_elenco_visto(void) { return lig(AJ_DET_ELENCO_VISTO); }
 int ajustes_detalhe_topo(void) { return valor[AJ_DET_TOPO] >= 0 && valor[AJ_DET_TOPO] < 3 ? valor[AJ_DET_TOPO] : 0; }
+int ajustes_detalhe_progresso_trilha(void) { return valor[AJ_DET_PROG_TRILHA] == 1; }
+// PAGINA_ESTILO_ORBITA/TABS/PALCO/VITRINE de ajustes.h.
+int ajustes_pagina_estilo(void) { return valor[AJ_PAGINA_ESTILO] == 1 ? PAGINA_ESTILO_ORBITA : PAGINA_ESTILO_VITRINE; }
+// Nome (chave i18n) do estilo atual: "Vitrine" no Cinema B (menu "...").
+const char *ajustes_pagina_estilo_nome(void) {
+  int v = valor[AJ_PAGINA_ESTILO];
+  return V_PAGINA_ESTILO[v == 1];
+}
 float ajustes_detalhe_veu(void)       { int v = valor[AJ_DET_VEU]; return (v < 0 ? 0 : v > 100 ? 100 : v) / 100.0f; }
 int   ajustes_trailer_auto(void)      {
 #ifdef NV_TIZEN3_LITE
@@ -5269,6 +5472,8 @@ int ajustes_audio_externo_serie(void) { return lig(AJ_EXT_AUDIO_SERIE); }
 int ajustes_audio_externo_seguir(void) { return lig(AJ_EXT_AUDIO_SEGUIR); }
 int ajustes_audio_externo_aviso(void) { return lig(AJ_EXT_AUDIO_AVISO); }
 int ajustes_audio_externo_auto(void) { return lig(AJ_EXT_AUDIO_AUTO); }
+int ajustes_audio_externo_ocultar_copias(void) { return lig(AJ_EXT_AUDIO_COPIAS); }
+int ajustes_audio_externo_ordem_addon(void) { return lig(AJ_EXT_AUDIO_ORDEM); }
 int ajustes_hdr10p_strip(void) { return lig(AJ_HDR10P_STRIP); }
 int ajustes_hist_conta(void)          { return lig(AJ_HIST_CONTA); }
 int ajustes_social(void)              { return lig(AJ_SOCIAL); }
@@ -5283,7 +5488,45 @@ int ajustes_social_perfil(int perfil) {
   perfilLerVetor(perfil, v, tem);
   return v[AJ_SOCIAL] == 0;
 }
-int ajustes_amigos_estilo(void)       { return valor[AJ_AMIGOS_ESTILO]; }
+static int amigosEstiloPrevia = -1;
+static unsigned amigosEstiloRev = 1;
+static int amigosEstiloMigrar(int v) {
+  switch (v) {
+    case 1: case 2: return 1;
+    case 3: case 5: return 2;
+    default: return 0;
+  }
+}
+int ajustes_amigos_estilo(void) {
+  return amigosEstiloPrevia >= 0 ? amigosEstiloPrevia : valor[AJ_AMIGOS_ESTILO];
+}
+void ajustes_previa_amigos_estilo(int estilo, int salvar);
+unsigned ajustes_amigos_estilo_rev(void);
+void ajustes_previa_amigos_estilo(int estilo, int salvar) {
+  if (estilo < 0 || estilo >= 3) {
+    if (amigosEstiloPrevia >= 0) { amigosEstiloPrevia = -1; amigosEstiloRev++; }
+    return;
+  }
+  if (salvar) {
+    amigosEstiloPrevia = -1;
+    if (valor[AJ_AMIGOS_ESTILO] != estilo) {
+      valor[AJ_AMIGOS_ESTILO] = estilo;
+      if (!edPerfil && perfis_ativo() == herdPerfil) herdado[AJ_AMIGOS_ESTILO] = 0;
+      protegerLocais();
+      gravar();
+      if (!edPerfil && perfis_ativo() > 0) perfilGravarVetor(perfis_ativo(), valor);
+    }
+    amigosEstiloRev++;
+    return;
+  }
+  if (amigosEstiloPrevia != estilo) {
+    amigosEstiloPrevia = estilo;
+    amigosEstiloRev++;
+  }
+}
+unsigned ajustes_amigos_estilo_rev(void) {
+  return amigosEstiloRev ^ ((unsigned)(ajustes_amigos_estilo() + 1) * 2654435761u);
+}
 // Espaco da Home em fracao do valor medido. Fora da faixa do NUM (arquivo torto)
 // volta para dentro dela; 0 (arquivo sem a chave) nao chega aqui: o padrao e 100.
 float ajustes_espaco_fator(int pct) {
@@ -5389,7 +5632,7 @@ const char *ajustes_tmdb_idioma(void) {
     "ja-JP", "ko-KR", "zh-CN", "ro-RO", "uk-UA", "ru-RU",
     "nl-NL", "pl-PL", "tr-TR", "sv-SE", "da-DK", "nb-NO", "cs-CZ", "sk-SK",
     "sl-SI", "hu-HU", "lt-LT", "bs-BA", "sr-RS", "bg-BG", "el-GR", "id-ID",
-    "vi-VN", "zh-TW", "ar-SA", "es-MX"
+    "vi-VN", "zh-TW", "ar-SA", "es-MX", "ca-ES"
   };
   int v = valor[AJ_TMDB_IDIOMA];
   if (v < 0 || v >= (int)(sizeof L / sizeof *L)) v = 0;
@@ -5427,6 +5670,7 @@ const char *ajustes_tmdb_idioma(void) {
       case IDIOMA_ZHCN: return "zh-CN";
       case IDIOMA_ZHTW: return "zh-TW";
       case IDIOMA_AR: return "ar-SA";
+      case IDIOMA_CA: return "ca-ES";
       default:        return "pt-BR";
     }
   }
@@ -5517,7 +5761,7 @@ static const char *W_TMDB_LING[] = {
   "interface", "pt", "en", "es", "fr", "de", "it", "pt-pt", "ja", "ko", "zh",
   "ro", "uk", "ru",
   "nl", "pl", "tr", "sv", "da", "no", "cs", "sk", "sl", "hu", "lt", "bs", "sr",
-  "bg", "el", "id", "vi", "zh-tw", "ar", "es-419", NULL
+  "bg", "el", "id", "vi", "zh-tw", "ar", "es-419", "ca", NULL
 };
 
 // Indice de W_TMDB_LING para o texto da conta: exato, senao pela base antes do
@@ -6248,6 +6492,13 @@ static void debFolhaExecutar(int item) {
     celb_fechar_dono(CELB_ADDON);
     stCampo = debFolhaOp;
     teclado_contexto(debOpNome(debFolhaOp));
+    if (triBladeLayout()) {   // I-43: mascarada, e a do Real-Debrid so tem maiusculas
+      char d[300];
+      snprintf(d, sizeof d, "%s %s", i18n("A chave fica só nesta TV."), i18n(debOpUrlDica(debFolhaOp)));
+      teclado_abrir_com(debQrTitulo(debFolhaOp), d, 199, DEB_ALFA, NULL);
+      teclado_tipo(TECLADO_TIPO_SENHA);
+      if (debFolhaOp == AJ_DEBRID_RD) teclado_comecar_maiusculas();
+    } else
     teclado_abrir_com(debQrTitulo(debFolhaOp), debOpUrlDica(debFolhaOp), 199, DEB_ALFA, NULL);
     return;
   }
@@ -6504,6 +6755,7 @@ void ajustes_dir(const char *dir) {
   char caminho[600], linha[96];
   int viuLingua[3] = { 0, 0, 0 };
   int escalaVersao = 0;
+  perfilAntesPadraoOk = 0;
   performanceAutoVersao = vidroOpacVersao = 0;
   for (unsigned i = 0; i < sizeof performanceAuto / sizeof *performanceAuto; i++)
     valor[performanceAuto[i]] = valorPadrao[performanceAuto[i]];
@@ -6524,6 +6776,7 @@ void ajustes_dir(const char *dir) {
   ass_novo_registrar(ajustes_ass_motor);   // o motor de ASS le a chave daqui (assperf.h)
 #endif
   animeskipCarregar();
+  introcontrib_carregar();
   geminiCarregar();
   if (sensebyok_carregar) sensebyok_carregar();
   byokEspelhar();
@@ -6543,6 +6796,7 @@ void ajustes_dir(const char *dir) {
   snprintf(caminho, sizeof caminho, "%s/ajustes.txt", dirAjustes);
   notaFontes[0] = -1;
   valor[AJ_NT_ORDEM] = 0;
+  int migrarAmigosEstilo = 0;
   f = fopen(caminho, "r");
   if (!f) {
     efeitos720Migrar(0);
@@ -6566,6 +6820,7 @@ void ajustes_dir(const char *dir) {
     ajSombraSync();
     assMotorPublicar();
     farolAvisosPublicar();
+    dormiuPublicar();
     farolGostoEspelhar();
     ajSenseGen++;
     return;
@@ -6580,7 +6835,10 @@ void ajustes_dir(const char *dir) {
 #endif
     int leg2TamanhoAntigo = -1, viuLeg2Escala = 0;
     int leg2OpacidadeAntiga = -1, viuLeg2Opacidade = 0;
+    int paginaEstiloAntigo = -1, viuPaginaEstilo = 0;
     int capAntigo = -1, viuCapTipos = 0;
+    int amigosEstiloVersao = 0, amigosEstiloCru = -1;
+    amigosEstiloPrevia = -1;
   while (fgets(linha, sizeof linha, f)) {
     char chave[64]; int v, i, inicio = 0;
     if (sscanf(linha, "%63s%n", chave, &inicio) != 1) continue;
@@ -6619,6 +6877,10 @@ void ajustes_dir(const char *dir) {
     }
     if (sscanf(linha, "%63s %d", chave, &v) != 2) continue;
     if (!strcmp(chave, "notaTituloOrdem")) { valor[AJ_NT_ORDEM] = v == 1; continue; }
+    // Estilo de pagina de antes de 17/12/2026 (0 Orbita, 1 Abas, 2 Palco,
+    // 3 Vitrine): qualquer valor vira Vitrine (Cinema B), o padrao novo; Orbita
+    // era so o padrao antigo (dono, 17/12/2026). A chave nova vence.
+    if (!strcmp(chave, "paginaEstiloLocal")) { paginaEstiloAntigo = v; continue; }
     // O idioma nao passa pelo laco: o numero do disco e um IDIOMA_*, e o
     // indice da lista da tela e outro (ver "IDIOMA AUTOMATICO").
     if (!strcmp(chave, "idioma")) {
@@ -6629,6 +6891,7 @@ void ajustes_dir(const char *dir) {
     if (!strcmp(chave, "bibliotecaFonteEscolhidaLocal")) { bibliotecaFonteEscolhida = v == 1; continue; }
     if (!strcmp(chave, "texturasEscolhaLocal")) { memoriaEscolhida = v == 1; continue; }
     if (!strcmp(chave, "escalaTextoVersaoLocal")) { escalaVersao = v; continue; }
+    if (!strcmp(chave, "friendsRowStyleVersaoLocal")) { amigosEstiloVersao = v; continue; }
     if (!strcmp(chave, "vidroOpacVersaoLocal")) { vidroOpacVersao = v; continue; }
     if (!strcmp(chave, "performanceAutoVersaoLocal")) { performanceAutoVersao = v; continue; }
     // "resolucao_ui" (ate a 2.0.1) virou "resolucaoUi" com Automatica na
@@ -6685,21 +6948,26 @@ void ajustes_dir(const char *dir) {
       if (i == AJ_RESOLUCAO) viuRes = 1;
       if (i == AJ_FONTE_PRAZO) viuEspera = 1;
       if (i == AJ_FOCO_TRAILER) viuFoco = 1;
+      if (i == AJ_PAGINA_ESTILO) viuPaginaEstilo = 1;
       if (i == AJ_LEG_LINGUA) viuLingua[0] = 1;
       if (i == AJ_LEG_LINGUA2) viuLingua[1] = 1;
       if (i == AJ_AUD_LINGUA) viuLingua[2] = 1;
       if (i == AJ_HERO_SINOPSE_TAM) viuSinopse = 1;
       if (i == AJ_DTS_AC3) viuDtsTpk = 1;
       if (i == AJ_LEG2_TAMANHO && v >= 0 && v < 27) viuLeg2Escala = 1;
+      if (i == AJ_AMIGOS_ESTILO) amigosEstiloCru = v;
       if (i == AJ_LEG2_OPACIDADE && v >= 0 && v <= LEG_OPAC_N) viuLeg2Opacidade = 1;
       break;
     }
   }
-  // Prefer the new default for ambiguous legacy 100% records: old saves
-  // cannot distinguish factory defaults from explicit choices. Versioned
-  // choices, including 100%, and other valid legacy scales are preserved.
-  if (escalaVersao < 1 && valor[AJ_ESCALA_TEXTO] == 2)
+  // Restore the 100% factory default once for unversioned or v1 (85%-default)
+  // profiles: never downgrade 100% to 85%, and bring factory/v1 85% saves back
+  // to 100%. Explicit v2+ choices (including 85%) and other non-default scales
+  // (90/110/120/130%) are preserved.
+  if (escalaVersao < ESCALA_TEXTO_VERSAO && valor[AJ_ESCALA_TEXTO] == 0)
     valor[AJ_ESCALA_TEXTO] = valorPadrao[AJ_ESCALA_TEXTO];
+  if (amigosEstiloVersao < 1 && amigosEstiloCru >= 0)
+    valor[AJ_AMIGOS_ESTILO] = amigosEstiloMigrar(amigosEstiloCru);
   if (!viuSinopse) {
     if (sinopseQuatro >= 0) valor[AJ_HERO_SINOPSE_TAM] = sinopseQuatro > 0;
     else if (sinopseAntiga >= 0) valor[AJ_HERO_SINOPSE_TAM] = sinopseAntiga > 0;
@@ -6715,6 +6983,7 @@ void ajustes_dir(const char *dir) {
     valor[AJ_LEG2_TAMANHO] = p ? 1 + (p - TXT_LEG_PCT_MIN) / 10 : 0;
   }
   if (!viuMedidor && medidorAntigo >= 0) valor[AJ_MEDIDOR] = medidorAntigo == 0 ? 3 : 0;
+  if (!viuPaginaEstilo && paginaEstiloAntigo >= 0) valor[AJ_PAGINA_ESTILO] = 0;   // Vitrine
   if (!viuRes && resAntiga >= 0) {
     valor[AJ_RESOLUCAO] = res_migrar(resAntiga);
     printf("[ajustes] resolucao da interface: resolucao_ui %d -> resolucaoUi %d\n", resAntiga, valor[AJ_RESOLUCAO]);
@@ -6764,10 +7033,11 @@ void ajustes_dir(const char *dir) {
     }
     gravar();
   }
+    if (amigosEstiloVersao < 1 && amigosEstiloCru >= 0) migrarAmigosEstilo = 1;
   }
   fclose(f);
   efeitos720Migrar(1);
-  if (escalaVersao < 1) gravar();
+  if (escalaVersao < ESCALA_TEXTO_VERSAO || migrarAmigosEstilo) gravar();
   // "DINAMICA ESTILIZADA" SAIU (03/10/2026): a base tingida virou o Fundo
   // Frost, que vale para qualquer acento. Quem a tinha abre em Da arte + Frost
   // — a mesma cor viva, o mesmo fundo de um matiz so — e o arquivo e regravado.
@@ -6864,15 +7134,8 @@ void ajustes_dir(const char *dir) {
   // todo mundo, uma vez. O dono decidiu: quem tinha Listras ou Arte do perfil
   // de antes nunca veria a tela nova. Quem trocar depois, fica. Em GPU fraca
   // perfilsel.c ainda desenha Luz no lugar.
-  { char *m = dados_ler("perfilfundo-20.txt");
-    if (m) free(m);
-    else {
-      if (valor[AJ_PS_FUNDO] != 0)
-        printf("[ajustes] fundo da escolha de perfil -> Filmes (migracao unica da 2.0)\n");
-      valor[AJ_PS_FUNDO] = 0;
-      dados_gravar("perfilfundo-20.txt", "1\n");
-      gravar();
-    } }
+  // 2.1: aposentada a migracao acima. Conservar a escolha explicita inclusive
+  // na primeira leitura do arquivo depois de instalar ou restaurar o app.
   // MIGRACAO UNICA (2.0): a aparencia de quem ja tinha o app vira a de fabrica
   // da 2.0 — Da arte (era Imersiva ate o dono trocar, 05/10), Cor da logo ligada, fundo Frost e interface de vidro
   // desligada. Decisao do dono (05/10/2026): "para novos e antigos usuarios".
@@ -6990,6 +7253,7 @@ void ajustes_dir(const char *dir) {
   ajSombraSync();   // o que veio do disco nao e mudanca de ninguem
   assMotorPublicar();   // o espelho do motor ASS reflete o arquivo inteiro lido
   farolAvisosPublicar();
+  dormiuPublicar();
   farolGostoEspelhar();
   ajSenseGen++;
 }
@@ -7021,7 +7285,8 @@ static int gravarArquivoVetor(const int *vv) {
   fprintf(f, "notaTituloFontes");
   for (i = 0; i < EX_NFONTES; i++) fprintf(f, " %d", ajustes_nota_fonte(i));
   fprintf(f, "\n");
-  fprintf(f, "escalaTextoVersaoLocal 1\n");
+  fprintf(f, "escalaTextoVersaoLocal %d\n", ESCALA_TEXTO_VERSAO);
+  fprintf(f, "friendsRowStyleVersaoLocal 1\n");
   fprintf(f, "vidroOpacVersaoLocal %d\n", vidroOpacVersao);
   fprintf(f, "performanceAutoVersaoLocal %d\n", performanceAutoVersao);
   if (memoriaEscolhida) fprintf(f, "texturasEscolhaLocal 1\n");
@@ -7113,9 +7378,12 @@ enum { PST_OK = 0, PST_TOKEN_RUIM, PST_INST_RUIM, PST_EXTRA_RUIM, PST_CHAVE_RUIM
 static int pstAviso;
 
 static const char *pstCodigoLingua(void) {
-  static const char *L[] = { "pt", "en", "ro", "uk", "ru", "fr", "de", "es" };
-  int i = ajustes_idioma();
-  return (i >= 0 && i < 8) ? L[i] : "pt";
+  // idioma_iso cobre TODOS os idiomas da interface. A tabela local de oito
+  // que havia aqui caia no "pt" do fim para os 24 idiomas de 2026-09 —
+  // italiano, holandes, japones... — e o provedor de poster recebia lang=pt
+  // com o app em outra lingua: posters em portugues na interface alheia
+  // (#634).
+  return idioma_iso(ajustes_idioma());
 }
 // Copia sem estourar `n` (e sem o aviso de truncamento do snprintf).
 static void pstCopia(char *dst, size_t n, const char *src) {
@@ -7340,6 +7608,8 @@ static const char *PST_ALFA_TOKEN  =
 static const char *PST_ALFA_EXTRA  = "abcdefghijklmnopqrstuvwxyz0123456789=&_.,-%";
 static const char *PST_ALFA_CHAVE  =
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
+static const char *PST_ALFA_APIKEY =
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./+=";
 // O modelo leva a chave do servico no caminho: caixa mista e os sinais que
 // uma URL aceita. So minusculas baixava a caixa da chave (#390).
 static const char *PST_ALFA_MODELO =
@@ -7357,6 +7627,7 @@ static void pstAtivar(int op) {
       stCampo = op;
       teclado_abrir_com("Token do SpatialPosters", "Token ou endereço do manifest (…/c/TOKEN/manifest.json). Vazio apaga.",
                         PP_TOKEN_MAX, PST_ALFA_TOKEN, NULL);
+      teclado_ocultar_contador(1);
       teclado_permitir_vazio(1);
       break;
     case AJ_POSTER_EXTRA:
@@ -7368,6 +7639,7 @@ static void pstAtivar(int op) {
       stCampo = op;
       teclado_abrir_com("Chave do RPDB", "Sua chave em ratingposterdb.com. Vazio apaga.",
                         PP_CHAVE_MAX - 1, PST_ALFA_CHAVE, NULL);
+      teclado_ocultar_contador(1);
       teclado_permitir_vazio(1);
       break;
     case AJ_POSTER_MODELO:
@@ -7851,6 +8123,9 @@ int ajustes_aplicar_blob(const char *json) {
 // exigiria adivinhar a feature e o `type`, e um blob com forma errada e pior
 // que uma chave a menos.
 static int somenteDesteAparelho(int op) {
+  if (op == AJ_DET_PROG_TRILHA) return 1;
+  if (op == AJ_PAGINA_ESTILO) return 1;
+  if (op == AJ_LEG_QUEIMAR) return 1;
   if (ajLegendaPrincipal(op) || ajLegendaSecundaria(op)) return 1;
   if (op >= AJ_FALHA_PROVEDORES && op < AJ_N) return 1;
   if (op == AJ_ICONE_APP || op == AJ_LOGO_APP || op == AJ_ABERTURA) return 1;
@@ -7973,11 +8248,12 @@ static int somenteDesteAparelho(int op) {
     case AJ_DEBRID_LIGADO: case AJ_ADDONS_LIGADO: case AJ_LEG_ESTILO_LIGADO:
     case AJ_AUDIO_OFFSET:   /* audio presentation calibration belongs to this TV */
     case AJ_DTS_AC3:        /* o conversor de DTS e desta TV */
+    case AJ_ANDROID_ESTEREO: /* PCM downmix is a device-wide player choice */
     case AJ_DV_MKV:         /* o demux e o decoder sao desta TV */
     case AJ_DV7:
     case AJ_DV7_MAPPING: case AJ_DV_AUDIO: case AJ_MP4_BD_TEST:
-    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE: case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO: case AJ_EXT_AUDIO_AUTO:
-    case AJ_HDR10P_STRIP:   /* o caminho de conversao e desta TV */
+    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE: case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO: case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM:
+    case AJ_HDR10P_STRIP:   /* renderer ou conversao local desta TV */
     case AJ_HIST_CONTA: case AJ_SOCIAL: /* por perfil desta TV (perfilLocal); o web nao tem */
     case AJ_TAM_MAX: case AJ_TAM_MIN: /* o web nao tem a faixa de tamanho */
     case AJ_ESPACO_FILEIRAS: case AJ_ESPACO_TITULOS: /* o web nao tem espacamento */
@@ -7993,6 +8269,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_NT_EP:          /* nor episode cards with rating sources */
     case AJ_ARTE_TOM:       /* Art tone belongs to this device. */
     case AJ_FOCO_ACENTO:    /* local appearance */
+    case AJ_BRILHO_CARTAO:  /* idem */
     case AJ_LAYOUT_AJUSTES: /* #339: o arranjo dos Ajustes e desta TV */
     case AJ_INTERFACE_MODO: /* TV/Mobile follows this device, never the account */
     case AJ_MENU_TOPO:      /* #461: o web nao tem; por perfil (perfilLocal) */
@@ -8021,13 +8298,15 @@ static int somenteDesteAparelho(int op) {
     case AJ_MIC_BUSCA:     /* o microfone e o controle sao desta TV */
     case AJ_PECA:          /* a porta na rede local e desta TV */
     case AJ_TECLADO_ANDROID: /* o web nao tem; o teclado e deste aparelho */
-    case AJ_LEG_SYNC_AUDIO: /* PCM e passthrough sao desta TV; o web nao tem */
+    case AJ_LEG_SYNC_AUDIO: case AJ_LEG_SYNC_AUDIO_MOVEL: /* PCM e passthrough sao desta TV; o web nao tem */
+    case AJ_LEG_QUEIMAR:    /* TorBox burn-in: o web nao tem */
     case AJ_LEG_FORCADA:    /* #287: o web nao tem esta escolha */
     case AJ_LEG_EVITAR_SDH: /* #743: idem */
     case AJ_LEG_TEMPORARIA: /* idem */
     case AJ_LEG_ASS_PESO:   /* o peso do libass e desta TV */
     case AJ_ABRIR_TOCANDO:  /* como esta TV abre e escolha desta TV */
     case AJ_MARCAR_CENA:    /* marcar cena: tecla deste aparelho */
+    case AJ_INTRO_ENVIO:   /* consentimento e rede sao desta TV */
     case AJ_LEG2_POS: case AJ_LEG2_TAMANHO: case AJ_LEG2_COR: case AJ_LEG2_FUNDO: case AJ_LEG2_BORDA: /* estilo da legenda e desta TV */
     case AJ_LEG_CONTORNO_COR: /* #475: idem */
     case AJ_CACHE_SEEK:     /* F07: o disco e o player sao desta TV */
@@ -8050,6 +8329,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_OCULTAR_FILMES_VISTOS: /* por perfil desta TV; fora do blob da conta */
     case AJ_BIB_HOME:       /* #507: idem */
     case AJ_REACAO_CREDITOS: /* o web nao tem a pergunta */
+    case AJ_DORMIU:          /* deteccao de sono desta TV */
     case AJ_PAUSA_COMENTARIOS: /* o web nao tem os comentarios do Trakt no painel de pausa */
     case AJ_PAUSA_NOTAS: /* nem as notas */
     case AJ_PAUSA_ELENCO: /* nem o elenco */
@@ -8088,7 +8368,7 @@ static int soNaTv(int op) {
     case AJ_FIL_LIMITE: case AJ_FIL_ORDEM:
     case AJ_ESMAECER: case AJ_BRILHO_PLAYER: case AJ_PROPORCAO_PADRAO: case AJ_MANTER_VIDEO:
     case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE:
-    case AJ_CACHE_SEEK: case AJ_TRAILER_ZOOM_TPK: case AJ_LEG_SYNC_AUDIO: case AJ_MODO_NOITE:
+    case AJ_CACHE_SEEK: case AJ_TRAILER_ZOOM_TPK: case AJ_LEG_SYNC_AUDIO: case AJ_LEG_SYNC_AUDIO_MOVEL: case AJ_LEG_QUEIMAR: case AJ_MODO_NOITE:
     case AJ_LIVETV_RES: case AJ_LIVETV_FORMATO: case AJ_LIVETV_ESPERA:
     case AJ_LIVETV_DIAG: case AJ_LIVETV_MODO: case AJ_LIVETV_PROXY: case AJ_TIMESHIFT_LOCAL:
     case AJ_AUDIO_PASSTHROUGH: case AJ_BITSTREAM_TRUEHD: case AJ_BITSTREAM_DTSHD: case AJ_BITSTREAM_EAC3:
@@ -8097,8 +8377,8 @@ static int soNaTv(int op) {
     case AJ_DVR_SMB_PASS: case AJ_DVR_SMB_TESTAR:
     case AJ_P2P_LIGADO: case AJ_JF_LIGADO: case AJ_POSTER_PROV: case AJ_EPG_PAIS:
     case AJ_P2P_LIMITE: case AJ_P2P_DESTINO: case AJ_RELOGIO_12H:
-    case AJ_AUDIO_OFFSET: case AJ_DTS_AC3: case AJ_DV_MKV: case AJ_DV7: case AJ_DV7_MAPPING: case AJ_DV_AUDIO: case AJ_MP4_BD_TEST: case AJ_HDR10P_STRIP:
-    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE: case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO: case AJ_EXT_AUDIO_AUTO:
+    case AJ_AUDIO_OFFSET: case AJ_DTS_AC3: case AJ_ANDROID_ESTEREO: case AJ_DV_MKV: case AJ_DV7: case AJ_DV7_MAPPING: case AJ_DV_AUDIO: case AJ_MP4_BD_TEST: case AJ_HDR10P_STRIP:
+    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE: case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO: case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM:
     case AJ_RETOMADA_MORNA: case AJ_MANTER_PRAZO: case AJ_BUFFER:
     case AJ_BUFFER_NATIVE_CONNECTIONS: case AJ_BUFFER_CONVERSION_CONNECTIONS:
     case AJ_BUFFER_DADOS: case AJ_RAM_OVERLAY: case AJ_RAM_VERDE: case AJ_BUFFER_RAM_REDUZ:
@@ -8152,6 +8432,11 @@ static int dePerfil(int i) {
 
 void ajustes_perfil_padrao(void) {
   int i;
+  if (!perfilAntesPadraoOk) {
+    memcpy(perfilAntesPadrao, valor, sizeof perfilAntesPadrao);
+    perfilAntesPadraoFonte = bibliotecaFonteEscolhida;
+    perfilAntesPadraoOk = 1;
+  }
   for (i = 0; i < AJ_N; i++) if (dePerfil(i)) valor[i] = valorPadrao[i];
   if (perfis_ativo() == herdPerfil)
     for (i = 0; i < AJ_N; i++) if (herdado[i]) herdadoBase[i] = valorPadrao[i];
@@ -8177,7 +8462,7 @@ static int perfilGravarVetor(int perfil, const int *v) {
   int fonteEscolhida = perfil == perfis_ativo() && !edPerfil ? bibliotecaFonteEscolhida :
                        anterior && strstr(anterior, "bibliotecaFonteEscolhidaLocal 1\n");
   free(anterior);
-  p = (size_t)snprintf(buf, sizeof buf, "bibliotecaFonteEscolhidaLocal %d\n", fonteEscolhida);
+  p = (size_t)snprintf(buf, sizeof buf, "bibliotecaFonteEscolhidaLocal %d\nfriendsRowStyleVersaoLocal 1\nescalaTextoVersaoLocal %d\n", fonteEscolhida, ESCALA_TEXTO_VERSAO);
   for (i = 0; i < AJ_N; i++) {
     int k, val;
     if (!dePerfil(i)) continue;
@@ -8250,7 +8535,8 @@ static int perfilLerVetor(int perfil, int *v, char *tem) {
   nomePerfil(nome, sizeof nome, perfil);
   t = dados_ler(nome);
   if (!t) return 0;
-  int focoAntigo = -1, leg2OpacidadeAntiga = -1;
+  int focoAntigo = -1, leg2OpacidadeAntiga = -1, paginaEstiloAntigo = -1;
+  int amigosVersao = 0, amigosCru = -1, escalaVersao = 0;
   // Missing V2 means this profile still carries the old mute default.
   v[AJ_GUIA_PREVIA_SOM] = valorPadrao[AJ_GUIA_PREVIA_SOM];
   tem[AJ_GUIA_PREVIA_SOM] = 1;
@@ -8260,13 +8546,20 @@ static int perfilLerVetor(int perfil, int *v, char *tem) {
     if (fim) *fim = 0;
     if (sscanf(l, "%63s %d", chave, &x) == 2 && !strcmp(chave, "focusedPosterBackdropTrailerEnabled"))
       focoAntigo = x;
+    else if (sscanf(l, "%63s %d", chave, &x) == 2 && !strcmp(chave, "friendsRowStyleVersaoLocal"))
+      amigosVersao = x;
+    else if (sscanf(l, "%63s %d", chave, &x) == 2 && !strcmp(chave, "escalaTextoVersaoLocal"))
+      escalaVersao = x;
     else if (sscanf(l, "%63s %d", chave, &x) == 2 && !strcmp(chave, "legenda2OpacidadeLocal")) {
       if (x >= 0 && x <= 4) leg2OpacidadeAntiga = x;
-    } else if (sscanf(l, "%63s %d", chave, &x) == 2)
+    } else if (sscanf(l, "%63s %d", chave, &x) == 2 && !strcmp(chave, "paginaEstiloLocal"))
+      paginaEstiloAntigo = x;
+    else if (sscanf(l, "%63s %d", chave, &x) == 2)
       for (i = 0; i < AJ_N; i++) {
         if (!dePerfil(i) || strcmp(CHAVE[i], chave)) continue;
         if (i == AJ_VIDRO_CONTORNO && x == 2) x = 1;
         if (i == AJ_COLECAO_EXIBICAO && (x < VT_LAY_AUTO || x >= VT_LAY_N)) x = VT_LAY_AUTO;
+        if (i == AJ_AMIGOS_ESTILO) amigosCru = x;
         v[i] = i == AJ_TEMA && x == AJ_TEMA_SEGURO ? x : limita(i, x);
         tem[i] = 1;
         break;
@@ -8281,6 +8574,14 @@ static int perfilLerVetor(int perfil, int *v, char *tem) {
     v[AJ_LEG2_OPACIDADE] = leg_opacidade_secundaria_migrar(leg2OpacidadeAntiga);
     tem[AJ_LEG2_OPACIDADE] = 1;
   }
+  if (!tem[AJ_PAGINA_ESTILO] && paginaEstiloAntigo >= 0) {
+    v[AJ_PAGINA_ESTILO] = 0;   // Vitrine: o antigo vira o padrao novo
+    tem[AJ_PAGINA_ESTILO] = 1;
+  }
+  if (tem[AJ_AMIGOS_ESTILO] && amigosVersao < 1 && amigosCru >= 0)
+    v[AJ_AMIGOS_ESTILO] = amigosEstiloMigrar(amigosCru);
+  if (tem[AJ_ESCALA_TEXTO] && escalaVersao < ESCALA_TEXTO_VERSAO && v[AJ_ESCALA_TEXTO] == 0)
+    v[AJ_ESCALA_TEXTO] = valorPadrao[AJ_ESCALA_TEXTO];
   free(t);
   return 1;
 }
@@ -8295,7 +8596,7 @@ int ajustes_perfil_restaurar(int perfil) {
   int v[AJ_N], i, mudou = 0;
   char tem[AJ_N], hm[AJ_N];
   int hb[AJ_N];
-  if (perfil <= 0) return 0;
+  if (perfil <= 0) { perfilAntesPadraoOk = 0; return 0; }
   // As listas e a regex do auto-play (#202) seguem o perfil do mesmo jeito.
   fonteregra_perfil_restaurar(perfil);
   memcpy(v, valor, sizeof v);
@@ -8316,9 +8617,13 @@ int ajustes_perfil_restaurar(int perfil) {
   texto = dados_ler(nome);
   int fonteEscolhida = texto && strstr(texto, "bibliotecaFonteEscolhidaLocal 1\n");
   free(texto);
+  int antesOk = perfilAntesPadraoOk;
+  perfilAntesPadraoOk = 0;
   if (bibliotecaFonteEscolhida != fonteEscolhida) { bibliotecaFonteEscolhida = fonteEscolhida; mudou++; }
+  else if (antesOk && fonteEscolhida != perfilAntesPadraoFonte) mudou++;
   for (i = 0; i < AJ_N; i++)
     if (tem[i] && v[i] != valor[i]) { valor[i] = v[i]; mudou++; }
+    else if (antesOk && valor[i] != perfilAntesPadrao[i]) mudou++;
   if (mudou) {
     gravar();
     aplicarIdioma(AJ_LEG_LINGUA);
@@ -8372,6 +8677,7 @@ void ajustes_perfil_esquecer(void) {
     snprintf(nome,sizeof nome,"settings-presets-%d.txt",i);dados_apagar(nome);
   }
   ajPenSavedForget();
+  perfilAntesPadraoOk = 0;
   fonteregra_perfil_esquecer();
   provedoresPrivadosEsquecer();
   if (valor[AJ_COLECAO_EXIBICAO] != 0) { valor[AJ_COLECAO_EXIBICAO] = 0; gravar(); }
@@ -8441,6 +8747,7 @@ static void reaplicarEfeitosPerfil(void) {
   aplicarIdioma(AJ_AUD_LINGUA2);
   gfx_escala_ui_definir(ajustes_tamanho_ui());
   gfx_escala_txt_definir(ajustes_escala_texto());
+  dormiuPublicar();
 }
 
 // Poe em valor[] (perfil ATIVO) as chaves do perfil de `v` e grava.
@@ -8750,6 +9057,9 @@ static int foraDestaPlataforma(int op) {
 #ifndef NV_ANDROID
   if (op == AJ_TV_HOME || op == AJ_PLAYER_EXTERNO || op == AJ_PLAYER_ANIME) return 1;   // #501: so ha outro player no Android
 #endif
+#if !defined(NV_ANDROID) && !defined(AJUSTES_TESTE)
+  if (op == AJ_ANDROID_ESTEREO) return 1;
+#endif
   if (op == AJ_RELOGIO_POS) return 1;   // saiu da tela em 7d69643a: a ilha e sempre no canto direito
   // 2.0.3: o Descobrir do web nao existe na TV (nada le AJ_DESCOBRIR).
   if (op == AJ_DESCOBRIR) return 1;
@@ -8757,6 +9067,9 @@ static int foraDestaPlataforma(int op) {
   if (op == AJ_DET_TRAILER_SOM) return 1;
   // 2.1: focus border retired in favor of scale + elevation (#852).
   if (op == AJ_BORDA_FOCO) return 1;
+#ifndef NV_TPK
+  if (op == AJ_LEG_QUEIMAR) return 1;   // TorBox burn-in: only the .tpk has it
+#endif
 // Esconder so onde o YouTube nao chega de jeito nenhum: VIDAA mt (iframe
 // bloqueado pelo COEP), Android e o preview de mesa — sem lancador.
 #if (defined(NV_VIDAA) && defined(NV_UM_FIO)) || defined(NV_ANDROID) || \
@@ -8795,19 +9108,27 @@ static int foraDestaPlataforma(int op) {
 #if !defined(NV_WEBOS) || !defined(NV_DV7_CONVERSION) || !defined(NV_MP4_BD_TEST) || defined(NV_TPK) || defined(NV_ANDROID)
   if (op == AJ_MP4_BD_TEST) return 1;
 #endif
-#if defined(NV_TPK) || defined(NV_ANDROID) || defined(__EMSCRIPTEN__)
-  if (op >= AJ_EXT_AUDIO && op <= AJ_EXT_AUDIO_AUTO) return 1;
+  // Audio from another version: neither player reads the audio alone from a
+  // file, and only the LG/Samsung servers follow another cut while it plays.
+#if defined(NV_TPK) || defined(NV_ANDROID)
+  if (op == AJ_EXT_AUDIO_MODO) return 1;
+#endif
+#ifdef NV_ANDROID
+  if (op == AJ_EXT_AUDIO_SEGUIR || op == AJ_EXT_AUDIO_AVISO) return 1;
+#endif
+#ifdef __EMSCRIPTEN__
+  if ((op >= AJ_EXT_AUDIO && op <= AJ_EXT_AUDIO_AUTO) || op == AJ_EXT_AUDIO_COPIAS || op == AJ_EXT_AUDIO_ORDEM) return 1;
 #endif
   // Legacy depth keys remain positional, but only switch/intensity are shown.
   if (op == AJ_PROF_BORDA || (op >= AJ_PROF_COBERTURA && op <= AJ_PROF_TRAILERS)) return 1;
-#if !defined(NV_TPK) && !defined(NV_WEBOS)
+#if !defined(NV_TPK) && !defined(NV_WEBOS) && !defined(NV_ANDROID)
   if (op == AJ_HDR10P_STRIP) return 1;
 #endif
 #if !defined(NV_ANDROID) && !defined(NV_TPK) && !defined(NV_WEBOS)
   if (op == AJ_MINIATURA_RES) return 1;
 #endif
 #ifndef NV_ANDROID
-  if (op == AJ_FONTE_PRECARREGAR || op == AJ_LEG_SYNC_AUDIO || op == AJ_LIMPAR_CACHE) return 1;
+  if (op == AJ_FONTE_PRECARREGAR || op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL || op == AJ_LIMPAR_CACHE) return 1;
 #ifndef AJUSTES_TESTE
   if (op == AJ_TUNNELING || op == AJ_AFR || op == AJ_BARRAS_PRETAS) return 1;
 #endif
@@ -8894,6 +9215,19 @@ static void conferirPadroes(void) {
 }
 
 static void ajMovReiniciar(void);
+// Leva a linha `op` a vista (busca, atalhos, folhas): autorizacao, foco e a subacao pedida.
+static void ajAbrirPedido(int op, int sub) {
+  if (pfBloqueado()) { focarOpcao(op); return; }
+  if ((uxAvancada(op) && !lig(AJ_AVANCADAS)) || uxDepOculta(op)) { triAbrirBuscaAutorizacao(op, sub); return; }
+  focarOpcao(op);
+  if (sub == 1 && debIdx(op) >= 0) {
+    if (debrid_origem(DEB_SERV[debIdx(op)]) > 0) adTesteIniciar(debServicoDeOp(op));
+    else addonguia_abrir(AG_CONECTAR, 0, NULL);
+  } else if (sub == 2 && (op == AJ_JF_ENTRAR || op == AJ_EM_ENTRAR || op == AJ_PX_ENTRAR)) {
+    int con = op == AJ_JF_ENTRAR ? jellyfin_conectado() : op == AJ_EM_ENTRAR ? emby_conectado() : plex_conectado();
+    if (con) { triSheetModo = 3; triSheetOp = op; triSheetFoco = 0; }
+  }
+}
 int ajustes_iniciar(void) {
   ajEpgMemoriaAplicar();
   pediuRelogio = 0;
@@ -8957,6 +9291,7 @@ int ajustes_iniciar(void) {
   if (abrirNoVidro) { abrirNoVidro = 0; focarOpcao(AJ_VIDRO); }
   if (abrirNoTrakt) { abrirNoTrakt = 0; focarOpcao(AJ_TRAKT); }
   if (abrirNoGosto) { abrirNoGosto = 0; focarOpcao(AJ_FAROL_RECOMENDAR); }
+  if (abrirNaPermissao) { abrirNaPermissao = 0; focarOpcao(AJ_FAROL_LLM_SO_ESTA_TV); }
   // #202: o OK da explicacao de espera na ilha do player cai na linha que manda
   // nela, dentro de Fontes e addons > Escolha da fonte.
   if (abrirNaEspera) { abrirNaEspera = 0; focarOpcao(AJ_FONTE_PRAZO); }
@@ -8973,21 +9308,7 @@ int ajustes_iniciar(void) {
   { int openOp = uxAbrirOp, openSub = uxAbrirSubacao;
     uxAbrirOp = -1; uxAbrirSubacao = 0;
     uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1;
-    if (openOp >= 0 && pfBloqueado()) focarOpcao(openOp);
-    else if (openOp >= 0) {
-      if ((uxAvancada(openOp) && !lig(AJ_AVANCADAS)) || uxDepOculta(openOp))
-        triAbrirBuscaAutorizacao(openOp, openSub);
-      else {
-        focarOpcao(openOp);
-        if (openSub == 1 && debIdx(openOp) >= 0) {
-          if (debrid_origem(DEB_SERV[debIdx(openOp)]) > 0) adTesteIniciar(debServicoDeOp(openOp));
-          else addonguia_abrir(AG_CONECTAR, 0, NULL);
-        } else if (openSub == 2 && (openOp == AJ_JF_ENTRAR || openOp == AJ_EM_ENTRAR || openOp == AJ_PX_ENTRAR)) {
-          int con = openOp == AJ_JF_ENTRAR ? jellyfin_conectado() : openOp == AJ_EM_ENTRAR ? emby_conectado() : plex_conectado();
-          if (con) { triSheetModo = 3; triSheetOp = openOp; triSheetFoco = 0; }
-        }
-      }
-    }
+    if (openOp >= 0) ajAbrirPedido(openOp, openSub);
   }
   if (uxVoltarOp >= 0) { int op = uxVoltarOp; uxAbrirSubacao = 0; uxVoltarOp = -1; focarOpcao(op); }
   filAberta = 0; filFoco = 0; filCampo = 0; filPegou = 0; filTopo = 0;
@@ -9003,6 +9324,7 @@ int ajustes_iniciar(void) {
   return 1;
 }
 static int fileirasBusca;  // network cycle owed; run once when Settings closes
+static void pgLiberar(void);
 void ajustes_encerrar(void) {
   debFolhaFechar();
 #ifndef NV_ANDROID
@@ -9017,13 +9339,16 @@ void ajustes_encerrar(void) {
   if (fileirasBusca) { fileirasBusca = 0; desc_repetir(); }
   ajSeekrAtivarDepois = 0; ajSeekrAtivarPerfil = -1;
   pediuRelogio = 0; faRetornarFolha = 0; pfSaida(); uxCancelar(); uxRetornarOp = -1; guiaFechar(); ajlog_vazar_tudo();
+  pgLiberar();
 }
 void ajustes_suspender(void){
   if(sessao_logada())sync_iniciar();
   ajIptvLimparForm();byokEditorFechar();teclado_esquecer();pfSaida();
 }
 void ajustes_retomar(void){sair=0;sairArmado=0;screenReveal=0;screenRoute=-1;pediuRelogio=0;}
-int ajustes_quer_sair(void) { return sair && screenReveal<.002f; }
+int ajustes_quer_sair(void) {
+  return sair;
+}
 int ajustes_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
 
 // Valor das linhas so de leitura. O espaco em disco NAO e um numero inventado:
@@ -9074,6 +9399,7 @@ static const char *rotuloNovo(int op) {
     case AJ_FONTE_REGEX_PADRAO: return "Padrão do filtro";
     case AJ_FONTE_REGEX_MODELO: return "Modelo pronto do filtro";
     case AJ_DTS_AC3: return "Converter DTS para a TV ouvir";
+    case AJ_ANDROID_ESTEREO: return "Downmix estéreo Android";
     case AJ_CACHE_SEEK: return "Guardar o trecho baixado no disco";
     case AJ_LEG_FORCADA: return "Legenda forçada automática";
     case AJ_LEG_EVITAR_SDH: return "Evitar legendas SDH";
@@ -9388,9 +9714,9 @@ static const char *textoLeitura(int op) {
       if (a == XA_DESATIVADA) return i18n("desativada pelo provedor");
       if (c.expira > 0) {
         time_t t = (time_t)c.expira;
-        struct tm *m = localtime(&t);
+        struct tm tmv; struct tm *m = localtime_r(&t, &tmv);
         char d[16];
-        strftime(d, sizeof d, "%d/%m/%Y", m);
+        if (m) strftime(d, sizeof d, "%d/%m/%Y", m); else d[0]=0;
         if (c.maxConexoes > 0)
           snprintf(bufConta, sizeof bufConta, i18n("ativa até %s · %d de %d telas"), d, c.conexoes, c.maxConexoes);
         else snprintf(bufConta, sizeof bufConta, i18n("ativa até %s"), d);
@@ -9401,6 +9727,22 @@ static const char *textoLeitura(int op) {
   }
   if (op == AJ_FANART_CHAVE) return fanartMascarada();
   if (op == AJ_ANIMESKIP_ID) return animeskipMascarado();
+  if (op == AJ_INTRODB_CHAVE) {
+    static char m[64];
+    const char *base = introcontrib_introdb_mascarada();
+    int st = introcontrib_introdb_verificacao();
+    if (!base) return i18n("Não configurado");
+    snprintf(m, sizeof m, st == ICV_NAO_TESTADA ? "%s%s" : "%s · %s", base,
+             st == ICV_TESTANDO ? i18n("carregando") :
+             st == ICV_VALIDA ? i18n("chave válida") :
+             st == ICV_INVALIDA ? i18n("chave recusada") :
+             st == ICV_SEM_RESPOSTA ? i18n("sem resposta") : "");
+    return m;
+  }
+  if (op == AJ_ANISKIP_CONTRIB_ID) {
+    const char *m = introcontrib_aniskip_mascarado();
+    return m ? m : i18n("Não configurado");
+  }
   if (op == AJ_PERDI_CHAVE) return geminiMascarada();
   if (op == AJ_SENSE_BYOK_CHAVE) {
     SenseByokProvedor p = (SenseByokProvedor)valor[AJ_SENSE_BYOK_PROVEDOR];
@@ -9601,9 +9943,13 @@ static const char *textoLeitura(int op) {
     static Uint32 measuredAt;
     static uint64_t measuredBytes;
     Uint32 now = SDL_GetTicks();
-    if (!measuredAt || now - measuredAt >= 1000) {
-      measuredBytes = nv_android_cache_size_all(); measuredAt = now;
-    }
+    int refresh = !measuredAt || now - measuredAt >= 1000;
+    if (refresh) measuredAt = now;
+#ifdef NV_ANDROID
+    if (!nv_android_cache_estimate(&measuredBytes, refresh)) return "…";
+#else
+    if (refresh) measuredBytes = nv_android_cache_size_all();
+#endif
     snprintf(buf, sizeof buf, "%.1f MB", measuredBytes / 1048576.0);
     idioma_decimal_texto(buf, ajustes_idioma());
     return buf;
@@ -9634,7 +9980,7 @@ static const char *textoLeitura(int op) {
 // ela continua no lugar, apagada e sem setas: a dependencia fica visivel em vez
 // de a linha sumir.
 static int inativa(int op) {
-  if (op > AJ_EXT_AUDIO && op <= AJ_EXT_AUDIO_AUTO) return !ajustes_audio_externo();
+  if ((op > AJ_EXT_AUDIO && op <= AJ_EXT_AUDIO_AUTO) || op == AJ_EXT_AUDIO_COPIAS || op == AJ_EXT_AUDIO_ORDEM) return !ajustes_audio_externo();
   if (ajustes_fonte_prioridade() == 3 &&
       (op == AJ_FONTE_AUTO || op == AJ_FONTE_GRUPO || op == AJ_FONTE_GRUPO_SESSOES || op == AJ_LINK_REUSAR || op == AJ_LINK_PRAZO)) return 1;
   if (!lig(AJ_LEG_ESTILO_LIGADO) &&
@@ -9659,6 +10005,8 @@ static int inativa(int op) {
     case AJ_DESCOBRIR:    return 1;
     // Comentarios do Trakt no painel de pausa: a linha fica apagada sem o painel.
     case AJ_PAUSA_COMENTARIOS: return !lig(AJ_PAUSA_OVERLAY);
+    // TorBox burn-in: only with plan Pro and a TorBox key on this TV.
+    case AJ_LEG_QUEIMAR: return !ajustes_tb_pro() || debrid_tb_disponivel() == 0;
     case AJ_PAUSA_NOTAS: return !lig(AJ_PAUSA_OVERLAY);
     case AJ_PAUSA_ELENCO: return !lig(AJ_PAUSA_OVERLAY);
     case AJ_PAUSA_AMBIENTE: return !lig(AJ_PAUSA_OVERLAY);
@@ -9714,7 +10062,12 @@ static int inativa(int op) {
     // e nao cria nem apaga pasta no volume).
     case AJ_P2P_DESTINO: return !p2pmotor_disponivel() || p2pEndereco[0] || !p2pmotor_usb_presente();
     case AJ_DTS_AC3:     return !dtsConversaoExiste();
-    case AJ_HDR10P_STRIP: return !dtsConversaoExiste();
+    case AJ_HDR10P_STRIP:
+#ifdef NV_ANDROID
+      return 0;   // o renderer Media3 desta TV filtra o HEVC diretamente
+#else
+      return !dtsConversaoExiste();
+#endif
     case AJ_SENSE_BYOK_PROVEDOR:
       return perfil_infantil_ativo() || perfil_ajustes_travados(perfis_ativo());
     case AJ_SENSE_BYOK_CHAVE:
@@ -9920,6 +10273,7 @@ static int visivelSemMaisDep(int i, int depAlternavel) {
     int op = TELA[i].op;
     if (!ajOpcaoDisponivel(op) || !ajIptvLinhaVisivel(op)) return 0;
     if (op == AJ_MENU_ESPORTES && !layout_modo_mobile()) return 0;
+    if (op == AJ_TAMANHO_UI || op == AJ_ESCALA_TEXTO || op == AJ_TAMANHO_AJUSTES) return 0;   /* sem escala (14/12/2026) */
     // #205: o fundo so existe no layout Dinamica; a cor, so com o fundo "Cor".
     if ((op == AJ_FUNDO_DIN || op == AJ_FUNDO_DIN_COR) && ajustes_home_layout() != HOME_LAYOUT_DINAMICA) return 0;
     if (op == AJ_FUNDO_DIN_COR && ajustes_fundo_din() != 1) return 0;
@@ -9927,7 +10281,8 @@ static int visivelSemMaisDep(int i, int depAlternavel) {
     if (op == AJ_BUSCA_CINEMETA && valor[op] == 0 && !cinemetaInstalado()) return 0;
     if (op == AJ_DIARIO_NUVEM && !diarionuvem_disponivel()) return 0;
     if (op == AJ_AMPLIACAO_NITIDEZ && valor[AJ_AMPLIACAO_ALGO] != 2 && valor[AJ_AMPLIACAO_ALGO] != 3) return 0;
-    if (uxDepOculta(op) && (!depAlternavel || uxDepOcultaDura(op))) return 0;
+    if (uxDepOculta(op) && !(op == AJ_VIDRO_CONTORNO && triBladeLayout()) &&   // na TV fica, indisponivel (lRxKt)
+        (!depAlternavel || uxDepOcultaDura(op))) return 0;
   }
   // A linha "Mais opcoes" some com a pilula Avancadas ligada (ja esta tudo a
   // vista): sem ela e a porta das avancadas da categoria (maisAberto).
@@ -10053,7 +10408,7 @@ static const char *ajudaOpcaoTv(int op) {
     }
     if (op == AJ_DTS_AC3) return "Não disponível nesta TV. A conversão de DTS dentro do app não é suportada neste aparelho.";
     if (op == AJ_HDR10P_STRIP) return "Disponível só quando a TV usa a conversão de vídeo ou DTS feita pelo app.";
-    if (op > AJ_EXT_AUDIO && op <= AJ_EXT_AUDIO_AUTO) return "Ative Áudio de outra versão para ajustar estas opções.";
+    if ((op > AJ_EXT_AUDIO && op <= AJ_EXT_AUDIO_AUTO) || op == AJ_EXT_AUDIO_COPIAS || op == AJ_EXT_AUDIO_ORDEM) return "Ative Áudio de outra versão para ajustar estas opções.";
     if (op == AJ_SOURCE_BADGE_POSITION) return "Ative Detalhes adicionais nas fontes para escolher onde os selos aparecem.";
     if (op == AJ_TIMESHIFT_LOCAL) return "Ative Proxy da TV ao vivo e conecte um pendrive para pausar e voltar canais.";
     if (op == AJ_PECA_PAREAR) return "Ative Peça como fala para parear o celular.";
@@ -10142,7 +10497,7 @@ static const char *ajudaOpcaoTv(int op) {
       return "Ative Painel ao pausar para ajustar os comentários, notas e elenco.";
     if (op == AJ_PLR_FORMATO_POS || op == AJ_PLR_CODEC)
       return "Ative Formato no player para ajustar a posição e o codec.";
-    if (op >= AJ_EXT_AUDIO_CACHE && op <= AJ_EXT_AUDIO_AUTO)
+    if ((op >= AJ_EXT_AUDIO_CACHE && op <= AJ_EXT_AUDIO_AUTO) || op == AJ_EXT_AUDIO_COPIAS || op == AJ_EXT_AUDIO_ORDEM)
       return "Ative Áudio externo nas faixas para usar esta opção.";
     if (op == AJ_TIMESHIFT_LOCAL)
       return "Ative Proxy do app na TV ao vivo para pausar e voltar a programação.";
@@ -10152,6 +10507,8 @@ static const char *ajudaOpcaoTv(int op) {
       return "Só vale com OpenSeek e uma fonte compartilhada em uso.";
     if (op == AJ_SOURCE_BADGE_POSITION)
       return "Só vale quando o texto da fonte usa Do add-on.";
+    if (op == AJ_LEG_QUEIMAR)
+      return "Precisa do TorBox Pro e da chave do TorBox.";
     return "Indisponível com os ajustes atuais.";
   }
   switch (op) {
@@ -10160,6 +10517,8 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_DV: case AJ_ATMOS: return "Preferência para fontes compatíveis. O formato disponível também depende do arquivo e da TV.";
     case AJ_LEG_SYNC_AUTO: return "Ajusta a legenda automaticamente. Desligue para manter a escolhida. Vale só nesta TV.";
     case AJ_LEG_SYNC_AUDIO: return "Compara as falas do áudio com a legenda externa para acertar o atraso. Só onde o player entrega o áudio decodificado e sem passthrough; vale só nesta TV.";
+    case AJ_LEG_QUEIMAR: return "Legendas ASS do arquivo, em fontes do TorBox, tocam como um vídeo do TorBox com a legenda dentro da imagem. Imagem com menos qualidade; tamanho, opacidade e atraso não valem nela. Vale só nesta TV.";
+    case AJ_LEG_SYNC_AUDIO_MOVEL: return "Para a sincronia por áudio: lê alguns trechos do filme à frente também em rede móvel (até 150 MB). Desligado, só no Wi-Fi ou cabo. Vale só nesta TV.";
     case AJ_LEG_FORCADA: return "Quando o áudio já está no idioma da legenda, liga só a legenda forçada desse idioma (falas em outra língua e placas), ou nenhuma se o arquivo não tiver. Desligado, liga a legenda completa como antes.";
     case AJ_LEG_ASS_PESO: return "Legendas ASS trazem posição, cores, fontes e efeitos do autor, comuns em anime. Automático mantém o estilo e baixa só a nitidez enquanto uma cena pesa demais para a TV. Sempre completo nunca baixa a nitidez. Texto simples mostra só o texto, com o estilo que você escolheu nos Ajustes.";
     case AJ_ABRIR_TOCANDO: return "Ligado, o app abre já tocando a Minha noite: um canal montado nesta TV com o que você está assistindo e a sua lista. Voltar leva à tela inicial. Nada é marcado como assistido até você apertar OK e escolher. Vale só nesta TV.";
@@ -10184,6 +10543,9 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_PERDI: return "Botão no player que resume o que aconteceu até o minuto atual. Envia ao Google Gemini, com a sua chave, só o texto da legenda até esse ponto. Precisa da Chave do Gemini e de uma legenda de texto.";
     case AJ_PERDI_CHAVE: return "Sua chave pessoal do Google Gemini: aistudio.google.com/apikey. O uso conta na sua cota. Fica só nesta TV, aparece mascarada e só é enviada ao Google.";
     case AJ_ANIMESKIP_ID: return "Seu Client ID do Anime-Skip, mais uma fonte de abertura e encerramento de anime. Vazio usa o da sua conta Nuvio. Fica só nesta TV e aparece mascarado.";
+    case AJ_INTRO_ENVIO: return "Depois de você pular uma abertura, resumo ou créditos manualmente, pergunta se aquele trecho pode ser enviado ao TheIntroDB e, em anime, ao AniSkip. Nada é enviado sem a sua confirmação.";
+    case AJ_INTRODB_CHAVE: return "Sua chave pessoal do TheIntroDB, gerada em theintrodb.org. Ela é validada por um pedido vazio, fica mascarada nesta TV e também pode ser guardada na sua conta Nuvio para os outros aparelhos.";
+    case AJ_ANISKIP_CONTRIB_ID: return "Identificador anônimo usado no campo submitterId do AniSkip. Ele é um UUID gerado nesta TV; OK gera outro. Não é senha nem precisa de conta.";
     case AJ_PROXIMO_AUTO: case AJ_PROXIMO_CONTAGEM: {
       static char b[512];
       snprintf(b, sizeof b, i18n("Nos créditos, uma contagem de %d s toca o próximo episódio enquanto eles ainda rolam. Voltar cancela e deixa os créditos terminarem. Desligado, o cartão espera você apertar OK."), ajustes_proximo_contagem());
@@ -10193,6 +10555,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_PLR_FORMATO_POS: return "Onde a fileira de formato aparece: embaixo do título ou no canto da tela, do lado oposto ao da hora, como era antes (Original).";
     case AJ_PLR_CODEC: return "Acrescenta o codec da faixa (E-AC-3, DTS-HD MA, TrueHD...) ao idioma e aos canais na fileira de formato. Desligado, fica só o idioma e os canais.";
     case AJ_REACAO_CREDITOS: return "Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.";
+    case AJ_DORMIU: return "Quando o vídeo para de madrugada ou sem interação por muito tempo, pergunta ao abrir o título se você pegou no sono e oferece retomar do ponto provável.";
     case AJ_PAUSA_COMENTARIOS: return "Com o painel ao pausar ligado, comentários públicos do Trakt sobre o que você está vendo passam em rodízio. Não precisa de conta; sem comentários ou sem rede, nada aparece.";
     case AJ_PAUSA_NOTAS: return "Com o painel ao pausar ligado, mostra as notas do título (IMDb, Rotten Tomatoes, Metacritic, TMDB e outras) embaixo do ano e da duração. Num episódio, só as notas do próprio episódio. Fonte sem nota não aparece.";
     case AJ_PAUSA_AMBIENTE: return "Com o painel ao pausar ligado, depois de alguns segundos a arte do título toma a tela inteira no lugar do quadro parado do filme, por baixo da ficha. Desligado, o quadro pausado continua à vista.";
@@ -10200,9 +10563,11 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_STALKER_PORTAL: return "Os canais do portal entram no Guia de TV, junto com os dos addons. Endereço sem http:// e sem barra no fim: meu-portal.exemplo.tv:8080";
     case AJ_STALKER_MAC: return "O MAC que o provedor cadastrou para você. É credencial: vale como senha, e só aparece nesta tela mascarado.";
     case AJ_STALKER_LIMPAR: return "Apaga o portal e o MAC deste perfil, e os canais dele somem do Guia. Sair da conta também apaga.";
+    case AJ_IPTV_LISTA_XTREAM: case AJ_IPTV_LISTA_M3U: case AJ_IPTV_LISTA_STALKER: case AJ_IPTV_ORDEM: case AJ_IPTV_ACOES:
     case AJ_IPTV_CONTA: case AJ_IPTV_ADD_XTREAM: case AJ_IPTV_ADD_M3U: case AJ_IPTV_ADD_STALKER: case AJ_IPTV_ATIVA:
       return "O Guia de TV reúne todas as contas ativadas deste perfil.";
     case AJ_IPTV_NOME: return "Nome da conta";
+    case AJ_IPTV_EXCLUIR:
     case AJ_IPTV_REMOVER: return "Apaga apenas a conta selecionada e seus canais.";
     case AJ_GUIA_FONTE: return "Fontes exibidas no Guia de TV.";
     case AJ_GUIA_RECARREGAR: return "Mantém os canais disponíveis durante a atualização.";
@@ -10391,6 +10756,9 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_DET_META_EXT: return "Usa o addon de metadados como fonte da ficha e dos episódios quando ele responde para o título. Sem addon que responda — ou com \"usar sempre o Cinemeta\" ligado — nada muda.";
     case AJ_DET_DATA_CHEIA: return "Escreve a data de estreia por extenso em vez de só o ano.";
     case AJ_DET_VEU: return "Quanto a vinheta escura cobre a arte na tela do título. Cem por cento é o padrão; zero mostra a arte limpa — o texto pode ficar difícil de ler sobre cenas claras.";
+    // Kfdu2 (Fluxo 02, Lote 5): a descrição medida na prancha, já traduzida
+    // para os 29 idiomas na tabela de i18n.
+    case AJ_PAGINA_ESTILO: return "Como a página de um título abre. Vitrine: cada seção como uma vitrine. Órbita: hero completo, uma rolagem.";
     case AJ_DET_TRAILER_AUTO:
 #if defined(NV_TPK) && NV_TRAILER_CONTINUA_DETALHE
       // O trailer do cartaz continua na pagina (detail_abrir), com o som do
@@ -10427,6 +10795,7 @@ static const char *ajudaOpcaoTv(int op) {
 #endif
 
     // --- Posteres e cards
+    case AJ_BRILHO_CARTAO: return "A arte do cartão em foco acende um brilho suave atrás dele nas fileiras da Home. O Continue Watching não tem brilho. Vale só nesta TV.";
     case AJ_EXPANDIR: return "O cartaz em foco cresce e abre a arte deitada atrás dele depois de um instante parado.";
     case AJ_EXPANDIR_ATRASO: return "Quanto tempo o foco precisa ficar parado antes de o cartaz expandir.";
     case AJ_FOCO_TRAILER: return "Com o foco parado num cartaz, o trailer toca no destaque depois da espera da expansão. Tela cheia: no lugar da arte do destaque, com a Home no lugar. No card: dentro do cartaz; pôster em pé só com Expandir pôster ao focar.";
@@ -10579,6 +10948,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_HDR_INTERFACE: return "HDR experimental para os menus. Branco limitado a 203 nits. Reinicie o app após mudar. Sem suporte, usa SDR.";
     case AJ_AMPLIAR_UI: return "Só vale com a resolução em 1080p ou 720p: o app amplia a interface para a tela (usa mais GPU). Na Automática e na 4K quem amplia é a TV. Reinicie o app depois de mudar.";
     case AJ_AUDIO_NORMALIZAR: return "Normaliza áudio convertido de DTS para PCM e áudio do player Android. Não se aplica ao áudio nativo AAC/AC3 no webOS ou Tizen.";
+    case AJ_ANDROID_ESTEREO: return "Desligado mantém o som atual. Ligado mistura PCM multicanal em estéreo, desativa passthrough e tunneling e vale no próximo vídeo.";
     case AJ_AUDIO_OFFSET: return "Positivo atrasa; negativo adianta. Só áudio convertido, a partir do próximo vídeo.";
     case AJ_AMPLIACAO_ALGO: return "Como o app amplia a interface para a tela. Automático escolhe sozinho; SGSR nítido e FSR 1 usam mais GPU. Vale na hora.";
     case AJ_AMPLIACAO_NITIDEZ: return "Reforço de contorno do SGSR nítido e do FSR 1. 0 desliga.";
@@ -10597,13 +10967,13 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_DV7: return "Converte MKV Dolby Vision perfil 7 para 8.1. Mantém o vídeo base e os metadados dinâmicos; descarta a camada de melhoria, incluindo FEL. Vale para o próximo vídeo.";
     case AJ_DV_AUDIO: return "Experimental: converte o áudio do Dolby Vision. Pode perder surround e Atmos. Vale no próximo vídeo.";
     case AJ_DV7_MAPPING: return "Experimental: na conversão de Dolby Vision perfil 7, preserva as curvas de mapeamento originais do RPU em vez de reescrevê-las para 8.1 padrão. A camada de melhoria continua descartada. Vale a partir do próximo vídeo.";
-    case AJ_HDR10P_STRIP: return "Remove os metadados dinâmicos de HDR10+ dos vídeos HEVC convertidos pelo app (LG com conversão de DTS ou Dolby Vision em MKV, Samsung com conversão de DTS): o vídeo toca como HDR10 comum. Para TVs que travam ou apagam com HDR10+. O HDR10 estático (cores e brilho) continua. Não afeta o Android TV. Vale a partir do próximo vídeo.";
+    case AJ_HDR10P_STRIP: return "Remove os metadados dinâmicos de HDR10+ dos vídeos HEVC: no Android TV o app limpa a entrada do decodificador; na LG e na Samsung vale nos vídeos convertidos pelo app. No caminho Dolby Vision da LG a remoção é automática. Sem HDR10+ a TV não entra nesse modo; o HDR10 estático (cores e brilho) continua. Vale a partir do próximo vídeo.";
     case AJ_CW_RETIDO_TAMBEM: return "Quando o título está na ilha ou em Retomar agora, mostra também na fileira Continuar assistindo.";
     case AJ_EP_TAMANHO: return "Pequeno, Médio (padrão) ou Grande. Só vale no layout Moderno, na página de séries. Vale só nesta TV.";
     case AJ_ABERTURA_ADDON: return "Desligado (padrão): a tela Cinema mostra só a arte, o logo e a barra. Ligado: o nome do add-on aparece sob a barra. Vale só nesta TV.";
     case AJ_TELA_ABERTURA: return "Cinema (padrão): a arte e o logo do título ficam na tela até o vídeo entrar. Detalhada: a fonte, o add-on e cada passo da abertura. Na Cinema, Para cima ou Para baixo mostra os detalhes. Vale só nesta TV.";
     case AJ_TITULO_FIL: return "Como o título de cada fileira da Home aparece. Clássico (padrão): só o texto. Ilha: numa pílula de vidro. Editorial: com uma linha de categoria acima. Acento: com um ponto de destaque. Vale só nesta TV.";
-    case AJ_FUNDO_DIN: return "O fundo do layout Dinâmica. Cinza (padrão): o cinza escuro da Apple TV, sempre o mesmo. Cor: uma cor sua, fixa. Imersivo: acompanha a arte do título, em tons suaves e com troca lenta. Vale só nesta TV. Cinza escuro: degradê grafite quase preto, fixo.";
+    case AJ_FUNDO_DIN: return "O fundo do layout Dinâmica. Cinza (padrão): o cinza escuro da Apple TV, sempre o mesmo. Cor: uma cor sua, fixa. Imersivo: acompanha a arte do título, em tons suaves e com troca lenta. Vale só nesta TV. Cinza escuro: degradê grafite quase preto, fixo. Brilho: quase preto com um brilho da cor da arte atrás das fileiras.";
     case AJ_PALCO_FUNDO: return "Palco na Moderna e na Dinâmica (Apple TV), com artes de fundo, nunca o cartaz. Cortina (padrão): arte à direita com o logo; Aura: arte desfocada; Tríptico: três artes; Monumento: arte no tom do app; Preto: só cartazes e ficha; Como está: destaque completo; Só arte: sem texto no topo. Sem arte de fundo, usa Preto. Só neste aparelho.";
     case AJ_FUNDO_DIN_COR: return "A cor do fundo da Dinâmica, escurecida para o texto continuar legível. Vale só nesta TV.";
     case AJ_ABERTURA_ESTILO: return "Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.";
@@ -10764,6 +11134,21 @@ static const char *ajudaOpcaoTv(int op) {
 static const char *ajudaOpcao(int op) {
   const char *base = ajudaOpcaoBase(op);
   static char b[2048];
+  { int m = ajSenseMarcaValor(op);
+    if (m == 1) {
+      char hm[16] = "";
+      struct tm tmv;
+      time_t q = ajSenseMarca[op].quando;
+      if (localtime_r(&q, &tmv)) strftime(hm, sizeof hm, "%H:%M", &tmv);
+      snprintf(b, sizeof b, "%s\n", i18n(base));
+      snprintf(b + strlen(b), sizeof b - strlen(b), i18n("O Sense mudou este valor em «Avaliar TV», hoje às %s."), hm);
+      return b;
+    }
+    if (m == 2) {
+      snprintf(b, sizeof b, "%s\n%s", i18n(base),
+               i18n("Você mudou este valor depois do Sense. «Desfazer tudo» não volta este ajuste."));
+      return b;
+    } }
   // O endereco da pagina vai junto da ajuda, ao vivo (muda com o IP da TV).
   if (op == AJ_LOG_REDE && logrede_url()[0]) {
     snprintf(b, sizeof b, "%s\n%s", i18n(base), logrede_url());
@@ -10957,6 +11342,7 @@ static const char *beneficioProprio(int op) {
     case AJ_KIT_HOME: return "Importa ou gera um conjunto pronto de fileiras de coleções.";
     case AJ_PULAR_CREDITOS: return "Pula os créditos quando o marcador diz onde começam e acabam.";
     case AJ_REACAO_CREDITOS: return "Nos créditos, um cartão pequeno pergunta o que você achou.";
+    case AJ_DORMIU: return "Pergunta se você pegou no sono e sugere onde retomar.";
     case AJ_PLUGINS: return "Plugins do Nuvio entram como mais uma fonte, ao lado dos add-ons.";
     case AJ_FALHA_PROVEDORES: return "Se o vídeo não abrir, tenta os outros provedores Debrid, na ordem.";
     case AJ_FALHA_ADDONS: return "Se o vídeo não abrir, tenta os outros add-ons, na ordem escolhida.";
@@ -12392,6 +12778,7 @@ static void kidPedirPin(void) {
   teclado_abrir_com("PIN do perfil", "Digite o PIN para mudar a marca de perfil infantil.", 8, "0123456789", NULL);
   teclado_tipo(TECLADO_TIPO_SENHA);
   teclado_mascarar(1);
+  ajPinDono(kidIdx);
   stCampo = AJ_PERFIL_INFANTIL;
 }
 static int kidMudar(int ligado) {
@@ -12533,6 +12920,11 @@ static int definirValorDireto(int op, int novo) {
   if (op == AJ_TELA_INICIAL && novo == AJ_TELA_GUIA_AO_VIVO && !ajustes_perfil_livetv(perfis_ativo())) return 0;
   if (op == AJ_DVR_SMB_ATIVO && !dvrSmbSuportado()) return 0;
   if (op == AJ_DIARIO_NUVEM) {
+    if (novo != 0 && diarionuvem_ligado()) {
+      diarionuvem_pedir_desligar();
+      valor[op] = diarionuvem_ligado() ? 0 : 1;
+      return 0;
+    }
     diarionuvem_definir(novo == 0);
     valor[op] = diarionuvem_ligado() ? 0 : 1;
     return 1;
@@ -12581,6 +12973,7 @@ static int definirValorDireto(int op, int novo) {
     valor[op] = novo;
   if (op == AJ_ASS_MOTOR) assMotorPublicar();
   if (op == AJ_FAROL_AVISOS) farolAvisosPublicar();
+  if (op == AJ_DORMIU) dormiuPublicar();
   if (novo == 0) notaLigarPar(op);
   { int ok; ajOrigem = ajOrigemDireto; ok = gravar(); ajOrigem = 0;
     if (!ok) {
@@ -12588,6 +12981,7 @@ static int definirValorDireto(int op, int novo) {
       if (op >= 0 && op < AJ_N) herdado[op] = herdadoAntes;
       if (op == AJ_ASS_MOTOR) assMotorPublicar();
       if (op == AJ_FAROL_AVISOS) farolAvisosPublicar();
+      if (op == AJ_DORMIU) dormiuPublicar();
       return 0; } } }
   if (!edPerfil && op == AJ_AJUSTES_DO_PRINCIPAL) {
     if (novo == 0) ajustes_heranca_aplicar_ativo();
@@ -12749,6 +13143,7 @@ static void triSrvTestarConexao(int op) {
 static void triAbrirAcaoCurta(int op) {
   int di = debIdx(op);
   if (di >= 0) {
+    if (triBladeLayout()) { pgDebAbrir(op); return; }   // TV: chave, teste e QR no inspetor
     if (debrid_origem(DEB_SERV[di]) == 0) addonguia_abrir(AG_CONECTAR, 0, NULL);
     else { triSheetModo = 1; triSheetOp = op; triSheetFoco = 0; }
     return;
@@ -12824,7 +13219,7 @@ static int triBuscaAuthEvento(SDL_Keycode k) {
   if (triBuscaAuthOp < 0) return 0;
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) {
     triBuscaAuthOp = -1; triBuscaAuthSub = 0; triBuscaAuthFoco = 0;
-    uxVeioBusca = 0; uxPediuBusca = 2;
+    uxVoltarBusca();
     return 1;
   }
   if (k == SDLK_LEFT || k == SDLK_RIGHT) {
@@ -12834,7 +13229,7 @@ static int triBuscaAuthEvento(SDL_Keycode k) {
   if (k == SDLK_UP || k == SDLK_DOWN) return 1;
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
     if (triBuscaAuthFoco == 0) triBuscaAutorizarExecutar();
-    else { triBuscaAuthOp = -1; triBuscaAuthSub = 0; triBuscaAuthFoco = 0; uxVeioBusca = 0; uxPediuBusca = 2; }
+    else { triBuscaAuthOp = -1; triBuscaAuthSub = 0; triBuscaAuthFoco = 0; uxVoltarBusca(); }
     return 1;
   }
   return 1;
@@ -12890,6 +13285,11 @@ static void eventoTela(const SDL_Event *e);
 static int ajModalAberto(void);
 void ajustes_evento(const SDL_Event *e) {
   pediuRelogio = 0;
+  if (e->type == SDL_KEYDOWN) {
+    afSujo = 1;
+    if (ajFolhaAbrindo() && uxOk(e->key.keysym.sym)) return;   // a folha ainda sai do relogio
+  }
+  if (pgTeclaReter(e)) return;   // a tela ainda entra: a tecla espera a lista
   if (e->type == SDL_KEYUP && (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER)) {
     if (triSegConsumirUp) { triSegConsumirUp = 0; return; }
     if (triSegDesde) {
@@ -12911,7 +13311,7 @@ void ajustes_evento(const SDL_Event *e) {
     if (triSegDesde && !isOk) triSegCancelar();
     if (isOk && e->key.repeat && triSegDesde) return;
     if (isOk && !e->key.repeat && !guiaAberto && !tourAberto && !apoioAberto && !teclado_aberto() &&
-        !pfTela && !riscoFolha && !hcAberta && !frAberta && !filAberta && !uxEditor &&
+        !pfTela && !afCt.passo && !riscoFolha && !hcAberta && !frAberta && !filAberta && !uxEditor &&
         !debFolhaOp &&
         !triSheetModo && triBuscaAuthOp < 0 && !triUtil && !focoIndice && triIlha == TRI_LISTA &&
         focoOp >= 0 && triSegElegivel(focoOp)) {
@@ -12975,6 +13375,12 @@ static void eventoTela(const SDL_Event *e) {
     int smkAtivo = (sa == SMK_PEDINDO || sa == SMK_AGUARDANDO || sa == SMK_ERRO);
     DisEstado da = discord_estado();
     int disAtivo = (da == DIS_PEDINDO || da == DIS_AGUARDANDO || da == DIS_ERRO);
+    if (triBladeLayout() && (traAtivo || smkAtivo || disAtivo || srvVinculoAtivo())) {
+      int erro = traAtivo ? ta == TRA_ERRO : smkAtivo ? sa == SMK_ERRO : disAtivo && da == DIS_ERRO, r = afVinculoEvento(k, erro);
+      if (r < 0) { if (traAtivo) traktauth_cancelar(); else if (smkAtivo) simklauth_cancelar(); else if (disAtivo) discord_cancelar(); else { jellyfin_cancelar_entrada(); plex_cancelar_entrada(); } }
+      else if (r > 0) { if (traAtivo) traktauth_comecar(); else if (smkAtivo) simklauth_comecar(); else discord_comecar(); }
+      return;
+    }
     if (!traAtivo && !smkAtivo && !disAtivo && srvVinculoAtivo()) {
       // Voltar cancela o login do servidor; o resto da tela espera.
       if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) {
@@ -13000,13 +13406,14 @@ static void eventoTela(const SDL_Event *e) {
     } }
   // A folha de aviso de memoria (mais fileiras/itens) e modal e vem antes de tudo.
   if (pfTela) { pfEvento(k); return; }
+  if (afCt.passo) { afCtEvento(k); return; }
   if (riscoFolha) { riscoFolhaEvento(k); return; }
   if (hcAberta) { hcEvento(k); return; }
   if (capFolha) { capFolhaEvento(k); return; }
   if (frAberta) { frEvento(k); return; }
-  if (debFolhaOp) { debFolhaEvento(k); return; }
+  if (debFolhaOp) { if (triBladeLayout()) pgDebEvento(k); else debFolhaEvento(k); return; }
   // A folha de fileiras e modal, como a do vinculo acima.
-  if (filAberta) { eventoFileiras(k); return; }
+  if (filAberta) { if (triBladeLayout()) afFilEvento(k); else eventoFileiras(k); return; }
   if (triBuscaAuthEvento(k)) return;
   if (triSheetEvento(k)) return;
   if (uxEvento(k)) return;
@@ -13098,7 +13505,7 @@ static void eventoTela(const SDL_Event *e) {
       frAbrir(focoOp == AJ_FONTE_PLUGINS_PERM); return;
     }
     if (focoOp == AJ_FONTE_REGEX_PADRAO) { frRegexAbrir(); return; }
-    if (focoOp == AJ_DIAGNOSTICO) { pediuDiagnostico = 1; return; }
+    if (focoOp == AJ_DIAGNOSTICO) { if (triBladeLayout()) pgDiagAbrir(); else pediuDiagnostico = 1; return; }
     if (focoOp == AJ_LEG1_RESTAURAR || focoOp == AJ_LEG2_RESTAURAR) {
       int ok;
       if (focoOp == AJ_LEG1_RESTAURAR) {
@@ -13132,6 +13539,8 @@ static void eventoTela(const SDL_Event *e) {
                         iptvForm.nova ? (!mac?iptvForm.servidor:NULL) : (!mac && stalker_configurado()) ? stalker_portal_curto() : NULL);
       return;
     }
+    // Na TV deitada a remocao confirma no editor do inspetor ("Remover a conta X?").
+    if(focoOp==AJ_IPTV_REMOVER && triBladeLayout()) { if(ajIptvAlvoAtual())uxAbrirEditor(AJ_IPTV_EXCLUIR);return; }
     // O primeiro OK so arma (ver pedeConfirmacao); o segundo age.
     if (pedeConfirmacao(focoOp) && sairArmado != focoOp) { sairArmado = focoOp; return; }
     sairArmado = 0;
@@ -13168,8 +13577,7 @@ static void eventoTela(const SDL_Event *e) {
       // Servidor e usuario voltam para o campo (corrigir uma letra nao pode
       // obrigar a redigitar tudo no D-pad); a senha nao — a modal fica na
       // tela e a tela vira foto.
-      teclado_abrir_com(srv ? "Servidor Xtream" : sen ? "Senha Xtream" : "Usuário Xtream",
-                        srv ? "Endereço e porta, sem http://" : sen ? "Como o provedor mandou" : "Como o provedor mandou",
+      teclado_abrir_com(afXtTitulo(focoOp), afXtDica(focoOp),
                         srv ? 64 : 48,
                         srv ? ST_ALFA_PORTAL : XT_ALFA_CONTA,
                         iptvForm.nova ? (srv?iptvForm.servidor:!sen?iptvForm.usuario:NULL) : srv ? (strcmp(xtream_servidor_curto(), "-") ? xtream_servidor_curto() : NULL)
@@ -13184,6 +13592,7 @@ static void eventoTela(const SDL_Event *e) {
       stCampo = focoOp;
       teclado_abrir_com("Chave do Seekr", "Chave pessoal: seekr.tv. Vazio apaga.",
                         90, SEEKR_ALFA, NULL);
+      teclado_ocultar_contador(1);
       teclado_permitir_vazio(1);
       return;
     }
@@ -13203,6 +13612,7 @@ static void eventoTela(const SDL_Event *e) {
       stCampo = focoOp;
       teclado_abrir_com("Código de pareamento ou convite", "8 letras (XXXX-XXXX) ou o convite de 16 letras que o dono enviou.",
                         200, ST_ALFA_PORTAL, NULL);
+      teclado_ocultar_contador(1);
       return;
     }
     if (focoOp == AJ_OPENSEEK_ESTADO) { openseek_verificar(); return; }
@@ -13240,6 +13650,7 @@ static void eventoTela(const SDL_Event *e) {
       stCampo = focoOp;
       teclado_abrir_com("Chave do Gemini", "Chave pessoal: aistudio.google.com/apikey. Vazio apaga.",
                         80, PST_ALFA_CHAVE, NULL);
+      teclado_ocultar_contador(1);
       teclado_permitir_vazio(1);
       return;
     }
@@ -13260,7 +13671,23 @@ static void eventoTela(const SDL_Event *e) {
       stCampo = focoOp;
       teclado_abrir_com("ID do Anime-Skip", "Seu Client ID em anime-skip.com. Vazio usa o da conta Nuvio.",
                         64, PST_ALFA_CHAVE, NULL);
+      teclado_ocultar_contador(1);
       teclado_permitir_vazio(1);
+      return;
+    }
+    if (focoOp == AJ_INTRODB_CHAVE) {
+      // Credencial: nunca preenche o campo com a chave atual; vazio apaga a
+      // local e volta a usar a da conta. A validacao sai em fio proprio.
+      stCampo = focoOp;
+      teclado_abrir_com("Chave do TheIntroDB", "Chave pessoal de theintrodb.org. Vazio apaga a desta TV.",
+                        127, PST_ALFA_APIKEY, NULL);
+      teclado_ocultar_contador(1);
+      teclado_permitir_vazio(1);
+      return;
+    }
+    if (focoOp == AJ_ANISKIP_CONTRIB_ID) {
+      introcontrib_aniskip_regenerar();
+      uxNotificar(i18n("Novo ID do AniSkip gerado"));
       return;
     }
     if (focoOp == AJ_FANART_CHAVE) {
@@ -13269,6 +13696,7 @@ static void eventoTela(const SDL_Event *e) {
       stCampo = focoOp;
       teclado_abrir_com("Chave do fanart.tv", "Chave pessoal: fanart.tv/get-an-api-key. Vazio apaga.",
                         40, "0123456789abcdef", NULL);
+      teclado_ocultar_contador(1);
       teclado_permitir_vazio(1);
       return;
     }
@@ -13318,10 +13746,11 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp >= AJ_POSTER_INST && focoOp <= AJ_POSTER_TESTAR) { pstAtivar(focoOp); return; }
     if (focoOp >= AJ_DVR_SMB_HOST && focoOp <= AJ_DVR_SMB_TESTAR) { dvrSmbAtivar(focoOp); return; }
     if (debIdx(focoOp) >= 0) {
-      debFolhaAbrir(focoOp);
+      if (triBladeLayout()) pgDebAbrir(focoOp); else debFolhaAbrir(focoOp);
       return;
     }
     if (debTesteServico(focoOp) >= 0) { adTesteIniciar(debTesteServico(focoOp)); return; }
+    if (triBladeLayout() && (focoOp == AJ_TRAKT || focoOp == AJ_SIMKL) && pgVincConectado(focoOp)) { pgVinc = focoOp; pgVincFoco = 0; return; }
     if (focoOp == AJ_TRAKT) {
       if (traktauth_estado() == TRA_LIGADO || (traktauth_estado() == TRA_PARADO && trakt_ativo())) { traktauth_desconectar(); desc_repetir(); }
       else traktauth_comecar();
@@ -13440,12 +13869,23 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   if (debFolhaOp && !nv_perfil_sessao_atual(debFolhaSessao)) debFolhaFechar();
   ajLegendaEspelhar(); ajIptvEspelhar();
   AJ_ESCALA_INI();
-  int route=tourAberto+frAberta*8+(ffCategoria+2)*128;   // 2.1: ilhas, editor e rotas animam por conta propria
+  // 2.1: ilhas, editor e rotas animam por conta propria; na TV, tambem o tour e as folhas (zerar aqui apagava a tela inteira num quadro).
+  int route=triBladeLayout()?0:tourAberto+frAberta*8+(ffCategoria+2)*128;
   if(screenRoute!=route){screenRoute=route;screenReveal=0;}
   screenReveal=ajustes_animacoes_reduzidas()?!sair:anim_mola(screenReveal,!sair,dt,NV_MOLA_TELA);
   guiaAtualizar(dt);
   tourAtualizar(dt);
   ffAtualizar(dt);
+  // P-19 (sGVST): na TV o PIN criado e dito pela pilula do relogio, sem o ponto final.
+  if (uxAviso[0] && layout_tv_ativo() && !telefoneui_ativo() && !strcmp(uxAviso, "PIN do perfil criado.")) {
+    char dito[160];
+    snprintf(dito, sizeof dito, "%s", i18n(uxAviso));
+    size_t n = strlen(dito);
+    if (n && dito[n - 1] == '.') dito[n - 1] = 0;
+    ilha_avisar_ex(&(IlhaAvisoEx){ .chave = "ajustes-pin", .tipo = ILHA_OK, .icone = "aj_check",
+                                   .texto = dito, .ms = 4500u, .comHora = 1 });
+    uxAviso[0] = 0;
+  }
   if (uxAviso[0] && SDL_TICKS_PASSED(agora, uxAvisoAte)) uxAviso[0] = 0;
   montarTela();
   valor[AJ_PERFIL_PESQ] = recomenda_pesquisavel() ? 0 : 1;   // V_LIGA: 0 = Ligado
@@ -13553,6 +13993,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       r=TECLADO_NADA;
     }
     if(ajPenPinAsk && r==TECLADO_CANCELOU)ajPenPinAsk=ajPenPinRepeat=0;
+    if (afBuscaTeclado(r)) r = TECLADO_NADA;
     if(ajPenSaveKeyboard && r!=TECLADO_NADA) {
       if(r==TECLADO_PRONTO && !pfBloqueado() && ajPenSaveProfile==perfis_ativo())uxNotificar(ajPenSavedSave(teclado_texto())?"Preset salvo.":"Não foi possível salvar. O valor anterior foi mantido.");
       ajPenSaveKeyboard=0;teclado_esquecer();r=TECLADO_NADA;
@@ -13571,7 +14012,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       if(rascunho) {
         if(nv_perfil_sessao_atual(iptvForm.sessao))snprintf(rascunho,cap,"%s",teclado_texto());
         iptvForm.entradaInicial=0;
-        teclado_esquecer();
+        teclado_esquecer();afCtDigitado();
       }
       else if(stCampo==AJ_IPTV_NOME) {
         int ok=iptv_conta_renomear(teclado_texto());ajIptvEspelhar();if(ok)guia_reordenar();
@@ -13580,16 +14021,36 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       else if (stCampo == AJ_STALKER_MAC) stalker_definir_mac(teclado_texto());
       else if (stCampo == AJ_M3U_URL || stCampo == AJ_M3U_EPG) {
         int ok = stCampo == AJ_M3U_URL ? m3u_definir_lista(teclado_texto()) : m3u_definir_epg(teclado_texto());
-        if (ok) { guia_recarregar(1); if (teclado_texto()[0]) registro_aviso_legal(); }
+        if (ok) { guia_recarregar(1); if (teclado_texto()[0]) registro_aviso_legal_conta(NULL); }
         uxNotificar(ok ? "Ajuste salvo nesta TV." : "endereço inválido");
       }
-      else if (stCampo == AJ_XTREAM_SERVIDOR) { xtream_definir_servidor(teclado_texto()); if (teclado_texto()[0]) registro_aviso_legal(); }
+      else if (stCampo == AJ_XTREAM_SERVIDOR) { xtream_definir_servidor(teclado_texto()); if (teclado_texto()[0]) registro_aviso_legal_conta(NULL); }
       else if (stCampo == AJ_XTREAM_USUARIO)  xtream_definir_usuario(teclado_texto());
       else if (stCampo == AJ_XTREAM_SENHA)    xtream_definir_senha(teclado_texto());
       else if (stCampo == AJ_PERFIL_INFANTIL) { kidDigitado(teclado_texto()); teclado_esquecer(); }
       else if (stCampo == PF_CAMPO) { if (pfDigitado(teclado_texto())) r = TECLADO_NADA; }
       else if (stCampo == AJ_FANART_CHAVE)    fanartDefinir(teclado_texto());
       else if (stCampo == AJ_ANIMESKIP_ID)    animeskipDefinir(teclado_texto());
+      else if (stCampo == AJ_INTRODB_CHAVE) {
+        introcontrib_definir_introdb_local(teclado_texto());
+        teclado_esquecer();
+        introcontrib_introdb_testar();
+        // A conta Nuvio ja sincroniza este provedor no app oficial; quando a
+        // pessoa esta logada, a mesma chave passa a existir nos outros
+        // aparelhos do perfil. O push sai no fio de credenciais, nunca aqui.
+        // Campo vazio apaga SO a chave local: nao pode derrubar a credencial
+        // que os outros aparelhos usam.
+        char credJson[180];
+        char chaveTmp[128] = "";
+        if (introcontrib_introdb_chave(chaveTmp, sizeof chaveTmp)) {
+          int resAntigo;
+          credfio_resultado("introdb", &resAntigo);   // libera o slot da chave anterior
+          snprintf(credJson, sizeof credJson, "{\"api_key\":\"%s\"}", chaveTmp);
+          credfio_iniciar("introdb", credJson);
+        }
+        memset(chaveTmp, 0, sizeof chaveTmp);
+        memset(credJson, 0, sizeof credJson);
+      }
       else if (stCampo == AJ_PERDI_CHAVE)     geminiDefinir(teclado_texto());
       else if (stCampo == AJ_SENSE_BYOK_CHAVE) {
         char chaveTmp[SENSE_BYOK_CHAVE_MAX + 4];
@@ -13628,6 +14089,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
           teclado_esquecer();
           teclado_abrir_com("Código de pareamento ou convite", "8 letras (XXXX-XXXX) ou o convite de 16 letras que o dono enviou.",
                             200, ST_ALFA_PORTAL, NULL);
+          teclado_ocultar_contador(1);
           r = TECLADO_NADA;
         }
       } else if (stCampo == AJ_OPENSEEK_PAREAR) {
@@ -13684,7 +14146,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
         uxNotificar(ok ? "Ajuste salvo nesta TV." : "Não foi possível agora. Tente novamente.");
       }
       else if (debIdx(stCampo) >= 0)          debDefinir(stCampo, teclado_texto());
-      else if (stCampo != AJ_JF_ENTRAR && stCampo != AJ_EM_ENTRAR) { stalker_definir_portal(teclado_texto()); if (teclado_texto()[0]) registro_aviso_legal(); }
+      else if (stCampo != AJ_JF_ENTRAR && stCampo != AJ_EM_ENTRAR) { stalker_definir_portal(teclado_texto()); if (teclado_texto()[0]) registro_aviso_legal_conta(NULL); }
       if(!rascunho && (stCampo==AJ_STALKER_PORTAL || stCampo==AJ_STALKER_MAC ||
          stCampo==AJ_XTREAM_SERVIDOR || stCampo==AJ_XTREAM_USUARIO || stCampo==AJ_XTREAM_SENHA))
         guia_recarregar(1);
@@ -13769,6 +14231,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
                                   ajustes_animacoes_reduzidas());
   triAtualizar(dt);
   AJ_ESCALA_FIM();
+  pgEntregar();
 }
 
 // Leva a escolha da linha para linguas.c. "Da conta" (indice 0) manda string
@@ -13904,7 +14367,11 @@ static const char *textoValor(int op) {
     int v = valor[op];
     return v > 0 && v <= selospacote_n() ? selospacote_nome(v - 1) : "Do Nuvio";
   }
-  if (op == AJ_URL_LISTA) return urlNomeValor(valor[op]);
+  if (op == AJ_URL_LISTA) {
+    // Sem escolha feita, "Nenhuma" parecia lista apagada: mostra quantas ha.
+    if (valor[op] < 1 && urlN > 0) { snprintf(buf, sizeof buf, "%d", urlN); return buf; }
+    return urlNomeValor(valor[op]);
+  }
   if (op == AJ_VIDRO && ajVidroTvModo()) return valor[op] == 1 ? "Sólido" : "Automática";
   if (op == AJ_FUNDO && layout_tv_ativo()) {
     int v = valor[op];
@@ -13945,7 +14412,7 @@ static void desenhaSuperficie(GfxRect r, float raio, float f, float a) {
   float ar, ag, ab;
   ajustes_acento(&ar, &ag, &ab);
   if (ar > 0.97f && ag > 0.97f && ab > 0.97f) { ar = 0.933f; ag = 0.949f; ab = 0.98f; }
-  gfx_cor(r, raio, 0.090f, 0.106f, 0.137f, a);
+  gfx_cor(r, raio, GFX_TOK_RGB(NV_C_HOME21_C_171B23), a);
   if (f > 0.01f) {
     gfx_cor(r, raio, ar, ag, ab, f * a);
     gfx_anel_fora(r, raio, 4, 2, 0.82f, 0.87f, 0.98f, f * a);
@@ -13968,7 +14435,7 @@ static void desenhaInterruptor(float xDir, float y, float h, int ligado,
   if (ligado) {
     int ct;
     if (emFoco) { float c = tf / 255.0f; gfx_cor(pill, 0.5f, c, c, c, a); ct = tf > 128 ? 20 : 240; }
-    else        { gfx_cor(pill, 0.5f, 0.86f, 0.865f, 0.88f, a); ct = 20; }
+    else        { gfx_cor(pill, 0.5f, GFX_TOK_RGB(NV_C_HOME21_C_DBDDE0), a); ct = 20; }
     t = txt_linha(TXT_CAPTION, i18n("Ligado"), ct, ct, ct, 255);
   } else {
     float c = emFoco ? tf / 255.0f : 0.72f;
@@ -14067,6 +14534,12 @@ static void desenhaLinha(int item, float y, float f, float dx, float aPag) {
         txt_desenhar_alpha(chv, xDir - chv.w,
                            vy + (val.h - chv.h) * 0.5f - 2.0f, aTexto);
       desenhaValorLinha(val, fv, valorDir - val.w, y, vy, cv, aTexto);
+      // S-19: a marca do Sense antes do valor que o pacote aplicou.
+      if (ajSenseMarcaValor(op) == 1) {
+        GfxRect mk = { valorDir - val.w - 26.0f, y + (AJ_LINHA_H - 16.0f) * 0.5f, 16.0f, 16.0f };
+        if (!gfx_sense_fluxo(mk, 8.0f, 2.0f, 1, aTexto))
+          gfx_cor(mk, 0.5f, GFX_TOK_RGB(NV_C_HOME21_C_A4BBFF), aTexto);
+      }
     }
   }
 
@@ -14075,7 +14548,7 @@ static void desenhaLinha(int item, float y, float f, float dx, float aPag) {
   txt_desenhar_alpha(rot, linha.x + AJ_PAD, y + (AJ_LINHA_H - rot.h) * 0.5f, aTexto);
   if (uxDiferente(op) && rot.w + cauda + AJ_PAD * 2 + 48 < linha.w) {
     gfx_cor((GfxRect){linha.x + AJ_PAD + rot.w + 12, y + AJ_LINHA_H * 0.5f - 3, 6, 6},
-            0.5f, 0.56f, 0.65f, 0.80f, aTexto);
+            0.5f, GFX_TOK_RGB(NV_C_HOME21_C_8FA6CC), aTexto);
   }
   // A MARCA AO LADO DO TITULO: "Dolby Vision" e "Dolby Atmos" mostram o logo
   // que a opcao liga. Fica depois do texto, centrada na linha, e so entra se
@@ -14186,7 +14659,7 @@ static void desenhaIndice(void) {
   int j;
   for (j = 0; j < nSecoes + 2; j++) {
     if (j == 2) {
-      gfx_cor((GfxRect){AJ_IDX_X + 14, y + 6, AJ_IDX_W - 28, 1}, 0, 0.16f, 0.18f, 0.22f, 1);
+      gfx_cor((GfxRect){AJ_IDX_X + 14, y + 6, AJ_IDX_W - 28, 1}, 0, GFX_TOK_RGB(NV_C_HOME21_C_292E38), 1);
       y += 24;
     }
     int selecionado = j == uxIndice, foco = selecionado && focoIndice;
@@ -14195,7 +14668,7 @@ static void desenhaIndice(void) {
     GfxRect r = { AJ_IDX_X, y, AJ_IDX_W, AJ_IDX_H };
     float c = foco ? (focoEscuro() ? 0.10f : 1.0f) : selecionado ? 0.94f : 0.67f;
     if (foco) desenhaSuperficie(r, 0.20f, 1, 1);
-    else if (selecionado) gfx_cor(r, 0.20f, 0.114f, 0.145f, 0.204f, 1);
+    else if (selecionado) gfx_cor(r, 0.20f, GFX_TOK_RGB(NV_C_HOME21_C_1D2534), 1);
     gfx_icone((GfxRect){r.x + 14, y + 13, 28, 28}, icone, c, c, c, 1);
     TxtLinha t = txt_linha_corta(TXT_CAPTION, titulo, (int)(c * 255), (int)(c * 255), (int)(c * 255), 255, r.w - 66);
     txt_desenhar(t, r.x + 54, y + (r.h - t.h) * 0.5f);
@@ -14345,8 +14818,8 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_LINK_REUSAR: case AJ_LINK_PRAZO:
     case AJ_FONTE_PRIORIDADE: case AJ_FONTE_HDR: case AJ_FONTE_IDIOMA_AUDIO:
     case AJ_SELOS_PACOTE:
-    case AJ_REACAO_CREDITOS: case AJ_PULAR_ABERTURA: case AJ_PULAR_RESUMO: case AJ_PROXIMO_AUTO: case AJ_PULAR_CREDITOS: case AJ_SHOW_SKIP_INTRO: case AJ_SHOW_SKIP_RECAP: case AJ_SHOW_SKIP_CREDITS: case AJ_PROXIMO_CONTAGEM:
-    case AJ_CAPITULOS: case AJ_ANIMESKIP_ID: case AJ_PERDI: case AJ_PERDI_CHAVE:
+    case AJ_REACAO_CREDITOS: case AJ_DORMIU: case AJ_PULAR_ABERTURA: case AJ_PULAR_RESUMO: case AJ_PROXIMO_AUTO: case AJ_PULAR_CREDITOS: case AJ_SHOW_SKIP_INTRO: case AJ_SHOW_SKIP_RECAP: case AJ_SHOW_SKIP_CREDITS: case AJ_PROXIMO_CONTAGEM:
+    case AJ_CAPITULOS: case AJ_ANIMESKIP_ID: case AJ_INTRO_ENVIO: case AJ_INTRODB_CHAVE: case AJ_ANISKIP_CONTRIB_ID: case AJ_PERDI: case AJ_PERDI_CHAVE:
     case AJ_FONTE_PRAZO: case AJ_TAM_MAX: case AJ_TAM_MIN: case AJ_PROPORCAO_PADRAO: case AJ_DTS_AC3:
     case AJ_FONTE_ESCOPO: case AJ_FONTE_ADDONS_PERM: case AJ_FONTE_PLUGINS_PERM: case AJ_FONTE_OUTROS:
     case AJ_FONTE_REGEX: case AJ_FONTE_REGEX_PADRAO: case AJ_FONTE_REGEX_MODELO:
@@ -14382,7 +14855,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_TRAILER_AUDIO:
       return AJPV_DETALHE;
     case AJ_EXPANDIR: case AJ_EXPANDIR_ATRASO: case AJ_NAV_RAPIDA:
-    case AJ_BORDA_FOCO:
+    case AJ_BORDA_FOCO: case AJ_BRILHO_CARTAO:
       return AJPV_FOCO;
     case AJ_PROF: case AJ_PROF_BORDA: case AJ_PROF_BRILHO:
     case AJ_PROF_COBERTURA: case AJ_PROF_POSTERS: case AJ_PROF_CW:
@@ -14458,9 +14931,16 @@ static AjPreview familiaPreviaOpcao(int op) {
   }
 }
 
+// A folha da TV: declarada antes de quem desenha as modais (ajustes_folha.inc).
+static void ajFolhaPergunta(int alerta, const char *pergunta, const char *texto, const char *de, const char *para,
+                            const char *sim, const char *nao, int focoSim, PonteiroFn focar);
+static void ajFolhaVinculo(const char *serv, const char *cod, const char *url, const char *falha, int espera);
+static int ajFolhaVisivel(void);
+static void ajFolhaAviso(const char *t);
 #include "ajustes_ux_desenho.inc"
 #include "ajustes_ux_perfil_desenho.inc"
 #include "ajustes_tri_desenho.inc"
+#include "ajustes_folha.inc"
 
 static void byokQrLimpar(void) {
   qrVinDe[0] = 0;
@@ -14506,6 +14986,16 @@ static void byokExecutarAtalho(void) {
   }
 }
 
+static const char *byokProvUrl(SenseByokProvedor p) {
+  switch (p) {
+    case SENSE_BYOK_GEMINI: return "https://aistudio.google.com/apikey";
+    case SENSE_BYOK_OPENAI: return "https://platform.openai.com/api-keys";
+    case SENSE_BYOK_CLAUDE: return "https://console.anthropic.com";
+    case SENSE_BYOK_GROQ:   return "https://console.groq.com/keys";
+    default:                return "https://aistudio.google.com/apikey";
+  }
+}
+
 static void byokAcionarOpcao(int opc) {
   int qrOk = (celular_segredo_disponivel && celular_segredo_disponivel()) ? 1 : 0;
   if (!byokEditorAberto) return;
@@ -14515,6 +15005,7 @@ static void byokAcionarOpcao(int opc) {
     teclado_abrir_com(i18n(FT_SENSE_BYOK_CHAVE), i18n(FT_SENSE_BYOK_SO_NESTA_TV),
                       SENSE_BYOK_CHAVE_MAX, PST_ALFA_CHAVE, NULL);
     teclado_segredo(1);
+    teclado_ocultar_contador(1);
     return;
   }
   if (opc == 1) {
@@ -14526,20 +15017,32 @@ static void byokAcionarOpcao(int opc) {
       byokEditorQrAtivo = 0;
       snprintf(byokEditorMsg, sizeof byokEditorMsg, "%s", i18n(FT_SENSE_BYOK_QR_INDISPONIVEL));
     }
+    return;
+  }
+  if (opc == 2) {
+    const char *u = byokProvUrl(byokEditorProv);
+    if (!strncmp(u, "https://", 8)) u += 8;
+    snprintf(byokEditorMsg, sizeof byokEditorMsg, "%s", u);
   }
 }
 
 static void byokPontBotao(int btn, int b) {
+  int qrOk = (celular_segredo_disponivel && celular_segredo_disponivel()) ? 1 : 0;
   (void)b;
   if (!byokEditorAberto) return;
-  byokEditorFoco = btn ? 1 : 0;
+  if (btn == 1 && !qrOk) return;
+  if (btn >= 0 && btn <= 2) byokEditorFoco = btn;
 }
 
 static void byokPontAtivar(int btn, int b) {
+  int qrOk = (celular_segredo_disponivel && celular_segredo_disponivel()) ? 1 : 0;
   (void)b;
   if (!byokEditorAberto) return;
-  byokEditorFoco = btn ? 1 : 0;
-  byokAcionarOpcao(byokEditorFoco);
+  if (btn == 1 && !qrOk) return;
+  if (btn >= 0 && btn <= 2) {
+    byokEditorFoco = btn;
+    byokAcionarOpcao(byokEditorFoco);
+  }
 }
 
 static void byokPontFechar(int a, int b) {
@@ -14555,8 +15058,17 @@ static void byokEditorEvento(const SDL_Event *e) {
   k = e->key.keysym.sym;
   if (guiaVoltar(k, e)) { byokEditorFechar(); return; }
   if (e->key.repeat && (k == SDLK_RETURN || k == SDLK_KP_ENTER)) return;
-  if (k == SDLK_LEFT || k == SDLK_UP) { byokEditorFoco = 0; return; }
-  if (k == SDLK_RIGHT || k == SDLK_DOWN) { byokEditorFoco = qrOk ? 1 : 0; return; }
+  if (byokEditorFoco == 1 && !qrOk) byokEditorFoco = 0;
+  if (k == SDLK_LEFT || k == SDLK_UP) {
+    if (byokEditorFoco == 2) byokEditorFoco = qrOk ? 1 : 0;
+    else if (byokEditorFoco == 1) byokEditorFoco = 0;
+    return;
+  }
+  if (k == SDLK_RIGHT || k == SDLK_DOWN) {
+    if (byokEditorFoco == 0) byokEditorFoco = qrOk ? 1 : 2;
+    else if (byokEditorFoco == 1) byokEditorFoco = 2;
+    return;
+  }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
     if (byokEditorFoco == 1 && !qrOk) byokEditorFoco = 0;
     byokAcionarOpcao(byokEditorFoco);
@@ -14565,92 +15077,103 @@ static void byokEditorEvento(const SDL_Event *e) {
 
 static void byokEditorDesenhar(void) {
   int qrOk = (celular_segredo_disponivel && celular_segredo_disponivel()) ? 1 : 0;
-  int temCh = (sensebyok_tem_chave && sensebyok_tem_chave(byokEditorProv)) ? 1 : 0;
-  float pad = 44.0f, w = byokEditorQrAtivo ? 980.0f : 860.0f, h = byokEditorQrAtivo ? 590.0f : 380.0f;
-  GfxRect m;
-  float x, y, bx, bw0, bw1;
-  AjDica d[1] = { { "Voltar", "Fechar" } };
-  float dw = ajDicasLargura(d, 1);
-
-  if (ajRetrato()) {
-    w = NV_VTELA_W - 80.0f;
-    h = byokEditorQrAtivo ? 740.0f : 430.0f;
-  }
-  m = (GfxRect){ (NV_VTELA_W - w) * 0.5f, (NV_VTELA_H - h) * 0.5f, w, h };
+  // I09 (JbHzy): Pergunta de 840, margem de 48, acoes 40 abaixo do texto.
+  int retrato = ajRetrato(), tv = layout_tv_ativo() && !retrato;
+  float pad = tv ? MODAL21_PERGUNTA_PAD : 32.0f;
+  float w = retrato ? (NV_VTELA_W - 80.0f) : MODAL21_PERGUNTA_W;
+  const char *r0 = i18n(FT_SENSE_BYOK_TECLADO);
+  const char *r1 = tv ? i18n("Enviar do celular") : i18n("Enviar pelo celular");
+  const char *r2 = tv ? i18n("Obter chave") : i18n("Obter uma chave");
+  float natW[3] = {
+    modal21_botao_largura(r0, NULL),
+    modal21_botao_largura(r1, NULL),
+    modal21_botao_largura(r2, NULL)
+  };
+  float areaW = w - 2.0f * pad;
+  float sum1Row = natW[0] + natW[1] + natW[2] + 2.0f * MODAL21_BOTAO_GAP;
+  int modoBotoes = retrato ? 3 : (sum1Row > areaW ? 2 : 1);
+  float extraBtnH = modoBotoes == 3 ? 2.0f * (MODAL21_BOTAO_H + MODAL21_BOTAO_GAP)
+                  : modoBotoes == 2 ? (MODAL21_BOTAO_H + MODAL21_BOTAO_GAP) : 0.0f;
+  float h = byokEditorQrAtivo ? 488.0f : (byokEditorMsg[0] ? 284.0f : 244.0f);
+  if (retrato && byokEditorQrAtivo) h = 580.0f;
+  if (tv) h = 285.0f + (byokEditorQrAtivo ? 242.0f : 0.0f) + (byokEditorMsg[0] ? 41.0f : 0.0f);
+  h += extraBtnH;
+  if (byokEditorFoco == 1 && !qrOk) byokEditorFoco = 0;
+  GfxRect m = { (NV_VTELA_W - w) * 0.5f, (NV_VTELA_H - h) * 0.5f, w, h };
   ajCentraModal(&m);
   ponteiro_camada();
 #ifdef NV_TOUCH_UI
   ajToqueCamada();
 #endif
-  ajVeuModal();
-  ajIlha(m, 36, 1, 1);
-  ponteiro_alvo(0, 0, NV_VTELA_W, NV_VTELA_H, NULL, byokPontFechar, 0, 0);
+  modal21_desenhar_fundo((GfxRect){ 0.0f, 0.0f, NV_VTELA_W, NV_VTELA_H }, m, (float)NV_R_ISLAND, 1.0f);
+  ponteiro_alvo(0.0f, 0.0f, NV_VTELA_W, NV_VTELA_H, NULL, byokPontFechar, 0, 0);
   ponteiro_alvo(m.x, m.y, m.w, m.h, NULL, NULL, 0, 0);
 
-  x = m.x + pad;
-  y = m.y + 38.0f;
-  ajIcone("aj_farol", x, y, 22, 0.8f);
-  ajKicker(i18n(FT_SENSE_BYOK_PROVEDOR), x + 34, y + 2, 1);
-  ajDicasLinha(d, 1, m.x + m.w - pad - dw, y + 2, 1);
-  y += 38.0f;
+  float x = m.x + pad;
+  char cab[160];
+  snprintf(cab, sizeof cab, tv ? i18n("Chave da API %s") : i18n("Chave da API — %s"), byokProvNome(byokEditorProv));
+  float y = modal21_cabecalho_relogio(m, pad, m.y + pad, cab, 1.0f);
 
-  {
-    char cab[160];
-    const char *acaoTxt = i18n(temCh ? FT_SENSE_BYOK_SUBSTITUIR : FT_SENSE_BYOK_INSERIR);
-    snprintf(cab, sizeof cab, "%s — %s", acaoTxt, byokProvNome(byokEditorProv));
-    TxtLinha l = ajTxtC(TXT_ILHA_TITULO, cab, m.w - 2 * pad);
-    txt_desenhar(l, x, y);
-    y += l.h + 12.0f;
-  }
-  y += ajBloco(TXT_AJ_SUB, i18n(FT_SENSE_BYOK_SO_NESTA_TV), x, y, m.w - 2 * pad, 28.5f, 0.65f, 2);
-  y += 20.0f;
-
-  bx = x;
-  bw0 = ajBotao(i18n(FT_SENSE_BYOK_TECLADO), NULL, bx, y, byokEditorFoco == 0, 1.0f);
-  ponteiro_alvo(bx, y, bw0, 60.0f, byokPontBotao, byokPontAtivar, 0, 0);
-  bx += bw0 + 16.0f;
-  if (qrOk) {
-    bw1 = ajBotao(i18n(FT_SENSE_BYOK_QR), NULL, bx, y, byokEditorFoco == 1, 1.0f);
-    ponteiro_alvo(bx, y, bw1, 60.0f, byokPontBotao, byokPontAtivar, 1, 0);
-  } else {
-    TxtLinha ind = txt_linha_corta(TXT_AJ_SUB, i18n(FT_SENSE_BYOK_QR_INDISPONIVEL),
-                                   243, 242, 239, 170, m.x + m.w - pad - bx);
-    txt_desenhar(ind, bx, y + (60.0f - ind.h) * 0.5f);
-  }
-  y += 78.0f;
+  TxtLinha sub = txt_linha_corta(TXT_PAPEL_BODY_L, tv ? i18n("A chave fica só nesta TV e nunca vai para a sua conta.") : i18n(FT_SENSE_BYOK_SO_NESTA_TV),
+                                 GFX_TOK_BYTES(NV_C_GLASS_FG), 255, areaW);
+  txt_desenhar_alpha(sub, x, tv ? y + (MODAL21_LINHA - (float)sub.h) * 0.5f : y, GFX_TOK_A(NV_C_GLASS_FG_66));
+  y += tv ? MODAL21_LINHA + 24.0f : (float)sub.h + 22.0f;
 
   if (byokEditorQrAtivo && celular_url && celular_url()[0]) {
-    const char *u = celular_url();
-    float qLado = ajRetrato() ? 220.0f : 240.0f;
+    float qLado = retrato ? 180.0f : 200.0f;
     GfxRect tile = { x, y, qLado, qLado };
-    float tx = ajRetrato() ? x : x + qLado + 28.0f;
-    float ty = ajRetrato() ? y + qLado + 18.0f : y + 12.0f;
-    qrVinTex(u);
-    gfx_cor(tile, 20.0f / qLado, 1, 1, 1, 1);
+    float tx = retrato ? x : x + qLado + 24.0f;
+    float ty = retrato ? y + qLado + 14.0f : y + 12.0f;
+    qrVinTex(celular_url());
+    gfx_cor(tile, (float)NV_R_CARD / qLado, GFX_TOK_RGB(NV_C_QR_PAPER), 1.0f);
     if (texQrVin) {
       gfx_tex_aspect_atual = 0.0f;
-      gfx_rect((GfxRect){ tile.x + 12, tile.y + 12, qLado - 24, qLado - 24 },
+      gfx_rect((GfxRect){ tile.x + 10.0f, tile.y + 10.0f, qLado - 20.0f, qLado - 20.0f },
                texQrVin, GFX_SNAP, 0, 0, 0, 0, 0, 0, 0, 1);
     }
-    ty += ajBloco(TXT_AJ_TEXTO, i18n(FT_SENSE_BYOK_SO_NESTA_TV),
-                  tx, ty, m.x + m.w - pad - tx, 28.0f, 0.7f, 3);
-    ty += 8.0f;
-    {
-      TxtLinha ul = txt_linha_corta(TXT_V2_18, u, 243, 242, 239, 255, m.x + m.w - pad - tx);
-      txt_desenhar_alpha(ul, tx, ty, 0.72f);
-    }
-    y += qLado + 16.0f;
-  } else if (qrOk) {
-    TxtLinha ipcTxt = txt_linha_corta(TXT_V2_18, i18n(FT_SENSE_BYOK_IPC),
-                                      243, 242, 239, 150, m.w - 2 * pad);
-    txt_desenhar(ipcTxt, x, y);
-    y += ipcTxt.h + 10.0f;
+    TxtLinha qrInfo = txt_linha_corta(TXT_PAPEL_BODY,
+                                      i18n("Escaneie no celular para enviar sua chave."),
+                                      GFX_TOK_BYTES(NV_C_GLASS_FG), 255, m.x + m.w - pad - tx);
+    txt_desenhar_alpha(qrInfo, tx, ty, GFX_TOK_A(NV_C_GLASS_FG_88));
+    y += qLado + 18.0f;
   }
 
   if (byokEditorMsg[0]) {
-    TxtLinha ml = txt_linha_corta(TXT_AJ_TEXTO, byokEditorMsg,
-                                  245, 196, 92, 255, m.w - 2 * pad);
-    txt_desenhar(ml, x, m.y + m.h - pad - ml.h);
+    TxtLinha ml = txt_linha_corta(TXT_PAPEL_BODY, byokEditorMsg,
+                                  GFX_TOK_BYTES(NV_C_GLASS_FG), 255, areaW);
+    txt_desenhar_alpha(ml, x, y, GFX_TOK_A(NV_C_GLASS_FG_88));
+  }
+
+  {
+    GfxRect br[3];
+    if (modoBotoes == 3) {
+      float by0 = m.y + m.h - pad - 3.0f * MODAL21_BOTAO_H - 2.0f * MODAL21_BOTAO_GAP;
+      for (int i = 0; i < 3; i++)
+        br[i] = (GfxRect){ x, by0 + (float)i * (MODAL21_BOTAO_H + MODAL21_BOTAO_GAP), areaW, MODAL21_BOTAO_H };
+    } else if (modoBotoes == 2) {
+      float by0 = m.y + m.h - pad - 2.0f * MODAL21_BOTAO_H - MODAL21_BOTAO_GAP;
+      float row0W[2] = { natW[0], natW[1] };
+      modal21_botoes_dividir(areaW, 2, natW, row0W);
+      br[0] = (GfxRect){ x, by0, row0W[0], MODAL21_BOTAO_H };
+      br[1] = (GfxRect){ x + row0W[0] + MODAL21_BOTAO_GAP, by0, row0W[1], MODAL21_BOTAO_H };
+      float w2 = fminf(areaW, fmaxf(natW[2], (areaW - MODAL21_BOTAO_GAP) * 0.5f));
+      br[2] = (GfxRect){ x, by0 + MODAL21_BOTAO_H + MODAL21_BOTAO_GAP, w2, MODAL21_BOTAO_H };
+    } else {
+      float by = m.y + m.h - pad - MODAL21_BOTAO_H;
+      float outW[3] = { natW[0], natW[1], natW[2] };
+      modal21_botoes_dividir(areaW, 3, natW, outW);
+      br[0] = (GfxRect){ x, by, outW[0], MODAL21_BOTAO_H };
+      br[1] = (GfxRect){ x + outW[0] + MODAL21_BOTAO_GAP, by, outW[1], MODAL21_BOTAO_H };
+      br[2] = (GfxRect){ br[1].x + outW[1] + MODAL21_BOTAO_GAP, by, outW[2], MODAL21_BOTAO_H };
+    }
+    const char *rots[3] = { r0, r1, r2 };
+    for (int i = 0; i < 3; i++) {
+      int hab = (i != 1) || qrOk;
+      int foc = hab && (byokEditorFoco == i);
+      int est = hab ? MODAL21_BTN_NORMAL : MODAL21_BTN_DESABILITADO;
+      modal21_botao(br[i], rots[i], NULL, foc, est, 1.0f);
+      if (hab) ponteiro_alvo(br[i].x, br[i].y, br[i].w, br[i].h, byokPontBotao, byokPontAtivar, i, 0);
+    }
   }
 }
 
@@ -14681,11 +15204,13 @@ static void ajDesenharTudo(Uint32 agora) {
   if (ajQuadroPlugins) { AjPluginsVista v = { 0, ajQuadroPlugins - 1, 0, 0, "" }; ajustes_desenhar_plugins(&v); return; }
 #endif
   montarTela();
-  if (guiaAberto) { ponteiro_camada(); guiaDesenhar(); return; }
+  if (triBladeLayout() && guiaAberto && guiaVis > .99f) { ponteiro_camada(); guiaTvDesenhar(1); ajFolhaDesenhar(); return; }
+  if (guiaAberto && !triBladeLayout()) { ponteiro_camada(); guiaDesenhar(); return; }
   if (tourAberto && tourVis > .99f) { ponteiro_camada(); tourDesenhar(); return; }
   triDesenhar();
   // Tour enter/exit: the page fades and rises over v4 instead of cutting.
   if (tourVis > .01f) { if (tourAberto) ponteiro_camada(); tourDesenhar(); }
+  if (guiaVis > .01f) { if (guiaAberto) ponteiro_camada(); guiaTvDesenhar(guiaVis); }
 
   // A folha de fileiras cobre a lista; o vinculo cobre as duas, porque ele e a
   // unica coisa aqui com prazo (o codigo do dispositivo expira).
@@ -14695,22 +15220,30 @@ static void ajDesenharTudo(Uint32 agora) {
   // atropelam. Ela ja ocupa a tela toda em 100%.
   // Ponteiro (#99): a folha de fileiras tem o teclado; sem alvo proprio, o
   // clique e o OK (ponteiro.h, CAMADAS) — a rail de tras nao pode engoli-lo.
-  if (filAberta) { ponteiro_camada();
+  if (filAberta && triBladeLayout()) ajFolhaPedir(AF_FILEIRAS, 0);
+  else if (filAberta) { ponteiro_camada();
 #ifdef NV_TOUCH_UI
     ajToqueCamada();
 #endif
     ESCALA_REAL_INI(); desenhaFileiras(); ESCALA_REAL_FIM(); }
   if (riscoFolha) desenhaRiscoFolha();
-  if (pfTela) pfDesenhar();
+  if (pfTela && triBladeLayout()) afPerfilPedir();
+  else if (pfTela) pfDesenhar();
   else pfFaixaEdicao();
-  if (frAberta == 7) desenhaFolhaOrdem();
+  if (triBladeLayout()) {
+    ffFechando = 0;
+    if (frAberta) ajFolhaPedir(frAberta == 6 ? AF_FILTROS : frAberta <= 2 ? AF_PERMITIDOS : AF_ORDEM, 0);
+    if (capFolha) ajFolhaPedir(AF_PERMITIDOS, 0);
+    if (hcAberta) ajFolhaPedir(AF_HEROCAT, 0);
+    if (afCt.passo) ajFolhaPedir(AF_CONTAS, afCt.passo);
+  } else if (frAberta == 7) desenhaFolhaOrdem();
   else if (frAberta == 6 || (!frAberta && ffFechando)) desenhaFolhaFiltros();
   else if (frAberta >= 4) desenhaFolhaFalha();
   else if (frAberta == 3) desenhaFolhaOrdem();
   else if (frAberta) desenhaFolhaPermitidos();
-  if (capFolha) desenhaFolhaCapitulos();
-  if (debFolhaOp) desenhaFolhaDebrid();
-  if (hcAberta) desenhaFolhaHeroCat();
+  if (capFolha && !triBladeLayout()) desenhaFolhaCapitulos();
+  if (debFolhaOp && !triBladeLayout()) desenhaFolhaDebrid();
+  if (hcAberta && !triBladeLayout()) desenhaFolhaHeroCat();
 
   // Por cima de tudo: enquanto um vinculo esta em andamento, ele e a pergunta
   // da tela.
@@ -14733,17 +15266,20 @@ static void ajDesenharTudo(Uint32 agora) {
 
   // A modal de digitacao e a ultima: ela e sempre a pergunta mais recente da
   // tela, e tem de ficar por cima ate do cartao de vinculo.
-  if (apoioAberto) apoioDesenhar();
-  if (byokEditorAberto) byokEditorDesenhar();
-  if (teclado_aberto()) teclado_desenhar(agora);
+  if (apoioAberto) { if (triBladeLayout()) ajFolhaPedir(AF_APOIO, 0); else apoioDesenhar(); }
+  if (byokEditorAberto && !triBladeLayout()) byokEditorDesenhar();
+  if (triBladeLayout()) ajFolhaDesenhar(); else tfSumir(&ajFolha);
+  if (teclado_aberto() && !teclado_folha()) teclado_desenhar(agora);
 }
 
 float ajustes_ilha_x(void) { return aj2X0() * ajustes_tamanho_ajustes(); }
+int ajustes_tv(void) { return triBladeLayout(); }
 int ajustes_edicao_ativa(void) { return uxEditor != 0; }
 int ajustes_relogio_cabe(void) {
   TraEstado ta = traktauth_estado();
   SmkEstado sa = simklauth_estado();
-  if (teclado_aberto() || (ajModalAberto() && !filAberta)) return 0;
+  if (ajFolhaVisivel() || registro_legal_aberto() || (triBladeLayout() && (srvsetup_aberto() || addonguia_aberto()))) return 0;
+  if (teclado_aberto() || (ajModalAberto() && !filAberta && !pgAcoesNoInsp())) return 0;
   if (!traktauth_aguardando() && (ta == TRA_PEDINDO || ta == TRA_AGUARDANDO || ta == TRA_ERRO)) return 0;
   if (sa == SMK_PEDINDO || sa == SMK_AGUARDANDO || sa == SMK_ERRO) return 0;
   if (srvVinculoAtivo()) return 0;
@@ -14775,6 +15311,10 @@ int ajustes_teste_focar_opcao(int op) {
   }
   return 0;
 }
+
+// O id interno da opcao "Estilo de página" (P-01), para a captura do Fluxo 02
+// nao copiar o enum privado.
+int ajustes_teste_op_pagina_estilo(void) { return AJ_PAGINA_ESTILO; }
 
 // Inventario das previas: a i-esima opcao visivel da TELA (op, categoria,
 // chave do disco e rotulo) e a cena dela desenhada sozinha num instante fixo.
@@ -15236,6 +15776,8 @@ static void navigationRange(float x,float y,float w,float h,float top,float bott
 static int navigationMove(SDL_Keycode key) {
   if(key!=SDLK_UP&&key!=SDLK_DOWN&&key!=SDLK_LEFT&&key!=SDLK_RIGHT)return 0;
   if(teclado_aberto()||guiaAberto||apoioAberto||byokEditorAberto||pfTela||uxEditor)return 0;
+  // Na TV a pagina continua desenhada atras de "Ordenar e ativar fileiras": as setas sao da folha.
+  if(filAberta&&triBladeLayout())return 0;
   GfxRect rects[512];int current=-1;
   for(int i=0;i<navigationCount;i++){rects[i]=navigation[i].rect;if(navigation[i].id==navigationFocus())current=i;}
   int next=focus_rect_nearest(rects,navigationCount,current,(key==SDLK_RIGHT)-(key==SDLK_LEFT),(key==SDLK_DOWN)-(key==SDLK_UP));
@@ -15430,6 +15972,13 @@ static int ajSenseTransacao(const AjSensePacote *p, int desfazer) {
   if (!gravarArquivoVetor(cand)) return 0;
 
   memcpy(valor, cand, sizeof valor);
+  for (i = 0; i < p->n; i++) {
+    int ajIdx = ajSenseOpParaAj(p->itens[i].op, NULL);
+    ajSenseMarca[ajIdx].ativo = !desfazer;
+    ajSenseMarca[ajIdx].antes = p->itens[i].antes;
+    ajSenseMarca[ajIdx].depois = p->itens[i].depois;
+    ajSenseMarca[ajIdx].quando = time(NULL);
+  }
   ajSenseGen++;
   dados_marcar_sujo(0);
   ajOrigem = AJLOG_AJUSTES;

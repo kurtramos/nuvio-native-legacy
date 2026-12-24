@@ -91,6 +91,8 @@ namespace NuvioTpk
         public delegate void TeclaDel(string nome, int apertou);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void CicloDel(int memoria);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void RetomouDel();
 
         // Guardados em campos estaticos: seguram o delegate vivo (o GC nao o
         // recolhe) e o ponteiro nativo e estavel pela vida do processo.
@@ -100,6 +102,7 @@ namespace NuvioTpk
         public static ErroDel Erro;
         public static TeclaDel Tecla;
         public static CicloDel Ciclo;
+        public static RetomouDel Retomou;
 
         public static bool Pronto => Iniciar != null && Config != null && Quadro != null && Erro != null && Tecla != null;
     }
@@ -153,7 +156,9 @@ namespace NuvioTpk
 
         Window janelaVideo, janelaErro, janelaAviso;
         Video video;
-        bool rodando, fim, primeiroQuadro, teclasReservadas, tvLogada;
+        bool rodando, primeiroQuadro, teclasReservadas, tvLogada;
+        // volatile: the subtitle clock thread (Video.IniciaRelogio) reads it too.
+        volatile bool fim;
         int tiques;
 
         protected override void OnCreate()
@@ -194,6 +199,10 @@ namespace NuvioTpk
                 return;
             }
             carregado:;
+            // .NET errors into the app log, as on the Tizen 6+ host (NetLog.cs). Only
+            // after the load: LigaSimbolos pointed NetLog at nv_tpk_log_net by
+            // function pointer, the one route that works with both loaders here.
+            try { NetLog.Registrar(); } catch (Exception e) { Etapa("note netlog " + e.GetType().Name); }
 
             try
             {
@@ -281,6 +290,12 @@ namespace NuvioTpk
                           "log: " + Path.Combine(dados, "nuvio.log"));
                 return false;
             });
+            // Subtitle clock, as on the Tizen 6+ host (Program.cs): the TV position
+            // every 40 ms on its own thread instead of every 250 ms from the timer
+            // above (which then stands down, Video.Tique). The libass engine times
+            // its frames from these readings. One query in flight, only while
+            // Playing, so it is idle otherwise.
+            video.IniciaRelogio(() => fim);
         }
 
         // Fio principal, contexto GL corrente. No overload bool do SDK, o true
@@ -359,6 +374,7 @@ namespace NuvioTpk
             emFundo = false;
             Etapa("note resume" + (voltaPendente ? " (appcontrol was waiting)" : ""));
             voltaPendente = false;
+            NvLib.Retomou?.Invoke();
             video?.Voltou("resume");
         }
 
@@ -387,6 +403,7 @@ namespace NuvioTpk
                 }
                 Etapa("note appcontrol fallback: no OnResume after " + (tentativas + 1) * VOLTA_RESERVA_S + " s but frames are drawn, resuming");
                 voltaPendente = false; emFundo = false;
+                NvLib.Retomou?.Invoke();
                 video?.Voltou("appcontrol fallback");
                 return false;
             });
@@ -863,6 +880,10 @@ namespace NuvioTpk
             NvLib.Tecla = Marshal.GetDelegateForFunctionPointer<NvLib.TeclaDel>(pTec);
             IntPtr pCiclo = resolve("nv_tpk_ciclo");
             if (pCiclo != IntPtr.Zero) NvLib.Ciclo = Marshal.GetDelegateForFunctionPointer<NvLib.CicloDel>(pCiclo);
+            // A versão anterior da biblioteca pode não publicar a retomada.
+            IntPtr pVolta = resolve("nv_tpk_retomou");
+            NvLib.Retomou = pVolta == IntPtr.Zero ? null :
+                Marshal.GetDelegateForFunctionPointer<NvLib.RetomouDel>(pVolta);
             // Os pontos de entrada de video/log (chamados de Video.cs) tambem
             // passam a apontar para o mesmo codigo nativo. Na rota memfd isto e
             // redundante (a lib esta no link map e o DllImport ja resolveria),
@@ -870,6 +891,7 @@ namespace NuvioTpk
             // obrigatorio, pois o DllImport-por-soname nao resolveria.
             NvVid.Ligar(resolve);
             Apps.Ligar(resolve);
+            NetLog.Ligar(resolve);
             return NvLib.Pronto;
         }
 

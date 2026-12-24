@@ -169,3 +169,238 @@ CREATE TABLE IF NOT EXISTS ident_hora (
   recusa INTEGER NOT NULL DEFAULT 0,
   local  INTEGER NOT NULL DEFAULT 0
 );
+
+-- Ver migracao-023-diario-sync.sql (tombstones e revisao do diario).
+CREATE TABLE IF NOT EXISTS diario_apagado (
+  pessoa     TEXT NOT NULL,
+  chave      TEXT NOT NULL,
+  quando     INTEGER NOT NULL,
+  atualizado INTEGER NOT NULL,
+  PRIMARY KEY (pessoa, chave, quando)
+);
+CREATE INDEX IF NOT EXISTS diario_apagado_atualizado ON diario_apagado(pessoa, atualizado);
+
+CREATE TABLE IF NOT EXISTS diario_rev (
+  pessoa TEXT PRIMARY KEY,
+  rev    INTEGER NOT NULL DEFAULT 0
+);
+
+-- Ver migracao-024-companion.sql (Nuvio Companion e Web Push).
+CREATE TABLE IF NOT EXISTS companion_tv (
+  tv_id        TEXT PRIMARY KEY,
+  conta        TEXT NOT NULL,
+  nome_tv      TEXT NOT NULL,
+  perfil_ativo INTEGER NOT NULL DEFAULT 0,
+  perfil_nome  TEXT NOT NULL DEFAULT '',
+  inf          INTEGER NOT NULL DEFAULT 0,
+  geracao      INTEGER NOT NULL DEFAULT 1,
+  criado       INTEGER NOT NULL,
+  atualizado   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS companion_tv_conta ON companion_tv (conta);
+
+CREATE TABLE IF NOT EXISTS companion_codigo (
+  codigo      TEXT PRIMARY KEY,
+  tv_id       TEXT NOT NULL,
+  conta       TEXT NOT NULL,
+  nome_tv     TEXT NOT NULL,
+  perfil_dono TEXT NOT NULL DEFAULT '0',
+  escopo      TEXT NOT NULL DEFAULT 'perfil',
+  expira      INTEGER NOT NULL,
+  criado      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS companion_codigo_tv ON companion_codigo (tv_id);
+CREATE INDEX IF NOT EXISTS companion_codigo_expira ON companion_codigo (expira);
+
+CREATE TABLE IF NOT EXISTS companion_dispositivo (
+  tv_id        TEXT NOT NULL,
+  cel_id       TEXT NOT NULL,
+  conta        TEXT NOT NULL,
+  nome         TEXT NOT NULL,
+  escopo       TEXT NOT NULL DEFAULT 'perfil',
+  perfil_dono  TEXT NOT NULL DEFAULT '0',
+  segredo_hash TEXT NOT NULL,
+  estado       TEXT NOT NULL DEFAULT 'pendente',
+  criado       INTEGER NOT NULL,
+  visto_em     INTEGER NOT NULL,
+  revogado     INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (tv_id, cel_id)
+);
+CREATE INDEX IF NOT EXISTS companion_dispositivo_tv_estado ON companion_dispositivo (tv_id, revogado, estado);
+CREATE INDEX IF NOT EXISTS companion_dispositivo_revogado ON companion_dispositivo (revogado, visto_em);
+
+CREATE TABLE IF NOT EXISTS companion_push (
+  tv_id      TEXT NOT NULL,
+  cel_id     TEXT NOT NULL,
+  endpoint   TEXT NOT NULL,
+  p256dh     TEXT NOT NULL,
+  auth       TEXT NOT NULL,
+  atualizado INTEGER NOT NULL,
+  -- Preferencias (migracao 029); NULL = padrao.
+  tipos        TEXT,
+  silencio_ini INTEGER,
+  silencio_fim INTEGER,
+  fuso         TEXT,
+  resenha_em   INTEGER,
+  PRIMARY KEY (tv_id, cel_id)
+);
+
+-- Ver migracao-025-jornadas-social.sql (Onda 4: resenhas e metadados de titulo).
+CREATE TABLE IF NOT EXISTS resenha (
+  pessoa     TEXT NOT NULL,
+  imdb       TEXT NOT NULL,
+  midia      TEXT NOT NULL DEFAULT 'movie',
+  nota10     INTEGER NOT NULL DEFAULT 0,
+  tags       INTEGER NOT NULL DEFAULT 0,
+  texto      TEXT NOT NULL DEFAULT '',
+  spoiler    INTEGER NOT NULL DEFAULT 0,
+  visivel    INTEGER NOT NULL DEFAULT 1,
+  amei       INTEGER NOT NULL DEFAULT 0,
+  criado     INTEGER NOT NULL,
+  atualizado INTEGER NOT NULL,
+  PRIMARY KEY (pessoa, imdb)
+);
+CREATE INDEX IF NOT EXISTS resenha_imdb_vis ON resenha(imdb, visivel, atualizado DESC);
+CREATE INDEX IF NOT EXISTS resenha_pessoa_vis ON resenha(pessoa, visivel, atualizado DESC);
+
+CREATE TABLE IF NOT EXISTS titulo_meta (
+  imdb       TEXT PRIMARY KEY,
+  ano        INTEGER NOT NULL DEFAULT 0,
+  paises     TEXT NOT NULL DEFAULT '',
+  idiomas    TEXT NOT NULL DEFAULT '',
+  generos    TEXT NOT NULL DEFAULT '',
+  atualizado INTEGER NOT NULL
+);
+
+-- Ver migracao-026-grupo.sql (Onda 5: Escolher em Grupo).
+CREATE TABLE IF NOT EXISTS grupo_rodada (
+  id            TEXT PRIMARY KEY,
+  codigo        TEXT NOT NULL,
+  anfitriao     TEXT NOT NULL,
+  conta         TEXT NOT NULL,
+  filtros_json  TEXT NOT NULL DEFAULT '{}',
+  pilha_json    TEXT NOT NULL DEFAULT '[]',
+  estado        TEXT NOT NULL DEFAULT 'montando',
+  vencedor_imdb TEXT NOT NULL DEFAULT '',
+  criado        INTEGER NOT NULL,
+  expira        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS grupo_rodada_codigo ON grupo_rodada(codigo);
+CREATE INDEX IF NOT EXISTS grupo_rodada_expira ON grupo_rodada(expira);
+CREATE INDEX IF NOT EXISTS grupo_rodada_anfitriao ON grupo_rodada(anfitriao);
+
+-- Ver migracao-028-ia-admin.sql (Painel Administrativo de IA e agregados Farol).
+CREATE TABLE IF NOT EXISTS ia_telemetria (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts INTEGER NOT NULL,
+  ambiente TEXT NOT NULL,
+  recurso TEXT NOT NULL,
+  provedor TEXT NOT NULL,
+  modelo TEXT NOT NULL,
+  status TEXT NOT NULL,
+  erro_codigo TEXT,
+  latencia_ms INTEGER NOT NULL DEFAULT 0,
+  cache_hit INTEGER NOT NULL DEFAULT 0,
+  fallback_used INTEGER NOT NULL DEFAULT 0,
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  billable_units INTEGER,
+  unit_type TEXT NOT NULL DEFAULT 'tokens',
+  cost_status TEXT NOT NULL,
+  cost_usd REAL,
+  cost_brl REAL,
+  tarifa_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS ia_tel_amb_ts ON ia_telemetria(ambiente, ts DESC);
+CREATE INDEX IF NOT EXISTS ia_tel_amb_rec_ts ON ia_telemetria(ambiente, recurso, ts DESC);
+CREATE INDEX IF NOT EXISTS ia_tel_amb_prov_ts ON ia_telemetria(ambiente, provedor, modelo, ts DESC);
+
+CREATE TABLE IF NOT EXISTS ia_tarifa (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  provedor TEXT NOT NULL,
+  modelo TEXT NOT NULL,
+  moeda TEXT NOT NULL DEFAULT 'USD',
+  cambio_brl REAL NOT NULL DEFAULT 5.80,
+  unit_type TEXT NOT NULL DEFAULT 'tokens',
+  tarifa_entrada REAL,
+  tarifa_saida REAL,
+  tarifa_unidade REAL,
+  confianca TEXT NOT NULL DEFAULT 'confirmed',
+  vigencia_inicio INTEGER NOT NULL,
+  vigencia_fim INTEGER,
+  nota TEXT NOT NULL DEFAULT '',
+  criado_em INTEGER NOT NULL,
+  atualizado_em INTEGER NOT NULL,
+  atualizado_por TEXT NOT NULL DEFAULT 'sistema'
+);
+CREATE INDEX IF NOT EXISTS ia_tarifa_lookup ON ia_tarifa(provedor, modelo, vigencia_inicio DESC);
+
+CREATE TABLE IF NOT EXISTS ia_orcamento (
+  ambiente TEXT PRIMARY KEY,
+  orcamento_mensal_brl REAL NOT NULL DEFAULT 150.0,
+  orcamento_diario_brl REAL NOT NULL DEFAULT 10.0,
+  alerta_aviso_pct INTEGER NOT NULL DEFAULT 80,
+  alerta_critico_pct INTEGER NOT NULL DEFAULT 100,
+  moeda_exibicao TEXT NOT NULL DEFAULT 'BRL',
+  atualizado_em INTEGER NOT NULL,
+  atualizado_por TEXT NOT NULL DEFAULT 'sistema'
+);
+
+CREATE TABLE IF NOT EXISTS ia_admin_config (
+  ambiente TEXT NOT NULL,
+  recurso TEXT NOT NULL,
+  habilitado INTEGER NOT NULL DEFAULT 1,
+  provedor_primario TEXT NOT NULL DEFAULT 'openai',
+  modelo_primario TEXT NOT NULL DEFAULT 'gpt-4o-mini',
+  segredo_ref TEXT NOT NULL DEFAULT '',
+  provedor_fallback TEXT NOT NULL DEFAULT '',
+  modelo_fallback TEXT NOT NULL DEFAULT '',
+  segredo_fallback_ref TEXT NOT NULL DEFAULT '',
+  limite_rpm INTEGER NOT NULL DEFAULT 60,
+  limite_tpm INTEGER NOT NULL DEFAULT 120000,
+  max_tokens INTEGER NOT NULL DEFAULT 700,
+  timeout_ms INTEGER NOT NULL DEFAULT 4500,
+  atualizado_em INTEGER NOT NULL,
+  atualizado_por TEXT NOT NULL DEFAULT 'sistema',
+  PRIMARY KEY (ambiente, recurso)
+);
+
+CREATE TABLE IF NOT EXISTS ia_segredo_ref (
+  ref_id TEXT PRIMARY KEY,
+  ambiente TEXT NOT NULL,
+  provedor TEXT NOT NULL,
+  slot TEXT NOT NULL DEFAULT 'primary',
+  rotulo TEXT NOT NULL DEFAULT '',
+  estado TEXT NOT NULL DEFAULT 'pendente',
+  identificacao_mascarada TEXT NOT NULL DEFAULT '',
+  binding_env TEXT NOT NULL DEFAULT '',
+  versao INTEGER NOT NULL DEFAULT 1,
+  atualizado_em INTEGER NOT NULL,
+  atualizado_por TEXT NOT NULL DEFAULT 'sistema',
+  rotacionado_em INTEGER
+);
+CREATE INDEX IF NOT EXISTS ia_segredo_amb ON ia_segredo_ref(ambiente, provedor);
+
+CREATE TABLE IF NOT EXISTS ia_auditoria (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts INTEGER NOT NULL,
+  ator TEXT NOT NULL,
+  ambiente TEXT NOT NULL,
+  acao TEXT NOT NULL,
+  alvo TEXT NOT NULL,
+  resumo_diff_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS ia_aud_amb_ts ON ia_auditoria(ambiente, ts DESC);
+
+CREATE TABLE IF NOT EXISTS ia_farol_visita_agregado (
+  ambiente TEXT NOT NULL,
+  dia TEXT NOT NULL,
+  versao_recomendador TEXT NOT NULL,
+  visitas_elegiveis INTEGER NOT NULL DEFAULT 0 CHECK (visitas_elegiveis >= 0),
+  visitas_sucesso_10min INTEGER NOT NULL DEFAULT 0 CHECK (visitas_sucesso_10min >= 0 AND visitas_sucesso_10min <= visitas_elegiveis),
+  autorizado INTEGER NOT NULL DEFAULT 0,
+  origem_agregado TEXT NOT NULL DEFAULT 'sintetico',
+  atualizado_em INTEGER NOT NULL,
+  PRIMARY KEY (ambiente, dia, versao_recomendador)
+);
+CREATE INDEX IF NOT EXISTS ia_farol_agg_amb_dia ON ia_farol_visita_agregado(ambiente, dia DESC);

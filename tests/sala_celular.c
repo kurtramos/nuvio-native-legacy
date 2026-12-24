@@ -62,6 +62,50 @@ static const char *estado(void) {
   return saida;
 }
 
+static void testarRenovacao(void) {
+  const char pagina[] = "<html " CEL_SESSAO_RODADA ">nova sala</html>";
+  const char novo[] = "{\"f\":0,\"n\":5}";
+  char url[160], a[256], mensagem[160];
+  static char grande[32768];
+  memset(grande, 'x', sizeof grande - 1);
+  snprintf(url, sizeof url, "%s", celular_url());
+  assert(celular_sessao_rede());
+  snprintf(a, sizeof a, "-d t=pendente '%s?r=0'", local);
+  assert(curl(a) == 200);
+
+  // Uma falha preserva a pagina, o estado e o pedido da rodada atual.
+  assert(!celular_sessao_renovar(NULL, novo));
+  assert(!celular_sessao_renovar(pagina, ""));
+  assert(!celular_sessao_renovar(grande, novo));
+  assert(!celular_sessao_renovar(pagina, grande));
+  snprintf(a, sizeof a, "'%s'", local);
+  assert(curl(a) == 200 && strstr(saida, "<h1>sala</h1>"));
+  snprintf(a, sizeof a, "'%s/s?r=0'", local);
+  assert(curl(a) == 200 && strstr(saida, "\"f\":2,"));
+  assert(manda("outro") == 409);
+
+  // O mesmo QR abre a nova rodada e a TV descarta o pedido anterior.
+  assert(celular_sessao_renovar(pagina, novo));
+  assert(celular_sessao_rede() && !strcmp(celular_url(), url));
+  assert(celular_estado() == CEL_ESPERANDO && !celular_pegar(mensagem, sizeof mensagem));
+  assert(curl(a) == 410);
+  snprintf(a, sizeof a, "'%s'", local);
+  assert(curl(a) == 200 && strstr(saida, "data-rodada=\"0000000001\">nova sala"));
+  snprintf(a, sizeof a, "-d t=antigo '%s?r=0'", local);
+  assert(curl(a) == 410);
+  assert(manda("sem_rodada") == 410);
+  snprintf(a, sizeof a, "'%s/s?r=1'", local);
+  assert(curl(a) == 200 && !strcmp(saida, novo));
+  snprintf(a, sizeof a, "-d t=atual '%s?r=1'", local);
+  assert(curl(a) == 200);
+  assert(celular_pegar(mensagem, sizeof mensagem) && !strcmp(mensagem, "atual"));
+
+  assert(celular_sessao_renovar(pagina, "{\"f\":0,\"n\":6}"));
+  assert(curl(a) == 410);
+  snprintf(a, sizeof a, "'%s/s?r=2'", local);
+  assert(curl(a) == 200 && !strcmp(saida, "{\"f\":0,\"n\":6}"));
+}
+
 int main(void) {
   char a[512], j[2048];
   const char *tok;
@@ -105,21 +149,49 @@ int main(void) {
   assert(sala.fase == SALA_DECIDIDO && sala.vence == 2 && sala.unanime);
   assert(strstr(estado(), "{\"f\":2,\"n\":3,\"v\":2,\"u\":1,"));
   assert(celular_url()[0]);   // a sala continua de pe depois dos pedidos
+  testarRenovacao();
 
-  // Fechou: nada responde; e a proxima abertura comum NAO herda os cartazes.
+  // Fechou: nada responde; nova sessao testa heartbeat ("p:") e saida explicita ("s:") por HTTP.
   celular_fechar();
+  assert(!celular_sessao_rede() && !celular_sessao_renovar("<html></html>", "{}"));
   snprintf(a, sizeof a, "'%s/s'", local);
   assert(curl(a) != 200);
+
+  sala_iniciar(&sala, 3);
+  celular_sessao_opcoes(1800, 1);
+  assert(celular_abrir_sessao("Nuvio", "<html><h1>sala2</h1></html>"));
+  assert(sala_estado_json(&sala, j, sizeof j)); celular_status(j);
+  tok = strrchr(celular_url(), '/') + 1;
+  snprintf(local, sizeof local, "http://127.0.0.1:%d/%s", celular_porta(), tok);
+  assert(manda("j:aaaa11111111:Ana") == 200);
+  { char m[160]; assert(celular_pegar(m, sizeof m) && sala_mensagem_em(&sala, m, 1000) == SALA_OK);
+    assert(sala_estado_json(&sala, j, sizeof j)); celular_status(j); }
+  assert(manda("j:bbbb22222222:Bia") == 200);
+  { char m[160]; assert(celular_pegar(m, sizeof m) && sala_mensagem_em(&sala, m, 1000) == SALA_OK);
+    assert(sala_estado_json(&sala, j, sizeof j)); celular_status(j); }
+  assert(sala_comecar(&sala));
+  assert(manda("v:aaaa11111111:1:1") == 200);
+  { char m[160]; assert(celular_pegar(m, sizeof m) && sala_mensagem_em(&sala, m, 2000) == SALA_OK);
+    assert(sala_estado_json(&sala, j, sizeof j)); celular_status(j); }
+  assert(manda("p:aaaa11111111:") == 200);
+  { char m[160]; assert(celular_pegar(m, sizeof m) && sala_mensagem_em(&sala, m, 30000) == SALA_IGUAL); }
+  assert(sala.g[0].ultimoMs == 30000);
+  assert(manda("s:bbbb22222222:") == 200 && quadro() == SALA_OK);
+  assert(sala.nGente == 1 && sala.fase == SALA_DECIDIDO && sala.vence == 1 && sala.unanime);
+  assert(strstr(estado(), "{\"f\":2,\"n\":3,\"v\":1,\"u\":1,"));
+  celular_fechar();
+
   assert(celular_abrir_sessao("Guia TV", "<html>guia</html>"));
   tok = strrchr(celular_url(), '/') + 1;
   snprintf(a, sizeof a, "'http://127.0.0.1:%d/%s'", celular_porta(), tok);
   assert(curl(a) == 200 && !cabecalhoTem("img-src"));
   celular_fechar();
   assert(celular_abrir("Busca"));
+  assert(!celular_sessao_rede() && !celular_sessao_renovar("<html></html>", "{}"));
   tok = strrchr(celular_url(), '/') + 1;
   snprintf(a, sizeof a, "'http://127.0.0.1:%d/%s'", celular_porta(), tok);
   assert(curl(a) == 200 && !cabecalhoTem("img-src"));
   celular_fechar();
-  puts("PASS: sala_celular (CSP da sala, entrada, 409, votos, unanimidade, estado sem segredo)");
+  puts("PASS: sala_celular (CSP da sala, entrada, 409, votos, unanimidade, estado sem segredo, renovacao e rede)");
   return 0;
 }

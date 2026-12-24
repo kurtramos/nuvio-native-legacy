@@ -469,15 +469,43 @@ static void faixasCampo(const char *obj, const char *fim, const char *chave, cha
 // Um campo de texto do addon tambem pode RELATAR idiomas. Exigir uma secao
 // rotulada e um idioma inteiro conhecido evita confundir Audio: Dolby Atmos,
 // nomes de filmes e tags de release com idiomas de faixas.
+// Fold UTF-8 Latin-1 accented letters to ASCII base letters; other UTF-8
+// sequences (emojis, CJK, separators, Turkish ı) pass through untouched.
+static char dobrarLatin1(unsigned char c1) {
+  static const char tab[65] =
+    "AAAAAA\0CEEEEIIIIDNOOOOO\0OUUUUY\0\0"
+    "aaaaaa\0ceeeeiiiidnooooo\0ouuuuy\0y";
+  return (c1 >= 0x80 && c1 <= 0xBF) ? tab[c1 - 0x80] : 0;
+}
+static size_t copiarDobradoLatin1(const char *src, size_t n, char *dst, size_t cap) {
+  size_t o = 0;
+  for (size_t i = 0; i < n && o + 1 < cap; i++) {
+    if ((unsigned char)src[i] == 0xC3 && i + 1 < n) {
+      char f = dobrarLatin1((unsigned char)src[i + 1]);
+      if (f) { dst[o++] = f; i++; continue; }
+    }
+    dst[o++] = src[i];
+  }
+  if (cap) dst[o] = 0;
+  return o;
+}
 static int faixaIdiomaTextoConhecido(const char *p, const char *fim) {
   static const char *const nomes[] = {
     "English", "French", "German", "Italian", "Spanish", "Portuguese",
     "Brazilian Portuguese", "Portuguese (Brazil)", "Portuguese (Portugal)",
     "Portuguese (Brasil)", "Portuguese (BR)", "Portuguese (PT)", "ptbr",
-    "Português", "Portugues", "Português (Brasil)", "Português (BR)",
-    "Português (Portugal)", "Inglês", "Ingles", "Francês",
-    "Frances", "Alemão", "Alemao", "Italiano", "Español", "Espanhol",
-    "Castilian", "Spanish (Latino)", "Spanish (Latin America)", "Latin American Spanish",
+    "Português", "Portugues", "Português (Brasil)", "Portugues (Brasil)",
+    "Português (BR)", "Portugues (BR)", "Português (Portugal)", "Portugues (Portugal)",
+    "Portugues (PT)", "Inglês", "Ingles", "Francês",
+    "Frances", "Alemão", "Alemao", "Italiano", "Español", "Espanol", "Espanhol",
+    "Castilian", "Castellano", "Castilian Spanish", "European Spanish", "Mexican Spanish",
+    "Spanish (Spain)", "Spanish (Castilian)", "Spanish (ES)", "Spanish (MX)",
+    "Spanish (Mexico)", "Spanish (Latam)", "Spanish (LA)", "Spanish (419)",
+    "Spanish (Latino)", "Spanish (Latin America)", "Latin American Spanish",
+    "Espanol (Espana)", "Espanol (Castellano)", "Espanol (Latino)",
+    "Espanol (Latinoamerica)", "Espanol (Latam)", "Espanol (Mexico)",
+    "Espanhol (Espanha)", "Espanhol (Latino)", "Espanhol (Latinoamerica)",
+    "LATAM",
     "Arabic", "Bengali", "Bosnian", "Bulgarian", "Burmese", "Cantonese",
     "Catalan", "Chinese", "Chinese (Simplified)", "Chinese (Traditional)",
     "Croatian", "Czech", "Danish", "Dutch", "Estonian", "Finnish", "Greek",
@@ -487,17 +515,17 @@ static int faixaIdiomaTextoConhecido(const char *p, const char *fim) {
     "Norwegian", "Persian", "Polish", "Punjabi", "Romanian", "Russian",
     "Serbian", "Sinhala", "Slovak", "Slovenian", "Swedish", "Tamil",
     "Telugu", "Thai", "Turkish", "Ukrainian", "Urdu", "Vietnamese",
-    "Basque", "Galician", "Welsh", "Filipino", "Tagalog", "Latino", "Japonês",
+    "Basque", "Galician", "Welsh", "Filipino", "Tagalog", "Latino", "Japonês", "Japones",
     "日本語", "中文", "한국어"
   };
   size_t n = (size_t)(fim - p);
   char alias[128];
   if (n >= sizeof alias) return 0;
-  memcpy(alias, p, n); alias[n] = 0;
+  size_t fn = copiarDobradoLatin1(p, n, alias, sizeof alias);
   // Alias de entrada do addon; comparar sem traduzir os dados recebidos.
-  if (!strcasecmp(alias, "Português (PT)")) return 1;
+  if (!strcasecmp(alias, "Português (PT)") || !strcasecmp(alias, "Portugues (PT)")) return 1;
   for (unsigned k = 0; k < sizeof nomes / sizeof *nomes; k++)
-    if (strlen(nomes[k]) == n && !strncasecmp(p, nomes[k], n)) return 1;
+    if (strlen(nomes[k]) == fn && !strcasecmp(alias, nomes[k])) return 1;
   // ISO 639-1 e os codigos de tres letras usuais dos addons. Validar a familia
   // antes das variantes BCP-47; "AAC", "DTS" e uma extensao .mkv nao contam.
   static const char *const codigos[] = {
@@ -516,7 +544,7 @@ static int faixaIdiomaTextoConhecido(const char *p, const char *fim) {
     "sl", "sm", "sn", "so", "sq", "sr", "ss", "st", "su", "sv", "sw", "ta",
     "te", "tg", "th", "ti", "tk", "tl", "tn", "to", "tr", "ts", "tt", "tw",
     "ty", "ug", "uk", "ur", "uz", "ve", "vi", "vo", "wa", "wo", "xh", "yi",
-    "yo", "za", "zh", "zu", "eng", "fra", "fre", "deu", "ger", "ita", "spa", "por",
+    "yo", "za", "zh", "zu", "eng", "fra", "fre", "deu", "ger", "ita", "spa", "esp", "por",
     "pob", "ptb", "ara", "ben", "bos", "bul", "mya", "bur", "yue", "cat", "zho", "chi",
     "cmn", "hrv", "ces", "cze", "dan", "nld", "dut", "est", "fin", "ell", "gre", "guj",
     "heb", "hin", "hun", "isl", "ice", "ind", "jpn", "kan", "khm", "kor", "lav", "lit",
@@ -553,6 +581,9 @@ static const char *faixasRotuloSubsTexto(const char *p, const char *fim, int *ti
 }
 static const char *faixasRotuloPortuguesTexto(const char *p, const char *fim, int *tipo) {
   char rotulo[64];
+  if (p >= fim) return p;
+  unsigned char c = (unsigned char)*p;
+  if (c != 'a' && c != 'A' && c != 'i' && c != 'I' && c != 's' && c != 'S' && c != 0xC3) return p;
   const char *q = p;
   while (q < fim && *q != ':' && (size_t)(q - p) < sizeof rotulo) q++;
   if (q == fim || *q != ':') return p;
@@ -560,21 +591,35 @@ static const char *faixasRotuloPortuguesTexto(const char *p, const char *fim, in
   while (ate > p && isspace((unsigned char)ate[-1])) ate--;
   size_t n = (size_t)(ate - p);
   if (n >= sizeof rotulo) return p;
-  memcpy(rotulo, p, n); rotulo[n] = 0;
+  copiarDobradoLatin1(p, n, rotulo, sizeof rotulo);
   // Estes sao rotulos recebidos, nao texto de interface a traduzir.
-  if (!strcasecmp(rotulo, "áudio") || !strcasecmp(rotulo, "Áudio") ||
-      !strcasecmp(rotulo, "idiomas de áudio")) {
+  if (!strcasecmp(rotulo, "audio") || !strcasecmp(rotulo, "idiomas de audio")) {
     *tipo = 1;
+    return q + 1;
+  }
+  if (!strcasecmp(rotulo, "subtitulos") || !strcasecmp(rotulo, "subtitulo") ||
+      !strcasecmp(rotulo, "idiomas de subtitulos")) {
+    *tipo = 2;
     return q + 1;
   }
   return p;
 }
 static const char *faixasRotuloTexto(const char *p, const char *fim, int *tipo) {
+  if (p >= fim) return p;
+  unsigned char c = (unsigned char)*p;
+  if (c != 'a' && c != 'A' && c != 'l' && c != 'L' && c != 's' && c != 'S' &&
+      c != 'i' && c != 'I' && c != 'm' && c != 'M' && c != 'd' && c != 'D' &&
+      c != 0xC3) return p;
   static const struct { const char *rotulo; int tipo; } rotulos[] = {
     {"audio languages", 1}, {"audio language", 1}, {"audio", 1},
     {"languages", 1}, {"language", 1},
+    {"idiomas", 1}, {"idioma", 1}, {"langs", 1}, {"lang", 1},
     {"subtitle languages", 2}, {"subtitle language", 2}, {"subtitles", 2},
-    {"subtitle", 2}, {"subs", 2}, {"legendas", 2}, {"legenda", 2}
+    {"subtitle", 2}, {"subs", 2}, {"legendas", 2}, {"legenda", 2},
+    {"subtitulos", 2}, {"subtitulo", 2},
+    // Rotulos turcos (#1087): "Ses: 🇹🇷 / 🇬🇧 • Altyazı: 🇹🇷" abre a secao
+    // de audio/legendas; "dublaj" marca a faixa turca dublada.
+    {"ses", 1}, {"dublaj", 1}, {"altyazı", 2}, {"altyazi", 2}
   };
   for (unsigned k = 0; k < sizeof rotulos / sizeof *rotulos; k++) {
     size_t n = strlen(rotulos[k].rotulo);
@@ -604,9 +649,12 @@ static const char *faixaIdiomaEmoji(const char *p, const char *fim) {
     {"🇧🇬", "Bulgarian"}, {"🇷🇸", "Serbian"}, {"🇭🇷", "Croatian"},
     {"🇸🇮", "Slovenian"}, {"🇳🇱", "Dutch"}, {"🇩🇰", "Danish"},
     {"🇫🇮", "Finnish"}, {"🇸🇪", "Swedish"}, {"🇳🇴", "Norwegian"},
-    {"🇲🇾", "Malay"}, {"💃🏻", "Latino"}
+    {"🇲🇾", "Malay"}, {"\xF0\x9F\x87\xB2\xF0\x9F\x87\xBD", "Latino"}, {"💃🏻", "Latino"}
   };
   size_t n = (size_t)(fim - p);
+  if ((n == 4 || (n == 8 && !memcmp(p + 4, "\xF0\x9F\x8F", 3) &&
+                  (unsigned char)p[7] >= 0xBB && (unsigned char)p[7] <= 0xBF)) &&
+      !memcmp(p, "\xF0\x9F\x92\x83", 4)) return "Latino";
   for (unsigned k = 0; k < sizeof idiomas / sizeof *idiomas; k++)
     if (strlen(idiomas[k].emoji) == n && !memcmp(p, idiomas[k].emoji, n)) return idiomas[k].idioma;
   return NULL;
@@ -614,7 +662,8 @@ static const char *faixaIdiomaEmoji(const char *p, const char *fim) {
 static size_t faixasSeparadorTexto(const char *p, const char *fim) {
   if (p >= fim) return 0;
   if (*p == ',' || *p == '|' || *p == ';' || *p == '/') return 1;
-  return (size_t)(fim - p) >= strlen("•") && !memcmp(p, "•", strlen("•")) ? strlen("•") : 0;
+  if ((size_t)(fim - p) >= 3 && !memcmp(p, "\xE2\x80\xA2", 3)) return 3;
+  return (size_t)(fim - p) >= 2 && !memcmp(p, "\xC2\xB7", 2) ? 2 : 0;
 }
 static size_t faixasMarcadorTexto(const char *p, const char *fim, int *tipo) {
   static const struct { const char *emoji; int tipo; } marcadores[] = {
@@ -632,7 +681,7 @@ static size_t faixasMarcadorTexto(const char *p, const char *fim, int *tipo) {
   if (p >= fim || (unsigned char)*p < 0x80) return 0;
   // Qualquer outro icone tecnico encerra a secao (🎧/🔊 sao codec/canais).
   // Indicadores regionais e o valor Latino permanecem valores, nao marcadores.
-  if ((size_t)(fim - p) >= strlen("💃🏻") && !memcmp(p, "💃🏻", strlen("💃🏻"))) return 0;
+  if (fim - p >= 4 && !memcmp(p, "\xF0\x9F\x92\x83", 4)) return 0;
   const unsigned char *q = (const unsigned char *)p;
   unsigned cp; size_t n;
   if (*q >= 0xC2 && *q <= 0xDF) { cp = *q & 31; n = 2; }
@@ -1015,8 +1064,7 @@ static int boolEm(const char *obj, const char *chave) {
 // *deServico = 1 when the answer is streamData's service flag: it describes
 // this very link, so false = the debrid does not have it (Matis94 55fdc0ab3).
 // *origem (diagnostic only): 1 streamData, 2 clientResolve, 3 behaviorHints.
-static int cacheDeclarado(const char *p, const char *fim, int *deServico, int *origem) {
-  const char *sd = objetoRaiz(p, fim, "streamData");
+static int cacheDeclarado(const char *sd, const char *cr, const char *bh, int *deServico, int *origem) {
   if (deServico) *deServico = 0;
   if (origem) *origem = 0;
   if (sd) {
@@ -1025,9 +1073,9 @@ static int cacheDeclarado(const char *p, const char *fim, int *deServico, int *o
     if (boolEm(sd, "library") > 0) { if (origem) *origem = 1; return 1; }
     if (c) { if (deServico) *deServico = 1; if (origem) *origem = 1; return c; }
   }
-  int c = boolEm(objetoRaiz(p, fim, "clientResolve"), "isCached");
+  int c = boolEm(cr, "isCached");
   if (c) { if (origem) *origem = 2; return c; }
-  c = boolEm(objetoRaiz(p, fim, "behaviorHints"), "cached");
+  c = boolEm(bh, "cached");
   if (c && origem) *origem = 3;
   return c;
 }
@@ -1223,9 +1271,7 @@ static int enderecoContem(const char *url, const char *termo) {
   return 0;
 }
 
-static int ponteUsenet(const char *p, const char *fim, const Stream *s, const char *texto) {
-  const char *sd = objetoRaiz(p, fim, "streamData");
-  const char *bh = objetoRaiz(p, fim, "behaviorHints");
+static int ponteUsenet(const char *sd, const char *bh, const Stream *s, const char *texto) {
   const char *u = s->url[0] ? s->url : s->nzbUrl;
   char tipo[32] = "", servico[64] = "";
   if (sd) {
@@ -1270,6 +1316,79 @@ static int ponteUsenet(const char *p, const char *fim, const Stream *s, const ch
   return usenet ? STREAM_USENET_GENERICA : STREAM_USENET_NENHUMA;
 }
 
+// YouTube ids use the same alphabet as the trailer player. The parser only
+// accepts the canonical page forms as a fallback target; arbitrary externalUrl
+// cards remain hidden.
+static int youtubeIdValido(const char *id) {
+  size_t n = strlen(id);
+  if (n < 6 || n > 20) return 0;
+  for (size_t i = 0; i < n; i++) {
+    unsigned char c = (unsigned char)id[i];
+    if (!isalnum(c) && c != '-' && c != '_') return 0;
+  }
+  return 1;
+}
+static int youtubeGuardarId(const char *ini, const char *fim, char *dst, unsigned tam) {
+  size_t n;
+  if (!ini || !fim || fim <= ini || !tam) return 0;
+  n = (size_t)(fim - ini);
+  if (!n || n >= tam) return 0;
+  memcpy(dst, ini, n); dst[n] = 0;
+  return youtubeIdValido(dst);
+}
+static int youtubeHostCasa(const char *host, size_t n, const char *dominio) {
+  size_t nd = strlen(dominio);
+  if (n == nd) return !strncasecmp(host, dominio, n);
+  return n > nd + 1 && host[n - nd - 1] == '.' &&
+         !strncasecmp(host + n - nd, dominio, nd);
+}
+static int youtubeExternoId(const char *url, char *dst, unsigned tam) {
+  const char *h = url, *he, *path;
+  size_t hn;
+  int curto;
+  if (!strncasecmp(url, "http://", 7)) h += 7;
+  else if (!strncasecmp(url, "https://", 8)) h += 8;
+  else return 0;
+  he = h + strcspn(h, "/?#");
+  hn = (size_t)(he - h);
+  curto = youtubeHostCasa(h, hn, "youtu.be");
+  if (!curto && !youtubeHostCasa(h, hn, "youtube.com") &&
+      !youtubeHostCasa(h, hn, "youtube-nocookie.com")) return 0;
+  if (*he != '/') return 0;
+  path = he;
+  if (curto) {
+    const char *ini = path + 1, *fim = ini + strcspn(ini, "/?#");
+    return youtubeGuardarId(ini, fim, dst, tam);
+  }
+  { static const char *const prefixos[] = {"/shorts/", "/embed/", "/live/"};
+    for (size_t i = 0; i < sizeof prefixos / sizeof *prefixos; i++) {
+      size_t np = strlen(prefixos[i]);
+      if (!strncasecmp(path, prefixos[i], np)) {
+        const char *ini = path + np, *fim = ini + strcspn(ini, "/?#");
+        return youtubeGuardarId(ini, fim, dst, tam);
+      }
+    }
+  }
+  if (strncasecmp(path, "/watch", 6) || (path[6] != '?' && path[6] != '&')) return 0;
+  for (const char *q = path + 6; *q && *q != '#'; q++)
+    if ((*q == '?' || *q == '&') && q[1] == 'v' && q[2] == '=') {
+      const char *ini = q + 3, *fim = ini + strcspn(ini, "&#");
+      return youtubeGuardarId(ini, fim, dst, tam);
+    }
+  return 0;
+}
+
+int stream_youtube_canon(const char *url, char *dst, unsigned tam) {
+  char id[64];
+  if (!url || !dst || !tam || !youtubeExternoId(url, id, sizeof id)) return 0;
+  return snprintf(dst, tam, "https://www.youtube.com/watch?v=%s", id) < (int)tam;
+}
+
+int stream_youtube_url(const char *url) {
+  char canon[128];
+  return stream_youtube_canon(url, canon, sizeof canon);
+}
+
 int stream_extrair(const char *json, const char *provedor, Stream **saida) {
   const char *p, *fim;
   int n = 0, cap = 0;
@@ -1300,8 +1419,8 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
       free(url);
       if (!ok) { p = js_prox(fim); continue; }
     }
-    { const char *bh = valorRaiz(p, fim, "behaviorHints");
-      const char *hint = bh ? valorRaiz(bh, fim, "notWebReady") : NULL;
+    const char *bh = objetoRaiz(p, fim, "behaviorHints");
+    { const char *hint = bh ? valorRaiz(bh, fim, "notWebReady") : NULL;
       s.notWebReady = hint && fim - hint >= 4 && !memcmp(hint, "true", 4) &&
         (hint + 4 == fim || hint[4] == ',' || hint[4] == '}' || isspace((unsigned char)hint[4]));
     }
@@ -1360,6 +1479,15 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
       if (!js_texto(p, fim, "infoHash", s.hashTorrent, sizeof s.hashTorrent) && cr)
         js_texto(cr, fim, "infoHash", s.hashTorrent, sizeof s.hashTorrent);
     }
+    if (!s.infoHash[0] && !s.nzbUrl[0] && !s.url[0]) {
+      char yt[64] = "", externo[4096] = "";
+      js_texto_raiz_em(p, fim, "ytId", yt, sizeof yt);
+      if (!youtubeIdValido(yt) &&
+          js_texto_raiz_em(p, fim, "externalUrl", externo, sizeof externo))
+        youtubeExternoId(externo, yt, sizeof yt);
+      if (youtubeIdValido(yt))
+        snprintf(s.url, sizeof s.url, "https://www.youtube.com/watch?v=%s", yt);
+    }
     if (s.infoHash[0] || s.nzbUrl[0] || !strncmp(s.url, "http", 4)) {
       textoRaizLinhas(p, fim, "name", s.rotulo, sizeof s.rotulo);
       // So o name da PROPRIA fonte, inteiro, conta para o FHD (#402): o
@@ -1370,7 +1498,8 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
         fhd = fhdNoNome(nomeFonte);
       textoRaizLinhas(p, fim, "description", s.descricao, sizeof s.descricao);
       textoRaizLinhas(p, fim, "title", titulo, sizeof titulo);
-      int cacheSD = 0, origemCache = 0, cache = cacheDeclarado(p, fim, &cacheSD, &origemCache);
+      const char *sd = objetoRaiz(p, fim, "streamData");
+      int cacheSD = 0, origemCache = 0, cache = cacheDeclarado(sd, cr, bh, &cacheSD, &origemCache);
       s.cacheNegado = cache < 0;
       int explicito = metadadosFaixas(p, fim, &s);
       metadadosFiltro(p, fim, nomeFonte, s.descricao, titulo, explicito, &s);
@@ -1391,12 +1520,11 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
       //    js.h: procurar solto pega a primeira ocorrencia, que nem sempre e a
       //    que se quer. Nas respostas que deu para inspecionar aqui o js_texto
       //    solto daria o mesmo resultado; ancorar e seguro de graca.
-      { const char *bh = objetoRaiz(p, fim, "behaviorHints");
-        if (bh) {
-          js_texto_raiz_em(bh, fim, "bingeGroup", s.bingeGroup, sizeof s.bingeGroup);
-          js_texto_raiz_em(bh, fim, "videoHash", s.videoHash, sizeof s.videoHash);
-          lerProxyHeaders(bh, fim, s.cabecalhos, sizeof s.cabecalhos);
-        } }
+      if (bh) {
+        js_texto_raiz_em(bh, fim, "bingeGroup", s.bingeGroup, sizeof s.bingeGroup);
+        js_texto_raiz_em(bh, fim, "videoHash", s.videoHash, sizeof s.videoHash);
+        lerProxyHeaders(bh, fim, s.cabecalhos, sizeof s.cabecalhos);
+      }
       // Preserve both sibling fields, as official Nuvio does. Title often
       // carries the provider/release while description carries size/language.
       if (titulo[0] && strcmp(titulo, s.descricao)) {
@@ -1409,7 +1537,7 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
       snprintf(s.provedor, sizeof s.provedor, "%s", provedor);
       snprintf(texto, sizeof texto, "%s %s %s %s", s.rotulo, s.descricao, titulo, s.arquivo);
       for (char *q = texto; *q; q++) if (*q == '\n') *q = ' ';
-      s.usenetPonte = ponteUsenet(p, fim, &s, texto);
+      s.usenetPonte = ponteUsenet(sd, bh, &s, texto);
       s.usenet = s.usenetPonte != STREAM_USENET_NENHUMA;
       s.altura = contem(texto, "4320") || token(texto, "8k") ? 4320 :
                  contem(texto, "2160") || token(texto, "4k") || token(texto, "uhd") ? 2160 :
@@ -1462,7 +1590,7 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
         } else { s.emCache = textoRes > 0; s.foraCache = textoRes < 0; }
         if (s.infoHash[0] && !s.url[0]) {
           semLink++;
-          if (objetoRaiz(p, fim, "clientResolve")) comCR++;
+          if (cr) comCR++;
           if (s.emCache) emCacheDito++;
           if (s.foraCache) foraDe[cache < 0 && origemCache ? origemCache : 4]++;
         }

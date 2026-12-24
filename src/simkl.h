@@ -83,6 +83,8 @@ const char *simkl_aviso_sem_vinculo(int querSimkl);
 // playback (o que o DELETE pede), na mesma posicao do item; pode ser NULL.
 // Item sem ids.imdb nao entra: sem imdb nao ha arte, fonte nem retomada.
 int simkl_ler_playback(const char *json, CatItem *dst, long long *ids, int max);
+int simkl_ler_playback_ids(const char *json, CatItem *dst, long long *ids,
+                           long long *simklIds, int max);
 
 // GET /sync/all-items/<shows|anime>/watching -> o PROXIMO episodio de cada
 // serie ou anime (next_to_watch "S02E05"), com progresso 0 e o last_watched_at
@@ -110,8 +112,21 @@ int simkl_e_a_seguir(const char *id);
 
 // O Plan to Watch inteiro (filmes e series), com naLista = 1.
 int simkl_plantowatch(CatItem *saida, int max);
+// 1 depois que uma leitura do Plan to Watch desta sessao foi aplicada a `ptw`.
+// Escritas locais marcam o titulo escrito, mas nao substituem essa leitura
+// inicial como prova para remover outros titulos.
+int simkl_plantowatch_pronto(void);
+// 1 so quando essa leitura e completa, sem corte de capacidade/parse, e a copia
+// da biblioteca foi conferida com o Simkl nesta sessao. Ausencia so e prova
+// de remocao ja satisfeita com este bit; cache velho ou indisponivel nao vale.
+int simkl_plantowatch_conclusivo(void);
+// 1 quando a presenca de `imdb` tem prova suficiente para uma remocao
+// destrutiva: presenca em leitura atual e integralmente parseada, mesmo que
+// a saida da tela esteja cortada, ou escrita de adicao confirmada nesta sessao.
+int simkl_plantowatch_remocao_provada(const char *imdb);
 // 1 quando `imdb` estava no Plan to Watch na ultima leitura (ou foi posto la
-// por este app depois dela). E a GUARDA do "-": ver simkl_lista_tipo.
+// por este app depois dela). E so indice local; para escrita destrutiva ver
+// simkl_plantowatch_remocao_provada.
 int simkl_na_plantowatch(const char *imdb);
 
 // --- historico visto do Simkl de OUTRO perfil desta TV (issue #643) ----------
@@ -161,9 +176,16 @@ enum { SMK_OP_NENHUMA = 0, SMK_OP_PENDENTE, SMK_OP_CONFIRMADA, SMK_OP_FALHA };
 // em "completed", apagaria o que a pessoa assistiu.
 int simkl_lista_tipo(const char *imdb, const char *tipo, int adicionar);
 int simkl_lista_estado(void);
+// Prova de criacao da ultima adicao. Hoje sempre 0: a resposta documentada do
+// Simkl nao distingue criacao de item que ja estava na mesma lista.
+int simkl_lista_criou(const char *imdb, const char *tipo);
 
 // POST /sync/ratings (1 a 10), num fio. 0 sem vinculo ou imdb/nota invalidos.
 int simkl_avaliar(const char *imdb, const char *tipo, int nota);
+int simkl_avaliar_rev(const char *imdb, const char *tipo, int nota, int perfil, unsigned long long rev,
+                      const char *hexDono, const char *vinculo, int conferirRemota);
+int simkl_nota_vinculo(int perfil, char *out);
+int simkl_nota_conta(int perfil, const char *vinculo, char *out, size_t tam);
 
 // DELETE /sync/playback/<id> do item da fileira, num fio. `imdb` e a chave
 // composta da fileira ("tt:S:E" ou "tt"). 0 quando nao ha id conhecido — o

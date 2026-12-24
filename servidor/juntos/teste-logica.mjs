@@ -252,27 +252,24 @@ test("reacoes: so chaves conhecidas, 1 a cada 2 s; chat so do celular e so se li
   assert.equal(x.l.conectar(bil("q", "celular")).codigo, 4403);
 });
 
-test("next episode: readiness and timeout never bypass the host lobby start", () => {
+test("proximo episodio: lobby com mini-barreira de 15 s; todos prontos comeca antes", () => {
   const x = tres();
   x.l.mensagem(tv("h"), { t: "cmd", op: "comecar" });
   x.andar(5000);
   const p = ultimaSala(x.l.mensagem(tv("r"), { t: "cmd", op: "proximo", ep: "tt1:1:2" }));
   assert.equal(p.rel.estado, "lobby");
   assert.equal(p.rel.ep, "tt1:1:2");
-  assert.equal(p.rel.auto, undefined);
+  assert.equal(p.rel.auto, x.rel.t + LIMITES.autoProximoMs);
   for (const q of ["h", "r"]) x.l.mensagem(tv(q), { t: "estado", st: "pronto" });
   assert.equal(x.l.s.rel.estado, "lobby");
-  x.l.mensagem(tv("f"), { t: "estado", st: "pronto" });
-  assert.equal(x.l.s.rel.estado, "lobby");
-  x.l.mensagem(tv("h"), { t: "cmd", op: "comecar" });
-  assert.equal(x.l.s.rel.estado, "tocando");
-  // Another episode also waits for explicit host consent.
+  const ult = x.l.mensagem(tv("f"), { t: "estado", st: "pronto" });
+  assert.equal(ultimaSala(ult).rel.estado, "tocando");
+  // e sem todos prontos, o prazo de 15 s comeca sozinho
   x.l.mensagem(tv("r"), { t: "cmd", op: "proximo", ep: "tt1:1:3" });
   x.l.mensagem(tv("h"), { t: "estado", st: "pronto" });
-  x.andar(15_000);
+  x.andar(LIMITES.autoProximoMs);
   x.l.alarme();
-  assert.equal(x.l.s.rel.estado, "lobby");
-  x.l.mensagem(tv("h"), { t: "cmd", op: "comecar" });
+  assert.equal(x.l.s.rel.estado, "tocando");
   assert.ok(x.l.s.membros.f.alc);
 });
 
@@ -310,10 +307,137 @@ test("QR do celular: codigo curto de uso unico e 10 min; crianca sem chat; so me
   assert.equal(x.l.resgatarCelular(ck).chat, 0, "perfil infantil: chat desligado");
 });
 
+test("pareamento persiste na sala sem confundir o celular offline com um socket ativo", () => {
+  const { l } = tres();
+  const pedido = l.mensagem(tv("h"), { t: "celular", chat: 1, gen: 42 });
+  const [qr] = msgs(pedido, "celular", "tv:h");
+  assert.equal(qr.gen, 42);
+  const primeira = l.conectar(l.resgatarCelular(qr.codigo), { chaveCelular: "chave-de-teste" });
+  assert.ok(primeira.ok);
+  const host = () => l.snapshot().membros.find((m) => m.id === "h");
+  assert.equal(host().celOn, true);
+  assert.equal(host().cel, true);
+  const [offline] = msgs(l.desconectar(primeira.cx), "membro");
+  assert.equal(offline.cel, true);
+  assert.equal(offline.celOn, false);
+  assert.ok(!JSON.stringify(l.snapshot()).includes("chave-de-teste"));
+  l.restaurar(structuredClone(l.serializar()));
+  assert.equal(host().cel, true);
+  assert.equal(host().celOn, false);
+  const r = l.conectar({ pessoa: "h", papel: "celular", chat: 1, sala: SALA }, { chaveCelular: "chave-de-teste" });
+  assert.ok(r.ok);
+  assert.deepEqual(r.fechar, []);
+  assert.equal(host().celOn, true);
+  const troca = l.conectar({ pessoa: "h", papel: "celular", sala: SALA }, { chaveCelular: "nova" });
+  assert.deepEqual(troca.fechar, [{ para: "cel:h", codigo: 4001, motivo: "substituido" }]);
+});
+
+test("salas antigas recuperam presença e pareamento sem expor a chave", () => {
+  const { l } = tres();
+  const s = structuredClone(l.serializar());
+  for (const membro of Object.values(s.membros)) delete membro.celOn;
+  Object.assign(s.membros.h, { cel: false, celK: "salva" });
+  Object.assign(s.membros.r, { cel: true, celK: "ativa" });
+  l.restaurar(s);
+  const membros = l.snapshot().membros;
+  assert.deepEqual(membros.map((m) => [!!m.cel, !!m.celOn]), [[true, false], [true, true], [false, false]]);
+  assert.ok(membros.every((m) => !("celK" in m)));
+});
+
 test("rajada de comandos: mais de 5 por segundo e recusada", () => {
   const x = tres();
   let recusados = 0;
   for (let i = 0; i < 8; i++)
     recusados += msgs(x.l.mensagem(tv("r"), { t: "cmd", op: "seek", pos: i }), "recusado").length;
   assert.equal(recusados, 3);
+});
+
+test("proximo: limpa imp ao trocar episodio sem titulo novo e aceita imp limpa opcional", () => {
+  const x = sala();
+  assert.ok(x.l.conectar(bil("h", "anfitriao", {
+    cfg: { ep: "tt1:1:1", titulo: "Serie", imp: { hash: "a".repeat(40), idx: 0, durMs: 2700000 }, codigo: "K7M2QX" },
+  })).ok);
+  assert.ok(x.l.conectar(bil("r")).ok);
+  const p1 = ultimaSala(x.l.mensagem(tv("h"), { t: "cmd", op: "proximo", ep: "tt1:1:2" }));
+  assert.equal(p1.rel.ep, "tt1:1:2");
+  assert.deepEqual(p1.cfg.imp, {});
+  assert.equal(p1.cfg.titulo, "Serie");
+  const p2 = ultimaSala(x.l.mensagem(tv("h"), {
+    t: "cmd",
+    op: "proximo",
+    ep: "tt1:1:3",
+    imp: { hash: "B".repeat(40), idx: 2, durMs: 3100000, url: "https://leak.invalid/file.mkv" },
+  }));
+  assert.equal(p2.rel.ep, "tt1:1:3");
+  assert.deepEqual(p2.cfg.imp, { hash: "b".repeat(40), idx: 2, durMs: 3100000 });
+});
+
+test("espera: anfitriao alterna entre 10, 20 e 60 s e o prazo respeita o valor", () => {
+  const x = tres();
+  x.l.mensagem(tv("h"), { t: "cmd", op: "comecar" });
+  x.andar(3000);
+  assert.equal(ultimaSala(x.l.mensagem(tv("h"), { t: "cmd", op: "espera", valor: 60 })).cfg.espera, 60);
+  assert.equal(ultimaSala(x.l.mensagem(tv("h"), { t: "cmd", op: "espera", valor: 10 })).cfg.espera, 10);
+  // convidado nao pode mudar espera nem valor fora de 10/20/60
+  assert.equal(msgs(x.l.mensagem(tv("r"), { t: "cmd", op: "espera", valor: 60 }), "recusado")[0].k, "so_anfitriao");
+  assert.equal(x.l.s.cfg.espera, 10);
+  x.l.mensagem(tv("h"), { t: "cmd", op: "espera", valor: 25 });
+  assert.equal(x.l.s.cfg.espera, 10);
+  // espera efetivamente dispara em 10 s (nao 20 s)
+  x.l.mensagem(tv("f"), { t: "estado", st: "carregando", pct: 20 });
+  x.andar(LIMITES.carregandoMs + 1);
+  x.l.alarme();
+  assert.equal(x.l.s.rel.estado, "esperando");
+  x.andar(10_000);
+  x.l.alarme();
+  assert.equal(x.l.s.rel.estado, "tocando");
+});
+
+test("ola: aceita plataforma windows", () => {
+  const x = tres();
+  const out = x.l.mensagem(tv("r"), { t: "ola", plat: "windows", nivel: "A", rtt: 30 });
+  const m = out.envios.find((e) => e.msg.t === "membro")?.msg;
+  assert.equal(m.plat, "windows");
+  assert.equal(ultimaSala(out).membros.find((it) => it.id === "r").plat, "windows");
+});
+
+
+test("catalogo novo da regua: fogo, festa, curtir, que_cena e volta_10s chegam a sala", () => {
+  const x = tres();
+  for (const k of ["fogo", "festa", "curtir"]) {
+    const out = x.l.mensagem(tv("h"), { t: "reacao", k });
+    assert.deepEqual(msgs(out, "reacao", "*"), [{ t: "reacao", de: "h", k }]);
+    x.andar(LIMITES.reacaoMs + 1);
+  }
+  for (const k of ["que_cena", "volta_10s"]) {
+    const out = x.l.mensagem(tv("r"), { t: "frase", k });
+    assert.deepEqual(msgs(out, "frase", "*"), [{ t: "frase", de: "r", k }]);
+    x.andar(LIMITES.reacaoMs + 1);
+  }
+});
+
+test("moderar: anfitriao passa controle ao alvo e remove membro com TV e celular", () => {
+  const x = tres();
+  const pas = x.l.mensagem(tv("h"), { t: "moderar", acao: "anfitriao", quem: "r" });
+  assert.equal(x.l.s.anf, "r");
+  assert.deepEqual(msgs(pas, "aviso", "*")[0], { t: "aviso", k: "anfitriao", quem: "r" });
+  assert.equal(ultimaSala(pas).membros.find((m) => m.id === "r").anf, true);
+  assert.equal(ultimaSala(pas).membros.find((m) => m.id === "h").anf, false);
+
+  // Quem deixou de ser anfitriao nao modera mais.
+  const neg = x.l.mensagem(tv("h"), { t: "moderar", acao: "remover", quem: "f" });
+  assert.equal(neg.envios.length, 0);
+  assert.ok(x.l.s.membros.f);
+
+  const rem = x.l.mensagem(tv("r"), { t: "moderar", acao: "remover", quem: "f" });
+  assert.ok(!x.l.s.membros.f);
+  assert.deepEqual(msgs(rem, "aviso", "*")[0], { t: "aviso", k: "saiu", quem: "f", nome: "F" });
+  assert.ok(rem.fechar.some((f) => f.para === "pessoa:f" && f.codigo === 4403 && f.motivo === "removido"));
+  assert.ok(!ultimaSala(rem).membros.some((m) => m.id === "f"));
+
+  // O anfitriao nao remove a si mesmo nem passa controle para ausente.
+  assert.equal(x.l.mensagem(tv("r"), { t: "moderar", acao: "remover", quem: "r" }).envios.length, 0);
+  x.l.desconectar(tv("h"));
+  assert.equal(x.l.mensagem(tv("r"), { t: "moderar", acao: "anfitriao", quem: "h" }).envios.length, 0);
+  assert.equal(x.l.s.anf, "r");
 });

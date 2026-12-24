@@ -8,7 +8,7 @@
 static int ajusteAparelho(int op) {
   switch (op) {
     case AJ_DV7: case AJ_SOURCE_BADGE_POSITION: case AJ_DV7_MAPPING: case AJ_DV_AUDIO: case AJ_MP4_BD_TEST: return 0;
-    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE: case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO: case AJ_EXT_AUDIO_AUTO: return 0;
+    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE: case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO: case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: return 0;
     case AJ_UPDATE_NOTIFICATIONS: case AJ_REMEMBER_PROFILE: return 0;
     case AJ_SHOW_SKIP_INTRO: case AJ_SHOW_SKIP_RECAP: case AJ_SHOW_SKIP_CREDITS: return 0;
     case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_FUNDO:
@@ -222,6 +222,7 @@ static char *ajustesDeviceSnapshot(void) {
   jsw_ci(&w, "c_memory_chosen", memoriaEscolhida);
   jsw_ci(&w, "c_library_chosen", bibliotecaFonteEscolhida);
   jsw_ci(&w, "c_language_source", idiomaFonteGravada);
+  jsw_ci(&w, "c_escalaTextoVersaoLocal", ESCALA_TEXTO_VERSAO);
   jsw_obj_fim(&w);
   char order[EX_NFONTES * 8] = ""; size_t n = 0;
   for (int i = 0; i < EX_NFONTES; i++) n += (size_t)snprintf(order + n, sizeof order - n, "%d ", ajustes_nota_fonte(i));
@@ -267,6 +268,11 @@ static int ajustesDeviceAplicar(const char *json) {
   int changed = 0;
   ajustesSnapshotAtual();
   if (ajJsonGet(dev, end, "values", &values, &ve)) {
+    int escalaVersao = 0;
+    if (ajJsonGet(values, ve, "c_escalaTextoVersaoLocal", &v, &f)) {
+      char *tail; long n = strtol(v, &tail, 10);
+      if (tail == f && n >= 0 && n <= INT_MAX) escalaVersao = (int)n;
+    }
     for (int i = 0; i < AJ_N; i++) if (ajusteAparelho(i)) {
       char key[96]; snprintf(key, sizeof key, "c_%s", CHAVE[i]);
       int legacyOpacity = 0;
@@ -280,6 +286,8 @@ static int ajustesDeviceAplicar(const char *json) {
       if (legacyOpacity && (num < 0 || num > 4)) continue;
       int next = legacyOpacity ? leg_opacidade_secundaria_migrar((int)num) : limita(i, (int)num);
       if (i == AJ_VIDRO && next == 0 && layout_tv_ativo()) next = 2;
+      if (i == AJ_ESCALA_TEXTO && escalaVersao < ESCALA_TEXTO_VERSAO && next == 0)
+        next = valorPadrao[AJ_ESCALA_TEXTO];
       if (next != valor[i]) { valor[i] = next; changed++; }
     }
     struct { const char *key; int *value; int min, max; } extra[] = {
@@ -347,7 +355,12 @@ static int ajustesDeviceAplicar(const char *json) {
   ppCarregar(); fanartCarregar(); animeskipCarregar(); seekrCarregar(); p2pCarregar(); pstCarregar();
   ajustes_provedores_abrir_sessao();
   fil_recarregar(); fonteregra_carregar(); fontefalha_config_ler();
-  ltv_pref_carregar(perfis_ativo()); ltv_urls_carregar(perfis_ativo());
+  { LtvUrl antes[LTV_URLS_MAX], depois[LTV_URLS_MAX];
+    int na = ltv_urls_copiar(antes, LTV_URLS_MAX), nd;
+    ltv_pref_carregar(perfis_ativo()); ltv_urls_carregar(perfis_ativo());
+    nd = ltv_urls_copiar(depois, LTV_URLS_MAX);
+    // A lista que chegou (ou saiu) pela conta entra no Guia ja carregado.
+    if (na != nd || (nd && memcmp(antes, depois, sizeof *antes * (size_t)nd))) guia_fontes_mudaram(); }
   stalker_carregar(); xtream_carregar();
   jellyfin_carregar(); emby_carregar(); plex_carregar();
   plugins_iniciar(); selospacote_recarregar();

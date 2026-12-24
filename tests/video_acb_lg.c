@@ -2,15 +2,35 @@
 #include <time.h>
 #include <assert.h>
 #include <unistd.h>
+#include <pthread.h>
 // Antes do #undef __APPLE__: gl_compat.h (via ajustes.h) escolhe o GL do Mac.
 #include "ajustes.h"
 #undef __APPLE__
 static int fake_sleep(const struct timespec *, struct timespec *);
+static int fake_lock(pthread_mutex_t *mutex);
+#define pthread_mutex_lock fake_lock
 #define nanosleep fake_sleep
 #include "../src/video.c"
+#undef pthread_mutex_lock
 /* DTS-HD detection reads the MKV probe (mkv.c, not linked here): unknown. */
 int mkv_dts_kind(int numero) { (void)numero; return 0; }
 #undef nanosleep
+
+static int pararAntesDePublicar;
+static int fake_lock(pthread_mutex_t *mutex) {
+  if (mutex == &vidDimTrava && pararAntesDePublicar) {
+    pararAntesDePublicar = 0;
+    pararSessao();
+  }
+  return pthread_mutex_lock(mutex);
+}
+
+static void conferirVideoData(int largura, int altura) {
+  char dados[2048];
+  montarVideoData(dados, sizeof dados, "rect-media", "none", 2, 2, 2);
+  assert(js_num(dados, NULL, "width", -1) == largura);
+  assert(js_num(dados, NULL, "height", -1) == altura);
+}
 
 /* The official native HTTP payload reads device buffering preferences. */
 static int test_buffer_preset;
@@ -46,6 +66,9 @@ int dts_playback_enabled(void) { return 0; }
 int ajustes_audio_externo_auto(void) { return 0; }
 int ajustes_audio_externo_seguir(void) { return 0; }
 int audioext_pedido(const char *u) { (void)u; return 0; }
+void audioext_inicio_reproducao(const char *u) { (void)u; }
+unsigned audioext_pedido_geracao(void) { return 0; }
+int video_modo_live_consumir(void) { return 0; }
 const char *audioext_url(void) { return ""; }
 const char *audioext_cabecalhos(void) { return ""; }
 const char *audioext_nome(void) { return ""; }
@@ -54,6 +77,11 @@ int audioext_offset_ms(void) { return 0; }
 unsigned audioext_offset_geracao(void) { return 0; }
 int audioext_so_audio(void) { return 0; }
 int audioext_faixa(void) { return -1; }
+int proxyts_e_url(const char *u) { (void)u; return 0; }
+int proxyts_vod_seek_url(double t, char *s, size_t n) { (void)t; (void)s; (void)n; return 0; }
+int proxyts_vod_ativo(void) { return 0; }
+double proxyts_vod_deslocamento(void) { return 0.0; }
+double proxyts_vod_duracao(void) { return -1.0; }
 int audioext_faixa_dica(AudioExtFaixa *o) { (void)o; return 0; }
 int audioext_velocidade(void) { return 0; }
 int audioext_tocando(void) { return 0; }
@@ -67,6 +95,10 @@ void audioext_lembrar_faixa_serie(const AudioExtFaixa *f) { (void)f; }
 void audioext_reconexao_marcar(void) { }
 void audioext_seguir_evento(int t,int ms) { (void)t;(void)ms; }
 void audioext_sonda_cancelar(void) { }
+void doaw_fontes_abertas(void *m, void *d, int hls) { (void)m; (void)d; (void)hls; }
+void doaw_limpar(void) { }
+void dts_engine_set_external_open_hook(void (*fn)(void *, void *, int)) { (void)fn; }
+void dts_playback_next_receiver_core(int (*probe)(void)) { (void)probe; }
 int dts_engine_probe_audio_cancelled(const char *u,const char *h,DtsTrack *o,int m,const int *c) {
   (void)u;(void)h;(void)o;(void)m;(void)c; assert(0); return -1;
 }
@@ -81,16 +113,20 @@ void dts_playback_next_external_speed(int r) { (void)r; }
 void dts_playback_next_external_track(int s) { (void)s; }
 DtsPlayback *dts_playback_start(const char *url,const char *headers,int audio_stream,double position,
                                int paused,const char *window,int major,const DtsTrack *selected,
-                               int ordinal,int count) {
+                               int ordinal,int count, int ordinal_confirmed,int subtype_exact) {
   (void)url;(void)headers;(void)audio_stream;(void)position;(void)paused;(void)window;
-  (void)major;(void)selected;(void)ordinal;(void)count;assert(0);return NULL;
+  (void)major;(void)selected;(void)ordinal;(void)count;(void)ordinal_confirmed;(void)subtype_exact;assert(0);return NULL;
 }
 /* No HTTP or decoder is started by native dispatcher fixtures. */
 static DtsBufferInfo movie_snapshot;
 static int movie_active, movie_stops;
 static unsigned movie_stop_session;
+static int movie_direct=-1;
 int moviebuffer_url(const char *s,const char *h,int m,char *o,size_t n) {
-  (void)s;(void)h;(void)m;(void)o;(void)n;return 0;
+  (void)s;(void)h;(void)m;(void)o;(void)n;movie_direct=0;return 0;
+}
+int moviebuffer_url_inicio(const char *s,const char *h,int m,char *o,size_t n,int d) {
+  (void)s;(void)h;(void)m;(void)o;(void)n;movie_direct=d;return 0;
 }
 int moviebuffer_info(DtsBufferInfo *out) { *out=movie_snapshot;return movie_active; }
 void moviebuffer_stop(void) { movie_stops++;movie_stop_session=sessao;movie_active=0; }
@@ -152,18 +188,36 @@ static int fake_state(long h,int app,int play,long *task) { assert(h==acb && app
 static int fake_window(long h,long x,long y,long w,long height,int full,long *task) {
   (void)x;(void)y;(void)full;assert(h==acb && w && height && task);windows++;return 1;
 }
+static int custom_windows, custom_falha;
+static long cw_sx,cw_sy,cw_sw,cw_sh,cw_dx,cw_dy,cw_dw,cw_dh;
+static int fake_window_custom(long h,long sx,long sy,long sw,long sh,
+                              long dx,long dy,long dw,long dh,int full,long *task) {
+  (void)full;assert(h==acb && sw && sh && dw && dh && task);
+  cw_sx=sx;cw_sy=sy;cw_sw=sw;cw_sh=sh;cw_dx=dx;cw_dy=dy;cw_dw=dw;cw_dh=dh;
+  custom_windows++;return !custom_falha;
+}
 static int fake_connect(long h,int sink,long *task) { assert(h==acb && !sink && task);connects++;return 1; }
 static int fake_data(long h,const char *data,long *task) { assert(h==acb && data && task);return 1; }
 static AcbBind *snapshot(void) {
   AcbBind *b=malloc(sizeof *b);assert(b);b->sessao=sessao;b->acb=acb;b->tipo=acbTipoAtual;snprintf(b->midia,sizeof b->midia,"%s",midia);return b;
 }
 static void reset_calls(void) { media_calls=state_calls=windows=connects=sleeps=0;change_at_sleep=0; }
-static int native_audio_calls;
+static int native_audio_calls, native_audio_index = -1;
+static int native_seek_calls, native_seek_ms = -1;
 static int fake_native_audio(LSHandle *h,const char *uri,const char *payload,
                              Filtro cb,void *ctx,unsigned long *token,void *error) {
+  const char *ix;
   (void)h;(void)cb;(void)ctx;(void)token;(void)error;
-  assert(!strcmp(uri,"luna://com.webos.media/selectTrack"));
-  assert(strstr(payload,"\"type\":\"audio\""));native_audio_calls++;return 1;
+  if (!strcmp(uri,"luna://com.webos.media/seek")) {
+    ix = strstr(payload,"\"position\":");
+    native_seek_ms = ix ? atoi(ix + 11) : -1;
+    native_seek_calls++;return 1;
+  }
+  if (strcmp(uri,"luna://com.webos.media/selectTrack")) return 1;
+  assert(strstr(payload,"\"type\":\"audio\""));
+  ix = strstr(payload,"\"index\":");
+  native_audio_index = ix ? atoi(ix + 8) : -1;
+  native_audio_calls++;return 1;
 }
 static int startup_selects, startup_plays, startup_subscribes;
 static const char *fake_load_payload(LSMessage *m) { (void)m;return "{\"returnValue\":true,\"mediaId\":\"live-test\"}"; }
@@ -175,6 +229,17 @@ static int fake_startup_call(LSHandle *h,const char *uri,const char *payload,
   if (strstr(uri,"/play")) {
     assert(startup_subscribes == 1);
     startup_plays++;
+  }
+  return 1;
+}
+static char carga_load[8192];
+static int cargas_load;
+static int fake_captura_load(LSHandle *h,const char *uri,const char *payload,
+                             Filtro cb,void *ctx,unsigned long *token,void *error) {
+  (void)h;(void)cb;(void)ctx;(void)token;(void)error;
+  if (strstr(uri,"/load")) {
+    snprintf(carga_load,sizeof carga_load,"%s",payload);
+    cargas_load++;
   }
   return 1;
 }
@@ -190,7 +255,54 @@ static int fake_leg_call(LSHandle *h,const char *uri,const char *payload,
   }
   leg_calls++;return 1;
 }
+static void *escritorDimensoes(void *arg) {
+  uintptr_t qual = (uintptr_t)arg;
+  int i;
+  for (i = 0; i < 12000; i++) {
+    unsigned origem = __atomic_load_n(&sessao, __ATOMIC_ACQUIRE);
+    if (qual) dimensoesPublicar(origem, 1920, 1080, 1);
+    else dimensoesPublicar(origem, 3840, 1606, 1);
+    if ((i & 127) == 0) dimensoesInvalidar();
+  }
+  return NULL;
+}
+static void *leitorDimensoes(void *arg) {
+  int i;
+  (void)arg;
+  for (i = 0; i < 60000; i++) {
+    int w, h, decoder = video_decoder_dimensoes(&w, &h);
+    if (decoder)
+      assert((w == 3840 && h == 1606) || (w == 1920 && h == 1080));
+    else
+      assert(w == 0 && h == 0);
+  }
+  return NULL;
+}
+
 int main(void) {
+  /* Saved exact seconds go in the native load as milliseconds, inside the
+   * measured transmission object and after the add-on headers. A plain open
+   * keeps the old payload, and reconnects reuse the same direct-start shape. */
+  bus=(LSHandle *)(uintptr_t)1;ligado=1;protetorLigado=1;modoLoad=0;
+  lsCall=fake_captura_load;cargas_load=0;carga_load[0]=0;
+  video_definir_cabecalhos("Referer: https://fixture.invalid/\nUser-Agent: FixturePlayer");
+  assert(video_tocar_retomada("http://fixture.invalid/movie.mkv",1420.5,0.0));
+  assert(cargas_load==1);
+  assert(strstr(carga_load,"\"transmission\":{\"httpHeader\":{\"referer\":\"https://fixture.invalid/\",\"userAgent\":\"FixturePlayer\"},\"playTime\":{\"start\":1420500}},"));
+  assert(movie_direct==1);
+  carga_load[0]=0;
+  assert(video_tocar("http://fixture.invalid/movie.mkv"));
+  assert(!strstr(carga_load,"\"playTime\""));
+  assert(movie_direct==0);
+  carga_load[0]=0;
+  assert(recarregarMesmaFonte(900.25,-1,-1,""));
+  assert(strstr(carga_load,"\"playTime\":{\"start\":900250}"));
+  video_definir_cabecalhos(NULL);
+  carga_load[0]=0;
+  assert(video_tocar_retomada("http://fixture.invalid/movie.mkv",122.25,0.0));
+  assert(strstr(carga_load,"\"transmission\":{\"playTime\":{\"start\":122250}},"));
+  ligado=0;midia[0]=0;lsCall=NULL;pararSessao();
+
   /* #773: old webOS omits trackNum. Every entry must still be selectable:
    * numero -1 maps to setSubtitleEnable(false) in video_escolher_legenda,
    * which is the "Subtitles 0, all disabled" report. And the key search must
@@ -244,6 +356,61 @@ int main(void) {
     assert(startup_plays == 1 && startup_subscribes == 1);
   }
   midia[0]=0;
+
+  /* #701: a reload can reach loadCompleted before sourceInfo. The saved audio
+   * row must survive that ordering and be applied when the track list arrives,
+   * exactly once; otherwise the new pipeline silently stays on its default. The
+   * seek already sent at loadCompleted is repeated after that late selectTrack,
+   * because changing tracks restarts decoding. */
+  ligado=1;snprintf(midia,sizeof midia,"late-audio-media");
+  nAudio=nLeg=0;audioAtual=0;audioAoCarregar=1;audioInfoVisto=0;legAoCarregar=-1;legUrlAoCarregar[0]=0;
+  recarregarPausa=0;posAoCarregar=1800.0;audioPosDepoisSeg=-1.0;
+  native_audio_calls=0;native_audio_index=-1;native_seek_calls=0;native_seek_ms=-1;lsCall=fake_native_audio;
+  eventoPayload("{\"loadCompleted\":{}}",sessao);
+  assert(audioAoCarregar==1 && native_audio_calls==0);
+  assert(native_seek_calls==1 && native_seek_ms==1800000);
+  eventoPayload("{\"sourceInfo\":{\"programInfo\":[{\"audioTrackInfo\":[{\"language\":\"en\",\"codec\":\"aac\",\"channels\":2},{\"language\":\"pt\",\"codec\":\"ac3\",\"channels\":6}],\"subtitleTrackInfo\":[]}]}}",sessao);
+  assert(audioAoCarregar==-1 && audioAtual==1);
+  assert(native_audio_calls==1 && native_audio_index==1);
+  assert(native_seek_calls==2 && native_seek_ms==1800000);
+  assert(audioPosDepoisSeg==-1.0);
+  /* When the reload seek is only scheduled, the late selectTrack cancels that
+   * timer and sends the same command once, after the track change. */
+  nAudio=nLeg=0;audioAtual=0;audioAoCarregar=1;audioInfoVisto=0;
+  recarregarPausa=-1;posAoCarregar=1800.0;audioPosDepoisSeg=-1.0;
+  seekEm=seekEnvEm=seekRetryEm=0;seekAlvo=0.0;
+  native_audio_calls=0;native_audio_index=-1;native_seek_calls=0;native_seek_ms=-1;
+  eventoPayload("{\"loadCompleted\":{}}",sessao);
+  assert(native_seek_calls==0 && seekEm && seekAlvo==1800.0);
+  eventoPayload("{\"sourceInfo\":{\"programInfo\":[{\"audioTrackInfo\":[{\"language\":\"en\",\"codec\":\"aac\",\"channels\":2},{\"language\":\"pt\",\"codec\":\"ac3\",\"channels\":6}],\"subtitleTrackInfo\":[]}]}}",sessao);
+  assert(native_audio_calls==1 && native_audio_index==1);
+  assert(native_seek_calls==1 && native_seek_ms==1800000);
+  assert(!seekEm && !seekRetryEm && audioPosDepoisSeg==-1.0);
+  /* The ordering that already worked (list first, loadCompleted second) still
+   * selects the same row once, not twice, and does not repeat the seek. */
+  nAudio=nLeg=0;audioAtual=0;audioAoCarregar=1;audioInfoVisto=0;
+  recarregarPausa=0;posAoCarregar=1800.0;audioPosDepoisSeg=-1.0;
+  native_audio_calls=0;native_audio_index=-1;native_seek_calls=0;native_seek_ms=-1;
+  eventoPayload("{\"sourceInfo\":{\"programInfo\":[{\"audioTrackInfo\":[{\"language\":\"en\",\"codec\":\"aac\",\"channels\":2},{\"language\":\"pt\",\"codec\":\"ac3\",\"channels\":6}],\"subtitleTrackInfo\":[]}]}}",sessao);
+  eventoPayload("{\"loadCompleted\":{}}",sessao);
+  assert(audioAoCarregar==-1 && audioAtual==1);
+  assert(native_audio_calls==1 && native_audio_index==1);
+  assert(native_seek_calls==1 && native_seek_ms==1800000);
+  /* A seek the user makes before the late list wins over replaying the reload
+   * target after selectTrack. */
+  nAudio=nLeg=0;audioAtual=0;audioAoCarregar=1;audioInfoVisto=0;
+  recarregarPausa=0;posAoCarregar=1800.0;audioPosDepoisSeg=-1.0;
+  native_audio_calls=0;native_audio_index=-1;native_seek_calls=0;native_seek_ms=-1;
+  eventoPayload("{\"loadCompleted\":{}}",sessao);
+  assert(native_seek_calls==1 && native_seek_ms==1800000 && audioPosDepoisSeg==1800.0);
+  video_buscar(1900.0);
+  assert(audioPosDepoisSeg==-1.0);
+  eventoPayload("{\"sourceInfo\":{\"programInfo\":[{\"audioTrackInfo\":[{\"language\":\"en\",\"codec\":\"aac\",\"channels\":2},{\"language\":\"pt\",\"codec\":\"ac3\",\"channels\":6}],\"subtitleTrackInfo\":[]}]}}",sessao);
+  assert(native_audio_calls==1 && native_audio_index==1);
+  assert(native_seek_calls==1 && native_seek_ms==1800000);
+  seekEm=seekEnvEm=seekRetryEm=0;
+  audioAoCarregar=-1;ligado=0;midia[0]=0;nAudio=0;native_audio_calls=0;native_seek_calls=0;lsCall=NULL;
+
   /* OLED A1: LG rejects DTS and returns an empty string, followed by a video
    * array. That video must never become a fake H264 audio track. */
   eventoPayload("{\"sourceInfo\":{\"programInfo\":[{\"numAudioTracks\":0,\"audioTrackInfo\":\"\",\"videoTrackInfo\":[{\"codec\":\"H264\"}],\"subtitleTrackInfo\":\"\"}]}}",sessao);
@@ -367,7 +534,7 @@ int main(void) {
    * arrive while Load is executing, before prepared metadata is published. */
   acb=0;snprintf(expWin,sizeof expWin,"webos6-window");sdlExpJanela=fake_exported_window;
   dtsSessao=(DtsPlayback *)(uintptr_t)1;dtsRevisao=0;dtsLegAntes=-1;
-  pronto=tocando=viuVideo=0;midia[0]=0;bindPendente=0;
+  pronto=tocando=0;dimensoesInvalidar();midia[0]=0;bindPendente=0;
   memset(&pump_status,0,sizeof pump_status);
   pump_events[0]="{\"videoInfo\":{\"width\":1920,\"height\":1080,\"hdrType\":\"HDR10\"}}";
   pump_events[1]="{\"loadCompleted\":{}}";
@@ -435,6 +602,87 @@ int main(void) {
   dtsSessao=NULL;
   pararSessao();
   assert(!video_webos_hdr_observado());
+
+  expWin[0] = 0;
+  pararAntesDePublicar = 1;
+  eventoPayload("{\"videoInfo\":{\"width\":3840,\"height\":1606}}", sessao);
+  assert(!pararAntesDePublicar);
+  assert(!video_decoder_anunciou() && video_largura()==0 && video_altura()==0);
+  conferirVideoData(1920, 1080);
+
+  /* #701 bench boundary: video_janela_fonte passes source+destination through
+   * to AcbAPI_setCustomDisplayWindow without knowing whether the source size
+   * belongs to the current decoder. A stale 1920x1080 "full frame" is thus
+   * passed verbatim even when the real new frame will be 3840x1606. */
+  acb=777;snprintf(midia,sizeof midia,"rect-media");ligado=1;semUms=0;
+  fonX=-1;dstX=-1;janX=janY=janW=janH=0;dimensoesPublicar(sessao,3840,1606,1);
+  acbJanela=fake_window;acbJanelaCustom=fake_window_custom;
+  windows=custom_windows=0;
+  video_janela_fonte(0,0,1920,1080,0,139,1920,803);
+  assert(custom_windows==1 && cw_sx==0 && cw_sy==0 && cw_sw==1920 && cw_sh==1080);
+  assert(cw_dx==0 && cw_dy==139 && cw_dw==1920 && cw_dh==803);
+  assert(fonX==0 && fonW==1920 && fonH==1080 && dstY==139 && dstH==803);
+  /* A simple window is a different backend call: it carries only destination
+   * and clears the module's custom source/destination cache. Existing TV
+   * measurements in this file's production comments say this simple window
+   * over a crop restores the whole frame; this bench proves the boundary and
+   * cache transition, not the physical scaler. */
+  video_janela(0,139,1920,803);
+  assert(windows==1 && custom_windows==1 && fonX<0 && dstX<0);
+  assert(janX==0 && janY==139 && janW==1920 && janH==803);
+
+  /* #701 review race: a new playback session invalidates the dimensions of
+   * the previous decoder. Even if a reader still sees the old decoder flag in
+   * flight, width/height are invalid and cannot be mistaken for the old frame. */
+  dimensoesPublicar(sessao,3840,1606,1);
+  assert(video_largura()==3840 && video_altura()==1606 && video_decoder_anunciou());
+  dimensoesInvalidar();
+  assert(video_largura()==0 && video_altura()==0 && !video_decoder_anunciou());
+  /* The next normal videoInfo publishes the complete new pair before opening
+   * the decoder flag consumed by the player. */
+  eventoPayload("{\"videoInfo\":{\"width\":3840,\"height\":1606,\"hdrType\":\"none\"}}",sessao);
+  assert(video_decoder_anunciou() && video_largura()==3840 && video_altura()==1606);
+  conferirVideoData(3840, 1606);
+  eventoPayload("{\"videoInfo\":{\"hdrType\":\"HDR10\"}}",sessao);
+  assert(video_decoder_anunciou() && video_largura()==3840 && video_altura()==1606);
+  /* A metadata-only videoInfo does not resurrect dimensions from the previous
+   * title: without both current dimensions the player stays on simple window. */
+  dimensoesInvalidar();
+  eventoPayload("{\"videoInfo\":{\"hdrType\":\"HDR10\"}}",sessao);
+  assert(video_decoder_anunciou() && video_largura()==0 && video_altura()==0);
+  conferirVideoData(1920, 1080);
+  eventoPayload("{\"videoInfo\":{\"width\":3840}}", sessao);
+  conferirVideoData(3840, 1080);
+  dimensoesInvalidar();
+  eventoPayload("{\"videoInfo\":{\"height\":1606}}", sessao);
+  conferirVideoData(1920, 1606);
+
+  /* Two writers stand for the Luna callback thread and the DTS pump touching
+   * the same publication path. The coherent snapshot must never mix one
+   * writer's width with the other's height, nor report decoder=1 on the zeroed
+   * invalidation state. */
+  dimensoesInvalidar();
+  { pthread_t e1, e2, leitor;
+    assert(pthread_create(&e1, NULL, escritorDimensoes, (void *)(uintptr_t)0) == 0);
+    assert(pthread_create(&e2, NULL, escritorDimensoes, (void *)(uintptr_t)1) == 0);
+    assert(pthread_create(&leitor, NULL, leitorDimensoes, NULL) == 0);
+    assert(pthread_join(e1, NULL) == 0);
+    assert(pthread_join(e2, NULL) == 0);
+    assert(pthread_join(leitor, NULL) == 0); }
+  dimensoesInvalidar();
+
+  /* If the backend rejects the crop, this session stops retrying crop: the
+   * first failure falls back to a simple window and later crop requests do not
+   * reach AcbAPI_setCustomDisplayWindow again. */
+  fonX=-1;dstX=-1;janX=janY=janW=janH=0;semUms=0;
+  windows=custom_windows=0;custom_falha=1;
+  video_janela_fonte(0,0,1920,1080,0,139,1920,803);
+  assert(custom_windows==1 && windows==1 && semUms==1);
+  custom_falha=0;
+  video_janela_fonte(0,0,960,540,0,139,1920,803);
+  assert(custom_windows==1 && semUms==1);
+  acbJanelaCustom=NULL;acb=0;ligado=0;midia[0]=0;
+
   puts("webOS ACB dispatch snapshot, stale generations, deferred VIDEO/MSE transitions, overrides and failed-init retry, early webOS 6 exported-window events and replacement pipeline tests passed");
   return 0;
 }

@@ -247,6 +247,7 @@ int main(void) {
   assert(valor[AJ_HERO_PASTA_DETALHES] == 0 && ajustes_hero_pasta_detalhes());
   // Guia TV v5: previa grande desligada de fabrica (vale o cartao do mock),
   // por perfil neste aparelho (ESC_PERFIL_LOCAL), chave propria.
+  assert(!ajIptvLinhaVisivel(AJ_GUIA_PREVIA_GRANDE));
   assert(valor[AJ_GUIA_PREVIA_GRANDE] == 1 && !ajustes_guia_previa_grande());
   assert(!strcmp(CHAVE[AJ_GUIA_PREVIA_GRANDE], "guiaPreviaGrandeLocal"));
   assert(somenteDesteAparelho(AJ_GUIA_PREVIA_GRANDE) && escopoDe(AJ_GUIA_PREVIA_GRANDE) == ESC_PERFIL_LOCAL);
@@ -408,9 +409,9 @@ int main(void) {
   valor[AJ_FUNDO_DIN] = 3; assert(ajustes_fundo_din() == 3);
   valor[AJ_FUNDO_DIN] = 9; assert(ajustes_fundo_din() == 0);   // arquivo de outra versao
   valor[AJ_FUNDO_DIN] = 0;
-  assert(OPCOES[AJ_FUNDO_DIN].n == 4 && !strcmp(OPCOES[AJ_FUNDO_DIN].valores[0], "Cinza") &&
+  assert(OPCOES[AJ_FUNDO_DIN].n == 5 && !strcmp(OPCOES[AJ_FUNDO_DIN].valores[0], "Cinza") &&
          !strcmp(OPCOES[AJ_FUNDO_DIN].valores[1], "Cor") && !strcmp(OPCOES[AJ_FUNDO_DIN].valores[2], "Imersivo") &&
-         !strcmp(OPCOES[AJ_FUNDO_DIN].valores[3], "Cinza escuro"));
+         !strcmp(OPCOES[AJ_FUNDO_DIN].valores[3], "Cinza escuro") && !strcmp(OPCOES[AJ_FUNDO_DIN].valores[4], "Brilho"));
   assert(!strcmp(i18n(OPCOES[AJ_FUNDO_DIN].rotulo), "Dynamic layout background"));
   assert(!strcmp(i18n(OPCOES[AJ_FUNDO_DIN].valores[0]), "Gray") && !strcmp(i18n(OPCOES[AJ_FUNDO_DIN].valores[2]), "Immersive"));
   assert(OPCOES[AJ_FUNDO_DIN_COR].n == 17 && !strcmp(OPCOES[AJ_FUNDO_DIN_COR].valores[valor[AJ_FUNDO_DIN_COR]], "Oceano"));

@@ -43,7 +43,8 @@
   0,                /* desfoque da barra moderna: ligado (perfil) */
   0,                /* mostrar destaque: ligado */
   0,                /* catalogos do destaque: leitura */
-  0,                /* fundo da escolha de perfil: automatico (padrao de fabrica, #90) */
+  /* fundo da escolha de perfil: automatico (padrao de fabrica, #90) */
+  PS_FUNDO_LISTRAS, /* Fluxo00 na 2.1. Os indices persistidos dos cinco fundos continuam iguais. */
   0,                /* local do descobrir: na busca */
   // DESLIGADO por padrao: o cartaz ja traz o titulo impresso na arte, e repetir
   // o nome logo abaixo e a mesma informacao duas vezes ocupando altura de
@@ -320,7 +321,7 @@
   0, /* glass quality: Automatica */
   0, /* Dynamic layout background (#205): Gray */
   12, /* Dynamic layout background colour (#205): Ocean */
-  0, /* text and component scale: 85% */
+  ESCALA_TEXTO_PADRAO, /* text and component scale: 100% */
   0, 0, /* prefer binge group (the hand pick for the whole show + the auto memory) Ligado, across sessions Ligado */
   0, 5, /* reuse last link: Ligado (owner, 16/10), 24 h */
   1, /* title page row spacing: Normal */
@@ -453,4 +454,8 @@
   0, /* senseByokChave (acao: editor local privado 0600) */
   0, /* senseByokApagar (acao: remover chave local) */
   0, /* Configurar um servidor · Guiado: acao */
+  0, /* dormiuLocal: On */
   0, /* Remover kit de Home: acao */
+  1, /* Downmix estéreo Android: desligado (V_LIGA: 1 = off) */
+  0, /* Progresso da temporada: barras */
+  0, /* Estilo de página: Vitrine (17/12/2026; 1 = Órbita) */

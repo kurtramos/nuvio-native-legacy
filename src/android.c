@@ -17,6 +17,7 @@
 #include <android/log.h>
 #include <jni.h>
 #include <pthread.h>
+#include <sys/resource.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -233,6 +234,44 @@ static void armarRelatorDeQueda(void) {
   fflush(stdout);
 }
 
+// LEGENDAS ASS (libass hybrid, como no .tpk). Antes de qualquer fio do app:
+//  - os fios de evento do libass seguem os CPUs que o app pode usar
+//    (assrender_fios_ambiente);
+//  - armv7 (TVs de 32 bits, como a TCL do dono) = TV lenta (dono 25/11/2026):
+//    as regras de TV lenta do .tpk (resolucao 50 % nas cenas pesadas, pedido
+//    adiante pelo pico) e o modo de desempenho do mpvNova
+//    (LIBASS_EXPERIMENTAL_EDGES=1: no teste do NuvioTV num Android TV armv7,
+//    85 -> 48 ms por quadro na mediana; muda alguns pixels), e o modo de
+//    resolucao padrao Low auto (o do Tizen 4/5). arm64 fica com a saida exata
+//    e High auto. Um valor posto a mao (teste) ou salvo na folha vence.
+#ifdef NV_ASS_LIBASS
+#include "assrender.h"
+#include "assperf.h"
+#endif
+static void assAmbiente(void) {
+#ifdef NV_ASS_LIBASS
+  assrender_fios_ambiente();
+#if defined(__arm__)
+  setenv("LIBASS_EXPERIMENTAL_EDGES", "1", 0);
+  assperf_tv_lenta_definir(1);
+  assperf_tizen_definir(4);   // default render mode Low auto, as Tizen 4/5 (a saved choice wins)
+#else
+  assperf_tizen_definir(7);   // High auto: arm64 keeps full quality
+#endif
+  printf("[ass] android: abi=%s, tv lenta=%d, modo de desempenho=%s, fios de evento=%s\n",
+#if defined(__aarch64__)
+         "arm64-v8a",
+#elif defined(__arm__)
+         "armeabi-v7a",
+#else
+         "outra",
+#endif
+         assperf_tv_lenta(), getenv("LIBASS_EXPERIMENTAL_EDGES") ? getenv("LIBASS_EXPERIMENTAL_EDGES") : "0",
+         getenv("LIBASS_RENDER_THREADS") ? getenv("LIBASS_RENDER_THREADS") : "padrao do libass");
+  fflush(stdout);
+#endif
+}
+
 void android_iniciar(void) {
   // Mesma pilha para os fios criados pelo SDL (SDL_CreateThread).
   SDL_SetHint(SDL_HINT_THREAD_STACK_SIZE, "8388608");
@@ -242,6 +281,7 @@ void android_iniciar(void) {
   espelharNoLogcat();
   logaTv();
   armarRelatorDeQueda();
+  assAmbiente();
 }
 
 // SUPERFICIE 4K. A TCL Smart TV Pro (Android 14) tem painel 3840x2160 mas poe
@@ -277,6 +317,22 @@ int android_hdr_interface(int ativa) {
   if (cls) (*env)->DeleteLocalRef(env, cls);
   (*env)->DeleteLocalRef(env, act);
   return ok;
+}
+
+void android_taxa_interface(int ativa) {
+  static int atual;
+  ativa = ativa ? 1 : 0;
+  if (ativa == atual) return;
+  JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+  jobject act = (jobject)SDL_AndroidGetActivity();
+  if (!env || !act) return;
+  atual = ativa;
+  jclass cls = (*env)->GetObjectClass(env, act);
+  jmethodID m = cls ? (*env)->GetMethodID(env, cls, "taxaInterface", "(Z)V") : NULL;
+  if (m) (*env)->CallVoidMethod(env, act, m, ativa ? JNI_TRUE : JNI_FALSE);
+  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+  if (cls) (*env)->DeleteLocalRef(env, cls);
+  (*env)->DeleteLocalRef(env, act);
 }
 
 int android_pedir_superficie(int w, int h) {
@@ -659,16 +715,57 @@ char *android_http_seguro(const char *verbo, const char *url, const char *cabs,
 // biblioteca passam por aqui. Quem ja pede tamanho (descoberta.c, mapa.c) fica
 // como esta.
 #define AND_PILHA_FIO (8u << 20)
+// PRIORIDADE DOS FIOS. No Linux o nice vale por fio e quem nasce HERDA o de quem
+// criou. MEDIDO na TCL Smart TV Pro (23/12/2026): o fio de desenho e todos os
+// nossos fios de rede, disco e decodificacao rodavam com o mesmo -4, e na hora em
+// que varios trabalhavam o desenho ficava sem nucleo: quadros de 80 a 118 ms sem
+// uma funcao culpada. O desenho sobe ao nivel que o Android reserva para a tela
+// (THREAD_PRIORITY_URGENT_DISPLAY) e os demais nascem abaixo do normal; quem quer
+// outro nivel (decodificacao, gravador) pede depois de nascer.
+#define AND_NICE_DESENHO (-8)
+#define AND_NICE_FIO 4
+void android_prioridade(int nice) { setpriority(PRIO_PROCESS, (id_t)gettid(), nice); }
+void android_prioridade_desenho(void) {
+  android_prioridade(AND_NICE_DESENHO);
+  printf("[fios] desenho em nice %d, fundo em %d\n", getpriority(PRIO_PROCESS, (id_t)gettid()), AND_NICE_FIO);
+}
+typedef struct { void *(*f)(void *); int (*fSdl)(void *); void *arg; } AndFio;
+static void *andFioInicio(void *p) {
+  AndFio v = *(AndFio *)p;
+  free(p);
+  android_prioridade(AND_NICE_FIO);
+  return v.f(v.arg);
+}
+static int andFioInicioSdl(void *p) {
+  AndFio v = *(AndFio *)p;
+  free(p);
+  android_prioridade(AND_NICE_FIO);
+  return v.fSdl(v.arg);
+}
 int __real_pthread_create(pthread_t *t, const pthread_attr_t *a, void *(*f)(void *), void *arg);
 int __wrap_pthread_create(pthread_t *t, const pthread_attr_t *a, void *(*f)(void *), void *arg) {
   pthread_attr_t at;
+  AndFio *v = malloc(sizeof *v);
   int r;
-  if (a) return __real_pthread_create(t, a, f, arg);
-  pthread_attr_init(&at);
-  pthread_attr_setstacksize(&at, AND_PILHA_FIO);
-  r = __real_pthread_create(t, &at, f, arg);
-  pthread_attr_destroy(&at);
+  if (v) { *v = (AndFio){ .f = f, .arg = arg }; f = andFioInicio; arg = v; }
+  if (a) r = __real_pthread_create(t, a, f, arg);
+  else {
+    pthread_attr_init(&at);
+    pthread_attr_setstacksize(&at, AND_PILHA_FIO);
+    r = __real_pthread_create(t, &at, f, arg);
+    pthread_attr_destroy(&at);
+  }
+  if (r) free(v);
   return r;
+}
+SDL_Thread *__real_SDL_CreateThread(SDL_ThreadFunction f, const char *nome, void *arg);
+SDL_Thread *__wrap_SDL_CreateThread(SDL_ThreadFunction f, const char *nome, void *arg) {
+  AndFio *v = malloc(sizeof *v);
+  SDL_Thread *t;
+  if (!v) return __real_SDL_CreateThread(f, nome, arg);
+  *v = (AndFio){ .fSdl = f, .arg = arg };
+  if (!(t = __real_SDL_CreateThread(andFioInicioSdl, nome, v))) free(v);
+  return t;
 }
 
 // VIGIA DO ARRANQUE (#266). TVs Android 11 (TCL 43P745, Shield, uma caixa)
@@ -686,10 +783,29 @@ void android_etapa(const char *nome) {
 void android_quadro(void) { __atomic_add_fetch(&quadrosFeitos, 1, __ATOMIC_RELAXED); }
 
 /* SDL thread only. Coalesce progress saves and asynchronous Home refreshes. */
+// Do que a fileira da TV e feita. Refazer le todo o progresso, copia os cartoes e
+// monta o JSON: picos de 20 a 39 ms na TCL (23/12/2026), a cada 2 s e tambem com
+// o filme tocando, quase sempre para achar o mesmo texto. O minuto cobre a estreia que chega.
+typedef struct {
+  int profile, minimo, concluido, proximo, idioma;
+  unsigned prog, bloco, itens, eps, epsGer, futuros, minuto;
+} TvHomeChave;
+static TvHomeChave tvHomeChave(int profile, Uint32 now) {
+  TvHomeChave k;
+  memset(&k, 0, sizeof k);
+  k.profile = profile; k.minimo = ajustes_cw_minimo(); k.concluido = ajustes_cw_concluido();
+  k.proximo = ajustes_cw_proximo(); k.idioma = ajustes_idioma();
+  k.prog = prog_revisao(); k.bloco = cat_revisao(); k.itens = cat_revisao_itens();
+  k.eps = cat_versao_episodios(); k.epsGer = cat_geracao_episodios(); k.futuros = cwo_revisao();
+  k.minuto = now / 60000u;
+  return k;
+}
 static void tvHomeAtualizar(int ready, int forcar) {
   static Uint32 last;
   static int supported = -1, previousProfile = -1;
   static char *previous;
+  static TvHomeChave pronta;
+  static int temPronta;
   static ProgRegistro records[PROG_MAX];
   static CatItem cards[TVHOME_MAX];
   static TvHomeItem items[TVHOME_MAX];
@@ -703,6 +819,9 @@ static void tvHomeAtualizar(int ready, int forcar) {
                   ? ativo : 0;
   if (!forcar && previousProfile == profile && now - last < 2000) return;
   last = now;
+  // Lida antes dos dados: o que mudar durante a montagem refaz na proxima.
+  TvHomeChave chave = tvHomeChave(profile, now);
+  if (!forcar && temPronta && !memcmp(&chave, &pronta, sizeof chave)) return;
   JNIEnv *env = SDL_AndroidGetJNIEnv();
   jobject act = env ? SDL_AndroidGetActivity() : NULL;
   if (!act) return;
@@ -763,6 +882,8 @@ static void tvHomeAtualizar(int ready, int forcar) {
     }
     if (text) (*env)->DeleteLocalRef(env, text);
   }
+  // Publicada (agora ou antes): so volta aqui quando algo mudar. Falhou, tenta de novo.
+  if (json && previous && !strcmp(previous, json)) { pronta = chave; temPronta = 1; }
   jsw_livre(&w);
 done:
   if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);

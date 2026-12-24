@@ -70,6 +70,14 @@ void desc_repetir(void);
 // da ilha: para o que a pessoa nao pediu (sync, remontagem interna). Se ja ha
 // uma volta visivel em curso ela continua visivel.
 void desc_repetir_silencioso(void);
+
+typedef enum {
+  DESC_WATCHLIST_INATIVA, DESC_WATCHLIST_CARREGANDO,
+  DESC_WATCHLIST_OK, DESC_WATCHLIST_FALHOU
+} DescWatchlistEstado;
+DescWatchlistEstado desc_watchlist_estado(unsigned *ultimoOk, unsigned long long *pedido,
+                                         int *falhaHttp);
+
 // Remonta porque a LISTA DE ADDONS mudou (sync). Mais barato que desc_repetir:
 // se a montagem em curso ainda nao leu a lista, ela ja vai ler a nova, e o
 // pedido e atendido por ela — sem jogar fora o Trakt que ela ja buscou. Se ja
@@ -157,6 +165,7 @@ int desc_imdb_para(const char *id, int serie, char *tt, size_t n);   // para art
 // segundo consumidor, e duplicar a lista de meses era pedir para as duas
 // divergirem. Entrada fora do padrao ISO sai como veio.
 void desc_data_extenso(const char *iso, char *dst, size_t tam);
+void desc_data_relativa(const char *iso, char *dst, size_t tam);
 
 // Nome de genero em portugues ("Action" -> "Ação"). O Cinemeta e o catalogo do
 // pacote guardam os generos em INGLES, e eles apareciam crus numa interface em
@@ -280,6 +289,12 @@ void desc_vertudo_invalidar_lista(long id);
 void desc_vertudo_fonte_desde(const ColSource *s, int pagina);
 void desc_vertudo_filtro_desde(const char *base, const char *tipo, const char *catId, const char *genre, int pagina);
 int desc_vertudo_pagina(void);
+// Total bruto informado pelo servidor pessoal para a consulta atual.
+int desc_vertudo_servidor_total(void);
+// Total de titulos de uma produtora (COMPANY) ou rede (NETWORK) no TMDB, o
+// mesmo recorte do «ver tudo». -1 enquanto busca (a primeira chamada pede, num
+// fio proprio); 0 sem resposta. Cache por id e tipo enquanto o app roda.
+int desc_estudio_total(long tmdbId, int rede, int serie);
 // Primeira carga independente de uma fileira da Vitrine. Nao altera o
 // carregador de abas acima. `itens` tem 2*limite vagas (limite de 1 a
 // DESC_ITENS_POR_FILEIRA): prefixo canonico em [0,n), reserva nao vista em
@@ -363,6 +378,9 @@ void desc_localizar_indices(const int *idx, int n);
 // /meta do detalhe, em fio proprio e um pedido por vez. Quem falha segue sem
 // sinopse, com a falha no log. Ver o bloco em descoberta.c.
 void desc_sinopse_hero(const int *idx, int n);
+// Direcao, generos, duracao e sinopse dos titulos do Explorar (Para agora),
+// do mesmo /meta da pagina do titulo, em fio proprio. So lacunas.
+void desc_ficha_curta(const int *idx, int n);
 // Texto e arte localizados ja conhecidos (memoria + loc-texto.txt) aplicados ao
 // catalogo que veio do cache, sem rede (#213). Devolve quantos mudaram.
 int desc_localizar_catalogo_cache(void);

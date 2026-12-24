@@ -18,13 +18,17 @@ import { rotaTrailerImdb, rotaTrailerYoutube } from "./trailer.js";
 import { rotaNoticia, rotaNoticiaImg } from "./noticia.js";
 import { rotaLiveTvCategorias } from "./livetvcat.js";
 import { rotaLoglinkPost, rotaLoglinkGet } from "./loglink.js";
-import { rotaMusica, rotaPaginaMusica } from "./musica.js";
+import { igualTempoConstante } from "./admin-auth.js";
+import { rotaMusica, rotaMusicaAuth, rotaPaginaMusica } from "./musica.js";
+export { MusicaPair } from "./musica.js";
 import { rotaAmigos, limpezaAmigos, despublicar, garantirPerfil, avatarPublico, limitar, seloDe, mesmaConta } from "./amigos.js";
 import { rotaEuNome, rotaAlcance, rotaEvento, rotaFeed, rotaAmigo, limpezaSocial,
          limparNome, avatarPerfilOk, resolverNome, rotaRecResposta } from "./social.js";
 import { rotaEnquete } from "./enquete.js";
 import { rotaCaca } from "./conquista.js";
+import { rotaResenha } from "./resenha.js";
 import { rotaSala, limpezaSala } from "./sala.js";
+import { rotaGrupo, rotaGrupoPublica, limpezaGrupo } from "./grupo.js";
 import { rotaDiario, DIARIO_CORPO_MAX, DIARIO_CORPO_MAX_LB } from "./diario.js";
 import { rotaTrava, travaRev } from "./trava.js";
 import { rotaParear, limpezaParear } from "./parear.js";
@@ -33,8 +37,12 @@ import { resolverCanonica, canonizarEntrada, identidadesDe, rotaIdentidades, idS
 import { rotaFarolRegistro, rotaFarolConhecido, rotaFarolPagina, limparFarol, FAROL_CORPO_MAX } from "./farol.js";
 import { rotaFarolBusca, FAROL_BUSCA_CORPO_MAX } from "./farol-busca.js";
 import { rotaFarolAssistente, FAROL_ASSISTENTE_CORPO_MAX } from "./farol-assistente.js";
+import { rotaIaFontes, rotaIaLegenda, rotaIaTraduzir, IA_FONTES_CORPO_MAX, IA_LEGENDA_CORPO_MAX, IA_TRADUZIR_CORPO_MAX } from "./ia-operacoes.js";
 import { rotaFarolCompor, rotaFarolEscolha, FAROL_COMPOR_CORPO_MAX, FAROL_ESCOLHA_CORPO_MAX } from "./farolgosto.js";
 import { rotaVaiTocar, limparVaiTocar, VAITOCAR_CORPO_MAX } from "./vtreg.js";
+import { rotaCompanionPublica, rotaCompanionTv, limpezaCompanion } from "./companion.js";
+import { rotaAdminApi } from "./admin-api.js";
+import { limparTelemetriaAntiga } from "./ia-telemetria.js";
 
 const DIA = 86400;
 const RETENCAO = 90 * DIA;
@@ -973,9 +981,15 @@ export async function limparRegistro(env, t) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const rota = url.pathname;
+
+    // Painel administrativo de IA: auth propria fail-closed, headers de seguranca
+    // estritos e sem CORS aberto (nunca passa por quemE() nem recebe CORS *).
+    if (rota === "/admin/api" || rota.startsWith("/admin/api/")) {
+      return rotaAdminApi(req, env, url, { agora });
+    }
 
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (rota === "/aio/" || rota.startsWith("/v1/aiopair/")) return routeAioPair(req, env);
@@ -1009,7 +1023,7 @@ export default {
         (req.headers.get("x-nuvio-auth") || "").toLowerCase() === "diagnostico") {
       const aut = req.headers.get("authorization") || "";
       const token = aut.startsWith("Bearer ") ? aut.slice(7).trim() : "";
-      if (!env.DIAG_TOKEN || !token || token !== env.DIAG_TOKEN) return erro("nao autenticado", 401);
+      if (!env.DIAG_TOKEN || !token || !(await igualTempoConstante(token, env.DIAG_TOKEN))) return erro("nao autenticado", 401);
       let corpo = {};
       const bruto = (await req.text()).trim();
       if (bruto.length > REGISTRO_CORPO_MAX) return erro("corpo grande", 413);
@@ -1050,6 +1064,10 @@ export default {
 
     // MUSICAS DO TITULO: trilha oficial (MusicBrainz + iTunes), cache em KV, e a
     // pagina do celular aberta pelo QR. Sem sessao. Regras em musica.js.
+    if (rota.startsWith("/musica/v1/auth")) {
+      const auth = await rotaMusicaAuth(url, req, env, fetch, limitar, req.headers.get("cf-connecting-ip") || "0.0.0.0");
+      if (auth) return auth;
+    }
     if (rota.startsWith("/musica/v1/") && req.method === "GET")
       return rotaMusica(url, env, fetch, limitar, req.headers.get("cf-connecting-ip") || "0.0.0.0");
     if (rota === "/m/" && req.method === "GET") return rotaPaginaMusica();
@@ -1061,6 +1079,27 @@ export default {
     if (rota === "/c" || rota === "/c/" || rota.startsWith("/v1/parear")) {
       const r = await rotaParear(rota, req, env, url, { json, erro, agora, corpoLimitado }, limitar);
       if (r) return r;
+    }
+
+    // Nuvio Companion (Onda 3 + Onda 5): rotas publicas/do celular antes do Bearer da TV.
+    if (rota.startsWith("/v1/companion/")) {
+      if (rota === "/v1/companion/celular/letterboxd/importar" && req.method === "POST") {
+        const cl = Number(req.headers.get("content-length"));
+        if (Number.isFinite(cl) && cl > DIARIO_CORPO_MAX_LB) return erro("corpo grande", 413);
+      }
+      const r = await rotaCompanionPublica(
+        rota,
+        req,
+        env,
+        { json, erro, agora, corpoLimitado, maxLb: DIARIO_CORPO_MAX_LB },
+        limitar
+      );
+      if (r) return r;
+    }
+
+    // Escolher em Grupo (Onda 5): rota publica para celular / QR antes do Bearer da TV.
+    if (rota === "/v1/grupo/celular/entrar") {
+      return rotaGrupoPublica(rota, req, env, { json, erro, agora, corpoLimitado }, limitar);
     }
 
     // TRAILER NA SAMSUNG (#136): a pergunta ao IMDb (que exige Referer) e a
@@ -1128,11 +1167,16 @@ export default {
     if (req.method === "POST") {
       if (rota === "/v1/farol/registro" || rota === "/v1/farol/busca" ||
           rota === "/v1/farol/assistente" || rota === "/v1/farol/compor" ||
+          rota === "/v1/ia/fontes" || rota === "/v1/ia/legenda" ||
+          rota === "/v1/ia/traduzir" ||
           rota === "/v1/farol/escolha") {
         // Farol: o teto de bytes CRUS vale ANTES de materializar o corpo —
         // Content-Length honesto recusa na hora e a leitura limitada cobre
         // chunked e header mentiroso (secao 2.7 / 5.4).
         const max = rota === "/v1/farol/busca" ? FAROL_BUSCA_CORPO_MAX
+          : rota === "/v1/ia/fontes" ? IA_FONTES_CORPO_MAX
+          : rota === "/v1/ia/legenda" ? IA_LEGENDA_CORPO_MAX
+          : rota === "/v1/ia/traduzir" ? IA_TRADUZIR_CORPO_MAX
           : rota === "/v1/farol/assistente" ? FAROL_ASSISTENTE_CORPO_MAX
           : rota === "/v1/farol/compor" ? FAROL_COMPOR_CORPO_MAX
           : rota === "/v1/farol/escolha" ? FAROL_ESCOLHA_CORPO_MAX
@@ -1149,6 +1193,9 @@ export default {
         if (rota.startsWith("/v1/diario") &&
             cru.length > (rota === "/v1/diario/letterboxd" ? DIARIO_CORPO_MAX_LB : DIARIO_CORPO_MAX))
           return erro("corpo grande", 413);
+        if (rota.startsWith("/v1/companion/") && cru.length > 8192) return erro("corpo grande", 413);
+        if (rota.startsWith("/v1/grupo") && cru.length > 65536) return erro("corpo grande", 413);
+        if (rota === "/v1/resenha" && cru.length > 8192) return erro("corpo grande", 413);
         if (cru) {
           try { corpo = JSON.parse(cru); } catch { return erro("json invalido", 400); }
         }
@@ -1169,7 +1216,7 @@ export default {
                     identidades: await identidadesDe(env, eu.id) });
     }
 
-    const h = { json, erro, agora, limparTexto, limpar };
+    const h = { json, erro, agora, limparTexto, limpar, ctx };
     // FAROL NAO CADASTRA PESSOA (DECISOES.md item 4): a conta ja foi verificada
     // por quemE/resolverCanonica e basta. Antes da correcao esta rota passava
     // por `registrar` e um pacote recusado (422) JA tinha gravado id cru e nome
@@ -1191,6 +1238,15 @@ export default {
                                    : erro("metodo nao suportado", 405);
     if (rota === "/v1/farol/escolha")
       return req.method === "POST" ? rotaFarolEscolha(env, quemBruto, corpo, h, limitar)
+                                   : erro("metodo nao suportado", 405);
+    if (rota === "/v1/ia/fontes")
+      return req.method === "POST" ? rotaIaFontes(env, quemBruto, corpo, h, limitar)
+                                   : erro("metodo nao suportado", 405);
+    if (rota === "/v1/ia/legenda")
+      return req.method === "POST" ? rotaIaLegenda(env, quemBruto, corpo, h, limitar)
+                                   : erro("metodo nao suportado", 405);
+    if (rota === "/v1/ia/traduzir")
+      return req.method === "POST" ? rotaIaTraduzir(env, quemBruto, corpo, h, limitar)
                                    : erro("metodo nao suportado", 405);
 
     const quem = { ...(await registrar(env, quemBruto)), bruto: quemBruto.bruto || quemBruto.id };
@@ -1235,6 +1291,9 @@ export default {
     // Watch Together: salas, convites e bilhetes (sala.js; exige migracao-010).
     const sala = await rotaSala(rota, req.method, env, quem, corpo, url, h, limitar);
     if (sala) return sala;
+    // Escolher em Grupo: rodadas e bilhetes (grupo.js; exige migracao-026).
+    const grupo = await rotaGrupo(rota, req.method, env, quem, corpo, url, h, limitar);
+    if (grupo) return grupo;
     // Diario por perfil, cofre e Letterboxd (diario.js; exige migracao-011).
     const dia = await rotaDiario(rota, req.method, env, quem, corpo, url, h);
     if (dia) return dia;
@@ -1242,9 +1301,16 @@ export default {
     // segredo TMDB_KEY para /v1/filmografia).
     const caca = await rotaCaca(rota, req.method, env, quem, corpo, url, h);
     if (caca) return caca;
+    // Resenhas de amigos (resenha.js; exige migracao-025).
+    const resenha = await rotaResenha(rota, req.method, env, quem, corpo, url, h, limitar);
+    if (resenha) return resenha;
     // Trava de serie (trava.js; exige migracao-012).
     const trv = await rotaTrava(rota, req.method, env, quem, corpo, h, req, { limitar, mesmaConta });
     if (trv) return trv;
+
+    // Nuvio Companion (Onda 3; exige migracao-024).
+    const comp = await rotaCompanionTv(rota, req.method, env, quem, corpo, url, h, limitar);
+    if (comp) return comp;
 
     // Perfil publico, busca, pedidos, bloqueio e atividade (amigos.js).
     const amigos = await rotaAmigos(rota, req.method, env, quem, corpo, h);
@@ -1278,7 +1344,16 @@ export default {
     // Separado de proposito: sem a migracao 010 aplicada, a tabela `sala` nao
     // existe e o lote inteiro (90 dias de retencao) falharia junto.
     try { await env.DB.batch(limpezaSala(env, t)); } catch {}
+    try { await env.DB.batch(limpezaGrupo(env, t)); } catch {}
     try { await env.DB.batch(limpezaParear(env, t)); } catch {}
+    try { await env.DB.batch(limpezaCompanion(env, t)); } catch {}
     try { await env.DB.prepare("DELETE FROM ident_hora WHERE hora < ?").bind(t - 30 * 86400).run(); } catch {}
+    // Traducoes de legenda: expiradas somem de verdade — o texto nao pode
+    // ficar retido alem do prazo que o cache promete. Separado de proposito:
+    // sem a migracao 027 a tabela nao existe e nada mais pode falhar junto.
+    try { await env.DB.prepare("DELETE FROM ia_traducao_cache WHERE expira < ?").bind(t).run(); } catch {}
+    // Telemetria administrativa de IA: retencao de 90 dias. Separado de proposito
+    // para nunca derrubar as demais limpezas caso a migracao 028 nao esteja aplicada.
+    try { await limparTelemetriaAntiga(env, t); } catch {}
   },
 };

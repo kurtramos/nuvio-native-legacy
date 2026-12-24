@@ -18,6 +18,7 @@ int ajustes_farol_avisos(void);
 #include "enquete.h"
 #include "juntos.h"
 #include "juntosui.h"
+#include "travarede.h"
 #include "ilhaacao.h"
 #include "addons.h"
 #include "avisos.h"
@@ -29,6 +30,10 @@ int ajustes_farol_avisos(void);
 #include "rede.h"
 #include "sync.h"
 #include "traktauth.h"
+#include "trakt.h"
+#include "layout.h"
+#include "ajustes.h"
+#include "idiomacod.h"
 #include "dados.h"
 #include "farol.h"
 #include "farolanel.h"
@@ -42,12 +47,14 @@ int ajustes_farol_avisos(void);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "paraagora.h"
 
 #define SONDA_MS 2000u
 // "Sincronizando a conta…" so depois de 3 s rodando (mockup): o ciclo normal
 // leva menos que isso e piscaria a pilula a cada abertura.
 #define SYNC_ATIVIDADE_MS 3000u
 
+static int pedidoSeguro, traktSeguro;   // na TV a saida segura e o primeiro botao
 static int pediuTrakt;
 static int pedOpPend;
 static char pedPubPend[16];
@@ -106,17 +113,24 @@ static void acoes(void) {
   if (!b) return;
   if (!strncmp(chave, "av:", 3)) { avisos_ilha_acao(chave, b); return; }
   if (!strcmp(chave, ILHA_ACAO_CHAVE)) { ilhaacao_botao(b); return; }
+  if (!strncmp(chave, "pa:", 3)) { paraagora_ilha_acao(chave, b); return; }
   if (!strncmp(chave, "salvar:", 7)) { ilhasalvar_acao(chave, b); return; }
 #ifdef NV_ANDROID
   if (!strncmp(chave, "extplayer:", 10)) { extplayer_acao(chave, b); return; }
 #endif
   if (!strncmp(chave, "enquete:", 8)) { enquete_acao(chave, b); return; }
   if (!strncmp(chave, "juntos:", 7)) { juntos_acao(chave, b); return; }
+  if (!strncmp(chave, "trava-conv:", 11) || !strncmp(chave, "trava-lic:", 10)) {
+    travarede_ilha_acao(chave, b);
+    return;
+  }
   if (!strncmp(chave, "dormiu:", 7)) { dormiu_acao(chave, b); return; }
   if (!strcmp(chave, "diario-cofre")) { diarionuvem_acao(b); return; }
+  if (!strcmp(chave, "diario-cofre-desligar")) { diarionuvem_acao_desligar(b); return; }
   if (!strncmp(chave, "pedido:", 7)) {
     // O fio social pode estar ocupado (uma releitura em voo): a resposta fica
     // guardada e sai na proxima volta, em vez de se perder em silencio.
+    if (pedidoSeguro) b = b == 2 ? 1 : 0;   // na TV: 1 = Agora nao, 2 = Aceitar
     if (b == 1 || b == 2) {
       pedOpPend = b;
       pedSessao = perfis_sessao_geracao();
@@ -128,7 +142,7 @@ static void acoes(void) {
   if (!strcmp(chave, "pedidos")) { pediuAmigos = 1; return; }
   if (!strncmp(chave, "vendo:", 6)) { ilhacart_vendo_acao(chave); return; }
   if (!strcmp(chave, FAROL_CHAVE)) { farolPediu = farolSintomaVez; return; }
-  if (!strcmp(chave, "trakt") && b == 1) pediuTrakt = 1;
+  if (!strcmp(chave, "trakt") && b == (traktSeguro ? 2 : 1)) pediuTrakt = 1;
 }
 
 // --- social: pedido de amizade e amizade nova ----------------------------------
@@ -251,11 +265,30 @@ static void pedidosDeAmizade(void) {
     snprintf(m.rosto, sizeof m.rosto, "%s", primeiro.avatar);
     snprintf(m.rostoNome, sizeof m.rostoNome, "%s", nome);
     snprintf(m.rodape, sizeof m.rodape, "%s", i18n("Recusar não avisa a pessoa. O pedido também fica em Amigos."));
-    m.nBotoes = 2;
+    m.nBotoes = 3;
+    m.focoInicial = 2;
     snprintf(m.botao[0], sizeof m.botao[0], "%s", i18n("Aceitar"));
-    snprintf(m.botaoIcone[0], sizeof m.botaoIcone[0], "check");
     snprintf(m.botao[1], sizeof m.botao[1], "%s", i18n("Recusar"));
-    snprintf(m.botaoIcone[1], sizeof m.botaoIcone[1], "aj_x");
+    snprintf(m.botao[2], sizeof m.botao[2], "%s", i18n("Agora não"));
+    if (layout_tv_ativo()) {   // I06 (FNpd5): a saida segura primeiro; recusar fica em Amigos
+      char gostos[128] = "", gs[3][32] = {{0}};
+      for (g = 0; g < k; g++) {   // no meio da frase, minuscula (menos em alemao)
+        char *r = gs[g];
+        snprintf(r, sizeof gs[g], "%s", m.chips[g]);
+        if (ajustes_idioma() != IDIOMA_DE && r[0] >= 'A' && r[0] <= 'Z' && !(r[1] >= 'A' && r[1] <= 'Z'))
+          r[0] = (char)(r[0] - 'A' + 'a');
+      }
+      if (k == 1) snprintf(gostos, sizeof gostos, "%s", gs[0]);
+      else if (k == 2) snprintf(gostos, sizeof gostos, i18n("%s e %s"), gs[0], gs[1]);
+      else if (k == 3) snprintf(gostos, sizeof gostos, i18n("%s, %s e %s"), gs[0], gs[1], gs[2]);
+      snprintf(m.titulo, sizeof m.titulo, i18n("%s quer ser seu amigo"), nome);
+      if (gostos[0]) snprintf(m.texto, sizeof m.texto, i18n("Gosta de %s"), gostos);
+      m.nBotoes = 2;
+      m.focoInicial = 0;
+      snprintf(m.botao[0], sizeof m.botao[0], "%s", i18n("Agora não"));
+      snprintf(m.botao[1], sizeof m.botao[1], "%s", i18n("Aceitar"));
+      pedidoSeguro = 1;
+    } else pedidoSeguro = 0;
     e.chave = chave; e.tipo = ILHA_ACENTO; e.texto = txt; e.ms = PEDIDO_ILHA_MS;
     e.rosto = primeiro.avatar; e.rostoNome = nome;
     e.modal = &m;
@@ -332,14 +365,31 @@ static void trakt(void) {
     snprintf(m.texto, sizeof m.texto, "%s",
              i18n("Enquanto isso, o que você assistir não vai para o Trakt. Leva um minuto: um código na TV, o celular confirma."));
     snprintf(m.icone, sizeof m.icone, "aj_link-2-off");
+    m.cabecalho = 1;
     m.tipo = ILHA_ERRO; m.nBotoes = 2;
+    m.focoInicial = 1;
     snprintf(m.botao[0], sizeof m.botao[0], "%s", i18n("Reconectar"));
-    snprintf(m.botaoIcone[0], sizeof m.botaoIcone[0], "aj_rotate-cw");
-    snprintf(m.botao[1], sizeof m.botao[1], "%s", i18n("Depois"));
+    snprintf(m.botao[1], sizeof m.botao[1], "%s", i18n("Agora não"));
+    traktSeguro = layout_tv_ativo();
+    if (traktSeguro) {   // I08 (ii1aC): a saida segura primeiro e em foco
+      snprintf(m.titulo, sizeof m.titulo, "%s", i18n("Trakt desconectado"));
+      snprintf(m.texto, sizeof m.texto, "%s",
+               i18n("Até reconectar, o que você assiste não vai para o Trakt. Leva um minuto: um código na TV e o celular confirma."));
+      m.focoInicial = 0;
+      snprintf(m.botao[0], sizeof m.botao[0], "%s", i18n("Agora não"));
+      snprintf(m.botao[1], sizeof m.botao[1], "%s", i18n("Reconectar"));
+    }
     e.chave = "trakt"; e.tipo = ILHA_ERRO; e.icone = "aj_link-2-off";
     e.texto = i18n("O Trakt desconectou"); e.ms = 9000u; e.modal = &m;
     ilha_avisar_ex(&e);
-  } else if (st == TRA_LIGADO) traktAvisado = 0;
+  } else if (st == TRA_LIGADO && traktAvisado &&
+             (!layout_tv_ativo() || (trakt_ativo() && !trakt_sessao_e_morta() && !trakt_recusada()))) {
+    traktAvisado = 0;
+    if (layout_tv_ativo()) {
+      ilha_retirar("trakt");
+      ilha_avisar("trakt-reconectado", ILHA_OK, "aj_link-2", i18n("Trakt reconectado"), 4000u, 0);
+    }
+  }
 }
 
 static void debridSemPlano(void) {
@@ -422,7 +472,14 @@ void ilhasinais_perfil_trocado(void) {
 }
 
 // --- rede e addons -----------------------------------------------------------------
+extern int roteiro_sem_rede(void) __attribute__((weak));
 static void rede(void) {
+#ifdef NV_SHOT_HOOKS
+  if (getenv("NUVIO_UI_PREVIEW")) return;
+#endif
+  /* Roteiro "semrede" (prova numa copia de dados): a queda e de proposito;
+     o aviso cobriria a ilha que se quer fotografar. */
+  if (roteiro_sem_rede && roteiro_sem_rede()) return;
   static unsigned visto;
   unsigned s = rede_saude_seq();
   if (s == visto) return;

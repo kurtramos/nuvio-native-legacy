@@ -25,7 +25,8 @@ typedef enum {
   TELA_LIVETV_DIAG,  // diagnostico da Live TV (livetvdiag.c)
   TELA_PLUGINS,      // plugins Nuvio (pluginsui.c, F09)
   TELA_CACA,         // Caca a filmografia e conquistas (cacaui.c)
-  TELA_ESPORTES
+  TELA_ESPORTES,
+  TELA_DIARIO        // Diario por perfil (diarioui.c)
 } Tela;
 
 int  app_iniciar(const char *dirArte);
@@ -55,6 +56,7 @@ int  app_na_home(void);
 int  app_home_recebe_teclas(void);
 // A tela atual e o login (a abertura dissolve o logo sobre o fundo dele).
 int  app_no_login(void);
+void app_cena_congelar(void); // a tela de agora se dissolve na proxima (sala do Juntos)
 
 // Porta de teste: abre o titulo (imdb) como se viesse de uma recomendacao.
 void app_abrir_titulo(const char *imdb);
@@ -80,6 +82,8 @@ int app_teste_consumir_folha(int *temporada, int *episodio);
 // o episodio que ele travou para a folha de fontes e o pedido da confirmacao
 // segurado pela trava de serie (so leem).
 void app_shot_rotear_detalhe(void);
+// Abre o perfil de amigo na rota de tela para exercitar a entrada Salvar em bancada.
+void app_shot_abrir_amigo(const char *pessoaId);
 // Pre-condicao de sessao (logado, perfil escolhido, Home pronta) para a ilha do relogio.
 void app_shot_sessao_pronta(void);
 // A intencao "do inicio" da sessao aberta (titulo e episodio); 0 sem intencao.

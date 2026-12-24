@@ -99,7 +99,9 @@ static const char *ajVisualIcone(int op) {
     case AJ_TRAILER_ASPECTO: return "aj_maximize-2";
     case AJ_DET_VEU: return "aj_file-text";
     case AJ_DET_DATA_CHEIA: return "aj_file-text";
-    case AJ_DET_BLUR_NAO_VISTOS: return "aj_file-text";
+    case AJ_DET_BLUR_NAO_VISTOS: return "aj_eye-off";
+    case AJ_DET_PROG_TRILHA: return "aj_activity";
+    case AJ_PAGINA_ESTILO: return "aj_layout-dashboard";
     case AJ_NT_IMDB: return "aj_star";
     case AJ_NT_TOMATES: return "aj_star";
     case AJ_NT_AUDIENCIA: return "aj_star";
@@ -192,9 +194,13 @@ static const char *ajVisualIcone(int op) {
     case AJ_ESTAT_TAMANHO: return "aj_gauge";
     case AJ_ESTAT_LADO: return "aj_gauge";
     case AJ_REACAO_CREDITOS: return "aj_circle-play";
+    case AJ_DORMIU: return "aj_moon";
     case AJ_CW_CONCLUIDO: return "aj_circle-play";
     case AJ_CW_MINIMO: return "aj_circle-play";
     case AJ_ANIMESKIP_ID: return "aj_key-round";
+    case AJ_INTRODB_CHAVE: case AJ_ANISKIP_CONTRIB_ID: return "aj_key-round";
+    case AJ_INTRO_ENVIO: return "aj_send";
+    case AJ_BRILHO_CARTAO: return "aj_sparkles";
     case AJ_PERDI: return "aj_sparkles";
     case AJ_PERDI_CHAVE: return "aj_key-round";
     case AJ_CAPITULOS:
@@ -238,7 +244,9 @@ static const char *ajVisualIcone(int op) {
     case AJ_AVANCADAS: return "aj_eye";
     case AJ_LOGO_TRAILER: return "aj_eye-off";
     case AJ_LEG_SYNC_AUTO: case AJ_LEG_SYNC_AUDIO: return "aj_audio-lines";
+    case AJ_LEG_SYNC_AUDIO_MOVEL: return "aj_smartphone";
     case AJ_LEG2_POS: case AJ_LEG2_TAMANHO: case AJ_LEG2_COR: case AJ_LEG2_FUNDO: case AJ_LEG2_BORDA: case AJ_LEG_CONTORNO_COR: return "aj_captions";
+    case AJ_LEG_QUEIMAR: return "aj_captions";
     case AJ_ICONE_APP: return "aj_image-plus";
     case AJ_LOGO_APP: return "aj_image";
     case AJ_ABERTURA: return "aj_clapperboard";
@@ -255,10 +263,12 @@ static const char *ajVisualIcone(int op) {
     case AJ_DESCANSO_ESTILO: return "aj_image";
     case AJ_DESCANSO_FONTE: return "aj_film";
     case AJ_PROPORCAO_PADRAO: return "aj_maximize-2";
-    case AJ_DTS_AC3: case AJ_DV_AUDIO:
+    case AJ_DTS_AC3: case AJ_ANDROID_ESTEREO: case AJ_DV_AUDIO:
     case AJ_AUDIO_PASSTHROUGH: case AJ_BITSTREAM_TRUEHD: case AJ_BITSTREAM_DTSHD: case AJ_BITSTREAM_EAC3: return "aj_audio-lines";
     case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR:
     case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_AUTO: return "aj_audio-lines";
+    case AJ_EXT_AUDIO_COPIAS: return "aj_layers";
+    case AJ_EXT_AUDIO_ORDEM: return "aj_arrow-up-down";
     case AJ_EXT_AUDIO_CACHE: return "aj_database";
     case AJ_EXT_AUDIO_GRANDE: return "aj_info";
     case AJ_EXT_AUDIO_MODO: return "aj_download";
@@ -416,7 +426,7 @@ static const signed char AJ_ARTE_SEC[AJS_N + 1][AJ_ARTE_BLOCOS] = {
   {  5, 28, 37, 10, -1, -1, -1, -1, -1, -1 },   // Fontes e addons: Addons, Falha na reproducao, Debrid, Servidores
   {  2, 19, 19, 19, 19, 19, 14, -1, -1, -1 },   // TV ao vivo: Contas, Fontes, Exibicao, Esportes, Teclas do guia, DVR, Se o canal nao abre
   { 12,  0, 29, 20,  1, 31, -1, -1, -1, -1 },   // Tela inicial: Estilo, Fileiras, Colecoes, Continuar, Barra lateral, Escolha de perfil
-  {  9, 39, 38,  6, 11, -1, -1, -1, -1, -1 },   // Aparencia: Cores e vidro, Logo e abertura, Texto e tamanho, Movimento e relogio, Tela de descanso
+  {  9, 39, 38,  6, 11,  3, -1, -1, -1, -1 },   // Aparencia: Cores e vidro, Logo e abertura, Texto e tamanho, Movimento e relogio, Tela de descanso, Pagina do titulo (divide a arte da familia 3)
   {  3,  4, 17, -1, -1, -1, -1, -1, -1, -1 },   // Pagina do titulo: O que aparece, Notas, Dados do titulo
   { 13, 35, 27, 15, 16, -1, -1, -1, -1, -1 },   // Cartazes e trailers: Cartaz em foco, Forma, Arte, Trailers, Som e imagem
   { 23, 33,  8, 28, 28, 23, -1, -1, -1, -1 },   // Conta e servicos: Perfil, Trakt e Simkl, Servidor Nuvio, Notificacoes, Conquistas, Sessao

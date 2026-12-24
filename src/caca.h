@@ -81,6 +81,9 @@ void caca_iniciar(void);
 // Por quadro (fio principal). `momentoBom` = sem player aberto: e quando o
 // aviso de conquista pode sair (depois dos creditos ou na volta a Home).
 void caca_passo(unsigned agora, int momentoBom);
+// So a conferencia de dono do caca_passo (ele tambem a faz): quem adia o passo
+// chama esta em todo quadro, para nada do perfil anterior ficar na Home.
+void caca_dono_passo(void);
 // Troca de perfil: as cacadas do anterior saem, as do novo entram do disco.
 void caca_perfil_trocado(void);
 // Sobe quando qualquer coisa que a tela mostra mudou.
@@ -91,6 +94,10 @@ int  caca_n(void);
 int  caca_info(int i, CacaInfo *saida);          // i = CACA_PREVIA vale
 int  caca_n_filmes(int i);                       // so os do escopo, em ordem
 int  caca_filme(int i, int j, CacaFilme *saida);
+// Indice cronologico (no escopo ativo) do proximo filme nao visto, ou -1.
+int  caca_proximo_filme(int i, CacaFilme *saida);
+// 1 se a caca acabou de exibir aviso de desbloqueio recentemente nesta janela.
+int  caca_aviso_recente(const char *chave, unsigned janelaMs);
 // Comeca uma cacada (ou devolve a que ja existe para o mesmo alvo). -1 cheio.
 int  caca_criar(int tipo, long alvo, const char *lista, const char *nome,
                 const char *foto);

@@ -201,6 +201,12 @@ static inline int stream_usenet_sonda_s(const Stream *s) {
 
 // Parser sem rede: o chamador libera *saida. Retorna -1 se a alocacao falhar.
 int stream_extrair(const char *json, const char *provedor, Stream **saida);
+// 1 quando a URL e uma pagina canonica de video do YouTube (watch, youtu.be,
+// shorts/embed/live), inclusive subdominios e youtube-nocookie.
+int stream_youtube_url(const char *url);
+// Reescreve qualquer forma aceita como watch canonico (sem parametros extras),
+// para o handoff externo nunca levar query/fragmento fornecidos pelo addon.
+int stream_youtube_canon(const char *url, char *dst, unsigned tam);
 // Idiomas declarados para exibicao, sem rotulo. 0 = nenhum informado.
 int stream_faixas_texto(const Stream *fonte, int legendas, char *saida, unsigned tam);
 void stream_filtro_dados(const Stream *fonte, FonteFiltroDados *saida);
@@ -235,6 +241,12 @@ void stream_folha_marca(unsigned marca);
 // busca ANTES da selecao: canais ignoram filtros e regras de filme/episodio.
 // Toda busca nova deve repor o valor, inclusive ao voltar para VOD.
 void stream_folha_canal(int sim);
+// F05 V-19: a folha aberta pelo VOD da guia (geometria BUAiF 760 px sem sala,
+// curvas VM13). Ligar ANTES de stream_folha_abrir; desliga sozinho quando a
+// folha termina de fechar. A guia desenha o veu e o contexto por baixo.
+// `complemento` (ja traduzido, ex. «termina às 21:58») vai depois do ponto.
+void stream_folha_vod(int sim, const char *complemento);
+int stream_folha_vod_ativa(void);
 void stream_canal_enriquecer(Stream *s);
 int stream_folha_recarregar(void);
 // Abertura animada da folha (0..1): o player apaga o OSD por baixo dela.
@@ -404,6 +416,7 @@ void stream_vod_tocou(int indice);
 long stream_vod_falhou_ha(int indice);
 int  stream_automatico_excluir(int indice);
 int  stream_automatico_excluida(int indice); // Current-list retry exclusion.
+void stream_automatico_readmitir(int indice);
 // A warning clip ends this provider's attempts for the current list.
 int  stream_automatico_excluir_aviso(int indice);
 // Exclui tambem as IRMAS da candidata (mesmo addon e mesmo rotulo), mas so
@@ -443,6 +456,10 @@ Uint32 stream_idade_ms(void);
 // (stream_automatico_excluir) e nao sao conferidas de novo.
 int  stream_primeira_boa(int tentativas);
 int stream_primeira_boa_sessao(int tentativas, uint64_t sessao);
+// Verifica exclusivamente uma unica candidata `indice` (modo manual seguindo
+// Next / Play apos fim): nunca testa nem devolve outra release, e recusa
+// "Do addon" (prioridade 3). Devolve `indice` se servir, ou -1.
+int stream_verificar_indice_sessao(int indice, uint64_t sessao);
 // TOCAR ENQUANTO CONFERE (fonteantecipa.h): o indice da candidata que o player
 // ja pode abrir enquanto a conferencia dela roda, e o estado (FA_*). -1 = nada.
 int  stream_antecipada(int *estado);
@@ -459,6 +476,7 @@ int  stream_url_serve_prazo(const char *url, const char *cabecalhos, int prazoS)
 // endereco final, para o .tpk entregar o link do CDN ao player sem pedir de
 // novo. NULL fora do .tpk (o tpk.c liga) e nos testes.
 extern void (*stream_cdn_lembrar)(const char *orig, const char *final, const char *cabecalhos, uint64_t sessao);
+extern int (*stream_cdn_resolvido)(const char *orig, char *host, unsigned hostTam);
 // A source focused 1 s in the source list (2.0.9, owner 18/11): once per focused row.
 // app.c sets it (the early TorBox lookup, tbabrir.h); NULL in the tests.
 extern void (*stream_foco_demorado)(const Stream *s);
@@ -480,6 +498,7 @@ int  stream_e_mp4(const Stream *s);
 void stream_definir_tela(int hdr, int dv);
 /* Observed hardware capability, -1 when the backend has not reported it. */
 void stream_capacidades(int *hdr,int *dv,int *hevc,int *av1);
+void stream_decoder4k(int out[4]);   // hevc,avc,vp9,av1 — 1 sim, 0 nao, -1 desconhecido
 // Android: -1 desconhecido, 0 sem decoder 3840x2160, 1 suportado. Nao filtra a folha manual.
 void stream_definir_decoder4k(int hevc, int avc, int vp9, int av1);
 // Effective playback support: decode, conversion or passthrough. -1 unknown.
@@ -548,6 +567,10 @@ int  stream_canal_prazo_longo(int idx);
 struct AudioExtEntradaS;
 void stream_audioext_entrada(const Stream *s, struct AudioExtEntradaS *e);
 void stream_audioext_versao(const Stream *s, char *out, unsigned tam);
+// Etiquetas curtas do cartao de abertura (F11-19): "4K", "HDR10", "Atmos 5.1",
+// "WEB-DL", "MKV". So o que a fonte declara. Devolve quantas escreveu em `out`.
+#define STREAM_ETIQUETA 24
+int stream_etiquetas(const Stream *s, char out[][STREAM_ETIQUETA], int max);
 // The cut named in a version ("Extended", "Director's Cut", "IMAX"...), or NULL.
 const char *stream_edicao(const Stream *s);
 // 1 when two versions are likely different cuts (no name = theatrical).
@@ -630,4 +653,15 @@ int stream_farol_fontes(FarolFonteLinha *dst, int max, unsigned *geracao);
 // app.c consome com stream_farol_troca_escolheu no quadro seguinte.
 int stream_farol_trocar(int indice, unsigned geracao);
 int stream_farol_troca_escolheu(int *indice);
+// Series memory of the audio from another version: an add-on the person turned
+// off for it (audioextaddons.h) is never picked.
+void stream_audioext_filtro_addon(int (*fn)(const char *chave));
+// A link the debrid service did not have ready (audio of another source):
+// marked not cached in the list. 1 when the list had it.
+int stream_marcar_fora_cache_url(const char *url);
+// 1 when a source of the current list came from this add-on (Stream.addonChave).
+int stream_lista_tem_addon(const char *chave);
+// Bumps on any change of a source's state (cache, order): the audio pages
+// rebuild on it.
+unsigned stream_revisao(void);
 #endif

@@ -19,6 +19,7 @@ void partirMeta(const char *meta, char *ano, size_t na, char *resto, size_t nr);
 // nao faz nada; Voltar fecha o painel e deixa a pagina do titulo.
 void detail_mostrar_pessoa(long tmdb, const char *nome, const char *foto);
 int  detail_aberto(void);
+void detail_teste_progresso(double posSeg, double durSeg);   // roteiro: so memoria
 // Active open cycle of the Detail screen (0 when closed or exiting).
 unsigned detail_ciclo(void);
 // Fecha a pagina pela mesma saida animada do Voltar (Spotlight: uma colecao ou
@@ -26,7 +27,8 @@ unsigned detail_ciclo(void);
 void detail_fechar(void);
 // Fecha sem a mola de saida (o player saiu para a home: ilha_minimizar).
 void detail_fechar_seco(void);
-int  detail_relogio_oculto(void);  // 1 no carrossel de titulos (cartao com vizinhos), ainda sem esticar: a ilha do relogio some
+int  detail_relogio_oculto(void);  // 1 no carrossel de titulos (cartao com vizinhos) ainda sem esticar, fora do Cinema B: a ilha do relogio some
+void detail_relogio_ancorar(void); // Cinema B: a pilula do relogio no canto do cartao do carrossel (CB-23), depois de ilha_posicionar
 // 1 com um modal do hero [spec] aberto: a ilha do relogio fica sob o veu.
 int  detail_cobre_ilha(void);
 // O gesto de OK do hero [spec] armado: a tecla fisica (okgesto_id; 0 = nenhum).
@@ -35,6 +37,7 @@ int  detail_cobre_ilha(void);
 int  detail_ok_tecla_armada(void);
 void detail_ok_cancelar(void);
 int  detail_pediu_social(void);   // sempre 0 desde #407 (CIMA no topo nao abre Salvos/Avisos; AZUL/CH+ abre)
+int  detail_pediu_contas(void);   // 1 uma vez: a resenha do Cinema B pediu o Trakt (Ajustes > Contas)
 int  detail_pediu_menu(void);   // 1 uma vez: ESQUERDA na borda pediu o menu lateral (a pagina NAO fecha; Voltar e quem sai)
 int  detail_pediu_relogio(void);      // CIMA no hero pediu a ilha do relogio, uma vez
 const char *detail_transicao(void);   // "sobe", "desce" ou "-" ([quadro])
@@ -102,7 +105,14 @@ void detail_acao_barra(int acao);
 // "#ilha-relogio" com o foco na ilha do relogio, que nao e da pagina).
 // Le o estado de producao; nao muda nada.
 void detail_shot_foco(char *dst, size_t n);
+float detail_shot_rolagem(void);
+float detail_shot_pg(void);
+float detail_shot_scroll_episodios(void);
+float detail_shot_palco_respirar(void);
+float detail_shot_numeros_fim(void);
+int detail_shot_aba_vazia(void);
 // O instantaneo do More (id + tipo da obra e o T/E apresentado); 0 sem ele.
+int detail_shot_nota_ep(int col, int *fonte);
 int  detail_shot_mais_snap(char *id, size_t n, char *tipo, size_t nt, int *t, int *e);
 // A etiqueta que o circular de assistido do hero mostra AGORA (ja traduzida).
 void detail_shot_etiqueta_assistido(char *dst, size_t n);
@@ -126,6 +136,7 @@ int  detail_pediu_fontes(void);       // OK segurado, ou o botao "..."
 // A folha rouba o foco da fileira: ler detail_ep_foco depois apontava o
 // episodio em andamento, nao o escolhido (#513). 0 = folha do titulo.
 int  detail_pediu_explorar(void);     // circular "Explorar": abrir a toca (explorar.h) neste titulo, uma vez
+int  detail_pediu_estilo_pagina(void); // More › Page style: abrir Ajustes › Page style, uma vez
 // idem, devolvendo tipo (FP_SELO_*) e fio do selo do Farol quando houver.
 int  detail_pediu_explorar_selo(int *tipo, char *fio, size_t capFio);
 int  detail_pediu_explorar_selo_id(int *tipo, char *fio, size_t capFio, int32_t *seloId);
@@ -133,6 +144,7 @@ int  detail_pediu_explorar_selo_id(int *tipo, char *fio, size_t capFio, int32_t 
 // progresso. Hoje ele tambem marca `detail_pediu_reproduzir`, porque o roteador
 // ainda nao sabe abrir o player ignorando o ponto salvo.
 int  detail_pediu_do_inicio(void);
+void detail_pedir_do_inicio(void);
 // --- Pagina do titulo (abaixo da dobra) -------------------------------------
 // TUDO daqui para baixo foi medido no app web LOGADO, em 1920x1080, na serie
 // "Silo" (getBoundingClientRect / getComputedStyle), em 2026-08-31. Os numeros
