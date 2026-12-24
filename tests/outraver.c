@@ -451,6 +451,18 @@ static void cancelar(void) {
     for (k = 0; k < 2000 && !nPedidos; k++) dormirMs(1);
     outraver_apertar(0, OVB_CANCELAR); assentar();
     CHECA(ver(0)->estado == OVE_PARADO && nPedidos == 1 && mudoMs < 2000 && botoesSao(0, OVB_INSTALAR, 0, 0) && naPasta(0) == 0); }
+  zerar("cancelar o Tentar de novo com o GitHub mudo");   // antes do download o fio pede a lista outra vez
+  { int antes; cartao(0); PLANO({ 0, 0 }, { 0, 0 }, { 0, 0 }); apertar(0, OVB_INSTALAR); quadros(0);
+    CHECA(ver(0)->estado == OVE_FALHOU && botoesSao(0, OVB_REPETIR, 0, 0)); antes = nPedidos;
+    listaPresa = 1; outraver_apertar(0, OVB_REPETIR); assentar(); CHECA(ver(0)->estado == OVE_BAIXANDO);
+    outraver_apertar(0, OVB_CANCELAR); CHECA(ver(0)->estado == OVE_PARADO && botoesSao(0, OVB_INSTALAR, 0, 0));   // na hora
+    fio_mudar(&listaPresa, 0); assentar(); quadros(0);
+    CHECA(ver(0)->estado == OVE_PARADO && nPedidos == antes && !instalacoes[0]);
+    // Cancelar e pedir de novo com a lista ainda a caminho: um download so.
+    listaPresa = 1; passo(OV_VELHA_MS + 1000, 1, 0); outraver_cartao(0); passo(16, 1, 0);
+    outraver_apertar(0, OVB_INSTALAR); outraver_apertar(0, OVB_CANCELAR); outraver_apertar(0, OVB_INSTALAR);
+    CHECA(ver(0)->estado == OVE_BAIXANDO); fio_mudar(&listaPresa, 0); assentar(); quadros(0);
+    CHECA(ver(0)->estado == OVE_PRONTO && nPedidos == antes + pedacos(0) && instalacoes[0] == 1); }
 }
 
 static void redeRuim(void) {

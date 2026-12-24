@@ -555,7 +555,13 @@ void outraver_apertar(int i, int botao) {
   lerInstalado(i, SDL_GetTicks());   // pode ter mudado por fora
   SDL_LockMutex(mtx);
   estado = o->estado; tem = o->inst.instalado; sabe = o->rel.versao[0] != 0;
-  if (botao == OVB_CANCELAR && estado == OVE_BAIXANDO) { o->cancelar = 1; o->abrirSozinho = 0; }
+  if (botao == OVB_CANCELAR && estado == OVE_BAIXANDO) {
+    o->abrirSozinho = 0;
+    // Em "Tentar de novo" o fio pede antes a lista, e com o GitHub mudo isso leva ate 40 s. O
+    // download que ainda nao comecou sai da fila agora, sem esperar por ela.
+    if (o->querBaixar) { o->querBaixar = o->cancelar = 0; o->estado = OVE_PARADO; o->pct = 0; }
+    else o->cancelar = 1;
+  }
   SDL_UnlockMutex(mtx);
   if (estado == OVE_BAIXANDO || estado == OVE_CONFERINDO) { if (botao != OVB_ABRIR) return; }
   switch (botao) {
