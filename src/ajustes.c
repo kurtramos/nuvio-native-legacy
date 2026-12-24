@@ -11571,9 +11571,13 @@ static void outraLimpar(void) {
   lmus_listas_esquecer();
   legacytube_slots_esquecer();
   sairLimpar();
+  lgd_esquecer_youtube();
+  ytconta_esquecer();
+  arena_apisports_definir_chave("");
   discord_recarregar();   // antes de o arquivo sair: um token renovado agora nao o traz de volta
   contadona_apagar_arquivos();
   // Quem guarda na memoria o que tinha lido, pelo numero do perfil, rele.
+  fanartCarregar(); animeskipCarregar(); seekrCarregar(); debCarregar();   // as chaves digitadas
   reacao_recarregar();
   lmpv_recarregar();
   lmstudio_lib_recarregar();

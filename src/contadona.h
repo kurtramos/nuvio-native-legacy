@@ -29,9 +29,9 @@ int  contadona_entrou(const char *usuario, void (*limpar)(void));
 
 // Para `limpar`: tira do disco o que "Sair da conta" deixa e so serve a pessoa anterior,
 // fora o que a LegaSync leva (legasync_apagar_arquivos). Quem guarda isso na memoria rele
-// depois (outraLimpar, ajustes.c). Ficam os ajustes, as chaves digitadas nesta TV, as contas
-// do YouTube, os aparelhos pareados, as gravacoes e o que leva o id da pessoa no nome ou em
-// cada linha: nada disso aparece para outra, e serve a ela se voltar.
+// depois (outraLimpar, ajustes.c). Ficam os ajustes, os enderecos do servidor P2P e da
+// curadoria, os aparelhos pareados e as gravacoes; e o que leva o id da pessoa no nome ou em
+// cada linha, que nao aparece para outra e serve a ela se voltar.
 void contadona_apagar_arquivos(void);
 
 #endif

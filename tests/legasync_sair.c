@@ -1,6 +1,7 @@
 // tests/legasync_sair.sh: sair da conta com a LegaSync ligada, e outra pessoa entrar
-// sem ninguem ter saido, com o src/legasync.c, o src/legadrive.c, o src/contadona.c e o
-// src/contacache.c DE VERDADE e o disco, a conta e o Google dublados.
+// sem ninguem ter saido, com o src/legasync.c, o src/legadrive.c, o src/ytconta.c, o
+// src/contadona.c, o src/contacache.c e a limpeza do src/ajustes.c DE VERDADE e o disco, a
+// conta e o Google dublados.
 //
 // O defeito: sair apaga as listas de IPTV do aparelho, e as marcas da LegaSync
 // ficavam. Ao entrar de novo, "o arquivo que eu conhecia sumiu" virava
@@ -16,11 +17,14 @@
 #include "legasync.h"
 #include "contacache.h"
 #include "contadona.h"
+#include "dvr.h"
 #include "iptvfontes.h"
 #include "ilha.h"
 #include "legadrive.h"
+#include "ltbib.h"
 #include "js.h"
 #include "rede.h"
+#include "ytconta.h"
 #include <SDL2/SDL.h>
 #include <dirent.h>
 #include <setjmp.h>
@@ -100,9 +104,15 @@ void ajustes_posteres_recarregar(void) {}
 void agenda_recarregar(void) {} void arena_recarregar(void) {} void arteesc_recarregar(void) {} void fil_recarregar(void) {}
 void fontepref_recarregar(void) {} void guia_recarregar(int f) { (void)f; } void guia_reler_escolhas(void) {}
 const char *i18n(const char *s) { return s; }
-void iptv_contas_recarregar(void) {} void legacytube_bib_recarregar(void) {} void lembrete_carregar(int p) { (void)p; }
+void iptv_contas_recarregar(void) {} void lembrete_carregar(int p) { (void)p; }
 int iptv_contas(IptvConta *o, int m) { (void)o; (void)m; return 0; }
+// A biblioteca do LegacyTube, como o legacytube.c a guarda: a do perfil aberto, na memoria.
+static LtBib bib;
+static int bibPerfil = -1;
 void legacytube_bib_nome(int p, char *d, size_t n) { snprintf(d, n, "legacytube-p%d.txt", p); }
+void legacytube_bib_recarregar(void) { char n[40], *t; legacytube_bib_nome(perfil, n, sizeof n); t = dados_ler(n); ltbib_ler(&bib, t); free(t); bibPerfil = perfil; }
+LtBib *legacytube_bib(void) { if (bibPerfil != perfil) legacytube_bib_recarregar(); return &bib; }
+void legacytube_bib_gravar(void) { char n[40], *t = ltbib_texto(&bib); legacytube_bib_nome(bibPerfil, n, sizeof n); if (ltbib_vazia(&bib)) dados_apagar(n); else dados_gravar(n, t); free(t); }
 void lmaddon_recarregar(void) {} void lmaddon_checar_novos(void) {}
 void lmaddon_nomes(int p, void (*cb)(void *, const char *), void *u) {
   DIR *d = opendir(pasta); struct dirent *e;
@@ -127,6 +137,17 @@ static int pedidos[2], aprova, preso;
 static const char *prende;
 static void segurar(const char *onde) { if (prende && strstr(onde, prende)) { prende = NULL; fio_preso(&preso); } }
 static void soltar(void) { fio_mudar(&preso, 0); assentar(); }
+// O YouTube de cada uma: o canal dela e um que ela segue. `recusa`: nao deixa cancelar.
+#define SEGUE_ANA "https://www.youtube.com/channel/UCda-ana"
+static int recusa;
+static const char *doYoutube(const RedePedido *p, int c, char *b, size_t n, int *st) {
+  const char *de = c == BIA ? "bia" : "ana";
+  if (strcmp(p->metodo, "GET")) { if (recusa) *st = 500; return "{}"; }
+  if (strstr(p->url, "/channels?")) snprintf(b, n, "{\"items\":[{\"id\":\"UC-%s\",\"snippet\":{\"title\":\"Canal da %s\"}}]}", de, de);
+  else if (strstr(p->url, "/subscriptions?")) snprintf(b, n, "{\"items\":[{\"id\":\"insc-%s\",\"snippet\":{\"title\":\"Segue da %s\",\"resourceId\":{\"channelId\":\"UCda-%s\"}}}]}", de, de, de);
+  else return "{\"items\":[]}";
+  return b;
+}
 char *rede_postar_st(const char *url, int seg, const char *const *cab, const char *corpo, int *st) {
   char b[200]; int c = strstr(corpo, TOK[BIA]) ? BIA : ANA;
   (void)seg; (void)cab;
@@ -137,11 +158,13 @@ char *rede_postar_st(const char *url, int seg, const char *const *cab, const cha
   return strdup(b);
 }
 int rede_pedir(const RedePedido *p, RedeResposta *r) {
-  int c = strstr(p->cabecalhos[0], TOK[BIA]) ? BIA : ANA;
+  int c = strstr(p->cabecalhos[0], TOK[BIA]) ? BIA : ANA, st = 200;
   const char *t = "{\"id\":\"copia\"}";
+  char yt[300];
   pedidos[c]++;
   segurar(p->url);
-  if (strstr(p->url, "/about")) t = c == BIA ? "{\"user\":{\"emailAddress\":\"b@g.test\"}}" : "{\"user\":{\"emailAddress\":\"a@g.test\"}}";
+  if (strstr(p->url, "/youtube/v3/")) t = doYoutube(p, c, yt, sizeof yt, &st);
+  else if (strstr(p->url, "/about")) t = c == BIA ? "{\"user\":{\"emailAddress\":\"b@g.test\"}}" : "{\"user\":{\"emailAddress\":\"a@g.test\"}}";
   else if (strstr(p->url, "alt=media")) t = noDrive[c];
   else if (strstr(p->url, "/files?q=")) t = !strstr(p->url, "legasync-livetv") ? "{\"files\":[{\"id\":\"pasta\"}]}" : noDrive[c] ? "{\"files\":[{\"id\":\"copia\"}]}" : "{\"files\":[]}";
   else if (strstr(p->url, "/upload/")) {                        // em partes, a copia e a segunda
@@ -149,7 +172,7 @@ int rede_pedir(const RedePedido *p, RedeResposta *r) {
     if (f) s = strstr(strstr(s, "\r\n\r\n") + 4, "\r\n\r\n") + 4;
     free(noDrive[c]); noDrive[c] = strndup(s, f ? (size_t)(f - s) : strlen(s));
   }
-  r->status = 200; r->corpo = strdup(t); r->n_corpo = strlen(t);
+  r->status = st; r->corpo = strdup(t); r->n_corpo = strlen(t);
   return 1;
 }
 void rede_resposta_limpar(RedeResposta *r) { free(r->corpo); r->corpo = NULL; r->n_corpo = 0; }
@@ -183,13 +206,41 @@ static char *umaPessoa(void) {
 }
 // O que sync_esquecer_usuario apaga (iptv_contas_esquecer_todas, lmaddon_esquecer_todos).
 static void apagarDela(void) { dados_apagar_prefixo("livetv-contas-p"); dados_apagar_prefixo("m3u-p"); dados_apagar_prefixo("lm-addon-"); }
-// Ajustes > Sair da conta (AJ_SAIR e sync_esquecer_usuario).
-static void sair(void) { quem = ""; legasync_esquecer(); apagarDela(); legasync_esquecer(); }
+
+// --- a limpeza dos Ajustes ---------------------------------------------------------
+// sairLimpar e outraLimpar vem de src/ajustes.c (legasync_sair.sh). O que elas chamam fora
+// dos modulos daqui e dublado. `morre`: o app cai nesse ponto da limpeza. `limpou`: quantas
+// vezes outraLimpar rodou.
+static int morre, limpou;
+static jmp_buf caiu;
+static void cai(int onde) { if (morre == onde) longjmp(caiu, 1); }
+void sync_esquecer_usuario(void) { legasync_esquecer(); contacache_esquecer(); apagarDela(); cai(2); }
+int dvr_lista(DvrItem *o, int m) { (void)o; (void)m; limpou++; cai(1); return 0; }
+int dvr_cancelar(int id) { (void)id; return 0; } int dvr_parar(int id) { (void)id; return 0; }
+void perfis_carregar_ativo(void) { cai(3); }
+void traktauth_esquecer(void) {} void simklauth_esquecer(void) {} void simkl_esquecer(void) {} void fil_esquecer(void) {} void lst_esquecer_conta(void) {}
+void lmus_parar(void) {} void lmus_listas_esquecer(void) {} void legacytube_slots_esquecer(void) {} void discord_recarregar(void) {} void reacao_recarregar(void) {}
+void lmpv_recarregar(void) {} void lmstudio_lib_recarregar(void) {} void tbburn_recarregar(void) {} void audioext_addons_recarregar(void) {} void selospacote_recarregar(void) {}
+// As chaves digitadas nesta TV: o arquivo de cada uma, e a copia que esta em uso.
+enum { C_DEBRID, C_FANART, C_SEEKR, C_ANIMESKIP, C_APISPORTS, C_N };
+static const char *const CHAVE[C_N] = { "debrid.txt", "fanart.txt", "seekr.txt", "animeskip.txt", "arena-apisports-key.txt" };
+static char emUso[C_N][40];
+static void lerChave(int i) { char *t = dados_ler(CHAVE[i]); snprintf(emUso[i], sizeof emUso[i], "%s", t ? t : ""); free(t); }
+static void debCarregar(void) { lerChave(C_DEBRID); }
+static void fanartCarregar(void) { lerChave(C_FANART); }
+static void seekrCarregar(void) { lerChave(C_SEEKR); }
+static void animeskipCarregar(void) { lerChave(C_ANIMESKIP); }
+void arena_apisports_definir_chave(const char *c) { dados_gravar(CHAVE[C_APISPORTS], c); snprintf(emUso[C_APISPORTS], sizeof emUso[C_APISPORTS], "%s", c); }
+#include "limpar.inc"
+
+// Ajustes > Sair da conta.
+static void sair(void) { quem = ""; sairLimpar(); }
 // Alguns minutos com o app aberto: as rodadas do Drive (a cada 5 min) acabam e entram.
 static void minutos(void) { for (int i = 0; i < 40; i++) { passo(); assentar(); } }
 static void ligar(int servico, int conta) { aprova = conta; lgd_comecar(servico); assentar(); }
 static void guardarNoDrive(int c, const char *copia) { free(noDrive[c]); noDrive[c] = copia ? strdup(copia) : NULL; }
 static int contasDe(int servico) { LgdConta l[8]; return lgd_contas(servico, l, 8); }
+static int semYoutube(void) { return !ytconta_ligada() && lgd_estado(LGD_YOUTUBE) == LGD_PARADO && !contasDe(LGD_YOUTUBE) && !quantos("ytconta") && !tem("contas-google.txt", "\tyoutube\t"); }
 static int semDrive(void) { return !legadrive_ligado() && legadrive_estado() == LGD_PARADO && !contasDe(LGD_DRIVE) && !quantos("legadrive") && !tem("contas-google.txt", "\tdrive\t"); }
 
 // O Google Drive sai com a pessoa. `outra` e a copia que a conta da bia guarda.
@@ -470,21 +521,10 @@ static void copiaDeOutra(void) {
   sair(); free(ana); free(bia);
 }
 // --- outra pessoa entra ----------------------------------------------------------
-// O que o app faz (ajustes_conta_entrou): o que "Sair da conta" apaga, e o que ela
-// deixava aqui para a mesma pessoa. `morre`: o app cai nesse ponto da limpeza.
-static int morre, limpou;
-static jmp_buf caiu;
-static void limparDela(void) {
-  limpou++;
-  if (morre == 1) longjmp(caiu, 1);
-  legasync_esquecer(); apagarDela();
-  if (morre == 2) longjmp(caiu, 1);
-  legasync_esquecer(); contadona_apagar_arquivos(); legasync_apagar_arquivos(); contacache_esquecer();
-}
-// Entrar (app.c, login_concluido) e abrir o app (app_iniciar).
-static int entra(const char *u) { quem = u; limpou = 0; return contadona_entrou(quem, limparDela); }
-static int abreComo(const char *u) { quem = u; limpou = 0; contadona_iniciar(quem); if (quem[0]) contadona_entrou(quem, limparDela); abrir(); return limpou; }
-// O app morre no meio da limpeza (1: nada saiu ainda; 2: so uma parte).
+// Entrar (app.c, login_concluido) e abrir o app (app_iniciar): ajustes_conta_entrou.
+static int entra(const char *u) { quem = u; limpou = 0; return contadona_entrou(quem, outraLimpar); }
+static int abreComo(const char *u) { quem = u; limpou = 0; contadona_iniciar(quem); if (quem[0]) contadona_entrou(quem, outraLimpar); abrir(); return limpou; }
+// O app morre no meio da limpeza (1: nada saiu ainda; 2 e 3: so uma parte).
 static void entraEMorre(const char *u, int ate) {
   morre = ate;
   if (!setjmp(caiu)) { entra(u); CHECA(!"devia ter morrido"); }
@@ -555,7 +595,7 @@ static void outraEntra(void) {
 // 27. O app morre com a bia ja na conta e a limpeza por fazer, ou pela metade: a abertura
 // seguinte termina, antes de a LegaSync ler o que quer que seja.
 static void morreNoMeio(void) {
-  for (int ate = 1; ate <= 2; ate++) {
+  for (int ate = 1; ate <= 3; ate++) {
     char *c[3];
     tudoDela(c); quem = ""; entraEMorre("bia", ate); CHECA(sobrou());
     CHECA(abreComo("bia") == 1); soDaBia(); CHECA(!abreComo("bia")); voltaAna(c);
@@ -579,7 +619,7 @@ static void semMarca(void) {
   CHECA(entra("bia") == 1); soDaBia(); voltaAna(c);
   tudoDela(c); dados_apagar("conta-dona.txt"); antes = sobrou(); quem = "";
   CHECA(!abreComo("") && !tem("conta-dona.txt", "conta") && !entra("bia") && !limpou && sobrou() == antes);
-  quem = "bia"; limparDela(); voltaAna(c);
+  quem = "bia"; outraLimpar(); voltaAna(c);
 }
 // 30. Disco cheio quando a bia entra: a marca da ana nao pode ficar, ou cada abertura
 // apagaria o que e da bia. E uma marca que ficou para tras: a ultima copia da conta diz
@@ -595,9 +635,10 @@ static void marcaErrada(void) {
   voltaAna(c);
 }
 // 31. O que a LegaSync nao leva (contadona_apagar_arquivos). Sai o que era da ana, tambem o
-// que so voltaria a ser lido sem o arquivo novo ao lado. Fica o que e desta TV, o que leva o
-// id da pessoa, as contas do YouTube e as gravacoes.
-static void arquivosDela(void) {
+// que so voltaria a ser lido sem o arquivo novo ao lado, e as chaves que ela digitou aqui.
+// Fica o que e desta TV, o que leva o id da pessoa e as gravacoes.
+// `semEspaco`: com o disco cheio nada se grava, e o que e dela sai do mesmo jeito.
+static void arquivosDela(int semEspaco) {
   static const char *const SAI[] = {
     "catalogo-0123456789abcdef-p1.bin", "catalogo-rede.bin", "home-estado-01234567-p2.txt", "home-estado-v1.txt",
     "plugins-01234567-p1.txt", "discord-p1.txt", "discord-p3.txt", "fileirasui.txt", "fileirasui-p1.txt", "fileirasui-p4.txt",
@@ -605,11 +646,12 @@ static void arquivosDela(void) {
     "musicas.txt", "musicas-p1.txt", "selos-p1.txt", "selos-p1-0.json", "selos-acct-p2.json", "tbburn-memoria-p1.txt",
     "audioext-addons-p1.txt", "legacymusic-studio-hist-p1.txt", "legacymusic-lyrics-offset-p2.txt", "legacymusic-sinais-p1.txt",
     "atividade-fila.txt", "atividade-fila-p3.txt", "enquete.txt", "enquete-optout.txt", "ltv-a0123abcd-p1.bin", "epg-x-geral-p1.bin",
-    "epg-x-x0123abcd-p2.bin", "ltv-urls.txt", "ltv-fontes-p1.txt", "ltv-epgmapa.txt", "posteres.txt", "legasync-p0.txt" };
+    "epg-x-x0123abcd-p2.bin", "ltv-urls.txt", "ltv-fontes-p1.txt", "ltv-epgmapa.txt", "posteres.txt", "legasync-p0.txt",
+    "debrid.txt", "fanart.txt", "seekr.txt", "animeskip.txt", "arena-apisports-key.txt", "ytconta.txt", "ytconta-token-7.txt" };
   static const char *const FICA[] = {
-    "sessao.txt", "cliente.txt", "ajustes.txt", "player.txt", "player-externo.txt", "debrid.txt", "fanart.txt", "seekr.txt",
-    "animeskip.txt", "p2p.txt", "curadoria.txt", "arena-apisports-key.txt", "arena-ph-fontes.txt", "arena-cache-nba.json",
-    "ytconta.txt", "ytconta-token-7.txt", "transmissao-id.txt", "transmissao-pares.txt", "dvr.txt", "legacymusic-eq-p1.txt",
+    "sessao.txt", "cliente.txt", "ajustes.txt", "player.txt", "player-externo.txt", "debrid-ana-p1.txt", "provider-scope-ana-p1.txt",
+    "p2p.txt", "curadoria.txt", "arena-ph-fontes.txt", "arena-cache-nba.json",
+    "transmissao-id.txt", "transmissao-pares.txt", "dvr.txt", "legacymusic-eq-p1.txt",
     "guia-modo-p1.txt", "guia-preview-p1.txt", "guia-dica.txt", "salvos-abas-p1.txt", "central-p1.txt", "bibliotecaui-p1.txt",
     "colecao-exibicao-p1.txt", "estatvivo-tiles-p1-0.txt", "conta-pend-ana.txt", "vistonao-ana.txt", "partes.txt",
     "audioextserie.txt", "epg-br1.xml.gz", "novidades-guia.txt" };
@@ -617,21 +659,80 @@ static void arquivosDela(void) {
   limparTv(); dados_apagar("conta-dona.txt"); contacache_esquecer(); CHECA(!abreComo("ana"));
   for (unsigned i = 0; i < nSai; i++) dados_gravar(SAI[i], "da ana\n");
   for (unsigned i = 0; i < nFica; i++) dados_gravar(FICA[i], "da ana\n");
+  for (int i = 0; i < C_N; i++) lerChave(i);
   quem = ""; CHECA(!entra("ana"));
   for (unsigned i = 0; i < nSai; i++) CHECA(tem(SAI[i], "da ana"));
-  quem = ""; CHECA(entra("bia") == 1);
+  for (int i = 0; i < C_N; i++) CHECA(!strcmp(emUso[i], "da ana\n"));
+  quem = ""; cheio = semEspaco; CHECA(entra("bia") == 1); cheio = 0;
+  for (int i = 0; i < C_N; i++) CHECA(!emUso[i][0]);
   for (unsigned i = 0; i < nSai; i++) if (tem(SAI[i], "da ana")) { printf("FALHOU: %s ficou para a bia\n", SAI[i]); falhas++; }
   for (unsigned i = 0; i < nFica; i++) if (!tem(FICA[i], "da ana")) { printf("FALHOU: %s saiu\n", FICA[i]); falhas++; }
   for (unsigned i = 0; i < nFica; i++) dados_apagar(FICA[i]);
   sair(); dados_apagar("conta-dona.txt");
 }
-// O indice das contas Google ficou de uma saida com o disco cheio: a conta do Drive, com o
-// e-mail e sem o login, sai dele ao abrir. A do YouTube, com o login, fica.
+// --- a conta do YouTube ------------------------------------------------------------
+// Uns quadros do app com alguem na conta: a LegaSync e a conta do YouTube (app.c). Na tela de
+// login o app nao chega a nenhuma das duas.
+static void quadros(void) { for (int i = 0; i < 6 && quem[0]; i++) { passo(); ytconta_passo(); assentar(); } }
+static int naBib(const char *t) { return tem("legacytube-p1.txt", t); }
+// 32. As contas do YouTube da ana ficam a espera dela, e saem se entra a bia: nada do que elas
+// trouxeram chega a biblioteca da bia, e o que ainda estava no ar tambem nao.
+static void youtubeDela(void) {
+  for (int noAr = 0; noAr < 4; noAr++) {
+    char *c[3]; int n;
+    tudoDela(c); ligar(LGD_YOUTUBE, BIA); quadros(); ligar(LGD_YOUTUBE, ANA); quadros();
+    CHECA(ytconta_ligada() && contasDe(LGD_YOUTUBE) == 2 && naBib("Segue da ana") && !naBib("Segue da bia") && tem("ytconta.txt", "Segue da ana"));
+    sair(); CHECA(!entra("ana") && ytconta_ligada() && contasDe(LGD_YOUTUBE) == 2 && tem("ytconta.txt", "Segue da ana"));   // ela mesma volta
+    quadros();
+    if (noAr == 1) {                                            // cancelou aqui, o YouTube recusou, e o app ainda nao o devolveu a biblioteca
+      recusa = 1; ytconta_inscricao(SEGUE_ANA, "Segue da ana", "", 0); assentar(); recusa = 0;
+    } else if (noAr == 2) {                                     // uma leitura no meio
+      relogio += 120000; preso = 1; prende = "/subscriptions?"; ytconta_garantir(1); assentar(); CHECA(!prende);
+    } else if (noAr == 3) {                                     // outro login, a espera do codigo
+      preso = 1; prende = "login"; aprova = ANA; lgd_comecar(LGD_YOUTUBE); assentar(); CHECA(!prende);
+    }
+    quem = ""; CHECA(entra("bia") == 1 && lgd_estado(LGD_YOUTUBE) == LGD_PARADO); n = pedidos[ANA];
+    if (noAr > 1) soltar();
+    CHECA(semYoutube()); soDaBia(); quadros();
+    CHECA(semYoutube() && !naBib("da ana") && pedidos[ANA] == n);
+    // Com a dela, a biblioteca so tem o que ela segue. E o que ela liga nao sai ao abrir de novo.
+    ligar(LGD_YOUTUBE, BIA); quadros();
+    CHECA(contasDe(LGD_YOUTUBE) == 1 && naBib("Segue da bia") && !naBib("da ana") && tem("ytconta.txt", "da bia") && pedidos[ANA] == n);
+    CHECA(!abreComo("bia") && !entra("bia") && ytconta_ligada() && naBib("Segue da bia"));
+    voltaAna(c); CHECA(semYoutube());
+  }
+}
+// O app fechou com as contas da ana ligadas, e abre com a bia na conta. A ytconta ainda nao
+// leu nada nesta abertura: o que a ana deixou no disco nao entra na biblioteca da bia quando
+// ela liga a sua conta. Dois processos.
+static int reabre(void) {
+  if (!tem("conta-dona.txt", "conta\t")) {
+    CHECA(!abreComo("ana")); quadros(); ligar(LGD_YOUTUBE, ANA); quadros(); CHECA(naBib("Segue da ana") && tem("ytconta.txt", "Segue da ana"));
+    return falhas != 0;
+  }
+  CHECA(abreComo("bia") == 1 && semYoutube()); chega(CONTA_BIA); quadros();
+  ligar(LGD_YOUTUBE, BIA); quadros(); CHECA(naBib("Segue da bia") && !naBib("da ana"));
+  if (falhas) printf("legasync_sair (abre com outra pessoa): %d falha(s)\n", falhas); else printf("legasync_sair (abre com outra pessoa): ok\n");
+  return falhas != 0;
+}
+// O login antigo, do Drive e do YouTube juntos, que esta TV ainda nao separou, e outra pessoa
+// na conta: a copia que ele da ao YouTube tambem sai.
+static int loginJuntoOutra(void) {
+  dados_gravar("conta-dona.txt", "conta\t1\n");
+  dados_gravar("legadrive.txt", "tok-ana\nscope https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/youtube\n");
+  CHECA(abreComo("bia") == 1 && semDrive() && semYoutube()); quadros(); CHECA(semDrive() && semYoutube() && !pedidos[ANA]);
+  if (falhas) printf("legasync_sair (login antigo, outra pessoa): %d falha(s)\n", falhas); else printf("legasync_sair (login antigo, outra pessoa): ok\n");
+  return falhas != 0;
+}
+// O indice das contas Google ficou de uma limpeza com o disco cheio: uma conta do Drive, com o
+// e-mail, e uma do YouTube, as duas sem o login. Saem dele ao abrir; a que tem o login, fica.
 // Dois processos: o indice e lido uma vez por abertura.
 static int indiceVelho(void) {
-  if (!tem("contas-google.txt", "b@g.test")) {                  // a primeira abertura: liga as contas, e o login do Drive some
-    quem = ""; ligar(LGD_YOUTUBE, ANA); ligar(LGD_DRIVE, BIA); CHECA(tem("contas-google.txt", "b@g.test") && quantos("legadrive-") == 1);
+  if (!tem("contas-google.txt", "b@g.test")) {                  // a primeira abertura: liga as contas, e dois dos logins somem
+    char n[40];
+    quem = ""; ligar(LGD_YOUTUBE, ANA); ligar(LGD_YOUTUBE, BIA); ligar(LGD_DRIVE, BIA); CHECA(tem("contas-google.txt", "b@g.test") && quantos("legadrive-") == 1 && quantos("ytconta-token-") == 2);
     dados_apagar_prefixo("legadrive-");
+    snprintf(n, sizeof n, "ytconta-token-%d.txt", lgd_conta_ativa(LGD_YOUTUBE)); CHECA(dados_apagar(n));
     return falhas != 0;
   }
   legadrive_carregar();
@@ -647,6 +748,8 @@ int main(int argc, char **argv) {
   snprintf(pasta, sizeof pasta, "%s", argv[1]);
   if (argc > 2 && !strcmp(argv[2], "junto")) return loginJunto();
   if (argc > 2 && !strcmp(argv[2], "indice")) return indiceVelho();
+  if (argc > 2 && !strcmp(argv[2], "reabre")) return reabre();
+  if (argc > 2 && !strcmp(argv[2], "juntooutra")) return loginJuntoOutra();
   // 1. O defeito, como era: as marcas ficam, e a conta perde as listas.
   casa = umaPessoa(); apagarDela(); chega(casa); passo();
   b = blob(casa); volta = legasync_exportar(b);
@@ -730,7 +833,7 @@ int main(int argc, char **argv) {
   driveDeAntes();
   desligada(0); desligada(1); nuncaUsou();
   semParar(); discoCheio(); doisPerfis(); duasVersoes(); quemManda(); copiaDeOutra();
-  outraEntra(); morreNoMeio(); saiuEOutraEntra(); semMarca(); marcaErrada(); arquivosDela();
+  outraEntra(); morreNoMeio(); saiuEOutraEntra(); semMarca(); marcaErrada(); arquivosDela(0); arquivosDela(1); youtubeDela();
   if (falhas) { printf("legasync_sair: %d falha(s)\n", falhas); return 1; }
   printf("legasync_sair: ok\n");
   return 0;

@@ -29,7 +29,8 @@
 //
 // SAIR DA CONTA DO NUVIO (12/2026) desliga todas as contas do Drive desta TV
 // (legadrive_esquecer): sem isso, a proxima pessoa receberia as listas de quem
-// saiu e guardaria as dela no Drive dele. As do YouTube ficam.
+// saiu e guardaria as dela no Drive dele. As do YouTube ficam a espera de quem
+// saiu, e saem se quem entra e outra pessoa (lgd_esquecer_youtube).
 //
 // Chaves do build: NV_GDRIVE_CLIENT_ID / NV_GDRIVE_CLIENT_SECRET (cliente OAuth
 // do tipo "TVs e dispositivos de entrada limitada"), de local.properties
@@ -51,6 +52,10 @@ void legadrive_desconectar(void);    // esquece o token (o arquivo no Drive fica
 // Como o "Desconectar": a pasta e as copias continuam no Drive e nada vai ao
 // Google. As contas do YouTube nao mudam.
 void legadrive_esquecer(void);
+// O mesmo para as contas do YouTube, quando OUTRA pessoa entra (outraLimpar, ajustes.c):
+// as inscricoes, as playlists e os curtidos de quem saiu apareciam para ela, e o que ela
+// seguisse aqui valia na conta dele. A ytconta esquece o resto (ytconta_esquecer).
+void lgd_esquecer_youtube(void);
 LgdEstado   legadrive_estado(void);
 const char *legadrive_codigo(void);
 const char *legadrive_url(void);

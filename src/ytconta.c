@@ -78,6 +78,19 @@ static void esquecer(void) {
   dados_apagar(ARQ_CACHE);
 }
 
+void ytconta_esquecer(void) {
+  unsigned g;
+  lgd_carregar_se_preciso(LGD_YOUTUBE);
+  lgd_caiu(LGD_YOUTUBE);             // um aviso de quem saiu
+  g = lgd_geracao(LGD_YOUTUBE);
+  pthread_mutex_lock(&mu);
+  esquecer();
+  nFeitas = avisos = 0;
+  gerVista = g; gerConta = 0;
+  contaVista = 0; mescladoPerfil = -1000;
+  pthread_mutex_unlock(&mu);
+}
+
 // --- rede ------------------------------------------------------------------------
 static char *texto(const RedeResposta *r) {
   char *t;

@@ -37,6 +37,9 @@ void contadona_apagar_arquivos(void) {
     "discord-p", "fileirasui", "guia-fav", "notas", "reacoes", "musicas", "selos-",
     "tbburn-memoria-", "audioext-addons-", "legacymusic-studio-hist-",
     "legacymusic-lyrics-offset-", "legacymusic-sinais-",
+    // As chaves digitadas nesta TV. A copia de seguranca dela (ajustes_device.inc) levava as
+    // de um para a conta do outro. As de um perfil so (debrid-<conta>-pN) saem com a conta.
+    "debrid.txt", "fanart.txt", "seekr.txt", "animeskip.txt", "arena-apisports-key.txt",
     // O que ainda ia sair daqui em nome de quem esta na conta.
     "atividade-fila", "enquete",
     // Canais e guia dos addons dela (o endereco de um addon pode levar uma chave).
