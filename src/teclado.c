@@ -1287,7 +1287,8 @@ static void tePhoneCampo(GfxRect r, GfxRect corpo, float a, Uint32 agora) {
     for (int i = 0; i < n; i++) memcpy(pontos + i * 3, "\xE2\x80\xA2", 3);
     pontos[n * 3] = 0;
   }
-  TxtLinha t = txt_linha(TXT_AJ_INSP, mascarar ? pontos : texto, 243, 242, 239, 255);
+  // O que a pessoa digita sai cru: "ter", no meio de "terminal", virava "Tue".
+  TxtLinha t = txt_linha_cru(TXT_AJ_INSP, mascarar ? pontos : texto, 243, 242, 239, 255);
   float largura = r.w - 40, desloc = fmaxf(0, t.w - largura + 6);
   float y0 = fmaxf(r.y + 12, corpo.y), y1 = fminf(r.y + 62, corpo.y + corpo.h);
   if (y1 > y0) {
@@ -1476,7 +1477,7 @@ static void teDesenhar(Uint32 agora) {
           pontos[i2 * 3] = 0;
         }
         float pw = -1.0f;   // largura do trecho ANTES do cursor, se ele esta no meio do texto
-        t = txt_linha(TXT_AJ_INSP, mascarar ? pontos : texto, 243, 242, 239, 255);
+        t = txt_linha_cru(TXT_AJ_INSP, mascarar ? pontos : texto, 243, 242, 239, 255);   // sem i18n: "ter" virava "Tue"
         // Cursor movido para dentro do texto (Esquerda/Direita no teclado do sistema, .tpk).
         { char antes[TECLADO_LONGO * 3 + 1];
           int meio = 0;
@@ -1487,7 +1488,7 @@ static void teDesenhar(Uint32 agora) {
             size_t b = busca_byte_cursor(texto, cursorApp);   // cursor do teclado do app
             memcpy(antes, texto, b); antes[b] = 0; meio = 1;
           }
-          if (meio) pw = (float)txt_linha(TXT_AJ_INSP, antes, 243, 242, 239, 255).w;
+          if (meio) pw = (float)txt_linha_cru(TXT_AJ_INSP, antes, 243, 242, 239, 255).w;
         }
         ox = t.w > larg ? t.w - larg : 0.0f;
         if (pw >= 0.0f) {   // o cursor fica a vista

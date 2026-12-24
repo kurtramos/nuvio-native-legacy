@@ -2330,13 +2330,9 @@ TxtLinha txt_linha_corta(TxtEstilo estilo, const char *s, int r, int g, int b,
                                  fonteInterface);
 }
 
-static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
-                             int b, int a, float maxW, TxtFamilia familia,
-                             int enfase) {
-  // Traduzir ANTES de cortar: o corte mede a largura e insere as reticencias,
-  // e medir o portugues para desenhar o ingles poe as reticencias no lugar
-  // errado — ou corta um texto que caberia inteiro.
-  s = i18n(s);
+static TxtLinha cortaPronta(TxtEstilo estilo, const char *s, int r, int g,
+                            int b, int a, float maxW, TxtFamilia familia,
+                            int enfase) {
   const int medida = enfase & ~TXT_ENF_SUAVE;   // the outline ring is cut like its text
   // Mede sem rasterizar: so a linha FINAL vira textura (ver larguraLinha).
   if (!s || !*s || (float)larguraLinha(estilo, s, familia, medida) <= maxW)
@@ -2364,10 +2360,24 @@ static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
   return linhaFamilia(estilo, "\xe2\x80\xa6", r, g, b, a, familia, enfase);
 }
 
+static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
+                             int b, int a, float maxW, TxtFamilia familia,
+                             int enfase) {
+  // Traduzir ANTES de cortar: o corte mede a largura e insere as reticencias,
+  // e medir o portugues para desenhar o ingles poe as reticencias no lugar
+  // errado — ou corta um texto que caberia inteiro.
+  return cortaPronta(estilo, i18n(s), r, g, b, a, maxW, familia, enfase);
+}
+
 TxtLinha txt_linha_corta_familia(TxtEstilo estilo, const char *s, int r, int g,
                                  int b, int a, float maxW,
                                  TxtFamilia familia) {
   return cortaFamilia(estilo, s, r, g, b, a, maxW, familia, 0);
+}
+
+TxtLinha txt_linha_corta_cru(TxtEstilo estilo, const char *s, int r, int g, int b,
+                             int a, float maxW) {
+  return cortaPronta(estilo, s ? s : "", r, g, b, a, maxW, fonteInterface, 0);
 }
 
 TxtLinha txt_linha_corta_enfase(TxtEstilo estilo, const char *s, int r, int g,

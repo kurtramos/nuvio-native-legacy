@@ -388,7 +388,7 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
       jogos_iniciais(li->nome, sig, sizeof sig);
       gfx_cor(br, 14.0f / br.h, sr, sg, sb, 0.90f);
       {
-        TxtLinha ts = txt_linha(TXT_G16B, sig, 255, 255, 255, 255);
+        TxtLinha ts = txt_linha_cru(TXT_G16B, sig, 255, 255, 255, 255);
         txt_desenhar(ts, br.x + (br.w - ts.w) * 0.5f, br.y + (br.h - ts.h) * 0.5f);
       }
       bx += br.w + 16.0f;

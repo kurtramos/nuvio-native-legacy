@@ -1275,7 +1275,7 @@ static void escudo(const char *nome, float x, float y, float d) {
   // O alto mais claro: o degrade do mockup sem mais uma passada cheia.
   if (!poucoEfeito()) gfx_cor((GfxRect){ x + d * 0.12f, y + d * 0.06f, d * 0.76f, d * 0.5f }, 0.5f, 1, 1, 1, 0.08f);
   gfx_anel((GfxRect){ x, y, d, d }, 0.5f, 2.0f, 1, 1, 1, 0.18f);
-  t = txt_linha(d >= 50.0f ? TXT_ILHA_SECAO : d >= 40.0f ? TXT_G16B : TXT_G14B, ini, 255, 255, 255, 255);
+  t = txt_linha_cru(d >= 50.0f ? TXT_ILHA_SECAO : d >= 40.0f ? TXT_G16B : TXT_G14B, ini, 255, 255, 255, 255);
   txt_desenhar(t, x + (d - t.w) * 0.5f, y + (d - t.h) * 0.5f);
 }
 // Linha de time: escudo e nome cortado na largura.

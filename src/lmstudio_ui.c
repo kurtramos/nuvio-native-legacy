@@ -103,6 +103,13 @@ static float largTxt(TxtEstilo es, const char *s) {
   if (!s || !s[0]) return 0.0f;
   return txt_linha(es, s, 255, 255, 255, 255).w;
 }
+// A LETRA DA MUSICA NAO PASSA PELO i18n: um verso ("Home") e, mais ainda, uma
+// palavra solta ("amor", "qui") pode ser igual a uma chave e saia traduzida.
+static void dVerso(TxtEstilo es, const char *s, float x, float y, float maxW, int r, int g, int b, int a) {
+  if (!s || !s[0] || maxW < 8.0f) return;
+  txt_desenhar(txt_linha_corta_cru(es, s, r, g, b, a, maxW), x, y);
+}
+static float largVerso(TxtEstilo es, const char *s) { return (float)txt_largura_familia(es, s, txt_fonte_interface()); }
 
 // --- Telas, abas e zonas ---------------------------------------------------------
 enum { ST_INICIO = 0, ST_EXPLORAR = 1, ST_BIBLIOTECA = 2, ST_SERVIDOR = 3, ST_TOCANDO = 4, ST_FILA = 5 };
@@ -1551,7 +1558,7 @@ static int quebrarTexto(TxtEstilo es, const char *s, float maxW, StTrecho *out, 
       if (p == len || s[p] == ' ') {
         int L = p - ini;
         memcpy(tmp, s + ini, (size_t)L); tmp[L] = 0;
-        if (melhor < 0 || (float)txt_largura(es, tmp) <= maxW) melhor = p; else break;
+        if (melhor < 0 || largVerso(es, tmp) <= maxW) melhor = p; else break;
       }
     }
     if (n == maxL - 1) melhor = len;
@@ -1576,15 +1583,15 @@ static float desenharKaraoke(TxtEstilo es, const char *s, float x, float y, floa
     if (L > (int)sizeof tmp - 1) L = (int)sizeof tmp - 1;
     memcpy(tmp, s + t[i].ini, (size_t)L); tmp[L] = 0;
     float ly = y + i * lh;
-    if (ateByte >= t[i].fim) { txt_desenhar(txt_linha_corta(es, tmp, 252, 255, 254, 255, maxW), x, ly); continue; }
-    TxtLinha base = txt_linha_corta(es, tmp, 200, 222, 216, 110, maxW);
+    if (ateByte >= t[i].fim) { dVerso(es, tmp, x, ly, maxW, 252, 255, 254, 255); continue; }
+    TxtLinha base = txt_linha_corta_cru(es, tmp, 200, 222, 216, 110, maxW);
     txt_desenhar(base, x, ly);
     if (ateByte > t[i].ini) {
       int pl = ateByte - t[i].ini;
       char pre[300]; memcpy(pre, tmp, (size_t)pl); pre[pl] = 0;
-      float pw = (float)txt_largura(es, pre);
+      float pw = largVerso(es, pre);
       gfx_recorte(x - 4, ly - 6, pw + 4, base.h + 12);
-      txt_desenhar(txt_linha_corta(es, tmp, 252, 255, 254, 255, maxW), x, ly);
+      dVerso(es, tmp, x, ly, maxW, 252, 255, 254, 255);
       gfx_sem_recorte();
     }
   }
@@ -1673,9 +1680,9 @@ static float lsDesenharPalavras(TxtEstilo es, const char *s, const LmLetra *let,
       int pl = a - t[i].ini;
       if (pl >= (int)sizeof tmp) continue;
       memcpy(tmp, s + t[i].ini, (size_t)pl); tmp[pl] = 0;
-      float wx = x + (pl > 0 ? (float)txt_largura(es, tmp) : 0.0f);
+      float wx = x + (pl > 0 ? largVerso(es, tmp) : 0.0f);
       memcpy(tmp, s + a, (size_t)(b - a)); tmp[b - a] = 0;
-      TxtLinha l = txt_linha(es, tmp, 252, 255, 254, 255);
+      TxtLinha l = txt_linha_cru(es, tmp, 252, 255, 254, 255);
       if (wx + l.w > x + maxW + 2.0f) break;
       int cantada = posMs >= pw->ms;
       float lift = cantada ? A * (red ? 1.0f : lsMola((float)(posMs - pw->ms) / 1000.0f)) : 0.0f;
@@ -1691,19 +1698,19 @@ static float lsLinhaUnica(TxtEstilo es, const char *s, const char *id, const LmL
                           int posMs, float x, float y, float maxW) {
   int estilo = ajustes_lm_estilo_letra(), p0, p1;
   if (estilo == LS_CLASSICO || !s) {
-    TxtLinha ll = txt_linha_corta(es, s ? s : "", 248, 252, 250, 255, maxW);
+    TxtLinha ll = txt_linha_corta_cru(es, s, 248, 252, 250, 255, maxW);
     txt_desenhar(ll, x, y);
     return (float)ll.w;
   }
   float h = altTxt(es), prog = lsProgresso(id, idxL);
   float yy = y + lsSubida(prog, h);
-  float w = fminf((float)txt_largura(es, s), maxW);
+  float w = fminf(largVerso(es, s), maxW);
   lsHalo(x, yy, w, h);
   if (estilo == LS_PALAVRA && cru && lsPalavras(let, idxL, &p0, &p1)) {
     lsDesenharPalavras(es, s, let, p0, p1, posMs, x, yy, maxW, 1);
     return w;
   }
-  TxtLinha ll = txt_linha_corta(es, s, 255, 255, 255, 255, maxW);
+  TxtLinha ll = txt_linha_corta_cru(es, s, 255, 255, 255, 255, maxW);
   txt_desenhar(ll, x, yy);
   return (float)ll.w;
 }
@@ -1842,7 +1849,7 @@ static void colunaInfo(const StNP *n, float rx, float rw, float H, int comVinil)
                             posMs, rx, y, rw - 50);
     gfx_icone((GfxRect){rx + lw + 10, y + (hL - 30) * 0.5f, 30, 30}, "aj_chevron-right", ac[0], ac[1], ac[2], 0.9f);
     alvo((GfxRect){rx, y, lw + 44, hL + hP}, NULL, ptCtrl, 6, 0);
-    if (lPequena) dTxtLim(TXT_CAPTION, lPequena, rx, y + hL + 4.0f, rw - 50, 196, 212, 208, 215);
+    if (lPequena) dVerso(TXT_CAPTION, lPequena, rx, y + hL + 4.0f, rw - 50, 196, 212, 208, 215);
     y += hL + hP + 30;
   }
   float cyB = y + pd * 0.5f, bx = rx;
@@ -2046,7 +2053,7 @@ static float blocoLetraGrande(const StNP *n, const LmLetra *let, float lxP, floa
     const char *tp = troca ? lsTraducao(n->cur.id, curL - 1) : NULL;
     if (tp) r = tp;
     else if (rom) { lms_romanizar(r, prev, sizeof prev); r = prev; }
-    dTxtLim(esV, r, lxP, y, lwP, 175, 205, 198, 120);
+    dVerso(esV, r, lxP, y, lwP, 175, 205, 198, 120);
   }
   if (comAnterior) y += altTxt(esV) + 16.0f;
   char ativo[260];
@@ -2082,14 +2089,14 @@ static float blocoLetraGrande(const StNP *n, const LmLetra *let, float lxP, floa
     StTrecho tq[4];
     int nq = quebrarTexto(esK, grande, lwP, tq, 3);
     yy = y + lsSubida(lsProgresso(n->cur.id, curL), hK);
-    lsHalo(lxP, yy, fminf((float)txt_largura(esK, grande), lwP), nq * hK * 0.94f);
+    lsHalo(lxP, yy, fminf(largVerso(esK, grande), lwP), nq * hK * 0.94f);
   }
   if (troca) y = yy + desenharKaraoke(esK, trAt, lxP, yy, lwP, (int)strlen(trAt), 3) + 6.0f;
   else if (estilo == LS_PALAVRA && !rom && lsPalavras(let, curL, &p0, &p1))
     y = yy + lsDesenharPalavras(esK, rawAt, let, p0, p1, posMs, lxP, yy, lwP, 3) + 6.0f;
   else y = yy + desenharKaraoke(esK, rawAt, lxP, yy, lwP, ateByte, 3) + 6.0f;
   if (troca || trAt) {
-    dTxtLim(esV, troca ? rawAt : trAt, lxP, y, lwP, 205, 222, 216, 210);
+    dVerso(esV, troca ? rawAt : trAt, lxP, y, lwP, 205, 222, 216, 210);
     y += altTxt(esV) + 6.0f;
   }
   y += 10.0f;
@@ -2098,7 +2105,7 @@ static float blocoLetraGrande(const StNP *n, const LmLetra *let, float lxP, floa
     const char *tn = troca ? lsTraducao(n->cur.id, curL + 1) : NULL;
     if (tn) r = tn;
     else if (rom) { lms_romanizar(r, nxt, sizeof nxt); r = nxt; }
-    dTxtLim(esV, r, lxP, y, lwP, 175, 205, 198, 130);
+    dVerso(esV, r, lxP, y, lwP, 175, 205, 198, 130);
   }
   return y + altTxt(esV);
 }
@@ -2444,7 +2451,7 @@ static void desenharFitaRetrato(const StNP *n, float W, float H) {
     float lwU = lsLinhaUnica(TXT_G21B, troca ? trad : letra, n->cur.id, lmletra_de(n->cur.id), idxL,
                              !troca && !ajustes_lm_romanizar(), posMs, lx, yL, lw - 30.0f);
     gfx_icone((GfxRect){lx + lwU + 8.0f, yL + (hL - 24.0f) * 0.5f, 24, 24}, "aj_chevron-right", ac[0], ac[1], ac[2], 0.85f);
-    if (hP > 0.0f) dTxtLim(TXT_CAPTION, troca ? letra : trad, lx, yL + hL + 2.0f, lw - 30.0f, 196, 212, 208, 215);
+    if (hP > 0.0f) dVerso(TXT_CAPTION, troca ? letra : trad, lx, yL + hL + 2.0f, lw - 30.0f, 196, 212, 208, 215);
     alvo((GfxRect){lx, yL, lwU + 40.0f, hL + hP}, NULL, ptCtrl, 6, 0);
   }
   if (n->badgeLongo[0]) dTxtC(TXT_CAPTION, n->badgeLongo, W * 0.5f, fmtY + hC * 0.5f, lwFull, 200, 214, 210, 235);
@@ -2505,10 +2512,10 @@ static void letraLista(float px, float pw, float ly, float lh) {
       if (ehAtiva) {
         lsLinhaUnica(es, grande, cur.id, let, i, !troca && !rom, posMs, px + 30, ty, pw - 60);
       } else {
-        dTxtLim(es, grande, px + 30, ty, pw - 60, 185, 200, 196, 185);
+        dVerso(es, grande, px + 30, ty, pw - 60, 185, 200, 196, 185);
       }
-      if (pequena) dTxtLim(TXT_CAPTION, pequena, px + 30, ty + altTxt(es) + 4.0f, pw - 60,
-                           ehAtiva ? 214 : 170, ehAtiva ? 228 : 186, ehAtiva ? 224 : 182, ehAtiva ? 225 : 165); }
+      if (pequena) dVerso(TXT_CAPTION, pequena, px + 30, ty + altTxt(es) + 4.0f, pw - 60,
+                          ehAtiva ? 214 : 170, ehAtiva ? 228 : 186, ehAtiva ? 224 : 182, ehAtiva ? 225 : 165); }
     if (let->sincronizada && let->linhas[i].ms >= 0)
       ponteiro_alvo_faixa(px + 18, y - 2, pw - 36, step - 4, ly, ly + lh, NULL, ptLetraSeek, let->linhas[i].ms, 0);
   }
@@ -2736,7 +2743,7 @@ static void desenharTocando(float W, float H) {
       int posMs = (int)(n.pos * 1000.0) + lmstudio_lib_offset_obter(n.cur.id);
       float lwU = lsLinhaUnica(TXT_G21B, troca ? trad : letra, n.cur.id, lmletra_de(n.cur.id), idxL,
                                !troca && !ajustes_lm_romanizar(), posMs, lx, y, lw - 30);
-      if (lPequena) dTxtLim(TXT_CAPTION, lPequena, lx, y + hL + 2.0f, lw - 30, 196, 212, 208, 215);
+      if (lPequena) dVerso(TXT_CAPTION, lPequena, lx, y + hL + 2.0f, lw - 30, 196, 212, 208, 215);
       alvo((GfxRect){lx, y, lwU + 30, hL + hP}, NULL, ptCtrl, 6, 0);
       y += hL + hP + 18.0f;
     }
@@ -3034,7 +3041,7 @@ static void desenharShareModal(float W, float H) {
   }
   dTxt(TXT_CAPTION, i18n("Cartão de letra"), m.x + 28, m.y + 22,
        (int)(palAtual.acento[0]*255), (int)(palAtual.acento[1]*255), (int)(palAtual.acento[2]*255), 255);
-  dTxtLim(TXT_TITULO2, frase, m.x + 28, m.y + 84, m.w - 56, 252, 255, 254, 255);
+  dVerso(TXT_TITULO2, frase, m.x + 28, m.y + 84, m.w - 56, 252, 255, 254, 255);
   dTxtLim(TXT_BODY, tem ? cur.titulo : "", m.x + 28, m.y + 196, m.w - 56, 235, 245, 242, 245);
   dTxtLim(TXT_CAPTION, tem ? cur.canal : "", m.x + 28, m.y + 224, m.w - 56, 195, 212, 208, 225);
   desenharPilula((GfxRect){m.x + m.w - 148, m.y + m.h - 62, 120, 40}, i18n("Fechar"), 1, 1, ptFecharSheet, 0, 0);

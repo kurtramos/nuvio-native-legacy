@@ -78,6 +78,7 @@
 #include "gfx.h"
 #include "idioma.h"
 #include "layout.h"
+#include "lttexto.h"
 #include "perfiltv.h"
 #include "ponteiro.h"
 #include "revela.h"
@@ -1207,7 +1208,7 @@ static void letraAtualizar(float dt, Uint32 agora) {
     for (int i = 0; i < letraN; i++) {
       const char *t = l->texto + l->linhas[i].off;
       letraY[i] = y;
-      y += (t[0] ? txt_bloco_corta(est, t, 243, 242, 239, 0, 0, w, lead, 0.0f, 3) : lead * 0.5f) + LETRA_GAP;
+      y += (t[0] ? lttexto(est, t, 243, 242, 239, 0, 0, w, lead, 0.0f, 3) : lead * 0.5f) + LETRA_GAP;   // sem i18n: o verso pode ser uma chave
     }
     letraY[letraN] = y;
     letraMedida = l; letraEstMedido = est; letraWMedida = w;
@@ -1711,8 +1712,8 @@ static void desenharTopo(void) {
     gfx_icone((GfxRect){ lx + 12.0f, yc - 12.0f, 24.0f, 24.0f }, "aj_music", 1, 1, 1, 1.0f);
     fim = lx + 48.0f; }
   for (int i = 0; i <= N_ABAS; i++) {
-    const char *nome = i < N_ABAS ? nomeAba(i) : (consulta[0] ? consulta : "");
-    ls[i] = txt_linha_corta(TXT_ILHA_NOME, nome, 255, 255, 255, 255, i < N_ABAS ? 400.0f : (icones ? 160.0f : 280.0f));
+    ls[i] = i < N_ABAS ? txt_linha_corta(TXT_ILHA_NOME, nomeAba(i), 255, 255, 255, 255, 400.0f)
+                       : txt_linha_corta_cru(TXT_ILHA_NOME, consulta, 255, 255, 255, 255, icones ? 160.0f : 280.0f);
     if (i == N_ABAS) ws[i] = 64.0f + (consulta[0] ? (float)ls[i].w + 18.0f : 0.0f);
     else if (!icones) ws[i] = (float)ls[i].w + 48.0f;
     else ws[i] = i == aba && W >= 900.0f ? 64.0f + (float)ls[i].w + 20.0f : 72.0f;
@@ -1953,6 +1954,7 @@ static void desenharLetra(GfxRect r, const LtItem *cur, float pa) {
   atual = letraLinhaAtual(l);
   foco = !focado ? -1 : l->sincronizada ? (letraCursor >= 0 ? letraCursor : atual) : letraTopo;
   gfx_recorte(r.x - 20.0f, ly - 4.0f, r.w + 40.0f, util + 8.0f);
+  lttexto_faixa(-1e9f, 1e9f);
   for (int i = 0; i < letraN; i++) {
     const char *t = l->texto + l->linhas[i].off;
     float y = ly + letraY[i] - letraRol, h = letraY[i + 1] - letraY[i] - LETRA_GAP, a, d, e, borda, cy = y + h * 0.5f;
@@ -1974,9 +1976,9 @@ static void desenharLetra(GfxRect r, const LtItem *cur, float pa) {
     if (!t[0]) continue;
     if (escala && l->sincronizada) gfx_transformar(x, cy, 0.94f + 0.10f * e, 0.0f, 0.0f);
     if (niv == NIV_CHEIO && d > 1.5f) {
-      txt_bloco_corta(est, t, 255, 255, 255, x - 1.5f, y - 0.8f, w, lead, a * 0.55f, 3);
-      txt_bloco_corta(est, t, 255, 255, 255, x + 1.5f, y + 0.8f, w, lead, a * 0.55f, 3);
-    } else txt_bloco_corta(est, t, 255, 255, 255, x, y, w, lead, a, 3);
+      lttexto(est, t, 255, 255, 255, x - 1.5f, y - 0.8f, w, lead, a * 0.55f, 3);
+      lttexto(est, t, 255, 255, 255, x + 1.5f, y + 0.8f, w, lead, a * 0.55f, 3);
+    } else lttexto(est, t, 255, 255, 255, x, y, w, lead, a, 3);
     if (escala && l->sincronizada) gfx_sem_transformar();
   }
   gfx_sem_recorte();

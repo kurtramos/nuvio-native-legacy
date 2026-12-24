@@ -853,7 +853,7 @@ static void mcInfo(GfxRect a) {
       gfx_cor((GfxRect){ gx + bw * (float)i, lo - 2.0f, bw + 1.0f, hi - lo + 4.0f }, 0.0f, r_, g_, b_, 1.0f);
       if (i + 1 == mc.nWp) gfx_cor((GfxRect){ gx + bw * (float)i - 7.0f, y0 - 7.0f, 14.0f, 14.0f }, 0.5f, r_, g_, b_, 1.0f);
     }
-    { TxtLinha ta = txt_linha(TXT_G14B, mc.lado[0].sigla, 169, 182, 198, 255), tb = txt_linha(TXT_G14B, mc.lado[1].sigla, 169, 182, 198, 255);
+    { TxtLinha ta = txt_linha_cru(TXT_G14B, mc.lado[0].sigla, 169, 182, 198, 255), tb = txt_linha_cru(TXT_G14B, mc.lado[1].sigla, 169, 182, 198, 255);
       txt_desenhar(ta, gx, yy); txt_desenhar(tb, gx, yy + gh - tb.h); }
     y += 230.0f + 16.0f;
   }
@@ -900,7 +900,7 @@ static void mcInfo(GfxRect a) {
           const ArLesao *I = &mc.lado[s].les[k];
           snprintf(t, sizeof t, "%s%s%s", I->nome, I->tipo[0] ? " \xc2\xb7 " : "", I->tipo);
           { TxtLinha ts = txt_linha(TXT_G16B, I->status, !strcmp(I->status, "Out") ? 255 : 245, !strcmp(I->status, "Out") ? 138 : 163, !strcmp(I->status, "Out") ? 142 : 11, 255);
-            TxtLinha tg = txt_linha_corta(TXT_G18M, mc.lado[s].sigla, (int)((s ? r2 : r_) * 255), (int)((s ? g2 : g_) * 255), (int)((s ? b2 : b_) * 255), 255, 60.0f);
+            TxtLinha tg = txt_linha_corta_cru(TXT_G18M, mc.lado[s].sigla, (int)((s ? r2 : r_) * 255), (int)((s ? g2 : g_) * 255), (int)((s ? b2 : b_) * 255), 255, 60.0f);
             float lw = (nClass ? cw : a.w) - 36.0f - 68.0f - ts.w - 12.0f;
             TxtLinha tl = txt_linha_corta(TXT_G18M, t, TX, lw);
             txt_desenhar(tg, a.x + 18.0f, yy);

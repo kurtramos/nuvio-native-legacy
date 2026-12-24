@@ -1161,7 +1161,7 @@ static void tvAvatar(GfxRect av, float alfa) {
     corAvatar(p ? p->corHex : NULL, &cr, &cg, &cb);
     gfx_cor(av, 0.5f, cr, cg, cb, alfa);
     tvIniciais(p ? p->nome : NULL, ini, sizeof ini);
-    { TxtLinha l = txt_linha(TXT_CAPTION2, ini, 255, 255, 255, 255);
+    { TxtLinha l = txt_linha_cru(TXT_CAPTION2, ini, 255, 255, 255, 255);   // "TV" e uma chave
       txt_desenhar_alpha(l, av.x + (av.w - l.w) * 0.5f, av.y + (av.h - l.h) * 0.5f, alfa); }
   }
 }

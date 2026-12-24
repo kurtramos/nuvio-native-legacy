@@ -36,7 +36,11 @@ O QUE CONFERE (sai com codigo 1 no primeiro defeito de qualquer idioma):
          (DroidSansFallback-Subset.ttf), a unica que existe no WASM da Samsung.
      Um caractere sem nenhuma das duas reprova. `--cobertura` imprime, alem
      disso, o que cada familia de interface (Montserrat, Roboto, Atkinson) nao
-     tem: ali text.c troca a linha para a Inter, e o relatorio diz quantas.
+     tem: ali text.c troca a linha para a Inter, e o relatorio diz quantas;
+ 11. chave de uma ou duas MAIUSCULAS tem de sair igual em toda lingua: text.c
+     traduz toda linha desenhada, e "J" -> "GP" (a coluna da classificacao)
+     trocava a inicial de um nome e a tecla J do teclado. Sigla que se traduz
+     pede chave propria ("Coluna: jogos", ver arColuna em arena_ui.inc).
 
 Uso:
     python3 tools/idiomas.py                 # confere tudo
@@ -107,6 +111,12 @@ def decodificar(s):
         else:
             raise ValueError("escape desconhecido \\" + c)
     return bytes(out)
+
+# 11. "TV" e "OK" ficam: sao a palavra, e as iniciais de duas letras saem sem
+# traducao (txt_linha_cru).
+CURTAS_OK = {"TV", "OK"}
+def letra_solta(pt):
+    return len(pt) <= 2 and pt == pt.upper() and any(c.isalpha() for c in pt) and pt not in CURTAS_OK
 
 # A percent sign after a number is literal UI text, not a format.
 MARCADOR = re.compile(rb"(?<![0-9])%[-+ #0]*[0-9]*(?:\.[0-9]+)?(?:hh|h|ll|l|z|j|t)?[diouxXeEfgGcsp%]")
@@ -195,6 +205,8 @@ def conferir():
         if not en: erro("idioma_tab.h:%d: ingles vazio" % n)
         if marcadores(decodificar(pt)) != marcadores(decodificar(en)):
             erro("idioma_tab.h:%d: marcadores do ingles diferem: %r -> %r" % (n, pt, en))
+        if letra_solta(pt) and en != pt:
+            erro("idioma_tab.h:%d: %r e letra solta e vira %r no app todo: use uma chave propria" % (n, pt, en))
     for cod in IDIOMAS:
         irma = ler_irma(cod)
         arq = "idioma_%s.h" % cod
@@ -226,6 +238,9 @@ def conferir():
             if cod in ESCRITA and not re.search(ESCRITA[cod], val) \
                and val not in (pt, en) and val not in VERBATIM:
                 erro("%s:%d: sem a escrita da lingua e diferente da chave e do ingles: %r -> %r" % (arq, m, pt, val))
+            # 11. letra solta
+            if letra_solta(pt) and val != pt and en == pt:
+                erro("%s:%d: %r e letra solta e vira %r no app todo: use uma chave propria" % (arq, m, pt, val))
             # 6. quebras de linha
             if bk.count(b"\n") != bv.count(b"\n"):
                 erro("%s:%d: numero de \\n difere: %r -> %r" % (arq, m, pt, val))

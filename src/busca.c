@@ -1702,7 +1702,7 @@ static void desenhaCampo(Uint32 agora) {
       const char *av = st_dono() == ST_BUSCA ? st_aviso() : "";
       float cursorX = nConsulta ? tx + 5.0f : tx - 5.0f;
       if (nConsulta && !av[0]) {
-        TxtLinha l = txt_linha_corta(estilo, consulta, BU_TX, maxW);
+        TxtLinha l = txt_linha_corta_cru(estilo, consulta, BU_TX, maxW);   // sem i18n: "ter", a caminho de "terminal", virava "Tue"
         float lw = buUmaColuna() ? fminf((float)l.w, maxW) : (float)l.w;
         char antes[BU_MAX_CONSULTA * 2];
         txt_desenhar(l, tx, c.y + (c.h - l.h) * 0.5f);
@@ -1715,7 +1715,7 @@ static void desenhaCampo(Uint32 agora) {
           memcpy(antes, consulta, b); antes[b] = 0; meio = 1;
         }
         if (meio) {
-          TxtLinha p = txt_linha_corta(estilo, antes, BU_TX, maxW);
+          TxtLinha p = txt_linha_corta_cru(estilo, antes, BU_TX, maxW);
           cursorX = tx + fminf((float)p.w, lw) + 1.0f;
         }
       } else {
@@ -1820,7 +1820,7 @@ static void desenhaRecentes(Uint32 agora, float dy) {
     int tinta = f > 0.5f ? ajustes_tinta_foco() : 235;
     float w;
     TxtLinha l = i < n
-      ? txt_linha_corta(TXT_AJ_SEG, buscasrec_termo(i), tinta, tinta, tinta, 255, maxW - 2.0f * BU_REC_PADX)
+      ? txt_linha_corta_cru(TXT_AJ_SEG, buscasrec_termo(i), tinta, tinta, tinta, 255, maxW - 2.0f * BU_REC_PADX)
       : buTelefone() ? txt_linha_corta(TXT_AJ_SEG, limpar, tinta, tinta, tinta, 255, maxW - 2.0f * BU_REC_PADX)
                      : txt_linha(TXT_AJ_SEG, limpar, tinta, tinta, tinta, 255);
     w = (float)l.w + 2.0f * BU_REC_PADX;

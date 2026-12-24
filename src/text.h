@@ -310,6 +310,10 @@ TxtLinha txt_linha_familia(TxtEstilo estilo, const char *s, int r, int g,
 // a coluna vizinha — foi o que apareceu no Top 10 e na folha de faixas.
 TxtLinha txt_linha_corta(TxtEstilo estilo, const char *s, int r, int g, int b,
                          int a, float maxW);
+// O mesmo corte SEM passar pelo i18n (ver txt_linha_cru): sigla, inicial e verso
+// de musica, que podem ser iguais a uma chave.
+TxtLinha txt_linha_corta_cru(TxtEstilo estilo, const char *s, int r, int g, int b,
+                             int a, float maxW);
 TxtLinha txt_linha_corta_familia(TxtEstilo estilo, const char *s, int r, int g,
                                  int b, int a, float maxW, TxtFamilia familia);
 

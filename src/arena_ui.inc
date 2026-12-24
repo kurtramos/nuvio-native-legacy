@@ -1352,7 +1352,7 @@ static void arDesenharEscudo(float cx, float cy, float d, const char *nome, cons
   else jogos_iniciais(nome, ini, sizeof ini);
   {
     TxtEstilo st = d >= 76.0f ? TXT_G21B : d >= 34.0f ? TXT_G16B : TXT_PG_FIM;
-    TxtLinha t = txt_linha(st, ini, 255, 255, 255, 255);
+    TxtLinha t = txt_linha_cru(st, ini, 255, 255, 255, 255);
     if (t.w <= d - 4.0f) txt_desenhar(t, cx - t.w * 0.5f, cy - t.h * 0.5f);
   }
 }
@@ -2461,9 +2461,19 @@ static int arClassifComPct(const ArClassif *cl, int nc) {
   for (int i = 0; i < nc; i++) if (cl[i].pct[0]) return 1;
   return 0;
 }
+// SIGLA CURTA NAO E CHAVE. text.c traduz toda linha desenhada: com "J", "D" e
+// "V" na tabela, a inicial de um nome, a tecla J do teclado e o "D" de uma letra
+// de musica saiam como a coluna ("GP", "L", "W"). A chave diz o que a coluna e;
+// em portugues, que nao tem tabela, vale a sigla `pt`.
+static const char *arColuna(const char *pt, const char *chave) {
+  const char *t = i18n(chave);
+  return strcmp(t, chave) ? t : pt;
+}
 static void arClassifCab(int pct, const char **h) {
-  h[0] = i18n(pct ? "V" : "J"); h[1] = i18n(pct ? "D" : "V-E-D");
-  h[2] = i18n(pct ? "%V" : "SG"); h[3] = i18n(pct ? "JA" : "PTS");
+  h[0] = pct ? arColuna("V", "Coluna: vitórias") : arColuna("J", "Coluna: jogos");
+  h[1] = pct ? arColuna("D", "Coluna: derrotas") : i18n("V-E-D");
+  h[2] = pct ? arColuna("%V", "Coluna: aproveitamento") : arColuna("SG", "Coluna: saldo de gols");
+  h[3] = pct ? arColuna("JA", "Coluna: jogos atrás") : i18n("PTS");
 }
 static void arClassifVals(const ArClassif *c, int pct, char v[4][24]) {
   if (pct) {

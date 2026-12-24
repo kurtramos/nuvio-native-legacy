@@ -2131,7 +2131,7 @@ static void cartaoCanal(float x, float y, const LtItem *it, int focado) {
       while (it->canal[k] && ((unsigned char)it->canal[k] & 0xC0) == 0x80 && k < 4) k++;
       memcpy(ini, it->canal, k); ini[k] = 0;
     }
-    l = txt_linha_cru(TXT_TITULO3, ini, 243, 242, 239, 255);   // cru: "D" e "J" sao chaves da tabela de jogos
+    l = txt_linha_cru(TXT_TITULO3, ini, 243, 242, 239, 255);
     txt_desenhar_alpha(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, 0.8f);
   }
   contornoFoco(r, 0.5f, f);
@@ -2244,9 +2244,10 @@ static void desenharTopo(float dt) {
     if (v[i] == abaDeBaixo()) sel = i;
   }
   // A busca: fechada = lupa (+ a consulta, se houver); aberta = + o texto e o microfone.
-  { float wq = consulta[0] ? fminf(280.0f, (float)txt_largura(TXT_BODY, consulta)) + 12.0f : 0.0f;
+  { float wt = (float)txt_largura_familia(TXT_BODY, consulta[0] ? consulta : ph, txt_fonte_interface());   // sem i18n
+    float wq = consulta[0] ? fminf(280.0f, wt) + 12.0f : 0.0f;
     buscaF = 64.0f + wq;
-    buscaA = 64.0f + fmaxf(wq, (float)txt_largura(TXT_BODY, consulta[0] ? consulta : ph) + 12.0f) + 48.0f; }
+    buscaA = 64.0f + fmaxf(wq, wt + 12.0f) + 48.0f; }
   // Mantem sempre a marca "LegacyTube" visivel na TV; a capsula rola de lado se tiver mais abas do que o vao ate o relogio.
   // A ponta direita guarda lugar para os DOIS botoes (ajustes e conta): eles
   // nunca somem com o foco ainda neles. Sem lugar, sai o nome da marca (o
@@ -2338,7 +2339,7 @@ static void desenharTopo(float dt) {
     { const char *txt = consulta[0] ? consulta : ph;
       float tw = b.w - 64.0f - 48.0f * abre - 8.0f, al = consulta[0] ? 1.0f : 0.6f * abre;
       if (tw > 24.0f && al > 0.02f) {
-        TxtLinha t = focada ? txt_linha_corta(TXT_BODY, txt, TINTA_FOCO, 255, tw) : txt_linha_corta(TXT_BODY, txt, 243, 242, 239, 255, tw);
+        TxtLinha t = focada ? txt_linha_corta_cru(TXT_BODY, txt, TINTA_FOCO, 255, tw) : txt_linha_corta_cru(TXT_BODY, txt, 243, 242, 239, 255, tw);
         txt_desenhar_alpha(t, b.x + 56.0f, yc - t.h * 0.5f, al);
       } }
     if (abre > 0.05f)
