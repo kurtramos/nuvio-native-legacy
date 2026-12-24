@@ -424,7 +424,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Hvordan plakaterne ser ud overalt i brugerfladen: fokus, dybde, bredde og afrunding."),
   T("A arte ficou mais rápida", "Billederne er blevet hurtigere"),
   T("A assinatura Xtream venceu.", "Xtream-abonnementet er udløbet."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Opdateringen installeres oven på: den apps login og indstillinger bliver."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Opdateringen installeres ovenpå: den apps login og indstillinger bevares."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Navigationslinjen til venstre er altid åben, eller lukket, indtil du flytter dig hen til den."),
   T("A busca de teste funcionou", "Testsøgningen virkede"),
   T("A busca no guia não fecha mais o app.", "Søgning i TV-guiden lukker ikke længere appen."),

@@ -423,7 +423,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Aspectul afișelor în toată interfața: focus, adâncime, lățime și rotunjire."),
   T("A arte ficou mais rápida", "Imaginile se încarcă mai repede"),
   T("A assinatura Xtream venceu.", "Abonamentul Xtream a expirat."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Actualizarea se instalează peste ea: autentificarea și setările acelei aplicații rămân."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Actualizarea se instalează peste versiunea existentă: autentificarea și setările acelei aplicații rămân."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Bara de navigare din stânga rămâne mereu deschisă sau restrânsă până ajungi la ea."),
   T("A busca de teste funcionou", "Căutarea de test a funcționat"),
   T("A busca no guia não fecha mais o app.", "Căutarea în ghidul TV nu mai închide aplicația."),

@@ -1241,7 +1241,7 @@
   T("Baixa o cartaz de um filme conhecido com a configuração atual e mostra se deu certo. O primeiro cartaz de cada título é montado no servidor e pode levar alguns segundos.", "Scarica la locandina di un film noto con le impostazioni attuali e mostra se ha funzionato. La prima locandina di ogni titolo viene creata sul server e può richiedere qualche secondo."),
   T("Baixa por 8 s até 3 fontes de servidores diferentes, começando no meio do arquivo; os dados são descartados.", "Scarica fino a 3 fonti da server diversi per 8 s ciascuna, partendo da metà file; i dati vengono scartati."),
   T("Baixado e conferido. Confirme a instalação na tela do Android.", "Scaricato e controllato. Conferma l'installazione sulla schermata di Android."),
-  T("Baixado e conferido. Remova a versão antiga para instalar a nova. O login e os ajustes da antiga saem com ela.", "Scaricato e controllato. Rimuovi la versione vecchia per installare la nuova. L'accesso e le impostazioni della vecchia se ne vanno con lei."),
+  T("Baixado e conferido. Remova a versão antiga para instalar a nova. O login e os ajustes da antiga saem com ela.", "Scaricato e controllato. Rimuovi la versione vecchia per installare la nuova. Con la vecchia vengono eliminati anche il suo accesso e le sue impostazioni."),
   T("Baixado na sessão", "Scaricato in questa sessione"),
   T("Baixando", "Download"),
   T("Baixando a atualização...", "Download dell'aggiornamento..."),

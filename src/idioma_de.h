@@ -423,7 +423,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Das Aussehen der Poster in der ganzen Oberfläche: Fokus, Tiefe, Breite und Rundung."),
   T("A arte ficou mais rápida", "Die Bilder sind schneller geworden"),
   T("A assinatura Xtream venceu.", "Das Xtream-Abo ist abgelaufen."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Das Update wird darüber installiert: Anmeldung und Einstellungen der anderen App bleiben."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Das Update wird darüber installiert: Anmeldung und Einstellungen der installierten Version bleiben erhalten."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Die linke Navigationsleiste bleibt immer offen oder eingeklappt, bis du zu ihr wechselst."),
   T("A busca de teste funcionou", "Die Testsuche hat geklappt"),
   T("A busca no guia não fecha mais o app.", "Die Suche im TV-Guide schließt die App nicht mehr."),

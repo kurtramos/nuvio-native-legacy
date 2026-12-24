@@ -3245,7 +3245,7 @@
   T("Instalar", "Installeren"),
   T("Instalar a versão beta", "Bètaversie installeren"),
   T("Instalar agora", "Nu installeren"),
-  T("Instale, atualize e abra daqui o Nuvio Legacy original e o prebuild do Namer, e leia o que mudou em cada um. São outros apps, com login e ajustes próprios, e nunca avisam sozinhos.", "Installeer, update en open hier de originele Nuvio Legacy en de prebuild van Namer, en lees wat er in elk veranderd is. Het zijn aparte apps, met een eigen aanmelding en eigen instellingen, en ze melden nooit iets uit zichzelf."),
+  T("Instale, atualize e abra daqui o Nuvio Legacy original e o prebuild do Namer, e leia o que mudou em cada um. São outros apps, com login e ajustes próprios, e nunca avisam sozinhos.", "Installeer hier de originele Nuvio Legacy en de prebuild van Namer, werk ze bij, open ze en lees wat er in elk veranderd is. Het zijn aparte apps, met een eigen aanmelding en eigen instellingen, en ze melden nooit iets uit zichzelf."),
   T("Instantâneo", "Direct"),
   T("Instância %d", "Instantie %d"),
   T("Instância pública", "Openbare instantie"),

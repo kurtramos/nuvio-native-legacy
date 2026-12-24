@@ -423,7 +423,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "L'aspect des affiches dans toute l'interface: focus, profondeur, largeur et arrondi."),
   T("A arte ficou mais rápida", "Les visuels sont plus rapides"),
   T("A assinatura Xtream venceu.", "L'abonnement Xtream a expiré."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "La mise à jour s'installe par-dessus : la connexion et les réglages de l'autre app restent."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "La mise à jour s'installe par-dessus : la connexion et les réglages de la version installée sont conservés."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "La barre de navigation de gauche reste toujours ouverte, ou repliée jusqu'à ce que vous alliez dessus."),
   T("A busca de teste funcionou", "La recherche de test a fonctionné"),
   T("A busca no guia não fecha mais o app.", "La recherche dans le guide TV ne ferme plus l’appli."),
