@@ -69,6 +69,10 @@
 #include "layout.h"
 #include "sessao.h"
 #include "contalib.h"
+#include "contadona.h"
+#include "reacao.h"
+#include "lmparavoce.h"
+#include "lmstudio_lib.h"
 #include "sync.h"
 #include "perfis.h"
 #include "ltv.h"
@@ -11536,6 +11540,36 @@ void ajustes_sair_retomar(void) {
   printf("[ajustes] sair da conta tinha ficado no meio: terminando a limpeza\n");
   fflush(stdout);
   sairLimpar();
+}
+// OUTRA PESSOA ENTROU (contadona.h): o que "Sair da conta" tira, e tambem o que ele deixa
+// nesta TV a espera de quem saiu.
+static void outraLimpar(void) {
+  DvrItem *g = malloc(sizeof *g * DVR_MAX);
+  int n = g ? dvr_lista(g, DVR_MAX) : 0;
+  // Uma gravacao agendada, ou a que esta no ar, usa os canais e o login de quem saiu (ou, com
+  // o mesmo numero de conta, a assinatura de quem entrou). O que ja foi gravado fica.
+  while (n--) { dvr_cancelar(g[n].id); dvr_parar(g[n].id); }
+  free(g);
+  lmus_parar();   // a fila seguia tocando, e cada musica entrava no historico de quem entrou
+  lmus_listas_esquecer();
+  legacytube_slots_esquecer();
+  sairLimpar();
+  discord_recarregar();   // antes de o arquivo sair: um token renovado agora nao o traz de volta
+  contadona_apagar_arquivos();
+  // Quem guarda na memoria o que tinha lido, pelo numero do perfil, rele.
+  reacao_recarregar();
+  lmpv_recarregar();
+  lmstudio_lib_recarregar();
+  tbburn_recarregar();
+  audioext_addons_recarregar();
+  selospacote_recarregar();
+  perfis_carregar_ativo();   // voltou ao perfil 1: fileiras, fontes, legendas, audio e arte vao junto
+  legasync_apagar_arquivos();
+}
+int ajustes_conta_entrou(void) {
+  int outra = contadona_entrou(sessao_logada() ? sessao_usuario() : "", outraLimpar);
+  if (outra) { printf("[ajustes] outra pessoa entrou: as coisas de quem usava esta TV sairam daqui\n"); fflush(stdout); }
+  return outra;
 }
 
 void ajustes_evento(const SDL_Event *e) {

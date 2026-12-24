@@ -111,6 +111,7 @@
 #include "contapend.h"
 #include "vistonao.h"
 #include "contalib.h"
+#include "contadona.h"
 #include "recomenda.h"
 #include "atividade.h"
 #include "recenviar.h"
@@ -4854,6 +4855,7 @@ static void salvoParaConta(const CatItem *ci, int salvo) {
 // Finish under the outgoing identity. Selection advances the session epoch
 // immediately afterwards; old jobs may finish but cannot update the new UI.
 static void perfilEncerrarSessao(void) {
+  legacytube_sessao_fim();
   legasync_perfil_saindo();   // antes de tudo: os arquivos e os ajustes ainda sao os dele
   // End input capture before resetting the Home it belongs to. Hit targets
   // from the outgoing frame cannot activate under the destination profile.
@@ -4867,6 +4869,7 @@ static void perfilEncerrarSessao(void) {
   if (player_mini_ativo()) player_fechar_mini();
   if (player_aberto() || player_retido()) player_encerrar();
   player_descartar_retido();
+  mv_encerrar();
   fontevolta_esquecer("nova sessao de perfil");
   trailer_fechar();
   p2pmotor_cancelar();
@@ -5041,10 +5044,17 @@ int app_iniciar(const char *dirArte) {
   recomenda_ao_mudar_alcance(atividade_definir_permitido);
   perfis_lembrar_ultimo_configurar(ajustes_lembrar_perfil());
   ajustes_sair_retomar();   // um "Sair da conta" que o app nao chegou a terminar
+  int outraPessoa = 0;
 #ifdef NV_LINUX_DESKTOP
   if (!uiPreview)
 #endif
-  legasync_iniciar();   // antes do primeiro sync, e com ou sem conta (legasync.h)
+  {
+    // De quem sao as coisas desta TV (contadona.h): quem entrou pode ser outra pessoa, e o
+    // app fechou antes de limpar.
+    contadona_iniciar(sessao_logada() ? sessao_usuario() : "");
+    outraPessoa = ajustes_conta_entrou();
+    legasync_iniciar();   // antes do primeiro sync, e com ou sem conta (legasync.h)
+  }
   // Sem conta, o app abre no login. Com sessao gravada ele nem passa por ela —
   // pedir o codigo de novo a cada arranque seria o mesmo que nao ter gravado.
 #ifdef NV_LINUX_DESKTOP
@@ -5074,7 +5084,10 @@ int app_iniciar(const char *dirArte) {
     // desta linha, e o laco de atualizacao continua alimentando a home por tras
     // da tela de escolha. A tela e uma CAMADA na frente de uma home pronta, nao
     // uma etapa antes dela.
-    if (perfis_precisa_escolher()) {
+    //
+    // OUTRA PESSOA: a lista de perfis dela ainda nao chegou, e sem lista ninguem perguntaria.
+    // A tela espera por ela, como logo depois de entrar (login_concluido, app_atualizar).
+    if (outraPessoa || perfis_precisa_escolher()) {
       tela = TELA_ESCOLHA_PERFIL;
       perfilAntes = perfis_ativo();
       arranque_etapa("app_iniciar/perfilsel_iniciar");
@@ -6422,6 +6435,8 @@ void app_atualizar(float dt, Uint32 agora) {
     // instante em que o servidor respondeu. Assim a home nunca abre com uma
     // sessao pela metade.
     if (login_concluido()) {
+      // Antes de tudo: se quem entrou nao e a pessoa de antes, o que era dela sai desta TV.
+      ajustes_conta_entrou();
       // Logo apos entrar, o primeiro ciclo de sync: e ele que descobre quantos
       // perfis a conta tem, e sem isso a tela de escolha nao teria o que
       // mostrar.

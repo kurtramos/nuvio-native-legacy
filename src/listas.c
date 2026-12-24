@@ -290,9 +290,9 @@ void lst_esquecer(void) {
 }
 
 void lst_esquecer_conta(void) {
-  // Apaga ANTES de soltar a memoria: lst_arquivo() depende de perfis_ativo(),
-  // que continua valendo aqui, e nao do que ficou em `perfilLido`.
-  dados_apagar(lst_arquivo());
+  // De TODOS os perfis, e nao so do que esta em uso: os outros tambem eram da conta.
+  dados_apagar_prefixo("listas-p");
+  dados_apagar("listas.txt");
   lst_esquecer();
 }
 

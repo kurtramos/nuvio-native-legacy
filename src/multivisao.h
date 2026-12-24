@@ -51,6 +51,7 @@ int  mv_adicionar(const MvFonte *f);
 int  mv_n(void);
 void mv_abrir(void);
 int  mv_aberto(void);
+void mv_encerrar(void);   // o perfil ou a conta saiu: fecha e esquece os canais, que eram dele
 
 // Tela (app.c roteia enquanto mv_aberto()).
 void mv_evento(const SDL_Event *e);

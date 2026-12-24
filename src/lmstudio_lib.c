@@ -999,6 +999,13 @@ void lmstudio_lib_servidor_esquecer(void) {
   pthread_mutex_unlock(&trava);
 }
 
+void lmstudio_lib_recarregar(void) {
+  pthread_mutex_lock(&trava);
+  histPerfil = offsetsPerfil = -1;
+  libGer++;
+  pthread_mutex_unlock(&trava);
+}
+
 int lmstudio_lib_offset_obter(const char *id) {
   int ms;
   pthread_mutex_lock(&trava);

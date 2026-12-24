@@ -6,6 +6,7 @@
 #include "dados.h"
 #include "rede.h"
 #include <assert.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +30,11 @@ int dados_gravar(const char *nome,const char *body){if(falhar)return 0;char cam[
   assert(fwrite(body,1,strlen(body),f)==strlen(body));return fclose(f)==0;}
 int dados_gravar_leve(const char *nome,const char *body){return dados_gravar(nome,body);}
 int dados_apagar(const char *nome){char cam[1024];assert(dados_caminho(cam,sizeof cam,nome));return unlink(cam)==0;}
+int dados_apagar_prefixo(const char *pre){int total=0,achou;
+  do{DIR *d=opendir(pasta);struct dirent *e;achou=0;
+    while(d&&!achou&&(e=readdir(d)))if(!strncmp(e->d_name,pre,strlen(pre)))achou=dados_apagar(e->d_name);
+    if(d)closedir(d);total+=achou;}while(achou);
+  return total;}
 
 char *rede_baixar_st_retry(const char *url,int s,const char *const *h,int *st,int *retry){
   (void)s;(void)h;*st=200;*retry=0;int b=strstr(url,"b.invalid")!=NULL;

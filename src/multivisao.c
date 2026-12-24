@@ -424,6 +424,11 @@ static void fechar(int esquecer) {
   fflush(stdout);
 }
 
+void mv_encerrar(void) {
+  if (aberto || nQ) fechar(1);
+  temPendente = pedTelaCheia = pedGuia = 0;
+}
+
 static void telaCheia(int i) {
   if (i < 0 || i >= nQ) return;
   saidaTelaCheia = q[i].f;

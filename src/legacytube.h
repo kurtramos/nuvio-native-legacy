@@ -170,6 +170,11 @@ struct LtBib *legacytube_bib(void);
 void legacytube_bib_gravar(void);
 // O arquivo mudou por fora (LegaSync aplicou a copia de outra TV).
 void legacytube_bib_recarregar(void);
+// O perfil ou a conta que assistia esta saindo (app.c): o ponto do video que tocava vai para
+// o historico dele agora. No passo seguinte a biblioteca ja seria a de quem entrou.
+void legacytube_sessao_fim(void);
+// Outra pessoa entrou nesta TV: os videos na memoria vinham dos canais e das buscas da anterior.
+void legacytube_slots_esquecer(void);
 // Nome do arquivo do perfil `p` ("legacytube-p3.txt").
 void legacytube_bib_nome(int p, char *dst, size_t n);
 

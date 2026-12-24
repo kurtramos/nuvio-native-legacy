@@ -7,7 +7,6 @@
 #include <string.h>
 #include <pthread.h>
 #include <limits.h>
-#include <dirent.h>
 #include <sys/stat.h>
 #include <errno.h>
 
@@ -203,21 +202,11 @@ int iptv_conta_remover(IptvConta *removida) {
 void iptv_contas_esquecer_todas(void) {
   // Enumerate only files owned by native Live TV sources; this also removes
   // orphaned account caches if a process exited between metadata/file removal.
-  DIR *dir = opendir(dados_dir());
-  if (dir) {
-    struct dirent *e;
-    while ((e = readdir(dir))) {
-      const char *n = e->d_name;
-      if (!strncmp(n,"livetv-contas-p",14) || !strncmp(n,"xtream-p",8) ||
-          !strncmp(n,"stalker-p",9) || !strncmp(n,"m3u-p",5) ||
-          !strncmp(n,"m3u-cache-p",11) || !strncmp(n,"epg-conta-",10) ||
-          !strncmp(n,"epg-extra-p",11) || !strncmp(n,"epg-extra-m3u-p",15) ||
-          !strncmp(n,"ltv-urls",8) || !strncmp(n,"ltv-fontes",10) || !strncmp(n,"ltv-indice",10) ||
-          !strncmp(n,"ltv-xt",6) || !strncmp(n,"ltv-st",6) || !strncmp(n,"ltv-m",5) ||
-          !strncmp(n,"epg-x-xt",8) || !strncmp(n,"epg-x-st",8) || !strncmp(n,"epg-x-m",7)) dados_apagar(n);
-    }
-    closedir(dir);
-  }
+  // On Android some of them live in the cache folder: dados_apagar_prefixo looks at both.
+  static const char *const PRE[] = { "livetv-contas-", "xtream-p", "stalker-p", "m3u-p", "m3u-cache-p",
+    "epg-conta-", "epg-extra-p", "epg-extra-m3u-p", "ltv-urls", "ltv-fontes", "ltv-indice",
+    "ltv-xt", "ltv-st", "ltv-m", "epg-x-xt", "epg-x-st", "epg-x-m" };
+  for (size_t i = 0; i < sizeof PRE / sizeof *PRE; i++) dados_apagar_prefixo(PRE[i]);
   pthread_mutex_lock(&trava); perfil = -1; nContas = selecionada = 0; proxima = 1;
   pthread_mutex_unlock(&trava);
 }

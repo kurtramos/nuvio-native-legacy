@@ -395,6 +395,10 @@ void  ajustes_legasync_impressoes(unsigned long long *chaves, unsigned long long
 // Uma vez, quando o app abre, antes de legasync_iniciar: termina um "Sair da conta" que o
 // app nao chegou a terminar (fechado no meio), com ninguem na conta.
 void  ajustes_sair_retomar(void);
+// Alguem acabou de entrar na conta, ou o app abriu com alguem nela. Se o que esta nesta TV
+// e de outra pessoa (contadona.h), tudo dela sai daqui, antes de o primeiro sync comecar.
+// 1 = saiu. No fio da tela, e logo antes de perfilAbrirSessao (app.c), que monta de novo.
+int   ajustes_conta_entrou(void);
 // posteres.txt mudou por fora (LegaSync): rele e reconfigura o provedor.
 void  ajustes_posteres_recarregar(void);
 int   ajustes_descanso_pausa(void);   // com o video pausado: ESM_ESTILO_* (0 vitrine, 1 relogio, 2 so escurecer)

@@ -76,6 +76,8 @@ static void gravar(void) {
   free(t);
 }
 
+void lmpv_recarregar(void) { perfil = -1000; }
+
 void lmpv_radio_iniciado(const LtItem *s) {
   Radio r;
   if (!s || !s->id[0]) return;

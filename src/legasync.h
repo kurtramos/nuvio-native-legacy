@@ -86,6 +86,10 @@ int  legasync_aplicar_objeto(const char *obj);
 // fica tambem com a marca: se a mesma pessoa voltar, o que ela mudou e ainda nao
 // tinha subido vale. Para outra pessoa, nenhuma marca vale.
 void legasync_esquecer(void);
+// Outra pessoa entrou nesta TV (contadona.h): tira do disco tudo o que a LegaSync leva da
+// anterior, em todos os perfis, e as marcas dela, e os modulos releem. O que esta na conta
+// e no Drive dela fica. Depois de legasync_esquecer e do que "Sair da conta" apaga.
+void legasync_apagar_arquivos(void);
 // O ajuste foi ligado/desligado (ajustes.c), no perfil ativo ou no que esta em edicao.
 void legasync_ajuste_mudou(void);
 // "Sincronizar agora" (Ajustes > Live TV): confere os arquivos desta TV no

@@ -42,6 +42,8 @@ static void gravar(void) {
   else dados_apagar(nome);
 }
 
+void audioext_addons_recarregar(void) { perfilLido = -1; }
+
 int audioext_addon_ligado(const char *chave) {
   if (!chave || !*chave) return 1;
   carregar();

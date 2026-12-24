@@ -87,6 +87,7 @@ void lmstudio_lib_servidor_esquecer(void);       // saiu da conta: o de todos os
 
 // Offsets de letra por musica (ms), persistidos em legacymusic-lyrics-offset-pN.txt.
 int  lmstudio_lib_offset_obter(const char *id);
+void lmstudio_lib_recarregar(void);              // o historico e os offsets mudaram por fora: rele
 void lmstudio_lib_offset_definir(const char *id, int ms);
 
 // Resolvedor externo para lmusica.c (faixas "loc:*" e "sub:*").

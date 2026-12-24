@@ -223,6 +223,8 @@ static void conferirPais(void) {
   }
 }
 
+void legacytube_slots_esquecer(void) { for (int s = 0; s < LT_SLOTS; s++) esvaziar(s); }
+
 void legacytube_buscar(int modo, const char *consulta) {
   const char *c = consulta ? consulta : "";
   char acao[24];
@@ -609,6 +611,11 @@ static void registrarHistorico(void) {
   LtBib *b = legacytube_bib();
   ltbib_hist_registrar(b, atual.modo, &atual.it, atual.ultPos, atual.ultDur, (long long)time(NULL));
   legacytube_bib_gravar();
+}
+
+void legacytube_sessao_fim(void) {
+  if (atual.url[0] && atual.viuAberto) registrarHistorico();
+  atual.url[0] = 0; terminouPend = 0;
 }
 
 // O video do LegacyTube e o que o player toca agora?

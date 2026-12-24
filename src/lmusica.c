@@ -152,6 +152,14 @@ int lmus_lista_itens(int lista, LtItem *out, int max) {
   return n;
 }
 const char *lmus_lista_arg(int lista) { return lista >= 0 && lista < LM_LISTAS ? listas[lista].arg : ""; }
+void lmus_listas_esquecer(void) {
+  pthread_mutex_lock(&trava);
+  for (int i = 0; i <= L_CONT; i++) {
+    listas[i].geracao++;   // o que ainda vem da rede nao entra
+    listas[i].n = 0; listas[i].estado = LT_PARADO; listas[i].acao[0] = listas[i].arg[0] = 0;
+  }
+  pthread_mutex_unlock(&trava);
+}
 
 // --- fila -----------------------------------------------------------------------------
 static LtItem fila[LM_FILA_MAX];

@@ -43,6 +43,7 @@ void lmus_lista_pedir(int lista, const char *acao, const char *arg);
 int  lmus_lista_estado(int lista);
 int  lmus_lista_itens(int lista, LtItem *out, int max);
 const char *lmus_lista_arg(int lista);   // o arg do ultimo pedido ("" nenhum)
+void lmus_listas_esquecer(void);         // outra pessoa entrou nesta TV: as listas eram do gosto da anterior
 
 // --- reproducao -------------------------------------------------------------
 // A fila passa a ser `v` (ate LM_FILA_MAX) e toca o item `k`.

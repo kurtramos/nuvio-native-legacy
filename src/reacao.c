@@ -256,6 +256,11 @@ static Reacao *linhaDe(const char *imdb) {
   return r;
 }
 
+void reacao_recarregar(void) {
+  reacao_fechar();
+  perfilLido = notasPerfil = -999;
+}
+
 int reacao_estado(const char *imdb) {
   Reacao *r = achar(imdb);
   if (!r) return REACAO_NENHUMA;

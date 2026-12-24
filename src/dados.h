@@ -44,7 +44,7 @@ char *dados_ler(const char *nome);
 
 int dados_apagar(const char *nome);
 // Apaga todo arquivo de dados cujo nome comeca com `prefixo` (os de todos os
-// perfis de um modulo). Devolve quantos.
+// perfis de um modulo), na pasta dos dados e, no Android, na dos caches. Devolve quantos.
 int dados_apagar_prefixo(const char *prefixo);
 
 // Descarrega para o armazenamento persistente o que foi gravado desde a ultima

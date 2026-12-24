@@ -527,6 +527,40 @@ void legasync_esquecer(void) {
   driveUltimoOk = 0;   // o "ha N min" era da rodada dele
 }
 
+// Os modulos releem do disco o que a LegaSync leva.
+static void relerModulos(int p) {
+  iptv_contas_recarregar();
+  m3u_fontes_invalidar(); xtream_fontes_invalidar(); stalker_fontes_invalidar();
+  ltv_urls_carregar(p);
+  ltv_pref_carregar(p);
+  guia_reler_escolhas();
+  legacytube_bib_recarregar();
+  fil_recarregar();
+  fontepref_recarregar();
+  sorg_recarregar();
+  arteesc_recarregar();
+  agenda_recarregar();
+  lembrete_carregar(p);
+  arena_recarregar();   // times seguidos, ligas e lembretes da Legacy Arena
+  lmaddon_recarregar();
+}
+void legasync_apagar_arquivos(void) {
+  Lista *l = malloc(sizeof *l);
+  for (int p = 0; l && p <= 32; p++) {                // 32: ver ajustes_perfil_esquecer
+    char nome[40];
+    listar(p, l);
+    for (int i = 0; i < l->n; i++)
+      if (!ehAjustesTv(l->nome[i])) dados_apagar(ehPosteres(l->nome[i]) ? "posteres.txt" : l->nome[i]);
+    nomeEstado(p, nome, sizeof nome);
+    dados_apagar(nome);
+  }
+  free(l);
+  // O guia nao recarrega aqui (guia_recarregar poe um fio no ar): a sessao de quem entrou
+  // abre a seguir e o monta de novo (perfilAbrirSessao).
+  relerModulos(perfis_ativo());
+  ajustes_posteres_recarregar();
+}
+
 void legasync_ajuste_mudou(void) {
   int outro = ajustes_edicao_perfil(), p = outro ? outro : perfis_ativo(), ligou = ajustes_legasync_livetv(), recebido;
   long long tLegado;
@@ -710,22 +744,9 @@ static int aplicarCopia(const char *o, int marcarRecebido) {
     if (recebido) { sync_marcar_ajustes_sujos(); if (!lsDoDrive || lsRemotoPrimeiro || entrando) cutucarDrive(); }
     return 0;
   }
-  // Os modulos releem do disco.
-  iptv_contas_recarregar();
-  m3u_fontes_invalidar(); xtream_fontes_invalidar(); stalker_fontes_invalidar();
-  ltv_urls_carregar(p);
-  ltv_pref_carregar(p);
+  relerModulos(p);
   guia_recarregar(1);
-  guia_reler_escolhas();
-  legacytube_bib_recarregar();
-  fil_recarregar();
-  fontepref_recarregar();
-  sorg_recarregar();
-  arteesc_recarregar();
-  agenda_recarregar();
-  lembrete_carregar(p);
-  arena_recarregar();   // times seguidos, ligas e lembretes da Legacy Arena
-  lmaddon_recarregar(); lmaddon_checar_novos();   // addons de musica: os que chegaram agora sao verificados aqui
+  lmaddon_checar_novos();   // addons de musica: os que chegaram agora sao verificados aqui
   if (!ligado) ajustes_legasync_livetv_ligar();
   sync_marcar_ajustes_sujos();   // a copia da conta pode nao ter o que so existia aqui
   cutucarDrive();
