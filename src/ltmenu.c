@@ -3,12 +3,14 @@
 #include "legacytube.h"
 #include "legacytubeui.h"
 #include "ltbib.h"
+#include "ltcoment.h"
 #include "ltplayer.h"
 #include "ajustes.h"
 #include "anim.h"
 #include "escala.h"
 #include "gfx.h"
 #include "idioma.h"
+#include "ilha.h"
 #include "layout.h"
 #include "pausao.h"
 #include "player.h"
@@ -36,7 +38,6 @@ enum { IT_CARTAO, IT_LINHA, IT_COMENT, IT_TEXTO, IT_AVISO };
 enum { AC_NADA, AC_QUAL, AC_AUDIO, AC_LEG, AC_VEL, AC_CAP, AC_SEGUIR, AC_MAIS_COM, AC_DEPOIS, AC_INSCREVER };
 
 #define IT_MAX   120
-#define COM_MAX  100
 #define TINTA    18, 19, 22            // texto escuro sobre o foco branco (#121316)
 
 typedef struct {
@@ -58,57 +59,9 @@ static struct {
   char id[24];
 } m;
 
-// --- dados em fundo: comentarios e votos ------------------------------------
+// --- dados em fundo: os votos (os comentarios moram em ltcoment.c) -----------
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
-static LtpComent coms[COM_MAX];
-static struct { int estado, n, mais, desligados, carregando, ger; long long total; char id[24]; } com;   // estado: 0 nada, 1 lendo, 2 ok, -1 erro
 static struct { int estado, ger; long long likes, dislikes; char id[24]; } votos;
-
-typedef struct { char id[24]; int mais, ger; } PedCom;
-
-static void *fioComent(void *a) {
-  PedCom *p = a;
-  char arg[48], *json;
-  LtpComent *tmp = calloc(40, sizeof *tmp);
-  long long total = -1;
-  int mais = 0, desl = 0, n;
-  snprintf(arg, sizeof arg, "%s|%d", p->id, p->mais ? 1 : 0);
-  json = legacytube_chamar("comentarios", arg);
-  n = tmp ? ltp_ler_comentarios(json, tmp, 40, &total, &mais, &desl) : -1;
-  pthread_mutex_lock(&trava);
-  if (p->ger == com.ger && !strcmp(p->id, com.id)) {
-    com.carregando = 0;
-    if (n < 0) { if (!p->mais) com.estado = -1; }
-    else {
-      for (int i = 0; i < n && com.n < COM_MAX; i++) coms[com.n++] = tmp[i];
-      com.estado = 2; com.mais = mais && com.n < COM_MAX; com.desligados = desl;
-      if (total >= 0) com.total = total;
-    }
-  }
-  pthread_mutex_unlock(&trava);
-  printf("[legacytube] comentarios %s%s: %d\n", p->id, p->mais ? " (mais)" : "", n);
-  fflush(stdout);
-  free(json); free(tmp); free(p);
-  return NULL;
-}
-
-static void pedirComentarios(int mais) {
-  PedCom *p;
-  pthread_t t;
-  pthread_mutex_lock(&trava);
-  if (com.carregando || (mais && !com.mais)) { pthread_mutex_unlock(&trava); return; }
-  com.carregando = 1;
-  if (!mais) com.estado = 1;
-  p = calloc(1, sizeof *p);
-  if (p) { snprintf(p->id, sizeof p->id, "%s", com.id); p->mais = mais; p->ger = com.ger; }
-  pthread_mutex_unlock(&trava);
-  if (!p || pthread_create(&t, NULL, fioComent, p) != 0) {
-    free(p);
-    pthread_mutex_lock(&trava); com.carregando = 0; if (!mais) com.estado = -1; pthread_mutex_unlock(&trava);
-    return;
-  }
-  pthread_detach(t);
-}
 
 typedef struct { char id[24]; int ger; } PedVoto;
 static void *fioVotos(void *a) {
@@ -135,17 +88,13 @@ static void dadosDoVideo(const char *id) {
   pthread_t t;
   PedVoto *p = NULL;
   int votar = ajustes_lt_dislike();
+  ltcom_video(id);
   pthread_mutex_lock(&trava);
-  if (!strcmp(com.id, id) && (votos.estado || !votar)) { pthread_mutex_unlock(&trava); return; }
-  if (strcmp(com.id, id)) {
-    com.ger++; com.n = 0; com.estado = 0; com.mais = 0; com.carregando = 0; com.desligados = 0; com.total = -1;
-    snprintf(com.id, sizeof com.id, "%s", id);
-  }
+  if (!strcmp(votos.id, id) && (votos.estado || !votar)) { pthread_mutex_unlock(&trava); return; }
   votos.ger++; votos.estado = 0; votos.likes = votos.dislikes = -1;
   snprintf(votos.id, sizeof votos.id, "%s", id);
   if (votar && (p = calloc(1, sizeof *p)) != NULL) { snprintf(p->id, sizeof p->id, "%s", id); p->ger = votos.ger; votos.estado = 1; }
   pthread_mutex_unlock(&trava);
-  if (com.estado == 0) pedirComentarios(0);
   if (p) {
     if (pthread_create(&t, NULL, fioVotos, p) != 0) free(p);
     else pthread_detach(t);
@@ -158,7 +107,14 @@ int ltmenu_aberto(void) { return m.aberto; }
 int ltmenu_pedido(void) { int p = m.pedido; m.pedido = LTM_NADA; return p; }
 
 static void montar(void);
+static void irAba(int a);
+_Static_assert(AB_QUALIDADE == LTM_AB_QUALIDADE && AB_LEGENDAS == LTM_AB_LEGENDAS && AB_VELOCIDADE == LTM_AB_VELOCIDADE, "abas de ltmenu.h");
 
+// A pagina do video (legacytubeui.c) abre o menu direto numa aba.
+void ltmenu_abrir_em(int aba) {
+  ltmenu_abrir(0);
+  if (m.aberto && aba >= 0 && aba < AB_N) irAba(aba);
+}
 void ltmenu_abrir(int dePausa) {
   const LtItem *it;
   if (!ltmenu_disponivel()) return;
@@ -318,8 +274,9 @@ static void montar(void) {
       }
       break;
     }
-    case AB_COMENTARIOS:
-      pthread_mutex_lock(&trava);
+    case AB_COMENTARIOS: {
+      LtcEstado com;
+      ltcom_estado(&com);
       if (com.desligados && com.n == 0) {
         if ((it = novo(IT_AVISO, AC_NADA, 0)) != NULL) snprintf(it->tit, sizeof it->tit, "%s", i18n("Comentários desativados neste vídeo."));
       } else if (com.estado == 1 || com.estado == 0) {
@@ -329,15 +286,15 @@ static void montar(void) {
       } else {
         for (int i = 0; i < com.n; i++) {
           if (!(it = novo(IT_COMENT, AC_NADA, i))) break;
-          it->com = &coms[i];
+          it->com = ltcom_item(i);
         }
         if (com.mais && (it = novo(IT_LINHA, AC_MAIS_COM, 0)) != NULL) {
           snprintf(it->tit, sizeof it->tit, "%s", com.carregando ? i18n("Carregando…") : i18n("Carregar mais"));
           it->icone = "aj_chevrons-down";
         }
       }
-      pthread_mutex_unlock(&trava);
       break;
+    }
     default: {   // MAIS
       long long l = in->likes, d = -1;
       char a[24], b[24];
@@ -382,7 +339,9 @@ static void montar(void) {
 static void avisoTroca(const char *rot) {
   char t[96];
   snprintf(t, sizeof t, i18n("Trocando para %s…"), rot);
-  player_toast(t, 2200);
+  // Na pagina do video o player nao desenha: o aviso vai para a ilha do app.
+  if (player_mini_pagina_ativo()) ilha_avisar("legacytube", ILHA_INFO, "aj_video", t, 2200u, 0);
+  else player_toast(t, 2200);
 }
 
 static void ativar(int i) {
@@ -423,7 +382,7 @@ static void ativar(int i) {
       }
       break;
     }
-    case AC_MAIS_COM: pedirComentarios(1); break;
+    case AC_MAIS_COM: ltcom_mais(); break;
     case AC_DEPOIS:
       ltbib_depois_alternar(legacytube_bib(), LT_VIDEOS, vid, (long long)time(NULL));
       legacytube_bib_gravar();
@@ -552,7 +511,7 @@ static void irAba(int a) {
   if (a < 0 || a >= AB_N || a == m.aba) return;
   m.aba = a;
   soltarRolagem();
-  if (a == AB_COMENTARIOS && com.estado < 0) pedirComentarios(0);
+  if (a == AB_COMENTARIOS) { LtcEstado com; ltcom_estado(&com); if (com.estado == LTCOM_ERRO) ltcom_mais(); }
   montar();
   // Abas de escolha, na primeira visita: o foco no que vale agora.
   if (m.foco[a] == 0)
@@ -601,7 +560,7 @@ int ltmenu_evento(const SDL_Event *e) {
     } else if (k == SDLK_DOWN) {
       j = vizinho(i, 1);
       // A ultima pagina de comentarios: descer no fim pede a proxima.
-      if (j < 0 && m.aba == AB_COMENTARIOS) pedirComentarios(1);
+      if (j < 0 && m.aba == AB_COMENTARIOS) ltcom_mais();
     } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
       if (!e->key.repeat) ativar(i);
       return 1;
@@ -652,9 +611,9 @@ static const char *nomeAba(int a, char *buf, size_t n) {
     case AB_SEGUIR: return i18n("A seguir");
     case AB_COMENTARIOS: {
       char c[24] = "";
-      pthread_mutex_lock(&trava);
-      if (com.estado == 2 && com.total > 0) ltp_numero_curto(com.total, c, sizeof c);
-      pthread_mutex_unlock(&trava);
+      LtcEstado com;
+      ltcom_estado(&com);
+      if (com.estado == LTCOM_PRONTO && com.total > 0) ltp_numero_curto(com.total, c, sizeof c);
       if (!c[0]) return i18n("Comentários");
       snprintf(buf, n, "%s %s", i18n("Comentários"), c);
       return buf;

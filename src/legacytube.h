@@ -126,6 +126,8 @@ int  legacytube_barra_trechos_cor(float *ini, float *fim, unsigned *cor, int max
 // Desfazer" (logo depois de um pulo sozinho) e "Ir para o destaque". O OK com
 // os controles escondidos e dela enquanto ela esta no ar: 1 = consumiu.
 int  legacytube_player_ok(void);
+// O texto dela (a caixa da pagina do video desenha a sua). 1 = no ar.
+int  legacytube_pilula(char *rot, size_t n, const char **ic, const char **dica);
 // Desenha a pilula na tela virtual do OSD: `k` 0 = controles escondidos
 // (embaixo a esquerda, cheia), 1 = controles na tela (acima da barra, em
 // `yAlto`, a direita). `alvos`: registra o toque/ponteiro.

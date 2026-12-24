@@ -6266,6 +6266,40 @@ static void dvrAbrirGravacao(void) {
   player_do_inicio();
 }
 
+// --- A PAGINA QUE TOCA DO LEGACYTUBE (24/12/2026) ---
+// O video mora na caixa da pagina, na tela cheia ou no canto, sempre o mesmo
+// fluxo. Aqui so as passagens: quem desenha a caixa e legacytubeui.c.
+static int ltPaginaNaTela(void) {
+  return tela == TELA_LEGACYTUBE && ltModo == LT_VIDEOS && legacytubeui_pagina_aberta();
+}
+// "Ao sair de um video" (sairmodo.h), para um video que JA esta no canto.
+static void ltDestinoDoCanto(void) {
+  int d = ajustes_sair_lt();
+  if (d == SAIR_AUDIO) player_so_audio(1);
+  else if (d == SAIR_PERGUNTAR) miniask_abrir(MINIASK_LT);
+}
+static void ltPaginaPasso(void) {
+  if (!ltPaginaNaTela()) player_pagina_caixa(0, 0, 0, 0, 0);   // so a pagina na tela arma a caixa
+  // Tela cheia por cima da aba: BAIXO leva o video para a pagina dele (que abre
+  // aqui, se o video veio de outro lugar, como o celular).
+  player_pagina_embaixo(player_aberto() && !player_quer_sair() && tela == TELA_LEGACYTUBE &&
+                        ltModo == LT_VIDEOS && legacytube_tocando());
+  if (player_pediu_pagina() && player_aberto() && legacytubeui_pagina_do_atual(1)) player_para_pagina();
+  // VOLTAR na tela cheia com a pagina por baixo: a pagina, tocando. O fim do
+  // video (e um video que nao abriu) segue o caminho de sempre.
+  if (player_aberto() && player_quer_sair() && ltPaginaNaTela() && legacytube_video_saindo() &&
+      player_com_video() && !video_terminou() && !video_falhou() && legacytubeui_pagina_do_atual(0))
+    player_para_pagina();
+  if (!player_mini_pagina_ativo()) return;
+  // A pagina saiu da tela (Voltar, outra aba, outra tela do app): o que a pessoa
+  // escolheu em "Ao sair de um video". O padrao e o canto.
+  if (!ltPaginaNaTela()) {
+    if (ajustes_sair_lt() == SAIR_PARAR) player_fechar_mini();
+    else if (player_pagina_para_canto()) ltDestinoDoCanto();
+    else player_fechar_mini();
+  }
+}
+
 static int ltProximoAoCanto, ltProximoAudio;
 static Uint32 ltProximoAte;
 static void miniPasso(float dt) {
@@ -6281,6 +6315,8 @@ static void miniPasso(float dt) {
       if (player_mini_ativo()) player_fechar_mini();
     } else if (r == SAIR_AUDIO) player_so_audio(1);
   }
+  // Acabou na pagina: a contagem do "A seguir" e dela, e o proximo abre na caixa.
+  if (player_mini_pagina_ativo() && video_terminou()) player_fechar_mini();
   if (player_mini_video_ativo() && video_terminou()) {
     ltProximoAoCanto = 1; ltProximoAudio = player_so_audio_ativo();
     ltProximoAte = SDL_GetTicks() + 60000u;
@@ -8418,18 +8454,20 @@ void app_atualizar(float dt, Uint32 agora) {
   if (player_quer_sair() && player_eh_canal() && player_com_video() &&
       tela == TELA_GUIA && guia_aberta())
     guiaComCanalNoAr();
+  ltPaginaPasso();
   // LEGACYTUBE NO CANTO ("Ao sair de um video", sairmodo.h): Mini player,
   // Perguntar e So audio levam o video ao MESMO canto do PiP de canal; Parar
   // (o padrao) segue o caminho de sempre, logo abaixo.
+  // Com a pagina do video por baixo, o fim do video fica nela (a contagem do
+  // "A seguir"); o Voltar no meio ja foi tratado (ltPaginaPasso).
   int ltCanto = player_quer_sair() && !player_minimizavel() &&
-                ajustes_sair_lt() != SAIR_PARAR && legacytube_video_saindo();
+                ajustes_sair_lt() != SAIR_PARAR && legacytube_video_saindo() &&
+                !(ltPaginaNaTela() && video_terminou());
   // Retencao so quando o canto nao vai acontecer (ou falhou, logo abaixo).
   if (player_quer_sair() && !player_minimizavel() && !ltCanto && ajustes_saida_player_home())
     player_preparar_retencao();
   if (player_quer_sair() && !player_aberto() && ltCanto && player_minimizar_video()) {
-    int d = ajustes_sair_lt();
-    if (d == SAIR_AUDIO) player_so_audio(1);
-    else if (d == SAIR_PERGUNTAR) miniask_abrir(MINIASK_LT);
+    ltDestinoDoCanto();
   } else if (player_quer_sair() && !player_aberto()) {
     if (ltCanto && ajustes_saida_player_home()) player_preparar_retencao();   // o canto falhou: o de sempre
     if (clipeAtivo) {

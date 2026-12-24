@@ -330,6 +330,20 @@ void player_mini_dica_direita(int sim);
 // O mini do canto em pixels reais (do ultimo desenho); 0 = sem mini no canto.
 int  player_mini_retangulo(float *x, float *y, float *w, float *h);
 void player_minimizar_para_guia(float x, float y, float w, float h);
+// O VIDEO NA PAGINA DO LEGACYTUBE (legacytubeui.c; "watch page", 24/12/2026).
+// A caixa da pagina e mais um destino do mini, como o preview do guia: a pagina
+// fura e desenha em volta. `player_pagina_caixa` e chamada a cada quadro (em
+// pixels da tela): armada = a pagina esta na tela, e o video que abrir ja nasce
+// na caixa. `player_para_pagina`: da tela cheia ou do canto para a caixa, sem
+// recarregar (0 = nao deu). `player_pagina_para_canto`: a pagina saiu da tela.
+// `player_pagina_embaixo`: em tela cheia, BAIXO (ou o botao "Vídeos e
+// comentários" no toque) pede a pagina; o app le em `player_pediu_pagina`.
+void player_pagina_caixa(int armada, float x, float y, float w, float h);
+int  player_mini_pagina_ativo(void);
+int  player_para_pagina(void);
+int  player_pagina_para_canto(void);
+void player_pagina_embaixo(int sim);
+int  player_pediu_pagina(void);
 int  player_janela_animando(float *x, float *y, float *w, float *h);
 
 // --- MODOS DE PROPORCAO -----------------------------------------------------

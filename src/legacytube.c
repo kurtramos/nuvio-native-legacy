@@ -708,29 +708,37 @@ int legacytube_player_ok(void) {
 }
 static void sbToque(int a, int b) { (void)a; (void)b; legacytube_player_ok(); }
 
-void legacytube_player_desenhar(float k, float yAlto, float a, int alvos) {
-  char rot[160], t[24];
-  const char *ic = "pl_skip-forward", *dica = NULL;
-  TxtLinha l, d = { 0 };
-  float h = 64.0f, w, x, y, xa, ya, xb, yb, kt;
-  int sel, tinta;
-  if (a <= 0.004f || !sbAtiva()) return;
-  if (k < 0.0f) k = 0.0f;
-  if (k > 1.0f) k = 1.0f;
+// O que a pilula diz agora: 1 e o texto em `rot`, o icone e, no pulo que se
+// desfaz, a segunda parte ("Desfazer") em *dica (NULL = nao tem).
+int legacytube_pilula(char *rot, size_t n, const char **ic, const char **dica) {
+  char t[24];
+  *ic = "pl_skip-forward"; *dica = NULL;
+  if (!sbAtiva()) return 0;
   if (atual.oferta >= 0) {
     int c = ltf_sb_indice(atual.trechos[atual.oferta].categoria);
     // "Pular patrocínio", "Pular abertura"... (a categoria em minusculas no rotulo).
-    snprintf(rot, sizeof rot, i18n("Pular: %s"), i18n(ltf_sb_nome(c)));
+    snprintf(rot, n, i18n("Pular: %s"), i18n(ltf_sb_nome(c)));
   } else if (atual.desfazer >= 0) {
     const LtTrecho *tr = &atual.trechos[atual.desfazer];
     tempoTxt(tr->fim - tr->ini, t, sizeof t);
-    snprintf(rot, sizeof rot, "%s \xc2\xb7 %s", nomeTrecho(tr->categoria), t);
-    ic = "pl_rotate-ccw";
-    dica = i18n("Desfazer");
+    snprintf(rot, n, "%s \xc2\xb7 %s", nomeTrecho(tr->categoria), t);
+    *ic = "pl_rotate-ccw";
+    *dica = i18n("Desfazer");
   } else {
-    snprintf(rot, sizeof rot, "%s", i18n("Ir para o destaque"));
-    ic = "pl_star";
+    snprintf(rot, n, "%s", i18n("Ir para o destaque"));
+    *ic = "pl_star";
   }
+  return 1;
+}
+void legacytube_player_desenhar(float k, float yAlto, float a, int alvos) {
+  char rot[160];
+  const char *ic, *dica;
+  TxtLinha l, d = { 0 };
+  float h = 64.0f, w, x, y, xa, ya, xb, yb, kt;
+  int sel, tinta;
+  if (a <= 0.004f || !legacytube_pilula(rot, sizeof rot, &ic, &dica)) return;
+  if (k < 0.0f) k = 0.0f;
+  if (k > 1.0f) k = 1.0f;
   // Com os controles escondidos ela e o foco (cheia no acento, OK e dela);
   // com eles na tela sobe para a direita, acima da barra, como "Pular abertura".
   sel = k < 0.5f;
@@ -855,7 +863,7 @@ void legacytube_passo(int naTela) {
   }
   if (abrir) esperaCatAte = 0;
   if (abrir) {
-    int k;
+    int k, doCelular = 0;
     // Um video trocando por outro sem sair do player: o anterior fecha a sessao.
     if (atual.url[0] && atual.viuAberto) registrarHistorico();
     k = itemDoVideo();
@@ -888,6 +896,7 @@ void legacytube_passo(int naTela) {
       atual.retomar = !pend.doInicio && pend.modo != LT_MUSICA && !pend.it.vivo && h ? ltbib_retomada(h->pos, h->dur) : 0.0;
       // Enviar para a TV: o ponto que veio do celular (0 = do comeco).
       if (pend.forcado) atual.retomar = !pend.it.vivo && pend.forcarPos > 1.0 ? pend.forcarPos : 0.0;
+      doCelular = pend.forcado;
       pend.forcado = 0;
       atual.ultPos = atual.retomar; atual.ultDur = (double)pend.it.duracao;
       snprintf(atual.url, sizeof atual.url, "%s", pend.url);
@@ -897,6 +906,7 @@ void legacytube_passo(int naTela) {
       fflush(stdout);
       addons_legendas_esquecer();   // as legendas do titulo anterior nao sao deste video
       atual.abriuMs = SDL_GetTicks();
+      if (doCelular) player_pagina_caixa(0, 0, 0, 0, 0);   // veio do celular: tela cheia, como sempre
       player_abrir(k, pend.url);
       // 2. The player's own resume (catalog progress) never applies: LegacyTube
       // seeks itself, and "Assistir do comeco" and music start at 0.

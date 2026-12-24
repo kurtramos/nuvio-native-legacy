@@ -41,6 +41,8 @@ typedef struct {
   char autor[64], texto[600], quando[32];
   long long likes;
   int respostas, fixado, coracao;
+  char avatar[200];                   // a foto redonda ("" = a inicial do nome)
+  char rid[64];                       // para pedir as respostas ("" = sem)
 } LtpComent;
 
 void ltp_zerar(LtpInfo *o);

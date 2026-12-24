@@ -129,6 +129,8 @@ int ltp_ler_comentarios(const char *json, LtpComent *o, int max, long long *tota
     c->respostas = (int)numEm(p, f, "respostas", -1);
     c->fixado = numEm(p, f, "fixado", 0) > 0;
     c->coracao = numEm(p, f, "coracao", 0) > 0;
+    js_texto_raiz_em(p, f, "avatar", c->avatar, sizeof c->avatar);
+    js_texto_raiz_em(p, f, "rid", c->rid, sizeof c->rid);
     if (c->texto[0]) n++;
   }
   return n;

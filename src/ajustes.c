@@ -4340,7 +4340,7 @@ void ajustes_sair_canal_definir(int modo) {
   if (valor[AJ_SAIR_CANAL] == modo) { gravar(); return; }
   ajLtDefinir(AJ_SAIR_CANAL, modo);
 }
-int  ajustes_sair_lt(void) { return ajLtFaixa(AJ_SAIR_LT, SAIR_N, SAIR_PARAR); }
+int  ajustes_sair_lt(void) { return ajLtFaixa(AJ_SAIR_LT, SAIR_N, SAIR_MINI); }
 void ajustes_sair_lt_definir(int modo) { if (modo >= 0 && modo < SAIR_N) ajLtDefinir(AJ_SAIR_LT, modo); }
 int  ajustes_sair_lm(void) { return ajLtFaixa(AJ_SAIR_LM, SAIRM_N, SAIRM_PARAR); }
 void ajustes_sair_lm_definir(int modo) { if (modo >= 0 && modo < SAIRM_N) ajLtDefinir(AJ_SAIR_LM, modo); }
@@ -6002,7 +6002,7 @@ void ajustes_dir(const char *dir) {
   FILE *f;
   char caminho[600], linha[96];
   int viuLingua[3] = { 0, 0, 0 };
-  int escalaVersao = 0, esperaVersao = 0;
+  int escalaVersao = 0, esperaVersao = 0, sairLtVersao = 0;
   performanceAutoVersao = vidroOpacVersao = legSyncAudioVersao = fonteTextoVersao = descansoPausaVersao = 0;
   sairCanalVersao = 0;
   descansoPausaLido = -1;
@@ -6113,6 +6113,7 @@ void ajustes_dir(const char *dir) {
     if (!strcmp(chave, "legSyncAudioVersaoLocal")) { legSyncAudioVersao = v; continue; }
     if (!strcmp(chave, "fonteTextoVersaoLocal")) { fonteTextoVersao = v; continue; }
     if (!strcmp(chave, "descansoPausaVersaoLocal")) { descansoPausaVersao = v; continue; }
+    if (!strcmp(chave, "sairLegacyTubeVersaoLocal")) { sairLtVersao = v; continue; }
     if (!strcmp(chave, "sairCanalVersaoLocal")) { sairCanalVersao = v; continue; }
     // Sem continue: o laco geral abaixo ainda le o valor; aqui so se anota o
     // numero antigo para a migracao (performanceAutoMigrar).
@@ -6232,6 +6233,12 @@ void ajustes_dir(const char *dir) {
     valor[AJ_FONTE_PRAZO] = 0;
     printf("[ajustes] espera pelos add-ons: 5 s (o padrao de antes) -> instantaneo\n");
   }
+  // UMA VEZ (24/12/2026): "Parar" era o padrao de sair de um video do LegacyTube.
+  // Com a pagina que toca, Voltar deixa o video no canto; os outros valores ficam.
+  if (sairLtVersao < 1 && valor[AJ_SAIR_LT] == SAIR_PARAR) {
+    valor[AJ_SAIR_LT] = SAIR_MINI;
+    printf("[ajustes] sair de um video do LegacyTube: Parar (o padrao de antes) -> Mini player\n");
+  }
 #ifdef NV_TPK
   if (!viuDtsTpk && (dtsSaidaAntiga >= 0 || dtsModoAntigo >= 0)) {
     valor[AJ_DTS_AC3] = dtsTpkMigrar(dtsModoAntigo, dtsSaidaAntiga);
@@ -6277,7 +6284,7 @@ void ajustes_dir(const char *dir) {
   }
   fclose(f);
   efeitos720Migrar(1);
-  if (escalaVersao < 1 || esperaVersao < 1) gravar();
+  if (escalaVersao < 1 || esperaVersao < 1 || sairLtVersao < 1) gravar();
   // "DINAMICA ESTILIZADA" SAIU (03/10/2026): a base tingida virou o Fundo
   // Frost, que vale para qualquer acento. Quem a tinha abre em Da arte + Frost
   // — a mesma cor viva, o mesmo fundo de um matiz so — e o arquivo e regravado.
@@ -6518,6 +6525,7 @@ static int gravar(void) {
   fprintf(f, "\n");
   fprintf(f, "escalaTextoVersaoLocal 1\n");
   fprintf(f, "fonteEsperaVersaoLocal 1\n");
+  fprintf(f, "sairLegacyTubeVersaoLocal 1\n");
   fprintf(f, "vidroOpacVersaoLocal %d\n", vidroOpacVersao);
   fprintf(f, "legSyncAudioVersaoLocal %d\n", legSyncAudioVersao);
   fprintf(f, "fonteTextoVersaoLocal %d\n", fonteTextoVersao);

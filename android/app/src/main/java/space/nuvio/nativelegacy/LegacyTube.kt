@@ -204,6 +204,7 @@ object LegacyTube {
             "topico" -> topico(arg)
             "sugestoes", "sugestoesMusica" -> sugestoes(arg)
             "comentarios" -> comentarios(arg)
+            "respostas" -> respostas(arg)
             "bibliotecaLocal" -> LmBiblioteca.escanear(ctx)
             "permissaoAudio" -> JSONObject().put("ok", (ctx as? NuvioActivity)?.temPermissaoAudio() ?: true).toString()
             "pedirPermissaoAudio" -> { (ctx as? NuvioActivity)?.pedirPermissaoAudio(); "{\"ok\":true}" }
@@ -1034,6 +1035,8 @@ ${legendasXml(subs)}</Period>
     private var comId = ""
     private var comInfo: CommentsInfo? = null
     private var comProx: Page? = null
+    // As paginas de respostas dos comentarios lidos deste video (id do comentario -> pagina).
+    private val comResp = java.util.concurrent.ConcurrentHashMap<String, Page>()
 
     private fun comentarios(arg: String): String {
         val id = arg.substringBefore('|').filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(16)
@@ -1055,15 +1058,40 @@ ${legendasXml(subs)}</Period>
                 r.put("total", info.commentsCount)
             } else {
                 val novo = CommentsInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
-                comId = id; comInfo = novo; comProx = novo.nextPage
+                comId = id; comInfo = novo; comProx = novo.nextPage; comResp.clear()
                 lidos = novo.relatedItems
                 r.put("total", novo.commentsCount).put("desligados", if (novo.isCommentsDisabled) 1 else 0)
             }
             r.put("mais", if (Page.isValid(comProx)) 1 else 0)
+            for (c in lidos) {
+                val rid = ridDe(c)
+                val p = c.replies
+                if (rid.isNotEmpty() && p != null && Page.isValid(p)) comResp[rid] = p
+            }
             lidos
         }
+        return r.put("itens", comentariosJson(itens, 40)).toString()
+    }
+
+    // RESPOSTAS de um comentario ja lido: arg "id do video|id do comentario". A primeira pagina.
+    private fun respostas(arg: String): String {
+        val id = arg.substringBefore('|')
+        val rid = arg.substringAfter('|', "")
+        val itens = synchronized(comTrava) {
+            val info = comInfo
+            val p = comResp[rid]
+            if (comId != id || info == null || p == null) return erro("comentario de outro video")
+            CommentsInfo.getMoreItems(ServiceList.YouTube, info, p).items
+        }
+        return JSONObject().put("itens", comentariosJson(itens, 10)).toString()
+    }
+
+    private fun ridDe(c: CommentsInfoItem) =
+        (c.commentId ?: "").filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }.take(60)
+
+    private fun comentariosJson(itens: List<CommentsInfoItem>, max: Int): JSONArray {
         val a = JSONArray()
-        for (c in itens.take(40)) {
+        for (c in itens.take(max)) {
             val texto = textoSimples(try { c.commentText?.content() } catch (_: Throwable) { null })
             a.put(JSONObject()
                 .put("autor", (c.uploaderName ?: "").take(60))
@@ -1071,10 +1099,12 @@ ${legendasXml(subs)}</Period>
                 .put("likes", try { c.likeCount } catch (_: Throwable) { -1 })
                 .put("respostas", try { c.replyCount } catch (_: Throwable) { -1 })
                 .put("quando", (c.textualUploadDate ?: "").take(30))
+                .put("avatar", (try { melhorImagem(c.uploaderAvatars, 88) } catch (_: Throwable) { "" }).let { if (it.length < 200) it else "" })
+                .put("rid", ridDe(c).takeIf { comResp.containsKey(it) } ?: "")
                 .put("fixado", if (c.isPinned) 1 else 0)
                 .put("coracao", if (c.isHeartedByUploader) 1 else 0))
         }
-        return r.put("itens", a).toString()
+        return a
     }
 
     private fun Uri_file(f: File) = "file://" + f.absolutePath
