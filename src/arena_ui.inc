@@ -830,7 +830,7 @@ static void arAtAjustes(int a, int b)    { (void)a; (void)b; ajustes_pedir_abrir
 static void arAtBusca(int a, int b) {
   (void)a; (void)b;
   arPedindoBusca = 1;
-  teclado_abrir_com(i18n("Buscar jogos e times"), i18n("Time ou liga"), 40, NULL, arBusca);
+  teclado_abrir_com(i18n("Buscar jogos e times"), i18n("Time ou liga"), 40, TECLADO_ALFA_BUSCA, arBusca);
   teclado_permitir_vazio(1);
 }
 // strstr sem caixa (ASCII), para a busca.

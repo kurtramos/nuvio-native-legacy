@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Jak uporządkowany jest rząd wznawiania: najnowsze najpierw, styl streamingu albo z nadchodzącymi odcinkami w osobnym bloku."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Jak jest ułożony ekran otwarcia. Środek (domyślnie): logo pośrodku, a pod nim pierścień postępu. Róg: logo w lewym dolnym rogu, a pod nim mały pierścień. Tylko na tym telewizorze."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Jak wyglądają karty kolekcji streamingu: chipy, menu rozwijane, środkowy pasek lub strony."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Tak inni Cię znajdą. Użyj - między słowami."),
+  T("Como as pessoas vão te achar.", "Tak inni Cię znajdą."),
   T("Como está", "Jak teraz"),
   T("Como fica na Home", "Jak to wygląda na Głównej"),
   T("Como foi este episódio?", "Jak oceniasz ten odcinek?"),

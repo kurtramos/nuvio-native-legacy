@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Kako je razvrščena vrstica za nadaljevanje: najnovejše prvo, v slogu pretočne storitve ali z prihajajočimi epizodami v lastnem bloku."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Kako je urejen uvodni zaslon. Sredina (privzeto): logotip na sredini, pod njim obroč napredka. Kot: logotip spodaj levo, pod njim majhen obroč. Velja samo za ta televizor."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Kako so prikazani zavihki zbirke pretakanja: čipi, spustni meni, srednja vrstica ali strani."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Tako vas bodo ljudje našli. Med besede dajte -."),
+  T("Como as pessoas vão te achar.", "Tako vas bodo ljudje našli."),
   T("Como está", "Kot zdaj"),
   T("Como fica na Home", "Kako je videti na Domov"),
   T("Como foi este episódio?", "Kakšna je bila ta epizoda?"),

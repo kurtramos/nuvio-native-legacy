@@ -1708,7 +1708,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Как упорядочивается продолжение: сначала самые новые, в стиле стримингов или с будущими эпизодами отдельным блоком."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Как расположен экран открытия. Центр (по умолчанию): логотип посередине, кольцо прогресса под ним. Угол: логотип внизу слева, маленькое кольцо под ним. Только на этом телевизоре."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Как выглядят вкладки коллекции стриминга: чипы, выпадающее меню, центральная панель или страницы."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Как вас будут находить. Используйте - между словами."),
+  T("Como as pessoas vão te achar.", "Как вас будут находить."),
   T("Como está", "Как сейчас"),
   T("Como fica na Home", "Как это выглядит на Главной"),
   T("Como foi este episódio?", "Как вам этот эпизод?"),

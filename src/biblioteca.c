@@ -1205,8 +1205,10 @@ static void biblioteca_evento_(const SDL_Event *e) {
           // segunda grade de letras — ver a nota no topo daquele arquivo.
           fonte = FONTE_PUB;
           buscaAberta = 1;
-          teclado_abrir("Procurar listas públicas",
-                        "Listas de qualquer pessoa no Trakt", TECLADO_MAX);
+          teclado_abrir_com("Procurar listas públicas",
+                            "Listas de qualquer pessoa no Trakt", TECLADO_MAX,
+                            TECLADO_ALFA_BUSCA, NULL);
+          teclado_aceitar_utf8(1);
         }
       } else {
         if (pickSel == 0)      { tipo = (tipo + 1) % BIB_N_TIPOS;   reconstruir(); }

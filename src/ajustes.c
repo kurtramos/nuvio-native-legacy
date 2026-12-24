@@ -11755,7 +11755,7 @@ static void eventoTela(const SDL_Event *e) {
     if(ajIptvAdicionar(focoOp)) { ajIptvNovaAbrir(focoOp);return; }
     if(focoOp==AJ_IPTV_NOME) {
       stCampo=AJ_IPTV_NOME;
-      teclado_abrir_com("Nome da conta","",95,CUR_ALFA_URL,iptvForm.nova?iptvForm.nome:ajIptvNome(iptv_conta_indice()));
+      teclado_abrir_com("Nome da conta","",95,TECLADO_ALFA_TUDO,iptvForm.nova?iptvForm.nome:ajIptvNome(iptv_conta_indice()));
       teclado_permitir_vazio(iptvForm.nova);
       teclado_aceitar_utf8(1);return;
     }
@@ -11998,7 +11998,7 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp == AJ_CAST_NOME) {
       stCampo = focoOp;
       teclado_abrir_com("Nome deste aparelho", "Como os outros aparelhos veem este. Vazio usa o nome do Android.",
-                        CP_NOME_N - 1, NULL, cast_meu_nome());
+                        CP_NOME_N - 1, TECLADO_ALFA_NOME, cast_meu_nome());
       teclado_aceitar_utf8(1);
       return;
     }

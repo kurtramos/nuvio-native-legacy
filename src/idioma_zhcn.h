@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "继续观看行的排序：按最近优先、流媒体风格，或把即将播出的剧集单独归为一组。"),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "开场画面的布局。居中（默认）：徽标在中间，进度环在其下方。角落：徽标在左下角，小进度环在其下方。仅对此电视生效。"),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "流媒体合集的标签以何种方式显示：小标签、下拉菜单、中央栏或分页。"),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "别人搜索你时使用的名称。单词之间用 - 连接。"),
+  T("Como as pessoas vão te achar.", "别人搜索你时使用的名称。"),
   T("Como está", "保持现状"),
   T("Como fica na Home", "在主页上的样子"),
   T("Como foi este episódio?", "这一集怎么样？"),

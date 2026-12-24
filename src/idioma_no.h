@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Hvordan fortsett-raden sorteres: nyeste først, i strømmetjenestenes stil, eller med kommende episoder i en egen blokk."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Hvordan åpningsskjermen er satt opp. Midten (standard): logoen i midten med fremdriftsringen under. Hjørne: logoen nede til venstre med den lille ringen under. Gjelder bare denne TV-en."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Hvordan fanene i en strømmesamling vises: chips, rullegardinmeny, midtlinje eller sider."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Slik finner folk deg. Bruk - mellom ordene."),
+  T("Como as pessoas vão te achar.", "Slik finner folk deg."),
   T("Como está", "Som nå"),
   T("Como fica na Home", "Slik ser det ut på Hjem"),
   T("Como foi este episódio?", "Hvordan var denne episoden?"),

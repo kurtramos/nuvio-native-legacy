@@ -1708,7 +1708,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Cum se ordonează reluarea: cele mai recente întâi, în stil streaming, sau cu episoadele viitoare într-un bloc separat."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Cum este aranjat ecranul de deschidere. Centru (implicit): logo-ul la mijloc, cu inelul de progres sub el. Colț: logo-ul în stânga jos, cu inelul mic sub el. Doar pe acest TV."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Cum apar filele unei colecții de streaming: cipuri, meniu derulant, bară centrală sau pagini."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Cum te vor găsi oamenii. Folosește - între cuvinte."),
+  T("Como as pessoas vão te achar.", "Cum te vor găsi oamenii."),
   T("Como está", "Ca acum"),
   T("Como fica na Home", "Cum arată pe Acasă"),
   T("Como foi este episódio?", "Cum a fost acest episod?"),

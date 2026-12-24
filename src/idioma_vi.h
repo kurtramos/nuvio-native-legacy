@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Cách sắp xếp hàng xem tiếp: mới nhất trước, kiểu streaming, hoặc với các tập sắp tới ở khối riêng."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Cách bố trí màn hình mở đầu. Giữa (mặc định): logo ở giữa, vòng tiến trình bên dưới. Góc: logo ở góc dưới bên trái, vòng nhỏ bên dưới. Chỉ áp dụng cho TV này."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Cách hiển thị thẻ của bộ sưu tập streaming: chip, menu thả xuống, thanh giữa hoặc trang."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Cách mọi người tìm thấy bạn. Dùng dấu - giữa các từ."),
+  T("Como as pessoas vão te achar.", "Cách mọi người tìm thấy bạn."),
   T("Como está", "Như hiện tại"),
   T("Como fica na Home", "Trông thế nào ở Trang chủ"),
   T("Como foi este episódio?", "Tập này thế nào?"),

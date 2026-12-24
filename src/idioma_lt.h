@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Kaip rikiuojama tęsimo eilutė: naujausi pirma, kaip srautinėse paslaugose arba su būsimais epizodais atskirame bloke."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Kaip išdėstytas pradžios ekranas. Centras (numatytasis): logotipas viduryje, po juo eigos žiedas. Kampas: logotipas apačioje kairėje, po juo mažas žiedas. Galioja tik šiam televizoriui."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Kaip rodomi srautinimo kolekcijos skirtukai: žymės, išskleidžiamasis meniu, centrinė juosta arba puslapiai."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Kaip žmonės jus suras. Žodžius skirkite brūkšneliu."),
+  T("Como as pessoas vão te achar.", "Kaip žmonės jus suras."),
   T("Como está", "Kaip dabar"),
   T("Como fica na Home", "Kaip atrodo pradžioje"),
   T("Como foi este episódio?", "Kokia buvo ši serija?"),

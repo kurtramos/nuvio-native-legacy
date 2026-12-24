@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "再開の並び順: 新しい順、配信サービス風、または今後のエピソードを別のブロックにまとめる形式。"),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "オープニング画面のレイアウトです。中央（標準）：ロゴを中央に置き、その下に進行リングを表示します。隅：ロゴを左下に置き、その下に小さなリングを表示します。このテレビのみ有効です。"),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "ストリーミングコレクションのタブの表示: チップ、ドロップダウン、中央バー、ページ。"),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "他の人があなたを見つける手がかりです。単語の間には - を使ってください。"),
+  T("Como as pessoas vão te achar.", "他の人があなたを見つける手がかりです。"),
   T("Como está", "現在のまま"),
   T("Como fica na Home", "ホームでの見え方"),
   T("Como foi este episódio?", "このエピソードはいかがでしたか？"),

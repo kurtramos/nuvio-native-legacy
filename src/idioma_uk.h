@@ -1708,7 +1708,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Як упорядковується продовження: спочатку найновіші, у стилі стримінгів або з майбутніми епізодами окремим блоком."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Як розташовано екран відкриття. Центр (типово): логотип посередині, а кільце прогресу під ним. Кут: логотип унизу ліворуч, а маленьке кільце під ним. Лише на цьому телевізорі."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Як виглядають вкладки колекції стримінгу: чипи, спадне меню, центральна панель або сторінки."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Як вас знаходитимуть. Використовуйте - між словами."),
+  T("Como as pessoas vão te achar.", "Як вас знаходитимуть."),
   T("Como está", "Як зараз"),
   T("Como fica na Home", "Як це виглядає на Головній"),
   T("Como foi este episódio?", "Як вам цей епізод?"),

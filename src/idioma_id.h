@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Cara baris lanjutkan diurutkan: terbaru dulu, gaya streaming, atau dengan episode mendatang di blok tersendiri."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Bagaimana layar pembuka ditata. Tengah (bawaan): logo di tengah dengan cincin kemajuan di bawahnya. Sudut: logo di kiri bawah dengan cincin kecil di bawahnya. Hanya berlaku di TV ini."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Tampilan tab koleksi streaming: chip, menu tarik-turun, bilah tengah, atau halaman."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Cara orang menemukanmu. Pakai - di antara kata."),
+  T("Como as pessoas vão te achar.", "Cara orang menemukanmu."),
   T("Como está", "Seperti sekarang"),
   T("Como fica na Home", "Tampilan di Beranda"),
   T("Como foi este episódio?", "Bagaimana episode ini?"),

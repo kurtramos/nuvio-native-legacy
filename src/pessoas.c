@@ -132,7 +132,7 @@ static int   focoVolta = -1;      // linha da lista de onde o cartao foi aberto
 static int   listaOrigem, listaCarregando, listaErro;
 static char  ultimaBusca[32];
 
-static const char *ALFA_TEXTO = "abcdefghijklmnopqrstuvwxyz0123456789-";
+static const char *ALFA_TEXTO = "abcdefghijklmnopqrstuvwxyz0123456789 -";
 
 static int teclaOk(SDL_Keycode k) {
   return k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE;
@@ -225,7 +225,7 @@ int pessoas_definir_pesquisavel(int ligado) {
     pessoas_abrir_perfil();
     tecladoPara = A_P_APELIDO;
     teclado_abrir_com("Apelido",
-                      "Como as pessoas vão te achar. Use - entre as palavras.",
+                      "Como as pessoas vão te achar.",
                       REC_APELIDO_MAX, ALFA_TEXTO, NULL);
     return 0;
   }
@@ -516,7 +516,7 @@ static void abrirTeclado(int alvo) {
                       "Apelido (3 letras ou mais) ou o código de 6 letras.",
                       24, ALFA_TEXTO, NULL);
   else if (alvo == A_P_APELIDO)
-    teclado_abrir_com("Apelido", "Como as pessoas vão te achar. Use - entre as palavras.",
+    teclado_abrir_com("Apelido", "Como as pessoas vão te achar.",
                       REC_APELIDO_MAX, ALFA_TEXTO, rasc.apelido[0] ? rasc.apelido : NULL);
   else
     teclado_abrir_com("Bio curta", "Uma frase sobre você. Sem e-mail nem link.",

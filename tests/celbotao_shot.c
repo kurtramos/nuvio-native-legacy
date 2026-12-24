@@ -282,7 +282,7 @@ int main(int argc, char **argv) {
       { "guia", "Buscar no guia", "Nome ou número do canal, ou o nome de um programa",
         "abcdefghijklmnopqrstuvwxyz0123456789 ", 32 },
       { "salvos", "Nova categoria", "Um nome curto", NULL, 24 },
-      { "apelido", "Apelido", "Como as pessoas vão te achar. Use - entre as palavras.",
+      { "apelido", "Apelido", "Como as pessoas vão te achar.",
         "abcdefghijklmnopqrstuvwxyz0123456789-", 20 },
       { "rpdb", "Chave do RPDB", "Sua chave em ratingposterdb.com. Vazio apaga.",
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_", 64 } };

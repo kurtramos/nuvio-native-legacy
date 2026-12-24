@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Hoe de hervatrij wordt gesorteerd: nieuwste eerst, streamingstijl, of met komende afleveringen in een eigen blok."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Hoe het openingsscherm is ingedeeld. Midden (standaard): het logo in het midden met de voortgangsring eronder. Hoek: het logo linksonder met de kleine ring eronder. Alleen op deze tv."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Hoe de tabbladen van een streamingcollectie verschijnen: chips, vervolgkeuzemenu, middelste balk of pagina's."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Zo vinden mensen je. Gebruik - tussen woorden."),
+  T("Como as pessoas vão te achar.", "Zo vinden mensen je."),
   T("Como está", "Zoals nu"),
   T("Como fica na Home", "Zo ziet het eruit op Home"),
   T("Como foi este episódio?", "Hoe was deze aflevering?"),

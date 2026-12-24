@@ -2180,7 +2180,7 @@ void jogosui_atualizar(float dt, Uint32 agora) {
   else if (mvHold.armado && agora - mvHold.desde >= 150u)
     ilha_atividade(i18n("Segure para o multiview"), ctxhold_progresso(&mvHold, agora));
   if (emEspera) { emEspera = 0; proximaCopia = 0; arProxCopia = 0; }
-  if (teclado_aberto()) teclado_atualizar(dt, agora);
+  if (teclado_aberto() && !castui_teclado()) teclado_atualizar(dt, agora);
   atualizar_(dt, agora);
   arAtualizarDados(agora);
   TXT_FIM();
@@ -2188,6 +2188,6 @@ void jogosui_atualizar(float dt, Uint32 agora) {
 void jogosui_desenhar(Uint32 agora) {
   TXT_INI();
   desenhar_(agora);
-  if (teclado_aberto()) teclado_desenhar(agora);
+  if (teclado_aberto() && !castui_teclado()) teclado_desenhar(agora);
   TXT_FIM();
 }

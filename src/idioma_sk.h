@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Ako sa radí riadok pre pokračovanie: najnovšie prvé, v štýle streamovacej služby, alebo s nadchádzajúcimi epizódami vo vlastnom bloku."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Ako je úvodná obrazovka usporiadaná. Stred (predvolené): logo v strede a pod ním kruh priebehu. Roh: logo vľavo dole a pod ním malý kruh. Platí len pre tento televízor."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Ako sa zobrazujú karty streamovacej kolekcie: čipy, rozbaľovacia ponuka, stredný pruh alebo stránky."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Podľa čoho vás ľudia nájdu. Medzi slová dajte -."),
+  T("Como as pessoas vão te achar.", "Podľa čoho vás ľudia nájdu."),
   T("Como está", "Ako teraz"),
   T("Como fica na Home", "Ako to vyzerá na Domove"),
   T("Como foi este episódio?", "Aká bola táto epizóda?"),

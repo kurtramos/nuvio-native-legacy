@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Πώς ταξινομείται η σειρά συνέχισης: πρώτα τα πιο πρόσφατα, σε στυλ streaming, ή με τα επερχόμενα επεισόδια σε δικό τους μπλοκ."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Πώς διαμορφώνεται η οθόνη ανοίγματος. Κέντρο (προεπιλογή): το λογότυπο στη μέση με τον δακτύλιο προόδου από κάτω. Γωνία: το λογότυπο κάτω αριστερά με τον μικρό δακτύλιο από κάτω. Ισχύει μόνο σε αυτή την τηλεόραση."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Πώς εμφανίζονται οι καρτέλες μιας συλλογής streaming: chips, αναπτυσσόμενο μενού, κεντρική μπάρα ή σελίδες."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Πώς θα σε βρίσκουν οι άλλοι. Χρησιμοποίησε - ανάμεσα στις λέξεις."),
+  T("Como as pessoas vão te achar.", "Πώς θα σε βρίσκουν οι άλλοι."),
   T("Como está", "Όπως τώρα"),
   T("Como fica na Home", "Πώς φαίνεται στην Αρχική"),
   T("Como foi este episódio?", "Πώς ήταν αυτό το επεισόδιο"),

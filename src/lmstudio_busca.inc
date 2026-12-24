@@ -260,7 +260,7 @@ static void desenharBusca(float W, float H, float topo) {
     cw = (larg - g * (float)(cy - 1)) / (float)cy;
     // Deitado, duas por linha dariam uma capa mais alta do que se ve de uma vez.
     for (float cabe = dockCelTopo(H, 1) - 12.0f - y0; cel && cy < 8 && cw + rot > cabe; cw = (larg - g * (float)(cy - 1)) / (float)cy) cy++;
-    if (buscaAddons && (nYt || est == LT_CARREGANDO)) y = buscaGrupo("aj_music", "YouTube Music", lx, y, dy);
+    if (buscaAddons && (nYt || est == LT_CARREGANDO || est == LT_ERRO)) y = buscaGrupo("aj_music", "YouTube Music", lx, y, dy);
     if (!nYt && est == LT_CARREGANDO) { dTxt(TXT_BODY, i18n("Buscando músicas..."), lx, y + dy + 8.0f, 195, 210, 205, 230); y += 60.0f; }
     for (int i = 0; i < nYt; i++) {
       GfxRect r = { lx + (float)(i % cy) * (cw + g), y + (float)(i / cy) * (cw + rot + 22.0f), cw, cw + rot };
@@ -270,7 +270,13 @@ static void desenharBusca(float W, float H, float topo) {
       TOQUE(r, BI_YT, i);
     }
     y += (float)((nYt + cy - 1) / cy) * (cw + rot + 22.0f);
-    if (!nLoc && !nYt && !buscaAddons && est != LT_CARREGANDO)
+    // Sem rede (ou o YouTube recusou) nao e "nenhum resultado".
+    if (!nYt && est == LT_ERRO) {
+      char t[200];
+      snprintf(t, sizeof t, i18n("Não deu para carregar: %s"), "YouTube Music");
+      dTxtLim(TXT_BODY, t, lx, y + dy + 12.0f, larg, 185, 198, 195, 230);
+      y += 60.0f;
+    } else if (!nLoc && !nYt && !buscaAddons && est != LT_CARREGANDO)
       dTxt(TXT_BODY, i18n("Nenhum resultado encontrado."), lx, y + dy + 12.0f, 185, 198, 195, 230);
   }
   #undef NA_TELA

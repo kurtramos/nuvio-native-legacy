@@ -635,7 +635,8 @@ static void ptConta(int a, int b) { (void)a; (void)b; contaModal = 1; contaFoco 
 static void ptBuscar(int a, int b) {
   (void)a; (void)b;
   buscando = 1;
-  teclado_abrir(i18n("Buscar música ou artista"), buscaTxt, sizeof buscaTxt);
+  teclado_abrir_com(i18n("Buscar música ou artista"), i18n("Música, artista ou álbum"), 120, TECLADO_ALFA_BUSCA, buscaTxt);
+  teclado_aceitar_utf8(1);
 }
 static void ptLimparBusca(int a, int b) { (void)a; (void)b; buscaFechar(); buscaTxt[0] = 0; }
 static void ptPermAudio(int a, int b) { (void)a; (void)b; lmstudio_lib_pedir_permissao_audio(); }
@@ -2975,9 +2976,12 @@ static void desenharFila(float W, float H) {
 static void ptSrvCampo(int c, int b) {
   (void)b;
   srvCampoEdit = c;
-  if (c == 0) teclado_abrir(i18n("Endereço do servidor (http://...)"), srvUrlBuf, sizeof srvUrlBuf);
-  else if (c == 1) teclado_abrir(i18n("Usuário"), srvUserBuf, sizeof srvUserBuf);
-  else if (c == 2) teclado_abrir(i18n("Senha"), srvPassBuf, sizeof srvPassBuf);
+  if (c == 0) teclado_abrir_com(i18n("Endereço do servidor (http://...)"), "", (int)sizeof srvUrlBuf - 1, TECLADO_ALFA_TUDO, srvUrlBuf);
+  else if (c == 1) { teclado_abrir_com(i18n("Usuário"), "", (int)sizeof srvUserBuf - 1, TECLADO_ALFA_TUDO, srvUserBuf); teclado_aceitar_utf8(1); }
+  else if (c == 2) {
+    teclado_abrir_com(i18n("Senha"), "", (int)sizeof srvPassBuf - 1, TECLADO_ALFA_TUDO, srvPassBuf);
+    teclado_tipo(TECLADO_TIPO_SENHA); teclado_mascarar(1); teclado_aceitar_utf8(1);
+  }
   else if (c == 3) { lmstudio_lib_servidor_salvar(srvUrlBuf, srvUserBuf, srvPassBuf, srvNomeBuf); srvModal = 0; }
 }
 
@@ -3182,10 +3186,11 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
   LtItem cur;
   int tem = lmus_atual(&cur);
   if (eqtela_aberta()) return;
-  if (teclado_aberto()) {
-    teclado_atualizar(dt, agora);
-    int tr = teclado_resultado();
-    if (tr == TECLADO_PRONTO) {
+  // O teclado fecha DENTRO de teclado_evento quando a pessoa aperta Concluir (ou
+  // Voltar): o resultado se le com ele ja fechado, como nas outras telas.
+  if (teclado_aberto()) teclado_atualizar(dt, agora);
+  if ((buscando || srvCampoEdit >= 0) && !teclado_aberto()) {
+    if (teclado_resultado() == TECLADO_PRONTO) {
       const char *t = teclado_texto();
       if (srvCampoEdit == 0) snprintf(srvUrlBuf, sizeof srvUrlBuf, "%s", t);
       else if (srvCampoEdit == 1) snprintf(srvUserBuf, sizeof srvUserBuf, "%s", t);
@@ -3194,12 +3199,11 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
         snprintf(buscaTxt, sizeof buscaTxt, "%s", t);
         buscaComecar(1);
       }
-      srvCampoEdit = -1; buscando = 0;
-    } else if (tr == TECLADO_CANCELOU) {
-      srvCampoEdit = -1; buscando = 0;
+      teclado_esquecer();
     }
-    return;
+    srvCampoEdit = -1; buscando = 0;
   }
+  if (teclado_aberto()) return;
 
   // MUST B: auto-rescan quando permissao e concedida ou seletor de pasta SAF retorna
   if (aba == ST_BIBLIOTECA || aba == ST_SERVIDOR) {

@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Hogyan rendeződik a folytatás sor: legfrissebb elöl, streaming-stílusban, vagy a közelgő epizódokkal külön blokkban."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Hogyan van elrendezve a nyitóképernyő. Közép (alapértelmezett): a logó középen, alatta a folyamatjelző gyűrű. Sarok: a logó balra lent, alatta a kis gyűrű. Csak ezen a tévén érvényes."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Hogyan jelennek meg a streaming-gyűjtemény fülei: chipek, legördülő menü, középső sáv vagy oldalak."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Így találnak meg mások. A szavak közé írj - jelet."),
+  T("Como as pessoas vão te achar.", "Így találnak meg mások."),
   T("Como está", "Jelenlegi"),
   T("Como fica na Home", "Így néz ki a Kezdőlapon"),
   T("Como foi este episódio?", "Milyen volt ez az epizód?"),

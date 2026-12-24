@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Devam satırının nasıl sıralandığı: en yeniler önce, yayın hizmeti tarzı ya da yaklaşan bölümler kendi bloğunda."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Açılış ekranının düzeni. Orta (varsayılan): logo ortada, ilerleme halkası altında. Köşe: logo sol altta, küçük halka da onun altında. Yalnızca bu TV'de geçerlidir."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Bir akış koleksiyonunun sekmeleri nasıl görünür: çipler, açılır menü, orta çubuk veya sayfalar."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "İnsanlar seni bununla bulur. Kelimeler arasında - kullan."),
+  T("Como as pessoas vão te achar.", "İnsanlar seni bununla bulur."),
   T("Como está", "Şimdiki gibi"),
   T("Como fica na Home", "Ana sayfada görünümü"),
   T("Como foi este episódio?", "Bu bölüm nasıldı?"),

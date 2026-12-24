@@ -466,7 +466,9 @@ static void foAtivar(int k) {
       // o campo aberto na TV pareada.
       if (cast_digitar_abrir(fo.selId)) {
         fo.digitando = 1; fo.digAvisou = 0; fo.digUlt[0] = 0;
-        teclado_abrir(i18n("Digitar na TV"), i18n("A TV tem um campo de texto aberto. As letras aparecem na TV enquanto você digita."), 512);
+        teclado_abrir_com(i18n("Digitar na TV"), i18n("A TV tem um campo de texto aberto. As letras aparecem na TV enquanto você digita."), 511,
+                          TECLADO_ALFA_TUDO, NULL);
+        teclado_aceitar_utf8(1);
       }
       break;
     default: break;
@@ -1125,8 +1127,15 @@ static void chipDesenhar(Uint32 agora) {
 // ===================================================================================
 int castui_aberto(void) { return tvc.ativo || rem.aberto || fo.aberto; }
 
+// O teclado que a FOLHA abriu (Digitar na TV, Conectar por IP) e dela: nem a
+// ficha nem o player tem teclado, e sem isto ele ficava aberto e invisivel, com
+// as teclas indo para a tela de tras.
+int castui_teclado(void) { return (fo.digitando || fo.pedindoIp) && teclado_aberto(); }
+
 int castui_evento(const SDL_Event *e) {
-  if (!cast_disponivel() || teclado_aberto()) return 0;
+  if (!cast_disponivel()) return 0;
+  if (castui_teclado()) { teclado_evento(e); return 1; }
+  if (teclado_aberto()) return 0;
   if (e->type != SDL_KEYDOWN && e->type != SDL_KEYUP) return 0;
   if (tvc.ativo) return tvcEvento(e);
   if (rem.aberto) return remEvento(e);
@@ -1139,6 +1148,7 @@ void castui_atualizar(float dt, Uint32 agora) {
   double pos;
   CastPedido p;
   if (!cast_disponivel()) return;
+  if (castui_teclado()) teclado_atualizar(dt, agora);
   tvPasso(agora);
   tvc.entra = aproximar(tvc.entra, tvc.ativo ? 1.0f : 0.0f, dt, 10.0f);
   // A folha: aceito pela TV = o celular para e vira o controle.
@@ -1208,4 +1218,5 @@ void castui_desenhar(Uint32 agora) {
   }
   if (tvc.ativo) tvcDesenhar(agora);
   gfx_escala_sair(escAnt);
+  if (castui_teclado()) teclado_desenhar(agora);
 }

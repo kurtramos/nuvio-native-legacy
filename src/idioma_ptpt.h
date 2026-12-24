@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Como a retoma é ordenada: pelo mais recente, ao estilo dos serviços de streaming, ou com os episódios futuros num bloco separado."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Como o ecrã de abertura se organiza. Centro (predefinição): o logótipo ao meio e o anel de progresso por baixo. Canto: o logótipo no canto inferior esquerdo, com o anel pequeno por baixo. Vale só nesta TV."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Como os separadores de uma coleção de streaming aparecem: chips, menu pendente, barra central ou páginas."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Como as pessoas o vão encontrar. Use - entre as palavras."),
+  T("Como as pessoas vão te achar.", "Como as pessoas o vão encontrar."),
   T("Como está", "Como está"),
   T("Como fica na Home", "Como fica no Início"),
   T("Como foi este episódio?", "Como foi este episódio?"),

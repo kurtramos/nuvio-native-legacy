@@ -1709,7 +1709,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Как се подрежда редът за продължаване: най-новите първо, в стил стрийминг или с предстоящите епизоди в отделен блок."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Как е подреден екранът при отваряне. Център (по подразбиране): логото по средата, а под него пръстенът за напредък. Ъгъл: логото долу вляво, а под него малкият пръстен. Важи само за този телевизор."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Как се показват разделите на колекция от стрийминг: чипове, падащо меню, централна лента или страници."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Как хората ще ви намират. Използвайте - между думите."),
+  T("Como as pessoas vão te achar.", "Как хората ще ви намират."),
   T("Como está", "Както сега"),
   T("Como fica na Home", "Как изглежда на Начало"),
   T("Como foi este episódio?", "Как беше този епизод?"),

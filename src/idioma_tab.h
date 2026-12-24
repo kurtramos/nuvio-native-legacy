@@ -1708,7 +1708,7 @@
   { "Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "How the resume row is ordered: most recent first, streaming style, or with upcoming episodes in their own block." },
   { "Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "How the opening screen is laid out. Center (default): the logo in the middle with the progress ring below it. Corner: the logo at the bottom left with the small ring below it. This TV only." },
   { "Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "How a streaming collection's tabs look: chips, drop-down menu, center bar or pages." },
-  { "Como as pessoas vão te achar. Use - entre as palavras.", "How people will find you. Use - between words." },
+  { "Como as pessoas vão te achar.", "How people will find you." },
   { "Como está", "Current" },
   { "Como fica na Home", "How it looks on Home" },
   { "Como foi este episódio?", "How was this episode?" },

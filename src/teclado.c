@@ -335,10 +335,10 @@ static int  caixa;
 
 // Fileiras: as de caractere, a do meio (atalhos no e-mail, teclas de camada
 // onde ha camadas) e a de apagar/limpar/(mostrar)/pronto, sempre a ultima.
-static int fileirasChar(void) { return nFileiras - 1 - ((nAtalhos || emCamadas) ? 1 : 0); }
+static int fileirasChar(void) { return nFileiras - 1 - ((nAtalhos || nTeclasCam) ? 1 : 0); }
 static int ehChar(int f) { return f >= 0 && f < fileirasChar(); }
 static int ehAtalho(int f) { return nAtalhos && f == fileirasChar(); }
-static int ehCamadas(int f) { return emCamadas && f == fileirasChar(); }
+static int ehCamadas(int f) { return nTeclasCam && f == fileirasChar(); }
 static int colunaPronto(void) { return ehSenha ? 3 : 2; }
 
 // A letra como sai AGORA: na caixa pedida se o alfabeto a tiver, senao na que
@@ -375,15 +375,29 @@ static void teMontar(int email) {
     for (p = a; *p; p++)
       if (isupper((unsigned char)*p) && strchr(a, tolower((unsigned char)*p))) { emCamadas = 1; break; }
   if (!emCamadas) {
+    // O ESPACO E UMA BARRA EM FILEIRA PROPRIA (dono, 24/12/2026), como nos
+    // teclados de duas caixas: numa celula de 74 px depois do "9" ninguem o
+    // achava. So existe se o alfabeto do chamador tiver espaco: codigo,
+    // endereco, MAC e conta seguem sem ele.
+    char semEsp[160];
+    int barra = 0, fil;
+    letras = 0;
+    for (p = a; *p; p++) {
+      if (*p == ' ' && !email) barra = 1;
+      else if (letras < (int)sizeof semEsp - 1) semEsp[letras++] = *p;
+    }
+    a = semEsp;
+    fil = TE_FILEIRAS_TV_MAX - 1 - barra;   // fileiras de caractere que a TV deixa
     // Colunas: 6, ou 13 quando 7 fileiras de 6 nao bastam (ver TE_COLS_LONGO),
     // ou o que fizer caber em 7 fileiras, ate TE_COLS_MAX. O e-mail e sempre
     // 13 (a-m / n-z / 0-9@._ / -+) + atalhos: 6 fileiras, a altura do padrao.
     nCols = TE_COLS;
     if (email) nCols = TE_COLS_LONGO;
-    else if (letras > (TE_FILEIRAS_TV_MAX - 1) * TE_COLS) {
-      nCols = TE_COLS_LONGO;
-      if (letras > (TE_FILEIRAS_TV_MAX - 1) * nCols)
-        nCols = (letras + TE_FILEIRAS_TV_MAX - 2) / (TE_FILEIRAS_TV_MAX - 1);
+    else if (letras > fil * TE_COLS) {
+      // Com a barra sobram 6 fileiras: ate 42 sinais cabem em 7 colunas, quase
+      // a mesma grade de antes (nome da categoria, nome para os amigos).
+      nCols = barra && letras <= fil * (TE_COLS + 1) ? TE_COLS + 1 : TE_COLS_LONGO;
+      if (letras > fil * nCols) nCols = (letras + fil - 1) / fil;
       if (nCols > TE_COLS_MAX) nCols = TE_COLS_MAX;
     }
     // Fileiras de caractere = quantas o alfabeto pede, arredondando para cima,
@@ -393,10 +407,11 @@ static void teMontar(int email) {
     // deixam tres na setima), e nCel[] e o que impede o foco de entrar em
     // celula vazia.
     if (nCols > colsTelaMontada) nCols = colsTelaMontada;
-    teto = teFileirasMax() - 1 - (email ? 1 : 0);
+    teto = teFileirasMax() - 1 - (email || barra ? 1 : 0);
     f = teEncher(0, 0, a, letras, teto);
     if (f < 1) f = 1;
-    nFileiras = f + 1 + (email ? 1 : 0);
+    if (barra) teclaCam[nTeclasCam++] = TE_K_ESPACO;
+    nFileiras = f + 1 + (email || barra ? 1 : 0);
     return;
   }
   { char let[27], dig[11], sim[64];
@@ -875,6 +890,9 @@ static void teclado_evento_(const SDL_Event *e) {
     if (nf >= nFileiras) return;
     if (ehChar(fileira) && !ehChar(nf)) colunaAntes = coluna;
     if (ehChar(fileira) && ehCamadas(nf)) coluna = camDeColuna(coluna);
+    // Da barra sozinha, BAIXO cai sempre em "Concluir" (como do espaco dos
+    // teclados de duas caixas): quem digitou e desceu nunca para em "limpar".
+    else if (ehCamadas(fileira) && nTeclasCam == 1) coluna = colunaPronto();
     fileira = nf;
     if (coluna >= colunasDe(fileira)) coluna = colunasDe(fileira) - 1;
     return;

@@ -1708,7 +1708,7 @@
   T("Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.", "Comment la reprise est triée: le plus récent d'abord, style streaming, ou avec les épisodes à venir dans un bloc séparé."),
   T("Como a tela de abertura se organiza. Centro (padrão): o logo no meio e o anel de progresso embaixo dele. Canto: o logo no canto inferior esquerdo, com o anel pequeno embaixo dele. Vale só nesta TV.", "Disposition de l'écran d'ouverture. Centre (par défaut) : le logo au milieu, l'anneau de progression en dessous. Coin : le logo en bas à gauche, le petit anneau en dessous. Valable seulement sur ce téléviseur."),
   T("Como as abas de uma coleção de streaming aparecem: chips, menu suspenso, barra central ou páginas.", "Affichage des onglets d'une collection de streaming : puces, menu déroulant, barre centrale ou pages."),
-  T("Como as pessoas vão te achar. Use - entre as palavras.", "Comment on vous trouvera. Utilisez - entre les mots."),
+  T("Como as pessoas vão te achar.", "Comment on vous trouvera."),
   T("Como está", "Actuel"),
   T("Como fica na Home", "Rendu sur l'accueil"),
   T("Como foi este episódio?", "Comment était cet épisode ?"),
