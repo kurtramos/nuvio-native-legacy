@@ -77,6 +77,61 @@ H
 } > "$d/registro.c"
 $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$d/registro.c" -o "$d/reg"
 "$d/reg" "$d/log.txt" "$d/log-anterior.txt"
+# No Android o stdout e um pipe, e um fio leva as linhas ao arquivo e ao logcat (src/android.c).
+ANDROID="${ANDROID:-src/android.c}"
+{ cat <<'H'
+#define NV_ANDROID 1
+#include <errno.h>
+#include <poll.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+enum { ANDROID_LOG_INFO = 4 };
+#define AND_TAG "teste"
+static int __android_log_write(int p, const char *tag, const char *s) { (void)p; (void)tag; return (int)strlen(s); }
+static const char *arq;
+static const char *registro_arquivo(void) { return arq; }
+H
+  sed -n '/^static int fdArquivo = -1/,/^static void \*espelho(/p' "$ANDROID" | sed '$d'
+  sed -n '/^static void \*espelho(void \*arg) {/,/^}/p; /^static void espelharNoLogcat(void) {/,/^}/p; /^int android_registro_esvaziar(void) {/,/^}/p' "$ANDROID"
+  sed -n '/^void registro_esquecer(void) {/,/^}/p' "$REGISTRO"
+  cat <<'H'
+int main(int argc, char **argv) {
+  static char b[400000];
+  int tela, ruim = 0;
+  if (argc < 2) return 2;
+  arq = argv[1];
+  tela = dup(fileno(stdout));
+  if (!freopen(arq, "w", stdout)) return 2;
+  dup2(fileno(stdout), fileno(stderr));
+  espelharNoLogcat();
+  for (int volta = 0; volta < 60 && !ruim; volta++) {
+    size_t n = 0;
+    char marca[40];
+    for (int i = 0; i < 40 + volta * 7; i++) printf("volta %d da ana, linha %d, com a serie que ela viu\n", volta, i);
+    if (volta % 3 == 0) usleep(2000);            // com o pipe cheio, pela metade e vazio
+    registro_esquecer();
+    snprintf(marca, sizeof marca, "volta %d da bia", volta);
+    printf("%s\n", marca); fflush(stdout);
+    for (int i = 0; i < 400; i++) {              // o fio leva as linhas: espera ate 2 s
+      FILE *f = fopen(arq, "rb");
+      n = f ? fread(b, 1, sizeof b - 1, f) : 0; b[n] = 0;
+      if (f) fclose(f);
+      if (strstr(b, marca)) break;
+      usleep(5000);
+    }
+    if (strstr(b, "ana") || !strstr(b, marca) || strlen(b) != n) ruim = 1 + volta;
+  }
+  fflush(stdout); dup2(tela, fileno(stdout));
+  if (ruim) { printf("FALHOU: Android, volta %d: o registro ficou com: %.300s\n", ruim, b); return 1; }
+  return 0;
+}
+H
+} > "$d/registroand.c"
+$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$d/registroand.c" -lpthread -o "$d/regand"
+"$d/regand" "$d/log-android.txt"
 r=0
 { "$d/t" "$d/dados" || r=1; "$d/t" "$d/dados2" junto || r=1; "$d/t" "$d/dados3" indice || r=1; "$d/t" "$d/dados3" indice || r=1
   "$d/t" "$d/dados4" reabre || r=1; "$d/t" "$d/dados4" reabre || r=1; "$d/t" "$d/dados5" juntooutra || r=1; } > "$d/saida" 2>&1

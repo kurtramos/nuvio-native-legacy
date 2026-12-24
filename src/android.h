@@ -9,6 +9,8 @@
 // pede ao SDL que o Voltar chegue ao app em vez de fechar a Activity.
 void android_iniciar(void);
 void android_limpar_cache(void);
+// Esvazia o arquivo de log por tras do espelho no logcat (registro_esquecer). 0 = nao ha espelho.
+int android_registro_esvaziar(void);
 // Fundo de verdade do SDL (onStop): a volta vem do SDL, nao do onResume.
 void android_fundo_real(void);
 // Saved device mode: changes the existing Activity, without recreating native state.

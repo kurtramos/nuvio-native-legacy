@@ -23,6 +23,9 @@
 #include <math.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef NV_ANDROID
+#include "android.h"
+#endif
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -146,10 +149,15 @@ void registro_esquecer(void) {
 #else
   const char *anterior = getenv("NUVIO_LOG_ANTERIOR");
   // stdout e stderr sao o mesmo descritor deste arquivo (main.c): esvaziar por ele, e nao
-  // abrir de novo, deixa os dois escrevendo do comeco.
+  // abrir de novo, deixa os dois escrevendo do comeco. No Android os dois sao o pipe do espelho
+  // no logcat, e quem tem o arquivo e o android.c.
   if (registro_arquivo()) {
+    int feito = 0;
+#ifdef NV_ANDROID
+    feito = android_registro_esvaziar();
+#endif
     fflush(stdout); fflush(stderr);
-    if (ftruncate(fileno(stdout), 0) == 0) rewind(stdout);
+    if (!feito && ftruncate(fileno(stdout), 0) == 0) rewind(stdout);
   }
   if (anterior && *anterior) remove(anterior);
 #endif

@@ -6,6 +6,7 @@
 #include "layout.h"
 #include <SDL2/SDL.h>
 #include <android/log.h>
+#include <errno.h>
 #include <jni.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -162,15 +163,24 @@ static void logaTv(void) {
 // arquivo (descritor guardado antes) e, linha a linha, no logcat. O arquivo
 // continua inteiro: e ele que o painel de log e o "Enviar registro" leem.
 static int fdArquivo = -1, fdLeitura = -1;
+static pthread_mutex_t espelhoTrava = PTHREAD_MUTEX_INITIALIZER;   // de ler o pipe a escrever no arquivo
 
 static void *espelho(void *arg) {
   char buf[2048], linha[1100];
   size_t nl = 0;
   ssize_t n;
   (void)arg;
-  while ((n = read(fdLeitura, buf, sizeof buf)) > 0) {
+  for (;;) {
+    struct pollfd p = { fdLeitura, POLLIN, 0 };
     ssize_t i;
-    if (fdArquivo >= 0) {
+    if (poll(&p, 1, -1) < 0) { if (errno == EINTR) continue; break; }
+    // So le com a trava: quem esvazia o registro nao pode deixar para tras o que ja saiu do
+    // pipe e ainda nao entrou no arquivo.
+    pthread_mutex_lock(&espelhoTrava);
+    p.revents = 0;
+    if (poll(&p, 1, 0) <= 0) { pthread_mutex_unlock(&espelhoTrava); continue; }   // ele levou estas linhas
+    n = read(fdLeitura, buf, sizeof buf);
+    if (n > 0 && fdArquivo >= 0) {
       /* Keep a bounded current log even during days of idle diagnostics. */
       off_t at = lseek(fdArquivo, 0, SEEK_CUR);
       if (at >= 0 && at + n > (2L << 20)) {
@@ -178,6 +188,8 @@ static void *espelho(void *arg) {
       }
       ssize_t off = 0; while (off < n) { ssize_t w = write(fdArquivo, buf + off, (size_t)(n - off)); if (w <= 0) break; off += w; }
     }
+    pthread_mutex_unlock(&espelhoTrava);
+    if (n <= 0) break;
     for (i = 0; i < n; i++) {
       if (buf[i] == '\n' || nl + 1 >= sizeof linha) {
         linha[nl] = 0;
@@ -206,6 +218,22 @@ static void espelharNoLogcat(void) {
   dup2(p[1], STDERR_FILENO);
   close(p[1]);
   setvbuf(stdout, NULL, _IOLBF, 0);
+}
+
+// O arquivo de log volta a vazio, com o que ainda estava a caminho dele. Aqui o stdout e o pipe:
+// ftruncate por ele nao chega ao arquivo. 0 = nao ha espelho, e o stdout e o proprio arquivo.
+int android_registro_esvaziar(void) {
+  char b[4096];
+  fflush(stdout); fflush(stderr);
+  if (fdArquivo < 0) return 0;
+  pthread_mutex_lock(&espelhoTrava);
+  for (int k = 0; k < 64; k++) {
+    struct pollfd p = { fdLeitura, POLLIN, 0 };
+    if (poll(&p, 1, 0) <= 0 || !(p.revents & POLLIN) || read(fdLeitura, b, sizeof b) <= 0) break;
+  }
+  if (ftruncate(fdArquivo, 0) == 0) lseek(fdArquivo, 0, SEEK_SET);
+  pthread_mutex_unlock(&espelhoTrava);
+  return 1;
 }
 
 // RELATOR DE QUEDA NATIVA para Android < 12 (#318, queda.h). Changhong AI
@@ -334,7 +362,7 @@ void android_limpar_cache(void) {
   if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
   if (cls) (*env)->DeleteLocalRef(env, cls);
   (*env)->DeleteLocalRef(env, act);
-  if (fdArquivo >= 0) { ftruncate(fdArquivo, 0); lseek(fdArquivo, 0, SEEK_SET); }
+  android_registro_esvaziar();
 }
 
 int android_hdr_interface(int ativa) {
