@@ -211,9 +211,9 @@ static float pagFocoY, pagFocoH, pagAltura;   // pagina em pe: o foco e a altura
 #ifdef NV_TOUCH_UI
 // ARRASTO DO DEDO (rolagemtoque.h): a pagina, cada fileira, "A seguir" e a
 // pagina do video em pe. Livre ate a proxima seta.
-static ToqueRolagem toqV, toqH[MAX_SEC], toqLista, toqPag;
+static ToqueRolagem toqV, toqH[MAX_SEC], toqLista, toqPag, toqTopo;
 static void toqueLimpar(void) {
-  toquerol_limpar(&toqV); toquerol_limpar(&toqLista); toquerol_limpar(&toqPag);
+  toquerol_limpar(&toqV); toquerol_limpar(&toqLista); toquerol_limpar(&toqPag); toquerol_limpar(&toqTopo);
   for (int i = 0; i < MAX_SEC; i++) toquerol_limpar(&toqH[i]);
 }
 #endif
@@ -1638,9 +1638,11 @@ static void toqueFecharMenu(int a, int b) { (void)a; (void)b; menuAberto = 0; }
 static int toqueRolar(const PonteiroRolagem *e) {
   if (pag.aberta) return toquerol_evento(retrato() ? &toqPag : &toqLista, e);
   if (e->fase == PONT_ROL_INICIO) {
+    if (toquerol_evento(&toqTopo, e)) return 1;
     for (int i = 0; i < nSecs; i++) if (toquerol_evento(&toqH[i], e)) return 1;
     return toquerol_evento(&toqV, e);
   }
+  if (toqTopo.livre && toquerol_evento(&toqTopo, e)) return 1;
   for (int i = 0; i < nSecs; i++) if (toqH[i].livre && toquerol_evento(&toqH[i], e)) return 1;
   return toquerol_evento(&toqV, e);
 }
@@ -1870,7 +1872,11 @@ static void desenharTopo(float dt) {
   // A pilula da ilha (relogio + medidor de desempenho, avisos) no alto a
   // direita: abas, busca e botoes ficam a esquerda dela, a cada quadro.
   if (!retrato()) xDir = ilha_limite_dir(0.0f, top + NV_CHROME_H + 24.0f, 26.0f, xDir);
-  float avD = 52.0f, xs[ABAS_MAX + 1], ws[ABAS_MAX + 1], trilhaX, trilhaW, fim, livre, totConteudo, reservaDir;
+  // NO TOQUE a busca fica PRESA na ponta da capsula e so as abas rolam (com o
+  // dedo): num carro os nomes nao cabem, a busca ia para depois da ultima aba,
+  // fora da vista e sem alvo, e nao havia como puxa-la (dono, 24/12/2026).
+  int presa = movel();
+  float avD = movel() && !retrato() ? 72.0f : 52.0f, visW, fimAbas, xs[ABAS_MAX + 1], ws[ABAS_MAX + 1], trilhaX, trilhaW, fim, livre, totConteudo, reservaDir;
   float wNome[ABAS_MAX], wIcone = 76.0f, buscaF, buscaA, buscaW, og = gfx_opacidade_grupo;
   int comNome = !retrato(), soIcone = retrato(), n1 = n + 1;
   const char *ph = modo == LT_MUSICA ? i18n("Buscar músicas") : i18n("Buscar vídeos");
@@ -1912,31 +1918,46 @@ static void desenharTopo(float dt) {
     // botoes saem (topoVisivel), mas nada passa por baixo da ilha.
     if (trilhaX + trilhaW > xDir) trilhaW = fmaxf(64.0f, xDir - trilhaX); }
   // Rolagem horizontal dentro da capsula quando ha muitas abas (ou o relogio expandiu).
-  { float maxRol = fmaxf(0.0f, totConteudo - trilhaW), alvoR = topoRolX;
-    int fIdx = focoTopo ? cursorTopo : (sel >= 0 ? sel : 0);
-    if (fIdx >= 0 && fIdx <= n) {
+  visW = presa ? trilhaW - buscaW - NV_CHROME_INSET : trilhaW;
+  { float maxRol = fmaxf(0.0f, presa ? NV_CHROME_INSET + fim - visW : totConteudo - trilhaW), alvoR = topoRolX;
+    int fIdx = focoTopo && !(presa && cursorTopo >= n) ? cursorTopo : (sel >= 0 ? sel : 0), solto = 0;
+#ifdef NV_TOUCH_UI
+    // O dedo puxou as abas: ficam onde ele deixou ate a aba mudar.
+    { static int selAnt = -1;
+      if (presa) {
+        if (sel != selAnt) toquerol_limpar(&toqTopo);
+        selAnt = sel;
+        toquerol_vincular(&toqTopo, (GfxRect){ trilhaX, 0.0f, visW, top + NV_CHROME_H + 22.0f }, gfx_escala(), 0.0f, maxRol, 0, &topoRolX);
+        solto = toquerol_livre(&toqTopo);
+        alvoR = topoRolX;
+      } }
+#endif
+    if (!solto && fIdx >= 0 && fIdx <= n) {
       float ix0 = (fIdx < n ? xs[fIdx] : fim) + NV_CHROME_INSET;
       float iw0 = (fIdx < n ? ws[fIdx] : buscaW);
-      if (ix0 + iw0 - alvoR > trilhaW - 12.0f) alvoR = ix0 + iw0 - trilhaW + 12.0f;
+      if (ix0 + iw0 - alvoR > visW - 12.0f) alvoR = ix0 + iw0 - visW + 12.0f;
       if (ix0 - alvoR < 12.0f) alvoR = ix0 - 12.0f;
     }
     alvoR = anim_clamp(alvoR, 0.0f, maxRol);
-    topoRolX = ajustes_animacoes_reduzidas() ? alvoR : anim_mola(topoRolX, alvoR, dt, 14.0f); }
+    topoRolX = ajustes_animacoes_reduzidas() || solto ? alvoR : anim_mola(topoRolX, alvoR, dt, 14.0f); }
   for (int i = 0; i < n; i++) xs[i] += trilhaX + NV_CHROME_INSET - topoRolX;
-  xs[n] = trilhaX + NV_CHROME_INSET + fim - topoRolX; ws[n] = buscaW;
+  xs[n] = presa ? trilhaX + visW : trilhaX + NV_CHROME_INSET + fim - topoRolX; ws[n] = buscaW;
+  fimAbas = trilhaX + visW - 4.0f;
   gfx_opacidade_grupo = og * p;
   desenharMarca(xL, yc, comNome);
   gfx_chrome((GfxRect){ trilhaX, top, trilhaW, NV_CHROME_H }, 0.5f, 1.0f);
-  gfx_recorte(trilhaX + 4.0f, top - 2.0f, trilhaW - 8.0f, NV_CHROME_H + 4.0f);
+  gfx_recorte(trilhaX + 4.0f, top - 2.0f, visW - 8.0f, NV_CHROME_H + 4.0f);
   if (sel >= 0)
     gfx_cor((GfxRect){ xs[sel], top + NV_CHROME_INSET, ws[sel], pilH }, 0.5f, 0xf3 / 255.0f, 0xf2 / 255.0f, 0xef / 255.0f, 0.18f);
   // A capsula de foco desliza entre as abas e a busca (a mola do menu de cima).
+  if (presa && cursorTopo == n) gfx_recorte(trilhaX + 4.0f, top - 2.0f, trilhaW - 8.0f, NV_CHROME_H + 4.0f);
   if (focoTopo && cursorTopo < n1) {
     if (capW <= 0.0f || ajustes_animacoes_reduzidas()) { capX = xs[cursorTopo]; capW = ws[cursorTopo]; capXv = capWv = 0.0f; }
     capX = anim_mola2(&capXv, capX, xs[cursorTopo], dt, 15.5f);
     capW = anim_mola2(&capWv, capW, ws[cursorTopo], dt, 15.5f);
     gfx_cor((GfxRect){ capX, top + NV_CHROME_INSET, capW, pilH }, 0.5f, 0xf3 / 255.0f, 0xf2 / 255.0f, 0xef / 255.0f, 1.0f);
   } else capW = 0.0f;
+  if (presa) gfx_recorte(trilhaX + 4.0f, top - 2.0f, visW - 8.0f, NV_CHROME_H + 4.0f);
   for (int i = 0; i < n; i++) {
     int focada = focoTopo && cursorTopo == i;
     float al = focada || i == sel ? 1.0f : 0.74f;
@@ -1947,9 +1968,10 @@ static void desenharTopo(float dt) {
       TxtLinha l = focada ? txt_linha(TXT_BODY, nomeAba(v[i]), TINTA_FOCO, 255) : txt_linha(TXT_BODY, nomeAba(v[i]), 243, 242, 239, 255);
       txt_desenhar_alpha(l, xs[i] + (ws[i] - l.w) * 0.5f, yc - l.h * 0.5f, al);
     }
-    if (!pag.aberta && toqueLivre()) alvoToqueTrilha((GfxRect){ xs[i], top, ws[i], NV_CHROME_H }, trilhaX + 4.0f, trilhaX + trilhaW - 4.0f, i);
+    if (!pag.aberta && toqueLivre()) alvoToqueTrilha((GfxRect){ xs[i], top, ws[i], NV_CHROME_H }, trilhaX + 4.0f, fimAbas, i);
   }
   // A busca.
+  if (presa) gfx_recorte(trilhaX + 4.0f, top - 2.0f, trilhaW - 8.0f, NV_CHROME_H + 4.0f);
   { GfxRect b = { xs[n], top + NV_CHROME_INSET, ws[n], pilH };
     int focada = focoTopo && cursorTopo == n;
     float k = focada ? 0x12 / 255.0f : 0.953f, abre = anim_clamp(buscaAbre, 0.0f, 1.0f);
