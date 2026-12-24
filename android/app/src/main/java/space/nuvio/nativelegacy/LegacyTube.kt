@@ -853,6 +853,22 @@ ${legendasXml(subs)}</Period>
             .replace('\u00a0', ' ').replace(Regex("[ \\t]+"), " ").trim()
     }
 
+    // Ate `max` bytes de UTF-8 (o C guarda em tamanho fixo), num caractere
+    // inteiro, e "…" quando sobrou texto: quem le sabe que ha mais no YouTube.
+    private fun cortar(s: String, max: Int): String {
+        var bytes = 0
+        var i = 0
+        var cabe = 0   // ate aqui ainda ha lugar para o "…"
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            bytes += if (cp < 0x80) 1 else if (cp < 0x800) 2 else if (cp < 0x10000) 3 else 4
+            if (bytes > max) return s.substring(0, cabe).trimEnd() + "…"
+            i += Character.charCount(cp)
+            if (bytes <= max - 3) cabe = i
+        }
+        return s
+    }
+
     // EXTRAS DO PLAYER (step 3): a escada, as faixas de audio, os capitulos, as
     // curtidas, a descricao e o storyboard da barra. O menu do player (src/ltmenu.c)
     // le tudo da mesma resposta do "resolver".
@@ -866,7 +882,7 @@ ${legendasXml(subs)}</Period>
             .put("atualItag", atualItag)
             .put("autoItag", autoItag)
             .put("audioAtual", audioAtual?.let { audioChave(it) } ?: "")
-            .put("descricao", textoSimples(try { info.description?.content() } catch (_: Throwable) { null }).take(1500))
+            .put("descricao", cortar(textoSimples(try { info.description?.content() } catch (_: Throwable) { null }), 11900))
         val q = JSONArray()
         // Teto de 24 (o C): a da Automatica e a que toca nunca ficam de fora.
         val protegidas = setOf(autoItag, atualItag) - 0
@@ -1095,7 +1111,7 @@ ${legendasXml(subs)}</Period>
             val texto = textoSimples(try { c.commentText?.content() } catch (_: Throwable) { null })
             a.put(JSONObject()
                 .put("autor", (c.uploaderName ?: "").take(60))
-                .put("texto", texto.take(600))
+                .put("texto", cortar(texto, 1500))
                 .put("likes", try { c.likeCount } catch (_: Throwable) { -1 })
                 .put("respostas", try { c.replyCount } catch (_: Throwable) { -1 })
                 .put("quando", (c.textualUploadDate ?: "").take(30))

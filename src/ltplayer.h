@@ -30,7 +30,7 @@ typedef struct {
   LtpCap c[LTP_CAP_MAX]; int nc;
   long long likes, views, inscritos;  // < 0 = desconhecido
   int fraco, tela;                    // modo aparelho fraco em vigor; altura da tela
-  char descricao[1600];
+  char descricao[12000];              // o YouTube aceita ate 5000 caracteres
   // Storyboard (StreamInfo.previewFrames): quadros sbW x sbH, sbX x sbY por
   // folha, um a cada sbMs, sbN no total; as folhas em sb[].
   int sbW, sbH, sbN, sbMs, sbX, sbY, nSb;
@@ -38,7 +38,7 @@ typedef struct {
 } LtpInfo;
 
 typedef struct {
-  char autor[64], texto[600], quando[32];
+  char autor[64], texto[1600], quando[32];   // o Kotlin corta em 1500 bytes, com "…"
   long long likes;
   int respostas, fixado, coracao;
   char avatar[200];                   // a foto redonda ("" = a inicial do nome)

@@ -984,6 +984,10 @@ static int ajustesOrigemOk, ajustesOrigemLt, ajustesOrigemDesign;
 static int sidebar_permitida(void) {
   return tela != TELA_GUIA;
 }
+static int ltPaginaNaTela(void);
+// No toque, a pagina do video do LegacyTube usa a tela inteira, como a pagina do
+// titulo: a rail fixa nao aparece nela, e a barra abre por cima (puxar da borda).
+static int ltPaginaSemRail(void) { return layout_modo_mobile() && ltPaginaNaTela(); }
 #ifdef NV_TOUCH_UI
 static int sidebarToquePode(void) {
   return layout_modo_mobile() && sidebar_permitida() && !menu_aberto() && !player_aberto() &&
@@ -1009,8 +1013,13 @@ SIDEBAR_TOQUE_TELA(sidebarToqueAgenda, TELA_AGENDA)
 SIDEBAR_TOQUE_TELA(sidebarToqueLiveTVDiag, TELA_LIVETV_DIAG)
 SIDEBAR_TOQUE_TELA(sidebarToquePlugins, TELA_PLUGINS)
 SIDEBAR_TOQUE_TELA(sidebarToqueJogos, TELA_JOGOS)
-SIDEBAR_TOQUE_TELA(sidebarToqueLegacyTube, TELA_LEGACYTUBE)
 #undef SIDEBAR_TOQUE_TELA
+static void sidebarToqueLegacyTube(void) {
+  if (!ltPaginaSemRail()) { sidebarToqueAbrirTela(TELA_LEGACYTUBE); return; }
+  if (!sidebarToquePode() || detail_aberto() || vertudo_aberta()) return;
+  saiuPorEsquerda = saiuPorCima = 0;
+  menu_abrir_sobre(1);
+}
 static void sidebarToqueDetalhe(void) {
   if (!sidebarToquePode() || !detail_aberto()) return;
   saiuPorEsquerda = saiuPorCima = 0;
@@ -8827,7 +8836,9 @@ static void desenharAtrasDoPainel(void *ctx) {
   // significa "nao pinte a faixa", no de fora significava "nao exista".
   // Com a pagina do titulo aberta, so a barra aberta POR CIMA dela
   // (menu_sobre), ate recolher; a rail fixa nao aparece na pagina.
-  if (menu_visivel() && sidebar_permitida() && (!detail_aberto() || menu_sobre())) {
+  // A pagina do video do LegacyTube, no toque, segue a mesma regra.
+  if (menu_visivel() && sidebar_permitida() && (!detail_aberto() || menu_sobre()) &&
+      (!ltPaginaSemRail() || menu_sobre() || menu_aberto())) {
     // Layout Dinamica: a pilula da barra fica no canto das telas do menu, no
     // lugar do titulo delas (que nao e desenhado: menu_pilula_titulo). Na
     // home some com a pagina rolada. Telas fora do menu (Addons, Social,
