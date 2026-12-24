@@ -171,7 +171,7 @@ Branches in our repo:
 - The first check after a profile change (`legasync_perfil_saindo()`) does not count what the other profile left behind.
 - What LegaSync carries is not taken from the per-device settings backup or from `store1` (`legasync_manda()`), because those are older.
 - Limit: the per-TV settings travel as one text (`ajustes-tv-pN.txt`). If two devices change different settings before either has synced, the newer text wins for all of them.
-- Limit: if the server refuses a session and another person signs in without "Sign out", the first person's marks are ignored, but their lists and Drive link stay on the device.
+- If another person signs in, with or without a "Sign out" before, the first person's things leave the device: see "Another person signs in" below.
 
 **Signing out and LegaSync.** `legasync_esquecer()` runs right after `sessao_sair()`, before any file is deleted.
 - The marks in `legasync-pP.txt` belong to one Nuvio account (the `conta` line, a hash of the user id). Marks of another account are ignored.
@@ -182,6 +182,14 @@ Branches in our repo:
 - A sign-out that is cut in the middle (app killed) is finished at the next start (`saindo.txt`, `ajustes_sair_retomar()`).
 - The last account copy kept in memory belongs to the person it came from. It is never applied to the next person who signs in.
 - When you add a synced file, decide this too: only a file that sign-out does NOT delete goes in `ficaNoAparelho()` (`src/legasync.c`). Test: `tests/legasync_sair.sh`.
+
+**Another person signs in** (`src/contadona.c`, `outraLimpar()` in `src/ajustes.c`). `conta-dona.txt` says whose data is on the device (a hash, never the id). `ajustes_conta_entrou()` compares it with who has just signed in, first thing after the login and again at app start.
+- Somebody else: everything LegaSync carries goes (all profiles), and also the Drive link, histories, reactions, the pinned lists, the Discord link, queues waiting to be sent, and cached channels and guides. Music, multiview and recordings stop, and scheduled recordings are cancelled.
+- The same person again, or an unknown owner: nothing is deleted. The first start of a version with the mark takes the person who is signed in as the owner.
+- The new mark is written only after the clean-up, so an app killed half-way cleans again at the next start, and then opens the profile chooser.
+- There is no warning. Lists that were only on that device (LegaSync off) are lost.
+- These stay: YouTube accounts, keys typed on the TV, settings, paired devices and finished recordings. A YouTube account that stays linked puts its subscriptions in the next person's LegacyTube library.
+- Many modules keep one profile's data in memory and know it only by the profile number. When you add a file that belongs to a person, delete it in `contadona_apagar_arquivos()` (unless LegaSync carries it) and make its module read again in `outraLimpar()`.
 
 **Mini player / "When leaving"** (`feat/miniplayer`, approved mix 2026-12-18). Three per-profile rows (append-only `AJ_SAIR_CANAL` `sairCanalLocal`, `AJ_SAIR_LT` `sairLegacyTubeLocal`, `AJ_SAIR_LM` `sairLegacyMusicLocal`; pure logic `src/sairmodo.c`, tests `tests/sairmodo.sh` in CI):
 - Live TV "Ao sair de um canal" (Settings > Live TV > TV guide, and the Legacy+ hub): Mini player / Ask / Audio only / Stop. Default = never chosen: the first exit shows the original PiP card (`pipintro.c`), whose answer now also writes the row. `pip-modo.txt` migrates once ("1" Mini player, "0" Stop; `sairCanalVersaoLocal`).
