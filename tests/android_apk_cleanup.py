@@ -52,6 +52,16 @@ fun main(args: Array<String>) {
     val stale = apk("stale.apk")
     ApkCache.prune(dir, 20900, null, nextVersion)
     check(!stale.exists() && note.exists())
+    // Another version of Nuvio downloading (or waiting for the installer) while this app updates
+    // itself: it stays, and the next app start removes it.
+    val partial2 = apk("outra-prebuild-parcial.apk")
+    val ready = apk("outra-estavel-2.0.8.apk")
+    val own = apk("own.apk")
+    val low: (File) -> Long? = { if (it.name.startsWith("outra-estavel")) 20008L else null }
+    ApkCache.prune(dir, 20900, "own2.apk", low)
+    check(partial2.exists() && ready.exists() && !own.exists())
+    ApkCache.prune(dir, 20900, null, low)
+    check(!partial2.exists() && !ready.exists() && note.exists())
     println("APK startup/download/install retention PASS")
 }
 ''')

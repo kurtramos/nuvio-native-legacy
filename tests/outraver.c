@@ -8,6 +8,7 @@
 #include OUTRAVER_C
 #include <dirent.h>
 #include <pthread.h>
+#include <time.h>
 #ifdef _WIN32
 #include <direct.h>
 #endif
@@ -130,18 +131,21 @@ char *android_http(const char *verbo, const char *url, const char *cabs, const c
 // --- o download -----------------------------------------------------------------
 // Sem plano, o servidor entrega o pedaco pedido (206). Com plano, cada pedido
 // gasta uma linha: o status e quantos bytes manda antes de a conexao cair (-1 =
-// tudo). Num 200 ele ignora a faixa e manda o arquivo desde o comeco.
+// tudo). Num 200 ele ignora a faixa e manda o arquivo desde o comeco. Com o
+// status MUDO ele aceita a conexao e nao manda nada, ate alguem desistir.
+#define MUDO (-1)
 typedef struct { int st; long long manda; } Plano;
 static Plano plano[24];
 static int nPlano, iPlano, servido[OV_N];  // servido: o arquivo que o servidor entrega, se nao for o da lista (+1)
 typedef struct { int i; long long de, ate; } Pedido;
 static Pedido pedidos[80];
-static int nPedidos, corpoPreso;
+static int nPedidos, corpoPreso, mudoMs;  // mudoMs: quanto o ultimo pedido sem resposta durou
 static long long entregues;               // bytes que chegaram ao app
 static void planejar(const Plano *p, int n) { memcpy(plano, p, (size_t)n * sizeof *p); nPlano = n; iPlano = 0; }
 #define PLANO(...) do { static const Plano p_[] = { __VA_ARGS__ }; planejar(p_, (int)(sizeof p_ / sizeof *p_)); } while (0)
 
-int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab, int (*cb)(const char *, size_t, void *), void *u, long long maxBytes, int *status, long long *bytes) {
+static void dormirMs(int ms) { struct timespec t = { 0, ms * 1000000L }; nanosleep(&t, NULL); }
+int rede_baixar_fluxo_ate(const char *url, int segundos, const char *const *cab, int (*cb)(const char *, size_t, void *), void *u, long long maxBytes, volatile int *cancelar, int *status, long long *bytes) {
   int i = strstr(url, "/iqui27/") ? OV_ESTAVEL : OV_NAMER, k, inteiro;
   Plano p = { 206, -1 };
   char certa[512];
@@ -160,6 +164,7 @@ int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab, int
   urlDe(i, certa, sizeof certa);
   if (strcmp(url, certa)) { *status = 404; return 0; }          // a pagina trocou de versao
   if (de < 0 || ate < de || maxBytes != arq[pag[i].arquivo].n - de) { printf("FALHOU: pediu %lld-%lld (teto %lld)\n", de, ate, maxBytes); falhas++; }
+  if (p.st == MUDO) { for (mudoMs = 0; mudoMs < 3000 && !(cancelar && *cancelar); mudoMs++) dormirMs(1); return 0; }
   *status = p.st;
   if (!p.st) return 0;
   if (p.st >= 400) { cb(pagina, sizeof pagina - 1, u); return 0; }
@@ -178,11 +183,15 @@ int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab, int
   if (bytes) *bytes = foi;
   return inteiro;
 }
+int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab, int (*cb)(const char *, size_t, void *), void *u, long long maxBytes, int *status, long long *bytes) {
+  return rede_baixar_fluxo_ate(url, segundos, cab, cb, u, maxBytes, NULL, status, bytes);
+}
 
 // --- o Android ------------------------------------------------------------------
 static struct { int tem; char versao[40]; const char *cert; long long ms; char arquivo[700]; } inst[OV_N];
 static int leituras[OV_N], instalacoes[OV_N], remocoes[OV_N], aberturas[OV_N], pedePermissao, podeInstalar, instalaRet, removeRet;
 static const char *apkPacote[OV_N], *apkCert[OV_N];   // o que ha dentro do APK que o servidor entrega
+static struct { int arquivo; char versao[32]; } entrega[OV_N];   // o que deve ir ao instalador, se nao for o da pagina (+1)
 static int doPacote(const char *p) { int i; for (i = 0; i < OV_N; i++) if (!strcmp(p, ov_fonte(i)->pacote)) return i; printf("FALHOU: pacote %s\n", p); falhas++; return 0; }
 int android_app_versao(const char *pacote, char *dst, size_t n) {
   int i = doPacote(pacote);
@@ -205,11 +214,12 @@ int android_instalar_outro_apk(const char *caminho) {
   int i = strstr(caminho, "/outra-estavel-") ? OV_ESTAVEL : OV_NAMER;
   char nome[200];
   static unsigned char b[1 << 16];
-  long long n = arq[pag[i].arquivo].n, lido = 0;
+  int q = entrega[i].arquivo ? entrega[i].arquivo - 1 : pag[i].arquivo;
+  long long n = arq[q].n, lido = 0;
   size_t k;
   FILE *f = fopen(caminho, "rb");
-  snprintf(nome, sizeof nome, "/atualizacao/outra-%s-%s.apk", ov_fonte(i)->id, pag[i].versao);
-  while (f && (k = fread(b, 1, sizeof b, f)) > 0) { if (lido + (long long)k > n || memcmp(b, arq[pag[i].arquivo].p + lido, k)) break; lido += (long long)k; }
+  snprintf(nome, sizeof nome, "/atualizacao/outra-%s-%s.apk", ov_fonte(i)->id, entrega[i].arquivo ? entrega[i].versao : pag[i].versao);
+  while (f && (k = fread(b, 1, sizeof b, f)) > 0) { if (lido + (long long)k > n || memcmp(b, arq[q].p + lido, k)) break; lido += (long long)k; }
   if (f) fclose(f);
   if (!strstr(caminho, nome) || lido != n) { printf("FALHOU (%s): ao instalador foi %s\n", caso, caminho); falhas++; }
   instalacoes[i]++;
@@ -250,7 +260,7 @@ static void zerar(const char *nome) {
   memset(pag, 0, sizeof pag); memset(listas, 0, sizeof listas); listasAndroid = listaPresa = semLibcurl = 0;
   strcpy(pag[0].versao, "2.0.8"); pag[0].arquivo = ARQ_D; pag[0].quando = "2026-11-01T10:00:00Z";
   strcpy(pag[1].versao, "2.0.9"); pag[1].arquivo = ARQ_B; pag[1].quando = "2026-12-03T10:00:00Z";
-  nPlano = iPlano = nPedidos = corpoPreso = 0; entregues = 0; memset(servido, 0, sizeof servido);
+  nPlano = iPlano = nPedidos = corpoPreso = mudoMs = 0; entregues = 0; memset(servido, 0, sizeof servido); memset(entrega, 0, sizeof entrega);
   memset(inst, 0, sizeof inst); memset(leituras, 0, sizeof leituras); memset(instalacoes, 0, sizeof instalacoes);
   memset(remocoes, 0, sizeof remocoes); memset(aberturas, 0, sizeof aberturas);
   pedePermissao = 0; podeInstalar = instalaRet = removeRet = 1;
@@ -304,6 +314,14 @@ static void soComALinhaNaTela(void) {
   fio_mudar(&listaPresa, 0); assentar();
   outraver_passo(t + 16, 1, -1); assentar();
   CHECA(listas[0] == 1 && listas[1] == 1 && ver(0)->lista == OVC_OK);
+
+  // A TV que nunca desliga: 30 dias depois, tudo e consultado de novo (o relogio de 32 bits
+  // passa da metade, e a diferenca com sinal dizia que ainda nao era hora).
+  zerar("um mes sem abrir os Ajustes");
+  quadros(-1); CHECA(listas[0] == 1); k = leituras[0];
+  instalar(0, "2.0.7", ESTE, 1, "/nao/existe"); strcpy(pag[0].versao, "2.0.10");
+  passo(30u * 86400u * 1000u, 1, -1); assentar();
+  CHECA(leituras[0] > k && listas[0] == 2 && !strcmp(ver(0)->instalada, "2.0.7") && !strcmp(o.nova, "2.0.10") && o.acao == OVA_ATUALIZAR);
 }
 
 static void aListaQueNaoVem(void) {
@@ -387,9 +405,13 @@ static void permissao(void) {
   // Tirou a permissao com o arquivo ja baixado: ele espera.
   instalaRet = 2; apertar(0, OVB_INSTALAR); CHECA(ver(0)->estado == OVE_PERMISSAO && existe("outra-estavel-2.0.8.apk"));
   instalaRet = 1; apertar(0, OVB_INSTALAR); CHECA(ver(0)->estado == OVE_PRONTO && nPedidos == pedacos(0) && instalacoes[0] == 3);
-  zerar("sem tela de permissao");
-  cartao(0); podeInstalar = 0; apertar(0, OVB_INSTALAR); CHECA(ver(0)->estado == OVE_PERMISSAO && !nPedidos);
+  zerar("o recado da permissao");
+  cartao(0); podeInstalar = 2; apertar(0, OVB_INSTALAR); CHECA(ver(0)->estado == OVE_PERMISSAO);
   passo(16, 1, -1); passo(3000, 1, -1); CHECA(ver(0)->estado == OVE_PARADO);   // saiu do cartao e voltou: o recado ja foi lido
+  // Nenhuma tela abriu (o aparelho nao tem, ou o perfil nao instala apps): dizer "permita" nao leva a lugar nenhum.
+  zerar("sem tela de permissao");
+  cartao(0); podeInstalar = 0; apertar(0, OVB_INSTALAR); CHECA(ver(0)->estado == OVE_FALHOU && !nPedidos && botoesSao(0, OVB_REPETIR, 0, 0));
+  podeInstalar = 1; apertar(0, OVB_REPETIR); quadros(0); CHECA(ver(0)->estado == OVE_PRONTO && instalacoes[0] == 1);
   zerar("o instalador nao abriu");
   cartao(0); instalaRet = 0; apertar(0, OVB_INSTALAR); quadros(0);
   CHECA(ver(0)->estado == OVE_FALHOU && naPasta(0) == 0 && botoesSao(0, OVB_REPETIR, 0, 0));
@@ -424,6 +446,11 @@ static void cancelar(void) {
   instalar(1, "2.0.8", CERTO1, 1, "/nao/existe"); cartao(1); corpoPreso = 1; outraver_apertar(1, OVB_ATUALIZAR); assentar();
   CHECA(botoesSao(1, OVB_CANCELAR, OVB_ABRIR, 0)); outraver_apertar(1, OVB_ABRIR); CHECA(aberturas[1] == 1 && ver(1)->estado == OVE_BAIXANDO);
   outraver_apertar(1, OVB_CANCELAR); fio_mudar(&corpoPreso, 0); assentar(); CHECA(ver(1)->estado == OVE_PARADO);
+  zerar("cancelar com o servidor mudo");    // nenhum byte chega para o recebedor ver o cancelar
+  { int k; cartao(0); PLANO({ MUDO, 0 }); outraver_apertar(0, OVB_INSTALAR);
+    for (k = 0; k < 2000 && !nPedidos; k++) dormirMs(1);
+    outraver_apertar(0, OVB_CANCELAR); assentar();
+    CHECA(ver(0)->estado == OVE_PARADO && nPedidos == 1 && mudoMs < 2000 && botoesSao(0, OVB_INSTALAR, 0, 0) && naPasta(0) == 0); }
 }
 
 static void redeRuim(void) {
@@ -487,6 +514,90 @@ static void espaco(void) {
   { char c[700]; cartao(0); snprintf(c, sizeof c, "%s/atualizacao/outra-estavel-parcial.apk", pasta); mkdir(c, 0755);
     snprintf(c + strlen(c), sizeof c - strlen(c), "/x"); mkdir(c, 0755);
     apertar(0, OVB_INSTALAR); quadros(0); CHECA(ver(0)->estado == OVE_FALHOU && !nPedidos && !instalacoes[0]); rmdir(c); }
+}
+
+// A pagina troca o arquivo e o cartao aberto a consulta de novo, uma hora depois.
+static void outroArquivo(int i) {
+  int k;
+  pag[i].arquivo = ARQ_C; pag[i].quando = "2026-12-05T10:00:00Z"; listas[i] = 0;
+  for (k = 0; k < 3700 && !listas[i]; k++) { passo(1000, 1, i); if (k > 3500) assentar(); }
+  assentar(); CHECA(listas[i] == 1);
+}
+// Com a nova baixada e a antiga ainda por sair: ela so sai se a nova puder entrar.
+static void nuncaSemNenhuma(void) {
+  char c[700];
+  FILE *f;
+  int k, m;
+#define ATE_REMOVER() do { instalar(1, "2.0.8-strictdebug", CERTO1, 1, "/nao/existe"); cartao(1); apertar(1, OVB_ATUALIZAR); quadros(1); CHECA(ver(1)->estado == OVE_REMOVER); } while (0)
+  for (m = 0; m < 3; m++) {
+    zerar(m == 0 ? "limparam o cache antes de a antiga sair" : m == 1 ? "o arquivo foi cortado" : "limparam o cache com o cartao aberto");
+    ATE_REMOVER();
+    snprintf(c, sizeof c, "%s/atualizacao/outra-prebuild-2.0.9.apk", pasta);
+    CHECA(existe("outra-prebuild-2.0.9.apk"));
+    if (m == 1) { if (!(f = fopen(c, "wb"))) exit(2); fputs("PK", f); fclose(f); } else remove(c);
+    if (m == 2) { passo(2100, 1, 1); assentar(); CHECA(ver(1)->estado == OVE_PARADO); }   // o cartao ja nao diz "Baixado e conferido"
+    apertar(1, OVB_REMOVER); quadros(1);
+    CHECA(!remocoes[1] && !instalacoes[1] && ver(1)->estado == OVE_PARADO && o.tiraAntes && botoesSao(1, OVB_ATUALIZAR, OVB_ABRIR, 0));
+    apertar(1, OVB_ATUALIZAR); quadros(1); CHECA(ver(1)->estado == OVE_REMOVER && nPedidos == 4 && existe("outra-prebuild-2.0.9.apk"));
+    apertar(1, OVB_REMOVER); inst[1].tem = 0; passo(4000, 1, 1); assentar(); CHECA(remocoes[1] == 1 && instalacoes[1] == 1);
+  }
+  zerar("limparam o cache com o instalador por abrir");
+  cartao(0); apertar(0, OVB_INSTALAR); quadros(0); CHECA(instalacoes[0] == 1);
+  naPasta(1); passo(2100, 1, 0); assentar(); CHECA(ver(0)->estado == OVE_PARADO && botoesSao(0, OVB_INSTALAR, 0, 0));
+  apertar(0, OVB_INSTALAR); quadros(0); CHECA(ver(0)->estado == OVE_PRONTO && nPedidos == 2 * pedacos(0) && instalacoes[0] == 2);
+
+  // Tiraram a permissao de instalar depois do download. No Android 11 em diante conceder fecha o
+  // app, e o arquivo sai no arranque: a antiga tem de continuar aqui.
+  zerar("sem permissao na hora de remover");
+  ATE_REMOVER(); podeInstalar = 2; apertar(1, OVB_REMOVER); CHECA(!remocoes[1] && ver(1)->estado == OVE_PERMISSAO);
+  passo(4000, 1, 1); assentar(); CHECA(ver(1)->estado == OVE_REMOVER);
+  podeInstalar = 0; apertar(1, OVB_REMOVER); CHECA(!remocoes[1] && ver(1)->estado == OVE_FALHOU && botoesSao(1, OVB_REPETIR, OVB_ABRIR, 0));
+  podeInstalar = 1; apertar(1, OVB_REPETIR); CHECA(ver(1)->estado == OVE_REMOVER && nPedidos == 2);
+  apertar(1, OVB_REMOVER); inst[1].tem = 0; passo(4000, 1, 1); assentar(); CHECA(remocoes[1] == 1 && instalacoes[1] == 1);
+
+  // A lista chega com a tela de remover aberta, e a pagina ja tem outro arquivo: entra o que
+  // esta aqui, conferido. (0) antes de a pessoa voltar; (1) depois; (2) a pagina ficou sem APK.
+  for (m = 0; m < 3; m++) {
+    zerar(m == 0 ? "a pagina mudou com a tela de remover aberta" : m == 1 ? "a lista chega depois de a antiga sair" : "a pagina ficou vazia com a tela de remover aberta");
+    ATE_REMOVER();
+    entrega[1].arquivo = ARQ_B + 1; strcpy(entrega[1].versao, "2.0.9");
+    for (k = 0; k < 400; k++) passo(1000, 1, -1);
+    fio_mudar(&listaPresa, 1); outraver_cartao(1); passo(16, 1, 1);
+    if (m == 2) pag[1].modo = PAG_VAZIA; else { pag[1].arquivo = ARQ_C; pag[1].quando = "2026-12-05T10:00:00Z"; }
+    outraver_apertar(1, OVB_REMOVER); CHECA(remocoes[1] == 1 && ver(1)->lista == OVC_PROCURANDO);
+    if (m != 1) { fio_mudar(&listaPresa, 0); assentar(); CHECA(ver(1)->estado == OVE_REMOVER); }
+    inst[1].tem = 0; passo(4000, 1, 1);
+    if (m == 1) { CHECA(ver(1)->estado == OVE_PRONTO); fio_mudar(&listaPresa, 0); }
+    assentar(); quadros(1);
+    CHECA(ver(1)->estado == OVE_PRONTO && instalacoes[1] == 1 && nPedidos == 2);
+    // Fechou o instalador sem confirmar: o botao o abre de novo, com o mesmo arquivo.
+    passo(4000, 1, 1); assentar(); CHECA(botoesSao(1, OVB_INSTALAR, 0, 0)); apertar(1, OVB_INSTALAR); CHECA(instalacoes[1] == 2 && nPedidos == 2);
+    instalar(1, "2.0.9-strictdebug", CERTO2, 9, "/nao/existe"); passo(4000, 1, 1); assentar(); CHECA(naPasta(0) == 0 && ver(1)->estado == OVE_PARADO);
+    CHECA(ver(1)->acao == (m == 2 ? OVA_ABRIR : OVA_ATUALIZAR));                // e a da pagina segue a oferta
+  }
+  // Disse nao na tela do Android, ou saiu do cartao: vale a regra de sempre, a antiga nao sai para entrar uma ja trocada.
+  for (m = 0; m < 2; m++) {
+    zerar(m ? "a pagina mudou e a pessoa fechou o cartao" : "a pagina mudou e a pessoa nao removeu");
+    ATE_REMOVER();
+    for (k = 0; k < 400; k++) passo(1000, 1, -1);
+    fio_mudar(&listaPresa, 1); outraver_cartao(1); passo(16, 1, 1);
+    pag[1].arquivo = ARQ_C; pag[1].quando = "2026-12-05T10:00:00Z";
+    outraver_apertar(1, OVB_REMOVER); fio_mudar(&listaPresa, 0); assentar(); CHECA(ver(1)->estado == OVE_REMOVER);
+    if (m) { passo(16, 1, -1); outraver_cartao(1); passo(16, 1, 1); } else passo(4000, 1, 1);
+    assentar(); CHECA(ver(1)->estado == OVE_PARADO && botoesSao(1, OVB_ATUALIZAR, OVB_ABRIR, 0) && !instalacoes[1]);
+    apertar(1, OVB_ATUALIZAR); quadros(1); CHECA(ver(1)->estado == OVE_REMOVER && !strcmp(ov[1].arqHash, arq[ARQ_C].hash));
+  }
+  // Depois que a remocao acabou, de um jeito ou de outro, a regra de sempre volta a valer.
+  zerar("o instalador abriu e a pagina mudou");
+  ATE_REMOVER(); apertar(1, OVB_REMOVER); inst[1].tem = 0; passo(4000, 1, 1); assentar(); CHECA(instalacoes[1] == 1);
+  outroArquivo(1); CHECA(ver(1)->estado == OVE_PARADO);
+  zerar("a tela de remover nao abriu e a pagina mudou");
+  ATE_REMOVER(); removeRet = 0; apertar(1, OVB_REMOVER); apertar(1, OVB_REPETIR); CHECA(ver(1)->estado == OVE_REMOVER);
+  outroArquivo(1); CHECA(ver(1)->estado == OVE_PARADO);
+  zerar("o arquivo sumiu com a tela de remover aberta, e baixou de novo");
+  ATE_REMOVER(); apertar(1, OVB_REMOVER); naPasta(1); apertar(1, OVB_ABRIR); CHECA(ver(1)->estado == OVE_PARADO);
+  apertar(1, OVB_ATUALIZAR); quadros(1); CHECA(ver(1)->estado == OVE_REMOVER);
+  outroArquivo(1); CHECA(ver(1)->estado == OVE_PARADO);
 }
 
 static void trocarDeAssinatura(void) {
@@ -573,6 +684,7 @@ static void mesmoNumero(void) {
   CHECA(ver(1)->acao == OVA_ATUALIZAR && o.outraBuild); cartao(1);     // a linha ja nasce certa
   CHECA(ver(1)->acao == OVA_ATUALIZAR && o.outraBuild && o.tiraAntes && botoesSao(1, OVB_ATUALIZAR, OVB_ABRIR, 0));
   apertar(1, OVB_ATUALIZAR); quadros(1); CHECA(ver(1)->estado == OVE_PRONTO && instalacoes[1] == 1);   // aqui a assinatura calhou de ser a mesma
+  passo(3000, 1, 1); assentar(); CHECA(ver(1)->estado == OVE_PRONTO && existe("outra-prebuild-2.0.9.apk"));   // a pessoa ainda nao confirmou
   instalar(1, "2.0.9-strictdebug", CERTO2, 2, "/nao/existe"); passo(3000, 1, 1); assentar(); quadros(1);
   CHECA(ver(1)->acao == OVA_ABRIR && !o.outraBuild);
   zerar("o instalado nao se deixa ler");
@@ -596,6 +708,13 @@ static void aPaginaMudou(void) {
   outraver_cartao(0); quadros(0); CHECA(!strcmp(ver(0)->nova, "2.0.10"));
   nPedidos = 0; apertar(0, OVB_INSTALAR); quadros(0);
   CHECA(nPedidos == 2 && instalacoes[0] == 1 && existe("outra-estavel-2.0.10.apk") && !existe("outra-estavel-2.0.8.apk") && naPasta(0) == 1);
+  // Mudou de novo, e o OK vem com outra consulta a caminho: ela nao tira do download o que ele ja comecou.
+  strcpy(pag[0].versao, "2.0.11"); pag[0].arquivo = ARQ_D;
+  for (k = 0; k < 400; k++) passo(1000, 1, -1);
+  outraver_cartao(0); quadros(0); CHECA(ver(0)->estado == OVE_PARADO && !strcmp(o.nova, "2.0.11"));
+  for (k = 0; k < 400; k++) passo(1000, 1, -1);
+  fio_mudar(&listaPresa, 1); outraver_cartao(0); passo(16, 1, 0); outraver_apertar(0, OVB_INSTALAR); fio_mudar(&listaPresa, 0); assentar(); quadros(0);
+  CHECA(ver(0)->estado == OVE_PRONTO && instalacoes[0] == 2);
   // Baixada, e a antiga ainda por sair: ela nao sai para entrar um arquivo que a pagina ja trocou.
   zerar("o arquivo mudou antes de a antiga sair");
   instalar(1, "2.0.8-strictdebug", CERTO1, 1, "/nao/existe"); cartao(1); apertar(1, OVB_ATUALIZAR); quadros(1); CHECA(ver(1)->estado == OVE_REMOVER);
@@ -611,6 +730,16 @@ static void aPaginaMudou(void) {
   zerar("versao nova no meio do caminho");  // o endereco antigo da 404; tentar de novo acha o novo
   cartao(0); strcpy(pag[0].versao, "2.0.10"); apertar(0, OVB_INSTALAR); CHECA(ver(0)->estado == OVE_FALHOU && nPedidos == OV_TENTATIVAS);
   apertar(0, OVB_REPETIR); quadros(0); CHECA(ver(0)->estado == OVE_PRONTO && instalacoes[0] == 1 && existe("outra-estavel-2.0.10.apk"));
+  // A versao nova saiu da pagina: o que sobrou nela e a instalada, ou mais velha. Nada a baixar, e a instalada nao sai.
+  for (k = 0; k < 3; k++) {
+    zerar(k == 0 ? "a nova saiu da pagina, ficou a mesma" : k == 1 ? "a nova saiu da pagina, ficou uma mais velha" : "a nova saiu da pagina, que ficou vazia");
+    instalar(1, "2.0.9-strictdebug", CERTO1, 1, "/nao/existe"); strcpy(pag[1].versao, "2.0.10"); cartao(1); CHECA(ver(1)->acao == OVA_ATUALIZAR);
+    if (k == 2) pag[1].modo = PAG_VAZIA; else strcpy(pag[1].versao, k ? "2.0.8" : "2.0.9");
+    if (k < 2) { apertar(1, OVB_ATUALIZAR); CHECA(ver(1)->estado == OVE_FALHOU && nPedidos == OV_TENTATIVAS); }
+    else { PLANO({ 404, 0 }, { 404, 0 }, { 404, 0 }); apertar(1, OVB_ATUALIZAR); CHECA(ver(1)->estado == OVE_FALHOU); }
+    nPedidos = 0; apertar(1, OVB_REPETIR); quadros(1);
+    CHECA(!nPedidos && ver(1)->estado == OVE_PARADO && o.acao == OVA_ABRIR && !o.tiraAntes && !remocoes[1] && !instalacoes[1] && botoesSao(1, OVB_ABRIR, 0, 0));
+  }
 }
 
 static void asDuasAoMesmoTempo(void) {
@@ -653,6 +782,7 @@ int main(int argc, char **argv) {
   redeRuim();
   arquivoErrado();
   espaco();
+  nuncaSemNenhuma();
   trocarDeAssinatura();
   betaAntigoDoLegacy();
   mesmoNumero();

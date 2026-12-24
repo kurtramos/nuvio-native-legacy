@@ -44,6 +44,8 @@ typedef struct {
   OvInst inst;
   long long semHashMs;              // a instalacao cujo arquivo nao deu para ler: nao insistir
   char arq[640], arqHash[65], arqCert[65], arqVersao[32];   // o APK baixado e conferido; "" = nenhum
+  long long arqBytes;
+  int removendo;                    // a antiga esta saindo para esse APK entrar no lugar dela
   int entregue;                     // o instalador recebeu esse APK
   long long entregueMs;             // a instalacao que havia nessa hora (0 = nenhuma)
   // So do fio da tela:
@@ -72,8 +74,36 @@ static int cancelou(Ov *o) {
   return c;
 }
 // `desde` pode ser um pouco DEPOIS de `agora`: um fio o carimbou depois de o
-// quadro comecar.
-static int passou(Uint32 agora, Uint32 desde, Uint32 ms) { return (Sint32)(agora - desde) >= (Sint32)ms; }
+// quadro comecar. So um pouco: com a diferenca de sinal, o que tinha mais de 24
+// dias "ainda nao tinha passado", e a TV que nunca desliga parava de consultar.
+static int passou(Uint32 agora, Uint32 desde, Uint32 ms) {
+  Uint32 d = agora - desde;
+  return d >= ms && d < (Uint32)-60000;
+}
+
+// Com o mutex: o APK conferido segue no disco? "Limpar cache" e o proprio
+// Android, sem espaco, o apagam.
+static int temArquivo(const Ov *o) {
+  struct stat st;
+  return o->arq[0] && stat(o->arq, &st) == 0 && S_ISREG(st.st_mode) && (long long)st.st_size == o->arqBytes;
+}
+static int esperaArquivo(int e) { return e == OVE_PRONTO || e == OVE_PERMISSAO || e == OVE_REMOVER; }
+// Com o mutex: o APK baixado ja nao serve, e o cartao volta a oferecer o download.
+static void largarArquivo(Ov *o) {
+  if (esperaArquivo(o->estado)) { o->estado = OVE_PARADO; o->abrirSozinho = 0; }
+}
+// Com o mutex: a pagina ja tem outro arquivo, entao vale o de agora. Senao a
+// antiga sairia para entrar um que ja nasce velho. Mas com a antiga ja saindo,
+// quem entra e o que esta aqui: a pessoa nao pode ficar sem nenhuma.
+static void conferirPagina(Ov *o) {
+  if (o->arq[0] && !o->removendo && strcmp(o->arqHash, o->rel.hash)) largarArquivo(o);
+}
+// Com o mutex: a pessoa voltou sem remover a antiga, ou saiu do cartao.
+static void acabarRemocao(Ov *o) {
+  if (!o->removendo) return;
+  o->removendo = 0;
+  conferirPagina(o);
+}
 
 // --- O fio: a lista, o hash do instalado e o download ---------------------------
 
@@ -154,13 +184,7 @@ static void listar(int i) {
   o->listaTk = SDL_GetTicks();
   o->lista = achou >= 0 ? OVC_OK : OVC_SEM_RESPOSTA;
   // O GitHub nao respondeu agora: vale o que ele ja disse antes.
-  if (achou >= 0) o->rel = r;
-  // O APK baixado ja nao e o da pagina: o cartao volta a oferecer o de agora.
-  // Senao a antiga sairia para entrar um que ja nasce velho.
-  if (achou >= 0 && o->arq[0] && strcmp(o->arqHash, r.hash) &&
-      (o->estado == OVE_PRONTO || o->estado == OVE_PERMISSAO || o->estado == OVE_REMOVER)) {
-    o->estado = OVE_PARADO; o->abrirSozinho = 0;
-  }
+  if (achou >= 0) { o->rel = r; conferirPagina(o); }
   if (log && (!o->log || strcmp(log, o->log))) { char *velho = o->log; o->log = log; log = velho; o->logGer++; }
   SDL_UnlockMutex(mtx);
   free(log);
@@ -220,7 +244,7 @@ static int baixarPara(Ov *o, const char *parcial, const OvRel *r) {
     for (k = 0; k < falhas * 16 && !cancelou(o); k++) SDL_Delay(250);
     if (cancelou(o)) { e = OVE_PARADO; break; }
     snprintf(faixa, sizeof faixa, "Range: bytes=%lld-%lld", antes, ate - 1);
-    rede_baixar_fluxo(r->url, OV_PEDACO_S, cab, receberPedaco, &b, r->bytes - antes, &st, NULL);
+    rede_baixar_fluxo_ate(r->url, OV_PEDACO_S, cab, receberPedaco, &b, r->bytes - antes, &o->cancelar, &st, NULL);
     if (cancelou(o)) { e = OVE_PARADO; break; }
     // So um 206 continua o que ja havia. Quem ignora a faixa manda o arquivo
     // desde o comeco (200), o que so serve ao primeiro pedido, e a pagina de um
@@ -306,7 +330,8 @@ static int baixar(int i, const OvRel *r) {
   memcpy(o->arqHash, r->hash, sizeof o->arqHash);
   memcpy(o->arqCert, cert, sizeof o->arqCert);
   memcpy(o->arqVersao, apk.versao, sizeof o->arqVersao);
-  o->entregue = 0;
+  o->arqBytes = r->bytes;
+  o->entregue = o->removendo = 0;
   if (saiAntes(o, cert)) e = OVE_REMOVER;
   SDL_UnlockMutex(mtx);
   return e;
@@ -317,21 +342,27 @@ static int trabalho(void *arg) {
   Ov *o = &ov[i];
   for (;;) {
     OvRel r;
-    int lista, hash, baixa, e;
+    int lista, hash, baixa, serve = 0, e;
     SDL_LockMutex(mtx);
     lista = o->querLista;
     hash = !lista && o->querHash;
     baixa = !lista && !hash && o->querBaixar;
     if (lista) o->querLista = 0;
     if (hash) o->querHash = 0;
-    if (baixa) o->querBaixar = 0;
+    if (baixa) {
+      // De novo, com a lista de agora: a versao que o botao oferecia pode ter saido da pagina,
+      // e o que ficou nela ser igual ou mais velho que a instalada.
+      int outra, a = ov_acao(i, &o->inst, &o->rel, &outra);
+      serve = a == OVA_INSTALAR || a == OVA_ATUALIZAR || a == OVA_TROCAR;
+      o->querBaixar = 0;
+    }
     r = o->rel;
     if (!lista && !hash && !baixa) o->fio = 0;
     SDL_UnlockMutex(mtx);
     if (lista) listar(i);
     else if (hash) fazerHash(o);
     else if (baixa) {
-      e = r.versao[0] ? baixar(i, &r) : OVE_FALHOU;
+      e = serve ? baixar(i, &r) : OVE_PARADO;
       SDL_LockMutex(mtx);
       o->estado = e; o->pct = 0; o->cancelar = 0;
       if (e != OVE_PRONTO) o->abrirSozinho = 0;
@@ -385,6 +416,10 @@ static void lerInstalado(int i, Uint32 agora) {
       memcpy(apagar, o->arq, sizeof apagar);
       o->arq[0] = 0; o->entregue = 0; o->abrirSozinho = 0;
       if (o->estado == OVE_PRONTO || o->estado == OVE_PERMISSAO) o->estado = OVE_PARADO;
+    } else if (!temArquivo(o)) {
+      // Apagado por fora. Sem ele, remover a antiga deixaria a pessoa sem nenhuma.
+      o->arq[0] = 0; o->entregue = 0;
+      largarArquivo(o);
     } else if (o->estado == OVE_REMOVER && !saiAntes(o, o->arqCert)) {
       // A antiga saiu: segue para o instalador, se a pessoa ainda esta no cartao.
       o->estado = OVE_PRONTO;
@@ -458,7 +493,7 @@ static void abrirInstalador(Ov *o) {
   int r;
   SDL_LockMutex(mtx);
   memcpy(cam, o->arq, sizeof cam);
-  o->abrirSozinho = 0;
+  o->abrirSozinho = o->removendo = 0;
   o->entregue = 1;
   o->entregueMs = o->inst.instalado ? o->inst.ms : 0;
   SDL_UnlockMutex(mtx);
@@ -471,19 +506,38 @@ static void abrirInstalador(Ov *o) {
   if (!r && cam[0]) remove(cam);
 }
 
+// O Android deixa instalar? Senao, a tela dele abriu (falta permitir) ou nao ha
+// como (o aparelho nao tem essa tela, ou o perfil nao pode instalar apps).
+static int instalarPermitido(Ov *o) {
+  int r = android_pode_instalar();
+  if (r != 1) por(o, r == 2 ? OVE_PERMISSAO : OVE_FALHOU, 0);
+  return r == 1;
+}
+
+// A ANTIGA SO SAI COM A NOVA PRONTA PARA ENTRAR: o arquivo esta no disco
+// (lerInstalado acabou de olhar) e o Android deixa instalar.
+static void removerAntiga(int i) {
+  Ov *o = &ov[i];
+  if (!instalarPermitido(o)) return;
+  SDL_LockMutex(mtx); o->removendo = 1; SDL_UnlockMutex(mtx);
+  if (android_remover_app(ov_fonte(i)->pacote)) return;
+  SDL_LockMutex(mtx); o->removendo = 0; o->estado = OVE_FALHOU; SDL_UnlockMutex(mtx);
+}
+
 // `comLista`: antes, a lista de novo. A pagina pode ter trocado o arquivo desde
 // a ultima vez, e entao o que se conhecia nunca conferiria.
 static void baixarAgora(Ov *o, int comLista) {
   int pronto, sai, nasce;
   SDL_LockMutex(mtx);
-  pronto = o->arq[0] && !strcmp(o->arqHash, o->rel.hash);
+  // Em OVE_PRONTO vale o que esta aqui, mesmo com outro na pagina (ver conferirPagina).
+  pronto = o->arq[0] && (o->estado == OVE_PRONTO || !strcmp(o->arqHash, o->rel.hash));
   sai = pronto && saiAntes(o, o->arqCert);
   SDL_UnlockMutex(mtx);
   if (sai) { por(o, OVE_REMOVER, 0); return; }
   if (pronto) { abrirInstalador(o); return; }
   // A PERMISSAO ANTES DO DOWNLOAD: do Android 11 em diante, conceder a permissao
   // de instalar encerra o app, e o arranque seguinte apaga o APK baixado.
-  if (android_pode_instalar() != 1) { por(o, OVE_PERMISSAO, 0); return; }
+  if (!instalarPermitido(o)) return;
   SDL_LockMutex(mtx);
   if (comLista) { o->querLista = 1; o->lista = OVC_PROCURANDO; }
   o->querBaixar = 1; o->cancelar = 0; o->abrirSozinho = 1;
@@ -509,14 +563,14 @@ void outraver_apertar(int i, int botao) {
       if (tem) android_abrir_app(ov_fonte(i)->pacote);
       break;
     case OVB_REMOVER:
-      if (estado == OVE_REMOVER && !android_remover_app(ov_fonte(i)->pacote)) por(o, OVE_FALHOU, 0);
+      if (estado == OVE_REMOVER) removerAntiga(i);
       break;
     case OVB_REPETIR:
       if (!sabe || estado == OVE_PARADO) { por(o, OVE_PARADO, 0); pedirLista(o); break; }
       baixarAgora(o, 1);
       break;
     case OVB_INSTALAR: case OVB_ATUALIZAR:
-      if (sabe) baixarAgora(o, 0);
+      if (sabe || estado == OVE_PRONTO) baixarAgora(o, 0);
       break;
     default: break;
   }
@@ -553,9 +607,11 @@ void outraver_passo(Uint32 agora, int naTela, int cartao) {
     SDL_LockMutex(mtx);
     if (voltou || cartao != i) o->abrirSozinho = 0;
     if (cartao != i && voltou) esquecerRecado(o);
+    if (cartao != i) acabarRemocao(o);
     SDL_UnlockMutex(mtx);
     if (ver && (!o->leu || voltou || passou(agora, o->leuTk, OV_LER_MS))) lerInstalado(i, agora);
     SDL_LockMutex(mtx);
+    if (voltou && o->estado == OVE_REMOVER) acabarRemocao(o);   // disse nao na tela do Android
     instalar = o->abrirSozinho && o->estado == OVE_PRONTO && !o->fio;
     vence = ver && o->lista != OVC_PROCURANDO &&
             (o->lista == OVC_NUNCA ||

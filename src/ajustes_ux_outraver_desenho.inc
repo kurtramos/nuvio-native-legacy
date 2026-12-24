@@ -151,15 +151,21 @@ static void ovDesenharLog(const OvInfo *o, float x, float w, float topo, float b
   if (vista < 1.0f) return;
   ovQuebrar(o, w);
   ovMax = ovT.alt > vista ? ovT.alt - vista : 0.0f;
+  // Com o texto ainda a quebrar (o celular girou, a lista trouxe outro), a altura e so a do que
+  // ja quebrou: cortar por ela jogaria para cima quem lia mais abaixo. Ha sempre lugar para mais
+  // uma seta; o fim de verdade vale quando a quebra acaba.
+  if (ovT.p) ovMax = fmaxf(ovMax, fmaxf(ovRolar, ovAlvo) + OV_PASSO_ROLAR);
   if (ovAlvo > ovMax) ovAlvo = ovMax;
   if (ovRolar > ovMax) ovRolar = ovMax;
 #ifdef NV_TOUCH_UI
   if (ajTelaCheia()) {
-    // O toque num botao solta a rolagem livre (ajToqueLimpar): o texto fica onde o dedo o deixou.
+    float r;
     ajToqueCamada();
-    ovRolar = ovAlvo = ajToqueRegistrar(AJT_FONTES, (GfxRect){ x - 44.0f, topo, w + 88.0f, vista },
-                                        &ajToqueOffset[AJT_FONTES], ovMax, ovRolar, 760 + ovFolha);
-    ovVel = 0.0f;
+    r = ajToqueRegistrar(AJT_FONTES, (GfxRect){ x - 44.0f, topo, w + 88.0f, vista },
+                         &ajToqueOffset[AJT_FONTES], ovMax, ovRolar, 760 + ovFolha);
+    // So o dedo poe o texto num lugar. Sem ele quem anda e a mola, ate onde a seta ou a roda do
+    // mouse mandou; e o toque num botao, que solta a rolagem livre (ajToqueLimpar), nao o move.
+    if (ajToqueLivre[AJT_FONTES]) { ovRolar = ovAlvo = r; ovVel = 0.0f; }
   }
 #endif
   gfx_recorte(x - 4.0f, topo, w + 8.0f, vista);
@@ -222,6 +228,7 @@ static const char *ovSituacao(const OvInfo *o, int *alerta) {
                                        : "É outro app: fica ao lado deste, com login e ajustes próprios.");
 }
 
+#define OV_FRASE_LINHAS 8               // celular em pe com texto grande: 6 em russo, grego, bulgaro e hungaro
 static void desenhaOutraVersao(void) {
   GfxRect m = { 300.0f, 70.0f, 1320.0f, 940.0f };
   int b[OV_BOTOES + 1], n, i, alerta, empilha, barra;
@@ -268,11 +275,11 @@ static void desenhaOutraVersao(void) {
     } }
   frase = ovSituacao(&o, &alerta);
   tx = x + (alerta ? 38.0f : 0.0f);
-  hTxt = frase[0] ? txt_bloco(TXT_AJ_TEXTO, frase, 0, 0, 0, 0, -4000, w - (tx - x), 30.0f, 0, 5) : 0.0f;
+  hTxt = frase[0] ? txt_bloco(TXT_AJ_TEXTO, frase, 0, 0, 0, 0, -4000, w - (tx - x), 30.0f, 0, OV_FRASE_LINHAS) : 0.0f;
   if (hTxt > 0.0f) {
     y -= 22.0f + hTxt;
     if (alerta) gfx_icone((GfxRect){ x, y + 2.0f, 24.0f, 24.0f }, "aj_triangle-alert", 0.961f, 0.784f, 0.298f, 1);
-    ajBloco(TXT_AJ_TEXTO, frase, tx, y, w - (tx - x), 30.0f, 0.72f, 5);
+    ajBloco(TXT_AJ_TEXTO, frase, tx, y, w - (tx - x), 30.0f, 0.72f, OV_FRASE_LINHAS);
   }
   barra = o.estado == OVE_BAIXANDO || o.estado == OVE_CONFERINDO;
   if (barra) {

@@ -11,6 +11,9 @@ internal object ApkCache {
             else apks.filter { (versions[it] ?: 0) > installed }
                 .maxByOrNull { versions[it] ?: 0 }
         for (apk in apks) {
+            // The other versions of Nuvio (src/outraver.c) may be downloading right now, or be
+            // checked and waiting for the installer. Only the next app start removes them.
+            if (downloading != null && apk.name.startsWith("outra-")) continue
             if (apk != keep || (versions[apk]?.let { it <= installed } == true)) apk.delete()
         }
     }

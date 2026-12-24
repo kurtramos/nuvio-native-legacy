@@ -2,11 +2,13 @@ package space.nuvio.nativelegacy
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.UserManager
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
@@ -69,15 +71,35 @@ internal object OutraVersao {
         return listOf(info.packageName, info.versionName ?: "?", certificado(info)).joinToString("\t")
     }
 
-    // "1" = pode instalar; "2" = falta a permissao, e a tela dela abriu.
+    // Um perfil em que instalar apps e proibido (controle dos pais, aparelho de
+    // empresa). O canRequestPackageInstalls nao fala disso, e remover pode seguir
+    // liberado: a antiga sairia, e o instalador recusaria a nova.
+    private fun proibido(act: Activity): Boolean {
+        val um = act.getSystemService(Context.USER_SERVICE) as? UserManager ?: return false
+        return um.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS) ||
+            (Build.VERSION.SDK_INT < 26 && um.hasUserRestriction(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES))
+    }
+
+    // "1" = pode instalar; "2" = falta a permissao, e a tela dela abriu; "" = nao
+    // ha como pedir. Nem todo aparelho tem a tela da permissao: sem ela, a mais
+    // proxima dos ajustes do sistema.
     private fun permitir(act: Activity): String {
+        if (proibido(act)) return ""
         if (Build.VERSION.SDK_INT < 26 || act.packageManager.canRequestPackageInstalls()) return "1"
-        telaPorCima = true
-        act.startActivity(
-            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val telas = listOf(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName)),
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
+            Intent(Settings.ACTION_SECURITY_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS),
         )
-        return "2"
+        telaPorCima = true
+        for (tela in telas) try {
+            act.startActivity(tela.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return "2"
+        } catch (_: ActivityNotFoundException) {
+        }
+        telaPorCima = false
+        return ""
     }
 
     // Como permitir(); "1" = o instalador abriu. O resultado e do sistema.
