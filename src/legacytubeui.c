@@ -2131,7 +2131,7 @@ static void cartaoCanal(float x, float y, const LtItem *it, int focado) {
       while (it->canal[k] && ((unsigned char)it->canal[k] & 0xC0) == 0x80 && k < 4) k++;
       memcpy(ini, it->canal, k); ini[k] = 0;
     }
-    l = txt_linha(TXT_TITULO3, ini, 243, 242, 239, 255);
+    l = txt_linha_cru(TXT_TITULO3, ini, 243, 242, 239, 255);   // cru: "D" e "J" sao chaves da tabela de jogos
     txt_desenhar_alpha(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, 0.8f);
   }
   contornoFoco(r, 0.5f, f);
@@ -2205,7 +2205,7 @@ static void desenharAvatar(GfxRect d, float a) {
     ajustes_acento(&ar, &ag, &ab);
     t = ajustes_acento_tinta(&ar, &ag, &ab);
     gfx_cor(d, 0.5f, ar, ag, ab, a);
-    l = txt_linha(TXT_ILHA_INICIAL, ini, (int)(t * 255.0f), (int)(t * 255.0f), (int)(t * 255.0f), 255);
+    l = txt_linha_cru(TXT_ILHA_INICIAL, ini, (int)(t * 255.0f), (int)(t * 255.0f), (int)(t * 255.0f), 255);
     txt_desenhar_alpha(l, d.x + (d.w - l.w) * 0.5f, d.y + (d.h - l.h) * 0.5f, a);
   } else {
     gfx_chrome(d, 0.5f, a);
@@ -2869,7 +2869,7 @@ static void discoFoto(GfxRect r, const char *url, const char *nome, float a) {
       if (k == 1 && ini[0] >= 'a' && ini[0] <= 'z') ini[0] -= 32;
     }
     gfx_cor(r, 0.5f, COR[h % 6][0] / 255.0f, COR[h % 6][1] / 255.0f, COR[h % 6][2] / 255.0f, a);
-    l = txt_linha(TXT_ILHA_NOME, ini, 255, 255, 255, 255);
+    l = txt_linha_cru(TXT_ILHA_NOME, ini, 255, 255, 255, 255);
     txt_desenhar_alpha(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, a); }
 }
 
