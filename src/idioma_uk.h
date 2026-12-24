@@ -423,7 +423,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Вигляд постерів у всьому інтерфейсі: фокус, глибина, ширина й заокруглення."),
   T("A arte ficou mais rápida", "Зображення стали швидшими"),
   T("A assinatura Xtream venceu.", "Підписка Xtream закінчилася."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Оновлення встановиться поверх: вхід і налаштування того застосунку залишаться."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Оновлення встановиться поверх наявної версії: її вхід і налаштування залишаться."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Ліва панель навігації завжди відкрита або згорнута, доки ви не перейдете до неї."),
   T("A busca de teste funcionou", "Пробний пошук спрацював"),
   T("A busca no guia não fecha mais o app.", "Пошук у телегіді більше не закриває застосунок."),

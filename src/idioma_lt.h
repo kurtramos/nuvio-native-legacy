@@ -424,7 +424,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Kaip plakatai atrodo visur: fokusas, gylis, plotis ir užapvalinimas."),
   T("A arte ficou mais rápida", "Vaizdai kraunami greičiau"),
   T("A assinatura Xtream venceu.", "Xtream prenumerata baigėsi."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Naujinys įdiegiamas ant viršaus: tos programos prisijungimas ir nustatymai lieka."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Naujinimas diegiamas ant turimos versijos: tos programos prisijungimas ir nustatymai lieka."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Kairioji naršymo juosta lieka atverta arba suskleista, kol ją pasirenkate."),
   T("A busca de teste funcionou", "Bandomoji paieška pavyko"),
   T("A busca no guia não fecha mais o app.", "Paieška TV gide nebeuždaro programėlės."),

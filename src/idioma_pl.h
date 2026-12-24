@@ -424,7 +424,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Jak wyglądają plakaty wszędzie: fokus, głębia, szerokość i zaokrąglenie."),
   T("A arte ficou mais rápida", "Grafiki ładują się szybciej"),
   T("A assinatura Xtream venceu.", "Subskrypcja Xtream wygasła."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Aktualizacja zastąpi obecną wersję: logowanie i ustawienia tamtej aplikacji zostaną."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Aktualizacja zastąpi zainstalowaną wersję: jej logowanie i ustawienia zostaną."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Lewy pasek nawigacji pozostaje otwarty albo zwinięty, dopóki na niego nie przejdziesz."),
   T("A busca de teste funcionou", "Wyszukiwanie testowe zadziałało"),
   T("A busca no guia não fecha mais o app.", "Wyszukiwanie w przewodniku TV nie zamyka już aplikacji."),

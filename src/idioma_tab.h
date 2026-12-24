@@ -423,7 +423,7 @@
   { "A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "How posters look everywhere: focus, depth, width and rounding." },
   { "A arte ficou mais rápida", "Artwork got faster" },
   { "A assinatura Xtream venceu.", "The Xtream subscription has expired." },
-  { "A atualização entra por cima: o login e os ajustes desse app ficam.", "The update installs over it: that app's sign-in and settings stay." },
+  { "A atualização entra por cima: o login e os ajustes desse app ficam.", "The update installs over the version you have: its sign-in and settings stay." },
   { "A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "The left navigation bar stays open, or stays collapsed until you move onto it." },
   { "A busca de teste funcionou", "The test search worked" },
   { "A busca no guia não fecha mais o app.", "Searching the TV guide no longer closes the app." },

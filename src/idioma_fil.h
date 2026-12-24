@@ -423,7 +423,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Ang itsura ng mga poster kahit saan: focus, lalim, lapad at pagkabilog ng kanto."),
   T("A arte ficou mais rápida", "Mas bumilis ang artwork"),
   T("A assinatura Xtream venceu.", "Expired na ang Xtream subscription."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Mai-install ang update sa ibabaw nito: mananatili ang login at settings ng app na iyon."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Mai-install ang update sa ibabaw ng naka-install na bersyon: mananatili ang login at settings ng app na iyon."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Nananatiling bukas ang navigation bar sa kaliwa, o nakatiklop hanggang lumipat ka rito."),
   T("A busca de teste funcionou", "Gumana ang test na search"),
   T("A busca no guia não fecha mais o app.", "Hindi na nagsasara ang app kapag naghahanap sa TV guide."),

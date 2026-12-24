@@ -424,7 +424,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Tampilan poster di mana-mana: fokus, kedalaman, lebar, dan lengkungan sudut."),
   T("A arte ficou mais rápida", "Gambar jadi lebih cepat"),
   T("A assinatura Xtream venceu.", "Langganan Xtream sudah kedaluwarsa."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Pembaruan dipasang di atasnya: login dan pengaturan aplikasi itu tetap ada."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Pembaruan dipasang di atas versi yang ada: login dan pengaturan aplikasi itu tetap ada."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Bilah navigasi kiri tetap terbuka, atau tetap tertutup sampai kamu mengarah ke sana."),
   T("A busca de teste funcionou", "Pencarian uji berhasil"),
   T("A busca no guia não fecha mais o app.", "Pencarian di panduan TV tidak lagi menutup aplikasi."),

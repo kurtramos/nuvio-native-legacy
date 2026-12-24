@@ -424,7 +424,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Kako postori izgledaju svuda: fokus, dubina, širina i zaobljenost."),
   T("A arte ficou mais rápida", "Slike se sada učitavaju brže"),
   T("A assinatura Xtream venceu.", "Xtream pretplata je istekla."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Ažuriranje se instalira preko postojeće: prijava i postavke te aplikacije ostaju."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Ažuriranje se instalira preko postojeće verzije: prijava i postavke te aplikacije ostaju."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Lijeva navigaciona traka ostaje otvorena ili sklopljena dok ne pređete na nju."),
   T("A busca de teste funcionou", "Probna pretraga je uspjela"),
   T("A busca no guia não fecha mais o app.", "Pretraga TV vodiča više ne zatvara aplikaciju."),

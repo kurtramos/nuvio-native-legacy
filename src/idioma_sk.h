@@ -424,7 +424,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Ako plagáty vyzerajú všade: zvýraznenie, hĺbka, šírka a zaoblenie."),
   T("A arte ficou mais rápida", "Obrázky sa načítavajú rýchlejšie"),
   T("A assinatura Xtream venceu.", "Predplatné Xtream vypršalo."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Aktualizácia sa nainštaluje cez ňu: prihlásenie a nastavenia tej aplikácie zostanú."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Aktualizácia sa nainštaluje cez existujúcu verziu: prihlásenie a nastavenia tej aplikácie zostanú."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Ľavý navigačný panel zostane otvorený, alebo zostane zbalený, kým naň neprejdete."),
   T("A busca de teste funcionou", "Skúšobné hľadanie fungovalo"),
   T("A busca no guia não fecha mais o app.", "Hľadanie v TV programe už nezatvára aplikáciu."),

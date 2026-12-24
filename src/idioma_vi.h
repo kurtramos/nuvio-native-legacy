@@ -424,7 +424,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Cách poster hiển thị ở mọi nơi: tiêu điểm, chiều sâu, độ rộng và bo góc."),
   T("A arte ficou mais rápida", "Hình ảnh nhanh hơn"),
   T("A assinatura Xtream venceu.", "Gói Xtream đã hết hạn."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Bản cập nhật được cài đè lên: đăng nhập và cài đặt của ứng dụng đó vẫn còn."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Bản cập nhật được cài đè lên phiên bản đang có: đăng nhập và cài đặt của ứng dụng đó vẫn còn."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Thanh điều hướng bên trái luôn mở, hoặc luôn thu gọn cho đến khi bạn di chuyển tới."),
   T("A busca de teste funcionou", "Tìm kiếm thử thành công"),
   T("A busca no guia não fecha mais o app.", "Tìm trong lịch TV không còn làm ứng dụng đóng."),

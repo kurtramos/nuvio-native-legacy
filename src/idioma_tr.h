@@ -424,7 +424,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Afişlerin her yerde görünümü: odak, derinlik, genişlik ve yuvarlaklık."),
   T("A arte ficou mais rápida", "Görseller hızlandı"),
   T("A assinatura Xtream venceu.", "Xtream aboneliği sona erdi."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Güncelleme üzerine yüklenir: o uygulamanın girişi ve ayarları kalır."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Güncelleme, mevcut sürümün üzerine yüklenir: o uygulamanın girişi ve ayarları kalır."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Soldaki gezinme çubuğu açık kalır ya da üzerine gelene kadar kapalı kalır."),
   T("A busca de teste funcionou", "Test araması çalıştı"),
   T("A busca no guia não fecha mais o app.", "TV rehberinde arama uygulamayı kapatmıyor."),

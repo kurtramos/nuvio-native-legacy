@@ -424,7 +424,7 @@
   T("A aparência dos cartazes em toda a interface: foco, profundidade, largura e arredondamento.", "Πώς φαίνονται οι αφίσες παντού: εστίαση, βάθος, πλάτος και στρογγύλεμα."),
   T("A arte ficou mais rápida", "Τα εικαστικά έγιναν πιο γρήγορα"),
   T("A assinatura Xtream venceu.", "Η συνδρομή Xtream έχει λήξει."),
-  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Η ενημέρωση εγκαθίσταται από πάνω: η σύνδεση και οι ρυθμίσεις εκείνης της εφαρμογής μένουν."),
+  T("A atualização entra por cima: o login e os ajustes desse app ficam.", "Η ενημέρωση εγκαθίσταται πάνω από την υπάρχουσα έκδοση: η σύνδεση και οι ρυθμίσεις εκείνης της εφαρμογής μένουν."),
   T("A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.", "Η αριστερή γραμμή πλοήγησης μένει ανοιχτή ή παραμένει κλειστή μέχρι να μετακινηθείς πάνω της."),
   T("A busca de teste funcionou", "Η δοκιμαστική αναζήτηση πέτυχε"),
   T("A busca no guia não fecha mais o app.", "Η αναζήτηση στον οδηγό TV δεν κλείνει την εφαρμογή."),
