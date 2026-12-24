@@ -5998,11 +5998,36 @@ static const char *urlAddTexto(void) {
 static const char *URL_ALFA =
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.-_?=&%#+~@!,;|";
 
+// PADROES QUE MUDARAM (24/12/2026). Um ajuste e gravado sempre, escolhido ou nao, entao um padrao
+// novo so chega a quem ja usa o app trocando o antigo UMA vez. O valor mora em quatro lugares, e
+// cada um leva a marca de que ja passou: o ajustes.txt, o ajustes-p<N>.txt de cada perfil, a copia
+// deste aparelho na conta (ajustes_device.inc) e a da LegaSync. Trocar so no primeiro nao bastava:
+// a primeira copia feita por uma versao anterior punha o padrao antigo de volta.
+static const struct { const char *marca; int op, antigo, novo; } PADRAO_NOVO[] = {
+  { "fonteEsperaVersaoLocal", AJ_FONTE_PRAZO, 2, 0 },   // 5 s -> Instantaneo: o Play espera so os primeiros instantes da busca
+  { "sairLegacyTubeVersaoLocal", AJ_SAIR_LT, SAIR_PARAR, SAIR_MINI },   // com a pagina que toca, Voltar deixa o video no canto
+};
+#define PADRAO_NOVO_N ((int)(sizeof PADRAO_NOVO / sizeof *PADRAO_NOVO))
+#define PADRAO_NOVO_TODAS ((1u << PADRAO_NOVO_N) - 1)
+// O bit da marca `chave`; 0 quando ela nao e uma delas.
+static unsigned padraoMarca(const char *chave) {
+  for (int i = 0; i < PADRAO_NOVO_N; i++) if (!strcmp(chave, PADRAO_NOVO[i].marca)) return 1u << i;
+  return 0;
+}
+static int padraoNovo(int op, int v, unsigned marcas) {
+  for (int i = 0; i < PADRAO_NOVO_N; i++)
+    if (PADRAO_NOVO[i].op == op && !(marcas & (1u << i)) && v == PADRAO_NOVO[i].antigo) return PADRAO_NOVO[i].novo;
+  return v;
+}
+// Uma copia que vem da conta. O valor que esta TV ja tem fica: a pessoa o escolheu depois da troca.
+static int padraoDaCopia(int op, int v, unsigned marcas) { return valor[op] == v ? v : padraoNovo(op, v, marcas); }
+
 void ajustes_dir(const char *dir) {
   FILE *f;
   char caminho[600], linha[96];
   int viuLingua[3] = { 0, 0, 0 };
-  int escalaVersao = 0, esperaVersao = 0, sairLtVersao = 0;
+  int escalaVersao = 0;
+  unsigned padraoMarcas = 0;
   performanceAutoVersao = vidroOpacVersao = legSyncAudioVersao = fonteTextoVersao = descansoPausaVersao = 0;
   sairCanalVersao = 0;
   descansoPausaLido = -1;
@@ -6108,12 +6133,11 @@ void ajustes_dir(const char *dir) {
     if (!strcmp(chave, "bibliotecaFonteEscolhidaLocal")) { bibliotecaFonteEscolhida = v == 1; continue; }
     if (!strcmp(chave, "texturasEscolhaLocal")) { memoriaEscolhida = v == 1; continue; }
     if (!strcmp(chave, "escalaTextoVersaoLocal")) { escalaVersao = v; continue; }
-    if (!strcmp(chave, "fonteEsperaVersaoLocal")) { esperaVersao = v; continue; }
+    if (padraoMarca(chave)) { if (v >= 1) padraoMarcas |= padraoMarca(chave); continue; }
     if (!strcmp(chave, "vidroOpacVersaoLocal")) { vidroOpacVersao = v; continue; }
     if (!strcmp(chave, "legSyncAudioVersaoLocal")) { legSyncAudioVersao = v; continue; }
     if (!strcmp(chave, "fonteTextoVersaoLocal")) { fonteTextoVersao = v; continue; }
     if (!strcmp(chave, "descansoPausaVersaoLocal")) { descansoPausaVersao = v; continue; }
-    if (!strcmp(chave, "sairLegacyTubeVersaoLocal")) { sairLtVersao = v; continue; }
     if (!strcmp(chave, "sairCanalVersaoLocal")) { sairCanalVersao = v; continue; }
     // Sem continue: o laco geral abaixo ainda le o valor; aqui so se anota o
     // numero antigo para a migracao (performanceAutoMigrar).
@@ -6227,17 +6251,11 @@ void ajustes_dir(const char *dir) {
     static const int DE_PARA[4] = { 1, 2, 3, 6 };   // 3 s, 5 s, 8 s, Todos
     valor[AJ_FONTE_PRAZO] = prazoAntigo < 4 ? DE_PARA[prazoAntigo] : valorPadrao[AJ_FONTE_PRAZO];
   }
-  // UMA VEZ (24/12/2026): os 5 s eram o padrao, e o arquivo guarda o padrao como se fosse
-  // escolha. O Play espera so os primeiros instantes da busca agora; os outros tempos ficam.
-  if (esperaVersao < 1 && valor[AJ_FONTE_PRAZO] == 2) {
-    valor[AJ_FONTE_PRAZO] = 0;
-    printf("[ajustes] espera pelos add-ons: 5 s (o padrao de antes) -> instantaneo\n");
-  }
-  // UMA VEZ (24/12/2026): "Parar" era o padrao de sair de um video do LegacyTube.
-  // Com a pagina que toca, Voltar deixa o video no canto; os outros valores ficam.
-  if (sairLtVersao < 1 && valor[AJ_SAIR_LT] == SAIR_PARAR) {
-    valor[AJ_SAIR_LT] = SAIR_MINI;
-    printf("[ajustes] sair de um video do LegacyTube: Parar (o padrao de antes) -> Mini player\n");
+  for (int i = 0; i < PADRAO_NOVO_N; i++) {
+    const int op = PADRAO_NOVO[i].op, novo = padraoNovo(op, valor[op], padraoMarcas);
+    if (novo == valor[op]) continue;
+    printf("[ajustes] %s: %d (o padrao de antes) -> %d\n", CHAVE[op], valor[op], novo);
+    valor[op] = novo;
   }
 #ifdef NV_TPK
   if (!viuDtsTpk && (dtsSaidaAntiga >= 0 || dtsModoAntigo >= 0)) {
@@ -6284,7 +6302,7 @@ void ajustes_dir(const char *dir) {
   }
   fclose(f);
   efeitos720Migrar(1);
-  if (escalaVersao < 1 || esperaVersao < 1 || sairLtVersao < 1) gravar();
+  if (escalaVersao < 1 || padraoMarcas != PADRAO_NOVO_TODAS) gravar();
   // "DINAMICA ESTILIZADA" SAIU (03/10/2026): a base tingida virou o Fundo
   // Frost, que vale para qualquer acento. Quem a tinha abre em Da arte + Frost
   // — a mesma cor viva, o mesmo fundo de um matiz so — e o arquivo e regravado.
@@ -6524,8 +6542,7 @@ static int gravar(void) {
   for (i = 0; i < EX_NFONTES; i++) fprintf(f, " %d", ajustes_nota_fonte(i));
   fprintf(f, "\n");
   fprintf(f, "escalaTextoVersaoLocal 1\n");
-  fprintf(f, "fonteEsperaVersaoLocal 1\n");
-  fprintf(f, "sairLegacyTubeVersaoLocal 1\n");
+  for (i = 0; i < PADRAO_NOVO_N; i++) fprintf(f, "%s 1\n", PADRAO_NOVO[i].marca);
   fprintf(f, "vidroOpacVersaoLocal %d\n", vidroOpacVersao);
   fprintf(f, "legSyncAudioVersaoLocal %d\n", legSyncAudioVersao);
   fprintf(f, "fonteTextoVersaoLocal %d\n", fonteTextoVersao);
@@ -7580,6 +7597,7 @@ static int perfilGravarVetor(int perfil, const int *v) {
                        anterior && strstr(anterior, "bibliotecaFonteEscolhidaLocal 1\n");
   free(anterior);
   p = (size_t)snprintf(buf, sizeof buf, "bibliotecaFonteEscolhidaLocal %d\n", fonteEscolhida);
+  for (i = 0; i < PADRAO_NOVO_N; i++) p += (size_t)snprintf(buf + p, sizeof buf - p, "%s 1\n", PADRAO_NOVO[i].marca);
   for (i = 0; i < AJ_N; i++) {
     int k;
     if (!dePerfil(i)) continue;
@@ -7601,12 +7619,14 @@ static int perfilLerVetor(int perfil, int *v, char *tem) {
   t = dados_ler(nome);
   if (!t) return 0;
   int focoAntigo = -1;
+  unsigned marcas = 0;
   for (l = t; l && *l; ) {
     char chave[64], *fim = strchr(l, '\n');
     int x, i;
     if (fim) *fim = 0;
     if (sscanf(l, "%63s %d", chave, &x) == 2 && !strcmp(chave, "focusedPosterBackdropTrailerEnabled"))
       focoAntigo = x;
+    else if (sscanf(l, "%63s %d", chave, &x) == 2 && padraoMarca(chave)) marcas |= padraoMarca(chave);
     else if (sscanf(l, "%63s %d", chave, &x) == 2)
       for (i = 0; i < AJ_N; i++) {
         if (!dePerfil(i) || strcmp(CHAVE[i], chave)) continue;
@@ -7621,6 +7641,8 @@ static int perfilLerVetor(int perfil, int *v, char *tem) {
     v[AJ_FOCO_TRAILER] = focoTrailerMigrar(focoAntigo);
     tem[AJ_FOCO_TRAILER] = 1;
   }
+  for (int i = 0; i < PADRAO_NOVO_N; i++)
+    if (tem[PADRAO_NOVO[i].op]) v[PADRAO_NOVO[i].op] = padraoNovo(PADRAO_NOVO[i].op, v[PADRAO_NOVO[i].op], marcas);
   free(t);
   return 1;
 }
@@ -13559,10 +13581,11 @@ static int lsLeva(int op) {
 void ajustes_legasync_espelhar(void) { ajLegendaEspelhar(); }
 
 char *ajustes_legasync_texto(void) {
-  size_t cap = (size_t)AJ_N * 64 + 16, w = 0;
+  size_t cap = (size_t)(AJ_N + PADRAO_NOVO_N) * 64 + 16, w = 0;
   char *s = edPerfil ? NULL : malloc(cap);   // em edicao, valor[] e de outro perfil
   if (!s) return NULL;
   s[0] = 0;
+  for (int i = 0; i < PADRAO_NOVO_N; i++) w += (size_t)snprintf(s + w, cap - w, "%s 1\n", PADRAO_NOVO[i].marca);
   for (int op = 0; op < AJ_N && w < cap; op++) {
     if (!lsLeva(op)) continue;
     w += (size_t)snprintf(s + w, cap - w, "%s %d\n", CHAVE[op], valor[op]);
@@ -13572,6 +13595,7 @@ char *ajustes_legasync_texto(void) {
 
 void ajustes_legasync_impressoes(unsigned long long *chaves, unsigned long long *doPerfil) {
   *chaves = *doPerfil = 0;
+  for (int i = 0; i < PADRAO_NOVO_N; i++) *chaves = legasync_hash(*chaves, PADRAO_NOVO[i].marca);
   for (int op = 0; op < AJ_N; op++) {
     char v[16];
     if (!lsLeva(op)) continue;
@@ -13584,13 +13608,16 @@ void ajustes_legasync_impressoes(unsigned long long *chaves, unsigned long long 
 
 int ajustes_legasync_aplicar(const char *txt) {
   int mudou = 0, fonteUi = 0;
+  unsigned marcas = 0;
   if (!txt || edPerfil) return 0;
+  for (int i = 0; i < PADRAO_NOVO_N; i++) if (strstr(txt, PADRAO_NOVO[i].marca)) marcas |= 1u << i;
   for (const char *l = txt; l && *l;) {
     char chave[96];
     int v, op;
     const char *f = strchr(l, '\n');
     if (sscanf(l, "%95s %d", chave, &v) == 2) {
       for (op = 0; op < AJ_N; op++) if (CHAVE[op] && !strcmp(CHAVE[op], chave)) break;
+      if (op < AJ_N) v = padraoDaCopia(op, v, marcas);
       if (op < AJ_N && lsLeva(op) && !(ajFonte(op) && (v < 0 || v >= ajFonteBase(op))) && limita(op, v) == v &&
           valor[op] != v) {
         if (ajLegendaPrincipal(op)) { if (ajLegendaDefinir(op, v)) mudou++; }

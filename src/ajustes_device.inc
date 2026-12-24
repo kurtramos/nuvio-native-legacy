@@ -4,6 +4,7 @@
 #include "salvosorg.h"
 
 static int lsLeva(int op);   // ajustes.c: os ajustes que a LegaSync leva
+// ajustes.c: PADRAO_NOVO, os padroes que mudaram uma vez, e padraoDaCopia.
 
 // Account-private device backup. Only the fixed allowlist can become a local
 // filename; neither JSON property names nor a remote path reach filesystem APIs.
@@ -237,6 +238,9 @@ static char *ajustesDeviceSnapshot(void) {
   for (int i = 0; i < AJ_N; i++) if (ajusteAparelho(i)) {
     char key[96]; snprintf(key, sizeof key, "c_%s", CHAVE[i]); jsw_ci(&w, key, valor[i]);
   }
+  for (int i = 0; i < PADRAO_NOVO_N; i++) {
+    char key[96]; snprintf(key, sizeof key, "c_%s", PADRAO_NOVO[i].marca); jsw_ci(&w, key, 1);
+  }
   jsw_ci(&w, "c_provider_scope", valor[AJ_PROVEDORES_ESCOPO]);
   jsw_ci(&w, "c_memory_chosen", memoriaEscolhida);
   jsw_ci(&w, "c_library_chosen", bibliotecaFonteEscolhida);
@@ -295,12 +299,17 @@ static int ajustesDeviceAplicar(const char *json) {
   }
   ajustesSnapshotAtual();
   if (ajJsonGet(dev, end, "values", &values, &ve)) {
+    unsigned marcas = 0;
+    for (int i = 0; i < PADRAO_NOVO_N; i++) {
+      char key[96]; snprintf(key, sizeof key, "c_%s", PADRAO_NOVO[i].marca);
+      if (ajJsonGet(values, ve, key, &v, &f)) marcas |= 1u << i;
+    }
     for (int i = 0; i < AJ_N; i++) if (ajusteAparelho(i) && !(lsAj && lsLeva(i))) {
       char key[96]; snprintf(key, sizeof key, "c_%s", CHAVE[i]);
       if (!ajJsonGet(values, ve, key, &v, &f)) continue;
       char *tail; long num = strtol(v, &tail, 10);
       if (tail != f || num < INT_MIN || num > INT_MAX) continue;
-      int next = limita(i, (int)num);
+      int next = limita(i, padraoDaCopia(i, (int)num, marcas));
       if (next != valor[i]) { valor[i] = next; changed++; }
     }
     struct { const char *key; int *value; int min, max; } extra[] = {
