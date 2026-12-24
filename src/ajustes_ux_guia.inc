@@ -30,7 +30,7 @@ enum { GX_NADA = 0, GX_N180_FONTES, GX_N180_ILHA, GX_N170_ILHA, GX_N170_SPOT };
 enum { GV_NADA = 0, GV_GUIA, GV_LAYOUTS, GV_FILEIRAS, GV_FONTES, GV_ILHA, GV_ASS, GV_VIDRO,
        GV_N170_SPOT, GV_N170_ILHA,
        // Legacy+: as cenas proprias do kit (ajustes_ux_cenas_legacy.inc), sem FBO.
-       GV_C_ARENA, GV_C_PARTIDA, GV_C_ARENA_BUSCA, GV_C_PIPELINE, GV_C_SKINS, GV_C_MAQUINAS };
+       GV_C_ARENA, GV_C_PARTIDA, GV_C_ARENA_BUSCA, GV_C_PIPELINE, GV_C_SKINS, GV_C_MAQUINAS, GV_C_TUBE };
 typedef struct {
   int cap;
   const char *titulo, *icone;
@@ -634,6 +634,7 @@ static int guiaCenaLegacy(int tipo) {
     case GV_C_PIPELINE: return AJ_CENA_PIPELINE;
     case GV_C_SKINS: return AJ_CENA_SKINS;
     case GV_C_MAQUINAS: return AJ_CENA_MAQUINAS;
+    case GV_C_TUBE: return AJ_CENA_TUBE;
     default: return -1;
   }
 }

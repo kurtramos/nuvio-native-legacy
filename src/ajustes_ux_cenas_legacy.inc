@@ -1121,6 +1121,77 @@ static void ajclPipeline(void) {
   for (i = 0; i < 4; i++) x += ajcSelo(F[i], x, 246, 14, i == 0 ? 1.0f : 0.0f, 1) + 10;
 }
 
+// A pagina do video do LegacyTube, na ordem do texto do guia: a caixa com o "A
+// seguir" ao lado; OK, a tela cheia; Para baixo, a pagina de novo (os
+// comentarios); Voltar, o canto por cima da grade. O mesmo video toca em tudo.
+// Com animacoes reduzidas fica o primeiro passo, o que a pessoa ve ao abrir.
+static void ajclTubeAba(int i, float x, float y, int ativa, float a) {
+  static const char *IC[3] = { "aj_list-video", "aj_message-square", "aj_info" };
+  if (ativa) { ajc_acento_ret(x, y, 54, 24, 12, a); ajc_icone_tinta(IC[i], x + 27, y + 12, 13, a); }
+  else ajc_icone(IC[i], x + 27, y + 12, 13, 0.7f * a);
+}
+static void ajclTubePagina(void) {
+  static const float R[4][4] = { { 28, 38, 384, 216 }, { 0, 0, 640, 360 }, { 28, 38, 384, 216 }, { 420, 236, 196, 110 } };
+  int i, s = ajc_reduzido() ? 0 : ajc_passo(3.0f, 4), p = (s + 3) % 4, com = s >= 2;
+  float k = ajc_passo_t(3.0f), sai = anim_clamp(1.0f - 2.0f * k, 0, 1), entra = anim_clamp(2.0f * k - 1.0f, 0, 1);
+  float pag = s == 0 || s == 2 ? entra : sai, grade = s == 3 ? entra : s == 0 ? sai : 0.0f;
+  float x = R[p][0] + (R[s][0] - R[p][0]) * k, y = R[p][1] + (R[s][1] - R[p][1]) * k;
+  float w = R[p][2] + (R[s][2] - R[p][2]) * k, h = R[p][3] + (R[s][3] - R[p][3]) * k;
+  float cheia = s == 1 ? k : s == 2 ? 1.0f - k : 0.0f, m = 12.0f + 14.0f * cheia;
+  ajclTubeFundo();
+  if (grade > 0.01f) {   // a grade do LegacyTube, atras do canto
+    ajc_neutro(40, 22, 330, 30, 15, 0.8f * grade);
+    ajc_neutro(48, 27, 66, 20, 10, grade);
+    for (i = 0; i < 6; i++) {
+      float gx = 40 + (i % 3) * 192, gy = 70 + (i / 3) * 140;
+      ajc_cartaz(gx, gy, 176, 96, i + 1, 0.8f * grade);
+      ajc_barra(gx, gy + 106, 130, 0.5f * grade);
+    }
+  }
+  if (pag > 0.01f) {
+    // embaixo da caixa: o titulo, o canal e os botoes
+    ajc_barra(28, 268, 250, 0.85f * pag);
+    ajc_barra(28, 283, 150, 0.4f * pag);
+    ajc_acento_ret(28, 302, 92, 28, 14, pag);
+    ajc_icone_tinta("aj_maximize-2", 46, 316, 13, pag);
+    ajc_ret(60, 312.5f, 44, 7, 3.5f, C.tinta, C.tinta, C.tinta, 0.85f * pag);
+    ajc_neutro(128, 302, 76, 28, 14, pag);
+    ajc_barra(144, 312.5f, 44, 0.6f * pag);
+    ajc_neutro(212, 302, 76, 28, 14, pag);
+    ajc_barra(228, 312.5f, 44, 0.6f * pag);
+    ajc_neutro(296, 302, 28, 28, 14, pag);
+    // ao lado: as abas e a lista
+    ajc_vidro(424, 38, 192, 292, 16, pag);
+    ajc_neutro(434, 48, 172, 28, 14, 0.8f * pag);
+    ajclTubeAba(0, 436, 50, !com, pag);
+    ajclTubeAba(1, 493, 50, com, pag);
+    ajclTubeAba(2, 550, 50, 0, pag);
+    for (i = 0; i < 4; i++) {
+      float ly = 90 + i * 59;
+      if (!com) {
+        ajc_cartaz(436, ly, 71, 40, i + 3, pag);
+        ajc_barra(516, ly + 5, 88, 0.75f * pag);
+        ajc_barra(516, ly + 18, 60, 0.75f * pag);
+        ajc_barra(516, ly + 31, 44, 0.35f * pag);
+      } else {
+        float dx = i == 1 ? 22.0f : 0.0f, r, g, b;   // a segunda linha e uma resposta da primeira
+        if (dx > 0) ajc_ret(446, ly - 3, 2, 46, 1, 1, 1, 1, 0.25f * pag);
+        ajc_matiz(i * 2 + 1, &r, &g, &b);
+        ajc_bolinha(449 + dx, ly + 13, 22, r, g, b, pag);
+        ajc_ret(466 + dx, ly + 4, 56, 7, 3.5f, C.ar, C.ag, C.ab, 0.9f * pag);
+        ajc_barra(466 + dx, ly + 17, 134 - dx, 0.6f * pag);
+        ajc_barra(466 + dx, ly + 30, 94 - dx, 0.6f * pag);
+        if (s == 2 && i == ajc_passo(0.75f, 4)) ajc_foco(434, ly - 5, 172, 50, 10, pag);   // desce pela lista
+      }
+    }
+  }
+  // o video por ultimo: cresce por cima da pagina e encolhe por cima da grade
+  ajc_video(x, y, w, h, 14.0f + 8.0f * cheia, 1);
+  ajc_progresso(x + m, y + h - 4 - m, w - m * 2, 0.35f + 0.2f * (ajc_reduzido() ? 0.5f : ajc_fase(12.0f)), 1);
+  if (s == 0) ajc_foco(x, y, w, h, 14, pag);
+  if (cheia > 0.5f) ajc_icone("aj_chevrons-down", x + w * 0.5f, y + h - 62 + 6 * ajc_onda(1.2f), 30, (cheia - 0.5f) * 1.9f);
+}
+
 // A porta publica: o cartao de novidades (outro .c) desenha as mesmas cenas.
 float ajustes_cena_legacy(int qual, float x, float y, float w, float a) {
   float h = ajc_comecar(x, y, w, a);
@@ -1133,6 +1204,7 @@ float ajustes_cena_legacy(int qual, float x, float y, float w, float a) {
     case AJ_CENA_MAQUINAS: ajclFundoMusica(); ajclMaquina(ajc_reduzido() ? 0 : ajc_passo(3.2f, 4), 1); break;
     case AJ_CENA_CELULAR: ajclCelModo(AJ_CEL_MODO); break;
     case AJ_CENA_IDIOMAS: ajclIdioma(); break;
+    case AJ_CENA_TUBE: ajclTubePagina(); break;
     default: break;
   }
   ajc_fim();

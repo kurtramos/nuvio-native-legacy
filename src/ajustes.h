@@ -108,7 +108,7 @@ void ajustes_abrir_guia_legacy(void);
 // As cenas animadas do Legacy+ (o kit das previas dos Ajustes), para o cartao
 // de novidades: desenha em (x, y) na largura w e devolve a altura (w * 9/16).
 enum { AJ_CENA_PARTIDA = 0, AJ_CENA_MINHA_ARENA, AJ_CENA_ARENA_BUSCA, AJ_CENA_PIPELINE,
-       AJ_CENA_SKINS, AJ_CENA_MAQUINAS, AJ_CENA_CELULAR, AJ_CENA_IDIOMAS };
+       AJ_CENA_SKINS, AJ_CENA_MAQUINAS, AJ_CENA_CELULAR, AJ_CENA_IDIOMAS, AJ_CENA_TUBE };
 float ajustes_cena_legacy(int qual, float x, float y, float w, float a);
 // A linha em foco (indice AJ_*; -1 com o foco num grupo), para os testes
 // conferirem onde a tela abriu.
