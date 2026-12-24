@@ -65,7 +65,7 @@ static int modoCelular(void) {
   return 0;
 #endif
 }
-static float eqEsc(void) { return modoCelular() ? escala_min(1.25f) : 1.0f; }
+static float eqEsc(void) { return modoCelular() ? fmaxf(escala_min(1.25f), 1.25f) : 1.0f; }
 static int baixo(void) {
   return anim_politica_reduzida || ajustes_animacoes_reduzidas() || ptv_gpu_fraca_atual() || gfx_efeitos_minimos();
 }

@@ -3821,6 +3821,12 @@ int player_mini_retangulo(float *x, float *y, float *w, float *h) {
   if (h) *h = miniRh;
   return 1;
 }
+// NO TOQUE os botoes da faixa sao de dedo (dono, 24/12/2026, carro): tres
+// pilulas lado a lado na largura da faixa, em vez de discos de 40.
+#define MINI_BTN_TV    40.0f
+#define MINI_BTN_TOQUE 104.0f
+#define MINI_X_TOQUE   88.0f
+static float miniBtnH(void) { return telefoneui_ativo() ? MINI_BTN_TOQUE : MINI_BTN_TV; }
 static float miniEscala(void) { return ptv_gpu_fraca_atual() ? 0.8f : 1.0f; }
 // A ILHA do canto: a moldura do video e a faixa de baixo (altura fixa).
 static GfxRect miniIlha(void) {
@@ -3828,6 +3834,7 @@ static GfxRect miniIlha(void) {
   GfxRect il;
   il.w = PLR_PIP_W * k + 20.0f;
   il.h = PLR_PIP_H * k + (PLR_PIP_ILHA_H - PLR_PIP_H);
+  if (miniVideo) il.h += miniBtnH() - MINI_BTN_TV;
   il.x = NV_TELA_W - 40.0f - il.w;
   il.y = NV_TELA_H - 40.0f - il.h;
   // Em Ajustes (TV) a lista e os valores ficam a direita: o canto vai para
@@ -4110,12 +4117,12 @@ static const char *miniBotaoRotulo(int i) {
 static void miniBotao(GfxRect b, int i, int foco) {
   const char *ic = i == 0 ? (soAudio ? "aj_monitor-play" : "aj_maximize-2")
                  : i == 1 ? (tocando ? "aj_pause" : "aj_play") : "aj_x";
-  float t = foco ? (float)plrui_tinta() / 255.0f : 1.0f, d = b.h * 0.5f;
+  float t = foco ? (float)plrui_tinta() / 255.0f : 1.0f, d = telefoneui_ativo() ? b.h * 0.42f : b.h * 0.5f;
   if (foco) plrui_pilula_foco_video(b, 1.0f);
   else plrui_botao_repouso_video(b, 1.0f);
   gfx_icone((GfxRect){ b.x + (b.w - d) * 0.5f, b.y + (b.h - d) * 0.5f, d, d }, ic, t, t, t, 1.0f);
 #ifdef NV_TOUCH_UI
-  if (telefoneui_ativo())   // alvo de 48 no minimo, mesmo com o botao de 40
+  if (telefoneui_ativo())
     ponteiro_alvo(b.x - 4.0f, b.y - 4.0f, b.w + 8.0f, b.h + 8.0f, NULL, miniToqueBotao, i, 0);
 #endif
 }
@@ -4145,15 +4152,17 @@ static void miniFaixaVideo(GfxRect il, float yVideoFim) {
   txt_desenhar_alpha(nm, x, yc - (float)nm.h * 0.5f, 1.0f);
   by = yc + 18.0f;
   for (i = 0; i < 3; i++) {
-    miniBotao((GfxRect){ bx, by, 40.0f, 40.0f }, i, miniFocoBtn == i);
-    bx += 40.0f + 10.0f;
+    float bh = miniBtnH(), bw = telefoneui_ativo() ? (il.w - 40.0f - 2.0f * 10.0f) / 3.0f : bh;
+    miniBotao((GfxRect){ bx, by, bw, bh }, i, miniFocoBtn == i);
+    bx += bw + 10.0f;
   }
   miniDica(bx + 8.0f, by + 20.0f);
 }
 // SO AUDIO (mockup Phone, barra de baixo): o video sumiu, o som segue. Fone,
 // "So audio · tempo", o titulo, e Mostrar video / Pausar / Fechar.
 static void miniBarraAudio(void) {
-  float w = 640.0f, h = 92.0f, x, y, bx, tx;
+  float d = telefoneui_ativo() ? MINI_BTN_TOQUE : 44.0f;
+  float w = telefoneui_ativo() ? 860.0f : 640.0f, h = telefoneui_ativo() ? 136.0f : 92.0f, x, y, bx, tx;
   char linha[120], tempo[48], rot[200];
   TxtLinha l1, l2;
   int i;
@@ -4161,7 +4170,7 @@ static void miniBarraAudio(void) {
   x = NV_TELA_W - 40.0f - w; y = NV_TELA_H - 40.0f - h;
   plrui_material_s((GfxRect){ x, y, w, h }, 26.0f, 0, 1.0f, ptv_gpu_fraca_atual());
   gfx_icone((GfxRect){ x + 24.0f, y + (h - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_headphones", 1, 1, 1, 1.0f);
-  bx = x + w - 20.0f - 3.0f * 44.0f - 2.0f * 10.0f;
+  bx = x + w - 20.0f - 3.0f * d - 2.0f * 10.0f;
   tx = x + 24.0f + 28.0f + 16.0f;
   sairmodo_tempo(video_pos(), video_duracao(), tempo, (int)sizeof tempo);
   if (!telefoneui_ativo() && miniFocoBtn >= 0)
@@ -4173,11 +4182,11 @@ static void miniBarraAudio(void) {
   else snprintf(rot, sizeof rot, "%s", temFixo && itemFixo.titulo[0] ? itemFixo.titulo : i18n("Vídeo"));
   l1 = txt_linha_corta(TXT_MINI, linha, 200, 200, 200, 255, bx - 16.0f - tx);
   l2 = txt_linha_corta(TXT_G18M, rot, 243, 242, 239, 255, bx - 16.0f - tx);
-  txt_desenhar_alpha(l1, tx, y + 18.0f, 0.85f);
-  txt_desenhar_alpha(l2, tx, y + h - 20.0f - (float)l2.h, 1.0f);
+  txt_desenhar_alpha(l1, tx, y + (h - 92.0f) * 0.5f + 18.0f, 0.85f);
+  txt_desenhar_alpha(l2, tx, y + (h + 92.0f) * 0.5f - 20.0f - (float)l2.h, 1.0f);
   for (i = 0; i < 3; i++) {
-    miniBotao((GfxRect){ bx, y + (h - 44.0f) * 0.5f, 44.0f, 44.0f }, i, miniFocoBtn == i);
-    bx += 44.0f + 10.0f;
+    miniBotao((GfxRect){ bx, y + (h - d) * 0.5f, d, d }, i, miniFocoBtn == i);
+    bx += d + 10.0f;
   }
 }
 
@@ -4269,9 +4278,9 @@ void player_mini_desenhar(Uint32 agora) {
       miniFaixaVideo(il, yVideoFim);
 #ifdef NV_TOUCH_UI
       if (telefoneui_ativo() && miniToquePode()) {
-        GfxRect fechar = { il.x + il.w - 72, il.y + 16, 56, 56 };
+        GfxRect fechar = { il.x + il.w - 16 - MINI_X_TOQUE, il.y + 16, MINI_X_TOQUE, MINI_X_TOQUE };
         plrui_botao_repouso_video(fechar, 1);
-        gfx_icone((GfxRect){fechar.x + 16, fechar.y + 16, 24, 24}, "aj_x", 1, 1, 1, 1);
+        gfx_icone((GfxRect){fechar.x + 26, fechar.y + 26, 36, 36}, "aj_x", 1, 1, 1, 1);
         ponteiro_alvo(fechar.x, fechar.y, fechar.w, fechar.h, NULL, miniToqueFechar, 0, 0);
       }
 #endif
@@ -4297,9 +4306,9 @@ void player_mini_desenhar(Uint32 agora) {
 #ifdef NV_TOUCH_UI
     if (telefoneui_ativo()) {
       if (miniToquePode()) {
-        GfxRect fechar = { il.x + il.w - 72, il.y + 16, 56, 56 };
+        GfxRect fechar = { il.x + il.w - 16 - MINI_X_TOQUE, il.y + 16, MINI_X_TOQUE, MINI_X_TOQUE };
         plrui_botao_repouso_video(fechar, 1);
-        gfx_icone((GfxRect){fechar.x + 16, fechar.y + 16, 24, 24}, "aj_x", 1, 1, 1, 1);
+        gfx_icone((GfxRect){fechar.x + 26, fechar.y + 26, 36, 36}, "aj_x", 1, 1, 1, 1);
         ponteiro_alvo(fechar.x, fechar.y, fechar.w, fechar.h, NULL, miniToqueFechar, 0, 0);
         TxtLinha l = txt_linha_corta(TXT_G18M, i18n("Tela cheia"), 243, 242, 239, 255, il.w - 40);
         txt_desenhar_alpha(l, il.x + 20, il.y + il.h - 24 - l.h, .65f);

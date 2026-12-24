@@ -63,7 +63,8 @@ static int contemSemCaixa(const char *hay, const char *needle) {
 
 // --- Escala responsiva (espelha V1 lmusicaui.c) ----------------------------------
 static int modoCelular(void) { return layout_modo_mobile(); }
-static float lmEsc(void) { return modoCelular() ? escala_min(1.25f) : 1.0f; }
+// O piso nao encolhe com o Tamanho do texto (85% de fabrica): dedo e dedo.
+static float lmEsc(void) { return modoCelular() ? fmaxf(escala_min(1.25f), 1.25f) : 1.0f; }
 #define ST_W (NV_LAYOUT_REAL_W / lmEsc())
 #define ST_H (NV_LAYOUT_REAL_H / lmEsc())
 #define TOQUE_MIN 132.0f // 44 dp no telefone (1080 = lado curto)
@@ -1808,7 +1809,7 @@ static void colunaInfo(const StNP *n, float rx, float rw, float H, int comVinil)
   float claro[3]; tomClaro(0.55f, claro);
   const float *ac = palAtual.acento;
   int nB = comVinil ? 6 : 5;
-  float bd = fminf(84.0f, (rw - 40.0f) / (nB + 1.6f));
+  float bd = fminf(modoCelular() ? 104.0f : 84.0f, (rw - 40.0f) / (nB + 1.6f));
   float pd = bd * 1.20f, bgap = bd * 0.30f;
 
   char lbuf[260];
@@ -2338,7 +2339,7 @@ static void desenharFundoFita(float W, float H) {
 static void colunaFita(const StNP *n, float rx, float rw, float H) {
   float claro[3]; tomClaro(0.55f, claro);
   const int nB = 5;
-  float bd = fminf(76.0f, (rw - 40.0f) / (nB + 1.6f)), pd = bd * 1.20f, bgap = bd * 0.30f;
+  float bd = fminf(modoCelular() ? 96.0f : 76.0f, (rw - 40.0f) / (nB + 1.6f)), pd = bd * 1.20f, bgap = bd * 0.30f;
   float pilH = 66.0f, pilY = H - 56.0f - pilH;
   float hC = altTxt(TXT_CAPTION), hT = altTxt(TXT_G30B), hA = altTxt(TXT_BODY);
   float progY = pilY - 30.0f - hC;

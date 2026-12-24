@@ -141,8 +141,18 @@ static const char *iconeDe(const AoVivoOsd *o, int b) {
 // descricao e A SEGUIR —, a MESMA barra do player e a fileira: os botoes com
 // nome (Guia, Canal -, Canal +) em pilula, os de icone em disco 68 no material
 // da ilha, o focado vira a pilula no acento com o nome dentro.
-#define AV_BTN_Y   (NV_TELA_H - 130.0f)   // 950 em 1080; tela virtual (escala.h)
-#define AV_BTN_D    68.0f
+// TOQUE (dono, 24/12/2026, carro: "the player buttons are small"): 68 da TV
+// viravam 58 px de tela com o texto a 85%, 32 dp num carro de 1024x600. No
+// toque o disco tem 112 px de tela seja qual for a escala, e o que fica por
+// cima (barra, programa) sobe junto. O pe da fileira continua a 62 da borda.
+#define AV_BTN_D    avBtnD()
+#define AV_BTN_Y   (NV_TELA_H - 62.0f - AV_BTN_D)   // 950 em 1080; tela virtual (escala.h)
+static float avBtnD(void) { return telefoneui_ativo() ? fmaxf(68.0f, 112.0f / gfx_escala()) : 68.0f; }
+static float avK(void) { return AV_BTN_D / 68.0f; }                    // icone no disco
+static float avKp(void) { return 1.0f + (avK() - 1.0f) * 0.5f; }       // folgas e icone ao lado do nome
+static float avVao(void) { return telefoneui_ativo() ? 18.0f : 12.0f; }
+// O texto do programa para na borda da tela (em pe ela e mais estreita que 1300).
+static float avLargTexto(float m) { return telefoneui_ativo() ? fminf(m, NV_TELA_W - 2.0f * AV_X) : m; }
 
 #ifdef NV_TOUCH_UI
 static AoVivoToqueFn toqueAcao;
@@ -227,9 +237,10 @@ static int comNome(const AoVivoOsd *o, int b) { return !iconeDe(o, b) || b == AV
 static float larguraBotaoAv(const AoVivoOsd *o, int b, float foco) {
   const char *ic = iconeDe(o, b);
   float t = (float)txt_largura(TXT_G21B, i18n(rotuloDe(o, b)));
-  float wf = 22.0f + (ic ? 30.0f + 12.0f : 0.0f) + t + 28.0f;
+  float kp = avKp();
+  float wf = (22.0f + (ic ? 30.0f + 12.0f : 0.0f) + 28.0f) * kp + t;
   if (comNome(o, b)) {
-    float wr = 26.0f * 2.0f + (ic ? 26.0f + 12.0f : 0.0f) + t;
+    float wr = (26.0f * 2.0f + (ic ? 26.0f + 12.0f : 0.0f)) * kp + t;
     return anim_mistura(wr, wf, foco);
   }
   return anim_mistura(AV_BTN_D, wf, foco);
@@ -246,7 +257,7 @@ static void fileiraBotoes(const AoVivoOsd *o, float y, float a) {
     for (i = 0; i < o->nBotoes; i++) {
       float w = larguraBotaoAv(o, o->botoes[i], osdFoco[o->botoes[i]]);
       if (i == o->foco) { fx = total; fw = w; }
-      total += w + (i + 1 < o->nBotoes ? 12 : 0);
+      total += w + (i + 1 < o->nBotoes ? avVao() : 0);
     }
     float max = fmaxf(0, total - faixa.w);
     if (!toquerol_livre(&toqueLista)) {
@@ -271,7 +282,7 @@ static void fileiraBotoes(const AoVivoOsd *o, float y, float a) {
     GfxRect r = { x, y, w, AV_BTN_D };
 #ifdef NV_TOUCH_UI
     if (!phone && x + w > NV_TELA_W - AV_X) break;
-    if (phone && (x + w <= faixa.x || x >= faixa.x + faixa.w)) { x += w + 12; continue; }
+    if (phone && (x + w <= faixa.x || x >= faixa.x + faixa.w)) { x += w + avVao(); continue; }
 #else
     if (x + w > NV_TELA_W - AV_X) break;
 #endif
@@ -279,20 +290,22 @@ static void fileiraBotoes(const AoVivoOsd *o, float y, float a) {
     if (f < 0.995f) plrui_disco_osd(r, a * (1.0f - f));
     k = (emFoco ? tinta : 230) / 255.0f;
     if (f > 0.005f || comNome(o, b)) {
-      float tx = x + anim_mistura(26.0f, 22.0f, f), is = anim_mistura(26.0f, 30.0f, f);
+      float kp = avKp(), tx = x + anim_mistura(26.0f, 22.0f, f) * kp, is = anim_mistura(26.0f, 30.0f, f) * kp;
       TxtLinha l = txt_linha(TXT_G21B, rot, emFoco ? tinta : 230, emFoco ? tinta : 230, emFoco ? tinta : 230, 255);
-      if (ic) { gfx_icone((GfxRect){ tx, y + (AV_BTN_D - is) * 0.5f, is, is }, ic, k, k, k, a * al); tx += is + 12.0f; }
+      if (ic) { gfx_icone((GfxRect){ tx, y + (AV_BTN_D - is) * 0.5f, is, is }, ic, k, k, k, a * al); tx += is + 12.0f * kp; }
       txt_desenhar_alpha(l, tx, y + (AV_BTN_D - (float)l.h) * 0.5f, a * al);
     }
     if (f < 0.995f && ic && !comNome(o, b))
-      gfx_icone((GfxRect){ x + 19.0f, y + 19.0f, 30.0f, 30.0f }, ic, k, k, k, a * (1.0f - f));
+      gfx_icone((GfxRect){ x + 19.0f * avK(), y + 19.0f * avK(), 30.0f * avK(), 30.0f * avK() }, ic, k, k, k, a * (1.0f - f));
 #ifdef NV_TOUCH_UI
     if (pont) {
       float ax = fmaxf(x, faixa.x), ar = fminf(x + w, faixa.x + faixa.w);
-      if (ar > ax) ponteiro_alvo(ax, y, ar - ax, AV_BTN_D, NULL, toqueBotao, b, toqueQuadro);
+      // 132 px de tela de alvo (44 dp num telefone), sem invadir a barra.
+      float ah = fmaxf(AV_BTN_D, 132.0f / gfx_escala());
+      if (ar > ax) ponteiro_alvo(ax, y - (ah - AV_BTN_D) * 0.5f, ar - ax, ah, NULL, toqueBotao, b, toqueQuadro);
     }
 #endif
-    x += w + 12.0f;
+    x += w + avVao();
   }
 #ifdef NV_TOUCH_UI
   if (phone) gfx_sem_recorte();
@@ -396,7 +409,7 @@ static void aovivo_osd_desenharCorpo_(const AoVivoOsd *o, float a) {
 
   // --- O PROGRAMA, de baixo para cima a partir da barra ----------------------
   { const AoVivoEpg *e = &o->epg;
-    float yBar = AV_BTN_Y - 46.0f, yb = NV_TELA_H - 210.0f;
+    float yBar = AV_BTN_Y - 46.0f, yb = AV_BTN_Y - 80.0f;
     // A barra do programa e a barra do player; atras do ao vivo, o trecho
     // entre o ponto e o ao vivo fica no branco do buffer.
     if (e->temAgora) {
@@ -415,20 +428,20 @@ static void aovivo_osd_desenharCorpo_(const AoVivoOsd *o, float a) {
       lx += plrui_kicker("A seguir", lx, yb + 3.0f, 243, 242, 239, a * 0.45f) + 14.0f;
       { TxtLinha hr = txt_linha(TXT_ILHA_SUB, hp, 243, 242, 239, 153);
         txt_desenhar_alpha(hr, lx, yb, a); lx += (float)hr.w + 14.0f; }
-      { TxtLinha tt = txt_linha_corta(TXT_ILHA_SEG, e->proxTit, 243, 242, 239, 255, AV_X + 1300.0f - lx);
+      { TxtLinha tt = txt_linha_corta(TXT_ILHA_SEG, e->proxTit, 243, 242, 239, 255, AV_X + avLargTexto(1300.0f) - lx);
         txt_desenhar_alpha(tt, lx, yb, a); }
       yb -= 16.0f;
     }
     { char descBuf[600];
       const char *descLivre = guia_desc_livre(o->desc, descBuf, sizeof descBuf);
       if (descLivre[0]) {
-        float h = txt_bloco_corta(TXT_CAPTION2, descLivre, 243, 242, 239, -1.0f, 0.0f, 1100.0f, 31.5f, 0.0f, 2);
+        float h = txt_bloco_corta(TXT_CAPTION2, descLivre, 243, 242, 239, -1.0f, 0.0f, avLargTexto(1100.0f), 31.5f, 0.0f, 2);
         yb -= h;
-        txt_bloco_corta(TXT_CAPTION2, descLivre, 243, 242, 239, AV_X, yb, 1100.0f, 31.5f, a * 0.70f, 2);
+        txt_bloco_corta(TXT_CAPTION2, descLivre, 243, 242, 239, AV_X, yb, avLargTexto(1100.0f), 31.5f, a * 0.70f, 2);
         yb -= 10.0f;
       } }
     if (e->temAgora) {
-      TxtLinha lt = txt_linha_corta(TXT_G52B, e->agoraTit, 243, 242, 239, 255, 1300.0f);
+      TxtLinha lt = txt_linha_corta(TXT_G52B, e->agoraTit, 243, 242, 239, 255, avLargTexto(1300.0f));
       yb -= (float)lt.h;
       txt_desenhar_alpha(lt, AV_X, yb, a);
       yb -= 16.0f;
@@ -459,7 +472,7 @@ static void aovivo_osd_desenharCorpo_(const AoVivoOsd *o, float a) {
         snprintf(resto, sizeof resto, i18n("%d min restantes"), falta);
         snprintf(meta, sizeof meta, "%s \xe2\x80\x93 %s \xc2\xb7 %s", h1, h2, resto);
       } else snprintf(meta, sizeof meta, "%s", i18n("Sem grade de programação"));
-      { TxtLinha t = txt_linha_corta(TXT_G20M, meta, 243, 242, 239, 168, AV_X + 1300.0f - mx);
+      { TxtLinha t = txt_linha_corta(TXT_G20M, meta, 243, 242, 239, 168, AV_X + avLargTexto(1300.0f) - mx);
         txt_desenhar_alpha(t, mx, yb + (34.0f - (float)t.h) * 0.5f, a); } } }
 
   fileiraBotoes(o, AV_BTN_Y, a);
