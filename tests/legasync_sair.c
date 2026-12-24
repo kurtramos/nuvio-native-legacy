@@ -221,6 +221,9 @@ void perfis_carregar_ativo(void) { cai(3); }
 void traktauth_esquecer(void) {} void simklauth_esquecer(void) {} void simkl_esquecer(void) {} void fil_esquecer(void) {} void lst_esquecer_conta(void) {}
 void lmus_parar(void) {} void lmus_listas_esquecer(void) {} void legacytube_slots_esquecer(void) {} void discord_recarregar(void) {} void reacao_recarregar(void) {}
 void lmpv_recarregar(void) {} void lmstudio_lib_recarregar(void) {} void tbburn_recarregar(void) {} void audioext_addons_recarregar(void) {} void selospacote_recarregar(void) {}
+static int relidos;
+void audioext_match_recarregar(void) { relidos += 1; } void enquete_recarregar(void) { relidos += 10; }
+void cast_tv_esquecer(void) { relidos += 100; } void registro_esquecer(void) { relidos += 1000; }
 // As chaves digitadas nesta TV: o arquivo de cada uma, e a copia que esta em uso.
 enum { C_DEBRID, C_FANART, C_SEEKR, C_ANIMESKIP, C_APISPORTS, C_N };
 static const char *const CHAVE[C_N] = { "debrid.txt", "fanart.txt", "seekr.txt", "animeskip.txt", "arena-apisports-key.txt" };
@@ -646,6 +649,7 @@ static void arquivosDela(int semEspaco) {
     "musicas.txt", "musicas-p1.txt", "selos-p1.txt", "selos-p1-0.json", "selos-acct-p2.json", "tbburn-memoria-p1.txt",
     "audioext-addons-p1.txt", "legacymusic-studio-hist-p1.txt", "legacymusic-lyrics-offset-p2.txt", "legacymusic-sinais-p1.txt",
     "atividade-fila.txt", "atividade-fila-p3.txt", "enquete.txt", "enquete-optout.txt", "ltv-a0123abcd-p1.bin", "epg-x-geral-p1.bin",
+    "audio_match.txt",
     "epg-x-x0123abcd-p2.bin", "ltv-urls.txt", "ltv-fontes-p1.txt", "ltv-epgmapa.txt", "posteres.txt", "legasync-p0.txt",
     "debrid.txt", "fanart.txt", "seekr.txt", "animeskip.txt", "arena-apisports-key.txt", "ytconta.txt", "ytconta-token-7.txt" };
   static const char *const FICA[] = {
@@ -663,7 +667,8 @@ static void arquivosDela(int semEspaco) {
   quem = ""; CHECA(!entra("ana"));
   for (unsigned i = 0; i < nSai; i++) CHECA(tem(SAI[i], "da ana"));
   for (int i = 0; i < C_N; i++) CHECA(!strcmp(emUso[i], "da ana\n"));
-  quem = ""; cheio = semEspaco; CHECA(entra("bia") == 1); cheio = 0;
+  relidos = 0; quem = ""; cheio = semEspaco; CHECA(entra("bia") == 1); cheio = 0;
+  CHECA(relidos == 1111);   // audio por serie, enquetes, pedido de um celular e o registro
   for (int i = 0; i < C_N; i++) CHECA(!emUso[i][0]);
   for (unsigned i = 0; i < nSai; i++) if (tem(SAI[i], "da ana")) { printf("FALHOU: %s ficou para a bia\n", SAI[i]); falhas++; }
   for (unsigned i = 0; i < nFica; i++) if (!tem(FICA[i], "da ana")) { printf("FALHOU: %s saiu\n", FICA[i]); falhas++; }

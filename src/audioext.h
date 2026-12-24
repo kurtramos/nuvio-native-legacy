@@ -264,6 +264,7 @@ int audioext_diferenca_consumir(int *corteSeg, int *velocidade);
 // season/episode: "tt123", "kitsu:47192"); lingua "" = Auto (forgets it).
 // The platform passes its data store (dados_ler / dados_gravar_leve).
 void audioext_match_io(char *(*ler)(const char *), int (*gravar)(const char *, const char *));
+void audioext_match_recarregar(void);   // o arquivo saiu do disco: rele antes da proxima consulta
 void audioext_match_definir(const char *lingua, const char *codec, int canais);
 int  audioext_match_faixa(char *lingua, size_t nl, char *codec, size_t nc, int *canais);   // 1 picked for this show
 int  audioext_serie_chave(const char *alvo, char *o, size_t n);

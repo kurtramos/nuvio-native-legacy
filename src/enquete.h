@@ -29,6 +29,8 @@ void enquete_passo(Uint32 agora);
 void enquete_acao(const char *chave, int botao);
 // app.c: o perfil trocou. Cancela o que esta em voo e busca de novo.
 void enquete_perfil_trocado(void);
+// O arquivo das ja mostradas saiu do disco (outra pessoa entrou): rele.
+void enquete_recarregar(void);
 // Ajustes > Receber enquetes mudou (ajustes.c): leva a escolha para a conta.
 // `sair` 1 = nao receber mais.
 void enquete_definir_optout(int sair);

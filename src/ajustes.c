@@ -2,6 +2,7 @@
 // Todas as preferencias abrem um seletor com rascunho; OK confirma e Voltar
 // cancela. A lista mostra valor e chevron, a ficha explica alcance e padrao.
 // IDs, chaves persistidas e indices de valores continuam os legados.
+#include "audioext.h"
 #include "audioextaddons.h"
 #include "legasync.h"
 #include "legadrive.h"
@@ -5838,6 +5839,7 @@ static _Atomic int spEstado;
 static char spUrl[512];
 static char *spCorpo;
 static int spResultado = -1;      // -1 nada; SelosResultado; 100 sem resposta; 101 endereco invalido
+static uint64_t spSessao;         // o perfil (e a pessoa) que pediu o pacote
 static void *spBaixarFio(void *u) {
   (void)u;
   spCorpo = rede_baixar(spUrl, 20);
@@ -5854,6 +5856,7 @@ static void spAdicionar(const char *url) {
   if (strncmp(t, "http://", 7) && strncmp(t, "https://", 8)) { spResultado = 101; return; }
   snprintf(spUrl, sizeof spUrl, "%s", t);
   spResultado = -1;
+  spSessao = nv_perfil_sessao_ler();
   atomic_store_explicit(&spEstado, 1, memory_order_release);
   if (pthread_create(&spFio, NULL, spBaixarFio, NULL) != 0) {
     spResultado = 100;
@@ -5868,6 +5871,13 @@ static void spRecolher(void) {
   if (spFioVivo && atomic_load_explicit(&spEstado, memory_order_acquire) == 3) {
     pthread_join(spFio, NULL);
     spFioVivo = 0;
+    // Trocou de perfil ou de pessoa enquanto baixava: o pacote nao e de quem esta aqui agora.
+    if (!nv_perfil_sessao_atual(spSessao)) {
+      free(spCorpo); spCorpo = NULL;
+      atomic_store_explicit(&spEstado, 0, memory_order_release);
+      spEspelhar();
+      return;
+    }
     if (!spCorpo || strlen(spCorpo) > 4u * 1024u * 1024u) spResultado = spCorpo ? SELOS_ERR_JSON : 100;
     else spResultado = selospacote_adicionar(spCorpo, spUrl);
     free(spCorpo); spCorpo = NULL;
@@ -11583,9 +11593,13 @@ static void outraLimpar(void) {
   lmstudio_lib_recarregar();
   tbburn_recarregar();
   audioext_addons_recarregar();
+  audioext_match_recarregar();
+  enquete_recarregar();
+  cast_tv_esquecer();
   selospacote_recarregar();
   perfis_carregar_ativo();   // voltou ao perfil 1: fileiras, fontes, legendas, audio e arte vao junto
   legasync_apagar_arquivos();
+  registro_esquecer();
 }
 int ajustes_conta_entrou(void) {
   int outra = contadona_entrou(sessao_logada() ? sessao_usuario() : "", outraLimpar);

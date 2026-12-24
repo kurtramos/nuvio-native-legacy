@@ -115,6 +115,7 @@ void cast_tv_publicar_faixas(const CastFaixas *f);
 int  cast_tv_comando(CastCmd *out);
 int  cast_tv_sessao(char *deNome, size_t n);    // 1 enquanto ha um celular no controle
 void cast_tv_sessao_fim(void);
+void cast_tv_esquecer(void);                    // outra pessoa entrou: o pedido feito a quem estava antes
 // DIGITAR NA TV (Type from phone, 22/12/2026): o fio da tela publica qual
 // campo de texto esta aberto (CELB_*, 0 = nenhum ou "Digitar pelos celulares
 // pareados" desligado), e pega o texto que um celular PAREADO mandou (1 UMA

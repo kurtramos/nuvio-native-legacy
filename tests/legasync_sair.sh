@@ -40,6 +40,43 @@ H
 $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -DNV_GLES_NO_MAC -DNV_GDRIVE_CLIENT_ID='"id"' -DNV_GDRIVE_CLIENT_SECRET='"seg"' -include tests/fios.h \
   "$d/legasync_hora.c" "$LEGADRIVE" "$YTCONTA" "$CONTADONA" src/contacache.c src/legasync_texto.c src/lgdcontas.c src/ytconta_texto.c src/ltbib.c src/js.c src/jsw.c tests/fios.c tests/legasync_sair.c \
   -I"$d/inc" -Isrc -lpthread -lm -o "$d/t" -O1 -g
+# O registro de quem saiu: src/registro.c, com stdout e stderr no mesmo arquivo como em main.c.
+REGISTRO="${REGISTRO:-src/registro.c}"
+{ cat <<'H'
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+static const char *arq;
+static const char *registro_arquivo(void) { return arq; }
+H
+  sed -n '/^void registro_esquecer(void) {/,/^}/p' "$REGISTRO"
+  cat <<'H'
+int main(int argc, char **argv) {
+  static char env[600], b[400];
+  FILE *f;
+  size_t n;
+  int tela;
+  if (argc < 3) return 2;
+  arq = argv[1];
+  snprintf(env, sizeof env, "NUVIO_LOG_ANTERIOR=%s", argv[2]); putenv(env);
+  f = fopen(argv[2], "w"); fputs("da ana\n", f); fclose(f);
+  tela = dup(fileno(stdout));
+  if (!freopen(arq, "w", stdout)) return 2;
+  dup2(fileno(stdout), fileno(stderr));
+  printf("da ana, na tela\n"); fflush(stdout); fprintf(stderr, "da ana, erro\n"); fflush(stderr); printf("da ana, ainda no buffer\n");
+  registro_esquecer();
+  printf("da bia\n"); fflush(stdout); fprintf(stderr, "erro da bia\n"); fflush(stderr);
+  f = fopen(arq, "rb"); n = fread(b, 1, sizeof b - 1, f); b[n] = 0; fclose(f);
+  dup2(tela, fileno(stdout));
+  if (strstr(b, "ana") || !strstr(b, "da bia") || !strstr(b, "erro da bia") || strlen(b) != n) { printf("FALHOU: o registro ficou com: %s\n", b); return 1; }
+  if ((f = fopen(argv[2], "rb"))) { fclose(f); printf("FALHOU: o registro da sessao anterior ficou\n"); return 1; }
+  return 0;
+}
+H
+} > "$d/registro.c"
+$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$d/registro.c" -o "$d/reg"
+"$d/reg" "$d/log.txt" "$d/log-anterior.txt"
 r=0
 { "$d/t" "$d/dados" || r=1; "$d/t" "$d/dados2" junto || r=1; "$d/t" "$d/dados3" indice || r=1; "$d/t" "$d/dados3" indice || r=1
   "$d/t" "$d/dados4" reabre || r=1; "$d/t" "$d/dados4" reabre || r=1; "$d/t" "$d/dados5" juntooutra || r=1; } > "$d/saida" 2>&1

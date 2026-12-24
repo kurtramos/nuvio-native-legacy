@@ -22,6 +22,7 @@
 #include <time.h>
 #include <math.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -133,6 +134,24 @@ const char *registro_arquivo(void) {
 #endif
   }
   return caminho[0] ? caminho : NULL;
+#endif
+}
+
+void registro_esquecer(void) {
+#ifdef __EMSCRIPTEN__
+  EM_ASM({
+    try { if (window.__nvLinhas) window.__nvLinhas.length = 0; } catch (e) {}
+    try { localStorage.removeItem('nv-log-anterior'); localStorage.removeItem('nv-log'); } catch (e) {}
+  });
+#else
+  const char *anterior = getenv("NUVIO_LOG_ANTERIOR");
+  // stdout e stderr sao o mesmo descritor deste arquivo (main.c): esvaziar por ele, e nao
+  // abrir de novo, deixa os dois escrevendo do comeco.
+  if (registro_arquivo()) {
+    fflush(stdout); fflush(stderr);
+    if (ftruncate(fileno(stdout), 0) == 0) rewind(stdout);
+  }
+  if (anterior && *anterior) remove(anterior);
 #endif
 }
 

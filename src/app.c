@@ -6436,7 +6436,8 @@ void app_atualizar(float dt, Uint32 agora) {
     // sessao pela metade.
     if (login_concluido()) {
       // Antes de tudo: se quem entrou nao e a pessoa de antes, o que era dela sai desta TV.
-      ajustes_conta_entrou();
+      // Um pedido de um celular aceito nesta tela era para quem estava antes.
+      if (ajustes_conta_entrou()) memset(&castX, 0, sizeof castX);
       // Logo apos entrar, o primeiro ciclo de sync: e ele que descobre quantos
       // perfis a conta tem, e sem isso a tela de escolha nao teria o que
       // mostrar.

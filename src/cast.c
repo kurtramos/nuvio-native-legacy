@@ -25,6 +25,7 @@ void cast_tv_publicar_faixas(const CastFaixas *f) { (void)f; }
 int  cast_tv_comando(CastCmd *o) { (void)o; return 0; }
 int  cast_tv_sessao(char *d, size_t n) { if (d && n) d[0] = 0; return 0; }
 void cast_tv_sessao_fim(void) {}
+void cast_tv_esquecer(void) {}
 void cast_tv_campo(int campo) { (void)campo; }
 int  cast_tv_texto(char *d, size_t n) { (void)d; (void)n; return 0; }
 int  cast_digitar_abrir(const char *id) { (void)id; return 0; }
@@ -1049,6 +1050,17 @@ void cast_tv_sessao_fim(void) {
   tv.est.fase = CE_PAROU;
   tv.nCmd = 0;
   pthread_mutex_unlock(&trava);
+}
+// Um pedido aceito na tela de login (ou ainda sem resposta) era para quem usava esta TV:
+// tocaria na conta de quem acabou de entrar.
+void cast_tv_esquecer(void) {
+  pthread_mutex_lock(&trava);
+  tv.temPed = 0;
+  cc_zerar(&tv.ped, sizeof tv.ped);
+  if (tv.perg.ativo && !tv.pergDoPar) { tv.perg.ativo = 0; tv.ctl.recusou = 1; }
+  cc_zerar(&tv.pergPed, sizeof tv.pergPed);
+  pthread_mutex_unlock(&trava);
+  cast_tv_sessao_fim();
 }
 
 // ===================================================================================
