@@ -38,7 +38,7 @@ typedef struct {
   char versao[32];                 // "2.0.8", do NOME do arquivo: as tags do Namer nem sempre dizem a versao
   char url[512];
   char hash[65];                   // sha256 do arquivo, hex minusculo
-  long long bytes;                 // 0 = o GitHub nao disse
+  long long bytes;
   long long ms;                    // quando o arquivo subiu (ele pode ser trocado sob a mesma tag)
   char irmaos[OV_APKS_MAX][65];    // o sha256 de todo APK da mesma release (as variantes "lite" tambem)
   int nIrmaos;

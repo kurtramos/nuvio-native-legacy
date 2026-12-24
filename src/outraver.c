@@ -15,10 +15,10 @@
 #include <unistd.h>
 
 #define OV_LISTA_MS          20000u
-#define OV_BAIXAR_S          1200                     // 83 MB a 0,6 megabit por segundo
+#define OV_PEDACO            (8LL << 20)              // o arquivo vem em pedacos, um por pedido
+#define OV_PEDACO_S          90
 #define OV_TENTATIVAS        3                        // falhas seguidas, sem o download andar entre elas
-#define OV_ANDOU             (1LL << 20)              // andar e trazer ao menos isto
-#define OV_TETO              (400LL << 20)            // sem tamanho na lista, nunca mais que isto
+#define OV_ANDOU             (1LL << 20)              // andar e passar de onde ja se esteve, por ao menos isto
 // O ESPACO QUE A INSTALACAO PEDE: este arquivo, a copia que o Android guarda e
 // o que ele desempacota dela. Medido nos APKs 2.0.8 e 2.0.9: 2,7 a 2,8 vezes o
 // tamanho do arquivo.
@@ -186,12 +186,16 @@ static void voltarPara(Baixa *b, long long n, const CcSha *sha) {
 }
 
 // OVE_PRONTO = o arquivo inteiro e certo ficou em `parcial`; OVE_PARADO = a
-// pessoa cancelou; senao o motivo. SAO 70 A 85 MB no Wi-Fi de uma TV, e a rede
-// corta o corpo que passa 8 s parado (vigiar, rede.c): a tentativa seguinte
-// continua de onde parou (Range), nao do zero.
+// pessoa cancelou; senao o motivo. EM PEDACOS (Range), um por pedido: sao 70 a
+// 85 MB no Wi-Fi de uma TV, e a rede corta o corpo que passa 8 s parado (vigiar,
+// rede.c); assim o corte so custa o que falta do pedaco. E na TV em que a libcurl
+// nao sobe (fluxoViaAndroid, rede.c) a resposta passa inteira pela memoria do
+// Java, que nao aguenta o arquivo de uma vez, e o cancelar so e visto entre uma e
+// outra.
 static int baixarPara(Ov *o, const char *parcial, const OvRel *r) {
   CcSha zero;
   Baixa b;
+  long long maior = 0;               // ate onde ja se chegou
   int falhas = 0, e = OVE_FALHOU;
   memset(&b, 0, sizeof b);
   cc_sha_ini(&zero);
@@ -202,38 +206,31 @@ static int baixarPara(Ov *o, const char *parcial, const OvRel *r) {
   por(o, OVE_BAIXANDO, 0);
   while (falhas < OV_TENTATIVAS) {
     CcSha antesSha = b.sha;
-    long long antes = b.n, veio = 0;
-    char faixa[48];
+    long long antes = b.n, ate = antes + OV_PEDACO < r->bytes ? antes + OV_PEDACO : r->bytes;
+    char faixa[64];
     const char *cab[2] = { faixa, NULL };
-    int st = 0, ok, serve, k;
+    int st = 0, k;
     // Logo depois de um anexo novo o GitHub responde 504 por uns minutos (ver atualizacao.c).
     for (k = 0; k < falhas * 16 && !cancelou(o); k++) SDL_Delay(250);
     if (cancelou(o)) { e = OVE_PARADO; break; }
-    snprintf(faixa, sizeof faixa, "Range: bytes=%lld-", antes);
-    ok = rede_baixar_fluxo(r->url, OV_BAIXAR_S, antes ? cab : NULL, receberPedaco, &b,
-                           (r->bytes > 0 ? r->bytes : OV_TETO) - antes, &st, &veio);
+    snprintf(faixa, sizeof faixa, "Range: bytes=%lld-%lld", antes, ate - 1);
+    rede_baixar_fluxo(r->url, OV_PEDACO_S, cab, receberPedaco, &b, r->bytes - antes, &st, NULL);
     if (cancelou(o)) { e = OVE_PARADO; break; }
-    printf("[outraver] HTTP %d, %lld de %lld bytes\n", st, b.n, r->bytes); fflush(stdout);
-    // A pagina de um 504 tambem passa pelo recebedor, e quem ignora o Range
-    // manda o arquivo desde o comeco: nada disso continua o que ja havia.
-    serve = antes ? st == 206 : st >= 200 && st < 300;
-    if (!b.erro && !serve) {
-      if (antes && st == 200) voltarPara(&b, 0, &zero); else voltarPara(&b, antes, &antesSha);
-      falhas++;
-    } else if (!b.erro && (ok || (r->bytes > 0 && b.n == r->bytes))) {
-      CcSha s = b.sha;
+    // So um 206 continua o que ja havia. Quem ignora a faixa manda o arquivo
+    // desde o comeco (200), o que so serve ao primeiro pedido, e a pagina de um
+    // 504 tambem passa pelo recebedor.
+    if (!b.erro && st != 206 && !(st == 200 && !antes)) voltarPara(&b, st == 200 ? 0 : antes, st == 200 ? &zero : &antesSha);
+    if (b.erro) break;
+    if (b.n < ate) { printf("[outraver] HTTP %d: parou em %lld de %lld bytes\n", st, b.n, r->bytes); fflush(stdout); }
+    if (b.n >= r->bytes) {
       unsigned char h[CC_SHA_N];
       char hex[65];
-      cc_sha_fim(&s, h);
+      cc_sha_fim(&b.sha, h);
       cc_hex(h, CC_SHA_N, hex);
-      if (!strcmp(hex, r->hash)) { e = OVE_PRONTO; break; }
-      printf("[outraver] sha256 nao confere\n"); fflush(stdout);
-      e = OVE_NAO_CONFERE;
-      if (!antes) break;             // veio inteiro de uma vez: nao e emenda errada
-      voltarPara(&b, 0, &zero);
-      falhas++;
-    } else if (!b.erro) falhas = b.n - antes >= OV_ANDOU ? 0 : falhas + 1;
-    if (b.erro) break;
+      e = strcmp(hex, r->hash) ? OVE_NAO_CONFERE : OVE_PRONTO;
+      break;
+    }
+    if (b.n - maior >= OV_ANDOU) { maior = b.n; falhas = 0; } else falhas++;
   }
   errno = 0;
   if (fclose(b.f) != 0 && !b.erro) b.erro = errno ? errno : EIO;
@@ -272,7 +269,7 @@ static int baixar(int i, const OvRel *r) {
   if (velho[0] && strcmp(velho, pronto)) remove(velho);
   if (stat(pronto, &st) == 0) por(o, OVE_CONFERINDO, 0);
   if (!hashDoArquivo(pronto, hex) || strcmp(hex, r->hash)) {
-    long long quer = (r->bytes > 0 ? r->bytes : 0) * OV_ESPACO + OV_FOLGA;
+    long long quer = r->bytes * OV_ESPACO + OV_FOLGA;
     remove(pronto);
     remove(parcial);
     SDL_LockMutex(mtx); o->faltaMb = (int)(quer >> 20) + 1; SDL_UnlockMutex(mtx);

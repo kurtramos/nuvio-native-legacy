@@ -20,6 +20,7 @@ static const OvFonte FONTES[OV_N] = {
 };
 const OvFonte *ov_fonte(int i) { return &FONTES[i >= 0 && i < OV_N ? i : 0]; }
 
+#define OV_BYTES_MAX (1LL << 30)        // nenhum APK disto chega perto: tamanho absurdo e lista torta
 static int digito(char c) { return c >= '0' && c <= '9'; }
 
 int ov_mais_nova(const char *a, const char *b) {
@@ -114,9 +115,9 @@ static int lerAnexos(const OvFonte *f, const char *ini, const char *fim, OvRel *
   if (!a || *a != '[') return 0;
   for (a = js_raiz_array(a); a && a < fim; a = js_prox(g)) {
     char url[sizeof r->url] = "", estado[24] = "", digest[96] = "", hash[65];
-    const char *nome, *v;
+    const char *nome, *v, *t;
     size_t n;
-    double bytes;
+    long long bytes;
     g = js_fim(a);
     if (*a != '{') continue;
     if (!js_texto_raiz_em(a, g, "browser_download_url", url, sizeof url)) continue;
@@ -129,13 +130,14 @@ static int lerAnexos(const OvFonte *f, const char *ini, const char *fim, OvRel *
     if (achou || strncmp(nome, "Nuvio-", 6) || !terminaEm(nome, f->sufixo)) continue;
     v = nome + 6;
     n = strlen(v) - strlen(f->sufixo);
-    if (n >= sizeof r->versao || !versaoLimpa(v, n)) continue;
+    t = js_valor_raiz_em(a, g, "size");
+    bytes = t ? strtoll(t, NULL, 10) : 0;
+    if (n >= sizeof r->versao || !versaoLimpa(v, n) || bytes <= 0 || bytes > OV_BYTES_MAX) continue;
     memcpy(r->versao, v, n);
     r->versao[n] = 0;
     strcpy(r->url, url);
     strcpy(r->hash, hash);
-    bytes = js_num(a, g, "size", 0.0);
-    r->bytes = bytes > 0.0 && bytes < 4e9 ? (long long)bytes : 0;
+    r->bytes = bytes;
     r->ms = instante(a, g, "updated_at");
     achou = 1;
   }

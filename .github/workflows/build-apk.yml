@@ -130,7 +130,7 @@ jobs:
 
       # Pure C tests of the Legacy+ code (equalizer math, lyrics, feed filters, player menu, cast protocol, arena).
       - name: Sound and lyrics tests (C)
-        run: bash tests/someq.sh && bash tests/lmletra.sh && bash tests/ltfiltro.sh && bash tests/ltplayer.sh && bash tests/castproto.sh && bash tests/arena.sh && bash tests/lmstudio.sh && bash tests/lmaddon.sh && bash tests/lmusica_fontes.sh && bash tests/legasync.sh && bash tests/legasync_sair.sh && bash tests/linksordem.sh && bash tests/sairmodo.sh && bash tests/iptvorg.sh && bash tests/jogos.sh && CEL_TEST_LOOPBACK=1 bash tests/celular.sh
+        run: bash tests/someq.sh && bash tests/lmletra.sh && bash tests/ltfiltro.sh && bash tests/ltplayer.sh && bash tests/castproto.sh && bash tests/arena.sh && bash tests/lmstudio.sh && bash tests/lmaddon.sh && bash tests/lmusica_fontes.sh && bash tests/legasync.sh && bash tests/legasync_sair.sh && bash tests/linksordem.sh && bash tests/sairmodo.sh && bash tests/outraver.sh && bash tests/iptvorg.sh && bash tests/jogos.sh && CEL_TEST_LOOPBACK=1 bash tests/celular.sh
 
       - name: Add the Rust Android targets
         run: rustup target add aarch64-linux-android armv7-linux-androideabi

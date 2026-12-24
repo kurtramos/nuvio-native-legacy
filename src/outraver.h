@@ -42,7 +42,7 @@ typedef struct {
   char instalada[32];   // "" = nao esta neste aparelho
   char nova[32];        // a mais alta com arquivo para Android; "" = nao se sabe ou nao ha
   long long novaMs;     // quando o arquivo subiu
-  int  mb;              // o tamanho dele (0 = o GitHub nao disse)
+  int  mb;              // o tamanho dele
   unsigned logGer;      // muda quando o texto de outraver_log muda
 } OvInfo;
 
