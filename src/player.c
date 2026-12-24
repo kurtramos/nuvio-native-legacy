@@ -1368,6 +1368,13 @@ void player_desistir_fonte(void) {
   entrada = 0.0f;
 #endif
 }
+void player_desistir_video(void) {
+  if (mini) { player_fechar_mini(); return; }
+  if (!aberto) return;
+  esperandoFonte = 0;
+  saindo = 1; pediuSair = 1;
+  entrada = 0.0f;
+}
 void player_erro_fonte_motivo(const char *titulo, const char *dica) {
   player_erro_fonte();
   snprintf(erroTitulo, sizeof erroTitulo, "%s", titulo ? titulo : "");

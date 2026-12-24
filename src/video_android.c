@@ -3109,6 +3109,7 @@ int  video_terminou(void) { return terminou; }
 // Foco de audio perdido = pausa (NvPlayer); nao ha "outro app com o video".
 int  video_conflito_recurso(void) { return conflito; }
 const char *video_erro_texto(void) { return falhou ? erroTxt : ""; }
+int  video_erro_codigo(void) { return falhou || recon.pendente ? reconErroCod : 0; }
 int video_erro_decoder_codigo(void) { return falhou && reconErroVideo ? reconErroCod : 0; }
 // O Media3 nao da o sinal de decoder anunciado: valem os neutros do .tpk.
 int  video_decoder_anunciou(void) { return 1; }

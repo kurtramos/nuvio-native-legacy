@@ -195,5 +195,12 @@ double legacytube_trecho_em(const LtTrecho *t, int n, double pos, unsigned *pula
 int  legacytube_trechos_fracoes(const LtTrecho *t, int n, double dur, float *ini, float *fim, int max);
 // A sessao parou no fim do video? (ultimos 20 s ou 95%): a reproducao automatica.
 int  legacytube_regra_fim(double pos, double dur);
+// O VIDEO PAROU: o que fazer agora. `cod` = o erro do player (Media3; 0 = nenhum), `falhou` = o
+// player desistiu, `semAbrirMs` = ha quanto tempo a fonte foi entregue sem ficar pronta (0 = ja
+// abriu), `vez` = renovacoes ja feitas, `desdeVezMs` = desde a ultima.
+enum { LT_SEGUE = 0, LT_RENOVA, LT_DESISTE };
+#define LT_RENOVA_MAX 2
+#define LT_NAO_ABRE_MS 45000u
+int legacytube_regra_parou(int cod, int falhou, unsigned semAbrirMs, int vez, unsigned desdeVezMs, int vivo);
 
 #endif

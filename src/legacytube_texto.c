@@ -98,6 +98,15 @@ int legacytube_trechos_fracoes(const LtTrecho *t, int n, double dur, float *ini,
   return k;
 }
 
+// O link recusado (2004: o YouTube responde 403) e' renovado na hora, sem esperar as reaberturas
+// do player: reabrir o mesmo link da o mesmo 403. Formato que a TV nao toca (3000 a 6999) nao
+// melhora com outro link.
+int legacytube_regra_parou(int cod, int falhou, unsigned semAbrirMs, int vez, unsigned desdeVezMs, int vivo) {
+  if (cod != 2004 && !falhou && semAbrirMs < LT_NAO_ABRE_MS) return LT_SEGUE;
+  if (vivo || (cod >= 3000 && cod < 7000)) return falhou || semAbrirMs >= LT_NAO_ABRE_MS ? LT_DESISTE : LT_SEGUE;
+  if (vez > 0 && desdeVezMs < 5000u) return LT_SEGUE;   // a fonte nova ainda esta entrando
+  return vez < LT_RENOVA_MAX ? LT_RENOVA : LT_DESISTE;
+}
 int legacytube_regra_fim(double pos, double dur) {
   return dur > 30.0 && pos > 0.0 && (pos >= dur - 20.0 || pos >= dur * 0.95);
 }

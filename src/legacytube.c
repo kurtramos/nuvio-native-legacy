@@ -78,8 +78,9 @@ static struct {
   // desfazerAte) e o Destaque oferecido no comeco. -1 = nenhum.
   int oferta, desfazer, destaque, destaqueFeito;
   Uint32 desfazerAte;
-  int tent403;             // tentativas de renovacao de fonte apos HTTP 403 no meio do video
-  Uint32 ultTent403Ms;
+  int renovou;             // renovacoes da fonte depois que o video parou (legacytube_regra_parou)
+  Uint32 renovouMs, abriuMs;   // a ultima delas; quando a fonte foi entregue ao player
+  double renovouPos;
 } atual = { .oferta = -1, .desfazer = -1, .destaque = -1 };
 
 int legacytube_disponivel(void) {
@@ -802,7 +803,7 @@ void legacytube_passo(int naTela) {
   if (pend.pronto) { abrir = 1; pend.pronto = 0; }
   if (pend.falhou) { falhou = 1; pend.falhou = 0; }
   pthread_mutex_unlock(&trava);
-  if (falhou) {
+  if (falhou && !(atual.url[0] && atual.renovou)) {   // a renovacao que falha tem a vez seguinte, abaixo
     char m[300];
     snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), erroTocar);
     ilha_avisar("legacytube", ILHA_ERRO, "aj_video", m, 5000u, 0);
@@ -813,7 +814,7 @@ void legacytube_passo(int naTela) {
     // TROCA DE QUALIDADE/AUDIO (menu do player): a fonte nova entra na mesma
     // sessao do player, no mesmo ponto e na mesma velocidade.
     abrir = 0;
-    if (atual.url[0] && player_aberto() && tocandoNosso()) {
+    if (atual.url[0] && tocandoNosso()) {   // tela cheia ou o canto
       double pos = video_pronto() ? video_pos() : atual.ultPos;
       char cab[440];
       atual.velTroca = video_velocidade_atual();
@@ -824,6 +825,7 @@ void legacytube_passo(int naTela) {
       player_definir_retomada_fonte(pos > 0 ? pos : 0.0);
       player_voltar_a_esperar();
       player_definir_fonte(pend.url);
+      atual.abriuMs = SDL_GetTicks();
       atual.velAplicada = 0; atual.retomou = 1;
       printf("[legacytube] troca %s (%s) em %.1f s\n", atual.it.id, pend.detalhe, pos);
       fflush(stdout);
@@ -877,7 +879,7 @@ void legacytube_passo(int naTela) {
       atual.pulados = 0; atual.viuAberto = 0; atual.retomou = 0; atual.velAplicada = 0;
       atual.oferta = atual.desfazer = atual.destaque = -1; atual.destaqueFeito = 0;
       atual.legAplicada = 0; atual.quadrosProntos = 0; atual.velTroca = 0; atual.itag = 0; atual.audio[0] = 0;
-      atual.tent403 = 0; atual.ultTent403Ms = 0;
+      atual.renovou = 0; atual.renovouMs = 0; atual.renovouPos = 0;
       atualInfo = pendInfo;
       terminouPend = 0;
       atual.modo = pend.modo;
@@ -894,6 +896,7 @@ void legacytube_passo(int naTela) {
       printf("[legacytube] tocando %s (%s)%s\n", pend.it.id, pend.detalhe, atual.retomar > 0 ? " retomando" : "");
       fflush(stdout);
       addons_legendas_esquecer();   // as legendas do titulo anterior nao sao deste video
+      atual.abriuMs = SDL_GetTicks();
       player_abrir(k, pend.url);
       // 2. The player's own resume (catalog progress) never applies: LegacyTube
       // seeks itself, and "Assistir do comeco" and music start at 0.
@@ -977,28 +980,45 @@ void legacytube_passo(int naTela) {
       if (pos > 0) atual.ultPos = pos;
       if (dur > 0) atual.ultDur = dur;
     }
-    // HTTP 403 no meio do video (comum no YouTube apos ~1 min): renova a fonte
-    // direto no NewPipe (tentativa 1 = DASH novo sem cache; tentativa 2 = HLS /
-    // progressivo) e retoma do mesmo segundo sem fechar o player.
-    if (nosso && atual.modo == LT_VIDEOS && !atual.it.vivo && atual.tent403 < 2 && !legacytube_resolvendo()) {
-      const char *err = video_erro_texto();
+#ifdef NV_ANDROID
+    // O VIDEO PAROU (o link recusado no meio, ou uma fonte que nao abre): outra fonte do
+    // YouTube, pedida com outro visitante (LegacyTube.kt; a segunda vez = HLS / progressivo),
+    // no mesmo segundo e sem fechar o player. Se nem assim, volta para a tela de onde veio e
+    // diz por que: o player ficava em "Abrindo" para sempre.
+    if (nosso && !legacytube_resolvendo()) {
       Uint32 ag = SDL_GetTicks();
-      if (err && err[0] && strstr(err, "403") && (!atual.ultTent403Ms || ag - atual.ultTent403Ms > 5000u)) {
+      int cod = video_erro_codigo(), acao;
+      // Andou dois minutos depois da ultima renovacao: a proxima parada comeca a conta de novo.
+      if (atual.renovou && !cod && video_pronto() && atual.ultPos > atual.renovouPos + 120.0) atual.renovou = 0;
+      acao = legacytube_regra_parou(cod, video_falhou(), video_pronto() ? 0 : ag - atual.abriuMs, atual.renovou,
+                                    ag - atual.renovouMs, atual.it.vivo || atual.modo != LT_VIDEOS);
+      if (acao == LT_RENOVA) {
         Tocar *t = calloc(1, sizeof *t);
         if (t) {
-          atual.tent403++;
-          atual.ultTent403Ms = ag ? ag : 1u;
-          t->modo = LT_VIDEOS; t->it = atual.it; t->troca = 1; t->retry403 = atual.tent403;
+          atual.renovou++;
+          atual.renovouMs = ag; atual.renovouPos = atual.ultPos;
+          t->modo = LT_VIDEOS; t->it = atual.it; t->troca = 1; t->retry403 = atual.renovou;
           pedidoDosAjustes(t);
           t->itag = atual.itag;
           if (atual.audio[0]) snprintf(t->audio, sizeof t->audio, "%s", atual.audio);
-          printf("[legacytube] HTTP 403 em %s (tentativa %d): renovando fonte em %.1f s\n",
-                 atual.it.id, atual.tent403, atual.ultPos);
+          printf("[legacytube] %s parou (erro %d) em %.1f s: outra fonte (%d/%d)\n",
+                 atual.it.id, cod, atual.ultPos, atual.renovou, LT_RENOVA_MAX);
           fflush(stdout);
           disparar(t);
         }
+      } else if (acao == LT_DESISTE) {
+        char m[300];
+        printf("[legacytube] %s nao abre (erro %d): volta para a tela\n", atual.it.id, cod);
+        fflush(stdout);
+        snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), atual.it.titulo);
+        registrarHistorico();
+        atual.url[0] = 0; terminouPend = 0;   // antes de fechar: nao vai para o canto nem segue para o proximo
+        player_desistir_video();
+        ilha_avisar("legacytube", ILHA_ERRO, "aj_video", m, 5000u, 0);
+        return;
       }
     }
+#endif
     // SPONSORBLOCK. "Perguntar antes de pular" desligado (o padrao): pula
     // sozinho e a pilula diz o que pulou, com "Desfazer" por 6 s. Ligado: a
     // pilula "Pular: Patrocínio" fica no ar enquanto o trecho passa; passou

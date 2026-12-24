@@ -63,8 +63,40 @@ object LegacyTube {
             .build()
     }
 
+    // O VISITANTE ANONIMO (24/12/2026). Antes de cada video o NewPipe pede ao
+    // YouTube um visitante novo ("visitor_id"), e o YouTube sorteia cerca de 1 em
+    // 6 para uma experiencia em que QUALQUER video so entrega o primeiro minuto e
+    // depois responde HTTP 403 ("Mundo" nao tocava, "Dulo Ng Hangganan" sim, e no
+    // dia seguinte o contrario). O mesmo visitante da sempre o mesmo resultado:
+    // aqui ele fica guardado, e' conferido uma vez (inteiro, abaixo) e serve para
+    // os videos seguintes. Um que so entrega o comeco sai, e outro e' pedido.
+    // A chave e' o corpo do pedido: cada cliente do YouTube tem o seu.
+    private const val VISITANTE_MS = 3 * 60 * 60 * 1000L
+    private val visitantes = HashMap<String, Response>()
+    private var visitanteDesde = 0L
+    private var visitanteProvado = false
+
+    private fun visitanteNovo() {
+        synchronized(visitantes) { visitantes.clear(); visitanteProvado = false }
+    }
+
     private object Baixador : Downloader() {
         override fun execute(request: Request): Response {
+            if (!request.url().contains("/youtubei/v1/visitor_id")) return pedir(request)
+            val chave = request.url() + "\n" + (request.dataToSend()?.toString(Charsets.UTF_8) ?: "")
+            synchronized(visitantes) {
+                if (visitantes.isNotEmpty() && System.currentTimeMillis() - visitanteDesde !in 0..VISITANTE_MS) visitanteNovo()
+                visitantes[chave]?.let { return it }
+            }
+            val r = pedir(request)
+            if (r.responseCode() == 200) synchronized(visitantes) {
+                if (visitantes.isEmpty()) visitanteDesde = System.currentTimeMillis()
+                visitantes[chave] = r
+            }
+            return r
+        }
+
+        private fun pedir(request: Request): Response {
             val dados = request.dataToSend()
             val corpo = when {
                 dados != null -> dados.toRequestBody(null)
@@ -353,12 +385,59 @@ object LegacyTube {
             val agora = System.currentTimeMillis()
             val c = infoUltimo
             if (!forcarNovo && c != null && infoId == id && agora - infoQuando < 20 * 60 * 1000L) return c
-            val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
-            infoId = id
-            infoQuando = agora
-            infoUltimo = info
-            return info
+            if (forcarNovo) visitanteNovo()
+            var vez = 0
+            while (true) {
+                vez++
+                val usado = synchronized(visitantes) { visitantes.isNotEmpty() }
+                val info = try {
+                    StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+                } catch (t: java.io.IOException) {
+                    throw t
+                } catch (t: Throwable) {
+                    // Recusado com um visitante guardado: uma vez com outro.
+                    if (!usado || vez > 1) throw t
+                    Log.i(TAG, "[legacytube] $id: ${t.javaClass.simpleName} com o visitante guardado, pedindo outro")
+                    visitanteNovo()
+                    continue
+                }
+                val ok = inteiro(info)
+                if (ok || vez >= VISITANTE_VEZES) {
+                    if (!ok) Log.w(TAG, "[legacytube] $id: $vez visitantes so com o comeco do video")
+                    // Uma resposta pela metade nunca fica guardada.
+                    infoId = if (ok) id else ""
+                    infoQuando = agora
+                    infoUltimo = if (ok) info else null
+                    if (!ok) visitanteNovo()
+                    return info
+                }
+                Log.i(TAG, "[legacytube] $id: este visitante so recebe o comeco do video, pedindo outro ($vez)")
+                visitanteNovo()
+            }
         }
+    }
+
+    // O YOUTUBE ENTREGA O VIDEO ATE O FIM a este visitante? 2 KB do fim do menor
+    // audio, uma vez por visitante. So um 403 diz que nao: sem rede, ou num video
+    // curto demais para saber, vale como sim (e nao fica provado).
+    private const val VISITANTE_VEZES = 4
+    private fun inteiro(info: StreamInfo): Boolean {
+        if (synchronized(visitantes) { visitanteProvado }) return true
+        if (info.duration < 100) return true
+        val (url, total) = (info.audioStreams + info.videoOnlyStreams)
+            .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+            .mapNotNull { s ->
+                val t = Regex("[?&]clen=([0-9]+)").find(s.content)?.groupValues?.get(1)?.toLongOrNull()
+                if (t != null && t > 8192) s.content to t else null
+            }.minByOrNull { it.second } ?: return true
+        return try {
+            val req = okhttp3.Request.Builder().url(url).header("User-Agent", uaPara(url))
+                .header("Range", "bytes=${total - 2048}-${total - 1}").build()
+            http.newCall(req).execute().use { r ->
+                if (r.isSuccessful) synchronized(visitantes) { visitanteProvado = visitantes.isNotEmpty() }
+                r.code != 403
+            }
+        } catch (_: java.io.IOException) { true }
     }
 
     // A SEGUIR: os videos relacionados (sem shorts), no maximo 20.

@@ -129,6 +129,9 @@ void player_erro_fonte(void);
 // Play opened the source sheet and Back closed it with no pick: leave the
 // player (Android: the source error card, as before).
 void player_desistir_fonte(void);
+// O video nao abre e nao ha o que escolher aqui (LegacyTube): fecha como o Voltar, para a tela
+// de onde ele veio.
+void player_desistir_video(void);
 // O mesmo cartao, com a causa no lugar das frases genericas (issue #112):
 // `titulo` substitui "Nao foi possivel abrir a fonte" e `dica` a linha de
 // baixo. Os dois ja traduzidos; "" ou NULL mantem a frase generica.

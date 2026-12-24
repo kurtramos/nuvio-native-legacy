@@ -1,13 +1,40 @@
 // tests/legacytube.sh: a parte pura do LegacyTube (src/legacytube_texto.c) —
 // o JSON que o LegacyTube.kt devolve e a resposta do SponsorBlock.
 #include "../src/legacytube.h"
+#undef NDEBUG
+#include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
 static int falhas;
 #define OK(c, m) do { if (c) printf("ok  %s\n", m); else { printf("FALHOU %s\n", m); falhas++; } } while (0)
 
+static void parou(void) {
+  // Tudo bem, ou ainda abrindo.
+  assert(legacytube_regra_parou(0, 0, 0, 0, 0, 0) == LT_SEGUE);
+  assert(legacytube_regra_parou(0, 0, 44999, 0, 0, 0) == LT_SEGUE);
+  // Recusado no meio do video, com o player ainda esperando para reabrir o mesmo link: renova ja.
+  assert(legacytube_regra_parou(2004, 0, 0, 0, 0, 0) == LT_RENOVA);
+  // Aberto num ponto que o YouTube recusa: o player desiste na hora.
+  assert(legacytube_regra_parou(2004, 1, 900, 0, 0, 0) == LT_RENOVA);
+  // A fonte nova ainda entra: espera. Depois a segunda vez, e entao desiste.
+  assert(legacytube_regra_parou(2004, 1, 900, 1, 4999, 0) == LT_SEGUE);
+  assert(legacytube_regra_parou(2004, 1, 900, 1, 5000, 0) == LT_RENOVA);
+  assert(legacytube_regra_parou(2004, 1, 900, 2, 5000, 0) == LT_DESISTE);
+  // A rede caiu: as reaberturas do player primeiro.
+  assert(legacytube_regra_parou(2001, 0, 0, 0, 0, 0) == LT_SEGUE);
+  assert(legacytube_regra_parou(2001, 1, 0, 0, 0, 0) == LT_RENOVA);
+  // Nunca abre e nunca da erro: renova, e um dia desiste.
+  assert(legacytube_regra_parou(0, 0, 45000, 0, 0, 0) == LT_RENOVA);
+  assert(legacytube_regra_parou(0, 0, 45000, 2, 60000, 0) == LT_DESISTE);
+  // Formato que a TV nao toca, e ao vivo: outra fonte nao muda nada.
+  assert(legacytube_regra_parou(4001, 1, 0, 0, 0, 0) == LT_DESISTE);
+  assert(legacytube_regra_parou(2004, 0, 0, 0, 0, 1) == LT_SEGUE);
+  assert(legacytube_regra_parou(2004, 1, 0, 0, 0, 1) == LT_DESISTE);
+}
+
 int main(void) {
+  parou();
   LtItem it[4];
   LtTrecho tr[8];
   char e[100];
