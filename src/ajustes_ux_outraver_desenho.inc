@@ -194,8 +194,8 @@ static const char *ovSituacao(const OvInfo *o, int *alerta) {
   *alerta = 1;
   switch (o->estado) {
     case OVE_PERMISSAO:   return i18n("Permita instalar apps do Nuvio e tente de novo");
-    case OVE_REMOVER:     return i18n("Baixado e conferido. Remova a versão antiga para instalar a nova. O login e os ajustes dela saem junto.");
-    case OVE_SEM_ESPACO:  snprintf(b, sizeof b, i18n("Falta espaço neste aparelho. Libere cerca de %d MB e tente de novo."), o->faltaMb); return b;
+    case OVE_REMOVER:     return i18n("Baixado e conferido. Remova a versão antiga para instalar a nova. O login e os ajustes da antiga saem com ela.");
+    case OVE_SEM_ESPACO:  snprintf(b, sizeof b, i18n("Falta espaço neste aparelho: a instalação precisa de cerca de %d MB livres."), o->faltaMb); return b;
     case OVE_NAO_CONFERE: return i18n("O arquivo baixado não passou na conferência e foi apagado.");
     case OVE_FALHOU:      return i18n("Não foi possível agora. Tente novamente.");
     default: break;
@@ -214,7 +214,7 @@ static const char *ovSituacao(const OvInfo *o, int *alerta) {
     if (o->lista == OVC_OK) return o->nova[0] ? "" : i18n("Nenhum arquivo para Android por enquanto.");
     return i18n("Procurando…");
   }
-  return i18n(o->acao == OVA_ATUALIZAR ? "A atualização entra por cima: o login e os ajustes dela ficam."
+  return i18n(o->acao == OVA_ATUALIZAR ? "A atualização entra por cima: o login e os ajustes desse app ficam."
                                        : "É outro app: fica ao lado deste, com login e ajustes próprios.");
 }
 

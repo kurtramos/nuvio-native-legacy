@@ -390,6 +390,9 @@ static const GuiaEnt GUIA_ENT[] = {
   { 12, "Gravações", "aj_circle-dot", 0, "x-dvr",
     "Grave pelo botão Gravar do player ou segure OK num programa do guia para gravar ou agendar. Os arquivos ficam neste aparelho, e os agendamentos só gravam com o app aberto.",
     "Menu › Guia TV › Gravações | Ajustes › TV ao vivo › Gravações", AJ_DVR_GRAVACOES, GT_NADA, GX_NADA, GV_NADA },
+  { 12, "Outras versões do Nuvio", "aj_download", 0, "x-outrasversoes",
+    "Instale, atualize e abra daqui o Nuvio Legacy original e o prebuild do Namer, e leia o que mudou em cada um. São outros apps, com login e ajustes próprios, e nunca avisam sozinhos.",
+    "Ajustes › Sobre e ajuda › Outras versões do Nuvio", AJ_OV_ESTAVEL, GT_NADA, GX_NADA, GV_NADA },
 };
 #define GUIA_NCAPS 13
 // Contado pelo tamanho da tabela: um numero escrito a mao ja cortou a ultima entrada.

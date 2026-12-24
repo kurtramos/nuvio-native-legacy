@@ -9407,8 +9407,8 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_DVR_MARGEM: return "Minutos a mais antes e depois de cada programa agendado.";
     case AJ_DVR_GRAVACOES: return "Grave pelo botão Gravar do player ou segurando OK num programa do guia.";
     case AJ_LM_ADDONS: return "Mais lugares para a LegacyMusic procurar uma música. Eles são perguntados primeiro, na sua ordem. O YouTube Music toca o que eles não têm. O app vem sem nenhum: você adiciona os links em que confia.";
-    case AJ_OV_ESTAVEL: return "O app original, de iqui27, na versão estável. É outro app: fica ao lado deste, com login e ajustes próprios. OK mostra o que mudou e instala, atualiza ou abre.";
-    case AJ_OV_NAMER: return "O prebuild do Namer, com novidades antes da versão estável. É outro app: fica ao lado deste, com login e ajustes próprios. OK mostra o que mudou e instala, atualiza ou abre.";
+    case AJ_OV_ESTAVEL: return "O app original, de iqui27, na versão estável. É outro app: fica ao lado deste, com login e ajustes próprios. OK abre o cartão com o que mudou e os botões de instalar, atualizar e abrir.";
+    case AJ_OV_NAMER: return "O prebuild do Namer, com novidades antes da versão estável. É outro app: fica ao lado deste, com login e ajustes próprios. OK abre o cartão com o que mudou e os botões de instalar, atualizar e abrir.";
     case AJ_LM_MAQUINA: return "A máquina do visual Hardware: toca-fitas, gravador de rolo, toca-discos ou rádio portátil. Os ponteiros, os rolos e o disco andam com a música.";
     case AJ_SAIR_CANAL: return "Voltar num canal: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
     case AJ_SAIR_LT: return "Voltar num vídeo do LegacyTube: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";

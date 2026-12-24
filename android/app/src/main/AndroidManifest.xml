@@ -71,6 +71,10 @@
             <data android:mimeType="video/*" />
             <data android:scheme="http" />
         </intent>
+        <!-- As outras versoes do Nuvio (OutraVersao.kt): sem isto, do Android 11 em
+             diante elas so aparecem se o icone delas estiver no launcher. -->
+        <package android:name="space.nuvio.nativelegacy" />
+        <package android:name="space.nuvio.nativelegacy.strictdebug" />
     </queries>
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
