@@ -13,8 +13,8 @@ name: Build APK
 # old one first. With the four NUVIO_KEYSTORE_* secrets the signed release
 # APK is built too. Without the LOCAL_PROPERTIES secret (the contents of
 # local.properties) the build has no server keys, like the TPK workflow.
-# libass (the .tpk's hybrid subtitle engine) is on by default; Run workflow
-# can turn it off. No P2P engine on CI.
+# libass is off, as in upstream 2.1 (its hybrid.patch is not in that branch); Run workflow
+# can turn it on. No P2P engine on CI.
 
 on:
   push:
@@ -34,14 +34,14 @@ on:
     inputs:
       libass:
         description: "Build with libass (ASS subtitles like the .tpk): 1 or 0"
-        default: "1"
+        default: "0"
   # release.yml. With the release key (NUVIO_ANDROID_KEYSTORE_B64) tools/android.sh
   # also signs the full APK (no lite APKs since 2.0.9).
   workflow_call:
     inputs:
       libass:
         type: string
-        default: "1"
+        default: "0"
 
 concurrency:
   group: build-apk-${{ github.workflow }}-${{ github.ref }}
@@ -57,7 +57,7 @@ jobs:
     env:
       # P2P engine: NuvioTV's ready-made libnuvio_engine.so (fetch step below).
       NUVIO_P2P_MOTOR: /home/runner/p2p-motor
-      NUVIO_LIBASS: ${{ inputs.libass || '1' }}
+      NUVIO_LIBASS: ${{ inputs.libass || '0' }}
       NUVIO_ANDROID_CACHE: ${{ github.workspace }}/.cache/nuvio-android
       NDK_VERSION: 27.2.12479018
       RUSTUP_HOME: /home/runner/.rustup
