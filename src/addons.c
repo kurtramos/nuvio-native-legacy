@@ -1065,9 +1065,9 @@ int addons_pendente_nome(const char *nome) {
   if (!nome || !*nome || !addons_busca_parcial()) return 0;
   pthread_mutex_lock(&progTrava);
   for (i = 0; i < nAddon && i < ADD_MAX; i++)
-    if (progEstado[i] == 1 && !strcasecmp(addon[i].nome, nome)) { r = 1; break; }
+    if (progEstado[i] == 1 && !strcasecmp(addon[i].nome, nome) && !naoSegura(chaveEstatisticaAddon(i))) { r = 1; break; }
   for (i = 0; !r && i < ADD_EXTRA_MAX; i++)
-    if (progEstadoEx[i] == 1 && !strcasecmp(progNomeEx[i], nome)) r = 1;
+    if (progEstadoEx[i] == 1 && !strcasecmp(progNomeEx[i], nome) && !naoSegura(chaveEstatisticaPlugin(progNomeEx[i]))) r = 1;
   pthread_mutex_unlock(&progTrava);
   return r;
 }

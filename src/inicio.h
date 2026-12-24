@@ -66,4 +66,20 @@ typedef struct {
 
 int inicio_motivo(const InicioSinais *s);
 
+// --- QUANTO A ESCOLHA AUTOMATICA ESPERA ("Espera pelos add-ons") -------------------
+// INSTANTANEO (o padrao) toca o que ja chegou. So nos primeiros instantes da BUSCA, que quase
+// sempre comecou ao abrir a pagina do titulo, ele deixa os add-ons rapidos responderem: a
+// fonte do ultimo episodio e um link melhor ainda contam. O que a pessoa montou (a fonte
+// escolhida a mao neste titulo, "Fontes do auto-play", a ordem estrita) vale mais: o add-on
+// dela e esperado ate INICIO_ESPERA_GRUPO_MS, menos o que nunca responde nesta TV.
+#define INICIO_ASSENTA_MS       1500u
+#define INICIO_ESPERA_GRUPO_MS  5000u
+// `prazoMs`: ajustes_fonte_prazo_ms (0 = instantaneo, -1 = todos). Ate quando a lembrada, a
+// ordem e um link melhor seguram a escolha; 0 = ate a busca acabar.
+unsigned inicio_espera_ms(int prazoMs);
+// 1 = essa espera acabou.
+int      inicio_espera_acabou(int prazoMs, unsigned buscaMs);
+// 1 = nem um add-on permitido segura mais.
+int      inicio_espera_vencida(int prazoMs, unsigned buscaMs);
+
 #endif

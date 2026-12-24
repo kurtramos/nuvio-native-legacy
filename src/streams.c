@@ -42,6 +42,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "addons.h"
+#include "inicio.h"
 #include "marco.h"
 #include "debrid.h"
 #include "perfisessao.h"
@@ -2567,7 +2568,9 @@ int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned geracao, int escol
     long corpo = -1;
     int ok = 0, fora = 0;
     if (falhaCancelada(geracao, cancelado, ctx)) break;
-    resultado = fontefalha_proxima(sessao, c, nc, addons_estado() != ADD_BUSCANDO, &r);
+    // Com a espera de Ajustes vencida, a politica usa o que ja chegou, como a escolha normal.
+    resultado = fontefalha_proxima(sessao, c, nc, addons_estado() != ADD_BUSCANDO ? 1
+                  : inicio_espera_acabou(ajustes_fonte_prazo_ms(), addons_busca_ms()) ? FONTEFALHA_LISTA_PARCIAL : 0, &r);
     if (resultado != FONTEFALHA_PROXIMA) break;
     const Stream *s = &fontes[r.indice];
     if (!fontefalha_tentar(sessao, &c[r.candidata], r.servico)) { resultado = FONTEFALHA_FIM; break; }

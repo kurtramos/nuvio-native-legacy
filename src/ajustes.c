@@ -3807,8 +3807,8 @@ int ajustes_fonte_texto_logo(void)    { return valor[AJ_FONTE_TEXTO] == 2; }
 // ultimo addon em 12 s — o prazo cobre a cauda dos rapidos sem pagar a dos
 // mudos.
 //
-// #202: 0 = INSTANTANEO (a primeira fonte aceitavel do melhor grupo sai na
-// hora); -1 = esperar todos os addons.
+// #202: 0 = INSTANTANEO (o padrao desde 24/12/2026; inicio.h diz o que ele
+// ainda espera); -1 = esperar todos os addons.
 int ajustes_fonte_prazo_ms(void) {
   int v = valor[AJ_FONTE_PRAZO];
   return v < 0 || v >= (int)(sizeof FONTE_PRAZO_MS / sizeof *FONTE_PRAZO_MS) ? 5000 : FONTE_PRAZO_MS[v];
@@ -6002,7 +6002,7 @@ void ajustes_dir(const char *dir) {
   FILE *f;
   char caminho[600], linha[96];
   int viuLingua[3] = { 0, 0, 0 };
-  int escalaVersao = 0;
+  int escalaVersao = 0, esperaVersao = 0;
   performanceAutoVersao = vidroOpacVersao = legSyncAudioVersao = fonteTextoVersao = descansoPausaVersao = 0;
   sairCanalVersao = 0;
   descansoPausaLido = -1;
@@ -6108,6 +6108,7 @@ void ajustes_dir(const char *dir) {
     if (!strcmp(chave, "bibliotecaFonteEscolhidaLocal")) { bibliotecaFonteEscolhida = v == 1; continue; }
     if (!strcmp(chave, "texturasEscolhaLocal")) { memoriaEscolhida = v == 1; continue; }
     if (!strcmp(chave, "escalaTextoVersaoLocal")) { escalaVersao = v; continue; }
+    if (!strcmp(chave, "fonteEsperaVersaoLocal")) { esperaVersao = v; continue; }
     if (!strcmp(chave, "vidroOpacVersaoLocal")) { vidroOpacVersao = v; continue; }
     if (!strcmp(chave, "legSyncAudioVersaoLocal")) { legSyncAudioVersao = v; continue; }
     if (!strcmp(chave, "fonteTextoVersaoLocal")) { fonteTextoVersao = v; continue; }
@@ -6225,6 +6226,12 @@ void ajustes_dir(const char *dir) {
     static const int DE_PARA[4] = { 1, 2, 3, 6 };   // 3 s, 5 s, 8 s, Todos
     valor[AJ_FONTE_PRAZO] = prazoAntigo < 4 ? DE_PARA[prazoAntigo] : valorPadrao[AJ_FONTE_PRAZO];
   }
+  // UMA VEZ (24/12/2026): os 5 s eram o padrao, e o arquivo guarda o padrao como se fosse
+  // escolha. O Play espera so os primeiros instantes da busca agora; os outros tempos ficam.
+  if (esperaVersao < 1 && valor[AJ_FONTE_PRAZO] == 2) {
+    valor[AJ_FONTE_PRAZO] = 0;
+    printf("[ajustes] espera pelos add-ons: 5 s (o padrao de antes) -> instantaneo\n");
+  }
 #ifdef NV_TPK
   if (!viuDtsTpk && (dtsSaidaAntiga >= 0 || dtsModoAntigo >= 0)) {
     valor[AJ_DTS_AC3] = dtsTpkMigrar(dtsModoAntigo, dtsSaidaAntiga);
@@ -6270,7 +6277,7 @@ void ajustes_dir(const char *dir) {
   }
   fclose(f);
   efeitos720Migrar(1);
-  if (escalaVersao < 1) gravar();
+  if (escalaVersao < 1 || esperaVersao < 1) gravar();
   // "DINAMICA ESTILIZADA" SAIU (03/10/2026): a base tingida virou o Fundo
   // Frost, que vale para qualquer acento. Quem a tinha abre em Da arte + Frost
   // — a mesma cor viva, o mesmo fundo de um matiz so — e o arquivo e regravado.
@@ -6510,6 +6517,7 @@ static int gravar(void) {
   for (i = 0; i < EX_NFONTES; i++) fprintf(f, " %d", ajustes_nota_fonte(i));
   fprintf(f, "\n");
   fprintf(f, "escalaTextoVersaoLocal 1\n");
+  fprintf(f, "fonteEsperaVersaoLocal 1\n");
   fprintf(f, "vidroOpacVersaoLocal %d\n", vidroOpacVersao);
   fprintf(f, "legSyncAudioVersaoLocal %d\n", legSyncAudioVersao);
   fprintf(f, "fonteTextoVersaoLocal %d\n", fonteTextoVersao);

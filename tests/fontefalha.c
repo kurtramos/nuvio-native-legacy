@@ -331,6 +331,24 @@ static void persistence(const char *dir) {
   puts("settings: OFF/3 defaults, stable addon instances, save/reload, validation and failed-save rollback PASS");
 }
 
+// A espera pelos add-ons acabou e a lista ainda enche: usa o que chegou, sem tirar da vez o
+// servico cuja fonte ainda pode chegar, e so desiste quando todos responderam.
+static void partial_after_wait(void) {
+  FonteFalhaConfig cfg = config(1, 0);
+  FonteFalhaCandidata c[] = { candidate(1, 0, A, 0, "https://a.invalid/1"), candidate(2, 1, B, 1, "hash/file-0") };
+  FonteFalhaSessao *s = session(&cfg, 15, -1);
+  status(s, c, 1, 0, FONTEFALHA_ESPERAR);                              // still inside the wait
+  attempt(s, c, 1, FONTEFALHA_LISTA_PARCIAL, FONTEFALHA_DIRETA, 1);    // the direct link plays
+  status(s, c, 1, FONTEFALHA_LISTA_PARCIAL, FONTEFALHA_ESPERAR);       // nothing else yet, not the end
+  attempt(s, c, 2, FONTEFALHA_LISTA_PARCIAL, 0, 2);                    // the first service kept its turn
+  fontefalha_sessao_liberar(s);
+  s = session(&cfg, 15, -1);
+  attempt(s, c, 1, 1, FONTEFALHA_DIRETA, 1);
+  status(s, c, 1, 1, FONTEFALHA_FIM);
+  fontefalha_sessao_liberar(s);
+  puts("partial list after the wait: plays what arrived, services keep their turn PASS");
+}
+
 int main(int argc, char **argv) {
   assert(argc == 2);
   fontefalha_addon_chave("https://aio.invalid/same-name/secret-config-a/manifest.json", A, sizeof A);
@@ -340,6 +358,6 @@ int main(int argc, char **argv) {
   fontefalha_addon_chave("https://aio.invalid/same-name/secret-config-a/manifest.json", repeated, sizeof repeated);
   assert(strlen(A) == 32 && !strcmp(A, repeated) && strcmp(A, B) && strcmp(A, C));
   persistence(argv[1]); provider_first(); exhausted_and_partial(); first_counts_and_next_links();
-  duplicate_routes_and_urls(); direct_and_legacy(); manual_success(); snapshot_and_cancel();
+  duplicate_routes_and_urls(); direct_and_legacy(); manual_success(); snapshot_and_cancel(); partial_after_wait();
   puts("fontefalha: all policy and persistence regressions PASS"); return 0;
 }

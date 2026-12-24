@@ -76,6 +76,10 @@ FonteFalhaSessao *fontefalha_sessao_nova(const FonteFalhaConfig *cfg,
 FonteFalhaSessao *fontefalha_sessao_clonar(const FonteFalhaSessao *sessao);
 void fontefalha_sessao_liberar(FonteFalhaSessao *sessao);
 void fontefalha_sessao_filtro(const FonteFalhaSessao *sessao, FonteFiltroConfig *saida);
+// listaCompleta: 0 = add-ons ainda respondem, e a ordem escolhida espera por eles; 1 = todos
+// responderam; FONTEFALHA_LISTA_PARCIAL = faltam add-ons, mas a pessoa nao quer esperar: usa o
+// que chegou, e nenhum servico sai da vez (a fonte dele ainda pode chegar).
+#define FONTEFALHA_LISTA_PARCIAL 2
 int fontefalha_proxima(FonteFalhaSessao *sessao, const FonteFalhaCandidata *c,
                       int n, int listaCompleta, FonteFalhaRota *rota);
 // Reserva um candidato distinto antes de resolver. Falha real consome a

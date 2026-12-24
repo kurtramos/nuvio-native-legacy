@@ -194,6 +194,27 @@ static void grupos(void) {
   CONFERE(fonteauto_pode_decidir(&p) == 1, "instantaneo: ninguem permitido falta e nao decidiu");
 }
 
+// Instantaneo com a ordem estrita: um add-on que esta antes na ordem ainda segura; os de
+// depois, e o proprio add-on da candidata, nao.
+static void instantaneoEstrita(void) {
+  long pt[2] = { 20000, 10000 };
+  int rk[2] = { 1, 1 };
+  unsigned char ac[2] = { 0 }, ex[2] = { 0 }, bo[2] = { 0 };
+  FonteautoParcial p;
+  memset(&p, 0, sizeof p);
+  p.modo = FONTEAUTO_MELHOR; p.total = 2; p.preferida = -1; p.algumPendente = 1; p.instantaneo = 1;
+  p.pontos = pt; p.acimaTeto = ac; p.excluida = ex; p.boa = bo; p.pendenteGrupoMin = 99;
+  p.rank = rk; p.ordemUso = FR_ORDEM_ESTRITA;
+  p.pendenteRankMin = 0;
+  CONFERE(fonteauto_pode_decidir(&p) == 0, "instantaneo: passou na frente do primeiro da ordem");
+  p.pendenteRankMin = 1;
+  CONFERE(fonteauto_pode_decidir(&p) == 1, "instantaneo: esperou o resto do mesmo add-on");
+  p.pendenteRankMin = 2; ac[0] = ac[1] = 1;
+  CONFERE(fonteauto_pode_decidir(&p) == 1, "instantaneo: esperou quem vem depois na ordem");
+  p.pendenteRankMin = 0; p.prazoPassou = 1;
+  CONFERE(fonteauto_pode_decidir(&p) == 1, "o prazo passou e o primeiro da ordem ainda segurou");
+}
+
 // 2.0.2: ordem dos add-ons. Fontes 0..5 de tres add-ons: A (rank 0) tem 0 e 1,
 // B (rank 1) tem 2 e 3, C (fora da ordem, rank 98) tem 4 e 5. Pontos: o 4K do C
 // (4) e o melhor, o 1080p do A (0) empata na faixa com o do B (2).
@@ -362,7 +383,7 @@ int main(void) {
 
   parcial();
   grupos();
-  ordemAddons();
+  ordemAddons(); instantaneoEstrita();
 
   if (falhas) { printf("fonteauto: %d falha(s)\n", falhas); return 1; }
   printf("fonteauto: tudo ok\n");

@@ -62,6 +62,12 @@ int main(void) {
   assert(ajustes_escala_texto() == .85f);                      // absent key resets stale state
   char path[1200]; snprintf(path, sizeof path, "%s/ajustes.txt", dir);
   unlink(path); ajustes_dir(dir); assert(ajustes_escala_texto() == .85f);
+  // Wait for add-ons: the old default (5 s) becomes Instant once; other times and a 5 s
+  // chosen afterwards stay.
+  escreve(dir, "fonteEsperaLocal 2\n"); ajustes_dir(dir); assert(ajustes_fonte_prazo_ms() == 0);
+  escreve(dir, "fonteEsperaLocal 3\n"); ajustes_dir(dir); assert(ajustes_fonte_prazo_ms() == 8000);
+  escreve(dir, "fonteEsperaLocal 6\n"); ajustes_dir(dir); assert(ajustes_fonte_prazo_ms() == -1);
+  escreve(dir, "fonteEsperaVersaoLocal 1\nfonteEsperaLocal 2\n"); ajustes_dir(dir); assert(ajustes_fonte_prazo_ms() == 5000);
   // Settings-size assertions below require an explicit 100% text baseline.
   assert(definirValorDireto(AJ_ESCALA_TEXTO, 2));
   assert(ajustes_tamanho_ajustes() == 1.0f);

@@ -260,7 +260,7 @@ static int escolhaDoNext(const char *base, char *prov, unsigned tam);
 static int autoParcialPronto(void) {
   char base[24];
   const FontePref *fp;
-  int prazo, lembrada = -1, prefPendente = 0;
+  int prazo, acabou, lembrada = -1, prefPendente = 0;
   static int ultN = -1, ultLembrada = -1;
   static unsigned ultGeracao;
   if (!addons_busca_parcial() || player_id_canal()[0]) return 0;
@@ -269,6 +269,10 @@ static int autoParcialPronto(void) {
   idBaseDoTitulo(base, sizeof base);
   // 0 = Instantaneo, -1 = todos os addons (#202).
   prazo = ajustes_fonte_prazo_ms();
+  acabou = inicio_espera_acabou(prazo, addons_busca_ms());
+  // Quem passa da espera quase sempre nesta TV, ou ficou mudo nas ultimas buscas, deixa de
+  // segurar a decisao. Com "todos os add-ons" ninguem sai (0).
+  addons_definir_espera_decisao(prazo < 0 ? 0 : prazo ? prazo : (int)INICIO_ESPERA_GRUPO_MS);
   // NEXT (dono, 16/10, como o Nuvio): a fonte com o bingeGroup EXATO da que
   // tocava vem primeiro e sai assim que chega. Enquanto o add-on dela ainda
   // pode responder (dentro do prazo; sempre com "todos os add-ons"), as outras
@@ -281,18 +285,14 @@ static int autoParcialPronto(void) {
         ultNext = fontepref_binge_tocando(base);
       }
       if (ultNext >= 0) {
-        addons_definir_espera_decisao(prazo > 0 ? prazo : 0);
         if (stream_auto_pode_decidir(ultNext, 0, 0, prazo == 0)) {
           autoMotivo = "next: matched playing source";
           return 1;
         }
         return 0;
       }
-      if (prazo != 0 && !(prazo > 0 && addons_busca_ms() >= (unsigned)prazo) &&
-          addons_pendente_nome(provNext) && stream_addon_no_escopo(provNext)) {
-        addons_definir_espera_decisao(prazo > 0 ? prazo : 0);
+      if (!acabou && addons_pendente_nome(provNext) && stream_addon_no_escopo(provNext))
         return 0;
-      }
     }
   }
   // A MEMORIA EM VIGOR, a mao ou a do automatico (dono, 16/10): o add-on dela e
@@ -307,9 +307,10 @@ static int autoParcialPronto(void) {
     }
     lembrada = ultLembrada;
     // So vale esperar se o add-on dela pode dar fonte ao automatico. O prazo
-    // da pessoa manda (dono, 16/10): Instantaneo nao espera, 3-30 s esperam
-    // so ate o prazo, "todos os add-ons" espera ate o add-on responder.
-    prefPendente = prazo != 0 && !(prazo > 0 && addons_busca_ms() >= (unsigned)prazo) &&
+    // da pessoa manda (dono, 16/10): Instantaneo so deixa os rapidos chegarem,
+    // 3-30 s esperam so ate o prazo, "todos os add-ons" ate o add-on responder.
+    // A escolhida A MAO vale os mesmos 5 s de um add-on permitido: e ela que a pessoa quer.
+    prefPendente = !(fontepref_do_titulo(base) ? inicio_espera_vencida(prazo, addons_busca_ms()) : acabou) &&
                    lembrada < 0 && addons_pendente_nome(fp->provedor) && stream_addon_no_escopo(fp->provedor);
   }
   // Escolher a mao: a folha abre com o que ja chegou e continua enchendo.
@@ -317,17 +318,14 @@ static int autoParcialPronto(void) {
     if (!prefPendente) autoMotivo = "escolha manual: a folha abre com o que chegou";
     return !prefPendente;
   }
-  // O prazo da pessoa e o limite do "lento": quem passa dele quase sempre nesta
-  // TV, ou ficou mudo nas ultimas buscas, deixa de segurar a decisao. -1 ("todos
-  // os add-ons") e a pessoa pedindo para esperar: ninguem sai, e a escolha so sai
+  // -1 ("todos os add-ons") e a pessoa pedindo para esperar: a escolha so sai
   // quando todo add-on permitido respondeu (streams.c, esperaTodos).
-  addons_definir_espera_decisao(prazo > 0 ? prazo : 0);
-  { int passou = prazo > 0 && addons_busca_ms() >= (unsigned)prazo;
-    int r = stream_auto_pode_decidir(lembrada, prefPendente, passou, prazo == 0);
+  { int passou = inicio_espera_vencida(prazo, addons_busca_ms());
+    int r = stream_auto_pode_decidir(lembrada, prefPendente, passou, prazo == 0 && acabou);
     if (r)
       autoMotivo = lembrada >= 0 && !prefPendente ? "fonte lembrada deste titulo"
                  : passou ? "prazo de espera pelos add-ons"
-                 : prazo == 0 ? "instantaneo"
+                 : prazo == 0 && acabou ? "instantaneo"
                  : prazo < 0 ? "todos os add-ons permitidos responderam"
                  : addons_faltam(NULL, 0) > addons_faltam_decisivos()
                      ? "so faltam add-ons mudos ou lentos nesta TV"
@@ -520,6 +518,7 @@ static double erroPrazoBase = -1;
 static FonteFalhaSessao *fonteFalha;
 static unsigned fonteFalhaLista;
 static int fonteFalhaEsperando, fonteFalhaN;
+static unsigned fonteFalhaPediuMs;   // idade da busca no ultimo pedido
 static int fonteFalhaManual = -1;
 static double fonteFalhaPos = -1.0;
 static int vodRenovou;
@@ -908,6 +907,7 @@ static int iniciarFonteJob(int tipo, unsigned geracao, const char *id, int renov
 static int pedirFonteJob(int tipo, unsigned geracao, const char *id, int renovando) {
   // Toda escolha de VOD abre uma rodada nova da fonte aberta antes do veredito.
   if (tipo == FJOB_ADDON || tipo == FJOB_PREPARO) fa_nova_rodada();
+  if (tipo == FJOB_FALHA) fonteFalhaPediuMs = addons_busca_ms();
   int r = iniciarFonteJob(tipo, geracao, id, renovando);
   if (r == 1) {
     fontePendenteTipo = tipo;
@@ -7603,7 +7603,7 @@ void app_atualizar(float dt, Uint32 agora) {
   // ordem, ate achar uma que leve ao arquivo — e so entao liga o video.
   if (aguardandoFonte == 1 &&
       (addons_estado() != ADD_BUSCANDO ||
-       ((player_id_canal()[0] || !fontefalha_ativa()) && autoParcialPronto()))) {
+       autoParcialPronto())) {
     unsigned geracao = novaGeracaoFonte();
     // QUANTO O PLAY ESPEROU PELA DECISAO, e por que ela saiu (#202). Medido no
     // D1 so havia a decisao parcial; a completa nao deixava rastro.
@@ -7723,8 +7723,11 @@ void app_atualizar(float dt, Uint32 agora) {
       }
     }
   }
+  // A espera acabou depois do pedido: a politica ja pode usar o que chegou (streams.c).
   if (fonteFalha && fonteFalhaEsperando && aguardandoFonte == 2 &&
-      (stream_n() != fonteFalhaN || addons_estado() != ADD_BUSCANDO)) {
+      (stream_n() != fonteFalhaN || addons_estado() != ADD_BUSCANDO ||
+       (inicio_espera_acabou(ajustes_fonte_prazo_ms(), addons_busca_ms()) &&
+        !inicio_espera_acabou(ajustes_fonte_prazo_ms(), fonteFalhaPediuMs)))) {
     fonteFalhaEsperando = 0;
     if (pedirFonteJob(FJOB_FALHA, fontePedidoGeracao, NULL, 0) < 0) fonteEscolhida = -1;
   }
