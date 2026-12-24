@@ -26,7 +26,7 @@ Branches in our repo:
 
 - `master`: follows Namer03's release tags (`git merge <tag>`), nothing of ours.
 - `kurt/main`: what every beta is built from. Each feature or fix lives on its own `feat/*` or `fix/*` branch and is merged here with a "Merge feat/...: summary" commit.
-- `preview/2.1`: a one-off build of iqui27's `integracao/2.1` from 2026-12-10 (now 471 commits behind). Not maintained.
+- `preview/2.1`: iqui27's `integracao/2.1` as an Android test app (`space.nuvio.nativelegacy.preview21`), none of our features. Last built 2026-12-24 from efbf3b0cd, without libass and P2P. Never published as a release.
 
 ## 2. Building and installing betas
 
