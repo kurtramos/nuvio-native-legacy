@@ -3973,6 +3973,14 @@ static void janelaAnimar(PlrRect de, PlrRect para) {
   janDe = de; janPara = para; janAgora = de; janT = 0.0f; janEm = 0; janAtiva = 1;
 #endif
 }
+// Da pagina do LegacyTube e para ela: com as animacoes reduzidas, a janela vai
+// direto ao lugar. Um video que nasceu na caixa chega a tela cheia com o modo de
+// proporcao ainda pendente (aspArmar): ate ele valer, o quadro inteiro.
+static void janelaAnimarPagina(PlrRect de, PlrRect para) {
+  if (pa_nivel() != PA_PARADO) { janelaAnimar(de, para); return; }
+  janAtiva = 0;
+  if (mini || aspPendente) janelaMandar(para); else aplicarAspecto();
+}
 // Um degrau por PLR_ENC_MS. Curva ease-out (1-(1-t)^3): parte rapido e
 // assenta devagar, que e o que se le como "o video veio para a frente".
 static void janelaPasso(Uint32 agora) {
@@ -4065,7 +4073,7 @@ int player_para_pagina(void) {
   mini = 1; miniVideo = 1; miniPagina = 1; miniGuia = 0; soAudio = 0; miniFocoBtn = -1;
   pediuSair = 0; visivel = 0; aberto = 0; saindo = 0; pedPagina = 0;
   pausao_fechar(); episodios_fechar(); posplay_fechar();
-  janelaAnimar(de, miniDestino());
+  janelaAnimarPagina(de, miniDestino());
   return 1;
 }
 // A pagina saiu da tela: o video segue no canto.
@@ -4074,7 +4082,7 @@ int player_pagina_para_canto(void) {
   if (!mini || !miniPagina || !comVideo) return 0;
   de = miniDestino();
   miniPagina = 0; miniFocoBtn = -1;
-  janelaAnimar(de, miniDestino());
+  janelaAnimarPagina(de, miniDestino());
   return 1;
 }
 
@@ -4085,11 +4093,13 @@ void player_restaurar(void) {
     // Do preview do guia (ou da pagina do LegacyTube) para a tela cheia,
     // crescendo, com o MESMO fluxo: nada de video_tocar, nada de busca de fonte.
     PlrRect de = miniDestino();
+    int daPagina = miniPagina;
     miniGuia = 0; miniPagina = 0;
     mini = 0; aberto = 1; saindo = 0; entrada = 0.0f;
     visivel = 1; soBarra = 0; ultimoInput = SDL_GetTicks();
     avisarCascaAberto(1);
-    janelaAnimar(de, telaCheia());
+    if (daPagina) janelaAnimarPagina(de, telaCheia());
+    else janelaAnimar(de, telaCheia());
     return;
   }
   miniGuia = 0; miniPagina = 0;
