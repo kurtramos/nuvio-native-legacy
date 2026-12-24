@@ -249,7 +249,11 @@ static int aguardandoFonte;
 // `autoEsperaN` > 0: a verificacao da lista parcial nao achou nenhuma que
 // sirva e a busca ainda esta no ar; a proxima tentativa so sai quando a
 // lista crescer alem disso (senao reconferia as mesmas a cada quadro).
-static int autoEsperaN;
+// O numero e o do COMECO da verificacao (fonteConferiuN): o que chega enquanto ela corre ainda
+// nao foi olhado. Contado no fim, dois links mortos no primeiro add-on faziam o Play esperar a
+// busca inteira (ate 60 s) com as fontes boas do segundo ja na lista.
+static int autoEsperaN, fonteConferiuN;
+static unsigned fonteConferiuLista;
 static void idBaseDoTitulo(char *dst, size_t tam);
 static int prefFolhaN = -1;
 // Por que a escolha automatica saiu com a lista ainda enchendo, para o log
@@ -425,6 +429,8 @@ typedef struct {
   Uint32 prazo;
   unsigned geracao;
   int depoisDe, tentativas, conferidas;
+  // A lista quando o job comecou: quantas fontes havia e se faltavam add-ons (listaCompletaAgora).
+  int listaN, listaCompleta;
   unsigned listaGeracao;
   FonteFalhaSessao *falha;
   DebridContexto debrid;
@@ -747,12 +753,12 @@ static void *escolherFonteFalha(void *u) {
     else if (job->falha && !fonteJobCancelado(job)) {
       // A mesma rota expirou/falhou ao renovar. A proxima continua a sessao
       // preparada, sem devolver as vagas nem repetir os pares anteriores.
-      job->falhaEstado = stream_falha_verificar(job->falha, job->listaGeracao, -1,
+      job->falhaEstado = stream_falha_verificar(job->falha, job->listaGeracao, -1, job->listaCompleta,
                           fonteJobCancelado, job, &job->resultado, &job->servico,
                           job->url, sizeof job->url);
     } else if (!job->falha && !fonteJobCancelado(job))
       job->resultado = stream_primeira_boa_sessao(8, job->sessaoPerfil);
-  } else job->falhaEstado = stream_falha_verificar(job->falha, job->listaGeracao, job->escolhida,
+  } else job->falhaEstado = stream_falha_verificar(job->falha, job->listaGeracao, job->escolhida, job->listaCompleta,
                       fonteJobCancelado, job, &job->resultado, &job->servico,
                       job->url, sizeof job->url);
   debrid_contexto_sair();
@@ -817,6 +823,20 @@ static void limparFonteVOD(void) {
   fonteManualDesde = 0;
   player_definir_tentativa(0, 0);
 }
+// O que a politica de fontes (fontefalha.h) sabe da busca: 1 = todos responderam; senao, passada a
+// espera de Ajustes, usa o que chegou; 0 = ainda espera. So no fio da UI, ao comecar o job: no fio
+// dele addons_estado colhia a busca (e podia trocar a lista) no meio da conferencia, e uma busca que
+// acabava durante ela fazia a lista antiga passar por inteira.
+static int listaCompletaAgora(void) {
+  if (!addons_busca_parcial()) return 1;
+  return inicio_espera_acabou(ajustes_fonte_prazo_ms(), addons_busca_ms()) ? FONTEFALHA_LISTA_PARCIAL : 0;
+}
+// Nenhuma das conferidas serviu, mas isso ainda nao e "nenhuma fonte serve": faltam add-ons, ou a
+// mesma lista cresceu enquanto a conferencia corria (a busca pode ter acabado no meio dela).
+static int podeVirFonte(void) {
+  return addons_busca_parcial() ||
+         (stream_n() > fonteConferiuN && stream_lista_geracao() == fonteConferiuLista);
+}
 static int iniciarFonteJob(int tipo, unsigned geracao, const char *id, int renovando) {
   FonteJob *job = &fonteJob;
   if (fioFonteVivo || atomic_load_explicit(&job->estado, memory_order_acquire) != FJOB_IDLE)
@@ -834,7 +854,9 @@ static int iniciarFonteJob(int tipo, unsigned geracao, const char *id, int renov
   job->depoisDe = fonteDepoisDe;
   job->tentativas = fonteRestantes;
   job->conferidas = 0;
-  job->listaGeracao = stream_lista_geracao();
+  job->listaN = fonteConferiuN = stream_n();
+  job->listaCompleta = listaCompletaAgora();
+  job->listaGeracao = fonteConferiuLista = stream_lista_geracao();
   job->sessaoPerfil = nv_perfil_sessao_ler();
   memset(&job->debrid, 0, sizeof job->debrid);
   debrid_contexto_capturar(&job->debrid);
@@ -2113,8 +2135,10 @@ static void processarFonteJob(void) {
     if (aplicar) {
       fontefalha_sessao_liberar(fonteFalha);
       fonteFalha = job->falha; job->falha = NULL;
-      fonteFalhaEsperando = job->falhaEstado == FONTEFALHA_ESPERAR;
-      fonteFalhaN = stream_n();
+      // O que chegou durante a rede ela nao viu: pergunta de novo, mesmo se deu a lista por acabada.
+      fonteFalhaEsperando = job->falhaEstado == FONTEFALHA_ESPERAR ||
+                            (job->falhaEstado == FONTEFALHA_FIM && stream_n() > job->listaN);
+      fonteFalhaN = job->listaN;
       if (fonteFalhaEsperando) fonteEscolhida = -2;
       else fonteEscolhida = resultado >= 0 &&
              stream_falha_aplicar_sessao(resultado, job->listaGeracao, job->servico, url, job->sessaoPerfil)
@@ -4094,6 +4118,20 @@ static void abrirFonteManualDireta(const Stream *s) {
   fonteManualDesde = SDL_GetTicks();
   if (!fonteManualDesde) fonteManualDesde = 1;
 }
+// A fonte aberta falhou e nao ha outra na lista, mas a busca ainda esta no ar: o player volta a
+// esperar, e a escolha seguinte sai quando a lista crescer (autoParcialPronto) ou a busca acabar.
+// Com o Instantaneo a primeira fonte pode abrir com quase todos os add-ons por responder.
+static int esperarOutrosAddons(int atual) {
+  if (fonteFalha || fonteVODTentativas >= VOD_FONTE_MAX_TENTATIVAS || !addons_busca_parcial()) return 0;
+  player_voltar_a_esperar();
+  player_definir_tentativa(fonteVODTentativas + 1, VOD_FONTE_MAX_TENTATIVAS);
+  printf("[fonte] a fonte %d falhou e nao ha outra entre as %d da lista; esperando os addons que faltam\n",
+         atual, stream_n());
+  fflush(stdout);
+  autoEsperaN = stream_n();
+  aguardandoFonte = 1;
+  return 1;
+}
 static void tentarProximaFonteVOD(void) {
   Uint32 desde;
   int atual, motivo = 0;
@@ -4110,12 +4148,14 @@ static void tentarProximaFonteVOD(void) {
     stream_automatico_excluir_aviso(atual);
     if (fonteFalha && s && s->debridServico > 0)
       fontefalha_provedor_recusado(fonteFalha, s->debridServico - 1);
-    int tem = fonteFalha ? stream_falha_tem_proxima(fonteFalha, fonteFalhaLista)
+    // Com a busca no ar, a politica (fontefalha.h) tambem pode estar so esperando os que faltam.
+    int tem = fonteFalha ? stream_falha_tem_proxima(fonteFalha, fonteFalhaLista, listaCompletaAgora())
                         : fonteVODTentativas < VOD_FONTE_MAX_TENTATIVAS && stream_proxima_vod(atual) >= 0;
-    if (!tem) { fonteVODAutomatica = 0; return; }
-    player_voltar_a_esperar();
+    int espera = !tem && esperarOutrosAddons(atual);
+    if (!tem && !espera) { fonteVODAutomatica = 0; return; }
+    if (tem) player_voltar_a_esperar();
     player_toast(i18n("Fonte fora do cache: o debrid começa a baixar. Se tocar um aviso curto, tente de novo em alguns minutos."), 7000);
-    (void)pedirProximaFonteVOD(atual);
+    if (tem) (void)pedirProximaFonteVOD(atual);
     return;
   }
   // Rede caiu com o video andando: a mesma fonte esta sendo recarregada
@@ -4156,7 +4196,7 @@ static void tentarProximaFonteVOD(void) {
   // download vs declared bitrate, or rebuffers). Same path as the stall, but
   // only with a next candidate: a slow film keeps playing, never an error.
   else if (video_rede_lenta() &&
-           (fonteFalha ? stream_falha_tem_proxima(fonteFalha, fonteFalhaLista)
+           (fonteFalha ? stream_falha_tem_proxima(fonteFalha, fonteFalhaLista, 1)
                        : fonteVODTentativas < VOD_FONTE_MAX_TENTATIVAS &&
                          stream_proxima_vod(stream_atual()) >= 0)) motivo = 4;
 #endif
@@ -4258,6 +4298,10 @@ static void tentarProximaFonteVOD(void) {
   }
   if (fonteVODTentativas >= VOD_FONTE_MAX_TENTATIVAS ||
       stream_proxima_vod(atual) < 0) {
+    if (esperarOutrosAddons(atual)) {
+      player_toast(i18n("Fonte falhou, tentando a próxima"), 3000);
+      return;
+    }
     printf("[fonte] automatico VOD sem proxima candidata (motivo=%d, %d de %d)\n",
            motivo, fonteVODTentativas, VOD_FONTE_MAX_TENTATIVAS);
     fonteVODAutomatica = 0;
@@ -7793,7 +7837,7 @@ void app_atualizar(float dt, Uint32 agora) {
     // Matroska num arquivo que nunca teria um cabecalho desses.
     if (s) video_definir_mp4(stream_e_mp4(s));
     { int esperarMais = !s && !player_id_canal()[0] && !ajustes_fonte_primeira() &&
-                        addons_busca_parcial();
+                        podeVirFonte();
       marco(s ? "fonte escolhida" : esperarMais ? "fonte: nenhuma das parciais serve"
                                                 : "nenhuma fonte serve"); }
     // Nenhuma fonte e um debrid recusou a CONTA (403 de plano/limite, registro
@@ -7807,11 +7851,11 @@ void app_atualizar(float dt, Uint32 agora) {
     // escolha so sai com lista maior. "Primeira da lista" segue o caminho dela
     // abaixo (uma conferida por vez, dentro do orcamento de tentativas).
     if (!fonteFalha && !s && !player_id_canal()[0] && !ajustes_fonte_primeira() &&
-        addons_busca_parcial() && (player_aberto() || player_mini_ativo()) &&
+        podeVirFonte() && (player_aberto() || player_mini_ativo()) &&
         !player_quer_sair()) {
-      printf("[fonte] nenhuma das %d que chegaram serve; esperando os addons que faltam\n",
-             stream_n());
-      autoEsperaN = stream_n();
+      printf("[fonte] nenhuma das %d conferidas serve; %d na lista, %s\n", fonteConferiuN, stream_n(),
+             addons_busca_parcial() ? "ainda faltam addons" : "a busca acabou durante a conferencia");
+      autoEsperaN = fonteConferiuN;
       aguardandoFonte = 1;
     } else {
     // PiP conta como sessao viva: o zap dentro da miniatura depende desta
@@ -7862,6 +7906,10 @@ void app_atualizar(float dt, Uint32 agora) {
                fonteVODTentativas + 1, VOD_FONTE_MAX_TENTATIVAS);
         player_definir_tentativa(fonteVODTentativas + 1, VOD_FONTE_MAX_TENTATIVAS);
         (void)pedirProximaFonteVOD(stream_atual());
+      }
+      // O mesmo, sem outra na lista e com add-ons ainda respondendo (a tentativa ja contou acima).
+      else if (!player_id_canal()[0] && ajustes_fonte_primeira() && esperarOutrosAddons(stream_atual())) {
+        marco("fonte: a primeira da lista nao serviu, faltam addons");
       }
       // AS REGRAS DE AUTO-PLAY NAO DEIXARAM NENHUMA (#202: so add-ons
       // permitidos sem "usar os outros", ou regex exigida que nada casa): a

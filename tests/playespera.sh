@@ -1,0 +1,34 @@
+#!/bin/bash
+# When Play starts, with the real decision code of src/app.c: add-ons that answer at different
+# times, dead links, links that open and fail, and the automatic failover. No network, no player.
+set -eu
+cd "$(dirname "$0")/.."
+dir=$(mktemp -d "${TMPDIR:-/tmp}/nuvio-playespera.XXXXXX")
+trap 'rm -rf "$dir"' EXIT
+python3 - "$dir/app.inc" <<'PY'
+import sys
+app = open('src/app.c', encoding='utf-8').read()
+def bloco(assinatura):
+    i = app.index('\n' + assinatura) + 1
+    p = app.index('{', i)
+    n, f = 1, p + 1
+    while n:
+        n += (app[f] == '{') - (app[f] == '}')
+        f += 1
+    return app[i:f]
+partes = [app[app.index('typedef struct {\n  _Atomic int estado;'):app.index('} FonteJob;')] + '} FonteJob;\nstatic FonteJob fonteJob;']
+for s in ('static int autoParcialPronto(void) {', 'static void *escolherFonte(', 'static void *escolherProximaVOD(',
+          'static int fonteJobCancelado(', 'static void *escolherFonteFalha(', 'static unsigned novaGeracaoFonte(',
+          'static void limparFontePendente(', 'static void limparFonteVOD(void) {', 'static int listaCompletaAgora(',
+          'static int podeVirFonte(', 'static int iniciarFonteJob(', 'static int pedirFonteJob(',
+          'static int iniciarPoliticaFonte(', 'static void processarFonteJob(void) {',
+          'static int pedirProximaFonteVOD(', 'static int esperarOutrosAddons(', 'static void tentarProximaFonteVOD(void) {'):
+    partes.append(bloco(s))
+i = app.index('  if (aguardandoFonte == 1 &&\n')
+f = app.index('\n  // Fonte de canal que nao abre', i)
+partes.append('static void decidirFonte(void) {\n' + app[i:f] + '\n}')
+open(sys.argv[1], 'w', encoding='utf-8').write('\n'.join(partes) + '\n')
+PY
+cc -std=gnu11 -O1 -g -Isrc -I"$dir" -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable \
+  tests/playespera.c src/fonteauto.c src/inicio.c src/fontefalha.c src/fontefiltro.c src/linguas.c -lm -o "$dir/teste"
+"$dir/teste" "$dir"

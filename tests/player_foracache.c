@@ -58,10 +58,13 @@ const Stream *stream_item(int i) { return i >= 0 && i < n ? &lista[i] : NULL; }
 int stream_automatico_excluir(int i) { int fresh = !excluded[i]; excluded[i] = 1; return fresh; }
 int stream_proxima_vod(int i) { (void)i; for (int k = 0; k < n; k++) if (!excluded[k]) return k; return -1; }
 void fontefalha_provedor_recusado(FonteFalhaSessao *s, int i) { (void)s; refused = i; }
-int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned g) { (void)s; (void)g; return 1; }
+int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned g, int completa) { (void)s; (void)g; (void)completa; return 1; }
 static void player_voltar_a_esperar(void) { failed = 0; }
 static int pedirProximaFonteVOD(int i) { (void)i; requested++; return 1; }
 static int nv_res_tem(const char *s, const char *part) { return strstr(s, part) != NULL; }
+static int searching, waited;
+static int listaCompletaAgora(void) { return !searching; }
+static int esperarOutrosAddons(int i) { (void)i; if (!searching) return 0; waited++; failed = 0; return 1; }
 #include "decision.c"
 
 static void reset(void) {
@@ -90,6 +93,10 @@ int main(void) {
   assert(!excluded[2] && !excluded[3] && !excluded[4]);
   reset(); n = 2; durFonteAtualizar(27, 100); tentarProximaFonteVOD();
   assert(!requested && !fonteVODAutomatica && failed);
+  // Other add-ons are still answering: it waits for them, no "not cached" card yet.
+  reset(); searching = 1; durFonteAtualizar(27, 100); tentarProximaFonteVOD();
+  assert(waited == 1 && !requested && fonteVODAutomatica && !failed);
+  searching = 0;
   n = 5;
   reset(); kept = 1; durFonteAtualizar(90, 100);
   assert(!stopped && !failed && comVideo && !durFonteForaCache && !durFonteSkipEm);

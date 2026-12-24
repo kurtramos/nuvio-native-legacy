@@ -279,8 +279,10 @@ int  stream_proxima_vod(int atual);
 int  stream_verificar_proxima_vod(int atual, int tentativas, int *conferidas);
 // Politica por reproducao; so o worker altera a sua copia da sessao. Nunca
 // grava URL/exclusoes na lista antes de o consumidor validar as geracoes.
-int stream_falha_tem_proxima(const FonteFalhaSessao *sessao, unsigned lista);
-int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned lista, int escolhida,
+// `listaCompleta` (fontefalha_proxima) vem do fio da UI, de quando o job comecou: este corre fora
+// dele e nao pode perguntar aos add-ons (addons_estado colhe a busca).
+int stream_falha_tem_proxima(const FonteFalhaSessao *sessao, unsigned lista, int listaCompleta);
+int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned lista, int escolhida, int listaCompleta,
                            int (*cancelado)(void *), void *ctx,
                            int *indice, int *servico, char *url, unsigned tam);
 int stream_falha_aplicar(int indice, unsigned lista, int servico, const char *url);

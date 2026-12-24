@@ -137,10 +137,12 @@ int fonteauto_pode_decidir(const FonteautoParcial *p) {
       if (rc < FR_ORDEM_SEM) return !(p->acimaTeto && p->acimaTeto[c]);
     }
   }
+  // PRIMEIRA DA LISTA: um add-on que vem ANTES ainda pode responder. A ordem tambem foi a pessoa
+  // que montou, entao o instantaneo a respeita, ate o prazo de cima. Quem esta na ordem estrita ja
+  // foi decidido por ela.
+  if (p->modo == FONTEAUTO_PRIMEIRA && !(p->ordemUso == FR_ORDEM_ESTRITA && p->rank && p->rank[c] < FR_ORDEM_SEM) &&
+      p->pendenteAntes && p->addon && p->pendenteAntes(p->addon[c], p->u)) return 0;
   if (p->instantaneo) return 1;
-  if (p->modo == FONTEAUTO_PRIMEIRA) {
-    if (p->pendenteAntes && p->addon && p->pendenteAntes(p->addon[c], p->u)) return 0;
-    return !(p->acimaTeto && p->acimaTeto[c]);
-  }
+  if (p->modo == FONTEAUTO_PRIMEIRA) return !(p->acimaTeto && p->acimaTeto[c]);
   return p->boa && p->boa[c];
 }

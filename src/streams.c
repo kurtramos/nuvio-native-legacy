@@ -42,7 +42,6 @@
 #include <stdlib.h>
 #include <math.h>
 #include "addons.h"
-#include "inicio.h"
 #include "marco.h"
 #include "debrid.h"
 #include "perfisessao.h"
@@ -2538,19 +2537,21 @@ static int falhaCancelada(unsigned geracao, int (*cancelado)(void *), void *ctx)
   return mudou;
 }
 // Preview the same policy without consuming a route or interrupting playback.
-int stream_falha_tem_proxima(const FonteFalhaSessao *sessao, unsigned geracao) {
+// `listaCompleta` as in fontefalha_proxima: while add-ons are still answering, a policy that only
+// waits for them has a next one too.
+int stream_falha_tem_proxima(const FonteFalhaSessao *sessao, unsigned geracao, int listaCompleta) {
   FonteFalhaSessao *copia = fontefalha_sessao_clonar(sessao);
   FonteFalhaCandidata *c = NULL;
   Stream *fontes = NULL;
   FonteFalhaRota rota;
   int nc = 0, tem = 0;
   if (copia && falhaCandidatas(geracao, -1, 0, &c, &fontes, &nc))
-    tem = fontefalha_proxima(copia, c, nc, 1, &rota) == FONTEFALHA_PROXIMA;
+    tem = fontefalha_proxima(copia, c, nc, listaCompleta, &rota) != FONTEFALHA_FIM;
   for (int i = 0; i < nc; i++) free((void *)c[i].identidade);
   free(c); free(fontes); fontefalha_sessao_liberar(copia);
   return tem;
 }
-int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned geracao, int escolhida,
+int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned geracao, int escolhida, int listaCompleta,
                            int (*cancelado)(void *), void *ctx,
                            int *indice, int *servico, char *url, unsigned tam) {
   FonteFalhaCandidata *c = NULL;
@@ -2568,9 +2569,7 @@ int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned geracao, int escol
     long corpo = -1;
     int ok = 0, fora = 0;
     if (falhaCancelada(geracao, cancelado, ctx)) break;
-    // Com a espera de Ajustes vencida, a politica usa o que ja chegou, como a escolha normal.
-    resultado = fontefalha_proxima(sessao, c, nc, addons_estado() != ADD_BUSCANDO ? 1
-                  : inicio_espera_acabou(ajustes_fonte_prazo_ms(), addons_busca_ms()) ? FONTEFALHA_LISTA_PARCIAL : 0, &r);
+    resultado = fontefalha_proxima(sessao, c, nc, listaCompleta, &r);
     if (resultado != FONTEFALHA_PROXIMA) break;
     const Stream *s = &fontes[r.indice];
     if (!fontefalha_tentar(sessao, &c[r.candidata], r.servico)) { resultado = FONTEFALHA_FIM; break; }
