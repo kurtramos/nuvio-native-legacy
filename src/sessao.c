@@ -48,11 +48,17 @@ static void identidadePerfilTravar(void) {
 // REGRAS DA TRAVA:
 //  - tokTrava NUNCA fica presa durante rede (nuvem_post/nuvem_tabela). Quem vai
 //    falar com o servidor copia o token para um buffer local e solta.
-//  - Ordem de travas: tokTrava -> dadosTrava (gravarSessao/dados_apagar sob
-//    tokTrava). A mudanca de identidade tambem toma a trava de publicacao
-//    do perfil; seus consumidores nao chamam sessao_* com ela presa. dados.c nunca
-//    chama de volta aqui. Quem segura trava de outro modulo pode chamar
-//    sessao_* (tokTrava e folha), mas nao o contrario.
+//  - Ordem de travas: trava do perfil (perfis.c) -> tokTrava -> dadosTrava
+//    (gravarSessao/dados_apagar sob tokTrava). dados.c nunca chama de volta aqui.
+//    Quem muda o DONO da sessao (`sub`) segura a trava do perfil e a toma ANTES
+//    da tokTrava (donoTravar). Ao contrario, o app congelava para sempre: visto.c
+//    segura a do perfil enquanto fala com o Trakt e depois pergunta
+//    sessao_logada() (contapend.c); se a pessoa saia da conta nesse meio tempo,
+//    um fio tinha uma trava e esperava a outra, e o outro fio o inverso.
+//  - Quem segura a trava do perfil, ou outra de fora, so chama daqui o que nao
+//    vai a rede (sessao_logada, sessao_identidade_local_copiar): a renovacao pode
+//    precisar da trava do perfil para terminar, e quem espera por ela (tokCond)
+//    segurando essa trava esperaria para sempre.
 //  - Renovacao e de UM fio so por vez (renovando + tokCond): ver renovarToken.
 static pthread_mutex_t tokTrava = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  tokCond  = PTHREAD_COND_INITIALIZER;
@@ -126,29 +132,38 @@ static int b64url(const char *s, size_t n, char *dst, size_t tam) {
 // Le `sub` e `exp` do payload. Sem isto o app nao sabe de quem e a sessao nem
 // quando ela vence, e so descobriria pelo 401 — depois de a operacao ja ter
 // falhado uma vez.
-// Chamar com tokTrava presa (ou antes de existir outro fio, em
-// sessao_iniciar). `sub` so e reescrito quando MUDA: sessao_usuario() devolve
-// o ponteiro e e lido sem trava por ~30 chamadores; numa renovacao do mesmo
-// usuario o texto e identico e nao pode passar por "" no meio.
-static void lerJwt(const char *token) {
+static long lerPayload(const char *token, char dono[sizeof sub]) {
   const char *p1, *p2;
-  char payload[2200], s[sizeof sub];
+  char payload[2200];
   long exp = 0;
-  s[0] = 0;
+  dono[0] = 0;
   if (token && *token && (p1 = strchr(token, '.')) && (p2 = strchr(p1 + 1, '.')) &&
       b64url(p1 + 1, (size_t)(p2 - p1 - 1), payload, sizeof payload)) {
     const char *fim = payload + strlen(payload);
-    js_texto(payload, fim, "sub", s, sizeof s);
+    js_texto(payload, fim, "sub", dono, sizeof sub);
     exp = (long)js_num(payload, fim, "exp", 0);
   }
+  return exp;
+}
+// Chamar com tokTrava presa (ou antes de existir outro fio, em sessao_iniciar) e,
+// se o dono do token pode ser OUTRO, com a trava do perfil presa antes dela
+// (donoTravar). `sub` so e reescrito quando MUDA: sessao_usuario() devolve
+// o ponteiro e e lido sem trava por ~30 chamadores; numa renovacao do mesmo
+// usuario o texto e identico e nao pode passar por "" no meio.
+static void lerJwt(const char *token) {
+  char s[sizeof sub];
+  long exp = lerPayload(token, s);
   if (strcmp(sub, s)) {
-    identidadePerfilTravar();
     invalidarPerfil();
     snprintf(sub, sizeof sub, "%s", s);
-    nv_perfil_sessao_destravar();
   }
   expiraEm = exp;
 }
+
+// As duas travas de quem pode trocar o dono da sessao, NESTA ordem (ver REGRAS
+// DA TRAVA). A do perfil pode demorar: visto.c a segura durante um pedido ao Trakt.
+static void donoTravar(void) { identidadePerfilTravar(); pthread_mutex_lock(&tokTrava); }
+static void donoSoltar(void) { pthread_mutex_unlock(&tokTrava); nv_perfil_sessao_destravar(); }
 
 // Forma de JWT (tres partes nao vazias, sem espaco): so a FORMA, a assinatura e
 // do servidor. Serve para recusar lixo gravado por uma falha no meio do login.
@@ -267,14 +282,12 @@ static void gravarSessao(void) {
   dados_sincronizar_logo();
 }
 
-// tokTrava presa.
+// Entre donoTravar e donoSoltar (ou antes de existir outro fio).
 static void limpar(void) {
-  int mudou = acesso[0] || renovar[0] || sub[0];
-  if (mudou) { identidadePerfilTravar(); invalidarPerfil(); }
+  if (acesso[0] || renovar[0] || sub[0]) invalidarPerfil();
   acesso[0] = renovar[0] = sub[0] = 0;
   anonima = 0;
   expiraEm = 0;
-  if (mudou) nv_perfil_sessao_destravar();
 }
 
 // ---------------------------------------------------------------- respostas
@@ -317,9 +330,9 @@ static int guardarTokens(const char *corpo, int ehAnonima) {
   char a[TOKMAX], r[TOKMAX];
   a[0] = r[0] = 0;
   if (!extrairTokens(corpo, a, r)) return 0;
-  pthread_mutex_lock(&tokTrava);
+  donoTravar();
   gravarTokensL(a, r, ehAnonima);
-  pthread_mutex_unlock(&tokTrava);
+  donoSoltar();
   return 1;
 }
 
@@ -328,6 +341,17 @@ static void copiarAcesso(char *dst, size_t n) {
   pthread_mutex_lock(&tokTrava);
   snprintf(dst, n, "%s", acesso);
   pthread_mutex_unlock(&tokTrava);
+}
+// O mesmo, com o DONO do token. `so` = so serve o desta pessoa (NULL = qualquer
+// um): com outra na conta devolve 0 e nao copia nada.
+static int copiarAcessoDe(char *dst, size_t n, char dono[sizeof sub], const char *so) {
+  int serve;
+  pthread_mutex_lock(&tokTrava);
+  serve = !so || !strcmp(sub, so);
+  snprintf(dst, n, "%s", serve ? acesso : "");
+  snprintf(dono, sizeof sub, "%s", sub);
+  pthread_mutex_unlock(&tokTrava);
+  return serve;
 }
 
 // ---------------------------------------------------------------- anonima
@@ -381,7 +405,8 @@ static int renovarToken(const char *visto, long folga, int *stOut) {
   Jsw w;
   char *resp;
   char r[TOKMAX], a2[TOKMAX], r2[TOKMAX];
-  int st = 0, ok, ehAnon;
+  char dono2[sizeof sub];
+  int st = 0, ok, ehAnon, comDono = 0;
   *stOut = 0;
   pthread_mutex_lock(&tokTrava);
   for (;;) {
@@ -418,8 +443,18 @@ static int renovarToken(const char *visto, long folga, int *stOut) {
   jsw_livre(&w);
   ok = (resp && st >= 200 && st < 300 && extrairTokens(resp, a2, r2));
   free(resp);
+  dono2[0] = 0;
+  if (ok) lerPayload(a2, dono2);
 
   pthread_mutex_lock(&tokTrava);
+  // O DONO MUDA so na recusa (a sessao acaba) ou se o token novo for de outra
+  // pessoa: ai a trava do perfil vem antes da tokTrava. Na renovacao comum o dono
+  // e o mesmo e ninguem espera por ela, que pode ficar presa um pedido inteiro.
+  if (!strcmp(renovar, r) && (ok ? strcmp(sub, dono2) != 0 : !falhaServidor(st))) {
+    pthread_mutex_unlock(&tokTrava);
+    donoTravar();
+    comDono = 1;
+  }
   // A SESSAO PODE TER MUDADO durante a rede: sessao_sair, ou um login novo.
   // Resposta de um refresh token que ja nao e o da sessao nao grava nada e,
   // se for recusa, nao apaga a sessao nova de ninguem.
@@ -450,6 +485,7 @@ static int renovarToken(const char *visto, long folga, int *stOut) {
   ok = rodadaRes;
   pthread_cond_broadcast(&tokCond);
   pthread_mutex_unlock(&tokTrava);
+  if (comDono) nv_perfil_sessao_destravar();
   apagar(r, sizeof r);
   *stOut = st;
   if (ok < 0) {
@@ -468,8 +504,13 @@ static int renovarToken(const char *visto, long folga, int *stOut) {
 
 // Mesma logica para RPC/funcao (POST) e tabela (GET). O token vai para a rede
 // como COPIA local, nunca o buffer `acesso` (que outro fio pode reescrever).
-static char *pedir(int tabela, const char *a1, const char *a2, int *status) {
-  char tok[TOKMAX];
+//
+// `dono` (o `sub`) = o pedido e DESTA pessoa: com outra na conta ele nao sai
+// (NULL, status 0). NULL = de quem estiver na conta. Nos dois casos, se a pessoa
+// mudar entre um 401 e a repeticao, a repeticao nao sai: ela levaria o que era de
+// uma para a conta da outra.
+static char *pedir(int tabela, const char *a1, const char *a2, const char *dono, int *status) {
+  char tok[TOKMAX], quem[sizeof sub], agora[sizeof sub];
   char *resp;
   int st = 0, precisa, temR;
   if (!nuvem_pronta()) { if (status) *status = 0; return NULL; }
@@ -477,13 +518,13 @@ static char *pedir(int tabela, const char *a1, const char *a2, int *status) {
   // voltaria 401 e pediria outra renovacao). O status e o da renovacao, para
   // quem chamou saber que a falha e do servidor e usar a copia (sync.c).
   pthread_mutex_lock(&tokTrava);
-  precisa = vencido() && renovar[0];
+  precisa = vencido() && renovar[0] && (!dono || !strcmp(sub, dono));
   pthread_mutex_unlock(&tokTrava);
   if (precisa) {
     int stR;
     if (renovarToken(NULL, 30, &stR) < 0) { if (status) *status = stR; return NULL; }
   }
-  copiarAcesso(tok, sizeof tok);
+  if (!copiarAcessoDe(tok, sizeof tok, quem, dono)) { if (status) *status = 0; return NULL; }
   resp = tabela ? nuvem_tabela(a1, a2, tok, &st) : nuvem_post(a1, a2, tok, &st);
   pthread_mutex_lock(&tokTrava);
   temR = renovar[0] != 0;
@@ -493,7 +534,7 @@ static char *pedir(int tabela, const char *a1, const char *a2, int *status) {
     free(resp);
     rr = renovarToken(tok, 30, &stR);
     if (rr <= 0) { if (status) *status = rr < 0 ? stR : 401; return NULL; }
-    copiarAcesso(tok, sizeof tok);
+    if (!copiarAcessoDe(tok, sizeof tok, agora, quem)) { if (status) *status = 401; return NULL; }
     resp = tabela ? nuvem_tabela(a1, a2, tok, &st) : nuvem_post(a1, a2, tok, &st);
   }
   apagar(tok, sizeof tok);
@@ -506,7 +547,7 @@ static char *pedir(int tabela, const char *a1, const char *a2, int *status) {
 }
 
 static char *chamar(const char *caminho, const char *corpo, int *status) {
-  return pedir(0, caminho, corpo, status);
+  return pedir(0, caminho, corpo, NULL, status);
 }
 
 char *sessao_rpc(const char *funcao, const char *corpoJson, int *status) {
@@ -516,8 +557,16 @@ char *sessao_rpc(const char *funcao, const char *corpoJson, int *status) {
   return chamar(caminho, corpoJson, status);
 }
 
+char *sessao_rpc_de(const char *usuario, const char *funcao, const char *corpoJson, int *status) {
+  char caminho[300];
+  if (status) *status = 0;
+  if (!usuario || !*usuario || !funcao || !*funcao) return NULL;
+  snprintf(caminho, sizeof caminho, "/rest/v1/rpc/%s", funcao);
+  return pedir(0, caminho, corpoJson, usuario, status);
+}
+
 char *sessao_tabela(const char *tabela, const char *consulta, int *status) {
-  return pedir(1, tabela, consulta, status);
+  return pedir(1, tabela, consulta, NULL, status);
 }
 
 char *sessao_funcao(const char *nome, const char *corpoJson, int *status) {
@@ -965,9 +1014,9 @@ int sessao_identidade_local_copiar(char *usuario, size_t nUsuario, char *jwt, si
 void sessao_token_recusado(const char *tok) {
   int st = 0;
   if (!tok || !*tok) return;
-  pthread_mutex_lock(&tokTrava);
+  donoTravar();
   if (!strcmp(tok, acesso)) invalidarPerfil();
-  pthread_mutex_unlock(&tokTrava);
+  donoSoltar();
   renovarToken(tok, 30, &st);
 }
 
@@ -1046,10 +1095,10 @@ void sessao_cancelar(void) {
 }
 
 void sessao_sair(void) {
-  pthread_mutex_lock(&tokTrava);
+  donoTravar();
   limpar();
   dados_apagar(ARQ_SESSAO);
-  pthread_mutex_unlock(&tokTrava);
+  donoSoltar();
   codigo[0] = 0;
   erro[0] = 0;
   estado = SES_DESLOGADO;
