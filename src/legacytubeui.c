@@ -85,6 +85,7 @@
 #include "ltfiltro.h"
 #include "ltcoment.h"
 #include "ltmenu.h"
+#include "lttexto.h"
 #include "ilha.h"
 #include "ajustes.h"
 #include "anim.h"
@@ -2872,98 +2873,9 @@ static void discoFoto(GfxRect r, const char *url, const char *nome, float a) {
     txt_desenhar_alpha(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, a); }
 }
 
-// TEXTO LIVRE (comentarios, respostas, descricao) numa coluna estreita. O
-// txt_bloco_corta para na primeira palavra mais larga que a coluna: um link
-// comprido escondia o resto do texto. Aqui a palavra que nao cabe quebra e nada
-// se perde; e o texto nao passa pelo i18n (um comentario pode ser igual a uma
-// chave). As linhas ficam guardadas: medir palavra por palavra a cada quadro,
-// com o video tocando, pesa na TV fraca.
-#define QT_LINHAS 400
-#define QT_TEXTOS 32
-typedef struct { unsigned chave; Uint32 uso; int n; unsigned short ini[QT_LINHAS], tam[QT_LINHAS]; } Quebra;
-static float livreY0, livreY1;   // so o que passa nesta faixa e desenhado
-static float larguraCrua(const char *s, size_t n) {
-  char t[512];
-  if (n >= sizeof t) return 1e9f;
-  memcpy(t, s, n); t[n] = 0;
-  return (float)txt_largura_familia(TXT_CAPTION, t, txt_fonte_interface());
-}
-// Quantos bytes da palavra cabem na linha: pelo menos um caractere inteiro.
-static size_t pedacoQueCabe(const char *s, size_t n, float w) {
-  size_t k = n < 500 ? n : 500, m;
-  float tot = larguraCrua(s, k);
-  if (tot > w) k = (size_t)((float)k * w / tot);
-  while (k > 0 && ((unsigned char)s[k] & 0xC0) == 0x80) k--;
-  while (k > 0 && larguraCrua(s, k) > w) do k--; while (k > 0 && ((unsigned char)s[k] & 0xC0) == 0x80);
-  for (;;) {
-    for (m = k + 1; m < n && ((unsigned char)s[m] & 0xC0) == 0x80; m++) {}
-    if (m > n || (k && larguraCrua(s, m) > w)) return k;
-    k = m;
-  }
-}
-static const Quebra *quebrarTexto(const char *s, float w) {
-  static Quebra c[QT_TEXTOS];
-  Quebra *q = &c[0];
-  unsigned h = 2166136261u;
-  const char *p;
-  for (p = s; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
-  h = (h ^ (unsigned)(int)w) * 16777619u;
-  h = (h ^ (unsigned)larguraCrua("Mwg", 3)) * 16777619u;   // outra fonte ou outro tamanho de texto
-  if (!h) h = 1u;
-  for (int i = 0; i < QT_TEXTOS; i++) {
-    if (c[i].chave == h) { c[i].uso = agoraQuadro; return &c[i]; }
-    if (c[i].uso < q->uso) q = &c[i];
-  }
-  q->chave = h; q->uso = agoraQuadro; q->n = 0;
-  for (p = s; *p && q->n < QT_LINHAS; ) {
-    const char *ini, *fim;
-    while (*p == ' ') p++;
-    ini = fim = p;
-    while (*p && *p != '\n') {
-      const char *t = p;
-      size_t k;
-      while (*t == ' ') t++;
-      if (!(k = txt_token_tam(t))) { p = t; break; }
-      if (larguraCrua(ini, (size_t)(t + k - ini)) > w) {
-        if (fim == ini) fim = p = ini + pedacoQueCabe(ini, k, w);
-        break;
-      }
-      fim = p = t + k;
-    }
-    // Varias linhas em branco seguidas viram uma.
-    if (fim > ini || (q->n && q->tam[q->n - 1])) {
-      q->ini[q->n] = (unsigned short)(ini - s); q->tam[q->n] = (unsigned short)(fim - ini); q->n++;
-    }
-    while (*p == ' ') p++;
-    if (*p == '\n') p++;
-  }
-  while (q->n && !q->tam[q->n - 1]) q->n--;
-  return q;
-}
-// Desenha ate `max` linhas (a ultima com "…" quando ha mais) e devolve a altura;
-// a = 0 so mede.
+// O texto dos comentarios, das respostas e da descricao (lttexto.h).
 static float textoLivre(const char *s, float x, float y, float w, float ld, float a, int max) {
-  const Quebra *q;
-  int n;
-  if (!s || !*s || w < 20.0f) return 0.0f;
-  q = quebrarTexto(s, w);
-  n = q->n < max ? q->n : max;
-  for (int i = 0; i < n && a > 0.0f; i++) {
-    char t[516];
-    size_t k = q->tam[i] < 508 ? q->tam[i] : 508;
-    float yy = y + (float)i * ld;
-    if (!k || yy + ld < livreY0 || yy > livreY1) continue;
-    memcpy(t, s + q->ini[i], k); t[k] = 0;
-    if (i == n - 1 && q->n > max) {
-      for (;;) {
-        memcpy(t + k, "\xe2\x80\xa6", 4);
-        if (k == 0 || larguraCrua(t, k + 3) <= w) break;
-        do k--; while (k > 0 && ((unsigned char)t[k] & 0xC0) == 0x80);
-      }
-    }
-    txt_desenhar_alpha(txt_linha_cru(TXT_CAPTION, t, 243, 242, 239, 255), x, yy, a);
-  }
-  return (float)n * ld;
+  return lttexto(TXT_CAPTION, s, 243, 242, 239, x, y, w, ld, a, max);
 }
 
 // UM COMENTARIO: a foto, quem e quando, o texto (3 linhas; aberto, inteiro), as
@@ -2986,7 +2898,7 @@ static float comentarioCorpo(int i, float x, float y, float w, float a) {
     txt_desenhar_alpha(q, tx + n.w + 12.0f, y + (float)(n.h - q.h) * 0.5f + 1.0f, 0.55f * a);
   }
   y += 33.0f;
-  y += textoLivre(c->texto, tx, y, tw, COM_LD, 0.90f * a, comAberto[i] ? QT_LINHAS : 3) + 9.0f;
+  y += textoLivre(c->texto, tx, y, tw, COM_LD, 0.90f * a, comAberto[i] ? LTTX_LINHAS : 3) + 9.0f;
   ajustes_acento_marca(&ar, &ag, &ab);
   if (a > 0.0f) {
     float xx = tx;
@@ -3029,7 +2941,7 @@ static float comentarioCorpo(int i, float x, float y, float w, float a) {
         txt_desenhar_alpha(l, rx, y, a);
       }
       y += 30.0f;
-      y += textoLivre(rv[k].texto, rx, y, rw, COM_LD, 0.82f * a, QT_LINHAS) + 12.0f;
+      y += textoLivre(rv[k].texto, rx, y, rw, COM_LD, 0.82f * a, LTTX_LINHAS) + 12.0f;
     }
     if (a > 0.0f) gfx_cor((GfxRect){ tx, ry0, 2.0f, y - ry0 - 8.0f }, 0.0f, 1, 1, 1, 0.22f * a);
   }
@@ -3056,7 +2968,7 @@ static float comentarioH(int i, float w) {
 // [yMin, yMax]. `yIni` = onde o conteudo comeca sem rolagem: o foco e medido dali.
 // Devolve onde acaba.
 static float conteudoAba(float x, float y, float w, float yMin, float yMax, float yIni) {
-  livreY0 = yMin; livreY1 = yMax;
+  lttexto_faixa(yMin, yMax);
   if (pag.aba == PAB_SEGUIR) {
     float lh = listaLH(w);
     if (focoNaLista(0)) marcarFoco(y - yIni, autoH());
@@ -3157,7 +3069,7 @@ static float conteudoAba(float x, float y, float w, float yMin, float yMax, floa
       y += 14.0f;
       y += txt_bloco_corta(TXT_ILHA_NOME, pag.it.titulo, 243, 242, 239, x + 14.0f, y, w - 28.0f, 30.0f, 1.0f, 4) + 8.0f;
       if (m[0]) { TxtLinha l = txt_linha_corta(TXT_CAPTION2, m, 243, 242, 239, 255, w - 28.0f); txt_desenhar_alpha(l, x + 14.0f, y, 0.62f); y += l.h + 14.0f; }
-      if (doVideo && in->descricao[0]) y += textoLivre(in->descricao, x + 14.0f, y, w - 28.0f, COM_LD, 0.86f, QT_LINHAS);
+      if (doVideo && in->descricao[0]) y += textoLivre(in->descricao, x + 14.0f, y, w - 28.0f, COM_LD, 0.86f, LTTX_LINHAS);
       h = y + 14.0f - yb;
       pagDescH = h;
       alvoLinha((GfxRect){ x, yb, w, h }, yMin, yMax, i);
@@ -3747,7 +3659,11 @@ void legacytubeui_desenhar(Uint32 agora) {
     txt_desenhar_alpha(d, xDirConteudo() - d.w, NV_TELA_H - 30.0f - d.h, 0.38f);
   }
   if (menuAberto) { ajustes_ui_veu(); desenharMenu(); }
-  if (player_mini_pagina_ativo()) ltmenu_desenhar(agora);
+  if (player_mini_pagina_ativo()) {
+    PagGeo g = geoPagina();
+    ltmenu_teto(pag.aberta && g.ret ? (g.box.y + g.box.h) * g.e : 0.0f);
+    ltmenu_desenhar(agora);
+  }
   if (contaModal) desenharContaModal();
   if (teclado_aberto()) teclado_desenhar(agora);
   if (teclado_aberto() && digitando && sugN) desenharSugestoes();

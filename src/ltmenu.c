@@ -5,6 +5,7 @@
 #include "ltbib.h"
 #include "ltcoment.h"
 #include "ltplayer.h"
+#include "lttexto.h"
 #include "ajustes.h"
 #include "anim.h"
 #include "escala.h"
@@ -42,7 +43,7 @@ enum { AC_NADA, AC_QUAL, AC_AUDIO, AC_LEG, AC_VEL, AC_CAP, AC_SEGUIR, AC_MAIS_CO
 
 typedef struct {
   int tipo, acao, arg, atual;
-  char tit[112], sub[112];
+  char tit[112], sub[112], curto[64];  // curto: o apoio do cartao quando o inteiro nao cabe
   const char *corpo;                   // comentario / descricao (memoria estavel)
   const char *icone;
   const LtpComent *com;
@@ -54,6 +55,7 @@ static float itX[IT_MAX], itY[IT_MAX], itW[IT_MAX], itH[IT_MAX], conteudoH;
 
 static struct {
   int aberto, dePausa, aba, zona, foco[AB_N], pedido;
+  int dedo;                            // o ultimo gesto foi do dedo: nada de foco de controle
   float entra, rol[AB_N], abaRol, focoT;
   int focoChave;
   char id[24];
@@ -120,7 +122,7 @@ void ltmenu_abrir(int dePausa) {
   if (!ltmenu_disponivel()) return;
   it = legacytube_item_atual();
   m.aberto = 1; m.dePausa = dePausa ? 1 : 0; m.pedido = LTM_NADA;
-  m.aba = AB_QUALIDADE; m.zona = 1; m.abaRol = 0.0f;
+  m.aba = AB_QUALIDADE; m.zona = 1; m.abaRol = 0.0f; m.dedo = layout_modo_mobile();
   for (int i = 0; i < AB_N; i++) { m.foco[i] = 0; m.rol[i] = 0.0f; }
   if (pa_nivel() == PA_PARADO) m.entra = 1.0f;
   snprintf(m.id, sizeof m.id, "%s", it->id);
@@ -171,8 +173,10 @@ static void montar(void) {
       if (k >= 0) ltp_qual_rotulo(&in->q[k], agora, sizeof agora);
       if ((it = novo(IT_CARTAO, AC_QUAL, 0)) != NULL) {
         snprintf(it->tit, sizeof it->tit, "%s", i18n("Automática"));
-        if (escolha == 0 && agora[0]) snprintf(it->sub, sizeof it->sub, "%s \xc2\xb7 %s", i18n("Máx. suportada"), agora);
-        else snprintf(it->sub, sizeof it->sub, "%s", i18n("Máx. suportada"));
+        if (escolha == 0 && agora[0]) {
+          snprintf(it->sub, sizeof it->sub, "%s \xc2\xb7 %s", i18n("Máx. suportada"), agora);
+          snprintf(it->curto, sizeof it->curto, "%s", agora);
+        } else snprintf(it->sub, sizeof it->sub, "%s", i18n("Máx. suportada"));
         it->atual = escolha == 0;
       }
       for (int i = 0; i < in->nq; i++) {
@@ -184,8 +188,13 @@ static void montar(void) {
         else if (q->kbps > 0) snprintf(taxa, sizeof taxa, " \xc2\xb7 %d kbps", q->kbps);
         if (q->altura <= 480) snprintf(base, sizeof base, "%s%s", q->codec[0] ? q->codec : i18n("Economia de dados"), taxa);
         else snprintf(base, sizeof base, "%s%s%s", q->altura >= 2160 ? "4K \xc2\xb7 " : "", q->codec, taxa);
-        if (q->itag == in->atualItag) snprintf(it->sub, sizeof it->sub, "%s \xc2\xb7 %s", base, i18n("Atual"));
-        else snprintf(it->sub, sizeof it->sub, "%s", base);
+        if (q->itag == in->atualItag) {
+          snprintf(it->sub, sizeof it->sub, "%s \xc2\xb7 %s", base, i18n("Atual"));
+          snprintf(it->curto, sizeof it->curto, "%s%s%s", q->codec, q->codec[0] ? " \xc2\xb7 " : "", i18n("Atual"));
+        } else {
+          snprintf(it->sub, sizeof it->sub, "%s", base);
+          snprintf(it->curto, sizeof it->curto, "%s", q->codec);
+        }
         it->atual = escolha != 0 && q->itag == escolha;
       }
       break;
@@ -400,44 +409,79 @@ static void ativar(int i) {
 
 // --- geometria ---------------------------------------------------------------------
 typedef struct {
-  float W, H, sx, sy, sw, sh, pad, topo, tabY, tabH, cx, cy, cw, ch;
-  float cardW, cardH, gap, linhaH, comH;
-  int mobile, linhasCom;
+  float e, W, H, sx, sy, sw, sh, pad, topo, tabY, tabH, cx, cy, cw, ch;
+  float cardW, cardH, gap, linhaH, comY, comH;
+  int mobile, baixa, linhasCom;
 } Geo;
 
 static int fraco(void) { return legacytube_info()->fraco || ajustes_lt_fraco() == 1 || pa_nivel() != PA_RICO; }
+
+// A ESCALA. Na TV, o Tamanho da interface. No toque, nunca menos que a da pagina
+// do video (legacytubeui.c, pagEsc): o mesmo texto FISICO, 1,3x no carro e no
+// tablet e 1,8x no celular. A folha media e desenhava em 1x: a letra saia com a
+// metade do tamanho e as abas menores que um dedo.
+static float escMenu(void) {
+  float w = NV_LAYOUT_REAL_W, h = NV_LAYOUT_REAL_H, u = gfx_escala_ui(), piso;
+  if (!layout_modo_mobile()) return u;
+  piso = (h > w ? h >= w * 1.74f : w >= 2100.0f) ? 1.8f : 1.3f;
+  return u > piso ? u : piso;
+}
+
+// Ate onde a folha sobe na pagina do video em pe (px da tela real; 0 = livre).
+static float tetoReal;
+void ltmenu_teto(float y) { tetoReal = y; }
 
 static Geo geo(void) {
   Geo g;
   int retrato;
   memset(&g, 0, sizeof g);
-  g.W = NV_VTELA_W; g.H = NV_VTELA_H;
+  g.e = escMenu();
+  g.W = NV_LAYOUT_REAL_W / g.e; g.H = NV_LAYOUT_REAL_H / g.e;
   g.mobile = layout_modo_mobile();
   retrato = g.H > g.W;
-  g.pad = g.mobile ? 36.0f : 48.0f;
+  g.baixa = g.mobile && g.H < 700.0f;   // celular deitado: o cabecalho em duas linhas
+  g.pad = !g.mobile ? 48.0f : retrato ? 26.0f : g.baixa ? 54.0f : 36.0f;   // 54: longe da camera
   g.sw = g.W - (g.mobile ? 0.0f : 112.0f);
   if (g.sw > 1760.0f) g.sw = 1760.0f;
   g.sx = (g.W - g.sw) * 0.5f;
-  g.sh = retrato ? g.H * 0.74f : fminf(g.H * 0.64f, 700.0f);
+  if (!g.mobile) g.sh = retrato ? g.H * 0.74f : fminf(g.H * 0.64f, 700.0f);
+  else if (!retrato) g.sh = g.H * (g.baixa ? 0.92f : 0.80f);
+  else {
+    g.sh = g.H * 0.74f;
+    // Na pagina do video a folha comeca embaixo da caixa: ele segue a vista.
+    if (tetoReal > 0.0f && player_mini_pagina_ativo()) g.sh = fmaxf(g.H - tetoReal / g.e, g.H * 0.60f);
+  }
   if (g.sh < 420.0f) g.sh = fminf(g.H, 420.0f);
   g.sy = g.H - g.sh * pa_saida(m.entra);
-  g.topo = g.sy + g.pad * 0.8f;
-  g.tabH = g.mobile ? 76.0f : 60.0f;
-  g.tabY = g.topo + 132.0f;
+  g.topo = g.sy + (g.mobile ? 24.0f : g.pad * 0.8f);
+  g.tabH = g.mobile ? fminf(132.0f / g.e, 78.0f) : 60.0f;
+  g.tabY = g.topo + (g.baixa ? 94.0f : 132.0f);
   g.cx = g.sx + g.pad;
   g.cw = g.sw - 2.0f * g.pad;
   g.cy = g.tabY + g.tabH + 22.0f;
-  g.ch = g.sy + g.sh - g.cy - g.pad * 0.6f;
+  g.ch = g.sy + g.sh - g.cy - fminf(g.pad, 48.0f) * 0.6f;
   if (g.ch < 120.0f) g.ch = 120.0f;
   g.gap = 18.0f;
-  g.cardW = g.mobile ? 252.0f : 236.0f;
-  g.cardH = g.mobile ? 136.0f : 112.0f;
+  g.cardW = 236.0f;
+  g.cardH = g.mobile ? 104.0f : 112.0f;
   // Celular estreito: dois cartoes por linha, sempre.
   if (g.cw < 2.0f * g.cardW + g.gap) g.cardW = (g.cw - g.gap) * 0.5f;
-  g.linhaH = g.mobile ? 132.0f : 84.0f;
-  g.linhasCom = g.mobile || retrato ? 4 : 3;
+  g.linhaH = 84.0f;
+  // Comentario: na TV, tres linhas em altura fixa; no toque, a altura do texto
+  // (ate seis linhas) e, na folha estreita, os numeros embaixo do nome.
+  g.linhasCom = g.mobile ? 6 : retrato ? 4 : 3;
+  g.comY = 56.0f + (g.mobile && g.cw < 800.0f ? 28.0f : 0.0f);
   g.comH = 64.0f + 30.0f * (float)g.linhasCom;
   return g;
+}
+
+// O texto de um item corrido, na largura dele sem o crescer do foco: a quebra
+// das linhas nao muda enquanto o cartao anima.
+#define CORPO_LD 30.0f
+static float corpoW(const Geo *g) { return g->cw - 44.0f; }
+static int corpoLinhas(const Geo *g, const Item *it) {
+  if (it->tipo == IT_TEXTO) return g->mobile ? LTTX_LINHAS : 14;   // no dedo rola: a descricao inteira
+  return g->linhasCom;
 }
 
 // Posicao de cada item no conteudo (y relativo ao topo da area).
@@ -460,10 +504,14 @@ static void dispor(const Geo *g) {
     if (x > 0.0f) { x = 0.0f; y = linhaFim + g->gap; }
     itX[i] = 0.0f; itY[i] = y; itW[i] = g->cw;
     switch (it->tipo) {
-      case IT_COMENT: itH[i] = g->comH; break;
+      case IT_COMENT: {
+        int n = !g->mobile ? 0 : it->com ? lttexto_linhas(TXT_ILHA_TEXTO, it->com->texto, corpoW(g)) : 1;
+        itH[i] = n ? g->comY + CORPO_LD * (float)(n < g->linhasCom ? n : g->linhasCom) + 14.0f : g->comH;
+        break;
+      }
       case IT_TEXTO: {
-        float h = txt_bloco_corta(TXT_ILHA_TEXTO, it->corpo, 255, 255, 255, 0, 0, g->cw - 48.0f, 30.0f, 0.0f, 14);
-        itH[i] = 64.0f + (h > 30.0f ? h : 30.0f);
+        float h = lttexto(TXT_ILHA_TEXTO, it->corpo, 0, 0, 0, 0, 0, corpoW(g), CORPO_LD, 0.0f, corpoLinhas(g, it));
+        itH[i] = 64.0f + (h > CORPO_LD ? h : CORPO_LD);
         break;
       }
       case IT_AVISO: itH[i] = 72.0f; break;
@@ -492,7 +540,7 @@ static int vizinho(int i, int dir) {
 }
 
 #ifdef NV_TOUCH_UI
-static ToqueRolagem toq;
+static ToqueRolagem toq, toqAbas;
 #endif
 static int rolagemLivre(void) {
 #ifdef NV_TOUCH_UI
@@ -501,9 +549,16 @@ static int rolagemLivre(void) {
   return 0;
 #endif
 }
+static int abasLivres(void) {
+#ifdef NV_TOUCH_UI
+  return toquerol_livre(&toqAbas);
+#else
+  return 0;
+#endif
+}
 static void soltarRolagem(void) {
 #ifdef NV_TOUCH_UI
-  toquerol_limpar(&toq);
+  toquerol_limpar(&toq); toquerol_limpar(&toqAbas);
 #endif
 }
 
@@ -530,9 +585,13 @@ int ltmenu_evento(const SDL_Event *e) {
   if (e->type != SDL_KEYDOWN) return 1;
   k = e->key.keysym.sym;
   soltarRolagem();
+  m.dedo = 0;
   g = geo();
   montar();
-  dispor(&g);
+  { float ant = gfx_escala();   // mede como o desenho mede
+    gfx_escala_sair(g.e);
+    dispor(&g);
+    gfx_escala_sair(ant); }
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE || k == SDLK_DELETE || k == SDLK_MENU ||
       k == SDLK_APPLICATION || k == SDLK_F10) {
     ltmenu_fechar();
@@ -593,11 +652,23 @@ void ltmenu_atualizar(float dt, Uint32 agora) {
 // --- ponteiro ---------------------------------------------------------------------
 static void ptrFechar(int a, int b) { (void)a; (void)b; ltmenu_fechar(); }
 static void ptrAbaFoco(int a, int b) { (void)b; m.zona = 0; irAba(a); }
-static void ptrAbaAtivar(int a, int b) { (void)b; m.zona = 0; irAba(a); }
+static void ptrAbaAtivar(int a, int b) { (void)b; m.zona = 0; m.dedo = layout_modo_mobile(); irAba(a); }
 static void ptrItemFoco(int a, int b) { (void)b; if (focavel(a)) { m.zona = 1; if (m.foco[m.aba] != a) m.focoT = 0.0f; m.foco[m.aba] = a; } }
-static void ptrItemAtivar(int a, int b) { (void)b; if (focavel(a)) { m.zona = 1; m.foco[m.aba] = a; ativar(a); } }
+static void ptrItemAtivar(int a, int b) {
+  (void)b;
+  if (!focavel(a)) return;
+  m.zona = 1; m.foco[m.aba] = a;
+  m.dedo = layout_modo_mobile();
 #ifdef NV_TOUCH_UI
-static int ptrRolar(const PonteiroRolagem *e) { return toquerol_evento(&toq, e); }
+  if (m.dedo) toq.livre = 1;   // a lista fica onde estava, nao vai atras do foco
+#endif
+  ativar(a);
+}
+#ifdef NV_TOUCH_UI
+static int ptrRolar(const PonteiroRolagem *e) {
+  if (e->fase == PONT_ROL_INICIO) return toquerol_evento(&toqAbas, e) || toquerol_evento(&toq, e);
+  return e->eixoY ? toquerol_evento(&toq, e) : toquerol_evento(&toqAbas, e);
+}
 #endif
 
 // --- desenho ----------------------------------------------------------------------
@@ -628,7 +699,7 @@ static GfxRect escalado(GfxRect r, float s) {
 
 static void desenharItem(const Geo *g, int i, float y0, float a) {
   const Item *it = &itens[i];
-  int foco = m.zona == 1 && m.foco[m.aba] == i && focavel(i);
+  int foco = m.zona == 1 && m.foco[m.aba] == i && focavel(i) && !m.dedo;
   GfxRect r = { g->cx + itX[i], y0 + itY[i], itW[i], itH[i] };
   int tr = foco ? 18 : 243, tg = foco ? 19 : 242, tb = foco ? 22 : 239;
   float raio = (it->tipo == IT_CARTAO ? 18.0f : 16.0f);
@@ -651,15 +722,22 @@ static void desenharItem(const Geo *g, int i, float y0, float a) {
       if (it->icone) {
         gfx_icone((GfxRect){ tx, y + 2.0f, 30.0f, 30.0f }, it->icone, tr / 255.0f, tg / 255.0f, tb / 255.0f, a);
         if (it->tit[0]) {
-          TxtLinha l = txt_linha_corta(TXT_G26B, it->tit, tr, tg, tb, 255, tw - 42.0f);
+          const char *tt = it->tit;
+          if (it->acao == AC_DEPOIS && (float)txt_largura(TXT_G26B, tt) > tw - 42.0f) tt = i18n("Ver depois");   // sem lugar
+          TxtLinha l = txt_linha_corta(TXT_G26B, tt, tr, tg, tb, 255, tw - 42.0f);
           txt_desenhar_alpha(l, tx + 42.0f, y + (34.0f - l.h) * 0.5f, a);
         }
       } else {
         TxtLinha l = txt_linha_corta(TXT_G26B, it->tit, tr, tg, tb, 255, tw);
         txt_desenhar_alpha(l, tx, y, a);
+        // O que vale agora leva o visto (cabendo ao lado do nome).
+        if (it->atual && (float)l.w + 40.0f <= tw)
+          gfx_icone((GfxRect){ r.x + r.w - 22.0f - 26.0f, y + ((float)l.h - 26.0f) * 0.5f, 26.0f, 26.0f }, "aj_check",
+                    tr / 255.0f, tg / 255.0f, tb / 255.0f, a);
       }
       if (it->sub[0]) {
-        TxtLinha s = txt_linha_corta(TXT_G18R, it->sub, tr, tg, tb, foco ? 200 : 150, tw);
+        const char *ap = it->curto[0] && (float)txt_largura(TXT_G18R, it->sub) > tw ? it->curto : it->sub;
+        TxtLinha s = txt_linha_corta(TXT_G18R, ap, tr, tg, tb, foco ? 200 : 150, tw);
         txt_desenhar_alpha(s, tx, r.y + r.h - 18.0f - s.h, a);
       }
       break;
@@ -672,10 +750,21 @@ static void desenharItem(const Geo *g, int i, float y0, float a) {
         x += 44.0f; ww -= 44.0f;
       }
       if (it->atual) ww -= 40.0f;
-      l = txt_linha_corta(TXT_G23B, it->tit, tr, tg, tb, 255, ww * 0.7f);
-      if (it->sub[0]) s = txt_linha_corta(TXT_G18R, it->sub, tr, tg, tb, foco ? 200 : 150, ww * 0.3f);
-      txt_desenhar_alpha(l, x, r.y + (r.h - l.h) * 0.5f, a);
-      if (s.w) txt_desenhar_alpha(s, x + ww - s.w, r.y + (r.h - s.h) * 0.5f, a);
+      // Na folha estreita o apoio que nao cabe ao lado desce para baixo do nome.
+      if (g->mobile && it->sub[0] && (float)(txt_largura(TXT_G23B, it->tit) + txt_largura(TXT_G18R, it->sub)) + 24.0f > ww) {
+        float yy;
+        l = txt_linha_corta(TXT_G23B, it->tit, tr, tg, tb, 255, ww);
+        s = txt_linha_corta(TXT_G18R, it->sub, tr, tg, tb, foco ? 200 : 150, ww);
+        yy = r.y + (r.h - (float)(l.h + s.h) - 2.0f) * 0.5f;
+        txt_desenhar_alpha(l, x, yy, a);
+        txt_desenhar_alpha(s, x, yy + (float)l.h + 2.0f, a);
+      } else {
+        float wl = g->mobile ? ww : ww * 0.7f;
+        l = txt_linha_corta(TXT_G23B, it->tit, tr, tg, tb, 255, wl);
+        if (it->sub[0]) s = txt_linha_corta(TXT_G18R, it->sub, tr, tg, tb, foco ? 200 : 150, g->mobile ? ww : ww * 0.3f);
+        txt_desenhar_alpha(l, x, r.y + (r.h - l.h) * 0.5f, a);
+        if (s.w) txt_desenhar_alpha(s, x + ww - s.w, r.y + (r.h - s.h) * 0.5f, a);
+      }
       if (it->atual)
         gfx_icone((GfxRect){ r.x + r.w - 22.0f - 28.0f, r.y + (r.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_check",
                   tr / 255.0f, tg / 255.0f, tb / 255.0f, a);
@@ -711,15 +800,20 @@ static void desenharItem(const Geo *g, int i, float y0, float a) {
         snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  \xc2\xb7  " : "", rr);
       }
       if (c->coracao) { size_t n = strlen(meta); snprintf(meta + n, sizeof meta - n, "%s\xe2\x99\xa5", n ? "  \xc2\xb7  " : ""); }
-      mt = txt_linha_corta(TXT_G18R, meta, tr, tg, tb, foco ? 190 : 140, r.x + r.w - 22.0f - x);
-      txt_desenhar_alpha(mt, x, y + 4.0f, a);
-      txt_bloco_corta(TXT_ILHA_TEXTO, c->texto, tr, tg, tb, tx, y + 40.0f, tw, 30.0f, a, g->linhasCom);
+      if (g->comY > 60.0f) {   // folha estreita: os numeros na linha de baixo
+        mt = txt_linha_corta(TXT_G18R, meta, tr, tg, tb, foco ? 190 : 140, tw);
+        txt_desenhar_alpha(mt, tx, y + 32.0f, a);
+      } else {
+        mt = txt_linha_corta(TXT_G18R, meta, tr, tg, tb, foco ? 190 : 140, r.x + r.w - 22.0f - x);
+        txt_desenhar_alpha(mt, x, y + 4.0f, a);
+      }
+      lttexto(TXT_ILHA_TEXTO, c->texto, tr, tg, tb, tx, r.y + g->comY, corpoW(g), CORPO_LD, a, g->linhasCom);
       break;
     }
     case IT_TEXTO: {
       TxtLinha l = txt_linha_corta(TXT_G20B, it->tit, tr, tg, tb, 200, tw);
       txt_desenhar_alpha(l, tx, r.y + 16.0f, a);
-      txt_bloco_corta(TXT_ILHA_TEXTO, it->corpo, tr, tg, tb, tx, r.y + 52.0f, tw, 30.0f, a, 14);
+      lttexto(TXT_ILHA_TEXTO, it->corpo, tr, tg, tb, tx, r.y + 52.0f, corpoW(g), CORPO_LD, a, corpoLinhas(g, it));
       break;
     }
     default: break;
@@ -732,13 +826,16 @@ void ltmenu_desenhar(Uint32 agora) {
   Geo g;
   float a, y, rolAlvo, maxRol;
   char buf[200], t1[24], t2[24];
+  int naPagina = player_mini_pagina_ativo();
+  float escAnt;
   (void)agora;
   if (!m.aberto && m.entra <= 0.004f) return;
   if (!legacytube_tocando()) return;
   in = legacytube_info();
   vid = legacytube_item_atual();
-  ESCALA_INI();
+  escAnt = gfx_escala();
   g = geo();
+  gfx_escala_sair(g.e);
   a = pa_saida(m.entra);
   if (pa_nivel() == PA_PARADO) a = m.aberto ? 1.0f : 0.0f;
   montar();
@@ -749,8 +846,10 @@ void ltmenu_desenhar(Uint32 agora) {
     ponteiro_alvo(g.sx, g.sy, g.sw, g.sh, NULL, NULL, 0, 0);         // a folha: anteparo
   }
   // Veu sobre o video e a folha (solida: barata na GPU fraca, legivel em HDR).
-  gfx_cor((GfxRect){ 0, 0, g.W, g.sy }, 0.0f, 0.0f, 0.0f, 0.0f, 0.32f * a);
-  gfx_cor((GfxRect){ g.sx, g.sy, g.sw, g.sh + 40.0f }, 30.0f / (g.sh + 40.0f), 0.055f, 0.06f, 0.075f, 0.95f * a);
+  // Por cima da pagina do video, o veu cobre tudo e a folha e fechada: o texto
+  // da pagina aparecia por tras dela e pelos lados.
+  gfx_cor((GfxRect){ 0, 0, g.W, naPagina ? g.H : g.sy }, 0.0f, 0.0f, 0.0f, 0.0f, 0.32f * a);
+  gfx_cor((GfxRect){ g.sx, g.sy, g.sw, g.sh + 40.0f }, 30.0f / (g.sh + 40.0f), 0.055f, 0.06f, 0.075f, (naPagina ? 1.0f : 0.95f) * a);
 
   // CABECALHO: titulo, meta (canal, visualizacoes, curtidas, nao gostei), o
   // capitulo e o trecho do SponsorBlock a frente; o tempo a direita.
@@ -795,25 +894,31 @@ void ltmenu_desenhar(Uint32 agora) {
     if (n[0]) { size_t k = strlen(meta); snprintf(meta + k, sizeof meta - k, "%s\xe2\x96\xb2 %s", k ? "  \xc2\xb7  " : "", n); }
     ltp_numero_curto(ajustes_lt_dislike() ? dis : -1, n, sizeof n);
     if (n[0]) { size_t k = strlen(meta); snprintf(meta + k, sizeof meta - k, "  \xe2\x96\xbc %s", n); }
-    lm = txt_linha_corta(TXT_G20M, meta, 243, 242, 239, 170, w);
+    lm = txt_linha_corta(TXT_G20M, meta, 243, 242, 239, 170, g.baixa ? w * 0.42f : w);
     txt_desenhar_alpha(lm, x, g.topo + 48.0f, a);
-    // Capitulo + trecho a frente.
+    // Capitulo + trecho a frente: na linha deles; no celular deitado, na da meta.
     {
-      float xx = x;
+      float xx = g.baixa && lm.w > 0 ? x + (float)lm.w + 34.0f : x, yc = g.topo + (g.baixa ? 48.0f : 86.0f);
       int k = ltp_capitulo_em(in->c, in->nc, pos);
       LtTrecho tr;
       if (k >= 0) {
         char c[160], cn[40];
         snprintf(cn, sizeof cn, i18n("Capítulo %d"), k + 1);
         snprintf(c, sizeof c, "%s \xc2\xb7 %s", cn, in->c[k].nome);
-        { TxtLinha lc = txt_linha_corta(TXT_G20B, c, 243, 242, 239, 230, (w - wTempo) * 0.6f);
-          txt_desenhar_alpha(lc, xx, g.topo + 86.0f, a);
+        { TxtLinha lc = txt_linha_corta(TXT_G20B, c, 243, 242, 239, 230, (x + w - wTempo - xx) * 0.6f);
+          txt_desenhar_alpha(lc, xx, yc, a);
           xx += lc.w + 28.0f; }
       }
       if (legacytube_trecho_proximo(pos, 90.0, &tr)) {
-        TxtLinha ls = txt_linha_corta(TXT_G20M, i18n("Patrocínio à frente · pula sozinho"), 255, 200, 87, 255, x + w - wTempo - xx - 22.0f);
-        gfx_cor((GfxRect){ xx, g.topo + 86.0f + 9.0f, 10.0f, 10.0f }, 0.5f, 1.0f, 0.78f, 0.34f, a);
-        txt_desenhar_alpha(ls, xx + 20.0f, g.topo + 86.0f, a);
+        const char *av = i18n("Patrocínio à frente · pula sozinho");
+        float cabe = x + w - wTempo - xx - 22.0f;
+        TxtLinha ls;
+        if (g.mobile && (float)txt_largura(TXT_G20M, av) > cabe) av = i18n("Patrocínio");   // sem lugar: so o nome
+        if (cabe > 60.0f) {
+          ls = txt_linha_corta(TXT_G20M, av, 255, 200, 87, 255, cabe);
+          gfx_cor((GfxRect){ xx, yc + 9.0f, 10.0f, 10.0f }, 0.5f, 1.0f, 0.78f, 0.34f, a);
+          txt_desenhar_alpha(ls, xx + 20.0f, yc, a);
+        }
       }
     }
   }
@@ -821,26 +926,47 @@ void ltmenu_desenhar(Uint32 agora) {
   // ABAS (pilulas): a que vale, cheia; a do foco, branca.
   {
     float x0 = g.sx + g.pad, xw = g.sw - 2.0f * g.pad, x, xs[AB_N], ws[AB_N], tot = 0.0f;
+    float vx = g.mobile ? g.sx : x0 - 8.0f, vw = g.mobile ? g.sw : xw + 16.0f;   // no toque a fileira vai ate a borda
     char nb[AB_N][64];
     TxtLinha ls[AB_N];
     for (int i = 0; i < AB_N; i++) {
       const char *nm = nomeAba(i, nb[i], sizeof nb[i]);
       ls[i] = txt_linha(TXT_G21B, nm, 243, 242, 239, 255);
-      ws[i] = (float)ls[i].w + (g.mobile ? 52.0f : 44.0f);
-      xs[i] = tot; tot += ws[i] + 12.0f;
     }
-    // A aba em vigor sempre a vista (rola a fileira no celular estreito).
-    { float alvo = m.abaRol;
-      if (xs[m.aba] - alvo < 0.0f) alvo = xs[m.aba];
-      if (xs[m.aba] + ws[m.aba] - alvo > xw) alvo = xs[m.aba] + ws[m.aba] - xw;
-      if (alvo > tot - 12.0f - xw) alvo = fmaxf(0.0f, tot - 12.0f - xw);
-      m.abaRol = alvo; }
-    gfx_recorte(x0 - 8.0f, g.tabY - 8.0f, xw + 16.0f, g.tabH + 16.0f);
+    // No toque, quando nem todas cabem, a folga cresce ate a borda da tela cortar
+    // uma aba no meio: e o que diz que a fileira continua.
+    for (float folga = g.mobile ? 48.0f : 44.0f; ; folga += 4.0f) {
+      float borda = vx + vw - x0;
+      int cortada = 0;
+      tot = 0.0f;
+      for (int i = 0; i < AB_N; i++) {
+        ws[i] = (float)ls[i].w + folga;
+        xs[i] = tot; tot += ws[i] + 12.0f;
+        if (borda - xs[i] >= 40.0f && xs[i] + ws[i] - borda >= 28.0f) cortada = 1;
+      }
+      if (!g.mobile || cortada || tot - 12.0f <= xw || folga >= 72.0f) break;
+    }
+    // A aba em vigor sempre a vista, com a ponta da vizinha (rola a fileira na
+    // folha estreita; o dedo tambem rola, e ela fica onde ele deixou).
+    { float maxAbas = fmaxf(0.0f, tot - 12.0f - xw), alvo = m.abaRol, folga = g.mobile ? 60.0f : 0.0f;
+      if (!abasLivres()) {
+        if (xs[m.aba] - alvo < folga) alvo = xs[m.aba] - folga;
+        if (xs[m.aba] + ws[m.aba] - alvo > xw - folga) alvo = xs[m.aba] + ws[m.aba] - xw + folga;
+      }
+      alvo = anim_clamp(alvo, 0.0f, maxAbas);
+      if (abasLivres() || pa_nivel() == PA_PARADO || m.entra < 0.98f || fabsf(alvo - m.abaRol) < 0.5f) m.abaRol = alvo;
+      else m.abaRol = anim_mola(m.abaRol, alvo, 1.0f / 60.0f, 16.0f);
+#ifdef NV_TOUCH_UI
+      toquerol_vincular(&toqAbas, (GfxRect){ vx, g.tabY - 8.0f, vw, g.tabH + 16.0f }, gfx_escala(), 0.0f, maxAbas, 0, &m.abaRol);
+#endif
+    }
+    gfx_recorte(vx, g.tabY - 8.0f, vw, g.tabH + 16.0f);
     for (int i = 0; i < AB_N; i++) {
       GfxRect r;
-      int foco = m.zona == 0 && i == m.aba, sel = i == m.aba;
+      int foco = m.zona == 0 && i == m.aba && !m.dedo, sel = i == m.aba;
       x = x0 + xs[i] - m.abaRol;
       r = (GfxRect){ x, g.tabY, ws[i], g.tabH };
+      if (r.x + r.w <= vx || r.x >= vx + vw) continue;   // fora da vista: nem desenha nem recebe o dedo
       if (foco) gfx_cor(r, 0.5f, 0.953f, 0.949f, 0.937f, a);
       else if (sel) gfx_cor(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.18f * a);
       else gfx_cor(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.05f * a);
@@ -848,7 +974,7 @@ void ltmenu_desenhar(Uint32 agora) {
         TxtLinha d = txt_linha(TXT_G21B, nomeAba(i, nb[i], sizeof nb[i]), TINTA, 255);
         txt_desenhar_alpha(d, r.x + (r.w - d.w) * 0.5f, r.y + (r.h - d.h) * 0.5f, a);
       } else txt_desenhar_alpha(ls[i], r.x + (r.w - ls[i].w) * 0.5f, r.y + (r.h - ls[i].h) * 0.5f, (sel ? 1.0f : 0.72f) * a);
-      if (ponteiro_ativo() && m.aberto && r.x + r.w > x0 && r.x < x0 + xw)
+      if (ponteiro_ativo() && m.aberto)
         ponteiro_alvo(r.x, r.y - 6.0f, r.w, r.h + 12.0f, ptrAbaFoco, ptrAbaAtivar, i, 0);
     }
     gfx_sem_recorte();
@@ -874,6 +1000,7 @@ void ltmenu_desenhar(Uint32 agora) {
   if (m.aberto) ponteiro_rolagem(ptrRolar);
 #endif
   y = g.cy - m.rol[m.aba];
+  lttexto_faixa(g.cy - 12.0f, g.cy + g.ch);
   gfx_recorte(g.cx - 24.0f, g.cy - 12.0f, g.cw + 48.0f, g.ch + 12.0f);
   for (int i = 0; i < nItens; i++) {
     if (y + itY[i] + itH[i] < g.cy - 12.0f || y + itY[i] > g.cy + g.ch) continue;
@@ -882,7 +1009,8 @@ void ltmenu_desenhar(Uint32 agora) {
       ponteiro_alvo_faixa(g.cx + itX[i], y + itY[i], itW[i], itH[i], g.cy, g.cy + g.ch, ptrItemFoco, ptrItemAtivar, i, 0);
   }
   gfx_sem_recorte();
-  ESCALA_FIM();
+  lttexto_faixa(-1e9f, 1e9f);
+  gfx_escala_sair(escAnt);
 }
 
 // --- capitulos e storyboard no player ------------------------------------------------
