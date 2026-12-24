@@ -311,6 +311,7 @@ Branch `feat/music-addons`, Android only. Compile-checked and logic-tested only:
 - "Install unknown apps" is asked before the download. From Android 11 on, giving that permission closes the app, and the next start deletes the downloaded file.
 - The download needs three times the file's size in free space. It comes in 8 MB pieces and continues where it stopped. Without libcurl each answer goes through Java's memory, which could not hold the whole file.
 - Android's installer opens by itself only if the card is still open when the download ends.
+- On a device with several Android users, removing the old app for one user leaves the copy of the others, and Android then still refuses the new one. It has to be removed for every user.
 - To add another source: a line in `FONTES`, a row in Settings, and its package name in `<queries>` in the manifest.
 
 **Code:** `src/outraverrel.c/.h` (reading the list, choosing the file, the change log; no network), `src/outraver.c/.h` (download, checks, what the buttons offer), `OutraVersao.kt` (Android's side), `src/ajustes_ux_outraver.inc` and `src/ajustes_ux_outraver_desenho.inc` (rows and card).
@@ -347,6 +348,13 @@ Branch `feat/music-addons`, Android only. Compile-checked and logic-tested only:
 | One stray OK disconnected Google Drive / the YouTube account | The row called `lgd_desconectar()` immediately | Confirmation dialog with Cancel focused (`src/ajustes.c`, `src/ajustes_ux_ilha.inc`). The revoke it also did was removed in step 2: it would break every other device on the same Google account |
 | Nuvio sign-in code impossible to type (32 hex in a URL) | Only `start_tv_login_session` was used | Short code via `start_device_login_session`, old flow as fallback (`src/sessao.c`, `src/login.c`, `src/nuvem.c`) |
 | Live TV add-ons asked for movie/series subtitles | Subtitle request ignored the `types`/`idPrefixes` the manifest declares for `subtitles` | `aceitaLegenda` (`src/addons.c`) |
+| Play waited for every add-on before starting (2.0.9.104) | "Wait for add-ons" was 5 s by default, and failover waited up to 65 s | Default is Instant (a saved old default of 5 s is changed once): the first links get 1.5 s to settle, then the best one plays. A longer wait can still be chosen (9981286dd) |
+| Some LegacyTube videos stopped or never started (2.0.9.104) | YouTube gives some anonymous visitors only the first minute of any video, then refuses; the app kept that bad answer for 20 minutes | The limited visitor is detected and replaced; a video that is really refused goes back to its page with a message (`LegacyTube.kt`, `src/legacytube.c`, 86ba418b3) |
+| No space key in the app keyboard | The space was missing or a tiny key after "9" | A wide space bar in its own row in every free-text field: `TECLADO_ALFA_BUSCA`, `_NOME`, `_TUDO` (`src/teclado.c`, aa5484ac4) |
+| LegacyMusic search did nothing on touch screens held sideways | The results were never drawn there, and Done threw the text away | `src/lmstudio_ui.c`, `src/lmstudio_busca.inc` (aa5484ac4) |
+| Player buttons too small on touch screens held sideways | The 85 % text size also shrank the smallest allowed button size, so touch screens got the TV sizes | LegacyMusic, Live TV, corner player and music island have their own touch sizes; TV sizes unchanged (ef8e2f444) |
+| LegacyTube search out of reach on touch screens held sideways | Nine tabs pushed it off the edge | The search is fixed at the end of the bar and the tabs can be dragged (`src/legacytubeui.c`, 51684447a) |
+| Signing out and in while a watched mark was being sent could freeze the app | Locks taken in two orders | One order everywhere: profile lock, `tokTrava`, `dadosTrava` (ca11fc77b) |
 
 ## 5. Test devices and results
 
@@ -395,6 +403,10 @@ How to take a new release:
 - New UI text must be translated in all 31 language files.
 
 ## 8. Pending
+
+**LegacyTube watch page** (not started, mockups waiting for approval): the video plays in a box on its page, with Up next, Comments and Details beside it; Down from full screen goes back to the page without stopping the video. Notes for the code: `player_mini_no_guia` can already draw in any rectangle but refuses anything that is not a channel; the box must not move while the lists scroll, because each size change makes a new video surface.
+
+**Fixes of 2026-12-24** (the rows of section 4 that name a commit): checked with programs on a computer only, not built as an APK. To check on devices: Play starts in about 1.5 s, a LegacyTube video past its first minute, the space bar, LegacyMusic and LegacyTube search and the button sizes on a landscape touch screen.
 
 **Music add-ons and My server** (`feat/music-addons`): no APK build yet, on hold until Kurt says so. The 147 new texts are machine-translated, checked by script (nothing missing, printf markers, alphabet) and read again by a second AI reader per language (95 corrections), not by native speakers.
 
