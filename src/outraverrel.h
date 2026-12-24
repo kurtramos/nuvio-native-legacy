@@ -84,8 +84,11 @@ void ov_ler_instalado(const char *dados, OvInst *i);
 int ov_apk_certo(int fonte, const char *dados, char *cert);
 
 // O que o botao oferece. *outraBuild = 1 quando a versao e a mesma e o arquivo
-// da pagina e outro (o Namer troca o APK sem mudar o numero).
-enum { OVA_NADA = 0, OVA_INSTALAR, OVA_ATUALIZAR, OVA_ABRIR };
-int ov_acao(const OvInst *i, const OvRel *r, int *outraBuild);
+// da pagina e outro (o Namer troca o APK sem mudar o numero). OVA_TROCAR: no
+// lugar do prebuild esta um beta antigo do Nuvio Legacy+. Ate a 2.0.9.38 eles
+// saiam com o mesmo ID de app; continuam na TV de quem passou para o Legacy+, e
+// a linha do Namer dizia "Em dia (2.0.9.37)" de um app que nao e o dele.
+enum { OVA_NADA = 0, OVA_INSTALAR, OVA_ATUALIZAR, OVA_ABRIR, OVA_TROCAR };
+int ov_acao(int fonte, const OvInst *i, const OvRel *r, int *outraBuild);
 
 #endif

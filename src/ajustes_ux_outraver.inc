@@ -110,11 +110,13 @@ static void ovNova(const OvInfo *o, char *d, size_t n) {
   if (o->outraBuild) ovData(o->novaMs, data, sizeof data);
   if (data[0]) snprintf(d, n, "%s (%s)", o->nova, data); else snprintf(d, n, "%s", o->nova);
 }
-// "2.0.7 · nova: 2.0.8", "Em dia (2.0.8)" ou so o numero.
+// "2.0.7 · nova: 2.0.8", "Em dia (2.0.8)", "2.0.9.37 · beta antigo do Legacy+"
+// ou so o numero.
 static void ovInstalada(const OvInfo *o, char *d, size_t n) {
   char nova[80];
   ovNova(o, nova, sizeof nova);
   if (o->acao == OVA_ATUALIZAR) snprintf(d, n, i18n("%s · nova: %s"), o->instalada, nova);
+  else if (o->acao == OVA_TROCAR) snprintf(d, n, i18n("%s · beta antigo do Legacy+"), o->instalada);
   else if (o->nova[0]) snprintf(d, n, i18n("Em dia (%s)"), o->instalada);
   else snprintf(d, n, "%s", o->instalada);
 }

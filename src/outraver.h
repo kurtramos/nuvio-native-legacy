@@ -23,7 +23,7 @@ enum {
   OVE_BAIXANDO, OVE_CONFERINDO,
   OVE_PRONTO,           // baixado e conferido: falta confirmar no instalador
   OVE_PERMISSAO,        // falta permitir que este app instale outros; a tela do Android abriu
-  OVE_REMOVER,          // baixado e conferido, mas a instalada tem outra assinatura: sai primeiro
+  OVE_REMOVER,          // baixado e conferido, mas o Android nao o poe por cima da instalada: ela sai primeiro
   OVE_SEM_ESPACO,       // daqui para baixo, o motivo de nao ter dado
   OVE_NAO_CONFERE,      // o arquivo que veio nao e o da lista, ou nao e deste app: apagado
   OVE_FALHOU
@@ -37,7 +37,7 @@ typedef struct {
   int  lista;           // OVC_*
   int  acao;            // OVA_*
   int  outraBuild;      // a mesma versao, com outro arquivo na pagina
-  int  tiraAntes;       // atualizar vai pedir para remover a instalada
+  int  tiraAntes;       // o que o botao oferece vai pedir para remover a instalada
   int  faltaMb;         // quanto precisa haver livre, em OVE_SEM_ESPACO
   char instalada[32];   // "" = nao esta neste aparelho
   char nova[32];        // a mais alta com arquivo para Android; "" = nao se sabe ou nao ha

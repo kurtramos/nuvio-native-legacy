@@ -200,6 +200,10 @@ static const char *ovSituacao(const OvInfo *o, int *alerta) {
     case OVE_FALHOU:      return i18n("Não foi possível agora. Tente novamente.");
     default: break;
   }
+  if (o->estado == OVE_PARADO && o->acao == OVA_TROCAR) {
+    snprintf(b, sizeof b, i18n("A versão instalada (%s) é um beta antigo do Nuvio Legacy+, que usava o mesmo ID de app. Ela sai primeiro, com o login e os ajustes dela. Este app não muda."), o->instalada);
+    return b;
+  }
   if (o->estado == OVE_PARADO && o->tiraAntes)
     return i18n("O Android não instala esta versão por cima da que você tem: a assinatura é outra. A antiga sai primeiro, com o login e os ajustes dela. Este app não muda.");
   *alerta = 0;

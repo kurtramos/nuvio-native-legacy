@@ -43,7 +43,7 @@ typedef struct {
   unsigned logGer;
   OvInst inst;
   long long semHashMs;              // a instalacao cujo arquivo nao deu para ler: nao insistir
-  char arq[640], arqHash[65], arqCert[65];   // o APK baixado e conferido; "" = nenhum
+  char arq[640], arqHash[65], arqCert[65], arqVersao[32];   // o APK baixado e conferido; "" = nenhum
   int entregue;                     // o instalador recebeu esse APK
   long long entregueMs;             // a instalacao que havia nessa hora (0 = nenhuma)
   // So do fio da tela:
@@ -155,6 +155,12 @@ static void listar(int i) {
   o->lista = achou >= 0 ? OVC_OK : OVC_SEM_RESPOSTA;
   // O GitHub nao respondeu agora: vale o que ele ja disse antes.
   if (achou >= 0) o->rel = r;
+  // O APK baixado ja nao e o da pagina: o cartao volta a oferecer o de agora.
+  // Senao a antiga sairia para entrar um que ja nasce velho.
+  if (achou >= 0 && o->arq[0] && strcmp(o->arqHash, r.hash) &&
+      (o->estado == OVE_PRONTO || o->estado == OVE_PERMISSAO || o->estado == OVE_REMOVER)) {
+    o->estado = OVE_PARADO; o->abrirSozinho = 0;
+  }
   if (log && (!o->log || strcmp(log, o->log))) { char *velho = o->log; o->log = log; log = velho; o->logGer++; }
   SDL_UnlockMutex(mtx);
   free(log);
@@ -242,8 +248,15 @@ static int baixarPara(Ov *o, const char *parcial, const OvRel *r) {
   return e;
 }
 
-static int outraAssinatura(const OvInst *i, const char *cert) {
-  return i->instalado && i->cert[0] && strcmp(i->cert, cert) != 0;
+// Com o mutex: o app que esta aqui precisa sair para um APK assinado por `cert`
+// entrar (NULL = ainda nao se sabe por quem)? O Android nao troca a assinatura
+// de um app, nem volta a um numero menor, como o do prebuild depois de um beta
+// antigo do Legacy+.
+static int saiAntes(const Ov *o, const char *cert) {
+  const OvInst *i = &o->inst;
+  int outra;
+  return i->instalado && (!cert || (i->cert[0] && strcmp(i->cert, cert)) ||
+                          ov_acao((int)(o - ov), i, &o->rel, &outra) == OVA_TROCAR);
 }
 
 // O APK mora em <cache>/atualizacao, a pasta que o FileProvider entrega ao
@@ -256,6 +269,7 @@ static int baixar(int i, const OvRel *r) {
   char dir[520], parcial[640], pronto[640], velho[640], hex[65], dados[256] = "", cert[65];
   struct statvfs fs;
   struct stat st;
+  OvInst apk;
   int e = OVE_PRONTO;
   // O que se baixou antes ja nao serve (a pagina trocou o arquivo).
   SDL_LockMutex(mtx);
@@ -284,12 +298,16 @@ static int baixar(int i, const OvRel *r) {
     remove(pronto);
     return OVE_NAO_CONFERE;
   }
+  // Depois do pacote, o que se le do APK tem a forma do que se le do instalado.
+  memset(&apk, 0, sizeof apk);
+  ov_ler_instalado(strchr(dados, '\t') + 1, &apk);
   SDL_LockMutex(mtx);
   snprintf(o->arq, sizeof o->arq, "%s", pronto);
   memcpy(o->arqHash, r->hash, sizeof o->arqHash);
   memcpy(o->arqCert, cert, sizeof o->arqCert);
+  memcpy(o->arqVersao, apk.versao, sizeof o->arqVersao);
   o->entregue = 0;
-  if (outraAssinatura(&o->inst, cert)) e = OVE_REMOVER;
+  if (saiAntes(o, cert)) e = OVE_REMOVER;
   SDL_UnlockMutex(mtx);
   return e;
 }
@@ -359,18 +377,19 @@ static void lerInstalado(int i, Uint32 agora) {
   SDL_LockMutex(mtx);
   ov_ler_instalado(d, &o->inst);
   if (o->arq[0]) {
-    int nossa = o->inst.instalado && !strcmp(o->inst.cert, o->arqCert);
+    // A versao tambem: com a mesma assinatura, a pessoa pode ter posto outra a mao.
+    int nossa = o->inst.instalado && !strcmp(o->inst.cert, o->arqCert) && !strcmp(o->inst.versao, o->arqVersao);
     if (o->entregue && nossa && o->inst.ms != o->entregueMs) {
       // Instalou o APK que saiu daqui: ele ja cumpriu o papel (sao 70 a 85 MB).
       memcpy(o->inst.hash, o->arqHash, sizeof o->inst.hash);
       memcpy(apagar, o->arq, sizeof apagar);
       o->arq[0] = 0; o->entregue = 0; o->abrirSozinho = 0;
       if (o->estado == OVE_PRONTO || o->estado == OVE_PERMISSAO) o->estado = OVE_PARADO;
-    } else if (o->estado == OVE_REMOVER && !outraAssinatura(&o->inst, o->arqCert)) {
+    } else if (o->estado == OVE_REMOVER && !saiAntes(o, o->arqCert)) {
       // A antiga saiu: segue para o instalador, se a pessoa ainda esta no cartao.
       o->estado = OVE_PRONTO;
       o->abrirSozinho = cartaoAgora == i;
-    } else if ((o->estado == OVE_PRONTO || o->estado == OVE_PERMISSAO) && outraAssinatura(&o->inst, o->arqCert)) {
+    } else if ((o->estado == OVE_PRONTO || o->estado == OVE_PERMISSAO) && saiAntes(o, o->arqCert)) {
       o->estado = OVE_REMOVER;
       o->abrirSozinho = 0;
     }
@@ -387,16 +406,19 @@ static void lerInstalado(int i, Uint32 agora) {
 
 void outraver_info(int i, OvInfo *x) {
   Ov *o;
+  int temApk;
   memset(x, 0, sizeof *x);
   if (!valida(i)) return;
   o = &ov[i];
   if (!o->leu) lerInstalado(i, SDL_GetTicks());   // a busca dos Ajustes mostra a linha fora da pagina
   SDL_LockMutex(mtx);
   x->estado = o->estado; x->pct = o->pct; x->lista = o->lista; x->faltaMb = o->faltaMb;
-  x->acao = ov_acao(&o->inst, &o->rel, &x->outraBuild);
-  // Quem troca de chave a cada versao nunca atualiza por cima.
+  x->acao = ov_acao(i, &o->inst, &o->rel, &x->outraBuild);
+  // Quem troca de chave a cada versao (cert NULL) nunca atualiza por cima; com o
+  // APK da pagina ja aqui, vale a assinatura dele.
+  temApk = o->arq[0] && !strcmp(o->arqHash, o->rel.hash);
   x->tiraAntes = o->estado == OVE_REMOVER ||
-    (x->acao == OVA_ATUALIZAR && !o->arq[0] && (!ov_fonte(i)->cert || outraAssinatura(&o->inst, ov_fonte(i)->cert)));
+    ((x->acao == OVA_ATUALIZAR || x->acao == OVA_TROCAR) && saiAntes(o, temApk ? o->arqCert : ov_fonte(i)->cert));
   snprintf(x->instalada, sizeof x->instalada, "%s", o->inst.versao);
   snprintf(x->nova, sizeof x->nova, "%s", o->rel.versao);
   x->novaMs = o->rel.ms;
@@ -415,7 +437,7 @@ char *outraver_log(int i) {
 }
 
 int outraver_botoes(const OvInfo *o, int b[OV_BOTOES]) {
-  int n = 0, tem = o->instalada[0] != 0, por = tem ? OVB_ATUALIZAR : OVB_INSTALAR;
+  int n = 0, tem = o->instalada[0] != 0, por = tem && o->acao != OVA_TROCAR ? OVB_ATUALIZAR : OVB_INSTALAR;
   switch (o->estado) {
     case OVE_BAIXANDO: b[n++] = OVB_CANCELAR; break;
     case OVE_CONFERINDO: break;
@@ -423,7 +445,7 @@ int outraver_botoes(const OvInfo *o, int b[OV_BOTOES]) {
     case OVE_REMOVER: b[n++] = OVB_REMOVER; break;
     case OVE_SEM_ESPACO: case OVE_NAO_CONFERE: case OVE_FALHOU: b[n++] = OVB_REPETIR; break;
     default:
-      if (o->acao == OVA_INSTALAR || o->acao == OVA_ATUALIZAR) b[n++] = por;
+      if (o->acao == OVA_INSTALAR || o->acao == OVA_ATUALIZAR || o->acao == OVA_TROCAR) b[n++] = por;
       else if (o->lista == OVC_SEM_RESPOSTA && !tem) b[n++] = OVB_REPETIR;
   }
   if (tem) b[n++] = OVB_ABRIR;
@@ -455,7 +477,7 @@ static void baixarAgora(Ov *o, int comLista) {
   int pronto, sai, nasce;
   SDL_LockMutex(mtx);
   pronto = o->arq[0] && !strcmp(o->arqHash, o->rel.hash);
-  sai = pronto && outraAssinatura(&o->inst, o->arqCert);
+  sai = pronto && saiAntes(o, o->arqCert);
   SDL_UnlockMutex(mtx);
   if (sai) { por(o, OVE_REMOVER, 0); return; }
   if (pronto) { abrirInstalador(o); return; }

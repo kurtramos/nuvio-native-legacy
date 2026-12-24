@@ -156,25 +156,41 @@ static void instalado(void) {
   memset(&i, 0, sizeof i); memset(&p, 0, sizeof p);
   ov_ler_instalado(NULL, &i); CHECA(!i.instalado);
   ov_ler_instalado("", &i); CHECA(!i.instalado && !i.versao[0]);
-  CHECA(ov_acao(&i, &p, &outra) == OVA_NADA);
+  CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_NADA);
   strcpy(p.versao, "2.0.9"); strcpy(p.irmaos[0], "aa"); strcpy(p.irmaos[1], "bb"); p.nIrmaos = 2;
-  CHECA(ov_acao(&i, &p, &outra) == OVA_INSTALAR && !outra);
+  CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_INSTALAR && !outra);
   ov_ler_instalado("2.0.9-strictdebug\tc1\t100\t/data/app/x/base.apk", &i);
   CHECA(i.instalado && !strcmp(i.versao, "2.0.9") && !strcmp(i.cert, "c1") && i.ms == 100 && !strcmp(i.arquivo, "/data/app/x/base.apk") && !i.hash[0]);
   // Sem o hash do instalado, o mesmo numero conta como em dia.
-  CHECA(ov_acao(&i, &p, &outra) == OVA_ABRIR && !outra);
-  strcpy(i.hash, "bb"); CHECA(ov_acao(&i, &p, &outra) == OVA_ABRIR && !outra);
-  strcpy(i.hash, "zz"); CHECA(ov_acao(&i, &p, &outra) == OVA_ATUALIZAR && outra);
+  CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_ABRIR && !outra);
+  strcpy(i.hash, "bb"); CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_ABRIR && !outra);
+  strcpy(i.hash, "zz"); CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_ATUALIZAR && outra);
   // A mesma instalacao guarda o hash; outra (por cima, ou outro app no lugar) perde.
   ov_ler_instalado("2.0.9-strictdebug\tc1\t100\t/data/app/x/base.apk", &i); CHECA(!strcmp(i.hash, "zz"));
   ov_ler_instalado("2.0.9-strictdebug\tc1\t200\t/data/app/x/base.apk", &i); CHECA(!i.hash[0]);
   strcpy(i.hash, "zz"); ov_ler_instalado("2.0.9-strictdebug\tc2\t200\t/data/app/x/base.apk", &i); CHECA(!i.hash[0]);
   strcpy(i.hash, "zz"); ov_ler_instalado("2.0.9-strictdebug\tc2\t200\t/data/app/y/base.apk", &i); CHECA(!i.hash[0]);
-  ov_ler_instalado("2.0.8\tc1\t1\t/x", &i); CHECA(ov_acao(&i, &p, &outra) == OVA_ATUALIZAR && !outra);
-  strcpy(i.hash, "aa"); CHECA(ov_acao(&i, &p, &outra) == OVA_ABRIR);   // o arquivo e o da pagina, diga o que disser o numero
-  strcpy(i.hash, "zz"); CHECA(ov_acao(&i, &p, &outra) == OVA_ATUALIZAR && !outra);
-  ov_ler_instalado("2.1.0\tc1\t1\t/x", &i); strcpy(i.hash, "zz"); CHECA(ov_acao(&i, &p, &outra) == OVA_ABRIR && !outra);   // nunca volta atras
-  memset(&p, 0, sizeof p); CHECA(ov_acao(&i, &p, &outra) == OVA_ABRIR);
+  ov_ler_instalado("2.0.8\tc1\t1\t/x", &i); CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_ATUALIZAR && !outra);
+  strcpy(i.hash, "aa"); CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_ABRIR);   // o arquivo e o da pagina, diga o que disser o numero
+  strcpy(i.hash, "zz"); CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_ATUALIZAR && !outra);
+  ov_ler_instalado("2.1.0\tc1\t1\t/x", &i); strcpy(i.hash, "zz"); CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_ABRIR && !outra);   // nunca volta atras
+  // Os betas do Legacy+ ate a 2.0.9.38 usavam o ID do prebuild: nao sao dele, mesmo sem ler o arquivo.
+  { static const struct { const char *v; int quer; } B[] = { { "2.0.9.1", OVA_TROCAR }, { "2.0.9.27", OVA_TROCAR }, { "2.0.9.37", OVA_TROCAR }, { "2.0.9.38", OVA_TROCAR },
+      { "2.0.9.39", OVA_ABRIR }, { "2.0.9.104", OVA_ABRIR }, { "2.0.9.0", OVA_ABRIR }, { "2.0.90.1", OVA_ABRIR }, { "2.0.915", OVA_ABRIR }, { "2.0.8.37", OVA_ATUALIZAR }, { "12.0.9.37", OVA_ABRIR } };
+    size_t k;
+    char d[80];
+    for (k = 0; k < sizeof B / sizeof *B; k++) {
+      snprintf(d, sizeof d, "%s-strictdebug\tc1\t%d\t/x", B[k].v, 50 + (int)k); ov_ler_instalado(d, &i);
+      CHECA(!strcmp(i.versao, B[k].v) && !i.hash[0]);
+      if (ov_acao(OV_NAMER, &i, &p, &outra) != B[k].quer || outra) { printf("FALHOU: %s no lugar do prebuild\n", B[k].v); falhas++; }
+      CHECA(ov_acao(OV_ESTAVEL, &i, &p, &outra) == (B[k].quer == OVA_ATUALIZAR ? OVA_ATUALIZAR : OVA_ABRIR));
+    }
+    ov_ler_instalado("2.0.9.37-strictdebug\tc1\t1\t/x", &i);
+    strcpy(p.versao, "2.1.0"); CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_TROCAR);   // e o que esta instalado, nao o numero da pagina, que diz de quem ele e
+    strcpy(i.hash, "zz"); CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_TROCAR && !outra);
+    strcpy(i.hash, "bb"); CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_ABRIR);         // a menos que o arquivo seja o da pagina
+  }
+  memset(&p, 0, sizeof p); CHECA(ov_acao(OV_NAMER, &i, &p, &outra) == OVA_ABRIR);
   ov_ler_instalado("?\t\t1\t", &i); CHECA(i.instalado && i.versao[0] && !i.cert[0] && !i.arquivo[0]);
   ov_ler_instalado("", &i); CHECA(!i.instalado && !i.hash[0]);
 

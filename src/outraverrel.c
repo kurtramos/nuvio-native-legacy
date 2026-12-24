@@ -411,13 +411,20 @@ int ov_apk_certo(int fonte, const char *dados, char *cert) {
   return !f->cert || !strcmp(cert, f->cert);
 }
 
-int ov_acao(const OvInst *i, const OvRel *r, int *outraBuild) {
+// "2.0.9.1" a "2.0.9.38": so os betas do Legacy+ tem o quarto numero, e da
+// 2.0.9.39 em diante eles sao space.nuvio.legacyplus.
+static int betaAntigo(int fonte, const char *v) {
+  return fonte == OV_NAMER && comeca(v, "2.0.9.") && atoi(v + 6) >= 1 && atoi(v + 6) <= 38;
+}
+
+int ov_acao(int fonte, const OvInst *i, const OvRel *r, int *outraBuild) {
   int k;
   *outraBuild = 0;
   if (!i->instalado) return r->versao[0] ? OVA_INSTALAR : OVA_NADA;
   if (!r->versao[0]) return OVA_ABRIR;
   // O arquivo e um dos desta release: em dia, diga o que disser o numero.
   for (k = 0; i->hash[0] && k < r->nIrmaos; k++) if (!strcmp(i->hash, r->irmaos[k])) return OVA_ABRIR;
+  if (betaAntigo(fonte, i->versao)) return OVA_TROCAR;
   if (ov_mais_nova(r->versao, i->versao)) return OVA_ATUALIZAR;
   if (i->hash[0] && !ov_mais_nova(i->versao, r->versao)) { *outraBuild = 1; return OVA_ATUALIZAR; }
   return OVA_ABRIR;

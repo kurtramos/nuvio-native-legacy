@@ -363,6 +363,13 @@ static void instalarDoZero(void) {
   apertar(0, OVB_ABRIR); CHECA(aberturas[0] == 1 && !aberturas[1]);
   CHECA(listas[0] == 1 && !remocoes[0]);
 
+  zerar("pos outra a mao");                // a assinatura e a mesma, e nao e o APK que saiu daqui
+  cartao(0); apertar(0, OVB_INSTALAR); quadros(0); CHECA(instalacoes[0] == 1);
+  instalar(0, "2.0.7", ESTE, 5, "/nao/existe"); passo(3000, 1, 0); assentar(); quadros(0);
+  CHECA(ver(0)->estado == OVE_PRONTO && o.acao == OVA_ATUALIZAR && !strcmp(o.instalada, "2.0.7") && existe("outra-estavel-2.0.8.apk") && botoesSao(0, OVB_ATUALIZAR, OVB_ABRIR, 0));
+  apertar(0, OVB_ATUALIZAR); CHECA(instalacoes[0] == 2 && nPedidos == 2);
+  instalar(0, "2.0.8", ESTE, 6, "/nao/existe"); passo(3000, 1, 0); assentar(); CHECA(ver(0)->acao == OVA_ABRIR && naPasta(0) == 0);
+
   zerar("ja baixado");                    // o arquivo certo ja esta la: nenhum pedido
   { char c[700]; FILE *f; cartao(0); snprintf(c, sizeof c, "%s/atualizacao/outra-estavel-2.0.8.apk", pasta); f = fopen(c, "wb"); if (!f) exit(2);
     fwrite(arq[ARQ_D].p, 1, (size_t)arq[ARQ_D].n, f); fclose(f); }
@@ -504,6 +511,8 @@ static void trocarDeAssinatura(void) {
   instalar(1, "2.0.8-strictdebug", CERTO1, 1, "/nao/existe"); cartao(1); apertar(1, OVB_ATUALIZAR); quadros(1);
   removeRet = 0; apertar(1, OVB_REMOVER); CHECA(ver(1)->estado == OVE_FALHOU);
   removeRet = 1; apertar(1, OVB_REPETIR); CHECA(ver(1)->estado == OVE_REMOVER && nPedidos == 2);   // o arquivo ja esta ai
+  removeRet = 0; apertar(1, OVB_REMOVER); outraver_cartao(1);                                       // aberto de novo, diz que a antiga sai
+  CHECA(ver(1)->estado == OVE_PARADO && o.tiraAntes && botoesSao(1, OVB_ATUALIZAR, OVB_ABRIR, 0));
 
   zerar("o original com outra assinatura"); // a compilacao de alguem com o mesmo pacote
   instalar(0, "2.0.7", CERTO1, 1, "/nao/existe"); cartao(0); CHECA(ver(0)->tiraAntes);
@@ -517,6 +526,34 @@ static void trocarDeAssinatura(void) {
   zerar("mudou por fora");
   cartao(1); apertar(1, OVB_INSTALAR); quadros(1); CHECA(instalacoes[1] == 1);
   instalar(1, "2.0.7-strictdebug", CERTO1, 1, "/nao/existe"); passo(3000, 1, 1); assentar(); CHECA(ver(1)->estado == OVE_REMOVER && instalacoes[1] == 1);
+}
+
+// Os betas do Legacy+ ate a 2.0.9.38 saiam com o ID de app do prebuild, e ficaram na TV de
+// quem passou para o Legacy+: a linha do Namer dizia "Em dia (2.0.9.37)".
+static void betaAntigoDoLegacy(void) {
+  zerar("beta antigo do Legacy+");
+  instalar(1, "2.0.9.37-strictdebug", CERTO1, 1, "/nao/existe"); cartao(1);
+  CHECA(ver(1)->acao == OVA_TROCAR && o.tiraAntes && !strcmp(o.instalada, "2.0.9.37") && !strcmp(o.nova, "2.0.9") && botoesSao(1, OVB_INSTALAR, OVB_ABRIR, 0));
+  podeInstalar = 2; apertar(1, OVB_INSTALAR); CHECA(ver(1)->estado == OVE_PERMISSAO && !nPedidos && botoesSao(1, OVB_INSTALAR, OVB_ABRIR, 0));
+  podeInstalar = 1; apertar(1, OVB_INSTALAR); quadros(1);
+  CHECA(ver(1)->estado == OVE_REMOVER && !instalacoes[1] && !remocoes[1] && botoesSao(1, OVB_REMOVER, OVB_ABRIR, 0));
+  apertar(1, OVB_ABRIR); CHECA(aberturas[1] == 1);
+  apertar(1, OVB_REMOVER); inst[1].tem = 0; passo(4000, 1, 1); assentar();
+  CHECA(remocoes[1] == 1 && instalacoes[1] == 1 && ver(1)->estado == OVE_PRONTO && o.acao == OVA_INSTALAR && botoesSao(1, OVB_INSTALAR, 0, 0));
+  instalar(1, "2.0.9-strictdebug", CERTO2, 9, "/nao/existe"); passo(4000, 1, 1); assentar();
+  CHECA(ver(1)->estado == OVE_PARADO && o.acao == OVA_ABRIR && !o.tiraAntes && !strcmp(o.instalada, "2.0.9") && naPasta(0) == 0);
+
+  // O Android nao volta a um numero menor, nem com a mesma assinatura.
+  zerar("beta antigo com a assinatura do APK");
+  instalar(1, "2.0.9.32-strictdebug", CERTO2, 1, "/nao/existe"); cartao(1); CHECA(ver(1)->tiraAntes);
+  apertar(1, OVB_INSTALAR); quadros(1); CHECA(ver(1)->estado == OVE_REMOVER && !instalacoes[1]);
+  passo(4000, 1, 1); assentar(); CHECA(ver(1)->estado == OVE_REMOVER);                      // disse nao na tela do Android
+  removeRet = 0; apertar(1, OVB_REMOVER); outraver_cartao(1); CHECA(ver(1)->estado == OVE_PARADO && o.tiraAntes);
+  apertar(1, OVB_INSTALAR); quadros(1); CHECA(ver(1)->estado == OVE_REMOVER && !instalacoes[1] && nPedidos == 2);
+  zerar("beta antigo posto com o APK ja baixado");
+  cartao(1); apertar(1, OVB_INSTALAR); quadros(1); CHECA(instalacoes[1] == 1);
+  instalar(1, "2.0.9.32-strictdebug", CERTO2, 1, "/nao/existe"); passo(3000, 1, 1); assentar();
+  CHECA(ver(1)->estado == OVE_REMOVER && instalacoes[1] == 1);
 }
 
 static void mesmoNumero(void) {
@@ -559,6 +596,18 @@ static void aPaginaMudou(void) {
   outraver_cartao(0); quadros(0); CHECA(!strcmp(ver(0)->nova, "2.0.10"));
   nPedidos = 0; apertar(0, OVB_INSTALAR); quadros(0);
   CHECA(nPedidos == 2 && instalacoes[0] == 1 && existe("outra-estavel-2.0.10.apk") && !existe("outra-estavel-2.0.8.apk") && naPasta(0) == 1);
+  // Baixada, e a antiga ainda por sair: ela nao sai para entrar um arquivo que a pagina ja trocou.
+  zerar("o arquivo mudou antes de a antiga sair");
+  instalar(1, "2.0.8-strictdebug", CERTO1, 1, "/nao/existe"); cartao(1); apertar(1, OVB_ATUALIZAR); quadros(1); CHECA(ver(1)->estado == OVE_REMOVER);
+  pag[1].modo = PAG_FORA; for (k = 0; k < 400; k++) passo(1000, 1, -1);
+  outraver_cartao(1); quadros(1); CHECA(listas[1] == 2 && ver(1)->estado == OVE_REMOVER);       // sem resposta, vale o que se sabe
+  pag[1].modo = PAG_OK; pag[1].arquivo = ARQ_C; pag[1].quando = "2026-12-05T10:00:00Z";
+  outraver_cartao(1); quadros(1); CHECA(ver(1)->estado == OVE_PARADO && o.tiraAntes && !remocoes[1] && botoesSao(1, OVB_ATUALIZAR, OVB_ABRIR, 0));
+  apertar(1, OVB_ATUALIZAR); quadros(1); CHECA(ver(1)->estado == OVE_REMOVER && !strcmp(ov[1].arqHash, arq[ARQ_C].hash) && naPasta(0) == 1);
+  zerar("o arquivo mudou, e a assinatura da vez calhava");
+  instalar(1, "2.0.8-strictdebug", CERTO2, 1, "/nao/existe"); cartao(1); apertar(1, OVB_ATUALIZAR); quadros(1); CHECA(ver(1)->estado == OVE_PRONTO && instalacoes[1] == 1 && !o.tiraAntes);
+  passo(16, 1, -1); pag[1].arquivo = ARQ_C; for (k = 0; k < 400; k++) passo(1000, 1, -1);
+  outraver_cartao(1); quadros(1); CHECA(ver(1)->estado == OVE_PARADO && o.tiraAntes && instalacoes[1] == 1);   // a do novo ainda nao se sabe
   zerar("versao nova no meio do caminho");  // o endereco antigo da 404; tentar de novo acha o novo
   cartao(0); strcpy(pag[0].versao, "2.0.10"); apertar(0, OVB_INSTALAR); CHECA(ver(0)->estado == OVE_FALHOU && nPedidos == OV_TENTATIVAS);
   apertar(0, OVB_REPETIR); quadros(0); CHECA(ver(0)->estado == OVE_PRONTO && instalacoes[0] == 1 && existe("outra-estavel-2.0.10.apk"));
@@ -605,6 +654,7 @@ int main(int argc, char **argv) {
   arquivoErrado();
   espaco();
   trocarDeAssinatura();
+  betaAntigoDoLegacy();
   mesmoNumero();
   aPaginaMudou();
   asDuasAoMesmoTempo();
