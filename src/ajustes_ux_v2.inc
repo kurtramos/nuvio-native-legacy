@@ -925,7 +925,7 @@ static void aj2GradeCartaoDesenhar(int s, float f) {
   aj2MenuValor(s, vb, sizeof vb);
   // A value that does not fit loses its last " · part" instead of ending in "Fonte..."
   { char *c;
-    while ((float)txt_largura(TXT_V3_VALOR, vb) > tw && (c = strstr(vb, " · ")) != NULL) {
+    while ((float)txt_largura_cru(TXT_V3_VALOR, vb) > tw && (c = strstr(vb, " · ")) != NULL) {
       char *u = c;
       while ((c = strstr(c + 1, " · ")) != NULL) u = c;
       *u = 0;

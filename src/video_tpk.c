@@ -5215,6 +5215,16 @@ static int firstFrameGateAtivo(void) {
 // o zoom experimental ligado. ROI com origem negativa nunca foi visto no 4/5 (#426)
 // e apaga o plano na Tizen 9 (#188), entao as demais familias ficam no quadro
 // inteiro encaixado. A prova visual do cover nesta TV ainda e do dono.
+static int modoAss(void) {
+  static int logado = -1;
+  int m = tizenMaior >= 4 && tizenMaior <= 6 ? MKVFIX_ASS_ANULAR : MKVFIX_ASS_ESCONDER;
+  if (logado != m) {
+    logado = m;
+    printf("[mkvfix] ASS tracks and the TV: %s (Tizen %d)\n", m == MKVFIX_ASS_ANULAR ? "Void" : "Hidden", tizenMaior);
+    fflush(stdout);
+  }
+  return m;
+}
 static int coverCartao(void) { return tizenMaior == 6 || NV_TPK_ZOOM_ROI || zoomRoi; }
 // O modo EFETIVO: home.c abre o furo e trailer.c espera o recorte por aqui.
 int video_tpk_cartao_cover(void) { return coverCartao() && !cartaoSemCover; }

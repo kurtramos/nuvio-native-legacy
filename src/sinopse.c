@@ -283,7 +283,7 @@ static float textoCompleto(TxtEstilo estilo, float x, float y, float w, float le
     if (top + lead < leitor.scroll || top > leitor.scroll + leitor.pagina) continue;
     memcpy(linha, leitor.texto + leitor.linhas[i].inicio, n); linha[n] = 0;
     txt_desenhar_alpha(leitor.ficha ? txt_linha_bruta(estilo, linha, GFX_TOK_BYTES(NV_C_GLASS_FG), 255)
-                                    : txt_linha(estilo, linha, 243, 242, 239, 255),
+                                    : txt_linha_cru(estilo, linha, 243, 242, 239, 255),
                        x, y + top - leitor.scroll, 1);
   }
   return (float)leitor.nLinhas * lead;

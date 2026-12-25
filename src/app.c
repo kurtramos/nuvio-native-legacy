@@ -15656,6 +15656,7 @@ void app_encerrar(void) {
   player_som_platina_encerrar();
   esportes_cancelar();
   avisos_encerrar();   // saida limpa: apaga a marca de sessao viva
+  audioext_memoria_descarregar();   // o ultimo ajuste de sincronia ainda na espera
   diario_gravar_agora();
   farolsinal_sair();     // modelo, estado e fichas do Farol vao para o disco
   farolcompor_encerrar();

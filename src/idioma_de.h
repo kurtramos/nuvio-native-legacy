@@ -9998,7 +9998,6 @@
   T("O ícone na lista de apps da TV é o do pacote instalado e não muda: a troca vale dentro do app.", "The TV app list uses the installed package icon. This choice changes the icon inside the app."),
   T("O último código continua valendo.", "Der letzte Code gilt weiterhin."),
   T("O último vídeo não abriu · ver o motivo", "Das letzte Video ließ sich nicht öffnen · Grund ansehen"),
-  T("OK", "Okay"),
   T("OK   Abrir", "OK   Öffnen"),
   T("OK   Abrir ou fechar o grupo", "OK   Gruppe öffnen oder schließen"),
   T("OK   Alterar o valor", "OK   Wert ändern"),

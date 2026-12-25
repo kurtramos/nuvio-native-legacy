@@ -9998,7 +9998,6 @@
   T("O ícone na lista de apps da TV é o do pacote instalado e não muda: a troca vale dentro do app.", "The TV app list uses the installed package icon. This choice changes the icon inside the app."),
   T("O último código continua valendo.", "Mã cuối vẫn còn hiệu lực."),
   T("O último vídeo não abriu · ver o motivo", "Video gần nhất không mở · xem lý do"),
-  T("OK", "được rồi"),
   T("OK   Abrir", "OK   Mở"),
   T("OK   Abrir ou fechar o grupo", "OK   Mở hoặc đóng nhóm"),
   T("OK   Alterar o valor", "OK   Đổi giá trị"),

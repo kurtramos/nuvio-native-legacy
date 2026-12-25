@@ -9998,7 +9998,6 @@
   T("O ícone na lista de apps da TV é o do pacote instalado e não muda: a troca vale dentro do app.", "The TV app list uses the installed package icon. This choice changes the icon inside the app."),
   T("O último código continua valendo.", "Az utolsó kód még érvényes."),
   T("O último vídeo não abriu · ver o motivo", "Az utolsó videó nem nyílt meg · ok megtekintése"),
-  T("OK", "OK"),
   T("OK   Abrir", "OK   Megnyitás"),
   T("OK   Abrir ou fechar o grupo", "OK   Csoport megnyitása vagy bezárása"),
   T("OK   Alterar o valor", "OK   Érték módosítása"),

@@ -9999,7 +9999,6 @@
   T("O ícone na lista de apps da TV é o do pacote instalado e não muda: a troca vale dentro do app.", "TV 앱 목록에는 설치된 패키지 아이콘이 사용됩니다. 이 선택은 앱 안의 아이콘을 바꿉니다."),
   T("O último código continua valendo.", "The last code still works."),
   T("O último vídeo não abriu · ver o motivo", "The last video didn't open · see why"),
-  T("OK", "OK"),
   T("OK   Abrir", "OK   열기"),
   T("OK   Abrir ou fechar o grupo", "OK   그룹 열기 또는 닫기"),
   T("OK   Alterar o valor", "OK   값 변경"),

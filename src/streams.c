@@ -11134,14 +11134,14 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
         // ryEy3: label-s 18; o nome no peso do corpo ($glass-fg-66) e o da aba
         // escolhida no forte ($glass-fg); a contagem no peso da legenda, 66.
         // Linhas brancas: a tinta entra no desenho, e a largura vai de um peso ao outro.
-        const char *nm = i<0?"Onde ver":i?provedores[i]:"Todos";
-        nome[qidx]=txt_linha_corta(txt_papel_vod(NV_TXT_LABEL_S_SIZE, NV_TXT_BODY_WEIGHT),nm,255,255,255,255,260);
-        forte[qidx]=txt_linha_corta(txt_papel_vod(NV_TXT_LABEL_S_SIZE, 700),nm,255,255,255,255,260);
+        const char *nm = i<0?i18n("Onde ver"):i?provedores[i]:i18n("Todos");
+        nome[qidx]=txt_linha_corta_cru(txt_papel_vod(NV_TXT_LABEL_S_SIZE, NV_TXT_BODY_WEIGHT),nm,255,255,255,255,260);
+        forte[qidx]=txt_linha_corta_cru(txt_papel_vod(NV_TXT_LABEL_S_SIZE, 700),nm,255,255,255,255,260);
         num[qidx]=txt_linha(txt_papel_vod(NV_TXT_LABEL_S_SIZE, NV_TXT_CAPTION_WEIGHT),q,255,255,255,255);
         iw[qidx]=anim_mistura((float)nome[qidx].w,(float)forte[qidx].w,fs[qidx])+6.0f+num[qidx].w+36.0f+(i==serversTab?28:0);
         continue;
       }
-      nome[qidx]=txt_linha_corta(polida?TXT_PAPEL_CAPTION:TXT_HERO_META,i<0?"Onde ver":i?provedores[i]:"Todos",255,255,255,255,260);
+      nome[qidx]=txt_linha_corta_cru(polida?TXT_PAPEL_CAPTION:TXT_HERO_META,i<0?i18n("Onde ver"):i?provedores[i]:i18n("Todos"),255,255,255,255,260);
       num[qidx]=txt_linha(polida?TXT_PAPEL_CAPTION:TXT_PG_FIM,q,255,255,255,255);
       iw[qidx]=nome[qidx].w+(polida?8.0f:10.0f)+num[qidx].w+(polida?34.0f:44.0f)+(i==serversTab?28:0); }
     int ini=-1; float soma;

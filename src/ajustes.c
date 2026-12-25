@@ -13510,6 +13510,7 @@ static void riscoFolhaEvento(SDL_Keycode k) {
 }
 static void desenhaRiscoFolha(void);
 static void desenhaFolhaFalha(void);
+static void desenhaFolhaExtAudio(void);
 static void desenhaFolhaFiltros(void);
 static void desenhaFolhaDebrid(void);
 
@@ -16980,7 +16981,8 @@ static void ajDesenharTudo(Uint32 agora) {
   if (pfTela && triBladeLayout()) afPerfilPedir();
   else if (pfTela) pfDesenhar();
   else pfFaixaEdicao();
-  if (triBladeLayout()) {
+  if (frAberta == 9) desenhaFolhaExtAudio();   // "Audio from another version": its own window in every layout
+  else if (triBladeLayout()) {
     ffFechando = 0;
     if (frAberta) ajFolhaPedir(frAberta == 6 ? AF_FILTROS : frAberta <= 2 ? AF_PERMITIDOS : AF_ORDEM, 0);
     if (capFolha) ajFolhaPedir(AF_PERMITIDOS, 0);

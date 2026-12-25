@@ -9998,7 +9998,6 @@
   T("O ícone na lista de apps da TV é o do pacote instalado e não muda: a troca vale dentro do app.", "قائمة تطبيقات التلفاز تستخدم أيقونة الحزمة المثبتة. هذا الاختيار يغيّر الأيقونة داخل التطبيق."),
   T("O último código continua valendo.", "الرمز الأخير ما زال صالحًا."),
   T("O último vídeo não abriu · ver o motivo", "آخر فيديو لم يُفتح · انظر السبب"),
-  T("OK", "حسنًا"),
   T("OK   Abrir", "OK   فتح"),
   T("OK   Abrir ou fechar o grupo", "OK   فتح المجموعة أو إغلاقها"),
   T("OK   Alterar o valor", "OK   تغيير القيمة"),

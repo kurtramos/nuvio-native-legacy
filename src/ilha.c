@@ -2688,7 +2688,7 @@ static float layoutDiarioTV(GfxRect m, float a, int desenha) {
     float cr, cg, cb;
     ajustes_acento(&cr, &cg, &cb);
     gfx_icone((GfxRect){x, y + 1, 32, 32}, modalM.icone, cr, cg, cb, a);
-    TxtLinha l = txt_linha_corta(TXT_VOD_28B, modalM.titulo, GFX_TOK_BYTES(NV_C_GLASS_FG),
+    TxtLinha l = txt_linha_corta_cru(TXT_VOD_28B, modalM.titulo, GFX_TOK_BYTES(NV_C_GLASS_FG),
                                  255, w - 48.0f);
     txt_desenhar_alpha(l, x + 48.0f, y + (34.0f - l.h) * .5f, a);
   }
@@ -2757,7 +2757,7 @@ static float layoutModalPergunta(GfxRect m, float a, int desenha) {
   {
     float tx = c->icone[0] ? x + 44.0f : x;
     float tw = c->icone[0] ? cw - 44.0f : cw;
-    TxtLinha t = txt_linha_corta(TXT_LOG_T34, c->titulo, 243, 242, 239, 255, tw);
+    TxtLinha t = txt_linha_corta_cru(TXT_LOG_T34, c->titulo, 243, 242, 239, 255, tw);
     if (desenha) txt_desenhar_alpha(t, tx, y, ad);
   }
   y += 48.0f;
@@ -2819,7 +2819,7 @@ static float layoutPilulaCrescida(GfxRect m, const PilulaCrescida *c, float a, i
   if (semArte) {   // CfpGh e TlcHt: titulo, frase e, no resultado, as opcoes votadas
     float ad = desenha ? a : 0.0f;
     if (ad > 0.0f) {
-      TxtLinha t = txt_linha_corta(TXT_PAPEL_TITLE, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, cw);
+      TxtLinha t = txt_linha_corta_cru(TXT_PAPEL_TITLE, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, cw);
       txt_desenhar_alpha(t, cx, y + 17.0f - (float)t.h * 0.5f, ad);
     }
     y += 34.0f;
@@ -2871,7 +2871,7 @@ static float layoutPilulaCrescida(GfxRect m, const PilulaCrescida *c, float a, i
   if (semArte) ;
   else if (cartaz) {   // titulo 28/700 e a frase, centrados na altura do cartaz
     y = ay + (lh - 34.0f - 7.0f - 27.0f) * 0.5f;
-    TxtLinha t = txt_linha_corta(TXT_PAPEL_TITLE, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, cw);
+    TxtLinha t = txt_linha_corta_cru(TXT_PAPEL_TITLE, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, cw);
     txt_desenhar_alpha(t, cx, y + 17.0f - (float)t.h * 0.5f, a);
     y += 34.0f + 7.0f;
     const char *f = c->texto && c->texto[0] ? c->texto : c->linha;
@@ -2893,9 +2893,9 @@ static float layoutPilulaCrescida(GfxRect m, const PilulaCrescida *c, float a, i
       y += MD_LOGO_H;
     } else {
       // Sem logo, o nome; o longo quebra em duas linhas (DAK98).
-      TxtLinha t = txt_linha(TXT_PAPEL_DISPLAY, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255);
+      TxtLinha t = txt_linha_cru(TXT_PAPEL_DISPLAY, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255);
       if ((float)t.w <= cw) { txt_desenhar_alpha(t, cx, y, a); y += (float)t.h; }
-      else y += txt_bloco_corta(TXT_PAPEL_DISPLAY, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), cx, y, cw, (float)t.h * 1.02f, a, 2);
+      else y += txt_bloco_corta_cru(TXT_PAPEL_DISPLAY, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), cx, y, cw, (float)t.h * 1.02f, a, 2);
     }
     y += 12.0f;
     if (c->linha && c->linha[0]) {
@@ -3032,7 +3032,7 @@ static float layoutModalAviso(GfxRect m, float a, int desenha) {
     }
     if (c->fala[0]) {
       y += 12.0f;
-      float fh = txt_bloco_corta(TXT_PAPEL_BODY, c->fala, GFX_TOK_BYTES(NV_C_GLASS_FG),
+      float fh = txt_bloco_corta_cru(TXT_PAPEL_BODY, c->fala, GFX_TOK_BYTES(NV_C_GLASS_FG),
                                  cx + 18.0f, y, cw - 18.0f, 28.0f, desenha ? ad : 0.0f, 3);
       if (desenha) gfx_cor((GfxRect){ cx, y + 2.0f, 3.0f, fh - 4.0f }, 0.0f,
                            GFX_TOK_RGB(NV_C_GLASS_FG), GFX_TOK_A(NV_C_GLASS_DIVIDER) * ad);
@@ -3563,7 +3563,7 @@ static void desenharModal(GfxRect m, float a) {
         if (tr.w * pr > 4.0f)
           gfx_cor((GfxRect){ tr.x, tr.y, tr.w * pr, tr.h }, 0.5f, GFX_TOK_RGB(NV_C_TEXT_PRIMARY), a); }
       { float tx = capa.x + capa.w + 20.0f, tw = m.x + m.w - pad - tx, ty = y0 + 1.0f;
-        TxtLinha lt = txt_linha_corta(TXT_PAPEL_TITLE, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, tw);
+        TxtLinha lt = txt_linha_corta_cru(TXT_PAPEL_TITLE, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, tw);
         txt_desenhar_alpha(lt, tx, ty + 16.0f - (float)lt.h * 0.5f, a);
         ty += 38.0f;
         if (c->serie && c->t > 0 && c->e > 0) {
@@ -3644,12 +3644,12 @@ static void desenharModal(GfxRect m, float a) {
     } else {
       // Titulo longo sem logo quebra em ate duas linhas (mockup DAK98), em
       // vez de virar reticencias na primeira.
-      TxtLinha t = txt_linha(TXT_TITULO3, c->titulo, 246, 247, 252, 255);
+      TxtLinha t = txt_linha_cru(TXT_TITULO3, c->titulo, 246, 247, 252, 255);
       if ((float)t.w <= cw) {
         txt_desenhar_alpha(t, cx, y, a);
         y += (float)t.h;
       } else {
-        y += txt_bloco_corta(TXT_TITULO3, c->titulo, 246, 247, 252, cx, y, cw, (float)t.h * 1.02f, a, 2);
+        y += txt_bloco_corta_cru(TXT_TITULO3, c->titulo, 246, 247, 252, cx, y, cw, (float)t.h * 1.02f, a, 2);
       }
     } }
   y += 14.0f;

@@ -9998,7 +9998,6 @@
   T("O ícone na lista de apps da TV é o do pacote instalado e não muda: a troca vale dentro do app.", "The TV app list uses the installed package icon. This choice changes the icon inside the app."),
   T("O último código continua valendo.", "上一个码仍然有效。"),
   T("O último vídeo não abriu · ver o motivo", "上一个视频没能打开 · 查看原因"),
-  T("OK", "好的"),
   T("OK   Abrir", "OK   打开"),
   T("OK   Abrir ou fechar o grupo", "OK   展开或收起分组"),
   T("OK   Alterar o valor", "OK   更改数值"),

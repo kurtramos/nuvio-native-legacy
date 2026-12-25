@@ -9998,7 +9998,6 @@
   T("O ícone na lista de apps da TV é o do pacote instalado e não muda: a troca vale dentro do app.", "The TV app list uses the installed package icon. This choice changes the icon inside the app."),
   T("O último código continua valendo.", "Poslednji kod i dalje važi."),
   T("O último vídeo não abriu · ver o motivo", "Poslednji video se nije otvorio · vidi zašto"),
-  T("OK", "OK"),
   T("OK   Abrir", "OK   Otvori"),
   T("OK   Abrir ou fechar o grupo", "OK   Otvori ili zatvori grupu"),
   T("OK   Alterar o valor", "OK   Promeni vrednost"),

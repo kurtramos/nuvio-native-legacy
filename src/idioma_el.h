@@ -9998,7 +9998,6 @@
   T("O ícone na lista de apps da TV é o do pacote instalado e não muda: a troca vale dentro do app.", "The TV app list uses the installed package icon. This choice changes the icon inside the app."),
   T("O último código continua valendo.", "Ο τελευταίος κωδικός ισχύει ακόμα."),
   T("O último vídeo não abriu · ver o motivo", "Το τελευταίο βίντεο δεν άνοιξε · δες γιατί"),
-  T("OK", "ΟΚ"),
   T("OK   Abrir", "OK   Άνοιγμα"),
   T("OK   Abrir ou fechar o grupo", "OK   Άνοιγμα ή κλείσιμο της ομάδας"),
   T("OK   Alterar o valor", "OK   Αλλαγή τιμής"),

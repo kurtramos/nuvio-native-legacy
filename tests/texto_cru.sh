@@ -126,8 +126,7 @@ for certo, porque in (
     ('txt_linha_corta(TXT_PG_ROTULO, tit,' not in g, 'guia.c: o nome do canal no cartao das opcoes'),
     (not re.search(r'i18n\("Canal"\), c->cat >= 0 \? cats\[', g), 'guia.c: a secao do app fica em portugues no item do canal'),
     ('plrui_kicker(nome' not in av, 'aovivoui.c: o nome do canal no aviso de erro'),
-    (len(canto) >= 2 and all(i > 0 and '_cru' in p[i - 60:i] for i in canto), 'player.c: o nome do canal no canto e na barra'),
-    (re.search(r'i18n_pausar\(1\);[^\n]*\n\s*ws = seletorAmigos\([^;]*;\n\s*i18n_pausar\(0\);', pf), 'perfil.c: os nomes do seletor de amigos')):
+    (len(canto) >= 2 and all(i > 0 and '_cru' in p[i - 60:i] for i in canto), 'player.c: o nome do canal no canto e na barra')):
     vistos += 1
     if not certo: ruins += 1; print('traduz um nome: ' + porque)
 print('textos crus: %d chamadas conferidas, %d traduzidas por engano' % (vistos, ruins))

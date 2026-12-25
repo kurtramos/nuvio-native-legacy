@@ -5856,6 +5856,10 @@ void video_buscar(double segundos) {
 }
 
 #ifdef NV_WEBOS
+// The live picture-quality cap (faixas.c, aovivoui.c) exists on Android only.
+int  video_qualidade_suportada(void) { return 0; }
+void video_qualidade_max(int h) { (void)h; }
+int  video_qualidade_max_atual(void) { return 0; }
 // The intro auto-skip retry (player.c, #21), as on the .tpk: a seek still on
 // its way (resting, sent without seekDone, or waiting for video.c's own retry).
 int video_busca_em_voo(void) { return seekEm || seekEnvEm || seekRetryEm; }

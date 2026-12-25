@@ -9998,7 +9998,6 @@
   { "O ícone na lista de apps da TV é o do pacote instalado e não muda: a troca vale dentro do app.", "The TV app list uses the installed package icon. This choice changes the icon inside the app." },
   { "O último código continua valendo.", "The last code still works." },
   { "O último vídeo não abriu · ver o motivo", "The last video didn't open · see why" },
-  { "OK", "OK" },
   { "OK   Abrir", "OK   Open" },
   { "OK   Abrir ou fechar o grupo", "OK   Open or close the group" },
   { "OK   Alterar o valor", "OK   Change the value" },
