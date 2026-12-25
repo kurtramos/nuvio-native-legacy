@@ -2385,6 +2385,11 @@ TxtLinha txt_linha_corta_enfase(TxtEstilo estilo, const char *s, int r, int g,
                                 int enfase) {
   return cortaFamilia(estilo, s, r, g, b, a, maxW, familia, enfase);
 }
+TxtLinha txt_linha_corta_enfase_cru(TxtEstilo estilo, const char *s, int r, int g,
+                                    int b, int a, float maxW, TxtFamilia familia,
+                                    int enfase) {
+  return cortaPronta(estilo, s ? s : "", r, g, b, a, maxW, familia, enfase);
+}
 
 static void desenhaBlocoLinha(TxtEstilo estilo, const char *s, int r, int g, int b,
                               float x, float y, float larg, float alpha,

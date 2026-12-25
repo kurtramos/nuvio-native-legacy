@@ -60,6 +60,9 @@ TxtLinha txt_linha_corta(TxtEstilo s, const char *t, int r, int g, int b, int a,
   if (s == TXT_TV_ROTULO) viuRotuloTv = 1;
   return l;
 }
+// O nome do perfil e a inicial: sem i18n, e nao sao o rotulo do item.
+TxtLinha txt_linha_cru(TxtEstilo s, const char *t, int r, int g, int b, int a) { return txt_linha(s, t, r, g, b, a); }
+TxtLinha txt_linha_corta_cru(TxtEstilo s, const char *t, int r, int g, int b, int a, float max) { (void)max; return txt_linha(s, t, r, g, b, a); }
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float a) { (void)x; (void)y; (void)a; (void)l; }
 int txt_largura(TxtEstilo s, const char *t) { (void)s; return (int)strlen(t) * 12; }
 float txt_tracking(TxtEstilo s, const char *t, int r, int g, int b,

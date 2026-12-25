@@ -697,7 +697,7 @@ static void desenhaRodape(const MenuGeo *g, float e, float alpha, float foco, fl
       corAvatar(p ? p->corHex : NULL, &cr, &cg, &cb);
       gfx_cor(av, 0.5f, cr, cg, cb, alpha);
       inicialDe(p ? p->nome : NULL, ini, sizeof ini);
-      { TxtLinha l = txt_linha(TXT_V2_KBD18, ini, 255, 255, 255, 255);
+      { TxtLinha l = txt_linha_cru(TXT_V2_KBD18, ini, 255, 255, 255, 255);
         txt_desenhar_alpha(l, av.x + (av.w - l.w) * 0.5f,
                            av.y + (av.h - l.h) * 0.5f, alpha); } } }
 
@@ -708,8 +708,8 @@ static void desenhaRodape(const MenuGeo *g, float e, float alpha, float foco, fl
     // dele que o piso de leitura do app a 3 m ainda aceita para uma frase.
     int emFoco = foco > 0.5f;
     int c = emFoco ? 255 : 243;
-    TxtLinha nome = txt_linha_corta(TXT_BODY, p ? p->nome : "Sua conta", c, c - (emFoco ? 0 : 1),
-                                    c - (emFoco ? 0 : 4), 255, txMax);
+    TxtLinha nome = txt_linha_corta_cru(TXT_BODY, p ? p->nome : i18n("Sua conta"), c, c - (emFoco ? 0 : 1),   // o nome do perfil nao se traduz
+                                        c - (emFoco ? 0 : 4), 255, txMax);
     TxtLinha acao = txt_linha_corta(TXT_CAPTION2, "Trocar de perfil", 243, 242, 239, 255, txMax);
     float alto = nome.h + MK(2.0f) + acao.h, y0 = cy - alto * 0.5f;
     txt_desenhar_alpha(nome, tx, y0, aTexto);
@@ -1142,7 +1142,7 @@ static void tvCirculoPasta(const ColFolder *pf, float cx, float cy, float alfa) 
     if (pf) col_cor(pf, &r, &g, &b);
     gfx_cor(c, 0.5f, r, g, b, alfa);
     inicialDe(pf ? pf->title : NULL, ini, sizeof ini);
-    { TxtLinha l = txt_linha(TXT_CAPTION, ini, 255, 255, 255, 255);
+    { TxtLinha l = txt_linha_cru(TXT_CAPTION, ini, 255, 255, 255, 255);
       txt_desenhar_alpha(l, c.x + (c.w - l.w) * 0.5f, c.y + (c.h - l.h) * 0.5f, alfa); }
   }
 }
@@ -1329,8 +1329,8 @@ static void tvDesenhar(void) {
       tvAvatar(av, ac);
       tvRelogio(hora, sizeof hora);
       rel = txt_linha(TXT_DET_META2, hora, cRel, cRel, cRel, 255);
-      nome = txt_linha_corta(TXT_PG_RELOGIO, p ? p->nome : "Sua conta", c, c, c, 255,
-                             Q.x + Q.w - 24.0f - rel.w - 16.0f - (Q.x + TV_PAD_X + TV_ROT_X));
+      nome = txt_linha_corta_cru(TXT_PG_RELOGIO, p ? p->nome : i18n("Sua conta"), c, c, c, 255,
+                                 Q.x + Q.w - 24.0f - rel.w - 16.0f - (Q.x + TV_PAD_X + TV_ROT_X));
       txt_desenhar_alpha(nome, Q.x + TV_PAD_X + TV_ROT_X, cyCab - nome.h * 0.5f, ac);
       txt_desenhar_alpha(rel, Q.x + Q.w - 24.0f - rel.w, cyCab - rel.h * 0.5f, ac);
       if (aberto && ponteiro_ativo() && cyCab - TV_PILULA_H * 0.5f >= Q.y - 1.0f)

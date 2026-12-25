@@ -80,7 +80,7 @@ static void desenhaFolhaLtFeed(void) {
         const char *nome = ltfFolha == LTF_PALAVRAS ? b->palavras[i - 1]
                          : (b->bloq[i - 1].nome[0] ? b->bloq[i - 1].nome : b->bloq[i - 1].url);
         float tw = xDir - 40 - (xt + 48 + 16);
-        TxtLinha t = txt_linha_corta(TXT_AJ_ROTULO, nome, AJ_TX, tw);
+        TxtLinha t = txt_linha_corta_cru(TXT_AJ_ROTULO, nome, AJ_TX, tw);   // a palavra digitada ou o nome do canal, sem i18n
         if (ltfFolha == LTF_CANAIS) ajRosto(nome, xt, y + 16, 48, 14, 0.09f, 0.85f, TXT_ILHA_INICIAL);
         else { ajNeutro((GfxRect){ xt, y + 16, 48, 48 }, 14, 0.09f, AJ_CHIP_SOL, 1); ajIcone("aj_type", xt + 12, y + 28, 24, 0.85f); }
         txt_desenhar_alpha(t, xt + 48 + 16, yc - t.h * 0.5f, f ? 1.0f : 0.86f);

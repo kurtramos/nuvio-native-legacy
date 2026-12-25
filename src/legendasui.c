@@ -1519,19 +1519,19 @@ static int quebrar(const LegendaCue *c, const VideoLegendaEstilo *e, TxtEstilo e
     char atual[768] = "", tent[768], *pal, *sp;
     for (pal = strtok_r(linha, " ", &sp); pal; pal = strtok_r(NULL, " ", &sp)) {
       snprintf(tent, sizeof tent, "%s%s%s", atual, atual[0] ? " " : "", pal);
-      if (atual[0] && txt_linha_corta_enfase(est, tent, r, g, b, 255, 1e9f, fam, enf).w > maxW) {
+      if (atual[0] && txt_linha_corta_enfase_cru(est, tent, r, g, b, 255, 1e9f, fam, enf).w > maxW) {
         if (n >= max) break;
         visualLinha(fam, est, atual);
-        out[n].cor = txt_linha_corta_enfase(est, atual, r, g, b, 255, maxW, fam, enf);
-        out[n].borda = borda ? txt_linha_corta_enfase(est, atual, (corBorda >> 16) & 255, (corBorda >> 8) & 255, corBorda & 255, 255, maxW, fam, enfBorda) : (TxtLinha){0};
+        out[n].cor = txt_linha_corta_enfase_cru(est, atual, r, g, b, 255, maxW, fam, enf);
+        out[n].borda = borda ? txt_linha_corta_enfase_cru(est, atual, (corBorda >> 16) & 255, (corBorda >> 8) & 255, corBorda & 255, 255, maxW, fam, enfBorda) : (TxtLinha){0};
         n++;
         snprintf(atual, sizeof atual, "%s", pal);
       } else snprintf(atual, sizeof atual, "%s", tent);
     }
     if (atual[0] && n < max) {
       visualLinha(fam, est, atual);
-      out[n].cor = txt_linha_corta_enfase(est, atual, r, g, b, 255, maxW, fam, enf);
-      out[n].borda = borda ? txt_linha_corta_enfase(est, atual, (corBorda >> 16) & 255, (corBorda >> 8) & 255, corBorda & 255, 255, maxW, fam, enfBorda) : (TxtLinha){0};
+      out[n].cor = txt_linha_corta_enfase_cru(est, atual, r, g, b, 255, maxW, fam, enf);
+      out[n].borda = borda ? txt_linha_corta_enfase_cru(est, atual, (corBorda >> 16) & 255, (corBorda >> 8) & 255, corBorda & 255, 255, maxW, fam, enfBorda) : (TxtLinha){0};
       n++;
     }
   }

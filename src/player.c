@@ -7443,9 +7443,9 @@ static void blocoLinha(LegBloco *bl, TxtEstilo est, const char *linha, int r, in
   // Arabic/Hebrew: shape + visual order of the ALREADY WRAPPED line (bidi.c).
   // Latin text comes back byte-identical.
   if (txt_bidi_legenda(fam, est, linha, visual, sizeof visual) > 0) linha = visual;
-  bl->cor[bl->n]   = txt_linha_corta_enfase(est, linha, r, g, b, 255, PLR_LEG_LARG, fam, enf);
+  bl->cor[bl->n]   = txt_linha_corta_enfase_cru(est, linha, r, g, b, 255, PLR_LEG_LARG, fam, enf);   // a fala do arquivo, nunca traduzida
   { unsigned cor = ajustes_leg_borda_cor(legEstilo.corBorda, legEstilo.borda);
-    bl->borda[bl->n] = legEstilo.borda ? txt_linha_corta_enfase(est, linha, (cor >> 16) & 255, (cor >> 8) & 255, cor & 255, 255, PLR_LEG_LARG, fam,
+    bl->borda[bl->n] = legEstilo.borda ? txt_linha_corta_enfase_cru(est, linha, (cor >> 16) & 255, (cor >> 8) & 255, cor & 255, 255, PLR_LEG_LARG, fam,
                                                                  enf | (legEstilo.borda == 1 ? TXT_ENF_SUAVE : 0)) : (TxtLinha){0}; }
   if (bl->cor[bl->n].w > bl->w) bl->w = bl->cor[bl->n].w;
   bl->h += bl->cor[bl->n].h + (bl->n ? 5 : 0);
@@ -7472,7 +7472,7 @@ static void montarBloco(const LegendaCue *c, TxtEstilo est, int r, int g, int b,
     for (palavra = strtok_r(linha, " ", &sp); palavra; palavra = strtok_r(NULL, " ", &sp)) {
       snprintf(tent, sizeof tent, "%s%s%s", atual, atual[0] ? " " : "", palavra);
       if (atual[0] &&
-          txt_linha_corta_enfase(est, tent, r, g, b, 255, 1e9f, fam, enf).w > PLR_LEG_LARG) {
+          txt_linha_corta_enfase_cru(est, tent, r, g, b, 255, 1e9f, fam, enf).w > PLR_LEG_LARG) {
         blocoLinha(bl, est, atual, r, g, b, fam, enf);
         snprintf(atual, sizeof atual, "%s", palavra);
       } else {

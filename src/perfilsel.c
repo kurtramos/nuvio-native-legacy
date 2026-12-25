@@ -1211,7 +1211,7 @@ static void disco(GfxRect a, const ContaPerfil *p, float f, float alfa,
     char ini[8];
     TxtLinha l;
     inicialDe(p->nome, ini, sizeof ini);
-    l = txt_linha(a.w >= 230.0f ? TXT_TITULO1 : TXT_TITULO2, ini, 255, 255, 255, 255);
+    l = txt_linha_cru(a.w >= 230.0f ? TXT_TITULO1 : TXT_TITULO2, ini, 255, 255, 255, 255);
     txt_desenhar_alpha(l, a.x + (a.w - l.w) * 0.5f, a.y + (a.h - l.h) * 0.5f,
                        (0.80f + 0.20f * f) * alfa);
   }
@@ -1483,14 +1483,15 @@ void perfilsel_desenhar(Uint32 agora) {
     // 176 e nao 140 no estado sem foco: a nota de contraste vale a 3 m, e
     // cinza-escuro sobre quase-preto e ilegivel do sofa.
     c = 176 + (int)(79.0f * f);
-    nome = txt_linha_corta(d >= 230.0f ? TXT_TITULO3 : TXT_HEADLINE, p->nome,
-                           c, c, c + 6 > 255 ? 255 : c + 6, 255, d + vao * 0.9f);
+    // sem i18n: o perfil "Rosa" virava "Rose" com o app em ingles
+    nome = txt_linha_corta_cru(d >= 230.0f ? TXT_TITULO3 : TXT_HEADLINE, p->nome,
+                               c, c, c + 6 > 255 ? 255 : c + 6, 255, d + vao * 0.9f);
     if (!preparando && pinDe < 0)
       ponteiro_alvo(av.x, av.y, av.w,
                     av.h + PS_NOME_GAP + (float)nome.h + PS_CONT_NOME_GAP + contAltura(),
                     perfilFocar, perfilAtivar, i, p->indice);
-    sombra = txt_linha_corta(d >= 230.0f ? TXT_TITULO3 : TXT_HEADLINE, p->nome,
-                             0, 0, 0, 220, d + vao * 0.9f);
+    sombra = txt_linha_corta_cru(d >= 230.0f ? TXT_TITULO3 : TXT_HEADLINE, p->nome,
+                                 0, 0, 0, 220, d + vao * 0.9f);
     txt_desenhar_alpha(sombra, px + (d - sombra.w) * 0.5f + 2.0f,
                        y + d + PS_NOME_GAP + 3.0f - NV_FOCO_LIFT * f * 0.5f,
                        a * 0.90f);

@@ -525,7 +525,7 @@ static void linhaInfo(float x, float yc, float wMax, float a) {
     }
     gfx_cor((GfxRect){ x, yc - 6.0f, 12.0f, 12.0f }, 0.5f, pr, pg, pb, a);
     x += 20.0f;
-    n = txt_linha_corta(TXT_ILHA_SUB, p->nome, 243, 242, 239, 255, wMax * 0.45f);
+    n = txt_linha_corta_cru(TXT_ILHA_SUB, p->nome, 243, 242, 239, 255, wMax * 0.45f);   // nome de perfil: sem i18n
     txt_desenhar_alpha(n, x, yc - (float)n.h * 0.5f, 0.9f * a);
     x += (float)n.w;
     x += sep(x, yc, a);

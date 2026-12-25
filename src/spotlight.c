@@ -1677,7 +1677,7 @@ static void desenhaCampo(float dy, float a, Uint32 agora) {
   }
   float cursorX = tx - 3.0f;
   if (nConsulta) {
-    TxtLinha l = txt_linha_corta(TXT_CALLOUT, consulta, SP_TINTA, 255, xMax - tx - 10.0f);
+    TxtLinha l = txt_linha_corta_cru(TXT_CALLOUT, consulta, SP_TINTA, 255, xMax - tx - 10.0f);   // sem i18n: "sex" virava "Fri"
     char antes[SP_MAX_TXT * 2];
     txt_desenhar_alpha(l, tx, ty - l.h * 0.5f, a);
     cursorX = tx + l.w + 5.0f;
@@ -1689,7 +1689,7 @@ static void desenhaCampo(float dy, float a, Uint32 agora) {
       memcpy(antes, consulta, b); antes[b] = 0; meio = 1;
     }
     if (meio) {
-      TxtLinha p = txt_linha_corta(TXT_CALLOUT, antes, SP_TINTA, 255, xMax - tx - 10.0f);
+      TxtLinha p = txt_linha_corta_cru(TXT_CALLOUT, antes, SP_TINTA, 255, xMax - tx - 10.0f);
       cursorX = tx + fminf((float)p.w, (float)l.w) + 1.0f;
     }
   } else {
@@ -1875,7 +1875,9 @@ static float textoRealce(const char *s, TxtEstilo eN, TxtEstilo eB, float x, flo
         size_t u = t;
         while (u < k && (m && a0 + u >= m && a0 + u < m + mn) == dentro) u++;
         snprintf(pal, sizeof pal, "%.*s", (int)(u - t), a0 + t);
-        pw += (float)txt_largura(dentro ? eB : eN, pal);
+        // sem i18n: o texto ja vem traduzido, e o pedaco que a busca corta pode ser uma chave
+        // ("By quality" com "qua" virava "By Wedlity")
+        pw += (float)txt_largura_familia(dentro ? eB : eN, pal, txt_fonte_interface());
         t = u;
       }
       if (xx > x && xx + pw > x + w) {
@@ -1892,7 +1894,7 @@ static float textoRealce(const char *s, TxtEstilo eN, TxtEstilo eB, float x, flo
         TxtLinha l;
         while (u < k && (m && a0 + u >= m && a0 + u < m + mn) == dentro) u++;
         snprintf(pal, sizeof pal, "%.*s", (int)(u - t), a0 + t);
-        l = dentro ? txt_linha(eB, pal, 255, 255, 255, 255) : txt_linha(eN, pal, SP_TINTA, 255);
+        l = dentro ? txt_linha_cru(eB, pal, 255, 255, 255, 255) : txt_linha_cru(eN, pal, SP_TINTA, 255);
         txt_desenhar_alpha(l, xx, yy, dentro ? aB : aN);
         xx += l.w;
         t = u;
@@ -2111,8 +2113,9 @@ static void desenhaLinha(int i, float x, float y, float a) {
     }
     tx = ic.x + ic.w + 18.0f;
     if (l->tipo == L_RECENTE || l->tipo == L_LIMPAR) {
-      TxtLinha t = txt_linha_corta(l->tipo == L_LIMPAR ? TXT_ILHA_META : TXT_PG_ROTULO, l->t1,
-                                   SP_TINTA, 255, r.x + r.w - tx - 16.0f);
+      // A pesquisa recente e o que a pessoa digitou: sem i18n. "Limpar" ja vem traduzido.
+      TxtLinha t = txt_linha_corta_cru(l->tipo == L_LIMPAR ? TXT_ILHA_META : TXT_PG_ROTULO, l->t1,
+                                       SP_TINTA, 255, r.x + r.w - tx - 16.0f);
       txt_desenhar_alpha(t, tx, r.y + (r.h - t.h) * 0.5f, (l->tipo == L_LIMPAR ? .62f : a1) * a);
       // A barra da pressao longa: solte antes de encher e nao apaga.
       if (painel == P_LISTA && i == focoL && okPress && !okLongo) {

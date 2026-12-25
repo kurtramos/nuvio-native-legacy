@@ -334,6 +334,11 @@ float txt_suave_margem(TxtEstilo estilo);
 TxtLinha txt_linha_corta_enfase(TxtEstilo estilo, const char *s, int r, int g,
                                 int b, int a, float maxW, TxtFamilia familia,
                                 int enfase);
+// O mesmo SEM passar pelo i18n: a fala da legenda vem do arquivo, e uma linha igual a uma
+// chave saia trocada ("Agora" virava "Now", "TIME" virava "TEAM").
+TxtLinha txt_linha_corta_enfase_cru(TxtEstilo estilo, const char *s, int r, int g,
+                                    int b, int a, float maxW, TxtFamilia familia,
+                                    int enfase);
 
 // Desenha no canto superior esquerdo (x,y).
 void txt_desenhar(TxtLinha l, float x, float y);

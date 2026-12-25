@@ -47,7 +47,7 @@ static void desenhaFolhaCastPares(void) {
     ajNeutro((GfxRect){ xt, yc - 26, 52, 52 }, 16, 0.09f, AJ_CHIP_SOL, 1);
     ajIcone(p->papel == 't' ? "aj_tv" : "aj_smartphone", xt + 13, yc - 13, 26, 0.85f);
     tw = xDir - 48 - (xt + 52 + 18);
-    { TxtLinha t = txt_linha_corta(TXT_AJ_ROTULO, p->nome[0] ? p->nome : "?", AJ_TX, tw);
+    { TxtLinha t = txt_linha_corta_cru(TXT_AJ_ROTULO, p->nome[0] ? p->nome : "?", AJ_TX, tw);   // o nome do aparelho ("Sala"), sem i18n
       txt_desenhar_alpha(t, xt + 52 + 18, yc - t.h - 1, f ? 1.0f : 0.9f); }
     snprintf(sub, sizeof sub, "%s%s%s", i18n(p->papel == 't' ? "TV para onde este aparelho envia" : "Celular aceito sem perguntar"),
              p->modelo[0] ? " · " : "", p->modelo);

@@ -3577,7 +3577,7 @@ static void desenharSugestoes(void) {
   TxtLinha k = txt_linha(TXT_CAPTION2, i18n("Sugestões"), 243, 242, 239, 255);
   int n = sugN < 8 ? sugN : 8;
   for (int i = 0; i < n; i++) {
-    float w = (float)txt_largura(TXT_BODY, sugV[i]) + 24.0f + 22.0f + 12.0f + 24.0f;
+    float w = (float)txt_largura_familia(TXT_BODY, sugV[i], txt_fonte_interface()) + 24.0f + 22.0f + 12.0f + 24.0f;   // sem i18n: "amor" virava "love"
     if (w > 560.0f) w = 560.0f;
     ws[i] = w; xs[i] = px; px += w + gap;
   }
@@ -3596,8 +3596,8 @@ static void desenharSugestoes(void) {
     if (f) gfx_cor(r, 0.5f, 0xf3 / 255.0f, 0xf2 / 255.0f, 0xef / 255.0f, 1.0f);
     else gfx_cor(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.10f);
     gfx_icone((GfxRect){ r.x + 20.0f, r.y + (h - 22.0f) * 0.5f, 22.0f, 22.0f }, "aj_search", c, c, c, f ? 1.0f : 0.7f);
-    t = f ? txt_linha_corta(TXT_BODY, sugV[i], TINTA_FOCO, 255, r.w - 78.0f)
-          : txt_linha_corta(TXT_BODY, sugV[i], 243, 242, 239, 255, r.w - 78.0f);
+    t = f ? txt_linha_corta_cru(TXT_BODY, sugV[i], TINTA_FOCO, 255, r.w - 78.0f)
+          : txt_linha_corta_cru(TXT_BODY, sugV[i], 243, 242, 239, 255, r.w - 78.0f);
     txt_desenhar_alpha(t, r.x + 54.0f, r.y + (h - t.h) * 0.5f, 1.0f);
     alvoToque(r, NULL, toqueSugestao, i, 0);
   }
