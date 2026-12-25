@@ -78,8 +78,10 @@ int main(void) {
   CONFERE(ajustes_legasync_aplicar("fonteEsperaLocal 2\nsairLegacyTubeLocal 3\noutroLocal 4\n") == 1);
   CONFERE(valor[AJ_FONTE_PRAZO] == 0 && valor[AJ_SAIR_LT] == SAIR_MINI && valor[AJ_OUTRO] == 4);
   tvNova(3, 1);                                                               // 8 s e "so o som", desta TV
-  ajustes_legasync_aplicar("fonteEsperaLocal 2\nsairLegacyTubeLocal 3\n");
-  CONFERE(valor[AJ_FONTE_PRAZO] == 0 && valor[AJ_SAIR_LT] == SAIR_MINI);
+  CONFERE(ajustes_legasync_aplicar("fonteEsperaLocal 2\nsairLegacyTubeLocal 3\n") == 0);
+  CONFERE(valor[AJ_FONTE_PRAZO] == 3 && valor[AJ_SAIR_LT] == 1);              // o padrao antigo nao os troca
+  CONFERE(ajustes_legasync_aplicar("fonteEsperaLocal 4\nsairLegacyTubeLocal 0\n") == 2);
+  CONFERE(valor[AJ_FONTE_PRAZO] == 4 && valor[AJ_SAIR_LT] == 0);              // uma escolha de la, sim
   tvNova(2, SAIR_PARAR);                                                      // os dois escolhidos depois da troca
   CONFERE(ajustes_legasync_aplicar("fonteEsperaLocal 2\nsairLegacyTubeLocal 3\n") == 0);
   CONFERE(valor[AJ_FONTE_PRAZO] == 2 && valor[AJ_SAIR_LT] == SAIR_PARAR);
@@ -98,6 +100,9 @@ int main(void) {
   tvNova(0, SAIR_MINI);
   CONFERE(doAparelho("{\"values\":{\"c_fonteEsperaLocal\":2,\"c_sairLegacyTubeLocal\":3,\"c_outroLocal\":5}}", 0) == 1);
   CONFERE(valor[AJ_FONTE_PRAZO] == 0 && valor[AJ_SAIR_LT] == SAIR_MINI && valor[AJ_OUTRO] == 5);
+  tvNova(3, 1);                                                               // o perfil 2, com a copia dele de antes
+  CONFERE(doAparelho("{\"values\":{\"c_fonteEsperaLocal\":2,\"c_sairLegacyTubeLocal\":3}}", 0) == 0);
+  CONFERE(valor[AJ_FONTE_PRAZO] == 3 && valor[AJ_SAIR_LT] == 1);
   tvNova(2, SAIR_PARAR);
   char *c = ajustesDeviceSnapshot();
   CONFERE(c && doAparelho(c, 0) == 0);

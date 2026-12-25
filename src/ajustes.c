@@ -6019,8 +6019,10 @@ static int padraoNovo(int op, int v, unsigned marcas) {
     if (PADRAO_NOVO[i].op == op && !(marcas & (1u << i)) && v == PADRAO_NOVO[i].antigo) return PADRAO_NOVO[i].novo;
   return v;
 }
-// Uma copia que vem da conta. O valor que esta TV ja tem fica: a pessoa o escolheu depois da troca.
-static int padraoDaCopia(int op, int v, unsigned marcas) { return valor[op] == v ? v : padraoNovo(op, v, marcas); }
+// Uma copia que vem da conta. O padrao antigo sem a marca nao foi escolha de ninguem: fica o que
+// esta TV tem, seja o padrao novo, seja o que a pessoa escolheu depois da troca (8 s virava
+// Instantaneo ao abrir outro perfil, com a copia dele ainda da versao anterior).
+static int padraoDaCopia(int op, int v, unsigned marcas) { return padraoNovo(op, v, marcas) == v ? v : valor[op]; }
 
 void ajustes_dir(const char *dir) {
   FILE *f;
