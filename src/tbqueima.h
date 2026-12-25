@@ -9,7 +9,9 @@
  * stream's own tracks are never shown. */
 #include "video.h"
 
-#if (defined(NV_TPK) || defined(NV_WEBOS) || defined(NV_ANDROID) || defined(NV_TBQ_TEST)) && !defined(__EMSCRIPTEN__)
+// Samsung (.tpk) keeps its own burn-in in video_tpk.c: it also serves the original
+// audio and another source's audio on the burned picture.
+#if (defined(NV_WEBOS) || defined(NV_ANDROID) || defined(NV_TBQ_TEST)) && !defined(NV_TPK) && !defined(__EMSCRIPTEN__)
 #define NV_TBQ 1
 #endif
 

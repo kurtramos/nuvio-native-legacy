@@ -17,7 +17,7 @@ static void frame(FILE *out, const DtsFrame *f) {
 }
 static unsigned long long run(const char *url, const char *path, int stream) {
   FILE *out = fopen(path, "wb"); assert(out);
-  dts_engine_set_conversion_stream(stream);
+  dts_engine_set_http_workers(stream ? 1 : 4);   /* Standard (1) = one continuous request */
   dts_engine_set_ahead_mib(16);
   DtsEngine *e = dts_engine_create(); assert(e);
   check(e, dts_engine_open(e, url, HEADERS, -1, 0, 0));
@@ -48,7 +48,7 @@ int main(int argc, char **argv) {
   printf("[stream-test] ranges=%llu streams=%llu\n", ranges, streams); fflush(stdout);
   assert(streams > 1 && streams * 3 < ranges);   /* seeks outside the ring restart the one request */
   /* A refused source fails at once; a source that never answers is cancelled. */
-  dts_engine_set_conversion_stream(1);
+  dts_engine_set_http_workers(1);
   DtsEngine *e = dts_engine_create();
   struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0);
   assert(dts_engine_open(e, argv[4], HEADERS, -1, 0, 0) == -1 && strstr(dts_engine_error(e), "Source probe"));

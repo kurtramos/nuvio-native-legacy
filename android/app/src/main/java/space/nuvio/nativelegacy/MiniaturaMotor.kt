@@ -57,7 +57,8 @@ object MiniaturaMotor {
             while (direto && playbackGate.shouldWait(NvPlayer.miniaturaPodeCriar(),
                     NvPlayer.thumbnailState, NvPlayer.thumbnailBufferMs,
                     android.os.SystemClock.elapsedRealtime() - NvPlayer.thumbnailHealthAtMs,
-                    NvPlayer.thumbnailBufferStable)) {
+                    NvPlayer.thumbnailBufferStable,
+                    ThumbnailPlaybackGate.isFull(NvPlayer.thumbnailAllocatedBytes, NvPlayer.thumbnailTargetBytes))) {
                 checkHttpCancelled()
                 if (!logged) { Log.i(TAG, "[playback-gate] holding HTTP bufferMs=${NvPlayer.thumbnailBufferMs} state=${NvPlayer.thumbnailState}"); logged = true }
                 ThumbnailPipelineTimeline.enter(ThumbnailTimeline.State.PLAYBACK_GATE).use { Thread.sleep(100) }

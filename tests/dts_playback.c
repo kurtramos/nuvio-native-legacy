@@ -93,64 +93,7 @@ void dts_engine_allow_p7(DtsEngine *e,int on) { (void)e; (void)on;
  last_p7=on;
 }
 void dts_engine_dv(DtsEngine *e,int on) { (void)e; last_dv=on; }
-void dts_engine_mp4_test(DtsEngine *e,int on) { (void)e;assert(on==mp4_fixture); }
-void dts_engine_dv_audio(DtsEngine *e,int mode) { e->dv_audio=mode; }
-static void fixedInfo(DtsEngine *e) {
- if(e->dv_audio) {
-  strcpy(e->info.audio_codec,e->dv_audio==2?"ac3":"aac");
-  e->info.channels=e->dv_audio==2?6:2;e->info.sample_rate=48000;
- }
-}
-static int test_dts_off;
-int dts_engine_dts_off(void) { return test_dts_off; }
 DtsEngine *dts_engine_create(void) { return calloc(1,sizeof(DtsEngine)); }
-/* External audio: what the session handed to the engine. */
-static char ext_url[256],ext_headers[64],ext_langs[32];
-static int ext_calls,ext_offset;
-void dts_engine_external_audio(DtsEngine *e,const char *url,const char *headers,const char *langs,int offset_ms) {
- pthread_mutex_lock(&fixture);ext_calls++;e->external=url && *url;
- snprintf(ext_url,sizeof ext_url,"%s",url?url:"");snprintf(ext_headers,sizeof ext_headers,"%s",headers?headers:"");
- snprintf(ext_langs,sizeof ext_langs,"%s",langs?langs:"");ext_offset=offset_ms;pthread_mutex_unlock(&fixture);
-}
-void dts_engine_external_offset(DtsEngine *e,int offset_ms) { (void)e;pthread_mutex_lock(&fixture);ext_offset=offset_ms;pthread_mutex_unlock(&fixture); }
-int dts_engine_external_active(DtsEngine *e) { return e->external; }
-int64_t dts_engine_external_bytes(DtsEngine *e,int64_t *t) { (void)e; if(t) *t=-1; return 0; }
-int dts_engine_external_stream(DtsEngine *e) { (void)e; return -1; }
-void dts_engine_subtitle_only(DtsEngine *e,int s) { (void)e; (void)s; }
-static int ext_wakes, ext_failed_fixture, ext_replace_fail;
-int dts_engine_external_wake(DtsEngine *e) { (void)e; pthread_mutex_lock(&fixture); ext_wakes++; pthread_mutex_unlock(&fixture); return 1; }
-int dts_engine_external_woken(DtsEngine *e) { (void)e; return 0; }
-int dts_engine_external_failed(DtsEngine *e) { (void)e; pthread_mutex_lock(&fixture); int f=ext_failed_fixture; pthread_mutex_unlock(&fixture); return f; }
-static int ext_only;
-void dts_engine_external_audio_only(DtsEngine *e,int on) { (void)e;pthread_mutex_lock(&fixture);ext_only=on;pthread_mutex_unlock(&fixture); }
-static int ext_track=-2;
-void dts_engine_external_track(DtsEngine *e,int t) { (void)e;pthread_mutex_lock(&fixture);ext_track=t;pthread_mutex_unlock(&fixture); }
-void dts_engine_external_mismatch(DtsEngine *e,int *c,int *s,int *r) { (void)e; *c=26; *s=0; if(r) *r=0; }
-int dts_engine_external_match_arm(DtsEngine *e) { (void)e; return 0; }
-int dts_engine_external_match_fine(DtsEngine *e) { (void)e; return 0; }
-void dts_engine_external_match_track(DtsEngine *e,int s) { (void)e; (void)s; }
-void dts_engine_external_map(DtsEngine *e,int n,const int64_t *i,const int *m) { (void)e; (void)n; (void)i; (void)m; }
-int dts_engine_external_match_poll(DtsEngine *e,DtsMatchInfo *o) { (void)e; memset(o,0,sizeof *o); return 0; }
-static int ext_speed_set, prefetches;
-int dts_engine_prefetch(DtsEngine *e,double s) { (void)e; (void)s; pthread_mutex_lock(&fixture); prefetches++; pthread_mutex_unlock(&fixture); return 0; }
-void dts_engine_prefetch_tidy(DtsEngine *e) { (void)e; }
-void dts_engine_reconnect(DtsEngine *e) { (void)e; }
-void dts_engine_external_follow(DtsEngine *e,int on) { (void)e; (void)on; }
-void dts_engine_external_automatch(DtsEngine *e,int on) { (void)e; (void)on; }
-void dts_engine_external_track_hint(DtsEngine *e,int s,const char *l,const char *c,int ch,const char *t) { (void)e; (void)s; (void)l; (void)c; (void)ch; (void)t; }
-int dts_engine_external_follow_poll(DtsEngine *e,int *s,int *o) { (void)e; *s=0; *o=0; return 0; }
-void dts_engine_external_speed(DtsEngine *e,int p) { (void)e; pthread_mutex_lock(&fixture); ext_speed_set=p; pthread_mutex_unlock(&fixture); }
-static int ext_shifts, ext_shift_fail;
-int dts_engine_external_shift(DtsEngine *e,int o) { (void)e; pthread_mutex_lock(&fixture); ext_shifts++; ext_offset=o; int f=ext_shift_fail; pthread_mutex_unlock(&fixture); return f?-1:0; }
-static int ext_quiet_shifts;
-int dts_engine_external_shift_quiet(DtsEngine *e,int o) { (void)e; pthread_mutex_lock(&fixture); ext_quiet_shifts++; ext_offset=o; int f=ext_shift_fail; pthread_mutex_unlock(&fixture); return f?-1:0; }
-static int ext_replaces, ext_replace_track;static double ext_replace_target;static char ext_replace_url[64];
-int dts_engine_external_replace(DtsEngine *e,const char *u,const char *h,const char *l,int o,int t,int a,double target) {
- (void)h;(void)l;(void)o;(void)a;pthread_mutex_lock(&fixture);ext_replaces++;ext_replace_track=t;ext_replace_target=target;
- snprintf(ext_replace_url,sizeof ext_replace_url,"%s",u);int f=ext_replace_fail;pthread_mutex_unlock(&fixture);
- if(f) return -1;
- e->base=target;e->serial=0;return 0;
-}
 int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int stream,int core,double target) {
  (void)headers;assert(!strcmp(url,expected_url));
  pthread_mutex_lock(&fixture);opens++;last_stream=stream;last_open_target=target;if(core)core_opens++;pthread_mutex_unlock(&fixture);
@@ -200,27 +143,7 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int stream,
  if(scenario==SUBTITLES || scenario==SUB_FLOOD || scenario==PGS_REAL || scenario==SEEK_SEGMENT || timestampScenario()) {
   e->info.tracks[4]=(DtsTrack){.stream_index=20,.kind=DTS_SUBTITLE};strcpy(e->info.tracks[4].codec,"srt");e->info.n_tracks=5;
  }
- if(e->external) {
-  /* The other file's track replaces every audio track of this one. */
-  e->info.audio_stream=DTS_ENGINE_EXTERNAL_STREAM;strcpy(e->info.audio_codec,"eac3");e->info.channels=6;
-  e->info.tracks[1]=(DtsTrack){.stream_index=DTS_ENGINE_EXTERNAL_STREAM,.kind=DTS_AUDIO,.channels=6};
-  strcpy(e->info.tracks[1].codec,"eac3");strcpy(e->info.tracks[1].language,"pol");e->info.n_tracks=2;
- }
- fixedInfo(e);
  e->core=core;e->base=target;e->serial=0;return 0;
-}
-int dts_engine_audio(DtsEngine *e,int stream,int core,double target) {
- if(audio_fail_once) { audio_fail_once=0;return -1; }
- if(atomic_load(&seek_failure)) return -1;
- e->info.audio_stream=stream;e->core=core;e->base=target;e->serial=0;
- if(audio_format_change) strcpy(e->info.audio_codec,"ac3");
- if(handoff_fixture) {
-  strcpy(e->info.audio_codec,stream==9?"ac3":"aac");
-  e->info.channels=stream==9?6:2;
- }
- fixedInfo(e);
- pthread_mutex_lock(&fixture);audio_reconfigs++;last_stream=stream;last_audio_target=target;pthread_mutex_unlock(&fixture);
- return 0;
 }
 const DtsMediaInfo *dts_engine_info(DtsEngine *e) { return &e->info; }
 const void *dts_engine_subtitle_parameters(DtsEngine *e,int stream) {
@@ -411,11 +334,6 @@ int dts_pipeline_load(DtsPipeline *p,const DtsMediaInfo *m,double t) {
 }
 int dts_pipeline_feed(DtsPipeline *p,const DtsFrame *f) {
  assert(p->loaded);int refused=0;
-#ifdef DTS_REFILL_FIXTURE
- if(!p->running && atomic_load(&refill_limit_pts)>0 && f->pts_ns>atomic_load(&refill_limit_pts)) {
-  atomic_fetch_add(&native_full,1);return 0;
- }
-#endif
  if(scenario==SEEK_SEGMENT && p->broken_segment && f->kind==DTS_VIDEO) return 0;
  if(scenario>=NATIVE_STALL &&
     ((scenario==NATIVE_REPEAT && p->packets >= (p->generation == 3 ? third_load_playback_packets : 4)) ||
@@ -451,12 +369,8 @@ int dts_pipeline_feed(DtsPipeline *p,const DtsFrame *f) {
   }
  }
  if(!p->completed) { p->completed=1;p->event(p->user,"{\"loadCompleted\":{}}"); }
- if((scenario==SEEK_SEGMENT || seamless_fixture) &&
-    !(mp4_seek_case && atomic_load(&mp4_no_clock) && p->flushed && p->generation==1) &&
-    (!hold_fixture || (p->running && !(hold_no_clock && p->flushed && p->generation==1) &&
-      !(hold_slow_reads && p->flushed && p->generation==1 && p->packets<hold_slow_reads)))) {
-  int64_t native_pts=stale_clock && p->flushed && p->generation==1 ? (int64_t)((p->target+0.5)*1e9) : f->pts_ns;
-  char clock[96];snprintf(clock,sizeof clock,"{\"currentTime\":{\"currentTime\":%lld}}",(long long)(native_pts/1000000));
+ if(scenario==SEEK_SEGMENT) {
+  char clock[96];snprintf(clock,sizeof clock,"{\"currentTime\":{\"currentTime\":%lld}}",(long long)(f->pts_ns/1000000));
   pthread_mutex_lock(&fixture);frozen_clock=f->pts_ns;pthread_mutex_unlock(&fixture);
   p->event(p->user,clock);
  }
@@ -478,23 +392,11 @@ int dts_pipeline_feed(DtsPipeline *p,const DtsFrame *f) {
  return 1;
 }
 int dts_pipeline_play(DtsPipeline *p) {
- if(hold_fixture && p->flushed && !hold_slow_reads && !hold_deadline) {
-  double need=2;
-#ifdef DTS_REFILL_FIXTURE
-  if(atomic_load(&refill_limit_pts)>0)need=.25;
-#endif
-  assert(fed_audio_pts>=(int64_t)((p->target+need)*1e9));
-  assert(fed_video_pts>=(int64_t)((p->target+need)*1e9));
-  assert(atomic_load(&buffer_contiguous)>=16*1048576LL);
- }
  p->running=1;pthread_mutex_lock(&fixture);plays++;
  if(scenario==SEEK_PREROLL && p->flushed && p->audio_ready && p->video_ready) seek_rendered++;
  pthread_mutex_unlock(&fixture);return 1;
 }
-int dts_pipeline_pause(DtsPipeline *p) {
- if(pause_refuse && p->generation==1)return 0;
- p->running=0;pthread_mutex_lock(&fixture);pauses++;pthread_mutex_unlock(&fixture);return 1;
-}
+int dts_pipeline_pause(DtsPipeline *p) { p->running=0;pthread_mutex_lock(&fixture);pauses++;pthread_mutex_unlock(&fixture);return 1; }
 int dts_pipeline_flush(DtsPipeline *p,double t) {
  if(atomic_load(&flush_failure)) return 0;
  if(scenario==SEEK_SEGMENT) {
@@ -504,7 +406,6 @@ int dts_pipeline_flush(DtsPipeline *p,double t) {
  }
  if(scenario==NATIVE_STALL && atomic_load(&jam_native) && p->generation==1) return 0;
  (void)t;p->running=0;p->flushed=1;p->audio_ready=p->video_ready=0;
- if(hold_fixture)p->packets=0;
  /* Firmware keeps the Load complete state but flushes its stopped decoder
   * queues. Presentation requires fresh A/V preroll and a new Play. */
  if(scenario==SEEK_PREROLL) p->event(p->user,"{\"currentTime\":{\"currentTime\":1697863}}");
@@ -513,11 +414,6 @@ int dts_pipeline_flush(DtsPipeline *p,double t) {
 int dts_pipeline_eos(DtsPipeline *p) { (void)p;pthread_mutex_lock(&fixture);eoses++;pthread_mutex_unlock(&fixture);return 1; }
 void dts_pipeline_destroy(DtsPipeline *p) {
  if(!p)return;
- if(handoff_fixture && p->generation==1 && atomic_load(&prime_block)) {
-  assert(!p->running);
-  assert(atomic_load(&prime_entered));
-  assert(atomic_load(&prime_release) || atomic_load(&handoff_cancelled));
- }
  if(scenario==SEEK_PREROLL || scenario==SEEK_SEGMENT || timestampScenario()) p->event(p->user,"{\"currentTime\":{\"currentTime\":1697863}}");
  pthread_mutex_lock(&fixture);destroys++;native_event=NULL;pthread_mutex_unlock(&fixture);free(p);
 }
@@ -840,7 +736,6 @@ int main(int argc,char **argv) {
   int i;
   for(i=0;i<1500;i++) { dts_playback_status(p,&s);if(s.buffer.ready_bytes==21*1048576LL)break;nap(); }
   assert(i<1500 && s.buffer.capacity_bytes==68*1048576LL && s.buffered_until>=0);
-  assert(s.buffer.http_workers==4);
   atomic_store(&buffer_ready,23*1048576LL);
   for(i=0;i<1500;i++) { dts_playback_status(p,&s);if(s.buffer.ready_bytes==23*1048576LL)break;nap(); }
   assert(i<1500); // Pausing does not freeze telemetry while prefetch completes.
@@ -1102,7 +997,7 @@ int main(int argc,char **argv) {
   DtsTrack selected={.kind=DTS_AUDIO,.channels=2};strcpy(selected.language,"jpn");strcpy(selected.codec,"dts");
   scenario=!strcmp(argv[1],"ambiguous")?MAPPING_BAD:MAPPING;p=start(0,-1,&selected,0,1);
   s=wait_status(p,scenario==MAPPING_BAD,0);
-  if(scenario==MAPPING_BAD)assert(strstr(s.error,"safely identify"));else assert(last_stream==9 && count(&opens)==1 && count(&audio_reconfigs)==1);
+  if(scenario==MAPPING_BAD)assert(strstr(s.error,"safely identify"));else assert(last_stream==9);
   dts_playback_close(p);
  } else if(!strcmp(argv[1],"nometadata")) {
   /* Without language and codec, channels alone are not identity: the AAC row

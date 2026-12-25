@@ -4194,7 +4194,9 @@ int addons_consulta_filme(const AddonsConsulta *c, const char *id,
     // incomplete array) instead of growing memory during playback.
     RedeControle teto = { 2L * 1024 * 1024, NULL };
     RedeMedida medida;
-    char *corpo = rede_baixar_medido_controle(url, restante < 5 ? restante : 5, NULL, &teto, &medida);
+    // AIOStreams tells the exact cache only to an "AIO..." User-Agent.
+    static const char *const cabAio[] = { "User-Agent: AIO-NuvioLegacy", NULL };
+    char *corpo = rede_baixar_medido_controle(url, restante < 5 ? restante : 5, !strncasecmp(a->nome, "AIOStreams", 10) ? cabAio : NULL, &teto, &medida);
     if (!nv_perfil_sessao_atual(c->sessao) || (cancelado && cancelado(ctx))) { free(corpo); resultado = -1; break; }
     if (medida.limitado || !arrayDeFontesCompleto(corpo)) { free(corpo); resultado = -1; continue; }
     Stream *fontes = NULL;

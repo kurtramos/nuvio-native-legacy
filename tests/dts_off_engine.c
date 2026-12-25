@@ -56,11 +56,11 @@ int main(int argc, char **argv) {
   rules();
   DtsEngine *e = dts_engine_create(); assert(e && dts_engine_available());
   /* On (default): plain conversion takes the DTS track (stream 1). */
-  dts_engine_set_dts_off(0);
+  dts_engine_audio_route(e, 0, 0, 0);
   check(e, dts_engine_open(e, argv[1], HEADERS, -1, 0, 0));
   assert(dts_engine_info(e)->audio_stream == 1 && frames(e, 50) == 50);
   /* Off: plain conversion has no track to convert. */
-  dts_engine_set_dts_off(1);
+  dts_engine_audio_route(e, 0, 0, 1);
   assert(dts_engine_open(e, argv[1], HEADERS, -1, 0, 0) == -1 && strstr(dts_engine_error(e), "Selected DTS track"));
   /* Off with the Dolby Vision path: AC-3 (stream 2) feeds; DTS is refused. */
   dts_engine_dv(e, 1);
@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
   check(e, dts_engine_seek(e, 2.0)); assert(frames(e, 50) == 50);
   /* Off, the TV decodes DTS (2): the DV path takes the DTS stream untouched;
    * plain conversion still has nothing to convert. */
-  dts_engine_set_dts_off(2);
+  dts_engine_audio_route(e, 0, 0, 2);
   check(e, dts_engine_open(e, argv[1], HEADERS, -1, 0, 0));
   assert(dts_engine_info(e)->audio_stream == 1 && !strcmp(dts_engine_info(e)->audio_codec, "dts"));
   assert(dts_engine_info(e)->channels >= 1 && dts_engine_info(e)->channels <= 8);
@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
   assert(dts_engine_open(e, argv[1], HEADERS, -1, 0, 0) == -1);
   dts_engine_dv(e, 1);
   /* Back on: the DV path may take DTS again (first feedable track). */
-  dts_engine_set_dts_off(0);
+  dts_engine_audio_route(e, 0, 0, 0);
   check(e, dts_engine_open(e, argv[1], HEADERS, -1, 0, 0));
   assert(dts_engine_info(e)->audio_stream == 1);
   check(e, dts_engine_audio(e, 2, 0, 1.0)); assert(dts_engine_info(e)->audio_stream == 2);

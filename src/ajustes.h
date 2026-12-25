@@ -822,6 +822,8 @@ int   ajustes_legenda_ass_peso(void);        // ASSPESO_* (asspeso.h): 0 Automat
 int   ajustes_legenda_evitar_sdh(void);      // #743: 1 = auto-pick skips SDH/CC; parser strips SDH text if one is loaded
 int   ajustes_ass_motor(void);               // .tpk: 1 = motor novo de ASS (padrao), 0 = motor antigo
 int   ajustes_tb_pro(void);
+int   ajustes_tb_audio_modo(void);                    // burned picture: Passthrough or TorBox's audio (Samsung)
+void  ajustes_definir_tb_audio_modo(int modo);
 int   ajustes_leg_queimar(void);
 int   ajustes_legenda_sync_auto(void);       // local, ligada por padrão
 int   ajustes_audio_original(void);

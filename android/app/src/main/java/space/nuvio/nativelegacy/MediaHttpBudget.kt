@@ -88,6 +88,7 @@ internal object MediaHttpBudget {
         }
     }
     fun allowThumbnailLanes(host: String) {
+        if (limitsPerUser(host)) return
         if (extraHosts.add(host.lowercase())) Log.i("nuvio-http-budget", "[http-budget] own thumbnail slots for ${host.lowercase()}: +$EXTRA")
     }
     internal fun hasOwnLanes(host: String?) = host != null && host.lowercase() in extraHosts

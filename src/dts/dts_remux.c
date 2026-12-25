@@ -1,4 +1,3 @@
-#ifdef NV_TPK
 /* DTS / TrueHD -> Dolby Digital remux for the Samsung .tpk. See dts_remux.h and
  * docs/features/dts/README.md.
  *
