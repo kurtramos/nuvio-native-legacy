@@ -56,6 +56,8 @@ int  celb_evento(const SDL_Event *e);
 // O campo desse dono esta na tela sem o botao (Addons de musica, o teclado em
 // cartao): o celular pareado digita nele. Chamar por quadro.
 void celb_campo(int dono);
+// O campo deixou de aceitar o telefone AGORA (abriu uma senha): sem isto ele ainda valia por 0,4 s.
+void celb_campo_largar(int dono);
 // Uma vez por quadro (app.c): as molas do botao e do cartao.
 void celb_atualizar(float dt);
 // O cartao, por cima de tudo. Sem cartao (ou com o QR hospedado), nao faz nada.

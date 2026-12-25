@@ -945,10 +945,14 @@ static void teclado_atualizar_(float dt, Uint32 agora) {
     if (pendIme) abrirImeAgora();
     // DIGITAR NA TV: diz ao celular pareado que ha um campo aberto (celb_campo). Senha e
     // e-mail nao: esses so se digitam aqui (semCel).
-    if (!semCel && !mascarar) celb_campo(CELB_TECLADO);
+    int secreto = semCel || mascarar;
+    if (!secreto) celb_campo(CELB_TECLADO); else celb_campo_largar(CELB_TECLADO);
     int voz = st_estado() == ST_OUVINDO || st_estado() == ST_PERMISSAO || st_estado() == ST_VOZ_SISTEMA;
-    int r;
-    if (celb_pegar(CELB_TECLADO, t, sizeof t)) {
+    int r, doCel = celb_pegar(CELB_TECLADO, t, sizeof t);
+    // A letra que o telefone mandou para o campo de antes (o usuario) chega logo depois de a senha
+    // abrir: fora daqui, ela trocava em silencio o que a pessoa vai digitar em pontos.
+    if (doCel && secreto) { memset(t, 0, sizeof t); doCel = 0; }
+    if (doCel) {
       // O texto do celular e o VALOR INTEIRO do campo, como o do teclado da
       // TV: passa pelo mesmo filtro de alfabeto. Nao confirma sozinho — a
       // pessoa ve o que chegou, e o foco vai para "pronto": um OK salva.

@@ -104,6 +104,7 @@ void celb_botao(int d, GfxRect r, int focado, PonteiroFn focar, int a, int b, fl
 }
 
 void celb_campo(int d) { if (d > CELB_NENHUM && d < CELB_N) vistoEm[d] = SDL_GetTicks(); }
+void celb_campo_largar(int d) { if (d > CELB_NENHUM && d < CELB_N) vistoEm[d] = 0; }
 
 int celb_abrir(int d, const char *t) {
   if (d <= CELB_NENHUM || d >= CELB_N || !celb_disponivel()) return 0;

@@ -205,6 +205,26 @@ int main(void) {
     relogio += 1000; quadros(3);
     PROVA(campoTv == 0, "campo secreto %d anunciado ao celular (%d)", k, campoTv);
   }
+  // A letra que o telefone mandou para o usuario e chega com a senha (ou o e-mail) ja aberta: nem
+  // entra, nem fica para o campo que vier depois.
+  { static const int ATRASO[] = { 0, 16, 50, 100, 200, 300, 380, 420, 900 };
+    for (int tipo = 0; tipo < 3; tipo++) for (size_t i = 0; i < sizeof ATRASO / sizeof *ATRASO; i++) {
+      doCelular[0] = 0; relogio += 5000; quadros(2);
+      teclado_abrir_com("Usuário", "", 60, TECLADO_ALFA_TUDO, ""); quadros(5);
+      snprintf(doCelular, sizeof doCelular, "maria"); quadros(3);
+      PROVA(!strcmp(teclado_texto(), "maria"), "o usuario do telefone nao chegou: \"%s\"", teclado_texto());
+      teclado_abrir_com("Senha", "", 80, TECLADO_ALFA_TUDO, "");
+      if (tipo == 0) { teclado_tipo(TECLADO_TIPO_SENHA); teclado_mascarar(1); }
+      else if (tipo == 1) teclado_tipo(TECLADO_TIPO_EMAIL); else teclado_mascarar(1);
+      for (int k = 0; k < ATRASO[i]; k += 16) quadro();
+      if (campoTv || !ATRASO[i]) snprintf(doCelular, sizeof doCelular, "maria2");   // sem campo aberto a TV recusa o texto (cast.c, rotaTexto)
+      quadros(3);
+      PROVA(!teclado_texto()[0], "campo secreto %d, letra %d ms depois: ficou \"%s\"", tipo, ATRASO[i], teclado_texto());
+      PROVA(campoTv == 0, "campo secreto %d ainda aceita o telefone %d ms depois", tipo, ATRASO[i]);
+      doCelular[0] = 0;
+      teclado_abrir_com("Buscar", "", 40, TECLADO_ALFA_BUSCA, ""); quadros(3);
+      PROVA(!teclado_texto()[0] && campoTv == CELB_TECLADO, "o campo seguinte: \"%s\", campo %d", teclado_texto(), campoTv);
+    } }
   // O que chegou tarde para um campo nao entra no seguinte.
   teclado_abrir_com("Buscar", "", 40, TECLADO_ALFA_BUSCA, ""); quadros(3);
   snprintf(doCelular, sizeof doCelular, "do campo anterior"); celb_atualizar(0.016f);

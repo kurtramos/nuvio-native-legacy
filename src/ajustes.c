@@ -8485,7 +8485,8 @@ static void jfAtivar(int op) {
   if (jellyfin_qc_permitido() == 1 && jellyfin_entrar_quick_connect()) return;
   stCampo = AJ_JF_ENTRAR;
   jfUsuario[0] = 0;
-  teclado_abrir_com("Usuário do Jellyfin", "", 64, XT_ALFA_CONTA, NULL);
+  teclado_abrir_com("Usuário do Jellyfin", "", 64, JF_ALFA_SENHA, NULL);   // "Maria Silva", "João": espaco e acentos
+  teclado_aceitar_utf8(1);
 }
 
 // EMBY: o mesmo desenho do Jellyfin, sem Quick Connect (so usuario e senha).
@@ -8541,7 +8542,8 @@ static void emAtivar(int op) {
   if (e == JF_EST_SEM_SERVIDOR || e == JF_EST_VERIFICANDO) return;
   stCampo = AJ_EM_ENTRAR;
   jfUsuario[0] = 0;
-  teclado_abrir_com("Usuário do Emby", "", 64, XT_ALFA_CONTA, NULL);
+  teclado_abrir_com("Usuário do Emby", "", 64, JF_ALFA_SENHA, NULL);
+  teclado_aceitar_utf8(1);
 }
 
 // PLEX: sem teclado. A TV mostra o codigo de 4 letras e a pessoa o digita em
@@ -12178,13 +12180,16 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       else if ((stCampo == AJ_JF_ENTRAR || stCampo == AJ_EM_ENTRAR) && !jfUsuario[0] && teclado_texto()[0]) {
         // Username typed: the password modal opens next, masked. The keyboard
         // buffer is wiped as soon as each value is handed over.
-        snprintf(jfUsuario, sizeof jfUsuario, "%s", teclado_texto());
+        teclado_texto_aparado(jfUsuario, sizeof jfUsuario);   // Android's keyboard leaves a space at the end
         teclado_esquecer();
-        teclado_abrir_com(stCampo == AJ_EM_ENTRAR ? "Senha do Emby" : "Senha do Jellyfin", "", 128,
-                          JF_ALFA_SENHA, NULL);
-        teclado_tipo(TECLADO_TIPO_SENHA);
-        teclado_mascarar(1);
-        r = TECLADO_NADA;   // stay on this field: next result is the password
+        if (jfUsuario[0]) {
+          teclado_abrir_com(stCampo == AJ_EM_ENTRAR ? "Senha do Emby" : "Senha do Jellyfin", "", 128,
+                            JF_ALFA_SENHA, NULL);
+          teclado_tipo(TECLADO_TIPO_SENHA);
+          teclado_mascarar(1);
+          teclado_aceitar_utf8(1);
+          r = TECLADO_NADA;   // stay on this field: next result is the password
+        }
       } else if ((stCampo == AJ_JF_ENTRAR || stCampo == AJ_EM_ENTRAR) && jfUsuario[0]) {
         char senha[160];
         snprintf(senha, sizeof senha, "%s", teclado_texto());
