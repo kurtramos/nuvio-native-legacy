@@ -583,3 +583,4 @@
   0, // -lmAddons: action row (the music add-ons page, lmaddontela.h)
   0, // -outraEstavel: action row (the original Nuvio Legacy app, outraver.h)
   0, // -outraNamer: action row (Namer's prebuild app, outraver.h)
+  0, // -boost: action row (Legacy+ Boost, boost.h)

@@ -350,6 +350,18 @@ Android only, `feat/music-addons`. Mockups approved on 2026-12-24 (private repo,
 
 **To check on a device:** the box and the black moment when the video changes size (TCL, Globe box), Down and Back, picking another video, comments and replies, the corner player, the phone upright and sideways, the car screen, the player menu, reduced animations.
 
+## Legacy+ Boost
+
+Settings > This TV > Legacy+ Boost (New look, branch `merge/2.1`). One click measures the app on this device, tries lighter settings one at a time and keeps only those that help.
+
+- `src/boostregra.c`: the rules, no screen code (test: `tests/boost.sh`). A setting stays only with a gain of at least 10% and 3 fps. At the end everything kept is measured together; without a real gain, everything goes back.
+- `src/boost.c`: the page, the measuring and the suggestion card. The real Home is scrolled behind a dark veil while measuring. Nothing is saved until "Keep it" (Back on the result also keeps it). `boost.txt` notes the starting values, so an app closed in the middle starts as it was.
+- May change: visual effects, frosted glass, interface resolution (TV layout only), picture quality of posters, animations. Never video quality, sources, add-ons, subtitles, profiles or the account. All of it belongs to the device and is not synced.
+- `gpunivel.c` (`gpun_boost_*`): keeps what the automatic effects had learned, and switches 720p/1080p without a restart. Undoing a resolution change in a later session needs an app restart.
+- The TV layout has no frosted glass row: Boost's choice is a flag in `boost.txt`; picking the glass again in Settings clears it.
+- Suggestion on Home: three slow 10-second windows in a row (under 38 fps), at most once a week, not in the 30 days after a run, never over a video, never in a kids or locked profile.
+- Texts: Portuguese, English and Arabic. The other languages show English until they are translated (do it before a release).
+
 ## 4. Bugs fixed
 
 | Bug | Cause | Fix (files) |

@@ -93,6 +93,16 @@ int  gpun_em_teste(void);
 void gpun_resolucao_em_prova(int ativa);
 int  gpun_efeito_ativo(int passo);
 void gpun_fosco_reiniciar(void);
+// LEGACY+ BOOST (boost.h) tries settings one at a time. _comecar keeps what the
+// automatic ladder had learned, so that going back to Automatic gives exactly the
+// same screen; `pref` is the "Efeitos visuais" value of before. _fim lets it go at
+// the end of the next frame (main.c applies the preference once per frame).
+void gpun_boost_comecar(int pref);
+void gpun_boost_fim(void);
+// Interface at 720 or 1080 lines from the next frame on, without restarting and
+// without touching the ladder; 0 = as it was before the first call.
+void gpun_boost_resolucao(int linhas);
+int  gpun_boost_altura(void);
 int  gpun_fosco_vetado(void);
 int  gpun_vidro_vetado(void);
 int  gpun_nivel(void);

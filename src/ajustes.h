@@ -44,6 +44,14 @@ int  ajustes_pediu_plugins(void);   // OK em Plugins (F09): o app.c abre a tela 
 int  ajustes_pediu_diagnostico(void);
 // OK em "Teste de velocidade" (Ajustes › Diagnóstico). Lido e zerado pelo app.c.
 int  ajustes_pediu_velocidade(void);
+// LEGACY+ BOOST (boost.h). `item` = BI_* of boostregra.h.
+int  ajustes_pediu_boost(void);
+void ajustes_boost_estado(int ligado);                    // the value shown on its row
+int  ajustes_boost_ler(int item);
+void ajustes_boost_provar(int item, int v);               // now, in memory only
+int  ajustes_boost_gravar(int item, int antes, int v);    // `antes` = the value on disk
+int  ajustes_boost_res(int linhas);                       // 720/1080 -> value of the resolution row
+const char *ajustes_boost_texto(int item, int v);         // untranslated name of a value
 // Itens da barra lateral que a pessoa pode esconder (#162). 1 = aparece.
 int  ajustes_menu_explorar(void);
 int  ajustes_menu_guia(void);

@@ -52,6 +52,7 @@
 #include "barraspretas.h"
 #include "resolucao.h"
 #include "gpunivel.h"
+#include "boostregra.h"
 #include "painel.h"
 #include "enquete.h"
 #include "stalker.h"
@@ -1241,6 +1242,8 @@ typedef enum {
   // As outras versoes do Nuvio (outraver.h): o original e o prebuild do Namer.
   // Acao, abre o cartao delas; o estado e o app instalado. Android. Append-only.
   AJ_OV_ESTAVEL, AJ_OV_NAMER,
+  // Legacy+ Boost (boost.h): action, opens the page. Append-only.
+  AJ_BOOST,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -2828,6 +2831,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Addons de música"),                                  // -lmAddons: abre a pagina (lmaddontela.h)
   ACAO("Nuvio Legacy original (estável)"),                   // -outraEstavel: abre o cartao (outraver.h)
   ACAO("Nuvio Legacy do Namer (prebuild)"),                  // -outraNamer: idem
+  ACAO("Legacy+ Boost"),                                     // -boost: abre a pagina (boost.h)
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3383,6 +3387,7 @@ static const char *CHAVE[] = {
   "-lmAddons",
   "-outraEstavel",
   "-outraNamer",
+  "-boost",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4033,6 +4038,9 @@ static int pediuDiagnostico;
 int ajustes_pediu_diagnostico(void) { int v = pediuDiagnostico; pediuDiagnostico = 0; return v; }
 static int pediuVelocidade;
 int ajustes_pediu_velocidade(void) { int v = pediuVelocidade; pediuVelocidade = 0; return v; }
+static int pediuBoost, boostLigado;
+int ajustes_pediu_boost(void) { int v = pediuBoost; pediuBoost = 0; return v; }
+void ajustes_boost_estado(int ligado) { boostLigado = ligado; }
 static int pediuLivetvDiag;
 int ajustes_pediu_livetv_diag(void) { int v = pediuLivetvDiag; pediuLivetvDiag = 0; return v; }
 
@@ -4977,7 +4985,11 @@ float ajustes_vidro_opacidade(void) {
   if (layout_tv_ativo() && !glassEnvOpac) return 0.78f;
   return v >= 0 && v < 5 ? F[v] : 0.60f;
 }
+// The TV layout has no row for frosted glass (it follows the effects), so what
+// Legacy+ Boost found lives in a flag; boost.c keeps it in boost.txt.
+static int boostSemFosco;
 int ajustes_vidro_fosco(void) {
+  if (layout_tv_ativo() && boostSemFosco) return 0;
   if (layout_tv_ativo() && !glassEnvFosco) return !gpun_fosco_vetado();
   return valor[AJ_VIDRO_FOSCO] == 1 || (valor[AJ_VIDRO_FOSCO] == 2 && !gpun_fosco_vetado());
 }
@@ -5094,6 +5106,7 @@ static int ajOpcoesListaIdx(int op, int v) {
   return (op == AJ_VIDRO && ajVidroTvModo()) ? (v == 1 ? 1 : 0) : v;
 }
 static int ajOpcaoDisponivel(int op) {
+  if (op == AJ_BOOST && edPerfil) return 0;   // it changes this device, not the profile being edited
   if (op == AJ_MENU_ESPORTES && foraDestaPlataforma(op)) return 0;
 #ifdef NV_DESKTOP_UI
   if (ajDesktopOculta(op)) return 0;
@@ -9400,6 +9413,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
     case AJ_LM_ADDONS: /* a LegacyMusic e so do Android */
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
+    case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
     default:
@@ -11117,6 +11131,7 @@ static const char *textoLeitura(int op) {
     return buf;
   }
   if (op == AJ_CAST_NOME) return cast_meu_nome();
+  if (op == AJ_BOOST) return i18n(boostLigado ? "Ligado" : "Desligado");
   if (op == AJ_LM_ADDONS) {
     int lig = 0;
     if (!lmaddon_resumo(&lig)) return i18n("Nenhum ainda");
@@ -12449,6 +12464,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_DIAGNOSTICO: return "Testa manifestos, fontes e artes dos addons, mede os tempos e aplica um perfil seguro de Qualidade ou Desempenho. O teste não marca títulos como assistidos.";
     case AJ_MENU_EXPLORAR: case AJ_MENU_GUIA: case AJ_MENU_AGENDA: case AJ_MENU_PERFIL: case AJ_MENU_ESPORTES:
       return "Desligado, o item some da barra lateral. Nada é apagado: ligue de novo para ele voltar.";
+    case AJ_BOOST: return "Um clique acha os ajustes mais fluidos para este aparelho. Mede um de cada vez, fica só com o que ajuda e leva um minuto. Dá para desfazer sempre. Nunca muda a qualidade do vídeo.";
     case AJ_VELOCIDADE: return "Mede a velocidade dos seus addons e das fontes nesta TV e diz até quantos GB por filme e por episódio tocam sem travar. Não muda nenhum ajuste.";
 
     // --- Integracoes
@@ -12785,6 +12801,7 @@ static const char *beneficioProprio(int op) {
     case AJ_SYNC: return "Como foi a última troca de dados com a sua conta.";
     case AJ_MEDIDOR: return "Quadros por segundo e memória na ilha do relógio.";
     case AJ_DIAGNOSTICO: return "Testa addons, fontes e artes e sugere um perfil seguro.";
+    case AJ_BOOST: return "Um clique acha os ajustes mais fluidos para este aparelho.";
     case AJ_VELOCIDADE: return "Mede a sua internet e diz quantos GB tocam sem travar.";
     case AJ_APOIAR: return "Códigos para apoiar quem faz o Nuvio, pelo celular.";
     case AJ_VER_REGISTRO: return "Abre o registro do app ao vivo, por cima desta tela.";
@@ -14381,6 +14398,7 @@ static int definirValorDireto(int op, int novo) {
   }
   int posicaoAntes = valor[AJ_LEG2_POSICAO];
   if (op == AJ_LEG2_POS) valor[AJ_LEG2_POSICAO] = 0;
+  if (op == AJ_VIDRO && novo != 1) boostSemFosco = 0;   // picked again by hand
   if (op == AJ_VIDRO_FOSCO && novo == 2) gpun_fosco_reiniciar();
   if (op == AJ_VIDRO && novo != 1 && (valor[op] == 1 || gpun_fosco_vetado() || gpun_vidro_vetado())) gpun_fosco_reiniciar();
   if (op == AJ_PERFIL_INFANTIL) return pfMudarInfantil(novo == 0);
@@ -14525,6 +14543,26 @@ static int definirValorDireto(int op, int novo) {
   if (op == AJ_FONTE_REGEX_MODELO && novo > 0) fonteregra_definir_regex(fonteregra_modelo(novo));
   protegerLocais();
   return 1;
+}
+// LEGACY+ BOOST (boost.h): the five settings it may change.
+static const int BOOST_OP[BI_N] = { AJ_GPU_EFEITOS, AJ_VIDRO_FOSCO, AJ_RESOLUCAO, AJ_QUALIDADE_IMG, AJ_ANIM };
+static int boostFoscoTv(int item) { return item == BI_FOSCO && layout_tv_ativo(); }
+int ajustes_boost_ler(int item) { return boostFoscoTv(item) ? !boostSemFosco : valor[BOOST_OP[item]]; }
+void ajustes_boost_provar(int item, int v) {
+  if (boostFoscoTv(item)) boostSemFosco = !v;
+  else valor[BOOST_OP[item]] = limita(BOOST_OP[item], v);
+}
+int ajustes_boost_gravar(int item, int antes, int v) {
+  if (boostFoscoTv(item)) { boostSemFosco = !v; return 1; }
+  valor[BOOST_OP[item]] = antes;      // a trial value must not look like "nothing changed"
+  if (definirValorDireto(BOOST_OP[item], v)) return 1;
+  valor[BOOST_OP[item]] = v;
+  return gravar();
+}
+int ajustes_boost_res(int linhas) { return linhas == 720 ? RES_720 : RES_1080; }
+const char *ajustes_boost_texto(int item, int v) {
+  int op = BOOST_OP[item];
+  return v >= 0 && v < OPCOES[op].n && OPCOES[op].valores ? OPCOES[op].valores[v] : "";
 }
 static void mudarValorDireto(int op, int dir) {
   if (op == AJ_XTREAM_CONEXOES) valor[op] = xtream_conexoes_modo();
@@ -15152,6 +15190,7 @@ static void eventoTela(const SDL_Event *e) {
       return;
     }
     if (focoOp == AJ_HERO_CATALOGOS) { if (!inativa(focoOp)) hcAbrir(); return; }
+    if (focoOp == AJ_BOOST) { pediuBoost = 1; return; }
     if (focoOp == AJ_VELOCIDADE) { pediuVelocidade = 1; return; }
     if (focoOp == AJ_LIVETV_DIAG) { pediuLivetvDiag = 1; return; }
     if (focoOp == AJ_STALKER_PORTAL || focoOp == AJ_STALKER_MAC) {
@@ -16652,7 +16691,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_SELOS_PACOTE_ADD: case AJ_SELOS_PACOTE_REM:
     case AJ_URL_LISTA: case AJ_URL_M3U_ADD: case AJ_URL_XMLTV_ADD: case AJ_URL_REM:
     case AJ_XTREAM_CONEXOES: case AJ_XTREAM_CONTA: case AJ_GUIA_RECARREGAR: case AJ_M3U_URL: case AJ_M3U_EPG: case AJ_M3U_LIMPAR:
-    case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_LIVETV_DIAG:
+    case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_BOOST: case AJ_LIVETV_DIAG:
     case AJ_P2P_URL: case AJ_P2P_TESTAR:
     case AJ_JF_SERVIDOR: case AJ_JF_ENTRAR: case AJ_JF_SAIR:
     case AJ_EM_SERVIDOR: case AJ_EM_ENTRAR: case AJ_EM_SAIR:

@@ -206,6 +206,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "novidades1312.h"
 #include "novidades142.h"
 #include "comecar.h"
+#include "boost.h"
 #include "conquistas.h"
 #include "conquistasdados.h"
 #include "trilhas.h"
@@ -1465,6 +1466,7 @@ const char *app_tela_nome(void) {
     "ajustes", "diagnostico", "player", "social", "addons", "agenda", "livetv-diag", "plugins", "caca", "esportes",
     "diario", "jogos", "legacytube"
   };
+  if (boost_aberto()) return "boost";
   if (senseui_aberto()) return "sense";
   if (stream_folha_aberta()) return "fontes";
   if (episodios_aberto()) return "episodios";
@@ -7227,6 +7229,7 @@ int app_iniciar(const char *dirArte) {
   login_recursos(dirArte);
   arranque_etapa("app_iniciar/diagnostico_recuperar_checkpoint");
   diagnostico_recuperar_checkpoint();
+  boost_iniciar();
   arranque_etapa("app_iniciar/stream_fit_fonte_metadados");
   stream_fit_fonte_metadados(fitRuntimeMeta);
   arranque_etapa("app_iniciar/home_iniciar");
@@ -7611,7 +7614,7 @@ int app_no_login(void) { return tela == TELA_LOGIN; }
 int app_na_home(void) {
   return tela == TELA_HOME && homePronta && !player_aberto() && !detail_aberto() &&
          !novidades170_aberto() && !novidades180_aberto() && !novidades20_aberto() &&
-         !novcartao_aberto() && !resolver_aberto() && !comecar_aberto() && !dicascontrole_ocupado();
+         !novcartao_aberto() && !resolver_aberto() && !comecar_aberto() && !boost_aberto() && !dicascontrole_ocupado();
 }
 
 // ONDE A AZUL/CH+ ABRE O PAINEL DE SALVOS/AVISOS (dono, 04/10: "tem que dar
@@ -8363,6 +8366,8 @@ void app_evento(const SDL_Event *e) {
   // O CARTAO DA VERSAO ATUAL (novidades_cartao.h, 2.0.3 em diante) tambem.
   // O COMECAR da 2.1 (comecar.h): primeiro uso guiado, tela inteira, come o
   // teclado todo. O tour do fim e o guia da 2.0 reaberto pelo pedido.
+  // LEGACY+ BOOST (boost.h): a pagina inteira, ou o cartao da sugestao na Home.
+  if (boost_aberto() || boost_oferta()) { boost_evento(e); return; }
   if (comecar_aberto()) {
     comecar_evento(e);
     if (comecar_pedido() == COMECAR_PEDIU_TOUR) novidades20_abrir(loginNovo);
@@ -9084,6 +9089,7 @@ static const char *homeTrailerBloqueio(void) {
   if (avisos_aberto() || avisos_cartao_aberto()) return "notices";
   if (sintro_aberto() || pipintro_aberto() || recintro_aberto() || telemetria_aberto()) return "intro";
   if (comecar_aberto()) return "comecar";
+  if (boost_aberto() || boost_oferta()) return "boost";
   if (conquistas_aberto()) return "achievements";
   if (novidades_aberto() || novidades11_aberto() || novidades12_aberto() ||
       novidades13_aberto() || novidades131_aberto() || novidades132_aberto() ||
@@ -12700,6 +12706,7 @@ void app_atualizar(float dt, Uint32 agora) {
     trocarTela(ltdDoGuia ? TELA_GUIA : TELA_AJUSTES);
     menu_definir_destino(ltdDoGuia ? MENU_GUIA : MENU_AJUSTES);
   }
+  if (tela == TELA_AJUSTES && ajustes_pediu_boost()) boost_abrir();
   if (tela == TELA_AJUSTES && ajustes_pediu_velocidade()) {
     diagDaHome = 0;
     diagnostico_abrir_velocidade();
@@ -13827,7 +13834,7 @@ void app_atualizar(float dt, Uint32 agora) {
   fitDuracaoMidia();
   fitPassivaPermitir();
   addonguia_atualizar(tela == TELA_HOME && homePronta && !player_aberto() &&
-      !detail_aberto() && !resolver_aberto() && !novcartao_aberto() && !comecar_aberto());
+      !detail_aberto() && !resolver_aberto() && !novcartao_aberto() && !comecar_aberto() && !boost_aberto() && !boost_oferta());
   {
     int p = addonguia_pedido();
     if (p == AGP_FONTES && player_aberto()) {
@@ -14555,6 +14562,10 @@ void app_atualizar(float dt, Uint32 agora) {
   novidades180_atualizar(dt, agora);
   novidades20_atualizar(dt, agora);
   comecar_atualizar(dt, agora);
+  boost_atualizar(agora, homePronta && home_tem_fileiras(),
+                  app_home_recebe_teclas() && !perfil_infantil_ativo() && !perfil_ajustes_travados(perfis_ativo()),
+                  player_aberto() && !player_mini_ativo());
+  if (boost_medindo() && tela != TELA_HOME) home_atualizar(dt, agora);   // medido de verdade, mesmo aberto por Ajustes
   celebracaoNoPlayer();
   { SDL_Event fe;                                   // T-01: fila de 1 do D-pad (primeiros 120 ms)
     if (perfil_t01_fila_tomar(tela == TELA_DIARIO || conquistas_aberto(), &fe)) app_evento(&fe); }
@@ -14570,7 +14581,7 @@ void app_atualizar(float dt, Uint32 agora) {
   if (passoVez(PASSO_AVISOS)) resolver_atualizar(dt, agora);
   novcartao_atualizar(dt, agora);
 #ifndef NV_DESKTOP_UI
-  dicascontrole_home_livre(app_home_recebe_teclas(), dt);
+  dicascontrole_home_livre(app_home_recebe_teclas() && !boost_oferta(), dt);
 #endif
   dicascontrole_atualizar(dt, agora);
   salaui_verificar_destino(tela == TELA_ADDONS ? SALAUI_FONTES :
@@ -15236,6 +15247,13 @@ static void desenharQuadro(Uint32 agora) {
     comecar_desenhar(agora);
     return;
   }
+  // LEGACY+ BOOST: tela inteira. Medindo, a Home de verdade corre por baixo.
+  if (boost_aberto() && !registro_aberto() && !player_aberto()) {
+    if (boost_medindo()) home_desenhar(agora);
+    gfx_sem_recorte();
+    boost_desenhar(agora);
+    return;
+  }
   relogioFocoValidar();
   // O CARTAO DA 2.0.1 cobre quase a tela inteira: o app por baixo nao e
   // pintado (uma camada de tela cheia a menos na Mali). O esmaecer de saida
@@ -15418,6 +15436,7 @@ static void desenharQuadro(Uint32 agora) {
     novidades20_desenhar(agora);
   }
   if (!registro_aberto() && comecar_visivel()) comecar_desenhar(agora);   // so o esmaecer de saida
+  if (!registro_aberto() && !player_aberto() && boost_oferta()) { gfx_sem_recorte(); boost_desenhar(agora); }
   if (!registro_aberto()) novidades201_desenhar(agora);   // so o esmaecer de saida
   if (!registro_aberto()) novidades202_desenhar(agora);
   // O diagnostico recebe os eventos antes do Guia. Componha na mesma ordem
@@ -15647,7 +15666,7 @@ int app_central_pode(void) {
          !registro_aberto() && !spot_aberto() &&
          !teclado_aberto() && !diagnostico_intro_aberto() && !novidades20_aberto() &&
          !novidades201_aberto() && !novidades202_aberto() && !novcartao_aberto() &&
-         !resolver_aberto() && !comecar_aberto() && !conquistas_aberto() && !trilhas_aberta() &&
+         !resolver_aberto() && !comecar_aberto() && !boost_aberto() && !boost_oferta() && !conquistas_aberto() && !trilhas_aberta() &&
          !dicascontrole_ocupado() && !companionui_aberta() && !grupoui_aberta();
 }
 

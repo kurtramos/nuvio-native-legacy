@@ -160,6 +160,13 @@ static void aplicarEscada(void) {
           "automatic effects ladder");
 }
 
+// See gpun_boost_comecar in the header.
+static struct {
+  int vale, degrau, foscoVetado, vetoArranques, vidroVetado, vidroArranques, nivel, pisoFraco, espera, base;
+  unsigned efeitos, semGanho;
+} foto;
+static int resBoost, resForca720, resAlvo1080;
+
 static void reiniciarMedida(void) {
   decidido = bloqueado = 0;
   relatoCena = relatosLentos = relatosRapidos = relatosValidos = 0;
@@ -575,6 +582,14 @@ void gpun_preferencia(int p) {
 #if defined(NV_TPK) || defined(NV_ANDROID) || defined(NV_WEBOS) || defined(NV_GPUN_TESTE)
   ler();
 #endif
+  if (foto.vale) {
+    degrau = foto.degrau; foscoVetado = foto.foscoVetado; vetoArranques = foto.vetoArranques;
+    vidroVetado = foto.vidroVetado; vidroArranques = foto.vidroArranques; pisoFraco = foto.pisoFraco;
+    recuperacaoEspera = foto.espera; recuperacaoBase = foto.base;
+    efeitos = foto.efeitos; semGanho = foto.semGanho;
+    aplicar(foto.nivel, "boost: automatic as it was");
+    return;
+  }
   if (aplicarPisoFraco()) { aplicarEscada(); return; }
   aplicar(nivel, "ajuste: automatico");
 #else
@@ -605,6 +620,36 @@ void gpun_alvo_1080(void) {
   fflush(stdout);
 }
 int gpun_alvo_1080_ativo(void) { return alvo1080; }
+
+void gpun_boost_comecar(int pref) {
+  memset(&foto, 0, sizeof foto);
+  if ((pref >= 1 && pref <= 3) || prefFixa || !adaptativo) return;
+  if (testePasso) {                        // a step still being judged is not learned yet
+    efeitos &= ~(1u << (testePasso - 1)); degrau = testeAntes;
+    testePasso = testeGanhos = 0; aplicarEscada();
+  }
+  foto.vale = 1; foto.degrau = degrau; foto.foscoVetado = foscoVetado; foto.vetoArranques = vetoArranques;
+  foto.vidroVetado = vidroVetado; foto.vidroArranques = vidroArranques; foto.nivel = nivel;
+  foto.pisoFraco = pisoFraco; foto.espera = recuperacaoEspera; foto.base = recuperacaoBase;
+  foto.efeitos = efeitos; foto.semGanho = semGanho;
+}
+void gpun_boost_fim(void) { if (foto.vale) foto.vale = 2; }
+void gpun_boost_resolucao(int linhas) {
+  int f, a;
+  if (linhas == resBoost) return;
+  if (!resBoost) { resForca720 = forca720; resAlvo1080 = alvo1080; }
+  f = linhas == 720 ? 1 : linhas == 1080 ? 0 : resForca720;
+  a = linhas == 720 ? 0 : linhas == 1080 ? telaW > (int)NV_TELA_W : resAlvo1080;
+  resBoost = linhas;
+  if (f == forca720 && a == alvo1080) return;
+  if (intLigado) { glBindFramebuffer(GL_FRAMEBUFFER, 0); intLigado = 0; gfx_tamanho_alvo(telaW, telaH); }
+  alvoApagar(&intFbo, &intTex);
+  alvoApagar(&rcasFbo, &rcasTex);
+  rcasFalhou = intW = intH = intFalhou = 0;
+  forca720 = f; alvo1080 = a;
+  printf("[gpu-nivel] boost: interface at %d lines\n", alvoAltura());
+}
+int gpun_boost_altura(void) { return alvoAltura(); }
 
 int gpun_nivel(void) { return nivel; }
 int gpun_degrau(void) { return degrau; }
@@ -750,6 +795,7 @@ void gpun_quadro_inicio(void) {
 }
 
 void gpun_quadro_fim(void) {
+  if (foto.vale == 2) foto.vale = 0;
   int opt = gpun_opt_b2();
   int usaDesc = descarte != NULL
 #ifndef NV_TPK
