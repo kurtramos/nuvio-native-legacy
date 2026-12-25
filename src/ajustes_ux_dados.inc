@@ -132,7 +132,7 @@ static void uxValorTexto(int op, int v, char *buf, size_t tam) {
     formatarAtrasoSeg(v, buf, tam);
     return;
   } else if (op == AJ_AUDIO_OFFSET) {
-    legsync_audio_offset_texto(audsync_offset_ms(v), buf, tam);
+    legsync_audio_offset_texto(audio_offset_ms(v), buf, tam);
     return;
   } else if (o->tipo == OP_NUMERO) {
     snprintf(buf, tam, "%d%s", v, o->sufixo ? o->sufixo : "");
@@ -526,6 +526,9 @@ static const char *uxSinonimos(int op) {
     case AJ_DVR_SMB_HOST: case AJ_DVR_SMB_SHARE: case AJ_DVR_SMB_USER:
     case AJ_DVR_SMB_PASS: case AJ_DVR_SMB_TESTAR:
       return "dvr gravacao smb servidor nas ip compartilhamento pasta usuario senha testar lan";
+    case AJ_TB_AUDIO: return "audio original passthrough torbox queimar burn in flac dts";
+    case AJ_TB_PLANO: return "torbox plano plan pro standard debrid";
+    case AJ_EXT_AUDIO_BUFOR: return "audio another source other version buffer memory ram mb bufor drugiej wersji pamiec";
     default: return "";
   }
 }
@@ -558,7 +561,7 @@ static const char *uxCaminhoAntigo(int op) {
     case AJ_FONTE_ESCOPO: case AJ_FONTE_ADDONS_PERM: case AJ_FONTE_PLUGINS_PERM: case AJ_FONTE_OUTROS:
     case AJ_FONTE_REGEX: case AJ_FONTE_REGEX_PADRAO: case AJ_FONTE_REGEX_MODELO:
     case AJ_FONTE_ORDEM: case AJ_FONTE_ORDEM_USO: case AJ_FONTE_IDIOMA_AUDIO:
-    case AJ_SOURCE_BADGE_POSITION: case AJ_SELOS_CORES: case AJ_SELOS_PACOTE: case AJ_SELOS_PACOTE_ADD: case AJ_SELOS_PACOTE_REM:
+    case AJ_SELOS_CORES: case AJ_SELOS_PACOTE: case AJ_SELOS_PACOTE_ADD: case AJ_SELOS_PACOTE_REM:
       return "Fontes e addons";   // 2.0.2; desde a 2.0.3 a escolha da fonte mora em Reproducao
     case AJ_BUSCA_CINEMETA: case AJ_BUSCA_NUVIO: case AJ_BUSCA_ORIGEM: return "Busca";
     case AJ_AVANCADAS: return "Aparência";

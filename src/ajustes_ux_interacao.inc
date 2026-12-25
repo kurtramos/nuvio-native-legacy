@@ -151,7 +151,6 @@ static int uxRequisito(int op) {
     case AJ_LEG1_FUNDO_OPAC: case AJ_LEG1_ESPACO:
       return AJ_LEG_ESTILO_LIGADO;
     case AJ_TIMESHIFT_LOCAL: return AJ_LIVETV_PROXY;
-    case AJ_SOURCE_BADGE_POSITION: return AJ_FONTE_TEXTO;
     case AJ_TELA_INICIAL: return perfil_infantil_ativo() ? AJ_PERFIL_INFANTIL : AJ_PERFIL_LIVETV;
     case AJ_PERFIL_LIVETV: return perfil_infantil_ativo() ? AJ_PERFIL_INFANTIL : -1;
     case AJ_BITSTREAM_TRUEHD:

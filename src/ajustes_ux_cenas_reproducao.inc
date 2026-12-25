@@ -561,7 +561,6 @@ static void rDts(void) {   // DTS -> estereo (2 caixas) ou 5.1 (6 caixas); .tpk 
 #ifdef NV_ANDROID
   int s51 = valor[AJ_DTS_AC3] < 6, i;   // Android: Automatico..Dolby Digital+ 5.1 = multicanal; 6 DD 2.0, 7 Estereo
 #else
-#else
   int s51 = ajustes_dts_ac3(), i;
 #endif
   float o = ajc_onda(1.2f);

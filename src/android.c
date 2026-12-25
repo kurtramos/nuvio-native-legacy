@@ -3,10 +3,7 @@
 #include "rede.h"
 #include "android.h"
 #include "queda.h"
-<<<<<<< 2a6f33c22
 #include "layout.h"
-||||||| 20df29935
-=======
 #include "tvhome.h"
 #include "ajustes.h"
 #include "perfis.h"
@@ -17,7 +14,6 @@
 #include "cwordem.h"
 #include "jsw.h"
 #include <time.h>
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include <SDL2/SDL.h>
 #include <android/log.h>
 #include <errno.h>

@@ -199,6 +199,8 @@ static void ajDesenharInspetor(void) {
   // "O que muda" cabem no que sobra (a ilha 3 tem 720 de altura util).
   { float reserva = (!categoria && uxTemPadrao(op) && op != AJ_TEMA) ? 26.0f + 2 * 57.0f : 0.0f;
     int maxL = (int)((fim - reserva - y) / 32.0f);
+    TxtEstilo estilo = TXT_V3_INSP;
+    float leading = 37.0f;
     if (maxL > 5) maxL = 5;   // a descricao inteira: cortar no meio da frase nao serve
     if (op == AJ_WEBOS_HLS_MODE) {
       // Give longer translations the available height before reducing the font.

@@ -423,7 +423,7 @@ static void arAtualizarDados(Uint32 agora) {
       snprintf(mcPedidoUrl, sizeof mcPedidoUrl, "%s", u);
       arDestPedido[0] = 0;
     } else if (e == -1 || agora - arDestPedidoEm > 15000u) {
-      ilha_avisar("arena", ILHA_INFO, "aj_alert-circle", i18n("Não foi possível abrir o clipe."), 2600u, 0);
+      ilha_avisar("arena", ILHA_INFO, "aj_circle-alert", i18n("Não foi possível abrir o clipe."), 2600u, 0);
       arDestPedido[0] = 0;
     }
   }

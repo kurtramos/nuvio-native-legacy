@@ -15134,7 +15134,6 @@ static int relogioSemClique(void) {
                              biblioteca_veu() > 0.0f);
 }
 void app_desenhar(Uint32 agora) {
-  relogioFocoValidar();
   // MULTIVIEW: tela inteira (os quadros sao furos para os players do
   // Kotlin); so a ilha por cima, para os avisos dele.
   if (mv_aberto() && !registro_aberto()) {

@@ -58,8 +58,6 @@
 #include "addons.h"
 #include "rede.h"
 #include <stdlib.h>
-#else
-#include "audsync.h"
 #endif
 #include "cacheboost.h"
 #include "modonoite.h"
@@ -287,20 +285,10 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeIniciar(JNIE
   fflush(stdout);
 }
 
-// --- F06: PCM do audio tocando (AudioSyncTap.kt) -----------------------------
-// O tap so existe numa casca que o anuncia: o primeiro nativeAudioEstado
-// registra o backend. Casca antiga = plataforma sem PCM (o ajuste diz isso).
-#ifndef LEGSYNC_AUDIO_TRECHOS
-static void ligarTap(int on);
-#endif
+// --- formato na entrada do AudioSink (SaidaAudioSink.kt) ---------------------
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioEstado(JNIEnv *env, jclass cls, jint fmt) {
   (void)env; (void)cls;
-#ifndef LEGSYNC_AUDIO_TRECHOS
-  static int registrado;
-  if (!registrado) { registrado = 1; audsync_backend(ligarTap); }
-  audsync_formato((int)fmt);
-#endif
-  // F07: the same sink-input format decides the boost. AudioSyncTap FMT_*
+  // F07: the same sink-input format decides the boost. SaidaAudioSink FMT_*
   // (0 none, 1 PCM, 2 bitstream) maps 1:1 to CB_GANHO_* (unknown, PCM,
   // passthrough): with bitstream the gain processor never sees samples.
   { static int ultimoGanho = -1;
@@ -312,18 +300,6 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioEstado(
     }
     ultimoGanho = g; }
 }
-#ifndef LEGSYNC_AUDIO_TRECHOS
-// Fio de reproducao do ExoPlayer. Copia para a pilha e entrega ao anel
-// limitado do audsync.c: nenhuma alocacao, nunca espera o analisador.
-JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioPcm(JNIEnv *env, jclass cls, jshortArray pcm, jint n, jlong ptsUs) {
-  jshort b[2048];
-  (void)cls;
-  if (!pcm || n <= 0 || n > (jint)(sizeof b / sizeof *b)) return;
-  (*env)->GetShortArrayRegion(env, pcm, 0, n, b);
-  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
-  audsync_pcm((const int16_t *)b, (int)n, (int64_t)ptsUs);
-}
-#endif
 
 // Plano B se o Kotlin nao chamou nativeIniciar antes do primeiro uso (lib
 // carregada depois do iniciar): o ClassLoader da Activity enxerga a classe.
@@ -492,15 +468,7 @@ void video_precarregar_cancelar(unsigned token) {
 }
 void video_precarregar_adotar(unsigned token) { preparoAdotar = token <= INT_MAX ? token : 0; }
 
-#ifndef LEGSYNC_AUDIO_TRECHOS
-// escolher(3, on): liga/desliga o tap no Kotlin (so posta ao fio principal).
-static void ligarTap(int on) {
-  JNIEnv *env = ambiente();
-  if (!env || !mAudioSyncArmar) return;
-  (*env)->CallStaticVoidMethod(env, gCls, mAudioSyncArmar, (jint)(dadosMoveis ? 1 : 0));
-  fimChamada(env);
-}
-#else
+#ifdef LEGSYNC_AUDIO_TRECHOS
 // --- RESERVA POR AUDIO DA SINCRONIA DE LEGENDA (06/11; legsync.h) -----------
 // A sincronia por audio do NuvioTV-Reshaped mora na casca (ReservaAudio.kt).
 // legsync chama estas tres no fio do player, fora do proprio lock; o Kotlin so

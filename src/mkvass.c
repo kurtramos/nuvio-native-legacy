@@ -42,9 +42,6 @@
 // screen. Only up to this far back; nothing changes when the index has no
 // line lengths.
 #define MKVASS_NA_TELA_SEG 30.0
-// At most this many distinct start times kept for lines still on screen when
-// the body is trimmed (despejar). Past it, the oldest wait for the playhead.
-#define MKVASS_NA_TELA_MAX 256
 // A line whose CueDuration ended this long before the playhead is not on
 // screen there: after a seek it is fetched last (owner 02/12/2026, log 21:
 // Fate's opening has ~480 lines a second, and the 3 s before the landing
@@ -652,7 +649,6 @@ typedef struct {
   // folga de buffer, como a varredura, porque cada um custa um Cluster.
   int      semRel, relRuins;
   int      comDur;         // index points with a CueDuration (lines still on screen after a seek)
-  int      naTelaLinhas;   // "still on screen" lines logged
   int      trechoSemCluster;   // colherCluster: o indice apontava para outra coisa
   double   folgaJan;           // S.folga copiada pelo laco (ver proximoPendente)
   int      sujo;           // corpo mudou desde a ultima entrega ao overlay
@@ -4253,27 +4249,6 @@ static double inicioDaLinha(const char *l, const char *fim) {
   return t;
 }
 
-// Start and end of a body event line; 0 when it is not one.
-static int temposDaLinha(const char *l, const char *fim, double *ini, double *fimT) {
-  const char *p;
-  if (fim - l < 20 || memcmp(l, "Dialogue: ", 10)) return 0;
-  p = memchr(l + 10, ',', (size_t)(fim - l - 10));
-  if (!p || !(p = tempoDoCampo(p + 1, fim, ini))) return 0;
-  return tempoDoCampo(p, fim, fimT) != NULL;
-}
-
-// Start times (centiseconds, sorted) of lines kept by despejar because they are
-// still on screen though they started before the cut.
-static int naTelaTem(const long *v, int n, long cs) {
-  int lo = 0, hi = n;
-  while (lo < hi) { int m = (lo + hi) / 2; if (v[m] < cs) lo = m + 1; else hi = m; }
-  return lo < n && v[lo] == cs;
-}
-static int cmpLong(const void *a, const void *b) {
-  long x = *(const long *)a, y = *(const long *)b;
-  return x < y ? -1 : x > y;
-}
-
 // Fim do evento, lido com os mesmos limites e regras do inicio.
 static double fimDaLinha(const char *l, const char *fim) {
   const char *p; long v[4] = { 0, 0, 0, 0 }; int k = 0, dig = 0;
@@ -4380,8 +4355,7 @@ static size_t bytesNaJanela(Fio *f, const char *ev, const char *fim, double ta, 
 static void despejar(Fio *f, double pos) {
   double atras = MKVASS_MANTER_ATRAS_SEG, frente = MKVASS_MANTER_FRENTE_SEG, ta, tb;
   char *ev, *fim, *l, *w; size_t cab, antes = f->corpoTam;
-  int i, i0, i1, saiu = 0, nNaTela = 0;
-  long naTela[MKVASS_NA_TELA_MAX];
+  int i, i0, i1, saiu = 0;
   if (f->texto || f->varredura || !f->corpo || !f->nPontos) return;
   ev = strstr(f->corpo, CORPO_EVENTOS);
   if (!ev) return;
@@ -4395,65 +4369,17 @@ static void despejar(Fio *f, double pos) {
     atras /= 2.0;  if (atras < MKVASS_ATRAS_SEG) atras = MKVASS_ATRAS_SEG;
     frente /= 2.0; if (frente < MKVASS_URGENTE_SEG) frente = MKVASS_URGENTE_SEG;
   }
-<<<<<<< 2a6f33c22
-  // Lines that started before the cut but are still on screen stay, with every
-  // line and point of the same start (the cut is by start time, so a line and
-  // its point always leave or stay together; see limitesDaJanela).
-  if (ta > pos - MKVASS_NA_TELA_SEG) {
-    for (l = ev; l < fim; ) {
-      char *nl = memchr(l, '\n', (size_t)(fim - l)), *prox = nl ? nl + 1 : fim;
-      double li, lf;
-      if (temposDaLinha(l, prox, &li, &lf) && li < ta && li >= pos - MKVASS_NA_TELA_SEG && lf > pos) {
-        long cs = (long)llround(li * 100.0); int k;
-        for (k = 0; k < nNaTela && naTela[k] != cs; k++) {}
-        if (k == nNaTela && nNaTela < MKVASS_NA_TELA_MAX) naTela[nNaTela++] = cs;
-      }
-      l = prox;
-    }
-    if (nNaTela > 1) qsort(naTela, (size_t)nNaTela, sizeof *naTela, cmpLong);
-  }
-||||||| 20df29935
-=======
   marcarAtivos(f, ev, fim, ta, i0, pos);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   for (l = w = ev; l < fim; ) {
     char *nl = memchr(l, '\n', (size_t)(fim - l)), *prox = nl ? nl + 1 : fim;
-<<<<<<< 2a6f33c22
-    double t = inicioDaLinha(l, prox);
-    if (t < 0.0 || (t >= ta && t < tb) ||
-        (nNaTela && t < ta && naTelaTem(naTela, nNaTela, (long)llround(t * 100.0)))) {
-      if (w != l) memmove(w, l, (size_t)(prox - l));
-      w += prox - l;
-    }
-||||||| 20df29935
-    double t = inicioDaLinha(l, prox);
-    if (t < 0.0 || (t >= ta && t < tb)) { if (w != l) memmove(w, l, (size_t)(prox - l)); w += prox - l; }
-=======
     if (ficaLinha(f, l, prox, ta, tb, i0, pos)) { if (w != l) memmove(w, l, (size_t)(prox - l)); w += prox - l; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     l = prox;
   }
   f->corpoTam = (size_t)(w - f->corpo);
   f->corpo[f->corpoTam] = 0;
-<<<<<<< 2a6f33c22
-  for (i = 0; i < f->nPontos; i++)
-    if ((i < i0 || i >= i1) && f->pontos[i].colhido == 1) {
-      if (nNaTela && i < i0 &&
-          naTelaTem(naTela, nNaTela, (long)llround(segundosDe(f, f->pontos[i].tempo) * 100.0))) continue;
-      f->pontos[i].colhido = 0; saiu++;
-    }
-  if (nNaTela && f->naTelaLinhas < 10) {
-    f->naTelaLinhas++;
-    printf("[mkvass] trim at %.1f s: %d line start(s) before the cut kept, still on screen\n", pos, nNaTela);
-    fflush(stdout);
-||||||| 20df29935
-  for (i = 0; i < f->nPontos; i++)
-    if ((i < i0 || i >= i1) && f->pontos[i].colhido == 1) { f->pontos[i].colhido = 0; saiu++; }
-=======
   for (i = 0; i < f->nPontos; i++) {
     if (f->pontos[i].colhido == 3) f->pontos[i].colhido = 1;
     else if ((i < i0 || i >= i1) && f->pontos[i].colhido == 1) { f->pontos[i].colhido = 0; saiu++; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   f->nColhidos -= saiu; f->despejados += saiu; f->despejos++;
   // TV desenhando por enquanto (segurar): a fala nova continua sendo "mais do

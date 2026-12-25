@@ -924,7 +924,6 @@ static void sondaLegendas(Sess *s, const unsigned char *b, long n, const MkvfixC
   free(q);
 }
 
-<<<<<<< 2a6f33c22
 // Void or Hidden mode: if the first SeekHead lists a large Attachments element (>= 64 KB),
 // record its exact byte span and prebuild an equal-length EBML Void header so
 // the local server can synthesize zeros instead of relaying fonts from the CDN.
@@ -968,10 +967,7 @@ static void probeAttachments(Sess *s, const unsigned char *b, long n, const Mkvf
   }
   free(q);
 }
-||||||| 20df29935
-=======
 static int renovar(Sess *s);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 static void *fioSonda(void *u) {
   Sess *s = u;
@@ -1109,14 +1105,8 @@ static void sondar(const char *url, const char *cabecalhos, const char *origem,
   s->origem = origem && *origem && strcmp(origem, url) ? strdup(origem) : NULL;
   snprintf(s->up, sizeof s->up, "%s", url);
   s->usenet = usenet; s->item = item; s->file = file; s->relay = relay;
-<<<<<<< 2a6f33c22
-  s->total = -1; s->regiao = -1; s->segIni = -1; s->attStart = -1; s->attEnd = -1;
-||||||| 20df29935
-  s->total = -1; s->regiao = -1; s->segIni = -1;
-=======
   s->tlsEstrito = tlsEstrito;
-  s->total = -1; s->regiao = -1; s->segIni = -1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  s->total = -1; s->regiao = -1; s->segIni = -1; s->attStart = -1; s->attEnd = -1;
   atomic_store(&s->estado, MKVFIX_SONDANDO);
   atomic_store(&s->refs, 2);   // a sessao atual + o fio da sonda
   pthread_mutex_lock(&G);
@@ -1670,7 +1660,7 @@ static void *fioAdiantar(void *u) {
   pthread_mutex_lock(&mfCacheTrava);
   adiBaixa.ativo = 1; adiBaixa.total = total; adiBaixa.ini = ini; adiBaixa.fim = ini + a.max;
   pthread_mutex_unlock(&mfCacheTrava);
-  r = rede_fluxo64(up, semCab ? "" : s->cab, ini, adiRalo, &a, &tot, &st, &adiCancelar, NULL, &cross, 5000, &veio);
+  r = (s->tlsEstrito ? rede_fluxo64_tls : rede_fluxo64)(up, semCab ? "" : s->cab, ini, adiRalo, &a, &tot, &st, &adiCancelar, NULL, &cross, 5000, &veio);
   if (a.gen != atomic_load(&adiGen) || a.n <= 0 || (r < 0 && a.n < a.max && !a.venceu)) {
     int trocado = a.gen != atomic_load(&adiGen);
     printf("[mkvfix] prefetch at %.1f s stopped: %s (%.1f MB in %u ms, HTTP %d)\n", p->alvoSeg,
@@ -1919,8 +1909,9 @@ static int fetchCdn(Envio *e, int64_t segEnd) {
     snprintf(up, sizeof up, "%s", s->up); semCab = s->upSemCab;
     pthread_mutex_unlock(&s->m);
     MF_PASSO("relay: opening the CDN stream (curl)", e->prox, segEnd);
-    r = rede_fluxo64(up, semCab ? "" : s->cab, e->prox, ralo, e, &total, &st,
-                     &s->cancelar, NULL, &cross, MF_PARADO_MS, &came);
+    r = (s->tlsEstrito ? rede_fluxo64_tls : rede_fluxo64)
+        (up, semCab ? "" : s->cab, e->prox, ralo, e, &total, &st,
+         &s->cancelar, NULL, &cross, MF_PARADO_MS, &came);
     if (e->prox > segEnd || e->falhouEnvio || s->cancelar) return 1;
     if (r < 0 && !e->cabFeito && (st == 403 || st == 404 || st == 410) && attempt == 0 && renovar(s)) continue;
     if (r < 0 || e->prox <= segEnd) {
@@ -2022,7 +2013,6 @@ static void *atender(void *u) {
         if (e.prox > e.fim || e.falhouEnvio || s->cancelar) goto sai;
       }
     }
-<<<<<<< 2a6f33c22
     if (!sl.hasVoid) {
       fetchCdn(&e, e.fim);
     } else {
@@ -2036,46 +2026,6 @@ static void *atender(void *u) {
         e.fimRalo = 0;
         fetchCdn(&e, sl.sufEnd);
       }
-||||||| 20df29935
-  }
-  for (int tentativa = 0; tentativa < 2; tentativa++) {
-    char up[8192];
-    int semCab, st = 0, cross = 0, r;
-    int64_t veio = 0, total = -1;
-    pthread_mutex_lock(&s->m);
-    snprintf(up, sizeof up, "%s", s->up); semCab = s->upSemCab;
-    pthread_mutex_unlock(&s->m);
-    MF_PASSO("relay: opening the CDN stream (curl)", e.prox, e.fim);
-    r = rede_fluxo64(up, semCab ? "" : s->cab, e.prox, ralo, &e, &total, &st,
-                     &s->cancelar, NULL, &cross, MF_PARADO_MS, &veio);
-    if (e.prox > e.fim || e.falhouEnvio || s->cancelar) break;
-    if (r < 0 && !e.cabFeito && (st == 403 || st == 404 || st == 410) && tentativa == 0 && renovar(s)) continue;
-    if (r < 0 || e.prox <= e.fim) {
-      if (!e.cabFeito) responder(sock, 502, "Bad Gateway", 0);
-      printf("[mkvfix] #%u bytes %lld-%lld: the CDN stopped after %lld bytes (HTTP %d)\n", e.nr,
-             (long long)e.ini, (long long)e.fim, (long long)(e.prox - e.ini), st);
-      fflush(stdout);
-=======
-  }
-  for (int tentativa = 0; tentativa < 2; tentativa++) {
-    char up[8192];
-    int semCab, st = 0, cross = 0, r;
-    int64_t veio = 0, total = -1;
-    pthread_mutex_lock(&s->m);
-    snprintf(up, sizeof up, "%s", s->up); semCab = s->upSemCab;
-    pthread_mutex_unlock(&s->m);
-    MF_PASSO("relay: opening the CDN stream (curl)", e.prox, e.fim);
-    r = (s->tlsEstrito ? rede_fluxo64_tls : rede_fluxo64)
-        (up, semCab ? "" : s->cab, e.prox, ralo, &e, &total, &st,
-         &s->cancelar, NULL, &cross, MF_PARADO_MS, &veio);
-    if (e.prox > e.fim || e.falhouEnvio || s->cancelar) break;
-    if (r < 0 && !e.cabFeito && (st == 403 || st == 404 || st == 410) && tentativa == 0 && renovar(s)) continue;
-    if (r < 0 || e.prox <= e.fim) {
-      if (!e.cabFeito) responder(sock, 502, "Bad Gateway", 0);
-      printf("[mkvfix] #%u bytes %lld-%lld: the CDN stopped after %lld bytes (HTTP %d)\n", e.nr,
-             (long long)e.ini, (long long)e.fim, (long long)(e.prox - e.ini), st);
-      fflush(stdout);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     }
     MF_PASSO("relay: finishing the request", e.prox, e.fim);
     if (e.cap) {

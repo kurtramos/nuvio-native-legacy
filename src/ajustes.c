@@ -1400,6 +1400,7 @@ static const char *V_BRILHO_PLAYER[] = { "100%", "80%", "65%", "50%" };
 // DTS/TrueHD e escolhe a saida (gravada em dtsTpkLocal; 1 = 5.1 nos dois, que
 // e o que ajustes_dts_ac3 le). O dtsSaidaLocal e o dtsTpkModoLocal de antes
 // migram na leitura (ver dtsTpkMigrar).
+static const char *V_EXT_AUDIO_BUFOR[] = { "8 MB", "16 MB", "32 MB" };   // the engine's 8-32 MiB ring
 static const char *V_DV_AUDIO[] = { "Original", "Estéreo (AAC)", "5.1 (Dolby Digital)" };
 #ifdef NV_TPK
 static const char *V_DTS_SAIDA[] = { "Desligado", "5.1 (Dolby Digital)", "Estéreo (Dolby Digital)" };
@@ -2732,7 +2733,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("ID de contribuinte do AniSkip"),
   ESC("Brilho dos cartões", V_LIGA, 2),                 // local: brilhoCartaoLocal (17/12/2026)
   // NUVIO LEGACY+
-  ESC("Dolby Vision audio output", V_DV_AUDIO_FIXO, 3),
+  ESC("Dolby Vision audio output", V_DV_AUDIO, 3),
   ESC("Other version buffer", V_EXT_AUDIO_BUFOR, 3),
   ESC("DTS via HLS (experimental)", V_LIGA, 2),
   ESC("Dolby Vision P7 via HLS (experimental)", V_LIGA, 2),
@@ -5181,9 +5182,16 @@ int ajustes_legenda_estilo_ligado(void) { return lig(AJ_LEG_ESTILO_LIGADO); }
 static void ajPenFeaturesApply(void) {
   debrid_habilitar(lig(AJ_DEBRID_LIGADO));addons_habilitar(lig(AJ_ADDONS_LIGADO));
 }
-int ajustes_audio_offset_ms(void) { return audsync_offset_ms(valor[AJ_AUDIO_OFFSET]); }
+int ajustes_audio_offset_ms(void) { return audio_offset_ms(valor[AJ_AUDIO_OFFSET]); }
 int ajustes_legenda_sync_auto(void) { return lig(AJ_LEG_SYNC_AUTO); }
 int ajustes_tb_pro(void) { return debrid_tb_plano() == 2; }
+int ajustes_tb_audio_modo(void) { return valor[AJ_TB_AUDIO] >= 0 && valor[AJ_TB_AUDIO] < 2 ? valor[AJ_TB_AUDIO] : 0; }
+void ajustes_definir_tb_audio_modo(int modo) {
+  int a = valor[AJ_TB_AUDIO];
+  valor[AJ_TB_AUDIO] = modo >= 0 && modo < 2 ? modo : 0;
+  AJ_COM_ORIGEM(AJLOG_CENTRAL, gravar());
+  riscoNotar(AJ_TB_AUDIO, a);
+}
 int ajustes_leg_queimar(void) {
 #ifdef NV_TPK
   return lig(AJ_LEG_QUEIMAR) && ajustes_tb_pro();
@@ -5223,7 +5231,6 @@ int ajustes_trailer_zoom_tpk(void) { return lig(AJ_TRAILER_ZOOM_TPK); }   // 1 =
 int ajustes_legenda_sync_audio(void) { return lig(AJ_LEG_SYNC_AUDIO); }
 int ajustes_legenda_sync_audio_movel(void) { return lig(AJ_LEG_SYNC_AUDIO_MOVEL); }
 #else
-int ajustes_legenda_sync_audio_movel(void) { return 0; }
 // 06/11 (dono): sincronia por audio so no Android. No .tpk ela saiu inteira
 // (o tap do conversor DTS/TrueHD foi apagado); na LG nunca houve audio.
 int ajustes_legenda_sync_audio(void) { return 0; }   // escondida fora do Android
@@ -5390,35 +5397,9 @@ int ajustes_ram_overlay_alternar(void) {
   if (gravar()) return 1;
   valor[AJ_RAM_OVERLAY] = antes; return 0;
 }
-int ajustes_buffer_dados(void) { return lig(AJ_BUFFER_DADOS); }
-int ajustes_ram_overlay(void) { return lig(AJ_RAM_OVERLAY); }
-int ajustes_ram_verde(void) { return lig(AJ_RAM_VERDE); }
-static int bufferConnections(int op,int fallback) { return valor[op]>=0 && valor[op]<4?valor[op]+1:fallback; }
-int ajustes_buffer_native_connections(void) { return bufferConnections(AJ_BUFFER_NATIVE_CONNECTIONS,1); }
-int ajustes_buffer_conversion_connections(void) { return bufferConnections(AJ_BUFFER_CONVERSION_CONNECTIONS,1); }
 /* "Standard (1)" (default) uses the Tizen method: one connection is one continuous
  * request into the ring (the Samsung converter's reader), not 4 MiB ranges. */
 int ajustes_buffer_conversion_stream(void) { return ajustes_buffer_conversion_connections()==1; }
-int ajustes_dv7_mapping(void) {
-#if defined(NV_DV7_MAPPING_TEST) && defined(NV_WEBOS) && defined(NV_DV7_CONVERSION)
-  return valor[AJ_DV7_MAPPING]==0;
-#else
-  return 0;
-#endif
-}
-int ajustes_mp4_bd_test(void) {
-#if defined(NV_MP4_BD_TEST) && defined(NV_WEBOS) && defined(NV_DV7_CONVERSION)
-  return valor[AJ_MP4_BD_TEST]==0;
-#else
-  return 0;
-#endif
-}
-static int overlayAlternar(int op) {
-  int antes=valor[op];valor[op]=!antes;
-  if(gravar())return 1;
-  valor[op]=antes;return 0;
-}
-int ajustes_ram_overlay_alternar(void) { return overlayAlternar(AJ_RAM_OVERLAY); }
 int ajustes_fonte_idioma_audio(void) { return valor[AJ_FONTE_IDIOMA_AUDIO] == 0; }
 int ajustes_modo_noite(void) { int v = valor[AJ_MODO_NOITE]; return v > 0 && v < 3 ? v : 0; }
 void ajustes_modo_noite_definir(int nivel) {
@@ -10173,8 +10154,14 @@ static int foraDestaPlataforma(int op) {
   if (op == AJ_DET_TRAILER_SOM) return 1;
   // 2.1: focus border retired in favor of scale + elevation (#852).
   if (op == AJ_BORDA_FOCO) return 1;
+#ifndef NV_TB_QUEIMA
+  // TorBox burn-in plays TorBox's HLS on the native players only (tbburn.h).
+  if (op == AJ_TB_PLANO) return 1;
+#endif
 #ifndef NV_TPK
-  if (op == AJ_LEG_QUEIMAR) return 1;   // TorBox burn-in: only the .tpk has it
+  // Queimar ASS e o som original (Passthrough) so no .tpk; LG e Android tocam o
+  // som do proprio TorBox.
+  if (op == AJ_LEG_QUEIMAR || op == AJ_TB_AUDIO) return 1;
 #endif
 // Esconder so onde o YouTube nao chega de jeito nenhum: VIDAA mt (iframe
 // bloqueado pelo COEP), Android e o preview de mesa — sem lancador.
@@ -11140,11 +11127,11 @@ static const char *textoLeitura(int op) {
   // DVR (nosso, pre-2.1): quantas gravacoes e o espaco que ocupam.
   if (op == AJ_DVR_GRAVACOES) {
     DvrItem *v = malloc(sizeof *v * DVR_MAX);
-    int n = v ? dvr_lista(v, DVR_MAX) : 0;
+    int n = v ? dvrl_lista(v, DVR_MAX) : 0;
     char tam[32];
     free(v);
     if (!n) return i18n("Nenhuma");
-    dvrn_tamanho(dvr_usado(), tam, sizeof tam);
+    dvrn_tamanho(dvrl_usado(), tam, sizeof tam);
     plrui_decimal(tam);
     snprintf(buf, sizeof buf, i18n(n == 1 ? "%d gravação · %s" : "%d gravações · %s"), n, tam);
     return buf;
@@ -11317,6 +11304,7 @@ static int inativa(int op) {
     case AJ_PAUSA_COMENTARIOS: return !lig(AJ_PAUSA_OVERLAY);
     // TorBox burn-in: only with plan Pro and a TorBox key on this TV.
     case AJ_LEG_QUEIMAR: return !ajustes_tb_pro() || debrid_tb_disponivel() == 0;
+    case AJ_TB_AUDIO: return !ajustes_tb_pro() || debrid_tb_disponivel() == 0 || !lig(AJ_LEG_QUEIMAR);
     case AJ_PAUSA_NOTAS: return !lig(AJ_PAUSA_OVERLAY);
     case AJ_PAUSA_ELENCO: return !lig(AJ_PAUSA_OVERLAY);
     case AJ_PAUSA_AMBIENTE: return !lig(AJ_PAUSA_OVERLAY);
@@ -11830,6 +11818,8 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_LEG_SYNC_AUTO: return "Ajusta a legenda automaticamente. Desligue para manter a escolhida. Vale só nesta TV.";
     case AJ_LEG_SYNC_AUDIO: return "Compara as falas do áudio com a legenda externa para acertar o atraso. Só onde o player entrega o áudio decodificado e sem passthrough; vale só nesta TV.";
     case AJ_LEG_QUEIMAR: return "Legendas ASS do arquivo, em fontes do TorBox, tocam como um vídeo do TorBox com a legenda dentro da imagem. Imagem com menos qualidade; tamanho, opacidade e atraso não valem nela. Vale só nesta TV.";
+    case AJ_TB_PLANO: return "Read from your TorBox account when the key is entered. Only Pro converts the video, which burned-in subtitles need.";
+    case AJ_TB_AUDIO: return inativa(op) ? "Precisa de Queimar ASS pelo TorBox ligado, do TorBox Pro e da chave do TorBox." : "Com a legenda queimada, de onde vem o som. Passthrough: o áudio original do arquivo, pelo Nuvio, com a imagem do TorBox. Áudio do TorBox: o áudio convertido pelo TorBox. Vale só nesta TV.";
     case AJ_LEG_SYNC_AUDIO_MOVEL: return "Para a sincronia por áudio: lê alguns trechos do filme à frente também em rede móvel (até 150 MB). Desligado, só no Wi-Fi ou cabo. Vale só nesta TV.";
     case AJ_LEG_FORCADA: return "Quando o áudio já está no idioma da legenda, liga só a legenda forçada desse idioma (falas em outra língua e placas), ou nenhuma se o arquivo não tiver. Desligado, liga a legenda completa como antes.";
     case AJ_LEG_ASS_PESO: return "Legendas ASS trazem posição, cores, fontes e efeitos do autor, comuns em anime. Automático mantém o estilo e baixa só a nitidez enquanto uma cena pesa demais para a TV. Sempre completo nunca baixa a nitidez. Texto simples mostra só o texto, com o estilo que você escolheu nos Ajustes.";
@@ -11849,9 +11839,6 @@ static const char *ajudaOpcaoTv(int op) {
       if (!lig(AJ_PAUSA_OVERLAY)) return "Ligando, libera comentários do Trakt, notas, elenco e tela ambiente ao pausar.";
       return "Ao pausar, sobe uma ficha com a sinopse e os dados do que você está vendo.";
     case AJ_PULAR_ABERTURA: return "Pula a abertura sozinho quando o episódio tem o trecho marcado, e avisa na tela. Sem marcador, nada é pulado. O botão Pular abertura continua valendo.";
-    case AJ_SHOW_SKIP_INTRO: return "Show the manual Skip intro button when an intro marker is available. Turning this off hides the button, including while player controls are open. Automatic intro skipping is controlled separately.";
-    case AJ_SHOW_SKIP_RECAP: return "Show the manual Skip recap button when a recap marker is available. Turning this off hides only this button. Automatic recap skipping is controlled separately.";
-    case AJ_SHOW_SKIP_CREDITS: return "Show the manual Skip outro / credits button when a credits marker is available. Outro and credits use the same marker type. Automatic credits skipping and next-episode playback are controlled separately.";
     case AJ_PULAR_RESUMO: return "Pula o resumo do episódio anterior sozinho quando o episódio tem o trecho marcado, e avisa na tela. Sem marcador, nada é pulado.";
     case AJ_PULAR_CREDITOS: return "Pula o encerramento sozinho, de série ou de filme, e avisa na tela, só quando o marcador diz onde ele começa e onde acaba. Com uma cena pós-créditos depois, para no começo da cena. Sem marcador completo, nada é pulado.";
     case AJ_CAPITULOS: return "Mostra os capítulos do arquivo no player: uma marca na barra em cada capítulo, o nome do capítulo atual e, com Para cima na barra, a fileira de capítulos para pular com Esquerda/Direita. Abertura, resumo, encerramento e pós-créditos aparecem na barra mesmo desligado.";
@@ -12391,8 +12378,6 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_ESTAT_LADO: return "O lado do player onde as Estatísticas ao vivo ficam, com a mesma margem das listas de Áudio e Legendas. Direita é o padrão. Com o painel aberto, Esquerda/Direita trocam o lado. Vale só nesta TV.";
     case AJ_PLAYER_EXTERNO: return "Escolha onde o vídeo toca: neste app, em um player instalado (VLC, MX Player...) ou perguntando a cada vez. O player externo não sincroniza o progresso.";
     case AJ_PLAYER_ANIME: return "Player só para anime (kitsu, MAL, AniList, ou animação japonesa). Igual ao Player usa a escolha acima. O player externo não sincroniza o progresso.";
-    case AJ_BUFFER_NATIVE_CONNECTIONS: return "Standard (default) downloads ordinary video through one sequential connection. Parallel 2, 3 or 4 uses that many HTTP range workers inside the same RAM buffer limit. Automatic uses a 64 MB buffer for parallel mode, subject to the RAM safety floor. Applies to the next video. Live/HLS/DASH keep their existing player path.";
-    case AJ_BUFFER_CONVERSION_CONNECTIONS: return "HTTP downloads for DTS/TrueHD conversion and DV7 processing. Standard (1), the default, reads the file over one continuous connection, the method of the Samsung (Tizen) converter, without a new request every 4 MB. Parallel 2, 3 or 4 uses that many HTTP range downloads instead. RAM buffer limits stay the same. Applies to the next video.";
     case AJ_BUFFER: return "Quanto vídeo o app guarda à frente. Automático é o de sempre; 64, 128 ou 256 MB ajudam arquivos 4K pesados e caem sozinhos se faltar memória na TV. No webOS vale para a conversão de DTS e Dolby Vision. Vale a partir do próximo vídeo.";
     case AJ_BUFFER_NATIVE_CONNECTIONS: return "Downloads HTTP do player da TV quando o app guarda o buffer. 1 (padrão) usa uma conexão contínua; 2, 3 ou 4 baixam trechos em paralelo, com pelo menos 64 MB de buffer e o mesmo limite de memória. Vale a partir do próximo vídeo.";
     case AJ_BUFFER_CONVERSION_CONNECTIONS: return "Downloads HTTP da conversão de DTS e Dolby Vision. 1 (padrão) usa uma conexão contínua, sem um novo pedido a cada trecho; 2, 3 ou 4 baixam trechos em paralelo. O limite de memória do buffer não muda. Vale a partir do próximo vídeo.";
@@ -14377,7 +14362,6 @@ static int definirValorDireto(int op, int novo) {
     uxNotificar(previaPedirCredencial());
     return 0;
   }
-#endif
   if (op == AJ_XTREAM_CONEXOES) {
     xtream_definir_conexoes_modo(novo);
     valor[op] = xtream_conexoes_modo();

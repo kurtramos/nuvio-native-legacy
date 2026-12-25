@@ -209,33 +209,6 @@ char *assrender_desmarcar_escrita(const char *txt, const char *ini, const char *
  * 03/12/2026: boxes in ASS/SSA): libass has no glyph fallback over in-memory
  * fonts, so a family that is not loaded becomes the default (Inter, no
  * Arabic). Walks the line with the font in effect: the style's, then each
-<<<<<<< 2a6f33c22
- * \fn (empty \fn and \r go back to the style's). 1 = some Arabic letter is
- * under a family `tem` does not know. */
-int assrender_arabe_sem_fonte(const char *txt, const char *estilo,
-                              int (*tem)(const char *familia, void *u), void *u) {
-  const unsigned char *p = (const unsigned char *)txt;
-  size_t n = strlen(txt), i = 0;
-  char atual[256];
-  int temAtual = -1, l;
-  snprintf(atual, sizeof atual, "%s", estilo ? estilo : "");
-  while (i < n) {
-    if (txt[i] == '{') {
-      const char *fimBloco = memchr(txt + i, '}', n - i);
-      size_t j = i + 1, fb = fimBloco ? (size_t)(fimBloco - txt) : n;
-      while (j < fb) {
-        if (txt[j] == '\\' && j + 2 < fb && txt[j + 1] == 'f' && txt[j + 2] == 'n') {
-          size_t a = j + 3, b = a;
-          while (b < fb && txt[b] != '\\') b++;
-          if (b > a) { size_t k = b - a < sizeof atual - 1 ? b - a : sizeof atual - 1; memcpy(atual, txt + a, k); atual[k] = 0; }
-          else snprintf(atual, sizeof atual, "%s", estilo ? estilo : "");
-          temAtual = -1; j = b; continue;
-        }
-        if (txt[j] == '\\' && j + 1 < fb && txt[j + 1] == 'r') {
-          snprintf(atual, sizeof atual, "%s", estilo ? estilo : "");
-          temAtual = -1;
-||||||| 20df29935
-=======
  * \fn (empty \fn and bare \r go back to the style's; \rName asks
  * `fonte_estilo` for that style's font). 1 = some Arabic letter is under a
  * family `tem` does not know. */
@@ -272,7 +245,6 @@ int assrender_arabe_sem_fonte(const char *txt, const char *estilo,
             snprintf(atual, sizeof atual, "%s", f ? f : estilo ? estilo : "");
           } else snprintf(atual, sizeof atual, "%s", estilo ? estilo : "");
           temAtual = -1; j = b; continue;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         }
         j++;
       }
@@ -1390,14 +1362,8 @@ static char *ass_marcar_hebraico(const char *txt) {
 /* Naskh's tall metrics: the same 1.5x as plainass.c, undone after the run.
  * "nv" before the first tag is ignored by libass (text in a block outside a
  * tag) and makes the marks ours: removing them before deciding a line again
-<<<<<<< 2a6f33c22
- * (ass_trilha_arabe) must not also remove a file's own {\fn\fscx100\fscy100}. */
-||||||| 20df29935
-/* Naskh's tall metrics: the same 1.5x as plainass.c, undone after the run. */
-=======
  * (ass_trilha_arabe) must not also remove a file's own {\fn\fscx100\fscy100}.
  * Sem peso na marcacao (#637): o \b do autor e o negrito do ajuste mandam. */
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #define ASS_ARABE_INI "{nv\\fnNoto Naskh Arabic\\fscx150\\fscy150}"
 #define ASS_ARABE_FIM "{nv\\fn\\fscx100\\fscy100}"
 static char *ass_marcar_arabe(const char *txt) {
@@ -1427,30 +1393,6 @@ static const char *ass_fonte_estilo_nome(const char *nome, void *u) {
  * with ANY attached font was never marked, so a style naming a font the file
  * does not carry (or an add-on .ass over an MKV with fonts) showed boxes.
  * "Loaded" means loaded WITH Arabic letters (ass_fam_juntar). The user's own
-<<<<<<< 2a6f33c22
- * font replaces every style's font (player.c, PLAIN_ASS_FONT), so while it
- * is active it is the style font here: kept when it has Arabic, Noto Naskh
- * when not. A font picked in Subtitles > Style replaces them the same way
- * (the bundled families have no Arabic, so Noto Naskh: report 03/12/2026,
- * "tried all of them, still the same"). Each call first removes this rule's own marks, so a line can be
- * decided again when the fonts change (ass_trilha_arabe_refazer_locked). */
-static void ass_trilha_arabe(ASS_Track *t, int de) {
-  int i;
-  for (i = de; i < t->n_events; i++) {
-    ASS_Event *e = &t->events[i];
-    const char *estilo = NULL;
-    char *novo;
-    if (!e->Text) continue;
-    if ((novo = assrender_desmarcar_escrita(e->Text, ASS_ARABE_INI, ASS_ARABE_FIM))) { free(e->Text); e->Text = novo; }
-    if (assFonteRegistrada) estilo = assFamLocal.n ? assFamLocal.nomes[0] : "";
-    else if (plainAplValido && (plainApl.overrides & PLAIN_ASS_FONT)) estilo = plainApl.font;
-    else if (e->Style >= 0 && e->Style < authoredStyleCount && authoredStyles) estilo = authoredStyles[e->Style].FontName;
-    else if (e->Style >= 0 && e->Style < t->n_styles) estilo = t->styles[e->Style].FontName;
-    if (!assrender_arabe_sem_fonte(e->Text, estilo, ass_fam_tem, NULL)) continue;
-||||||| 20df29935
- * Arabic only when the file attaches no font: an attached one is how fansubs
- * bring their Arabic face, and its styling wins. */
-=======
  * font replaces every style's font only through player.c's PLAIN_ASS_FONT
  * override; merely registering the file must not hide the authored style.
  * A font picked in Subtitles > Style replaces them the same way (the bundled
@@ -1469,7 +1411,6 @@ static void ass_trilha_arabe(ASS_Track *t, int de) {
     else if (e->Style >= 0 && e->Style < authoredStyleCount && authoredStyles) estilo = authoredStyles[e->Style].FontName;
     else if (e->Style >= 0 && e->Style < t->n_styles) estilo = t->styles[e->Style].FontName;
     if (!assrender_arabe_sem_fonte(e->Text, estilo, ass_fonte_estilo_nome, t, ass_fam_tem, NULL)) continue;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (!(novo = ass_marcar_arabe(e->Text))) continue;
     free(e->Text); e->Text = novo;
   }
@@ -1562,13 +1503,7 @@ static void ass_plain_style_locked(const PlainAssStyle *p) {
     ass_set_selective_style_override_enabled(assRenderer, 0);
     { const char *fa = plainAplValido && (plainApl.overrides & PLAIN_ASS_FONT) ? plainApl.font : NULL;
       const char *fb = p->overrides & PLAIN_ASS_FONT ? p->font : NULL;
-<<<<<<< 2a6f33c22
-      int fonteMudou = (!fa != !fb) || (fa && strcmp(fa, fb));
-||||||| 20df29935
-    plainApl = *p; plainAplValido = 1; assTrackStyleVer++;
-=======
       int fonteMudou = (!fa != !fb) || (fa && fb && strcmp(fa, fb));
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       plainApl = *p; plainAplValido = 1; assTrackStyleVer++;
       /* The style font changed: decide each Arabic line again. */
       if (fonteMudou) ass_trilha_arabe_refazer_locked(); }
@@ -1961,18 +1896,12 @@ static int ass_estilo_autor_locked(void) {
  * the dialogue opacity. Under assTrava, on the worker, when the options
  * change (assperf_versao). Elsewhere nothing. */
 static unsigned assApVersao = ~0u;
-<<<<<<< 2a6f33c22
 /* Outline LOD tolerance, 1/64 px: 1/8 px on the .tpk (fixed since logs 5-6). */
 static __attribute__((unused)) int ass_lod_tol(void) {
-  return ASS_NOVO ? 8 : 0;
+  return ass_novo_ligado() ? 8 : 0;
 }
 static double ass_render_media(void) { double m; __atomic_load(&assRenderMedia, &m, __ATOMIC_RELAXED); return m; }
-static int assApSimples = -1;
-||||||| 20df29935
-static int assApSimples = -1;
-=======
 static int assApSimples = -1, assApMotor = -1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static void ass_aplicar_assperf_locked(void) {
   unsigned v = assperf_versao();
   int simples = __atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE);
@@ -2918,7 +2847,6 @@ static int ass_snap_build_locked(AssRigidCtx *w, unsigned generation, long long 
       double rPx = 0.0, rPy = 0.0;
       if (fimE < *validoAte) *validoAte = fimE;
       if (ini > *inicioMax) *inicioMax = ini;
-<<<<<<< 2a6f33c22
       if (parcial) {   /* the same line in the last snapshot, taken as it was: keep it */
         int p = snap_ant_achar(i);
         if (p >= 0 && !snapInfAnt[p].rigido && snap_mesmo(&snapAnt[p], ev)) {
@@ -2943,13 +2871,8 @@ static int ass_snap_build_locked(AssRigidCtx *w, unsigned generation, long long 
         }
       }
       if (!anima) { an = ass_evento_anima(ev); if (an) anima = 1; }
-      if (ASS_NOVO && w->hitN >= ASS_RIGID_FRAME_MAX && !ASS_EV_DIALOGO_CONHECIDO(ev)) rigido = 1;
-      if (ASS_NOVO && w->hitN < ASS_RIGID_FRAME_MAX && !ASS_EV_DIALOGO_CONHECIDO(ev) &&
-||||||| 20df29935
-      if (ASS_NOVO && w->hitN < ASS_RIGID_FRAME_MAX && !ASS_EV_DIALOGO_CONHECIDO(ev) &&
-=======
+      if (ass_novo_ligado() && w->hitN >= ASS_RIGID_FRAME_MAX && !ASS_EV_DIALOGO_CONHECIDO(ev)) rigido = 1;
       if (ass_novo_ligado() && w->hitN < ASS_RIGID_FRAME_MAX && !ASS_EV_DIALOGO_CONHECIDO(ev) &&
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
           ass_rigid_parse(ev, t, assTrack->PlayResX, assTrack->PlayResY,
                           &rSig, &rPx, &rPy, &rMode)) {
         rigido = 1;
@@ -5467,19 +5390,13 @@ static int ass_inc_lote(const char *corpo, size_t tamanho, unsigned geracao) {
   pthread_mutex_unlock(&assTrava);
   if (reconstruir || aceitas || removidos) {
     pthread_mutex_lock(&assFilaTrava);
-<<<<<<< 2a6f33c22
     /* "Render only on changes" knew only the old lines: the last render's
      * valid span ended at the next KNOWN start, or never (none known yet).
      * A new line from minNewStart on ends it there (02/12/2026: with the
      * first batch incremental, a partly loaded track showed nothing new). */
     if (aceitas && minNewStart < assValidoAte)
       assValidoAte = minNewStart > assValidoDe ? minNewStart : assValidoDe;
-    if (reconstruir || minNewStart <= (long long)assPedidoMs + 100) {
-||||||| 20df29935
-    if (reconstruir || minNewStart <= (long long)assPedidoMs + 100)
-=======
-    if (reconstruir || removidos || minNewStart <= (long long)assPedidoMs + 100)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    if (reconstruir || removidos || minNewStart <= (long long)assPedidoMs + 100) {
       assTemUltimoPedido = 0;   // o worker ve o documento novo mesmo pausado
       /* From where the queued frames need the new lines (02/12/2026);
        * a rebuild or a second batch first takes the earlier / from now. */

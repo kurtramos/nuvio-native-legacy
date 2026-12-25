@@ -248,7 +248,6 @@ static const char *ajVisualIcone(int op) {
     case AJ_LEG_SYNC_AUTO: case AJ_LEG_SYNC_AUDIO: return "aj_audio-lines";
     case AJ_LEG_SYNC_AUDIO_MOVEL: return "aj_smartphone";
     case AJ_LEG2_POS: case AJ_LEG2_TAMANHO: case AJ_LEG2_COR: case AJ_LEG2_FUNDO: case AJ_LEG2_BORDA: case AJ_LEG_CONTORNO_COR: return "aj_captions";
-    case AJ_LEG_QUEIMAR: return "aj_captions";
     case AJ_ICONE_APP: return "aj_image-plus";
     case AJ_LOGO_APP: return "aj_image";
     case AJ_ABERTURA: return "aj_clapperboard";
@@ -293,7 +292,6 @@ static const char *ajVisualIcone(int op) {
     case AJ_DISCORD: return "aj_message-square";
     case AJ_DIARIO_NUVEM: return "aj_cloud";
     case AJ_ANIM: return "aj_activity";
-    case AJ_UPDATE_NOTIFICATIONS:
     case AJ_ENQUETES: return "aj_bell";
     case AJ_CONQ_LIGADO: case AJ_CONQ_AVISO: case AJ_CONQ_DICAS: return "aj_badge-check";
     case AJ_BUSCA_CINEMETA: return "aj_list-x";

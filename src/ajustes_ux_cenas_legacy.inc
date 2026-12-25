@@ -257,7 +257,6 @@ static void ajclTraduzir(int op) {
   ajc_cartaz(40, 70, 150, 150, 5, 1);
   ajc_ladrilho("aj_languages", 115, 270, 52, lig > 0.5f, 1);
   ajclLetra(0, 230, 76, 1.0f, lig);
-  ajcChaveCanto(lig);
 }
 // Trocar: com a chave ligada a traducao (no acento) fica grande e a original pequena.
 static void ajclTrocar(int op) {
@@ -270,7 +269,6 @@ static void ajclTrocar(int op) {
   ajc_ret(230, yT, 230, hT, hT * 0.5f, C.ar, C.ag, C.ab, 0.55f + 0.4f * lig);
   ajc_ret(230 + 244, yT, 110, hT, hT * 0.5f, C.ar, C.ag, C.ab, 0.55f + 0.4f * lig);
   ajc_icone("aj_arrow-up-down", 200, 150, 22, 0.5f + 0.5f * lig);
-  ajcChaveCanto(lig);
 }
 static void ajclRomanizar(int op) {
   float lig = ajcLig(op);
@@ -281,7 +279,6 @@ static void ajclRomanizar(int op) {
   ajcTexto("Lyublyu tebya", 22, 0, 180, 176, 0.85f * lig);
   ajc_barra(180, 250, 260, 0.3f);
   ajc_barra(180, 270, 180, 0.2f);
-  ajcChaveCanto(lig);
 }
 static void ajclCoresCapa(int op) {
   float lig = ajcLig(op), r1, g1, b1, r2, g2, b2, r3, g3, b3, k = ajc_onda(4.0f);
@@ -298,7 +295,6 @@ static void ajclCoresCapa(int op) {
   ajc_ret(340, 200, 240, 5, 2.5f, 1, 1, 1, 0.18f);
   ajc_ret(340, 200, 240 * ajc_fase(9.0f), 5, 2.5f, lig > 0.5f ? r1 + 0.3f : C.ar, lig > 0.5f ? g1 + 0.3f : C.ag,
           lig > 0.5f ? b1 + 0.3f : C.ab, 1);
-  ajcChaveCanto(lig);
 }
 // Familiar (o que voce ja curte) ou Descoberta (artistas novos): a fila que entra.
 static void ajclAutoplay(int op) {
@@ -350,7 +346,6 @@ static void ajclRadioFim(int op) {
   } else if (fim > 0.5f) {
     ajc_ladrilho("aj_pause", 505, 140, 60, 0, 1);
   }
-  ajcChaveCanto(lig);
 }
 static void ajclEq(int op) {
   int i;
@@ -506,7 +501,6 @@ static void ajclCelPareados(int op) {
     ajclQr(430, 150, 80, 0.8f);
   }
   for (i = 0; i < 3; i++) ajc_cartaz(346 + i * 82, 150, 70, 84, i + 1, lig > 0.5f ? 1 : 0.2f);
-  ajcChaveCanto(lig);
 }
 static void ajclCelPorta(int op) {
   const char *pre = "nuvio.local:";
@@ -601,7 +595,6 @@ static void ajclTodasLigas(int op) {
   }
   for (i = 0; i < 4; i++)
     ajclLinhaPlacar(60, 150 + i * 46, 520, i + 2, i + 5, "1 - 0", 0, i < 2 ? 1.0f : lig);
-  ajcChaveCanto(lig);
 }
 // Chave da API-Sports: o campo enche e os placares de PBA, MPBL e PVL aparecem.
 static void ajclApiSports(int op) {
@@ -634,7 +627,6 @@ static void ajclSintonia(int op) {
   ajc_vidro(380, 20 - 20 * (1 - aviso), 236, 56, 18, aviso * (1 - 0.6f * abre));
   ajc_icone("aj_bell", 406, 48 - 20 * (1 - aviso), 20, aviso * (1 - 0.6f * abre));
   ajcTexto(i18n("Começando agora"), 14, 1, 426, 38 - 20 * (1 - aviso), aviso * (1 - 0.6f * abre));
-  ajcChaveCanto(lig);
 }
 
 // --- mini player / ao sair -------------------------------------------------------------
@@ -717,7 +709,6 @@ static void ajclLegaSync(int op) {
     if (p < 0.5f) ajc_bolinha(210 + (284 - 210) * p * 2, 160 - 60 * p * 2, 10, 1, 1, 1, lig);
     else ajc_bolinha(356 + (430 - 356) * (p - 0.5f) * 2, 100 + 60 * (p - 0.5f) * 2, 10, 1, 1, 1, lig);
   }
-  if (op == AJ_LEGASYNC_LIVETV) ajcChaveCanto(lig);
 }
 // A conta do YouTube: o perfil e, do outro lado, as inscricoes no LegacyTube.
 static void ajclYtConta(void) {
@@ -765,7 +756,6 @@ static void ajclTube(int op) {
           ajc_barra(216, 216, 120, 0.4f);
         } else ajc_ladrilho("aj_refresh-cw", 320, 180, 64, 0, 1);
       }
-      ajcChaveCanto(lig);
       return; }
     case AJ_LT_VELOCIDADE: {
       static const float VEL[8] = { 0.25f, 0.5f, 0.75f, 1, 1.25f, 1.5f, 1.75f, 2 };
@@ -802,7 +792,6 @@ static void ajclTube(int op) {
       ajc_ret(112, 284, 140, 12, 6, 0.3f, 0.85f, 0.5f, 0.85f);
       ajc_ladrilho("aj_thumbs-down", 320, 290, 46, lig > 0.5f, 1);
       ajc_ret(352, 284, 120 * lig, 12, 6, 0.95f, 0.35f, 0.35f, 0.85f * lig);
-      ajcChaveCanto(lig);
       return; }
     case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: {   // o filtro: o video com a palavra (ou do canal) sai do feed
       float some = ajc_reduzido() ? 1.0f : anim_clamp((f - 0.3f) / 0.25f, 0, 1);
@@ -953,7 +942,6 @@ static void ajclLegenda(int op) {
     ajc_legenda(320, y, esc, fundo, cr, cg, cb, borda, a);
     if (op == AJ_LEG1_COR_BORDA || op == AJ_LEG2_COR_BORDA) ajc_foco(320 - 110 * esc, y - 36 * esc, 220 * esc, 40 * esc, 6, 0.5f + 0.5f * k);
   }
-  if (op == AJ_LEG1_NEGRITO || op == AJ_LEG2_NEGRITO) ajcChaveCanto(ajcLig(op));
 }
 
 // --- despacho do Legacy+ -----------------------------------------------------------------

@@ -45,7 +45,7 @@ static const Item TELA[] = {
       OPCA(AJ_FONTE_PRECARREGAR),   // so o Android tem o preload do player
 #endif
       OPCA(AJ_FONTE_OCULTAR_DV), OPCA(AJ_FONTE_OCULTAR_AUDIO), OPCA(AJ_FONTE_OCULTAR_VIDEO),
-      OPCA(AJ_TAM_MIN), OPCA(AJ_FONTE_TEXTO), OPCA(AJ_FONTE_ORDEM_ADDON), OPCA(AJ_SELOS_CORES), OPCA(AJ_SOURCE_BADGE_POSITION),
+      OPCA(AJ_TAM_MIN), OPCA(AJ_FONTE_TEXTO), OPCA(AJ_FONTE_ICONES), OPCA(AJ_FONTE_ORDEM_ADDON), OPCA(AJ_SELOS_CORES), OPCA(AJ_SOURCE_BADGE_POSITION),
       OPCA(AJ_SELOS_PACOTE), OPCA(AJ_SELOS_PACOTE_ADD), OPCA(AJ_SELOS_PACOTE_REM),
     ROT("Painel e informações"),
       OPC(AJ_PAUSA_OVERLAY), OPC(AJ_PAUSA_COMENTARIOS), OPC(AJ_PAUSA_NOTAS), OPC(AJ_PAUSA_ELENCO), OPC(AJ_PAUSA_AMBIENTE),
@@ -119,7 +119,7 @@ static const Item TELA[] = {
       OPCA(AJ_HDR10P_STRIP),
 #endif
 #if defined(NV_ANDROID) || defined(AJUSTES_TESTE)
-      OPCA(AJ_AFR),
+      OPCA(AJ_AFR), OPCA(AJ_QUADROS_TAXA),
       OPCA(AJ_TUNNELING),
       OPCA(AJ_BARRAS_PRETAS),
 #endif
@@ -169,6 +169,7 @@ static const Item TELA[] = {
 #endif
 #ifdef NV_TPK
       OPC(AJ_LEG_QUEIMAR),   // TorBox burn-in (tbburn.h), greyed without plan Pro + key
+      OPC(AJ_TB_AUDIO),      // original audio with burn-in: Passthrough | TorBox audio (dts/tbaudio_tpk.h)
 #endif
 #ifdef NV_ANDROID
       // Sincronia pelo audio (F06): so o player do Android entrega o PCM. Na LG e

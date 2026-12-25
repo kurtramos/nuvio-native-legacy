@@ -40,7 +40,7 @@
  * test). webOS also defines NV_DTS_FFMPEG but never remuxes: stubs there keep
  * its binary as it was. */
 #endif
-#include "../audsync.h"
+#include "../audiooffset.h"
 #include <stdatomic.h>
 static atomic_int audioOffsetMs;
 void dts_remux_set_audio_offset_ms(int ms) { atomic_store(&audioOffsetMs, audio_offset_ms(ms)); }

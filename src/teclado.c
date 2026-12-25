@@ -380,17 +380,9 @@ static int  caixa;
 static int fileirasChar(void) { return nFileiras - 1 - ((nAtalhos || nTeclasCam) ? 1 : 0); }
 static int ehChar(int f) { return f >= 0 && f < fileirasChar(); }
 static int ehAtalho(int f) { return nAtalhos && f == fileirasChar(); }
-<<<<<<< 2a6f33c22
 static int ehCamadas(int f) { return nTeclasCam && f == fileirasChar(); }
-static int colunaPronto(void) { return ehSenha ? 3 : 2; }
-||||||| 20df29935
-static int ehCamadas(int f) { return emCamadas && f == fileirasChar(); }
-static int colunaPronto(void) { return ehSenha ? 3 : 2; }
-=======
-static int ehCamadas(int f) { return emCamadas && f == fileirasChar(); }
 static int emailCompacto(void) { return fluxo00 && tipoIme == ST_IME_EMAIL; }
 static int colunaPronto(void) { return (ehSenha && !ehSegredo) ? 3 : emailCompacto() ? 1 : 2; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // A letra como sai AGORA: na caixa pedida se o alfabeto a tiver, senao na que
 // ele tem. Nunca devolve o que nao esta no alfabeto.
@@ -448,8 +440,7 @@ static void teMontar(int email) {
     // ou o que fizer caber em 7 fileiras, ate TE_COLS_MAX. O e-mail e sempre
     // 13 (a-m / n-z / 0-9@._ / -+) + atalhos: 6 fileiras, a altura do padrao.
     nCols = TE_COLS;
-<<<<<<< 2a6f33c22
-    if (email) nCols = TE_COLS_LONGO;
+    if (email) nCols = fluxo00 ? 9 : TE_COLS_LONGO;
     else if (letras > fil * TE_COLS) {
       // Com a barra sobram 6 fileiras: ate 42 sinais cabem em 7 colunas, quase
       // a mesma grade de antes (nome da categoria, nome para os amigos).
@@ -460,19 +451,6 @@ static void teMontar(int email) {
       if (barra && !teRetrato() && nCols == TE_COLS_LONGO && teEsqCom(TE_COLS_LONGO) < TE_ESQ_MIN)
         nCols = (letras + fil - 1) / fil;
       if (letras > fil * nCols) nCols = (letras + fil - 1) / fil;
-||||||| 20df29935
-    if (email) nCols = TE_COLS_LONGO;
-    else if (letras > (TE_FILEIRAS_TV_MAX - 1) * TE_COLS) {
-      nCols = TE_COLS_LONGO;
-      if (letras > (TE_FILEIRAS_TV_MAX - 1) * nCols)
-        nCols = (letras + TE_FILEIRAS_TV_MAX - 2) / (TE_FILEIRAS_TV_MAX - 1);
-=======
-    if (email) nCols = fluxo00 ? 9 : TE_COLS_LONGO;
-    else if (letras > (TE_FILEIRAS_TV_MAX - 1) * TE_COLS) {
-      nCols = TE_COLS_LONGO;
-      if (letras > (TE_FILEIRAS_TV_MAX - 1) * nCols)
-        nCols = (letras + TE_FILEIRAS_TV_MAX - 2) / (TE_FILEIRAS_TV_MAX - 1);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       if (nCols > TE_COLS_MAX) nCols = TE_COLS_MAX;
     }
     // Fileiras de caractere = quantas o alfabeto pede, arredondando para cima,
@@ -732,7 +710,6 @@ static int teTruncarUtf8(char *s, int maxBytes, int maxChars) {
   return out;
 }
 
-<<<<<<< 2a6f33c22
 void teclado_texto_aparado(char *dst, size_t tam) {
   const char *ini = texto, *fim = texto + strlen(texto);
   int k;
@@ -745,8 +722,6 @@ void teclado_texto_aparado(char *dst, size_t tam) {
   dst[k] = 0;
 }
 
-||||||| 20df29935
-=======
 #ifdef NV_DESKTOP_UI
 // DESKTOP: no grid. One text field with caret and selection; the physical
 // keyboard and the system IME type into it (SDL_TEXTINPUT/SDL_TEXTEDITING).
@@ -756,7 +731,6 @@ static int deCaret, deAncora, deFoco;
 static char deComp[SDL_TEXTEDITINGEVENT_TEXT_SIZE];
 static float deRolagem, deTextoX;
 #endif
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 void teclado_abrir(const char *titulo, const char *dica, int max) {
   teclado_abrir_com(titulo, dica, max, NULL, NULL);
 }
@@ -787,18 +761,12 @@ static void abrirCom(const char *titulo, const char *dica, int max,
   alfabetoAtual = (alfabeto && *alfabeto) ? alfabeto : fluxo00 ?
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -" : NULL;
   celb_fechar_dono(CELB_TECLADO);   // reabrir por cima nao herda o QR da anterior
-<<<<<<< 2a6f33c22
   celb_pegar(CELB_TECLADO, NULL, 0);   // nem o que o celular mandou para a anterior
-  mascarar = 0; tipoIme = ST_IME_TEXTO; ehSenha = 0; semCel = 0; pendIme = 0; aceitaUtf8 = 0;
-||||||| 20df29935
-  mascarar = 0; tipoIme = ST_IME_TEXTO; ehSenha = 0; semCel = 0; pendIme = 0; aceitaUtf8 = 0;
-=======
   mascarar = 0; tipoIme = ST_IME_TEXTO; ehSenha = 0; ehSegredo = 0; semContador = 0; semCel = 0; pendIme = 0; aceitaUtf8 = 0;
   imeCredencial = imeIndisponivel = 0;
   eixoGrade = -1.0f;
   // Uma abertura consome o modo pedido: a proxima volta a modal central.
   folhaDireita = folhaDireitaPend == 1; folhaTv = folhaDireitaPend == TECLADO_FOLHA_TV; folhaDireitaPend = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   teMontar(0);
   aberto = 1;
   fileira = 0; coluna = 0; colunaAntes = 0;
@@ -1867,10 +1835,12 @@ static void teclado_atualizar_(float dt, Uint32 agora) {
     int secreto = semCel || mascarar;
     if (!secreto) celb_campo(CELB_TECLADO); else celb_campo_largar(CELB_TECLADO);
     int voz = st_estado() == ST_OUVINDO || st_estado() == ST_PERMISSAO || st_estado() == ST_VOZ_SISTEMA;
+    // O QR aberto nesta modal e pedido da pessoa: vale tambem na senha da folha da TV.
+    int qrAberto = celb_embutido(CELB_TECLADO);
     int r, doCel = celb_pegar(CELB_TECLADO, t, sizeof t);
     // A letra que o telefone mandou para o campo de antes (o usuario) chega logo depois de a senha
     // abrir: fora daqui, ela trocava em silencio o que a pessoa vai digitar em pontos.
-    if (doCel && secreto) { memset(t, 0, sizeof t); doCel = 0; }
+    if (doCel && secreto && !qrAberto) { memset(t, 0, sizeof t); doCel = 0; }
     if (doCel) {
       // O texto do celular e o VALOR INTEIRO do campo, como o do teclado da
       // TV: passa pelo mesmo filtro de alfabeto. Nao confirma sozinho — a
@@ -1917,15 +1887,9 @@ static void teclado_atualizar_(float dt, Uint32 agora) {
       if (!teTelefoneIme()) definirDoSistema(t);
       // "Concluir" no teclado da TV e o "pronto" da modal; o fim da FALA nao —
       // a pessoa confere o que o reconhecedor entendeu antes de enviar.
-<<<<<<< 2a6f33c22
       // Senha vazia so pelo "Concluir" do cartao: o Android manda este fim, vazio, com um OK
       // apertado antes de o teclado dele aparecer.
-      if (r == ST_FIM && !voz && (n > 0 || (confirmarVazio && !ehSenha))) fechar(TECLADO_PRONTO);
-||||||| 20df29935
-      if (r == ST_FIM && !voz && (n > 0 || confirmarVazio)) fechar(TECLADO_PRONTO);
-=======
-      if (r == ST_FIM && !voz && (n > 0 || confirmarVazio || imeCredencial)) fechar(TECLADO_PRONTO);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+      if (r == ST_FIM && !voz && (n > 0 || (confirmarVazio && !ehSenha) || imeCredencial)) fechar(TECLADO_PRONTO);
     }
     // .tpk com "Teclado: Do sistema": Voltar no teclado da Samsung fecha a modal,
     // em vez de mostrar a grade do app (que nesse ajuste fica desligada).
@@ -2340,18 +2304,10 @@ static void tePhoneCampo(GfxRect r, GfxRect corpo, float a, Uint32 agora) {
     for (int i = 0; i < nChars; i++) memcpy(pontos + i * 3, "\xE2\x80\xA2", 3);
     pontos[nChars * 3] = 0;
   }
-<<<<<<< 2a6f33c22
   // O que a pessoa digita sai cru: "ter", no meio de "terminal", virava "Tue".
-  TxtLinha t = txt_linha_cru(TXT_AJ_INSP, mascarar ? pontos : texto, 243, 242, 239, 255);
-  float largura = r.w - 40, desloc = fmaxf(0, t.w - largura + 6);
-||||||| 20df29935
-  TxtLinha t = txt_linha(TXT_AJ_INSP, mascarar ? pontos : texto, 243, 242, 239, 255);
-  float largura = r.w - 40, desloc = fmaxf(0, t.w - largura + 6);
-=======
   const char *vis = mascarar ? pontos : texto;
   float w = teLarguraAte(vis, (int)strlen(vis));
   float largura = r.w - 40, desloc = fmaxf(0, w - largura + 6);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   float y0 = fmaxf(r.y + 12, corpo.y), y1 = fminf(r.y + 62, corpo.y + corpo.h);
   if (y1 > y0) {
     gfx_recorte(r.x + 20, y0, largura, y1 - y0);
@@ -3171,14 +3127,8 @@ static void teDesenhar(Uint32 agora) {
           pontos[i2 * 3] = 0;
         }
         float pw = -1.0f;   // largura do trecho ANTES do cursor, se ele esta no meio do texto
-<<<<<<< 2a6f33c22
-        t = txt_linha_cru(TXT_AJ_INSP, mascarar ? pontos : texto, 243, 242, 239, 255);   // sem i18n: "ter" virava "Tue"
-||||||| 20df29935
-        t = txt_linha(TXT_AJ_INSP, mascarar ? pontos : texto, 243, 242, 239, 255);
-=======
         const char *vis = mascarar ? pontos : texto;
         w = teLarguraAte(vis, (int)strlen(vis));
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         // Cursor movido para dentro do texto (Esquerda/Direita no teclado do sistema, .tpk).
         { char antes[TECLADO_LONGO * 3 + 1];
           int meio = 0;
@@ -3189,13 +3139,7 @@ static void teDesenhar(Uint32 agora) {
             size_t b = busca_byte_cursor(texto, cursorApp);   // cursor do teclado do app
             memcpy(antes, texto, b); antes[b] = 0; meio = 1;
           }
-<<<<<<< 2a6f33c22
-          if (meio) pw = (float)txt_linha_cru(TXT_AJ_INSP, antes, 243, 242, 239, 255).w;
-||||||| 20df29935
-          if (meio) pw = (float)txt_linha(TXT_AJ_INSP, antes, 243, 242, 239, 255).w;
-=======
           if (meio) pw = teLarguraAte(antes, (int)strlen(antes));
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         }
         ox = w > larg ? w - larg : 0.0f;
         if (pw >= 0.0f) {   // o cursor fica a vista
@@ -3348,7 +3292,6 @@ static void teDesenhar(Uint32 agora) {
   }
 }
 
-<<<<<<< 2a6f33c22
 // SUGESTOES POR CIMA DA MODAL (a busca do LegacyTube): o foco esta no alto
 // (a primeira fileira da grade ou o campo), onde o CIMA nao faz nada aqui
 // dentro, e uma faixa acima da modal pode tomar o foco.
@@ -3368,8 +3311,7 @@ void teclado_concluir_com(const char *s) {
   cursorApp = -1;
   fechar(TECLADO_PRONTO);
 }
-||||||| 20df29935
-=======
+
 int teclado_painel_furo(float *x, float *y, float *w, float *h) {
   if (!x || !y || !w || !h) return 0;
   if (!gfx_opt_a4_ativo() || teNativo() || folhaTv) return 0;
@@ -3429,4 +3371,3 @@ int teclado_painel_furo(float *x, float *y, float *w, float *h) {
 }
 
 #include "teclado_folha.inc"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a

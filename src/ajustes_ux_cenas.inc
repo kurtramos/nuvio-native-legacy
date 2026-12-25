@@ -1043,7 +1043,7 @@ static void ajcLegLinha(const char *msg, float cx, float yBase, int pct, int cor
       unsigned rgb = ajustes_leg_borda_rgb(corBordaIdx);
       int br = (int)((rgb >> 16) & 255), bg = (int)((rgb >> 8) & 255), bb = (int)(rgb & 255);
       TxtLinha lb = txt_linha_corta_enfase(est, msg, br, bg, bb, 255, maxW, fam, enf);
-      txt_desenhar_borda(lb, tx, ty, bordaIdx, ta);
+      txt_desenhar_borda(lb, tx, ty, bordaIdx, 0.0f, ta);
     }
     txt_desenhar_alpha(l, tx, ty, ta);
   }
@@ -1316,7 +1316,6 @@ static void ajcCenaSom(int op) {
   if (op == AJ_LM_NORMALIZAR) {
     float lig = ajcLig(op);
     ajc_ret(84, 152, 472, 3, 1.5f, 0.30f, 0.90f, 0.55f, 0.25f + 0.70f * lig);
-    ajcChaveCanto(lig);
   } else if (op == AJ_LM_ENTRE) {
     float p = fmodf(t * 2.0f, 1.0f);
     ajc_ret(84, 248, 240 * (1.0f - p * 0.45f), 10, 5, 0.96f, 0.35f, 0.55f, 0.85f);
@@ -1328,7 +1327,6 @@ static void ajcCenaSom(int op) {
     ajc_neutro(84, 250, 472, 10, 5, 1.0f);
     ajc_ret(248, 250, 140, 10, 4, 0.95f, 0.72f, 0.20f, 0.55f);
     ajc_acento_ret(84, 250, 472 * pos, 10, 5, 1.0f);
-    ajcChaveCanto(lig);
   } else if (op == AJ_LM_LETRAS) {
     int ativo = ((int)(t * 6.0f)) % 3;
     for (int r = 0; r < 3; r++) {
@@ -1373,7 +1371,6 @@ static void ajcCenaLegacyTube(int op) {
     ajcTexto("DeArrow", 16, 1, 412, 118, 0.45f + 0.55f * lig);
     ajc_barra(358, 224, 190, 0.85f);
     ajc_barra(358, 244, 128, 0.45f);
-    ajcChaveCanto(lig);
   } else if (op == AJ_LT_QUALIDADE || op == AJ_LT_FORMATO || op == AJ_LT_FRACO) {
     float x = 76.0f;
     int ativo = ((int)(t * 3.0f)) % 3;
@@ -1396,7 +1393,6 @@ static void ajcCenaLegacyTube(int op) {
     }
     ajc_progresso(74, 246, 492, t, 1.0f);
     ajcSelo("LegacyTube", 74, 274, 14, 1.0f, 1.0f);
-    ajcChaveCanto(lig);
   }
 }
 
@@ -1423,7 +1419,6 @@ static void ajcCenaCast(int op) {
     ajcSelo(i18n("Aceitar na TV?"), 386, 134, 14, 1.0f, 1.0f);
   else
     ajc_progresso(378, 194, 158, t * lig, 1.0f);
-  ajcChaveCanto(lig);
 }
 
 static void ajcCenaArena(int op) {
@@ -1452,7 +1447,6 @@ static void ajcCenaArena(int op) {
     ajcSelo(op == AJ_ARENA_ALERTAS ? "LIVE · 108 - 104" : i18n("Começando agora"),
             364, 78 - 18 * (1.0f - slide), 14, 1.0f, slide);
   }
-  if (op == AJ_ARENA_ESCONDER_PLACAR) ajcChaveCanto(esconde);
 }
 
 static void ajcCenaStudioDesign(int op) {
@@ -1494,7 +1488,6 @@ static void ajcCenaStudioDesign(int op) {
     if (i == vinil) ajc_foco(sx - 3, sy - 3, 40, 40, 20, 1.0f);
   }
   if (op == AJ_LM_CORES_CAPA || op == AJ_LM_ROMANIZAR || op == AJ_LM_TRADUZIR || op == AJ_LM_TROCAR_TRAD)
-    ajcChaveCanto(ajcLig(op));
 }
 
 // As cenas proprias do Legacy+ (auditoria de 22/12): antes das genericas acima.

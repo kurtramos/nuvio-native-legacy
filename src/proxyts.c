@@ -2767,7 +2767,7 @@ static const char *const *dvrCabVetor(char *copia, size_t ncopia, const char **v
     if (!*p) break;
     nl = strpbrk(p, "\r\n");
     if (nl) *nl++ = 0;
-    v[k++] = p;
+    if (strncasecmp(p, "X-Nuvio-", 8)) v[k++] = p;   // recados do app ao player
     p = nl ? nl : p + strlen(p);
   }
   v[k] = NULL;
