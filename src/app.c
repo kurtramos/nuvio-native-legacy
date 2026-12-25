@@ -5566,7 +5566,13 @@ static void lmForaVigiar(void) {
   // Os trailers da home nao tomam o som da musica que segue fora da aba.
   trailer_bloquear_lm(lmForaOk && !naAba);
   // A ilha da musica: fora da aba, com som seguindo, sem video na frente.
-  lmilha_definir(lmForaOk && !naAba && lmus_tem() && !player_aberto() && !miniask_aberto());
+  // Nunca sobre as abas e botoes do alto da tela, nem sobre o painel de links da Arena.
+  { float fim = 0.0f;
+    if (tela == TELA_JOGOS) fim = jogosui_cabecalho_fim();
+    else if (tela == TELA_LEGACYTUBE) fim = layout_modo_mobile() ? 128.0f : NV_CHROME_TOP + NV_CHROME_H;
+    else if (ajustes_menu_topo()) fim = NV_CHROME_TOP + NV_CHROME_H;
+    lmilha_definir(lmForaOk && !naAba && lmus_tem() && !player_aberto() && !miniask_aberto() &&
+                   !(tela == TELA_JOGOS && jogosui_painel_links_aberto()), fim); }
 }
 static int lmPassoNaTela(void) { return lmNaAba() || lmForaOk; }
 void app_evento(const SDL_Event *e) {

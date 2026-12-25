@@ -25,6 +25,8 @@ int  jogosui_pediu_abrir(void);
 int  jogosui_pediu_link(int *entrada, int *link);
 // O painel de links de um jogo esta aberto (o mini player vai para a esquerda).
 int  jogosui_painel_links_aberto(void);
+// Onde acaba o cabecalho fixo da Arena (marca, abas e botoes), com os alvos do dedo.
+float jogosui_cabecalho_fim(void);
 // DIREITA no painel de links sem para onde andar (a lista, o fim das pilulas):
 // com o mini player no ar, ela devolve a tela cheia (dono, 22/12/2026).
 int  jogosui_direita_livre(void);

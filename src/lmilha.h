@@ -5,6 +5,8 @@
 // midia do controle (Play/Pause, Stop) valem em qualquer aba (app.c).
 #ifndef NV_LMILHA_H
 #define NV_LMILHA_H
-void lmilha_definir(int visivel);   // a cada quadro, pelo app.c
+// A cada quadro, pelo app.c. `barraFim` = onde acaba (y, com os alvos do dedo) a barra fixa que a
+// tela tem no alto com abas e botoes ate a direita; 0 = nao tem, a ilha fica ao lado do relogio.
+void lmilha_definir(int visivel, float barraFim);
 void lmilha_desenhar(void);
 #endif

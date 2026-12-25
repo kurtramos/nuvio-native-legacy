@@ -48,6 +48,7 @@
 #include "ajustes.h"
 #include "anim.h"
 #include "botoes.h"
+#include "buscanorm.h"
 #include "castui.h"
 #include "catalogo.h"
 #include "gfx.h"
@@ -2166,6 +2167,10 @@ void jogosui_evento(const SDL_Event *e) {
 static int emEspera;
 void jogosui_em_espera(void) { emEspera = 1; }
 int jogosui_painel_links_aberto(void) { return modo == MODO_JOGO && !fechando; }
+float jogosui_cabecalho_fim(void) {
+  float h = chipH(), m = toqueMin();   // o alvo do dedo passa da pilula
+  return arCabFim() + (m > h ? (m - h) * 0.5f : 0.0f);
+}
 int jogosui_direita_livre(void) {
   if (modo != MODO_JOGO || fechando || teclado_aberto()) return 0;
   if (coluna == -3) return 0;

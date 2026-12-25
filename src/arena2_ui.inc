@@ -1249,7 +1249,7 @@ static void arAtPhEditarFonte(int idx, int campo) {
   arPhEditCampo = campo;
   teclado_abrir_com(campo == 0 ? "YouTube ao vivo" : "Facebook",
                     campo == 0 ? "URLs dos canais separados por | (vazio remove)." : "URL https://www.facebook.com/... (vazio remove).",
-                    campo == 0 ? 240 : 150, NULL, campo == 0 ? fs[idx].ytCanais : fs[idx].fbUrl);
+                    campo == 0 ? 240 : 150, TECLADO_ALFA_URL, campo == 0 ? fs[idx].ytCanais : fs[idx].fbUrl);
   teclado_permitir_vazio(1);
 }
 

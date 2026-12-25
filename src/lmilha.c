@@ -14,7 +14,8 @@
 #include <string.h>
 
 static int visivel;
-void lmilha_definir(int v) { visivel = v; }
+static float barraFim;
+void lmilha_definir(int v, float fim) { visivel = v; barraFim = fim; }
 
 static void ptPausa(int a, int b) { (void)a; (void)b; lmus_alternar_pausa(); }
 static void ptParar(int a, int b) { (void)a; (void)b; lmus_parar(); }
@@ -35,7 +36,12 @@ void lmilha_desenhar(void) {
   GfxRect c, art;
   GLuint tex = 0;
   if (!visivel || !lmus_tem() || !lmus_atual(&it)) return;
-  if (layout_modo_mobile()) { w = NV_TELA_W - 48.0f < 640.0f ? NV_TELA_W - 48.0f : 640.0f; h = 124.0f; bd = 96.0f; }
+  if (layout_modo_mobile()) {
+    w = NV_TELA_W - 48.0f < 640.0f ? NV_TELA_W - 48.0f : 640.0f; h = 124.0f; bd = 96.0f;
+  }
+  // Por cima da barra da tela (LegacyTube, Legacy Arena, o menu no alto) ela tapava as abas, a
+  // busca e os Ajustes, e o dedo que ia neles parava a musica: fica logo abaixo dela.
+  if (barraFim > 0.0f) y = barraFim + (layout_modo_mobile() ? 8.0f : 12.0f);
   x = ilha_limite_dir(y, y + h, 18.0f, NV_TELA_W - 40.0f) - w;
   if (x < 24.0f) x = 24.0f;
   c = (GfxRect){ x, y, w, h };

@@ -205,6 +205,13 @@ static int teColsMaxTela(void) {
   }
   return TE_COLS_MAX;
 }
+// O que sobra para a coluna da esquerda (titulo, campo, modos) ao lado de uma grade de `cols`.
+// Mede pela tela do teclado (so a escala de texto): teMontar roda fora do desenho.
+#define TE_ESQ_MIN 330.0f
+static float teEsqCom(int cols) {
+  return NV_LAYOUT_REAL_W / gfx_escala_txt() - 80.0f - 2 * TE_ILHA_PX - TE_COL_GAP -
+         ((float)cols * TE_TECLA + (float)(cols - 1) * TE_GAP);
+}
 static int teFileirasMax(void) { return teRetrato() ? TE_FILEIRAS_MAX : TE_FILEIRAS_TV_MAX; }
 static int colsTelaMontada;
 static float teEsqW0(void) {
@@ -397,6 +404,11 @@ static void teMontar(int email) {
       // Com a barra sobram 6 fileiras: ate 42 sinais cabem em 7 colunas, quase
       // a mesma grade de antes (nome da categoria, nome para os amigos).
       nCols = barra && letras <= fil * (TE_COLS + 1) ? TE_COLS + 1 : TE_COLS_LONGO;
+      // A grade de 13 nao pode comer a coluna do CAMPO: com o texto em 120-130% (ou numa tela
+      // 4:3) sobravam 100 px ou menos, e o que a pessoa digitava nao aparecia. Ai vale a grade
+      // mais estreita que cabe na altura (8 colunas nas buscas). Em pe o campo fica em cima.
+      if (barra && !teRetrato() && nCols == TE_COLS_LONGO && teEsqCom(TE_COLS_LONGO) < TE_ESQ_MIN)
+        nCols = (letras + fil - 1) / fil;
       if (letras > fil * nCols) nCols = (letras + fil - 1) / fil;
       if (nCols > TE_COLS_MAX) nCols = TE_COLS_MAX;
     }
@@ -426,6 +438,9 @@ static void teMontar(int email) {
       else if (ns < (int)sizeof sim && !memchr(sim, c, (size_t)ns)) sim[ns++] = (char)c;
     }
     nCols = TE_COLS_CAMADA;
+    // Numa tela 4:3 com o texto grande as 10 colunas tambem comiam o campo: 7, que com as 26
+    // letras e os 10 digitos ainda cabem na altura.
+    if (!teRetrato() && teEsqCom(nCols) < TE_ESQ_MIN) nCols = TE_COLS + 1;
     if (nCols > colsTelaMontada) nCols = colsTelaMontada;
     teto = teFileirasMax() - 2;
     f0 = teEncher(0, 0, dig, nd, teto);
@@ -572,6 +587,18 @@ static int utf8Inteiro(const char *s, int n) {
   return n;
 }
 
+void teclado_texto_aparado(char *dst, size_t tam) {
+  const char *ini = texto, *fim = texto + strlen(texto);
+  int k;
+  if (!dst || !tam) return;
+  while (*ini == ' ') ini++;
+  while (fim > ini && fim[-1] == ' ') fim--;
+  k = (int)(fim - ini);
+  if (k >= (int)tam) k = utf8Inteiro(ini, (int)tam - 1);
+  memcpy(dst, ini, (size_t)k);
+  dst[k] = 0;
+}
+
 void teclado_abrir(const char *titulo, const char *dica, int max) {
   teclado_abrir_com(titulo, dica, max, NULL, NULL);
 }
@@ -589,6 +616,7 @@ void teclado_abrir_com(const char *titulo, const char *dica, int max,
 #endif
   alfabetoAtual = (alfabeto && *alfabeto) ? alfabeto : NULL;
   celb_fechar_dono(CELB_TECLADO);   // reabrir por cima nao herda o QR da anterior
+  celb_pegar(CELB_TECLADO, NULL, 0);   // nem o que o celular mandou para a anterior
   mascarar = 0; tipoIme = ST_IME_TEXTO; ehSenha = 0; semCel = 0; pendIme = 0; aceitaUtf8 = 0;
   teMontar(0);
   aberto = 1;
@@ -915,6 +943,9 @@ static void teclado_atualizar_(float dt, Uint32 agora) {
     // O IME que teclado_abrir_com deixou pendente ("Do Android") abre aqui,
     // um quadro depois: teclado_tipo ja teve a chance de trocar o tipo.
     if (pendIme) abrirImeAgora();
+    // DIGITAR NA TV: diz ao celular pareado que ha um campo aberto (celb_campo). Senha e
+    // e-mail nao: esses so se digitam aqui (semCel).
+    if (!semCel && !mascarar) celb_campo(CELB_TECLADO);
     int voz = st_estado() == ST_OUVINDO || st_estado() == ST_PERMISSAO || st_estado() == ST_VOZ_SISTEMA;
     int r;
     if (celb_pegar(CELB_TECLADO, t, sizeof t)) {

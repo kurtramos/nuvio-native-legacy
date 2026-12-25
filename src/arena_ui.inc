@@ -81,6 +81,7 @@ static float   arFxY[AR_FX_N], arFxH[AR_FX_N], arFxX0[AR_FX_N], arFxX1[AR_FX_N];
 static ArJogo  arJogos[AR_MAX_JOGOS];
 static int     arNJogos;
 static char    arBusca[48];      // a busca da Arena (arAtBusca); "" = nenhuma
+static char    arBuscaN[48];     // ela sem caixa e sem acento, como arContem compara
 static int     arPedindoBusca;
 static void arTrocarAba(int i);
 static int  arContem(const char *t, const char *q);
@@ -284,7 +285,8 @@ static void arAtualizarDados(Uint32 agora) {
   if (arPedindoBusca && !teclado_aberto()) {
     arPedindoBusca = 0;
     if (teclado_resultado() == TECLADO_PRONTO) {
-      snprintf(arBusca, sizeof arBusca, "%s", teclado_texto());
+      teclado_texto_aparado(arBusca, sizeof arBusca);
+      busca_normalizar(arBusca, arBuscaN, sizeof arBuscaN);
       if (arBusca[0]) { arFiltroLiga = -1; arTrocarAba(AR_ABA_AGENDA); arZona = AR_ZONA_LISTA; arFocoLista = 0; }
     }
   }
@@ -600,8 +602,8 @@ static int arListaItens(int *itens, int max) {
   for (i = 0; i < arNJogos && n < max; i++) {
     if (arAba == AR_ABA_VIVO && arJogos[i].estado != AR_ST_VIVO) continue;
     if (arFiltroLiga >= 0 && arJogos[i].ligaIdx != arFiltroLiga) continue;
-    if (arBusca[0] && !arContem(arJogos[i].casa, arBusca) && !arContem(arJogos[i].fora, arBusca) &&
-        !arContem(arJogos[i].liga, arBusca)) continue;
+    if (arBuscaN[0] && !arContem(arJogos[i].casa, arBuscaN) && !arContem(arJogos[i].fora, arBuscaN) &&
+        !arContem(arJogos[i].liga, arBuscaN)) continue;
     itens[n++] = i;
   }
   return n;
@@ -832,17 +834,14 @@ static void arAtBusca(int a, int b) {
   arPedindoBusca = 1;
   teclado_abrir_com(i18n("Buscar jogos e times"), i18n("Time ou liga"), 40, TECLADO_ALFA_BUSCA, arBusca);
   teclado_permitir_vazio(1);
+  teclado_aceitar_utf8(1);
 }
-// strstr sem caixa (ASCII), para a busca.
+// `q` (arBuscaN, ja normalizada) aparece em `t`? Sem caixa e sem acento: "sao paulo" e
+// "São Paulo" acham o mesmo time.
 static int arContem(const char *t, const char *q) {
-  size_t k = strlen(q);
-  if (!k) return 1;
-  for (; t && *t; t++) {
-    size_t i = 0;
-    while (i < k && t[i] && tolower((unsigned char)t[i]) == tolower((unsigned char)q[i])) i++;
-    if (i == k) return 1;
-  }
-  return 0;
+  char a[160];
+  busca_normalizar(t ? t : "", a, sizeof a);
+  return strstr(a, q) != NULL;
 }
 static void arAbrirMulti(const ArJogo *j);
 static void arAbrirPhWatch(const ArJogo *j);

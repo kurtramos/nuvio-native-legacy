@@ -1634,6 +1634,7 @@ static void tecladoNome(int para, const char *inicial) {
   teclado_abrir_com(para == TK_RENOMEAR ? "Renomear categoria" : "Nova categoria",
                     "Ex.: Fim de semana, Kids. Até 24 letras.",
                     SP_NOME_LETRAS, ALFA_NOME, inicial);
+  teclado_aceitar_utf8(1);
 }
 
 // OK numa opcao da escolha aberta.
@@ -2248,6 +2249,7 @@ static void okSocial(void) {
         teclado_abrir_com("Como você aparece",
                           "Seu nome para os amigos. Vazio usa o nome do perfil.",
                           32, "abcdefghijklmnopqrstuvwxyz0123456789 -'", recomenda_minha_exibicao());
+        teclado_aceitar_utf8(1);   // o servidor aceita letras de qualquer alfabeto (limparNome)
         return;
 #else
       case SPS_ALC_0: case SPS_ALC_1: case SPS_ALC_2: case SPS_ALCANCE: case SPS_NOME: case SPS_IDENT:

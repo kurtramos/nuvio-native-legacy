@@ -2247,8 +2247,9 @@ static void desenharTopo(float dt) {
   float yc = top + NV_CHROME_H * 0.5f, pilH = NV_CHROME_H - 2.0f * NV_CHROME_INSET, pad = 22.0f;
   float xL = retrato() ? x0Conteudo() : fmaxf(x0Conteudo(), ajustes_ilha_x() + 202.0f), xDir = xDirConteudo();
   // A pilula da ilha (relogio + medidor de desempenho, avisos) no alto a
-  // direita: abas, busca e botoes ficam a esquerda dela, a cada quadro.
-  if (!retrato()) xDir = ilha_limite_dir(0.0f, top + NV_CHROME_H + 24.0f, 26.0f, xDir);
+  // direita: abas, busca e botoes ficam a esquerda dela, a cada quadro. Tambem
+  // com o celular em pe: la o relogio cobria os Ajustes e a conta.
+  xDir = ilha_limite_dir(0.0f, top + NV_CHROME_H + 24.0f, 26.0f, xDir);
   // NO TOQUE a busca fica PRESA na ponta da capsula e so as abas rolam (com o
   // dedo): num carro os nomes nao cabem, a busca ia para depois da ultima aba,
   // fora da vista e sem alvo, e nao havia como puxa-la (dono, 24/12/2026).

@@ -53,8 +53,8 @@ int  celb_pegar(int dono, char *dst, size_t n);
 // Com o cartao aberto, todo evento de teclado e dele (Voltar fecha; OK com o
 // endereco vencido gera outro). 1 = consumido.
 int  celb_evento(const SDL_Event *e);
-// O campo desse dono esta na tela sem o botao (Addons de musica): o celular
-// pareado digita nele. Chamar por quadro.
+// O campo desse dono esta na tela sem o botao (Addons de musica, o teclado em
+// cartao): o celular pareado digita nele. Chamar por quadro.
 void celb_campo(int dono);
 // Uma vez por quadro (app.c): as molas do botao e do cartao.
 void celb_atualizar(float dt);

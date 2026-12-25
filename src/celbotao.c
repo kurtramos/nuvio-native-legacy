@@ -60,6 +60,9 @@ void celb_atualizar(float dt) {
     int campo = 0;
     for (d = 1; d < CELB_N; d++)
       if (vistoEm[d] && agora - vistoEm[d] < 400u && (!campo || vistoEm[d] > vistoEm[campo])) campo = d;
+    // O teclado em cartao fica por cima de tudo: com ele aberto o campo e o dele, mesmo que a
+    // tela de baixo (Addons de musica, a busca) continue anunciando o dela.
+    if (vistoEm[CELB_TECLADO] && agora - vistoEm[CELB_TECLADO] < 400u) campo = CELB_TECLADO;
     if (!ajustes_cel_pareados()) campo = 0;
     cast_tv_campo(campo);
     if (campo && cast_tv_texto(parTexto, sizeof parTexto)) parDono = campo;

@@ -2984,7 +2984,7 @@ static void desenharFila(float W, float H) {
 static void ptSrvCampo(int c, int b) {
   (void)b;
   srvCampoEdit = c;
-  if (c == 0) teclado_abrir_com(i18n("Endereço do servidor (http://...)"), "", (int)sizeof srvUrlBuf - 1, TECLADO_ALFA_TUDO, srvUrlBuf);
+  if (c == 0) teclado_abrir_com(i18n("Endereço do servidor (http://...)"), "", (int)sizeof srvUrlBuf - 1, TECLADO_ALFA_URL, srvUrlBuf);
   else if (c == 1) { teclado_abrir_com(i18n("Usuário"), "", (int)sizeof srvUserBuf - 1, TECLADO_ALFA_TUDO, srvUserBuf); teclado_aceitar_utf8(1); }
   else if (c == 2) {
     teclado_abrir_com(i18n("Senha"), "", (int)sizeof srvPassBuf - 1, TECLADO_ALFA_TUDO, srvPassBuf);
@@ -3200,7 +3200,7 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
   if ((buscando || srvCampoEdit >= 0) && !teclado_aberto()) {
     if (teclado_resultado() == TECLADO_PRONTO) {
       const char *t = teclado_texto();
-      if (srvCampoEdit == 0) snprintf(srvUrlBuf, sizeof srvUrlBuf, "%s", t);
+      if (srvCampoEdit == 0) teclado_texto_aparado(srvUrlBuf, sizeof srvUrlBuf);
       else if (srvCampoEdit == 1) snprintf(srvUserBuf, sizeof srvUserBuf, "%s", t);
       else if (srvCampoEdit == 2) snprintf(srvPassBuf, sizeof srvPassBuf, "%s", t);
       else if (buscando && t[0]) {

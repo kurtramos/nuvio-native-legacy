@@ -7797,6 +7797,7 @@ static void buscaAbrir(void) {
   buscaEstado = 1;
   teclado_abrir_com("Buscar no guia", "Nome ou número do canal, ou o nome de um programa",
                     TECLADO_MAX, "abcdefghijklmnopqrstuvwxyz0123456789 ", buscaTexto);
+  teclado_aceitar_utf8(1);   // "Canção Nova": a busca compara sem acento (nv_dobrar)
 }
 static int buscaN(void) { return buscaNC + buscaNP; }
 static void ponteiroBuscaItem(int i, int b) {
