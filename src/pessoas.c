@@ -1024,7 +1024,7 @@ static float pilulaPessoa(float xd, float yc, const RecPessoa *p, float fCol, Ui
 static void nomeComSelo(TxtEstilo es, const char *nome, const char *selo, float x, float y,
                         float larg, float alfaNome, float a) {
   float sw = rec_selo_pessoa_largura(selo);
-  TxtLinha n = txtI(es, nome, sw > 0.0f ? larg - sw - 12.0f : larg);
+  TxtLinha n = txt_linha_corta_cru(es, nome, 243, 242, 239, 255, sw > 0.0f ? larg - sw - 12.0f : larg);
   txt_desenhar_alpha(n, x, y, a * alfaNome);
   if (sw > 0.0f) rec_selo_pessoa(x + (float)n.w + 12.0f, y + ((float)n.h - BADGE_H) * 0.5f + 1.0f, selo, a);
 }
@@ -1096,7 +1096,7 @@ static void desenhaNav(float x, float y, int i, float a) {
     fim -= 24.0f + 20.0f;
   }
   { int r = alerta ? 255 : 243, g = alerta ? 150 : 242, b = alerta ? 140 : 239;
-    TxtLinha t = txt_linha_corta(TXT_ILHA_NOME, l->rot, r, g, b, 255, fim - tx);
+    TxtLinha t = (l->temPessoa ? txt_linha_corta_cru : txt_linha_corta)(TXT_ILHA_NOME, l->rot, r, g, b, 255, fim - tx);
     if (l->sub[0]) {
       float alto = 30.0f + 32.0f, ty = yc - alto * 0.5f;
       txt_desenhar_alpha(t, tx, ty, a * (0.88f + 0.12f * f));

@@ -635,10 +635,9 @@ static void montarCanais(const char *alvo) {
     l->ref = idx[i];
     snprintf(l->id, sizeof l->id, "%s", id);
     snprintf(l->t1, sizeof l->t1, "%s", nome);
-    // A categoria passa por i18n como no guia (linhaNome): as secoes de
-    // categoriaPorNome sao chaves da tabela; genero do addon volta como veio.
+    // A categoria ja vem pronta do guia (catRotulo): traduzida se for secao do app.
     snprintf(l->t2, sizeof l->t2, "%s%s%s", i18n("Canal"), cat[0] ? "  \xc2\xb7  " : "",
-             cat[0] ? i18n(cat) : "");
+             cat);
     snprintf(l->arte, sizeof l->arte, "%s", logo);
     snprintf(l->base, sizeof l->base, "%s", base);
     snprintf(l->chave, sizeof l->chave, "k|%.90s", id);
@@ -2125,7 +2124,7 @@ static void desenhaLinha(int i, float x, float y, float a) {
       }
       return;
     }
-    { TxtLinha t = txt_linha_corta(TXT_ILHA_ITEM, l->t1, SP_TINTA, 255, r.x + r.w - tx - 16.0f);
+    { TxtLinha t = (l->tipo == L_CANAL ? txt_linha_corta_cru : txt_linha_corta)(TXT_ILHA_ITEM, l->t1, SP_TINTA, 255, r.x + r.w - tx - 16.0f);
       TxtLinha m = txt_linha_corta(TXT_ILHA_APOIO, l->t2, SP_TINTA, 255, r.x + r.w - tx - 16.0f);
       float bloco = t.h + (l->t2[0] ? 3.0f + m.h : 0);
       float ty = r.y + (r.h - bloco) * 0.5f;

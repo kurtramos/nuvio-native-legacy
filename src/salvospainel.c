@@ -796,7 +796,7 @@ static void reconstruir(void) {
 // titulo nenhum, que ainda assim aparece (com uma dica no lugar das celulas):
 // quem acabou de criar "Kids" tem de ver "Kids" na tela.
 #define SP_SECOES_MAX (SORG_CAT_MAX + 8)
-typedef struct { float y; char rot[SORG_NOME_MAX + 8]; int vazia; } SPSecao;
+typedef struct { float y; char rot[SORG_NOME_MAX + 8]; int vazia, cru; } SPSecao;   // cru: nome da pessoa, sem i18n
 static SPSecao secoes[SP_SECOES_MAX];
 static int nSecoes;
 static float alturaConteudo;
@@ -892,9 +892,9 @@ static int compara(const void *pa, const void *pb) {
   return d ? d : a->orig - b->orig;
 }
 
-// Rotulo da secao `g` no agrupamento atual. Passa por i18n no desenho
-// (txt_linha), exceto o nome de categoria, que e da pessoa.
-static void rotuloGrupo(int g, char *dst, size_t tam) {
+// Rotulo da secao `g` no agrupamento atual. Passa por i18n no desenho,
+// exceto o nome de categoria, que e da pessoa: ai devolve 1 ("Suspense" fica).
+static int rotuloGrupo(int g, char *dst, size_t tam) {
   static const char *tipos[SPT_N] = { "Filmes", "Séries", "Coleções", "Canais" };
   if (grupoAtual == SORG_GRUPO_PROGRESSO)
     snprintf(dst, tam, "%s", g == 0 ? "Continuar" : (nCont > 0 ? "Não começados" : "Sua lista"));
@@ -903,7 +903,9 @@ static void rotuloGrupo(int g, char *dst, size_t tam) {
   else if (grupoAtual == SORG_GRUPO_CATEGORIA) {
     const char *n = g < SORG_CAT_MAX ? sorg_categoria_nome_id(sorg_categoria_id(g)) : NULL;
     snprintf(dst, tam, "%s", n ? n : (sorg_n_categorias() > 0 ? "Sem categoria" : "Sua lista"));
+    return n != NULL;
   } else snprintf(dst, tam, "%s", "Sua lista");
+  return 0;
 }
 
 static int novaSecao(float y, int g, int vazia) {
@@ -912,7 +914,7 @@ static int novaSecao(float y, int g, int vazia) {
   sc = &secoes[nSecoes++];
   sc->y = y;
   sc->vazia = vazia;
-  rotuloGrupo(g, sc->rot, sizeof sc->rot);
+  sc->cru = rotuloGrupo(g, sc->rot, sizeof sc->rot);
   return 1;
 }
 
@@ -1519,7 +1521,7 @@ enum { POP_NADA = 0, POP_ORDEM, POP_GRUPO, POP_ESTILO, POP_SOCIAL, POP_CATS,
 typedef struct {
   char rot[SORG_NOME_MAX + 40];
   const char *icone;
-  int  valor, marcado;
+  int  valor, marcado, cru;   // cru: categoria da pessoa, sem i18n
 } PopLinha;
 static PopLinha popL[POP_MAX];
 static int   pop, popN, popFoco, popCat;
@@ -1541,6 +1543,7 @@ static void popLinha(const char *rot, const char *icone, int valor, int marcado)
   l->icone = icone;
   l->valor = valor;
   l->marcado = marcado;
+  l->cru = 0;
 }
 
 // Quantos titulos da lista montada estao na categoria `id`.
@@ -1608,7 +1611,9 @@ static void popAbrir(int tipo) {
       for (i = 0; i < sorg_n_categorias(); i++) {
         int id = sorg_categoria_id(i);
         const char *nome = sorg_categoria_nome_id(id);
+        k = popN;
         popLinha(nome ? nome : "", "aj_folders", id, id == atual);
+        if (popN > k) popL[k].cru = 1;
       }
       popLinha("Sem categoria", NULL, 0, atual == 0);
       popLinha("Nova categoria", "mais", -1, 0);
@@ -2864,8 +2869,9 @@ static float caixaAltaIlha(const char *s, int r, int g, int b, float x, float y,
   return txt_tracking(TXT_MINI, up, r, g, b, x, y, a, 2.1f);
 }
 static float secaoAlt(int primeira) { return primeira ? SP_SECAO_H1 : SP_SECAO_H; }
+// O rotulo vai cru: pode ser uma categoria ou o nome de um amigo. O do app vem com i18n().
 static void desenhaSecao(float x, float y, const char *rotulo, float a, int primeira) {
-  TxtLinha t = txt_linha_corta(TXT_ILHA_SECAO, rotulo, 243, 242, 239, 255, SP_INTERNO);
+  TxtLinha t = txt_linha_corta_cru(TXT_ILHA_SECAO, rotulo, 243, 242, 239, 255, SP_INTERNO);
   float ty = y + (primeira ? SP_SECAO_AR1 : SP_SECAO_AR);
   txt_desenhar_alpha(t, x + SP_PAD, ty, a);
   gfx_cor((GfxRect){ x + SP_LINHA_X, ty + SP_SECAO_TXT + 10.0f, SP_LINHA_W, 1.0f }, 0.0f,
@@ -2874,7 +2880,7 @@ static void desenhaSecao(float x, float y, const char *rotulo, float a, int prim
 
 // Secao com a contagem ao lado (a digito, sem chave de i18n nova), em tinta fraca.
 static void desenhaSecaoN(float x, float y, int n, const char *rotulo, float a, int primeira) {
-  desenhaSecao(x, y, rotulo, a, primeira);
+  desenhaSecao(x, y, i18n(rotulo), a, primeira);
   if (n > 0) {
     char num[16];
     TxtLinha t = txt_linha_corta(TXT_ILHA_SECAO, rotulo, 243, 242, 239, 255, SP_INTERNO);
@@ -2904,12 +2910,13 @@ static TxtLinha txtIlha(TxtEstilo e, const char *s, float maxW) {
 static GfxRect linhaIlhaRet(float dx, float y, float h) {
   return (GfxRect){ SP_X + dx + SP_LINHA_X, y, SP_LINHA_W, h };
 }
+// `nome` vai CRU: e gente. Quem passa um titulo o entrega com i18n().
 // Nome + verbo na mesma linha de base. O nome atravessa de 88 % para branco
 // cheio com o foco, como ".row.foco" do mockup; o verbo fica a 55 %.
 static float nomeVerboEst(TxtEstilo es, const char *nome, const char *verbo, float x, float y,
                           float larg, float v, float a) {
-  TxtLinha n = txtIlha(es, nome, larg * 0.6f);
-  TxtLinha nb = txt_linha_corta(es, nome, 255, 255, 255, 255, larg * 0.6f);
+  TxtLinha n = txt_linha_corta_cru(es, nome, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, larg * 0.6f);
+  TxtLinha nb = txt_linha_corta_cru(es, nome, 255, 255, 255, 255, larg * 0.6f);
   txt_desenhar_alpha(n, x, y, a * 0.88f * (1.0f - v));
   txt_desenhar_alpha(nb, x, y, a * v);
   if (verbo && verbo[0] && larg - (float)n.w - 7.0f > 40.0f) {
@@ -3160,7 +3167,7 @@ static void desenhaCelulaPaisagem(int i, float dx, float y, float a) {
   else snprintf(apoio, sizeof apoio, "%s", i18n(tipoRotulo(l)));
   // Os dois andares de cima da linha da ilha: o titulo (24 semibold) e o
   // apoio (19 a 62 %).
-  nomeVerbo(l->titulo, NULL, x, y + SPP_IMG_H + 12.0f, l->lw / 0.6f, focoVisual(f), a);
+  nomeVerbo(i18n(l->titulo), NULL, x, y + SPP_IMG_H + 12.0f, l->lw / 0.6f, focoVisual(f), a);
   txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB, apoio, l->lw), x, y + SPP_IMG_H + 45.0f, a * 0.62f);
   (void)tf; (void)tf2; (void)v;
 }
@@ -3207,7 +3214,7 @@ static void desenhaLinha(int i, float dx, float y, float a) {
     juntar(meta, sizeof meta, sorg_categoria_nome_id(l->cat));
 
   { float ty = y + SP_LINHA_PADY + (SP_POSTER_H - 92.0f) * 0.5f;
-    nomeVerboEst(TXT_ILHA_NOME_L, l->titulo, NULL, tx, ty, SP_TEXTO_W / 0.6f, v, a);
+    nomeVerboEst(TXT_ILHA_NOME_L, i18n(l->titulo), NULL, tx, ty, SP_TEXTO_W / 0.6f, v, a);
     txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB_L, meta, SP_TEXTO_W), tx, ty + 39.0f, a * 0.62f);
     ty += 71.0f;
     if (l->progresso > 0) {
@@ -3767,7 +3774,9 @@ static void desenhaPop(float a) {
     if (!vid) gfx_luz_canto(r, 28.0f / h, w * .25f, -h * .25f, w * .9f, 1, 1, 1, .04f * e); }
   // O TEXTO NA ESCALA DA ILHA: titulo 24 semibold, apoio 19 a 62 %, opcoes
   // 24 regular a 88 % (branco cheio na focada).
-  { TxtLinha t = txtIlha(TXT_ILHA_NOME, popTitulo, w - 64.0f);
+  // Nas acoes de uma categoria o titulo e o nome dela, da pessoa: cru.
+  { const char *tit = pop == POP_CAT_ACOES ? popTitulo : i18n(popTitulo);
+    TxtLinha t = txt_linha_corta_cru(TXT_ILHA_NOME, tit, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, w - 64.0f);
     txt_desenhar_alpha(t, x + 32.0f, y + 26.0f, e); }
   if (popSub[0]) {
     TxtLinha t = txtIlha(TXT_ILHA_SUB, popSub, w - 64.0f);
@@ -3799,8 +3808,9 @@ static void desenhaPop(float a) {
                 popL[i].icone, ic, ic, ic, e);
     }
     if (algumIcone) tx += 38.0f;
-    { TxtLinha rp = txtIlha(TXT_ILHA_CORPO, popL[i].rot, w - 160.0f);
-      TxtLinha fo = txt_linha_corta(TXT_ILHA_CORPO, popL[i].rot, 255, 255, 255, 255, w - 160.0f);
+    { const char *rot = popL[i].cru ? popL[i].rot : i18n(popL[i].rot);
+      TxtLinha rp = txt_linha_corta_cru(TXT_ILHA_CORPO, rot, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, w - 160.0f);
+      TxtLinha fo = txt_linha_corta_cru(TXT_ILHA_CORPO, rot, 255, 255, 255, 255, w - 160.0f);
       float fv = focoVisual(f);
       (void)tf;
       txt_desenhar_alpha(rp, tx, ry + (POP_LINHA_H - (float)rp.h) * 0.5f, e * 0.88f * (1.0f - fv));
@@ -4222,7 +4232,7 @@ static void desenhaPrevia(int i, float dx, float y, float alt, float a, Uint32 a
     if (f > 0.01f) superficieItem(m, 18.0f / m.h, f, a);
     rostoIlha(av, pf ? pf->avatarUrl : "", nome, "eu", 0, a, agora);
     { float lw = m.x + m.w - 14.0f - tx;
-      txt_desenhar_alpha(txtIlha(TXT_ILHA_NOME, nome, lw), tx, m.y + 2.0f, a);
+      txt_desenhar_alpha(txt_linha_corta_cru(TXT_ILHA_NOME, nome, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, lw), tx, m.y + 2.0f, a);
       txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB, l2, lw), tx, m.y + 33.0f, a * 0.62f); } }
 }
 
@@ -5082,7 +5092,7 @@ static void desenharPainel(Uint32 agora) {
       float cab = atvAntes(i);
       if (cab > 0.0f) {
         if (y + cab >= listaTopo() && y <= SP_LISTA_BASE)
-          desenhaSecao(SP_X + x, y, atvRot[i], a, i == 0);
+          desenhaSecao(SP_X + x, y, i18n(atvRot[i]), a, i == 0);
         y += cab;
       }
       if (y + SPA_H >= listaTopo() && y <= SP_LISTA_BASE) {
@@ -5168,7 +5178,7 @@ static void desenharPainel(Uint32 agora) {
                                                  : "Seus amigos", a, cab < SP_SECAO_H - 0.5f);
         // Por pessoa: o nome de quem mandou abre o grupo dele.
         if (social[i].tipo == SPS_REC && y + cab >= listaTopo() && y <= SP_LISTA_BASE)
-          desenhaSecao(SP_X + x, y, recVista[social[i].idx] ? "Assistidas"
+          desenhaSecao(SP_X + x, y, recVista[social[i].idx] ? i18n("Assistidas")
                                                              : recs[social[i].idx].deNome,
                        a, cab < SP_SECAO_H - 0.5f);
         y += cab;
@@ -5253,7 +5263,7 @@ static void desenharPainel(Uint32 agora) {
     float sa = secaoAlt(secoes[i].y <= 0.0f);
     float sh = sa + (secoes[i].vazia ? SP_VAZIA_H : 0.0f);
     if (sy + sh < listaTopo() || sy > SP_LISTA_BASE) continue;
-    desenhaSecao(SP_X + x, sy, secoes[i].rot, a, secoes[i].y <= 0.0f);
+    desenhaSecao(SP_X + x, sy, secoes[i].cru ? secoes[i].rot : i18n(secoes[i].rot), a, secoes[i].y <= 0.0f);
     if (secoes[i].vazia) {
       TxtLinha t = txtIlha(TXT_ILHA_SUB,
           "Vazia. Segure OK num título e escolha \xe2\x80\x9cMover para categoria\xe2\x80\x9d.",

@@ -507,7 +507,7 @@ static void ajcHomePerfil(int A) {
     else { char av[1200]; snprintf(av, sizeof av, "%s/icones/mt_perfil.png", uxDirArte);
            ajLogo(av, CX(bx + d * 0.22f), CY(by + d * 0.22f), d * 0.56f * ajc.s, d * 0.56f * ajc.s, 0.9f); }
     if (i == 0) gfx_anel_fora(CR(bx, by, d, d), 0.5f, 3 * ajc.s, 2.5f * ajc.s, 0.953f, 0.949f, 0.937f, 0.95f);
-    { TxtLinha nm = ajTxtC(ajEstiloPxS(13 * ajc.s, i == 0), p && p->nome[0] ? p->nome : "Perfil", 120 * ajc.s);
+    { TxtLinha nm = ajTxtCru(ajEstiloPxS(13 * ajc.s, i == 0), p && p->nome[0] ? p->nome : i18n("Perfil"), 120 * ajc.s);
       txt_desenhar_alpha(nm, CX(cx) - nm.w * 0.5f, CY(by + d + 12), i == 0 ? 1.0f : 0.6f); }
   }
 }
@@ -1069,8 +1069,11 @@ static void ajcConPerfis(int A) {
   gfx_cor(CR(48, 44, 72, 72), 0.5f, 0.24f, 0.25f, 0.29f, 1);
   if (p && p->avatarUrl[0]) CIMG(p->avatarUrl, 48, 44, 72, 72, 36, 1);
   else { char av[1200]; snprintf(av, sizeof av, "%s/icones/mt_perfil.png", uxDirArte); ajLogo(av, CX(64), CY(60), 40 * ajc.s, 40 * ajc.s, 0.9f); }
-  ajcTxt(p && p->nome[0] ? p->nome : "Perfil", 17, 1, 134, 58, 150, 1);
-  ajcTxt(textoValor(AJ_PERFIL_ATIVO), 11, 0, 134, 84, 150, 0.6f);
+  for (int k = 0; k < 2; k++) {   // cru: e o nome da pessoa (medidas de ajcTxt)
+    float px = k ? 11 : 17;
+    TxtLinha l = ajTxtCru(ajEstiloPxS(px * ajc.s, !k), k ? textoValor(AJ_PERFIL_ATIVO) : p && p->nome[0] ? p->nome : i18n("Perfil"), 150 * ajc.s);
+    txt_desenhar_alpha(l, CX(134), CY(k ? 84 : 58) + (px * ajc.s * 1.2f - l.h) * 0.5f, k ? 0.6f : 1.0f);
+  }
   ajcFoco(AJ_PERFIL_ATIVO, 48, 44, 72, 72, 36);
   ajcFoco(AJ_PERFIL_EDITAR, 48, 44, 72, 72, 36);
   ajcLinha(AJ_SYNC, "aj_cloud", 38, 140, 250, 40, 1);
@@ -1094,8 +1097,8 @@ static void ajcConPerfis(int A) {
       else if (q && q->avatarUrl[0]) CIMG(q->avatarUrl, cx + 24, cy, 72, 72, 36, 1);
       else { char av[1200]; snprintf(av, sizeof av, "%s/icones/mt_perfil.png", uxDirArte); ajLogo(av, CX(cx + 40), CY(cy + 16), 40 * ajc.s, 40 * ajc.s, ativo || np == 0 ? 0.9f : 0.6f); }
       if (ativo || (np == 0 && k == 0)) gfx_anel_fora(CR(cx + 24, cy, 72, 72), 0.5f, 2.0f * ajc.s, 2.0f * ajc.s, 0.953f, 0.949f, 0.937f, 0.9f);
-      { const char *nm = novo ? "Novo perfil" : q && q->nome[0] ? q->nome : "Perfil";
-        TxtLinha l = txt_linha_corta(ajEstiloPxS(11 * ajc.s, ativo), nm, AJ_TX, 120 * ajc.s);
+      { const char *nm = novo ? i18n("Novo perfil") : q && q->nome[0] ? q->nome : i18n("Perfil");
+        TxtLinha l = ajTxtCru(ajEstiloPxS(11 * ajc.s, ativo), nm, 120 * ajc.s);
         txt_desenhar_alpha(l, CX(cx + 60) - l.w * 0.5f, CY(cy + 82), novo ? 0.5f : 0.85f); }
     } }
 }

@@ -91,7 +91,7 @@ int guia_categorias(GuiaCategoria *out,int max) {
     if(out && n<max) {
       GuiaCategoria *c=&out[n];memset(c,0,sizeof *c);
       c->chave=categoriaChaveFonte(&ltvF[f],nome);c->sessao=categoriasSessao;
-      snprintf(c->nome,sizeof c->nome,"%s",i18n(nome));
+      snprintf(c->nome,sizeof c->nome,"%s",catRotulo(nome));
       snprintf(c->conta,sizeof c->conta,"%s",ltvF[f].nome);
       c->oculta=!bsearch(&c->chave,categoriasVisiveis,(size_t)nCategoriasVisiveis,sizeof c->chave,categoriaComparar) &&
         bsearch(&c->chave,categoriasOcultas,(size_t)nCategoriasOcultas,sizeof c->chave,categoriaComparar)!=NULL;

@@ -147,7 +147,7 @@ void amtui_desenhar(Uint32 agora) {
     // So recomendou (nao opinou nem viu, que se saiba): a recomendacao sobe
     // para a linha principal em vez de ficar sozinha na letra miuda.
     if (!st[0] && extra[0]) { snprintf(st, sizeof st, "%s", extra); extra[0] = 0; }
-    ln = txt_linha_corta(TXT_ILHA_NOME, am->nome, 243, 242, 239, 255, tw);
+    ln = txt_linha_corta_cru(TXT_ILHA_NOME, am->nome, 243, 242, 239, 255, tw);
     ls = txt_linha_corta(TXT_ILHA_SUB, st, 243, 242, 239, 255, tw);
     le = txt_linha_corta(TXT_ILHA_HORA, extra, 243, 242, 239, 255, tw);
     bloco = ln.h + (st[0] ? 6.0f + ls.h : 0.0f) + (extra[0] ? 6.0f + le.h : 0.0f);

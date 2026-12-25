@@ -8270,7 +8270,8 @@ static void home_desenhar_(Uint32 agora) {
               if(nome[0]){size_t z=1;while(z<4 && (nome[z]&0xc0)==0x80)z++;memcpy(inicial,nome,z);inicial[z]=0;}
               TxtLinha l=txt_linha(TXT_TITULO2,inicial,235,236,240,255);txt_desenhar(l,ax+(d-l.w)*.5f,ay+(d-l.h)*.5f);}
             float tx=ax+d+24.0f,tw=thumbPath?arteX-tx-24.0f:w-192.0f;
-            TxtLinha nome=txt_linha_corta(TXT_CW_TITULO,cItem->socialNome[0]?cItem->socialNome:cItem->pais,245,245,247,255,tw);
+            const char *quem=cItem->socialNome[0]?cItem->socialNome:cItem->pais;   // cru: nome de gente; "Amigo" e do app
+            TxtLinha nome=txt_linha_corta_cru(TXT_CW_TITULO,!strcmp(quem,"Amigo")?i18n(quem):quem,245,245,247,255,tw);
             txt_desenhar(nome,tx,conteudoTopo);
             TxtLinha acao=txt_linha_corta(TXT_MINI,cItem->socialAcao[0]?i18n(cItem->socialAcao):cItem->provNome,181,185,196,255,tw);
             txt_desenhar(acao,tx,conteudoTopo+38.0f);

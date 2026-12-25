@@ -1559,7 +1559,8 @@ static void arHeroDetalhe(GfxRect hr, const ArJogo *j, Uint32 agora, float cr1, 
     const char *rec = sd ? j->foraRec : j->casaRec, *lid = sd ? j->foraLider : j->casaLider;
     if (sd) arDesenharEscudo(c3, crY, d, j->fora, j->foraSigla, j->foraLogo, j->foraCor);
     else arDesenharEscudo(c1, crY, d, j->casa, j->casaSigla, j->casaLogo, j->casaCor);
-    { TxtLinha tn = txt_linha_corta(TXT_G26B, sd ? j->fora : j->casa, 248, 250, 252, 255, iw / 3.0f - 12.0f);
+    // Nome de time vai sempre sem traducao: um time pode ter o nome de uma chave.
+    { TxtLinha tn = txt_linha_corta_cru(TXT_G26B, sd ? j->fora : j->casa, 248, 250, 252, 255, iw / 3.0f - 12.0f);
       txt_desenhar(tn, cc - tn.w * 0.5f, crY + d * 0.5f + 10.0f); }
     snprintf(t, sizeof t, "%s%s%s", rec, rec[0] && lid[0] ? " \xc2\xb7 " : "", lid);
     if (t[0]) { TxtLinha ts = txt_linha_cru(TXT_G16B, t, 169, 182, 198, 255);
@@ -1779,8 +1780,8 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
           ar_ord_pos(j->foraRank, ordF, sizeof ordF);
           snprintf(nC, sizeof nC, "%s%s%s", ordC, ordC[0] ? " " : "", j->casa);
           snprintf(nF, sizeof nF, "%s%s%s", ordF, ordF[0] ? " " : "", j->fora);
-          TxtLinha tc = txt_linha_corta(TXT_V2_28, nC, 248, 250, 252, 255, hr.w * 0.30f);
-          TxtLinha tf = txt_linha_corta(TXT_V2_28, nF, 248, 250, 252, 255, hr.w * 0.30f);
+          TxtLinha tc = txt_linha_corta_cru(TXT_V2_28, nC, 248, 250, 252, 255, hr.w * 0.30f);
+          TxtLinha tf = txt_linha_corta_cru(TXT_V2_28, nF, 248, 250, 252, 255, hr.w * 0.30f);
           txt_desenhar(tc, c1 - tc.w * 0.5f, nomeY);
           txt_desenhar(tf, c3 - tf.w * 0.5f, nomeY);
         }
@@ -1949,8 +1950,8 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
         arHoraCurta(g->inicio, hora, sizeof hora);
         {
           TxtLinha th = txt_linha(TXT_G16B, hora, 156, 240, 201, 255);
-          TxtLinha ta = txt_linha_corta(TXT_G20M, g->casa, 244, 247, 251, 255, r.w - th.w - 82.0f);
-          TxtLinha tb = txt_linha_corta(TXT_G20M, g->fora, 201, 212, 225, 255, r.w - th.w - 82.0f);
+          TxtLinha ta = txt_linha_corta_cru(TXT_G20M, g->casa, 244, 247, 251, 255, r.w - th.w - 82.0f);
+          TxtLinha tb = txt_linha_corta_cru(TXT_G20M, g->fora, 201, 212, 225, 255, r.w - th.w - 82.0f);
           txt_desenhar(ta, r.x + 48.0f, r.y + 8.0f);
           txt_desenhar(tb, r.x + 48.0f, r.y + r.h - tb.h - 8.0f);
           txt_desenhar(th, r.x + r.w - th.w - 14.0f, r.y + (r.h - th.h) * 0.5f);
@@ -1979,8 +1980,8 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
         } else tk = txt_linha_corta(TXT_G16B, rel, 255, 122, 123, 255, 150.0f);
         { float wk = tk.w > tk2.w ? tk.w : tk2.w;
           xk = r.x + r.w - wPl - 16.0f - wk;
-          { TxtLinha ta = txt_linha_corta(TXT_G20M, g->casa, 244, 247, 251, 255, xk - 14.0f - (r.x + 48.0f));
-            TxtLinha tb = txt_linha_corta(TXT_G20M, g->fora, 201, 212, 225, 255, xk - 14.0f - (r.x + 48.0f));
+          { TxtLinha ta = txt_linha_corta_cru(TXT_G20M, g->casa, 244, 247, 251, 255, xk - 14.0f - (r.x + 48.0f));
+            TxtLinha tb = txt_linha_corta_cru(TXT_G20M, g->fora, 201, 212, 225, 255, xk - 14.0f - (r.x + 48.0f));
             txt_desenhar(ta, r.x + 48.0f, r.y + 8.0f);
             txt_desenhar(tb, r.x + 48.0f, r.y + r.h - tb.h - 8.0f); }
           if (sep) {
@@ -2118,8 +2119,8 @@ static void arDesenharMinhaArena(Uint32 agora, float topoY) {
         } else {
           arDesenharEscudo(r.x + 38.0f, r.y + 84.0f, 38.0f, g->casa, g->casaSigla, g->casaLogo, g->casaCor);
           arDesenharEscudo(r.x + 38.0f, r.y + 134.0f, 38.0f, g->fora, g->foraSigla, g->foraLogo, g->foraCor);
-          TxtLinha ta = txt_linha_corta(TXT_G23B, g->casa, 244, 247, 251, 255, r.w - 86.0f);
-          TxtLinha tb = txt_linha_corta(TXT_G23B, g->fora, 201, 212, 225, 255, r.w - 86.0f);
+          TxtLinha ta = txt_linha_corta_cru(TXT_G23B, g->casa, 244, 247, 251, 255, r.w - 86.0f);
+          TxtLinha tb = txt_linha_corta_cru(TXT_G23B, g->fora, 201, 212, 225, 255, r.w - 86.0f);
           txt_desenhar(ta, r.x + 68.0f, r.y + 84.0f - ta.h * 0.5f);
           txt_desenhar(tb, r.x + 68.0f, r.y + 134.0f - tb.h * 0.5f);
         }
@@ -2289,8 +2290,8 @@ static void arDesenharListaJogos(float topoY, Uint32 agora) {
         arDesenharEscudo(r.x + 38.0f, y1, 36.0f, g->casa, g->casaSigla, g->casaLogo, g->casaCor);
         arDesenharEscudo(r.x + 38.0f, y2, 36.0f, g->fora, g->foraSigla, g->foraLogo, g->foraCor);
         {
-          TxtLinha ta = txt_linha_corta(TXT_G21B, g->casa, 248, 250, 252, 255, maxNW);
-          TxtLinha tb = txt_linha_corta(TXT_G21B, g->fora, 212, 222, 234, 255, maxNW);
+          TxtLinha ta = txt_linha_corta_cru(TXT_G21B, g->casa, 248, 250, 252, 255, maxNW);
+          TxtLinha tb = txt_linha_corta_cru(TXT_G21B, g->fora, 212, 222, 234, 255, maxNW);
           txt_desenhar(ta, r.x + 66.0f, y1 - ta.h * 0.5f);
           txt_desenhar(tb, r.x + 66.0f, y2 - tb.h * 0.5f);
         }
@@ -2576,7 +2577,7 @@ static void arDesenharClassif(float topoY, Uint32 agora) {
       arClassifVals(&cl[i], pct, vals);
       {
         TxtLinha tp = txt_linha(TXT_G18M, posS, fx == 1 ? 156 : 201, fx == 1 ? 240 : 212, fx == 1 ? 201 : 225, 255);
-        TxtLinha tn = txt_linha_corta(TXT_G20M, cl[i].nome, 248, 250, 252, 255, cJ - x0 - 160.0f);
+        TxtLinha tn = txt_linha_corta_cru(TXT_G20M, cl[i].nome, 248, 250, 252, 255, cJ - x0 - 160.0f);
         TxtLinha tj = txt_linha(TXT_G18M, vals[0], 185, 198, 214, 255);
         TxtLinha tv = txt_linha(TXT_G18M, vals[1], 185, 198, 214, 255);
         int sr = pct ? 0 : cl[i].saldo;
@@ -2654,8 +2655,8 @@ static void arDesenharModal(Uint32 agora) {
       arDesenharEscudo(m.x + m.w * 0.20f, mcY, 68.0f, arCentralJogo.casa, arCentralJogo.casaSigla, arCentralJogo.casaLogo, arCentralJogo.casaCor);
       arDesenharEscudo(m.x + m.w * 0.80f, mcY, 68.0f, arCentralJogo.fora, arCentralJogo.foraSigla, arCentralJogo.foraLogo, arCentralJogo.foraCor);
       {
-        TxtLinha tc = txt_linha_corta(TXT_G21B, arCentralJogo.casa, 244, 247, 251, 255, m.w * 0.30f);
-        TxtLinha tf = txt_linha_corta(TXT_G21B, arCentralJogo.fora, 244, 247, 251, 255, m.w * 0.30f);
+        TxtLinha tc = txt_linha_corta_cru(TXT_G21B, arCentralJogo.casa, 244, 247, 251, 255, m.w * 0.30f);
+        TxtLinha tf = txt_linha_corta_cru(TXT_G21B, arCentralJogo.fora, 244, 247, 251, 255, m.w * 0.30f);
         if (mcAgendado) {
           TxtLinha ts = txt_linha_corta(TXT_AJ_TIT28, pl, 255, 255, 255, 255, m.w * 0.38f);
           txt_desenhar(ts, m.x + (m.w - ts.w) * 0.5f, mcY - ts.h * 0.5f);
@@ -2796,7 +2797,7 @@ static void arDesenharModal(Uint32 agora) {
           alvo(r, rclip, arFcModal, arAtTime, i, 0);
           {
             TxtLinha ts = txt_linha(TXT_G16B, i18n(seg ? "Seguindo" : "Seguir"), seg ? 156 : 169, seg ? 240 : 182, seg ? 201 : 198, 255);
-            TxtLinha tn = txt_linha_corta(TXT_G20M, tms[i].nome, 248, 250, 252, 255, r.w - ts.w - 110.0f);
+            TxtLinha tn = txt_linha_corta_cru(TXT_G20M, tms[i].nome, 248, 250, 252, 255, r.w - ts.w - 110.0f);
             arDesenharEscudo(r.x + 38.0f, r.y + r.h * 0.5f, 44.0f, tms[i].nome, tms[i].sigla, tms[i].logo, tms[i].cor);
             txt_desenhar(tn, r.x + 70.0f, r.y + (r.h - tn.h) * 0.5f);
             if (seg) gfx_cor((GfxRect){ r.x + r.w - ts.w - 32.0f, r.y + (r.h - 30.0f) * 0.5f, ts.w + 20.0f, 30.0f }, 0.5f, 0.24f, 0.86f, 0.59f, 0.20f);
@@ -2823,7 +2824,7 @@ static void arDesenharModal(Uint32 agora) {
       if ((arTimeHubAba == 1 && passado) || (arTimeHubAba == 0 && !passado)) idxF[nf++] = i;
     }
     {
-      TxtLinha tt = txt_linha_corta(TXT_G23B, arTimeHub.nome, 248, 250, 252, 255, m.w - 140.0f);
+      TxtLinha tt = txt_linha_corta_cru(TXT_G23B, arTimeHub.nome, 248, 250, 252, 255, m.w - 140.0f);
       txt_desenhar(tt, m.x + 28.0f, y);
       alvo((GfxRect){ m.x + m.w - 72.0f, y - 6.0f, 52.0f, 52.0f }, clip, NULL, arAtFecharModal, 0, 0);
       gfx_icone((GfxRect){ m.x + m.w - 58.0f, y + 4.0f, 28.0f, 28.0f }, "aj_x", 1.0f, 1.0f, 1.0f, 0.75f);

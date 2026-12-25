@@ -1283,7 +1283,7 @@ static void escudo(const char *nome, float x, float y, float d) {
 static void linhaTime(const char *nome, float x, float y, float d, float w, TxtEstilo e, float a) {
   TxtLinha t;
   escudo(nome, x, y, d);
-  t = txt_linha_corta(e, nome, TX, w - d - 16.0f);
+  t = txt_linha_corta_cru(e, nome, TX, w - d - 16.0f);
   txt_desenhar_alpha(t, x + d + 16.0f, y + (d - t.h) * 0.5f, a);
 }
 // Alvo de toque/ponteiro: o pedaco visivel dentro de `clip`, crescido ate o
@@ -1689,8 +1689,8 @@ static void colunaJogo(const JgJogo *j, float x, float w, float a, float dy) {
   metaJogo(j, m, sizeof m);
   if (m[0]) { TxtLinha tm = txt_linha_corta(TXT_V2_24, m, 201, 212, 225, 255, w); txt_desenhar(tm, x, y); y += tm.h + 20.0f; }
   if (ladosVisiveis(j->titulo, ta, tb, sizeof ta)) {
-    TxtLinha la = txt_linha_corta(TXT_V2_TIT, ta, TX, w), vs = txt_linha(TXT_G30B, "vs", TX);
-    TxtLinha lb = txt_linha_corta(TXT_V2_TIT, tb, TX, w - vs.w - 16.0f);
+    TxtLinha la = txt_linha_corta_cru(TXT_V2_TIT, ta, TX, w), vs = txt_linha(TXT_G30B, "vs", TX);
+    TxtLinha lb = txt_linha_corta_cru(TXT_V2_TIT, tb, TX, w - vs.w - 16.0f);
     txt_desenhar(la, x, y); y += la.h + 4.0f;
     txt_desenhar_alpha(vs, x, y + (lb.h - vs.h) * 0.5f, 0.5f);
     txt_desenhar(lb, x + vs.w + 16.0f, y); y += lb.h + 22.0f;

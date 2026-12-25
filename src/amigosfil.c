@@ -429,8 +429,8 @@ void amigosfil_desenhar(float x0, float y, float alt, float corte, int focada,
     alvoToque((GfxRect){ face.x, face.y, face.w, face.h + 64.0f }, corte, i, -1);
 #endif
     { const char *nome = a->nome;
-      TxtLinha rep = txt_linha_corta(TXT_CAPTION, nome, 214, 212, 222, 255, AF_P - 16.0f);
-      TxtLinha foc = txt_linha_corta(TXT_CAPTION, nome, 255, 255, 255, 255, AF_P - 16.0f);
+      TxtLinha rep = txt_linha_corta_cru(TXT_CAPTION, nome, 214, 212, 222, 255, AF_P - 16.0f);
+      TxtLinha foc = txt_linha_corta_cru(TXT_CAPTION, nome, 255, 255, 255, 255, AF_P - 16.0f);
       float nx = rx + (AF_D - (float)rep.w) * 0.5f;
       // O nome sobe com o foco do rosto, que cresce 8 %.
       svd_txt_foco(rep, foc, nx, fy + AF_D + 30.0f, svd_foco_visual(fr), 1.0f); }

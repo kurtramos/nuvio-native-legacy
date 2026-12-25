@@ -1442,8 +1442,9 @@ static void aj2EditorEscolha(GfxRect m) {
     if(uxMulti(uxOp) && i<uxNCategorias) {
       // A dedicated trailing checkbox cannot overlap the two text lines.
       float textoX=r.x+30,limite=fmaxf(1,r.w-104);
-      TxtLinha nome=ajTxtC(TXT_V2_ROT,t,limite);
-      TxtLinha conta=ajTxtC(TXT_V2_24,uxCategorias[i].conta,limite);
+      // Grupos e contas da pessoa vao crus; as listas prontas (AJ_IPTVORG) trazem texto do app.
+      TxtLinha nome=(uxOp==AJ_IPTVORG?ajTxtC:ajTxtCru)(TXT_V2_ROT,t,limite);
+      TxtLinha conta=(uxOp==AJ_IPTVORG?ajTxtC:ajTxtCru)(TXT_V2_24,uxCategorias[i].conta,limite);
       float yy=r.y+(r.h-nome.h-conta.h-4)*0.5f;
       txt_desenhar_alpha(nome,textoX,yy,foco?1.0f:0.88f);
       txt_desenhar_alpha(conta,textoX,yy+nome.h+4,0.55f);

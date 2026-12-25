@@ -350,7 +350,7 @@ static void aovivo_osd_desenharCorpo_(const AoVivoOsd *o, float a) {
   gfx_veu_css((GfxRect){ 0, NV_TELA_H - 520.0f, NV_TELA_W, 520.0f }, 0, 1.25f, 1.0f, 0.80f * a);
 
   // --- A ILHA DO CANAL ------------------------------------------------------
-  { TxtLinha nome = txt_linha_corta(TXT_G26B, o->nome && o->nome[0] ? o->nome : "Canal", 243, 242, 239, 255, 700.0f);
+  { TxtLinha nome = txt_linha_corta_cru(TXT_G26B, o->nome && o->nome[0] ? o->nome : i18n("Canal"), 243, 242, 239, 255, 700.0f);
     char nb[16] = "";
     float w2 = (float)nome.w, x2;
     int fm = marca_resolucao(o->res);
@@ -542,7 +542,7 @@ static void aovivo_banner_desenharCorpo_(const AoVivoBanner *b, float a) {
       tn = txt_linha(TXT_G20M, nb, 243, 242, 239, 128);
       nx += (float)tn.w + 12.0f;
     }
-    nome = txt_linha_corta(TXT_G30B, b->nome && b->nome[0] ? b->nome : "Canal", 243, 242, 239, 255, sx - 40.0f - nx);
+    nome = txt_linha_corta_cru(TXT_G30B, b->nome && b->nome[0] ? b->nome : i18n("Canal"), 243, 242, 239, 255, sx - 40.0f - nx);
     { float yl = y + 30.0f;
       if (tn.w) txt_desenhar_alpha(tn, tx, yl + (float)nome.h - (float)tn.h - 3.0f, a);
       txt_desenhar_alpha(nome, nx, yl, a);
@@ -629,7 +629,7 @@ static void aovivo_erro_desenharCorpo_(const char *nome, const char *logo, const
     }
     yy = y + pad;
     caixaLogo(logo, nome, (GfxRect){x + pad, yy, 66, 38}, a);
-    TxtLinha nm = txt_linha_corta(TXT_G18R, nome && nome[0] ? nome : "Canal", 243, 242, 239, 150, tw - 80);
+    TxtLinha nm = txt_linha_corta_cru(TXT_G18R, nome && nome[0] ? nome : i18n("Canal"), 243, 242, 239, 150, tw - 80);
     txt_desenhar_alpha(nm, x + pad + 80, yy + (38 - nm.h) * .5f, a);
     yy += 46;
     txt_bloco_corta(TXT_ILHA_PERGUNTA, tit, 243, 242, 239, x + pad, yy, tw, lead, a, 2);
@@ -653,7 +653,9 @@ static void aovivo_erro_desenharCorpo_(const char *nome, const char *logo, const
   plrui_material((GfxRect){ x, y, w, h }, 36.0f, 1, a);
   yy = y + pad;
   caixaLogo(logo, nome, (GfxRect){ x + pad, yy, 66.0f, 38.0f }, a);
-  plrui_kicker(nome && nome[0] ? nome : "Canal", x + pad + 66.0f + 14.0f, yy + 10.0f, 243, 242, 239, a * 0.45f);
+  { char up[200];   // como plrui_kicker, sem traduzir: e o nome do canal
+    idioma_maiusc(up, sizeof up, nome && nome[0] ? nome : i18n("Canal"));
+    txt_tracking(TXT_MINI, up, 243, 242, 239, x + pad + 66.0f + 14.0f, yy + 10.0f, a * 0.45f, 2.1f); }
   yy += 38.0f + 8.0f;
   txt_bloco_corta(TXT_ILHA_PERGUNTA, tit, 243, 242, 239, x + pad, yy, tw, lead, a, 2);
   yy += hTit + 14.0f;

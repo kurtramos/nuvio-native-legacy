@@ -35,6 +35,8 @@ typedef struct {
   // uses_primary_plugins: este perfil LE os addons do perfil 1 em vez de ter
   // os seus. Ver perfis_ativo_addons().
   int  usaAddonsDoPrimario;
+  // A conta nao deu nome: `nome` e o "Perfil 1" do app, no idioma de agora.
+  int  semNome;
 } ContaPerfil;
 
 // Busca os perfis e o dono. BLOQUEIA — chamar do fio de sync.

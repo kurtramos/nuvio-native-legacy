@@ -72,6 +72,7 @@ TxtLinha txt_linha_corta(TxtEstilo e, const char *s, int r, int g, int b, int a,
   }
   return faz(e, t);
 }
+TxtLinha txt_linha_corta_cru(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { return txt_linha_corta(e, s, r, g, b, a, w); }
 int txt_largura(TxtEstilo e, const char *s) { return (int)ceilf(mede(e, s)); }
 int txt_largura_familia(TxtEstilo e, const char *s, TxtFamilia f) { return (int)ceilf(mede(e, s)); }
 TxtFamilia txt_fonte_interface(void) { return (TxtFamilia)0; }

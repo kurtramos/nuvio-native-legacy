@@ -164,7 +164,7 @@ static void afCartao(int i, GfxRect r, int foco, Uint32 agora) {
     svd_superficie(r, raio, 0, 1);
     if (foco) gfx_foco_placa(r, raio, 1, 1);
     svd_rosto((GfxRect){r.x + (r.w - 40) * .5f, r.y + 6, 40, 40}, a, 0, 1, agora);
-    TxtLinha t = txt_linha_corta(TXT_CAPTION2, a->nome, 240, 240, 245, 255, r.w - 16);
+    TxtLinha t = txt_linha_corta_cru(TXT_CAPTION2, a->nome, 240, 240, 245, 255, r.w - 16);
     txt_desenhar(t, r.x + (r.w - t.w) * .5f, r.y + r.h - t.h - 4);
     return;
   }

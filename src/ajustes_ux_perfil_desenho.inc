@@ -75,7 +75,7 @@ static void pfDesenhar(void) {
   if (pfTela == PF_BLOQUEIO) { gfx_icone((GfxRect){ x, y - 2, 22, 22 }, "aj_shield", 0.961f, 0.784f, 0.298f, 1); txt_desenhar(ajTxt(TXT_G22M, kick), x + 34, y); }
   else txt_desenhar(ajTxt(TXT_G22M, kick), x, y);
   y += 22 + 8;
-  { TxtLinha t = ajTxtC(TXT_ILHA_PERGUNTA, tit[0], m.w - 88); txt_desenhar(t, x, y); y += 44 + 10; }
+  { TxtLinha t = ajTxtCru(TXT_ILHA_PERGUNTA, tit[0], m.w - 88); txt_desenhar(t, x, y); y += 44 + 10; }
   y += ajBloco(TXT_AJ_TEXTO, corpo, x, y, m.w - 88, 30, 0.62f, 4) + 22;
   for (i = 0; i < n; i++) {
     const PfLinha *l = &L[i];
@@ -95,7 +95,8 @@ static void pfDesenhar(void) {
       if (foco) ajIconeT("aj_user-round", tx, r.y + (PF_LH - 26) * 0.5f, 26, 1); else ajIcone("aj_user-round", tx, r.y + (PF_LH - 26) * 0.5f, 26, 0.85f);
       tx += 26 + 14;
     }
-    t = foco ? ajTxtT(TXT_ILHA_ITEM, rot) : ajTxt(TXT_ILHA_ITEM, rot);
+    { int c = foco ? ajTinta() : -1;   // rot: nome do perfil, ou texto ja traduzido acima
+      t = foco ? txt_linha_cru(TXT_ILHA_ITEM, rot, c, c, c, 255) : txt_linha_cru(TXT_ILHA_ITEM, rot, AJ_TX); }
     txt_desenhar_alpha(t, tx, r.y + (PF_LH - t.h) * 0.5f, al);
     if (l->apoio[0]) {
       char ap[160];

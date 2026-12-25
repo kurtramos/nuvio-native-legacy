@@ -1176,6 +1176,27 @@ static char filtroChave[LTV_CHAVE];   // a fonte do filtro sobrevive a republica
 static int *vis;  static int nVis, capVis;
 static int *zapL; static int nZapL, capZapL;
 
+// O nome de um grupo na tela. So as secoes do proprio app (categoriaPorNome,
+// livecat.c e o grupo-sobra) sao chaves de idioma_tab.h; o resto e da lista da
+// pessoa e fica como veio ("LOCAL" nao e "VENUE"). Pelo texto, e nao por uma
+// marca: o cache em disco e os filtros guardam so o nome. Quem desenha usa _cru.
+static const char *catRotulo(const char *nome) {
+  static const char *const SECAO[] = { "Esportes", "Notícias", "Infantil", "Documentários", "Filmes",
+                                       "Séries", "Música", "Variedades", "Abertos", "Outros" };
+  for (size_t i = 0; nome && i < sizeof SECAO / sizeof SECAO[0]; i++)
+    if (!strcmp(nome, SECAO[i])) return i18n(nome);
+  return nome;
+}
+// txt_bloco nao tem versao crua, e traduz tambem linha a linha.
+static float blocoCru(TxtEstilo e, const char *s, int r, int g, int b, float x, float y, float larg,
+                      float leading, float a, int linhas) {
+  float h;
+  i18n_pausar(1);
+  h = txt_bloco(e, s, r, g, b, x, y, larg, leading, a, linhas);
+  i18n_pausar(0);
+  return h;
+}
+
 #include "guia_grupos.inc"
 #include "guia_categorias.inc"
 
@@ -1199,10 +1220,10 @@ static const char *linhaNome(int l) {
   if (linhaEhFav(l)) return i18n("Favoritos");
   c = linhaCatDe(l);
   if (filtro == G_FILTRO_TODAS && nLtvF > 1 && cats[c].fonte >= 0 && cats[c].fonte < nLtvF) {
-    snprintf(buf, sizeof buf, "%s  \xc2\xb7  %s", i18n(cats[c].nome), ltvF[cats[c].fonte].nome);
+    snprintf(buf, sizeof buf, "%s  \xc2\xb7  %s", catRotulo(cats[c].nome), ltvF[cats[c].fonte].nome);
     return buf;
   }
-  return i18n(cats[c].nome);
+  return catRotulo(cats[c].nome);
 }
 static GCanal *linhaItem(int l, int c) {
   if (c < 0 || c >= linhaN(l)) return NULL;
@@ -1294,7 +1315,7 @@ static void descobrirFontes(void) {
 // palpite fraco. A ORDEM DA TABELA IMPORTA: "BandSports" tem de cair em
 // Esportes antes de "Band" cair em Abertos, "TNT Sports" antes de "TNT".
 //
-// As secoes sao chaves de idioma_tab.h — linhaNome passa cats[] por i18n().
+// As secoes sao chaves de idioma_tab.h — ver catRotulo (secao nova entra la tambem).
 static int contemSemCaixa(const char *texto, const char *chave) {
   size_t n = strlen(chave);
   for (; *texto; texto++)
@@ -3695,7 +3716,7 @@ static void canalParaItem(const GCanal *c, CatItem *dst) {
   snprintf(dst->backdrop,sizeof dst->backdrop,"%s", c->logo);
   snprintf(dst->sinopse, sizeof dst->sinopse, "%s", c->desc);
   snprintf(dst->genero,  sizeof dst->genero,  "%s · %s",
-           i18n("Canal"), c->cat >= 0 ? cats[c->cat].nome : "");
+           i18n("Canal"), c->cat >= 0 ? catRotulo(cats[c->cat].nome) : "");
 }
 
 // A origem do ULTIMO canal pedido, lida por app.c junto com o CatItem. Fica
@@ -5863,8 +5884,8 @@ static void desenharCard(GCanal *c, float x, float y, float foco, float a,
 
   // Nome ao lado do logo, favorito marcado com a estrela que a fonte ja tem.
   { float tx = x + 120.0f, tw = r.w - 120.0f - 14.0f;
-    if (escuro) txt_bloco(TXT_PAINEL_ITEM, c->nome, 20, 21, 25, tx, y + 16.0f, tw, 30.0f, a, 2);
-    else        txt_bloco(TXT_PAINEL_ITEM, c->nome, 240, 241, 245, tx, y + 16.0f, tw, 30.0f, a, 2);
+    if (escuro) blocoCru(TXT_PAINEL_ITEM, c->nome, 20, 21, 25, tx, y + 16.0f, tw, 30.0f, a, 2);
+    else        blocoCru(TXT_PAINEL_ITEM, c->nome, 240, 241, 245, tx, y + 16.0f, tw, 30.0f, a, 2);
     if (c->fav) {
       TxtLinha s = txt_linha(TXT_CAPTION, "\xe2\x98\x85", 255, 214, 90, 255);
       txt_desenhar_alpha(s, x + r.w - s.w - 14.0f, y + 14.0f, a);
@@ -5899,7 +5920,7 @@ static void desenharCard(GCanal *c, float x, float y, float foco, float a,
       txt_desenhar_alpha(l, x + 14.0f, ly, a);
       ly += l.h + 2.0f;
       { int ct = escuro ? 20 : 236;
-        TxtLinha t = txt_linha_corta(TXT_CAPTION, c->nome, ct, ct + 1, ct + 6, 255,
+        TxtLinha t = txt_linha_corta_cru(TXT_CAPTION, c->nome, ct, ct + 1, ct + 6, 255,
                                    r.w - 28.0f);
         txt_desenhar_alpha(t, x + 14.0f, ly, a); }
       { GfxRect tr = { x + 14.0f, y + G_CARD_H - 52.0f, r.w - 28.0f, 4.0f };
@@ -5946,7 +5967,7 @@ float guia_etiqueta(const char *s, float x, float y, float maxW, float a) {
   TxtLinha t;
   GfxRect r;
   if (!s || !s[0]) return 0.0f;
-  t = txt_linha_corta(TXT_DET_META2, s, 196, 198, 206, 255, maxW - 24.0f);
+  t = txt_linha_corta_cru(TXT_DET_META2, s, 196, 198, 206, 255, maxW - 24.0f);
   r = (GfxRect){ x, y, (float)t.w + 24.0f, 34.0f };
   gfx_cor(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.085f * a);
   txt_desenhar_alpha(t, r.x + 12.0f, r.y + (r.h - (float)t.h) * 0.5f, a);
@@ -6128,12 +6149,12 @@ static void desenharHero(float a, time_t agoraT, time_t tFoco) {
     txt_desenhar_alpha(n, tx, y + (32.0f - n.h) * 0.5f, ha);
     tx += n.w + 16.0f;
     tx += guia_selo_ao_vivo(tx, y, ha) + 16.0f;
-    guia_etiqueta(c->cat >= 0 ? i18n(cats[c->cat].nome) : "", tx, y,
+    guia_etiqueta(c->cat >= 0 ? catRotulo(cats[c->cat].nome) : "", tx, y,
                   fmaxf(0, x + w - tx), ha);
   }
   y += 56.0f;
   if (tem) {
-    TxtLinha n = txt_linha_corta(TXT_CW_TITULO, c->nome, 196, 198, 206, 255, w);
+    TxtLinha n = txt_linha_corta_cru(TXT_CW_TITULO, c->nome, 196, 198, 206, 255, w);
     txt_desenhar_alpha(n, x, y, ha);
     y += n.h + 12.0f;
   }
@@ -6141,7 +6162,7 @@ static void desenharHero(float a, time_t agoraT, time_t tFoco) {
   // TITULO: o programa, ou o canal quando nao ha programa. 56 px em ate duas
   // linhas — o degrau acima do nome do canal (28) e de 2x, e o de baixo, ate
   // a linha de meta (25), de 2,2x: a ficha le em tres niveis de relance.
-  y += txt_bloco(TXT_TITULO2, tem ? p.titulo : c->nome, 246, 247, 250,
+  y += (tem ? txt_bloco : blocoCru)(TXT_TITULO2, tem ? p.titulo : c->nome, 246, 247, 250,
                  x, y - 4.0f, w, 66.0f, ha, 1) + 10.0f;
 
   // META: selo + faixa de horario + quanto falta, e a barra de progresso.
@@ -6391,8 +6412,8 @@ static void desenharPainelCategorias(float a) {
     txt_desenhar_alpha(tc, r.x + r.w - 16.0f - (float)tc.w, r.y + (r.h - (float)tc.h) * 0.5f, la);
     { float nw = r.w - 24.0f - 16.0f - (float)tc.w - 16.0f;
       int cn = atual ? 245 : 205;
-      tn = foc ? txt_linha_corta(TXT_BODY, linhaNome(i), tf, tf, tf, 255, nw)
-               : txt_linha_corta(TXT_BODY, linhaNome(i), cn, cn + 1, cn + 5 > 255 ? 255 : cn + 5, 255, nw);
+      tn = foc ? txt_linha_corta_cru(TXT_BODY, linhaNome(i), tf, tf, tf, 255, nw)
+               : txt_linha_corta_cru(TXT_BODY, linhaNome(i), cn, cn + 1, cn + 5 > 255 ? 255 : cn + 5, 255, nw);
       txt_desenhar_alpha(tn, r.x + 24.0f, r.y + (r.h - (float)tn.h) * 0.5f, la); }
   }
   gfx_sem_recorte();
@@ -6590,7 +6611,7 @@ static void desenharFontes(float a) {
     }
     materialPainelGuia(c, 22.0f, a);
     gfx_cor(c, 22.0f / c.h, 0.071f, 0.075f, 0.086f, 0.92f * a);   // o heroi nao vaza pelo vidro
-    { TxtLinha t = txt_linha_corta(TXT_PG_ROTULO, tit, 150, 153, 162, 255, c.w - 40.0f);
+    { TxtLinha t = txt_linha_corta_cru(TXT_PG_ROTULO, tit, 150, 153, 162, 255, c.w - 40.0f);
       txt_desenhar_alpha(t, c.x + 24.0f, c.y + 18.0f, a); }
     for (k = 0; k < nIt; k++) {
       GfxRect r = { c.x + 12.0f, c.y + 52.0f + (float)k * 58.0f, c.w - 24.0f, 50.0f };
@@ -6626,7 +6647,7 @@ static void desenharFontes(float a) {
     (void)wf;
     materialPainelGuia(c, 22.0f, a);
     gfx_cor(c, 22.0f / c.h, 0.071f, 0.075f, 0.086f, 0.92f * a);   // o heroi nao vaza pelo vidro
-    { TxtLinha t = txt_linha_corta(TXT_PG_ROTULO, F->nome, 150, 153, 162, 255, c.w - 40.0f);
+    { TxtLinha t = txt_linha_corta_cru(TXT_PG_ROTULO, F->nome, 150, 153, 162, 255, c.w - 40.0f);
       txt_desenhar_alpha(t, c.x + 24.0f, c.y + 16.0f, a); }
     for (k = 0; k < FOP_N; k++) {
       GfxRect r = { c.x + 12.0f, c.y + 48.0f + (float)k * 58.0f, c.w - 24.0f, 50.0f };
@@ -6694,7 +6715,7 @@ static void desenharGrupos(float a) {
   // Cabecalho: titulo, fonte e o contador.
   { TxtLinha t = txt_linha(TXT_CALLOUT, i18n("Escolher grupos"), 240, 241, 246, 255);
     txt_desenhar_alpha(t, c.x + 36.0f, c.y + 26.0f, a); }
-  { TxtLinha t = txt_linha_corta(TXT_CAPTION, F->nome, 150, 153, 162, 255, W * 0.4f);
+  { TxtLinha t = txt_linha_corta_cru(TXT_CAPTION, F->nome, 150, 153, 162, 255, W * 0.4f);
     txt_desenhar_alpha(t, c.x + 36.0f, c.y + 70.0f, a); }
   { int estoura = conta > cota;
     snprintf(tmp, sizeof tmp, i18n("%d de %d"), conta, cota);
@@ -6739,7 +6760,7 @@ static void desenharGrupos(float a) {
       snprintf(tmp, sizeof tmp, "%d", F->gi[g].n);
       { TxtLinha q = txt_linha(TXT_CAPTION, tmp, foc ? cc : 150, foc ? cc : 153, foc ? cc : 162, 255);
         txt_desenhar_alpha(q, r.x + r.w - 18.0f - (float)q.w, r.y + (r.h - (float)q.h) * 0.5f, a);
-        t = txt_linha_corta(TXT_BODY, F->gi[g].nome, cc, cc, cc, 255, r.w - 130.0f - (float)q.w);
+        t = txt_linha_corta_cru(TXT_BODY, catRotulo(F->gi[g].nome), cc, cc, cc, 255, r.w - 130.0f - (float)q.w);
         txt_desenhar_alpha(t, tx + 44.0f, r.y + (r.h - (float)t.h) * 0.5f, a); }
     }
   }
@@ -7199,7 +7220,7 @@ static void desenharLinhaLista(GCanal *c, float y, int focada, float a,
     { float nx = G_AREA_X + 120.0f;
       float tw = G_L_COL - 120.0f - 16.0f - (c->fav ? 30.0f : 0.0f);
       int ct = focada ? 255 : 222;
-      TxtLinha t = txt_linha_corta(textoRetrato ? TXT_V2_ROT : TXT_ILHA_NOME, c->nome, ct, ct, ct - 4, 255, tw);
+      TxtLinha t = txt_linha_corta_cru(textoRetrato ? TXT_V2_ROT : TXT_ILHA_NOME, c->nome, ct, ct, ct - 4, 255, tw);
       float bloco = (float)t.h + (float)n.h - 2.0f;
       txt_desenhar_alpha(t, nx, y + (h - bloco) * 0.5f, a);
       txt_desenhar_alpha(n, nx, y + (h - bloco) * 0.5f + (float)t.h - 2.0f, a);
@@ -7547,7 +7568,7 @@ static void desenharPainelFiltros(float a) {
 
   gfx_recorte(G_PA_X, y0 - 8.0f, G_PA_W, NV_TELA_H - 80.0f - y0 + 8.0f);
   if (fNivel) {
-    TxtLinha t = txt_linha_corta(TXT_CAPTION, fCatNome, 148, 200, 255, 255, w);
+    TxtLinha t = txt_linha_corta_cru(TXT_CAPTION, catRotulo(fCatNome), 148, 200, 255, 255, w);
     txt_desenhar_alpha(t, x, y0 - paRol, a);
     if (!fN) {
       TxtLinha vazio = txt_linha(TXT_CAPTION, i18n("Nenhum canal disponível"), 150, 153, 162, 255);
@@ -7587,12 +7608,12 @@ static void desenharPainelFiltros(float a) {
       pillTxt = ligado ? i18n("Ligado") : "";
     } else {
       const GFItem *it = &fIt[fNivel ? i : i - 3];
-      nome = it->nome; ligado = !it->oculto;
+      nome = fNivel ? it->nome : catRotulo(it->nome); ligado = !it->oculto;
       if (!fNivel && it->n > 0) { snprintf(cnt, sizeof cnt, i18n("Canais · %d"), it->n); sub = cnt; }
       pillTxt = ligado ? i18n("Ligado") : i18n("Desligado");
     }
-    { TxtLinha t = f ? txt_linha_corta(TXT_BODY, nome, 243, 243, 243, 255, txtW)
-                     : txt_linha_corta(TXT_BODY, nome, 240, 241, 245, 255, txtW);
+    { TxtLinha t = f ? txt_linha_corta_cru(TXT_BODY, nome, 243, 243, 243, 255, txtW)
+                     : txt_linha_corta_cru(TXT_BODY, nome, 240, 241, 245, 255, txtW);
       txt_desenhar_alpha(t, x + 24.0f, sub ? yi + 12.0f : yi + (row.h - t.h) * 0.5f, a); }
     if (sub) txt_bloco(TXT_CAPTION, sub, f ? 190 : 150, f ? 192 : 153, f ? 200 : 162,
                         x + 24.0f, yi + 40.0f, txtW, 24.0f, a, 2);
@@ -8043,7 +8064,7 @@ static void buscaDesenhar(Uint32 agora) {
       snprintf(n, sizeof n, "%d", buscaCanal[i] + 1);
       txt_desenhar_alpha(txt_linha(TXT_CAPTION, n, foc ? 30 : 150, foc ? 32 : 153, foc ? 38 : 162, 255),
                          r.x + 124.0f, r.y + 22.0f, ea);
-      txt_desenhar_alpha(txt_linha_corta(gRetrato() ? TXT_V2_ROT : TXT_BODY, c->nome, foc ? 16 : 236, foc ? 18 : 238, foc ? 22 : 244, 255,
+      txt_desenhar_alpha(txt_linha_corta_cru(gRetrato() ? TXT_V2_ROT : TXT_BODY, c->nome, foc ? 16 : 236, foc ? 18 : 238, foc ? 22 : 244, 255,
                                          G_BUSCA_W - 260.0f), r.x + 190.0f, r.y + 16.0f, ea);
     } else {
       int k = i - buscaNC, vivo = buscaProg[k].ini <= agoraT;
@@ -8591,7 +8612,7 @@ int guia_canal_campos(int i, const char **id, const char **nome, const char **lo
   if (id) *id = canais[i].id;
   if (nome) *nome = canais[i].nome;
   if (logo) { const char *l = logoDe(&canais[i]); *logo = l ? l : ""; }
-  if (cat) *cat = canais[i].cat >= 0 ? cats[canais[i].cat].nome : "";
+  if (cat) *cat = canais[i].cat >= 0 ? catRotulo(cats[canais[i].cat].nome) : "";
   if (base) *base = canais[i].base;
   return 1;
 }

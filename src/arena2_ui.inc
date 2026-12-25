@@ -500,8 +500,8 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
         arDesenharEscudo(r.x + 146.0f, r.y + 28.0f, 30.0f, g->casa, g->casaSigla, g->casaLogo, g->casaCor);
         arDesenharEscudo(r.x + 146.0f, r.y + r.h - 28.0f, 30.0f, g->fora, g->foraSigla, g->foraLogo, g->foraCor);
         {
-          TxtLinha ta = txt_linha_corta(TXT_G20M, g->casa, 248, 250, 252, 255, r.w - 340.0f);
-          TxtLinha tb = txt_linha_corta(TXT_G20M, g->fora, 212, 222, 234, 255, r.w - 340.0f);
+          TxtLinha ta = txt_linha_corta_cru(TXT_G20M, g->casa, 248, 250, 252, 255, r.w - 340.0f);
+          TxtLinha tb = txt_linha_corta_cru(TXT_G20M, g->fora, 212, 222, 234, 255, r.w - 340.0f);
           txt_desenhar(ta, r.x + 170.0f, r.y + 14.0f);
           txt_desenhar(tb, r.x + 170.0f, r.y + r.h - tb.h - 14.0f);
         }
@@ -579,7 +579,7 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
           else snprintf(rec, sizeof rec, "%d-%d", cl[i].v, cl[i].d);
           {
             TxtLinha tp = txt_linha(TXT_G16B, ps, 169, 182, 198, 255);
-            TxtLinha tn = txt_linha_corta(TXT_G18M, cl[i].nome, 248, 250, 252, 255, rr.w - 120.0f);
+            TxtLinha tn = txt_linha_corta_cru(TXT_G18M, cl[i].nome, 248, 250, 252, 255, rr.w - 120.0f);
             TxtLinha tr = txt_linha(TXT_G16B, rec, 156, 240, 201, 255);
             txt_desenhar(tp, rr.x + 10.0f, rr.y + (rr.h - tp.h) * 0.5f);
             txt_desenhar(tn, rr.x + 42.0f, rr.y + (rr.h - tn.h) * 0.5f);
@@ -620,7 +620,7 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
         else { snprintf(ved, sizeof ved, "%d-%d-%d", cl[i].v, cl[i].e, cl[i].d); snprintf(pts, sizeof pts, "%d", cl[i].pontos); }
         {
           TxtLinha tp = txt_linha(TXT_G18M, ps, fx == 1 ? 156 : 190, fx == 1 ? 240 : 200, fx == 1 ? 201 : 214, 255);
-          TxtLinha tn = txt_linha_corta(TXT_G20M, cl[i].nome, 248, 250, 252, 255, r.w - 260.0f);
+          TxtLinha tn = txt_linha_corta_cru(TXT_G20M, cl[i].nome, 248, 250, 252, 255, r.w - 260.0f);
           TxtLinha tv = txt_linha(TXT_G18M, ved, 185, 198, 214, 255);
           TxtLinha tpt = txt_linha(TXT_G20M, pts, 255, 255, 255, 255);
           txt_desenhar(tp, r.x + 18.0f, r.y + (r.h - tp.h) * 0.5f);
@@ -656,7 +656,7 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
         alvo(r, rclip, arFcModal, arAtLigaPagTime, i, 0);
         arDesenharEscudo(r.x + 36.0f, r.y + r.h * 0.5f, 40.0f, tms[i].nome, tms[i].sigla, tms[i].logo, tms[i].cor);
         {
-          TxtLinha tn = txt_linha_corta(TXT_G20M, tms[i].nome, 248, 250, 252, 255, r.w - 92.0f);
+          TxtLinha tn = txt_linha_corta_cru(TXT_G20M, tms[i].nome, 248, 250, 252, 255, r.w - 92.0f);
           txt_desenhar(tn, r.x + 68.0f, r.y + (r.h - tn.h) * 0.5f);
         }
       }
@@ -806,8 +806,8 @@ static void arDesenharModalMulti(GfxRect m, GfxRect clip) {
               if (dir[0]) txt_desenhar(td, r.x + r.w - td.w - 18.0f, r.y + (r.h - td.h) * 0.5f);
             }
           } else {
-            TxtLinha ta = txt_linha_corta(TXT_G20M, s->casa, 248, 250, 252, 255, r.w * 0.38f);
-            TxtLinha tb = txt_linha_corta(TXT_G20M, s->fora, 248, 250, 252, 255, r.w * 0.38f);
+            TxtLinha ta = txt_linha_corta_cru(TXT_G20M, s->casa, 248, 250, 252, 255, r.w * 0.38f);
+            TxtLinha tb = txt_linha_corta_cru(TXT_G20M, s->fora, 248, 250, 252, 255, r.w * 0.38f);
             const char *meio = s->peso[0] ? s->peso : "VS";
             TxtLinha tm = txt_linha(TXT_PG_FIM, meio, s->ehPrincipal ? 255 : 150, s->ehPrincipal ? 150 : 165, s->ehPrincipal ? 150 : 184, 255);
             txt_desenhar(ta, r.x + 20.0f, r.y + (r.h - ta.h) * 0.5f);
@@ -1038,8 +1038,8 @@ static void arDesenharPhSports(Uint32 agora, float topoY) {
           arDesenharEscudo(hr.x + hr.w - 62.0f, cy, 68.0f, g->fora, g->foraSigla, g->foraLogo, g->foraCor);
           {
             TxtLinha tp = txt_linha(TXT_AJ_TIT28, pl, 255, 255, 255, 255);
-            TxtLinha tc = txt_linha_corta(TXT_G20M, g->casa, 248, 250, 252, 255, hr.w * 0.30f);
-            TxtLinha tf = txt_linha_corta(TXT_G20M, g->fora, 248, 250, 252, 255, hr.w * 0.30f);
+            TxtLinha tc = txt_linha_corta_cru(TXT_G20M, g->casa, 248, 250, 252, 255, hr.w * 0.30f);
+            TxtLinha tf = txt_linha_corta_cru(TXT_G20M, g->fora, 248, 250, 252, 255, hr.w * 0.30f);
             txt_desenhar(tp, hr.x + (hr.w - tp.w) * 0.5f, cy - tp.h * 0.5f);
             txt_desenhar(tc, hr.x + 24.0f, cy + 44.0f);
             txt_desenhar(tf, hr.x + hr.w - tf.w - 24.0f, cy + 44.0f);
@@ -1185,8 +1185,8 @@ static void arDesenharModalPhWatch(GfxRect m, GfxRect clip) {
     arDesenharEscudo(m.x + m.w * 0.78f, y + 36.0f, 64.0f, arPhWatchJogo.fora, arPhWatchJogo.foraSigla, arPhWatchJogo.foraLogo, arPhWatchJogo.foraCor);
     {
       TxtLinha tp = txt_linha(TXT_AJ_TIT28, pl, 255, 255, 255, 255);
-      TxtLinha tc = txt_linha_corta(TXT_G18M, arPhWatchJogo.casa, 248, 250, 252, 255, m.w * 0.34f);
-      TxtLinha tf = txt_linha_corta(TXT_G18M, arPhWatchJogo.fora, 248, 250, 252, 255, m.w * 0.34f);
+      TxtLinha tc = txt_linha_corta_cru(TXT_G18M, arPhWatchJogo.casa, 248, 250, 252, 255, m.w * 0.34f);
+      TxtLinha tf = txt_linha_corta_cru(TXT_G18M, arPhWatchJogo.fora, 248, 250, 252, 255, m.w * 0.34f);
       txt_desenhar(tp, m.x + (m.w - tp.w) * 0.5f, y + 36.0f - tp.h * 0.5f);
       txt_desenhar(tc, m.x + m.w * 0.22f - tc.w * 0.5f, y + 74.0f);
       txt_desenhar(tf, m.x + m.w * 0.78f - tf.w * 0.5f, y + 74.0f);

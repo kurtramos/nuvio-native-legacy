@@ -740,7 +740,8 @@ static void desenhaLinha(int i, float x, float y, float w, float a) {
     fim -= 24.0f + 14.0f;
   }
   { int vr = remover ? 240 : 243, vg = remover ? 190 : 242, vb = remover ? 130 : 239;
-    TxtLinha t1 = txt_linha_corta(TXT_ILHA_NOME, nome, vr, vg, vb, 255, fim - tx);
+    // Cru: ou e o nome do amigo, ou ja passou por i18n() acima.
+    TxtLinha t1 = txt_linha_corta_cru(TXT_ILHA_NOME, nome, vr, vg, vb, 255, fim - tx);
     if (sub[0]) {
       TxtLinha t2 = txt_linha_corta(TXT_ILHA_SUB, sub, 243, 242, 239, 255, fim - tx);
       float tot = (float)t1.h + (float)t2.h, oy = y + (h - tot) * .5f;

@@ -1936,7 +1936,8 @@ static void numeroCurto(long long v, char *d, size_t n) {
   { char *p = strstr(d, ".0"); if (p && (p[2] == 'K' || p[2] == 'M' || p[2] == 'B')) memmove(p, p + 2, strlen(p + 2) + 1); }
 }
 
-// "canal · 1.2M visualizacoes · Ha 2 dias" (o que existir).
+// "canal · 1.2M visualizacoes · Ha 2 dias" (o que existir). Ja traduzida, e as vezes
+// so o nome do canal: quem desenha usa _cru.
 static void metaTxt(const LtItem *it, int comCanal, char *d, size_t n) {
   char qd[48], vw[48];
   size_t k = 0;
@@ -2096,7 +2097,8 @@ static void contornoFoco(GfxRect r, float raio, float f) {
 // O cartao em foco CRESCE 12% e SOBE (a mola de foco da app), com a sombra, o
 // contorno e a luz que varre uma vez por foco (revela_varre; so no nivel
 // rico); o titulo desce e acende embaixo dele.
-static void cartao(float x, float y, float cw, const LtItem *it, float prog, int focado, RevelaArte *ra) {
+// `playlist`: o titulo e o nome que a pessoa deu a lista dela, e vai cru.
+static void cartao(float x, float y, float cw, const LtItem *it, float prog, int focado, int playlist, RevelaArte *ra) {
   float ch = capaH(cw), f = focado ? focoT : 0.0f, raio = 14.0f / ch;
   GfxRect capa = pa_rect_escala((GfxRect){ x, y, cw, ch }, 1.0f + (CARTAO_ESC - 1.0f) * f, CARTAO_SOBE * f);
   char dur[24], meta[200];
@@ -2122,10 +2124,10 @@ static void cartao(float x, float y, float cw, const LtItem *it, float prog, int
   // Texto: titulo e "canal · visualizacoes · quando", descendo com o foco.
   metaTxt(it, 1, meta, sizeof meta);
   { float ty = y + ch + 12.0f + 12.0f * f;
-    tt = txt_linha_corta(TXT_BODY, it->titulo, 243, 242, 239, 255, cw);
+    tt = (playlist ? txt_linha_corta_cru : txt_linha_corta)(TXT_BODY, it->titulo, 243, 242, 239, 255, cw);
     txt_desenhar_alpha(tt, x, ty, 0.80f + 0.20f * f);
     if (meta[0]) {
-      tm = txt_linha_corta(TXT_CAPTION2, meta, 243, 242, 239, 255, cw);
+      tm = txt_linha_corta_cru(TXT_CAPTION2, meta, 243, 242, 239, 255, cw);
       txt_desenhar_alpha(tm, x, ty + tt.h + 4.0f, 0.55f);
     } }
 }
@@ -2158,7 +2160,7 @@ static void cartaoCanal(float x, float y, const LtItem *it, int focado) {
     txt_desenhar_alpha(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, 0.8f);
   }
   contornoFoco(r, 0.5f, f);
-  t = txt_linha_corta(TXT_CAPTION, it->canal, 243, 242, 239, 255, CANAL_D + 40.0f);
+  t = txt_linha_corta_cru(TXT_CAPTION, it->canal, 243, 242, 239, 255, CANAL_D + 40.0f);
   txt_desenhar_alpha(t, x + (CANAL_D + 40.0f - t.w) * 0.5f, y + CANAL_D + 18.0f + 10.0f * f, focado ? 1.0f : 0.78f);
 }
 
@@ -2456,7 +2458,7 @@ static void heroiTexto(const Secao *s, int i, float x, float yTopo, float tw, fl
   if (it->vivo) snprintf(meta + strlen(meta), sizeof meta - strlen(meta), "%s%s", meta[0] ? "  \xc2\xb7  " : "", i18n("AO VIVO"));
   else if (it->duracao > 0) { tempoTxt((double)it->duracao, d, sizeof d); snprintf(meta + strlen(meta), sizeof meta - strlen(meta), "%s%s", meta[0] ? "  \xc2\xb7  " : "", d); }
   if (meta[0]) {
-    TxtLinha m = txt_linha_corta(TXT_DET_META, meta, 243, 242, 239, 255, tw);
+    TxtLinha m = txt_linha_corta_cru(TXT_DET_META, meta, 243, 242, 239, 255, tw);
     txt_desenhar_alpha(m, x, yy, 0.78f * a);
     yy += m.h + 10.0f;
   }
@@ -2604,7 +2606,7 @@ static void desenharPrateleiras(void) {
             if (pc <= 0.01f) continue;
             gfx_opacidade_grupo = og * pc;
             if (s->tipo == SEC_CANAIS) cartaoCanal(x, yc + 22.0f * (1.0f - pc), &s->itens[k], f);
-            else cartao(x, yc + 22.0f * (1.0f - pc), cw, &s->itens[k], s->prog[k], f, &s->ra[k]);
+            else cartao(x, yc + 22.0f * (1.0f - pc), cw, &s->itens[k], s->prog[k], f, s->tipo == SEC_LISTAS, &s->ra[k]);
             gfx_opacidade_grupo = og;
             { float ax = fmaxf(x, x0), ar = fminf(x + passo - GAP, x0 + w);
               if (ar > ax && !pag.aberta && toqueLivre())
@@ -2640,7 +2642,8 @@ static void cabecalhoGrade(float y, const char *titulo, const char *sub) {
     else gfx_cor(av, 0.5f, 0.173f, 0.176f, 0.204f, 1.0f);
     x += 64.0f; w -= 64.0f;
   }
-  t = txt_linha_corta(TXT_ROW_TITULO, titulo, 243, 242, 239, 255, w * 0.6f);
+  // Cru: canal ou playlist; o nome de uma aba ja vem traduzido (nomeAba).
+  t = txt_linha_corta_cru(TXT_ROW_TITULO, titulo, 243, 242, 239, 255, w * 0.6f);
   txt_desenhar_alpha(t, x, y + (CABECA_H - t.h) * 0.5f - 6.0f + 14.0f * (1.0f - ph), ph);
   if (sub && sub[0] && xDirConteudo() - x - t.w - 24.0f > 60.0f) {
     TxtLinha s = txt_linha_corta(TXT_CAPTION, sub, 243, 242, 239, 255, xDirConteudo() - x - t.w - 24.0f);
@@ -2695,7 +2698,7 @@ static void desenharGrade(void) {
       pc = pa_entrada(gradeEntraEm, revela_onda_atraso(i % c, i / c - fil0), ENTRA_MS, agoraQuadro);
       if (pc <= 0.01f) continue;
       gfx_opacidade_grupo = og * pc;
-      cartao(x, y + 22.0f * (1.0f - pc), cw, &grade[i], gradeProg[i], f, &gradeRa[i]);
+      cartao(x, y + 22.0f * (1.0f - pc), cw, &grade[i], gradeProg[i], f, 0, &gradeRa[i]);
       gfx_opacidade_grupo = og;
       if (!pag.aberta && toqueLivre()) alvoToque((GfxRect){ x, fmaxf(y, topoVisivel), cw, hLin - GAP }, toqueCartao, NULL, 0, i);
     }
@@ -2817,9 +2820,9 @@ static void itemSeguir(GfxRect ln, int i, int f, float a) {
       quandoTxt(it->quando, qd, sizeof qd);
       snprintf(meta, sizeof meta, "%s%s%s", it->canal, it->canal[0] && qd[0] ? " \xc2\xb7 " : "", qd);
       // Nao coube inteira: fica o canal, em vez de uma data pela metade.
-      if (it->canal[0] && qd[0] && (float)txt_largura(TXT_CAPTION2, meta) > tw) snprintf(meta, sizeof meta, "%s", it->canal);
+      if (it->canal[0] && qd[0] && (float)txt_largura_familia(TXT_CAPTION2, meta, txt_fonte_interface()) > tw) snprintf(meta, sizeof meta, "%s", it->canal);
     }
-    c = txt_linha_corta(TXT_CAPTION2, meta, 243, 242, 239, 255, tw);
+    c = txt_linha_corta_cru(TXT_CAPTION2, meta, 243, 242, 239, 255, tw);
     y = ln.y + (ln.h - (hK + hT + 4.0f + c.h)) * 0.5f;
     if (seguida) {   // comprido demais em caixa alta: em caixa normal, que e mais estreita
       const char *s = i18n("Toca em seguida");
@@ -2914,7 +2917,7 @@ static float comentarioCorpo(int i, float x, float y, float w, float a) {
   if (a > 0.0f) discoFoto((GfxRect){ x + 16.0f, y + 16.0f, d, d }, c->avatar, c->autor, a);
   y += 13.0f;
   if (a > 0.0f) {
-    TxtLinha n = txt_linha_corta(TXT_ILHA_ITEM, c->autor, 243, 242, 239, 255, tw * 0.62f), q;
+    TxtLinha n = txt_linha_corta_cru(TXT_ILHA_ITEM, c->autor, 243, 242, 239, 255, tw * 0.62f), q;
     char m[80];
     snprintf(m, sizeof m, "%s%s%s", c->fixado ? i18n("Fixado") : "", c->fixado && c->quando[0] ? " \xc2\xb7 " : "", c->quando);
     if (c->fixado && (float)txt_largura(TXT_CAPTION2, m) > tw - (float)n.w - 12.0f) snprintf(m, sizeof m, "%s", i18n("Fixado"));
@@ -2962,7 +2965,7 @@ static float comentarioCorpo(int i, float x, float y, float w, float a) {
     }
     for (int k = 0; k < nr; k++) {
       if (a > 0.0f) {
-        TxtLinha l = txt_linha_corta(TXT_G21B, rv[k].autor, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, rw);
+        TxtLinha l = txt_linha_corta_cru(TXT_G21B, rv[k].autor, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, rw);
         txt_desenhar_alpha(l, rx, y, a);
       }
       y += 30.0f;
@@ -3063,7 +3066,7 @@ static float conteudoAba(float x, float y, float w, float yMin, float yMax, floa
     if (pag.it.canalUrl[0]) {
       GfxRect r = { x, y, w, 92.0f };
       float d = r.h - 28.0f, tx = r.x + 14.0f + d + 16.0f, tw = r.w - (tx - r.x) - 56.0f;
-      TxtLinha a = txt_linha_corta(TXT_ILHA_NOME, pag.it.canal, 243, 242, 239, 255, tw), b;
+      TxtLinha a = txt_linha_corta_cru(TXT_ILHA_NOME, pag.it.canal, 243, 242, 239, 255, tw), b;
       num[0] = 0;
       if (doVideo) ltp_numero_curto(in->inscritos, num, sizeof num);
       if (num[0]) snprintf(m, sizeof m, i18n("%s inscritos"), num); else snprintf(m, sizeof m, "%s", i18n("Abrir canal"));
@@ -3399,12 +3402,12 @@ static float desenharTextoPagina(const PagGeo *g, float y, float yIni) {
     wSb = pr.w + 16.0f;
   }
   metaQueCabe(TXT_CAPTION, it, !g->ret, w - wSb, meta, sizeof meta);
-  if (meta[0]) { TxtLinha m = txt_linha_corta(TXT_CAPTION, meta, 243, 242, 239, 255, w - wSb); txt_desenhar_alpha(m, x0, y + k, 0.62f); }
+  if (meta[0]) { TxtLinha m = txt_linha_corta_cru(TXT_CAPTION, meta, 243, 242, 239, 255, w - wSb); txt_desenhar_alpha(m, x0, y + k, 0.62f); }
   y += 48.0f;
   PAG_ENTRA(3);
   if (g->ret && n && v[0].ap == AP_INSCREVER) {   // a linha do canal: tocar abre a pagina dele
     float d = 64.0f, tx = x0 + d + 18.0f;
-    TxtLinha c = txt_linha_corta(TXT_ILHA_NOME, it->canal, 243, 242, 239, 255, w - v[0].w - (tx - x0) - 18.0f);
+    TxtLinha c = txt_linha_corta_cru(TXT_ILHA_NOME, it->canal, 243, 242, 239, 255, w - v[0].w - (tx - x0) - 18.0f);
     discoFoto((GfxRect){ x0, y + k + (g->hAcao - d) * 0.5f, d, d }, it->avatar, it->canal, 1.0f);
     txt_desenhar(c, tx, y + k + (g->hAcao - c.h) * 0.5f);
     if (toqueLivre()) ponteiro_alvo_faixa(x0, y, w - v[0].w - 18.0f, g->hAcao, g->box.y + g->box.h, g->H, NULL, toqueCanalPagina, 0, 0);
@@ -3550,7 +3553,7 @@ static void desenharMenu(void) {
   ponteiro_alvo(0, 0, W, H, NULL, toqueFecharMenu, 0, 0);
   ajustes_ui_ilha(r, 28, 1);
   tt = txt_linha_corta(TXT_ILHA_ITEM, menuItem.titulo, 243, 242, 239, 255, w - 56.0f);
-  tc = txt_linha_corta(mv ? TXT_ILHA_META : TXT_ILHA_HORA, menuItem.canal, 243, 242, 239, 255, w - 56.0f);
+  tc = txt_linha_corta_cru(mv ? TXT_ILHA_META : TXT_ILHA_HORA, menuItem.canal, 243, 242, 239, 255, w - 56.0f);
   txt_desenhar(tt, r.x + 28.0f, r.y + 24.0f);
   txt_desenhar_alpha(tc, r.x + 28.0f, r.y + 24.0f + tt.h + 4.0f, 0.55f);
   for (int i = 0; i < menuN; i++) {

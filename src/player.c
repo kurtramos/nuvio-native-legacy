@@ -4262,7 +4262,7 @@ static void miniBarraAudio(void) {
   if (canalSessao) snprintf(rot, sizeof rot, "%s", itemCanal.titulo[0] ? itemCanal.titulo : i18n("Canal"));
   else snprintf(rot, sizeof rot, "%s", temFixo && itemFixo.titulo[0] ? itemFixo.titulo : i18n("Vídeo"));
   l1 = txt_linha_corta(TXT_MINI, linha, 200, 200, 200, 255, bx - 16.0f - tx);
-  l2 = txt_linha_corta(TXT_G18M, rot, 243, 242, 239, 255, bx - 16.0f - tx);
+  l2 = (canalSessao ? txt_linha_corta_cru : txt_linha_corta)(TXT_G18M, rot, 243, 242, 239, 255, bx - 16.0f - tx);
   txt_desenhar_alpha(l1, tx, y + (h - 92.0f) * 0.5f + 18.0f, 0.85f);
   txt_desenhar_alpha(l2, tx, y + (h + 92.0f) * 0.5f - 20.0f - (float)l2.h, 1.0f);
   for (i = 0; i < 3; i++) {
@@ -4384,7 +4384,7 @@ void player_mini_desenhar(Uint32 agora) {
       snprintf(rot + u, sizeof rot - u, " \xc2\xb7 %s", ag.titulo);
     }
     plrui_limpar_sep(rot);
-    { TxtLinha nm = txt_linha_corta(TXT_G18M, rot, 243, 242, 239, 255, il.x + il.w - 20.0f - x);
+    { TxtLinha nm = txt_linha_corta_cru(TXT_G18M, rot, 243, 242, 239, 255, il.x + il.w - 20.0f - x);
       txt_desenhar_alpha(nm, x, yc - (float)nm.h * 0.5f, 1.0f); }
 #ifdef NV_TOUCH_UI
     if (telefoneui_ativo()) {
@@ -4927,6 +4927,7 @@ static int capituloEm(const MkvCap *c, int n, double pos) {
   for (i = 0; i < n; i++) if (c[i].inicio <= pos + 0.25) r = i;
   return r;
 }
+// Nome do capitulo como veio do arquivo, ou "Capitulo 3" ja traduzido: desenhar cru.
 static const char *capituloNome(const MkvCap *c, int i, char *buf, size_t n) {
   if (c[i].nome[0]) return c[i].nome;
   snprintf(buf, n, i18n("Capítulo %d"), i + 1);
@@ -7387,7 +7388,7 @@ static void desenharFileiraCap(Uint32 agora, float bx, float bw, float frac, flo
       char nm[160];
       if (foco) snprintf(nm, sizeof nm, "%d \xc2\xb7 %s", i + 1, capituloNome(c, i, buf, sizeof buf));
       else snprintf(nm, sizeof nm, "%s", capituloNome(c, i, buf, sizeof buf));
-      TxtLinha l = txt_linha_corta(foco ? TXT_G26B : TXT_G20B, nm, 243, 242, 239, 255, w + 40.0f);
+      TxtLinha l = txt_linha_corta_cru(foco ? TXT_G26B : TXT_G20B, nm, 243, 242, 239, 255, w + 40.0f);
       float ly = y + h * 0.5f + 10.0f;
       txt_desenhar_alpha(l, x - (float)l.w * 0.5f, ly, a * na * up);
       if (foco) {
@@ -9521,7 +9522,7 @@ static void desenharCapitulos(Uint32 agora, float bx, float bw, float yBarra, fl
   plrui_barra_capitulos(bx, yBarra, bw, barraFoco && !capFoco, ticks, nt, a);
   atual = capituloEm(c, n, posSeg);
   if (atual >= 0 && capAnim < 0.99f) {
-    TxtLinha l = txt_linha_corta(TXT_CAPTION2, capituloNome(c, atual, buf, sizeof buf),
+    TxtLinha l = txt_linha_corta_cru(TXT_CAPTION2, capituloNome(c, atual, buf, sizeof buf),
                                  243, 242, 239, 200, bw * 0.4f);
     float lx = bx + bw - (float)l.w, ly = yBarra - 10.0f - (float)l.h;
     txt_desenhar_alpha(l, lx, ly, ac * (1.0f - capAnim));

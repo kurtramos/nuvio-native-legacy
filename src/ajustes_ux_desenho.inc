@@ -217,6 +217,10 @@ static void ajAcento8(int *r, int *g, int *b) {
 #define AJ_TX 243, 242, 239, 255
 static TxtLinha ajTxt(TxtEstilo e, const char *s) { return txt_linha(e, s, AJ_TX); }
 static TxtLinha ajTxtC(TxtEstilo e, const char *s, float maxW) { return txt_linha_corta(e, s, AJ_TX, maxW); }
+// O valor destas linhas e um nome da pessoa (perfil, conta de TV): vai cru.
+static int ajValorCru(int op) { return op == AJ_PERFIL_ATIVO || op == AJ_IPTV_CONTA; }
+// Sem traducao: nome de perfil ("Rosa" nao e "Rose"). Texto do app chega ja com i18n().
+static TxtLinha ajTxtCru(TxtEstilo e, const char *s, float maxW) { return txt_linha_corta_cru(e, s, AJ_TX, maxW); }
 static TxtLinha ajTxtT(TxtEstilo e, const char *s) { int t = ajTinta(); return txt_linha(e, s, t, t, t, 255); }
 // Caixa alta espacada (kicker): i18n antes, maiusculas (latim + acentos) e tracking.
 static float ajCapsRGB(TxtEstilo e, const char *s, float track, float x, float y, float al, int cr, int cg, int cb) {
@@ -941,7 +945,7 @@ static void ajDesenharIndice(void) {
     gfx_cor((GfxRect){ ax, cy - 20.0f, 40, 40 }, 0.5f, cr, cg, cb, 1);
     l = txt_linha(TXT_ILHA_INICIAL, ini, 255, 255, 255, 255);
     txt_desenhar(l, ax + (40 - l.w) * 0.5f, cy - l.h * 0.5f);
-    n = txt_linha_corta(TXT_AJ_SEG, nb, AJ_TX, ilha.w - 110.0f);
+    n = ajTxtCru(TXT_AJ_SEG, nb, ilha.w - 110.0f);   // nome da pessoa
     s = ajTxt(TXT_ILHA_APOIO, "Conta/perfil");
     { float ty = cy - (n.h + 2 + s.h) * 0.5f;
       txt_desenhar(n, ax + 54.0f, ty);
@@ -1286,7 +1290,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
         marca_formato((FormatoMarca)fv, x - mw, yc - 15.0f, 30.0f, 1, 1, 1, (emFoco ? 0.85f : 0.6f) * aT);
         x -= mw;
       } else {
-        TxtLinha t = ajTxtC(TXT_V3_VAL, v, AJ_VMAX(x) - (op == AJ_TEMA ? 30.0f : 0.0f) - (ajCusto(op) ? 40.0f : 0.0f));
+        TxtLinha t = (ajValorCru(op) ? ajTxtCru : ajTxtC)(TXT_V3_VAL, v, AJ_VMAX(x) - (op == AJ_TEMA ? 30.0f : 0.0f) - (ajCusto(op) ? 40.0f : 0.0f));
         txt_desenhar_alpha(t, x - t.w, yc - t.h * 0.5f, (emFoco ? 0.95f : 0.72f) * aT);
         x -= t.w;
         if (ajCusto(op) && !desligada) x -= ajCustoIcones(op, x - 10.0f, yc, aT) + 10.0f;
@@ -1330,7 +1334,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
       snprintf(vb, sizeof vb, i18n("%d de %d MB"), (int)(bytes / 1048576), (int)(teto / 1048576));
       v = vb;
     }
-    { TxtLinha t = ajTxtC(TXT_V3_VAL, v, AJ_VMAX(x));
+    { TxtLinha t = (ajValorCru(op) ? ajTxtCru : ajTxtC)(TXT_V3_VAL, v, AJ_VMAX(x));
       txt_desenhar_alpha(t, x - t.w, yc - t.h * 0.5f, (emFoco ? 0.85f : 0.5f) * aT);
       x -= t.w; }
     cauda = xDir - x;

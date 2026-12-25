@@ -722,7 +722,7 @@ void mv_desenhar(Uint32 agora) {
     // O nome do quadro, num rotulo escuro embaixo a esquerda; o do som com o
     // ponto na cor de destaque.
     if (q[i].f.nome[0]) {
-      TxtLinha t = txt_linha_corta(TXT_CAPTION, q[i].f.nome, 240, 241, 245, 255, r.w * 0.7f);
+      TxtLinha t = txt_linha_corta_cru(TXT_CAPTION, q[i].f.nome, 240, 241, 245, 255, r.w * 0.7f);
       float pad = i == audioIdx ? 40.0f : 18.0f;
       GfxRect p = { r.x + 14.0f, r.y + r.h - 56.0f, (float)t.w + pad + 18.0f, 42.0f };
       gfx_cor(p, 0.5f, 0, 0, 0, 0.6f);
@@ -752,7 +752,7 @@ void mv_desenhar(Uint32 agora) {
     ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H, NULL, pFora, 0, 0);
     gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0, 0, 0, 0, 0.45f);
     gfx_cor(c, 22.0f / c.h, 0.071f, 0.075f, 0.086f, 0.96f);
-    { TxtLinha t = txt_linha_corta(TXT_PG_ROTULO, q[foco].f.nome[0] ? q[foco].f.nome : i18n("Multiview"),
+    { TxtLinha t = txt_linha_corta_cru(TXT_PG_ROTULO, q[foco].f.nome[0] ? q[foco].f.nome : i18n("Multiview"),
                                    150, 153, 162, 255, c.w - 48.0f);
       txt_desenhar_alpha(t, c.x + 24.0f, c.y + 20.0f, 1.0f); }
     for (int k = 0; k < nMenu; k++) {

@@ -1,6 +1,7 @@
 #include "idioma.h"
 #include "idiomacod.h"
 #include "ajustes.h"
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -351,8 +352,10 @@ static void conferirOrdem(void) {
 #define I18N_CACHE 1024
 static struct { unsigned long long h; unsigned n; int idx; } cache[I18N_CACHE];
 
+// So para o fio que pediu: outro fio que monte um aviso nesse instante o traduz.
 static int i18nPausado;
-void i18n_pausar(int pausar) { i18nPausado = pausar; }
+static pthread_t i18nPausou;
+void i18n_pausar(int pausar) { if (pausar) i18nPausou = pthread_self(); i18nPausado = pausar; }
 const char *i18n(const char *s) {
   int lo = 0, hi = TAB_N - 1;
   unsigned long long h = 1469598103934665603ull;
@@ -361,7 +364,7 @@ const char *i18n(const char *s) {
   int lg;
   idioma_registrar(s);
   if (!s || !*s) return s;
-  if (i18nPausado) return s;
+  if (i18nPausado && pthread_equal(i18nPausou, pthread_self())) return s;
   lg = ajustes_idioma();
   if (lg == IDIOMA_PT) return s;
   if (ordemOk < 0) conferirOrdem();

@@ -43,8 +43,9 @@ enum { AC_NADA, AC_QUAL, AC_AUDIO, AC_LEG, AC_VEL, AC_CAP, AC_SEGUIR, AC_MAIS_CO
 
 typedef struct {
   int tipo, acao, arg, atual;
+  int cru;                             // tit e nome de capitulo ou de canal: sem traducao
   char tit[200];                       // como LtItem.titulo: um titulo russo ou japones parava no meio
-  char sub[112], curto[64];            // curto: o apoio do cartao quando o inteiro nao cabe
+  char sub[112], curto[64];            // curto: o apoio do cartao quando o inteiro nao cabe. Ja traduzidos (as vezes so o canal)
   const char *corpo;                   // comentario / descricao (memoria estavel)
   const char *icone;
   const LtpComent *com;
@@ -258,6 +259,7 @@ static void montar(void) {
       }
       for (int i = 0; i < in->nc; i++) {
         if (!(it = novo(IT_LINHA, AC_CAP, i))) break;
+        it->cru = 1;
         if (in->c[i].nome[0]) snprintf(it->tit, sizeof it->tit, "%s", in->c[i].nome);
         else snprintf(it->tit, sizeof it->tit, i18n("Capítulo %d"), i + 1);
         plrui_tempo(it->sub, sizeof it->sub, in->c[i].t);
@@ -331,6 +333,7 @@ static void montar(void) {
         int insc = ltbib_sub_tem(legacytube_bib(), vid->canalUrl);
         char n[24];
         snprintf(it->tit, sizeof it->tit, "%s", vid->canal[0] ? vid->canal : i18n("Canal"));
+        it->cru = 1;
         ltp_numero_curto(in->inscritos, n, sizeof n);
         if (n[0]) snprintf(it->sub, sizeof it->sub, i18n("%s inscritos"), n);
         else snprintf(it->sub, sizeof it->sub, "%s", insc ? i18n("Cancelar inscrição") : i18n("Inscrever-se"));
@@ -742,9 +745,9 @@ static void desenharItem(const Geo *g, int i, float y0, float a) {
       if (it->icone) {
         gfx_icone((GfxRect){ tx, y + 2.0f, 30.0f, 30.0f }, it->icone, tr / 255.0f, tg / 255.0f, tb / 255.0f, a);
         if (it->tit[0]) {
-          const char *tt = it->tit;
-          if (it->acao == AC_DEPOIS && (float)txt_largura(TXT_G26B, tt) > tw - 42.0f) tt = i18n("Ver depois");   // sem lugar
-          TxtLinha l = txt_linha_corta(TXT_G26B, tt, tr, tg, tb, 255, tw - 42.0f);
+          const char *tt = it->cru ? it->tit : i18n(it->tit);
+          if (it->acao == AC_DEPOIS && (float)txt_largura_familia(TXT_G26B, tt, txt_fonte_interface()) > tw - 42.0f) tt = i18n("Ver depois");   // sem lugar
+          TxtLinha l = txt_linha_corta_cru(TXT_G26B, tt, tr, tg, tb, 255, tw - 42.0f);
           txt_desenhar_alpha(l, tx + 42.0f, y + (34.0f - l.h) * 0.5f, a);
         }
       } else {
@@ -756,8 +759,8 @@ static void desenharItem(const Geo *g, int i, float y0, float a) {
                     tr / 255.0f, tg / 255.0f, tb / 255.0f, a);
       }
       if (it->sub[0]) {
-        const char *ap = it->curto[0] && (float)txt_largura(TXT_G18R, it->sub) > tw ? it->curto : it->sub;
-        TxtLinha s = txt_linha_corta(TXT_G18R, ap, tr, tg, tb, foco ? 200 : 150, tw);
+        const char *ap = it->curto[0] && (float)txt_largura_familia(TXT_G18R, it->sub, txt_fonte_interface()) > tw ? it->curto : it->sub;
+        TxtLinha s = txt_linha_corta_cru(TXT_G18R, ap, tr, tg, tb, foco ? 200 : 150, tw);
         txt_desenhar_alpha(s, tx, r.y + r.h - 18.0f - s.h, a);
       }
       break;
@@ -770,18 +773,19 @@ static void desenharItem(const Geo *g, int i, float y0, float a) {
         x += 44.0f; ww -= 44.0f;
       }
       if (it->atual) ww -= 40.0f;
+      const char *tt = it->cru ? it->tit : i18n(it->tit);
       // Na folha estreita o apoio que nao cabe ao lado desce para baixo do nome.
-      if (g->mobile && it->sub[0] && (float)(txt_largura(TXT_G23B, it->tit) + txt_largura(TXT_G18R, it->sub)) + 24.0f > ww) {
+      if (g->mobile && it->sub[0] && (float)(txt_largura_familia(TXT_G23B, tt, txt_fonte_interface()) + txt_largura_familia(TXT_G18R, it->sub, txt_fonte_interface())) + 24.0f > ww) {
         float yy;
-        l = txt_linha_corta(TXT_G23B, it->tit, tr, tg, tb, 255, ww);
-        s = txt_linha_corta(TXT_G18R, it->sub, tr, tg, tb, foco ? 200 : 150, ww);
+        l = txt_linha_corta_cru(TXT_G23B, tt, tr, tg, tb, 255, ww);
+        s = txt_linha_corta_cru(TXT_G18R, it->sub, tr, tg, tb, foco ? 200 : 150, ww);
         yy = r.y + (r.h - (float)(l.h + s.h) - 2.0f) * 0.5f;
         txt_desenhar_alpha(l, x, yy, a);
         txt_desenhar_alpha(s, x, yy + (float)l.h + 2.0f, a);
       } else {
         float wl = g->mobile ? ww : ww * 0.7f;
-        l = txt_linha_corta(TXT_G23B, it->tit, tr, tg, tb, 255, wl);
-        if (it->sub[0]) s = txt_linha_corta(TXT_G18R, it->sub, tr, tg, tb, foco ? 200 : 150, g->mobile ? ww : ww * 0.3f);
+        l = txt_linha_corta_cru(TXT_G23B, tt, tr, tg, tb, 255, wl);
+        if (it->sub[0]) s = txt_linha_corta_cru(TXT_G18R, it->sub, tr, tg, tb, foco ? 200 : 150, g->mobile ? ww : ww * 0.3f);
         txt_desenhar_alpha(l, x, r.y + (r.h - l.h) * 0.5f, a);
         if (s.w) txt_desenhar_alpha(s, x + ww - s.w, r.y + (r.h - s.h) * 0.5f, a);
       }
@@ -802,7 +806,7 @@ static void desenharItem(const Geo *g, int i, float y0, float a) {
         txt_desenhar_alpha(p, x + 10.0f, y + 2.0f + (28.0f - p.h) * 0.5f, a);
         x += p.w + 32.0f;
       }
-      au = txt_linha_corta(TXT_G20B, c->autor, tr, tg, tb, 255, tw * 0.5f);
+      au = txt_linha_corta_cru(TXT_G20B, c->autor, tr, tg, tb, 255, tw * 0.5f);
       txt_desenhar_alpha(au, x, y + 2.0f, a);
       x += au.w + 14.0f;
       ltp_numero_curto(c->likes, lk, sizeof lk);
@@ -821,10 +825,10 @@ static void desenharItem(const Geo *g, int i, float y0, float a) {
       }
       if (c->coracao) { size_t n = strlen(meta); snprintf(meta + n, sizeof meta - n, "%s\xe2\x99\xa5", n ? "  \xc2\xb7  " : ""); }
       if (g->comY > 60.0f) {   // folha estreita: os numeros na linha de baixo
-        mt = txt_linha_corta(TXT_G18R, meta, tr, tg, tb, foco ? 190 : 140, tw);
+        mt = txt_linha_corta_cru(TXT_G18R, meta, tr, tg, tb, foco ? 190 : 140, tw);
         txt_desenhar_alpha(mt, tx, y + 32.0f, a);
       } else {
-        mt = txt_linha_corta(TXT_G18R, meta, tr, tg, tb, foco ? 190 : 140, r.x + r.w - 22.0f - x);
+        mt = txt_linha_corta_cru(TXT_G18R, meta, tr, tg, tb, foco ? 190 : 140, r.x + r.w - 22.0f - x);
         txt_desenhar_alpha(mt, x, y + 4.0f, a);
       }
       lttexto(TXT_ILHA_TEXTO, c->texto, tr, tg, tb, tx, r.y + g->comY, corpoW(g), CORPO_LD, a, g->linhasCom);
@@ -915,7 +919,7 @@ void ltmenu_desenhar(Uint32 agora) {
     if (n[0]) { size_t k = strlen(meta); snprintf(meta + k, sizeof meta - k, "%s\xe2\x96\xb2 %s", k ? "  \xc2\xb7  " : "", n); }
     ltp_numero_curto(ajustes_lt_dislike() ? dis : -1, n, sizeof n);
     if (n[0]) { size_t k = strlen(meta); snprintf(meta + k, sizeof meta - k, "  \xe2\x96\xbc %s", n); }
-    lm = txt_linha_corta(TXT_G20M, meta, 243, 242, 239, 170, g.baixa ? w * 0.42f : w);
+    lm = txt_linha_corta_cru(TXT_G20M, meta, 243, 242, 239, 170, g.baixa ? w * 0.42f : w);
     txt_desenhar_alpha(lm, x, g.topo + 48.0f, a);
     // Capitulo + trecho a frente: na linha deles; no celular deitado, na da meta.
     {
@@ -1089,7 +1093,7 @@ int ltmenu_previa(float bx, float bw, float frac, float yBarra, double pos, floa
     // O capitulo daquele ponto, em cima do quadro.
     { int k = ltp_capitulo_em(in->c, in->nc, pos);
       if (k >= 0 && in->c[k].nome[0]) {
-        TxtLinha lc = txt_linha_corta(TXT_G20B, in->c[k].nome, 243, 242, 239, 255, w + 80.0f);
+        TxtLinha lc = txt_linha_corta_cru(TXT_G20B, in->c[k].nome, 243, 242, 239, 255, w + 80.0f);
         txt_desenhar_alpha(lc, cx - lc.w * 0.5f, top - lc.h - 10.0f, a);
       } }
   }

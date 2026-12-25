@@ -868,7 +868,10 @@ static void desenharCabecalho(float a) {
   // NO DUELO o subtitulo e "Voce e Fulano" e a direita e o seletor de amigo.
   if (modo == PF_DUELO) {
     const SvAmigo *am = socialvis_amigo(amigo);
-    float ws = seletorAmigos(PF_X + PF_W, cy, PF_W * 0.5f, a);
+    float ws;
+    i18n_pausar(1);   // so nomes de gente, medidos e desenhados por plrui_seg
+    ws = seletorAmigos(PF_X + PF_W, cy, PF_W * 0.5f, a);
+    i18n_pausar(0);
     wTxt = PF_W - PF_AVATAR - 28.0f - ws - 40.0f;
     snprintf(sub, sizeof sub, i18n("Você e %s"), am ? am->nome : "");
     k = strlen(sub);
@@ -878,7 +881,7 @@ static void desenharCabecalho(float a) {
     k += (size_t)snprintf(sub + k, sizeof sub - k, "%sTrakt", k ? " \xc2\xb7 " : "");
   if (modo != PF_DUELO && simkl_ativo() && k < sizeof sub)
     k += (size_t)snprintf(sub + k, sizeof sub - k, "%sSimkl", k ? " \xc2\xb7 " : "");
-  nome = nm ? txt_linha_corta(TXT_TITULO2, nm, 245, 245, 243, 255, wTxt / PF_ESC_NOME)
+  nome = nm ? txt_linha_corta_cru(TXT_TITULO2, nm, 245, 245, 243, 255, wTxt / PF_ESC_NOME)
             : txt_linha_corta(TXT_TITULO2, "Perfil e Stats", 245, 245, 243, 255, wTxt / PF_ESC_NOME);
   l2 = txt_linha_corta(TXT_CAPTION2, sub, PF_FRACO, PF_FRACO, PF_FRACO, 255, wTxt);
   { float hN = (float)nome.h * PF_ESC_NOME, h2 = sub[0] ? (float)l2.h + 4.0f : 0.0f;
@@ -1097,7 +1100,7 @@ static void desenharAmigos(Uint32 agora, float a) {
       socialvis_ep(&am->tit[0], ep, sizeof ep);
       if (ep[0]) snprintf(rest, sizeof rest, "%s %s \xc2\xb7 %s", i18n("está vendo"), am->tit[0].titulo, ep);
       else snprintf(rest, sizeof rest, "%s %s", i18n("está vendo"), am->tit[0].titulo);
-      { TxtLinha ln = txt_linha_corta(TXT_HERO_SEC, am->nome, 245, 245, 243, 255, w * 0.4f);
+      { TxtLinha ln = txt_linha_corta_cru(TXT_HERO_SEC, am->nome, 245, 245, 243, 255, w * 0.4f);
         txtEsc(ln, x, y, 1.0f, a);
         wn = (float)ln.w + 6.0f; }
       escrever(TXT_CAPTION2, rest, 150, x + wn, y + 1.0f, w - wn, PF_ESC_AMIGO, a);
@@ -1229,7 +1232,7 @@ static void desenharDuelo(Uint32 agora, float a) {
   // QUEM: eu a esquerda, o amigo a direita (a ordem dos numeros embaixo).
   { float a1 = a * surge(0);
     TxtLinha voce = txt_linha(TXT_ROW_TITULO, "Você", 245, 245, 243, 255);
-    TxtLinha ele = txt_linha_corta(TXT_ROW_TITULO, am->nome, 245, 245, 243, 255, (PF_W * 0.3f) / PF_ESC_QUEM);
+    TxtLinha ele = txt_linha_corta_cru(TXT_ROW_TITULO, am->nome, 245, 245, 243, 255, (PF_W * 0.3f) / PF_ESC_QUEM);
     float we = (float)ele.w * PF_ESC_QUEM;
     avatarEu((GfxRect){ PF_X, y, PF_QUEM, PF_QUEM }, 0, a1);
     txtEsc(voce, PF_X + PF_QUEM + 12.0f, cy - (float)voce.h * PF_ESC_QUEM * 0.5f, PF_ESC_QUEM, a1);

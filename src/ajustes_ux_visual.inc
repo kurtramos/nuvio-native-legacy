@@ -730,7 +730,7 @@ static float ajVisualCena(int sec, int op, float x, float y, float w) {
         gfx_cor(RR(bx, by, d, d), 0.5f, 0.24f, 0.25f, 0.29f, 1);
         if (p && p->avatarUrl[0]) ajImg(p->avatarUrl, RR(bx, by, d, d), 0.5f * d * s, f ? 1.0f : 0.6f);
         else ajLogo(avatar, PX(bx + d * 0.22f), PY(by + d * 0.22f), d * 0.56f * s, d * 0.56f * s, f ? 0.95f : 0.6f);
-        { TxtLinha nm = ajTxtC(ajEstiloPxS(14 * s, f), p && p->nome[0] ? p->nome : "Perfil", 130 * s);
+        { TxtLinha nm = ajTxtCru(ajEstiloPxS(14 * s, f), p && p->nome[0] ? p->nome : i18n("Perfil"), 130 * s);
           txt_desenhar_alpha(nm, PX(cx) - nm.w * 0.5f, PY(142), f ? 1.0f : 0.6f); }
       }
       for (i = 0; i < 3; i++) {
