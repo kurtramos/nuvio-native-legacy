@@ -23,5 +23,8 @@ int  legacytubeui_tocar_item(const LtItem *it);
 // preciso); `aSeguir` = o foco ja na lista. 0 = nao ha pagina para ele.
 int  legacytubeui_pagina_aberta(void);
 int  legacytubeui_pagina_do_atual(int aSeguir);
+// 1 = um titulo ou uma lista cobre a pagina (app.c, antes de cada _atualizar): o
+// video fica no canto e a contagem do "A seguir" espera a pagina voltar a vista.
+void legacytubeui_coberta(int sim);
 
 #endif

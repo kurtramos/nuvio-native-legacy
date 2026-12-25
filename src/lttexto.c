@@ -73,6 +73,17 @@ static const Quebra *quebrar(TxtEstilo est, const char *s, float w) {
 int lttexto_linhas(TxtEstilo est, const char *s, float w) {
   return s && *s && w >= 20.0f ? quebrar(est, s, w)->n : 0;
 }
+int lttexto_linha(TxtEstilo est, const char *s, float w, int i, char *dst, size_t n) {
+  const Quebra *q;
+  size_t k;
+  if (!dst || !n) return 0;
+  dst[0] = 0;
+  if (!s || !*s || w < 20.0f || i < 0 || i >= (q = quebrar(est, s, w))->n) return 0;
+  k = q->tam[i];
+  if (k >= n) { k = n - 1; while (k > 0 && ((unsigned char)s[q->ini[i] + k] & 0xC0) == 0x80) k--; }
+  memcpy(dst, s + q->ini[i], k); dst[k] = 0;
+  return (int)k;
+}
 
 float lttexto(TxtEstilo est, const char *s, int r, int g, int b, float x, float y, float w, float ld, float a, int max) {
   const Quebra *q;

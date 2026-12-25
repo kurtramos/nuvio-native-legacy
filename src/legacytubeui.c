@@ -428,6 +428,7 @@ void legacytubeui_retomar(void) { sair = pediuRelogio = digitando = 0; }
 
 void legacytubeui_abrir(int m) {
   Uint32 agora = SDL_GetTicks();
+  if (abrindoId[0]) legacytube_abertura_cancelar();   // a pagina que o pediu nao existe mais
   modo = m == LT_MUSICA ? LT_MUSICA : LT_VIDEOS;
   sair = pediuRelogio = digitando = 0;
   aba = abaAntesCanal = abaAntesLista = ABA_INICIO; cursorTopo = 0;
@@ -489,13 +490,20 @@ static int abaDeBaixo(void) {
   return aba;
 }
 
+// A pagina do video sai da tela. O que ainda estava abrindo nela nao abre mais:
+// chegava segundos depois, em tela cheia, por cima da lista.
+static void fecharPagina(void) {
+  pag.aberta = 0; pag.contaFim = 0;
+  if (abrindoId[0]) { legacytube_abertura_cancelar(); abrindoId[0] = 0; }
+}
+
 static void abrirCanalDe(const char *url, const char *nome, const char *avatar) {
   if (!url || !url[0]) return;
   if (aba != ABA_CANAL) abaAntesCanal = aba;
   snprintf(canalNome, sizeof canalNome, "%s", nome ? nome : "");
   snprintf(canalUrl, sizeof canalUrl, "%s", url);
   snprintf(canalAvatar, sizeof canalAvatar, "%s", avatar ? avatar : "");
-  pag.aberta = 0; pag.contaFim = 0;
+  fecharPagina();
   aba = ABA_CANAL; zona = Z_CONTEUDO; fIdx = 0; rolY = alvoY = 0.0f; proximaCopia = 0;
   recomecarEntrada();
   legacytube_canal(canalUrl);
@@ -507,7 +515,7 @@ static void abrirLista(const char *ref, const char *nome) {
   if (!abaEmpilhada()) abaAntesLista = aba;
   snprintf(listaRef, sizeof listaRef, "%s", ref);
   snprintf(listaNome, sizeof listaNome, "%s", nome ? nome : "");
-  pag.aberta = 0; pag.contaFim = 0;
+  fecharPagina();
   aba = ABA_LISTA; zona = Z_CONTEUDO; fIdx = 0; rolY = alvoY = 0.0f; proximaCopia = 0;
   recomecarEntrada();
   ytconta_abrir_lista(ref);
@@ -575,7 +583,8 @@ static void tocarItem(const LtItem *it, int doInicio) {
     else { abrirPagina(&c); armarCaixa(1); ok = player_para_pagina(); }
     if (ok) { if (doInicio) video_buscar(0.0); return; }
   }
-  if (legacytube_resolvendo()) return;
+  // Outro ainda estava abrindo: vale o ultimo escolhido.
+  if (legacytube_resolvendo() && (!strcmp(abrindoId, c.id) || !legacytube_abertura_cancelar())) return;
   // LegacyTube: a pagina do video, e ele toca nela. Com outro video na caixa, a
   // pagina e ele ficam ate o novo estar pronto (seguirVideo). Item ao vivo
   // tambem tem pagina: os botoes valem para ele.
@@ -586,12 +595,16 @@ static void tocarItem(const LtItem *it, int doInicio) {
 
 // Um video escolhido no "A seguir" do menu do player: pelo mesmo caminho do
 // "A seguir" da pagina (a pagina passa a ser a dele, VOLTAR cai nela e a
-// reproducao automatica confere com ela). 0 = nao deu agora (ja resolvendo).
+// reproducao automatica confere com ela). 0 = nao deu agora.
 int legacytubeui_tocar_item(const LtItem *it) {
   LtItem c;
-  if (!it || !it->id[0] || legacytube_resolvendo()) return 0;
+  if (!it || !it->id[0]) return 0;
   c = *it;
-  if (modo != LT_VIDEOS) { legacytube_tocar(LT_VIDEOS, &c); return 1; }
+  if (modo != LT_VIDEOS) {
+    if (legacytube_resolvendo()) return 0;
+    legacytube_tocar(LT_VIDEOS, &c);
+    return 1;
+  }
   pag.contaFim = 0;
   tocarItem(&c, 0);
   return 1;
@@ -1189,20 +1202,20 @@ static void eventoPagina(const SDL_KeyboardEvent *k) {
     return;
   }
   // VOLTAR: a pagina fecha e o video segue no canto (app.c, "Ao sair de um video").
-  if (t == SDLK_AC_BACK || t == SDLK_ESCAPE || t == SDLK_BACKSPACE) { pag.aberta = 0; return; }
+  if (t == SDLK_AC_BACK || t == SDLK_ESCAPE || t == SDLK_BACKSPACE) { fecharPagina(); return; }
   if (pag.acao >= n) pag.acao = n - 1;
   switch (pag.zona) {
     case PZ_VIDEO:
       if (ok) { if (!(tocandoNaPagina() && legacytube_player_ok())) tocarItem(&pag.it, 0); }
       else if (t == SDLK_DOWN) { pag.zona = PZ_ACOES; pag.acao = 0; }
       else if (t == SDLK_RIGHT && !ret) focarLista();
-      else if (t == SDLK_LEFT) pag.aberta = 0;   // a borda esquerda volta, como nas fileiras
+      else if (t == SDLK_LEFT) fecharPagina();   // a borda esquerda volta, como nas fileiras
       break;
     case PZ_ACOES:
       if (ok) executarAcaoPagina(v[pag.acao].ap);
       else if (t == SDLK_UP) pag.zona = PZ_VIDEO;
       else if (t == SDLK_DOWN) { if (ret) pag.zona = PZ_ABAS; }
-      else if (t == SDLK_LEFT) { if (pag.acao > 0) pag.acao--; else if (!ret) pag.aberta = 0; }
+      else if (t == SDLK_LEFT) { if (pag.acao > 0) pag.acao--; else if (!ret) fecharPagina(); }
       else if (t == SDLK_RIGHT) { if (pag.acao < n - 1) pag.acao++; else if (!ret) focarLista(); }
       break;
     case PZ_ABAS:
@@ -1724,6 +1737,9 @@ static void heroiPasso(float dt, Uint32 agora) {
     heroiIr(s, prox, agora); }
 }
 
+static int coberta;   // legacytubeui_coberta: a pagina esta aberta, mas atras de um titulo
+void legacytubeui_coberta(int sim) { coberta = sim; }
+
 // O VIDEO E A PAGINA andam juntos: a caixa vai ao player a cada quadro, o video
 // novo que comecou nela troca a pagina, e o do canto entra na pagina dele.
 static void seguirVideo(Uint32 agora) {
@@ -1733,8 +1749,8 @@ static void seguirVideo(Uint32 agora) {
   if (legacytube_resolvendo()) paradoEm = 0;
   else if (!paradoEm) paradoEm = agora ? agora : 1u;
   else if (agora - paradoEm > 1500u) proxCheio = 0;   // o proximo nao abriu
-  armarCaixa(pag.aberta && !proxCheio && modo == LT_VIDEOS);
-  if (!pag.aberta) return;
+  armarCaixa(pag.aberta && !coberta && !proxCheio && modo == LT_VIDEOS);
+  if (!pag.aberta || coberta) return;   // coberta: o video fica no canto (app.c, ltPaginaPasso)
   if (!proxCheio && player_mini_video_ativo() && !player_mini_pagina_ativo() && !player_so_audio_ativo() && noAr(&pag.it))
     player_para_pagina();
   if (player_mini_pagina_ativo() && legacytube_tocando() && legacytube_item_atual()->id[0] &&
@@ -1818,6 +1834,7 @@ void legacytubeui_atualizar(float dt, Uint32 agora) {
       pag.contaFim = agora + CONTA_MS;
       acabouCheio = !naCaixa;
     } }
+  if (pag.contaFim && coberta) pag.contaFim = agora + CONTA_MS;   // conta de novo quando ela voltar a vista
   if (pag.contaFim && agora >= pag.contaFim) tocarProximo(1);
   if (!proximaCopia || agora >= proximaCopia) {
     if (emPrateleiras()) montarPrateleiras(agora); else montarGrade();
@@ -1983,14 +2000,15 @@ static void toquePontos(int a, int b) {
   }
 }
 static void toquePagina(int z, int i) {
-  if (!pag.aberta || !toqueLivre() || pag.contaFim) return;
+  if (!pag.aberta || !toqueLivre()) return;
+  pag.contaFim = 0;   // o dedo escolheu outra coisa: o OK que vem depois e dela, nao do proximo
   pagDedo = movel();
   pag.zona = z;
   if (z == PZ_ACOES) pag.acao = i;
   else if (z == PZ_ABAS) irAbaPagina(i);
   else focarItem(i);
 }
-static void toqueCanalPagina(int a, int b) { (void)a; (void)b; if (pag.aberta && toqueLivre() && !pag.contaFim) abrirCanal(&pag.it); }
+static void toqueCanalPagina(int a, int b) { (void)a; (void)b; if (pag.aberta && toqueLivre()) abrirCanal(&pag.it); }
 static void toqueMenu(int i, int b) { (void)b; if (menuAberto && i >= 0 && i < menuN) menuFoco = i; }
 static void toqueFecharMenu(int a, int b) { (void)a; (void)b; menuAberto = 0; }
 #ifdef NV_TOUCH_UI
@@ -3163,12 +3181,13 @@ static void luzPagina(const LtItem *it, float a) {
 
 // --- a caixa do video ---
 #define CAIXA_RAIO 28.0f
+#define LEG_LINHAS 4   // a legenda: mais que isso cobre a caixa no celular deitado
 static void toqueCaixa(int a, int b) {   // 0 = tela cheia/tocar, 1 = fechar (canto), 2 = pausar
   (void)b;
   if (!pag.aberta || !toqueLivre() || ltmenu_aberto()) return;
-  if (pag.contaFim) { if (a == 0) tocarProximo(1); else { pag.contaFim = 0; if (a == 1) pag.aberta = 0; } return; }
+  if (pag.contaFim) { if (a == 0) tocarProximo(1); else { pag.contaFim = 0; if (a == 1) fecharPagina(); } return; }
   proxCheio = 0;
-  if (a == 1) pag.aberta = 0;
+  if (a == 1) fecharPagina();
   else if (a == 2) player_mini_alternar_pausa();
   else tocarItem(&pag.it, 0);
 }
@@ -3227,24 +3246,21 @@ static void caixaPorCima(GfxRect c, float raio, const LtItem *it) {
     x0 += 46.0f;
   }
   barraCaixa(c, it, 1, x0);
-  // A LEGENDA do video, no corpo da caixa.
+  // A LEGENDA do video, no corpo da caixa. A fala comprida continua na linha de
+  // baixo, como na tela cheia (a quebra e a dos comentarios, lttexto.h).
   if (player_texto_legenda_nativa(leg, sizeof leg) && leg[0]) {
     TxtEstilo est = movel() ? TXT_CAPTION : TXT_V2_26;
-    float lw = c.w * 0.86f, lh = movel() ? 32.0f : 37.0f, h;
-    char *p = leg, *q;
-    int n = 1;
-    for (q = leg; *q; q++) if (*q == '\n') n++;
-    h = (float)n * lh;
-    for (float y = yBase - h - 8.0f; p && *p; y += lh) {
+    float lw = c.w * 0.86f, lh = movel() ? 32.0f : 37.0f, h, y;
+    int n = lttexto_linhas(est, leg, lw);
+    if (n > LEG_LINHAS) n = LEG_LINHAS;
+    h = (float)n * lh; y = yBase - h - 8.0f;
+    for (int i = 0; i < n; i++, y += lh) {
+      char li[400];
       TxtLinha l;
-      q = strchr(p, '\n');
-      if (q) *q = 0;
-      l = txt_linha_corta(est, p, 255, 255, 255, 255, lw);
-      if (l.w > 0) {
-        gfx_cor((GfxRect){ c.x + (c.w - l.w) * 0.5f - 10.0f, y, l.w + 20.0f, lh }, 0.18f, 0, 0, 0, 0.62f);
-        txt_desenhar(l, c.x + (c.w - l.w) * 0.5f, y + (lh - l.h) * 0.5f);
-      }
-      p = q ? q + 1 : NULL;
+      if (!lttexto_linha(est, leg, lw, i, li, sizeof li)) continue;
+      l = txt_linha_cru(est, li, 255, 255, 255, 255);
+      gfx_cor((GfxRect){ c.x + (c.w - l.w) * 0.5f - 10.0f, y, l.w + 20.0f, lh }, 0.18f, 0, 0, 0, 0.62f);
+      txt_desenhar(l, c.x + (c.w - l.w) * 0.5f, y + (lh - l.h) * 0.5f);
     }
     yBase -= h + 16.0f;
   }
@@ -3487,7 +3503,7 @@ static void desenharPagina(void) {
 static void toqueTopoPagina(int a, int b) {
   (void)b;
   if (!pag.aberta || !toqueLivre()) return;
-  pag.aberta = 0; pag.contaFim = 0;
+  fecharPagina();
   if (a == 1) { if (aba != ABA_INICIO) irAba(ABA_INICIO); abrirBusca(); }
 }
 static void desenharTopoPagina(void) {

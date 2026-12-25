@@ -947,6 +947,9 @@ ${legendasXml(subs)}</Period>
         } catch (_: Throwable) {}
     }
 
+    // Dois pedidos podem terminar juntos (a pessoa desistiu de um video e escolheu
+    // outro): o numero e a limpeza da pasta sao de um de cada vez.
+    private val mpdTrava = Any()
     private var mpdSeq = 0
 
     // arg: "id|altura|legendas|formato|fraco|itag|audio|traduzir". altura 0 =
@@ -1023,10 +1026,13 @@ ${legendasXml(subs)}</Period>
             }
         } else if (v != null && a != null && info.duration > 0) {
             val dir = File(ctx.cacheDir, "legacytube").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }   // so o ultimo: as URLs vencem em horas
             // Um nome por resolucao: trocar a qualidade ou o audio no player e uma
-            // FONTE NOVA (o player nao reabre a mesma URL).
-            val arq = File(dir, "lt-$id-${++mpdSeq}.mpd")
+            // FONTE NOVA (o player nao reabre a mesma URL). Ficam so os ultimos (as
+            // URLs vencem em horas); um pedido cancelado nao apaga o do video que abre.
+            val arq = synchronized(mpdTrava) {
+                dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(3)?.forEach { it.delete() }
+                File(dir, "lt-$id-${++mpdSeq}.mpd")
+            }
             val subs = if (!comLegendas) emptyList()
                 else try { legendas(info.subtitles, traduzir) } catch (_: Throwable) { emptyList() }
             arq.writeText(mpd(v, a, info.duration, subs))

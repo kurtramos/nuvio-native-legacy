@@ -383,7 +383,7 @@ static void ativar(int i) {
     case AC_SEGUIR: {
       static LtItem rel[24];
       int nRel = legacytubeui_a_seguir(rel, 24);
-      if (it->arg >= 0 && it->arg < nRel && !legacytube_resolvendo()) {
+      if (it->arg >= 0 && it->arg < nRel) {
         LtItem alvo = rel[it->arg];
         // Pela pagina do video (legacytubeui.c): ela passa a ser a do escolhido.
         ltmenu_fechar();

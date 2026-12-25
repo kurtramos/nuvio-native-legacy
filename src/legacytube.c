@@ -57,6 +57,8 @@ static struct {
   int troca;               // step 3: outra qualidade/faixa do MESMO video (a fonte troca no player)
   int forcado;             // Enviar para a TV: abre fora da tela do LegacyTube, no ponto forcarPos
   double forcarPos;
+  int renovacao;           // o pedido e a outra fonte de um video que parou: a falha dele nao vira aviso
+  int ger, doCelular;      // o pedido que vale (cancelar avanca); o de agora veio do celular
 } pend;
 // Os extras do player (ltplayer.h) do pedido e da reproducao em curso: grandes
 // demais para irem dentro de pend/atual (o memcpy so acontece na abertura).
@@ -367,7 +369,7 @@ const char *legacytube_erro(void) { return legacytube_erro_slot(LT_SLOT_INICIO);
 
 // --- tocar ------------------------------------------------------------------
 typedef struct {
-  int modo, doInicio, qualidade, legendas, formato, fraco, itag, troca, sbMascara, retry403;
+  int modo, doInicio, qualidade, legendas, formato, fraco, itag, troca, sbMascara, retry403, ger;
   char audio[48], traduzir[16];
   LtItem it;
   int forcado;
@@ -380,7 +382,7 @@ static void *fioTocar(void *a) {
   char url[2048] = "", ua[400] = "", e[200] = "", modo[48] = "", tit[200] = "", canal[100] = "", capa[600] = "",
        canalUrl[160] = "";
   LtTrecho tr[LT_MAX_TRECHOS];
-  int nTr = 0;
+  int nTr = 0, vale;
   long dur = 0;
   LtpInfo *inf = NULL;
   // "id|altura|legendas|formato|fraco|itag|audio|traduzir" (ltplayer.h): a
@@ -420,12 +422,10 @@ static void *fioTocar(void *a) {
       free(sb);
     }
   }
-  printf("[legacytube] %s %s: %s%s, %d trecho(s) do SponsorBlock\n", t->troca ? "troca" : "resolver", t->it.id,
-         url[0] && !e[0] ? modo : "falhou: ", url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr);
-  fflush(stdout);
   pthread_mutex_lock(&trava);
-  pend.resolvendo = 0;
-  if (url[0] && !e[0]) {
+  vale = t->ger == pend.ger;   // 0 = a pessoa desistiu dele no meio: pend ja e do pedido seguinte
+  if (vale) { pend.resolvendo = 0; pend.troca = t->troca; pend.renovacao = t->retry403 > 0; }
+  if (vale && url[0] && !e[0]) {
     pend.pronto = 1; pend.falhou = 0; pend.modo = t->modo; pend.doInicio = t->doInicio;
     pend.forcado = t->troca ? 0 : t->forcado; pend.forcarPos = t->forcarPos;
     pend.it = t->it;
@@ -438,13 +438,16 @@ static void *fioTocar(void *a) {
     snprintf(pend.detalhe, sizeof pend.detalhe, "%s", modo);
     if (dur > 0) pend.it.duracao = dur;
     if (!t->troca) { memcpy(pend.trechos, tr, sizeof tr); pend.nTrechos = nTr; }
-    pend.troca = t->troca;
     if (inf) pendInfo = *inf; else ltp_zerar(&pendInfo);
-  } else {
+  } else if (vale) {
     pend.falhou = 1;
     snprintf(erroTocar, sizeof erroTocar, "%s", e[0] ? e : "sem resposta");
   }
   pthread_mutex_unlock(&trava);
+  printf("[legacytube] %s %s: %s%s, %d trecho(s) do SponsorBlock%s\n", t->troca ? "troca" : "resolver", t->it.id,
+         url[0] && !e[0] ? modo : "falhou: ", url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr,
+         vale ? "" : " (cancelado: descartado)");
+  fflush(stdout);
   free(inf); free(json); free(t);
   return NULL;
 }
@@ -467,6 +470,7 @@ static int disparar(Tocar *t) {
   pthread_mutex_lock(&trava);
   if (pend.resolvendo) { pthread_mutex_unlock(&trava); free(t); return 0; }
   pend.resolvendo = 1; pend.pronto = pend.falhou = 0;
+  t->ger = pend.ger; pend.doCelular = t->forcado;
   pthread_mutex_unlock(&trava);
   if (pthread_create(&f, NULL, fioTocar, t) != 0) {
     free(t);
@@ -804,6 +808,17 @@ int legacytube_terminou(char *id, size_t n) {
 #define LT_ESPERA_CAT_MS 45000u
 static Uint32 esperaCatAte;
 
+int legacytube_abertura_cancelar(void) {
+  int fica;
+  pthread_mutex_lock(&trava);
+  fica = pend.doCelular && (pend.resolvendo || pend.pronto);
+  // O fio que ja foi nao para: o que ele trouxer e de uma geracao antiga (fioTocar).
+  if (!fica) { pend.ger++; pend.resolvendo = pend.pronto = pend.falhou = 0; }
+  pthread_mutex_unlock(&trava);
+  if (!fica) esperaCatAte = 0;
+  return !fica;
+}
+
 void legacytube_passo(int naTela) {
   int abrir = 0, falhou = 0;
   conferirPais();
@@ -811,7 +826,7 @@ void legacytube_passo(int naTela) {
   if (pend.pronto) { abrir = 1; pend.pronto = 0; }
   if (pend.falhou) { falhou = 1; pend.falhou = 0; }
   pthread_mutex_unlock(&trava);
-  if (falhou && !(atual.url[0] && atual.renovou)) {   // a renovacao que falha tem a vez seguinte, abaixo
+  if (falhou && !pend.renovacao) {   // a renovacao que falha tem a vez seguinte, abaixo
     char m[300];
     snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), erroTocar);
     ilha_avisar("legacytube", ILHA_ERRO, "aj_video", m, 5000u, 0);

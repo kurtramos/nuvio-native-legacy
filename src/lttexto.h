@@ -17,6 +17,9 @@
 float lttexto(TxtEstilo est, const char *s, int r, int g, int b, float x, float y, float w, float ld, float a, int max);
 // Quantas linhas o texto pede nesta largura.
 int   lttexto_linhas(TxtEstilo est, const char *s, float w);
+// A linha `i` dessa mesma quebra, para quem centra linha por linha (a legenda na
+// caixa do video). Devolve o tamanho (0 = em branco ou nao existe).
+int   lttexto_linha(TxtEstilo est, const char *s, float w, int i, char *dst, size_t n);
 // So o que passa nesta faixa (y, na camada de agora) e desenhado: quem rola uma
 // lista poe a dela antes de desenhar.
 void  lttexto_faixa(float y0, float y1);

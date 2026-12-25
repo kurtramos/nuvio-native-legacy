@@ -6325,6 +6325,10 @@ static void dvrAbrirGravacao(void) {
 static int ltPaginaNaTela(void) {
   return tela == TELA_LEGACYTUBE && ltModo == LT_VIDEOS && legacytubeui_pagina_aberta();
 }
+// Um titulo ou uma lista aberta por cima (a busca rapida abre os dois sem trocar
+// de tela): a pagina continua la, mas ninguem a ve. O video vai para o canto,
+// como em qualquer saida, e volta para ela quando o que a cobre fecha.
+static int ltCoberta(void) { return detail_aberto() || vertudo_aberta(); }
 // "Ao sair de um video" (sairmodo.h), para um video que JA esta no canto.
 static void ltDestinoDoCanto(void) {
   int d = ajustes_sair_lt();
@@ -6332,21 +6336,22 @@ static void ltDestinoDoCanto(void) {
   else if (d == SAIR_PERGUNTAR) miniask_abrir(MINIASK_LT);
 }
 static void ltPaginaPasso(void) {
-  if (!ltPaginaNaTela()) player_pagina_caixa(0, 0, 0, 0, 0);   // so a pagina na tela arma a caixa
+  int vista = ltPaginaNaTela() && !ltCoberta();
+  if (!vista) player_pagina_caixa(0, 0, 0, 0, 0);   // so a pagina na tela arma a caixa
   // Tela cheia por cima da aba: BAIXO leva o video para a pagina dele (que abre
   // aqui, se o video veio de outro lugar, como o celular).
   player_pagina_embaixo(player_aberto() && !player_quer_sair() && tela == TELA_LEGACYTUBE &&
-                        ltModo == LT_VIDEOS && legacytube_tocando());
+                        !ltCoberta() && ltModo == LT_VIDEOS && legacytube_tocando());
   if (player_pediu_pagina() && player_aberto() && legacytubeui_pagina_do_atual(1)) player_para_pagina();
   // VOLTAR na tela cheia com a pagina por baixo: a pagina, tocando. O fim do
   // video (e um video que nao abriu) segue o caminho de sempre.
-  if (player_aberto() && player_quer_sair() && ltPaginaNaTela() && legacytube_video_saindo() &&
+  if (player_aberto() && player_quer_sair() && vista && legacytube_video_saindo() &&
       player_com_video() && !video_terminou() && !video_falhou() && legacytubeui_pagina_do_atual(0))
     player_para_pagina();
   if (!player_mini_pagina_ativo()) return;
-  // A pagina saiu da tela (Voltar, outra aba, outra tela do app): o que a pessoa
-  // escolheu em "Ao sair de um video". O padrao e o canto.
-  if (!ltPaginaNaTela()) {
+  // A pagina saiu da vista (Voltar, outra aba, outra tela do app, um titulo por
+  // cima): o que a pessoa escolheu em "Ao sair de um video". O padrao e o canto.
+  if (!vista) {
     if (ajustes_sair_lt() == SAIR_PARAR) player_fechar_mini();
     else if (player_pagina_para_canto()) ltDestinoDoCanto();
     else player_fechar_mini();
@@ -6421,7 +6426,7 @@ static void miniPasso(float dt) {
 // LegacyTube, e o mini player.
 void app_passo_fundo(float dt) {
   dvr_passo();   // DVR: agenda e fim das gravacoes tambem com o app em segundo plano
-  legacytube_passo(tela == TELA_LEGACYTUBE);
+  legacytube_passo(tela == TELA_LEGACYTUBE && !ltCoberta());
   lmForaVigiar();
   lmus_passo(lmPassoNaTela());
   miniPasso(dt);
@@ -8675,7 +8680,7 @@ void app_atualizar(float dt, Uint32 agora) {
       it.meta   = ci ? ci->meta : NULL;
       abrirTitulo(&it, 0, 1);
     } }
-  legacytube_passo(tela == TELA_LEGACYTUBE);
+  legacytube_passo(tela == TELA_LEGACYTUBE && !ltCoberta());
   // A busca de fontes que esperava o addon de origem (ver buscaEsperaOrigem).
   origemEsperaPasso();
   // O canal / link do jogo que esperava o catalogo (ver esperarCatalogo).
@@ -8722,7 +8727,7 @@ void app_atualizar(float dt, Uint32 agora) {
     case TELA_JOGOS:      if (player_aberto() && !player_janela_animando(NULL, NULL, NULL, NULL)) jogosui_em_espera();
                           else jogosui_atualizar(dt, agora);
                           break;
-    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_atualizar(dt, agora); else lmusicaui_atualizar(dt, agora); } else legacytubeui_atualizar(dt, agora); break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_atualizar(dt, agora); else lmusicaui_atualizar(dt, agora); } else { legacytubeui_coberta(ltCoberta()); legacytubeui_atualizar(dt, agora); } break;
     default:              home_painel_aberto(spainel_aberto());
                           NV_PASSO("app: home_atualizar");
                           home_atualizar(dt, agora);       break;

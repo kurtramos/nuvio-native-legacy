@@ -2703,6 +2703,10 @@ static int acaoEm(int n) {
   return n;
 }
 
+// O trailer que a pessoa pediu usa o mesmo player do video ou canal do canto:
+// este fecha antes, do jeito de sempre (o LegacyTube guarda o ponto dele).
+static void soltarCanto(void) { if (player_mini_ativo()) player_fechar_mini(); }
+
 // Toca o trailer `k` em TELA CHEIA (o OK numa miniatura da fileira e o botao
 // "Assistir trailer" da linha de acoes passam por aqui). Voltar fecha o trailer
 // (trailer_evento) e a pagina continua com o mesmo foco.
@@ -2713,6 +2717,7 @@ static void tocarTrailerCheio(int k) {
     const CatItem *ci = cat_item(idx);
     if (ci && trailerio_id(ci->imdb, ci->tipo)) {
       GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+      soltarCanto();
       if (trailer_abrir_trailerio(ci->imdb, ci->tipo, tela, ajustes_trailer_som(), ajuste == TRF_AUTO)) {
         trailerTentado = 1;
         return;
@@ -2725,6 +2730,7 @@ static void tocarTrailerCheio(int k) {
   if (u) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
     trailerEtapa = 0; trailerPrazo = 0;   // tela cheia: so o teclado fecha
+    soltarCanto();
     trailer_abrir(u, tela, ajustes_trailer_som(), 1);
 #ifdef __EMSCRIPTEN__
     // Same deadline/fallback ladder as autoplay (trailerEscada), fullscreen.
@@ -3809,7 +3815,9 @@ static void detail_atualizar_(float dt, Uint32 agora) {
     else if (!trailerDesde) trailerDesde = agora;
     if (trailer_aberto() && !trailer_cheia() && !topo) trailer_fechar();
     if (saindo && trailer_aberto()) trailer_fechar();
-    if (!trailer_aberto() && !trailerTentado && trailerDesde && topo &&
+    // Com um video ou canal no canto o trailer nao abre sozinho: o player e um so,
+    // e ele tomava o video do canto (e o ponto em que a pessoa estava).
+    if (!trailer_aberto() && !trailerTentado && trailerDesde && topo && !player_mini_ativo() &&
         agora - trailerDesde >= NV_TRAILER_ESPERA_MS &&
         ajustes_trailer_auto()) {
       int qual = 0;

@@ -67,6 +67,17 @@ int main(void) {
     CHECK(n <= 1, "guardado: mediu %d vezes de novo", n);
     CHECK(lttexto_linhas(10, s, 45) == 3 && lttexto_linhas(20, s, 95) == 3, "outra largura e outro estilo quebram de novo");
     s[4] = '\n'; CHECK(lttexto_linhas(10, s, 95) == 2 && lttexto_linhas(10, s, 400) == 2, "o mesmo lugar com outro texto quebra de novo"); }
+  // Linha por linha (a legenda na caixa do video): as mesmas de quem desenha tudo.
+  { const char *s = "uma fala comprida numa linha so\n- outra\n\n\xc3\xa9\xc3\xa9"; char l[64], c[4];
+    int n = lttexto_linhas(10, s, 120);
+    por(s, 120, 99);
+    CHECK(n == 7 && nSaida == 6, "a fala comprida continua na linha de baixo (%d linhas, %d com texto)", n, nSaida);
+    for (int i = 0, k = 0; i < n; i++)
+      if (lttexto_linha(10, s, 120, i, l, sizeof l)) { CHECK(k < nSaida && !strcmp(l, saida[k]), "linha %d = \"%s\"", i, l); k++; }
+    CHECK(lttexto_linha(10, s, 120, 5, l, sizeof l) == 0 && !l[0], "a linha em branco vem vazia");
+    CHECK(lttexto_linha(10, s, 120, n, l, sizeof l) == 0 && lttexto_linha(10, s, 120, -1, l, sizeof l) == 0 &&
+          lttexto_linha(10, "", 120, 0, l, sizeof l) == 0 && lttexto_linha(10, NULL, 120, 0, l, sizeof l) == 0, "fora do texto: nada");
+    CHECK(lttexto_linha(10, s, 120, 6, c, sizeof c) == 2 && !strcmp(c, "\xc3\xa9"), "um destino pequeno corta no caractere inteiro"); }
   { static char g[12001]; int n;   // uma descricao inteira, sem estourar
     for (int i = 0; i < 12000; i++) g[i] = i % 8 == 7 ? ' ' : 'x';
     n = lttexto_linhas(10, g, 70);
