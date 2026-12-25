@@ -159,7 +159,11 @@ int main(void) {
   modoTeste = 0;
   assert(celular_abrir("Busca"));
   assert(celular_modo_pin() && celular_porta() == 18090 && strlen(celular_pin()) == 4);
-  assert(strstr(celular_endereco(), ":18090") && !strcmp(strrchr(celular_url(), '/'), "/"));
+  // O cartao com o PIN mostra o endereco curto; o QR das telas sem o PIN a vista leva o token.
+  assert(strstr(celular_endereco(), ":18090") && !strchr(celular_endereco(), '/'));
+  assert(strlen(strrchr(celular_url(), '/') + 1) == 8);
+  snprintf(a, sizeof a, "'%s'", celular_url());
+  assert(curl(a) == 200 && !strstr(saida, "name=p ") && strstr(saida, "<textarea"));
   snprintf(local, sizeof local, "http://127.0.0.1:%d/", celular_porta());
   snprintf(a, sizeof a, "'%s'", local);
   assert(curl(a) == 200 && strstr(saida, "name=p") && strstr(saida, "<textarea"));
