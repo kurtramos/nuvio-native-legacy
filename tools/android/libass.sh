@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # libass for the Android .apk: the same hybrid libass as the .tpk
-# (Laskco/mpvNova-libass at tools/tpk.sh's NOVA_REV + tools/tpk/libass-hybrid/
+# (Laskco/mpvNova-libass at tools/tpk/libass-nv/preparar.sh's NOVA_REV + tools/tpk/libass-hybrid/
 # hybrid.patch + its cflags), with fribidi and HarfBuzz, static, per ABI.
 #
 # FreeType is NOT built here. libmain.so already carries the FreeType that
@@ -25,8 +25,8 @@ RAIZ="$PWD"
 
 FRIBIDI_V=1.0.16
 HB_V=10.4.0
-NOVA_REV=$(sed -n 's/^NOVA_REV=\([0-9a-f]*\).*/\1/p' tools/tpk.sh | head -1)
-[ -n "$NOVA_REV" ] || { echo "libass.sh: NOVA_REV not found in tools/tpk.sh" >&2; exit 1; }
+NOVA_REV=$(sed -n 's/^NOVA_REV=\([0-9a-f]*\).*/\1/p' tools/tpk/libass-nv/preparar.sh | head -1)
+[ -n "$NOVA_REV" ] || { echo "libass.sh: NOVA_REV not found in tools/tpk/libass-nv/preparar.sh" >&2; exit 1; }
 
 CACHE="${NUVIO_ANDROID_CACHE:-$HOME/.cache/nuvio-android}"
 SRC="$CACHE/src"; PREFIX="$CACHE/prefix"
