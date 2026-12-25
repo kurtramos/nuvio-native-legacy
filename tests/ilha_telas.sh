@@ -1,8 +1,8 @@
 #!/bin/bash
 # A ilha da musica (src/lmilha.c) nao tapa o que se toca nem o que se le no alto de cada tela: o
-# campo da Busca, os botoes, a hora e a ficha do guia, Lista/Mes da Agenda no tablet, o seletor de
+# campo da Busca e o que vem embaixo dele, os botoes, a hora e a ficha do guia, Lista/Mes da Agenda no tablet, o seletor de
 # amigo do Perfil e o botao da Vitrine; e o menu no alto so conta onde ele e desenhado. A escolha
-# (lmForaVigiar), a ilha e as medidas de cada tela sao as das fontes, cortadas daqui; so o
+# (lmIlhaMedir), a ilha e as medidas de cada tela sao as das fontes, cortadas daqui; so o
 # desenho e as outras telas sao dublados. Sem SDL, sem OpenGL e sem rede.
 #
 #   bash tests/ilha_telas.sh
@@ -27,6 +27,11 @@ medida() { local f="$1" n; shift; for n in "$@"; do grep -m1 "^#define $n[ (]" "
   medida busca.c BU_CAMPO_H BU_TOPO_VAO
   corta busca.c 'static float buTopoEsq(void) {'
   corta busca.c 'float busca_ilha_fim(void) {'
+  echo '#define BU_KB_Y 0.0f'; echo '#define BU_KB_PAD 0.0f'; echo '#define BU_TECLA_W 0.0f'; echo '#define BU_TECLA_GAP 0.0f'; echo 'static int kbFil;'
+  corta busca.c 'static float buResY(void) {'
+
+  echo '// --- legacytubeui.c'
+  sed -n 's/^#define CONT_Y0 \( *[0-9.]*f\).*/#define LT_CONT_Y0 \1/p' "$FONTES/legacytubeui.c"
 
   echo '// --- guia.c'
   corta guia.c 'static int gRetrato(void) {'
@@ -48,15 +53,15 @@ medida() { local f="$1" n; shift; for n in "$@"; do grep -m1 "^#define $n[ (]" "
   curta agendaui.c 'static float agX(void)'
   curta agendaui.c 'static float agFim(void)'
   awk 'index($0, "static float P(float px)") == 1 { on = 1 } on { print } on && $0 == "}" { exit }' "$FONTES/agendaui.c"
-  corta agendaui.c 'float agendaui_ilha_fim(void) {'
 
   echo '// --- perfil.c'
   corta perfil.c 'static float pfDy(void) {'
   medida perfil.c PF_DY PF_TOPO PF_AVATAR
-  grep -m1 '^enum { PF_RESUMO' "$FONTES/perfil.c"
   # Metade da altura do seletor de amigo, do proprio desenho dele.
   sed -n 's/^  plrui_seg(rot, cont, m, amigo - ini, dLinha == 0, xDir - w, cy - \([0-9.]*f\), a);.*/#define SELETOR_MEIO \1/p' "$FONTES/perfil.c"
-  corta perfil.c 'float perfil_ilha_fim(void) {'
+  echo 'static float seletorCy(float cy) {'
+  grep -m1 '^  cy = fmaxf(cy, NV_ILHA_Y' "$FONTES/perfil.c"
+  echo '  return cy; }'
 
   echo '// --- vertudo.c'
   corta vertudo.c 'static int vtTelefone(void) {'
@@ -74,7 +79,7 @@ medida() { local f="$1" n; shift; for n in "$@"; do grep -m1 "^#define $n[ (]" "
   echo '    return fim; }'
   echo '}'
 } > "$d/inc/telas.inc"
-for x in SELETOR_MEIO 'cabCy = NV_ILHA_Y' 'static AgC1 c1' 'float fim = 0.0f' 'gTopoFim = y'; do
+for x in SELETOR_MEIO 'cy = fmaxf(cy, NV_ILHA_Y' 'cabCy = NV_ILHA_Y' 'static AgC1 c1' 'float fim = 0.0f' 'gTopoFim = y'; do
   grep -qF "$x" "$d/inc/telas.inc" || { echo "nao achei nas fontes: $x"; exit 1; }
 done
 $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -Wno-unused-function -DNV_ANDROID -DNV_TOUCH_UI -DNV_GLES_NO_MAC \

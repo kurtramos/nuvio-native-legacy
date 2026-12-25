@@ -107,6 +107,9 @@ int  ponteiro_ativo(void);
 void ponteiro_alvo(float x, float y, float w, float h,
                    PonteiroFn focar, PonteiroFn ativar, int a, int b);
 void ponteiro_camada(void);
+// Quanto ha livre abaixo de `y`, ate `max`, na faixa [x, x + w), antes do primeiro alvo que este
+// quadro ja registrou (px da tela). Um alvo quase do tamanho da tela e fundo, nao conta.
+float ponteiro_vao_abaixo(float x, float y, float w, float max);
 // Rolagem continua da camada atual, registrada durante o desenho. INICIO
 // recebe delta/velocidade zero: retornar 1 captura o gesto. MOVER entrega o
 // deslocamento completo desde o DOWN e depois cada trecho no eixo travado;

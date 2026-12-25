@@ -56,6 +56,7 @@
 #include "idiomacod.h"
 #include "ilha.h"
 #include "layout.h"
+#include "lmilha.h"
 #include "legacytube.h"
 #include "ponteiro.h"
 #include "qr.h"
@@ -2168,8 +2169,12 @@ static int emEspera;
 void jogosui_em_espera(void) { emEspera = 1; }
 int jogosui_painel_links_aberto(void) { return modo == MODO_JOGO && !fechando; }
 float jogosui_cabecalho_fim(void) {
-  float h = chipH(), m = toqueMin();   // o alvo do dedo passa da pilula
-  return arCabFim() + (m > h ? (m - h) * 0.5f : 0.0f);
+  float h, m, fim;
+  TXT_INI();
+  h = chipH(); m = toqueMin();   // o alvo do dedo passa da pilula
+  fim = (arCabFim() + (m > h ? (m - h) * 0.5f : 0.0f)) * gfx_escala();
+  TXT_FIM();
+  return fim;
 }
 int jogosui_direita_livre(void) {
   if (modo != MODO_JOGO || fechando || teclado_aberto()) return 0;

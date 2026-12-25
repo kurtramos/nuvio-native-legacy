@@ -1,3 +1,4 @@
+#define NV_TELA_INTEIRA   // fala com a tela fisica, nao com a altura das paginas (layout.h)
 // Ver descanso.h.
 #include "horafmt.h"
 #include "descanso.h"

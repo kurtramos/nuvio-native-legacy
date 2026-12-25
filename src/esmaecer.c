@@ -1,3 +1,4 @@
+#define NV_TELA_INTEIRA   // fala com a tela fisica, nao com a altura das paginas (layout.h)
 #include "horafmt.h"
 #include "esmaecer.h"
 #include <math.h>

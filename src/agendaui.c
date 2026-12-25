@@ -3223,15 +3223,6 @@ static void desenharNaEscala(Uint32 agora) {
   if (ctxA > 0.01f) desenhaContexto(ctxA);
 }
 
-// Tablet (duas colunas), lista: Lista/Mes ficam no alto a direita, debaixo da ilha. No mes, no
-// celular e na TV eles estao mais embaixo.
-float agendaui_ilha_fim(void) {
-  AgC1 L;
-  if (!layout_modo_mobile() || agColunaUnica() || vistaMes || ctxAberto) return 0.0f;
-  L = c1();
-  return (L.lsY - P(8)) * agEscala();   // o fim do cabecalho (a lista comeca 8 depois)
-}
-
 // O desenho publico liga a escala (piso de 120%) e o layout mede pela tela
 // virtual — o mesmo modulo que mede e o que liga, como pede escala.h.
 void agendaui_desenhar(Uint32 agora) {

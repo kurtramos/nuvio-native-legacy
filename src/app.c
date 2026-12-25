@@ -5607,24 +5607,6 @@ static void lmForaVigiar(void) {
   naAbaAnt = naAba;
   // Os trailers da home nao tomam o som da musica que segue fora da aba.
   trailer_bloquear_lm(lmForaOk && !naAba);
-  // A ilha da musica: fora da aba, com som seguindo, sem video na frente.
-  // Nunca sobre as abas e botoes do alto da tela, nem sobre o painel de links da Arena.
-  { float fim = 0.0f;
-    // A pagina do titulo e a colecao cobrem a tela de tras: o alto que vale e o delas.
-    if (detail_aberto()) fim = 0.0f;
-    else if (vertudo_aberta()) fim = vertudo_ilha_fim();
-    else if (tela == TELA_JOGOS) fim = jogosui_cabecalho_fim();
-    else if (tela == TELA_LEGACYTUBE) fim = layout_modo_mobile() ? 128.0f : NV_CHROME_TOP + NV_CHROME_H;
-    else if (tela == TELA_BUSCA) fim = busca_ilha_fim();
-    else if (tela == TELA_GUIA) fim = guia_ilha_fim();
-    else if (tela == TELA_AGENDA) fim = agendaui_ilha_fim();
-    else if (tela == TELA_PERFIL) fim = perfil_ilha_fim();
-    // O menu no alto so e desenhado na Home, ou em cima de qualquer tela enquanto esta aberto.
-    if (fim < NV_CHROME_TOP + NV_CHROME_H && ajustes_menu_topo() &&
-        (menu_aberto() || (tela == TELA_HOME && !detail_aberto() && !vertudo_aberta())))
-      fim = NV_CHROME_TOP + NV_CHROME_H;
-    lmilha_definir(lmForaOk && !naAba && lmus_tem() && !player_aberto() && !miniask_aberto() &&
-                   !(tela == TELA_JOGOS && jogosui_painel_links_aberto()), fim); }
 }
 static int lmPassoNaTela(void) { return lmNaAba() || lmForaOk; }
 void app_evento(const SDL_Event *e) {
@@ -9183,7 +9165,51 @@ static int miniToquePermitido(void) {
 }
 #endif
 
+// A ILHA DA MUSICA (lmilha.h), decidida no comeco do quadro, com a tela que ele vai desenhar.
+// Um painel, uma folha ou um cartao na frente: a pilula sai (ela ficava por cima deles). A barra do
+// celular em pe tem a faixa dela e continua.
+static int lmIlhaCoberta(void) {
+  if (tela == TELA_LOGIN || tela == TELA_ESCOLHA_PERFIL) return 1;
+  if (tela == TELA_AJUSTES && !ajustes_relogio_cabe()) return 1;
+  if (tela == TELA_AGENDA && agendaui_menu_aberto()) return 1;
+  if (tela == TELA_JOGOS && jogosui_painel_links_aberto()) return 1;
+  if (tela == TELA_LEGACYTUBE && legacytubeui_pagina_aberta()) return 1;
+  // O menu no alto aberto por cima de uma tela que nao a Home: embaixo dele ela taparia a tela.
+  if (menu_aberto() && ajustes_menu_topo() && (tela != TELA_HOME || detail_aberto() || vertudo_aberta())) return 1;
+  if (!menu_relogio_cabe() || (detail_aberto() && detail_relogio_oculto())) return 1;
+  return spainel_visivel() || central_aberta() || ilha_modal_aberto() || registro_aberto() ||
+         registro_envio_aberto() || estatvivo_aberto() || spot_aberto() || teclado_aberto() || celb_aberto() ||
+         avisos_aberto() || ctx_aberto() || stream_folha_aberta() || faixas_aberta() || episodios_aberto() ||
+         guia_overlay_aberta() || relogioCamadaAberta() || miniask_aberto() || castui_aberto() || dvrui_aberta();
+}
+static void lmIlhaMedir(Uint32 agora) {
+  // Fora da aba, com som seguindo, sem video nem cartao de tela inteira na frente.
+  int ocupa = lmForaOk && !lmNaAba() && lmus_tem() && !player_aberto() && !mv_aberto() &&
+              !novidades20_aberto() && !novidades201_aberto() && !novidades202_aberto() &&
+              !novidades180_aberto() && !novcartao_aberto();
+  // Nunca sobre as abas e botoes do alto da tela.
+  { float fim = 0.0f;
+    // A pagina do titulo e a colecao cobrem a tela de tras: o alto que vale e o delas.
+    if (detail_aberto()) fim = 0.0f;
+    else if (vertudo_aberta()) fim = vertudo_ilha_fim();
+    else if (tela == TELA_JOGOS) fim = jogosui_cabecalho_fim();
+    else if (tela == TELA_LEGACYTUBE) fim = layout_modo_mobile() ? 128.0f : NV_CHROME_TOP + NV_CHROME_H;
+    else if (tela == TELA_BUSCA) fim = busca_ilha_fim();
+    else if (tela == TELA_GUIA) fim = guia_ilha_fim();
+    // O menu no alto so fica desenhado na Home (aberto noutra tela, a ilha sai: lmIlhaCoberta).
+    if (tela == TELA_HOME && ajustes_menu_topo() && !detail_aberto() && !vertudo_aberta())
+      fim = NV_CHROME_TOP + NV_CHROME_H;
+    lmilha_definir(ocupa, lmIlhaCoberta(), fim, agora); }
+}
+
+static void desenharQuadro(Uint32 agora);
 void app_desenhar(Uint32 agora) {
+  lmIlhaMedir(agora);
+  desenharQuadro(agora);
+  gfx_sem_recorte();
+  lmilha_desenhar_rodape();   // a faixa dela no pe do celular: por cima de folhas e paineis
+}
+static void desenharQuadro(Uint32 agora) {
   relogioFocoValidar();
   // MULTIVIEW: tela inteira (os quadros sao furos para os players do
   // Kotlin); so a ilha por cima, para os avisos dele.
@@ -9453,7 +9479,7 @@ void app_desenhar(Uint32 agora) {
   if (!registro_aberto()) pipintro_desenhar(agora);
   CAMADA_SE(miniask_aberto());
   if (!registro_aberto()) miniask_desenhar();
-  if (!registro_aberto()) lmilha_desenhar();
+  lmilha_desenhar();
   if (!registro_aberto()) {
 #ifdef NV_TOUCH_UI
     if (layout_modo_mobile()) CAMADA_SE(spot_aberto());

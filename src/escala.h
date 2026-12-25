@@ -21,7 +21,11 @@
 
 #ifdef NV_TOUCH_UI
 #define NV_LAYOUT_REAL_W nv_layout_w
+#ifdef NV_TELA_INTEIRA
+#define NV_LAYOUT_REAL_H nv_layout_tela_h
+#else
 #define NV_LAYOUT_REAL_H nv_layout_h
+#endif
 #else
 #define NV_LAYOUT_REAL_W NV_TELA_BASE_W
 #define NV_LAYOUT_REAL_H NV_TELA_BASE_H

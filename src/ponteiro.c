@@ -1,3 +1,4 @@
+#define NV_TELA_INTEIRA   // fala com a tela fisica, nao com a altura das paginas (layout.h)
 // Ponteiro do Magic Remote: estado, hit-test e cursor. Ver ponteiro.h.
 #include "ponteiro.h"
 #include "gfx.h"
@@ -967,6 +968,15 @@ void ponteiro_alvo_faixa(float x, float y, float w, float h, float y0, float y1,
   if (y < y0) { h -= y0 - y; y = y0; }
   if (y + h > y1) h = y1 - y;
   ponteiro_alvo(x, y, w, h, focar, ativar, a, b);
+}
+
+float ponteiro_vao_abaixo(float x, float y, float w, float max) {
+  for (int i = 0; i < nLista[escreve]; i++) {
+    const PonteiroAlvo *v = &lista[escreve][i];
+    if (v->h > NV_TELA_H * 0.6f || v->x >= x + w || v->x + v->w <= x || v->y + v->h <= y) continue;
+    if (v->y - y < max) max = v->y > y ? v->y - y : 0.0f;
+  }
+  return max;
 }
 
 void ponteiro_alvo_arrastavel(void) {

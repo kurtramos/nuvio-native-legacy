@@ -167,8 +167,14 @@ static float arCabFim(void) {
 static float arTopoExtra(void) {
   float t;
   if (arAba != AR_ABA_ADDONS) return 0.0f;
-  t = arCabFim() + 10.0f + AR_STATUS_H + 12.0f;
+  t = arCabFim() + 10.0f;
+  t += lmilha_descer(t) + AR_STATUS_H + 12.0f;
   return t > 120.0f ? t - 120.0f : 0.0f;
+}
+// Onde comeca o conteudo das outras abas: abaixo do cabecalho e, com a musica tocando, da ilha dela.
+static float arTopoY(void) {
+  float y = arCabFim() + (estreita() ? 18.0f : 22.0f);
+  return y + lmilha_descer(y);
 }
 static int arEmpilhado(void) { return estreita() || celular(); }
 // Onde a fileira [y0, y0 + h) do cabecalho para, para nao passar por baixo da
@@ -1530,6 +1536,7 @@ static void arDesenharCabecalho(Uint32 agora) {
   if (arAba == AR_ABA_ADDONS) {
     int lidos = 0, total = 0, pronto = jogos_andamento(&lidos, &total);
     float sx = xConteudo(), slim = xFim(), sy = arCabFim() + 10.0f;
+    sy += lmilha_descer(sy);
     char st[96];
     if (!pronto) snprintf(st, sizeof st, i18n("Lendo os addons… %d de %d"), lidos, total);
     else if (total) snprintf(st, sizeof st, i18n("%d jogos em %d addons"), nLista, total);
@@ -2900,7 +2907,7 @@ static void arDesenharModal(Uint32 agora) {
 }
 
 static void arDesenharTela(Uint32 agora) {
-  float topoY = arCabFim() + (estreita() ? 18.0f : 22.0f);
+  float topoY = arTopoY();
   if (arAba != AR_ABA_CLASSIF) arFxH[AR_FX_LIGAS] = 0.0f;
   if (arAba != AR_ABA_MINHA) arFxH[AR_FX_SEGS] = 0.0f;
   if (arAba != AR_ABA_VIVO && arAba != AR_ABA_AGENDA && arAba != AR_ABA_PH) arFxH[AR_FX_CHIPS] = 0.0f;

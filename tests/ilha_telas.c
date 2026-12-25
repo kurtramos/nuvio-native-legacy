@@ -31,6 +31,7 @@ float gfx_escala_txt_entrar(void) { float a = escAtiva; escAtiva = escTxt; retur
 float gfx_escala_tela_txt(void) { return escAtiva == escTxt ? escTxt : 1.0f; }
 void gfx_escala_sair(float anterior) { escAtiva = anterior; }
 static GfxRect ilha;
+float nv_cor_fundo_viva[3];
 void gfx_vidro_material(GfxRect r, float raio, float dens, float a) { (void)raio; (void)dens; (void)a; ilha = r; }
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) { (void)r; (void)raio; (void)cr; (void)cg; (void)cb; (void)ca; }
 void gfx_anel(GfxRect r, float raio, float e, float cr, float cg, float cb, float ca) { (void)r; (void)raio; (void)e; (void)cr; (void)cg; (void)cb; (void)ca; }
@@ -41,6 +42,8 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco, float px, float p
 TxtLinha txt_linha_corta(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { TxtLinha l; (void)e; (void)s; (void)r; (void)g; (void)b; (void)a; (void)w; memset(&l, 0, sizeof l); return l; }
 TxtLinha txt_linha_corta_cru(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { return txt_linha_corta(e, s, r, g, b, a, w); }
 void txt_desenhar(TxtLinha l, float x, float y) { (void)l; (void)x; (void)y; }
+int ajustes_animacoes_reduzidas(void) { return 0; }
+float ponteiro_vao_abaixo(float x, float y, float w, float max) { (void)x; (void)y; (void)w; return max; }
 void ajustes_acento(float *r, float *g, float *b) { *r = *g = *b = 1.0f; }
 int ponteiro_ativo(void) { return 1; }
 static GfxRect alvoV[8]; static int nAlvo;
@@ -72,22 +75,20 @@ float jogosui_cabecalho_fim(void) { return 252.0f; }
 static int catAberto, buscaEstado, painel, limparConfirm, opcoesAberto, linhasGuia = 1;
 static int nLinhas(void) { return linhasGuia; }
 static float escForcada, escModal;
-static int vistaMes, ctxAberto;
-static int modo, temDados = 1;
 static struct { int nSources; } pasta = { 1 }, *collection = &pasta;
 static int lay = VT_LAY_GRADE; static float cabCy;
 static Tela tela;
 #include "telas.inc"
 
 static char onde[160];
-static GfxRect poe(Tela t) { tela = t; nAlvo = 0; lmilha_definir(1, telaFim()); lmilha_desenhar(); return ilha; }
+static GfxRect poe(Tela t) { tela = t; nAlvo = 0; memset(&ilha, 0, sizeof ilha); lmilha_definir(1, 0, telaFim(), 0); lmilha_desenhar(); return ilha; }
 static int cruza(GfxRect a, GfxRect b) { return a.x < b.x + b.w - 0.5f && b.x < a.x + a.w - 0.5f && a.y < b.y + b.h - 0.5f && b.y < a.y + a.h - 0.5f; }
 static GfxRect faixa(float y0, float y1) { return (GfxRect){ 0.0f, y0, NV_TELA_W, y1 - y0 }; }
 static void livre(const char *que, GfxRect r) { PROVA(!cruza(ilha, r), "%s: a ilha (y %.0f a %.0f) tapa %s (y %.0f a %.0f)", onde, ilha.y, ilha.y + ilha.h, que, r.y, r.y + r.h); }
 // Nada debaixo dela: a ilha fica no canto de sempre.
-static void canto(const char *que) { PROVA(fabsf(ilha.y - 40.0f) < 0.5f, "%s: %s, e a ilha desceu para y %.0f", onde, que, ilha.y); }
+static void canto(const char *que) { PROVA(fabsf(ilha.y - NV_ILHA_Y) < 0.5f, "%s: %s, e a ilha desceu para y %.0f", onde, que, ilha.y); }
 static void inteira(const char *que) {
-  int i, ok = nAlvo == 2;
+  int i, ok = nAlvo == 3;
   for (i = 0; i < nAlvo; i++) ok = ok && alvoV[i].x >= 0.0f && alvoV[i].x + alvoV[i].w <= NV_TELA_W && alvoV[i].y >= 0.0f && alvoV[i].y + alvoV[i].h <= NV_TELA_H;
   PROVA(ok, "%s: %s, pausa ou parar fora da tela", onde, que);
 }
@@ -98,7 +99,6 @@ static void telaMenuTopo(void) {
   poe(TELA_HOME); livre("o menu no alto da Home", faixa(NV_CHROME_TOP, NV_CHROME_TOP + NV_CHROME_H)); inteira("Home");
   for (size_t i = 0; i < sizeof SEM / sizeof *SEM; i++) {
     poe(SEM[i]); canto("aqui o menu no alto nao aparece");
-    menuAberto = 1; poe(SEM[i]); livre("o menu no alto, aberto", faixa(NV_CHROME_TOP, NV_CHROME_TOP + NV_CHROME_H)); menuAberto = 0;
   }
   detalhe = 1; poe(TELA_HOME); canto("pagina do titulo, sem o menu no alto"); detalhe = 0;
   colecao = 1; poe(TELA_HOME); canto("Ver tudo, sem o menu no alto"); colecao = 0;
@@ -111,6 +111,7 @@ static void telaBusca(void) {
   if (!layout_modo_mobile()) { canto("Busca na TV"); return; }
   TXT_INI(); { float y = buTopoEsq() * gfx_escala(), h = BU_CAMPO_H * gfx_escala(); TXT_FIM();
     livre("o campo e o microfone da Busca", faixa(y, y + h)); }
+  { TXT_INI(); { float y = (buResY() - 20.0f) * gfx_escala(); TXT_FIM(); livre("as buscas recentes e os resultados", faixa(y, NV_TELA_H)); } }
   inteira("Busca");
 }
 
@@ -131,39 +132,78 @@ static void telaGuia(void) {
   if (!gRetrato()) { linhasGuia = 0; poe(TELA_GUIA); canto("guia sem canais: o cartao para configurar fica no meio"); linhasGuia = 1; }
 }
 
+// A linha da ilha e a do relogio: Lista/Mes da Agenda e o seletor de amigo do Perfil ficam abaixo dela.
 static void telaAgenda(void) {
-  poe(TELA_AGENDA);
-  if (!layout_modo_mobile() || agColunaUnica()) { canto("Agenda sem botoes no canto"); return; }
-  { AgC1 L = c1(); livre("Lista e Mes da Agenda", faixa((L.pnY + P(22)) * agEscala(), (L.lsY - P(8)) * agEscala())); }
+  poe(TELA_AGENDA); canto("Agenda");
+  if (layout_modo_mobile() && !agColunaUnica()) { AgC1 L = c1(); livre("Lista e Mes da Agenda", faixa((L.pnY + P(22)) * agEscala(), (L.lsY - P(8)) * agEscala())); }
   inteira("Agenda");
-  vistaMes = 1; poe(TELA_AGENDA); canto("Agenda no mes"); vistaMes = 0;
 }
 
 static void telaPerfil(void) {
-  modo = PF_RESUMO; poe(TELA_PERFIL); canto("Perfil, resumo");
-  modo = PF_DUELO; poe(TELA_PERFIL);
-  { float cy = PF_TOPO + PF_AVATAR * 0.5f; livre("o seletor de amigo do Perfil", faixa(cy - SELETOR_MEIO, cy + SELETOR_MEIO)); }
+  poe(TELA_PERFIL); canto("Perfil");
+  { float cy = seletorCy(PF_TOPO + PF_AVATAR * 0.5f); livre("o seletor de amigo do Perfil", faixa(cy - SELETOR_MEIO, cy + SELETOR_MEIO)); }
   inteira("Perfil");
-  modo = PF_RESUMO;
 }
 
 static void telaColecao(void) {
-  float y1;
-  colecao = 1; cabCy = 218.0f;   // o da colecao anterior: a Vitrine ainda nao desenhou
-  lay = VT_LAY_VITRINE; y1 = poe(TELA_HOME).y; vitrineCab(); poe(TELA_HOME);
-  PROVA(fabsf(y1 - ilha.y) < 0.5f, "%s: ao abrir a Vitrine a ilha pula de y %.0f para %.0f", onde, y1, ilha.y);
-  livre("o botao da exibicao da Vitrine", faixa((cabCy - NV_CTRL_H * 0.5f) * vtEscala(), (cabCy + NV_CTRL_H * 0.5f) * vtEscala()));
-  inteira("Vitrine");
-  lay = VT_LAY_GRADE; cabCy = 218.0f; poe(TELA_HOME); canto("colecao em grade");
-  escUi = 0.8f;
-  for (pasta.nSources = 1; pasta.nSources < 5; pasta.nSources += 3) {
-    poe(TELA_HOME);
-    livre("o botao da exibicao, interface a 80%", faixa((cabCy - NV_CTRL_H * 0.5f) * vtEscala(), (cabCy + NV_CTRL_H * 0.5f) * vtEscala()));
-    if (nAbas()) livre("as abas da colecao, interface a 80%", faixa(VT_AB_Y * vtEscala(), (VT_AB_Y + VT_AB_H) * vtEscala()));
-    inteira("colecao, interface a 80%");
+  static const float UI[] = { 0.8f, 1.0f, 1.2f };
+  colecao = 1;
+  for (size_t i = 0; i < sizeof UI / sizeof *UI; i++) {
+    float y1;
+    escUi = UI[i]; cabCy = 218.0f;   // o da colecao anterior: a Vitrine ainda nao desenhou
+    lay = VT_LAY_VITRINE; y1 = poe(TELA_HOME).y; vitrineCab(); poe(TELA_HOME);
+    PROVA(fabsf(y1 - ilha.y) < 0.5f, "%s: ao abrir a Vitrine a ilha pula de y %.0f para %.0f", onde, y1, ilha.y);
+    livre("o botao da exibicao da Vitrine", faixa((cabCy - NV_CTRL_H * 0.5f) * vtEscala(), (cabCy + NV_CTRL_H * 0.5f) * vtEscala()));
+    inteira("Vitrine");
+    lay = VT_LAY_GRADE; cabCy = 218.0f;
+    for (pasta.nSources = 1; pasta.nSources < 5; pasta.nSources += 3) {
+      poe(TELA_HOME); canto("colecao em grade");
+      livre("o botao da exibicao", faixa((cabCy - NV_CTRL_H * 0.5f) * vtEscala(), (cabCy + NV_CTRL_H * 0.5f) * vtEscala()));
+      if (nAbas()) livre("as abas da colecao", faixa(VT_AB_Y * vtEscala(), (VT_AB_Y + VT_AB_H) * vtEscala()));
+    }
+    pasta.nSources = 1;
   }
-  escUi = 1.0f; pasta.nSources = 1;
-  colecao = 0;
+  escUi = 1.0f; colecao = 0;
+}
+
+// EM PE: a barra do pe tem a faixa dela. As paginas acabam onde ela comeca, os dois botoes tem o
+// tamanho do dedo, e um painel na frente nao tira a barra; sem musica a altura volta inteira.
+static float larguraCss;
+static void telaEmPe(void) {
+  static const Tela T[] = { TELA_HOME, TELA_BUSCA, TELA_GUIA, TELA_AGENDA, TELA_PERFIL, TELA_JOGOS, TELA_LEGACYTUBE, TELA_AJUSTES };
+  float cheia = nv_layout_tela_h;
+  for (size_t i = 0; i < sizeof T / sizeof *T; i++) {
+    poe(T[i]);
+    PROVA(nAlvo == 0 && ilha.w < 1.0f, "%s: em pe a pilula do alto apareceu", onde);
+    PROVA(layout_rodape() > 0.0f && fabsf(NV_TELA_H + layout_rodape() - cheia) < 0.5f, "%s: a pagina tem %.0f e a faixa %.0f, de %.0f", onde, NV_TELA_H, layout_rodape(), cheia);
+    PROVA(NV_TELA_H >= NV_TELA_W * 1.08f, "%s: a pagina deixou de ser em pe", onde);
+    PROVA(lmilha_descer(0.0f) == 0.0f, "%s: a pagina desceu sem pilula no alto", onde);
+    lmilha_desenhar_rodape();
+    PROVA(nAlvo == 3, "%s: a barra do pe tem %d alvos", onde, nAlvo);
+    for (int k = 0; k < nAlvo; k++)
+      PROVA(alvoV[k].y >= NV_TELA_H - 0.5f && alvoV[k].y + alvoV[k].h <= cheia + 0.5f && alvoV[k].x >= 0.0f && alvoV[k].x + alvoV[k].w <= NV_TELA_W + 0.5f,
+            "%s: alvo %d da barra fora da faixa dela", onde, k);
+    // 44 px de dedo: 1080 daqui sao 390 num celular, 320 no menor, e 768 num tablet.
+    float dedo = 44.0f * 1080.0f / (larguraCss > 0 ? larguraCss : 390.0f);
+    for (int k = 1; k < nAlvo; k++) PROVA(alvoV[k].w >= dedo && alvoV[k].h >= dedo, "%s: botao da barra com %.0fx%.0f", onde, alvoV[k].w, alvoV[k].h);
+    PROVA(!cruza(alvoV[1], alvoV[2]), "%s: Pausar e Parar se cruzam", onde);
+  }
+  nAlvo = 0; lmilha_definir(1, 1, 0.0f, 0); lmilha_desenhar_rodape();
+  PROVA(nAlvo == 3, "%s: com um painel na frente a barra do pe sumiu", onde);
+  lmilha_definir(0, 0, 0.0f, 0); nAlvo = 0; lmilha_desenhar_rodape();
+  PROVA(nAlvo == 0 && NV_TELA_H == cheia, "%s: sem musica a pagina ficou com %.0f de %.0f", onde, NV_TELA_H, cheia);
+}
+
+// Um painel na frente tira a pilula, mas o conteudo nao pula; sem musica ele volta a subir.
+static void telaCoberta(void) {
+  float d;
+  poe(TELA_JOGOS); d = lmilha_descer(jogosui_cabecalho_fim());
+  PROVA(d >= NV_ILHA_H, "%s: a Arena desce so %.0f", onde, d);
+  nAlvo = 0; lmilha_definir(1, 1, jogosui_cabecalho_fim(), 0); lmilha_desenhar();
+  PROVA(nAlvo == 0 && fabsf(lmilha_descer(jogosui_cabecalho_fim()) - d) < 0.5f, "%s: painel na frente: %d alvos, desce %.0f", onde, nAlvo, lmilha_descer(jogosui_cabecalho_fim()));
+  for (Uint32 q = 1; q < 90; q++) lmilha_definir(0, 0, jogosui_cabecalho_fim(), q * 16u);
+  PROVA(lmilha_descer(jogosui_cabecalho_fim()) == 0.0f, "%s: sem musica a Arena ficou embaixo", onde);
+  lmilha_definir(0, 0, 0.0f, 0);
 }
 
 int main(void) {
@@ -176,12 +216,16 @@ int main(void) {
     for (size_t e = 0; e < 3; e++)
       for (int k = 0; k < 4; k++) {
         layout_modo_definir(TELA[t].toque); layout_tela_definir(TELA[t].w, TELA[t].h);
+        larguraCss = TELA[t].w == 1170 ? 390.0f : (float)TELA[t].w;
         escTxt = TXT[e]; relogio = k & 1; pilula = k >> 1;
         snprintf(onde, sizeof onde, "%s, texto %.0f%%%s%s", TELA[t].nome, TXT[e] * 100, relogio ? ", relogio" : "", pilula ? ", menu Dinamico" : "");
+        if (layout_modo_mobile() && nv_layout_tela_h > NV_TELA_W * 1.2f) { telaEmPe(); continue; }
         if (!pilula) telaMenuTopo();   // o Dinamico nao usa o menu no alto
         telaBusca(); telaGuia(); telaAgenda(); telaPerfil(); telaColecao();
         poe(TELA_JOGOS); livre("o alto da Legacy Arena", faixa(0.0f, jogosui_cabecalho_fim()));
         poe(TELA_LEGACYTUBE); livre("as abas da LegacyTube", faixa(NV_CHROME_TOP, NV_CHROME_TOP + NV_CHROME_H));
+        livre("os cartoes da LegacyTube", faixa(LT_CONT_Y0 + NV_LEGACY_ROW_HEAD_H, NV_TELA_H));
+        telaCoberta();
       }
   printf("ilha nas telas: %d provas, %d falhas\n", provas, falhas);
   return falhas != 0;

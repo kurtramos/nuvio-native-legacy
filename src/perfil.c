@@ -54,6 +54,7 @@
 #include "anim.h"
 #include "gfx.h"
 #include "layout.h"
+#include "lmilha.h"
 #include "text.h"
 #include "tex_cache.h"
 #include "ajustes.h"
@@ -836,6 +837,8 @@ static float seletorAmigos(float xDir, float cy, float maxW, float a) {
     if (w <= maxW || m == 1) break;
   }
   if (m < 1) return 0.0f;
+  // Inteiro abaixo da linha do relogio e da ilha da musica, que moram no mesmo canto.
+  cy = fmaxf(cy, NV_ILHA_Y + NV_ILHA_H + 6.0f + 27.0f);
   plrui_seg(rot, cont, m, amigo - ini, dLinha == 0, xDir - w, cy - 27.0f, a);
 #ifdef NV_TOUCH_UI
   { float x = xDir - w + 5.0f;
@@ -881,6 +884,8 @@ static void desenharCabecalho(float a) {
     k += (size_t)snprintf(sub + k, sizeof sub - k, "%sTrakt", k ? " \xc2\xb7 " : "");
   if (modo != PF_DUELO && simkl_ativo() && k < sizeof sub)
     k += (size_t)snprintf(sub + k, sizeof sub - k, "%sSimkl", k ? " \xc2\xb7 " : "");
+  // Num tablet quase quadrado um nome comprido chegaria a ilha da musica.
+  wTxt = fminf(wTxt, lmilha_limite(PF_TOPO, PF_TOPO + PF_AVATAR, PF_X + PF_W) - tx);
   nome = nm ? txt_linha_corta_cru(TXT_TITULO2, nm, 245, 245, 243, 255, wTxt / PF_ESC_NOME)
             : txt_linha_corta(TXT_TITULO2, "Perfil e Stats", 245, 245, 243, 255, wTxt / PF_ESC_NOME);
   l2 = txt_linha_corta(TXT_CAPTION2, sub, PF_FRACO, PF_FRACO, PF_FRACO, 255, wTxt);
@@ -1291,10 +1296,6 @@ static void desenharDuelo(Uint32 agora, float a) {
   }
 }
 
-// Na comparacao, o seletor de amigo (54 de altura, no meio do avatar) mora no canto da ilha.
-float perfil_ilha_fim(void) {
-  return modo == PF_DUELO && temDados ? PF_TOPO + PF_AVATAR * 0.5f + 27.0f : 0.0f;
-}
 void perfil_desenhar(Uint32 agora) {
   if (entrada <= .002f) return;
 #ifdef NV_TOUCH_UI
