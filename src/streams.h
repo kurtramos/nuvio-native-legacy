@@ -242,6 +242,10 @@ int  stream_n_candidatas(void);
 // lado e uma busca a mais.
 void stream_definir_alvo(const char *id);
 int  stream_lista_do_alvo(const char *id);
+// 1 = nada a perguntar por este alvo: a lista de agora e a resposta dele (mesmo vazia), ou ele foi o
+// ultimo pedido e a busca corre (`buscando`). 0 = um canal, um link de jogo ou um clipe ficou com a
+// lista, ou ela foi descartada no meio.
+int  stream_alvo_atendido(const char *id, int buscando);
 // Descarta a lista porque ela e de outro alvo. `porque` so entra no log.
 void stream_invalidar(const char *porque);
 struct AddonsConsulta;

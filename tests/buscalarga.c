@@ -35,7 +35,7 @@ static char alvoLista[64];
 static void stream_definir_lista(const Stream *l, int n) { nLista = 0; for (int i = 0; i < n; i++) lista[nLista++] = l[i]; }
 static void stream_definir_lista_idade(const Stream *l, int n, Uint32 ms) { (void)ms; stream_definir_lista(l, n); }
 static void stream_lista_acrescentar(const Stream *l, int n, int ordem) { (void)ordem; for (int i = 0; i < n; i++) lista[nLista++] = l[i]; }
-static void stream_invalidar(const char *p) { (void)p; invalidada++; }
+static void stream_invalidar(const char *p) { (void)p; invalidada++; nLista = 0; }
 static void stream_definir_alvo(const char *s) { snprintf(alvoLista, sizeof alvoLista, "%s", s); }
 static int stream_lista_do_alvo(const char *s) { return !strcmp(s, alvoLista); }
 static int stream_n(void) { return nLista; }
@@ -114,6 +114,8 @@ int main(void) {
   // Sem busca no ar nada muda.
   addons_busca_largar();
   ESPERA(addons_estado() == ADD_PARADO && !buscas, "nothing running: nothing to let go");
+  tresLinks("ttZ"); addons_busca_largar();
+  ESPERA(!invalidada && nLista == 3, "and a finished list stays");
 
   // Um filme buscando, um add-on mudo, e um canal com link proprio (Xtream, M3U, portal).
   stream_definir_alvo("ttA"); addons_buscar("ttA", "movie"); responde(5);
@@ -121,6 +123,7 @@ int main(void) {
   addons_busca_largar();
   ESPERA(addons_estado() != ADD_BUSCANDO && !addons_busca_parcial(), "the channel does not wait for the film's search");
   ESPERA(cancelarBusca(pedidoNoFio), "and the film's search is told to stop");
+  ESPERA(invalidada == 1 && !nLista, "half a list does not stay behind as the film's whole list");
 
   // Um link de jogo: a lista e a dele, e o que o filme ainda trouxer nao entra.
   tresLinks("jogo"); invalidada = 0; responde(4);

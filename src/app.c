@@ -355,6 +355,8 @@ static int cwRetomar;
 // later writer used to replace the latched T/E before the pick, or stamp one
 // onto a title-level sheet that had none.
 static int folhaTocarT, folhaTocarE;
+// O ultimo alvo que a pagina do titulo perguntou aos add-ons: ela pergunta uma vez por alvo.
+static char paginaAlvo[64];
 static void gravarFolhaTocar(int t, int e, int tem) {
   if (tem && t >= 0 && e > 0) { folhaTocarT = t; folhaTocarE = e; }
   else folhaTocarT = folhaTocarE = 0;
@@ -1812,6 +1814,14 @@ static void episodioDoDetalhe(void) {
   player_definir_episodio(t,e);
 }
 
+// A LISTA DE UM CANAL LEVA O ID DELE. Sem o carimbo ela ficava em nome do ultimo filme aberto, e o
+// Play desse filme, pouco depois, tocava o canal (tests/canal_lista.sh). So quando a lista existe:
+// um canal que nao abre nao tira do filme a lista boa que ele tinha.
+static void definirListaDoCanal(const char *id, const Stream *l, int n) {
+  stream_definir_alvo(id);
+  stream_definir_lista(l, n);
+}
+
 // Canal de portal Stalker: a fonte NAO vem de addon, e o link e de uso unico.
 //
 // Cada reproducao pede um `create_link` novo. Guardar a URL seria o unico erro
@@ -1831,7 +1841,7 @@ static int montarCanalStalker(const char *id, const char *url) {
   snprintf(s.provedor, sizeof s.provedor, "%s", m3u_e_id(id) ? "m3u" : "stalker");
   if (m3u_e_id(id)) m3u_cabecalhos(id, s.cabecalhos, sizeof s.cabecalhos);
   s.fileIdx = -1;
-  stream_definir_lista(&s, 1);
+  definirListaDoCanal(id, &s, 1);
   return 0;
 }
 
@@ -1864,7 +1874,7 @@ static int resolverCanalXtream(void) {
     else snprintf(s[0].rotulo, sizeof s[0].rotulo, "Catch-up");
     snprintf(s[0].provedor, sizeof s[0].provedor, "%s", "xtream");
     s[0].fileIdx = -1;
-    stream_definir_lista(s, 1);
+    definirListaDoCanal(player_id_canal(), s, 1);
     printf("[livetv] xtream: catch-up iniciado\n");
     fflush(stdout);
     return 0;
@@ -1908,7 +1918,7 @@ static int resolverCanalXtream(void) {
   if (nv > 1 || alvo)
     printf("[livetv] xtream: %d variante(s) do canal, %d fonte(s); resolucao principal %dp, primeira %s\n",
            nv, n, alvo, s[0].rotulo);
-  stream_definir_lista(s, n);
+  definirListaDoCanal(player_id_canal(), s, n);
   return 0;
 }
 
@@ -1931,7 +1941,7 @@ static int resolverCanalM3u(void) {
   snprintf(s.provedor, sizeof s.provedor, "%s", "m3u");
   s.mp4 = strstr(s.url, ".mp4") != NULL;
   s.fileIdx = -1;
-  stream_definir_lista(&s, 1);
+  definirListaDoCanal(player_id_canal(), &s, 1);
   printf("[livetv] m3u: 1 fonte%s%s\n", ua[0] ? ", com User-Agent" : "", ref[0] ? ", com Referer" : "");
   fflush(stdout);
   return 0;
@@ -4409,6 +4419,7 @@ static void tocarCanal(const CatItem *it) {
     // So o addon que publicou o canal responde por ele; ver alvoBase em
     // addons.c e o que o FrostView fora do ar custava.
     addons_definir_origem(guia_canal_origem());
+    stream_definir_alvo(it->imdb);
     addons_buscar(it->imdb, guia_canal_tipo());
     addons_definir_origem(NULL);
   } else addons_busca_largar();   // a fonte nasce do id do canal: nada a esperar dos add-ons
@@ -7550,6 +7561,7 @@ void app_atualizar(float dt, Uint32 agora) {
           (strcmp(alvo, ultimoAlvo) || (detail_aberto() && ultimaVersao != addons_versao()))) {
         if (!strcmp(alvo, ultimoAlvo)) printf("[addons] lista mudou: refazendo a busca de fontes de %s\n", alvo);
         snprintf(ultimoAlvo, sizeof ultimoAlvo, "%s", alvo);
+        snprintf(paginaAlvo, sizeof paginaAlvo, "%s", alvo);
         ultimaVersao = addons_versao();
         // A FICHA (meta) SAI ANTES DAS FONTES (R2): a pagina espera a ficha, nao
         // a lista de streams; o pedido de fontes segue logo depois, em paralelo.
@@ -7723,6 +7735,17 @@ void app_atualizar(float dt, Uint32 agora) {
           stream_invalidar("episode selected for sources");
           stream_definir_alvo(alvo);
           addons_buscar(alvo, ci->tipo);
+        }
+      } else {
+        // A pagina ja perguntou por este alvo e nao pergunta outra vez; um canal, um link de jogo ou
+        // um clipe aberto por cima dela ficou com a lista, ou largou a busca no meio. A folha do
+        // filme mostrava a fonte do canal, ou nada.
+        const CatItem *ci = cat_item(detail_indice());
+        char alvo[64];
+        idDoAlvo(ci, alvo, sizeof alvo);
+        if (ci && alvo[0] && !strcmp(alvo, paginaAlvo) && !stream_alvo_atendido(alvo, addons_estado() == ADD_BUSCANDO)) {
+          stream_definir_alvo(alvo);
+          if (!buscaEsperaOrigem(ci, alvo, 0)) { origemFontes(ci); addons_buscar(alvo, ci->tipo); }
         }
       }
       idBaseDoTitulo(base, sizeof base);

@@ -4239,6 +4239,7 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
 void addons_buscar(const char *imdb, const char *tipo) { buscarPedido(imdb, tipo, 0); }
 void addons_buscar_renovar(const char *imdb, const char *tipo) { buscarPedido(imdb, tipo, 1); }
 void addons_busca_largar(void) {
+  int noAr = fioVivo ? !fioLargada : jfAlvo || atomic_load(&estado) == ADD_BUSCANDO;
   pendId[0] = pendBase[0] = 0; pendRenovar = 0;
   adotado = 0; jfAlvo = 0;
   if (fioVivo) {
@@ -4248,6 +4249,9 @@ void addons_busca_largar(void) {
     }
     fioAbortar = fioLargada = 1;
   } else if (atomic_load(&estado) == ADD_BUSCANDO) atomic_store(&estado, ADD_PARADO);
+  // Meia lista nao e a lista do filme: ela ficava em nome dele, e o Play de volta
+  // escolhia entre os poucos links que tinham chegado, sem perguntar aos demais.
+  if (noAr) stream_invalidar("the search was let go before it ended");
 }
 
 void addons_encerrar(void) {

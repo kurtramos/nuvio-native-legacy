@@ -382,6 +382,9 @@ int stream_lista_do_alvo(const char *id) {
   if (!id || !*id || !alvoLista[0] || n < 1) return 0;
   return !strcmp(alvoLista, id);
 }
+int stream_alvo_atendido(const char *id, int buscando) {
+  return id && *id && (!strcmp(alvoLista, id) || (buscando && !strcmp(alvoPedido, id)));
+}
 // The list on hand is the one asked for the title/episode on screen.
 int stream_lista_do_alvo_atual(void) { return alvoPedido[0] && stream_lista_do_alvo(alvoPedido); }
 static Stream contextoGuardado;
