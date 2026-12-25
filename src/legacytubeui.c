@@ -1320,7 +1320,7 @@ void legacytubeui_evento(const SDL_Event *e) {
   if (menuAberto) { eventoMenu(&e->key); return; }
   // F10 = a tecla Menu do Android; so chega aqui com o video na caixa (sem ele, abre o guia: app.c).
   if (e->key.keysym.sym == SDLK_MENU || e->key.keysym.sym == SDLK_APPLICATION || e->key.keysym.sym == SDLK_F10) {
-    abrirMenu(itemFocado());
+    if (!e->key.repeat) abrirMenu(itemFocado());
     return;
   }
   if (pag.aberta) { eventoPagina(&e->key); return; }

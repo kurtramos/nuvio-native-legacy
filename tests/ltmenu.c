@@ -251,6 +251,49 @@ static void descricaoCurta(const char *onde) {
   ltmenu_fechar(); quadro();
 }
 
+// A tecla Menu na tela cheia: o menu aberto a ve primeiro, senao vale a regra do player.
+static int ehCanal(void) { return 0; }
+static void esconderControles(void) {}
+static void teclaMenuNoPlayer(int repete) {
+  SDL_Event ev, *e = &ev; SDL_Keycode k = SDLK_F10;
+  memset(&ev, 0, sizeof ev);
+  ev.type = SDL_KEYDOWN; ev.key.type = SDL_KEYDOWN; ev.key.keysym.sym = k; ev.key.repeat = repete != 0;
+  if (ltmenu_evento(e)) return;
+#include "tecla_player.inc"
+}
+// A faixa do video no canto, a funcao de verdade: Menu foca os botoes, e Menu outra vez solta.
+static int mini = 1, miniGuia, miniPagina, miniVideo = 1, soAudio, miniFocoBtn = -1;
+static SDL_Keycode miniEngolirUp;
+static void miniAcao(int i) { (void)i; }
+#include "faixa_player.inc"
+static int teclaNaFaixa(int tipo, int repete) {
+  SDL_Event ev;
+  memset(&ev, 0, sizeof ev);
+  ev.type = (Uint32)tipo; ev.key.type = (Uint32)tipo; ev.key.keysym.sym = SDLK_F10; ev.key.repeat = repete != 0;
+  return player_mini_tecla(&ev);
+}
+static void faixaSegurada(void) {
+  for (int volta = 0; volta < 2; volta++) {   // segurada para focar, depois segurada para soltar
+    int trocas = 0, vazou = 0, antes = miniFocoBtn;
+    for (int i = 0; i < 21; i++) {
+      if (!teclaNaFaixa(SDL_KEYDOWN, i) && !volta) vazou++;
+      if (miniFocoBtn != antes) { trocas++; antes = miniFocoBtn; }
+    }
+    PROVA(trocas == 1 && (miniFocoBtn >= 0) == !volta && !vazou,
+          "Menu segurado na faixa: o foco mudou %d vez(es), ficou %d, %d tecla(s) foram para a pagina", trocas, miniFocoBtn, vazou);
+    PROVA(teclaNaFaixa(SDL_KEYUP, 0), "soltar a tecla na faixa foi para a pagina");
+  }
+}
+static void menuSegurado(void) {
+  int trocas = 0, antes;
+  if (ltmenu_aberto()) ltmenu_fechar();
+  for (int volta = 0; volta < 2; volta++) {   // segurada para abrir, depois segurada para fechar
+    antes = ltmenu_aberto(); trocas = 0;
+    for (int i = 0; i < 21; i++) { teclaMenuNoPlayer(i); if (ltmenu_aberto() != antes) { trocas++; antes = ltmenu_aberto(); } }
+    PROVA(trocas == 1 && ltmenu_aberto() == !volta, "Menu segurado: o menu mudou %d vez(es) e ficou %s", trocas, ltmenu_aberto() ? "aberto" : "fechado");
+  }
+}
+
 int main(void) {
   static const struct { const char *n; int w, h, mobile; } T[] = {
     { "TV", 1920, 1080, 0 }, { "carro", 1024, 600, 1 }, { "tablet deitado", 1440, 1080, 1 }, { "tablet em pe", 768, 1024, 1 },
@@ -281,6 +324,8 @@ int main(void) {
       snprintf(info.descricao, sizeof info.descricao, "%s", longa); descricao(onde);
       snprintf(info.descricao, sizeof info.descricao, "so uma linha"); descricaoCurta(onde);
     }
+  menuSegurado();
+  faixaSegurada();
   printf("ltmenu: %d provas, %d falhas\n", provas, falhas);
   return falhas ? 1 : 0;
 }

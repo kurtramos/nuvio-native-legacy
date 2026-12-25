@@ -19,6 +19,10 @@ for f in sorted(Path(sys.argv[1]).glob('*.c')) + sorted(Path(sys.argv[1]).glob('
         if not any('SDLK_F10' in x.split('//')[0] for x in ls[max(0, i - 1):i + 2]):
             ruins += 1
             print('FALHA: %s:%d le SDLK_MENU e nao SDLK_F10: %s' % (f.name, i + 1, l.strip()[:110]))
+        # Segurada, a tecla repete: quem abre um menu com ela so ouve o primeiro toque.
+        if re.search(r'if \(.*SDLK_MENU.*SDLK_F10', l) and 'repeat' not in ''.join(ls[i:i + 3]):
+            ruins += 1
+            print('FALHA: %s:%d abre um menu a cada repeticao da tecla: %s' % (f.name, i + 1, l.strip()[:110]))
 # A regra do app.c (F10 abre o guia) deixa a tecla passar com video na tela, na pagina ou no canto.
 app = (Path(sys.argv[1]) / 'app.c').read_text(encoding='utf-8').replace('\r\n', '\n')
 i = app.index('if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_F10 &&')

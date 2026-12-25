@@ -11,7 +11,13 @@ d="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-ltmenu.XXXXXX")"
 trap 'rm -rf "$d"' EXIT
 CC="${CC:-cc}"
 FONTES="${FONTES:-src}"      # para provar que o teste ve um defeito antigo
+# A regra da tecla Menu na tela cheia, cortada do player.
+awk '/SDLK_F10/ && /ltmenu_disponivel\(\)/ { on = 1 } on { print } on && /^  }/ { exit }' "$FONTES/player.c" > "$d/tecla_player.inc"
+grep -q 'ltmenu_abrir' "$d/tecla_player.inc" || { echo "nao achei a tecla Menu em player.c"; exit 1; }
+# E a faixa do video no canto, que a mesma tecla foca.
+awk '/^int player_mini_tecla\(/ { on = 1 } on { print } on && /^}/ { exit }' "$FONTES/player.c" | tr -d '\r' > "$d/faixa_player.inc"
+grep -q 'miniEngolirUp' "$d/faixa_player.inc" || { echo "nao achei a faixa do canto em player.c"; exit 1; }
 $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -Wno-unused-parameter -DNV_ANDROID -DNV_TOUCH_UI -DNV_GLES_NO_MAC \
   tests/ltmenu.c "$FONTES/ltmenu.c" src/lttexto.c src/ltplayer.c src/js.c src/layout.c \
-  -Itests/falsos -I"$FONTES" -Isrc -lm -lpthread -o "$d/t" -O1 -g
+  -I"$d" -Itests/falsos -I"$FONTES" -Isrc -lm -lpthread -o "$d/t" -O1 -g
 "$d/t"

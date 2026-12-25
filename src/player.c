@@ -4291,6 +4291,7 @@ int player_mini_tecla(const SDL_Event *e) {
     miniFocoBtn = 0; miniEngolirUp = k;
     return 1;
   }
+  if (menu && e->key.repeat) return 1;   // ainda e o toque que focou a faixa: segurado, ele a soltava
   miniEngolirUp = k;
   if (menu || voltar || k == SDLK_UP || k == SDLK_DOWN) { miniFocoBtn = -1; return 1; }
   if (k == SDLK_LEFT && miniFocoBtn > 0) miniFocoBtn--;
@@ -5866,7 +5867,8 @@ void player_evento(const SDL_Event *e) {
   // No filme continua a proporcao.
   // LEGACYTUBE (step 3): a tecla Menu abre o menu do player (F10 = Menu e Guia no Android).
   if ((k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10) && !ehCanal() && ltmenu_disponivel()) {
-    esconderControles(); ltmenu_abrir(0); return;
+    if (!e->key.repeat) { esconderControles(); ltmenu_abrir(0); }   // segurada, abria e fechava sem parar
+    return;
   }
   if ((k == SDLK_0 || k == SDLK_KP_0) && ehCanal()) { pedUltimo = 1; return; }
   if (k == SDLK_0 || k == SDLK_KP_0) { player_aspecto_ciclar(); return; }
@@ -6275,13 +6277,18 @@ void player_atualizar(float dt, Uint32 agora) {
   // NO CANTO E NA PAGINA DO LEGACYTUBE o estado segue o video: quem o para ali pode ser o sistema
   // (Home, outro app com som), e o botao dizia "Pausar" com ele parado. So uma diferenca que dura:
   // o video leva uns quadros para obedecer a um toque. Carregar e reconectar nao sao pausa.
+  // Antes de andar a primeira vez o video pode esperar a TV trocar de frequencia (ate 5 s,
+  // segurarTaxa do NvPlayer.kt): ai ninguem pausou.
   { static Uint32 difere;
+    static int andou;
     int segue = !aberto && mini && miniVideo && comVideo && video_pronto() && !video_bufferando_ms() && !video_reconectando();
     int anda = segue && video_tocando();
+    if (!comVideo || !video_pronto()) andou = 0;
+    else if (video_tocando()) andou = 1;
     if (anda) retomandoSalto = 0;
     if (!segue || anda == (tocando != 0)) difere = 0;
     else if (!difere) difere = agora ? agora : 1u;
-    else if (agora - difere >= 400u) { tocando = anda; difere = 0; } }
+    else if (agora - difere >= (andou ? 400u : 6000u)) { tocando = anda; difere = 0; } }
   if (!aberto) return;
 
   entrada = anim_mola(entrada, saindo ? 0.0f : 1.0f, dt, NV_MOLA_TELA);

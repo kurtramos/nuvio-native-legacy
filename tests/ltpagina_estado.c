@@ -48,7 +48,8 @@ static void buscarUsuario(double s) { busca = s; }
 static double video_pos(void) { return vpos; }
 static int video_tocando(void) { return avisou; }
 static int video_ativo(void) { return 1; }
-static int video_pronto(void) { return 1; }
+static int prontoV = 1;
+static int video_pronto(void) { return prontoV; }
 static unsigned video_bufferando_ms(void) { return relogio < carregaAte && querTocar ? 100u : 0u; }
 static int video_reconectando(void) { return caiu; }
 static void umQuadroDoVideo(void) {
@@ -172,6 +173,15 @@ int main(void) {
   // 7. Da pagina para a tela cheia e de volta, sem avanco: nada muda.
   comecar(0); pausas = 0; player_restaurar(); andar(1000); player_para_pagina(); andar(1000);
   CHECK(corre && !pausas, "ir e voltar pausou o video"); CERTO("ir e voltar");
+  // 8. Um video novo na pagina, e a TV troca de frequencia: o primeiro quadro espera 5 s. Ninguem pausou.
+  comecar(0); prontoV = 0; querTocar = corre = avisou = 0; trocas = 0; andar(700);
+  prontoV = 1; andar(5000);
+  CHECK(player_tocando_agora() && !trocas, "a TV troca de frequencia: o botao mudou %d vez(es)", trocas);
+  querTocar = 1; andar(1000); CHECK(corre && !trocas, "comecou: o botao mudou %d vez(es)", trocas); CERTO("comecou");
+  //    Depois que ele andou, Home aparece no botao como antes; e parado antes de andar, acaba aparecendo.
+  home(); andar(1000); CHECK(player_pausado(), "Home depois de comecar: o botao diz Pausar");
+  comecar(0); prontoV = 0; querTocar = corre = avisou = 0; andar(300); prontoV = 1; andar(7000);
+  CHECK(player_pausado(), "parado ha 7 s: o botao diz Pausar");
 
   if (falhas) { printf("ltpagina_estado: %d falha(s)\n", falhas); return 1; }
   puts("ltpagina_estado: ok");

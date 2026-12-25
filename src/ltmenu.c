@@ -604,6 +604,8 @@ int ltmenu_evento(const SDL_Event *e) {
     gfx_escala_sair(g.e);
     dispor(&g);
     gfx_escala_sair(ant); }
+  // A tecla Menu ainda afundada e a que o abriu: a repeticao dela nao o fecha.
+  if (e->key.repeat && (k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10)) return 1;
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE || k == SDLK_DELETE || k == SDLK_MENU ||
       k == SDLK_APPLICATION || k == SDLK_F10) {
     ltmenu_fechar();
