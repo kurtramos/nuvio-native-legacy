@@ -23,8 +23,8 @@ open(sys.argv[1] + '/pedido.inc', 'w', encoding='utf-8').write('\n'.join((
     tira('static int disparar(', '\n}\n'),
     'static Uint32 esperaCatAte;\n' + tira('int legacytube_abertura_cancelar(void) {', '\n}\n'))))
 PY
-cc -Wall -Wextra src/legacytube_texto.c src/js.c tests/legacytube.c -Isrc -I"$dir" -o "$dir/teste" -O1 -g
+cc -Wall -Wextra src/legacytube_texto.c src/js.c tests/legacytube.c -Isrc -I"$dir" -o "$dir/teste" -O1 -g -lm
 "$dir/teste"
 cc -Wall -Wextra src/legacytube_texto.c src/js.c src/ltplayer.c src/ltfiltro.c src/ltbib.c tests/legacytube_cancelar.c \
-   -Isrc -I"$dir" -o "$dir/cancelar" -O1 -g -lpthread
+   -Isrc -I"$dir" -o "$dir/cancelar" -O1 -g -lpthread -lm
 "$dir/cancelar"

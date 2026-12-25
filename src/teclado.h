@@ -30,6 +30,7 @@
 #ifndef NV_TECLADO_H
 #define NV_TECLADO_H
 #include <SDL2/SDL.h>
+#include <stddef.h>
 #include "arteurl.h"
 
 // Os 36 caracteres da grade, em ordem de leitura (6 fileiras de 6).

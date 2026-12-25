@@ -46,4 +46,4 @@ cond = trecho(s, '    if (!trailer_aberto() && !trailerTentado', 'ajustes_traile
 (out / 'detail.h').write_text(funcao(s, 'static void soltarCanto') + '\n' + funcao(s, 'static void tocarTrailerCheio') +
     '\nstatic int trailerSozinho(Uint32 agora, int topo) {\n' + cond + ' return 1;\n  return 0;\n}\n', encoding='utf-8')
 PY
-cc -Wall -Wextra -Wno-unused-function -DNV_TRAILERIO -I"$work" tests/ltpagina_passagem.c -o "$work/t" -O1 -g && "$work/t"
+cc -Wall -Wextra -Wno-unused-function -DNV_TRAILERIO -I"$work" tests/ltpagina_passagem.c -o "$work/t" -O1 -g -lm && "$work/t"

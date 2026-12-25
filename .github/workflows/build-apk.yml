@@ -72,9 +72,13 @@ jobs:
       # BETA DO FORK: no kurt/main a versao ganha um quarto numero (o numero da
       # execucao), e o job beta-release publica a release que o "Procurar
       # versão beta" do app encontra (src/atualizacao.c).
-      - name: Beta version (kurt/main)
+      # O APK DE TESTE (este workflow a mao, noutro ramo) leva o mesmo numero: um
+      # "2.0.9" puro conta como mais velho que a beta, o Android recusa instalar
+      # por cima e o app oferecia voltar para ela. Nada e publicado: beta-release
+      # tem a sua propria condicao, so o kurt/main.
+      - name: Beta or test version (2.0.9.N)
         id: beta
-        if: github.ref == 'refs/heads/kurt/main'
+        if: github.ref == 'refs/heads/kurt/main' || (github.event_name == 'workflow_dispatch' && github.workflow == 'Build APK')
         run: |
           base=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' deploy/app/appinfo.json | head -1)
           [ -n "$base" ] || { echo "no version in appinfo.json" >&2; exit 1; }
@@ -128,9 +132,10 @@ jobs:
       - name: Install host tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg autoconf automake libtool pkg-config
 
-      # Pure C tests of the Legacy+ code (equalizer math, lyrics, feed filters, player menu, cast protocol, arena).
+      # Pure C tests of the Legacy+ code (equalizer math, lyrics, feed filters, player menu, cast protocol, arena,
+      # typing, texts that must not be translated, changed defaults, the wait before Play).
       - name: Sound and lyrics tests (C)
-        run: bash tests/idioma_tabela.sh && bash tests/someq.sh && bash tests/lmletra.sh && bash tests/ltfiltro.sh && bash tests/ltplayer.sh && bash tests/lttexto.sh && bash tests/ltpagina_janela.sh && bash tests/castproto.sh && bash tests/arena.sh && bash tests/lmstudio.sh && bash tests/lmaddon.sh && bash tests/lmusica_fontes.sh && bash tests/legasync.sh && bash tests/legasync_sair.sh && bash tests/sessao_trava.sh && bash tests/linksordem.sh && bash tests/sairmodo.sh && bash tests/outraver.sh && bash tests/outraver_cartao.sh && bash tests/iptvorg.sh && bash tests/jogos.sh && CEL_TEST_LOOPBACK=1 bash tests/celular.sh
+        run: bash tests/idioma_tabela.sh && bash tests/someq.sh && bash tests/lmletra.sh && bash tests/ltfiltro.sh && bash tests/ltplayer.sh && bash tests/lttexto.sh && bash tests/ltmenu.sh && bash tests/legacytube.sh && bash tests/ltpagina_janela.sh && bash tests/ltpagina_passagem.sh && bash tests/castproto.sh && bash tests/arena.sh && bash tests/lmstudio.sh && bash tests/lmaddon.sh && bash tests/lmusica_fontes.sh && bash tests/legasync.sh && bash tests/legasync_sair.sh && bash tests/sessao_trava.sh && bash tests/ajustes_copias.sh && bash tests/teclado_campos.sh && bash tests/texto_cru.sh && bash tests/fonteauto.sh && bash tests/playespera.sh && bash tests/linksordem.sh && bash tests/sairmodo.sh && bash tests/outraver.sh && bash tests/outraver_cartao.sh && bash tests/iptvorg.sh && bash tests/jogos.sh && CEL_TEST_LOOPBACK=1 bash tests/celular.sh
 
       - name: Add the Rust Android targets
         run: rustup target add aarch64-linux-android armv7-linux-androideabi

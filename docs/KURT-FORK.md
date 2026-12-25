@@ -10,9 +10,9 @@ Last updated: 2026-12-13 (step 3: LegacyTube player options, LegacyTube skip/fee
 Last updated: 2026-12-13 (step 4: Send to TV LAN casting, `feat/step4-cast`).
 Last updated: 2026-12-13 (step 5: Legacy Arena — ESPN live scores/standings, IPTV matching, followed teams & reminders, `feat/step5-arena`).
 Last updated: 2026-12-22 (test/combined: hardware extras, iptv-org, multiview, guides, our DVR, resume-freeze fix).
-Last updated: 2026-12-24 (`feat/music-addons`: LegacyMusic music add-ons, My server whole library; not built as an APK yet).
+Last updated: 2026-12-24 (`feat/music-addons`: LegacyMusic music add-ons, My server whole library).
 Last updated: 2026-12-16 (review fixes on `fix/ui-arena-polish`: Arena wizard/Team Hub/links D-pad focus, locked alerts, per-league Team Hub cache, season window, safe link probing; LegacyTube Up Next via the page + filtered list, account modal input, top-bar focus, one audio entry per language; Live TV quality cap per playback, catch-up channel check + server time zone, splash timer, reduced-motion demos, guide gear focus, Live TV "Video" sheet, Arena header clear of the island).
-Last updated: 2026-12-24 (`feat/music-addons`: the LegacyTube watch page and the player menu on phones and car screens; not built as an APK yet).
+Last updated: 2026-12-25 (`feat/music-addons`: the LegacyTube watch page, the player menu on phones and car screens, the fixes of 2026-12-24 and 25; first test build).
 Last updated: 2026-12-24 (`feat/music-addons`: other versions of Nuvio, and what leaves the TV when another person signs in). Before that: 2026-12-22 (`feat/guias`: Settings demos audit, Legacy+ chapter in the User guide, Legacy+ What's new card).
 
 ## 1. The three repos
@@ -34,6 +34,7 @@ Branches in our repo:
 - The workflow `.github/workflows/build-apk.yml` builds `kurt/main` and publishes a GitHub release "Nuvio Legacy+ Beta 2.0.9.N" (tag `v2.0.9.N`) with the asset `NuvioLegacyPlus-2.0.9.N-android.apk` (no "+" in file names). Before the rebrand: "Beta 2.0.9.N" with `Nuvio-2.0.9.N-android.apk`, latest **v2.0.9.37**.
 - **Name and app id (since `feat/legacyplus`):** the app is **Nuvio Legacy+**, package `space.nuvio.legacyplus` in release AND debug (no `.strictdebug` suffix, no `-strictdebug` version suffix). It installs next to iqui27's build (`space.nuvio.nativelegacy`), next to Namer03's (`space.nuvio.nativelegacy.strictdebug`) and next to our old betas. Our betas up to 2.0.9.37 used the same id as Namer03's builds, so those two cannot be on one device together. The Gradle `namespace` stays `space.nuvio.nativelegacy`: the Kotlin package, JNI symbols (`Java_space_nuvio_nativelegacy_*`), the `Icone_*` activity-aliases and the `MiniaturaMotor` lookup use it. FileProvider authority is `${applicationId}.atualizacao` and the code uses `packageName`, so both follow the new id. No C code builds `/data/data/<pkg>` paths or compares package names.
 - The in-app "Check for beta version" reads our releases (`src/atualizacao.c`, `AT_URL_BETA`). It takes the asset whose name ENDS in `-android.apk` and has a GitHub digest (`acharApk`), and compares the tag with the compiled version (`NV_VERSAO`). So `NuvioLegacyPlus-<v>-android.apk` is found by Legacy+ itself and by the old `.strictdebug` betas (2.0.9.37 and older): those download it and the system installer installs Nuvio Legacy+ as a NEW app next to them (nothing checks the package name; same fixed debug key). No copy under the old name is needed.
+- **Test builds:** run the same workflow by hand on any other branch (Actions > Build APK > Run workflow). The APK is only an artifact of that run; nothing is published. Since 2026-12-24 a test build also gets the fourth number (2.0.9.N, N = the run), so it installs over the last beta with everything kept, and the next beta installs over it. Before that a test build was plain 2.0.9: Android refused it as an older version (only `adb install -r -d` worked) and the app offered the last beta as an "update".
 - Keys (TMDB, Trakt, Simkl, Discord, Google Drive, Nuvio account) come from the `LOCAL_PROPERTIES` repo secret. Set it on the GitHub web page. Never print it in a CI log (run 48722330414 leaked keys and was deleted).
 - **Signing:** betas up to 2.0.9.30 were signed with a throwaway key per build, so each needed an uninstall. Since 2.0.9.32 every beta is signed with one fixed debug key (secret decoded to `NUVIO_DEBUG_KEYSTORE`), SHA-256 `52540b5c39ea34c92b65f7df8c047595deecc2fe77811957511807526a23760f`. The build fails if the APK's certificate does not match. Betas now install over each other.
 - "App not installed / package appears to be invalid" on a phone almost always means an older beta with another key is still installed: uninstall it once.
@@ -243,7 +244,7 @@ Branch `feat/dvr` (from `test/combined`), 2026-12-22. iqui27 is building a DVR f
 
 ## Music add-ons
 
-Branch `feat/music-addons`. Compile-checked and logic-tested only: not built as an APK, not seen on a screen yet. Mockups: private repo.
+Branch `feat/music-addons`, first in the test build of 2026-12-25. Logic-tested only: not seen on a screen yet. Mockups: private repo.
 
 **What it does**
 - Settings > Playback > LegacyMusic > Music add-ons (also in the Legacy+ hub, Android only): add by link, check, turn on/off, quality, order, remove.
@@ -298,7 +299,7 @@ Branch `feat/music-addons`. Compile-checked and logic-tested only: not built as 
 
 ## Other versions of Nuvio
 
-Branch `feat/music-addons`, Android only. Compile-checked and logic-tested only: not built as an APK, not seen on a screen yet.
+Branch `feat/music-addons`, Android only, first in the test build of 2026-12-25. Logic-tested only: not seen on a screen yet.
 
 **What it does**
 - Settings > About and help > Other versions of Nuvio has two rows: the original Nuvio Legacy (iqui27, stable) and Namer03's prebuild. Both are separate apps. They sit next to Nuvio Legacy+, with their own sign-in and settings.
@@ -324,7 +325,7 @@ Branch `feat/music-addons`, Android only. Compile-checked and logic-tested only:
 
 ## LegacyTube watch page
 
-Android only, `feat/music-addons`. Mockups approved on 2026-12-24 (private repo, `docs-mockups/legacytube-watch/`). Built, but not in an APK yet.
+Android only, `feat/music-addons`. Mockups approved on 2026-12-24 (private repo, `docs-mockups/legacytube-watch/`). First in the test build of 2026-12-25; not tried on a device yet.
 
 **What it does**
 - OK on a video opens its page, and the video plays in a box there. Full screen is a choice: OK or a tap on the box.
@@ -345,7 +346,7 @@ Android only, `feat/music-addons`. Mockups approved on 2026-12-24 (private repo,
 
 **Code:** `src/legacytubeui.c` (the page), `src/ltcoment.c/.h` (comments and replies, for the page and the player menu), `src/lttexto.c/.h` (free text in lines: long links break, paragraphs stay), `player_pagina_*` in `src/player.c` (the video window between page, full screen and corner), `ltPaginaPasso()` in `src/app.c` (what Back and Down do), `src/ltmenu.c` (the player menu), `comentarios` and `respostas` in `LegacyTube.kt`.
 
-**Tests:** `tests/lttexto.sh` (text in lines), `tests/ltpagina_janela.sh` (the window, with the real functions of `src/player.c`), `tests/ltplayer.sh`. Checked on a computer with real comments, replies and descriptions from YouTube, and with drawings of the page in 8 screen sizes.
+**Tests:** `tests/lttexto.sh` (text in lines), `tests/ltpagina_janela.sh` (the window, with the real functions of `src/player.c`), `tests/ltpagina_passagem.sh` (trailers, titles opened on top, Back, the countdown), `tests/legacytube.sh` (a video that stops, renewing its address, cancelling), `tests/ltmenu.sh` (the player menu in ten screen sizes), `tests/ltplayer.sh`. Checked on a computer with real comments, replies and descriptions from YouTube, and with drawings of the page in 8 screen sizes.
 
 **To check on a device:** the box and the black moment when the video changes size (TCL, Globe box), Down and Back, picking another video, comments and replies, the corner player, the phone upright and sideways, the car screen, the player menu, reduced animations.
 
@@ -377,13 +378,22 @@ Android only, `feat/music-addons`. Mockups approved on 2026-12-24 (private repo,
 | One stray OK disconnected Google Drive / the YouTube account | The row called `lgd_desconectar()` immediately | Confirmation dialog with Cancel focused (`src/ajustes.c`, `src/ajustes_ux_ilha.inc`). The revoke it also did was removed in step 2: it would break every other device on the same Google account |
 | Nuvio sign-in code impossible to type (32 hex in a URL) | Only `start_tv_login_session` was used | Short code via `start_device_login_session`, old flow as fallback (`src/sessao.c`, `src/login.c`, `src/nuvem.c`) |
 | Live TV add-ons asked for movie/series subtitles | Subtitle request ignored the `types`/`idPrefixes` the manifest declares for `subtitles` | `aceitaLegenda` (`src/addons.c`) |
-| Play waited for every add-on before starting (2.0.9.104) | "Wait for add-ons" was 5 s by default, and failover waited up to 65 s | Default is Instant (a saved old default of 5 s is changed once): the first links get 1.5 s to settle, then the best one plays. A longer wait can still be chosen (9981286dd) |
+| Play waited for every add-on before starting (2.0.9.104) | "Wait for add-ons" was 5 s by default, and failover waited up to 65 s | Default is Instant (a saved old default of 5 s is changed once): the first links get 1.5 s to settle, then the best one plays. A longer wait can still be chosen (9981286dd). Links that turn out dead no longer make it wait for the whole search, and "First of the list" keeps the order of your add-ons (139440949; `tests/playespera.sh`) |
 | Some LegacyTube videos stopped or never started (2.0.9.104) | YouTube gives some anonymous visitors only the first minute of any video, then refuses; the app kept that bad answer for 20 minutes | The limited visitor is detected and replaced; a video that is really refused goes back to its page with a message (`LegacyTube.kt`, `src/legacytube.c`, 86ba418b3) |
-| No space key in the app keyboard | The space was missing or a tiny key after "9" | A wide space bar in its own row in every free-text field: `TECLADO_ALFA_BUSCA`, `_NOME`, `_TUDO` (`src/teclado.c`, aa5484ac4) |
+| A short network drop closed the LegacyTube video (after 13 s, live after 3 s) | The wait before giving up was counted from the moment the video was opened, so it was already over | The count restarts while there is a picture or the player is reconnecting; a link that YouTube refuses still gets another one at once (`src/legacytube.c`, f06429588; `tests/legacytube.sh`) |
+| A title page's trailer took over the LegacyTube video in the corner, and a title opened from quick search left it playing unseen | The automatic trailer and the quick search did not look whether a video was playing | `src/detail.c`, `src/app.c`, `src/legacytubeui.c`; also captions cut in the box, taps during the countdown, Back while "Opening…" (81c47fe37; `tests/ltpagina_passagem.sh`) |
+| LegacyTube player menu: a long description could not be read to its end with the remote, the time was drawn over the tabs on some phones held sideways, long Russian or Japanese titles stopped in the middle | The list only scrolled from item to item; one height for two layouts; a 112-byte copy of a 200-byte title | `src/ltmenu.c` (b5126c671; `tests/ltmenu.sh`) |
+| An old default came back after an update ("Wait for add-ons" 5 s, LegacyTube "Stop") | It was changed only in the settings file; LegaSync, this device's own backup and the per-profile file still held the old one | One table, `PADRAO_NOVO` in `src/ajustes.c`, whose marks go into every copy (d37880290; `tests/ajustes_copias.sh`). To change another default, add a line there |
+| No space key in the app keyboard | The space was missing or a tiny key after "9" | A wide space bar in its own row in every free-text field: `TECLADO_ALFA_BUSCA`, `_NOME`, `_TUDO`, `_URL` (`src/teclado.c`, aa5484ac4, 9638e2e48) |
+| Typing: at 120-130 % text size the typed text had no room; a paired phone could not type into the app's own keyboard; accents and spaces at the ends made a search find nothing or an address fail | The letter grid took the whole width; the keyboard card never announced its field; the text was compared as typed | `src/teclado.c`, `src/celbotao.c`, `teclado_texto_aparado()` and `buscanorm.c` in the callers (9638e2e48; `tests/teclado_campos.sh`) |
+| The clock and the music island covered tabs and buttons at the top of LegacyTube and Legacy Arena, so a tap on Settings paused the music | The island was always drawn at the same height | Each screen says where its fixed top bar ends, and the island goes under it: `lmForaVigiar()` in `src/app.c` calls `lmilha_definir(visible, barEnd)`. A new screen with a top bar needs a line there (9638e2e48) |
 | LegacyMusic search did nothing on touch screens held sideways | The results were never drawn there, and Done threw the text away | `src/lmstudio_ui.c`, `src/lmstudio_busca.inc` (aa5484ac4) |
 | Player buttons too small on touch screens held sideways | The 85 % text size also shrank the smallest allowed button size, so touch screens got the TV sizes | LegacyMusic, Live TV, corner player and music island have their own touch sizes; TV sizes unchanged (ef8e2f444) |
 | LegacyTube search out of reach on touch screens held sideways | Nine tabs pushed it off the edge | The search is fixed at the end of the bar and the tabs can be dragged (`src/legacytubeui.c`, 51684447a) |
-| LegacyTube circles with a name's first letter showed other letters (L for D, GP for J) | The letter went through the translation table, where single letters are league table headings | `txt_linha_cru` in `src/legacytubeui.c` (5daff78a5) |
+| A lone letter turned into another word: first letters of names in circles, the capital J on the on-screen keyboard, codes typed box by box, channel initials (2.0.9.104: J showed GP and SG showed GD; D as L, V as W and JA as GB only in the test builds after it) | `src/text.c` translates every line it draws, and the Legacy Arena standings had one and two letter headings as keys. In Dutch and Hungarian the losses heading was translated twice, into wins | The headings have keys of their own ("Coluna: jogos"…, `arColuna` in `src/arena_ui.inc`); `tools/idiomas.py` and `tests/idioma.c` refuse such keys (7826d3776; LegacyTube first in 5daff78a5) |
+| Lyrics, subtitles, typed text and names could turn into other words: "amor" showed "love" with the lyric style Word lift, "ter" on the way to "terminal" showed "Tue" in Search, the subtitle "Agora" showed "Now", a profile called Rosa showed Rose | The same: the text equals a Portuguese key | Lyrics, subtitles, typed text, profile and device names, team codes and initials are drawn with `txt_linha_cru` / `txt_linha_corta_cru` / `txt_linha_corta_enfase_cru` (7826d3776, ff6697223; `tests/texto_cru.sh` also lists the calls that must stay that way). Titles and names still go through the table (an upstream choice, see `src/idioma.h`): a song called "Azul" shows "Blue" in English |
+| The app log of the first person stayed on the device when somebody else signed in | On Android the output goes through a pipe and a thread writes it to the file, so emptying the output never reached the file | The file behind the pipe is emptied, with the lines still on their way (`src/registro.c`, `src/android.c`, 6d0d7eeae; `tests/legasync_sair.sh`) |
+| Other versions of Nuvio: Cancel took 20 to 40 s during "Try again" when GitHub did not answer | "Try again" asks for the list first, and Cancel waited for that answer | A download that has not started leaves the queue at once (`src/outraver.c`, 59d5e4cd5; `tests/outraver.sh`) |
 | Signing out and in while a watched mark was being sent could freeze the app | Locks taken in two orders | One order everywhere: profile lock, `tokTrava`, `dadosTrava` (ca11fc77b) |
 
 ## 5. Test devices and results
@@ -422,7 +432,7 @@ How to take a new release:
 2. Give Namer03 a few days. If Namer merges 2.1 into their release, merge Namer's version (the iqui27/Namer conflicts are then already solved). Otherwise merge iqui27's tag ourselves.
 3. Merge on a new branch (`merge/2.1`), never straight on `kurt/main`. Update `master` the same way (`git merge <tag>`).
 4. Re-check every feature in section 3 against the new code. Where 2.1 already does something (for example its own sports hub with ESPN data), prefer theirs and keep only what we add.
-5. Translations: run `python -I tools/idiomas.py --sincronizar`, then `python -I tools/idiomas.py`.
+5. Translations: run `python -I tools/idiomas.py --sincronizar`, then `python -I tools/idiomas.py`. It also stops at a key of one or two capital letters that changes in any language; 2.1 brings a few short keys ("OK", "L", "VS", "4K").
 6. One beta build, test on all three devices, then merge into `kurt/main`.
 
 ## 7. Working rules
@@ -430,17 +440,18 @@ How to take a new release:
 - Kurt decides: say what will be done and ask before doing it.
 - Batch all fixes, then one build and one test round.
 - No AI or Claude attribution lines in commits or PRs.
-- New UI text must be translated in all 31 language files.
+- New UI text must be translated in all 31 language files. Never use a key of one or two capital letters: it would change that letter on every screen. Text that is not ours (names, codes, lyrics, what someone types) is drawn with `txt_linha_cru` or `txt_linha_corta_cru`.
+- Tests in C run on every build, in the step "Sound and lyrics tests (C)" of `build-apk.yml`: a new test needs its name in that line. A test of a whole screen can use the small stand-ins for SDL and OpenGL in `tests/falsos`, and `FONTES=<folder>` points `teclado_campos`, `texto_cru` and `ltmenu` at an older copy of the sources, to prove that they see the fault.
 
 ## 8. Pending
 
-**LegacyTube watch page** (built on 2026-12-24, not in an APK, checked on a computer only): the list to check on devices is in its section. Its new texts are machine-translated, not read by native speakers.
+**Test build of 2026-12-25** (branch `feat/music-addons`, not a beta): the first APK with the LegacyTube watch page, the music add-ons, My server's whole library and every fix of section 4 that names a commit. For the TCL, the Globe box, the car unit and a phone.
 
-**First letters in circles on other screens:** the slip fixed in LegacyTube is also in the side menu's profile circle (`src/menu.c`), comments on titles and episodes (`src/detail.c`, `src/epcoment.c`), friends on Home (`src/home.c`), recommendations (`src/recomenda.c`), `src/svdesenho.c`, `src/sinopse.c`, channel tiles in the guide (`src/guia.c`) and team shields in Legacy Arena (`src/jogosui.c`). Not changed yet.
+**LegacyTube watch page** (checked on a computer only so far): the list to check on devices is in its section. Its new texts are machine-translated, not read by native speakers.
 
-**Fixes of 2026-12-24** (the rows of section 4 that name a commit): checked with programs on a computer only, not built as an APK. To check on devices: Play starts in about 1.5 s, a LegacyTube video past its first minute, the space bar, LegacyMusic and LegacyTube search and the button sizes on a landscape touch screen.
+**Fixes of 2026-12-24 and 2026-12-25** (the rows of section 4 that name a commit): checked with programs on a computer only so far. To check on devices: Play starts in about 1.5 s, a LegacyTube video past its first minute, the space bar, LegacyMusic and LegacyTube search and the button sizes on a landscape touch screen, "Type on the TV" from a paired phone, the music island over LegacyTube, Legacy Arena and the top menu, subtitles with the app in English, a search in Legacy Arena with and without accents.
 
-**Music add-ons and My server** (`feat/music-addons`): no APK build yet, on hold until Kurt says so. The 147 new texts are machine-translated, checked by script (nothing missing, printf markers, alphabet) and read again by a second AI reader per language (95 corrections), not by native speakers.
+**Music add-ons and My server** (`feat/music-addons`): not tried on a device yet. The 147 new texts are machine-translated, checked by script (nothing missing, printf markers, alphabet) and read again by a second AI reader per language (95 corrections), not by native speakers.
 
 **DVR (`feat/dvr`)**, not built or tested on a device yet: test record from the player (Xtream .ts, Xtream HLS, M3U), schedule from the guide (start/stop on time with the app in the background), play/seek a recording, delete, the space limit and the low-space stop. Not done: a rolling local timeshift buffer for channels without a provider window (Media3's file source fixes the length when it opens, so playing a growing file needs a custom DataSource tested on a device); recording add-on/Stalker channels on a schedule (their URL needs the player's source resolution); scheduled recordings with the app fully closed (would need an Android foreground service).
 
