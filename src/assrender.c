@@ -5870,18 +5870,6 @@ void assrender_aliviar(void) {
  * fonts are already in libass (assrender_adicionar_fonte); here only the font
  * choice is redone (31 ms in the log) and the frames re-rendered. The picture
  * on screen stays until the next render replaces it. */
-/* The fonts changed with an authored track loaded (the user's own font, or
- * attached fonts arriving late): decide each Arabic line again (Noto Naskh
- * on or off) and drop the images drawn with the old choice. assTrava held. */
-static int ass_trilha_arabe_refazer_locked(void) {
-  if (!assTrack || !assVistoNaskh || __atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE)) return 0;
-  ass_trilha_arabe(assTrack, 0);
-  ass_rigid_free_ctx_locked();
-  ass_rigid_clear();
-  assTrackStyleVer++;
-  return 1;
-}
-
 int assrender_fontes_tarde(void) {
   int fb = 0, refez = 0;
   long ms = 0;
