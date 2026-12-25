@@ -1225,6 +1225,9 @@ object NvPlayer {
         val aindaAtual = pedidoAtivo == pedidos.get()
         val pedido = pedidos.incrementAndGet()
         if (aindaAtual) pedidoAtivo = pedido
+        // Com o video segurado pela troca de frequencia da tela, pause() nao muda nada e o prazo
+        // soltava o som com o app escondido: larga a espera e avisa a pausa.
+        if (segurandoTaxa) { soltarTaxa(false); ev(EV_PAUSADO) }
         try { player?.pause() } catch (e: Exception) { Log.w(TAG, "pausarPeloSistema: $e") }
     }
 

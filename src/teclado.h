@@ -41,6 +41,8 @@ const char *teclado_alfabeto(void);
 #define TECLADO_ALFA_BUSCA "abcdefghijklmnopqrstuvwxyz0123456789 '&-.,!?"
 #define TECLADO_ALFA_NOME  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .:-_&+'()!"
 // Tudo o que se digita num campo qualquer (endereco, senha, busca).
+// Usuario e senha: todo sinal do teclado.
+#define TECLADO_ALFA_SENHA TECLADO_ALFA_TUDO "\"<>\\`"
 #define TECLADO_ALFA_TUDO  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .:-/?=&%~_+,;@!$*#|[](){}'^"
 // ENDERECO: sem o espaco, que na ponta ninguem ve e estraga a conexao (o teclado do Android poe
 // um depois de cada sugestao). O padrao (NULL) nao serve: come os ":", "/" e ".".

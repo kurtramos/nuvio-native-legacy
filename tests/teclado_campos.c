@@ -280,7 +280,12 @@ int main(void) {
     stCampo = AJ_EM_ENTRAR; entradas = 0; teclado_abrir_com("Usuario", "", 64, JF_ALFA_SENHA, NULL); teclado_aceitar_utf8(1);
     digita("Maria"); jfLer(); digita(""); jfLer();
     PROVA(teclado_aberto() && !entradas, "um OK antes do teclado do Android entrou com a senha vazia");
-    for (int k = 0; k < 16; k++) aperta(k < 12 ? SDLK_DOWN : SDLK_RIGHT);
+    { Uint32 abriu = relogio;
+      for (int k = 0; k < 16; k++) aperta(k < 12 ? SDLK_DOWN : SDLK_RIGHT);
+      relogio = abriu + 200;   // o segundo toque de um toque duplo no Concluir do usuario
+      aperta(SDLK_RETURN); jfLer();
+      PROVA(teclado_aberto() && !entradas, "um toque duplo no Concluir do usuario entrou com a senha vazia");
+      relogio = abriu + 2000; }
     aperta(SDLK_RETURN); jfLer();
     PROVA(entradas == 1 && !strcmp(entrouComo, "Maria") && !entrouSenha[0], "sem senha: entrou %d vez(es) como \"%s\"", entradas, entrouComo);
     if (teclado_aberto()) aperta(SDLK_ESCAPE);

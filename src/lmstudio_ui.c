@@ -2985,9 +2985,9 @@ static void ptSrvCampo(int c, int b) {
   (void)b;
   srvCampoEdit = c;
   if (c == 0) teclado_abrir_com(i18n("Endereço do servidor (http://...)"), "", (int)sizeof srvUrlBuf - 1, TECLADO_ALFA_URL, srvUrlBuf);
-  else if (c == 1) { teclado_abrir_com(i18n("Usuário"), "", (int)sizeof srvUserBuf - 1, TECLADO_ALFA_TUDO, srvUserBuf); teclado_aceitar_utf8(1); }
+  else if (c == 1) { teclado_abrir_com(i18n("Usuário"), "", (int)sizeof srvUserBuf - 1, TECLADO_ALFA_SENHA, srvUserBuf); teclado_aceitar_utf8(1); }
   else if (c == 2) {
-    teclado_abrir_com(i18n("Senha"), "", (int)sizeof srvPassBuf - 1, TECLADO_ALFA_TUDO, srvPassBuf);
+    teclado_abrir_com(i18n("Senha"), "", (int)sizeof srvPassBuf - 1, TECLADO_ALFA_SENHA, srvPassBuf);
     teclado_tipo(TECLADO_TIPO_SENHA); teclado_mascarar(1); teclado_aceitar_utf8(1);
   }
   else if (c == 3) { lmstudio_lib_servidor_salvar(srvUrlBuf, srvUserBuf, srvPassBuf, srvNomeBuf); srvModal = 0; }

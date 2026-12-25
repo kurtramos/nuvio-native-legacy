@@ -1604,7 +1604,10 @@ static const char *urlCanal(const Stream *s, char *buf, size_t n) {
 }
 
 // Return whether the current guide source was retried before advancing.
+// O canal esta no canto e a lista de fontes ja e a do titulo aberto na pagina.
+static int listaDeOutro(void) { return player_mini_ativo() && !stream_lista_do_alvo(player_id_canal()); }
 static int retentarCanal(void) {
+  if (listaDeOutro()) return 0;
   const Stream *mesma = stream_item(canalFonteIdx);
   if (canalViaProxy) {
     if (canalDiretoTentado) return 0;
@@ -1788,10 +1791,14 @@ static void vigiarFonteGuardada(void) {
 // Canal ao vivo nao tem preferencia: a lista dele e outra a cada zapeada, o
 // "provedor" e o mesmo para todos os canais do addon, e ali quem manda e o
 // watchdog de fonte morta. Devolve vazio, e vazio desliga tudo isto.
+//
+// player_id_canal() continua no canal depois de ele fechar, ou com ele no canto: com a pagina de
+// um titulo na frente quem vale e o titulo.
+static int canalNaFrente(void) { return player_id_canal()[0] && (player_aberto() || !detail_aberto()); }
 static void idBaseDoTitulo(char *dst, size_t tam) {
   const CatItem *c;
   if (tam) dst[0] = 0;
-  if (player_id_canal()[0]) return;
+  if (canalNaFrente()) return;
   c = cat_item(player_aberto() ? player_indice() : detail_indice());
   if (!c || !c->imdb[0]) return;
   fontepref_id_base(c->imdb, dst, (unsigned)tam);
@@ -1801,10 +1808,10 @@ static void idBaseDoTitulo(char *dst, size_t tam) {
 // idBaseDoTitulo usa (o player aberto, senao o detalhe). Canal fica sem nome
 // e a folha cai no addon.
 static void nomeParaFolha(void) {
-  const CatItem *c = player_id_canal()[0] ? NULL
+  const CatItem *c = canalNaFrente() ? NULL
                    : cat_item(player_aberto() ? player_indice() : detail_indice());
   stream_folha_nome(c ? c->titulo : "");
-  stream_folha_canal(player_id_canal()[0] != 0 || (c && nv_tipo_canal(c->tipo)));
+  stream_folha_canal(canalNaFrente() || (c && nv_tipo_canal(c->tipo)));
   stream_folha_item(c ? (player_aberto() ? player_indice() : detail_indice()) : -1);
 }
 
@@ -8139,8 +8146,19 @@ void app_atualizar(float dt, Uint32 agora) {
         fflush(stdout);
         player_toast_ex(i18n("Conexão caiu, reconectando…"), 4000, "aj_wifi-off", 1);
       } else if (ls == NV_LS_REABRIR) {
-        const Stream *mesma = stream_item(canalFonteIdx);
-        if (mesma) {
+        // Com o canal no canto e a pagina de um filme aberta a lista e a do FILME: reabrir por
+        // indice punha o filme no canto. Ai vale o endereco que ja estava tocando.
+        int deOutro = listaDeOutro();
+        const Stream *mesma = deOutro ? NULL : stream_item(canalFonteIdx);
+        if (deOutro && video_url_atual()[0]) {
+          static char mesmaUrl[NV_MEDIA_URL_MAX + 128];
+          snprintf(mesmaUrl, sizeof mesmaUrl, "%s", video_url_atual());
+          printf("[canal] corner channel: reopening its own address (the list now belongs to a title)\n");
+          fflush(stdout);
+          canalFonteDesde = SDL_GetTicks();
+          player_definir_fonte(mesmaUrl);
+          nv_ls_reaberto(&liveStall, SDL_GetTicks());
+        } else if (mesma) {
           static char viaProxy[NV_MEDIA_URL_MAX + 128];
 #ifdef NV_TPK
           if (video_terminou() && !liveStall.pendente)
@@ -8178,7 +8196,8 @@ void app_atualizar(float dt, Uint32 agora) {
              "carregando=%d %ums\n", canalFonteIdx, video_falhou(), video_erro_texto(),
              video_buffer_fim(), video_decoder_anunciou(), player_carregando(), (unsigned)desde);
       fflush(stdout);
-      int prox = stream_canal_proxima(canalFonteIdx);
+      int prox = listaDeOutro() ? -1
+               : stream_canal_proxima(canalFonteIdx);
       const Stream *s;
       // Try the other route once before advancing: proxy -> direct (#283),
       // or webOS direct -> proxy when bytes arrived without a decoder (#625).

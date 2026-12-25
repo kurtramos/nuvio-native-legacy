@@ -4150,7 +4150,9 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
   // id cru agora mesmo; aqui ele vira o que de fato foi perguntado.
   if (strcmp(id, imdb)) stream_definir_alvo(id);
   if (fioVivo) {
-    if (forcar || fioLargada || !escopoAindaAtual(&fioEscopo) || strcmp(id, alvoId) ||
+    // fioAbortar: a busca no ar ja recebeu ordem de parar. Mesmo sendo deste alvo ela acaba pela
+    // metade, entao o pedido espera por uma nova (A, um canal, A de novo em menos de um segundo).
+    if (forcar || fioAbortar || fioLargada || !escopoAindaAtual(&fioEscopo) || strcmp(id, alvoId) ||
         (strcmp(tipo ? tipo : "movie", alvoTipo) &&
          !(idOpaco(id) && (nv_tipo_canal(tipo) || nv_tipo_canal(alvoTipo))))) {
       snprintf(pendId, sizeof pendId, "%s", imdb);
