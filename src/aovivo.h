@@ -59,15 +59,11 @@ enum { AV_B_PAUSA, AV_B_GUIA, AV_B_ANT, AV_B_PROX, AV_B_FAV, AV_B_AUDIO,
        AV_B_AOVIVO,   // "Voltar ao vivo": so atras da transmissao (depois do Pausar)
        AV_B_ASPECTO,  // proporcao/zoom, os modos do player de filme
        AV_B_ULTIMO,   // ultimo canal (recall): o mesmo do "0" na Live TV
-<<<<<<< 2a6f33c22
+       AV_B_VOLTAR30, // timeshift local: 30 s para tras na gravacao do pendrive
        AV_B_CAST,     // Enviar para a TV (Nuvio Legacy+ step 4)
        // DVR (nosso, pre-2.1; dvr.h): Gravar / Parar gravacao, e "Voltar 30 s"
        // na janela de tempo do provedor (o timeshift do canal).
        AV_B_GRAVAR, AV_B_RECUAR,
-||||||| 20df29935
-=======
-       AV_B_VOLTAR30, // timeshift local: 30 s para tras na gravacao do pendrive
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
        AV_B_N };
 
 #define AV_INFO_LINHAS 7
@@ -88,15 +84,11 @@ typedef struct {
   // As MESMAS marcas do OSD de filme (FormatoMarca) no topo do painel de
   // Informacoes, no lugar de "Imagem: HDR10" em texto.
   int nMarcas, marcas[4];
-<<<<<<< 2a6f33c22
-  int gravando;                      // DVR: este canal esta sendo gravado
-||||||| 20df29935
-=======
   // Estado da gravacao USB de timeshift (0=desligado/normal, 1=pronto,
   // 2=USB ausente, 3=USB somente leitura, 4=sem espaco livre).
   int tsUsbEstado;
   char tsUsbAviso[96];
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  int gravando;                      // DVR: este canal esta sendo gravado
 } AoVivoOsd;
 // Foco, barra e botoes leem o acento de ajustes_acento() (via botoes.c), como
 // o guia: o OSD nao recebe cor de quem chama.

@@ -79,17 +79,13 @@ FonteFalhaSessao *fontefalha_sessao_nova(const FonteFalhaConfig *cfg,
 FonteFalhaSessao *fontefalha_sessao_clonar(const FonteFalhaSessao *sessao);
 void fontefalha_sessao_liberar(FonteFalhaSessao *sessao);
 void fontefalha_sessao_filtro(const FonteFalhaSessao *sessao, FonteFiltroConfig *saida);
-<<<<<<< 2a6f33c22
+// Filtro temporario DESTA sessao: soma-se ao filtro persistente, vale so ate a
+// sessao ser liberada e nunca e gravado. NULL remove. 0 se invalido.
+int fontefalha_sessao_filtro_temporario(FonteFalhaSessao *sessao, const FonteFiltroConfig *temp);
 // listaCompleta: 0 = add-ons ainda respondem, e a ordem escolhida espera por eles; 1 = todos
 // responderam; FONTEFALHA_LISTA_PARCIAL = faltam add-ons, mas a pessoa nao quer esperar: usa o
 // que chegou, e nenhum servico sai da vez (a fonte dele ainda pode chegar).
 #define FONTEFALHA_LISTA_PARCIAL 2
-||||||| 20df29935
-=======
-// Filtro temporario DESTA sessao: soma-se ao filtro persistente, vale so ate a
-// sessao ser liberada e nunca e gravado. NULL remove. 0 se invalido.
-int fontefalha_sessao_filtro_temporario(FonteFalhaSessao *sessao, const FonteFiltroConfig *temp);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int fontefalha_proxima(FonteFalhaSessao *sessao, const FonteFalhaCandidata *c,
                       int n, int listaCompleta, FonteFalhaRota *rota);
 // Reserva um candidato distinto antes de resolver. Falha real consome a

@@ -258,12 +258,8 @@ class NuvioActivity : SDLActivity() {
         mSurface.setZOrderMediaOverlay(true)
         mSurface.holder.setFormat(PixelFormat.TRANSLUCENT)
         NvPlayer.iniciar(this, camada)
-<<<<<<< 2a6f33c22
         Multivisao.iniciar(this, camada)   // multiview (nosso, pre-2.1): mesma camada
-||||||| 20df29935
-=======
         NvExtra.iniciar(this, camada)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         NvPlayer.interfaceModo(interfaceMobile)
     }
 
@@ -913,12 +909,8 @@ class NuvioActivity : SDLActivity() {
         val ini = SystemClock.elapsedRealtime()
         vigia?.frente(false)
         NvPlayer.pausarPeloSistema()
-<<<<<<< 2a6f33c22
         Multivisao.pausar()
-||||||| 20df29935
-=======
         NvExtra.pararTodos()
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         val msPlayer = SystemClock.elapsedRealtime() - ini
         super.onPause()
         Log.i("nuvio", "[android] pausa: ${SystemClock.elapsedRealtime() - ini} ms no fio da interface (player $msPlayer ms)")

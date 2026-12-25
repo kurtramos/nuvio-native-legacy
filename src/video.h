@@ -17,13 +17,9 @@
 #ifndef NV_VIDEO_H
 #include <stddef.h>
 #define NV_VIDEO_H
-<<<<<<< 2a6f33c22
 #include "doador_plat.h"   // NV_DOADOR (video_audio_numero_memoria)
-||||||| 20df29935
-=======
 #include "legopacidade.h"
 #include <SDL2/SDL_stdinc.h>
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // Registra no barramento e sobe o laco de eventos. 1 se deu certo.
 // Falhar aqui nao e fatal: o app segue sem video.
@@ -257,12 +253,8 @@ unsigned video_abertura_geracao(void);
 // seeks the TV refused (EV_BUSCA_FALHOU). Used by player.c to hold the bar on
 // the target instead of the stale position.
 int      video_busca_em_voo(void);
-<<<<<<< 2a6f33c22
 // The resume seek (player.c): on Tizen 4/5 it is not held for the first frame.
 void     video_tpk_buscar_retomada(double s);
-||||||| 20df29935
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int      video_tpk_busca_tv(void);   // the TV's own seek still pending (no converter wait)
 unsigned video_busca_falhas(void);
 // 1 from a seek until the first real reading of where the TV landed (the TV
@@ -323,18 +315,14 @@ int    video_falhou(void);   // 1 depois de um errorText real na fonte atual
 // o cartao de erro do canal dizer o que o servidor respondeu em vez do
 // generico (#158). Vale ate o proximo video_tocar/video_parar.
 const char *video_erro_texto(void);
-<<<<<<< 2a6f33c22
 // Android: o codigo do Media3 que parou o video (2004 = HTTP recusado), ja durante a espera das
 // reaberturas, antes de video_falhou; 0 = nenhum erro agora.
 int  video_erro_codigo(void);
-||||||| 20df29935
-=======
 // MODELO DA TV onde o sistema o diz: na webOS sai do getConfigs
 // "tv.model.modelname" (mesmo pedido do EDID, video.c). "?" ate a resposta
 // chegar, ou onde a plataforma nao informa. O Farol usa no perfil do aparelho;
 // o texto ja vem filtrado ([A-Za-z0-9._ -], <= 32).
 const char *video_tv_modelo(void);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef NV_ANDROID
 // Codigo do erro atual apenas se o renderer e de VIDEO; 0 para audio/desconhecido.
 int video_erro_decoder_codigo(void);

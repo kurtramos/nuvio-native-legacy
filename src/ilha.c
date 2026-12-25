@@ -767,7 +767,6 @@ int ilha_rect(float *x, float *y, float *w, float *h) {
   return 1;
 }
 
-<<<<<<< 2a6f33c22
 int ilha_pilula_camada(GfxRect *r) {
   float e = gfx_escala(), k;
   if (!ultRectOk || !r || ultPil.w <= 1.0f || ultPil.h <= 1.0f) return 0;
@@ -789,8 +788,8 @@ float ilha_limite_dir(float y0, float y1, float folga, float xPadrao) {
   if (p.y >= y1 || p.y + p.h <= y0 || p.x + p.w < wCam * 0.5f) return xPadrao;
   lim = p.x - folga;
   return lim < xPadrao ? lim : xPadrao;
-||||||| 20df29935
-=======
+}
+
 // Geometria da mini capa do F11-29, a mesma que desenharModal usa.
 static GfxRect vivoCapa(GfxRect m) { return (GfxRect){ m.x + 28.0f, m.y + 88.0f, 168.0f, 96.0f }; }
 // A capa no instante do Retomar: o modal ja recolhe quando o app consome o
@@ -808,7 +807,6 @@ int ilha_vivo_capa_rect(float *x, float *y, float *w, float *h) {
   c = vivoCapa(ultRect);
   *x = c.x; *y = c.y; *w = c.w; *h = c.h;
   return 1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 // --- o modal ---------------------------------------------------------------------
@@ -2212,8 +2210,10 @@ static float larguraCartao(const IlhaCartao *c, int qual, LinhasCartao *L) {
   if (layout_tv_ativo()) {
     RelogioMed med = relogioMed();
     L->hora = txt_linha(horaEstilo(), hora, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255);
-    L->tit = txt_linha_corta(TXT_PAPEL_CAPTION_STRONG, qual == ILHA_AMIGO ? c->pessoa : c->titulo,
-                             GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, CT_TIT_MAX);
+    // O nome da pessoa nao se traduz; o titulo segue como sempre.
+    L->tit = qual == ILHA_AMIGO
+           ? txt_linha_corta_cru(TXT_PAPEL_CAPTION_STRONG, c->pessoa, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, CT_TIT_MAX)
+           : txt_linha_corta(TXT_PAPEL_CAPTION_STRONG, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, CT_TIT_MAX);
     metaCartao(c, qual, meta, sizeof meta);
     L->meta = txt_linha_corta(TXT_PAPEL_CAPTION, meta, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, CT_TIT_MAX);
     w = med.padE + med.padD - PAD_E - PAD_D + horaVaga((float)L->hora.w) + CTV_VAO + 1.0f + CTV_VAO + leadCartaoTV(qual) + VAO +
@@ -2226,16 +2226,8 @@ static float larguraCartao(const IlhaCartao *c, int qual, LinhasCartao *L) {
   L->hora = txt_linha(TXT_PG_RELOGIO, hora, 244, 245, 248, 255);
   // No cartao do amigo o nome vai em destaque e o titulo vira a meta.
   L->tit = qual == ILHA_AMIGO
-<<<<<<< 2a6f33c22
          ? txt_linha_corta_cru(TXT_ILHA_FORTE, c->pessoa, 240, 242, 246, 255, CT_TIT_MAX)
-         : txt_linha_corta(TXT_BODY, c->titulo, 240, 242, 246, 255, CT_TIT_MAX);
-||||||| 20df29935
-         ? txt_linha_corta(TXT_ILHA_FORTE, c->pessoa, 240, 242, 246, 255, CT_TIT_MAX)
-         : txt_linha_corta(TXT_BODY, c->titulo, 240, 242, 246, 255, CT_TIT_MAX);
-=======
-         ? txt_linha_corta(TXT_ILHA_FORTE, c->pessoa, 240, 242, 246, 255, CT_TIT_MAX)
          : txt_linha_corta(TXT_BODY, c->titulo, 240, 242, 246, 255, qual == ILHA_JUNTOS ? 500 : CT_TIT_MAX);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   metaCartao(c, qual, meta, sizeof meta);
   L->meta = txt_linha_corta(TXT_CAPTION2, meta, 176, 180, 190, 255, CT_TIT_MAX);
   w = (float)L->hora.w + CT_VAO * 2.0f + 1.5f +

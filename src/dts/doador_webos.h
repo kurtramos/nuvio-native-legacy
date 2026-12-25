@@ -17,15 +17,11 @@
 void doaw_fontes_abertas(void *mainFmt, void *donorFmt, int hls);
 /* Bumped by each opening the hook saw (0: none yet). */
 unsigned doaw_geracao(void);
-<<<<<<< 2a6f33c22
 /* The other version's audio languages at the last opening (0: none). */
 int  doaw_doador_linguas(char (*out)[16], int max);
-||||||| 20df29935
-=======
 /* The session ended (video.c pararSessao): the indexes, the file's tracks and
  * the lengths go with it; the generation keeps counting, so the next
  * opening is a new pair. */
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 void doaw_limpar(void);
 /* The app's offset (ms, positive = the other audio later) for the match's
  * line file = k * donor + desloc (container times). 0 before an opening and

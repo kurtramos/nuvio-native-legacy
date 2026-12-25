@@ -2263,15 +2263,11 @@ static int tbEmCache(const char *hash, const char *chaveTb) {
   return v;
 }
 
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
 int debrid_tb_em_cache(const char *hash) { return tbEmCache(hash, NULL); }
 int debrid_tb_em_cache_com_chave(const char *hash, const char *chaveTb) {
   return chaveTb && *chaveTb ? tbEmCache(hash, chaveTb) : -1;
 }
 
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // DEBRID CACHE FOR A WHOLE SOURCE LIST (owner 27/11/2026, LG log: "AIO | TB
 // Instant" sent 198 link-less torrents marked not cached, and the app trusted
 // the addon). One call per LOTE hashes, like NuvioTVSmart's

@@ -24,16 +24,11 @@ typedef enum {
   TELA_PLAYER, TELA_SOCIAL, TELA_ADDONS, TELA_AGENDA,
   TELA_LIVETV_DIAG,  // diagnostico da Live TV (livetvdiag.c)
   TELA_PLUGINS,      // plugins Nuvio (pluginsui.c, F09)
-<<<<<<< 2a6f33c22
-  TELA_JOGOS,        // jogos dos addons de esporte (jogosui.c, provisoria)
-  TELA_LEGACYTUBE    // LegacyTube / LegacyMusic (legacytubeui.c)
-||||||| 20df29935
-  TELA_PLUGINS       // plugins Nuvio (pluginsui.c, F09)
-=======
   TELA_CACA,         // Caca a filmografia e conquistas (cacaui.c)
   TELA_ESPORTES,
-  TELA_DIARIO        // Diario por perfil (diarioui.c)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  TELA_DIARIO,       // Diario por perfil (diarioui.c)
+  TELA_JOGOS,        // jogos dos addons de esporte (jogosui.c, provisoria)
+  TELA_LEGACYTUBE    // LegacyTube / LegacyMusic (legacytubeui.c)
 } Tela;
 
 int  app_iniciar(const char *dirArte);

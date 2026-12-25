@@ -22,17 +22,11 @@ typedef struct {
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static Fonte fo[2];
 static DoaRendicao arqAudio[DOAW_AUDIO_MAX];
-<<<<<<< 2a6f33c22
-static int nArqAudio, difOk, difCorte, difVel, difPpm, baseHls;
+static int nArqAudio, difOk, difCorte, difVel, difPpm, baseHls, aberto;
 // The other version's audio languages (as its header says), for the audio
 // menu's language rows (audioext_aprender_idiomas in faixas.c).
 static char doaLing[DOAW_AUDIO_MAX][16];
 static int nDoaLing;
-||||||| 20df29935
-static int nArqAudio, difOk, difCorte, difVel, difPpm, baseHls;
-=======
-static int nArqAudio, difOk, difCorte, difVel, difPpm, baseHls, aberto;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static double iniArq, iniDoador;
 static unsigned geracao;
 
@@ -43,14 +37,8 @@ static void fonteLimpar(Fonte *f) {
 void doaw_limpar(void) {
   pthread_mutex_lock(&trava);
   fonteLimpar(&fo[0]); fonteLimpar(&fo[1]);
-<<<<<<< 2a6f33c22
-  nArqAudio = difOk = nDoaLing = 0;
-||||||| 20df29935
-  nArqAudio = difOk = 0;
-=======
-  nArqAudio = difOk = difCorte = difVel = difPpm = baseHls = aberto = 0;
+  nArqAudio = difOk = difCorte = difVel = difPpm = baseHls = aberto = nDoaLing = 0;
   iniArq = iniDoador = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   pthread_mutex_unlock(&trava);
 }
 static int ehTextoLeg(enum AVCodecID id) {

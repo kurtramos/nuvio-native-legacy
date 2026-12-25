@@ -184,17 +184,11 @@ static float menuEscala(void) {
 // "Inicio" sem acento era erro de portugues NA TELA. E "Busca", nao "Buscar":
 // os outros tres sao substantivos (Biblioteca, Ajustes) e o verbo destoava.
 // Rotulos e ordem conferidos na referencia.
-<<<<<<< 2a6f33c22
-static const char *ROTULOS[MENU_N] = { "Início", "Explorar", "Guia TV", "Legacy Arena", "LegacyTube", "LegacyMusic", "Busca", "Biblioteca", "Agenda", "Perfil e Stats", "Ajustes" };
-||||||| 20df29935
-static const char *ROTULOS[MENU_N] = { "Início", "Explorar", "Guia TV", "Busca", "Biblioteca", "Agenda", "Perfil e Stats", "Ajustes" };
-=======
-static const char *ROTULOS[MENU_N] = { "Início", "Explorar", "Guia TV", "Esportes", "Busca", "Biblioteca", "Agenda", "Perfil e Stats", "Ajustes", "Servidores pessoais"
+static const char *ROTULOS[MENU_N] = { "Início", "Explorar", "Guia TV", "Esportes", "Legacy Arena", "LegacyTube", "LegacyMusic", "Busca", "Biblioteca", "Agenda", "Perfil e Stats", "Ajustes", "Servidores pessoais"
 #ifdef NV_DESKTOP_UI
   , "Listas", "Conquistas", "Fontes e addons", "Assistir Juntos", "Streaming"
 #endif
 };
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // ITEM ESCONDIDO (#162): Explorar, Guia, Agenda e Perfil somem da barra quando
 // desligados nos Ajustes. Inicio, Busca, Biblioteca e Ajustes ficam sempre —
@@ -812,17 +806,11 @@ void menu_atualizar(float dt, Uint32 agora) {
 static void icone(int d, float cx, float cy, float s, float r, float g, float b, float a) {
   // `portal` ja e um SVG embarcado e le como entrada para uma descoberta;
   // manter o icone real evita inventar um glifo SDF e duplicar o de Busca.
-<<<<<<< 2a6f33c22
-  static const char *nomes[MENU_N] = {"menu_home", "portal", "menu_guide", "aj_trophy", "aj_video", "aj_music", "menu_search", "menu_library", "menu_agenda", "menu_profile", "menu_settings"};
-||||||| 20df29935
-  static const char *nomes[MENU_N] = {"menu_home", "portal", "menu_guide", "menu_search", "menu_library", "menu_agenda", "menu_profile", "menu_settings"};
-=======
-  static const char *nomes[MENU_N] = {"menu_home", "portal", "menu_guide", "menu_sports", "menu_search", "menu_library", "menu_agenda", "menu_profile", "menu_settings", "aj_server"
+  static const char *nomes[MENU_N] = {"menu_home", "portal", "menu_guide", "menu_sports", "aj_trophy", "aj_video", "aj_music", "menu_search", "menu_library", "menu_agenda", "menu_profile", "menu_settings", "aj_server"
 #ifdef NV_DESKTOP_UI
     , "mt_agenda", "mt_perfil", "aj_server", "mt_perfil", "mt_biblioteca"
 #endif
   };
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (d < 0 || d >= MENU_N) return;
   gfx_icone((GfxRect){cx-s*.5f, cy-s*.5f, s, s}, nomes[d], r, g, b, a);
 }
@@ -831,17 +819,11 @@ static void icone(int d, float cx, float cy, float s, float r, float g, float b,
 // Os icones da barra CLASSICA: os de traco do mockup (tools/icones-menu.sh).
 // A Dinamica continua chamando icone(), com os menu_*.png de sempre.
 static void iconeTraco(int d, float cx, float cy, float s, float r, float g, float b, float a) {
-<<<<<<< 2a6f33c22
-  static const char *nomes[MENU_N] = {"mt_inicio", "mt_explorar", "mt_guia", "aj_trophy", "aj_video", "aj_music", "mt_busca", "mt_biblioteca", "mt_agenda", "mt_perfil", "mt_ajustes"};
-||||||| 20df29935
-  static const char *nomes[MENU_N] = {"mt_inicio", "mt_explorar", "mt_guia", "mt_busca", "mt_biblioteca", "mt_agenda", "mt_perfil", "mt_ajustes"};
-=======
-  static const char *nomes[MENU_N] = {"mt_inicio", "mt_explorar", "mt_guia", "menu_sports", "mt_busca", "mt_biblioteca", "mt_agenda", "mt_perfil", "mt_ajustes", "aj_server"
+  static const char *nomes[MENU_N] = {"mt_inicio", "mt_explorar", "mt_guia", "menu_sports", "aj_trophy", "aj_video", "aj_music", "mt_busca", "mt_biblioteca", "mt_agenda", "mt_perfil", "mt_ajustes", "aj_server"
 #ifdef NV_DESKTOP_UI
     , "mt_agenda", "mt_perfil", "aj_server", "mt_perfil", "mt_biblioteca"
 #endif
   };
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (d < 0 || d >= MENU_N) return;
   gfx_icone((GfxRect){cx-s*.5f, cy-s*.5f, s, s}, nomes[d], r, g, b, a);
 }
@@ -916,16 +898,8 @@ static void desenhaRodape(const MenuGeo *g, float e, float alpha, float foco, fl
     } else {
       corAvatar(p->corHex, &cr, &cg, &cb);
       gfx_cor(av, 0.5f, cr, cg, cb, alpha);
-<<<<<<< 2a6f33c22
-      inicialDe(p ? p->nome : NULL, ini, sizeof ini);
-      { TxtLinha l = txt_linha_cru(TXT_V2_KBD18, ini, 255, 255, 255, 255);
-||||||| 20df29935
-      inicialDe(p ? p->nome : NULL, ini, sizeof ini);
-      { TxtLinha l = txt_linha(TXT_V2_KBD18, ini, 255, 255, 255, 255);
-=======
       inicialDe(p->nome, ini, sizeof ini);
-      { TxtLinha l = txt_linha(TXT_V2_KBD18, ini, 255, 255, 255, 255);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+      { TxtLinha l = txt_linha_cru(TXT_V2_KBD18, ini, 255, 255, 255, 255);
         txt_desenhar_alpha(l, av.x + (av.w - l.w) * 0.5f,
                            av.y + (av.h - l.h) * 0.5f, alpha); } } }
 
@@ -934,19 +908,7 @@ static void desenhaRodape(const MenuGeo *g, float e, float alpha, float foco, fl
     // 22/500 do mockup) em --fg cheio; a acao em cinza a 45 %. O mockup pede
     // 16 px para a acao; TXT_CAPTION2 (21) a 90 % da 19 na tela, o mais perto
     // dele que o piso de leitura do app a 3 m ainda aceita para uma frase.
-<<<<<<< 2a6f33c22
-    int emFoco = foco > 0.5f;
-    int c = emFoco ? 255 : 243;
-    TxtLinha nome = txt_linha_corta_cru(TXT_BODY, p ? p->nome : i18n("Sua conta"), c, c - (emFoco ? 0 : 1),   // o nome do perfil nao se traduz
-                                        c - (emFoco ? 0 : 4), 255, txMax);
-||||||| 20df29935
-    int emFoco = foco > 0.5f;
-    int c = emFoco ? 255 : 243;
-    TxtLinha nome = txt_linha_corta(TXT_BODY, p ? p->nome : "Sua conta", c, c - (emFoco ? 0 : 1),
-                                    c - (emFoco ? 0 : 4), 255, txMax);
-=======
     TxtLinha nome = txt_linha_corta_bruta(TXT_BODY, p ? p->nome : i18n("Sua conta"), 255, 255, 255, 255, txMax);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     TxtLinha acao = txt_linha_corta(TXT_CAPTION2, "Trocar de perfil", 243, 242, 239, 255, txMax);
     float alto = nome.h + MK(2.0f) + acao.h, y0 = cy - alto * 0.5f;
     txt_desenhar_tom(nome, tx, y0, anim_mistura(NV_MENU_FG_R, 1.0f, foco), anim_mistura(NV_MENU_FG_G, 1.0f, foco),
@@ -1062,7 +1024,7 @@ static void contaDesenhar(float a) {
       corAvatar(p->corHex, &cr, &cg, &cb);
       gfx_cor(av, 0.5f, cr, cg, cb, a);
       inicialDe(p->nome, ini, sizeof ini);
-      { TxtLinha l = txt_linha(TXT_BODY, ini, 255, 255, 255, 255);
+      { TxtLinha l = txt_linha_cru(TXT_BODY, ini, 255, 255, 255, 255);
         txt_desenhar_alpha(l, av.x + (av.w - l.w) * 0.5f, av.y + (av.h - l.h) * 0.5f, a); }
     } }
   { TxtLinha nome = txt_linha_corta_bruta(TXT_BODY, p && p->nome[0] ? p->nome : i18n("Sua conta"),
@@ -1299,19 +1261,11 @@ static int tvAtivo(void) { return ajustes_home_layout() == HOME_LAYOUT_DINAMICA;
 
 // Ordem do original: Inicio, Busca, Explorar... (o resto segue a ordem do app).
 static const int TV_ORDEM[MENU_N] = {
-<<<<<<< 2a6f33c22
-  MENU_INICIO, MENU_BUSCAR, MENU_EXPLORAR, MENU_GUIA, MENU_JOGOS, MENU_LEGACYTUBE, MENU_LEGACYMUSIC, MENU_AGENDA,
-  MENU_BIBLIOTECA, MENU_PERFIL, MENU_AJUSTES
-||||||| 20df29935
-  MENU_INICIO, MENU_BUSCAR, MENU_EXPLORAR, MENU_GUIA, MENU_AGENDA,
-  MENU_BIBLIOTECA, MENU_PERFIL, MENU_AJUSTES
-=======
-  MENU_INICIO, MENU_BUSCAR, MENU_EXPLORAR, MENU_GUIA, MENU_ESPORTES, MENU_BIBLIOTECA,
-  MENU_AGENDA, MENU_SERVIDORES, MENU_PERFIL, MENU_AJUSTES
+  MENU_INICIO, MENU_BUSCAR, MENU_EXPLORAR, MENU_GUIA, MENU_ESPORTES, MENU_JOGOS, MENU_LEGACYTUBE,
+  MENU_LEGACYMUSIC, MENU_BIBLIOTECA, MENU_AGENDA, MENU_SERVIDORES, MENU_PERFIL, MENU_AJUSTES
 #ifdef NV_DESKTOP_UI
   , MENU_LISTAS, MENU_CONQUISTAS, MENU_FONTES, MENU_JUNTOS, MENU_STREAMING
 #endif
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 };
 static const char *tvRotulo(int d) { return menu_rotulo(d); }
 // Focos na ordem de navegacao: cabecalho (trocar de usuario) e os visiveis.
@@ -1581,15 +1535,6 @@ static void tvAvatarEstilo(GfxRect av, float alfa, int perfil) {
     float cr, cg, cb;
     char ini[16];
     corAvatar(p ? p->corHex : NULL, &cr, &cg, &cb);
-<<<<<<< 2a6f33c22
-    gfx_cor(av, 0.5f, cr, cg, cb, alfa);
-    tvIniciais(p ? p->nome : NULL, ini, sizeof ini);
-    { TxtLinha l = txt_linha_cru(TXT_CAPTION2, ini, 255, 255, 255, 255);   // "TV" e uma chave
-||||||| 20df29935
-    gfx_cor(av, 0.5f, cr, cg, cb, alfa);
-    tvIniciais(p ? p->nome : NULL, ini, sizeof ini);
-    { TxtLinha l = txt_linha(TXT_CAPTION2, ini, 255, 255, 255, 255);
-=======
     if (perfil) {
       // A cápsula e a pergunta do Diário compartilham o disco do Perfil.
       // Fotos locais ou remotas continuam nos mesmos caminhos acima.
@@ -1603,8 +1548,7 @@ static void tvAvatarEstilo(GfxRect av, float alfa, int perfil) {
       gfx_cor(av, 0.5f, cr, cg, cb, alfa);
       tvIniciais(p ? p->nome : NULL, ini, sizeof ini);
     }
-    { TxtLinha l = txt_linha(perfil ? TXT_VOD_14B : TXT_PAPEL_CAPTION_STRONG, ini, 255, 255, 255, 255);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    { TxtLinha l = txt_linha_cru(perfil ? TXT_VOD_14B : TXT_PAPEL_CAPTION_STRONG, ini, 255, 255, 255, 255);   // "TV" e uma chave
       txt_desenhar_alpha(l, av.x + (av.w - l.w) * 0.5f, av.y + (av.h - l.h) * 0.5f, alfa); }
   }
 }
@@ -1637,7 +1581,7 @@ void menu_avatar_d21(float x, float y, float size, float alpha) {
     gfx_recorte_voltar(ant); }
   { char ini[16];
     tvIniciais(p ? p->nome : NULL, ini, sizeof ini);
-    TxtLinha l = txt_linha(txt_papel_vod(NV_TXT_CAPTION_SIZE, NV_TXT_CAPTION_WEIGHT), ini, GFX_TOK_BYTES(NV_C_GLASS_FG), 255);
+    TxtLinha l = txt_linha_cru(txt_papel_vod(NV_TXT_CAPTION_SIZE, NV_TXT_CAPTION_WEIGHT), ini, GFX_TOK_BYTES(NV_C_GLASS_FG), 255);
     txt_desenhar_alpha(l, av.x + (av.w - l.w) * 0.5f, av.y + (av.h - l.h) * 0.5f, alpha * GFX_TOK_A(NV_C_GLASS_FG)); }
 }
 
@@ -1930,25 +1874,11 @@ static void tvDesenhar(void) {
       cRel = anim_mistura(200.0f, 70.0f, limita01(f)) / 255.0f;
       tvAvatar(av, ac);
       tvRelogio(hora, sizeof hora);
-<<<<<<< 2a6f33c22
-      rel = txt_linha(TXT_DET_META2, hora, cRel, cRel, cRel, 255);
-      nome = txt_linha_corta_cru(TXT_PG_RELOGIO, p ? p->nome : i18n("Sua conta"), c, c, c, 255,
-                                 Q.x + Q.w - 24.0f - rel.w - 16.0f - (Q.x + TV_PAD_X + TV_ROT_X));
-      txt_desenhar_alpha(nome, Q.x + TV_PAD_X + TV_ROT_X, cyCab - nome.h * 0.5f, ac);
-      txt_desenhar_alpha(rel, Q.x + Q.w - 24.0f - rel.w, cyCab - rel.h * 0.5f, ac);
-||||||| 20df29935
-      rel = txt_linha(TXT_DET_META2, hora, cRel, cRel, cRel, 255);
-      nome = txt_linha_corta(TXT_PG_RELOGIO, p ? p->nome : "Sua conta", c, c, c, 255,
-                             Q.x + Q.w - 24.0f - rel.w - 16.0f - (Q.x + TV_PAD_X + TV_ROT_X));
-      txt_desenhar_alpha(nome, Q.x + TV_PAD_X + TV_ROT_X, cyCab - nome.h * 0.5f, ac);
-      txt_desenhar_alpha(rel, Q.x + Q.w - 24.0f - rel.w, cyCab - rel.h * 0.5f, ac);
-=======
       rel = txt_linha(TXT_DET_META2, hora, 255, 255, 255, 255);
       nome = txt_linha_corta_bruta(TXT_PG_RELOGIO, p ? p->nome : i18n("Sua conta"), 255, 255, 255, 255,
                                    Q.x + Q.w - 24.0f - rel.w - 16.0f - (Q.x + TV_PAD_X + TV_ROT_X));
       txt_desenhar_tom(nome, Q.x + TV_PAD_X + TV_ROT_X, cyCab - nome.h * 0.5f, c, c, c, ac);
       txt_desenhar_tom(rel, Q.x + Q.w - 24.0f - rel.w, cyCab - rel.h * 0.5f, cRel, cRel, cRel, ac);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       if (aberto && ponteiro_ativo() && cyCab - TV_PILULA_H * 0.5f >= Q.y - 1.0f)
         ponteiro_alvo(Q.x, cyCab - TV_PILULA_H * 0.5f, Q.w, TV_PILULA_H, ponteiroLinha, NULL, MENU_RODAPE, 0); }
 

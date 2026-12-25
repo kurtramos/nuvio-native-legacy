@@ -174,27 +174,6 @@ static int cmapTem(const unsigned char *d, size_t n, size_t sub, unsigned long c
     size_t len = u16(d + sub + 2), segX2, i, ends, starts, deltas, ros;
     if (!cabe(n, sub, len) || len < 16 || cp > 0xFFFF) return 0;
     segX2 = u16(d + sub + 6);
-<<<<<<< 2a6f33c22
-    ends = sub + 14; starts = ends + segX2 + 2; deltas = starts + segX2; ros = deltas + segX2;
-    if (ros + segX2 > sub + len) return 0;
-    for (i = 0; i < segX2; i += 2) {
-      unsigned fim = u16(d + ends + i), ini = u16(d + starts + i), delta = u16(d + deltas + i), ro = u16(d + ros + i);
-      if (cp > fim) continue;
-      if (cp < ini) return 0;
-      if (!ro) return ((cp + delta) & 0xFFFF) != 0;
-      { size_t g = ros + i + ro + 2 * (cp - ini);
-        if (g + 2 > n) return 0;
-        return u16(d + g) != 0; }
-    }
-    return 0;
-  }
-  if (fmt == 12) {
-    unsigned long ng, i;
-    if (!cabe(n, sub, 16)) return 0;
-    ng = u32(d + sub + 12);
-    if (ng > (n - sub - 16) / 12) return 0;
-||||||| 20df29935
-=======
     if (segX2 & 1) return 0;   // uint16 arrays: an odd byte count would end mid-word
     ends = sub + 14; starts = ends + segX2 + 2; deltas = starts + segX2; ros = deltas + segX2;
     if (ros + segX2 > sub + len) return 0;
@@ -216,7 +195,6 @@ static int cmapTem(const unsigned char *d, size_t n, size_t sub, unsigned long c
     if (!cabe(n, sub, len) || len < 16) return 0;
     ng = u32(d + sub + 12);
     if (ng > (len - 16) / 12) return 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     for (i = 0; i < ng; i++) {
       const unsigned char *g = d + sub + 16 + i * 12;
       unsigned long ini = u32(g), fim = u32(g + 4);

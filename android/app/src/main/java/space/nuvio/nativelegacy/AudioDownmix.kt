@@ -11,11 +11,14 @@ import kotlin.math.max
 
 /** Media3 PCM order: LFE is omitted; center and matching surrounds reach both outputs. */
 internal object StereoDownmixMatrix {
+    /** Layouts with a matrix; anything else passes through as it came. */
+    fun aceita(channels: Int): Boolean = channels == 6 || channels == 8
+
     fun coefficients(channels: Int): FloatArray {
         // AudioProcessor receives a channel count, not the input channel mask. Only
         // the standard 5.1/7.1 orders are safe to infer from that count; ambiguous
         // layouts such as 4.0 versus quad must pass through unchanged.
-        require(channels == 6 || channels == 8)
+        require(aceita(channels))
 
         val surround = 0.70710677f
         val matrix = FloatArray(channels * 2)

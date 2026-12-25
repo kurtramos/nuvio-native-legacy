@@ -57,14 +57,10 @@ void guia_carregar(void);
 // Invalidate a published/in-flight guide after the suggestions setting changes.
 void guia_sugestoes_mudaram(void);
 void guia_recarregar(int limparLista);
-<<<<<<< 2a6f33c22
+unsigned guia_catalog_refresh_revision(void);
 // Os add-ons escondidos do guia e a grade escolhida por canal mudaram por fora
 // (LegaSync): rele os dois no proximo uso.
 void guia_reler_escolhas(void);
-||||||| 20df29935
-=======
-unsigned guia_catalog_refresh_revision(void);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // Nova abertura de perfil: fecha a tela e invalida a carga anterior sem
 // esperar rede. O cache persistido do perfil novo continua disponivel.
 void guia_abrir_sessao(void);
@@ -236,12 +232,6 @@ int guia_vod_item(int i,G5Item *out);
 const char *guia_vod_origem(const char *source);
 int  guia_canal_campos(int i, const char **id, const char **nome, const char **logo,
                        const char **cat, const char **base);
-<<<<<<< 2a6f33c22
-// O programa no ar do canal de INDICE `i` (a mesma ordem de guia_canal_campos),
-// sem a busca por id de guia_programa_agora. Legacy Arena: casar jogos com canais.
-int  guia_programa_agora_i(int i, time_t t, EpgProg *p);
-||||||| 20df29935
-=======
 /* Unfiltered metadata for the authenticated parental rule editor only. */
 int guia_canal_logo_url(const char *id, char *dst, size_t n);
 /* Unfiltered metadata for the parental rule editor only. */
@@ -270,6 +260,8 @@ int  guia_canal_epg_tier(const char *id, char *fonte_nome, size_t n);
 void guia_epg_manual_definir(const char *id, const char *gf, const char *gid);
 void guia_overlay_completo_abrir(int transparente);
 int  guia_overlay_transparente(void);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+// O programa no ar do canal de INDICE `i` (a mesma ordem de guia_canal_campos),
+// sem a busca por id de guia_programa_agora. Legacy Arena: casar jogos com canais.
+int  guia_programa_agora_i(int i, time_t t, EpgProg *p);
 
 #endif

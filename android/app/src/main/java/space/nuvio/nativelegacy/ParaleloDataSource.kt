@@ -264,14 +264,6 @@ class ParaleloDataSource(
         conferirCancelamento()
     }
 
-<<<<<<< 2a6f33c22
-    // The refusal pause (rede.c #385) is for the side readers only, as on the .tpk: the player never waits on it.
-    // A connection the player gets refused still opens it (conectar: MediaHttpBudget.recusou), so the subtitle
-    // prefetch and the thumbnails leave that debrid node to the player.
-    private fun conectar1(u: URL, ini: Long, ultimo: Long): HttpURLConnection {
-||||||| 20df29935
-    private fun conectar1(u: URL, ini: Long, ultimo: Long): HttpURLConnection {
-=======
     private fun hostDebridLongo(host: String?): Boolean {
         val h = host?.lowercase(java.util.Locale.US) ?: return false
         return h == "real-debrid.com" || h.endsWith(".real-debrid.com")
@@ -289,7 +281,6 @@ class ParaleloDataSource(
     // A connection the player gets refused still opens it (conectar: MediaHttpBudget.recusou), so the subtitle
     // prefetch and the thumbnails leave that debrid node to the player.
     private fun conectar1(u: URL, ini: Long, ultimo: Long, orcamentoMs: Int = -1): HttpURLConnection {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         conferirCancelamento()
         if (orcamentoMs >= 0 && orcamentoMs <= 0) throw IOException("debrid timeout total")
         val inicioCon = android.os.SystemClock.elapsedRealtime()

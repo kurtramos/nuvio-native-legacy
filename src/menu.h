@@ -24,16 +24,12 @@ typedef enum {
   MENU_INICIO,
   MENU_EXPLORAR,
   MENU_GUIA,
-<<<<<<< 2a6f33c22
+  MENU_ESPORTES,
   // JOGOS (provisorio): os jogos dos addons de esporte, ver jogosui.h.
   MENU_JOGOS,
   // LEGACYTUBE e LEGACYMUSIC: YouTube e YouTube Music (legacytubeui.h).
   MENU_LEGACYTUBE,
   MENU_LEGACYMUSIC,
-||||||| 20df29935
-=======
-  MENU_ESPORTES,
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   MENU_BUSCAR,
   MENU_BIBLIOTECA,
   // AGENDA — o calendario das series acompanhadas. Fica DEPOIS da Biblioteca

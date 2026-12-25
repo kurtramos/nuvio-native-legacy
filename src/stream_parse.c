@@ -1138,15 +1138,7 @@ static int boolEm(const char *obj, const char *chave) {
 // *deServico = 1 when the answer is streamData's service flag: it describes
 // this very link, so false = the debrid does not have it (Matis94 55fdc0ab3).
 // *origem (diagnostic only): 1 streamData, 2 clientResolve, 3 behaviorHints.
-<<<<<<< 2a6f33c22
-static int cacheDeclarado(const char *p, const char *fim, int *deServico, int *origem) {
-  const char *sd = objetoRaiz(p, fim, "streamData");
-||||||| 20df29935
-static int cacheDeclarado(const char *p, const char *fim, int *deServico) {
-  const char *sd = objetoRaiz(p, fim, "streamData");
-=======
 static int cacheDeclarado(const char *sd, const char *cr, const char *bh, int *deServico, int *origem) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (deServico) *deServico = 0;
   if (origem) *origem = 0;
   if (sd) {
@@ -1155,19 +1147,9 @@ static int cacheDeclarado(const char *sd, const char *cr, const char *bh, int *d
     if (boolEm(sd, "library") > 0) { if (origem) *origem = 1; return 1; }
     if (c) { if (deServico) *deServico = 1; if (origem) *origem = 1; return c; }
   }
-<<<<<<< 2a6f33c22
-  int c = boolEm(objetoRaiz(p, fim, "clientResolve"), "isCached");
-  if (c) { if (origem) *origem = 2; return c; }
-  c = boolEm(objetoRaiz(p, fim, "behaviorHints"), "cached");
-||||||| 20df29935
-  int c = boolEm(objetoRaiz(p, fim, "clientResolve"), "isCached");
-  if (c) return c;
-  return boolEm(objetoRaiz(p, fim, "behaviorHints"), "cached");
-=======
   int c = boolEm(cr, "isCached");
   if (c) { if (origem) *origem = 2; return c; }
   c = boolEm(bh, "cached");
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (c && origem) *origem = 3;
   return c;
 }
@@ -1590,14 +1572,8 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
         fhd = fhdNoNome(nomeFonte);
       textoRaizLinhas(p, fim, "description", s.descricao, sizeof s.descricao);
       textoRaizLinhas(p, fim, "title", titulo, sizeof titulo);
-<<<<<<< 2a6f33c22
-      int cacheSD = 0, origemCache = 0, cache = cacheDeclarado(p, fim, &cacheSD, &origemCache);
-||||||| 20df29935
-      int cacheSD = 0, cache = cacheDeclarado(p, fim, &cacheSD);
-=======
       const char *sd = objetoRaiz(p, fim, "streamData");
       int cacheSD = 0, origemCache = 0, cache = cacheDeclarado(sd, cr, bh, &cacheSD, &origemCache);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       s.cacheNegado = cache < 0;
       int explicito = metadadosFaixas(p, fim, &s);
       metadadosFiltro(p, fim, nomeFonte, s.descricao, titulo, explicito, &s);
@@ -1618,32 +1594,16 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
       //    js.h: procurar solto pega a primeira ocorrencia, que nem sempre e a
       //    que se quer. Nas respostas que deu para inspecionar aqui o js_texto
       //    solto daria o mesmo resultado; ancorar e seguro de graca.
-<<<<<<< 2a6f33c22
-      { const char *bh = objetoRaiz(p, fim, "behaviorHints");
-        if (bh) {
-          js_texto_raiz_em(bh, fim, "bingeGroup", s.bingeGroup, sizeof s.bingeGroup);
-          js_texto_raiz_em(bh, fim, "videoHash", s.videoHash, sizeof s.videoHash);
-          lerProxyHeaders(bh, fim, s.cabecalhos, sizeof s.cabecalhos);
-          // As chaves ficam na memoria, pela URL da fonte (clearkey.h):
-          // nunca na URL, nos cabecalhos ou no log.
-          { char ck[720];
-            lerClearKeys(bh, js_fim(bh), ck, sizeof ck);
-            if (ck[0] && s.url[0]) clearkey_registrar(s.url, ck); }
-        } }
-||||||| 20df29935
-      { const char *bh = objetoRaiz(p, fim, "behaviorHints");
-        if (bh) {
-          js_texto_raiz_em(bh, fim, "bingeGroup", s.bingeGroup, sizeof s.bingeGroup);
-          js_texto_raiz_em(bh, fim, "videoHash", s.videoHash, sizeof s.videoHash);
-          lerProxyHeaders(bh, fim, s.cabecalhos, sizeof s.cabecalhos);
-        } }
-=======
       if (bh) {
         js_texto_raiz_em(bh, fim, "bingeGroup", s.bingeGroup, sizeof s.bingeGroup);
         js_texto_raiz_em(bh, fim, "videoHash", s.videoHash, sizeof s.videoHash);
         lerProxyHeaders(bh, fim, s.cabecalhos, sizeof s.cabecalhos);
+        // As chaves ficam na memoria, pela URL da fonte (clearkey.h):
+        // nunca na URL, nos cabecalhos ou no log.
+        { char ck[720];
+          lerClearKeys(bh, js_fim(bh), ck, sizeof ck);
+          if (ck[0] && s.url[0]) clearkey_registrar(s.url, ck); }
       }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       // Preserve both sibling fields, as official Nuvio does. Title often
       // carries the provider/release while description carries size/language.
       if (titulo[0] && strcmp(titulo, s.descricao)) {
@@ -1709,12 +1669,7 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
         } else { s.emCache = textoRes > 0; s.foraCache = textoRes < 0; }
         if (s.infoHash[0] && !s.url[0]) {
           semLink++;
-<<<<<<< 2a6f33c22
-          if (objetoRaiz(p, fim, "clientResolve")) comCR++;
-||||||| 20df29935
-=======
           if (cr) comCR++;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
           if (s.emCache) emCacheDito++;
           if (s.foraCache) foraDe[cache < 0 && origemCache ? origemCache : 4]++;
         }

@@ -25,15 +25,11 @@ import java.nio.ByteOrder
 @androidx.annotation.OptIn(UnstableApi::class)
 class GanhoAudioProcessor : BaseAudioProcessor() {
     @Volatile var ganho = 1f
-<<<<<<< 2a6f33c22
-    private var cadeia: SomCadeia? = null
-    private var amostras = FloatArray(0)
-||||||| 20df29935
-=======
+    // 2.1's volume normalization (NvPlayer.normalizar): fast RMS per buffer.
     @Volatile var normalizar = false
     private var nivel = 1f
-    override fun onFlush() { nivel = 1f }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    private var cadeia: SomCadeia? = null
+    private var amostras = FloatArray(0)
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
         if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT || inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT)
@@ -42,6 +38,7 @@ class GanhoAudioProcessor : BaseAudioProcessor() {
 
     // flush() applies a pending configure: the chain follows the new format.
     override fun onFlush() {
+        nivel = 1f
         val f = inputAudioFormat
         if (f.channelCount <= 0 || f.sampleRate <= 0) { cadeia = null; return }
         val c = cadeia
@@ -49,7 +46,7 @@ class GanhoAudioProcessor : BaseAudioProcessor() {
         else c.zerarEstados()
     }
 
-    override fun onReset() { cadeia = null; amostras = FloatArray(0) }
+    override fun onReset() { nivel = 1f; cadeia = null; amostras = FloatArray(0) }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val n = inputBuffer.remaining()
@@ -57,17 +54,11 @@ class GanhoAudioProcessor : BaseAudioProcessor() {
         val out = replaceOutputBuffer(n)
         var g = ganho
         val src = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
-<<<<<<< 2a6f33c22
         val cfg = SomAjuste.atual
         val c = cadeia
         if (c != null) c.atualizarSePreciso(cfg, SomAjuste.geracao)
-        if (c != null && (SomAjuste.ativo(cfg) || c.ocupada())) {
-            processarCadeia(c, src, out, g)
-        } else if (g <= 1f) {
-||||||| 20df29935
-        if (g <= 1f) {
-=======
-        if (normalizar) {
+        if (normalizar && cfg[SomAjuste.NORMALIZAR] == 0) {
+            // LegacyMusic's own normalization (SomCadeia) wins: never both.
             val probe = src.duplicate().order(ByteOrder.nativeOrder())
             var squares = 0.0
             var count = 0
@@ -86,8 +77,9 @@ class GanhoAudioProcessor : BaseAudioProcessor() {
                 g *= nivel
             }
         } else nivel = 1f
-        if (g == 1f) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+        if (c != null && (SomAjuste.ativo(cfg) || c.ocupada())) {
+            processarCadeia(c, src, out, g)
+        } else if (g == 1f) {
             out.put(src)
         } else if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) {
             while (src.remaining() >= 2) {
@@ -114,7 +106,7 @@ class GanhoAudioProcessor : BaseAudioProcessor() {
         val a = amostras
         if (pcm16) for (i in 0 until usar) a[i] = src.short / 32768f
         else for (i in 0 until usar) a[i] = src.float
-        c.processar(a, quadros, maxOf(1f, g))
+        c.processar(a, quadros, g)   // below 1 only with the 2.1 normalization
         if (pcm16) {
             for (i in 0 until usar) {
                 val v = (a[i] * 32768f).let { if (it >= 32767f) 32767f else if (it <= -32768f) -32768f else it }

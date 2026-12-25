@@ -402,13 +402,7 @@ typedef struct {
 
 typedef struct Sessao {
   atomic_int refs;
-<<<<<<< 2a6f33c22
-  atomic_int cancel;                   // stop/back: set by doa_fechar while every session thread polls it
-||||||| 20df29935
-  volatile int cancel;
-=======
-  atomic_int cancel;                   // set under m (doa_fechar); read anywhere
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  atomic_int cancel;                   // stop/back: set under m (doa_fechar), polled by every session thread
   pthread_mutex_t m;                   // state below
   pthread_cond_t c;
   int pronto, falhou, flacConv, audio;   // audio: index in fx[]

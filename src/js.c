@@ -155,7 +155,6 @@ int js_cadeia(const char *p, char *dst, size_t tam) {
   return lerTextoEm(p, p + strlen(p), dst, tam);
 }
 
-<<<<<<< 2a6f33c22
 int js_cadeia_exata(const char *p, char *dst, size_t tam) {
   const char *fim, *fecha;
   size_t k = 0;
@@ -175,11 +174,10 @@ int js_cadeia_exata(const char *p, char *dst, size_t tam) {
   }
   dst[k] = 0;
   return 1;
-||||||| 20df29935
-=======
+}
+
 int js_cadeia_linhas(const char *p, char *dst, size_t tam) {
   return p && tam ? lerTextoEm2(p,p+strlen(p),dst,tam,1) : 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 int js_texto(const char *ini, const char *fim, const char *chave,

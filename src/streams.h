@@ -648,15 +648,11 @@ void stream_folha_atualizar(float dt, Uint32 agora);
 void stream_folha_desenhar(Uint32 agora);
 // Devolve 1 uma vez quando o usuario escolheu, com o indice em *escolhido.
 int  stream_folha_escolheu(int *escolhido);
-<<<<<<< 2a6f33c22
 // Enviar para a TV: a fonte `i` escolhida pelo controle do celular (o mesmo
 // caminho do OK na folha). 1 = valia.
 int  stream_escolher_remoto(int i);
-||||||| 20df29935
-=======
 // Same explicit choice as OK in the source sheet; never resolves or plays here.
 int  stream_escolher_indice(int indice);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // Captured at dispatch, so a delayed worker cannot adopt another profile's list.
 int stream_canal_primeira_viva_sessao(int tentativas, uint64_t sessao);

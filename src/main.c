@@ -103,16 +103,11 @@
 #include "traktauth.h"
 #include "simklauth.h"
 #include "app.h"
-<<<<<<< 2a6f33c22
 #include "cast.h"
 #include "legacytube.h"
 #include "audioext.h"
-||||||| 20df29935
-#include "audioext.h"
-=======
 #include "okgesto.h"
 #include "conquistas.h"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include "registro.h"
 #include "desempenho.h"
 #include "atualizacao.h"
@@ -1194,28 +1189,6 @@ static EM_BOOL cicloWgt(int tipo, const EmscriptenVisibilityChangeEvent *e, void
 }
 #endif
 
-<<<<<<< 2a6f33c22
-
-// PROGRESSO REAL DO ARRANQUE para a abertura do Nuvio Legacy+ (abertura.h): 4
-// etapas, em ordem. 1) o app de pe (ja estamos desenhando quadros); 2) a conta:
-// os addons, colecoes e ordem do perfil ja chegaram (sync_home_fontes_prontas),
-// ou nao ha sessao de usuario para esperar; 3) a home tem fileiras; 4) as artes
-// do primeiro quadro chegaram (nada em voo no cache de texturas). Fora da home
-// (login, escolha de perfil, detalhe aberto por link) a tela de destino ja e o
-// que importa: so as artes contam.
-static int aberturaEtapas(int pend) {
-  const char *tela = app_tela_nome();
-  int feitas = 1;
-  if (strcmp(tela, "home") != 0) return pend <= 0 ? 4 : 3;
-  if (!sessao_logada() || sync_home_fontes_prontas()) feitas++;
-  else return feitas;
-  if (home_tem_fileiras()) feitas++;
-  else return feitas;
-  if (pend <= 0) feitas++;
-  return feitas;
-}
-||||||| 20df29935
-=======
 // O TEXTO CONFORME A TELA (text.h): pouco por quadro enquanto ela anda, e com ela
 // parada adianta letras e fontes. A lista de estilos usados fica gravada para a
 // proxima abertura ja comecar com eles prontos.
@@ -1238,7 +1211,24 @@ static void textoRitmo(Uint32 semGesto, int transicao) {
   }
 }
 
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+// PROGRESSO REAL DO ARRANQUE para a abertura do Nuvio Legacy+ (abertura.h): 4
+// etapas, em ordem. 1) o app de pe (ja estamos desenhando quadros); 2) a conta:
+// os addons, colecoes e ordem do perfil ja chegaram (sync_home_fontes_prontas),
+// ou nao ha sessao de usuario para esperar; 3) a home tem fileiras; 4) as artes
+// do primeiro quadro chegaram (nada em voo no cache de texturas). Fora da home
+// (login, escolha de perfil, detalhe aberto por link) a tela de destino ja e o
+// que importa: so as artes contam.
+static int aberturaEtapas(int pend) {
+  const char *tela = app_tela_nome();
+  int feitas = 1;
+  if (strcmp(tela, "home") != 0) return pend <= 0 ? 4 : 3;
+  if (!sessao_logada() || sync_home_fontes_prontas()) feitas++;
+  else return feitas;
+  if (home_tem_fileiras()) feitas++;
+  else return feitas;
+  if (pend <= 0) feitas++;
+  return feitas;
+}
 int main(int argc, char **argv) {
   // Antes de qualquer fio: nenhum arquivo core.<pid> do tamanho do processo
   // na pasta do app (LG C1, ~400 MB por queda). Ver coreguarda.h.
@@ -2449,7 +2439,6 @@ int main(int argc, char **argv) {
       }
 #endif
       player_ciclo_evento(e.type);
-<<<<<<< 2a6f33c22
 #ifdef NV_ANDROID
       if (e.type == SDL_APP_WILLENTERBACKGROUND) legacytube_guardar_ponto();
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND) androidFundo = 1;
@@ -2459,19 +2448,15 @@ int main(int argc, char **argv) {
       // Enviar para a TV: o servidor so fica no ar com o app na frente.
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND) cast_fundo(1);
       else if (e.type == SDL_APP_DIDENTERFOREGROUND) cast_fundo(0);
-      if (e.type == SDL_APP_DIDENTERFOREGROUND) { atualizacao_retomou(); quadroc_suspendeu(&quadroRel); telalead_esquecer(); }
-||||||| 20df29935
-      if (e.type == SDL_APP_DIDENTERFOREGROUND) { atualizacao_retomou(); quadroc_suspendeu(&quadroRel); }
-=======
       if (e.type == SDL_APP_DIDENTERFOREGROUND) {
         atualizacao_retomou();
         quadroc_suspendeu(&quadroRel);
+        telalead_esquecer();
 #ifdef NV_ANDROID
         ultimoNu = 0;
         ultimoFuro = 0;
 #endif
       }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef NV_WEBOS
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND)
         player_webos_janela(1, "app to background");
@@ -2527,13 +2512,9 @@ int main(int argc, char **argv) {
       // UMA vez por sessao: um controle de TV repete a tecla sozinho e um log
       // por evento afogaria o resto.
       if (e.type == SDL_KEYDOWN) abertura_tecla();   // a pessoa quer entrar: a marca sai
-<<<<<<< 2a6f33c22
       if (e.type == SDL_FINGERDOWN) abertura_tecla();  // idem no toque (celular, tablet)
-||||||| 20df29935
-=======
       if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEWHEEL || e.type == SDL_FINGERMOTION)
         ultimoGesto = SDL_GetTicks();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       if (e.type == SDL_KEYDOWN) {
         static unsigned char visto[512];
         SDL_Scancode sc = e.key.keysym.scancode;
@@ -2900,43 +2881,20 @@ int main(int argc, char **argv) {
     if (!nvPrimeiroQuadroFeito) arranque_etapa("primeiro SwapWindow");
     NV_PASSO("swap");
 #ifdef NV_ANDROID
-<<<<<<< 2a6f33c22
-    if (player_skip_present(player_aberto(), playerUi, ultimoNu, gfx_furo_assin, ultimoFuro)) {
-      quadrosPulados++;
-      swapInt.ult = 0.0;   // the next swap after a skipped run is not an interval
-      SDL_Delay(16);
-    } else
-#endif
-    {
-#if defined(NV_ANDROID) && ASS_NOVO
-    /* Screen look-ahead (telalead.h): while a video plays with Frame sync on,
-     * remember this frame so Android can say when it was really shown. */
-    if (player_aberto() && player_com_video() && assperf_get(AP_QUADRO)) telalead_antes_troca();
-#endif
-    SDL_GL_SwapWindow(win);
-#ifndef __EMSCRIPTEN__
-    { unsigned wait = player_frame_wait(playerClockUi, SDL_GetTicks() - frameStarted);
-      if (wait) SDL_Delay(wait); }
-#else
-    (void)frameStarted;
-||||||| 20df29935
-    SDL_GL_SwapWindow(win);
-#ifndef __EMSCRIPTEN__
-    { unsigned wait = player_frame_wait(playerClockUi, SDL_GetTicks() - frameStarted);
-      if (wait) SDL_Delay(wait); }
-#else
-    (void)frameStarted;
-=======
     android_taxa_interface(player_ui_wants_rate(video_ativo(), player_aberto(), playerUi));
     if (player_skip_present(player_aberto(), playerUi, ultimoNu, gfx_furo_assin, ultimoFuro)) {
       quadrosPulados++;
       swapInt.ult = 0.0;   // the next swap after a skipped run is not an interval
       SDL_Delay(16);
     } else
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif
     {
       roteiro_antes_swap(win);
+#if defined(NV_ANDROID) && ASS_NOVO
+      /* Screen look-ahead (telalead.h): while a video plays with Frame sync on,
+       * remember this frame so Android can say when it was really shown. */
+      if (player_aberto() && player_com_video() && assperf_get(AP_QUADRO)) telalead_antes_troca();
+#endif
       SDL_GL_SwapWindow(win);
 #ifdef NV_DESKTOP_MPV
       video_desktop_swap();
@@ -2982,11 +2940,6 @@ int main(int argc, char **argv) {
 #ifdef NV_ANDROID
       ultimoNu = player_aberto() && !playerUi;
       ultimoFuro = gfx_furo_assin;
-#endif
-    }
-#ifdef NV_ANDROID
-    ultimoNu = player_aberto() && !playerUi;
-    ultimoFuro = gfx_furo_assin;
 #endif
     }
 #ifdef NV_ANDROID
@@ -3375,27 +3328,11 @@ int main(int argc, char **argv) {
   if (sinalTerminou) alarm(NV_SAIDA_FOLGA_S);   // saida normal em curso: mais folga que os 4 s do laco
 #endif
 #ifdef NV_WEBOS
-<<<<<<< 2a6f33c22
-  // Os fios de sync da conta param e sao esperados aqui, antes da desmontagem:
-  // nenhum pedido da libcurl pode sobreviver ao fim do processo.
-  sync_encerrar();
-#endif
-  if (perftv_enabled) {
-    char line[320];
-    if (perftv_flush(&perfTv, line, sizeof line)) { puts(line); fflush(stdout); }
-  }
-||||||| 20df29935
-  if (perftv_enabled) {
-    char line[320];
-    if (perftv_flush(&perfTv, line, sizeof line)) { puts(line); fflush(stdout); }
-  }
-=======
   // O fio de sync da conta para e e esperado aqui, antes da desmontagem. O
   // envio do progresso segue permitido ate o player fechar (app_encerrar).
   sync_parar_fundo();
 #endif
   if (perftv_enabled) perftv_flush_emit(&perfTv, perfTvEmit, NULL);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   gfx_borrao_encerrar();
   gfx_snap_encerrar();
   app_encerrar();
