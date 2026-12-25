@@ -129,7 +129,7 @@ static int medidaN, medidaTransiente, testeGanhos;
 int gpun_efeito_ativo(int passo) { return !!(efeitos & (1u << (passo - 1))); }
 static void aplicarEscada(void);
 
-// MALI-400/450/470 ON THE .TPK START AT THE TOP OF THE LADDER (UA32T4310, Tizen
+// MALI-400/450/470 (.TPK AND ANDROID) START AT THE TOP OF THE LADDER (UA32T4310, Tizen
 // 5.5, logs 03/12/2026). The Automatic ladder never moved there: Settings and
 // Search ran at 8.6 fps for minutes, and every frame slower than 100 ms is
 // thrown out as a stall (gpun_medir), so no report ever qualified. The owner's
@@ -138,10 +138,13 @@ static void aplicarEscada(void);
 // "flicker". Automatic therefore starts at step 4 (glass Performance, frost
 // off, reduced animations, glass off) and never recovers below it on these
 // GPUs. Only settings left on Automatic follow; a forced value still wins.
+// ANDROID TOO (SEI-120G box, Mali-450, 1 GB, 26/12/2026): Home sat at 15-27 fps
+// with full effects for the same reason, no report ever qualified and no
+// gpu-nivel.txt was written.
 static int pisoFraco;
 static int aplicarPisoFraco(void) {
   pisoFraco = 0;
-#ifdef NV_TPK
+#if defined(NV_TPK) || defined(NV_ANDROID)
   if (!adaptativo || !ptv_gpu_utgard(renderer)) return 0;
   pisoFraco = 1;
   efeitos = 0xFu; semGanho = 0; testePasso = 0; degrau = 4;
@@ -518,7 +521,7 @@ void gpun_iniciar_alvo(int w, int h, int forcar720, int alvo1080Inicial) {
     gravar();
   }
   // Mesmo GPU fraca precisa da referencia no 0 antes de reduzir efeitos —
-  // menos a Mali-4xx do .tpk, que nunca mede (aplicarPisoFraco).
+  // menos a Mali-4xx do .tpk e do Android, que nunca mede (aplicarPisoFraco).
   if (aplicarPisoFraco()) { aplicarEscada(); return; }
 #else
   { const char *e = getenv("NUVIO_GPU_NIVEL");

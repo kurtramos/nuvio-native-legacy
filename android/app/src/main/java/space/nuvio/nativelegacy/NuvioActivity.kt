@@ -67,6 +67,75 @@ class NuvioActivity : SDLActivity() {
     // SDL2 e compartilhada; SDL2_image e SDL2_ttf entram estaticas na libmain.
     override fun getLibraries(): Array<String> = arrayOf("SDL2", "main")
 
+    // PRIMEIRA ABERTURA DEPOIS DE INSTALAR: a arte e as fontes saem do APK num
+    // fio proprio (extrairAssets), com uma tela de preparo por cima. No fio da
+    // interface a copia levava 13 s na caixa SEI-120G e o Android dava o app
+    // por travado (ANR, 26/12/2026). `preparo` = o main() do C ainda espera.
+    @Volatile private var preparo = false
+    @Volatile private var preparoPct = 0
+    private val copiaPronta = CountDownLatch(1)
+
+    // O SDL chama isto no fio dele, logo antes do main() do C, que le a arte e
+    // as fontes: e aqui que ele espera a copia. Depois dela, so segue com a
+    // tela pronta (a pessoa pode ter saido do app no meio).
+    override fun getMainSharedObject(): String {
+        if (preparo) {
+            copiaPronta.await()
+            while (!(mIsResumedCalled && mSurface?.mIsSurfaceReady == true)) SystemClock.sleep(50)
+            preparo = false
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                vigia = ArranqueVigia(this).also { it.iniciar(); it.frente(trimResumida) }
+            }
+        }
+        return super.getMainSharedObject()
+    }
+
+    private fun mostrarPreparo() {
+        val d = resources.displayMetrics.density
+        val pt = java.util.Locale.getDefault().language == "pt"
+        val texto = android.widget.TextView(this).apply {
+            text = if (pt) "Preparando o Nuvio Legacy+" else "Getting Nuvio Legacy+ ready"
+            setTextColor(Color.WHITE); textSize = 20f; gravity = Gravity.CENTER
+        }
+        val nota = android.widget.TextView(this).apply {
+            text = if (pt) "Só na primeira abertura depois de instalar ou atualizar."
+                   else "This only happens the first time after an install or update."
+            setTextColor(Color.argb(170, 255, 255, 255)); textSize = 14f; gravity = Gravity.CENTER
+        }
+        val barra = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        val coluna = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding((24 * d).toInt(), 0, (24 * d).toInt(), 0)
+            val cheia = ViewGroup.LayoutParams.MATCH_PARENT
+            val justa = ViewGroup.LayoutParams.WRAP_CONTENT
+            addView(texto, android.widget.LinearLayout.LayoutParams(cheia, justa))
+            addView(nota, android.widget.LinearLayout.LayoutParams(cheia, justa).apply { topMargin = (8 * d).toInt() })
+            // 260 dp cabe no celular de 320 dp com a folga dos lados.
+            addView(barra, android.widget.LinearLayout.LayoutParams((260 * d).toInt(), justa).apply { topMargin = (20 * d).toInt() })
+        }
+        val tela = FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.abertura)
+            isClickable = true   // o toque nao chega ao SDL, que ainda nao subiu
+            addView(coluna, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        addContentView(tela, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // Sai com o primeiro quadro do C: entre a copia e ele ha alguns segundos.
+        val passo = object : Runnable {
+            override fun run() {
+                if (isFinishing) return
+                barra.progress = preparoPct
+                val desenhou = !preparo && try { nativeQuadros() > 0 } catch (_: UnsatisfiedLinkError) { true }
+                if (desenhou) (tela.parent as? ViewGroup)?.removeView(tela)
+                else tela.postDelayed(this, 100)
+            }
+        }
+        tela.post(passo)
+    }
+
     // Bounds pass allocates no pixels; subsampling happens inside the codec.
     fun decodeArtwork(bytes: ByteArray, width: Int, original: IntArray): android.graphics.Bitmap? {
         val options = android.graphics.BitmapFactory.Options()
@@ -230,13 +299,19 @@ class NuvioActivity : SDLActivity() {
         prepararAmbiente()
         aplicarOrientacaoTouch()
         super.onCreate(savedInstanceState)
+        // Sem as libs nativas (a pasta lib apareceu vazia numa caixa, 26/12/2026)
+        // o SDL ja mostrou o aviso dele; daqui para baixo tudo precisa delas.
+        if (mBrokenLibraries) return
         if (Build.VERSION.SDK_INT >= 28) cutoutModoTv = window.attributes.layoutInDisplayCutoutMode
         entradaModoTv = window.attributes.softInputMode
         aplicarOrientacaoTouch()
-        if (!mBrokenLibraries) prepararViewportTouch()
+        prepararViewportTouch()
         // Antes de tudo que pode falhar daqui para baixo: o vigia so precisa
         // do fio da interface livre.
-        if (!mBrokenLibraries) vigia = ArranqueVigia(this).also { it.iniciar() }
+        // Com a copia em curso ele nasce depois dela (getMainSharedObject): os
+        // 25 s sem quadro sao para o C preso, nao para a copia.
+        if (preparo) mostrarPreparo()
+        else vigia = ArranqueVigia(this).also { it.iniciar() }
         observarRede()
         entregarDeepLink(intent)
 
@@ -421,6 +496,7 @@ class NuvioActivity : SDLActivity() {
             nativeRedeAlterou(redeSequencia, false)
             return
         }
+        if (mBrokenLibraries) return
         redeSequencia++
         val conhecida = !redeFechada && redeAtual != null && redeLink != null &&
             redeCap?.let { (it and 3) == 3 } == true && !redeBloqueada
@@ -926,6 +1002,9 @@ class NuvioActivity : SDLActivity() {
         NvPlayer.encerrar()
         Multivisao.encerrar()
         val saindo = isFinishing
+        // O SDL esperaria o fio do C, que ainda espera a copia: sai de vez. Sem
+        // a marca da versao, a proxima abertura copia de novo do comeco.
+        if (preparo) { Process.killProcess(Process.myPid()); return }
         super.onDestroy()
         // O nucleo C guarda estado global: sair do app e matar o processo, para
         // a proxima abertura nascer limpa (o SDL ja pediu finish quando o main voltou).
@@ -1100,26 +1179,45 @@ class NuvioActivity : SDLActivity() {
             }
         } catch (e: Exception) { "0" }
         if (marca.exists() && marca.readText() == atual && File(res, "art").isDirectory) return
-        res.deleteRecursively()
-        res.mkdirs()
-        for (pasta in arrayOf("art", "fonts")) copiarAsset(pasta, File(res, pasta))
-        marca.writeText(atual)
+        preparo = true
+        Thread({
+            val ini = SystemClock.elapsedRealtime()
+            res.deleteRecursively()
+            res.mkdirs()
+            val n = copiarDoApk(res)
+            marca.writeText(atual)
+            Log.i("nuvio", "[android] arte e fontes: $n arquivos em ${SystemClock.elapsedRealtime() - ini} ms")
+            copiaPronta.countDown()
+        }, "copia-arte").start()
     }
 
-    private fun copiarAsset(caminho: String, destino: File) {
-        val filhos = assets.list(caminho) ?: emptyArray()
-        if (filhos.isEmpty()) {
-            // folha: arquivo (ou pasta vazia, que assets.list tambem devolve vazia)
-            try {
-                destino.parentFile?.mkdirs()
-                assets.open(caminho).use { i -> destino.outputStream().use { o -> i.copyTo(o, 64 * 1024) } }
-            } catch (e: java.io.FileNotFoundException) {
-                destino.mkdirs()
+    // Direto do APK, numa passada: assets.list em cada um dos ~2.300 caminhos
+    // custava mais do que a propria copia.
+    private fun copiarDoApk(res: File): Int = java.util.zip.ZipFile(applicationInfo.sourceDir).use { zip ->
+        val lista = zip.entries().asSequence().filter {
+            !it.isDirectory && (it.name.startsWith("assets/art/") || it.name.startsWith("assets/fonts/"))
+        }.toList()
+        val total = lista.sumOf { it.size }.coerceAtLeast(1L)
+        val buf = ByteArray(64 * 1024)
+        var feito = 0L
+        var pasta: File? = null
+        for (e in lista) {
+            val destino = File(res, e.name.removePrefix("assets/"))
+            val pai = destino.parentFile
+            if (pai != pasta) { pai?.mkdirs(); pasta = pai }
+            zip.getInputStream(e).use { i ->
+                destino.outputStream().use { o ->
+                    while (true) {
+                        val k = i.read(buf)
+                        if (k < 0) break
+                        o.write(buf, 0, k)
+                        feito += k
+                    }
+                }
             }
-            return
+            preparoPct = (feito * 100 / total).toInt()
         }
-        destino.mkdirs()
-        for (f in filhos) copiarAsset("$caminho/$f", File(destino, f))
+        lista.size
     }
 
     // TEXTO DO SISTEMA (src/sistexto.h, android_st_* em src/android.c): o
@@ -1578,6 +1676,12 @@ class NuvioActivity : SDLActivity() {
 
     // Controle remoto: troca a tecla ANTES do SDL, para cair no SDLK que o app espera.
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
+        // Tela de preparo: o SDL ainda nao subiu. Voltar sai para a tela inicial
+        // e a copia segue; as outras teclas esperam.
+        if (preparo) {
+            if (ev.keyCode == KeyEvent.KEYCODE_BACK && ev.action == KeyEvent.ACTION_UP) moveTaskToBack(true)
+            return true
+        }
         NvPlayer.ultimaTecla = android.os.SystemClock.elapsedRealtime()
         if (ev.action == KeyEvent.ACTION_DOWN && !campoAberto && mSurface?.isFocused == false) {
             Log.w("Nuvio", "foco fora da SDLSurface: devolvendo antes da tecla ${ev.keyCode}")

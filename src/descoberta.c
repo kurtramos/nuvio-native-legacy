@@ -2478,8 +2478,10 @@ static char *maniPegar(const char *url, int esperar, int *tentado) {
       while (esperar && !mani[i].pronto && g == maniGeracao) {
         if (descAgoraMs() >= prazo) {
           mani[i].largado = 1;
-          printf("[desc] manifesto lento: %s; a montagem segue sem ele (%llu ms desde a largada)\n",
-                 url, (unsigned long long)(descAgoraMs() - maniLargadaMs));
+          // So esquema e host: o caminho de um addon configurado leva chaves.
+          { char pub[160];
+            printf("[desc] manifesto lento: %s; a montagem segue sem ele (%llu ms desde a largada)\n",
+                   rede_url_publica(url, pub, sizeof pub), (unsigned long long)(descAgoraMs() - maniLargadaMs)); }
           fflush(stdout);
           break;
         }
