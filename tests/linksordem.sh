@@ -4,4 +4,4 @@
 set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/nuvio-linksordem"
-cc -Wall -Wextra -Werror src/jogos_texto.c tests/linksordem.c -Isrc -o "$out" -O1 -g && "$out"
+cc -Wall -Wextra -Werror src/jogos_texto.c tests/linksordem.c -Isrc -lm -o "$out" -O1 -g && "$out"

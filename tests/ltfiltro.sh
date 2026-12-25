@@ -4,4 +4,4 @@
 set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/nuvio-ltfiltro"
-cc -Wall -Wextra src/ltfiltro.c src/ltbib.c src/legacytube_texto.c src/js.c tests/ltfiltro.c -Isrc -o "$out" -O1 -g && "$out"
+cc -Wall -Wextra src/ltfiltro.c src/ltbib.c src/legacytube_texto.c src/js.c tests/ltfiltro.c -Isrc -lm -o "$out" -O1 -g && "$out"

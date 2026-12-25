@@ -62,5 +62,5 @@ partes.append('static void botaoFontes(void) {\n' + b + '      stream_folha_abri
 por('app.inc', partes)
 PY
 cc ${CFLAGS_TESTE:-} -std=gnu11 -O1 -g -Isrc -I"$dir" -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable \
-  tests/canal_lista.c -o "$dir/teste"
+  tests/canal_lista.c -lm -o "$dir/teste"
 "$dir/teste"

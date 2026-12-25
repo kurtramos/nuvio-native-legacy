@@ -3,4 +3,4 @@
 set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/nuvio-ltplayer"
-cc -Wall -Wextra src/ltplayer.c src/js.c tests/ltplayer.c -Isrc -o "$out" -O1 -g && "$out"
+cc -Wall -Wextra src/ltplayer.c src/js.c tests/ltplayer.c -Isrc -lm -o "$out" -O1 -g && "$out"

@@ -46,5 +46,5 @@ for s, lista in (('static void tocarCanal(const CatItem *it) {', 'aguardandoFont
 sys.exit(1 if faltam else 0)
 PY
 cc -std=gnu11 -O1 -g -Isrc -I"$dir" -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable \
-  tests/buscalarga.c -o "$dir/teste"
+  tests/buscalarga.c -lm -o "$dir/teste"
 "$dir/teste"

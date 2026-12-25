@@ -4,4 +4,4 @@
 set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/nuvio-castproto"
-cc -Wall -Wextra -Werror src/castcripto.c src/castproto.c tests/castproto.c -Isrc -o "$out" -O1 -g && "$out"
+cc -Wall -Wextra -Werror src/castcripto.c src/castproto.c tests/castproto.c -Isrc -lm -o "$out" -O1 -g && "$out"

@@ -26,4 +26,4 @@ Path(sys.argv[1]).write_text('\n'.join(funcao(f) for f in (
     'void player_pagina_caixa', 'int player_para_pagina', 'int player_pagina_para_canto',
     'void player_restaurar')) + '\n', encoding='utf-8')
 PY
-cc -Wall -Wextra -Wno-unused-function -I"$work" tests/ltpagina_janela.c -o "$work/t" -O1 -g && "$work/t"
+cc -Wall -Wextra -Wno-unused-function -I"$work" tests/ltpagina_janela.c -o "$work/t" -O1 -g -lm && "$work/t"

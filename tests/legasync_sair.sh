@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
 }
 H
 } > "$d/registro.c"
-$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$d/registro.c" -o "$d/reg"
+$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$d/registro.c" -lm -o "$d/reg"
 "$d/reg" "$d/log.txt" "$d/log-anterior.txt"
 # No Android o stdout e um pipe, e um fio leva as linhas ao arquivo e ao logcat (src/android.c).
 ANDROID="${ANDROID:-src/android.c}"
@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
 }
 H
 } > "$d/registroand.c"
-$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$d/registroand.c" -lpthread -o "$d/regand"
+$CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra "$d/registroand.c" -lpthread -lm -o "$d/regand"
 "$d/regand" "$d/log-android.txt"
 r=0
 { "$d/t" "$d/dados" || r=1; "$d/t" "$d/dados2" junto || r=1; "$d/t" "$d/dados3" indice || r=1; "$d/t" "$d/dados3" indice || r=1
