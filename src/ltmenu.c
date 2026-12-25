@@ -43,7 +43,8 @@ enum { AC_NADA, AC_QUAL, AC_AUDIO, AC_LEG, AC_VEL, AC_CAP, AC_SEGUIR, AC_MAIS_CO
 
 typedef struct {
   int tipo, acao, arg, atual;
-  char tit[112], sub[112], curto[64];  // curto: o apoio do cartao quando o inteiro nao cabe
+  char tit[200];                       // como LtItem.titulo: um titulo russo ou japones parava no meio
+  char sub[112], curto[64];            // curto: o apoio do cartao quando o inteiro nao cabe
   const char *corpo;                   // comentario / descricao (memoria estavel)
   const char *icone;
   const LtpComent *com;
@@ -57,6 +58,7 @@ static struct {
   int aberto, dePausa, aba, zona, foco[AB_N], pedido;
   int dedo;                            // o ultimo gesto foi do dedo: nada de foco de controle
   float entra, rol[AB_N], abaRol, focoT;
+  float corre;                         // quanto do item em foco ja correu, quando ele e mais alto que a area
   int focoChave;
   char id[24];
 } m;
@@ -122,7 +124,7 @@ void ltmenu_abrir(int dePausa) {
   if (!ltmenu_disponivel()) return;
   it = legacytube_item_atual();
   m.aberto = 1; m.dePausa = dePausa ? 1 : 0; m.pedido = LTM_NADA;
-  m.aba = AB_QUALIDADE; m.zona = 1; m.abaRol = 0.0f; m.dedo = layout_modo_mobile();
+  m.aba = AB_QUALIDADE; m.zona = 1; m.abaRol = m.corre = 0.0f; m.dedo = layout_modo_mobile();
   for (int i = 0; i < AB_N; i++) { m.foco[i] = 0; m.rol[i] = 0.0f; }
   if (pa_nivel() == PA_PARADO) m.entra = 1.0f;
   snprintf(m.id, sizeof m.id, "%s", it->id);
@@ -480,7 +482,7 @@ static Geo geo(void) {
 #define CORPO_LD 30.0f
 static float corpoW(const Geo *g) { return g->cw - 44.0f; }
 static int corpoLinhas(const Geo *g, const Item *it) {
-  if (it->tipo == IT_TEXTO) return g->mobile ? LTTX_LINHAS : 14;   // no dedo rola: a descricao inteira
+  if (it->tipo == IT_TEXTO) return LTTX_LINHAS;   // a descricao inteira: rola com o dedo e com o controle (correItem)
   return g->linhasCom;
 }
 
@@ -562,9 +564,19 @@ static void soltarRolagem(void) {
 #endif
 }
 
+// O ITEM MAIS ALTO QUE A AREA (a descricao): com o controle, BAIXO e CIMA correm o texto dele
+// antes de passar ao vizinho. So a primeira tela aparecia, e o resto nunca.
+static float sobraItem(const Geo *g, int i) { return fmaxf(0.0f, itH[i] - (g->ch - 16.0f)); }
+static int correItem(const Geo *g, int i, int dir) {
+  float sobra = sobraItem(g, i), antes = anim_clamp(m.corre, 0.0f, sobra), n = antes + (float)dir * g->ch * 0.6f;
+  // O restinho vai junto: um toque que so anda uma linha parece que nao pegou.
+  m.corre = n < g->ch * 0.15f && dir < 0 ? 0.0f : n > sobra - g->ch * 0.15f && dir > 0 ? sobra : n;
+  return fabsf(m.corre - antes) > 0.5f;
+}
+
 static void irAba(int a) {
   if (a < 0 || a >= AB_N || a == m.aba) return;
-  m.aba = a;
+  m.aba = a; m.corre = 0.0f;
   soltarRolagem();
   if (a == AB_COMENTARIOS) { LtcEstado com; ltcom_estado(&com); if (com.estado == LTCOM_ERRO) ltcom_mais(); }
   montar();
@@ -614,9 +626,11 @@ int ltmenu_evento(const SDL_Event *e) {
       int d = k == SDLK_LEFT ? -1 : 1;
       if (focavel(i + d) && fabsf(itY[i + d] - itY[i]) < 0.5f) j = i + d;
     } else if (k == SDLK_UP) {
+      if (correItem(&g, i, -1)) return 1;
       j = vizinho(i, -1);
       if (j < 0) { m.zona = 0; return 1; }
     } else if (k == SDLK_DOWN) {
+      if (correItem(&g, i, 1)) return 1;
       j = vizinho(i, 1);
       // A ultima pagina de comentarios: descer no fim pede a proxima.
       if (j < 0 && m.aba == AB_COMENTARIOS) ltcom_mais();
@@ -624,7 +638,8 @@ int ltmenu_evento(const SDL_Event *e) {
       if (!e->key.repeat) ativar(i);
       return 1;
     }
-    if (j >= 0) { m.foco[m.aba] = j; m.focoT = 0.0f; }
+    // Subir para um item alto cai no fim dele.
+    if (j >= 0) { m.foco[m.aba] = j; m.focoT = 0.0f; m.corre = k == SDLK_UP ? sobraItem(&g, j) : 0.0f; }
   }
   return 1;
 }
@@ -641,6 +656,7 @@ void ltmenu_atualizar(float dt, Uint32 agora) {
     pausao_activity();   // o painel de pausa nao sobe por cima do menu
     if (strcmp(it->id, m.id)) {   // o "A seguir" trocou o video com o menu aberto
       snprintf(m.id, sizeof m.id, "%s", it->id);
+      m.corre = 0.0f;
       dadosDoVideo(it->id);
     }
   }
@@ -653,10 +669,11 @@ void ltmenu_atualizar(float dt, Uint32 agora) {
 static void ptrFechar(int a, int b) { (void)a; (void)b; ltmenu_fechar(); }
 static void ptrAbaFoco(int a, int b) { (void)b; m.zona = 0; irAba(a); }
 static void ptrAbaAtivar(int a, int b) { (void)b; m.zona = 0; m.dedo = layout_modo_mobile(); irAba(a); }
-static void ptrItemFoco(int a, int b) { (void)b; if (focavel(a)) { m.zona = 1; if (m.foco[m.aba] != a) m.focoT = 0.0f; m.foco[m.aba] = a; } }
+static void ptrItemFoco(int a, int b) { (void)b; if (focavel(a)) { m.zona = 1; if (m.foco[m.aba] != a) m.focoT = m.corre = 0.0f; m.foco[m.aba] = a; } }
 static void ptrItemAtivar(int a, int b) {
   (void)b;
   if (!focavel(a)) return;
+  if (m.foco[m.aba] != a) m.corre = 0.0f;
   m.zona = 1; m.foco[m.aba] = a;
   m.dedo = layout_modo_mobile();
 #ifdef NV_TOUCH_UI
@@ -709,7 +726,8 @@ static void desenharItem(const Geo *g, int i, float y0, float a) {
     txt_desenhar_alpha(l, r.x, r.y + (r.h - l.h) * 0.5f, a);
     return;
   }
-  if (foco && !fraco()) r = escalado(r, 1.0f + 0.04f * pa_saida(m.focoT));
+  // O item mais alto que a area nao cresce: 4% de uma descricao longa jogava o comeco dela para fora.
+  if (foco && !fraco() && sobraItem(g, i) <= 0.0f) r = escalado(r, 1.0f + 0.04f * pa_saida(m.focoT));
   // Fundo: foco branco; o que vale agora com um tom azul; o resto, vidro leve.
   if (foco) gfx_cor(r, raio / r.h, 0.953f, 0.949f, 0.937f, a);
   else if (it->atual) gfx_cor(r, raio / r.h, 0.36f, 0.55f, 1.0f, 0.22f * a);
@@ -870,7 +888,8 @@ void ltmenu_desenhar(Uint32 agora) {
     { TxtLinha tt = txt_linha(TXT_G20M, buf, 243, 242, 239, 200);
       xd = g.sx + g.sw - g.pad - 60.0f;
       if (estreito) {
-        txt_desenhar_alpha(tt, g.sx + g.sw - g.pad - tt.w, g.topo + 86.0f, a);
+        // na linha do capitulo, que na folha baixa sobe: em 86 o tempo caia em cima das abas
+        txt_desenhar_alpha(tt, g.sx + g.sw - g.pad - tt.w, g.topo + (g.baixa ? 48.0f : 86.0f), a);
         wTempo = tt.w + 24.0f;
       } else {
         txt_desenhar_alpha(tt, xd - tt.w, g.topo + 6.0f, a);
@@ -989,6 +1008,7 @@ void ltmenu_desenhar(Uint32 agora) {
     if (!rolagemLivre() && m.zona == 1 && f >= 0 && f < nItens) {
       if (itY[f] + itH[f] - rolAlvo > g.ch - 8.0f) rolAlvo = itY[f] + itH[f] - g.ch + 8.0f;
       if (itY[f] - rolAlvo < 8.0f) rolAlvo = itY[f] - 8.0f;
+      if (sobraItem(&g, f) > 0.0f) rolAlvo = itY[f] - 8.0f + anim_clamp(m.corre, 0.0f, sobraItem(&g, f));
     }
     if (!rolagemLivre() && m.zona == 0) rolAlvo = 0.0f;
     rolAlvo = anim_clamp(rolAlvo, 0.0f, maxRol);
