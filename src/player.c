@@ -2218,7 +2218,10 @@ static void armarTituloGuardado(void) {
   cacheboost_backend_titulo(alvo);
 }
 
+static unsigned aberturasDiretas;
+unsigned player_aberturas_diretas(void) { return aberturasDiretas; }
 void player_abrir(int indiceCatalogo, const char *url) {
+  if (url && *url) aberturasDiretas++;
 #ifdef NV_TOUCH_UI
   avToqueCanal[0] = 0;
 #endif

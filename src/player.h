@@ -18,6 +18,9 @@
 //
 // Com NULL, aguarda a consulta de fontes; nao simula uma reproducao.
 void player_abrir(int indiceCatalogo, const char *url);
+// Quantas vezes player_abrir recebeu uma URL PRONTA (LegacyTube, gravacao, video do celular): essas
+// nao passam pela escolha de fonte de app.c, que larga a espera e o vigia do titulo anterior.
+unsigned player_aberturas_diretas(void);
 // A3: o logo e o Play do detalhe neste quadro; a abertura que comeca logo
 // depois parte deles (o logo vai ao centro, o Play vira o anel).
 void player_morph_de(GfxRect logo, GfxRect play);

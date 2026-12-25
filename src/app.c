@@ -252,8 +252,10 @@ static int aguardandoFonte;
 // O numero e o do COMECO da verificacao (fonteConferiuN): o que chega enquanto ela corre ainda
 // nao foi olhado. Contado no fim, dois links mortos no primeiro add-on faziam o Play esperar a
 // busca inteira (ate 60 s) com as fontes boas do segundo ja na lista.
-static int autoEsperaN, fonteConferiuN;
-static unsigned fonteConferiuLista;
+// E vale para a LISTA em que nasceu (autoEsperaLista): sem isto o filme seguinte so decidia com
+// mais links que os do anterior, ou no fim da busca (ate 60 s de "Esperando os outros addons").
+static int autoEsperaN, fonteConferiuN, fonteConferiuCand;
+static unsigned autoEsperaLista, fonteConferiuLista;
 static void idBaseDoTitulo(char *dst, size_t tam);
 static int prefFolhaN = -1;
 // Por que a escolha automatica saiu com a lista ainda enchendo, para o log
@@ -268,7 +270,7 @@ static int autoParcialPronto(void) {
   static int ultN = -1, ultLembrada = -1;
   static unsigned ultGeracao;
   if (!addons_busca_parcial() || player_id_canal()[0]) return 0;
-  if (stream_n() < 1 || stream_n() <= autoEsperaN) return 0;
+  if (stream_n() < 1 || (stream_n() <= autoEsperaN && stream_lista_geracao() == autoEsperaLista)) return 0;
   if (stream_n_candidatas() < 1) return 0;
   idBaseDoTitulo(base, sizeof base);
   // 0 = Instantaneo, -1 = todos os addons (#202).
@@ -854,7 +856,7 @@ static int iniciarFonteJob(int tipo, unsigned geracao, const char *id, int renov
   job->depoisDe = fonteDepoisDe;
   job->tentativas = fonteRestantes;
   job->conferidas = 0;
-  job->listaN = fonteConferiuN = stream_n();
+  job->listaN = fonteConferiuN = stream_n(); fonteConferiuCand = stream_n_candidatas();
   job->listaCompleta = listaCompletaAgora();
   job->listaGeracao = fonteConferiuLista = stream_lista_geracao();
   job->sessaoPerfil = nv_perfil_sessao_ler();
@@ -2226,6 +2228,25 @@ static void cancelarFonteSeSaiu(void) {
     limparFontePendente();
     if (fonteFalha) { aguardandoFonte = 0; limparFonteVOD(); }
   }
+  // A ESPERA E DO PLAYER QUE A PEDIU. Quem saia com VOLTAR no meio da busca deixava ela no ar: o
+  // Play do filme seguinte sumia durante a conferencia velha, e um video do LegacyTube ou uma
+  // gravacao recebia a fonte, ou o cartao de erro, do filme abandonado. Uma URL PRONTA (LegacyTube,
+  // gravacao, video enviado do celular) tambem encerra o vigia do filme anterior: com os 15 s dele
+  // ja vencidos, o link seguinte do filme entrava por cima do video que acabou de abrir.
+  // Com player_quer_sair um canal ainda pode ir para o canto, e la a fonte dele continua valendo.
+  { static unsigned diretaVista;
+    unsigned d = player_aberturas_diretas();
+    int direta = d != diretaVista;
+    diretaVista = d;
+    if (!direta && (!aguardandoFonte || player_aberto() || player_mini_ativo() || player_quer_sair())) return;
+    if (aguardandoFonte || fonteVODAutomatica) {
+      printf("[fonte] %s: a espera e o vigia do titulo anterior foram largados\n",
+             direta ? "abriu uma URL pronta" : "o player fechou");
+      fflush(stdout);
+    }
+    novaGeracaoFonte(); limparFontePendente();
+    if (direta) limparFonteVOD();
+    fonteEscolhida = -1; aguardandoFonte = 0; autoEsperaN = 0; preparoEspera = 0; }
 }
 
 // NENHUMA FONTE, COM A CAUSA NO CARTAO (issue #112). Antes daqui saia sempre
@@ -4128,7 +4149,7 @@ static int esperarOutrosAddons(int atual) {
   printf("[fonte] a fonte %d falhou e nao ha outra entre as %d da lista; esperando os addons que faltam\n",
          atual, stream_n());
   fflush(stdout);
-  autoEsperaN = stream_n();
+  autoEsperaN = stream_n(); autoEsperaLista = stream_lista_geracao();
   aguardandoFonte = 1;
   return 1;
 }
@@ -4390,7 +4411,7 @@ static void tocarCanal(const CatItem *it) {
     addons_definir_origem(guia_canal_origem());
     addons_buscar(it->imdb, guia_canal_tipo());
     addons_definir_origem(NULL);
-  }
+  } else addons_busca_largar();   // a fonte nasce do id do canal: nada a esperar dos add-ons
   aguardandoFonte = 1;
   marco("guia: buscando fontes do canal");
 }
@@ -4558,6 +4579,7 @@ static void castTocarExato(const CastPedido *p) {
   if (canal) player_marcar_canal(cat_item(k));
   else if (p->temporada >= 0 && p->episodio > 0) player_definir_episodio(p->temporada, p->episodio);
   stream_definir_alvo(cat_item(k) ? cat_item(k)->imdb : "");
+  addons_busca_largar();
   stream_definir_lista(s, 1);
   if (stream_n() > 0) { stream_definir_atual(0); abrirFonteManualDireta(stream_item(0)); }
   else player_encerrar();
@@ -4681,6 +4703,7 @@ static void tocarClipeEspn(const char *url, const char *titulo) {
   snprintf(s.rotulo, sizeof s.rotulo, "ESPN");
   s.mp4 = 1;
   stream_definir_alvo(it.imdb);
+  addons_busca_largar();
   stream_definir_lista(&s, 1);
   stream_definir_atual(0);
   abrirFonteManualDireta(stream_item(0));
@@ -4720,6 +4743,7 @@ static void tocarLinkDoJogo(int entrada, int link) {
   // "sport"/"tv". Os filtros de filme/serie nao valem para o evento.
   stream_filtro_tipo(ci->tipo);
   stream_definir_alvo(ci->imdb);
+  addons_busca_largar();
   stream_definir_lista(l, n);
   free(l);
   // A lista publicada descarta o que nao e oferecivel: o indice vem pela URL.
@@ -7866,7 +7890,12 @@ void app_atualizar(float dt, Uint32 agora) {
         !player_quer_sair()) {
       printf("[fonte] nenhuma das %d conferidas serve; %d na lista, %s\n", fonteConferiuN, stream_n(),
              addons_busca_parcial() ? "ainda faltam addons" : "a busca acabou durante a conferencia");
-      autoEsperaN = fonteConferiuN;
+      // Uma conferencia olha ate 8 links. Se ela tirou algum da fila e ainda sobram links que nao
+      // chegou a olhar, eles vem agora: esperar uma lista maior deixava os bons, ja na mao, parados
+      // atras do add-on mudo. Sem nenhum tirado (as regras barraram todos) espera, como antes.
+      { int sobra = stream_n_candidatas();
+        autoEsperaN = sobra > 0 && sobra < fonteConferiuCand + stream_n() - fonteConferiuN ? 0 : fonteConferiuN; }
+      autoEsperaLista = fonteConferiuLista;
       aguardandoFonte = 1;
     } else {
     // PiP conta como sessao viva: o zap dentro da miniatura depende desta

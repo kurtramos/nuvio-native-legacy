@@ -21,7 +21,7 @@ typedef unsigned long fio_t;
 typedef struct { int nada; } DebridContexto;
 typedef struct { FonteFalhaConfig politica; uint64_t sessaoPerfil; unsigned disponiveis; } FontePreparoContexto;
 typedef struct { int nada; } AddonsConsulta;
-typedef struct { char rotulo[64], url[NV_MEDIA_URL_MAX], infoHash[41], cabecalhos[8]; int dolbyVision, debridServico; } Stream;
+typedef struct { char rotulo[64], url[NV_MEDIA_URL_MAX], infoHash[41], cabecalhos[8]; int dolbyVision, debridServico; unsigned long long badges; } Stream;
 typedef struct { char imdb[24], tipo[16]; } CatItem;
 typedef struct { char provedor[64]; } FontePref;
 typedef enum { ADD_PARADO, ADD_BUSCANDO, ADD_PRONTO, ADD_VAZIO } AddEstado;
@@ -159,7 +159,8 @@ static int addons_pendente_nome(const char *n) { (void)n; return 0; }
 static void addons_definir_espera_decisao(int ms) { (void)ms; }
 static int stream_n(void) { return nLista; }
 static int stream_n_candidatas(void) { int k = 0; for (int i = 0; i < nLista; i++) k += !excl[i]; return k; }
-static unsigned stream_lista_geracao(void) { return 7; }
+static unsigned listaGer = 7;
+static unsigned stream_lista_geracao(void) { return listaGer; }
 static const Stream *stream_item(int i) { return i >= 0 && i < nLista ? &lista[i] : NULL; }
 static int stream_atual(void) { return atualIdx; }
 static void stream_definir_atual(int i) { atualIdx = i; }
@@ -195,10 +196,15 @@ static void stream_preferir(int i) { (void)i; }
 
 // --- player -----------------------------------------------------------------------------------
 static Uint32 SDL_GetTicks(void) { return agora; }
-static int player_aberto(void) { return 1; }
-static int player_mini_ativo(void) { return 0; }
-static int player_quer_sair(void) { return 0; }
-static const char *player_id_canal(void) { return ""; }
+static int aberto = 1, noCanto, saindo, carregando, canalResolvido;
+static unsigned diretas;
+static char idCanal[24];
+static int player_aberto(void) { return aberto; }
+static int player_mini_ativo(void) { return noCanto; }
+static int player_quer_sair(void) { return saindo; }
+static unsigned player_aberturas_diretas(void) { return diretas; }
+static int player_carregando(void) { return carregando; }
+static const char *player_id_canal(void) { return idCanal; }
 static int player_indice(void) { return 0; }
 static unsigned player_aberto_ha_ms(void) { decisoes++; return agora; }
 static void player_definir_tentativa(int n, int t) { (void)n; (void)t; }
@@ -222,6 +228,11 @@ static int video_quadro_visto(void) { return 0; }
 static int video_terminou(void) { return 0; }
 static unsigned video_bufferando_ms(void) { return 0; }
 static double video_pos(void) { return 0; }
+static double video_buffer_fim(void) { return 0; }
+static int video_pronto(void) { return !carregando; }
+static int video_dv_ativo(void) { return 0; }
+static int video_n_audio(void) { return 0; }
+static int video_n_legenda(void) { return 0; }
 static double video_duracao(void) { return 0; }
 static const char *video_erro_texto(void) { return ""; }
 static const char *video_url_atual(void) { return ""; }
@@ -254,8 +265,8 @@ static _Atomic int fonteEscolhida = -2;
 static _Atomic unsigned stalkerGeracao, preparoGeracao;
 static int preparoRodando, preparoEspera, preparoLembradaPlay, preparoLembradaRod;
 static struct { int tem, idx, lembrada, servico, falhou; unsigned lista; char alvo[64]; FontePreparoContexto contexto; FonteFalhaSessao *falha; } preparo;
-static int autoEsperaN, fonteConferiuN;
-static unsigned fonteConferiuLista;
+static int autoEsperaN, fonteConferiuN, fonteConferiuCand;
+static unsigned autoEsperaLista, fonteConferiuLista;
 static const char *autoMotivo = "";
 enum { FJOB_IDLE, FJOB_RUNNING, FJOB_DONE };
 enum { FJOB_NONE, FJOB_ADDON, FJOB_CANAL, FJOB_STALKER, FJOB_PREPARO, FJOB_PROXIMA_VOD, FJOB_FALHA, FJOB_PREPARO_FALHA, FJOB_RENOVAR_VOD };
@@ -270,6 +281,8 @@ static int stream_filtro_permite(const Stream *s) { (void)s; return 1; }
 static int stream_rodizio_ativo(void) { return 0; }
 static int stream_rodizio_proxima(int i) { (void)i; return -1; }
 static int stream_automatico_canal(void) { return -1; }
+static int stream_proxima_sem_perda(int i) { (void)i; return 0; }
+static unsigned long long badges_bit(const char *b) { (void)b; return 0; }
 static void stream_contexto_guardado(const Stream *s) { (void)s; }
 static void stream_automatico_erro_decoder(int i, int c, int v) { (void)i; (void)c; (void)v; }
 static int stream_vod_renovada_aplicar(int i, unsigned l, const Stream *s, uint64_t ses) { (void)i; (void)l; (void)s; (void)ses; return 0; }
@@ -283,12 +296,12 @@ static int debrid_servico_disponivel(int s) { (void)s; return 0; }
 static int debrid_recusa(char *d, unsigned n) { (void)d; (void)n; return 0; }
 static int debrid_sem_plano_novo(void) { return 0; }
 static const char *debrid_sem_plano_frase(int s) { (void)s; return ""; }
-static int xtream_e_id(const char *s) { (void)s; return 0; }
+static int xtream_e_id(const char *s) { return !strncmp(s, "xt:", 3); }
 static int guia_e_m3u(const char *s) { (void)s; return 0; }
 static int stalker_e_id(const char *s) { (void)s; return 0; }
 static int m3u_e_id(const char *s) { (void)s; return 0; }
 static int xtream_url_limitada(const char *s) { (void)s; return 0; }
-static int resolverCanalXtream(void) { return -1; }
+static int resolverCanalXtream(void) { canalResolvido = 1; return -1; }
 static int resolverCanalM3u(void) { return -1; }
 static int montarCanalStalker(const char *i, const char *u) { (void)i; (void)u; return -1; }
 static void *renovarFonteVod(void *u) { return u; }
@@ -312,7 +325,6 @@ static void provaZerar(void) {}
 static void guardarPosicaoFonteFalha(void) {}
 static void sondarAposRecusa(void) { sondarN++; }
 static void fontesonda_recusa(const char *u, const char *e, int x) { (void)u; (void)e; (void)x; }
-static int aberturaVencida(Uint32 d) { (void)d; return 0; }
 static int nv_rodizio_fim_inesperado(double d, double p) { (void)d; (void)p; return 0; }
 static int memlog_pode_reabrir(long (*l)(void), void (*a)(void)) { (void)l; (void)a; return 1; }
 static long memlog_livre_mb(void) { return 1024; }
@@ -336,16 +348,38 @@ static void zerar(void) {
   nAddon = nLista = 0; tocando = atualIdx = comecou = -1; erroEm = comecouEm = 0; decisoes = jobs = 0;
   agora = 1000; desdeBusca = agora; limiteBusca = agora + 60000; buscando = 1;
   prazoMs = 0; primeira = politica = 0; maxTent = 3;
-  autoEsperaN = fonteConferiuN = 0; aguardandoFonte = 1; fonteEscolhida = -2;
+  autoEsperaN = fonteConferiuN = fonteConferiuCand = 0; aguardandoFonte = 1; fonteEscolhida = -2;
+  aberto = 1; noCanto = saindo = carregando = canalResolvido = 0; idCanal[0] = 0; listaGer++;
   assert(!fioFn && !fioFonteVivo);
 }
 static void mais(unsigned seg10, int quantos, int t) { addon[nAddon++] = (Addon){ seg10 ? 1000 + seg10 * 100 : 0, quantos, t }; }
+// Um quadro, na ordem de app_atualizar.
+static void quadro(void) {
+  agora += 50;
+  fio(); cancelarFonteSeSaiu(); processarFonteJob(); chegam(); decidirFonte(); tentarProximaFonteVOD();
+}
+static void quadrosAte(double seg) { while (agora < 1000 + seg * 1000) quadro(); }
+// VOLTAR: a imagem some e so depois o player fecha.
+static void voltar(void) { saindo = 1; quadro(); aberto = saindo = carregando = 0; tocando = -1; quadro(); }
+// A pagina de outro filme: a lista e a busca passam a ser as dele. A pagina so pede as fontes, e o
+// Play so e aceito, sem conferencia no ar (app.c, "aguardandoFonte != 2").
+static int outroFilme(void) {
+  if (aguardandoFonte == 2) return 0;
+  limparFonteVOD();
+  memset(respondeu, 0, sizeof respondeu); memset(addon, 0, sizeof addon);
+  nAddon = nLista = 0; tocando = atualIdx = comecou = -1; erroEm = 0; jobs = 0; listaGer++;
+  if (fioFn) fioFim = fioFim > agora ? fioFim - agora + 1000 : 1000;   // o relogio das cenas conta deste Play
+  agora = 1000; desdeBusca = agora; limiteBusca = agora + 60000; buscando = 1;
+  aberto = 1; aguardandoFonte = 1;
+  return 1;
+}
+// Um video com URL pronta (LegacyTube, gravacao, enviado do celular) abre por cima de tudo.
+static void urlPronta(int caixa) { diretas++; tocando = atualIdx = -1; aberto = !caixa; noCanto = caixa; carregando = 1; }
 // Corre ate o filme comecar, dar erro ou 95 s. Devolve os segundos desde o Play; negativo = erro.
 static double correr(const char *cena) {
   double r = 0;
   while (agora < 96000) {
-    agora += 50;
-    fio(); processarFonteJob(); chegam(); decidirFonte(); tentarProximaFonteVOD();
+    quadro();
     if (tocando >= 0 && tipo[tocando] == TOCA) { comecou = tocando; r = (agora - 1000) / 1000.0; break; }
     if (erroEm) { r = -(erroEm - 1000.0) / 1000.0; break; }
   }
@@ -403,6 +437,46 @@ int main(int argc, char **argv) {
   zerar(); primeira = 1; mais(9, 1, MORTO); mais(60, 5, TOCA);
   t = correr("first of the list: its only link is dead, the next add-on at 6 s");
   ESPERA(t > 6 && t < 9, "it waits for the next add-on");
+
+  zerar(); mais(9, 10, MORTO); mais(9, 5, TOCA); mais(0, 0, 0);
+  t = correr("ten dead links on top, five good ones under them, one never answers");
+  ESPERA(t > 0 && t < 20, "the links it had no time to look at do not wait for the silent add-on");
+
+  // Quem sai com VOLTAR no meio da busca leva a espera junto.
+  zerar(); mais(9, 6, MORTO); mais(0, 0, 0);
+  quadrosAte(13); ESPERA(aguardandoFonte == 1 && autoEsperaN == 6, "all six are dead: it waits for more"); voltar();
+  ESPERA(outroFilme(), "the next film's Play is taken");
+  mais(9, 3, TOCA); mais(0, 0, 0);
+  t = correr("a film with dead links left with Back, then another film");
+  ESPERA(t > 0 && t < 4, "it does not wait for more links than the first film had");
+
+  zerar(); mais(9, 6, MORTO); mais(0, 0, 0);
+  quadrosAte(13); outroFilme(); mais(9, 3, TOCA); mais(0, 0, 0);
+  t = correr("the same, the next episode without leaving the player");
+  ESPERA(t > 0 && t < 4, "the count belongs to the list it was made on");
+
+  zerar(); mais(9, 6, MORTO); mais(0, 0, 0);
+  quadrosAte(3); ESPERA(aguardandoFonte == 2, "its links are being checked"); voltar();
+  ESPERA(outroFilme(), "Play pressed while the old links are still being checked is taken");
+  mais(2, 3, TOCA); mais(0, 0, 0);
+  t = correr("Back during the check, then another film");
+  ESPERA(t > 0 && t < 12, "it plays when the old check ends");
+
+  zerar(); mais(9, 5, TOCA); saindo = 1;
+  quadro(); saindo = 0; ESPERA(aguardandoFonte == 1, "leaving is not closed yet: a channel on its way to the corner wants its source");
+
+  // Um video com o link proprio, depois de um filme.
+  for (int caixa = 0; caixa < 2; caixa++) {
+    zerar(); mais(0, 0, 0); quadrosAte(5); voltar(); urlPronta(caixa); quadrosAte(90);
+    ESPERA(!erroEm && tocando < 0, "the film's error card does not cover the next video");
+    zerar(); mais(80, 5, TOCA); quadrosAte(5); voltar(); urlPronta(caixa); quadrosAte(90);
+    ESPERA(!erroEm && tocando < 0, "the film left behind does not start over the next video");
+    zerar(); mais(80, 5, TOCA); quadrosAte(5); urlPronta(caixa); quadrosAte(90);
+    ESPERA(!erroEm && tocando < 0, "nor over a video sent from the phone while the film was searching");
+    zerar(); mais(9, 5, TOCA); quadrosAte(5); ESPERA(tocando >= 0 && fonteVODAutomatica, "the film plays");
+    quadrosAte(40); voltar(); urlPronta(caixa); quadrosAte(90);
+    ESPERA(!erroEm && tocando < 0, "the film's next link does not replace a video that is still opening");
+  }
 
   // Failover automatico: por add-on, com a lista ainda enchendo.
   assert(fontefalha_definir_addons(1));

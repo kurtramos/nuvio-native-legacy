@@ -1,6 +1,7 @@
 #!/bin/bash
 # When Play starts, with the real decision code of src/app.c: add-ons that answer at different
-# times, dead links, links that open and fail, and the automatic failover. No network, no player.
+# times, dead links, links that open and fail, the automatic failover, and what stays behind when a
+# film is left with Back (the next film, a channel, a video with its own link). No network, no player.
 set -eu
 cd "$(dirname "$0")/.."
 dir=$(mktemp -d "${TMPDIR:-/tmp}/nuvio-playespera.XXXXXX")
@@ -21,8 +22,8 @@ for s in ('static int autoParcialPronto(void) {', 'static void *escolherFonte(',
           'static int fonteJobCancelado(', 'static void *escolherFonteFalha(', 'static unsigned novaGeracaoFonte(',
           'static void limparFontePendente(', 'static void limparFonteVOD(void) {', 'static int listaCompletaAgora(',
           'static int podeVirFonte(', 'static int iniciarFonteJob(', 'static int pedirFonteJob(',
-          'static int iniciarPoliticaFonte(', 'static void processarFonteJob(void) {',
-          'static int pedirProximaFonteVOD(', 'static int esperarOutrosAddons(', 'static void tentarProximaFonteVOD(void) {'):
+          'static int iniciarPoliticaFonte(', 'static void processarFonteJob(void) {', 'static void cancelarFonteSeSaiu(void) {',
+          'static int aberturaVencida(Uint32 desde) {', 'static int pedirProximaFonteVOD(', 'static int esperarOutrosAddons(', 'static void tentarProximaFonteVOD(void) {'):
     partes.append(bloco(s))
 i = app.index('  if (aguardandoFonte == 1 &&\n')
 f = app.index('\n  // Fonte de canal que nao abre', i)

@@ -233,6 +233,9 @@ static _Atomic int fioTerminou;
 // when a pending target is queued; the worker's downloads read it mid-transfer
 // (curl's progress callback) and the worker stops. Cleared at each new search.
 static volatile int fioAbortar;
+// A busca no ar foi LARGADA sem outro pedido no lugar (addons_busca_largar): para o app ela ja
+// acabou, e o que ainda trouxer nao entra em lista nenhuma. So o fio da UI mexe aqui.
+static int fioLargada;
 static int cancelarBusca(void *u);
 static Stream *resultado;
 static int nResultado;
@@ -829,7 +832,7 @@ AddEstado addons_estado(void) {
       // pertence mais a tela, nem pode recriar o cache depois do logout.
       free(resultado); resultado = NULL; nResultado = 0;
       estado = ADD_PARADO;
-      if (progPublicou && !pendId[0]) stream_invalidar("account or profile changed during the search");
+      if (progPublicou && !pendId[0] && !fioLargada) stream_invalidar("account or profile changed during the search");
     } else {
       if (alvoVod() && resultadoCacheavel)
         fontecache_vod_guardar(alvoId, alvoTipo, fioBase, &fioEscopo,
@@ -837,7 +840,7 @@ AddEstado addons_estado(void) {
       // PUBLICADA AOS POUCOS, a lista da tela ja e a inteira: substitui-la
       // agora zeraria o foco da folha, a fonte tocando e a verificacao em
       // curso — exatamente o que a publicacao por addon existe para preservar.
-      if (!pendId[0] && !progPublicou) {
+      if (!pendId[0] && !fioLargada && !progPublicou) {
         if (alvoVod())
           stream_definir_lista_idade(resultado, nResultado, SDL_GetTicks() - resultadoQuando);
         else stream_definir_lista(resultado, nResultado);
@@ -849,6 +852,7 @@ AddEstado addons_estado(void) {
     progLigado = 0; progPublicou = 0; progExtraPublicou = 0;
     progLimpar();
     free(resultado); resultado = NULL; nResultado = 0;
+    if (fioLargada) { fioLargada = 0; atomic_store(&estado, ADD_PARADO); }
     if (pendId[0]) {
       char id[64], tipo[16];
       int renovar = pendRenovar;
@@ -883,6 +887,7 @@ AddEstado addons_estado(void) {
   }
   // Busca principal ociosa: e a vez do prefetch pendente, se houver.
   if (e != ADD_BUSCANDO && !fioVivo) fontecache_avancar();
+  if (fioVivo && fioLargada) return ADD_PARADO;
   if (fioVivo && !atomic_load_explicit(&fioTerminou, memory_order_acquire) && escopoAindaAtual(&fioEscopo))
     return ADD_BUSCANDO;
   return e;
@@ -901,7 +906,7 @@ static void progDrenar(void) {
   progN = 0;
   pthread_mutex_unlock(&progTrava);
   for (q = 0; q < k; q++) {
-    if (!pendId[0] && escopoAindaAtual(&fioEscopo)) {
+    if (!pendId[0] && !fioLargada && escopoAindaAtual(&fioEscopo)) {
       if (!progPublicou)
         printf("[addons] primeira resposta em %u ms: %s\n",
                (unsigned)(SDL_GetTicks() - progInicio),
@@ -941,7 +946,7 @@ static void progRepublicar(void) {
 void addons_drenar(void) { progDrenar(); }
 
 int addons_busca_parcial(void) {
-  return fioVivo && progLigado && atomic_load(&estado) == ADD_BUSCANDO;
+  return fioVivo && progLigado && !fioLargada && atomic_load(&estado) == ADD_BUSCANDO;
 }
 
 unsigned addons_parcial_rev(void) { return atomic_load(&progRev); }
@@ -4067,7 +4072,7 @@ static void dispararBusca(void) {
   fontecache_ceder();
   estado = ADD_BUSCANDO;
   fioVivo = 1; atomic_store(&fioTerminou, 0);
-  fioAbortar = 0;
+  fioAbortar = 0; fioLargada = 0;
   progLimpar();
   progLigado = alvoVod();
   progPublicou = 0; progExtraPublicou = 0;
@@ -4109,7 +4114,7 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
       pendRenovar = forcar;
       pendBase[0] = 0;
       if (!fioAbortar) printf("[addons] the running search stops: the target moved to %s\n", imdb);
-      fioAbortar = 1;
+      fioAbortar = 1; fioLargada = 0;
       stream_invalidar("pending personal-server target");
       return;
     }
@@ -4145,7 +4150,7 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
   // id cru agora mesmo; aqui ele vira o que de fato foi perguntado.
   if (strcmp(id, imdb)) stream_definir_alvo(id);
   if (fioVivo) {
-    if (forcar || !escopoAindaAtual(&fioEscopo) || strcmp(id, alvoId) ||
+    if (forcar || fioLargada || !escopoAindaAtual(&fioEscopo) || strcmp(id, alvoId) ||
         (strcmp(tipo ? tipo : "movie", alvoTipo) &&
          !(idOpaco(id) && (nv_tipo_canal(tipo) || nv_tipo_canal(alvoTipo))))) {
       snprintf(pendId, sizeof pendId, "%s", imdb);
@@ -4157,7 +4162,7 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
       // The running search is now obsolete; its partial list must not feed
       // Play while the new target waits for this worker to finish (#413).
       if (!fioAbortar) printf("[addons] the running search stops: the target moved to %s\n", id);
-      fioAbortar = 1;
+      fioAbortar = 1; fioLargada = 0;
       stream_invalidar("pending source target");
     } else {
       // THE NEWEST REQUEST WINS (09/11/2026). The running search is what was just asked for, so an older pending
@@ -4233,6 +4238,17 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
 
 void addons_buscar(const char *imdb, const char *tipo) { buscarPedido(imdb, tipo, 0); }
 void addons_buscar_renovar(const char *imdb, const char *tipo) { buscarPedido(imdb, tipo, 1); }
+void addons_busca_largar(void) {
+  pendId[0] = pendBase[0] = 0; pendRenovar = 0;
+  adotado = 0; jfAlvo = 0;
+  if (fioVivo) {
+    if (!fioLargada) {
+      printf("[addons] the running search stops: what opens now brings its own links\n");
+      fflush(stdout);
+    }
+    fioAbortar = fioLargada = 1;
+  } else if (atomic_load(&estado) == ADD_BUSCANDO) atomic_store(&estado, ADD_PARADO);
+}
 
 void addons_encerrar(void) {
   int juntarLeg;
