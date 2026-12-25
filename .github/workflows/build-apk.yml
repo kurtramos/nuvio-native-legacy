@@ -88,6 +88,15 @@ jobs:
           grep -n "\"version\"" deploy/app/appinfo.json
           echo "versao=$v" >> "$GITHUB_OUTPUT"
 
+      # merge/2.1 (the new look, still being tested): its own package and name, so
+      # it installs next to the everyday Nuvio Legacy+ and never touches its data.
+      - name: Side-by-side test app (merge/2.1)
+        if: github.ref == 'refs/heads/merge/2.1'
+        run: |
+          echo "NUVIO_APP_SUFIXO=.v21" >> "$GITHUB_ENV"
+          sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Nuvio Legacy+ 2.1</string>#' android/app/src/main/res/values/strings.xml
+          grep -n app_name android/app/src/main/res/values/strings.xml
+
       # The same signing key on every build, so each one installs over the
       # previous one (and the in-app update works). Standard debug keystore
       # (alias androiddebugkey, password android) kept in a secret.

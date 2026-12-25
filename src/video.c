@@ -4618,16 +4618,8 @@ const char *video_cabecalhos(void) { return cabsHttp; }
 // "useSeekableRanges", que comprovadamente funcionam. Quem parseia e libcbe, e
 // nao o umediaserver. E `luna-send` por ssh nao imprime resposta NENHUMA nesta
 // TV, nem de getSystemTime, entao tambem nao serve de sonda.
-<<<<<<< 2a6f33c22
-static void montarHttpHeader(char *dst, unsigned tam) {
-  char copia[1024], ref[320], ua[320], ck[320];
-||||||| 20df29935
-static void montarHttpHeader(char *dst, unsigned tam) {
-  char copia[512], ref[320], ua[320], ck[320];
-=======
 static void montarTransmissao(char *dst, unsigned tam, double inicioSeg) {
-  char copia[512], ref[320], ua[320], ck[320];
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  char copia[1024], ref[320], ua[320], ck[320];
   char *l, *ctx = NULL;
   int algum = 0, bloco = 0;
   dst[0] = 0; ref[0] = 0; ua[0] = 0; ck[0] = 0;
@@ -4781,20 +4773,10 @@ static int tocarInternoInicio(const char *url, int comDV, double inicioSeg) {
   seiBrancoX = seiBrancoY = seiMinLum = seiMaxLum = seiMaxCLL = seiMaxFALL = 0;
   vuiPrim = vuiTrans = vuiMatriz = 2;
   // A afirmacao de DV da fonte escolhida sobrevive ao reset: e ela que o bind
-<<<<<<< 2a6f33c22
-  // descreve ao tv.display. Sem ela, toda sessao nasceria "none".
-  vidDV = dvPedido;
-  cronPediu = 1; cronLoad = 0; cronQuadro = 0; nv_firstframe_reset(&cronPrimeiro);
-||||||| 20df29935
-  // descreve ao tv.display. Sem ela, toda sessao nasceria "none".
-  vidDV = dvPedido;
-  cronPediu = 1; cronLoad = 0; cronQuadro = 0;
-=======
   // descreve ao tv.display. Sem ela, toda sessao nasceria "none". E respeita
   // o comDV: recarregar "sem HDR" nao pode voltar a afirmar DV no bind.
   vidDV = dvPedido && comDV ? 1 : 0;
-  cronPediu = 1; cronLoad = 0; cronQuadro = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  cronPediu = 1; cronLoad = 0; cronQuadro = 0; nv_firstframe_reset(&cronPrimeiro);
   clock_gettime(CLOCK_MONOTONIC, &t0Pedido);
   // windowId "window_id_dummy" NAO e enfeite: com string vazia o load responde
   // returnValue:true, aloca mediaId e nunca busca o arquivo. Falha muda.

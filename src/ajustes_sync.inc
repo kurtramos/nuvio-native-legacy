@@ -7,20 +7,14 @@ static int ajustePortavel(int op) {
   if (!CHAVE[op] || CHAVE[op][0] == '-') return 0;
   switch (op) {
     // Experimental DV7 conversion stays on this TV, outside account sync.
-    case AJ_MINIATURA_RES: case AJ_DV7: case AJ_SOURCE_BADGE_POSITION: case AJ_DV7_MAPPING: case AJ_DV_AUDIO: case AJ_MP4_BD_TEST: return 0;
+    case AJ_MINIATURA_RES: case AJ_DV7: case AJ_SOURCE_BADGE_POSITION: case AJ_DV7_MAPPING: case AJ_DV_AUDIO: case AJ_DV_AUDIO_FIXO: case AJ_MP4_BD_TEST: return 0;
     case AJ_UPDATE_NOTIFICATIONS: case AJ_REMEMBER_PROFILE: return 0;
-    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE: case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO: case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: return 0;
+    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE: case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO: case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: case AJ_EXT_AUDIO_BUFOR: return 0;
     case AJ_AMPLIAR_UI: case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG:
     case AJ_GPU_EFEITOS: case AJ_ITENS_FILEIRA:
     case AJ_TAMANHO_UI: case AJ_TAMANHO_AJUSTES: case AJ_ESCALA_TEXTO:
-<<<<<<< 2a6f33c22
-    case AJ_INTERFACE_MODO: case AJ_MIC_BUSCA: case AJ_TECLADO_ANDROID:
-    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
-||||||| 20df29935
-    case AJ_INTERFACE_MODO: case AJ_MIC_BUSCA: case AJ_TECLADO_ANDROID:
-=======
     case AJ_INTERFACE_MODO: case AJ_MIC_BUSCA: case AJ_TECLADO_ANDROID: case AJ_PECA:
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
     case AJ_HDR_INTERFACE: case AJ_HDR_UI: case AJ_ESMAECER: case AJ_BRILHO_PLAYER:
     case AJ_PROPORCAO_PADRAO: case AJ_LOGO_TRAILER:
     case AJ_DV: case AJ_ATMOS:
@@ -39,17 +33,9 @@ static int ajustePortavel(int op) {
     case AJ_LIVETV_RES: case AJ_LIVETV_FORMATO: case AJ_LIVETV_ESPERA:
     case AJ_LIVETV_MODO: case AJ_LIVETV_PROXY: case AJ_LIVETV_SUGERIR: case AJ_TIMESHIFT_LOCAL:
     case AJ_EPG_MEMORIA:
-<<<<<<< 2a6f33c22
-    case AJ_ENVIO_AUTO: case AJ_MEDIDOR: case AJ_ESTAT_TAMANHO: case AJ_ESTAT_LADO:
+    case AJ_ENVIO_AUTO: case AJ_VAITOCAR: case AJ_MEDIDOR: case AJ_ESTAT_TAMANHO: case AJ_ESTAT_LADO:
     case AJ_VIDRO_QUALIDADE: case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_LT_FORMATO: case AJ_LT_FRACO:
-||||||| 20df29935
-    case AJ_ENVIO_AUTO: case AJ_MEDIDOR: case AJ_ESTAT_TAMANHO: case AJ_ESTAT_LADO:
-    case AJ_VIDRO_QUALIDADE: case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA:
-=======
-    case AJ_ENVIO_AUTO: case AJ_VAITOCAR: case AJ_MEDIDOR: case AJ_ESTAT_TAMANHO: case AJ_ESTAT_LADO:
-    case AJ_VIDRO_QUALIDADE: case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA:
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       return 0;
     default: return 1;
   }

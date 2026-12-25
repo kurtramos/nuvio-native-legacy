@@ -51,10 +51,7 @@ extern __attribute__((weak)) int farol_fileira_usuario_ativa(const char *chave);
 #include "artereserva.h"
 #include "artefontes.h"
 #include "idbase.h"
-<<<<<<< 2a6f33c22
 #include "livetv_regras.h"
-||||||| 20df29935
-=======
 #include "idcanal.h"
 // Dubles de teste que incluem descoberta.c sozinha nao precisam montar toda a
 // tabela de ids longos. Nos builds reais src/idcanal.c forte vence esta
@@ -63,7 +60,6 @@ extern __attribute__((weak)) int farol_fileira_usuario_ativa(const char *chave);
 __attribute__((weak)) int idcanal_curto(const char *id, char *dst, size_t n) {
   (void)id; (void)dst; (void)n; return 0;
 }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include "cwfrente.h"
 #include "servidores.h"
 #include "plex.h"
@@ -9811,6 +9807,9 @@ static int mesclarEstavel(CatEp *eps, int n, int cap, int item, int antigos) {
   return k;
 }
 
+// Merge mode for a base that is a source addon's file list: the other list's
+// text (DESC_MESCLA_TEXTO) and only its art.
+#define DESC_MESCLA_ARQUIVOS 3
 static int publicarEpisodiosEscolhidos(const char *corpo, int alvoItem,
                                        const char *titulo, const char *sobre,
                                        int modo, TempsPub *tp, int cedo,
@@ -9834,6 +9833,13 @@ static int publicarEpisodiosEscolhidos(const char *corpo, int alvoItem,
   if (tp && n) {
     if (totalNoCorpo > n) temporadasDoCorpo(corpo, tp);
     else temporadasDosEps(eps, n, tp);
+  }
+  if (modo == DESC_MESCLA_ARQUIVOS) {
+    // A source addon's file list carries no episode art (MediaFusion sends the
+    // poster as every thumbnail): the other list's still, or the series
+    // backdrop when there is none (detail.c).
+    for (int i = 0; i < n; i++) eps[i].thumb[0] = 0;
+    modo = DESC_MESCLA_TEXTO;
   }
   if (sobre && n) mesclarEpisodiosJson(eps, n, sobre, modo);
   alvoItem = epPublicacaoIniciar(alvoItem);
@@ -10651,7 +10657,7 @@ static int episodiosDoCatalogo(int alvoItem, const char *titulo, const char *ser
   }
   // Uma lista real menor do addon conserva os pares do Cinemeta e aplica
   // o texto localizado, como episodiosDoAddon.
-  int modo = arq[fonte] ? DESC_MESCLA_TEXTO : DESC_MESCLA_VAZIOS;
+  int modo = arq[fonte] ? DESC_MESCLA_ARQUIVOS : DESC_MESCLA_VAZIOS;
   if (!ajustes_meta_externo() && outro >= 0 && !arq[fonte] && nEp[outro] > nEp[fonte]) {
     int addon = fonte; fonte = outro; outro = addon;
     modo = DESC_MESCLA_TEXTO;
@@ -10806,7 +10812,7 @@ static void *buscarEps(void *u) {
   if (corpoExt) { corpo = corpoExt; ehFilme = 0; }
   }
   if (!corpo || preCede(meuId)) { metaFontesLiberar(&mf); free(corpo); epConcluir(); return NULL; }
-<<<<<<< 2a6f33c22
+  if (!ehFilme) epCorpoGuardar(serie, corpo);
   // O addon que PUBLICOU o item chama de outra coisa na propria ficha
   // ("sport", "events", "tv"...): o tipo dele fica. Virar "series" fazia o
   // /stream sair como /stream/series/<id>, tipo que esse addon nao declara,
@@ -10823,12 +10829,6 @@ static void *buscarEps(void *u) {
   if (nTipos > 1 && (catalogoVivo || (tipoAddon[0] && strcmp(tipoAddon, "movie") && strcmp(tipoAddon, "series")))) {
     printf("[desc] %s: tipo '%s' do addon mantido (nao vira filme nem serie)\n", it->titulo, orig->tipo);
   } else if (nTipos > 1) {
-||||||| 20df29935
-  if (nTipos > 1) {
-=======
-  if (!ehFilme) epCorpoGuardar(serie, corpo);
-  if (nTipos > 1) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     const char *resolvido = ehFilme ? "movie" : "series";
     printf("[desc] %s: tipo '%s' do catalogo resolvido como '%s' pelo /meta\n",
            it->titulo, orig->tipo, resolvido);

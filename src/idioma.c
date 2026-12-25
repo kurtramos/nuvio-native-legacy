@@ -115,17 +115,14 @@ static const char *const TAB_ZHTW[] = {
 static const char *const TAB_AR[] = {
 #include "idioma_ar.h"
 };
-<<<<<<< 2a6f33c22
+static const char *const TAB_CA[] = {
+#include "idioma_ca.h"
+};
 static const char *const TAB_FIL[] = {
 #include "idioma_fil.h"
 };
 static const char *const TAB_KO[] = {
 #include "idioma_ko.h"
-||||||| 20df29935
-=======
-static const char *const TAB_CA[] = {
-#include "idioma_ca.h"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 };
 #undef T
 // Uma tabela com o numero errado de linhas desalinharia TODAS as traducoes
@@ -188,16 +185,12 @@ _Static_assert(sizeof TAB_ZHTW / sizeof *TAB_ZHTW == sizeof TAB / sizeof *TAB,
                "idioma_zhtw.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
 _Static_assert(sizeof TAB_AR / sizeof *TAB_AR == sizeof TAB / sizeof *TAB,
                "idioma_ar.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
-<<<<<<< 2a6f33c22
+_Static_assert(sizeof TAB_CA / sizeof *TAB_CA == sizeof TAB / sizeof *TAB,
+               "idioma_ca.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
 _Static_assert(sizeof TAB_FIL / sizeof *TAB_FIL == sizeof TAB / sizeof *TAB,
                "idioma_fil.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
 _Static_assert(sizeof TAB_KO / sizeof *TAB_KO == sizeof TAB / sizeof *TAB,
                "idioma_ko.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
-||||||| 20df29935
-=======
-_Static_assert(sizeof TAB_CA / sizeof *TAB_CA == sizeof TAB / sizeof *TAB,
-               "idioma_ca.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // A traducao da entrada `i` no idioma `lg` (nunca IDIOMA_PT). Valor vazio cai no
 // ingles: uma entrada nova ainda sem traducao aparece em ingles, nao em branco.
@@ -233,13 +226,9 @@ static const char *traduzida(int i, int lg) {
     case IDIOMA_ZHCN: r = TAB_ZHCN[i]; break;
     case IDIOMA_ZHTW: r = TAB_ZHTW[i]; break;
     case IDIOMA_AR: r = TAB_AR[i]; break;
-<<<<<<< 2a6f33c22
+    case IDIOMA_CA: r = TAB_CA[i]; break;
     case IDIOMA_FIL: r = TAB_FIL[i]; break;
     case IDIOMA_KO: r = TAB_KO[i]; break;
-||||||| 20df29935
-=======
-    case IDIOMA_CA: r = TAB_CA[i]; break;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     default: break;
   }
   return r && *r ? r : TAB[i].en;
@@ -369,15 +358,10 @@ static void conferirOrdem(void) {
 #define I18N_CACHE 1024
 static struct { unsigned long long h; unsigned n; int idx; } cache[I18N_CACHE];
 
-<<<<<<< 2a6f33c22
 // So para o fio que pediu: outro fio que monte um aviso nesse instante o traduz.
 static int i18nPausado;
 static pthread_t i18nPausou;
 void i18n_pausar(int pausar) { if (pausar) i18nPausou = pthread_self(); i18nPausado = pausar; }
-||||||| 20df29935
-static int i18nPausado;
-void i18n_pausar(int pausar) { i18nPausado = pausar; }
-=======
 #include "audioext_pt.inc"
 static const char *audioextPt(const char *s) {
   int lo = 0, hi = (int)(sizeof AUDIOEXT_PT / sizeof *AUDIOEXT_PT) - 1;
@@ -388,7 +372,6 @@ static const char *audioextPt(const char *s) {
   }
   return s;
 }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 const char *i18n(const char *s) {
   int lo = 0, hi = TAB_N - 1;
   unsigned long long h = 1469598103934665603ull;
@@ -396,11 +379,7 @@ const char *i18n(const char *s) {
   const unsigned char *p;
   int lg;
   if (!s || !*s) return s;
-<<<<<<< 2a6f33c22
   if (i18nPausado && pthread_equal(i18nPausou, pthread_self())) return s;
-||||||| 20df29935
-  if (i18nPausado) return s;
-=======
   // Compatibilidade com os chamadores que ainda usam o nome antigo. Somente
   // chaves inteiras de interface, pois titulos e sinopses tambem passam aqui.
   if (strchr("AEFMNOTUVa", *s) && strstr(s, "Farol")) {
@@ -449,7 +428,6 @@ const char *i18n(const char *s) {
     for (d = 0; d < sizeof DESKTOP / sizeof *DESKTOP; d++)
       if (!strcmp(s, DESKTOP[d][0])) { s = DESKTOP[d][1]; break; } }
 #endif
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   lg = ajustes_idioma();
   if (lg == IDIOMA_PT) return audioextPt(s);
   if (ordemOk < 0) conferirOrdem();

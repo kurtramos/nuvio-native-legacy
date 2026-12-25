@@ -1,4 +1,4 @@
-// DVR (nosso, pre-2.1) — parte pura. Ver dvrnucleo.h e dvr.h.
+// DVR (nosso, pre-2.1) — parte pura. Ver dvrnucleo.h e dvrlegacy.h.
 #include "dvrnucleo.h"
 #include <ctype.h>
 #include <stdio.h>

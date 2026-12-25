@@ -1628,16 +1628,8 @@ static void aj2EditorEscolha(GfxRect m) {
   if (m.w - 104 - pw - 56 < 560) pw = 0;
   lx = m.x + 52; lw = pw > 0 ? m.w - 104 - pw - 56 : m.w - 104;
   vis = (int)((aj2EditorBase(m) - y) / passo);
-<<<<<<< 2a6f33c22
-  if (vis < ((uxMulti(uxOp) || uxOp==AJ_BUFFER)?1:3)) vis = (uxMulti(uxOp) || uxOp==AJ_BUFFER)?1:3;
-  primeiro = uxPendente - vis / 2;
-||||||| 20df29935
-  if (vis < ((uxOp==AJ_GUIA_CATEGORIAS || uxOp==AJ_BUFFER)?1:3)) vis = (uxOp==AJ_GUIA_CATEGORIAS || uxOp==AJ_BUFFER)?1:3;
-  primeiro = uxPendente - vis / 2;
-=======
-  if (vis < (uxOp==AJ_GUIA_CATEGORIAS?1:3)) vis = uxOp==AJ_GUIA_CATEGORIAS?1:3;
+  if (vis < (uxMulti(uxOp)?1:3)) vis = uxMulti(uxOp)?1:3;
   primeiro = penIdx - vis / 2;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (primeiro + vis > n) primeiro = n - vis;
   if (primeiro < 0) primeiro = 0;
 #ifdef NV_TOUCH_UI
@@ -1666,16 +1658,8 @@ static void aj2EditorEscolha(GfxRect m) {
     // Acima do que a RAM desta TV suporta: o rotulo fica puro e apagado, com o motivo a direita.
     if (uxOp == AJ_TEX_MB && texAcima(val)) snprintf(t, sizeof t, "%s", i18n(o->valores[val]));
     if (ajPontEditor) {
-<<<<<<< 2a6f33c22
-      PonteiroFn ac = uxOp == AJ_TEX_MB && texAcima(i) ? NULL : ajPontEdValor;
-      PonteiroFn ativar = uxMulti(uxOp) || uxOp==AJ_IPTV_CONTA || ajIptvMenu(uxOp) ? ajIptvToqueEscolher : NULL;
-||||||| 20df29935
-      PonteiroFn ac = uxOp == AJ_TEX_MB && texAcima(i) ? NULL : ajPontEdValor;
-      PonteiroFn ativar = uxOp==AJ_GUIA_CATEGORIAS || uxOp==AJ_IPTV_CONTA || ajIptvMenu(uxOp) ? ajIptvToqueEscolher : NULL;
-=======
       PonteiroFn ac = uxOp == AJ_TEX_MB && texAcima(val) ? NULL : ajPontEdValor;
-      PonteiroFn ativar = uxOp==AJ_GUIA_CATEGORIAS || uxOp==AJ_IPTV_CONTA || ajIptvMenu(uxOp) ? ajIptvToqueEscolher : NULL;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+      PonteiroFn ativar = uxMulti(uxOp) || uxOp==AJ_IPTV_CONTA || ajIptvMenu(uxOp) ? ajIptvToqueEscolher : NULL;
 #ifdef NV_TOUCH_UI
       if (ajTelaCheia())
         ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, y0, aj2EditorBase(m), ac, ativar, val, 0);
@@ -1683,31 +1667,13 @@ static void aj2EditorEscolha(GfxRect m) {
 #endif
         ponteiro_alvo(r.x, r.y, r.w, r.h, ac, ativar, val, 0);
     }
-<<<<<<< 2a6f33c22
-    if (foco) ajFocoLinha(r, uxOp==AJ_BUFFER && uxBufferConexoesDisponivel()?20:28, 1, 1);
-    else if(uxOp==AJ_BUFFER && uxBufferConexoesDisponivel())gfx_anel(r,20.0f/r.h,1,1,1,1,0.12f);
-    if(uxMulti(uxOp) && i<uxNCategorias) {
-||||||| 20df29935
-    if (foco) ajFocoLinha(r, uxOp==AJ_BUFFER && uxBufferConexoesDisponivel()?20:28, 1, 1);
-    else if(uxOp==AJ_BUFFER && uxBufferConexoesDisponivel())gfx_anel(r,20.0f/r.h,1,1,1,1,0.12f);
-    if(uxOp==AJ_GUIA_CATEGORIAS && i<uxNCategorias) {
-=======
     if (foco) ajFocoLinha(r, 28, 1, 1);
-    if(uxOp==AJ_GUIA_CATEGORIAS && val<uxNCategorias) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    if(uxMulti(uxOp) && val<uxNCategorias) {
       // A dedicated trailing checkbox cannot overlap the two text lines.
       float textoX=r.x+30,limite=fmaxf(1,r.w-104);
-<<<<<<< 2a6f33c22
       // Grupos e contas da pessoa vao crus; as listas prontas (AJ_IPTVORG) trazem texto do app.
       TxtLinha nome=(uxOp==AJ_IPTVORG?ajTxtC:ajTxtCru)(TXT_V2_ROT,t,limite);
-      TxtLinha conta=(uxOp==AJ_IPTVORG?ajTxtC:ajTxtCru)(TXT_V2_24,uxCategorias[i].conta,limite);
-||||||| 20df29935
-      TxtLinha nome=ajTxtC(TXT_V2_ROT,t,limite);
-      TxtLinha conta=ajTxtC(TXT_V2_24,uxCategorias[i].conta,limite);
-=======
-      TxtLinha nome=ajTxtC(TXT_V2_ROT,t,limite);
-      TxtLinha conta=ajTxtC(TXT_V2_24,uxCategorias[val].conta,limite);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+      TxtLinha conta=(uxOp==AJ_IPTVORG?ajTxtC:ajTxtCru)(TXT_V2_24,uxCategorias[val].conta,limite);
       float yy=r.y+(r.h-nome.h-conta.h-4)*0.5f;
       txt_desenhar_alpha(nome,textoX,yy,foco?1.0f:0.88f);
       txt_desenhar_alpha(conta,textoX,yy+nome.h+4,0.55f);
@@ -1745,13 +1711,7 @@ static void aj2EditorEscolha(GfxRect m) {
         txt_desenhar_alpha(m, mx - m.w, r.y + (96 - m.h) * 0.5f, 0.5f);
       }
     }
-<<<<<<< 2a6f33c22
-    if (!uxMulti(uxOp) && i == uxOriginal && uxOp!=AJ_IPTV_ACOES && uxOp!=AJ_IPTV_EXCLUIR && (!ajIptvGerenciador(uxOp) || ajIptvDoTipo(ajIptvTipo(uxOp),i)==iptv_conta_indice())) {
-||||||| 20df29935
-    if (uxOp!=AJ_GUIA_CATEGORIAS && i == uxOriginal && uxOp!=AJ_IPTV_ACOES && uxOp!=AJ_IPTV_EXCLUIR && (!ajIptvGerenciador(uxOp) || ajIptvDoTipo(ajIptvTipo(uxOp),i)==iptv_conta_indice())) {
-=======
-    if (uxOp!=AJ_GUIA_CATEGORIAS && val == uxOriginal && uxOp!=AJ_IPTV_ACOES && uxOp!=AJ_IPTV_EXCLUIR && (!ajIptvGerenciador(uxOp) || ajIptvDoTipo(ajIptvTipo(uxOp),val)==iptv_conta_indice())) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    if (!uxMulti(uxOp) && val == uxOriginal && uxOp!=AJ_IPTV_ACOES && uxOp!=AJ_IPTV_EXCLUIR && (!ajIptvGerenciador(uxOp) || ajIptvDoTipo(ajIptvTipo(uxOp),val)==iptv_conta_indice())) {
       TxtLinha s = ajTxt(TXT_V2_28, "Salvo");
       float sx = r.x + r.w - 30 - s.w;
       txt_desenhar_alpha(s, sx, r.y + (r.h - s.h) * 0.5f, 0.55f);
@@ -2003,16 +1963,11 @@ static void aj2InspetorDiferencas(void) {
 static int ajModalOutroAberto(void) {
   return riscoFolha || afCt.passo || frAberta || capFolha || debFolhaOp || hcAberta || ajVinculoAtivo() ||
          pfTela || teclado_aberto() || registro_envio_aberto() || registro_legal_aberto() || apoioAberto || byokEditorAberto ||
-         addonsui_folha_aberta();
+         addonsui_folha_aberta() ||
+         // as folhas do Legacy+: o feed do LegacyTube, o Meu perfil, a Arena e a troca de versao
+         desconFolha || gcFolha || ovFolha || ltfFolha || cpfAberta || arfModo;
 }
 static int ajModalAberto(void) {
-<<<<<<< 2a6f33c22
-  return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || riscoFolha || desconFolha || gcFolha || ovFolha || frAberta || capFolha || ltfFolha || cpfAberta || arfModo || hcAberta || ajVinculoAtivo() ||
-         pfTela || teclado_aberto() || registro_envio_aberto() || apoioAberto;
-||||||| 20df29935
-  return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || riscoFolha || frAberta || capFolha || hcAberta || ajVinculoAtivo() ||
-         pfTela || teclado_aberto() || registro_envio_aberto() || apoioAberto;
-=======
   return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || ajModalOutroAberto() ||
          triSheetModo > 0 || triBuscaAuthOp >= 0;
 }
@@ -2028,7 +1983,6 @@ static float ajModalFundoOpacidade(int modal) {
   if (t <= 0.0f) return 1.0f;
   float k = anim_suave(t);
   return k > 0.0f ? 0.16f + 0.84f * (1.0f - k) : 1.0f;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 #ifdef NV_TOUCH_UI
 // Inline pointer editing (Confirm/Cancel footer, Mobile hit targets) is Mobile only.
@@ -2124,14 +2078,8 @@ static void ajDesenharTela(void) {
     gfx_sem_transformar();
   }
   gfx_opacidade_grupo = 1.0f;
-<<<<<<< 2a6f33c22
-  if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !desconFolha && !gcFolha && !ovFolha && !teclado_aberto()) ajVeuModal();
-||||||| 20df29935
-  if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !teclado_aberto()) ajVeuModal();
-=======
-  if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !teclado_aberto() &&
+  if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !desconFolha && !gcFolha && !ovFolha && !teclado_aberto() &&
       !triSheetModo && triBuscaAuthOp < 0) ajVeuModal();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   // O aviso mora no rodape da lista (aj2RodapeA3); com o editor por cima (ou na
   // lista de diferencas, que nao tem rodape de aviso) ele vai na base do painel.
   if (uxAviso[0] && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && (aj2EdVisto || uxIndice < 2)) {

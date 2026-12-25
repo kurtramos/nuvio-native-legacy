@@ -166,14 +166,10 @@ static const struct { const char *cod, *serie, *filme, *hl, *gl, *ceid; } PAR[ID
   { "zhcn", "剧集", "电影", "zh-CN", "CN", "CN:zh-Hans" },
   { "zhtw", "影集", "電影", "zh-TW", "TW", "TW:zh-Hant" },
   { "ar", "مسلسل", "فيلم", "ar", "SA", "SA:ar" },
-<<<<<<< 2a6f33c22
-  { "fil", "serye", "pelikula", "fil", "PH", "PH:fil" },
-  { "ko", "드라마", "영화", "ko", "KR", "KR:ko" },
-||||||| 20df29935
-=======
   // Google News tem edicao em catala (redireciona hl=ca para ca-ES).
   { "ca", "sèrie", "pel·lícula", "ca", "ES", "ES:ca" },
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  { "fil", "serye", "pelikula", "fil", "PH", "PH:fil" },
+  { "ko", "드라마", "영화", "ko", "KR", "KR:ko" },
 };
 _Static_assert(sizeof PAR / sizeof *PAR == IDIOMA_N, "noticias.c: uma linha de PAR por IDIOMA_* (idiomacod.h)");
 

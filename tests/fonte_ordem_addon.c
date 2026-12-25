@@ -119,10 +119,6 @@ int ajustes_fonte_texto_addon(void) { return 0; }
 int ajustes_fonte_texto_selos(void) { return 0; }
 int debrid_ativo(void) { return 1; }
 // list cache check (streams.c cacheLoteConferir): no service answers here
-<<<<<<< 2a6f33c22
-int debrid_servico_disponivel(int q) { (void)q; return 0; }
-||||||| 20df29935
-=======
 static int realDebrid, premiumize;
 int debrid_servico_disponivel(int q) {
   return (realDebrid && q == DEBRID_RD) || (premiumize && q == DEBRID_PM);
@@ -139,7 +135,6 @@ int debrid_resolver_servico_cache(int servico, const char *hash, int arquivo,
   snprintf(url, tam, "https://video.invalid/next.mp4");
   return 1;
 }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 void debrid_contexto_capturar(DebridContexto *c) { (void)c; }
 void debrid_contexto_entrar(const DebridContexto *c) { (void)c; }
 void debrid_contexto_sair(void) {}

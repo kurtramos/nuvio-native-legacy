@@ -2469,13 +2469,7 @@ static GLuint compila(GLenum tipo, const char *src) {
 // Mali-G52 sem cache o link de todos juntos segurava a tela preta por 12 s e
 // quem desligou o vidro (o padrao) nunca o desenha.
 static GLuint vsProg;
-<<<<<<< 2a6f33c22
-static GLuint quadVbo;   // the one quad every gfx_rect draws (gfx_iniciar)
 static void gfx_lote_encerrar(void);
-static int progMontar(int m) {
-||||||| 20df29935
-static int progMontar(int m) {
-=======
 static GLuint quadVbo = 0;
 static GLuint loteProg = 0, loteVbo = 0;
 static float loteTelaAnt[2] = { -1.0f, -1.0f }, loteGAnt[4] = { -1.0f, 0.0f, 0.0f, 0.0f };
@@ -2493,7 +2487,6 @@ static int gfxVtex;
 static int linkOcorreu;
 int gfx_link_ocorreu(void) { int r = linkOcorreu; linkOcorreu = 0; return r; }
 static int progMontarDef(Programa *dst, int m, int usarBayer, const char *defs) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   GLuint vs = vsProg;
   char fonte[14000];
   const char *cabSemPref = FS_CABECA + (sizeof(NV_GLSL_PREFIXO) - 1);
@@ -2641,19 +2634,8 @@ int gfx_iniciar(void) {
   // restaurar por quadro.
   {
     static const GLfloat quad[] = { 0,0, 1,0, 0,1, 1,1 };
-<<<<<<< 2a6f33c22
-    GLuint vbo = 0;
-    glGenBuffers(1, &vbo);
-    quadVbo = vbo;   // gfx_lote_desenhar binds its own buffer and comes back to this one
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-||||||| 20df29935
-    GLuint vbo = 0;
-    glGenBuffers(1, &vbo);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-=======
     glGenBuffers(1, &quadVbo);
     glBindBuffer(GL_ARRAY_BUFFER, quadVbo);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     glBufferData(GL_ARRAY_BUFFER, sizeof quad, quad, GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
@@ -2706,10 +2688,7 @@ void gfx_encerrar(void) {
   loteFalhou = 0;
   for (int m = 0; m < GFX_NMODOS; m++)
     if (progs[m].prog) { glDeleteProgram(progs[m].prog); progs[m].prog = 0; }
-<<<<<<< 2a6f33c22
   gfx_lote_encerrar();
-||||||| 20df29935
-=======
   for (int i = 0; i < 2; i++) {
     if (progsB3Off[i].prog) glDeleteProgram(progsB3Off[i].prog);
     memset(&progsB3Off[i], 0, sizeof progsB3Off[i]);
@@ -2726,7 +2705,6 @@ void gfx_encerrar(void) {
   glDeleteTextures(3, fundoTab.tex);   // 0 e ignorado
   free(fundoTab.px); free(fundoTab.ruido); memset(&fundoTab, 0, sizeof fundoTab);
   b3Ativo = -1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   progAtual = -1;
   heroM6Falhou = 0;
 }
@@ -4582,18 +4560,18 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
   }
 }
 
-<<<<<<< 2a6f33c22
 /* ===== Batched GFX_MARCA quads (subtitle texture atlas, 02/12/2026) =======
  * Apothecary OP on the S95C: ~250 gfx_rect per UI frame (each ~12 GL calls:
  * program, uniforms, bind, draw) and 100-150 texture uploads per new picture
  * held the UI at 20-30 fps. Here a picture is one vertex buffer and one draw
- * call per run of up to LOTE_UNIDADES atlas pages (each quad says which of the
+ * call per run of up to MLOTE_UNIDADES atlas pages (each quad says which of the
  * bound pages it reads: images of different pages interleave in libass's
  * order). The fragment is GFX_MARCA's: colour from the vertex, shape from the
  * texture's alpha. UV is highp: an atlas page is 1024 texels, more than
  * mediump (fp16 on Mali) resolves. */
-#define LOTE_UNIDADES 8   /* GLES2 guarantees 8 fragment texture units */
-static const char *LOTE_VS =
+/* mlote*: o lote de GFX_MARCA. O lote* logo abaixo e o dos glifos de texto. */
+#define MLOTE_UNIDADES 8   /* GLES2 guarantees 8 fragment texture units */
+static const char *MLOTE_VS =
   NV_GLSL_PREFIXO
   "attribute vec2 aPos;\n"
   "attribute vec2 aUv;\n"
@@ -4607,7 +4585,7 @@ static const char *LOTE_VS =
   "  vUv = aUv; vCor = aCor; vPag = aPag;\n"
   "  gl_Position = vec4(aPos.x/uTela.x*2.0-1.0, 1.0-aPos.y/uTela.y*2.0, 0.0, 1.0);\n"
   "}\n";
-static const char *LOTE_FS =
+static const char *MLOTE_FS =
   NV_GLSL_PREFIXO
   "#ifdef GL_FRAGMENT_PRECISION_HIGH\n#define NV_HP highp\n#else\n#define NV_HP mediump\n#endif\n"
   "varying NV_HP vec2 vUv;\n"
@@ -4626,31 +4604,31 @@ static const char *LOTE_FS =
   "  }\n"
   "  gl_FragColor = vec4(vCor.rgb, vCor.a * a);\n"
   "}\n";
-#define LOTE_MAX_QUADS 4096   /* 16-bit indices: 4 vertices a quad */
-#define LOTE_FLOATS 9         /* per vertex: x, y, u, v, r, g, b, a, page */
-static GLuint loteProg, loteVbo, loteIbo;
-static GLint loteUTela = -1;
-static int loteFalhou, loteN, loteOk;
-static float *loteVert;
-static int loteVertCap;
-static unsigned loteVersao;
-static float loteEstado[11];
-static GfxRect loteCaixa;
+#define MLOTE_MAX_QUADS 4096   /* 16-bit indices: 4 vertices a quad */
+#define MLOTE_FLOATS 9         /* per vertex: x, y, u, v, r, g, b, a, page */
+static GLuint mloteProg, mloteVbo, mloteIbo;
+static GLint mloteUTela = -1;
+static int mloteFalhou, mloteN, mloteOk;
+static float *mloteVert;
+static int mloteVertCap;
+static unsigned mloteVersao;
+static float mloteEstado[11];
+static GfxRect mloteCaixa;
 long gfx_lote_chamadas, gfx_lote_quads, gfx_lote_envios;
 
-static int loteMontar(void) {
+static int mloteMontar(void) {
   GLint ok = 0, unidades = 0;
   GLuint p;
   unsigned short *ix;
   int i;
-  if (loteProg) return 1;
-  if (loteFalhou) return 0;
-  loteFalhou = 1;
+  if (mloteProg) return 1;
+  if (mloteFalhou) return 0;
+  mloteFalhou = 1;
   glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &unidades);
-  if (unidades < LOTE_UNIDADES) { printf("gfx lote: %d texture units, needs %d\n", (int)unidades, LOTE_UNIDADES); return 0; }
+  if (unidades < MLOTE_UNIDADES) { printf("gfx lote: %d texture units, needs %d\n", (int)unidades, MLOTE_UNIDADES); return 0; }
   p = glCreateProgram();
-  glAttachShader(p, compila(GL_VERTEX_SHADER, LOTE_VS));
-  glAttachShader(p, compila(GL_FRAGMENT_SHADER, LOTE_FS));
+  glAttachShader(p, compila(GL_VERTEX_SHADER, MLOTE_VS));
+  glAttachShader(p, compila(GL_FRAGMENT_SHADER, MLOTE_FS));
   glBindAttribLocation(p, 0, "aPos");
   glBindAttribLocation(p, 1, "aUv");
   glBindAttribLocation(p, 2, "aCor");
@@ -4659,23 +4637,23 @@ static int loteMontar(void) {
   glGetProgramiv(p, GL_LINK_STATUS, &ok);
   if (!ok) { char log[700]; glGetProgramInfoLog(p, 700, NULL, log); printf("gfx link lote: %s\n", log);
              glDeleteProgram(p); return 0; }
-  ix = (unsigned short *)malloc((size_t)LOTE_MAX_QUADS * 6u * sizeof *ix);
+  ix = (unsigned short *)malloc((size_t)MLOTE_MAX_QUADS * 6u * sizeof *ix);
   if (!ix) { glDeleteProgram(p); return 0; }
-  for (i = 0; i < LOTE_MAX_QUADS; i++) {
+  for (i = 0; i < MLOTE_MAX_QUADS; i++) {
     unsigned short b = (unsigned short)(i * 4);
     ix[i * 6 + 0] = b; ix[i * 6 + 1] = (unsigned short)(b + 1); ix[i * 6 + 2] = (unsigned short)(b + 2);
     ix[i * 6 + 3] = (unsigned short)(b + 2); ix[i * 6 + 4] = (unsigned short)(b + 1); ix[i * 6 + 5] = (unsigned short)(b + 3);
   }
-  glGenBuffers(1, &loteIbo);
-  glGenBuffers(1, &loteVbo);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, loteIbo);
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)LOTE_MAX_QUADS * 6u * sizeof *ix), ix, GL_STATIC_DRAW);
+  glGenBuffers(1, &mloteIbo);
+  glGenBuffers(1, &mloteVbo);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mloteIbo);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)MLOTE_MAX_QUADS * 6u * sizeof *ix), ix, GL_STATIC_DRAW);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
   free(ix);
-  loteProg = p;
-  loteUTela = glGetUniformLocation(p, "uTela");
+  mloteProg = p;
+  mloteUTela = glGetUniformLocation(p, "uTela");
   glUseProgram(p);
-  for (i = 0; i < LOTE_UNIDADES; i++) {
+  for (i = 0; i < MLOTE_UNIDADES; i++) {
     char nome[8];
     GLint u;
     snprintf(nome, sizeof nome, "uT%d", i);
@@ -4683,39 +4661,39 @@ static int loteMontar(void) {
     if (u >= 0) glUniform1i(u, i);
   }
   progAtual = -1;
-  loteFalhou = 0;
+  mloteFalhou = 0;
   return 1;
 }
 
 static void gfx_lote_encerrar(void) {
-  if (loteProg) glDeleteProgram(loteProg);
-  if (loteVbo) glDeleteBuffers(1, &loteVbo);
-  if (loteIbo) glDeleteBuffers(1, &loteIbo);
-  loteProg = loteVbo = loteIbo = 0; loteFalhou = 0; loteOk = 0; loteN = 0; loteVersao = 0;
-  free(loteVert); loteVert = NULL; loteVertCap = 0;
+  if (mloteProg) glDeleteProgram(mloteProg);
+  if (mloteVbo) glDeleteBuffers(1, &mloteVbo);
+  if (mloteIbo) glDeleteBuffers(1, &mloteIbo);
+  mloteProg = mloteVbo = mloteIbo = 0; mloteFalhou = 0; mloteOk = 0; mloteN = 0; mloteVersao = 0;
+  free(mloteVert); mloteVert = NULL; mloteVertCap = 0;
 }
 
-int gfx_lote_disponivel(void) { return loteMontar(); }
-int gfx_lote_unidades(void) { return LOTE_UNIDADES; }
+int gfx_lote_disponivel(void) { return mloteMontar(); }
+int gfx_lote_unidades(void) { return MLOTE_UNIDADES; }
 
 int gfx_lote_carregar(const GfxLoteQuad *q, int n, unsigned versao) {
   float est[11];
   int i;
-  loteOk = 0; loteN = 0;
-  if (n <= 0 || giroOn || !loteMontar()) return 0;
+  mloteOk = 0; mloteN = 0;
+  if (n <= 0 || giroOn || !mloteMontar()) return 0;
   est[0] = escAtiva; est[1] = (float)gfxTr.on; est[2] = gfxTr.ox; est[3] = gfxTr.oy; est[4] = gfxTr.s;
   est[5] = gfxTr.dx; est[6] = gfxTr.dy; est[7] = gfx_osd_mult; est[8] = gfx_hdr_ui; est[9] = gfx_opacidade_grupo;
   est[10] = (float)n;
-  if (!(versao && versao == loteVersao && !memcmp(est, loteEstado, sizeof est))) {
+  if (!(versao && versao == mloteVersao && !memcmp(est, mloteEstado, sizeof est))) {
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-    if (n > loteVertCap) {
-      float *nv = (float *)realloc(loteVert, (size_t)n * 4u * LOTE_FLOATS * sizeof *nv);
+    if (n > mloteVertCap) {
+      float *nv = (float *)realloc(mloteVert, (size_t)n * 4u * MLOTE_FLOATS * sizeof *nv);
       if (!nv) return 0;
-      loteVert = nv; loteVertCap = n;
+      mloteVert = nv; mloteVertCap = n;
     }
     for (i = 0; i < n; i++) {
       GfxRect r = { q[i].x, q[i].y, q[i].w, q[i].h };
-      float cr = q[i].r, cg = q[i].g, cb = q[i].b, ca = q[i].a, *v = loteVert + (size_t)i * 4u * LOTE_FLOATS;
+      float cr = q[i].r, cg = q[i].g, cb = q[i].b, ca = q[i].a, *v = mloteVert + (size_t)i * 4u * MLOTE_FLOATS;
       int k;
       GFX_TR_RECT(r.x, r.y, r.w, r.h);
       if (escAtiva != 1.0f) { r.x *= escAtiva; r.y *= escAtiva; r.w *= escAtiva; r.h *= escAtiva; }
@@ -4724,7 +4702,7 @@ int gfx_lote_carregar(const GfxLoteQuad *q, int n, unsigned versao) {
       if (gfx_hdr_ui < 0.999f) esmaecer_cor_hdr(gfx_hdr_ui, &cr, &cg, &cb, &ca);
       ca *= gfx_opacidade_grupo;
       for (k = 0; k < 4; k++) {
-        float ax = (float)(k & 1), ay = (float)(k >> 1), *w = v + k * LOTE_FLOATS;
+        float ax = (float)(k & 1), ay = (float)(k >> 1), *w = v + k * MLOTE_FLOATS;
         w[0] = r.x + ax * r.w; w[1] = r.y + ay * r.h;
         w[2] = ax ? q[i].u1 : q[i].u0; w[3] = ay ? q[i].v1 : q[i].v0;
         w[4] = cr; w[5] = cg; w[6] = cb; w[7] = ca; w[8] = q[i].pag;
@@ -4734,19 +4712,19 @@ int gfx_lote_carregar(const GfxLoteQuad *q, int n, unsigned versao) {
       if (r.x + r.w > x1) x1 = r.x + r.w;
       if (r.y + r.h > y1) y1 = r.y + r.h;
     }
-    glBindBuffer(GL_ARRAY_BUFFER, loteVbo);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)n * 4u * LOTE_FLOATS * sizeof(float)), loteVert, GL_STREAM_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, mloteVbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)n * 4u * MLOTE_FLOATS * sizeof(float)), mloteVert, GL_STREAM_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, quadVbo);
-    loteVersao = versao; memcpy(loteEstado, est, sizeof est);
-    loteCaixa = (GfxRect){ x0, y0, x1 - x0, y1 - y0 };
+    mloteVersao = versao; memcpy(mloteEstado, est, sizeof est);
+    mloteCaixa = (GfxRect){ x0, y0, x1 - x0, y1 - y0 };
     gfx_lote_envios++;
   }
-  loteN = n; loteOk = 1;
+  mloteN = n; mloteOk = 1;
   return 1;
 }
 
-static void lotePonteiros(size_t off) {
-  const GLsizei passo = LOTE_FLOATS * (GLsizei)sizeof(float);
+static void mlotePonteiros(size_t off) {
+  const GLsizei passo = MLOTE_FLOATS * (GLsizei)sizeof(float);
   glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, passo, (const void *)off);
   glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, passo, (const void *)(off + 8));
   glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, passo, (const void *)(off + 16));
@@ -4755,7 +4733,7 @@ static void lotePonteiros(size_t off) {
 
 void gfx_lote_desenhar(const GLuint *tex, int nTex, int primeiro, int n) {
   int u;
-  if (!loteOk || !tex || nTex <= 0 || nTex > LOTE_UNIDADES || n <= 0 || primeiro < 0 || primeiro + n > loteN) return;
+  if (!mloteOk || !tex || nTex <= 0 || nTex > MLOTE_UNIDADES || n <= 0 || primeiro < 0 || primeiro + n > mloteN) return;
   if (gfx_opacidade_grupo <= 0.0f) return;
   if (gfx_modos_desligados && ((gfx_modos_desligados >> (unsigned)GFX_MARCA) & 1ull)) return;
   /* What gfx_rect does before a GFX_MARCA draw: the pending backgrounds first. */
@@ -4763,9 +4741,9 @@ void gfx_lote_desenhar(const GLuint *tex, int nTex, int primeiro, int n) {
   if (ambPendente) gfx_ambiente_descarregar();
   /* The glass backdrop sees the batch as one draw over its box; the version
    * (a new picture, position or colour) is what makes it "changed". */
-  vidroDesenho(loteCaixa, tex[0], GFX_MARCA, (float)(loteVersao & 0xFFFu), 0, 0, 0, 1, 1, 1, 1);
-  if (progAtual != -2) { glUseProgram(loteProg); progAtual = -2; gfx_n_prog++; }
-  if (loteUTela >= 0) glUniform2f(loteUTela, uTelaW, uTelaH);
+  vidroDesenho(mloteCaixa, tex[0], GFX_MARCA, (float)(mloteVersao & 0xFFFu), 0, 0, 0, 1, 1, 1, 1, 0);
+  if (progAtual != -3) { glUseProgram(mloteProg); progAtual = -3; gfx_n_prog++; }
+  if (mloteUTela >= 0) glUniform2f(mloteUTela, uTelaW, uTelaH);
   /* Pages on units 1.. first, unit 0 last: it stays the active unit, as gfx_rect expects. */
   for (u = nTex - 1; u >= 0; u--) {
     glActiveTexture(GL_TEXTURE0 + (GLenum)u);
@@ -4773,15 +4751,15 @@ void gfx_lote_desenhar(const GLuint *tex, int nTex, int primeiro, int n) {
     gfx_n_bind++;
   }
   texAtual = tex[0];
-  glBindBuffer(GL_ARRAY_BUFFER, loteVbo);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, loteIbo);
+  glBindBuffer(GL_ARRAY_BUFFER, mloteVbo);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mloteIbo);
   glEnableVertexAttribArray(1);
   glEnableVertexAttribArray(2);
   glEnableVertexAttribArray(3);
   while (n > 0) {
-    int m = n > LOTE_MAX_QUADS ? LOTE_MAX_QUADS : n;
+    int m = n > MLOTE_MAX_QUADS ? MLOTE_MAX_QUADS : n;
     /* The indices always start at 0: the vertex window moves instead. */
-    lotePonteiros((size_t)primeiro * 4u * LOTE_FLOATS * sizeof(float));
+    mlotePonteiros((size_t)primeiro * 4u * MLOTE_FLOATS * sizeof(float));
     glDrawElements(GL_TRIANGLES, m * 6, GL_UNSIGNED_SHORT, (const void *)0);
     gfx_n_rect++;
     gfx_lote_chamadas++; gfx_lote_quads += m;
@@ -4800,8 +4778,7 @@ void gfx_lote_desenhar(const GLuint *tex, int nTex, int primeiro, int n) {
   ambIntacta = 0;
 }
 
-||||||| 20df29935
-=======
+
 #define LOTE_UV \
   "#ifdef GL_FRAGMENT_PRECISION_HIGH\n" \
   "varying highp vec2 vUv;\n" \
@@ -5384,7 +5361,6 @@ int gfx_sense_material(GfxRect r, float raioPx, int mat, float still, float p1, 
   ambIntacta = 0;
   return 1;
 }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) {
   gfx_rect(r, 0, GFX_COR, 0, 0, 0, raio, cr, cg, cb, ca);
@@ -7140,15 +7116,9 @@ void gfx_vidro_elevacao(GfxRect r, float foco, float a) {
 // passada (uFoco do GFX_SNAP), e o quadro sem veu e a fonte do vidro fosco.
 // fundo.c ainda confere UMA vez o pixel da tela contra a conta feita no CPU
 // e, se errar, volta ao desenho direto pela sessao (ver fundo.c).
-<<<<<<< 2a6f33c22
-#define CAN_N 3      // canais: 0 Arte borrada, 1 Frost, 2 LegacyMusic (a imersiva e o ambTex)
-||||||| 20df29935
-#define CAN_N 2      // canais: 0 Arte borrada, 1 Frost (a imersiva e o ambTex)
-=======
-#define CAN_N 3      // canais: 0 Arte borrada, 1 Frost (a imersiva e o ambTex),
-                     // 2 o degrade radial opaco de tela cheia (gfx_degrade_radial)
-#define CAN_RADIAL 2
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+#define CAN_N 4      // canais: 0 Arte borrada, 1 Frost, 2 LegacyMusic (GFX_CANAL_MUSICA; a imersiva e o ambTex),
+                     // 3 o degrade radial opaco de tela cheia (gfx_degrade_radial)
+#define CAN_RADIAL 3
 #define CAN_ALVOS 2  // conteudo parado: dois alvos alternados bastam
 static GLuint canTex[CAN_N][CAN_ALVOS], canFbo[CAN_N][CAN_ALVOS];
 static int canLado[CAN_N], canPronto[CAN_N], canLeve[CAN_N], canFalhou;
@@ -7634,11 +7604,7 @@ void gfx_furo(GfxRect r) {
   if (x1 <= x0 || y1 <= y0) return;
   gfx_furo_assin = gfx_furo_assin * 31u + (unsigned)x0 * 7919u + (unsigned)y0 * 104729u +
                    (unsigned)x1 * 1299709u + (unsigned)y1 * 15485863u + 1u;
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
   if (cenaModo == 1) return;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   GFX_OUTRO_INI();
   glEnable(GL_SCISSOR_TEST);
   glScissor(x0, y0, x1 - x0, y1 - y0);
@@ -8211,16 +8177,10 @@ void gfx_icone(GfxRect r, const char *nome, float cr, float cg, float cb, float 
     snprintf(cam, sizeof cam, "%s/%s.png", dirIcones, nome);
     // Pede pela largura de desenho: um icone de 38px nao precisa dos 128 do
     // arquivo, e o teto por uso e o que mantem o cache fora do vermelho.
-<<<<<<< 2a6f33c22
     // Como ICONE (tex_obter_icone_ui), nao como cartaz: fura o teto de itens
     // em voo e as filas de decode/envio, e sai por ultimo no despejo.
     t = tex_obter_icone_ui(cam, r.w);
-||||||| 20df29935
-    t = tex_obter_larg(cam, r.w);
-=======
-    t = tex_obter_larg(cam, r.w);
     ca *= iconeAcende(nome, t != 0);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   if (!t) return;
   gfx_tex_aspect_atual = 0.0f;   // o arquivo ja e quadrado

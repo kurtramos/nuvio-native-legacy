@@ -1974,7 +1974,7 @@ void legendasui_desenhar_secundaria(const LegendasGeo *g) {
                           alpha) ? 1.0f : alpha;
     for (i = 0; i < nl; i++) {
       TxtLinha l = ln[i].cor;
-      txt_desenhar_borda(ln[i].borda, xs[i], y, borda, a);
+      txt_desenhar_borda(ln[i].borda, xs[i], y, borda, 0.0f, a);
       txt_desenhar_alpha(l, xs[i], y, a);
       y += (float)l.h + (float)vao;
     }

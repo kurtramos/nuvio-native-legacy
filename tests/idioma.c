@@ -434,14 +434,8 @@ int main(void) {
   // Codigo ISO do idioma da interface (compara com o `language` do Trakt).
   { static const char *ISO[] = { "pt", "en", "ro", "uk", "ru", "fr", "de", "es",
       "it", "nl", "pl", "tr", "pt", "sv", "da", "no", "cs", "sk", "sl", "hu", "lt",
-<<<<<<< 2a6f33c22
       "bs", "sr", "bg", "el", "id", "vi", "ja", "zh", "zh", "ar",
-      "tl", "ko" };
-||||||| 20df29935
-      "bs", "sr", "bg", "el", "id", "vi", "ja", "zh", "zh", "ar" };
-=======
-      "bs", "sr", "bg", "el", "id", "vi", "ja", "zh", "zh", "ar", "ca" };
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+      "tl", "ko", "ca" };
     _Static_assert(sizeof ISO / sizeof *ISO == IDIOMA_N, "um ISO por IDIOMA_*");
     int i;
     for (i = 0; i < IDIOMA_N; i++)
@@ -465,11 +459,6 @@ int main(void) {
     if (!coment_mesmo_idioma("pt-br", "pt") || coment_mesmo_idioma("en", "pt")) {
       printf("FALHOU: coment_mesmo_idioma\n"); falhas++; } }
 
-<<<<<<< 2a6f33c22
-  // A tabela inteira, em cada idioma, e as letras soltas.
-||||||| 20df29935
-  // A tabela inteira, em cada idioma.
-=======
   // O proprio extrator entende precisao dinamica e tamanho longo: %.*s e
   // %lld nao podem passar como "sem marcador" nem virar %s/%d comum.
   { char m[64];
@@ -478,8 +467,7 @@ int main(void) {
     marcadores("%lld", m, sizeof m);
     if (strcmp(m, "%lld;")) { printf("FALHOU: marcador %%lld -> %s\n", m); falhas++; } }
 
-  // A tabela inteira, em cada idioma.
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  // A tabela inteira, em cada idioma, e as letras soltas.
   varredura();
   letrasSoltas();
   lg = IDIOMA_EN;

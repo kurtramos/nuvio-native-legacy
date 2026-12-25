@@ -17,9 +17,6 @@
 // While a slot is not made yet, the seek bar shows the nearest made tile
 // (up to 5 min away) with ITS own time, dimmed as "still loading".
 //
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
 // The whole feature only exists where the device can take it: the package
 // must link the motor's FFmpeg (decoders + MJPEG encoder + mpegts demuxer —
 // mini_motor_tem_ferramentas) AND memory must be enough by the SAME rule as
@@ -28,7 +25,6 @@
 // miniatura_tv_capaz). The RAM source is the one of ajEpgMemoriaAplicar:
 // tex_orcamento_info(), fallback SDL_GetSystemRAM().
 //
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // BLACK BARS (owner 27/11, every title): each tile finds the bars painted into
 // its own frame (miniatura_motor.c barEixo), cuts them and fills the 16:9 box;
 // a frame that fills the picture is left whole. Sets are saved as "-c" files.
@@ -161,49 +157,6 @@ static Uint32 batida;            // last pedir: the player still shows this titl
 static MiniProgress progresso;   // the player pill milestones (mini_progress)
 
 static long alvoScrub = -1; static Uint32 alvoTick;
-#ifdef NV_ANDROID
-#include "ajustes.h"
-// THUMBNAIL QUALITY (Android, 27/11/2026): Settings > Thumbnail quality. Automatic = Low (320 px) on a TV with up to
-// 2 GB of RAM, Medium (480) otherwise; High = 576 (the largest seek preview drawn: 384x216 at the 150 % interface
-// size). The CPU route pays for size in the shrink step (measured 08/11: ~23 ms a tile at 320 wide, ~70 at 640;
-// 27/11: a 480 set took 28 % longer than a 320 one), so Automatic never picks High here.
-static long memTotalMB(void);
-static int larguraCpu(void) {
-  switch (ajustes_miniatura_qualidade()) {
-    case 1: return 576;
-    case 2: return 480;
-    case 3: return 320;
-    default: { long mb = memTotalMB(); return mb > 0 && mb <= 2048 ? 320 : 480; }
-  }
-}
-#endif
-#ifdef NV_ANDROID
-// HARDWARE ENGINE HAND-OFF (test build 27/11/2026). miniatura_hw.c is obadevyh's on-device engine (hardware decoder
-// + GPU, batched keyframe reads, copy-first), dropped by the 2.0.9 merge and brought back for its hardware path
-// only. A title whose hardware decoder was created during the opening load (miniatura_preaquecer, player.c) goes to
-// it; every other title stays on this file's CPU route, unchanged. hwTitulo/hwUrl are touched by the render thread only.
-#include "miniatura_android.h"
-static void desligarCpu(void);
-static int hwTitulo;
-static char hwUrl[NV_MEDIA_URL_MAX];
-static long hwPosMs = -1; static Uint32 hwPosTick;
-#define HW_DECIDIR_MS 15000u      // longest wait for a pre-warm still opening the file before the CPU route
-static void hwSoltar(void) {
-  miniatura_preaquecer_cancelar();
-  if (!hwTitulo) return;
-  miniatura_provedor()->desligar();
-  hwTitulo = 0; hwUrl[0] = 0; hwPosMs = -1;
-}
-static void hwPedir(const char *imdb, int t, int e, long durMs, const char *url) {
-  const Stream *st = stream_item(stream_atual());
-  long ph = (long)(video_pos() * 1000.0);
-  int scrub = hwPosMs >= 0 && SDL_GetTicks() - hwPosTick < 1500;
-  SeekrFonte f = { imdb ? imdb : "", t, e, durMs, url, video_cabecalhos() ? video_cabecalhos() : "",
-                   st ? st->tamanhoBytes : 0, st ? st->videoHash : "", st ? st->arquivo : "",
-                   scrub ? hwPosMs : ph, ph, scrub };
-  miniatura_provedor()->pedir(&f);
-}
-#endif
 // CHAPTER STARTS (seekr_capitulos): made right after the scrub point, before
 // everything else, so the chapter row has its pictures within the first ~50 s
 // of playback. capFim[i] is where chapter i ends (the next start, or the end).
@@ -357,15 +310,6 @@ static int cacheDir(char *out, size_t n) {
 static int cacheNome(const char *fp, char *out, size_t n) {
   char d[600];
   if (!fp[0] || !cacheDir(d, sizeof d)) return 0;
-<<<<<<< 2a6f33c22
-#ifdef NV_ANDROID
-  { int w = larguraCpu();                         // sets of another size never mix: 320 keeps the old name
-    if (w != 320) { snprintf(out, n, "%s/%.32s-w%d-c.nvmt", d, fp, w); return 1; } }
-#endif
-||||||| 20df29935
-  snprintf(out, n, "%s/%.32s.nvmt", d, fp);
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   // "-c": tiles with black bars cut (owner 27/11); sets saved before are never mixed in and age out (cacheAparar).
   snprintf(out, n, "%s/%.32s-c.nvmt", d, fp);
   return 1;
@@ -581,7 +525,6 @@ static void *trabalhar(void *u) {
   long decLogKB = 0;               // decoder size last logged
   int corteN[5] = {0}, corteLog[4] = {-1, -1, -1, -1}, corteTiles = 0;   // black bars: tiles per MiniQuadro.corteFonte
   if (!l) goto fim;
-  rede_lateral(1);   // #385: thumbnails are a side read; a host that refused a connection is left alone
   l->j = j;
   snprintf(l->url, sizeof l->url, "%s", w->url);
   snprintf(l->cab, sizeof l->cab, "%s", w->cab);
@@ -611,13 +554,6 @@ static void *trabalhar(void *u) {
 
   m = mini_motor_abrir(lerFonte, l, l->total, erro, sizeof erro);
   if (!m) { printf("[miniatura] not made for this file: %s\n", erro); goto semPrevia; }
-  { MiniConfig cfg; mini_motor_config_padrao(&cfg);
-    cfg.corte = 1;   // black bars cut, every tile fills the 16:9 box (owner 27/11, all titles)
-#ifdef NV_ANDROID
-    cfg.largura = larguraCpu();
-    printf("[miniatura] CPU route, %dx%d thumbnails\n", cfg.largura, cfg.largura * 9 / 16); fflush(stdout);
-#endif
-    mini_motor_config(m, &cfg); }
   {
     // "Tamanho das miniaturas" (AJ_MINIATURA_RES): 0 keeps the 320-wide motor
     // default; the bigger tiles cost more decode and memory per slot.
@@ -822,13 +758,9 @@ static void *trabalhar(void *u) {
     printf("[miniatura] crop: %d tiles, seen %d, uneven %d, dark kept usual bars %d, dark not cut %d\n",
            corteTiles, corteN[1], corteN[2], corteN[3], corteN[4]);
   }
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
   pthread_mutex_lock(&mu);
   if (esgotou && j->feitos > 0) j->completo = 1;
   pthread_mutex_unlock(&mu);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   goto fim;
 semPrevia:
   pthread_mutex_lock(&mu);
@@ -864,49 +796,8 @@ static void estadoPublicar(const SeekrFonte *f) {
 static void prov_pedir(const SeekrFonte *f) {
   Trabalho *w;
   Job *j;
-<<<<<<< 2a6f33c22
-  pthread_t f;
-  // Tizen 4-5.5 (NuvioTpk40) makes thumbnails too since 25/11 (owner): those
-  // TVs are the ones the slow-TV limit (top of the file) is for.
-  if (!url || !*url) return;
-#ifdef NV_ANDROID
-  if (hwTitulo && strcmp(hwUrl, url)) hwSoltar();          // another title: the hardware engine lets go
-  if (hwTitulo && miniatura_provedor()->estado() == SEEKR_SEM_PREVIA) {
-    // The playing file was not usable there (codec, Dolby Vision profile, open failed): this file's CPU route.
-    printf("[miniatura] hardware engine gave up on this title: CPU route\n"); fflush(stdout);
-    hwSoltar();
-  }
-  if (!hwTitulo && ajustes_miniatura_gpu() && miniatura_provedor() && strcmp(urlAtual, url)) {
-    // The pre-warm decides: still running -> wait for the next heartbeat (at most HW_DECIDIR_MS); ended without a
-    // decoder (playback had started) -> this file's CPU route at once, never a title idle until a pause.
-    static char decidindo[NV_MEDIA_URL_MAX];
-    static Uint32 decidindoDesde;
-    int a = miniatura_hw_aceita(url);
-    if (a < 0) {
-      if (strcmp(decidindo, url)) { snprintf(decidindo, sizeof decidindo, "%s", url); decidindoDesde = SDL_GetTicks(); }
-      if (SDL_GetTicks() - decidindoDesde < HW_DECIDIR_MS) return;
-      a = 0;
-    }
-    decidindo[0] = 0;
-    if (a > 0) {
-      desligarCpu();                                      // keep the prewarm for hardware adoption
-      hwTitulo = 1; snprintf(hwUrl, sizeof hwUrl, "%s", url);
-      printf("[miniatura] title on the hardware engine (decoder created while opening)\n"); fflush(stdout);
-    } else {
-      printf("[miniatura] no hardware decoder from the opening load: CPU route for this title\n"); fflush(stdout);
-    }
-  }
-  if (hwTitulo) { hwPedir(imdb, t, e, durMs, url); return; }
-#endif
-||||||| 20df29935
-  pthread_t f;
-  // Tizen 4-5.5 (NuvioTpk40) makes thumbnails too since 25/11 (owner): those
-  // TVs are the ones the slow-TV limit (top of the file) is for.
-  if (!url || !*url) return;
-=======
   pthread_t ft;
   if (!f || !f->url || !*f->url) return;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   pthread_mutex_lock(&mu);
   estadoPublicar(f);
   // Same title still on screen: only the heartbeat.
@@ -965,21 +856,6 @@ static void prov_pedir(const SeekrFonte *f) {
   }
 }
 
-<<<<<<< 2a6f33c22
-static void desligarCpu(void);
-void seekr_desligar(void) {
-#ifdef NV_ANDROID
-  hwSoltar();
-#endif
-  desligarCpu();
-}
-
-static void desligarCpu(void) {
-  // The worker keeps its own reference: it saves the set to Drive and frees it.
-||||||| 20df29935
-void seekr_desligar(void) {
-  // The worker keeps its own reference: it saves the set to Drive and frees it.
-=======
 // Player thread only, on the reload path (player.c): the webOS load revision
 // drops pronto/tocando and the pedir gate closes — without this the worker
 // kept the stale pronto=1/tocando=1 and decoded with the decoder open until
@@ -989,7 +865,6 @@ void seekr_desligar(void) {
 // with the worker gone nothing consumes videoEst/batida — publishing to it
 // only refreshed a dead heartbeat.
 void miniatura_tv_fonte_estado(const SeekrFonte *f) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   pthread_mutex_lock(&mu);
   if (f && f->url && job && job->vivo && urlAtual[0] && !strcmp(urlAtual, f->url))
     estadoPublicar(f);
@@ -1009,51 +884,6 @@ static void prov_desligar(void) {
   texSoltar();
 }
 
-<<<<<<< 2a6f33c22
-// ------------------------------------------------------------------ seekr.h surface
-int seekr_estado(void) {
-  int r;
-#ifdef NV_ANDROID
-  if (hwTitulo) return miniatura_provedor()->estado();
-#endif
-  pthread_mutex_lock(&mu); r = estado; pthread_mutex_unlock(&mu); return r;
-}
-int seekr_tem_chave(void) { return 1; }          // nothing to configure: made on this TV
-void seekr_definir_chave(const char *c) { (void)c; }
-void seekr_chave_propria(int p) { (void)p; }
-int seekr_validar(const char *c) { (void)c; return 1; }
-void seekr_tentar_novamente(void) {}
-void seekr_definir_ajuste_ms(long ms) { (void)ms; }   // frames of this very file: no sync offset
-void seekr_ocioso(void) {
-#ifdef NV_ANDROID
-  if (hwTitulo) miniatura_provedor()->ocioso();
-#endif
-  // One line per scrub (owner 28/11, log 4: the lag diagnosis).
-  if (estN || estAdiadas > 0 || estCheio) {
-    printf("[miniatura] scrub uploads: %d (%.1f ms in all, worst %.1f ms), past the frame budget %d, no free slot %d\n",
-           estN, estMs, estPior, estAdiadas > 0 ? estAdiadas : 0, estCheio);
-    fflush(stdout);
-  }
-  estN = estAdiadas = estCheio = 0; estMs = estPior = 0.0;
-}
-void seekr_uso(SeekrUso *u) { if (u) memset(u, 0, sizeof *u); }
-const char *seekr_estado_rotulo(int est) {
-#ifdef NV_ANDROID
-  if (hwTitulo) return miniatura_provedor()->rotulo(est);
-#endif
-||||||| 20df29935
-// ------------------------------------------------------------------ seekr.h surface
-int seekr_estado(void) { int r; pthread_mutex_lock(&mu); r = estado; pthread_mutex_unlock(&mu); return r; }
-int seekr_tem_chave(void) { return 1; }          // nothing to configure: made on this TV
-void seekr_definir_chave(const char *c) { (void)c; }
-void seekr_chave_propria(int p) { (void)p; }
-int seekr_validar(const char *c) { (void)c; return 1; }
-void seekr_tentar_novamente(void) {}
-void seekr_definir_ajuste_ms(long ms) { (void)ms; }   // frames of this very file: no sync offset
-void seekr_ocioso(void) {}
-void seekr_uso(SeekrUso *u) { if (u) memset(u, 0, sizeof *u); }
-const char *seekr_estado_rotulo(int est) {
-=======
 // ------------------------------------------------------------------ SeekrProvedor
 static int provTemChave(void) { return 1; }          // nothing to configure: made on this TV
 static int provEstado(void) { int r; pthread_mutex_lock(&mu); r = estado; pthread_mutex_unlock(&mu); return r; }
@@ -1069,7 +899,6 @@ static void provOcioso(void) {
   estN = estAdiadas = estCheio = 0; estMs = estPior = 0.0;
 }
 static const char *provRotulo(int est) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   switch (est) {
     case SEEKR_BUSCANDO: return "Buscando miniaturas";
     case SEEKR_PRONTO: return "Miniaturas disponíveis";
@@ -1083,26 +912,11 @@ static const char *provRotulo(int est) {
 // SLOT_EM_TELA_MS is on screen (the strip, the chapter row and the held frame all
 // ask in one frame) and is never refilled under it: refilling it made one card
 // draw another's picture, the chapter row's twitch (owner 27/11).
-<<<<<<< 2a6f33c22
-typedef struct { GLuint tex; int slot, w, h; unsigned g; Uint32 uso, visto; } Slot;
-||||||| 20df29935
-typedef struct { GLuint tex; int slot; unsigned g; Uint32 uso; } Slot;
-=======
 typedef struct { GLuint tex; int slot, w, h; unsigned g; Uint32 uso, visto; long pts; } Slot;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #define SLOT_EM_TELA_MS 250u
 static Slot slots[SLOTS];
 static Uint32 relogioUso;
 static int quadroVelho;
-<<<<<<< 2a6f33c22
-int seekr_quadro_velho(void) {
-#ifdef NV_ANDROID
-  if (hwTitulo) return miniatura_provedor()->quadro_velho();
-#endif
-  return quadroVelho;
-||||||| 20df29935
-int seekr_quadro_velho(void) { return quadroVelho; }
-=======
 static int provVelho(void) { return quadroVelho; }
 
 // Releases every uploaded tile name. Draw thread only (the GL context must be
@@ -1114,7 +928,6 @@ static void texSoltar(void) {
     slots[i].tex = 0;
   }
   quadroVelho = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 static int slotTex(int k, unsigned g) {
@@ -1147,14 +960,7 @@ static int subN; static double subMs;
 // Uploads tile k (JPEG -> texture), keeping the slots in `proteger`. Draw thread.
 // `urgente`: the landing, past the budget. 1 = uploaded.
 static int subir(int k, unsigned g, const int *proteger, int np, int urgente) {
-<<<<<<< 2a6f33c22
-  unsigned char *copia = NULL; int n = 0;
-||||||| 20df29935
-static void subir(int k, unsigned g, const int *proteger, int np) {
-  unsigned char *copia = NULL; int n = 0;
-=======
   unsigned char *copia = NULL; int n = 0; long pts = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (subQuadro != gfx_quadro_n) { subQuadro = gfx_quadro_n; subN = 0; subMs = 0.0; }
   if (!urgente && subN > 0 && (subN >= SUBIR_MAX || subMs >= SUBIR_MS)) { estAdiadas++; return 0; }
   int alvo = slotLivre(g, proteger, np);
@@ -1197,12 +1003,7 @@ static void subir(int k, unsigned g, const int *proteger, int np) {
   gfx_tex_esquecer(0);
   SDL_FreeSurface(s);
   slots[alvo].slot = k; slots[alvo].g = g; slots[alvo].uso = ++relogioUso; slots[alvo].visto = 0;
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-  slots[alvo].slot = k; slots[alvo].g = g; slots[alvo].uso = ++relogioUso;
-=======
   slots[alvo].pts = pts;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   { double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
     subN++; subMs += ms; estN++; estMs += ms; if (ms > estPior) estPior = ms; }
   return 1;
@@ -1217,49 +1018,6 @@ static int vizinho(const Job *j, int k, int raio) {
   return -1;
 }
 
-<<<<<<< 2a6f33c22
-double seekr_encaixe(double posSeg, double de, double ate) {
-#ifdef NV_ANDROID
-  if (hwTitulo) return miniatura_provedor()->encaixe(posSeg, de, ate);
-#endif
-  double r = -1.0;
-  long pos = (long)(posSeg * 1000.0), lo = (long)(de * 1000.0), hi = (long)(ate * 1000.0);
-  pthread_mutex_lock(&mu);
-  if (job) {
-    int m = -1;
-    // Nearest made tile in range (the later one on a tie, as vizinho).
-    for (int k = 0; k < job->n; k++) {
-      if (!pronto(job, k) || job->tiles[k].pts < lo || job->tiles[k].pts > hi) continue;
-      if (m < 0 || labs(job->tiles[k].pts - pos) <= labs(job->tiles[m].pts - pos)) m = k;
-    }
-    // While tiles are still being made, a far one only stands in for this spot.
-    if (m >= 0 && (!job->vivo || labs(job->tiles[m].pts - pos) <= 10000L)) r = job->tiles[m].pts / 1000.0;
-  }
-  pthread_mutex_unlock(&mu);
-  return r;
-}
-
-// The made tile whose pts is t (a landing, seekr_encaixe), -1 none. Caller holds mu.
-static int exato(const Job *j, long pos) {
-  int k = (int)(pos / BASE_MS);
-  for (int d = -3; d <= 3; d++)
-    if (pronto(j, k + d) && labs(j->tiles[k + d].pts - pos) <= 50L) return k + d;
-  return -1;
-}
-
-// `lado` (a reel side card, seekr_quadro_lado): within the upload budget, and
-// never another card's picture in its place (owner 28/11, log 4).
-static int quadrosEm(double posSeg, int n, GLuint *texs, double *cueSeg, int lado) {
-#ifdef NV_ANDROID
-  if (hwTitulo) {
-    if (lado) return miniatura_provedor()->quadro_lado(posSeg, texs, cueSeg);   // the target stays the landing
-    hwPosMs = (long)(posSeg * 1000.0); hwPosTick = SDL_GetTicks();   // the scrub point, sent with the next pedir
-    return miniatura_provedor()->quadros(posSeg, n, texs, cueSeg);
-  }
-#endif
-||||||| 20df29935
-int seekr_quadros(double posSeg, int n, GLuint *texs, double *cueSeg) {
-=======
 static double provEncaixe(double posSeg, double de, double ate) {
   double r = -1.0;
   long pos = (long)(posSeg * 1000.0), lo = (long)(de * 1000.0), hi = (long)(ate * 1000.0);
@@ -1289,7 +1047,6 @@ static int exato(const Job *j, long pos) {
 // `lado` (a reel side card, seekr_quadro_lado): within the upload budget, and
 // never another card's picture in its place (owner 28/11, log 4).
 static int quadrosEm(double posSeg, int n, GLuint *texs, double *cueSeg, int lado) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   int quer[3], nq = 0, i, achou = 0, atualK = -1, antes = -1, depois = -1, longe = 0;
   unsigned g = 0;
   if (n < 1) return 0;
@@ -1344,47 +1101,12 @@ static int quadrosEm(double posSeg, int n, GLuint *texs, double *cueSeg, int lad
     // Not made yet (or still uploading): the last one shown, marked as old.
     int m = -1, c = n == 1 ? 0 : 1;
     for (i = 0; i < SLOTS; i++) if (slots[i].tex && slots[i].g == g && (m < 0 || slots[i].uso > slots[m].uso)) m = i;
-<<<<<<< 2a6f33c22
-    if (m >= 0) { texs[c] = slotUsar(m); achou = 1; quadroVelho = 1; }
-||||||| 20df29935
-    if (m >= 0) { texs[c] = slots[m].tex; achou = 1; quadroVelho = 1; }
-=======
     if (m >= 0) { texs[c] = slotUsar(m); if (cueSeg) cueSeg[c] = slots[m].pts / 1000.0; achou = 1; quadroVelho = 1; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   return achou;
 }
-<<<<<<< 2a6f33c22
-int seekr_quadros(double posSeg, int n, GLuint *texs, double *cueSeg) { return quadrosEm(posSeg, n, texs, cueSeg, 0); }
-int seekr_quadro_lado(double posSeg, GLuint *tex, double *cueSeg) { return quadrosEm(posSeg, 1, tex, cueSeg, 1); }
-
-// Loads the tile seekr_quadros(posSeg) would show, within the budget, without
-// drawing it or moving the tile maker's target: the reel asks for the tiles
-// around the next landing on frames with budget left (owner 28/11, log 4).
-void seekr_preparar(double posSeg) {
-#ifdef NV_ANDROID
-  if (hwTitulo) { miniatura_provedor()->preparar(posSeg); return; }
-#endif
-  int k, a = -1; unsigned g = 0;
-  long pos = (long)(posSeg * 1000.0);
-  if (subQuadro == gfx_quadro_n && (subN >= SUBIR_MAX || subMs >= SUBIR_MS)) return;
-  pthread_mutex_lock(&mu);
-  if (job && job->n > 0) {
-    g = job->g;
-    k = (int)((pos + BASE_MS / 2) / BASE_MS);
-    if (k >= job->n) k = job->n - 1;
-    if (k < 0) k = 0;
-    a = exato(job, pos);
-    if (a < 0) a = vizinho(job, k, job->n);
-  }
-  pthread_mutex_unlock(&mu);
-  if (a >= 0 && slotTex(a, g) < 0) subir(a, g, NULL, 0, 0);   // the budget was checked above
-}
-||||||| 20df29935
-=======
 static int provQuadros(double posSeg, int n, GLuint *texs, double *cueSeg) { return quadrosEm(posSeg, n, texs, cueSeg, 0); }
 static int provQuadroLado(double posSeg, GLuint *tex, double *cueSeg) { return quadrosEm(posSeg, 1, tex, cueSeg, 1); }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // Loads the tile seekr_quadros(posSeg) would show, within the budget, without
 // drawing it or moving the tile maker's target: the reel asks for the tiles
@@ -1422,29 +1144,7 @@ static void provCapitulos(const double *iniSeg, int n, double durSeg) {
 // JPEGs already in memory; at most two become textures per call, the ones
 // asked first first, so the row is filled within a few frames of opening and
 // a slide never waits (the caller asks for one card past each edge).
-<<<<<<< 2a6f33c22
-int seekr_capitulo_quadros(const int *idx, int n, GLuint *texs) {
-#ifdef NV_ANDROID
-  if (hwTitulo) {
-    int i, any = 0;
-    if (n > 16) n = 16;
-    for (i = 0; i < n; i++) {
-      long ms = -1;
-      texs[i] = 0;
-      pthread_mutex_lock(&mu);
-      if (idx[i] >= 0 && idx[i] < nCap) ms = capIni[idx[i]] + CAP_DENTRO_MS;
-      pthread_mutex_unlock(&mu);
-      // within the upload budget, as the CPU route's row (owner 28/11)
-      if (ms >= 0 && miniatura_provedor()->quadro_lado(ms / 1000.0, &texs[i], NULL) && texs[i]) any = 1;
-    }
-    return any;
-  }
-#endif
-||||||| 20df29935
-int seekr_capitulo_quadros(const int *idx, int n, GLuint *texs) {
-=======
 static int provCapituloQuadros(const int *idx, int n, GLuint *texs) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   int kk[16], pro[16], np = 0, i, subidos = 0;
   unsigned g;
   if (n > 16) n = 16;

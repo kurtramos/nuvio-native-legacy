@@ -112,14 +112,9 @@ static pthread_t fio;
 static int fioVivo, fioPronto;
 #ifdef NV_WEBOS
 // Worker handles are owned by the main thread, including their final join.
-<<<<<<< 2a6f33c22
-static int syncParando, fioPontoVivo;
-||||||| 20df29935
-=======
 // syncParando stops the account worker; pontoParando the progress upload,
 // which may still send the player's last position during app teardown.
 static int syncParando, pontoParando, fioPontoVivo;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static pthread_t fioPonto;
 #endif
 // A ENTREGA DO FIO DE SYNC PARA O PRINCIPAL (#203). `fioPronto` e
@@ -1630,12 +1625,7 @@ static void *rodar(void *u) {
   addonsCiclo = 0;
   copiaQuandoCiclo = 0;
   addonsLidosCiclo = 0;
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-  perfis_puxar_sessao(sessaoDoCiclo, usuarioDoCiclo, tokenDoCiclo);
-=======
   ajustesDetectarNoCiclo();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef NV_WEBOS
   rede_cancelamento_fio(&syncParando);
   if (!PRONTO_LER(syncParando))
@@ -2392,12 +2382,7 @@ static struct { int perfil; uint64_t sessao; } pontoPedido;
 static void *empurrarPonto(void *arg) {
   (void)arg;
 #ifdef NV_WEBOS
-<<<<<<< 2a6f33c22
-  rede_cancelamento_fio(&syncParando);
-||||||| 20df29935
-=======
   rede_cancelamento_fio(&pontoParando);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif
   syncprog_empurrar_sessao(pontoPedido.perfil, pontoPedido.sessao);
   __atomic_store_n(&pontoEmVoo, 0, __ATOMIC_RELEASE);
@@ -2406,12 +2391,7 @@ static void *empurrarPonto(void *arg) {
 void sync_sujar_progresso(void) {
   sujoProgresso = 1;
 #ifdef NV_WEBOS
-<<<<<<< 2a6f33c22
-  if (PRONTO_LER(syncParando)) return;
-||||||| 20df29935
-=======
   if (PRONTO_LER(pontoParando)) return;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif
   if (!sessao_logada() || !ajustes_hist_conta() || nuvem_freio_ativo() ||
       __atomic_exchange_n(&pontoEmVoo, 1, __ATOMIC_ACQUIRE)) return;
@@ -2774,15 +2754,11 @@ void sync_proteger_ajustes_locais(void) {
 void sync_esquecer_usuario(void) {
   // Reject old worker publications before any private cache is purged.
   perfis_invalidar_sessao();
-<<<<<<< 2a6f33c22
   // A LEGASYNC PRIMEIRO, antes de qualquer arquivo sair do disco (legasync.h).
   legasync_esquecer();
-||||||| 20df29935
-=======
   ajustesTemLocal = 0;   // depois: o fio do ciclo ainda o escreve na sessao velha
   mdblist_sync_logout();
   extras_definir_chave("");
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   cat_historico_contexto("", 0);
   // A ordem importa pouco, mas o CONJUNTO nao: cada linha aqui corresponde a
   // uma coisa que sobrevivia ao logout.
@@ -2949,22 +2925,6 @@ void sync_esquecer_usuario(void) {
   printf("[sync] dados do usuario apagados deste aparelho\n");
 }
 
-<<<<<<< 2a6f33c22
-void sync_encerrar(void) {
-#ifdef NV_WEBOS
-  // Prevent new transfers, interrupt pending ones and wait for libcurl's
-  // per-thread handles to be destroyed before process-wide atexit handlers.
-  PRONTO_PUBLICAR(syncParando, 1);
-  if (fioVivo) {
-    pthread_join(fio, NULL);
-    fioVivo = 0;
-  }
-  if (fioPontoVivo) {
-    pthread_join(fioPonto, NULL);
-    fioPontoVivo = 0;
-||||||| 20df29935
-void        sync_encerrar(void)    { }
-=======
 #ifdef NV_WEBOS
 // The stop flag cuts a transfer, but not a libcurl blocked inside the
 // firmware's DNS resolver (rede_pedido.inc). The exit gives the two workers
@@ -3042,7 +3002,6 @@ void sync_encerrar(void) {
       printf("[sync] exit: the progress upload did not stop within %u ms; leaving without it\n", SY_SAIDA_ESPERA_MS);
       fflush(stdout);
     }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
 #endif
 }

@@ -777,19 +777,13 @@ static void disparar(const Pedido *base,double dur,int novo){
   p=malloc(sizeof*p);if(!p)return;
   *p=*base;p->dur=dur;
   pthread_mutex_lock(&trava);
-<<<<<<< 2a6f33c22
-  if(novo){nTrechos=0;nRede=0;nCreditosLimitados=0;nCapTr=0;nCapPalp=0;redeAnime=0;refeitos=0;tentativas=0;
-    // Another episode: a new playback for the skip memory. The same episode asked
-    // again (its TMDB id came late, player.c introTmdbTardio) is not.
-    if(!temUltimo||strcmp(ultimo.id,p->id)||ultimo.imdbT!=p->imdbT||ultimo.imdbE!=p->imdbE)reproducao++;}
-||||||| 20df29935
-  if(novo){nTrechos=0;nRede=0;nCreditosLimitados=0;nCapTr=0;nCapPalp=0;redeAnime=0;refeitos=0;tentativas=0;}
-=======
   if(novo){
     marcasLimparCapitulos(p->id,p->t,p->e);
     nTrechos=nRede=nCreditosLimitados=nCapTr=nCapPalp=redeAnime=refeitos=tentativas=0;
+    // Another episode: a new playback for the skip memory. The same episode asked
+    // again (its TMDB id came late, player.c introTmdbTardio) is not.
+    if(!temUltimo||strcmp(ultimo.id,p->id)||ultimo.imdbT!=p->imdbT||ultimo.imdbE!=p->imdbE)reproducao++;
   }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   falhou=0;
   p->anime=animeDe(p->id,p->tmdb);
   p->g=++geracao;ultimo=*p;temUltimo=1;enviadoDur=dur;
@@ -1239,11 +1233,6 @@ int intro_botao_config(double pos,double agora,int osd,int focado,double*fim,int
   botaoVis=vis;botaoFim=fimPulo(idx);botaoTipo=trechos[idx].tipo;
   if(vis){if(fim)*fim=botaoFim;if(tipo)*tipo=botaoTipo;}
   pthread_mutex_unlock(&trava);return vis;
-}
-
-// Existing callers retain the all-buttons-enabled policy.
-int intro_botao(double pos,double agora,int osd,int focado,double*fim,int*tipo){
-  return intro_botao_config(pos,agora,osd,focado,fim,tipo,1,1,1);
 }
 
 // O que o ultimo intro_botao decidiu: as teclas pulam so o que esta na tela.

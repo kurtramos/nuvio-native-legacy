@@ -21,13 +21,7 @@ fi
 # assrender.c is included verbatim by the fixture so internal cache invariants can be checked.
 # shellcheck disable=SC2046
 "${CC:-cc}" "${flags[@]}" $(pkg-config --cflags libass fribidi sdl2 SDL2_ttf) \
-<<<<<<< 2a6f33c22
-  tests/ass_fontes_tarde.c src/assperf.c src/fontefamilias.c src/assfios.c src/memlog.c src/legfontes.c src/bidi.c src/plainass.c \
-||||||| 20df29935
-  tests/ass_fontes_tarde.c src/assperf.c src/assfios.c src/memlog.c src/legfontes.c src/bidi.c src/plainass.c \
-=======
-  tests/ass_fontes_tarde.c src/assperf.c src/assfios.c src/memlog.c tests/farol_ev_stub.c src/asspeso.c src/legfontes.c src/bidi.c src/plainass.c src/fontefamilias.c \
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  tests/ass_fontes_tarde.c src/assperf.c src/fontefamilias.c src/assfios.c src/memlog.c tests/farol_ev_stub.c src/asspeso.c src/legfontes.c src/bidi.c src/plainass.c \
   -o "$work/test" $(pkg-config --libs libass fribidi sdl2 SDL2_ttf) "${platform[@]}"
 # The late font must be one the system's font provider does not know (as on
 # the TV, which has none): the CC0 fixture.

@@ -62,4 +62,8 @@ void mv_desenhar(Uint32 agora);
 // guia escolher um canal (trocar/acrescentar).
 int  mv_pediu_tela_cheia(MvFonte *f);
 int  mv_pediu_guia(void);
+// guia.c, ao abrir: 1 = o guia vem para escolher um canal deste multiview (o de
+// antes, com "Adicionar ao multiview" nas opcoes; o Guia v5 tem o multiview
+// dele). Consome.
+int  mv_guia_escolher(void);
 #endif

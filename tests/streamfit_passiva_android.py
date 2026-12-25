@@ -58,44 +58,14 @@ def compile_player(tmp, extra=()):
     deps.append(jar("androidx.annotation", "annotation-jvm", "1.6.0"))
     deps.append(aar_jar("androidx.annotation", "annotation-experimental", "1.4.0", tmp))
     deps.append(jar("com.google.guava", "guava", "33.3.1-android"))
-<<<<<<< 2a6f33c22
-    sources = [kt / "NvPlayer.kt", kt / "ParaleloDataSource.kt", kt / "PassivoMedidor.kt", kt / "NuvioActivity.kt",
-               kt / "SaidaAudioSink.kt", kt / "ReservaAudio.kt", kt / "RecriaHdr.kt",
-               kt / "ArranqueVigia.kt", kt / "TouchViewport.kt", kt / "Tombstone.kt",
-               # F07: NvPlayer layers the seek cache and the gain processor
-               kt / "CacheSessao.kt", kt / "CacheMidia.kt", kt / "GanhoMath.kt", kt / "GanhoAudioProcessor.kt"]
-    # 06/11: the audio subtitle sync ported from NuvioTV-Reshaped (ReservaAudio.kt uses it).
-    sources += [kt / "audiosync" / n for n in ("AudioSpotSampler.kt", "AudioSubtitleSyncController.kt", "AudioSyncDecoder.kt",
-                                   "AudioSyncExtractors.kt", "AudioSyncTracker.kt", "DialogueSpotPlanner.kt", "Fft.kt",
-                                   "PlaybackAudioTap.kt", "SileroVad.kt", "SpeechAnalyzer.kt", "SpeechTimeline.kt",
-                                   "SubtitleAudioAligner.kt", "SubtitleCandidatePool.kt", "SubtitleSpeechTrack.kt",
-                                   "SyncLog.kt")] + \
-        [kt.parents[2] / "androidx" / "media3" / "decoder" / "ffmpeg" / "AudioSyncFfmpegDecoder.kt"]
-    # FFmpeg audio classes vendored from NuvioTV (Java, next to AudioSyncFfmpegDecoder.kt).
-    ffmpeg_java = kt.parents[2] / "androidx" / "media3" / "decoder" / "ffmpeg"
-    sources += sorted(ffmpeg_java.glob("*.java"))
-    java_roots = ["-Xjava-source-roots=" + str(kt.parents[2])]
-||||||| 20df29935
-    sources = [kt / "NvPlayer.kt", kt / "ParaleloDataSource.kt", kt / "PassivoMedidor.kt", kt / "NuvioActivity.kt",
-               kt / "SaidaAudioSink.kt", kt / "ReservaAudio.kt", kt / "RecriaHdr.kt",
-               kt / "ArranqueVigia.kt", kt / "TouchViewport.kt", kt / "Tombstone.kt",
-               # F07: NvPlayer layers the seek cache and the gain processor
-               kt / "CacheSessao.kt", kt / "CacheMidia.kt", kt / "GanhoMath.kt", kt / "GanhoAudioProcessor.kt"]
-    # 06/11: the audio subtitle sync ported from NuvioTV-Reshaped (ReservaAudio.kt uses it).
-    sources += [kt / "audiosync" / n for n in ("AudioSpotSampler.kt", "AudioSubtitleSyncController.kt", "AudioSyncDecoder.kt",
-                                   "AudioSyncExtractors.kt", "AudioSyncTracker.kt", "DialogueSpotPlanner.kt", "Fft.kt",
-                                   "PlaybackAudioTap.kt", "SileroVad.kt", "SpeechAnalyzer.kt", "SpeechTimeline.kt",
-                                   "SubtitleAudioAligner.kt", "SubtitleCandidatePool.kt", "SubtitleSpeechTrack.kt",
-                                   "SyncLog.kt")] + \
-        [kt.parents[2] / "androidx" / "media3" / "decoder" / "ffmpeg" / "AudioSyncFfmpegDecoder.kt"]
-    java_roots = []
-=======
     deps.append(jar("com.squareup.okhttp3", "okhttp", "4.12.0"))
     deps.append(jar("com.squareup.okio", "okio-jvm", "3.6.0"))
     deps.append(aar_jar("androidx.tvprovider", "tvprovider", "1.0.0", tmp))
     sources = sorted((root / "android/app/src/main/java").rglob("*.kt"))
-    java_roots = []
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    # FFmpeg audio classes vendored from NuvioTV (Java, next to AudioSyncFfmpegDecoder.kt).
+    ffmpeg_java = kt.parents[2] / "androidx" / "media3" / "decoder" / "ffmpeg"
+    sources += sorted(ffmpeg_java.glob("*.java"))
+    java_roots = ["-Xjava-source-roots=" + str(kt.parents[2])]
     if sdl.is_dir():
         java_roots += ["-Xjava-source-roots=" + str(sdl)]
         sources.append(sdl)

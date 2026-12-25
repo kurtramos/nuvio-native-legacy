@@ -1,16 +1,6 @@
 #include "streams.h"
-<<<<<<< 2a6f33c22
-#include "doador_plat.h"   // NV_DOADOR: hold OK on a source, the series memory
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#include "doador_plat.h"   // NV_DOADOR: donor audio on .tpk, webOS and Android
 #include "mkvfix.h"
-#else
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#include "mkvfix.h"
-#else
-#endif
-=======
 // Fixtures de teste que incluem/compilam streams.c sem linkar farolacao_fonte.c
 // precisam destes simbolos opcionais (mesmo padrao de descoberta.c).
 extern __attribute__((weak)) int farolacao_fonte_filtro_temporario(FonteFiltroConfig *out);
@@ -29,15 +19,10 @@ extern __attribute__((weak)) void aioui_inspecionar_em(int addonIdx, const char 
 #include "aiostreamsui.h"
 #include "addonmodo.h"
 #include "vaitocarui.h"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include "mediaurl.h"
-<<<<<<< 2a6f33c22
 #include "fontecab.h"
-||||||| 20df29935
-=======
 #include "fontescanais.h"
 #include "horafmt.h"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include "plrui.h"
 #include "plrcurva.h"
 #include "modal21.h"
@@ -106,18 +91,9 @@ static int navigationMove(SDL_Keycode);
 #include "rolagemtoque.h"
 #include "player.h"
 #include "audioext.h"
-<<<<<<< 2a6f33c22
 #ifdef NV_DOADOR
 #include "dts/doador_tpk.h"
-#else
 #endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#include "dts/doador_tpk.h"
-#else
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include "audioextlista.h"
 #include "audioinfo.h"
 #include "faixas.h"
@@ -570,17 +546,11 @@ int stream_lista_do_alvo(const char *id) {
   if (!id || !*id || !alvoLista[0] || n < 1) return 0;
   return !strcmp(alvoLista, id);
 }
-<<<<<<< 2a6f33c22
 int stream_alvo_atendido(const char *id, int buscando) {
   return id && *id && (!strcmp(alvoLista, id) || (buscando && !strcmp(alvoPedido, id)));
 }
 // The list on hand is the one asked for the title/episode on screen.
 int stream_lista_do_alvo_atual(void) { return alvoPedido[0] && stream_lista_do_alvo(alvoPedido); }
-||||||| 20df29935
-// The list on hand is the one asked for the title/episode on screen.
-int stream_lista_do_alvo_atual(void) { return alvoPedido[0] && stream_lista_do_alvo(alvoPedido); }
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static Stream contextoGuardado;
 void stream_contexto_guardado(const Stream *s) {
   if (s) contextoGuardado = *s;
@@ -596,7 +566,6 @@ void stream_definir_atual(int i) {
   // An explicit normal selection must not inherit an older saved source.
   if (atual >= 0) stream_contexto_guardado(NULL);
 }
-int stream_lista_do_alvo_atual(void) { return alvoPedido[0] && stream_lista_do_alvo(alvoPedido); }
 int stream_atual(void) { return atual; }
 const Stream *stream_fonte_reproducao(const char *url, const char *cabecalhos) {
   const Stream *selected = stream_item(atual);
@@ -740,32 +709,19 @@ enum { MOT_FICA, MOT_EXCLUIDA, MOT_FILTRO, MOT_FORA_CACHE, MOT_INFORMATIVA, MOT_
 static int foraCacheNoAuto(const Stream *s) {
   if (!s->foraCache) return 0;
   if (s->url[0] || !s->infoHash[0] || s->foraDebrid) return 1;
-<<<<<<< 2a6f33c22
-  return !debrid_ativo();
-||||||| 20df29935
-=======
   // Real-Debrid has no read-only cache question: its resolve adds the magnet
   // and leaves a not-ready torrent downloading in the account. With it active
   // (it is asked first) the add-on's "not cached" keeps the source out.
   return !debrid_ativo() || debrid_servico_disponivel(DEBRID_RD);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 static int motivoForaDoAuto(int i, const FonteFiltroConfig *filtro) {
   if (automaticaExcluida(i) ||
       (farolacao_fonte_abandonada && farolacao_fonte_abandonada(listaGeracao, i)))
     return MOT_EXCLUIDA;
   if (i < 0 || i >= n) return MOT_FICA;
-<<<<<<< 2a6f33c22
-  if (!canalFolha && (filtro ? !fontefiltro_permite(filtro, &lista[i].filtro) : !stream_filtro_permite(&lista[i]))) return MOT_FILTRO;
-  if (!lista[i].filtro.naoVod && foraCacheNoAuto(&lista[i])) return MOT_FORA_CACHE;
-||||||| 20df29935
-  if (!canalFolha && (filtro ? !fontefiltro_permite(filtro, &lista[i].filtro) : !stream_filtro_permite(&lista[i]))) return MOT_FILTRO;
-  if (!lista[i].filtro.naoVod && lista[i].foraCache) return MOT_FORA_CACHE;
-=======
   if (!canalFolha && (filtro ? !filtroPermiteStream(filtro, &lista[i]) : !stream_filtro_permite(&lista[i]))) return MOT_FILTRO;
   if (stream_nzb_pendente(&lista[i]) ||
       (!lista[i].filtro.naoVod && foraCacheNoAuto(&lista[i]))) return MOT_FORA_CACHE;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (ehInformativa(&lista[i])) return MOT_INFORMATIVA;
   if (incompatOculta(&lista[i]) || excedeDecoder(&lista[i])) return MOT_DECODER;
   if (fontesmortas_idade(&lista[i]) >= 0) return MOT_MORTA;
@@ -1109,7 +1065,6 @@ void stream_preparar_dica_p2p(const Stream *l, int qtd) {
   for (int i = 0; i < qtd; i++) {
     if (l[i].url[0] || !l[i].infoHash[0]) continue;
     atomic_store(&motorP2pParaDica, p2pmotor_disponivel());
-#ifdef NV_DOADOR
     return;
   }
 }
@@ -1125,40 +1080,49 @@ void stream_definir_lista(const Stream *l, int qtd) {
 // SERIES MEMORY OF THE AUDIO FROM ANOTHER VERSION (audioext.h): the list of a
 // later episode arrives (whole or add-on by add-on); the remembered version
 // is looked for in it. Same binge group and language first; without a group,
-// the same add-on, language, resolution and audio codec.
+// the same add-on and version name (an aggregator such as AIOStreams sends
+// many releases with no group); then the same add-on, language, resolution
+// and audio codec.
 static int (*filtroAddonAudioext)(const char *chave);
 void stream_audioext_filtro_addon(int (*fn)(const char *chave)) { filtroAddonAudioext = fn; }
+// 1 when the list on hand has a source from add-on `chave` (audioextaddons.c).
 int stream_lista_tem_addon(const char *chave) {
   if (!chave || !*chave) return 0;
   for (int indice = 0; indice < n; indice++) if (!strcmp(lista[indice].addonChave, chave)) return 1;
   return 0;
 }
+// Whether this build can play the audio of another version: the donor server
+// (dts/doador_tpk.h; doador_webos.c on LG), or a player that opens the other
+// file by itself (webOS converter, Android).
+static int outroAudioPode(void) {
 #if !defined(NV_TPK) && !defined(__EMSCRIPTEN__)
+  return 1;
+#elif defined(NV_DOADOR)
+  return doa_disponivel();
+#else
+  return 0;
+#endif
+}
 // DTS of another version with the DTS conversion off. The Android player needs
 // no conversion: passthrough or its own decoder.
 static int audioextSemDts(const AudioExtEntrada *e) {
-#ifdef NV_ANDROID
+#if defined(NV_ANDROID) || defined(NV_TPK)
   (void)e;
   return 0;
 #else
   return e->codec == AEXT_DTS && ajustes_dts_desligado();
 #endif
 }
-#endif
+static int nomeIgual(const Stream *s, const char *nome) {
+  char v[96];
+  audioext_nome_versao(s->rotulo, v, sizeof v);
+  return v[0] && !strcmp(v, nome);
+}
 static void audioextSerie(void) {
   AudioExtIdent id;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
-  if (!doa_disponivel() || !ajustes_audio_externo() || !alvoLista[0] || strcmp(alvoLista, alvoPedido)) return;
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
-  if (!doa_disponivel() || !ajustes_audio_externo() || !alvoLista[0] || strcmp(alvoLista, alvoPedido)) return;
-=======
-#if !defined(NV_TPK) && !defined(__EMSCRIPTEN__)
-  if (!ajustes_audio_externo() || !alvoLista[0] || strcmp(alvoLista, alvoPedido)) return;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  if (!outroAudioPode() || !ajustes_audio_externo() || !alvoLista[0] || strcmp(alvoLista, alvoPedido)) return;
   if (!audioext_serie_procura(alvoPedido, &id)) return;
-  int achou = -1, nivel = 0;
+  int achou = -1, nivel = 0, como = 0;
   for (int i = 0; i < n; i++) {
     AudioExtEntrada e;
     int lingua = 0, k;
@@ -1166,21 +1130,24 @@ static void audioextSerie(void) {
     stream_audioext_entrada(&lista[i], &e);
     if (!e.temUrl || e.hls || e.naoVideo || audioextSemDts(&e)) continue;
     for (int j = 0; j < e.nIdiomas; j++) if (ling_casa(e.idiomas[j], id.idioma)) lingua = 1;
+    // A version picked without a declared language ("Unknown"): the same kind.
     if (!id.idioma[0]) lingua = e.nIdiomas == 0;
     if (!lingua) continue;
     if (id.grupo[0] && !strcmp(lista[i].bingeGroup, id.grupo)) k = 3;
-    else if (!strcmp(lista[i].provedor, id.addon) && lista[i].altura == id.altura && e.codec == id.codec) k = 2;
+    else if (!strcmp(lista[i].provedor, id.addon) && id.nome[0] && nomeIgual(&lista[i], id.nome)) k = 2;
+    else if (!strcmp(lista[i].provedor, id.addon) && lista[i].altura == id.altura && e.codec == id.codec) k = 1;
     else continue;
     if (e.cache > 0) k += 4;   // the cached copy of the same release wins
-    if (k > nivel) { nivel = k; achou = i; }
+    if (k > nivel) { nivel = k; achou = i; como = k > 4 ? k - 4 : k; }
   }
-  if (achou >= 0) audioext_serie_achou(lista[achou].url, lista[achou].cabecalhos, lista[achou].rotulo);
-#else
-  (void)id;
-#endif
+  if (achou >= 0) {
+    printf("[ext-audio] series memory: found by %s\n", como == 3 ? "the same release group" : como == 2 ? "the same version name" : "the same add-on, resolution and codec");
+    audioext_serie_achou(lista[achou].url, lista[achou].cabecalhos, lista[achou].rotulo);
+  }
 }
 
 static int selosPacoteDa(Stream *s);
+static void textoAddonLimpar(void);
 static void selosAgendar(int ini, int qtd);
 // O que o addon disse do torrent (nome do arquivo, trackers) vai para o
 // resolvedor do debrid, que monta o magnet e escolhe o arquivo como o NuvioTV (2.0.9).
@@ -1217,6 +1184,7 @@ void stream_definir_lista_idade(const Stream *l, int qtd, Uint32 idade) {
   if (nova) dicasDebrid(nova, k);
   pthread_mutex_lock(&verTrava);
   free(lista); lista = nova; n = nova ? k : 0; atual = -1;
+  textoAddonLimpar();
   fitN = 0; // raw identities have been replaced; preserve an open snapshot
   free(chave); free(exib); chave = NULL; exib = NULL;
   if (n > 0) {
@@ -1257,14 +1225,6 @@ void stream_definir_lista_idade(const Stream *l, int qtd, Uint32 idade) {
   // resposta chega. O carimbo vem de quem pediu, em app.c, e e ele que permite
   // a qualquer consumidor perguntar "esta lista e do episodio que eu quero?".
   snprintf(alvoLista, sizeof alvoLista, "%s", alvoPedido);
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-#else
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#else
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   audioextSerie();
   if (!n) audioFiltroDescartar();
 }
@@ -1273,10 +1233,6 @@ void stream_invalidar(const char *porque) {
   if (n > 0) {
     printf("[fonte] %d fontes de %s descartadas: %s\n", n,
            alvoLista[0] ? alvoLista : "(sem alvo)", porque ? porque : "");
-#ifdef NV_DOADOR
-  audioextSerie();
-#else
-#endif
     fflush(stdout);
   }
   stream_definir_lista(NULL, 0);
@@ -1392,10 +1348,6 @@ void stream_lista_acrescentar(const Stream *l, int qtd, int ordemAddon) {
   // A linha em foco muda de lugar quando entra fonte acima dela (os grupos tem
   // altura variavel): guardada aqui e reposta no proximo montar().
   if (focoIdx >= 0) { focoFixo = focoIdx; focoFixoY = linhaAntes < nOrdem ? linhaTopo(linhaAntes) : 0; }
-#ifdef NV_DOADOR
-#else
-  audioextSerie();
-#endif
 }
 
 static int ordemDe(int i) {
@@ -1413,15 +1365,6 @@ const Stream *stream_item(int i) {
   return i >= 0 && i < n ? &lista[i] : NULL;
 }
 
-#ifdef NV_DOADOR
-#else
-int stream_lista_tem_addon(const char *k) {
-  if (!k || !*k) return 0;
-  for (int i = 0; i < n; i++) if (!strcmp(lista[i].addonChave, k)) return 1;
-  return 0;
-}
-
-#endif
 // Pontuacao da regra do dono, do mais forte para o mais fraco:
 //   MP4 4K Dolby Vision  >  4K Dolby Vision (qualquer container)
 //   >  4K  >  Dolby Vision  >  resolucao  >  ordem de chegada
@@ -1443,10 +1386,6 @@ static int alturaMax(void) {
   if (!q || !q[0]) return 0;
   if (!strcmp(q, "4K"))    return 2160;
   if (!strcmp(q, "1080p")) return 1080;
-#ifdef NV_DOADOR
-  audioextSerie();
-#else
-#endif
   if (!strcmp(q, "720p"))  return 720;
   return 0;                                  // "Automatica"
 }
@@ -1459,22 +1398,8 @@ static int cabeNaAltura(const Stream *s) {
   return !teto || !s->altura || s->altura <= teto;
 }
 
-#ifdef NV_DOADOR
-// 1 when the list on hand has a source from add-on `k` (audioextaddons.c).
-int stream_lista_tem_addon(const char *k) {
-  if (!k || !*k) return 0;
-  for (int i = 0; i < n; i++) if (!strcmp(lista[i].addonChave, k)) return 1;
-  return 0;
-}
-
-#else
-#endif
 #ifdef NV_VIDAA
 // TABELA DE REGRAS DA VIDAA (Hisense) -----------------------------------------
-#if defined(NV_TPK) || defined(NV_WEBOS)
-
-#else
-#endif
 //
 // Fonte: medicoes de TERCEIROS contra o navegador dela (NoobyGains /
 // stremio-vidaa-tv), NAO VERIFICADAS neste aparelho — trocar os pesos aqui
@@ -2532,16 +2457,10 @@ static int verificarUma(int i, Conferencia *c) {
     pthread_mutex_unlock(&verTrava);
     return 0;
   }
-<<<<<<< 2a6f33c22
-  if (!fontefiltro_permite(&c->filtro, &lista[i].filtro) || (!lista[i].filtro.naoVod && foraCacheNoAuto(&lista[i])) || excedeDecoder(&lista[i]) || fontesmortas_idade(&lista[i]) >= 0) {
-||||||| 20df29935
-  if (!fontefiltro_permite(&c->filtro, &lista[i].filtro) || (!lista[i].filtro.naoVod && lista[i].foraCache) || excedeDecoder(&lista[i]) || fontesmortas_idade(&lista[i]) >= 0) {
-=======
   if (stream_nzb_pendente(&lista[i]) ||
       (!canalFolha && !filtroPermiteStream(&c->filtro, &lista[i])) ||
       (!lista[i].filtro.naoVod && foraCacheNoAuto(&lista[i])) ||
       incompatOculta(&lista[i]) || excedeDecoder(&lista[i]) || fontesmortas_idade(&lista[i]) >= 0) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     pthread_mutex_unlock(&verTrava); return 0;
   }
   snprintf(url, sizeof url, "%s", lista[i].url);
@@ -2569,34 +2488,7 @@ static int verificarUma(int i, Conferencia *c) {
       } else c->abortou = 1;
       pthread_mutex_unlock(&verTrava);
     } else {
-<<<<<<< 2a6f33c22
-      pthread_mutex_lock(&verTrava);
-      if (nv_perfil_sessao_atual(c->sessao) && listaGeracao == c->geracao && i < n && fora) {
-        lista[i].foraCache = 1;
-        lista[i].foraDebrid = 1;
-        atomic_fetch_add(&folhaRevisao, 1);
-        lista[i].cacheNativo = 0;
-        // #205: se for a carta em foco na folha, ela muda de lugar no proximo
-        // montar(). Avisar o fio da UI, que prende o foco pelo indice (o
-        // mesmo focoFixo de stream_lista_acrescentar).
-        atomic_store(&foraCacheFoco, i);
-      }
-      pthread_mutex_unlock(&verTrava);
-||||||| 20df29935
-      pthread_mutex_lock(&verTrava);
-      if (nv_perfil_sessao_atual(c->sessao) && listaGeracao == c->geracao && i < n && fora) {
-        lista[i].foraCache = 1;
-        atomic_fetch_add(&folhaRevisao, 1);
-        lista[i].cacheNativo = 0;
-        // #205: se for a carta em foco na folha, ela muda de lugar no proximo
-        // montar(). Avisar o fio da UI, que prende o foco pelo indice (o
-        // mesmo focoFixo de stream_lista_acrescentar).
-        atomic_store(&foraCacheFoco, i);
-      }
-      pthread_mutex_unlock(&verTrava);
-=======
       if (fora) marcarForaCacheDebrid(i, c);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       printf("[fonte] %d torrent nao resolveu no debrid\n", i);
     }
   } else if (!url[0]) {
@@ -2841,10 +2733,10 @@ int stream_marcar_fora_cache_url(const char *url) {
     lista[i].foraDebrid = 1;
     achou = 1;
   }
+  if (achou) scanInvalidar();
   pthread_mutex_unlock(&verTrava);
   if (achou) {
     atomic_fetch_add(&folhaRevisao, 1);
-#ifdef NV_DOADOR
     // The host only: a debrid or AIOStreams path carries the download token
     // or the add-on's config (owner 25/11, beta: no tokens in the log).
     { const char *h = strstr(url, "://");
@@ -2853,9 +2745,6 @@ int stream_marcar_fora_cache_url(const char *url) {
       f = strchr(h, '/');
       int nh = f ? (int)(f - h) : (int)strlen(h);
       printf("[fonte] marked not cached by the audio of another source: %.*s/…\n", nh > 80 ? 80 : nh, h); }
-#else
-    printf("[fonte] marked not cached by the audio of another source: %.80s\n", url);
-#endif
     fflush(stdout);
   }
   return achou;
@@ -2871,26 +2760,6 @@ unsigned stream_lista_geracao(void) {
 }
 
 unsigned stream_lista_revisao(void) { return atomic_load(&folhaRevisao); }
-unsigned stream_revisao(void) { return stream_lista_revisao(); }
-int stream_marcar_fora_cache_url(const char *url) {
-  int achou = 0;
-  if (!url || !*url) return 0;
-  pthread_mutex_lock(&verTrava);
-  for (int indice = 0; indice < n; indice++) {
-    Stream *fonte = &lista[indice];
-    if (strcmp(fonte->url, url)) continue;
-    fonte->emCache = fonte->cacheNativo = 0;
-    fonte->cacheNegado = fonte->foraCache = fonte->foraDebrid = 1;
-    achou = 1;
-  }
-  if (achou) {
-    atomic_fetch_add(&folhaRevisao, 1);
-    scanInvalidar();
-  }
-  pthread_mutex_unlock(&verTrava);
-  return achou;
-}
-
 int stream_resolver_escolhida(int i, unsigned geracao, char *url, unsigned nu,
                               char *servico, unsigned ns, int *pct) {
   char infoHash[48], fontes[sizeof lista->fontes];
@@ -3199,17 +3068,9 @@ int stream_falha_tem_proxima(const FonteFalhaSessao *sessao, unsigned geracao, i
   Stream *fontes = NULL;
   FonteFalhaRota rota;
   int nc = 0, tem = 0;
-<<<<<<< 2a6f33c22
-  if (copia && falhaCandidatas(geracao, -1, 0, &c, &fontes, &nc))
-    tem = fontefalha_proxima(copia, c, nc, listaCompleta, &rota) != FONTEFALHA_FIM;
-||||||| 20df29935
-  if (copia && falhaCandidatas(geracao, -1, 0, &c, &fontes, &nc))
-    tem = fontefalha_proxima(copia, c, nc, 1, &rota) == FONTEFALHA_PROXIMA;
-=======
   sessaoFiltroTemporario(copia);
   if (copia && falhaCandidatas(geracao, -1, 0, &c, &fontes, &nc, NULL))
-    tem = fontefalha_proxima(copia, c, nc, 1, &rota) == FONTEFALHA_PROXIMA;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    tem = fontefalha_proxima(copia, c, nc, listaCompleta, &rota) != FONTEFALHA_FIM;
   for (int i = 0; i < nc; i++) free((void *)c[i].identidade);
   free(c); free(fontes); fontefalha_sessao_liberar(copia);
   return tem;
@@ -3685,121 +3546,6 @@ int stream_falha_aplicar(int indice, unsigned geracao, int servico, const char *
                                    nv_perfil_sessao_ler());
 }
 
-<<<<<<< 2a6f33c22
-// DEBRID CACHE OF THE LIST (owner 27/11/2026, LG log: AIO marked all 198
-// link-less torrents not cached). The link-less torrents of the list are asked
-// to TorBox and Premiumize in a batch, like NuvioTVSmart: cached ones turn
-// "In cache" and move up (auto-play starts from them), and a hash every active
-// service said no to is out (foraDebrid). Real-Debrid/AllDebrid cannot be asked
-// in a batch: with one of them active a "no" stays unknown, and the cache-only
-// resolve of auto-play answers for them. Runs before the auto-play pick (job
-// thread) and on a thread of its own while the source sheet is open. Each hash
-// is asked once per list, at most `max` per run. BLOCKS; needs a debrid
-// context on the thread.
-#define LOTE_MAX 200
-static _Atomic int loteRodando, loteDeNovo, loteFoco;
-static void cacheLoteConferir(uint64_t sessao, int max, int soAuto) {
-  int ativos = 0, servs[2], ns = 0, m = 0, sim = 0, nao = 0;
-  unsigned ger, t0 = SDL_GetTicks();
-  char (*hs)[48];
-  int *idx;
-  signed char *res;
-  unsigned char *ok, *naoDe;
-  for (int q = 0; q < DEBRID_N; q++) if (debrid_servico_disponivel(q)) ativos |= 1 << q;
-  if (ativos & (1 << DEBRID_TB)) servs[ns++] = DEBRID_TB;
-  if (ativos & (1 << DEBRID_PM)) servs[ns++] = DEBRID_PM;
-  if (!ns) return;
-  if (max > LOTE_MAX) max = LOTE_MAX;
-  hs = malloc(sizeof *hs * LOTE_MAX); idx = malloc(sizeof *idx * LOTE_MAX);
-  res = malloc(LOTE_MAX); ok = calloc(LOTE_MAX, 1); naoDe = calloc(LOTE_MAX, 1);
-  if (!hs || !idx || !res || !ok || !naoDe) goto fim;
-  pthread_mutex_lock(&verTrava);
-  if (!nv_perfil_sessao_atual(sessao)) { pthread_mutex_unlock(&verTrava); goto fim; }
-  ger = listaGeracao;
-  for (int k = 0; k < n && m < max; k++) {
-    int i = ORD(k);
-    Stream *s = &lista[i];
-    // Links (AIO proxying the debrid) and hashes the addon already calls
-    // cached are never asked: no call, no wait, for a setup that works.
-    if (s->url[0] || strlen(s->infoHash) < 32 || s->emCache || s->cacheConsultado || s->cacheNativo ||
-        s->foraDebrid) continue;
-    // For the pick, only what auto-play may play: allowed add-ons (owner
-    // 27/11; "use others" ones still get the cache-only resolve), the
-    // filters, nothing excluded or dead.
-    if (soAuto) {
-      int g = grupoDe(i);
-      if (g < 0 || g >= FR_GRUPO_OUTROS || motivoForaDoAuto(i, NULL) != MOT_FICA) continue;
-    }
-    s->cacheConsultado = 1;
-    snprintf(hs[m], sizeof hs[m], "%s", s->infoHash);
-    idx[m++] = i;
-  }
-  pthread_mutex_unlock(&verTrava);
-  if (!m) goto fim;
-  for (int a = 0; a < ns; a++) {
-    if (debrid_cache_lote(servs[a], (const char (*)[48])hs, m, res, 2500) <= 0) continue;
-    for (int j = 0; j < m; j++) {
-      if (res[j] == 1) ok[j] = 1;
-      else if (res[j] == 0) naoDe[j] |= (unsigned char)(1 << servs[a]);
-    }
-  }
-  pthread_mutex_lock(&verTrava);
-  if (nv_perfil_sessao_atual(sessao) && listaGeracao == ger) {
-    for (int j = 0; j < m; j++) {
-      int i = idx[j];
-      Stream *s;
-      if (i >= n || strcmp(lista[i].infoHash, hs[j])) continue;
-      s = &lista[i];
-      if (ok[j]) {
-        cacheConfirmar(s);
-        s->foraCache = 0;
-        sim++;
-      } else if (naoDe[j] && (int)naoDe[j] == ativos) {
-        s->emCache = 0; s->cacheNativo = 0; s->cacheNegado = 1;
-        s->foraCache = 1; s->foraDebrid = 1;
-        nao++;
-      }
-    }
-    atomic_fetch_add(&folhaRevisao, 1);
-    atomic_store(&loteFoco, 1);
-  }
-  pthread_mutex_unlock(&verTrava);
-  printf("[debrid] list cache check (%s%s%s): %d hash(es), %d cached, %d not cached, %d unknown (%u ms)\n",
-         ativos & (1 << DEBRID_TB) ? "TorBox" : "", ns > 1 ? "+" : "",
-         ativos & (1 << DEBRID_PM) ? "Premiumize" : "", m, sim, nao, m - sim - nao,
-         (unsigned)(SDL_GetTicks() - t0));
-  fflush(stdout);
-fim:
-  free(hs); free(idx); free(res); free(ok); free(naoDe);
-}
-typedef struct { DebridContexto d; uint64_t sessao; } LoteFio;
-static void *loteFio(void *u) {
-  LoteFio *f = u;
-  debrid_contexto_entrar(&f->d);
-  do {
-    atomic_store(&loteDeNovo, 0);
-    cacheLoteConferir(f->sessao, LOTE_MAX, 0);
-  } while (atomic_load(&loteDeNovo));
-  debrid_contexto_sair();
-  free(f);
-  atomic_store(&loteRodando, 0);
-  // A kick that arrived after the last pass looked at loteDeNovo only raised
-  // the flag (loteRodando was still set): run it now instead of losing it.
-  if (atomic_exchange(&loteDeNovo, 0)) loteDisparar();
-  return NULL;
-}
-static void loteDisparar(void) {
-  pthread_t t;
-  LoteFio *f;
-  if (atomic_exchange(&loteRodando, 1)) { atomic_store(&loteDeNovo, 1); return; }
-  f = malloc(sizeof *f);
-  if (!f) { atomic_store(&loteRodando, 0); return; }
-  debrid_contexto_capturar(&f->d);
-  f->sessao = nv_perfil_sessao_ler();
-  if (pthread_create(&t, NULL, loteFio, f) == 0) pthread_detach(t);
-  else { free(f); atomic_store(&loteRodando, 0); }
-||||||| 20df29935
-=======
 // Escolha MANUAL ja resolvida pela folha (#784): semeia a sessao com a
 // identidade/URL reais da fonte para o failover seguinte nao repeti-la e
 // contar o primeiro link como tentativa consumida. 0 se a fonte nao existe.
@@ -4279,7 +4025,6 @@ static int iaSerie(int *fila, int nf, FonteVerificar verificar, FonteFalhou falh
   }
   if (tocadas) *tocadas = conta;
   return -1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 int stream_primeira_boa_sessao(int tentativas, uint64_t sessao) {
@@ -4294,15 +4039,11 @@ int stream_primeira_boa_sessao(int tentativas, uint64_t sessao) {
   fontefalha_filtro(&c.filtro);
   Uint32 tVerif = 0;
   tentativas = fonteauto_tentativas(modo, tentativas);
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
   // A consulta ao worker de IA sai ANTES da conferencia de cache em lote: o
   // tempo dela e a janela natural em que a resposta chega sem custo — o play
   // ja esperava essa rede por causa propria. Uma vez por geracao, em fio
   // proprio, so com consentimento e vazao medida; nada aqui espera a API.
   iaDisparo(modo);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   // Cached torrents first: ask TorBox/Premiumize about the link-less ones.
   // The first 80 auto-play may play, in list order (two calls): that is what
   // the pick reaches; the open sheet asks about the rest.
@@ -5826,83 +5567,24 @@ static void arquivoDesenhar(const char *s, float x, float y, float w, int c, flo
 }
 
 
-<<<<<<< 2a6f33c22
 // MODO "DO ADDON" (Ajustes > Texto das fontes; dono, 02/10: "tem que ter a
 // opcao de receber pronto o texto que alguns addons mandam"). O titulo e o
-// `name` do addon, e embaixo a `description` linha a linha, como veio — o
-// AIOStreams do dono manda "11.1 GB | 30.1 Mbps |", o grupo, os idiomas e o
-// arquivo, cada um numa linha.
-//
-// TUDO A MOSTRA NA LINHA EM FOCO (dono, 17/11: "remove row limitation so all
-// info can be seen"). Antes: 5 linhas de descricao, 6 pecas por linha, 96 bytes
-// por peca e cada linha cortada na borda. Agora a linha em foco abre o nome e
-// a descricao inteiros, e a linha comprida QUEBRA em vez de ser cortada; fora
-// do foco ficam o primeiro trecho do nome e as 2 primeiras linhas, como antes.
-// O limite que sobra e o do parser (Stream.rotulo / Stream.descricao).
+// `name` do addon, e embaixo a `description` linha a linha, como veio.
 //
 // ICONES (formatador.h): os emojis e simbolos dos formatadores viram icone em
 // qualquer lugar do nome e da descricao, no estilo dos Ajustes (Padrao:
 // Twemoji em cores e o glifo dos simbolos; Minimalista: Lucide na cor do
-// texto). Bandeiras viram a bandeira. Emoji fora da lista some, como antes.
+// texto). Bandeiras viram a bandeira. Emoji fora da lista some.
+//
+// O cartao e o da 2.1: o nome sempre inteiro, a descricao com 2 linhas fora
+// do foco e inteira nele, a fileira de selos no lugar dela. Aqui moram so a
+// quebra e o desenho do texto (addonAlturas / blocoAddon).
 #define FOLHA_ADDON_FECHADA 2
 #define FOLHA_ADDON_LD     28.0f
 #define FOLHA_ADDON_TD     40.0f    // altura de cada trecho do nome
-#define FOLHA_ADDON_SELOS  30.0f    // fileira de selos (Ajustes: Badge position): selo 24 + 3/3
-// THE BADGE ROW ONLY WITH AN IMPORTED PACK (owner 25/11/2026): with "Do Nuvio"
-// the From addon rows carry no badge row at all (the add-on's own text already
-// says the resolution and HDR) and lay out as before the row existed. The
-// height follows the pack CHOICE, never its matching, so a pack that matches
-// late still never moves the list.
-// "Addon + selos" (ajustes_fonte_texto_selos) always has the row: the "Do Nuvio"
-// badge row (selosDoNuvio), at the Badge position the person chose. There the
-// default (Automatic) is UNDER the add-on text, like "Do Nuvio" (owner,
-// 12/12/2026; ajustes_selos_embaixo). The slot is reserved in the card height
-// either way (alturaLinha), so moving it never changes the list.
-static float addonSelosAlt(void) {
-  return selospacote_ativo() >= 0 || ajustes_fonte_texto_selos() ? FOLHA_ADDON_SELOS : 0.0f;
-}
-// No row = the name's first line stops short of the addon column, as "Bottom".
-static int addonSelosEmbaixo(void) {
-  return (selospacote_ativo() < 0 && !ajustes_fonte_texto_selos()) || ajustes_selos_embaixo();
-}
 #define ADDON_ICONE_W      30.0f    // 22 de icone + 8
 #define ADDON_BANDEIRA_W   30.0f    // 22 de bandeira (Twemoji, quadrada) + 8
 #define ADDON_GAP          18.0f    // depois de cada texto
-||||||| 20df29935
-// MODO "DO ADDON" (Ajustes > Texto das fontes; dono, 02/10: "tem que ter a
-// opcao de receber pronto o texto que alguns addons mandam"). O titulo e o
-// `name` do addon, e embaixo a `description` linha a linha, como veio — o
-// AIOStreams do dono manda "11.1 GB | 30.1 Mbps |", o grupo, os idiomas e o
-// arquivo, cada um numa linha.
-//
-// TUDO A MOSTRA NA LINHA EM FOCO (dono, 17/11: "remove row limitation so all
-// info can be seen"). Antes: 5 linhas de descricao, 6 pecas por linha, 96 bytes
-// por peca e cada linha cortada na borda. Agora a linha em foco abre o nome e
-// a descricao inteiros, e a linha comprida QUEBRA em vez de ser cortada; fora
-// do foco ficam o primeiro trecho do nome e as 2 primeiras linhas, como antes.
-// O limite que sobra e o do parser (Stream.rotulo / Stream.descricao).
-//
-// ICONES (formatador.h): os emojis e simbolos dos formatadores viram icone em
-// qualquer lugar do nome e da descricao, no estilo dos Ajustes (Padrao:
-// Twemoji em cores e o glifo dos simbolos; Minimalista: Lucide na cor do
-// texto). Bandeiras viram a bandeira. Emoji fora da lista some, como antes.
-#define FOLHA_ADDON_FECHADA 2
-#define FOLHA_ADDON_LD     28.0f
-#define FOLHA_ADDON_TD     40.0f    // altura de cada trecho do nome
-#define FOLHA_ADDON_SELOS  30.0f    // fileira de selos (Ajustes: Badge position): selo 24 + 3/3
-// THE BADGE ROW ONLY WITH AN IMPORTED PACK (owner 25/11/2026): with "Do Nuvio"
-// the From addon rows carry no badge row at all (the add-on's own text already
-// says the resolution and HDR) and lay out as before the row existed. The
-// height follows the pack CHOICE, never its matching, so a pack that matches
-// late still never moves the list.
-static float addonSelosAlt(void) { return selospacote_ativo() >= 0 ? FOLHA_ADDON_SELOS : 0.0f; }
-// No row = the name's first line stops short of the addon column, as "Bottom".
-static int addonSelosEmbaixo(void) { return selospacote_ativo() < 0 || ajustes_selos_embaixo(); }
-#define ADDON_ICONE_W      30.0f    // 22 de icone + 8
-#define ADDON_BANDEIRA_W   30.0f    // 22 de bandeira (Twemoji, quadrada) + 8
-#define ADDON_GAP          18.0f    // depois de cada texto
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static void linhaLimpa(char *d, size_t tam, const char *ini, size_t n) {
   size_t k = 0;
   while (n && (*ini == ' ' || *ini == '\t')) { ini++; n--; }
@@ -5913,14 +5595,513 @@ static void linhaLimpa(char *d, size_t tam, const char *ini, size_t n) {
   }
   d[k] = 0;
 }
-// Reserve the existing metadata column above the full-width description.
-// The full measured text is revealed by the existing focused-row spring.
-static float blocoAddon(const Stream *s, float x, float y, float w, int c, float alpha) {
-  float title = txt_addon_bloco(TXT_CALLOUT, s->rotulo, x,y,w-340,c,alpha,NULL,
-                                FOLHA_TOPO-1.0f,folhaBase);
-  float top = fmaxf(title + 8, 72);
-  return top + txt_addon_bloco(TXT_PG_FIM,s->descricao,x,y+top,w,c,alpha,NULL,
-                               FOLHA_TOPO-1.0f,folhaBase);
+static void legendaProvedor(const Stream *s, char *buf, size_t tam);
+// ARTE QUE NAO VEIO. A atualizacao pelo app do .tpk troca so a libnuvio.so e a
+// arte fica a da instalacao: sem os PNGs novos, cada icone ocupava o seu lugar
+// e nao desenhava nada (buracos no meio do texto). Bandeira sem PNG volta ao
+// codigo do idioma; icone sem PNG usa o do outro estilo, ou some como antes
+// desta mudanca. Na .apk e no .ipk a arte vem sempre inteira e isto so confirma.
+// O disco e consultado uma vez por nome (a arte nao muda com o app aberto).
+static int bandeiraExiste(const char *cc) {
+  static struct { char cc[8]; signed char tem; } visto[400];
+  static int nVisto;
+  char nome[32];
+  for (int i = 0; i < nVisto; i++)
+    if (!strcmp(visto[i].cc, cc)) return visto[i].tem;
+  snprintf(nome, sizeof nome, "formatador/fl_%s", cc);
+  int tem = gfx_icone_existe(nome);
+  if (nVisto < (int)(sizeof visto / sizeof *visto) && strlen(cc) < sizeof visto[0].cc) {
+    snprintf(visto[nVisto].cc, sizeof visto[nVisto].cc, "%s", cc);
+    visto[nVisto++].tem = (signed char)tem;
+  }
+  return tem;
+}
+#define ADDON_ICONES_MAX 512
+static const char *addonIcone(int idx, int minimal, int *cor) {
+  static signed char tem[2][ADDON_ICONES_MAX];   // 0 = nao visto, 1 = existe, -1 = falta
+  if (idx < 0 || idx >= ADDON_ICONES_MAX) { if (cor) *cor = 0; return NULL; }
+  for (int vez = 0; vez < 2; vez++) {
+    int m = vez ? !minimal : minimal;
+    const char *nome = formatador_icone_nome(idx, m, cor);
+    if (!nome || !nome[0]) continue;
+    if (!tem[m][idx]) tem[m][idx] = gfx_icone_existe(nome) ? 1 : -1;
+    if (tem[m][idx] > 0) return nome;
+  }
+  if (cor) *cor = 0;
+  return NULL;
+}
+// O nome numa linha so (espacos e quebras viram um espaco).
+static const char *nomeAddon(const Stream *s, char *t, size_t tam) {
+  size_t k = 0;
+  int esp = 0;
+  for (const char *p = s->rotulo; *p && k + 1 < tam; p++) {
+    unsigned char c = (unsigned char)*p;
+    if (c < 33) { esp = k > 0; continue; }
+    if (esp) { t[k++] = ' '; esp = 0; }
+    t[k++] = (char)c;
+  }
+  t[k] = 0;
+  return t;
+}
+// So o texto do nome, sem icones (teste #499 e log).
+static void tituloAddon(const Stream *s, char *buf, size_t tam) {
+  char t[sizeof s->rotulo], lim[sizeof s->rotulo];
+  nv_limpar_texto(nomeAddon(s, t, sizeof t), lim, sizeof lim, NV_LIMPA_UMA_LINHA);
+  snprintf(buf, tam, "%s", lim[0] ? lim : s->provedor);
+}
+
+// #479: montar() roda nos eventos, duas vezes no update e no desenho.
+// O texto cru nao muda com foco/altura; cada indice e limpo uma vez. Acrescentar
+// preserva as cartas prontas, trocar a lista libera tudo. Texturas continuam
+// no cache de text.c (nao guardar GLuint que o LRU pode despejar).
+//
+// `pecas`: as linhas LOGICAS (0 = nome, 1.. = descricao), cada uma uma fila de
+// pecas de formatador_pecas, separadas por '\n'. `vis`: as linhas VISUAIS
+// (depois da quebra), cada uma aberta por "Vddd" (ddd = a linha logica) e
+// seguida das mesmas pecas; recalculada so quando a largura ou a fonte muda.
+// A quebra so MEDE (txt_largura): desenhar a linha em foco reusa os mesmos
+// trechos ja rasterizados fora do foco.
+typedef struct {
+  char titulo[sizeof ((Stream *)0)->rotulo];
+  int nl;
+  char *pecas; size_t nPecas;
+  char *vis; size_t nVis;
+  float kw0, kw; int kFonte, kMin, linT, linD;
+  int pronto;     // nl/titulo read; pecas may have been let go since
+  int linhasOk;   // linT/linD of the last wrap (kw0/kw/kFonte/kMin) kept without the pieces
+  unsigned uso;   // last use, for the bounded piece cache
+} TextoAddon;
+static TextoAddon *textoAddon;
+static int textoAddonCap;
+// At most TEXTO_ADDON_CACHE sources keep their pieces (pecas/vis); the others
+// keep only nl, the title and the line counts of their last wrap, so a
+// 2000-source list does not hold 2000 parsed cards. Idea from Matis94's
+// rich formatter cards (ccae01dff: bounded LRU, lazy parsing per index).
+#define TEXTO_ADDON_CACHE 64
+static int textoAddonCom[TEXTO_ADDON_CACHE], textoAddonComN;
+static unsigned textoAddonRelogio;
+static float addonLargura = 0.0f;   // tr - tx do ultimo desenho; 0 = ainda nao desenhou
+static void textoAddonSoltar(TextoAddon *t) {
+  free(t->pecas); free(t->vis);
+  t->pecas = t->vis = NULL; t->nPecas = t->nVis = 0;
+}
+static void textoAddonLimpar(void) {
+  for (int i = 0; i < textoAddonCap; i++) textoAddonSoltar(&textoAddon[i]);
+  free(textoAddon); textoAddon = NULL; textoAddonCap = 0; textoAddonComN = 0;
+}
+// `i` now holds pieces: past the cap, the least recently used other source
+// lets go of its pieces (its nl, title and line counts stay).
+static void textoAddonGuardar(int i) {
+  int v = -1;
+  for (int k = 0; k < textoAddonComN; k++) if (textoAddonCom[k] == i) return;
+  if (textoAddonComN < TEXTO_ADDON_CACHE) { textoAddonCom[textoAddonComN++] = i; return; }
+  for (int k = 0; k < textoAddonComN; k++)
+    if (v < 0 || textoAddon[textoAddonCom[k]].uso < textoAddon[textoAddonCom[v]].uso) v = k;
+  { TextoAddon *o = &textoAddon[textoAddonCom[v]];
+    o->linhasOk = o->vis != NULL;
+    textoAddonSoltar(o); }
+  textoAddonCom[v] = i;
+}
+static void textoAddonMontar(const Stream *s, TextoAddon *t) {
+  // Bandeira e lista de idiomas crescem o texto (bloco S..M..E leva os dois
+  // estilos: ate ~2x). Monta com folga de 3x e devolve o que sobrou: com
+  // R + 2D o nome cheio de bandeiras perdia o fim quando a descricao era curta.
+  size_t cap = 3 * (strlen(s->rotulo) + strlen(s->descricao)) + 64, k = 0;
+  char *o = malloc(cap + 1);
+  char nm[sizeof s->rotulo];
+  memset(t, 0, sizeof *t);
+  tituloAddon(s, t->titulo, sizeof t->titulo);
+  if (!o) return;
+  o[0] = 0;
+  { const char *nome = nomeAddon(s, nm, sizeof nm);
+    size_t k0 = k;
+    formatador_pecas(nome, strlen(nome), o, cap, &k, bandeiraExiste);
+    if (k == k0) {   // so enfeite, ou vazio: o nome do addon
+      size_t l = strlen(s->provedor);
+      if (k + l + 3 <= cap) { o[k++] = 'T'; memcpy(o + k, s->provedor, l + 1); k += l + 1; }
+    } }
+  for (const char *p = s->descricao; *p; ) {
+    const char *f = strchr(p, '\n');
+    size_t n = f ? (size_t)(f - p) : strlen(p), k0;
+    char cru[2048];
+    linhaLimpa(cru, sizeof cru, p, n);
+    if (k + 2 > cap) break;
+    o[k++] = '\n'; k0 = k;
+    if (formatador_pecas(cru, strlen(cru), o, cap, &k, bandeiraExiste) > 0) t->nl++;
+    else k = k0 - 1;   // linha so de enfeite: nao conta
+    if (!f) break;
+    p = f + 1;
+  }
+  o[k] = 0;
+  { char *justo = realloc(o, k + 1); if (justo) o = justo; }
+  t->pecas = o; t->nPecas = k;
+}
+static const TextoAddon *textoAddonDa(int i) {
+  static TextoAddon reserva;
+  if (textoAddonCap < n) {
+    TextoAddon *t = realloc(textoAddon, (size_t)n * sizeof *t);
+    if (!t) {
+      textoAddonSoltar(&reserva);
+      textoAddonMontar(&lista[i], &reserva);
+      return &reserva;
+    }
+    memset(t + textoAddonCap, 0, (size_t)(n - textoAddonCap) * sizeof *t);
+    textoAddon = t; textoAddonCap = n;
+  }
+  // Only the source asked for is read (not every index before it).
+  { TextoAddon *t = &textoAddon[i];
+    if (!t->pronto || !t->pecas) {
+      textoAddonMontar(&lista[i], t);
+      t->pronto = 1;
+      if (t->pecas) textoAddonGuardar(i);
+    }
+    t->uso = ++textoAddonRelogio;
+    return t; }
+}
+// Description line count without bringing the pieces back.
+static int textoAddonNl(int i) {
+  if (i >= 0 && i < textoAddonCap && textoAddon[i].pronto) return textoAddon[i].nl;
+  return textoAddonDa(i)->nl;
+}
+// Line counts only (row heights): a source whose pieces were let go answers
+// from its last wrap when the width, font and icon style are the same.
+static int textoAddonLinhasGuardadas(int i, float w0, float L, int fonte, int minimal, int *linT, int *linD) {
+  const TextoAddon *t;
+  if (i < 0 || i >= textoAddonCap) return 0;
+  t = &textoAddon[i];
+  if (!t->pronto || t->pecas || !t->linhasOk) return 0;
+  if (t->kw0 != w0 || t->kw != L || t->kFonte != fonte || t->kMin != minimal) return 0;
+  *linT = t->linT; *linD = t->linD;
+  return 1;
+}
+
+// Pula uma peca e devolve o inicio da seguinte.
+static size_t addonPula(const char *o, size_t i) {
+  if (o[i] == 'S' || o[i] == 'M' || o[i] == 'E') return i + 1;   // bloco de estilo
+  return o[i] == 'I' ? i + 4 : i + 1 + strlen(o + i + 1) + 1;
+}
+// O primeiro icone e o primeiro texto de uma linha logica (teste #479).
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((unused))   // so o teste #479 chama
+#endif
+static int addonPrimeiraPeca(const TextoAddon *t, int linha, int *icone, const char **texto) {
+  size_t i = 0;
+  int l = 0;
+  *icone = -1; *texto = NULL;
+  if (!t->pecas) return 0;
+  while (i < t->nPecas && l < linha) { if (t->pecas[i] == '\n') { l++; i++; } else i = addonPula(t->pecas, i); }
+  if (l != linha) return 0;
+  for (; i < t->nPecas && t->pecas[i] != '\n'; i = addonPula(t->pecas, i)) {
+    if (t->pecas[i] == 'I' && *icone < 0 && !*texto) *icone = atoi((char[4]){ t->pecas[i+1], t->pecas[i+2], t->pecas[i+3], 0 });
+    if (t->pecas[i] == 'T' && !*texto) *texto = t->pecas + i + 1;
+  }
+  return 1;
+}
+
+// QUEBRA. O maior comeco de `s` que cabe em `w`, de preferencia depois de um
+// espaco ou de . - _ / | (nome de arquivo nao tem espaco). Ao menos um
+// caractere, para nunca travar numa coluna estreita demais.
+// `meio` = 1 quando o corte cai DENTRO de uma palavra (nenhuma quebra no que
+// cabe). No meio da linha (`inicio` 0) qualquer quebra serve; no comeco dela
+// so a dos ultimos 2/3, para a linha nao ficar quase vazia.
+static int addonQuebraEm(char c) { return c == ' ' || c == '.' || c == '-' || c == '_' || c == '/' || c == '|'; }
+static size_t addonCorte(TxtEstilo est, const char *s, float w, int inicio, int *meio) {
+  size_t n = strlen(s), lo = 0, hi = n, melhor;
+  char tmp[2048];
+  if (n >= sizeof tmp) n = hi = sizeof tmp - 1;
+  while (lo < hi) {   // busca binaria em fronteira de codepoint
+    size_t m = (lo + hi + 1) / 2;
+    while (m > lo && ((unsigned char)s[m] & 0xC0) == 0x80) m--;
+    if (m == lo) { size_t q = lo + 1; while (q < hi && ((unsigned char)s[q] & 0xC0) == 0x80) q++; m = q; }
+    memcpy(tmp, s, m); tmp[m] = 0;
+    if (txt_largura(est, tmp) <= w) { if (m == lo) break; lo = m; } else hi = m - 1;
+    if (hi < lo) hi = lo;
+  }
+  *meio = 0;
+  if (!lo) {
+    lo = 1; while (lo < n && ((unsigned char)s[lo] & 0xC0) == 0x80) lo++;
+    *meio = lo < n && s[lo] != ' ' && !addonQuebraEm(s[lo - 1]);
+    return lo;
+  }
+  if (lo >= n) return n;
+  melhor = lo;
+  *meio = s[lo] != ' ';
+  for (size_t j = lo; j > (inicio ? lo / 3 : 0); j--)
+    if (addonQuebraEm(s[j - 1])) { melhor = j; *meio = 0; break; }
+  return melhor;
+}
+static int addonPoe(char **v, size_t *k, size_t *cap, const char *src, size_t n) {
+  if (*k + n + 2 > *cap) {
+    size_t nc = (*cap + n + 2) * 2;
+    char *x = realloc(*v, nc);
+    if (!x) return 0;
+    *v = x; *cap = nc;
+  }
+  memcpy(*v + *k, src, n); *k += n; (*v)[*k] = 0;
+  return 1;
+}
+// Largura da 1a palavra de `r`: ate o 1o espaco, ou ate (e com) o 1o ponto em
+// que addonCorte quebraria. Palavra maior que o buffer e cortada no comeco de
+// um caractere, para nao medir meio UTF-8 (CJK sem espaco passa de 255 bytes);
+// a essa altura ela ja e mais larga que qualquer linha.
+static float addonPalavra(TxtEstilo est, const char *r) {
+  char pal[256];
+  size_t n = 0;
+  while (r[n] && n + 1 < sizeof pal && r[n] != ' ') {
+    pal[n] = r[n];
+    if (addonQuebraEm(r[n++])) break;
+  }
+  while (n > 0 && ((unsigned char)r[n] & 0xC0) == 0x80) n--;
+  pal[n] = 0;
+  return (float)txt_largura(est, pal);
+}
+// O que vem depois do icone/bandeira em `q`, ate o fim da linha logica:
+// `run` = largura dos icones e bandeiras colados a ele (★★★★☆, 🔊 🇬🇧);
+// `pal` = a 1a palavra do texto que vem depois (ate o 1o ponto em que
+// addonCorte quebraria), `tudo` = esse texto inteiro. Devolve 1 quando ha
+// texto depois da sequencia, 0 quando ela termina a linha logica.
+typedef struct { float run, pal, tudo; } AddonDepois;
+static int addonDepois(const char *p, size_t q, size_t fim, int estilo, int minimal,
+                       TxtEstilo est, AddonDepois *d) {
+  d->run = d->pal = d->tudo = 0;
+  for (q = addonPula(p, q); q < fim; q = addonPula(p, q)) {
+    const char *pc = p + q;
+    if (*pc == 'S') { estilo = 1; continue; }
+    if (*pc == 'M') { estilo = 2; continue; }
+    if (*pc == 'E') { estilo = 0; continue; }
+    if ((estilo == 1 && minimal) || (estilo == 2 && !minimal)) continue;
+    if (*pc == 'I') {
+      if (addonIcone(atoi((char[4]){ pc[1], pc[2], pc[3], 0 }), minimal, NULL)) d->run += ADDON_ICONE_W;
+      continue;
+    }
+    if (*pc == 'B') { d->run += ADDON_BANDEIRA_W; continue; }
+    if (*pc != 'T') return 0;
+    d->pal = addonPalavra(est, pc + 1);
+    d->tudo = (float)txt_largura(est, pc + 1);
+    return 1;
+  }
+  return 0;
+}
+static void addonLarguras(const Stream *s, float *Lp, float *w0p);
+static void addonQuebrar(int i, const Stream *s, TextoAddon *t) {
+  float L = addonLargura > 0 ? addonLargura
+          : FOLHA_W - FOLHA_PAD_E - FOLHA_PAD_D - 2 * FOLHA_TXT;
+  // O nome divide as 2 primeiras linhas com a coluna do cartao (tamanho e
+  // addon, ate 340); a largura e a mesma em todas (addonLarguras).
+  float w0, wNome2;
+  addonLarguras(s, &L, &w0);
+  wNome2 = w0;
+  int fonte = (int)txt_fonte_interface();
+  // O estilo muda a largura (bandeira no Padrao, "EN" no Minimalista): as
+  // pecas de um estilo so entram na quebra dele (blocos S..M..E).
+  int minimal = ajustes_fonte_icones_minimalista(), estilo = 0;
+  char *v = NULL;
+  size_t k = 0, cap = 0, j = 0;
+  int logica = 0, linT = 0, linD = 0;
+  (void)i;
+  if (t->vis && t->kw0 == w0 && t->kw == L && t->kFonte == fonte && t->kMin == minimal) return;
+  if (!t->pecas) return;
+  while (j <= t->nPecas) {
+    // Uma linha logica: [j, fim)
+    size_t fim = j;
+    TxtEstilo est = logica ? TXT_PG_FIM : TXT_CALLOUT;
+    float w = logica ? L : w0, x = 0;
+    int temTexto = 0;   // a linha visual ja tem texto (ou so icones/bandeiras)
+#define ADDON_NOVA_LINHA() do { addonPoe(&v, &k, &cap, cab, 4); if (logica) linD++; \
+                                else { linT++; w = wNome2; } x = 0; temTexto = 0; } while (0)
+    char cab[8];
+    while (fim < t->nPecas && t->pecas[fim] != '\n') fim = addonPula(t->pecas, fim);
+    snprintf(cab, sizeof cab, "V%03d", logica > 999 ? 999 : logica);
+    if (!addonPoe(&v, &k, &cap, cab, 4)) break;
+    if (logica) linD++; else linT++;
+    for (size_t q = j; q < fim; q = addonPula(t->pecas, q)) {
+      const char *pc = t->pecas + q;
+      if (*pc == 'S') { estilo = 1; continue; }
+      if (*pc == 'M') { estilo = 2; continue; }
+      if (*pc == 'E') { estilo = 0; continue; }
+      if ((estilo == 1 && minimal) || (estilo == 2 && !minimal)) continue;
+      if (*pc == 'I' && !addonIcone(atoi((char[4]){ pc[1], pc[2], pc[3], 0 }), minimal, NULL))
+        continue;   // sem PNG em nenhum estilo: nem lugar ocupa (ver addonIcone)
+      if (*pc == 'I' || *pc == 'B') {
+        float lw = *pc == 'I' ? ADDON_ICONE_W : ADDON_BANDEIRA_W;
+        // O icone vai junto com o que ele rotula: a sequencia de icones e
+        // bandeiras colados a ele e a 1a palavra do texto seguinte. Se essa
+        // unidade nao cabe no resto da linha (no texto: a palavra nao cabe, ou
+        // sobram menos de 80 px, quando ele quebraria de qualquer jeito), o
+        // icone ja comeca a linha de baixo em vez de ficar sozinho no fim
+        // desta. So quando a unidade cabe na linha de baixo: uma fileira de
+        // bandeiras mais larga que a linha (muitos idiomas) so corre e enche
+        // cada linha — senao cada bandeira desceria sozinha, uma por linha.
+        // Palavra mais larga que a linha toda nao conta: ela vai cortada ao
+        // lado do icone (ver `temTexto` abaixo).
+        AddonDepois d;
+        int texto = addonDepois(t->pecas, q, fim, estilo, minimal, est, &d);
+        float xt = x + lw + d.run;   // onde o texto comecaria
+        float wBaixo = logica ? L : wNome2;
+        float unidade = lw + d.run + (!texto ? -8.0f : d.pal <= wBaixo ? d.pal : 0.0f);
+        // E so com texto antes na linha: numa linha so de icones eles sao a
+        // mesma fileira, e descer partiria a fileira em vez de junta-la.
+        int sozinho = temTexto && unidade <= wBaixo &&
+                      (texto ? xt + d.tudo > w && (xt + d.pal > w || w - xt < 80.0f)
+                             : d.run > 0 && xt - 8 > w);
+        if (x > 0 && (x + lw - 8 > w || sozinho)) { ADDON_NOVA_LINHA(); }
+        addonPoe(&v, &k, &cap, pc, *pc == 'I' ? 4 : strlen(pc) + 1);
+        x += lw;
+        continue;
+      }
+      const char *r = pc + 1;
+      while (*r) {
+        float lw = (float)txt_largura(est, r);
+        if (x + lw <= w) { addonPoe(&v, &k, &cap, "T", 1); addonPoe(&v, &k, &cap, r, strlen(r) + 1); x += lw + ADDON_GAP; temTexto = 1; break; }
+        int meio = 0;
+        size_t c = x > 0 && w - x < 80.0f ? 0 : addonCorte(est, r, w - x, x <= 0, &meio);
+        // Pouco espaco sobrando, ou a palavra nao cabe inteira no resto da
+        // linha ("TAMTAR|O", "TrueH|D"): ela comeca na linha de baixo. Cortar
+        // dentro da palavra so quando ela sozinha passa da linha toda — e
+        // entao ja aqui se a linha so tem icones: ela seria cortada na linha
+        // de baixo de todo jeito, e os icones ficariam sozinhos nesta.
+        if (x > 0 && !temTexto && (!c || meio) && addonPalavra(est, r) > (logica ? L : wNome2)) {
+          c = addonCorte(est, r, w - x, 0, &meio);
+          meio = 0;
+        }
+        if (x > 0 && (!c || meio)) {
+          ADDON_NOVA_LINHA(); continue;
+        }
+        size_t ce = c;
+        while (ce > 0 && r[ce - 1] == ' ') ce--;
+        if (ce) { addonPoe(&v, &k, &cap, "T", 1); addonPoe(&v, &k, &cap, r, ce); addonPoe(&v, &k, &cap, "", 1); temTexto = 1; }
+        ADDON_NOVA_LINHA();
+        r += c;
+        while (*r == ' ') r++;
+      }
+    }
+    if (fim >= t->nPecas) break;
+    j = fim + 1; logica++;
+  }
+  free(t->vis);
+  t->vis = v; t->nVis = k;
+  t->kw0 = w0; t->kw = L; t->kFonte = fonte; t->kMin = minimal;
+  t->linT = linT ? linT : 1; t->linD = linD;
+#undef ADDON_NOVA_LINHA
+}
+// Quantos trechos de nome e de descricao a linha `i` tem na largura atual.
+static void addonLarguras(const Stream *s, float *Lp, float *w0p) {
+  float L = addonLargura > 0 ? addonLargura
+          : FOLHA_W - FOLHA_PAD_E - FOLHA_PAD_D - 2 * FOLHA_TXT;
+  float w0 = L - 340.0f;
+  (void)s;
+  if (w0 < 120.0f) w0 = 120.0f;
+  *Lp = L; *w0p = w0;
+}
+static void addonLinhas(int i, int *linT, int *linD) {
+  { float L, w0;
+    addonLarguras(&lista[i], &L, &w0);
+    if (textoAddonLinhasGuardadas(i, w0, L, (int)txt_fonte_interface(), ajustes_fonte_icones_minimalista(), linT, linD)) return; }
+  const TextoAddon *c = textoAddonDa(i);
+  TextoAddon *t = (TextoAddon *)c;
+  addonQuebrar(i, &lista[i], t);
+  *linT = t->vis ? t->linT : 1;
+  *linD = t->vis ? t->linD : t->nl;
+}
+// Desenha uma secao (0 = nome, 1 = descricao) a partir de `y`. `abr` (0..1)
+// abre o que passa do fechado: o 2o trecho do nome em diante e a descricao
+// depois da 2a linha. Fora do foco o nome mostra o 1o trecho sem "…": o mesmo
+// trecho que a linha em foco desenha (#479: foco nao rasteriza texto novo).
+// `maxw2`: largura das linhas do nome depois da 1a (a coluna do addon so
+// divide a 1a; ver addonQuebrar). Na descricao, igual a `maxw`.
+// Text already snaps to the drawable pixel grid (text.c); icons, flags and
+// badges did not, so while scrolling they slid by a fraction of a pixel
+// against the text (shimmer). Drawing only: heights, scrolling and hit tests
+// stay float. From Matis94 d28b426bd.
+static float addonPixel(float v) {
+  float px = gfx_px_por_unidade() * gfx_escala();
+  return px > 0 ? roundf(v * px) / px : v;
+}
+static void addonDesenhar(int i, int secao, float tx, float y, float maxw, float maxw2,
+                          int sel, int apagada, float abr, float anim) {
+  TextoAddon *t = (TextoAddon *)textoAddonDa(i);
+  int minimal = ajustes_fonte_icones_minimalista();
+  // The height came from the kept line counts: wrap again now that it shows.
+  if (!t->vis) addonQuebrar(i, &lista[i], t);
+  int nVis = 0, base = 255, c = 0, pula = 1, logica = -1;
+  float x = tx, ly = y, ak = anim, lim = maxw;
+  if (!t->vis) return;
+  for (size_t q = 0; q < t->nVis; ) {
+    const char *pc = t->vis + q;
+    if (*pc == 'V') {
+      logica = atoi((char[4]){ pc[1], pc[2], pc[3], 0 });
+      q += 4;
+      if ((logica == 0) != (secao == 0)) { pula = 1; continue; }
+      if (secao == 0) {
+        ly = y + nVis * FOLHA_ADDON_TD;
+        lim = nVis ? maxw2 : maxw;
+        base = 255;
+        c = apagada ? (sel ? 150 : 105) : (sel ? 255 : 205);
+        ak = nVis >= 1 ? anim * abr : anim;
+        pula = nVis >= 1 && abr < .02f;
+      } else {
+        ly = y + nVis * FOLHA_ADDON_LD;
+        // A primeira linha do addon costuma ser a de numeros (tamanho, taxa):
+        // um degrau mais clara. As outras no cinza da especificacao.
+        base = logica == 1 ? 215 : 170;
+        c = logica == 1 ? (sel ? 215 : 180) : (sel ? 170 : 130);
+        ak = nVis >= FOLHA_ADDON_FECHADA ? anim * abr : anim;
+        pula = nVis >= FOLHA_ADDON_FECHADA && abr < .02f;
+      }
+      // Lines outside the list clip are never seen: skip their text lookups
+      // and draws. The margin keeps partly visible text/icons, also at large
+      // UI scales; lines only go down, so the first one below ends the row.
+      if (ly > folhaBase) return;
+      if (ly + fmaxf(64.0f, 64.0f * gfx_escala_ui()) < FOLHA_TOPO - 8.0f) pula = 1;
+      nVis++;
+      x = tx;
+      continue;
+    }
+    if (pula) { q = addonPula(t->vis, q); continue; }
+    if (*pc == 'I') {
+      int cor = 0, idx = atoi((char[4]){ pc[1], pc[2], pc[3], 0 });
+      const char *nome = addonIcone(idx, minimal, &cor);
+      float iy = ly + (secao == 0 ? 9 : 3);   // na altura do texto
+      if (!nome) { q = addonPula(t->vis, q); continue; }
+      // Emoji em cores fora do foco: um degrau mais apagado, como o texto.
+      if (cor) gfx_icone_cor((GfxRect){addonPixel(x), addonPixel(iy), 22, 22}, nome, ak * (sel ? 1.0f : .8f));
+      else gfx_icone_fmt((GfxRect){addonPixel(x), addonPixel(iy), 22, 22}, nome, c / 255.0f, c / 255.0f, c / 255.0f, ak);
+      x += ADDON_ICONE_W;
+    } else if (*pc == 'B') {
+      char nome[32];
+      snprintf(nome, sizeof nome, "formatador/fl_%s", pc + 1);
+      gfx_icone_cor((GfxRect){addonPixel(x), addonPixel(ly + (secao == 0 ? 9 : 3)), 22, 22}, nome, ak * (sel ? 1.0f : .8f));
+      x += ADDON_BANDEIRA_W;
+    } else if (*pc == 'T') {
+      float resto = lim - (x - tx);
+      if (resto > 20) {
+        TxtLinha lp = secao == 0 ? txt_linha_corta(TXT_CALLOUT, pc + 1, 255, 255, 253, 255, resto)
+                                 : txt_linha_corta(TXT_PG_FIM, pc + 1, base, base, base, 255, resto);
+        if (secao == 0) txt_desenhar_tom(lp, x, ly, c / 255.0f, c / 255.0f, (c - 2) / 253.0f, ak);
+        else txt_desenhar_tom(lp, x, ly, (float)c / base, (float)c / base, (float)c / base, ak);
+        x += lp.w + ADDON_GAP;
+      }
+    }
+    q = addonPula(t->vis, q);
+  }
+}
+
+// The name beside the metadata column, the description full width below it.
+// `fechada`: only the first lines of the description show (row not in focus).
+static void addonAlturas(int i, float w, float *titulo, float *completa, float *fechada) {
+  int linT = 1, linD = 0;
+  addonLargura = w;
+  addonLinhas(i, &linT, &linD);
+  *titulo = linT * FOLHA_ADDON_TD;
+  *completa = linD * FOLHA_ADDON_LD;
+  *fechada = (linD < FOLHA_ADDON_FECHADA ? linD : FOLHA_ADDON_FECHADA) * FOLHA_ADDON_LD;
+}
+static void blocoAddon(int i, float x, float y, float w, int sel, int apagada, float abr, float alpha) {
+  float titulo, completa, fechada, L, w0;
+  addonAlturas(i, w, &titulo, &completa, &fechada);
+  addonLarguras(&lista[i], &L, &w0);
+  addonDesenhar(i, 0, x, y, w0, w0, sel, apagada, 1.0f, alpha);
+  addonDesenhar(i, 1, x, y + fmaxf(titulo + 8, 72), w, w, sel, apagada, abr, alpha);
 }
 
 // O mesmo indicador nas duas apresentacoes, sem depender de emoji na fonte
@@ -6179,27 +6360,9 @@ static float desenharFaixas(const Stream *s, float x, float y, float w, int sel,
   }
   return altura;
 }
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-#else
-static int audioDeclaradoEm(const Stream *s, const char *pref) {
-  const char *p = s->audioIdiomas;
-  const char *fim = p + strnlen(p, sizeof s->audioIdiomas);
-  // A mesma lista que aparece em "Audio:" governa o chip. Legendas nunca
-  // entram nesta leitura, e audio declarado prevalece sobre o nome do arquivo.
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#else
-static int audioDeclaradoEm(const Stream *s, const char *pref) {
-  const char *p = s->audioIdiomas;
-  const char *fim = p + strnlen(p, sizeof s->audioIdiomas);
-  // A mesma lista que aparece em "Audio:" governa o chip. Legendas nunca
-  // entram nesta leitura, e audio declarado prevalece sobre o nome do arquivo.
-=======
 static int audioListaEm(const char *p, size_t limite, const char *pref) {
   const char *fim = p + strnlen(p, limite);
   // Both lists contain audio language tokens; subtitle hints stay separate.
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   while (p < fim) {
     const char *f = memchr(p, ',', (size_t)(fim - p)), *ate = f ? f : fim;
     char raw[513], codigo[32];
@@ -6228,8 +6391,6 @@ static int filtroTem(const Stream *s, int cat, const char *nome) {
     if (!strcmp(fontefiltro_opcao(cat, i), nome)) return (s->filtro.valores[cat] & fontefiltro_bit(cat, i)) != 0;
   return 0;
 }
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
 // LANGUAGES FROM THE LABELS (owner 17/11: "181 versions in 2 languages" for
 // Fight Club, the add-ons' declared lists alone). Flags (regional indicator
 // pairs) in the source's name/description, skipping what is about subtitles:
@@ -6319,7 +6480,8 @@ static void aextBandeiras(const char *t, AudioExtEntrada *e) {
       }
     }
     p++;
-#else
+  }
+}
 /* The release group BenTheMen ("-BEN.THE.MEN", "BenTheMen"): add-ons read its
  * "BEN" as Bengali (owner 17/11, Dexter: Resurrection, two such versions
  * under "BEN" with English tracks only). True when a name or the
@@ -6333,105 +6495,12 @@ static int grupoBenTheMen(const Stream *s) {
       if (isalnum((unsigned char)*q)) t[n++] = (char)tolower((unsigned char)*q);
     t[n] = 0;
     if (strstr(t, "benthemen")) return 1;
-#endif
   }
-#ifdef NV_DOADOR
-#else
   return 0;
-#endif
 }
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-// LANGUAGES FROM THE LABELS (owner 17/11: "181 versions in 2 languages" for
-// Fight Club, the add-ons' declared lists alone). Flags (regional indicator
-// pairs) in the source's name/description, skipping what is about subtitles:
-// a line that names subtitles, and on any line what follows a subtitle mark
-// (💬 📝 🔤 or the word) until an audio/language mark (🗣 🎧 🔊 🎙 🌐 🌎 🌍).
-static const struct { char pais[3], idioma[4]; } AEXT_BAND[] = {
-  { "GB", "en" }, { "US", "en" }, { "AU", "en" }, { "CA", "en" }, { "IE", "en" }, { "NZ", "en" },
-  { "BR", "pt" }, { "PT", "pt" }, { "ES", "es" }, { "MX", "es" }, { "AR", "es" }, { "CO", "es" }, { "CL", "es" },
-  { "FR", "fr" }, { "BE", "fr" }, { "DE", "de" }, { "AT", "de" }, { "CH", "de" }, { "IT", "it" }, { "NL", "nl" },
-  { "RU", "ru" }, { "UA", "uk" }, { "PL", "pl" }, { "TR", "tr" }, { "JP", "ja" }, { "KR", "ko" }, { "CN", "zh" },
-  { "TW", "zh" }, { "HK", "zh" }, { "IN", "hi" }, { "SA", "ar" }, { "AE", "ar" }, { "EG", "ar" }, { "SE", "sv" },
-  { "NO", "no" }, { "DK", "da" }, { "FI", "fi" }, { "GR", "el" }, { "CZ", "cs" }, { "SK", "sk" }, { "HU", "hu" },
-  { "RO", "ro" }, { "IL", "he" }, { "TH", "th" }, { "VN", "vi" }, { "ID", "id" }, { "MY", "ms" }, { "BG", "bg" },
-  { "HR", "hr" }, { "RS", "sr" }, { "SI", "sl" }, { "BA", "bs" }, { "EE", "et" }, { "LV", "lv" }, { "LT", "lt" },
-  { "IS", "is" }, { "IR", "fa" }, { "PK", "ur" }, { "BD", "bn" }, { "PH", "tl" }, { "LK", "si" }, { "GE", "ka" },
-  { "AM", "hy" }, { "AZ", "az" }, { "KZ", "kk" }, { "AL", "sq" }, { "MK", "mk" },
-};
-static void aextJuntar(AudioExtEntrada *e, const char *cod) {
-  for (int j = 0; j < e->nIdiomas; j++) if (!strcasecmp(e->idiomas[j], cod) || ling_casa(e->idiomas[j], cod) || ling_casa(cod, e->idiomas[j])) return;
-  if (e->nIdiomas < AUDIOEXT_IDIOMAS) snprintf(e->idiomas[e->nIdiomas++], sizeof e->idiomas[0], "%.7s", cod);
-}
-static void aextBandeiras(const char *t, AudioExtEntrada *e) {
-  const unsigned char *p = (const unsigned char *)t;
-  int leg = 0;
-  if (!t) return;
-  while (*p) {
-    if (*p == '\n') { leg = 0; p++; continue; }
-    // A whole line about subtitles.
-    if ((p == (const unsigned char *)t || p[-1] == '\n')) {
-      const char *fim = strchr((const char *)p, '\n');
-      size_t n = fim ? (size_t)(fim - (const char *)p) : strlen((const char *)p);
-      char l[512];
-      snprintf(l, sizeof l, "%.*s", (int)(n < sizeof l ? n : sizeof l - 1), (const char *)p);
-      for (char *c = l; *c; c++) *c = (char)tolower((unsigned char)*c);
-      if (strstr(l, "subtit") || strstr(l, "subs") || strstr(l, "legend") || strstr(l, "napisy")) leg = 1;
-    }
-    if (p[0] == 0xF0 && p[1] == 0x9F) {
-      // 💬 F0 9F 92 AC, 📝 F0 9F 93 9D, 🔤 F0 9F 94 A4: subtitles from here.
-      if ((p[2] == 0x92 && p[3] == 0xAC) || (p[2] == 0x93 && p[3] == 0x9D) || (p[2] == 0x94 && p[3] == 0xA4)) { leg = 1; p += 4; continue; }
-      // 🗣 F0 9F 97 A3, 🎧 F0 9F 8E A7, 🔊 F0 9F 94 8A, 🎙 F0 9F 8E 99, 🌐 F0 9F 8C 90, 🌎 F0 9F 8C 8E, 🌍 F0 9F 8C 8D: audio again.
-      if ((p[2] == 0x97 && p[3] == 0xA3) || (p[2] == 0x8E && (p[3] == 0xA7 || p[3] == 0x99)) || (p[2] == 0x94 && p[3] == 0x8A) ||
-          (p[2] == 0x8C && (p[3] == 0x90 || p[3] == 0x8E || p[3] == 0x8D))) { leg = 0; p += 4; continue; }
-      // A flag: two regional indicators (F0 9F 87 A6..BF each).
-      if (p[2] == 0x87 && p[3] >= 0xA6 && p[3] <= 0xBF && p[4] == 0xF0 && p[5] == 0x9F && p[6] == 0x87 && p[7] >= 0xA6 && p[7] <= 0xBF) {
-        if (!leg) {
-          char a = (char)('A' + (p[3] - 0xA6)), b = (char)('A' + (p[7] - 0xA6));
-          for (size_t i = 0; i < sizeof AEXT_BAND / sizeof *AEXT_BAND; i++)
-            if (AEXT_BAND[i].pais[0] == a && AEXT_BAND[i].pais[1] == b) { aextJuntar(e, AEXT_BAND[i].idioma); break; }
-        }
-        p += 8; continue;
-      }
-    }
-    p++;
-#else
-/* The release group BenTheMen ("-BEN.THE.MEN", "BenTheMen"): add-ons read its
- * "BEN" as Bengali (owner 17/11, Dexter: Resurrection, two such versions
- * under "BEN" with English tracks only). True when a name or the
- * description carries it, separators and case ignored. */
-static int grupoBenTheMen(const Stream *s) {
-  const char *campos[] = { s->arquivo, s->descricao, s->rotulo };
-  for (size_t k = 0; k < sizeof campos / sizeof *campos; k++) {
-    char t[2048];
-    size_t n = 0;
-    for (const char *q = campos[k]; *q && n + 1 < sizeof t; q++)
-      if (isalnum((unsigned char)*q)) t[n++] = (char)tolower((unsigned char)*q);
-    t[n] = 0;
-    if (strstr(t, "benthemen")) return 1;
-#endif
-  }
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#else
-  return 0;
-#endif
-}
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
   const char *lista, *p, *fim;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-#else
   int semBengali;
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#else
-  int semBengali;
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   size_t limite;
   memset(e, 0, sizeof *e);
   if (!s) return;
@@ -6447,30 +6516,9 @@ void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
       if (ln > le && !strcasecmp(nome + ln - le, fora[k])) e->hls = 1;
     } }
   e->naoVideo = s->naoVideo;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-  // The declared list first; the labels' hints are added below.
-  lista = s->audioIdiomas;
-  limite = sizeof s->audioIdiomas;
-#else
   semBengali = grupoBenTheMen(s);
-  lista = s->audioIdiomas[0] ? s->audioIdiomas : s->audioRotulos;
-  limite = s->audioIdiomas[0] ? sizeof s->audioIdiomas : sizeof s->audioRotulos;
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  // The declared list first; the labels' hints are added below.
-  lista = s->audioIdiomas;
-  limite = sizeof s->audioIdiomas;
-#else
-  semBengali = grupoBenTheMen(s);
-  lista = s->audioIdiomas[0] ? s->audioIdiomas : s->audioRotulos;
-  limite = s->audioIdiomas[0] ? sizeof s->audioIdiomas : sizeof s->audioRotulos;
-#endif
-=======
   lista = s->audioIdiomas[0] ? s->audioIdiomas : s->audioRotulos[0] ? s->audioRotulos : s->audioTexto;
   limite = s->audioIdiomas[0] ? sizeof s->audioIdiomas : s->audioRotulos[0] ? sizeof s->audioRotulos : sizeof s->audioTexto;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   p = lista; fim = p + strnlen(p, limite);
   while (p < fim && e->nIdiomas < AUDIOEXT_IDIOMAS) {
     const char *f = memchr(p, ',', (size_t)(fim - p)), *ate = f ? f : fim;
@@ -6484,37 +6532,14 @@ void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
     cod = len <= 3 && faixaIdiomaEtiqueta(raw, codigo, sizeof codigo) ? codigo : NULL;
     if (!cod) cod = faixaIdiomaDoNome(raw);
     if (!cod && faixaIdiomaEtiqueta(raw, codigo, sizeof codigo)) cod = codigo;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-#else
     if (cod && semBengali && (!strcasecmp(cod, "ben") || !strcasecmp(cod, "bn"))) cod = NULL;
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#else
-    if (cod && semBengali && (!strcasecmp(cod, "ben") || !strcasecmp(cod, "bn"))) cod = NULL;
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (cod && faixaIdiomaInformado(raw, len) && strcasecmp(cod, "mul")) {
       int dup = 0;
       for (int j = 0; j < e->nIdiomas; j++) if (!strcasecmp(e->idiomas[j], cod)) dup = 1;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-      if (!dup) snprintf(e->idiomas[e->nIdiomas++], sizeof e->idiomas[0], "%.7s", cod);
-#else
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-      if (!dup) snprintf(e->idiomas[e->nIdiomas++], sizeof e->idiomas[0], "%.7s", cod);
-#else
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       if (!dup) snprintf(e->idiomas[e->nIdiomas++], sizeof e->idiomas[0], "%s", cod);
     }
     p = f ? f + 1 : fim;
   }
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
   // The labels' languages too: the source list's language filter (names,
   // codes, flags it already reads) and every flag outside the subtitles.
   { static const struct { const char *opc, *cod; } LF[] = {
@@ -6540,74 +6565,31 @@ void stream_audioext_entrada(const Stream *s, AudioExtEntrada *e) {
   // Subtitles it declares (the add-on's parsed file or its own list): the
   // sync matches by them first, so such versions go first (audioextlista.c).
   e->legendas = s->legendaIdiomas[0] != 0;
-#else
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  // The labels' languages too: the source list's language filter (names,
-  // codes, flags it already reads) and every flag outside the subtitles.
-  { static const struct { const char *opc, *cod; } LF[] = {
-      { "Inglês", "en" }, { "Hindi", "hi" }, { "Italiano", "it" }, { "Espanhol", "es" }, { "Francês", "fr" },
-      { "Alemão", "de" }, { "Português", "pt" }, { "Polonês", "pl" }, { "Tcheco", "cs" }, { "Latino", "es" },
-      { "Japonês", "ja" }, { "Coreano", "ko" }, { "Chinês", "zh" } };
-    for (size_t i = 0; i < sizeof LF / sizeof *LF; i++) if (filtroTem(s, FONTEFILTRO_LINGUAS, LF[i].opc)) aextJuntar(e, LF[i].cod);
-    aextBandeiras(s->rotulo, e);
-    aextBandeiras(s->descricao, e); }
-  // Its audio can be read on its own (MP4/MOV: the sample tables point at
-  // the audio, no picture bytes): first in its language (owner 17/11).
-  { const char *nome = s->arquivo[0] ? s->arquivo : s->url;
-    size_t ln = strcspn(nome, "?#");
-    static const char *const mp4[] = { ".mp4", ".m4v", ".mov" };
-    e->soAudio = s->mp4 != 0;
-    for (size_t k = 0; k < sizeof mp4 / sizeof *mp4; k++) {
-      size_t le = strlen(mp4[k]);
-      if (ln > le && !strncasecmp(nome + ln - le, mp4[k], le)) e->soAudio = 1;
-    } }
-  e->atmos = s->dolbyAtmos || filtroTem(s, FONTEFILTRO_AUDIO, "Atmos");
-  // Subtitles it declares (the add-on's parsed file or its own list): the
-  // sync matches by them first, so such versions go first (audioextlista.c).
-  e->legendas = s->legendaIdiomas[0] != 0;
-#else
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   // Several audio tags (a Polish DD and an English DTS-HD): the one the TV
   // takes as it is decides; DTS/TrueHD only when nothing else was declared.
   if (filtroTem(s, FONTEFILTRO_AUDIO, "DD+")) e->codec = AEXT_DDP;
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "DD")) e->codec = AEXT_DD;
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "AAC")) e->codec = AEXT_AAC;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "FLAC")) e->codec = AEXT_FLAC;
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "OPUS")) e->codec = AEXT_OPUS;
-#else
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  else if (filtroTem(s, FONTEFILTRO_AUDIO, "FLAC")) e->codec = AEXT_FLAC;
-  else if (filtroTem(s, FONTEFILTRO_AUDIO, "OPUS")) e->codec = AEXT_OPUS;
-#else
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "TrueHD")) e->codec = AEXT_TRUEHD;
   else if (filtroTem(s, FONTEFILTRO_AUDIO, "DTS:X") || filtroTem(s, FONTEFILTRO_AUDIO, "DTS-HD MA") ||
            filtroTem(s, FONTEFILTRO_AUDIO, "DTS-HD") || filtroTem(s, FONTEFILTRO_AUDIO, "DTS-ES") ||
            filtroTem(s, FONTEFILTRO_AUDIO, "DTS")) e->codec = AEXT_DTS;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-#else
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#else
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
-  else if (filtroTem(s, FONTEFILTRO_AUDIO, "OPUS") || filtroTem(s, FONTEFILTRO_AUDIO, "FLAC")) e->codec = AEXT_OUTRO;
   else e->codec = AEXT_DESCONHECIDO;
   e->canais = filtroTem(s, FONTEFILTRO_CANAIS, "7.1") ? 8 : filtroTem(s, FONTEFILTRO_CANAIS, "6.1") ? 7 :
               filtroTem(s, FONTEFILTRO_CANAIS, "5.1") ? 6 : filtroTem(s, FONTEFILTRO_CANAIS, "2.0") ? 2 : 0;
   e->cache = s->emCache || s->cacheNativo ? 1 : (s->foraCache || s->cacheNegado) ? -1 : 0;
   e->bytes = bytesFonte(s);
+  e->ordemAddon = s->addonOrdem;
+  // The file itself, for the copies of one release reached through several
+  // add-ons: the OpenSubtitles hash, or the torrent and the file in it.
+  { const char *h = s->infoHash[0] ? s->infoHash : s->hashTorrent;
+    if (s->videoHash[0]) snprintf(e->ident, sizeof e->ident, "v:%.24s", s->videoHash);
+    else if (h[0] && s->fileIdx >= 0) {
+      snprintf(e->ident, sizeof e->ident, "t:%.48s:%d", h, s->fileIdx);
+      for (char *c = e->ident; *c; c++) *c = (char)tolower((unsigned char)*c);
+    } }
 }
 // The release label of this source for the audio menu ("WEB-DL 1080p").
 // THE CUT OF A VERSION, from its name (owner, 07/11: an Extended picture
@@ -6662,43 +6644,6 @@ void stream_audioext_versao(const Stream *s, char *out, unsigned tam) {
     size_t n = strlen(out);
     if (ed && n + 4 < tam) snprintf(out + n, tam - n, "%s%s", n ? " \xc2\xb7 " : "", ed); }
 }
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-static int audioDeclaradoEm(const Stream *s, const char *pref) {
-  const char *p = s->audioIdiomas;
-  const char *fim = p + strnlen(p, sizeof s->audioIdiomas);
-  // A mesma lista que aparece em "Audio:" governa o chip. Legendas nunca
-  // entram nesta leitura, e audio declarado prevalece sobre o nome do arquivo.
-  while (p < fim) {
-    const char *f = memchr(p, ',', (size_t)(fim - p)), *ate = f ? f : fim;
-    char raw[sizeof s->audioIdiomas + 1], codigo[32];
-    while (p < ate && isspace((unsigned char)*p)) p++;
-    while (ate > p && isspace((unsigned char)ate[-1])) ate--;
-    size_t len = (size_t)(ate - p);
-    memcpy(raw, p, len); raw[len] = 0;
-    const char *cod = faixaIdiomaDoNome(raw);
-    if (!cod && faixaIdiomaEtiqueta(raw, codigo, sizeof codigo)) cod = codigo;
-    if (cod && ling_casa(cod, pref)) return 1;
-    p = f ? f + 1 : fim;
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-static int audioDeclaradoEm(const Stream *s, const char *pref) {
-  const char *p = s->audioIdiomas;
-  const char *fim = p + strnlen(p, sizeof s->audioIdiomas);
-  // A mesma lista que aparece em "Audio:" governa o chip. Legendas nunca
-  // entram nesta leitura, e audio declarado prevalece sobre o nome do arquivo.
-  while (p < fim) {
-    const char *f = memchr(p, ',', (size_t)(fim - p)), *ate = f ? f : fim;
-    char raw[sizeof s->audioIdiomas + 1], codigo[32];
-    while (p < ate && isspace((unsigned char)*p)) p++;
-    while (ate > p && isspace((unsigned char)ate[-1])) ate--;
-    size_t len = (size_t)(ate - p);
-    memcpy(raw, p, len); raw[len] = 0;
-    const char *cod = faixaIdiomaDoNome(raw);
-    if (!cod && faixaIdiomaEtiqueta(raw, codigo, sizeof codigo)) cod = codigo;
-    if (cod && ling_casa(cod, pref)) return 1;
-    p = f ? f + 1 : fim;
-=======
 int stream_etiquetas(const Stream *s, char out[][STREAM_ETIQUETA], int max) {
   static const struct { const char *bit, *nome; } HDR[] = {
     { "v-dv", "Dolby Vision" }, { "v-hdr10plus", "HDR10+" }, { "v-hdr10", "HDR10" }, { "v-hdr", "HDR" }, { "v-hlg", "HLG" } };
@@ -6727,7 +6672,6 @@ int stream_etiquetas(const Stream *s, char out[][STREAM_ETIQUETA], int max) {
     if (ext && *ext == '.') ext++;
     if (ext && (!strcasecmp(ext, "mkv") || !strcasecmp(ext, "matroska"))) snprintf(out[k++], STREAM_ETIQUETA, "MKV");
     else if (s->mp4 || (ext && !strcasecmp(ext, "mp4"))) snprintf(out[k++], STREAM_ETIQUETA, "MP4");
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   return k;
 }
@@ -7247,12 +7191,6 @@ static int temMarca(int i, int automatica) {
   (void)automatica;
   // StreamFit (F03): a measured-heavy source carries its reason on the mark line.
   return i >= 0 && (i == atual || i == preferida || (i == melhorFolha && nFiltrados() > 1) ||
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                     audioext_marcada(lista[i].url) ||
                     fitPesada(i) || lista[i].foraCache || (!canalFolha && stream_vod_falhou_ha(i) >= 0));
 }
@@ -7265,96 +7203,6 @@ static float linhaTextoLarg(void) {
   return FOLHA_W - FOLHA_PAD_E - FOLHA_PAD_D - 2 * FOLHA_TXT;
 }
 
-typedef struct { float titulo, completa, fechada; } AlturasCartaoAddon;
-
-static AlturasCartaoAddon medirCartaoAddon(const char *titulo, const char *descricao, float w) {
-  AlturasCartaoAddon a;
-  a.titulo = txt_addon_altura(TXT_CALLOUT, titulo, w - 340, 0);
-  a.completa = txt_addon_altura(TXT_PG_FIM, descricao, w, 0);
-  a.fechada = txt_addon_altura(TXT_PG_FIM, descricao, w, 2);
-  return a;
-}
-
-// Memoria da folha: so alturas intrinsecas e uma chave textual exata.
-// O indice limita a tabela, e o buffer compartilhado limita os textos retidos.
-// Sem espaco, mede pela rotina normal. Fontes importadas tambem seguem por ela.
-#define FOLHA_ALTURAS_MAX 512
-#define FOLHA_ALTURAS_BYTES (96 * 1024)
-typedef struct {
-  AlturasCartaoAddon a;
-  unsigned inicio, tituloBytes, espaco;
-} AlturasCartaoEntrada;
-static struct {
-  AlturasCartaoEntrada fontes[FOLHA_ALTURAS_MAX];
-  char textos[FOLHA_ALTURAS_BYTES];
-  unsigned usados, geracao;
-  float largura, escala;
-  int familia, idioma, piso, desktop;
-} folhaAlturasAddon;
-
-static AlturasCartaoAddon alturasCartaoAddon(int i, float w) {
-  TxtFamilia familia = txt_fonte_interface();
-  if (i >= FOLHA_ALTURAS_MAX || familia < TXT_FAMILIA_INTER || familia >= TXT_FAMILIA_N)
-    return medirCartaoAddon(lista[i].rotulo, lista[i].descricao, w);
-
-  const float escala = gfx_escala();
-  const int piso = escala < 1 && gfx_escala_ui() < 1;
-  const int idioma = ajustes_idioma(), desktop = folhaDesktop();
-  pthread_mutex_lock(&verTrava);
-  const unsigned geracao = listaGeracao;
-  if (folhaAlturasAddon.geracao != geracao || folhaAlturasAddon.largura != w ||
-      folhaAlturasAddon.escala != escala || folhaAlturasAddon.piso != piso ||
-      folhaAlturasAddon.familia != (int)familia || folhaAlturasAddon.idioma != idioma ||
-      folhaAlturasAddon.desktop != desktop) {
-    memset(folhaAlturasAddon.fontes, 0, sizeof folhaAlturasAddon.fontes);
-    folhaAlturasAddon.usados = 0;
-    folhaAlturasAddon.geracao = geracao;
-    folhaAlturasAddon.largura = w;
-    folhaAlturasAddon.escala = escala;
-    folhaAlturasAddon.piso = piso;
-    folhaAlturasAddon.familia = familia;
-    folhaAlturasAddon.idioma = idioma;
-    folhaAlturasAddon.desktop = desktop;
-  }
-
-  const Stream *s = &lista[i];
-  AlturasCartaoEntrada *entrada = &folhaAlturasAddon.fontes[i];
-  char *chave = folhaAlturasAddon.textos + entrada->inicio;
-  AlturasCartaoAddon a;
-  if (entrada->espaco && !strcmp(chave, s->rotulo) &&
-      !strcmp(chave + entrada->tituloBytes, s->descricao)) {
-    a = entrada->a;
-    pthread_mutex_unlock(&verTrava);
-    return a;
-  }
-
-  char titulo[sizeof s->rotulo], descricao[sizeof s->descricao];
-  size_t tituloBytes = strlen(s->rotulo) + 1;
-  size_t descricaoBytes = strlen(s->descricao) + 1;
-  memcpy(titulo, s->rotulo, tituloBytes);
-  memcpy(descricao, s->descricao, descricaoBytes);
-  pthread_mutex_unlock(&verTrava);
-  a = medirCartaoAddon(titulo, descricao, w);
-  // Zero em texto nao vazio pode ser falha de composicao. Deixe tentar de novo.
-  if ((*titulo && !a.titulo) || (*descricao && (!a.completa || !a.fechada)))
-    return a;
-
-  const size_t total = tituloBytes + descricaoBytes;
-  if (total > entrada->espaco) {
-    if (total > sizeof folhaAlturasAddon.textos - folhaAlturasAddon.usados)
-      return a;
-    entrada->inicio = folhaAlturasAddon.usados;
-    entrada->espaco = total;
-    folhaAlturasAddon.usados += total;
-    chave = folhaAlturasAddon.textos + entrada->inicio;
-  }
-  memcpy(chave, titulo, tituloBytes);
-  memcpy(chave + tituloBytes, descricao, descricaoBytes);
-  entrada->tituloBytes = tituloBytes;
-  entrada->a = a;
-  return a;
-}
-
 static float alturaLinha(int i, int automatica, float abertura) {
   int mark=temMarca(i,automatica);
   if (modoVodCompacto()) return VOD_LINHA_H + (mark ? VOD_MARCA_H : 0.0f);
@@ -7365,11 +7213,10 @@ static float alturaLinha(int i, int automatica, float abertura) {
     const Stream *s=&lista[i];
     // Fallback glyph heights must use the same font scale as the drawing pass.
     ESCALA_INI();
-    AlturasCartaoAddon a = alturasCartaoAddon(i, w);
+    float titulo, full, closed;
+    addonAlturas(i, w, &titulo, &full, &closed);
     ESCALA_FIM();
-    float top = fmaxf(a.titulo + 8, 72);
-    float full = a.completa;
-    float closed = a.fechada;
+    float top = fmaxf(titulo + 8, 72);
     if (folhaDesktop()) {
       float desktopMark = (mark && (i==atual || i==preferida || fitPesada(i) || s->foraCache || stream_vod_falhou_ha(i)>=0))
                         ? FOLHA_MARCA_H : 0;
@@ -7697,8 +7544,7 @@ static void folhaConferir(void) {
     char audio[96], qualidade[32];
     FonteFalhaConfig falhas;
     int decoder[8];
-  } anterior, anteriorAuto;
-  static int autoValid;
+  } anterior;
   if (busy) return;
   FonteFiltroConfig tfTmp;
   int farolAtivo = farolacao_fonte_filtro_temporario ? farolacao_fonte_filtro_temporario(&tfTmp) : 0;
@@ -8821,12 +8667,6 @@ static int fmIndice = -1;   // the source the menu is for
 // "Choose audio track…": the version's header is read on a thread
 // (audioext_sondar); its tracks become the menu's rows.
 static int fmModoFaixas, fmSondaN = -2;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static unsigned fmSondaGer;
 static AudioExtFaixa fmFaixas[AUDIOEXT_FAIXAS_MAX];
 static char fmRotFaixa[AUDIOEXT_FAIXAS_MAX][120];
@@ -8834,95 +8674,20 @@ static float fmAnim;
 static char fmUrl[NV_MEDIA_URL_MAX];   // the source by its link: the list can grow while the menu is open
 
 static int fonteAceitaAudio(int i) {
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
   AudioExtEntrada e;
-  if (!doa_disponivel() || !ajustes_audio_externo() || canalFolha || i < 0 || i >= n) return 0;
+  if (!outroAudioPode() || !ajustes_audio_externo() || canalFolha || i < 0 || i >= n) return 0;
+#ifdef NV_TPK
   // Playing a file the donor server cannot open (not MKV/MP4): no audio rows.
-#ifdef NV_TPK   /* LG: the converter also opens AVI and MPEG-TS pictures */
   if (player_aberto() && !mkvfix_conteiner_doador_ok(mkvfix_conteiner())) return 0;
 #endif
-  stream_audioext_entrada(&lista[i], &e);
-  return e.temUrl && !e.hls && !e.naoVideo;
-#else
-  (void)i;
-  return 0;
-#endif
-#else
-static unsigned fmSondaGer;
-static AudioExtFaixa fmFaixas[AUDIOEXT_FAIXAS_MAX];
-static char fmRotFaixa[AUDIOEXT_FAIXAS_MAX][120];
-static float fmAnim;
-static char fmUrl[NV_MEDIA_URL_MAX];   // the source by its link: the list can grow while the menu is open
-
-static int fonteAceitaAudio(int i) {
-#if !defined(NV_TPK) && !defined(NV_ANDROID) && !defined(__EMSCRIPTEN__)
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
-  AudioExtEntrada e;
-  if (!doa_disponivel() || !ajustes_audio_externo() || canalFolha || i < 0 || i >= n) return 0;
-  // Playing a file the donor server cannot open (not MKV/MP4): no audio rows.
-#ifdef NV_TPK   /* LG: the converter also opens AVI and MPEG-TS pictures */
-  if (player_aberto() && !mkvfix_conteiner_doador_ok(mkvfix_conteiner())) return 0;
-#endif
-  stream_audioext_entrada(&lista[i], &e);
-  return e.temUrl && !e.hls && !e.naoVideo;
-#else
-  (void)i;
-  return 0;
-#endif
-#else
-static unsigned fmSondaGer;
-static AudioExtFaixa fmFaixas[AUDIOEXT_FAIXAS_MAX];
-static char fmRotFaixa[AUDIOEXT_FAIXAS_MAX][120];
-static float fmAnim;
-static char fmUrl[NV_MEDIA_URL_MAX];   // the source by its link: the list can grow while the menu is open
-
-static int fonteAceitaAudio(int i) {
-#if !defined(NV_TPK) && !defined(NV_ANDROID) && !defined(__EMSCRIPTEN__)
-=======
-#if !defined(NV_TPK) && !defined(__EMSCRIPTEN__)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
-  AudioExtEntrada e;
-  if (!ajustes_audio_externo() || canalFolha || i < 0 || i >= n) return 0;
   stream_audioext_entrada(&lista[i], &e);
   if (e.cache < 0 && ajustes_audio_externo_ocultar_fora_cache()) return 0;   // Settings: versions out of cache hidden
   return e.temUrl && !e.hls && !e.naoVideo && !audioextSemDts(&e);
-#else
-  (void)i;
-  return 0;
-#endif
 }
-<<<<<<< 2a6f33c22
-static int fonteSegurarAceita(int i) { return linhaAceitaPartes(i) || fonteAceitaAudio(i); }
-#ifdef NV_DOADOR
-// The source the player is showing right now: its own audio is already what
-// plays, so it is never offered "as audio" (owner's log 8, 17/11: a pick in the
-// then invisible menu marked the playing source as its own audio source).
-static int fonteTocando(int i) {
-  const char *v;
-  if (!player_aberto() || i < 0 || i >= n) return 0;
-  if (atual == i) return 1;
-  v = video_url_atual();
-  return v && *v && !strcmp(v, lista[i].url);
-||||||| 20df29935
-static int fonteSegurarAceita(int i) { return linhaAceitaPartes(i) || fonteAceitaAudio(i); }
-#if defined(NV_TPK) || defined(NV_WEBOS)
-// The source the player is showing right now: its own audio is already what
-// plays, so it is never offered "as audio" (owner's log 8, 17/11: a pick in the
-// then invisible menu marked the playing source as its own audio source).
-static int fonteTocando(int i) {
-  const char *v;
-  if (!player_aberto() || i < 0 || i >= n) return 0;
-  if (atual == i) return 1;
-  v = video_url_atual();
-  return v && *v && !strcmp(v, lista[i].url);
-=======
 static int fonteTocando(int indice) {
   if (!player_aberto() || indice < 0 || indice >= n) return 0;
   const char *video = video_url_atual();
   return atual == indice || (video && *video && !strcmp(video, lista[indice].url));
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 static int fonteMenuAudio(int indice) {
   return fonteAceitaAudio(indice) && (!fonteTocando(indice) || audioext_marcada(lista[indice].url));
@@ -8941,12 +8706,6 @@ static void fonteMarcarAudio(int i) {
     if (player_aberto()) player_toast(i18n("Nenhuma faixa disponível nesta fonte."), 2600);
     return;
   }
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (fonteTocando(i) && !audioext_marcada(s->url)) {
     player_toast(i18n("This source is already playing."), 2600);
     return;
@@ -8969,18 +8728,7 @@ static void fonteMarcarAudio(int i) {
     memset(&id, 0, sizeof id);
     snprintf(id.grupo, sizeof id.grupo, "%s", s->bingeGroup);
     snprintf(id.addon, sizeof id.addon, "%s", s->provedor);
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-#else
     audioext_nome_versao(s->rotulo, id.nome, sizeof id.nome);
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#else
-    audioext_nome_versao(s->rotulo, id.nome, sizeof id.nome);
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (e.nIdiomas > 0) snprintf(id.idioma, sizeof id.idioma, "%s", e.idiomas[0]);
     id.altura = s->altura; id.codec = e.codec;
     audioext_lembrar_serie(&id); }
@@ -8995,100 +8743,23 @@ static void fonteMarcarAudio(int i) {
 static void fonteMenuAbrir(int i) {
   fmAberto = 1; fmFoco = 0; fmN = 0; fmAnim = 0;
   snprintf(fmUrl, sizeof fmUrl, "%s", lista[i].url);
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   fmMarcada = audioext_marcada(lista[i].url);
   fmIndice = i;
   audioext_idioma_principal_definir(ling_audio());
+  faixas_idioma_principal_atualizar();   // while a file plays: the language of its own track
   fmModoFaixas = 0; fmSondaN = -2;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-  // Owner 17/11: "Files in source" on top, the audio rows under it. The
-  // source already playing gets no audio rows (only "Stop using as audio"
-  // if it somehow carries the mark).
-#else
-  fmAcoes[fmN++] = FM_AUDIO;
-  if (audioext_sonda_disponivel()) fmAcoes[fmN++] = FM_FAIXAS;
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  // Owner 17/11: "Files in source" on top, the audio rows under it. The
-  // source already playing gets no audio rows (only "Stop using as audio"
-  // if it somehow carries the mark).
-#else
-  fmAcoes[fmN++] = FM_AUDIO;
-  if (audioext_sonda_disponivel()) fmAcoes[fmN++] = FM_FAIXAS;
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (linhaAceitaPartes(i)) fmAcoes[fmN++] = FM_ARQUIVOS;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-  { int tocando = fonteTocando(i);
-    if (!tocando || fmMarcada) fmAcoes[fmN++] = FM_AUDIO;
-    if (!tocando && audioext_sonda_disponivel()) fmAcoes[fmN++] = FM_FAIXAS;
-    printf("[ext-audio] hold OK on source #%d (%s)%s: source menu, %d option%s (files %s)\n", i,
-           lista[i].provedor[0] ? lista[i].provedor : "-", tocando ? " [playing]" : "", fmN, fmN == 1 ? "" : "s",
-           linhaAceitaPartes(i) ? "first" : "not offered"); }
-#else
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  { int tocando = fonteTocando(i);
-    if (!tocando || fmMarcada) fmAcoes[fmN++] = FM_AUDIO;
-    if (!tocando && audioext_sonda_disponivel()) fmAcoes[fmN++] = FM_FAIXAS;
-    printf("[ext-audio] hold OK on source #%d (%s)%s: source menu, %d option%s (files %s)\n", i,
-           lista[i].provedor[0] ? lista[i].provedor : "-", tocando ? " [playing]" : "", fmN, fmN == 1 ? "" : "s",
-           linhaAceitaPartes(i) ? "first" : "not offered"); }
-#else
-=======
   fmAcoes[fmN++] = FM_AUDIOEXT;
   if (!fonteTocando(i) && audioext_sonda_disponivel()) fmAcoes[fmN++] = FM_FAIXAS;
   if (audioext_tocando()) fmAcoes[fmN++] = FM_SYNC;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   printf("[ext-audio] hold OK on source #%d (%s): source menu, %d option%s\n", i,
          lista[i].provedor[0] ? lista[i].provedor : "-", fmN, fmN == 1 ? "" : "s");
   fflush(stdout);
 }
 // The hold crossed its threshold on source `i`.
 static void fonteSegurou(int i) {
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-  // The source playing has no audio rows: straight to its files (as before).
-  int audio = fonteAceitaAudio(i) && (!fonteTocando(i) || audioext_marcada(lista[i].url));
-  if (audio) fonteMenuAbrir(i);
-#else
-  if (fonteAceitaAudio(i)) fonteMenuAbrir(i);
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  // The source playing has no audio rows: straight to its files (as before).
-  int audio = fonteAceitaAudio(i) && (!fonteTocando(i) || audioext_marcada(lista[i].url));
-  if (audio) fonteMenuAbrir(i);
-#else
-  if (fonteAceitaAudio(i)) fonteMenuAbrir(i);
-#endif
-=======
   if (fonteMenuAudio(i)) fonteMenuAbrir(i);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   else if (linhaAceitaPartes(i)) partesAbrirPainel(i);
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-  printf("[ext-audio] hold OK on source #%d: %s\n", i, audio ? "source menu" : linhaAceitaPartes(i) ? "files in source" : "nothing to open");
-  fflush(stdout);
-#else
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  printf("[ext-audio] hold OK on source #%d: %s\n", i, audio ? "source menu" : linhaAceitaPartes(i) ? "files in source" : "nothing to open");
-  fflush(stdout);
-#else
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 static int fonteMenuIndice(void) {
   for (int i = 0; i < n; i++) if (!strcmp(lista[i].url, fmUrl)) return i;
@@ -9106,31 +8777,11 @@ static void fmMontarFaixas(void) {
   for (int k = 0; k < fmSondaN && k < AUDIOEXT_FAIXAS_MAX; k++) {
     const AudioExtFaixa *f = &fmFaixas[k];
     const char *lg = f->idioma[0] ? i18n(ling_nome(f->idioma)) : i18n("Faixa");
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-    char ch[16] = "";
-#else
-    char ch[8] = "";
-#endif
-    if (f->canais == 8) snprintf(ch, sizeof ch, " 7.1");
-    else if (f->canais == 6) snprintf(ch, sizeof ch, " 5.1");
-    else if (f->canais > 0) snprintf(ch, sizeof ch, " %d.0", f->canais);
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-    char ch[16] = "";
-#else
-    char ch[8] = "";
-#endif
-    if (f->canais == 8) snprintf(ch, sizeof ch, " 7.1");
-    else if (f->canais == 6) snprintf(ch, sizeof ch, " 5.1");
-    else if (f->canais > 0) snprintf(ch, sizeof ch, " %d.0", f->canais);
-=======
     char info[48];
     if (!audioinfo_texto(f->codec, f->canais, 0, info, sizeof info)) {
       const char *ch = audioinfo_canais(f->canais);
       snprintf(info, sizeof info, "%s%s%s", fmCodecTexto(f->codec), ch[0] ? " " : "", ch);
     }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (f->titulo[0] && strlen(f->titulo) < 40)
       snprintf(fmRotFaixa[k], sizeof fmRotFaixa[k], "%s \xc2\xb7 %s \xc2\xb7 %s", lg, info, f->titulo);
     else snprintf(fmRotFaixa[k], sizeof fmRotFaixa[k], "%s \xc2\xb7 %s", lg, info);
@@ -9150,12 +8801,6 @@ static int fmLinhas(void) {
 static void fonteMarcarFaixa(int i, const AudioExtFaixa *f) {
   const Stream *s = &lista[i];
   if (!fonteAceitaAudio(i)) return;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (fonteTocando(i)) {
     player_toast(i18n("This source is already playing."), 2600);
     return;
@@ -9167,18 +8812,7 @@ static void fonteMarcarFaixa(int i, const AudioExtFaixa *f) {
     memset(&id, 0, sizeof id);
     snprintf(id.grupo, sizeof id.grupo, "%s", s->bingeGroup);
     snprintf(id.addon, sizeof id.addon, "%s", s->provedor);
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-#else
     audioext_nome_versao(s->rotulo, id.nome, sizeof id.nome);
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#else
-    audioext_nome_versao(s->rotulo, id.nome, sizeof id.nome);
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     snprintf(id.idioma, sizeof id.idioma, "%.7s", f->idioma);
     id.altura = s->altura; id.codec = e.codec;
     audioext_lembrar_serie(&id);
@@ -9203,22 +8837,6 @@ static void fonteMenuEscolher(void) {
     return;
   }
   int acao = fmFoco >= 0 && fmFoco < fmN ? fmAcoes[fmFoco] : -1;
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-  printf("[ext-audio] hold menu: row %d (%s) on source #%d\n", fmFoco,
-         acao == FM_ARQUIVOS ? "files" : acao == FM_FAIXAS ? "choose track" : acao == FM_AUDIO ? (fmMarcada ? "stop as audio" : "use as audio") : "-", i);
-  fflush(stdout);
-#else
-#endif
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  printf("[ext-audio] hold menu: row %d (%s) on source #%d\n", fmFoco,
-         acao == FM_ARQUIVOS ? "files" : acao == FM_FAIXAS ? "choose track" : acao == FM_AUDIO ? (fmMarcada ? "stop as audio" : "use as audio") : "-", i);
-  fflush(stdout);
-#else
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (acao == FM_FAIXAS && i >= 0) {
     fmModoFaixas = 1; fmFoco = 0; fmSondaN = -2;
     fmSondaGer = audioext_sondar(lista[i].url, lista[i].cabecalhos);
@@ -9237,28 +8855,10 @@ static const char *fonteMenuRotulo(int r, const char **icone) {
     if (fmSondaN <= 0) { *icone = "aj_triangle-alert"; return i18n("Nenhuma faixa disponível nesta fonte."); }
     return fmRotFaixa[r];
   }
-<<<<<<< 2a6f33c22
-  if (fmAcoes[r] == FM_FAIXAS) { *icone = "aj_list-video"; return "Choose audio track…"; }
-#ifdef NV_DOADOR
-  if (fmAcoes[r] == FM_ARQUIVOS) { *icone = "aj_folders"; return "Files in source"; }
-#else
-  if (fmAcoes[r] == FM_ARQUIVOS) { *icone = "aj_folders"; return "Files of this version"; }
-#endif
-  if (fmMarcada) { *icone = "pl_eye-off"; return "Stop using as audio"; }
-||||||| 20df29935
-  if (fmAcoes[r] == FM_FAIXAS) { *icone = "aj_list-video"; return "Choose audio track…"; }
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  if (fmAcoes[r] == FM_ARQUIVOS) { *icone = "aj_folders"; return "Files in source"; }
-#else
-  if (fmAcoes[r] == FM_ARQUIVOS) { *icone = "aj_folders"; return "Files of this version"; }
-#endif
-  if (fmMarcada) { *icone = "pl_eye-off"; return "Stop using as audio"; }
-=======
   if (fmAcoes[r] == FM_SYNC) { *icone = "pl_audio-lines"; return i18n("Sincronizar áudio automaticamente"); }
   if (fmAcoes[r] == FM_FAIXAS) { *icone = "aj_list-video"; return i18n("Áudio"); }
   if (fmAcoes[r] == FM_ARQUIVOS) { *icone = "aj_folders"; return i18n("Arquivos desta fonte"); }
   if (fmMarcada) { *icone = "pl_eye-off"; return i18n("Parar de usar como áudio"); }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   *icone = "pl_audio-lines";
   // Another cut than the source playing: said before it is picked.
   { const Stream *v = fmIndice >= 0 && fmIndice < n ? &lista[fmIndice] : NULL;
@@ -9298,19 +8898,9 @@ static int fonteMenuEvento(const SDL_Event *e) {
   if (k == SDLK_UP && fmFoco > 0) fmFoco--;
   else if (k == SDLK_DOWN && fmFoco < fmLinhas() - 1) fmFoco++;
   else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) fonteMenuEscolher();
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-#ifdef NV_DOADOR   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#if defined(NV_TPK) || defined(NV_WEBOS)   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
-=======
-#if !defined(NV_TPK) && !defined(__EMSCRIPTEN__)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   else if (!fmModoFaixas && ((int)e->key.keysym.scancode == NV_SCANCODE_BLUE || k == SDLK_F4)) {
     for (int row = 0; row < fmN; row++) if (fmAcoes[row] == FM_AUDIOEXT) { fmFoco = row; fonteMenuEscolher(); break; }
   }
-#endif
   return 1;
 }
 static void ponteiroFonteMenu(int r, int b) { (void)b; if (fmAberto) fmFoco = r; }
@@ -9369,47 +8959,22 @@ void stream_folha_evento(const SDL_Event *e) {
   if(!aberta || e->type!=SDL_KEYDOWN) return;
   SDL_Keycode k=e->key.keysym.sym;
   if (recarregarFonteConfirmacao && k != recarregarFonteConfirmacao)
-#ifdef NV_DOADOR
     recarregarFonteConfirmacao = 0;
-<<<<<<< 2a6f33c22
-  if(k==SDLK_ESCAPE || k==SDLK_AC_BACK || k==SDLK_BACKSPACE || k==SDLK_DELETE) {aberta=0;return;}
-  if(k==SDLK_r) {recarregar=1;return;}
-  // Test build: BLUE (or F4) = "Use as audio" of the hold-OK menu on the
-  // source in focus (fonteMarcarAudio). Only the webOS converter plays it.
-#ifdef NV_DOADOR   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
-  if(grupo==1 && !canalFolha && !e->key.repeat && doa_disponivel() && ajustes_audio_externo() &&
-     ((int)e->key.keysym.scancode==NV_SCANCODE_BLUE || k==SDLK_F4)) {
-    int i=filtrado(foco);
-    if(i>=0) fonteMarcarAudio(i);
-||||||| 20df29935
-  if(k==SDLK_ESCAPE || k==SDLK_AC_BACK || k==SDLK_BACKSPACE || k==SDLK_DELETE) {aberta=0;return;}
-  if(k==SDLK_r) {recarregar=1;return;}
-  // Test build: BLUE (or F4) = "Use as audio" of the hold-OK menu on the
-  // source in focus (fonteMarcarAudio). Only the webOS converter plays it.
-#if defined(NV_TPK) || defined(NV_WEBOS)   /* the donor server (dts/doador_tpk.h; doador_webos.c on LG) */
-  if(grupo==1 && !canalFolha && !e->key.repeat && doa_disponivel() && ajustes_audio_externo() &&
-     ((int)e->key.keysym.scancode==NV_SCANCODE_BLUE || k==SDLK_F4)) {
-    int i=filtrado(foco);
-    if(i>=0) fonteMarcarAudio(i);
-=======
   if(k==SDLK_ESCAPE || k==SDLK_AC_BACK || k==SDLK_BACKSPACE || k==SDLK_DELETE ||
      (int)e->key.keysym.scancode == NV_SCANCODE_BACK) {
     aberta=0;
     if (modoSalaF10() && !modoVodGuia()) f10SalaFecharM1d(f10SurfM1dAgora);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     return;
   }
   if(k==SDLK_r) {recarregar=1;return;}
   // Test build: BLUE (or F4) = "Use as audio" of the hold-OK menu on the
   // source in focus (fonteMarcarAudio). The webOS converter and the Android player play it.
-#if !defined(NV_TPK) && !defined(__EMSCRIPTEN__)
-  if(grupo==1 && !canalFolha && !e->key.repeat && ajustes_audio_externo() &&
+  if(grupo==1 && !canalFolha && !e->key.repeat && outroAudioPode() && ajustes_audio_externo() &&
      ((int)e->key.keysym.scancode==NV_SCANCODE_BLUE || k==SDLK_F4)) {
     int i=filtrado(foco);
     if(i>=0) fonteMarcarAudio(i);
     return;
   }
-#endif
   montar(automaticaDaFolha());
   int nf=nOrdem;
   if(grupo==1 && stream_detalhe_tecla_abre(e)) {
@@ -9553,13 +9118,6 @@ void stream_folha_atualizar(float dt, Uint32 agora) {
 }
 static void folhaPasso(float dt, Uint32 agora) {
   focoDemorado(agora);
-<<<<<<< 2a6f33c22
-  if (!aberta && anim <= .001f) selosVistaLimpar();
-  if (aberta && anim > 0.92f) selosAquecerPasso();
-||||||| 20df29935
-  if (!aberta && anim <= .001f) selosVistaLimpar();
-  selosAquecerPasso();
-=======
   if (canaisFolha) { canaisAtualizar(dt);return; }
   if (abaAlvo != filtro || abaSai > 0.0f) {
     abaToque += dt;
@@ -9567,23 +9125,7 @@ static void folhaPasso(float dt, Uint32 agora) {
     if (abaSai >= 1.0f && abaToque * 1000.0f >= FOLHA_ABA_SAI_MS) abaAssentar();
     if (abaAlvo == filtro) abaSai = 0.0f;
   }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   int nf;
-<<<<<<< 2a6f33c22
-  if (aberta) {
-    focoDemorado(agora);
-    medirCabecalho();
-  }
-  if (aberta || anim > 0.001f) folhaGeometria();
-  anim=anim_mola(anim,aberta?1:0,dt,NV_MOLA_TELA);
-  if(!aberta) { detAberto=0; if (ptAberto) partes_cancelar(); ptAberto=0; fmAberto=0; ctxhold_cancelar(&folhaHold); }
-||||||| 20df29935
-  focoDemorado(agora);
-  medirCabecalho();
-  if (aberta || anim > 0.001f) folhaGeometria();
-  anim=anim_mola(anim,aberta?1:0,dt,NV_MOLA_TELA);
-  if(!aberta) { detAberto=0; if (ptAberto) partes_cancelar(); ptAberto=0; fmAberto=0; ctxhold_cancelar(&folhaHold); }
-=======
   f10SurfM1dAgora = agora;
   if (aberta || anim > 0.001f || f10SurfM1d.active) {
     if (!modoFolhaPolida()) medirCabecalho();   // a polida tem cabecalho proprio
@@ -9629,7 +9171,6 @@ static void folhaPasso(float dt, Uint32 agora) {
       folhaSala = 0.0f; folhaVod = 0; vodPara = -1.0f; vodPos = 1.0f;
     }
   }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   ptAnim=anim_mola(ptAnim,ptAberto?1:0,dt,NV_MOLA_TELA);
   fmAnim=anim_mola(fmAnim,fmAberto?1:0,dt,NV_MOLA_TELA);
   if (fmAberto && fmModoFaixas && fmSondaN == -2) {
@@ -9696,30 +9237,15 @@ static void folhaPasso(float dt, Uint32 agora) {
   // `upd`). Abrir (stream_folha_abrir), as teclas e o desenho montam de novo
   // por conta propria; o foco pedido com a folha fechada era sobrescrito ao
   // abrir, entao sai daqui tambem.
-<<<<<<< 2a6f33c22
-  if (!aberta) {
-    if (anim < .005f) { focoFixo = -1; folhaRelogio = 0; }
-    return;
-  }
-||||||| 20df29935
-  if (!aberta && anim < .005f) { focoFixo = -1; folhaRelogio = 0; return; }
-  folhaGeometria();
-=======
   if (!aberta && anim < .005f) { focoFixo = -1; return; }
   folhaGeometria();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   // #205: a carta em foco que um fio de conferencia acabou de achar fora do
   // cache deixa o grupo por um lugar atras dos cached do seu grupo. Prender o
   // foco pelo indice ANTES do montar, com o Y da linha como ela esta agora —
   // depois do montar o focoFixo e reposto na linha nova (o mesmo padrao de
   // stream_lista_acrescentar).
   // The list cache check moved rows: the focused card stays where it is.
-<<<<<<< 2a6f33c22
-  if (atomic_exchange(&loteFoco, 0) && grupo == 1 && foco >= 0 && foco < nOrdem &&
-||||||| 20df29935
-=======
   if (atomic_exchange(&loteFoco, 0) && aberta && grupo == 1 && foco >= 0 && foco < nOrdem &&
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       filtrado(foco) >= 0) {
     focoFixo = filtrado(foco);
     focoFixoY = linhaTopo(foco);
@@ -10045,11 +9571,97 @@ static float desenharSelosPacote(const Stream *s, float x, float y, float maxW, 
   return selosDesenhar(s->selosPacote, (int)s->nSelosPacote, x, y, maxW, h, a, tom, semResolucao, 0);
 }
 
+// A FILEIRA DE SELOS DO "DO NUVIO": rotulo de qualidade ("4K · HDR10"), o
+// pacote de selos ou os logos do app, MP4, idioma e "Nao e video", numa linha
+// de FOLHA_SELO_H a partir de (tx, cy). A mesma no "Addon + selos" (addonSelos),
+// com comDescricao = 0: la a descricao do addon ja esta escrita no cartao.
+static float desenharSelosPacote(const Stream *s, float x, float y, float maxW, float h, float a,
+                                 float tom, int semResolucao);
+static void selosDoNuvio(const Stream *s, uint64_t tira, float tx, float cy, float txtW, int sel, float anim,
+                         int hi, int f10Hi, int comDescricao) {
+  float ar, ag, ab;
+  int ai;
+  uint64_t logos;
+  ajustes_acento(&ar,&ag,&ab);
+  ai=(int)(ar*255.0f+.5f);
+  logos=logosDa(s,tira);
+  { float t = f10Hi ? GFX_TOK_R(NV_C_FOCUS_ROW_DETAIL) : (hi ? 1.0f : (sel ? .78f : .52f)), lw=0, mpW=0;
+    float tx0=tx, txtW0=txtW;
+    { char rs[16], fx[16]; int hd;
+      rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
+      int cr=hi?255:(sel?240:200);
+      TxtLinha lr = f10Hi ? txt_linha(TXT_HERO_META, rs, GFX_TOK_BYTES(NV_C_FOCUS_ROW_INK), 255)
+                          : txt_linha(TXT_HERO_META, rs, cr, cr, cr==255?255:cr-2, 255);
+      float lx2=tx;
+      txt_desenhar_alpha(lr,lx2,cy+(FOLHA_SELO_H-lr.h)*.5f,anim); lx2+=lr.w;
+      if (fx[0]) {
+        TxtLinha ls = f10Hi ? txt_linha(TXT_HERO_META, "·", GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL), 255)
+                            : txt_linha(TXT_HERO_META, "·", hi?240:100, hi?240:100, hi?238:98, 255);
+        TxtLinha lf = f10Hi ? txt_linha(TXT_HERO_META, fx, GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL), 255)
+                            : (hd ? txt_linha(TXT_HERO_META,fx,
+                                              hi?255:(int)(120+(ai-120)*.45f),
+                                              hi?248:(int)(120+(ag*255-120)*.45f),
+                                              hi?224:(int)(118+(ab*255-118)*.45f)+18,255)
+                                  : txt_linha(TXT_HERO_META,fx,hi?255:(sel?170:140),hi?255:(sel?170:140),hi?255:(sel?168:138),255));
+        lx2+=9;
+        txt_desenhar_alpha(ls,lx2,cy+(FOLHA_SELO_H-ls.h)*.5f,anim); lx2+=ls.w+9;
+        txt_desenhar_alpha(lf,lx2,cy+(FOLHA_SELO_H-lf.h)*.5f,anim); lx2+=lf.w;
+      }
+      lx2+=26;
+      tx0=lx2; txtW0=txtW-(lx2-tx); if(txtW0<80) txtW0=80; }
+    int ehMp4=!strcmp(containerDa(s),"MP4");
+    TxtLinha mp;
+    if(ehMp4){
+      mp = f10Hi ? txt_linha(TXT_HERO_META, "MP4", GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL), 255)
+                 : txt_linha(TXT_HERO_META, "MP4", hi?255:ai, hi?255:(int)(ag*255), hi?255:(int)(ab*255), 255);
+      mpW=mp.w+18;
+    }
+    const char *id=idiomaSelosDa(s);
+    TxtLinha li = {0};
+    if(id){
+      li = f10Hi ? txt_linha(TXT_HERO_META, id, GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL), 255)
+                 : txt_linha(TXT_HERO_META, id, hi?255:(sel?230:190), hi?255:(sel?230:190), hi?255:(sel?230:190), 255);
+    }
+    if(selosPacoteVisiveis((Stream *)s)) {
+      lw=desenharSelosPacote(s,tx0,cy,txtW0-mpW,FOLHA_SELO_H,
+                             ajustes_selos_coloridos() && selospacote_ativo()<0?anim*(sel?1.0f:.85f):anim,t,1);
+      if(selospacote_ativo()<0 && (logos&badges_bit("p-crave"))) {
+        float cw = f10Hi ? badges_desenhar_tom(badges_bit("p-crave"),tx0+(lw>0?lw+16:0),cy,txtW0-mpW-lw-16,FOLHA_SELO_H,GFX_TOK_RGB(NV_C_FOCUS_ROW_DETAIL),anim)
+                         : badges_desenhar_tom(badges_bit("p-crave"),tx0+(lw>0?lw+16:0),cy,txtW0-mpW-lw-16,FOLHA_SELO_H,t,t,t,anim);
+        if(cw>0) lw+=(lw>0?16:0)+cw; }
+    } else if(logos) lw = f10Hi
+      ? badges_desenhar_tom(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,GFX_TOK_RGB(NV_C_FOCUS_ROW_DETAIL),anim)
+      : (ajustes_selos_coloridos()
+         ? badges_desenhar_selos(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,anim*(sel?1.0f:.85f))
+         : badges_desenhar_tom(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,t,t,t,anim));
+    else if(!ehMp4 && comDescricao){ char d[sizeof s->descricao];
+      snprintf(d,sizeof d,"%s",s->descricao);
+      for(char *p=d;*p;p++)if((unsigned char)*p<32)*p=' ';
+      float descW=txtW0;
+      if(id && li.w+18<txtW0) descW-=li.w+18;
+      int c=hi?255:(sel?180:130);
+      TxtLinha ld = f10Hi ? txt_linha_corta(TXT_PG_FIM,d,GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL),255,descW)
+                          : txt_linha_corta(TXT_PG_FIM,d,c,c,c,255,descW);
+      txt_desenhar_alpha(ld,tx0,cy+(FOLHA_SELO_H-26)*.5f,anim);
+      lw=ld.w; }
+    if(ehMp4){ txt_desenhar_alpha(mp,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-mp.h)*.5f,anim); lw+=(lw>0?18:0)+mp.w; }
+    if(id){
+      if(lw+18+li.w<=txtW0){ txt_desenhar_alpha(li,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-li.h)*.5f,anim); lw+=(lw>0?18:0)+li.w; } }
+    if(s->naoVideo){
+      TxtLinha ln = f10Hi ? txt_linha(TXT_HERO_META, "Não é vídeo", GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL), 255)
+                          : (hi ? txt_linha(TXT_HERO_META,"Não é vídeo",255,245,235,255)
+                                : txt_linha(TXT_HERO_META,"Não é vídeo",sel?185:140,(sel?185:140)-6,(sel?185:140)-14,255));
+      if(lw+18+ln.w<=txtW0) { txt_desenhar_alpha(ln,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-ln.h)*.5f,anim); lw+=(lw>0?18:0)+ln.w; } }
+    }
+}
+
 // Fileira de selos do cartao "Do add-on" (F10, port do upstream 684461355):
 // a mesma arte da lista padrao — o pacote escolhido quando ha, senao a arte
 // embutida do app com as resolucoes de volta — em faixa propria de largura
 // cheia, sem competir com rotulo e coluna de metadados.
 static float addonSelos(const Stream *s, float x, float y, float w, int sel, float anim) {
+  // "Addon + selos": a fileira do "Do Nuvio", a mesma funcao, sem a descricao.
+  if (ajustes_fonte_texto_selos()) { selosDoNuvio(s,0,x,y,w,sel,anim,sel && modoFolhaPolida(),sel && modoSalaF10(),0); return w; }
   if (selospacote_ativo() < 0 && !selospacote_embutidos_ok()) {
     uint64_t mask = logosDa(s,0) | (s->badges & (badges_bit("r-4k")|badges_bit("r-1080")|
         badges_bit("r-720")|badges_bit("r-sd")));
@@ -10933,109 +10545,6 @@ static float trocaEase(Uint32 agora) {
   if(ajustes_animacoes_reduzidas()||t>=1.0f) return 1.0f;
   t=1.0f-t; return 1.0f-t*t*t;
 }
-<<<<<<< 2a6f33c22
-// A FILEIRA DE SELOS DO "DO NUVIO": rotulo de qualidade ("4K · HDR10"), o
-// pacote de selos ou os logos do app, MP4, idioma e "Nao e video", numa linha
-// de FOLHA_SELO_H a partir de (tx, cy). A mesma no "Addon + selos" (addonSelos),
-// com comDescricao = 0: la a descricao do addon ja esta escrita logo acima.
-static void selosDoNuvio(const Stream *s, uint64_t tira, float tx, float cy, float txtW, int sel, float anim,
-                         int comDescricao) {
-  float ar, ag, ab;
-  int ai;
-  uint64_t logos;
-  ajustes_acento(&ar,&ag,&ab);
-  ai=(int)(ar*255.0f+.5f);
-  logos=logosDa(s,tira);
-  { float t=sel?.78f:.52f, lw=0, mpW=0;
-    // ROTULO DE QUALIDADE no inicio da fileira (#202): "4K · HDR10". A
-    // resolucao no branco da linha, a faixa no champanhe do HDR ou no cinza
-    // do SDR (as cores do cabecalho do grupo), e o resto da fileira anda
-    // para a direita por ele.
-    float tx0=tx, txtW0=txtW;
-    { char rs[16], fx[16]; int hd;
-      rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
-      int cr=sel?240:200;
-      TxtLinha lr=txt_linha(TXT_HERO_META,rs,cr,cr,cr-2,255);
-      TxtLinha ls=txt_linha(TXT_HERO_META,"·",100,100,98,255);
-      TxtLinha lf=hd ? txt_linha(TXT_HERO_META,fx,(int)(120+(ai-120)*.45f),(int)(120+(ag*255-120)*.45f),(int)(118+(ab*255-118)*.45f)+18,255)
-                     : txt_linha(TXT_HERO_META,fx,sel?170:140,sel?170:140,sel?168:138,255);
-      float lx2=tx;
-      txt_desenhar_alpha(lr,lx2,cy+(FOLHA_SELO_H-lr.h)*.5f,anim); lx2+=lr.w+9;
-      txt_desenhar_alpha(ls,lx2,cy+(FOLHA_SELO_H-ls.h)*.5f,anim); lx2+=ls.w+9;
-      txt_desenhar_alpha(lf,lx2,cy+(FOLHA_SELO_H-lf.h)*.5f,anim); lx2+=lf.w+26;
-      tx0=lx2; txtW0=txtW-(lx2-tx); if(txtW0<80) txtW0=80; }
-    int ehMp4=!strcmp(containerDa(s),"MP4");
-    TxtLinha mp;
-    if(ehMp4){ mp=txt_linha(TXT_HERO_META,"MP4",ai,(int)(ag*255),(int)(ab*255),255); mpW=mp.w+18; }
-    // TODOS OS LOGOS NA MESMA TINTA (dono, 02/10: "podemos deixar elas
-    // todas brancas"). A rodada de "cor so no premium" deixava uns logos no
-    // acento e outros brancos, e na TV isso lia como inconsistencia, nao
-    // como hierarquia. O peso vem do brilho: apagado fora do foco, claro nele.
-    // SELOS COLORIDOS (Ajustes, #198): o dono manteve a opcao (03/10). Ligada,
-    // cada selo na peca da cor do seu grupo; desligada (o padrao do Glass
-    // UI), todos na mesma tinta branca.
-    int selosView = selosVistaDa((Stream *)s, 1);
-    if(selosView == SELOS_VISTA_PACOTE && selosPacoteVisiveis((Stream *)s)) {
-      lw=desenharSelosPacote(s,tx0,cy,txtW0-mpW,FOLHA_SELO_H,
-                             ajustes_selos_coloridos() && selospacote_ativo()<0?anim*(sel?1.0f:.85f):anim,t,1);
-      // O Crave (servico canadense) nao esta em nenhum dos dois pacotes
-      // embutidos: sai pela arte antiga para nao ser perdido.
-      if(selospacote_ativo()<0 && (logos&badges_bit("p-crave"))) {
-        float cw=badges_desenhar_tom(badges_bit("p-crave"),tx0+(lw>0?lw+16:0),cy,txtW0-mpW-lw-16,FOLHA_SELO_H,t,t,t,anim);
-        if(cw>0) lw+=(lw>0?16:0)+cw; }
-    } else if(selosView == SELOS_VISTA_LEGADO && logos) lw=ajustes_selos_coloridos()
-      ? badges_desenhar_selos(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,anim*(sel?1.0f:.85f))
-      : badges_desenhar_tom(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,t,t,t,anim);
-    else if(selosView == SELOS_VISTA_LEGADO && !ehMp4 && comDescricao){ char d[sizeof s->descricao];
-      snprintf(d,sizeof d,"%s",s->descricao);
-      for(char *p=d;*p;p++)if((unsigned char)*p<32)*p=' ';
-      int c=sel?180:130;
-      txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,d,c,c,c,255,txtW0),tx0,cy+(FOLHA_SELO_H-26)*.5f,anim); }
-    if(ehMp4){ txt_desenhar_alpha(mp,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-mp.h)*.5f,anim); lw+=(lw>0?18:0)+mp.w; }
-    // O IDIOMA, em texto no fim da fileira (nao ha logo para ele).
-    { const char *id=idiomaDa(s);
-      if(id){ int c=sel?230:190;
-        TxtLinha li=txt_linha(TXT_HERO_META,id,c,c,c,255);
-        if(lw+18+li.w<=txtW0){ txt_desenhar_alpha(li,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-li.h)*.5f,anim); lw+=(lw>0?18:0)+li.w; } } }
-    if(s->naoVideo){ int c=sel?185:140;
-      TxtLinha ln=txt_linha(TXT_HERO_META,"Não é vídeo",c,c-6,c-14,255);
-      if(lw+18+ln.w<=txtW0) { txt_desenhar_alpha(ln,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-ln.h)*.5f,anim); lw+=(lw>0?18:0)+ln.w; } }
-    }
-}
-// SELOS NO MODO "DO ADDON" (as linhas do 2.0.8.x): a fileira inteira do
-// pacote escolhido, ou os logos do app quando nao ha pacote, com a resolucao
-// (o grupo da folha nao aparece no texto do addon). Mesma regra das linhas
-// "Do Nuvio" (selosVistaDa): ate o pacote ficar pronto a fileira fica vazia,
-// sem trocar de estilo no meio da pagina; sem pacote, os logos do app.
-static void addonSelos(const Stream *s, float x, float y, float w, int sel, float anim) {
-  // "Addon + selos": a fileira do "Do Nuvio", a mesma funcao, sem a descricao.
-  if(ajustes_fonte_texto_selos()) { selosDoNuvio(s,0,x,y,w,sel,anim,0); return; }
-  int vista=selosVistaDa((Stream *)s,0);
-  if(vista==SELOS_VISTA_PACOTE)
-    desenharSelosPacote(s,x,y,w,FOLHA_SELO_H,anim*(sel || selospacote_ativo()>=0?1:.85f),sel?1:.85f,0);
-  else if(vista==SELOS_VISTA_LEGADO) {
-    uint64_t mask=logosDa(s,0) | (s->badges & (badges_bit("r-4k")|badges_bit("r-1080")|badges_bit("r-720")|badges_bit("r-sd")));
-    float usado=ajustes_selos_coloridos() ? badges_desenhar_selos(mask,x,y,w,FOLHA_SELO_H,anim) :
-      badges_desenhar_tom(mask,x,y,w,FOLHA_SELO_H,.85f,.85f,.85f,anim);
-    if(!s->dolbyVision && badges_fonte_hdr_marca(s->badges)<0 && usado+64<w)
-      marca_formato(FMT_SDR,x+usado+(usado?12:0),y,FOLHA_SELO_H,.7f,.7f,.7f,anim);
-||||||| 20df29935
-// SELOS NO MODO "DO ADDON" (as linhas do 2.0.8.x): a fileira inteira do
-// pacote escolhido, ou os logos do app quando nao ha pacote, com a resolucao
-// (o grupo da folha nao aparece no texto do addon). Mesma regra das linhas
-// "Do Nuvio" (selosVistaDa): ate o pacote ficar pronto a fileira fica vazia,
-// sem trocar de estilo no meio da pagina; sem pacote, os logos do app.
-static void addonSelos(const Stream *s, float x, float y, float w, int sel, float anim) {
-  int vista=selosVistaDa((Stream *)s,0);
-  if(vista==SELOS_VISTA_PACOTE)
-    desenharSelosPacote(s,x,y,w,FOLHA_SELO_H,anim*(sel || selospacote_ativo()>=0?1:.85f),sel?1:.85f,0);
-  else if(vista==SELOS_VISTA_LEGADO) {
-    uint64_t mask=logosDa(s,0) | (s->badges & (badges_bit("r-4k")|badges_bit("r-1080")|badges_bit("r-720")|badges_bit("r-sd")));
-    float usado=ajustes_selos_coloridos() ? badges_desenhar_selos(mask,x,y,w,FOLHA_SELO_H,anim) :
-      badges_desenhar_tom(mask,x,y,w,FOLHA_SELO_H,.85f,.85f,.85f,anim);
-    if(!s->dolbyVision && badges_fonte_hdr_marca(s->badges)<0 && usado+64<w)
-      marca_formato(FMT_SDR,x+usado+(usado?12:0),y,FOLHA_SELO_H,.7f,.7f,.7f,anim);
-=======
 static void canaisFoco(int i,int b) { (void)b;grupo=1;foco=i; }
 static void canaisEscolher(int i,int b) {
   canaisFoco(i,b);
@@ -11043,7 +10552,6 @@ static void canaisEscolher(int i,int b) {
   if (r>0) {
     printf("[esportes] canal escolhido: linha=%d\n",i);fflush(stdout);
     aberta=0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
 }
 static void canaisBotao(int i,int b) { (void)b;grupo=-1;foco=i; }
@@ -11450,7 +10958,6 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
   float tx = polida ? (lx + 20.0f) : (lx + FOLHA_TXT);
   float tr = polida ? (lx + rw - 20.0f) : (lx + rw - FOLHA_TXT);
   const float oy=folhaOY;
-  addonLargura=tr-tx;   // a quebra do texto do addon mede nesta largura (alturaLinha)
   GfxRect ilhaR={x,0,w,NV_TELA_H};
   ajustes_acento(&ar,&ag,&ab);
   ai=(int)(ar*255.0f+.5f);
@@ -11849,7 +11356,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
     const Stream *s=i>=0?&lista[i]:NULL;
     if (s && s->conferencia == FA_CONFERINDO && stream_fonte_estado(i) == FA_CONFERINDO)
       anim *= ajustes_fonte_carga_brilho_alto() ? 1.15f : 0.88f;
-    uint64_t tira, logos;
+    uint64_t tira;
     if(y+h<FOLHA_TOPO-8 || y>NV_TELA_H) continue;
     if(f10 && !vodGuia && !sel && y + h > folhaBase + 4.0f) continue;
     GfxRect r={lx,y,rw,h};
@@ -11965,28 +11472,6 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
       }
       if(i==melhor && nOrdem>1){
         (void)tf;
-<<<<<<< 2a6f33c22
-        gfx_cor((GfxRect){mx,cy+5,7,7},.5f,ar,ag,ab,anim);
-        // StreamFit (F03): the automatic pick is NOT changed by the measurement.
-        // When its host was measured too slow for it, the mark keeps naming the
-        // real choice but stops calling it the best for this TV.
-        mx+=16+caixaAlta(fitPesada(i) ? "Escolha automática" : "Melhor para esta TV",
-                         ai,(int)(ag*255),(int)(ab*255),mx+16,cy,anim)+18;
-        // #284: no modo "do addon" a fileira de selos nao existe e a linha
-        // nao dizia a resolucao; ela vai junto da marca ("4K · HDR10"). No
-        // "Addon + selos" o rotulo ja abre a fileira de selos.
-        if(ajustes_fonte_texto_addon() && !ajustes_fonte_texto_selos()){
-||||||| 20df29935
-        gfx_cor((GfxRect){mx,cy+5,7,7},.5f,ar,ag,ab,anim);
-        // StreamFit (F03): the automatic pick is NOT changed by the measurement.
-        // When its host was measured too slow for it, the mark keeps naming the
-        // real choice but stops calling it the best for this TV.
-        mx+=16+caixaAlta(fitPesada(i) ? "Escolha automática" : "Melhor para esta TV",
-                         ai,(int)(ag*255),(int)(ab*255),mx+16,cy,anim)+18;
-        // #284: no modo "do addon" a fileira de selos nao existe e a linha
-        // nao dizia a resolucao; ela vai junto da marca ("4K · HDR10").
-        if(ajustes_fonte_texto_addon()){
-=======
         gfx_cor((GfxRect){mx,cy+5,7,7},.5f,dr,dg,db,anim);
         mx+=16+caixaAlta(fitPesada(i) ? "Escolha automática" : (folhaFone() ?
 #ifdef NV_IOS
@@ -11996,8 +11481,8 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
 #endif
                          : "Melhor para esta TV"),
                          mr,mg,mb,mx+16,cy,anim)+18;
-        if(ajustes_fonte_texto_addon()){
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+        // No "Addon + selos" o rotulo ja abre a fileira de selos.
+        if(ajustes_fonte_texto_addon() && !ajustes_fonte_texto_selos()){
           char rs[16], fx[16], rq[40]; int hd;
           rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
           if (fx[0]) snprintf(rq,sizeof rq,"%s · %s",rs,fx);
@@ -12010,15 +11495,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
         snprintf(dica, sizeof dica, i18n("falhou há %d min"), (int)(stream_vod_falhou_ha(i) / 60));
         mx += caixaAlta(dica,f10Hi?mr:(hi?255:135),f10Hi?mg:(hi?255:130),f10Hi?mb:(hi?255:125),mx,cy,anim)+18;
       }
-<<<<<<< 2a6f33c22
-      if(s->foraCache && !cacheConfirmado(s)) mx += caixaAlta("Fora do cache",185,179,171,mx,cy,anim)+18;
-#ifdef NV_DOADOR
-||||||| 20df29935
-      if(s->foraCache && !cacheConfirmado(s)) mx += caixaAlta("Fora do cache",185,179,171,mx,cy,anim)+18;
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
       if(s->foraCache && !cacheConfirmado(s)) mx += caixaAlta("Fora do cache",f10Hi?mr:(hi?255:185),f10Hi?mg:(hi?255:179),f10Hi?mb:(hi?255:171),mx,cy,anim)+18;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       if(audioext_marcada(s->url)){
         gfx_cor((GfxRect){mx,cy+5,7,7},.5f,f10Hi?dr:(hi?1.0f:.45f),f10Hi?dg:(hi?1.0f:.62f),f10Hi?db:(hi?1.0f:.95f),anim);
         mx+=16+caixaAlta("Audio source",f10Hi?mr:(hi?255:150),f10Hi?mg:(hi?255:180),f10Hi?mb:(hi?255:240),mx+16,cy,anim)+18;
@@ -12036,7 +11513,8 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
       float faixaY=textY+used;
       float badgeY=bottom ? faixaY+linhasFaixas(s)*FOLHA_FAIXA_H+6 : cy;
       GfxRecorteAnt textClip=gfx_recorte_dentro(tx,textY,tr-tx,used);
-      blocoAddon(s,tx,textY,tr-tx,sel?215:180,anim);
+      blocoAddon(i,tx,textY,tr-tx,sel,s->naoVideo || (!canalFolha && stream_vod_falhou_ha(i) >= 0),
+                 sel?abreFoco:row==linhaAnt?abreAnt:0,anim);
       gfx_recorte_voltar(textClip);
       desenharFaixas(s,tx,faixaY,tr-tx,sel,anim);
       addonSelos(s,tx,badgeY,tr-tx,sel,anim);
@@ -12085,144 +11563,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
             else txt_desenhar_tom(le,nx+l.w+10,polida ? cy : (cy+l.h-le.h-3),ce/210.0f,ce/210.0f,ce/210.0f,anim);
           } } } }
     cy+=40;
-<<<<<<< 2a6f33c22
-    // FILEIRA DE LOGOS: o pacote branco que o app ja embarca (deploy/app/art/
-    // badges, o mesmo "Ghost" do Xperience), tingido no cinza da linha. MP4
-    // no acento no fim:
-    // na LG e o container que vale escolher (ver pontos()).
-    selosDoNuvio(s,tira,tx,cy,txtW,sel,anim,1);
-||||||| 20df29935
-    // FILEIRA DE LOGOS: o pacote branco que o app ja embarca (deploy/app/art/
-    // badges, o mesmo "Ghost" do Xperience), tingido no cinza da linha. MP4
-    // no acento no fim:
-    // na LG e o container que vale escolher (ver pontos()).
-    logos=logosDa(s,tira);
-    { float t=sel?.78f:.52f, lw=0, mpW=0;
-      // ROTULO DE QUALIDADE no inicio da fileira (#202): "4K · HDR10". A
-      // resolucao no branco da linha, a faixa no champanhe do HDR ou no cinza
-      // do SDR (as cores do cabecalho do grupo), e o resto da fileira anda
-      // para a direita por ele.
-      float tx0=tx, txtW0=txtW;
-      { char rs[16], fx[16]; int hd;
-        rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
-        int cr=sel?240:200;
-        TxtLinha lr=txt_linha(TXT_HERO_META,rs,cr,cr,cr-2,255);
-        TxtLinha ls=txt_linha(TXT_HERO_META,"·",100,100,98,255);
-        TxtLinha lf=hd ? txt_linha(TXT_HERO_META,fx,(int)(120+(ai-120)*.45f),(int)(120+(ag*255-120)*.45f),(int)(118+(ab*255-118)*.45f)+18,255)
-                       : txt_linha(TXT_HERO_META,fx,sel?170:140,sel?170:140,sel?168:138,255);
-        float lx2=tx;
-        txt_desenhar_alpha(lr,lx2,cy+(FOLHA_SELO_H-lr.h)*.5f,anim); lx2+=lr.w+9;
-        txt_desenhar_alpha(ls,lx2,cy+(FOLHA_SELO_H-ls.h)*.5f,anim); lx2+=ls.w+9;
-        txt_desenhar_alpha(lf,lx2,cy+(FOLHA_SELO_H-lf.h)*.5f,anim); lx2+=lf.w+26;
-        tx0=lx2; txtW0=txtW-(lx2-tx); if(txtW0<80) txtW0=80; }
-      int ehMp4=!strcmp(containerDa(s),"MP4");
-      TxtLinha mp;
-      if(ehMp4){ mp=txt_linha(TXT_HERO_META,"MP4",ai,(int)(ag*255),(int)(ab*255),255); mpW=mp.w+18; }
-      // TODOS OS LOGOS NA MESMA TINTA (dono, 02/10: "podemos deixar elas
-      // todas brancas"). A rodada de "cor so no premium" deixava uns logos no
-      // acento e outros brancos, e na TV isso lia como inconsistencia, nao
-      // como hierarquia. O peso vem do brilho: apagado fora do foco, claro nele.
-      // SELOS COLORIDOS (Ajustes, #198): o dono manteve a opcao (03/10). Ligada,
-      // cada selo na peca da cor do seu grupo; desligada (o padrao do Glass
-      // UI), todos na mesma tinta branca.
-      int selosView = selosVistaDa((Stream *)s, 1);
-      if(selosView == SELOS_VISTA_PACOTE && selosPacoteVisiveis((Stream *)s)) {
-        lw=desenharSelosPacote(s,tx0,cy,txtW0-mpW,FOLHA_SELO_H,
-                               ajustes_selos_coloridos() && selospacote_ativo()<0?anim*(sel?1.0f:.85f):anim,t,1);
-        // O Crave (servico canadense) nao esta em nenhum dos dois pacotes
-        // embutidos: sai pela arte antiga para nao ser perdido.
-        if(selospacote_ativo()<0 && (logos&badges_bit("p-crave"))) {
-          float cw=badges_desenhar_tom(badges_bit("p-crave"),tx0+(lw>0?lw+16:0),cy,txtW0-mpW-lw-16,FOLHA_SELO_H,t,t,t,anim);
-          if(cw>0) lw+=(lw>0?16:0)+cw; }
-      } else if(selosView == SELOS_VISTA_LEGADO && logos) lw=ajustes_selos_coloridos()
-        ? badges_desenhar_selos(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,anim*(sel?1.0f:.85f))
-        : badges_desenhar_tom(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,t,t,t,anim);
-      else if(selosView == SELOS_VISTA_LEGADO && !ehMp4){ char d[sizeof s->descricao];
-        snprintf(d,sizeof d,"%s",s->descricao);
-        for(char *p=d;*p;p++)if((unsigned char)*p<32)*p=' ';
-        int c=sel?180:130;
-        txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,d,c,c,c,255,txtW0),tx0,cy+(FOLHA_SELO_H-26)*.5f,anim); }
-      if(ehMp4){ txt_desenhar_alpha(mp,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-mp.h)*.5f,anim); lw+=(lw>0?18:0)+mp.w; }
-      // O IDIOMA, em texto no fim da fileira (nao ha logo para ele).
-      { const char *id=idiomaDa(s);
-        if(id){ int c=sel?230:190;
-          TxtLinha li=txt_linha(TXT_HERO_META,id,c,c,c,255);
-          if(lw+18+li.w<=txtW0){ txt_desenhar_alpha(li,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-li.h)*.5f,anim); lw+=(lw>0?18:0)+li.w; } } }
-      if(s->naoVideo){ int c=sel?185:140;
-        TxtLinha ln=txt_linha(TXT_HERO_META,"Não é vídeo",c,c-6,c-14,255);
-        if(lw+18+ln.w<=txtW0) { txt_desenhar_alpha(ln,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-ln.h)*.5f,anim); lw+=(lw>0?18:0)+ln.w; } }
-      }
-=======
-    logos=logosDa(s,tira);
-    { float t = f10Hi ? GFX_TOK_R(NV_C_FOCUS_ROW_DETAIL) : (hi ? 1.0f : (sel ? .78f : .52f)), lw=0, mpW=0;
-      float tx0=tx, txtW0=txtW;
-      { char rs[16], fx[16]; int hd;
-        rotuloQualidade(s,rs,sizeof rs,fx,sizeof fx,&hd);
-        int cr=hi?255:(sel?240:200);
-        TxtLinha lr = f10Hi ? txt_linha(TXT_HERO_META, rs, GFX_TOK_BYTES(NV_C_FOCUS_ROW_INK), 255)
-                            : txt_linha(TXT_HERO_META, rs, cr, cr, cr==255?255:cr-2, 255);
-        float lx2=tx;
-        txt_desenhar_alpha(lr,lx2,cy+(FOLHA_SELO_H-lr.h)*.5f,anim); lx2+=lr.w;
-        if (fx[0]) {
-          TxtLinha ls = f10Hi ? txt_linha(TXT_HERO_META, "·", GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL), 255)
-                              : txt_linha(TXT_HERO_META, "·", hi?240:100, hi?240:100, hi?238:98, 255);
-          TxtLinha lf = f10Hi ? txt_linha(TXT_HERO_META, fx, GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL), 255)
-                              : (hd ? txt_linha(TXT_HERO_META,fx,
-                                                hi?255:(int)(120+(ai-120)*.45f),
-                                                hi?248:(int)(120+(ag*255-120)*.45f),
-                                                hi?224:(int)(118+(ab*255-118)*.45f)+18,255)
-                                    : txt_linha(TXT_HERO_META,fx,hi?255:(sel?170:140),hi?255:(sel?170:140),hi?255:(sel?168:138),255));
-          lx2+=9;
-          txt_desenhar_alpha(ls,lx2,cy+(FOLHA_SELO_H-ls.h)*.5f,anim); lx2+=ls.w+9;
-          txt_desenhar_alpha(lf,lx2,cy+(FOLHA_SELO_H-lf.h)*.5f,anim); lx2+=lf.w;
-        }
-        lx2+=26;
-        tx0=lx2; txtW0=txtW-(lx2-tx); if(txtW0<80) txtW0=80; }
-      int ehMp4=!strcmp(containerDa(s),"MP4");
-      TxtLinha mp;
-      if(ehMp4){
-        mp = f10Hi ? txt_linha(TXT_HERO_META, "MP4", GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL), 255)
-                   : txt_linha(TXT_HERO_META, "MP4", hi?255:ai, hi?255:(int)(ag*255), hi?255:(int)(ab*255), 255);
-        mpW=mp.w+18;
-      }
-      const char *id=idiomaSelosDa(s);
-      TxtLinha li = {0};
-      if(id){
-        li = f10Hi ? txt_linha(TXT_HERO_META, id, GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL), 255)
-                   : txt_linha(TXT_HERO_META, id, hi?255:(sel?230:190), hi?255:(sel?230:190), hi?255:(sel?230:190), 255);
-      }
-      if(selosPacoteVisiveis((Stream *)s)) {
-        lw=desenharSelosPacote(s,tx0,cy,txtW0-mpW,FOLHA_SELO_H,
-                               ajustes_selos_coloridos() && selospacote_ativo()<0?anim*(sel?1.0f:.85f):anim,t,1);
-        if(selospacote_ativo()<0 && (logos&badges_bit("p-crave"))) {
-          float cw = f10Hi ? badges_desenhar_tom(badges_bit("p-crave"),tx0+(lw>0?lw+16:0),cy,txtW0-mpW-lw-16,FOLHA_SELO_H,GFX_TOK_RGB(NV_C_FOCUS_ROW_DETAIL),anim)
-                           : badges_desenhar_tom(badges_bit("p-crave"),tx0+(lw>0?lw+16:0),cy,txtW0-mpW-lw-16,FOLHA_SELO_H,t,t,t,anim);
-          if(cw>0) lw+=(lw>0?16:0)+cw; }
-      } else if(logos) lw = f10Hi
-        ? badges_desenhar_tom(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,GFX_TOK_RGB(NV_C_FOCUS_ROW_DETAIL),anim)
-        : (ajustes_selos_coloridos()
-           ? badges_desenhar_selos(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,anim*(sel?1.0f:.85f))
-           : badges_desenhar_tom(logos,tx0,cy,txtW0-mpW,FOLHA_SELO_H,t,t,t,anim));
-      else if(!ehMp4){ char d[sizeof s->descricao];
-        snprintf(d,sizeof d,"%s",s->descricao);
-        for(char *p=d;*p;p++)if((unsigned char)*p<32)*p=' ';
-        float descW=txtW0;
-        if(id && li.w+18<txtW0) descW-=li.w+18;
-        int c=hi?255:(sel?180:130);
-        TxtLinha ld = f10Hi ? txt_linha_corta(TXT_PG_FIM,d,GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL),255,descW)
-                            : txt_linha_corta(TXT_PG_FIM,d,c,c,c,255,descW);
-        txt_desenhar_alpha(ld,tx0,cy+(FOLHA_SELO_H-26)*.5f,anim);
-        lw=ld.w; }
-      if(ehMp4){ txt_desenhar_alpha(mp,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-mp.h)*.5f,anim); lw+=(lw>0?18:0)+mp.w; }
-      if(id){
-        if(lw+18+li.w<=txtW0){ txt_desenhar_alpha(li,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-li.h)*.5f,anim); lw+=(lw>0?18:0)+li.w; } }
-      if(s->naoVideo){
-        TxtLinha ln = f10Hi ? txt_linha(TXT_HERO_META, "Não é vídeo", GFX_TOK_BYTES(NV_C_FOCUS_ROW_DETAIL), 255)
-                            : (hi ? txt_linha(TXT_HERO_META,"Não é vídeo",255,245,235,255)
-                                  : txt_linha(TXT_HERO_META,"Não é vídeo",sel?185:140,(sel?185:140)-6,(sel?185:140)-14,255));
-        if(lw+18+ln.w<=txtW0) { txt_desenhar_alpha(ln,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-ln.h)*.5f,anim); lw+=(lw>0?18:0)+ln.w; } }
-      }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    selosDoNuvio(s,tira,tx,cy,txtW,sel,anim,hi,f10Hi,1);
     cy+=FOLHA_SELO_H+12;
     cy+=desenharFaixas(s,tx,cy,tr-tx,sel,anim);
     { float a=(sel?abreFoco:row==linhaAnt?abreAnt:0);
@@ -12274,13 +11615,6 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
     // Com servicos de streaming na lista, a frase vem DEPOIS deles.
     txt_bloco(TXT_PG_FIM,s,196,199,204,tx,FOLHA_TOPO+20,rw-52,28,anim,3);
   }
-#ifdef NV_DOADOR
-  // The hold-OK source menu over the list. It sat inside the empty-list block
-  // above, so with sources listed it was open (taking every key) but never
-  // drawn: "shows nothing, frozen, Back exits" (owner's log 8, 17/11).
-  if (fmAnim > .01f) desenhaFonteMenu(x,w,lx+rw,ptr && fmAberto);
-#else
-#endif
   anim=animLista; lx-=dxLista; tx-=dxLista; tr-=dxLista;
   gfx_recorte_voltar(listClip);
   if (polida) {
@@ -12341,14 +11675,6 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
     desenhaPartes(x,w,ptr && ptAberto,agora,1.0f);
     if (ilha) gfx_recorte(ilhaR.x,ilhaR.y,ilhaR.w,ilhaR.h);
   }
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-#else
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-#else
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (fmAnim > .01f) desenhaFonteMenu(x,w,lx+rw,ptr && fmAberto);
 }
 

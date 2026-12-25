@@ -22,19 +22,12 @@
 #include <SDL2/SDL.h>
 #include "gfx.h"
 
-<<<<<<< 2a6f33c22
-// Ordem FIXA das linhas (a do uso: o trailer e o que mais se procura).
-// DMAIS_TRANSMITIR (Nuvio Legacy+ step 4): "Enviar para a TV" (castui.h), so
-// no Android; no fim, a ordem das outras nao muda.
-enum { DMAIS_TRAILER = 0, DMAIS_EXPLORAR, DMAIS_ARTE, DMAIS_RECOMENDAR, DMAIS_SINOPSE, DMAIS_TRANSMITIR, DMAIS_N };
-||||||| 20df29935
-// Ordem FIXA das linhas (a do uso: o trailer e o que mais se procura).
-enum { DMAIS_TRAILER = 0, DMAIS_EXPLORAR, DMAIS_ARTE, DMAIS_RECOMENDAR, DMAIS_SINOPSE, DMAIS_N };
-=======
 // Ordem FIXA das linhas = a da prancha YZKiZ (Fluxo 02, Lote 1), com as
 // acoes Sense/Farol preservadas depois de "Mais assim": a prancha manda a
 // ordem do miolo; as recomendacoes integradas continuam disponiveis sem
 // remover o contrato novo do hero.
+// DMAIS_TRANSMITIR (Nuvio Legacy+ step 4): "Enviar para a TV" (castui.h), so
+// no Android; no fim, a ordem das outras nao muda.
 enum { DMAIS_FONTES = 0, DMAIS_LISTA, DMAIS_INICIO, DMAIS_REWATCH, DMAIS_REWATCH_FIM,
        DMAIS_VISTO, DMAIS_VISTO_SAI, DMAIS_SINOPSE, DMAIS_EXPLORAR, DMAIS_RECOMENDAR,
        DMAIS_ARTE, DMAIS_ESTILO,
@@ -42,8 +35,8 @@ enum { DMAIS_FONTES = 0, DMAIS_LISTA, DMAIS_INICIO, DMAIS_REWATCH, DMAIS_REWATCH
        DMAIS_TRAILER, DMAIS_NOTA, DMAIS_LEMBRAR, DMAIS_JUNTOS, DMAIS_TRAVAR, DMAIS_TRILHA,
        DMAIS_RESENHA_CELULAR,
        DMAIS_PLEX, DMAIS_JELLYFIN, DMAIS_EMBY,   // aparecem logo depois de Fontes (detmais_abrir)
+       DMAIS_TRANSMITIR,
        DMAIS_N };
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // Abre com as acoes que existem neste titulo (`disp[i]` != 0), foco na
 // primeira. Sem nenhuma disponivel, nao abre.

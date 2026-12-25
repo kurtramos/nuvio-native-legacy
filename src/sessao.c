@@ -118,7 +118,7 @@ static SesEmailErro erroEmailClasse;
 // loginTrava depois de cada HTTP e no ponto exato em que grava tokens ou
 // publica estado. As trocas de modalidade do laco principal correm sob a
 // mesma trava: um Back nunca perde a corrida para uma resposta 200 retida.
-// Ordem das travas: loginTrava -> tokTrava.
+// Ordem das travas: loginTrava -> trava do perfil -> tokTrava (donoTravar).
 static int loginGeracao;
 static pthread_mutex_t loginTrava = PTHREAD_MUTEX_INITIALIZER;
 typedef struct {
@@ -143,7 +143,6 @@ static unsigned proximoPoll;
 // de um 200 que chega depois dele. Testes injetam o relogio
 // (sessao_teste_relogio). 0 = prazo nao armado.
 static unsigned loginComecouMs;
-<<<<<<< 2a6f33c22
 // LOGIN POR CODIGO CURTO (12/2026, start_device_login_session): a TV mostra
 // "ABC-123" para digitar em nuvio.tv/link, em vez da URL com 32 hex que so o
 // QR resolvia. `codigo` passa a ser o device_code (poll e troca, como antes);
@@ -151,11 +150,7 @@ static unsigned loginComecouMs;
 // codigoCurto "" = servidor sem a RPC nova: o fluxo antigo (tv-login?code=).
 static char codigoCurto[16];      // user_code so com letras/digitos, maiusculo
 static char urlCurta[160];        // verification_uri ("https://nuvio.tv/link")
-static unsigned limiteLoginMs = LOGIN_LIMITE_MS;   // expires_at, na chegada
-static unsigned ultimoPassoMs;    // o agoraMs do ultimo sessao_passo
 static int novoCodigoPedido;      // "Novo codigo": refaz quando o fio acabar
-||||||| 20df29935
-=======
 static unsigned loginValidadeMs = LOGIN_LIMITE_MS;
 static int convidadoPendente;
 static int pollFalhas;            // voltas seguidas do poll sem status
@@ -169,7 +164,6 @@ static unsigned relogioReal(void) {
 static unsigned (*relogioFn)(void) = relogioReal;
 static unsigned relogioMs(void) { unsigned m = relogioFn(); return m ? m : 1u; }
 void sessao_teste_relogio(unsigned (*relogio)(void)) { relogioFn = relogio ? relogio : relogioReal; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // ---------------------------------------------------------------- JWT
 
@@ -224,13 +218,7 @@ static void lerJwt(const char *token) {
   if (strcmp(sub, s)) {
     invalidarPerfil();
     snprintf(sub, sizeof sub, "%s", s);
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-    nv_perfil_sessao_destravar();
-=======
     if (farol_fileiras_usuario_esquecer) farol_fileiras_usuario_esquecer();
-    nv_perfil_sessao_destravar();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   expiraEm = exp;
 }
@@ -428,19 +416,12 @@ static void gravarSessao(void) {
 
 // Entre donoTravar e donoSoltar (ou antes de existir outro fio).
 static void limpar(void) {
-  if (acesso[0] || renovar[0] || sub[0]) invalidarPerfil();
+  int mudou = acesso[0] || renovar[0] || sub[0];
+  if (mudou) invalidarPerfil();
   acesso[0] = renovar[0] = sub[0] = 0;
   anonima = 0;
   expiraEm = 0;
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-  if (mudou) nv_perfil_sessao_destravar();
-=======
-  if (mudou) {
-    if (farol_fileiras_usuario_esquecer) farol_fileiras_usuario_esquecer();
-    nv_perfil_sessao_destravar();
-  }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  if (mudou && farol_fileiras_usuario_esquecer) farol_fileiras_usuario_esquecer();
 }
 
 // ---------------------------------------------------------------- respostas
@@ -530,9 +511,9 @@ static int guardarTokensDoPedido(const LoginPedido *p, const char *corpo, int eh
   if (!vale) res = -1;
   else if (!ok) res = 0;
   else {
-    pthread_mutex_lock(&tokTrava);
+    donoTravar();
     gravarTokensL(a, r, ehAnonima);
-    pthread_mutex_unlock(&tokTrava);
+    donoSoltar();
     res = 1;
   }
   pedidoDestravar();
@@ -809,71 +790,6 @@ char *sessao_funcao(const char *nome, const char *corpoJson, int *status) {
 
 // ---------------------------------------------------------------- login
 
-<<<<<<< 2a6f33c22
-// O CODIGO CURTO (start_device_login_session). Devolve 1 com o codigo pronto,
-// 0 para cair no fluxo antigo (RPC ausente ou recusada) e -1 quando o servidor
-// nem respondeu (erro ja escrito; o fluxo antigo falharia igual). So classe e
-// HTTP vao para o registro: nem nonce, nem device_code, nem token.
-static int pedirCodigoCurto(const char *tok) {
-  Jsw w;
-  char *resp;
-  int st = 0;
-  char uc[40] = "", dc[sizeof codigo] = "", vu[sizeof urlCurta] = "", vuc[sizeof urlLogin] = "", exp[64] = "";
-  jsw_iniciar(&w);
-  jsw_obj_ini(&w);
-  jsw_cs(&w, "p_device_nonce", nonce);
-  jsw_cs(&w, "p_redirect_base_url", nuvem_base_link());
-  jsw_cs(&w, "p_device_type", "tv");
-  jsw_cs(&w, "p_device_name", "LG webOS (Nuvio nativo)");
-  jsw_obj_fim(&w);
-  resp = loginRpc("start_device_login_session", jsw_texto_final(&w), tok, &st);
-  jsw_livre(&w);
-  if (resp && st >= 200 && st < 300) {
-    const char *fim = resp + strlen(resp);
-    double intervalo;
-    js_texto(resp, fim, "device_code", dc, sizeof dc);
-    js_texto(resp, fim, "user_code", uc, sizeof uc);
-    js_texto(resp, fim, "verification_uri", vu, sizeof vu);
-    js_texto(resp, fim, "verification_uri_complete", vuc, sizeof vuc);
-    js_texto(resp, fim, "expires_at", exp, sizeof exp);
-    intervalo = js_num(resp, fim, "poll_interval_seconds", 0);
-    if (intervalo >= 1.0 && intervalo <= 60.0) pollMs = (unsigned)(intervalo * 1000.0);
-  }
-  { // "ABC-123" ou "abc123": so letras e digitos, em maiusculas.
-    size_t k = 0;
-    for (const char *p = uc; *p && k + 1 < sizeof codigoCurto; p++) {
-      char c = *p;
-      if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-      if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) codigoCurto[k++] = c;
-    }
-    codigoCurto[k] = 0;
-  }
-  if (!dc[0] || !codigoCurto[0]) {
-    int ausente = resp && nuvem_erro_ausente(resp);
-    printf("[login] stage=device-code class=%s http=%d curl=%d%s\n", loginClasse(st), st, loginCurl(st),
-           ausente ? " rpc=ausente" : "");
-    fflush(stdout);
-    free(resp);
-    codigoCurto[0] = 0;
-    if (!ausente && falhaServidor(st)) { erroServidor(st); return -1; }
-    return 0;
-  }
-  free(resp);
-  snprintf(codigo, sizeof codigo, "%s", dc);
-  snprintf(urlCurta, sizeof urlCurta, "%s", vu[0] ? vu : nuvem_base_link());
-  if (vuc[0]) snprintf(urlLogin, sizeof urlLogin, "%s", vuc);
-  else snprintf(urlLogin, sizeof urlLogin, "%s?code=%s", urlCurta, codigoCurto);
-  // A validade vem como instante (expires_at, UTC). O relogio da TV pode estar
-  // errado: fora de 30 s..1 h fica o limite de sempre (10 min).
-  { long long ms = js_ms_iso(exp);
-    long long rest = ms > 0 ? ms / 1000 - (long long)time(NULL) : 0;
-    limiteLoginMs = rest >= 30 && rest <= 3600 ? (unsigned)rest * 1000u : LOGIN_LIMITE_MS; }
-  apagar(dc, sizeof dc);
-  printf("[login] stage=device-code class=ok validade=%us\n", limiteLoginMs / 1000u);
-  fflush(stdout);
-  return 1;
-||||||| 20df29935
-=======
 // loginTrava presa.
 static int pedidoValeL(const LoginPedido *p) { return p->geracao == loginGeracao; }
 // PRAZO DA TENTATIVA QR, sob loginTrava. Vale para AGUARDANDO e TROCANDO:
@@ -890,6 +806,7 @@ static void qrExpirarLocalL(void) {
   loginGeracao++;
   estado = SES_ERRO;
   codigo[0] = 0;
+  codigoCurto[0] = 0;
 }
 static LoginPedido *novoPedidoL(void) {
   LoginPedido *p = calloc(1, sizeof *p);
@@ -910,7 +827,96 @@ static void fioTerminou(void) {
   pthread_mutex_lock(&loginTrava);
   passoPronto = 1;
   pthread_mutex_unlock(&loginTrava);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+}
+
+// O CODIGO CURTO (start_device_login_session). Devolve 1 com o codigo pronto,
+// 0 para cair no fluxo antigo (RPC ausente ou recusada) e -1 quando o servidor
+// nem respondeu ou a tentativa acabou (nada a fazer; o fluxo antigo falharia igual). So classe e
+// HTTP vao para o registro: nem nonce, nem device_code, nem token.
+static int pedirCodigoCurto(LoginPedido *p, const char *tok, const char *nonceLoc) {
+  Jsw w;
+  char *resp;
+  int st = 0, vale;
+  unsigned pollLoc = 0, validadeLoc;
+  char cc[sizeof codigoCurto] = "";
+  char uc[40] = "", dc[sizeof codigo] = "", vu[sizeof urlCurta] = "", vuc[sizeof urlLogin] = "", exp[64] = "";
+  jsw_iniciar(&w);
+  jsw_obj_ini(&w);
+  jsw_cs(&w, "p_device_nonce", nonceLoc);
+  jsw_cs(&w, "p_redirect_base_url", nuvem_base_link());
+  jsw_cs(&w, "p_device_type", "tv");
+  jsw_cs(&w, "p_device_name", "LG webOS (Nuvio nativo)");
+  jsw_obj_fim(&w);
+  resp = loginRpc("start_device_login_session", jsw_texto_final(&w), tok, &st, p);
+  jsw_livre(&w);
+  if (resp && st >= 200 && st < 300) {
+    const char *fim = resp + strlen(resp);
+    double intervalo;
+    js_texto(resp, fim, "device_code", dc, sizeof dc);
+    js_texto(resp, fim, "user_code", uc, sizeof uc);
+    js_texto(resp, fim, "verification_uri", vu, sizeof vu);
+    js_texto(resp, fim, "verification_uri_complete", vuc, sizeof vuc);
+    js_texto(resp, fim, "expires_at", exp, sizeof exp);
+    intervalo = js_num(resp, fim, "poll_interval_seconds", 0);
+    if (intervalo >= 1.0 && intervalo <= 60.0) pollLoc = (unsigned)(intervalo * 1000.0);
+  }
+  { // "ABC-123" ou "abc123": so letras e digitos, em maiusculas.
+    size_t k = 0;
+    for (const char *q = uc; *q && k + 1 < sizeof cc; q++) {
+      char c = *q;
+      if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+      if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) cc[k++] = c;
+    }
+    cc[k] = 0;
+  }
+  if (!dc[0] || !cc[0]) {
+    int ausente = resp && nuvem_erro_ausente(resp);
+    printf("[login] stage=device-code class=%s http=%d curl=%d%s\n", loginClasse(st), st, loginCurl(st),
+           ausente ? " rpc=ausente" : "");
+    fflush(stdout);
+    free(resp);
+    apagar(dc, sizeof dc);
+    if (!ausente && falhaServidor(st)) {
+      pthread_mutex_lock(&loginTrava);
+      if (pedidoValeL(p)) {
+        erroServidor(st);
+        qrMotivo = SES_QR_REDE;
+        estado = SES_ERRO;
+      }
+      pthread_mutex_unlock(&loginTrava);
+      return -1;
+    }
+    return 0;
+  }
+  free(resp);
+  // A validade vem como instante (expires_at, UTC). O relogio da TV pode estar
+  // errado: fora de 30 s..1 h fica o limite de sempre (10 min).
+  { long long ms = js_ms_iso(exp);
+    long long rest = ms > 0 ? ms / 1000 - (long long)time(NULL) : 0;
+    validadeLoc = rest >= 30 && rest <= 3600 ? (unsigned)rest * 1000u : LOGIN_LIMITE_MS; }
+  pthread_mutex_lock(&loginTrava);
+  vale = pedidoValeL(p);
+  if (vale) {
+    snprintf(codigo, sizeof codigo, "%s", dc);
+    snprintf(nonce, sizeof nonce, "%s", nonceLoc);
+    snprintf(codigoCurto, sizeof codigoCurto, "%s", cc);
+    snprintf(urlCurta, sizeof urlCurta, "%s", vu[0] ? vu : nuvem_base_link());
+    if (vuc[0]) snprintf(urlLogin, sizeof urlLogin, "%s", vuc);
+    else snprintf(urlLogin, sizeof urlLogin, "%s?code=%s", urlCurta, codigoCurto);
+    if (pollLoc) pollMs = pollLoc;
+    pollFalhas = 0;
+    trocaFalhas = 0;
+    loginValidadeMs = validadeLoc;
+    loginComecouMs = relogioMs();   // o prazo conta do codigo emitido
+    proximoPoll = 0;
+    qrMotivo = SES_QR_OK;
+    estado = SES_AGUARDANDO;
+  }
+  pthread_mutex_unlock(&loginTrava);
+  apagar(dc, sizeof dc);
+  printf("[login] stage=device-code class=%s validade=%us\n", vale ? "ok" : "stale", validadeLoc / 1000u);
+  fflush(stdout);
+  return vale ? 1 : -1;
 }
 
 // Passo 1+2, no fio: sessao anonima e pedido do codigo.
@@ -924,24 +930,11 @@ static void *fioPedir(void *u) {
 #ifdef NV_TPK40
   nv_tpk40_etapa("note sign-in-thread started");   // rastro do Tizen 4/5 (#180)
 #endif
-<<<<<<< 2a6f33c22
-  erro[0] = 0;
-  codigo[0] = 0;
-  urlLogin[0] = 0;
-  codigoCurto[0] = 0;
-  urlCurta[0] = 0;
-  limiteLoginMs = LOGIN_LIMITE_MS;
-||||||| 20df29935
-  erro[0] = 0;
-  codigo[0] = 0;
-  urlLogin[0] = 0;
-=======
   pthread_mutex_lock(&loginTrava);
   vale = pedidoValeL(p);
-  if (vale) { erro[0] = 0; codigo[0] = 0; urlLogin[0] = 0; }
+  if (vale) { erro[0] = 0; codigo[0] = 0; urlLogin[0] = 0; codigoCurto[0] = 0; urlCurta[0] = 0; }
   pthread_mutex_unlock(&loginTrava);
   if (!vale) goto fim;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
   pthread_mutex_lock(&tokTrava);
   precisaAnon = !acesso[0] || (anonima && vencido());
@@ -957,34 +950,19 @@ static void *fioPedir(void *u) {
 
   // MEDIDO: o nonce TEM de ser um UUID. Com um identificador proprio, mesmo
   // unico, o servidor devolve 400 "Invalid device nonce".
-  dados_uuid(nonce, sizeof nonce);
+  dados_uuid(nonceLoc, sizeof nonceLoc);
 
   // O CODIGO CURTO primeiro; sem a RPC no servidor (ou recusada), o de antes.
-  { int r = pedirCodigoCurto(tok);
-    if (r != 0) {
-      if (r < 0 && !emailPedido && estado != SES_EMAIL) estado = SES_ERRO;
-      else if (r > 0 && !emailPedido && estado != SES_EMAIL) estado = SES_AGUARDANDO;
-      apagar(tok, sizeof tok);
-      passoPronto = 1;
-      return NULL;
-    } }
+  // Ele mesmo publica o codigo ou o erro, sob a trava e so se o pedido ainda vale.
+  if (pedirCodigoCurto(p, tok, nonceLoc) != 0) {
+    apagar(tok, sizeof tok);
+    goto fim;
+  }
 
   // MEDIDO contra o servidor: `p_redirect_base_url` vazia devolve 400 com
   // "Invalid TV login redirect base URL". Nao ha login sem essa configuracao, e
   // tentar assim mesmo so produziria um erro que a pessoa nao pode resolver.
   if (!nuvem_base_login()[0]) {
-<<<<<<< 2a6f33c22
-    snprintf(erro, sizeof erro, "pacote sem endereco de login configurado");
-    estado = SES_ERRO;
-    apagar(tok, sizeof tok);
-    passoPronto = 1;
-    return NULL;
-||||||| 20df29935
-    snprintf(erro, sizeof erro, "pacote sem endereco de login configurado");
-    estado = SES_ERRO;
-    passoPronto = 1;
-    return NULL;
-=======
     pthread_mutex_lock(&loginTrava);
     if (pedidoValeL(p)) {
       snprintf(erro, sizeof erro, "pacote sem endereco de login configurado");
@@ -994,21 +972,8 @@ static void *fioPedir(void *u) {
     pthread_mutex_unlock(&loginTrava);
     apagar(tok, sizeof tok);
     goto fim;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
 
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-  // MEDIDO: o nonce TEM de ser um UUID. Com um identificador proprio, mesmo
-  // unico, o servidor devolve 400 "Invalid device nonce".
-  dados_uuid(nonce, sizeof nonce);
-
-=======
-  // MEDIDO: o nonce TEM de ser um UUID. Com um identificador proprio, mesmo
-  // unico, o servidor devolve 400 "Invalid device nonce".
-  dados_uuid(nonceLoc, sizeof nonceLoc);
-
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   jsw_iniciar(&w);
   jsw_obj_ini(&w);
   jsw_cs(&w, "p_device_nonce", nonceLoc);
@@ -1444,8 +1409,8 @@ const char *sessao_url_curta(void)    { return urlCurta[0] ? urlCurta : nuvem_ba
 int sessao_login_restante_seg(void) {
   unsigned passou;
   if (estado != SES_AGUARDANDO || !codigoCurto[0] || !loginComecouMs) return -1;
-  passou = ultimoPassoMs - loginComecouMs;
-  return passou >= limiteLoginMs ? 0 : (int)((limiteLoginMs - passou + 999u) / 1000u);
+  passou = relogioMs() - loginComecouMs;
+  return passou >= loginValidadeMs ? 0 : (int)((loginValidadeMs - passou + 999u) / 1000u);
 }
 void sessao_login_novo_codigo(void) {
   if (estado == SES_AGUARDANDO || estado == SES_ERRO || estado == SES_DESLOGADO) novoCodigoPedido = 1;
@@ -1490,19 +1455,9 @@ int sessao_identidade_local_copiar(char *usuario, size_t nUsuario, char *jwt, si
 void sessao_token_recusado(const char *tok) {
   int st = 0;
   if (!tok || !*tok) return;
-<<<<<<< 2a6f33c22
   donoTravar();
-  if (!strcmp(tok, acesso)) invalidarPerfil();
-  donoSoltar();
-||||||| 20df29935
-  pthread_mutex_lock(&tokTrava);
-  if (!strcmp(tok, acesso)) invalidarPerfil();
-  pthread_mutex_unlock(&tokTrava);
-=======
-  pthread_mutex_lock(&tokTrava);
   if (!strcmp(tok, acesso)) invalidarToken();
-  pthread_mutex_unlock(&tokTrava);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  donoSoltar();
   renovarToken(tok, 30, &st);
 }
 
@@ -1557,7 +1512,7 @@ void sessao_convidado_comecar(void) {
     return;
   }
   loginGeracao++;
-  codigo[0] = urlLogin[0] = 0;
+  codigo[0] = urlLogin[0] = codigoCurto[0] = 0;
   loginComecouMs = 0;
   pedirPendente = 0;
   qrMotivo = SES_QR_OK;
@@ -1578,10 +1533,6 @@ void sessao_convidado_cancelar(void) {
 }
 
 void sessao_passo(unsigned agoraMs) {
-<<<<<<< 2a6f33c22
-  ultimoPassoMs = agoraMs;
-||||||| 20df29935
-=======
   LoginPedido *p = NULL;
   // O PRAZO vem ANTES do "fio no ar": um poll ou uma troca em voo nao segura a
   // tentativa viva alem de LOGIN_LIMITE_MS (a geracao nova descarta a resposta).
@@ -1589,7 +1540,6 @@ void sessao_passo(unsigned agoraMs) {
   // agenda o poll. agoraMs 0 = chamada interna (sessao_login_email).
   pthread_mutex_lock(&loginTrava);
   if (qrVencidoL()) qrExpirarLocalL();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (fioVivo && passoPronto) { fioVivo = 0; passoPronto = 0; }
   if (fioVivo) { pthread_mutex_unlock(&loginTrava); return; }
   if (convidadoPendente) {
@@ -1643,40 +1593,20 @@ void sessao_passo(unsigned agoraMs) {
     return;
   }
 
-<<<<<<< 2a6f33c22
   // "Novo codigo": o fio do poll ja acabou (acima); um codigo autorizado
-  // nesse meio tempo (TROCANDO/LOGADO) vence o pedido.
+  // nesse meio tempo (ESCANEADO/TROCANDO/LOGADO) vence o pedido.
   if (novoCodigoPedido) {
     novoCodigoPedido = 0;
     if (estado == SES_AGUARDANDO || estado == SES_ERRO || estado == SES_DESLOGADO) {
       codigo[0] = 0; codigoCurto[0] = 0;
       estado = SES_DESLOGADO;
+      pthread_mutex_unlock(&loginTrava);
       sessao_login_comecar();
       return;
     }
   }
 
-  if (estado == SES_AGUARDANDO) {
-    if (!loginComecouMs) loginComecouMs = agoraMs;
-    if (agoraMs - loginComecouMs > limiteLoginMs) {
-      snprintf(erro, sizeof erro, "o código expirou");
-      estado = SES_ERRO;
-      codigo[0] = 0;
-      codigoCurto[0] = 0;
-      return;
-    }
-||||||| 20df29935
-  if (estado == SES_AGUARDANDO) {
-    if (!loginComecouMs) loginComecouMs = agoraMs;
-    if (agoraMs - loginComecouMs > LOGIN_LIMITE_MS) {
-      snprintf(erro, sizeof erro, "o código expirou");
-      estado = SES_ERRO;
-      codigo[0] = 0;
-      return;
-    }
-=======
   if ((estado == SES_AGUARDANDO || estado == SES_ESCANEADO) && agoraMs) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (agoraMs >= proximoPoll) {
       proximoPoll = agoraMs + pollMs;
       p = novoPedidoL();
@@ -1720,17 +1650,11 @@ void sessao_login_ui_qr(void) {
 }
 
 void sessao_sair(void) {
-<<<<<<< 2a6f33c22
-  donoTravar();
-||||||| 20df29935
-  pthread_mutex_lock(&tokTrava);
-=======
   trava_invalidar_autorizacoes();
   pthread_mutex_lock(&loginTrava);
   loginGeracao++;
   pthread_mutex_unlock(&loginTrava);
-  pthread_mutex_lock(&tokTrava);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  donoTravar();
   limpar();
   dados_apagar(ARQ_SESSAO);
   donoSoltar();

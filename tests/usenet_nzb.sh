@@ -17,7 +17,7 @@ fi
 compiler=${CC:-clang}
 # Only badges_detectar is linked. Legacy drawing code shares its file.
 "$compiler" "${flags[@]}" -Wno-misleading-indentation -c src/badges.c -o "$tmp/badges.o"
-"$compiler" "${flags[@]}" "${link[@]}" tests/usenet_nzb.c src/naovideo.c src/stream_parse.c \
+"$compiler" "${flags[@]}" "${link[@]}" tests/usenet_nzb.c src/naovideo.c src/stream_parse.c src/clearkey.c \
   src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/js.c "$tmp/badges.o" -o "$tmp/test"
 "$tmp/test"
 "$compiler" "${flags[@]}" "${link[@]}" -Wno-unused-function -Wno-misleading-indentation \

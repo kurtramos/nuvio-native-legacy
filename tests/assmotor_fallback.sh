@@ -9,7 +9,7 @@ TMPDIR="${TMPDIR%/}"
 set -eu
 cd "$(dirname "$0")/.."
 cc -DNV_TPK -D_GNU_SOURCE -Isrc -O1 -g -ffunction-sections -fdata-sections \
-  tests/assmotor_fallback.c src/legenda.c src/assperf.c \
+  tests/assmotor_fallback.c src/legenda.c src/assperf.c src/fontefamilias.c \
   -Wl,--gc-sections -lpthread -lm \
   -o ${TMPDIR:-/tmp}/nuvio-assmotor-fallback-test \
   -Wno-deprecated-declarations -Wno-macro-redefined

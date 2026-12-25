@@ -29,10 +29,7 @@ void vertudo_abrir(const char *base, const char *tipo, const char *catId,
                    const char *titulo);
 void vertudo_servidores(const char *chave);
 int  vertudo_aberta(void);
-<<<<<<< 2a6f33c22
 float vertudo_ilha_fim(void);   // y onde acaba o botao da exibicao que a ilha da musica taparia; 0 = nenhum
-||||||| 20df29935
-=======
 // 1 = o fundo ja cobriu a tela de tras: so entao ela pode deixar de ser desenhada.
 int vertudo_cobre_tela(void);
 int  vertudo_cabecalho_b8(void);   // o cabecalho das pranchas B8 (relogio a 48 do topo)
@@ -40,7 +37,6 @@ int  vertudo_cabecalho_b8(void);   // o cabecalho das pranchas B8 (relogio a 48 
 // vertudo_abrir) usa a grade do Cinema B, com `logo` no cabecalho. Vale so
 // para essa abertura.
 void vertudo_estilo_cb(int on, const char *logo);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 const char *vertudo_perf_tag(void);
 // Perf-only navigation: first collection, then cycle without saving preferences.
 void vertudo_perf_cycle(void);

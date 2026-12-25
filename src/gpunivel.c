@@ -334,13 +334,7 @@ int gpun_upscale_suportado(void) {
   // does for every other app, so this GPU tier keeps the TV's scaler.
   if (strstr(gpu, "Mali-G31") || strstr(gpu, "Mali-G51")) return 0;
 #endif
-<<<<<<< 2a6f33c22
-#if !defined(__APPLE__) || defined(NV_GLES_NO_MAC)
-||||||| 20df29935
-#if !defined(__APPLE__) || defined(NV_GLES_NO_MAC)
-=======
 #if (!defined(__APPLE__) && !defined(_WIN32)) || defined(NV_GLES_NO_MAC)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   GLint range[2], precision = 0;
   glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT, range, &precision);
   if (!precision) return 0;
@@ -509,13 +503,6 @@ void gpun_iniciar_alvo(int w, int h, int forcar720, int alvo1080Inicial) {
   adaptativo = 1;
   origem = "adaptativo";
   ler();
-<<<<<<< 2a6f33c22
-  // Mesmo GPU fraca precisa da referencia no 0 antes de reduzir efeitos —
-  // menos a Mali-4xx do .tpk, que nunca mede (aplicarPisoFraco).
-  if (aplicarPisoFraco()) { aplicarEscada(); return; }
-||||||| 20df29935
-  // Mesmo GPU fraca precisa da referencia no 0 antes de reduzir efeitos.
-=======
   // The frost veto is evidence, not a life sentence: same fingerprint, frost is
   // proven again every GPUN_VETO_ARRANQUES launches (~18 s of ladder if still slow).
   if (foscoVetado || vidroVetado) {
@@ -529,8 +516,9 @@ void gpun_iniciar_alvo(int w, int h, int forcar720, int alvo1080Inicial) {
     }
     gravar();
   }
-  // Mesmo GPU fraca precisa da referencia no 0 antes de reduzir efeitos.
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  // Mesmo GPU fraca precisa da referencia no 0 antes de reduzir efeitos —
+  // menos a Mali-4xx do .tpk, que nunca mede (aplicarPisoFraco).
+  if (aplicarPisoFraco()) { aplicarEscada(); return; }
 #else
   { const char *e = getenv("NUVIO_GPU_NIVEL");
 #if defined(__APPLE__) || defined(NV_LINUX_DESKTOP)
@@ -941,16 +929,10 @@ void gpun_relatar(double fps, double pior, double periodo, int cena, int cheia) 
       if (recuperacaoBase < 1600) recuperacaoBase *= 2;
       relatoTentativa = -1;
     }
-<<<<<<< 2a6f33c22
-  } else if (relatosRapidos >= 10 && degrau > 0 && !recuperacaoEspera && !pisoFraco) {
-||||||| 20df29935
-  } else if (relatosRapidos >= 10 && degrau > 0 && !recuperacaoEspera) {
-=======
   } else if (relatosRapidos >= 10 && !degrau) {
     relatoTentativa = -1; // Recovery held: a later slowdown is not its failure.
     recuperacaoBase = 100;
-  } else if (relatosRapidos >= 10 && degrau > 0 && !recuperacaoEspera) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  } else if (relatosRapidos >= 10 && degrau > 0 && !recuperacaoEspera && !pisoFraco) {
     relatoTentativa = degrau;
     proximo--;
     while (proximo > 0 && (!gpun_efeito_ativo(proximo) || !(automaticos & (1 << (proximo - 1))) ||

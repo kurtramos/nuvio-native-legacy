@@ -1944,13 +1944,7 @@ static void reconstruir(void) {
 // titulo nenhum, que ainda assim aparece (com uma dica no lugar das celulas):
 // quem acabou de criar "Kids" tem de ver "Kids" na tela.
 #define SP_SECOES_MAX (SORG_CAT_MAX + 8)
-<<<<<<< 2a6f33c22
-typedef struct { float y; char rot[SORG_NOME_MAX + 8]; int vazia, cru; } SPSecao;   // cru: nome da pessoa, sem i18n
-||||||| 20df29935
-typedef struct { float y; char rot[SORG_NOME_MAX + 8]; int vazia; } SPSecao;
-=======
-typedef struct { float y; char rot[SORG_NOME_MAX + 8]; int vazia, n; } SPSecao;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+typedef struct { float y; char rot[SORG_NOME_MAX + 8]; int vazia, n, cru; } SPSecao;   // cru: nome da pessoa, sem i18n
 static SPSecao secoes[SP_SECOES_MAX];
 static int nSecoes;
 static float alturaConteudo;
@@ -2082,14 +2076,8 @@ static int novaSecao(float y, int g, int vazia) {
   sc = &secoes[nSecoes++];
   sc->y = y;
   sc->vazia = vazia;
-<<<<<<< 2a6f33c22
-  sc->cru = rotuloGrupo(g, sc->rot, sizeof sc->rot);
-||||||| 20df29935
-  rotuloGrupo(g, sc->rot, sizeof sc->rot);
-=======
   sc->n = 0;
-  rotuloGrupo(g, sc->rot, sizeof sc->rot);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  sc->cru = rotuloGrupo(g, sc->rot, sizeof sc->rot);
   return 1;
 }
 
@@ -3118,16 +3106,8 @@ static int popDoChip, popChipPedido;
 #define POP_VISIVEIS   8
 typedef struct {
   char rot[SORG_NOME_MAX + 40];
-<<<<<<< 2a6f33c22
-  const char *icone;
-  int  valor, marcado, cru;   // cru: categoria da pessoa, sem i18n
-||||||| 20df29935
-  const char *icone;
-  int  valor, marcado;
-=======
   const char *icone, *apoio;
-  int  valor, marcado;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  int  valor, marcado, cru;   // cru: categoria da pessoa, sem i18n
 } PopLinha;
 static PopLinha popL[POP_MAX];
 static int   pop, popN, popFoco, popCat;
@@ -3256,15 +3236,9 @@ static void popAbrir(int tipo) {
       for (i = 0; i < sorg_n_categorias(); i++) {
         int id = sorg_categoria_id(i);
         const char *nome = sorg_categoria_nome_id(id);
-<<<<<<< 2a6f33c22
         k = popN;
-        popLinha(nome ? nome : "", "aj_folders", id, id == atual);
-        if (popN > k) popL[k].cru = 1;
-||||||| 20df29935
-        popLinha(nome ? nome : "", "aj_folders", id, id == atual);
-=======
         popLinha(nome ? nome : "", "aj_folder", id, id == atual);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+        if (popN > k) popL[k].cru = 1;
       }
       popLinha("Sem categoria", "aj_folder", 0, atual == 0);
       popLinha("Nova categoria", "aj_plus", -1, 0);
@@ -4221,16 +4195,9 @@ static void okSocial(void) {
         tecladoPara = TK_NOME_SOCIAL;
         teclado_abrir_com("Como você aparece",
                           "Seu nome para os amigos. Vazio usa o nome do perfil.",
-<<<<<<< 2a6f33c22
-                          32, "abcdefghijklmnopqrstuvwxyz0123456789 -'", recomenda_minha_exibicao());
-        teclado_aceitar_utf8(1);   // o servidor aceita letras de qualquer alfabeto (limparNome)
-||||||| 20df29935
-                          32, "abcdefghijklmnopqrstuvwxyz0123456789 -'", recomenda_minha_exibicao());
-=======
                           32, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -'", recomenda_minha_exibicao());
         teclado_aceitar_utf8(1);
         teclado_permitir_vazio(1);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         return;
 #else
       case SPS_ALC_0: case SPS_ALC_1: case SPS_ALC_2: case SPS_ALC_OK: case SPS_ALCANCE: case SPS_NOME: case SPS_IDENT:
@@ -5383,52 +5350,14 @@ static float caixaAltaIlha(const char *s, int r, int g, int b, float x, float y,
   return txt_tracking(TXT_MINI, up, r, g, b, x, y, a, 2.1f);
 }
 static float secaoAlt(int primeira) { return primeira ? SP_SECAO_H1 : SP_SECAO_H; }
-<<<<<<< 2a6f33c22
-// O rotulo vai cru: pode ser uma categoria ou o nome de um amigo. O do app vem com i18n().
-||||||| 20df29935
-=======
 // ROTULO DE SECAO das laterais que emprestam esta casca (spainel_lateral_secao):
 // 21/600 em $glass-fg e um fio que fecha a linha.
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static void desenhaSecao(float x, float y, const char *rotulo, float a, int primeira) {
-<<<<<<< 2a6f33c22
-  TxtLinha t = txt_linha_corta_cru(TXT_ILHA_SECAO, rotulo, 243, 242, 239, 255, SP_INTERNO);
-||||||| 20df29935
-  TxtLinha t = txt_linha_corta(TXT_ILHA_SECAO, rotulo, 243, 242, 239, 255, SP_INTERNO);
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   float ty = y + (primeira ? SP_SECAO_AR1 : SP_SECAO_AR);
   float w = dkTexto(21, 600, i18n(rotulo), NV_C_GLASS_FG, x + SP_PAD, ty, SP_INTERNO, a);
   dkBranco((GfxRect){ x + SP_PAD + w + 12.0f, ty + 12.0f, SP_INTERNO - w - 12.0f, 1.0f }, 0.0f, 0x1D, a);
 }
 
-<<<<<<< 2a6f33c22
-// Secao com a contagem ao lado (a digito, sem chave de i18n nova), em tinta fraca.
-static void desenhaSecaoN(float x, float y, int n, const char *rotulo, float a, int primeira) {
-  desenhaSecao(x, y, i18n(rotulo), a, primeira);
-  if (n > 0) {
-    char num[16];
-    TxtLinha t = txt_linha_corta(TXT_ILHA_SECAO, rotulo, 243, 242, 239, 255, SP_INTERNO);
-    TxtLinha c;
-    snprintf(num, sizeof num, "%d", n);
-    c = txt_linha(TXT_ILHA_SECAO, num, 243, 242, 239, 255);
-    txt_desenhar_alpha(c, x + SP_PAD + (float)t.w + 14.0f,
-                       y + (primeira ? SP_SECAO_AR1 : SP_SECAO_AR), a * 0.45f);
-  }
-||||||| 20df29935
-// Secao com a contagem ao lado (a digito, sem chave de i18n nova), em tinta fraca.
-static void desenhaSecaoN(float x, float y, int n, const char *rotulo, float a, int primeira) {
-  desenhaSecao(x, y, rotulo, a, primeira);
-  if (n > 0) {
-    char num[16];
-    TxtLinha t = txt_linha_corta(TXT_ILHA_SECAO, rotulo, 243, 242, 239, 255, SP_INTERNO);
-    TxtLinha c;
-    snprintf(num, sizeof num, "%d", n);
-    c = txt_linha(TXT_ILHA_SECAO, num, 243, 242, 239, 255);
-    txt_desenhar_alpha(c, x + SP_PAD + (float)t.w + 14.0f,
-                       y + (primeira ? SP_SECAO_AR1 : SP_SECAO_AR), a * 0.45f);
-  }
-=======
 
 // A cor do disco de uma pessoa (D1-10/11), sempre a mesma para o mesmo id.
 static unsigned dkCorPessoa(const char *id) {
@@ -5437,7 +5366,6 @@ static unsigned dkCorPessoa(const char *id) {
   unsigned h = 2166136261u;
   for (; id && *id; id++) h = (h ^ (unsigned char)*id) * 16777619u;
   return C[(h >> 7) & 3];
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 // --- A LINHA DA ILHA ---------------------------------------------------------
@@ -5699,39 +5627,6 @@ static void desenhaCelulaPaisagem(int i, float dx, float y, float a) {
   float v = focoVisual(animFoco[i]);
   float x = SP_X + dx + SP_PAD + l->lx;
   char apoio[192];
-<<<<<<< 2a6f33c22
-  GfxRect img = { x, y, l->lw, SPP_IMG_H };
-  if (f > 0.01f) {
-    GfxRect r = { x - 10.0f, y - 10.0f, l->lw + 20.0f, l->lh + 14.0f };
-    superficieItem(r, SP_LINHA_RAIO / r.h, f, a);
-  }
-  arteCelula(img, l->fundo[0] ? l->fundo : l->poster, 0.07f, a);
-  barraSobreArte(img, l->progresso, a);
-  if (l->progresso > 0 && l->txtRestante[0]) snprintf(apoio, sizeof apoio, "%s", l->txtRestante);
-  else if (l->ano > 0) snprintf(apoio, sizeof apoio, "%s · %d", i18n(tipoRotulo(l)), l->ano);
-  else snprintf(apoio, sizeof apoio, "%s", i18n(tipoRotulo(l)));
-  // Os dois andares de cima da linha da ilha: o titulo (24 semibold) e o
-  // apoio (19 a 62 %).
-  nomeVerbo(i18n(l->titulo), NULL, x, y + SPP_IMG_H + 12.0f, l->lw / 0.6f, focoVisual(f), a);
-  txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB, apoio, l->lw), x, y + SPP_IMG_H + 45.0f, a * 0.62f);
-  (void)tf; (void)tf2; (void)v;
-||||||| 20df29935
-  GfxRect img = { x, y, l->lw, SPP_IMG_H };
-  if (f > 0.01f) {
-    GfxRect r = { x - 10.0f, y - 10.0f, l->lw + 20.0f, l->lh + 14.0f };
-    superficieItem(r, SP_LINHA_RAIO / r.h, f, a);
-  }
-  arteCelula(img, l->fundo[0] ? l->fundo : l->poster, 0.07f, a);
-  barraSobreArte(img, l->progresso, a);
-  if (l->progresso > 0 && l->txtRestante[0]) snprintf(apoio, sizeof apoio, "%s", l->txtRestante);
-  else if (l->ano > 0) snprintf(apoio, sizeof apoio, "%s · %d", i18n(tipoRotulo(l)), l->ano);
-  else snprintf(apoio, sizeof apoio, "%s", i18n(tipoRotulo(l)));
-  // Os dois andares de cima da linha da ilha: o titulo (24 semibold) e o
-  // apoio (19 a 62 %).
-  nomeVerbo(l->titulo, NULL, x, y + SPP_IMG_H + 12.0f, l->lw / 0.6f, focoVisual(f), a);
-  txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB, apoio, l->lw), x, y + SPP_IMG_H + 45.0f, a * 0.62f);
-  (void)tf; (void)tf2; (void)v;
-=======
   GfxRect img = { x, y, SPP_W, SPP_IMG_H };
   focoSombraD2(img, 14.0f, v * a);
   capaArte(img, l->fundo[0] ? l->fundo : l->poster, 14.0f, a * (0.83f + 0.17f * v));
@@ -5740,7 +5635,6 @@ static void desenhaCelulaPaisagem(int i, float dx, float y, float a) {
   if (!linhaPonto(l, apoio, sizeof apoio)) snprintf(apoio, sizeof apoio, "%s", l->meta[0] ? l->meta : i18n(tipoRotulo(l)));
   rotuloCelula(l->titulo, x, y + SPP_IMG_H + 5.0f, SPP_W, v, a);
   dkTexto(20, 500, apoio, NV_C_GLASS_FG_66, x, y + SPP_IMG_H + 35.0f, SPP_W, a);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 // A LINHA DE SALVOS, na gramatica da ilha: o cartaz e a coisa (fica a
@@ -5769,107 +5663,6 @@ static void desenhaLinha(int i, float dx, float y, float a) {
     desenhaLinhaAberta(i, dx, y, a);
     return;
   }
-<<<<<<< 2a6f33c22
-  { GfxRect r = linhaIlhaRet(dx, y, SP_LINHA_SALVO);
-    superficieItem(r, SP_LINHA_RAIO / r.h, f, a); }
-
-  // PELA LARGURA DE DESENHO, e nao tex_obter: este decodificava cada cartaz a
-  // 640 de largura (~2,4 MB) para desenha-lo pequeno: 121 salvos rolados
-  // pedem ~290 MB a um cache de 300 (o log da C9 de 24/09, com o painel
-  // aberto, mostrava gpu-cache=221 269MB). tex_cache.h: "Prefira esta a
-  // tex_obter em qualquer arte de lista".
-  // Esqueleto VISIVEL (#2C2C2C) enquanto nao chega, o mesmo da home: um
-  // retangulo da cor do fundo le como card quebrado, nao como carregando.
-  capaArte(poster, l->poster, 10.0f, a);
-
-  meta[0] = 0;
-  juntar(meta, sizeof meta, i18n(tipoRotulo(l)));
-  juntar(meta, sizeof meta, l->meta);
-  notaTexto(buf, sizeof buf, l->nota);
-  juntar(meta, sizeof meta, buf);
-  // A CATEGORIA DA PESSOA, quando a lista nao esta agrupada por ela: e a
-  // resposta visivel do "Mover para categoria" — sem ela, mover com a lista
-  // agrupada por progresso nao mudaria nada na tela.
-  if (l->cat && grupoAtual != SORG_GRUPO_CATEGORIA)
-    juntar(meta, sizeof meta, sorg_categoria_nome_id(l->cat));
-
-  { float ty = y + SP_LINHA_PADY + (SP_POSTER_H - 92.0f) * 0.5f;
-    nomeVerboEst(TXT_ILHA_NOME_L, i18n(l->titulo), NULL, tx, ty, SP_TEXTO_W / 0.6f, v, a);
-    txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB_L, meta, SP_TEXTO_W), tx, ty + 39.0f, a * 0.62f);
-    ty += 71.0f;
-    if (l->progresso > 0) {
-      // O TRILHO DA HOME em miniatura: branco a 18 % e o preenchimento no
-      // acento (e estado — o quanto falta). Ao lado, o que FALTA ("T3E4 · 43
-      // min restantes") a 62 %, e o ja visto, contexto, a 38 %.
-      float p = anim_clamp(l->progresso / 100.0f, 0.0f, 1.0f), pr, pg, pb;
-      float lx = tx + SP_BARRA_W + SP_BARRA_LABEL_GAP;
-      GfxRect trilho = { tx, ty + (21.0f - SP_BARRA_H) * 0.5f, SP_BARRA_W, SP_BARRA_H };
-      GfxRect cheio = trilho;
-      TxtLinha r = txtIlha(TXT_ILHA_HORA_L, l->txtRestante, SP_TEXTO_W - SP_BARRA_W - SP_BARRA_LABEL_GAP);
-      ajustes_acento(&pr, &pg, &pb);
-      cheio.w = trilho.w * p;
-      gfx_cor(trilho, 0.5f, 1.0f, 1.0f, 1.0f, 0.18f * a);
-      if (cheio.w > SP_BARRA_H) gfx_cor(cheio, 0.5f, pr, pg, pb, a);
-      txt_desenhar_alpha(r, lx, ty, a * 0.62f);
-      if (l->txtVisto[0] && lx + (float)r.w + 20.0f < tx + SP_TEXTO_W) {
-        snprintf(buf, sizeof buf, "\xc2\xb7 %s", l->txtVisto);
-        txt_desenhar_alpha(txtIlha(TXT_ILHA_HORA_L, buf, tx + SP_TEXTO_W - lx - (float)r.w - 7.0f),
-                           lx + (float)r.w + 7.0f, ty, a * 0.38f);
-      }
-    } else {
-      quandoTexto(buf, sizeof buf, l->quandoS);
-      if (buf[0]) txt_desenhar_alpha(txtIlha(TXT_ILHA_HORA_L, buf, SP_TEXTO_W), tx, ty, a * 0.38f);
-||||||| 20df29935
-  { GfxRect r = linhaIlhaRet(dx, y, SP_LINHA_SALVO);
-    superficieItem(r, SP_LINHA_RAIO / r.h, f, a); }
-
-  // PELA LARGURA DE DESENHO, e nao tex_obter: este decodificava cada cartaz a
-  // 640 de largura (~2,4 MB) para desenha-lo pequeno: 121 salvos rolados
-  // pedem ~290 MB a um cache de 300 (o log da C9 de 24/09, com o painel
-  // aberto, mostrava gpu-cache=221 269MB). tex_cache.h: "Prefira esta a
-  // tex_obter em qualquer arte de lista".
-  // Esqueleto VISIVEL (#2C2C2C) enquanto nao chega, o mesmo da home: um
-  // retangulo da cor do fundo le como card quebrado, nao como carregando.
-  capaArte(poster, l->poster, 10.0f, a);
-
-  meta[0] = 0;
-  juntar(meta, sizeof meta, i18n(tipoRotulo(l)));
-  juntar(meta, sizeof meta, l->meta);
-  notaTexto(buf, sizeof buf, l->nota);
-  juntar(meta, sizeof meta, buf);
-  // A CATEGORIA DA PESSOA, quando a lista nao esta agrupada por ela: e a
-  // resposta visivel do "Mover para categoria" — sem ela, mover com a lista
-  // agrupada por progresso nao mudaria nada na tela.
-  if (l->cat && grupoAtual != SORG_GRUPO_CATEGORIA)
-    juntar(meta, sizeof meta, sorg_categoria_nome_id(l->cat));
-
-  { float ty = y + SP_LINHA_PADY + (SP_POSTER_H - 92.0f) * 0.5f;
-    nomeVerboEst(TXT_ILHA_NOME_L, l->titulo, NULL, tx, ty, SP_TEXTO_W / 0.6f, v, a);
-    txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB_L, meta, SP_TEXTO_W), tx, ty + 39.0f, a * 0.62f);
-    ty += 71.0f;
-    if (l->progresso > 0) {
-      // O TRILHO DA HOME em miniatura: branco a 18 % e o preenchimento no
-      // acento (e estado — o quanto falta). Ao lado, o que FALTA ("T3E4 · 43
-      // min restantes") a 62 %, e o ja visto, contexto, a 38 %.
-      float p = anim_clamp(l->progresso / 100.0f, 0.0f, 1.0f), pr, pg, pb;
-      float lx = tx + SP_BARRA_W + SP_BARRA_LABEL_GAP;
-      GfxRect trilho = { tx, ty + (21.0f - SP_BARRA_H) * 0.5f, SP_BARRA_W, SP_BARRA_H };
-      GfxRect cheio = trilho;
-      TxtLinha r = txtIlha(TXT_ILHA_HORA_L, l->txtRestante, SP_TEXTO_W - SP_BARRA_W - SP_BARRA_LABEL_GAP);
-      ajustes_acento(&pr, &pg, &pb);
-      cheio.w = trilho.w * p;
-      gfx_cor(trilho, 0.5f, 1.0f, 1.0f, 1.0f, 0.18f * a);
-      if (cheio.w > SP_BARRA_H) gfx_cor(cheio, 0.5f, pr, pg, pb, a);
-      txt_desenhar_alpha(r, lx, ty, a * 0.62f);
-      if (l->txtVisto[0] && lx + (float)r.w + 20.0f < tx + SP_TEXTO_W) {
-        snprintf(buf, sizeof buf, "\xc2\xb7 %s", l->txtVisto);
-        txt_desenhar_alpha(txtIlha(TXT_ILHA_HORA_L, buf, tx + SP_TEXTO_W - lx - (float)r.w - 7.0f),
-                           lx + (float)r.w + 7.0f, ty, a * 0.38f);
-      }
-    } else {
-      quandoTexto(buf, sizeof buf, l->quandoS);
-      if (buf[0]) txt_desenhar_alpha(txtIlha(TXT_ILHA_HORA_L, buf, SP_TEXTO_W), tx, ty, a * 0.38f);
-=======
   if (!linhaDono) {
     superficieItem(r, SP_LINHA_RAIO / SV_LINHA_H, animFoco[i], a);
     // D1-09: com o controle no cabecalho, a linha para onde o Baixo volta fica
@@ -5888,7 +5681,6 @@ static void desenhaLinha(int i, float dx, float y, float a) {
       dkFundo(t, 999.0f, NV_C_GLASS_SEG_ON, a);
       t.w = w < SV_BARRA_H ? SV_BARRA_H : w;
       dkFundo(t, 999.0f, NV_C_GLASS_FG, a);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     } }
 }
 
@@ -6537,7 +6329,7 @@ static void desenhaPop(float a) {
 #if defined(NV_DESKTOP_UI) && defined(__APPLE__)
   if(layout_desktop_ativo() && pop!=POP_EXCLUIR) {
     DesktopMenuItem items[POP_MAX];
-    for(int k=0;k<popN;k++) items[k]=(DesktopMenuItem){i18n(popL[k].rot),"slider.horizontal.3",k+1,popL[k].marcado,0};
+    for(int k=0;k<popN;k++) items[k]=(DesktopMenuItem){popL[k].cru ? popL[k].rot : i18n(popL[k].rot),"slider.horizontal.3",k+1,popL[k].marcado,0};
     SDL_Window *window=SDL_GL_GetCurrentWindow();int ww=1280,hh=800;
     if(window) SDL_GetWindowSize(window,&ww,&hh);
     int selected=desktop_native_menu(items,popN,ponteiro_x()*ww/NV_TELA_W,ponteiro_y()*hh/NV_TELA_H);
@@ -6564,57 +6356,16 @@ static void desenhaPop(float a) {
     float cx = popDoChip && pop != POP_ALCANCE ? x : x + w;
     x = cx + (x - cx) * k; y = y + (1.0f - k) * -10.0f; w *= k; h *= k; }
   { GfxRect r = { x, y, w, h };
-<<<<<<< 2a6f33c22
-    const int vid = ajustes_vidro();
-    gfx_rect((GfxRect){ x - 18.0f, y - 8.0f, w + 36.0f, h + 40.0f }, 0, GFX_SOMBRA,
-             1.0f, 0, 0, 0.5f, 0, 0, 0, .42f * e);
-    if (vid) gfx_vidro_folha(r, 28.0f / h, e);
-    else gfx_cor(r, 28.0f / h, .098f, .102f, .118f, .99f * e);
-    if (!vid) gfx_luz_canto(r, 28.0f / h, w * .25f, -h * .25f, w * .9f, 1, 1, 1, .04f * e); }
-  // O TEXTO NA ESCALA DA ILHA: titulo 24 semibold, apoio 19 a 62 %, opcoes
-  // 24 regular a 88 % (branco cheio na focada).
-  // Nas acoes de uma categoria o titulo e o nome dela, da pessoa: cru.
-  { const char *tit = pop == POP_CAT_ACOES ? popTitulo : i18n(popTitulo);
-    TxtLinha t = txt_linha_corta_cru(TXT_ILHA_NOME, tit, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, w - 64.0f);
-    txt_desenhar_alpha(t, x + 32.0f, y + 26.0f, e); }
-  if (popSub[0]) {
-    TxtLinha t = txtIlha(TXT_ILHA_SUB, popSub, w - 64.0f);
-    txt_desenhar_alpha(t, x + 32.0f, y + 66.0f, e * 0.62f);
-  }
-  // Com icone em alguma opcao, todas reservam a coluna dele: texto alinhado
-  // numa coluna so, como num menu, e nao em degraus.
-  { int k; algumIcone = 0; for (k = 0; k < popN; k++) if (popL[k].icone) algumIcone = 1; }
-  gfx_recorte(x, y + topoL - 8.0f, w, janela + 16.0f);
-||||||| 20df29935
-    const int vid = ajustes_vidro();
-    gfx_rect((GfxRect){ x - 18.0f, y - 8.0f, w + 36.0f, h + 40.0f }, 0, GFX_SOMBRA,
-             1.0f, 0, 0, 0.5f, 0, 0, 0, .42f * e);
-    if (vid) gfx_vidro_folha(r, 28.0f / h, e);
-    else gfx_cor(r, 28.0f / h, .098f, .102f, .118f, .99f * e);
-    if (!vid) gfx_luz_canto(r, 28.0f / h, w * .25f, -h * .25f, w * .9f, 1, 1, 1, .04f * e); }
-  // O TEXTO NA ESCALA DA ILHA: titulo 24 semibold, apoio 19 a 62 %, opcoes
-  // 24 regular a 88 % (branco cheio na focada).
-  { TxtLinha t = txtIlha(TXT_ILHA_NOME, popTitulo, w - 64.0f);
-    txt_desenhar_alpha(t, x + 32.0f, y + 26.0f, e); }
-  if (popSub[0]) {
-    TxtLinha t = txtIlha(TXT_ILHA_SUB, popSub, w - 64.0f);
-    txt_desenhar_alpha(t, x + 32.0f, y + 66.0f, e * 0.62f);
-  }
-  // Com icone em alguma opcao, todas reservam a coluna dele: texto alinhado
-  // numa coluna so, como num menu, e nao em degraus.
-  { int k; algumIcone = 0; for (k = 0; k < popN; k++) if (popL[k].icone) algumIcone = 1; }
-  gfx_recorte(x, y + topoL - 8.0f, w, janela + 16.0f);
-=======
     unsigned som = (unsigned)(102.0f * anim_clamp(e, 0.0f, 1.0f) + 0.5f);
     gfx_sombra_caixa(r, 24.0f, 0.0f, 20.0f, 60.0f, som);
     dkFundo(r, 24.0f, pop == POP_ALCANCE ? NV_C_SOLID_CHIP : NV_C_HOME21_C_202023, e);
     dkAroBranco(r, 24.0f, 0x24, e); }
+  // Nas acoes de uma categoria o titulo e o nome dela, da pessoa: cru.
   if (pop == POP_ALCANCE)
     dkTexto(20, 500, i18n(popTitulo), NV_C_GLASS_FG_66, x + POP_PAD, y + POP_PAD, w - 28.0f, e);
-  else dkTextoEm(21, 600, i18n(popTitulo), NV_C_GLASS_FG_66, x + POP_PAD, y + POP_PAD, 34.0f, w - 28.0f, e);
+  else dkTextoEm(21, 600, pop == POP_CAT_ACOES ? popTitulo : i18n(popTitulo), NV_C_GLASS_FG_66, x + POP_PAD, y + POP_PAD, 34.0f, w - 28.0f, e);
   if (popSub[0]) dkTexto(20, 400, popSub, NV_C_GLASS_FG_66, x + POP_PAD, y + 46.0f, w - 28.0f, e);
   gfx_recorte(x, y + topoL - 4.0f, w, janela + 8.0f);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef NV_TOUCH_UI
   toquerol_vincular(&toquePop, (GfxRect){x, y + topoL, w, janela}, gfx_escala(),
                    0, popLinhaTopo(popN) - janela, 1, &popRol);
@@ -6624,55 +6375,11 @@ static void desenhaPop(float a) {
     float lh = popLinhaAlt(i), ry = y + topoL + popLinhaTopo(i) - popRol, v = popAnim[i];
     GfxRect r = { x + POP_PAD, ry, w - 2.0f * POP_PAD, lh };
     float tx = r.x + 16.0f, larg, ty;
-    const char *rot = i18n(popL[i].rot);
+    const char *rot = popL[i].cru ? popL[i].rot : i18n(popL[i].rot);
     if (ry + lh < y + topoL - 4.0f || ry > y + topoL + janela + 4.0f) continue;
 #ifdef NV_TOUCH_UI
     if (e > .99f) ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, y + topoL, y + topoL + janela, toquePopFocar, toquePopOk, i, 0);
 #endif
-<<<<<<< 2a6f33c22
-    if (f > 0.01f) superficieItem(r, SP_LINHA_RAIO / POP_LINHA_H, f, e);
-    if (popL[i].icone) {
-      float ic = anim_mistura(200.0f / 255.0f, tinta, v);
-      gfx_icone((GfxRect){ tx, ry + (POP_LINHA_H - 24.0f) * 0.5f, 24.0f, 24.0f },
-                popL[i].icone, ic, ic, ic, e);
-    }
-    if (algumIcone) tx += 38.0f;
-    { const char *rot = popL[i].cru ? popL[i].rot : i18n(popL[i].rot);
-      TxtLinha rp = txt_linha_corta_cru(TXT_ILHA_CORPO, rot, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, w - 160.0f);
-      TxtLinha fo = txt_linha_corta_cru(TXT_ILHA_CORPO, rot, 255, 255, 255, 255, w - 160.0f);
-      float fv = focoVisual(f);
-      (void)tf;
-      txt_desenhar_alpha(rp, tx, ry + (POP_LINHA_H - (float)rp.h) * 0.5f, e * 0.88f * (1.0f - fv));
-      txt_desenhar_alpha(fo, tx, ry + (POP_LINHA_H - (float)fo.h) * 0.5f, e * fv); }
-    if (popL[i].marcado) {
-      float ar, ag, ab;
-      ajustes_acento(&ar, &ag, &ab);
-      if (v > 0.5f) ar = ag = ab = tinta;
-      gfx_icone((GfxRect){ r.x + r.w - 52.0f, ry + (POP_LINHA_H - 26.0f) * 0.5f, 26.0f, 26.0f },
-                "check", ar, ag, ab, e);
-    }
-||||||| 20df29935
-    if (f > 0.01f) superficieItem(r, SP_LINHA_RAIO / POP_LINHA_H, f, e);
-    if (popL[i].icone) {
-      float ic = anim_mistura(200.0f / 255.0f, tinta, v);
-      gfx_icone((GfxRect){ tx, ry + (POP_LINHA_H - 24.0f) * 0.5f, 24.0f, 24.0f },
-                popL[i].icone, ic, ic, ic, e);
-    }
-    if (algumIcone) tx += 38.0f;
-    { TxtLinha rp = txtIlha(TXT_ILHA_CORPO, popL[i].rot, w - 160.0f);
-      TxtLinha fo = txt_linha_corta(TXT_ILHA_CORPO, popL[i].rot, 255, 255, 255, 255, w - 160.0f);
-      float fv = focoVisual(f);
-      (void)tf;
-      txt_desenhar_alpha(rp, tx, ry + (POP_LINHA_H - (float)rp.h) * 0.5f, e * 0.88f * (1.0f - fv));
-      txt_desenhar_alpha(fo, tx, ry + (POP_LINHA_H - (float)fo.h) * 0.5f, e * fv); }
-    if (popL[i].marcado) {
-      float ar, ag, ab;
-      ajustes_acento(&ar, &ag, &ab);
-      if (v > 0.5f) ar = ag = ab = tinta;
-      gfx_icone((GfxRect){ r.x + r.w - 52.0f, ry + (POP_LINHA_H - 26.0f) * 0.5f, 26.0f, 26.0f },
-                "check", ar, ag, ab, e);
-    }
-=======
     if (v > 0.01f) dkFundo(r, 14.0f, NV_C_SOLID_ROW_FOCUS, v * e);
     if (popL[i].icone) { dkIcone(popL[i].icone, tx, ry + (lh - 20.0f) * 0.5f, 20.0f, NV_C_GLASS_FG_88, e); tx += 32.0f; }
     larg = r.x + r.w - 16.0f - tx - (popL[i].marcado ? 32.0f : 0.0f);
@@ -6681,7 +6388,6 @@ static void desenhaPop(float a) {
     if (v > 0.001f) dkTexto(20, 600, rot, NV_C_GLASS_FG, tx, ty, larg, e * v);
     if (popL[i].apoio) dkTexto(20, 400, i18n(popL[i].apoio), NV_C_GLASS_FG_66, tx, ry + 39.0f, larg, e);
     if (popL[i].marcado) dkIcone("aj_check", r.x + r.w - 36.0f, ry + (lh - 20.0f) * 0.5f, 20.0f, NV_C_GLASS_FG_88, e);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   gfx_sem_recorte();
 }
@@ -7024,33 +6730,11 @@ static void desenhaPrevia(int i, float dx, float y, float alt, float a, Uint32 a
   recomenda_perfil(&eu);
   if (eu.apelido[0]) snprintf(l2, sizeof l2, "@%s", eu.apelido);
   else snprintf(l2, sizeof l2, "%s", i18n("Ainda sem @apelido"));
-<<<<<<< 2a6f33c22
-  { GfxRect m = { r.x + 8.0f, r.y + 46.0f, r.w - 16.0f, 64.0f };
-    GfxRect av = { m.x + 14.0f, m.y + 4.0f, 56.0f, 56.0f };
-    float tx = av.x + av.w + 18.0f;
-    // So o foco desenha caixa: em repouso a linha e texto sobre o cartao.
-    if (f > 0.01f) superficieItem(m, 18.0f / m.h, f, a);
-    rostoIlha(av, pf ? pf->avatarUrl : "", nome, "eu", 0, a, agora);
-    { float lw = m.x + m.w - 14.0f - tx;
-      txt_desenhar_alpha(txt_linha_corta_cru(TXT_ILHA_NOME, nome, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, lw), tx, m.y + 2.0f, a);
-      txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB, l2, lw), tx, m.y + 33.0f, a * 0.62f); } }
-||||||| 20df29935
-  { GfxRect m = { r.x + 8.0f, r.y + 46.0f, r.w - 16.0f, 64.0f };
-    GfxRect av = { m.x + 14.0f, m.y + 4.0f, 56.0f, 56.0f };
-    float tx = av.x + av.w + 18.0f;
-    // So o foco desenha caixa: em repouso a linha e texto sobre o cartao.
-    if (f > 0.01f) superficieItem(m, 18.0f / m.h, f, a);
-    rostoIlha(av, pf ? pf->avatarUrl : "", nome, "eu", 0, a, agora);
-    { float lw = m.x + m.w - 14.0f - tx;
-      txt_desenhar_alpha(txtIlha(TXT_ILHA_NOME, nome, lw), tx, m.y + 2.0f, a);
-      txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB, l2, lw), tx, m.y + 33.0f, a * 0.62f); } }
-=======
   superficieItem(m, 14.0f / m.h, f, a);
   rostoIlha((GfxRect){ m.x + 14.0f, m.y + 12.0f, 48.0f, 48.0f }, pf ? pf->avatarUrl : "", nome, "eu", 0, a, agora);
   dkTexto(22, 700, nome, NV_C_GLASS_FG, m.x + 74.0f, m.y + 10.0f, 540.0f, a);
   dkTexto(20, 400, l2, NV_C_GLASS_FG_66, m.x + 74.0f, m.y + 38.0f, 540.0f, a);
   dkIcone("aj_pencil", m.x + 630.0f, m.y + 26.0f, 20.0f, NV_C_GLASS_FG_66, a);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 // QUEM PODE VER O QUE VOCE ASSISTE: tres segmentos. ← → andam, OK escolhe. O de
@@ -7569,7 +7253,7 @@ static void desenhaExcluirCat(float x0, float y, float a) {
   dkTextoEm(24, 600, popTitulo, NV_C_TEXT_PRIMARY, d.x + 64.0f, d.y, 48.0f, c.w - 112.0f, a);
   dkTexto(21, 400, popSub, NV_C_GLASS_FG_66, x, y + 84.0f, 648.0f, a);
   for (int i = 0; i < 2 && i < popN; i++) {
-    const char *rot = i18n(popL[i].rot), *ic = i ? "aj_trash-2" : NULL;
+    const char *rot = popL[i].cru ? popL[i].rot : i18n(popL[i].rot), *ic = i ? "aj_trash-2" : NULL;
     float v = focoVisual(popAnim[i]);
     GfxRect r = { x, y + 121.0f, agBotaoLargura(ic, rot), 56.0f };
     if (i == 0) agBotao(&r, ic, rot, popAnim[i], a);
@@ -9410,16 +9094,8 @@ static void desenharCorpo(float xp, float x, float a, Uint32 agora) {
     for (i = 0; i < nAtv; i++) {
       float cab = atvAntes(i);
       if (cab > 0.0f) {
-<<<<<<< 2a6f33c22
-        if (y + cab >= listaTopo() && y <= SP_LISTA_BASE)
-          desenhaSecao(SP_X + x, y, i18n(atvRot[i]), a, i == 0);
-||||||| 20df29935
-        if (y + cab >= listaTopo() && y <= SP_LISTA_BASE)
-          desenhaSecao(SP_X + x, y, atvRot[i], a, i == 0);
-=======
         if (y + cab >= listaTopo() && y <= base)
           desenhaDia(SP_X + x, y, atvRot[i], a);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         y += cab;
       }
       if (y + SPA_H >= listaTopo() && y <= base) {
@@ -9491,52 +9167,8 @@ static void desenharCorpo(float xp, float x, float a, Uint32 agora) {
       float alt = socialAlt(i), cab = socialAntes(i), yv, av;
       int g = socialIni(i);
       if (cab > 0.0f) {
-<<<<<<< 2a6f33c22
-        // So a secao das sugestoes tem rotulo; o vao do interruptor e mudo.
-        if (social[i].tipo == SPS_PEDIDO && y + cab >= listaTopo() && y <= SP_LISTA_BASE) {
-          char rotPed[96];
-          snprintf(rotPed, sizeof rotPed, i18n("Pedidos de amizade (%d)"), nPeds);
-          desenhaSecaoAcento(SP_X + x, y, rotPed, a, cab < SP_SECAO_H - 0.5f);
-        }
-        if ((social[i].tipo == SPS_SUG || social[i].tipo == SPS_AMIGO || social[i].tipo == SPS_NOME ||
-             spsConta(social[i].tipo)) &&
-            y + cab >= listaTopo() && y <= SP_LISTA_BASE)
-          desenhaSecaoN(SP_X + x, y,
-                       social[i].tipo == SPS_SUG ? nSugs : social[i].tipo == SPS_AMIGO ? nCtts : 0,
-                       social[i].tipo == SPS_NOME ? "Você para os outros"
-                       : spsConta(social[i].tipo) ? "Contas ligadas"
-                       : social[i].tipo == SPS_SUG ? "Pessoas que você talvez conheça"
-                                                 : "Seus amigos", a, cab < SP_SECAO_H - 0.5f);
-        // Por pessoa: o nome de quem mandou abre o grupo dele.
-        if (social[i].tipo == SPS_REC && y + cab >= listaTopo() && y <= SP_LISTA_BASE)
-          desenhaSecao(SP_X + x, y, recVista[social[i].idx] ? i18n("Assistidas")
-                                                             : recs[social[i].idx].deNome,
-                       a, cab < SP_SECAO_H - 0.5f);
-||||||| 20df29935
-        // So a secao das sugestoes tem rotulo; o vao do interruptor e mudo.
-        if (social[i].tipo == SPS_PEDIDO && y + cab >= listaTopo() && y <= SP_LISTA_BASE) {
-          char rotPed[96];
-          snprintf(rotPed, sizeof rotPed, i18n("Pedidos de amizade (%d)"), nPeds);
-          desenhaSecaoAcento(SP_X + x, y, rotPed, a, cab < SP_SECAO_H - 0.5f);
-        }
-        if ((social[i].tipo == SPS_SUG || social[i].tipo == SPS_AMIGO || social[i].tipo == SPS_NOME ||
-             spsConta(social[i].tipo)) &&
-            y + cab >= listaTopo() && y <= SP_LISTA_BASE)
-          desenhaSecaoN(SP_X + x, y,
-                       social[i].tipo == SPS_SUG ? nSugs : social[i].tipo == SPS_AMIGO ? nCtts : 0,
-                       social[i].tipo == SPS_NOME ? "Você para os outros"
-                       : spsConta(social[i].tipo) ? "Contas ligadas"
-                       : social[i].tipo == SPS_SUG ? "Pessoas que você talvez conheça"
-                                                 : "Seus amigos", a, cab < SP_SECAO_H - 0.5f);
-        // Por pessoa: o nome de quem mandou abre o grupo dele.
-        if (social[i].tipo == SPS_REC && y + cab >= listaTopo() && y <= SP_LISTA_BASE)
-          desenhaSecao(SP_X + x, y, recVista[social[i].idx] ? "Assistidas"
-                                                             : recs[social[i].idx].deNome,
-                       a, cab < SP_SECAO_H - 0.5f);
-=======
         if (bannerVisto && i == 2 && (consentindo() || perguntandoAlcance())) socialPergunta(x, y, a, perguntandoAlcance());
         else if (!painelAmigos() && y + cab >= listaTopo() && y <= base) desenhaSocialCab(i, x, y + cab - socialCab(i), a);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         y += cab;
       }
       // Os alvos da mesma fila desenham na altura do primeiro.
@@ -9595,65 +9227,6 @@ static void desenharCorpo(float xp, float x, float a, Uint32 agora) {
     spPisoLista = 0;
     spFim = y + scrollY + (consentindo() ? 134.0f : perguntandoAlcance() && !painelAmigos() ? 151.0f : -8.0f);
     gfx_sem_recorte();
-<<<<<<< 2a6f33c22
-    return;
-  }
-
-  if (nLinhas == 0) { desenhaVazio(x, a); gfx_sem_recorte(); return; }
-
-  // A lista rola dentro da propria janela, com um segundo recorte: o cabecalho
-  // fica de fora dele e por isso nunca e coberto por um card subindo.
-  gfx_recorte(SP_X + xp, listaTopo(), SP_W, SP_LISTA_BASE - listaTopo());
-  y = listaTopo() + SP_FOCO_AR - scrollY;
-
-  // OS ROTULOS DAS SECOES, onde montarLayout os pos. A categoria vazia leva
-  // a dica de como por algo nela, no lugar das celulas que ainda nao tem.
-  // Com um titulo aberto, as secoes ABAIXO dele descem junto com as linhas
-  // (o mesmo `extra` do laco de linhas); sem isso o rotulo ("Nao comecados")
-  // ficava na posicao fechada, por cima do cartao aberto.
-  { int exs = expIdx();
-    float extras = exs >= 0 ? (sorg_estilo() == SORG_ESTILO_LISTA ? expExtra() : expExtraBloco()) : 0.0f;
-  for (i = 0; i < nSecoes; i++) {
-    float sy = y + secoes[i].y + (exs >= 0 && secoes[i].y > linhas[exs].ly ? extras : 0.0f);
-    float sa = secaoAlt(secoes[i].y <= 0.0f);
-    float sh = sa + (secoes[i].vazia ? SP_VAZIA_H : 0.0f);
-    if (sy + sh < listaTopo() || sy > SP_LISTA_BASE) continue;
-    desenhaSecao(SP_X + x, sy, secoes[i].cru ? secoes[i].rot : i18n(secoes[i].rot), a, secoes[i].y <= 0.0f);
-    if (secoes[i].vazia) {
-      TxtLinha t = txtIlha(TXT_ILHA_SUB,
-          "Vazia. Segure OK num título e escolha \xe2\x80\x9cMover para categoria\xe2\x80\x9d.",
-          SP_INTERNO);
-      txt_desenhar_alpha(t, SP_X + x + SP_PAD, sy + sa + 6.0f, a * 0.5f);
-||||||| 20df29935
-    return;
-  }
-
-  if (nLinhas == 0) { desenhaVazio(x, a); gfx_sem_recorte(); return; }
-
-  // A lista rola dentro da propria janela, com um segundo recorte: o cabecalho
-  // fica de fora dele e por isso nunca e coberto por um card subindo.
-  gfx_recorte(SP_X + xp, listaTopo(), SP_W, SP_LISTA_BASE - listaTopo());
-  y = listaTopo() + SP_FOCO_AR - scrollY;
-
-  // OS ROTULOS DAS SECOES, onde montarLayout os pos. A categoria vazia leva
-  // a dica de como por algo nela, no lugar das celulas que ainda nao tem.
-  // Com um titulo aberto, as secoes ABAIXO dele descem junto com as linhas
-  // (o mesmo `extra` do laco de linhas); sem isso o rotulo ("Nao comecados")
-  // ficava na posicao fechada, por cima do cartao aberto.
-  { int exs = expIdx();
-    float extras = exs >= 0 ? (sorg_estilo() == SORG_ESTILO_LISTA ? expExtra() : expExtraBloco()) : 0.0f;
-  for (i = 0; i < nSecoes; i++) {
-    float sy = y + secoes[i].y + (exs >= 0 && secoes[i].y > linhas[exs].ly ? extras : 0.0f);
-    float sa = secaoAlt(secoes[i].y <= 0.0f);
-    float sh = sa + (secoes[i].vazia ? SP_VAZIA_H : 0.0f);
-    if (sy + sh < listaTopo() || sy > SP_LISTA_BASE) continue;
-    desenhaSecao(SP_X + x, sy, secoes[i].rot, a, secoes[i].y <= 0.0f);
-    if (secoes[i].vazia) {
-      TxtLinha t = txtIlha(TXT_ILHA_SUB,
-          "Vazia. Segure OK num título e escolha \xe2\x80\x9cMover para categoria\xe2\x80\x9d.",
-          SP_INTERNO);
-      txt_desenhar_alpha(t, SP_X + x + SP_PAD, sy + sa + 6.0f, a * 0.5f);
-=======
   } else if (salvosCarregando()) {
     spPisoLista = 0;
     spFim = desenhaSalvosCarregando(x, a); gfx_sem_recorte();
@@ -9673,7 +9246,6 @@ static void desenharCorpo(float xp, float x, float a, Uint32 agora) {
     if (simklCartao()) {
       desenhaSimklCartao(SP_X + x + 32.0f, SP_Y + 432.0f, a);
       spFim = SP_Y + 432.0f + SP_SIMKL_H + 68.0f;   /* D4-07: painel de 702 */
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     }
     gfx_sem_recorte();
   } else {
@@ -9698,8 +9270,8 @@ static void desenharCorpo(float xp, float x, float a, Uint32 agora) {
         if (sy + sh < listaTopo() || sy > base) continue;
         // D1-09: "Continuar · 2" em 21/600 $glass-fg-88. D2-04: o nome da
         // categoria em 21/500 $text-primary com a contagem, zero inclusive.
-        if (secoes[i].n > 0 || secoes[i].vazia) snprintf(rot, sizeof rot, "%s \xc2\xb7 %d", i18n(secoes[i].rot), secoes[i].n);
-        else snprintf(rot, sizeof rot, "%s", i18n(secoes[i].rot));
+        if (secoes[i].n > 0 || secoes[i].vazia) snprintf(rot, sizeof rot, "%s \xc2\xb7 %d", secoes[i].cru ? secoes[i].rot : i18n(secoes[i].rot), secoes[i].n);
+        else snprintf(rot, sizeof rot, "%s", secoes[i].cru ? secoes[i].rot : i18n(secoes[i].rot));
         dkTexto(21, mini ? 500 : 600, rot, mini ? NV_C_TEXT_PRIMARY : NV_C_GLASS_FG_88, SP_X + x + 32.0f, ry, SP_INTERNO_D2, a);
         if (secoes[i].vazia)
           dkTexto(21, 400, i18n("Nenhum título nesta categoria."), NV_C_GLASS_FG_66, SP_X + x + 32.0f, ry + 33.0f, SP_INTERNO_D2, a);

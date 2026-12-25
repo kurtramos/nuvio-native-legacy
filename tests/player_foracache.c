@@ -60,17 +60,13 @@ int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned g, int completa
 static void player_voltar_a_esperar(void) { failed = 0; }
 static int pedirProximaFonteVOD(int i) { (void)i; requested++; return 1; }
 static int nv_res_tem(const char *s, const char *part) { return strstr(s, part) != NULL; }
-<<<<<<< 2a6f33c22
 static int searching, waited;
 static int listaCompletaAgora(void) { return !searching; }
 static int esperarOutrosAddons(int i) { (void)i; if (!searching) return 0; waited++; failed = 0; return 1; }
-||||||| 20df29935
-=======
 // O que a producao passou a usar: a marca "fonte escolhida" (a mao, a
 // guardada ou a preferida) e a sessao de partes no app (PF_NADA fora dela).
 static int fonteEscolhida, parteFase;
 enum { PF_NADA = 0 };
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include "decision.c"
 
 static void reset(void) {

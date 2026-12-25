@@ -259,16 +259,10 @@ if git cat-file -e f4c5f25:src/dts/doador_tpk.c 2>/dev/null; then
   mkdir -p "$work/old/tests"
   git archive f4c5f25 src | tar -x -C "$work/old"
   cp tests/dts_tpk_servidor.c "$work/old/tests/"
-<<<<<<< 2a6f33c22
-  ${CC:-gcc} -O1 -g -w -DNV_TPK -DNV_DTS_FFMPEG -DDOA_CLIP_S=20 -DSEM_MAPA -DSEM_TESTE_SEG -I"$ROOT/include" -I"$work/old/src" \
-||||||| 20df29935
-  ${CC:-gcc} -O1 -g -w -DNV_TPK -DNV_DTS_FFMPEG -DDOA_CLIP_S=20 -DSEM_MAPA -I"$ROOT/include" -I"$work/old/src" \
-=======
   if [ ! -f "$ROOT/lib/libavformat.a" ] && ! pkg-config --atleast-version=61 libavformat; then
     sed -i.bak '/^static int sinkWrite(/s/const uint8_t/uint8_t/' "$work/old/src/dts/dts_remux.c"
   fi
-  ${CC:-cc} -O1 -g -w -DNV_TPK -DNV_DTS_FFMPEG -DDOA_CLIP_S=20 -DSEM_MAPA "${avflags[@]}" -I"$work/old/src" \
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  ${CC:-cc} -O1 -g -w -DNV_TPK -DNV_DTS_FFMPEG -DDOA_CLIP_S=20 -DSEM_MAPA -DSEM_TESTE_SEG "${avflags[@]}" -I"$work/old/src" \
     "$work/old/tests/dts_tpk_servidor.c" "$work/old/src/dts/dts_hls_tpk.c" "$work/old/src/dts/dts_remux.c" "$work/old/src/dts/doador_tpk.c" \
     "$work/old/src/dts/dts_engine.c" "$work/old/src/rede.c" "$work/old/src/redeurl.c" \
     "${avlibs[@]}" \

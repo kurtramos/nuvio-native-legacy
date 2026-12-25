@@ -11,9 +11,6 @@ static Uint32 relogio;
 Uint32 SDL_GetTicks(void) { return relogio; }
 int debrid_ativo(void) { return 0; }
 #include "debrid.h"
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
 #include "audioext.h"
 #include "addonmodo.h"
 void debrid_dica_fonte(const char *hash, int indice, const char *arquivo, const char *fontes) {
@@ -28,7 +25,6 @@ AddonModo addonmodo_get(uint64_t id) { (void)id; return AM_AUTO; }
 int addonmodo_permite(uint64_t id, int direto, int debrid, int p2p) {
   (void)id; (void)direto; (void)debrid; (void)p2p; return 1;
 }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // list cache check (streams.c cacheLoteConferir): no service answers here
 int debrid_servico_disponivel(int q) { (void)q; return 0; }
 void debrid_contexto_capturar(DebridContexto *c) { (void)c; }

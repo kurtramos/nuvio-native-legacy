@@ -60,12 +60,7 @@ static TituloTempo detalheTempo;
 #include "trailerimdb.h"
 #include "trailerapple.h"
 #include "trailerfonte.h"
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-#ifdef NV_WEBOS
-=======
 #include "traileryt.h"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef NV_TRAILERIO
 #include "trailerio.h"
 #endif
@@ -143,10 +138,7 @@ __attribute__((weak)) int juntosui_cobre_ilha(void) { return 0; }
 #include "amigostitulo_ui.h"
 #include "temporadas_grafico.h"
 #include "detrotulo.h"
-<<<<<<< 2a6f33c22
 #include "castui.h"
-||||||| 20df29935
-=======
 #include "dethero.h"
 #include "okgesto.h"
 #include "video.h"
@@ -184,7 +176,6 @@ static void detDesfazerNaoEParaMim(const void *p) {
   if (farolsinal_desfazer_recusa) farolsinal_desfazer_recusa(item);
   if (farol_restaurar_titulo) farol_restaurar_titulo(item->imdb);
 }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static void ponteiroDetalhe(int r, int c);   // ponteiro do Magic Remote (#99)
 static int moverFileira(int dy);
 static void heroReiniciar(void);
@@ -3611,17 +3602,9 @@ static void maisDisponiveis(int d[DMAIS_N]) {
   d[DMAIS_EXPLORAR] = temExplorar();
   d[DMAIS_ARTE] = temArte();
   d[DMAIS_RECOMENDAR] = temRecomendar();
-<<<<<<< 2a6f33c22
-  { const char *sin = sinopseDe(idx);
-    d[DMAIS_SINOPSE] = sin && sin[0]; }
   // Enviar para a TV: so titulos do catalogo (o LegacyTube envia do player).
-  { const CatItem *ci = cat_item(idx);
-    d[DMAIS_TRANSMITIR] = castui_pode_enviar() && ci && ci->imdb[0] && strncmp(ci->imdb, "yt:", 3) &&
-                          (!strcmp(ci->tipo, "movie") || !strcmp(ci->tipo, "series")); }
-||||||| 20df29935
-  { const char *sin = sinopseDe(idx);
-    d[DMAIS_SINOPSE] = sin && sin[0]; }
-=======
+  d[DMAIS_TRANSMITIR] = castui_pode_enviar() && cm && cm->imdb[0] && strncmp(cm->imdb, "yt:", 3) &&
+                        (!strcmp(cm->tipo, "movie") || !strcmp(cm->tipo, "series"));
   const CatItem *ci = cat_item(idx);
   int rw = ci && ehSerie() && ci->imdb[0];
   d[DMAIS_REWATCH] = rw && !rewatch_ativa(ci->imdb);
@@ -3663,7 +3646,6 @@ static void maisDisponiveis(int d[DMAIS_N]) {
     // "More like this" e o Explorar, nao o Compare do Farol.
     d[DMAIS_COMPARAR] = 0;
   }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 static int temMais(void) {
   int d[DMAIS_N], i;
@@ -3810,16 +3792,13 @@ static void trailerCheioFonte(int fonte, int k) {
   trailer_definir_fonte(fonte, nome, fonte == TRF_YOUTUBE ? k : -1);
 }
 static void tocarTrailerCheio(int k) {
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-#ifdef NV_WEBOS
-=======
 #ifndef __EMSCRIPTEN__
   // Specific trailer card k > 0 in SEC_TRAILERS: play that card's YouTube video
   // directly via the local Vetro resolver when active, rather than title trailer 0.
   if (k > 0 && trailer_suportado() && trailerfonte_yt_local() &&
       k < extras_n_trailers() && extras_trailer_yt(k)[0]) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+    soltarCanto();
     if (trailer_abrir_yt_local(k, tela, ajustes_trailer_som())) {
       trailerTentado = 1;
       trailerCartaoPend = k;
@@ -3828,26 +3807,17 @@ static void tocarTrailerCheio(int k) {
     }
   }
 #endif
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef NV_TRAILERIO
   const int ajuste = trailerfonte_ajuste();
   if (ajuste == TRF_AUTO || ajuste == TRF_TRAILERIO) {
     const CatItem *ci = cat_item(idx);
     if (ci && trailerio_id(ci->imdb, ci->tipo)) {
       GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
-<<<<<<< 2a6f33c22
       soltarCanto();
-      if (trailer_abrir_trailerio(ci->imdb, ci->tipo, tela, ajustes_trailer_som(), ajuste == TRF_AUTO)) {
-        trailerTentado = 1;
-||||||| 20df29935
-      if (trailer_abrir_webos(ci->imdb, ci->tipo, tela, ajustes_trailer_som(), ajuste == TRF_AUTO)) {
-        trailerTentado = 1;
-=======
       if (trailer_abrir_trailerio(ci->imdb, ci->tipo, tela, ajustes_trailer_som(), ajuste == TRF_AUTO)) {
         trailerTentado = 1;   // a fonte efetiva sai de trailer.c quando o video abrir
         trailerCartaoPend = ajuste == TRF_AUTO ? k : -1;   // "Trailerio" alone never falls to YouTube
         (void)trailer_sem_fonte();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         return;
       }
     }
@@ -3858,19 +3828,14 @@ static void tocarTrailerCheio(int k) {
   const char *u = trailer_suportado() ? trailerFonte(k, &qual, 1, &ytTipo) : NULL;
   if (u) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
-<<<<<<< 2a6f33c22
     trailerEtapa = 0; trailerPrazo = 0;   // tela cheia: so o teclado fecha
     soltarCanto();
-||||||| 20df29935
-    trailerEtapa = 0; trailerPrazo = 0;   // tela cheia: so o teclado fecha
-=======
 #ifndef __EMSCRIPTEN__
     video_definir_cabecalhos(NULL);
     video_definir_dv(0);
     video_definir_mp4(qual == TRF_IMDB ||
                       (qual == TRF_YOUTUBE && ytTipo == TRYT_TIPO_MP4));
 #endif
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     trailer_abrir(u, tela, ajustes_trailer_som(), 1);
     trailerCheioFonte(qual, k);
 #ifdef __EMSCRIPTEN__
@@ -3890,6 +3855,7 @@ static void tocarTrailerCheio(int k) {
            extras_trailer_yt(k)[0]) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
     trailerEtapa = 0; trailerPrazo = 0;
+    soltarCanto();
     trailer_abrir(extras_trailer_yt(k), tela, ajustes_trailer_som(), 1);
     trailerCheioFonte(TRF_YOUTUBE, k);
   }
@@ -3897,6 +3863,7 @@ static void tocarTrailerCheio(int k) {
   else if (trailer_suportado() && trailerfonte_yt_local() &&
            k >= 0 && k < extras_n_trailers() && extras_trailer_yt(k)[0]) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+    soltarCanto();
     if (trailer_abrir_yt_local(k, tela, ajustes_trailer_som())) {
       trailerTentado = 1;
       trailerCartaoPend = k;

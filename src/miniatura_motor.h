@@ -70,11 +70,6 @@ typedef struct {
   int lerBlocos;        // 256 KiB blocks per range request, 1..7 (default 4 = 1 MiB)
   int prefetch;         // 1 = fetch the next keyframe (mini_motor_proximo) during a decode
   int tsBlocos;         // MPEG-TS: blocks per request while reading forward (default 7)
-<<<<<<< 2a6f33c22
-  int largura;          // output width: 320 (0 = default), 480 or 576; 16:9, height = width * 9 / 16
-||||||| 20df29935
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   int corte;            // 1 = black bars painted into the picture are cut and every tile FILLS the 16:9 box (the
                         // rest trimmed, centred); 0 = the whole picture fitted inside it, with bars (default)
 } MiniConfig;

@@ -742,13 +742,7 @@ static int fioConsulta(void *arg) {
   SDL_UnlockMutex(mtx);
   return 0;  // hosted app e sempre current
 #endif
-<<<<<<< 2a6f33c22
-  corpo = rede_baixar(canalAtual() ? AT_URL_BETA : AT_URL, 12);
-||||||| 20df29935
-  corpo = rede_baixar(AT_URL, 12);
-=======
-  corpo = baixarJsonSeguro(AT_URL, 12);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  corpo = baixarJsonSeguro(canalAtual() ? AT_URL_BETA : AT_URL, 12);
   if (!corpo) { printf("[atualizacao] sem resposta do GitHub\n"); fflush(stdout); }
   else {
     textoJson(corpo, "tag_name", tag, sizeof tag);
@@ -1570,248 +1564,12 @@ void atualizacao_atualizar(float dt, Uint32 agora) {
 
 // Folha F03-U1..U5 (640 px no topo direito, Tabela E de foco, sem <kbd>, crossfade T3a/T3b).
 static const char *paginaCurta(void) {
-  const char *p = AT_PAGINA;
+  const char *p = canalAtual() ? AT_PAGINA_BETA : AT_PAGINA;
   return !strncmp(p, "https://", 8) ? p + 8 : p;
 }
 
-<<<<<<< 2a6f33c22
-// --- pecas do cartao (medidas do mockup) ----------------------------------------
-// Texto claro do mockup: #F3F2EF, com a opacidade do CSS no alfa.
-#define AT_TX 243, 242, 239
-
-// <kbd> 36 de altura (18/700, minimo 40, recuo 9) + rotulo 20 a 50%, vao 10.
-static float kbd(float x, float yc, const char *tecla, const char *rotulo, float a) {
-  TxtLinha k = txt_linha(TXT_AJ_CHIP, tecla, AT_TX, 255);
-  TxtLinha l = txt_linha(TXT_AJ_TEXTO, rotulo, AT_TX, 255);
-  float kw = (float)k.w + 18.0f;
-  if (kw < 40.0f) kw = 40.0f;
-  if (x > -9000.0f && a > 0.002f) {
-    GfxRect r = { x, yc - 18.0f, kw, 36.0f };
-    if (ajustes_vidro()) gfx_cor(r, 0.5f, 1, 1, 1, 0.09f * a);
-    else gfx_cor(r, 0.5f, 0.141f, 0.149f, 0.173f, a);
-    txt_desenhar_alpha(k, x + (kw - (float)k.w) * 0.5f, yc - (float)k.h * 0.5f, a * 0.82f);
-    txt_desenhar_alpha(l, x + kw + 10.0f, yc - (float)l.h * 0.5f, a * 0.50f);
-  }
-  return kw + 10.0f + (float)l.w;
-}
-// Dicas lado a lado (vao 24), alinhadas pela BORDA DIREITA xDir.
-static void dicas(float xDir, float yc, const char *const *t, const char *const *r, int n, float a) {
-  float tot = 0.0f, x;
-  int i;
-  for (i = 0; i < n; i++) tot += kbd(-10000.0f, yc, t[i], r[i], 0.0f) + (i ? 24.0f : 0.0f);
-  x = xDir - tot;
-  for (i = 0; i < n; i++) x += kbd(x, yc, t[i], r[i], a) + 24.0f;
-}
-
-// PONTEIRO (#99): foco pela mesma variavel das setas (so com os dois botoes
-// na tela, como as setas); o OK do clique segue por atualizacao_evento.
-static void ponteiroBotao(int i, int b) {
-  (void)b;
-  if (!aberto || estado == AT_INSTALANDO || !podeAgir() || (i != 0 && i != 1)) return;
-  foco = i;
-}
-int atualizacao_teste_foco(void) { return foco; }
-
-// Botao do cartao: primario 72 (26/600, recuo 34, icone 26) ou secundario 64
-// (24/600, recuo 28). Focado = pilula cheia no acento; senao branco 8%.
-static float botaoAt(float x, float yc, int primario, const char *rotulo, const char *icone,
-                     float icT, float foco, float a) {
-  TxtEstilo es = primario ? TXT_G28B : TXT_G26B;
-  float h = primario ? 72.0f : 64.0f, pad = primario ? 34.0f : 28.0f;
-  TxtLinha l;
-  float w, tx;
-  int c;
-  c = foco > 0.5f ? plrui_tinta() : 243;
-  l = txt_linha(es, rotulo, c, c, c, 255);
-  w = pad * 2.0f + (float)l.w + (icone ? icT + 10.0f : 0.0f);
-  if (x < -9000.0f) return w;
-  { GfxRect r = { x, yc - h * 0.5f, w, h };
-    if (foco > 0.5f) plrui_pilula_foco(r, a);
-    else plrui_botao_repouso(r, a); }
-  tx = x + pad;
-  if (icone) {
-    float k = (float)c / 255.0f;
-    gfx_icone((GfxRect){ tx, yc - icT * 0.5f, icT, icT }, icone, k, k, k, a);
-    tx += icT + 10.0f;
-  }
-  txt_desenhar_alpha(l, tx, yc - (float)l.h * 0.5f, foco > 0.5f ? a : a * 0.88f);
-  return w;
-}
-
-// AS ETAPAS Baixar · Conferir · Instalar (mockup passosAt): disco de 30 — feito
-// = acento a 22% com o check; a da vez = ponto no acento com halo; a seguir =
-// branco 7% com o numero. `falhou` >= 0 marca aquela em vermelho com o x.
-static void etapas(float x, float yc, int atual, int falhou, float a) {
-  const char *rot[3];
-  float ar, ag, ab;
-  int i;
-  rot[0] = i18n("Baixar"); rot[1] = i18n("Conferir"); rot[2] = i18n("Instalar");
-  ajustes_acento(&ar, &ag, &ab);
-  for (i = 0; i < 3; i++) {
-    GfxRect d = { x, yc - 15.0f, 30.0f, 30.0f };
-    int feito = falhou >= 0 ? i < falhou : i < atual;
-    int vez = falhou < 0 && i == atual, erro = i == falhou;
-    TxtLinha t;
-    float op;
-    if (i) {
-      gfx_cor((GfxRect){ x, yc - 1.0f, 40.0f, 2.0f }, 0.0f, 1, 1, 1, 0.14f * a);
-      x += 40.0f + 14.0f;
-      d.x = x;
-    }
-    if (erro) {
-      gfx_cor(d, 0.5f, 0.898f, 0.325f, 0.294f, 0.20f * a);
-      gfx_icone((GfxRect){ x + 7.0f, yc - 8.0f, 16.0f, 16.0f }, "aj_x", 0.898f, 0.325f, 0.294f, a);
-    } else if (feito) {
-      gfx_cor(d, 0.5f, ar, ag, ab, 0.22f * a);
-      gfx_icone((GfxRect){ x + 7.0f, yc - 8.0f, 16.0f, 16.0f }, "aj_check", ar, ag, ab, a);
-    } else if (vez) {
-      gfx_cor((GfxRect){ x + 3.0f, yc - 12.0f, 24.0f, 24.0f }, 0.5f, ar, ag, ab, 0.22f * a);
-      gfx_cor((GfxRect){ x + 9.0f, yc - 6.0f, 12.0f, 12.0f }, 0.5f, ar, ag, ab, a);
-    } else {
-      char n[4];
-      TxtLinha tn;
-      gfx_cor(d, 0.5f, 1, 1, 1, 0.07f * a);
-      snprintf(n, sizeof n, "%d", i + 1);
-      tn = txt_linha(TXT_ILHA_HORA, n, AT_TX, 255);
-      txt_desenhar_alpha(tn, x + (30.0f - (float)tn.w) * 0.5f, yc - (float)tn.h * 0.5f, a * 0.38f);
-    }
-    x += 30.0f + 10.0f;
-    if (erro) {
-      t = txt_linha(TXT_ILHA_CORPO, rot[i], 229, 83, 75, 255); op = 1.0f;
-    } else if (vez) {
-      t = txt_linha(TXT_ILHA_ITEM, rot[i], 255, 255, 255, 255); op = 1.0f;
-    } else {
-      t = txt_linha(TXT_ILHA_CORPO, rot[i], AT_TX, 255); op = feito ? 0.60f : 0.38f;
-    }
-    txt_desenhar_alpha(t, x, yc - (float)t.h * 0.5f, a * op);
-    x += (float)t.w + 14.0f;
-  }
-}
-
-// O QR da pagina da release (src/qr.c), numa textura com 3 modulos de
-// silencio (o do mockup). Gerado uma vez.
 static GLuint texQrCanal[2];
 #define texQr texQrCanal[canalAtual()]
-||||||| 20df29935
-// --- pecas do cartao (medidas do mockup) ----------------------------------------
-// Texto claro do mockup: #F3F2EF, com a opacidade do CSS no alfa.
-#define AT_TX 243, 242, 239
-
-// <kbd> 36 de altura (18/700, minimo 40, recuo 9) + rotulo 20 a 50%, vao 10.
-static float kbd(float x, float yc, const char *tecla, const char *rotulo, float a) {
-  TxtLinha k = txt_linha(TXT_AJ_CHIP, tecla, AT_TX, 255);
-  TxtLinha l = txt_linha(TXT_AJ_TEXTO, rotulo, AT_TX, 255);
-  float kw = (float)k.w + 18.0f;
-  if (kw < 40.0f) kw = 40.0f;
-  if (x > -9000.0f && a > 0.002f) {
-    GfxRect r = { x, yc - 18.0f, kw, 36.0f };
-    if (ajustes_vidro()) gfx_cor(r, 0.5f, 1, 1, 1, 0.09f * a);
-    else gfx_cor(r, 0.5f, 0.141f, 0.149f, 0.173f, a);
-    txt_desenhar_alpha(k, x + (kw - (float)k.w) * 0.5f, yc - (float)k.h * 0.5f, a * 0.82f);
-    txt_desenhar_alpha(l, x + kw + 10.0f, yc - (float)l.h * 0.5f, a * 0.50f);
-  }
-  return kw + 10.0f + (float)l.w;
-}
-// Dicas lado a lado (vao 24), alinhadas pela BORDA DIREITA xDir.
-static void dicas(float xDir, float yc, const char *const *t, const char *const *r, int n, float a) {
-  float tot = 0.0f, x;
-  int i;
-  for (i = 0; i < n; i++) tot += kbd(-10000.0f, yc, t[i], r[i], 0.0f) + (i ? 24.0f : 0.0f);
-  x = xDir - tot;
-  for (i = 0; i < n; i++) x += kbd(x, yc, t[i], r[i], a) + 24.0f;
-}
-
-// PONTEIRO (#99): foco pela mesma variavel das setas (so com os dois botoes
-// na tela, como as setas); o OK do clique segue por atualizacao_evento.
-static void ponteiroBotao(int i, int b) {
-  (void)b;
-  if (!aberto || estado == AT_INSTALANDO || !podeAgir() || (i != 0 && i != 1)) return;
-  foco = i;
-}
-int atualizacao_teste_foco(void) { return foco; }
-
-// Botao do cartao: primario 72 (26/600, recuo 34, icone 26) ou secundario 64
-// (24/600, recuo 28). Focado = pilula cheia no acento; senao branco 8%.
-static float botaoAt(float x, float yc, int primario, const char *rotulo, const char *icone,
-                     float icT, float foco, float a) {
-  TxtEstilo es = primario ? TXT_G28B : TXT_G26B;
-  float h = primario ? 72.0f : 64.0f, pad = primario ? 34.0f : 28.0f;
-  TxtLinha l;
-  float w, tx;
-  int c;
-  c = foco > 0.5f ? plrui_tinta() : 243;
-  l = txt_linha(es, rotulo, c, c, c, 255);
-  w = pad * 2.0f + (float)l.w + (icone ? icT + 10.0f : 0.0f);
-  if (x < -9000.0f) return w;
-  { GfxRect r = { x, yc - h * 0.5f, w, h };
-    if (foco > 0.5f) plrui_pilula_foco(r, a);
-    else plrui_botao_repouso(r, a); }
-  tx = x + pad;
-  if (icone) {
-    float k = (float)c / 255.0f;
-    gfx_icone((GfxRect){ tx, yc - icT * 0.5f, icT, icT }, icone, k, k, k, a);
-    tx += icT + 10.0f;
-  }
-  txt_desenhar_alpha(l, tx, yc - (float)l.h * 0.5f, foco > 0.5f ? a : a * 0.88f);
-  return w;
-}
-
-// AS ETAPAS Baixar · Conferir · Instalar (mockup passosAt): disco de 30 — feito
-// = acento a 22% com o check; a da vez = ponto no acento com halo; a seguir =
-// branco 7% com o numero. `falhou` >= 0 marca aquela em vermelho com o x.
-static void etapas(float x, float yc, int atual, int falhou, float a) {
-  const char *rot[3];
-  float ar, ag, ab;
-  int i;
-  rot[0] = i18n("Baixar"); rot[1] = i18n("Conferir"); rot[2] = i18n("Instalar");
-  ajustes_acento(&ar, &ag, &ab);
-  for (i = 0; i < 3; i++) {
-    GfxRect d = { x, yc - 15.0f, 30.0f, 30.0f };
-    int feito = falhou >= 0 ? i < falhou : i < atual;
-    int vez = falhou < 0 && i == atual, erro = i == falhou;
-    TxtLinha t;
-    float op;
-    if (i) {
-      gfx_cor((GfxRect){ x, yc - 1.0f, 40.0f, 2.0f }, 0.0f, 1, 1, 1, 0.14f * a);
-      x += 40.0f + 14.0f;
-      d.x = x;
-    }
-    if (erro) {
-      gfx_cor(d, 0.5f, 0.898f, 0.325f, 0.294f, 0.20f * a);
-      gfx_icone((GfxRect){ x + 7.0f, yc - 8.0f, 16.0f, 16.0f }, "aj_x", 0.898f, 0.325f, 0.294f, a);
-    } else if (feito) {
-      gfx_cor(d, 0.5f, ar, ag, ab, 0.22f * a);
-      gfx_icone((GfxRect){ x + 7.0f, yc - 8.0f, 16.0f, 16.0f }, "aj_check", ar, ag, ab, a);
-    } else if (vez) {
-      gfx_cor((GfxRect){ x + 3.0f, yc - 12.0f, 24.0f, 24.0f }, 0.5f, ar, ag, ab, 0.22f * a);
-      gfx_cor((GfxRect){ x + 9.0f, yc - 6.0f, 12.0f, 12.0f }, 0.5f, ar, ag, ab, a);
-    } else {
-      char n[4];
-      TxtLinha tn;
-      gfx_cor(d, 0.5f, 1, 1, 1, 0.07f * a);
-      snprintf(n, sizeof n, "%d", i + 1);
-      tn = txt_linha(TXT_ILHA_HORA, n, AT_TX, 255);
-      txt_desenhar_alpha(tn, x + (30.0f - (float)tn.w) * 0.5f, yc - (float)tn.h * 0.5f, a * 0.38f);
-    }
-    x += 30.0f + 10.0f;
-    if (erro) {
-      t = txt_linha(TXT_ILHA_CORPO, rot[i], 229, 83, 75, 255); op = 1.0f;
-    } else if (vez) {
-      t = txt_linha(TXT_ILHA_ITEM, rot[i], 255, 255, 255, 255); op = 1.0f;
-    } else {
-      t = txt_linha(TXT_ILHA_CORPO, rot[i], AT_TX, 255); op = feito ? 0.60f : 0.38f;
-    }
-    txt_desenhar_alpha(t, x, yc - (float)t.h * 0.5f, a * op);
-    x += (float)t.w + 14.0f;
-  }
-}
-
-// O QR da pagina da release (src/qr.c), numa textura com 3 modulos de
-// silencio (o do mockup). Gerado uma vez.
-static GLuint texQr;
-=======
-static GLuint texQr;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static GLuint qrPagina(void) {
   Qr q;
   int lado, xq, yq;
@@ -1841,99 +1599,6 @@ static GLuint qrPagina(void) {
   return texQr;
 }
 
-<<<<<<< 2a6f33c22
-// O endereco sem o "https://" (o que cabe na linha e o que se digita).
-static const char *paginaCurta(void) {
-  const char *p = canalAtual() ? AT_PAGINA_BETA : AT_PAGINA;
-  return !strncmp(p, "https://", 8) ? p + 8 : p;
-}
-
-// UMA LINHA DE NOTAS ja quebrada, com o esmaecimento do fim da janela (o mask
-// do mockup: opaco ate 75% da altura, transparente na borda de baixo).
-static float fadeNotas(float yMeio, float topo, float vista) {
-  float ini = topo + vista * 0.75f, f;
-  if (yMeio <= ini) return 1.0f;
-  f = 1.0f - (yMeio - ini) / (vista * 0.25f);
-  return f < 0.0f ? 0.0f : f;
-}
-// Quebra `s` em linhas de ate `larg` e desenha cada uma com o seu esmaecimento.
-// Devolve a altura usada (linhas x AT_LEADING). Mesma quebra de txt_bloco
-// (txt_token_tam: palavra, ou um caractere CJK).
-static float notasBloco(TxtEstilo es, const char *s, float x, float y, float larg,
-                        float topo, float vista, float op, float a) {
-  char linha[512];
-  const char *p = s;
-  float usado = 0.0f;
-  int n = 0, espacoAntes = 0;
-  linha[0] = 0;
-  while (*p && n < AT_ITEM_LINHAS) {
-    const char *ini = p;
-    size_t np, nl;
-    char tent[512];
-    int esp;
-    p += txt_token_tam(p);
-    if (p == ini) p++;
-    np = (size_t)(p - ini);
-    esp = *p == ' ';
-    while (*p == ' ') p++;
-    nl = strlen(linha);
-    if (nl + np + 2 >= sizeof tent) break;
-    memcpy(tent, linha, nl);
-    if (nl && espacoAntes) tent[nl++] = ' ';
-    memcpy(tent + nl, ini, np);
-    tent[nl + np] = 0;
-    if (linha[0] && (float)txt_largura(es, tent) > larg) {
-      float ym = y + usado + AT_LEADING * 0.5f;
-      if (ym > topo - AT_LEADING && ym < topo + vista + AT_LEADING) {
-        TxtLinha l = txt_linha(es, linha, AT_TX, 255);
-        txt_desenhar_alpha(l, x, ym - (float)l.h * 0.5f, a * op * fadeNotas(ym, topo, vista));
-||||||| 20df29935
-// O endereco sem o "https://" (o que cabe na linha e o que se digita).
-static const char *paginaCurta(void) {
-  const char *p = AT_PAGINA;
-  return !strncmp(p, "https://", 8) ? p + 8 : p;
-}
-
-// UMA LINHA DE NOTAS ja quebrada, com o esmaecimento do fim da janela (o mask
-// do mockup: opaco ate 75% da altura, transparente na borda de baixo).
-static float fadeNotas(float yMeio, float topo, float vista) {
-  float ini = topo + vista * 0.75f, f;
-  if (yMeio <= ini) return 1.0f;
-  f = 1.0f - (yMeio - ini) / (vista * 0.25f);
-  return f < 0.0f ? 0.0f : f;
-}
-// Quebra `s` em linhas de ate `larg` e desenha cada uma com o seu esmaecimento.
-// Devolve a altura usada (linhas x AT_LEADING). Mesma quebra de txt_bloco
-// (txt_token_tam: palavra, ou um caractere CJK).
-static float notasBloco(TxtEstilo es, const char *s, float x, float y, float larg,
-                        float topo, float vista, float op, float a) {
-  char linha[512];
-  const char *p = s;
-  float usado = 0.0f;
-  int n = 0, espacoAntes = 0;
-  linha[0] = 0;
-  while (*p && n < AT_ITEM_LINHAS) {
-    const char *ini = p;
-    size_t np, nl;
-    char tent[512];
-    int esp;
-    p += txt_token_tam(p);
-    if (p == ini) p++;
-    np = (size_t)(p - ini);
-    esp = *p == ' ';
-    while (*p == ' ') p++;
-    nl = strlen(linha);
-    if (nl + np + 2 >= sizeof tent) break;
-    memcpy(tent, linha, nl);
-    if (nl && espacoAntes) tent[nl++] = ' ';
-    memcpy(tent + nl, ini, np);
-    tent[nl + np] = 0;
-    if (linha[0] && (float)txt_largura(es, tent) > larg) {
-      float ym = y + usado + AT_LEADING * 0.5f;
-      if (ym > topo - AT_LEADING && ym < topo + vista + AT_LEADING) {
-        TxtLinha l = txt_linha(es, linha, AT_TX, 255);
-        txt_desenhar_alpha(l, x, ym - (float)l.h * 0.5f, a * op * fadeNotas(ym, topo, vista));
-=======
 // Extrai ate `maxItens` itens concisos do changelog (`notas`) em F03-U1/U2/U3.
 static int extrairChangelogItens(char out[3][140], int maxItens) {
   const char *p = notas;
@@ -1959,7 +1624,6 @@ static int extrairChangelogItens(char out[3][140], int maxItens) {
       if (slen > 139u) {
         slen = 139u;
         while (slen > 0u && ((unsigned char)s[slen] & 0xC0u) == 0x80u) slen--;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       }
       memcpy(out[n], s, slen);
       out[n][slen] = 0;
@@ -2058,50 +1722,6 @@ void atualizacao_desenhar(Uint32 agora) {
   float cfA = modal21_crossfade(crossfadeMs, (float)AT_CROSSFADE_MS, red);
   float visA = ca * cfA;
 
-<<<<<<< 2a6f33c22
-  // TITULO 64/800, "Voce esta na" 26 a 60%, e o resumo 24 a 72%.
-  y = C.y + AT_PADY + 44.0f + 18.0f;
-  // Nome do produto (fork Nuvio Legacy+): nome proprio, nao passa por i18n.
-  snprintf(buf, sizeof buf, "Nuvio Legacy+ %s", tagNova);
-  { TxtLinha l = txt_linha(TXT_AJ_NUM64, buf, AT_TX, 255);
-    txt_desenhar_alpha(l, x - 1.0f, y + (77.0f - (float)l.h) * 0.5f, ca); y += 77.0f; }
-  // A VARIANTE NO CARTAO. Sem isto a pessoa le "Você está na 1.1.2" e vai para
-  // uma pagina com dois .ipk sem saber qual e o dela.
-#ifdef NV_TEX_MB_FIXO
-  snprintf(buf, sizeof buf, i18n("Você está na %s · cache grande"), NV_VERSAO);
-#else
-  snprintf(buf, sizeof buf, i18n("Você está na %s"), NV_VERSAO);
-#endif
-  y += 6.0f;
-  { TxtLinha l = txt_linha(TXT_G28R, buf, AT_TX, 255);
-    txt_desenhar_alpha(l, x, y + (31.5f - (float)l.h) * 0.5f, ca * 0.60f); y += 31.5f; }
-  pulo = resumoDasNotas(resumo, sizeof resumo);
-  if (resumo[0]) {
-    y += 20.0f;
-    y += txt_bloco(TXT_DET_SIN, resumo, AT_TX, x, y + (AT_LEADING - 29.0f) * 0.5f, w,
-                   AT_LEADING, ca * 0.72f, 3);
-||||||| 20df29935
-  // TITULO 64/800, "Voce esta na" 26 a 60%, e o resumo 24 a 72%.
-  y = C.y + AT_PADY + 44.0f + 18.0f;
-  snprintf(buf, sizeof buf, i18n("Nuvio %s"), tagNova);
-  { TxtLinha l = txt_linha(TXT_AJ_NUM64, buf, AT_TX, 255);
-    txt_desenhar_alpha(l, x - 1.0f, y + (77.0f - (float)l.h) * 0.5f, ca); y += 77.0f; }
-  // A VARIANTE NO CARTAO. Sem isto a pessoa le "Você está na 1.1.2" e vai para
-  // uma pagina com dois .ipk sem saber qual e o dela.
-#ifdef NV_TEX_MB_FIXO
-  snprintf(buf, sizeof buf, i18n("Você está na %s · cache grande"), NV_VERSAO);
-#else
-  snprintf(buf, sizeof buf, i18n("Você está na %s"), NV_VERSAO);
-#endif
-  y += 6.0f;
-  { TxtLinha l = txt_linha(TXT_G28R, buf, AT_TX, 255);
-    txt_desenhar_alpha(l, x, y + (31.5f - (float)l.h) * 0.5f, ca * 0.60f); y += 31.5f; }
-  pulo = resumoDasNotas(resumo, sizeof resumo);
-  if (resumo[0]) {
-    y += 20.0f;
-    y += txt_bloco(TXT_DET_SIN, resumo, AT_TX, x, y + (AT_LEADING - 29.0f) * 0.5f, w,
-                   AT_LEADING, ca * 0.72f, 3);
-=======
   const char *ver = tagNova[0] ? tagNova : NV_VERSAO;
   float x = box.x + AT_PADX;
   float w = box.w - AT_PADX - MODAL21_FOLHA_DIR;
@@ -2110,7 +1730,6 @@ void atualizacao_desenhar(Uint32 agora) {
     ponteiro_camada();
     ponteiro_alvo(0.0f, 0.0f, NV_TELA_W, NV_TELA_H, NULL, ponteiroForaF03, 0, 0);
     ponteiro_alvo(box.x, box.y, box.w, box.h, NULL, NULL, 0, 0);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
 
   if (est == AT_FALHOU) {
@@ -2134,7 +1753,9 @@ void atualizacao_desenhar(Uint32 agora) {
   else if (est == AT_INSTALANDO) {
     snprintf(tit, sizeof tit, etapa >= 1 ? i18n("Instalando %s") : i18n("Baixando %s"), ver);
   } else {
-    snprintf(tit, sizeof tit, i18n("Nuvio %s disponível"), ver);
+    // Nome do produto do fork: "Nuvio Legacy+ 2.0.9.12 disponível".
+    { char vl[64]; snprintf(vl, sizeof vl, "Legacy+ %s", ver);
+      snprintf(tit, sizeof tit, i18n("Nuvio %s disponível"), vl); }
   }
 
   float y = modal21_cabecalho_relogio(box, AT_PADX, box.y + AT_PADY, tit, ca);

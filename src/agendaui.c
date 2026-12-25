@@ -2835,7 +2835,6 @@ static void desenharNaEscala(Uint32 agora) {
   if (ctxA > 0.01f) desenhaContexto(ctxA);
 }
 
-<<<<<<< 2a6f33c22
 // Tablet (duas colunas), lista: Lista/Mes ficam no alto a direita, debaixo da ilha. No mes, no
 // celular e na TV eles estao mais embaixo.
 float agendaui_ilha_fim(void) {
@@ -2845,16 +2844,9 @@ float agendaui_ilha_fim(void) {
   return (L.lsY - P(8)) * agEscala();   // o fim do cabecalho (a lista comeca 8 depois)
 }
 
-// O desenho publico liga a escala (piso de 120%) e o layout mede pela tela
-// virtual — o mesmo modulo que mede e o que liga, como pede escala.h.
-||||||| 20df29935
-// O desenho publico liga a escala (piso de 120%) e o layout mede pela tela
-// virtual — o mesmo modulo que mede e o que liga, como pede escala.h.
-=======
 // O desenho publico liga a escala e o layout mede pela tela virtual — o mesmo
 // modulo que mede e o que liga, como pede escala.h: 1 na TV (as pranchas ja sao
 // da tela inteira), piso de 120% no telefone.
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 void agendaui_desenhar(Uint32 agora) {
   int rim=gfx_vidro_sem_aro;gfx_vidro_sem_aro=1;
   agInterfaceAtualizar();

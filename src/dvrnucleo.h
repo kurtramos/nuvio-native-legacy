@@ -1,11 +1,11 @@
 // DVR (nosso, pre-2.1) — a parte PURA, sem SDL, sem rede e sem disco: le a
 // playlist HLS, escreve/le uma linha do indice das gravacoes e formata
-// tamanho e duracao. Ver dvr.h para o desenho inteiro e a nota do merge.
+// tamanho e duracao. Ver dvrlegacy.h para o desenho inteiro e a nota do merge.
 #ifndef NV_DVRNUCLEO_H
 #define NV_DVRNUCLEO_H
 #include <stddef.h>
 #include <time.h>
-#include "dvr.h"
+#include "dvrlegacy.h"
 
 // --- playlist HLS ----------------------------------------------------------------
 #define DVRN_SEG_MAX 96

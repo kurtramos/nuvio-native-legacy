@@ -244,6 +244,8 @@
   0, /* continue on the profile picker (#303): Ligado (V_LIGA: 0 = Ligado) = as before */
 #ifdef NV_TPK
   1, /* DTS/TrueHD on the Samsung .tpk: 5.1 (Dolby Digital) (0 = off, 2 = stereo, Dolby Digital 2.0) */
+#elif defined(NV_ANDROID)
+  0, /* audio output on Android: Automatic (V_DTS_SAIDA) */
 #else
   1, /* DTS converted to: Estereo (AAC) = the proven path (0 = Original, 2 = 5.1) */
 #endif
@@ -362,17 +364,36 @@
   0, /* gradient smoothing: Automatic */
   0, /* #641 display refresh-rate match (AFR): Off */
   0, /* hero logo and information size: Normal */
-<<<<<<< 2a6f33c22
-  0, /* folder hero details: On (V_LIGA 0) */
-  0, /* fixed DV audio experiment: Off (v12) */
-  1, /* buffer data in player: Off (V_LIGA) */
-  1, /* RAM overlay: Off */
-  1, /* green-button RAM shortcut: Off */
-  1, /* BD REMUX MP4 test: Off (V_LIGA), device-local opt-in */
-  1, /* preserve P7 mapping experiment: Off (V_LIGA), device-local opt-in */
-  0, /* ordinary native buffering: Standard / one sequential connection */
-  0, /* DTS/TrueHD/DV7: Standard (1), Tizen method (owner, 06/11/2026) */
-  1, /* Audio from another source: Off by default (owner, 07/11); webOS converter, .tpk donor server */
+  0, /* title hero: Ready version */
+  0, /* cast history: On */
+  1, /* Guia TV v5: previa grande Desligada — vale o cartao pequeno do mock; ligar volta ao 800x450 de hoje */
+  1, /* Prefer original audio: off until explicitly chosen. */
+  1, /* PCM normalization: off until explicitly chosen. */
+  0, 0, 0, /* Debrid, add-ons and custom subtitle styling: enabled. */
+  0, /* Folder hero details: enabled. */
+  1, 1, 0, /* Guide: start on OK, audible, one day. */
+  2, 2, 2, /* Capability exclusions: automatic defaults, resolved per device; unknown stays off. */
+  0, /* Android TV home: enabled. */
+  0, /* Servidor Nuvio: acao; o valor mora em nuvio-backend.txt, nao em valor[] */
+  1, /* Profile picker avatar size: Medium. */
+  0, /* Group channel variants: enabled. */
+  0, /* Sports menu entry: enabled. */
+  1, /* chapters in the player: Movies (V_CAP_TIPOS bits: 1 movies, 2 shows, 4 anime; owner 25/11, 2.0.9) */
+  0, /* Anime-Skip Client ID: action, value lives in animeskip.txt */
+  0, /* seek preview provider: Seekr.tv (existing installs unchanged) */
+  0, 0, 0, /* OpenSeek server / pair / status: actions */
+  0, 0, 0, 0, 0, 0, 0, 0, 0, /* OpenSeek shared library: info + offset/undo/reject actions */
+
+  0, // miniaturaResolutionLocal: Auto
+  0, // updateNotificationsLocal: On
+  1, // rememberLastProfileLocal: Off
+  0, 0, 0, // showSkip{Intro,Recap,Credits}ButtonLocal: On
+  1, // diagnosticsQrLocal: Desligado
+  0, // sourceBadgePositionLocal: selos no topo do cartao "Do add-on"
+  1, // dv7PreserveMappingLocal: Desligado (V_LIGA 1), experimental
+  0, // dvAudioFixoLocal: Original
+  1, // dvMp4BdTestLocal: Off (V_LIGA 1)
+  1, /* External audio: opt-in */
 #include "doador_plat.h"   /* NV_DOADOR (only #defines: safe inside this initializer) */
 #ifdef NV_DOADOR
   1, /* Versions not in cache: Hide (owner 25/11, beta: they mostly fail to load) */
@@ -390,197 +411,6 @@
   1, /* Follow through the whole movie (another cut): Off */
   1, /* Sync adjusted message: Off (owner, 16/11 and 25/11) */
   0, /* Match automatically at start: On */
-  0, /* Hide duplicates: On */
-  1, /* Sort like the addons: Off (V_LIGA) */
-  0, /* Other version buffer: 8 MB */
-  1, /* DTS via HLS: Off */
-  1, /* Dolby Vision P7 via HLS: Off */
-  1, /* Experimental HLS mode: Off (V_LIGA) */
-  1, /* HLS MPEG-TS segments (test): Off (V_LIGA) */
-  1, /* Update notifications: Off by default (Matis94 cc737eea0), device-local */
-  1, /* Remember last profile: Off (V_LIGA), device-wide opt-in */
-  0, /* Show intro skip button: On */
-  0, /* Show recap skip button: On */
-  0, /* Show outro / credits skip button: On */
-  1, /* chapters in the player: Movies (V_CAP_TIPOS bits: 1 movies, 2 shows, 4 anime; owner 25/11) */
-||||||| 20df29935
-  0, /* folder hero details: On (V_LIGA 0) */
-  0, /* fixed DV audio experiment: Off (v12) */
-  1, /* buffer data in player: Off (V_LIGA) */
-  1, /* RAM overlay: Off */
-  1, /* green-button RAM shortcut: Off */
-  1, /* BD REMUX MP4 test: Off (V_LIGA), device-local opt-in */
-  1, /* preserve P7 mapping experiment: Off (V_LIGA), device-local opt-in */
-  0, /* ordinary native buffering: Standard / one sequential connection */
-  0, /* DTS/TrueHD/DV7: Standard (1), Tizen method (owner, 06/11/2026) */
-  1, /* Audio from another source: Off by default (owner, 07/11); webOS converter, .tpk donor server */
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  1, /* Versions not in cache: Hide (owner 25/11, beta: they mostly fail to load) */
-#else
-  0, /* Versions not in cache: Show dimmed */
-#endif
-  1, /* Audio sync step: 50 ms */
-  0, /* Warn about large files: On */
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  1, /* Download of the audio file: Audio only (owner 25/11; MKV is still read whole) */
-#else
-  0, /* Download of the audio file: Whole file */
-#endif
-  0, /* Remember for the next episodes: On */
-  1, /* Follow through the whole movie (another cut): Off */
-  1, /* Sync adjusted message: Off (owner, 16/11 and 25/11) */
-  0, /* Match automatically at start: On */
-  0, /* Hide duplicates: On */
-  1, /* Sort like the addons: Off (V_LIGA) */
-  0, /* Other version buffer: 8 MB */
-  1, /* DTS via HLS: Off */
-  1, /* Dolby Vision P7 via HLS: Off */
-  1, /* Experimental HLS mode: Off (V_LIGA) */
-  1, /* HLS MPEG-TS segments (test): Off (V_LIGA) */
-  1, /* Update notifications: Off by default (Matis94 cc737eea0), device-local */
-  1, /* Remember last profile: Off (V_LIGA), device-wide opt-in */
-  0, /* Show intro skip button: On */
-  0, /* Show recap skip button: On */
-  0, /* Show outro / credits skip button: On */
-  1, /* chapters in the player: Movies (V_CAP_TIPOS bits: 1 movies, 2 shows, 4 anime; owner 25/11) */
-=======
-  0, /* title hero: Ready version */
-  0, /* cast history: On */
-  1, /* Guia TV v5: previa grande Desligada — vale o cartao pequeno do mock; ligar volta ao 800x450 de hoje */
-  1, /* Prefer original audio: off until explicitly chosen. */
-  1, /* PCM normalization: off until explicitly chosen. */
-  0, 0, 0, /* Debrid, add-ons and custom subtitle styling: enabled. */
-  0, /* Folder hero details: enabled. */
-  1, 1, 0, /* Guide: start on OK, audible, one day. */
-  2, 2, 2, /* Capability exclusions: automatic defaults, resolved per device; unknown stays off. */
-  0, /* Android TV home: enabled. */
-  0, /* Servidor Nuvio: acao; o valor mora em nuvio-backend.txt, nao em valor[] */
-  1, /* Profile picker avatar size: Medium. */
-  0, /* Group channel variants: enabled. */
-  0, /* Sports menu entry: enabled. */
-  1, /* chapters in the player: Movies (V_CAP_TIPOS bits: 1 movies, 2 shows, 4 anime; owner 25/11, 2.0.9) */
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
-  0, /* Anime-Skip Client ID: action, value lives in animeskip.txt */
-<<<<<<< 2a6f33c22
-  0, /* formatter icons (From addon): Standard */
-  0, /* From addon badge position: Top */
-  1, /* audio sync samples the film on mobile data too: Off (V_LIGA 1) */
-  0, /* TorBox plan: Standard (V_TB_PLANO 0) */
-  0, /* burn embedded ASS in with TorBox: On (V_LIGA 0); only acts with plan Pro */
-  0, /* original audio with burn-in: Passthrough (V_TB_AUDIO 0) */
-  0, // frameRateMatchLocal: Always (V_QUADROS_TAXA 0)
-  0, // miniaturaQualidadeLocal: Automatic (V_MINI_QUALIDADE 0)
-  0, // miniaturaDecoderLocal: CPU (V_MINI_DECODER 0)
-  0, // legaSyncLiveTvLocal: On (V_LIGA 0): a TV nova recebe as listas da conta (12/12/2026)
-  0, // -legaSyncDrive: action row
-  0, // -atualizarBeta: action row (beta channel)
-  0, // liveTvFontesLocal: All (V_LIVETV_FONTES 0)
-  1, // descansoPausaLocal: Clock (V_DESCANSO_PAUSA 1 = ESM_ESTILO_RELOGIO)
-  0, // -legaSyncAgora: action row (sync now)
-  0, // legacyTubePaisLocal: Automatic (V_LT_PAIS 0, the TV's region)
-  0, // legacyMusicPaisLocal: Automatic (V_LT_PAIS 0, the TV's region)
-  0, // -youtubeConta: action row (YouTube account sign-in)
-  0, // aberturaAnimLocal: Automatic (Eco in TV mode, Pop in Mobile mode)
-  0, // seekPassoLocal: Automatic (the owner-tuned seek gesture, seekpasso.h)
-  0, // seekAcelerarLocal: On (V_LIGA 0: the step grows while the key is held)
-  0, // -nuvioCodigo: read-only row (Legacy+ hub)
-  0, // -liveTvAddons: action row (Legacy+ hub)
-  0, // -liveTvContasIr: action row (Legacy+ hub)
-  0, // -arenaBreve: read-only row (Legacy+ hub)
-  0, // -transmissaoBreve: read-only row (Legacy+ hub)
-  0, // lmQualidadeLocal: High, best available (LegacyMusic audio stream)
-  0, // lmEntreLocal: Gapless (next song resolved ahead)
-  0, // lmNormalizarLocal: On (V_LIGA 0)
-  1, // lmPularSilencioLocal: Off (V_LIGA 1)
-  2, // lmVelocidadeLocal: 1x, keeps pitch
-  0, // -lmTimer: sleep timer Off (not saved)
-  0, // lmLetrasLocal: all three lyrics sources
-  0, // lmRadioFimLocal: On (radio after the queue)
-  0, // ltReforcoLocal: LegacyTube volume boost Off
-  0, // -equalizador: action row (opens the Equalizer screen)
-  0, // ltSbCategoriasLocal: the default SponsorBlock categories (mask stored as a difference, ltfiltro.h)
-  1, // ltSbPerguntarLocal: Off (V_LIGA 1: skip by itself, with Undo)
-  0, // ltDearrowTitulosLocal: On
-  0, // ltDearrowCapasLocal: On
-  0, // ltSemShortsLocal: On (Shorts stay out of the feed, as before)
-  1, // ltSemVistosLocal: Off
-  0, // -ltPalavras: action row (list in the profile's LegacyTube library)
-  0, // -ltCanais: action row (list in the profile's LegacyTube library)
-  0, // -ltAbas: action row (tab order in the profile's LegacyTube library)
-  0, // ltQualidadeLocal: Automatic (the screen and the decoder decide)
-  0, // ltFormatoLocal: Automatic, VP9 first
-  0, // ltFracoLocal: Automatic (weak GPU or low RAM)
-  0, // ltAutoplayLocal: On (V_LIGA 0)
-  3, // ltVelocidadeLocal: 1x (LTP_VEL[3])
-  0, // ltLegendasLocal: as the player decides
-  0, // ltAudioLocal: Original
-  0, // ltDislikeLocal: On (V_LIGA 0)
-||||||| 20df29935
-  0, /* formatter icons (From addon): Standard */
-  0, /* From addon badge position: Top */
-  1, /* audio sync samples the film on mobile data too: Off (V_LIGA 1) */
-  0, /* TorBox plan: Standard (V_TB_PLANO 0) */
-  0, /* burn embedded ASS in with TorBox: On (V_LIGA 0); only acts with plan Pro */
-  0, /* original audio with burn-in: Passthrough (V_TB_AUDIO 0) */
-  0, // frameRateMatchLocal: Always (V_QUADROS_TAXA 0)
-=======
-  0, /* seek preview provider: Seekr.tv (existing installs unchanged) */
-  0, 0, 0, /* OpenSeek server / pair / status: actions */
-  0, 0, 0, 0, 0, 0, 0, 0, 0, /* OpenSeek shared library: info + offset/undo/reject actions */
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
-
-<<<<<<< 2a6f33c22
-  0, // castReceberLocal: Automatic (on in the TV interface, off in Mobile mode)
-  1, // castPerguntarLocal: Off (V_LIGA 1: a paired phone casts without asking)
-  0, // -castPares: action row (the paired devices sheet)
-  0, // -castNome: action row (the name lives in transmissao-id.txt)
-
-  1, // arenaEsconderPlacarLocal: Off (V_LIGA 1: show scores by default)
-  0, // arenaLembreteSintoniaLocal: On (V_LIGA 0: auto-tune matched channel at kickoff)
-  0, // -arenaTimes: action row (followed teams sheet)
-  0, // -arenaLigas: action row (favourite leagues sheet)
-  0, // -arenaLembretes: action row (game reminders sheet)
-  1, // arenaAlertasLocal: 0 = Off, 1 = Followed teams, 2 = All live
-  0, // lmDesignLocal: 0 = V1 Classic (default), 1 = V2 Studio
-  1, // lmSkinLocal: 0 = Default, 1 = Vinyl, 2 = Poster, 3 = Tape deck, 4 = Hardware
-  1, // lmVinilLocal: 1 = Aurora green (0..15)
-  0, // lmCoresCapaLocal: 0 = On (V_LIGA 0)
-  1, // lmAutoplayEstiloLocal: 0 = Familiar, 1 = Discovery
-  1, // lmRomanizarLocal: 1 = Off (V_LIGA 1)
-  0, // -lmLicencas: open-source licences action row
-  1, // arenaTodasLigasLocal: Off (V_LIGA 1: favourites first, lighter on Globe box)
-  0, // -arenaApiSports: action row (per-device key in arena-apisports-key.txt)
-  1, // sairCanalLocal: 1 = Ask (never chosen: the first exit shows the original PiP card; pip-modo.txt migrates)
-  0, // sairLegacyTubeLocal: 0 = Mini player (Back keeps the video in the corner)
-  2, // sairLegacyMusicLocal: 2 = Stop (leaving the app pauses the music, as before)
-  0, // celModoLocal: 0 = Quick code (fixed port + 4-digit PIN), 1 = one-time link, 2 = off
-  0, // celPareadosLocal: 0 = On (V_LIGA 0): paired phones can type
-  0, // celPortaLocal: 0 = 8090
-  0, // lmEstiloLetraLocal: 0 = Classic, 1 = Rise and glow, 2 = Word lift
-  1, // lmTraduzirLocal: Off (V_LIGA 1)
-  1, // lmTrocarTradLocal: Off (V_LIGA 1)
-  0, // lmMaquinaLocal: 0 = Cassette deck, 1 = Reel-to-reel, 2 = Turntable, 3 = Boombox
-  1, // lmSomMecLocal: Off (V_LIGA 1)
-  1, // lmSomMecVolLocal: 1 = 50% (25/50/75/100)
-  0, // -iptvOrg: action row (iptv-org free channel lists picker)
-  1, // dvrEspacoLocal: 1 = 5 GB (0 = 2 GB, 2 = 10 GB, 3 = 20 GB)
-  2, // dvrMargemLocal: 2 = 2 min (0 = none, 1 = 1 min, 3 = 5 min, 4 = 10 min)
-  0, // -dvrGravacoes: action row (the recordings list, dvrui.h)
-  0, // -lmAddons: action row (the music add-ons page, lmaddontela.h)
-  0, // -outraEstavel: action row (the original Nuvio Legacy app, outraver.h)
-  0, // -outraNamer: action row (Namer's prebuild app, outraver.h)
-||||||| 20df29935
-=======
-  0, // miniaturaResolutionLocal: Auto
-  0, // updateNotificationsLocal: On
-  1, // rememberLastProfileLocal: Off
-  0, 0, 0, // showSkip{Intro,Recap,Credits}ButtonLocal: On
-  1, // diagnosticsQrLocal: Desligado
-  0, // sourceBadgePositionLocal: selos no topo do cartao "Do add-on"
-  1, // dv7PreserveMappingLocal: Desligado (V_LIGA 1), experimental
-  0, // dvAudioFixoLocal: Original
-  1, // dvMp4BdTestLocal: Off (V_LIGA 1)
-  1, 0, 1, 0, 0, 0, 1, 0, 0, /* External audio: opt-in; 50 ms; follow off. */
   0, // nativeBufferConnectionsLocal: 1, one sequential request
   0, // conversionBufferConnectionsLocal: 1, Standard continuous request (R14)
   1, 1, 1, // bufferDataLocal/ramOverlayLocal/ramGreenLocal: Desligado
@@ -648,4 +478,108 @@
   1, /* Downmix estéreo Android: desligado (V_LIGA: 1 = off) */
   0, /* Progresso da temporada: barras */
   0, /* Estilo de página: Vitrine (17/12/2026; 1 = Órbita) */
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  0, /* burn embedded ASS in with TorBox: On (V_LIGA 0); only acts with plan Pro */
+  0, /* Hide duplicates: On */
+  1, /* Sort like the addons: Off */
+  1, /* Sincronia por audio em rede movel: Off */
+  1, /* introEnvioLocal: Desligado — envio de marcadores e opt-in (#494) */
+  0, /* chave do TheIntroDB: acao (introdb.txt) */
+  0, /* ID de contribuinte do AniSkip: acao (aniskip-contrib.txt) */
+  0, /* brilhoCartaoLocal: Ligado (17/12/2026) */
+  /* ---- NUVIO LEGACY+ ---- */
+  0, /* fixed DV audio experiment: Off */
+  0, /* Other version buffer: 8 MB */
+  1, /* DTS via HLS: Off */
+  1, /* Dolby Vision P7 via HLS: Off */
+  1, /* Experimental HLS mode: Off (V_LIGA) */
+  1, /* HLS MPEG-TS segments (test): Off (V_LIGA) */
+  0, /* formatter icons (From addon): Standard */
+  0, /* TorBox plan: Standard (V_TB_PLANO 0) */
+  0, /* original audio with burn-in: Passthrough (V_TB_AUDIO 0) */
+  0, // frameRateMatchLocal: Always (V_QUADROS_TAXA 0)
+  0, // miniaturaQualidadeLocal: Automatic (V_MINI_QUALIDADE 0)
+  0, // miniaturaDecoderLocal: CPU (V_MINI_DECODER 0)
+  0, // legaSyncLiveTvLocal: On (V_LIGA 0): a TV nova recebe as listas da conta (12/12/2026)
+  0, // -legaSyncDrive: action row
+  0, // -atualizarBeta: action row (beta channel)
+  0, // liveTvFontesLocal: All (V_LIVETV_FONTES 0)
+  1, // descansoPausaLocal: Clock (V_DESCANSO_PAUSA 1 = ESM_ESTILO_RELOGIO)
+  0, // -legaSyncAgora: action row (sync now)
+  0, // legacyTubePaisLocal: Automatic (V_LT_PAIS 0, the TV's region)
+  0, // legacyMusicPaisLocal: Automatic (V_LT_PAIS 0, the TV's region)
+  0, // -youtubeConta: action row (YouTube account sign-in)
+  0, // aberturaAnimLocal: Automatic (Eco in TV mode, Pop in Mobile mode)
+  0, // seekPassoLocal: Automatic (the owner-tuned seek gesture, seekpasso.h)
+  0, // seekAcelerarLocal: On (V_LIGA 0: the step grows while the key is held)
+  0, // -nuvioCodigo: read-only row (Legacy+ hub)
+  0, // -liveTvAddons: action row (Legacy+ hub)
+  0, // -liveTvContasIr: action row (Legacy+ hub)
+  0, // -arenaBreve: read-only row (Legacy+ hub)
+  0, // -transmissaoBreve: read-only row (Legacy+ hub)
+  0, // lmQualidadeLocal: High, best available (LegacyMusic audio stream)
+  0, // lmEntreLocal: Gapless (next song resolved ahead)
+  0, // lmNormalizarLocal: On (V_LIGA 0)
+  1, // lmPularSilencioLocal: Off (V_LIGA 1)
+  2, // lmVelocidadeLocal: 1x, keeps pitch
+  0, // -lmTimer: sleep timer Off (not saved)
+  0, // lmLetrasLocal: all three lyrics sources
+  0, // lmRadioFimLocal: On (radio after the queue)
+  0, // ltReforcoLocal: LegacyTube volume boost Off
+  0, // -equalizador: action row (opens the Equalizer screen)
+  0, // ltSbCategoriasLocal: the default SponsorBlock categories (mask stored as a difference, ltfiltro.h)
+  1, // ltSbPerguntarLocal: Off (V_LIGA 1: skip by itself, with Undo)
+  0, // ltDearrowTitulosLocal: On
+  0, // ltDearrowCapasLocal: On
+  0, // ltSemShortsLocal: On (Shorts stay out of the feed, as before)
+  1, // ltSemVistosLocal: Off
+  0, // -ltPalavras: action row (list in the profile's LegacyTube library)
+  0, // -ltCanais: action row (list in the profile's LegacyTube library)
+  0, // -ltAbas: action row (tab order in the profile's LegacyTube library)
+  0, // ltQualidadeLocal: Automatic (the screen and the decoder decide)
+  0, // ltFormatoLocal: Automatic, VP9 first
+  0, // ltFracoLocal: Automatic (weak GPU or low RAM)
+  0, // ltAutoplayLocal: On (V_LIGA 0)
+  3, // ltVelocidadeLocal: 1x (LTP_VEL[3])
+  0, // ltLegendasLocal: as the player decides
+  0, // ltAudioLocal: Original
+  0, // ltDislikeLocal: On (V_LIGA 0)
+
+  0, // castReceberLocal: Automatic (on in the TV interface, off in Mobile mode)
+  1, // castPerguntarLocal: Off (V_LIGA 1: a paired phone casts without asking)
+  0, // -castPares: action row (the paired devices sheet)
+  0, // -castNome: action row (the name lives in transmissao-id.txt)
+
+  1, // arenaEsconderPlacarLocal: Off (V_LIGA 1: show scores by default)
+  0, // arenaLembreteSintoniaLocal: On (V_LIGA 0: auto-tune matched channel at kickoff)
+  0, // -arenaTimes: action row (followed teams sheet)
+  0, // -arenaLigas: action row (favourite leagues sheet)
+  0, // -arenaLembretes: action row (game reminders sheet)
+  1, // arenaAlertasLocal: 0 = Off, 1 = Followed teams, 2 = All live
+  0, // lmDesignLocal: 0 = V1 Classic (default), 1 = V2 Studio
+  1, // lmSkinLocal: 0 = Default, 1 = Vinyl, 2 = Poster, 3 = Tape deck, 4 = Hardware
+  1, // lmVinilLocal: 1 = Aurora green (0..15)
+  0, // lmCoresCapaLocal: 0 = On (V_LIGA 0)
+  1, // lmAutoplayEstiloLocal: 0 = Familiar, 1 = Discovery
+  1, // lmRomanizarLocal: 1 = Off (V_LIGA 1)
+  0, // -lmLicencas: open-source licences action row
+  1, // arenaTodasLigasLocal: Off (V_LIGA 1: favourites first, lighter on Globe box)
+  0, // -arenaApiSports: action row (per-device key in arena-apisports-key.txt)
+  1, // sairCanalLocal: 1 = Ask (never chosen: the first exit shows the original PiP card; pip-modo.txt migrates)
+  0, // sairLegacyTubeLocal: 0 = Mini player (Back keeps the video in the corner)
+  2, // sairLegacyMusicLocal: 2 = Stop (leaving the app pauses the music, as before)
+  0, // celModoLocal: 0 = Quick code (fixed port + 4-digit PIN), 1 = one-time link, 2 = off
+  0, // celPareadosLocal: 0 = On (V_LIGA 0): paired phones can type
+  0, // celPortaLocal: 0 = 8090
+  0, // lmEstiloLetraLocal: 0 = Classic, 1 = Rise and glow, 2 = Word lift
+  1, // lmTraduzirLocal: Off (V_LIGA 1)
+  1, // lmTrocarTradLocal: Off (V_LIGA 1)
+  0, // lmMaquinaLocal: 0 = Cassette deck, 1 = Reel-to-reel, 2 = Turntable, 3 = Boombox
+  1, // lmSomMecLocal: Off (V_LIGA 1)
+  1, // lmSomMecVolLocal: 1 = 50% (25/50/75/100)
+  0, // -iptvOrg: action row (iptv-org free channel lists picker)
+  1, // dvrEspacoLocal: 1 = 5 GB (0 = 2 GB, 2 = 10 GB, 3 = 20 GB)
+  2, // dvrMargemLocal: 2 = 2 min (0 = none, 1 = 1 min, 3 = 5 min, 4 = 10 min)
+  0, // -dvrGravacoes: action row (the recordings list, dvrui.h)
+  0, // -lmAddons: action row (the music add-ons page, lmaddontela.h)
+  0, // -outraEstavel: action row (the original Nuvio Legacy app, outraver.h)
+  0, // -outraNamer: action row (Namer's prebuild app, outraver.h)

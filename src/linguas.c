@@ -569,16 +569,11 @@ static const char *OPCOES_COD[] = {
   // acima. Ficam fora da ordem alfabetica de proposito — a ordem e
   // compatibilidade, nao estetica.
   "hr", "sr", "bs",
-<<<<<<< 2a6f33c22
   // Persa (fa/fas/per), pela mesma regra: no fim, depois do "bs". So o valor;
   // o nome "Persa" ja tem traducao em todas as linguas da interface.
-  "fa"
-||||||| 20df29935
-  "hr", "sr", "bs"
-=======
+  "fa",
   // #777: variantes regionais NO FIM (regra do ajustes.txt).
   "es-419", "pt-pt", "es-es"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 };
 // LING_OPC_ORIGINAL e o indice do "~": fixo por compatibilidade com todo
 // ajustes.txt ja gravado (ver o comentario acima). Os idiomas novos entram

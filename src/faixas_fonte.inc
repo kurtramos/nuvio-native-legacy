@@ -49,14 +49,8 @@ static int exBalN, exLinN;
 static int exLingGrupo = -1;
 #endif
 static char exLingCod[8];
-<<<<<<< 2a6f33c22
 #ifdef NV_DOADOR
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
-#if defined(NV_TPK) || defined(NV_WEBOS)
 static int exTodasVersoes;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static int exRowF[EX_LIN_MAX], exRowV[EX_LIN_MAX], exNF, exNV, exLinN;
 #else
 #endif
@@ -233,24 +227,8 @@ static int exPagAtiva(void) { return exPag != EXP_NADA; }
 #else
 static float exAreaMax(void) { return IL_VIS * (IL_LN_H + IL_LN_VAO) - IL_LN_VAO; }
 #endif
-<<<<<<< 2a6f33c22
-static void exAjustar(void) {
-  if (exRol > exFoco) exRol = exFoco;
-  if (exFoco - exRol >= IL_VIS) exRol = exFoco - IL_VIS + 1;
-  if (exRol < 0) exRol = 0;
-}
-#ifdef NV_DOADOR
-||||||| 20df29935
-static void exAjustar(void) {
-  if (exRol > exFoco) exRol = exFoco;
-  if (exFoco - exRol >= IL_VIS) exRol = exFoco - IL_VIS + 1;
-  if (exRol < 0) exRol = 0;
-}
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
 static void exAjustar(void) { exRol = plrRolaTopo(exRol, exFoco, exLinN, IL_VIS); }
-#if defined(NV_TPK) || defined(NV_WEBOS)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+#ifdef NV_DOADOR
 // Language group `g` of the sheet's rows: its page, on the playing track
 // when it is in that language.
 static void exAbrir(int g) {
@@ -348,7 +326,7 @@ static void exAbrirFaixas(void) {
 }
 static void exConfirmar(void) {
   exFechar();
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   // Returning to the switch lets the player drive its animation as loading starts.
   if (exTodasVersoes) { auFocarChave(); return; }
 #endif
@@ -509,16 +487,8 @@ static float alturaExt(void) {
 static void exLinhaCand(const AudioExtCand *c, float x, float y, float w, float f, float a) {
   const Stream *st = extFonteIdx(c->indice);
   char sub[224];
-<<<<<<< 2a6f33c22
-  int dim = 0, cc = sel ? 255 : 219, cs = 122;
-#ifdef NV_DOADOR
-||||||| 20df29935
-  int dim = 0, cc = sel ? 255 : 219, cs = 122;
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
   int dim = 0;
-#if defined(NV_TPK) || defined(NV_WEBOS)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+#ifdef NV_DOADOR
   int ativo = st && (audioext_tocando() || audioext_carregando()) && audioext_marcada(st->url);
 #else
   int ativo = st && (audioext_tocando() || audioext_carregando()) && audioext_marcada_nome(st->url, st->rotulo);
@@ -693,19 +663,11 @@ static void exPonteiroFocar(int i, int pag) {
 static void corpoExt(GfxRect c, float a) {
   float x0 = c.x + IL_PAD_X, w = c.w - IL_PAD_X * 2.0f, y = c.y + IL_PAD_Y;
   char q[96];
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-  const char *titulo = exPag == EXP_FAIXAS ? "Choose audio track…" : extNomeIdioma(exLingCod);
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-  const char *titulo = exPag == EXP_FAIXAS ? "Choose audio track…" : extNomeIdioma(exLingCod);
-=======
   int pont = aberta && a > 0.99f;
   // Absorb empty clicks even during a probe, when there are no track targets.
   if (aberta) ponteiro_alvo(c.x, c.y, c.w, c.h, NULL, NULL, 0, 0);
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   const char *titulo = exPag == EXP_FAIXAS ? "Choose audio track…" : exTodasVersoes ? i18n("Fontes") : extNomeIdioma(exLingCod);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #else
   const char *titulo = exPag == EXP_FAIXAS ? "Choose audio track…" : "From another source";
 #endif
@@ -755,17 +717,9 @@ static void corpoExt(GfxRect c, float a) {
                            : exFxN == AUDIOEXT_SONDA_PLACEHOLDER ? "This version is not ready on the debrid service yet. Try again in a moment."
                            : exFxN == 0 ? "No audio track this TV can play"
                            : exFxN < 0 ? "Could not read the audio tracks" : exFxRot[i];
-<<<<<<< 2a6f33c22
-        if (sel) plrui_linha_foco((GfxRect){ x0, y, w, IL_LN_H }, 22.0f, a);
-#ifdef NV_DOADOR
-||||||| 20df29935
-        if (sel) plrui_linha_foco((GfxRect){ x0, y, w, IL_LN_H }, 22.0f, a);
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
         if (pont && exFxN > 0) ponteiro_alvo(x0, y, w, IL_LN_H, exPonteiroFocar, NULL, i, exPag);
         plrui_linha_foco_aro((GfxRect){ x0, y, w, IL_LN_H }, 22.0f, a * f);
-#if defined(NV_TPK) || defined(NV_WEBOS)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+#ifdef NV_DOADOR
         rostoIdioma((GfxRect){ x0 + 22.0f, y + (IL_LN_H - 52.0f) * 0.5f, 52.0f, 52.0f }, NULL,
                     exFxN > 0 || exFxN == -2 ? "pl_audio-lines" : "aj_triangle-alert", f, a);
 #else
@@ -800,7 +754,7 @@ static void corpoExt(GfxRect c, float a) {
       exAjustar();
       float rol = plrRola(&rola, (float)exRol), passo = IL_LN_H + IL_LN_VAO, sep = 0.0f;
       int divisor = 1 << 30;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
       divisor = exNF;
       // O divisor ocupa lugar so quando ha linha acima dele a vista.
       if (exNF && exNV) sep = EX_SEP_H * (1.0f - anim_clamp(rol - (float)exNF, 0.0f, 1.0f));
@@ -810,14 +764,8 @@ static void corpoExt(GfxRect c, float a) {
       if (rolando) recRol = plrRecorte((GfxRect){ x0, y0, w, area });
       for (int i = (int)rol; i < exLinN && (float)i < rol + (float)IL_VIS; i++) {
         const AudioExtCand *cd = exCandDaLinha(i);
-<<<<<<< 2a6f33c22
-#ifdef NV_DOADOR
-||||||| 20df29935
-#if defined(NV_TPK) || defined(NV_WEBOS)
-=======
         y = y0 + ((float)i - rol) * passo + (i > divisor ? sep : 0.0f);
-#if defined(NV_TPK) || defined(NV_WEBOS)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+#ifdef NV_DOADOR
         // THE DIVIDER (owner 18/11): this file's tracks above, the other
         // sources' versions below, with the words for them.
         if (i == exNF && exNF && exNV) {
@@ -833,20 +781,10 @@ static void corpoExt(GfxRect c, float a) {
         }
 #else
 #endif
-<<<<<<< 2a6f33c22
-        if (cd) exLinhaCand(cd, x0, y, w, i == exFoco, a);
-#ifdef NV_DOADOR
-        else if (exFaixaDaLinha(i) >= 0) exLinhaFaixa(exFaixaDaLinha(i), x0, y, w, i == exFoco, a);
-||||||| 20df29935
-        if (cd) exLinhaCand(cd, x0, y, w, i == exFoco, a);
-#if defined(NV_TPK) || defined(NV_WEBOS)
-        else if (exFaixaDaLinha(i) >= 0) exLinhaFaixa(exFaixaDaLinha(i), x0, y, w, i == exFoco, a);
-=======
         if (pont && !rolando) ponteiro_alvo(x0, y, w, IL_LN_H, exPonteiroFocar, NULL, i, exPag);
         if (cd) exLinhaCand(cd, x0, y, w, fv(FV_EXT + i, i == exFoco), a);
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
         else if (exFaixaDaLinha(i) >= 0) exLinhaFaixa(exFaixaDaLinha(i), x0, y, w, fv(FV_EXT + i, i == exFoco), a);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #else
 #endif
       }

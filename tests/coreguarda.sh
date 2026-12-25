@@ -2,17 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-<<<<<<< 2a6f33c22
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-mkdir "$work/app"
-cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -DNV_WEBOS \
-  -Isrc tests/coreguarda.c src/coreguarda.c -o "$work/test"
-"$work/test" "$work/app" > "$work/out"
-grep -E '^\[coreguard\] core files disabled \(RLIMIT_CORE was soft=[^ ]+ hard=[^ ]+\); removed 1 old crash dump file\(s\), 0\.0 MB$' "$work/out"
-grep -Fx '[coreguard] test: data written before _exit' "$work/out"
-||||||| 20df29935
-=======
 if [ "$(uname -s)" != Linux ]; then
   echo "coreguarda: pulado — a poda de cores so existe no build Linux/webOS"
   exit 0
@@ -52,4 +41,3 @@ while head -c 4096 /dev/zero >> "$tv/app/enchimento" 2>/dev/null; do :; done   #
 grep -Fx '[coreguard] full storage, no early cleanup: preferred data folder refused' "$work/out-sem"
 (cd "$tv/app" && HOME="$work/home" NUVIO_DADOS="$tv/dados" "$work/cheio" cedo) > "$work/out-cedo"
 grep -Fx '[coreguard] full storage: preferred data folder kept' "$work/out-cedo"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a

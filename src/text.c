@@ -2165,20 +2165,14 @@ int txt_iniciar(const char *dirRecursos, float escala) {
                                  "/usr/share/fonts/DroidSans.ttf",
                                  "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
                                  "/system/fonts/NotoSansCJK-Regular.ttc",
-<<<<<<< 2a6f33c22
-                                 "/system/fonts/Roboto-Regular.ttf", NULL },
+                                 "/system/fonts/Roboto-Regular.ttf",
+                                 symbolsEmbarcada, cjkEmbarcada, NULL },
       /* ESC_COREANO        */ { "/system/fonts/NotoSansCJK-Regular.ttc",
                                  "/system/fonts/NotoSansKR-Regular.otf",
                                  "/usr/share/fonts/LG_Display_KR.ttf",
                                  "/System/Library/Fonts/AppleSDGothicNeo.ttc",
                                  "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
                                  coreanoEmbarcada, NULL },
-||||||| 20df29935
-                                 "/system/fonts/Roboto-Regular.ttf", NULL },
-=======
-                                 "/system/fonts/Roboto-Regular.ttf",
-                                 symbolsEmbarcada, cjkEmbarcada, NULL },
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     };
     const char *nomeEsc[ESC_N] = { "CJK", "CJK-sc", "CJK-tc", "arabe", "tailandes", "hebraico", "resto", "coreano" };
     // NUVIO_SEM_RESERVA_DE_SISTEMA=1 finge o WASM da Samsung, onde so existe o
@@ -4309,26 +4303,10 @@ TxtLinha txt_linha_corta(TxtEstilo estilo, const char *s, int r, int g, int b,
                                  fonteInterface);
 }
 
-<<<<<<< 2a6f33c22
-static TxtLinha cortaPronta(TxtEstilo estilo, const char *s, int r, int g,
-                            int b, int a, float maxW, TxtFamilia familia,
-                            int enfase) {
-  const int medida = enfase & ~TXT_ENF_SUAVE;   // the outline ring is cut like its text
-||||||| 20df29935
-static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
-                             int b, int a, float maxW, TxtFamilia familia,
-                             int enfase) {
-  // Traduzir ANTES de cortar: o corte mede a largura e insere as reticencias,
-  // e medir o portugues para desenhar o ingles poe as reticencias no lugar
-  // errado — ou corta um texto que caberia inteiro.
-  s = i18n(s);
-  const int medida = enfase & ~TXT_ENF_SUAVE;   // the outline ring is cut like its text
-=======
 static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
                              int b, int a, float maxW, TxtFamilia familia,
                              int enfase) {
   // Callers translate UI keys before measuring; provider content stays verbatim.
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   // Mede sem rasterizar: so a linha FINAL vira textura (ver larguraLinha).
   if (!s || !*s) return linhaFamilia(estilo, s, r, g, b, a, familia, enfase);
   camadaAtualizar();
@@ -4379,15 +4357,6 @@ static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
   return linhaFamilia(estilo, "\xe2\x80\xa6", r, g, b, a, familia, enfase);
 }
 
-static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
-                             int b, int a, float maxW, TxtFamilia familia,
-                             int enfase) {
-  // Traduzir ANTES de cortar: o corte mede a largura e insere as reticencias,
-  // e medir o portugues para desenhar o ingles poe as reticencias no lugar
-  // errado — ou corta um texto que caberia inteiro.
-  return cortaPronta(estilo, i18n(s), r, g, b, a, maxW, familia, enfase);
-}
-
 TxtLinha txt_linha_corta_familia(TxtEstilo estilo, const char *s, int r, int g,
                                  int b, int a, float maxW,
                                  TxtFamilia familia) {
@@ -4396,7 +4365,7 @@ TxtLinha txt_linha_corta_familia(TxtEstilo estilo, const char *s, int r, int g,
 
 TxtLinha txt_linha_corta_cru(TxtEstilo estilo, const char *s, int r, int g, int b,
                              int a, float maxW) {
-  return cortaPronta(estilo, s ? s : "", r, g, b, a, maxW, fonteInterface, 0);
+  return cortaFamilia(estilo, s ? s : "", r, g, b, a, maxW, fonteInterface, 0);
 }
 
 TxtLinha txt_linha_corta_enfase(TxtEstilo estilo, const char *s, int r, int g,
@@ -4412,7 +4381,7 @@ TxtLinha txt_linha_corta_bruta(TxtEstilo estilo, const char *s, int r, int g,
 TxtLinha txt_linha_corta_enfase_cru(TxtEstilo estilo, const char *s, int r, int g,
                                     int b, int a, float maxW, TxtFamilia familia,
                                     int enfase) {
-  return cortaPronta(estilo, s ? s : "", r, g, b, a, maxW, familia, enfase);
+  return cortaFamilia(estilo, s ? s : "", r, g, b, a, maxW, familia, enfase);
 }
 
 static void desenhaBlocoLinha(TxtEstilo estilo, const char *s, int r, int g, int b,

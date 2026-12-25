@@ -835,14 +835,6 @@ static void ajcCenaPlayer(int op) {
       for (i = 0; i < 6; i++) ajc_barra(250, 60 + i * 24 - 30 * f, 140, 0.25f);
       ajc_vidro(380, 200, 220, 70, 16, k);
       for (i = 0; i < 3; i++) ajc_ladrilho(i == 0 ? "aj_thumbs-up" : i == 1 ? "pl_thumbs-down" : "aj_heart", 420 + i * 70, 235, 40, i == 0, k);
-<<<<<<< 2a6f33c22
-      ajcChaveCanto(ajcLig(op)); break; }
-    case AJ_CACHE_SEEK: case AJ_SEEKR_LIGADO: case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: case AJ_SEEKR_CHAVE: case AJ_SEEKR_TESTAR:
-    case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: case AJ_SEEK_PASSO: case AJ_SEEK_ACELERAR: {
-||||||| 20df29935
-      ajcChaveCanto(ajcLig(op)); break; }
-    case AJ_CACHE_SEEK: case AJ_SEEKR_LIGADO: case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: case AJ_SEEKR_CHAVE: case AJ_SEEKR_TESTAR: {
-=======
       break; }
     case AJ_DORMIU: {   // pegou no sono: ilha com a lua de retomada
       float k = ajcLig(op) * ajc_onda(4.0f);
@@ -852,9 +844,8 @@ static void ajcCenaPlayer(int op) {
       ajc_barra(250, 184, 130, 0.4f * k + 0.15f);
       break; }
     case AJ_CACHE_SEEK: case AJ_SEEKR_LIGADO: case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: case AJ_SEEKR_CHAVE: case AJ_SEEKR_TESTAR:
-    case AJ_MINIATURA_RES: case AJ_PREVIA_PROVEDOR: case AJ_OPENSEEK_SERVIDOR: case AJ_OPENSEEK_PAREAR: case AJ_OPENSEEK_ESTADO:
+    case AJ_MINIATURA_RES: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: case AJ_SEEK_PASSO: case AJ_SEEK_ACELERAR: case AJ_PREVIA_PROVEDOR: case AJ_OPENSEEK_SERVIDOR: case AJ_OPENSEEK_PAREAR: case AJ_OPENSEEK_ESTADO:
     case AJ_OPENSEEK_COMPART: case AJ_OPENSEEK_AJ_M30: case AJ_OPENSEEK_AJ_M5: case AJ_OPENSEEK_AJ_M1: case AJ_OPENSEEK_AJ_P1: case AJ_OPENSEEK_AJ_P5: case AJ_OPENSEEK_AJ_P30: case AJ_OPENSEEK_DESFAZER: case AJ_OPENSEEK_REJEITAR: {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       // a fita de miniaturas sobre a barra; o cursor anda nela
       float c = ajc_onda(4.0f);
       for (i = 0; i < 6; i++) ajc_cartaz(40 + i * 94, 210, 84, 48, i, op == AJ_CACHE_SEEK ? 0.5f : 1);
@@ -1595,11 +1586,6 @@ static void ajcLegenda21(int op) {
 }
 
 static void ajcCenaOpcao(int sec, int op) {
-<<<<<<< 2a6f33c22
-  if (ajcNovaLegacy(sec, op) || ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
-||||||| 20df29935
-  if (ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
-=======
   switch (op) {
     case AJ_DET_PROG_TRILHA: case AJ_DET_BLUR_NAO_VISTOS: ajcTemporada21(); return;
     case AJ_ANDROID_ESTEREO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: ajcAudio21(op); return;
@@ -1607,8 +1593,7 @@ static void ajcCenaOpcao(int sec, int op) {
   }
   if (op == AJ_SRV_GUIADO) { ajcCenaServidorGuiado(); return; }
   if (ajSubStyleOp(op) || ajLegendaPrincipal(op)) { ajcCenaLegendaReal(op); return; }
-  if (ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  if (ajcNovaLegacy(sec, op) || ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
       ajcNovaHome(sec, op) || ajcNovaTitulo(sec, op)) return;
   switch (op) {
     case AJ_HOME_LAYOUT: ajcCenaLayouts(); return;
@@ -1625,7 +1610,6 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_QUALIDADE: case AJ_DV: case AJ_ATMOS: case AJ_FONTE_HDR: ajcCenaQualidade(op); return;
     case AJ_ADDONS: case AJ_ADDONS_LIGADO: case AJ_PLUGINS: case AJ_ADDONS_PRINCIPAL: case AJ_BUSCA_CINEMETA: case AJ_BUSCA_NUVIO: case AJ_BUSCA_ORIGEM: ajcCenaAddons(op); return;
     case AJ_IDIOMA: case AJ_TMDB_IDIOMA: ajcCenaIdioma(op); return;
-<<<<<<< 2a6f33c22
     case AJ_LT_PAIS: case AJ_LM_PAIS: ajcCenaIcone(op, sec); return;   // o globo, nao a legenda
     case AJ_LM_QUALIDADE: case AJ_LM_ENTRE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
     case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: case AJ_LT_REFORCO: case AJ_EQ:
@@ -1649,15 +1633,8 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_ARENA_TIMES: case AJ_ARENA_LIGAS: case AJ_ARENA_LEMBRETES: case AJ_ARENA_ALERTAS:
     case AJ_ARENA_TODAS_LIGAS: case AJ_ARENA_APISPORTS:
       ajcCenaArena(op); return;
-    case AJ_DEBRID_RD: case AJ_DEBRID_TB: case AJ_DEBRID_PM: case AJ_DEBRID_AD: case AJ_DEBRID_AD_TESTAR:
-    case AJ_DEBRID_RD_TESTAR: case AJ_DEBRID_TB_TESTAR: case AJ_DEBRID_PM_TESTAR: case AJ_TB_PLANO:
-||||||| 20df29935
-    case AJ_DEBRID_RD: case AJ_DEBRID_TB: case AJ_DEBRID_PM: case AJ_DEBRID_AD: case AJ_DEBRID_AD_TESTAR:
-    case AJ_DEBRID_RD_TESTAR: case AJ_DEBRID_TB_TESTAR: case AJ_DEBRID_PM_TESTAR: case AJ_TB_PLANO:
-=======
     case AJ_DEBRID_LIGADO: case AJ_DEBRID_RD: case AJ_DEBRID_TB: case AJ_DEBRID_PM: case AJ_DEBRID_AD: case AJ_DEBRID_AD_TESTAR:
-    case AJ_DEBRID_RD_TESTAR: case AJ_DEBRID_TB_TESTAR: case AJ_DEBRID_PM_TESTAR:
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    case AJ_DEBRID_RD_TESTAR: case AJ_DEBRID_TB_TESTAR: case AJ_DEBRID_PM_TESTAR: case AJ_TB_PLANO:
       ajcCenaServico(op, "aj_zap"); return;
 #ifndef __EMSCRIPTEN__
     case AJ_CASA_USAR: case AJ_CASA_AJUDAR: case AJ_P2P_LIGADO: case AJ_P2P_URL: case AJ_P2P_TESTAR: case AJ_P2P_LIMITE: case AJ_P2P_DESTINO: ajcCenaServico(op, "aj_link"); return;

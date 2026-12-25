@@ -12,14 +12,8 @@ static const GuiaCap GUIA_CAPS[] = {
   { "TV ao vivo", "aj_tv-minimal-play", "Guia de TV, zapping e provedores" },
   { "Aparência", "aj_palette", "Vidro, cor, fonte e cartazes" },
   { "Desempenho e diagnóstico", "aj_monitor-cog", "Medir e ajustar o app a esta TV" },
-<<<<<<< 2a6f33c22
-  { "Problemas comuns", "aj_life-buoy", "O que fazer quando algo não funciona" },
-  { "Legacy+", "aj_legacyplus", "Arena, LegacyTube, LegacyMusic e mais" },
-||||||| 20df29935
-  { "Problemas comuns", "aj_life-buoy", "O que fazer quando algo não funciona" },
-=======
   { FT_NOME, "aj_farol", "O que fazer quando algo não funciona" },
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  { "Legacy+", "aj_legacyplus", "Arena, LegacyTube, LegacyMusic e mais" },
 };
 static const GuiaEnt GUIA_ENT[] = {
   { 0, "Como usar este guia", "aj_compass", 0, "c-guia",
@@ -339,8 +333,7 @@ static const GuiaEnt GUIA_ENT[] = {
     "Ajustes › Esta TV › Teste de velocidade", AJ_VELOCIDADE, GT_NADA, GX_NADA, GV_NADA },
   { 11, "Sem som", "aj_audio-lines", 1, "p-som",
     "Pode ser DTS ou TrueHD que a TV não toca. Na LG, ligue a conversão de DTS; na Samsung, prefira uma fonte Dolby.",
-<<<<<<< 2a6f33c22
-    "Ajustes › Reprodução › Mais opções › Som e vídeo desta TV", AJ_DTS_AC3, GT_NADA, GX_NADA, GV_NADA },
+    "Ajustes › Reprodução › Som e vídeo desta TV", AJ_DTS_AC3, GT_NADA, GX_NADA, GV_NADA },
   // Legacy+ (22/12): os recursos do fork, escritos a mao depois do gerador (ver
   // tools/guia_inc.py: este arquivo ja tinha textos acertados a mao).
   { 12, "Minha Arena", "aj_trophy", 0, "x-arena",
@@ -354,7 +347,7 @@ static const GuiaEnt GUIA_ENT[] = {
     "Legacy Arena › OK num jogo", -1, GT_NADA, GX_NADA, GV_C_PARTIDA },
   { 12, "Seguir times e lembretes", "aj_bell", 0, "x-times",
     "Os times que você segue vêm primeiro e avisam antes do jogo. Com a sintonia ligada, o canal abre sozinho na hora.",
-    "Ajustes › TV ao vivo › Mais opções › Legacy Arena", AJ_ARENA_TIMES, GT_NADA, GX_NADA, GV_NADA },
+    "Ajustes › TV ao vivo › Legacy Arena", AJ_ARENA_TIMES, GT_NADA, GX_NADA, GV_NADA },
   { 12, "Buscar na Arena", "aj_search", 0, "x-busca-arena",
     "A lupa ao lado dos ajustes filtra a Agenda e o Ao vivo por time ou liga.",
     "Legacy Arena › Buscar", -1, GT_NADA, GX_NADA, GV_C_ARENA_BUSCA },
@@ -390,7 +383,7 @@ static const GuiaEnt GUIA_ENT[] = {
     "Ajustes › Legacy+ › Sincronização e contas", AJ_LEGASYNC_LIVETV, GT_NADA, GX_NADA, GV_NADA },
   { 12, "Mini player", "aj_picture-in-picture-2", 0, "x-mini",
     "Ao voltar de um canal ou de um vídeo do LegacyTube, ele segue no canto enquanto você navega. Também dá para perguntar, ficar só com o som ou parar.",
-    "Ajustes › TV ao vivo › Guia de TV", AJ_SAIR_CANAL, GT_NADA, GX_NADA, GV_NADA },
+    "Ajustes › TV ao vivo › Fontes e programação", AJ_SAIR_CANAL, GT_NADA, GX_NADA, GV_NADA },
   { 12, "Guia de TV com listas", "aj_tv-minimal-play", 0, "x-guiatv",
     "Várias contas M3U, Xtream e Stalker no mesmo guia, com grade por país e lembretes. Só M3U e IPTV abre a sua lista mais rápido.",
     "Menu › Guia TV | Ajustes › TV ao vivo", AJ_LIVETV_FONTES, GT_GUIA_TV, GX_NADA, GV_NADA },
@@ -402,24 +395,11 @@ static const GuiaEnt GUIA_ENT[] = {
     "Menu › Guia TV › Adicionar ao multiview", -1, GT_GUIA_TV, GX_NADA, GV_NADA },
   { 12, "Gravações", "aj_circle-dot", 0, "x-dvr",
     "Grave pelo botão Gravar do player ou segure OK num programa do guia para gravar ou agendar. Os arquivos ficam neste aparelho, e os agendamentos só gravam com o app aberto.",
-    "Menu › Guia TV › Gravações | Ajustes › TV ao vivo › Gravações", AJ_DVR_GRAVACOES, GT_NADA, GX_NADA, GV_NADA },
+    "Menu › Guia TV › Gravações | Ajustes › TV ao vivo › Gravação e DVR", AJ_DVR_GRAVACOES, GT_NADA, GX_NADA, GV_NADA },
   { 12, "Outras versões do Nuvio", "aj_download", 0, "x-outrasversoes",
     "Instale, atualize e abra daqui o Nuvio Legacy original e o prebuild do Namer, e leia o que mudou em cada um. São outros apps, com login e ajustes próprios, e nunca avisam sozinhos.",
     "Ajustes › Sobre e ajuda › Outras versões do Nuvio", AJ_OV_ESTAVEL, GT_NADA, GX_NADA, GV_NADA },
-||||||| 20df29935
-    "Ajustes › Reprodução › Mais opções › Som e vídeo desta TV", AJ_DTS_AC3, GT_NADA, GX_NADA, GV_NADA },
-=======
-    "Ajustes › Reprodução › Som e vídeo desta TV", AJ_DTS_AC3, GT_NADA, GX_NADA, GV_NADA },
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 };
-<<<<<<< 2a6f33c22
 #define GUIA_NCAPS 13
 // Contado pelo tamanho da tabela: um numero escrito a mao ja cortou a ultima entrada.
 #define GUIA_NENT ((int)(sizeof GUIA_ENT / sizeof *GUIA_ENT))
-||||||| 20df29935
-#define GUIA_NCAPS 12
-#define GUIA_NENT 104
-=======
-#define GUIA_NCAPS 12
-#define GUIA_NENT 105
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a

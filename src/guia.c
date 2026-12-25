@@ -100,7 +100,7 @@ extern int ajustes_guia_transparente(void);
 #include "player.h"     /* o preview e uma sessao "mini no guia" do player */
 #include "lembrete.h"   /* lembrete de programa futuro */
 #include "guialembrete.h"
-#include "dvr.h"     /* DVR (nosso, pre-2.1): gravar/agendar o programa em foco */
+#include "dvrlegacy.h"     /* DVR (nosso, pre-2.1): gravar/agendar o programa em foco */
 #include "dvrui.h"
 #include "streams.h"    /* Stream: url do preview vinda do fio */
 #include "livetv_regras.h" /* variantes FHD/HD/SD do mesmo canal */
@@ -475,13 +475,14 @@ static void fltGravar(void) {
 // TCL): a carga gastava quase todo o tempo em buscas LINEARES por canal —
 // sCanalPorId varria todos os canais ja aceitos para cada meta de cada pagina
 // (O(n^2) com strcmp de ids de prefixo comum), sCatDe/sGrupoInfo varriam os
-// grupos e sCotaCompleta refazia a contagem inteira a cada canal. Os tres
-// indices abaixo sao tabelas de hash com sondagem linear sobre os vetores do
-// staging; guardam a posicao+1 e conferem o conteudo atual, entao uma entrada
-// velha (o canal trocado pelo "Preferir 4K") so erra a comparacao. Qualquer
-// reorganizacao do staging (zerar, compactar, selecionar) os solta inteiros.
+// grupos e sCotaCompleta refazia a contagem inteira a cada canal. O indice de
+// canais abaixo e uma tabela de hash com sondagem linear sobre o vetor do
+// staging; guarda a posicao+1 e confere o conteudo atual, entao uma entrada
+// velha (o canal trocado pelo "Preferir 4K") so erra a comparacao. Os grupos
+// tem as tabelas deles (sCatHash, sGrupoHash). Qualquer reorganizacao do
+// staging (zerar, compactar, selecionar) solta tudo.
 typedef struct { int *t; unsigned cap, usados; int n; } GIdx;   // n = itens ja indexados
-static GIdx idxCanal, idxCat, idxGi[G_MAX_LTV];
+static GIdx idxCanal;
 static unsigned sGeracao;          // muda a cada reorganizacao: zera a cota incremental
 static const char *sSelV[G_MAX_LTV][256];
 static short sSelN[G_MAX_LTV];
@@ -492,9 +493,26 @@ static unsigned hTexto(unsigned h, const char *s) {
 }
 static unsigned hFonte(int f, const char *s) { return hTexto((2166136261u ^ (unsigned)f) * 16777619u, s); }
 static void idxSoltar(GIdx *x) { free(x->t); memset(x, 0, sizeof *x); }
+// Indice transitório das categorias de staging. Uma lista grande costuma
+// intercalar grupos; lembrar só o último grupo fazia cada canal varrer milhares
+// de nomes já vistos. A tabela vive só durante a carga e verifica fonte+nome
+// antes de aceitar uma entrada.
+#define S_CAT_HASH_CAP 65536
+#define S_CAT_HASH_MIN 128
+static int *sCatHash;
+static int *sGrupoHash;
+static int sCatHashN;
+static int sGrupoHashN;
+static int sCatUlt = -1;
+
+static void sHashesInvalidar(void) {
+  free(sCatHash); sCatHash = NULL; sCatHashN = 0;
+  free(sGrupoHash); sGrupoHash = NULL; sGrupoHashN = 0;
+  sCatUlt = -1;
+}
 static void stagingIndicesSoltar(void) {
-  idxSoltar(&idxCanal); idxSoltar(&idxCat);
-  for (int i = 0; i < G_MAX_LTV; i++) idxSoltar(&idxGi[i]);
+  idxSoltar(&idxCanal);
+  sHashesInvalidar();
   sGeracao++;
 }
 // Garante espaco para `total` itens (com folga de metade); 0 = sem memoria.
@@ -521,27 +539,6 @@ static int idxCanaisProntos(void) {
     idxPor(&idxCanal, hFonte(sCanais[idxCanal.n].fonte, sCanais[idxCanal.n].id), idxCanal.n);
   return 1;
 }
-static int idxCatsProntos(void) {
-  if (idxCat.n > sNCats) idxSoltar(&idxCat);
-  if (!idxGarantir(&idxCat, sNCats)) return 0;
-  for (; idxCat.n < sNCats; idxCat.n++)
-    idxPor(&idxCat, hFonte(sCats[idxCat.n].fonte, sCats[idxCat.n].nome), idxCat.n);
-  return 1;
-}
-// Grupo retido `nome` da fonte `f`, sem criar; -1 = nao ha.
-static int sCatAchar(int f, const char *nome) {
-  int i;
-  if (!idxCatsProntos()) {
-    for (i = sNCats - 1; i >= 0; i--)
-      if (sCats[i].fonte == f && !strcmp(sCats[i].nome, nome)) return i;
-    return -1;
-  }
-  for (unsigned k = hFonte(f, nome) & (idxCat.cap - 1); idxCat.t[k]; k = (k + 1) & (idxCat.cap - 1)) {
-    i = idxCat.t[k] - 1;
-    if (i < sNCats && sCats[i].fonte == f && !strcmp(sCats[i].nome, nome)) return i;
-  }
-  return -1;
-}
 // Os grupos escolhidos da fonte, lidos uma vez por carga (antes: uma copia de
 // ate 2 KB da preferencia por canal).
 static int sGruposEscolhidos(int f, const char **v, int max);
@@ -553,29 +550,8 @@ static int sGrupos(int f, const char *const **v) {
 }
 
 // --- staging ---------------------------------------------------------------------
-<<<<<<< 2a6f33c22
 static long sInventarioPos;   // posicao de escrita no spool (evita ftell/fseek por canal)
-||||||| 20df29935
-=======
-// Indice transitório das categorias de staging. Uma lista grande costuma
-// intercalar grupos; lembrar só o último grupo fazia cada canal varrer milhares
-// de nomes já vistos. A tabela vive só durante a carga e verifica fonte+nome
-// antes de aceitar uma entrada.
-#define S_CAT_HASH_CAP 65536
-#define S_CAT_HASH_MIN 128
-static int *sCatHash;
-static int *sGrupoHash;
-static int sCatHashN;
-static int sGrupoHashN;
-static int sCatUlt = -1;
 
-static void sHashesInvalidar(void) {
-  free(sCatHash); sCatHash = NULL; sCatHashN = 0;
-  free(sGrupoHash); sGrupoHash = NULL; sGrupoHashN = 0;
-  sCatUlt = -1;
-}
-
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static void stagingZerar(void) {
   for (int i = 0; i < G_MAX_LTV; i++) {
     if (sCache[i]) fclose(sCache[i]);
@@ -594,16 +570,11 @@ static void stagingZerar(void) {
   free(sMixedVod);sMixedVod=NULL;sNMixedVod=0;
   free(sCanais); sCanais = NULL; sNCanais = sCapCanais = 0;
   free(sCats); sCats = NULL; sNCats = sCapCats = 0;
-  sHashesInvalidar();
   memset(sLtvF, 0, sizeof sLtvF); sNLtvF = 0;
   sPendentes = 0; sTextoSubstituido = 0;
-<<<<<<< 2a6f33c22
   stagingIndicesSoltar();
   memset(sSelOk, 0, sizeof sSelOk);
-||||||| 20df29935
-=======
   sPronta = S_CRU;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 static void mixedVodAdd(int f,int kind,const char *id,const char *name,const char *url,const char *logo,const char *group){
@@ -666,20 +637,6 @@ static int sGrupoHashPronto(void) {
 // Grupo (com a contagem do que a fonte ofereceu) na lista completa da fonte.
 static int sGrupoInfo(int f, const char *nome, int somar) {
   GFonteLtv *F = &sLtvF[f];
-<<<<<<< 2a6f33c22
-  GIdx *x = &idxGi[f];
-  int i = -1;
-  if (x->n > F->ngi) idxSoltar(x);
-  if (idxGarantir(x, F->ngi + 1)) {
-    for (; x->n < F->ngi; x->n++) idxPor(x, hTexto(2166136261u, F->gi[x->n].nome), x->n);
-    for (unsigned k = hTexto(2166136261u, nome) & (x->cap - 1); x->t[k]; k = (k + 1) & (x->cap - 1))
-      if (x->t[k] - 1 < F->ngi && !strcmp(F->gi[x->t[k] - 1].nome, nome)) { i = x->t[k] - 1; break; }
-  } else
-    for (i = F->ngi - 1; i >= 0; i--) if (!strcmp(F->gi[i].nome, nome)) break;
-||||||| 20df29935
-  int i;
-  for (i = F->ngi - 1; i >= 0; i--) if (!strcmp(F->gi[i].nome, nome)) break;
-=======
   int i = -1;
   if ((sGrupoHash || F->ngi >= S_CAT_HASH_MIN) && sGrupoHashPronto() && sGrupoHashN < S_CAT_HASH_CAP) {
     unsigned slot = (unsigned)sCatChave(f, nome) & (S_CAT_HASH_CAP - 1);
@@ -691,7 +648,6 @@ static int sGrupoInfo(int f, const char *nome, int somar) {
   } else {
     for (i = F->ngi - 1; i >= 0; i--) if (!strcmp(F->gi[i].nome, nome)) break;
   }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (i < 0) {
     GGrupoInfo *no;
     if (F->ngi % 64 == 0) {
@@ -743,24 +699,11 @@ static int sCatExiste(int f, const char *nome) {
 // Grupo retido (linha do guia) da fonte `f`. A ultima consulta continua
 // lembrada para listas agrupadas; a tabela cobre listas que intercalam grupos.
 static int sCatDe(int f, const char *nome) {
-<<<<<<< 2a6f33c22
-  static int ult = -1;
-  int i;
-  if (ult >= 0 && ult < sNCats && sCats[ult].fonte == f && !strcmp(sCats[ult].nome, nome)) return ult;
-  if ((i = sCatAchar(f, nome)) >= 0) return ult = i;
-||||||| 20df29935
-  static int ult = -1;
-  int i;
-  if (ult >= 0 && ult < sNCats && sCats[ult].fonte == f && !strcmp(sCats[ult].nome, nome)) return ult;
-  for (i = sNCats - 1; i >= 0; i--)
-    if (sCats[i].fonte == f && !strcmp(sCats[i].nome, nome)) return ult = i;
-=======
   int i, indice = -1;
   if (sCatUlt >= 0 && sCatUlt < sNCats && sCats[sCatUlt].fonte == f &&
       !strcmp(sCats[sCatUlt].nome, nome)) return sCatUlt;
   indice = sCatExiste(f, nome);
   if (indice >= 0) return sCatUlt = indice;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (sNCats >= sCapCats) {
     int cap = sCapCats ? sCapCats * 2 : 128;
     GCat *no = realloc(sCats, sizeof *no * (size_t)cap);
@@ -817,10 +760,10 @@ static void sAltAdd(const char *dono, const char *id, const char *nome) {
   sAlts[sNAlts].nome = ltv_dup(&sArena, nome);
   sNAlts++;
 }
-// Teto de categorias da carga em curso: GUIACORTE_MAX_CAT, ou 2/3 dele enquanto
+// Teto de categorias da carga em curso: G_CATEGORIAS_MAX, ou 2/3 dele enquanto
 // as listas de IPTV carregam ANTES das fontes de addon (fioGuia), para elas nao
 // tomarem o guia inteiro e deixarem os canais dos addons de fora.
-static int sCatTeto = GUIACORTE_MAX_CAT;
+static int sCatTeto = G_CATEGORIAS_MAX;
 static int sCanalAdd(int f, const GCru *c) {
   if(f<0||!ltv_fonte_ligada(sLtvF[f].chave))return 0;
   GCanal *g;
@@ -916,25 +859,9 @@ static int sCanalAdd(int f, const GCru *c) {
   }
   // Stable rows cannot free slots later. Keep scanning for inventory and filters.
   if (quem != GF_TROCA && sFltLive.modo != GF_PREFERIR_4K && !ajustes_livetv_sugerir()) {
-<<<<<<< 2a6f33c22
-    int nc = sNCats, found = sCatAchar(f, grupo) >= 0;
-||||||| 20df29935
-    int nc = 0, found = 0;
-    for (int i = 0; i < sNCats; i++) {
-      nc++;
-      if (sCats[i].fonte == f && !strcmp(sCats[i].nome, grupo)) found = 1;
-    }
-=======
     int found = sCatExiste(f, grupo) >= 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (sNCanais >= sTeto ||
-<<<<<<< 2a6f33c22
-        (!found && nc >= sCatTeto)) {
-||||||| 20df29935
-        (!found && nc >= GUIACORTE_MAX_CAT)) {
-=======
-        (!found && sNCats >= G_CATEGORIAS_MAX)) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+        (!found && sNCats >= sCatTeto)) {
       sLtvF[f].cortada = 1; return 0;
     }
   }
@@ -1429,22 +1356,10 @@ static const char *linhaNome(int l) {
   if (linhaEhFav(l)) return i18n("Favoritos");
   c = linhaCatDe(l);
   if (filtro == G_FILTRO_TODAS && nLtvF > 1 && cats[c].fonte >= 0 && cats[c].fonte < nLtvF) {
-<<<<<<< 2a6f33c22
     snprintf(buf, sizeof buf, "%s  \xc2\xb7  %s", catRotulo(cats[c].nome), ltvF[cats[c].fonte].nome);
-||||||| 20df29935
-    snprintf(buf, sizeof buf, "%s  \xc2\xb7  %s", i18n(cats[c].nome), ltvF[cats[c].fonte].nome);
-=======
-    snprintf(buf, sizeof buf, "%s  \xc2\xb7  %s", cats[c].nome, ltvF[cats[c].fonte].nome);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     return buf;
   }
-<<<<<<< 2a6f33c22
   return catRotulo(cats[c].nome);
-||||||| 20df29935
-  return i18n(cats[c].nome);
-=======
-  return cats[c].nome;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 static GCanal *linhaItem(int l, int c) {
   if (c < 0 || c >= linhaN(l)) return NULL;
@@ -1581,13 +1496,7 @@ static void descobrirFontes(void) {
 // palpite fraco. A ORDEM DA TABELA IMPORTA: "BandSports" tem de cair em
 // Esportes antes de "Band" cair em Abertos, "TNT Sports" antes de "TNT".
 //
-<<<<<<< 2a6f33c22
 // As secoes sao chaves de idioma_tab.h — ver catRotulo (secao nova entra la tambem).
-||||||| 20df29935
-// As secoes sao chaves de idioma_tab.h — linhaNome passa cats[] por i18n().
-=======
-// Group names may come from providers; render them verbatim.
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static int contemSemCaixa(const char *texto, const char *chave) {
   size_t n = strlen(chave);
   for (; *texto; texto++)
@@ -1833,14 +1742,8 @@ static int lerPagina(const GFonte *f, int fl, int skip, int *novos) {
   *novos = 0;
   // Pedido cortado nao sai (addonurl.h); o log leva o nome do catalogo.
   if (!nv_addon_pedido_coube(f->nome, w, sizeof url)) return 0;
-<<<<<<< 2a6f33c22
-  if (!cargaAtual() || !cargaBaseLigada(f->base)) return 0;
+  if (!cargaAtual() || !cargaBaseLigada(f->base) || !ltv_fonte_ligada(sLtvF[fl].chave)) return 0;
   t0 = SDL_GetTicks();
-||||||| 20df29935
-  if (!cargaAtual() || !cargaBaseLigada(f->base)) return 0;
-=======
-  if (!cargaAtual() || !cargaBaseLigada(f->base)||!ltv_fonte_ligada(sLtvF[fl].chave)) return 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   corpo = cargaBaixar(url);
   t1 = SDL_GetTicks();
   sRedeMs += t1 - t0;
@@ -1911,57 +1814,14 @@ static int lerPagina(const GFonte *f, int fl, int skip, int *novos) {
 // vezes o numero de grupos). Canais so entram no fim do staging; o que os
 // reorganiza muda sGeracao e a contagem recomeca. Mesmo resultado da
 // varredura completa: conta ate o primeiro canal a sugerir.
-static struct { unsigned geracao; int i, nc, n, nAntesSug; int vis[GUIACORTE_MAX_CAT]; } sCota = { 0u - 1u };
+// Sem limite proprio de grupos: ha no maximo G_CATEGORIAS_MAX candidatos.
+static struct { unsigned geracao; int i, n, nAntesSug; } sCota = { 0u - 1u };
 static int sCotaCompleta(void) {
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-  int nc = 0, n = 0, visiveis[GUIACORTE_MAX_CAT];
-=======
-  int nc = 0, n = 0, visiveis[G_CATEGORIAS_MAX];
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
-  if (sInventarioCat[0]) return sInventarioMais;
-  if (sFltLive.modo != GF_TODAS || sFltLive.nCat || sFltLive.nCan || sPendentes || sCategoriasTemOcultas()) return 0;
-<<<<<<< 2a6f33c22
   if (sCota.geracao != sGeracao || sCota.i > sNCanais) {
-    sCota.geracao = sGeracao; sCota.i = sCota.nc = sCota.n = 0; sCota.nAntesSug = -1;
-||||||| 20df29935
-  for (int i = 0; i < sNCanais; i++) {
-    const GCanal *g = &sCanais[i];
-    int j;
-    // Suggestions can still move a channel into or out of an admitted row.
-    if (g->sug && ajustes_livetv_sugerir()) return 0;
-    for (j = 0; j < nc && visiveis[j] != g->cat; j++) {}
-    if (j == nc) {
-      if (nc == GUIACORTE_MAX_CAT) continue;
-      visiveis[nc++] = g->cat;
-    }
-    if (++n >= sTeto) return 1;
-=======
-  // The scan can only reach the ceiling after that many candidates exist;
-  // checking it here avoids quadratic work on large interleaved lists.
-  if (sNCanais < sTeto) return 0;
-  for (int i = 0; i < sNCanais; i++) {
-    const GCanal *g = &sCanais[i];
-    int j;
-    // Suggestions can still move a channel into or out of an admitted row.
-    if (g->sug && ajustes_livetv_sugerir()) return 0;
-    for (j = 0; j < nc && visiveis[j] != g->cat; j++) {}
-    if (j == nc) {
-      if (nc == G_CATEGORIAS_MAX) continue;
-      visiveis[nc++] = g->cat;
-    }
-    if (++n >= sTeto) return 1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    sCota.geracao = sGeracao; sCota.i = sCota.n = 0; sCota.nAntesSug = -1;
   }
   for (; sCota.i < sNCanais; sCota.i++) {
-    const GCanal *g = &sCanais[sCota.i];
-    int j;
-    if (g->sug && sCota.nAntesSug < 0) sCota.nAntesSug = sCota.n;
-    for (j = 0; j < sCota.nc && sCota.vis[j] != g->cat; j++) {}
-    if (j == sCota.nc) {
-      if (sCota.nc == GUIACORTE_MAX_CAT) continue;
-      sCota.vis[sCota.nc++] = g->cat;
-    }
+    if (sCanais[sCota.i].sug && sCota.nAntesSug < 0) sCota.nAntesSug = sCota.n;
     sCota.n++;
   }
   // Suggestions can still move a channel into or out of an admitted row.
@@ -2008,7 +1868,7 @@ static GFonteStage fonteStageInicio(void) {
 }
 static void fonteStageDescartar(int f, GFonteStage inicio) {
   sNCanais=inicio.canais; sNCats=inicio.cats; sNMixedVod=inicio.mixed;
-  sHashesInvalidar();
+  stagingIndicesSoltar();
   sNInventario=inicio.inventario; sNAlts=inicio.alts;
   sPendentes=inicio.pendentes; sFiltrados=inicio.filtrados; sCacheBytes=inicio.cacheBytes;
   if(sCache[f])fclose(sCache[f]);
@@ -2222,8 +2082,7 @@ static int m3uCarregar(const LtvUrl *u, const char *chave, const char *epgUrl) {
     x.capIndice=1;while(x.capIndice<(unsigned)G_CANDIDATOS_MAX*2+1)x.capIndice*=2;
     x.indice=calloc(x.capIndice,sizeof *x.indice);if(!x.indice)return 0;
   }
-<<<<<<< 2a6f33c22
-  // User-Agent de navegador, como o Nuvio One. Lista que recusa (HTTP de
+  // User-Agent de navegador primeiro. Lista que recusa (HTTP de
   // erro, pagina HTML, nenhum canal): uma segunda volta como o VLC, que e o
   // que muitos paineis de IPTV esperam; os canais dela herdam esse UA.
   { static const char *const uas[2] = { "User-Agent: " FONTECAB_UA_PADRAO, "User-Agent: " M3U_UA_VLC };
@@ -2248,17 +2107,8 @@ static int m3uCarregar(const LtvUrl *u, const char *chave, const char *epgUrl) {
         } }
       if (!volta) printf("[ltv] m3u %s: nada com o UA de navegador (HTTP %d); tentando como VLC\n", sLtvF[x.fl].chave, st);
     } }
-||||||| 20df29935
-  ltv_m3u_iniciar(&p, m3uCanal, &x);
-  ok = rede_baixar_fluxo(u->url, 120, NULL, alimentarM3u, &p, 200LL << 20, &st, &bytes);
-  ltv_m3u_fim(&p);
-=======
-  ltv_m3u_iniciar(&p, m3uCanal, &x);
-  ok=rede_baixar_fluxo(u->url,120,NULL,alimentarM3u,&p,200LL<<20,&st,&bytes);
-  ltv_m3u_fim(&p);
-  ok=ok&&(p.cabecalho||p.nCanais>0);
-  if(!ok)fonteStageDescartar(x.fl,inicio);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  ok = ok && (p.cabecalho || p.nCanais > 0);
+  if (!ok) fonteStageDescartar(x.fl, inicio);
   free(x.indice);
   snprintf(sLtvF[x.fl].urlTvg, sizeof sLtvF[x.fl].urlTvg, "%s", epgUrl && epgUrl[0] ? epgUrl : p.urlTvg);
   // A chave da fonte e o tamanho; nunca a URL.
@@ -2363,7 +2213,8 @@ static void cacheCru(int f, const char *grupo, const GCru *c) {
 
 // `fontes`/`cs`/`ct`: a lista publicada, ou a parcial do fio de carga (as
 // listas de IPTV gravadas antes dos addons, ver parcialMontar).
-static void cacheFonteGravarDe(const GFonteLtv *fontes, int f, const GCanal *cs, int ncs, const GCat *ct) {
+static void cacheFonteGravarDe(const GFonteLtv *fontes, int f, const GCanal *cs, int ncs, const GCat *ct,
+                               const G5Item *vod, int nvod) {
   char nome[64], caminho[600], tmp[620];
   const GFonteLtv *F = &fontes[f];
   FILE *fp;
@@ -2423,10 +2274,10 @@ static void cacheFonteGravarDe(const GFonteLtv *fontes, int f, const GCanal *cs,
            cStr(fp, c->url) && cStr(fp, c->ua) && cStr(fp, c->ref) && cStr(fp, c->tipo) && cInt(fp, c->sug);
     }
     int mixed = 0;
-    for (i = 0; i < nMixedVod; i++) if (!strcmp(mixedVod[i].source, F->chave)) mixed++;
+    for (i = 0; i < nvod; i++) if (!strcmp(vod[i].source, F->chave)) mixed++;
     ok = ok && cInt(fp, mixed);
-    for (i = 0; ok && i < nMixedVod; i++) {
-      const G5Item *v = &mixedVod[i];
+    for (i = 0; ok && i < nvod; i++) {
+      const G5Item *v = &vod[i];
       if (strcmp(v->source, F->chave)) continue;
       ok = cInt(fp, v->kind) && cStr(fp, v->id) && cStr(fp, v->name) &&
            cStr(fp, v->url) && cStr(fp, v->poster) && cStr(fp, v->group);
@@ -2441,7 +2292,7 @@ static void cacheFonteGravarDe(const GFonteLtv *fontes, int f, const GCanal *cs,
 #endif
 }
 
-static void cacheFonteGravar(int f) { cacheFonteGravarDe(ltvF, f, canais, nCanais, cats); }
+static void cacheFonteGravar(int f) { cacheFonteGravarDe(ltvF, f, canais, nCanais, cats, mixedVod, nMixedVod); }
 
 typedef struct { const char *p, *fim; int ok; } CLeitor;
 static long long lInt(CLeitor *l) {
@@ -2803,7 +2654,6 @@ static void sugerirSecoes(void) {
   free(nomes); free(sec); free(sem); free(idx);
 }
 
-<<<<<<< 2a6f33c22
 // --- PUBLICACAO PARCIAL: as listas de IPTV na tela antes dos addons -----------
 // Medido na TCL (12/12): as 4 listas M3U do dono chegavam em segundos e a tela
 // ficava vazia ate os ~9 addons de canal terminarem (12 min na primeira vez).
@@ -2827,6 +2677,7 @@ static GStaging parcial;
 static atomic_int pendParcial;
 static int cargaParcial;          // iniciarCarga: "Todas" as fontes e carga normal
 static void selecionarSecoes(void);
+static void canaisDerivar(GCanal *v, int n, LtvArena *a);
 // Tira o staging para `d` (sem soltar nada) e deixa o staging vazio.
 static void stagingTirar(GStaging *d) {
   d->canais = sCanais; d->nCanais = sNCanais; d->capCanais = sCapCanais;
@@ -2916,6 +2767,7 @@ static void parcialMontar(void) {
     sFiltrados = salvo.filtrados; sPendentes = salvo.pendentes;
   }
   if (ok) { selecionarSecoes(); ok = compactarStaging(); }
+  if (ok) canaisDerivar(sCanais, sNCanais, &sArena);
   if (ok && sNCanais > 0 && cargaAtual()) {
     for (int f = 0; f < sNLtvF; f++) sLtvF[f].nCanais = 0;
     for (int i = 0; i < sNCanais; i++) sLtvF[sCanais[i].fonte].nCanais++;
@@ -2924,8 +2776,9 @@ static void parcialMontar(void) {
     nc = parcial.nCanais;
     // Cache das listas JA: sair do app ou cair durante os addons nao as perde.
     for (int f = 0; f < parcial.nF && cargaAtual(); f++)
-      if (!parcial.f[f].deCache && (sCacheN[f] > 0 || parcial.f[f].nCanais > 0))
-        cacheFonteGravarDe(parcial.f, f, parcial.canais, parcial.nCanais, parcial.cats);
+      if (ltv_fonte_ligada(parcial.f[f].chave) && !parcial.f[f].deCache && !parcial.f[f].erro &&
+          (sCacheN[f] > 0 || parcial.f[f].nCanais > 0))
+        cacheFonteGravarDe(parcial.f, f, parcial.canais, parcial.nCanais, parcial.cats, sMixedVod, sNMixedVod);
     if (cargaAtual()) cacheIndiceAcrescentar(parcial.f, parcial.nF);
   } else stagingSoltarAtual();
   stagingPor(&salvo);
@@ -2942,10 +2795,7 @@ static int cargaTemAddon(void) {
   return sNFontes > 0;
 }
 
-||||||| 20df29935
-=======
 static void stagingAprontar(void);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static void *fioGuia(void *u) {
   int ok = 0, i, nu, contasOff = 0;
   LtvUrl urls[LTV_URLS_MAX];
@@ -2960,7 +2810,6 @@ static void *fioGuia(void *u) {
     cacheFonteLer(old->chave);
   }
   sFalhas = 0; sXtFalha = XT_OK; sXtHttp = 0;
-<<<<<<< 2a6f33c22
   // M3U E CONTAS DE IPTV PRIMEIRO (log da TCL, 11/12): vinham DEPOIS de todas as
   // fontes de addon, e com ~70 addons (varios mortos, 10-15 s cada) a lista do
   // dono nunca chegava a vez — trocar de perfil ou sair do guia cancelava a
@@ -2970,39 +2819,18 @@ static void *fioGuia(void *u) {
   // os addons vinham primeiro e podiam encher o guia antes da lista do dono).
   if (cargaModoFontes == LTV_FONTES_TODAS && sNFontes > 0) {
     sTeto = tetoCarga * 2 / 3;
-    sCatTeto = GUIACORTE_MAX_CAT * 2 / 3;
-||||||| 20df29935
-  // Fontes das fileiras primeiro — zero rede extra. A sonda de manifestos
-  // completa com o que a home nao montou. ADDON DESLIGADO NAO ENTRA.
-  sondaManifestos();
-  // ADDONS: uma fonte da barra por addon (base), com todos os catalogos dele.
-  for (i = 0; cargaAtual() && i < sNFontes; i++) {
-    int fl = sFonte(LTV_ADDON, sFontes[i].base, nomeDoAddon(sFontes[i].base), sFontes[i].base);
-    if (fl < 0) continue;
-    if (carregarCatalogo(&sFontes[i], fl)) ok = 1;
-=======
-  // Fontes das fileiras primeiro — zero rede extra. A sonda de manifestos
-  // completa com o que a home nao montou. ADDON DESLIGADO NAO ENTRA.
-  sondaManifestos();
-  // ADDONS: uma fonte da barra por addon (base), com todos os catalogos dele.
-  for (i = 0; cargaAtual() && i < sNFontes; i++) {
-    char chave[LTV_CHAVE];
-    ltv_chave_fonte(LTV_ADDON, sFontes[i].base, chave, sizeof chave);
-    if (cacheFonteFresca(chave)) { ok = 1; continue; }
-    int fl = sFonte(LTV_ADDON, sFontes[i].base, nomeDoAddon(sFontes[i].base), sFontes[i].base);
-    if (fl < 0) continue;
-    if (carregarCatalogo(&sFontes[i], fl)) ok = 1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    sCatTeto = G_CATEGORIAS_MAX * 2 / 3;
   }
-<<<<<<< 2a6f33c22
   if (cargaModoFontes != LTV_FONTES_SO_ADDONS) {
     // Native accounts retain the registry order, distinct IDs and cache per source.
     for (i = 0; cargaAtual() && i < nCargaContas; i++) {
       const IptvConta *c = &cargaContas[i];
       char chave[LTV_CHAVE]; int n = 0, tipo;
-      if (!c->ativa) continue;
       contaChave(c, chave, sizeof chave);
+      if (contaDesligadaRegistrar(chave,cargaContas,nCargaContas)) { contasOff++; continue; }
       tipo = c->tipo == IPTV_XTREAM ? LTV_XTREAM : c->tipo == IPTV_STALKER ? LTV_STALKER : LTV_M3U;
+      if(!ltv_fonte_ligada(chave)){sFonteChave(chave,tipo,c->nome,"");continue;}
+      if (cacheFonteFresca(chave)) { ok = 1; continue; }
       if (c->tipo == IPTV_XTREAM && xtream_fonte_configurado(c->id)) n = xtreamCarregar(c);
       else if (c->tipo == IPTV_STALKER && stalker_fonte_configurado(c->id)) n = stalkerCarregar(c);
       else if (c->tipo == IPTV_M3U) {
@@ -3016,65 +2844,8 @@ static void *fioGuia(void *u) {
         int fl = sFonteChave(chave, tipo, c->nome, "");
         if (fl>=0 && !sLtvF[fl].respondeu) {
           int r=cacheFonteLer(chave);
-          sLtvF[fl].saude=r>0?LTV_SAUDE_DEGRADADA:LTV_SAUDE_FORA;
+          sLtvF[fl].saude=r>0?LTV_SAUDE_DEGRADADA:LTV_SAUDE_FORA;sLtvF[fl].semResposta=1;
         }
-||||||| 20df29935
-  // Fonte de addon sem canal nenhum (todos os catalogos falharam): o cache.
-  for (i = 0; i < sNFontes; i++) {
-    int fl = sFonte(LTV_ADDON, sFontes[i].base, "", sFontes[i].base);
-    if (fl >= 0 && !sLtvF[fl].nCanais) fonteVaziaRecupera(LTV_ADDON, sFontes[i].base, sLtvF[fl].nome, sFontes[i].base);
-  }
-  // Native accounts retain the registry order, distinct IDs and cache per source.
-  for (i = 0; cargaAtual() && i < nCargaContas; i++) {
-    const IptvConta *c = &cargaContas[i];
-    char chave[LTV_CHAVE]; int n = 0, tipo;
-    if (!c->ativa) continue;
-    contaChave(c, chave, sizeof chave);
-    tipo = c->tipo == IPTV_XTREAM ? LTV_XTREAM : c->tipo == IPTV_STALKER ? LTV_STALKER : LTV_M3U;
-    if (c->tipo == IPTV_XTREAM && xtream_fonte_configurado(c->id)) n = xtreamCarregar(c);
-    else if (c->tipo == IPTV_STALKER && stalker_fonte_configurado(c->id)) n = stalkerCarregar(c);
-    else if (c->tipo == IPTV_M3U) {
-      LtvUrl u = {.tipo=LTV_URL_M3U}; char epgUrl[1024];
-      snprintf(u.nome, sizeof u.nome, "%s", c->nome);
-      if (!m3u_fonte_urls(c->id, u.url, sizeof u.url, epgUrl, sizeof epgUrl)) continue;
-      n = m3uCarregar(&u, chave, epgUrl);
-    } else continue;
-    if (n > 0) ok = 1;
-    else {
-      int fl = sFonteChave(chave, tipo, c->nome, "");
-      if (fl>=0 && !sLtvF[fl].respondeu) {
-        int r=cacheFonteLer(chave);
-        sLtvF[fl].saude=r>0?LTV_SAUDE_DEGRADADA:LTV_SAUDE_FORA;
-=======
-  // Fonte de addon sem canal nenhum (todos os catalogos falharam): o cache.
-  for (i = 0; i < sNFontes; i++) {
-    int fl = sFonte(LTV_ADDON, sFontes[i].base, "", sFontes[i].base);
-    if (fl >= 0 && ltv_fonte_ligada(sLtvF[fl].chave) && !sLtvF[fl].nCanais) fonteVaziaRecupera(LTV_ADDON, sFontes[i].base, sLtvF[fl].nome, sFontes[i].base);
-  }
-  // Native accounts retain the registry order, distinct IDs and cache per source.
-  for (i = 0; cargaAtual() && i < nCargaContas; i++) {
-    const IptvConta *c = &cargaContas[i];
-    char chave[LTV_CHAVE]; int n = 0, tipo;
-    contaChave(c, chave, sizeof chave);
-    if (contaDesligadaRegistrar(chave,cargaContas,nCargaContas)) { contasOff++; continue; }
-    tipo = c->tipo == IPTV_XTREAM ? LTV_XTREAM : c->tipo == IPTV_STALKER ? LTV_STALKER : LTV_M3U;
-    if(!ltv_fonte_ligada(chave)){sFonteChave(chave,tipo,c->nome,"");continue;}
-    if (cacheFonteFresca(chave)) { ok = 1; continue; }
-    if (c->tipo == IPTV_XTREAM && xtream_fonte_configurado(c->id)) n = xtreamCarregar(c);
-    else if (c->tipo == IPTV_STALKER && stalker_fonte_configurado(c->id)) n = stalkerCarregar(c);
-    else if (c->tipo == IPTV_M3U) {
-      LtvUrl u = {.tipo=LTV_URL_M3U}; char epgUrl[1024];
-      snprintf(u.nome, sizeof u.nome, "%s", c->nome);
-      if (!m3u_fonte_urls(c->id, u.url, sizeof u.url, epgUrl, sizeof epgUrl)) continue;
-      n = m3uCarregar(&u, chave, epgUrl);
-    } else continue;
-    if (n > 0) ok = 1;
-    else {
-      int fl = sFonteChave(chave, tipo, c->nome, "");
-      if (fl>=0 && !sLtvF[fl].respondeu) {
-        int r=cacheFonteLer(chave);
-        sLtvF[fl].saude=r>0?LTV_SAUDE_DEGRADADA:LTV_SAUDE_FORA;sLtvF[fl].semResposta=1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       }
     }
     nu = nCargaUrls; memcpy(urls, cargaUrls, sizeof urls);
@@ -3088,31 +2859,31 @@ static void *fioGuia(void *u) {
         if (m3u_fonte_urls(cargaContas[k].id, lista, sizeof lista, epgUrl, sizeof epgUrl) && !strcmp(lista, urls[i].url)) duplicada = 1;
       }
       if (duplicada) continue;
+      char chave[LTV_CHAVE];
+      ltv_chave_fonte(LTV_M3U, urls[i].url, chave, sizeof chave);
+      if (cacheFonteFresca(chave)) { ok = 1; continue; }
       if (m3uCarregar(&urls[i], NULL, NULL) > 0) ok = 1;
       else fonteVaziaRecupera(LTV_M3U, urls[i].url, urls[i].nome, "");
     }
-<<<<<<< 2a6f33c22
+    if (nCargaG5 > 0 && cargaAtual() && !cacheFonteFresca("g5m3u")) {
+      int fl = sFonteChave("g5m3u", LTV_M3U, i18n("Lista do Guia TV"), "");
+      for (i = 0; fl >= 0 && i < nCargaG5; i++) {
+        char id[96];
+        G5Item *g = &cargaG5[i];
+        snprintf(id, sizeof id, "g5live:%s", g->id);
+        GCru c = { id, g->name, g->poster, "", g->epg, "", g->url, "", "", g->group, "tv", i + 1, 0 };
+        if (sCanalAdd(fl, &c)) ok = 1;
+      }
+    }
     tIptv = SDL_GetTicks() - tIni;
     printf("[guia] listas de IPTV: %d canais em %d fonte(s), %u ms\n", sNCanais, sNLtvF, (unsigned)tIptv);
     fflush(stdout);
     if (cargaParcial && cargaAtual() && sNCanais > 0 && cargaModoFontes == LTV_FONTES_TODAS && cargaTemAddon())
       parcialMontar();
-||||||| 20df29935
-    if (duplicada) continue;
-    if (m3uCarregar(&urls[i], NULL, NULL) > 0) ok = 1;
-    else fonteVaziaRecupera(LTV_M3U, urls[i].url, urls[i].nome, "");
-=======
-    if (duplicada) continue;
-    char chave[LTV_CHAVE];
-    ltv_chave_fonte(LTV_M3U, urls[i].url, chave, sizeof chave);
-    if (cacheFonteFresca(chave)) { ok = 1; continue; }
-    if (m3uCarregar(&urls[i], NULL, NULL) > 0) ok = 1;
-    else fonteVaziaRecupera(LTV_M3U, urls[i].url, urls[i].nome, "");
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
-<<<<<<< 2a6f33c22
+  free(cargaG5); cargaG5 = NULL; nCargaG5 = 0;
   sTeto = tetoCarga;
-  sCatTeto = GUIACORTE_MAX_CAT;
+  sCatTeto = G_CATEGORIAS_MAX;
   if (cargaModoFontes != LTV_FONTES_SO_IPTV) {
     // Fontes das fileiras primeiro — zero rede extra. A sonda de manifestos
     // completa com o que a home nao montou. ADDON DESLIGADO NAO ENTRA.
@@ -3121,6 +2892,9 @@ static void *fioGuia(void *u) {
     { int parcAddon = 0;
       Uint32 ultParcAddon = 0;
       for (i = 0; cargaAtual() && i < sNFontes; i++) {
+        char chave[LTV_CHAVE];
+        ltv_chave_fonte(LTV_ADDON, sFontes[i].base, chave, sizeof chave);
+        if (cacheFonteFresca(chave)) { ok = 1; continue; }
         int fl = sFonte(LTV_ADDON, sFontes[i].base, nomeDoAddon(sFontes[i].base), sFontes[i].base);
         if (fl < 0) continue;
         if (carregarCatalogo(&sFontes[i], fl)) {
@@ -3136,39 +2910,19 @@ static void *fioGuia(void *u) {
     // Fonte de addon sem canal nenhum (todos os catalogos falharam): o cache.
     for (i = 0; i < sNFontes; i++) {
       int fl = sFonte(LTV_ADDON, sFontes[i].base, "", sFontes[i].base);
-      if (fl >= 0 && !sLtvF[fl].nCanais) fonteVaziaRecupera(LTV_ADDON, sFontes[i].base, sLtvF[fl].nome, sFontes[i].base);
+      if (fl >= 0 && ltv_fonte_ligada(sLtvF[fl].chave) && !sLtvF[fl].nCanais) fonteVaziaRecupera(LTV_ADDON, sFontes[i].base, sLtvF[fl].nome, sFontes[i].base);
     }
     tAdd = SDL_GetTicks() - tIni - tIptv;
   }
-  tSug = SDL_GetTicks();
-||||||| 20df29935
-=======
-  if (nCargaG5 > 0 && cargaAtual() && !cacheFonteFresca("g5m3u")) {
-    int fl = sFonteChave("g5m3u", LTV_M3U, i18n("Lista do Guia TV"), "");
-    for (i = 0; fl >= 0 && i < nCargaG5; i++) {
-      char id[96];
-      G5Item *g = &cargaG5[i];
-      snprintf(id, sizeof id, "g5live:%s", g->id);
-      GCru c = { id, g->name, g->poster, "", g->epg, "", g->url, "", "", g->group, "tv", i + 1, 0 };
-      if (sCanalAdd(fl, &c)) ok = 1;
-    }
-  }
-  free(cargaG5); cargaG5 = NULL; nCargaG5 = 0;
   for (i = 0; i < sNLtvF; i++) if (!sLtvF[i].deCache)
     sLtvF[i].snapshotIdentity = cacheIdentidade(sLtvF[i].chave);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  tSug = SDL_GetTicks();
   if (cargaAtual()) sugerirSecoes();
-<<<<<<< 2a6f33c22
   printf("[guia] carga: %u ms (IPTV %u, addons %u, sugestao %u), %d candidatos\n",
          (unsigned)(SDL_GetTicks() - tIni), (unsigned)tIptv, (unsigned)tAdd,
          (unsigned)(SDL_GetTicks() - tSug), sNCanais);
   fflush(stdout);
-  for (i = 0; i < sNLtvF; i++) if (sLtvF[i].nCanais > 0) ok = 1;
-||||||| 20df29935
-  for (i = 0; i < sNLtvF; i++) if (sLtvF[i].nCanais > 0) ok = 1;
-=======
   for (i = 0; i < sNLtvF; i++) if (sLtvF[i].nCanais > 0 || sLtvF[i].respondeu) ok = 1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   // FONTE ACHADA E NENHUMA PAGINA RESPONDEU tambem e "nao respondeu".
   if (sNFontes > 0 && !ok) sFalhas++;
   sSoDesligadas = contasOff > 0 && sNLtvF <= contasOff;
@@ -3358,14 +3112,9 @@ static void empacotar(void) {
 
 // Resolve final sections before spending either visible-list quota.
 static void selecionarSecoes(void) {
-<<<<<<< 2a6f33c22
-  int w = 0, nc = 0, visiveis[GUIACORTE_MAX_CAT];
-  stagingIndicesSoltar();   // canais saem e mudam de lugar
-||||||| 20df29935
-  int w = 0, nc = 0, visiveis[GUIACORTE_MAX_CAT];
-=======
   int w = 0, nc = 0, visiveis[G_CATEGORIAS_MAX];
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  stagingIndicesSoltar();   // canais saem e mudam de lugar
+  memset(sSelOk, 0, sizeof sSelOk);   // a escolha de grupos pode ter mudado no caminho
   for (int f = 0; f < sNLtvF; f++) {
     const char *const *sel;
     int ns = sGrupos(f, &sel);
@@ -3460,12 +3209,7 @@ static int compactarStaging(void) {
   fontesLtvSoltar(sLtvF, sNLtvF);
   memcpy(sLtvF, fontesNovas, sizeof sLtvF);
   ltv_arena_soltar(&sArena); sArena = texto;
-<<<<<<< 2a6f33c22
   stagingIndicesSoltar();   // grupos renumerados
-||||||| 20df29935
-=======
-  sHashesInvalidar();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   return 1;
 falhou:
   free(mapa); free(cs); free(ct); free(as);
@@ -3725,15 +3469,11 @@ static void iniciarCarga(void) {
   // Copia no desenho: nenhum pedido relera as URLs ou os manifestos do
   // perfil novo enquanto a resposta do anterior ainda estiver em voo.
   cargaSessao = nv_perfil_sessao_ler(); cargaCancelada = 0;
-<<<<<<< 2a6f33c22
   cargaModoFontes = ajustes_livetv_fontes();
   cargaParcial = !sInventarioCat[0];
-||||||| 20df29935
-=======
   cargaSnapshotStamp = catsnap_refresh_stamp(perfis_ativo());
   nCargaDesligadas=0;
   for(int f=0;f<nLtvF;f++)if(!ltv_fonte_ligada(ltvF[f].chave))cargaDesligadas[nCargaDesligadas++]=ltvF[f];
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   nCargaUrls = ltv_urls_copiar(cargaUrls, LTV_URLS_MAX);
   nCargaContas = iptv_contas(cargaContas, IPTV_MAX_CONTAS);
   nAddonsCarga = addons_n();
@@ -3748,19 +3488,11 @@ static void iniciarCarga(void) {
     a->nCatalogos = addons_catalogos_canal(i, a->catalogos, ADD_CANAL_MAX);
   }
   sNFontes = 0;
-<<<<<<< 2a6f33c22
   if (cargaModoFontes != LTV_FONTES_SO_IPTV)
     for (int i = 0; i < nFontes && sNFontes < G_MAX_FONTE; i++)
       if (cargaBaseLigada(fontes[i].base)) sFontes[sNFontes++] = fontes[i];
-||||||| 20df29935
-  for (int i = 0; i < nFontes && sNFontes < G_MAX_FONTE; i++)
-    if (cargaBaseLigada(fontes[i].base)) sFontes[sNFontes++] = fontes[i];
-=======
-  for (int i = 0; i < nFontes && sNFontes < G_MAX_FONTE; i++)
-    if (cargaBaseLigada(fontes[i].base)) sFontes[sNFontes++] = fontes[i];
   cargaG5 = calloc(4096, sizeof *cargaG5);
   nCargaG5 = cargaG5 ? g5ui_m3u_channels(cargaG5, 4096) : 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   fioVivo = 1;
   estado = G_BAIXANDO;
   if (pthread_create(&t, NULL, fioGuia, NULL) != 0) {
@@ -4287,7 +4019,7 @@ static void dicaTalvez(void) {
   if (!dicaDesde) dicaDesde = 1;
 }
 
-static int pedirAddons;
+static int pedirAddons, painelAvulso;   // avulso: aberto sem o Guia v5 por baixo
 static void painelAbrir(void);
 void guia_pedir_addons(void) { pedirAddons = 1; }
 void guia_abrir(void) {
@@ -4305,15 +4037,16 @@ void guia_abrir(void) {
   previewUltLin = previewUltCol = -1; previewFocoMudou = SDL_GetTicks();
   focoValido();
   dicaTalvez();
-<<<<<<< 2a6f33c22
   // Pedido pelos Ajustes (hub Legacy+): o painel de addons de canais por cima.
-  if (pedirAddons) { pedirAddons = 0; painelAbrir(); }
-||||||| 20df29935
-=======
+  // Ele mora no guia de antes; ao fechar, a tela principal volta (painelFechar).
+  painelAvulso = 0;
+  // "Trocar canal"/"Acrescentar" do nosso multiview: o "Adicionar ao multiview"
+  // mora nas opcoes do canal deste guia (segurar OK).
+  if (mv_guia_escolher()) return;
+  if (pedirAddons) { pedirAddons = 0; painelAbrir(); painelAvulso = 1; return; }
   /* GUIA TV v5: a tela principal e o layout do mock aprovado (guiav5ui.c).
    * O guia de antes continua aqui: dados, zap, overlay e preview. */
   g5ui_open("grade");
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 // O CANAL NO AR VEM PARA O GUIA. O app ja mandou o player encolher para o
@@ -4662,13 +4395,7 @@ static void pedirCanal(GCanal *c) {
   // OK NO CANAL QUE JA TOCA (no preview, ou atras da faixa): tela cheia com o
   // MESMO fluxo, sem recarregar nada. Qualquer outro canal abre pelo caminho
   // de sempre — o player_abrir da sessao nova solta o preview.
-<<<<<<< 2a6f33c22
-  if (!pedidoCatchupUrl[0] && !strcmp(c->id, player_id_canal()) &&
-||||||| 20df29935
-  if (!strcmp(c->id, player_id_canal()) &&
-=======
-  if (!strcmp(guia_canal_grupo_id(c->id), guia_canal_grupo_id(player_id_canal())) &&
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  if (!pedidoCatchupUrl[0] && !strcmp(guia_canal_grupo_id(c->id), guia_canal_grupo_id(player_id_canal())) &&
       (player_mini_no_guia_ativo() || player_aberto())) {
     // Na faixa, o segundo OK (no canal que toca) abre o guia completo, como o
     // AZUL — o caminho de quem nao tem tecla colorida.
@@ -5279,6 +5006,8 @@ static void filtrosEvento(SDL_Keycode k, Uint32 agora) {
 
 static void painelFechar(void) {
   painel = 0;
+  // Veio dos Ajustes, sem o Guia v5 por baixo: agora sim a tela principal.
+  if (painelAvulso) { painelAvulso = 0; g5ui_open("grade"); }
   if (paModo == 1) { filtrosFechar(); return; }
   // A recarga que o painel pediu continua depois que ele fecha: quem diz
   // "Atualizando a lista de canais…" passa a ser a ilha (app.c).
@@ -5384,16 +5113,8 @@ static void sair(void) {
   if (opcoesAberto) { opcoesAberto = 0; return; }
   if (painel) { if (paModo == 1 && fNivel) filtrosVoltar(); else painelFechar(); return; }
   if (catAberto) { catFechar(); return; }
-<<<<<<< 2a6f33c22
-  if (overlay) overlay = 0;
-  else { aberta = 0; querSair = 1; previewParar(); catchupLimpar(); }
-||||||| 20df29935
-  if (overlay) overlay = 0;
-  else { aberta = 0; querSair = 1; previewParar(); }
-=======
   if (overlay) { overlay = 0; overlayCheio = 0; overlayTransp = 0; }
-  else { aberta = 0; querSair = 1; previewParar(); }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  else { aberta = 0; querSair = 1; previewParar(); catchupLimpar(); }
   catAberto = 0; dirSeg = 0; okDesde = 0; focoTopo = 0;
 }
 
@@ -5458,8 +5179,8 @@ static void fopCanalAbrir(GCanal *c) { fopAberto = 1; fopModo = FOP_CANAL; fopFo
 // Multiview e DVR juntos: 0 Favorito, 1 Escolher grade, depois o multiview
 // (se houver) e as duas do DVR (se houver). -1 = item ausente.
 static int fopIdxMv(void) { return mv_disponivel() ? 2 : -1; }
-static int fopIdxDvr(void) { return dvr_disponivel() ? 2 + mv_disponivel() : -1; }
-static int fopCanalItens(void) { return 2 + mv_disponivel() + (dvr_disponivel() ? 2 : 0); }
+static int fopIdxDvr(void) { return dvrl_disponivel() ? 2 + mv_disponivel() : -1; }
+static int fopCanalItens(void) { return 2 + mv_disponivel() + (dvrl_disponivel() ? 2 : 0); }
 static int fopItens(void) { return fopModo == FOP_CANAL ? fopCanalItens() : fopModo == FOP_GRADE ? 2 + sugN : FOP_N; }
 // O programa em foco: no ar ou futuro, agenda (o no ar comeca ja); se ja
 // esta agendado ou gravando, cancela/para. Sem grade: grava 1 h a partir de
@@ -5470,18 +5191,18 @@ static void dvrPrograma(GCanal *c) {
   char msg[240];
   int id, r;
   DvrItem it;
-  if (!c || !dvr_disponivel()) return;
+  if (!c || !dvrl_disponivel()) return;
   if (!programaFocado(c, &p)) { p.ini = agoraT; p.fim = agoraT + 3600; p.titulo = c->nome; }
-  if (p.fim <= agoraT) { glem_aviso_curto(i18n(dvr_erro_texto(DVR_E_PASSADO))); return; }
-  if ((id = dvr_achar(c->id, p.ini)) != 0) {
-    if (dvr_item(id, &it) && it.estado == DVR_GRAVANDO) { dvr_parar(id); glem_aviso_curto(i18n("Gravação parada")); }
-    else { dvr_cancelar(id); glem_aviso_curto(i18n("Gravação cancelada")); }
+  if (p.fim <= agoraT) { glem_aviso_curto(i18n(dvrl_erro_texto(DVR_E_PASSADO))); return; }
+  if ((id = dvrl_achar(c->id, p.ini)) != 0) {
+    if (dvrl_item(id, &it) && it.estado == DVR_GRAVANDO) { dvrl_parar(id); glem_aviso_curto(i18n("Gravação parada")); }
+    else { dvrl_cancelar(id); glem_aviso_curto(i18n("Gravação cancelada")); }
     return;
   }
-  r = dvr_agendar(c->id, c->nome, p.titulo, p.ini, p.fim);
-  if (r > 0 && p.ini <= agoraT) { dvr_passo(); return; }   // o aviso "Gravando" sai do motor
+  r = dvrl_agendar(c->id, c->nome, p.titulo, p.ini, p.fim);
+  if (r > 0 && p.ini <= agoraT) { dvrl_passo(); return; }   // o aviso "Gravando" sai do motor
   if (r > 0) snprintf(msg, sizeof msg, i18n("Gravação agendada: %s"), p.titulo);
-  else snprintf(msg, sizeof msg, "%s", i18n(dvr_erro_texto(r)));
+  else snprintf(msg, sizeof msg, "%s", i18n(dvrl_erro_texto(r)));
   glem_aviso_curto(msg);
   printf("[dvr] guia: %s\n", r > 0 ? "agendada" : "recusada");
   fflush(stdout);
@@ -5822,7 +5543,7 @@ void guia_evento(const SDL_Event *e) {
   // DVR (nosso, pre-2.1): a tecla REC (F11, ver NuvioActivity) e o `r` do
   // teclado gravam / agendam o programa em foco (de novo: cancela/para).
   if (!overlay && (k == SDLK_F11 || k == SDLK_r) && !e->key.repeat && !focoTopo && !focoFontes &&
-      dvr_disponivel()) {
+      dvrl_disponivel()) {
     GCanal *c = linhaItem(focoLin, focoCol);
     dirSeg = 0; fopAberto = 0;
     if (c) dvrPrograma(c);
@@ -6468,6 +6189,8 @@ void guia_atualizar(float dt, Uint32 agora) {
 #ifdef NV_TOUCH_UI
   if (!telefoneui_ativo()) toqueLimpar();
 #endif
+  // O nosso multiview pediu um canal com o guia ja na tela (ver guia_abrir).
+  if (aberta && !overlay && g5ui_active() && mv_guia_escolher()) g5ui_close();
   g5ui_update();
   if (g5ui_changed()) {
     assinaturaPublicada = 0; empacotar(); focoValido();
@@ -6760,17 +6483,9 @@ void guia_logo_desenhar(const char *logo, const char *nome, GfxRect cx,
     if (claro) gfx_cor(az, 0.22f, 0.0f, 0.0f, 0.0f, 0.10f * a);
     else       gfx_cor(az, 0.22f, 1.0f, 1.0f, 1.0f, 0.075f * a);
     if (ini[0]) {
-<<<<<<< 2a6f33c22
-      l = claro ? txt_linha_corta_cru(lado >= 80.0f ? TXT_HEADLINE : TXT_PG_ROTULO, ini, 70, 72, 80, 255, lado - 8.0f)   // "TV" e uma chave
-                : txt_linha_corta_cru(lado >= 80.0f ? TXT_HEADLINE : TXT_PG_ROTULO, ini, 150, 153, 162, 255, lado - 8.0f);
-||||||| 20df29935
-      l = claro ? txt_linha_corta(lado >= 80.0f ? TXT_HEADLINE : TXT_PG_ROTULO, ini, 70, 72, 80, 255, lado - 8.0f)
-                : txt_linha_corta(lado >= 80.0f ? TXT_HEADLINE : TXT_PG_ROTULO, ini, 150, 153, 162, 255, lado - 8.0f);
-=======
       l = claro ? txt_linha_corta_bruta(lado >= 80.0f ? TXT_HEADLINE : TXT_PG_ROTULO, ini, 70, 72, 80, 255, lado - 8.0f)
                 : gNaBanda ? txt_linha_corta_bruta(TXT_PG_ROTULO, ini, GFX_TOK_BYTES(NV_C_GLASS_FG_88), 255, lado)
                 : txt_linha_corta_bruta(lado >= 80.0f ? TXT_HEADLINE : TXT_PG_ROTULO, ini, 150, 153, 162, 255, lado - 8.0f);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       txt_desenhar_alpha(l, az.x + (az.w - (float)l.w) * 0.5f, az.y + (az.h - (float)l.h) * 0.5f, a);
     }
     return;
@@ -6862,16 +6577,8 @@ static void desenharCard(GCanal *c, float x, float y, float foco, float a,
 
   // Nome ao lado do logo, favorito marcado com a estrela que a fonte ja tem.
   { float tx = x + 120.0f, tw = r.w - 120.0f - 14.0f;
-<<<<<<< 2a6f33c22
-    if (escuro) blocoCru(TXT_PAINEL_ITEM, c->nome, 20, 21, 25, tx, y + 16.0f, tw, 30.0f, a, 2);
-    else        blocoCru(TXT_PAINEL_ITEM, c->nome, 240, 241, 245, tx, y + 16.0f, tw, 30.0f, a, 2);
-||||||| 20df29935
-    if (escuro) txt_bloco(TXT_PAINEL_ITEM, c->nome, 20, 21, 25, tx, y + 16.0f, tw, 30.0f, a, 2);
-    else        txt_bloco(TXT_PAINEL_ITEM, c->nome, 240, 241, 245, tx, y + 16.0f, tw, 30.0f, a, 2);
-=======
     if (escuro) txt_bloco_bruto(TXT_PAINEL_ITEM, c->nome, 20, 21, 25, tx, y + 16.0f, tw, 30.0f, a, 2);
     else        txt_bloco_bruto(TXT_PAINEL_ITEM, c->nome, 240, 241, 245, tx, y + 16.0f, tw, 30.0f, a, 2);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (c->fav) {
       TxtLinha s = txt_linha_bruta(TXT_CAPTION, "\xe2\x98\x85", 255, 214, 90, 255);
       txt_desenhar_alpha(s, x + r.w - s.w - 14.0f, y + 14.0f, a);
@@ -6906,13 +6613,7 @@ static void desenharCard(GCanal *c, float x, float y, float foco, float a,
       txt_desenhar_alpha(l, x + 14.0f, ly, a);
       ly += l.h + 2.0f;
       { int ct = escuro ? 20 : 236;
-<<<<<<< 2a6f33c22
-        TxtLinha t = txt_linha_corta_cru(TXT_CAPTION, c->nome, ct, ct + 1, ct + 6, 255,
-||||||| 20df29935
-        TxtLinha t = txt_linha_corta(TXT_CAPTION, c->nome, ct, ct + 1, ct + 6, 255,
-=======
         TxtLinha t = txt_linha_corta_bruta(TXT_CAPTION, c->nome, ct, ct + 1, ct + 6, 255,
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                                    r.w - 28.0f);
         txt_desenhar_alpha(t, x + 14.0f, ly, a); }
       { GfxRect tr = { x + 14.0f, y + G_CARD_H - 52.0f, r.w - 28.0f, 4.0f };
@@ -6959,13 +6660,7 @@ float guia_etiqueta(const char *s, float x, float y, float maxW, float a) {
   TxtLinha t;
   GfxRect r;
   if (!s || !s[0]) return 0.0f;
-<<<<<<< 2a6f33c22
-  t = txt_linha_corta_cru(TXT_DET_META2, s, 196, 198, 206, 255, maxW - 24.0f);
-||||||| 20df29935
-  t = txt_linha_corta(TXT_DET_META2, s, 196, 198, 206, 255, maxW - 24.0f);
-=======
   t = txt_linha_corta_bruta(TXT_DET_META2, s, 196, 198, 206, 255, maxW - 24.0f);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   r = (GfxRect){ x, y, (float)t.w + 24.0f, 34.0f };
   gfx_cor(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.085f * a);
   txt_desenhar_alpha(t, r.x + 12.0f, r.y + (r.h - (float)t.h) * 0.5f, a);
@@ -7154,30 +6849,9 @@ static void desenharHero(float a, time_t agoraT, time_t tFoco) {
     txt_desenhar_alpha(n, tx, y + (32.0f - n.h) * 0.5f, ha);
     tx += n.w + 16.0f;
     tx += guia_selo_ao_vivo(tx, y, ha) + 16.0f;
-<<<<<<< 2a6f33c22
     guia_etiqueta(c->cat >= 0 ? catRotulo(cats[c->cat].nome) : "", tx, y,
-||||||| 20df29935
-    guia_etiqueta(c->cat >= 0 ? i18n(cats[c->cat].nome) : "", tx, y,
-=======
-    guia_etiqueta(c->cat >= 0 ? cats[c->cat].nome : "", tx, y,
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                   fmaxf(0, x + w - tx), ha);
   }
-<<<<<<< 2a6f33c22
-  y += 56.0f;
-  if (tem) {
-    TxtLinha n = txt_linha_corta_cru(TXT_CW_TITULO, c->nome, 196, 198, 206, 255, w);
-    txt_desenhar_alpha(n, x, y, ha);
-    y += n.h + 12.0f;
-  }
-||||||| 20df29935
-  y += 56.0f;
-  if (tem) {
-    TxtLinha n = txt_linha_corta(TXT_CW_TITULO, c->nome, 196, 198, 206, 255, w);
-    txt_desenhar_alpha(n, x, y, ha);
-    y += n.h + 12.0f;
-  }
-=======
   { char disp[160]; const char *nomeDisp = guia_nome_tela(c->nome, disp, sizeof disp);
     y += 56.0f;
     if (tem) {
@@ -7185,28 +6859,13 @@ static void desenharHero(float a, time_t agoraT, time_t tFoco) {
       txt_desenhar_alpha(n, x, y, ha);
       y += n.h + 12.0f;
     }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
-<<<<<<< 2a6f33c22
-  // TITULO: o programa, ou o canal quando nao ha programa. 56 px em ate duas
-  // linhas — o degrau acima do nome do canal (28) e de 2x, e o de baixo, ate
-  // a linha de meta (25), de 2,2x: a ficha le em tres niveis de relance.
-  y += (tem ? txt_bloco : blocoCru)(TXT_TITULO2, tem ? p.titulo : c->nome, 246, 247, 250,
-                 x, y - 4.0f, w, 66.0f, ha, 1) + 10.0f;
-||||||| 20df29935
-  // TITULO: o programa, ou o canal quando nao ha programa. 56 px em ate duas
-  // linhas — o degrau acima do nome do canal (28) e de 2x, e o de baixo, ate
-  // a linha de meta (25), de 2,2x: a ficha le em tres niveis de relance.
-  y += txt_bloco(TXT_TITULO2, tem ? p.titulo : c->nome, 246, 247, 250,
-                 x, y - 4.0f, w, 66.0f, ha, 1) + 10.0f;
-=======
     // TITULO: o programa, ou o canal quando nao ha programa. 56 px em ate duas
     // linhas — o degrau acima do nome do canal (28) e de 2x, e o de baixo, ate
     // a linha de meta (25), de 2,2x: a ficha le em tres niveis de relance.
     y += txt_bloco_bruto(TXT_TITULO2, tem ? p.titulo : nomeDisp, 246, 247, 250,
                    x, y - 4.0f, w, 66.0f, ha, 1) + 10.0f;
   }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
   // META: selo + faixa de horario + quanto falta, e a barra de progresso.
   { char meta[160], h1[12], h2[12];
@@ -7249,10 +6908,10 @@ static void desenharHero(float a, time_t agoraT, time_t tFoco) {
     }
     // DVR (nosso, pre-2.1): gravando / agendado, e como gravar (segurar OK
     // abre as opcoes do canal, onde mora "Gravar este programa").
-    if (tem && !overlay && p.fim > agoraT && dvr_disponivel()) {
-      int gid = dvr_achar(c->id, p.ini);
+    if (tem && !overlay && p.fim > agoraT && dvrl_disponivel()) {
+      int gid = dvrl_achar(c->id, p.ini);
       DvrItem gi;
-      int gravando = gid && dvr_item(gid, &gi) && gi.estado == DVR_GRAVANDO;
+      int gravando = gid && dvrl_item(gid, &gi) && gi.estado == DVR_GRAVANDO;
       const char *txt = gravando ? i18n("Gravando  ·  segure OK para parar")
                       : gid ? i18n("Gravação agendada  ·  segure OK para cancelar")
                             : i18n("Segure OK para gravar");
@@ -7463,16 +7122,8 @@ static void desenharPainelCategorias(float a) {
     txt_desenhar_alpha(tc, r.x + r.w - 16.0f - (float)tc.w, r.y + (r.h - (float)tc.h) * 0.5f, la);
     { float nw = r.w - 24.0f - 16.0f - (float)tc.w - 16.0f;
       int cn = atual ? 245 : 205;
-<<<<<<< 2a6f33c22
-      tn = foc ? txt_linha_corta_cru(TXT_BODY, linhaNome(i), tf, tf, tf, 255, nw)
-               : txt_linha_corta_cru(TXT_BODY, linhaNome(i), cn, cn + 1, cn + 5 > 255 ? 255 : cn + 5, 255, nw);
-||||||| 20df29935
-      tn = foc ? txt_linha_corta(TXT_BODY, linhaNome(i), tf, tf, tf, 255, nw)
-               : txt_linha_corta(TXT_BODY, linhaNome(i), cn, cn + 1, cn + 5 > 255 ? 255 : cn + 5, 255, nw);
-=======
       tn = foc ? txt_linha_corta_bruta(TXT_BODY, linhaNome(i), tf, tf, tf, 255, nw)
                : txt_linha_corta_bruta(TXT_BODY, linhaNome(i), cn, cn + 1, cn + 5 > 255 ? 255 : cn + 5, 255, nw);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       txt_desenhar_alpha(tn, r.x + 24.0f, r.y + (r.h - (float)tn.h) * 0.5f, la); }
   }
   gfx_sem_recorte();
@@ -7654,9 +7305,9 @@ static void desenharFontes(float a) {
       if (fopIdxDvr() >= 0) {   // DVR (nosso, pre-2.1)
         int iD = fopIdxDvr();
         EpgProg pp;
-        int tem = programaFocado(fopCanal, &pp), gid = tem ? dvr_achar(fopCanal->id, pp.ini) : 0;
+        int tem = programaFocado(fopCanal, &pp), gid = tem ? dvrl_achar(fopCanal->id, pp.ini) : 0;
         DvrItem gi;
-        if (gid && dvr_item(gid, &gi) && gi.estado == DVR_GRAVANDO)
+        if (gid && dvrl_item(gid, &gi) && gi.estado == DVR_GRAVANDO)
           snprintf(it[iD], sizeof it[iD], "%s", i18n("Parar gravação"));
         else if (gid) snprintf(it[iD], sizeof it[iD], "%s", i18n("Cancelar a gravação agendada"));
         else if (tem && pp.ini > time(NULL)) snprintf(it[iD], sizeof it[iD], i18n("Agendar gravação: %s"), pp.titulo);
@@ -7675,13 +7326,7 @@ static void desenharFontes(float a) {
     }
     materialPainelGuia(c, 22.0f, a);
     gfx_cor(c, 22.0f / c.h, 0.071f, 0.075f, 0.086f, 0.92f * a);   // o heroi nao vaza pelo vidro
-<<<<<<< 2a6f33c22
-    { TxtLinha t = txt_linha_corta_cru(TXT_PG_ROTULO, tit, 150, 153, 162, 255, c.w - 40.0f);
-||||||| 20df29935
-    { TxtLinha t = txt_linha_corta(TXT_PG_ROTULO, tit, 150, 153, 162, 255, c.w - 40.0f);
-=======
     { TxtLinha t = txt_linha_corta_bruta(TXT_PG_ROTULO, tit, 150, 153, 162, 255, c.w - 40.0f);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       txt_desenhar_alpha(t, c.x + 24.0f, c.y + 18.0f, a); }
     for (k = 0; k < nIt; k++) {
       GfxRect r = { c.x + 12.0f, c.y + 52.0f + (float)k * 58.0f, c.w - 24.0f, 50.0f };
@@ -7717,13 +7362,7 @@ static void desenharFontes(float a) {
     (void)wf;
     materialPainelGuia(c, 22.0f, a);
     gfx_cor(c, 22.0f / c.h, 0.071f, 0.075f, 0.086f, 0.92f * a);   // o heroi nao vaza pelo vidro
-<<<<<<< 2a6f33c22
-    { TxtLinha t = txt_linha_corta_cru(TXT_PG_ROTULO, F->nome, 150, 153, 162, 255, c.w - 40.0f);
-||||||| 20df29935
-    { TxtLinha t = txt_linha_corta(TXT_PG_ROTULO, F->nome, 150, 153, 162, 255, c.w - 40.0f);
-=======
     { TxtLinha t = txt_linha_corta_bruta(TXT_PG_ROTULO, F->nome, 150, 153, 162, 255, c.w - 40.0f);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       txt_desenhar_alpha(t, c.x + 24.0f, c.y + 16.0f, a); }
     for (k = 0; k < FOP_N; k++) {
       GfxRect r = { c.x + 12.0f, c.y + 48.0f + (float)k * 58.0f, c.w - 24.0f, 50.0f };
@@ -7791,13 +7430,7 @@ static void desenharGrupos(float a) {
   // Cabecalho: titulo, fonte e o contador.
   { TxtLinha t = txt_linha(TXT_CALLOUT, i18n("Escolher grupos"), 240, 241, 246, 255);
     txt_desenhar_alpha(t, c.x + 36.0f, c.y + 26.0f, a); }
-<<<<<<< 2a6f33c22
-  { TxtLinha t = txt_linha_corta_cru(TXT_CAPTION, F->nome, 150, 153, 162, 255, W * 0.4f);
-||||||| 20df29935
-  { TxtLinha t = txt_linha_corta(TXT_CAPTION, F->nome, 150, 153, 162, 255, W * 0.4f);
-=======
   { TxtLinha t = txt_linha_corta_bruta(TXT_CAPTION, F->nome, 150, 153, 162, 255, W * 0.4f);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     txt_desenhar_alpha(t, c.x + 36.0f, c.y + 70.0f, a); }
   { int estoura = conta > cota;
     snprintf(tmp, sizeof tmp, i18n("%d de %d"), conta, cota);
@@ -7842,13 +7475,7 @@ static void desenharGrupos(float a) {
       snprintf(tmp, sizeof tmp, "%d", F->gi[g].n);
       { TxtLinha q = txt_linha_bruta(TXT_CAPTION, tmp, foc ? cc : 150, foc ? cc : 153, foc ? cc : 162, 255);
         txt_desenhar_alpha(q, r.x + r.w - 18.0f - (float)q.w, r.y + (r.h - (float)q.h) * 0.5f, a);
-<<<<<<< 2a6f33c22
-        t = txt_linha_corta_cru(TXT_BODY, catRotulo(F->gi[g].nome), cc, cc, cc, 255, r.w - 130.0f - (float)q.w);
-||||||| 20df29935
-        t = txt_linha_corta(TXT_BODY, F->gi[g].nome, cc, cc, cc, 255, r.w - 130.0f - (float)q.w);
-=======
-        t = txt_linha_corta_bruta(TXT_BODY, F->gi[g].nome, cc, cc, cc, 255, r.w - 130.0f - (float)q.w);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+        t = txt_linha_corta_bruta(TXT_BODY, catRotulo(F->gi[g].nome), cc, cc, cc, 255, r.w - 130.0f - (float)q.w);
         txt_desenhar_alpha(t, tx + 44.0f, r.y + (r.h - (float)t.h) * 0.5f, a); }
     }
   }
@@ -8106,18 +7733,10 @@ static float desenharTopo(float a) {
   { time_t tt = time(NULL); struct tm lt; char hora[12];
     TxtLinha t;
     localtime_r(&tt, &lt); hora_tela(hora, sizeof hora, &lt);
-<<<<<<< 2a6f33c22
-    t = txt_linha(TXT_CALLOUT, hora, 236, 237, 242, 255);
+    t = txt_linha_bruta(TXT_CALLOUT, hora, 236, 237, 242, 255);
     // A pilula da ilha no alto a direita (aviso, medidor de desempenho) cresce
     // por cima deste canto: a hora fica sempre a esquerda dela.
     x = ilha_limite_dir(0.0f, G_TOPO_Y + G_TOPO_H + 8.0f, 24.0f, G_AREA_DIR) - (float)t.w;
-||||||| 20df29935
-    t = txt_linha(TXT_CALLOUT, hora, 236, 237, 242, 255);
-    x = G_AREA_DIR - (float)t.w;
-=======
-    t = txt_linha_bruta(TXT_CALLOUT, hora, 236, 237, 242, 255);
-    x = G_AREA_DIR - (float)t.w;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     txt_desenhar_alpha(t, x, G_TOPO_Y + (G_TOPO_H - (float)t.h) * 0.5f, a);
     x -= 36.0f; }
   tituloDir = x;
@@ -8328,17 +7947,9 @@ static void desenharLinhaLista(GCanal *c, float y, int focada, float a,
       logoNaCaixa(c, cx, 76.0f, 36.0f, G_LOGO_CLARO, a); }
     { float nx = G_AREA_X + 120.0f;
       float tw = G_L_COL - 120.0f - 16.0f - (c->fav ? 30.0f : 0.0f);
-<<<<<<< 2a6f33c22
-      int ct = focada ? 255 : 222;
-      TxtLinha t = txt_linha_corta_cru(textoRetrato ? TXT_V2_ROT : TXT_ILHA_NOME, c->nome, ct, ct, ct - 4, 255, tw);
-||||||| 20df29935
-      int ct = focada ? 255 : 222;
-      TxtLinha t = txt_linha_corta(textoRetrato ? TXT_V2_ROT : TXT_ILHA_NOME, c->nome, ct, ct, ct - 4, 255, tw);
-=======
       float ct = gCinza(222.0f, 255.0f, gFocoF);
       char disp[160]; const char *nomeDisp = guia_nome_tela(c->nome, disp, sizeof disp);
       TxtLinha t = txt_linha_corta_bruta(textoRetrato ? TXT_V2_ROT : TXT_ILHA_NOME, nomeDisp, 255, 255, 255, 255, tw);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       float bloco = (float)t.h + (float)n.h - 2.0f;
       txt_desenhar_tom(t, nx, y + (h - bloco) * 0.5f, ct, ct, ct - 4.0f / 255.0f, a);
       txt_desenhar_alpha(n, nx, y + (h - bloco) * 0.5f + (float)t.h - 2.0f, gNaBanda ? gBandaTinta(gFocoF) * a : a);
@@ -8408,23 +8019,11 @@ static void desenharLinhaLista(GCanal *c, float y, int focada, float a,
         float tx = b.x + 14.0f;
         // SINO do lembrete no canto direito da celula. A grade que mudou o
         // horario do programa leva o lembrete junto (ver lembrete.h).
-<<<<<<< 2a6f33c22
-        int li = ps[k].ini > agoraT ? lembrete_achar(c->id, ps[k].ini, ps[k].titulo) : -1;
+        int li = ps[k].ini > agoraT ? guia_lembrete_achar(c->id, ps[k].ini, ps[k].titulo) : -1;
         int temRec = ps[k].fim <= agoraT && c->arquivo && xtream_e_id(c->id);
         float sinoW = (li >= 0 || temRec) && b.w > 64.0f ? 30.0f : 0.0f;
-        TxtLinha t = txt_linha_corta(textoRetrato ? TXT_V2_ROT : TXT_CW_TITULO, ps[k].titulo, ct, ct, ct, 255,
-                                     b.x + b.w - 14.0f - tx - sinoW);
-||||||| 20df29935
-        int li = ps[k].ini > agoraT ? lembrete_achar(c->id, ps[k].ini, ps[k].titulo) : -1;
-        float sinoW = li >= 0 && b.w > 64.0f ? 30.0f : 0.0f;
-        TxtLinha t = txt_linha_corta(textoRetrato ? TXT_V2_ROT : TXT_CW_TITULO, ps[k].titulo, ct, ct, ct, 255,
-                                     b.x + b.w - 14.0f - tx - sinoW);
-=======
-        int li = ps[k].ini > agoraT ? guia_lembrete_achar(c->id, ps[k].ini, ps[k].titulo) : -1;
-        float sinoW = li >= 0 && b.w > 64.0f ? 30.0f : 0.0f;
         TxtLinha t = txt_linha_corta_bruta(textoRetrato ? TXT_V2_ROT : TXT_CW_TITULO, ps[k].titulo, 255, 255, 255, 255,
                                      fmaxf(8.0f, corte - 28.0f - sinoW));
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         if (li >= 0) {
           float ar2, ag2, ab2;
           const Lembrete *lm = lembrete_item(li);
@@ -8715,13 +8314,7 @@ static void desenharPainelFiltros(float a) {
 
   gfx_recorte(G_PA_X, y0 - 8.0f, G_PA_W, NV_TELA_H - 80.0f - y0 + 8.0f);
   if (fNivel) {
-<<<<<<< 2a6f33c22
-    TxtLinha t = txt_linha_corta_cru(TXT_CAPTION, catRotulo(fCatNome), 148, 200, 255, 255, w);
-||||||| 20df29935
-    TxtLinha t = txt_linha_corta(TXT_CAPTION, fCatNome, 148, 200, 255, 255, w);
-=======
-    TxtLinha t = txt_linha_corta_bruta(TXT_CAPTION, fCatNome, 148, 200, 255, 255, w);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    TxtLinha t = txt_linha_corta_bruta(TXT_CAPTION, catRotulo(fCatNome), 148, 200, 255, 255, w);
     txt_desenhar_alpha(t, x, y0 - paRol, a);
     if (!fN) {
       TxtLinha vazio = txt_linha(TXT_CAPTION, i18n("Nenhum canal disponível"), 150, 153, 162, 255);
@@ -8765,16 +8358,8 @@ static void desenharPainelFiltros(float a) {
       if (!fNivel && it->n > 0) { snprintf(cnt, sizeof cnt, i18n("Canais · %d"), it->n); sub = cnt; }
       pillTxt = ligado ? i18n("Ligado") : i18n("Desligado");
     }
-<<<<<<< 2a6f33c22
-    { TxtLinha t = f ? txt_linha_corta_cru(TXT_BODY, nome, 243, 243, 243, 255, txtW)
-                     : txt_linha_corta_cru(TXT_BODY, nome, 240, 241, 245, 255, txtW);
-||||||| 20df29935
-    { TxtLinha t = f ? txt_linha_corta(TXT_BODY, nome, 243, 243, 243, 255, txtW)
-                     : txt_linha_corta(TXT_BODY, nome, 240, 241, 245, 255, txtW);
-=======
     { TxtLinha t = f ? txt_linha_corta_bruta(TXT_BODY, nome, 243, 243, 243, 255, txtW)
                      : txt_linha_corta_bruta(TXT_BODY, nome, 240, 241, 245, 255, txtW);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       txt_desenhar_alpha(t, x + 24.0f, sub ? yi + 12.0f : yi + (row.h - t.h) * 0.5f, a); }
     if (sub) txt_bloco_bruto(TXT_CAPTION, sub, f ? 190 : 150, f ? 192 : 153, f ? 200 : 162,
                         x + 24.0f, yi + 40.0f, txtW, 24.0f, a, 2);
@@ -8836,17 +8421,8 @@ static int vizinhoLista(int *l, int *c, int dir) {
 // que da, dois de cada lado. O canal no ar tem a barra na cor de realce.
 static void desenharBanda(float a, Uint32 agora) {
   time_t agoraT = time(NULL);
-<<<<<<< 2a6f33c22
-  time_t ini = janelaIni(agoraT);
-  time_t tFoco = fabsf(tempoDesloc()) >= 1.0f ? ini + 10 * 60 : agoraT;
-  float topo = NV_TELA_H - 36.0f - (float)G_B_LINHAS * G_B_ROW - 42.0f - 44.0f;
-||||||| 20df29935
-  time_t ini = janelaIni(agoraT);
-  time_t tFoco = tempoDesloc() > 0 ? ini + 10 * 60 : agoraT;
-  float topo = NV_TELA_H - 36.0f - (float)G_B_LINHAS * G_B_ROW - 42.0f - 44.0f;
-=======
   time_t iniAlvo = janelaIni(agoraT);
-  time_t tFoco = tempoDesloc() > 0 ? iniAlvo + 10 * 60 : agoraT;
+  time_t tFoco = fabsf(tempoDesloc()) >= 1.0f ? iniAlvo + 10 * 60 : agoraT;
   // Aberta agora, no reduzido e nos testes: tudo nasce no lugar.
   int direto = anim_politica_reduzida || anim_dt_quadro <= 0.0f, nasce = !bandaTick || agora - bandaTick > 200u;
   if (nasce || direto) { bandaMin = tempoDesloc(); bandaMinV = 0.0f; }
@@ -8854,7 +8430,6 @@ static void desenharBanda(float a, Uint32 agora) {
   bandaTick = agora ? agora : 1;
   time_t ini = iniAlvo + (time_t)lroundf((bandaMin - tempoDesloc()) * 60.0f);
   float topo = (direto ? 0.0f : 28.0f * (1.0f - a)) + NV_TELA_H - 36.0f - (float)G_B_LINHAS * G_B_ROW - 42.0f - 44.0f;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   float yR = topo + 44.0f, y0 = yR + 42.0f, fimY = y0 + (float)G_B_LINHAS * G_B_ROW - 8.0f;
   int ll[G_B_LINHAS + 2 * G_B_SOBRA], cc[G_B_LINHAS + 2 * G_B_SOBRA], n = 0, k, passo, subiu = 0, acima = 0;
   int agoraVis = agoraT >= ini && agoraT < ini + (time_t)G_L_JANELA_MIN * 60;
@@ -9263,13 +8838,7 @@ static void buscaDesenhar(Uint32 agora) {
       snprintf(n, sizeof n, "%d", buscaCanal[i] + 1);
       txt_desenhar_alpha(txt_linha_bruta(TXT_CAPTION, n, foc ? 30 : 150, foc ? 32 : 153, foc ? 38 : 162, 255),
                          r.x + 124.0f, r.y + 22.0f, ea);
-<<<<<<< 2a6f33c22
-      txt_desenhar_alpha(txt_linha_corta_cru(gRetrato() ? TXT_V2_ROT : TXT_BODY, c->nome, foc ? 16 : 236, foc ? 18 : 238, foc ? 22 : 244, 255,
-||||||| 20df29935
-      txt_desenhar_alpha(txt_linha_corta(gRetrato() ? TXT_V2_ROT : TXT_BODY, c->nome, foc ? 16 : 236, foc ? 18 : 238, foc ? 22 : 244, 255,
-=======
       txt_desenhar_alpha(txt_linha_corta_bruta(gRetrato() ? TXT_V2_ROT : TXT_BODY, nomeDisp, foc ? 16 : 236, foc ? 18 : 238, foc ? 22 : 244, 255,
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                                          G_BUSCA_W - 260.0f), r.x + 190.0f, r.y + 16.0f, ea);
     } else {
       int k = i - buscaNC, vivo = buscaProg[k].ini <= agoraT;
@@ -9877,14 +9446,9 @@ void guia_abrir_sessao(void) {
   inventarioDisco = NULL; inventarioCortado = 0;
   fInventarioCat[0] = 0;
   focoPend[0] = pedidoBase[0] = previewId[0] = heroId[0] = 0;
-<<<<<<< 2a6f33c22
-  aberta = overlay = querSair = pediuCanal = 0;
-  catchupLimpar();
-||||||| 20df29935
-  aberta = overlay = querSair = pediuCanal = 0;
-=======
   aberta = overlay = overlayCheio = overlayTransp = querSair = pediuCanal = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  painelAvulso = 0;
+  catchupLimpar();
   focoLin = focoCol = focoTopo = topoCol = 0;
   rolY = velY = rolL = velL = entrada = 0.0f;
   free(rolXv); rolXv = NULL; capRolX = 0;

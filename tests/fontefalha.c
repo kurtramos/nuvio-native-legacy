@@ -331,7 +331,6 @@ static void persistence(const char *dir) {
   puts("settings: OFF/3 defaults, stable addon instances, save/reload, validation and failed-save rollback PASS");
 }
 
-<<<<<<< 2a6f33c22
 // A espera pelos add-ons acabou e a lista ainda enche: usa o que chegou, sem tirar da vez o
 // servico cuja fonte ainda pode chegar, e so desiste quando todos responderam.
 static void partial_after_wait(void) {
@@ -348,8 +347,8 @@ static void partial_after_wait(void) {
   status(s, c, 1, 1, FONTEFALHA_FIM);
   fontefalha_sessao_liberar(s);
   puts("partial list after the wait: plays what arrived, services keep their turn PASS");
-||||||| 20df29935
-=======
+}
+
 static void cache_filter(const char *dir) {
   FonteFiltroConfig filtro = {0}, salvo;
   FonteFiltroDados estado[3] = {0};
@@ -397,7 +396,6 @@ static void cache_filter(const char *dir) {
   fontefalha_config_ler(); fontefalha_filtro(&salvo);
   assert(salvo.cache == FONTEFILTRO_CACHE_TODAS);
   puts("cache filter: all/cached/uncached persistence and pre-limit routing PASS");
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 int main(int argc, char **argv) {
@@ -408,15 +406,7 @@ int main(int argc, char **argv) {
   char repeated[FONTEFALHA_CHAVE];
   fontefalha_addon_chave("https://aio.invalid/same-name/secret-config-a/manifest.json", repeated, sizeof repeated);
   assert(strlen(A) == 32 && !strcmp(A, repeated) && strcmp(A, B) && strcmp(A, C));
-<<<<<<< 2a6f33c22
-  persistence(argv[1]); provider_first(); exhausted_and_partial(); first_counts_and_next_links();
-  duplicate_routes_and_urls(); direct_and_legacy(); manual_success(); snapshot_and_cancel(); partial_after_wait();
-||||||| 20df29935
-  persistence(argv[1]); provider_first(); exhausted_and_partial(); first_counts_and_next_links();
-  duplicate_routes_and_urls(); direct_and_legacy(); manual_success(); snapshot_and_cancel();
-=======
   persistence(argv[1]); cache_filter(argv[1]); provider_first(); exhausted_and_partial(); first_counts_and_next_links();
-  duplicate_routes_and_urls(); direct_and_legacy(); manual_success(); snapshot_and_cancel();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  duplicate_routes_and_urls(); direct_and_legacy(); manual_success(); snapshot_and_cancel(); partial_after_wait();
   puts("fontefalha: all policy and persistence regressions PASS"); return 0;
 }

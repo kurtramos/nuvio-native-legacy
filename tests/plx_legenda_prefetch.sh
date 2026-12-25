@@ -16,7 +16,7 @@ done
 cc "${flags[@]}" "${renomes[@]}" -c src/video.c -o "$dir/video.o"
 cc "${flags[@]}" -Dmkvass_prebuscar=nv_base_mkvass_prebuscar \
   -Dmkvass_prebusca_fase=nv_base_mkvass_prebusca_fase -c src/mkvass.c -o "$dir/mkvass.o"
-cc "${flags[@]}" -c src/assperf.c -o "$dir/assperf.o"
+cc "${flags[@]}" -c src/assperf.c src/fontefamilias.c -o "$dir/assperf.o"
 cc "${flags[@]}" -c src/pgs_mkv_restore.c -o "$dir/pgs_mkv_restore.o"
 sources=()
 for source in src/*.c src/dts/*.c; do

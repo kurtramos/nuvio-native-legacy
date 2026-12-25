@@ -9,16 +9,12 @@
 // pede ao SDL que o Voltar chegue ao app em vez de fechar a Activity.
 void android_iniciar(void);
 void android_limpar_cache(void);
-<<<<<<< 2a6f33c22
 // Esvazia o arquivo de log por tras do espelho no logcat (registro_esquecer). 0 = nao ha espelho.
 int android_registro_esvaziar(void);
 // Fundo de verdade do SDL (onStop): a volta vem do SDL, nao do onResume.
 void android_fundo_real(void);
-||||||| 20df29935
-=======
 void android_tv_home(int ready);
 void android_tv_home_agora(int ready);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // Saved device mode: changes the existing Activity, without recreating native state.
 void android_interface_modo(int mobile);
 // Mini player "So audio" e LegacyMusic "Continuar tocando": 1 = o player

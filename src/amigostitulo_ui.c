@@ -252,39 +252,6 @@ void amtui_desenhar(Uint32 agora) {
       plrui_linha_foco((GfxRect){ x + 16.0f, ly + 4.0f, AMTUI_W - 32.0f, lh - 8.0f }, 24.0f, a);
     svd_avatar((GfxRect){ x + AMTUI_PAD, ly + (lh - AMTUI_AV) * 0.5f, AMTUI_AV, AMTUI_AV },
                am->avatar, am->nome, am->id, a);
-<<<<<<< 2a6f33c22
-    if (am->agora) svd_ponto_vivo(x + AMTUI_PAD + AMTUI_AV - 9.0f, ly + (AMTUI_LIN_H + AMTUI_AV) * 0.5f - 9.0f,
-                                  16.0f, 3.0f, a, agora);
-    amigostitulo_frase_amigo(am, ultT, ultE, agoraS, st, sizeof st, extra, sizeof extra);
-    // So recomendou (nao opinou nem viu, que se saiba): a recomendacao sobe
-    // para a linha principal em vez de ficar sozinha na letra miuda.
-    if (!st[0] && extra[0]) { snprintf(st, sizeof st, "%s", extra); extra[0] = 0; }
-    ln = txt_linha_corta_cru(TXT_ILHA_NOME, am->nome, 243, 242, 239, 255, tw);
-    ls = txt_linha_corta(TXT_ILHA_SUB, st, 243, 242, 239, 255, tw);
-    le = txt_linha_corta(TXT_ILHA_HORA, extra, 243, 242, 239, 255, tw);
-    bloco = ln.h + (st[0] ? 6.0f + ls.h : 0.0f) + (extra[0] ? 6.0f + le.h : 0.0f);
-    ty = ly + (AMTUI_LIN_H - bloco) * 0.5f;
-    txt_desenhar_alpha(ln, tx, ty, a);
-    ty += ln.h + 6.0f;
-    if (st[0]) { txt_desenhar_alpha(ls, tx, ty, a * (i == foco ? 0.9f : 0.72f)); ty += ls.h + 6.0f; }
-    if (extra[0]) txt_desenhar_alpha(le, tx, ty, a * (i == foco ? 0.7f : 0.5f));
-||||||| 20df29935
-    if (am->agora) svd_ponto_vivo(x + AMTUI_PAD + AMTUI_AV - 9.0f, ly + (AMTUI_LIN_H + AMTUI_AV) * 0.5f - 9.0f,
-                                  16.0f, 3.0f, a, agora);
-    amigostitulo_frase_amigo(am, ultT, ultE, agoraS, st, sizeof st, extra, sizeof extra);
-    // So recomendou (nao opinou nem viu, que se saiba): a recomendacao sobe
-    // para a linha principal em vez de ficar sozinha na letra miuda.
-    if (!st[0] && extra[0]) { snprintf(st, sizeof st, "%s", extra); extra[0] = 0; }
-    ln = txt_linha_corta(TXT_ILHA_NOME, am->nome, 243, 242, 239, 255, tw);
-    ls = txt_linha_corta(TXT_ILHA_SUB, st, 243, 242, 239, 255, tw);
-    le = txt_linha_corta(TXT_ILHA_HORA, extra, 243, 242, 239, 255, tw);
-    bloco = ln.h + (st[0] ? 6.0f + ls.h : 0.0f) + (extra[0] ? 6.0f + le.h : 0.0f);
-    ty = ly + (AMTUI_LIN_H - bloco) * 0.5f;
-    txt_desenhar_alpha(ln, tx, ty, a);
-    ty += ln.h + 6.0f;
-    if (st[0]) { txt_desenhar_alpha(ls, tx, ty, a * (i == foco ? 0.9f : 0.72f)); ty += ls.h + 6.0f; }
-    if (extra[0]) txt_desenhar_alpha(le, tx, ty, a * (i == foco ? 0.7f : 0.5f));
-=======
     if (am->agora)
       svd_ponto_vivo(x + AMTUI_PAD + AMTUI_AV - 9.0f, ly + (lh + AMTUI_AV) * 0.5f - 9.0f,
                      16.0f, 3.0f, a, agora);
@@ -307,7 +274,7 @@ void amtui_desenhar(Uint32 agora) {
         snprintf(st + sk, sizeof st - sk, "%s%s", sk ? " \xc2\xb7 " : "", tagTxt);
       }
     }
-    lNome = txt_linha_corta(TXT_ILHA_NOME, am->nome, 243, 242, 239, 255, nomeMaxW);
+    lNome = txt_linha_corta_cru(TXT_ILHA_NOME, am->nome, 243, 242, 239, 255, nomeMaxW);
     ls = txt_linha_corta_bruta(TXT_ILHA_SUB, st, 243, 242, 239, 255, tw);
     if (ln->temResenha && ln->rv.spoiler && !spoilerVisivel[i]) {
       le.w = 0;
@@ -340,7 +307,6 @@ void amtui_desenhar(Uint32 agora) {
     } else if (le.w > 0) {
       txt_desenhar_alpha(le, tx, ty, a * (ln->temResenha ? 0.90f : (i == foco ? 0.7f : 0.5f)));
     }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   gfx_sem_recorte();
   if (lista.total > nLinhas) {

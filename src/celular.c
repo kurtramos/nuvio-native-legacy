@@ -99,6 +99,7 @@ static long envioPrazo;
 static char motivoFalha[160];
 const char *celular_motivo(void) { return motivoFalha; }
 // Montadas na thread do app (i18n). A pagina da sessao pode mudar sob trava.
+static char paginaPin[24576];   // a de "/" (codigo rapido); so o fio do servidor a refaz
 static char pagina[24576], pagEnviado[8192], pagUsado[8192];
 static const char *proximaPagina, *proximaEnviado;
 /* Session mode (guided setup): server survives POSTs; statusTxt is the short
@@ -295,8 +296,10 @@ int celular_disponivel(void) { return 1; }
 int celular_estado(void) { return atomic_load(&estado); }
 int celular_conectado(void) { return atomic_load(&conectado); }
 int celular_porta(void) { return porta; }
-<<<<<<< 2a6f33c22
-const char *celular_url(void) { return estado == CEL_ESPERANDO ? url : ""; }
+const char *celular_url(void) {
+  int e = atomic_load(&estado);
+  return e == CEL_ESPERANDO || (atomic_load(&sessao) && e == CEL_RECEBIDO) ? url : "";
+}
 int celular_modo_pin(void) { return modoPin; }
 const char *celular_pin(void) { return estado == CEL_ESPERANDO && modoPin ? pin : ""; }
 const char *celular_endereco(void) { return estado == CEL_ESPERANDO ? endereco : ""; }
@@ -304,13 +307,6 @@ const char *celular_endereco_nome(void) { return estado == CEL_ESPERANDO ? ender
 int celular_segundos_restantes(void) {
   long r = estado == CEL_ESPERANDO ? (long)(expira - time(NULL)) : 0;
   return r > 0 ? (int)r : 0;
-||||||| 20df29935
-const char *celular_url(void) { return estado == CEL_ESPERANDO ? url : ""; }
-=======
-const char *celular_url(void) {
-  int e = atomic_load(&estado);
-  return e == CEL_ESPERANDO || (atomic_load(&sessao) && e == CEL_RECEBIDO) ? url : "";
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 int celular_pegar(char *dst, size_t n) {
@@ -584,13 +580,13 @@ static void estiloAcento(char *dst, size_t n) {
 
 // Os textos da pagina, traduzidos na abertura (fio do app); o fio do servidor
 // so monta (montarForm com o aviso do PIN errado).
-static char pT[256], pH1[256], pPh[256], pColar[96], pEnviar[128], pCel[128], pCv[160], pRotPin[96],
+static char pT[256], pH1[256], pH1Pin[256], pPh[256], pColar[96], pEnviar[128], pCel[128], pCv[160], pRotPin[96],
             pErroFmt[160], pBloq[384];
 static int  pLang;
-static void montarForm(const char *aviso) {
+static void montarForm(char *dst, size_t n, int comPin, const char *aviso) {
   char av[256] = "", campoPin[512] = "";
   if (aviso && *aviso) snprintf(av, sizeof av, "<p class=err>%s</p>", aviso);
-  if (modoPin)
+  if (comPin)
     snprintf(campoPin, sizeof campoPin,
       "<label for=p>%s</label><input class=pin id=p name=p inputmode=numeric pattern='[0-9]{4}' maxlength=4 "
       "autocomplete=one-time-code required autofocus>", pRotPin);
@@ -598,7 +594,7 @@ static void montarForm(const char *aviso) {
   // ou sem JS. O unico JS e o botao Colar, que so aparece onde a area de
   // transferencia existe (no http da LAN o Safari e o Chrome a escondem: la a
   // pessoa toca e segura no campo).
-  snprintf(pagina, sizeof pagina,
+  snprintf(dst, n,
     "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
     "</head><body><main>" CEL_MARCA "<h1>%s</h1><p>%s</p>%s"
     "<form method=post action='/%s' accept-charset=utf-8>%s"
@@ -610,8 +606,8 @@ static void montarForm(const char *aviso) {
     "if(navigator.clipboard&&navigator.clipboard.readText){c.hidden=false;"
     "c.onclick=function(){navigator.clipboard.readText().then(function(x){t.value=x;}).catch(function(){t.focus();});};}"
     "</script></body></html>",
-    idioma_iso(pLang), pCel, pCv, pT, pH1, av, modoPin ? "" : token, campoPin, PP_MODELO_MAX - 1, pPh,
-    modoPin ? "" : " autofocus", pColar, pEnviar);
+    idioma_iso(pLang), pCel, pCv, pT, comPin ? pH1Pin : pH1, av, comPin ? "" : token, campoPin, PP_MODELO_MAX - 1, pPh,
+    comPin ? "" : " autofocus", pColar, pEnviar);
 }
 
 static void montarPaginas(const char *titulo) {
@@ -626,14 +622,15 @@ static void montarPaginas(const char *titulo) {
   escapar(enviar, sizeof enviar, i18n("Enviar para a TV"));
   escapar(fim, sizeof fim, i18n("Enviado. Confira na TV."));
   escapar(usado, sizeof usado, i18n("Este endereço expirou ou já foi usado. Gere outro na TV."));
-  if (modoPin) escapar(h1, sizeof h1, i18n("Digite o PIN que aparece na TV e o texto, e envie."));
+  escapar(pH1Pin, sizeof pH1Pin, i18n("Digite o PIN que aparece na TV e o texto, e envie."));
   escapar(pRotPin, sizeof pRotPin, i18n("PIN da TV"));
   escapar(pErroFmt, sizeof pErroFmt, i18n("PIN errado. Tentativas restantes: %d"));
   escapar(pBloq, sizeof pBloq, i18n("Bloqueado: PINs errados demais. Abra o cartão de novo na TV."));
   snprintf(pT, sizeof pT, "%s", t); snprintf(pH1, sizeof pH1, "%s", h1); snprintf(pPh, sizeof pPh, "%s", ph);
   snprintf(pColar, sizeof pColar, "%s", colar); snprintf(pEnviar, sizeof pEnviar, "%s", enviar);
   snprintf(pCel, sizeof pCel, "%s", cel); snprintf(pCv, sizeof pCv, "%s", cv); pLang = lang;
-  montarForm(NULL);
+  montarForm(pagina, sizeof pagina, 0, NULL);
+  if (modoPin) montarForm(paginaPin, sizeof paginaPin, 1, NULL);
   snprintf(pagEnviado, sizeof pagEnviado,
     "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
     "</head><body><main class=v><div class=c>&#10003;</div>" CEL_MARCA
@@ -645,7 +642,38 @@ static void montarPaginas(const char *titulo) {
     idioma_iso(lang), cel, cv, usado);
 }
 
-<<<<<<< 2a6f33c22
+static void montarPaginaSegredo(const char *titulo) {
+  char t[256], h1[256], enviar[128], fim[384], usado[384], cel[128], cv[128];
+  int lang = ajustes_idioma();
+  estiloAcento(cv, sizeof cv);
+  escapar(t, sizeof t, i18n(titulo && *titulo ? titulo : "Chave da API"));
+  escapar(cel, sizeof cel, i18n("Chave da API"));
+  escapar(h1, sizeof h1, i18n("Fica só nesta TV. Nunca sobe para a conta."));
+  escapar(enviar, sizeof enviar, i18n("Enviar para a TV"));
+  escapar(fim, sizeof fim, i18n("Enviado. Confira na TV."));
+  escapar(usado, sizeof usado, i18n("Este endereço expirou ou já foi usado. Gere outro na TV."));
+  snprintf(pagina, sizeof pagina,
+    "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
+    "<style>input[type=password]{display:block;width:100%%;font:19px ui-monospace,monospace;padding:16px;"
+    "border-radius:18px;border:0;background:rgba(255,255,255,.06);color:#fff;outline:0}"
+    "input[type=password]:focus{box-shadow:0 0 0 2px var(--a)}</style>"
+    "</head><body><main>" CEL_MARCA "<h1>%s</h1><p>%s</p>"
+    "<form method=post action='/%s' accept-charset=utf-8>"
+    "<input type=password name=t id=t maxlength=512 autocomplete=off autocapitalize=off autocorrect=off "
+    "spellcheck=false autofocus>"
+    "<button class=ok>%s</button></form></main></body></html>",
+    idioma_iso(lang), cel, cv, t, h1, token, enviar);
+  snprintf(pagEnviado, sizeof pagEnviado,
+    "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
+    "</head><body><main class=v><div class=c>&#10003;</div>" CEL_MARCA
+    "<h1>%s</h1></main></body></html>",
+    idioma_iso(lang), cel, cv, fim);
+  snprintf(pagUsado, sizeof pagUsado,
+    "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
+    "</head><body><main>" CEL_MARCA "<h1>%s</h1></main></body></html>",
+    idioma_iso(lang), cel, cv, usado);
+}
+
 // --- mDNS -----------------------------------------------------------------------
 static void mdnsAbrir(const char *ip) {
   struct sockaddr_in a;
@@ -719,44 +747,7 @@ static void mdnsAtender(void) {
   }
 }
 
-// --- HTTP -----------------------------------------------------------------------
-||||||| 20df29935
-// --- HTTP -----------------------------------------------------------------------
-=======
-static void montarPaginaSegredo(const char *titulo) {
-  char t[256], h1[256], enviar[128], fim[384], usado[384], cel[128], cv[128];
-  int lang = ajustes_idioma();
-  estiloAcento(cv, sizeof cv);
-  escapar(t, sizeof t, i18n(titulo && *titulo ? titulo : "Chave da API"));
-  escapar(cel, sizeof cel, i18n("Chave da API"));
-  escapar(h1, sizeof h1, i18n("Fica só nesta TV. Nunca sobe para a conta."));
-  escapar(enviar, sizeof enviar, i18n("Enviar para a TV"));
-  escapar(fim, sizeof fim, i18n("Enviado. Confira na TV."));
-  escapar(usado, sizeof usado, i18n("Este endereço expirou ou já foi usado. Gere outro na TV."));
-  snprintf(pagina, sizeof pagina,
-    "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
-    "<style>input[type=password]{display:block;width:100%%;font:19px ui-monospace,monospace;padding:16px;"
-    "border-radius:18px;border:0;background:rgba(255,255,255,.06);color:#fff;outline:0}"
-    "input[type=password]:focus{box-shadow:0 0 0 2px var(--a)}</style>"
-    "</head><body><main>" CEL_MARCA "<h1>%s</h1><p>%s</p>"
-    "<form method=post action='/%s' accept-charset=utf-8>"
-    "<input type=password name=t id=t maxlength=512 autocomplete=off autocapitalize=off autocorrect=off "
-    "spellcheck=false autofocus>"
-    "<button class=ok>%s</button></form></main></body></html>",
-    idioma_iso(lang), cel, cv, t, h1, token, enviar);
-  snprintf(pagEnviado, sizeof pagEnviado,
-    "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
-    "</head><body><main class=v><div class=c>&#10003;</div>" CEL_MARCA
-    "<h1>%s</h1></main></body></html>",
-    idioma_iso(lang), cel, cv, fim);
-  snprintf(pagUsado, sizeof pagUsado,
-    "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
-    "</head><body><main>" CEL_MARCA "<h1>%s</h1></main></body></html>",
-    idioma_iso(lang), cel, cv, usado);
-}
-
 // --- HTTP / HTTPS ---------------------------------------------------------------
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static long agoraMs(void) {
   struct timeval tv;
   gettimeofday(&tv, NULL);
@@ -969,7 +960,7 @@ static int atender(int c, void *ssl, int *erros) {
   long prazo = agoraMs() + CEL_PRAZO_MS, cl;
   size_t n = 0, fimCab, temCorpo = 0;
   char *sep, *consulta;
-  int r = 0, download = 0, text = 0;
+  int r = 0, download = 0, text = 0, porPin;
   envioPrazo = agoraMs() + 30000;
   memset(cab, 0, sizeof cab);
   for (;;) {
@@ -996,15 +987,9 @@ static int atender(int c, void *ssl, int *erros) {
   }
   if (cabecalho(cab, "Origin", orig, sizeof orig)) {
     char o2[96];
-<<<<<<< 2a6f33c22
     char o3[96];
-    snprintf(o2, sizeof o2, "http://%s", hostLocal);
-    snprintf(o3, sizeof o3, "http://%s", hostMdns[0] ? hostMdns : hostLocal);
-||||||| 20df29935
-    snprintf(o2, sizeof o2, "http://%s", hostLocal);
-=======
     snprintf(o2, sizeof o2, "%s://%s", segredo ? "https" : "http", hostLocal);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    snprintf(o3, sizeof o3, "http://%s", hostMdns[0] ? hostMdns : hostLocal);
     // "Referrer-Policy: same-origin" (e nao no-referrer) e o que faz o
     // navegador mandar o Origin de verdade no POST do formulario: com
     // no-referrer o Chrome manda "Origin: null" e o envio era recusado
@@ -1039,18 +1024,11 @@ static int atender(int c, void *ssl, int *erros) {
       goto limpar;
     }
   }
-<<<<<<< 2a6f33c22
-  { char *q = strchr(caminho, '?'); if (q) *q = 0; }
-  // Codigo rapido: so "/" (o PIN e o segredo); link: so "/<token>".
-  if (caminho[0] != '/' || strcmp(caminho + 1, modoPin ? "" : token)) {
+  // Codigo rapido: "/" pede o PIN (endereco fixo, para salvar no celular); o
+  // "/<token>" vale nos dois modos: e o que as telas sem o PIN a vista mostram.
+  porPin = modoPin && !strcmp(caminho, "/");
+  if (!porPin && (caminho[0] != '/' || strcmp(caminho + 1, token))) {
     // O favicon que todo navegador pede nao e tentativa de adivinhar o token.
-||||||| 20df29935
-  { char *q = strchr(caminho, '?'); if (q) *q = 0; }
-  if (caminho[0] != '/' || strcmp(caminho + 1, token)) {
-    // O favicon que todo navegador pede nao e tentativa de adivinhar o token.
-=======
-  if (caminho[0] != '/' || strcmp(caminho + 1, token)) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (strcmp(caminho, "/favicon.ico")) (*erros)++;
     responder(c, ssl, 404, NULL);
     goto limpar;
@@ -1066,7 +1044,7 @@ static int atender(int c, void *ssl, int *erros) {
     if (metodo[0] == 'G') { atomic_store(&conectado, 1); puts("[celular] pagina aberta"); }
     // O envio pode esperar pelo celular. Nunca segurar a trava durante a rede.
     pthread_mutex_lock(&trava);
-    snprintf(copia, sizeof copia, "%s", pagina);
+    snprintf(copia, sizeof copia, "%s", porPin ? paginaPin : pagina);
     pthread_mutex_unlock(&trava);
     responder(c, ssl, 200, metodo[0] == 'G' ? copia : NULL);
     goto limpar;
@@ -1090,7 +1068,7 @@ static int atender(int c, void *ssl, int *erros) {
   corpo[temCorpo] = 0;
   // CODIGO RAPIDO: o PIN antes de tudo. Errado conta; CEL_PIN_TENTATIVAS erros
   // fecham o servidor (o cartao da TV diz "bloqueado" e o OK gera outro PIN).
-  if (modoPin) {
+  if (porPin) {
     char p[8];
     int ok;
     campo(corpo, 'p', p, sizeof p);
@@ -1100,28 +1078,23 @@ static int atender(int c, void *ssl, int *erros) {
       char av[200];
       memset(corpo, 0, temCorpo);
       if (++tentativas >= CEL_PIN_TENTATIVAS) {
-        estado = CEL_FALHOU;
+        pthread_mutex_lock(&trava);
+        atomic_store(&estado, CEL_FALHOU);
+        pthread_mutex_unlock(&trava);
         puts("[celular] PIN errado demais: servidor fechado");
         snprintf(av, sizeof av, "%s", pBloq);
-        montarForm(av);
-        responder(c, 403, pagina);
-        return 0;
+        montarForm(paginaPin, sizeof paginaPin, 1, av);
+        responder(c, ssl, 403, paginaPin);
+        goto limpar;
       }
       printf("[celular] PIN errado (%d de %d)\n", tentativas, CEL_PIN_TENTATIVAS);
       snprintf(av, sizeof av, pErroFmt, CEL_PIN_TENTATIVAS - tentativas);
-      montarForm(av);
-      responder(c, 200, pagina);
-      return 0;
+      montarForm(paginaPin, sizeof paginaPin, 1, av);
+      responder(c, ssl, 200, paginaPin);
+      goto limpar;
     }
   }
   pthread_mutex_lock(&trava);
-<<<<<<< 2a6f33c22
-  campo(corpo, 't', recebido, sizeof recebido);
-  aparar(recebido);
-||||||| 20df29935
-  campoT(corpo, recebido, sizeof recebido);
-  aparar(recebido);
-=======
   if (!rodadaConfere(consulta)) {
     pthread_mutex_unlock(&trava);
     responder(c, ssl, 410, NULL);
@@ -1131,13 +1104,12 @@ static int atender(int c, void *ssl, int *erros) {
     pthread_mutex_unlock(&trava);
     responder(c,ssl,409,NULL);goto limpar;
   }
-  campoT(corpo, recebido, sizeof recebido);
+  campo(corpo, 't', recebido, sizeof recebido);
   if (!segredo) aparar(recebido);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   r = recebido[0] != 0;
   temRecebido = r;
   if (r) atomic_store(&estado, CEL_RECEBIDO);
-  else snprintf(copia, sizeof copia, "%s", pagina);
+  else snprintf(copia, sizeof copia, "%s", porPin ? paginaPin : pagina);
   if (!segredo) printf("[celular] recebido %zu bytes\n", strlen(recebido));
   pthread_mutex_unlock(&trava);
   responder(c, ssl, 200, r ? pagEnviado : copia);
@@ -1163,18 +1135,10 @@ static int tlsAceitarComPrazo(void *ssl, int c, long prazo) {
 static void *servir(void *arg) {
   int erros = 0;
   (void)arg;
-<<<<<<< 2a6f33c22
-  while (estado == CEL_ESPERANDO) {
-    struct pollfd p[3];
-||||||| 20df29935
-  while (estado == CEL_ESPERANDO) {
-    struct pollfd p[2];
-=======
   for (;;) {
     int e = atomic_load(&estado);
     if (!(e == CEL_ESPERANDO || (atomic_load(&sessao) && e == CEL_RECEBIDO))) break;
-    struct pollfd p[2];
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    struct pollfd p[3];
     int r;
     if (time(NULL) >= expira) {
       pthread_mutex_lock(&trava);
@@ -1185,15 +1149,9 @@ static void *servir(void *arg) {
     }
     p[0].fd = ouvir; p[0].events = POLLIN; p[0].revents = 0;
     p[1].fd = acorda[0]; p[1].events = POLLIN; p[1].revents = 0;
-<<<<<<< 2a6f33c22
     p[2].fd = mdns; p[2].events = POLLIN; p[2].revents = 0;
-    r = poll(p, mdns >= 0 ? 3 : 2, 500);
+    r = poll(p, mdns >= 0 ? 3 : 2, 200);
     if (r > 0 && mdns >= 0 && (p[2].revents & POLLIN)) mdnsAtender();
-||||||| 20df29935
-    r = poll(p, 2, 500);
-=======
-    r = poll(p, 2, 200);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (r < 0 && errno == EINTR) continue;
     if (r < 0 || (p[1].revents & POLLIN)) break;
     if (p[0].revents & POLLIN) {
@@ -1250,22 +1208,15 @@ void celular_fechar(void) {
   statusTxt[0] = 0;
   rodada = 0;
   pthread_mutex_unlock(&trava);
-<<<<<<< 2a6f33c22
-  memset(token, 0, sizeof token);
-  memset(pin, 0, sizeof pin);
-  url[0] = endereco[0] = 0;
-||||||| 20df29935
-  memset(token, 0, sizeof token);
-  url[0] = 0;
-=======
   sessao = 0;
   segredo = 0;
   imagens = 0;
   atomic_store(&conectado, 0);
   zerarBytes(token, sizeof token);
   zerarBytes(pagina, sizeof pagina);
-  url[0] = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  zerarBytes(paginaPin, sizeof paginaPin);
+  zerarBytes(pin, sizeof pin);
+  url[0] = endereco[0] = 0;
   porta = 0;
   atomic_store(&estado, CEL_PARADO);
 }
@@ -1331,15 +1282,10 @@ static int abrir(const char *titulo,const char *destino,const char *snapshot) {
   int ehSeg = proximaSegredo && !destino && !snapshot;
   proximaSegredo = 0;
   celular_fechar();
-<<<<<<< 2a6f33c22
-  if (!ipLan(ip, sizeof ip)) { puts("[celular] sem IP de rede local"); return 0; }
-  modoPin = ajustes_cel_modo() == 0;
+  // CODIGO RAPIDO so onde se digita um texto: relatorio, link, segredo e
+  // sessao tem a pagina deles, sem o campo do PIN.
+  modoPin = ajustes_cel_modo() == 0 && !destino && !snapshot && !ehSeg && !proximaPagina && !proximaSessao;
   tentativas = 0;
-  if (!gerarToken() || (modoPin && !gerarPin()) || pipe(acorda)) { acorda[0] = acorda[1] = -1; return 0; }
-||||||| 20df29935
-  if (!ipLan(ip, sizeof ip)) { puts("[celular] sem IP de rede local"); return 0; }
-  if (!gerarToken() || pipe(acorda)) { acorda[0] = acorda[1] = -1; return 0; }
-=======
   motivoFalha[0] = 0;
   if (ehSeg) {
     tlsCtx = criarTlsCtxEphemeral();
@@ -1350,41 +1296,23 @@ static int abrir(const char *titulo,const char *destino,const char *snapshot) {
   if ((snapshot && tokenValido(tokenFixo)) || (lanFixoAtivo && tokenValido(tokenFixo)))
     snprintf(token, sizeof token, "%s", tokenFixo);
   else if (!gerarToken()) { snprintf(motivoFalha, sizeof motivoFalha, "no random source"); celular_fechar(); return 0; }
+  if (modoPin && !gerarPin()) { snprintf(motivoFalha, sizeof motivoFalha, "no random source"); celular_fechar(); return 0; }
   if (pipe(acorda)) { acorda[0] = acorda[1] = -1; snprintf(motivoFalha, sizeof motivoFalha, "pipe errno %d", errno); celular_fechar(); return 0; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   ouvir = socket(AF_INET, SOCK_STREAM, 0);
   if (ouvir < 0) { snprintf(motivoFalha, sizeof motivoFalha, "socket errno %d", errno); celular_fechar(); return 0; }
   setsockopt(ouvir, SOL_SOCKET, SO_REUSEADDR, &um, sizeof um);
   memset(&a, 0, sizeof a);
   a.sin_family = AF_INET;
   a.sin_addr.s_addr = htonl(INADDR_ANY);   // a LAN e o 127.0.0.1 dos testes
-<<<<<<< 2a6f33c22
-  // Codigo rapido: a porta fixa (o endereco salvo no celular continua valendo);
-  // ocupada por outro app, uma livre do sistema, e o cartao mostra a nova.
-  a.sin_port = htons(modoPin ? (unsigned short)ajustes_cel_porta() : 0);
-  if (modoPin && bind(ouvir, (struct sockaddr *)&a, sizeof a)) {
-    printf("[celular] porta fixa ocupada (errno %d): outra livre\n", errno);
-    a.sin_port = 0;
-  } else if (modoPin) goto ligada;
-  if (bind(ouvir, (struct sockaddr *)&a, sizeof a)) {
-    printf("[celular] servidor nao subiu (errno %d)\n", errno);
-    celular_fechar();
-    return 0;
-  }
-ligada:
-  if (listen(ouvir, 4) || getsockname(ouvir, (struct sockaddr *)&a, &tam)) {
-||||||| 20df29935
   a.sin_port = 0;                          // porta livre, do sistema
-  if (bind(ouvir, (struct sockaddr *)&a, sizeof a) || listen(ouvir, 4) ||
-      getsockname(ouvir, (struct sockaddr *)&a, &tam)) {
-=======
-  a.sin_port = 0;                          // porta livre, do sistema
-  // DIAGNOSTICO: a porta fixa primeiro (endereco de favorito); ocupada, a do
+  // CODIGO RAPIDO: a porta dos Ajustes (o endereco salvo no celular continua
+  // valendo). DIAGNOSTICO: a porta fixa primeiro (endereco de favorito); ocupada, a do
   // sistema, e o cartao mostra o endereco novo.
-  if ((snapshot && portaFixa) || (lanFixoAtivo && portaFixa)) {
-    a.sin_port = htons((unsigned short)portaFixa);
+  int fixa = (snapshot || lanFixoAtivo) && portaFixa ? portaFixa : modoPin ? ajustes_cel_porta() : 0;
+  if (fixa) {
+    a.sin_port = htons((unsigned short)fixa);
     if (bind(ouvir, (struct sockaddr *)&a, sizeof a)) {
-      printf("[celular] porta fixa %d ocupada (errno %d): porta do sistema\n", portaFixa, errno);
+      printf("[celular] porta fixa %d ocupada (errno %d): porta do sistema\n", fixa, errno);
       close(ouvir);
       ouvir = socket(AF_INET, SOCK_STREAM, 0);
       if (ouvir < 0) { snprintf(motivoFalha, sizeof motivoFalha, "socket errno %d", errno); celular_fechar(); return 0; }
@@ -1398,7 +1326,6 @@ ligado:
       getsockname(ouvir, (struct sockaddr *)&a, &tam)) {
 falhou:
     snprintf(motivoFalha, sizeof motivoFalha, "no free port (errno %d)", errno);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     printf("[celular] servidor nao subiu (errno %d)\n", errno);
     celular_fechar();
     return 0;
@@ -1406,10 +1333,8 @@ falhou:
   porta = ntohs(a.sin_port);
   snprintf(hostLan, sizeof hostLan, "%s:%d", ip, porta);
   snprintf(hostLocal, sizeof hostLocal, "127.0.0.1:%d", porta);
-<<<<<<< 2a6f33c22
-  snprintf(origem, sizeof origem, "http://%s", hostLan);
-  if (modoPin) snprintf(url, sizeof url, "http://%s/", hostLan);
-  else snprintf(url, sizeof url, "http://%s/%s", hostLan, token);
+  snprintf(origem, sizeof origem, "%s://%s", segredo ? "https" : "http", hostLan);
+  snprintf(url, sizeof url, "%s://%s/%s", segredo ? "https" : "http", hostLan, token);
   snprintf(endereco, sizeof endereco, "%s", hostLan);
   if (modoPin) {
     mdnsAbrir(ip);
@@ -1418,22 +1343,6 @@ falhou:
       snprintf(enderecoNome, sizeof enderecoNome, "nuvio.local:%d", porta);
     }
   }
-  montarPaginas(titulo);
-  // O codigo rapido vale enquanto o cartao estiver aberto (30 min de teto);
-  // o link, CEL_VALIDADE_S como sempre.
-  expira = time(NULL) + (modoPin ? 1800 : CEL_VALIDADE_S);
-  estado = CEL_ESPERANDO;
-  if (pthread_create(&fio, NULL, servir, NULL)) { celular_fechar(); return 0; }
-||||||| 20df29935
-  snprintf(origem, sizeof origem, "http://%s", hostLan);
-  snprintf(url, sizeof url, "http://%s/%s", hostLan, token);
-  montarPaginas(titulo);
-  expira = time(NULL) + CEL_VALIDADE_S;
-  estado = CEL_ESPERANDO;
-  if (pthread_create(&fio, NULL, servir, NULL)) { celular_fechar(); return 0; }
-=======
-  snprintf(origem, sizeof origem, "%s://%s", segredo ? "https" : "http", hostLan);
-  snprintf(url, sizeof url, "%s://%s/%s", segredo ? "https" : "http", hostLan, token);
   if (snapshot) {
     relatorio = fopen(snapshot, "rb");
     if (!relatorio) { snprintf(motivoFalha, sizeof motivoFalha, "log copy unreadable (errno %d)", errno); celular_fechar(); return 0; }
@@ -1455,7 +1364,8 @@ falhou:
     if(proximaEnviado)snprintf(pagEnviado,sizeof pagEnviado,"%s",proximaEnviado);
     proximaPagina=proximaEnviado=NULL;
   }
-  expira = time(NULL) + (snapshot ? CEL_VALIDADE_RELATORIO_S : (testeValidadeS > 0 ? testeValidadeS : CEL_VALIDADE_S));
+  // O codigo rapido vale enquanto o cartao estiver aberto (30 min de teto).
+  expira = time(NULL) + (snapshot ? CEL_VALIDADE_RELATORIO_S : testeValidadeS > 0 ? testeValidadeS : modoPin ? 1800 : CEL_VALIDADE_S);
   atomic_store(&estado, CEL_ESPERANDO);
   atomic_store(&sessao, snapshot ? 0 : proximaSessao);
   if (sessao) {
@@ -1464,7 +1374,6 @@ falhou:
   }
   proximaValidade = proximaImagens = 0;
   if (pthread_create(&fio, NULL, servir, NULL)) { snprintf(motivoFalha, sizeof motivoFalha, "no thread"); celular_fechar(); return 0; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   fioVivo = 1;
   // Sem IP nem token no log: so que subiu.
   printf("[celular] servidor no ar (porta %d)\n", porta);
@@ -1473,6 +1382,8 @@ falhou:
 int celular_abrir(const char *titulo) { return abrir(titulo,NULL,NULL); }
 int celular_abrir_digitar(const char *titulo) {
   int ok;
+  // "Desligado" em Como o celular se conecta vale para toda tela de digitar.
+  if (ajustes_cel_modo() == 2) { snprintf(motivoFalha, sizeof motivoFalha, "turned off in Settings"); return 0; }
   lanFixoAtivo = portaFixa || tokenFixo[0];
   ok = abrir(titulo, NULL, NULL);
   lanFixoAtivo = 0;

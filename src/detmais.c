@@ -83,6 +83,7 @@ void detmais_abrir(const int disp[DMAIS_N]) {
   if (disp && disp[DMAIS_FONTES]) linhas[n++] = DMAIS_FONTES;
   for (i = DMAIS_PLEX; i <= DMAIS_EMBY; i++) if (disp && disp[i]) linhas[n++] = i;
   for (i = DMAIS_FONTES + 1; i < DMAIS_PLEX; i++) if (disp && disp[i]) linhas[n++] = i;
+  if (disp && disp[DMAIS_TRANSMITIR]) linhas[n++] = DMAIS_TRANSMITIR;
   if (!n) return;
   aberto = 1; foco = 0; rol = 0; okArmado = 0; nativaPend = -1;
 }
@@ -128,10 +129,7 @@ const char *detmais_rotulo(int acao) {
     case DMAIS_REWATCH: return "Reassistir do início";
     case DMAIS_REWATCH_FIM: return "Encerrar reassistida";
     case DMAIS_SINOPSE:    return "Ler sinopse";
-<<<<<<< 2a6f33c22
     case DMAIS_TRANSMITIR: return "Enviar para a TV";
-||||||| 20df29935
-=======
     case DMAIS_TRILHA:     return "Siga esta trilha";
     case DMAIS_RESENHA_CELULAR: return "Escrever no celular";
     case DMAIS_INICIO:     return "Assistir do começo";
@@ -144,7 +142,6 @@ const char *detmais_rotulo(int acao) {
     case DMAIS_COMPARAR:   return FT_COMPARAR_COM;
     case DMAIS_MAIS_ASSIM: return FT_MAIS_ASSIM;
     case DMAIS_NAO_PARA_MIM: return FT_NAO_E_PARA_MIM;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   return "";
 }
@@ -170,10 +167,7 @@ const char *detmais_icone(int acao) {
     case DMAIS_REWATCH: return "aj_repeat";
     case DMAIS_REWATCH_FIM: return "aj_x";
     case DMAIS_SINOPSE:    return "aj_file-text";
-<<<<<<< 2a6f33c22
     case DMAIS_TRANSMITIR: return "aj_cast";
-||||||| 20df29935
-=======
     case DMAIS_TRILHA:     return "aj_list-ordered";
     case DMAIS_RESENHA_CELULAR: return "aj_smartphone";
     case DMAIS_INICIO:     return "aj_rotate-ccw";
@@ -183,7 +177,6 @@ const char *detmais_icone(int acao) {
     case DMAIS_COMPARAR:   return "aj_scale";
     case DMAIS_MAIS_ASSIM: return "aj_thumbs-up";
     case DMAIS_NAO_PARA_MIM: return "aj_x";
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   return "";
 }
@@ -286,7 +279,7 @@ static int grupoCb(int acao) {
   switch (acao) {
     case DMAIS_SINOPSE: case DMAIS_EXPLORAR: case DMAIS_RECOMENDAR: case DMAIS_TRILHA:
     case DMAIS_MAIS_ASSIM: case DMAIS_NAO_PARA_MIM: case DMAIS_COMPARAR: case DMAIS_RESENHA_CELULAR:
-    case DMAIS_NOTA: case DMAIS_TRAILER: return 1;
+    case DMAIS_NOTA: case DMAIS_TRAILER: case DMAIS_TRANSMITIR: return 1;
     case DMAIS_ARTE: case DMAIS_ESTILO: case DMAIS_TRAVAR: return 2;
     default: return 0;
   }

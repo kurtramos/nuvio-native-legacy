@@ -23,7 +23,7 @@ void teste_proxy_cabecalhos(const char *c) { snprintf(proxyCabs, sizeof proxyCab
 int teste_proxy_disponivel(void) { return 1; }
 int teste_proxy_ativo(void) { return proxyAtivo; }
 int guia_proxy_do_canal(const char *id, int padrao) { (void)id; return padrao; }
-<<<<<<< 2a6f33c22
+int guia_e_m3u(const char *id) { (void)id; return 0; }
 static const char *idCanal = "m3u:canaisabertos:0";   // an add-on channel id
 const char *teste_id_canal(void) { return idCanal; }
 // CNC Verse (04/12): an add-on channel without its own User-Agent gets the
@@ -33,12 +33,6 @@ static int comPadrao(const char *got, const char *addon) {
   fontecab_player("https://cdn.example/x.m3u8", addon, 1, esperado, sizeof esperado);
   return !strcmp(got, esperado) && (fontecab_tem(addon, "User-Agent") || strstr(got, FONTECAB_UA_PADRAO));
 }
-||||||| 20df29935
-const char *teste_id_canal(void) { return "m3u:canaisabertos:0"; }
-=======
-const char *teste_id_canal(void) { return "m3u:canaisabertos:0"; }
-int guia_e_m3u(const char *id) { (void)id; return 0; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int xtream_e_id(const char *id) { (void)id; return 0; }
 int stalker_e_id(const char *id) { (void)id; return 0; }
 int xtream_url_limitada(const char *u) { (void)u; return 0; }

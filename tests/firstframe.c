@@ -72,9 +72,6 @@ int main(void) {
   ok(nv_firstframe_step(&f, 1, 0.0) == 0, "first real sample (0.0) -> sampled, closed");
   ok(nv_firstframe_step(&f, 1, 0.2) == 1, "advances -> opens");
 
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
   // Runtime Tizen version gate for shared libnuvio.so: strictly 6.0 and 6.5.
   ok(nv_firstframe_tizen_ativo(6, 0) == 1, "tizen 6.0 -> active");
   ok(nv_firstframe_tizen_ativo(6, 5) == 1, "tizen 6.5 -> active");
@@ -91,7 +88,6 @@ int main(void) {
   ok(nv_firstframe_tizen_ativo(6, 1) == 0, "tizen 6.1 -> inactive");
   ok(nv_firstframe_tizen_ativo(6, 6) == 0, "tizen 6.6 -> inactive");
 
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   printf("firstframe: ok\n");
   return 0;
 }

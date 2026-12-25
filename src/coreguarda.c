@@ -84,44 +84,6 @@ void coreguarda_bloquear(void) {
   (void)setrlimit(RLIMIT_CORE, &rl);
 }
 
-<<<<<<< 2a6f33c22
-void coreguarda_limpar(void) {
-  char vistas[3][PATH_MAX], cwd[PATH_MAX], exe[PATH_MAX], real[PATH_MAX];
-  const char *pastas[3];
-  struct rlimit rl;
-  unsigned long long bytes = 0;
-  int nv = 0, n = 0;
-  ssize_t k;
-  pastas[0] = getcwd(cwd, sizeof cwd) ? cwd : NULL;
-  if ((k = readlink("/proc/self/exe", exe, sizeof exe - 1)) > 0) {
-    char *bar;
-    exe[k] = 0;
-    if ((bar = strrchr(exe, '/'))) *bar = 0;
-    pastas[1] = exe;
-  } else pastas[1] = NULL;
-  pastas[2] = dados_dir();
-  for (int i = 0; i < 3; i++) {
-    int dup = 0;
-    if (!pastas[i] || !pastas[i][0] || !realpath(pastas[i], real)) continue;
-    for (int j = 0; j < nv; j++) if (!strcmp(vistas[j], real)) dup = 1;
-    if (dup) continue;
-    snprintf(vistas[nv++], PATH_MAX, "%s", real);
-    n += coreguarda_limpar_pasta(real, &bytes);
-  }
-  if (getrlimit(RLIMIT_CORE, &rl)) rl.rlim_cur = RLIM_INFINITY;
-  printf("[coreguard] core files %s (RLIMIT_CORE was %s); removed %d old crash dump file(s), %.1f MB\n",
-         rl.rlim_cur == 0 ? "disabled" : "NOT disabled", limiteAntes, n, bytes / 1048576.0);
-  fflush(stdout);
-}
-
-void coreguarda_sair(void) {
-  fflush(NULL);
-  _exit(0);
-}
-#else
-void coreguarda_bloquear(void) {}
-||||||| 20df29935
-=======
 static unsigned long long cedoBytes;
 static int cedoN;
 
@@ -173,7 +135,6 @@ void coreguarda_sair(void) {
 #else
 void coreguarda_bloquear(void) {}
 void coreguarda_limpar_cedo(void) {}
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 void coreguarda_limpar(void) {}
 void coreguarda_sair(void) { exit(0); }
 #endif

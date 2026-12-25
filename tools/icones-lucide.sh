@@ -62,12 +62,6 @@ pipette blend spotlight paint-roller
 trophy crosshair circle contrast hexagon ribbon
 lock lock-open lock-keyhole corner-down-left bell-ring bookmark-x folder-input circle-minus folder cloud-off circle-help step-forward circle-slash chevron-left
 ellipsis
-<<<<<<< 2a6f33c22
-hard-drive volume-2 package tag
-skip-back skip-forward repeat repeat-1 radio list-music
-||||||| 20df29935
-hard-drive volume-2 package tag
-=======
 hard-drive volume-2 volume-x package tag radio-tower newspaper
 tv layout-grid unplug chevron-down chevron-up arrow-left arrow-right
 bug crop repeat wand-sparkles network contact gamepad-2 scale square-dashed bold terminal
@@ -87,7 +81,7 @@ headphones cable panel-bottom message-square-text expand award target corner-dow
 git-compare circle-x chart-gantt rectangle-vertical
 target
 link-2 vote
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+skip-forward repeat-1 radio
 "
 # DESENHO PROPRIO, no MESMO estilo (grade 24, traco 2, ponta e junta redondas):
 # o Lucide nao tem farol. O SVG mora em $SVG ao lado dos do upstream, nao e

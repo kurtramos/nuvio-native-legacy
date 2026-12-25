@@ -2424,7 +2424,7 @@ static void desenhaCampo(Uint32 agora) {
     // GL readback cannot composite AppKit; keep the same compact query surface.
     ajustes_ui_neutro(c, c.h*.5f, .08f);
     gfx_icone((GfxRect){c.x+12,c.y+16,20,20}, "mt_busca", .8f,.8f,.8f,1);
-    TxtLinha line=txt_linha_corta(TXT_ILHA_META, nConsulta?consulta:i18n("Buscar"), BU_TX, c.w-90);
+    TxtLinha line=txt_linha_corta_cru(TXT_ILHA_META, nConsulta?consulta:i18n("Buscar"), BU_TX, c.w-90);
     txt_desenhar_alpha(line,c.x+44,c.y+(c.h-line.h)*.5f,nConsulta?1:.5f);
     ponteiro_alvo(c.x,c.y,c.w-44,c.h,focarCampoPonteiro,NULL,1,0);
     if(nConsulta) {
@@ -2499,15 +2499,7 @@ static void desenhaCampo(Uint32 agora) {
       float cursorX = nConsulta ? tx + 5.0f : tx - 5.0f;
       static float campoRolagem;
       if (nConsulta && !av[0]) {
-<<<<<<< 2a6f33c22
-        TxtLinha l = txt_linha_corta_cru(estilo, consulta, BU_TX, maxW);   // sem i18n: "ter", a caminho de "terminal", virava "Tue"
-        float lw = buUmaColuna() ? fminf((float)l.w, maxW) : (float)l.w;
-||||||| 20df29935
-        TxtLinha l = txt_linha_corta(estilo, consulta, BU_TX, maxW);
-        float lw = buUmaColuna() ? fminf((float)l.w, maxW) : (float)l.w;
-=======
-        TxtLinha l = txt_linha(estilo, consulta, BU_TX);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+        TxtLinha l = txt_linha_cru(estilo, consulta, BU_TX);   // sem i18n: "ter", a caminho de "terminal", virava "Tue"
         char antes[BU_MAX_CONSULTA * 2];
         // Cursor no MEIO do texto (Esquerda/Direita no teclado do sistema, .tpk):
         // no vao entre as letras, nao por cima da seguinte.
@@ -2516,15 +2508,6 @@ static void desenhaCampo(Uint32 agora) {
           size_t b = busca_byte_cursor(consulta, cursorApp);
           memcpy(antes, consulta, b); antes[b] = 0; meio = 1;
         }
-<<<<<<< 2a6f33c22
-        if (meio) {
-          TxtLinha p = txt_linha_corta_cru(estilo, antes, BU_TX, maxW);
-          cursorX = tx + fminf((float)p.w, lw) + 1.0f;
-||||||| 20df29935
-        if (meio) {
-          TxtLinha p = txt_linha_corta(estilo, antes, BU_TX, maxW);
-          cursorX = tx + fminf((float)p.w, lw) + 1.0f;
-=======
         int cur = cursorApp >= 0 ? cursorApp : meio ? busca_codepoints(antes) : busca_codepoints(consulta);
         float pos = campoCursorPosicaoX(estilo, cur);
         float largura = (float)l.w;
@@ -2541,7 +2524,6 @@ static void desenhaCampo(Uint32 agora) {
             if (campoRolagem > maxRolagem) campoRolagem = maxRolagem;
             if (campoRolagem < 0.0f) campoRolagem = 0.0f;
           }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         }
         if (largura > maxW) {
           GfxRecorteAnt rec = gfx_recorte_dentro(tx - 1.0f, c.y + 4.0f, maxW + 4.0f, c.h - 8.0f);
@@ -2650,19 +2632,9 @@ static void desenhaRecentes(Uint32 agora, float dy) {
     float tinta = anim_mistura(235.0f, (float)ajustes_tinta_foco(), f) / 255.0f;
     float w;
     TxtLinha l = i < n
-<<<<<<< 2a6f33c22
-      ? txt_linha_corta_cru(TXT_AJ_SEG, buscasrec_termo(i), tinta, tinta, tinta, 255, maxW - 2.0f * BU_REC_PADX)
-      : buTelefone() ? txt_linha_corta(TXT_AJ_SEG, limpar, tinta, tinta, tinta, 255, maxW - 2.0f * BU_REC_PADX)
-                     : txt_linha(TXT_AJ_SEG, limpar, tinta, tinta, tinta, 255);
-||||||| 20df29935
-      ? txt_linha_corta(TXT_AJ_SEG, buscasrec_termo(i), tinta, tinta, tinta, 255, maxW - 2.0f * BU_REC_PADX)
-      : buTelefone() ? txt_linha_corta(TXT_AJ_SEG, limpar, tinta, tinta, tinta, 255, maxW - 2.0f * BU_REC_PADX)
-                     : txt_linha(TXT_AJ_SEG, limpar, tinta, tinta, tinta, 255);
-=======
-      ? txt_linha_corta(TXT_AJ_SEG, buscasrec_termo(i), 255, 255, 255, 255, maxW - 2.0f * BU_REC_PADX)
+      ? txt_linha_corta_cru(TXT_AJ_SEG, buscasrec_termo(i), 255, 255, 255, 255, maxW - 2.0f * BU_REC_PADX)
       : buTelefone() ? txt_linha_corta(TXT_AJ_SEG, limpar, 255, 255, 255, 255, maxW - 2.0f * BU_REC_PADX)
                      : txt_linha(TXT_AJ_SEG, limpar, 255, 255, 255, 255);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     w = (float)l.w + 2.0f * BU_REC_PADX;
     if (buTelefone()) w = fminf(w, maxW);
     if (x > BU_RES_X && x + w > BU_DIR) { x = BU_RES_X; y += BU_REC_LINHA; lin++; }

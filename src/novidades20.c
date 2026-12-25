@@ -692,189 +692,11 @@ static void desenhaTrilhoInferior(int ativoCap, int concluido, const char *dirBr
     if (aberto && !saindo) ponteiro_alvo(dx - 2.0f, y - 14.0f, dw + 4.0f, 32.0f, ponteiroNada, ptIr, i + 1, 0);
     dx += dw + 8.0f;
   }
-<<<<<<< 2a6f33c22
-  return nl * lead;
-}
-
-// --- HERO
-static void telaHero(float a, float dy) {
-  float y;
-  int i;
-  fundo("21.jpg", a);
-  gfx_veu_css((GfxRect){ 0, 0, NV_TELA_W, 260 }, 1, 1.0f, 1.0f, 0.5f * a);
-  marca(logoapp_caminho(logoapp_atual(), LOGO_F_HORIZONTAL), 96, 53 + dy, 230, 46, 0, a);
-  // O simbolo, com a luz violeta do mockup por tras.
-  gfx_rect((GfxRect){ 960 - 260, 70 + dy, 520, 420 }, 0, GFX_SOMBRA, 1, 0, 0, 0.5f, 0.47f, 0.31f, 1.0f, 0.32f * a);
-  marca(logoapp_caminho(logoapp_atual(), LOGO_F_SIMBOLO), 960, 92 + dy, 320, 330, 1, a);
-  { TxtLinha n = txt(TXT_W20_HERO, "Nuvio "), v = txt_linha(TXT_W20_HERO, N20_VERSAO, 138, 122, 255, 255);
-    float x = 960 - (n.w + v.w) * 0.5f;
-    txt_desenhar_alpha(n, x, 446 + dy, a);
-    txt_desenhar_alpha(v, x + n.w, 446 + dy, a); }
-  y = 610 + dy;
-  centrado(novo ? "Boas-vindas ao Nuvio Legacy+. Este tour mostra a 2.0; o capítulo Legacy+ do Guia de uso mostra o resto. Dá uns quatro minutos."
-                 : "Visual novo, servidores da sua casa e um monte de coisa que a gente tirou do caminho. Dá uns quatro minutos.",
-           TXT_G28R, 960, y, 1100, 42, 0.82f * a, 3);
-  { static const char *const R[3] = { "Começar o guia", "Só o que muda pra mim", "Ver depois" };
-    static const char *const IC[3] = { "aj_play", NULL, NULL };
-    float w = 0, x;
-    for (i = 0; i < 3; i++) w += botaoLarg(R[i], IC[i], 78, TXT_G26B) + (i ? 20 : 0);
-    x = 960 - w * 0.5f;
-    for (i = 0; i < 3; i++) {
-      float bw = botao(R[i], IC[i], x, 740 + dy, 78, TXT_G26B, focoHero == i && !saindo, a);
-      if (aberto && !saindo) ponteiro_alvo(x, 740 + dy, bw, 78, ptHeroFoco, ptHeroOk, i, 0);
-      x += bw + 20;
-    } }
-  { TxtLinha k = txt(TXT_G18R, "Seu aparelho"), d = txt_linha(TXT_AJ_16B, devNome(), 16, 18, 22, 255);
-    float w = k.w + 14 + d.w + 36, x = 960 - w * 0.5f;
-    txtMeio(k, x, 856 + dy, 40, 0.6f * a);
-    gfx_cor((GfxRect){ x + k.w + 14, 856 + dy, d.w + 36, 40 }, 0.5f, 1, 1, 1, 0.9f * a);
-    txtMeio(d, x + k.w + 32, 856 + dy, 40, a); }
-  dicas(a);
-}
-
-// --- CAPITULO
-static float etiqueta(const char *s, int tipoTag, float x, float y, float a) {
-  TxtLinha t;
-  float w;
-  char up[120];
-  idioma_maiusc_em(ajustes_idioma(), up, sizeof up, i18n(s));
-  if (tipoTag == TG_AMARELO) t = txt_linha(TXT_AJ_CAPS13, up, 36, 26, 2, 255);
-  else if (tipoTag == TG_ACENTO) t = txtT(TXT_AJ_CAPS13, up);
-  else t = txt_linha(TXT_AJ_CAPS13, up, 255, 255, 255, 255);
-  w = t.w + 20;
-  if (a > 0) {
-    float ar, ag, ab;
-    acento(&ar, &ag, &ab);
-    if (tipoTag == TG_AMARELO) gfx_cor((GfxRect){ x, y, w, 26 }, 0.5f, 0.949f, 0.804f, 0.392f, a);
-    else if (tipoTag == TG_ACENTO) gfx_cor((GfxRect){ x, y, w, 26 }, 0.5f, ar, ag, ab, a);
-    else gfx_cor((GfxRect){ x, y, w, 26 }, 0.5f, 1, 1, 1, 0.16f * a);
-    txtMeio(t, x + 10, y, 26, a);
-  }
-  return w;
-}
-static float faixaItem(int k, int c) {
-  return k == c ? 20 + 22 + 9 + (float)txt_largura(TXT_AJ_16B, CAP[k].nome) + 20 : 50;
-}
-static void faixa(int c, float a) {
-  GfxRect r = { 96, 858, 1728, 104 };
-  float x = r.x + 20;
-  int i = 1;
-  ilhaM(r, 34, a);
-  while (i < nLista - 2) {
-    int g = CAP[lista[i]].g, j, ini = i;
-    float wi = 0, wl = capsLarg(TXT_AJ_MINI12, GRUPO[g], 2.2f) + 4, gx = x;
-    for (j = i; j < nLista - 2 && CAP[lista[j]].g == g; j++) wi += faixaItem(lista[j], c) + (j > i ? 6 : 0);
-    caps(TXT_AJ_MINI12, GRUPO[g], 2.2f, x + 4, r.y + 14, TX, 0.5f * a);
-    for (j = ini; j < nLista - 2 && CAP[lista[j]].g == g; j++) {
-      int k = lista[j];
-      float y = r.y + 44, w = faixaItem(k, c);
-      if (j > ini) gx += 6;
-      if (k == c) {
-        TxtLinha t = txtT(TXT_AJ_16B, CAP[k].nome);
-        pilulaAc((GfxRect){ gx, y, w, 48 }, a);
-        iconeT(CAP[k].ic, (GfxRect){ gx + 20, y + 13, 22, 22 }, a);
-        txtMeio(t, gx + 51, y, 48, a);
-      } else icone(CAP[k].ic, (GfxRect){ gx + 14, y + 13, 22, 22 }, 0.62f * a);
-      if (aberto && !saindo) ponteiro_alvo(gx, y, w, 48, ponteiroNada, ptIr, j, 0);
-      gx += w;
-    }
-    x += (wi > wl ? wi : wl) + 26;
-    i = j;
-||||||| 20df29935
-  return nl * lead;
-}
-
-// --- HERO
-static void telaHero(float a, float dy) {
-  float y;
-  int i;
-  fundo("21.jpg", a);
-  gfx_veu_css((GfxRect){ 0, 0, NV_TELA_W, 260 }, 1, 1.0f, 1.0f, 0.5f * a);
-  marca(logoapp_caminho(logoapp_atual(), LOGO_F_HORIZONTAL), 96, 53 + dy, 230, 46, 0, a);
-  // O simbolo, com a luz violeta do mockup por tras.
-  gfx_rect((GfxRect){ 960 - 260, 70 + dy, 520, 420 }, 0, GFX_SOMBRA, 1, 0, 0, 0.5f, 0.47f, 0.31f, 1.0f, 0.32f * a);
-  marca(logoapp_caminho(logoapp_atual(), LOGO_F_SIMBOLO), 960, 92 + dy, 320, 330, 1, a);
-  { TxtLinha n = txt(TXT_W20_HERO, "Nuvio "), v = txt_linha(TXT_W20_HERO, N20_VERSAO, 138, 122, 255, 255);
-    float x = 960 - (n.w + v.w) * 0.5f;
-    txt_desenhar_alpha(n, x, 446 + dy, a);
-    txt_desenhar_alpha(v, x + n.w, 446 + dy, a); }
-  y = 610 + dy;
-  centrado(novo ? "Boas-vindas ao Nuvio. Este tour mostra o que a 2.0 trouxe; o resto do app está no Guia de uso. Dá uns quatro minutos."
-                 : "Visual novo, servidores da sua casa e um monte de coisa que a gente tirou do caminho. Dá uns quatro minutos.",
-           TXT_G28R, 960, y, 1100, 42, 0.82f * a, 3);
-  { static const char *const R[3] = { "Começar o guia", "Só o que muda pra mim", "Ver depois" };
-    static const char *const IC[3] = { "aj_play", NULL, NULL };
-    float w = 0, x;
-    for (i = 0; i < 3; i++) w += botaoLarg(R[i], IC[i], 78, TXT_G26B) + (i ? 20 : 0);
-    x = 960 - w * 0.5f;
-    for (i = 0; i < 3; i++) {
-      float bw = botao(R[i], IC[i], x, 740 + dy, 78, TXT_G26B, focoHero == i && !saindo, a);
-      if (aberto && !saindo) ponteiro_alvo(x, 740 + dy, bw, 78, ptHeroFoco, ptHeroOk, i, 0);
-      x += bw + 20;
-    } }
-  { TxtLinha k = txt(TXT_G18R, "Seu aparelho"), d = txt_linha(TXT_AJ_16B, devNome(), 16, 18, 22, 255);
-    float w = k.w + 14 + d.w + 36, x = 960 - w * 0.5f;
-    txtMeio(k, x, 856 + dy, 40, 0.6f * a);
-    gfx_cor((GfxRect){ x + k.w + 14, 856 + dy, d.w + 36, 40 }, 0.5f, 1, 1, 1, 0.9f * a);
-    txtMeio(d, x + k.w + 32, 856 + dy, 40, a); }
-  dicas(a);
-}
-
-// --- CAPITULO
-static float etiqueta(const char *s, int tipoTag, float x, float y, float a) {
-  TxtLinha t;
-  float w;
-  char up[120];
-  idioma_maiusc_em(ajustes_idioma(), up, sizeof up, i18n(s));
-  if (tipoTag == TG_AMARELO) t = txt_linha(TXT_AJ_CAPS13, up, 36, 26, 2, 255);
-  else if (tipoTag == TG_ACENTO) t = txtT(TXT_AJ_CAPS13, up);
-  else t = txt_linha(TXT_AJ_CAPS13, up, 255, 255, 255, 255);
-  w = t.w + 20;
-  if (a > 0) {
-    float ar, ag, ab;
-    acento(&ar, &ag, &ab);
-    if (tipoTag == TG_AMARELO) gfx_cor((GfxRect){ x, y, w, 26 }, 0.5f, 0.949f, 0.804f, 0.392f, a);
-    else if (tipoTag == TG_ACENTO) gfx_cor((GfxRect){ x, y, w, 26 }, 0.5f, ar, ag, ab, a);
-    else gfx_cor((GfxRect){ x, y, w, 26 }, 0.5f, 1, 1, 1, 0.16f * a);
-    txtMeio(t, x + 10, y, 26, a);
-  }
-  return w;
-}
-static float faixaItem(int k, int c) {
-  return k == c ? 20 + 22 + 9 + (float)txt_largura(TXT_AJ_16B, CAP[k].nome) + 20 : 50;
-}
-static void faixa(int c, float a) {
-  GfxRect r = { 96, 858, 1728, 104 };
-  float x = r.x + 20;
-  int i = 1;
-  ilhaM(r, 34, a);
-  while (i < nLista - 2) {
-    int g = CAP[lista[i]].g, j, ini = i;
-    float wi = 0, wl = capsLarg(TXT_AJ_MINI12, GRUPO[g], 2.2f) + 4, gx = x;
-    for (j = i; j < nLista - 2 && CAP[lista[j]].g == g; j++) wi += faixaItem(lista[j], c) + (j > i ? 6 : 0);
-    caps(TXT_AJ_MINI12, GRUPO[g], 2.2f, x + 4, r.y + 14, TX, 0.5f * a);
-    for (j = ini; j < nLista - 2 && CAP[lista[j]].g == g; j++) {
-      int k = lista[j];
-      float y = r.y + 44, w = faixaItem(k, c);
-      if (j > ini) gx += 6;
-      if (k == c) {
-        TxtLinha t = txtT(TXT_AJ_16B, CAP[k].nome);
-        pilulaAc((GfxRect){ gx, y, w, 48 }, a);
-        iconeT(CAP[k].ic, (GfxRect){ gx + 20, y + 13, 22, 22 }, a);
-        txtMeio(t, gx + 51, y, 48, a);
-      } else icone(CAP[k].ic, (GfxRect){ gx + 14, y + 13, 22, 22 }, 0.62f * a);
-      if (aberto && !saindo) ponteiro_alvo(gx, y, w, 48, ponteiroNada, ptIr, j, 0);
-      gx += w;
-    }
-    x += (wi > wl ? wi : wl) + 26;
-    i = j;
-=======
   if (dirBruto && dirBruto[0]) {
     TxtLinha dir = txt_linha_corta_bruta(TXT_PAPEL_CAPTION, dirBruto,
                                          GFX_TOK_BYTES(NV_C_GLASS_FG), 255, 520.0f);
     txt_desenhar_alpha(dir, 1850.0f - (float)dir.w, 1022.5f - (float)dir.h * 0.5f,
                        a * GFX_TOK_A(NV_C_GLASS_FG_66));
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
 }
 
@@ -1025,7 +847,7 @@ static void telaHero(float a, int ocultarRelogio) {
   y += txt_bloco_corta(TXT_PAPEL_HERO, "Nova Home, ilha do relógio e Sense.",
                        GFX_TOK_BYTES(NV_C_GLASS_FG), x, y, wCol, 57.0f, a, 3) + 16.0f;
   y += txt_bloco_corta(TXT_PAPEL_BODY_L,
-                       novo ? "Boas-vindas ao Nuvio 2.0. Pare quando quiser — o guia fica em Ajustes › Sobre e ajuda."
+                       novo ? "Boas-vindas ao Nuvio Legacy+. Este tour mostra a 2.0; o capítulo Legacy+ do Guia de uso mostra o resto. Dá uns quatro minutos."
                             : "Explore o que mudou no seu ritmo. Pare quando quiser — este guia fica em Ajustes › Sobre e ajuda.",
                        GFX_TOK_BYTES(NV_C_GLASS_FG), x, y, wCol, 32.0f,
                        a * GFX_TOK_A(NV_C_GLASS_FG_66), 3) + 36.0f;
@@ -1428,16 +1250,8 @@ static float n20TelefoneConteudo(float x, float y, float w, float a) {
   if (t == N20_HERO) {
     y += telefonecartao_titulo("Novidades do Nuvio 2.0", x, y, w, a);
     y += telefonecartao_texto(TXT_G28R,
-<<<<<<< 2a6f33c22
        novo ? "Boas-vindas ao Nuvio Legacy+. Este tour mostra a 2.0; o capítulo Legacy+ do Guia de uso mostra o resto. Dá uns quatro minutos."
-            : "Visual novo, servidores da sua casa e um monte de coisa que a gente tirou do caminho. Dá uns quatro minutos.",
-||||||| 20df29935
-       novo ? "Boas-vindas ao Nuvio. Este tour mostra o que a 2.0 trouxe; o resto do app está no Guia de uso. Dá uns quatro minutos."
-            : "Visual novo, servidores da sua casa e um monte de coisa que a gente tirou do caminho. Dá uns quatro minutos.",
-=======
-       novo ? "Boas-vindas ao Nuvio 2.0. Pare quando quiser — o guia fica em Ajustes › Sobre e ajuda."
             : "Pare quando quiser — o guia fica em Ajustes › Sobre e ajuda.",
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
        x, y, w, 42, .82f * a) + 24;
   } else if (t >= 0) {
     const Cap *C = &CAP[t]; char capitulo[96];

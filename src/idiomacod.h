@@ -24,16 +24,10 @@ enum { IDIOMA_PT = 0, IDIOMA_EN = 1, IDIOMA_RO = 2, IDIOMA_UK = 3, IDIOMA_RU = 4
        IDIOMA_BG = 23, IDIOMA_EL = 24, IDIOMA_ID = 25, IDIOMA_VI = 26, IDIOMA_JA = 27,
        IDIOMA_ZHCN = 28, IDIOMA_ZHTW = 29,
        IDIOMA_AR = 30,
-<<<<<<< 2a6f33c22
-       IDIOMA_FIL = 31,   // Filipino (Tagalog), 2026-12
-       IDIOMA_KO = 32,    // coreano, 2026-12 (fonte: ESC_COREANO em text.c)
-       IDIOMA_N = 33 };
-||||||| 20df29935
-       IDIOMA_N = 31 };
-=======
-       IDIOMA_CA = 31,
-       IDIOMA_N = 32 };
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+       IDIOMA_CA = 31,    // catalao
+       IDIOMA_FIL = 32,   // Filipino (Tagalog), 2026-12
+       IDIOMA_KO = 33,    // coreano, 2026-12 (fonte: ESC_COREANO em text.c)
+       IDIOMA_N = 34 };
 
 // Codigo ISO 639-1 do idioma da interface ("pt", "en", "ro", "uk", "ru", "fr",
 // "de", "es", "it", "nl"... "ja", "zh"). O portugues europeu tambem e "pt", o
@@ -71,13 +65,9 @@ static inline const char *idioma_iso(int idioma) {
     case IDIOMA_JA: return "ja";
     case IDIOMA_ZHCN: case IDIOMA_ZHTW: return "zh";
     case IDIOMA_AR: return "ar";
-<<<<<<< 2a6f33c22
+    case IDIOMA_CA: return "ca";
     case IDIOMA_FIL: return "tl";   // TMDB/ISO 639-1: Tagalog
     case IDIOMA_KO: return "ko";
-||||||| 20df29935
-=======
-    case IDIOMA_CA: return "ca";
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     default:        return "pt";   // IDIOMA_PT e IDIOMA_PTPT
   }
 }
@@ -208,13 +198,9 @@ static inline const char *idioma_mes_curto(int idioma, int m0) {
     case IDIOMA_VI: return VI[m0];
     case IDIOMA_JA: case IDIOMA_ZHCN: case IDIOMA_ZHTW: return CJK[m0];
     case IDIOMA_AR: return AR[m0];
-<<<<<<< 2a6f33c22
+    case IDIOMA_CA: return CA[m0];
     case IDIOMA_FIL: return FIL[m0];
     case IDIOMA_KO: return KO[m0];
-||||||| 20df29935
-=======
-    case IDIOMA_CA: return CA[m0];
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     default:        return PT[m0];
   }
 }

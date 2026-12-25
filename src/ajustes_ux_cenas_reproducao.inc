@@ -558,21 +558,12 @@ static void rPacoteRem(void) {   // um pacote sai e os outros fecham o espaco
 
 // --- som e video desta TV ---------------------------------------------------------------
 static void rDts(void) {   // DTS -> estereo (2 caixas) ou 5.1 (6 caixas); .tpk desligado: so a TV
-<<<<<<< 2a6f33c22
 #ifdef NV_ANDROID
   int s51 = valor[AJ_DTS_AC3] < 6, i;   // Android: Automatico..Dolby Digital+ 5.1 = multicanal; 6 DD 2.0, 7 Estereo
 #else
-  int s51 = valor[AJ_DTS_AC3] == 1, i;
-#endif
-||||||| 20df29935
-#ifdef NV_ANDROID
-  int s51 = valor[AJ_DTS_AC3] == 0, i;   // Android: 0 = Original (todos os canais), 1 = Estereo
 #else
-  int s51 = valor[AJ_DTS_AC3] == 1, i;
-#endif
-=======
   int s51 = ajustes_dts_ac3(), i;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+#endif
   float o = ajc_onda(1.2f);
   ajcSelo("DTS", 90, 26, 16, 0, 1);
   if (ajustes_dts_desligado()) {   // Off: no DTS/TrueHD conversion; the source reaches the TV player as is

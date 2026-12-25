@@ -1959,7 +1959,7 @@ int cat_salvar_progresso_id(const char *imdb, const char *tipo, double posSeg, d
   int ok;
   if (!imdb || !imdb[0] || durSeg <= 1.0) return 0;
   snprintf(id, sizeof id, "%s", imdb);
-  if (!jfid_e(id)) {
+  if (!id_privado(id)) {
     // O id do video do episodio pela copia do MESMO tipo (o filme homonimo
     // nao e fonte), sob a trava so pelo tempo de copiar o texto: o arquivo
     // abaixo e gravado FORA da trava do catalogo.
@@ -1978,7 +1978,7 @@ int cat_salvar_progresso_id(const char *imdb, const char *tipo, double posSeg, d
   catTravar();
   ok = aplicarPorIdTravado(id, tipo, posSeg, durSeg, temporada, episodio);
   pthread_mutex_unlock(&pubTrava);
-  return ok || !jfid_e(id);
+  return ok || !id_privado(id);
 }
 
 void cat_aplicar_progresso(int indice, double posSeg, double durSeg, int temporada, int episodio) {
@@ -2545,19 +2545,11 @@ int cat_salvar_progresso_ep(int indice, double posSeg, double durSeg, int tempor
   // server's own check-ins (jellyfin.c) are their authority, and an opaque
   // server id would sync to every device of the account. The card still
   // shows the new position in this session.
-<<<<<<< 2a6f33c22
   if (id_privado(itens[indice].imdb)) { cat_aplicar_progresso(indice, posSeg, durSeg, temporada, episodio); return 1; }
-  if (!prog_gravar_local(itens[indice].imdb, temporada, episodio, posSeg, durSeg, tocou)) return 0;
-||||||| 20df29935
-  if (jfid_e(itens[indice].imdb)) { cat_aplicar_progresso(indice, posSeg, durSeg, temporada, episodio); return 1; }
-  if (!prog_gravar_local(itens[indice].imdb, temporada, episodio, posSeg, durSeg, tocou)) return 0;
-=======
-  if (jfid_e(itens[indice].imdb)) { cat_aplicar_progresso(indice, posSeg, durSeg, temporada, episodio); return 1; }
   if (episodio > 0) cat_id_stream(indice, temporada, episodio, videoId, sizeof videoId);
   if (!prog_gravar_local_video(itens[indice].imdb, temporada, episodio,
                                posSeg, durSeg, tocou,
                                videoId[0] ? videoId : NULL)) return 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   cat_aplicar_progresso(indice, posSeg, durSeg, temporada, episodio);
   return 1;
 }

@@ -31,15 +31,11 @@
 #include <time.h>
 #include <math.h>
 #include <sys/stat.h>
-<<<<<<< 2a6f33c22
 #include <unistd.h>
 #ifdef NV_ANDROID
 #include "android.h"
 #endif
-||||||| 20df29935
-=======
 #include "folhatv.h"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -198,7 +194,6 @@ const char *registro_arquivo(void) {
 #endif
 }
 
-<<<<<<< 2a6f33c22
 void registro_esquecer(void) {
 #ifdef __EMSCRIPTEN__
   EM_ASM({
@@ -226,13 +221,6 @@ void registro_esquecer(void) {
 // debrid viaja no CAMINHO da URL, e este painel aparece na TV da sala. So
 // mascara quando o caminho tem 4 bytes ou mais (o tamanho de "/…" em UTF-8):
 // a substituicao nunca cresce a linha.
-||||||| 20df29935
-// Corta a URL no HOST. Ver a nota de privacidade em registro.h: a chave do
-// debrid viaja no CAMINHO da URL, e este painel aparece na TV da sala. So
-// mascara quando o caminho tem 4 bytes ou mais (o tamanho de "/…" em UTF-8):
-// a substituicao nunca cresce a linha.
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static void mascarar(char *s) {
   char *p = s;
   while ((p = strstr(p, "://")) != NULL) {

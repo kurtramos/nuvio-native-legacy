@@ -10,8 +10,8 @@ static int lsLeva(int op);   // ajustes.c: os ajustes que a LegaSync leva
 // filename; neither JSON property names nor a remote path reach filesystem APIs.
 static int ajusteAparelho(int op) {
   switch (op) {
-    case AJ_DV7: case AJ_SOURCE_BADGE_POSITION: case AJ_DV7_MAPPING: case AJ_DV_AUDIO: case AJ_MP4_BD_TEST: return 0;
-    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE: case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO: case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: return 0;
+    case AJ_DV7: case AJ_SOURCE_BADGE_POSITION: case AJ_DV7_MAPPING: case AJ_DV_AUDIO: case AJ_DV_AUDIO_FIXO: case AJ_MP4_BD_TEST: return 0;
+    case AJ_EXT_AUDIO: case AJ_EXT_AUDIO_CACHE: case AJ_EXT_AUDIO_PASSO: case AJ_EXT_AUDIO_GRANDE: case AJ_EXT_AUDIO_MODO: case AJ_EXT_AUDIO_SERIE: case AJ_EXT_AUDIO_SEGUIR: case AJ_EXT_AUDIO_AVISO: case AJ_EXT_AUDIO_AUTO: case AJ_EXT_AUDIO_COPIAS: case AJ_EXT_AUDIO_ORDEM: case AJ_EXT_AUDIO_BUFOR: return 0;
     case AJ_UPDATE_NOTIFICATIONS: case AJ_REMEMBER_PROFILE: return 0;
     case AJ_SHOW_SKIP_INTRO: case AJ_SHOW_SKIP_RECAP: case AJ_SHOW_SKIP_CREDITS: return 0;
     case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_FUNDO:
@@ -253,6 +253,7 @@ static char *ajustesDeviceSnapshot(void) {
   jsw_ci(&w, "c_library_chosen", bibliotecaFonteEscolhida);
   jsw_ci(&w, "c_language_source", idiomaFonteGravada);
   jsw_ci(&w, "c_escalaTextoVersaoLocal", ESCALA_TEXTO_VERSAO);
+  jsw_ci(&w, "c_idiomaListaVersaoLocal", 2);
   jsw_obj_fim(&w);
   char order[EX_NFONTES * 8] = ""; size_t n = 0;
   for (int i = 0; i < EX_NFONTES; i++) n += (size_t)snprintf(order + n, sizeof order - n, "%d ", ajustes_nota_fonte(i));
@@ -311,43 +312,37 @@ static int ajustesDeviceAplicar(const char *json) {
   }
   ajustesSnapshotAtual();
   if (ajJsonGet(dev, end, "values", &values, &ve)) {
-<<<<<<< 2a6f33c22
     unsigned marcas = 0;
     for (int i = 0; i < PADRAO_NOVO_N; i++) {
       char key[96]; snprintf(key, sizeof key, "c_%s", PADRAO_NOVO[i].marca);
       if (ajJsonGet(values, ve, key, &v, &f)) marcas |= 1u << i;
     }
-    for (int i = 0; i < AJ_N; i++) if (ajusteAparelho(i) && !(lsAj && lsLeva(i))) {
-||||||| 20df29935
-    for (int i = 0; i < AJ_N; i++) if (ajusteAparelho(i)) {
-=======
-    int escalaVersao = 0;
+    int escalaVersao = 0, idiomaLista = ajJsonGet(values, ve, "c_idiomaListaVersaoLocal", &v, &f);
     if (ajJsonGet(values, ve, "c_escalaTextoVersaoLocal", &v, &f)) {
       char *tail; long n = strtol(v, &tail, 10);
       if (tail == f && n >= 0 && n <= INT_MAX) escalaVersao = (int)n;
     }
-    for (int i = 0; i < AJ_N; i++) if (ajusteAparelho(i)) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    for (int i = 0; i < AJ_N; i++) if (ajusteAparelho(i) && !(lsAj && lsLeva(i))) {
       char key[96]; snprintf(key, sizeof key, "c_%s", CHAVE[i]);
       int legacyOpacity = 0;
       if (!ajJsonGet(values, ve, key, &v, &f)) {
-        if (i != AJ_LEG2_OPACIDADE ||
-            !ajJsonGet(values, ve, "c_legenda2OpacidadeLocal", &v, &f)) continue;
-        legacyOpacity = 1;
+        if (i != AJ_LEG2_OPACIDADE) continue;
+        // Os passos de 10% do Legacy+ de antes da 2.1, e os quatro de antes deles.
+        if (ajJsonGet(values, ve, "c_legenda2OpacidadePctLocal", &v, &f)) legacyOpacity = 2;
+        else if (ajJsonGet(values, ve, "c_legenda2OpacidadeLocal", &v, &f)) legacyOpacity = 1;
+        else continue;
       }
       char *tail; long num = strtol(v, &tail, 10);
       if (tail != f || num < INT_MIN || num > INT_MAX) continue;
-<<<<<<< 2a6f33c22
-      int next = limita(i, padraoDaCopia(i, (int)num, marcas));
-||||||| 20df29935
-      int next = limita(i, (int)num);
-=======
-      if (legacyOpacity && (num < 0 || num > 4)) continue;
-      int next = legacyOpacity ? leg_opacidade_secundaria_migrar((int)num) : limita(i, (int)num);
+      if (legacyOpacity == 1 && (num < 0 || num > 4)) continue;
+      if (legacyOpacity == 2 && (num < 0 || num > 10)) continue;
+      int next = legacyOpacity == 2 ? (num ? 1 + leg_opacidade_modo((int)num * 10) : 0)
+               : legacyOpacity ? leg_opacidade_secundaria_migrar((int)num) : limita(i, padraoDaCopia(i, (int)num, marcas));
+      // Copia de um Legacy+ de antes da 2.1: o Catala entrou na lista antes do Filipino e do Coreano.
+      if (i == AJ_IDIOMA && marcas && !idiomaLista && next > IDIOMA_CA && next < IDIOMA_N) next++;
       if (i == AJ_VIDRO && next == 0 && layout_tv_ativo()) next = 2;
       if (i == AJ_ESCALA_TEXTO && escalaVersao < ESCALA_TEXTO_VERSAO && next == 0)
         next = valorPadrao[AJ_ESCALA_TEXTO];
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       if (next != valor[i]) { valor[i] = next; changed++; }
     }
     struct { const char *key; int *value; int min, max; } extra[] = {

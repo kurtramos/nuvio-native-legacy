@@ -22,14 +22,8 @@ static int testSleep(const struct timespec *req, struct timespec *rem) {
 static int calls, failCount, failStatus, writes;
 static const char *transport;
 static char firstBody[2048], firstBearer[3000], lastPath[300];
-<<<<<<< 2a6f33c22
 static int rejectSignup, deviceOk;
-||||||| 20df29935
-static int rejectSignup;
-=======
-static int rejectSignup;
 static int bumpNoPrimeiroEnvio;   // simula o e-mail manual chegando com o 1o HTTP do QR no ar
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int nuvem_pronta(void) { return 1; }
 const char *nuvem_base_login(void) { return "https://example.test/tv"; }
 const char *nuvem_base_link(void) { return "https://example.test/link"; }
@@ -81,16 +75,8 @@ char *nuvem_post(const char *path, const char *body, const char *bearer, int *st
 char *nuvem_rpc_com(const char *f, const char *b, const char *t, int *s) { return nuvem_post(f, b, t, s); }
 char *nuvem_tabela(const char *a, const char *b, const char *c, int *s) { return nuvem_post(a, b, c, s); }
 static void reset(int st, const char *err, int failures) {
-<<<<<<< 2a6f33c22
-  calls = waits = writes = 0; failStatus = st; transport = err; failCount = failures;
-  limpar(); estado = SES_DESLOGADO; emailPedido = rejectSignup = deviceOk = 0;
-||||||| 20df29935
-  calls = waits = writes = 0; failStatus = st; transport = err; failCount = failures;
-  limpar(); estado = SES_DESLOGADO; emailPedido = rejectSignup = 0;
-=======
   calls = waits = writes = 0; sleepMsTotal = 0; failStatus = st; transport = err; failCount = failures;
-  limpar(); estado = SES_DESLOGADO; emailPedido = rejectSignup = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  limpar(); estado = SES_DESLOGADO; emailPedido = rejectSignup = deviceOk = 0;
   erro[0] = erroEmail[0] = 0;
 }
 static LoginPedido *pedidoTeste(void) {

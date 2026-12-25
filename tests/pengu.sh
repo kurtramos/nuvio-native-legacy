@@ -11,13 +11,7 @@ cc "${flags[@]}" -DPENGU_ADDONS tests/pengu.c src/js.c src/addonevent.c src/watc
 "$dir/manifest"
 
 # Includes streams.c; everything outside the offer filter is dead-stripped.
-<<<<<<< 2a6f33c22
-srcs=(tests/pengu.c src/stream_parse.c src/clearkey.c src/cachemarca.c src/dobra.c src/streams.c src/fontesmortas.c src/js.c src/badges.c src/streamfit.c src/naovideo.c)
-||||||| 20df29935
-srcs=(tests/pengu.c src/stream_parse.c src/cachemarca.c src/dobra.c src/streams.c src/fontesmortas.c src/js.c src/badges.c src/streamfit.c src/naovideo.c)
-=======
-srcs=(tests/pengu.c src/stream_parse.c src/cachemarca.c src/dobra.c src/streams.c src/fontesmortas.c src/js.c src/addonevent.c src/badges.c src/streamfit.c src/naovideo.c)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+srcs=(tests/pengu.c src/stream_parse.c src/clearkey.c src/cachemarca.c src/dobra.c src/streams.c src/fontesmortas.c src/js.c src/addonevent.c src/badges.c src/streamfit.c src/naovideo.c)
 cc "${flags[@]}" "${srcs[@]}" -o "$dir/streams"
 "$dir/streams"
 
@@ -86,13 +80,7 @@ int main(void) {
   return hidden == 27 ? 1 : 0;
 }
 C
-<<<<<<< 2a6f33c22
-cc "${flags[@]}" "$dir/pengu206.c" src/stream_parse.c src/clearkey.c src/cachemarca.c src/dobra.c src/fontesmortas.c src/js.c src/badges.c src/streamfit.c src/naovideo.c src/fontefiltro.c src/linguas.c -o "$dir/pengu206"
-||||||| 20df29935
-cc "${flags[@]}" "$dir/pengu206.c" src/stream_parse.c src/cachemarca.c src/dobra.c src/fontesmortas.c src/js.c src/badges.c src/streamfit.c src/naovideo.c src/fontefiltro.c src/linguas.c -o "$dir/pengu206"
-=======
-cc "${flags[@]}" "$dir/pengu206.c" src/stream_parse.c src/cachemarca.c src/dobra.c src/fontesmortas.c src/js.c src/addonevent.c src/badges.c src/streamfit.c src/naovideo.c src/fontefiltro.c src/linguas.c -o "$dir/pengu206"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+cc "${flags[@]}" "$dir/pengu206.c" src/stream_parse.c src/clearkey.c src/cachemarca.c src/dobra.c src/fontesmortas.c src/js.c src/addonevent.c src/badges.c src/streamfit.c src/naovideo.c src/fontefiltro.c src/linguas.c -o "$dir/pengu206"
 if "$dir/pengu206"; then
   echo "FAIL: copied v2.0.6 predicate now passes" >&2
   exit 1

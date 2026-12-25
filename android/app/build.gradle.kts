@@ -31,6 +31,8 @@ val (vx, vy, vz) = partesVersao
 // no versionCode, para cada beta ser mais nova que a anterior.
 val vw = partesVersao.getOrNull(3)
 
+val sufixoTeste = System.getenv("NUVIO_APP_SUFIXO") ?: ""
+
 android {
     namespace = "space.nuvio.nativelegacy"
     compileSdk = 35
@@ -42,7 +44,9 @@ android {
         // (.strictdebug). O namespace acima NAO muda: as classes Kotlin, os
         // simbolos JNI (Java_space_nuvio_nativelegacy_*), os aliases Icone_* e
         // o MiniaturaMotor sao procurados por esse nome.
-        applicationId = "space.nuvio.legacyplus"
+        // NUVIO_APP_SUFIXO (ex.: ".v21"): APK de teste que instala AO LADO do app de
+        // todo dia, sem tocar nos dados dele. Vazio = o app de verdade.
+        applicationId = "space.nuvio.legacyplus" + sufixoTeste
         minSdk = 24
         targetSdk = 35
         versionCode = if (vw != null) (vx * 10000 + vy * 100 + vz) * 10000 + vw else vx * 10000 + vy * 100 + vz

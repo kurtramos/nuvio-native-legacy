@@ -4702,7 +4702,6 @@ static void vitDesenhar(float a, float x0) {
 #endif
 }
 
-<<<<<<< 2a6f33c22
 // Na Vitrine o botao da exibicao mora no canto da ilha. A linha e fixa: cabCy, antes do primeiro
 // quadro, ainda e o da colecao anterior, e a ilha pulava ao abrir.
 float vertudo_ilha_fim(void) {
@@ -4716,8 +4715,8 @@ float vertudo_ilha_fim(void) {
     if (nAbas()) return (VT_AB_Y + VT_AB_H) * e;
   }
   return (cy + meio) * e;
-||||||| 20df29935
-=======
+}
+
 // --- B8 VER TUDO + B8-M1 (Fluxo 06, Lote 4B) --------------------------------
 static unsigned vtCorAlfa(unsigned tok, float mult) {
   if (mult < 0.0f) mult = 0.0f;
@@ -6141,7 +6140,6 @@ static void vtB8Desenhar(float a, Uint32 agora) {
 
   /* Painel lateral (1320, 140) 552x892 com arte, logo, meta, sinopse e acoes. */
   if (vtPanA > 0.01f) vtB8DesenharPainel(a * vtPanA, n, agora);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 void vertudo_desenhar(Uint32 agora) {

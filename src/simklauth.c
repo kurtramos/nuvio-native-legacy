@@ -206,15 +206,9 @@ unsigned long long simklauth_nota_copiar(int p, const char *cliente, char *vincu
 static void zerarEstado(void) {
   credGeracao++;
   token[0] = userCode[0] = url[0] = erro[0] = 0;
-<<<<<<< 2a6f33c22
   deviceCode[0] = 0;
-  tokenNovo = 0;
-||||||| 20df29935
-  tokenNovo = 0;
-=======
   tokenNovo = notaEpocaPendente = 0;
   notaEpoca[0] = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   comecouMs = 0;
   falhasSeguidas = 0;
   estado = SMK_PARADO;

@@ -30,21 +30,14 @@
 #include "marco.h"
 #include "nv_ticks.h"
 #include "streams.h"
-<<<<<<< 2a6f33c22
 #include "clearkey.h"
-||||||| 20df29935
-=======
+#include "som.h"
 #include "juntos.h"
 #include "janela_recorte.h"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include "video.h"
 #include "trailer.h"
 #include "player.h"
-<<<<<<< 2a6f33c22
 #include "livetv_regras.h"
-||||||| 20df29935
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include "mediaurl.h"
 #include "ajustes.h"
 #include "barraspretas.h"
@@ -90,7 +83,6 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <time.h>
-<<<<<<< 2a6f33c22
 #ifdef NV_ASS_LIBASS
 #include "mkv.h"
 #include "mkvass.h"
@@ -115,16 +107,6 @@
 #include "som.h"
 #include <stdatomic.h>
 #endif
-||||||| 20df29935
-#ifdef NV_ASS_LIBASS
-#include "mkv.h"
-#include "mkvass.h"
-#include "faixasmkv.h"
-#include "assrender.h"
-#include "video_dvretry.h"   // nv_url_e_mp4
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // --- ponte JNI ---------------------------------------------------------------
 #define NV_CLASSE "space/nuvio/nativelegacy/NvPlayer"
@@ -150,7 +132,6 @@ static jmethodID mNoite;
 static jmethodID mTitulo, mDescartar, mMorno, mQuadro;
 // #202 (opcional, como os de cima): velocidade(centesimos). Casca sem ele =
 // sem a linha da velocidade.
-<<<<<<< 2a6f33c22
 static jmethodID mVelocidade, mQualidadeMax;
 // Live resolution cap (faixas): Kotlin builds a new ExoPlayer per open, so a cap
 // sent to the old player is gone. qualEnviada = what THIS player has (0 at each
@@ -161,32 +142,22 @@ static int qualMaxPedida, qualEnviada;
 // Legacy+ step 3 (opcional): som(int[]) -- equalizador, reforco, normalizacao
 // e pular silencio da reproducao que abre (som.h).
 static jmethodID mSom, mRecorte;
-// Reserva por audio da sincronia de legenda (06/11, opcional): casca sem
-// estes metodos = plataforma sem audio (o plano so tem a faixa embutida).
-||||||| 20df29935
-static jmethodID mVelocidade;
-// Reserva por audio da sincronia de legenda (06/11, opcional): casca sem
-// estes metodos = plataforma sem audio (o plano so tem a faixa embutida).
-=======
-static jmethodID mVelocidade;
 // Audio from another source (AudioDeOutraFonte.kt; optional as a set): a shell
 // without them never registers the track reader, and the menus stay hidden.
 static jmethodID mOutroAudio, mDoadorAjustar, mDoadorSondar, mDoadorSondaResultado, mDoadorSondaCancelar,
                  mDoadorCasar, mDoadorCasarParar;
 
+// Reserva por audio da sincronia de legenda (06/11, opcional): casca sem
+// estes metodos = plataforma sem audio (o plano so tem a faixa embutida).
 #ifdef LEGSYNC_AUDIO_TRECHOS
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static jmethodID mAudioSyncArmar, mAudioSyncAssumir, mAudioSyncParar;
 static void ligarReservaAudio(void);
-<<<<<<< 2a6f33c22
+#endif
 #ifdef NV_AND_DOADOR
 // The donor (CONTRACT section 2): doadorAbrir(url, cab, donorTrackId, posMs): Boolean,
 // doadorFechar(posMs), doadorMapa(k, desloc, ini[], fim[], desl[], origem[], arqId, seekInPlace),
 // doadorEscolher(donorTrackId, fileTrackId). A shell without them: no donor.
 static jmethodID mDoadorAbrir, mDoadorFechar, mDoadorMapa, mDoadorEscolher;
-||||||| 20df29935
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif
 
 JNIEXPORT jboolean JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioSyncDisponivel(JNIEnv *env, jclass cls) {
@@ -243,19 +214,13 @@ static int resolverMetodosEm(JNIEnv *env, jclass cls) {
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mNoite = NULL; }
   mVelocidade = (*env)->GetStaticMethodID(env, cls, "velocidade", "(I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mVelocidade = NULL; }
-<<<<<<< 2a6f33c22
-  mQualidadeMax = (*env)->GetStaticMethodID(env, gCls, "qualidadeMax", "(I)V");
+  mQualidadeMax = (*env)->GetStaticMethodID(env, cls, "qualidadeMax", "(I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mQualidadeMax = NULL; }
-  mSom = (*env)->GetStaticMethodID(env, gCls, "som", "([I)V");
+  mSom = (*env)->GetStaticMethodID(env, cls, "som", "([I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mSom = NULL; }
-  mRecorte = (*env)->GetStaticMethodID(env, gCls, "definirRecorte", "(Ljava/lang/String;JJ)V");
+  mRecorte = (*env)->GetStaticMethodID(env, cls, "definirRecorte", "(Ljava/lang/String;JJ)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mRecorte = NULL; }
-  mPreparar = (*env)->GetStaticMethodID(env, gCls, "preparar", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
-||||||| 20df29935
-  mPreparar = (*env)->GetStaticMethodID(env, gCls, "preparar", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
-=======
   mPreparar = (*env)->GetStaticMethodID(env, cls, "preparar", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mPreparar = NULL; }
   mPrepararProximo = (*env)->GetStaticMethodID(env, cls, "prepararProximo", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mPrepararProximo = NULL; }
@@ -292,17 +257,17 @@ static int resolverMetodosEm(JNIEnv *env, jclass cls) {
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mAudioSyncAssumir = NULL; }
   mAudioSyncParar = (*env)->GetStaticMethodID(env, cls, "audioSyncParar", "()V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mAudioSyncParar = NULL; }
-#ifdef NV_AND_DOADOR
-  mDoadorAbrir = (*env)->GetStaticMethodID(env, gCls, "doadorAbrir", "(Ljava/lang/String;Ljava/lang/String;II)Z");
-  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mDoadorAbrir = NULL; }
-  mDoadorFechar = (*env)->GetStaticMethodID(env, gCls, "doadorFechar", "(I)V");
-  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mDoadorFechar = NULL; }
-  mDoadorMapa = (*env)->GetStaticMethodID(env, gCls, "doadorMapa", "(DD[D[D[D[IIZ)V");
-  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mDoadorMapa = NULL; }
-  mDoadorEscolher = (*env)->GetStaticMethodID(env, gCls, "doadorEscolher", "(II)V");
-  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mDoadorEscolher = NULL; }
-#endif
   ligarReservaAudio();
+#endif
+#ifdef NV_AND_DOADOR
+  mDoadorAbrir = (*env)->GetStaticMethodID(env, cls, "doadorAbrir", "(Ljava/lang/String;Ljava/lang/String;II)Z");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mDoadorAbrir = NULL; }
+  mDoadorFechar = (*env)->GetStaticMethodID(env, cls, "doadorFechar", "(I)V");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mDoadorFechar = NULL; }
+  mDoadorMapa = (*env)->GetStaticMethodID(env, cls, "doadorMapa", "(DD[D[D[D[IIZ)V");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mDoadorMapa = NULL; }
+  mDoadorEscolher = (*env)->GetStaticMethodID(env, cls, "doadorEscolher", "(II)V");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mDoadorEscolher = NULL; }
 #endif
   return mAbrir && mParar && mPausar && mBuscar && mVolume && mJanela && mEscolher;
 }
@@ -660,7 +625,6 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioSyncTro
   legsync_audio_trocar(k, u);
 }
 
-<<<<<<< 2a6f33c22
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioSyncLog(JNIEnv *env, jclass cls, jstring texto) {
   char t[2048];   // [quadro] lines carry the panel's whole mode list
   (void)cls;
@@ -669,17 +633,6 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioSyncLog
   fflush(stdout);
 }
 
-||||||| 20df29935
-JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioSyncLog(JNIEnv *env, jclass cls, jstring texto) {
-  char t[512];
-  (void)cls;
-  deJString(env, texto, t, sizeof t);
-  printf("%s\n", t);
-  fflush(stdout);
-}
-
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // Separadores das listas que voltam ao Kotlin (ReservaAudio.kt): registro
 // 0x1E, campo 0x1F; tirados do texto, que nunca os tem de proposito.
 static void raJuntar(char **buf, size_t *n, size_t *cap, const char *s, int limpar) {
@@ -773,24 +726,14 @@ static int envX, envY, envW, envH, envEnc, temEnv;
 static int prevista;   // a janela em vigor saiu de video_janela_prevista
 // prontoLoad = o player preparou (evento 1); primeiroQuadro = evento 8.
 // video_pronto() so e 1 com imagem (ver o cabecalho).
-<<<<<<< 2a6f33c22
-static volatile int superficieEstavel;
-static volatile int ativo, prontoLoad, primeiroQuadro, falhou, terminou, tocando, largura, altura;
-// EV_FAIXA_VIDEO: 0 = sem faixa de video (ou ainda nao se sabe), 1 = tem e nao
-// foi escolhida (sem decoder nesta TV), 2 = tem e foi escolhida, 3 = escolhida
-// mas alem do que o decoder desta TV declara (video_alem_da_tv).
-static volatile int faixaVideo;
-static volatile int conflito, semDecoderAudio;
-||||||| 20df29935
-static volatile int superficieEstavel;
-static volatile int ativo, prontoLoad, primeiroQuadro, falhou, terminou, tocando, largura, altura;
-static volatile int conflito, semDecoderAudio;
-=======
 static _Atomic int superficieEstavel;
 static int ativo;
 static _Atomic int prontoLoad, primeiroQuadro, falhou, terminou, tocando, largura, altura;
+// EV_FAIXA_VIDEO: 0 = sem faixa de video (ou ainda nao se sabe), 1 = tem e nao
+// foi escolhida (sem decoder nesta TV), 2 = tem e foi escolhida, 3 = escolhida
+// mas alem do que o decoder desta TV declara (video_alem_da_tv).
+static _Atomic int faixaVideo;
 static _Atomic int conflito, semDecoderAudio, seekDesistiu;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // PAUSA CONFIRMADA (player_suspender): o pedido daqui e o evento 3 do Kotlin
 // DEPOIS dele. O evento chega do fio principal ~3 ms depois (medido na TCL,
 // 02/10); um evento 2 (tocando) no meio desfaz a confirmacao.
@@ -872,19 +815,24 @@ typedef struct {
 // decisao e o recarregar sao do video_bombear.
 static NvReconexao recon;
 static int reconProxima, reconPermitida, reconIniciou;
-<<<<<<< 2a6f33c22
-static volatile int reconErroPend, reconErroCod, reconErroVideo, reconErroAudio;
-||||||| 20df29935
-static volatile int reconErroPend, reconErroCod, reconErroVideo;
-=======
-static int reconErroPend, reconErroCod, reconErroVideo;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+static int reconErroPend, reconErroCod, reconErroVideo, reconErroAudio;
 static int reconAudio = -1, reconLeg = -1;
 static volatile int reconFaixasPend;
 static int reconBuscarMs = -1;
 static int reconPausado;
 static int recarregarPausa = -1, recarregarPosMs;
 static char erroTxt[64];
+// TorBox burn-in reopen landing (tbq_host_reabrir): the point video_pos holds
+// until the new player plays (-1 none).
+static double tbqSegura = -1;
+#ifdef NV_ASS_LIBASS
+static MkvFaixa mkvFx[MKV_MAX_FAIXAS];
+static volatile int mkvN, mkvEstado, faixasNovas, mkvSondarJa, mkvNaoMkv;
+static volatile unsigned mkvGeracao;
+static Uint32 mkvOlhou;
+static pthread_mutex_t travaFaixasMkv = PTHREAD_MUTEX_INITIALIZER;
+static void sondaZerar(const char *u, int limitada);
+#endif
 static unsigned reconErroGeracao;
 static int reconErroIdentificado;
 static AndroidErroSnapshot consErro;
@@ -892,6 +840,10 @@ static AndroidErroSnapshot consErro;
 // Pendente (reconErro*/erroTxt) e consumido (consErro) sao isolados sob a
 // mesma trava: um evento pendente nunca altera o snapshot ja consumido.
 static pthread_mutex_t travaErro = PTHREAD_MUTEX_INITIALIZER;
+
+// Tipo da faixa do Media3 (C.TRACK_TYPE_*): 2 video -> 1; 1 audio (o renderer
+// do doador, quando fundido) -> 2; o resto 0. E o `isVideo` das funcoes abaixo.
+static int erroTipo(int tipo) { return tipo == 2 ? 1 : tipo == 1 ? 2 : 0; }
 
 static int erroPublicarSeAtualEx(unsigned geracao, int exigirGeracao, int identificado,
                                  int cod, int isVideo, const char *txt) {
@@ -903,7 +855,8 @@ static int erroPublicarSeAtualEx(unsigned geracao, int exigirGeracao, int identi
       reconErroGeracao = sessao;
       reconErroIdentificado = identificado ? 1 : 0;
       reconErroCod = cod;
-      reconErroVideo = isVideo ? 1 : 0;
+      reconErroVideo = isVideo == 1;
+      reconErroAudio = isVideo == 2;
       if (txt) snprintf(erroTxt, sizeof erroTxt, "%s", txt);
       else erroTxt[0] = 0;
       reconErroPend = 1;
@@ -946,7 +899,7 @@ static int erroTomar(int *cod, char *txt, size_t txtTam) {
     reconErroGeracao = 0;
     reconErroIdentificado = 0;
     reconErroCod = 0;
-    reconErroVideo = 0;
+    reconErroVideo = reconErroAudio = 0;
     erroTxt[0] = 0;
     reconErroPend = 0;
   }
@@ -975,12 +928,20 @@ void video_escolher_audio(int i);
 // --- audio from another source (audioext.h) ------------------------------------
 // The state lives in audioext.c and belongs to the app's thread; the Kotlin
 // player (main thread) only leaves events here, video_bombear hands them over.
+// OUTRA_KT: this Kotlin engine (AudioDeOutraFonte.kt) serves only a build
+// without the C donor engine (NV_AND_DOADOR, dts/doador_android.c), which
+// drives the same audioext menus and also follows cuts, speeds and TorBox.
+#ifdef NV_AND_DOADOR
+#define OUTRA_KT 0
+#else
+#define OUTRA_KT 1
+#endif
 enum { DOA_TOCANDO = 1, DOA_FALHOU = 2, DOA_CENA = 3, DOA_LENTO = 4, DOA_CASOU = 5 };
 typedef struct { int ger, evento, a; char texto[160]; } DoaEvento;
 #define DOA_FILA 16
 static DoaEvento doaFila[DOA_FILA];
 static int doaIni, doaN;
-static pthread_mutex_t travaDoa = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t travaOutra = PTHREAD_MUTEX_INITIALIZER;
 static int doaGer;                    // of the request in force; an event of an older one is dropped
 static int doaProximo;                // the last open went with one: the next must say it does not
 static int doaLigado;                 // the Kotlin player was asked for another file's audio
@@ -995,7 +956,7 @@ static volatile int listaDoador, audioProprio;
 
 // The picture playing can take another file's audio: a title's own session, not
 // a trailer, a channel or an account limited to one connection.
-static int doadorPossivel(void) {
+static int outraPossivel(void) {
   return mOutroAudio && playerSessao && urlAtual[0] && !player_eh_canal() && !xtream_url_limitada(urlAtual) &&
          audioext_pedido(urlAtual);
 }
@@ -1004,9 +965,9 @@ static void doadorPedir(int vivo) {
   AudioExtFaixa h;
   char langs[64];
   const AudioLembrada *lem = audioesc_tem_lembrada() ? audioesc_lembrada() : NULL;
-  int quer = doadorPossivel();
+  int quer = outraPossivel();
   jstring u, c, l, hi, hc, ht;
-  if (!env || !mOutroAudio || (!quer && !(vivo ? doaLigado : doaProximo))) return;
+  if (!OUTRA_KT || !env || !mOutroAudio || (!quer && !(vivo ? doaLigado : doaProximo))) return;
   if (!vivo) doaProximo = quer;
   memset(&h, 0, sizeof h);
   if (!audioext_faixa_dica(&h)) memset(&h, 0, sizeof h);
@@ -1042,19 +1003,19 @@ static void doadorPedir(int vivo) {
 }
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeDoador(JNIEnv *env, jclass cls, jint ger, jint evento, jint a, jstring texto) {
   (void)cls;
-  pthread_mutex_lock(&travaDoa);
+  pthread_mutex_lock(&travaOutra);
   if (doaN < DOA_FILA) {
     DoaEvento *e = &doaFila[(doaIni + doaN++) % DOA_FILA];
     e->ger = ger; e->evento = evento; e->a = a;
     deJString(env, texto, e->texto, sizeof e->texto);
   }
-  pthread_mutex_unlock(&travaDoa);
+  pthread_mutex_unlock(&travaOutra);
 }
 static int doaTomar(DoaEvento *e) {
   int tem;
-  pthread_mutex_lock(&travaDoa);
+  pthread_mutex_lock(&travaOutra);
   if ((tem = doaN > 0)) { *e = doaFila[doaIni]; doaIni = (doaIni + 1) % DOA_FILA; doaN--; }
-  pthread_mutex_unlock(&travaDoa);
+  pthread_mutex_unlock(&travaOutra);
   return tem;
 }
 // The matcher (dts/dts_match.inc): side 0 this file, 1 the other version. One
@@ -1118,9 +1079,10 @@ static void doadorCasou(const char *t) {
   fflush(stdout);
   audioext_dopasuj_resultado(v[0], &r);
 }
-static void doadorBombear(double pos) {
+static void outraBombear(double pos) {
   DoaEvento e;
   unsigned g;
+  if (!OUTRA_KT) return;
   while (doaTomar(&e)) {
     if (e.ger != doaGer || !doaLigado) continue;
     if (e.evento == DOA_TOCANDO) {
@@ -1204,9 +1166,10 @@ static int doadorSonda(const char *url, const char *cab, AudioExtFaixa *out, int
   return i;
 }
 static void doadorIniciarPonte(void) {
-  if (mOutroAudio && mDoadorSondar && mDoadorSondaResultado) audioext_definir_sonda_segura(doadorSonda);
+  if (OUTRA_KT && mOutroAudio && mDoadorSondar && mDoadorSondaResultado) audioext_definir_sonda_segura(doadorSonda);
 }
 static void doadorFechar(void) {
+  if (!OUTRA_KT) return;   // doaNovaFonte
   doaLigado = 0; doaGer++; doaOffsetEm = 0; listaDoador = 0;
   audioext_tocando_definir(0); audioext_carregando_definir(0);
 }
@@ -1237,16 +1200,10 @@ static void escolherAudioPreferido(void) {
 static pthread_mutex_t travaRelogio = PTHREAD_MUTEX_INITIALIZER;
 static struct { double pos, carimbo; unsigned seq; int valido; } amostra;
 static unsigned amostraSeq;
-<<<<<<< 2a6f33c22
 static struct { int n; } leituras;   // nativePos/nativeRelogio desde o ultimo [ass] 10s
-// Frame clock (quadrorel.h), under travaAmostra: when the last frame time was
+// Frame clock (quadrorel.h), under travaRelogio: when the last frame time was
 // taken, and counts for the "[ass] subtitle clock" line every 10 s.
 static struct { double ult; unsigned quadros, posicoes, longe, longeSeguidos; int avisou; unsigned sessao; } quadroRel;
-||||||| 20df29935
-static struct { int n; } leituras;   // nativePos/nativeRelogio desde o ultimo [ass] 10s
-=======
-static struct { int n; } leituras;   // nativePos desde o ultimo [ass] 10s
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static double monoAgora(void) {
   struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
   return (double)ts.tv_sec + ts.tv_nsec / 1e9;
@@ -1268,31 +1225,15 @@ static void amostraZerar(void) {
 }
 static void amostraGuardar(int ms) {
   double agora = monoAgora();
-<<<<<<< 2a6f33c22
-  pthread_mutex_lock(&travaAmostra);
-||||||| 20df29935
-  pthread_mutex_lock(&travaAmostra);
-  amostra.pos = ms / 1000.0; amostra.carimbo = agora; amostra.valido = 1;
-  amostra.seq = ++amostraSeq ? amostraSeq : ++amostraSeq;
-=======
   pthread_mutex_lock(&travaRelogio);
-  amostra.pos = ms / 1000.0; amostra.carimbo = agora; amostra.valido = 1;
-  amostra.seq = ++amostraSeq ? amostraSeq : ++amostraSeq;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   leituras.n++;
-<<<<<<< 2a6f33c22
   /* Frame times flowing: they are the clock; this reading only moves the bar. */
   if (!nv_quadro_fluindo(quadroRel.ult, agora)) {
     amostra.pos = ms / 1000.0; amostra.carimbo = agora; amostra.valido = 1;
     amostra.seq = ++amostraSeq ? amostraSeq : ++amostraSeq;
     quadroRel.posicoes++;
   }
-  pthread_mutex_unlock(&travaAmostra);
-||||||| 20df29935
-  pthread_mutex_unlock(&travaAmostra);
-=======
   pthread_mutex_unlock(&travaRelogio);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 // The donor's audio tracks as Media3 lists them once merged (nativeFaixa flag
@@ -1411,14 +1352,8 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeFaixa(JNIEnv
   memset(f, 0, sizeof *f);
   f->stream_index = f->stream_id = -1;
   f->numero = idx;
-<<<<<<< 2a6f33c22
   f->stream_id = id > 0 ? id : -1;
-  f->ordinalMkv = tipo ? idx : -1;
-||||||| 20df29935
-  f->ordinalMkv = tipo ? idx : -1;
-=======
-  f->ordinalMkv = -1;   /* Android: ordinal fake nunca; a trilha real vai em stream_id. */
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  f->ordinalMkv = -1;   /* Android: ordinal fake nunca; o real vem da sonda do cabecalho (faixasmkv_aplicar). */
   if (strcmp(l, "und") && strcmp(l, "unknown") && strcmp(l, "zxx")) snprintf(f->idioma, sizeof f->idioma, "%s", l);
   if (f->idioma[0]) snprintf(f->rotulo, sizeof f->rotulo, "%s", i18n(ling_nome(f->idioma)));
   else snprintf(f->rotulo, sizeof f->rotulo, "%s %d", i18n(tipo ? "Legenda" : "Áudio"),
@@ -1426,7 +1361,7 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeFaixa(JNIEnv
   if (tipo) {
     const char *r;
     deJString(env, mime, mm, sizeof mm);
-    f->stream_id = trilhaMkv > 0 ? trilhaMkv : -1;
+    if (trilhaMkv > 0) f->stream_id = trilhaMkv;
     /* Media3 entrega texto simples como cue; ASS e o caso que precisa do
      * documento original para posicao, simultaneidade e Signs & Songs. */
     if (!strcmp(mm, "text/x-ssa")) snprintf(f->codec, sizeof f->codec, "S_TEXT/ASS");
@@ -1470,25 +1405,7 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeFaixasFim(JN
   // do audio (HLS que publica as faixas depois de tocar): a legenda que o app
   // ja escolheu fica.
   int releitura = (nAudio || nLeg) && !nNovasL && nLeg;
-<<<<<<< 2a6f33c22
   int i, nA = 0, nD = 0, sel = -1;
-  (void)env; (void)cls; (void)selLeg;
-  // The file's tracks (so as preenchidas) apart from the donor's: the menus
-  // and the language page list the file's own; the donor's go through the
-  // donor menu (montarListaDoador).
-  for (i = 0; i < nNovasA; i++) {
-    if (novasDoa[i]) { faixaDoa[nD++] = novasA[i]; continue; }
-    if (novasA[i].numero == selAudio) sel = nA;
-    faixaAudio[nA++] = novasA[i];
-  }
-  nDoaM3 = nD;
-  nNovasA = nA;
-  audioAtual = sel >= 0 ? sel : 0;
-||||||| 20df29935
-  (void)env; (void)cls; (void)selLeg;
-  memcpy(faixaAudio, novasA, (size_t)nNovasA * sizeof *novasA);   // so as preenchidas
-  audioAtual = selAudio >= 0 ? selAudio : 0;
-=======
   (void)env; (void)cls;
   // Only the audio list changed hands (-2 another file's tracks, -3 this
   // file's again): nothing to choose, the subtitles stay.
@@ -1501,9 +1418,17 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeFaixasFim(JN
     return;
   }
   listaDoador = 0;
-  memcpy(faixaAudio, novasA, sizeof novasA);
-  audioAtual = selAudio >= 0 ? selAudio : 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  // The file's tracks (so as preenchidas) apart from the donor's: the menus
+  // and the language page list the file's own; the donor's go through the
+  // donor menu (montarListaDoador).
+  for (i = 0; i < nNovasA; i++) {
+    if (novasDoa[i]) { faixaDoa[nD++] = novasA[i]; continue; }
+    if (novasA[i].numero == selAudio) sel = nA;
+    faixaAudio[nA++] = novasA[i];
+  }
+  nDoaM3 = nD;
+  nNovasA = nA;
+  audioAtual = sel >= 0 ? sel : 0;
   if (!releitura) {
 #ifdef NV_ASS_LIBASS
     pthread_mutex_lock(&travaFaixasMkv);
@@ -1631,7 +1556,7 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeQuadro(JNIEn
   ok = ativo && !liveProgressoValido && (unsigned)geracao == sessao && releaseNs > 0;
   if (ok) {
     int perto = nv_quadro_aceita(pts, posMs / 1000.0);
-    pthread_mutex_lock(&travaAmostra);
+    pthread_mutex_lock(&travaRelogio);
     if (quadroRel.sessao != sessao) {
       quadroRel.sessao = sessao; quadroRel.avisou = 0; quadroRel.longeSeguidos = 0; quadroRel.ult = 0;
     }
@@ -1646,18 +1571,18 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeQuadro(JNIEn
         fflush(stdout);
       }
     } else quadroRel.longeSeguidos = 0;
-    pthread_mutex_unlock(&travaAmostra);
+    pthread_mutex_unlock(&travaRelogio);
     ok = perto;
   }
   if (ok && seekVelhoDescartar(pts)) ok = 0;   // a frame still from before the seek
   if (ok) {
     double agora = monoAgora();
-    pthread_mutex_lock(&travaAmostra);
+    pthread_mutex_lock(&travaRelogio);
     amostra.pos = pts; amostra.carimbo = releaseNs / 1e9; amostra.valido = 1;
     amostra.seq = ++amostraSeq ? amostraSeq : ++amostraSeq;
     quadroRel.ult = agora;
     quadroRel.quadros++;
-    pthread_mutex_unlock(&travaAmostra);
+    pthread_mutex_unlock(&travaRelogio);
   }
   pthread_mutex_unlock(&travaRetomada);
 }
@@ -1712,12 +1637,7 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeStats(JNIEnv
   statsValido = 1;
   sinal = redeFit.sinal;
   redeMinMs = minMs; redeMaxMs = alvoMs; redeMaxMb = alvoMb;
-<<<<<<< 2a6f33c22
   redeFit.semImagem = !tocandoDesde;   // windows before playback started are not judged
-||||||| 20df29935
-  if (redefit_segundo(&redeFit, bytes, carregando, redeKbps, &mbps)) {
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (redefit_segundo(&redeFit, bytes, carregando, redeKbps, (int)bufferMs, &mbps)) {
     redeMbps = mbps;
     /* English, numbers only: never URL, host or token. */
@@ -1777,7 +1697,7 @@ static unsigned novaRetomada(int estado, int novoAtivo, int *estavaAtivo) {
   livePosMs = liveBufferFimMs = 0; liveProgressoValido = liveBufferValido = 0;
   sampleBytes = samplePeakBytes = -1;
   pthread_mutex_lock(&travaErro);
-  reconErroPend = 0; reconErroCod = 0; reconErroVideo = 0;
+  reconErroPend = 0; reconErroCod = 0; reconErroVideo = reconErroAudio = 0;
   reconErroGeracao = 0; reconErroIdentificado = 0; erroTxt[0] = 0;
   memset(&consErro, 0, sizeof consErro);
   pthread_mutex_unlock(&travaErro);
@@ -1867,7 +1787,6 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeCache(JNIEnv
   }
 }
 
-<<<<<<< 2a6f33c22
 JNIEXPORT jboolean JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeStereoDownmix(JNIEnv *env, jclass cls) {
   (void)env; (void)cls;
   return ajustes_android_estereo();
@@ -1881,38 +1800,18 @@ JNIEXPORT jint JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeSaidaAudio(J
   return ajustes_android_saida_audio();
 }
 
-||||||| 20df29935
-JNIEXPORT jboolean JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeStereoDownmix(JNIEnv *env, jclass cls) {
-  (void)env; (void)cls;
-  return ajustes_android_estereo();
-}
-
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 JNIEXPORT jboolean JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeTunneling(JNIEnv *env, jclass cls) {
   (void)env; (void)cls;
   return ajustes_tunneling();
 }
 
-<<<<<<< 2a6f33c22
 // Match frame rate: 0 Always (window display mode), 1 Only if seamless, 2 Off.
 // Never for a trailer (owner 27/11/2026): the display switch (a black screen of 1-2 s on many TVs) is for a movie or
 // an episode. A trailer is open and this player session has not opened a video of its own (player_tem_video).
 JNIEXPORT jint JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeFrameRateMatch(JNIEnv *env, jclass cls) {
-||||||| 20df29935
-// Match frame rate: 0 Always (window display mode), 1 Only if seamless, 2 Off.
-JNIEXPORT jint JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeFrameRateMatch(JNIEnv *env, jclass cls) {
-=======
-JNIEXPORT jboolean JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeStereoDownmix(JNIEnv *env, jclass cls) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   (void)env; (void)cls;
-<<<<<<< 2a6f33c22
   if (trailer_aberto() && !player_tem_video()) return 2;
   return ajustes_quadros_taxa();
-||||||| 20df29935
-  return ajustes_quadros_taxa();
-=======
-  return ajustes_android_estereo();
 }
 
 JNIEXPORT jboolean JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeHdr10pStrip(JNIEnv *env, jclass cls) {
@@ -1931,8 +1830,9 @@ JNIEXPORT jboolean JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeBarrasPr
 JNIEXPORT jint JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAfr(JNIEnv *env, jclass cls) {
   (void)env; (void)cls;
   if (trailer_aberto() && !player_tem_video()) return 0;
+  // "Igualar taxa de quadros" em Sempre ja troca o modo da tela (nativeFrameRateMatch): um so manda.
+  if (ajustes_quadros_taxa() == 0) return 0;
   return ajustes_afr();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 // CNC Verse (05/12): the add-on's ClearKey pairs for this source URL
@@ -1962,19 +1862,14 @@ JNIEXPORT jint JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeLimitedStatu
 enum { EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_FIM = 4, EV_ERRO = 5,
        EV_TAMANHO = 6, EV_BUFFER = 7, EV_PRIMEIRO_QUADRO = 8, EV_AUDIO_SEM_DECODER = 9,
        EV_SUPERFICIE_ESTAVEL = 10, EV_LIVE_RECOVERY = 11, EV_LIVE_SEGMENT = 12,
-<<<<<<< 2a6f33c22
-       EV_FAIXA_VIDEO = 13 };
-||||||| 20df29935
-       EV_SUPERFICIE_ESTAVEL = 10, EV_LIVE_RECOVERY = 11, EV_LIVE_SEGMENT = 12 };
-=======
-       EV_SEEK_DESISTIU = 13 };
+       EV_SEEK_DESISTIU = 13, EV_FAIXA_VIDEO = 14 };
 
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeErro(JNIEnv *env, jclass cls, jint geracao, jint cod, jint tipo) {
   char t[64];
   (void)env; (void)cls;
   if (geracao <= 0) return;
   snprintf(t, sizeof t, "%d player error:%d", (int)cod, (int)tipo);
-  if (!erroPublicarSeAtual((unsigned)geracao, (int)cod, tipo == 2, t)) {
+  if (!erroPublicarSeAtual((unsigned)geracao, (int)cod, erroTipo(tipo), t)) {
     printf("[video] android: erro obsoleto descartado gen=%d cod=%d (%d)\n",
            (int)geracao, (int)cod, (int)tipo);
     fflush(stdout);
@@ -1984,7 +1879,6 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeErro(JNIEnv 
   printf("[video] android: erro do player %d (%d) gen=%d\n", (int)cod, (int)tipo, (int)geracao);
   fflush(stdout);
 }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // EV_INTERNO (the donor, CONTRACT section 2): the event comes from a quiet seek
 // in place Kotlin made for the donor's mapping (doadorMapa seekInPlace), not
@@ -2006,25 +1900,12 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeEvento(JNIEn
     case EV_PAUSADO: tocando = 0; if (pausaPedida) pausaVista = 1; break;
     case EV_FIM:     terminou = 1; tocando = 0; break;
     // Sem `falhou` aqui: o video_bombear decide entre reconectar e desistir.
-<<<<<<< 2a6f33c22
-    case EV_ERRO:    reconErroCod = a; reconErroVideo = b == 2; /* Media3 C.TRACK_TYPE_VIDEO */
-                     reconErroAudio = b == 1;   /* C.TRACK_TYPE_AUDIO: the donor's renderer, when merged */
-                     reconErroPend = 1; tocando = 0;
-                     snprintf(erroTxt, sizeof erroTxt, "%d player error:%d", a, b);
-                     printf("[video] android: erro do player %d (%d)\n", a, b); break;
-||||||| 20df29935
-    case EV_ERRO:    reconErroCod = a; reconErroVideo = b == 2; /* Media3 C.TRACK_TYPE_VIDEO */
-                     reconErroPend = 1; tocando = 0;
-                     snprintf(erroTxt, sizeof erroTxt, "%d player error:%d", a, b);
-                     printf("[video] android: erro do player %d (%d)\n", a, b); break;
-=======
     case EV_ERRO:    { char t[64];
                      snprintf(t, sizeof t, "%d player error:%d", a, b);
-                     if (erroPublicarLegado(a, b == 2 /* Media3 C.TRACK_TYPE_VIDEO */, t)) {
+                     if (erroPublicarLegado(a, erroTipo(b), t)) {
                        farolprod_erro(FP_ANDROID, t, a, b);
                        printf("[video] android: erro do player %d (%d)\n", a, b);
                      } } break;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     case EV_TAMANHO: largura = a; altura = b; break;
     case EV_BUFFER:
       if (a < 100) {
@@ -2049,15 +1930,9 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeEvento(JNIEn
       break;
     case EV_PRIMEIRO_QUADRO: marco("video: primeiro quadro (android)"); primeiroQuadro = 1; break;
     case EV_SUPERFICIE_ESTAVEL: superficieEstavel = 1; break;
-<<<<<<< 2a6f33c22
-    case EV_AUDIO_SEM_DECODER: semDecoderAudio = 1; break;
-    case EV_FAIXA_VIDEO: faixaVideo = a ? (b == 2 ? 3 : b ? 2 : 1) : 0; break;
-||||||| 20df29935
-    case EV_AUDIO_SEM_DECODER: semDecoderAudio = 1; break;
-=======
     case EV_AUDIO_SEM_DECODER: semDecoderAudio = 1;
                      farolprod_erro(FP_ANDROID, "audio no decoder", 0, 0); break;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    case EV_FAIXA_VIDEO: faixaVideo = a ? (b == 2 ? 3 : b ? 2 : 1) : 0; break;
     case EV_LIVE_SEGMENT:
       pthread_mutex_lock(&travaRetomada);
       if (ativo && (unsigned)b == sessao) liveSegmentoMs = a > 60000 ? 60000u : a > 0 ? (unsigned)a : 0u;
@@ -2107,27 +1982,17 @@ static int abrirSessao(int inicioMs, int fracao) {
   JNIEnv *env;
   superficieEstavel = 0; prontoLoad = primeiroQuadro = falhou = terminou = tocando = seekDesistiu = 0;
   velEnviada = 100;
-<<<<<<< 2a6f33c22
   qualEnviada = 0;
   // Canal do guia e link da Legacy Arena: o teto e a Resolucao principal desta
   // TV (a linha de qualidade do player grava nela). Qualquer outra abertura: 0.
   qualMaxPedida = player_resolucao_da_tv() ? nv_res_opcao_altura(ajustes_livetv_resolucao()) : 0;
-  largura = altura = durMs = posMs = posNativoMs = 0; bufferando = 1; bufferDesde = SDL_GetTicks();
-  tocandoDesde = 0; semDecoderAudio = 0; erroTxt[0] = 0; reconErroVideo = 0; faixaVideo = 0;
-  pausaPedida = pausaVista = 0;
-||||||| 20df29935
-  largura = altura = durMs = posMs = posNativoMs = 0; bufferando = 1; bufferDesde = SDL_GetTicks();
-  tocandoDesde = 0; semDecoderAudio = 0; erroTxt[0] = 0; reconErroVideo = 0;
-  pausaPedida = pausaVista = 0;
-=======
   largura = altura = durMs = 0; bufferando = 1; bufferDesde = SDL_GetTicks();
   pthread_mutex_lock(&travaAmostra);
   posAmostraMs = 0; posAmostraEm = nv_ticks64();
   pthread_mutex_unlock(&travaAmostra);
-  tocandoDesde = 0; semDecoderAudio = 0;
+  tocandoDesde = 0; semDecoderAudio = 0; faixaVideo = 0;
   pausaVista = 0;
   pausaPedida = juntos_precarregando();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   hdrAtual = "none"; dvAtual = atmosAtual = 0;
   pthread_mutex_lock(&travaStats); statsValido = 0;
   memset(&infoAndroid, 0, sizeof infoAndroid);
@@ -2279,17 +2144,10 @@ int video_tocar_retomada(const char *u, double segundos, double pct) {
     ? (int)(pct * 100.0 + 0.5) : 0;
   tbq_tocar(); tbqSegura = -1;
   snprintf(urlAtual, sizeof urlAtual, "%s", u ? u : "");
-<<<<<<< 2a6f33c22
   som_abrindo(urlAtual);   // Legacy+: o som desta reproducao vai antes da abertura
 #ifdef NV_ASS_LIBASS
   sondaZerar(urlAtual, limited);
 #endif
-||||||| 20df29935
-#ifdef NV_ASS_LIBASS
-  sondaZerar(urlAtual, limited);
-#endif
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   amostraZerar();
   nv_recon_zerar(&recon);
   reconPermitida = reconProxima; reconProxima = 0;
@@ -2311,7 +2169,6 @@ int video_tocar_retomada(const char *u, double segundos, double pct) {
   cacheArmado = -1;
   snprintf(tituloSessao, sizeof tituloSessao, "%s", playerSessao ? tituloArmado : "");
   tituloArmado[0] = 0;
-<<<<<<< 2a6f33c22
 #ifdef NV_AND_DOADOR
   // The previous picture's donor closes with it (the pick stays).
   doaNovaFonte("another video");
@@ -2321,11 +2178,8 @@ int video_tocar_retomada(const char *u, double segundos, double pct) {
     if (r) doaInicioFonte(inicioMs / 1000.0);
     return r; }
 #else
-||||||| 20df29935
-=======
   if (playerSessao && !limited && !player_eh_canal()) audioext_inicio_reproducao(urlAtual);
   doaPedidoVisto = audioext_pedido_geracao(); doaVersao = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   return abrirSessao(inicioMs, fracao);
 #endif
 }
@@ -2341,7 +2195,6 @@ int cacheboost_backend_quadro(int acao) {
   if (env && mQuadro) { r = (*env)->CallStaticIntMethod(env, gCls, mQuadro, acao); fimChamada(env); }
   return r;
 }
-<<<<<<< 2a6f33c22
 // som.c: o vetor do som da reproducao (NvPlayer.som). Le no fio que chama.
 void video_android_som(const int *v, int n) {
   JNIEnv *env = ambiente();
@@ -2353,8 +2206,7 @@ void video_android_som(const int *v, int n) {
   (*env)->CallStaticVoidMethod(env, gCls, mSom, a);
   (*env)->DeleteLocalRef(env, a);
   fimChamada(env);
-||||||| 20df29935
-=======
+}
 // The level lives in the Kotlin processor and is read per buffer; it needs no
 // open session (like cache(mb), it is armed before video_tocar).
 void modonoite_backend_nivel(int nivel) {
@@ -2362,7 +2214,6 @@ void modonoite_backend_nivel(int nivel) {
   if (!mNoite || nivel == enviado) return;
   enviado = nivel;
   kInt(mNoite, nivel);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 void cacheboost_backend_ganho(int pct) {
   if (pct < CB_VOL_MIN) pct = CB_VOL_MIN;
@@ -2431,7 +2282,7 @@ void tbq_host_reabrir(double alvo, int audio) {
 #ifdef NV_AND_DOADOR
   doaTbAntes(tbq_ativo());   // the donor of the picture that closes (the pick stays)
 #endif
-  if (!ambiente() || !abrirSessao(ms, 0)) { tbqSegura = -1; reconErroCod = -1; reconErroPend = 1; return; }
+  if (!ambiente() || !abrirSessao(ms, 0)) { tbqSegura = -1; erroPublicarAtual(-1, 0, NULL); return; }
   if (pausado) video_pausar(1);
 #ifdef NV_AND_DOADOR
   doaTbDepois();             // TorBox's burned picture with the donor merged into it
@@ -2545,10 +2396,10 @@ static void relogioRapido(void) {
     else if (t - ult >= 10000) {
       unsigned q, p, l;
       ult = t;
-      pthread_mutex_lock(&travaAmostra);
+      pthread_mutex_lock(&travaRelogio);
       q = quadroRel.quadros; p = quadroRel.posicoes; l = quadroRel.longe;
       quadroRel.quadros = quadroRel.posicoes = quadroRel.longe = 0;
-      pthread_mutex_unlock(&travaAmostra);
+      pthread_mutex_unlock(&travaRelogio);
       { int na, est = telalead_estado(&na);
         printf("[ass] subtitle clock 10s: %u frame time(s), %u position reading(s), %u frame time(s) far from the position; frame sync %s%s; screen look-ahead %.0f ms (%s, %d measured)\n",
                q, p, l, assperf_get(AP_QUADRO) ? "on" : "off",
@@ -3450,7 +3301,7 @@ static void reabrirAqui(double alvo, int audio) {
   nv_recon_zerar(&recon);
   reconErroPend = 0; reconBuscarMs = -1; recarregarPausa = -1;
   reconAudio = audio; reconLeg = legAtual; reconFaixasPend = 1;
-  if (!abrirSessao(ms, 0)) { reconErroCod = -1; reconErroPend = 1; return; }
+  if (!abrirSessao(ms, 0)) { erroPublicarAtual(-1, 0, NULL); return; }
   if (pausado) video_pausar(1);
 }
 // A player error with the donor merged, before it played or in the audio
@@ -3577,41 +3428,18 @@ void video_bombear(void) {
     if (erroPublicarAtual(2002, 0, "2002 player error: stalled download"))
       farolprod_erro(FP_ANDROID, "2002 player error: stalled download", 2002, 0);
   }
-<<<<<<< 2a6f33c22
 #ifdef NV_AND_DOADOR
   // An error with the donor merged, before it played or in the audio
   // renderer: without the donor, reopened where it is (Tizen: before the
   // first frame the donor gets the blame, doadorSemComecar).
-  if (reconErroPend) (void)doadorErroPlayer();
+  if (erroPendente()) (void)doadorErroPlayer();
 #endif
   // An error (or stall) on TorBox's burned stream: back to the original.
-  if (reconErroPend && tbq_ativo()) { reconErroPend = 0; nv_recon_zerar(&recon); (void)tbq_erro_player(reconErroCod); }
-  if (reconErroPend) {
-    int antes = recon.tentativa;
-    int rede = erroDeRede(reconErroCod);
-    reconErroPend = 0;
-    if (!(xtream_url_limitada(urlAtual) && (reconErroCod == 403 || reconErroCod == 458 || reconErroCod == 509)) &&
-        reconPermitida && urlAtual[0] && (reconIniciou || recon.tentativa) &&
-        nv_recon_erro(&recon, rede, SDL_GetTicks(),
-                      eraRecarga ? recarregarPosMs / 1000.0 : pos)) {
-      if (!antes && !eraRecarga) {
-        reconAudio = audioAtual; reconLeg = legAtual;
-        reconPausado = pausaPedida;
-||||||| 20df29935
-  // An error (or stall) on TorBox's burned stream: back to the original.
-  if (reconErroPend && tbq_ativo()) { reconErroPend = 0; nv_recon_zerar(&recon); (void)tbq_erro_player(reconErroCod); }
-  if (reconErroPend) {
-    int antes = recon.tentativa;
-    int rede = erroDeRede(reconErroCod);
-    reconErroPend = 0;
-    if (!(xtream_url_limitada(urlAtual) && (reconErroCod == 403 || reconErroCod == 458 || reconErroCod == 509)) &&
-        reconPermitida && urlAtual[0] && (reconIniciou || recon.tentativa) &&
-        nv_recon_erro(&recon, rede, SDL_GetTicks(),
-                      eraRecarga ? recarregarPosMs / 1000.0 : pos)) {
-      if (!antes && !eraRecarga) {
-        reconAudio = audioAtual; reconLeg = legAtual;
-        reconPausado = pausaPedida;
-=======
+  if (tbq_ativo()) {
+    int cod;
+    char txt[64];
+    if (erroTomar(&cod, txt, sizeof txt)) { nv_recon_zerar(&recon); (void)tbq_erro_player(cod); }
+  }
   {
     int cod;
     char txt[64];
@@ -3644,11 +3472,10 @@ void video_bombear(void) {
         if (recon.esgotou) { printf("[video] reconexao: desistiu depois de %d tentativas\n", NV_RECON_MAX); fflush(stdout); }
         if (recon.tentativa) recon.esgotou = 1;
         falhou = 1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       }
     }
   }
-  doadorBombear(pos);
+  outraBombear(pos);
   if (falhou) recarregarPausa = -1;
   if (nv_recon_vencida(&recon, SDL_GetTicks())) {
     printf("[video] reconectando: alvo %.0fs, tentativa %d\n", recon.alvo, recon.tentativa);
@@ -3677,20 +3504,13 @@ void video_bombear(void) {
 static int soltarDepois;
 void video_android_soltar_depois(int sim) { soltarDepois = sim; }
 void video_parar(void) {
-<<<<<<< 2a6f33c22
-  novaRetomada(-1);
+  int estavaAtivo = 0, depois = soltarDepois;
+  soltarDepois = 0;
 #ifdef NV_AND_DOADOR
   doaNovaFonte("playback stopped");   // before tbq_tocar: a burned donor closes as the picture does
 #endif
-  tbq_tocar(); tbqSegura = -1;
-||||||| 20df29935
-  novaRetomada(-1);
-  tbq_tocar(); tbqSegura = -1;
-=======
-  int estavaAtivo = 0, depois = soltarDepois;
-  soltarDepois = 0;
   novaRetomada(-1, 0, &estavaAtivo);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  tbq_tocar(); tbqSegura = -1;
   capmkv_zerar();   // fio de capitulos em voo nao alimenta o proximo titulo
   amostraZerar();
   nv_recon_zerar(&recon);
@@ -3984,14 +3804,6 @@ int  video_seek_desistiu(void) { return seekDesistiu; }
 int  video_terminou(void) { return terminou; }
 // Foco de audio perdido = pausa (NvPlayer); nao ha "outro app com o video".
 int  video_conflito_recurso(void) { return conflito; }
-<<<<<<< 2a6f33c22
-const char *video_erro_texto(void) { return falhou ? erroTxt : ""; }
-int  video_erro_codigo(void) { return falhou || recon.pendente ? reconErroCod : 0; }
-int video_erro_decoder_codigo(void) { return falhou && reconErroVideo ? reconErroCod : 0; }
-||||||| 20df29935
-const char *video_erro_texto(void) { return falhou ? erroTxt : ""; }
-int video_erro_decoder_codigo(void) { return falhou && reconErroVideo ? reconErroCod : 0; }
-=======
 const char *video_erro_texto(void) {
   static _Thread_local char copia[64];
   if (!falhou) return "";
@@ -4026,11 +3838,20 @@ int video_erro_identificado(void) {
   pthread_mutex_unlock(&travaRetomada);
   return id;
 }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+// O codigo do ultimo erro consumido (falha final ou reconexao em espera); 0 nenhum.
+int  video_erro_codigo(void) {
+  int cod = 0;
+  if (!falhou && !recon.pendente) return 0;
+  pthread_mutex_lock(&travaRetomada);
+  pthread_mutex_lock(&travaErro);
+  if (consErro.geracao && consErro.geracao == sessao) cod = consErro.cod;
+  pthread_mutex_unlock(&travaErro);
+  pthread_mutex_unlock(&travaRetomada);
+  return cod;
+}
 // O Media3 nao da o sinal de decoder anunciado: valem os neutros do .tpk.
 int  video_decoder_anunciou(void) { return 1; }
 
-<<<<<<< 2a6f33c22
 // While burned the menus are the file's tracks (tbqueima.h). While another
 // source's audio is merged, the audio menu is its renditions (montarListaDoador),
 // on the file's picture and on the burned one alike (Tizen's montarListaQueimada).
@@ -4053,35 +3874,12 @@ int  video_legenda_ordinal_mkv(int i) { const VideoFaixa *f = video_legenda(i); 
 #ifdef NV_ASS_LIBASS
 // Como o .tpk: 2 quando a fonte nao e MKV; 0 enquanto procura ou com o
 // cabecalho lido e ainda nao aplicado (proximo video_bombear).
-||||||| 20df29935
-// While burned the menus are the file's tracks (tbqueima.h).
-int  video_n_audio(void) { return tbq_ativo() ? tbq_n_audio() : nAudio; }
-int  video_n_legenda(void) { return tbq_ativo() ? tbq_n_legenda() : nLeg; }
-const VideoFaixa *video_audio(int i) { if (tbq_ativo()) return tbq_audio(i); return (i >= 0 && i < nAudio) ? &faixaAudio[i] : 0; }
-const VideoFaixa *video_legenda(int i) { if (tbq_ativo()) return tbq_legenda(i); return (i >= 0 && i < nLeg) ? &faixaLeg[i] : 0; }
-int  video_legenda_ordinal_mkv(int i) { const VideoFaixa *f = video_legenda(i); return f ? f->ordinalMkv : -1; }
-#ifdef NV_ASS_LIBASS
-// Como o .tpk: 2 quando a fonte nao e MKV; 0 enquanto procura ou com o
-// cabecalho lido e ainda nao aplicado (proximo video_bombear).
-=======
-int  video_n_audio(void) { return nAudio; }
-int  video_n_legenda(void) { return nLeg; }
-const VideoFaixa *video_audio(int i) { return (i >= 0 && i < nAudio) ? &faixaAudio[i] : 0; }
-const VideoFaixa *video_legenda(int i) { return (i >= 0 && i < nLeg) ? &faixaLeg[i] : 0; }
-int  video_legenda_ordinal_mkv(int i) { return (i >= 0 && i < nLeg) ? faixaLeg[i].ordinalMkv : -1; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int  video_mkv_sondado(void) {
-  int i;
-  /* A sonda do Android nao le o arquivo de novo: o Format.id do Media3 ja e o
-   * TrackNumber do Matroska, guardado em stream_id pela publicacao das faixas. */
-  for (i = 0; i < nLeg; i++) if (faixaLeg[i].stream_id > 0) return 1;
-  return 2;
+  if (!urlAtual[0] || mkvNaoMkv) return 2;
+  if (mkvEstado == 1 || mkvEstado == 2) return 0;
+  if (faixasNovas && mkvN > 0 && nLeg > 0) return 0;
+  return 1;
 }
-JNIEXPORT jfloat JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeFpsContentor(JNIEnv *env, jclass cls, jboolean pedirJa) {
-  (void)env; (void)cls; (void)pedirJa;
-  return -1.0f;
-}
-<<<<<<< 2a6f33c22
 void video_sondar_mkv_agora(void) { if (mkvEstado == 1) mkvSondarJa = 1; }
 // Match frame rate (NvPlayer.taxaPendente): Media3 never fills Format.frameRate
 // for MKV, so the player asks for the video track's DefaultDuration that this
@@ -4112,14 +3910,8 @@ JNIEXPORT jfloat JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeFpsContent
   (void)env; (void)cls; (void)pedirJa;
   return -1.0f;
 }
-||||||| 20df29935
-void video_sondar_mkv_agora(void) { if (mkvEstado == 1) mkvSondarJa = 1; }
-#else
-// "Nao ha sonda": sem libass (NV_ASS_LIBASS) a sonda de MKV nao serve a nada.
-int  video_mkv_sondado(void) { return 2; }
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 void video_sondar_mkv_agora(void) {}
+#endif
 // Ver video.h (relogio da legenda). Incerteza: a chamada JNI e sincrona.
 int video_relogio_amostra(double *pos, double *carimbo, double *incerteza, unsigned *seq) {
   int ok;
@@ -4138,7 +3930,6 @@ void video_ass_leituras(int *n, int *fora, long *somaMs, int *maxMs) {
   pthread_mutex_unlock(&travaRelogio);
   *fora = 0; *somaMs = 0; *maxMs = 0;
 }
-<<<<<<< 2a6f33c22
 int  video_audio_atual(void) {
 #ifdef NV_AND_DOADOR
   if (doaMenu()) return dv.sel;
@@ -4146,13 +3937,6 @@ int  video_audio_atual(void) {
   return tbq_ativo() ? tbq_audio_atual() : audioAtual;
 }
 int  video_legenda_atual(void) { return tbq_ativo() ? -1 : legAtual; }
-||||||| 20df29935
-int  video_audio_atual(void) { return tbq_ativo() ? tbq_audio_atual() : audioAtual; }
-int  video_legenda_atual(void) { return tbq_ativo() ? -1 : legAtual; }
-=======
-int  video_audio_atual(void) { return audioAtual; }
-int  video_legenda_atual(void) { return legAtual; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 void video_escolher_audio(int i) {
 #ifdef NV_AND_DOADOR
   if (doaMenu()) { doadorEscolherMenu(i); return; }   // a rendition: the engine picks it (doa_definir_audio)

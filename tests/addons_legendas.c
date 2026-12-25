@@ -384,7 +384,6 @@ int main(void) {
     }
   }
 
-<<<<<<< 2a6f33c22
   // TCL 12/12/2026: addons de canais ("subtitles" so para "tv") eram
   // perguntados por /subtitles/series/. O pedido respeita types/idPrefixes do
   // resource e, na falta, os da raiz; sem declaracao nenhuma continua indo.
@@ -420,8 +419,6 @@ int main(void) {
       assert(requests - antes == esperado[caso][0] + esperado[caso][1] + esperado[caso][2]);
     } }
 
-||||||| 20df29935
-=======
   // #735: selected server item's identity replaces the old stream target.
   {
     memset(&legExt, 0, sizeof legExt);
@@ -530,7 +527,6 @@ int main(void) {
     addons_legendas_servidor(NULL, NULL);
     memset(&legExt, 0, sizeof legExt);
   }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   puts("addon subtitles: provider fairness, real origin, ordered languages, empty/missing/HTTP and episode checks ok");
   return 0;
 }

@@ -105,11 +105,6 @@ static int uxRequisito(int op) {
     case AJ_PROF_BORDA: case AJ_PROF_BRILHO: case AJ_PROF_COBERTURA:
     case AJ_PROF_POSTERS: case AJ_PROF_CW: case AJ_PROF_EPS:
     case AJ_PROF_ELENCO: case AJ_PROF_TRAILERS: return AJ_PROF;
-<<<<<<< 2a6f33c22
-    case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: return AJ_SEEKR_LIGADO;
-||||||| 20df29935
-    case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: return AJ_SEEKR_LIGADO;
-=======
     case AJ_PROVEDORES_ESCOPO: case AJ_DEBRID_RD: case AJ_DEBRID_TB:
     case AJ_DEBRID_PM: case AJ_DEBRID_AD: return AJ_DEBRID_LIGADO;
     case AJ_SRV_GUIADO: case AJ_JF_ENTRAR: case AJ_EM_ENTRAR:
@@ -119,7 +114,7 @@ static int uxRequisito(int op) {
     case AJ_P2P_PRAZO_META: case AJ_DIRECT_CACHE_USB: case AJ_CASA_USAR:
     case AJ_CASA_AJUDAR: return AJ_P2P_LIGADO;
     case AJ_PREVIA_PROVEDOR: case AJ_SEEKR_CHAVE: case AJ_SEEKR_TESTAR:
-    case AJ_MINIATURA_RES:
+    case AJ_MINIATURA_RES: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER:
     case AJ_OPENSEEK_SERVIDOR: case AJ_OPENSEEK_COMPART:
     case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: return AJ_SEEKR_LIGADO;
     case AJ_OPENSEEK_PAREAR: case AJ_OPENSEEK_ESTADO:
@@ -130,7 +125,6 @@ static int uxRequisito(int op) {
     case AJ_OPENSEEK_DESFAZER: case AJ_OPENSEEK_REJEITAR:
       return !lig(AJ_SEEKR_LIGADO) ? AJ_SEEKR_LIGADO :
              !previaOpenSeek() ? AJ_PREVIA_PROVEDOR : AJ_OPENSEEK_PAREAR;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     case AJ_SAIDA_PLAYER: return AJ_RELOGIO;
     case AJ_MANTER_VIDEO: return !lig(AJ_RELOGIO) ? AJ_RELOGIO : AJ_SAIDA_PLAYER;
     case AJ_TMDB_IDIOMA: case AJ_TMDB_ARTE: case AJ_TMDB_FICHA: case AJ_TMDB_DATAS:
@@ -198,16 +192,11 @@ static int uxLigarRequisitos(int op, int aplicar) {
   uxNotificar("Ajuste salvo nesta TV.");
   return res;
 }
-<<<<<<< 2a6f33c22
 static void eaAbrir(void);
 static int ajIorgAbrir(void);
-||||||| 20df29935
-static void eaAbrir(void);
-=======
 #if defined(NV_DESKTOP_UI) && defined(__APPLE__)
 static void uxAplicar(void);
 #endif
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static void uxAbrirEditor(int op) {
   if (op < 0 || op >= AJ_N || !ajOpcaoDisponivel(op) || soLeitura(op)) return;
   if (op == AJ_CAPITULOS) { capFolhaAbrir(); return; }   // check sheet, not a value list
@@ -224,15 +213,11 @@ static void uxAbrirEditor(int op) {
     }
     iptvListaSessao=nv_perfil_sessao_ler();
   }
-<<<<<<< 2a6f33c22
   if(op==AJ_IPTVORG) {
     if(!ajIorgAbrir()) { uxCancelar();uxNotificar("Não foi possível agora. Tente novamente.");return; }
     iptvListaSessao=nv_perfil_sessao_ler();
   }
-||||||| 20df29935
-=======
   if(op==AJ_IPTV_ACOES && ajIptvLinhaPropria())ajIptvAlvoAtual();
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   uxOp = op; uxOriginal = uxValorAtual(op); uxPendente = uxOriginal;
   if(op==AJ_BUFFER && uxBufferDadosDisponivel()) {
     uxBufferDados=valor[AJ_BUFFER_DADOS];

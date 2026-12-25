@@ -149,20 +149,15 @@ int ajustes_animacoes_reduzidas_usuario(void);
 int ajustes_esmaecer(void);
 int ajustes_brilho_player(void);
 int ajustes_tunneling(void); // Android-only tunneled playback; default off.
-<<<<<<< 2a6f33c22
 int ajustes_quadros_taxa(void); // Android match frame rate: 0 Always, 1 Only if seamless, 2 Off.
 // Thumbnails made on this device (Android): 0 Automatic, 1 High (576 px), 2 Medium (480), 3 Low (320);
-// 1 = the GPU decoder (hardware engine, miniatura_hw.c), 0 = the CPU route (default).
+// 1 = the GPU decoder (hardware engine, miniatura_android.c), 0 = the CPU route (default).
 int ajustes_miniatura_qualidade(void);
 int ajustes_miniatura_gpu(void);
-||||||| 20df29935
-int ajustes_quadros_taxa(void); // Android match frame rate: 0 Always, 1 Only if seamless, 2 Off.
-=======
 int ajustes_android_estereo(void); // Android-only optional PCM stereo downmix; default off.
 int ajustes_abrir_tocando(void); // "Abrir tocando" (minhanoite.h); default off.
 int ajustes_barras_pretas(void); // Android-only black letterbox bars; default off.
 int ajustes_afr(void);       // #641 Android-only display refresh-rate match; default off.
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int ajustes_hdr_interface(void); // Experimental Android HDR output; default off.
 int ajustes_hdr_ui(void);   // #205: 1 = Automatico (padrao), 0 = Desligado
 // #202: -1 = ultimo modo usado (padrao); 0..7 = PlrAspecto aplicado ao abrir o video.
@@ -255,16 +250,10 @@ int ajustes_fonte_manual(void);
 int ajustes_fonte_primeira(void);
 // #400: ordem visual do addon, local; nao altera autoplay.
 int ajustes_fonte_ordem_addon(void);
-<<<<<<< 2a6f33c22
 // 1 = a folha de Fontes mostra o nome e a descricao do addon como vieram
 // ("Do addon" e "Addon + selos").
-||||||| 20df29935
-// 1 = a folha de Fontes mostra o nome e a descricao do addon como vieram.
-=======
-// 1 = a folha de Fontes mostra o nome e a descricao do addon como vieram.
 // 0 = DV without fallback, 1 = audio, 2 = video decoder limits; device-local.
 int ajustes_fonte_ocultar(int regra);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int ajustes_fonte_texto_addon(void);
 // 1 = "Addon + selos": o texto do addon como em "Do addon" e, sempre, a fileira
 // de selos de qualidade do "Do Nuvio" (streams.c).
@@ -443,7 +432,6 @@ enum { LTV_FONTES_TODAS = 0, LTV_FONTES_SO_IPTV = 1, LTV_FONTES_SO_ADDONS = 2 };
 int   ajustes_livetv_fontes(void);
 int   ajustes_livetv_proxy(void);
 int   ajustes_livetv_sugerir(void);   // Jev sugere categoria so para canal sem categoria (livecat.h)
-<<<<<<< 2a6f33c22
 int   ajustes_legasync_livetv(void);  // LegaSync: a Live TV do perfil vai para a conta (legasync.h)
 void  ajustes_legasync_livetv_ligar(void);
 // LegaSync dos ajustes que ficam so nesta TV (legasync.c, "ajustes-tv-p{P}.txt"):
@@ -466,8 +454,6 @@ int   ajustes_conta_entrou(void);
 // posteres.txt mudou por fora (LegaSync): rele e reconfigura o provedor.
 void  ajustes_posteres_recarregar(void);
 int   ajustes_descanso_pausa(void);   // com o video pausado: ESM_ESTILO_* (0 vitrine, 1 relogio, 2 so escurecer)
-||||||| 20df29935
-=======
 int   ajustes_timeshift_local(void);  // timeshift local da TV ao vivo no pendrive (timeshift_regras.h); padrao desligado
 // Guia TV v5: previa grande no heroi (800x450, como hoje) ou o cartao pequeno
 // do mock (560x315). Por perfil; padrao desligado.
@@ -480,7 +466,6 @@ void ajustes_definir_guia_previa_sem_som(int ligado);
 int ajustes_livetv_agrupar(void);
 int ajustes_guia_dias(void);
 void ajustes_definir_guia_dias(int dias);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 void  ajustes_livetv_aplicar_proxy(int ligado);   // proxy de TS da Live TV (proxyts.c)
 void  ajustes_livetv_aplicar_modo(int modo);
 
@@ -712,13 +697,7 @@ int   ajustes_logo_addon(void);
 int   ajustes_col_arte_conta(void);
 // Selos da folha de fontes em peca colorida por tipo (#198). Padrao ligado.
 int   ajustes_selos_coloridos(void);
-<<<<<<< 2a6f33c22
 int   ajustes_selos_embaixo(void); // From addon rows: badge row at the bottom (Automatic: bottom in "Addon + selos", top in "Do addon")
-||||||| 20df29935
-int   ajustes_selos_embaixo(void); // From addon rows: badge row at the bottom (default Top)
-=======
-int   ajustes_selos_embaixo(void);   // cartao "Do add-on": selos embaixo da descricao (padrao: em cima)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int   ajustes_trailer_som(void);         // UM ajuste de som para todo trailer que toca sozinho (Samsung .wgt sempre mudo)
 Uint32 ajustes_trailer_hero_espera_ms(void); // repouso no titulo antes do trailer do destaque
 int   ajustes_trailer_qualidade(void); // teto em linhas (1080/720/480); 0 = a maior
@@ -1256,8 +1235,6 @@ int ajustes_show_skip_cena(void);
 int ajustes_marcar_cena(void);   // tecla de marcar cena no player; padrao ligado
 int ajustes_intro_envio(void);    // #494: confirmar envio de marcadores apos pulo manual
 
-<<<<<<< 2a6f33c22
-int ajustes_android_estereo(void); /* Android stereo PCM downmix */
 int ajustes_android_saida_audio(void); /* Android audio output: 0 Auto, 1 Original, 2 LPCM 24, 3 LPCM 16, 4 DD 5.1, 5 DD+ 5.1, 6 DD 2.0, 7 Stereo */
 
 // LegacyMusic Studio (step 6): 0 = V1 Classico, 1 = V2 Studio.
@@ -1304,9 +1281,6 @@ int  ajustes_sair_lt(void);
 void ajustes_sair_lt_definir(int modo);
 int  ajustes_sair_lm(void);
 void ajustes_sair_lm_definir(int modo);
-||||||| 20df29935
-int ajustes_android_estereo(void); /* Android stereo PCM downmix */
-=======
 // FAROL (#26): diferenca de ajustes por lista branca (farolajustes.h). Para
 // cada ajuste da lista cujo valor difere do padrao de fabrica desta TV, cb
 // recebe o NOME estavel do pacote e o valor: enum como `token` ASCII (`numero`
@@ -1352,7 +1326,6 @@ int         ajustes_sense_desfazer(const AjSensePacote *p);
 uint64_t    ajustes_sense_geracao(void);
 const char *ajustes_sense_op_rotulo(AjSenseOp op);
 const char *ajustes_sense_op_valor_nome(AjSenseOp op, int idx);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif
 
 // External audio uses the webOS converter; disabled by default.

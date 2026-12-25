@@ -422,7 +422,6 @@ void plrui_barra_capitulos(float x, float y, float w, int foco, const float *tic
       gfx_cor((GfxRect){ x + w * ticks[i] - 1.0f, yy, 2.0f, h }, 0.0f, 0.06f, 0.06f, 0.07f, 0.85f * a);
 }
 
-<<<<<<< 2a6f33c22
 void plrui_barra_trechos(float x, float y, float w, int foco, const float *ini, const float *fim, int n, float a) {
   float h = foco ? 10.0f : 6.0f, yy = foco ? y - 2.0f : y;
   int i;
@@ -446,8 +445,8 @@ void plrui_barra_trechos_cor(float x, float y, float w, int foco, const float *i
     gfx_cor((GfxRect){ x0, yy, x1 - x0, h }, 0.0f, ((c >> 16) & 255) / 255.0f, ((c >> 8) & 255) / 255.0f,
             (c & 255) / 255.0f, 0.92f * a);
   }
-||||||| 20df29935
-=======
+}
+
 void plrui_barra_marcas(float x, float y, float w, int foco, const float *marcas, int n, float a) {
   float h = foco ? 10.0f : 6.0f, yy = foco ? y - 2.0f : y;
   int i;
@@ -470,7 +469,6 @@ void plrui_folha_leitura(GfxRect r, float raioPx, float a) {
   }
   gfx_cor(r, raio, GFX_TOK_RGB(NV_C_GLASS_ISLAND), 0.58f * a);
   gfx_luz_canto(r, raio, 0, 0, r.w * 0.8f, GFX_TOK_RGB(NV_C_TEXT_PRIMARY), 0.07f * a);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 void plrui_trilho(GfxRect r, float frac, float cr, float cg, float cb, float a) {

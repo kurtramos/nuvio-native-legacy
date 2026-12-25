@@ -45,17 +45,13 @@ void busca_definir_consulta(const char *t);
 
 // O texto do campo (UTF-8), como a pessoa o digitou. Para testes.
 const char *busca_consulta(void);
-<<<<<<< 2a6f33c22
 // Onde acaba (y real) o campo com o microfone, quando ele vai ate a direita: a ilha da musica
 // fica embaixo dele. 0 = o canto da direita esta livre.
 float busca_ilha_fim(void);
-||||||| 20df29935
-=======
 #ifdef NV_DESKTOP_UI
 // AppKit edits preserve trailing spaces and use the normal search debounce.
 void busca_desktop_editar(const char *text);
 #endif
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // Foco na barra: 0 teclado, 1 campo, 2 Falar, 3 celular. Para testes.
 int  busca_foco_campo(void);
 #ifdef NV_TESTE

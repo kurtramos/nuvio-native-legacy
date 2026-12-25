@@ -10,7 +10,7 @@ flags=(-O1 -g -Wall -Wextra -Wno-unused-parameter   -fsanitize=address,undefined
 cc "${flags[@]}" -DESMAECER_SEM_GFX -Isrc \
   tests/parsers_adversarial.c \
   src/m3u_parse.c src/xmltv.c src/legenda.c src/asssinais.c src/assrender.c \
-  src/esmaecer.c src/assperf.c src/asspeso.c src/assfios.c \
+  src/esmaecer.c src/assperf.c src/fontefamilias.c src/asspeso.c src/assfios.c \
   src/seekrvtt.c src/js.c src/redeurl.c \
   -lz -pthread -lm -o "$DIR/teste"
 if command -v timeout >/dev/null 2>&1; then

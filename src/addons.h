@@ -186,18 +186,14 @@ void addons_buscar(const char *imdb, const char *tipo);
 // Recarregar explicito: descarta a resposta anterior e vai a rede, inclusive
 // quando a lista atual esta vazia ou foi filtrada por falta de debrid.
 void addons_buscar_renovar(const char *imdb, const char *tipo);
-<<<<<<< 2a6f33c22
 // LARGA A BUSCA NO AR. O que vai tocar traz os proprios links (canal de IPTV, link de jogo da
 // Arena, clipe, fonte exata do celular): sem isto o canal esperava a busca do filme anterior acabar
 // (ate 60 s com um add-on mudo), e os links do filme que ainda chegavam entravam na lista do jogo,
 // onde "o proximo link" podia ser o filme. A meia lista da busca largada sai junto: quem voltar ao
 // filme pergunta de novo. Chamar no fio da UI, antes de publicar a lista propria.
 void addons_busca_largar(void);
-||||||| 20df29935
-=======
 // Retry the last source query; before any query, retry manifest discovery.
 void addons_tentar_de_novo(void);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // --- busca em andamento, addon a addon (#221) --------------------------------
 // A busca real de filme/serie publica cada addon que responde, sem esperar os

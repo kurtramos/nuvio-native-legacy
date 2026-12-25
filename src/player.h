@@ -299,6 +299,8 @@ int   player_duracao_midia(double *seg);
 // Liga a fonte numa sessao ja aberta. Existe porque o link so pode ser pedido
 // no ultimo instante (ver stream_idade_ms), entao a tela abre antes de haver
 // URL e o video entra quando chega.
+// 1 = a fonte foi escolhida (a mao, a guardada ou a preferida), nao a automatica.
+void player_definir_fonte_escolhida(int sim);
 void player_definir_fonte(const char *url);
 // Troca automatica do mesmo filme/episodio: preservar segundos, inclusive
 // quando a sessao foi iniciada com "Assistir do comeco". Chamar antes de parar.

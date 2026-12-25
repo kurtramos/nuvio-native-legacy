@@ -214,22 +214,6 @@ static void queimadoTocando(const char *url, double ponto) {
   zerarHost(); pedidos = 0;
 }
 
-<<<<<<< 2a6f33c22
-// The same start with Info (TimecodeScale 1 ms, Duration 1497 s) before Tracks.
-static void cabecalhoComDuracao(void) {
-  unsigned char c[256]; long n = 0; float d = 1497000.0f; unsigned char db[4]; unsigned u;
-  memcpy(&u, &d, 4); db[0] = (unsigned char)(u >> 24); db[1] = (unsigned char)(u >> 16); db[2] = (unsigned char)(u >> 8); db[3] = (unsigned char)u;
-  montarCabecalho();
-  memcpy(c, cabMkv, 5); n = 5;                                    // EBML header
-  { static const unsigned char info[] = { 0x15, 0x49, 0xA9, 0x66, 0x80 | 14,
-      0x2A, 0xD7, 0xB1, 0x83, 0x0F, 0x42, 0x40, 0x44, 0x89, 0x84 };
-    memcpy(c + n, info, sizeof info); n += (long)sizeof info;
-    memcpy(c + n, db, 4); n += 4; }
-  memcpy(c + n, cabMkv + 5, (size_t)(cabMkvN - 5)); n += cabMkvN - 5;
-  memcpy(cabMkv, c, (size_t)n); cabMkvN = n;
-}
-||||||| 20df29935
-=======
 #include "tbqueima.h"
 #include "tbburn.h"
 #include "tbrelogio.h"
@@ -283,7 +267,19 @@ char *rede_baixar_trecho(const char *url, int segundos, long ini, long fim,
   return 0;
 }
 void tbburn_ids(const char *url, int usenet, int item, int arquivo) { (void)url; (void)usenet; (void)item; (void)arquivo; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+// The same start with Info (TimecodeScale 1 ms, Duration 1497 s) before Tracks.
+static void cabecalhoComDuracao(void) {
+  unsigned char c[256]; long n = 0; float d = 1497000.0f; unsigned char db[4]; unsigned u;
+  memcpy(&u, &d, 4); db[0] = (unsigned char)(u >> 24); db[1] = (unsigned char)(u >> 16); db[2] = (unsigned char)(u >> 8); db[3] = (unsigned char)u;
+  montarCabecalho();
+  memcpy(c, cabMkv, 5); n = 5;                                    // EBML header
+  { static const unsigned char info[] = { 0x15, 0x49, 0xA9, 0x66, 0x80 | 14,
+      0x2A, 0xD7, 0xB1, 0x83, 0x0F, 0x42, 0x40, 0x44, 0x89, 0x84 };
+    memcpy(c + n, info, sizeof info); n += (long)sizeof info;
+    memcpy(c + n, db, 4); n += 4; }
+  memcpy(c + n, cabMkv + 5, (size_t)(cabMkvN - 5)); n += cabMkvN - 5;
+  memcpy(cabMkv, c, (size_t)n); cabMkvN = n;
+}
 
 int main(void) {
   static const TbqGanchos queima = {

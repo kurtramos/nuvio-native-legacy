@@ -14,13 +14,7 @@ cc "${sources[@]}" tests/subtitle_fallback_bold.c -Isrc -o "$work/text" \
   -Wno-deprecated-declarations -Wno-macro-redefined
 pkg-config --exists libass
 cc -DNV_ASS_LIBASS -include tests/ass_pisca_gl.h -Isrc tests/ass_fallback_bold.c \
-<<<<<<< 2a6f33c22
-  src/assperf.c src/fontefamilias.c src/assfios.c src/memlog.c src/plainass.c src/bidi.c tests/ass_grupo_stub.c -o "$work/ass" \
-||||||| 20df29935
-  src/assperf.c src/assfios.c src/memlog.c src/plainass.c src/bidi.c tests/ass_grupo_stub.c -o "$work/ass" \
-=======
   src/assperf.c src/asspeso.c src/fontefamilias.c src/assfios.c src/plainass.c src/bidi.c -o "$work/ass" \
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   $(pkg-config --cflags --libs libass fribidi) \
   -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 -L/opt/homebrew/lib \
   -lSDL2 -framework OpenGL -Wno-deprecated-declarations -Wno-macro-redefined

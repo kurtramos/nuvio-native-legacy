@@ -57,6 +57,8 @@ typedef struct {
   const char *url, *codigo, *pagina, *erro, *erroEmail;
   SesQrMotivo motivo;
   int codigoFalhou, semColuna;
+  const char *curto;      // codigo curto (nuvio.tv/link); NULL = servidor sem ele
+  int curtoRestante;      // segundos; -1 = sem contagem
   SesEmailErro classe;
   int convidado, d64Restante;
   const char *codigoD64;

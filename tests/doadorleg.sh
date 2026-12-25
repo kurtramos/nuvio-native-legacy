@@ -9,6 +9,6 @@ cd "$(dirname "$0")/.."
 o=$(mktemp -d "$TMPDIR/nuvio-doadorleg.XXXXXX")
 trap 'rm -rf "$o"' EXIT
 cc -std=gnu11 -O1 -g -Wall -Wextra -Wno-misleading-indentation -Wno-unused-parameter -fsanitize=address,undefined -fno-omit-frame-pointer -Isrc \
-  tests/doadorleg.c src/doadorleg.c src/autosync.c src/legenda.c src/assperf.c src/assfios.c src/assrender.c src/dts/doador_tpk.c \
+  tests/doadorleg.c src/doadorleg.c src/autosync.c src/legenda.c src/assperf.c src/fontefamilias.c src/assfios.c src/assrender.c src/dts/doador_tpk.c \
   -pthread -lm -o "$o/t"
 "$o/t" "$@"

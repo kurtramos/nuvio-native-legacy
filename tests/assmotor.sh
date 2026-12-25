@@ -16,7 +16,7 @@ O="$TMPDIR/nuvio-assmotor"; mkdir -p "$O"
 # Leve: so assperf.c basta (NV_ASS_NOVO liga o caminho novo sem NV_TPK, que
 # puxaria dados.c).
 cc -DNV_ASS_NOVO -DNV_ASSPERF_TESTE -Wall -Wextra -Isrc -O1 -g \
-  src/assperf.c tests/assmotor_leve.c -o "$O/leve" -lpthread -lm
+  src/assperf.c src/fontefamilias.c tests/assmotor_leve.c -o "$O/leve" -lpthread -lm
 "$O/leve"
 
 # Pesada: o ajustes.c de verdade sobre toda a arvore (padrao tests/ajustes_*).

@@ -217,19 +217,6 @@ static void ajAcento8(int *r, int *g, int *b) {
 // (txt_desenhar_alpha), nao na rasterizacao: uma textura por opacidade
 // encheria o cache de linhas.
 #define AJ_TX 243, 242, 239, 255
-<<<<<<< 2a6f33c22
-static TxtLinha ajTxt(TxtEstilo e, const char *s) { return txt_linha(e, s, AJ_TX); }
-static TxtLinha ajTxtC(TxtEstilo e, const char *s, float maxW) { return txt_linha_corta(e, s, AJ_TX, maxW); }
-// O valor destas linhas e um nome da pessoa (perfil, conta de TV): vai cru.
-static int ajValorCru(int op) { return op == AJ_PERFIL_ATIVO || op == AJ_IPTV_CONTA; }
-// Sem traducao: nome de perfil ("Rosa" nao e "Rose"). Texto do app chega ja com i18n().
-static TxtLinha ajTxtCru(TxtEstilo e, const char *s, float maxW) { return txt_linha_corta_cru(e, s, AJ_TX, maxW); }
-static TxtLinha ajTxtT(TxtEstilo e, const char *s) { int t = ajTinta(); return txt_linha(e, s, t, t, t, 255); }
-||||||| 20df29935
-static TxtLinha ajTxt(TxtEstilo e, const char *s) { return txt_linha(e, s, AJ_TX); }
-static TxtLinha ajTxtC(TxtEstilo e, const char *s, float maxW) { return txt_linha_corta(e, s, AJ_TX, maxW); }
-static TxtLinha ajTxtT(TxtEstilo e, const char *s) { int t = ajTinta(); return txt_linha(e, s, t, t, t, 255); }
-=======
 #ifdef NV_DESKTOP_UI
 // Match the board's readable Mac labels without changing row geometry or TV fonts.
 static TxtEstilo ajDesktopTexto(TxtEstilo e) {
@@ -249,7 +236,10 @@ static TxtEstilo ajDesktopTexto(TxtEstilo e) {
 static TxtLinha ajTxt(TxtEstilo e, const char *s) { return txt_linha(AJ_TEXTO(e), s, AJ_TX); }
 static TxtLinha ajTxtC(TxtEstilo e, const char *s, float maxW) { return txt_linha_corta(AJ_TEXTO(e), s, AJ_TX, maxW); }
 static TxtLinha ajTxtT(TxtEstilo e, const char *s) { int t = ajTinta(); return txt_linha(AJ_TEXTO(e), s, t, t, t, 255); }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+// O valor destas linhas e um nome da pessoa (perfil, conta de TV): vai cru.
+static int ajValorCru(int op) { return op == AJ_PERFIL_ATIVO || op == AJ_IPTV_CONTA; }
+// Sem traducao: nome de perfil ("Rosa" nao e "Rose"). Texto do app chega ja com i18n().
+static TxtLinha ajTxtCru(TxtEstilo e, const char *s, float maxW) { return txt_linha_corta_cru(AJ_TEXTO(e), s, AJ_TX, maxW); }
 // Caixa alta espacada (kicker): i18n antes, maiusculas (latim + acentos) e tracking.
 // O buffer pode cortar no meio de um caractere UTF-8: recua o NUL para antes
 // da sequencia incompleta (senao a medida e o corte veem um byte solto).
@@ -932,7 +922,6 @@ static const char *ajSelo(int op) {
   if (op == AJ_DV_MKV) return "Só LG";
 #endif
   if (op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL) return "Android";
-<<<<<<< 2a6f33c22
   if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return "Android";
   if (op >= AJ_LM_QUALIDADE && op <= AJ_EQ) return "Android";   // o som do Legacy+ (AJ_SOM)
   if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return "Android";
@@ -943,14 +932,6 @@ static const char *ajSelo(int op) {
   if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return "Android";   // DVR (nosso, pre-2.1)
   if (op == AJ_LM_ADDONS || AJ_OV(op)) return "Android";
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return "Android";
-  if (uxAvancada(op)) return "Avançado";
-  if (!uxTemPadrao(op)) return NULL;
-  return escopoDe(op) == ESC_TV ? "Esta TV" : "Este perfil";
-||||||| 20df29935
-  if (uxAvancada(op)) return "Avançado";
-  if (!uxTemPadrao(op)) return NULL;
-  return escopoDe(op) == ESC_TV ? "Esta TV" : "Este perfil";
-=======
   if (lig(AJ_AVANCADAS) && uxAvancada(op)) return "Avançado";
   return NULL;
 }
@@ -964,7 +945,6 @@ static int ajAvisoLinhas(int i) {
   // (word wrap wastes up to ~10% per line, hence the slack).
   float tw = (float)txt_largura(TXT_V3_BEN, t);
   return tw > w * 1.8f ? 3 : tw > w ? 2 : 1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 static float ajLinhaH(int i) {
   int op = TELA[i].op;
@@ -1173,10 +1153,7 @@ static float ajPressao(void) {
 }
 // O estado curto de uma acao leva o ponto no acento quando e um VINCULO ativo.
 static int ajEstadoLigado(int op) {
-<<<<<<< 2a6f33c22
   if (op == AJ_LM_ADDONS) { int lig = 0; lmaddon_resumo(&lig); return lig > 0; }
-||||||| 20df29935
-=======
   int di = debIdx(op);
   if (di >= 0) {
     int dserv = debServicoDeOp(op);
@@ -1192,7 +1169,6 @@ static int ajEstadoLigado(int op) {
   if (op == AJ_JF_ENTRAR) return jellyfin_conectado() && !(triSrvTesteOp == op && triSrvTestePerfil == perfis_ativo() && triSrvTesteRes == 3);
   if (op == AJ_EM_ENTRAR) return emby_conectado() && !(triSrvTesteOp == op && triSrvTestePerfil == perfis_ativo() && triSrvTesteRes == 3);
   if (op == AJ_PX_ENTRAR) return plex_conectado() && !(triSrvTesteOp == op && triSrvTestePerfil == perfis_ativo() && triSrvTesteRes == 3);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   return (op == AJ_TRAKT && traktauth_estado() == TRA_LIGADO) ||
          (op == AJ_SIMKL && simklauth_estado() == SMK_LIGADO) ||
          (op == AJ_DISCORD && discord_estado() == DIS_LIGADO);
@@ -1500,14 +1476,8 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
         marca_formato((FormatoMarca)fv, x - mw, yc - 15.0f, 30.0f, 1, 1, 1, (emFoco ? 0.85f : 0.6f) * aT);
         x -= mw;
       } else {
-<<<<<<< 2a6f33c22
-        TxtLinha t = (ajValorCru(op) ? ajTxtCru : ajTxtC)(TXT_V3_VAL, v, AJ_VMAX(x) - (op == AJ_TEMA ? 30.0f : 0.0f) - (ajCusto(op) ? 40.0f : 0.0f));
-||||||| 20df29935
-        TxtLinha t = ajTxtC(TXT_V3_VAL, v, AJ_VMAX(x) - (op == AJ_TEMA ? 30.0f : 0.0f) - (ajCusto(op) ? 40.0f : 0.0f));
-=======
         float vw = AJ_VMAX(x) - (op == AJ_TEMA ? 30.0f : 0.0f) - (ajCusto(op) ? 40.0f : 0.0f);
-        TxtLinha t = ajTxtC(TXT_V2_24, v, vw);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+        TxtLinha t = (ajValorCru(op) ? ajTxtCru : ajTxtC)(TXT_V2_24, v, vw);
         txt_desenhar_alpha(t, x - t.w, yc - t.h * 0.5f, (emFoco ? 0.95f : 0.72f) * aT);
         x -= t.w;
         if (ajCusto(op) && !desligada) x -= ajCustoIcones(op, x - 10.0f, yc, aT) + 10.0f;
@@ -1567,13 +1537,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
       snprintf(vb, sizeof vb, i18n("%d de %d MB"), (int)(bytes / 1048576), (int)(teto / 1048576));
       v = vb;
     }
-<<<<<<< 2a6f33c22
-    { TxtLinha t = (ajValorCru(op) ? ajTxtCru : ajTxtC)(TXT_V3_VAL, v, AJ_VMAX(x));
-||||||| 20df29935
-    { TxtLinha t = ajTxtC(TXT_V3_VAL, v, AJ_VMAX(x));
-=======
-    { TxtLinha t = ajTxtC(TXT_V2_24, v, AJ_VMAX(x));
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    { TxtLinha t = (ajValorCru(op) ? ajTxtCru : ajTxtC)(TXT_V2_24, v, AJ_VMAX(x));
       txt_desenhar_alpha(t, x - t.w, yc - t.h * 0.5f, (emFoco ? 0.85f : 0.5f) * aT);
       x -= t.w; }
     cauda = xDir - x;

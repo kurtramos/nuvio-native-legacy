@@ -1719,41 +1719,6 @@ static int   (*curl_getinfo)(void *, int, ...);
 static void  (*curl_reset)(void *);
 static time_t (*curl_getdate_fn)(const char *, const time_t *);
 
-<<<<<<< 2a6f33c22
-// webOS: os fios de sync da conta (sync.c) ligam aqui uma bandeira de parada.
-// Na saida do app ela corta o pedido em curso e impede novos, para que o fio
-// termine (e solte os handles da libcurl) ANTES da limpeza de saida do
-// processo — sem isso o OpenSSL era desmontado sob um fio ainda ativo
-// (SIGSEGV em libcrypto, arquivos core.* enchendo o armazenamento da LG).
-#ifdef NV_WEBOS
-static _Thread_local const int *paradaFio;
-
-void rede_cancelamento_fio(const int *parando) { paradaFio = parando; }
-
-static int pararFio(void) {
-  if (!paradaFio || !__atomic_load_n(paradaFio, __ATOMIC_ACQUIRE)) return 0;
-  redeCancelouLocal = 1;
-  return 1;
-}
-
-static int vigiarParadaFio(void *u, long long dlTotal, long long dlAgora,
-                           long long ulTotal, long long ulAgora) {
-  (void)u; (void)dlTotal; (void)dlAgora; (void)ulTotal; (void)ulAgora;
-  return pararFio();
-}
-
-static int performParavel(void *c) {
-  if (pararFio()) return 42;   // CURLE_ABORTED_BY_CALLBACK, sem entrar na libcurl
-  return curl_perform(c);
-}
-#else
-#define performParavel curl_perform
-#endif
-
-#ifdef NV_TPK
-||||||| 20df29935
-#ifdef NV_TPK
-=======
 // Definida com a vigia de cancelamento mais abaixo (#775); o tmdbFallback a
 // usa quando o pedido ja esta num multi proprio.
 typedef struct { void *multi; int ligado; } CancelVigia;
@@ -1768,7 +1733,6 @@ static int performV4(void *c, const char *url, CancelVigia *v);
 // novo custava 2-5 s de resolver na TV; o caminho de plugins (rede_pedir)
 // nem passava por aqui (ver rede_pedido.inc).
 #if defined(NV_TPK) || defined(NV_WEBOS)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static void *dnsShare;
 static void *(*dnsShareInit)(void);
 static int (*dnsShareOpt)(void *, int, ...);
@@ -1849,25 +1813,14 @@ static int tmdbFallback(void *c, int r, const char *pedido, void *cv) {
   if (curl_getinfo(c, INFO_RESPONSE_CODE, &http) || http ||
       curl_getinfo(c, INFO_URL_FINAL, &url) || !(alias = tmdbUrl(url))) return r;
   if (!curl_setopt_f(c, OPT_URL, alias)) {
-<<<<<<< 2a6f33c22
-    r = performParavel(c); /* uma unica tentativa, sem recursao */
-||||||| 20df29935
-    r = curl_perform(c); /* uma unica tentativa, sem recursao */
-=======
     /* Uma unica tentativa no alias, sem recursao: com o recuo IPv4 ela tambem
        pode ter duas performs, cada uma cancelavel pela vigia ja armada. */
     r = performV4(c, alias, (CancelVigia *)cv);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (!r) tmdbLigou();
   }
   free(alias);
   return r;
 }
-<<<<<<< 2a6f33c22
-static int performTmdb(void *c, const char *url) { return tmdbFallback(c, performParavel(c), url); }
-||||||| 20df29935
-static int performTmdb(void *c, const char *url) { return tmdbFallback(c, curl_perform(c), url); }
-=======
 static int performTmdbCv(void *c, const char *url, void *cv) {
   return tmdbFallback(c,
            cv ? performV4(c, url, (CancelVigia *)cv) : performV4(c, url, NULL),
@@ -1887,7 +1840,6 @@ static int performTmdb(void *c, const char *url) {
   cancelVigiaSoltar(&cv, on, c);
   return r;
 }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 static int retrySegundos(const char *s, size_t n) {
   char b[128], *fim;
@@ -2691,16 +2643,7 @@ static int vigiar(void *u, long long dlTotal, long long dlAgora,
   Vigia *v = (Vigia *)u;
   unsigned long agora = redeAgoraMs();
   (void)dlTotal; (void)ulTotal; (void)ulAgora;
-<<<<<<< 2a6f33c22
-#ifdef NV_WEBOS
-  if (pararFio()) return 1;
-#endif
-  if (redeCancelLocal && *redeCancelLocal) { redeCancelouLocal = 1; return 1; }
-||||||| 20df29935
-  if (redeCancelLocal && *redeCancelLocal) { redeCancelouLocal = 1; return 1; }
-=======
   if (redeParou()) { redeCancelouLocal = 1; return 1; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (dlAgora > v->visto) { v->visto = dlAgora; v->ultimoMs = agora; return 0; }
   if (v->visto > 0 && v->paradoMs && agora - v->ultimoMs > v->paradoMs) {
     v->parou = 1;
@@ -3945,31 +3888,13 @@ static char *rede_baixar_interno3(const char *url, int segundos, long *tam,
         primeira = 0;
         snprintf(m, sizeof m, "begin https-1 %s", rede_url_publica(url, seg, sizeof seg));
         nv_tpk40_etapa(m);
-<<<<<<< 2a6f33c22
-        tbVooEntrar(url); r = performParavel(c); tbVooSair(url);
-||||||| 20df29935
-        tbVooEntrar(url); r = curl_perform(c); tbVooSair(url);
-=======
         r = performV4(c, url, &cv);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         { long http = 0; if (curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &http);
           snprintf(m, sizeof m, "ok https-1 curl=%d http=%ld", r, http); }
         nv_tpk40_etapa(m);
-<<<<<<< 2a6f33c22
-      } else { tbVooEntrar(url); r = performParavel(c); tbVooSair(url); } }
-||||||| 20df29935
-      } else { tbVooEntrar(url); r = curl_perform(c); tbVooSair(url); } }
-=======
       } else r = performV4(c, url, &cv); }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #else
-<<<<<<< 2a6f33c22
-    tbVooEntrar(url); r = performParavel(c); tbVooSair(url);
-||||||| 20df29935
-    tbVooEntrar(url); r = curl_perform(c); tbVooSair(url);
-=======
     r = performV4(c, url, &cv);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif
     { long novas = -1;
       if (curl_getinfo) curl_getinfo(c, INFO_NUM_CONNECTS, &novas);
@@ -4381,7 +4306,6 @@ int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab,
   int r, cvOn;
   if (status) *status = 0;
   if (bytes) *bytes = 0;
-<<<<<<< 2a6f33c22
   if (!url || !*url || !cb) return 0;
 #ifdef NV_ANDROID
   // libcurl fora, ou ja marcada como ruim nesta sessao: direto pelo Android.
@@ -4390,12 +4314,7 @@ int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab,
 #else
   if (!abrir()) return 0;
 #endif
-||||||| 20df29935
-  if (!url || !*url || !cb || !abrir()) return 0;
-=======
-  if (!url || !*url || !cb || !abrir()) return 0;
   redeCancelouLocal = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   memset(&f, 0, sizeof f);
   f.cb = cb; f.u = u; f.max = maxBytes;
   f.curl = c = pegarHandle(url);
@@ -4420,14 +4339,8 @@ int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab,
     for (k = 0; cab[k]; k++) lista = slist_append(lista, cab[k]);
     if (lista) curl_setopt(c, OPT_HTTPHEADER, lista);
   }
-<<<<<<< 2a6f33c22
-  tbVooEntrar(url); r = performParavel(c); tbVooSair(url);
-||||||| 20df29935
-  tbVooEntrar(url); r = curl_perform(c); tbVooSair(url);
-=======
   r = performV4(c, url, &cv);
   cancelVigiaSoltar(&cv, cvOn, c);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (r == 42 && vigia.parou) r = 28;
   if (curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &http);
   if (status) *status = (int)http;
@@ -4477,14 +4390,7 @@ static char *postarNativo(const char *url, int segundos, const char *const *cab,
   redeCurlLocal = 0;
   redeCancelouLocal = 0;
   anotarErro(0);
-<<<<<<< 2a6f33c22
-#ifdef NV_WEBOS
   if (pararFio()) return NULL;
-#endif
-||||||| 20df29935
-=======
-  if (pararFio()) return NULL;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (!url || !*url) { anotarErro(3); return NULL; }
   if (!abrir()) { anotarErro(2); return NULL; }
   c = seguro ? curl_init() : pegarHandle(url);
@@ -5345,8 +5251,7 @@ static int debridEntrar(const char *url, volatile int *cancel, unsigned long pra
   t0 = redeAgoraMs();
   while (pthread_mutex_trylock(&debridTrava)) {
     struct timespec d = { 0, 50L * 1000000L };
-<<<<<<< 2a6f33c22
-    if ((cancel && __atomic_load_n(cancel, __ATOMIC_RELAXED)) || (redeCancelLocal && *redeCancelLocal)) return -1;
+    if ((cancel && __atomic_load_n(cancel, __ATOMIC_RELAXED)) || (redeCancelLer(redeCancelLocal))) return -1;
     if (redeAgoraMs() - t0 >= prazoMs) return -2;
     nanosleep(&d, NULL);
   }
@@ -5371,47 +5276,12 @@ static void calmaSoltar(const char *url);
 static int conexaoRecusada(int e);
 static void corteHostDe(const char *u, char *h, size_t n);
 
-static char *trecho64RelatoBruto(const char *url, const char *headers,
-||||||| 20df29935
-char *rede_baixar_trecho64_relato(const char *url, const char *headers,
-=======
-    if ((cancel && __atomic_load_n(cancel, __ATOMIC_RELAXED)) || (redeCancelLer(redeCancelLocal))) return -1;
-    if (redeAgoraMs() - t0 >= prazoMs) return -2;
-    nanosleep(&d, NULL);
-  }
-  return 1;
-}
-static void debridSair(int dentro) {
-  if (dentro != 1) return;
-  pthread_mutex_unlock(&debridTrava);
-}
-#else
-static void aprenderVia(const char *pedido, const char *final) { (void)pedido; (void)final; }
-static int debridEntrar(const char *url, volatile int *cancel, unsigned long prazoMs) {
-  (void)url; (void)cancel; (void)prazoMs; return 0;
-}
-static void debridSair(int dentro) { (void)dentro; }
-#endif
-
-static unsigned long calmaFalta(const char *url, int *erro, int *avisar);
-static unsigned long calmaAbrir(const char *url, int erro);
-static void calmaSoltar(const char *url);
-static int conexaoRecusada(int e);
-static void corteHostDe(const char *u, char *h, size_t n);
-
 static char *range64Bruto(const char *url, const char *headers,
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                               int64_t start, int64_t end, long *size,
                               int64_t *total, int *status,
                               volatile int *cancelled, char *final, int *cross,
-<<<<<<< 2a6f33c22
-                              volatile int *urgent,unsigned idle_ms,int *stalled,int *retry_after,
-||||||| 20df29935
-                              volatile int *urgent,unsigned idle_ms,int *stalled,int *retry_after) {
-=======
                               volatile int *urgent,unsigned idle_ms,int *stalled,
-                              void (*retry)(void *,int),void *retry_arg, int strict_tls,
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+                              void (*retry)(void *,int),void *retry_arg, int strict_tls,int *retry_after,
                               int *dentro) {
   char current[8192], range[64], origin[128];
   int hop, public_only = 0, downgraded = 0;
@@ -5445,11 +5315,7 @@ static char *range64Bruto(const char *url, const char *headers,
     memset(&r, 0, sizeof r);
     r.requested = start; r.limit = end - start + 1; r.total = -1; r.cancel = cancelled;
     r.urgent=urgent; r.idle_ms=idle_ms; r.stalled=stalled; r.progress_ms=pedidoAgoraMs();
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
     r.retry=retry; r.retry_arg=retry_arg;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     // #385 on this path too (27/11/2026): thumbnails (miniatura.c) and the other side readers come through here,
     // and never checked the pause of a host that refused a connection. Side reads skip a paused host.
     if (redeLateral) {
@@ -5563,28 +5429,15 @@ static char *range64Bruto(const char *url, const char *headers,
   }
   return NULL;
 }
-<<<<<<< 2a6f33c22
-char *rede_baixar_trecho64_relato(const char *url, const char *headers,
-                              int64_t start, int64_t end, long *size,
-                              int64_t *total, int *status,
-                              volatile int *cancelled, char *final, int *cross,
-                              volatile int *urgent,unsigned idle_ms,int *stalled,int *retry_after) {
-  int dentro = 0;
-  char *b = trecho64RelatoBruto(url, headers, start, end, size, total, status, cancelled, final, cross,
-                                urgent, idle_ms, stalled, retry_after, &dentro);
-  debridSair(dentro);
-  return b;
-||||||| 20df29935
-=======
 static char *range64(const char *url, const char *headers,
                               int64_t start, int64_t end, long *size,
                               int64_t *total, int *status,
                               volatile int *cancelled, char *final, int *cross,
                               volatile int *urgent,unsigned idle_ms,int *stalled,
-                              void (*retry)(void *,int),void *retry_arg, int strict_tls) {
+                              void (*retry)(void *,int),void *retry_arg, int strict_tls,int *retry_after) {
   int dentro = 0;
   char *b = range64Bruto(url,headers,start,end,size,total,status,cancelled,final,cross,
-                         urgent,idle_ms,stalled,retry,retry_arg,strict_tls,&dentro);
+                         urgent,idle_ms,stalled,retry,retry_arg,strict_tls,retry_after,&dentro);
   debridSair(dentro);
   return b;
 }
@@ -5593,14 +5446,22 @@ char *rede_baixar_trecho64_vigiado_retry(const char *url,const char *headers,
     volatile int *cancelled,char *final,int *cross,volatile int *urgent,
     unsigned idle_ms,int *stalled,void (*retry)(void *,int),void *retry_arg) {
   return range64(url,headers,start,end,size,total,status,cancelled,final,cross,
-                 urgent,idle_ms,stalled,retry,retry_arg,0);
+                 urgent,idle_ms,stalled,retry,retry_arg,0,NULL);
 }
 char *rede_baixar_trecho64_tls(const char *url,const char *headers,
     int64_t start,int64_t end,long *size,int64_t *total,int *status,
     volatile int *cancelled,char *final,int *cross) {
   return range64(url,headers,start,end,size,total,status,cancelled,final,cross,
-                 NULL,0,NULL,NULL,NULL,1);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+                 NULL,0,NULL,NULL,NULL,1,NULL);
+}
+// Igual ao vigiado, e devolve em *retry_after o Retry-After do servidor (-1 = nao veio).
+char *rede_baixar_trecho64_relato(const char *url, const char *headers,
+                              int64_t start, int64_t end, long *size,
+                              int64_t *total, int *status,
+                              volatile int *cancelled, char *final, int *cross,
+                              volatile int *urgent,unsigned idle_ms,int *stalled,int *retry_after) {
+  return range64(url,headers,start,end,size,total,status,cancelled,final,cross,
+                 urgent,idle_ms,stalled,NULL,NULL,0,retry_after);
 }
 char *rede_baixar_trecho64_vigiado(const char *url,const char *headers,
     int64_t start,int64_t end,long *size,int64_t *total,int *status,
@@ -6066,39 +5927,13 @@ static void corteAprender(const char *url, long veio) {
   }
 }
 
-<<<<<<< 2a6f33c22
-static char *trechoStBruto(const char *url, int segundos, long long ini, long long fim,
-||||||| 20df29935
-=======
 static char *trechoStBruto(const char *url, int segundos, const char *const *cabecalhos,
                             long long ini, long long fim,
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                             long *tam, int *status, int *erro,
                             char *final, unsigned tamFinal, int *dentro);
 char *rede_baixar_trecho_st(const char *url, int segundos, long long ini, long long fim,
                             long *tam, int *status, int *erro,
                             char *final, unsigned tamFinal) {
-<<<<<<< 2a6f33c22
-  int dentro = 0;
-  char *b = trechoStBruto(url, segundos, ini, fim, tam, status, erro, final, tamFinal, &dentro);
-  debridSair(dentro);
-  return b;
-}
-// The Android debrid gate (top of the Range readers) for `u` within what is left of `prazo`: 0 = go on,
-// else the curl code to fail with (42 cancelled while waiting, 28 the deadline passed while waiting).
-static int stPortao(const char *u, unsigned long t0, unsigned long prazo, int *dentro) {
-  unsigned long gasto = redeAgoraMs() - t0;
-  int d;
-  if (*dentro) return 0;
-  d = debridEntrar(u, NULL, gasto < prazo ? prazo - gasto : 0);
-  if (d == -1) return 42;
-  if (d == -2) return 28;
-  *dentro = d;
-  return 0;
-}
-static char *trechoStBruto(const char *url, int segundos, long long ini, long long fim,
-||||||| 20df29935
-=======
   return rede_baixar_trecho_st_cab(url, segundos, NULL, ini, fim, tam, status, erro, final, tamFinal);
 }
 char *rede_baixar_trecho_st_cab(const char *url, int segundos, const char *const *cabecalhos,
@@ -6124,7 +5959,6 @@ static int stPortao(const char *u, unsigned long t0, unsigned long prazo, int *d
 }
 static char *trechoStBruto(const char *url, int segundos, const char *const *cabecalhos,
                             long long ini, long long fim,
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                             long *tam, int *status, int *erro,
                             char *final, unsigned tamFinal, int *dentro) {
   unsigned long t0 = redeAgoraMs(),
@@ -6158,13 +5992,7 @@ static char *trechoStBruto(const char *url, int segundos, const char *const *cab
     }
   }
   if (url && (e = stPortao(url, t0, prazo, dentro)) != 0) { if (erro) *erro = e; return NULL; }
-<<<<<<< 2a6f33c22
-  if (!url || pedido <= 0) return trechoUmaVez(url, segundos, ini, fim, tam, status, erro, final, tamFinal);
-||||||| 20df29935
-  if (!url || pedido <= 0) return trechoUmaVez(url, segundos, ini, fim, tam, status, erro, final, tamFinal);
-=======
   if (!url || pedido <= 0) return trechoUmaVez(url, segundos, cabecalhos, ini, fim, tam, status, erro, final, tamFinal);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   snprintf(atual, sizeof atual, "%s", url);
   for (;;) {
     long long a = ini + veio, b = fim; long n = 0, teto = rede_corte_host(atual);
@@ -6178,13 +6006,7 @@ static char *trechoStBruto(const char *url, int segundos, const char *const *cab
       seg = (int)((prazo - gasto + 999UL) / 1000UL);
     }
     if ((e = stPortao(atual, t0, prazo, dentro)) != 0) goto falhou;
-<<<<<<< 2a6f33c22
-    r = trechoUmaVez(atual, seg, a, b, &n, &st, &e, fin, sizeof fin);
-||||||| 20df29935
-    r = trechoUmaVez(atual, seg, a, b, &n, &st, &e, fin, sizeof fin);
-=======
     r = trechoUmaVez(atual, seg, cabecalhos, a, b, &n, &st, &e, fin, sizeof fin);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     pedacos++;
     aprenderVia(atual, fin);
     if (pedacos == 1 && final && tamFinal) snprintf(final, tamFinal, "%s", fin);

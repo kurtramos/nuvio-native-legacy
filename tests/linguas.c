@@ -87,29 +87,18 @@ int main(void) {
   ok("nome de bs", !strcmp(ling_nome("bs"), "Bósnio"));
   // #429: hr/sr/bs entraram NO FIM (regra de compatibilidade do ajustes.txt,
   // que grava o indice): 31, 32, 33 — nunca no meio da lista.
-<<<<<<< 2a6f33c22
-  ok("opcao hr no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 4), "hr"));
-  ok("opcao sr no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 3), "sr"));
-  ok("opcao bs no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 2), "bs"));
-  ok("opcao fa no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 1), "fa"));
-  ok("indice 33 continua bs", !strcmp(ling_opcao_codigo(33), "bs"));
-  ok("fa casa per",        ling_casa("per", "fa"));
-  ok("fa casa fas",        ling_casa("fas", "fa"));
-  ok("nome de per", !strcmp(ling_nome("per"), "Persa"));
-  ok("selo de per", !strcmp(ling_selo("per"), "FA"));
-  ok("farsi pelo nome", ling_do_nome("Farsi") && !strcmp(ling_do_nome("Farsi"), "fas"));
-||||||| 20df29935
-  ok("opcao hr no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 3), "hr"));
-  ok("opcao sr no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 2), "sr"));
-  ok("opcao bs no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 1), "bs"));
-=======
   ok("opcao hr antes das variantes", !strcmp(ling_opcao_codigo(ling_opcao_n() - 6), "hr"));
   ok("opcao sr antes das variantes", !strcmp(ling_opcao_codigo(ling_opcao_n() - 5), "sr"));
   ok("opcao bs antes das variantes", !strcmp(ling_opcao_codigo(ling_opcao_n() - 4), "bs"));
   ok("opcao es-419 no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 3), "es-419"));
   ok("opcao pt-pt no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 2), "pt-pt"));
   ok("opcao es-es no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 1), "es-es"));
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  ok("indice 33 continua bs", !strcmp(ling_opcao_codigo(33), "bs"));
+  ok("fa casa per",        ling_casa("per", "fa"));
+  ok("fa casa fas",        ling_casa("fas", "fa"));
+  ok("nome de per", !strcmp(ling_nome("per"), "Persa"));
+  ok("selo de per", !strcmp(ling_selo("per"), "FA"));
+  ok("farsi pelo nome", ling_do_nome("Farsi") && !strcmp(ling_do_nome("Farsi"), "fas"));
   // Indices JA GRAVADOS em ajustes.txt nao podem mudar: 16 e "id" (nao "hr")
   // e o "~" fica no indice LING_OPC_ORIGINAL, antes dos idiomas novos.
   ok("indice 16 continua id", !strcmp(ling_opcao_codigo(16), "id"));

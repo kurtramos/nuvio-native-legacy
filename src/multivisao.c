@@ -92,7 +92,7 @@ static MvQuadro q[MV_MAX];
 static int nQ, audioIdx, foco, aberto;
 static int cap = -1, capMotivo;
 static int menuAberto, menuFoco, menuIt[MI_N], nMenu;
-static int pedTelaCheia, pedGuia, trocaIdx = -1;
+static int pedTelaCheia, pedGuia, guiaEscolher, trocaIdx = -1;
 static MvFonte saidaTelaCheia;
 static MvFonte pendente;
 static int temPendente;
@@ -426,7 +426,7 @@ static void fechar(int esquecer) {
 
 void mv_encerrar(void) {
   if (aberto || nQ) fechar(1);
-  temPendente = pedTelaCheia = pedGuia = 0;
+  temPendente = pedTelaCheia = pedGuia = guiaEscolher = 0;
 }
 
 static void telaCheia(int i) {
@@ -447,8 +447,15 @@ int mv_pediu_guia(void) {
   return p;
 }
 
+int mv_guia_escolher(void) {
+  int p = guiaEscolher;
+  guiaEscolher = 0;
+  return p;
+}
+
 static void irAoGuia(int troca) {
   trocaIdx = troca;
+  guiaEscolher = 1;
   pedGuia = 1;
   fechar(0);
   avisar(i18n("Segure OK num canal e escolha Adicionar ao multiview."), 0);

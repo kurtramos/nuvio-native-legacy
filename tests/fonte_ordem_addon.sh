@@ -17,11 +17,5 @@ else
 fi
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
 # O teste inclui src/streams.c para observar a ordem realmente montada.
-<<<<<<< 2a6f33c22
-cc "${flags[@]}" tests/fonte_ordem_addon.c src/fontesmortas.c src/stream_parse.c src/clearkey.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/js.c src/badges.c src/streamfit.c src/naovideo.c -pthread -o "$dir/test"
-||||||| 20df29935
-cc "${flags[@]}" tests/fonte_ordem_addon.c src/fontesmortas.c src/stream_parse.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/js.c src/badges.c src/streamfit.c src/naovideo.c -pthread -o "$dir/test"
-=======
-cc "${flags[@]}" tests/fonte_ordem_addon.c src/fontesmortas.c src/stream_parse.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/fontefalha.c src/fontenota.c src/linguas.c src/js.c src/badges.c src/streamfit.c src/naovideo.c "${linker[@]}" -o "$dir/test"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+cc "${flags[@]}" tests/fonte_ordem_addon.c src/fontesmortas.c src/stream_parse.c src/clearkey.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/fontefalha.c src/fontenota.c src/linguas.c src/js.c src/badges.c src/streamfit.c src/naovideo.c "${linker[@]}" -o "$dir/test"
 "$dir/test"

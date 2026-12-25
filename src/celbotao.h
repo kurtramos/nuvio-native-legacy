@@ -33,13 +33,7 @@
 #include "gfx.h"
 #include "ponteiro.h"
 
-<<<<<<< 2a6f33c22
-enum { CELB_NENHUM = 0, CELB_SPOT, CELB_BUSCA, CELB_TECLADO, CELB_AMIGO, CELB_ADDON, CELB_N };
-||||||| 20df29935
-enum { CELB_NENHUM = 0, CELB_SPOT, CELB_BUSCA, CELB_TECLADO, CELB_AMIGO, CELB_N };
-=======
 enum { CELB_NENHUM = 0, CELB_SPOT, CELB_BUSCA, CELB_TECLADO, CELB_AMIGO, CELB_ADDON, CELB_IMPORTAR, CELB_LOG, CELB_N };
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 int  celb_disponivel(void);
 // "Type on your phone" for text fields. Desktop types on the physical keyboard;

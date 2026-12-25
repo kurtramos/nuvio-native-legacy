@@ -510,31 +510,6 @@ static SondaPedido *sondaFila;   // the one waiting request (owned under sondaLo
 static char *dup(const char *t) { size_t n = strlen(t) + 1; char *d = malloc(n); if (d) memcpy(d, t, n); return d; }
 static void sondaLiberar(SondaPedido *p) { if (p) { free(p->url); free(p->cab); free(p); } }
 static void *sondaFio(void *arg) {
-<<<<<<< 2a6f33c22
-  SondaPedido *p = arg;
-  AudioExtFaixa f[AUDIOEXT_FAIXAS_MAX];
-  int n = sondaFn ? sondaFn(p->url, p->cab, f, AUDIOEXT_FAIXAS_MAX) : -1;
-  // The version's languages, as its header says: before the menu sees the
-  // tracks, so the list that follows has them.
-  if (n > 0) {
-    const char *l[AUDIOEXT_FAIXAS_MAX];
-    int k = 0;
-    for (int i = 0; i < n && i < AUDIOEXT_FAIXAS_MAX; i++) if (f[i].idioma[0]) l[k++] = f[i].idioma;
-    audioext_aprender_idiomas(p->url, l, k);
-  }
-  pthread_mutex_lock(&sondaLock);
-  if (p->ger == sondaGer) {
-    sondaN = n == AUDIOEXT_SONDA_PLACEHOLDER ? n : n < 0 ? -1 : n;
-    if (n > 0) memcpy(sondaFaixas, f, (size_t)n * sizeof *f);
-||||||| 20df29935
-  SondaPedido *p = arg;
-  AudioExtFaixa f[AUDIOEXT_FAIXAS_MAX];
-  int n = sondaFn ? sondaFn(p->url, p->cab, f, AUDIOEXT_FAIXAS_MAX) : -1;
-  pthread_mutex_lock(&sondaLock);
-  if (p->ger == sondaGer) {
-    sondaN = n == AUDIOEXT_SONDA_PLACEHOLDER ? n : n < 0 ? -1 : n;
-    if (n > 0) memcpy(sondaFaixas, f, (size_t)n * sizeof *f);
-=======
   (void)arg;
   for (;;) {
     SondaPedido *p;
@@ -550,6 +525,14 @@ static void *sondaFio(void *arg) {
     pthread_mutex_unlock(&sondaLock);
     n = !n ? -1 : safe ? safe(p->url, p->cab, f, AUDIOEXT_FAIXAS_MAX, &p->cancel) : fn ? fn(p->url, p->cab, f, AUDIOEXT_FAIXAS_MAX) : -1;
     if (n > AUDIOEXT_FAIXAS_MAX) n = AUDIOEXT_FAIXAS_MAX;
+    // The version's languages, as its header says: before the menu sees the
+    // tracks, so the list that follows has them.
+    if (n > 0) {
+      const char *l[AUDIOEXT_FAIXAS_MAX];
+      int k = 0;
+      for (int i = 0; i < n; i++) if (f[i].idioma[0]) l[k++] = f[i].idioma;
+      audioext_aprender_idiomas(p->url, l, k);
+    }
     pthread_mutex_lock(&sondaLock);
     sondaAtiva = NULL;
     if (p->ger == sondaGer) {
@@ -560,7 +543,6 @@ static void *sondaFio(void *arg) {
     printf("[ext-audio] tracks read for the hold-OK menu: %d\n", n);
     fflush(stdout);
     sondaLiberar(p);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
 }
 void audioext_definir_sonda(int (*fn)(const char *, const char *, AudioExtFaixa *, int)) { sondaFn = fn; }

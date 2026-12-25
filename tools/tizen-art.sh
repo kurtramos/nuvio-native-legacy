@@ -138,19 +138,11 @@ fi
 # e "login-fundo.jpg" faltando no .tpk em 5 TVs). marcas/ e copiada inteira
 # acima, mas um estagio sem estes arquivos nao pode virar pacote em silencio:
 # abertura e login caem no fundo liso, e os logos do 2.0 voltam ao Classico.
-<<<<<<< 2a6f33c22
 # legacyplus-abertura.png: o atlas da animacao do Nuvio Legacy+ (sem ele, a
 # abertura classica).
-for f in abertura.jpg login-fundo.jpg logo-classico.png logo-novo-marca.png \
+for f in abertura.jpg login-fundo.jpg login-veus.jpg login-logo.png logo-classico.png logo-novo-marca.png \
          logo-novo-simbolo.png logo-novo-horizontal.png nuvio_wordmark.png \
          legacyplus-abertura.png; do
-||||||| 20df29935
-for f in abertura.jpg login-fundo.jpg logo-classico.png logo-novo-marca.png \
-         logo-novo-simbolo.png logo-novo-horizontal.png nuvio_wordmark.png; do
-=======
-for f in abertura.jpg login-fundo.jpg login-veus.jpg login-logo.png logo-classico.png logo-novo-marca.png \
-         logo-novo-simbolo.png logo-novo-horizontal.png nuvio_wordmark.png; do
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   [ -s "$DESTINO/marcas/$f" ] || { echo "tizen-art.sh: marcas/$f ausente do estagio — abortado" >&2; exit 1; }
 done
 

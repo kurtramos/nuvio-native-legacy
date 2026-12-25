@@ -2489,74 +2489,6 @@ static void disco(GfxRect a, const ContaPerfil *p, float f, float alfa, int foca
     gfx_tex_aspect_atual = tex_aspecto(p->avatarUrl);
     gfx_rect(a, foto, GFX_AVATAR, 0, 0, 0, 0, 1, 1, 1, vivo * alfa);
     gfx_tex_aspect_atual = 0;
-<<<<<<< 2a6f33c22
-  } else {
-    char ini[8];
-    TxtLinha l;
-    inicialDe(p->nome, ini, sizeof ini);
-    l = txt_linha_cru(a.w >= 230.0f ? TXT_TITULO1 : TXT_TITULO2, ini, 255, 255, 255, 255);
-    txt_desenhar_alpha(l, a.x + (a.w - l.w) * 0.5f, a.y + (a.h - l.h) * 0.5f,
-                       (0.80f + 0.20f * f) * alfa);
-  }
-}
-
-// Brilho da cor do perfil atras do circulo focado. Aneis concentricos de alpha
-// baixo em vez de um degrade: o shader nao tem um, e a alternativa (um disco
-// grande e translucido) mostra a propria borda. Com PS_HALO_ALFA por anel o
-// degrau entre um e o outro fica abaixo do que se ve numa TV.
-static void halo(GfxRect a, const ContaPerfil *p, float f) {
-  float cr = 0.12f, cg = 0.53f, cb = 0.90f;
-  int i;
-  if (f <= 0.02f) return;
-  corDe(p->corHex, &cr, &cg, &cb);
-  corLegivel(&cr, &cg, &cb);
-  // UMA LUZ DIFUSA na cor do perfil, e nao os aneis concentricos ("tira esse
-  // overlay em volta dos perfis", dono, 21/09/2026): a mancha de queda radial
-  // do GFX_SOMBRA, do dobro do avatar, so acende com o foco.
-  { float cresce = a.w * 1.1f;
-    GfxRect r = { a.x - cresce * 0.5f, a.y - cresce * 0.5f, a.w + cresce, a.h + cresce };
-    gfx_rect(r, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, cr, cg, cb, 0.45f * f);
-    return; }
-  for (i = PS_HALO_N; i >= 1; i--) {
-    float k = PS_HALO_ATE * (float)i / (float)PS_HALO_N * f;
-    float cresce = a.w * k;
-    GfxRect r = { a.x - cresce * 0.5f, a.y - cresce * 0.5f, a.w + cresce, a.h + cresce };
-    gfx_rect(r, 0, GFX_DISCO, 0, 0, 0, 0, cr, cg, cb, PS_HALO_ALFA * f);
-||||||| 20df29935
-  } else {
-    char ini[8];
-    TxtLinha l;
-    inicialDe(p->nome, ini, sizeof ini);
-    l = txt_linha(a.w >= 230.0f ? TXT_TITULO1 : TXT_TITULO2, ini, 255, 255, 255, 255);
-    txt_desenhar_alpha(l, a.x + (a.w - l.w) * 0.5f, a.y + (a.h - l.h) * 0.5f,
-                       (0.80f + 0.20f * f) * alfa);
-  }
-}
-
-// Brilho da cor do perfil atras do circulo focado. Aneis concentricos de alpha
-// baixo em vez de um degrade: o shader nao tem um, e a alternativa (um disco
-// grande e translucido) mostra a propria borda. Com PS_HALO_ALFA por anel o
-// degrau entre um e o outro fica abaixo do que se ve numa TV.
-static void halo(GfxRect a, const ContaPerfil *p, float f) {
-  float cr = 0.12f, cg = 0.53f, cb = 0.90f;
-  int i;
-  if (f <= 0.02f) return;
-  corDe(p->corHex, &cr, &cg, &cb);
-  corLegivel(&cr, &cg, &cb);
-  // UMA LUZ DIFUSA na cor do perfil, e nao os aneis concentricos ("tira esse
-  // overlay em volta dos perfis", dono, 21/09/2026): a mancha de queda radial
-  // do GFX_SOMBRA, do dobro do avatar, so acende com o foco.
-  { float cresce = a.w * 1.1f;
-    GfxRect r = { a.x - cresce * 0.5f, a.y - cresce * 0.5f, a.w + cresce, a.h + cresce };
-    gfx_rect(r, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, cr, cg, cb, 0.45f * f);
-    return; }
-  for (i = PS_HALO_N; i >= 1; i--) {
-    float k = PS_HALO_ATE * (float)i / (float)PS_HALO_N * f;
-    float cresce = a.w * k;
-    GfxRect r = { a.x - cresce * 0.5f, a.y - cresce * 0.5f, a.w + cresce, a.h + cresce };
-    gfx_rect(r, 0, GFX_DISCO, 0, 0, 0, 0, cr, cg, cb, PS_HALO_ALFA * f);
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
 }
 
@@ -3442,100 +3374,11 @@ void perfilsel_desenhar(Uint32 agora) {
       }
       if (contexto) desenharMarcaTV(a * (0.40f + 0.60f * solto));
     }
-<<<<<<< 2a6f33c22
-    // So anima o avatar em foco, e nao quando o teclado do PIN esta por cima:
-    // gif.c segura uma animacao por vez e os dois discos disputariam a textura.
-    disco(av, p, f, a, i == foco && pinDe < 0);
-    if (preparando && i == foco) giro(av, agora, a, reduzida);
-
-    // 176 e nao 140 no estado sem foco: a nota de contraste vale a 3 m, e
-    // cinza-escuro sobre quase-preto e ilegivel do sofa.
-    c = 176 + (int)(79.0f * f);
-    // sem i18n: o perfil "Rosa" virava "Rose" com o app em ingles
-    nome = txt_linha_corta_cru(d >= 230.0f ? TXT_TITULO3 : TXT_HEADLINE, p->nome,
-                               c, c, c + 6 > 255 ? 255 : c + 6, 255, d + vao * 0.9f);
-    if (!preparando && pinDe < 0)
-      ponteiro_alvo(av.x, av.y, av.w,
-                    av.h + PS_NOME_GAP + (float)nome.h + PS_CONT_NOME_GAP + contAltura(),
-                    perfilFocar, perfilAtivar, i, p->indice);
-    sombra = txt_linha_corta_cru(d >= 230.0f ? TXT_TITULO3 : TXT_HEADLINE, p->nome,
-                                 0, 0, 0, 220, d + vao * 0.9f);
-    txt_desenhar_alpha(sombra, px + (d - sombra.w) * 0.5f + 2.0f,
-                       y + d + PS_NOME_GAP + 3.0f - NV_FOCO_LIFT * f * 0.5f,
-                       a * 0.90f);
-    txt_desenhar_alpha(nome, px + (d - nome.w) * 0.5f,
-                       y + d + PS_NOME_GAP - NV_FOCO_LIFT * f * 0.5f, a);
-
-    if (p->temPin) {
-      // A PALAVRA numa pilula, nao um cadeado. O emoji U+1F512 nao existe na
-      // fonte embarcada e sai como retangulo vazio — a mesma armadilha que
-      // gfx.h ja registra sobre o U+25B6 ("depender do glifo da fonte e
-      // loteria"). Texto que a fonte tem sempre desenha.
-      TxtLinha sel = txt_linha(TXT_CAPTION, "PIN", 226, 228, 236, 255);
-      float sy = y + d + PS_NOME_GAP + (float)nome.h + PS_SELO_GAP
-                 - NV_FOCO_LIFT * f * 0.5f;
-      GfxRect pilula = { px + (d - ((float)sel.w + 32.0f)) * 0.5f, sy,
-                         (float)sel.w + 32.0f, (float)sel.h + 10.0f };
-      gfx_cor(pilula, NV_RAIO_PILL, 1.0f, 1.0f, 1.0f, (0.10f + 0.10f * f) * a);
-      txt_desenhar_alpha(sel, pilula.x + 16.0f, pilula.y + 5.0f, a);
-    }
-    // O bloco "continuar" so existe para perfil sem PIN (perfilcont_de: o que
-    // alguem viu e conteudo do perfil). "Nada a continuar" so quando o ajuste
-    // esta ligado e o perfil e aberto.
-    if (!preparando && pinDe < 0 && contQuer) {
-      float cy = y + d + PS_NOME_GAP + (float)nome.h + PS_CONT_NOME_GAP
-                 - NV_FOCO_LIFT * f * 0.5f;
-      contDesenhar(i, px + d * 0.5f, cy, f, a, d + vao, !p->temPin);
-||||||| 20df29935
-    // So anima o avatar em foco, e nao quando o teclado do PIN esta por cima:
-    // gif.c segura uma animacao por vez e os dois discos disputariam a textura.
-    disco(av, p, f, a, i == foco && pinDe < 0);
-    if (preparando && i == foco) giro(av, agora, a, reduzida);
-
-    // 176 e nao 140 no estado sem foco: a nota de contraste vale a 3 m, e
-    // cinza-escuro sobre quase-preto e ilegivel do sofa.
-    c = 176 + (int)(79.0f * f);
-    nome = txt_linha_corta(d >= 230.0f ? TXT_TITULO3 : TXT_HEADLINE, p->nome,
-                           c, c, c + 6 > 255 ? 255 : c + 6, 255, d + vao * 0.9f);
-    if (!preparando && pinDe < 0)
-      ponteiro_alvo(av.x, av.y, av.w,
-                    av.h + PS_NOME_GAP + (float)nome.h + PS_CONT_NOME_GAP + contAltura(),
-                    perfilFocar, perfilAtivar, i, p->indice);
-    sombra = txt_linha_corta(d >= 230.0f ? TXT_TITULO3 : TXT_HEADLINE, p->nome,
-                             0, 0, 0, 220, d + vao * 0.9f);
-    txt_desenhar_alpha(sombra, px + (d - sombra.w) * 0.5f + 2.0f,
-                       y + d + PS_NOME_GAP + 3.0f - NV_FOCO_LIFT * f * 0.5f,
-                       a * 0.90f);
-    txt_desenhar_alpha(nome, px + (d - nome.w) * 0.5f,
-                       y + d + PS_NOME_GAP - NV_FOCO_LIFT * f * 0.5f, a);
-
-    if (p->temPin) {
-      // A PALAVRA numa pilula, nao um cadeado. O emoji U+1F512 nao existe na
-      // fonte embarcada e sai como retangulo vazio — a mesma armadilha que
-      // gfx.h ja registra sobre o U+25B6 ("depender do glifo da fonte e
-      // loteria"). Texto que a fonte tem sempre desenha.
-      TxtLinha sel = txt_linha(TXT_CAPTION, "PIN", 226, 228, 236, 255);
-      float sy = y + d + PS_NOME_GAP + (float)nome.h + PS_SELO_GAP
-                 - NV_FOCO_LIFT * f * 0.5f;
-      GfxRect pilula = { px + (d - ((float)sel.w + 32.0f)) * 0.5f, sy,
-                         (float)sel.w + 32.0f, (float)sel.h + 10.0f };
-      gfx_cor(pilula, NV_RAIO_PILL, 1.0f, 1.0f, 1.0f, (0.10f + 0.10f * f) * a);
-      txt_desenhar_alpha(sel, pilula.x + 16.0f, pilula.y + 5.0f, a);
-    }
-    // O bloco "continuar" so existe para perfil sem PIN (perfilcont_de: o que
-    // alguem viu e conteudo do perfil). "Nada a continuar" so quando o ajuste
-    // esta ligado e o perfil e aberto.
-    if (!preparando && pinDe < 0 && contQuer) {
-      float cy = y + d + PS_NOME_GAP + (float)nome.h + PS_CONT_NOME_GAP
-                 - NV_FOCO_LIFT * f * 0.5f;
-      contDesenhar(i, px + d * 0.5f, cy, f, a, d + vao, !p->temPin);
-=======
     else if (!preparando && (pinDe >= 0 || (pinVisivel >= 0 && pinCartao > 0.004f))) {
       float transicao = anim_clamp(pinCartao, 0, 1);
       if (perfilFluxo00() || p8Ativo) desenharSeletor(agora, a * (1 - 0.36f * transicao), subida);
       else if (transicao < 0.996f) desenharSeletor(agora, a * (1 - transicao), subida);
       desenhaPin(agora);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     }
     else desenharSeletor(agora, a, subida);
   }

@@ -151,22 +151,10 @@ int main(void) {
   OK(n > 2000000 && b[0] == 0x47 && pxPid(b) == 0, "com cabecalho: TS pelo PAT, segmentos relativos ao endereco final");
   OK(!proxyts_redirecionou(), "com cabecalho: nao redirecionou");
   free(b);
-<<<<<<< 2a6f33c22
-  // AES-128 SEM chave alcancavel (k.bin 404 no /addon/v): encerra sem video
-||||||| 20df29935
-  // HLS cifrado: o proxy encerra sem entregar video (o app tenta direto)
-=======
-  // HLS cifrado AO VIVO (sem ENDLIST): o proxy encerra sem entregar video
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  // HLS cifrado AO VIVO sem chave alcancavel (k.bin 404 no /addon/v): encerra sem video
   assert(proxyts_url("http://127.0.0.1:8765/addon/v/cifrado.m3u8", url, sizeof url));
   n = baixar(url, 4, &b, cab, sizeof cab);
-<<<<<<< 2a6f33c22
-  OK(n < 188 * 10, "AES-128 sem chave: nenhum segmento entregue");
-||||||| 20df29935
-  OK(n < 188 * 10, "cifrado: nenhum segmento entregue");
-=======
   OK(n < 188 * 10, "cifrado ao vivo: nenhum segmento entregue");
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   free(b);
   // AES-128 (CNC Verse): o proxy decifra e entrega TS continuo pelo PAT
   { const char *casos[2] = { "http://127.0.0.1:8765/aes/vivo/media.m3u8", "http://127.0.0.1:8765/aesiv/vivo/media.m3u8" };

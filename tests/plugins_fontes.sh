@@ -22,13 +22,7 @@ case "${SANITIZE:-0}" in
 esac
 if [ "$(uname -s)" != Darwin ]; then flags+=(-ldl); fi
 cc "${flags[@]}" src/qjs.c src/plugins.c src/pluginjs.c src/plugrede.c src/htmlq.c src/rede.c src/redeurl.c \
-<<<<<<< 2a6f33c22
-  src/stream_parse.c src/clearkey.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/badges.c src/js.c tests/plugins_fontes.c -o "$tmp/t" 2>&1 | grep -E "error|undefined" && exit 1
-||||||| 20df29935
-  src/stream_parse.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/badges.c src/js.c tests/plugins_fontes.c -o "$tmp/t" 2>&1 | grep -E "error|undefined" && exit 1
-=======
-  src/stream_parse.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/badges.c src/js.c tests/plugins_fontes.c -o "$tmp/t"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  src/stream_parse.c src/clearkey.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/badges.c src/js.c tests/plugins_fontes.c -o "$tmp/t"
 mkdir -p "$tmp/dados"
 "$tmp/t" "$base" "$tmp/dados" | tee "$tmp/log"
 grep -q 'plugins_fontes: ok' "$tmp/log"

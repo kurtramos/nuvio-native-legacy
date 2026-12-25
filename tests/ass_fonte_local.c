@@ -176,9 +176,6 @@ int main(int argc,char **argv) {
     CHECK(current()==oracle(a,n,pickedMarked));
     style.overrides=0;pthread_mutex_lock(&assTrava);ass_plain_style_locked(&style);pthread_mutex_unlock(&assTrava);
     CHECK(current()==oracle(a,n,arabDoc)); }
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
   /* An imported Arabic font that is merely registered does not replace the
    * authored style while Subtitles > Style is off. The Arabic still has to
    * fall back when the authored family is Latin-only. */
@@ -203,7 +200,6 @@ int main(int argc,char **argv) {
       "Dialogue: 0,0:00:00.00,0:00:09.00,Sign,,0,0,0,,{\\rDefault}العربية\n",extraName,face);
     CHECK(assrender_carregar(resetDoc,strlen(resetDoc),1));ass_set_frame_size(assRenderer,640,360);
     CHECK(current()==oracle(a,n,resetDoc)); }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   CHECK(assrender_fonte_local_transacao(path,accept,NULL));
   CHECK(assrender_carregar(doc,strlen(doc),1));ass_set_frame_size(assRenderer,640,360);CHECK(current()==variant);
   /* Cache OOM keeps the actual renderer intact and denies the commit callback. */

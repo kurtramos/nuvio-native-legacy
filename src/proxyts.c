@@ -148,7 +148,6 @@ static void pxJuntar(const char *base, const char *rel, char *dst, size_t n) {
   snprintf(dst, n, "%.*s/%s", (int)barra, base, rel);
 }
 
-<<<<<<< 2a6f33c22
 // Valor de um atributo de tag HLS (NOME=valor ou NOME="valor"). 1 se achou.
 static int pxAtributo(const char *linha, const char *nome, char *d, size_t n) {
   size_t k = strlen(nome);
@@ -179,8 +178,8 @@ static int pxHex16(const char *s, unsigned char d[16]) {
     d[15 - i / 2] |= (unsigned char)(i % 2 ? v << 4 : v);
   }
   return 1;
-||||||| 20df29935
-=======
+}
+
 // Distancia de altura sem estouro de sinal (TASK-256): a altura vem do
 // RESOLUTION= da playlist — texto de servidor externo, sem teto. Uma playlist
 // hostil com "1920x-2147483648" estourava "altura - alvo" (INT_MIN - 1080) e
@@ -190,7 +189,6 @@ static int pxDifAltura(int altura, int alvo) {
   long long d = (long long)altura - (long long)alvo;
   if (d < 0) return d < -2147483647LL ? 2147483647 : (int)-d;
   return d > 2147483647LL ? 2147483647 : (int)d;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 // Parse a media/master playlist. Automatic uses the highest variant; an
@@ -314,120 +312,17 @@ static int pxLer(const char *texto, const char *base, PxLista *l) {
 // ============================================================================
 
 // --- AES-128 (CBC, so decifrar) ----------------------------------------------
-// Implementacao compacta de dominio publico (mesma construcao do tiny-AES):
-// sbox/tabela de rcon fixas, expansao de chave para 176 bytes e decifragem de
-// bloco. O HLS decifra segmento a segmento: CBC com o IV da playlist ou, sem
-// IV explicito, o numero de sequencia do segmento em big-endian nos ultimos 4
-// bytes do IV (RFC 8216 §5.2).
-static const unsigned char aesSbox[256] = {
-  0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
-  0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
-  0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,
-  0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
-  0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,
-  0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
-  0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,
-  0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
-  0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,
-  0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
-  0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,
-  0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
-  0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,
-  0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
-  0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
-  0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16 };
-static const unsigned char aesRsbox[256] = {
-  0x52,0x09,0x6a,0xd5,0x30,0x36,0xa5,0x38,0xbf,0x40,0xa3,0x9e,0x81,0xf3,0xd7,0xfb,
-  0x7c,0xe3,0x39,0x82,0x9b,0x2f,0xff,0x87,0x34,0x8e,0x43,0x44,0xc4,0xde,0xe9,0xcb,
-  0x54,0x7b,0x94,0x32,0xa6,0xc2,0x23,0x3d,0xee,0x4c,0x95,0x0b,0x42,0xfa,0xc3,0x4e,
-  0x08,0x2e,0xa1,0x66,0x28,0xd9,0x24,0xb2,0x76,0x5b,0xa2,0x49,0x6d,0x8b,0xd1,0x25,
-  0x72,0xf8,0xf6,0x64,0x86,0x68,0x98,0x16,0xd4,0xa4,0x5c,0xcc,0x5d,0x65,0xb6,0x92,
-  0x6c,0x70,0x48,0x50,0xfd,0xed,0xb9,0xda,0x5e,0x15,0x46,0x57,0xa7,0x8d,0x9d,0x84,
-  0x90,0xd8,0xab,0x00,0x8c,0xbc,0xd3,0x0a,0xf7,0xe4,0x58,0x05,0xb8,0xb3,0x45,0x06,
-  0xd0,0x2c,0x1e,0x8f,0xca,0x3f,0x0f,0x02,0xc1,0xaf,0xbd,0x03,0x01,0x13,0x8a,0x6b,
-  0x3a,0x91,0x11,0x41,0x4f,0x67,0xdc,0xea,0x97,0xf2,0xcf,0xce,0xf0,0xb4,0xe6,0x73,
-  0x96,0xac,0x74,0x22,0xe7,0xad,0x35,0x85,0xe2,0xf9,0x37,0xe8,0x1c,0x75,0xdf,0x6e,
-  0x47,0xf1,0x1a,0x71,0x1d,0x29,0xc5,0x89,0x6f,0xb7,0x62,0x0e,0xaa,0x18,0xbe,0x1b,
-  0xfc,0x56,0x3e,0x4b,0xc6,0xd2,0x79,0x20,0x9a,0xdb,0xc0,0xfe,0x78,0xcd,0x5a,0xf4,
-  0x1f,0xdd,0xa8,0x33,0x88,0x07,0xc7,0x31,0xb1,0x12,0x10,0x59,0x27,0x80,0xec,0x5f,
-  0x60,0x51,0x7f,0xa9,0x19,0xb5,0x4a,0x0d,0x2d,0xe5,0x7a,0x9f,0x93,0xc9,0x9c,0xef,
-  0xa0,0xe0,0x3b,0x4d,0xae,0x2a,0xf5,0xb0,0xc8,0xeb,0xbb,0x3c,0x83,0x53,0x99,0x61,
-  0x17,0x2b,0x04,0x7e,0xba,0x77,0xd6,0x26,0xe1,0x69,0x14,0x63,0x55,0x21,0x0c,0x7d };
-static const unsigned char aesRcon[11] = { 0x8d,0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36 };
-
-typedef struct { unsigned char chave[176]; } Aes128;
-
-static void aes128_iniciar(Aes128 *a, const unsigned char chave[16]) {
-  int i, j;
-  memcpy(a->chave, chave, 16);
-  for (i = 4, j = 1; i < 44; i++) {   // rcon comeca no 1: o 0x8d do [0] e so marcador
-    unsigned char t0 = a->chave[i * 4 - 4], t1 = a->chave[i * 4 - 3],
-                  t2 = a->chave[i * 4 - 2], t3 = a->chave[i * 4 - 1];
-    if (i % 4 == 0) {
-      unsigned char r = t0;
-      t0 = (unsigned char)(aesSbox[t1] ^ aesRcon[j]);
-      t1 = aesSbox[t2]; t2 = aesSbox[t3]; t3 = aesSbox[r];
-      j++;
-    }
-    a->chave[i * 4 + 0] = a->chave[(i - 4) * 4 + 0] ^ t0;
-    a->chave[i * 4 + 1] = a->chave[(i - 4) * 4 + 1] ^ t1;
-    a->chave[i * 4 + 2] = a->chave[(i - 4) * 4 + 2] ^ t2;
-    a->chave[i * 4 + 3] = a->chave[(i - 4) * 4 + 3] ^ t3;
-  }
-}
-
-static unsigned char aesXtime(unsigned char x) { return (unsigned char)((x << 1) ^ ((x & 0x80) ? 0x1b : 0)); }
-static unsigned char aesMult(unsigned char x, unsigned char y) {
-  unsigned char r = 0;
-  while (y) { if (y & 1) r ^= x; x = aesXtime(x); y >>= 1; }
-  return r;
-}
-
-static void aes128_dec_bloco(const Aes128 *a, const unsigned char in[16], unsigned char out[16]) {
-  unsigned char s[16];
-  int round, i, j;
-  memcpy(s, in, 16);
-  for (i = 0; i < 16; i++) s[i] ^= a->chave[160 + i];
-  for (round = 9; round >= 0; round--) {
-    unsigned char t[16];
-    // InvShiftRows + InvSubBytes
-    t[0]=aesRsbox[s[0]];   t[4]=aesRsbox[s[4]];   t[8]=aesRsbox[s[8]];   t[12]=aesRsbox[s[12]];
-    t[1]=aesRsbox[s[13]];  t[5]=aesRsbox[s[1]];   t[9]=aesRsbox[s[5]];   t[13]=aesRsbox[s[9]];
-    t[2]=aesRsbox[s[10]];  t[6]=aesRsbox[s[14]];  t[10]=aesRsbox[s[2]];  t[14]=aesRsbox[s[6]];
-    t[3]=aesRsbox[s[7]];   t[7]=aesRsbox[s[11]];  t[11]=aesRsbox[s[15]]; t[15]=aesRsbox[s[3]];
-    for (i = 0; i < 16; i++) s[i] = t[i] ^ a->chave[round * 16 + i];
-    if (!round) break;
-    // InvMixColumns
-    for (i = 0; i < 4; i++) {
-      unsigned char *c = s + i * 4;
-      unsigned char c0 = c[0], c1 = c[1], c2 = c[2], c3 = c[3];
-      c[0] = aesMult(c0,14) ^ aesMult(c1,11) ^ aesMult(c2,13) ^ aesMult(c3,9);
-      c[1] = aesMult(c0,9)  ^ aesMult(c1,14) ^ aesMult(c2,11) ^ aesMult(c3,13);
-      c[2] = aesMult(c0,13) ^ aesMult(c1,9)  ^ aesMult(c2,14) ^ aesMult(c3,11);
-      c[3] = aesMult(c0,11) ^ aesMult(c1,13) ^ aesMult(c2,9)  ^ aesMult(c3,14);
-    }
-    (void)j;
-  }
-  memcpy(out, s, 16);
-}
-
+// A cifra em si e a de aes128.c, a mesma da Live TV.
 // Decifra o bloco de `n` bytes multiplo de 16 no lugar, CBC. Sem IV explicito
 // o HLS usa a sequencia do segmento.
-static void aes128_dec_cbc(const Aes128 *a, unsigned char *b, size_t n,
-                           const unsigned char *iv, long seq) {
-  unsigned char ivv[16], anterior[16], bloco[16];
-  size_t i;
+static void pxAesCbc(const Aes128 *a, unsigned char *b, size_t n, const unsigned char *iv, long seq) {
+  unsigned char ivv[16];
   if (iv) memcpy(ivv, iv, 16);
   else {
     memset(ivv, 0, 16);
-    for (i = 0; i < 4; i++) ivv[15 - i] = (unsigned char)((unsigned long)seq >> (i * 8));
+    for (int i = 0; i < 4; i++) ivv[15 - i] = (unsigned char)((unsigned long)seq >> (i * 8));
   }
-  for (i = 0; i + 16 <= n; i += 16) {
-    memcpy(anterior, b + i, 16);
-    aes128_dec_bloco(a, b + i, bloco);
-    for (size_t j = 0; j < 16; j++) b[i + j] = bloco[j] ^ ivv[j];
-    memcpy(ivv, anterior, 16);
-  }
+  aes128_cbc_decifrar(a, ivv, b, n);
 }
 
 // --- playlist de midia inteira ------------------------------------------------
@@ -447,26 +342,6 @@ typedef struct {
 static void pxVodLiberar(PxVod *v) {
   free(v->uri); free(v->dur);
   memset(v, 0, sizeof *v);
-}
-
-// Atributo de uma tag HLS: pega NOME=valor com aspas opcionais.
-static int pxAtributo(const char *linha, const char *nome, char *dst, size_t n) {
-  const char *p = strstr(linha, nome);
-  size_t k;
-  if (!p) return 0;
-  p += strlen(nome);
-  if (*p == '=') p++;
-  if (*p == '"') {
-    const char *f = strchr(p + 1, '"');
-    if (!f) return 0;
-    k = (size_t)(f - p - 1) < n - 1 ? (size_t)(f - p - 1) : n - 1;
-    memcpy(dst, p + 1, k); dst[k] = 0;
-    return 1;
-  }
-  k = strcspn(p, ",");
-  if (k >= n) k = n - 1;
-  memcpy(dst, p, k); dst[k] = 0;
-  return 1;
 }
 
 static int pxHexByte(const char *p) {
@@ -869,18 +744,12 @@ struct PxFluxo {
   PxConexao *clientes;
   time_t semLeitorDesde;
   char lista[4096];
-<<<<<<< 2a6f33c22
   char cabs[FONTECAB_MAX];          // os do addon, para playlist e segmentos
   ClearKeys ck;                     // clearkey= da fonte ou behaviorHints (CNC Verse, 05/12)
   int dash;                         // a fonte e um MPD (DASH ao vivo, com chaves)
-||||||| 20df29935
-  char cabs[512];                   // os do addon, para playlist e segmentos
-=======
-  char cabs[512];                   // os do addon, para playlist e segmentos
   int tsContinuo;                   // 1 = fonte MPEG-TS continua retransmitida (#302), 0 = playlist HLS
   TsDisco *disco;                   // timeshift local; NULL = so o buffer em memoria
   double vodSeek;                   // ponto de entrada VOD em segundos (0 = comeco)
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   PxConexao produtor;
 };
 static PxFluxo *fluxoAtual;
@@ -1058,7 +927,6 @@ static int pxEntregar(PxConexao *c, const void *b, size_t n) {
   return 1;
 }
 
-<<<<<<< 2a6f33c22
 // A chave AES-128 (16 bytes) de `uri`, buscada uma vez por sessao.
 typedef struct { char uri[1024]; unsigned char k[16]; } PxChave;
 static const unsigned char *pxChave(PxConexao *c, const char *uri, char *cabs, size_t ncabs,
@@ -1316,10 +1184,6 @@ fim:
   *bytesOut = saida.bytes;
 }
 
-static void pxHls(PxConexao *c, const char *urlLista, const char *cabsAddon, const ClearKeys *ck) {
-||||||| 20df29935
-static void pxHls(PxConexao *c, const char *urlLista, const char *cabs) {
-=======
 // --- ingestao VOD (#1087) ------------------------------------------------------
 // Texto/binario de playlist ou chave com os cabecalhos do addon, como
 // pxPlaylist. `fin` recebe o endereco final quando da para descobrir.
@@ -1329,8 +1193,8 @@ static char *pxBaixar(const char *url, const char *cabs, long maxB, long *np,
   char *b;
   if (fin) fin[0] = 0;
   if (cabs && *cabs) {
-    char copia[512];
-    const char *v[8];
+    char copia[FONTECAB_MAX];
+    const char *v[12];
     RedeMedida md;
     RedeControle ctl;
     memset(&md, 0, sizeof md);
@@ -1357,8 +1221,8 @@ static char *pxBaixarTexto(const char *url, const char *cabs, char *fin, size_t 
   char *b = pxBaixar(url, cabs, 2L << 20, &n, NULL, cancelar, fin, nf);
   if (!b) { fin[0] = 0; return NULL; }
   if (cabs && *cabs) {
-    char copia[512];
-    const char *v[8];
+    char copia[FONTECAB_MAX];
+    const char *v[12];
     snprintf(copia, sizeof copia, "%s", cabs);
     if (!rede_url_final_cab(url, 8, pxVetor(copia, v), fin, nf, NULL)) fin[0] = 0;
   }
@@ -1479,7 +1343,7 @@ static void pxVodFluxo(PxConexao *c, const char *urlLista, const char *cabs) {
       free(kb);
       goto sair;
     }
-    aes128_iniciar(&aesV, kb);
+    aes128_chave(&aesV, kb);
     free(kb);
     temAesV = 1;
   }
@@ -1492,7 +1356,7 @@ static void pxVodFluxo(PxConexao *c, const char *urlLista, const char *cabs) {
       free(kb);
       pxVodLiberar(&va);
     } else {
-      aes128_iniciar(&aesA, kb);
+      aes128_chave(&aesA, kb);
       free(kb);
       temAesA = 1;
     }
@@ -1515,7 +1379,7 @@ static void pxVodFluxo(PxConexao *c, const char *urlLista, const char *cabs) {
       free(pendAb); pendAb = NULL;
       pxVodLiberar(&va);
     } else {
-      if (temAesA) aes128_dec_cbc(&aesA, pendAb, (size_t)(pendNa / 16 * 16), va.temIv ? va.iv : NULL, va.seq0 + ia);
+      if (temAesA) pxAesCbc(&aesA, pendAb, (size_t)(pendNa / 16 * 16), va.temIv ? va.iv : NULL, va.seq0 + ia);
       if ((pendIa0 = pxInicio(pendAb, pendNa)) < 0) {
         free(pendAb); pendAb = NULL;
         pxVodLiberar(&va);
@@ -1552,7 +1416,7 @@ static void pxVodFluxo(PxConexao *c, const char *urlLista, const char *cabs) {
       free(b);
       continue;
     }
-    if (temAesV) aes128_dec_cbc(&aesV, b, (size_t)(n / 16 * 16), v.temIv ? v.iv : NULL, v.seq0 + i);
+    if (temAesV) pxAesCbc(&aesV, b, (size_t)(n / 16 * 16), v.temIv ? v.iv : NULL, v.seq0 + i);
     if ((inits = pxInicio(b, n)) < 0) {
       printf("[proxy-ts] VOD segmento %d sem TS depois da decifracao: pulado\n", i);
       fflush(stdout);
@@ -1608,7 +1472,7 @@ static void pxVodFluxo(PxConexao *c, const char *urlLista, const char *cabs) {
           pxVodLiberar(&va);
           break;
         }
-        if (temAesA) aes128_dec_cbc(&aesA, ab, (size_t)(na / 16 * 16), va.temIv ? va.iv : NULL, va.seq0 + ia);
+        if (temAesA) pxAesCbc(&aesA, ab, (size_t)(na / 16 * 16), va.temIv ? va.iv : NULL, va.seq0 + ia);
         if ((ia0 = pxInicio(ab, na)) < 0) {
           free(ab);
           pxVodLiberar(&va);
@@ -1637,24 +1501,13 @@ sair:
   pxVodLiberar(&va);
 }
 
-static void pxHls(PxConexao *c, const char *urlLista, const char *cabs) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+static void pxHls(PxConexao *c, const char *urlLista, const char *cabsAddon, const ClearKeys *ck) {
   PxLista *lp = malloc(sizeof *lp);
   PxChave *chaves = calloc(4, sizeof *chaves);
   PxTabelas tab;
-<<<<<<< 2a6f33c22
   char base[NV_MEDIA_URL_MAX], cabs[FONTECAB_MAX], audio[NV_MEDIA_URL_MAX];
   long ultimo = -1, segs = 0, bytes = 0, decifrados = 0;
-  int falhas = 0, nChaves = 0;
-||||||| 20df29935
-  char base[NV_MEDIA_URL_MAX];
-  long ultimo = -1, segs = 0, bytes = 0;
-  int falhas = 0;
-=======
-  char base[NV_MEDIA_URL_MAX];
-  long ultimo = -1, segs = 0, bytes = 0;
-  int falhas = 0, avisouDisco = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  int falhas = 0, nChaves = 0, avisouDisco = 0;
   time_t desdeNovo = time(NULL), t0 = time(NULL);
   int primeira = 1;
   memset(&tab, 0, sizeof tab);
@@ -1669,23 +1522,20 @@ static void pxHls(PxConexao *c, const char *urlLista, const char *cabs) {
       continue;
     }
     falhas = 0;
-<<<<<<< 2a6f33c22
     // ClearKey: fMP4 cifrado com as chaves na URL da fonte.
     if (l.fmp4 && ck && ck->n > 0) {
       pxHlsCenc(c, urlLista, cabs, sizeof cabs, lp, NULL, NULL, audio, ck, &segs, &bytes);
       break;
     }
-||||||| 20df29935
-=======
     // VOD (#1087): playlist fechada na primeira leitura vai pela ingestao de
     // VOD — do comeco (ou do ponto pedido), inteira, com AES e audio separado.
-    if (primeira && l.fim) {
+    // SAMPLE-AES e fMP4 sem chave seguem para o aviso de baixo.
+    if (primeira && l.fim && !l.cifrado && !l.fmp4) {
       primeira = 0;
       pxVodFluxo(c, urlLista, cabs);
       goto fim;
     }
     primeira = 0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (l.cifrado || l.fmp4) {
       printf("[proxy-ts] HLS %s: o proxy nao converte, fim (o app tenta a fonte direto)\n",
              l.cifrado ? "cifrado por metodo sem suporte (SAMPLE-AES ou outro)" : "fMP4 (EXT-X-MAP)");
@@ -1796,7 +1646,6 @@ fim:
   fflush(stdout);
 }
 
-<<<<<<< 2a6f33c22
 // --- DASH ao vivo com chaves (CNC Verse, 05/12) ------------------------------
 // A versao nova do addon manda o .mpd do JioTV+ com as chaves em
 // behaviorHints.clearKeys. mpd.c le o MPD e escolhe um video (a mesma regra
@@ -1882,8 +1731,8 @@ static int pxEhMpd(const char *b, long n) {
     }
   }
   return 0;
-||||||| 20df29935
-=======
+}
+
 // TS CONTINUO RETRANSMITIDO (#302). O painel Xtream costuma fechar a conexao
 // a cada ~30 s; antes o proxy mandava o player direto a fonte (302) e cada
 // queda virava fim de stream visivel — pausa, aviso de reconexao e, em parte
@@ -1945,8 +1794,8 @@ static void pxTs(PxConexao *c, const char *url, const char *cabs) {
     x.c = c;
     int st = 0, ok;
     long long bytes = 0;
-    char copia[512], resolvida[4096];
-    const char *v[8], *alvo = url;
+    char copia[FONTECAB_MAX], resolvida[4096];
+    const char *v[12], *alvo = url;
     const char *const *cabv;
     snprintf(copia, sizeof copia, "%s", cabs ? cabs : "");
     cabv = pxVetor(copia, v);
@@ -1985,20 +1834,13 @@ static void pxTs(PxConexao *c, const char *url, const char *cabs) {
   printf("[proxy-ts] sessao %u TS encerrada: %d conexao(oes), %lld KB em %ld s\n",
          c->sessao, conexoes, total / 1024, (long)(time(NULL) - t0));
   fflush(stdout);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 static void *pxProduzir(void *u) {
   PxFluxo *f = u;
-<<<<<<< 2a6f33c22
   if (f->dash) pxDash(&f->produtor, f->lista, f->cabs, &f->ck);
+  else if (f->tsContinuo) pxTs(&f->produtor, f->lista, f->cabs);
   else pxHls(&f->produtor, f->lista, f->cabs, &f->ck);
-||||||| 20df29935
-  pxHls(&f->produtor, f->lista, f->cabs);
-=======
-  if (f->tsContinuo) pxTs(&f->produtor, f->lista, f->cabs);
-  else pxHls(&f->produtor, f->lista, f->cabs);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   pthread_mutex_lock(&f->trava);
   f->encerrado = 1; pthread_cond_broadcast(&f->chegou);
   pthread_mutex_unlock(&f->trava);
@@ -2006,13 +1848,8 @@ static void *pxProduzir(void *u) {
   return NULL;
 }
 
-<<<<<<< 2a6f33c22
-static PxFluxo *pxFluxoPegar(PxConexao *c, const char *lista, const char *cabs, int dash) {
-||||||| 20df29935
-static PxFluxo *pxFluxoPegar(PxConexao *c, const char *lista, const char *cabs) {
-=======
-static PxFluxo *pxFluxoPegar(PxConexao *c, const char *lista, const char *cabs, int tsContinuo) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+// `dash`: a lista e um MPD (com chaves); `tsContinuo`: MPEG-TS sem playlist.
+static PxFluxo *pxFluxoPegar(PxConexao *c, const char *lista, const char *cabs, int dash, int tsContinuo) {
   PxFluxo *f;
   pthread_t t;
   pthread_mutex_lock(&trava);
@@ -2039,26 +1876,22 @@ static PxFluxo *pxFluxoPegar(PxConexao *c, const char *lista, const char *cabs, 
     f->vodSeek = vodSeekPendente;
     snprintf(f->lista, sizeof f->lista, "%s", lista);
     snprintf(f->cabs, sizeof f->cabs, "%s", cabs ? cabs : "");
-<<<<<<< 2a6f33c22
     // As chaves vem na URL da fonte (a final, depois de redirecionar, pode
     // nao trazer a query, entao a original vale tambem) ou do addon
     // (behaviorHints.clearKeys, guardadas pela URL original da fonte).
     if (!clearkey_da_url(lista, &f->ck)) clearkey_da_fonte(c->fonte, &f->ck);
     f->dash = dash;
-||||||| 20df29935
-=======
     f->tsContinuo = tsContinuo;
     // Timeshift em disco continua so na ingestao HLS: os pedacos do TS
     // continuo nao chegam alinhados a pacote nem a segmento, e o leitor do
     // disco espera PAT/PMT na frente de cada trecho gravado.
-    if (tsDir[0] && !tsContinuo) {
+    if (tsDir[0] && !tsContinuo && !dash) {
       f->disco = tsd_abrir(tsDir, 0);
       if (f->disco) printf("[proxy-ts] timeshift: gravando ate %llu MB no disco\n",
                            (unsigned long long)(f->disco->ix.teto >> 20));
       else printf("[proxy-ts] timeshift: pasta sem escrita ou sem espaco; so ao vivo\n");
       fflush(stdout);
     }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     fluxoAtual = f;
     if (pthread_create(&t, NULL, pxProduzir, f) != 0) {
       fluxoAtual = NULL; pxFluxoDestruir(f); pthread_mutex_unlock(&trava); return NULL;
@@ -2147,7 +1980,6 @@ static void pxServirFluxo(PxConexao *c) {
   free(b);
 }
 
-<<<<<<< 2a6f33c22
 // --- RELAY (CNC Verse, 04/12) ------------------------------------------------
 // O player da Samsung so manda User-Agent e Cookie; o da LG, Referer,
 // User-Agent e Cookie. Fonte de addon que exige outro cabecalho (Origin, ...)
@@ -2433,8 +2265,8 @@ static void pxRelayAtender(PxConexao *c, const char *req) {
       fflush(stdout);
     } }
   free(r.corpo.p);
-||||||| 20df29935
-=======
+}
+
 // LEITOR ATRASADO (?atras=N): tudo vem do disco, do comeco do segmento que
 // cobre "N segundos atras" ate alcancar a ponta, e ai segue a gravacao. O
 // player consome em tempo real, entao o atraso se mantem sozinho.
@@ -2468,18 +2300,11 @@ static void pxServirDisco(PxConexao *c) {
   }
   tsd_leitor_fechar(&l);
   free(b);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 static void *pxAtender(void *u) {
   PxConexao *c = u;
-<<<<<<< 2a6f33c22
-  char req[16384], cab[512], cabs[FONTECAB_MAX];
-||||||| 20df29935
-  char req[4096], cab[512], cabs[512];
-=======
-  char req[4096], cabs[512];
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  char req[16384], cabs[FONTECAB_MAX];
   ssize_t r, tot = 0;
   unsigned s = 0;
   const char *q;
@@ -2525,7 +2350,7 @@ static void *pxAtender(void *u) {
     printf("[proxy-ts] sessao %u: GET (Range %s)\n", c->sessao, range);
     fflush(stdout); }
   // Uma conexao da mesma sessao usa a ingestao que ja esta em andamento.
-  c->fluxo = pxFluxoPegar(c, NULL, NULL, 0);
+  c->fluxo = pxFluxoPegar(c, NULL, NULL, 0, 0);
   if (c->fluxo) {
     if (c->atrasS > 0 && c->fluxo->disco && tsd_janela_ms(c->fluxo->disco, pxAgoraMs()) > 0) {
       printf("[proxy-ts] sessao %u: GET do timeshift, %d s atras\n", c->sessao, c->atrasS);
@@ -2559,7 +2384,7 @@ static void *pxAtender(void *u) {
     int mpd = b && n > 0 && pxEhMpd(b, n) && (!st || (st >= 200 && st < 300));
     if (b && n >= 7 && !strncmp(b, "#EXTM3U", 7) && (!st || (st >= 200 && st < 300))) {
       free(b);
-      c->fluxo = pxFluxoPegar(c, fin[0] ? fin : c->fonte, cabs, 0);
+      c->fluxo = pxFluxoPegar(c, fin[0] ? fin : c->fonte, cabs, 0, 0);
       if (c->fluxo) {
         printf("[proxy-ts] sessao %u: a fonte e playlist HLS; entregando TS continuo\n", c->sessao);
         fflush(stdout); pxServirFluxo(c);
@@ -2567,7 +2392,7 @@ static void *pxAtender(void *u) {
     } else if (mpd && clearkey_da_fonte(c->fonte, &ckMpd)) {
       // DASH cifrado com as chaves do addon: o player da TV nao toca isso.
       free(b);
-      c->fluxo = pxFluxoPegar(c, fin[0] ? fin : c->fonte, cabs, 1);
+      c->fluxo = pxFluxoPegar(c, fin[0] ? fin : c->fonte, cabs, 1, 0);
       if (c->fluxo) {
         printf("[proxy-ts] sessao %u: a fonte e MPD (DASH) com chaves; entregando TS continuo\n", c->sessao);
         fflush(stdout); pxServirFluxo(c);
@@ -2579,7 +2404,7 @@ static void *pxAtender(void *u) {
         // TS CONTINUO (#302): retransmitido pelo proxy, que reabre a conexao
         // por dentro quando o painel corta (~30 s no Xtream) em vez de mandar
         // o player direto a fonte e deixar cada queda virar fim de stream.
-        c->fluxo = pxFluxoPegar(c, c->fonte, cabs, 1);
+        c->fluxo = pxFluxoPegar(c, c->fonte, cabs, 0, 1);
         if (c->fluxo) {
           printf("[proxy-ts] sessao %u: a fonte e TS continuo; retransmitindo com reconexao interna\n",
                  c->sessao);
@@ -2593,13 +2418,7 @@ static void *pxAtender(void *u) {
       // a fonte, como antes do proxy. O 302 nao custa nada ao caminho que
       // ja tocava.
       printf("[proxy-ts] sessao %u: a fonte %s (HTTP %d, %ld B): redirecionando o player\n",
-<<<<<<< 2a6f33c22
-             c->sessao, ts ? "ja e TS continuo" : mpd ? "e MPD sem chaves" : "nao e playlist", st, n);
-||||||| 20df29935
-             c->sessao, ts ? "ja e TS continuo" : "nao e playlist", st, n);
-=======
-             c->sessao, ts ? "nao subiu em fluxo" : "nao e playlist", st, n);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+             c->sessao, ts ? "nao subiu em fluxo" : mpd ? "e MPD sem chaves" : "nao e playlist", st, n);
       atomic_store(&sessaoRedirecionada, c->sessao);
       fflush(stdout);
       static const char redirFmt[] = "HTTP/1.1 302 Found\r\nLocation: %s\r\nContent-Length: 0\r\n"
@@ -2850,14 +2669,11 @@ const char *proxyts_resolver(const char *url, char *buf, size_t n) {
     if (proxyts_url(url + 8, buf, n)) return buf;
     return url + 8;
   }
-<<<<<<< 2a6f33c22
   if (url && !strncmp(url, PROXYTS_RELAY, 8)) {
     if (atomic_load(&sessaoAtual) && fonteAtual[0]) proxyts_parar();
     if (pxRelayAbrir(url + 8, buf, n)) return buf;
     return url + 8;
   }
-||||||| 20df29935
-=======
 #ifdef NV_WEBOS
   // #1087: HLS de filme/episodio tambem vai pelo proxy no webOS — com a
   // playlist crua o uMS trava o buffer aos ~36 s e nunca dispara o
@@ -2869,7 +2685,6 @@ const char *proxyts_resolver(const char *url, char *buf, size_t n) {
     if (proxyts_url(url, buf, n)) return buf;
   }
 #endif
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (atomic_load(&sessaoAtual) && fonteAtual[0]) proxyts_parar();
   return url;
 }

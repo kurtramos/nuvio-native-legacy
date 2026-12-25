@@ -173,13 +173,9 @@ void perfis_lembrar_ultimo_configurar(int ligado) { lembrarUltimo = ligado != 0;
 // optional session helpers; Mach-O needs weak_import for an absent provider.
 extern int sessao_identidade_local_copiar(char *, size_t, char *, size_t) __attribute__((weak_import));
 extern void sessao_token_recusado(const char *) __attribute__((weak_import));
-<<<<<<< 2a6f33c22
 extern const char *i18n(const char *) __attribute__((weak_import));
-||||||| 20df29935
-=======
 extern int perfil_infantil(int) __attribute__((weak_import));
 extern int farolconsent_estado_perfil(int) __attribute__((weak_import));
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #elif defined(__GNUC__) || defined(__clang__)
 const char *i18n(const char *s);
 #pragma weak i18n

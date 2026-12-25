@@ -58,13 +58,7 @@ SRC = RAIZ / "src"
 # Na ordem de IDIOMA_* (idiomacod.h). O nome do arquivo e idioma_<cod>.h.
 IDIOMAS = ("ro", "uk", "ru", "fr", "de", "es", "it", "nl", "pl", "tr", "ptpt", "sv",
            "da", "no", "cs", "sk", "sl", "hu", "lt", "bs", "sr", "bg", "el", "id",
-<<<<<<< 2a6f33c22
-           "vi", "ja", "zhcn", "zhtw", "ar", "fil", "ko")
-||||||| 20df29935
-           "vi", "ja", "zhcn", "zhtw", "ar")
-=======
-           "vi", "ja", "zhcn", "zhtw", "ar", "ca")
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+           "vi", "ja", "zhcn", "zhtw", "ar", "fil", "ko", "ca")
 CIRILICOS = ("uk", "ru", "bg")
 NAO_LATINOS = CIRILICOS + ("el", "ja", "zhcn", "zhtw", "ar", "ko")
 CJK = ("ja", "zhcn", "zhtw")
@@ -119,19 +113,12 @@ def decodificar(s):
             raise ValueError("escape desconhecido \\" + c)
     return bytes(out)
 
-<<<<<<< 2a6f33c22
 # 11. "TV" e "OK" ficam: sao a palavra, e as iniciais de duas letras saem sem
 # traducao (txt_linha_cru).
 CURTAS_OK = {"TV", "OK"}
 def letra_solta(pt):
     return len(pt) <= 2 and pt == pt.upper() and any(c.isalpha() for c in pt) and pt not in CURTAS_OK
 
-# A percent sign after a number is literal UI text, not a format.
-MARCADOR = re.compile(rb"(?<![0-9])%[-+ #0]*[0-9]*(?:\.[0-9]+)?(?:hh|h|ll|l|z|j|t)?[diouxXeEfgGcsp%]")
-||||||| 20df29935
-# A percent sign after a number is literal UI text, not a format.
-MARCADOR = re.compile(rb"(?<![0-9])%[-+ #0]*[0-9]*(?:\.[0-9]+)?(?:hh|h|ll|l|z|j|t)?[diouxXeEfgGcsp%]")
-=======
 # Lexer de printf suficiente para as tabelas: largura/precisao podem ser `*`
 # (um argumento int a mais, como em "%.*s"), e o tamanho tem de ficar colado na
 # conversao ("lld" != "d"). `%n` fica fora de proposito: uma traducao nunca pode
@@ -183,7 +170,6 @@ def printf_scan(b):
         invalidos += [token for token, espaco in achados if espaco]
     return ativa, marcas, escapes, invalidos
 
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 def marcadores(b):
     """Conversoes printf que consomem argumento, na ordem."""
     return printf_scan(b)[1]
@@ -272,6 +258,8 @@ def conferir():
     printf_mestra = {}
     for n, pt, en in mestra:
         if not en: erro("idioma_tab.h:%d: ingles vazio" % n)
+        if letra_solta(pt) and en != pt:
+            erro("idioma_tab.h:%d: %r e letra solta e vira %r no app todo: use uma chave propria" % (n, pt, en))
         info = printf_scan(decodificar(pt))
         printf_mestra[n] = info
         if not info[0]:
@@ -279,15 +267,9 @@ def conferir():
         ein = printf_scan(decodificar(en))
         if info[1] != ein[1] or info[2] != ein[2]:
             erro("idioma_tab.h:%d: marcadores do ingles diferem: %r -> %r" % (n, pt, en))
-<<<<<<< 2a6f33c22
-        if letra_solta(pt) and en != pt:
-            erro("idioma_tab.h:%d: %r e letra solta e vira %r no app todo: use uma chave propria" % (n, pt, en))
-||||||| 20df29935
-=======
         if info[3] or ein[3]:
             erro("idioma_tab.h:%d: percentual printf invalido: %r -> %r (%r/%r)" %
                  (n, pt, en, info[3], ein[3]))
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     for cod in IDIOMAS:
         irma = ler_irma(cod)
         arq = "idioma_%s.h" % cod

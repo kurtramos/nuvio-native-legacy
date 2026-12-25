@@ -56,7 +56,7 @@ rm -f "$work"/*.w.o
 cc "${flags[@]}" "${link_flags[@]}" -DDEBRID_TB_PLANO_SEM_FIO -Dtime=debrid_test_time \
   tests/sense_saude.c \
   src/sensesaude.c src/addonstats.c src/farolacao_addon.c \
-  src/debrid.c src/farolanel.c src/stream_parse.c src/fontefiltro.c \
+  src/debrid.c src/farolanel.c src/stream_parse.c src/clearkey.c src/fontefiltro.c \
   src/linguas.c src/js.c src/redeurl.c src/senseacao.c \
   -lm -o "$work/sense-saude"
 NUVIO_DADOS="$work/dados" "$work/sense-saude"

@@ -183,30 +183,22 @@ __attribute__((unused)) static void novArteDesfocada(int numero, GfxRect r, floa
 
 // ======================================================= O CONTEUDO DA VERSAO
 // Para a proxima versao: um src/novidades/<versao>.inc novo, trocado aqui.
-<<<<<<< 2a6f33c22
-// DOIS CARTOES EM SEQUENCIA: o da 2.0.9 de cima e depois o do Legacy+, cada
+// DOIS CARTOES EM SEQUENCIA: o da 2.1 de cima e depois o do Legacy+, cada
 // um com a sua marca de "ja visto". Abre o primeiro nao visto; ao fechar um,
 // o proximo nao visto entra no lugar (sem esmaecer no meio). Quem ja viu o da
-// 2.0.9 recebe so o do Legacy+. Os .inc definem NOV_ATUAL; o #define da a
+// 2.1 recebe so o do Legacy+. Os .inc definem NOV_ATUAL; o #define da a
 // cada um um nome proprio.
-#define NOV_ATUAL NOV_209
-#include "novidades/209.inc"
+#define NOV_ATUAL NOV_210
+#include "novidades/210.inc"
 #undef NOV_ATUAL
 #define NOV_ATUAL NOV_209LP
 #include "novidades/209lp.inc"
 #undef NOV_ATUAL
-static const NovConteudo *const NOVS[] = { &NOV_209, &NOV_209LP };
+static const NovConteudo *const NOVS[] = { &NOV_210, &NOV_209LP };
 #define NOV_N ((int)(sizeof NOVS / sizeof *NOVS))
 static int ctIdx;
 #define CT (*NOVS[ctIdx])
 static void usarConteudo(int i);
-||||||| 20df29935
-#include "novidades/209.inc"
-#define CT NOV_ATUAL
-=======
-#include "novidades/210.inc"
-#define CT NOV_ATUAL
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 static const char *artePorNumero(int n) {
   int i;

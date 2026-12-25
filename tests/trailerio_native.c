@@ -97,11 +97,7 @@ int video_janela_pronta(void) { return 1; }
 #endif
 #ifdef NV_TPK
 static int tpkTrailer;
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
 int video_busca_em_voo(void) { return emVoo; }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int video_recorte_fonte_trailer(void) { return 0; }
 int video_tpk_cartao_cover(void) { return 0; }
 void video_tpk_cartao_marcar(int sim) { (void)sim; }
@@ -240,13 +236,7 @@ int main(void) {
   trailer_osd_desenhar("Test", 1.0f);
   assert(bars == 3);
 #endif
-<<<<<<< 2a6f33c22
-  assert(trailer_evento(&right) && seeks == 3 && position == 10.0 && !playing);
-||||||| 20df29935
-  assert(trailer_evento(&right) && seeks == 3 && position == 10.0 && !playing);
-=======
   assert(trailer_evento(&right) && seeks == 3 && position == 20.0 && !playing);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   position = 23.0;
   assert(trailer_evento(&right) && seeks == 4 && position == duration);
   right.key.repeat = 1;
@@ -351,56 +341,6 @@ int main(void) {
   ended = 1;
   trailer_atualizar(++ticks);
   assert(!trailer_aberto() && !request && !trailer_falhou());
-<<<<<<< 2a6f33c22
-
-  // Full-screen order with IMDb first (the .tpk default, trailerfonte.c):
-  // IMDb, then Apple TV, then Trailerio. Without sound Apple TV stays first.
-  trailerfonte_definir_imdb_primeiro_cheia(1);
-  appleUrl = apple;
-  imdbUrl = imdb;
-  {
-    const int a0 = appleOpens, i0 = imdbOpens, o0 = opens;
-    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 1));
-    trailer_atualizar(++ticks);
-    assert(imdbOpens == i0 + 1 && appleOpens == a0 && mp4Mode && !request);
-    failed = 1;
-    trailer_atualizar(++ticks);
-    assert(appleOpens == a0 + 1 && imdbOpens == i0 + 1 && !mp4Mode && !request);
-    failed = 1;
-    trailer_atualizar(++ticks);
-    assert(request && !active);
-    result = 1;
-    trailer_atualizar(++ticks);
-    assert(opens == o0 + 1 && !request);
-    assert(trailer_evento(&back) && !trailer_aberto());
-
-    assert(trailer_abrir_trailerio(id, "movie", tela, 0, 1));
-    trailer_atualizar(++ticks);
-    assert(appleOpens == a0 + 2 && imdbOpens == i0 + 1);
-    assert(trailer_evento(&back) && !trailer_aberto());
-
-    // A muted Apple TV background trailer: with IMDb first and sound, the
-    // Trailer button opens IMDb instead of keeping the silent Apple stream.
-    trailer_abrir(apple, tela, 0, 0);
-    assert(appleOpens == a0 + 3 && trailer_aberto() && !trailer_cheia());
-    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 1));
-    trailer_atualizar(++ticks);
-    assert(imdbOpens == i0 + 2 && appleOpens == a0 + 3 && trailer_cheia());
-    assert(trailer_evento(&back) && !trailer_aberto());
-    // Apple TV first (webOS, Android): the same trailer keeps playing.
-    trailerfonte_definir_imdb_primeiro_cheia(0);
-    trailer_abrir(apple, tela, 0, 0);
-    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 1));
-    trailer_atualizar(++ticks);
-    assert(appleOpens == a0 + 4 && imdbOpens == i0 + 2 && trailer_cheia() && trailer_com_som());
-    assert(trailer_evento(&back) && !trailer_aberto());
-    // The Trailerio setting never keeps an Apple TV or IMDb trailer.
-    trailer_abrir(apple, tela, 0, 0);
-    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 0));
-    assert(request && !active && appleOpens == a0 + 5);
-    assert(trailer_evento(&back) && !trailer_aberto() && !request);
-||||||| 20df29935
-=======
   assert(!trailer_sem_fonte());
 
   // Full-screen order with IMDb first (the .tpk default, trailerfonte.c):
@@ -530,6 +470,5 @@ int main(void) {
     trailer_definir_yt_local(NULL);
     ytAtivo = 0;
     (void)a0;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
 }

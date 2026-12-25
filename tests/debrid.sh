@@ -11,11 +11,5 @@ task_dir="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-debrid.XXXXXX")"
 trap 'rm -rf "$task_dir"' EXIT
 export NUVIO_DEBRID_TEST_LOG="$task_dir/saida.txt"
 cc ${flags[@]+"${flags[@]}"} -Dtime=debrid_test_time -DDEBRID_TB_PLANO_SEM_FIO -pthread -O1 -g -Wall -Wextra -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 -Wno-deprecated-declarations \
-<<<<<<< 2a6f33c22
-  src/debrid.c src/stream_parse.c src/clearkey.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/js.c src/redeurl.c tests/debrid.c -o "$task_dir/teste"
-||||||| 20df29935
-  src/debrid.c src/stream_parse.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/js.c src/redeurl.c tests/debrid.c -o "$task_dir/teste"
-=======
-  src/debrid.c src/farolanel.c src/stream_parse.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/js.c src/redeurl.c tests/debrid.c -o "$task_dir/teste"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  src/debrid.c src/farolanel.c src/stream_parse.c src/clearkey.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/js.c src/redeurl.c tests/debrid.c -o "$task_dir/teste"
 "$task_dir/teste"

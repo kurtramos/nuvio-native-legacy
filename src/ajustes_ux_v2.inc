@@ -797,24 +797,14 @@ static GfxRect aj2GradeSuperficie(GfxRect r, float raio, float k, float cresce, 
   return r;
 }
 // Texto que troca para a tinta do acento conforme o foco.
-<<<<<<< 2a6f33c22
-static void aj2GradeTextoCru(TxtEstilo e, const char *s, float x, float yc, float maxW, float alNormal, float k) {
-  int ti = ajTinta();
-  TxtLinha a = ajTxtCru(e, s, maxW), b = txt_linha_corta_cru(e, s, ti, ti, ti, 255, maxW);
-||||||| 20df29935
-static void aj2GradeTexto(TxtEstilo e, const char *s, float x, float yc, float maxW, float alNormal, float k) {
-  int ti = ajTinta();
-  TxtLinha a = ajTxtC(e, s, maxW), b = txt_linha_corta(e, s, ti, ti, ti, 255, maxW);
-=======
-static void aj2GradeTexto(TxtEstilo e, const char *s, float x, float yc, float maxW, float alNormal, float alFoco, float k) {
+static void aj2GradeTextoCru(TxtEstilo e, const char *s, float x, float yc, float maxW, float alNormal, float alFoco, float k) {
   unsigned tinta = ajustes_tinta_preenchimento(18, 255);
-  TxtLinha a = ajTxtC(e, s, maxW), b = txt_linha_corta(e, s, GFX_RGB_BYTES(tinta), 255, maxW);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  TxtLinha a = ajTxtCru(e, s, maxW), b = txt_linha_corta_cru(AJ_TEXTO(e), s, GFX_RGB_BYTES(tinta), 255, maxW);
   if (k < 0.99f) txt_desenhar_alpha(a, x, yc - a.h * 0.5f, alNormal * (1.0f - k));
   if (k > 0.01f) txt_desenhar_alpha(b, x, yc - b.h * 0.5f, alFoco * k);
 }
-static void aj2GradeTexto(TxtEstilo e, const char *s, float x, float yc, float maxW, float alNormal, float k) {
-  aj2GradeTextoCru(e, i18n(s), x, yc, maxW, alNormal, k);
+static void aj2GradeTexto(TxtEstilo e, const char *s, float x, float yc, float maxW, float alNormal, float alFoco, float k) {
+  aj2GradeTextoCru(e, i18n(s), x, yc, maxW, alNormal, alFoco, k);
 }
 static void aj2GradeIcone(const char *ic, float x, float y, float lado, float k) {
   if (k < 0.99f) ajIcone(ic, x, y, lado, 0.9f * (1.0f - k));
@@ -953,16 +943,10 @@ static void aj2GradeCartaoDesenhar(int s, float f) {
       if (k < 0.99f) txt_bloco(en, nome, 243, 242, 239, tx, y, tw, lineH, 1.0f - k, 2);
       if (k > 0.01f) txt_bloco(en, nome, ti, ti, ti, tx, y, tw, lineH, k, 2);
     }
-<<<<<<< 2a6f33c22
-    if (valH > 0) aj2GradeTextoCru(TXT_V3_VALOR, vb, tx, y + nomeH + 4.0f + valH * 0.5f, tw, 0.62f, k); }
-||||||| 20df29935
-    if (valH > 0) aj2GradeTexto(TXT_V3_VALOR, vb, tx, y + nomeH + 4.0f + valH * 0.5f, tw, 0.62f, k); }
-=======
     if (valH > 0) {
-      TxtLinha l = txt_linha_corta(TXT_V3_VALOR, vb, (int)(243 - 219 * k), (int)(242 - 218 * k), (int)(239 - 215 * k), 255, tw);
+      TxtLinha l = txt_linha_corta_cru(TXT_V3_VALOR, vb, (int)(243 - 219 * k), (int)(242 - 218 * k), (int)(239 - 215 * k), 255, tw);
       txt_desenhar_alpha(l, tx, y + nomeH + 4.0f + (valH - l.h) * 0.5f, 0.62f);
     } }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 // --- O INDICE EM LISTA (#339, Ajustes › Aparencia › Layout dos Ajustes) -------------
 // "La pantalla de ajustes anterior, la de las filas uno abajo de la otra, era muy
@@ -1080,16 +1064,8 @@ static void aj2LLinha(int sec, float f, float a) {
     if (vb[0]) {
       float livre = xv - (x + wNome + 48.0f);
       if (livre > 120.0f) {
-<<<<<<< 2a6f33c22
         TxtLinha l = ajTxtCru(TXT_V3_VALOR, vb, livre);
-        aj2GradeTextoCru(TXT_V3_VALOR, vb, xv - l.w, yc, livre, 0.62f, k);
-||||||| 20df29935
-        TxtLinha l = ajTxtC(TXT_V3_VALOR, vb, livre);
-        aj2GradeTexto(TXT_V3_VALOR, vb, xv - l.w, yc, livre, 0.62f, k);
-=======
-        TxtLinha l = ajTxtC(TXT_V3_VALOR, vb, livre);
-        aj2GradeTexto(TXT_V3_VALOR, vb, xv - l.w, yc, livre, 0.62f, 0.80f, k);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+        aj2GradeTextoCru(TXT_V3_VALOR, vb, xv - l.w, yc, livre, 0.62f, 0.80f, k);
       }
     }
     aj2GradeTexto(TXT_V3_DESC, aj2MenuTitulo(j), x, yc, xv - x - 20.0f, 1.0f, 1.0f, k); }

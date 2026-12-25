@@ -29,7 +29,6 @@ ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i
   -c:v libx264 -preset ultrafast -b:v 3M -c:a aac -f mpegts "$M/h264.ts"
 ffmpeg -loglevel error -y -i "$M/h264.ts" -c copy -f hls -hls_time 4 -hls_list_size 0 \
   -hls_segment_filename "$M/hls/seg%d.ts" "$M/hls/media.m3u8"
-<<<<<<< 2a6f33c22
 # AES-128 (CNC Verse, 04/12): o mesmo video cifrado, IV pela sequencia (aes/) e
 # IV explicito (aesiv/). A chave e servida em k.bin, so com os cabecalhos.
 mkdir -p "$M/aes" "$M/aesiv"
@@ -41,8 +40,6 @@ ffmpeg -loglevel error -y -i "$M/h264.ts" -c copy -f hls -hls_time 4 -hls_list_s
 ffmpeg -loglevel error -y -i "$M/h264.ts" -c copy -f hls -hls_time 4 -hls_list_size 0 -hls_key_info_file "$M/kiv.txt" \
   -hls_segment_filename "$M/aesiv/seg%d.ts" "$M/aesiv/media.m3u8"
 cp "$M/k.bin" "$M/aes/k.bin"; cp "$M/k.bin" "$M/aesiv/k.bin"
-||||||| 20df29935
-=======
 # VOD cifrado (#1087): os mesmos segmentos com AES-128 — a chave fica em
 # hlsc/k.bin e a playlist declara o EXT-X-KEY como um CDN faria.
 mkdir -p "$M/hlsc"
@@ -59,19 +56,10 @@ ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i
   -var_stream_map "v:0,agroup:aud a:0,agroup:aud" \
   -f hls -hls_time 4 -hls_list_size 0 -master_pl_name master.m3u8 \
   -hls_segment_filename "$M/hlss/%v/seg%d.ts" "$M/hlss/%v/index.m3u8"
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 cp tests/livetvdiag_servidor.py "$M/servidor.py"
 python3 "$M/servidor.py" 8765 & SRV=$!
 trap 'kill $SRV 2>/dev/null; rm -rf "$M"' EXIT
 sleep 0.5
-<<<<<<< 2a6f33c22
 cc ${flags[@]+"${flags[@]}"} -Wall src/rede.c src/redeurl.c src/stream_parse.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/js.c src/badges.c src/aes128.c src/clearkey.c src/mpd.c src/cenc_ts.c tests/proxyts.c -DNV_FONTECAB_TESTE -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
-  -L/opt/homebrew/lib -lSDL2 -lz -o "${TMPDIR:-/tmp}/nuvio-proxyts" -Wno-deprecated-declarations
-||||||| 20df29935
-cc ${flags[@]+"${flags[@]}"} -Wall src/rede.c src/redeurl.c src/stream_parse.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/js.c src/badges.c tests/proxyts.c -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
-  -L/opt/homebrew/lib -lSDL2 -lz -o "${TMPDIR:-/tmp}/nuvio-proxyts" -Wno-deprecated-declarations
-=======
-cc ${flags[@]+"${flags[@]}"} -Wall src/rede.c src/redeurl.c src/stream_parse.c src/cachemarca.c src/dobra.c src/fontefiltro.c src/linguas.c src/js.c src/badges.c tests/proxyts.c -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
   ${sdl[@]+"${sdl[@]}"} -lz -o "${TMPDIR:-/tmp}/nuvio-proxyts" -Wno-deprecated-declarations
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 "${TMPDIR:-/tmp}/nuvio-proxyts"

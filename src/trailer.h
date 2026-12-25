@@ -37,15 +37,9 @@ int  trailer_suportado(void);
 // `cheia` marca o modo de tela
 // cheia com teclado proprio.
 void trailer_abrir(const char *fonte, GfxRect r, int som, int cheia);
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-#ifdef NV_WEBOS
-int trailer_abrir_webos(const char *id, const char *tipo, GfxRect r, int som, int automatico);
-=======
 // Preview automatico da Home (hero mudo): nao segura o screensaver da TV.
 void trailer_abrir_preview_home(const char *fonte, GfxRect r, int som, int cheia);
 int  trailer_preview_home(void);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef NV_TRAILERIO
 // Title page Trailer button through Trailerio (webOS, Android, native .tpk).
 // `automatico` 1 (Automatic source): the platform's full-screen order of Apple

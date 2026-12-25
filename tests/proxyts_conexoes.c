@@ -39,7 +39,6 @@ int rede_url_final_cab(const char *url, int segundos, const char *const *cab,
   if (dst && tam) dst[0] = 0;
   return 0;
 }
-<<<<<<< 2a6f33c22
 // The relay (nvrelay:, CNC Verse) is not exercised here; tests/proxyts.sh covers it.
 int rede_fluxo64(const char *url, const char *headers, int64_t start,
                  int (*sink)(void *opaque, const char *data, size_t n), void *opaque,
@@ -52,8 +51,7 @@ int rede_fluxo64(const char *url, const char *headers, int64_t start,
   if (cross) *cross = 0;
   if (bytes) *bytes = 0;
   return -1;
-||||||| 20df29935
-=======
+}
 // A retransmissao do TS continuo (#302) le a fonte em fluxo; aqui a fonte
 // falsa entrega pedacos alinhados ate o chamador cortar.
 int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab,
@@ -71,7 +69,6 @@ int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab,
   }
   if (bytes) *bytes = total;
   return 1;
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 char *rede_baixar_bin_medido_controle(const char *url, int segundos,
     const char *const *cab, const RedeControle *ctl, long *n, RedeMedida *md) {

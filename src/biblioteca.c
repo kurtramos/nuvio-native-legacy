@@ -3973,27 +3973,8 @@ static void biblioteca_evento_(const SDL_Event *e) {
           if (!bibTv()) { fonte = FONTE_PUB; listaTab = 2; }
         } else if (!trakt_ativo()) dizer("Conecte sua conta do Trakt em Ajustes para editar listas");
         else {
-<<<<<<< 2a6f33c22
-          // O terceiro seletor no modo Listas E a busca publica. Ele abre a
-          // modal de digitacao que o app ja tem (src/teclado.c) em vez de uma
-          // segunda grade de letras — ver a nota no topo daquele arquivo.
-          fonte = FONTE_PUB;
-          buscaAberta = 1;
-          teclado_abrir_com("Procurar listas públicas",
-                            "Listas de qualquer pessoa no Trakt", TECLADO_MAX,
-                            TECLADO_ALFA_BUSCA, NULL);
-||||||| 20df29935
-          // O terceiro seletor no modo Listas E a busca publica. Ele abre a
-          // modal de digitacao que o app ja tem (src/teclado.c) em vez de uma
-          // segunda grade de letras — ver a nota no topo daquele arquivo.
-          fonte = FONTE_PUB;
-          buscaAberta = 1;
-          teclado_abrir("Procurar listas públicas",
-                        "Listas de qualquer pessoa no Trakt", TECLADO_MAX);
-=======
           tecPara = TEC_NOVA;
           teclado_abrir_f06("Nova lista do Trakt", "Lista privada", 60, ALFA_TEXTO, NULL);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
           teclado_aceitar_utf8(1);
         }
       } else {
@@ -7089,7 +7070,7 @@ static void desenhaCartaoLista(const LstLista *l, int indice, GfxRect r, float f
       GfxRect selo = { r.x + 12, r.y + 12, origem.w + 24.0f, 30.0f };
       plrui_botao_repouso(selo, a);
       txt_desenhar_alpha(origem, selo.x + 12, selo.y + (selo.h - origem.h) * .5f, a); }
-    TxtLinha title = txt_linha_corta(TXT_CALLOUT, l->titulo, 243, 242, 239, 255, r.w - 40);
+    TxtLinha title = txt_linha_corta_cru(TXT_CALLOUT, nomeLista(l), 243, 242, 239, 255, r.w - 40);
     txt_desenhar_alpha(title, r.x + 20, r.y + 166, a);
     char sub[220]; subtituloLista(l, sub, sizeof sub);
     TxtLinha detail = txt_linha_corta(TXT_HERO_META, sub, 145, 147, 153, 255, r.w - 40);
@@ -7186,7 +7167,7 @@ static void desenhaLinhaMinha(const LstLista *l, float y, float f, float a) {
   txt_desenhar(v, r.x + r.w - 20 - v.w, y + (BIB_LM_H - v.h) / 2);
   float tx = r.x + 70, tw = r.x + r.w - 44 - v.w - tx;
   apoioMinha(l, sub, sizeof sub);
-  TxtLinha t = txt_linha_corta(TXT_G21B, l->titulo, 243, 242, 239, 255, tw);
+  TxtLinha t = txt_linha_corta_cru(TXT_G21B, nomeLista(l), 243, 242, 239, 255, tw);
   TxtLinha s = txt_linha_corta(TXT_ILHA_HORA, sub, 135, 137, 143, 255, tw);
   float ty = y + (BIB_LM_H - t.h - 2 - s.h) / 2;
   txt_desenhar(t, tx, ty);
@@ -7237,7 +7218,7 @@ static void desenhaPainelLista(void) {
   }
   plrui_kicker(k, x, y, 115, 117, 122, 1);
   y += 24;
-  y += txt_bloco_corta(TXT_LOG_T34, l->titulo, 243, 242, 239, x, y, w, 42, 1, 2) + 10;
+  y += txt_bloco_corta_bruto(TXT_LOG_T34, nomeLista(l), 243, 242, 239, x, y, w, 42, 1, 2) + 10;
   if (l->descricao[0]) y += txt_bloco_corta(TXT_ILHA_SUB, l->descricao, 175, 177, 183, x, y, w, 27, 1, 2) + 18;
   else {
     char sub[220]; apoioMinha(l, sub, sizeof sub);
@@ -7775,7 +7756,7 @@ static void desenhaCabListaAbertaTv(void) {
              i18n(aberta.fonte == LST_NUVIO || aberta.privada ? "privada" : "pública"));
   else snprintf(s, sizeof s, "%s · %d %s", i18n(abertaFonteNome()), total, tit);
   TxtLinha meta = txt_linha_bruta(TXT_PAPEL_BODY, s, BIB_FG, 255);
-  TxtLinha nome = txt_linha_corta_bruta(TXT_PAPEL_TITLE, aberta.titulo, BIB_FG, 255,
+  TxtLinha nome = txt_linha_corta_bruta(TXT_PAPEL_TITLE, nomeLista(&aberta), BIB_FG, 255,
                                         fmaxf(1.0f, hdrDir() - x - (float)meta.w - 16.0f));
   txt_desenhar(nome, x, y);
   txt_desenhar_alpha(meta, x + (float)nome.w + 16.0f, y + ((float)nome.h - (float)meta.h) * 0.5f + 1.0f, BIB_FG66);
@@ -7878,7 +7859,7 @@ static void desenhaCabecalho(void) {
     char k[96];
     snprintf(k, sizeof k, "%s · Trakt · %s", i18n("Lista"), i18n(aberta.privada ? "privada" : "pública"));
     plrui_kicker(k, paginaX(), BIB_TOPO, 115, 117, 122, 1);
-    txt_desenhar(txt_linha_corta(TXT_TITULO2, aberta.titulo, 243, 242, 239, 255, 510), paginaX(), BIB_TOPO + 22);
+    txt_desenhar(txt_linha_corta_cru(TXT_TITULO2, nomeLista(&aberta), 243, 242, 239, 255, 510), paginaX(), BIB_TOPO + 22);
     return;
   }
   // Layout Dinamica: "Biblioteca" esta na pilula da barra. Com uma lista

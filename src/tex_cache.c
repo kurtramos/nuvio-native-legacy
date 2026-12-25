@@ -4493,7 +4493,6 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     // `< 4` e nao `< 3`: quatro tentativas no total, que e o que a tabela de
     // recuo sempre descreveu. O prazo de 60 s deixa de ser codigo morto e o
     // slot volta a ser reciclavel.
-<<<<<<< 2a6f33c22
     // A REDE CAIU E VOLTOU: a arte que ja desistiu ficava em branco ate o
     // slot ser reciclado. Ainda na tela, ganha UMA tentativa a cada ~5 min
     // (o ultimo recuo de 60 s + 4 min); falhas fica em 3, entao o slot
@@ -4501,12 +4500,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     if (itens[i].falhas >= 4 && SDL_GetTicks() - itens[i].tentarEm >= 240000u &&
         SDL_GetTicks() - itens[i].tentarEm < 0x80000000u)
       itens[i].falhas = 3;
-    if (itens[i].falhas < 4 && SDL_GetTicks() >= itens[i].tentarEm) {
-||||||| 20df29935
-    if (itens[i].falhas < 4 && SDL_GetTicks() >= itens[i].tentarEm) {
-=======
     if (itens[i].falhas < 4 && nv_tick32_venceu(SDL_GetTicks(), itens[i].tentarEm)) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       itens[i].estado = PENDENTE;
       itens[i].uso = ++relogio;
       if (itens[i].localDireto) {
@@ -4653,13 +4647,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
       itens[novo].urgente = urgente;
       itens[novo].passageiro = passageiro || pedidoFora == 3 ? 1 : 0;
       itens[novo].localDireto = caminhoLocal(caminho);
-<<<<<<< 2a6f33c22
       itens[novo].icone = (pedidoIcone || pedidoIconeUi) && itens[novo].localDireto;
-      if (itens[novo].localDireto) {
-||||||| 20df29935
-      itens[novo].icone = pedidoIcone && itens[novo].localDireto;
-      if (itens[novo].localDireto) {
-=======
       if (!itens[novo].localDireto && cadeiaRetomar(h, &itens[novo])) {
         // #676: recriacao de item que a reciclagem de FALHOU frio devolveu —
         // nasce FALHOU com a cadeia herdada, e nao PENDENTE enfileirado na
@@ -4668,7 +4656,6 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
         // seguinte avanca no degrau certo em vez de reiniciar no de 2 s.
         itens[novo].estado = FALHOU;
       } else if (itens[novo].localDireto) {
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         // Fila cheia nao transforma caminho local em espera de rede nem trava
         // a UI; o estado PENDENTE sera reenfileirado no proximo pedido.
         (void)enfileirarDecodeSemEspera(novo);
@@ -5165,7 +5152,6 @@ long   tex_upl_bytes;
 #define NV_TEX_FAIXA_BYTES ((long)cachePerfil().uploadKiB * 1024)
 // Rastro do envio em faixas: os mesmos numeros do upload-total.
 static Uint32 uplEm, uplGlMs, uplFila;
-<<<<<<< 2a6f33c22
 // O CAMINHO INTEIRO do item, do mesmo tamanho que Item.caminho (TCL, 12/12/2026).
 // Era char[512] para um caminho de ate NV_TEX_URL_MAX (2048): arte de tela
 // cheia (envio em faixas) com URL de 512 bytes ou mais saia truncada aqui, a
@@ -5180,10 +5166,6 @@ static Uint32 uplEm, uplGlMs, uplFila;
 // teto em voo cheio, nenhum pedido novo ganhava slot: icones da folha de
 // fontes, do player, do painel de episodios e o check de assistido ficaram em
 // branco ate reiniciar.
-||||||| 20df29935
-static char uplPath[512];
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static char uplPath[NV_TEX_URL_MAX];
 
 // A failed allocation/stripe/mipmap is not publishable. Keep the old artwork
@@ -5430,7 +5412,7 @@ int tex_bombear(int max_por_quadro) {
     // 2. O proximo decodificado: LOGO (2) e TELA CHEIA (1) antes do resto,
     //    empate na ordem dos slots (a de sempre). Um cartaz que chega antes
     //    nao segura o heroi, que e o que a pessoa esta olhando.
-    SDL_Surface *sup = NULL; int alvo = -1, nivel = -1, classe = 0;
+    SDL_Surface *sup = NULL; int alvo = -1, nivel = -1, classe = 0, ehIcone = 0;
     int comMip = 0, reusada = 0;
     GLuint reusedTex = 0;
     Uint32 filaEm = 0, filaWait = 0;
@@ -5451,7 +5433,12 @@ int tex_bombear(int max_por_quadro) {
     }
     if (alvo >= 0) {
       SDL_Surface *s = itens[alvo].sup;
-      classe = (long)s->w * s->h * 4 > 1024L * 1024 ? 2 : nivel == 2 ? 1 : 0;
+      ehIcone = nivel == 3;
+      // Classe 3 = icone: sem a conta do pior caso, que guarda o MAIOR envio
+      // da sessao (o primeiro, com o aquecimento do driver, chega a 150 ms) e
+      // deixaria um icone por quadro para sempre. O teto de tempo do topo do
+      // laco continua valendo: o estouro maximo e um icone de 48 px.
+      classe = ehIcone ? 3 : (long)s->w * s->h * 4 > 1024L * 1024 ? 2 : nivel == 2 ? 1 : 0;
       comMip = calcularComMip(s->w, s->h, itens[alvo].card, s->userdata != NULL);
       long extra = bytesTexturaMip(s->w, s->h, comMip);
       if (c3Ativo && trabalhou && quadroBytes + extra > orcQuadroBytes) {
@@ -5463,8 +5450,8 @@ int tex_bombear(int max_por_quadro) {
       // Um passo caro pode exceder o teto SOLO (8 ms), mas nunca trava a fila.
       // Depois do primeiro passo, so admite o proximo se seu pior caso cabe.
       if ((trabalhou && gasto >= NV_TEX_UPLOAD_BUDGET_MS) ||
-          porClasse[classe] >= 3 ||
-          (trabalhou && (classe == 2 || gasto + uplPiorMs[classe] > NV_TEX_UPLOAD_BUDGET_MS))) {
+          (!ehIcone && porClasse[classe] >= 3) ||
+          (trabalhou && !ehIcone && (classe == 2 || gasto + uplPiorMs[classe] > NV_TEX_UPLOAD_BUDGET_MS))) {
         SDL_UnlockMutex(mtx);
         break;
       }
@@ -5553,7 +5540,8 @@ int tex_bombear(int max_por_quadro) {
       quadroBytes += mb;
     }
     trabalhou = 1;
-    subiu += publicarEnvio(alvo, t, sup, comMip, uploadEm, SDL_GetTicks() - uploadEm, filaWait, uploadPath);
+    { int pub = publicarEnvio(alvo, t, sup, comMip, uploadEm, SDL_GetTicks() - uploadEm, filaWait, uploadPath);
+      if (ehIcone) icones += pub; else subiu += pub; }
     medirEnvio(classe, passoEm);
     if (!ehIcone) porClasse[classe]++;
     if (classe == 2) break;

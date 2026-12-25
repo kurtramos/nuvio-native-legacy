@@ -1,6 +1,6 @@
-// DVR (nosso, pre-2.1) — a tela "Gravações". Ver dvrui.h e dvr.h.
+// DVR (nosso, pre-2.1) — a tela "Gravações". Ver dvrui.h e dvrlegacy.h.
 #include "dvrui.h"
-#include "dvr.h"
+#include "dvrlegacy.h"
 #include "dvrnucleo.h"
 #include "idioma.h"
 #include "gfx.h"
@@ -38,17 +38,17 @@ static int mobile(void) {
 static void recarregar(void) {
   int idAntes = foco >= 0 && foco < n && lista ? lista[foco].id : 0, i;
   if (!lista) return;
-  n = dvr_lista(lista, DVR_MAX);
+  n = dvrl_lista(lista, DVR_MAX);
   if (idAntes) for (i = 0; i < n; i++) if (lista[i].id == idAntes) { foco = i; break; }
   if (foco >= n) foco = n - 1;
   if (foco < 0) foco = 0;
 }
 
 void dvrui_abrir(void) {
-  if (!dvr_disponivel()) return;
+  if (!dvrl_disponivel()) return;
   if (!lista) lista = calloc(DVR_MAX, sizeof *lista);
   if (!lista) return;
-  dvr_iniciar();
+  dvrl_iniciar();
   aberto = 1; foco = 0; acaoFoco = 0; confirmar = 0;
   rol = rolV = rolAlvo = 0.0f;
   n = 0;
@@ -99,14 +99,14 @@ static void executar(int i, int a) {
   if (a < 0 || a >= k) return;
   switch (v[a]) {
     case AC_ASSISTIR:
-      dvr_pedir_tocar(it->id);
+      dvrl_pedir_tocar(it->id);
       dvrui_fechar();
       break;
-    case AC_PARAR: dvr_parar(it->id); break;
-    case AC_CANCELAR: dvr_cancelar(it->id); break;
+    case AC_PARAR: dvrl_parar(it->id); break;
+    case AC_CANCELAR: dvrl_cancelar(it->id); break;
     case AC_APAGAR:
       if (confirmar != it->id) { confirmar = it->id; return; }
-      dvr_apagar(it->id);
+      dvrl_apagar(it->id);
       confirmar = 0;
       break;
   }
@@ -196,9 +196,9 @@ static void meta(const DvrItem *it, time_t agora, char *d, size_t nd) {
   } else {
     quando(it->comecou ? it->comecou : it->ini, q, sizeof q);
     dvrn_duracao((long long)(it->terminou > it->comecou ? it->terminou - it->comecou : 0), dur, sizeof dur);
-    if (it->estado == DVR_FALHOU) snprintf(d, nd, "%s · %s · %s", it->canal, q, i18n(dvr_motivo_texto(it->motivo)));
+    if (it->estado == DVR_FALHOU) snprintf(d, nd, "%s · %s · %s", it->canal, q, i18n(dvrl_motivo_texto(it->motivo)));
     else if (it->estado == DVR_PARCIAL)
-      snprintf(d, nd, "%s · %s · %s · %s · %s", it->canal, q, dur, tam, i18n(dvr_motivo_texto(it->motivo)));
+      snprintf(d, nd, "%s · %s · %s · %s · %s", it->canal, q, dur, tam, i18n(dvrl_motivo_texto(it->motivo)));
     else snprintf(d, nd, "%s · %s · %s · %s", it->canal, q, dur, tam);
   }
 }
@@ -247,7 +247,7 @@ void dvrui_desenhar(Uint32 agora) {
     gfx_icone((GfxRect){ fx.x + (fx.w - 36.0f) * 0.5f, fx.y + (fx.h - 36.0f) * 0.5f, 36.0f, 36.0f }, "aj_x", 1, 1, 1, a);
     if (aberto && entrada > 0.95f) ponteiro_alvo(fx.x, fx.y, fx.w, fx.h, NULL, ptFechar, 0, 0); }
   y = topo + (float)t.h + 18.0f;
-  { long long usado = dvr_usado(), lim = dvr_limite(), livre = dvr_livre();
+  { long long usado = dvrl_usado(), lim = dvrl_limite(), livre = dvrl_livre();
     char u[24], l[24], f[24], linha[160];
     float frac = lim > 0 ? (float)((double)usado / (double)lim) : 0.0f;
     dvrn_tamanho(usado, u, sizeof u); plrui_decimal(u);

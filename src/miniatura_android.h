@@ -25,55 +25,6 @@
 #ifndef NV_MINIATURA_ANDROID_H
 #define NV_MINIATURA_ANDROID_H
 #include "seekr.h"
-<<<<<<< 2a6f33c22
-#include <GLES2/gl2.h>
-
-// The provider types of the older seekr.c (63ffc58c8^2:src/seekr.h). 2.0.9's seekr has no provider layer:
-// miniatura.c implements seekr_* and hands a title to this engine through PROVEDOR (adapter there).
-typedef struct {
-  const char *imdb; int t, e; long durMs;
-  const char *url;          // video_url_atual(): secret, never logged
-  const char *cabecalhos;   // video_cabecalhos(): "Name: value" lines
-  unsigned long long tamanho;
-  const char *videoHash, *arquivo;
-  long posMs;               // position shown (the scrub point while scrubbing)
-  long playheadMs;          // video_pos()
-  int scrubbing;            // 1 while the person scrubs
-} SeekrFonte;
-typedef struct {
-  int  (*tem_chave)(void);
-  int  (*estado)(void);
-  const char *(*rotulo)(int estado);
-  void (*uso)(SeekrUso *uso);
-  void (*tentar_novamente)(void);
-  void (*pedir)(const SeekrFonte *f);
-  void (*desligar)(void);
-  int  (*quadros)(double posSeg, int n, GLuint *texs, double *cueSeg);
-  int  (*quadro_velho)(void);
-  void (*ocioso)(void);
-  double (*encaixe)(double posSeg, double de, double ate);   // seekr_encaixe
-  int  (*quadro_lado)(double posSeg, GLuint *tex, double *cueSeg);  // seekr_quadro_lado: within the upload budget
-  void (*preparar)(double posSeg);                                   // seekr_preparar: loaded ahead, not drawn
-} SeekrProvedor;
-
-// NULL outside the Android build.
-const SeekrProvedor *miniatura_provedor(void);
-// 1 for 4 s after the playing title's set completed: the player shows "Miniaturas geradas" in its pill.
-int miniatura_prontas_agora(void);
-// Four-second milestone in the existing player pill: 1=started, 2=50%, 3=complete, 4=cached.
-int miniatura_status_agora(void);
-// Current set belongs to the playing file, not a time-mapped copy.
-int miniatura_direto(void);
-// The player is OPENING a title (link known, not ready yet): open the file and create the thumbnail hardware decoder
-// now, before the audio starts (creating it later causes an audible HDMI underrun). Cheap to call every frame.
-void miniatura_preaquecer(const char *url, const char *cabecalhos);
-// 1 = this engine takes the title at url (hardware decoder created during the opening load), -1 = its pre-warm is
-// still running (ask again), 0 = not this engine (the title stays on miniatura.c's CPU route).
-int miniatura_hw_aceita(const char *url);
-// Cancel an unadopted prewarm; late workers close their own handle.
-void miniatura_preaquecer_cancelar(void);
-||||||| 20df29935
-=======
 
 // NULL outside the Android build.
 const SeekrProvedor *miniatura_provedor(void);
@@ -103,5 +54,4 @@ int miniatura_tv_direto(void);
 int miniatura_tv_status_agora(void);
 int miniatura_tv_prontas_agora(void);
 #endif
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif

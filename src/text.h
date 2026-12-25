@@ -534,12 +534,9 @@ int txt_estilos_usados(char *out, size_t cap);
 void txt_estilos_prever(const char *lista);
 
 TxtLinha txt_linha(TxtEstilo estilo, const char *s, int r, int g, int b, int a);
-<<<<<<< 2a6f33c22
 // O mesmo, SEM passar pelo i18n: texto que vem de fora (ESPN) e pode ser igual
 // a uma chave em portugues ("Final" virava "Finale").
 TxtLinha txt_linha_cru(TxtEstilo estilo, const char *s, int r, int g, int b, int a);
-||||||| 20df29935
-=======
 // Verbatim add-on block with color emoji, unlimited wrapping and measured height.
 // Height of the first maxLines measured lines; zero means the full block.
 float txt_addon_altura(TxtEstilo style, const char *s, float width, int maxLines);
@@ -555,7 +552,6 @@ int txt_addon_test_surface(TxtEstilo style, const char *s, int *width, int *heig
 #endif
 // Render provider content verbatim; callers translate UI keys explicitly.
 TxtLinha txt_linha_bruta(TxtEstilo estilo, const char *s, int r, int g, int b, int a);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // Igual a txt_linha, mas escolhe uma familia explicita. Usado pela legenda
 // para manter sua preferencia independente da interface. Familia indisponivel
@@ -593,14 +589,11 @@ float txt_suave_margem(TxtEstilo estilo);
 TxtLinha txt_linha_corta_enfase(TxtEstilo estilo, const char *s, int r, int g,
                                 int b, int a, float maxW, TxtFamilia familia,
                                 int enfase);
-<<<<<<< 2a6f33c22
 // O mesmo SEM passar pelo i18n: a fala da legenda vem do arquivo, e uma linha igual a uma
 // chave saia trocada ("Agora" virava "Now", "TIME" virava "TEAM").
 TxtLinha txt_linha_corta_enfase_cru(TxtEstilo estilo, const char *s, int r, int g,
                                     int b, int a, float maxW, TxtFamilia familia,
                                     int enfase);
-||||||| 20df29935
-=======
 #ifdef NV_TXT_ITALICO_TEST
 // Forces the app-sheared italic used with SDL_ttf < 2.0.18 (LG firmware), so
 // tests/text_largura.c can check it against any SDL_ttf.
@@ -613,7 +606,6 @@ float txt_cabe_bruta(TxtEstilo estilo, const char *s, int r, int g, int b, float
                      float maxW, float kMin, float alpha);
 TxtLinha txt_linha_corta_bruta(TxtEstilo estilo, const char *s, int r, int g,
                                int b, int a, float maxW);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // Desenha no canto superior esquerdo (x,y).
 void txt_desenhar(TxtLinha l, float x, float y);

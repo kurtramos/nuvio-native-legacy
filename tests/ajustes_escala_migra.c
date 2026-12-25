@@ -73,8 +73,7 @@ int main(void) {
   escreve(dir, ""); ajustes_dir(dir);
   assert(ajustes_escala_texto() == 1.0f);                      // absent key resets stale state to 100%
   char path[1200]; snprintf(path, sizeof path, "%s/ajustes.txt", dir);
-<<<<<<< 2a6f33c22
-  unlink(path); ajustes_dir(dir); assert(ajustes_escala_texto() == .85f);
+  unlink(path); ajustes_dir(dir); assert(ajustes_escala_texto() == 1.0f);
   // Wait for add-ons: the old default (5 s) becomes Instant once; other times and a 5 s
   // chosen afterwards stay.
   escreve(dir, "fonteEsperaLocal 2\n"); ajustes_dir(dir); assert(ajustes_fonte_prazo_ms() == 0);
@@ -86,16 +85,7 @@ int main(void) {
   escreve(dir, "sairLegacyTubeLocal 3\n"); ajustes_dir(dir); assert(ajustes_sair_lt() == 0);
   escreve(dir, "sairLegacyTubeLocal 1\n"); ajustes_dir(dir); assert(ajustes_sair_lt() == 1);
   escreve(dir, "sairLegacyTubeVersaoLocal 1\nsairLegacyTubeLocal 3\n"); ajustes_dir(dir); assert(ajustes_sair_lt() == 3);
-  // Settings-size assertions below require an explicit 100% text baseline.
-  assert(definirValorDireto(AJ_ESCALA_TEXTO, 2));
-||||||| 20df29935
-  unlink(path); ajustes_dir(dir); assert(ajustes_escala_texto() == .85f);
-  // Settings-size assertions below require an explicit 100% text baseline.
-  assert(definirValorDireto(AJ_ESCALA_TEXTO, 2));
-=======
-  unlink(path); ajustes_dir(dir); assert(ajustes_escala_texto() == 1.0f);
   // Fresh default is already 100% text x 100% Settings.
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   assert(ajustes_tamanho_ajustes() == 1.0f);
   for (int v = -1; v <= 3; v++) {
     static const float escalas[] = { 1.0f, 0.8f, 0.9f, 1.0f, 1.0f };

@@ -25,16 +25,12 @@ int main(void) {
   assert(!player_skip_present(1, 0, 1, 7u, 8u)); /* hole moved (zoom, aspect) */
   assert(!player_skip_present(0, 0, 1, 7u, 7u)); /* player closed */
   assert(!player_skip_present(1, 0, 1, 0u, 0u)); /* rounded or no hole */
-<<<<<<< 2a6f33c22
-||||||| 20df29935
-=======
   /* The UI asks for the panel rate over a preview or controls, never over a bare film. */
   assert(player_ui_wants_rate(1, 0, 0));  /* guide preview, trailer behind Home */
   assert(player_ui_wants_rate(1, 1, 1));  /* controls, mini guide */
   assert(!player_ui_wants_rate(1, 1, 0)); /* bare film: panel follows the film */
   assert(!player_ui_wants_rate(0, 0, 0));
   assert(!player_ui_wants_rate(0, 1, 1)); /* no video, nothing to outvote */
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   return 0;
 }
 C

@@ -37,13 +37,9 @@ typedef struct {
   int  travaConfirmada; // 1 somente quando este slot pertence ao snapshot completo
   // uses_primary_addons: source for perfis_ativo_addons().
   int  usaAddonsDoPrimario;
-<<<<<<< 2a6f33c22
   // A conta nao deu nome: `nome` e o "Perfil 1" do app, no idioma de agora.
   int  semNome;
-||||||| 20df29935
-=======
   int  usaPluginsDoPrimario; // Independent uses_primary_plugins server column.
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 } ContaPerfil;
 
 // Busca os perfis e o dono. BLOQUEIA — chamar do fio de sync.

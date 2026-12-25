@@ -75,7 +75,7 @@ int  perfil_foco_conquistas(void);
 void perfil_evento(const SDL_Event *e);
 void perfil_atualizar(float dt, Uint32 agora);
 void perfil_desenhar(Uint32 agora);
-float perfil_ilha_fim(void);   // y onde acaba o seletor de amigo que a ilha da musica taparia; 0 = nenhum
+float perfil_ilha_fim(void);   // y onde acabam as abas que a ilha da musica taparia (Mapa de Descobertas); 0 = nenhuma
 
 // T-01 Porta -> Pagina (Fluxo 07): 500 ms cubic-bezier(.2,.8,.2,1). O morph corre
 // em perfil_atualizar mesmo com o hub fechado; enquanto ele corre e a tela

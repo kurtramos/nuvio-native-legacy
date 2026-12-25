@@ -1,8 +1,3 @@
-// The Samsung .tpk, LG and Android make their thumbnails on the device
-// (miniatura.c serves the same seekr_* calls there, miniplat.h); the Seekr API
-// is not built into them.
-#include "miniplat.h"
-#ifndef NV_MINIATURAS
 #include "seekr.h"
 #include "seekrvtt.h"
 #include "rede.h"
@@ -487,14 +482,6 @@ static int slotLivre(const int *proteger, int n) {
 
 // 1 quando a atual devolvida e a ULTIMA USADA no lugar da que ainda chega.
 static int quadroVelho;
-<<<<<<< 2a6f33c22
-int seekr_quadro_velho(void) { return quadroVelho; }
-double seekr_encaixe(double posSeg, double de, double ate) { (void)posSeg; (void)de; (void)ate; return -1.0; }   // seekr.tv cues are not this file's keyframes: the 10 s mark
-int seekr_quadro_lado(double posSeg, GLuint *tex, double *cueSeg) { return seekr_quadros(posSeg, 1, tex, cueSeg); }
-void seekr_preparar(double posSeg) { (void)posSeg; }
-||||||| 20df29935
-int seekr_quadro_velho(void) { return quadroVelho; }
-=======
 int seekr_quadro_velho(void) {
   const SeekrProvedor *a = ALT();
   if (a) return a->quadro_velho();
@@ -517,7 +504,6 @@ void seekr_preparar(double posSeg) {
   const SeekrProvedor *a = ALT();
   if (a && a->preparar) a->preparar(posSeg);
 }
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef NV_SHOT_HOOKS
 // Capturas: quadros fixos (anterior, atual, seguinte), sem rede nem cota.
 static int shotVelho;

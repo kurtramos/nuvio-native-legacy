@@ -677,9 +677,16 @@ static int bitsDebug(void) {
       (dense && !strcmp(dense, "1") ? 524288 : 0);
 }
 
+// Width asked of the engine: "Tamanho das miniaturas" when it is set; on Automatic, our older "Thumbnail quality"
+// (High 576, Medium 480, Low 320); 0 = MiniaturaPerfil.kt picks by RAM.
+static int larguraPedida(void) {
+  int w = ajustes_miniatura_largura();
+  if (w) return w;
+  switch (ajustes_miniatura_qualidade()) { case 1: return 576; case 2: return 480; case 3: return 320; default: return 0; }
+}
 static void mConfigurar(int bits) {
   JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
-  (*env)->CallStaticVoidMethod(env, cls, jConfig, (jint)bits, (jint)ajustes_miniatura_largura());
+  (*env)->CallStaticVoidMethod(env, cls, jConfig, (jint)bits, (jint)larguraPedida());
   if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 static void mPipelineState(int state, int begin) {
@@ -2015,7 +2022,8 @@ static void decLiberar(long long h) {
 static void decAcordar(void) { pthread_mutex_lock(&muDec); pthread_cond_broadcast(&decCv); pthread_mutex_unlock(&muDec); }
 // j = the job's worker; j NULL = the pre-warm thread of generation gen.
 static int decPreparar(Job *j, unsigned gen, long long h) {
-  if (!h) return 0;
+  // "Thumbnail decoder" on CPU (the default): never take a hardware decoder from the player.
+  if (!h || !ajustes_miniatura_gpu()) return 0;
   struct timespec ate; clock_gettime(CLOCK_REALTIME, &ate); ate.tv_sec += 5;
   int ok = 0;
   for (;;) {
@@ -2042,7 +2050,7 @@ static int decPreparar(Job *j, unsigned gen, long long h) {
 // live. Without it (busy, or the job canceled) Kotlin makes a software decoder, or none: that frame fails and the
 // next call asks again. 2 = h already has a hardware decoder (it holds the lease until mSoltar/mFechar).
 static int decEntrar(Job *j, long long h) {
-  if (!h) return 0;
+  if (!h || !ajustes_miniatura_gpu()) return 0;
   if (mDecoderHardware(h)) return 2;
   int ok = 0;
   pthread_mutex_lock(&mu);
@@ -2262,6 +2270,9 @@ static int trabalharDireto(Job *j, long long *hA) {
   if (carregarInformado(j)) { avisoPronto = j->g; return 1; }
   falhasSeguidas = 0; decodSeguidas = 0;
   long long perdAntes = mPerdidos();
+  Uint32 tocandoDesde = 0;           // playback running since (startup grace for the frame-drop check)
+  long long gracaQuadros = 0;
+  int naGraca = 0;
   Uint32 janela = SDL_GetTicks();
   double folgaAntes = folgaSeg(j);
   long long audioAntes = mAudioFalhas();
@@ -2360,8 +2371,27 @@ static int trabalharDireto(Job *j, long long *hA) {
       audioAntes = mAudioFalhas(); perdAntes = mPerdidos(); janela = SDL_GetTicks(); folgaAntes = folgaSeg(j);
       continue;
     }
+    // STARTUP GRACE (test build 27/11/2026, Shield, Spider-Man 4K): the player drops ~30 frames as 4K playback starts
+    // or resumes, whether this decoder runs or not (none were added while it then decoded 550 frames at ~30/s during
+    // playback). Counted, they released the pre-warmed decoder 10 s in and it could only come back at a pause. Drops
+    // in the first 20 s of running playback (and while paused) are not counted; the count starts fresh after.
+    if (video_tocando()) { if (!tocandoDesde) tocandoDesde = SDL_GetTicks() | 1u; } else tocandoDesde = 0;
+    int gracaAgora = !tocandoDesde || SDL_GetTicks() - tocandoDesde < 20000u;
+    if (gracaAgora) {
+      long long agora0 = mPerdidos();
+      if (agora0 > perdAntes) gracaQuadros += agora0 - perdAntes;
+      perdAntes = agora0; janela = SDL_GetTicks(); folgaAntes = folgaSeg(j);
+      naGraca = 1;
+    } else if (naGraca) {
+      naGraca = 0;
+      if (gracaQuadros > 0) {
+        printf("[miniatura] direct: %lld frame(s) dropped at playback start/resume (first 20 s): not counted\n", gracaQuadros);
+        fflush(stdout);
+      }
+      gracaQuadros = 0;
+    }
     // contention: the player dropping frames while we decode
-    if (SDL_GetTicks() - janela >= 10000u) {
+    if (!gracaAgora && SDL_GetTicks() - janela >= 10000u) {
       long long agora = mPerdidos(), d = agora - perdAntes;
       double f = folgaSeg(j);
       int caindo = f >= 0 && folgaAntes >= 0 && folgaAntes - f >= 3.0 && f < folgaQuer(j, 8.0, 0.6);   // draining while we read
@@ -3485,7 +3515,7 @@ static void pPedir(const SeekrFonte *f) {
   for (int k = 0; k < j->n; k++) { j->framePts[k] = -1; j->slotKey[k] = -1; }
   snprintf(j->urlA, sizeof j->urlA, "%s", f->url);
   j->auditarRede = (bitsDebug() & 256) != 0;
-  j->larguraSaida = ajustes_miniatura_largura();
+  j->larguraSaida = larguraPedida();
   char cacheMode[64];
   snprintf(cacheMode, sizeof cacheMode, "thumb-w%d", j->larguraSaida);
   chaveArquivo(f, j->arq, sizeof j->arq, cacheMode);

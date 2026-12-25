@@ -175,6 +175,10 @@ char *rede_baixar_trecho64_vigiado(const char *url,const char *headers,
     volatile int *cancelled,char *final,int *cross,volatile int *urgent,
     unsigned idle_ms,int *stalled);
 /* Optional notification of a 429 Retry-After on the responding hop. */
+char *rede_baixar_trecho64_relato(const char *url,const char *headers,
+    int64_t start,int64_t end,long *size,int64_t *total,int *status,
+    volatile int *cancelled,char *final,int *cross,volatile int *urgent,
+    unsigned idle_ms,int *stalled,int *retry_after);
 char *rede_baixar_trecho64_vigiado_retry(const char *url,const char *headers,
     int64_t start,int64_t end,long *size,int64_t *total,int *status,
     volatile int *cancelled,char *final,int *cross,volatile int *urgent,

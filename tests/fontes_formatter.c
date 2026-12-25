@@ -328,8 +328,6 @@ int main(int argc,char **argv) {
   assert(lines==1 && !strcmp(lista[0].rotulo,"Replacement"));
   setting(dir,0); montar(automaticaDaFolha());
   setting(dir,1); montar(automaticaDaFolha());
-<<<<<<< 2a6f33c22
-  cleans=cleanCalls; montar(automaticaDaFolha()); assert(cleanCalls==cleans);
   // "Addon + selos" (3): the add-on text path plus the "Do Nuvio" badge row,
   // whose slot is always reserved, with or without an imported pack.
   { char path[512]; FILE *f; snprintf(path,sizeof path,"%s/ajustes.txt",dir);
@@ -381,15 +379,8 @@ int main(int argc,char **argv) {
     // Chosen after the migration: "Do addon" stays "Do addon".
     f=fopen(path,"w"); assert(f); fprintf(f,"fonteTextoVersaoLocal 2\nfonteTextoLocal 1\n"); fclose(f);
     ajustes_dir(dir); assert(ajustes_fonte_texto_addon() && !ajustes_fonte_texto_selos()); }
-  puts("formatter cache: append, replacement and setting changes OK");
-  orphans(dir);
-||||||| 20df29935
-  cleans=cleanCalls; montar(automaticaDaFolha()); assert(cleanCalls==cleans);
-  puts("formatter cache: append, replacement and setting changes OK");
-  orphans(dir);
-=======
   puts("formatter: append, replacement and setting changes OK");
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+  orphans(dir);
   pixels(dir);
   sourceBackdropPixels();
   txt_encerrar(); stream_definir_lista(NULL,0);

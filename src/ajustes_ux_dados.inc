@@ -301,15 +301,9 @@ static const char *uxSinonimos(int op) {
     case AJ_BRILHO_PLAYER: return "brilho interface player controles barra escurecer forte claro oled hdr osd luz";
     case AJ_DICASCONTROLE: return "controle dicas atalhos remote tips CH+ CH- toque";
     case AJ_NOVIDADES20: return "novidades novo versao 2.0 tour guia o que mudou mudancas whats new";
-<<<<<<< 2a6f33c22
-    case AJ_DTS_AC3: return "dts truehd convertido ac3 aac dolby digital 5.1 surround estereo audio som barra de som receiver arc earc conversao lg samsung desligado converted stereo off saida audio output automatico auto original lpcm pcm 24 16 bits dolby digital plus e-ac3 eac3 2.0 tunel";
-||||||| 20df29935
-    case AJ_DTS_AC3: return "dts truehd convertido ac3 aac dolby digital 5.1 surround estereo audio som barra de som receiver arc earc conversao lg samsung desligado converted stereo off";
-=======
     case AJ_SESSAO_SALA: return "sessao sala celular qr escolher filme grupo votar sim nao deslizar movie night session phone vote swipe";
-    case AJ_DTS_AC3: return "dts truehd convertido ac3 aac dolby digital 5.1 surround estereo audio som barra de som receiver arc earc conversao lg samsung desligado converted stereo off original passthrough";
+    case AJ_DTS_AC3: return "dts truehd convertido ac3 aac dolby digital 5.1 surround estereo audio som barra de som receiver arc earc conversao lg samsung desligado converted stereo off saida audio output automatico auto original lpcm pcm 24 16 bits dolby digital plus e-ac3 eac3 2.0 tunel original passthrough";
     case AJ_ANDROID_ESTEREO: return "android estéreo stereo downmix pcm multicanal surround 5.1 7.1 alto-falantes tv dois canais";
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     case AJ_PS_CONTINUAR: return "continuar escolha perfil cartao card tela abertura inicial assistindo retomar remover esconder desligar quem esta assistindo continue watching profile picker";
     case AJ_DV_MKV: return "dolby vision dv dovi mkv matroska perfil 8 5 hdr hdr10 experimental imagem cores";
     case AJ_HDR10P_STRIP: return "hdr10+ hdr10plus 2094-40 dinamico strip remover tirar hevc pq smpte hdr10 tv trava congela tela preta desligar philips";
@@ -404,7 +398,7 @@ static const char *uxSinonimos(int op) {
     case AJ_FALHA_ADDONS: case AJ_FALHA_ADDON_ORDEM: case AJ_FALHA_ADDON_LIMITE:
       return "falha erro provedor debrid addon add-on trocar ordem prioridade limite links timeout failover fallback retry";
     case AJ_FONTE_ICONES: return "icones emoji emojis formatador addon aiostreams bandeiras twemoji lucide minimalista padrao icon style emoji formatter flags minimalistic standard";
-    case AJ_SOURCE_BADGE_POSITION: return "posicao selos fileira em cima embaixo formatador addon aiostreams badges badge row position top bottom formatter";
+    case AJ_SOURCE_BADGE_POSITION: return "posicao selos fileira em cima embaixo formatador addon aiostreams badges badge row position top bottom formatter icons cima baixo gora dol polozenie ikon";
     case AJ_FONTE_ORDEM_ADDON: return "ordem fontes qualidade addon aiostreams resolucao tamanho instalacao source order quality";
     case AJ_P2P_LIMITE: return "limite espaco p2p torrent armazenamento disco cheio memoria buffer cache tamanho maximo gb space limit storage full";
     case AJ_P2P_DESTINO: return "cache p2p pendrive usb armazenamento interno disco externo flash drive storage location";
@@ -460,11 +454,8 @@ static const char *uxSinonimos(int op) {
       return "lento lenta lentidao travando trava falha erro desempenho diagnostico rede internet";
     case AJ_SEEKR_LIGADO: case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE:
       return "seekr miniatura barra tempo previa avanco retrocesso";
-<<<<<<< 2a6f33c22
     case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER:
       return "miniatura barra tempo qualidade resolucao decodificador cpu gpu hardware";
-||||||| 20df29935
-=======
     case AJ_GUIA_PREVIA_GRANDE:
       return "guia tv previa preview grande pequena tamanho hero destaque video canto";
     case AJ_GUIA_PREVIA_DESTACAR:
@@ -484,8 +475,6 @@ static const char *uxSinonimos(int op) {
     case AJ_MINIATURA_RES: case AJ_PREVIA_PROVEDOR: case AJ_OPENSEEK_SERVIDOR: case AJ_OPENSEEK_PAREAR: case AJ_OPENSEEK_ESTADO:
     case AJ_OPENSEEK_COMPART: case AJ_OPENSEEK_AJ_M30: case AJ_OPENSEEK_AJ_M5: case AJ_OPENSEEK_AJ_M1: case AJ_OPENSEEK_AJ_P1: case AJ_OPENSEEK_AJ_P5: case AJ_OPENSEEK_AJ_P30: case AJ_OPENSEEK_DESFAZER: case AJ_OPENSEEK_REJEITAR:
       return "openseek convite biblioteca compartilhada convidado ajuste seekr servidor proprio miniatura barra tempo previa parear pareamento nas";
-    case AJ_SOURCE_BADGE_POSITION:
-      return "selos badges posicao topo embaixo formatter addon icons cima baixo gora dol polozenie ikon";
     case AJ_ASS_MOTOR:
       return "ass ssa legenda legenda estilizada typeset motor novo antigo libass travando lentidao subtitle engine";
     case AJ_FAROL:
@@ -537,7 +526,6 @@ static const char *uxSinonimos(int op) {
     case AJ_DVR_SMB_HOST: case AJ_DVR_SMB_SHARE: case AJ_DVR_SMB_USER:
     case AJ_DVR_SMB_PASS: case AJ_DVR_SMB_TESTAR:
       return "dvr gravacao smb servidor nas ip compartilhamento pasta usuario senha testar lan";
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     default: return "";
   }
 }
@@ -742,14 +730,8 @@ int ajustes_buscar(const char *consulta, AjusteBuscaResultado *resultados, int c
       uxIndiceAcrescentar(indice, sizeof indice, ajudaOpcao(op));
       uxIndiceAcrescentar(indice, sizeof indice, i18n(ajudaOpcao(op)));
       if (OPCOES[op].tipo == OP_ESCOLHA) {
-<<<<<<< 2a6f33c22
-        int n = op == AJ_AUD_LINGUA || op == AJ_AUD_LINGUA2 || op == AJ_LEG_LINGUA || op == AJ_LEG_LINGUA2 ? ling_opcao_n() : nValores(op);
-        if (op == AJ_LT_SB_CATS) n = 0;   // mascara: as categorias ja estao nos sinonimos
-||||||| 20df29935
-        int n = op == AJ_AUD_LINGUA || op == AJ_AUD_LINGUA2 || op == AJ_LEG_LINGUA || op == AJ_LEG_LINGUA2 ? ling_opcao_n() : nValores(op);
-=======
         int n = op == AJ_AUD_LINGUA || op == AJ_AUD_LINGUA2 || op == AJ_LEG_LINGUA || op == AJ_LEG_LINGUA2 ? ling_opcao_n() : nOpcoesLista(op);
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+        if (op == AJ_LT_SB_CATS) n = 0;   // mascara: as categorias ja estao nos sinonimos
         for (j = 0; j < n; j++) {
           char texto[160];
           uxValorTexto(op, op == AJ_AUD_LINGUA || op == AJ_AUD_LINGUA2 || op == AJ_LEG_LINGUA || op == AJ_LEG_LINGUA2 ? j : ajOpcoesListaVal(op, j), texto, sizeof texto);

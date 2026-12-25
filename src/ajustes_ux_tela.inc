@@ -25,55 +25,6 @@ static const Item TELA[] = {
     ROT("Escolha da fonte"),
       OPC(AJ_FONTE_MANUAL), OPC(AJ_FONTE_PRIORIDADE), OPC(AJ_FONTE_IDIOMA_AUDIO), OPC(AJ_FONTE_PRAZO),
       OPC(AJ_FONTE_REPOR), OPC(AJ_TAM_MAX),
-<<<<<<< 2a6f33c22
-      OPC(AJ_FONTE_GRUPO), OPC(AJ_FONTE_GRUPO_SESSOES),
-      OPC(AJ_LINK_REUSAR), OPC(AJ_LINK_PRAZO),
-    ROT("Durante e depois"),
-      OPC(AJ_PAUSA_OVERLAY), OPC(AJ_PAUSA_COMENTARIOS), OPC(AJ_PAUSA_NOTAS), OPC(AJ_PAUSA_ELENCO), OPC(AJ_TELA_ABERTURA), OPC(AJ_ABERTURA_ADDON), OPC(AJ_ABERTURA_FUNDO), OPC(AJ_ABERTURA_ESTILO), OPC(AJ_ESTAT_TAMANHO), OPC(AJ_ESTAT_LADO), OPC(AJ_PLR_CLASSIF), OPC(AJ_PULAR_ABERTURA), OPC(AJ_PULAR_RESUMO),
-      OPC(AJ_PULAR_CREDITOS), OPC(AJ_SHOW_SKIP_INTRO), OPC(AJ_SHOW_SKIP_RECAP), OPC(AJ_SHOW_SKIP_CREDITS), OPC(AJ_ANIMESKIP_ID), OPC(AJ_CAPITULOS),
-      OPC(AJ_PROXIMO_AUTO), OPC(AJ_PROXIMO_CONTAGEM), OPC(AJ_REACAO_CREDITOS), OPC(AJ_CW_CONCLUIDO), OPC(AJ_CW_MINIMO),
-      OPC(AJ_PLR_FORMATO), OPC(AJ_PLR_FORMATO_POS), OPC(AJ_PLR_CODEC), OPC(AJ_SAIDA_PLAYER), OPC(AJ_PROPORCAO_PADRAO), OPC(AJ_BRILHO_PLAYER), OPC(AJ_HDR_UI),
-    ROT("Avanço e retrocesso"),
-      OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),   // Nuvio Legacy+: passo das setas no player (seekpasso.h)
-#ifdef NV_ANDROID
-    // Nuvio Legacy+ step 3: o som da LegacyMusic e do LegacyTube (som.h) e o
-    // Equalizador (eqtela.h). Tambem no hub Legacy+.
-    ROT("LegacyMusic"),
-      OPC(AJ_LM_DESIGN), OPC(AJ_LM_ADDONS), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
-      OPC(AJ_LM_AUTOPLAY_ESTILO), OPC(AJ_LM_ROMANIZAR),
-      OPC(AJ_LM_ESTILO_LETRA), OPC(AJ_LM_TRADUZIR), OPC(AJ_LM_TROCAR_TRAD), OPC(AJ_LM_MAQUINA),
-      OPC(AJ_LM_SOM_MEC), OPC(AJ_LM_SOM_MEC_VOL),
-      OPC(AJ_LM_QUALIDADE), OPC(AJ_LM_ENTRE), OPC(AJ_LM_NORMALIZAR), OPC(AJ_LM_PULAR_SILENCIO),
-      OPC(AJ_LM_VELOCIDADE), OPC(AJ_LM_TIMER), OPC(AJ_LM_LETRAS), OPC(AJ_LM_RADIO_FIM), OPC(AJ_EQ), OPC(AJ_SAIR_LM),
-    // Nuvio Legacy+ step 3: o player do LegacyTube (ltmenu.h) e o reforco de
-    // volume (som.h); depois o SponsorBlock e o DeArrow (ltfiltro.h) e os
-    // filtros e as abas do feed. Tambem no hub Legacy+.
-    ROT("LegacyTube"),
-      OPC(AJ_LT_QUALIDADE), OPC(AJ_LT_FORMATO), OPC(AJ_LT_FRACO), OPC(AJ_LT_AUTOPLAY),
-      OPC(AJ_LT_VELOCIDADE), OPC(AJ_LT_LEGENDAS), OPC(AJ_LT_AUDIO), OPC(AJ_LT_DISLIKE), OPC(AJ_LT_REFORCO),
-      OPC(AJ_SAIR_LT),
-    ROT("LegacyTube: pular e limpar"),
-      OPC(AJ_LT_SB_CATS), OPC(AJ_LT_SB_PERGUNTAR), OPC(AJ_LT_DEARROW_TIT), OPC(AJ_LT_DEARROW_CAPA),
-    ROT("LegacyTube: feed e abas"),
-      OPC(AJ_LT_SEM_SHORTS), OPC(AJ_LT_SEM_VISTOS), OPC(AJ_LT_PALAVRAS), OPC(AJ_LT_CANAIS), OPC(AJ_LT_ABAS),
-#endif
-    ROT("Miniatura ao avançar"),
-      OPC(AJ_SEEKR_LIGADO),
-#ifndef NV_MINIATURAS
-      OPC(AJ_SEEKR_CHAVE), OPC(AJ_SEEKR_TESTAR),   // .tpk: thumbnails made on the TV, no key
-||||||| 20df29935
-      OPC(AJ_FONTE_GRUPO), OPC(AJ_FONTE_GRUPO_SESSOES),
-      OPC(AJ_LINK_REUSAR), OPC(AJ_LINK_PRAZO),
-    ROT("Durante e depois"),
-      OPC(AJ_PAUSA_OVERLAY), OPC(AJ_PAUSA_COMENTARIOS), OPC(AJ_PAUSA_NOTAS), OPC(AJ_PAUSA_ELENCO), OPC(AJ_TELA_ABERTURA), OPC(AJ_ABERTURA_ADDON), OPC(AJ_ABERTURA_FUNDO), OPC(AJ_ABERTURA_ESTILO), OPC(AJ_ESTAT_TAMANHO), OPC(AJ_ESTAT_LADO), OPC(AJ_PLR_CLASSIF), OPC(AJ_PULAR_ABERTURA), OPC(AJ_PULAR_RESUMO),
-      OPC(AJ_PULAR_CREDITOS), OPC(AJ_SHOW_SKIP_INTRO), OPC(AJ_SHOW_SKIP_RECAP), OPC(AJ_SHOW_SKIP_CREDITS), OPC(AJ_ANIMESKIP_ID), OPC(AJ_CAPITULOS),
-      OPC(AJ_PROXIMO_AUTO), OPC(AJ_PROXIMO_CONTAGEM), OPC(AJ_REACAO_CREDITOS), OPC(AJ_CW_CONCLUIDO), OPC(AJ_CW_MINIMO),
-      OPC(AJ_PLR_FORMATO), OPC(AJ_PLR_FORMATO_POS), OPC(AJ_PLR_CODEC), OPC(AJ_SAIDA_PLAYER), OPC(AJ_PROPORCAO_PADRAO), OPC(AJ_BRILHO_PLAYER), OPC(AJ_HDR_UI),
-    ROT("Miniatura ao avançar"),
-      OPC(AJ_SEEKR_LIGADO),
-#ifndef NV_MINIATURAS
-      OPC(AJ_SEEKR_CHAVE), OPC(AJ_SEEKR_TESTAR),   // .tpk: thumbnails made on the TV, no key
-=======
       OPCA(AJ_FONTE_GRUPO), OPCA(AJ_FONTE_GRUPO_SESSOES),
       // #782: no .wgt o seletor nao pode ficar sem efeito — a folha WASM nao
       // tem a geometria classica e ajustes_folha_classica() e fixo em 0 la.
@@ -82,22 +33,8 @@ static const Item TELA[] = {
       // #774/#457: no .wgt os getters sao fixos em 0 — a opcao visivel sem
       // efeito era o mesmo seletor-morto que AJ_FOLHA_CLASSICA.
       OPC(AJ_FONTE_CARGA_BRILHO), OPC(AJ_DET_FONTE_ANTECIP),
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif
-<<<<<<< 2a6f33c22
-      OPC(AJ_SEEKR_FITA),
-#ifdef NV_ANDROID
-      OPC(AJ_MINI_QUALIDADE), OPC(AJ_MINI_DECODER),   // thumbnails made on this device
-#endif
-    MAIS(),
-    ROT("Escolha da fonte"),
-||||||| 20df29935
-      OPC(AJ_SEEKR_FITA),
-    MAIS(),
-    ROT("Escolha da fonte"),
-=======
       OPCA(AJ_LINK_REUSAR), OPCA(AJ_LINK_PRAZO),
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       // #310: o "Auto-play streams" do oficial (fonteregra.h).
       OPCA(AJ_FONTE_REGEX), OPCA(AJ_FONTE_REGEX_PADRAO), OPCA(AJ_FONTE_REGEX_MODELO),
       OPCA(AJ_FONTE_ESCOPO), OPCA(AJ_FONTE_ADDONS_PERM), OPCA(AJ_FONTE_PLUGINS_PERM),
@@ -134,6 +71,33 @@ static const Item TELA[] = {
       OPC(AJ_MINIATURA_RES),
 #endif
       OPCA(AJ_SEEKR_AJUSTE),
+#ifdef NV_ANDROID
+      OPC(AJ_MINI_QUALIDADE), OPC(AJ_MINI_DECODER),   // miniaturas feitas neste aparelho
+#endif
+    ROT("Avanço e retrocesso"),
+      OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR),   // Nuvio Legacy+: passo das setas no player (seekpasso.h)
+#ifdef NV_ANDROID
+    // Nuvio Legacy+ step 3: o som da LegacyMusic e do LegacyTube (som.h) e o
+    // Equalizador (eqtela.h). Tambem no hub Legacy+.
+    ROT("LegacyMusic"),
+      OPC(AJ_LM_DESIGN), OPC(AJ_LM_ADDONS), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
+      OPC(AJ_LM_AUTOPLAY_ESTILO), OPC(AJ_LM_ROMANIZAR),
+      OPC(AJ_LM_ESTILO_LETRA), OPC(AJ_LM_TRADUZIR), OPC(AJ_LM_TROCAR_TRAD), OPC(AJ_LM_MAQUINA),
+      OPC(AJ_LM_SOM_MEC), OPC(AJ_LM_SOM_MEC_VOL),
+      OPC(AJ_LM_QUALIDADE), OPC(AJ_LM_ENTRE), OPC(AJ_LM_NORMALIZAR), OPC(AJ_LM_PULAR_SILENCIO),
+      OPC(AJ_LM_VELOCIDADE), OPC(AJ_LM_TIMER), OPC(AJ_LM_LETRAS), OPC(AJ_LM_RADIO_FIM), OPC(AJ_EQ), OPC(AJ_SAIR_LM),
+    // Nuvio Legacy+ step 3: o player do LegacyTube (ltmenu.h) e o reforco de
+    // volume (som.h); depois o SponsorBlock e o DeArrow (ltfiltro.h) e os
+    // filtros e as abas do feed. Tambem no hub Legacy+.
+    ROT("LegacyTube"),
+      OPC(AJ_LT_QUALIDADE), OPC(AJ_LT_FORMATO), OPC(AJ_LT_FRACO), OPC(AJ_LT_AUTOPLAY),
+      OPC(AJ_LT_VELOCIDADE), OPC(AJ_LT_LEGENDAS), OPC(AJ_LT_AUDIO), OPC(AJ_LT_DISLIKE), OPC(AJ_LT_REFORCO),
+      OPC(AJ_SAIR_LT),
+    ROT("LegacyTube: pular e limpar"),
+      OPC(AJ_LT_SB_CATS), OPC(AJ_LT_SB_PERGUNTAR), OPC(AJ_LT_DEARROW_TIT), OPC(AJ_LT_DEARROW_CAPA),
+    ROT("LegacyTube: feed e abas"),
+      OPC(AJ_LT_SEM_SHORTS), OPC(AJ_LT_SEM_VISTOS), OPC(AJ_LT_PALAVRAS), OPC(AJ_LT_CANAIS), OPC(AJ_LT_ABAS),
+#endif
     MAIS(),
     ROT("Som e vídeo desta TV"),
 #if defined(NV_ANDROID) || defined(AJUSTES_TESTE)
@@ -168,46 +132,7 @@ static const Item TELA[] = {
       OPCA(AJ_MP4_BD_TEST),
 #endif
 #endif
-<<<<<<< 2a6f33c22
-#if defined(NV_MP4_BD_TEST) && defined(NV_WEBOS) && defined(NV_DV7_CONVERSION)
-      OPC(AJ_MP4_BD_TEST),
-#endif
-#if defined(NV_DV_FIXED_AUDIO_TEST) && defined(NV_WEBOS)
-      OPC(AJ_DV_AUDIO_FIXO),
-#endif
-#endif
-#if defined(NV_DOADOR) || (!defined(NV_ANDROID) && !defined(__EMSCRIPTEN__))
-      // Audio from another source (owner, 07/11): one row, its options in its
-      // sheet (eaAbrir). webOS: right under the Dolby Vision audio output;
-      // .tpk: right under the DTS output. Android: hidden by ajOpcaoDisponivel
-      // when the APK has no donor engine (doa_disponivel).
-      OPC(AJ_EXT_AUDIO),
-#endif
-      OPC(AJ_CACHE_SEEK), OPC(AJ_MANTER_VIDEO), OPC(AJ_RETOMADA_MORNA), OPC(AJ_MANTER_PRAZO),
-#ifndef NV_MINIATURAS
-      OPC(AJ_SEEKR_AJUSTE),   // .tpk: frames come from the file itself, never out of sync
-#endif
-||||||| 20df29935
-#if defined(NV_MP4_BD_TEST) && defined(NV_WEBOS) && defined(NV_DV7_CONVERSION)
-      OPC(AJ_MP4_BD_TEST),
-#endif
-#if defined(NV_DV_FIXED_AUDIO_TEST) && defined(NV_WEBOS)
-      OPC(AJ_DV_AUDIO_FIXO),
-#endif
-#endif
-#if defined(NV_TPK) || (!defined(NV_ANDROID) && !defined(__EMSCRIPTEN__))
-      // Audio from another source (owner, 07/11): one row, its options in its
-      // sheet (eaAbrir). webOS: right under the Dolby Vision audio output;
-      // .tpk: right under the DTS output.
-      OPC(AJ_EXT_AUDIO),
-#endif
-      OPC(AJ_CACHE_SEEK), OPC(AJ_MANTER_VIDEO), OPC(AJ_RETOMADA_MORNA), OPC(AJ_MANTER_PRAZO),
-#ifndef NV_MINIATURAS
-      OPC(AJ_SEEKR_AJUSTE),   // .tpk: frames come from the file itself, never out of sync
-#endif
-=======
       OPCA(AJ_CACHE_SEEK), OPCA(AJ_MANTER_VIDEO), OPCA(AJ_RETOMADA_MORNA), OPCA(AJ_MANTER_PRAZO),
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #if defined(NV_ANDROID) || (!defined(NV_TPK) && !defined(__EMSCRIPTEN__))
       OPCA(AJ_BUFFER),   // webOS: DTS/Dolby Vision conversion read-ahead
 #endif
@@ -302,15 +227,8 @@ static const Item TELA[] = {
     ROT("Fontes e programação"),
       OPC(AJ_GUIA_FONTE), OPC(AJ_GUIA_RECARREGAR), OPC(AJ_EPG_PAIS), OPC(AJ_EPG_MEMORIA), OPC(AJ_GUIA_CATEGORIAS),
       OPC(AJ_URL_LISTA), OPC(AJ_URL_M3U_ADD), OPC(AJ_URL_XMLTV_ADD), OPC(AJ_URL_REM),
-<<<<<<< 2a6f33c22
-      OPC(AJ_LIVETV_SUGERIR), OPC(AJ_LEGASYNC_LIVETV), OPC(AJ_LEGASYNC_DRIVE), OPC(AJ_YT_CONTA), OPC(AJ_LEGASYNC_AGORA),
+      OPC(AJ_LEGASYNC_LIVETV), OPC(AJ_LEGASYNC_DRIVE), OPC(AJ_YT_CONTA), OPC(AJ_LEGASYNC_AGORA),
       OPC(AJ_SAIR_CANAL),   // mini player (sairmodo.h); tambem no hub Legacy+
-    // DVR (nosso, pre-2.1; dvr.h): a lista e o espaco. Tambem no hub Legacy+.
-    ROT("Gravações"),
-      OPC(AJ_DVR_GRAVACOES), OPC(AJ_DVR_ESPACO), OPC(AJ_DVR_MARGEM),
-||||||| 20df29935
-      OPC(AJ_LIVETV_SUGERIR),
-=======
     ROT("Exibição do guia"),
       OPC(AJ_GUIA_ORDEM), OPC(AJ_GUIA_NOMES_LIMPOS), OPC(AJ_GUIA_TRANSPARENTE),
       OPC(AJ_LIVETV_SUGERIR), OPC(AJ_LIVETV_AGRUPAR), OPC(AJ_GUIA_PREVIA_GRANDE),
@@ -321,34 +239,19 @@ static const Item TELA[] = {
     ROT("Teclas coloridas no guia"),
       OPC(AJ_COR_GUIA_VERMELHA), OPC(AJ_COR_GUIA_VERDE), OPC(AJ_COR_GUIA_AMARELA), OPC(AJ_COR_GUIA_AZUL),
     ROT("Gravação e DVR"),
+      OPC(AJ_DVR_GRAVACOES), OPC(AJ_DVR_ESPACO), OPC(AJ_DVR_MARGEM),   // as gravacoes do Legacy+ (dvrlegacy.h)
       OPC(AJ_DVR_SMB_ATIVO), OPC(AJ_DVR_SMB_HOST), OPC(AJ_DVR_SMB_SHARE),
       OPC(AJ_DVR_SMB_USER), OPC(AJ_DVR_SMB_PASS), OPC(AJ_DVR_SMB_TESTAR),
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     ROT("Se o canal não abre"),
-<<<<<<< 2a6f33c22
       OPC(AJ_LIVETV_DIAG), OPC(AJ_LIVETV_FONTES), OPC(AJ_LIVETV_RES), OPC(AJ_LIVETV_ESPERA),
-||||||| 20df29935
-      OPC(AJ_LIVETV_DIAG), OPC(AJ_LIVETV_RES), OPC(AJ_LIVETV_ESPERA),
-=======
-      OPC(AJ_LIVETV_DIAG), OPC(AJ_LIVETV_RES), OPC(AJ_LIVETV_ESPERA),
       OPCA(AJ_LIVETV_FORMATO), OPCA(AJ_LIVETV_MODO), OPCA(AJ_LIVETV_PROXY), OPCA(AJ_TIMESHIFT_LOCAL),
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
-    MAIS(),
-<<<<<<< 2a6f33c22
-    ROT("Se o canal não abre"),
-      OPC(AJ_LIVETV_FORMATO), OPC(AJ_LIVETV_MODO), OPC(AJ_LIVETV_PROXY),
-    // Nuvio Legacy+ step 5: Legacy Arena (arena.h). Em "Mais opcoes" porque as 40
-    // artes de bloco basico ja tem dono (AJ_ARTE_SEC); a sub-aba Legacy Arena do
-    // hub Legacy+ mostra as mesmas linhas sem nada escondido.
+    // Nuvio Legacy+ step 5: Legacy Arena (arena.h). A sub-aba Legacy Arena do hub
+    // Legacy+ mostra as mesmas linhas.
     ROT("Legacy Arena"),
       OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
       OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES), OPC(AJ_ARENA_ALERTAS),
       OPC(AJ_ARENA_TODAS_LIGAS), OPC(AJ_ARENA_APISPORTS),
-||||||| 20df29935
-    ROT("Se o canal não abre"),
-      OPC(AJ_LIVETV_FORMATO), OPC(AJ_LIVETV_MODO), OPC(AJ_LIVETV_PROXY),
-=======
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    MAIS(),
 
   // ---- TELAS ---------------------------------------------------------------------
   SEC("Tela inicial", "Estilo, fileiras, barra lateral e Continuar assistindo", "aj_layout-dashboard"),
@@ -411,19 +314,13 @@ static const Item TELA[] = {
     ROT("Movimento e relógio"),
       OPC(AJ_ANIM), OPC(AJ_RELOGIO), OPC(AJ_RELOGIO_12H),
     ROT("Tela de descanso"),
-<<<<<<< 2a6f33c22
       OPC(AJ_ESMAECER), OPC(AJ_DESCANSO_ESTILO), OPC(AJ_DESCANSO_FONTE), OPC(AJ_DESCANSO_PAUSA),
-||||||| 20df29935
-      OPC(AJ_ESMAECER), OPC(AJ_DESCANSO_ESTILO), OPC(AJ_DESCANSO_FONTE),
-=======
-      OPC(AJ_ESMAECER), OPC(AJ_DESCANSO_ESTILO), OPC(AJ_DESCANSO_FONTE),
     // Kfdu2 (Fluxo 02, Lote 5): o estilo da pagina mora em Aparencia, com a
     // trilha de progresso e o blur de spoilers ao lado — sao escolhas de
     // apresentacao, nao de dados. A categoria "Pagina do titulo" continua
     // existindo com o que sobra (veu, datas, notas, TMDB).
     ROT("Página do título"),
       OPC(AJ_PAGINA_ESTILO), OPC(AJ_DET_PROG_TRILHA), OPC(AJ_DET_BLUR_NAO_VISTOS),
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     MAIS(),
 
   // NOTAS (decisao do dono, 07/10): as onze "Notas no titulo" ficam a vista.
@@ -495,26 +392,16 @@ static const Item TELA[] = {
     OPC(AJ_RESOLUCAO), OPCA(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPCA(AJ_AMPLIACAO_ALGO), OPCA(AJ_AMPLIACAO_NITIDEZ), OPCA(AJ_HDR_INTERFACE), OPCA(AJ_QUALIDADE_IMG),
     OPCA(AJ_NAV_RAPIDA), OPCA(AJ_MEDIDOR), OPC(AJ_DIAGNOSTICO), OPC(AJ_VELOCIDADE), OPC(AJ_ESPACO),
 #ifdef NV_ANDROID
-<<<<<<< 2a6f33c22
-    OPC(AJ_LIMPAR_CACHE),
+    OPC(AJ_TV_HOME), OPC(AJ_LIMPAR_CACHE),
     // Nuvio Legacy+ step 4: Enviar para a TV (cast.h). Tambem no hub Legacy+.
     ROT("Transmissão"),
       OPC(AJ_CAST_RECEBER), OPC(AJ_CAST_PERGUNTAR), OPC(AJ_CAST_PARES), OPC(AJ_CAST_NOME),
-||||||| 20df29935
-    OPC(AJ_LIMPAR_CACHE),
-=======
-    OPC(AJ_TV_HOME), OPC(AJ_LIMPAR_CACHE),
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif
-<<<<<<< 2a6f33c22
+    ROT("Memória"), OPCA(AJ_TEX_MB),
     // Digitar pelo celular (celular.h): codigo rapido, link de uso unico,
     // celulares pareados. Tambem no hub Legacy+.
     ROT("Digitar pelo celular"),
       OPC(AJ_CEL_MODO), OPC(AJ_CEL_PAREADOS), OPC(AJ_CEL_PORTA),
-||||||| 20df29935
-=======
-    ROT("Memória"), OPCA(AJ_TEX_MB),
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     MAIS(),
 
   // NUVIO LEGACY+ (o hub, mockups Hub.dc.html / HubPhone.dc.html): tudo o que
@@ -584,15 +471,7 @@ static const Item TELA[] = {
     OPC(AJ_NOVIDADES20), OPC(AJ_DICASCONTROLE),
     OPC(AJ_APOIAR),
     OPC(AJ_AVISO_LEGAL),
-<<<<<<< 2a6f33c22
     OPC(AJ_LM_LICENCAS),
-    ROTS("App", ""), OPC(AJ_VERSAO_I), OPC(AJ_ATUALIZAR), OPC(AJ_ATUALIZAR_BETA), OPC(AJ_UPDATE_NOTIFICATIONS),
-#ifdef NV_ANDROID
-    ROTS("Outras versões do Nuvio", ""), OPC(AJ_OV_ESTAVEL), OPC(AJ_OV_NAMER),
-#endif
-||||||| 20df29935
-    ROTS("App", ""), OPC(AJ_VERSAO_I), OPC(AJ_ATUALIZAR), OPC(AJ_UPDATE_NOTIFICATIONS),
-=======
     ROT("Sense"),
       OPC(AJ_FAROL),
       OPC(AJ_FAROL_AVISOS),
@@ -604,8 +483,10 @@ static const Item TELA[] = {
       OPC(AJ_SENSE_BYOK_PROVEDOR),
       OPC(AJ_SENSE_BYOK_CHAVE),
       OPC(AJ_SENSE_BYOK_APAGAR),
-    ROTS("App", ""), OPC(AJ_VERSAO_I), OPC(AJ_ATUALIZAR), OPC(AJ_UPDATE_NOTIFICATIONS),
->>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
+    ROTS("App", ""), OPC(AJ_VERSAO_I), OPC(AJ_ATUALIZAR), OPC(AJ_ATUALIZAR_BETA), OPC(AJ_UPDATE_NOTIFICATIONS),
+#ifdef NV_ANDROID
+    ROTS("Outras versões do Nuvio", ""), OPC(AJ_OV_ESTAVEL), OPC(AJ_OV_NAMER),
+#endif
     ROTS("Registro", "para quem faz o app"),
       OPC(AJ_VER_REGISTRO), OPC(AJ_ENVIAR_LOG), OPC(AJ_ENVIO_AUTO),
       OPC(AJ_VAITOCAR), OPC(AJ_LOG_REDE), OPC(AJ_DIAGNOSTICS_QR),
