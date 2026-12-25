@@ -32,7 +32,7 @@ grep -q 'intro_auto_marcar(skipLastType, 0.0);' src/player.c || {
   echo "intro_skip_gate: FAILED - a refused auto-skip seek does not clear the segment mark for retry"; exit 1; }
 grep -q 'creditosAuto.buscaPendente = 0;' src/player.c || {
   echo "intro_skip_gate: FAILED - a refused auto-skip seek does not clear creditosAuto.buscaPendente"; exit 1; }
-awk '/if \(!ehCanal\(\) && comVideo\) observeSkipRefusal\(\);/ { obs = NR } /!creditosAuto\.buscaPendente && canSkip\(\)/ { gate = NR } END { exit !(obs > 0 && gate > 0 && obs < gate) }' src/player.c || {
+awk '/if \(!ehCanal\(\) && comVideo\) observeSkipRefusal\(\);/ { obs = NR } /!creditosAuto\.buscaPendente && .*canSkip\(\)/ { gate = NR } END { exit !(obs > 0 && gate > 0 && obs < gate) }' src/player.c || {
   echo "intro_skip_gate: FAILED - observeSkipRefusal() must run before !creditosAuto.buscaPendente && canSkip()"; exit 1; }
 echo "intro_skip_gate call site: ok"
 

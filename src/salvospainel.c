@@ -4523,7 +4523,7 @@ void spainel_evento(const SDL_Event *e) {
     }
     spainel_fechar(); return;
   }
-  if (k == SDLK_MENU || k == SDLK_APPLICATION) {
+  if (k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10) {
     if (!e->key.repeat && (linhaSeguravel() || linhaSocialSeguravel() || linhaAvisoSeguravel())) {
       okDesde = 0;
       abrirMenuModo(); ctx_ok_solto();

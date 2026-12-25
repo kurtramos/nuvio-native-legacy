@@ -322,7 +322,7 @@ void esportesui_evento(const SDL_Event *e) {
   if (gesto==CTXH_LONGO) { pointerDetalhe(foco,0);return; }
   if (e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
-  if (k==SDLK_MENU && eventoFocado()) { pointerDetalhe(foco,0);return; }
+  if ((k==SDLK_MENU || k==SDLK_F10) && eventoFocado()) { if (!e->key.repeat) pointerDetalhe(foco,0); return; }
   if (nv_tecla_voltar(e)) { voltar(); return; }
   limparToque(); medidas();
   if(layout_desktop_ativo() && foco<0 && foco>=-3) foco=-3;

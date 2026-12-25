@@ -3589,7 +3589,7 @@ static void biblioteca_evento_(const SDL_Event *e) {
   if (e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) {
     SDL_Keycode kk = e->key.keysym.sym;
     int ehOk = kk == SDLK_RETURN || kk == SDLK_KP_ENTER || kk == SDLK_SPACE;
-    int ehMenu = kk == SDLK_MENU || kk == SDLK_APPLICATION;
+    int ehMenu = kk == SDLK_MENU || kk == SDLK_APPLICATION || kk == SDLK_F10;   // F10 = Menu on Android
     if (okBloqueadoCamada) {
       if (e->type == SDL_KEYUP && ehOk) {
         okBloqueadoCamada = 0;
