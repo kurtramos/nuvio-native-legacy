@@ -1,4 +1,5 @@
 #include "posterprov.h"
+#include "idbase.h"
 #include "rede.h"
 #include <pthread.h>
 #include <stdint.h>
@@ -340,6 +341,22 @@ static int montar_formato(const PosterProvCfg *c, const char *imdb, long tmdb,
         w = snprintf(out, n, "https://api.ratingposterdb.com/%s/tmdb/poster-default/%s-%ld.jpg?fallback=true",
                      c->chave, d.serie ? "series" : "movie", d.tm);
       break;
+    case PP_POSTERSPLUS: {
+      char inst[PP_INSTANCIA_MAX], sid[32], q[PP_URL_MAX];
+      int qn;
+      if (!c->instancia[0]) return 0;
+      snprintf(inst, sizeof inst, "%s", c->instancia);
+      if (d.tt[0]) snprintf(sid, sizeof sid, "%s", d.tt);
+      else snprintf(sid, sizeof sid, "%ld", d.tm);
+      qn = snprintf(q, sizeof q, "shape=%s", landscape ? "landscape" : "poster");
+      if (c->extra[0] && qn > 0 && (size_t)qn < sizeof q)
+        qn += snprintf(q + qn, sizeof q - (size_t)qn, "&%s", c->extra);
+      if (c->token[0] && token_valido(c->token, strlen(c->token)) && qn > 0 && (size_t)qn < sizeof q)
+        qn += snprintf(q + qn, sizeof q - (size_t)qn, "&access_key=%s", c->token);
+      if (qn < 0 || (size_t)qn >= sizeof q) return 0;
+      w = snprintf(out, n, "%s/poster?tmdb_id=%ld&imdb_id=%s&stremio_id=%s&type=%s&%s",
+                   inst, d.tm, d.tt, sid, d.serie ? "series" : "movie", q);
+      break; }
     case PP_MODELO: {
       char decoded[PP_MODELO_MAX];
       const char *p = decoded;
@@ -420,9 +437,11 @@ static uint32_t falhou[PP_FALHAS];
 static int nFalhou, seguidas;
 static long disjuntorAte;
 
-#define PP_SLOTS 256
+#define PP_SLOTS_BITS 8
+#define PP_SLOTS (1 << PP_SLOTS_BITS)
 typedef struct { uint32_t chave; char ok; char url[PP_URL_MAX]; } Slot;
 static Slot slots[PP_SLOTS];
+static int modeloTemShape;
 
 static int (*hookEstado)(const char *url);
 static long (*hookRelogio)(void);
@@ -437,6 +456,9 @@ static void prefixo_de(const PosterProvCfg *c) {
       break;
     case PP_RPDB:
       snprintf(prefixo, sizeof prefixo, "https://api.ratingposterdb.com");
+      break;
+    case PP_POSTERSPLUS:
+      snprintf(prefixo, sizeof prefixo, "%s", c->instancia[0] ? c->instancia : "");
       break;
     case PP_MODELO:
       m = c->modelo;
@@ -462,6 +484,9 @@ void posterprov_configurar(const PosterProvCfg *c) {
   cfg.chave[sizeof cfg.chave - 1] = 0;
   cfg.modelo[sizeof cfg.modelo - 1] = 0;
   prefixo_de(&cfg);
+  { char decoded[PP_MODELO_MAX];
+    modeloTemShape = cfg.prov == PP_MODELO && modelo_decodificar(cfg.modelo, decoded) &&
+                     (strstr(decoded, "{shape}") || strstr(decoded, "{shape?}")); }
   memset(falhou, 0, sizeof falhou);
   memset(slots, 0, sizeof slots);
   nFalhou = seguidas = 0;
@@ -483,13 +508,10 @@ int posterprov_ativo(void) {
 void posterprov_hook_estado(int (*fn)(const char *)) { hookEstado = fn; }
 void posterprov_hook_relogio(long (*fn)(void)) { hookRelogio = fn; }
 
-static uint32_t hash_item(const char *imdb, long tmdb, const char *tipo) {
+static uint32_t hash_url(const char *url) {
   uint32_t h = 2166136261u;
-  const char *p;
-  for (p = imdb ? imdb : ""; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
-  h = (h ^ '|') * 16777619u;
-  h = (h ^ (uint32_t)tmdb) * 16777619u;
-  for (p = tipo ? tipo : ""; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+  const unsigned char *p = (const unsigned char *)url;
+  while (*p) { h = (h ^ *p++) * 16777619u; }
   return h | 1u;                                  // 0 = vazio
 }
 
@@ -533,32 +555,49 @@ const char *posterprov_card(const char *imdb, long tmdb, const char *tipo,
   return posterprov_card_formato(NULL, imdb, tmdb, tipo, orig, 0);
 }
 
+// Cartaz e arte do TITULO, nunca do episodio: o mesmo item entra na busca como
+// "tt..." e em Continuar assistindo como "tt...:T:E". Sem esta normalizacao a
+// fileira pedia o poster do provedor e a outra caia no cartaz padrao (#708).
+static const char *idDoCartaz(const char *id, char *dst, size_t n) {
+  size_t base;
+  const char *sufixo;
+  if (!id || !dst || !n) return id;
+  base = idbase_len(id);
+  sufixo = id + base;
+  if (*sufixo != ':' || !idbase_sufixo_ep(sufixo, !idbase_e_imdb(id)) || base >= n) return id;
+  memcpy(dst, id, base);
+  dst[base] = 0;
+  return dst;
+}
+
 const char *posterprov_card_formato(const char *origem, const char *imdb, long tmdb,
                                     const char *tipo, const char *orig, int landscape) {
+  char idBase[96];
+  char url[PP_URL_MAX];
   uint32_t k;
   Slot *s;
   const char *r = orig;
+  imdb = idDoCartaz(imdb, idBase, sizeof idBase);
   if (cfg.prov == PP_DESLIGADO || posterprov_addon_vence(origem, orig)) return orig;
-  if (landscape) {
-    char decoded[PP_MODELO_MAX];
-    if (cfg.prov != PP_MODELO || !modelo_decodificar(cfg.modelo, decoded) ||
-        (!strstr(decoded, "{shape}") && !strstr(decoded, "{shape?}"))) return orig;
-  }
   pthread_mutex_lock(&trava);
+  if (landscape && !modeloTemShape) { pthread_mutex_unlock(&trava); return orig; }
+  if (!montar_formato(&cfg, imdb, tmdb, tipo, landscape, url, sizeof url)) {
+    pthread_mutex_unlock(&trava);
+    return orig;
+  }
   if (disjuntorAte) {
     if (agora() < disjuntorAte) { pthread_mutex_unlock(&trava); return orig; }
     disjuntorAte = 0;                              // meia-abertura: tenta de novo
     seguidas = PP_SEGUIDAS_MAX - 1;                // uma falha reabre
   }
-  k = hash_item(imdb, tmdb, tipo) ^ (landscape ? 0x80000000u : 0);
+  k = hash_url(url);
   if (falhou_tem(k)) { pthread_mutex_unlock(&trava); return orig; }
-  s = &slots[k % PP_SLOTS];
-  if (s->chave != k) {
+  s = &slots[(k * 2654435761u) >> (32 - PP_SLOTS_BITS)];
+  if (s->chave != k || strcmp(s->url, url)) {
     memset(s, 0, sizeof *s);
     s->chave = k;
-    if (!montar_formato(&cfg, imdb, tmdb, tipo, landscape, s->url, sizeof s->url)) s->url[0] = 0;
+    snprintf(s->url, sizeof s->url, "%s", url);
   }
-  if (!s->url[0]) { pthread_mutex_unlock(&trava); return orig; }   // provedor nao entende o item
   if (!s->ok && hookEstado) {
     int st = hookEstado(s->url);
     if (st < 0) {

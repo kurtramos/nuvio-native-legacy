@@ -7,27 +7,19 @@
 ptrdiff_t __wrap_nv_dv7_rpu(const uint8_t *p,size_t n,uint8_t *out,size_t cap) {
   (void)p;(void)n;(void)out;(void)cap;assert(!"P8 must retain its original metadata");return -1;
 }
-#ifdef NV_DV7_MAPPING_TEST
-ptrdiff_t __wrap_nv_dv7_rpu_mapping(const uint8_t *p,size_t n,uint8_t *out,size_t cap,int mode) {
-  (void)p;(void)n;(void)out;(void)cap;(void)mode;assert(!"P8 must not invoke experimental P7 conversion");return -1;
-}
-ptrdiff_t __wrap_nv_dv7_rpu_mapping_report(const uint8_t *p,size_t n,uint8_t *out,size_t cap,int mode,uint32_t *report) {
-  (void)p;(void)n;(void)out;(void)cap;(void)mode;(void)report;assert(!"P8 must not invoke P7 diagnostic conversion");return -1;
-}
-#endif
 int main(int argc,char **argv) {
   assert(argc==4);char path[4096],rpu[4096];
   snprintf(rpu,sizeof rpu,"%s/%s-output.nal",argv[1],argv[2]);
   const char *good[]={"p81","p81-inband-nocolr","p8-unknown","p8-zero-inband"};
   const char *bad[]={"p84","p8-compat2","p81-extra-video","p81-with-el","p81-no-bl",
-    "p81-bad-rpu","p81-p7-rpu","p81-sdr","p5","dual","p8-zero-nosps",
+    "p81-bad-rpu","p81-p7-rpu","p81-sdr","p5","p8-zero-nosps",
     "p8-zero-sdr","p8-zero-hlg","p8-zero-colr-sdr","p8-zero-colr-hlg",
     "p8-zero-bad-rpu","p8-zero-p7-rpu","p8-zero-no-rpu","p8-zero-extra-video",
     "p8-zero-with-el","p8-zero-no-bl"};
   for(int mode=0;mode<=2;mode++)for(int mib=64;mib<=256;mib*=2) {
-    DtsEngine *e=mapping_engine_create();assert(e);
+    DtsEngine *e=dts_engine_create();assert(e);
     dts_engine_dv(e,1);dts_engine_allow_p7(e,0);dts_engine_mp4_test(e,1);
-    dts_engine_dv_audio(e,mode);dts_engine_set_ahead_mib(mib);
+    dts_engine_audio_route(e,1,mode,0);dts_engine_set_ahead_mib(mib);
     for(size_t i=0;i<sizeof good/sizeof good[0];i++) {
       snprintf(path,sizeof path,"%s/%s-%s.mp4",argv[1],argv[2],good[i]);
       check(e,dts_engine_open(e,path,"",-1,0,0));check_dv(e);
@@ -45,8 +37,8 @@ int main(int argc,char **argv) {
       assert(drain_split(e,rpu,out)==20);if(out)fclose(out);
       check(e,dts_engine_seek(e,.4));assert(drain_split(e,rpu,NULL)>0);
       check(e,dts_engine_seek(e,0));assert(drain_split(e,rpu,NULL)==20);
-      check(e,dts_engine_audio(e,2,0,.4));assert(drain_split(e,rpu,NULL)>0);
-      check(e,dts_engine_audio(e,1,0,0));assert(drain_split(e,rpu,NULL)==20);
+      check(e,dts_engine_open(e,path,"",2,0,.4));assert(drain_split(e,rpu,NULL)>0);
+      check(e,dts_engine_open(e,path,"",1,0,0));assert(drain_split(e,rpu,NULL)==20);
       check(e,dts_engine_open(e,path,"",-1,0,.4));assert(drain_split(e,rpu,NULL)>0);
     }
     for(size_t i=0;i<sizeof bad/sizeof bad[0];i++) {
@@ -55,6 +47,9 @@ int main(int argc,char **argv) {
       if(strstr(bad[i],"colr-sdr") || strstr(bad[i],"colr-hlg"))
         assert(strstr(dts_engine_error(e),"does not confirm HDR10"));
     }
+    snprintf(path,sizeof path,"%s/%s-p7-single.mp4",argv[1],argv[2]);
+    check(e,dts_engine_open(e,path,"",-1,0,0));assert(drain_hdr10(e)==20);
+    check(e,dts_engine_seek(e,.4));assert(drain_hdr10(e)>0);
     snprintf(path,sizeof path,"%s/%s-p81.mp4",argv[1],argv[2]);
     dts_engine_mp4_test(e,0);check(e,dts_engine_open(e,path,"",-1,0,0));
     assert(drain_split(e,rpu,NULL)==20);

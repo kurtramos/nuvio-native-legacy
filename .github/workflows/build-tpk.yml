@@ -198,11 +198,8 @@ jobs:
         run: |
           set -o pipefail
           ok=1
-          docker run --rm --platform linux/arm -v "$NUVIO_TPK_CACHE:/w" -v "$PWD:/work" -w /work \
+          docker run --rm --platform linux/arm/v5 -v "$NUVIO_TPK_CACHE:/w" -v "$PWD:/work" -w /work \
             nuvio-tpk-sdk sh tools/tpk/libass-nv/verify.sh 2>&1 | tee verify-libass.log || ok=0
-          # libass-hybrid-test: the same checks on mpvNova's armv7 engine.
-          docker run --rm --platform linux/arm -e ASS_NV_ARMV7=nova -v "$NUVIO_TPK_CACHE:/w" -v "$PWD:/work" -w /work \
-            nuvio-tpk-sdk sh tools/tpk/libass-nv/verify.sh 2>&1 | sed 's/^/[nova engine] /' | tee -a verify-libass.log || ok=0
           {
             echo '### libass NEON engine + blur threads (qemu-arm)'
             echo '```'

@@ -18,8 +18,6 @@ static int fonteVODAutomatica = 1, aguardandoFonte, fonteVODTentativas;
 static unsigned fonteVODDesde = 1, fonteFalhaLista;
 // The TorBox recovery holding a source (app.c, tbabrir.h): none in this test.
 static struct { int fase; } tbRec;
-static int fonteEscolhida;   // player.c: the source picked by hand (durFonteAtualizar)
-enum { PF_NADA = 0 }; static int parteFase;   // app.c: files-in-parts session (tentarProximaFonteVOD)
 static FonteFalhaSessao *fonteFalha;
 static int current, n = 5, excluded[5], refused = -1;
 static Stream lista[5];
@@ -62,9 +60,17 @@ int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned g, int completa
 static void player_voltar_a_esperar(void) { failed = 0; }
 static int pedirProximaFonteVOD(int i) { (void)i; requested++; return 1; }
 static int nv_res_tem(const char *s, const char *part) { return strstr(s, part) != NULL; }
+<<<<<<< 2a6f33c22
 static int searching, waited;
 static int listaCompletaAgora(void) { return !searching; }
 static int esperarOutrosAddons(int i) { (void)i; if (!searching) return 0; waited++; failed = 0; return 1; }
+||||||| 20df29935
+=======
+// O que a producao passou a usar: a marca "fonte escolhida" (a mao, a
+// guardada ou a preferida) e a sessao de partes no app (PF_NADA fora dela).
+static int fonteEscolhida, parteFase;
+enum { PF_NADA = 0 };
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include "decision.c"
 
 static void reset(void) {
@@ -73,6 +79,7 @@ static void reset(void) {
   durFonteAcaoAte = toastAte = 0;
   stopped = failed = requested = reconnecting = kept = parts = 0;
   fonteVODAutomatica = comVideo = 1; fonteFalha = NULL;
+  fonteEscolhida = parteFase = 0;
   memset(excluded, 0, sizeof excluded);
   memset(lista, 0, sizeof lista);
   for (int i = 0; i < n; i++) {
@@ -105,7 +112,7 @@ int main(void) {
   reset(); durFonteAtualizar(121, 100); assert(!stopped && durFonteSkipEm);
   reset(); expected = 30; durFonteAtualizar(27, 100); assert(!stopped && !failed);
   expected = 2580;
-  reset(); tentativaN = 0; durFonteAtualizar(90, 100);
+  reset(); tentativaN = 0; fonteEscolhida = 1; durFonteAtualizar(90, 100);
   assert(!stopped && !failed && comVideo && !durFonteForaCache && !durFonteSkipEm);
   assert(durFonteCurta && durFonteAcaoAte);
   tentarProximaFonteVOD(); assert(!requested && !excluded[0]);

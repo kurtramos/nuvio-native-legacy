@@ -59,10 +59,15 @@ enum { AV_B_PAUSA, AV_B_GUIA, AV_B_ANT, AV_B_PROX, AV_B_FAV, AV_B_AUDIO,
        AV_B_AOVIVO,   // "Voltar ao vivo": so atras da transmissao (depois do Pausar)
        AV_B_ASPECTO,  // proporcao/zoom, os modos do player de filme
        AV_B_ULTIMO,   // ultimo canal (recall): o mesmo do "0" na Live TV
+<<<<<<< 2a6f33c22
        AV_B_CAST,     // Enviar para a TV (Nuvio Legacy+ step 4)
        // DVR (nosso, pre-2.1; dvr.h): Gravar / Parar gravacao, e "Voltar 30 s"
        // na janela de tempo do provedor (o timeshift do canal).
        AV_B_GRAVAR, AV_B_RECUAR,
+||||||| 20df29935
+=======
+       AV_B_VOLTAR30, // timeshift local: 30 s para tras na gravacao do pendrive
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
        AV_B_N };
 
 #define AV_INFO_LINHAS 7
@@ -83,11 +88,22 @@ typedef struct {
   // As MESMAS marcas do OSD de filme (FormatoMarca) no topo do painel de
   // Informacoes, no lugar de "Imagem: HDR10" em texto.
   int nMarcas, marcas[4];
+<<<<<<< 2a6f33c22
   int gravando;                      // DVR: este canal esta sendo gravado
+||||||| 20df29935
+=======
+  // Estado da gravacao USB de timeshift (0=desligado/normal, 1=pronto,
+  // 2=USB ausente, 3=USB somente leitura, 4=sem espaco livre).
+  int tsUsbEstado;
+  char tsUsbAviso[96];
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 } AoVivoOsd;
 // Foco, barra e botoes leem o acento de ajustes_acento() (via botoes.c), como
 // o guia: o OSD nao recebe cor de quem chama.
 const char *aovivo_rotulo(int botao);
+const char *aovivo_rotulo_osd(const AoVivoOsd *o, int botao);
+void aovivo_formatar_atraso(int atrasoS, char *out, size_t n);
+const char *aovivo_usb_aviso(const AoVivoOsd *o);
 // O OSD NAO desenha a hora nem as Informacoes: as duas sao a ilha do relogio
 // do player (plrilha.h). player.c chama plrilha_relogio e, com infoAberta,
 // pede a ilha com o corpo abaixo (u = o AoVivoOsd, vivo ate o proximo quadro).
@@ -103,7 +119,13 @@ typedef struct {
 void aovivo_banner_desenhar(const AoVivoBanner *b, float a);
 // Selo do numero digitado ("1 0 2" e o canal que ele leva), no canto de cima.
 // `nome` NULL = nenhum canal com esse numero. `fonte` "" = numero sem ambiguidade.
+// Antes dele: a marca do canal e a fracao (1..0) do prazo que falta (o fio de 2 px).
+void aovivo_numero_contexto(const char *logo, float resta);
 void aovivo_numero_desenhar(const char *digitos, const char *nome, const char *fonte, float a);
+
+// Numero e zapping sao UMA ilha so (G-07). Chamar uma vez por quadro depois dos
+// dois: quando nenhum pediu, ela encolhe de volta a capsula do relogio.
+void aovivo_troca_fechar(float a);
 
 // Cartao de erro no estilo do modo ao vivo (causas do provedor / da conta).
 // Os botoes do modal do erro do canal (Recarregar, Fonte, Guia): `foco` em

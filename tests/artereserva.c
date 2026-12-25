@@ -2,10 +2,12 @@
 // desc_chave_tmdb sao dubles, e o teste olha so o que arte_reserva_url faz
 // com a URL e com a resposta do /find.
 #include "artereserva.h"
+#include "arteurl.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
+#include <time.h>
 
 static const char *chave = "CHAVE";
 static const char *resposta = NULL;      // resposta do /find
@@ -193,6 +195,23 @@ int main(void) {
        "URL nao registrada nao recebe reserva");
     OK(pedidos == 0 && ultimaUrl[0] == 0, "negativa nao consulta TMDB");
     respostasColisao = 0;
+  }
+  // URL de addon de 900 bytes (limite compartilhado NV_ARTE_URL_MAX): registra e
+  // acha o IMDb no fallback; so a URL de tamanho acima do limite e recusada.
+  {
+    static char longa[NV_ARTE_URL_MAX + 8];
+    memset(longa, 'a', sizeof longa - 1);
+    memcpy(longa, "https://addon/poster/", 21);
+    longa[900] = 0;
+    resposta = "{\"movie_results\":[{\"id\":278,\"poster_path\":\"/longa.jpg\"}],\"tv_results\":[]}";
+    OK(arte_reserva_registrar(longa, "tt0111161", 1) == 1, "registra URL de 900 bytes");
+    OK(arte_reserva_url(longa, s, sizeof s) == 1 &&
+       !strcmp(s, "https://image.tmdb.org/t/p/w342/longa.jpg"),
+       "fallback da URL de 900 bytes acha o IMDb");
+    memset(longa + 900, 'a', NV_ARTE_URL_MAX - 900); longa[NV_ARTE_URL_MAX] = 0;
+    OK(arte_reserva_registrar(longa, "tt0111161", 1) == 0, "URL de NV_ARTE_URL_MAX bytes e recusada");
+    longa[NV_ARTE_URL_MAX - 1] = 0;
+    OK(arte_reserva_registrar(longa, "tt0111161", 1) == 1, "URL de NV_ARTE_URL_MAX-1 bytes e aceita");
   }
   ultimaUrl[0] = 0;
   chave = "";
@@ -428,6 +447,44 @@ int main(void) {
   OK(arte_mesma_imagem("https://nuvio.invalid/arte/tmdbalt/w1280/tt0111161", "https://image.tmdb.org/t/p/w1280/alt.jpg"),
      "mesma imagem: virtual resolvida para a mesma url");
   OK(!arte_mesma_imagem("https://nao/sei.jpg", "https://catalogo/bg.jpg"), "mesma imagem: sem assinatura = nao sabe");
+  {
+    enum { HB_N = 262144, HB_VOLTAS = 20 };
+    unsigned char *hb = malloc(HB_N);
+    uint64_t h1 = 0, h2 = 0, acc = 0;
+    double melhor = 1e9, melhorFnv = 1e9;
+    OK(hb != NULL, "hash: memoria da bancada");
+    for (int i = 0; i < HB_N; i++) hb[i] = (unsigned char)(i * 31u + 7u);
+    OK(arte_bytes_hash("a", 1) == 0xd24ec4f1a98c6e5bull &&
+       arte_bytes_hash("abc", 3) == 0x44bc2cf5ad770999ull, "hash de bytes: vetores XXH64 seed 0");
+    h1 = arte_bytes_hash(hb, HB_N);
+    hb[HB_N - 1] ^= 1;
+    h2 = arte_bytes_hash(hb, HB_N);
+    hb[HB_N - 1] ^= 1;
+    OK(h1 != h2 && arte_bytes_hash(hb, HB_N) == h1, "hash de bytes: deterministico e sensivel ao fim");
+    for (int r = 0; r < HB_VOLTAS; r++) {
+      struct timespec a, b;
+      double ms;
+      clock_gettime(CLOCK_MONOTONIC, &a);
+      acc += arte_bytes_hash(hb, HB_N);
+      clock_gettime(CLOCK_MONOTONIC, &b);
+      ms = (double)(b.tv_sec - a.tv_sec) * 1000.0 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
+      if (ms < melhor) melhor = ms;
+    }
+    for (int r = 0; r < HB_VOLTAS; r++) {
+      struct timespec a, b;
+      double ms;
+      uint64_t h = 1469598103934665603ull;
+      clock_gettime(CLOCK_MONOTONIC, &a);
+      for (int i = 0; i < HB_N; i++) { h ^= hb[i]; h *= 1099511628211ull; }
+      clock_gettime(CLOCK_MONOTONIC, &b);
+      acc += h;
+      ms = (double)(b.tv_sec - a.tv_sec) * 1000.0 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
+      if (ms < melhorFnv) melhorFnv = ms;
+    }
+    printf("     hash de 256 KiB (dedupe de arte): FNV %.3f ms -> XXH64 %.3f ms no host; acc=%llx\n",
+           melhorFnv, melhor, (unsigned long long)acc);
+    free(hb);
+  }
   // ONE PIECE: a numeracao do Cinemeta nao e a do TMDB (ver respostaOP).
   {
     char *cine = lerArquivo("tests/fixtures/onepiece/cinemeta_tt0388629.json");

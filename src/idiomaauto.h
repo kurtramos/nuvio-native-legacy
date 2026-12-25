@@ -38,7 +38,13 @@ static inline const char *idiomaauto_codigo(int idioma) {
   static const char *C[IDIOMA_N] = {
     "pt", "en", "ro", "uk", "ru", "fr", "de", "es", "it", "nl", "pl", "tr", "pt-PT",
     "sv", "da", "no", "cs", "sk", "sl", "hu", "lt", "bs", "sr", "bg", "el", "id",
+<<<<<<< 2a6f33c22
     "vi", "ja", "zh-CN", "zh-TW", "ar", "fil", "ko"
+||||||| 20df29935
+    "vi", "ja", "zh-CN", "zh-TW", "ar"
+=======
+    "vi", "ja", "zh-CN", "zh-TW", "ar", "ca"
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   };
   return idioma >= 0 && idioma < IDIOMA_N ? C[idioma] : "en";
 }
@@ -123,8 +129,13 @@ static inline int idiomaauto_mapear(const char *cod) {
     if (ida_igual(p, "ja")) return IDIOMA_JA;
     if (ida_igual(p, "zh")) return hant && !hans ? IDIOMA_ZHTW : IDIOMA_ZHCN;
     if (ida_igual(p, "ar")) return IDIOMA_AR;
+<<<<<<< 2a6f33c22
     if (ida_igual(p, "tl") || ida_igual(p, "fil")) return IDIOMA_FIL;
     if (ida_igual(p, "ko")) return IDIOMA_KO;
+||||||| 20df29935
+=======
+    if (ida_igual(p, "ca")) return IDIOMA_CA;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     return -1;
   }
   if (n == 3) {
@@ -158,8 +169,13 @@ static inline int idiomaauto_mapear(const char *cod) {
     if (ida_igual(p, "zho") || ida_igual(p, "chi")) return hant && !hans ? IDIOMA_ZHTW : IDIOMA_ZHCN;
     if (ida_igual(p, "yue")) return IDIOMA_ZHTW;    // cantones: escrita tradicional
     if (ida_igual(p, "ara")) return IDIOMA_AR;
+<<<<<<< 2a6f33c22
     if (ida_igual(p, "tgl") || ida_igual(p, "fil")) return IDIOMA_FIL;
     if (ida_igual(p, "kor")) return IDIOMA_KO;
+||||||| 20df29935
+=======
+    if (ida_igual(p, "cat")) return IDIOMA_CA;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   return -1;
 }

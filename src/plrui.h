@@ -17,6 +17,9 @@
 // `raioPx` em pixels; `modal` = 1 deixa o miolo um degrau mais denso (.86),
 // como a ilha que vira modal.
 void plrui_material(GfxRect r, float raioPx, int modal, float a);
+// Rest surface inside a page (chips, strips, small pills): glass draws the
+// same flat veil as the Detail source chips, never the glass rim.
+void plrui_material_plano(GfxRect r, float raioPx, float a);
 // Same material; semSombra = 1 drops the drop shadow (Sources sheet).
 void plrui_material_s(GfxRect r, float raioPx, int modal, float a, int semSombra);
 // The title-page card material (shared glass, GFX_VIDRO_DENS): what the
@@ -25,6 +28,8 @@ void plrui_cartao(GfxRect r, float raioPx, float a);
 // Superficie de FOCO de uma linha/celula: vidro branco 12%, solido #2B2D34
 // (com o filete claro de cima e a sombra do mockup).
 void plrui_linha_foco(GfxRect r, float raioPx, float a);
+// A mesma linha com o aro branco de 2 px das folhas do player.
+void plrui_linha_foco_aro(GfxRect r, float raioPx, float a);
 // FOCO DE BOTAO: pilula cheia no acento com a luz colorida por baixo (o
 // box-shadow 0 8 28 acento 35% do mockup), nos dois materiais.
 void plrui_pilula_foco(GfxRect r, float a);
@@ -70,6 +75,13 @@ float plrui_seg(const char *const *rotulos, const int *contagem, int n, float se
 // centered); wider than that it draws as plrui_seg.
 float plrui_seg_largura(const char *const *rotulos, const int *contagem, int n, float sel, float ed,
                         float x, float y, float a, float largura);
+// plrui_seg with the chosen item apart from the focus pill (`escolhido`, -1 =
+// same as `sel`) and `leve` = rimless track for the 2.1 mock surfaces.
+float plrui_seg_ex(const char *const *rotulos, const int *contagem, int n, int escolhido,
+                   float sel, float ed, float x, float y, float a, int leve);
+// Same, with text counts ("3/4"); NULL or "" = no count.
+float plrui_seg_txt(const char *const *rotulos, const char *const *contagem, int n, float sel,
+                    float ed, float x, float y, float a);
 
 // A BARRA DE PROGRESSO, a mesma em todo lugar (OSD, pausa, ao vivo, trailer):
 // trilho branco 20% com cantos redondos, o buffer a 30%, o andado no acento.
@@ -78,14 +90,23 @@ float plrui_seg_largura(const char *const *rotulos, const int *contagem, int n, 
 // Riscos finos de capitulo sobre o trilho (feat/mkv-chapter-segments): mais
 // discretos que as marcas de abertura/creditos de plrui_barra.
 void plrui_barra_capitulos(float x, float y, float w, int foco, const float *ticks, int n, float a);
+<<<<<<< 2a6f33c22
 // TRECHOS MARCADOS sobre o trilho (LegacyTube: o patrocinio do SponsorBlock):
 // faixas ambar de ini[i] a fim[i] (fracoes), na altura da barra.
 void plrui_barra_trechos(float x, float y, float w, int foco, const float *ini, const float *fim, int n, float a);
 // O mesmo, com a cor de cada trecho (0xRRGGBB): as categorias do SponsorBlock.
 void plrui_barra_trechos_cor(float x, float y, float w, int foco, const float *ini, const float *fim,
                              const unsigned *cor, int n, float a);
+||||||| 20df29935
+=======
+void plrui_barra_marcas(float x, float y, float w, int foco, const float *marcas, int n, float a);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 void plrui_barra(float x, float y, float w, float frac, float buf, int foco,
                  const float *caps, int nCaps, float a);
+
+// A camada de leitura das folhas do player no Vidro (DxJ6l): $glass-island a 58 %
+// e a luz do canto, por cima do desfoque. No Solido e nos efeitos leves, nada.
+void plrui_folha_leitura(GfxRect r, float raioPx, float a);
 
 // TRILHO FINO (4 px, .trilho): carregando, Seekr carregando, lembrete.
 // `cr/cg/cb` < 0 = acento.
@@ -94,10 +115,13 @@ void plrui_trilho(GfxRect r, float frac, float cr, float cg, float cb, float a);
 // Anel de 12 pontos do carregamento, centrado em (cx, cy), diametro `d`.
 // `cinza` = 1 pinta em branco 70% (o Seekr esperando), senao no acento.
 void plrui_anel_solto(float cx, float cy, float d, Uint32 agora, float a);
+// M11b: anel continuo de 56 px do rebuffer (arco branco, sombra 8 px a 35 %).
+void plrui_anel_rebuffer(float cx, float cy, Uint32 agora, float a);
 void plrui_anel(float cx, float cy, float d, int cinza, Uint32 agora, float a);
 
 // O ponto que respira (atividade): 10 px no acento com o halo de 6 a 22%.
 void plrui_respira(float cx, float cy, float d, Uint32 agora, float a);
+void plrui_respira_cor(float cx, float cy, float d, Uint32 agora, float a, unsigned tok);
 
 // Separador vertical da pilula (1 x 22, branco 18%).
 void plrui_sep(float x, float yc, float a);
@@ -116,5 +140,10 @@ void plrui_limpar_sep(char *s);
 
 // Tinta do texto sobre a pilula de foco (0..255).
 int plrui_tinta(void);
+// A tinta vira enquanto a placa ainda esta a meio tom: com os dois no mesmo
+// passo, texto e placa cruzam no mesmo cinza e a palavra some por dois quadros.
+static inline float plrui_tinta_f(float f) {
+  return f <= 0.38f ? 0.0f : f >= 0.58f ? 1.0f : (f - 0.38f) * 5.0f;
+}
 
 #endif

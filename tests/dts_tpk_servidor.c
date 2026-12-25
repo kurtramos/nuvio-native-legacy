@@ -126,7 +126,7 @@ static int abrirHls(int origem, const char *arq, double inicio, int *porta, char
 // The fixed delivery (picked on the S95C): 2 s segments in the playlist and on
 // the wire, no start tag, and the 1 s prebuffer the player gets with the URL.
 static void testeHls(int origem, const char *dir) {
-  int porta;
+  int porta = 0;
   char pref[64], c[128];
   Resp r;
   CONFERE(abrirHls(origem, "fx.mkv", 12.0, &porta, pref, sizeof pref), "session opens at 12 s");
@@ -157,7 +157,7 @@ static void testeSoVideo(int origem, const char *dir) {
   static const char *const ARQ[2] = { "fx.mkv", "aac.mkv" };
   for (int a = 0; a < 2; a++) {
     char fonte[200], url[300], pref[64], c[128], nome[64];
-    int porta;
+    int porta = 0;
     Resp r;
     snprintf(fonte, sizeof fonte, "http://127.0.0.1:%d/%s", origem, ARQ[a]);
     CONFERE(dts_tpk_abrir(fonte, "", DTS_REMUX_NO_AUDIO, 0, DTSTPK_HLS, 0, url, sizeof url) && partes(url, &porta, pref, sizeof pref),
@@ -195,7 +195,7 @@ static int salvarPedido(int porta, const char *pref, const char *nome, const cha
 // Opens a session, waits for the master (the preparation), and says the
 // track it starts on.
 static int doaComeca(const DoaAbrir *o, char *url, size_t n) {
-  int porta;
+  int porta = 0;
   char pref[64], c[200];
   Resp r;
   if (!doa_abrir(o, url, n) || !partes(url, &porta, pref, sizeof pref)) return -2;
@@ -206,7 +206,7 @@ static int doaComeca(const DoaAbrir *o, char *url, size_t n) {
 }
 static void testeDoador(int origem, const char *dir) {
   char fonte[200], doador[200], conv[300], url[300], pref[64], c[200], nome[40];
-  int porta, iD = -1, iF = -1, iE = -1, n, i;
+  int porta = 0, iD = -1, iF = -1, iE = -1, n, i;
   Resp r;
   DoaAbrir o;
   DoaRendicao rd[8];
@@ -373,7 +373,7 @@ static void testeDoador(int origem, const char *dir) {
 // are asked like a player would, which fills the two captures.
 static void testeDopasuj(int origem, const char *dir) {
   char fonte[200], doador[200], conv[300], url[300], pref[64], c[200], nome[40], vpref[64];
-  int porta, vporta, i, iD = -1, n, r = 0, au = -1;
+  int porta = 0, vporta, i, iD = -1, n, r = 0, au = -1;
   DoaAbrir o;
   DoaRendicao rd[8];
   DoaDopasuj res;
@@ -438,7 +438,7 @@ static void testeDopasuj(int origem, const char *dir) {
 static int casaTeste(const char *a, const char *b) { return !strcasecmp(a, b) || (!strcasecmp(a, "jpn") && !strcasecmp(b, "ja")) || (!strcasecmp(a, "ja") && !strcasecmp(b, "jpn")); }
 static int rodarMatch(int origem, const char *doadorArq, const char *dir, const char *nomeT, int *ms) {
   char fonte[200], doador[200], conv[300], url[300], pref[64], c[200], nome[40], vpref[64];
-  int porta, vporta, i, iD = -1, n, r = 0, au = -1;
+  int porta = 0, vporta, i, iD = -1, n, r = 0, au = -1;
   DoaAbrir o;
   DoaRendicao rd[8];
   DoaDopasuj res;
@@ -526,7 +526,7 @@ static int doaSessaoMapa(int origem, const char *video, const char *arq, int ms,
 }
 static void testeMapa(int origem, const char *dir) {
   char url[300], pref[64], vpref[64], nome[40], arq[40];
-  int porta, vporta, iD, i;
+  int porta = 0, vporta, iD, i;
   DoaMapa m;
   double ini = 0, fim = 0;
   int ref = 0;
@@ -607,7 +607,7 @@ static void testeMapa(int origem, const char *dir) {
 // at -1500 ms; tests/dts_tpk_servidor.sh compares them with f4c5f25's.
 static void testeUmaPeca(int origem, const char *dir) {
   char fonte[200], doador[200], conv[300], url[300], pref[64], c[200], nome[40], arq[40];
-  int porta, iD = -1, i, n;
+  int porta = 0, iD = -1, i, n;
   DoaAbrir o;
   DoaRendicao rd[8];
   Resp r;
@@ -640,7 +640,7 @@ static double agora(void) {
 // origin holds the request without answering; closing the session must hang
 // up on it right away. The shell compares "closed-at" with the origin's log.
 static void testeCancelar(int origem) {
-  int porta;
+  int porta = 0;
   char pref[64];
   CONFERE(abrirHls(origem, "hold/fx.mkv", 0, &porta, pref, sizeof pref), "session opens on a source that never answers");
   sleep(2);
@@ -661,21 +661,30 @@ static int cmpOrd(const void *a, const void *b) {
 }
 // The .tpk FFmpeg has no protocols at all (no "file"): plain stdio here.
 static int fLer(void *f, uint8_t *b, int n) { size_t k = fread(b, 1, (size_t)n, f); return k ? (int)k : AVERROR_EOF; }
+#if LIBAVFORMAT_VERSION_MAJOR >= 61
 static int fEscrever(void *f, const uint8_t *b, int n) { return fwrite(b, 1, (size_t)n, f) == (size_t)n ? n : -1; }
+#else
+static int fEscrever(void *f, uint8_t *b, int n) { return fwrite(b, 1, (size_t)n, f) == (size_t)n ? n : -1; }
+#endif
 static int64_t fBuscar(void *f, int64_t o, int w) {
   if (w == AVSEEK_SIZE) { long a = ftell(f), z; fseek(f, 0, SEEK_END); z = ftell(f); fseek(f, a, SEEK_SET); return z; }
   return fseek(f, (long)o, w & ~AVSEEK_FORCE) ? -1 : ftell(f);
 }
 static int adiantar(const char *in, const char *out, double lead) {
   AVFormatContext *ic = avformat_alloc_context(), *oc = NULL;
+  AVIOContext *input = NULL, *output = NULL;
   Ord *v = NULL;
   int n = 0, cap = 0, rr = -1;
   FILE *fi = fopen(in, "rb"), *fo = fopen(out, "w+b");
   av_log_set_level(AV_LOG_ERROR);
-  if (!ic || !fi || !fo) return -1;
-  ic->pb = avio_alloc_context(av_malloc(65536), 65536, 0, fi, fLer, NULL, fBuscar);
-  if (avformat_open_input(&ic, NULL, NULL, NULL) < 0 || avformat_find_stream_info(ic, NULL) < 0) return -1;
-  if (avformat_alloc_output_context2(&oc, NULL, "matroska", NULL) < 0) return -1;
+  if (!ic || !fi || !fo) goto done;
+  uint8_t *buffer = av_malloc(65536);
+  if (!buffer) goto done;
+  input = avio_alloc_context(buffer, 65536, 0, fi, fLer, NULL, fBuscar);
+  if (!input) { av_free(buffer); goto done; }
+  ic->pb = input;
+  if (avformat_open_input(&ic, NULL, NULL, NULL) < 0 || avformat_find_stream_info(ic, NULL) < 0) goto done;
+  if (avformat_alloc_output_context2(&oc, NULL, "matroska", NULL) < 0) goto done;
   for (unsigned i = 0; i < ic->nb_streams; i++) {
     AVStream *o = avformat_new_stream(oc, NULL);
     avcodec_parameters_copy(o->codecpar, ic->streams[i]->codecpar);
@@ -692,8 +701,12 @@ static int adiantar(const char *in, const char *out, double lead) {
     v[n].p = p; v[n].k = t; n++;
   }
   qsort(v, (size_t)n, sizeof *v, cmpOrd);
-  oc->pb = avio_alloc_context(av_malloc(65536), 65536, 1, fo, NULL, fEscrever, fBuscar);
-  if (oc->pb && avformat_write_header(oc, NULL) >= 0) {
+  buffer = av_malloc(65536);
+  if (!buffer) goto done;
+  output = avio_alloc_context(buffer, 65536, 1, fo, NULL, fEscrever, fBuscar);
+  if (!output) { av_free(buffer); goto done; }
+  oc->pb = output;
+  if (avformat_write_header(oc, NULL) >= 0) {
     rr = 0;
     for (int i = 0; i < n; i++) {
       av_packet_rescale_ts(v[i].p, ic->streams[v[i].p->stream_index]->time_base, oc->streams[v[i].p->stream_index]->time_base);
@@ -702,11 +715,15 @@ static int adiantar(const char *in, const char *out, double lead) {
     av_write_trailer(oc);
     avio_flush(oc->pb);
   }
-  fclose(fo); fclose(fi);
+done:
   for (int i = 0; i < n; i++) av_packet_free(&v[i].p);
   free(v);
   avformat_free_context(oc);
   avformat_close_input(&ic);
+  if (input) { av_freep(&input->buffer); avio_context_free(&input); }
+  if (output) { av_freep(&output->buffer); avio_context_free(&output); }
+  if (fo) fclose(fo);
+  if (fi) fclose(fi);
   return rr;
 }
 
@@ -714,7 +731,7 @@ static int adiantar(const char *in, const char *out, double lead) {
 // AC3 of later segments queued until their video comes. The queue has a cap:
 // past it the segment fails (500) instead of growing until out of memory.
 static void testeFila(int origem) {
-  int porta, erro = 0, k;
+  int porta = 0, erro = 0, k;
   char pref[64], c[128];
   Resp r;
   CONFERE(abrirHls(origem, "adiantado.mkv", 0, &porta, pref, sizeof pref), "session on the audio-ahead file");
@@ -735,8 +752,9 @@ static int fios(void) {   // threads of this process
   int n = 0;
   DIR *d = opendir("/proc/self/task");
   struct dirent *e;
-  while (d && (e = readdir(d))) if (e->d_name[0] != '.') n++;
-  if (d) closedir(d);
+  if (!d) return -1;
+  while ((e = readdir(d))) if (e->d_name[0] != '.') n++;
+  closedir(d);
   return n;
 }
 static int conectarEm(const char *ip, int porta) {
@@ -769,7 +787,8 @@ static void semFios(const char *nome, const char *ip, int porta, const char *bom
   for (i = 0; i < 12; i++) ociosas[i] = conectarEm(ip, porta);
   usleep(400 * 1000);
   f1 = fios();
-  CONFERE(f1 <= f0, "%s: 12 idle connections start no thread (%d -> %d)", nome, f0, f1);
+  if (f0 < 0 || f1 < 0) printf("skip %s: idle connection thread count unavailable (/proc/self/task)\n", nome);
+  else CONFERE(f1 <= f0, "%s: 12 idle connections start no thread (%d -> %d)", nome, f0, f1);
   for (i = 0; i < 12; i++) {
     int s = conectarEm(ip, porta), st = 0;
     char b[256] = "";
@@ -778,8 +797,10 @@ static void semFios(const char *nome, const char *ip, int porta, const char *bom
     if (s >= 0) close(s);
     if (st != 404) { CONFERE(0, "%s: wrong token answered %d", nome, st); break; }
   }
+  if (i == 12) CONFERE(1, "%s: 12 wrong-token requests get 404", nome);
   f2 = fios();
-  CONFERE(f2 <= f0, "%s: 12 wrong-token requests get 404 and start no thread (%d -> %d)", nome, f0, f2);
+  if (f0 < 0 || f2 < 0) printf("skip %s: wrong-token thread count unavailable (/proc/self/task)\n", nome);
+  else CONFERE(f2 <= f0, "%s: wrong-token requests start no thread (%d -> %d)", nome, f0, f2);
   { int s = conectarEm(ip, porta), st = 0;
     char b[512] = "";
     snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", bom);
@@ -793,7 +814,7 @@ static void semFios(const char *nome, const char *ip, int porta, const char *bom
 // Review blocker 3: the HLS server listens on 127.0.0.1 only and checks the
 // token before starting a thread.
 static void testeEscuta(int origem) {
-  int porta, s;
+  int porta = 0, s;
   char pref[64], ip[64], c[128], bom[128];
   Resp r;
   CONFERE(abrirHls(origem, "fx.mkv", 0, &porta, pref, sizeof pref), "session opens");
@@ -815,7 +836,7 @@ static void testeEscuta(int origem) {
 // the body is always chunked now and a Range is ignored: the whole segment.
 static void testeFaixa(int origem) {
   char pref[64], c[128];
-  int porta;
+  int porta = 0;
   Resp r;
   size_t total;
   CONFERE(abrirHls(origem, "fx.mkv", 0, &porta, pref, sizeof pref), "session opens");

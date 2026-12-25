@@ -91,6 +91,8 @@ namespace NuvioTpk
         public delegate void TeclaDel(string nome, int apertou);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void CicloDel(int memoria);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void RetomouDel();
 
         // Guardados em campos estaticos: seguram o delegate vivo (o GC nao o
         // recolhe) e o ponteiro nativo e estavel pela vida do processo.
@@ -100,12 +102,14 @@ namespace NuvioTpk
         public static ErroDel Erro;
         public static TeclaDel Tecla;
         public static CicloDel Ciclo;
+        public static RetomouDel Retomou;
 
         public static bool Pronto => Iniciar != null && Config != null && Quadro != null && Erro != null && Tecla != null;
     }
 
     class Program : TVGLApplication
     {
+        [DllImport("libEGL.so.1")] static extern int eglSwapBuffers(IntPtr display, IntPtr surface);
         [DllImport("libdl.so.2")] static extern IntPtr dlopen(string path, int flags);
         [DllImport("libdl.so.2")] static extern IntPtr dlsym(IntPtr h, string sym);
         [DllImport("libdl.so.2")] static extern IntPtr dlerror();
@@ -120,6 +124,7 @@ namespace NuvioTpk
         [DllImport("libc.so.6", SetLastError = true, EntryPoint = "syscall")]
         static extern int syscall_cache(int number, IntPtr start, IntPtr end, int flags);
         [DllImport("libc.so.6", SetLastError = true)] static extern IntPtr write(int fd, IntPtr buf, IntPtr count);
+        [DllImport("libc.so.6")] static extern int setenv(string name, string value, int overwrite);
         [DllImport("libc.so.6", SetLastError = true)] static extern IntPtr mmap(IntPtr addr, IntPtr len, int prot, int flags, int fd, IntPtr off);
         [DllImport("libc.so.6", SetLastError = true)] static extern int mprotect(IntPtr addr, IntPtr len, int prot);
         [DllImport("libc.so.6", SetLastError = true)] static extern int munmap(IntPtr addr, IntPtr len);
@@ -151,9 +156,10 @@ namespace NuvioTpk
 
         Window janelaVideo, janelaErro, janelaAviso;
         Video video;
-        bool rodando, primeiroQuadro, teclasReservadas;
+        bool rodando, primeiroQuadro, teclasReservadas, tvLogada;
         // volatile: the subtitle clock thread (Video.IniciaRelogio) reads it too.
         volatile bool fim;
+        int tiques;
 
         protected override void OnCreate()
         {
@@ -221,10 +227,27 @@ namespace NuvioTpk
                 catch { video.PlanoAceitaRoiFora = false; }
                 Etapa("ok video-window");
 
-                // OnUpdate SEMPRE devolve true, como o JuvoPlayer.OpenGL: com
-                // false no arranque (app ainda sem quadro) a TVGLApplication
-                // parava de chamar, o app nunca recebia o contexto e ficava
-                // tela preta sem log (Tizen 5.0, 28/09). Espera sem limite:
+                // A mesma leitura que decide a geometria publica o aparelho
+                // para o farolperfil (issue 8): as variaveis ja valem na
+                // primeira coleta e a linha [tv], ~3 s depois, completa com a
+                // tela — o mesmo protocolo do host 6+ (tizen-tpk/Program.cs).
+                try
+                {
+                    string modelo40 = null, versao40 = null;
+                    try { Information.TryGetValue<string>("http://tizen.org/system/model_name", out modelo40); } catch { }
+                    try { Information.TryGetValue<string>("http://tizen.org/feature/platform.version", out versao40); } catch { }
+                    if (!string.IsNullOrEmpty(modelo40) && setenv("NUVIO_TV_MODEL", modelo40, 1) != 0)
+                        Etapa("note panel model unavailable: setenv failed");
+                    if (!string.IsNullOrEmpty(versao40) && setenv("NUVIO_TIZEN_VERSION", versao40, 1) != 0)
+                        Etapa("note tizen version unavailable: setenv failed");
+                }
+                catch (Exception e) { Etapa("note tv-info unavailable: " + e.Message); }
+
+                // O OnUpdate(IntPtr,IntPtr) faz o swap ele mesmo quando r>0:
+                // o bool OnUpdate() anterior tinha de devolver sempre true
+                // (o false no arranque parava o callback e o app nunca recebia
+                // o contexto — tela preta sem log, Tizen 5.0, 28/09), o que
+                // tambem pedia swap sem superficie corrente. Espera sem limite:
                 // no arranque limpa para preto, depois espera o quadro do app.
                 NvLib.Config(-1, 0);
                 Etapa("begin nv_tpk_iniciar");
@@ -249,7 +272,16 @@ namespace NuvioTpk
             if (etapaAnterior != null) Aviso("Previous launch stopped at: " + etapaAnterior);
             EcoreMainloop.AddTimer(0.25, () =>
             {
-                if (!fim) { video.Tique(); return true; }
+                if (!fim)
+                {
+                    video.Tique();
+                    // ~3 s depois de abrir, quando o main() do app ja
+                    // redirecionou o stdout para o nuvio.log (o mesmo atraso
+                    // do host 6+, Program.cs): a linha diz que TV e esta —
+                    // o farolperfil le modelo, versao e tela daqui.
+                    if (!tvLogada && ++tiques >= 12) { tvLogada = true; LogaTv(); }
+                    return true;
+                }
                 video.Parar();
                 string motivo = Marshal.PtrToStringAnsi(NvLib.Erro());
                 Etapa("note app ended: " + (string.IsNullOrEmpty(motivo) ? "main returned" : motivo));
@@ -266,21 +298,35 @@ namespace NuvioTpk
             video.IniciaRelogio(() => fim);
         }
 
-        // Fio principal, contexto GL corrente. true = a TVGLApplication troca
-        // os buffers; false = nada novo neste quadro.
-        protected override bool OnUpdate()
+        // Fio principal, contexto GL corrente. No overload bool do SDK, o true
+        // pede eglSwapBuffer ao framework — inclusive sem superficie corrente
+        // (o achado do F59-r2) — e o false cancela o callback de quadro (tela
+        // preta, Tizen 5.0, 28/09). Nao existe "vivo sem swap" naquele
+        // contrato. Neste overload a TVGLApplication passa os ENDERECOS das
+        // variaveis onde o GLApplication::Run guarda o display e a superficie
+        // do quadro (lea nos dois argumentos; o swap antigo le os valores): o
+        // swap e nosso ("User Should call eglSwapBuffer") mas pede os
+        // handles, nao os ponteiros. r>0 e ha superficie -> desreferencia e
+        // eglSwapBuffers aqui; r==0 -> nada troca e o callback segue vivo;
+        // r<0 -> fim.
+        protected override void OnUpdate(IntPtr eglDisplay, IntPtr eglSurface)
         {
-            // Nunca false enquanto o app vive: a TVGLApplication para de chamar.
-            if (fim) return false;
+            if (fim) return;
             ultimoUpdateTs = System.Diagnostics.Stopwatch.GetTimestamp();   // reserva da volta (OnAppControlReceived)
-            if (!rodando) return true;
+            if (!rodando) return;
             // Aqui a TVGLApplication ja criou a janela GL. Uma tentativa por
             // backend, nunca por quadro; TOPMOST acompanha o foco da janela.
             if (!teclasReservadas) { teclasReservadas = true; ReservaTeclasMidia(); }
             int r = NvLib.Quadro();
-            if (r < 0) fim = true;
-            if (r > 0 && !primeiroQuadro) { primeiroQuadro = true; Etapa("ok first-frame"); }
-            return r > 0;
+            if (r < 0) { fim = true; return; }
+            if (r > 0)
+            {
+                IntPtr display = Marshal.ReadIntPtr(eglDisplay);
+                IntPtr superficie = Marshal.ReadIntPtr(eglSurface);
+                if (display != IntPtr.Zero && superficie != IntPtr.Zero &&
+                    eglSwapBuffers(display, superficie) != 0 &&
+                    !primeiroQuadro) { primeiroQuadro = true; Etapa("ok first-frame"); }
+            }
         }
 
         protected override void OnKeyEvent(GLKey k)
@@ -328,6 +374,7 @@ namespace NuvioTpk
             emFundo = false;
             Etapa("note resume" + (voltaPendente ? " (appcontrol was waiting)" : ""));
             voltaPendente = false;
+            NvLib.Retomou?.Invoke();
             video?.Voltou("resume");
         }
 
@@ -356,6 +403,7 @@ namespace NuvioTpk
                 }
                 Etapa("note appcontrol fallback: no OnResume after " + (tentativas + 1) * VOLTA_RESERVA_S + " s but frames are drawn, resuming");
                 voltaPendente = false; emFundo = false;
+                NvLib.Retomou?.Invoke();
                 video?.Voltou("appcontrol fallback");
                 return false;
             });
@@ -467,6 +515,21 @@ namespace NuvioTpk
             if (abertas.Count == 0) return null;
             string ultima = abertas[abertas.Count - 1];
             return ultima + " (" + (origem.ContainsKey(ultima) ? origem[ultima] : "?") + ")";
+        }
+
+        // Linha "[tv]" no nuvio.log via nv_tpk_log (Video.Log tambem anota no
+        // tpk-host.log): o mesmo protocolo do host 6+, com host=tpk40. Modelo
+        // e versao sao os do Tizen.System.Information — os que a geometria do
+        // player ja consulta — e a tela e a fixa do pacote (1920x1080).
+        void LogaTv()
+        {
+            string versao = null, modelo = null;
+            try { Information.TryGetValue<string>("http://tizen.org/feature/platform.version", out versao); } catch { }
+            try { Information.TryGetValue<string>("http://tizen.org/system/model_name", out modelo); } catch { }
+            try { video.Log("[tv] modelo=" + (modelo ?? "?") + " tizen=" + (versao ?? "?") +
+                            " host=tpk40 dotnet=" + RuntimeInformation.FrameworkDescription +
+                            " tela=" + W + "x" + H); }
+            catch { }
         }
 
         // ================= CARGA NATIVA =================
@@ -817,6 +880,10 @@ namespace NuvioTpk
             NvLib.Tecla = Marshal.GetDelegateForFunctionPointer<NvLib.TeclaDel>(pTec);
             IntPtr pCiclo = resolve("nv_tpk_ciclo");
             if (pCiclo != IntPtr.Zero) NvLib.Ciclo = Marshal.GetDelegateForFunctionPointer<NvLib.CicloDel>(pCiclo);
+            // A versão anterior da biblioteca pode não publicar a retomada.
+            IntPtr pVolta = resolve("nv_tpk_retomou");
+            NvLib.Retomou = pVolta == IntPtr.Zero ? null :
+                Marshal.GetDelegateForFunctionPointer<NvLib.RetomouDel>(pVolta);
             // Os pontos de entrada de video/log (chamados de Video.cs) tambem
             // passam a apontar para o mesmo codigo nativo. Na rota memfd isto e
             // redundante (a lib esta no link map e o DllImport ja resolveria),

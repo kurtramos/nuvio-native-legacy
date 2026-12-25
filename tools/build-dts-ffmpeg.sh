@@ -2,7 +2,10 @@
 export TMPDIR="${TMPDIR:-/tmp}"
 TMPDIR="${TMPDIR%/}"
 # Minimal static LGPL FFmpeg: DTS decode, stereo AAC and AC3 5.1 encode (no GPL/nonfree). No FFmpeg
-# network/TLS protocols enter the TV executable. Software video decoders only on the .tpk (below).
+# network/TLS protocols enter the TV executable. Software video decoders only for the seek-bar
+# thumbnails made on the TV (src/miniatura*.c): h264/hevc decoders (keyframes only, one at a
+# time), the mjpeg encoder (320x180 tiles) and the mpegts demuxer (.m2ts / .ts remuxes) — the
+# .tpk and webOS targets below.
 #
 # NUVIO_DTS_TARGET picks the build:
 #   webos (default) cross build with the LG SDK (tools/Dockerfile).
@@ -39,18 +42,34 @@ ENCODERS=aac,ac3
 MUXERS=
 DEMUXERS=matroska,mov
 PARSERS=dca,h264,hevc,aac
+DEMUXERS=matroska,mov
+if [ "$TARGET" = webos ]; then
+  # Donor audio: native formats pass through; the others convert to AAC/AC3.
+  DECODERS=$DECODERS,aac,ac3,eac3,truehd,mlp,opus,flac,vorbis,mp3
+  PARSERS=$PARSERS,ac3,mlp,opus,flac,vorbis,mpegaudio
+  DEMUXERS=$DEMUXERS,avi,mpegts
+  # Seek-bar thumbnails made on the TV (src/miniatura*.c): h264/hevc decoders
+  # and the mjpeg encoder; the mpegts demuxer is already there for donor audio.
+  DECODERS=$DECODERS,h264,hevc
+  ENCODERS=$ENCODERS,mjpeg
+fi
 BSFS=h264_mp4toannexb,hevc_mp4toannexb,dca_core
-# zlib on every target: Matroska subtitle tracks are usually stored
-# zlib-compressed (mkvmerge's default for PGS/VobSub). Without it they arrive
-# still compressed, the PGS decoder skips every segment and converted playback
-# (Dolby Vision, DTS) showed no picture subtitles at all (tester's log 15/11).
-# webOS already links the SDK's libz (tools/arm.sh, epg.c), the .tpk its
-# static libz.a (tools/tpk.sh).
+# Donor AAC from MPEG-TS arrives ADTS-framed; the TV is told raw AAC.
+if [ "$TARGET" = webos ]; then BSFS=$BSFS,aac_adtstoasc; fi
+# zlib handles Matroska ContentCompression (mkvmerge's default for PGS/VobSub)
+# and compressed MP4 headers (cmov). Without it the PGS decoder skips the
+# compressed segments during converted playback (Dolby Vision, DTS).
+# webOS already links libz via tools/arm.sh (-lz), and .tpk links the SDK's
+# static libz.a via tools/tpk.sh.
 ZLIB=--enable-zlib
+EXTRA_CFLAGS="${CFLAGS:--O2}"
 mkdir -p "$BUILD" "$PREFIX"
 if [ "$TARGET" = tpk ]; then
   SRC=${NUVIO_DTS_SRC:?tools/tpk.sh passes the extracted ffmpeg-$VERSION source}
   CC=${CC:-gcc}
+  if [ -n "${CPPFLAGS:-}" ]; then
+    EXTRA_CFLAGS="$CPPFLAGS $EXTRA_CFLAGS"
+  fi
   DECODERS=$DECODERS,truehd,mlp,ac3,eac3,aac,opus,flac,vorbis,mp3float,mp2float,h264,hevc
   # PCM (Matroska A_PCM/INT, MP4 lpcm/sowt/twos): the donor server serves a
   # file's PCM track as lossless FLAC in fMP4 (owner 17/11; PCM has no normal
@@ -71,32 +90,19 @@ if [ "$TARGET" = tpk ]; then
   set -- --cc="$CC"
   if [ "${NUVIO_TPK_CROSS:-0}" = 1 ]; then
     set -- "$@" --enable-cross-compile --arch=arm --target-os=linux \
-      --cross-prefix=arm-linux-gnueabi-
+      --cross-prefix="${NUVIO_TPK_CROSS_PREFIX:-arm-linux-gnueabi-}"
+    if [ -n "${NUVIO_SYSROOT:-}" ]; then
+      set -- "$@" --sysroot="$NUVIO_SYSROOT"
+    fi
+  fi
+  if [ -n "${LDFLAGS:-}" ]; then
+    set -- "$@" --extra-ldflags="$LDFLAGS"
   fi
 else
-  # LG webOS: seek-bar thumbnails made on the TV (src/miniatura*.c), like the
-  # .tpk: h264/hevc decoders (keyframes only), the mjpeg encoder (320x180
-  # tiles) and the mpegts demuxer (.m2ts / .ts remuxes).
-  DECODERS=$DECODERS,h264,hevc
-  ENCODERS=$ENCODERS,mjpeg
-  DEMUXERS=$DEMUXERS,mpegts
-  if [ "${NUVIO_WEBOS_HLS:-0}" = 1 ]; then
-    MUXERS=mpegts,mp4
-    PARSERS=$PARSERS,ac3
-    DECODERS=$DECODERS,ac3,eac3,aac
-  fi
-  if [ "${NUVIO_DV_TRUEHD:-1}" = 1 ]; then
-    # Support high-definition Dolby audio and transcoding donor audio on webOS.
-    # A reduced SDK can opt out with NUVIO_DV_TRUEHD=0.
-    DECODERS=$DECODERS,truehd,ac3,eac3
-    PARSERS=$PARSERS,mlp,ac3
-    # Audio from another version (external audio test): the dub of a WEB-DL
-    # is often AAC at 44.1 kHz, Opus, FLAC, Vorbis or MP3, converted like DTS.
-    DECODERS=$DECODERS,aac,opus,flac,mlp,vorbis,mp3
-    PARSERS=$PARSERS,opus,flac,vorbis,mpegaudio
-    # Small AVI and TS releases also carry dubs and voice-overs (owner, 07/11).
-    DEMUXERS=$DEMUXERS,avi
-  fi
+  # DV path: TrueHD conversion and fixed DV audio (AAC/AC-3) decode TrueHD,
+  # AC-3 and E-AC-3 (Matis94 115f3a0c0/89433220e; release pin 35202b82c).
+  DECODERS=$DECODERS,truehd,ac3,eac3
+  PARSERS=$PARSERS,mlp,ac3
   CC=${CC:-arm-webos-linux-gnueabi-gcc}
   archive="$BUILD/ffmpeg-$VERSION.tar.xz"
   [ -f "$archive" ] || curl -fsSL "https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz" -o "$archive"
@@ -113,7 +119,8 @@ else
   fi
 fi
 # --enable-muxer must come AFTER --disable-everything and --enable-zlib after
-# --disable-autodetect (configure applies them in order). MUXERS is optional.
+# --disable-autodetect (configure applies them in order). MUXERS is unquoted on
+# purpose: it is empty for webOS.
 "$SRC/configure" "$@" --prefix="$PREFIX" --disable-everything ${MUXERS:+--enable-muxer=$MUXERS} \
   --disable-autodetect $ZLIB --disable-shared --enable-static --enable-pic \
   --disable-programs --disable-doc --disable-debug --disable-network \
@@ -122,9 +129,15 @@ fi
   --enable-decoder="$DECODERS" --enable-encoder="$ENCODERS" \
   --enable-demuxer="$DEMUXERS" --enable-parser="$PARSERS" \
   --enable-bsf="$BSFS" \
-  --extra-cflags="${CFLAGS:--O2}"
+  --extra-cflags="$EXTRA_CFLAGS"
 make -j"${NUVIO_DTS_JOBS:-2}"
 make install
+if [ "$TARGET" = webos ]; then
+  # Record configure's resolved components, not merely the requested flags.
+  # arm.sh refuses stale SDK images that cannot retain selected DV audio.
+  grep -E '^CONFIG_(DCA_DECODER|TRUEHD_DECODER|AC3_DECODER|EAC3_DECODER|AAC_ENCODER|AC3_ENCODER)=' \
+    ffbuild/config.mak > "$PREFIX/nuvio-audio-config"
+fi
 # Include license text and pin provenance for redistribution of static LGPL libs.
 cp "$SRC/COPYING.LGPLv2.1" "$PREFIX/"
 printf 'FFmpeg %s\nhttps://ffmpeg.org/releases/ffmpeg-%s.tar.xz\nSHA256 %s\n' "$VERSION" "$VERSION" "$SHA256" > "$PREFIX/SOURCE.txt"

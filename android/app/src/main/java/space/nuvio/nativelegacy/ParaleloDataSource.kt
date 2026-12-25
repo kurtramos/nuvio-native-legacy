@@ -89,8 +89,9 @@ class DestinosAddon(private val agora: () -> Long = { android.os.SystemClock.ela
 }
 
 /** Nao repete no Loader o ciclo de tentativas que este DataSource ja esgotou. */
-internal class PoliticaErroParalelo : DefaultLoadErrorHandlingPolicy() {
+internal class PoliticaErroParalelo(private val previa: Boolean = false) : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        if (previa) return C.TIME_UNSET
         var causa: Throwable? = loadErrorInfo.exception
         repeat(16) {
             if (causa is FalhaDownloadParalelo) return C.TIME_UNSET
@@ -124,10 +125,11 @@ class ParaleloDataSource(
     object Estat {
         val bytes = java.util.concurrent.atomic.AtomicLong()
         val conexoes = java.util.concurrent.atomic.AtomicInteger()
+        @Volatile var poolConexoes = -1
         @Volatile var usado = false
         @Volatile var primeiroByteMs = -1
         @Volatile var host = ""
-        fun zerar() { bytes.set(0); conexoes.set(0); usado = false; primeiroByteMs = -1; host = "" }
+        fun zerar() { bytes.set(0); conexoes.set(0); poolConexoes = -1; usado = false; primeiroByteMs = -1; host = "" }
         fun hostDe(u: URL) {
             val porta = if (u.port < 0 || u.port == u.defaultPort) "" else ":${u.port}"
             host = (u.host ?: "").lowercase() + porta
@@ -156,7 +158,12 @@ class ParaleloDataSource(
         private const val PEDACO_CAUDA_MIN = 128 shl 10
 
         // Manifesto e segmento de streaming adaptativo: conexao unica.
+        fun previa(uri: Uri): Boolean = uri.host?.lowercase()?.let {
+            it == "dzcdn.net" || it.endsWith(".dzcdn.net")
+        } == true
+
         fun serve(uri: Uri): Boolean {
+            if (previa(uri)) return false
             val s = uri.scheme ?: return false
             if (!s.equals("http", true) && !s.equals("https", true)) return false
             val p = (uri.path ?: "").lowercase()
@@ -257,16 +264,49 @@ class ParaleloDataSource(
         conferirCancelamento()
     }
 
+<<<<<<< 2a6f33c22
     // The refusal pause (rede.c #385) is for the side readers only, as on the .tpk: the player never waits on it.
     // A connection the player gets refused still opens it (conectar: MediaHttpBudget.recusou), so the subtitle
     // prefetch and the thumbnails leave that debrid node to the player.
     private fun conectar1(u: URL, ini: Long, ultimo: Long): HttpURLConnection {
+||||||| 20df29935
+    private fun conectar1(u: URL, ini: Long, ultimo: Long): HttpURLConnection {
+=======
+    private fun hostDebridLongo(host: String?): Boolean {
+        val h = host?.lowercase(java.util.Locale.US) ?: return false
+        return h == "real-debrid.com" || h.endsWith(".real-debrid.com")
+            || h == "alldebrid.com" || h.endsWith(".alldebrid.com")
+            || h == "torbox.app" || h.endsWith(".torbox.app")
+            || h == "premiumize.me" || h.endsWith(".premiumize.me")
+    }
+
+    private fun timeoutsParaHost(host: String?): Pair<Int, Int> {
+        if (hostDebridLongo(host)) return 25000 to 60000
+        return 15000 to 20000
+    }
+
+    // The refusal pause (rede.c #385) is for the side readers only, as on the .tpk: the player never waits on it.
+    // A connection the player gets refused still opens it (conectar: MediaHttpBudget.recusou), so the subtitle
+    // prefetch and the thumbnails leave that debrid node to the player.
+    private fun conectar1(u: URL, ini: Long, ultimo: Long, orcamentoMs: Int = -1): HttpURLConnection {
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         conferirCancelamento()
-        val c = MediaHttpBudget.open(u, "player", novaConexao, ::conferirCancelamento)
+        if (orcamentoMs >= 0 && orcamentoMs <= 0) throw IOException("debrid timeout total")
+        val inicioCon = android.os.SystemClock.elapsedRealtime()
+        val c = MediaHttpBudget.open(u, "player", novaConexao) {
+            conferirCancelamento()
+            if (orcamentoMs >= 0 &&
+                android.os.SystemClock.elapsedRealtime() - inicioCon >= orcamentoMs)
+                throw IOException("debrid timeout total")
+        }
         ativas.add(c)
         if (fechado) { desconectar(c); throw cancelado() }
-        c.connectTimeout = 15000
-        c.readTimeout = 20000
+        val (connectMs, readMs) = timeoutsParaHost(u.host)
+        val connect = if (orcamentoMs >= 0) minOf(connectMs, orcamentoMs) else connectMs
+        val read = if (orcamentoMs >= 0) minOf(readMs, orcamentoMs) else readMs
+        c.connectTimeout = connect
+        c.readTimeout = read
+        if (connectMs > 15000) Log.i("ParaleloDataSource", "[debrid] timeouts connect=${connect}ms read=${read}ms host=${u.host}")
         // Redirecionamento seguido A MAO (conectar): o HttpURLConnection nao
         // segue troca de protocolo (https -> http), e o AIOStreams/ElfHosted faz
         // exatamente isso — a fonte ficava em "Opening source" com um 302.
@@ -281,9 +321,14 @@ class ParaleloDataSource(
 
     private fun conectar(u0: URL, ini: Long, ultimo: Long): HttpURLConnection {
         var u = u0
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        val (connectCap, _) = timeoutsParaHost(u0.host)
+        val limiteMs = if (connectCap > 15000) connectCap else -1
         repeat(10) {
-            val t0 = android.os.SystemClock.elapsedRealtime()
-            val c = conectar1(u, ini, ultimo)
+            val restante = if (limiteMs >= 0) limiteMs - (android.os.SystemClock.elapsedRealtime() - t0).toInt() else -1
+            if (limiteMs >= 0 && restante <= 0) throw IOException("debrid timeout total")
+            val t0hop = android.os.SystemClock.elapsedRealtime()
+            val c = conectar1(u, ini, ultimo, restante)
             val code = try { c.responseCode } catch (e: IOException) {
                 if (!foiCancelado(e)) MediaHttpBudget.recusou(u, e)
                 desconectar(c)
@@ -291,11 +336,13 @@ class ParaleloDataSource(
             }
             MediaHttpBudget.atendeu(u)
             if (fechado) { desconectar(c); throw cancelado() }
-            Estat.primeiroByteMs = (android.os.SystemClock.elapsedRealtime() - t0).toInt()
+            Estat.primeiroByteMs = (android.os.SystemClock.elapsedRealtime() - t0hop).toInt()
             if (code in 300..399 && code != 304) {
                 val loc = c.getHeaderField("Location")
                 desconectar(c)
                 if (loc.isNullOrEmpty()) throw IOException("HTTP $code sem Location")
+                val rest2 = if (limiteMs >= 0) limiteMs - (android.os.SystemClock.elapsedRealtime() - t0).toInt() else -1
+                if (limiteMs >= 0 && rest2 <= 0) throw IOException("debrid timeout total")
                 u = URL(u, loc)
                 return@repeat
             }
@@ -394,6 +441,7 @@ class ParaleloDataSource(
         // transferencia ativa (o tempo entra na cobertura do segundo).
         medidor?.inicio(token)
         Estat.usado = true
+        Estat.poolConexoes = conexoes
         Estat.conexoes.incrementAndGet()
         try { return abrir(dataSpec) }
         catch (e: IOException) {
@@ -459,7 +507,9 @@ class ParaleloDataSource(
         val cauda = !singleConnection && !paralelo && code == 206 && total > 0 &&
             janela > PEDACO_CAUDA_MIN.toLong() * 2 && pos + janela >= total
         if (!paralelo && !cauda) {
-            Log.i(TAG, "conexao unica: HTTP $code, total=$total, pos=$pos (${dataSpec.uri.host})")
+            Estat.poolConexoes = 1
+            val motivo = if (code != 206) "sem Range" else if (total <= 0) "tamanho desconhecido" else "janela pequena"
+            Log.i(TAG, "conexao unica: $motivo, HTTP $code, total=$total, pos=$pos (${dataSpec.uri.host})")
             // Sem Range (ou pequeno demais para valer a pena): conexao unica.
             if (code == 206 || code == 200) {
                 // 206 so da sonda: reabre ate o fim da janela pedida (sem teto
@@ -492,7 +542,6 @@ class ParaleloDataSource(
                     }
                 }
                 unicaIn = uc.inputStream
-                Estat.conexoes.incrementAndGet()
                 unicaOrigem = PassivoMedidor.origemDe(uc.url)
                 if (code == 200 && pos > 0) pular(unicaIn!!, pos)   // servidor ignorou Range
                 aberto = true
@@ -602,9 +651,10 @@ class ParaleloDataSource(
             // stall bloqueia aqui); o intervalo entre reads e o ExoPlayer
             // parado com o buffer cheio, e nao conta.
             medidor?.inicio(token)
+            Estat.conexoes.incrementAndGet()
             val n = try { inp.read(buffer, offset, length).also { conferirCancelamento() } }
                 catch (e: IOException) { if (foiCancelado(e)) throw cancelado(e) else throw e }
-                finally { medidor?.fim(token) }
+                finally { Estat.conexoes.decrementAndGet(); medidor?.fim(token) }
             if (n > 0) { medidor?.bytes(token, unicaOrigem, n); Estat.bytes.addAndGet(n.toLong()) }
             if (n < 0) return C.RESULT_END_OF_INPUT
             bytesTransferred(n)
@@ -646,7 +696,6 @@ class ParaleloDataSource(
         // that races a worker removing the last connection (NoSuchElementException).
         for (c in ativas) desconectar(c)
         buf = null
-        if (unicaIn != null) Estat.conexoes.decrementAndGet()
         try { unicaIn?.close() } catch (_: IOException) {}
         unicaIn = null
         unicaOrigem = null

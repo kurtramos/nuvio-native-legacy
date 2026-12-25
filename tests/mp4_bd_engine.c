@@ -3,6 +3,11 @@
 #define main mkv_baseline_main
 #include "dv7_engine.c"
 #undef main
+static void check_dv(DtsEngine *e) {
+  const DtsMediaInfo *m=dts_engine_info(e);
+  assert(m->dovi_profile==8 && !m->dovi_el_present && m->dovi_rpu_present &&
+         m->dovi_bl_present && m->dovi_bl_compatibility_id==1);
+}
 
 static int drain_split(DtsEngine *e,const char *rpu_path,FILE *pictures) {
   FILE *r=fopen(rpu_path,"rb");assert(r);uint8_t expected[8192];
@@ -25,16 +30,34 @@ static int drain_split(DtsEngine *e,const char *rpu_path,FILE *pictures) {
   }
   check(e,result);assert(videos>0 && audios>0);return videos;
 }
+static int drain_hdr10(DtsEngine *e) {
+  DtsFrame frame;int result,videos=0,audios=0;int64_t last=INT64_MIN;
+  const DtsMediaInfo *info=dts_engine_info(e);
+  assert(dts_engine_hdr10_base(e) && !info->dovi_profile && !strcmp(info->hdr,"PQ"));
+  while((result=dts_engine_next(e,&frame))>0) {
+    if(frame.kind==DTS_AUDIO)audios++;
+    if(frame.kind!=DTS_VIDEO)continue;
+    assert(frame.dts_ns>=last);last=frame.dts_ns;videos++;
+    size_t pre,at=nv_dv7_start(frame.data,frame.size,0,&pre);
+    assert(at<(size_t)frame.size);
+    while(at<(size_t)frame.size) {
+      size_t begin=at+pre,nextpre,end=nv_dv7_start(frame.data,frame.size,begin,&nextpre);
+      assert(end-begin>=2);int type=(frame.data[begin]>>1)&63;
+      assert(type!=62 && type!=63 && !(frame.data[begin]&1) && !(frame.data[begin+1]>>3));
+      at=end;pre=nextpre;
+    }
+  }
+  check(e,result);assert(audios>0);return videos;
+}
 #ifndef MP4_BD_MAIN
 #define MP4_BD_MAIN main
 #endif
 int MP4_BD_MAIN(int argc,char **argv) {
   assert(argc==17);
-  char *baseline[]={argv[0],argv[1],argv[2],argv[3]};
-  if(!getenv("NV_MP4_ONLY"))assert(!mkv_baseline_main(4,baseline));
+  /* Existing MKV regressions run separately through dv7_engine.sh. */
   for(int mode=0;mode<=2;mode++) {
-    DtsEngine *e=mapping_engine_create();assert(e);
-    dts_engine_dv(e,1);dts_engine_allow_p7(e,1);dts_engine_dv_audio(e,mode);
+    DtsEngine *e=dts_engine_create();assert(e);
+    dts_engine_dv(e,1);dts_engine_allow_p7(e,1);dts_engine_audio_route(e,1,mode,0);
     dts_engine_mp4_test(e,1);dts_engine_set_ahead_mib(64);
     fprintf(stderr,"MP4 fixture: mode=%d initial open/drain\n",mode);
     check(e,dts_engine_open(e,argv[4],"",-1,0,0));check_dv(e);
@@ -47,8 +70,8 @@ int MP4_BD_MAIN(int argc,char **argv) {
       fprintf(stderr,"MP4 fixture: mode=%d seek/audio cycle=%d\n",mode,i);
       check(e,dts_engine_seek(e,.4));assert(drain_split(e,argv[9],NULL)>0);
       check(e,dts_engine_seek(e,0));assert(drain_split(e,argv[9],NULL)==20);
-      check(e,dts_engine_audio(e,3,0,.4));assert(drain_split(e,argv[9],NULL)>0);
-      check(e,dts_engine_audio(e,2,0,0));assert(drain_split(e,argv[9],NULL)==20);
+      check(e,dts_engine_open(e,argv[4],"",3,0,.4));assert(drain_split(e,argv[9],NULL)>0);
+      check(e,dts_engine_open(e,argv[4],"",2,0,0));assert(drain_split(e,argv[9],NULL)==20);
     }
     // P8 MP4 and MKV are not candidates for the explicit dual-track open.
     assert(dts_engine_open(e,argv[3],"",-1,0,0)<0);
@@ -75,7 +98,7 @@ int MP4_BD_MAIN(int argc,char **argv) {
       if(mode==0 && variant==12)assert(recovered);
       assert(drain_split(e,argv[9],recovered)==20);if(recovered)fclose(recovered);
       check(e,dts_engine_seek(e,.4));assert(drain_split(e,argv[9],NULL)>0);
-      check(e,dts_engine_audio(e,3,0,0));assert(drain_split(e,argv[9],NULL)==20);
+      check(e,dts_engine_open(e,argv[variant],"",3,0,0));assert(drain_split(e,argv[9],NULL)==20);
       check(e,dts_engine_open(e,argv[variant],"",-1,0,.4));assert(drain_split(e,argv[9],NULL)>0);
     }
     // Unknown colour is not proof of HDR10: SPS must actually confirm it.
@@ -85,9 +108,17 @@ int MP4_BD_MAIN(int argc,char **argv) {
     assert(strstr(dts_engine_error(e),"not HDR10"));
     assert(dts_engine_open(e,argv[16],"",-1,0,0)<0);
     assert(strstr(dts_engine_error(e),"colour conflict"));
+    dts_engine_allow_p7(e,0);
+    check(e,dts_engine_open(e,argv[4],"",-1,0,0));
+    assert(dts_engine_info(e)->video_stream==0 && drain_hdr10(e)==20);
+    check(e,dts_engine_seek(e,.4));assert(drain_hdr10(e)>0);
+    check(e,dts_engine_open(e,argv[8],"",-1,0,0));
+    assert(dts_engine_info(e)->video_stream==1 && drain_hdr10(e)==20);
+    assert(dts_engine_open(e,argv[15],"",-1,0,0)<0);
+    dts_engine_allow_p7(e,1);
     // Turning the per-engine experiment off restores the baseline path.
     dts_engine_mp4_test(e,0);check(e,dts_engine_open(e,argv[4],"",-1,0,0));
-    assert(!dts_engine_info(e)->dovi_profile);
+    assert(!dts_engine_info(e)->dovi_profile && !dts_engine_hdr10_base(e));
     dts_engine_cancel(e);DtsFrame f;assert(dts_engine_next(e,&f)<0);dts_engine_destroy(e);
   }
   dts_engine_set_ahead_mib(0);

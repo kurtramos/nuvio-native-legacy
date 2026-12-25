@@ -7,7 +7,17 @@
 set -eu
 cd "$(dirname "$0")/.."
 ROOT=${NUVIO_DTS_ROOT:-/opt/nuvio-dts}
-if [ ! -f "$ROOT/lib/libavformat.a" ] || ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+if [ -f "$ROOT/lib/libavformat.a" ]; then
+  avflags=(-I"$ROOT/include")
+  avlibs=("$ROOT/lib/libavformat.a" "$ROOT/lib/libavcodec.a" "$ROOT/lib/libswresample.a" "$ROOT/lib/libavutil.a")
+elif pkg-config --exists libavformat libavcodec libswresample libavutil; then
+  read -ra avflags <<< "$(pkg-config --cflags libavformat libavcodec libswresample libavutil)"
+  read -ra avlibs <<< "$(pkg-config --libs libavformat libavcodec libswresample libavutil)"
+else
+  echo "No FFmpeg development libraries, skipping"
+  exit 0
+fi
+if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
   echo "dts_tpk_servidor: skipped (needs FFmpeg for the .tpk in $ROOT and the ffmpeg/ffprobe CLI)"
   exit 0
 fi
@@ -86,10 +96,12 @@ python3 tests/dts_tpk_servidor_origem.py "$work/src" "$work/port" "$work/origem.
 pid=$!
 for _ in $(seq 50); do [ -s "$work/port" ] && break; sleep 0.1; done
 port=$(cat "$work/port")
-${CC:-gcc} -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-misleading-indentation \
-  -DNV_TPK -DNV_DTS_FFMPEG -DDOA_CLIP_S=20 -I"$ROOT/include" -Isrc \
-  tests/dts_tpk_servidor.c src/dts/dts_hls_tpk.c src/tpk45.c src/dts/dts_remux.c src/dts/doador_tpk.c src/dts/dts_engine.c src/rede.c src/redeurl.c \
-  "$ROOT/lib/libavformat.a" "$ROOT/lib/libavcodec.a" "$ROOT/lib/libswresample.a" "$ROOT/lib/libavutil.a" \
+flags=()
+if [[ ${SANITIZE:-0} == 1 ]]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
+${CC:-cc} "${flags[@]}" -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-misleading-indentation \
+  -DNV_TPK -DNV_DTS_FFMPEG -DDOA_CLIP_S=20 "${avflags[@]}" -Isrc \
+  tests/dts_tpk_servidor.c src/dts/dts_hls_tpk.c src/tpk45.c src/dts/dts_remux.c src/dts/doador_tpk.c src/dts/tbaudio_tpk.c src/tbrelogio.c src/dts/dts_engine.c src/rede.c src/redeurl.c \
+  "${avlibs[@]}" \
   -lz -lm -lpthread -ldl -o "$work/test"
 "$work/test" adiantar "$work/longo.mkv" "$work/src/adiantado.mkv" 70
 fail=0
@@ -104,25 +116,37 @@ check "seg0 is about 2 s ($(dur "$work/t1/seg0.ts") s)" "awk 'BEGIN{d=$(dur "$wo
 check "seg1 is about 2 s ($(dur "$work/t1/seg1.ts") s)" "awk 'BEGIN{d=$(dur "$work/t1/seg1.ts"); exit !(d > 1.8 && d < 2.3)}'"
 check "the session line names the segment length" "grep -q 'segmentos de 2 s' '$work/t1.log'"
 check "one memory line at the end" "[ \$(grep -c '^\[dts-tpk\] mem: ' '$work/t1.log') = 1 ]"
-check "memory line has RSS, MemAvailable and the rings (auto: 32 MiB here)" \
-  "grep -qE '^\[dts-tpk\] mem: sessao [0-9]+, .*RAM [0-9]+ MB; app RSS peak [1-9][0-9]* MB .*MemAvailable low [0-9]+ MB .*reader rings peak [12] = (32|64) MiB' '$work/t1.log'"
+if [ "$(uname -s)" = Darwin ]; then
+  echo "skip RSS and MemAvailable checks: /proc metrics unavailable on macOS"
+  check "memory line has the rings (auto: 32 MiB here)" \
+    "grep -qE '^\[dts-tpk\] mem: sessao [0-9]+, .*reader rings peak [12] = (32|64) MiB' '$work/t1.log'"
+else
+  check "memory line has RSS, MemAvailable and the rings (auto: 32 MiB here)" \
+    "grep -qE '^\[dts-tpk\] mem: sessao [0-9]+, .*RAM [0-9]+ MB; app RSS peak [1-9][0-9]* MB .*MemAvailable low [0-9]+ MB .*reader rings peak [12] = (32|64) MiB' '$work/t1.log'"
+fi
 check "nothing left of the tuning test" "! grep -qiE 'tuning|seg0 cut|dts-ajuste' '$work/t1.log'"
 
 # 2. Stop/back during the probe hangs up on the source at once (blocker 1).
 "$work/test" "$port" cancelar "$work" > "$work/t3.log" 2>&1 || fail=1
 grep -E '^(ok|FAIL)' "$work/t3.log"
 fechou=$(sed -n 's/^closed-at //p' "$work/t3.log")
+abriu=$(sed -n 's/^hold-open //p' "$work/origem.log" | head -1)
 solto=$(sed -n 's/^hold-closed //p' "$work/origem.log" | head -1)
-check "cancel: the probe's request to the source ended within 2 s of the close (closed ${fechou:-?}, source saw ${solto:-nothing})" \
-  "[ -n '$solto' ] && [ -n '$fechou' ] && awk 'BEGIN{exit !($solto - $fechou < 2.0)}'"
+# Timestamps are rounded to milliseconds, so ordering can differ by at most 1 ms.
+check "cancel: origin connection was open at close and ended within 2 s (open ${abriu:-?}, closed ${fechou:-?}, source saw ${solto:-nothing})" \
+  "[ -n '$abriu' ] && [ -n '$solto' ] && [ -n '$fechou' ] && awk 'BEGIN{exit !($abriu <= $fechou + 0.001 && $solto >= $fechou - 0.001 && $solto - $fechou < 2.0)}'"
 check "cancel: no 'did not open' line for a cancelled probe" "! grep -q 'a fonte nao abriu no conversor' '$work/t3.log'"
 
 # 3. Audio far ahead of its video: the AC3 queue stops at its cap (blocker 2).
-"$work/test" "$port" fila "$work" > "$work/t4.log" 2>&1 || fail=1
+ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}quarantine_size_mb=8:thread_local_quarantine_size_kb=64" "$work/test" "$port" fila "$work" > "$work/t4.log" 2>&1 || fail=1
 grep -E '^(ok|FAIL)' "$work/t4.log"
 check "queue: the error names the audio queue cap" "grep -q 'Audio queue over 60 s' '$work/t4.log'"
-check "queue: the converter stayed under 100 MB RSS ($(sed -n 's/.*app RSS peak \([0-9]*\) MB.*/\1/p' "$work/t4.log") MB)" \
-  "[ \"\$(sed -n 's/.*app RSS peak \([0-9]*\) MB.*/\1/p' '$work/t4.log')\" -lt 100 ]"
+if [ "$(uname -s)" = Darwin ]; then
+  echo "skip queue RSS limit: /proc metrics unavailable on macOS"
+else
+  check "queue: the converter stayed under 100 MB RSS ($(sed -n 's/.*app RSS peak \([0-9]*\) MB.*/\1/p' "$work/t4.log") MB)" \
+    "[ \"\$(sed -n 's/.*app RSS peak \([0-9]*\) MB.*/\1/p' '$work/t4.log')\" -lt 100 ]"
+fi
 
 # 4. Listeners: HLS on 127.0.0.1 only; no thread before the token (blocker 3).
 "$work/test" "$port" escuta "$work" > "$work/t5.log" 2>&1 || fail=1
@@ -235,10 +259,19 @@ if git cat-file -e f4c5f25:src/dts/doador_tpk.c 2>/dev/null; then
   mkdir -p "$work/old/tests"
   git archive f4c5f25 src | tar -x -C "$work/old"
   cp tests/dts_tpk_servidor.c "$work/old/tests/"
+<<<<<<< 2a6f33c22
   ${CC:-gcc} -O1 -g -w -DNV_TPK -DNV_DTS_FFMPEG -DDOA_CLIP_S=20 -DSEM_MAPA -DSEM_TESTE_SEG -I"$ROOT/include" -I"$work/old/src" \
+||||||| 20df29935
+  ${CC:-gcc} -O1 -g -w -DNV_TPK -DNV_DTS_FFMPEG -DDOA_CLIP_S=20 -DSEM_MAPA -I"$ROOT/include" -I"$work/old/src" \
+=======
+  if [ ! -f "$ROOT/lib/libavformat.a" ] && ! pkg-config --atleast-version=61 libavformat; then
+    sed -i.bak '/^static int sinkWrite(/s/const uint8_t/uint8_t/' "$work/old/src/dts/dts_remux.c"
+  fi
+  ${CC:-cc} -O1 -g -w -DNV_TPK -DNV_DTS_FFMPEG -DDOA_CLIP_S=20 -DSEM_MAPA "${avflags[@]}" -I"$work/old/src" \
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     "$work/old/tests/dts_tpk_servidor.c" "$work/old/src/dts/dts_hls_tpk.c" "$work/old/src/dts/dts_remux.c" "$work/old/src/dts/doador_tpk.c" \
     "$work/old/src/dts/dts_engine.c" "$work/old/src/rede.c" "$work/old/src/redeurl.c" \
-    "$ROOT/lib/libavformat.a" "$ROOT/lib/libavcodec.a" "$ROOT/lib/libswresample.a" "$ROOT/lib/libavutil.a" \
+    "${avlibs[@]}" \
     -lz -lm -lpthread -ldl -o "$work/test-old"
   "$work/test-old" "$port" umapeca "$work/t12/old" > "$work/t12-old.log" 2>&1 || fail=1
   iguais=0

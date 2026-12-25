@@ -26,6 +26,9 @@ void assrender_definir_texto_estilo(const PlainAssStyle *style);
  * apagar o quadro em tela. Com geracao diferente ou sem faixa, e carregar. */
 int  assrender_atualizar(const char *corpo, size_t tamanho, unsigned geracao);
 void assrender_limpar(void);
+/* So limpa se a faixa ainda for da geracao `g` (1 = limpou). Para avisos
+ * tardios (troca de motor, Texto simples): nao apaga a faixa seguinte. */
+int  assrender_limpar_geracao(unsigned g);
 void assrender_limpar_fontes(void);
 /* Private, validated subtitle font. NULL restores the bundled fallback. */
 /* Admission and local preference commit are serialized with a rare selector
@@ -60,6 +63,11 @@ void assrender_definir_layout(float x, float y, float w, float h,
  * faixa ou seek, mesmo quando a nova faixa nao e ASS. */
 void assrender_aplicar_invalidacao(void);
 
+/* Troca do motor ASS nos Ajustes (fio grafico): epoca sobe, o ultimo pedido
+ * zera (o mesmo pts volta a renderizar) e os recursos do motor que saiu sao
+ * liberados na hora, nos dois caminhos de desenho. */
+void assrender_motor_invalidar(void);
+
 /* Gera os quads do instante atual no contexto GL do player. Retorna o numero
  * de imagens libass desenhadas, inclusive zero quando a faixa esta carregada
  * mas nao ha evento vivo nesse instante. */
@@ -69,9 +77,33 @@ void assrender_pixels_por_unidade(float f);
 int  assrender_desenhar(double posSeg, int atrasoMs, float alpha,
                         float x, float y, float w, float h);
 
+/* #772: a posicao do VIDEO (numero cru do pipeline/alvo do seek), a cada
+ * quadro. Um salto >1,5 s (seek, reconexao, descontinuidade de PTS) limpa na
+ * hora o quadro e o pedido em voo e reavalia o conjunto de falas ativas — a
+ * detecao nao espera o relogio da legenda, cuja leitura e limitada e pode
+ * estar parada (reconexao, busca em voo). */
+void assrender_posicao_video(double posSeg);
+
+/* #772/F83: a leitura do relogio da legenda ANTES do mapa legsync (escala,
+ * trechos), a cada quadro. E ela — e nao o posSeg ja mapeado do desenhar —
+ * que a guarda de divergencia compara com o numero do video: com mapa, o
+ * mapeado fica a varios segundos do numero cru sem salto nenhum e suprimiria
+ * falas validas. Quem nunca a chama segue medindo a divergencia pelo posSeg
+ * do desenhar — sem mapa as duas sao a mesma leitura. */
+void assrender_posicao_legenda(double posSeg);
+
 /* 1 quando libass aceitou o documento atual. Sem a biblioteca compilada, o
  * retorno e 0 e legenda.c continua sendo o fallback SRT/VTT/ASS reduzido. */
 int  assrender_ativo(void);
+/* Ajuste "Legenda ASS com estilo" (asspeso.h), so fora do .tpk (la o assperf
+ * responde e estas chamadas nao fazem nada): ASSPESO_AUTO reduz a resolucao
+ * do render enquanto a cena pesa demais para a TV, ASSPESO_COMPLETO nunca
+ * reduz, ASSPESO_SIMPLES tira o ASS do autor do libass (a legenda sai como
+ * texto do app, so o dialogo). Vale na hora, sem reabrir a faixa. */
+void assrender_definir_peso(int modo);
+int  assrender_peso_modo(void);       // ASSPESO_* em uso (.tpk: sempre ASSPESO_AUTO)
+/* Por quanto o render esta dividido agora (1 = 1:1). Diagnostico e teste. */
+int  assrender_peso_divisor(void);
 /* Teste/diagnostico: renderiza o instante no fio de quem chama, sem GL.
  * Devolve o numero de imagens, ou -1 sem faixa/sem libass. */
 int  assrender_quadro_cpu(double posSeg);
@@ -94,13 +126,26 @@ char *assrender_marcar_tailandes(const char *txt);
 char *assrender_marcar_escrita(const char *txt, int (*eh)(unsigned), const char *ini, const char *fim);
 int  assrender_eh_hebraico(unsigned c);
 int  assrender_eh_arabe(unsigned c);
+<<<<<<< 2a6f33c22
 /* 1 = an Arabic letter of the line is under a font family `tem` says is not
  * loaded (the style's font, then each \fn; \fn alone and \r = the style's). */
 /* Undoes assrender_marcar_escrita (malloc, NULL = nothing to remove). */
 char *assrender_desmarcar_escrita(const char *txt, const char *ini, const char *fim);
 int  assrender_arabe_sem_fonte(const char *txt, const char *estilo,
+||||||| 20df29935
+=======
+/* Undoes assrender_marcar_escrita (malloc, NULL = nothing to remove). */
+char *assrender_desmarcar_escrita(const char *txt, const char *ini, const char *fim);
+/* 1 = an Arabic letter of the line is under a font family `tem` says is not
+ * loaded (the style's font, then each \fn; \fn alone and \r = the style's). */
+int  assrender_arabe_sem_fonte(const char *txt, const char *estilo,
+                               const char *(*fonte_estilo)(const char *nome, void *u), void *uEstilo,
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                                int (*tem)(const char *familia, void *u), void *u);
 int  assrender_bytes_sao_fonte(const void *dados, size_t n);
+/* Commit por temporario + rename que preserva o arquivo anterior se fwrite,
+ * fflush ou fclose falharem. Exposto para a regressao de falha de disco. */
+int  assrender_gravar_arquivo_atomico(const char *caminho, const void *dados, size_t n);
 /* Le os arquivos de fonte de `dir` (so os que tem assinatura de fonte; o
  * resto conta em *ignorados) e entrega cada um a `cb`. Devolve quantos. */
 int  assrender_ler_pasta_fontes(const char *dir,

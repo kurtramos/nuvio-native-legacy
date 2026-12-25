@@ -1,4 +1,5 @@
 #include "memlog.h"
+#include "farolanel.h"
 #include <stdio.h>
 #include <string.h>
 #ifdef __GLIBC__
@@ -27,7 +28,6 @@ static long lerKB(const char *path, const char *campo) {
 }
 #endif
 
-#ifdef NV_HTTP_BUFFER_DIAG
 void memlog_ler(MemlogInfo *info) {
   if (!info) return;
   *info = (MemlogInfo){ -1, -1, -1, -1 };
@@ -39,8 +39,6 @@ void memlog_ler(MemlogInfo *info) {
 #endif
 }
 
-#endif
-
 void memlog_amostra(char *sufixo, size_t tamanho) {
   if (!tamanho) return;
   sufixo[0] = 0;
@@ -50,6 +48,7 @@ void memlog_amostra(char *sufixo, size_t tamanho) {
   if (rss < 0 || disponivel < 0) return;
   snprintf(sufixo, tamanho, " | mem=%.1f/%.1fMB", rss / 1024.0, disponivel / 1024.0);
   if (disponivel < MEMLOG_PISO_MB * 1024 && !abaixo) {
+    farol_ev(FM_MEMORIA, FE_MEM_BAIXA, 1, disponivel / 1024, rss / 1024, "mem_baixa");
     printf("[mem] aviso MemAvailable<%dMB mem=%.1f/%.1fMB\n", MEMLOG_PISO_MB, rss / 1024.0, disponivel / 1024.0);
     fflush(stdout);
     if (avisoCb) avisoCb();   // texturas + mkvass + texto + libass + heap
@@ -119,6 +118,11 @@ void memlog_devolver(void) {
 }
 
 void memlog_quando_aviso(void (*cb)(void)) { avisoCb = cb; }
+
+void memlog_aliviar(void) {
+  if (avisoCb) avisoCb();
+  else memlog_devolver();
+}
 
 int memlog_pode_reabrir(long (*livre)(void), void (*aliviar)(void)) {
   long mb = livre();

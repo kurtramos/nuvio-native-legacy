@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+<<<<<<< 2a6f33c22
 # FFmpeg for the seek-bar thumbnails made on the device (src/miniatura*.c) and
 # for the audio donor's engine (src/dts/doador_android.c) on Android: static
 # libavformat/libavcodec/libswresample/libavutil per ABI, with ONLY what those
@@ -8,6 +9,21 @@
 #   donor: the two files' headers, subtitle Cues and the audio match (decoded to
 #     mono envelopes): audio decoders aac ac3 eac3 dca truehd mlp flac opus
 #     vorbis mp3 alac pcm_s16le/s24le/s32le/f32le, their parsers, swresample
+||||||| 20df29935
+# FFmpeg for the seek-bar thumbnails made on the device (src/miniatura*.c) on
+# Android: static libavformat/libavcodec/libavutil per ABI, with ONLY what the
+# thumbnail engine uses (the .tpk and LG get the same set inside their DTS
+# FFmpeg, tools/build-dts-ffmpeg.sh):
+#   decoders h264, hevc (keyframes only) - encoder mjpeg (320x180 tiles)
+=======
+# From Namer03/Nuvio-native-tizen-fixes (feat/tpk-local-thumbs), used here for the CPU route of the on-device
+# thumbnails (src/miniatura_motor.c, called from src/miniatura_android.c).
+# FFmpeg for the seek-bar thumbnails made on the device (src/miniatura*.c) on
+# Android: static libavformat/libavcodec/libavutil per ABI, with ONLY what the
+# thumbnail engine uses (the .tpk and LG get the same set inside their DTS
+# FFmpeg, tools/build-dts-ffmpeg.sh):
+#   decoders h264, hevc (keyframes only) - encoder mjpeg (320x180 tiles)
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #   demuxers matroska, mov, mpegts - parsers h264, hevc - zlib (NDK's libz)
 # Media3's FFmpeg AAR (tools/android/ffmpeg-android.sh) is a separate audio
 # decoder for the player and stays as it is.
@@ -31,10 +47,8 @@ NDK="${ANDROID_NDK_HOME:-$SDK/ndk/27.2.12479018}"
 TC="$NDK/toolchains/llvm/prebuilt/$HOST"
 [ -f "$NDK/source.properties" ] && [ -x "$TC/bin/clang" ] || { echo "ffmpeg-miniaturas.sh: NDK missing ($NDK)" >&2; exit 1; }
 # Same pinned release as the Samsung/LG FFmpeg.
-VERSION=$(sed -n 's/^VERSION=//p' tools/build-dts-ffmpeg.sh | head -1 | tr -d '
-')
-SHA256=$(sed -n 's/^SHA256=//p' tools/build-dts-ffmpeg.sh | head -1 | tr -d '
-')
+VERSION=$(sed -n 's/^VERSION=//p' tools/build-dts-ffmpeg.sh | head -1 | tr -d '')
+SHA256=$(sed -n 's/^SHA256=//p' tools/build-dts-ffmpeg.sh | head -1 | tr -d '')
 CACHE="${NUVIO_ANDROID_CACHE:-$HOME/.cache/nuvio-android}"
 RECEITA=$( { cksum < "${BASH_SOURCE[0]}"; cksum < "$NDK/source.properties"; printf '%s' "$VERSION"; } | cksum | awk '{print $1}')
 JOBS="${NUVIO_ANDROID_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"

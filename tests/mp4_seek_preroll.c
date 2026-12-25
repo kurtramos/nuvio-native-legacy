@@ -8,7 +8,7 @@ int main(int argc,char **argv) {
   for(int mode=0;mode<=2;mode++) {
     DtsEngine *e=dts_engine_create();assert(e);
     dts_engine_dv(e,1);dts_engine_allow_p7(e,1);dts_engine_mp4_test(e,1);
-    dts_engine_dv_audio(e,mode);dts_engine_set_ahead_mib(64);
+    dts_engine_audio_route(e,1,mode,0);dts_engine_set_ahead_mib(64);
     check(e,dts_engine_open(e,argv[1],"",-1,0,6.4));
     assert(drain_split(e,argv[2],NULL)>0);
     DtsBufferInfo b;dts_engine_buffer_info(e,&b);
@@ -20,8 +20,8 @@ int main(int argc,char **argv) {
       FILE *out=mode==0 && i==0?fopen(argv[3],"wb"):NULL;
       if(mode==0 && i==0)assert(out);
       assert(drain_split(e,argv[2],out)==200);if(out)fclose(out);
-      check(e,dts_engine_audio(e,3,0,6.4));assert(drain_split(e,argv[2],NULL)>0);
-      check(e,dts_engine_audio(e,2,0,3.2));assert(drain_split(e,argv[2],NULL)>0);
+      check(e,dts_engine_open(e,argv[1],"",3,0,6.4));assert(drain_split(e,argv[2],NULL)>0);
+      check(e,dts_engine_open(e,argv[1],"",2,0,3.2));assert(drain_split(e,argv[2],NULL)>0);
     }
     check(e,dts_engine_open(e,argv[1],"",-1,0,6.4));assert(drain_split(e,argv[2],NULL)>0);
     dts_engine_cancel(e);assert(dts_engine_seek(e,0)<0);dts_engine_destroy(e);

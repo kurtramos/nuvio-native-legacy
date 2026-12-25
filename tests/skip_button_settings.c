@@ -1,9 +1,12 @@
 // Compile the actual Settings tables, getters, scope and profile disk format.
+// Adapted from Matis94 Nuvio_webOS_2.0.8.6 (tests/skip_button_settings.c);
+// enum-adjacency assertion updated to this tree's append-only tail.
 #include "../src/ajustes.c"
 #include <assert.h>
 #include <unistd.h>
 static const char *fixtureDirectory;
 // Unrelated Settings catalog boundaries; no accounts, external fonts or IPTV.
+int modonoite_capacidade(void){return 0;}
 int iptv_contas(IptvConta *out,int cap){(void)out;(void)cap;return 0;}
 int legfontes_n(void){return 0;}
 int legfontes_selecionada(int slot){(void)slot;return -1;}
@@ -30,7 +33,7 @@ int main(int argc,char **argv){
   assert(argc==4);fixtureDirectory=argv[2];int mask=atoi(argv[3]);
   const int options[]={AJ_SHOW_SKIP_INTRO,AJ_SHOW_SKIP_RECAP,AJ_SHOW_SKIP_CREDITS};
   const char *keys[]={"showSkipIntroButtonLocal","showSkipRecapButtonLocal","showSkipCreditsButtonLocal"};
-  assert(AJ_SHOW_SKIP_INTRO==AJ_REMEMBER_PROFILE+1&&AJ_N==AJ_SHOW_SKIP_CREDITS+1);
+  assert(AJ_SHOW_SKIP_INTRO==AJ_REMEMBER_PROFILE+1&&AJ_SHOW_SKIP_CREDITS==AJ_SHOW_SKIP_INTRO+2);
   for(int k=0;k<3;k++){
     int op=options[k],seen=0;
     assert(valorPadrao[op]==0&&valor[op]==0&&!strcmp(CHAVE[op],keys[k]));
@@ -47,7 +50,7 @@ int main(int argc,char **argv){
     assert(perfilGravarVetor(1,valor));
     for(int k=0;k<3;k++)valor[options[k]]=k%2;
     assert(perfilGravarVetor(2,valor));
-    char legacy[256];snprintf(legacy,sizeof legacy,"%s 1\n%s 1\n",CHAVE[AJ_PULAR_ABERTURA],CHAVE[AJ_PULAR_CREDITOS]);
+    char legacy[256];snprintf(legacy,sizeof legacy,"%s 1\n%s 1\n","pularCreditosLocal","pularAberturaLocal");
     assert(dados_gravar("ajustes-p3.txt",legacy));
   }else{
     int saved[AJ_N];char present[AJ_N];memcpy(saved,valorPadrao,sizeof saved);

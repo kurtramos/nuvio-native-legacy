@@ -6,7 +6,13 @@ trap 'rm -rf "$work"' EXIT
 flags=()
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
 cc "${flags[@]}" -DNV_ASS_LIBASS -include tests/ass_pisca_gl.h -Isrc \
+<<<<<<< 2a6f33c22
   tests/legenda_idle_ass.c src/assrender.c src/fontefamilias.c src/asssinais.c src/assperf.c src/assfios.c src/memlog.c tests/ass_render_stub.c src/bidi.c \
+||||||| 20df29935
+  tests/legenda_idle_ass.c src/assrender.c src/asssinais.c src/assperf.c src/assfios.c src/memlog.c tests/ass_render_stub.c src/bidi.c \
+=======
+  tests/legenda_idle_ass.c src/assrender.c src/fontefamilias.c src/asssinais.c src/assperf.c src/assfios.c src/memlog.c tests/farol_ev_stub.c tests/ass_render_stub.c src/bidi.c src/asspeso.c \
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   $(pkg-config --cflags --libs libass sdl2) -pthread -lm \
   -Wno-deprecated-declarations -Wno-macro-redefined -o "$work/test"
 # sdl2-compat finds SDL3 beside the executable under ASan on macOS.

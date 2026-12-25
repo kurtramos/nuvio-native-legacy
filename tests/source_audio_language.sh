@@ -8,18 +8,16 @@ sources=()
 for source in src/*.c src/dts/*.c; do
   [[ "$source" != src/main.c && "$source" != src/streams.c ]] && sources+=("$source")
 done
-flags=(-std=gnu11 -O0 -g -Isrc)
-if [[ "$(uname -s)" == Darwin ]]; then
-  flags+=(-I/opt/homebrew/include -I/opt/homebrew/include/SDL2 -L/opt/homebrew/lib)
-  libs=(-lSDL2 -lSDL2_image -lSDL2_ttf -lz -framework OpenGL)
+flags=(-O1 -Isrc -Wno-deprecated-declarations -Wno-macro-redefined)
+libs=()
+if [ "$(uname -s)" = Darwin ]; then
+  flags+=(-I/opt/homebrew/include -I/opt/homebrew/include/SDL2)
+  libs+=(-L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf -lz -framework OpenGL)
 else
-  flags+=(-DNV_LINUX_DESKTOP)
-  read -r -a sdk_flags <<< "$(pkg-config --cflags sdl2 SDL2_image SDL2_ttf)"
-  read -r -a sdk_libs <<< "$(pkg-config --libs sdl2 SDL2_image SDL2_ttf)"
-  flags+=("${sdk_flags[@]}")
-  libs=("${sdk_libs[@]}" -lz -lGLESv2 -pthread -lm -ldl)
+  read -r -a sdk <<< "$(pkg-config --cflags sdl2 SDL2_image SDL2_ttf)"
+  read -r -a sdklibs <<< "$(pkg-config --libs sdl2 SDL2_image SDL2_ttf)"
+  flags+=("${sdk[@]}")
+  libs+=("${sdklibs[@]}" -lz -lGL -lm -lpthread -ldl)
 fi
-if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
-cc "${sources[@]}" tests/source_audio_language.c "${flags[@]}" -o "$work/test" \
-  "${libs[@]}" -Wno-deprecated-declarations
+cc "${sources[@]}" tests/source_audio_language.c -o "$work/test" "${flags[@]}" "${libs[@]}"
 NUVIO_DADOS="$work" "$work/test"

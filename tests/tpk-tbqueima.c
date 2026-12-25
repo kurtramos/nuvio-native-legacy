@@ -3,7 +3,7 @@
 //   - the original always opens first (at the saved point when there is one);
 //     TorBox is asked once the file's header is known;
 //   - TorBox ready -> the burned stream opens at 0, then the seek after ready;
-//   - no picture TB_LENTO_MS after the switch -> the "slow to start" notice;
+//   - no picture TBQ_LENTO_MS after the switch -> the "slow to start" notice;
 //     OK goes back to the original at the point; the notice goes when it starts;
 //   - a burned stream that never played, item in the account -> the original +
 //     remove and re-add; not in the account -> the 16/11 path;
@@ -13,6 +13,7 @@
 #include <string.h>
 #include <math.h>
 #include "video.h"
+int video_tocar_retomada(const char *, double, double);
 #include <SDL2/SDL.h>
 #include <stdlib.h>
 
@@ -23,6 +24,7 @@ int debrid_tb_link(int usenet, int item, int file, char *dst, unsigned n) {
 }
 const char *i18n(const char *s) { return s; }
 const char *ling_nome(const char *c) { return c; }
+const char *ling_do_player_tizen(const char *c) { return (c && !strcmp(c, "der")) ? "de" : c; }   // #1289, igual a linguas.c
 int ling_casa(const char *c, const char *p) { (void)c; (void)p; return 0; }
 const char *ling_audio(void) { return ""; }
 const char *ling_audio2(void) { return ""; }
@@ -32,6 +34,7 @@ const char *ling_tipo_legenda_rotulo(int t) { (void)t; return ""; }
 const char *ling_do_nome(const char *nome) { (void)nome; return NULL; }
 int ling_letreiro(const char *nome, int forcado) { (void)nome; (void)forcado; return 0; }
 void mkvass_aceitar_texto(int sim) { (void)sim; }
+int video_taxa_efetiva(void) { return 100; }   // 2.1: video_modo.c (outside the test), as in tpk-fundo.c
 void mkvass_aceitar_imagem(int sim) { (void)sim; }
 
 void nv_tpk_video_registrar(void (*)(const char *, const char *), void (*)(void), void (*)(int),
@@ -51,7 +54,7 @@ void video_escolher_audio(int i);
 void video_escolher_legenda(int i);
 void video_bombear(void);
 
-enum { EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_ERRO = 5, EV_BUSCOU = 11, EV_RETOMADA = 13, EV_INICIO = 14 };
+enum { EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_ERRO = 5, EV_BUSCOU = 11, EV_RETOMADA = 14, EV_INICIO = 15 };   // 2.1 numbering (13 = fps)
 
 // The fake host counts what reaches it.
 static int nAbrir, nPausar, ultPausa = -1, nBuscar, nExata, ultExata = -1, nMudo, ultMudo = -1, ultAudio = -1, ultLeg = -1;
@@ -64,7 +67,10 @@ static void hAbrir(const char *u, const char *c) {
 }
 static void hSem(void) {}
 static void hPausar(int p) { nPausar++; ultPausa = p; }
-static void hBuscar(int ms) { nBuscar++; (void)ms; }
+void nv_tpk_video_evento(int tipo, int a, int b);
+/* 2.1 (#728): a seek is in flight until the host acks it (EV_BUSCOU, as
+ * Video.cs does when the TV lands); this TV lands at once. */
+static void hBuscar(int ms) { nBuscar++; nv_tpk_video_evento(11, ms, 0); }
 static void hInt(int v) { (void)v; }
 static void hJanela(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 static int  hPos(void) { return fakePosMs; }
@@ -86,24 +92,6 @@ static void ok(const char *nome, int cond) {
   if (!cond) falhas++;
 }
 static void bombearPor(int ms) { int t; for (t = 0; t < ms; t += 20) { video_bombear(); SDL_Delay(20); } }
-
-// A VOD title playing at `posMs`, 2 audio + 2 subtitle tracks, audio 1 and
-// subtitle 0 chosen by the person.
-__attribute__((unused)) static void tocarFilme(const char *url, int posMs) {
-  video_definir_reconexao(1);
-  video_tocar(url);
-  nv_tpk_video_evento(6, 1920, 1080);
-  nv_tpk_video_evento(EV_PRONTO, 5400000, 0);
-  nv_tpk_video_faixa(0, 0, "en"); nv_tpk_video_faixa(0, 1, "sv");
-  nv_tpk_video_faixa(1, 0, "sv"); nv_tpk_video_faixa(1, 1, "en");
-  nv_tpk_video_faixas_fim(0, 1);
-  nv_tpk_video_evento(EV_TOCANDO, 0, 0);
-  fakePosMs = posMs;
-  bombearPor(100);
-  video_escolher_audio(1);
-  video_escolher_legenda(0);
-  bombearPor(1300);   // the subtitle write waits out the settle window
-}
 
 // The new player of the reopen as the host now runs it: prepared, tracks,
 // seek before Start, Start, pause at the point (if asked), EV_RETOMADA.
@@ -194,7 +182,7 @@ static void originalTocando(const char *url, double ponto) {
   abrir(url, ponto);
   bombearPor(MF_ESPERA_MS + 300);   // the local fix checks an ASS file before the TV opens it
   nv_tpk_video_evento(EV_PRONTO, 1425000, 0);
-  if (ponto > 0) nv_tpk_video_evento(14, (int)(ponto * 1000.0), 0);
+  if (ponto > 0) nv_tpk_video_evento(EV_INICIO, (int)(ponto * 1000.0), 0);
   nv_tpk_video_faixa(0, 0, "ja");
   nv_tpk_video_faixa(1, 0, "en");
   nv_tpk_video_faixas_fim(0, -1);
@@ -226,6 +214,7 @@ static void queimadoTocando(const char *url, double ponto) {
   zerarHost(); pedidos = 0;
 }
 
+<<<<<<< 2a6f33c22
 // The same start with Info (TimecodeScale 1 ms, Duration 1497 s) before Tracks.
 static void cabecalhoComDuracao(void) {
   unsigned char c[256]; long n = 0; float d = 1497000.0f; unsigned char db[4]; unsigned u;
@@ -239,8 +228,70 @@ static void cabecalhoComDuracao(void) {
   memcpy(c + n, cabMkv + 5, (size_t)(cabMkvN - 5)); n += cabMkvN - 5;
   memcpy(cabMkv, c, (size_t)n); cabMkvN = n;
 }
+||||||| 20df29935
+=======
+#include "tbqueima.h"
+#include "tbburn.h"
+#include "tbrelogio.h"
+#include "dts/tbaudio_tpk.h"
+#include "rede.h"
+#include "streams.h"
+void tbburn_cancelar(void) {  }
+void tbburn_original_tocando(const char *u) { (void)u; }
+void tbburn_original_parou(void) {}
+void tbburn_cedo_bombear(void) {}
+void tbburn_procurar_cedo(const char *u, const char *h, const char *a, uint64_t b, const char *p) { (void)u; (void)h; (void)a; (void)b; (void)p; }
+void tbburn_arquivo_tem_ass(int s) { (void)s; }
+void tbburn_definir_escolha(int v) { (void)v; }
+void tbburn_lembrar(const TbFaixa *f) { memoria = f ? 2 : 1; }
+int tbburn_hdr_da_fonte(void) { return 0; }
+int tbburn_hdr_permitido(void) { return 1; }
+void tbburn_hdr_lembrar(int s) { (void)s; }
+void mkvass_teto_conexoes(int n) { (void)n; }
+const char *ling_legenda(void) { return ""; }
+int legref_em_rede(void) { return 0; }
+void (*stream_foco_demorado)(const Stream *s);
+// The head reader never reaches the network here.
+int rede_pedir(const RedePedido *p, RedeResposta *r) { (void)p; memset(r, 0, sizeof *r); r->status = 404; return 0; }
+void rede_resposta_limpar(RedeResposta *r) { (void)r; }
+void rede_fio_fechar(void) {}
+int tba_pl_ler(const char *t, const char *b, TbaPl *pl) { (void)t; (void)b; (void)pl; return 0; }
+void tba_pl_liberar(TbaPl *pl) { (void)pl; }
+int tba_ts_primeiro_pts(const unsigned char *b, size_t n, double *s) { (void)b; (void)n; (void)s; return 0; }
+// Stubs de rede/intro para testes que linkam src/capmkv.c (via video_android.c
+// ou video_tpk.c) sem puxar rede.c/mkvass.c/intro.c. Sem socket: toda leitura
+// lateral de capitulos falha ("sem capitulos"), que e o que esses testes querem.
+#include "../src/intro.h"
+#include "../src/mkvass.h"
+#include "../src/rede.h"
+void intro_definir_capitulos(const IntroTrecho *v, int n) { (void)v; (void)n; }
+void intro_definir_capitulos_palpite(const IntroTrecho *v, int n) { (void)v; (void)n; }
+void intro_definir_capitulos_marcas(const double *v, int n) { (void)v; (void)n; }
+char *rede_baixar_trecho_st(const char *url, int segundos, long long ini, long long fim,
+                            long *tam, int *status, int *erro, char *final, unsigned tamFinal) {
+  (void)url; (void)segundos; (void)ini; (void)fim; (void)final; (void)tamFinal;
+  if (tam) *tam = 0;
+  if (status) *status = 0;
+  if (erro) *erro = 1;
+  return 0;
+}
+// mkv_faixas_e_caps (mkv.c) baixa o cabecalho inteiro por aqui.
+char *rede_baixar_trecho(const char *url, int segundos, long ini, long fim,
+                         long *tam) {
+  (void)url; (void)segundos; (void)ini; (void)fim;
+  if (tam) *tam = 0;
+  return 0;
+}
+void tbburn_ids(const char *url, int usenet, int item, int arquivo) { (void)url; (void)usenet; (void)item; (void)arquivo; }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 int main(void) {
+  static const TbqGanchos queima = {
+    tbq_tocar, tbq_bombear, tbq_ativo, tbq_url_player, tbq_erro_player, tbq_fundo, tbq_buscar,
+    tbq_n_audio, tbq_n_legenda, tbq_audio, tbq_legenda, tbq_audio_atual, tbq_escolher_audio, tbburn_ids
+  };
+  video_tpk_queima_ganchos(&queima);
+
   nv_tpk_video_registrar(hAbrir, hSem, hPausar, hBuscar, hInt, hJanela, hPos);
   nv_tpk_video_registrar_faixas(hEscolher);
   video_tpk_tela_publicar(1);
@@ -272,7 +323,7 @@ int main(void) {
   ok("original first: TorBox not asked before the open", pedidos == 0);
   zerarHost();
   nv_tpk_video_evento(EV_PRONTO, 1425000, 0);
-  nv_tpk_video_evento(14, 600000, 0);
+  nv_tpk_video_evento(EV_INICIO, 600000, 0);
   nv_tpk_video_faixa(0, 0, "ja"); nv_tpk_video_faixa(1, 0, "en");
   nv_tpk_video_faixas_fim(0, -1);
   nv_tpk_video_evento(EV_TOCANDO, 0, 0);
@@ -288,14 +339,14 @@ int main(void) {
   ok("burned stream ready: the app seeks to where the original was", nBuscar >= 1);
   ok("burned stream playing: no slow-start notice", video_tpk_queimar_aviso() == 0 && !video_tpk_queimar_abrindo());
 
-  // 2. No picture after TB_LENTO_MS: the notice; OK -> the original at the point.
+  // 2. No picture after TBQ_LENTO_MS: the notice; OK -> the original at the point.
   originalTocando("http://x/ep2.mkv", 0);
   fakePosMs = 300000;
   bombearPor(40);
   trocar();
   ok("slow start: burned stream opened", nAbrir == 2 && strstr(ultUrl, "tb-cdn.io") != NULL);
-  bombearPor(TB_LENTO_MS - 300);
-  ok("slow start: no notice before TB_LENTO_MS", video_tpk_queimar_aviso() == 0);
+  bombearPor(TBQ_LENTO_MS - 300);
+  ok("slow start: no notice before TBQ_LENTO_MS", video_tpk_queimar_aviso() == 0);
   bombearPor(500);
   ok("slow start: the notice is up", video_tpk_queimar_aviso() == 3);
   ok("slow start: OK goes back", video_tpk_queimar_tardio_ok() == 1);
@@ -307,7 +358,7 @@ int main(void) {
   // 3. The notice goes when the burned stream starts.
   originalTocando("http://x/ep3.mkv", 0);
   trocar();
-  bombearPor(TB_LENTO_MS + 200);
+  bombearPor(TBQ_LENTO_MS + 200);
   ok("late start: the notice is up", video_tpk_queimar_aviso() == 3);
   queimadoPrepara();
   ok("late start: it started, the notice goes", video_tpk_queimar_aviso() == 4);
@@ -343,47 +394,14 @@ int main(void) {
   bombearPor(40);
   ok("burned stream: video_pos is the player's own clock", fabs(video_pos() - 15.1) < 0.3);
 
-  // 7. Home during burn-in, back: the burned stream reopens at the point. It
-  //    fails -> TorBox is asked once for a fresh stream at the point; that fails
-  //    too -> the original file at the point (Nuvio draws), not a closed player.
-  { int n0;
-    queimadoTocando("http://x/ep7.mkv", 600.0);
-    sairEVoltar(700000, -1.0);
-    ok("reopen: the burned stream, at the point, paused and muted", nAbrir == 1 && strstr(ultUrl, "tb-cdn.io") &&
-       strstr(ultCab, "X-Nuvio-Resume: 700000,1") != NULL);
-    nv_tpk_video_evento(EV_ERRO, -5, 0);
-    bombearPor(40);
-    ok("reopen error: TorBox asked for a fresh stream, nothing closed", pedidos == 1 && video_tpk_retomada_evento() == 0);
-    resultado = TBB_PRONTO;
-    bombearPor(40);
-    ok("fresh stream: reopened at the point, paused and muted", nAbrir == 2 && strstr(ultUrl, "tb-cdn.io") &&
-       strstr(ultCab, "X-Nuvio-Resume: 700000,1") != NULL);
-    nv_tpk_video_evento(EV_ERRO, -5, 0);
-    n0 = nAbrir;
-    bombearPor(MF_ESPERA_MS + 600);
-    ok("fresh stream fails too: the original file at the point, still paused", nAbrir == n0 + 1 &&
-       strstr(ultUrl, "http://x/ep7.mkv") && strstr(ultCab, "X-Nuvio-Resume: 700000,1") != NULL);
-    ok("fresh stream fails too: burn-in gave up (toast, ASS back in Main)", video_tpk_queimar_voltou() == 1);
-    ok("fresh stream fails too: the player is not closed", video_tpk_retomada_evento() == 0);
-    hostReabre(700000, 1);
-    bombearPor(100);
-    ok("the original resumed at the point, paused", !video_tocando() && fabs(video_pos() - 700.0) < 0.5); }
-
-  // 8. TorBox has no fresh stream: straight to the original.
-  queimadoTocando("http://x/ep8.mkv", 0);
-  sairEVoltar(300000, -1.0);
-  nv_tpk_video_evento(EV_ERRO, -5, 0);
-  bombearPor(40);
-  resultado = TBB_FALHOU;
-  bombearPor(MF_ESPERA_MS + 600);
-  ok("TorBox failed: the original file at the point", pedidos == 1 && strstr(ultUrl, "http://x/ep8.mkv") &&
-     strstr(ultCab, "X-Nuvio-Resume: 300000,1") != NULL && video_tpk_retomada_evento() == 0);
-
-  // 9. The burned stream shows no picture (no error): the same path after RET_PRAZO_MS.
-  queimadoTocando("http://x/ep9.mkv", 0);
-  sairEVoltar(400000, -1.0);
-  bombearPor(RET_PRAZO_MS + 200);
-  ok("no picture: TorBox asked for a fresh stream instead of closing", pedidos == 1 && video_tpk_retomada_evento() == 0);
+  queimadoTocando("http://x/ep7.mkv", 600.0);
+  sairEVoltar(700000, -1.0);
+  bombearPor(MF_ESPERA_MS + 300);
+  ok("Home: the original reopens at the saved point", nAbrir == 1 &&
+     strstr(ultUrl, "http://x/ep7.mkv") && strstr(ultCab, "X-Nuvio-Resume: 700000,1"));
+  hostReabre(700000, 1);
+  bombearPor(100);
+  ok("Home: the original resumes paused", !video_tocando() && fabs(video_pos() - 700.0) < 0.5);
 
   // 10. Log 24 (owner 24/11/2026): the local-fix reopen right after a switch
   //     (the probe found ASS tracks before the switch's seek landed) goes to

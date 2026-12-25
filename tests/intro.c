@@ -30,6 +30,7 @@
 #include "../src/rede.h"
 #include "nvtmp.h"
 static char dadosTeste[NVT_MAX];
+double video_creditos(void) { return 0.0; }  // stub forte: capmkv declara fraco e o linker macOS nao zera
 const char *dados_dir(void){return dadosTeste;}
 char *dados_caminho(char *dst,unsigned cap,const char *nome) {
   if(!dadosTeste[0] || !nome || !nome[0])return NULL;
@@ -38,6 +39,36 @@ char *dados_caminho(char *dst,unsigned cap,const char *nome) {
 void dados_fs_travar(void){}
 void dados_fs_liberar(void){}
 void dados_marcar_sujo(int leve){(void)leve;}
+int dados_gravar(const char *nome, const char *conteudo) {
+  char path[NVT_MAX]; FILE *f;
+  if (!dados_caminho(path, sizeof path, nome)) return 0;
+  f = fopen(path, "w");
+  if (!f) return 0;
+  fputs(conteudo ? conteudo : "", f);
+  fclose(f);
+  return 1;
+}
+char *dados_ler(const char *nome) {
+  char path[NVT_MAX]; FILE *f; long n; char *buf;
+  if (!dados_caminho(path, sizeof path, nome)) return NULL;
+  f = fopen(path, "rb");
+  if (!f) return NULL;
+  fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+  buf = malloc((size_t)n + 1);
+  assert(buf);
+  assert(fread(buf, 1, (size_t)n, f) == (size_t)n);
+  buf[n] = 0;
+  fclose(f);
+  return buf;
+}
+int dados_apagar(const char *nome) {
+  char path[NVT_MAX];
+  if (!dados_caminho(path, sizeof path, nome)) return 0;
+  return remove(path) == 0;
+}
+void dados_uuid(char *dst, unsigned n) {
+  snprintf(dst, n, "123e4567-e89b-42d3-a456-426614174000");
+}
 static int fakeBuscar(const char *,char **,int *);
 // Simkl desligado (client_id vazio) em todo o teste, menos no caso que o liga.
 #include "../src/segfontes.h"
@@ -235,8 +266,14 @@ static void testarBackup(void){
   double fim;int tipo;
   assert(intro_auto_ativo(2910,&fim,&tipo)&&tipo==INTRO_CREDITOS&&fim==2960);
   assert(intro_auto_pular(tipo,fim,3000,0,0,1));
+  { double iniAtivo=0.0; int tipoAtivo=0, arqAtivo=-1;
+    assert(intro_ativo_inicio(25.0,&iniAtivo,NULL,&tipoAtivo,&arqAtivo,NULL,NULL));
+    assert(tipoAtivo==INTRO_ABERTURA&&iniAtivo==20.0&&arqAtivo==0); }
   IntroTrecho cap={30,90,INTRO_ABERTURA,0};intro_definir_capitulos(&cap,1);
   n=intro_trechos(v,8);assert(achar(v,n,INTRO_ABERTURA)->inicio==30);
+  { double iniAtivo=0.0; int tipoAtivo=0, arqAtivo=-1;
+    assert(intro_ativo_inicio(35.0,&iniAtivo,NULL,&tipoAtivo,&arqAtivo,NULL,NULL));
+    assert(tipoAtivo==INTRO_ABERTURA&&iniAtivo==30.0&&arqAtivo==1); }
 
   intro_pedir_ids("tt9900002",0,1,2,0,0);assert(esperar(3)==3);
   n=intro_trechos(v,8);assert(achar(v,n,INTRO_ABERTURA)->inicio==20);
@@ -265,6 +302,7 @@ static void testarBackup(void){
   // FILME (D6/D13, como o Nuvio TV): com algo da rede, a rede vence inteira e o
   // capitulo de creditos do arquivo nao a substitui. Sem nada da rede, vale.
   { // Inception: o TheIntroDB so tem a abertura (0-38 s).
+    intro_definir_duracao(8880.0,1);   // a duracao real do filme, nao a do caso anterior
     intro_pedir_ids("tt1375666",0,0,0,0,0);assert(esperar(1)>=1);
     n=intro_trechos(v,8);assert(achar(v,n,INTRO_ABERTURA)&&!achar(v,n,INTRO_CREDITOS));
     IntroTrecho capf={8000,0,INTRO_CREDITOS,0};intro_definir_capitulos(&capf,1);
@@ -603,6 +641,22 @@ int main(int argc,char **argv) {
     intro_pedir_ids("tt0903747", 0, 1, 1, 0, 0);
     assert(esperar(2) == 2);
     puts("ok  resposta 500 nao e guardada como vazia");
+    // Mesmo episodio em outro arquivo: capitulos antigos nao sobrevivem.
+    { int origem;
+      IntroTrecho cap = {30, 120, INTRO_ABERTURA};
+      intro_definir_capitulos(&cap, 1);
+      assert(intro_marcas("tt0903747", 1, 1, &origem) ==
+             ((1 << (INTRO_ABERTURA - 1)) | (1 << (INTRO_CREDITOS - 1))));
+      assert(origem == (INTRO_O_CAPITULOS | INTRO_O_THEINTRODB));
+      intro_desligar();
+      intro_pedir("tt0903747", 1, 1);
+      assert(esperar(2) == 2);
+      nt = intro_trechos(t, 8);
+      assert(achar(t, nt, INTRO_ABERTURA)->inicio != cap.inicio);
+      assert(intro_marcas("tt0903747", 1, 1, &origem));
+      assert(origem == INTRO_O_THEINTRODB);
+      puts("ok  trocar arquivo descarta origem dos capitulos antigos");
+    }
     // A DURACAO CHEGA: pede de novo com duration_ms (uma vez por mudanca).
     intro_definir_duracao(3481.0, 0);
     usleep(200000);
@@ -765,6 +819,20 @@ int main(int argc,char **argv) {
       intro_shot_definir(t, 2); intro_definir_duracao(1440.0, 0);
       assert(intro_cena_pos(1440.0, &a0, &b0, &ex) && mesmoSeg(a0, 1380.0) && mesmoSeg(b0, 1410.0) && !ex);
       assert(intro_botao(1310.0, 9100.0, 0, 0, &fim, &tipo) && tipo == INTRO_CREDITOS && mesmoSeg(fim, 1380.0)); }
+    { IntroTrecho t[2] = {{1300.0, 0.0, INTRO_CREDITOS, 0}, {1410.0, 0.0, INTRO_PREVIA, 0}};
+      double ini0 = 0, fim0 = 0; int tp0 = 0, arq0 = -1;
+      intro_shot_definir(t, 2); intro_definir_duracao(1440.0, 0);
+      assert(intro_ativo_inicio(1310.0, &ini0, &fim0, &tp0, &arq0, NULL, NULL));
+      assert(tp0 == INTRO_CREDITOS && mesmoSeg(ini0, 1300.0) && mesmoSeg(fim0, 1410.0)); }
+    { static const double pm[] = {0.0, 1410.0};
+      IntroTrecho t[2] = {{1300.0, 0.0, INTRO_CREDITOS, 0}, {1412.0, 0.0, INTRO_PREVIA, 0}};
+      double ini0 = 0, fim0 = 0, cru0 = -1.0; int tp0 = 0, arq0 = -1, fimArq0 = -1;
+      intro_definir_capitulos_marcas(pm, 2);
+      intro_shot_rede(t, 2, NULL, 0); intro_definir_duracao(1440.0, 0);
+      assert(intro_ativo_inicio(1310.0, &ini0, &fim0, &tp0, &arq0, &fimArq0, &cru0));
+      assert(tp0 == INTRO_CREDITOS && mesmoSeg(ini0, 1300.0) && mesmoSeg(fim0, 1410.0));
+      assert(arq0 == 0 && fimArq0 == 1 && cru0 == 0.0);
+      intro_definir_capitulos_marcas(NULL, 0); }
     // Sobra sem nada dizendo o que e (AniSkip, 42 s): na duvida e cena (gag de
     // 30 s existe). So nome ou fonte faz dela uma previa.
     { IntroTrecho t[1] = {{1320.0, 1410.0, INTRO_CREDITOS, 1}};
@@ -804,6 +872,60 @@ int main(int argc,char **argv) {
         assert(achar(t, nt2, INTRO_ABERTURA)->inicio == 45 && achar(t, nt2, INTRO_ABERTURA)->fim == 135); }
       intro_definir_capitulos_marcas(NULL, 0); intro_desligar();
       puts("ok  casar com capitulo: OP/ED/previa da fonte viram o capitulo de mesma duracao; resumo fica"); }
+    // TASK S1E2 (LG, 04/12): the file's only chapter, "Credits", starts at
+    // 7131.5 s of a 3569 s file. It replaced TheIntroDB's credits (3441-3562 s)
+    // and was then refused as past the end: no credits marker at all.
+    { IntroTrecho rd[1] = {{3441, 3562, INTRO_CREDITOS, 0, 0}};
+      IntroTrecho fora = {7131.5, 0, INTRO_CREDITOS, 0, 1}, dentro = {3450, 0, INTRO_CREDITOS, 0, 1};
+      IntroTrecho t[8]; int nt2, k, deRede;
+      intro_desligar(); intro_definir_capitulos_palpite(NULL, 0); intro_definir_capitulos_marcas(NULL, 0);
+      // Chapters first, duration later (the order seen on the TV).
+      intro_definir_duracao(0.0, 0);
+      intro_shot_rede(rd, 1, NULL, 0);
+      intro_definir_capitulos(&fora, 1);
+      nt2 = intro_trechos(t, 8);
+      for (k = deRede = 0; k < nt2; k++) if (t[k].tipo == INTRO_CREDITOS && t[k].inicio == 3441) deRede = 1;
+      assert(!deRede);                              // unknown duration: as before
+      intro_definir_duracao(3569.0, 0);             // the duration arrives: merged again
+      nt2 = intro_trechos(t, 8);
+      for (k = deRede = 0; k < nt2; k++) if (t[k].tipo == INTRO_CREDITOS && t[k].inicio == 3441) deRede = 1;
+      assert(deRede && intro_creditos_seg() == 3441);
+      intro_definir_duracao(3569.0, 0);             // nothing changed: same result
+      assert(intro_creditos_seg() == 3441);
+      // Duration known first: same result.
+      intro_desligar(); intro_definir_duracao(3569.0, 0);
+      intro_shot_rede(rd, 1, NULL, 0); intro_definir_capitulos(&fora, 1);
+      assert(intro_creditos_seg() == 3441);
+      // A credits chapter INSIDE the file still replaces the source's.
+      intro_definir_capitulos(&dentro, 1);
+      assert(intro_creditos_seg() == 3450);
+      nt2 = intro_trechos(t, 8);
+      for (k = deRede = 0; k < nt2; k++) if (t[k].tipo == INTRO_CREDITOS && t[k].inicio == 3441) deRede = 1;
+      assert(!deRede);
+      intro_definir_capitulos(NULL, 0); intro_desligar();
+      puts("ok  capitulo de creditos depois do fim do arquivo nao substitui o TheIntroDB (Task T1E2)"); }
+    // TASK S1E3 (LG, 04/12): "Credits" 3605.7 s, then "Chapter 2" at 3724.8 s
+    // in a 3688 s file, so the credits chapter ends 37 s after the file. It
+    // replaced TheIntroDB's 3559-3681 s and was then refused ("fim alem da
+    // duracao"): no "Skip credits" button.
+    { IntroTrecho rd[1] = {{3559, 3681, INTRO_CREDITOS, 0, 0}};
+      IntroTrecho longo = {3605.7, 3724.8, INTRO_CREDITOS, 0, 1}, folga = {3605.7, 3697.0, INTRO_CREDITOS, 0, 1};
+      IntroTrecho t[8]; int nt2, k, deRede;
+      intro_desligar(); intro_definir_capitulos_palpite(NULL, 0); intro_definir_capitulos_marcas(NULL, 0);
+      intro_definir_duracao(0.0, 0);
+      intro_shot_rede(rd, 1, NULL, 0);
+      intro_definir_capitulos(&longo, 1);
+      assert(intro_creditos_seg() == 0.0);          // unknown duration: as before
+      intro_definir_duracao(3688.0, 0);             // the duration arrives: merged again
+      nt2 = intro_trechos(t, 8);
+      for (k = deRede = 0; k < nt2; k++) if (t[k].tipo == INTRO_CREDITOS && t[k].inicio == 3559) deRede = 1;
+      assert(deRede && intro_creditos_seg() == 3559);
+      // Within valido()'s 10 s slack (ends at 3697 s of 3688 s): the chapter
+      // fits and still replaces TheIntroDB.
+      intro_definir_capitulos(&folga, 1);
+      assert(intro_creditos_seg() == 3605.7);
+      intro_definir_capitulos(NULL, 0); intro_desligar();
+      puts("ok  capitulo de creditos que acaba depois do fim do arquivo nao substitui o TheIntroDB (Task T1E3)"); }
     // LOG DA C9 (tt1655610 S01E02): Intro 0, OP 30.9, Part A, Part B, ED 1204,
     // Part C 1294, Next Time 1416, fim 1436. O ED sobra 232 s (> janela de 215 s)
     // e era recusado: sem botao, e o cartao caia na estimativa (1386 s).
@@ -830,6 +952,12 @@ int main(int argc,char **argv) {
       assert(!intro_cena_pos(1421.0, NULL, NULL, NULL));     // 11 s: logo/toco, nao cena
       intro_definir_duracao(1427.0, 0);
       assert(intro_cena_pos(1427.0, NULL, NULL, NULL));      // 17 s: cena
+      intro_desligar(); }
+    // Cena EXPLICITA curta vale: o marcador diz o que e, o tamanho nao importa.
+    { IntroTrecho t2[2] = {{1320, 1410, INTRO_CREDITOS, 0, 0}, {1410, 1421, INTRO_POS_CREDITOS, 0, 0}};
+      double a2 = 0, b2 = 0; int ex2 = 0;
+      intro_shot_definir(t2, 2); intro_definir_duracao(1421.0, 0);
+      assert(intro_cena_pos(1421.0, &a2, &b2, &ex2) && a2 == 1410 && b2 == 1421 && ex2);
       intro_desligar(); }
     puts("ok  encerramento: capitulo do arquivo sem guarda; fonte medida pelo fim (ED - Part C - Next time)");
     assert(!intro_botao(1470.0, 9020.0, 0, 0, &fim, &tipo) || tipo != INTRO_PREVIA);
@@ -886,40 +1014,6 @@ int main(int argc,char **argv) {
     assert(na == 2 && a[0].ani == 1 && a[0].inicio == 10.0);   // OP do AniSkip fica
     assert(a[1].tipo == INTRO_CREDITOS && a[1].ani == 0);      // ED vem do TheIntroDB
     puts("ok  fontes completam por tipo, com origem por trecho"); }
-  // Manual visibility is independent for every segment and OSD/focus state.
-  // Hidden markers remain available to automatic skip and credits detection.
-  {
-    IntroTrecho markers[]={{10,90,INTRO_ABERTURA,0},{0,8,INTRO_RESUMO,0},{2850,2900,INTRO_CREDITOS,0}};
-    const double positions[]={40,4,2860};
-    const int types[]={INTRO_ABERTURA,INTRO_RESUMO,INTRO_CREDITOS};
-    for(int mask=0;mask<8;mask++)for(int osd=0;osd<2;osd++)for(int focused=0;focused<2;focused++)
-      for(int k=0;k<3;k++){
-        intro_shot_definir(markers,3);intro_definir_duracao(3000,0);
-        double end=-1;int type=-1,enabled=!!(mask&(1<<k));
-        assert(intro_botao_config(positions[k],100,osd,focused,&end,&type,mask&1,mask&2,mask&4)==enabled);
-        assert(intro_botao_visivel(NULL,NULL)==enabled);
-        if(enabled)assert(type==types[k]&&end==markers[k].fim);
-        else assert(end==-1&&type==-1);
-        assert(intro_ativo(positions[k],&end,&type)&&type==types[k]);
-        assert(intro_creditos_seg()==2850);
-        assert(intro_auto_pular(types[k],markers[k].fim,3000,1,1,1));
-      }
-    intro_shot_definir(markers,3);intro_definir_duracao(3000,0);
-    assert(intro_botao_config(40,100,0,0,NULL,NULL,1,1,1));
-    assert(!intro_botao_config(40,101,1,1,NULL,NULL,0,1,1));
-    assert(!intro_botao_visivel(NULL,NULL)); // no stale actionable button
-    assert(intro_botao_config(40,102,0,0,NULL,NULL,1,1,1));
-    assert(!intro_botao_config(40,113,0,0,NULL,NULL,1,1,1));
-    assert(intro_botao_config(40,114,1,0,NULL,NULL,1,1,1));
-    intro_botao_esconder(115);assert(!intro_botao_visivel(NULL,NULL));
-    // An overlapping disabled intro must not block an enabled recap.
-    markers[1]=(IntroTrecho){20,70,INTRO_RESUMO,0};
-    intro_shot_definir(markers,3);intro_definir_duracao(3000,0);
-    double end;int type;
-    assert(intro_botao_config(40,200,0,0,&end,&type,0,1,0)&&type==INTRO_RESUMO&&end==70);
-    assert(intro_botao(40,201,0,0,&end,&type)&&type==INTRO_ABERTURA); // compatibility wrapper
-    puts("ok  independent intro/recap/outro button visibility: all 8 combinations, OSD/focus, live toggles, timers, overlap and unchanged markers/automatic skips");
-  }
   // Simkl so para serie com evidencia de anime do TMDB: sem ela o TheIntroDB
   // (a fonte de quem nao e anime) esperava a busca no Simkl a cada temporada.
   { simklCid = "cid-teste"; segfontes_definir_buscador(simklFake); segfontes_limpar_cache();
@@ -946,6 +1040,61 @@ int main(int argc,char **argv) {
     { char c[NVT_MAX]; usleep(300000);   // o anime sem MAL caiu na Fribb, que grava o indice
       if (dados_caminho(c, sizeof c, "anime-fribb.idx")) unlink(c); }
     puts("ok  Simkl: serie sem evidencia de anime nao pergunta; anime pergunta"); }
+  // Manual visibility is independent for every segment and OSD/focus state.
+  // Hidden markers remain available to automatic skip and credits detection.
+  {
+    IntroTrecho markers[]={{10,90,INTRO_ABERTURA,0},{0,8,INTRO_RESUMO,0},{2850,2900,INTRO_CREDITOS,0}};
+    const double positions[]={40,4,2860};
+    const int types[]={INTRO_ABERTURA,INTRO_RESUMO,INTRO_CREDITOS};
+    for(int mask=0;mask<8;mask++)for(int osd=0;osd<2;osd++)for(int focused=0;focused<2;focused++)
+      for(int k=0;k<3;k++){
+        intro_shot_definir(markers,3);intro_definir_duracao(3000,0);
+        double end=-1;int type=-1,enabled=!!(mask&(1<<k));
+        assert(intro_botao_config(positions[k],100,osd,focused,&end,&type,mask&1,mask&2,mask&4,0)==enabled);
+        assert(intro_botao_visivel(NULL,NULL)==enabled);
+        if(enabled)assert(type==types[k]&&end==markers[k].fim);
+        else assert(end==-1&&type==-1);
+        assert(intro_ativo(positions[k],&end,&type)&&type==types[k]);
+        assert(intro_creditos_seg()==2850);
+        assert(intro_auto_pular(types[k],markers[k].fim,3000,1,1,1));
+      }
+    intro_shot_definir(markers,3);intro_definir_duracao(3000,0);
+    assert(intro_botao_config(40,100,0,0,NULL,NULL,1,1,1,0));
+    assert(!intro_botao_config(40,101,1,1,NULL,NULL,0,1,1,0));
+    assert(!intro_botao_visivel(NULL,NULL)); // no stale actionable button
+    assert(intro_botao_config(40,102,0,0,NULL,NULL,1,1,1,0));
+    assert(!intro_botao_config(40,113,0,0,NULL,NULL,1,1,1,0));
+    assert(intro_botao_config(40,114,1,0,NULL,NULL,1,1,1,0));
+    intro_botao_esconder(115);assert(!intro_botao_visivel(NULL,NULL));
+    // An overlapping disabled intro must not block an enabled recap.
+    markers[1]=(IntroTrecho){20,70,INTRO_RESUMO,0};
+    intro_shot_definir(markers,3);intro_definir_duracao(3000,0);
+    double end;int type;
+    assert(intro_botao_config(40,200,0,0,&end,&type,0,1,0,0)&&type==INTRO_RESUMO&&end==70);
+    assert(intro_botao(40,201,0,0,&end,&type)&&type==INTRO_ABERTURA); // compatibility wrapper
+    puts("ok  independent intro/recap/outro button visibility: all 8 combinations, OSD/focus, live toggles, timers, overlap and unchanged markers/automatic skips");
+  }
+  // #342: "Pular cena" button on post-credits segments, gated by its own toggle.
+  {
+    IntroTrecho markers[]={{5700,5750,INTRO_POS_CREDITOS,0}};
+    intro_shot_definir(markers,1);intro_definir_duracao(6000,0);
+    double end=-1;int type=-1;
+    // Toggle off: no button, no visible skip target, automatic skip ignores it.
+    assert(!intro_botao_config(5710,100,1,0,&end,&type,1,1,1,0));
+    assert(!intro_botao_visivel(NULL,NULL));
+    assert(!intro_ativo(5710,&end,&type));
+    assert(!intro_auto_ativo(5710,&end,&type));
+    // Toggle on: the button appears inside the window, reports POS_CREDITOS and the segment end.
+    assert(intro_botao_config(5710,101,1,0,&end,&type,1,1,1,1));
+    assert(type==INTRO_POS_CREDITOS&&end==5750);
+    assert(intro_botao_visivel(&end,&type)&&end==5750&&type==INTRO_POS_CREDITOS);
+    // Focus keeps it on screen; outside the window it is gone.
+    assert(intro_botao_config(5710,200,0,1,&end,&type,1,1,1,1));
+    assert(!intro_botao_config(5800,201,1,0,NULL,NULL,1,1,1,1));
+    // The automatic path still never skips a post-credits scene.
+    assert(!intro_auto_ativo(5710,&end,&type));
+    puts("ok  post-credits scene button: toggle off hides it, toggle on shows it with POS_CREDITOS type and segment end, focus/osd/timers, automatic skip untouched");
+  }
   assert(!rmdir(dadosTeste));
   puts("intro: tudo ok");
   // #329/#331: pular sozinho. Assinatura: (tipo, fim, dur, abertura, resumo, creditos).

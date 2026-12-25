@@ -97,6 +97,8 @@ void legsync_auto_habilitar(int ligado);
 // Ajustes > Sincronia por audio (Android; local, padrao ligado). Barato; o
 // player chama a cada quadro. Desligar no meio para a escuta e tira o mapa.
 void legsync_audio_habilitar(int ligado);
+// The person changed the AUDIO track (app.c, faixas.c). No-op: see legsync.c.
+void legsync_audio_trocou(void);
 
 // RESERVA POR AUDIO (Android, 06/11, dono). A sincronia por audio do
 // NuvioTV-Reshaped roda na casca Kotlin (android/.../audiosync, ReservaAudio):

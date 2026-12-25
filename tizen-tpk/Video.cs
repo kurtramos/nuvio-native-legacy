@@ -33,9 +33,18 @@ namespace NuvioTpk
         [DllImport("libnuvio.so")] static extern void nv_tpk_video_registrar(IntPtr abrir, IntPtr parar, IntPtr pausar,
                                                                               IntPtr buscar, IntPtr volume, IntPtr janela, IntPtr pos);
         [DllImport("libnuvio.so")] static extern void nv_tpk_video_evento(int tipo, int a, int b);
+        [DllImport("libnuvio.so")] static extern void nv_tpk_video_registrar_geracao(IntPtr abrir);
+        [DllImport("libnuvio.so")] static extern void nv_tpk_video_registrar_busca_geracao(IntPtr buscar);
+        [DllImport("libnuvio.so")] static extern void nv_tpk_video_erro_geracao(uint ger, int codigo, int preparo);
         [DllImport("libnuvio.so")] static extern void nv_tpk_video_registrar_aspecto(IntPtr janela);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void RegistrarAspectoDel(IntPtr janela);
         public static RegistrarAspectoDel RegistrarAspecto = nv_tpk_video_registrar_aspecto;
+
+        // Marcador da amostra do farol: o devolve so leitura real do firmware.
+        // Lib antiga nao exporta (try/catch no RegistrarPosLida / no-op aqui).
+        [DllImport("libnuvio.so")] static extern void nv_tpk_video_registrar_pos_lida(IntPtr pos_lida);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void RegistrarPosLidaDel(IntPtr pos_lida);
+        public static RegistrarPosLidaDel RegistrarPosLida = nv_tpk_video_registrar_pos_lida;
 
         [DllImport("libnuvio.so")] static extern void nv_tpk_video_registrar_faixas(IntPtr escolher);
         [DllImport("libnuvio.so")] static extern void nv_tpk_video_faixa(int tipo, int idx, string lingua);
@@ -50,6 +59,9 @@ namespace NuvioTpk
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void RegistrarDel(IntPtr abrir, IntPtr parar, IntPtr pausar, IntPtr buscar, IntPtr volume, IntPtr janela, IntPtr pos);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void EventoDel(int tipo, int a, int b);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void RegistrarGeracaoDel(IntPtr abrir);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void RegistrarBuscaGeracaoDel(IntPtr buscar);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void ErroGeracaoDel(uint ger, int codigo, int preparo);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void RegistrarFaixasDel(IntPtr escolher);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void FaixaDel(int tipo, int idx, string lingua);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void FaixasFimDel(int selAudio, int selLeg);
@@ -63,6 +75,9 @@ namespace NuvioTpk
         // rota ELF.
         public static RegistrarDel Registrar = nv_tpk_video_registrar;
         public static EventoDel Evento = nv_tpk_video_evento;
+        public static RegistrarGeracaoDel RegistrarGeracao = nv_tpk_video_registrar_geracao;
+        public static RegistrarBuscaGeracaoDel RegistrarBuscaGeracao = nv_tpk_video_registrar_busca_geracao;
+        public static ErroGeracaoDel ErroGeracao = nv_tpk_video_erro_geracao;
         public static RegistrarFaixasDel RegistrarFaixas = nv_tpk_video_registrar_faixas;
         public static FaixaDel Faixa = nv_tpk_video_faixa;
         public static FaixasFimDel FaixasFim = nv_tpk_video_faixas_fim;
@@ -83,8 +98,18 @@ namespace NuvioTpk
             IntPtr p;
             p = resolve("nv_tpk_video_registrar_aspecto");
             RegistrarAspecto = p != IntPtr.Zero ? Marshal.GetDelegateForFunctionPointer<RegistrarAspectoDel>(p) : new RegistrarAspectoDel(_ => { });
+            p = resolve("nv_tpk_video_registrar_pos_lida");
+            RegistrarPosLida = p != IntPtr.Zero ? Marshal.GetDelegateForFunctionPointer<RegistrarPosLidaDel>(p) : new RegistrarPosLidaDel(_ => { });
             if ((p = resolve("nv_tpk_video_registrar")) != IntPtr.Zero) Registrar = Marshal.GetDelegateForFunctionPointer<RegistrarDel>(p);
             if ((p = resolve("nv_tpk_video_evento")) != IntPtr.Zero) Evento = Marshal.GetDelegateForFunctionPointer<EventoDel>(p);
+            if ((p = resolve("nv_tpk_video_registrar_geracao")) != IntPtr.Zero) RegistrarGeracao = Marshal.GetDelegateForFunctionPointer<RegistrarGeracaoDel>(p);
+            // Registro opcional como o do aspecto: sem o export (lib antiga
+            // pela rota ELF) fica inerte — o seek segue pelo fBuscar legado.
+            // Deixar a thunk de soname aqui derrubava o inicio com
+            // DllNotFoundException (a lib nao esta no link map nesta rota).
+            p = resolve("nv_tpk_video_registrar_busca_geracao");
+            RegistrarBuscaGeracao = p != IntPtr.Zero ? Marshal.GetDelegateForFunctionPointer<RegistrarBuscaGeracaoDel>(p) : new RegistrarBuscaGeracaoDel(_ => { });
+            if ((p = resolve("nv_tpk_video_erro_geracao")) != IntPtr.Zero) ErroGeracao = Marshal.GetDelegateForFunctionPointer<ErroGeracaoDel>(p);
             if ((p = resolve("nv_tpk_video_registrar_faixas")) != IntPtr.Zero) RegistrarFaixas = Marshal.GetDelegateForFunctionPointer<RegistrarFaixasDel>(p);
             if ((p = resolve("nv_tpk_video_faixa")) != IntPtr.Zero) Faixa = Marshal.GetDelegateForFunctionPointer<FaixaDel>(p);
             if ((p = resolve("nv_tpk_video_faixas_fim")) != IntPtr.Zero) FaixasFim = Marshal.GetDelegateForFunctionPointer<FaixasFimDel>(p);
@@ -101,9 +126,11 @@ namespace NuvioTpk
 
     class Video
     {
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnAbrir(IntPtr url, IntPtr cabecalhos);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnAbrir(IntPtr url, IntPtr cabecalhos, uint geracao);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnSemArg();
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnInt(int v);
+        // #728: o seek leva a geracao do pedido e o host a devolve no EV_BUSCOU/EV_BUSCA_FALHOU.
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnBuscaGer(int ms, uint ger);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnRet(int x, int y, int w, int h);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnAspecto(int x, int y, int w, int h, int lx, int ly, int lw, int lh);
         [DllImport("libcapi-media-player.so.0")] static extern int player_set_display_mode(IntPtr p, PlayerDisplayMode mode);
@@ -116,25 +143,43 @@ namespace NuvioTpk
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnPos();
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnEscolher(int tipo, int idx);
 
-        const int EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_FIM = 4, EV_ERRO = 5, EV_TAMANHO = 6, EV_BUFFER = 7, EV_VELOCIDADE = 8, EV_PRESO = 9, EV_CONSULTA_LENTA = 10, EV_BUSCOU = 11, EV_BUSCA_FALHOU = 12, EV_RETOMADA = 13, EV_INICIO = 14;
+        const int EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_FIM = 4, EV_ERRO = 5, EV_TAMANHO = 6, EV_BUFFER = 7, EV_VELOCIDADE = 8, EV_PRESO = 9, EV_CONSULTA_LENTA = 10, EV_BUSCOU = 11, EV_BUSCA_FALHOU = 12, EV_RETOMADA = 14, EV_INICIO = 15;   // 13 = fps/bitrate (StreamInfo)
 
         readonly Func<Display> fazDisplay;
         readonly Action<Action> principal;
         readonly string logArq;
         readonly int telaW, telaH;
         // Referencias vivas: o C guarda os ponteiros, o GC nao pode recolher.
-        FnAbrir fAbrir; FnSemArg fParar; FnInt fPausar, fBuscar, fVolume; FnRet fJanela; FnPos fPos; FnEscolher fEscolher;
+        FnAbrir fAbrir; FnSemArg fParar; FnInt fPausar, fBuscar, fVolume; FnRet fJanela; FnPos fPos, fPosLida; FnEscolher fEscolher;
+        FnBuscaGer fBuscarGer;
 
         VideoWindowMetrics windowMetrics = new VideoWindowMetrics();
         Player player;
-        int sessao, playerSessao;
+        int sessao, playerSessao, velAudioGer;
         volatile int posMs;
+        // So uma leitura real do firmware (GetPlayPosition) conta aqui: o alvo
+        // que o ack do SetPlayPositionAsync grava em posMs NAO e leitura. -1
+        // ate a primeira leitura desta abertura; zera ao abrir e a cada seek.
+        // O C usa isso na amostra do farol (video_pos_amostra): FE_PRONTO so
+        // depois do primeiro relogio de verdade, nunca no alvo da retomada.
+        volatile int posLidoMs = -1;
         int posGer;
+        // Seek pedido ao firmware e ainda sem resposta: nenhuma amostra do
+        // intervalo entre o pedido e a confirmacao (ou a falha) vale como
+        // leitura real — nem a que comeca dentro dele e volta depois. So
+        // mexida sob a trocaTrava; o Tique confere junto da geracao.
+        bool buscaEmVoo;
         // #resume: quando posMs foi lida com o player TOCANDO (Stopwatch, meio
         // da consulta) — a posicao na saida soma o tempo desde ela. 0 = sem
         // amostra valida (abrindo, pausado, seek acabou de pousar).
         long posAmostraTs;
         bool acabou;
+        // #783: a Home para o player de proposito (#412); a volta na OnResume
+        // da plataforma pede a reconexao nativa da MESMA sessao em vez de
+        // esperar o watchdog de 15 s com a tela preta. sessaoAtiva marca uma
+        // sessao que o sistema pode ter parado: zera quando o app para a
+        // sessao (Voltar/troca de fonte nao reabrem a velha) e no fim dela.
+        int sessaoAtiva, sistemaParou, sistemaPosMs;
 
         // Um contexto por sessao mantem comandos e continuacoes async no mesmo
         // fio. Fechar descarta a fila antiga; nunca espera uma API presa.
@@ -167,18 +212,41 @@ namespace NuvioTpk
         Task<bool> liberacao = Task.FromResult(true);
         internal int PrazoPararMs = 5000;
         internal int PrazoBuscarMs = 15000;
+#if NV_TPK40
+        readonly bool protegeRelogio = true;
+#elif NV_API8 || NV_API9
+        readonly bool protegeRelogio;
+#endif
 
-        public Video(Func<Display> fazDisplay, Action<Action> principal, string dados, int telaW, int telaH)
+        // Runtime clock protection for shared hosts: only Tizen 6.0 and 6.5.
+        // Tizen 7.0+ (including shared NuvioTpk65 on 7.0) and unknown versions stay untouched.
+        internal static bool RelogioProtegidoTizen(string versao)
+        {
+            if (string.IsNullOrWhiteSpace(versao)) return false;
+            string[] p = versao.Trim().Split('.');
+            int maior, menor = 0;
+            if (p.Length < 1 || !int.TryParse(p[0], NumberStyles.None, CultureInfo.InvariantCulture, out maior)) return false;
+            if (p.Length >= 2 && !int.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out menor)) return false;
+            return maior == 6 && (menor == 0 || menor == 5);
+        }
+
+        public Video(Func<Display> fazDisplay, Action<Action> principal, string dados, int telaW, int telaH, string tizenVersao = null)
         {
             this.fazDisplay = fazDisplay;
             this.principal = principal;
             this.telaW = telaW;
             this.telaH = telaH;
+#if (NV_API8 || NV_API9) && !NV_TPK40
+            protegeRelogio = RelogioProtegidoTizen(tizenVersao);
+#endif
             logArq = Path.Combine(dados, "tpk-host.log");
-            fAbrir = (u, c) => { string url = Marshal.PtrToStringAnsi(u), cab = Marshal.PtrToStringAnsi(c); Trocar(minha => Abrir(url, cab, minha)); };
+            fAbrir = (u, c, ger) => { string url = Marshal.PtrToStringAnsi(u), cab = Marshal.PtrToStringAnsi(c);
+                lock (trocaTrava) { sessaoAtiva = 1; sistemaParou = 0; }
+                Trocar(minha => Abrir(url, cab, minha, ger), ger); };
             fParar = Parar;
             fPausar = p => ComSessao(() => Pausar(p != 0));
             fBuscar = ms => ComSessao(() => Buscar(ms));
+            fBuscarGer = (ms, ger) => ComSessao(() => Buscar(ms, ger));
             fVolume = v => ComSessao(() => PedirVolume(v), false);
             fJanela = (x, y, w, h) => ComSessao(() => Janela(x, y, w, h));
             fAspecto = (x,y,w,h,lx,ly,lw,lh) => ComSessao(() => Janela(x,y,w,h,lx,ly,lw,lh));
@@ -186,10 +254,22 @@ namespace NuvioTpk
             try { NvVid.RegistrarAspecto(Marshal.GetFunctionPointerForDelegate(fAspecto)); }
             catch (EntryPointNotFoundException) { }
             fPos = () => posMs;
+            fPosLida = () => posLidoMs;
             NvVid.Registrar(Marshal.GetFunctionPointerForDelegate(fAbrir), Marshal.GetFunctionPointerForDelegate(fParar),
                                    Marshal.GetFunctionPointerForDelegate(fPausar), Marshal.GetFunctionPointerForDelegate(fBuscar),
                                    Marshal.GetFunctionPointerForDelegate(fVolume), Marshal.GetFunctionPointerForDelegate(fJanela),
                                    Marshal.GetFunctionPointerForDelegate(fPos));
+            // Lib encenada antiga nao tem o export: a amostra cai no caminho
+            // anterior (mesmo criterio do RegistrarAspecto logo acima). Sem a
+            // lib carregada de todo (testes com os demais delegates em stub) o
+            // registro tambem vira no-op.
+            try { NvVid.RegistrarPosLida(Marshal.GetFunctionPointerForDelegate(fPosLida)); }
+            catch (EntryPointNotFoundException) { }
+            catch (DllNotFoundException) { }
+            NvVid.RegistrarGeracao(Marshal.GetFunctionPointerForDelegate(fAbrir));
+            // Lib antiga sem o export: o seek segue pelo fBuscar sem geracao.
+            try { NvVid.RegistrarBuscaGeracao(Marshal.GetFunctionPointerForDelegate(fBuscarGer)); }
+            catch (EntryPointNotFoundException) { }
             fEscolher = (tipo, idx) => ComSessao(() => Escolher(tipo, idx));
             NvVid.RegistrarFaixas(Marshal.GetFunctionPointerForDelegate(fEscolher));
         }
@@ -202,7 +282,7 @@ namespace NuvioTpk
             if (tipo == 3) { Velocidade(idx); return; }
             // #resume: 4 = seek EXATO para idx ms (so a volta depois do fundo);
             // 5 = mudo (1) / som de volta (0) da reabertura muda.
-            if (tipo == 4) { Buscar(idx, true); return; }
+            if (tipo == 4) { Buscar(idx, 0, true); return; }
             // 6 = log what the TV player itself decodes (owner 24/11/2026, log 19:
             // Married Couple, a copied AC3 5.1 rendition with burn-in had sound
             // for a few seconds after each seek, then none). Diagnostic only.
@@ -259,9 +339,37 @@ namespace NuvioTpk
             float v = Math.Max(25, Math.Min(400, centesimos)) / 100f;
             try
             {
-                player.SetPlaybackRate(v);
+                Player p = player;
+                int minha = Volatile.Read(ref sessao);
+                int ger = Interlocked.Increment(ref velAudioGer);
+                FioVideo f = Volatile.Read(ref fio);
+                p.SetPlaybackRate(v);
                 Log("velocidade " + v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ok");
                 NvVid.Evento(EV_VELOCIDADE, centesimos, 1);
+                // #745: em Tizen a TV pode aceitar a taxa e deixar a faixa de
+                // audio muda ate ela ser escolhida de novo. O setter de
+                // PlayerTrackInfo.Selected sempre faz a chamada nativa, mesmo
+                // para o mesmo indice; repetir a faixa atual reproduz o
+                // contorno confirmado pelo relator sem trocar idioma. Espera
+                // curta para o firmware aplicar a taxa antes da reescolha.
+                if (centesimos != 100 && p != null && f != null)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(350);
+                        f.Post(_ =>
+                        {
+                            if (ger != Volatile.Read(ref velAudioGer) || minha != Volatile.Read(ref sessao) || player != p || playerSessao != minha) return;
+                            try
+                            {
+                                int sel = p.AudioTrackInfo.Selected;
+                                p.AudioTrackInfo.Selected = sel;
+                                Log("velocidade: audio " + sel + " reescolhido");
+                            }
+                            catch (Exception e) { Log("velocidade: reescolha de audio: " + e.GetType().Name + " " + e.Message); }
+                        }, null);
+                    });
+                }
             }
             catch (Exception e)
             {
@@ -294,6 +402,11 @@ namespace NuvioTpk
                 }
                 catch (Exception e) { Log("propriedades de audio: " + e.Message); }
             }
+            try {
+                var ap = p.StreamInfo.GetAudioProperties();
+                NvVid.Faixa(3, selA >= 0 ? selA : 0,
+                    ap.Channels.ToString(CultureInfo.InvariantCulture) + "|" + (p.StreamInfo.GetAudioCodec() ?? ""));
+            } catch { }
             if (soAudio) { NvVid.FaixasFim(selA, -1); return nA; }
             // #269: SubtitleTrackInfo lanca InvalidOperation fora de Ready/Playing/Paused
             // (player solto ou ainda em Idle). Sem estado valido nao ha lista: segue sem legenda.
@@ -327,7 +440,65 @@ namespace NuvioTpk
         // player preso o Pause nunca chega e o som seguia na Home (#412). O
         // descarte em background solta Muted e o plano sem o fio da sessao; a
         // volta e a reconexao de sempre no relogio parado (watchdog do C).
-        public void PausarPeloSistema() { Parar(); }
+        // #783: a parada do sistema grava que havia sessao e o relogio: so a
+        // OnResume da plataforma (foreground real) pede a retomada, uma vez.
+        public void PausarPeloSistema()
+        {
+            lock (trocaTrava)
+                if (sessaoAtiva != 0) { sistemaParou = 1; sistemaPosMs = posMs; }
+            Parar();
+        }
+
+        // Retomada real do segundo plano: UMA EV_PRESO com o ultimo relogio.
+        // O C decide (ativo, reconPermitida, terminou, falhou): sessao velha,
+        // terminada ou de canal nao reabre. Chamada sintetica sem sessao e
+        // no-op; dupla retomada nao duplica o aviso.
+        public void RetomarDoSistema()
+        {
+            int alvo;
+            lock (trocaTrava)
+            {
+                if (sistemaParou == 0) return;
+                sistemaParou = 0;
+                alvo = sistemaPosMs;
+            }
+            NvVid.Evento(EV_PRESO, alvo, 0);
+        }
+
+        // #resume (Home/sono e volta): ANTES do Parar, o C fica sabendo que o
+        // player vai ser parado e em que ms ele estava. A amostra do Tique pode
+        // ser velha (consulta lenta), entao soma o tempo desde ela se tocava
+        // (teto 5 s). Nenhuma chamada no player: o #412 segue intacto.
+        public void AvisarFundo()
+        {
+            int ms; string como;
+            lock (trocaTrava)
+            {
+                ms = posMs;
+                long ts = Volatile.Read(ref posAmostraTs);
+                if (player == null) { ms = -1; como = "no player"; }
+                else if (acabou) como = "ended";
+                else if (ts != 0)
+                {
+                    long dt = (Stopwatch.GetTimestamp() - ts) * 1000 / Stopwatch.Frequency;
+                    if (dt < 0) dt = 0;
+                    if (dt > 5000) dt = 5000;
+                    ms += (int)dt;
+                    como = "sample + " + dt + " ms";
+                }
+                else if (posParadoMs >= 0) { ms = posParadoMs; como = "paused at"; }
+                else como = "last position (no running sample)";
+            }
+            Log("[fundo] host stops the player for background at " + ms + " ms (" + como + ")");
+            try { NvVid.Suspenso(ms); } catch (EntryPointNotFoundException) { }
+        }
+
+        // O app voltou a tela: o C reabre o que AvisarFundo marcou.
+        public void Voltou(string deOnde)
+        {
+            Log("[fundo] app back on screen (" + deOnde + ")");
+            try { NvVid.Voltou(); } catch (EntryPointNotFoundException) { }
+        }
 
         // #resume (Home/sono e volta): ANTES do Parar, o C fica sabendo que o
         // player vai ser parado e em que ms ele estava. A amostra do Tique pode
@@ -428,7 +599,11 @@ namespace NuvioTpk
                     Volatile.Write(ref relogioVivo, Stopwatch.GetTimestamp());
                     try {
                         var f = Volatile.Read(ref fio);
+#if NV_TPK40 || NV_API8 || NV_API9
+                        if ((!protegeRelogio || (!opening && !buscando)) && f != null && Interlocked.Exchange(ref f.consulta, 1) == 0)
+#else
                         if (f != null && Interlocked.Exchange(ref f.consulta, 1) == 0)
+#endif
                             LerTique(f, Volatile.Read(ref sessao), Volatile.Read(ref posGer));
                     } catch { }
                     Thread.Sleep(40);
@@ -451,10 +626,26 @@ namespace NuvioTpk
 #endif
         void LerTique(FioVideo f, int minha, int ger)
         {
+<<<<<<< 2a6f33c22
             if (opening || buscando) { Volatile.Write(ref f.consulta, 0); return; }
+||||||| 20df29935
+=======
+#if NV_TPK40 || NV_API8 || NV_API9
+            // Tizen 4-6.5 can block State/GetPlayPosition for seconds while Prepare
+            // or a seek is in progress. Do not start another poll in that window.
+            if (protegeRelogio && (opening || buscando)) { Volatile.Write(ref f.consulta, 0); return; }
+#endif
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
             var p = Volatile.Read(ref player);
             long inicio = Stopwatch.GetTimestamp();
+<<<<<<< 2a6f33c22
             bool falhou = false;
+||||||| 20df29935
+=======
+#if NV_TPK40 || NV_API8 || NV_API9
+            bool failed = false;
+#endif
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
             try {
                 if (p != null && playerSessao == minha && minha == Volatile.Read(ref sessao) && p.State == PlayerState.Playing) {
                     int ms = p.GetPlayPosition();
@@ -465,11 +656,23 @@ namespace NuvioTpk
                 }
             } catch (InvalidOperationException e) {
                 Log("posicao: " + e.Message);
+<<<<<<< 2a6f33c22
                 falhou = true;
+||||||| 20df29935
+                Preso(minha, -1);
+=======
+#if NV_TPK40 || NV_API8 || NV_API9
+                if (protegeRelogio) failed = true;
+                else Preso(minha, -1);
+#else
+                Preso(minha, -1);
+#endif
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
             } catch { }
             finally {
                 long ms = (Stopwatch.GetTimestamp() - inicio) * 1000 / Stopwatch.Frequency;
                 if (ms >= 50) Log("[video] tpk consulta posicao levou " + ms + " ms (fio video)");
+<<<<<<< 2a6f33c22
                 bool lenta = ms >= ConsultaLentaMs;
                 // A poll that overlapped an open or a seek says nothing about the player.
                 bool conta = minha == Volatile.Read(ref sessao) && !opening && !buscando && ger == Volatile.Read(ref posGer);
@@ -482,6 +685,30 @@ namespace NuvioTpk
                     if (!falhou) Volatile.Write(ref pollFailures, 0);
                     else if (Interlocked.Increment(ref pollFailures) >= 2) Preso(minha, -1);
                 }
+||||||| 20df29935
+                if (ms >= 5000 && minha == Volatile.Read(ref sessao)) NvVid.Evento(EV_CONSULTA_LENTA, 0, 0);
+=======
+#if NV_TPK40 || NV_API8 || NV_API9
+                if (protegeRelogio) {
+                    // A slow/failed call that merely overlapped a seek/open is evidence of
+                    // the firmware being busy, not of a stuck player. Two consecutive
+                    // failures outside that window are needed before EV_PRESO.
+                    bool duringSeek = opening || buscando || ger != Volatile.Read(ref posGer);
+                    if (!duringSeek && minha == Volatile.Read(ref sessao)) {
+                        if (failed || ms >= 4000) {
+                            if (ms >= 4000) NvVid.Evento(EV_CONSULTA_LENTA, 0, 0);
+                            if (Interlocked.Increment(ref pollFailures) >= 2) Preso(minha, -1);
+                        } else {
+                            Volatile.Write(ref pollFailures, 0);
+                        }
+                    }
+                } else {
+                    if (ms >= 5000 && minha == Volatile.Read(ref sessao)) NvVid.Evento(EV_CONSULTA_LENTA, 0, 0);
+                }
+#else
+                if (ms >= 5000 && minha == Volatile.Read(ref sessao)) NvVid.Evento(EV_CONSULTA_LENTA, 0, 0);
+#endif
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                 Volatile.Write(ref f.consulta, 0);
             }
         }
@@ -524,13 +751,8 @@ namespace NuvioTpk
                     int ms = p.GetPlayPosition();
                     long fim = Stopwatch.GetTimestamp();
                     lock (trocaTrava) {
-                        if (minha == sessao && player == p && ger == posGer) {
-                            posMs = ms; Informar(ms, motivo, inicio, fim);
-                            // #resume: a running sample (AvisarFundo adds the time since it),
-                            // or where it stands paused.
-                            if (st == PlayerState.Playing) posAmostraTs = inicio + (fim - inicio) / 2;
-                            else { posAmostraTs = 0; posParadoMs = ms; }
-                        }
+                        if (minha == sessao && player == p && ger == posGer && !buscaEmVoo) { posMs = ms; posLidoMs = ms; posAmostraTs = st == PlayerState.Playing ? inicio + (fim - inicio) / 2 : 0; }
+                        if (minha == sessao && player == p && ger == posGer) Informar(ms, motivo, inicio, fim);
                     }
                 } catch { }
                 finally { Volatile.Write(ref f.consulta, 0); }
@@ -566,7 +788,7 @@ namespace NuvioTpk
         // Descarte independente da fila: ate GetPlayPosition/Prepare presos
         // deixam passar Muted e Display=null. Nao cria outro dono do decoder
         // sem confirmar Dispose; falha/timeout vira erro recuperavel na UI.
-        void Trocar(Action<int> abrir)
+        void Trocar(Action<int> abrir, uint geracao = 0)
         {
             int minha;
             FioVideo novo;
@@ -574,8 +796,19 @@ namespace NuvioTpk
             lock (trocaTrava)
             {
                 minha = Interlocked.Increment(ref sessao);
+<<<<<<< 2a6f33c22
                 Volatile.Write(ref pollFailures, 0);
                 opening = false;
+||||||| 20df29935
+=======
+                if (abrir != null) { volAlvo = 1f; volPedido = false; }
+#if NV_TPK40 || NV_API8 || NV_API9
+                if (protegeRelogio) {
+                    Volatile.Write(ref pollFailures, 0);
+                    opening = false;
+                }
+#endif
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                 fio?.Fechar();
                 var velho = player; player = null;
                 var prime = primer; primer = null; primerGen++;
@@ -603,27 +836,33 @@ namespace NuvioTpk
                 }
             });
             novo.Post(async _ => {
-                // #603: reset before yielding to decoder release. Trailer volume
-                // can arrive before this session has a Player; keep that request.
-                volAlvo = 1f; volPedido = false;
                 if (await Task.WhenAny(soltar, Task.Delay(PrazoPararMs)) != soltar || !await soltar) {
                     Log("[video] tpk parar nao confirmou; player indisponivel, processo preservado");
-                    lock (trocaTrava) { if (minha == sessao) NvVid.Evento(EV_ERRO, -3, 0); }
+                    lock (trocaTrava) { if (minha == sessao && geracao != 0) NvVid.ErroGeracao(geracao, -3, 0); }
                     return;
                 }
                 if (minha != Volatile.Read(ref sessao)) return;
                 Log("[video] tpk parar confirmado (fio video)");
+                if (abrir == null) { volAlvo = 1f; volPedido = false; }
                 if (abrir != null) abrir(minha);
             }, null);
         }
 
-        async void Abrir(string url, string cabecalhos, int minha)
+        async void Abrir(string url, string cabecalhos, int minha, uint geracao)
         {
-            posMs = 0; acabou = false; Interlocked.Increment(ref posGer);
+            int preparando = 0, erroPreparoEnviado = 0;
+            lock (trocaTrava) { posMs = 0; posLidoMs = -1; acabou = false; buscaEmVoo = false; Interlocked.Increment(ref posGer); }
             Volatile.Write(ref posAmostraTs, 0); posParadoMs = -1;
-            buscando = false; buscaPend = pausaPend = -1;
+            buscando = false; buscaPend = pausaPend = -1; preparoPausado = false;
             aspectoRecusado = false;
+<<<<<<< 2a6f33c22
             opening = true;
+||||||| 20df29935
+=======
+#if NV_TPK40 || NV_API8 || NV_API9
+            if (protegeRelogio) opening = true;
+#endif
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
             try
             {
                 var p = new Player();
@@ -642,6 +881,7 @@ namespace NuvioTpk
                         lock (trocaTrava) {
                             if (minha == sessao && player == p && !acabou) {
                                 acabou = true;
+                                sessaoAtiva = 0; // #783: sessao encerrada nao retoma
                                 Interlocked.Increment(ref posGer);
                                 // Ready no longer exposes a playing position. Publish EOS
                                 // at duration so the existing next-episode flow can run.
@@ -651,7 +891,13 @@ namespace NuvioTpk
                         }
                     } catch (Exception ex) { Log("completion state: " + ex.Message); }
                 });
-                p.ErrorOccurred += (s, e) => { if (minha == Volatile.Read(ref sessao)) { Log("erro " + e.Error); NvVid.Evento(EV_ERRO, (int)e.Error, 0); } };
+                p.ErrorOccurred += (s, e) => {
+                    if (minha != Volatile.Read(ref sessao)) return;
+                    Log("erro " + e.Error);
+                    int fase = Volatile.Read(ref preparando);
+                    if (fase == 0 || Interlocked.Exchange(ref erroPreparoEnviado, 1) == 0)
+                        NvVid.ErroGeracao(geracao, (int)e.Error, fase);
+                };
                 p.BufferingProgressChanged += (s, e) => { if (minha == Volatile.Read(ref sessao)) NvVid.Evento(EV_BUFFER, e.Percent, 0); };
                 p.PlaybackInterrupted += (s, e) => { if (minha == Volatile.Read(ref sessao)) { Volatile.Write(ref posAmostraTs, 0); Log("interrompido: " + e.Reason); NvVid.Evento(EV_PAUSADO, 0, 0); } };
                 p.SubtitleUpdated += (s, e) => { if (minha == Volatile.Read(ref sessao)) NvVid.Legenda(e.Text ?? "", (int)e.Duration); };
@@ -709,13 +955,24 @@ namespace NuvioTpk
                 // (Seek antes do Prepare: o S95C aceita e ignora — log 10 — e a
                 // leitura da posicao para conferir custava ~0,5 s. Vai so no Ready.)
                 long retT0 = Stopwatch.GetTimestamp();
-                await p.PrepareAsync();
+                Volatile.Write(ref preparando, 1);
+                try { await p.PrepareAsync(); }
+                catch {
+                    if (minha == Volatile.Read(ref sessao) && Interlocked.Exchange(ref erroPreparoEnviado, 1) == 0)
+                        NvVid.ErroGeracao(geracao, -1, 1);
+                    return;
+                }
+                Volatile.Write(ref preparando, 0);
                 // A parada e dona unica do descarte, inclusive se o Prepare
                 // terminar depois do pedido de saida ou de outra abertura.
                 if (minha != Volatile.Read(ref sessao)) return;
                 int dur = 0;
                 try { dur = p.StreamInfo.GetDuration(); } catch { }
-                try { var v = p.StreamInfo.GetVideoProperties(); NvVid.Evento(EV_TAMANHO, v.Size.Width, v.Size.Height); } catch { }
+                try { var v = p.StreamInfo.GetVideoProperties();
+                    NvVid.Evento(EV_TAMANHO, v.Size.Width, v.Size.Height);
+                    NvVid.Evento(13, v.Fps, v.BitRate);
+                    NvVid.Faixa(2, 0, p.StreamInfo.GetVideoCodec() ?? "");
+                } catch { }
                 int nAudio = Faixas(p);
                 AplicaVolume(p, "preparado");
                 NvVid.Evento(EV_PRONTO, dur, 0);
@@ -740,11 +997,30 @@ namespace NuvioTpk
                         " ms (open to here " + MsDesde(retT0) + " ms)");
                     if (retPousou >= 0) lock (trocaTrava) { if (minha == sessao && player == p) posMs = retPousou; }
                 }
+<<<<<<< 2a6f33c22
                 p.Start();
                 if (minha == Volatile.Read(ref sessao)) opening = false;
                 windowMetrics.Invalidate();
                 AplicaVolume(p, "start");
                 NvVid.Evento(EV_TOCANDO, 0, 0);
+||||||| 20df29935
+                p.Start();
+                windowMetrics.Invalidate();
+                AplicaVolume(p, "start");
+                NvVid.Evento(EV_TOCANDO, 0, 0);
+=======
+                // A volta do fundo (#781) precisa do Start para o quadro aparecer;
+                // o "nascer pausado" dela pausa logo abaixo.
+                if (!preparoPausado || retAtivo) {
+                    p.Start();
+#if NV_TPK40 || NV_API8 || NV_API9
+                    if (protegeRelogio && minha == Volatile.Read(ref sessao)) opening = false;
+#endif
+                    windowMetrics.Invalidate();
+                    AplicaVolume(p, "start");
+                    NvVid.Evento(EV_TOCANDO, 0, 0);
+                }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
                 if (retAtivo)
                 {
                     bool pausou = false;
@@ -791,12 +1067,22 @@ namespace NuvioTpk
             {
                 if (minha != Volatile.Read(ref sessao)) { Log("abrir: sessao antiga encerrada (" + e.GetType().Name + ")"); return; }
                 Log("abrir: " + e);
-                NvVid.Evento(EV_ERRO, -1, 0);
+                NvVid.ErroGeracao(geracao, -1, 0);
             }
+<<<<<<< 2a6f33c22
             finally
             {
                 if (minha == Volatile.Read(ref sessao)) opening = false;
             }
+||||||| 20df29935
+=======
+#if NV_TPK40 || NV_API8 || NV_API9
+            finally
+            {
+                if (protegeRelogio && minha == Volatile.Read(ref sessao)) opening = false;
+            }
+#endif
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         }
 
         // CANARIO (#137, Samsung TV Plus tocando por baixo do Nuvio). O relato:
@@ -871,7 +1157,8 @@ namespace NuvioTpk
             windowMetrics.Reset();
         }
 
-        public void Parar() { Trocar(null); }
+        // #783: quem para nao e a sessao do sistema; a volta nao a ressuscita.
+        public void Parar() { lock (trocaTrava) sessaoAtiva = 0; Trocar(null); }
         public void Encerrar() { Parar(); }
 
         // Dispose confirma a liberacao, independentemente do estado anterior.
@@ -897,24 +1184,38 @@ namespace NuvioTpk
 
         bool Liberar(ref Player p) { if (!Liberar(p)) return false; Volatile.Write(ref p, null); return true; }
 
+<<<<<<< 2a6f33c22
         volatile bool buscando;
         volatile bool opening;
         int pollFailures;
+||||||| 20df29935
+        bool buscando;
+=======
+#if NV_TPK40 || NV_API8 || NV_API9
+        volatile bool buscando;
+        volatile bool opening;
+        int pollFailures;
+        bool preparoPausado;
+#else
+        bool buscando, preparoPausado;
+#endif
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         int buscaPend = -1, pausaPend = -1;
+        uint buscaPendGer;
         // #resume: posicao no instante do Pause (amostra + tempo desde ela).
         // So AvisarFundo le; o relogio da tela segue o posMs de sempre.
         int posParadoMs = -1;
 
         void Pausar(bool pausa)
         {
+            preparoPausado = pausa;
             var p = player;
             int minha = playerSessao;
             if (p == null) return;
             if (buscando) { pausaPend = pausa ? 1 : 0; return; }
             try
             {
-                if (pausa && p.State == PlayerState.Playing)
-                {
+                if (pausa && p.State == PlayerState.Playing) {
                     lock (trocaTrava)
                     {
                         long ts = Volatile.Read(ref posAmostraTs);
@@ -940,18 +1241,51 @@ namespace NuvioTpk
             catch (Exception e) { Log("pausar: " + e.Message); }
         }
 
+        // A seek that outlived PrazoBuscarMs still finishes inside the native
+        // player. Close its window when that completion arrives: live channels
+        // are not reopened by the core, so leaving `buscando` set forever would
+        // also keep the 6.0/6.5 clock protection suppressing every poll.
+        async void EncerrarBuscaExpirada(Player p, int minha, int ms, uint ger, Task busca)
+        {
+            bool ok = false;
+            try { await busca; ok = true; }
+            catch (Exception e) { Log("buscar depois do prazo: " + e.Message); }
+            bool atual = false;
+            lock (trocaTrava) {
+                if (minha == sessao && player == p) {
+                    atual = true;
+                    if (ok) { posMs = ms; posParadoMs = -1; }
+                    buscaEmVoo = false;
+                    Interlocked.Increment(ref posGer);
+                    NvVid.Evento(ok ? EV_BUSCOU : EV_BUSCA_FALHOU, ms, (int)ger);
+                }
+            }
+            if (!atual) return;
+#if NV_TPK40 || NV_API8 || NV_API9
+            if (protegeRelogio) Volatile.Write(ref pollFailures, 0);
+#endif
+            buscando = false;
+            if (buscaPend >= 0) { int alvo = buscaPend; uint gerP = buscaPendGer; buscaPend = -1; Buscar(alvo, gerP); }
+            else if (pausaPend >= 0) { bool pausa = pausaPend != 0; pausaPend = -1; Pausar(pausa); }
+        }
+
         // exata (#resume, so a volta do fundo): SetPlayPosition accurate. Uma
         // recusa ou falha do exato refaz o mesmo seek no modo rapido de sempre.
-        async void Buscar(int ms, bool exata = false)
+        async void Buscar(int ms, uint ger = 0, bool exata = false)
         {
             if (player == null) return;
             windowMetrics.Invalidate();
-            if (buscando) { buscaPend = ms; return; }
+            if (buscando) { buscaPend = ms; buscaPendGer = ger; return; }
             var p = player;
             int minha = Volatile.Read(ref sessao);
             buscando = true;
-            acabou = false;
-            Interlocked.Increment(ref posGer);
+            // Invalidacao atomica com a conferencia do Tique: a mesma trava
+            // ordena o -1/posGer daqui contra o "ger == posGer" de la, entao
+            // uma leitura validada antes do seek nunca publica depois dele.
+            // buscaEmVoo fecha a janela ate a resposta do firmware: uma
+            // consulta que comece nela encontra o pendente e nao publica; a
+            // que volta depois encontra a geracao andada pelo ack/falha.
+            lock (trocaTrava) { acabou = false; posLidoMs = -1; buscaEmVoo = true; Interlocked.Increment(ref posGer); }
             Volatile.Write(ref posAmostraTs, 0);
             bool expirou = false, refazRapido = false;
             long buscaInicio = Stopwatch.GetTimestamp();
@@ -966,9 +1300,10 @@ namespace NuvioTpk
                 }
                 _ = busca.ContinueWith(t => { var _e = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
                 if (await Task.WhenAny(busca, Task.Delay(PrazoBuscarMs)) != busca) {
-                    expirou = true; // Nao aceitar comandos neste player ate a troca.
+                    expirou = true; // Nao aceitar comandos neste player enquanto a busca nativa nao termina.
                     Log("buscar: prazo vencido");
                     Preso(minha, buscaPend >= 0 ? buscaPend : ms);
+                    EncerrarBuscaExpirada(p, minha, ms, ger, busca);
                     return;
                 }
                 try { await busca; }
@@ -980,15 +1315,22 @@ namespace NuvioTpk
                 if (!refazRapido)
                 {
                     // So depois do seek aceito: pausado, o Tique nao consulta.
+                    // O ack encerra a janela e anda a geracao: uma consulta que
+                    // comecou dentro dela e volta agora e descartada na conferencia.
+                    // A geracao do pedido vai no b: e ela que nomeia a operacao
+                    // para o C (dois seeks ao mesmo ponto tem EV_BUSCOU iguais).
+                    // O exato da volta (#781) vai com ger 0: o C o confirma pelo alvo.
                     lock (trocaTrava) {
                         if (minha == sessao && player == p) {
                             posMs = ms; posParadoMs = -1;
-                            NvVid.Evento(EV_BUSCOU, ms, 0);
+                            buscaEmVoo = false;
+                            Interlocked.Increment(ref posGer);
+                            NvVid.Evento(EV_BUSCOU, ms, (int)ger);
                         }
                     }
+                    if (exata) PousouDiag(p, minha, ms, buscaInicio, false);
                     // The target is not where the TV is: it seeks to a keyframe. Read it.
                     LerPosicao(p, minha, Volatile.Read(ref posGer), 1, 0);
-                    if (exata) PousouDiag(p, minha, ms, buscaInicio, false);
                     if (minha != Volatile.Read(ref sessao)) return;
                     // PlaybackInterrupted pode ter emitido evento 3 durante o seek.
                     if (p.State == PlayerState.Playing) NvVid.Evento(EV_TOCANDO, 0, 0);
@@ -997,19 +1339,56 @@ namespace NuvioTpk
             }
             catch (InvalidOperationException e) {
                 Log("buscar: " + e.Message);
+                // A falha tambem encerra a janela: a posicao nao mudou e a
+                // proxima leitura real volta a valer — consultas que comecaram
+                // dentro dela sao descartadas pela geracao.
+                lock (trocaTrava) {
+                    if (minha == sessao && player == p) {
+                        buscaEmVoo = false;
+                        Interlocked.Increment(ref posGer);
+                    }
+                }
                 // The core decides (mkvfix.h): an MKV with a hidden index reopens
                 // through the local fix; with no index at all, it tells the user.
-                NvVid.Evento(EV_BUSCA_FALHOU, ms, 0);
+                NvVid.Evento(EV_BUSCA_FALHOU, ms, (int)ger);
                 Preso(minha, buscaPend >= 0 ? buscaPend : ms);
                 return;
             }
+<<<<<<< 2a6f33c22
             catch (Exception e) { Log("buscar: " + e.Message); NvVid.Evento(EV_BUSCA_FALHOU, ms, 0); return; }
             finally { if (!expirou && minha == Volatile.Read(ref sessao)) { Volatile.Write(ref pollFailures, 0); buscando = false; } }
+||||||| 20df29935
+            catch (Exception e) { Log("buscar: " + e.Message); NvVid.Evento(EV_BUSCA_FALHOU, ms, 0); return; }
+            finally { if (!expirou && minha == Volatile.Read(ref sessao)) buscando = false; }
+=======
+            catch (Exception e) {
+                Log("buscar: " + e.Message);
+                // A falha tambem encerra a janela do seek (como no
+                // InvalidOperationException): a posicao nao mudou e a proxima
+                // leitura real volta a valer.
+                lock (trocaTrava) {
+                    if (minha == sessao && player == p) {
+                        buscaEmVoo = false;
+                        Interlocked.Increment(ref posGer);
+                    }
+                }
+                NvVid.Evento(EV_BUSCA_FALHOU, ms, (int)ger);
+                // Sem return: a falha nao pode segurar o pedido pendente —
+                // ele drena abaixo e mantem a ordem A,B (com o return um seek
+                // novo entrava antes dele: A,C,B).
+            }
+            finally { if (!expirou && minha == Volatile.Read(ref sessao)) {
+#if NV_TPK40 || NV_API8 || NV_API9
+                if (protegeRelogio) Volatile.Write(ref pollFailures, 0);
+#endif
+                buscando = false;
+            } }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
             if (minha != Volatile.Read(ref sessao)) return;
-            if (refazRapido) { int alvo = buscaPend >= 0 ? buscaPend : ms; buscaPend = -1; Buscar(alvo); return; }
+            if (refazRapido) { int alvo = buscaPend >= 0 ? buscaPend : ms; uint gerR = buscaPend >= 0 ? buscaPendGer : ger; buscaPend = -1; Buscar(alvo, gerR); return; }
             // SetPlayPositionAsync terminou: nao disputar Pause/outro seek com
             // a transicao que produz evento 3; o cache ja recebeu o alvo aceito.
-            if (buscaPend >= 0) { int alvo = buscaPend; buscaPend = -1; Buscar(alvo); }
+            if (buscaPend >= 0) { int alvo = buscaPend; uint gerP = buscaPendGer; buscaPend = -1; Buscar(alvo, gerP); }
             else if (pausaPend >= 0) { bool pausa = pausaPend != 0; pausaPend = -1; Pausar(pausa); }
         }
 

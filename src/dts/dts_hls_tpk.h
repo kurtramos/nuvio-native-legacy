@@ -55,6 +55,9 @@ int dts_hls_webos_switch_audio(const char *url, const char *headers, int audio_o
 void dts_hls_webos_position(double s);
 /* End of the last segment the player fetched in full (s, -1 none). */
 double dts_hls_webos_served_until(void);
+unsigned dts_tpk_segmentos(void);       /* media segments the player fetched in full */
+double dts_tpk_bytes_por_s(void);       /* source size / length, 0 unknown */
+double dts_tpk_segmento_max(void);      /* longest segment, s */
 #endif
 /* Continuous TS: the URL that restarts the stream at s (same session). */
 int dts_tpk_url_em(double s, char *out, size_t n);
@@ -63,9 +66,6 @@ void dts_tpk_fechar(void);
 int  dts_tpk_estado(void);
 const char *dts_tpk_erro(void);          /* reason of DTSTPK_FALHOU, no URL */
 double dts_tpk_duracao(void);            /* seconds, once ready */
-unsigned dts_tpk_segmentos(void);       /* media segments the player fetched in full */
-double dts_tpk_bytes_por_s(void);       /* source size / length, 0 unknown */
-double dts_tpk_segmento_max(void);      /* longest segment, s */
 int  dts_tpk_modo(void);                 /* mode of the session, -1 none */
 /* Progressive: source time of the keyframe the CURRENT stream starts at (the
  * player counts from there). -1 until the stream's request has started. */

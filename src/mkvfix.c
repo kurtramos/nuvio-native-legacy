@@ -614,12 +614,21 @@ int64_t mkvfix_janela_ini(int64_t cueMs, int64_t cuePos, int64_t proxMs, int64_t
 }
 
 // ---- servidor ----------------------------------------------------------------
-#if defined(__EMSCRIPTEN__) || defined(NV_ANDROID) || defined(NV_MKVFIX_SEM_REDE)   // tests: no network
+#if defined(__EMSCRIPTEN__) || defined(NV_ANDROID) || defined(_WIN32) || defined(NV_MKVFIX_SEM_REDE)   // tests: no network
 void mkvfix_sondar(const char *u, const char *c, const char *o) { (void)u; (void)c; (void)o; }
 void mkvfix_sondar_relay(const char *u, const char *c, const char *o) { mkvfix_sondar(u, c, o); }
 int  mkvfix_relay(void) { return 0; }
 void mkvfix_sondar_arquivo(const char *u, const char *c, int usenet, int item, int file) {
   (void)usenet; (void)item; (void)file; mkvfix_sondar(u, c, NULL);
+}
+void mkvfix_sondar_arquivo_relay(const char *u, const char *c, int usenet, int item, int file) {
+  mkvfix_sondar_arquivo(u, c, usenet, item, file);
+}
+void mkvfix_sondar_relay_tls(const char *u, const char *c, const char *o, int usenet, int item, int file) {
+  (void)usenet; (void)item; (void)file; mkvfix_sondar(u, c, o);
+}
+void mkvfix_arquivo_atualizar(const char *u, int usenet, int item, int file) {
+  (void)u; (void)usenet; (void)item; (void)file;
 }
 int  mkvfix_estado(void) { return MKVFIX_NADA; }
 int  mkvfix_conteiner(void) { return MKVFIX_CONT_DESCONHECIDO; }
@@ -651,6 +660,16 @@ void mkvfix_memoria_soltar(const char *porque) { (void)porque; }
  * signal stack and says what it is doing; the crash record carries it. */
 #include "queda.h"
 #include "mkvass.h"   /* mkvass_relay_antes_limpar in sondar(), before the tap below */
+/* Fixtures that link mkvfix.c without mkvass.c: no hidden-track blocks kept
+ * (2.0.9). The real mkvass.o wins over these weak ones. */
+void mkvass_relay_antes_limpar(void) __attribute__((weak));
+void mkvass_relay_antes_limpar(void) {}
+void mkvass_relay_antes(long long clPos, int clHdr, unsigned long clTs, int temTs,
+                        long long blkPos, const unsigned char *b, long n) __attribute__((weak));
+void mkvass_relay_antes(long long clPos, int clHdr, unsigned long clTs, int temTs,
+                        long long blkPos, const unsigned char *b, long n) {
+  (void)clPos; (void)clHdr; (void)clTs; (void)temTs; (void)blkPos; (void)b; (void)n;
+}
 #define MF_FIO_INI()       queda_fio_iniciar()
 #define MF_FIO_FIM()       queda_fio_fim()
 #define MF_PASSO(p, a, b)  queda_passo((p), (long long)(a), (long long)(b))
@@ -692,6 +711,7 @@ typedef struct {
   char *origem;                  // de onde pedir link novo (pode ser NULL)
   int usenet, item, file;        // selected TorBox file, owned by this session
   int relay;                     // #648: repasse puro de bytes (cabecalhos que a TV nao manda)
+  int tlsEstrito;                // HTTPS relay never follows an HTTP downgrade
   pthread_mutex_t m;
   char up[8192];                 // o link de verdade (final, depois de redirect), sob m
   int upSemCab;                  // o final e de outra origem: sem cabecalhos
@@ -803,8 +823,8 @@ static unsigned char *ler(Sess *s, int64_t ini, int64_t fim, long *n, int64_t *t
   snprintf(up, sizeof up, "%s", s->up);
   semCab = s->upSemCab;
   pthread_mutex_unlock(&s->m);
-  b = (unsigned char *)rede_baixar_trecho64_final(up, semCab ? "" : s->cab, ini, fim, n, total, st,
-                                                  &s->cancelar, fin, &cross);
+  b = (unsigned char *)(s->tlsEstrito ? rede_baixar_trecho64_tls : rede_baixar_trecho64_final)
+      (up, semCab ? "" : s->cab, ini, fim, n, total, st, &s->cancelar, fin, &cross);
   if (b && fin[0] && strcmp(fin, up)) {
     pthread_mutex_lock(&s->m);
     snprintf(s->up, sizeof s->up, "%s", fin);
@@ -904,6 +924,7 @@ static void sondaLegendas(Sess *s, const unsigned char *b, long n, const MkvfixC
   free(q);
 }
 
+<<<<<<< 2a6f33c22
 // Void or Hidden mode: if the first SeekHead lists a large Attachments element (>= 64 KB),
 // record its exact byte span and prebuild an equal-length EBML Void header so
 // the local server can synthesize zeros instead of relaying fonts from the CDN.
@@ -947,6 +968,10 @@ static void probeAttachments(Sess *s, const unsigned char *b, long n, const Mkvf
   }
   free(q);
 }
+||||||| 20df29935
+=======
+static int renovar(Sess *s);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 static void *fioSonda(void *u) {
   Sess *s = u;
@@ -962,6 +987,15 @@ static void *fioSonda(void *u) {
   char a[24], b2[24], d[24], msg[420] = "";
   uint64_t t0 = agoraMs();
   unsigned char *b = ler(s, 0, MF_JANELA - 1, &n, &total, &st), *q = NULL;
+  if (s->cancelar) goto fim;
+  if (!b && (st == 403 || st == 404 || st == 410)) {
+    int item;
+    pthread_mutex_lock(&s->m); item = s->item; pthread_mutex_unlock(&s->m);
+    if (item > 0 && renovar(s) && !s->cancelar) {
+      n = 0; total = -1; st = 0;
+      b = ler(s, 0, MF_JANELA - 1, &n, &total, &st);
+    }
+  }
   if (s->cancelar) goto fim;
   if (!b || n < 64) {
     char x[96]; snprintf(x, sizeof x, "header not readable (HTTP %d, %ld bytes)", st, n);
@@ -1064,7 +1098,7 @@ fim:
 }
 
 static void sondar(const char *url, const char *cabecalhos, const char *origem,
-                   int usenet, int item, int file, int relay) {
+                   int usenet, int item, int file, int relay, int tlsEstrito) {
   Sess *s, *velho;
   pthread_t t;
   if (!url || (strncmp(url, "http://", 7) && strncmp(url, "https://", 8))) return;
@@ -1075,7 +1109,14 @@ static void sondar(const char *url, const char *cabecalhos, const char *origem,
   s->origem = origem && *origem && strcmp(origem, url) ? strdup(origem) : NULL;
   snprintf(s->up, sizeof s->up, "%s", url);
   s->usenet = usenet; s->item = item; s->file = file; s->relay = relay;
+<<<<<<< 2a6f33c22
   s->total = -1; s->regiao = -1; s->segIni = -1; s->attStart = -1; s->attEnd = -1;
+||||||| 20df29935
+  s->total = -1; s->regiao = -1; s->segIni = -1;
+=======
+  s->tlsEstrito = tlsEstrito;
+  s->total = -1; s->regiao = -1; s->segIni = -1;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   atomic_store(&s->estado, MKVFIX_SONDANDO);
   atomic_store(&s->refs, 2);   // a sessao atual + o fio da sonda
   pthread_mutex_lock(&G);
@@ -1097,13 +1138,30 @@ static void sondar(const char *url, const char *cabecalhos, const char *origem,
 }
 
 void mkvfix_sondar(const char *url, const char *cabecalhos, const char *origem) {
-  sondar(url, cabecalhos, origem, 0, 0, 0, 0);
+  sondar(url, cabecalhos, origem, 0, 0, 0, 0, 0);
 }
 void mkvfix_sondar_relay(const char *url, const char *cabecalhos, const char *origem) {
-  sondar(url, cabecalhos, origem, 0, 0, 0, 1);
+  sondar(url, cabecalhos, origem, 0, 0, 0, 1, 0);
 }
 void mkvfix_sondar_arquivo(const char *url, const char *cabecalhos, int usenet, int item, int file) {
-  sondar(url, cabecalhos, NULL, usenet, item, file, 0);
+  sondar(url, cabecalhos, NULL, usenet, item, file, 0, 0);
+}
+void mkvfix_sondar_arquivo_relay(const char *url, const char *cabecalhos, int usenet, int item, int file) {
+  sondar(url, cabecalhos, NULL, usenet, item, file, 1, 0);
+}
+void mkvfix_sondar_relay_tls(const char *url, const char *cabecalhos, const char *origem,
+                              int usenet, int item, int file) {
+  sondar(url, cabecalhos, origem, usenet, item, file, 1, 1);
+}
+
+void mkvfix_arquivo_atualizar(const char *url, int usenet, int item, int file) {
+  pthread_mutex_lock(&G);
+  if (atual && atual->orig && url && !strcmp(atual->orig, url)) {
+    pthread_mutex_lock(&atual->m);
+    atual->usenet = usenet; atual->item = item; atual->file = file;
+    pthread_mutex_unlock(&atual->m);
+  }
+  pthread_mutex_unlock(&G);
 }
 
 int mkvfix_conteiner(void) {
@@ -1186,8 +1244,31 @@ static int enviar(int sock, const void *b, size_t n, Sess *s) {
 // Nunca muda um byte do que vai ao player e nunca pede nada ao CDN.
 #ifdef NV_TPK
 #include "mkvass.h"
+/* Testes que linkam mkvfix.c sem mkvass.c (tpk-cdn, tpk-escolha): o tap do
+ * relay fica inerte, como se nao houvesse faixa colhida. O mkvass.o de
+ * verdade vence estas fracas quando esta junto. */
+int  mkvass_relay_faixa(void) __attribute__((weak));
+int  mkvass_relay_faixa(void) { return 0; }
+void mkvass_relay_bloco(long long clPos, int clHdr, unsigned long clTs, int temTs,
+                        long long blkPos, const unsigned char *b, long n) __attribute__((weak));
+void mkvass_relay_bloco(long long clPos, int clHdr, unsigned long clTs, int temTs,
+                        long long blkPos, const unsigned char *b, long n) {
+  (void)clPos; (void)clHdr; (void)clTs; (void)temTs; (void)blkPos; (void)b; (void)n;
+}
 #include "asssinais.h"
 #include "assperf.h"
+/* Same for the 2.0.9 Signs & Songs partner
+ * (rede_tpk728_*: mkvfix.c with the network, no mkvass.c/asssinais.c/assperf.c). */
+int  asssinais_relay_faixa(void) __attribute__((weak));
+int  asssinais_relay_faixa(void) { return 0; }
+void asssinais_bloco(unsigned long clTs, const unsigned char *b, long n) __attribute__((weak));
+void asssinais_bloco(unsigned long clTs, const unsigned char *b, long n) { (void)clTs; (void)b; (void)n; }
+void asssinais_cluster(const void *fluxo, unsigned long clTs) __attribute__((weak));
+void asssinais_cluster(const void *fluxo, unsigned long clTs) { (void)fluxo; (void)clTs; }
+void asssinais_salto(void) __attribute__((weak));
+void asssinais_salto(void) {}
+int  ass_novo_ligado(void) __attribute__((weak));
+int  ass_novo_ligado(void) { return 0; }
 #define MT_CLUSTER   0x1F43B675u
 #define MT_BLOCO_MAX (1L << 20)
 enum { MT_PROCURA, MT_TAMCLUSTER, MT_CAB, MT_PULA, MT_JUNTA };
@@ -1263,7 +1344,7 @@ static int mtOculta(const Sess *s, long fx) {
 static void mtAlimentar(MfTap *t, const Sess *s, int64_t pos, const unsigned char *b, size_t n) {
   size_t i = 0;
   int faixa = mkvass_relay_faixa(), faixaS = asssinais_relay_faixa();
-  int ocultas = ASS_NOVO && (s->nOculta > 0 || s->nVazia > 0);
+  int ocultas = ass_novo_ligado() && (s->nOculta > 0 || s->nVazia > 0);
   if (faixaS == faixa) faixaS = 0;
   if (!faixa && !faixaS && !ocultas) { t->ligado = 0; t->pos = pos + (int64_t)n; return; }
   MF_PASSO("tap: walking the stream", pos, (long long)n);
@@ -1755,13 +1836,17 @@ static int renovar(Sess *s) {
   char fin[8192] = "";
   long n = 0; int st = 0, cross = 0;
   unsigned char *b;
-  if (s->item > 0) {
-    if (!debrid_tb_link(s->usenet, s->item, s->file, fin, sizeof fin) || !fin[0]) return 0;
+  int usenet, item, file;
+  pthread_mutex_lock(&s->m);
+  usenet = s->usenet; item = s->item; file = s->file;
+  pthread_mutex_unlock(&s->m);
+  if (item > 0) {
+    if (!debrid_tb_link(usenet, item, file, fin, sizeof fin) || !fin[0]) return 0;
     cross = 1;
   } else {
     if (!s->origem) return 0;
-    b = (unsigned char *)rede_baixar_trecho64_final(s->origem, s->cab, 0, 0, &n, NULL, &st,
-                                                    &s->cancelar, fin, &cross);
+    b = (unsigned char *)(s->tlsEstrito ? rede_baixar_trecho64_tls : rede_baixar_trecho64_final)
+        (s->origem, s->cab, 0, 0, &n, NULL, &st, &s->cancelar, fin, &cross);
     free(b);
     if (!fin[0] || st != 206) return 0;
   }
@@ -1937,6 +2022,7 @@ static void *atender(void *u) {
         if (e.prox > e.fim || e.falhouEnvio || s->cancelar) goto sai;
       }
     }
+<<<<<<< 2a6f33c22
     if (!sl.hasVoid) {
       fetchCdn(&e, e.fim);
     } else {
@@ -1950,6 +2036,46 @@ static void *atender(void *u) {
         e.fimRalo = 0;
         fetchCdn(&e, sl.sufEnd);
       }
+||||||| 20df29935
+  }
+  for (int tentativa = 0; tentativa < 2; tentativa++) {
+    char up[8192];
+    int semCab, st = 0, cross = 0, r;
+    int64_t veio = 0, total = -1;
+    pthread_mutex_lock(&s->m);
+    snprintf(up, sizeof up, "%s", s->up); semCab = s->upSemCab;
+    pthread_mutex_unlock(&s->m);
+    MF_PASSO("relay: opening the CDN stream (curl)", e.prox, e.fim);
+    r = rede_fluxo64(up, semCab ? "" : s->cab, e.prox, ralo, &e, &total, &st,
+                     &s->cancelar, NULL, &cross, MF_PARADO_MS, &veio);
+    if (e.prox > e.fim || e.falhouEnvio || s->cancelar) break;
+    if (r < 0 && !e.cabFeito && (st == 403 || st == 404 || st == 410) && tentativa == 0 && renovar(s)) continue;
+    if (r < 0 || e.prox <= e.fim) {
+      if (!e.cabFeito) responder(sock, 502, "Bad Gateway", 0);
+      printf("[mkvfix] #%u bytes %lld-%lld: the CDN stopped after %lld bytes (HTTP %d)\n", e.nr,
+             (long long)e.ini, (long long)e.fim, (long long)(e.prox - e.ini), st);
+      fflush(stdout);
+=======
+  }
+  for (int tentativa = 0; tentativa < 2; tentativa++) {
+    char up[8192];
+    int semCab, st = 0, cross = 0, r;
+    int64_t veio = 0, total = -1;
+    pthread_mutex_lock(&s->m);
+    snprintf(up, sizeof up, "%s", s->up); semCab = s->upSemCab;
+    pthread_mutex_unlock(&s->m);
+    MF_PASSO("relay: opening the CDN stream (curl)", e.prox, e.fim);
+    r = (s->tlsEstrito ? rede_fluxo64_tls : rede_fluxo64)
+        (up, semCab ? "" : s->cab, e.prox, ralo, &e, &total, &st,
+         &s->cancelar, NULL, &cross, MF_PARADO_MS, &veio);
+    if (e.prox > e.fim || e.falhouEnvio || s->cancelar) break;
+    if (r < 0 && !e.cabFeito && (st == 403 || st == 404 || st == 410) && tentativa == 0 && renovar(s)) continue;
+    if (r < 0 || e.prox <= e.fim) {
+      if (!e.cabFeito) responder(sock, 502, "Bad Gateway", 0);
+      printf("[mkvfix] #%u bytes %lld-%lld: the CDN stopped after %lld bytes (HTTP %d)\n", e.nr,
+             (long long)e.ini, (long long)e.fim, (long long)(e.prox - e.ini), st);
+      fflush(stdout);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     }
     MF_PASSO("relay: finishing the request", e.prox, e.fim);
     if (e.cap) {

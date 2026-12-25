@@ -67,6 +67,7 @@ namespace NuvioTpk
         [DllImport("libnuvio.so")] static extern void nv_tpk_texto_valor(string valor);
         [DllImport("libnuvio.so")] static extern void nv_tpk_texto_cursor(int posicao);
         [DllImport("libnuvio.so")] static extern void nv_tpk_texto_fim(int confirmou);
+        [DllImport("libnuvio.so")] static extern IntPtr nv_tpk_voz_inicial();
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnSemArgs();
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void FnAbrirTexto(IntPtr atual);
@@ -80,6 +81,7 @@ namespace NuvioTpk
         readonly FnAbrirTextoTipo fAbrirTextoTipo;
 
         TextField campo;
+        readonly OkCampo ok = new OkCampo();   // o OK ainda apertado nao confirma o campo (OkRetido.cs)
         InputMethodContext imf;
         bool aberto, viuPainel;
         bool modoTexto;   // aberto para DIGITAR (teclado do sistema), nao para o microfone
@@ -146,6 +148,16 @@ namespace NuvioTpk
 
         void Log(string s) { try { log("[texto] host voz " + s); } catch { } }
 
+        static string PtrToUtf8Safe(IntPtr p)
+        {
+            if (p == IntPtr.Zero) return "";
+            int n = 0;
+            while (Marshal.ReadByte(p, n) != 0) n++;
+            var b = new byte[n];
+            Marshal.Copy(p, b, 0, n);
+            return System.Text.Encoding.UTF8.GetString(b);
+        }
+
         // 1 = tem, 0 = nao tem, -1 = a TV nao respondeu.
         int Microfone()
         {
@@ -187,9 +199,11 @@ namespace NuvioTpk
                 {
                     if (!aberto) return false;
                     if (Tecla(e.Key)) return true;   // Esquerda/Direita movem o cursor
+                    // ANTES da confirmacao direta: OK com a tecla ainda apertada nao confirma.
+                    if (ok.Engolir(e.Key.KeyPressedName, e.Key.State == Key.StateType.Down)) return true;
                     if (e.Key.State != Key.StateType.Down) return false;
                     string k = e.Key.KeyPressedName;
-                    if (k == "Return" || k == "KP_Enter" || k == "Select") { Terminar(true); return true; }
+                    if (k == "Return" || k == "KP_Enter" || k == "Select") { ok.Confirmou(k); Terminar(true); return true; }
                     if (k == "XF86Back" || k == "Escape") { Terminar(false); return true; }
                     return false;
                 };
@@ -232,12 +246,13 @@ namespace NuvioTpk
             try
             {
                 // Antes de abrir: TextChanged nao apaga a busca do app. No microfone o
-                // campo comeca limpo; ao digitar, comeca com o texto do app.
+                // campo e semeado com o texto da busca (#704): a pessoa dita em cima do
+                // que ja digitou. Ao digitar, comeca com o texto do app.
                 modoTexto = atual != null;
                 // Antes de ativar o IME: senha nunca abre num campo comum. Falhar
                 // aqui e o "nao subiu" (-1): a grade do app assume.
                 AplicarTipo(modoTexto ? tipo : 0);
-                campo.Text = atual ?? "";   // o DALi poe o cursor no fim do texto
+                campo.Text = atual ?? PtrToUtf8Safe(nv_tpk_voz_inicial());   // o DALi poe o cursor no fim
                 ultimoCursor = -2;
                 cursorFalhou = false;
                 aberto = true;

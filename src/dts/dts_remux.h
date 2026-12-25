@@ -14,7 +14,10 @@
 #define NV_DTS_REMUX_H
 #include <stddef.h>
 #include <stdint.h>
+#ifdef NV_WEBOS_HLS_TEST
 #include "dts_media.h"
+#include "dts_engine.h"
+#endif
 
 typedef struct DtsRemux DtsRemux;        /* probed source: track, index, segments */
 typedef struct DtsRemuxGen DtsRemuxGen;  /* one generator: own reader, codecs, muxer */
@@ -22,13 +25,18 @@ typedef struct DtsRemuxGen DtsRemuxGen;  /* one generator: own reader, codecs, m
 typedef struct {
   double duration_s;
   int width, height;
-  char video_codec[16], audio_codec[16], hls_codec[48];
+  char video_codec[16], audio_codec[16];
+#ifdef NV_WEBOS_HLS_TEST
+  char hls_codec[48];
+#endif
   char hdr[48];                /* PQ, HLG, SDR or "not in the container" (container flags) */
   int audio_ordinal, stream_index; /* k-th audio track of the file (0-based), FFmpeg index */
   int in_channels, in_rate;    /* from the container header */
   int out_channels, out_bitrate;
   char out_codec[8];           /* "ac3" or "aac" */
+#ifdef NV_WEBOS_HLS_TEST
   char audio_language[16], audio_title[64]; /* metadata of the selected input track */
+#endif
   char decoder_path[40];       /* "DTS core only", "TrueHD 5.1 presentation", ... */
   int n_keyframes, n_segments;
   int index_complete;          /* the keyframe index reaches the end (HLS needs it): no
@@ -38,7 +46,10 @@ typedef struct {
   int mp4;                     /* source container is MP4/MOV */
   double fps;                  /* container frame rate, 0 = unknown (HLS master playlist) */
   int dv_profile;              /* Dolby Vision configuration in the container: profile, -1 = none */
-  int dv_el, dv_compat, dv_level;        /* enhancement layer present; base-layer compatibility id */
+  int dv_el, dv_compat;        /* enhancement layer present; base-layer compatibility id */
+#ifdef NV_WEBOS_HLS_TEST
+  int dv_level;
+#endif
 } DtsRemuxInfo;
 
 typedef struct {
@@ -82,6 +93,8 @@ size_t dts_remux_queued_bytes(void);
 int dts_remux_queue_budget_mib(void);
 /* Device offset, snapshotted by each new source. Positive delays audio only. */
 void dts_remux_set_audio_offset_ms(int ms);
+/* #605: strip HDR10+ dynamic SEI from HEVC video packets of the next open. */
+void dts_remux_set_hdr10p_strip(int on);
 
 /* Opens the source and reads its keyframe index (one seek: Matroska parses
  * Cues lazily). audio_ordinal: which audio track to convert, counted among the
@@ -100,6 +113,7 @@ DtsRemux *dts_remux_open(const char *url, const char *headers, int audio_ordinal
 DtsRemux *dts_remux_new(volatile int *cancel);
 int dts_remux_probe(DtsRemux *, const char *url, const char *headers, int audio_ordinal, int stereo,
                     double seg_target_s, char *err, size_t errn);
+#ifdef NV_WEBOS_HLS_TEST
 /* Matroska video end verified against packets at the physical EOF. */
 typedef struct {
   int64_t size_bytes, last_keyframe;
@@ -116,8 +130,6 @@ typedef struct {
   DtsHlsVideoEnd video_end;
   int ts;                      /* MPEG-TS segments (as on Tizen) instead of fMP4 */
 } DtsWebosHls;
-#ifdef NV_WEBOS_HLS_TEST
-#include "dts_engine.h"
 typedef struct {
   DtsTrack track;
   int ordinal;                 /* position among all source audio tracks */

@@ -12,22 +12,15 @@ int debrid_tb_link(int usenet, int item, int file, char *dst, unsigned n) {
 int ajustes_audio_offset_ms(void) { return 0; }
 void dts_remux_set_audio_offset_ms(int ms) { (void)ms; }
 const char *i18n(const char *s) { return s; }
-const char *ling_nome(const char *s) { return s; }
-const char *ling_audio(void) { return ""; }
-const char *ling_audio2(void) { return ""; }
-const char *ling_original(void) { return ""; }
-int ling_casa(const char *a, const char *b) { (void)a;(void)b;return 0; }
-const char *ling_do_nome(const char *s) { (void)s;return NULL; }
-int ling_letreiro(const char *s,int n) { (void)s;(void)n;return 0; }
 void mkvass_aceitar_texto(int s) { (void)s; }
 void mkvass_aceitar_imagem(int s) { (void)s; }
 int mkvass_cabecalho(const char *u,unsigned char **b,long *n) { (void)u;(void)b;(void)n;return 0; }
 int mkv_faixas(const char *u,MkvFaixa *f,int n) { (void)u;(void)f;(void)n;return 0; }
+int mkv_faixas_geracao(const char *u,MkvFaixa *f,int n,const _Atomic unsigned *g,unsigned e) { (void)u;(void)f;(void)n;(void)g;(void)e;return 0; }
+void mkv_geracao_avancar(_Atomic unsigned *g) { if (g) ++*g; }
 void rede_lateral(int s) { (void)s; }
 void capmkv_iniciar(const char *s) { (void)s; }
 void capmkv_zerar(void) {}
-int ling_tipo_legenda(const char *s,int f,int d) { (void)s;(void)f;(void)d;return 0; }
-const char *ling_tipo_legenda_rotulo(int t) { (void)t;return ""; }
 static int aberturas, paradas, posicao, busca, pausa;
 // Evento que o host emite durante o proprio hAbrir: 9 = EV_PRESO tardio da
 // sessao velha; 5 = descarte recusado (EV_ERRO -3), n vezes.
@@ -116,6 +109,16 @@ int main(void) {
   posicao=1210000;nv_tpk_video_evento(11,1210000,0);passo(1);
   assert(buscaAlvoMs==-1);nv_tpk_video_evento(9,-1,0);passo(1);
   assert(recon.alvo==1210.0);video_parar();
+  // #783: seek do usuario durante a reabertura substitui um EV_PRESO ainda
+  // nao bombeado; o aviso velho nao pode derrubar a sessao de novo.
+  video_definir_reconexao(1);video_tocar("http://test/movie");prontoHost();
+  posicao=1337033;passo(1);nv_tpk_video_evento(9,-1,0);passo(1);
+  stops=paradas;passo(3000);assert(recon.tentativa==1 && !recon.pendente && !pronto);
+  nv_tpk_video_evento(9,-1,0);
+  video_buscar(1347.033);passo(1);
+  assert(paradas==stops && reconBuscarMs==1347033);
+  prontoHost();passo(1);assert(busca==1347033 && paradas==stops);
+  video_parar();
   // P2: watchdog + EV_PRESO no mesmo quadro chamam hParar uma vez so.
   video_definir_reconexao(1);video_tocar("http://test/movie");prontoHost();
   posicao=1337033;passo(1);stops=paradas;
@@ -158,5 +161,30 @@ int main(void) {
   assert(aberturas==antes && paradas==stops);
   video_buscar(3500);assert(!video_terminou() && busca==3500000);
   video_parar();
-  puts("ok: pause/buffer/seek, bounded recovery, EOS cancels reconnect");
+  // #783: retomada da Home = EV_PRESO com o ultimo relogio do host: mesmo
+  // titulo, mesma URL, posicao e selecao de faixas; pausa manual preservada.
+  video_definir_reconexao(1);video_tocar("http://test/movie");prontoHost();
+  posicao=1337033;passo(1);video_pausar(1);nv_tpk_video_evento(3,0,0);
+  stops=paradas;antes=aberturas;
+  nv_tpk_video_evento(9,1337033,0);passo(1);
+  assert(paradas==stops+1 && recon.pendente && recon.alvo==1337.033 && aberturas==antes);
+  passo(3000);prontoHost();passo(1);
+  assert(busca==1337033 && pausa==1 && tocando && !falhou && video_ativo());
+  video_parar();
+  // #783: sessao encerrada antes da Home nao reabre na retomada.
+  video_definir_reconexao(1);video_tocar("http://test/movie");prontoHost();
+  posicao=3599750;passo(1);nv_tpk_video_evento(4,0,0);passo(1);
+  assert(video_terminou());
+  antes=aberturas;stops=paradas;
+  nv_tpk_video_evento(9,3599000,0);passo(1);passo(30000);
+  assert(aberturas==antes && paradas==stops && !video_reconectando());
+  video_parar();
+  // #783: encerrada, busca de volta nao ressuscita uma EV_PRESO velha.
+  video_definir_reconexao(1);video_tocar("http://test/movie");prontoHost();
+  posicao=3599750;passo(1);nv_tpk_video_evento(4,0,0);
+  nv_tpk_video_evento(9,3599000,0); // aviso que podia vazar do quadro do EOS
+  video_buscar(3500);passo(1);passo(30000);
+  assert(!video_terminou() && busca==3500000 && !video_reconectando());
+  video_parar();
+  puts("ok: pause/buffer/seek, bounded recovery, EOS cancels reconnect, home resume");
 }

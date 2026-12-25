@@ -81,6 +81,8 @@ void audioext_serie_esquecer(void);
 void audioext_definir_memoria_arquivo(char *(*ler)(const char *), int (*gravar)(const char *, const char *),
                                       int (*apagar)(const char *));
 void audioext_memoria_dono(const char *conta, int perfil);
+// "session:profile": a change forgets the mark, the track read and the series memory in RAM.
+void audioext_perfil(const char *chave);
 void audioext_memoria_descarregar(void);
 int audioext_memoria_series(void);   // rows in the table (all owners)
 // RESUME FROM CONTINUE WATCHING (fontevolta.h): the saved source played with
@@ -128,7 +130,15 @@ int audioext_faixa_dica(AudioExtFaixa *out);   // 1: this episode has one
 // automatic match at start that fails keeps it without a message).
 int audioext_offset_lembrado(void);
 void audioext_definir_sonda(int (*fn)(const char *url, const char *cab, AudioExtFaixa *out, int max));
+// The same reader with a cancel token (*cancel != 0: stop and return -1).
+void audioext_definir_sonda_segura(int (*fn)(const char *, const char *, AudioExtFaixa *, int, const int *));
 int audioext_sonda_disponivel(void);
+// Interrupts the platform's read in flight (called when a request goes stale).
+void audioext_definir_sonda_cancelar(void (*fn)(void));
+// Drops the request in flight and the waiting one; no result is published.
+void audioext_sonda_cancelar(void);
+// A read is still running on the worker.
+int audioext_sonda_ocupada(void);
 unsigned audioext_sondar(const char *url, const char *cab);
 int audioext_sonda_resultado(unsigned ger, AudioExtFaixa *out, int max);
 // LANGUAGES LEARNED FROM THE FILE: what a version's header said (the hold-OK
@@ -190,6 +200,9 @@ int audioext_carregando(void);
 // offset replaces the current one (applied live like CH+/CH-).
 void audioext_dopasuj_pedir(void);
 int audioext_dopasuj_pedido_consumir(void);
+// The scan in progress stopped by the person; the player stops the match.
+void audioext_dopasuj_parar(void);
+int audioext_dopasuj_parar_consumir(void);
 int audioext_dopasuj_ativo(void);
 // The outcome (dts_engine.h DtsMatchInfo, in the app's words): ms the offset
 // (found), ppm the other version's speed, como how it was found (1 near,
@@ -233,7 +246,8 @@ void audioext_lento_marcar(int etapa);
 int audioext_lento_consumir(void);
 // Following another cut (Settings): an event of the webOS converter. tipo 1
 // this file's own audio (a scene the other lacks), 2 the other resumed at
-// `ms` (the offset is taken), 3 lost it. Once, for a toast.
+// `ms` (the offset is taken), 3 lost it, 4 small shift corrected, 5 edit map
+// stretch (quiet), 6 the other version ended here. Once, for a toast.
 void audioext_seguir_evento(int tipo, int ms);
 int audioext_seguir_aviso_consumir(int *ms);
 const char *audioext_idioma_principal(void);
@@ -259,6 +273,16 @@ int audioext_voltou_padrao_consumir(void);
 // is a different cut: the player says once that the sync may drift.
 void audioext_diferenca(int corteSeg, int velocidade);
 int audioext_diferenca_consumir(int *corteSeg, int *velocidade);
+// Versions met this session (owner's log 28/11): the length difference the
+// converter measured for a version of this title with this picture
+// (seconds, the other version longer > 0); 0 when not known yet. The
+// generation moves with every new measure (the version list sorts again).
+int audioext_versao_corte(const char *urlVideo, const char *urlVersao, int *corteSeg);
+unsigned audioext_versoes_geracao(void);
+// The version playing is another cut (more than 10 s longer or shorter).
+int audioext_outro_corte(void);
+// The last offset a match, the follow or a memory gave the version playing.
+int audioext_ultimo_automatico(int *ms);
 // "SCAN AGAIN" (owner 18/11): the file track the donor is matched against,
 // picked in Audio sync > Scan again and kept per show (the target without its
 // season/episode: "tt123", "kitsu:47192"); lingua "" = Auto (forgets it).

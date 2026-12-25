@@ -1,17 +1,13 @@
 #include "dts_engine.h"
-#ifdef NV_TPK
-#else
-#include "dts_audio_codec.h"
-#endif
+#include "../audionorm.h"
 #include "dv7.h"
-#ifdef NV_TPK
-#else
-#include "dv7_mp4.h"
+#include "dts_audio_codec.h"
+#include "dts_iec61937.h"
 #include "hevc_annexb.h"
+#include "dv7_mp4.h"
 #include "dts_picture_diag.h"
 #ifdef NV_DTS_PICTURE_DIAG
 #include "dts_video_diag.h"
-#endif
 #endif
 #include <stdlib.h>
 #include <string.h>
@@ -21,45 +17,40 @@
 #include <time.h>
 #include <pthread.h>
 struct DtsEngine;
+/* #605: manual HDR10+ dynamic-SEI strip. #645 also strips it whenever this
+ * engine outputs Dolby Vision: HDR10+ has no use there and can win the TV's
+ * hybrid DV+HDR10+ mode selection. */
+static volatile int g_hdr10p_strip;
+void dts_engine_set_hdr10p_strip(int on) { g_hdr10p_strip = on ? 1 : 0; }
+#include "hdr10plus.h"
 /* Output mode for the NEXT open: 0 = stereo AAC (default, the proven path),
  * 1 = AC3 5.1 at 640 kbps (falls back to AAC when the encoder is absent). */
+static volatile int g_normalize;
+void dts_engine_set_normalize(int on) { g_normalize=on!=0; }
 static volatile int g_surround_ac3;
 void dts_engine_set_ac3(int on) { g_surround_ac3 = on ? 1 : 0; }
+static int g_external_dts_off;
+void dts_engine_set_external_dts_off(int on) { __atomic_store_n(&g_external_dts_off, !!on, __ATOMIC_RELEASE); }
 /* Samsung remux ring (read_fluxo) for engines created after this call, in MiB:
  * 32 by default; the .tpk asks for 16 on Tizen 6/6.5/7 (less RAM). */
 static volatile int g_fx_cap_mib = 32;
 void dts_engine_set_ring_mib(int mib) { g_fx_cap_mib = mib >= 8 && mib <= 32 ? mib : 32; }
-#ifdef NV_TPK
-#else
+static int (*g_lang_match)(const char *code, const char *pref);
+void dts_engine_set_lang_match(int (*match)(const char *code, const char *pref)) { g_lang_match = match; }
+static volatile int g_ahead_mib;
+void dts_engine_set_ahead_mib(int mib) { g_ahead_mib = mib > 0 && mib <= 256 ? mib : 0; }
+/* Settings > From another source > Other version buffer: its reader's ring. */
+static volatile int g_ext_ring_mib = DTS_ENGINE_EXTERNAL_RING_MIB;
+void dts_engine_set_external_ring_mib(int mib) { g_ext_ring_mib = mib >= 8 && mib <= 32 ? mib : DTS_ENGINE_EXTERNAL_RING_MIB; }
+/* Independent HTTP connection limits for the next source (Settings > Buffer;
+ * adapted from Matis94 a2e37e8f5/cd3172cff/cba4365a0). Native keeps one
+ * sequential request by default; conversion keeps four range lanes. Conversion
+ * Standard (1) reads over ONE continuous request into a ring, the Samsung
+ * remux reader, instead of a new request every range. */
 static int g_conversion_workers=4, g_source_workers=1;
 static int valid_workers(int n,int fallback) { return n>=1 && n<=4?n:fallback; }
 void dts_engine_set_http_workers(int n) { __atomic_store_n(&g_conversion_workers,valid_workers(n,4),__ATOMIC_RELAXED); }
 void dts_engine_set_source_workers(int n) { __atomic_store_n(&g_source_workers,valid_workers(n,1),__ATOMIC_RELAXED); }
-#endif
-static volatile int g_ahead_mib;
-void dts_engine_set_ahead_mib(int mib) { g_ahead_mib = mib > 0 && mib <= 256 ? mib : 0; }
-#ifdef NV_TPK
-#else
-/* Settings > From another source > Other version buffer: its reader's ring. */
-static volatile int g_ext_ring_mib = DTS_ENGINE_EXTERNAL_RING_MIB;
-void dts_engine_set_external_ring_mib(int mib) { g_ext_ring_mib = mib >= 8 && mib <= 32 ? mib : DTS_ENGINE_EXTERNAL_RING_MIB; }
-/* Test option (webOS buffer settings): conversion opened after this call
- * reads the source over ONE continuous HTTP request into a ring, the reader
- * the Samsung remux and the native webOS cache already use, instead of 4 MiB
- * range requests. Per-request latency (~220 ms on TorBox) no longer caps a
- * single connection. */
-static volatile int g_conversion_stream;
-void dts_engine_set_conversion_stream(int on) { g_conversion_stream = on ? 1 : 0; }
-/* Settings > DTS "Off": engines opened after this never select or switch to a
- * DTS track (the controller then hands the source back to the TV player). */
-static volatile int g_dts_off;
-/* 1 = DTS off; 2 = off and the TV decodes DTS (tv.model.edidType): on the
- * Dolby Vision path the DTS stream then passes through untouched. */
-void dts_engine_set_dts_off(int on) { g_dts_off = on == 2 ? 2 : on ? 1 : 0; }
-int dts_engine_dts_off(void) { return g_dts_off; }
-static int (*g_lang_match)(const char *code, const char *pref);
-void dts_engine_set_lang_match(int (*match)(const char *code, const char *pref)) { g_lang_match = match; }
-#endif
 /* Rings alive (read_fluxo allocates, fx_close frees): the .tpk memory line. */
 static pthread_mutex_t g_rings_lock = PTHREAD_MUTEX_INITIALIZER;
 static DtsEngineRings g_rings;
@@ -74,6 +65,7 @@ struct DtsEngine { DtsMediaInfo info; };
 void dts_engine_buffer_info(DtsEngine *e,DtsBufferInfo *b) { (void)e; if(b) memset(b,0,sizeof *b); }
 DtsEngine *dts_engine_source_create(const char *u,const char *h,int m) { (void)u;(void)h;(void)m;return NULL; }
 int dts_engine_source_read(DtsEngine *e,int64_t o,unsigned char *d,int n,int fd) { (void)e;(void)o;(void)d;(void)n;(void)fd;return -1; }
+void dts_engine_source_reset_stream(DtsEngine *e) { (void)e; }
 int64_t dts_engine_source_total(DtsEngine *e) { (void)e;return -1; }
 DtsEngine *dts_engine_create(void) { return calloc(1, sizeof(DtsEngine)); }
 int dts_engine_available(void) { return 0; }
@@ -83,13 +75,17 @@ void dts_engine_dv(DtsEngine *e, int enabled) { (void)e; (void)enabled; }
 void dts_engine_dv_audio(DtsEngine *e,int mode) { (void)e;(void)mode; }
 #endif
 void dts_engine_allow_p7(DtsEngine *e, int enabled) { (void)e; (void)enabled; }
-#ifdef NV_TPK
-#else
-void dts_engine_p7_mapping(DtsEngine *e,int enabled) { (void)e;(void)enabled; }
 void dts_engine_mp4_test(DtsEngine *e,int enabled) { (void)e;(void)enabled; }
-#endif
+int dts_engine_hdr10_base(DtsEngine *e) { (void)e;return 0; }
+void dts_engine_p7_mapping(DtsEngine *e, int enabled) { (void)e; (void)enabled; }
+void dts_engine_audio_route(DtsEngine *e,int t,int f,int o) { (void)e;(void)t;(void)f;(void)o; }
+int dts_engine_receiver_core(DtsEngine *e, int (*probe)(void), int core, double target) {
+  (void)e; (void)probe; (void)core; (void)target; return 0;
+}
 void dts_engine_metrics(DtsEngine *e,DtsEngineMetrics *out) { (void)e; if(out) memset(out,0,sizeof(*out)); }
 void dts_engine_ring(DtsEngine *e,long long *a,long long *p) { (void)e; if(a)*a=0; if(p)*p=0; }
+void dts_engine_release(DtsEngine *e) { (void)e; }
+void dts_engine_final_host(DtsEngine *e, char *h, int n) { (void)e; if (h && n > 0) h[0] = 0; }
 int dts_engine_open(DtsEngine *e,const char *u,const char *h,int a,int c,double s) {
   (void)e;(void)u;(void)h;(void)a;(void)c;(void)s; return -1;
 }
@@ -97,40 +93,34 @@ const DtsMediaInfo *dts_engine_info(DtsEngine *e) { return e ? &e->info : NULL; 
 int dts_engine_has_core(DtsEngine *e) { (void)e; return 0; }
 const void *dts_engine_subtitle_parameters(DtsEngine *e,int i) { (void)e;(void)i; return NULL; }
 int dts_engine_next(DtsEngine *e,DtsFrame *f) { (void)e;(void)f; return -1; }
-#ifdef NV_TPK
-#else
-int dts_engine_audio(DtsEngine *e,int a,int c,double t) { (void)e;(void)a;(void)c;(void)t;return -1; }
-#endif
+int dts_engine_audio(DtsEngine *e,int a,int c,double t) { (void)e;(void)a;(void)c;(void)t; return -1; }
 int dts_engine_seek(DtsEngine *e,double s) { (void)e;(void)s; return -1; }
 void dts_engine_cancel(DtsEngine *e) { (void)e; }
 void dts_engine_destroy(DtsEngine *e) { free(e); }
 const char *dts_engine_error(DtsEngine *e) { (void)e; return "DTS conversion not built"; }
 int dts_engine_open_demux(DtsEngine *e,const char *u,const char *h) { (void)e;(void)u;(void)h; return -1; }
-#ifdef NV_TPK
-#else
 #ifdef NV_WEBOS_HLS_TEST
 void dts_engine_hls_read_ahead(DtsEngine *e,int mib) { (void)e;(void)mib; }
 int dts_engine_hls_audio(DtsEngine *e,int s,const char *l,const DtsTrack *h,int a,int d) {
   (void)e;(void)s;(void)l;(void)h;(void)a;(void)d;return -1;
 }
 #endif
-#endif
 void *dts_engine_avformat(DtsEngine *e) { (void)e; return NULL; }
 int64_t dts_engine_size(DtsEngine *e) { (void)e; return -1; }
 void dts_engine_interrupt(DtsEngine *e,int on) { (void)e; (void)on; }
-#ifdef NV_TPK
-void dts_engine_release(DtsEngine *e) { (void)e; }
-void dts_engine_final_host(DtsEngine *e, char *h, int n) { (void)e; if (h && n > 0) h[0] = 0; }
-#else
 void dts_engine_external_audio(DtsEngine *e,const char *u,const char *h,const char *l,int o) { (void)e;(void)u;(void)h;(void)l;(void)o; }
 void dts_engine_external_offset(DtsEngine *e,int o) { (void)e;(void)o; }
 void dts_engine_external_audio_only(DtsEngine *e,int on) { (void)e;(void)on; }
 void dts_engine_external_track(DtsEngine *e,int s) { (void)e;(void)s; }
-void dts_engine_external_mismatch(DtsEngine *e,int *c,int *s,int *r) { (void)e; *c=0; *s=0; if(r) *r=0; }
+void dts_engine_external_mismatch(DtsEngine *e,int *c,int *s) { (void)e; *c=0; *s=0; }
+int dts_engine_external_ratio_ppm(DtsEngine *e) { (void)e; return 0; }
 int dts_engine_external_shift(DtsEngine *e,int o) { (void)e;(void)o; return -1; }
 int dts_engine_external_shift_quiet(DtsEngine *e,int o) { (void)e;(void)o; return -1; }
 int dts_engine_probe_audio(const char *u,const char *h,DtsTrack *t,int m) { (void)u;(void)h;(void)t;(void)m; return -1; }
+int dts_engine_probe_audio_cancelled(const char *u,const char *h,DtsTrack *t,int m,const int *c) { (void)c; return dts_engine_probe_audio(u,h,t,m); }
 int dts_engine_external_match_arm(DtsEngine *e) { (void)e; return -1; }
+void dts_engine_external_match_stop(DtsEngine *e) { (void)e; }
+int dts_engine_external_relieve(DtsEngine *e) { (void)e; return 0; }
 int dts_engine_external_match_fine(DtsEngine *e) { (void)e; return -1; }
 void dts_engine_external_match_track(DtsEngine *e,int s) { (void)e;(void)s; }
 void dts_engine_external_map(DtsEngine *e,int n,const int64_t *i,const int *m) { (void)e;(void)n;(void)i;(void)m; }
@@ -154,20 +144,20 @@ int dts_engine_external_active(DtsEngine *e) { (void)e; return 0; }
 int dts_engine_external_stream(DtsEngine *e) { (void)e; return -1; }
 void dts_engine_subtitle_only(DtsEngine *e,int stream) { (void)e; (void)stream; }
 int dts_engine_external_replace(DtsEngine *e,const char *u,const char *h,const char *l,int o,int t,int a,double s) { (void)e;(void)u;(void)h;(void)l;(void)o;(void)t;(void)a;(void)s; return -1; }
-#endif
 #else
 #include "../rede.h"
 #include <limits.h>
 #include <errno.h>
 #include <poll.h>
 #include <pthread.h>
-#ifdef NV_TPK
-#else
 #include <unistd.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
-#endif
 #include <libavformat/avformat.h>
+
+/* INT64_MAX/1e9 as a float constant — writing the division inline trips
+ * -Wimplicit-const-int-float-conversion on clang. */
+#define INT64_MAX_SECONDS 9223372036.854775807
 #include <libavcodec/avcodec.h>
 #include <libavcodec/bsf.h>
 #include <libavutil/audio_fifo.h>
@@ -175,8 +165,6 @@ int dts_engine_external_replace(DtsEngine *e,const char *u,const char *h,const c
 #include <libavutil/dovi_meta.h>
 #ifdef NV_TPK
 #include <libavutil/time.h>
-#include "../mkvfix.h"
-#else
 #endif
 #include <libswresample/swresample.h>
 #define RANGE_BYTES (1024 * 1024)
@@ -205,8 +193,6 @@ typedef struct {
   uint64_t elapsed;
 } DtsRangeJob;
 static const AVRational NS = {1,1000000000};
-#ifdef NV_TPK
-#else
 #ifdef NV_MP4_BD_TEST
 #define MP4_BASE_QUEUE 8
 #define MP4_RPU_QUEUE 64
@@ -220,20 +206,9 @@ typedef struct {
   struct { uint8_t data[NV_MP4_RPU_MAX]; size_t size; int64_t pts,dts; } rpu[MP4_RPU_QUEUE];
 } NvMp4Pair;
 #endif
-#endif
 struct DtsEngine {
-#ifdef NV_TPK
-#else
-#ifdef NV_HTTP_BUFFER_DIAG
-  unsigned diag_id;
-#endif
-#ifdef NV_DTS_PICTURE_DIAG
-  unsigned picture_epoch, picture_count;
-  unsigned demux_picture_count;
-  NvVideoTiming demux_timing, output_timing;
-#endif
-#endif
   DtsMediaInfo info;
+  float normalize_gain;
   char error[160], *url, *headers, *cache;
   char *source_public_headers;
   int64_t pos, total, cache_start;
@@ -243,17 +218,15 @@ struct DtsEngine {
 #endif
   long cache_size;
   volatile int cancelled;
+  const int *probe_cancel; /* owned by the bounded probe request until destroy */
   pthread_mutex_t range_lock;
   pthread_cond_t range_wake;
   DtsRangeJob ranges[RANGE_SLOTS_MAX];
-  DtsRangeWorker workers[RANGE_WORKERS];
-#ifdef NV_TPK
-  int range_threads, range_stop;
-#else
-  int range_threads, range_stop, http_workers;
-  int source_range;
-  int64_t source_position, source_available;
+#ifdef NV_DTS_WEBOS_RECOVERY
+  uint64_t range_retry_until; /* monotonic, guarded by range_lock */
 #endif
+  DtsRangeWorker workers[RANGE_WORKERS];
+  int range_threads, range_stop, http_workers;
   volatile int range_live;
   int64_t range_next;
 #ifdef NV_TPK
@@ -264,15 +237,12 @@ struct DtsEngine {
   long range_bytes;
 #ifdef NV_TPK
   int dv, passthrough, range_slots, final_cross, opening;
-#else
-  int dv, dv_audio, passthrough, range_slots, final_cross, opening;
-#endif
-  int source_stream; /* Native HTTP cache; conversion readers retain their behavior. */
-#ifdef NV_TPK
-#else
-  int conv_stream;   /* Conversion over one continuous request (test option). */
-  int dts_off;       /* Settings > DTS "Off", snapshot at open. */
-#endif
+  int receiver_core;     /* output probe/route allows receiver-core on this engine */
+  int receiver_fit;      /* current stream packets fit the IEC burst */
+  int source_stream; /* Native HTTP cache, one sequential request. */
+  int source_range;  /* Native HTTP cache over 2-4 range lanes. */
+  int conv_stream;   /* Conversion Standard (1): one continuous request. */
+  int64_t source_position, source_available; /* source_range UI snapshot, range_lock */
   volatile int source_cancel;
   /* Samsung remux (dts_engine_open_demux): container only, large ranges and
    * the final address reused, like the Dolby Vision path, because the whole
@@ -305,8 +275,6 @@ struct DtsEngine {
 #else
 #endif
   uint64_t fx_resolved_ms;   /* last time the final address was dropped for the add-on's */
-#ifdef NV_TPK
-#else
   /* Audio of another version (parent set): a wait of the reader that lasts
    * too long reconnects at the same place (xs_tries at xs_at, a fresh link
    * from the add-on on the second), then gives up (ext_dead). xs_waiting:
@@ -327,10 +295,12 @@ struct DtsEngine {
    * (ext_woken, until its seek or swap) or gave up (ext_failed). Either way
    * the picture goes on without its packets. */
   int ext_woken, ext_failed;
+#ifdef NV_TPK
+  int att_st;                /* 0 off, 1 SeekHead not read yet, 2 element known, 3 Void ready, 4 nothing to do */
+  int64_t att_at, att_len;   /* where the element starts and its whole length */
+  unsigned char att_void[9];
 #endif
   char final_url[8192];
-#ifdef NV_TPK
-#else
   /* PREFETCH (owner's log 07/11: after an intro skip the slow source starved
    * the DV path for 20 s): the bytes at a coming jump target, fetched over a
    * request of their own while playback goes on. A seek landing there is
@@ -338,37 +308,36 @@ struct DtsEngine {
   uint8_t *pf_buf; int64_t pf_lo, pf_hi, pf_cap; double pf_seconds;
   int64_t pf_ts, pf_p0, pf_t0, pf_tend; AVRational pf_tb;   /* where to look when the index has no entry near */
   pthread_t pf_thread; int pf_thread_ok; volatile int pf_cancel, pf_done; int pf_used; int64_t pf_served;
-#endif
   AVFormatContext *fmt;
   AVIOContext *io;
   AVCodecContext *dec, *enc;
   AVBSFContext *bsf;
-#ifdef NV_TPK
-#else
   /* HEVC hvcC: own Annex-B conversion instead of bsf (keeps the stream's
    * VPS/SPS/PPS, see hevc_annexb.h). hevc_annexb.sets!=NULL means active. */
   NvHevcAnnexB hevc_annexb;
 #ifdef NV_DTS_PICTURE_DIAG
   unsigned annexb_modes[4], annexb_logged;
-#endif
+  unsigned picture_epoch, picture_count;
+  unsigned demux_picture_count;
+  NvVideoTiming demux_timing, output_timing;
 #endif
   SwrContext *swr;
   AVAudioFifo *fifo;
   AVPacket *in, *out;
 #ifdef NV_TPK
   int allow_p7, dv7;
-#else
-  int allow_p7, dv7, preserve_p7_mapping, mapping_reported;
-#endif
+  int preserve_p7_mapping, mapping_reported;
+  int neg_audio_logged;
+  int truehd, fixed_audio, dts_off;   /* audio route snapshot, before open */
   uint8_t *dv7_buffer;
   unsigned dv7_capacity;
-#ifdef NV_TPK
-#else
 #ifdef NV_MP4_BD_TEST
-  int allow_mp4, mp4_p8_compat_verified;
+  int allow_mp4, mp4_p8_compat_verified, hdr10_base;
   NvMp4Pair *mp4;
 #endif
-#endif
+  int hdr10p_strip;            /* manual #605 snapshot at open; DV output strips regardless (#645) */
+  uint8_t *hdr10p_buffer;
+  unsigned hdr10p_capacity;
   AVFrame *decoded, *encoded;
   AVChannelLayout input_layout;
   enum AVSampleFormat input_format;
@@ -377,13 +346,6 @@ struct DtsEngine {
   int64_t pad_anchor; /* Output samples; budget follows decoded media time. */
   int pad_count, pad_samples;
   int timeline, has_core;
-#ifdef NV_TPK
-  DtsEngineMetrics metrics;
-#ifdef NV_DTS_DEBUG
-  DtsEngineMetrics logged_metrics;
-  uint64_t logged_at_ns;
-#endif
-#else
   /* External audio (dts_engine_external_audio). The configuration survives
    * reopen; `ext` is the audio-only reader of the other file, owned by the
    * worker and detached under range_lock so cancel can reach it. */
@@ -392,9 +354,12 @@ struct DtsEngine {
   int64_t ext_base_ns;   /* this source's start minus the other's (MPEG-TS starts at ~1.4 s) */
   struct DtsEngine *ext, *parent;
   int fx_mib;                /* ring of this reader in MiB (0: g_fx_cap_mib) */
+#ifdef NV_WEBOS_HLS_TEST
   int hls_read_ahead;        /* use the full per-reader ring on webOS HLS */
+#endif
   int ext_stream, ext_have, ext_eof;
   int ext_force;   /* donor stream + 1 chosen in the menu; 0 = by language */
+  int ext_dts_off; /* donor-only policy; ordinary/native/DV audio is unchanged */
   /* Series memory (owner 09/11): the track chosen in the last episode's
    * version, looked for in this one when nothing is forced (ext_hint_pick). */
   int ext_hint_on, ext_hint_idx, ext_hint_ch;
@@ -423,6 +388,13 @@ struct DtsEngine {
   double ext_ratio;      /* other version's speed (0 or 1: the same; dts_engine_external_speed) */
   /* FOLLOW ANOTHER CUT (Settings, off by default): struct Follow below. */
   int fw_on, fw_state, fw_autoarm, mt_auto;
+  /* OFFSET MAP of another cut (owner's log 28/11, The Fellowship of the
+   * Ring): this file's time and the raw offset of every trusted find and
+   * follow move this session. Another cut only ever adds scenes on one side,
+   * so the offset after a jump lies between those of the nearest points
+   * before and after it; the wider search looks there first. */
+#define ANC_MAX 32
+  double anc_t[ANC_MAX], anc_o[ANC_MAX]; int anc_n;
   /* The follow started by itself for versions whose gaps differ (mt_watch):
    * small shifts only, each made at a pause; never this file's own audio,
    * so it needs no conversion path (owner 16/11: checks minutes apart left
@@ -439,8 +411,23 @@ struct DtsEngine {
   int64_t map_ini_ns[DTS_ENGINE_MAP_MAX]; int map_ms[DTS_ENGINE_MAP_MAX];
   int ext_automatch;     /* Settings: "Match automatically" by itself when the other version starts */
   int mt_retry;          /* automatic captures started again after a jump cut them short */
+  /* A JUMP INTO A SCENE THE OTHER VERSION LACKS (owner's log 28/11, The
+   * Fellowship of the Ring, build3: two captures in a row fell in scenes only
+   * the extended cut has, each wider search read 1.5 GB for nothing, and the
+   * next capture came only when the person pressed Scan again). While the
+   * follow plays this file's audio, captures go on by themselves; a search
+   * flat everywhere the offset map allows ends there and the next capture
+   * starts at once. */
+  int mt_quick;          /* the capture in progress is one of those: nothing found is not reported */
+  int fill_flat;         /* such searches in a row that found nothing */
+  int fill_heavy;        /* ...of them, the ones that read a lot (a wide offset map) */
+  uint64_t relief_until; /* CLOCK_MONOTONIC ns: the follow reads the other version no further ahead (relieve) */
+  double fill_rearm_at;  /* this file's time (s) the next one starts; 0 none */
+  struct DonorEnv *dc;   /* the other version's envelope those searches read (struct DonorEnv) */
+  int fill_past;         /* at the offset playing, the other version has already ended here */
+  int fill_end;          /* ...and a search found nothing either: told, none by itself any more */
   struct Follow *fw;
-  int fw_event, fw_event_ms;   /* last event for the app: 1 own audio, 2 resumed, 3 gave up, 4 small shift corrected */
+  int fw_event, fw_event_ms;   /* last event for the app: 1 own audio, 2 resumed, 3 gave up, 4 small shift corrected, 5 edit map stretch, 6 the other version ended here */
   double ext_fps_ratio;  /* other version's frame rate / this one's (0: unknown) */
   int64_t fx_live_total;   /* stream size from the response headers (rede_fluxo64) */
   /* ext_conv: the donor's audio is decoded and re-encoded (DTS, TrueHD,
@@ -457,12 +444,12 @@ struct DtsEngine {
   pthread_t sp_thread;
   int64_t sp_bytes;
   AVPacket *ext_pkt, *ext_in;
+  AVBSFContext *ext_bsf;   /* passed-through AAC: ADTS framing (MPEG-TS) to raw */
   int64_t ext_pts, ext_clock_ns; /* pending packet time; newest video handed out */
   DtsEngineMetrics metrics;
-#if defined(NV_DTS_DEBUG) || defined(NV_HTTP_BUFFER_DIAG)
+#ifdef NV_DTS_DEBUG
   DtsEngineMetrics logged_metrics;
   uint64_t logged_at_ns;
-#endif
 #endif
 };
 static uint64_t clock_ns(clockid_t clock) {
@@ -470,34 +457,6 @@ static uint64_t clock_ns(clockid_t clock) {
   if(clock_gettime(clock,&t)) return 0;
   return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;
 }
-#ifdef NV_TPK
-#else
-#ifdef NV_HTTP_BUFFER_DIAG
-static unsigned http_diag_next;
-/* Only lifecycle events: no polling thread, URLs or per-packet allocations. */
-static void http_session_diag(DtsEngine *e, const char *event, uint64_t elapsed_ns) {
-  int queued=0, active=0, ready=0, workers;
-  uint64_t bytes=0, cooldown=0, now=clock_ns(CLOCK_MONOTONIC);
-  pthread_mutex_lock(&e->range_lock);
-  workers=e->range_threads;
-  for(int i=0;i<RANGE_SLOTS_MAX;i++) {
-    DtsRangeJob *j=&e->ranges[i];
-    queued+=j->state==1; active+=j->state==2; ready+=j->state==3;
-    if(j->state==3 && j->count>0)bytes+=(uint64_t)j->count;
-  }
-  for(int i=0;i<2;i++)if(e->rate_until_ns[i]>now && e->rate_until_ns[i]-now>cooldown)
-    cooldown=e->rate_until_ns[i]-now;
-  pthread_mutex_unlock(&e->range_lock);
-  printf("[http-engine] id=%u event=%s selected=%d workers=%d active=%d queued=%d ready=%d readyKiB=%llu cooldownMs=%llu elapsedMs=%llu\n",
-    e->diag_id,event,e->http_workers,workers,active,queued,ready,
-    (unsigned long long)(bytes/1024),(unsigned long long)(cooldown/1000000),
-    (unsigned long long)(elapsed_ns/1000000));
-  fflush(stdout);
-}
-#else
-#define http_session_diag(e,event,elapsed_ns) ((void)0)
-#endif
-#endif
 void dts_engine_metrics(DtsEngine *e,DtsEngineMetrics *out) {
   if(!out) return;
   if(!e) { memset(out,0,sizeof(*out)); return; }
@@ -545,19 +504,6 @@ static void engAnexos(DtsEngine *e, const char *qual, long rss0, double t0ms) {
          (double)(av_gettime_relative() / 1000) - t0ms);
   fflush(stdout);
 }
-// A file that did not open: what its first bytes say it is (owner's log 6: a
-// Fight Club REMUX that was neither MKV nor MP4; this FFmpeg reads only those).
-static void engPrimeiros(DtsEngine *e, const char *qual) {
-  const unsigned char *b = e->io ? e->io->buffer : NULL;
-  long n = e->io && e->io->buf_end > e->io->buffer ? (long)(e->io->buf_end - e->io->buffer) : 0;
-  char hx[40]; size_t u = 0;
-  if (!b || n <= 0) return;
-  for (int i = 0; i < 16 && i < n && u + 3 < sizeof hx; i++) u += (size_t)snprintf(hx + u, sizeof hx - u, "%02x", b[i]);
-  printf("[dts-engine] %s did not open: its first bytes %s look like %s (this FFmpeg opens MKV and MP4)\n", qual, hx,
-         mkvfix_conteiner_nome(mkvfix_conteiner_de(b, n)));
-  fflush(stdout);
-}
-#else
 #endif
 static int fail(DtsEngine *e,const char *msg,int code) {
   char detail[64] = "";
@@ -566,12 +512,17 @@ static int fail(DtsEngine *e,const char *msg,int code) {
   return -1;
 }
 static int cancelled(void *opaque) {
-#ifdef NV_TPK
-  return __atomic_load_n(&((DtsEngine *)opaque)->cancelled,__ATOMIC_RELAXED);
-#else
   DtsEngine *e=opaque;
-  return __atomic_load_n(&e->cancelled,__ATOMIC_RELAXED) ||
+  return (e->probe_cancel && __atomic_load_n(e->probe_cancel,__ATOMIC_RELAXED)) ||
+         __atomic_load_n(&e->cancelled,__ATOMIC_RELAXED) ||
          (e->parent && __atomic_load_n(&e->parent->cancelled,__ATOMIC_RELAXED));
+}
+static int read_interrupted(void *opaque) {
+#ifdef NV_DTS_WEBOS_RECOVERY
+  DtsEngine *e = opaque;
+  return cancelled(e) || __atomic_load_n(&e->interrupt,__ATOMIC_RELAXED);
+#else
+  return cancelled(opaque);
 #endif
 }
 /* Persistent HTTP lanes retain independent curl connection caches. The bounded
@@ -604,83 +555,58 @@ static int range_backoff(DtsEngine *e,DtsRangeJob *job,int ms) {
   int ok=!e->range_stop && !cancelled(e) && !__atomic_load_n(&job->cancel,__ATOMIC_RELAXED);
   pthread_mutex_unlock(&e->range_lock); return ok;
 }
-#ifdef NV_TPK
-#else
-/* Shared, cancellable pauses for resolver and media traffic. An API limit must
- * not block a working CDN address published by another in-flight lane. */
-static int range_target(DtsEngine *e,DtsRangeJob *job,int original,
-                        char target[8192],int *direct,int *cross) {
+#ifdef NV_DTS_WEBOS_RECOVERY
+/* ponytail: one cooldown per playback source; cap waits at 30s so broken
+ * providers cannot stall playback indefinitely. */
+
+static void range_throttled(void *opaque,int seconds) {
+  DtsEngine *e=opaque;
+  // <0 = hop had no Retry-After, 0 = malformed: only real values schedule.
+  if(seconds<0) return;
+  if(seconds>30) seconds=30;
+  uint64_t until=clock_ns(CLOCK_MONOTONIC)+(uint64_t)seconds*UINT64_C(1000000000);
   pthread_mutex_lock(&e->range_lock);
-  for (;;) {
-    if(e->range_stop || cancelled(e) || __atomic_load_n(&e->interrupt,__ATOMIC_RELAXED) ||
-       __atomic_load_n(&job->cancel,__ATOMIC_RELAXED)) {
-      pthread_mutex_unlock(&e->range_lock); return 0;
-    }
-    uint64_t now=clock_ns(CLOCK_MONOTONIC);
-    *direct=!original && e->final_url[0];
-    if(now>=e->rate_until_ns[*direct]) {
-      *cross=*direct?e->final_cross:0;
-      snprintf(target,8192,"%s",*direct?e->final_url:e->url);
-      pthread_mutex_unlock(&e->range_lock); return 1;
-    }
-    /* Short waits also observe a slot cancellation during seek/clear_ranges. */
-    struct timespec until;clock_gettime(CLOCK_REALTIME,&until);
-    until.tv_nsec+=100000000;
-    if(until.tv_nsec>=1000000000) {until.tv_sec++;until.tv_nsec-=1000000000;}
-    pthread_cond_timedwait(&e->range_wake,&e->range_lock,&until);
-  }
-}
-static void range_rate_result(DtsEngine *e,int status,int retry_after,int direct) {
-  pthread_mutex_lock(&e->range_lock);
-  uint64_t now=clock_ns(CLOCK_MONOTONIC);
-  if(status==429) {
-    if(e->rate_strikes[direct]<5)e->rate_strikes[direct]++;
-    unsigned seconds=retry_after>0?(unsigned)retry_after:
-      (e->rate_strikes[direct]<5?1u<<e->rate_strikes[direct]:30u);
-    uint64_t deadline=now+(uint64_t)seconds*UINT64_C(1000000000);
-    if(deadline>e->rate_until_ns[direct])e->rate_until_ns[direct]=deadline;
-    printf("[range-cooldown] http=429 retrySec=%d waitMs=%llu lanes=shared direct=%d\n",
-      retry_after,(unsigned long long)((e->rate_until_ns[direct]-now)/1000000),direct);
-    pthread_cond_broadcast(&e->range_wake);
-  } else if(status==206 && now>=e->rate_until_ns[direct])e->rate_strikes[direct]=0;
+  if(until>e->range_retry_until) e->range_retry_until=until;
+  pthread_cond_broadcast(&e->range_wake);
   pthread_mutex_unlock(&e->range_lock);
+}
+static int range_wait_throttle(DtsEngine *e,DtsRangeJob *job) {
+  pthread_mutex_lock(&e->range_lock);
+  while(!e->range_stop && !cancelled(e) && !__atomic_load_n(&job->cancel,__ATOMIC_RELAXED)) {
+    uint64_t now=clock_ns(CLOCK_MONOTONIC);
+    if(now>=e->range_retry_until) break;
+    uint64_t ns=e->range_retry_until-now;
+    struct timespec until; clock_gettime(CLOCK_REALTIME,&until);
+    until.tv_sec+=(time_t)(ns/1000000000); until.tv_nsec+=(long)(ns%1000000000);
+    if(until.tv_nsec>=1000000000L) { until.tv_sec++; until.tv_nsec-=1000000000L; }
+    int r=pthread_cond_timedwait(&e->range_wake,&e->range_lock,&until);
+    if(r && r!=ETIMEDOUT) break;
+  }
+  int ok=!e->range_stop && !cancelled(e) && !__atomic_load_n(&job->cancel,__ATOMIC_RELAXED);
+  pthread_mutex_unlock(&e->range_lock); return ok;
 }
 #endif
 static void range_fetch(DtsEngine *e,DtsRangeJob *job,int fast,int *stalled) {
   uint64_t begun=clock_ns(CLOCK_MONOTONIC);
-#ifndef NV_DTS_WEBOS_RECOVERY
-  (void)fast;
-#endif
-#ifdef NV_TPK
-  if(!e->dv && !e->remux) {
-#ifdef NV_DTS_WEBOS_RECOVERY
-    job->data=rede_baixar_trecho64_vigiado(e->url,e->headers,job->start,job->end,
-      &job->count,&job->total,&job->status,&job->cancel,NULL,NULL,
-      fast?&job->urgent:NULL,2500,stalled);
-#else
-    job->data=rede_baixar_trecho64_cab(e->url,e->headers,job->start,job->end,
-      &job->count,&job->total,&job->status,&job->cancel);
-#endif
-  } else {
-#else
   {
-#endif
-#ifdef NV_TPK
     /* After the first answer, go straight to the address behind the add-on
      * redirects. Credential headers follow only on the same origin. A final
      * link that stops answering (expired: 403/410, or any failure) is
-     * dropped and the request repeats through the original URL. */
+     * dropped and the request repeats through the original URL. SDR/DTS uses
+     * this path too: no add-on/API redirect chain per range (Matis94 2ad79edbc). */
     char target[8192], fin[8192]; int direct, cross=0;
+    fin[0]=0;
     pthread_mutex_lock(&e->range_lock);
     direct=e->final_url[0]!=0; cross=e->final_cross;
     snprintf(target,sizeof target,"%s",direct?e->final_url:e->url);
     pthread_mutex_unlock(&e->range_lock);
+    const char *direct_headers=e->source_range && cross!=2?e->source_public_headers:"";
 #ifdef NV_DTS_WEBOS_RECOVERY
-    job->data=rede_baixar_trecho64_vigiado(target,direct&&cross?"":e->headers,job->start,job->end,
+    job->data=rede_baixar_trecho64_vigiado_retry(target,direct&&cross?direct_headers:e->headers,job->start,job->end,
       &job->count,&job->total,&job->status,&job->cancel,fin,&cross,
-      fast?&job->urgent:NULL,2500,stalled);
+      fast?&job->urgent:NULL,2500,stalled,range_throttled,e);
 #else
-    job->data=rede_baixar_trecho64_final(target,direct&&cross?"":e->headers,job->start,job->end,
+    job->data=rede_baixar_trecho64_final(target,direct&&cross?direct_headers:e->headers,job->start,job->end,
       &job->count,&job->total,&job->status,&job->cancel,fin,&cross);
 #endif
 #else
@@ -702,19 +628,19 @@ static void range_fetch(DtsEngine *e,DtsRangeJob *job,int fast,int *stalled) {
 #endif
     uint64_t first=clock_ns(CLOCK_MONOTONIC);
     int first_status=job->status, first_ok=job->data!=NULL;
-#ifdef NV_TPK
-    if(direct && !job->data && !*stalled && !__atomic_load_n(&job->cancel,__ATOMIC_RELAXED)) {
-#else
-    if(direct && !job->data && job->status!=429 && !*stalled && !__atomic_load_n(&job->cancel,__ATOMIC_RELAXED)) {
-#endif
+    /* Retry a throttled CDN first; on the final bounded attempt allow the
+     * resolver to supply a different URL, including on single-attempt builds. */
+    if(direct && !job->data && (job->status!=429 || !fast) && !*stalled &&
+       !cancelled(e) && !__atomic_load_n(&job->cancel,__ATOMIC_RELAXED)) {
       pthread_mutex_lock(&e->range_lock);
       if(!strcmp(e->final_url,target)) e->final_url[0]=0;
 #ifdef NV_TPK
       pthread_mutex_unlock(&e->range_lock);
 #ifdef NV_DTS_WEBOS_RECOVERY
-      job->data=rede_baixar_trecho64_vigiado(e->url,e->headers,job->start,job->end,
+      if(!range_wait_throttle(e,job)) return;
+      job->data=rede_baixar_trecho64_vigiado_retry(e->url,e->headers,job->start,job->end,
         &job->count,&job->total,&job->status,&job->cancel,fin,&cross,
-        fast?&job->urgent:NULL,2500,stalled);
+        fast?&job->urgent:NULL,2500,stalled,range_throttled,e);
 #else
       job->data=rede_baixar_trecho64_final(e->url,e->headers,job->start,job->end,
         &job->count,&job->total,&job->status,&job->cancel,fin,&cross);
@@ -749,11 +675,6 @@ static void range_fetch(DtsEngine *e,DtsRangeJob *job,int fast,int *stalled) {
 #endif
       pthread_mutex_lock(&e->range_lock);
       snprintf(e->final_url,sizeof e->final_url,"%s",fin); e->final_cross=cross;
-#ifdef NV_TPK
-#else
-      printf("[range-route] cached=1 sdr=%d cross=%d\n",!e->dv&&!e->remux,cross);
-      pthread_cond_broadcast(&e->range_wake);
-#endif
       pthread_mutex_unlock(&e->range_lock);
     }
   }
@@ -767,9 +688,6 @@ static void *range_worker(void *opaque) {
       if(!cancelled(e)) {
         for(int i=0;i<RANGE_SLOTS_MAX;i++) {
           DtsRangeJob *candidate=&e->ranges[i];
-#ifdef NV_TPK
-          if(candidate->state==1 && (!job || candidate->start<job->start)) job=candidate;
-#else
           if(candidate->state!=1)continue;
           int priority=0,best=0;
 #ifdef NV_DTS_WEBOS_RECOVERY
@@ -777,7 +695,6 @@ static void *range_worker(void *opaque) {
           best=job && __atomic_load_n(&job->urgent,__ATOMIC_RELAXED)>=2;
 #endif
           if(!job || priority>best || (priority==best && candidate->start<job->start))job=candidate;
-#endif
         }
       }
       if(job) break;
@@ -791,6 +708,9 @@ static void *range_worker(void *opaque) {
     for(;attempt<attempts;attempt++) {
       if(cancelled(e) || __atomic_load_n(&job->cancel,__ATOMIC_RELAXED)) break;
       int stalled=0;
+#ifdef NV_DTS_WEBOS_RECOVERY
+      if(!range_wait_throttle(e,job)) break;
+#endif
       range_fetch(e,job,attempt+1<attempts,&stalled);
       if(job->data || !range_retryable(job->status) || cancelled(e) ||
          __atomic_load_n(&job->cancel,__ATOMIC_RELAXED)) break;
@@ -808,7 +728,10 @@ static void *range_worker(void *opaque) {
     }
     uint64_t ended=clock_ns(CLOCK_MONOTONIC);
     pthread_mutex_lock(&e->range_lock);
-    job->elapsed=ended>=begun?ended-begun:0; job->state=3;
+    job->elapsed=ended>=begun?ended-begun:0;
+    if(__atomic_load_n(&job->cancel,__ATOMIC_RELAXED)) {
+      free(job->data); job->data=NULL; job->state=0;
+    } else job->state=3;
     pthread_cond_broadcast(&e->range_wake);
   }
   pthread_mutex_unlock(&e->range_lock); return NULL;
@@ -829,6 +752,7 @@ static void clear_ranges(DtsEngine *e,const char *reason) {
     __atomic_store_n(&job->cancel,1,__ATOMIC_RELAXED);
     if(job->state==1) job->state=0;
   }
+  pthread_cond_broadcast(&e->range_wake);
   for(int i=0;i<RANGE_SLOTS_MAX;i++) {
     DtsRangeJob *job=&e->ranges[i];
     while(job->state==2) pthread_cond_wait(&e->range_wake,&e->range_lock);
@@ -840,11 +764,7 @@ static void clear_ranges(DtsEngine *e,const char *reason) {
 static int start_ranges(DtsEngine *e) {
   pthread_mutex_lock(&e->range_lock);
   if(e->range_threads) { pthread_mutex_unlock(&e->range_lock); return 1; }
-#ifdef NV_TPK
-  for(int i=0;i<RANGE_WORKERS;i++) {
-#else
-  for(int i=0;i<e->http_workers;i++) {
-#endif
+  for(int i=0;i<e->http_workers && i<RANGE_WORKERS;i++) {
     DtsRangeWorker *worker=&e->workers[i]; worker->engine=e;
     if(pthread_create(&worker->thread,NULL,range_worker,worker)) break;
     e->range_threads++;
@@ -854,13 +774,7 @@ static int start_ranges(DtsEngine *e) {
   int ok=e->range_threads>0;
   pthread_mutex_unlock(&e->range_lock); return ok;
 }
-#else
-  int ok=e->range_threads>0;
-  pthread_mutex_unlock(&e->range_lock);
-  http_session_diag(e,"range-start",0);
-  return ok;
-}
-#ifdef NV_NATIVE_SEEK_TEST
+#ifdef NV_DTS_WEBOS_RECOVERY
 /* Worker-owned repositions may need an earlier keyframe that has just left
  * the active range. Reuse a small window of slots, never the whole cache.
  * No new payload allocation or slot: retain useful read-ahead within v12's cap.
@@ -958,31 +872,23 @@ static void skip_queued_ranges(DtsEngine *e) {
   }
 }
 #endif
-#endif
 /* Called under range_lock; only idle slots can receive new work. */
 static void queue_ranges(DtsEngine *e) {
   for(int i=0;i<e->range_slots && !cancelled(e);i++) {
     DtsRangeJob *job=&e->ranges[i];
-#ifdef NV_TPK
-    if(job->state || (e->total>=0 && e->range_next>=e->total)) continue;
-#else
     if(job->state)continue;
-#ifdef NV_NATIVE_SEEK_TEST
+#ifdef NV_DTS_WEBOS_RECOVERY
     int preserve=e->dv && !e->remux && __atomic_load_n(&e->range_live,__ATOMIC_RELAXED);
     if(preserve)skip_queued_ranges(e);
 #endif
     if(e->total>=0 && e->range_next>=e->total)continue;
-#endif
     job->start=e->range_next;
     job->end=job->start>INT64_MAX-e->range_bytes?INT64_MAX:job->start+e->range_bytes-1;
-#ifdef NV_TPK
-#else
-#ifdef NV_NATIVE_SEEK_TEST
+#ifdef NV_DTS_WEBOS_RECOVERY
     if(preserve)for(int k=0;k<e->range_slots;k++) {
       DtsRangeJob *j=&e->ranges[k];
       if(j!=job && j->state && j->start>job->start && j->start<=job->end)job->end=j->start-1;
     }
-#endif
 #endif
     job->count=0; job->status=0; job->total=-1;
     __atomic_store_n(&job->cancel,0,__ATOMIC_RELAXED);
@@ -1005,12 +911,15 @@ static void rings_add(long long bytes) {
 #define FX_STALL_MS 20000              /* no byte for this long (not paused by us): drop */
 #define FX_TRIES 6                     /* 1+2+4+8+15 s of backoff, then the run fails */
 static uint64_t fx_now_ms(void) { return clock_ns(CLOCK_MONOTONIC)/1000000u; }
-#ifdef NV_TPK
-#else
-/* Long-lived ring (native cache or the conversion test option): the ring is
- * the read-ahead buffer, and a jump outside it restarts the one request.
- * The Samsung remux keeps its short adaptive read-ahead. */
+/* Long-lived ring (native cache or conversion Standard): the ring is the
+ * read-ahead, and a jump outside it restarts the one request. The Samsung
+ * remux and the external donor (open_demux, its own fx_mib ring) keep the
+ * short adaptive read-ahead. */
+#ifdef NV_WEBOS_HLS_TEST
 static int fx_long(const DtsEngine *e) { return e->source_stream || e->conv_stream || e->hls_read_ahead; }
+#else
+static int fx_long(const DtsEngine *e) { return e->source_stream || e->conv_stream; }
+#endif
 /* An MP4 converted with audio from another source (owner, 17/11: only there;
  * any other conversion and the TV player's path as before). */
 static int ext_mp4(const DtsEngine *e) {
@@ -1071,6 +980,12 @@ static void final_cache_forget(const char *url,const char *headers) {
   pthread_mutex_unlock(&g_final_lock);
 }
 /* An engine of another source's version starts at the remembered address. */
+static void forget_placeholder(DtsEngine *e) {
+  pthread_mutex_lock(&e->range_lock);
+  e->remember_final=0;
+  final_cache_forget(e->url,e->headers);
+  pthread_mutex_unlock(&e->range_lock);
+}
 static void final_seed(DtsEngine *e) {
   char fin[8192]; int cross=0; unsigned age=0;
   if(!e->remember_final || !final_cache_get(e->url,e->headers,fin,&cross,&age)) return;
@@ -1084,18 +999,17 @@ static void final_seed(DtsEngine *e) {
  * arrives: the long rings and the other version's reader (owner's log 14/11:
  * a silent connection to it held the converter, picture included). */
 static int fx_abortable(const DtsEngine *e) { return fx_long(e) || e->parent; }
-#endif
 /* Read-ahead allowed past the reader: twice what was read since the request
  * started, at least 2 MiB. A probe that only needs the header and the Cues
  * then costs a few MiB, not a full ring, at each jump. */
 static int64_t fx_ahead(DtsEngine *e) {
-#ifdef NV_TPK
-  if(e->source_stream) return FX_CAP-FX_HIST;
-#else
+#ifdef NV_WEBOS_HLS_TEST
   /* webOS HLS grows like the short readers: the TV player holds its own
    * segments, and the request before its first seek (segments from the start
    * of the file) or a jump soon after must not fill the whole ring. */
   if(fx_long(e) && !e->hls_read_ahead) return FX_CAP-FX_HIST;
+#else
+  if(fx_long(e)) return FX_CAP-FX_HIST;
 #endif
   int64_t used=e->pos>e->fx_from?e->pos-e->fx_from:0, a=2*used;
   if(a<2*1024*1024) a=2*1024*1024;
@@ -1106,18 +1020,11 @@ static int64_t fx_ahead(DtsEngine *e) {
 static int64_t fx_room(DtsEngine *e) {
   int64_t floor=e->pos<e->fx_hi?e->pos:e->fx_hi;
   floor-=FX_HIST; if(floor<e->fx_lo) floor=e->fx_lo;
-#ifdef NV_TPK
-  e->fx_lo=floor;                                  /* older bytes may be overwritten */
-#else
-#endif
   int64_t room=FX_CAP-(e->fx_hi-e->fx_lo);
-#ifdef NV_TPK
-#else
   if(!fx_long(e) || (room<=0 && floor>e->fx_lo)) {
     e->fx_lo=floor; // Reclaim only when overwriting; seek alone discards nothing.
     room=FX_CAP-(e->fx_hi-e->fx_lo);
   }
-#endif
   int64_t ahead=fx_ahead(e)-(e->fx_hi-(e->pos>e->fx_hi?e->fx_hi:e->pos));
   if(e->pos>e->fx_hi) ahead=FX_CAP;                /* reader waits past the end: fill */
   return room<ahead?room:ahead;
@@ -1127,10 +1034,7 @@ static int fx_sink(void *opaque,const char *data,size_t n) {
   pthread_mutex_lock(&e->range_lock);
   while(n>0) {
     if(e->fx_stop || cancelled(e) || e->fx_req>=0) { pthread_mutex_unlock(&e->range_lock); return 0; }
-#ifdef NV_TPK
-#else
     if(e->total<0 && e->fx_live_total>=0) e->total=e->fx_live_total;   /* known from the headers */
-#endif
     int64_t room=fx_room(e);
     if(room<=0) { pthread_cond_wait(&e->range_wake,&e->range_lock); continue; }
     size_t k=n<(size_t)room?n:(size_t)room;
@@ -1139,10 +1043,7 @@ static int fx_sink(void *opaque,const char *data,size_t n) {
     if(k>first) memcpy(e->fx_buf,data+first,k-first);
     e->fx_hi+=(int64_t)k; data+=k; n-=k;
     e->metrics.range_bytes+=(uint64_t)k;
-#ifdef NV_TPK
-#else
     if(!e->sg_first_ms) e->sg_first_ms=fx_now_ms();
-#endif
     pthread_cond_broadcast(&e->range_wake);
   }
   pthread_mutex_unlock(&e->range_lock);
@@ -1166,22 +1067,13 @@ static void *fx_worker(void *opaque) {
     direct=e->final_url[0]!=0;
     snprintf(target,sizeof target,"%s",direct?e->final_url:e->url);
     int strip=direct&&e->final_cross;
-#ifdef NV_TPK
-    if(e->source_stream)__atomic_store_n(&e->source_cancel,0,__ATOMIC_RELAXED);
-#else
     if(fx_abortable(e))__atomic_store_n(&e->source_cancel,0,__ATOMIC_RELAXED);
     e->sg_first_ms=0;   /* a new connection: the speed guard waits for its first byte */
-#endif
     pthread_mutex_unlock(&e->range_lock);
     uint64_t t0=fx_now_ms();
-#ifdef NV_TPK
-    int r=rede_fluxo64(target,strip?(e->source_stream && e->final_cross!=2?e->source_public_headers:""):e->headers,at,fx_sink,e,&e->fx_total,&status,
-      e->source_stream?&e->source_cancel:&e->cancelled,fin,&cross,FX_STALL_MS,&got);
-#else
     e->fx_live_total=-1;
     int r=rede_fluxo64(target,strip?(e->source_stream && e->final_cross!=2?e->source_public_headers:""):e->headers,at,fx_sink,e,&e->fx_live_total,&status,
-      fx_abortable(e)?&e->source_cancel:&e->cancelled,fin,&cross,FX_STALL_MS,&got);
-#endif
+      e->probe_cancel?(volatile int *)e->probe_cancel:fx_abortable(e)?&e->source_cancel:&e->cancelled,fin,&cross,FX_STALL_MS,&got);
     uint64_t ms=fx_now_ms()-t0;
     /* One line per connection (log 21, owner 24/11/2026: TorBox burn-in audio
      * came 2-4 s per 2 s segment after a seek): how fast this connection was. */
@@ -1193,17 +1085,9 @@ static void *fx_worker(void *opaque) {
       fflush(stdout);
     }
     pthread_mutex_lock(&e->range_lock);
-#ifdef NV_TPK
-    total=__atomic_load_n(&e->fx_total,__ATOMIC_RELAXED);
-#else
     total=e->fx_live_total;
-#endif
     e->metrics.range_requests++;
     if(total>=0) e->total=total;
-#ifdef NV_TPK
-    if(!direct && got>0 && fin[0]) { snprintf(e->final_url,sizeof e->final_url,"%s",fin); e->final_cross=cross; }
-    if(r==1 || e->fx_stop || cancelled(e) || (e->source_stream && e->fx_req>=0)) continue; /* seek/closing */
-#else
     if(!direct && got>0 && fin[0]) {
       snprintf(e->final_url,sizeof e->final_url,"%s",fin); e->final_cross=cross;
       if(e->remember_final) final_cache_put(e->url,e->headers,fin,cross);
@@ -1220,7 +1104,6 @@ static void *fx_worker(void *opaque) {
       fflush(stdout);
       continue;
     }
-#endif
     if(r==0) {                                                /* body ended */
       e->fx_attempts=0;
       if(status==200) { e->total=e->fx_hi; e->fx_eof=1; continue; }   /* whole file, no Range */
@@ -1259,46 +1142,6 @@ static void *fx_worker(void *opaque) {
   pthread_mutex_unlock(&e->range_lock);
   return NULL;
 }
-#ifdef NV_TPK
-/* EBML: an ID (raw, with its length marker) or a size (marker removed);
- * 0 = no room / invalid. */
-static int ebml_le(const unsigned char *b,int64_t n,int64_t i,int id,uint64_t *v,int *len) {
-  if(i<0 || i>=n || !b[i]) return 0;
-  int l=1; while(!(b[i]&(0x80>>(l-1)))) l++;
-  if(l>(id?4:8) || i+l>n) return 0;
-  uint64_t x=id?b[i]:(b[i]&(0xFFu>>l));
-  for(int j=1;j<l;j++) x=(x<<8)|b[i+j];
-  if(!id && x==(((uint64_t)1<<(7*l))-1)) x=UINT64_MAX;   /* unknown size */
-  *v=x; *len=l; return 1;
-}
-/* The first SeekHead (in the file's first bytes): where Attachments starts. */
-static void att_seekhead(DtsEngine *e,const unsigned char *b,int64_t n) {
-  uint64_t id,sz; int l1,l2; int64_t i=0,seg;
-  e->att_st=4;
-  if(!ebml_le(b,n,i,1,&id,&l1) || id!=0x1A45DFA3u || !ebml_le(b,n,i+l1,0,&sz,&l2) || sz==UINT64_MAX) return;
-  i+=l1+l2+(int64_t)sz;
-  if(!ebml_le(b,n,i,1,&id,&l1) || id!=0x18538067u || !ebml_le(b,n,i+l1,0,&sz,&l2)) return;
-  seg=i=i+l1+l2;
-  while(ebml_le(b,n,i,1,&id,&l1) && ebml_le(b,n,i+l1,0,&sz,&l2) && sz!=UINT64_MAX) {
-    int64_t c=i+l1+l2, fim=c+(int64_t)sz;
-    if(id==0xEC) { i=fim; continue; }                     /* Void before the SeekHead */
-    if(id!=0x114D9B74u) return;                           /* no SeekHead first: leave it */
-    if(fim>n) fim=n;
-    while(ebml_le(b,fim,c,1,&id,&l1) && ebml_le(b,fim,c+l1,0,&sz,&l2) && sz!=UINT64_MAX) {
-      int64_t d=c+l1+l2, dfim=d+(int64_t)sz; uint64_t sid=0,pos=UINT64_MAX;
-      if(dfim>fim) return;
-      if(id==0x4DBB) {
-        while(ebml_le(b,dfim,d,1,&id,&l1) && ebml_le(b,dfim,d+l1,0,&sz,&l2) && sz!=UINT64_MAX && sz<=8) {
-          int64_t v=d+l1+l2; uint64_t x=0;
-          if(v+(int64_t)sz>dfim) break;
-          for(uint64_t j=0;j<sz;j++) x=(x<<8)|b[v+(int64_t)j];
-          if(id==0x53AB) sid=x; else if(id==0x53AC) pos=x;
-          d=v+(int64_t)sz;
-        }
-        if(sid==0x1941A469u && pos!=UINT64_MAX && pos<(uint64_t)INT64_MAX-(uint64_t)seg) {
-          e->att_at=seg+(int64_t)pos; e->att_st=2; return;
-        }
-#else
 #define SP_SLOTS 12
 #define SP_BUDGET (8LL * 1024 * 1024)
 static int sp_find(const DtsEngine *e,int64_t pos) {
@@ -1350,11 +1193,7 @@ static void *sp_worker(void *opaque) {
       int i=e->sp_slot[s].idx;
       if(e->sp_slot[s].state==2 && (i<e->sp_want || i>=e->sp_want+SP_SLOTS)) {
         free(e->sp_slot[s].data); e->sp_slot[s].data=NULL; e->sp_slot[s].state=0;
-#endif
       }
-#ifdef NV_TPK
-      c=dfim;
-#else
       if(e->sp_slot[s].state) held+=e->sp_size[e->sp_slot[s].idx];
       else if(slot<0) slot=s;
     }
@@ -1374,11 +1213,7 @@ static void *sp_worker(void *opaque) {
       d=sp_fetch(e,start,end,&got);
       if(d && got!=end-start+1) { free(d); d=NULL; }
       pthread_mutex_lock(&e->range_lock);
-#endif
     }
-#ifdef NV_TPK
-    return;
-#else
     if(d) { e->sp_slot[slot].data=d; e->sp_slot[slot].state=2; }
     else { e->sp_slot[slot].state=0; if(!e->sp_stop && !cancelled(e)) e->sp_err=1; }
     pthread_cond_broadcast(&e->range_wake);
@@ -1498,28 +1333,9 @@ void dts_engine_reconnect(DtsEngine *e) {
     e->fx_req=e->fx_hi>e->pos?e->fx_hi:e->pos;   /* keep what already arrived */
     __atomic_store_n(&e->source_cancel,1,__ATOMIC_RELAXED);
     pthread_cond_broadcast(&e->range_wake);
-#endif
   }
-#ifdef NV_TPK
-#else
   pthread_mutex_unlock(&e->range_lock);
-#endif
 }
-#ifdef NV_TPK
-/* The element's header from the ring (12 bytes there): its Void stand-in. */
-static void att_preparar(DtsEngine *e) {
-  unsigned char h[12]; uint64_t id,sz; int l1,l2;
-  for(int j=0;j<12;j++) h[j]=e->fx_buf[(size_t)((e->att_at+j)%FX_CAP)];
-  e->att_st=4;
-  if(!ebml_le(h,12,0,1,&id,&l1) || id!=0x1941A469u || !ebml_le(h,12,l1,0,&sz,&l2) || sz==UINT64_MAX) return;
-  e->att_len=l1+l2+(int64_t)sz;
-  if(e->att_len<9 || e->att_len-9>=((int64_t)1<<56)-1) return;
-  uint64_t v=(uint64_t)(e->att_len-9);
-  e->att_void[0]=0xEC; e->att_void[1]=0x01;              /* Void, 8-byte size */
-  for(int j=0;j<7;j++) e->att_void[2+j]=(unsigned char)(v>>(8*(6-j)));
-  e->att_st=3;
-  printf("[dts-engine] attachments at %.1f MiB, %.1f MB: skipped, not downloaded\n",e->att_at/1048576.0,e->att_len/1048576.0);
-#else
 /* The prefetched bytes go once used and read past, or once playback itself
  * went beyond them (the RAM back). */
 void dts_engine_prefetch_tidy(DtsEngine *e) {
@@ -1566,6 +1382,68 @@ int dts_engine_prefetch(DtsEngine *e,double seconds) {
   printf("[prefetch] %.1fs: fetching %lld KiB at %lld\n",seconds,(long long)(cap/1024),(long long)e->pf_lo); fflush(stdout);
   return 0;
 }
+static int optional_p2p_tail(DtsEngine *e);
+#ifdef NV_TPK
+/* EBML: an ID (raw, with its length marker) or a size (marker removed);
+ * 0 = no room / invalid. */
+static int ebml_le(const unsigned char *b,int64_t n,int64_t i,int id,uint64_t *v,int *len) {
+  if(i<0 || i>=n || !b[i]) return 0;
+  int l=1; while(!(b[i]&(0x80>>(l-1)))) l++;
+  if(l>(id?4:8) || i+l>n) return 0;
+  uint64_t x=id?b[i]:(b[i]&(0xFFu>>l));
+  for(int j=1;j<l;j++) x=(x<<8)|b[i+j];
+  if(!id && x==(((uint64_t)1<<(7*l))-1)) x=UINT64_MAX;   /* unknown size */
+  *v=x; *len=l; return 1;
+}
+/* The first SeekHead (in the file's first bytes): where Attachments starts. */
+static void att_seekhead(DtsEngine *e,const unsigned char *b,int64_t n) {
+  uint64_t id,sz; int l1,l2; int64_t i=0,seg;
+  e->att_st=4;
+  if(!ebml_le(b,n,i,1,&id,&l1) || id!=0x1A45DFA3u || !ebml_le(b,n,i+l1,0,&sz,&l2) || sz==UINT64_MAX) return;
+  i+=l1+l2+(int64_t)sz;
+  if(!ebml_le(b,n,i,1,&id,&l1) || id!=0x18538067u || !ebml_le(b,n,i+l1,0,&sz,&l2)) return;
+  seg=i=i+l1+l2;
+  while(ebml_le(b,n,i,1,&id,&l1) && ebml_le(b,n,i+l1,0,&sz,&l2) && sz!=UINT64_MAX) {
+    int64_t c=i+l1+l2, fim=c+(int64_t)sz;
+    if(id==0xEC) { i=fim; continue; }                     /* Void before the SeekHead */
+    if(id!=0x114D9B74u) return;                           /* no SeekHead first: leave it */
+    if(fim>n) fim=n;
+    while(ebml_le(b,fim,c,1,&id,&l1) && ebml_le(b,fim,c+l1,0,&sz,&l2) && sz!=UINT64_MAX) {
+      int64_t d=c+l1+l2, dfim=d+(int64_t)sz; uint64_t sid=0,pos=UINT64_MAX;
+      if(dfim>fim) return;
+      if(id==0x4DBB) {
+        while(ebml_le(b,dfim,d,1,&id,&l1) && ebml_le(b,dfim,d+l1,0,&sz,&l2) && sz!=UINT64_MAX && sz<=8) {
+          int64_t v=d+l1+l2; uint64_t x=0;
+          if(v+(int64_t)sz>dfim) break;
+          for(uint64_t j=0;j<sz;j++) x=(x<<8)|b[v+(int64_t)j];
+          if(id==0x53AB) sid=x; else if(id==0x53AC) pos=x;
+          d=v+(int64_t)sz;
+        }
+        if(sid==0x1941A469u && pos!=UINT64_MAX && pos<(uint64_t)INT64_MAX-(uint64_t)seg) {
+          e->att_at=seg+(int64_t)pos; e->att_st=2; return;
+        }
+      }
+      c=dfim;
+    }
+    return;
+  }
+}
+/* The element's header from the ring (12 bytes there): its Void stand-in. */
+static void att_preparar(DtsEngine *e) {
+  unsigned char h[12]; uint64_t id,sz; int l1,l2;
+  for(int j=0;j<12;j++) h[j]=e->fx_buf[(size_t)((e->att_at+j)%FX_CAP)];
+  e->att_st=4;
+  if(!ebml_le(h,12,0,1,&id,&l1) || id!=0x1941A469u || !ebml_le(h,12,l1,0,&sz,&l2) || sz==UINT64_MAX) return;
+  e->att_len=l1+l2+(int64_t)sz;
+  if(e->att_len<9 || e->att_len-9>=((int64_t)1<<56)-1) return;
+  uint64_t v=(uint64_t)(e->att_len-9);
+  e->att_void[0]=0xEC; e->att_void[1]=0x01;              /* Void, 8-byte size */
+  for(int j=0;j<7;j++) e->att_void[2+j]=(unsigned char)(v>>(8*(6-j)));
+  e->att_st=3;
+  printf("[dts-engine] attachments at %.1f MiB, %.1f MB: skipped, not downloaded\n",e->att_at/1048576.0,e->att_len/1048576.0);
+  fflush(stdout);
+}
+#endif
 /* Guards of a reader waiting on a slow source (owner's logs 14/11: TorBox CDN
  * connections that went quiet, or trickled at 15-25 KB/s while a fresh one
  * got MB/s at once). Two readers: the other version's (parent set), and this
@@ -1607,10 +1485,7 @@ static int xs_reconnect(DtsEngine *e,const char *why) {
   }
   printf("[%s] %s %s at %lld MiB: reconnecting (%d/%d)%s\n",tag,who,why,(long long)(e->pos>>20),
          e->xs_tries,EXT_STALL_TRIES,fresh?", a fresh link from the add-on":"");
-#endif
   fflush(stdout);
-#ifdef NV_TPK
-#else
   e->fx_req=e->pos;
   __atomic_store_n(&e->source_cancel,1,__ATOMIC_RELAXED);
   pthread_cond_broadcast(&e->range_wake);
@@ -1665,13 +1540,11 @@ static void xs_leave(DtsEngine *e) {
     if(now>from) e->sg_blocked_ms+=now-from;
     e->sg_wait_ms=0;
   }
-#endif
 }
 static int read_fluxo_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
   DtsEngine *e=opaque;
   uint64_t wait_started=0;
-#ifdef NV_TPK
-#else
+  int optional=0;
   if(e->sp_n) {
     int r=read_sparse(e,dst,n);
     if(r!=AVERROR(EIO)) return r;
@@ -1681,14 +1554,9 @@ static int read_fluxo_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
     fflush(stdout);
     sp_close(e);
   }
-#endif
   pthread_mutex_lock(&e->range_lock);
   if(!e->fx_thread_ok && !e->fx_stop) {
-#ifdef NV_TPK
-    if(!e->fx_buf) { if(!e->source_stream)e->fx_cap=(int64_t)g_fx_cap_mib*1024*1024; e->fx_buf=malloc((size_t)e->fx_cap); if(e->fx_buf) rings_add(e->fx_cap); }
-#else
     if(!e->fx_buf) { if(!fx_long(e))e->fx_cap=(int64_t)(e->fx_mib>0?e->fx_mib:g_fx_cap_mib)*1024*1024; e->fx_buf=malloc((size_t)e->fx_cap); if(e->fx_buf) rings_add(e->fx_cap); }
-#endif
     if(!e->fx_buf) { pthread_mutex_unlock(&e->range_lock); return AVERROR(ENOMEM); }
     e->fx_req=e->pos;
     if(pthread_create(&e->fx_thread,NULL,fx_worker,e)) { pthread_mutex_unlock(&e->range_lock); return AVERROR(ENOMEM); }
@@ -1697,11 +1565,6 @@ static int read_fluxo_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
   for(;;) {
     struct pollfd pending={pending_fd,POLLIN,0};
     if(cancelled(e) || __atomic_load_n(&e->interrupt,__ATOMIC_RELAXED) ||
-#ifdef NV_TPK
-       (pending_fd>=0 && poll(&pending,1,0)>0)) { pthread_mutex_unlock(&e->range_lock); return AVERROR_EXIT; }
-    if(e->total>=0 && e->pos>=e->total) { pthread_mutex_unlock(&e->range_lock); return AVERROR_EOF; }
-    if(e->fx_req<0 && e->pos>=e->fx_lo && e->pos<e->fx_hi) do {
-#else
        (pending_fd>=0 && poll(&pending,1,0)>0)) { xs_leave(e); pthread_mutex_unlock(&e->range_lock); return AVERROR_EXIT; }
     if(e->total>=0 && e->pos>=e->total) { xs_leave(e); pthread_mutex_unlock(&e->range_lock); return AVERROR_EOF; }
     if(e->ext_dead && !(e->fx_req<0 && e->pos>=e->fx_lo && e->pos<e->fx_hi)) {   /* gave up: no new wait */
@@ -1714,9 +1577,8 @@ static int read_fluxo_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
       pthread_mutex_unlock(&e->range_lock);
       return (int)k;
     }
-    if(e->fx_req<0 && e->pos>=e->fx_lo && e->pos<e->fx_hi) {
+    if(e->fx_req<0 && e->pos>=e->fx_lo && e->pos<e->fx_hi) do {
       xs_leave(e);
-#endif
       int64_t k=e->fx_hi-e->pos; if(k>n) k=n;
       size_t at=(size_t)(e->pos%FX_CAP); if((int64_t)(FX_CAP-at)<k) k=FX_CAP-at;
 #ifdef NV_TPK
@@ -1733,47 +1595,35 @@ static int read_fluxo_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
         else break;
       }
       int64_t p0=e->pos;
-#else
 #endif
       memcpy(dst,e->fx_buf+at,(size_t)k); e->pos+=k;
 #ifdef NV_TPK
       if(e->att_st==3 && p0<e->att_at+9 && p0+k>e->att_at)
         for(int64_t q=p0>e->att_at?p0:e->att_at;q<p0+k && q<e->att_at+9;q++) dst[q-p0]=e->att_void[q-e->att_at];
-#else
 #endif
       if(wait_started) { uint64_t w=clock_ns(CLOCK_MONOTONIC); if(w>=wait_started) e->metrics.range_blocked_ns+=w-wait_started; }
       pthread_cond_broadcast(&e->range_wake);         /* room for the stream */
       pthread_mutex_unlock(&e->range_lock);
       return (int)k;
-#ifdef NV_TPK
     } while(0);
-    if(e->fx_req<0 && e->fx_eof && e->pos>=e->fx_hi) { pthread_mutex_unlock(&e->range_lock); return AVERROR_EOF; }
-    if(e->fx_req<0 && e->fx_err) { pthread_mutex_unlock(&e->range_lock); return AVERROR(EIO); }
-#else
-    }
     if(e->fx_req<0 && e->fx_eof && e->pos>=e->fx_hi) { xs_leave(e); pthread_mutex_unlock(&e->range_lock); return AVERROR_EOF; }
     if(e->fx_req<0 && e->fx_err) {
       if(e->parent) e->ext_dead=1;   /* the stream's own retries ran out */
       xs_leave(e); pthread_mutex_unlock(&e->range_lock); return AVERROR(EIO);
     }
-#endif
     /* Outside what the stream has or will soon have: start over there. */
-#ifdef NV_TPK
-    if(e->fx_req<0 && (e->pos<e->fx_lo || e->pos>e->fx_hi+(e->source_stream?0:FX_SKIP))) {
-#else
     if(e->fx_req<0 && (e->pos<e->fx_lo || e->pos>e->fx_hi+(fx_long(e)?0:FX_SKIP))) {
-#endif
       e->fx_req=e->pos;
-#ifdef NV_TPK
-      if(e->source_stream)__atomic_store_n(&e->source_cancel,1,__ATOMIC_RELAXED);
-#else
       if(fx_abortable(e))__atomic_store_n(&e->source_cancel,1,__ATOMIC_RELAXED);
-#endif
       pthread_cond_broadcast(&e->range_wake);
     }
-    if(!wait_started) wait_started=clock_ns(CLOCK_MONOTONIC);
-#ifdef NV_TPK
-#else
+    if(!wait_started) { wait_started=clock_ns(CLOCK_MONOTONIC); optional=optional_p2p_tail(e); }
+    else if(optional && clock_ns(CLOCK_MONOTONIC)-wait_started>=UINT64_C(1000000000)) {
+      /* Same startup budget as read_range_pending: the next seek moves the
+       * stream off the abandoned tail. */
+      xs_leave(e); pthread_mutex_unlock(&e->range_lock);
+      return cancelled(e)?AVERROR_EXIT:AVERROR(EIO);
+    }
     if(guarded(e)) {
       if(!e->sg_wait_ms) e->sg_wait_ms=fx_now_ms();
       /* This source's first connection may wait on the add-on's redirects:
@@ -1784,9 +1634,8 @@ static int read_fluxo_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
       }
     }
     e->xs_waiting=1;
-#endif
     struct timespec ts; clock_gettime(CLOCK_REALTIME,&ts);
-    if(pending_fd<0) ts.tv_sec+=1;
+    if(pending_fd<0 && !optional) ts.tv_sec+=1;
     else {
       ts.tv_nsec+=100000000;
       if(ts.tv_nsec>=1000000000) { ts.tv_sec++;ts.tv_nsec-=1000000000; }
@@ -1806,38 +1655,29 @@ static int64_t seek_fluxo(void *opaque,int64_t offset,int whence) {
   int64_t base=whence==SEEK_SET?0:whence==SEEK_CUR?e->pos:whence==SEEK_END?e->total:-1;
   if (base<0 || (offset>0 && base>INT64_MAX-offset) || (offset<0 && offset<-base)) { pthread_mutex_unlock(&e->range_lock); return AVERROR(EINVAL); }
   e->pos=base+offset;
-#ifdef NV_TPK
-  if(e->source_stream && e->fx_thread_ok &&
-#else
   if(fx_long(e) && e->fx_thread_ok &&
-#endif
      (e->pos<e->fx_lo || e->pos>e->fx_hi)) {
-#ifdef NV_TPK
-    e->fx_req=e->pos;
-#else
     /* A jump into the prefetched bytes: they serve it, the stream starts
      * again right after them. */
     int pf=e->pf_buf && e->pos>=e->pf_lo && e->pos<e->pf_hi && e->pf_hi-e->pos>=1024*1024;
     e->fx_req=pf?e->pf_hi:e->pos;
     if(pf && !e->pf_used) { e->pf_used=1; printf("[prefetch] jump to %.1fs served from %lld KiB fetched ahead\n",e->pf_seconds,(long long)((e->pf_hi-e->pos)/1024)); fflush(stdout); }
-#endif
     __atomic_store_n(&e->source_cancel,1,__ATOMIC_RELAXED);
   }
   pthread_cond_broadcast(&e->range_wake);
   pthread_mutex_unlock(&e->range_lock);
   return e->pos;
 }
-static void fx_close(DtsEngine *e) {
+static void fx_stop_stream(DtsEngine *e) {
   pthread_mutex_lock(&e->range_lock);
   e->fx_stop=1; pthread_cond_broadcast(&e->range_wake);
-#ifdef NV_TPK
-  if(e->source_stream)__atomic_store_n(&e->source_cancel,1,__ATOMIC_RELAXED);
-#else
   if(fx_abortable(e))__atomic_store_n(&e->source_cancel,1,__ATOMIC_RELAXED);
-#endif
   pthread_mutex_unlock(&e->range_lock);
   if(e->fx_thread_ok) pthread_join(e->fx_thread,NULL);
   e->fx_thread_ok=0; e->fx_stop=0; e->fx_req=-1; e->fx_eof=e->fx_err=0; e->fx_lo=e->fx_hi=0;
+}
+static void fx_close(DtsEngine *e) {
+  fx_stop_stream(e);
   if(e->fx_buf) rings_add(-e->fx_cap);
   free(e->fx_buf); e->fx_buf=NULL;
 }
@@ -1853,15 +1693,12 @@ static int optional_p2p_tail(DtsEngine *e) {
   while(*port>='0' && *port<='9') port++;
   return !strncmp(port,"/stream/",8) && port[8];
 }
-#ifdef NV_TPK
-static int read_range(void *opaque,uint8_t *dst,int n) {
-#else
 /* Under range_lock. Only the actively awaited DV interval can escalate; a
  * paused consumer or an ordinary speculative download keeps its full budget.
  * Later payloads identify a hole, but do not prove the origin is fast. The
  * HTTP guard retains a progressing body instead of restarting every 3 s. */
 static void range_wait_priority(DtsEngine *e,DtsRangeJob *job) {
-#if defined(NV_NATIVE_SEEK_TEST) && defined(NV_DTS_WEBOS_RECOVERY)
+#ifdef NV_DTS_WEBOS_RECOVERY
   if(!e->dv || e->remux || !__atomic_load_n(&e->range_live,__ATOMIC_RELAXED) ||
      __atomic_load_n(&job->urgent,__ATOMIC_RELAXED)!=2)return;
   int later=0;int64_t bytes=0;
@@ -1879,32 +1716,35 @@ static void range_wait_priority(DtsEngine *e,DtsRangeJob *job) {
 #endif
 }
 static int read_range_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
-#endif
   DtsEngine *e=opaque;
   if (cancelled(e) || __atomic_load_n(&e->interrupt,__ATOMIC_RELAXED)) return AVERROR_EXIT;
   if (e->total>=0 && e->pos>=e->total) return AVERROR_EOF;
+  pthread_mutex_lock(&e->range_lock);
+  if(e->pf_buf && e->pos>=e->pf_lo && e->pos<e->pf_hi) {
+    int k=(int)((e->pf_hi-e->pos)<n?(e->pf_hi-e->pos):n);
+    memcpy(dst,e->pf_buf+(e->pos-e->pf_lo),(size_t)k);
+    e->pos+=k; e->pf_served+=k; e->pf_used=1;
+    pthread_mutex_unlock(&e->range_lock);
+    return k;
+  }
+  pthread_mutex_unlock(&e->range_lock);
   if (!e->cache || e->pos<e->cache_start || e->pos-e->cache_start>=e->cache_size) {
     uint64_t wait_started=clock_ns(CLOCK_MONOTONIC);
+retry_range:
+    if(cancelled(e) || __atomic_load_n(&e->interrupt,__ATOMIC_RELAXED)) return AVERROR_EXIT;
     if(!start_ranges(e)) return AVERROR(ENOMEM);
     pthread_mutex_lock(&e->range_lock);
     DtsRangeJob *job=NULL;
     for(int i=0;i<RANGE_SLOTS_MAX;i++)
-#ifdef NV_TPK
-      if(e->ranges[i].state && e->ranges[i].start==e->pos) job=&e->ranges[i];
-#else
       if(e->ranges[i].state && e->pos>=e->ranges[i].start &&
          e->pos-e->ranges[i].start<(e->ranges[i].state==3?e->ranges[i].count:e->ranges[i].end-e->ranges[i].start+1)) job=&e->ranges[i];
-#endif
     if(!job) {
-#ifdef NV_TPK
-#else
-#ifdef NV_NATIVE_SEEK_TEST
+#ifdef NV_DTS_WEBOS_RECOVERY
       if(reuse_missing_range(e)) {
         queue_ranges(e);
         for(int i=0;i<e->range_slots;i++)if(e->ranges[i].state && e->ranges[i].start==e->pos)job=&e->ranges[i];
       }
       if(!job) {
-#endif
 #endif
       pthread_mutex_unlock(&e->range_lock);
       /* Seek or short 206: discard obsolete speculative ranges and restart
@@ -1912,45 +1752,32 @@ static int read_range_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
       clear_ranges(e,"missing");
       pthread_mutex_lock(&e->range_lock); queue_ranges(e);
       for(int i=0;i<RANGE_SLOTS_MAX;i++)
-#ifdef NV_TPK
-        if(e->ranges[i].state && e->ranges[i].start==e->pos) job=&e->ranges[i];
-#else
         if(e->ranges[i].state && e->pos>=e->ranges[i].start &&
-         e->pos-e->ranges[i].start<(e->ranges[i].state==3?e->ranges[i].count:e->ranges[i].end-e->ranges[i].start+1)) job=&e->ranges[i];
-#ifdef NV_NATIVE_SEEK_TEST
+           e->pos-e->ranges[i].start<(e->ranges[i].state==3?e->ranges[i].count:e->ranges[i].end-e->ranges[i].start+1)) job=&e->ranges[i];
+#ifdef NV_DTS_WEBOS_RECOVERY
       }
-#endif
 #endif
     }
     if(!job) { pthread_mutex_unlock(&e->range_lock); return AVERROR_EXIT; }
-#ifdef NV_TPK
-    if(__atomic_load_n(&e->range_live,__ATOMIC_RELAXED))
-#else
     if(__atomic_load_n(&e->range_live,__ATOMIC_RELAXED)) {
-#endif
       __atomic_store_n(&job->urgent,1,__ATOMIC_RELAXED);
-#ifdef NV_TPK
-#else
-#ifdef NV_NATIVE_SEEK_TEST
+#ifdef NV_DTS_WEBOS_RECOVERY
       /* A slow trickle can evade the idle guard and block DV behind one
        * missing range for the whole 15s transport timeout. Bound only the
        * actively awaited DV interval; retries keep every other cached slot. */
       if(e->dv && !e->remux) __atomic_store_n(&job->urgent,2,__ATOMIC_RELAXED);
 #endif
     }
-#endif
     int optional=optional_p2p_tail(e);
     struct timespec deadline;
     if(optional) { clock_gettime(CLOCK_REALTIME,&deadline); deadline.tv_sec++; }
-    while(job->state!=3 && !cancelled(e) && !__atomic_load_n(&e->interrupt,__ATOMIC_RELAXED)) {
-#ifdef NV_TPK
-#else
+    while(job->state!=3 && job->state!=0 && !__atomic_load_n(&job->cancel,__ATOMIC_RELAXED) &&
+          !cancelled(e) && !__atomic_load_n(&e->interrupt,__ATOMIC_RELAXED)) {
       if(pending_fd>=0) {
         struct pollfd pending={pending_fd,POLLIN,0};
         if(poll(&pending,1,0)>0) { pthread_mutex_unlock(&e->range_lock); return AVERROR_EXIT; }
       }
       range_wait_priority(e,job);
-#endif
       if(optional) {
         if(pthread_cond_timedwait(&e->range_wake,&e->range_lock,&deadline)==ETIMEDOUT && job->state!=3) {
           pthread_mutex_unlock(&e->range_lock);
@@ -1959,25 +1786,24 @@ static int read_range_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
           clear_ranges(e,"p2p-tail");
           return cancelled(e)?AVERROR_EXIT:AVERROR(EIO);
         }
-#ifdef NV_TPK
-#else
       } else if(pending_fd>=0) {
-        struct timespec tick;clock_gettime(CLOCK_REALTIME,&tick);tick.tv_nsec+=100000000;
-        if(tick.tv_nsec>=1000000000){tick.tv_sec++;tick.tv_nsec-=1000000000;}
+        struct timespec tick; clock_gettime(CLOCK_REALTIME,&tick); tick.tv_nsec+=100000000;
+        if(tick.tv_nsec>=1000000000) { tick.tv_sec++; tick.tv_nsec-=1000000000; }
         pthread_cond_timedwait(&e->range_wake,&e->range_lock,&tick);
-#endif
       } else pthread_cond_wait(&e->range_wake,&e->range_lock);
     }
     if(cancelled(e) || __atomic_load_n(&e->interrupt,__ATOMIC_RELAXED)) { pthread_mutex_unlock(&e->range_lock); return AVERROR_EXIT; }
-#ifdef NV_TPK
-    long count=job->count; int status=job->status; int64_t total=job->total, end=job->end;
-#else
+    if(job->state==0 || __atomic_load_n(&job->cancel,__ATOMIC_RELAXED)) {
+      pthread_mutex_unlock(&e->range_lock);
+      clear_ranges(e,"cancelled-range");
+      goto retry_range;
+    }
     long count=job->count; int status=job->status; int64_t total=job->total, end=job->end, start=job->start;
     if(job->data && count>0 && e->pos-start>=count) {
       // A seek can enter a pending interval before the origin reveals its
       // smaller range cap. Its completed prefix does not cover that offset.
       if(count<e->range_bytes)e->range_bytes=count;
-#ifdef NV_NATIVE_SEEK_TEST
+#ifdef NV_DTS_WEBOS_RECOVERY
       if(e->dv && !e->remux && __atomic_load_n(&e->range_live,__ATOMIC_RELAXED)) {
         free(job->data);job->data=NULL;job->state=0;
         pthread_mutex_unlock(&e->range_lock);return read_range_pending(e,dst,n,pending_fd);
@@ -1987,7 +1813,6 @@ static int read_range_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
       clear_ranges(e,"seek-short");
       return read_range_pending(e,dst,n,pending_fd);
     }
-#endif
     uint64_t ready_at=clock_ns(CLOCK_MONOTONIC);
     if(ready_at>=wait_started) e->metrics.range_blocked_ns+=ready_at-wait_started;
     if(!job->data || (ready_at>=wait_started && ready_at-wait_started>=UINT64_C(500000000))) {
@@ -2013,13 +1838,8 @@ static int read_range_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
     e->metrics.range_wait_ns+=elapsed;
     if(elapsed>e->metrics.range_max_wait_ns) e->metrics.range_max_wait_ns=elapsed;
     if(count>0) e->metrics.range_bytes+=(uint64_t)count;
-#ifdef NV_TPK
-    if(e->cache && count>0 && count<end-e->pos+1 &&
-        !(total>=0 && e->pos<=total && count>=total-e->pos)) {
-#else
     if(e->cache && count>0 && count<end-start+1 &&
         !(total>=0 && start<=total && count>=total-start)) {
-#endif
       e->metrics.range_short_reads++;
       /* Origins can impose a smaller range size. Match their observed cap
        * after the first short response, avoiding repeated speculative holes. */
@@ -2042,11 +1862,7 @@ static int read_range_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
 #endif
       return AVERROR(EIO);
     }
-#ifdef NV_TPK
-    e->total=total; e->cache_start=e->pos; e->cache_size=count;
-#else
     e->cache_start=start; e->cache_size=count;
-#endif
   }
   int64_t available=e->cache_size-(e->pos-e->cache_start);
   if (n>available) n=(int)available;
@@ -2054,10 +1870,7 @@ static int read_range_pending(void *opaque,uint8_t *dst,int n,int pending_fd) {
   memcpy(dst,e->cache+(size_t)(e->pos-e->cache_start),n); e->pos+=n;
   return n;
 }
-#ifdef NV_TPK
-#else
 static int read_range(void *opaque,uint8_t *dst,int n) { return read_range_pending(opaque,dst,n,-1); }
-#endif
 static int64_t seek_range(void *opaque,int64_t offset,int whence) {
   DtsEngine *e=opaque;
   if (cancelled(e)) return AVERROR_EXIT;
@@ -2066,21 +1879,40 @@ static int64_t seek_range(void *opaque,int64_t offset,int whence) {
   int64_t base=whence==SEEK_SET?0:whence==SEEK_CUR?e->pos:whence==SEEK_END?e->total:-1;
   if (base<0 || (offset>0 && base>INT64_MAX-offset) || (offset<0 && offset<-base)) return AVERROR(EINVAL);
   e->pos=base+offset;
-#ifdef NV_TPK
-  if(!e->cache || e->pos<e->cache_start || e->pos-e->cache_start>=e->cache_size)
-    clear_ranges(e,"seek");
-#else
+#ifdef NV_DTS_WEBOS_RECOVERY
+  // Retention is only the live DV seek: reuse_missing_range recycles the
+  // speculative slots and read_range_pending resolves partial coverage there.
   // Positioning alone is not a cache miss. FFmpeg probes end/index offsets
   // and can return without reading; evicting here threw away useful read-ahead.
   // read_range replaces the same bounded queue only if bytes are really needed.
+  if(e->dv && !e->remux && __atomic_load_n(&e->range_live,__ATOMIC_RELAXED))
+    return e->pos;
 #endif
+  if(!e->cache || e->pos<e->cache_start || e->pos-e->cache_start>=e->cache_size) {
+    DtsRangeJob *target=NULL;
+    pthread_mutex_lock(&e->range_lock);
+    for(int i=0;i<RANGE_SLOTS_MAX;i++)
+      if(e->ranges[i].state && e->ranges[i].start==e->pos &&
+         !__atomic_load_n(&e->ranges[i].cancel,__ATOMIC_RELAXED) &&
+         (e->ranges[i].state!=3 || e->ranges[i].data)) { target=&e->ranges[i]; break; }
+    if(target) {
+      if(target->state==1) __atomic_store_n(&target->urgent,2,__ATOMIC_RELAXED);
+      for(int i=0;i<RANGE_SLOTS_MAX;i++) {
+        DtsRangeJob *j=&e->ranges[i];
+        if(!j->state || j==target || (j->start>e->pos && j->state!=2)) continue;
+        __atomic_store_n(&j->cancel,1,__ATOMIC_RELAXED);
+        if(j->state!=2) { free(j->data); j->data=NULL; j->state=0; }
+      }
+      pthread_cond_broadcast(&e->range_wake);
+    }
+    pthread_mutex_unlock(&e->range_lock);
+    if(!target) clear_ranges(e,"seek");
+  }
   return e->pos;
 }
 static int64_t ns(int64_t value,AVRational tb) {
   return value==AV_NOPTS_VALUE?INT64_MIN:av_rescale_q(value,tb,NS);
 }
-#ifdef NV_TPK
-#else
 #ifdef NV_DTS_PICTURE_DIAG
 static void video_diag_reset(DtsEngine *e) {
   e->picture_epoch++;e->picture_count=e->demux_picture_count=0;
@@ -2109,13 +1941,19 @@ static void video_demux_diag(DtsEngine *e) {
   fflush(stdout);
 }
 #endif
-#endif
 static void copy_metadata(char *out,size_t size,AVDictionary *m,const char *key) {
   AVDictionaryEntry *v=av_dict_get(m,key,NULL,0);
   snprintf(out,size,"%s",v?v->value:"");
 }
-#ifdef NV_TPK
-#else
+static void match_disarm(DtsEngine *e);
+static void quiet_free(DtsEngine *e);
+static void quiet_reset(struct Quiet *q);
+static void quiet_poll(DtsEngine *e);
+static void match_cancel(DtsEngine *e);
+static int match_rank(AVStream *st);
+static void match_stop(DtsEngine *e);
+static void dc_free(struct DonorEnv *d);
+static void pf_stop(DtsEngine *e);
 #ifdef NV_MP4_BD_TEST
 #include "dts_mp4_dual.inc"
 #endif
@@ -2131,35 +1969,17 @@ static int packet_read_error(DtsEngine *e,int code) {
 #endif
   return fail(e,"Container read",code);
 }
-static void match_disarm(DtsEngine *e);
-static void quiet_free(DtsEngine *e);
-static void quiet_reset(struct Quiet *q);
-static void quiet_poll(DtsEngine *e);
-static void match_cancel(DtsEngine *e);
-static void match_stop(DtsEngine *e);
-static void pf_stop(DtsEngine *e);
-#endif
 static void close_media(DtsEngine *e) {
-#ifdef NV_TPK
-#else
-#ifdef NV_HTTP_BUFFER_DIAG
-  uint64_t httpCloseBeg=clock_ns(CLOCK_MONOTONIC);
-  http_session_diag(e,"media-close-start",0);
-#endif
   sp_close(e);
   pf_stop(e);
-#endif
   fx_close(e);
-#ifdef NV_TPK
-#else
   match_stop(e); e->mt_state=0;
   pthread_mutex_lock(&e->range_lock);
   DtsEngine *ext=e->ext; e->ext=NULL;
   pthread_mutex_unlock(&e->range_lock);
   if(ext) { __atomic_store_n(&ext->cancelled,1,__ATOMIC_RELAXED); dts_engine_destroy(ext); }
-  av_packet_free(&e->ext_pkt); av_packet_free(&e->ext_in); e->ext_have=e->ext_eof=0; e->ext_stream=-1;
+  av_packet_free(&e->ext_pkt); av_packet_free(&e->ext_in); av_bsf_free(&e->ext_bsf); e->ext_have=e->ext_eof=0; e->ext_stream=-1;
   e->ext_conv=e->dv_strip=0; e->ext_idx=0;
-#endif
   pthread_mutex_lock(&e->range_lock);
   e->range_stop=1;
   for(int i=0;i<RANGE_SLOTS_MAX;i++) __atomic_store_n(&e->ranges[i].cancel,1,__ATOMIC_RELAXED);
@@ -2169,29 +1989,25 @@ static void close_media(DtsEngine *e) {
   for(int i=0;i<RANGE_SLOTS_MAX;i++) free(e->ranges[i].data);
   pthread_mutex_lock(&e->range_lock);
   memset(e->ranges,0,sizeof e->ranges); e->range_threads=0; e->range_stop=0;
-#ifdef NV_TPK
-#else
-  memset(e->rate_until_ns,0,sizeof e->rate_until_ns);
-  memset(e->rate_strikes,0,sizeof e->rate_strikes);
+#ifdef NV_DTS_WEBOS_RECOVERY
+  e->range_retry_until=0;
 #endif
   pthread_mutex_unlock(&e->range_lock);
   av_packet_free(&e->in); av_packet_free(&e->out);
   av_frame_free(&e->decoded); av_frame_free(&e->encoded);
   avcodec_free_context(&e->dec); avcodec_free_context(&e->enc);
   av_bsf_free(&e->bsf); swr_free(&e->swr); av_audio_fifo_free(e->fifo); e->fifo=NULL;
-#ifdef NV_TPK
-  av_freep(&e->dv7_buffer); e->dv7_capacity=0; e->dv7=0;
-#else
   nv_hevc_annexb_close(&e->hevc_annexb);
   av_freep(&e->dv7_buffer); e->dv7_capacity=0; e->dv7=0; e->mapping_reported=0;
+  e->neg_audio_logged=0;
 #ifdef NV_MP4_BD_TEST
-  e->mp4_p8_compat_verified=0;
+  e->mp4_p8_compat_verified=e->hdr10_base=0;
   if(e->mp4) {
     for(int i=0;i<MP4_BASE_QUEUE;i++)av_packet_free(&e->mp4->base[i]);
     av_freep(&e->mp4);
   }
 #endif
-#endif
+  av_freep(&e->hdr10p_buffer); e->hdr10p_capacity=0; e->hdr10p_strip=0;
   av_channel_layout_uninit(&e->input_layout);
   avformat_close_input(&e->fmt);
   if (e->io) { av_freep(&e->io->buffer); avio_context_free(&e->io); }
@@ -2207,17 +2023,10 @@ static void close_media(DtsEngine *e) {
 }
 DtsEngine *dts_engine_create(void) {
   DtsEngine *e=calloc(1,sizeof(*e));
-#ifdef NV_TPK
-  if(e) { e->total=-1; e->fx_total=-1; e->range_bytes=RANGE_BYTES; e->range_slots=RANGE_SLOTS; pthread_mutex_init(&e->range_lock,NULL); pthread_cond_init(&e->range_wake,NULL); }
-#else
   if(e) { e->http_workers=__atomic_load_n(&g_conversion_workers,__ATOMIC_RELAXED);
-    if(e->http_workers>RANGE_WORKERS)e->http_workers=RANGE_WORKERS;
-    e->total=-1; e->range_bytes=RANGE_BYTES; e->range_slots=RANGE_SLOTS; e->ext_stream=-1; e->mt_t1=-1; pthread_mutex_init(&e->range_lock,NULL); pthread_cond_init(&e->range_wake,NULL); }
-#ifdef NV_HTTP_BUFFER_DIAG
-  if(e) { e->diag_id=__atomic_add_fetch(&http_diag_next,1,__ATOMIC_RELAXED);
-    http_session_diag(e,"create",0); }
-#endif
-#endif
+    e->ext_dts_off=__atomic_load_n(&g_external_dts_off,__ATOMIC_ACQUIRE);
+    e->total=-1; e->range_bytes=RANGE_BYTES; e->range_slots=RANGE_SLOTS; e->ext_stream=-1; e->mt_t1=-1;
+    pthread_mutex_init(&e->range_lock,NULL); pthread_cond_init(&e->range_wake,NULL); }
   return e;
 }
 void dts_engine_buffer_info(DtsEngine *e,DtsBufferInfo *b) {
@@ -2225,9 +2034,7 @@ void dts_engine_buffer_info(DtsEngine *e,DtsBufferInfo *b) {
   memset(b,0,sizeof *b);
   if(!e)return;
   pthread_mutex_lock(&e->range_lock);
-#ifdef NV_TPK
-  if(e->source_stream) {
-#else
+#ifdef NV_WEBOS_HLS_TEST
   if(e->hls_read_ahead && e->sp_n) {
     b->http_workers=1;
     b->received_bytes=e->metrics.range_bytes;
@@ -2240,14 +2047,15 @@ void dts_engine_buffer_info(DtsEngine *e,DtsBufferInfo *b) {
       if(e->sp_slot[i].state==2 && end>e->pos)
         b->ready_bytes+=end-(start>e->pos?start:e->pos);
     }
-  } else if(fx_long(e)) {
+  } else
+#endif
+  if(fx_long(e)) {
     b->http_workers=e->http_workers;
+#ifdef NV_WEBOS_HLS_TEST
     b->received_bytes=e->metrics.range_bytes;
 #endif
     b->position=e->pos;b->total=e->total;b->capacity_bytes=e->fx_buf?e->fx_cap:0;
     if(e->fx_req<0 && e->pos>=e->fx_lo && e->pos<=e->fx_hi)b->ready_bytes=e->fx_hi-e->pos;
-#ifdef NV_TPK
-#else
     else if(e->pf_buf && e->pos>=e->pf_lo && e->pos<e->pf_hi) {
       /* A jump served from the prefetched bytes (owner's log 11/11: intro
        * skip, the stream restarts after them): they are ready too, and so
@@ -2256,43 +2064,32 @@ void dts_engine_buffer_info(DtsEngine *e,DtsBufferInfo *b) {
       b->ready_bytes=e->pf_hi-e->pos;
       if(e->fx_req<0 && e->fx_lo<=e->pf_hi && e->fx_hi>e->pf_hi)b->ready_bytes+=e->fx_hi-e->pf_hi;
     }
-#endif
     b->contiguous_bytes=b->ready_bytes;
   } else if(!e->remux && e->range_threads && !cancelled(e)) {
-#ifdef NV_TPK
-#else
     b->http_workers=e->http_workers;
-#endif
     // Called only by the conversion worker: it owns pos/cache. Completed
     // speculative ranges belong to the network workers and need range_lock.
-#ifdef NV_TPK
-    b->position=e->pos; b->total=e->total;
-#else
+    // Native parallel cache: the loopback reader owns pos/cache, so use its
+    // locked snapshot instead.
     b->position=e->source_range?e->source_position:e->pos; b->total=e->total;
-#endif
     b->capacity_bytes=(int64_t)(e->range_slots+1)*e->range_bytes;
-#ifdef NV_TPK
-    if(e->cache && e->pos>=e->cache_start && e->pos-e->cache_start<e->cache_size)
-#else
-    if(e->source_range)b->ready_bytes=e->source_available;
+    if(e->source_range) b->ready_bytes=e->source_available;
     else if(e->cache && e->pos>=e->cache_start && e->pos-e->cache_start<e->cache_size)
-#endif
       b->ready_bytes=e->cache_size-(e->pos-e->cache_start);
     b->contiguous_bytes=b->ready_bytes;
     for(int i=0;i<e->range_slots;i++) {
       DtsRangeJob *j=&e->ranges[i];
-#ifdef NV_TPK
-      if(j->state==3 && j->data && j->count>0 && j->start>=e->pos)
-#else
       if(j->state==3 && j->data && j->count>0 && j->start>=b->position)
-#endif
         b->ready_bytes+=j->count;
     }
-#ifdef NV_TPK
-    int64_t next=e->pos+b->contiguous_bytes;
-#else
+    /* Prefetched jump bytes (D) sit at the conversion reader's e->pos; the
+     * native loopback source (C) has no prefetch window. */
+    if(!e->source_range && e->pf_buf && e->pos>=e->pf_lo && e->pos<e->pf_hi &&
+       e->pf_hi-e->pos>b->contiguous_bytes) {
+      b->contiguous_bytes=e->pf_hi-e->pos;
+      if(b->ready_bytes<b->contiguous_bytes) b->ready_bytes=b->contiguous_bytes;
+    }
     int64_t next=b->position+b->contiguous_bytes;
-#endif
     for(int k=0;k<e->range_slots;k++) {
       DtsRangeJob *found=NULL;
       for(int i=0;i<e->range_slots;i++) {
@@ -2312,20 +2109,15 @@ DtsEngine *dts_engine_source_create(const char *url,const char *headers,int mib)
   if (!e) return NULL;
   e->url=strdup(url); e->headers=strdup(headers?headers:"");
   e->source_public_headers=rede_range_headers(headers,1);
-#ifdef NV_TPK
-  e->source_stream=1;
-#else
   e->http_workers=__atomic_load_n(&g_source_workers,__ATOMIC_RELAXED);
-  if(e->http_workers>RANGE_WORKERS)e->http_workers=RANGE_WORKERS;
-  e->source_stream=e->http_workers==1;e->source_range=!e->source_stream;
-  http_session_diag(e,"native-configure",0);
-  if(e->source_range) {
+  e->source_stream=e->http_workers==1; e->source_range=!e->source_stream;
+  if(e->source_range) {   /* same RAM budget, split into 4 MiB lanes */
     e->range_bytes=RANGE_BYTES_DV;
     e->range_slots=(int)((int64_t)buffer_mib(mib)*1024*1024/e->range_bytes)-1;
-    if(e->range_slots>=RANGE_SLOTS_MAX)e->range_slots=RANGE_SLOTS_MAX-1;
+    if(e->range_slots>=RANGE_SLOTS_MAX) e->range_slots=RANGE_SLOTS_MAX-1;
   }
-  printf("[http-buffer] path=native connections=%d mode=%s bufferMiB=%d\n",e->http_workers,e->source_stream?"sequential":"ranges",buffer_mib(mib));fflush(stdout);
-#endif
+  printf("[http-buffer] path=native connections=%d mode=%s bufferMiB=%d\n",
+    e->http_workers,e->source_stream?"sequential":"ranges",buffer_mib(mib)); fflush(stdout);
   e->fx_cap=(int64_t)buffer_mib(mib)*1024*1024; e->fx_req=-1;
   if(!e->url || !e->headers || !e->source_public_headers) { dts_engine_destroy(e); return NULL; }
   return e;
@@ -2340,33 +2132,36 @@ int dts_engine_source_read(DtsEngine *e,int64_t offset,unsigned char *data,int n
     char *probe=rede_baixar_trecho64_final(e->url,e->headers,0,255,
       &got,&total,&status,&e->cancelled,fin,&cross);
     if(!probe || total<=0) { free(probe); return -1; }
-#ifdef NV_TPK
-#else
-    int probe_n=e->source_range && offset==0 && got>0 ? (n<got?n:(int)got):0;
-    if(probe_n)memcpy(data,probe,(size_t)probe_n);
-#endif
+    /* Range lanes can reuse the bounded probe directly. The sequential reader
+     * still validates its streaming lane once; moviebuffer then resets that
+     * validation stream before the player chooses the first playback offset. */
+    int probe_n=e->source_range && offset==0 ? (n<got?n:(int)got) : 0;
+    if(probe_n) memcpy(data,probe,(size_t)probe_n);
     free(probe);
     pthread_mutex_lock(&e->range_lock);
     e->total=total;
     if(fin[0]) { snprintf(e->final_url,sizeof e->final_url,"%s",fin); e->final_cross=cross; }
     pthread_mutex_unlock(&e->range_lock);
-#ifdef NV_TPK
-#else
-    if(probe_n)return probe_n;
+    if(probe_n) return probe_n;
   }
   if(e->source_range) {
-    if(seek_range(e,offset,SEEK_SET)<0)return -1;
-    pthread_mutex_lock(&e->range_lock);e->source_position=offset;e->source_available=0;pthread_mutex_unlock(&e->range_lock);
+    if(seek_range(e,offset,SEEK_SET)<0) return -1;
+    pthread_mutex_lock(&e->range_lock); e->source_position=offset; e->source_available=0; pthread_mutex_unlock(&e->range_lock);
     int got=read_range_pending(e,data,n,pending_fd);
     pthread_mutex_lock(&e->range_lock);
     e->source_position=e->pos;
     e->source_available=e->cache && e->pos>=e->cache_start && e->pos-e->cache_start<e->cache_size?e->cache_size-(e->pos-e->cache_start):0;
     pthread_mutex_unlock(&e->range_lock);
     return got;
-#endif
   }
   if(seek_fluxo(e,offset,SEEK_SET)<0) return -1;
   return read_fluxo_pending(e,data,n,pending_fd);
+}
+void dts_engine_source_reset_stream(DtsEngine *e) {
+  /* Startup probing validates the sequential lane. Do not leave that lane
+   * prefetching byte zero behind the player's back: the first real client
+   * read decides whether the cache starts at zero or directly at resume. */
+  if(e && e->source_stream) fx_stop_stream(e);   /* keep the ring allocation for the real first read */
 }
 int64_t dts_engine_source_total(DtsEngine *e) {
   if(!e)return -1;
@@ -2385,15 +2180,6 @@ void dts_engine_dv_audio(DtsEngine *e,int mode) {
 }
 #endif
 void dts_engine_allow_p7(DtsEngine *e, int enabled) { if (e) e->allow_p7 = !!enabled; }
-#ifdef NV_TPK
-#else
-void dts_engine_p7_mapping(DtsEngine *e,int enabled) {
-#ifdef NV_DV7_MAPPING_TEST
-  if(e)e->preserve_p7_mapping=!!enabled;
-#else
-  (void)e;(void)enabled;
-#endif
-}
 void dts_engine_mp4_test(DtsEngine *e,int enabled) {
 #ifdef NV_MP4_BD_TEST
   if(e)e->allow_mp4=!!enabled;
@@ -2401,7 +2187,20 @@ void dts_engine_mp4_test(DtsEngine *e,int enabled) {
   (void)e;(void)enabled;
 #endif
 }
+int dts_engine_hdr10_base(DtsEngine *e) {
+#ifdef NV_MP4_BD_TEST
+  return e && e->hdr10_base && !e->info.dovi_profile;
+#else
+  (void)e;return 0;
 #endif
+}
+void dts_engine_p7_mapping(DtsEngine *e, int enabled) { if (e) e->preserve_p7_mapping = !!enabled; }
+void dts_engine_audio_route(DtsEngine *e, int truehd, int fixed, int dts_off) {
+  if (!e) return;
+  /* TrueHD feeds only when this FFmpeg build can decode it. */
+  e->truehd = truehd && avcodec_find_decoder(AV_CODEC_ID_TRUEHD);
+  e->fixed_audio = fixed == 1 || fixed == 2 ? fixed : 0; e->dts_off = dts_off == NV_DTS_ROUTE_NATIVE ? dts_off : !!dts_off;
+}
 int dts_engine_available(void) {
   return avcodec_find_decoder(AV_CODEC_ID_DTS) && avcodec_find_encoder(AV_CODEC_ID_AAC) && av_bsf_get_by_name("h264_mp4toannexb")
       && av_bsf_get_by_name("hevc_mp4toannexb");
@@ -2424,16 +2223,10 @@ void dts_engine_cancel(DtsEngine *e) {
   pthread_mutex_lock(&e->range_lock);
   __atomic_store_n(&e->source_cancel,1,__ATOMIC_RELAXED);
   for(int i=0;i<RANGE_SLOTS_MAX;i++) __atomic_store_n(&e->ranges[i].cancel,1,__ATOMIC_RELAXED);
-#ifdef NV_TPK
-#else
   if(e->ext) dts_engine_cancel(e->ext);
-#endif
   pthread_cond_broadcast(&e->range_wake); pthread_mutex_unlock(&e->range_lock);
 }
 void dts_engine_destroy(DtsEngine *e) {
-#ifdef NV_TPK
-  if(e) { close_media(e); pthread_cond_destroy(&e->range_wake); pthread_mutex_destroy(&e->range_lock); free(e); }
-#else
   if(e) { close_media(e); free(e->ext_url); free(e->ext_headers);
     pthread_cond_destroy(&e->range_wake); pthread_mutex_destroy(&e->range_lock); free(e); }
 }
@@ -2504,12 +2297,17 @@ void dts_engine_external_track_hint(DtsEngine *e,int stream,const char *lang,con
 /* speed: another speed still uncorrected; ratio_ppm: the speed played now
  * (the app takes one the frame rates gave, so a match finding the same
  * speed reopens nothing). */
-void dts_engine_external_mismatch(DtsEngine *e,int *cut_s,int *speed,int *ratio_ppm) {
+void dts_engine_external_mismatch(DtsEngine *e,int *cut_s,int *speed) {
   int on=e && e->ext;
   *cut_s=on?e->ext_cut_s:0; *speed=on && e->ext_speed && ext_k(e)==1.0;
-  if(ratio_ppm) *ratio_ppm=on && e->ext_speed_auto?(int)llrint((ext_k(e)-1.0)*1e6):0;
+}
+int dts_engine_external_ratio_ppm(DtsEngine *e) {
+  return e && e->ext && e->ext_speed_auto?(int)llrint((ext_k(e)-1.0)*1e6):0;
 }
 static int configure_external(DtsEngine *e,double start);
+static int configure_audio(DtsEngine *e,int core);
+static int receiver_core_packets_fit(DtsEngine *e,int stream,double target);
+static int reset_encoder(DtsEngine *e);
 int dts_engine_external_replace(DtsEngine *e,const char *url,const char *headers,const char *langs,
                                 int offset_ms,int track,int audio_only,double target) {
   if(!e || !url || !*url) return -1;
@@ -2525,7 +2323,7 @@ int dts_engine_external_replace(DtsEngine *e,const char *url,const char *headers
   DtsEngine *old=e->ext; e->ext=NULL;
   pthread_mutex_unlock(&e->range_lock);
   __atomic_store_n(&old->cancelled,1,__ATOMIC_RELAXED); dts_engine_destroy(old);
-  av_packet_free(&e->ext_pkt); av_packet_free(&e->ext_in);
+  av_packet_free(&e->ext_pkt); av_packet_free(&e->ext_in); av_bsf_free(&e->ext_bsf);
   av_frame_free(&e->decoded); av_frame_free(&e->encoded);
   avcodec_free_context(&e->dec); avcodec_free_context(&e->enc);
   swr_free(&e->swr); av_audio_fifo_free(e->fifo); e->fifo=NULL;
@@ -2544,8 +2342,12 @@ int dts_engine_external_replace(DtsEngine *e,const char *url,const char *headers
 }
 int64_t dts_engine_external_bytes(DtsEngine *e,int64_t *total) {
   DtsEngine *x=e?e->ext:NULL;
-  if(total) *total=x?x->total:-1;
-  return x?(int64_t)x->metrics.range_bytes:0;
+  if(!x) { if(total) *total=-1; return 0; }
+  pthread_mutex_lock(&x->range_lock);
+  if(total) *total=x->total;
+  int64_t bytes=(int64_t)x->metrics.range_bytes;
+  pthread_mutex_unlock(&x->range_lock);
+  return bytes;
 }
 /* Any thread: a seek, track change or other version is pending while the
  * worker waits for the other version's data (owner's log 14/11: the change
@@ -2597,102 +2399,6 @@ static void ext_unwake(DtsEngine *e) {
   if(!e->ext_woken && !(e->ext && __atomic_load_n(&e->ext->interrupt,__ATOMIC_RELAXED))) return;
   e->ext_woken=0;
   if(e->ext) dts_engine_interrupt(e->ext,0);
-#endif
-}
-static int reset_encoder(DtsEngine *e) {
-  /* Encoders are reopened after seek; encoder flush is not supported by AAC. */
-  enum AVCodecID id=e->enc->codec_id;
-  AVChannelLayout layout={0}; av_channel_layout_copy(&layout,&e->enc->ch_layout);
-  avcodec_free_context(&e->enc);
-  const AVCodec *codec=avcodec_find_encoder(id);
-  e->enc=avcodec_alloc_context3(codec);
-  if (!e->enc) { av_channel_layout_uninit(&layout); return fail(e,"Audio encoder allocation",0); }
-  av_channel_layout_copy(&e->enc->ch_layout,&layout); av_channel_layout_uninit(&layout);
-  e->enc->sample_rate=48000; e->enc->time_base=(AVRational){1,48000};
-  e->enc->sample_fmt=AV_SAMPLE_FMT_FLTP;
-  if(id==AV_CODEC_ID_AC3) e->enc->bit_rate=e->enc->ch_layout.nb_channels>2?640000:192000;
-  else { e->enc->bit_rate=192000; e->enc->profile=AV_PROFILE_AAC_LOW; }
-  int r=avcodec_open2(e->enc,codec,NULL);
-  return r<0?fail(e,"Audio encoder open",r):0;
-}
-#ifdef NV_TPK
-#else
-static int configure_audio(DtsEngine *e,int core,double start) {
-  int r;
-  AVCodecParameters *ap=e->fmt->streams[e->info.audio_stream]->codecpar;
-  /* Pick once for this engine/session, not on the first track change. The
-   * native decoder must see the same codec, channel layout and rate from its
-   * initial Load onward. Reuse v12 Seek; never call changeAudioCodec. */
-  int fixed=e->dv && e->dv_audio;
-  /* DTS off and the TV decodes DTS (dts_off 2, tv.model.edidType): on the
-   * Dolby Vision path the DTS stream goes to the TV untouched (experimental). */
-  int dts_native=ap->codec_id==AV_CODEC_ID_DTS && e->dv && e->dts_off==2 && !fixed;
-  e->passthrough=(ap->codec_id!=AV_CODEC_ID_DTS || dts_native) &&
-    !(e->dv && nv_dts_truehd_codec(avcodec_get_name(ap->codec_id))) && !fixed;
-  if(e->passthrough) {
-    e->in=av_packet_alloc(); e->out=av_packet_alloc();
-    if(!e->in || !e->out) return fail(e,"Audio queue allocation",0);
-    e->info.channels=ap->ch_layout.nb_channels>0?ap->ch_layout.nb_channels:6;
-    e->info.sample_rate=ap->sample_rate>0?ap->sample_rate:48000;
-    if(dts_native) {
-      /* The whole DTS stream as in the file (DTS-HD MA, DTS:X included), the
-       * way the TV player sends it: C3 tester's soundbar showed plain DTS
-       * with the core alone and DTS:X from the TV player (11/11). */
-      if(e->info.channels>8) e->info.channels=8;
-      printf("[dts] dv-dts-native: the TV decodes DTS, full stream passed through ch=%d rate=%d profile=%d\n",
-        e->info.channels,e->info.sample_rate,ap->profile);
-      fflush(stdout);
-    }
-    snprintf(e->info.audio_codec,sizeof(e->info.audio_codec),"%s",avcodec_get_name(ap->codec_id));
-    e->info.duration_ns=e->fmt->duration==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->duration,AV_TIME_BASE_Q,NS);
-    e->info.start_ns=e->fmt->start_time==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->start_time,AV_TIME_BASE_Q,NS);
-    e->target_ns=(int64_t)(start*1000000000.0);
-    return start>0?dts_engine_seek(e,start):0;
-  }
-  const AVCodec *decoder=avcodec_find_decoder(ap->codec_id);
-  if(!decoder) return fail(e,"DTS decoder absent",0);
-  e->dec=avcodec_alloc_context3(decoder);
-  if(!e->dec) return fail(e,"DTS decoder allocation",0);
-  avcodec_parameters_to_context(e->dec,ap);
-  e->dec->pkt_timebase=e->fmt->streams[e->info.audio_stream]->time_base;
-  /* Corrupt HD extensions must reach the worker error path; an explicit
-   * core-only reopen decides whether to discard the failed extension. */
-  e->dec->err_recognition=AV_EF_EXPLODE;
-  if(core && ap->codec_id==AV_CODEC_ID_DTS && av_opt_set_int(e->dec->priv_data,"core_only",1,0)<0) return fail(e,"DTS core-only unavailable",0);
-  if((r=avcodec_open2(e->dec,decoder,NULL))<0) return fail(e,"DTS decoder open",r);
-  /* AC3 5.1 only when asked and the build has the encoder; else stereo AAC. */
-  const AVCodec *encoder=(fixed ? e->dv_audio==2 : g_surround_ac3)?avcodec_find_encoder(AV_CODEC_ID_AC3):NULL;
-  if(fixed && e->dv_audio==2 && !encoder) return fail(e,"Fixed DV AC3 encoder absent",0);
-  int out_channels=2;
-  if(encoder) {
-    int in_channels=ap->ch_layout.nb_channels;
-    out_channels=(fixed || in_channels==0 || in_channels>2)?6:2;
-  } else encoder=avcodec_find_encoder(AV_CODEC_ID_AAC);
-  if(!encoder) return fail(e,"Audio encoder absent",0);
-  e->enc=avcodec_alloc_context3(encoder);
-  if(!e->enc) return fail(e,"Audio encoder absent",0);
-  e->enc->codec_id=encoder->id;
-  av_channel_layout_default(&e->enc->ch_layout,out_channels);
-  if(reset_encoder(e)<0) return -1;
-  e->fifo=av_audio_fifo_alloc(e->enc->sample_fmt,e->enc->ch_layout.nb_channels,4096);
-  e->in=av_packet_alloc(); e->out=av_packet_alloc(); e->decoded=av_frame_alloc(); e->encoded=av_frame_alloc();
-  if(!e->fifo || !e->in || !e->out || !e->decoded || !e->encoded) return fail(e,"Audio queue allocation",0);
-  e->info.channels=e->enc->ch_layout.nb_channels; e->info.sample_rate=48000;
-  snprintf(e->info.audio_codec,sizeof(e->info.audio_codec),"%s",avcodec_get_name(e->enc->codec_id));
-  if(fixed) {
-    printf("[dts] dv-fixed-audio mode=%d input=%s output=%s channels=%d rate=%d\n",
-      e->dv_audio,avcodec_get_name(ap->codec_id),e->info.audio_codec,e->info.channels,e->info.sample_rate);
-    fflush(stdout);
-  }
-  if(nv_dts_truehd_codec(avcodec_get_name(ap->codec_id))) {
-    printf("[dts] audio-convert input=truehd output=%s channels=%d rate=%d\n",
-           e->info.audio_codec,e->info.channels,e->info.sample_rate);
-    fflush(stdout);
-  }
-  e->info.duration_ns=e->fmt->duration==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->duration,AV_TIME_BASE_Q,NS);
-  e->info.start_ns=e->fmt->start_time==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->start_time,AV_TIME_BASE_Q,NS);
-  e->target_ns=(int64_t)(start*1000000000.0);
-  return start>0?dts_engine_seek(e,start):0;
 }
 /* External audio: which tracks of the other file the TV takes as they are.
  * The native Load accepts AC-3/E-AC-3 (any layout up to 7.1) and raw stereo
@@ -2701,7 +2407,7 @@ static int configure_audio(DtsEngine *e,int core,double start) {
  * tv.model.edidType): the whole stream, as on the Dolby Vision path. */
 static int ext_usable(const DtsEngine *e,const AVCodecParameters *p) {
   if(p->codec_type!=AVMEDIA_TYPE_AUDIO) return 0;
-  if(p->codec_id==AV_CODEC_ID_DTS) return e->dts_off==2 && p->ch_layout.nb_channels<=8;
+  if(p->codec_id==AV_CODEC_ID_DTS) return e->dts_off==NV_DTS_ROUTE_NATIVE && p->ch_layout.nb_channels<=8;
   if(p->codec_id==AV_CODEC_ID_AC3 || p->codec_id==AV_CODEC_ID_EAC3)
     return p->ch_layout.nb_channels<=8;
   return p->codec_id==AV_CODEC_ID_AAC && p->ch_layout.nb_channels==2 && p->sample_rate==48000 &&
@@ -2716,7 +2422,7 @@ static int ext_lang_is(const char *code,const char *pref) {
  * DTS conversion is not off. */
 static int ext_convertible(const DtsEngine *e,const AVCodecParameters *p) {
   if(p->codec_type!=AVMEDIA_TYPE_AUDIO || !avcodec_find_decoder(p->codec_id)) return 0;
-  if(p->codec_id==AV_CODEC_ID_DTS && e->dts_off) return 0;
+  if(p->codec_id==AV_CODEC_ID_DTS && (e->dts_off || e->ext_dts_off)) return 0;
   return 1;
 }
 /* 2 = passes through, 1 = needs conversion, 0 = unusable. */
@@ -2726,9 +2432,15 @@ static int ext_rank(const DtsEngine *e,const AVCodecParameters *p) {
 /* The audio tracks of a version, for the hold-OK menu: opens only its
  * container header (a few MiB) on a throwaway engine. */
 int dts_engine_probe_audio(const char *url,const char *headers,DtsTrack *out,int max) {
+  return dts_engine_probe_audio_cancelled(url,headers,out,max,NULL);
+}
+/* The same, abandoned (-1) as soon as *token turns non-zero (2.1: the
+ * hold-OK menu closed or moved to another version mid-read). */
+int dts_engine_probe_audio_cancelled(const char *url,const char *headers,DtsTrack *out,int max,const int *token) {
   DtsEngine *x=dts_engine_create();
   int n=-1;
   if(!x) return -1;
+  x->probe_cancel=token;
   x->fx_mib=DTS_ENGINE_EXTERNAL_RING_MIB; x->remember_final=1;
   if(dts_engine_open_demux(x,url,headers)==0) {
     n=0;
@@ -2738,7 +2450,7 @@ int dts_engine_probe_audio(const char *url,const char *headers,DtsTrack *out,int
     if(x->fmt->duration>0 && x->fmt->duration<120LL*AV_TIME_BASE) {
       printf("[ext-audio] tracks: %.0f s file, the debrid placeholder clip\n",x->fmt->duration/1e6);
       fflush(stdout);
-      final_cache_forget(url,headers?headers:"");   /* the clip's address: through the add-on next time */
+      forget_placeholder(x);   /* the clip's address: through the add-on next time */
       dts_engine_destroy(x);
       return -3;
     }
@@ -2754,6 +2466,7 @@ int dts_engine_probe_audio(const char *url,const char *headers,DtsTrack *out,int
       copy_metadata(t->title,sizeof t->title,st->metadata,"title");
     }
   }
+  if(cancelled(x)) n=-1;
   dts_engine_destroy(x);
   return n;
 }
@@ -2813,14 +2526,22 @@ static int ext_configure_conv(DtsEngine *e,AVStream *as) {
   if(!e->dec) return fail(e,"External audio: decoder allocation",0);
   avcodec_parameters_to_context(e->dec,ap);
   e->dec->pkt_timebase=as->time_base;
-  /* The core is enough for a lossy output and costs far less CPU on a TV. */
-  if(ap->codec_id==AV_CODEC_ID_DTS) av_opt_set_int(e->dec->priv_data,"core_only",1,0);
-  if((r=avcodec_open2(e->dec,decoder,NULL))<0) return fail(e,"External audio: decoder open",r);
   const AVCodec *encoder=g_surround_ac3?avcodec_find_encoder(AV_CODEC_ID_AC3):NULL;
   int out_channels=2;
   if(encoder) { int in=ap->ch_layout.nb_channels; out_channels=(in==0 || in>2)?6:2; }
   else encoder=avcodec_find_encoder(AV_CODEC_ID_AAC);
   if(!encoder) return fail(e,"External audio: encoder absent",0);
+  /* The core is enough for a lossy output and costs far less CPU on a TV. */
+  if(ap->codec_id==AV_CODEC_ID_DTS) av_opt_set_int(e->dec->priv_data,"core_only",1,0);
+  if(nv_dts_truehd_codec(avcodec_get_name(ap->codec_id)) &&
+     (ap->ch_layout.nb_channels==0 || ap->ch_layout.nb_channels>out_channels)) {
+    AVChannelLayout mix={0};
+    if(out_channels==6) mix=(AVChannelLayout)AV_CHANNEL_LAYOUT_5POINT1;
+    else av_channel_layout_default(&mix,out_channels);
+    av_opt_set_chlayout(e->dec->priv_data,"downmix",&mix,0);
+    av_channel_layout_uninit(&mix);
+  }
+  if((r=avcodec_open2(e->dec,decoder,NULL))<0) return fail(e,"External audio: decoder open",r);
   e->enc=avcodec_alloc_context3(encoder);
   if(!e->enc) return fail(e,"External audio: encoder allocation",0);
   e->enc->codec_id=encoder->id;
@@ -2877,6 +2598,7 @@ int dts_engine_hls_audio(DtsEngine *e,int stream,const char *langs,const DtsTrac
                          int audio_only,int allow_dts) {
   if(!e || !e->fmt)return -1;
   e->dts_off=!allow_dts;
+  e->ext_dts_off=!allow_dts;
   snprintf(e->ext_langs,sizeof e->ext_langs,"%s",langs?langs:"");
   int chosen=stream;
   if(chosen<0 && hint) {
@@ -2918,8 +2640,11 @@ static int configure_external(DtsEngine *e,double start) {
            e->ext_hint_lang,e->ext_hint_codec,e->ext_hint_ch,e->ext_hint_title,e->ext_hint_idx,h);
     if(h>=0) k=h;
   }
-  if(e->ext_force>0 && (unsigned)(e->ext_force-1)<x->fmt->nb_streams &&
-     ext_rank(e,x->fmt->streams[e->ext_force-1]->codecpar)>0) k=e->ext_force-1;
+  if(e->ext_force>0) {
+    k=e->ext_force-1;
+    if((unsigned)k>=x->fmt->nb_streams || ext_rank(e,x->fmt->streams[k]->codecpar)<=0)
+      return fail(e,"External audio: selected track unavailable or conversion disabled",0);
+  }
   for(unsigned i=0;i<x->fmt->nb_streams;i++) {
     AVStream *st=x->fmt->streams[i]; AVCodecParameters *p=st->codecpar;
     AVDictionaryEntry *l=av_dict_get(st->metadata,"language",NULL,0);
@@ -2939,7 +2664,7 @@ static int configure_external(DtsEngine *e,double start) {
      * placeholder clip for a file it does not have ready (owner's log 07/11:
      * one 1 fps H.264 track). */
     if(!audio && x->fmt->duration<e->fmt->duration/2) {
-      final_cache_forget(x->url,x->headers);
+      forget_placeholder(x);
       return fail(e,"External audio: this version is not ready on the debrid service yet (placeholder clip)",0);
     }
     return fail(e,audio?"External audio: no audio track this TV can play or convert":
@@ -2997,7 +2722,7 @@ static int configure_external(DtsEngine *e,double start) {
   /* A short clip's address is not remembered (owner's log 14/11: the three
    * retries of a placeholder went straight back to the clip, never asking
    * the add-on whether the file was ready). */
-  if(x->fmt->duration<e->fmt->duration/2) final_cache_forget(x->url,x->headers);
+  if(x->fmt->duration<e->fmt->duration/2) forget_placeholder(x);
   if(x->fmt->duration>0 && x->fmt->duration<120LL*AV_TIME_BASE && e->fmt->duration>600LL*AV_TIME_BASE)
     return fail(e,"External audio: this version is not ready on the debrid service yet (placeholder clip)",0);
   if(x->fmt->duration<e->fmt->duration/2) {
@@ -3010,7 +2735,10 @@ static int configure_external(DtsEngine *e,double start) {
   e->map_n=0; e->map_at=-1;   /* a map belongs to one version */
   dts_engine_external_open_notify(e->fmt,x->fmt,0);
   AVStream *as=x->fmt->streams[k]; AVCodecParameters *ap=as->codecpar;
-  e->ext_stream=k; e->ext_have=e->ext_eof=0; e->ext_clock_ns=INT64_MIN;
+  pthread_mutex_lock(&e->range_lock);
+  e->ext_stream=k;
+  pthread_mutex_unlock(&e->range_lock);
+  e->ext_have=e->ext_eof=0; e->ext_clock_ns=INT64_MIN;
   e->ext_last_end_ns=e->ext_floor_ns=INT64_MIN;
   /* A swap of the other version keeps this source's packets (see
    * dts_engine_external_replace). */
@@ -3023,10 +2751,15 @@ static int configure_external(DtsEngine *e,double start) {
   /* Following another cut switches the encoder to this file's audio in the
    * scenes the other lacks: the conversion path. */
   int follow=e->fw_on && abs(e->ext_cut_s)>10;
-  if(!ext_usable(e,ap) || ext_k(e)!=1.0 || follow) {
+  /* The TV is told raw AAC (the adapter's aacInfo format "raw"); MPEG-TS
+   * hands out ADTS frames. FFmpeg's own filter makes them raw, as its MP4 and
+   * Matroska muxers do; raw packets with a config pass unchanged. A build
+   * without it converts what has no config (ADTS) and passes the rest. */
+  const AVBitStreamFilter *adts=ap->codec_id==AV_CODEC_ID_AAC?av_bsf_get_by_name("aac_adtstoasc"):NULL;
+  if(!ext_usable(e,ap) || ext_k(e)!=1.0 || follow || (ap->codec_id==AV_CODEC_ID_AAC && !adts && ap->extradata_size<=0)) {
     /* A DTS track the TV would take as it is still needs the conversion for
      * another speed or another cut (nothing else stretches or splices it). */
-    if(ap->codec_id==AV_CODEC_ID_DTS && e->dts_off==2) {
+    if(ap->codec_id==AV_CODEC_ID_DTS && e->dts_off==NV_DTS_ROUTE_NATIVE) {
       printf("[ext-audio] DTS from the other version: %s, converted although DTS conversion is off\n",
              follow?"following another cut":"another speed");
       fflush(stdout);
@@ -3046,6 +2779,12 @@ static int configure_external(DtsEngine *e,double start) {
       printf("[ext-audio] DTS off, the TV decodes DTS: the other version's DTS goes to the TV as it is ch=%d rate=%d profile=%d\n",
              e->info.channels,e->info.sample_rate,ap->profile);
       fflush(stdout);
+    }
+    if(adts) {
+      int r=av_bsf_alloc(adts,&e->ext_bsf);
+      if(r>=0) { r=avcodec_parameters_copy(e->ext_bsf->par_in,ap); e->ext_bsf->time_base_in=as->time_base; }
+      if(r>=0) r=av_bsf_init(e->ext_bsf);
+      if(r<0) return fail(e,"External audio framing filter",r);
     }
   }
   /* Every donor audio track this TV can play or convert, for the audio menu
@@ -3068,40 +2807,116 @@ static int configure_external(DtsEngine *e,double start) {
   printf("[ext-audio] ready codec=%s ch=%d rate=%d stream=%d%s\n",e->info.audio_codec,e->info.channels,
     e->info.sample_rate,k,follow?" (following another cut)":"");
   e->fw_autoarm=follow || e->ext_automatch; e->mt_main_pref=0; e->mt_retry=0; e->mt_fine=e->mt_fine_again=0;
+  e->anc_n=0; e->mt_quick=0; e->fill_flat=e->fill_heavy=0; e->fill_rearm_at=0; e->relief_until=0; e->fill_past=e->fill_end=0;
+  dc_free(e->dc); e->dc=NULL;
   fflush(stdout);
   return start>0?dts_engine_seek(e,start):0;
 }
-#endif
+static int reset_encoder(DtsEngine *e) {
+  /* Encoders are reopened after seek; encoder flush is not supported by AAC. */
+  enum AVCodecID id=e->enc->codec_id;
+  AVChannelLayout layout={0}; av_channel_layout_copy(&layout,&e->enc->ch_layout);
+  avcodec_free_context(&e->enc);
+  const AVCodec *codec=avcodec_find_encoder(id);
+  e->enc=avcodec_alloc_context3(codec);
+  if (!e->enc) { av_channel_layout_uninit(&layout); return fail(e,"Audio encoder allocation",0); }
+  av_channel_layout_copy(&e->enc->ch_layout,&layout); av_channel_layout_uninit(&layout);
+  e->enc->sample_rate=48000; e->enc->time_base=(AVRational){1,48000};
+  e->enc->sample_fmt=AV_SAMPLE_FMT_FLTP;
+  if(id==AV_CODEC_ID_AC3) e->enc->bit_rate=e->enc->ch_layout.nb_channels>2?640000:192000;
+  else { e->enc->bit_rate=192000; e->enc->profile=AV_PROFILE_AAC_LOW; }
+  int r=avcodec_open2(e->enc,codec,NULL);
+  return r<0?fail(e,"Audio encoder open",r):0;
+}
+/* Audio chain for the currently selected e->info.audio_stream: passthrough
+ * queue or decoder/resampler/encoder. Caller seeks afterwards; shared by
+ * dts_engine_open and dts_engine_audio (track reuse). */
+static int configure_audio(DtsEngine *e,int core) {
+  AVCodecParameters *ap=e->fmt->streams[e->info.audio_stream]->codecpar;
+  /* Convert DTS, TrueHD and, with fixed DV audio, AC-3/E-AC-3 when this
+   * build decodes them; otherwise AC-3/E-AC-3 pass through untouched. */
+  int fixed=e->dv?e->fixed_audio:0;
+  /* Matis94 0550df28f: the TV decodes DTS, so the DV path hands it the whole
+   * DTS stream as in the file (DTS-HD MA/DTS:X), never a core cut. */
+  int dts_native=ap->codec_id==AV_CODEC_ID_DTS && e->dv && e->dts_off==NV_DTS_ROUTE_NATIVE && !fixed;
+  int receiver_core=e->receiver_fit && !e->dv && ap->codec_id==AV_CODEC_ID_DTS && ap->sample_rate==48000;
+  e->passthrough=receiver_core || ((ap->codec_id!=AV_CODEC_ID_DTS || dts_native) && ap->codec_id!=AV_CODEC_ID_TRUEHD && !fixed);
+  if(e->passthrough) {
+    e->in=av_packet_alloc(); e->out=av_packet_alloc();
+    if(!e->in || !e->out) return fail(e,"Audio queue allocation",0);
+    e->info.channels=ap->ch_layout.nb_channels>0?ap->ch_layout.nb_channels:6;
+    if(dts_native) {
+      if(e->info.channels>8) e->info.channels=8;
+      printf("[dts] dv-dts-native: full stream passed through ch=%d profile=%d\n",e->info.channels,ap->profile);
+      fflush(stdout);
+    }
+    e->info.sample_rate=ap->sample_rate>0?ap->sample_rate:48000;
+    if(receiver_core) e->info.channels=2;
+    snprintf(e->info.audio_codec,sizeof(e->info.audio_codec),"%s",receiver_core?NV_DTS_CORE_PCM:avcodec_get_name(ap->codec_id));
+    e->info.duration_ns=e->fmt->duration==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->duration,AV_TIME_BASE_Q,NS);
+    e->info.start_ns=e->fmt->start_time==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->start_time,AV_TIME_BASE_Q,NS);
+    return 0;
+  }
+  const AVCodec *decoder=avcodec_find_decoder(ap->codec_id);
+  if(!decoder) return fail(e,"DTS decoder absent",0);
+  e->dec=avcodec_alloc_context3(decoder);
+  if(!e->dec) return fail(e,"DTS decoder allocation",0);
+  avcodec_parameters_to_context(e->dec,ap);
+  e->dec->pkt_timebase=e->fmt->streams[e->info.audio_stream]->time_base;
+  e->dec->err_recognition=AV_EF_EXPLODE;
+  (void)core;
+  if(ap->codec_id==AV_CODEC_ID_DTS && av_opt_set_int(e->dec->priv_data,"core_only",1,0)<0) return fail(e,"DTS core-only unavailable",0);
+  /* AC3 5.1 only when asked and the build has the encoder; else stereo AAC. */
+  const AVCodec *encoder=(fixed?fixed==2:g_surround_ac3)?avcodec_find_encoder(AV_CODEC_ID_AC3):NULL;
+  int out_channels=2;
+  if(encoder) {
+    int in_channels=ap->ch_layout.nb_channels;
+    out_channels=fixed==2 || in_channels==0 || in_channels>2 ? 6 : 2;
+  } else encoder=avcodec_find_encoder(AV_CODEC_ID_AAC);
+  if(!encoder) return fail(e,"Audio encoder absent",0);
+  if(nv_dts_truehd_codec(avcodec_get_name(ap->codec_id)) &&
+     (ap->ch_layout.nb_channels==0 || ap->ch_layout.nb_channels>out_channels)) {
+    AVChannelLayout mix={0};
+    if(out_channels==6) mix=(AVChannelLayout)AV_CHANNEL_LAYOUT_5POINT1;
+    else av_channel_layout_default(&mix,out_channels);
+    av_opt_set_chlayout(e->dec->priv_data,"downmix",&mix,0);
+    av_channel_layout_uninit(&mix);
+  }
+  int r=avcodec_open2(e->dec,decoder,NULL);
+  if(r<0) return fail(e,"DTS decoder open",r);
+  e->enc=avcodec_alloc_context3(encoder);
+  if(!e->enc) return fail(e,"Audio encoder absent",0);
+  e->enc->codec_id=encoder->id;
+  av_channel_layout_default(&e->enc->ch_layout,out_channels);
+  if(reset_encoder(e)<0) return -1;
+  e->fifo=av_audio_fifo_alloc(e->enc->sample_fmt,e->enc->ch_layout.nb_channels,4096);
+  e->in=av_packet_alloc(); e->out=av_packet_alloc(); e->decoded=av_frame_alloc(); e->encoded=av_frame_alloc();
+  if(!e->fifo || !e->in || !e->out || !e->decoded || !e->encoded) return fail(e,"Audio queue allocation",0);
+  e->info.channels=e->enc->ch_layout.nb_channels; e->info.sample_rate=48000;
+  snprintf(e->info.audio_codec,sizeof(e->info.audio_codec),"%s",avcodec_get_name(e->enc->codec_id));
+  if(ap->codec_id!=AV_CODEC_ID_DTS) {
+    printf("[dts] audio-convert input=%s output=%s channels=%d fixed=%d\n",avcodec_get_name(ap->codec_id),
+           e->info.audio_codec,e->info.channels,fixed);fflush(stdout);
+  }
+  e->info.duration_ns=e->fmt->duration==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->duration,AV_TIME_BASE_Q,NS);
+  e->info.start_ns=e->fmt->start_time==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->start_time,AV_TIME_BASE_Q,NS);
+  return 0;
+}
 int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,int core,double start) {
-#ifdef NV_TPK
-#else
 #ifdef NV_DTS_PICTURE_DIAG
   if(e)video_diag_reset(e);
-#endif
 #endif
   if (!e || !url || !*url) return -1;
   __atomic_store_n(&e->range_live,0,__ATOMIC_RELAXED);
   close_media(e); memset(&e->info,0,sizeof(e->info)); e->error[0]=0;
-#ifdef NV_TPK
+  e->hdr10p_strip=g_hdr10p_strip;   /* #605: snapshot; applies at open */
   memset(&e->metrics,0,sizeof(e->metrics));
 #ifdef NV_DTS_DEBUG
   memset(&e->logged_metrics,0,sizeof(e->logged_metrics)); e->logged_at_ns=0;
 #endif
-#else
-  memset(&e->metrics,0,sizeof(e->metrics));
-#if defined(NV_DTS_DEBUG) || defined(NV_HTTP_BUFFER_DIAG)
-  memset(&e->logged_metrics,0,sizeof(e->logged_metrics)); e->logged_at_ns=0;
-#endif
-#endif
-#ifdef NV_TPK
-  e->pos=0; e->total=-1; e->fx_total=-1; e->cache_size=0; e->has_core=0;
-#else
   e->pos=0; e->total=-1; e->cache_size=0; e->has_core=0;
-#endif
   e->range_bytes=e->dv?RANGE_BYTES_DV:RANGE_BYTES; e->range_slots=e->dv?RANGE_SLOTS_DV:RANGE_SLOTS;
   if(g_ahead_mib>0) { e->range_bytes=RANGE_BYTES_DV; e->range_slots=(g_ahead_mib+3)/4; }
-#ifdef NV_TPK
-#else
 #ifdef NV_MP4_BD_TEST
   /* Reserve pairing scratch from this engine's existing payload budget. No
    * extra HTTP lane, second demuxer or video decoder is created. */
@@ -3110,92 +2925,59 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,i
     e->range_slots-=4;
   }
 #endif
-#endif
   e->final_url[0]=0; e->final_cross=0; e->passthrough=0; e->remux=0; e->opening=1;
-#ifdef NV_TPK
-#else
+  e->receiver_core=0; e->receiver_fit=0;
   e->xs_tries=e->xs_quiet=0; e->sg_first_ms=e->sg_win_ms=e->sg_blocked_ms=e->sg_wait_ms=0;
-#endif
   e->demux_eof=e->decoder_eof=e->resampler_eof=e->encoder_sent_eof=e->timeline=0;
-#ifdef NV_TPK
-#else
-  /* Test option: one continuous request; the ring takes the same RAM the
-   * range slots would (Settings > Buffer size, 64 MiB when automatic). */
-  e->conv_stream=__atomic_load_n(&g_conversion_stream,__ATOMIC_RELAXED);
-  e->dts_off=__atomic_load_n(&g_dts_off,__ATOMIC_RELAXED);
+  e->http_workers=__atomic_load_n(&g_conversion_workers,__ATOMIC_RELAXED);
+  /* Standard (1): one continuous request; the ring takes the RAM the range
+   * queue would (Settings > Buffer size), never more. */
+  e->conv_stream = e->http_workers == 1; e->fx_req=-1;
   if(e->conv_stream) {
-    int mib=g_ahead_mib>0?g_ahead_mib:64;
-    if(mib<16)mib=16;
-    e->http_workers=1; e->fx_cap=(int64_t)mib*1024*1024; e->fx_req=-1;
-  } else {
-    e->http_workers=__atomic_load_n(&g_conversion_workers,__ATOMIC_RELAXED);
-    if(e->http_workers>RANGE_WORKERS)e->http_workers=RANGE_WORKERS;
+    e->fx_cap=(int64_t)(e->range_slots+1)*e->range_bytes;
+    if(e->fx_cap<16*1024*1024) e->fx_cap=16*1024*1024;
   }
-#endif
   if (cancelled(e)) return fail(e,"Cancelled",0);
-  if (audio < -1 || !isfinite(start) || start<0 || start>INT64_MAX/1000000000.0)
+  if (audio < -1 || !isfinite(start) || start<0 || start>INT64_MAX_SECONDS)
     return fail(e,"Invalid DTS conversion options",0);
   e->url=strdup(url); e->headers=strdup(headers?headers:"");
-#ifdef NV_TPK
-#else
   if(e->conv_stream && e->url && e->headers) {
-    /* One small probe learns the size and the final (redirected) address
-     * before the stream starts, as the native cache does. */
-    long got=0; int status=0,cross=0; int64_t total=-1; char fin[8192];
+    /* One small cancellable probe learns the size and the resolved address,
+     * so a dead source fails now and the stream starts on the CDN. */
+    long got=0; int status=0,cross=0; int64_t total=-1; char fin[8192]; fin[0]=0;
     char *probe=rede_baixar_trecho64_final(e->url,e->headers,0,255,&got,&total,&status,&e->cancelled,fin,&cross);
     int probed=probe!=NULL && total>0;
     free(probe);
-    /* A refused or dead source fails now, like the first range would, not
-     * after the stream's long retry schedule. */
     if(!probed) {
-      printf("[http-buffer] path=conversion mode=stream probe-failed http=%d\n",status);fflush(stdout);
+      printf("[http-buffer] path=conversion mode=stream probe-failed http=%d\n",status); fflush(stdout);
       return fail(e,cancelled(e)?"Cancelled":"Source probe",AVERROR(EIO));
     }
     pthread_mutex_lock(&e->range_lock);
-    if(total>0) e->total=total;
+    e->total=total;
     if(fin[0]) { snprintf(e->final_url,sizeof e->final_url,"%s",fin); e->final_cross=cross; }
     pthread_mutex_unlock(&e->range_lock);
-    printf("[http-buffer] path=conversion connections=1 mode=stream bufferMiB=%lld probe=%d\n",
-      (long long)(e->fx_cap>>20),status);fflush(stdout);
+    printf("[http-buffer] path=conversion connections=1 mode=stream bufferMiB=%lld\n",(long long)(e->fx_cap>>20)); fflush(stdout);
   }
-#endif
   e->fmt=avformat_alloc_context();
   unsigned char *buffer=av_malloc(32768);
   if (!e->url || !e->headers || !e->fmt || !buffer) { av_free(buffer); return fail(e,"Demux allocation",0); }
-#ifdef NV_TPK
-  e->io=avio_alloc_context(buffer,32768,0,e,read_range,NULL,seek_range);
-#else
   e->io=e->conv_stream?avio_alloc_context(buffer,32768,0,e,read_fluxo,NULL,seek_fluxo)
-                     :avio_alloc_context(buffer,32768,0,e,read_range,NULL,seek_range);
-#endif
+                      :avio_alloc_context(buffer,32768,0,e,read_range,NULL,seek_range);
   if (!e->io) { av_free(buffer); return fail(e,"IO allocation",0); }
   e->fmt->pb=e->io; e->fmt->flags|=AVFMT_FLAG_CUSTOM_IO;
-  e->fmt->interrupt_callback=(AVIOInterruptCB){cancelled,e};
+  e->fmt->interrupt_callback=(AVIOInterruptCB){read_interrupted,e};
   /* Never give libavformat the signed URL; custom AVIO is its sole transport.
    * No decoder logs are enabled, including malformed metadata containing URLs. */
   av_log_set_level(AV_LOG_QUIET);
   AVDictionary *opts=NULL;
-#ifdef NV_TPK
-  av_dict_set(&opts,"format_whitelist","matroska,webm,mov",0);
-#else
   /* External audio also takes an AVI or MPEG-TS picture source (owner's log
    * 07/11: a 4.3 GB OpenDML AVI the TV plays natively). Only there: the DTS and
    * Dolby Vision conversions keep their MKV/MP4 contract. */
   int ext_open=dts_engine_external_active(e);
   av_dict_set(&opts,"format_whitelist",ext_open?"matroska,webm,mov,avi,mpegts":"matroska,webm,mov",0);
-#endif
   av_dict_set(&opts,"probesize","4194304",0);
   av_dict_set(&opts,"analyzeduration","5000000",0);
-#ifdef NV_TPK
-  long rss0, livre0; engMem(&rss0, &livre0);
-  double t0ms = (double)(av_gettime_relative() / 1000);
-#else
-#endif
   int r=avformat_open_input(&e->fmt,NULL,NULL,&opts); av_dict_free(&opts);
-#ifdef NV_TPK
-  if(r<0) { engPrimeiros(e, "the converter's file"); return fail(e,"Container open",r); }
-  engAnexos(e, "converter", rss0, t0ms);
-#else
   /* Not MKV/MP4 (an AVI or TS source, or a placeholder clip instead of the
    * film: owner's log 07/11) says so instead of FFmpeg's "Invalid data". */
   if(r==AVERROR_INVALIDDATA)
@@ -3206,6 +2988,9 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,i
    * libavformat derives them, B-frames included, or every picture would be
    * dropped as untimed. */
   if(e->fmt->iformat && !strcmp(e->fmt->iformat->name,"avi")) e->fmt->flags|=AVFMT_FLAG_GENPTS;
+#ifdef NV_MP4_BD_TEST
+  if(e->allow_mp4)r=mp4_probe_preserving_colr(e->fmt);
+  else
 #endif
   r=avformat_find_stream_info(e->fmt,NULL);
   e->opening=0;
@@ -3213,10 +2998,7 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,i
   if(e->fmt->duration==AV_NOPTS_VALUE || e->fmt->duration<=0)
     return fail(e,"Finite VOD duration required",0);
   e->info.audio_stream=e->info.video_stream=-1;
-#ifdef NV_TPK
-#else
-  int external=dts_engine_external_active(e);
-#endif
+  int external=dts_engine_external_active(e), unlisted=0;
   for(unsigned i=0;i<e->fmt->nb_streams;i++) {
     AVStream *s=e->fmt->streams[i]; AVCodecParameters *p=s->codecpar;
     if(av_packet_side_data_get(p->coded_side_data,p->nb_coded_side_data,AV_PKT_DATA_ENCRYPTION_INIT_INFO)
@@ -3224,55 +3006,41 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,i
       return fail(e,"Encrypted media is unsupported",0);
     if(p->codec_type==AVMEDIA_TYPE_VIDEO && e->info.video_stream<0 && !(s->disposition&AV_DISPOSITION_ATTACHED_PIC))
       e->info.video_stream=i;
-#ifdef NV_TPK
     /* Dolby Vision path: AC-3/E-AC-3 go to the TV untouched (passthrough). */
-    if((p->codec_id==AV_CODEC_ID_DTS || (e->dv && (p->codec_id==AV_CODEC_ID_AC3 || p->codec_id==AV_CODEC_ID_EAC3)))
-#else
-    /* Dolby Vision path: AC-3/E-AC-3 normally pass through; the fixed-output
-     * test still selects by SOURCE metadata before configuring its encoder. */
-    if(!external && nv_dts_audio_feeds_off(avcodec_get_name(p->codec_id),e->dv,e->dts_off)
-#endif
+    if(!external && nv_dts_audio_feeds(avcodec_get_name(p->codec_id),e->dv,e->truehd,e->dts_off)
        && e->info.audio_stream<0 && (audio<0 || audio==(int)i)) e->info.audio_stream=i;
     int kind=p->codec_type==AVMEDIA_TYPE_VIDEO?DTS_VIDEO:p->codec_type==AVMEDIA_TYPE_AUDIO?DTS_AUDIO:p->codec_type==AVMEDIA_TYPE_SUBTITLE?DTS_SUBTITLE:0;
-#ifdef NV_TPK
-#else
     /* External audio: the main file's audio is never read or listed. */
     if(external && kind==DTS_AUDIO) { s->discard=AVDISCARD_ALL; continue; }
-#endif
-    if(kind && e->info.n_tracks<DTS_TRACK_MAX) {
+    int limit=kind==DTS_SUBTITLE ? DTS_TRACK_MAX-DTS_TRACK_AUDIO_RESERVE : DTS_TRACK_MAX;
+    if(kind && e->info.n_tracks<limit) {
       DtsTrack *t=&e->info.tracks[e->info.n_tracks++]; t->kind=kind; t->stream_index=i; t->stream_id=s->id;
       t->channels=p->ch_layout.nb_channels; t->forced=!!(s->disposition&AV_DISPOSITION_FORCED);
       snprintf(t->codec,sizeof(t->codec),"%s",avcodec_get_name(p->codec_id));
       copy_metadata(t->language,sizeof(t->language),s->metadata,"language");
       copy_metadata(t->title,sizeof(t->title),s->metadata,"title");
-    }
+    } else if(kind) unlisted++;
   }
-#ifdef NV_TPK
-  if(e->info.audio_stream<0 || e->info.video_stream<0) return fail(e,"Selected DTS track or video absent",0);
-#else
+  if(unlisted) {
+    printf("[dts] %d track(s) over the list limit not listed (%d listed)\n",unlisted,e->info.n_tracks);
+    fflush(stdout);
+  }
   if(e->info.video_stream<0 || (!external && e->info.audio_stream<0)) return fail(e,"Selected DTS track or video absent",0);
 #ifdef NV_MP4_BD_TEST
   if(mp4_configure(e)<0)return -1;
 #endif
-#endif
   AVStream *v=e->fmt->streams[e->info.video_stream]; AVCodecParameters *vp=v->codecpar;
   const char *filter=vp->codec_id==AV_CODEC_ID_H264?"h264_mp4toannexb":vp->codec_id==AV_CODEC_ID_HEVC?"hevc_mp4toannexb":NULL;
   if(!filter && vp->codec_id!=AV_CODEC_ID_VP9 && vp->codec_id!=AV_CODEC_ID_AV1)
-#ifdef NV_TPK
-    return fail(e,"Compressed video codec unsupported",0);
-#else
     return fail(e,external?"The picture of this source is an old codec (XviD/DivX): audio from another version needs H.264 or HEVC"
                           :"Compressed video codec unsupported",0);
-#endif
   const AVPacketSideData *dv=av_packet_side_data_get(vp->coded_side_data,vp->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
-#ifdef NV_TPK
-#else
 #ifdef NV_MP4_BD_TEST
+  if(e->hdr10_base)dv=NULL;
   if(e->mp4) {
     AVCodecParameters *ep=e->fmt->streams[e->mp4->el_stream]->codecpar;
     dv=av_packet_side_data_get(ep->coded_side_data,ep->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
   }
-#endif
 #endif
   if(dv && dv->size>=sizeof(AVDOVIDecoderConfigurationRecord)) {
     const AVDOVIDecoderConfigurationRecord *conf=(const AVDOVIDecoderConfigurationRecord *)dv->data;
@@ -3280,16 +3048,10 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,i
     e->info.dovi_rpu_present=conf->rpu_present_flag;
     e->info.dovi_el_present=conf->el_present_flag;
     e->info.dovi_bl_present=conf->bl_present_flag;
-#ifdef NV_TPK
-#else
 #ifdef NV_MP4_BD_TEST
     if(e->mp4)e->info.dovi_bl_present=1; /* verified separate base track */
 #endif
-#endif
     e->info.dovi_bl_compatibility_id=conf->dv_bl_signal_compatibility_id;
-#ifdef NV_TPK
-    if ((conf->dv_profile == 7 && !e->allow_p7) ||
-#else
 #ifdef NV_MP4_BD_TEST
     /* The opt-in single-track recovery proved PQ/BT.2020 from the actual SPS
      * and validated P8 RPU before this output-only compatibility correction.
@@ -3297,11 +3059,7 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,i
     if(e->mp4_p8_compat_verified)e->info.dovi_bl_compatibility_id=1;
 #endif
     int unsupported=(conf->dv_profile == 7 && !e->allow_p7) ||
-#endif
         !nv_dv7_profile(conf->dv_profile,conf->el_present_flag,
-#ifdef NV_TPK
-                       conf->bl_present_flag,conf->rpu_present_flag) || vp->codec_id!=AV_CODEC_ID_HEVC)
-#else
                        e->info.dovi_bl_present,conf->rpu_present_flag) || vp->codec_id!=AV_CODEC_ID_HEVC;
     int compat=conf->dv_bl_signal_compatibility_id;
     if (unsupported && external && vp->codec_id==AV_CODEC_ID_HEVC && e->info.dovi_bl_present &&
@@ -3317,22 +3075,14 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,i
       e->info.dovi_bl_compatibility_id=0;
       dv=NULL;
     } else if (unsupported)
-#endif
       return fail(e,"Dolby Vision layer/profile unsupported",0);
-#ifdef NV_TPK
-    if (conf->dv_profile == 7) {
-#else
     if (dv && conf->dv_profile == 7) {
-#endif
       e->dv7=1;
       e->info.dovi_profile=8; e->info.dovi_el_present=0;
       e->info.dovi_bl_compatibility_id=1;
       printf("[dv7] experimental P7 -> P8.1: RPU converted, enhancement layer discarded\n");
-#ifdef NV_TPK
-#else
       printf("[dv7] RPU mapping=%s; FEL picture discarded; session snapshot\n",
              e->preserve_p7_mapping ? "preserved" : "standard");fflush(stdout);
-#endif
     }
     /* mp4toannexb preserves HEVC RPU NAL units; no video re-encode occurs. */
   }
@@ -3341,8 +3091,6 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,i
   e->info.fps_num=v->avg_frame_rate.num; e->info.fps_den=v->avg_frame_rate.den;
   e->info.color_primaries=vp->color_primaries; e->info.color_transfer=vp->color_trc; e->info.color_matrix=vp->color_space;
   snprintf(e->info.hdr,sizeof(e->info.hdr),"%s",e->info.dovi_profile?"DolbyVision":vp->color_trc==AVCOL_TRC_SMPTE2084?"PQ":vp->color_trc==AVCOL_TRC_ARIB_STD_B67?"HLG":"SDR");
-#ifdef NV_TPK
-#else
   if(vp->codec_id==AV_CODEC_ID_HEVC) {
     /* An hvcC this code reads is converted by hevc_annexb_packet; anything
      * else keeps FFmpeg's hevc_mp4toannexb exactly as before. */
@@ -3356,7 +3104,6 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,i
     fflush(stdout);
 #endif
   }
-#endif
   if(filter) {
     const AVBitStreamFilter *video_filter=av_bsf_get_by_name(filter);
     if(!video_filter) return fail(e,"Video filter absent",0);
@@ -3365,76 +3112,102 @@ int dts_engine_open(DtsEngine *e,const char *url,const char *headers,int audio,i
     avcodec_parameters_copy(e->bsf->par_in,vp); e->bsf->time_base_in=v->time_base;
     if((r=av_bsf_init(e->bsf))<0) return fail(e,"Video filter open",r);
   }
-#ifdef NV_TPK
-  AVCodecParameters *ap=e->fmt->streams[e->info.audio_stream]->codecpar;
-  e->passthrough=ap->codec_id!=AV_CODEC_ID_DTS;
-  if(e->passthrough) {
-    e->in=av_packet_alloc(); e->out=av_packet_alloc();
-    if(!e->in || !e->out) return fail(e,"Audio queue allocation",0);
-    e->info.channels=ap->ch_layout.nb_channels>0?ap->ch_layout.nb_channels:6;
-    e->info.sample_rate=ap->sample_rate>0?ap->sample_rate:48000;
-    snprintf(e->info.audio_codec,sizeof(e->info.audio_codec),"%s",avcodec_get_name(ap->codec_id));
-    e->info.duration_ns=e->fmt->duration==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->duration,AV_TIME_BASE_Q,NS);
-    e->info.start_ns=e->fmt->start_time==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->start_time,AV_TIME_BASE_Q,NS);
-    e->target_ns=(int64_t)(start*1000000000.0);
-    return start>0?dts_engine_seek(e,start):0;
-  }
-  const AVCodec *decoder=avcodec_find_decoder(AV_CODEC_ID_DTS);
-  if(!decoder) return fail(e,"DTS decoder absent",0);
-  e->dec=avcodec_alloc_context3(decoder);
-  if(!e->dec) return fail(e,"DTS decoder allocation",0);
-  avcodec_parameters_to_context(e->dec,ap);
-  e->dec->pkt_timebase=e->fmt->streams[e->info.audio_stream]->time_base;
-  /* Corrupt HD extensions must reach the worker error path; an explicit
-   * core-only reopen decides whether to discard the failed extension. */
-  e->dec->err_recognition=AV_EF_EXPLODE;
-  if(core && av_opt_set_int(e->dec->priv_data,"core_only",1,0)<0) return fail(e,"DTS core-only unavailable",0);
-  if((r=avcodec_open2(e->dec,decoder,NULL))<0) return fail(e,"DTS decoder open",r);
-  /* AC3 5.1 only when asked and the build has the encoder; else stereo AAC. */
-  const AVCodec *encoder=g_surround_ac3?avcodec_find_encoder(AV_CODEC_ID_AC3):NULL;
-  int out_channels=2;
-  if(encoder) {
-    int in_channels=ap->ch_layout.nb_channels;
-    out_channels=(in_channels==0 || in_channels>2)?6:2;
-  } else encoder=avcodec_find_encoder(AV_CODEC_ID_AAC);
-  if(!encoder) return fail(e,"Audio encoder absent",0);
-  e->enc=avcodec_alloc_context3(encoder);
-  if(!e->enc) return fail(e,"Audio encoder absent",0);
-  e->enc->codec_id=encoder->id;
-  av_channel_layout_default(&e->enc->ch_layout,out_channels);
-  if(reset_encoder(e)<0) return -1;
-  e->fifo=av_audio_fifo_alloc(e->enc->sample_fmt,e->enc->ch_layout.nb_channels,4096);
-  e->in=av_packet_alloc(); e->out=av_packet_alloc(); e->decoded=av_frame_alloc(); e->encoded=av_frame_alloc();
-  if(!e->fifo || !e->in || !e->out || !e->decoded || !e->encoded) return fail(e,"Audio queue allocation",0);
-  e->info.channels=e->enc->ch_layout.nb_channels; e->info.sample_rate=48000;
-  snprintf(e->info.audio_codec,sizeof(e->info.audio_codec),"%s",avcodec_get_name(e->enc->codec_id));
-  e->info.duration_ns=e->fmt->duration==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->duration,AV_TIME_BASE_Q,NS);
-  e->info.start_ns=e->fmt->start_time==AV_NOPTS_VALUE?0:av_rescale_q(e->fmt->start_time,AV_TIME_BASE_Q,NS);
+  /* External audio (D) builds its own donor chain; the main file's audio
+   * is never configured or fed. */
+  if(external) return configure_external(e,start);
   e->target_ns=(int64_t)(start*1000000000.0);
+  if(configure_audio(e,core)<0) return -1;
   return start>0?dts_engine_seek(e,start):0;
-#else
-  return external?configure_external(e,start):configure_audio(e,core,start);
 }
+/* Track change on the already-open container (adapted from Matis94
+ * 97e5029): the demuxer, index, video filter and bounded HTTP cache survive;
+ * only the audio chain is rebuilt. 0 on success. */
 int dts_engine_audio(DtsEngine *e,int stream,int core,double target) {
   if(!e || !e->fmt || e->remux || e->ext || cancelled(e) || stream<0 ||
      stream>=(int)e->fmt->nb_streams || !isfinite(target) || target<0 ||
-     target>INT64_MAX/1000000000.0) return -1;
+     target>INT64_MAX_SECONDS) return -1;
   AVCodecParameters *ap=e->fmt->streams[stream]->codecpar;
+  /* Same feed rule as the open-time selector (route snapshot unchanged). */
   if(ap->codec_type!=AVMEDIA_TYPE_AUDIO ||
-     !nv_dts_audio_feeds_off(avcodec_get_name(ap->codec_id),e->dv,e->dts_off)) return -1;
-  // Free the previous audio chain before allocating its replacement. The
-  // demuxer, video filter, DV conversion state and bounded HTTP queue survive.
+     !nv_dts_audio_feeds(avcodec_get_name(ap->codec_id),e->dv,e->truehd,e->dts_off)) return -1;
+  /* The receiver route is per-stream packet evidence, not just a positive
+   * output probe. Scan this target stream before tearing down the old chain;
+   * the helper seeks the container back before the replacement is built. */
+  int receiver_fit=0;
+  if(e->receiver_core && !e->dv && ap->codec_id==AV_CODEC_ID_DTS && ap->sample_rate==48000) {
+    receiver_fit=receiver_core_packets_fit(e,stream,target)==1;
+    if(!receiver_fit) {
+      printf("[dts] receiver-core disabled: first DTS packets do not fit IEC-61937; using conversion\n");
+      fflush(stdout);
+    }
+  }
+  /* Free the previous audio chain before allocating its replacement. */
   av_packet_free(&e->in); av_packet_free(&e->out);
   av_frame_free(&e->decoded); av_frame_free(&e->encoded);
   avcodec_free_context(&e->dec); avcodec_free_context(&e->enc);
   swr_free(&e->swr); av_audio_fifo_free(e->fifo); e->fifo=NULL;
   av_channel_layout_uninit(&e->input_layout);
-  e->info.audio_stream=stream;e->has_core=0;e->error[0]=0;
+  e->info.audio_stream=stream; e->has_core=0; e->error[0]=0;
   e->demux_eof=e->decoder_eof=e->resampler_eof=e->encoder_sent_eof=e->timeline=0;
-  // Always seek, including position zero, to reset libavformat's packet queue.
-  if(configure_audio(e,core,0)<0) return -1;
+  e->passthrough=0; e->ext_have=e->ext_eof=0; e->receiver_fit=receiver_fit;
+  /* Always seek, including position zero, to reset libavformat's packet
+   * queue and the engine's cached position. */
+  int r=configure_audio(e,core);
+  if(r<0) return -1;
   return dts_engine_seek(e,target);
-#endif
+}
+/* Receiver-core passthrough is packet format constrained, not just codec
+ * constrained. Before choosing the PCM carrier, look at the first few packets
+ * at the startup/seek position: a full-rate DTS-I core can occupy the whole
+ * IEC period and leave no room for the eight-byte burst preamble. In that
+ * case the session keeps the already configured conversion chain from the
+ * beginning, instead of failing after the native pipeline loaded as PCM. */
+static int receiver_core_packets_fit(DtsEngine *e,int stream,double target) {
+  int found=0, bad=0;
+  int64_t target_ns=(int64_t)(target*1000000000.0);
+  /* Track changes happen while the worker has already read ahead. Rewind the
+   * demux cursor before sampling; otherwise the scan judges future packets and
+   * misses the oversized frames that playback will meet at the switch target. */
+  if(dts_engine_seek(e,target)<0) return -1;
+  for(int scanned=0; scanned<2048 && found<4 && !bad; scanned++) {
+    int r=read_packet(e);
+    if(r<0) break;
+    if(e->in->stream_index==stream) {
+      AVRational tb=e->fmt->streams[stream]->time_base;
+      /* Mirror next_frame_passthrough's target cut exactly: preroll packets
+       * before the resume point never reach the receiver and must not be the
+       * packets that authorize the PCM carrier. */
+      if(e->in->pts!=AV_NOPTS_VALUE && ns(e->in->pts+e->in->duration,tb)>target_ns) {
+        unsigned char burst[NV_DTS_CORE_BURST_MAX];
+        found++;
+        if(!nv_dts_core_burst(e->in->data,e->in->size,burst)) bad=1;
+      }
+    }
+    av_packet_unref(e->in);
+  }
+  /* The caller rebuilds the audio chain and performs the real target seek
+   * after this preflight; only the initial rewind is needed here. */
+  return found && !bad;
+}
+int dts_engine_receiver_core(DtsEngine *e, int (*probe)(void), int core, double target) {
+  if(!e || !e->fmt || e->ext || e->remux || cancelled(e)) return 0;
+  int stream=e->info.audio_stream;
+  int was=!strcmp(e->info.audio_codec,NV_DTS_CORE_PCM);
+  e->receiver_core=0;
+  int eligible=0;
+  if(stream>=0 && (unsigned)stream<e->fmt->nb_streams) {
+    const AVCodecParameters *ap=e->fmt->streams[stream]->codecpar;
+    eligible=ap->codec_id==AV_CODEC_ID_DTS && ap->sample_rate==48000;
+  }
+  /* The receiver output is a route property, not a property of the track that
+   * happened to start playback. Remember a positive probe even while a
+   * 44.1 kHz/non-DTS track is converting, so a later seamless switch to an
+   * eligible 48 kHz DTS track can scan its packets in dts_engine_audio. */
+  if(probe && !e->dv && stream>=0 && probe())
+    e->receiver_core=1;
+  if(!eligible) return was?dts_engine_audio(e,stream,core,target):0;
+  if(was==e->receiver_core) return 0;
+  return dts_engine_audio(e,stream,core,target);
 }
 /* Samsung remux (src/dts/dts_remux.c): only the container over the ranged
  * reader. No stream info probe (MKV and MP4 headers carry what the remux needs,
@@ -3449,10 +3222,8 @@ int dts_engine_open_demux(DtsEngine *e,const char *url,const char *headers) {
   e->pos=0; e->total=-1; e->fx_total=-1; e->cache_size=0; e->has_core=0;
 #else
   e->pos=0; e->total=-1; e->cache_size=0; e->has_core=0;
-#endif
-  e->remux=1; e->range_bytes=RANGE_BYTES_DV; e->range_slots=RANGE_SLOTS_DV;
-#ifdef NV_TPK
-#else
+  e->remux=1; e->conv_stream=0; e->range_bytes=RANGE_BYTES_DV; e->range_slots=RANGE_SLOTS_DV;
+#ifdef NV_WEBOS_HLS_TEST
   if(e->hls_read_ahead)e->fx_cap=(int64_t)e->hls_read_ahead<<20;
 #endif
   e->final_url[0]=0; e->final_cross=0; e->passthrough=0;
@@ -3462,10 +3233,10 @@ int dts_engine_open_demux(DtsEngine *e,const char *url,const char *headers) {
   e->fmt=avformat_alloc_context();
   unsigned char *buffer=av_malloc(65536);
   if (!e->url || !e->headers || !e->fmt || !buffer) { av_free(buffer); return fail(e,"Demux allocation",0); }
-#ifdef NV_TPK
-#else
   e->final_seeded=0;
   final_seed(e);
+#ifdef NV_TPK
+  e->att_st=e->source_stream?0:1; e->att_at=e->att_len=0;
 #endif
   e->fx_req=-1;
 #ifdef NV_TPK
@@ -3475,34 +3246,27 @@ int dts_engine_open_demux(DtsEngine *e,const char *url,const char *headers) {
   e->io=avio_alloc_context(buffer,65536,0,e,read_fluxo,NULL,seek_fluxo);
   if (!e->io) { av_free(buffer); return fail(e,"IO allocation",0); }
   e->fmt->pb=e->io; e->fmt->flags|=AVFMT_FLAG_CUSTOM_IO;
-  e->fmt->interrupt_callback=(AVIOInterruptCB){cancelled,e};
+  e->fmt->interrupt_callback=(AVIOInterruptCB){read_interrupted,e};
   AVDictionary *opts=NULL;
-#ifdef NV_TPK
-  av_dict_set(&opts,"format_whitelist","matroska,webm,mov",0);
-#else
   /* The other version may also be an AVI or a TS (small releases with a dub
    * or a voice-over; owner, 07/11). */
   av_dict_set(&opts,"format_whitelist","matroska,webm,mov,avi,mpegts",0);
-#endif
   av_dict_set(&opts,"probesize","1048576",0);
 #ifdef NV_TPK
   long rss0, livre0; engMem(&rss0, &livre0);
   double t0ms = (double)(av_gettime_relative() / 1000);
-#else
 #endif
   int r=avformat_open_input(&e->fmt,NULL,NULL,&opts); av_dict_free(&opts);
-#ifdef NV_TPK
-  if(r<0) { engPrimeiros(e, "the file"); return fail(e,"Container open",r); }
-  engAnexos(e, "demux", rss0, t0ms);
-#else
   if(r<0) return fail(e,"Container open",r);
+#ifdef NV_TPK
+  engAnexos(e, "demux", rss0, t0ms);
+#endif
   /* TS declares its tracks without their parameters (channels, rate) and no
    * duration: a short probe of its packets fills both. */
   if(!strcmp(e->fmt->iformat->name,"mpegts")) {
     e->fmt->max_analyze_duration=3000000;
     if(avformat_find_stream_info(e->fmt,NULL)<0) return fail(e,"Container metadata",0);
   }
-#endif
   if(e->fmt->duration==AV_NOPTS_VALUE || e->fmt->duration<=0) {
     /* MOV fills only the stream durations (the container's comes from
      * find_stream_info, which this path skips because it reads packets). */
@@ -3520,13 +3284,10 @@ int dts_engine_open_demux(DtsEngine *e,const char *url,const char *headers) {
   return 0;
 }
 void *dts_engine_avformat(DtsEngine *e) { return e?e->fmt:NULL; }
-#ifdef NV_TPK
-#else
 #ifdef NV_WEBOS_HLS_TEST
 void dts_engine_hls_read_ahead(DtsEngine *e,int mib) {
   if(e)e->hls_read_ahead=mib>=4 && mib<=256?mib:0;
 }
-#endif
 #endif
 void dts_engine_interrupt(DtsEngine *e,int on) {
   if(!e) return;
@@ -3538,7 +3299,6 @@ void dts_engine_interrupt(DtsEngine *e,int on) {
   pthread_cond_broadcast(&e->range_wake);
   pthread_mutex_unlock(&e->range_lock);
 }
-#ifdef NV_TPK
 void dts_engine_release(DtsEngine *e) {
   if(!e || !e->remux) return;
   fx_close(e);                        /* joins the stream thread: its connection ends with it */
@@ -3558,8 +3318,6 @@ void dts_engine_final_host(DtsEngine *e,char *h,int n) {
   }
   pthread_mutex_unlock(&e->range_lock);
 }
-#else
-#endif
 /* Total size of the source, -1 while unknown (first range not answered). */
 #ifdef NV_TPK
 int64_t dts_engine_size(DtsEngine *e) {
@@ -3577,25 +3335,19 @@ static int resample(DtsEngine *e,AVFrame *f) {
     if(e->swr) return fail(e,"DTS layout changed midstream",0);
     e->input_rate=f->sample_rate; e->input_format=f->format;
     av_channel_layout_copy(&e->input_layout,&f->ch_layout);
-#ifdef NV_TPK
-#else
     /* Another version at another speed: its audio is stretched by the ratio
      * (only the ratio of the two rates matters; x100 keeps it exact). */
     if(e->ext_conv && ext_k(e)!=1.0)
       r=swr_alloc_set_opts2(&e->swr,&e->enc->ch_layout,e->enc->sample_fmt,4800000,&f->ch_layout,f->format,
                             (int)llrint(f->sample_rate*100.0/ext_k(e)),0,NULL);
     else
-#endif
     r=swr_alloc_set_opts2(&e->swr,&e->enc->ch_layout,e->enc->sample_fmt,48000,&f->ch_layout,f->format,f->sample_rate,0,NULL);
     if(r<0 || (r=swr_init(e->swr))<0) return fail(e,"Channel resampler open",r);
   }
   if(!e->swr) return 0;
   if(f && e->timeline && f->best_effort_timestamp!=AV_NOPTS_VALUE) {
     int64_t incoming=av_rescale_q(f->best_effort_timestamp,e->dec->pkt_timebase,e->enc->time_base);
-#ifdef NV_TPK
-#else
     if(e->ext_conv && ext_k(e)!=1.0) incoming=llrint(incoming*ext_k(e));   /* stretched timeline */
-#endif
     int64_t expected=e->sample_pts+av_audio_fifo_size(e->fifo)
         +av_rescale_rnd(swr_get_delay(e->swr,e->input_rate),48000,e->input_rate,AV_ROUND_NEAR_INF);
     if (incoming>expected+4800 || incoming<expected-4800) {
@@ -3618,17 +3370,6 @@ static int resample(DtsEngine *e,AVFrame *f) {
        * swr_inject_silence takes INPUT samples; its buffered delay is included
        * in the output capacity below (also at 44.1/96 kHz). */
       int64_t gap=incoming-expected;
-#else
-      /* A small FORWARD hole can be represented by silence without retiming
-       * video or restarting the native pipeline. Keep the 100 ms jitter guard;
-       * never conceal backward jumps, large gaps or a sustained broken clock.
-       * At most four holes / two seconds of silence per 30 s of media progress:
-       * one hole may be up to 2 s (owner's log 07/11: a 1.06 s hole where the
-       * two discs of an extended edition were joined ended the DV session).
-       * swr_inject_silence takes INPUT samples; its buffered delay is included
-       * in the output capacity below (also at 44.1/96 kHz). */
-      int64_t gap=incoming-expected;
-#endif
       const char *reason=NULL;
       if(gap<0) reason="backward";
 #ifdef NV_TPK
@@ -3668,10 +3409,7 @@ static int resample(DtsEngine *e,AVFrame *f) {
     }
   }
   int capacity=(int)av_rescale_rnd(swr_get_delay(e->swr,e->input_rate)+(f?f->nb_samples:0),48000,e->input_rate,AV_ROUND_UP)+32;
-#ifdef NV_TPK
-#else
   if(e->ext_conv && ext_k(e)!=1.0) capacity=(int)(capacity*ext_k(e))+64;
-#endif
   uint8_t **data=NULL;
   r=av_samples_alloc_array_and_samples(&data,NULL,e->enc->ch_layout.nb_channels,capacity,e->enc->sample_fmt,0);
   if(r<0) return fail(e,"Resample buffer",r);
@@ -3680,12 +3418,16 @@ static int resample(DtsEngine *e,AVFrame *f) {
     int64_t pts=f->best_effort_timestamp;
     if(pts==AV_NOPTS_VALUE) { av_freep(&data[0]); av_freep(&data); return fail(e,"DTS sample timestamp absent",0); }
     e->sample_pts=av_rescale_q(pts,e->dec->pkt_timebase,e->enc->time_base); e->timeline=1;
-#ifdef NV_TPK
-#else
     if(e->ext_conv && ext_k(e)!=1.0) e->sample_pts=llrint(e->sample_pts*ext_k(e));
-#endif
     e->pad_anchor=e->sample_pts; e->pad_count=e->pad_samples=0;
   }
+  if(count>0 && g_normalize) {
+    int channels=e->enc->ch_layout.nb_channels;double squares=0;
+    for(int c=0;c<channels;c++)for(int i=0;i<count;i++) { float s=((float *)data[c])[i];squares+=(double)s*s; }
+    if(e->normalize_gain<=0)e->normalize_gain=1;
+    e->normalize_gain=audionorm_gain(squares,count*channels,e->normalize_gain,48000*channels);
+    for(int c=0;c<channels;c++)for(int i=0;i<count;i++)((float *)data[c])[i]=audionorm_sample(((float *)data[c])[i],e->normalize_gain);
+  } else e->normalize_gain=1;
   if(count>0 && av_audio_fifo_write(e->fifo,(void **)data,count)!=count) count=AVERROR(ENOMEM);
   av_freep(&data[0]); av_freep(&data);
   return count<0?fail(e,"Audio resample",count):count;
@@ -3706,8 +3448,6 @@ static int encode_fifo(DtsEngine *e,int final) {
   r=avcodec_send_frame(e->enc,e->encoded);
   return r<0?fail(e,"Audio encode",r):1;
 }
-#ifdef NV_TPK
-#else
 /* Video packet in e->in -> Annex B in place (new buffer, same props and side
  * data). Same output and same rejections as hevc_mp4toannexb, except that an
  * IRAP packet's own VPS/SPS/PPS are never followed by older hvcC copies. */
@@ -3737,7 +3477,6 @@ static int hevc_annexb_packet(DtsEngine *e) {
 #endif
   return 0;
 }
-#endif
 static int frame_out(DtsEngine *e,DtsFrame *f,int kind,AVRational tb) {
   f->kind=kind; f->stream_index=kind==DTS_SUBTITLE?e->out->stream_index:kind==DTS_AUDIO?e->info.audio_stream:e->info.video_stream;
   f->data=e->out->data; f->size=e->out->size;
@@ -3931,6 +3670,95 @@ static int match_capture(struct MatchJob *j,double from,double seconds,MatchSide
   dts_engine_destroy(h);   /* and its reader c */
   return r;
 }
+/* A side's envelope (from `skip` on) into a new DonorEnv, or appended to `d`
+ * at its own time: d's values are kept where both have them (the side's
+ * first second is its filters settling). NULL on a gap or no memory. */
+static DonorEnv *dc_join(DonorEnv *d,const MatchSide *side,double keep_from,double k) {
+  const int hz=DTS_MATCH_HZ;
+  double st0=side->t0_ns/1e9;
+  int drop=0, keep=0, at=0, skip=0;
+  if(d) {
+    drop=(int)floor((keep_from-d->t0)*hz); if(drop<0) drop=0; if(drop>d->n) drop=d->n;
+    keep=d->n-drop;
+    at=(int)lround((st0-(d->t0+(double)drop/hz))*hz);   /* the side's first value in the new one */
+    skip=keep-at;                                        /* the side's values d already has */
+    if(at<0 || skip<hz/2) return NULL;                   /* a gap, or no overlap to hide the settling */
+  }
+  int add=side->ev.n-skip; if(add<0) add=0;
+  int n=keep+add, cut=0;
+  if(n>DC_MAX_S*hz) { cut=n-DC_MAX_S*hz; n=DC_MAX_S*hz; }
+  DonorEnv *nd=calloc(1,sizeof *nd);
+  if(!nd || n<=0) { free(nd); return NULL; }
+  nd->k=k; nd->n=n;
+  nd->t0=d?d->t0+(double)(drop+cut)/hz:st0+(double)cut/hz;
+  for(int b=0;b<DTS_MATCH_BANDS;b++) {
+    if(!side->ev.env[b] || (d && !d->env[b])) continue;
+    if(!(nd->env[b]=malloc(sizeof(float)*(size_t)n))) { dc_free(nd); return NULL; }
+    for(int i=0;i<n;i++) {
+      int src=i+cut;   /* index in [d's kept values | the side's new ones] */
+      nd->env[b][i]=src<keep?d->env[b][drop+src]:side->ev.env[b][skip+src-keep];
+    }
+  }
+  return nd;
+}
+/* The offset map's whole span [a,b] (raw offsets, s) in one contiguous read
+ * of the other version, the part kept from the last search not read again.
+ * 1 searched (j->found set when trusted, *best the score), 0 not possible
+ * here (the windows do it). */
+static int dc_search(struct MatchJob *j,const DtsMatchSig *sm,double tm,double pad,double a,double b,double bps,
+                     double *spent,double *best) {
+  const double k=j->k0;
+  double lo=(tm-pad-b)/k-2.0, hi=(tm+pad-a)/k+2.0;
+  if(lo<0) lo=0;
+  if(j->donor_dur>0 && hi>j->donor_dur) hi=j->donor_dur;
+  if(hi<=lo+5.0 || hi-lo>DC_MAX_S) return 0;
+  DonorEnv *d=j->dc;
+  /* Kept only when it reaches back to `lo` and forward into the span. */
+  if(d && (fabs(d->k-k)>1e-9 || d->t0>lo+0.5 || d->t0+(double)d->n/DTS_MATCH_HZ<lo+10.0)) { dc_free(d); d=j->dc=NULL; }
+  double have=d?d->t0+(double)d->n/DTS_MATCH_HZ:lo, from=d?have-2.0:lo;
+  if(!d || hi>have+3.0) {   /* a few seconds new at least (at the other version's end there is nothing more) */
+    double mb=bps*(hi-from)/1048576.0;
+    if(!d && bps>0 && mb>700.0) return 0;
+    printf("[ext-audio] match: another cut, the offset map's %.0f..%.0f s in one piece, reading %.0f s of the other version "
+           "(about %.0f MB)%s\n",a-j->base,b-j->base,hi-from,mb,d?", the rest kept from the last search":"");
+    fflush(stdout);
+    *spent+=mb;
+    MatchSide side;
+    memset(&side,0,sizeof side);
+    DonorEnv *nd=NULL;
+    if(match_capture(j,from,hi-from,&side)==0) nd=dc_join(d,&side,lo,k);
+    match_side_free(&side);
+    if(!nd && d) {   /* could not be joined: read the whole span once */
+      dc_free(d); j->dc=NULL;
+      return dc_search(j,sm,tm,pad,a,b,bps,spent,best);
+    }
+    if(!nd) return 0;
+    dc_free(d); j->dc=d=nd;
+  } else {
+    printf("[ext-audio] match: another cut, the offset map's %.0f..%.0f s in one piece, all of it kept from the last search\n",
+           a-j->base,b-j->base);
+    fflush(stdout);
+  }
+  DtsMatchSig sd={{d->env[0],d->env[1],d->env[2],d->env[3]},d->n,d->t0};
+  DtsMatchResult r;
+  int got=dts_match_search(sm,&sd,k,(a+b)/2.0,(b-a)/2.0,&r);
+  if(got && !r.confident) match_try_verify(sm,&sd,k,&r);
+  if(got && r.confident) { j->found=1; j->how=4; j->off=r.offset_s; j->ratio=k; j->score=r.score; }
+  if(got) for(int c=0;c<r.ncand;c++) match_cand_add(&j->ncand,j->cand,j->cand_sc,r.cand_off[c],r.cand_score[c]);
+  if(got && r.score>*best) *best=r.score;
+  printf("[ext-audio] match: ratio %.5f over the offset map: offset %.3f s score %.2f margin %.2f%s\n",k,
+         got?r.offset_s-j->base:0.0,got?r.score:0.0,got?r.margin:0.0,got && r.confident?" (trusted)":"");
+  fflush(stdout);
+  return 1;
+}
+#define MATCH_FLAT 0.20
+static int match_job_flat(struct MatchJob *j,int nmap,int map_read,double best) {
+  if(!j->quick || nmap<=0 || map_read<nmap || best>=MATCH_FLAT) return 0;
+  j->flat=1;
+  printf("[ext-audio] match: flat everywhere the offset map allows (best %.2f): a scene the other version lacks\n",best);
+  fflush(stdout);
+  return 1;
+}
 static void *match_job_run(void *arg) {
   struct MatchJob *j=arg;
   /* Below the interface and the playback threads: the menu keeps its frames
@@ -3943,7 +3771,10 @@ static void *match_job_run(void *arg) {
   const double tm=j->mt0+j->mn/2.0/DTS_MATCH_HZ;   /* centre of this file's window */
   const double bps=j->donor_total>0 && j->donor_dur>0?j->donor_total/j->donor_dur:0;
   double ks[2]={j->k0,j->kf}; int nk=j->kf>0 && fabs(j->kf-j->k0)>0.0005?2:1;
-  struct { double c, r, cap_mb; int how; } st[5]; int n=0;
+  struct { double c, r, cap_mb; int how; } st[28]; int n=0;
+  int nmap=0, map_read=0; double map_best=0;   /* the offset map's windows (the first nmap), read, best score */
+  const double pad=DTS_MATCH_WIN_S/2.0+5.0;   /* the window, and the two halves of the check */
+  double spent=0;
   /* The lengths suggest where the extra minutes are: all at the start
    * (offset -cut), spread evenly (proportional), or at the end (no change,
    * already searched). */
@@ -3951,26 +3782,144 @@ static void *match_job_run(void *arg) {
    * 07/11): the extra scenes are spread through the film, so only the
    * proportional place makes sense, searched wider; +-5 min is skipped. */
   int far=abs(j->cut_s)>600;
+  /* Another cut far apart with an offset already playing (remembered, or
+   * found earlier in the film): the extra scenes only push it further one
+   * way (a longer picture: the offset grows), a scene at a time. Around it,
+   * then onwards in that direction, before anything else (owner's log
+   * 28/11: 632 s remembered at 5068 s, 660 s at 5616 s, found only by the
+   * third search). */
+  int known=far && fabs(j->center-j->base)>1.0;
+  double cov_lo=0, cov_hi=-1;   /* offsets those two windows cover */
+  double rr=150;
+  if(far) {
+    if(bps>0) {
+      double w=(300.0*1048576.0/bps-2.0*pad-4.0)/2.0/(nk>1?1.002:1.0);
+      if(w<rr) rr=w;
+    }
+    if(rr<30) rr=30;
+  }
+  /* The offset map: between the nearest known points before and after this
+   * place (the offset only moves one way through another cut). Searched
+   * first, in windows from the middle outwards, or from the known side when
+   * only one side has a point (owner's log 28/11, build4: one point at 986 s,
+   * the span up to all the extra scenes, 981..3003 s; from the middle the
+   * window next to 986 s came fifth, and the offset there was about 1108 s
+   * in an earlier log). The windows around the offset playing then skip
+   * what it covered. */
+  double map_lo=0, map_hi=-1;
+  if(abs(j->cut_s)>10 && j->anc_n>0) {
+    double dir=j->cut_s<0?1.0:-1.0, a=-1e18, b=1e18;
+    double edge0=j->base, edge1=j->base-j->cut_s;   /* no extra scene yet / all of them */
+    for(int i=0;i<j->anc_n;i++) {
+      if(j->anc_t[i]<=tm) { if(dir>0) a=j->anc_o[i]; else b=j->anc_o[i]; }
+      else if(dir>0 ? b>=1e17 : a<=-1e17) { if(dir>0) b=j->anc_o[i]; else a=j->anc_o[i]; }
+    }
+    int lo_known=a>-1e17, hi_known=b<1e17;
+    /* -1: from the low side up, 1: from the high side down, 0: from the middle */
+    int from=lo_known && !hi_known ? -1 : hi_known && !lo_known ? 1 : 0;
+    if(a<=-1e17) a=dir>0?edge0:edge1;
+    if(b>=1e17) b=dir>0?edge1:edge0;
+    if(a>b) { double t=a; a=b; b=t; }
+    if(b>tm) b=tm;   /* the other version starts at 0 */
+    if(j->donor_dur>0 && a<tm-j->donor_dur) a=tm-j->donor_dur;
+    a-=5.0; b+=5.0;
+    if(b>a) {
+      printf("[ext-audio] match: the offset map puts it between %.0f and %.0f s (%d point(s))%s\n",a-j->base,b-j->base,j->anc_n,
+             from<0?", from the low side":from>0?", from the high side":"");
+      fflush(stdout);
+    }
+    /* A capture in a missing scene, the span too wide for one read, one side
+     * known: the part next to the known point first, in one read kept for
+     * the next capture (owner 28/11: a 2000 s span read 1.5 GB at every
+     * capture). The whole span every fourth try (MatchJob.wide). */
+    double near=(DC_MAX_S-4.0)*j->k0-2.0*pad-1.0;
+    if(b>a && j->quick && nk==1 && from && !j->wide && b-a>near && near>30.0) {
+      double na=from<0?a:b-near, nb=from<0?a+near:b;
+      printf("[ext-audio] match: first the %.0f s next to the known point, %.0f..%.0f s (all of it every fourth try)\n",
+             near,na-j->base,nb-j->base);
+      fflush(stdout);
+      if(dc_search(j,&sm,tm,pad,na,nb,bps,&spent,&map_best)) {
+        if(!j->found) j->flat=map_best<MATCH_FLAT;
+        if(j->flat) { printf("[ext-audio] match: flat there too (best %.2f)\n",map_best); fflush(stdout); }
+        goto done;
+      }
+    }
+    /* A capture in a missing scene, the span small enough: one contiguous
+     * read, kept for the next capture (struct DonorEnv). */
+    if(b>a && j->quick && nk==1 && dc_search(j,&sm,tm,pad,a,b,bps,&spent,&map_best)) {
+      map_lo=a; map_hi=b;
+      if(!j->found && match_job_flat(j,1,1,map_best)) goto done;
+    } else if(b>a && b-a<=2.0*rr) {
+      st[n].c=(a+b)/2.0; st[n].r=(b-a)/2.0; st[n].cap_mb=310; st[n++].how=4;
+      map_lo=a; map_hi=b; nmap=n;
+    } else if(b>a && from) {   /* from the known side, window after window */
+      double c=from<0?a+rr:b-rr;
+      for(;;) {
+        st[n].c=c; st[n].r=rr; st[n].cap_mb=310; st[n++].how=4;
+        if(n>=12 || (from<0 ? c+rr>=b : c-rr<=a)) break;
+        c+=from<0?2.0*rr:-2.0*rr;
+        if(from<0 && c+rr>b) c=b-rr;
+        if(from>0 && c-rr<a) c=a+rr;
+      }
+      map_lo=a; map_hi=b; nmap=n;
+    } else if(b>a) {
+      double mid=(a+b)/2.0, dlo=mid-rr, dhi=mid+rr;
+      int down=1;
+      st[n].c=mid; st[n].r=rr; st[n].cap_mb=310; st[n++].how=4;
+      while(n<12 && (dlo>a || dhi<b)) {
+        double c;
+        if((down && dlo>a) || dhi>=b) { c=dlo-rr; if(c-rr<a) c=a+rr; dlo=c-rr; }
+        else { c=dhi+rr; if(c+rr>b) c=b-rr; dhi=c+rr; }
+        down=!down;
+        st[n].c=c; st[n].r=rr; st[n].cap_mb=310; st[n++].how=4;
+      }
+      map_lo=a; map_hi=b; nmap=n;
+    }
+  }
+  if(known) {
+    double dir=j->cut_s<0?1.0:-1.0;
+    st[n].c=j->center; st[n].r=60; st[n].cap_mb=300; st[n++].how=3;
+    st[n].c=j->center+dir*(60.0+rr); st[n].r=rr; st[n].cap_mb=310; st[n++].how=4;
+    cov_lo=dir>0?j->center-60.0:j->center-60.0-2.0*rr;
+    cov_hi=dir>0?j->center+60.0+2.0*rr:j->center+60.0;
+  }
   if(abs(j->cut_s)>10) {
     double h1=-j->cut_s+j->base, h2=-j->cut_s*(j->main_dur>0?tm/j->main_dur:0)+j->base;
     if(!far) { st[n].c=h1; st[n].r=10; st[n].cap_mb=1e9; st[n++].how=2; }
     if(far || (fabs(h2-h1)>15 && fabs(h2-j->center)>15)) { st[n].c=h2; st[n].r=far?60:10; st[n].cap_mb=300; st[n++].how=2; }
-    /* Another cut far apart: one direction only (a longer picture has the
-     * other version's scene earlier, a shorter one later), around the
-     * proportional place, wider. */
+    /* The whole span the extra scenes allow (owner's log 27/11: extended
+     * 13698 s against theatrical 10700 s, at 4819 s the offset lay between 0
+     * and the proportional 1054 s, and the one +-150 s window around the
+     * proportional place was skipped at 317 MB). The span is cut into
+     * windows of at most 300 MB of the other version, searched outwards
+     * from the proportional place, both sides in turn, within a budget. */
     if(far) {
-      double c=h2, r=150;
-      if(j->cut_s<0 && c-r<j->base) c=j->base+r;
-      if(j->cut_s>0 && c+r>j->base) c=j->base-r;
-      st[n].c=c; st[n].r=r; st[n].cap_mb=300; st[n++].how=4;
+      double a=j->base<j->base-j->cut_s?j->base:j->base-j->cut_s;
+      double b=j->base<j->base-j->cut_s?j->base-j->cut_s:j->base;
+      double dlo=h2-60, dhi=h2+60;
+      int down=1;
+      if(b>tm) b=tm;   /* the other version starts at 0 */
+      if(j->donor_dur>0 && a<tm-j->donor_dur) a=tm-j->donor_dur;
+      while(n<22 && (dlo>a || dhi<b)) {
+        double c;
+        if((down && dlo>a) || dhi>=b) { c=dlo-rr; if(c-rr<a) c=a+rr; dlo=c-rr; }
+        else { c=dhi+rr; if(c+rr>b) c=b-rr; dhi=c+rr; }
+        down=!down;
+        if(c-rr>=cov_lo && c+rr<=cov_hi) continue;   /* searched first, around the offset playing */
+        if(c-rr>=map_lo && c+rr<=map_hi) continue;   /* searched first, the offset map */
+        st[n].c=c; st[n].r=rr; st[n].cap_mb=310; st[n++].how=4;
+      }
     }
   }
-  st[n].c=j->center; st[n].r=60; st[n].cap_mb=300; st[n++].how=3;
+  if(!known) { st[n].c=j->center; st[n].r=60; st[n].cap_mb=300; st[n++].how=3; }
   if(!far) { st[n].c=j->center; st[n].r=300; st[n].cap_mb=300; st[n++].how=4; }
   for(int i=0;i<n && !__atomic_load_n(&j->cancel,__ATOMIC_RELAXED) && !j->found;i++) {
+    /* A capture in a missing scene: all the offset map allows read and flat
+     * (owner's log 28/11: 0.05-0.08 there, 0.54-0.61 where it matched) is a
+     * scene the other version lacks; the next capture tries again. */
+    if(i==nmap && match_job_flat(j,nmap,map_read,map_best)) break;
     if(st[i].how==2 && fabs(st[i].c-j->center)<10) continue;   /* the first search covered it */
     double lo=1e18, hi=-1e18;
-    const double pad=DTS_MATCH_WIN_S/2.0+5.0;   /* the window, and the two halves of the check */
     for(int q=0;q<nk;q++) {
       double a=(tm-pad-(st[i].c+st[i].r))/ks[q], b=(tm+pad-(st[i].c-st[i].r))/ks[q];
       if(a<lo) lo=a;
@@ -3984,8 +3933,18 @@ static void *match_job_run(void *arg) {
       printf("[ext-audio] match: +-%.0f s skipped, about %.0f MB of the other version to read\n",st[i].r,mb);
       fflush(stdout); j->heavy=1; continue;
     }
-    printf("[ext-audio] match: %s, reading %.0f s of the other version (about %.0f MB)\n",
-      st[i].how==2?"trying the offset its length suggests":st[i].r<100?"searching +-60 s":"searching +-5 min",hi-lo,mb);
+    /* Another cut far apart: at most 1.5 GB of the other version in all. */
+    if(far && bps>0 && spent+mb>1500.0) {
+      printf("[ext-audio] match: around %.0f s skipped, the search already read %.0f MB\n",st[i].c-j->base,spent);
+      fflush(stdout); j->heavy=1; continue;
+    }
+    spent+=mb;
+    if(st[i].how==4 && (far || (st[i].c-st[i].r>=map_lo-1.0 && st[i].c+st[i].r<=map_hi+1.0)))
+      printf("[ext-audio] match: another cut, searching %.0f..%.0f s, reading %.0f s of the other version (about %.0f MB)\n",
+        st[i].c-st[i].r-j->base,st[i].c+st[i].r-j->base,hi-lo,mb);
+    else
+      printf("[ext-audio] match: %s, reading %.0f s of the other version (about %.0f MB)\n",
+        st[i].how==2?"trying the offset its length suggests":st[i].r<100?"searching +-60 s":"searching +-5 min",hi-lo,mb);
     fflush(stdout);
     MatchSide side;
     memset(&side,0,sizeof side);   /* freed below even when the capture failed early */
@@ -3999,17 +3958,38 @@ static void *match_job_run(void *arg) {
           j->found=1; j->how=st[i].how; j->off=r.offset_s; j->ratio=ks[q]; j->score=r.score;
         }
         if(got && ks[q]==j->k0) for(int c=0;c<r.ncand;c++) match_cand_add(&j->ncand,j->cand,j->cand_sc,r.cand_off[c],r.cand_score[c]);
+        if(got && i<nmap && r.score>map_best) map_best=r.score;
         printf("[ext-audio] match: ratio %.5f around %.1f s: offset %.3f s score %.2f margin %.2f%s\n",ks[q],st[i].c-j->base,
           r.offset_s-j->base,r.score,r.margin,r.confident?" (trusted)":"");
         fflush(stdout);
       }
+      if(i<nmap) map_read++;
     }
     match_side_free(&side);
   }
+  if(!j->found && !j->flat && n==nmap) match_job_flat(j,nmap,map_read,map_best);
+done:
+  j->spent=spent;
   pthread_mutex_lock(&j->lock); j->done=1; pthread_mutex_unlock(&j->lock);
   return NULL;
 }
 static void match_fail(DtsEngine *e,int heavy);
+/* A point of the offset map: this file's time t (s), raw offset o (s). A
+ * point within 20 s of another replaces it; full, the nearest pair merges. */
+static void anchor_add(DtsEngine *e,double t,double o) {
+  if(!e || !isfinite(t) || !isfinite(o) || abs(e->ext_cut_s)<=10) return;
+  for(int i=0;i<e->anc_n;i++) if(fabs(e->anc_t[i]-t)<20.0) { e->anc_t[i]=t; e->anc_o[i]=o; return; }
+  if(e->anc_n>=ANC_MAX) {   /* drop the one closest to a neighbour */
+    int w=1; double best=1e18;
+    for(int i=1;i<e->anc_n;i++) { double d=e->anc_t[i]-e->anc_t[i-1]; if(d<best) { best=d; w=i; } }
+    memmove(&e->anc_t[w],&e->anc_t[w+1],sizeof(double)*(size_t)(e->anc_n-w-1));
+    memmove(&e->anc_o[w],&e->anc_o[w+1],sizeof(double)*(size_t)(e->anc_n-w-1));
+    e->anc_n--;
+  }
+  int k=e->anc_n;
+  while(k>0 && e->anc_t[k-1]>t) { e->anc_t[k]=e->anc_t[k-1]; e->anc_o[k]=e->anc_o[k-1]; k--; }
+  e->anc_t[k]=t; e->anc_o[k]=o; e->anc_n++;
+}
 static void match_report(DtsEngine *e,double off_raw,double ratio,double score,int how) {
   int64_t user=llrint((off_raw*1e9-e->ext_base_ns)/1e6);
   /* Beyond the sync's reach: never clipped and applied (owner's log 07/11:
@@ -4115,6 +4095,7 @@ static void match_second_look(DtsEngine *e,const DtsMatchSig *sm,const DtsMatchS
   double c=t2-(t2-r.offset_s)*k;
   match_report(e,c,k,r.score,5);
 }
+static void fill_next(DtsEngine *e,int flat,double spent);
 static void match_finish(DtsEngine *e) {
   struct MatchCap *mc=e->mt;
   DtsMatchSig sm, sd;
@@ -4127,6 +4108,17 @@ static void match_finish(DtsEngine *e) {
     int g0=dts_match_search(&sm,&sd,k0,center,10.0,&r0), ga=sa.n>0 && dts_match_search(&sa,&sd,k0,center,10.0,&ra);
     double s0=g0?r0.score+(r0.confident?1.0:0.0):-1.0, sa_=ga?ra.score+(ra.confident?1.0:0.0):-1.0;
     printf("[ext-audio] match: track %d scores %.2f, track %d scores %.2f\n",mc->main_stream,g0?r0.score:0.0,mc->alt_stream,ga?ra.score:0.0);
+    /* A heavier track (TrueHD against AC-3) only when it is trusted and
+     * clearly better (owner's log 28/11: 0.05 against 0.05 moved the
+     * comparison to TrueHD, and with the Dolby Vision conversion and the
+     * other version read at once the TV ran out of CPU, "DTS conversion
+     * exceeds the sustained CPU budget", and playback stopped). */
+    int heavier=match_rank(e->fmt->streams[mc->alt_stream])<match_rank(e->fmt->streams[mc->main_stream]);
+    int main_ok=g0 && r0.confident, alt_ok=ga && ra.confident;
+    if(sa_>s0 && heavier && !(alt_ok && (!main_ok || ra.score>=r0.score+0.15))) {
+      printf("[ext-audio] match: track %d stays (the other is heavier to decode and not clearly better)\n",mc->main_stream);
+      sa_=s0;
+    }
     if(sa_>s0) {
       int fm=-1, fd=-1, old=mc->main_stream;
       follow_streams(e,&fm,&fd);
@@ -4152,7 +4144,7 @@ static void match_finish(DtsEngine *e) {
   double ks[2]={k0,e->ext_fps_ratio}; int nk=e->ext_fps_ratio>0 && fabs(e->ext_fps_ratio-k0)>0.0005?2:1;
   DtsMatchResult best={0}; double bk=k0; int found=0;
   e->mt_ncand=0;
-  for(int q=0;q<nk;q++) {
+  for(int q=0;q<nk && !mc->no_donor;q++) {
     DtsMatchResult r;
     int got=dts_match_search(&sm,&sd,ks[q],center,10.0,&r);
     if(got && !r.confident) match_try_verify(&sm,&sd,ks[q],&r);
@@ -4166,11 +4158,12 @@ static void match_finish(DtsEngine *e) {
   if(found) {
     match_report(e,best.offset_s,bk==1.0?0:bk,best.score,1);
     if(bk==1.0) { e->mt_t1=sm.t0+sm.n/2.0/DTS_MATCH_HZ; e->mt_o1=best.offset_s;
-                  e->mt_o1_user_ns=(int64_t)e->mt_offset_ms*1000000; }
+                  e->mt_o1_user_ns=(int64_t)e->mt_offset_ms*1000000; anchor_add(e,e->mt_t1,best.offset_s); }
     match_disarm(e); return;
   }
-  /* Not near: a reader of its own tries further. */
-  struct MatchJob *j=e->ext_url && e->ext_stream>=0 && e->ext?calloc(1,sizeof *j):NULL;
+  /* Not near: a reader of its own tries further (not by itself past the
+   * other version's end, follow_end_check). */
+  struct MatchJob *j=e->ext_url && e->ext_stream>=0 && e->ext && !(e->mt_quick && e->fill_end)?calloc(1,sizeof *j):NULL;
   if(j) {
     pthread_mutex_init(&j->lock,NULL);
     j->url=strdup(e->ext_url); j->headers=strdup(e->ext_headers?e->ext_headers:"");
@@ -4187,10 +4180,15 @@ static void match_finish(DtsEngine *e) {
     j->main_dur=e->fmt->duration>0?e->fmt->duration/1e6:0;
     j->donor_dur=e->ext->fmt && e->ext->fmt->duration>0?e->ext->fmt->duration/1e6:0;
     j->donor_total=e->ext->total;
+    j->anc_n=e->anc_n;
+    memcpy(j->anc_t,e->anc_t,sizeof(double)*(size_t)e->anc_n); memcpy(j->anc_o,e->anc_o,sizeof(double)*(size_t)e->anc_n);
+    j->quick=e->mt_quick;
+    j->wide=e->fill_flat%4==3;
+    if(j->quick) { j->dc=e->dc; e->dc=NULL; }   /* back when it ends */
     if(ok && pthread_create(&j->th,NULL,match_job_run,j)==0) { j->started=1; e->mj=j; }
     else match_job_free(j);
   }
-  if(!e->mj) match_fail(e,0);
+  if(!e->mj) { if(e->mt_quick) fill_next(e,0,0); else match_fail(e,0); }
   match_disarm(e);
 }
 /* A first look at 25 s of the 40 (owner 16/11: after a new episode or the
@@ -4216,14 +4214,14 @@ static int match_early(DtsEngine *e) {
   if(!ok) return 0;
   e->mt_ncand=0;
   match_report(e,r.offset_s,k0==1.0?0:k0,r.score,1);
-  if(k0==1.0) { e->mt_t1=sm.t0+sm.n/2.0/DTS_MATCH_HZ; e->mt_o1=r.offset_s;
+  if(k0==1.0) { e->mt_t1=sm.t0+sm.n/2.0/DTS_MATCH_HZ; e->mt_o1=r.offset_s; anchor_add(e,e->mt_t1,r.offset_s);
                 e->mt_o1_user_ns=(int64_t)e->mt_offset_ms*1000000; }
   match_disarm(e);
   return 1;
 }
 static void match_feed(DtsEngine *e,int side,AVPacket *pkt,AVRational tb) {
   struct MatchCap *mc=e->mt;
-  if(!mc || match_side_full(&mc->s[side])) return;
+  if(!mc || match_side_full(&mc->s[side]) || (side==1 && mc->no_donor)) return;
   if(match_side_feed(&mc->s[side],pkt,tb)<0) { mc->s[side].ev.max=mc->s[side].ev.n=1; }
   if(!mc->early && !e->mt_check && !e->mt_fine && (mc->alt_stream<0 || mc->alt_same) && abs(e->ext_cut_s)<=10 &&
      mc->s[0].ev.n>=MATCH_EARLY_S*DTS_MATCH_HZ && mc->s[1].ev.n>=MATCH_EARLY_S*DTS_MATCH_HZ &&
@@ -4231,7 +4229,8 @@ static void match_feed(DtsEngine *e,int side,AVPacket *pkt,AVRational tb) {
     mc->early=1;
     if(match_early(e)) return;
   }
-  if(match_side_full(&mc->s[0]) && match_side_full(&mc->s[1]) && (mc->alt_stream<0 || match_side_full(&mc->s[2])))
+  if(match_side_full(&mc->s[0]) && (mc->no_donor || match_side_full(&mc->s[1])) &&
+     (mc->alt_stream<0 || match_side_full(&mc->s[2])))
     match_finish(e);
 }
 /* An interrupted capture (seek, live offset) is not used; a search already
@@ -4349,10 +4348,15 @@ static void match_pair(DtsEngine *e,int alt,int *mains,int *donor,int *shared) {
 static int lang_is_en(const char *l) {
   return l && l[0] && (!strcasecmp(l,"en") || !strcasecmp(l,"eng") || ext_lang_is(l,"en") || ext_lang_is(l,"eng"));
 }
+static int lang_untagged(const char *l) { return !l || !l[0] || !strcasecmp(l,"und"); }
 /* NO SHARED LANGUAGE (owner's log 08/11: The Godfather compared its Russian
  * dub with a Polish voice-over; a voice-over usually sits on the original,
  * often English, track): a second track of this file in another language
- * is captured too, English first, and the better one is kept. -1 none. */
+ * is captured too, English first, and the better one is kept. A track with
+ * no language (or "und") counts as another one, after English (owner's log
+ * 28/11: a 117 GB MP4 compared only its Russian track with a Polish one,
+ * score 0.13, while the same offset scored 0.61 English against English).
+ * -1 none. */
 static int match_alt(DtsEngine *e,int m) {
   AVFormatContext *mf=e->fmt;
   char lm[16]="";
@@ -4364,8 +4368,8 @@ static int match_alt(DtsEngine *e,int m) {
     int r=match_rank(mf->streams[i]);
     if(!r || (int)i==m) continue;
     copy_metadata(l,sizeof l,mf->streams[i]->metadata,"language");
-    if(!l[0] || (lm[0] && (!strcasecmp(l,lm) || ext_lang_is(l,lm)))) continue;   /* another language only */
-    r+=lang_is_en(l)?10:0;
+    if(lang_untagged(l) ? lang_untagged(lm) : (lm[0] && (!strcasecmp(l,lm) || ext_lang_is(l,lm)))) continue;   /* another language only */
+    r+=lang_is_en(l)?10:lang_untagged(l)?5:0;
     if(r>br) { br=r; best=(int)i; }
   }
   return best;
@@ -4404,10 +4408,11 @@ static int match_arm(DtsEngine *e,int check) {
   struct MatchCap *mc=av_mallocz(sizeof *mc);
   if(!mc) return -1;
   mc->main_stream=best; mc->donor_stream=donor; mc->alt_stream=-1; e->mt=mc;
+  mc->no_donor=!check && !e->mt_fine && e->fw && e->fw_state==FW_FILL;
   if(match_side_open(&mc->s[0],e->fmt->streams[best],DTS_MATCH_MAX)<0 ||
      match_side_open(&mc->s[1],e->ext->fmt->streams[donor],DTS_MATCH_MAX)<0) { match_disarm(e); return -1; }
   e->fmt->streams[best]->discard=AVDISCARD_DEFAULT;
-  if(shared && !check && !e->mt_main_pref && !e->mt_main_force && !e->mt_fine) {
+  if(shared && !check && !mc->no_donor && !e->mt_main_pref && !e->mt_main_force && !e->mt_fine) {
     int a=match_alt_same(e,best);
     if(a>=0 && match_side_open(&mc->s[2],e->fmt->streams[a],DTS_MATCH_MAX)==0) {
       char la[16]="";
@@ -4417,7 +4422,7 @@ static int match_arm(DtsEngine *e,int check) {
              avcodec_get_name(e->fmt->streams[a]->codecpar->codec_id),la[0]?la:"-");
     }
   }
-  if(!shared && !check && !e->mt_main_pref && !e->mt_main_force && !e->mt_fine) {
+  if(!shared && !check && !mc->no_donor && !e->mt_main_pref && !e->mt_main_force && !e->mt_fine) {
     int a=match_alt(e,best), same=0;
     /* No other language in this file (owner's log 21/11: a Polish AVI with
      * no language tag against a 4K file with three English tracks): another
@@ -4428,10 +4433,10 @@ static int match_arm(DtsEngine *e,int check) {
       mc->alt_stream=a; mc->alt_same=same; e->fmt->streams[a]->discard=AVDISCARD_DEFAULT;
       copy_metadata(la,sizeof la,e->fmt->streams[a]->metadata,"language");
       printf("[ext-audio] match: no shared language, also trying this file's track %d (%s %s)%s\n",a,
-             avcodec_get_name(e->fmt->streams[a]->codecpar->codec_id),la,same?", the same language":"");
+             avcodec_get_name(e->fmt->streams[a]->codecpar->codec_id),la[0]?la:"no language",same?", the same language":"");
     }
   }
-  if(donor!=e->ext_stream) e->ext->fmt->streams[donor]->discard=AVDISCARD_DEFAULT;
+  if(donor!=e->ext_stream && !mc->no_donor) e->ext->fmt->streams[donor]->discard=AVDISCARD_DEFAULT;
   e->mt_check=check;
   { char lm[16]="", ld[16]="";
     copy_metadata(lm,sizeof lm,e->fmt->streams[best]->metadata,"language");
@@ -4439,13 +4444,13 @@ static int match_arm(DtsEngine *e,int check) {
     printf("[ext-audio] match: %scapturing %d s of this file's track %d (%s %s) and the other version's track %d (%s %s%s)\n",
       check?"second look, ":"",DTS_MATCH_SECONDS,best,avcodec_get_name(e->fmt->streams[best]->codecpar->codec_id),lm[0]?lm:"-",
       donor,avcodec_get_name(e->ext->fmt->streams[donor]->codecpar->codec_id),ld[0]?ld:"-",
-      donor!=e->ext_stream?", compared only":""); }
+      mc->no_donor?", searched by its own reader":donor!=e->ext_stream?", compared only":""); }
   fflush(stdout);
   return 0;
 }
 int dts_engine_external_match_arm(DtsEngine *e) {
   if(!e) return -1;
-  match_job_stop(e); e->mt_t1=-1; e->mt_auto=0;   /* a click; the automatic callers set it after */
+  match_job_stop(e); e->mt_t1=-1; e->mt_auto=0; e->mt_quick=0;   /* a click; the automatic callers set them after */
   e->mt_heavy=e->mt_hint_ms=e->mt_how=e->mt_ncand=0; e->mt_fine=0;
   if(match_arm(e,0)<0) { match_fail(e,0); return -1; }
   e->mt_state=1; e->mt_started_ms=clock_ns(CLOCK_MONOTONIC)/1000000u;
@@ -4470,6 +4475,18 @@ int dts_engine_external_match_fine(DtsEngine *e) {
   printf("[ext-audio] match: audio refine within +-1 s of %d ms\n",(int)(e->ext_offset_ns/1000000));
   fflush(stdout);
   return 0;
+}
+/* Stopped by the person (owner 28/11: a scan that would not end could not be
+ * stopped, and Scan again only said it was still scanning): the capture and a
+ * wider search reading on its own end here, with no result to report. The
+ * follow and the checks while playing go on. */
+void dts_engine_external_match_stop(DtsEngine *e) {
+  if(!e || (!e->mt && !e->mj && !e->fw_autoarm && !e->mt_fine_again)) return;
+  int check=e->mt_check;
+  match_job_stop(e); match_disarm(e);
+  e->fw_autoarm=0; e->mt_auto=0; e->mt_retry=0; e->mt_quick=0; e->mt_fine=0; e->mt_fine_again=0;
+  if(!check) { e->mt_state=0; e->mt_ncand=0; }
+  printf("[ext-audio] match: stopped by the person\n"); fflush(stdout);
 }
 void dts_engine_external_match_track(DtsEngine *e,int stream) { if(e) e->mt_main_force=stream>=0?stream+1:0; }
 /* The edit map: stretches from ini_ns (this file's time; the first from the
@@ -4514,14 +4531,16 @@ int dts_engine_external_match_poll(DtsEngine *e,DtsMatchInfo *o) {
     if(done) {
       if(j->found) {
         match_report(e,j->off,j->ratio==1.0?0:j->ratio,j->score,j->how);
-        if(j->ratio==1.0) { e->mt_t1=j->mt0+j->mn/2.0/DTS_MATCH_HZ; e->mt_o1=j->off;
+        if(j->ratio==1.0) { e->mt_t1=j->mt0+j->mn/2.0/DTS_MATCH_HZ; e->mt_o1=j->off; anchor_add(e,e->mt_t1,j->off);
                             e->mt_o1_user_ns=(int64_t)e->mt_offset_ms*1000000; }
-      } else match_fail(e,j->heavy);
+      } else if(j->quick) fill_next(e,j->flat,j->spent);
+      else match_fail(e,j->heavy);
       match_set_cands(e,j->ncand,j->cand,j->cand_sc);
       printf("[ext-audio] match: wider search %s\n",j->found?"found it":"found nothing trusted");
       for(int c=0;c<e->mt_ncand;c++) printf("[ext-audio] match: candidate %d: %d ms (score %d)\n",c+1,e->mt_cand_ms[c],e->mt_cand_sc[c]);
       fflush(stdout);
       pthread_join(j->th,NULL); j->started=0;
+      if(j->dc) { dc_free(e->dc); e->dc=j->dc; j->dc=NULL; }
       match_job_free(j); e->mj=NULL;
     } else return 0;
   }
@@ -4551,11 +4570,17 @@ int dts_engine_external_match_poll(DtsEngine *e,DtsMatchInfo *o) {
  * waits where it stopped; when the latest 10 s of this file show up in the
  * other version again (read ahead up to 2.5 min), it resumes from there with
  * the new offset. Needs the conversion path: the encoder switches source
- * without a reload. */
+ * without a reload.
+ * A scene the other version lacks can run for minutes (owner's log 28/11,
+ * The Fellowship of the Ring extended against the theatrical audio: 448 s
+ * between two shared scenes). The other version waits where it stopped, so
+ * the place it resumes from is already read: the comparison goes on for up
+ * to FW_WAIT_MAX_S (it used to give up after 3.5 min and leave this file's
+ * own audio until a match by hand). */
 #define FW_MAIN_S 60
 #define FW_LOOK_S 40
 #define FW_LOOK_MAX_S 150
-enum { FW_OFF=0, FW_SYNC=1, FW_FILL=2, FW_GAVEUP=3 };
+#define FW_WAIT_MAX_S 1200
 struct Follow {
   int mstream, dstream;
   MatchSide m, d;          /* this file (rolling 60 s); the other version (rolling, or the lookahead in FILL) */
@@ -4570,6 +4595,7 @@ struct Follow {
   double t_good;           /* this file's time of the last check in sync (s) */
   double d_pause;          /* FILL: the other version's time its content stopped matching (raw, s) */
   double fill_since;       /* FILL: this file's time it began (s) */
+  double fill_logged;      /* FILL: the last "still waiting" line (s since it began) */
   int look_s;
   SwrContext *pcm;         /* this file's audio to the encoder's format */
 };
@@ -4580,8 +4606,65 @@ static void follow_event(DtsEngine *e,int kind,int ms) {
   e->fw_event=kind; e->fw_event_ms=ms;
   printf("[ext-audio] follow: %s\n",kind==1?"a scene the other version lacks: this file's own audio":
          kind==2?"shared scenes again: the other version resumes":
-         kind==4?"a small shift (a shorter or longer gap in one version): sync adjusted":"lost it: use Match automatically");
+         kind==4?"a small shift (a shorter or longer gap in one version): sync adjusted":
+         kind==6?"the other version ends here: this file's own audio to its end":"lost it: use Match automatically");
   fflush(stdout);
+}
+/* A capture in a missing scene found nothing: no result for the app (no
+ * toast each time); while the follow still plays this file's audio the next
+ * capture starts at once when the search was flat and read little, else 60 s
+ * later, at most 4 times in a row (a wide offset map: up to 1.5 GB each). */
+static void fill_next(DtsEngine *e,int flat,double spent) {
+  e->mt_state=0; e->mt_auto=0; e->mt_quick=0;
+  if(e->fw_state!=FW_FILL || !e->fw || e->fill_end) return;
+  if(e->fill_past) {
+    e->fill_end=1;
+    printf("[ext-audio] match: nothing found and the other version has ended at this offset: no more searches by themselves\n");
+    follow_event(e,6,(int)(e->ext_offset_ns/1000000));
+    return;
+  }
+  e->fill_flat++;
+  int cheap=flat && spent<=700.0;
+  if(!cheap && ++e->fill_heavy>4) {
+    printf("[ext-audio] match: %d searches in this missing scene found nothing: no more by itself (Scan again still works)\n",
+           e->fill_flat);
+    fflush(stdout); return;
+  }
+  double now=e->ext_clock_ns!=INT64_MIN?e->ext_clock_ns/1e9:e->target_ns/1e9;
+  e->fill_rearm_at=now+(cheap?0.5:60.0);
+  if(e->fill_rearm_at<=0) e->fill_rearm_at=0.001;
+  printf("[ext-audio] match: nothing here yet (search %d in this missing scene), the next capture %s\n",e->fill_flat,
+         cheap?"starts now":"in 60 s");
+  fflush(stdout);
+}
+/* A capture already running when the follow finds itself lost right after
+ * a jump (owner's log 28/11, build4: the jump cut a check short, the
+ * capture taken again at once was an ordinary one, so it waited for the
+ * other version's packets, the follow read them ahead at 8 MB/s with this
+ * file's audio and the Dolby Vision conversion at once, and the TV ran out
+ * of CPU; elsewhere the same capture ran the whole 1.5 GB search and
+ * nothing followed it). It goes on as one in a missing scene: the other
+ * version's packets and a second track of this file are not waited for, a
+ * flat search ends early and the next capture starts by itself. */
+static void match_to_fill(DtsEngine *e) {
+  struct MatchCap *mc=e->mt;
+  if(!mc || e->mt_check || e->mt_fine || !e->mt_auto || mc->no_donor) return;
+  int fm=-1, fd=-1;
+  follow_streams(e,&fm,&fd);
+  mc->no_donor=1; e->mt_quick=1;
+  if(e->ext && e->ext->fmt && mc->donor_stream!=e->ext_stream && mc->donor_stream>=0 && mc->donor_stream!=fd &&
+     (unsigned)mc->donor_stream<e->ext->fmt->nb_streams)
+    e->ext->fmt->streams[mc->donor_stream]->discard=AVDISCARD_ALL;
+  if(mc->alt_stream>=0) {
+    if(e->fmt && (unsigned)mc->alt_stream<e->fmt->nb_streams && mc->alt_stream!=fm && mc->alt_stream!=mc->main_stream)
+      e->fmt->streams[mc->alt_stream]->discard=AVDISCARD_ALL;
+    match_side_free(&mc->s[2]); mc->alt_stream=-1;
+  }
+  printf("[ext-audio] match: the capture in progress goes on as one in a missing scene "
+         "(the other version's packets not waited for)\n");
+  fflush(stdout);
+  /* Already full on this file's side: finish it now. */
+  if(match_side_full(&mc->s[0])) match_finish(e);
 }
 static void follow_side_reset(MatchSide *m) {
   if(m->dec) avcodec_flush_buffers(m->dec);
@@ -4687,7 +4770,8 @@ static void follow_enter_fill(DtsEngine *e,double t_good) {
   e->sample_pts=av_rescale_q(out-e->ext_offset_ns-e->ext_base_ns,NS,e->enc->time_base);
   e->ext_floor_ns=out;
   follow_side_reset(&f->d);
-  f->look_s=FW_LOOK_S; f->fill_since=out/1e9; f->bad=0; f->fill_off_ns=e->ext_offset_ns;
+  f->look_s=FW_LOOK_S; f->fill_since=out/1e9; f->fill_logged=0; f->bad=0; f->fill_off_ns=e->ext_offset_ns;
+  e->fill_past=e->fill_end=0;
   e->fw_state=FW_FILL;
   printf("[ext-audio] follow: own audio from %.1fs, the other version waits at %.1fs\n",out/1e9,f->d_pause); fflush(stdout);
   follow_event(e,1,(int)(e->ext_offset_ns/1000000));
@@ -4715,14 +4799,21 @@ static void follow_resume(DtsEngine *e,int64_t offset_ns) {
     }
   }
   e->fw_state=FW_SYNC;
+  e->fill_rearm_at=0; e->fill_flat=e->fill_heavy=0; e->fill_past=e->fill_end=0;
+  anchor_add(e,from/1e9,(offset_ns+e->ext_base_ns)/1e9);
   printf("[ext-audio] follow: the other version resumes at %.1fs, offset %lld ms\n",from/1e9,(long long)(offset_ns/1000000)); fflush(stdout);
   follow_event(e,2,(int)(offset_ns/1000000));
 }
 /* Every 3 s of this file: still in sync? (SYNC) / back in shared scenes? (FILL) */
-/* A small shift the follow found: at once, or at a pause in small mode.
- * The same aim asked again while waiting goes on waiting. */
+/* A small shift the follow found: at a pause, in steps (owner's log 28/11,
+ * Chicago Fire against a version 58 s longer: each break's gap was 0.5 s
+ * longer there, the shift came a few seconds after the black screen, in the
+ * middle of a line, and a word was heard twice). Following another cut used
+ * to shift at once; now both modes wait for a pause. A missing scene (FILL)
+ * still switches at once. The same aim asked again while waiting goes on
+ * waiting. */
 static int follow_shift(DtsEngine *e,int ms) {
-  if(e->fw_small && e->qs && abs(e->qs_offset_ms-ms)<40) return 1;   /* already on its way: no new event */
+  if(e->qs && abs(e->qs_offset_ms-ms)<40) return 1;   /* already on its way: no new event */
   /* The checks' first find moves with the follow: a shift it made is no
    * drift (owner's log 16/11: a +420 ms shift between two checks read as
    * 1083 ppm, close to 24/23.976, and the other version was reopened at that
@@ -4730,13 +4821,28 @@ static int follow_shift(DtsEngine *e,int ms) {
    * manual-change test in external_offset_set sees it as ours. */
   int from=e->qs?e->qs_offset_ms:(int)(e->ext_offset_ns/1000000);
   if(e->mt_t1>=0) { e->mt_o1+=(ms-from)/1000.0; e->mt_o1_user_ns+=(int64_t)(ms-from)*1000000; }
-  if(e->fw_small) return dts_engine_external_shift_quiet(e,ms);
-  return dts_engine_external_shift(e,ms);
+  return dts_engine_external_shift_quiet(e,ms);
+}
+/* FILL: at the offset playing, has the other version already ended here?
+ * (owner's log 28/11, The Fellowship of the Ring: a jump to 11783 s, 3 s
+ * before the other version's end at that offset; captures every 90 s that
+ * could never fill, 3 minutes of nothing.) The offset may still be the one
+ * from before a jump, so the next search runs; when it finds nothing either
+ * (fill_next), the person is told once (event 6) and no more searches start by
+ * themselves (Scan again still searches all of it). */
+static void follow_end_check(DtsEngine *e,double now) {
+  double dur=e->ext && e->ext->fmt && e->ext->fmt->duration>0?e->ext->fmt->duration/1e6:0;
+  double at=(now-(e->ext_offset_ns+e->ext_base_ns)/1e9)/ext_k(e);
+  if(e->fill_past || dur<=0 || at<dur-1.0) return;
+  e->fill_past=1;
+  printf("[ext-audio] follow: at this offset the other version (%.0f s long) has already ended (%.0f s)\n",dur,at);
+  fflush(stdout);
 }
 static void follow_check(DtsEngine *e) {
   struct Follow *f=e->fw;
   DtsMatchSig sm, sd;
   match_side_sig(&f->m,&sm); match_side_sig(&f->d,&sd);
+  if(e->fw_state==FW_FILL && f->m.t0_ns!=INT64_MIN) follow_end_check(e,sm.t0+(double)sm.n/DTS_MATCH_HZ);
   if(sm.n<11*DTS_MATCH_HZ || f->m.t0_ns==INT64_MIN || f->d.t0_ns==INT64_MIN) return;
   /* In sync: the last 8 s (a quick "lost"); back: the last 10 s (surer). */
   double win=8.0, pos=(sm.n-4.0*DTS_MATCH_HZ)/sm.n, k=ext_k(e), off=(e->ext_offset_ns+e->ext_base_ns)/1e9;
@@ -4805,9 +4911,14 @@ static void follow_check(DtsEngine *e) {
     if(e->fw_small) { f->bad=0; return; }
     printf("[ext-audio] follow: no longer in sync (score %.2f, needs %.2f)\n",r.score,f->thr); fflush(stdout);
     if(!f->good_since_seek || f->t_good<0) {
-      /* Lost right after a jump: the place is unknown, search it all. */
+      /* Lost right after a jump: the place is unknown, search it all. A
+       * check while playing in progress gives way (it only looks around the
+       * old offset and starts no wider search). */
       follow_enter_fill(e,tend-8.0);
-      if(!e->mt && !e->mj) { dts_engine_external_match_arm(e); e->mt_auto=1; }
+      if(e->mt && e->mt_check) match_disarm(e);
+      e->fill_flat=e->fill_heavy=0;
+      if(!e->mt && !e->mj) { dts_engine_external_match_arm(e); e->mt_auto=1; e->mt_quick=1; }
+      else match_to_fill(e);
       return;
     }
     follow_enter_fill(e,f->t_good);
@@ -4823,9 +4934,18 @@ static void follow_check(DtsEngine *e) {
     return;
   }
   if(sd.n>=(f->look_s-2)*DTS_MATCH_HZ && f->look_s<FW_LOOK_MAX_S) f->look_s+=20;   /* not there yet: read further */
-  if(tend-f->fill_since>FW_LOOK_MAX_S+60.0) {
+  /* A long scene of this file only: the place the other version resumes
+   * from stays in the window (its start), so the comparison keeps going. */
+  if(tend-f->fill_since-f->fill_logged>=60.0) {
+    f->fill_logged=floor(tend-f->fill_since);
+    printf("[ext-audio] follow: own audio for %.0f s, the other version still waits at %.1fs\n",tend-f->fill_since,f->d_pause);
+    fflush(stdout);
+  }
+  if(tend-f->fill_since>FW_WAIT_MAX_S) {
     e->fw_state=FW_GAVEUP;
     follow_event(e,3,(int)(e->ext_offset_ns/1000000));
+    /* Not back after 20 min: the place is unknown, a wider search finds it. */
+    if(!e->mt && !e->mj) { dts_engine_external_match_arm(e); e->mt_auto=1; }
   }
 }
 /* This file's track the follow compares (from the demux loop). */
@@ -4847,19 +4967,30 @@ static void follow_feed_donor(DtsEngine *e,AVPacket *pkt,AVRational tb) {
   if(e->fw_state==FW_SYNC && d->ev.max && d->ev.n>=FW_MAIN_S*DTS_MATCH_HZ) follow_roll(d,FW_MAIN_S*DTS_MATCH_HZ*2/3);
   match_side_feed(d,pkt,tb);
 }
-/* FILL: the other version is read ahead for the comparison only. */
+/* FILL: the other version is read ahead for the comparison only. A match
+ * armed meanwhile (the one after a jump, or Scan again) gets the other
+ * version's packets too, past the follow's window if it needs them (owner's
+ * log 28/11, The Fellowship of the Ring: a seek 50 min on, the offset had
+ * grown there, the follow went to this file's audio and stopped reading at
+ * the end of its window; the match never got its 40 s, never failed into the
+ * wider search, and the Polish audio never came back). */
 static void follow_read_ahead(DtsEngine *e) {
   struct Follow *f=e->fw;
+  if(e->relief_until && clock_ns(CLOCK_MONOTONIC)<e->relief_until) return;   /* dts_engine_external_relieve */
+  e->relief_until=0;
   for(int i=0;i<16 && !e->ext_demux_eof;i++) {
     double have=f->d.t0_ns!=INT64_MIN?f->d.t0_ns/1e9+(double)f->d.ev.n/DTS_MATCH_HZ:0;
-    if(f->d.t0_ns!=INT64_MIN && have>=f->d_pause+f->look_s) return;
-    if(match_side_full(&f->d)) return;
+    int cap=e->mt && !e->mt->no_donor && !match_side_full(&e->mt->s[1]);
+    if(f->d.t0_ns!=INT64_MIN && have>=f->d_pause+f->look_s && !cap) return;
+    if(match_side_full(&f->d) && !cap) return;
     if(e->ext_woken || e->ext_failed) return;
     int r=av_read_frame(e->ext->fmt,e->ext_in);
     if(r<0 && ext_read_stopped(e)) return;
     if(r==AVERROR_EOF) { e->ext_demux_eof=1; return; }
     if(r<0) return;
-    if(e->ext_in->stream_index==f->dstream)
+    if(e->mt && e->ext_in->stream_index==e->mt->donor_stream)
+      match_feed(e,1,e->ext_in,e->ext->fmt->streams[e->ext_in->stream_index]->time_base);
+    if(e->ext_in->stream_index==f->dstream && !match_side_full(&f->d))
       follow_feed_donor(e,e->ext_in,e->ext->fmt->streams[f->dstream]->time_base);
     av_packet_unref(e->ext_in);
   }
@@ -4887,6 +5018,32 @@ static int follow_fill_conv(DtsEngine *e) {
 }
 void dts_engine_external_follow(DtsEngine *e,int on) { if(e) e->fw_on=!!on; }
 void dts_engine_external_automatch(DtsEngine *e,int on) { if(e) e->ext_automatch=!!on; }
+/* The TV's CPU budget ran out (dts_playback; owner's log 28/11, build4: a
+ * capture right after a jump, the other version read ahead at 8 MB/s, this
+ * file's audio and the Dolby Vision conversion at once, and the conversion
+ * stopped, with it the other version's audio). What can wait stops: the
+ * capture or search in progress ends without a result, the follow reads the
+ * other version no further ahead and no capture starts by itself for 30 s.
+ * 1 when something was stopped. */
+int dts_engine_external_relieve(DtsEngine *e) {
+  if(!e || !e->ext) return 0;
+  int any=e->mt || e->mj || e->fw_state==FW_FILL;
+  if(!any) return 0;
+  int check=e->mt_check;
+  match_job_stop(e); match_disarm(e);
+  e->fw_autoarm=0; e->mt_auto=0; e->mt_retry=0; e->mt_quick=0; e->mt_fine=0; e->mt_fine_again=0;
+  if(!check) e->mt_state=0;
+  e->relief_until=clock_ns(CLOCK_MONOTONIC)+UINT64_C(30000000000);
+  /* In a missing scene the next capture comes after the pause. */
+  if(e->fw_state==FW_FILL) {
+    double now=e->ext_clock_ns!=INT64_MIN?e->ext_clock_ns/1e9:e->target_ns/1e9;
+    e->fill_rearm_at=now+30.0;
+    if(e->fill_rearm_at<=0) e->fill_rearm_at=0.001;
+  } else e->fill_rearm_at=0;
+  printf("[ext-audio] CPU budget: the capture, the search and the reading ahead pause for 30 s\n");
+  fflush(stdout);
+  return 1;
+}
 int dts_engine_external_follow_poll(DtsEngine *e,int *state,int *offset_ms) {
   int k=e?e->fw_event:0;
   *state=e?e->fw_state:0; *offset_ms=e?e->fw_event_ms:0;
@@ -4972,6 +5129,13 @@ static int ext_fill(DtsEngine *e) {
     AVRational tb=e->ext->fmt->streams[e->ext_stream]->time_base;
     int64_t pts=ns(k->pts,tb)+e->ext_offset_ns+e->ext_base_ns, dur=k->duration>0?ns(k->duration,tb):0;
     if(pts<0 || pts+dur<=e->target_ns || pts<e->ext_floor_ns) { av_packet_unref(k); continue; }
+    if(e->ext_bsf) {   /* one packet in, one out; a damaged frame is dropped */
+      if((r=av_bsf_send_packet(e->ext_bsf,k))<0 || (r=av_bsf_receive_packet(e->ext_bsf,k))<0) {
+        av_packet_unref(k);
+        if(r==AVERROR_INVALIDDATA) continue;
+        return fail(e,"External audio framing",r);
+      }
+    }
     e->ext_pts=pts; e->ext_have=1;
   }
   return 0;
@@ -5127,6 +5291,7 @@ static int ext_seek(DtsEngine *e,double seconds) {
   uint64_t t0=clock_ns(CLOCK_MONOTONIC);
   int64_t b0=(int64_t)e->ext->metrics.range_bytes;
   match_cancel(e);
+  e->fill_rearm_at=0; e->fill_past=e->fill_end=0;
   ext_unwake(e);
   quiet_reset(e->qs);
   if(e->ext_failed) return ext_reset_chain(e);   /* given up: the app goes back to its own audio */
@@ -5343,7 +5508,6 @@ static int external_shift_now(DtsEngine *e,int offset_ms) {
   fflush(stdout);
   return 0;
 }
-#endif
 /* Passthrough: demux only. Video still crosses the Annex-B filter; the selected
  * audio packets leave as they are in the file, trimmed to the seek target. */
 static int next_frame_passthrough(DtsEngine *e,DtsFrame *f) {
@@ -5351,38 +5515,21 @@ static int next_frame_passthrough(DtsEngine *e,DtsFrame *f) {
   for(;;) {
     int r;
     if(cancelled(e)) return fail(e,"Cancelled",0);
-#ifdef NV_TPK
-#else
     if(e->ext && (r=ext_due(e,f))!=0) return r;
-#endif
     if(e->bsf) {
       r=av_bsf_receive_packet(e->bsf,e->out);
-#ifdef NV_TPK
-      if(r==0) return frame_out(e,f,DTS_VIDEO,e->bsf->time_base_out);
-      if(r==AVERROR_EOF) return 0;
-#else
       if(r==0) return ext_video_out(e,f,e->bsf->time_base_out);
       if(r==AVERROR_EOF) return e->ext?ext_drain(e,f):0;
-#endif
       if(r!=AVERROR(EAGAIN)) return fail(e,"Compressed video output",r);
     }
-#ifdef NV_TPK
-    if(e->demux_eof) return 0;
-    r=av_read_frame(e->fmt,e->in);
-#else
     if(e->demux_eof) return e->ext?ext_drain(e,f):0;
     r=read_packet(e);
-#endif
     if(r==AVERROR_EOF) {
       e->demux_eof=1;
       if(e->bsf && (r=av_bsf_send_packet(e->bsf,NULL))<0) return fail(e,"Video filter drain",r);
       continue;
     }
-#ifdef NV_TPK
-    if(r<0) return fail(e,"Container read",r);
-#else
     if(r<0) return packet_read_error(e,r);
-#endif
     if(av_packet_get_side_data(e->in,AV_PKT_DATA_ENCRYPTION_INFO,NULL)) { av_packet_unref(e->in); return fail(e,"Encrypted packet unsupported",0); }
     AVRational tb=e->fmt->streams[e->in->stream_index]->time_base;
     if(e->fmt->streams[e->in->stream_index]->codecpar->codec_type==AVMEDIA_TYPE_SUBTITLE) {
@@ -5391,13 +5538,20 @@ static int next_frame_passthrough(DtsEngine *e,DtsFrame *f) {
     }
     if(e->in->stream_index==e->info.audio_stream) {
       if(e->in->pts==AV_NOPTS_VALUE || ns(e->in->pts+e->in->duration,tb)<=e->target_ns) { av_packet_unref(e->in); continue; }
+      if(!strcmp(e->info.audio_codec,NV_DTS_CORE_PCM)) {
+        unsigned char burst[NV_DTS_CORE_BURST_MAX];
+        size_t n=nv_dts_core_burst(e->in->data,e->in->size,burst);
+        if(!n) { av_packet_unref(e->in); return fail(e,NV_DTS_CORE_BURST_ERROR,0); }
+        if(av_new_packet(e->out,(int)n)<0) { av_packet_unref(e->in); return fail(e,"DTS burst allocation",0); }
+        memcpy(e->out->data,burst,n);
+        e->out->pts=e->in->pts; e->out->dts=e->in->dts; e->out->duration=e->in->duration;
+        av_packet_unref(e->in);
+        return frame_out(e,f,DTS_AUDIO,tb);
+      }
       av_packet_move_ref(e->out,e->in);
       return frame_out(e,f,DTS_AUDIO,tb);
     }
     if(e->in->stream_index==e->info.video_stream) {
-#ifdef NV_TPK
-      if(!e->bsf) { av_packet_move_ref(e->out,e->in); return frame_out(e,f,DTS_VIDEO,tb); }
-#else
 #ifdef NV_DTS_PICTURE_DIAG
       video_demux_diag(e);
 #endif
@@ -5409,22 +5563,24 @@ static int next_frame_passthrough(DtsEngine *e,DtsFrame *f) {
         if(e->mt_fine_again) { e->mt_fine_again=0; dts_engine_external_match_fine(e); }
         else { dts_engine_external_match_arm(e); e->mt_auto=1; }
       }
+      /* In a missing scene: the next capture (fill_next). */
+      if(e->fill_rearm_at>0 && !e->mt && !e->mj && e->fw_state==FW_FILL && e->in->pts!=AV_NOPTS_VALUE &&
+         ns(e->in->pts,tb)/1e9>=e->fill_rearm_at) {
+        e->fill_rearm_at=0;
+        if(dts_engine_external_match_arm(e)==0) { e->mt_auto=1; e->mt_quick=1; }
+      }
       if(!e->bsf) {
         if(e->hevc_annexb.sets && (r=hevc_annexb_packet(e))<0) { av_packet_unref(e->in); return fail(e,"Compressed video output",r); }
         av_packet_move_ref(e->out,e->in); return ext_video_out(e,f,tb);
       }
-#endif
       r=av_bsf_send_packet(e->bsf,e->in);
       av_packet_unref(e->in);
       if(r<0) return fail(e,"Compressed video input",r);
       continue;
     }
-#ifdef NV_TPK
-#else
     if(e->mt && e->in->stream_index==e->mt->main_stream) match_feed(e,0,e->in,tb);
     else if(e->mt && e->in->stream_index==e->mt->alt_stream) match_feed(e,2,e->in,tb);
     if(e->fw && e->in->stream_index==e->fw->mstream) follow_feed_main(e,e->in,tb);
-#endif
     av_packet_unref(e->in);
   }
 }
@@ -5465,22 +5621,14 @@ static int next_frame(DtsEngine *e,DtsFrame *f) {
       e->encoder_sent_eof=1; continue;
     }
     if(e->demux_eof) return fail(e,"Unexpected DTS drain state",0);
-#ifdef NV_TPK
-    r=av_read_frame(e->fmt,e->in);
-#else
     r=read_packet(e);
-#endif
     if(r==AVERROR_EOF) {
       e->demux_eof=1;
       if((r=avcodec_send_packet(e->dec,NULL))<0) return fail(e,"DTS decoder drain",r);
       if(e->bsf && (r=av_bsf_send_packet(e->bsf,NULL))<0) return fail(e,"Video filter drain",r);
       continue;
     }
-#ifdef NV_TPK
-    if(r<0) return fail(e,"Container read",r);
-#else
     if(r<0) return packet_read_error(e,r);
-#endif
     if(av_packet_get_side_data(e->in,AV_PKT_DATA_ENCRYPTION_INFO,NULL)) { av_packet_unref(e->in); return fail(e,"Encrypted packet unsupported",0); }
     if(e->fmt->streams[e->in->stream_index]->codecpar->codec_type==AVMEDIA_TYPE_SUBTITLE) {
       AVRational tb=e->fmt->streams[e->in->stream_index]->time_base;
@@ -5488,11 +5636,7 @@ static int next_frame(DtsEngine *e,DtsFrame *f) {
       return frame_out(e,f,DTS_SUBTITLE,tb);
     }
     if(e->in->stream_index==e->info.audio_stream) {
-#ifdef NV_TPK
-      if(e->in->size>=4) {
-#else
-      if(e->dec->codec_id==AV_CODEC_ID_DTS && e->in->size>=4) {
-#endif
+      if(e->dec && e->dec->codec_id==AV_CODEC_ID_DTS && e->in->size>=4) {
         const uint8_t *b=e->in->data;
         uint32_t sync=((uint32_t)b[0]<<24)|((uint32_t)b[1]<<16)|((uint32_t)b[2]<<8)|b[3];
         if(sync==UINT32_C(0x7ffe8001) || sync==UINT32_C(0xfe7f0180)
@@ -5502,76 +5646,17 @@ static int next_frame(DtsEngine *e,DtsFrame *f) {
       if(r<0) { av_packet_unref(e->in); return fail(e,"DTS decode input",r); }
     }
     else if(e->in->stream_index==e->info.video_stream) {
-#ifdef NV_TPK
-#else
 #ifdef NV_DTS_PICTURE_DIAG
       video_demux_diag(e);
 #endif
-#endif
       if(!e->bsf) {
         AVRational tb=e->fmt->streams[e->info.video_stream]->time_base;
-#ifdef NV_TPK
-#else
         if(e->hevc_annexb.sets && (r=hevc_annexb_packet(e))<0) { av_packet_unref(e->in); return fail(e,"Compressed video output",r); }
-#endif
         av_packet_move_ref(e->out,e->in);
         return frame_out(e,f,DTS_VIDEO,tb);
       }
       r=av_bsf_send_packet(e->bsf,e->in);
 #ifdef NV_TPK
-    }
-    else r=0;
-    av_packet_unref(e->in);
-    if(r<0) return fail(e,"Compressed video input",r);
-  }
-}
-int dts_engine_next(DtsEngine *e,DtsFrame *f) {
-  int result;
-  for (;;) {
-    result=next_frame(e,f);
-    if(result==1 && (f->kind==DTS_AUDIO || f->kind==DTS_VIDEO))
-      __atomic_store_n(&e->range_live,1,__ATOMIC_RELAXED);
-    if(result!=1 || !e->dv7 || f->kind!=DTS_VIDEO) break;
-    size_t size=0;
-    if(f->size>INT_MAX-8192) return fail(e,"DV7 packet too large",0);
-    av_fast_malloc(&e->dv7_buffer,&e->dv7_capacity,(size_t)f->size+8192);
-    if(!e->dv7_buffer) return fail(e,"DV7 conversion buffer",AVERROR(ENOMEM));
-    if(nv_dv7_packet(f->data,(size_t)f->size,e->dv7_buffer,e->dv7_capacity,&size)<0)
-      return fail(e,"DV7 RPU conversion failed",0);
-    /* An EL-only packet is discarded, not mistaken for end of stream. */
-    if(!size) continue;
-    f->data=e->dv7_buffer; f->size=(int)size;
-    break;
-  }
-#ifdef NV_DTS_DEBUG
-  if(e) {
-    uint64_t now=clock_ns(CLOCK_MONOTONIC);
-    if(!e->logged_at_ns) e->logged_at_ns=now;
-    if(now>=e->logged_at_ns+UINT64_C(5000000000)) {
-      DtsEngineMetrics *m=&e->metrics, *last=&e->logged_metrics;
-      int ready=0, active=0, queued=0;
-      uint64_t buffered=0;
-      pthread_mutex_lock(&e->range_lock);
-      for(int i=0;i<RANGE_SLOTS_MAX;i++) {
-        DtsRangeJob *job=&e->ranges[i];
-        if(job->state==1) queued++;
-        if(job->state==2) active++;
-        if(job->state==3 && job->data && job->count>0) { ready++; buffered+=(uint64_t)job->count; }
-      }
-      pthread_mutex_unlock(&e->range_lock);
-      printf("[dts-transport] lanes=%d ready=%d active=%d queued=%d bufferedKiB=%llu ranges=%llu bytesKiB=%llu httpMs=%llu blockedMs=%llu maxReadMs=%llu shortReads=%llu\n",
-             e->range_threads, ready, active, queued, (unsigned long long)(buffered/1024),
-             (unsigned long long)(m->range_requests-last->range_requests),
-             (unsigned long long)((m->range_bytes-last->range_bytes)/1024),
-             (unsigned long long)((m->range_wait_ns-last->range_wait_ns)/1000000),
-             (unsigned long long)((m->range_blocked_ns-last->range_blocked_ns)/1000000),
-             (unsigned long long)(m->range_max_wait_ns/1000000),
-             (unsigned long long)(m->range_short_reads-last->range_short_reads));
-      e->logged_metrics=*m; e->logged_at_ns=now;
-    }
-  }
-#endif
-#else
     }
     else r=0;
     av_packet_unref(e->in);
@@ -5600,6 +5685,18 @@ int dts_engine_next(DtsEngine *e,DtsFrame *f) {
   int result;
   for (;;) {
     result=next_frame(e,f);
+    if(result==1 && f->kind==DTS_AUDIO && f->pts_ns<0) {
+      int64_t end=f->duration_ns>0 ? f->pts_ns+f->duration_ns : 0;
+      if(!e->neg_audio_logged) {
+        e->neg_audio_logged=1;
+        printf("[dts] audio before 0 (%.1f ms, encoder priming): %s\n",f->pts_ns/1e6,
+               end>0 ? "starts at 0" : "dropped");
+        fflush(stdout);
+      }
+      if(end<=0) continue;
+      f->duration_ns=end; f->pts_ns=0;
+      if(f->dts_ns<0) f->dts_ns=0;
+    }
     if(result==1 && e->dv_strip && f->kind==DTS_VIDEO) {
       if(f->size>INT_MAX-8192) return fail(e,"Video packet too large",0);
       av_fast_malloc(&e->dv7_buffer,&e->dv7_capacity,(size_t)f->size+8192);
@@ -5610,7 +5707,20 @@ int dts_engine_next(DtsEngine *e,DtsFrame *f) {
     }
     if(result==1 && (f->kind==DTS_AUDIO || f->kind==DTS_VIDEO))
       __atomic_store_n(&e->range_live,1,__ATOMIC_RELAXED);
-    if(result!=1 || !e->dv7 || f->kind!=DTS_VIDEO) break;
+    if(result!=1 || f->kind!=DTS_VIDEO) break;
+    if((e->hdr10p_strip || (e->dv && e->info.dovi_profile)) && !strcmp(e->info.video_codec,"hevc")) {
+      size_t size=0;
+      /* Fail-soft like the Samsung remux: a packet the filter cannot rewrite
+       * reaches the TV as it is, never a session error. */
+      if(f->size<=INT_MAX-8192) {
+        av_fast_malloc(&e->hdr10p_buffer,&e->hdr10p_capacity,(size_t)f->size+8192);
+        if(e->hdr10p_buffer &&
+           nv_hdr10plus_annexb(f->data,(size_t)f->size,e->hdr10p_buffer,e->hdr10p_capacity,&size)>=0 && size) {
+          f->data=e->hdr10p_buffer; f->size=(int)size;
+        }
+      }
+    }
+    if(!e->dv7) break;
     size_t size=0;
     if(f->size>INT_MAX-8192) return fail(e,"DV7 packet too large",0);
     av_fast_malloc(&e->dv7_buffer,&e->dv7_capacity,(size_t)f->size+8192);
@@ -5639,7 +5749,7 @@ int dts_engine_next(DtsEngine *e,DtsFrame *f) {
       nv_video_picture_log("engine",e->picture_epoch,e->picture_count,f,e->info.video_codec,-1,-1);
   }
 #endif
-#if defined(NV_DTS_DEBUG) || defined(NV_HTTP_BUFFER_DIAG)
+#ifdef NV_DTS_DEBUG
   if(e) {
     uint64_t now=clock_ns(CLOCK_MONOTONIC);
     if(!e->logged_at_ns) e->logged_at_ns=now;
@@ -5663,61 +5773,42 @@ int dts_engine_next(DtsEngine *e,DtsFrame *f) {
              (unsigned long long)((m->range_blocked_ns-last->range_blocked_ns)/1000000),
              (unsigned long long)(m->range_max_wait_ns/1000000),
              (unsigned long long)(m->range_short_reads-last->range_short_reads));
-      http_session_diag(e,"sample",0);
       e->logged_metrics=*m; e->logged_at_ns=now;
     }
   }
 #endif
-#endif
   return result;
 }
 int dts_engine_seek(DtsEngine *e,double seconds) {
-  if(!e || !e->fmt || !isfinite(seconds) || seconds<0 || seconds>INT64_MAX/1000000000.0) return -1;
-#ifdef NV_TPK
+  if(!e || !e->fmt || !isfinite(seconds) || seconds<0 || seconds>INT64_MAX_SECONDS) return -1;
   if(cancelled(e)) return fail(e,"Cancelled",0);
-  __atomic_store_n(&e->range_live,0,__ATOMIC_RELAXED);
-#else
-  if(cancelled(e)) return fail(e,"Cancelled",0);
-#ifdef NV_MP4_BD_TEST
-  if(e->mp4)mp4_pair_reset(e);
-#endif
-#ifdef NV_NATIVE_SEEK_TEST
+#ifdef NV_DTS_WEBOS_RECOVERY
   /* A live DV seek/audio change is not a new startup: keep the bounded
-   * awaited-range timeout/retry policy while fetching its first keyframe. */
-  if(!e->dv || e->remux)__atomic_store_n(&e->range_live,0,__ATOMIC_RELAXED);
-#else
-  __atomic_store_n(&e->range_live,0,__ATOMIC_RELAXED);
+   * range queue live so seek_range retains the slots it can still serve.
+   * Startup, non-DV and remux seeks keep clearing it here. */
+  if(!e->dv || e->remux)
 #endif
-#endif
+    __atomic_store_n(&e->range_live,0,__ATOMIC_RELAXED);
   int64_t timestamp=(int64_t)(seconds*1000000.0);
-#ifdef NV_TPK
-  int r=avformat_seek_file(e->fmt,-1,INT64_MIN,timestamp,timestamp,AVSEEK_FLAG_BACKWARD);
-#else
   int r;
 #ifdef NV_MP4_BD_TEST
-  if(e->mp4)r=mp4_seek_anchor(e,timestamp);
+  if(e->mp4) { mp4_pair_reset(e); r=mp4_seek_anchor(e,timestamp); }
   else
 #endif
-  { uint64_t t0=clock_ns(CLOCK_MONOTONIC);
-    r=avformat_seek_file(e->fmt,-1,INT64_MIN,timestamp,timestamp,AVSEEK_FLAG_BACKWARD);
-    if(e->ext) {
-      printf("[ext-audio] seek to %.1fs: this source %llu ms\n",seconds,
-        (unsigned long long)((clock_ns(CLOCK_MONOTONIC)-t0)/1000000u));
-      fflush(stdout);
-    } }
-#endif
+  r=avformat_seek_file(e->fmt,-1,INT64_MIN,timestamp,timestamp,AVSEEK_FLAG_BACKWARD);
   if(r<0) return fail(e,"Container seek",r);
-#ifdef NV_TPK
-#else
 #ifdef NV_DTS_PICTURE_DIAG
   video_diag_reset(e);
-#endif
 #endif
   if(e->passthrough) {
     if(e->bsf) av_bsf_flush(e->bsf);
     av_packet_unref(e->in); av_packet_unref(e->out);
     e->demux_eof=0; e->target_ns=(int64_t)(seconds*1000000000.0);
-#ifdef NV_TPK
+    if(e->ext) {
+      printf("[ext-audio] seek to %.1fs: this source %llu ms\n",seconds,
+        (unsigned long long)(timestamp/1000));
+      return ext_seek(e,seconds);
+    }
     return 0;
 #else
     return e->ext?ext_seek(e,seconds):0;

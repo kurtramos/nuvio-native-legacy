@@ -47,14 +47,15 @@ int main(void) {
   // Keep the existing image-only API image-only.
   memset(leg, 0, sizeof leg);
   assert(faixasmkv_acrescentar_imagem(leg, 0, 8, fx, 7) == 1);
-  assert(!strcmp(leg[0].codec, "S_HDMV/PGS") && leg[0].numero == FAIXASMKV_IMAGEM_NUMERO(1));
-  // Several PGS tracks: each has its own identity, never one of the text tracks'.
+  assert(!strcmp(leg[0].codec, "S_HDMV/PGS") && leg[0].numero < 0);
+  // #831: several recovered PGS rows must not share one selector identity;
+  // otherwise every row shows active and the focus/pick is pinned to the first.
   {
     MkvFaixa pgs[] = {
       {.tipo=17, .codec="S_HDMV/PGS", .idioma="fra"},
-      {.tipo=17, .codec="S_HDMV/PGS", .idioma="fra"},
+      {.tipo=17, .codec="S_HDMV/PGS", .idioma="eng"},
       {.tipo=17, .codec="S_TEXT/UTF8", .idioma="bul"},
-      {.tipo=17, .codec="S_HDMV/PGS", .idioma="eng"}
+      {.tipo=17, .codec="S_HDMV/PGS", .idioma="spa"}
     };
     memset(leg, 0, sizeof leg);
     int ni = faixasmkv_acrescentar_imagem(leg, 0, 8, pgs, 4);

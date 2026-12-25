@@ -4,6 +4,9 @@
 //
 //   bash tests/audioescolha.sh
 #include "audioescolha.h"
+// weak_import nao resolve no ld64 do host: forte de ensaio com o padrao
+// anterior a feature (tudo permitido), que e o que estas provas assumem.
+int ajustes_bitstream_codec(int codec) { (void)codec; return 1; }
 #include "linguas.h"
 #include <stdio.h>
 #include <string.h>
@@ -139,6 +142,25 @@ int main(void) {
   ling_local_audio2("");
   ling_local_audio("");
   ok(!strcmp(ling_audio2(), ""), "account sentinel ORIGINAL: no second language");
+  { AudioCand es[] = {
+      {"es-ES", "eac3", "Castellano 5.1", 6, 0, 1, 0},
+      {"es-419", "eac3", "Latino 5.1", 6, 0, 1, 1},
+    };
+    ok(audioesc_escolher_com(es, 2, NULL, "es-419", NULL, NULL, &o) == 1,
+       "#777 es-419 preference picks Latin American track");
+    ok(audioesc_escolher_com(es, 2, NULL, "es-es", NULL, NULL, &o) == 0,
+       "#777 es-ES preference picks Castilian track");
+  }
   printf(falhas ? "audioescolha: %d FAIL(S)\n" : "audioescolha: ok\n", falhas);
+  // Converter rows carry the full file title (112 bytes); memory keeps 48.
+  { AudioCand g[] = {
+      A("en", "flac", "Main \xc2\xb7 FLAC 2.0", 2, 0, 1),
+      A("en", "flac", "Commentary by director David Fincher and actors Brad Pitt \xc2\xb7 FLAC 2.0", 2, 0, 1),
+    };
+    memset(&m, 0, sizeof m); m.numero = -1;
+    snprintf(m.idioma, sizeof m.idioma, "en"); snprintf(m.codec, sizeof m.codec, "flac"); m.canais = 2;
+    snprintf(m.rotulo, sizeof m.rotulo, "%s", g[1].rotulo);
+    ok(audioesc_escolher_com(g, 2, &m, "en", "", "", &o) == 1 && o == AUDIOESC_LEMBRADA,
+       "long remembered title (cut to 48 bytes) still finds its own track"); }
   return falhas != 0;
 }

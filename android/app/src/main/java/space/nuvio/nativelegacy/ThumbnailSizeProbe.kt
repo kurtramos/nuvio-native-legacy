@@ -54,7 +54,7 @@ internal object ThumbnailSizeProbe {
                 var connection: java.net.HttpURLConnection? = null
                 try {
                     connection = ThumbnailHttpRedirects.open(url, headers,
-                        "bytes="+ranges.joinToString(",") { "${it[0]}-${it[1]}" }, true, {}, { address ->
+                        "bytes="+ranges.joinToString(",") { "${it[0]}-${it[1]}" }, true, {}, connect = { address ->
                             check(); requests++; lastStart=SystemClock.elapsedRealtime()
                             MediaHttpBudget.open(address,owner,checkCancelled=::check)
                         })

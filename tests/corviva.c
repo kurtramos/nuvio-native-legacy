@@ -59,6 +59,7 @@ static float difMatiz(float a, float b) {
 
 // O acento Branco (#f4f2ee): sem titulo, arte cinza ou modo desligado.
 static const float BRANCO[3] = { 0xf4 / 255.0f, 0xf2 / 255.0f, 0xee / 255.0f };
+static const float RESERVA[3] = { 0xc9 / 255.0f, 0x3c / 255.0f, 0x87 / 255.0f };   // AJ_TEMA_RESERVA (Rosa)
 static const float BRANCO_PURO[3] = { 1, 1, 1 }, FUNDO[3] = { 0.051f, 0.051f, 0.051f };
 static const float TINTA[3] = { 0x12 / 255.0f, 0x13 / 255.0f, 0x16 / 255.0f };
 
@@ -93,6 +94,41 @@ static void quadros(int n, float dt, int modo, int red, const char *chave, int p
 }
 static int igual3(const float a[3], const float b[3], float tol) {
   return fabsf(a[0] - b[0]) <= tol && fabsf(a[1] - b[1]) <= tol && fabsf(a[2] - b[2]) <= tol;
+}
+
+static void contrasteNaTransicao(int modo, const CorvivaPaleta *origem,
+                                 const CorvivaPaleta *destino, const char *chave, int branca) {
+  const int gradiente = modo == CORVIVA_GRADIENTE;
+  int i, k, intermediario = 0, modoAtivo = 1;
+  float minBranca = INFINITY, minEscura = INFINITY;
+  CorvivaTokens tk;
+  char m[200];
+  ok(igual3(nv_acento_viva, origem->acento, 0.002f), "transicao: parte da cor esperada");
+  for (i = 0; i < 60; i++) {
+    const float *tinta;
+    float *minimo;
+    quadros(1, 1 / 60.0f, modo, 0, chave, CORVIVA_HOME);
+    if (nv_grad_ativo != gradiente || (!gradiente && nv_ambiente_forca <= 0.0f)) modoAtivo = 0;
+    corviva_tokens(nv_acento_viva, &tk);
+    tinta = tk.tintaBranca ? BRANCO_PURO : TINTA;
+    minimo = tk.tintaBranca ? &minBranca : &minEscura;
+    if (!igual3(nv_acento_viva, origem->acento, 0.002f) &&
+        !igual3(nv_acento_viva, destino->acento, 0.002f)) intermediario = 1;
+    // O texto inteiro usa a tinta do acento, inclusive nas tres paradas.
+    for (k = 0; k < (gradiente ? 4 : 1); k++) {
+      const float *fundo = k == 0 ? nv_acento_viva : nv_grad_viva[k - 1];
+      float c = corviva_contraste(fundo, tinta);
+      if (!isfinite(c)) c = 0.0f;
+      if (c < *minimo) *minimo = c;
+    }
+  }
+  snprintf(m, sizeof m, "%s ate %s: contraste minimo com tinta escura %.3f:1, branca %.3f:1",
+           gradiente ? "gradiente" : "imersiva", chave, minEscura, minBranca);
+  ok(isfinite(minEscura) && minEscura >= 4.5f && isfinite(minBranca) && minBranca >= 4.6f, m);
+  ok(intermediario && igual3(nv_acento_viva, destino->acento, 0.002f) && tk.tintaBranca == branca,
+     "transicao: interpola e chega a cor e tinta esperadas");
+  ok(modoAtivo && (!gradiente || !igual3(nv_grad_viva[0], nv_grad_viva[2], 0.002f)),
+     "transicao: modo ativo e degrade com pontas distintas quando aplicavel");
 }
 
 int main(void) {
@@ -167,9 +203,9 @@ int main(void) {
   corviva_zerar();
   corviva_anotar("https://arte/azul", &azul);
   corviva_anotar("https://arte/laranja", &laranja);
-  quadros(1, 1 / 60.0f, CORVIVA_SIMPLES, 0, NULL, 0);          // arranque: Branco
+  quadros(1, 1 / 60.0f, CORVIVA_SIMPLES, 0, NULL, 0);          // arranque: Rosa (reserva)
   { float a[3]; corviva_acento(&a[0], &a[1], &a[2]);
-    ok(igual3(a, BRANCO, 0.001f), "sem titulo: destaque padrao (branco)"); }
+    ok(igual3(a, RESERVA, 0.001f), "sem titulo: destaque de reserva (rosa)"); }
   // alternando a cada 100 ms (rolagem rapida): nenhuma troca
   { int i;
     for (i = 0; i < 10; i++) quadros(6, 1 / 60.0f, CORVIVA_SIMPLES, 0,
@@ -179,7 +215,7 @@ int main(void) {
   quadros(9, 1 / 60.0f, CORVIVA_SIMPLES, 0, "https://arte/azul", CORVIVA_HOME);   // 150 ms
   ok(corviva_retargets() == 1, "150 ms parado: uma troca");
   { float a[3], lab0[3], labA[3], d0, d1;
-    corviva_srgb_para_oklab(BRANCO, lab0);
+    corviva_srgb_para_oklab(RESERVA, lab0);
     corviva_srgb_para_oklab(azul.acento, labA);
     quadros(13, 1 / 60.0f, CORVIVA_SIMPLES, 0, "https://arte/azul", CORVIVA_HOME);  // ~225 ms
     corviva_acento(&a[0], &a[1], &a[2]);
@@ -201,6 +237,31 @@ int main(void) {
     }
     corviva_acento(&a[0], &a[1], &a[2]);
     ok(corviva_retargets() == r0 && igual3(a, azul.acento, 0.002f), "detalhe ganha da home no mesmo quadro"); }
+  // Uma troca entre familia clara e profunda passa por uma faixa em que as
+  // duas tintas ficam abaixo de 4,5:1. O acento corrente precisa continuar
+  // seguro em cada quadro, e nao apenas nos dois extremos.
+  { CorvivaPaleta claro = {0}, profundo = {0};
+    const int modos[] = { CORVIVA_IMERSIVA, CORVIVA_GRADIENTE };
+    size_t i;
+    pinta(W, H, 0, 0, W, H, 255, 230, 26, 255, 0);
+    ok(corviva_extrair(img, W, H, W * 4, &claro), "transicao: paleta amarela");
+    pinta(W, H, 0, 0, W, H, 255, 26, 153, 255, 0);
+    ok(corviva_extrair(img, W, H, W * 4, &profundo), "transicao: paleta magenta");
+    for (i = 0; i < sizeof modos / sizeof *modos; i++) {
+      corviva_zerar();
+      corviva_anotar("arte/claro", &claro);
+      corviva_anotar("arte/profundo", &profundo);
+      quadros(20, 1 / 60.0f, CORVIVA_SIMPLES, 1, "arte/claro", CORVIVA_HOME);
+      contrasteNaTransicao(modos[i], &claro, &profundo, "arte/profundo", 1);
+      contrasteNaTransicao(modos[i], &profundo, &claro, "arte/claro", 0);
+    }
+  }
+  // A regressao acima usa banco proprio. Volta ao ultimo titulo esperado pelo
+  // fluxo principal antes dos testes de ausencia de arte.
+  corviva_zerar();
+  corviva_anotar("https://arte/azul", &azul);
+  corviva_anotar("https://arte/laranja", &laranja);
+  quadros(40, 1 / 60.0f, CORVIVA_SIMPLES, 1, "https://arte/azul", CORVIVA_HOME);
   // ninguem pede (Ajustes, guia): fica a ultima
   { float a[3]; quadros(120, 1 / 60.0f, CORVIVA_SIMPLES, 0, NULL, 0);
     corviva_acento(&a[0], &a[1], &a[2]);
@@ -209,15 +270,15 @@ int main(void) {
   quadros(40, 1 / 60.0f, CORVIVA_IMERSIVA, 0, NULL, 0);
   ok(igual3(nv_cor_fundo_viva, FUNDO, 0.002f), "fundo fica #0D0D0D em qualquer modo");
   quadros(40, 1 / 60.0f, CORVIVA_SIMPLES, 0, NULL, 0);
-  // animacoes reduzidas: troca no primeiro quadro depois do assentar
+  // animacoes reduzidas: funde em 120 ms depois do assentar
   { float a[3];
-    quadros(10, 1 / 60.0f, CORVIVA_SIMPLES, 1, "https://arte/laranja", CORVIVA_PLAYER);
+    quadros(20, 1 / 60.0f, CORVIVA_SIMPLES, 1, "https://arte/laranja", CORVIVA_PLAYER);
     corviva_acento(&a[0], &a[1], &a[2]);
-    ok(igual3(a, laranja.acento, 0.002f), "animacoes reduzidas: sem transicao"); }
-  // desligado: branco
+    ok(igual3(a, laranja.acento, 0.002f), "animacoes reduzidas: funde em 120 ms"); }
+  // desligado: rosa de reserva
   { float a[3]; quadros(40, 1 / 60.0f, CORVIVA_DESLIGADA, 0, NULL, 0);
     corviva_acento(&a[0], &a[1], &a[2]);
-    ok(igual3(a, BRANCO, 0.002f), "desligado: branco"); }
+    ok(igual3(a, RESERVA, 0.002f), "desligado: rosa de reserva"); }
   // arte ainda sem paleta: espera, sem trocar
   { int r0 = corviva_retargets();
     quadros(60, 1 / 60.0f, CORVIVA_SIMPLES, 0, "https://arte/nao-decodificada", CORVIVA_HOME);

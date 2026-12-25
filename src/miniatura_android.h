@@ -25,6 +25,7 @@
 #ifndef NV_MINIATURA_ANDROID_H
 #define NV_MINIATURA_ANDROID_H
 #include "seekr.h"
+<<<<<<< 2a6f33c22
 #include <GLES2/gl2.h>
 
 // The provider types of the older seekr.c (63ffc58c8^2:src/seekr.h). 2.0.9's seekr has no provider layer:
@@ -71,4 +72,36 @@ void miniatura_preaquecer(const char *url, const char *cabecalhos);
 int miniatura_hw_aceita(const char *url);
 // Cancel an unadopted prewarm; late workers close their own handle.
 void miniatura_preaquecer_cancelar(void);
+||||||| 20df29935
+=======
+
+// NULL outside the Android build.
+const SeekrProvedor *miniatura_provedor(void);
+// 1 for 4 s after the playing title's set completed: the player shows "Miniaturas geradas" in its pill.
+int miniatura_prontas_agora(void);
+// Four-second milestone in the existing player pill: 1=started, 2=50%, 3=complete, 4=cached.
+int miniatura_status_agora(void);
+// Current set belongs to the playing file, not a time-mapped copy.
+int miniatura_direto(void);
+// The player is OPENING a title (link known, not ready yet): open the file and create the thumbnail hardware decoder
+// now, before the audio starts (creating it later causes an audible HDMI underrun). Cheap to call every frame.
+void miniatura_preaquecer(const char *url, const char *cabecalhos);
+
+// .tpk 6+ / webOS local provider (src/miniatura.c, under NV_MINIATURAS and not
+// Android): PR 680 stage B. miniatura_tv_provedor is NULL on packages without
+// the motor's FFmpeg, and "No aparelho" stays hidden unless
+// miniatura_tv_capaz says the device passes the SAME memory rule as the TV
+// guide (memoria.h: forced Baixa, or Auto with unknown or <= 2048 MB RAM).
+#if defined(NV_TPK) || defined(NV_WEBOS)
+const SeekrProvedor *miniatura_tv_provedor(void);
+// Reload path: the player republishes the fallen video state (pronto/tocando)
+// to the RUNNING job while the pedir gate is closed by !video_pronto(). Never
+// creates a job; inert without the DTS FFmpeg.
+void miniatura_tv_fonte_estado(const SeekrFonte *f);
+int miniatura_tv_capaz(int modoMemoria, long ramMB);
+int miniatura_tv_direto(void);
+int miniatura_tv_status_agora(void);
+int miniatura_tv_prontas_agora(void);
+#endif
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif

@@ -17,14 +17,14 @@ import zipfile
 
 root = Path(__file__).resolve().parent.parent
 kt = root / "android/app/src/main/java/space/nuvio/nativelegacy"
-cache = Path.home() / ".gradle/caches/modules-2/files-2.1"
+cache = Path(os.environ.get("GRADLE_RO_DEP_CACHE") or Path.home() / ".gradle/caches") / "modules-2/files-2.1"
 compiler = list(cache.glob("org.jetbrains.kotlin/*/2.0.21/*/*.jar"))
 compiler += list(cache.glob("org.jetbrains.intellij.deps/trove4j/*/*/*.jar"))
 compiler += list(cache.glob("org.jetbrains/annotations/13.0/*/*.jar"))
 compiler += list(cache.glob("org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm/*/*/*.jar"))
 stdlib = next(cache.glob("org.jetbrains.kotlin/kotlin-stdlib/2.0.21/*/*.jar"))
 sdk = Path(os.environ.get("ANDROID_HOME", str(Path.home() / "Library/Android/sdk"))) / "platforms/android-35/android.jar"
-sdl = Path.home() / ".cache/nuvio-android/src/SDL2-2.30.9/android-project/app/src/main/java"
+sdl = Path(os.environ.get("NUVIO_ANDROID_CACHE", str(Path.home() / ".cache/nuvio-android"))) / "src/SDL2-2.30.9/android-project/app/src/main/java"
 assert sdk.is_file() and any("compiler-embeddable" in str(x) for x in compiler)
 cp = os.pathsep.join(map(str, compiler))
 java = os.environ.get("NUVIO_TEST_JAVA") or str(next((Path.home() / ".local/jdks").glob("jdk-17*/Contents/Home/bin/java")))
@@ -48,16 +48,17 @@ def jar(group, name, version):
     return next(cache.glob(f"{group}/{name}/{version}/*/{name}-{version}.jar"))
 
 
-with tempfile.TemporaryDirectory(prefix="nuvio-streamfit-passive-", dir=os.environ.get("TMPDIR")) as tmp:
-    tmp = Path(tmp)
+def compile_player(tmp, extra=()):
     deps = [sdk, stdlib]
     for name in ("media3-common", "media3-datasource", "media3-exoplayer", "media3-decoder",
-                 "media3-extractor", "media3-container"):
+                 "media3-extractor", "media3-container", "media3-database", "media3-exoplayer-hls"):
         deps.append(aar_jar("androidx.media3", name, "1.8.0", tmp))
     deps.append(aar_jar("androidx.core", "core", "1.13.1", tmp))
+    deps.append(aar_jar("androidx.core", "core-ktx", "1.13.1", tmp))
     deps.append(jar("androidx.annotation", "annotation-jvm", "1.6.0"))
     deps.append(aar_jar("androidx.annotation", "annotation-experimental", "1.4.0", tmp))
     deps.append(jar("com.google.guava", "guava", "33.3.1-android"))
+<<<<<<< 2a6f33c22
     sources = [kt / "NvPlayer.kt", kt / "ParaleloDataSource.kt", kt / "PassivoMedidor.kt", kt / "NuvioActivity.kt",
                kt / "SaidaAudioSink.kt", kt / "ReservaAudio.kt", kt / "RecriaHdr.kt",
                kt / "ArranqueVigia.kt", kt / "TouchViewport.kt", kt / "Tombstone.kt",
@@ -74,15 +75,50 @@ with tempfile.TemporaryDirectory(prefix="nuvio-streamfit-passive-", dir=os.envir
     ffmpeg_java = kt.parents[2] / "androidx" / "media3" / "decoder" / "ffmpeg"
     sources += sorted(ffmpeg_java.glob("*.java"))
     java_roots = ["-Xjava-source-roots=" + str(kt.parents[2])]
+||||||| 20df29935
+    sources = [kt / "NvPlayer.kt", kt / "ParaleloDataSource.kt", kt / "PassivoMedidor.kt", kt / "NuvioActivity.kt",
+               kt / "SaidaAudioSink.kt", kt / "ReservaAudio.kt", kt / "RecriaHdr.kt",
+               kt / "ArranqueVigia.kt", kt / "TouchViewport.kt", kt / "Tombstone.kt",
+               # F07: NvPlayer layers the seek cache and the gain processor
+               kt / "CacheSessao.kt", kt / "CacheMidia.kt", kt / "GanhoMath.kt", kt / "GanhoAudioProcessor.kt"]
+    # 06/11: the audio subtitle sync ported from NuvioTV-Reshaped (ReservaAudio.kt uses it).
+    sources += [kt / "audiosync" / n for n in ("AudioSpotSampler.kt", "AudioSubtitleSyncController.kt", "AudioSyncDecoder.kt",
+                                   "AudioSyncExtractors.kt", "AudioSyncTracker.kt", "DialogueSpotPlanner.kt", "Fft.kt",
+                                   "PlaybackAudioTap.kt", "SileroVad.kt", "SpeechAnalyzer.kt", "SpeechTimeline.kt",
+                                   "SubtitleAudioAligner.kt", "SubtitleCandidatePool.kt", "SubtitleSpeechTrack.kt",
+                                   "SyncLog.kt")] + \
+        [kt.parents[2] / "androidx" / "media3" / "decoder" / "ffmpeg" / "AudioSyncFfmpegDecoder.kt"]
+    java_roots = []
+=======
+    deps.append(jar("com.squareup.okhttp3", "okhttp", "4.12.0"))
+    deps.append(jar("com.squareup.okio", "okio-jvm", "3.6.0"))
+    deps.append(aar_jar("androidx.tvprovider", "tvprovider", "1.0.0", tmp))
+    sources = sorted((root / "android/app/src/main/java").rglob("*.kt"))
+    java_roots = []
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if sdl.is_dir():
         java_roots += ["-Xjava-source-roots=" + str(sdl)]
         sources.append(sdl)
     else:
+        activity = tmp / "NuvioActivity.kt"
+        activity.write_text("package space.nuvio.nativelegacy\n"
+                            "class NuvioActivity : android.app.Activity() {\n"
+                            "  fun devolverFoco() {}\n"
+                            "  fun nativeQuadros(): Long = -1L\n"
+                            "  fun nativeEtapa(): String = \"lib-nao-carregou\"\n"
+                            "  fun estadoSdl(): String = \"\"\n"
+                            "  fun nativeRecUrl(): String = \"\"\n"
+                            "}\n")
         sources.remove(kt / "NuvioActivity.kt")
-        print("note: SDL Java sources missing; NuvioActivity.kt only checked by redemarca_android.py")
-    kotlinc(sources, tmp / "app", os.pathsep.join(map(str, deps)), java_roots)
-    print("compile-check: NvPlayer/ParaleloDataSource/PassivoMedidor" +
-          ("/NuvioActivity" if java_roots else "") + " against android-35 + Media3 1.8.0: OK")
+        sources.append(activity)
+    kotlinc(sources, tmp / "app", os.pathsep.join(map(str, deps)), [*java_roots, *extra])
+    print("compile-check: NvPlayer/SaidaAudioSink/audiosync against android-35 + Media3 1.8.0: OK")
+    return deps
+
+
+with tempfile.TemporaryDirectory(prefix="nuvio-streamfit-passive-", dir=os.environ.get("TMPDIR")) as tmp:
+    tmp = Path(tmp)
+    compile_player(tmp)
 
     replay = tmp / "Replay.kt"
     replay.write_text("""

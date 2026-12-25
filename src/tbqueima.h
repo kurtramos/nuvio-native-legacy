@@ -1,14 +1,6 @@
 #ifndef NUVIO_TBQUEIMA_H
 #define NUVIO_TBQUEIMA_H
-/* TORBOX BURN-IN ON LG (video.c) AND ANDROID (video_android.c), owner 26/11/2026.
- *
- * The controller the Samsung .tpk has inside video_tpk.c (TORBOX BURN-IN
- * block), ported for the two other native players: TorBox's own audio only
- * (no Passthrough; the Original audio row stays hidden there), lean logs.
- * tbburn.c asks TorBox; this decides when, hands TorBox's playlist to the
- * player and goes back to the original file. It provides the video_tpk_*
- * burn-in calls of tbburn.h, so faixas.c / legendasui.c / app.c / player.c
- * call the same names on every native player (video_tpk.c keeps its own).
+/* TORBOX BURN-IN. The controller uses TorBox's own audio.
  *
  * The media URL (video_url_atual) stays the ORIGINAL file all along: Nuvio's
  * subtitles, sync's reference, resume, chapters and thumbnails keep reading
@@ -17,7 +9,7 @@
  * stream's own tracks are never shown. */
 #include "video.h"
 
-#if (defined(NV_WEBOS) || defined(NV_ANDROID) || defined(NV_TBQ_TEST)) && !defined(NV_TPK) && !defined(__EMSCRIPTEN__)
+#if (defined(NV_TPK) || defined(NV_WEBOS) || defined(NV_ANDROID) || defined(NV_TBQ_TEST)) && !defined(__EMSCRIPTEN__)
 #define NV_TBQ 1
 #endif
 
@@ -31,6 +23,23 @@ typedef struct {
   double pos;      // the player's clock (s)
   double dur;      // its duration (s)
 } TbqVista;
+
+#ifdef NV_TPK
+typedef struct {
+  void (*tocar)(void);
+  void (*bombear)(const TbqVista *);
+  int (*ativo)(void);
+  const char *(*url)(void);
+  int (*erro)(int);
+  void (*fundo)(double *);
+  void (*buscar)(double);
+  int (*nAudio)(void), (*nLegenda)(void);
+  const VideoFaixa *(*audio)(int), *(*legenda)(int);
+  int (*audioAtual)(void), (*escolherAudio)(int);
+  void (*ids)(const char *, int, int, int);
+} TbqGanchos;
+void video_tpk_queima_ganchos(const TbqGanchos *ganchos);
+#endif
 
 #ifdef NV_TBQ
 /* video_tocar / video_parar: a new source (or none). Drops any request. */
@@ -63,7 +72,7 @@ int  tbq_audio_atual(void);
  * player switches too); else 0. */
 int  tbq_escolher_audio(int i);
 
-/* Backend side (video.c on webOS, video_android.c): reopens the player at
+/* Backend side: reopens the player at
  * `alvo` with tbq_url_player() (NULL = the original). `audio`: the menu track
  * to pick on the original once it lists its tracks (-1 = its usual choice). */
 void tbq_host_reabrir(double alvo, int audio);
@@ -80,7 +89,6 @@ int  tbq_host_audio_arquivo(void);
 int  tbq_host_doador_na_queima(void);
 #endif
 #else
-// Other targets (the .tpk has its own in video_tpk.c): never burned.
 static inline void tbq_tocar(void) {}
 static inline void tbq_bombear(const TbqVista *v) { (void)v; }
 static inline int  tbq_ativo(void) { return 0; }

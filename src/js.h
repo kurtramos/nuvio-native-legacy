@@ -30,20 +30,39 @@ int js_texto_linhas(const char *ini, const char *fim, const char *chave,
 // O mesmo decodificador para uma string JSON ja na mao: `p` aponta para a aspa
 // de abertura (elemento de array, sem chave para js_texto achar).
 int js_cadeia(const char *p, char *dst, size_t tam);
+<<<<<<< 2a6f33c22
 // Igual, mas EXATO: \n, \t, \r, \b e \f voltam ao caractere original (o
 // js_cadeia troca por espaco, que e o certo para texto de tela). Para conteudo
 // de arquivo que viajou em JSON (LegaSync). 1 quando a string fechou, mesmo
 // vazia; 0 quando nao ha string ou ela nao coube em `tam`.
 int js_cadeia_exata(const char *p, char *dst, size_t tam);
+||||||| 20df29935
+=======
+int js_cadeia_linhas(const char *p, char *dst, size_t tam);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // Numero de "chave". Exige que o caractere apos a chave seja digito/sinal, o
 // que evita casar com um OBJETO de mesmo nome — o caso real e
 // {"currentTime":{"currentTime":8580}}, onde a primeira ocorrencia da 0.
 double js_num(const char *ini, const char *fim, const char *chave, double padrao);
 
+// Inteiro de "chave" com saturacao (TASK-258): o numero vem de JSON de
+// servidor/addon externo sem teto, e "(int)js_num(...)" com valor hostil
+// (1e300, -1e300) e float-cast-overflow — UB reproduzido sob UBSan. Saturar
+// preserva o comportamento em toda faixa real (temporada/episodio/ordem sao
+// pequenos) e da um valor definido para o hostil em vez de UB.
+static inline int js_int(const char *ini, const char *fim, const char *chave, double padrao) {
+  double v = js_num(ini, fim, chave, padrao);
+  if (v > 2147483647.0) return 2147483647;
+  if (v < -2147483648.0) return -2147483647 - 1;
+  return (int)v;
+}
+
 // Primeiro elemento do array de nome `chave`; NULL se nao houver. Avance com
 // js_prox.
 const char *js_array(const char *ini, const char *fim, const char *chave);
+// Recognize an actual, closed array, including an empty one.
+int js_array_presente(const char *ini, const char *fim, const char *chave);
 
 // Proximo elemento do array a partir do fim do anterior; NULL no fim.
 const char *js_prox(const char *fimAnterior);

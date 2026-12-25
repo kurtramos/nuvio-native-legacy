@@ -1,4 +1,7 @@
-/* Exercise the actual webOS event dispatcher and converter pump. */
+/* Exercise the actual webOS event dispatcher and converter pump.
+ * Port of Matis94 upstream tests/video_buffering_state.c adapted to this
+ * tree's seek state (seekEm/seekEnvEm/seekRetryEm; the upstream seekView
+ * does not exist here). */
 #define main video_acb_fixture_main
 #include "video_acb_lg.c"
 #undef main
@@ -7,9 +10,10 @@ static void reset_buffering(void) {
   dtsSessao=NULL;dtsModoDv=dvHabilitado=0;
   acb=0;bus=NULL;ligado=0;midia[0]=0;
   pronto=tocando=1;pausaPedida=falhou=terminou=0;
-  seekEm=seekEnvEm=seekRetryEm=0;seekView=(NvSeekView){0};
+  seekEm=seekEnvEm=seekRetryEm=0;
   posSeg=posNativa=10;bufferSeg=30;
   bufferandoDesde=dtsRefillMs=dtsRefillEm=0;
+  bufferandoAvancos=0;bufferandoPos=-1;
   pump_status=(DtsPlaybackStatus){0};pump_count=pump_read=0;
   nv_recon_zerar(&recon);
 }
@@ -43,11 +47,9 @@ static void test_startup_seek(void) {
   reset_buffering();pronto=0;bufferSeg=200;start();
   seekEm=1;clock_at(10200);clock_at(10400);assert(video_bufferando_ms());
   seekEm=0;seekEnvEm=1;
-  nv_seekview_begin(&seekView,120,SDL_GetTicks());
-  nv_seekview_sent(&seekView,SDL_GetTicks());
-  event("{\"playing\":{}}");assert(video_bufferando_ms());
+  event("{\"playing\":{}}");assert(video_bufferando_ms()); // Seek in flight.
   clock_at(120000);assert(video_bufferando_ms()); // Seek jump is not playback.
-  assert(!seekView.active);
+  seekEnvEm=0;
   event("{\"seekDone\":{}}");
   pronto=1;
   clock_at(120200);assert(video_bufferando_ms());
@@ -89,12 +91,27 @@ static void test_managed_refill(void) {
   dtsSessao=NULL;video_parar();
   assert(!video_bufferando_ms() && !bufferandoDesde && !dtsRefillMs);
 }
+/* Readiness regression: the native adapter is only bound/seeked after the
+ * converter reports BOTH prepared and native_loaded (st->prepared &&
+ * st->native_loaded in sincronizarPlanoDts), and seeks go through
+ * dts_playback_seek. Physical-TV picture continuity is not provable here —
+ * the synthetic pump only models status flags. */
+static void test_readiness(void) {
+  reset_buffering();dtsSessao=(DtsPlayback *)(uintptr_t)1;
+  pronto=0;tocando=0;
+  pump_status=(DtsPlaybackStatus){.prepared=1,.native_loaded=0};
+  bombearDts();assert(!pronto);                 // prepared alone is not ready
+  if(!seekEm && pronto) seekAgora(60);assert(dts_seek_calls==0); // not ready
+  pump_status.native_loaded=1;
+  bombearDts();assert(pronto);                  // both flags bind the adapter
+  if(!seekEm && pronto) seekAgora(60);assert(dts_seek_calls==1); // adapter seek
+}
 int main(int argc,char **argv) {
   assert(SDL_Init(SDL_INIT_TIMER)==0);SDL_Delay(2);
   if(argc>1 && !strcmp(argv[1],"refill"))test_managed_refill();
   else {
     test_playing();test_late_start();test_startup_seek();
-    test_pause_and_generation();test_managed_refill();
+    test_pause_and_generation();test_managed_refill();test_readiness();
   }
   SDL_Quit();
   puts("video_buffering_state: startup, late events, seek, pause, session and managed refill passed");

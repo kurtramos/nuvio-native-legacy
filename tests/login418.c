@@ -5,9 +5,15 @@
 #include <errno.h>
 #include <time.h>
 static int waits;
-static long delays[8];
+static long delays[256];
+static long sleepMsTotal;
 static int testSleep(const struct timespec *req, struct timespec *rem) {
-  (void)rem; assert(waits < 8); delays[waits++] = req->tv_sec; return 0;
+  /* O backoff e fatiado em 50 ms desde o cancelamento imediato (o fio revisa
+   * a geracao a cada fatia): o que vale e o TOTAL de cada espera, nao o
+   * numero de chamadas nem a granularidade. */
+  (void)rem; assert(waits < 256); delays[waits++] = req->tv_sec;
+  sleepMsTotal += req->tv_sec * 1000 + req->tv_nsec / 1000000;
+  return 0;
 }
 #define nanosleep testSleep
 #include "../src/sessao.c"
@@ -16,7 +22,14 @@ static int testSleep(const struct timespec *req, struct timespec *rem) {
 static int calls, failCount, failStatus, writes;
 static const char *transport;
 static char firstBody[2048], firstBearer[3000], lastPath[300];
+<<<<<<< 2a6f33c22
 static int rejectSignup, deviceOk;
+||||||| 20df29935
+static int rejectSignup;
+=======
+static int rejectSignup;
+static int bumpNoPrimeiroEnvio;   // simula o e-mail manual chegando com o 1o HTTP do QR no ar
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int nuvem_pronta(void) { return 1; }
 const char *nuvem_base_login(void) { return "https://example.test/tv"; }
 const char *nuvem_base_link(void) { return "https://example.test/link"; }
@@ -52,6 +65,7 @@ char *nuvem_post(const char *path, const char *body, const char *bearer, int *st
     assert(!strcmp(bearer ? bearer : "", firstBearer));
   }
   calls++;
+  if (bumpNoPrimeiroEnvio) { bumpNoPrimeiroEnvio = 0; loginGeracao++; }
   if (rejectSignup && !strcmp(path, "/auth/v1/signup")) {
     *st = 403; return strdup("{\"message\":\"SECRET_RESPONSE\"}");
   }
@@ -67,15 +81,36 @@ char *nuvem_post(const char *path, const char *body, const char *bearer, int *st
 char *nuvem_rpc_com(const char *f, const char *b, const char *t, int *s) { return nuvem_post(f, b, t, s); }
 char *nuvem_tabela(const char *a, const char *b, const char *c, int *s) { return nuvem_post(a, b, c, s); }
 static void reset(int st, const char *err, int failures) {
+<<<<<<< 2a6f33c22
   calls = waits = writes = 0; failStatus = st; transport = err; failCount = failures;
   limpar(); estado = SES_DESLOGADO; emailPedido = rejectSignup = deviceOk = 0;
+||||||| 20df29935
+  calls = waits = writes = 0; failStatus = st; transport = err; failCount = failures;
+  limpar(); estado = SES_DESLOGADO; emailPedido = rejectSignup = 0;
+=======
+  calls = waits = writes = 0; sleepMsTotal = 0; failStatus = st; transport = err; failCount = failures;
+  limpar(); estado = SES_DESLOGADO; emailPedido = rejectSignup = 0;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   erro[0] = erroEmail[0] = 0;
 }
+static LoginPedido *pedidoTeste(void) {
+  LoginPedido *p = calloc(1, sizeof *p);
+  assert(p);
+  p->geracao = loginGeracao;
+  return p;
+}
+static int fatiasPara(int tentativas) {
+  int tent, f = 0;
+  for (tent = 1; tent < tentativas; tent++) f += (int)((1L << (tent - 1)) * 20);
+  return f;
+}
 static void email(void) {
-  snprintf(emailPend, sizeof emailPend, "SECRET_EMAIL");
-  snprintf(senhaPend, sizeof senhaPend, "SECRET_PASSWORD");
-  fioEmail(NULL);
-  assert(!emailPend[0] && !senhaPend[0]);
+  /* O pedido e a posse transferida da fila desde o fluxo de cancelamento:
+   * geracao do momento, segredos copiados e apagados pelo proprio fio. */
+  LoginPedido *p = pedidoTeste();
+  snprintf(p->email, sizeof p->email, "SECRET_EMAIL");
+  snprintf(p->senha, sizeof p->senha, "SECRET_PASSWORD");
+  fioEmail(p);
 }
 int main(void) {
   const struct { int st; const char *err, *label; int attempts; } cases[] = {
@@ -97,38 +132,49 @@ int main(void) {
     reset(cases[i].st, cases[i].err, 10);
     email();
     assert(strstr(sessao_erro_email(), cases[i].label));
-    assert(calls == cases[i].attempts && waits == calls - 1);
-    if (waits) assert(delays[0] == 1 && delays[1] == 2);
+    { int tent, fatiasEsp = 0; long msEsp = 0;
+      for (tent = 1; tent < cases[i].attempts; tent++) {
+        long backoff = 1L << (tent - 1);
+        fatiasEsp += (int)(backoff * 20);   // 20 fatias de 50 ms por segundo
+        msEsp += backoff * 1000;
+      }
+      assert(calls == cases[i].attempts);
+      assert(waits == fatiasEsp);
+      assert(sleepMsTotal == msEsp); }
     assert(!sessao_logada() && !writes);
     assert(!strstr(sessao_erro_email(), "SECRET"));
   }
   reset(0, "curl 28: SECRET_URL", 2);
   email();
-  assert(calls == 3 && waits == 2 && sessao_logada() && writes == 1);
+  assert(calls == 3 && waits == fatiasPara(3) && sessao_logada() && writes == 1);
   reset(400, "", 10); email();
   assert(calls == 1 && !waits && strstr(erroEmail, "E-mail ou senha"));
   reset(429, "", 10); email();
-  assert(calls == 3 && waits == 2 && strstr(erroEmail, "Muitas tentativas"));
+  assert(calls == 3 && waits == fatiasPara(3) && strstr(erroEmail, "Muitas tentativas"));
   reset(0, "curl 6: SECRET_URL", 10);
-  fioPedir(NULL);
-  assert(calls == 3 && waits == 2 && estado == SES_ERRO);
+  fioPedir(pedidoTeste());
+  assert(calls == 3 && waits == fatiasPara(3) && estado == SES_ERRO);
   assert(strstr(sessao_erro(), "DNS") && !writes);
   reset(503, "", 2);
   snprintf(acesso, sizeof acesso, "existing-anonymous-token"); anonima = 1;
-  fioPedir(NULL);
-  assert(calls == 3 && waits == 2 && estado == SES_AGUARDANDO);
+  fioPedir(pedidoTeste());
+  assert(calls == 3 && waits == fatiasPara(3) && estado == SES_AGUARDANDO);
   assert(!strcmp(sessao_codigo(), "abc") && !writes);
   assert(strstr(firstBody, "p_device_nonce"));
   reset(400, "", 10);
   snprintf(acesso, sizeof acesso, "existing-anonymous-token"); anonima = 1;
-  fioPedir(NULL);
+  fioPedir(pedidoTeste());
   assert(calls == 1 && !waits && estado == SES_ERRO);
   assert(strstr(sessao_erro(), "HTTP 400") && !strstr(sessao_erro(), "SECRET"));
-  reset(0, "curl 6: SECRET_URL", 10); emailPedido = 1; estado = SES_EMAIL;
-  fioPedir(NULL);
-  assert(calls == 1 && !waits && estado == SES_EMAIL);
+  /* E-mail manual com o QR no ar: o primeiro envio sai, a geracao sobe no
+   * meio do voo (como em sessao_login_email) e o fio obsoleto nao reemite nem
+   * publica erro — resposta tardia nunca grava. */
+  reset(0, "curl 6: SECRET_URL", 10); estado = SES_EMAIL;
+  bumpNoPrimeiroEnvio = 1;
+  fioPedir(pedidoTeste());
+  assert(calls == 1 && !waits && estado == SES_EMAIL && !writes);
   reset(0, "", 0); rejectSignup = 1;
-  fioPedir(NULL);
+  fioPedir(pedidoTeste());
   assert(calls == 3 && !waits && estado == SES_AGUARDANDO && writes == 1);
   /* Short code: device_code polls, user_code shown as letters, QR = complete URI. */
   reset(0, "", 0); deviceOk = 1;

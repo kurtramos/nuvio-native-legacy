@@ -38,6 +38,7 @@ typedef struct {
   const char *apple;   int appleRespondeu, appleFalhou;
   const char *imdb;    int imdbRespondeu;
   const char *youtube; int youtubeRespondeu;
+  int appleIdiomaPreferido; // 1 verified requested audio; -1 lookup pending
   int youtubeIdiomaPreferido; // 1 youtube is in the chosen (non-English) trailer audio; -1 TMDB not answered yet
 } TrailerCandidatos;
 
@@ -116,6 +117,11 @@ void trailerfonte_definir_imdb_primeiro_destaque(int sim);
 // onde passa a pergunta que exige Referer (#136). O definir e para os testes.
 int  trailerfonte_imdb_tizen(void);
 void trailerfonte_definir_imdb_tizen(int sim);
+
+// 1 quando um resolver local de YouTube (ex.: Vetro trailer-resolver na porta
+// 8102) esta ativo num alvo nativo. O definir e usado por traileryt.c e testes.
+int  trailerfonte_yt_local(void);
+void trailerfonte_definir_yt_local(int sim);
 
 // Atalhos com o ajuste gravado e a plataforma deste build.
 int  trailerfonte_ajuste(void);

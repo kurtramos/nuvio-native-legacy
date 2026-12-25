@@ -17,6 +17,8 @@
 #include "addons.h"
 #include "plugins.h"
 #include "fontecache.h"
+#include "rede.h"
+#include "farolanel.h"
 #include "stub_perfisessao.h"
 
 // Provider discovery is tested in ondever_lookup.c. This isolated addon
@@ -27,6 +29,12 @@ void ondever_pedir(const char *id, int series, long tmdb) {
 
 int dados_gravar_leve(const char *nome, const char *conteudo) { (void)nome; (void)conteudo; return 1; }
 void sync_sujar_addons(const char *url) { (void)url; }
+RedePararEstado rede_parar_trocar(int (*parar)(void *), void *usuario) {
+  (void)parar; (void)usuario; return (RedePararEstado){0};
+}
+void farol_ev(FarolMod mod, int ev, int sev, int32_t a, int32_t b, const char *tok) {
+  (void)mod; (void)ev; (void)sev; (void)a; (void)b; (void)tok;
+}
 
 // ---------------------------------------------------------------- duble
 //
@@ -69,15 +77,43 @@ static pthread_mutex_t pedidosAnimeTrava = PTHREAD_MUTEX_INITIALIZER;   // fios 
 // /stream/ responde 404.
 static int pedidosLegendaStream, pedidosLegendaManifesto, idxLegenda = -1;
 char *rede_baixar(const char *url, int seconds);
+#include "rede.h"
+const char *rede_ultimo_erro(void) { return ""; }
+// aio path now goes through rede_pedir (src/addons.c post-6f0f6c5): bridge it
+// to the same URL fixture so no real network is touched. aio_resultados parses
+// the payload; the fixture already asserts response shape, so keep it empty.
+#include "aiostreams.h"
+#ifndef NV_TEST_REDE_PEDIR_OVERLAY
+int rede_pedir(const RedePedido *p, RedeResposta *r) {
+  memset(r, 0, sizeof *r);
+  r->corpo = rede_baixar(p->url, (int)(p->prazo_ms / 1000u));
+  r->n_corpo = r->corpo ? strlen(r->corpo) : 0;
+  r->status = r->corpo ? 200 : 0;
+  r->erro = r->corpo ? REDE_OK : REDE_TRANSPORTE;
+  return 0;
+}
+void rede_resposta_limpar(RedeResposta *r) { free(r->corpo); r->corpo = NULL; }
+#endif
+void aio_resultados(AioSnapshot *s, const char *json) { (void)s; (void)json; }
+#ifndef NV_TEST_REDE_BAIXAR_ST_OVERLAY
 char *rede_baixar_st(const char *url, int seconds, const char *const *headers, int *status) {
   (void)headers;
   char *body = rede_baixar(url, seconds);
   if (status) *status = body ? 200 : 0;
   return body;
 }
-const char *rede_ultimo_erro(void) { return ""; }
+#endif
+#ifndef NV_TEST_REDE_BAIXAR_MEDIDO_OVERLAY
+char *rede_baixar_medido(const char *url, int seconds, const char *const *headers, RedeMedida *m) {
+  int st = 0; char *r = rede_baixar_st(url, seconds, headers, &st);
+  *m = (RedeMedida){ .status = st };
+  return r;
+}
+#endif
 char *rede_baixar(const char *url, int s) {
   const char *r;
+  if (strstr(url, "/manifest.json") && !strstr(url, "legenda.test"))
+    return strdup("{\"resources\":[\"stream\"]}");
   if (strstr(url, "legenda.test")) {
     if (strstr(url, "/manifest.json")) {
       pedidosLegendaManifesto++;
@@ -94,6 +130,8 @@ char *rede_baixar(const char *url, int s) {
     }
     return NULL;
   }
+  if (strstr(url, "publicdomain.test") && strstr(url, "/stream/"))
+    return strdup("{\"streams\":[]}");
   if (strstr(url, "desligado.test")) pedidosDesligado++;
   if (strstr(url, "ligado.test") && !strstr(url, "desligado.test")) pedidosLigado++;
   if (strstr(url, "lento.test")) {
@@ -209,6 +247,8 @@ int stream_extrair(const char *json, const char *prov, Stream **saida) {
 // F11: Jellyfin targets are routed away from addons; not exercised here.
 #include "jellyfin.h"
 int servidores_fontes_pedir(const char *alvo) { (void)alvo; return 0; }
+int servidores_tem(const char *id, const char *tipo) { (void)id; (void)tipo; return 0; }
+void servidores_rotular(Stream *l, int n) { (void)l; (void)n; }
 int servidores_fontes_colher(const char *alvo, Stream **l, int *n) {
   (void)alvo; if (l) *l = NULL; if (n) *n = 0; return JF_FONTES_FALHOU; }
 uint64_t badges_detectar(const char *m) { (void)m; return 0; }
@@ -587,7 +627,7 @@ int main(void) {
   printf("legenda.test: %d pedido(s) de manifesto, %d de stream\n", pedidosLegendaManifesto, pedidosLegendaStream);
   // O 1o pedido saiu antes de a sonda terminar (inevitavel); depois dela, nada
   // de segunda chance, e a folha nao culpa o add-on de legenda.
-  conferir("so de legenda: um pedido de stream, sem segunda chance", pedidosLegendaStream, 1);
+  conferir("so de legenda: manifesto impede pedido de stream", pedidosLegendaStream, 0);
   { char m[200];
     if (!addons_motivo_vazio(m, sizeof m)) m[0] = 0;
     printf("motivo: %s\n", m);
@@ -704,6 +744,39 @@ int main(void) {
     conferir("130 da conta aplicados", addons_definir_lista(conta, 130), 1);
     conferir("130 da conta limitados a 128", addons_n(), 128);
     conferirTexto("ultimo dos 128 presente", addons_nome(127), "Conta 127");
+  }
+
+  // #765: a conta do relato tinha um catalogo, um addon de legendas e o
+  // Public Domain Movies. So o ultimo declara stream; para um tt fora da
+  // colecao dele a causa nao pode virar "nenhum addon de fontes instalado".
+  { AddonRemoto conta765[3];
+    memset(conta765, 0, sizeof conta765);
+    snprintf(conta765[0].nome, sizeof conta765[0].nome, "Nuvio Catalog Addon");
+    snprintf(conta765[0].url, sizeof conta765[0].url, "https://catalog.test/manifest.json");
+    conta765[0].ativo = 1;
+    snprintf(conta765[1].nome, sizeof conta765[1].nome, "OpenSubtitles v3");
+    snprintf(conta765[1].url, sizeof conta765[1].url, "https://legenda.test/manifest.json");
+    conta765[1].ativo = 1;
+    snprintf(conta765[2].nome, sizeof conta765[2].nome, "Public Domain Movies");
+    snprintf(conta765[2].url, sizeof conta765[2].url, "https://publicdomain.test/manifest.json");
+    conta765[2].ativo = 1;
+    conferir("conta 765 aplicada", addons_definir_lista(conta765, 3), 1);
+    addons_manifesto_lido(0,
+      "{\"id\":\"com.nuvio.tmdb.catalogs\",\"name\":\"Nuvio Catalog Addon\","
+      "\"resources\":[\"catalog\",{\"name\":\"meta\",\"types\":[\"movie\",\"series\"],"
+      "\"idPrefixes\":[\"tt\",\"tmdb:\"]}],\"types\":[\"movie\",\"series\"]}");
+    addons_manifesto_lido(1,
+      "{\"id\":\"org.stremio.opensubtitlesv3\",\"name\":\"OpenSubtitles v3\","
+      "\"resources\":[\"subtitles\"],\"types\":[\"movie\",\"series\"],\"idPrefixes\":[\"tt\"]}");
+    addons_manifesto_lido(2,
+      "{\"id\":\"org.stremio.pubdomainmovies\",\"name\":\"Public Domain Movies\","
+      "\"resources\":[\"catalog\",\"stream\"],\"types\":[\"movie\"],\"idPrefixes\":[\"tt\"]}");
+    conferir("catalogo da 765 nao e fonte", addons_fornece(0, ADD_STREAM), 0);
+    conferir("legendas da 765 nao e fonte", addons_fornece(1, ADD_STREAM), 0);
+    conferir("public domain da 765 e fonte", addons_fornece(2, ADD_STREAM), 1);
+    conferirTexto("public domain sem o titulo explica a lista",
+                  buscarMotivo("tt0007650"),
+                  "Public Domain Movies respondeu: não tem este título");
   }
 
   // Local JS scrapers are source providers even without Stremio add-ons.

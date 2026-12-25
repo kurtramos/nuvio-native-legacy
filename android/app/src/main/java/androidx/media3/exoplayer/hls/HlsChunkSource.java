@@ -923,8 +923,9 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
           if (targetPositionInPlaylistUs < part.relativeStartTimeUs + part.durationUs) {
             if (part.isIndependent) {
               partIndex = i;
-              // Increase media sequence by one if the part is a trailing part.
-              mediaSequence += parts == mediaPlaylist.trailingParts ? 1 : 0;
+              if (parts == mediaPlaylist.trailingParts) {
+                mediaSequence = mediaPlaylist.mediaSequence + mediaPlaylist.segments.size();
+              }
             }
             break;
           }
@@ -1202,4 +1203,3 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
     }
   }
 }
-

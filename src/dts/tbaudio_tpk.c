@@ -1839,22 +1839,20 @@ void tba_log(void) {
     /* Log 21 (owner 24/11/2026): audio segments took 2-4 s per 2 s after a
      * seek, so the TV ran out of sound. The original file's reader: what it
      * downloaded in these 10 s against what the file needs per second, how
-     * long the audio generator waited for the network, and how far ahead the
-     * ring is. Diagnostic only. */
+     * long the audio generator waited for the network. Diagnostic only. */
     if (s->pronto && s->eng) {
       static DtsEngineMetrics ant; static DtsEngine *antEng; static double antT;
-      DtsEngineMetrics m; long long adiante = 0, pos = 0;
+      DtsEngineMetrics m;
       double t = agoraMs(), dt, mb, precisa = 0;
       dts_engine_metrics(s->eng, &m);
-      dts_engine_ring(s->eng, &adiante, &pos);
       if (antEng != s->eng) { memset(&ant, 0, sizeof ant); antEng = s->eng; antT = s->abertoEm; }
       dt = (t - antT) / 1000.0;
       mb = (double)(m.range_bytes - ant.range_bytes) / 1048576.0;
       if (s->tamArq > 0 && s->durArq > 0) precisa = (double)s->tamArq * 8.0 / 1e6 / s->durArq;
       printf("[tbaudio] 10s file reader: %.1f MiB in %.1f s (%.1f Mbit/s; the file averages %.1f Mbit/s), "
-             "the audio waited for the network %.0f ms, %.1f MiB ahead of the reader, connections %llu so far\n",
+             "the audio waited for the network %.0f ms, connections %llu so far\n",
              mb, dt, dt > 0 ? mb * 8.388608 / dt : 0.0, precisa,
-             (double)(m.range_blocked_ns - ant.range_blocked_ns) / 1e6, (double)adiante / 1048576.0,
+             (double)(m.range_blocked_ns - ant.range_blocked_ns) / 1e6,
              (unsigned long long)m.range_requests);
       ant = m; antT = t;
     }

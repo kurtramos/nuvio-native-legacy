@@ -28,8 +28,6 @@ import kotlin.math.pow
 // the player; the Shield allows it), Android's software decoder otherwise.
 //
 // Called from ONE C worker thread per title, through JNI; handles are ids.
-private class HttpDefinitivo(code: Int) : IOException("http $code")
-
 object MiniaturaMotor {
     private const val TAG = "nuvio-miniatura"
     private const val BLK = 256 * 1024
@@ -43,11 +41,10 @@ object MiniaturaMotor {
     // only for the check: each of its requests closes its socket, so no idle connection to the player's own link
     // stays open next to the player's (debrid CDNs limit connections per user; measured 22/10 on TorBox: past the
     // limit, the player's reconnects are refused and playback stops).
-    private class Fonte(url: String, cabecalhos: String, val manter: Boolean, candidata: Boolean) : MediaDataSource() {
-        constructor(url: String, cabecalhos: String, manter: Boolean) : this(url, cabecalhos, manter, false)
+    private class Fonte(url: String, cabecalhos: String, val manter: Boolean) : MediaDataSource() {
         private val rangeAudit = ThumbnailRangeAudit.create()
         var auditDurationMs = 0L
-        var alvo = url
+        val alvo = url
         private val httpOwner = "thumbnail-${System.identityHashCode(this)}"
         @Volatile private var closed = false
         fun abortHttp() { MediaHttpBudget.cancelOwner(httpOwner) }
@@ -60,8 +57,7 @@ object MiniaturaMotor {
             while (direto && playbackGate.shouldWait(NvPlayer.miniaturaPodeCriar(),
                     NvPlayer.thumbnailState, NvPlayer.thumbnailBufferMs,
                     android.os.SystemClock.elapsedRealtime() - NvPlayer.thumbnailHealthAtMs,
-                    NvPlayer.thumbnailBufferStable,
-                    ThumbnailPlaybackGate.isFull(NvPlayer.thumbnailAllocatedBytes, NvPlayer.thumbnailTargetBytes))) {
+                    NvPlayer.thumbnailBufferStable)) {
                 checkHttpCancelled()
                 if (!logged) { Log.i(TAG, "[playback-gate] holding HTTP bufferMs=${NvPlayer.thumbnailBufferMs} state=${NvPlayer.thumbnailState}"); logged = true }
                 ThumbnailPipelineTimeline.enter(ThumbnailTimeline.State.PLAYBACK_GATE).use { Thread.sleep(100) }
@@ -81,6 +77,7 @@ object MiniaturaMotor {
         val cab = cabecalhos.split('\n').mapNotNull { l ->
             val i = l.indexOf(':'); if (i <= 0) null else l.substring(0, i).trim() to l.substring(i + 1).trim()
         }
+        private val redirectSession = ThumbnailHttpRedirects.Session(alvo, cab)
         var tamanho = -1L
         var lidos = 0L
         // Reads start where the extractor asks (the keyframe), not at a block boundary: a 720p keyframe (~100-150 KB)
@@ -915,7 +912,7 @@ object MiniaturaMotor {
         private fun prefetchFaixasParalelas(tempos: LongArray, proximos: LongArray = longArrayOf()): Int {
             if (recusado) throw IOException("refused earlier")   // seen by a background request: preparar returns -2
             val c = carregarCues() ?: return -1
-            val hostAtual = try { URL(alvo).host } catch (_: Exception) { null }
+            val hostAtual = try { redirectSession.host() } catch (_: Exception) { null }
             val proprias = MediaHttpBudget.hasOwnLanes(hostAtual)
             // Own-lane hosts keep ONE lane while FAST is off instead of handing the batch to lazy reads (06/11/2026:
             // a 6 s add-on redirect timed out at startup, FAST was blocked 60 s, every batch returned -1 at once and
@@ -1055,7 +1052,7 @@ object MiniaturaMotor {
         private val VAZIO = ByteArray(0)
         private fun pedirNaLane(a: Long, b: Long): ByteArray {
             val alvoLanes = ThumbnailSingleLanes.lanes(multiOk, speedPolicy() == ThumbnailPacing.FAST, true,
-                ThumbnailHostMemory.laneCap(try { URL(alvo).host } catch (_: Exception) { null })).coerceAtLeast(1)
+                ThumbnailHostMemory.laneCap(try { redirectSession.host() } catch (_: Exception) { null })).coerceAtLeast(1)
             if (laneGate.limit() != alvoLanes) laneGate.setLimit(alvoLanes)
             val d = laneGate.run { pedirUm(a, b) }
             val k = cueDoTrecho[a] ?: return d
@@ -1155,7 +1152,7 @@ object MiniaturaMotor {
             lastDirectStart = inicio; lastDirectBytes = bytes
             val byBytes = bytes * 1000 / policy.bytesPerSecond
             // Own lanes under FAST: 80 ms between starts (125 ms capped 9 lanes at 8 starts/s against a ~1 s answer).
-            val proprio = policy == ThumbnailPacing.FAST && !multiOk && MediaHttpBudget.hasOwnLanes(try { URL(alvo).host } catch (_: Exception) { null })
+            val proprio = policy == ThumbnailPacing.FAST && !multiOk && MediaHttpBudget.hasOwnLanes(try { redirectSession.host() } catch (_: Exception) { null })
             val spacing = maxOf(if (proprio) minOf(policy.intervalMs, 80L) else policy.intervalMs, byBytes)
             proximaDireta = inicio + spacing
             Log.i(TAG, "[fetch-plan] source=${System.identityHashCode(this)} bytes=$bytes binding=${if (byBytes > policy.intervalMs) "byte-cap" else "request-interval"} spacingMs=$spacing remainingWaitMs=${(proximaDireta - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0)}")
@@ -1253,7 +1250,7 @@ object MiniaturaMotor {
             var retried = false
             while (true) {
                 try { return request() } catch (e: java.net.SocketTimeoutException) {
-                    if (retried || recusado || sondaCandidata) {
+                    if (retried || recusado) {
                         recusado = true
                         Log.w(TAG, "[fetch-audit] timeout retry exhausted: stopping thumbnails for this title")
                         throw e
@@ -1288,8 +1285,8 @@ object MiniaturaMotor {
                         esperarTaxa()
                         marcarTaxa(group.sumOf { it[1]-it[0]+1 }, android.os.SystemClock.elapsedRealtime())
                     }
-                    ThumbnailHttpRedirects.open(alvo, cab, "bytes=" + group.joinToString(",") { "${it[0]}-${it[1]}" },
-                        !manter && (perfilBits and 32768)==0, {}, ::openHttp)
+                    redirectSession.open("bytes=" + group.joinToString(",") { "${it[0]}-${it[1]}" },
+                        !manter && (perfilBits and 32768)==0, ::openHttp)
                 }, lowBuffer = { NvPlayer.thumbnailState != 3 || NvPlayer.thumbnailBufferMs < 2000 })
                 val parts = results.flatMap { it.parts }
                 for ((a,data) in parts) registrarBaixa(a,data.size)
@@ -1328,7 +1325,7 @@ object MiniaturaMotor {
             var receivedHeaders = false
             try {
                 auditDispatch(faixas.size, faixas.sumOf { it[1] - it[0] + 1 })
-                c = ThumbnailHttpRedirects.open(alvo, cab, "bytes=" + faixas.joinToString(",") { "${it[0]}-${it[1]}" }, !manter && (perfilBits and 32768) == 0, {}, ::openHttp)
+                c = redirectSession.open("bytes=" + faixas.joinToString(",") { "${it[0]}-${it[1]}" }, !manter && (perfilBits and 32768) == 0, ::openHttp)
                 val code = c.responseCode
                 val auditHeaders = System.nanoTime()
                 receivedHeaders = true
@@ -1346,13 +1343,12 @@ object MiniaturaMotor {
                     val usa = cobre && n <= pedido * 3 / 2 + (1 shl 20)
                     if (faixas.size > 1 || !usa) Log.i(TAG, "batch of ${faixas.size} ranges answered as ONE range $a-$b (${n / 1024} KB for ${pedido / 1024} KB asked)" +
                         if (usa) ": used as the batch" else ": single ranges from now on")
-                    if (!usa) { multiOk = false; MediaHttpBudget.close(c); return null }
+                    if (!usa) { multiOk = false; return null }
                     val d = ByteArray(n.toInt())
                     var got = 0
                     val timedBody = ThumbnailReadTiming(c.inputStream)
                     timedBody.use { s -> while (got < d.size) { val r = s.read(d, got, d.size - got); if (r < 0) break; got += r } }
                     if (got != d.size) throw IOException("short read")
-                    MediaHttpBudget.close(c)
                     lidos += got; lidosTotal += got; requisicoes++
                     if (direto) marcarTaxa(got.toLong(), ini + (MediaHttpBudget.threadWaitNanos() - permitBase) / 1_000_000)
                     msRede += (android.os.SystemClock.elapsedRealtime() - ini - (MediaHttpBudget.threadWaitNanos() - permitBase) / 1_000_000).coerceAtLeast(0)
@@ -1372,56 +1368,15 @@ object MiniaturaMotor {
                     multiOk = false   // whole file: never again for this file (and read nothing more)
                     // Remembered per host: the probe rounds restore multiOk after a refusal, and each new source of the
                     // same title started over (05/11/2026, R2: 7 refused multi-range requests in one title).
-                    try { URL(alvo).host?.let { semMultiRange.add(it.lowercase()); MediaHttpBudget.allowThumbnailLanes(it); ThumbnailHostMemory.recordRefusal(it) } } catch (_: Exception) {}
+                    try { c.url.host?.let { semMultiRange.add(it.lowercase()); ThumbnailHostMemory.recordRefusal(it) } } catch (_: Exception) {}
                     Log.w(TAG, "multi-range not served here (http $code, $tipo): single ranges from now on")
-                    MediaHttpBudget.close(c)
                     return null
                 }
-                val fronteira = Regex("boundary=\"?([^\";]+)").find(tipo)?.groupValues?.get(1) ?: run { multiOk = false; MediaHttpBudget.close(c); return null }
-                // Parsed AS IT ARRIVES, each part read straight into an array of its exact size: no whole-body buffer
-                // (readBytes grows by doubling) and no copy per part. Measured 23/10 next to a 4K remux (the player holds
-                // ~84 MB of samples on the same heap): those transient 10-20 MB per batch drove the heap to 0 % free,
-                // GC stalls of up to 0.8 s, and audio hitches of ~0.5 s.
-                val partes = ArrayList<Pair<Long, ByteArray>>()
-                var total = 0
-                val marca = "--$fronteira"
                 val timedMultipart = ThumbnailReadTiming(c.inputStream)
-                timedMultipart.buffered(16 * 1024).use { ins ->
-                    fun linha(): String? {
-                        val sb = StringBuilder()
-                        while (true) {
-                            val x = ins.read()
-                            if (x < 0) return if (sb.isEmpty()) null else sb.toString()
-                            if (x == '\n'.code) return sb.toString().trimEnd('\r')
-                            sb.append(x.toChar())
-                            if (sb.length > 4096) return null
-                        }
-                    }
-                    var l = linha()
-                    while (l != null && !l.startsWith(marca)) l = linha()
-                    while (l != null && l.startsWith(marca) && !l.startsWith("$marca--")) {
-                        var a = -1L; var b = -1L
-                        while (true) {
-                            val h = linha() ?: break
-                            if (h.isEmpty()) break
-                            Regex("^Content-Range:\\s*bytes\\s+(\\d+)-(\\d+)/", RegexOption.IGNORE_CASE).find(h)?.let {
-                                a = it.groupValues[1].toLong(); b = it.groupValues[2].toLong()
-                            }
-                        }
-                        if (a < 0 || b < a || b >= tamanho || b - a + 1 > (16L shl 20)) break
-                        // a server may merge or reorder ranges (RFC 9110): each part is stored where ITS Content-Range says
-                        val d = ByteArray((b - a + 1).toInt())
-                        var got = 0
-                        while (got < d.size) { val r = ins.read(d, got, d.size - got); if (r < 0) break; got += r }
-                        if (got != d.size) break
-                        partes += a to d
-
-                        total += d.size
-                        registrarBaixa(a, d.size)
-                        l = linha()                                     // the CRLF ending the part
-                        while (l != null && !l.startsWith(marca)) l = linha()
-                    }
-                }
+                val partes = ThumbnailPayloadExchange.readBounded(
+                    c, faixas, 8L shl 20, ::checkHttpCancelled, timedMultipart, tamanho
+                ) { a, d -> registrarBaixa(a, d.size) }
+                val total = partes.sumOf { it.second.size }
                 lidos += total
                 lidosTotal += total
                 if (direto) marcarTaxa(total.toLong(), ini + (MediaHttpBudget.threadWaitNanos() - permitBase) / 1_000_000)
@@ -1430,11 +1385,9 @@ object MiniaturaMotor {
                 auditFetch("multipart", auditStart, auditHeaders, timedMultipart, total, MediaHttpBudget.threadWaitNanos() - permitBase)
                 nLotes++; bytesLotes += total; kfLotes += faixas.size
                 resultado((android.os.SystemClock.elapsedRealtime() - ini - (MediaHttpBudget.threadWaitNanos() - permitBase) / 1_000_000).coerceAtLeast(0), true, total)
-                MediaHttpBudget.close(c)
                 if (partes.isEmpty()) { multiOk = false; return null }
                 return partes
             } catch (e: IOException) {
-                MediaHttpBudget.close(c)
                 checkHttpCancelled()
                 speedPacing.failure(android.os.SystemClock.elapsedRealtime())
                 resultado(0, false)
@@ -1444,6 +1397,8 @@ object MiniaturaMotor {
                     Log.w(TAG, "connection refused: stopping this title")
                 }
                 throw e
+            } finally {
+                MediaHttpBudget.close(c)
             }
         }
 
@@ -1483,15 +1438,13 @@ object MiniaturaMotor {
         // reuses the socket). A refused or silent connection is never retried: the title stops (see recusado).
         // Every session (both lanes, the check's readers) waits for this: ONE request in flight for the whole engine,
         // so the lanes share one pooled socket per host and one lane decodes while the other's request is on the wire.
-        // semFila: the screen check's short reads do not queue behind the engine's batches (09/11/2026: each read waited
-        // out a whole batch, 3 s or a 20 s host stall, so one anchor took 2 min). comVaga still caps the host's connections.
-        private fun pedir(a: Long, b: Long): ByteArray = if (semFila) pedirUm(a, b) else synchronized(VOO) { pedirUm(a, b) }
+        private fun pedir(a: Long, b: Long): ByteArray = synchronized(VOO) { pedirUm(a, b) }
 
         private fun pedirUm(a: Long, b: Long): ByteArray = retryTimeout { comVaga { pedirUm0(a, b) } }
         private fun pedirUm0(a: Long, b: Long): ByteArray {
             if (recusado) throw IOException("refused earlier")
             if (direto) esperarTaxa()
-            val proprio = direto && !multiOk && MediaHttpBudget.hasOwnLanes(try { URL(alvo).host } catch (_: Exception) { null })
+            val proprio = direto && !multiOk && MediaHttpBudget.hasOwnLanes(try { redirectSession.host() } catch (_: Exception) { null })
             pausar(proprio)
             var ultimo: IOException? = null
             for (tentativa in 0 until 2) {
@@ -1502,13 +1455,13 @@ object MiniaturaMotor {
             val permitBase = MediaHttpBudget.threadWaitNanos()
                 try {
                     auditDispatch(1, b - a + 1)
-                    c = ThumbnailHttpRedirects.open(alvo, cab, "bytes=$a-$b", !manter && (perfilBits and 32768) == 0, {}, ::openHttp)
+                    c = redirectSession.open("bytes=$a-$b", !manter && (perfilBits and 32768) == 0, ::openHttp)
                     val code = c.responseCode
                 val auditHeaders = System.nanoTime()
                     val cap = if (proprio && (code == 403 || code == 429))
                         ThumbnailSingleLanes.capAfterRefusal(laneGate.active(), android.os.SystemClock.elapsedRealtime() - ultimoOkMs) else null
                     if (cap != null) {
-                        val host = try { URL(alvo).host } catch (_: Exception) { null }
+                        val host = c.url.host
                         Log.w(TAG, "HTTP $code with ${laneGate.active()} lanes in flight on a working link: connection limit, $cap lanes from now on")
                         laneGate.setLimit(cap)
                         ThumbnailHostMemory.recordLaneCap(host, cap)
@@ -1517,22 +1470,13 @@ object MiniaturaMotor {
                         recusado = true
                         Log.w(TAG, "HTTP $code: stopping thumbnails for this title")
                     }
-                    // Gone, missing, or a server that ignores ranges: asking again in 2 s cannot help (06/11/2026: every dead
-                    // PenguPlay copy cost a retry and a sleep before the next copy was tried). A 502 may pass, so it retries.
-                    if (code == 200 || code == 404 || code == 410) throw HttpDefinitivo(code)
                     if (code != 206) throw IOException("http $code")
-                    alvo = c.url.toString()   // after debrid/add-on redirects: later reads go straight to the CDN
                     c.getHeaderField("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull()?.let { tamanho = it }
-                    val n = c.contentLength
-                    val d = ByteArray(n)
-                    var got = 0
                     val timedBody = ThumbnailReadTiming(c.inputStream)
-                    timedBody.use { s -> while (got < n) { val r = s.read(d, got, n - got); if (r < 0) break; got += r } }
-                    if (got != n) throw IOException("short read")
-                    if (b > a) {   // not the 0-0 size probe
-                        val cr = c.getHeaderField("Content-Range") ?: ""
-                        if (!cr.startsWith("bytes $a-")) throw IOException("range not honoured")
+                    val d = timedBody.use { s ->
+                        ThumbnailRangeBody.read(s, c.contentLength.toLong(), c.getHeaderField("Content-Range"), a, b)
                     }
+                    val got = d.size
                     // laneMu: prefetchFaixasParalelas runs this on several threads at once.
                     synchronized(laneMu) {
                         if (b > a) { registrarBaixa(a, got); D.incrementAndGet(D_UNITARIAS) }
@@ -1559,7 +1503,6 @@ object MiniaturaMotor {
                         resultado(0, false)
                     }
                     ultimo = e
-                    if (e is HttpDefinitivo) break
                     if (e is java.net.ConnectException) {
                         recusado = true
                         Log.w(TAG, "connection refused: stopping this title")
@@ -1599,33 +1542,28 @@ object MiniaturaMotor {
             }
         }
         @Volatile var erroRede = false
-        @Volatile var semFila = false
-        // The opening probe of a copy being tried: no retry on an unanswered request (6 + 2 + 6 s per dead link, 09/11/2026).
-        private var sondaCandidata = candidata
 
         override fun getSize() = tamanho
         // Initialize all request/error state before constructor I/O can fail.
         fun lanesProprias(): Boolean = direto && !multiOk && mp4Index == null &&
-            MediaHttpBudget.hasOwnLanes(try { URL(alvo).host } catch (_: Exception) { null })
-        // This session's refusals, then the ones remembered across sessions (ThumbnailHostMemory): a remembered host
-        // also gets its own thumbnail slots at once.
+            MediaHttpBudget.hasOwnLanes(try { redirectSession.host() } catch (_: Exception) { null })
+        // This session's refusals, then the ones remembered across sessions (ThumbnailHostMemory).
         fun hostSemMultiRange(): Boolean = try {
-            val h = URL(alvo).host?.lowercase()
+            val h = redirectSession.host()?.lowercase()
             when {
                 h == null -> false
                 h in semMultiRange -> true
-                ThumbnailHostMemory.refuses(h) -> { semMultiRange.add(h); MediaHttpBudget.allowThumbnailLanes(h); true }
+                ThumbnailHostMemory.refuses(h) -> { semMultiRange.add(h); true }
                 else -> false
             }
         } catch (_: Exception) { false }
         init {
             pedir(0, 0)
-            sondaCandidata = false
             if (tamanho > (8L shl 30)) { janela = 2 shl 20; limite = 12L shl 20 }
             // pedir(0, 0) followed the add-on's redirects: alvo is the storage host now.
             if (hostSemMultiRange()) {
                 multiOk = false
-                Log.i(TAG, "multi-range refused earlier by ${URL(alvo).host}: single ranges from the start")
+                Log.i(TAG, "multi-range refused earlier by ${redirectSession.host()}: single ranges from the start")
             }
         }
         override fun close() {
@@ -1852,13 +1790,8 @@ object MiniaturaMotor {
     }
 
     @JvmStatic
-    fun abrir(url: String, cabecalhos: String, manter: Boolean): Long = abrir0(url, cabecalhos, manter, false)
-
-    @JvmStatic
-    fun abrirCandidata(url: String, cabecalhos: String): Long = abrir0(url, cabecalhos, true, true)
-
-    private fun abrir0(url: String, cabecalhos: String, manter: Boolean, candidata: Boolean): Long = try {
-        val f = Fonte(url, cabecalhos, manter, candidata)
+    fun abrir(url: String, cabecalhos: String, manter: Boolean): Long = try {
+        val f = Fonte(url, cabecalhos, manter)
         val ex = MediaExtractor()
         ex.setDataSource(f)
         var s: Sessao? = null
@@ -1942,7 +1875,8 @@ object MiniaturaMotor {
 
 
     private var ultimaCriacao = 0L
-    private fun decoder(s: Sessao): MediaCodec? {
+    // hw: the C side holds this session's hardware-decoder lease (decEntrar); without it, software only.
+    private fun decoder(s: Sessao, hw: Boolean): MediaCodec? {
         s.dec?.let { return it }
         if (s.errosCodec >= 2) return null
         synchronized(this) {
@@ -1958,8 +1892,8 @@ object MiniaturaMotor {
         }.map { it.name to true }
         // Up to 1080p the CPU decodes a keyframe in ~50-100 ms (Shield): software FIRST, so thumbnails never take a
         // hardware session next to the player (the Shield's H.264 one gave no frames there, 22/10). Above: hardware.
-        if (altura <= 1088) { tentativas += softs; tentativas += null to false }
-        else { if (s.travadas < 2) tentativas += null to false; tentativas += softs }
+        if (altura <= 1088) { tentativas += softs; if (hw) tentativas += null to false }
+        else { if (hw && s.travadas < 2) tentativas += null to false; tentativas += softs }
         for ((nome, soft) in tentativas) {
             var c: MediaCodec? = null
             try {
@@ -2025,12 +1959,12 @@ object MiniaturaMotor {
     }
 
     @JvmStatic
-    fun quadro(h: Long, tMs: Long, closest: Boolean, jpeg: Boolean): ByteArray? {
+    fun quadro(h: Long, tMs: Long, closest: Boolean, jpeg: Boolean, hw: Boolean): ByteArray? {
         val t0 = android.os.SystemClock.elapsedRealtime()
-        try { return quadroUm(h, tMs, closest, jpeg) } finally { msQuadros += android.os.SystemClock.elapsedRealtime() - t0 }
+        try { return quadroUm(h, tMs, closest, jpeg, hw) } finally { msQuadros += android.os.SystemClock.elapsedRealtime() - t0 }
     }
 
-    private fun quadroUm(h: Long, tMs: Long, closest: Boolean, jpeg: Boolean): ByteArray? {
+    private fun quadroUm(h: Long, tMs: Long, closest: Boolean, jpeg: Boolean, hw: Boolean): ByteArray? {
         val s = sessoes[h] ?: return null
         s.fonte.erroRede = false
         try {
@@ -2039,7 +1973,7 @@ object MiniaturaMotor {
             val st = s.ex.sampleTime
             if (st < 0) return motivo(s, tMs, "seek found no sample")
             if (st == s.ultimoPts && !jpeg) s.ultimoRes?.let { return it }
-            val dec = decoder(s) ?: return motivo(s, tMs, "no decoder")
+            val dec = decoder(s, hw) ?: return motivo(s, tMs, "no decoder")
             dec.flush()
             val info = MediaCodec.BufferInfo()
             var fed = 0
@@ -2196,6 +2130,9 @@ object MiniaturaMotor {
 
     @JvmStatic
     fun decoderPronto(h: Long): Int = if (sessoes[h]?.dec != null) 1 else 0
+
+    @JvmStatic
+    fun decoderHardware(h: Long): Int = if (sessoes[h]?.let { it.dec != null && !it.soft } == true) 1 else 0
 
     @JvmStatic
     fun keyframeMs(h: Long, tMs: Long): Long = try { sessoes[h]?.fonte?.keyframeMs(tMs) ?: -1L } catch (e: Exception) { -1L }
@@ -2498,7 +2435,7 @@ object MiniaturaMotor {
     // whose time is >= tMs. Signature only. For the fine pass of the timeline check, on the small copy only
     // (a 720p GOP is cheap to run through; a 4K one is not).
     @JvmStatic
-    fun quadroExato(h: Long, tMs: Long, jpeg: Boolean): ByteArray? {
+    fun quadroExato(h: Long, tMs: Long, jpeg: Boolean, hw: Boolean): ByteArray? {
         val s = sessoes[h] ?: return null
         s.fonte.erroRede = false
         try {
@@ -2506,7 +2443,7 @@ object MiniaturaMotor {
             s.ex.seekTo(tMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             if (s.ex.sampleTime < 0) return motivo(s, tMs, "exact: seek found no sample")
             s.fonte.fase = F_EXATO
-            val dec = decoder(s) ?: return null
+            val dec = decoder(s, hw) ?: return null
             dec.flush()
             s.ultimoPts = Long.MIN_VALUE
             val info = MediaCodec.BufferInfo()
@@ -2544,9 +2481,6 @@ object MiniaturaMotor {
     // The frame on screen (NvPlayer.assinaturaTela), in the reply format of quadro() without a JPEG. Luma from RGB
     // (Rec. 709 weights), the same crop and 32x18 grid as montar(); the C side removes the mean and normalises, so
     // the RGB-vs-Y range difference does not matter.
-    @JvmStatic
-    fun semFila(h: Long) { sessoes[h]?.fonte?.semFila = true }
-
     @JvmStatic
     fun tela(): ByteArray? = NvPlayer.assinaturaTela()
 

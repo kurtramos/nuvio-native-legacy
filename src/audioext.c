@@ -51,6 +51,7 @@ static int carregando;   // the other version's audio is being opened (player ca
 // "Match automatically": requested (for the player), working, and the outcome
 // for one toast: 1 found (offset applied), -1 not trusted.
 static int dopasujPedido, dopasujAtivo, dopasujAviso;
+static int dopasujParar;   // the person stopped the scan (consumed by the player)
 static AudioExtDopasuj dopasujInfo;
 // The other version's speed from a match (ppm; 0 the same), with the offset.
 static int velocidadePpm;
@@ -99,6 +100,70 @@ static void serieDe(const char *alvo, char *out, size_t tam) {
   const char *c = alvo ? strchr(alvo, ':') : NULL;
   snprintf(out, tam, "%.*s", c ? (int)(c - alvo) : 0, c ? alvo : "");
 }
+static int mesmoAlvo(const char *a, const char *b);
+
+// VERSIONS MET THIS SESSION (owner's log 28/11, The Fellowship of the Ring):
+// per title, picture and version, the last offset that played and the length
+// difference the converter measured. Picking a version again starts from its
+// offset (it began at 0, and another cut needed a 100 s search to find
+// 632 s again), and the version list puts the versions of the same length
+// first and names the other cuts' difference. In memory only.
+#define VER_MAX 32
+typedef struct {
+  char alvo[64];
+  uint32_t video, versao;      // the picture's and the version's links (hashes)
+  int temOffset, offset, velocidade;
+  int temCorte, corte;         // seconds the other version is longer (-) shorter
+  unsigned uso;
+} VerMem;
+static VerMem verTab[VER_MAX];
+static unsigned verUso, verGer;
+static uint32_t videoChave;    // the picture playing (audioext_inicio_reproducao)
+// The offset in use was confirmed: a match, the follow, the person, a memory.
+static int offsetConfirmado;
+// The last offset a match, the follow or a memory gave (the sync editor's
+// Reset with another cut goes back to it).
+static int ultimoAuto, temUltimoAuto;
+static uint32_t chaveDe(const char *t) {
+  uint32_t h = 2166136261u;
+  for (const unsigned char *p = (const unsigned char *)(t ? t : ""); *p; p++) h = (h ^ *p) * 16777619u;
+  return t && *t ? (h ? h : 1) : 0;
+}
+static VerMem *verAchar(const char *alvo, uint32_t video, uint32_t versao, int criar) {
+  int livre = -1, velho = 0;
+  if (!alvo || !alvo[0] || !video || !versao) return NULL;
+  for (int i = 0; i < VER_MAX; i++) {
+    if (!verTab[i].versao) { if (livre < 0) livre = i; continue; }
+    if (verTab[i].video == video && verTab[i].versao == versao && mesmoAlvo(verTab[i].alvo, alvo)) {
+      verTab[i].uso = ++verUso; return &verTab[i];
+    }
+    if (verTab[i].uso < verTab[velho].uso) velho = i;
+  }
+  if (!criar) return NULL;
+  if (livre < 0) livre = velho;
+  memset(&verTab[livre], 0, sizeof verTab[livre]);
+  snprintf(verTab[livre].alvo, sizeof verTab[livre].alvo, "%s", alvo);
+  verTab[livre].video = video; verTab[livre].versao = versao; verTab[livre].uso = ++verUso;
+  return &verTab[livre];
+}
+// The marked version's offset, kept before the mark changes.
+static void verGuardarOffset(void) {
+  VerMem *v;
+  if (!urlMarca[0] || !offsetConfirmado || epOutro) return;
+  v = verAchar(alvoMarca, videoChave, chaveDe(urlMarca), 1);
+  if (!v) return;
+  v->temOffset = 1; v->offset = offsetMs; v->velocidade = velocidadePpm;
+}
+// A version picked again (a new mark): the offset it last played with.
+static void verRestaurarOffset(void) {
+  VerMem *v = verAchar(alvoMarca, videoChave, chaveDe(urlMarca), 0);
+  if (!v || !v->temOffset) return;
+  offsetMs = v->offset; offsetGeracao++; offsetSuave = 0; velocidadePpm = v->velocidade;
+  offsetLembrado = 1; offsetConfirmado = 1; ultimoAuto = offsetMs; temUltimoAuto = 1;
+  printf("[ext-audio] offset %d ms: the one this version last played with (this session)\n", offsetMs);
+  fflush(stdout);
+}
+static void autoConfirmar(void) { offsetConfirmado = 1; ultimoAuto = offsetMs; temUltimoAuto = 1; }
 
 
 // --- saved series memory ------------------------------------------------------
@@ -267,10 +332,30 @@ void audioext_memoria_dono(const char *conta, int perfil) {
   donoPerfil = perfil;
   memo.ativo = 0;   // another person's series: read from the table on demand
 }
+// Profile isolation (2.1): another account or profile never inherits the mark,
+// a track read or the series memory in RAM.
+static char perfilAtual[96];
+void audioext_perfil(const char *chave) {
+  const char *c = chave ? chave : "";
+  if (!strcmp(perfilAtual, c)) return;
+  if (perfilAtual[0] || urlMarca[0] || memo.ativo) {
+    printf("[ext-audio] profile changed: mark and series memory forgotten\n"); fflush(stdout);
+  }
+  // The player polls this generation to retire the previous profile's live donor.
+  int reabrir = tocando || carregando || pendente;
+  snprintf(perfilAtual, sizeof perfilAtual, "%s", c);
+  audioext_limpar();
+  if (reabrir) pedidoGeracao++;
+  memo.ativo = 0;
+}
 void audioext_memoria_descarregar(void) { if (serSujo) serGravarAgora(); }
 int audioext_memoria_series(void) { serCarregar(); return serN; }
 
+void audioext_sonda_cancelar(void);
 void audioext_limpar(void) {
+  verGuardarOffset();
+  offsetConfirmado = 0; temUltimoAuto = 0; ultimoAuto = 0;
+  audioext_sonda_cancelar();
   resN = resProx = 0;
   tentativas = tentativa = 0; retryEm = 0; preparandoAviso = 0;
   urlMarca[0] = cabMarca[0] = nomeMarca[0] = alvoMarca[0] = idiomaMarca[0] = 0;
@@ -288,6 +373,7 @@ static int mesmoAlvo(const char *a, const char *b) {
   return 0;
 }
 void audioext_alvo(const char *alvo) {
+  if (strcmp(alvoAtual, alvo ? alvo : "")) audioext_sonda_cancelar();   // another title's tracks never land here
   snprintf(alvoAtual, sizeof alvoAtual, "%s", alvo ? alvo : "");
   if (urlMarca[0] && alvoAtual[0] && !mesmoAlvo(alvoAtual, alvoMarca)) {
     printf("[ext-audio] mark cleared: another title or episode (%s)\n", alvoAtual);
@@ -297,6 +383,7 @@ void audioext_alvo(const char *alvo) {
 }
 int audioext_alternar(const char *url, const char *cabecalhos, const char *nome) {
   if (!url || !*url) return -1;
+  audioext_sonda_cancelar();
   if (audioext_marcada(url) && !audioext_marcada_nome(url, nome)) {
     // The same file under another add-on's name: the mark goes to this row.
     snprintf(nomeMarca, sizeof nomeMarca, "%s", nome ? nome : "");
@@ -309,6 +396,7 @@ int audioext_alternar(const char *url, const char *cabecalhos, const char *nome)
     printf("[ext-audio] mark cleared by the user\n"); fflush(stdout);
     return 0;
   }
+  verGuardarOffset();
   snprintf(urlMarca, sizeof urlMarca, "%s", url);
   snprintf(cabMarca, sizeof cabMarca, "%s", cabecalhos ? cabecalhos : "");
   snprintf(nomeMarca, sizeof nomeMarca, "%s", nome ? nome : "");
@@ -316,6 +404,8 @@ int audioext_alternar(const char *url, const char *cabecalhos, const char *nome)
   idiomaMarca[0] = 0;
   offsetMs = 0; offsetGeracao++; offsetSuave = 0; posAtual = -1; velocidadePpm = 0; kandN = 0;
   pendente = 0; faixaMarca = -1; dicaAtiva = 0; offsetLembrado = 0; epOutro = 0;
+  offsetConfirmado = 0; temUltimoAuto = 0;
+  verRestaurarOffset();
   // The name is the add-on's label, never the URL (signed links stay out of logs).
   printf("[ext-audio] audio source marked: %.80s (target %s)\n", nomeMarca, alvoMarca);
   fflush(stdout);
@@ -328,12 +418,14 @@ void audioext_escolher(const char *url, const char *cabecalhos, const char *nome
   snprintf(urlPrim, sizeof urlPrim, "%s", url);
   snprintf(cabPrim, sizeof cabPrim, "%s", cabecalhos ? cabecalhos : "");
   if (strcmp(urlMarca, url)) {
+    verGuardarOffset();
     snprintf(urlMarca, sizeof urlMarca, "%s", url);
     snprintf(cabMarca, sizeof cabMarca, "%s", cabecalhos ? cabecalhos : "");
     snprintf(nomeMarca, sizeof nomeMarca, "%s", nome ? nome : "");
     snprintf(alvoMarca, sizeof alvoMarca, "%s", alvoAtual);
-    offsetMs = 0; offsetGeracao++; offsetSuave = 0; posAtual = -1; velocidadePpm = 0; kandN = 0; kandN = 0; velocidadePpm = 0;
-    faixaMarca = -1; dicaAtiva = 0; offsetLembrado = 0;
+    offsetMs = 0; offsetGeracao++; offsetSuave = 0; posAtual = -1; velocidadePpm = 0; kandN = 0;
+    faixaMarca = -1; dicaAtiva = 0; offsetLembrado = 0; offsetConfirmado = 0; temUltimoAuto = 0;
+    verRestaurarOffset();
   }
   epOutro = 0;   // audioext_episodio_outro after the pick, for another episode's version
   // The same file can come from two add-ons under two names: the row picked.
@@ -401,16 +493,24 @@ int audioext_faixa(void) { return faixaMarca; }
 void audioext_definir_faixa(int stream) { if (urlMarca[0]) faixaMarca = stream >= 0 ? stream : -1; }
 
 /* TRACKS OF A VERSION (hold-OK menu): the platform's header reader runs on a
- * detached thread; the UI polls with the request's generation, and an older
- * request finishing late is dropped. */
+ * bounded worker (one read in flight, one waiting); the UI polls with the
+ * request's generation, and a stale result (older request, another title or
+ * profile, cancelled) is never published. Cancel interrupts the read in
+ * flight through the platform's hook. */
 static int (*sondaFn)(const char *, const char *, AudioExtFaixa *, int);
+static void (*sondaCancelFn)(void);
+static int (*sondaSegura)(const char *, const char *, AudioExtFaixa *, int, const int *);
 static pthread_mutex_t sondaLock = PTHREAD_MUTEX_INITIALIZER;
 static unsigned sondaGer;
-static int sondaN = -2;
+static int sondaN = -2, sondaVivo;
 static AudioExtFaixa sondaFaixas[AUDIOEXT_FAIXAS_MAX];
-typedef struct { unsigned ger; char *url, *cab; } SondaPedido;
+typedef struct { unsigned ger; char *url, *cab; int cancel; } SondaPedido;
+static SondaPedido *sondaAtiva;
+static SondaPedido *sondaFila;   // the one waiting request (owned under sondaLock)
 static char *dup(const char *t) { size_t n = strlen(t) + 1; char *d = malloc(n); if (d) memcpy(d, t, n); return d; }
+static void sondaLiberar(SondaPedido *p) { if (p) { free(p->url); free(p->cab); free(p); } }
 static void *sondaFio(void *arg) {
+<<<<<<< 2a6f33c22
   SondaPedido *p = arg;
   AudioExtFaixa f[AUDIOEXT_FAIXAS_MAX];
   int n = sondaFn ? sondaFn(p->url, p->cab, f, AUDIOEXT_FAIXAS_MAX) : -1;
@@ -426,30 +526,95 @@ static void *sondaFio(void *arg) {
   if (p->ger == sondaGer) {
     sondaN = n == AUDIOEXT_SONDA_PLACEHOLDER ? n : n < 0 ? -1 : n;
     if (n > 0) memcpy(sondaFaixas, f, (size_t)n * sizeof *f);
+||||||| 20df29935
+  SondaPedido *p = arg;
+  AudioExtFaixa f[AUDIOEXT_FAIXAS_MAX];
+  int n = sondaFn ? sondaFn(p->url, p->cab, f, AUDIOEXT_FAIXAS_MAX) : -1;
+  pthread_mutex_lock(&sondaLock);
+  if (p->ger == sondaGer) {
+    sondaN = n == AUDIOEXT_SONDA_PLACEHOLDER ? n : n < 0 ? -1 : n;
+    if (n > 0) memcpy(sondaFaixas, f, (size_t)n * sizeof *f);
+=======
+  (void)arg;
+  for (;;) {
+    SondaPedido *p;
+    AudioExtFaixa f[AUDIOEXT_FAIXAS_MAX];
+    int n;
+    pthread_mutex_lock(&sondaLock);
+    p = sondaFila; sondaFila = NULL;
+    if (!p) { sondaVivo = 0; pthread_mutex_unlock(&sondaLock); return NULL; }
+    n = p->ger == sondaGer;
+    sondaAtiva = p;
+    int (*safe)(const char *, const char *, AudioExtFaixa *, int, const int *) = sondaSegura;
+    int (*fn)(const char *, const char *, AudioExtFaixa *, int) = sondaFn;
+    pthread_mutex_unlock(&sondaLock);
+    n = !n ? -1 : safe ? safe(p->url, p->cab, f, AUDIOEXT_FAIXAS_MAX, &p->cancel) : fn ? fn(p->url, p->cab, f, AUDIOEXT_FAIXAS_MAX) : -1;
+    if (n > AUDIOEXT_FAIXAS_MAX) n = AUDIOEXT_FAIXAS_MAX;
+    pthread_mutex_lock(&sondaLock);
+    sondaAtiva = NULL;
+    if (p->ger == sondaGer) {
+      sondaN = n == AUDIOEXT_SONDA_PLACEHOLDER ? n : n < 0 ? -1 : n;
+      if (n > 0) memcpy(sondaFaixas, f, (size_t)n * sizeof *f);
+    }
+    pthread_mutex_unlock(&sondaLock);
+    printf("[ext-audio] tracks read for the hold-OK menu: %d\n", n);
+    fflush(stdout);
+    sondaLiberar(p);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
-  pthread_mutex_unlock(&sondaLock);
-  printf("[ext-audio] tracks read for the hold-OK menu: %d\n", n); fflush(stdout);
-  free(p->url); free(p->cab); free(p);
-  return NULL;
 }
 void audioext_definir_sonda(int (*fn)(const char *, const char *, AudioExtFaixa *, int)) { sondaFn = fn; }
-int audioext_sonda_disponivel(void) { return sondaFn != NULL; }
+void audioext_definir_sonda_segura(int (*fn)(const char *, const char *, AudioExtFaixa *, int, const int *)) { pthread_mutex_lock(&sondaLock); sondaSegura = fn; pthread_mutex_unlock(&sondaLock); }
+void audioext_definir_sonda_cancelar(void (*fn)(void)) { sondaCancelFn = fn; }
+int audioext_sonda_disponivel(void) { return sondaFn != NULL || sondaSegura != NULL; }
 unsigned audioext_sondar(const char *url, const char *cab) {
-  SondaPedido *p = calloc(1, sizeof *p);
+  SondaPedido *p = calloc(1, sizeof *p), *velho;
   pthread_t t;
   unsigned ger;
+  int criar = 0, ocupado;
+  if (p) { p->url = dup(url ? url : ""); p->cab = dup(cab ? cab : ""); }
   pthread_mutex_lock(&sondaLock);
   ger = ++sondaGer; sondaN = -2;
+  if (sondaAtiva) __atomic_store_n(&sondaAtiva->cancel, 1, __ATOMIC_RELAXED);
+  velho = sondaFila; sondaFila = NULL;
+  if (!p || !p->url || !p->cab || (!sondaFn && !sondaSegura) || !url || !*url) { sondaN = -1; pthread_mutex_unlock(&sondaLock); sondaLiberar(p); sondaLiberar(velho); return ger; }
+  p->ger = ger; sondaFila = p;
+  ocupado = sondaVivo;
+  if (!sondaVivo) { sondaVivo = 1; criar = 1; }
   pthread_mutex_unlock(&sondaLock);
-  if (!p || !sondaFn || !url || !*url) { free(p); pthread_mutex_lock(&sondaLock); if (ger == sondaGer) sondaN = -1; pthread_mutex_unlock(&sondaLock); return ger; }
-  p->ger = ger; p->url = dup(url); p->cab = dup(cab ? cab : "");
-  if (!p->url || !p->cab || pthread_create(&t, NULL, sondaFio, p)) {
-    free(p->url); free(p->cab); free(p);
-    pthread_mutex_lock(&sondaLock); if (ger == sondaGer) sondaN = -1; pthread_mutex_unlock(&sondaLock);
-    return ger;
+  sondaLiberar(velho);
+  if (ocupado && sondaCancelFn) sondaCancelFn();   // the read in flight is stale now
+  if (criar) {
+    pthread_attr_t a;
+    int ok = pthread_attr_init(&a) == 0;
+    if (ok) pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+    if (!ok || pthread_create(&t, &a, sondaFio, NULL)) {
+      pthread_mutex_lock(&sondaLock);
+      sondaVivo = 0; velho = sondaFila; sondaFila = NULL;
+      if (ger == sondaGer) sondaN = -1;
+      pthread_mutex_unlock(&sondaLock);
+      sondaLiberar(velho);
+    }
+    if (ok) pthread_attr_destroy(&a);
   }
-  pthread_detach(t);
   return ger;
+}
+void audioext_sonda_cancelar(void) {
+  SondaPedido *velho;
+  int ocupado;
+  pthread_mutex_lock(&sondaLock);
+  ++sondaGer; sondaN = -1;
+  if (sondaAtiva) __atomic_store_n(&sondaAtiva->cancel, 1, __ATOMIC_RELAXED);
+  velho = sondaFila; sondaFila = NULL;
+  ocupado = sondaVivo;
+  pthread_mutex_unlock(&sondaLock);
+  sondaLiberar(velho);
+  if (ocupado && sondaCancelFn) sondaCancelFn();
+}
+int audioext_sonda_ocupada(void) {
+  int v;
+  pthread_mutex_lock(&sondaLock); v = sondaVivo; pthread_mutex_unlock(&sondaLock);
+  return v;
 }
 int audioext_sonda_resultado(unsigned ger, AudioExtFaixa *out, int max) {
   int n;
@@ -544,6 +709,7 @@ int audioext_offset_somar(int ms) {
 }
 // +-10 min: another cut can be minutes away (owner, 07/11).
 int audioext_offset_definir(int ms) {
+  offsetConfirmado = 1;
   offsetMs = ms;
   if (offsetMs > AUDIOEXT_OFFSET_MAX) offsetMs = AUDIOEXT_OFFSET_MAX;
   if (offsetMs < -AUDIOEXT_OFFSET_MAX) offsetMs = -AUDIOEXT_OFFSET_MAX;
@@ -570,6 +736,14 @@ void audioext_dopasuj_pedir(void) {
   printf("[ext-audio] match automatically: requested\n"); fflush(stdout);
 }
 int audioext_dopasuj_pedido_consumir(void) { int p = dopasujPedido; dopasujPedido = 0; return p; }
+// Stop the scan in progress (owner 28/11): nothing is applied, the offset
+// playing stays, and a new scan or a candidate can be picked at once.
+void audioext_dopasuj_parar(void) {
+  if (!dopasujAtivo && !dopasujPedido) return;
+  dopasujAtivo = 0; dopasujPedido = 0; dopasujParar = 1;
+  printf("[ext-audio] scan stopped by the person (offset stays %d ms)\n", offsetMs); fflush(stdout);
+}
+int audioext_dopasuj_parar_consumir(void) { int p = dopasujParar; dopasujParar = 0; return p; }
 int audioext_dopasuj_ativo(void) { return dopasujAtivo; }
 void audioext_dopasuj_resultado(int ok, const AudioExtDopasuj *r) {
   AudioExtDopasuj z = { 0 };
@@ -606,6 +780,7 @@ void audioext_dopasuj_resultado(int ok, const AudioExtDopasuj *r) {
   }
   dopasujInfo.ms = offsetMs;
   dopasujAviso = ok ? 1 : -1;
+  if (ok && urlMarca[0]) autoConfirmar();
   if (ok) autoGeracao++;
 }
 // Bumped by every match result applied: the sync editor's Cancel goes back to
@@ -660,6 +835,7 @@ void audioext_seguir_evento(int tipo, int ms) {
   if (tipo == 2 || tipo == 4 || tipo == 5) {
     offsetMs = ms > AUDIOEXT_OFFSET_MAX ? AUDIOEXT_OFFSET_MAX : ms < -AUDIOEXT_OFFSET_MAX ? -AUDIOEXT_OFFSET_MAX : ms;
     offsetGeracao++; offsetSuave = 0;   // the converter already moved: the live apply finds it equal
+    autoConfirmar();
   }
   if (tipo != 5) { seguirAviso = tipo; seguirMs = offsetMs; }
 }
@@ -680,6 +856,7 @@ int audioext_kandydatos(int *ms, int *pct, int max) {
 }
 int audioext_carregando(void) { return carregando && urlMarca[0]; }
 void audioext_inicio_reproducao(const char *urlVideo) {
+  videoChave = chaveDe(urlVideo);
   if (!audioext_pedido(urlVideo)) return;
   if (pendente) {
     printf("[ext-audio] the last start with \"%.80s\" never played its audio: this file's own audio now\n", nomeMarca);
@@ -693,6 +870,23 @@ void audioext_inicio_reproducao(const char *urlVideo) {
 void audioext_diferenca(int corteSeg, int velocidade) {
   avisoCorte = corteSeg; avisoVelocidade = velocidade;
   avisoPendente = (corteSeg > 10 || corteSeg < -10 || velocidade);
+  if (urlMarca[0] && !epOutro) {
+    VerMem *v = verAchar(alvoMarca, videoChave, chaveDe(urlMarca), 1);
+    if (v && (!v->temCorte || v->corte != corteSeg)) { v->temCorte = 1; v->corte = corteSeg; verGer++; }
+  }
+}
+int audioext_versao_corte(const char *urlVideo, const char *urlVersao, int *corteSeg) {
+  VerMem *v = verAchar(alvoAtual, chaveDe(urlVideo), chaveDe(urlVersao), 0);
+  if (!v || !v->temCorte) return 0;
+  if (corteSeg) *corteSeg = v->corte;
+  return 1;
+}
+unsigned audioext_versoes_geracao(void) { return verGer; }
+int audioext_outro_corte(void) { return urlMarca[0] && (avisoCorte > 10 || avisoCorte < -10); }
+int audioext_ultimo_automatico(int *ms) {
+  if (!urlMarca[0] || !temUltimoAuto) return 0;
+  if (ms) *ms = ultimoAuto;
+  return 1;
 }
 int audioext_diferenca_consumir(int *corteSeg, int *velocidade) {
   if (!avisoPendente) return 0;
@@ -846,6 +1040,7 @@ void audioext_serie_achou(const char *url, const char *cabecalhos, const char *n
   snprintf(memo.episodio, sizeof memo.episodio, "%s", alvoAtual);
   offsetMs = memo.offset; offsetGeracao++; offsetSuave = 0; velocidadePpm = memo.velocidade;
   faixaMarca = -1; epOutro = 0;
+  autoConfirmar();
   dicaAtiva = memo.temFaixa; if (dicaAtiva) dica = memo.faixa;
   offsetLembrado = 1;
   memoSalvar();   // used now: the last one to leave a full table

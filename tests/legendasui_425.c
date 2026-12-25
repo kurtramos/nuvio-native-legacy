@@ -14,6 +14,7 @@ static VideoFaixa emb[8];
 static int nEmb;
 static Legenda add[LEG_MAX];
 static int nAdd;
+static uint64_t addVersao;
 static char extId[24];
 static int ativaEmb = -1;
 static int escolhidaEmb = -99, escolhidasExt;
@@ -24,18 +25,20 @@ static VideoLegendaEstilo estilo = { 120, 0, 0, 3, 1, 0, 0, 0, 0 };
 static int caps = REDE_CAP_CORPO;
 static int todas;
 int ajustes_legendas_todas(void) { return todas; }
+int ajustes_legenda_evitar_sdh(void) { return 0; }   // #743: desligado neste teste
 int faixas_estilo_topo(void) { return 0; }
 
 int video_n_legenda(void) { return nEmb; }
 const VideoFaixa *video_legenda(int i) { return i >= 0 && i < nEmb ? &emb[i] : NULL; }
 const char *player_id_canal(void) { return ""; }
 // The real list bumps a counter on every change; the tests edit add[] in
-// place, so the stub version is a fingerprint of what a copy would return.
+// place, so the stub version is a fingerprint of what a copy would return
+// (plus addVersao, bumped where the tests edit add[]).
 static int copias;
-unsigned addons_legendas_versao(void) {
+uint64_t addons_legendas_versao(void) {
   const unsigned char *b = (const unsigned char *)add;
   size_t k, n = (size_t)(nAdd > 0 ? nAdd : 0) * sizeof *add;
-  unsigned h = 2166136261u ^ (unsigned)nAdd;
+  uint64_t h = 2166136261u ^ (unsigned)nAdd ^ (addVersao << 32);
   for (k = 0; k < n; k++) h = (h ^ b[k]) * 16777619u;
   return h;
 }
@@ -49,6 +52,9 @@ int addons_legendas_copiar(Legenda *d, int max, unsigned *g, int *p) {
 }
 const char *faixas_legenda_externa_id(void) { return extId; }
 int faixas_legenda_ativa(void) { return ativaEmb; }
+static int tempAtiva, manteveTemp;
+int faixas_legenda_temporaria_ativa(void) { return tempAtiva; }
+void faixas_legenda_temporaria_manter(void) { manteveTemp++; tempAtiva = 0; }
 void faixas_escolher_embutida(int i) {
   escolhidaEmb = i; extId[0] = 0; ativaEmb = i;
 }
@@ -87,6 +93,7 @@ static void faixa(int i, int numero, const char *idioma, const char *rot, const 
   snprintf(emb[i].codec, sizeof emb[i].codec, "%s", codec);
 }
 static void addon(int i, const char *idioma, const char *prov, const char *arquivo, const char *url) {
+  addVersao++;
   memset(&add[i], 0, sizeof add[i]);
   snprintf(add[i].idioma, sizeof add[i].idioma, "%s", idioma);
   snprintf(add[i].provedor, sizeof add[i].provedor, "%s", prov);
@@ -155,8 +162,12 @@ int main(int argc, char **argv) {
   // 06/11: Off + the pt GROUP + the en GROUP + All. OK on a group opens its
   // sources; picking happens there. Rows 2.. of a source list are the sources.
   if (!strcmp(caso, "lista")) {
-    assert(nLinhasV == 4);
-    assert(linhas[0].tipo == LR_NENHUMA && linhas[1].tipo == LR_IDIOMA && linhas[2].tipo == LR_IDIOMA && linhas[3].tipo == LR_MAIS);
+    assert(nLinhasV == 10);
+    assert(linhas[0].tipo == LR_NENHUMA && linhas[1].tipo == LR_IDIOMA && linhas[2].tipo == LR_IDIOMA &&
+           linhas[3].tipo == LR_ATRASO && linhas[4].tipo == LR_SYNC &&
+           linhas[5].tipo == LR_SEGUNDA && linhas[6].tipo == LR_BUSCAR &&
+           linhas[7].tipo == LR_MAIS && linhas[8].tipo == LR_ESTILO &&
+           linhas[9].tipo == LR_AUDIO);
     // 06/11: from Recommended the row decides the slot: no "Usar como",
     // only Delay above the sources (main language rows pick the main).
     focar(1); tecla(SDLK_RETURN);
@@ -174,6 +185,8 @@ int main(int argc, char **argv) {
     tecla(SDLK_ESCAPE); assert(!ver);
   } else if (!strcmp(caso, "direita")) {
     // Right goes to the Style tab, never to the actions menu.
+    // Left on row 0 stays in the list (no jump to Style tab).
+    focar(0); assert(tecla(SDLK_LEFT) == LEGUI_TRATADO);
     focar(1); assert(tecla(SDLK_RIGHT) == LEGUI_ESTILO && !menu);
     focar(0); assert(tecla(SDLK_RIGHT) == LEGUI_ESTILO && !menu);
     // Holding OK on a language opens its sources, never a menu.
@@ -230,7 +243,7 @@ int main(int argc, char **argv) {
     char id[24], s2[96]; legendasui_id_addon(&add[1], id);
     snprintf(s2, sizeof s2, "s|g|%s", chaveIdioma("en"));
     snprintf(sec, sizeof sec, "%s", id); montarLinhas();
-    assert(nLinhasV == 4 && linhaDe(s2) >= 0);
+    assert(nLinhasV == 10 && linhaDe(s2) >= 0);
     int before = escolhidasExt; focarChave(s2); tecla(SDLK_RETURN);
     assert(escolhidasExt == before && !strcmp(sec, id) && ver && alvo == 1);
     tecla(SDLK_ESCAPE);
@@ -242,9 +255,32 @@ int main(int argc, char **argv) {
     focar(1); SDL_Event ev = {0};
     ev.type = SDL_KEYDOWN; ev.key.keysym.sym = SDLK_RETURN; legendasui_evento(&ev);
     snprintf(add[2].url, sizeof add[2].url, "https://h.invalid/new");
+    addVersao++;
     agoraMs += NV_HOLD_MS - 1; // short release, past the duplicate guard
     ev.type = SDL_KEYUP; legendasui_evento(&ev);
     assert(!strcmp(escolhidaExtUrl, "https://h.invalid/3"));
+
+    // Temporary subtitle row ("Manter ligada"), PGS badge in language view, and addon SDH badge.
+    tecla(SDLK_ESCAPE); assert(!ver);
+    sec[0] = 0;
+    tempAtiva = 1; manteveTemp = 0; montarLinhas();
+    assert(linhaDe("temp|manter") == 1);
+    focarChave("temp|manter"); tecla(SDLK_RETURN);
+    assert(manteveTemp == 1 && !tempAtiva && linhaDe("temp|manter") < 0);
+
+    faixa(0, 3, "pt", "Português", "S_HDMV/PGS", 0);
+    addon(0, "en", "OpenSubtitles", "Show.S01E01.SDH.srt", "https://h.invalid/sdh");
+    montarLinhas();
+    { char sub[256], gk[96], vk[96];
+      snprintf(gk, sizeof gk, "g|%s", chaveIdioma("pt"));
+      focarChave(gk); tecla(SDLK_RETURN); assert(ver);
+      snprintf(vk, sizeof vk, "v|%s", cand[0].id);
+      assert(linhaDe(vk) >= 0);
+      subDe(vk, sub, sizeof sub);
+      assert(strstr(sub, "Imagem (PGS)") != NULL);
+      assert(cand[nEmb + 0].tipo == LING_LEG_SDH);
+      assert(!strcmp(legendasui_tipo_rotulo(&cand[nEmb + 0]), "SDH"));
+      tecla(SDLK_ESCAPE); }
   }
   printf("legendasui_425: %s OK\n", caso);
   return 0;

@@ -7,6 +7,7 @@
 #define colfileiras_sincronizar fixture_colfileiras_sincronizar
 #define nuvem_freio_ativo fixture_nuvem_freio_ativo
 #define addons_definir_lista fixture_addons_definir_lista
+<<<<<<< 2a6f33c22
 /* This branch's older fixture supplies defaults that this test overrides. */
 #define debrid_conta_iniciar fixture_debrid_conta_iniciar
 #define debrid_conta_definir fixture_debrid_conta_definir
@@ -23,6 +24,27 @@
 #define perfis_puxar_sessao fixture_perfis_puxar_sessao
 #define syncprog_puxar_sessao fixture_syncprog_puxar_sessao
 #define syncprog_empurrar_sessao fixture_syncprog_empurrar_sessao
+||||||| 20df29935
+=======
+/* syncordem.c later gained its own session doubles; this file owns them. */
+#define perfis_n fixture_perfis_n
+#define perfis_sessao_geracao fixture_perfis_sessao_geracao
+#define perfis_sessao_atual fixture_perfis_sessao_atual
+#define perfis_sessao_travar fixture_perfis_sessao_travar
+#define perfis_sessao_tentar fixture_perfis_sessao_tentar
+#define perfis_sessao_destravar fixture_perfis_sessao_destravar
+#define sessao_identidade_local_copiar fixture_sessao_identidade_local_copiar
+#define sessao_token_copiar fixture_sessao_token_copiar
+#define sessao_token_recusado fixture_sessao_token_recusado
+#define nuvem_rpc_com fixture_nuvem_rpc_com
+#define nuvem_tabela fixture_nuvem_tabela
+#define perfis_puxar_sessao fixture_perfis_puxar_sessao
+#define syncprog_puxar_sessao fixture_syncprog_puxar_sessao
+#define syncprog_empurrar_sessao fixture_syncprog_empurrar_sessao
+#define debrid_conta_iniciar fixture_debrid_conta_iniciar
+#define debrid_conta_definir fixture_debrid_conta_definir
+#define debrid_aplicar_chaves_conta fixture_debrid_aplicar_chaves_conta
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #define desc_sessao_preparada fixture_desc_sessao_preparada
 #define desc_sessao_passo fixture_desc_sessao_passo
 #define ajustes_perfil_padrao fixture_ajustes_perfil_padrao
@@ -56,6 +78,28 @@
 #undef colfileiras_sincronizar
 #undef nuvem_freio_ativo
 #undef addons_definir_lista
+#undef perfis_n
+#undef perfis_sessao_geracao
+#undef perfis_sessao_atual
+#undef perfis_sessao_travar
+#undef perfis_sessao_tentar
+#undef perfis_sessao_destravar
+#undef sessao_identidade_local_copiar
+#undef sessao_token_copiar
+#undef sessao_token_recusado
+#undef nuvem_rpc_com
+#undef nuvem_tabela
+#undef perfis_puxar_sessao
+#undef syncprog_puxar_sessao
+#undef syncprog_empurrar_sessao
+#undef debrid_conta_iniciar
+#undef debrid_conta_definir
+#undef debrid_aplicar_chaves_conta
+#undef desc_sessao_preparada
+#undef desc_sessao_passo
+#undef ajustes_perfil_padrao
+#undef extras_abrir_sessao
+#undef desc_abrir_sessao
 #include "syncprog.h"
 #include "perfisessao.h"
 #include "debrid.h"
@@ -70,9 +114,20 @@ static atomic_uint_fast64_t epoch = 1;
 static pthread_mutex_t epochLock;
 static NvPerfilSessao mailbox;
 static int failProgressThread, pullCount=1;
+<<<<<<< 2a6f33c22
 static atomic_int threadsStarted;
 #ifdef NV_WEBOS
 static int testarSaida;
+||||||| 20df29935
+static atomic_int threadsStarted;
+=======
+static atomic_int threadsStarted, perfisPuxados;
+static atomic_int listaPerfis = 2;
+int perfis_n(void) { return atomic_load(&listaPerfis); }
+#ifdef NV_WEBOS
+static int testarSaida;
+static atomic_int soltarPreso;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static _Thread_local const int *paradaFio;
 static atomic_int perfisIniciados, perfisPararam, pontoIniciado, pontoParou, chamadasAposPerfis;
 void rede_cancelamento_fio(const int *parando) { paradaFio = parando; }
@@ -100,6 +155,11 @@ int perfis_sessao_travar(uint64_t s) {
   pthread_mutex_lock(&epochLock);
   if (perfis_sessao_atual(s)) return 1;
   pthread_mutex_unlock(&epochLock); return 0;
+}
+static int ocupado, tentativas;
+int perfis_sessao_tentar(uint64_t s) {
+  tentativas++;
+  return ocupado ? -1 : perfis_sessao_travar(s);
 }
 void perfis_sessao_destravar(void) { pthread_mutex_unlock(&epochLock); }
 static void reopenEpoch(void) {
@@ -134,12 +194,31 @@ int addons_definir_lista(const AddonRemoto *l, int n) {
 }
 int perfis_puxar_sessao(uint64_t s, const char *u, const char *t) {
 #ifdef NV_WEBOS
+<<<<<<< 2a6f33c22
   if (testarSaida) {
     esperarSaida(&perfisIniciados, &perfisPararam);
     return 0;
   }
 #endif
   (void)u; (void)t; return perfis_sessao_atual(s) ? perfis_puxar() : 0;
+||||||| 20df29935
+  (void)u; (void)t; return perfis_sessao_atual(s) ? perfis_puxar() : 0;
+=======
+  if (testarSaida == 2) {   // blocked where the stop flag does not reach (firmware DNS)
+    atomic_store(&perfisIniciados, 1);
+    while (!atomic_load(&soltarPreso)) usleep(1000);
+    atomic_store(&perfisPararam, 1);
+    return 0;
+  }
+  if (testarSaida) {
+    esperarSaida(&perfisIniciados, &perfisPararam);
+    return 0;
+  }
+#endif
+  (void)u; (void)t;
+  atomic_fetch_add(&perfisPuxados, 1);
+  return perfis_sessao_atual(s) ? perfis_puxar() : 0;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 int syncprog_puxar_sessao(int p, uint64_t s) {
   assert(p == 1); atomic_store(&progressEntered, 1);
@@ -159,6 +238,16 @@ int syncprog_aplicar(int *c) {
 }
 int syncprog_empurrar_sessao(int p, uint64_t s) {
 #ifdef NV_WEBOS
+<<<<<<< 2a6f33c22
+||||||| 20df29935
+=======
+  if (testarSaida == 2) {   // blocked where the stop flag does not reach (firmware DNS)
+    atomic_store(&pontoIniciado, 1);
+    while (!atomic_load(&soltarPreso)) usleep(1000);
+    atomic_store(&pontoParou, 1);
+    return -1;
+  }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (testarSaida) {
     esperarSaida(&pontoIniciado, &pontoParou);
     return -1;
@@ -193,6 +282,7 @@ int main(int argc, char **argv) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   escolhido = 1; ativo = 1;
 #ifdef NV_WEBOS
+<<<<<<< 2a6f33c22
   if (argc > 1 && !strcmp(argv[1], "shutdown")) {
     atomic_store(&progressRelease, 1);
     sync_iniciar();
@@ -214,6 +304,72 @@ int main(int argc, char **argv) {
     return 0;
   }
 #endif
+||||||| 20df29935
+=======
+  if (argc > 1 && !strcmp(argv[1], "stuck")) {
+    struct timespec t0, t1;
+    testarSaida = 2;
+    sync_iniciar();
+    awaitFlag(&perfisIniciados);
+    sync_sujar_progresso();
+    awaitFlag(&pontoIniciado);
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    sync_parar_fundo();
+    sync_encerrar();
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    long ms = (t1.tv_sec - t0.tv_sec) * 1000L + (t1.tv_nsec - t0.tv_nsec) / 1000000L;
+    // one bounded wait for the two workers together, not one per worker or per call
+    assert(sync_saida_abandonou() == 3 && !atomic_load(&perfisPararam) && !atomic_load(&pontoParou) &&
+           ms >= SY_SAIDA_ESPERA_MS - 50 && ms < SY_SAIDA_ESPERA_MS + 400);
+    printf("sync_shutdown: both workers blocked past the stop flag are left behind after %ld ms\n", ms);
+    fflush(NULL);
+    _exit(0);   // as coreguarda_sair: nothing torn down under the live worker
+  }
+  if (argc > 1 && !strcmp(argv[1], "shutdown")) {
+    atomic_store(&progressRelease, 1);
+    sync_iniciar();
+    for (int i = 0; !sync_perfil_pronto() && i < 500; i++) quadros(1);
+    assert(sync_perfil_pronto() && atomic_load(&addonsApplied) == 1);
+    int fiosAntes = atomic_load(&threadsStarted);
+    testarSaida = 1;
+    sync_iniciar();
+    awaitFlag(&perfisIniciados);
+    sync_sujar_progresso();
+    awaitFlag(&pontoIniciado);
+    // the account worker stops first; the progress upload survives the teardown
+    sync_parar_fundo();
+    assert(atomic_load(&perfisPararam) && !atomic_load(&pontoParou));
+    sync_escoar_progresso(40);
+    assert(!atomic_load(&pontoParou));
+    sync_encerrar();
+    assert(atomic_load(&pontoParou));
+    sync_encerrar();
+    sync_iniciar();
+    sync_sujar_progresso();
+    assert(atomic_load(&threadsStarted) == fiosAntes + 2 && !atomic_load(&chamadasAposPerfis));
+    puts("sync_shutdown: normal sync applied, both workers drained and new work blocked");
+    return 0;
+  }
+#endif
+  if (argc > 1 && !strncmp(argv[1], "perfis-", 7)) {
+    // PR #1102 R2: «Tentar novamente» da escolha de perfil com o primeiro fio
+    // ainda no ar e a lista vazia. O pedido nao pode morrer com esse fio.
+    int chegaram = !strcmp(argv[1], "perfis-chegaram");
+    atomic_store(&listaPerfis, 0);
+    sync_iniciar(); awaitFlag(&progressEntered);
+    assert(atomic_load(&perfisPuxados) == 1);
+    sync_iniciar();
+    if (chegaram) atomic_store(&listaPerfis, 2);
+    atomic_store(&progressRelease, 1);
+    ateTerminar();
+    quadros(20);
+    assert(atomic_load(&perfisPuxados) == (chegaram ? 1 : 2));
+    assert(sync_estado() != SYNC_RODANDO);
+    puts(chegaram ? "PASS: profiles arrived during the first worker: no second fetch"
+                  : "PASS: retry during the first worker starts exactly one more fetch");
+    return 0;
+  }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   int stale = argc > 1 && !strcmp(argv[1], "stale");
   int empty = argc > 1 && !strcmp(argv[1], "empty");
   int failed = argc > 1 && !strcmp(argv[1], "failed");
@@ -240,6 +396,10 @@ int main(int argc, char **argv) {
     // The network completing does not itself make profile sources visible.
     assert(!sync_home_fontes_prontas());
     assert(!atomic_load(&addonsApplied) && !atomic_load(&structureApplied));
+    ocupado = 1;
+    for (int i = 0; tentativas < 3 && i < 200; i++) quadros(1);
+    assert(tentativas >= 3 && !sync_home_fontes_prontas() && !atomic_load(&structureApplied));
+    ocupado = 0;
     if (stale) {
       reopenEpoch(); ativo = 2;
       reopenEpoch(); ativo = 1;

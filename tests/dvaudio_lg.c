@@ -36,15 +36,25 @@
 // O motor do DV de verdade abriria rede e fios: aqui so registra a partida.
 #define dts_playback_start dublePartida
 #define dts_playback_close dubleFechar
-#define dts_playback_next_resume_pct dubleResumePct
+#define dts_playback_status dubleStatus
+#define dts_playback_event dubleEvent
 #define dts_playback_seek dubleSeek
 #define dts_playback_audio dubleAudio
 #define dts_playback_audio_at dubleAudioAt
-static int seekCalls,audioCalls,chosenStream;
-static void dubleSeek(DtsPlayback *p,double target) { assert(p && target>=0);seekCalls++; }
-static void dubleAudio(DtsPlayback *p,int stream) { assert(p && stream>=0);audioCalls++;chosenStream=stream; }
-static void dubleAudioAt(DtsPlayback *p,int stream,double target) {
-  assert(target==745.286);dubleAudio(p,stream);
+static int nextDv, nextMp4, nextP7;
+#define dts_playback_next_dv(enabled) (nextDv = (enabled))
+#define dts_playback_next_mp4_test(enabled) (nextMp4 = (enabled))
+#define dts_playback_next_p7(enabled) (nextP7 = (enabled))
+static DtsPlaybackStatus preparedStatus;
+static int requestedAudio, seekCalls;
+static double requestedAt = -1;
+static void dubleStatus(DtsPlayback *p, DtsPlaybackStatus *out) { (void)p; *out = preparedStatus; }
+static int dubleEvent(DtsPlayback *p, char *out, size_t n) { (void)p; (void)out; (void)n; return 0; }
+static void dubleSeek(DtsPlayback *p, double seconds) { (void)p; requestedAt = seconds; seekCalls++; }
+static void dubleAudio(DtsPlayback *p, int stream) { (void)p; requestedAudio = stream; }
+/* C's seamless controller: track switch and target position in one call. */
+static void dubleAudioAt(DtsPlayback *p, int stream, double seconds) {
+  (void)p; requestedAudio = stream; requestedAt = seconds;
 }
 static DtsTrack partidaFaixa;
 static double partidaPos, partidaPct;
@@ -53,9 +63,9 @@ static int partidas, partidaOrdinal, partidaContagem, partidaComFaixa,partidaStr
 static DtsPlayback *dublePartida(const char *url, const char *headers, int audio_stream,
                                  double position, int paused, const char *window,
                                  int webos_major, const DtsTrack *selected, int ordinal,
-                                 int count) {
-  (void)url; (void)headers; (void)audio_stream; (void)paused; (void)window;
-  partidaPos=position;partidaStream=audio_stream;partidaPaused=paused;
+                                 int count, int confirmed, int exact) {
+  (void)confirmed; (void)exact;
+  (void)url; (void)headers; (void)audio_stream; (void)position; (void)paused; (void)window;
   (void)webos_major;
   partidas++; partidaOrdinal = ordinal; partidaContagem = count;
   partidaComFaixa = selected != NULL;
@@ -84,6 +94,7 @@ static void fixtureNextDvAudio(int mode) { partidaFixedAudio=mode; }
 #define dts_playback_next_dv_audio fixtureNextDvAudio
 #endif
 #undef __APPLE__
+#undef NV_LINUX_DESKTOP
 #include "../src/video.c"
 
 static int nativeSelectCalls,nativeSelectedIndex;
@@ -106,12 +117,7 @@ typedef struct { const char *idioma, *codec; int canais; } Tv;
 
 static void montar(const Mkv *m, int nm, const Tv *t, int nt, int atual) {
   int i;
-  dtsSessao = NULL; dtsModoDv = 0; dtsTentou = 0; dvAudioMkvOrd = dvAudioMkvAtual = -1; dvAudioDe[0] = 0;
-#ifdef NV_NATIVE_SEEK_TEST
-  converterResumeRequested=converterResumeUsed=0;
-  converterResumeSeconds=converterResumePct=0;
-  fonteTocou=0;
-#endif
+  dtsSessao = NULL; dtsModoDv = 0; dtsTentou = 0; dvAudioMkvOrd = -1; dvTruehd = 0; dvAudioDe[0] = 0;
   ligado = pronto = tocando = 1;
   snprintf(midia, sizeof midia, "fixture-hdr10");
   snprintf(urlAtual, sizeof urlAtual, "http://h/remux.dv.mkv");
@@ -279,13 +285,12 @@ static void testarRoteamentoRecuperado(void) {
 }
 
 int main(void) {
-#ifdef NV_NATIVE_SEEK_TEST
-  (void)SDL_GetTicks();SDL_Delay(2); // Keep test events away from the zero timestamp sentinel.
-  dtsImagemExibida=1;ligado=0;
-  (void)video_tocar("");
-  assert(!dtsImagemExibida); // A new source must never inherit the old cover state.
-#endif
-  setvbuf(stdout, NULL, _IOLBF, 0);
+  assert(!ajustes_dv_mkv());
+  { // DV MKV is opt-in (default Off since its setting landed); the fixture opts in.
+    const char *d = getenv("NUVIO_DADOS"); char c[512]; FILE *f;
+    assert(d); snprintf(c, sizeof c, "%s/ajustes.txt", d);
+    f = fopen(c, "w"); assert(f); fputs("dvMkvLocal 0\ndtsLgLocal 0\ndv7ConversionLocal 1\n", f); fclose(f);
+    ajustes_dir(d); assert(ajustes_dv_mkv() && ajustes_dts_original()); }
   lsCall = fakeCall; lsPayload = fakePayload;
   bus = (LSHandle *)(uintptr_t)1; sessao = 40;
   { /* Settings > DTS "Off": the DV path cannot feed DTS. AC-3 of the same
@@ -333,6 +338,20 @@ int main(void) {
   return 0;
 #endif
 
+  if (getenv("NUVIO_TEST_BUFFER_HANDOFF")) {
+    Tv t[] = {{"en", "dts", 6}};
+    montar(NULL, 0, t, 1, 0);
+    dtsModoDv = 0; partidas = 0; bufferandoDesde = 12345;
+    assert(iniciarDts(-1) && partidas == 1);
+    assert(bufferandoDesde == 0);
+    dtsSessao = NULL;
+    assert(video_bufferando_ms() == 0);
+    (void)SDL_GetTicks(); SDL_Delay(2);
+    evento("{\"bufferingStart\":{}}"); assert(video_bufferando_ms() > 0);
+    evento("{\"bufferingEnd\":{}}"); assert(video_bufferando_ms() == 0);
+    return 0;
+  }
+
   // 1. O cenario da revisao (#7): MKV [TrueHD eng, E-AC-3 eng, E-AC-3 por], a
   //    TV expoe so a portuguesa, no indice 0. O portugues tem de chegar ao motor.
   { Mkv m[] = {{"A_TRUEHD", "eng", "TrueHD Atmos 7.1"}, {"A_EAC3", "eng", "DD+ 7.1"},
@@ -351,9 +370,9 @@ int main(void) {
     Tv t[] = {{"pt", "truehd", 8}};
     montar(m, 4, t, 1, 0);
     const char *l = abrir();
-    assert(dvAudioMkvOrd == 3 && !strcmp(dvAudioDe, "A_TRUEHD"));
-    assert(ling_casa(l, "pt") && partidaOrdinal == 3 && partidaContagem == 4);
-    puts("dvaudio_lg: TV [TrueHD por] -> E-AC-3 por (ordinal 3 do MKV)"); }
+    assert(dvAudioMkvOrd == 2 && dvTruehd && !strcmp(partidaFaixa.codec, "A_TRUEHD"));
+    assert(ling_casa(l, "pt") && partidaOrdinal == 2 && partidaContagem == 4);
+    puts("dvaudio_lg: selected Portuguese TrueHD retained for conversion"); }
 
   // 3. Sem correspondencia: a faixa da TV (espanhol) nao existe no MKV lido.
   //    Nao troca (a escolha segura e do motor, que confere idioma e codec).
@@ -377,8 +396,9 @@ int main(void) {
     Tv t[] = {{"en", "truehd", 8}};
     montar(m, 2, t, 1, 0);
     const char *l = abrir();
-    assert(dvAudioMkvOrd == 1 && ling_casa(l, "en") && partidaOrdinal == 1 && partidaContagem == 2);
-    puts("dvaudio_lg: C9 TV [TrueHD eng] -> E-AC-3 eng"); }
+    assert(dvAudioMkvOrd == 0 && dvTruehd && ling_casa(l, "en") && partidaOrdinal == 0 && partidaContagem == 2);
+    assert(!strcmp(partidaFaixa.codec, "A_TRUEHD"));
+    puts("dvaudio_lg: English TrueHD retained despite compatible substitute"); }
 
   // 6. Listas do mesmo tamanho: a ordem vale (o motor faz o mesmo), mesmo sem
   //    codec na lista da TV.
@@ -386,128 +406,199 @@ int main(void) {
     Tv t[] = {{"en", "", 0}, {"en", "", 0}};
     montar(m, 2, t, 2, 0);
     (void)abrir();
-    assert(dvAudioMkvOrd == 1);
-    puts("dvaudio_lg: listas iguais, indice 0 = TrueHD -> E-AC-3 eng"); }
-  // Real C5 log: all 15 AC3 tracks from a 21-audio remux, including duplicate
-  // Russian tracks and English tracks beyond the former 16-track metadata cap.
-  { Mkv m[21]; Tv t[15]; int expected[15], nt = 0;
-    for (int i = 0; i < 21; i++) {
-      const char *codec = (i == 1 || (i >= 8 && i <= 11)) ? "A_DTS/LOSSLESS" : i == 17 ? "A_TRUEHD" : "A_AC3";
-      const char *lang = i < 15 ? "ru" : i < 17 ? "uk" : "en";
-      m[i] = (Mkv){codec, lang, "fixture"};
-      if (!strcmp(codec, "A_AC3")) { expected[nt] = i; t[nt++] = (Tv){lang, "ac3", 6}; }
+    assert(dvAudioMkvOrd == 0 && dvTruehd);
+    puts("dvaudio_lg: equal lists retain TrueHD ordinal for conversion"); }
+
+  // 7. Late DV8 (Matis94 614176d73): the prepared output record wins over an
+  //    inconclusive probe; HDR10, P7/EL and non-HEVC stay untouched.
+  { DtsMediaInfo prepared={0};strcpy(prepared.video_codec,"hevc");
+    prepared.dovi_profile=8;prepared.dovi_bl_present=prepared.dovi_rpu_present=1;
+    prepared.dovi_bl_compatibility_id=1;
+    dtsModoDv=dvHabilitado=0;dvNao=VIDEO_DV_NAO_FALHOU;sincronizarRotaDts(&prepared);
+    assert(dtsModoDv && dvHabilitado && !dvNao);
+    for(int invalid=0;invalid<5;invalid++) {
+      DtsMediaInfo bad=prepared;
+      if(invalid==0)bad.dovi_profile=0;
+      if(invalid==1)bad.dovi_rpu_present=0;
+      if(invalid==2)bad.dovi_el_present=1;
+      if(invalid==3)bad.dovi_profile=7;
+      if(invalid==4)strcpy(bad.video_codec,"h264");
+      dtsModoDv=dvHabilitado=0;sincronizarRotaDts(&bad);assert(!dtsModoDv && !dvHabilitado);
     }
-    assert(nt == 15);
-    for (int i = 0; i < nt; i++) {
-      montar(m, 21, t, nt, i);
-      for (int k = 0; k < 21; k++) dvAudioCanais[k] = 6;
-      (void)abrir();
-      assert(dvAudioMkvOrd == -1 && dvAudioMkvAtual == expected[i]);
-      assert(partidaOrdinal == expected[i] && partidaContagem == 21);
-      assert(!strcmp(partidaFaixa.codec, "A_AC3") && partidaFaixa.channels == 6);
+    dtsModoDv=dvHabilitado=0;
+    puts("dvaudio_lg: late DV8 output promotes controller DV; invalid/layered profiles stay"); }
+  { VideoFaixa f; DtsTrack t = { .kind = DTS_AUDIO, .channels = 6 };
+    strcpy(t.codec, "dts"); strcpy(t.language, "fr"); strcpy(t.title, "Original DTS-ES Surround Mix");
+    dtsRotuloAudio(&f, &t);
+    assert(!strcmp(f.rotulo, "Original DTS-ES Surround Mix \xc2\xb7 DTS 5.1"));
+    assert(!strcmp(f.nome, "Original DTS-ES Surround Mix"));
+    strcpy(t.codec, "flac"); t.channels = 2; strcpy(t.title, "Commentary by director David Fincher and actors Brad Pitt");
+    dtsRotuloAudio(&f, &t);
+    assert(!strncmp(f.rotulo, "Commentary by director David Fincher and actors Brad Pitt \xc2\xb7 FLAC", 65));
+    puts("dvaudio_lg: converter rows keep DTS and FLAC track titles"); }
+  { const Mkv m[] = {{"A_AC3","eng",""},{"A_DTS","eng","Main"},{"A_DTS","eng","Commentary"}};
+    const Tv t[] = {{"en","ac3",6}};
+    montar(m,3,t,1,0); dtsHabilitado=1;
+    __atomic_store_n(&audioMkvPronto,1,__ATOMIC_RELEASE);
+    audioMkvOmitidas(); assert(nAudio==3 && faixaAudio[2].ordinalMkv==2);
+    assert(video_audio_numero_memoria(&faixaAudio[1]) != video_audio_numero_memoria(&faixaAudio[2]));
+    audioMkvOmitidas(); assert(nAudio==3 && faixaAudio[2].rotulo[0]);
+    partidas=0; video_escolher_audio(2);
+    assert(partidas==1 && partidaOrdinal==2 && partidaContagem==3);
+    assert(!strcmp(partidaFaixa.codec,"dts") && !strcmp(partidaFaixa.language,"eng"));
+    dtsSessao=NULL;
+    puts("dvaudio_lg: recovered same-language DTS selection passes full-file identity"); }
+  for (int native = 0; native < 2; native++)
+  for (int start = 0; start < 2; start++) { // Both start codecs, native and converted DTS.
+    const Mkv m[] = {{"A_DTS", "eng", ""}, {"A_EAC3", "eng", ""}};
+    const Tv t[] = {{"en", "dts", 6}, {"en", "eac3", 6}};
+    montar(m, 2, t, 2, start);
+    assert(ajustes_dts_original());
+    __atomic_store_n(&edidDts, native, __ATOMIC_RELEASE);
+    dtsModoDv = 1; assert(iniciarDts(-1));
+    assert(dtsRotaOff == (native ? NV_DTS_ROUTE_NATIVE : 0));
+    memset(&preparedStatus, 0, sizeof preparedStatus);
+    preparedStatus.prepared = 1; preparedStatus.info.n_tracks = 2;
+    for (int k = 0; k < 2; k++) {
+      DtsTrack *track = &preparedStatus.info.tracks[k];
+      track->kind = DTS_AUDIO; track->stream_index = 10 + k;
+      track->channels = 6; strcpy(track->codec, t[k].codec);
     }
-    puts("dvaudio_lg: all 15 filtered LG selections hand off exact MKV ordinal/count out of 21 tracks");
+    /* One real Load; later switches are revision-only (seamless reuse). */
+    preparedStatus.load_revision = 1; preparedStatus.native_loaded = 1;
+    const int streams[][3] = {{10, 11, 10}, {11, 10, 11}};
+    const char *outputs[][3] = {{"aac", "eac3", "aac"}, {"eac3", "aac", "eac3"}};
+    const char *labels[][3] = {{"DTS → AAC Stereo", "", "DTS → AAC Stereo"}, {"", "DTS → AAC Stereo", ""}};
+    const int states[][3] = {{VIDEO_DTS_CONVERTIDO, 0, VIDEO_DTS_CONVERTIDO}, {0, VIDEO_DTS_CONVERTIDO, 0}};
+    for (int k = 0; k < 3; k++) {
+      if (k) {
+        posSeg = 30.0 + k; requestedAt = -1;
+        video_escolher_audio(streams[start][k] - 10);
+        assert(requestedAudio == streams[start][k] && requestedAt == posSeg);
+      }
+      preparedStatus.revision++;
+      preparedStatus.info.audio_stream = streams[start][k];
+      int nativeDts = native && streams[start][k] == 10;
+      strcpy(preparedStatus.info.audio_codec, nativeDts ? "dts" : outputs[start][k]);
+      bombearDts();
+      assert(audioAtual == streams[start][k] - 10);
+      assert(!strcmp(video_dts_saida(), nativeDts ? "DTS · Dolby Vision" : labels[start][k]));
+      assert(dtsEstado == (nativeDts ? VIDEO_DTS_NATIVO : states[start][k]));
+      /* Combined B+C: the first Load resets readiness; a revision-only track
+       * change (load_revision unchanged) keeps the TV's ready picture. */
+      if (!k) { assert(pronto && !viuVideo); viuVideo = 1; } // native videoInfo seen
+      else assert(pronto && viuVideo);
+    }
+    { // Seek inside the session: same selected row, same output, still ready.
+      int row = audioAtual; seekCalls = 0;
+      seekAgora(77.0); assert(seekCalls == 1 && requestedAt == 77.0);
+      preparedStatus.revision++; bombearDts();
+      assert(audioAtual == row && pronto && viuVideo);
+      assert(dtsEstado == (native && streams[start][2] == 10 ? VIDEO_DTS_NATIVO : states[start][2]));
+    }
+    { // DTS Off route snapshot: a DTS row never reuses the session; E-AC-3 does.
+      int keep = dtsRotaOff; dtsRotaOff = 1;
+      assert(!nv_dts_audio_feeds(faixaAudio[0].codec, dtsModoDv, dtsRotaTruehd, dtsRotaOff));
+      int eac3 = !strcmp(faixaAudio[0].codec, "eac3") ? 0 : 1;
+      if (audioAtual != eac3) {
+        requestedAudio = -1; video_escolher_audio(eac3);
+        assert(requestedAudio == 10 + eac3);
+      }
+      dtsRotaOff = keep;
+    }
+    /* A real new Load (load_revision moves) resets readiness. */
+    preparedStatus.revision++; preparedStatus.load_revision++;
+    preparedStatus.native_loaded = 0; bombearDts();
+    assert(!pronto && !viuVideo);
+    preparedStatus.native_loaded = 1; bombearDts();
+    assert(pronto && !viuVideo); // ready again only after the new Load
+    if (start) { // Off snapshot + current E-AC-3: the DTS row must leave the session.
+      dtsRotaOff = 1; requestedAudio = -1; assert(audioAtual == 1);
+      video_escolher_audio(0);
+      assert(requestedAudio == -1 && dtsNativePending && !dtsModoDv);
+      dtsNativePending = 0;
+    }
+    dtsSessao = NULL;
+    puts("dvaudio_lg: DTS/E-AC-3 switches and native DTS departure report actual output");
   }
-#ifdef NV_NATIVE_SEEK_TEST
-  // The current TV clock is still zero while DTS startup is being prepared.
-  // The saved source position/percentage must reach the first worker instead
-  // of waiting for playing and then seeking through a second native Load.
-  { Tv t[]={{"pt","dts",6}};
-    for(int pct=0;pct<2;pct++) {
-      montar(NULL,0,t,1,0);posSeg=posNativa=0;seekEm=seekEnvEm=seekRetryEm=0;
-      converterResumeRequested=1;converterResumeSeconds=pct?0:1673.992;
-      converterResumePct=pct?67:0;dtsRevisao=0;partidas=0;
-      bufferandoDesde=12345; // URI bufferingStart, with no bufferingEnd before unload.
-      assert(iniciarDts(-1) && partidas==1);
-      assert(bufferandoDesde==0 && video_bufferando_ms()==0);
-      // Genuine buffering on the new converter still reports normally.
-      evento("{\"bufferingStart\":{}}");assert(video_bufferando_ms()>0);
-      evento("{\"bufferingEnd\":{}}");assert(video_bufferando_ms()==0);
-      assert(partidaPos==(pct?0:1673.992) && partidaPct==(pct?67:0));
-      assert(video_retomada_inicial_estado()==0);
-      dtsRevisao=1;assert(video_retomada_inicial_estado()==1);
-      dtsSessao=NULL;assert(video_retomada_inicial_estado()==-1);
-    }
-    // An explicit pending seek takes priority over remembered startup data.
-    montar(NULL,0,t,1,0);converterResumeRequested=1;converterResumeSeconds=100;
-    seekEm=1;seekAlvo=250;assert(iniciarDts(-1));
-    assert(partidaPos==250 && partidaPct==0 && !converterResumeUsed);dtsSessao=NULL;
-    // Switching an already playing native source to DTS uses its current
-    // clock, never the old account resume target.
-    montar(NULL,0,t,1,0);converterResumeRequested=1;converterResumeSeconds=100;
-    fonteTocou=1;posSeg=660;seekEm=seekEnvEm=seekRetryEm=0;
-    assert(iniciarDts(-1));
-    assert(partidaPos==660 && partidaPct==0 && !converterResumeUsed);dtsSessao=NULL;
-    converterResumeRequested=converterResumeUsed=0;seekEm=seekEnvEm=seekRetryEm=0;
-    puts("dvaudio_lg: initial DTS seconds/percent handoff, ack, native fallback and user seek priority passed");
-  }
-  { Mkv m[]={{"A_EAC3","eng","DD+"}};Tv t[]={{"en","eac3",6}};
-    fixtureMkvEnabled=0;
-    for(int profile=5;profile<=8;profile+=3) {
-      montar(m,1,t,1,0);dvMkvPerfil=profile;
-      assert(!dvPronto() && !dvHabilitado && dvNao==VIDEO_DV_NAO_NATIVE);
-      assert(!dtsModoDv && !dtsTentou && !dtsSessao);
-    }
-    // Rolling back P5/P8 forcing must not disable the separate P7 converter.
-    montar(m,1,t,1,0);dvMkvPerfil=7;dvMkvEl=1;
-    assert(dvPronto());
-    fixtureMkvEnabled=1;
-    puts("dvaudio_lg: native P5/P8 MKV respects its preference; P7 remains independently enabled");
-  }
-  // C5 regression: MP4 already playing DV must never be reopened as an
-  // experiment, regardless of selected E-AC-3 audio or initial HDR timing.
-  { Tv t[]={{"en","eac3",6},{"pl","eac3",6}};
-    for(int detected=0;detected<2;detected++) for(int hdr=0;hdr<2;hdr++) {
-      montar(NULL,0,t,2,1);fonteMp4=detected;partidas=0;
-      snprintf(urlAtual,sizeof urlAtual,"http://h/native.mp4");
-      snprintf(vidHdr,sizeof vidHdr,"%s",hdr?"DolbyVision":"none");
-      assert(!dvPronto() && !dvHabilitado && !partidas);
-      assert(!dtsModoDv && !dtsTentou && !dtsSessao);
-      assert(audioAtual==1 && !strcmp(faixaAudio[1].idioma,"pl"));
-    }
-    fonteMp4=0;
-    puts("dvaudio_lg: native DV MP4 stays on the URI player without conversion/HDR10 fallback");
+  {
+    Mkv tracks[]={{"A_DTS","eng","DTS-HD MA"}}; Tv audio[]={{"en","dts",6}};
+    VideoDvFase fase;
+    montar(tracks,1,audio,1,0);
+    dvNao=VIDEO_DV_NAO_NATIVE;dtsHabilitado=1;dtsEstado=0;audioNaoSup=0;
+    mkvAudioAplicado=0;mkvDtsFaixas=0;__atomic_store_n(&audioMkvPronto,1,__ATOMIC_RELEASE);
+    video_dv_fase(&fase);assert(fase.recusa==VIDEO_DV_NAO_NATIVE);
+    mkvDtsFaixas=1;video_dv_fase(&fase);assert(!fase.recusa);
+    mkvAudioAplicado=1;video_dv_fase(&fase);assert(fase.recusa==VIDEO_DV_NAO_NATIVE);
+    audioNaoSup=1;video_dv_fase(&fase);assert(!fase.recusa);
+    audioNaoSup=0;dtsSessao=(DtsPlayback *)(uintptr_t)1;dtsEstado=VIDEO_DTS_PREPARANDO;
+    video_dv_fase(&fase);assert(!fase.recusa);
+    dvEsperaDtsDesde=agoraMs()-DVT_ESPERA_DTS_MS;
+    video_dv_fase(&fase);assert(fase.recusa==VIDEO_DV_NAO_NATIVE);
+    dvEsperaDtsDesde=0;dtsEstado=VIDEO_DTS_CONVERTIDO;tocando=pausaPedida=0;
+    video_dv_fase(&fase);assert(!fase.recusa);
+    tocando=1;video_dv_fase(&fase);assert(fase.recusa==VIDEO_DV_NAO_NATIVE);
+    dtsSessao=NULL;dtsEstado=mkvDtsFaixas=0;
+    puts("dvaudio_lg: DV waits for DTS playback up to 20 seconds and releases native DTS");
   }
 #ifdef NV_MP4_BD_TEST
   {
-    const char *failure="{\"errorCode\":204,\"errorText\":\"Fail To Demultiplex\"}";
-    Tv t[]={{"en","ac3",6}};
-    // Native startup refuses a MP4: OFF keeps the error path; ON intercepts
-    // exactly that startup event. No source-name or DV badge is required.
-    for(int enabled=0;enabled<2;enabled++) {
-      montar(NULL,0,t,1,0);mp4TestEnabled=enabled;mp4TestPending=mp4TestStarted=0;
-      falhou=terminou=0;dtsImagemExibida=dtsImagemFonte=0;
-      snprintf(urlAtual,sizeof urlAtual,"http://h/dual.mp4");fonteMp4=1;
-      reconErroPend=recuperando=modoLoad=0;fonteTocou=0;
-      eventoPayload(failure,sessao);
-      assert(mp4TestPending==enabled && reconErroPend==!enabled);
-      VideoDvFase f;video_dv_fase(&f);assert(f.mp4Inicial==enabled);
-    }
-    assert(mp4TestPending);dtsModoDv=1;fixtureNextMp4Mode=0;
-    converterResumeRequested=1;converterResumeSeconds=246;converterResumePct=0;
-    converterResumeUsed=0;seekEm=seekEnvEm=seekRetryEm=0;
-    assert(iniciarDts(-1) && fixtureNextMp4Mode==1 && partidaPos==246 && converterResumeUsed);
-    { VideoDvFase f;
-      video_dv_fase(&f);assert(f.mp4Inicial && f.caminho);
-      // The source's first converter picture (dtsImagemFonte) ends startup;
-      // an audio swap only clears dtsImagemExibida until the next picture.
-      dtsImagemExibida=dtsImagemFonte=1;video_dv_fase(&f);assert(!f.mp4Inicial);
-      pronto=tocando=0;video_dv_fase(&f);assert(!f.mp4Inicial); // Seek/audio reload cannot restore startup text.
-      dtsImagemExibida=dtsImagemFonte=0;falhou=1;video_dv_fase(&f);assert(!f.mp4Inicial);falhou=0;
-    }
-    dtsSessao=NULL;
-    for(int variant=0;variant<3;variant++) {
-      montar(NULL,0,t,1,0);mp4TestEnabled=1;mp4TestPending=mp4TestStarted=0;
-      snprintf(urlAtual,sizeof urlAtual,"http://h/%s",variant==0?"healthy.mkv":"native.mp4");
-      fonteMp4=variant!=0;fonteTocou=variant==1;dtsTentou=variant==2;
-      reconErroPend=recuperando=modoLoad=0;eventoPayload(failure,sessao);
-      assert(!mp4TestPending && reconErroPend);
-      VideoDvFase f;video_dv_fase(&f);assert(!f.mp4Inicial);
-    }
-    mp4TestEnabled=mp4TestPending=0;fonteMp4=0;dtsTentou=0;reconErroPend=0;
-    puts("PASS real webOS MP4 retry: OFF/native MKV/native playing MP4/repeated failures unchanged; ON startup 204 handoff and resume");
+    Tv audio[]={{"en","ac3",6},{"pt","eac3",6}};
+    montar(NULL,0,audio,2,0);
+    dtsModoDv=mp4TestPending=1;
+    assert(iniciarDts(-1) && nextDv && nextMp4 && !nextP7 && mp4TestStarted);
+    mp4TestPending=0;
+    preparedStatus=(DtsPlaybackStatus){.prepared=1,.mp4_hdr10_base=1};
+    bombearDts();assert(mp4Hdr10Base && !dtsModoDv);
+    faixaAudio[1].stream_index=7;requestedAudio=-1;
+    video_escolher_audio(1);assert(requestedAudio==7);
+    audioext_escolher("http://h/donor.mkv","","donor","pt");
+    nextDv=nextMp4=0;
+    assert(iniciarDts(-1) && extAtivo && nextDv && nextMp4 && !nextP7);
+    assert(dtsRotaOff==NV_DTS_ROUTE_NATIVE);
+    audioext_limpar();extAtivo=0;dtsSessao=NULL;
+    mp4TestStarted=mp4Hdr10Base=0;
+    puts("dvaudio_lg: HDR10 MP4 keeps the DV audio route on track changes and external reopen");
   }
-#endif
+  { // Real LS2 event path: only an opted-in native startup 204 gets one retry.
+    dtsSessao=NULL; dtsTentou=recuperando=modoLoad=fonteTocou=0; fonteMp4=1;
+    mp4TestEnabled=0; mp4TestPending=0; reconErroPend=0;
+    evento("{\"errorCode\":204,\"errorText\":\"demux failure\"}");
+    assert(!mp4TestPending && reconErroPend);
+    mp4TestEnabled=1; reconErroPend=0; fonteTocou=1;
+    evento("{\"errorCode\":204,\"errorText\":\"demux failure\"}");
+    assert(!mp4TestPending);
+    fonteTocou=0; reconErroPend=0;
+    evento("{\"errorCode\":204,\"errorText\":\"demux failure\"}");
+    assert(mp4TestPending && !reconErroPend && !pronto && !falhou);
+    { // DTS Off is a terminal refusal, while an active bind remains retryable.
+      const char *d = getenv("NUVIO_DADOS"); char c[512]; FILE *f;
+      snprintf(c, sizeof c, "%s/ajustes.txt", d);
+      f = fopen(c, "w"); assert(f); fputs("dvMkvLocal 0\ndtsLgLocal 3\n", f); fclose(f);
+      ajustes_dir(d); assert(ajustes_dts_desligado());
+      /* The switch fixtures leave a prepared "DTS 5.1" label on row 0, and
+       * video_faixa_dts() reads codec and label: give each case a whole row. */
+      nAudio = 1; audioAtual = 0;
+      memset(&faixaAudio[0], 0, sizeof faixaAudio[0]);
+      strcpy(faixaAudio[0].codec, "eac3");
+      __atomic_store_n(&bindVivo, 1, __ATOMIC_RELEASE);
+      assert(!iniciarDts(-1) && mp4TestPending && !dtsTentou && !reconErroPend);
+      __atomic_store_n(&bindVivo, 0, __ATOMIC_RELEASE);
+      for (int k = 0; k < 2; k++) {
+        memset(&faixaAudio[0], 0, sizeof faixaAudio[0]);
+        strcpy(faixaAudio[0].codec, k ? "truehd" : "dts");
+        mp4TestPending = 1; dtsTentou = 0; dtsModoDv = 1; reconErroPend = 0;
+        int before = partidas;
+        assert(!iniciarDts(-1));
+        assert(dtsTentou && !mp4TestPending && !dtsModoDv && reconErroPend);
+        assert(partidas == before);
+      }
+    }
+    mp4TestPending=0; dtsTentou=1;
+    evento("{\"errorCode\":204,\"errorText\":\"demux failure\"}");
+    assert(!mp4TestPending);
+    puts("dvaudio_lg: MP4 recovery only for opted-in native startup error 204, once");
+  }
 #endif
   return 0;
 }

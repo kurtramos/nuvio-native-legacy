@@ -6,7 +6,8 @@
 #   tools/android.sh --debug-only -> debug only, never read release signing keys
 #   tools/android.sh            -> APK debug em build/android/Nuvio-<v>-android-debug.apk
 #   NUVIO_RUST_MKVCORE=0 tools/android.sh -> nucleo mkv em C (padrao: Rust, ligado em 14/10/2026)
-#   NUVIO_LIBASS=0 tools/android.sh -> sem libass (padrao: libass hybrid, legendas ASS como no .tpk)
+#   NUVIO_LIBASS=1 tools/android.sh -> libass hybrid, o motor ASS do .tpk (padrao: desligado;
+#                               ASS embutida em MKV ja vai ao overlay pelo mkvass)
 #   NUVIO_P2P_MOTOR=<raiz> tools/android.sh -> motor P2P (padrao: pasta achada por tools/p2p-motor/pasta.sh; =none desliga)
 #   NUVIO_KEYSTORE=... NUVIO_KEYSTORE_PASS=... NUVIO_KEY_ALIAS=... NUVIO_KEY_PASS=... tools/android.sh
 #                               -> tambem o release assinado, Nuvio-<v>-android.apk
@@ -58,6 +59,7 @@ done
 echo "[2/5] arte e fontes -> $EST/assets"
 rm -rf "$EST/assets"; mkdir -p "$EST/assets"
 NUVIO_ARTE_ESTAGIO="build/android/assets/art" bash tools/tizen-art.sh >/dev/null
+python3 tools/android-art-check.py "$EST/assets/art"
 mkdir -p "$EST/assets/fonts"
 cp deploy/app/fonts/* "$EST/assets/fonts/"
 mkdir -p "$EST/assets/licencas"
@@ -121,9 +123,9 @@ if [ "${NUVIO_RUST_MKVCORE:-1}" = 1 ]; then
   tools/rust-mkvcore.sh --android "$NV_RUST_MKV_DIR" >&2
   GR+=(-Pnuvio.rustMkvcore="$NV_RUST_MKV_DIR")
 fi
-# libass hybrid (o mesmo motor de legendas ASS do .tpk), ligado por padrao
-# (dono 25/11/2026); NUVIO_LIBASS=0 volta aos cues de texto do Media3 so.
-if [ "${NUVIO_LIBASS:-1}" = 1 ]; then
+# libass hybrid (o mesmo motor de legendas ASS do .tpk), opcional: sem
+# NUVIO_LIBASS=1 ficam os cues de texto do Media3 de sempre.
+if [ "${NUVIO_LIBASS:-0}" = 1 ]; then
   bash tools/android/libass.sh arm64-v8a armeabi-v7a >&2
   GR+=(-Pnuvio.libass="$CACHE/prefix")
 fi
@@ -189,6 +191,7 @@ for a in "${APKS[@]}"; do
       printf '%s\n' "$L" | grep -x "lib/$abi/$so" >/dev/null || { echo "android.sh: $a missing lib/$abi/$so" >&2; exit 1; }
     done
   done
+  python3 tools/android-art-check.py "$a"
   printf '%s\n' "$L" | grep '^assets/art/' >/dev/null || { echo "android.sh: $a sem assets/art" >&2; exit 1; }
   printf '%s\n' "$L" | grep '^assets/fonts/' >/dev/null || { echo "android.sh: $a sem assets/fonts" >&2; exit 1; }
   printf '%s\n' "$L" | grep '^assets/licencas/p2p-avisos.txt$' >/dev/null || { echo "android.sh: $a sem assets/licencas" >&2; exit 1; }

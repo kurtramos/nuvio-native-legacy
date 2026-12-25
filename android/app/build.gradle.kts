@@ -119,6 +119,7 @@ android {
             isMinifyEnabled = false
             if (ks != null) signingConfig = signingConfigs.getByName("release")
         }
+
     }
 
     // O nucleo abre libcurl.so/libjpeg.so por dlopen: precisam estar em
@@ -186,16 +187,19 @@ val patchHls by tasks.registering {
                         val bytes = ByteArrayOutputStream()
                         ZipInputStream(aar.getInputStream(entry)).use { jar ->
                             ZipOutputStream(bytes).use { patched ->
-                                var item = jar.nextEntry
-                                while (item != null) {
-                                    val name = item!!.name
-                                    if (!name.matches(Regex("androidx/media3/exoplayer/hls/HlsChunkSource(\\$.*)?\\.class"))) {
+                                val overlay = Regex("androidx/media3/exoplayer/hls/HlsChunkSource(\\$.*)?\\.class")
+                                var replaced = false
+                                while (true) {
+                                    val name = jar.nextEntry?.name ?: break
+                                    if (overlay.matches(name)) {
+                                        replaced = true
+                                    } else {
                                         patched.putNextEntry(ZipEntry(name))
                                         jar.copyTo(patched)
                                         patched.closeEntry()
                                     }
-                                    item = jar.nextEntry
                                 }
+                                check(replaced) { "HlsChunkSource missing in Media3 1.8.0" }
                             }
                         }
                         out.write(bytes.toByteArray())
@@ -229,6 +233,7 @@ dependencies {
         implementation(files(ffmpegAar))
     }
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.tvprovider:tvprovider:1.0.0")
     testImplementation("junit:junit:4.13.2")
     // Audio sync tests ported from NuvioTV-Reshaped use kotlin.test (on JUnit 4).
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.0.21")

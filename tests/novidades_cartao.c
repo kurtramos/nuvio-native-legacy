@@ -113,25 +113,49 @@ static void vindoDa203(void) {
   dados_gravar("novidades-20-guia.txt", "1\n");
   dados_gravar("novidades-203.txt", "1\n");
   quadroHome(1, 0, 0);
+<<<<<<< 2a6f33c22
   assert(novcartao_aberto() && !existe("novidades-209-legacyplus.txt"));
+||||||| 20df29935
+  assert(novcartao_aberto() && !existe("novidades-209.txt"));
+=======
+  assert(novcartao_aberto() && !existe("novidades-210.txt"));
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   tecla(SDLK_ESCAPE);
+<<<<<<< 2a6f33c22
   assert(existe("novidades-203.txt") && existe("novidades-209-legacyplus.txt"));
+||||||| 20df29935
+  assert(existe("novidades-203.txt") && existe("novidades-209.txt"));
+=======
+  assert(existe("novidades-203.txt") && existe("novidades-210.txt"));
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   novaSessao();
   quadroHome(1, 0, 0);
   assert(!novcartao_aberto());
   puts("PASS: vindo da 2.0.3: marca independente, abre uma vez");
 }
 
-// The 2.0.4 marker must not hide the 2.0.9 card.
+// The 2.0.4 marker must not hide the 2.1.0 card.
 static void vindoDa204(void) {
   limpar();
   dados_gravar("novidades-20-guia.txt", "1\n");
   dados_gravar("novidades-203.txt", "1\n");
   dados_gravar("novidades-204.txt", "1\n");
   quadroHome(1, 0, 0);
+<<<<<<< 2a6f33c22
   assert(novcartao_aberto() && !existe("novidades-209-legacyplus.txt"));
+||||||| 20df29935
+  assert(novcartao_aberto() && !existe("novidades-209.txt"));
+=======
+  assert(novcartao_aberto() && !existe("novidades-210.txt"));
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   tecla(SDLK_ESCAPE);
+<<<<<<< 2a6f33c22
   assert(existe("novidades-204.txt") && existe("novidades-209-legacyplus.txt"));
+||||||| 20df29935
+  assert(existe("novidades-204.txt") && existe("novidades-209.txt"));
+=======
+  assert(existe("novidades-204.txt") && existe("novidades-210.txt"));
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   novaSessao();
   quadroHome(1, 0, 0);
   assert(!novcartao_aberto());
@@ -233,11 +257,27 @@ static void plataformas(void) {
   assert(novcartao_cenas() == 3);
   novcartao_teste_plataforma(NOV_ANDROID);
   and = novcartao_itens_visiveis();
+<<<<<<< 2a6f33c22
   assert(novcartao_cenas() == 6);
   assert(lg == 5 && tpk == 5 && wgt == 5 && and == 8);
   assert(novcartao_paginas() >= 2 && novcartao_paginas() <= 24);  // itens e apoio
+||||||| 20df29935
+  assert(novcartao_cenas() == 4);
+  assert(lg == 26 && tpk == 25 && wgt == 20 && and == 25);
+  assert(novcartao_paginas() >= 3 && novcartao_paginas() <= 24);  // itens e apoio
+=======
+  assert(novcartao_cenas() == 4);
+  assert(lg == 13 && tpk == 13 && wgt == 12 && and == 12);
+  assert(novcartao_paginas() >= 3 && novcartao_paginas() <= 24);  // itens e apoio
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   novcartao_teste_plataforma(NOV_OUTRAS);
+<<<<<<< 2a6f33c22
   assert(novcartao_itens_visiveis() == 8);
+||||||| 20df29935
+  assert(novcartao_itens_visiveis() == 30);
+=======
+  assert(novcartao_itens_visiveis() == 14);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   assert(novcartao_paginas() >= 2);
   novcartao_teste_plataforma(0);
   printf("PASS: itens por plataforma: LG %d, .tpk %d, .wgt %d, Android %d\n", lg, tpk, wgt, and);
@@ -313,9 +353,17 @@ int main(int argc, char **argv) {
     else espacamento();
     return 0;
   }
+<<<<<<< 2a6f33c22
   assert(!strcmp(novcartao_versao(), "2.0.9"));
   assert(!strcmp(novcartao_arquivo(), "novidades-209.txt"));
   doisCartoes();
+||||||| 20df29935
+  assert(!strcmp(novcartao_versao(), "2.0.9"));
+  assert(!strcmp(novcartao_arquivo(), "novidades-209.txt"));
+=======
+  assert(!strcmp(novcartao_versao(), "2.1.0"));
+  assert(!strcmp(novcartao_arquivo(), "novidades-210.txt"));
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   instalacaoNova();
   vindoDa202();
   vindoDa203();

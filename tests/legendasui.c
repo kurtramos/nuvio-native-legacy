@@ -1,6 +1,10 @@
 // Subtitle selector regression: model invariants retained across the #425 UI.
 #include "../src/legendasui.c"
+
+static float escalaTeste = 1.0f;
+float gfx_escala_ui(void) { return escalaTeste; }
 #include "linguas.h"
+#include "faixasmkv.h"
 #include "../src/legauto.c"
 #include <assert.h>
 
@@ -9,6 +13,8 @@ static VideoFaixa emb[8];
 static int nEmb;
 static Legenda add[LEG_MAX];
 static int nAdd;
+static int copiasAdd, canalAoVivo;
+static uint64_t addVersao;
 static char extId[24];
 static int ativaEmb = -1;
 static int escolhidaEmb = -99, escolhidasExt;
@@ -19,6 +25,7 @@ static VideoLegendaEstilo estilo = { 120, 0, 0, 3, 1, 0, 0, 0, 0 };
 static int caps = REDE_CAP_CORPO;
 static int todas;
 int ajustes_legendas_todas(void) { return todas; }
+int ajustes_legenda_evitar_sdh(void) { return 0; }   // #743: desligado neste teste
 static int segundaPct;
 int ajustes_leg2_tamanho(void) { return segundaPct; }
 int ajustes_leg2_cor(void) { return -1; }
@@ -36,20 +43,21 @@ void ajustes_leg_contorno_rgb(int *r, int *g, int *b) { *r = *g = *b = 0; }
 
 int video_n_legenda(void) { return nEmb; }
 const VideoFaixa *video_legenda(int i) { return i >= 0 && i < nEmb ? &emb[i] : NULL; }
-const char *player_id_canal(void) { return ""; }
+const char *player_id_canal(void) { return canalAoVivo ? "teste" : ""; }
 // The real list bumps a counter on every change; the tests edit add[] in
-// place, so the stub version is a fingerprint of what a copy would return.
+// place, so the stub version is a fingerprint of what a copy would return
+// (plus addVersao, bumped where the tests edit add[]).
 static int copias;
-unsigned addons_legendas_versao(void) {
+uint64_t addons_legendas_versao(void) {
   const unsigned char *b = (const unsigned char *)add;
   size_t k, n = (size_t)(nAdd > 0 ? nAdd : 0) * sizeof *add;
-  unsigned h = 2166136261u ^ (unsigned)nAdd;
+  uint64_t h = 2166136261u ^ (unsigned)nAdd ^ (addVersao << 32);
   for (k = 0; k < n; k++) h = (h ^ b[k]) * 16777619u;
   return h;
 }
 int addons_legendas_copiar(Legenda *d, int max, unsigned *g, int *p) {
   int i, n = nAdd < max ? nAdd : max;
-  copias++;
+  copias++; copiasAdd++;
   for (i = 0; i < n; i++) d[i] = add[i];
   if (g) *g = 1;
   if (p) *p = 1;
@@ -57,6 +65,8 @@ int addons_legendas_copiar(Legenda *d, int max, unsigned *g, int *p) {
 }
 const char *faixas_legenda_externa_id(void) { return extId; }
 int faixas_legenda_ativa(void) { return ativaEmb; }
+int faixas_legenda_temporaria_ativa(void) { return 0; }
+void faixas_legenda_temporaria_manter(void) {}
 void faixas_escolher_embutida(int i) {
   escolhidaEmb = i; extId[0] = 0; ativaEmb = i;
 }
@@ -95,6 +105,7 @@ static void faixa(int i, int numero, const char *idioma, const char *rot, const 
   snprintf(emb[i].codec, sizeof emb[i].codec, "%s", codec);
 }
 static void addon(int i, const char *idioma, const char *prov, const char *arquivo, const char *url) {
+  addVersao++;
   memset(&add[i], 0, sizeof add[i]);
   snprintf(add[i].idioma, sizeof add[i].idioma, "%s", idioma);
   snprintf(add[i].provedor, sizeof add[i].provedor, "%s", prov);
@@ -136,6 +147,10 @@ static int syncAcoes(int slot, const char **r, int max, void *u) {
   return 3;
 }
 static void syncRodar(int slot, int acao, void *u) { (void)u; syncExec[slot] = acao; }
+
+typedef struct { int pedidos, emCurso; } BuscaMock;
+static void mockBuscar(void *u) { BuscaMock *m = u; m->pedidos++; m->emCurso = 1; }
+static int mockBuscando(void *u) { BuscaMock *m = u; return m->emCurso; }
 
 int main(void) {
   // #439: the secondary overlay must keep all added sizes.
@@ -188,10 +203,23 @@ int main(void) {
   ling_local_legenda2("en");
   ativaEmb = 0;
   legendasui_abrir();
-  // 06/11: Recomendadas = Desligada, um GRUPO por idioma preferido, Todas.
+  // F11-10 (P4a): Recomendadas (Desligado + pt + en), Sincronia (Atraso + Sincronia automatica),
+  // Mais (Segunda legenda + Buscar online + Todas + Estilo + Audio).
   assert(aberto && !mais);
-  assert(nLinhasV == 4 && linhas[0].tipo == LR_NENHUMA);
-  assert(linhas[1].tipo == LR_IDIOMA && linhas[2].tipo == LR_IDIOMA && linhas[3].tipo == LR_MAIS);
+  assert(nLinhasV == 10 && linhas[0].tipo == LR_NENHUMA);
+  assert(linhas[1].tipo == LR_IDIOMA && linhas[2].tipo == LR_IDIOMA &&
+         linhas[3].tipo == LR_ATRASO && linhas[4].tipo == LR_SYNC &&
+         linhas[5].tipo == LR_SEGUNDA && linhas[6].tipo == LR_BUSCAR &&
+         linhas[7].tipo == LR_MAIS && linhas[8].tipo == LR_ESTILO &&
+         linhas[9].tipo == LR_AUDIO);
+  assert(64.0f + legendasui_altura() == 863.0f);
+  { int inicio, sal = foco;
+    escalaTeste = 1.5f;
+    foco = nLinhasV - 1;
+    assert(95.0f + luAlturaP4a(&inicio) <= NV_VTELA_H && inicio > 0 && inicio <= foco);
+    foco = sal;
+    escalaTeste = 1.0f;
+  }
   assert(mesmoGrupo(linhas[1].idioma, "pt") && mesmoGrupo(linhas[2].idioma, "en"));
   assert(linhas[1].n == 5 && linhas[2].n == 3);            // pt: 2 embutidas + 3 addons; en: 1 + 2
   // Every frame rebuilds the rows; the list is copied again only when it changed.
@@ -205,8 +233,11 @@ int main(void) {
     snprintf(emb[2].idioma, sizeof emb[2].idioma, "en");
     snprintf(add[5].url, sizeof add[5].url, "https://h.invalid/6");
     montarLinhas(); assert(copias == c0 + 3 && nGruposV == n0); }
-  { char gk[96]; snprintf(gk, sizeof gk, "g|%s", chaveIdioma("pt"));
-    assert(!strcmp(linhas[foco].chave, gk));                 // abre no grupo da que toca
+  { char gk[96], gen[96]; snprintf(gk, sizeof gk, "g|%s", chaveIdioma("pt"));
+    snprintf(gen, sizeof gen, "g|%s", chaveIdioma("en"));
+    // F11-10: ativo (pt) != focado (en) ao abrir a folha P4a.
+    assert(!strcmp(linhas[foco].chave, gen));
+    focarChave(gk);
     subDe(gk, sub, sizeof sub); assert(strstr(sub, "Embutida"));
     // OK no idioma: as FONTES dele, nunca uma escolha direta.
     // 06/11: vinda das Recomendadas a linha ja diz o lugar (principal):
@@ -247,7 +278,7 @@ int main(void) {
   // Full list: Usar como, Atraso, Desligada, then one group per language:
   // preferred (pt, en), then add-on languages (es).
   focarChave("mais"); tecla(SDLK_RETURN);
-  assert(mais && nLinhasV == 3 + 3);
+  assert(mais && nLinhasV == 3 + 3 + 1 && linhas[nLinhasV - 1].tipo == LR_BUSCAR);
   assert(linhas[3].tipo == LR_IDIOMA && mesmoGrupo(linhas[3].idioma, "pt"));
   assert(mesmoGrupo(linhas[4].idioma, "en") && mesmoGrupo(linhas[5].idioma, "es"));
   char key[96], missing[96], gpt[96];
@@ -374,11 +405,11 @@ int main(void) {
     assert(syncExec[1] == 2 && syncExec[0] == -1);
     subDe("sync|s", sub, sizeof sub); assert(strstr(sub, "Sincronizada (+1,2 s)"));
     legendasui_definir_sync(NULL); }
-  // Settings default and explicit full list; opening never selects a track.
+  // Settings explicit full list; without preference P4a still opens clean 3-section view.
   escolhidaEmb = -99; escolhidasExt = 0;
   todas = 1; legendasui_abrir(); assert(mais);
   assert(tecla(SDLK_ESCAPE) == LEGUI_FECHAR);
-  todas = 0; ling_local_legenda("*"); legendasui_abrir(); assert(mais);
+  todas = 0; ling_local_legenda("*"); legendasui_abrir(); assert(!mais);
   assert(escolhidaEmb == -99 && !escolhidasExt);
   assert(tecla(SDLK_ESCAPE) == LEGUI_FECHAR);
   snprintf(sec, sizeof sec, "a1"); secOffset = 900;
@@ -397,7 +428,8 @@ int main(void) {
   char ges[96]; snprintf(ges, sizeof ges, "g|%s", chaveIdioma("es"));
   legendasui_abrir();
   assert(!mais && linhaDe(ges) >= 0);
-  assert(!strcmp(linhas[foco].chave, ges));
+  // Active (es) != focused (pt) on open.
+  assert(strcmp(linhas[foco].chave, ges) != 0);
   { char nome[96]; const char *id, *ic; int at, ap;
     textoLinha(&linhas[linhaDe(ges)], nome, sizeof nome, sub, sizeof sub, &id, &ic, &at, &ap);
     assert(at && strstr(sub, "Embutida")); }
@@ -483,7 +515,7 @@ int main(void) {
     snprintf(unnamed[1], sizeof unnamed[1], "%s (2)", nomeIdioma("en"));
     const char *expected[] = { "Full (1)", "Full (2)", unnamed[0], unnamed[1],
       "Legacy name", "Full w/ honorifics", nomeIdioma("es") };
-    nEmb = 7; nAdd = 0;
+    nEmb = 7; nAdd = 0; addVersao++;
     for (int k = 0; k < nEmb; k++) faixa(k, k + 1, "en", "English", "S_TEXT/UTF8", 0);
     snprintf(emb[0].nome, sizeof emb[0].nome, "Full");
     snprintf(emb[1].nome, sizeof emb[1].nome, "Full");
@@ -534,6 +566,29 @@ int main(void) {
     mais = ver = 0;
   }
 
+  // Recovered PGS rows stay distinct: OK plays the focused track, not the first.
+  { MkvFaixa fx[] = {{.tipo = 17, .codec = "S_HDMV/PGS", .idioma = "eng"},
+                     {.tipo = 17, .codec = "S_HDMV/PGS", .idioma = "por"},
+                     {.tipo = 17, .codec = "S_HDMV/PGS", .idioma = "spa"}};
+    nAdd = 0; addVersao++; ativaEmb = -1; alvo = 0; mais = 1; escolhidaEmb = -99;
+    nEmb = faixasmkv_acrescentar_imagem(emb, 0, 8, fx, 3); assert(nEmb == 3);
+    montarLinhas();
+    for (i = 0; i < nEmb; i++) {
+      char id[24]; int achou = 0;
+      legendasui_id_embutida(&emb[i], id);
+      snprintf(key, sizeof key, "v|%s", id);
+      // 2.0.9: the full list groups by language; OK on a group opens its sources.
+      for (int g = 0; g < nLinhasV && !achou; g++) {
+        if (linhas[g].tipo != LR_IDIOMA || linhas[g].slot) continue;
+        focar(g); tecla(SDLK_RETURN); montarLinhas();
+        if (linhaDe(key) >= 0) { focarChave(key); agoraMs += 1000; tecla(SDLK_RETURN); achou = 1; }
+        if (ver) tecla(SDLK_ESCAPE);
+        montarLinhas();
+      }
+      assert(achou && escolhidaEmb == i);
+    }
+    mais = ver = 0; }
+
   // 06/11: inside a language the top source is the automatic pick: embedded
   // ASS before SRT before PGS, and it is listed once.
   { nEmb = 3; nAdd = 1;
@@ -556,12 +611,73 @@ int main(void) {
     addon(2, "fr", "A", "", "https://h.invalid/f2"); addon(3, "en", "A", "", "https://h.invalid/e1");
     addon(4, "sv", "A", "", "https://h.invalid/s2");
     ling_local_legenda("en"); mais = 1; ver = 0; montarLinhas();
-    // en (preferred), then add-on languages by count (fr 2, sv 2 -> by name), Unknown, de (embedded only)
-    assert(nLinhasV == 3 + 5);
+    // en (preferred), then add-on languages by count (fr 2, sv 2 -> by name), Unknown, de (embedded only), then Buscar online
+    assert(nLinhasV == 3 + 5 + 1 && linhas[nLinhasV - 1].tipo == LR_BUSCAR);
     assert(mesmoGrupo(linhas[3].idioma, "en"));
     assert(linhas[4].n == 2 && linhas[5].n == 2 && !chaveIdioma(linhas[6].idioma)[0] && mesmoGrupo(linhas[7].idioma, "de"));
     mais = 0; }
 
-  puts("legendasui: identities, formats, kinds, full list, late arrivals, second-slot refusals, main/second language rules, Signs & Songs, second row in Recommended, offsets, AutoSync, settings, active-outside-recommendations, track titles OK");
+  // Same-count replacements, late MKV track numbers, and live-channel transitions.
+  {
+    char id[24];
+    nEmb = nAdd = 1;
+    faixa(0, 22, "pt", "Português", "S_TEXT/UTF8", 0);
+    addon(0, "en", "OpenSubtitles", "first.srt", "https://h.invalid/first.srt");
+    capturar();
+    assert(nCand == 2);
+    uint64_t antes = recAssinatura();
+    int c0 = copiasAdd;
+    for (int k = 0; k < 60; k++) capturar();
+    assert(copiasAdd == c0 && recAssinatura() == antes);
+    emb[0].numero = 33;
+    legendasui_id_embutida(&emb[0], id);
+    capturar();
+    assert(!strcmp(cand[0].id, id) && recAssinatura() != antes);
+    addon(0, "en", "OpenSubtitles", "new.srt", "https://h.invalid/new.srt");
+    capturar();
+    assert(nCand == 2 && !strcmp(cand[1].arquivo, "new.srt"));
+    c0 = copiasAdd;
+    canalAoVivo = 1; capturar();
+    assert(nCand == 1 && copiasAdd == c0);
+    montarLinhas();
+    assert(linhaDe("buscar") < 0 && linhaDe("m|online") < 0);
+    canalAoVivo = 0; capturar();
+    assert(nCand == 2 && copiasAdd == c0 + 1);
+    nAdd = 0; addVersao++; capturar();
+    assert(nCand == 1);
+  }
+
+  // F11-10: manual online subtitle search ("Buscar legendas online") updates in-place without closing.
+  {
+    BuscaMock bm = { 0, 0 };
+    LegendasBuscaProvider prov = { mockBuscar, mockBuscando, &bm };
+    char nome[96]; const char *id, *ic; int at, ap;
+    legendasui_definir_busca(&prov);
+    ling_local_legenda("pt"); ling_local_legenda2("en");
+    nEmb = 1; nAdd = 0;
+    faixa(0, 1, "pt", "Português", "S_TEXT/UTF8", 0);
+    legendasui_abrir();
+    assert(aberto && !mais && linhaDe("buscar") >= 0);
+    focarChave("buscar");
+    textoLinha(&linhas[foco], nome, sizeof nome, sub, sizeof sub, &id, &ic, &at, &ap);
+    assert(strstr(nome, "Buscar legendas online") && !ap);
+    assert(tecla(SDLK_RETURN) == LEGUI_TRATADO);
+    assert(aberto && bm.pedidos == 1);
+    textoLinha(&linhas[foco], nome, sizeof nome, sub, sizeof sub, &id, &ic, &at, &ap);
+    assert(strstr(nome, "Buscando legendas") && ap);
+    // Repeated OK while searching does not launch a duplicate request.
+    assert(tecla(SDLK_RETURN) == LEGUI_TRATADO && bm.pedidos == 1);
+    // Results arrive asynchronously -> list updates in-place with focus preserved and sheet open.
+    nAdd = 1; addon(0, "es", "OpenSubtitles", "Found.srt", "https://h.invalid/found.srt");
+    bm.emCurso = 0;
+    addVersao++;
+    montarLinhas();
+    assert(aberto && nCand == 2 && !strcmp(linhas[foco].chave, "buscar"));
+    textoLinha(&linhas[foco], nome, sizeof nome, sub, sizeof sub, &id, &ic, &at, &ap);
+    assert(strstr(nome, "Buscar legendas online") && !ap);
+    legendasui_definir_busca(NULL);
+  }
+
+  puts("legendasui: identities, formats, kinds, full list, late arrivals, second-slot refusals, main/second language rules, Signs & Songs, second row in Recommended, offsets, AutoSync, settings, active-outside-recommendations, track titles, manual online search and candidate cache OK");
   return 0;
 }

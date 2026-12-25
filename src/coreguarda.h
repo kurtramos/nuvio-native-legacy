@@ -16,6 +16,15 @@ void coreguarda_bloquear(void);
  * Logs one "[coreguard]" line. Call after the log is open and dados_iniciar. */
 void coreguarda_limpar(void);
 
+<<<<<<< 2a6f33c22
+||||||| 20df29935
+=======
+/* The working and app folders only, with no log line (coreguarda_limpar
+ * reports the total). Call BEFORE dados_iniciar: its write probe fails on a
+ * storage full of dumps and the session would fall back to another folder. */
+void coreguarda_limpar_cedo(void);
+
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 /* Ends the process with _exit(0) after flushing stdio, skipping atexit
  * handlers and library destructors. OpenSSL's exit cleanup freed data that a
  * detached network thread was still using (SIGSEGV in libcrypto after main

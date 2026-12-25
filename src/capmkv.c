@@ -172,6 +172,22 @@ double capmkv_creditos_ultimo(double dur) {
   if (b > 1.0 && dur > 1.0 && b > dur * 0.75 && dur - b >= CAPMKV_ULTIMO_FOLGA_S) return b;
   return 0.0;
 }
+
+// Implementacao FRACA de video_creditos_nomeado/ultimo (video.h): cobre alvo
+// sem versao propria e teste/ensaio que linka este arquivo sem backend — ali
+// `video_creditos` resolve para a versao local do ensaio (fraco-indefinido:
+// ausente, devolve 0 em vez de quebrar o link). O nomeado "cai" no composto
+// porque nao ha como separar sem o backend; o ultimo fica em 0 (conservador:
+// palpite nenhum em vez de palpite errado). webOS, .wgt, HTML5, .tpk e
+// Android tem a versao forte ao lado do proprio video_creditos.
+extern double video_creditos(void) __attribute__((weak));
+__attribute__((weak)) double video_creditos_nomeado(void) {
+  return video_creditos ? video_creditos() : 0.0;
+}
+__attribute__((weak)) double video_creditos_ultimo(double dur) {
+  (void)dur;
+  return 0.0;
+}
 double capmkv_creditos_ultimo_episodio(double dur) {
   double b = capmkv_creditos_ultimo(dur);
   return b > 1.0 && dur - b <= CAPMKV_ULTIMO_EPISODIO_MAX_S ? b : 0.0;

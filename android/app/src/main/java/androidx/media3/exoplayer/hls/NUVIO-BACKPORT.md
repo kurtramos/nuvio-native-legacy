@@ -1,8 +1,11 @@
 # Media3 1.8.0 HLS backport
 
 `HlsChunkSource.java` is copied from AndroidX Media 1.8.0 (Apache-2.0).
-Only the empty `segments` guard in `getNextMediaSequenceAndPartIndex` is
-backported from upstream: use trailing parts when no full segment exists.
+`getNextMediaSequenceAndPartIndex` uses the upstream empty `segments` guard.
+For an independent trailing part, use the playlist sequence plus the number
+of complete segments. With zero full segments, incrementing the clamped
+index would skip the first part and make `getNextSegmentHolder` read past
+the end of the empty list.
 
 Original: https://github.com/androidx/media/blob/1.8.0/libraries/exoplayer_hls/src/main/java/androidx/media3/exoplayer/hls/HlsChunkSource.java
 

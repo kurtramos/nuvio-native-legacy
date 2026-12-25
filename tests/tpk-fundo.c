@@ -24,6 +24,8 @@
 #include <string.h>
 #include <math.h>
 #include "video.h"
+int video_tocar_retomada(const char *, double, double);
+int video_retomada_inicial_estado(void);
 #include <SDL2/SDL.h>
 #include <stdlib.h>
 
@@ -34,6 +36,7 @@ int debrid_tb_link(int usenet, int item, int file, char *dst, unsigned n) {
 }
 const char *i18n(const char *s) { return s; }
 const char *ling_nome(const char *c) { return c; }
+const char *ling_do_player_tizen(const char *c) { return (c && !strcmp(c, "der")) ? "de" : c; }   // #1289, igual a linguas.c
 int ling_casa(const char *c, const char *p) { (void)c; (void)p; return 0; }
 const char *ling_audio(void) { return ""; }
 const char *ling_audio2(void) { return ""; }
@@ -48,6 +51,7 @@ void mkvass_aceitar_imagem(int sim) { (void)sim; }
 void nv_tpk_video_registrar(void (*)(const char *, const char *), void (*)(void), void (*)(int),
                             void (*)(int), void (*)(int), void (*)(int, int, int, int), int (*)(void));
 void nv_tpk_video_registrar_faixas(void (*)(int, int));
+void nv_tpk_video_registrar_busca_geracao(void (*)(int, unsigned));
 void nv_tpk_video_faixa(int tipo, int idx, const char *lingua);
 void nv_tpk_video_faixas_fim(int selAudio, int selLeg);
 void nv_tpk_video_evento(int tipo, int a, int b);
@@ -62,9 +66,10 @@ void video_escolher_audio(int i);
 void video_escolher_legenda(int i);
 void video_bombear(void);
 
-enum { EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_ERRO = 5, EV_BUSCOU = 11, EV_RETOMADA = 13, EV_INICIO = 14 };
+enum { EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_ERRO = 5, EV_BUSCOU = 11, EV_RETOMADA = 14, EV_INICIO = 15 };
 
 // The fake host counts what reaches it.
+int video_taxa_efetiva(void) { return 100; }   // video_modo.c (fora do teste)
 static int nAbrir, nPausar, ultPausa = -1, nBuscar, nExata, ultExata = -1, nMudo, ultMudo = -1, ultAudio = -1, ultLeg = -1;
 static char ultUrl[512], ultCab[2048];
 static int fakePosMs;
@@ -76,6 +81,8 @@ static void hAbrir(const char *u, const char *c) {
 static void hSem(void) {}
 static void hPausar(int p) { nPausar++; ultPausa = p; }
 static void hBuscar(int ms) { nBuscar++; (void)ms; }
+static unsigned ultGer;
+static void hBuscarGer(int ms, unsigned ger) { nBuscar++; (void)ms; ultGer = ger; }
 static void hInt(int v) { (void)v; }
 static void hJanela(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 static int  hPos(void) { return fakePosMs; }
@@ -110,7 +117,15 @@ static void tocarFilme(const char *url, int posMs) {
   nv_tpk_video_faixas_fim(0, 1);
   nv_tpk_video_evento(EV_TOCANDO, 0, 0);
   fakePosMs = posMs;
+#ifdef NV_TPK40
+  // The first-frame gate needs the host clock to move after Start. Advance it
+  // only in these first pumps; afterwards each scenario controls the clock.
+  bombearPor(20); fakePosMs += 60;
+  bombearPor(20); fakePosMs += 60;
+  bombearPor(60);
+#else
   bombearPor(100);
+#endif
   video_escolher_audio(1);
   video_escolher_legenda(0);
   bombearPor(1300);   // the subtitle write waits out the settle window
@@ -321,6 +336,32 @@ int main(void) {
   tocarFilme("http://x/outro.mp4", 30000);
   video_tpk_log_host("interrompido: ResourceConflict");   // on screen: a real takeover
   ok("another app takes the video on screen: still counted", video_conflito_recurso());
+  video_parar();
+
+  // --- 17. 2.1 host with seek generations: the exact seek of the return ----
+  // goes out as hEscolher(4) and its ack carries no generation (b == 0). It
+  // must still confirm, or the return waits RET_BUSCA_MS for nothing.
+  nv_tpk_video_registrar_busca_geracao(hBuscarGer);
+  tocarFilme("http://x/geracao.mp4", 700000);
+  zerarHost();
+  sairEVoltar(700000, -1.0);
+  hostReabre(-1, 1);
+  bombearPor(100);
+  ok("generations: exact seek sent from here", nExata == 1 && ultExata == 700000);
+  nv_tpk_video_evento(EV_BUSCOU, 700000, 0);
+  fakePosMs = 700000;
+  nv_tpk_video_evento(EV_PAUSADO, 1, 0);
+  bombearPor(200);   // well under RET_BUSCA_MS: only a confirmed ack lands it
+  ok("generations: the ack without generation confirms it (landed paused, sound back)",
+     nMudo == 1 && !video_tocando() && !video_busca_em_voo());
+  // A later seek of the person goes with a generation; an old b == 0 ack at
+  // the same point no longer confirms it, only its own ack does.
+  video_buscar(800.0);
+  ok("generations: the person's seek carries a generation", ultGer != 0 && video_busca_em_voo());
+  nv_tpk_video_evento(EV_BUSCOU, 800000, 0);
+  ok("generations: an ack without generation does not confirm it", video_busca_em_voo());
+  nv_tpk_video_evento(EV_BUSCOU, 800000, (int)ultGer);
+  ok("generations: its own ack confirms it", !video_busca_em_voo());
   video_parar();
 
   // ---- OPEN AT THE SAVED POINT (owner 18/11) -------------------------------

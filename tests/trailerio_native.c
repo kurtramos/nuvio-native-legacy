@@ -6,18 +6,26 @@
 #include "video.h"
 #include <assert.h>
 #include <stdlib.h>
+#include <string.h>
 
 static const char id[] = "tt33764258";
 static const char mp4[] = "https://video.example.net/trailer.mp4";
 static const char hls[] = "https://video.example.net/playlist.m3u8";
 static const char apple[] = "file:///tmp/apple-trailer.m3u8";
 static const char imdb[] = "https://video.example.net/imdb.mp4";
+static const char ytDash[] = "http://127.0.0.1:8102/mpd?token=deadbeef";
+static const char ytCard[] = "http://127.0.0.1:8102/stream?token=cafebabe&track=v";
 static Uint32 ticks = 100;
 static int request, result, cancels, opens, stops, active, playing, failed, ended;
-static int appleDone, imdbDone, mp4Mode, appleOpens, imdbOpens;
+static int appleDone, imdbDone, mp4Mode, appleOpens, imdbOpens, ytOpens;
 static const char *appleUrl, *imdbUrl;
+static int ytAtivo, ytPref, ytCarr, ytResp, ytMp4, ytFalhas;
+static const char *ytCurUrl;
+static const char ytNomeStr[] = "Deutscher Trailer";
 static double position, duration;
-static int seeks;
+static int seeks, emVoo;     // emVoo: the .tpk host has not acked the seek yet
+static double pedido;        // the last seek target asked of the host
+static const char imdbNome[] = "IMDb Trailer";
 static float uiScale = 1.0f, drawScale = 1.0f;
 static float barX, barY, barW, barScale;
 static GfxRect pauseButton;
@@ -75,7 +83,8 @@ void video_pausar(int p) { playing = !p; }
 double video_pos(void) { return position; }
 double video_duracao(void) { return duration; }
 double video_buffer_fim(void) { return duration; }
-void video_buscar(double seconds) { seeks++; position = seconds; }
+// In flight (.tpk), the host keeps reporting the OLD position until the ack.
+void video_buscar(double seconds) { seeks++; pedido = seconds; if (!emVoo) position = seconds; }
 void video_volume(int volume) { (void)volume; }
 void video_janela(int x, int y, int w, int h) {
   assert(x == 0 && y == 0 && w == 1920 && h == 1080);
@@ -88,6 +97,11 @@ int video_janela_pronta(void) { return 1; }
 #endif
 #ifdef NV_TPK
 static int tpkTrailer;
+<<<<<<< 2a6f33c22
+||||||| 20df29935
+=======
+int video_busca_em_voo(void) { return emVoo; }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int video_recorte_fonte_trailer(void) { return 0; }
 int video_tpk_cartao_cover(void) { return 0; }
 void video_tpk_cartao_marcar(int sim) { (void)sim; }
@@ -102,7 +116,9 @@ int video_tocar_trailerio(const char *url, int ehHls) {
 }
 int video_tocar(const char *url) {
   if (!strcmp(url, apple)) { assert(!mp4Mode); appleOpens++; }
-  else { assert(!strcmp(url, imdb) && mp4Mode); imdbOpens++; }
+  else if (!strcmp(url, imdb)) { assert(mp4Mode); imdbOpens++; }
+  else if (!strcmp(url, ytDash)) { assert(!mp4Mode); ytOpens++; }
+  else { assert(!strcmp(url, ytCard) && mp4Mode); ytOpens++; }
   failed = playing = ended = 0;
   active = 1;
   return 1;
@@ -117,8 +133,10 @@ void video_parar(void) {
 #endif
 }
 const char *trailerapple_url(const char *imdbId) { assert(!strcmp(imdbId, id)); return appleUrl; }
+// The full-screen frame (ZnzeM) asks the IMDb answer for the trailer's name.
 const char *trailerimdb_url(const char *imdbId, const char **name) {
-  assert(!strcmp(imdbId, id) && !name);
+  assert(!strcmp(imdbId, id));
+  if (name) *name = imdbUrl ? imdbNome : NULL;
   return imdbUrl;
 }
 int trailerapple_respondeu(const char *imdbId) { assert(!strcmp(imdbId, id)); return appleDone; }
@@ -147,6 +165,25 @@ int trailerio_resultado(TrailerioLista **lista) {
   return result;
 }
 void trailerio_cancelar(void) { if (request) { request = 0; cancels++; } }
+
+static int mockYtDisp(void) { return ytAtivo; }
+static const char *mockYtId(int k, int *pref, const char **nome, int *carr) {
+  if (pref) *pref = ytPref;
+  if (nome) *nome = ytNomeStr;
+  if (carr) *carr = ytCarr;
+  return k == 2 ? "cardTwoId11" : "dubbedId001";
+}
+static void mockYtPedir(const char *ytId) { (void)ytId; }
+static const char *mockYtUrl(const char *ytId, int *ehMp4) {
+  if (ehMp4) *ehMp4 = !strcmp(ytId, "cardTwoId11") ? 1 : ytMp4;
+  return !strcmp(ytId, "cardTwoId11") ? (ytResp ? ytCard : NULL) : ytCurUrl;
+}
+static int mockYtResp(const char *ytId) { (void)ytId; return ytResp; }
+static void mockYtFalhou(const char *url) {
+  (void)url;
+  ytFalhas++;
+  ytCurUrl = NULL;
+}
 
 int main(void) {
   GfxRect tela = { 0, 0, 1920, 1080 };
@@ -183,7 +220,7 @@ int main(void) {
   duration = 26.0;
   assert(trailer_evento(&left) && seeks == 1 && position == 0.0);
   assert(trailer_evento(&left) && seeks == 1 && position == 0.0);
-  assert(trailer_evento(&right) && seeks == 2 && position == 5.0 && playing);
+  assert(trailer_evento(&right) && seeks == 2 && position == 10.0 && playing);
   trailer_osd_desenhar("Test", 1.0f);
   assert(bars == 1 && buttons == 0);
 #ifdef NV_WEBOS
@@ -203,12 +240,31 @@ int main(void) {
   trailer_osd_desenhar("Test", 1.0f);
   assert(bars == 3);
 #endif
+<<<<<<< 2a6f33c22
   assert(trailer_evento(&right) && seeks == 3 && position == 10.0 && !playing);
+||||||| 20df29935
+  assert(trailer_evento(&right) && seeks == 3 && position == 10.0 && !playing);
+=======
+  assert(trailer_evento(&right) && seeks == 3 && position == 20.0 && !playing);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   position = 23.0;
   assert(trailer_evento(&right) && seeks == 4 && position == duration);
   right.key.repeat = 1;
   position = 10.0;
   assert(trailer_evento(&right) && seeks == 4 && position == 10.0);
+#ifdef NV_TPK
+  // Two quick presses before the host acks: the second stacks on the pending
+  // target (4 -> 14 -> 24), not on the stale position (which would ask 14 twice).
+  right.key.repeat = 0;
+  position = 4.0;
+  emVoo = 1;
+  assert(trailer_evento(&right) && seeks == 5 && pedido == 14.0 && position == 4.0);
+  assert(trailer_evento(&right) && seeks == 6 && pedido == 24.0);
+  assert(trailer_posicao() == 24.0);
+  emVoo = 0;
+  position = 10.0;
+  right.key.repeat = 1;
+#endif
   assert(trailer_evento(&ok) && !trailer_pausado() && playing);
   ticks += 3002;
   trailer_osd_desenhar("Test", 1.0f);
@@ -223,6 +279,7 @@ int main(void) {
   result = -1;
   trailer_atualizar(++ticks);
   assert(!trailer_aberto() && trailer_falhou() && opens == 2);
+  assert(trailer_sem_fonte() && !trailer_sem_fonte());   // nothing played: told once, for the YouTube card
 
   assert(trailer_abrir_trailerio(id, "movie", tela, 1, 0));
   result = 1;
@@ -253,9 +310,21 @@ int main(void) {
   assert(imdbOpens == 1 && !request && mp4Mode);
   playing = 1;
   trailer_atualizar(++ticks);
+  assert(trailer_evento(&ok) && trailer_pausado());
+#ifdef NV_TPK
+  position = 4.0;
+  emVoo = 1;
+  assert(trailer_evento(&left) && trailer_posicao() == 0.0);
+#endif
   failed = 1;
   trailer_atualizar(++ticks);
   assert(request && !active && !mp4Mode);
+  assert(!trailer_pausado() && !trailer_osd_visivel());
+  assert(trailer_fonte_tocando(NULL, 0, NULL) == -1);
+#ifdef NV_TPK
+  assert(trailer_posicao() == position);
+  emVoo = 0;
+#endif
   result = 1;
   trailer_atualizar(++ticks);
   assert(opens == 5 && !request);
@@ -282,6 +351,7 @@ int main(void) {
   ended = 1;
   trailer_atualizar(++ticks);
   assert(!trailer_aberto() && !request && !trailer_falhou());
+<<<<<<< 2a6f33c22
 
   // Full-screen order with IMDb first (the .tpk default, trailerfonte.c):
   // IMDb, then Apple TV, then Trailerio. Without sound Apple TV stays first.
@@ -329,5 +399,137 @@ int main(void) {
     assert(trailer_abrir_trailerio(id, "movie", tela, 1, 0));
     assert(request && !active && appleOpens == a0 + 5);
     assert(trailer_evento(&back) && !trailer_aberto() && !request);
+||||||| 20df29935
+=======
+  assert(!trailer_sem_fonte());
+
+  // Full-screen order with IMDb first (the .tpk default, trailerfonte.c):
+  // IMDb, then Apple TV, then Trailerio. Without sound Apple TV stays first.
+  trailerfonte_definir_imdb_primeiro_cheia(1);
+  appleUrl = apple;
+  imdbUrl = imdb;
+  {
+    const int a0 = appleOpens, i0 = imdbOpens, o0 = opens;
+    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 1));
+    trailer_atualizar(++ticks);
+    char nome[96];
+    int k = 0;
+    assert(imdbOpens == i0 + 1 && appleOpens == a0 && mp4Mode && !request);
+    // The frame names what plays NOW, on every fallback step (Automatic).
+    assert(trailer_fonte_tocando(nome, sizeof nome, &k) == TRF_IMDB && !strcmp(nome, imdbNome) && k < 0);
+    failed = 1;
+    trailer_atualizar(++ticks);
+    assert(appleOpens == a0 + 1 && imdbOpens == i0 + 1 && !mp4Mode && !request);
+    assert(trailer_fonte_tocando(nome, sizeof nome, &k) == TRF_APPLE && !nome[0]);
+    failed = 1;
+    trailer_atualizar(++ticks);
+    assert(request && !active);
+    result = 1;
+    trailer_atualizar(++ticks);
+    assert(opens == o0 + 1 && !request);
+    assert(trailer_fonte_tocando(nome, sizeof nome, &k) == TRF_TRAILERIO && !nome[0]);
+    assert(trailer_evento(&back) && !trailer_aberto());
+
+    assert(trailer_abrir_trailerio(id, "movie", tela, 0, 1));
+    trailer_atualizar(++ticks);
+    assert(appleOpens == a0 + 2 && imdbOpens == i0 + 1);
+    assert(trailer_evento(&back) && !trailer_aberto());
+
+    // A muted Apple TV background trailer: with IMDb first and sound, the
+    // Trailer button opens IMDb instead of keeping the silent Apple stream.
+    trailer_abrir(apple, tela, 0, 0);
+    assert(appleOpens == a0 + 3 && trailer_aberto() && !trailer_cheia());
+    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 1));
+    trailer_atualizar(++ticks);
+    assert(imdbOpens == i0 + 2 && appleOpens == a0 + 3 && trailer_cheia());
+    assert(trailer_evento(&back) && !trailer_aberto());
+    // Apple TV first (webOS, Android): the same trailer keeps playing.
+    trailerfonte_definir_imdb_primeiro_cheia(0);
+    trailer_abrir(apple, tela, 0, 0);
+    assert(trailer_fonte_tocando(NULL, 0, NULL) == -1);   // the direct path: its caller names it
+    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 1));
+    trailer_atualizar(++ticks);
+    assert(appleOpens == a0 + 4 && imdbOpens == i0 + 2 && trailer_cheia() && trailer_com_som());
+    // PROMOTED (the autoplay keeps playing): the frame still knows the source.
+    assert(trailer_fonte_tocando(nome, sizeof nome, &k) == TRF_APPLE);
+    assert(trailer_evento(&back) && !trailer_aberto());
+    // The Trailerio setting never keeps an Apple TV or IMDb trailer.
+    trailer_abrir(apple, tela, 0, 0);
+    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 0));
+    assert(request && !active && appleOpens == a0 + 5);
+    assert(trailer_evento(&back) && !trailer_aberto() && !request);
+  }
+
+  // Local YouTube resolver hooks (Vetro trailer-resolver on port 8102):
+  {
+    static const TrailerYtLocal ytHooks = {
+      mockYtDisp, mockYtId, mockYtPedir, mockYtUrl, mockYtResp, mockYtFalhou
+    };
+    char nome[96];
+    int k = -1;
+    const int a0 = appleOpens, i0 = imdbOpens, y0 = ytOpens, o0 = opens;
+    trailer_definir_yt_local(&ytHooks);
+    trailerfonte_definir_imdb_primeiro_cheia(1);
+    appleUrl = apple; appleDone = 1;
+    imdbUrl = imdb; imdbDone = 1;
+    ytAtivo = 1; ytPref = 1; ytCarr = 0; ytResp = 0; ytMp4 = 0; ytCurUrl = ytDash; ytFalhas = 0;
+
+    // 1) Dubbed YouTube waits while local resolver is in flight, opens first,
+    //    and falls back to IMDb -> Apple -> Trailerio on playback error.
+    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 1));
+    trailer_atualizar(++ticks);
+    assert(ytOpens == y0 && imdbOpens == i0 && !active);
+    ytResp = 1;
+    trailer_atualizar(++ticks);
+    assert(ytOpens == y0 + 1 && imdbOpens == i0 && !mp4Mode);
+    assert(trailer_fonte_tocando(nome, sizeof nome, &k) == TRF_YOUTUBE &&
+           !strcmp(nome, ytNomeStr) && k == 0);
+    failed = 1;
+    trailer_atualizar(++ticks);
+    assert(ytFalhas == 1 && imdbOpens == i0 + 1 && mp4Mode);
+    assert(trailer_evento(&back) && !trailer_aberto());
+
+    // 2) Non-dubbed Automatic order: IMDb -> Apple -> YouTube -> Trailerio.
+    ytPref = 0; ytResp = 1; ytCurUrl = ytDash;
+    appleUrl = NULL; imdbUrl = NULL;
+    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 1));
+    trailer_atualizar(++ticks);
+    assert(ytOpens == y0 + 2 && opens == o0);
+    assert(trailer_evento(&back) && !trailer_aberto());
+
+    // 3) Background YouTube autoplay promoted cleanly to fullscreen.
+    trailer_abrir(ytDash, tela, 0, 0);
+    assert(ytOpens == y0 + 3 && trailer_aberto() && !trailer_cheia());
+    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 1));
+    assert(trailer_cheia() && trailer_com_som() && ytOpens == y0 + 3);
+    assert(trailer_fonte_tocando(nome, sizeof nome, &k) == TRF_YOUTUBE && k == 0);
+    assert(trailer_evento(&back) && !trailer_aberto());
+
+    // 4) Specific trailer card k=2 resolves asynchronously via trailer_abrir_yt_local.
+    ytResp = 0;
+    assert(trailer_abrir_yt_local(2, tela, 1));
+    trailer_atualizar(++ticks);
+    assert(trailer_aberto() && trailer_cheia() && !trailer_mostra_video() && ytOpens == y0 + 3);
+    ytResp = 1;
+    trailer_atualizar(++ticks);
+    assert(ytOpens == y0 + 4 && mp4Mode);
+    assert(trailer_fonte_tocando(nome, sizeof nome, &k) == TRF_YOUTUBE && k == 2);
+    assert(trailer_evento(&back) && !trailer_aberto());
+
+    // 5) Prepare stall (> 8 s) on local YouTube stream invalidates URL and falls back to IMDb.
+    ytPref = 1; ytResp = 1; ytCurUrl = ytDash; ytMp4 = 0;
+    appleUrl = apple; imdbUrl = imdb;
+    assert(trailer_abrir_trailerio(id, "movie", tela, 1, 1));
+    trailer_atualizar(++ticks);
+    assert(ytOpens == y0 + 5 && imdbOpens == i0 + 1);
+    ticks += 8000;
+    trailer_atualizar(ticks);
+    assert(ytFalhas == 2 && imdbOpens == i0 + 2 && mp4Mode);
+    assert(trailer_evento(&back) && !trailer_aberto());
+
+    trailer_definir_yt_local(NULL);
+    ytAtivo = 0;
+    (void)a0;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
 }

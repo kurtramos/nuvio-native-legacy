@@ -30,6 +30,7 @@ time_t debrid_test_time(time_t *dst) {
 
 #define K_RD "CHAVE-RD-SEGREDO-1"
 #define K_TB "CHAVE-TB-SEGREDO-2"
+#define K_TB_B "OUTRA-CHAVE-TB-DETALHE"
 #define K_PM "CHAVE-PM-SEGREDO-3"
 #define K_AD "CHAVE-AD-SEGREDO-4"
 #define K_AD_LOCAL "CHAVE-AD-LOCAL-5"
@@ -45,13 +46,14 @@ static char  ctCriarTB[120];                   // Content-Type do createtorrent
 static char  urlRequestdl[900];                // a URL com o token na query
 static char  corpoCacheCheckPM[600], corpoDirectdlPM[600];
 static int   bateuTB[4];        // checkcached, createtorrent, mylist, requestdl
+static int restaurando, controles, criacoesFixas;
 static int   bateuPM[2];        // cache/check, directdl
 static int   loteTB, lotePM;    // list cache checks
 static int   bateuRDUnrestrict, rdListas, adListas;
 static char  corpoUnrestrictRD[2000];
 static int   pedidosServico[DEBRID_N];
 static int contaModo, contaPedidos[3]; // 0 active, 1 expired, 2 bad key, 3 malformed, 4 offline, 5 free
-static int contaTrocarChave;
+static int contaTrocarChave, contaTrocarPerfil;
 static char *contaResposta(int q, const char *const *cab, const char *corpo, int *st) {
   static const char *ids[] = { "rd", "tb", "pm" };
   static const char *modos[] = { "active", "expired", "badkey", "", "", "free" };
@@ -60,6 +62,10 @@ static char *contaResposta(int q, const char *const *cab, const char *corpo, int
   if (contaTrocarChave) {
     contaTrocarChave = 0;
     debrid_definir_chave(debrid_servico_id(q), q == DEBRID_RD ? K_RD "2" : q == DEBRID_TB ? K_TB "2" : K_PM "2");
+  }
+  if (contaTrocarPerfil) {
+    contaTrocarPerfil = 0;
+    debrid_abrir_sessao(42);
   }
   if (q == DEBRID_PM) assert(corpo && strstr(corpo, "apikey=" K_PM));
   else assert(cab && cab[0] && strstr(cab[0], q == DEBRID_RD ? K_RD : K_TB));
@@ -110,6 +116,7 @@ static int  adSeqStatus[8], adNSeq, adIdxStatus;   // statusCode em cada olhada
 static int  bateuAD[8];         // upload, status, files, unlock, delete, user, delayed
 static char adAuthVisto[200], adUrlVista[400], adCorpoUnlock[900];
 static int  adUserPremium = 1, adUserRuim;
+static int  adPastaLonga;      // files answers with a path longer than the readers hold
 static int  adOrdem[16], adNOrdem;
 static void adRegistra(int rota) { if (adNOrdem < 16) adOrdem[adNOrdem++] = rota; bateuAD[rota]++; }
 static char *adResp(const char *url, const char *const *cab, const char *corpo, int *st) {
@@ -159,6 +166,14 @@ static char *adResp(const char *url, const char *const *cab, const char *corpo, 
   if (strstr(url, "/v4/magnet/files")) {
     adRegistra(2);
     assert(strstr(corpo, "id%5B%5D=555"));
+    if (adPastaLonga) {   // two folders of 350 bytes each: the path alone passes the readers' 600
+      char lon[351], *b = malloc(2000);
+      memset(lon, 'p', 350); lon[350] = 0;
+      snprintf(b, 2000, "{\"status\":\"success\",\"data\":{\"magnets\":[{\"id\":\"555\",\"files\":["
+        "{\"n\":\"%s\",\"e\":[{\"n\":\"%s\",\"e\":["
+        "{\"n\":\"Show.S02E05.1080p.mkv\",\"s\":1900000000,\"l\":\"https:\\/\\/alldebrid.com\\/f\\/BBB\"}]}]}]}]}}", lon, lon);
+      return b;
+    }
     return dup2s("{\"status\":\"success\",\"data\":{\"magnets\":[{\"id\":\"555\",\"files\":["
       "{\"n\":\"Show.S02\",\"e\":["
         "{\"n\":\"Show.S02E04.1080p.mkv\",\"s\":2000000000,\"l\":\"https:\\/\\/alldebrid.com\\/f\\/AAA\"},"
@@ -175,11 +190,11 @@ static char *adResp(const char *url, const char *const *cab, const char *corpo, 
   }
   if (strstr(url, "/v4/magnet/delete")) { adRegistra(4); return dup2s("{\"status\":\"success\",\"data\":{}}"); }
   if (strstr(url, "/v4/user")) {
-    adRegistra(5);
+    bateuAD[5]++;
     if (adUserRuim) return dup2s("{\"status\":\"error\",\"error\":{\"code\":\"AUTH_BAD_APIKEY\",\"message\":\"bad\"}}");
     return dup2s(adUserPremium
       ? "{\"status\":\"success\",\"data\":{\"user\":{\"username\":\"fulano-segredo\",\"email\":\"f@x.com\","
-        "\"isPremium\":true,\"premiumUntil\":1798761600}}}"
+        "\"isPremium\":true,\"premiumUntil\":4070908800}}}"
       : "{\"status\":\"success\",\"data\":{\"user\":{\"username\":\"fulano-segredo\",\"isPremium\":false,\"premiumUntil\":0}}}");
   }
   return dup2s("{}");
@@ -214,8 +229,18 @@ char *rede_postar_st(const char *url, int s, const char *const *cab,
       return dup2s("{\"download\":\"https://x.download.real-debrid.com/d/QQ/Show.S02E05.mkv\","
                    "\"filename\":\"Show.S02E05.mkv\"}"); }
   }
-  // --- TorBox: createtorrent e o unico POST
   if (strstr(url, "api.torbox.app")) {
+    if (restaurando) {
+      assert(cab && cab[0] && !strcmp(cab[0], "Authorization: Bearer " K_TB));
+      if (strstr(url, "/torrents/controltorrent")) {
+        assert(strstr(corpo, "\"torrent_id\":77") && strstr(corpo, "\"operation\":\"delete\""));
+        controles++;
+        debrid_definir_chave_local("torbox", K_TB_B);
+        *st = restaurando == 1 ? 200 : 503;
+        return dup2s("{\"success\":true,\"error\":\"" K_TB "\",\"detail\":\"" K_TB_B "\"}");
+      }
+      criacoesFixas++;
+    }
     assert(strstr(url, "/v1/api/torrents/createtorrent"));
     snprintf(ctCriarTB, sizeof ctCriarTB, "%s", ct);
     // o corpo e multipart de verdade, com os dois campos que a API pede
@@ -276,8 +301,14 @@ char *rede_postar_st(const char *url, int s, const char *const *cab,
 
 char *rede_baixar_st(const char *url, int s, const char *const *cab, int *st) {
   (void)s; *st = 200;
+  if (!strcmp(url, "https://api.torbox.app/v1/api/stream/createstream?id=42")) {
+    assert(s == 17 && cab && cab[0] && !cab[1]);
+    assert(!strcmp(cab[0], "Authorization: Bearer " K_TB));
+    return dup2s("{\"success\":true}");
+  }
   if (strstr(url, "/rest/1.0/user")) return contaResposta(DEBRID_RD, cab, NULL, st);
   if (strstr(url, "/user/me?settings=false")) return contaResposta(DEBRID_TB, cab, NULL, st);
+  if (strstr(url, "api.alldebrid.com/v4/user")) return adResp(url, cab, NULL, st);
   registrarServico(url);
 
   if (strstr(url, "api.alldebrid.com")) return adResp(url, cab, NULL, st);
@@ -294,6 +325,12 @@ char *rede_baixar_st(const char *url, int s, const char *const *cab, int *st) {
       "{\"id\":2,\"path\":\"/Show.S02E04.1080p.mkv\",\"bytes\":2000000000,\"selected\":1},"
       "{\"id\":3,\"path\":\"/Show.S02E05.1080p.mkv\",\"bytes\":1900000000,\"selected\":1}],"
       "\"links\":[\"https://real-debrid.com/d/L4\",\"https://real-debrid.com/d/L5\"]}");
+  if (strstr(url, "real-debrid.com") && strstr(url, "torrents/info/RDL2"))
+    return strdup("{\"id\":\"RDL2\",\"status\":\"downloaded\",\"files\":["
+      "{\"id\":1,\"path\":\"/Season 1/video.mkv\",\"bytes\":2100000000,\"selected\":1},"
+      "{\"id\":2,\"path\":\"/Season 2/video.mkv\",\"bytes\":2000000000,\"selected\":1},"
+      "{\"id\":3,\"path\":\"/Extras/Season 2/video.mkv\",\"bytes\":2200000000,\"selected\":1}],"
+      "\"links\":[\"https://real-debrid.com/d/S1\",\"https://real-debrid.com/d/S2\",\"https://real-debrid.com/d/S3\"]}");
   if (strstr(url, "real-debrid.com") && strstr(url, "torrents/info/GONE")) { *st = 404; return strdup("{\"error\":\"unknown_ressource\"}"); }
   if (strstr(url, "real-debrid.com")) {
     assert(strstr(url, "torrents/info/ABC123"));
@@ -321,6 +358,7 @@ char *rede_baixar_st(const char *url, int s, const char *const *cab, int *st) {
       return dup2s("{\"success\":true,\"data\":[{\"name\":\"x\",\"hash\":\"ccccccccccccccccccccccccccccccccccccccc9\"}]}");
     }
     if (strstr(url, "torrents/checkcached")) {
+      if (restaurando) assert(cab && cab[0] && !strcmp(cab[0], "Authorization: Bearer " K_TB));
       bateuTB[0]++;
       // hash SEMPRE em minusculas: o teste manda "DEADBEEF" e a API compara texto
       assert(strstr(url, "hash=deadbeef") && strstr(url, "format=list"));
@@ -859,6 +897,7 @@ static void alldebrid(void) {
   assert(debrid_resolver("DEADBEEF", -1, url, sizeof url));
   assert(!strcmp(url, "https://s1.debrid.it/dl/UNL5/Show.S02E05.mkv"));
   assert(adNOrdem == 4 && adOrdem[0] == 0 && adOrdem[1] == 1 && adOrdem[2] == 2 && adOrdem[3] == 3);
+  assert(bateuAD[5] == 1);
   assert(!strcmp(adAuthVisto, "Authorization: Bearer " K_AD));     // chave no cabecalho
   // o link do arquivo (\/ do JSON ja desfeito) vai urlencoded ao unlock
   assert(strstr(adCorpoUnlock, "link=https%3A%2F%2Falldebrid.com%2Ff%2FBBB"));
@@ -868,6 +907,7 @@ static void alldebrid(void) {
   adZera(0, 4, -1, -1); url[0] = 0; debrid_definir_episodio(0, 0);
   assert(debrid_resolver("deadbeef", -1, url, sizeof url));
   assert(strstr(url, "UNL4"));
+  assert(bateuAD[5] == 0);
   OK("AllDebrid: filme escolhe o maior video");
 
   // fileIdx do addon (indice 1 na lista plana = E05) vence o maior
@@ -875,6 +915,12 @@ static void alldebrid(void) {
   assert(debrid_resolver("deadbeef", 1, url, sizeof url));
   assert(strstr(url, "UNL5"));
   OK("AllDebrid: fileIdx escolhe o arquivo");
+
+  // folders too long for the readers' buffer: the file name still arrives whole
+  adZera(0, 4, -1, -1); url[0] = 0; debrid_definir_episodio(2, 5); adPastaLonga = 1;
+  r = debrid_resolver("deadbeef", -1, url, sizeof url); adPastaLonga = 0;
+  assert(r && strstr(url, "UNL5"));
+  OK("AllDebrid: path longer than 600 bytes keeps the file playable");
 
   // status em processamento e depois pronto (ready no upload, status 2 -> 4):
   // uma espera de 1 s e segue
@@ -1012,10 +1058,15 @@ static void alldebridTeste(void) {
   assert(!strcmp(msg, "premium") && data[2] == '/' && data[5] == '/' && strlen(data) == 10);
   assert(!strstr(msg, "fulano") && !strstr(data, "fulano"));
   assert(strstr(adUrlVista, "/v4/user") && !strcmp(adAuthVisto, "Authorization: Bearer " K_AD_LOCAL));
+  assert(debrid_testar_alldebrid(msg, sizeof msg, data, sizeof data) && bateuAD[5] == 1);
+  time_t consultado = contaAgora;
   adUserPremium = 0;
+  contaAgora += 301;
   assert(!debrid_testar_alldebrid(msg, sizeof msg, data, sizeof data) && !strcmp(msg, "conta sem premium"));
   adUserPremium = 1; adUserRuim = 1;
+  contaAgora += 301;
   assert(!debrid_testar_alldebrid(msg, sizeof msg, data, sizeof data) && !strcmp(msg, "chave recusada"));
+  contaAgora = consultado;
   adUserRuim = 0;
   debrid_definir_chave_local("alldebrid", "");
   debrid_esquecer();
@@ -1273,9 +1324,30 @@ static void contas(void) {
     assert(!debrid_sem_plano());
     contaModo = 0;
     assert(debrid_testar_conta(q, msg, sizeof msg, data, sizeof data));
+    // A mesma chave local tambem precisa descartar o resultado do perfil anterior.
+    debrid_abrir_sessao(42); debrid_definir_chave_local(ids[q], keys[q]);
+    contaModo = 1; contaTrocarPerfil = 1;
+    DebridStatusConta status;
+    assert(!debrid_testar_conta(q, msg, sizeof msg, data, sizeof data));
+    assert(!debrid_status_cache(q, &status) && !debrid_sem_plano());
+    assert(debrid_origem(ids[q]) == 2);
+    debrid_definir_chave_local(ids[q], "");
   }
   contaModo = 0; debrid_esquecer();
   OK("contas RD/TB/PM: fixtures active/expired/badkey, cache, offline, play e troca de chave");
+}
+
+static void torboxStream(void) {
+  char texto[] = "token=" K_TB "&key=" K_TB;
+  int st = 500;
+  debrid_esquecer();
+  assert(!debrid_tb_api_get("stream/createstream?id=42", 17, &st) && !st);
+  debrid_definir_chave("torbox", K_TB);
+  char *resposta = debrid_tb_api_get("stream/createstream?id=42", 17, &st);
+  assert(st == 200 && resposta && !strcmp(resposta, "{\"success\":true}"));
+  free(resposta);
+  debrid_tb_redigir(texto);
+  assert(!strcmp(texto, "token=***&key=***"));
 }
 
 static void airlock(void) {
@@ -1368,6 +1440,16 @@ static void contasAdRd(void) {
   assert(!debrid_conta_link(DEBRID_RD, "RDL1", "Show.S02E03.1080p.mkv", 2100000000ULL, -1, url, sizeof url) && !url[0]);
   assert(!debrid_conta_link(DEBRID_RD, "GONE", "Show.S02E05.1080p.mkv", 0, -1, url, sizeof url));
   OK("Real-Debrid fresh link of a selected file only; an unselected one is not served");
+  // two folders with the same file name: the folder decides, then the size
+  assert(debrid_conta_link(DEBRID_RD, "RDL2", "Season 2/video.mkv", 0, -1, url, sizeof url));
+  assert(strstr(corpoUnrestrictRD, "%2Fd%2FS2"));
+  assert(debrid_conta_link(DEBRID_RD, "RDL2", "Extras/Season 2/video.mkv", 0, -1, url, sizeof url));
+  assert(strstr(corpoUnrestrictRD, "%2Fd%2FS3"));
+  assert(debrid_conta_link(DEBRID_RD, "RDL2", "Season 1/video.mkv", 0, -1, url, sizeof url));
+  assert(strstr(corpoUnrestrictRD, "%2Fd%2FS1"));
+  assert(debrid_conta_link(DEBRID_RD, "RDL2", "video.mkv", 2000000000ULL, -1, url, sizeof url));
+  assert(strstr(corpoUnrestrictRD, "%2Fd%2FS2"));
+  OK("Real-Debrid same file name in two folders: the folder or the size picks the file");
 
   // the account hit is remembered: resolving the hash reuses RDL1, no addMagnet
   corpoAddRD[0] = 0; bateuRDUnrestrict = 0;
@@ -1383,6 +1465,32 @@ static void contasAdRd(void) {
   tbEmCache = 0; assert(debrid_tb_em_cache(H40) == 0);
   OK("TorBox cache check works outside a search (the recovery's thread)");
   debrid_definir_chave_local("alldebrid", "");
+}
+
+static void restaurarNaOrigem(void) {
+  char original[200];
+  uint64_t sessao;
+  debrid_abrir_sessao(991);
+  debrid_definir_chave("torbox", K_TB);
+  tbEmCache = 1;
+  for (int caso = 1; caso <= 2; caso++) {
+    unsigned conta = debrid_tb_geracao();
+    restaurando = caso;
+    assert(debrid_tb_chave_sessao(original, sizeof original, &sessao));
+    assert(sessao == 991 && debrid_tb_sessao_atual(sessao) && !strcmp(original, K_TB));
+    assert(debrid_tb_apagar_com_chave(77, original) == (caso == 1));
+    assert(debrid_tb_geracao() != conta && debrid_tb_sessao_atual(sessao));
+    assert(debrid_tb_em_cache_com_chave(H40, original) == 1);
+    tbCriar403 = caso == 2;
+    assert(debrid_tb_adicionar_com_chave(H40, original) == (caso == 1 ? 77 : -1));
+    assert(tbSoCache && controles == caso && criacoesFixas == caso);
+    debrid_definir_chave_local("torbox", "");
+  }
+  restaurando = tbCriar403 = 0;
+  debrid_abrir_sessao(992);
+  assert(!debrid_tb_sessao_atual(sessao));
+  assert(!debrid_tb_chave_sessao(original, sizeof original, &sessao) && !original[0]);
+  OK("TorBox restaura com a chave original mesmo depois da troca local");
 }
 
 int main(void) {
@@ -1436,8 +1544,10 @@ int main(void) {
   negativaParcial();
   servicoEspecifico();
   parser();
+  torboxStream();
   airlock();
   contasAdRd();
+  restaurarNaOrigem();
 
   fflush(stdout);
   assert(dup2(velho, 1) >= 0);
@@ -1455,9 +1565,11 @@ int main(void) {
   // oferece outro jeito — ela nao pode vazar por um printf de diagnostico.
   assert(!strstr(capt, K_RD));
   assert(!strstr(capt, K_TB));
+  assert(!strstr(capt, K_TB_B));
   assert(!strstr(capt, K_PM));
   assert(!strstr(capt, "CHAVE-AD"));               // AllDebrid: conta, "2" e local
   assert(!strstr(capt, "fulano-segredo"));         // nem o usuario da conta
+  assert(!strstr(capt, "f@x.com"));
   assert(!strstr(capt, "token="));
   assert(strstr(urlRequestdl, "token=" K_TB));   // o teste de fato passou por la
   // nem o caminho das URLs resolvidas dos tres servicos
@@ -1491,6 +1603,25 @@ int main(void) {
   assert(strstr(capt, "[debrid] TorBox: deadbeef baixando no TorBox (37%, estado=downloading)"));
   assert(strstr(capt, "[partes] TorBox airlock on (torrent): HTTP 403, error=PLAN_RESTRICTED_FEATURE"));
   OK("corpo do 403 no log, sem a chave");
+
+  {
+    char msg[64] = "", dt[16] = "";
+    int st = 0;
+    debrid_habilitar(0);
+    assert(debrid_ativo() == 0);
+    assert(debrid_tb_disponivel() == 0);
+    assert(debrid_tb_mylist(0, 0, 1, 1, &st) == NULL);
+    assert(!debrid_tb_api_get("stream/createstream?id=42", 17, &st) && !st);
+    assert(debrid_tb_link(0, 1, 0, msg, sizeof msg) == 0);
+    assert(debrid_tb_adicionar("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef") == -1);
+    assert(debrid_tb_airlock(0, 1, 1, msg, sizeof msg) == 0);
+    assert(debrid_testar_conta(DEBRID_RD, msg, sizeof msg, dt, sizeof dt) == 0);
+    assert(strstr(msg, "desligado"));
+    assert(debrid_testar_alldebrid(msg, sizeof msg, dt, sizeof dt) == 0);
+    assert(strstr(msg, "desligado"));
+    debrid_habilitar(1);
+    OK("debrid_habilitar(0) desliga tb_*, testar_conta e alldebrid");
+  }
 
   puts("debrid: tudo ok");
   return 0;

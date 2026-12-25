@@ -13,6 +13,7 @@ typedef struct {
   uint64_t range_short_reads;
   uint64_t range_blocked_ns; /* Time the demux worker actually waits for ranges. */
 } DtsEngineMetrics;
+void dts_engine_ring(DtsEngine *, long long *ahead, long long *pos);
 void dts_engine_metrics(DtsEngine *, DtsEngineMetrics *out);
 void dts_engine_ring(DtsEngine *, long long *ahead, long long *pos);
 /* Samsung remux readers: rings alive now and the most alive at once since the
@@ -22,22 +23,21 @@ typedef struct { int alive, peak; long long bytes, peak_bytes; } DtsEngineRings;
 void dts_engine_rings(DtsEngineRings *out, int reset_peak);
 /* Output for the next open: 1 = AC3 5.1 640 kbps, 0 = stereo AAC (default). */
 void dts_engine_set_ac3(int on);
-/* Validated 1..4, snapshotted per engine/source. Defaults: conversion 4,
- * ordinary native HTTP cache 1 (the unchanged sequential streaming reader). */
-void dts_engine_set_http_workers(int workers);
-void dts_engine_set_source_workers(int workers);
+/* Donor-only policy, snapshotted at engine creation (including header probes).
+ * Independent of Batch B dts_engine_audio_route: native/DV routing stays there. */
+void dts_engine_set_external_dts_off(int on);
+void dts_engine_set_normalize(int on);
 /* Samsung remux only: ring of the single-connection reader, in MiB (8..32,
  * default 32), for rings allocated after the call. webOS never calls it. */
 void dts_engine_set_ring_mib(int mib);
 /* Range read-ahead of dts_engine_open for engines opened after the call, in
  * MiB (Settings > Buffer size): 0 = default (32 MiB), else 4 MiB ranges. */
 void dts_engine_set_ahead_mib(int mib);
-/* Test option: conversion opened after this reads over one continuous HTTP
- * request (ring = buffer size) instead of range requests. */
-void dts_engine_set_conversion_stream(int on);
-/* Settings > DTS "Off": no DTS track is selected or converted. */
-void dts_engine_set_dts_off(int on);
-int dts_engine_dts_off(void);
+/* HTTP connections (1..4) for sources opened after the call. Conversion:
+ * 1 = one continuous request (Standard), 2..4 = range lanes (default 4).
+ * Native cache (dts_engine_source_create): 1 = sequential (default). */
+void dts_engine_set_http_workers(int n);
+void dts_engine_set_source_workers(int n);
 /* Measured payload for native HTTP and conversion read-ahead. Native capacity
  * is the allocated ring; conversion capacity includes its active range plus
  * the queued range budget. Conversion snapshots must be taken on the engine's
@@ -46,12 +46,17 @@ typedef struct {
   int64_t ready_bytes, capacity_bytes, position, total;
   int64_t contiguous_bytes; /* Ready bytes up to the first missing range. */
   int http_workers; /* Pinned session download limit, not live TCP connections. */
+#ifdef NV_WEBOS_HLS_TEST
   uint64_t received_bytes; /* Input payload received since open (stream and audio-only readers). */
+#endif
 } DtsBufferInfo;
 void dts_engine_buffer_info(DtsEngine *, DtsBufferInfo *);
 DtsEngine *dts_engine_source_create(const char *url, const char *headers, int mib);
 /* pending_fd: replacement listener, or -1 for a non-preemptible read. */
 int dts_engine_source_read(DtsEngine *, int64_t offset, unsigned char *data, int n, int pending_fd);
+/* Stop the one-off validation stream after startup probing, keeping size and
+ * final-address metadata; the first playback read chooses its real offset. */
+void dts_engine_source_reset_stream(DtsEngine *);
 int64_t dts_engine_source_total(DtsEngine *);
 DtsEngine *dts_engine_create(void);
 int dts_engine_available(void);
@@ -65,11 +70,22 @@ void dts_engine_dv(DtsEngine *, int enabled);
 void dts_engine_dv_audio(DtsEngine *, int mode);
 /* Explicit opt-in before open: P7 conversion and webOS recovery. Default off. */
 void dts_engine_allow_p7(DtsEngine *, int enabled);
+/* Device-local opt-in; only the webOS experimental build implements this. */
+void dts_engine_mp4_test(DtsEngine *, int enabled);
+int dts_engine_hdr10_base(DtsEngine *);
 /* Snapshot before open; P7 RPU only, no extra video or HTTP buffers. */
 void dts_engine_p7_mapping(DtsEngine *, int enabled);
-/* Strict experimental dual-track P7 MP4 open; never enabled for MKV or native
- * P5/P8 playback. Only the test build implements this device-local opt-in. */
-void dts_engine_mp4_test(DtsEngine *, int enabled);
+/* Snapshot before open (dts_audio_codec.h): TrueHD conversion allowed, fixed
+ * DV audio (0 pass through, 1 AAC stereo, 2 AC-3 5.1), DTS row Off. */
+void dts_engine_audio_route(DtsEngine *, int truehd, int fixed, int dts_off);
+/* Next-session opt-in probe: when it accepts a 48 kHz DTS core outside the
+ * Dolby Vision path, the engine sends it as IEC-61937 stereo PCM. NULL or 0
+ * keeps the normal conversion path. */
+int dts_engine_receiver_core(DtsEngine *, int (*probe)(void), int core, double target);
+/* Opt-in (#605): strip SMPTE ST 2094-40 (HDR10+) SEI from HEVC packets of
+ * the next open (raw BUFFERSTREAM feed), so TVs without HDR10+ decode it as
+ * plain HDR10. Static mastering display / content light SEI is kept. */
+void dts_engine_set_hdr10p_strip(int on);
 /* Open and seek return 0 on success, negative on error. */
 int dts_engine_open(DtsEngine *, const char *url, const char *headers,
                     int audio_stream, int core_only, double start_seconds);
@@ -82,6 +98,10 @@ int dts_engine_has_core(DtsEngine *);
 const void *dts_engine_subtitle_parameters(DtsEngine *, int stream_index);
 /* 1 frame, 0 EOF, -1 error. Frame data lives until the next call or seek. */
 int dts_engine_next(DtsEngine *, DtsFrame *);
+/* Reconfigure only the audio track of the open container: demux, index,
+ * video filter and the bounded HTTP cache survive; the decoder/resampler/
+ * encoder chain is rebuilt. Same contract as open. */
+int dts_engine_audio(DtsEngine *, int audio_stream, int core_only, double seconds);
 int dts_engine_seek(DtsEngine *, double seconds);
 /* Worker only: change a supported audio track on the existing container and
  * byte cache. On failure reopen before reading; cancellation remains permanent. */
@@ -90,14 +110,25 @@ int dts_engine_audio(DtsEngine *, int stream, int core_only, double seconds);
 void dts_engine_cancel(DtsEngine *);
 void dts_engine_destroy(DtsEngine *);
 const char *dts_engine_error(DtsEngine *);
-/* Test: audio from another version of the same title (external audio).
- * Worker-owned, before open: the next opens read the video (and subtitles)
- * of the main source and ONLY the audio of this second source, over its own
- * small single-connection ring (DTS_ENGINE_EXTERNAL_RING_MIB). AC-3, E-AC-3
- * and stereo 48 kHz AAC pass through; other codecs fail the open. `langs` is
- * a comma list of preferred languages ("pl,en"), matched with the hook below;
- * no match takes the first usable track. offset_ms shifts the external audio
- * later (positive) or earlier (negative). url NULL/"" turns it off. */
+/* Samsung remux (dts_remux.c): open only the container over the ranged reader
+ * (4 MiB ranges, final address reused). 0 on success. dts_engine_avformat()
+ * then returns the AVFormatContext (as void *: no FFmpeg type crosses this
+ * header), valid until the next open or destroy. Cancel stays permanent. */
+int dts_engine_open_demux(DtsEngine *, const char *url, const char *headers);
+void *dts_engine_avformat(DtsEngine *);
+#ifdef NV_WEBOS_HLS_TEST
+/* Per-reader buffer for webOS HLS. The Samsung default remains adaptive. */
+void dts_engine_hls_read_ahead(DtsEngine *, int mib);
+int dts_engine_hls_audio(DtsEngine *, int stream, const char *langs, const DtsTrack *hint,
+                         int audio_only, int allow_dts);
+#endif
+int64_t dts_engine_size(DtsEngine *);
+/* Remux: on = 1 makes the read in progress (and the next ones) fail until it
+ * is set back to 0; unlike cancel it is not permanent. Any thread. */
+void dts_engine_interrupt(DtsEngine *, int on);
+/* EXTERNAL AUDIO (audio of another version of the title over this picture).
+ * Set BEFORE dts_engine_open; the configuration survives reopen (a failed
+ * native audio switch reloads and it still applies). */
 #define DTS_ENGINE_EXTERNAL_STREAM 4096
 #define DTS_ENGINE_EXTERNAL_RING_MIB 8
 /* Its ring for the next one opened (Settings: 8, 16 or 32 MiB; else 8). */
@@ -122,7 +153,8 @@ void dts_engine_external_audio_only(DtsEngine *, int on);
 void dts_engine_external_track(DtsEngine *, int stream);
 /* Worker only, after open: the other version's length minus this one's, in
  * seconds (another cut), and whether its frame rate differs (another speed). */
-void dts_engine_external_mismatch(DtsEngine *, int *cut_s, int *speed, int *ratio_ppm);
+void dts_engine_external_mismatch(DtsEngine *, int *cut_s, int *speed);
+int dts_engine_external_ratio_ppm(DtsEngine *);
 /* Worker only, while playing: a new offset applied without a seek of this
  * source (the other file moves, timestamps stay continuous). 0 ok; on -1 the
  * caller seeks as before. */
@@ -138,6 +170,8 @@ int dts_engine_external_shift_quiet(DtsEngine *, int offset_ms);
  * convert, read from its container header only. Count, -1, or -3 for the
  * debrid placeholder clip (a file under two minutes). */
 int dts_engine_probe_audio(const char *url, const char *headers, DtsTrack *out, int max);
+/* The same, abandoned (-1) as soon as *cancel turns non-zero. */
+int dts_engine_probe_audio_cancelled(const char *url, const char *headers, DtsTrack *out, int max, const int *cancel);
 /* Worker only, while another version plays: "Match automatically" captures
  * both audios for DTS_MATCH_SECONDS of playback (dts_match.h) and searches
  * +-10 s around the current offset, at the same speed and at the speed of
@@ -164,6 +198,11 @@ typedef struct {
   int cand_ms[3], cand_score[3];
 } DtsMatchInfo;
 int dts_engine_external_match_arm(DtsEngine *);
+/* Stops a match in progress (the capture and a wider search), nothing reported. */
+void dts_engine_external_match_stop(DtsEngine *);
+/* The TV's CPU budget ran out: the capture, search and reading ahead of
+ * another cut pause for 30 s. 1 when something was stopped. */
+int dts_engine_external_relieve(DtsEngine *);
 /* LG (owner 26/11, the .tpk's way): the audio refine, +-1 s around the
  * offset in force and nothing wider (how 7, automatic); the file's track the
  * match compares, picked by hand (container index; -1 Auto); the edit map
@@ -193,7 +232,8 @@ void dts_engine_reconnect(DtsEngine *);
  * (Settings). Only for a version whose length differs by over 10 s; its
  * audio is converted. poll: an event (1 this file's own audio in a scene the
  * other lacks, 2 the other resumed at *offset_ms, 3 lost it, 4 a small shift
- * corrected live to *offset_ms), 0 none; *state
+ * corrected live to *offset_ms, 5 edit map stretch at *offset_ms, 6 the other
+ * version ended here), 0 none; *state
  * 0 off, 1 in sync, 2 own audio, 3 lost. */
 void dts_engine_external_follow(DtsEngine *, int on);
 /* Before open: the track chosen in the last episode's version (series
@@ -223,28 +263,12 @@ int dts_engine_external_wake(DtsEngine *);
 int dts_engine_external_woken(DtsEngine *);
 int dts_engine_external_failed(DtsEngine *);
 /* Another source's version remembers its server address (behind the add-on's
- * redirects) for 30 min between engines; forget it before reopening that
+ * redirects) for 3 hours between engines; forget it before reopening that
  * version because its server was slow. */
 void dts_engine_forget_final(const char *url, const char *headers);
 /* Language comparison for the external track choice (the app passes
  * ling_casa); NULL or unset compares case-insensitively. Set once. */
 void dts_engine_set_lang_match(int (*match)(const char *code, const char *pref));
-/* Samsung remux (dts_remux.c): open only the container over the ranged reader
- * (4 MiB ranges, final address reused). 0 on success. dts_engine_avformat()
- * then returns the AVFormatContext (as void *: no FFmpeg type crosses this
- * header), valid until the next open or destroy. Cancel stays permanent. */
-int dts_engine_open_demux(DtsEngine *, const char *url, const char *headers);
-void *dts_engine_avformat(DtsEngine *);
-#ifdef NV_WEBOS_HLS_TEST
-/* Per-reader buffer for webOS HLS. The Samsung default remains adaptive. */
-void dts_engine_hls_read_ahead(DtsEngine *, int mib);
-int dts_engine_hls_audio(DtsEngine *, int stream, const char *langs, const DtsTrack *hint,
-                         int audio_only, int allow_dts);
-#endif
-int64_t dts_engine_size(DtsEngine *);
-/* Remux: on = 1 makes the read in progress (and the next ones) fail until it
- * is set back to 0; unlike cancel it is not permanent. Any thread. */
-void dts_engine_interrupt(DtsEngine *, int on);
 /* Remux reader: hangs up on the source and frees its ring; the container,
  * its index and the position stay, and the next read connects again from
  * there (a Range request). For a reader that sits idle (the audio of one

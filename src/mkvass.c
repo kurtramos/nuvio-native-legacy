@@ -8,6 +8,8 @@
 #include "dados.h"
 #include "imgsub.h"
 #include "pgs.h"
+#include "video.h"
+#include "pgs_mkv_restore.h"
 #include "fontefamilias.h"
 #include "asssinais.h"
 #include <pthread.h>
@@ -219,7 +221,12 @@ static int conexaoRecusada(int e) { return e == 6 || e == 7 || e == 35; }
 // janela de 90 s levou 49 s. Tres conexoes a mais (o pipeline ja usa uma ou
 // duas) triplicam o ritmo sem disputar banda: cada pedido e de ~1 KB.
 #ifndef MKVASS_PARALELOS
+#ifdef NV_TPK
 #define MKVASS_PARALELOS   3
+#define MKVASS_PARALELOS_TPK60 2   /* #709: menos disputa no Tizen 6 com ASS */
+#else
+#define MKVASS_PARALELOS   3
+#endif
 #endif
 #define MKVASS_PREBUSCA    8
 // VARREDURA (#92, webOS 25): quando o indice NAO tem CuePoint da faixa de
@@ -254,6 +261,12 @@ static int conexaoRecusada(int e) { return e == 6 || e == 7 || e == 35; }
 // Quem informa e o player (mkvass_folga); sem informacao (Tizen, que so da
 // porcentagem) nao ha pausa.
 #define MKVASS_VARRE_FOLGA_SEG 20.0
+// PGS cannot fall back to the TV renderer. Keep a small, serial acquisition
+// allowance even when the native pipeline never reports 20 seconds ahead.
+#define MKVASS_PGS_SCAN_BYTES (64L * 1024)
+#ifndef MKVASS_PGS_SCAN_MS
+#define MKVASS_PGS_SCAN_MS 5000L
+#endif
 // Trechos ja varridos guardados no modo SEM Cues nenhum (para o salto por
 // bitrate nao reler o que ja veio).
 #define MKVASS_COB 32
@@ -447,6 +460,8 @@ struct MkvassPreparo {
   int      parar;
   long     pedidos, bytes;
   int      nPontos, nColhidos;
+  MkvassDiagnostico diag;
+  int diagLog; long diagLogMs;
   int      varredura;      // 0 pelo indice; 1 varrendo Clusters (ver MKVASS_VARRE_CH)
   double   folga;          // buffer de video a frente (s); < 0 = desconhecido
   unsigned fontesLegG;     // geracao da legenda em que as fontes do MKV entraram (0 = nenhuma)
@@ -545,6 +560,7 @@ typedef struct {
   MkvassPreparo *dono;
   unsigned g;
   char     url[sizeof S.url];
+  char     cabecalhos[2048];  // fonte desta geracao; nunca relida depois (Android)
   int      faixa;
   Off      segIni;         // onde comecam os dados do Segment
   unsigned long escala;    // TimestampScale (ns por unidade)
@@ -572,6 +588,7 @@ typedef struct {
   double   bocaPos;        // playhead position when the mouth sealed (see BOCA_REABRE)
   double   varreDur;       // Duration do Segment, em segundos (0 = nao veio)
   double   varreTs;        // tempo do ultimo Cluster visto pela varredura (-1 = nenhum)
+  Off      varreClFim;     // fim do Cluster dono de varreTs, exclusivo (<=0 = desconhecido)
   Cob      cob[MKVASS_COB];
   int      nCob;
   Janela   jan;            // janela da varredura, viva entre trechos
@@ -586,8 +603,18 @@ typedef struct {
   // Os blocos esperam em `pend` (bytes crus, pequenos) ate a adocao e viram
   // bitmaps no imgsub em entregarImagens. `durCerta`: o bloco trazia
   // BlockDuration; sem ele o quadro fica na tela ate o proximo.
+  MkvassDiagnostico diag;
+  long     scanNext;
+  double   ritmoPos;       // playhead na ultima verificacao do ritmo (seek = salto)
+  long     ritmoMs;        // instante dessa verificacao (0 = ainda nao houve)
+  int      diagLog;        // copia de s->diagLog feita sob trava nesta geracao
   int      imagem, durCerta;
   Pgs     *pgs;
+  // Matroska ContentEncodings of the PGS track. Blocks stay compressed in `pend`
+  // and are restored just before decoding.
+  int      pgsCodif;       // 0 none, 1 zlib, 2 header stripping
+  unsigned char *pgsTira;
+  size_t   pgsTiraN;
   struct PendImg { double ini, fim; unsigned char *b; long n; } *pend;
   int      nPend, capPend;
   size_t   bytesPend;
@@ -703,6 +730,23 @@ static MkvassPreparo *estadoDoFio(const Fio *f) {
   return f->dono ? f->dono : &estadoInicial;
 }
 
+static void publicarDiagnostico(Fio *f) {
+  MkvassPreparo *s = estadoDoFio(f);
+  // Coleta opt-in: sem NUVIO_PGS_DIAGNOSTICS=1 ninguem le o snapshot e o
+  // mutex+copia a cada Range e a cada bloco e custo morto no caminho normal.
+  // A flag e a copia do Fio: s->diagLog e reescrito sob s->trava a cada troca
+  // de faixa e ler solto aqui corria com a geracao nova.
+  if (!f->diagLog) return;
+  f->diag.reader_seconds = f->varreTs;
+  f->diag.scanning = f->varredura || f->semRel || f->relRuins;
+  f->diag.buffered_bytes = f->jan.n;
+  f->diag.pending_bytes = f->bytesPend;
+  f->diag.pending_packets = f->nPend;
+  pthread_mutex_lock(&s->trava);
+  if (f->g == s->geracao) s->diag = f->diag;
+  pthread_mutex_unlock(&s->trava);
+}
+
 // #269: ver mkvass_aceitar_texto. Lido pelo fio no cabecalho.
 #ifdef NV_ANDROID
 static volatile int aceitaTexto; // Media3 ja entrega texto ao overlay.
@@ -778,6 +822,35 @@ static void esperarVez(void) {
   pthread_mutex_unlock(&vezTrava);
 }
 
+// Lê um trecho da MESMA fonte do vídeo. No Android o addon pode exigir
+// Referer/User-Agent/Origin (behaviorHints): o Media3 recebe esses cabeçalhos,
+// então a leitura lateral do mkvass precisa mandar os mesmos ou o CDN responde
+// 403 para um arquivo que o player abre normalmente.
+static char *baixarTrechoFonte(const char *url, const char *cabecalhosFonte,
+                               int segundos, long long ini, long long fim,
+                               long *tam, int *status, int *erro,
+                               char *final, unsigned tamFinal) {
+#ifdef NV_ANDROID
+  const char *c = cabecalhosFonte;
+  if (c && *c) {
+    char copia[2048];
+    const char *vetor[10];
+    char *l, *ctx = NULL;
+    int nc = 0;
+    snprintf(copia, sizeof copia, "%s", c);
+    for (l = strtok_r(copia, "\n", &ctx); l && nc < 9; l = strtok_r(NULL, "\n", &ctx)) {
+      size_t z = strlen(l);
+      while (z && (l[z - 1] == '\r' || l[z - 1] == ' ')) l[--z] = 0;
+      if (z) vetor[nc++] = l;
+    }
+    vetor[nc] = NULL;
+    return rede_baixar_trecho_st_cab(url, segundos, nc ? vetor : NULL, ini, fim,
+                                     tam, status, erro, final, tamFinal);
+  }
+#endif
+  return rede_baixar_trecho_st(url, segundos, ini, fim, tam, status, erro, final, tamFinal);
+}
+
 // --- pool de Ranges ----------------------------------------------------------
 //
 // Fios fixos, vivos a sessao inteira: cada um guarda o seu handle da libcurl
@@ -786,6 +859,7 @@ static void esperarVez(void) {
 typedef struct Job {
   MkvassPreparo *dono;
   char url[sizeof estadoInicial.url];
+  char cabecalhos[2048];
   Off  ini; long n;
   unsigned char *r; long tam, ms;
   int st, erro;               // HTTP e libcurl da resposta (ver rede_baixar_trecho_st)
@@ -849,7 +923,7 @@ static void *poolFio(void *u) {
     t = agoraMs();
     j->tam = 0; j->st = j->erro = 0;
     atomic_fetch_add(&mkvRedeVoo, 1); atomic_fetch_add(&mkvRedePedidos, 1);
-    j->r = (unsigned char *)rede_baixar_trecho_st(j->url, prazoDe(j->n), j->ini, j->ini + j->n - 1,
+    j->r = (unsigned char *)baixarTrechoFonte(j->url, j->cabecalhos, prazoDe(j->n), j->ini, j->ini + j->n - 1,
                                                   &j->tam, &j->st, &j->erro, NULL, 0);
     atomic_fetch_sub(&mkvRedeVoo, 1);
     if (j->r) atomic_fetch_add(&mkvRedeBytes, (long long)j->tam);
@@ -873,6 +947,7 @@ static Job *submeter(Fio *f, Off ini, long n) {
   if (!j) return NULL;
   j->dono = reterEstado(estadoDoFio(f));
   snprintf(j->url, sizeof j->url, "%s", f->url);
+  snprintf(j->cabecalhos, sizeof j->cabecalhos, "%s", f->cabecalhos);
   j->ini = ini; j->n = n; j->g = f->g; j->semTeto = foraDoTeto(f);
   pthread_mutex_lock(&PT);
   while (poolFios < MKVASS_PARALELOS) {
@@ -936,6 +1011,11 @@ static void publicarAprendido(Fio *f) {
 //     recusa (medido no relato: 77465 e 11929 bytes, toda vez): a tentativa
 //     para e faixas.c recua 20-60 s (MKVASS_NOGO_RESTO).
 static void falhou(Fio *f, Off ini, long n, int st, int erro, int resto) {
+  f->diag.scan_state = MKVASS_SCAN_RETRY;
+  // Contadores do leitor: so com a coleta ligada (NUVIO_PGS_DIAGNOSTICS=1) —
+  // desligada ninguem le f->diag e o incremento e custo morto no caminho quente.
+  if (f->diagLog) f->diag.range_failures++;
+  publicarDiagnostico(f);
   int def;
   f->falhas++;
   f->ultSt = st; f->ultErro = erro;
@@ -1097,7 +1177,7 @@ static unsigned char *range(Fio *f, Off ini, long n, long *tam) {
   *tam = 0;
   t = agoraMs();
   atomic_fetch_add(&mkvRedeVoo, 1); atomic_fetch_add(&mkvRedePedidos, 1);
-  r = rede_baixar_trecho_st(f->url, prazoDe(n), ini, ini + n - 1, tam, &st, &erro,
+  r = baixarTrechoFonte(f->url, f->cabecalhos, prazoDe(n), ini, ini + n - 1, tam, &st, &erro,
                             pedirFinal ? fin : NULL, sizeof fin);
   atomic_fetch_sub(&mkvRedeVoo, 1);
   if (r) atomic_fetch_add(&mkvRedeBytes, (long long)*tam);
@@ -1340,6 +1420,11 @@ static void tempoAss(double s, char *dst, size_t tam) {
 // entrega, na ordem de chegada. Sem BlockDuration o fim fica -1.
 static int anexarImagem(Fio *f, const unsigned char *dados, long n, double ini, double fim) {
   struct PendImg *p;
+  if (f->diagLog) {
+    f->diag.packets++;
+    if (n > 0) f->diag.payload_bytes += (uint64_t)n;
+    f->diag.pending_drops++;
+  }
   if (n <= 0 || f->nPend >= MKVASS_PEND_MAX || f->bytesPend + (size_t)n > MKVASS_PEND_BYTES) return 0;
   if (f->nPend == f->capPend) {
     int c = f->capPend ? f->capPend * 2 : 32;
@@ -1353,6 +1438,7 @@ static int anexarImagem(Fio *f, const unsigned char *dados, long n, double ini, 
   memcpy(p->b, dados, (size_t)n);
   p->n = n; p->ini = ini; p->fim = f->durCerta ? fim : -1.0;
   f->nPend++; f->bytesPend += (size_t)n;
+  if (f->diagLog) f->diag.pending_drops--;
   return 1;
 }
 
@@ -1923,8 +2009,59 @@ static int escolherNoCabecalho(Fio *f, const unsigned char *p, long n) {
 // PROGRESSO de faixas.c. Nao ha por que segurar o video ate MKVASS_PREBUSCA_MS.
 static void prebuscaTextoSoltar(Fio *f);
 
-// Devolve: 1 achou a faixa e e ASS (ou texto simples aceito); 0 nao achou;
-// -1 achou e nao serve.
+
+// Bound temporary PGS restoration and stored header prefixes to 8 MiB.
+#define PGS_BLOCO_MAX (8u << 20)
+
+// ContentEncodings (0x6D80) of a PGS track: one frame-scoped compression only.
+// 0 = understood (f->pgsCodif set), -1 = anything the decoder could not read.
+static int lerCodificacaoPgs(Fio *f, const unsigned char *d, long n) {
+  Iter a; unsigned long id; const unsigned char *v; long t; int vistos = 0;
+  a.p = d; a.n = n; a.o = 0;
+  f->pgsCodif = 0; f->pgsTiraN = 0;
+  while (a.o < a.n) {
+    if (!proximo(&a, &id, &v, &t)) return -1;
+    Iter b; unsigned long id2; const unsigned char *v2; long t2;
+    unsigned long escopo = 1; int temComp = 0;
+    unsigned long algo = 0; const unsigned char *cfg = NULL; long cfgN = 0;
+    if (id != 0x6240) continue;
+    if (++vistos > 1) return -1;
+    b.p = v; b.n = t; b.o = 0;
+    while (b.o < b.n) {
+      if (!proximo(&b, &id2, &v2, &t2)) return -1;
+      if (id2 == 0x5032) {
+        if (t2 < 1 || t2 > 8) return -1;
+        escopo = (unsigned long)lerUint(v2, t2);
+      }
+      else if (id2 == 0x5035) return -1;   // encrypted
+      else if (id2 == 0x5034) {
+        Iter c; unsigned long id3; const unsigned char *v3; long t3;
+        temComp = 1;
+        c.p = v2; c.n = t2; c.o = 0;
+        while (c.o < c.n) {
+          if (!proximo(&c, &id3, &v3, &t3)) return -1;
+          if (id3 == 0x4254) {
+            if (t3 < 1 || t3 > 8) return -1;
+            algo = (unsigned long)lerUint(v3, t3);
+          }
+          else if (id3 == 0x4255) { cfg = v3; cfgN = t3; }
+        }
+      }
+    }
+    if (!temComp || !(escopo & 1)) continue;
+    if (algo == 0) f->pgsCodif = 1;
+    else if (algo == 3 && cfgN >= 0 && (size_t)cfgN <= PGS_BLOCO_MAX) {
+      if (cfgN) {
+        f->pgsTira = malloc((size_t)cfgN);
+        if (!f->pgsTira) return -1;
+        memcpy(f->pgsTira, cfg, (size_t)cfgN);
+      }
+      f->pgsCodif = 2; f->pgsTiraN = (size_t)cfgN;
+    } else return -1;
+  }
+  return 0;
+}
+
 /* SIGNS & SONGS (asssinais.h): with the chosen ASS track known, read every
  * TrackEntry again for the track names. The partner: an ASS track named
  * Signs & Songs, of the chosen track's language if there is one. */
@@ -1965,6 +2102,8 @@ static void sinaisDoArquivo(Fio *f, const unsigned char *p, long n) {
   f->faixaSinais = par;
 }
 
+// Devolve: 1 achou a faixa e e ASS (ou texto simples aceito); 0 nao achou;
+// -1 achou e nao serve.
 static int lerTracks(Fio *f, const unsigned char *p, long n) {
   Iter it = { p, n, 0 }; unsigned long id; const unsigned char *d; long t;
   int ordinalLeg = 0;
@@ -1972,6 +2111,7 @@ static int lerTracks(Fio *f, const unsigned char *p, long n) {
   while (proximo(&it, &id, &d, &t)) {
     Iter j; unsigned long fid; const unsigned char *fd; long ft;
     int numero = 0, tipo = 0, ehAss = 0, ehTexto = 0, ehPgs = 0, refInvalida = 0; const unsigned char *priv = NULL; long privN = 0;
+    const unsigned char *codif = NULL; long codifN = 0;   // PGS: restored per frame (pgs_mkv_restore.h)
     const unsigned char *enc = NULL; long encN = 0; int privComprimido = 0;
     if (id != ID_TRACKENTRY) continue;
     j.p = d; j.n = t; j.o = 0;
@@ -1987,7 +2127,7 @@ static int lerTracks(Fio *f, const unsigned char *p, long n) {
       }
       else if (fid == ID_CODECPRIV) { priv = fd; privN = ft; }
       else if (fid == 0x55AA && lerUint(fd, ft)) refInvalida = 1;
-      else if (fid == 0x6D80) { refInvalida = 1; enc = fd; encN = ft; }
+      else if (fid == 0x6D80) { refInvalida = 1; codif = enc = fd; codifN = encN = ft; }
       else if (fid == 0x536E) {
         char nome[96]; size_t k = (size_t)ft < sizeof nome - 1 ? (size_t)ft : sizeof nome - 1;
         memcpy(nome, fd, k); nome[k] = 0;
@@ -2003,7 +2143,7 @@ static int lerTracks(Fio *f, const unsigned char *p, long n) {
     } else if (numero != f->faixa) continue;
     f->refInvalida = refInvalida;
     f->comp = MKVCOMP_NADA; f->compPreN = 0; f->compFalhas = 0; f->pgsFalhas = 0;
-    if (enc) {
+    if (enc && !ehPgs) {   // PGS: lerCodificacaoPgs below, restored per frame
       int escopoPriv = 0, cifrado = 0;
       f->comp = lerCodificacao(enc, encN, f->compPre, &f->compPreN, &escopoPriv, &cifrado);
       printf("[mkvass] faixa %d: ContentEncoding %s%s%s\n", f->faixa,
@@ -2025,6 +2165,11 @@ static int lerTracks(Fio *f, const unsigned char *p, long n) {
       return 1;
     }
     if (ehPgs && aceitaImagem) {
+      if (codif && lerCodificacaoPgs(f, codif, codifN) < 0) {
+        printf("[mkvass] faixa %d: PGS com ContentEncoding sem suporte\n", f->faixa);
+        fflush(stdout);
+        return -1;
+      }
       f->pgs = pgs_novo();
       if (!f->pgs) return -1;
       f->texto = f->imagem = 1;
@@ -2036,6 +2181,16 @@ static int lerTracks(Fio *f, const unsigned char *p, long n) {
       return 1;
     }
     if (!ehAss || !priv) return -1;
+#ifdef NV_TPK
+    // #709: o teto de 2 pedidos vale so para a faixa ASS (anime no Tizen 6);
+    // texto/PGS e as outras geracoes seguem com MKVASS_PARALELOS.
+    // A libnuvio.so e compartilhada pelos pacotes 60/65/8/9 e o TPK40 herda os
+    // mesmos objetos: a decisao e em tempo de execucao, pela versao da Tizen.
+    // So a 6.0 exata: "6.5" tambem vira 6 por atoi e o TPK65 perderia um pedido.
+    if (video_tpk_tizen_maior() == 6 && video_tpk_tizen_menor() == 0 &&
+        f->paralelos > MKVASS_PARALELOS_TPK60)
+      f->paralelos = MKVASS_PARALELOS_TPK60;
+#endif
     // CodecPrivate inside the ContentEncoding scope (ASS header compressed).
     if (privComprimido) {
       unsigned char *b = NULL; long m = 0; int r;
@@ -2353,7 +2508,7 @@ static int buscarFontesAdiadasPor(Fio *f, const char *motivo) {
   return avancarFontes(f, 2);
 }
 static int buscarFontesAdiadas(Fio *f) {
-  return buscarFontesAdiadasPor(f, "com a janela da legenda ja colhida");
+  return buscarFontesAdiadasPor(f, "subtitle window already collected");
 }
 // Owner 18/11 (log 10, Kaguya S3E02): a window of frame-by-frame typesetting
 // (5000+ blocks around the ED) took 33 s to collect, and the signs were drawn
@@ -2365,8 +2520,8 @@ static int buscarFontesAdiadas(Fio *f) {
 #endif
 static int buscarFontesCedo(Fio *f) {
   if ((f->fontesPasso != 4 && f->fontesPasso != 5) || f->prebusca) return 0;
-  if (f->primeiraFala) return buscarFontesAdiadasPor(f, "logo depois das primeiras legendas na tela");
-  if (agoraMs() - f->t0 >= MKVASS_FONTES_PRAZO_MS) return buscarFontesAdiadasPor(f, "2 s depois da escolha, sem legenda na tela ainda");
+  if (f->primeiraFala) return buscarFontesAdiadasPor(f, "right after the first subtitles reached the screen");
+  if (agoraMs() - f->t0 >= MKVASS_FONTES_PRAZO_MS) return buscarFontesAdiadasPor(f, "2 s after the choice, no subtitle on screen yet");
   return 0;
 }
 
@@ -2450,7 +2605,7 @@ static int armarVarreduraInteira(Fio *f) {
   if (f->primeiroCluster < 0 && !acharPrimeiroCluster(f)) return 0;
   v.cluster = f->primeiroCluster; v.tempo = 0;
   if (!armarVarredura(f, &v, 1, 1)) return 0;
-  f->varreInteira = 1; f->varreTs = -1.0;
+  f->varreInteira = 1; f->varreTs = -1.0; f->varreClFim = -1;
   return 1;
 }
 
@@ -2814,7 +2969,7 @@ static long lerBloco(Fio *f, const unsigned char *p, long n, const ClCache *cl,
       const unsigned char *frames = bl + vt + 3;
       long framesN = blN - vt - 3, cab, *tams = NULL, off = 0;
       int nf = 0, fi;
-      if (!tamanhosLace(frames, framesN, flags, &tams, &nf, &cab)) return total;
+      if (!tamanhosLace(frames, framesN, flags, &tams, &nf, &cab)) { if (f->diagLog) f->diag.parse_errors++; return total; }
       for (fi = 0; fi < nf; fi++) {
         if (tams[fi] > 0 && anexarEvento(f, frames + cab + off, tams[fi], ini, fim)) {
           f->sujo = 1;
@@ -2825,7 +2980,7 @@ static long lerBloco(Fio *f, const unsigned char *p, long n, const ClCache *cl,
             f->atrasados++;
             // A typeset sign is many events with the same start (owner 16/11:
             // the same line 20 times): one line per start time.
-            if (f->tardeLinhas < 20 && (!f->tardeLinhas || ini != f->tardeIni)) {
+            if (!f->imagem && f->tardeLinhas < 20 && (!f->tardeLinhas || ini != f->tardeIni)) {
               f->tardeLinhas++; f->tardeIni = ini;
               printf("[mkvass] fala %.3f-%.3f colhida TARDE: playhead %.3f (%+.0f ms)\n",
                      ini, fim, f->posRef, (f->posRef - ini) * 1000.0);
@@ -2856,15 +3011,24 @@ static int colherDoBuffer(Fio *f, int i, int j, unsigned char *p, long n, Off bu
     long r = (o >= 0 && o < n && blocoDaFaixa(f, p + o, n - o))
            ? lerBloco(f, p + o, n - o, cl, f->pontos[k].tempo) : 0;
     if (r < 0) {
-      // Uma fala maior que a janela: completa com um Range so para ela.
+      // Uma fala maior que a janela: completa com um Range so para ela. O
+      // tamanho vem do arquivo (hostil ou corrompido): sem teto, um Block
+      // declarando ~2 GB pedia 2 GB e a reserva, e se o malloc falhava o ponto
+      // saia "colhido" sem fala. Acima do teto do corpo o ponto e desistido.
       long falta = -r, m = 0;
-      unsigned char *q = malloc((size_t)(n - o + falta));
-      unsigned char *resto = q ? range(f, bufIni + n, falta, &m) : NULL;
-      if (q && resto && m >= falta) {
+      unsigned char *q, *resto;
+      if (falta > MKVASS_CORPO_MAX) {
+        f->pontos[k].colhido = 2;
+        continue;
+      }
+      q = malloc((size_t)(n - o + falta));
+      if (!q) { f->pontos[k].colhido = 2; continue; }
+      resto = range(f, bufIni + n, falta, &m);
+      if (resto && m >= falta) {
         memcpy(q, p + o, (size_t)(n - o)); memcpy(q + (n - o), resto, (size_t)falta);
         r = lerBloco(f, q, n - o + falta, cl, f->pontos[k].tempo);
       }
-      if (q && (!resto || m < falta)) { free(q); free(resto); return -2; }
+      if (!resto || m < falta) { free(q); free(resto); return -2; }
       free(q); free(resto);
     }
     if (r == 0) {
@@ -2982,6 +3146,17 @@ static long varreTam(const Fio *f, Off o, Off fim, long precisa) {
   return len;
 }
 
+// Teto de um pedido DENTRO de um Cluster de tamanho desconhecido: a borda
+// real so se conhece lendo, e o limite que varreFim devolve (proxima Cue ou
+// fim do Segment) NAO e ela — pode haver outro Cluster sem Cue antes dele.
+// Cada Range fica em MKVASS_PGS_SCAN_BYTES a partir de `o` (ou no fim do
+// trecho, se menor): um pedido de varreCh inteiro atravessaria a borda
+// baixando video do Cluster seguinte.
+static Off limIndefinido(Off o, Off fim) {
+  Off lim = o + MKVASS_PGS_SCAN_BYTES;
+  return fim > 0 && fim < lim ? fim : lim;
+}
+
 // Fim do trecho do ponto i: o Cluster do ponto seguinte, ou o fim do Segment
 // (0 = desconhecido: le ate o servidor devolver menos do que o pedido).
 static Off varreFim(const Fio *f, int i) {
@@ -2992,6 +3167,59 @@ static Off varreFim(const Fio *f, int i) {
   return f->segFim > 0 ? f->segFim : 0;
 }
 
+// Called only on cache misses. Charge the requested size, including a full
+// subtitle block (at most 1 MiB), so large objects cannot bypass the budget.
+// A seek abandons this operation; stop/track change wake the condition wait.
+static int ritmoPgs(Fio *f, Off o, long *len, long precisa) {
+  if (!f->imagem) return 1;
+  while (minhaVez(f)) {
+    double folga, pos;
+    long wait, agora = agoraMs();
+    pthread_mutex_lock(&estadoDoFio(f)->trava);
+    folga = estadoDoFio(f)->folga; pos = estadoDoFio(f)->pos;
+    pthread_mutex_unlock(&estadoDoFio(f)->trava);
+    // Seek: o ritmo recomeca — a divida de scanNext e o fim de Cluster em
+    // varreClFim eram da posicao velha, e segurar o 1o Range do destino por
+    // eles atrasa a PGS vigente. Qualquer salto que o avanco do playhead nao
+    // explica (nem a 4x) e seek, nao so um acima de MKVASS_VARRE_ATRAS_SEG;
+    // o passo continuo da reproducao nao e (ritmoPos acompanha a cada Range).
+    if (f->ritmoMs > 0 &&
+        fabs(pos - f->ritmoPos) > (agora - f->ritmoMs) / 1000.0 * 4.0 + 0.75) {
+      f->scanNext = 0; f->varreClFim = -1;
+    }
+    f->ritmoPos = pos; f->ritmoMs = agora;
+    if (fabs(pos - f->posRef) > MKVASS_VARRE_ATRAS_SEG) { f->scanNext = 0; return 0; }
+    f->diag.throttled = folga >= 0 && folga < MKVASS_VARRE_FOLGA_SEG;
+    // O Cluster em que o playhead JA entrou pode trazer a PGS vigente:
+    // adiar essa leitura a faz expirar antes de aparecer (a base terminava
+    // o trecho iniciado). O ritmo so freia o que esta a frente do playhead.
+    // varreTs == pos: retomada no instante exato do Cluster (o passo so
+    // publica de 0,5 em 0,5 s) — a PGS vigente esta nele, libera tambem.
+    // A excecao cobre so pedidos inteiros DENTRO do Cluster dono de varreTs:
+    // o cabecalho do Cluster seguinte e pedido antes de o Timestamp dele
+    // entrar em varreTs, entao o Range que comeca no fim ou cruza o fim fica
+    // no orcamento normal. Fim desconhecido (<=0): a borda real so aparece
+    // lendo e o Cluster pode ser o do playhead, entao o ritmo livre vale
+    // enquanto varreTs <= pos (o proximo Timestamp publicado > pos recolhe
+    // o orcamento de volta).
+    if (f->varreTs >= 0.0 && f->varreTs <= pos &&
+        (f->varreClFim <= 0 || o + *len <= f->varreClFim)) f->diag.throttled = 0;
+    f->diag.scan_state = MKVASS_SCAN_BUDGET;
+    publicarDiagnostico(f);
+    if (!f->diag.throttled) return 1;
+    wait = f->scanNext - agoraMs();
+    if (wait <= 0) {
+      if (*len > MKVASS_PGS_SCAN_BYTES) *len = MKVASS_PGS_SCAN_BYTES;
+      if (*len < precisa) *len = precisa;
+      f->scanNext = agoraMs() + MKVASS_PGS_SCAN_MS *
+          ((*len + MKVASS_PGS_SCAN_BYTES - 1) / MKVASS_PGS_SCAN_BYTES);
+      return 1;
+    }
+    esperarMs(f, wait < 100 ? wait : 100);
+  }
+  return 0;
+}
+
 // Garante `precisa` bytes a partir de `o` na janela, pedindo outro Range
 // quando e o caso. *out aponta para o byte `o`; *disp diz quantos ha dali
 // ate o fim da janela. Devolve 1 ok; 2 acabou o trecho/arquivo; 0 a rede
@@ -2999,6 +3227,7 @@ static Off varreFim(const Fio *f, int i) {
 static int garantir(Fio *f, Janela *w, Off o, long precisa, Off fim,
                     const unsigned char **out, long *disp) {
   long n = 0, len; unsigned char *p;
+  f->diag.reader_byte = o;
   if (fim > 0 && o + precisa > fim) precisa = (long)(fim - o);
   if (precisa <= 0) return 2;
   if (w->p && o >= w->ini && o + precisa <= w->ini + w->n) {
@@ -3010,10 +3239,13 @@ static int garantir(Fio *f, Janela *w, Off o, long precisa, Off fim,
   }
   len = varreTam(f, o, fim, precisa);
   if (len <= 0) return 2;
+  if (!ritmoPgs(f, o, &len, precisa)) return 3;
+  f->diag.scan_state = MKVASS_SCAN_READING;
+  publicarDiagnostico(f);
   p = range(f, o, len, &n);
   if (!p) return 0;
   free(w->p); w->p = p; w->ini = o; w->n = n; w->eof = n < len;
-  if (n < precisa) return fim > 0 ? -2 : 2;
+  if (n < precisa) { if (f->diagLog) f->diag.parse_errors++; return fim > 0 ? -2 : 2; }
   *out = p; *disp = n;
   return 1;
 }
@@ -3071,6 +3303,7 @@ static Off ressincronizar(Fio *f, Off byte, double *ts) {
     long len = f->varreCh > 0 ? f->varreCh : MKVASS_VARRE_CH;
     if (f->segFim > 0 && byte + len > f->segFim) len = (long)(f->segFim - byte);
     if (len < 16) return -1;
+    if (!ritmoPgs(f, byte, &len, 16)) return -1;
     p = range(f, byte, len, &n);
     if (!p) return -1;
     for (k = 0; k + 16 <= n; k++) {
@@ -3109,8 +3342,8 @@ static void posicionarVarredura(Fio *f, double pos) {
       f->varreTs <= pos + MKVASS_VARRE_JANELA_SEG) return;
   // Ja lemos o tempo do playhead: continua do fim daquele trecho.
   c = cobNoTempo(f, pos);
-  if (c) { p->cursor = c->b1; p->cursorTs = -1.0; f->varreTs = c->t1; return; }
-  if (alvo <= 0.0) { p->cursor = f->primeiroCluster; p->cursorTs = -1.0; f->varreTs = 0.0; return; }
+  if (c) { p->cursor = c->b1; p->cursorTs = -1.0; f->varreTs = c->t1; f->varreClFim = c->b1; return; }
+  if (alvo <= 0.0) { p->cursor = f->primeiroCluster; p->cursorTs = -1.0; f->varreTs = 0.0; f->varreClFim = -1; return; }
   if (f->varreDur <= 1.0 || f->segFim <= f->primeiroCluster) return;
   byte = f->primeiroCluster + (Off)((double)(f->segFim - f->primeiroCluster) * (alvo / f->varreDur));
   for (tent = 0; tent < 4; tent++) {
@@ -3125,10 +3358,11 @@ static void posicionarVarredura(Fio *f, double pos) {
   }
   if (b < 0) return;
   c = cobQueContem(f, b);
-  if (c) { p->cursor = c->b1; f->varreTs = c->t1; }
-  else   { p->cursor = b; f->varreTs = ts; }
+  if (c) { p->cursor = c->b1; f->varreTs = c->t1; f->varreClFim = c->b1; }
+  else   { p->cursor = b; f->varreTs = ts; f->varreClFim = -1; }
   p->cursorTs = -1.0;
   f->varreSaltou = 1;
+  f->scanNext = 0;   // a divida do ritmo era da posicao anterior
   printf("[mkvass] varredura saltou para %.0f s (byte %lld, alvo %.0f s, playhead %.0f s)\n",
          f->varreTs, p->cursor, alvo, pos);
   fflush(stdout);
@@ -3162,6 +3396,7 @@ static int varrerTrecho(Fio *f, int i, double tLim) {
   unsigned long cueTempo = f->pontos[i].tempo;
   double tsIni = -1.0, tsFim = -1.0;
   int r = 3, clusters = 0, blocos = 0, terminou = 0;
+  f->diag.scan_state = MKVASS_SCAN_READING;
   // O Cluster do cursor ja e conhecido e continua fora da janela: nada a
   // fazer, e sem rede — cada poll ocioso custava uma janela de 512 KB.
   if (f->pontos[i].cursor > 0 && f->pontos[i].cursorTs >= 0.0 && tLim > 0.0 &&
@@ -3175,7 +3410,7 @@ static int varrerTrecho(Fio *f, int i, double tLim) {
       const Cob *c = cobQueContem(f, o);
       if (c) {
         if (tsIni >= 0.0) cobAdicionar(f, ini, o, tsIni, tsFim);
-        ini = o = c->b1; tsIni = tsFim = c->t1; f->varreTs = c->t1;
+        ini = o = c->b1; tsIni = tsFim = c->t1; f->varreTs = c->t1; f->varreClFim = c->b1;
         if (c->t1 > tLim) goto sair;
         continue;
       }
@@ -3184,9 +3419,9 @@ static int varrerTrecho(Fio *f, int i, double tLim) {
     if (g == 2) break;
     if (g != 1) { r = g; goto sair; }
     id = lerId(p, disp, &ui);
-    if (!id) break;
+    if (!id) { if (f->diagLog) f->diag.parse_errors++; break; }
     tam = lerTam(p + ui, disp - ui, &ut);
-    if (tam == -1) break;
+    if (tam == -1) { if (f->diagLog) f->diag.parse_errors++; break; }
     if (id != ID_CLUSTER) {
       // Pelo indice (colherCluster) o CueClusterPosition TEM de ser um
       // Cluster; outra coisa ali e indice errado, e andar dali ate achar um
@@ -3196,22 +3431,28 @@ static int varrerTrecho(Fio *f, int i, double tLim) {
       o += ui + ut + tam; continue;
     }
     dados = o + ui + ut;
-    clFim = tam == -2 ? fim : dados + tam;
-    if (fim > 0 && (clFim <= 0 || clFim > fim)) clFim = fim;
+    // Tamanho desconhecido (-2): o fim real NAO e o limite de varreFim (a
+    // proxima Cue ou o fim do Segment) — pode haver outro Cluster sem Cue
+    // antes dele e um Range ate aquele limite atravessaria a borda EBML.
+    // Fica 0: cada pedido para em limIndefinido e a borda aparece quando o
+    // laco interno ve o id do proximo Cluster.
+    clFim = tam == -2 ? 0 : dados + tam;
+    if (clFim > 0 && fim > 0 && clFim > fim) clFim = fim;
     cl.pos = o; cl.hdr = ui + ut; cl.ts = 0; cl.temTs = 0;
     // O Timestamp e o primeiro filho: decide AQUI se o Cluster ainda esta na
     // janela. Fora dela, o cursor fica no comeco do Cluster e o fio dorme.
     { long ctam2, cab2; int cui2 = 0, cut2 = 0;
-      g = garantir(f, wp, dados, 16, clFim > 0 ? clFim : fim, &p, &disp);
+      Off limCab = clFim > 0 ? clFim : limIndefinido(dados, fim);
+      g = garantir(f, wp, dados, 16, limCab, &p, &disp);
       if (g == 1 && lerId(p, disp, &cui2) == ID_TIMESTAMP) {
         ctam2 = lerTam(p + cui2, disp - cui2, &cut2); cab2 = cui2 + cut2;
-        if (ctam2 > 0 && ctam2 <= 8 && garantir(f, wp, dados, cab2 + ctam2, clFim > 0 ? clFim : fim, &p, &disp) == 1) {
+        if (ctam2 > 0 && ctam2 <= 8 && garantir(f, wp, dados, cab2 + ctam2, limCab, &p, &disp) == 1) {
           double ts = segundosDe(f, lerUint(p + cab2, ctam2));
           if (tLim > 0.0 && ts > tLim) {
             f->pontos[i].cursor = cl.pos; f->pontos[i].cursorTs = ts;
             goto sair;
           }
-          f->varreTs = ts;
+          f->varreTs = ts; f->varreClFim = clFim;
           if (tsIni < 0.0) tsIni = ts;
           tsFim = ts;
         }
@@ -3220,15 +3461,18 @@ static int varrerTrecho(Fio *f, int i, double tLim) {
     o = dados;
     while (clFim <= 0 || o < clFim) {
       long ctam, cab; Off cfim; int cui = 0, cut = 0; unsigned long cid;
-      Off lim = clFim > 0 ? clFim : fim;
+      Off lim = clFim > 0 ? clFim : limIndefinido(o, fim);
       if (!minhaVez(f)) goto sair;
       g = garantir(f, wp, o, 16, lim, &p, &disp);
       if (g == 2) { o = clFim > 0 ? clFim : o; if (clFim <= 0) fim = o; break; }
       if (g != 1) { r = g; goto sair; }
       cid = lerId(p, disp, &cui);
-      if (!cid) { o = clFim > 0 ? clFim : o; if (clFim <= 0) fim = o; break; }
+      if (!cid) { if (f->diagLog) f->diag.parse_errors++; o = clFim > 0 ? clFim : o; if (clFim <= 0) fim = o; break; }
+      // Borda real do Cluster de tamanho desconhecido: outro Cluster nao
+      // pode ser filho deste — o id aqui e o COMECO do proximo Cluster.
+      if (clFim <= 0 && cid == ID_CLUSTER) { clFim = o; f->varreClFim = o; break; }
       ctam = lerTam(p + cui, disp - cui, &cut);
-      if (ctam < 0) { o = clFim > 0 ? clFim : o; if (clFim <= 0) fim = o; break; }
+      if (ctam < 0) { if (f->diagLog) f->diag.parse_errors++; o = clFim > 0 ? clFim : o; if (clFim <= 0) fim = o; break; }
       cab = cui + cut; cfim = o + cab + ctam;
       if (cid == ID_TIMESTAMP && ctam > 0 && ctam <= 8) {
         g = garantir(f, wp, o, cab + ctam, lim, &p, &disp);
@@ -3241,13 +3485,19 @@ static int varrerTrecho(Fio *f, int i, double tLim) {
         g = garantir(f, wp, o, peek, lim, &p, &disp);
         if (g == 1 && ctam <= MKVASS_VARRE_BLOCO && blocoDaFaixa(f, p, disp) &&
             !relJaColhido(f, cl.pos, (long)(o - dados))) {
-          g = garantir(f, wp, o, cab + ctam, lim, &p, &disp);
-          if (g == 1) {
+          // O tamanho do bloco ja veio do cabecalho EBML: cfim e borda real
+          // DESTE Cluster, nao do seguinte — o teto de limIndefinido vale para
+          // sondar a borda, nao para um bloco identificado. Com lim aqui o
+          // garantir truncaria precisa a 64 KiB e lerBloco leria alem do
+          // Range devolvido. E sem o bloco inteiro na janela, pula sem ler.
+          Off limBloco = clFim > 0 ? clFim : (fim > 0 && cfim > fim ? fim : cfim);
+          g = garantir(f, wp, o, cab + ctam, limBloco, &p, &disp);
+          if (g == 1 && disp >= cab + ctam) {
             if (lerBloco(f, p, cab + ctam, &cl, cueTempo) > 0) blocos++;
             // A primeira fala vai ja; as seguintes no ritmo de MKVASS_ENTREGA_MS.
             if (f->sujo && (!f->primeiraFala || agoraMs() - f->ultEntrega >= MKVASS_ENTREGA_MS))
               entregar(f);
-          } else if (g != 2) { r = g; goto sair; }
+          } else if (g != 1 && g != 2) { r = g; goto sair; }
         } else if (g != 1 && g != 2) { r = g; goto sair; }
       }
       o = cfim;
@@ -3269,7 +3519,7 @@ sair:
     if (f->varreInteira && tsIni >= 0.0) cobAdicionar(f, ini, o, tsIni, tsFim);
   if (terminou) {
     f->pontos[i].colhido = 1; f->nColhidos++;
-    if (f->nColhidos <= 3 || blocos)
+    if (f->nColhidos <= 3 || (blocos && !f->imagem))
       printf("[mkvass] trecho %d/%d varrido: %d Cluster(s), %d bloco(s) da faixa, %ld ms\n",
              i + 1, f->nPontos, clusters, blocos, agoraMs() - t0);
   }
@@ -3404,13 +3654,14 @@ static int varrerLaco(Fio *f) {
     pos = estadoDoFio(f)->pos; folga = estadoDoFio(f)->folga; estadoDoFio(f)->nColhidos = f->nColhidos;
     pthread_mutex_unlock(&estadoDoFio(f)->trava);
     avancarFontes(f, 0);
-    if (folga >= 0.0 && folga < MKVASS_VARRE_FOLGA_SEG) {
+    if (!f->imagem && folga >= 0.0 && folga < MKVASS_VARRE_FOLGA_SEG) {
       if (!pausado) {
         pausado = 1; pausas++;
         printf("[mkvass] varredura PAUSADA: buffer de video %.0f s a frente (< %.0f s)\n",
                folga, MKVASS_VARRE_FOLGA_SEG);
         fflush(stdout);
       }
+      f->diag.scan_state = MKVASS_SCAN_VIDEO;
       ocioso = 1;
     } else {
       if (pausado) {
@@ -3418,6 +3669,7 @@ static int varrerLaco(Fio *f) {
         printf("[mkvass] varredura retomada: buffer de video %.0f s a frente\n", folga);
         fflush(stdout);
       }
+      f->posRef = pos;
       if (f->varreInteira) posicionarVarredura(f, pos);
       // Instant-first mode: while the playhead's cluster is unread, target it
       // first so current speech arrives on the first read. Reopen when the
@@ -3448,7 +3700,7 @@ static int varrerLaco(Fio *f) {
         entregar(f);
         continue;
       }
-      if (i < 0) ocioso = 1;
+      if (i < 0) { ocioso = 1; f->diag.scan_state = MKVASS_SCAN_WINDOW; }
       else if (f->pontos[i].cursor > 0 && f->pontos[i].cursorTs >= 0.0 &&
                f->pontos[i].cursorTs > pos + (f->lateral ? MKVASS_LATERAL_SEG : MKVASS_VARRE_JANELA_SEG)) ocioso = 1;
       else {
@@ -3486,7 +3738,7 @@ static int varrerLaco(Fio *f) {
           }
           recuar(f);
         }
-        if (r == 3) ocioso = 1;
+        if (r == 3) { ocioso = 1; f->diag.scan_state = MKVASS_SCAN_WINDOW; }
       }
     }
     if (f->sujo && (!f->primeiraFala || ocioso || agoraMs() - f->ultEntrega >= MKVASS_ENTREGA_MS))
@@ -3517,6 +3769,7 @@ static int varrerLaco(Fio *f) {
       fflush(stdout);
       return 1;
     }
+    publicarDiagnostico(f);
     if (ocioso) { if (!pausado) buscarFontesAdiadas(f); dormir(f, 250); }
   }
   return 0;
@@ -3805,21 +4058,36 @@ static void guardarReferencia(Fio *f) {
 
 static int contarDesistidos(const Fio *f);
 
+static unsigned char *pgsRestaurar(const Fio *f, const unsigned char *b, long n, size_t *saida) {
+  if (n < 0) return NULL;
+  if (!f->pgsCodif) return NULL;
+  return pgs_mkv_restaurar(f->pgsCodif, f->pgsTira, f->pgsTiraN, b, (size_t)n, saida);
+}
+
 // Decodifica os blocos pendentes para o armazem do desenho. O corpo vazio so
 // confere (e toma) o dono do overlay: se a legenda trocou de dono, o lote some.
 static void entregarImagens(Fio *f) {
   int i, n;
-  PgsQuadro *dec;
   if (!f->nPend) return;
-  // RLE + paleta de um PGS 1080p passa de um quadro. O passo do player
-  // tambem toma S.trava; a decodificacao fica fora dela. entregarCorpoSeAtual
-  // ja toma a trava so para conferir o dono.
   n = (f->entregas >= 0 && entregarCorpoSeAtual(f, "")) ? f->nPend : 0;
-  dec = n ? calloc((size_t)n, sizeof *dec) : NULL;
-  if (n && !dec) n = 0;
-  for (i = 0; i < n; i++)
-    if (!pgs_decodificar(f->pgs, f->pend[i].b, (size_t)f->pend[i].n, &dec[i])) {
-      dec[i].n = -1;
+  // Decode and publish one frame at a time. A batch of compressed packets
+  // can expand far beyond the 48 MiB queue limit if all bitmaps coexist.
+  for (i = 0; i < n && minhaVez(f); i++) {
+    PgsQuadro dec = {0};
+    const unsigned char *bloco = f->pend[i].b;
+    size_t tam = (size_t)f->pend[i].n;
+    unsigned char *restaurado = NULL;
+    double pos;
+    if (f->diagLog) f->diag.decode_attempts++;
+    if (f->pgsCodif) {
+      restaurado = pgsRestaurar(f, bloco, f->pend[i].n, &tam);
+      if (!restaurado) { if (f->diagLog) f->diag.restore_errors++; continue; }
+      bloco = restaurado;
+    }
+    int decoded = pgs_decodificar(f->pgs, bloco, tam, &dec);
+    free(restaurado);
+    if (!decoded) {
+      if (f->diagLog) f->diag.decode_errors++;
       // A display set the decoder rejects (owner 25/11/2026, PGS failing):
       // the first ones and then every 100th, with the first bytes.
       if (f->pgsFalhas++ < 3 || f->pgsFalhas % 100 == 0) {
@@ -3828,18 +4096,26 @@ static void entregarImagens(Fio *f) {
                f->pend[i].ini, m, m > 0 ? b[0] : 0, m > 1 ? b[1] : 0, m > 2 ? b[2] : 0, f->pgsFalhas);
         fflush(stdout);
       }
+      continue;
     }
-  for (i = 0; i < n; i++) {
-    int publica;
-    if (dec[i].n < 0) continue;
+    if (f->diagLog) f->diag.decoded++;
     pthread_mutex_lock(&estadoDoFio(f)->trava);
-    publica = f->g == estadoDoFio(f)->geracao && !estadoDoFio(f)->parar;
+    int publica = f->g == estadoDoFio(f)->geracao && !estadoDoFio(f)->parar;
+    pos = estadoDoFio(f)->pos;
     pthread_mutex_unlock(&estadoDoFio(f)->trava);
-    if (publica) imgsub_por(f->legG, f->pend[i].ini, f->pend[i].fim, &dec[i]);
-    else pgs_quadro_liberar(&dec[i]);
+    if (publica) {
+      if (f->diagLog && pos > f->pend[i].ini) {
+        double late = pos - f->pend[i].ini;
+        f->diag.late++;
+        if (late > f->diag.max_lateness) f->diag.max_lateness = late;
+      }
+      if (f->diagLog) f->diag.emitted++;
+      imgsub_por(f->legG, f->pend[i].ini, f->pend[i].fim, &dec);
+    } else pgs_quadro_liberar(&dec);
   }
-  free(dec);
+  if (f->diagLog) f->diag.pending_drops += f->nPend - i;
   soltarPendentes(f);
+  publicarDiagnostico(f);
 }
 
 /* A big first document waits for the attached fonts (log 12, owner
@@ -3998,6 +4274,24 @@ static int cmpLong(const void *a, const void *b) {
   return x < y ? -1 : x > y;
 }
 
+// Fim do evento, lido com os mesmos limites e regras do inicio.
+static double fimDaLinha(const char *l, const char *fim) {
+  const char *p; long v[4] = { 0, 0, 0, 0 }; int k = 0, dig = 0;
+  if (inicioDaLinha(l, fim) < 0.0) return -1.0;
+  p = memchr(l + 10, ',', (size_t)(fim - l - 10));
+  p = memchr(p + 1, ',', (size_t)(fim - p - 1));
+  if (!p) return -1.0;
+  for (p++; p < fim; p++) {
+    if (*p >= '0' && *p <= '9') {
+      if (v[k] > 1000000L) return -1.0;
+      v[k] = v[k] * 10 + (*p - '0'); dig++;
+    } else if (dig && ((*p == ':' && k < 2) || (*p == '.' && k == 2))) { k++; dig = 0; }
+    else if (dig && *p == ',' && k == 3) return (double)v[0] * 3600.0 + (double)v[1] * 60.0 + (double)v[2] + (double)v[3] / 100.0;
+    else return -1.0;
+  }
+  return -1.0;
+}
+
 // Os pontos a manter para a janela [a, b] s: o intervalo [*i0, *i1) do indice
 // (ordenado por tempo) e os cortes *ta / *tb em segundos. Cada corte cai no
 // MEIO de uma folga de pelo menos MKVASS_DESPEJO_FOLGA_SEG entre dois pontos,
@@ -4020,16 +4314,63 @@ static void limitesDaJanela(const Fio *f, double a, double b, int *i0, int *i1, 
       : (segundosDe(f, f->pontos[j - 1].tempo) + segundosDe(f, f->pontos[j].tempo)) / 2.0;
 }
 
-// Bytes de eventos que ficam com os cortes [ta, tb). Linha que nao e evento
-// (ou cujo tempo nao se le) fica sempre.
-static size_t bytesNaJanela(const char *ev, const char *fim, double ta, double tb) {
-  size_t fica = 0; const char *l = ev;
+// Linhas antes de ta que ainda estao na tela em pos seguram o ponto colhido
+// do mesmo centesimo de inicio (1 -> 3). Pontos no mesmo centesimo nao dizem
+// qual linha e de qual, entao a posse e do centesimo: ficaLinha mantem toda
+// linha dele, e nenhum ponto fica marcado sem a sua fala. Ponto de Cluster
+// inteiro (rel < 0) colhe falas de outros tempos e nao e segurado.
+static int primeiroNoCs(const Fio *f, int i0, long long cs) {
+  int lo = 0, hi = i0;
+  while (lo < hi) {
+    int meio = lo + (hi - lo) / 2;
+    if (llround(segundosDe(f, f->pontos[meio].tempo) * 100.0) < cs) lo = meio + 1;
+    else hi = meio;
+  }
+  return lo;
+}
+
+static void marcarAtivos(Fio *f, const char *ev, const char *fim, double ta, int i0, double pos) {
+  const char *l = ev;
   while (l < fim) {
     const char *nl = memchr(l, '\n', (size_t)(fim - l)), *prox = nl ? nl + 1 : fim;
     double t = inicioDaLinha(l, prox);
-    if (t < 0.0 || (t >= ta && t < tb)) fica += (size_t)(prox - l);
+    if (t >= 0.0 && t < ta && fimDaLinha(l, prox) > pos) {
+      long long cs = llround(t * 100.0);
+      int k;
+      for (k = primeiroNoCs(f, i0, cs); k < i0 && llround(segundosDe(f, f->pontos[k].tempo) * 100.0) == cs; k++)
+        if (f->pontos[k].colhido == 1 && f->pontos[k].rel >= 0) f->pontos[k].colhido = 3;
+    }
     l = prox;
   }
+}
+
+// A linha fica com os cortes [ta, tb), ou antes de ta se ainda esta na tela
+// ou se o seu centesimo foi segurado por marcarAtivos. Linha que nao e evento
+// (ou cujo tempo nao se le) fica sempre.
+static int ficaLinha(const Fio *f, const char *l, const char *prox, double ta, double tb, int i0, double pos) {
+  double t = inicioDaLinha(l, prox);
+  long long cs;
+  int k;
+  if (t < 0.0) return 1;
+  if (t >= tb) return 0;
+  if (t >= ta || fimDaLinha(l, prox) > pos) return 1;
+  cs = llround(t * 100.0);
+  for (k = primeiroNoCs(f, i0, cs); k < i0 && llround(segundosDe(f, f->pontos[k].tempo) * 100.0) == cs; k++)
+    if (f->pontos[k].colhido == 3) return 1;
+  return 0;
+}
+
+// Bytes que ficam com a mesma regra do despejo (marca, conta, desmarca).
+static size_t bytesNaJanela(Fio *f, const char *ev, const char *fim, double ta, double tb, int i0, double pos) {
+  size_t fica = 0; const char *l = ev;
+  int k;
+  marcarAtivos(f, ev, fim, ta, i0, pos);
+  while (l < fim) {
+    const char *nl = memchr(l, '\n', (size_t)(fim - l)), *prox = nl ? nl + 1 : fim;
+    if (ficaLinha(f, l, prox, ta, tb, i0, pos)) fica += (size_t)(prox - l);
+    l = prox;
+  }
+  for (k = 0; k < i0; k++) if (f->pontos[k].colhido == 3) f->pontos[k].colhido = 1;
   return fica;
 }
 
@@ -4049,11 +4390,12 @@ static void despejar(Fio *f, double pos) {
   fim = f->corpo + f->corpoTam;
   for (;;) {
     limitesDaJanela(f, pos - atras, pos + frente, &i0, &i1, &ta, &tb);
-    if (cab + bytesNaJanela(ev, fim, ta, tb) <= (size_t)(MKVASS_CORPO_ALTO / 2) ||
+    if (cab + bytesNaJanela(f, ev, fim, ta, tb, i0, pos) <= (size_t)(MKVASS_CORPO_ALTO / 2) ||
         (atras <= MKVASS_ATRAS_SEG && frente <= MKVASS_URGENTE_SEG)) break;
     atras /= 2.0;  if (atras < MKVASS_ATRAS_SEG) atras = MKVASS_ATRAS_SEG;
     frente /= 2.0; if (frente < MKVASS_URGENTE_SEG) frente = MKVASS_URGENTE_SEG;
   }
+<<<<<<< 2a6f33c22
   // Lines that started before the cut but are still on screen stay, with every
   // line and point of the same start (the cut is by start time, so a line and
   // its point always leave or stay together; see limitesDaJanela).
@@ -4070,18 +4412,30 @@ static void despejar(Fio *f, double pos) {
     }
     if (nNaTela > 1) qsort(naTela, (size_t)nNaTela, sizeof *naTela, cmpLong);
   }
+||||||| 20df29935
+=======
+  marcarAtivos(f, ev, fim, ta, i0, pos);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   for (l = w = ev; l < fim; ) {
     char *nl = memchr(l, '\n', (size_t)(fim - l)), *prox = nl ? nl + 1 : fim;
+<<<<<<< 2a6f33c22
     double t = inicioDaLinha(l, prox);
     if (t < 0.0 || (t >= ta && t < tb) ||
         (nNaTela && t < ta && naTelaTem(naTela, nNaTela, (long)llround(t * 100.0)))) {
       if (w != l) memmove(w, l, (size_t)(prox - l));
       w += prox - l;
     }
+||||||| 20df29935
+    double t = inicioDaLinha(l, prox);
+    if (t < 0.0 || (t >= ta && t < tb)) { if (w != l) memmove(w, l, (size_t)(prox - l)); w += prox - l; }
+=======
+    if (ficaLinha(f, l, prox, ta, tb, i0, pos)) { if (w != l) memmove(w, l, (size_t)(prox - l)); w += prox - l; }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     l = prox;
   }
   f->corpoTam = (size_t)(w - f->corpo);
   f->corpo[f->corpoTam] = 0;
+<<<<<<< 2a6f33c22
   for (i = 0; i < f->nPontos; i++)
     if ((i < i0 || i >= i1) && f->pontos[i].colhido == 1) {
       if (nNaTela && i < i0 &&
@@ -4092,6 +4446,14 @@ static void despejar(Fio *f, double pos) {
     f->naTelaLinhas++;
     printf("[mkvass] trim at %.1f s: %d line start(s) before the cut kept, still on screen\n", pos, nNaTela);
     fflush(stdout);
+||||||| 20df29935
+  for (i = 0; i < f->nPontos; i++)
+    if ((i < i0 || i >= i1) && f->pontos[i].colhido == 1) { f->pontos[i].colhido = 0; saiu++; }
+=======
+  for (i = 0; i < f->nPontos; i++) {
+    if (f->pontos[i].colhido == 3) f->pontos[i].colhido = 1;
+    else if ((i < i0 || i >= i1) && f->pontos[i].colhido == 1) { f->pontos[i].colhido = 0; saiu++; }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   f->nColhidos -= saiu; f->despejados += saiu; f->despejos++;
   // TV desenhando por enquanto (segurar): a fala nova continua sendo "mais do
@@ -4154,7 +4516,7 @@ static int relayFaixa;          // faixa do fio que colhe agora (0 = nenhum); at
 static MkvassPreparo *relayDono;
 
 int mkvass_relay_faixa(void) {
-  if (!ASS_NOVO) return 0;
+  if (!ass_novo_ligado()) return 0;
   return __atomic_load_n(&relayFaixa, __ATOMIC_ACQUIRE);
 }
 
@@ -4215,7 +4577,7 @@ void mkvass_relay_antes(long long clPos, int clHdr, unsigned long clTs, int temT
                         long long blkPos, const unsigned char *b, long n) {
   long trk = -1; int rel = 0;
   RelayAntes *a;
-  if (!ASS_NOVO || !b || n <= 0 || n > RELAY_ANTES_BYTES / 8 || !temTs || !relayTempoRel(b, n, &trk, &rel)) return;
+  if (!ass_novo_ligado() || !b || n <= 0 || n > RELAY_ANTES_BYTES / 8 || !temTs || !relayTempoRel(b, n, &trk, &rel)) return;
   pthread_mutex_lock(&relayTrava);
   /* Full: the oldest goes (the newest are the ones ahead of the playhead). */
   while (relayAntesN && (relayAntesN >= RELAY_ANTES_MAX || relayAntesBytes + n > RELAY_ANTES_BYTES)) relayAntesSair_locked();
@@ -4407,7 +4769,7 @@ static int acabouAntes(const Fio *f, int i, double t, double pos) {
 static int proximoPendente(const Fio *f, double ini, double fim, int *noJanela) {
   int i, frente = -1, atras = -1, antigo = -1, acabou = -1;
   double pos = ini + MKVASS_ATRAS_SEG, perto = pos - MKVASS_PERTO_SEG;
-  int pausa = f->folgaJan >= 0.0 && f->folgaJan < MKVASS_VARRE_FOLGA_SEG;
+  int pausa = !f->imagem && f->folgaJan >= 0.0 && f->folgaJan < MKVASS_VARRE_FOLGA_SEG;
   *noJanela = 0;
   // Skip straight to the oldest line that can still be on screen: the index is
   // sorted by start time, and the tracks with 90 thousand points are the ones
@@ -4690,6 +5052,7 @@ static void *trabalhar(void *arg) {
     // (#384): faixas.c mede progresso por este numero crescer.
     pos = estadoDoFio(f)->pos; estadoDoFio(f)->nColhidos = f->nColhidos + (int)f->despejados; f->folgaJan = estadoDoFio(f)->folga;
     pthread_mutex_unlock(&estadoDoFio(f)->trava);
+    publicarDiagnostico(f);
     // assperf: o que o mkvfix ja viu no fluxo do player entra antes de
     // qualquer Range (ver relayDrenar).
     { int urg = 0; if (relayDrenar(f, pos, &urg) && urg && !f->prebusca) entregar(f); }
@@ -4726,7 +5089,13 @@ static void *trabalhar(void *arg) {
         entregar(f);
         break;
       }
-      if (i < 0) break;
+      if (i < 0) {
+        f->diag.scan_state = !f->imagem && f->folgaJan >= 0 &&
+            f->folgaJan < MKVASS_VARRE_FOLGA_SEG && f->semRel
+            ? MKVASS_SCAN_VIDEO : MKVASS_SCAN_WINDOW;
+        publicarDiagnostico(f);
+        break;
+      }
       if (!noJanela && (!janelaCheia || janelaDe != pos)) {
         janelaCheia = 1; janelaDe = pos;
         printf("[mkvass] janela %.0f-%.0f s colhida: %ld ms desde a escolha, %d/%d blocos, %ld Ranges "
@@ -4860,7 +5229,10 @@ fim:
   relayLigar(f, 0);
   guardarReferencia(f);
   soltarPrebusca(f);
-  free(f->jan.p); f->jan.p = NULL;
+  free(f->jan.p); f->jan.p = NULL; f->jan.n = 0;
+  soltarPendentes(f);
+  f->diag.throttled = 0; f->diag.scan_state = MKVASS_SCAN_IDLE;
+  publicarDiagnostico(f);
   // A pre-busca acabou de qualquer jeito: o player nao espera mais por ela.
   pthread_mutex_lock(&estadoDoFio(f)->trava);
   if (f->g == estadoDoFio(f)->geracao) {
@@ -4873,7 +5245,7 @@ fim:
   estadoDoFio(f)->vivos--;
   pthread_cond_broadcast(&estadoDoFio(f)->sinal);
   pthread_mutex_unlock(&estadoDoFio(f)->trava);
-  soltarPendentes(f); free(f->pend); pgs_liberar(f->pgs);
+  soltarPendentes(f); free(f->pend); pgs_liberar(f->pgs); free(f->pgsTira);
   free(f->pontos); free(f->corpo); liberarFontes(f); fontefam_liberar(&f->familias); fontefam_liberar(&f->anexadas); soltarEstado(f->dono); free(f);
   return NULL;
 }
@@ -4911,6 +5283,12 @@ static int iniciarFioDe(MkvassPreparo *s, const char *url, int numeroFaixa, int 
   f->dono = reterEstado(s);
   snprintf(f->url, sizeof f->url, "%s", url);
   snprintf(f->urlOrig, sizeof f->urlOrig, "%s", url);
+#ifdef NV_ANDROID
+  /* A fonte pode mudar enquanto esta leitura lateral continua. Os cabecalhos
+   * sao copiados na abertura desta geracao; reler video_cabecalhos() em cada
+   * Range mandaria a credencial da fonte nova ao servidor da fonte antiga. */
+  snprintf(f->cabecalhos, sizeof f->cabecalhos, "%s", video_cabecalhos());
+#endif
   f->faixa = numeroFaixa;
   f->legG = legenda_geracao();
   f->herdar = herdar;
@@ -4958,6 +5336,12 @@ static int iniciarFioDe(MkvassPreparo *s, const char *url, int numeroFaixa, int 
   s->estado = MKVASS_PREPARANDO;
   s->parar = 0;
   s->pedidos = s->bytes = 0;
+  memset(&s->diag, 0, sizeof s->diag);
+  s->diag.reader_seconds = f->varreTs = -1.0; f->varreClFim = -1;
+  s->diag.reader_byte = -1;
+  s->diagLog = getenv("NUVIO_PGS_DIAGNOSTICS") && !strcmp(getenv("NUVIO_PGS_DIAGNOSTICS"), "1");
+  s->diagLogMs = 0;
+  f->diagLog = s->diagLog;
   s->nPontos = s->nColhidos = 0; s->varredura = 0; s->folga = -1.0;
   s->prebusca = f->prebusca; s->prebuscaFase = f->prebusca ? 1 : 0;
   s->prebuscaOrdinal = -1; s->adotar = 0;
@@ -5103,7 +5487,22 @@ void mkvass_ultima_falha(int *http, int *curl) {
   soltarEstado(s);
 }
 
+void mkvass_diagnostico(MkvassDiagnostico *out) {
+  MkvassPreparo *s;
+  if (!out) return;
+  s = reterAtivo();
+  pthread_mutex_lock(&s->trava);
+  *out = s->diag;
+  out->generation = s->geracao; out->state = s->estado;
+  out->scanning = s->varredura || s->diag.scanning;
+  out->playback_seconds = s->pos; out->video_headroom = s->folga;
+  out->requests = s->pedidos; out->network_bytes = s->bytes;
+  pthread_mutex_unlock(&s->trava);
+  soltarEstado(s);
+}
+
 void mkvass_passo(double posSeg) {
+  int logar = 0;
   MkvassPreparo *s = reterAtivo();
   pthread_mutex_lock(&s->trava);
   // Pre-busca nao adotada: a janela e a de onde o video VAI comecar; o 0 do
@@ -5113,9 +5512,31 @@ void mkvass_passo(double posSeg) {
     // Meio segundo de histerese: acordar o fio a cada quadro por 16 ms de
     // avanco nao muda a janela e so custa trocas de contexto.
     if (fabs(posSeg - s->pos) >= 0.5) { s->pos = posSeg; pthread_cond_broadcast(&s->sinal); }
+  } else if (s->estado == MKVASS_COMPLETO) s->pos = posSeg;
+  if (s->diagLog && agoraMs() - s->diagLogMs >= 5000) {
+    s->diagLogMs = agoraMs(); logar = 1;
   }
   pthread_mutex_unlock(&s->trava);
   soltarEstado(s);
+  if (logar) {
+    MkvassDiagnostico d;
+    static const char *reasons[] = {"idle", "reading", "headroom-budget", "window", "video-headroom", "http-retry"};
+    mkvass_diagnostico(&d);
+    printf("[pgs-reader] gen=%u state=%d scan=%d reason=%s headroom=%.2f pos=%.3f "
+           "cursor=%.3f byte=%lld cache=%zu net=%ld ranges=%ld failures=%llu "
+           "packets=%llu payload=%llu pending=%d/%zu dropped=%llu parse_errors=%llu "
+           "attempts=%llu decoded=%llu restore_errors=%llu decode_errors=%llu emitted=%llu "
+           "late=%llu max_late=%.3f\n",
+           d.generation, d.state, d.scanning, reasons[d.scan_state], d.video_headroom,
+           d.playback_seconds, d.reader_seconds, d.reader_byte, d.buffered_bytes,
+           d.network_bytes, d.requests, (unsigned long long)d.range_failures,
+           (unsigned long long)d.packets, (unsigned long long)d.payload_bytes,
+           d.pending_packets, d.pending_bytes, (unsigned long long)d.pending_drops,
+           (unsigned long long)d.parse_errors, (unsigned long long)d.decode_attempts,
+           (unsigned long long)d.decoded, (unsigned long long)d.restore_errors,
+           (unsigned long long)d.decode_errors, (unsigned long long)d.emitted,
+           (unsigned long long)d.late, d.max_lateness);
+  }
 }
 
 void mkvass_folga(double segundosAFrente) {

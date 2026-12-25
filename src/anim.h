@@ -7,6 +7,7 @@
 #ifndef NV_ANIM_H
 #define NV_ANIM_H
 #include <math.h>
+#include "nv_tokens.h"
 
 // POLITICA DE ANIMACOES REDUZIDAS, num lugar so.
 //
@@ -20,6 +21,27 @@
 // ajustes_animacoes_reduzidas(). E `weak` para o cabecalho continuar sem .c:
 // os testes linkam subconjuntos de src/ e nao pode faltar o simbolo em nenhum.
 __attribute__((weak)) int anim_politica_reduzida = 0;
+
+// RELOGIO DO QUADRO para quem desenha sem receber `dt` (ex.: a placa do
+// segmentado em plrui.c): o roteador grava uma vez por quadro. Sem relogio
+// (testes, dt <= 0), quem usa deve ir direto ao alvo, nunca ficar no meio.
+__attribute__((weak)) float anim_dt_quadro = 0.0f;
+__attribute__((weak)) unsigned anim_quadro_id = 0;
+
+// O passo de animacao de um quadro que a TV mostra a `hz`. O laco mede quando o
+// quadro COMECOU, e a fila do compositor faz isso variar (12, 21, 16 ms) com a tela
+// mostrando um quadro a cada 16,7: o movimento sai tremido. Perto de um multiplo do
+// periodo o passo e o multiplo, e a sobra vai para o proximo (o relogio nao deriva).
+// Longe dele (painel em outra taxa) vale a medida. `teto`: depois de um quadro
+// perdido a animacao continua de onde estava em vez de saltar.
+static inline float anim_passo_tela(float dt, int hz, float teto, float *resto) {
+  if (hz > 0 && dt > 0.0f && dt <= teto) {
+    float t = 1.0f / (float)hz, total = dt + *resto, n = floorf(total / t + 0.5f);
+    if (n >= 1.0f && fabsf(total - n * t) < 0.35f * t) { *resto = total - n * t; return n * t; }
+  }
+  *resto = 0.0f;
+  return dt > teto ? teto : dt;
+}
 
 // Independente de framerate: usa exp(-k*dt), nao um passo fixo por quadro.
 static inline float anim_mola(float atual, float alvo, float dt, float rigidez) {
@@ -112,6 +134,15 @@ static inline float anim_rampa(float p, float alvo, float dt, float ms) {
   return p;
 }
 
+// Entry clock in seconds, delay/duration in ms. Only the first eight items
+// stagger; later items share the eighth delay. Reduced motion skips the clock.
+static inline float anim_atraso(float segundos, int item, float atrasoMs, float ms) {
+  if (anim_politica_reduzida) return 1.0f;
+  int i = item < 0 ? 0 : item > 7 ? 7 : item;
+  float dt = fmaxf(0.0f, segundos - i * atrasoMs / 1000.0f);
+  return ms > 0 ? anim_rampa(0, 1, dt, ms) : 1.0f;
+}
+
 // PILULA QUE ABRE: dois canais ORDENADOS, largura e rotulo. ABRINDO, a
 // largura vai primeiro e o rotulo so entra com ela pronta; FECHANDO, o
 // rotulo sai primeiro e a largura encolhe depois. O rotulo e desenhado
@@ -147,7 +178,7 @@ static inline void anim_expande(float *largura, float *rotulo, float alvo,
 // politica reduzida nao ha movimento nenhum: bater nao arma e o passo zera.
 typedef struct { float x, v, alvo; } AnimBorda;
 #define ANIM_BORDA_IDA   32.0f   // rigidez da ida: ~90% em 70 ms
-#define ANIM_BORDA_VOLTA 11.5f   // w da volta, o mesmo NV_MOLA2_SCROLL do deslize
+#define ANIM_BORDA_VOLTA NV_MOTION_GLIDE_W   // w da volta, o mesmo NV_MOLA2_SCROLL do deslize
 static inline void anim_borda_bater(AnimBorda *b, float amplitude) {
   if (anim_politica_reduzida) return;
   b->alvo = amplitude;

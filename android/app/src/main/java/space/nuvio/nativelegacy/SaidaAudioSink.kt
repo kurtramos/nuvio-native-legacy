@@ -8,6 +8,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import java.nio.ByteBuffer
 
+<<<<<<< 2a6f33c22
 // O AudioSink de sempre (DefaultAudioSink do DefaultRenderersFactory) com duas
 // coisas na ENTRADA:
 //  * informa ao C se o audio chega como PCM ou bitstream (passthrough/offload):
@@ -23,7 +24,23 @@ import java.nio.ByteBuffer
 // resolucao vira 16 bits AQUI. No caminho float o DefaultAudioSink pula os
 // processadores dele: o ganho (F07) e a mistura estereo vao AQUI, em float (PcmFloat).
 // AC3/E-AC3 do FFmpeg chegam com varios syncframes por buffer: contados (Ac3Quadros).
+||||||| 20df29935
+// O AudioSink de sempre (DefaultAudioSink do DefaultRenderersFactory) com duas
+// coisas na ENTRADA:
+//  * informa ao C se o audio chega como PCM ou bitstream (passthrough/offload):
+//    o reforco de volume (F07, cacheboost) depende disso (nativeAudioEstado);
+//  * velocidade diferente de 1x exige PCM decodificado (o Sonic muda o relogio).
+// Ate 06/11 tambem copiava o PCM para a sincronia por audio em C (AudioSyncTap,
+// audsync.c); essa sincronia agora e a do NuvioTV-Reshaped (audiosync/), com a
+// escuta dela (PlaybackAudioTap) dentro deste sink.
+=======
+// F06: o AudioSink de sempre (DefaultAudioSink do DefaultRenderersFactory) com
+// uma escuta na ENTRADA. handleBuffer traz o tempo de midia de cada buffer,
+// coisa que o AudioProcessor/TeeAudioProcessor do Media3 1.8 nao da.
+// Non-normal speed requires decoded PCM so Sonic can change the audio clock.
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 @androidx.annotation.OptIn(UnstableApi::class)
+<<<<<<< 2a6f33c22
 class SaidaAudioSink(sink: AudioSink, private val estado: (Int) -> Unit,
                      private val forcePcm: () -> Boolean = { false },
                      private val adopted: () -> Boolean = { true },
@@ -55,6 +72,26 @@ class SaidaAudioSink(sink: AudioSink, private val estado: (Int) -> Unit,
     // A buffer handed down as it is and not yet consumed: it must keep going down as it is.
     private var direto: ByteBuffer? = null
 
+||||||| 20df29935
+class SaidaAudioSink(sink: AudioSink, private val estado: (Int) -> Unit,
+                     private val forcePcm: () -> Boolean = { false },
+                     private val adopted: () -> Boolean = { true }) : ForwardingAudioSink(sink) {
+    // Contributor's audio-feed tracing (AudioFeedDiagnostics, off by default):
+    // times each sink write of the adopted player. Reshaped's tap is the inner
+    // PlaybackAudioTap, so its time is inside "NuvioAudioSink" here.
+    private val feedTiming = if (AudioFeedDiagnostics.enabled) AudioFeedTiming() else null
+    companion object {
+        const val FMT_NENHUM = 0
+        const val FMT_PCM = 1
+        const val FMT_BITSTREAM = 2
+    }
+
+=======
+class SaidaAudioSink(sink: AudioSink, private val tap: AudioSyncTap,
+                    private val forcePcm: () -> Boolean = { false },
+                    private val adopted: () -> Boolean = { true }) : ForwardingAudioSink(sink) {
+    private val feedTiming=if(AudioFeedDiagnostics.enabled) AudioFeedTiming() else null
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     override fun supportsFormat(format: Format): Boolean =
         getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
 
@@ -79,11 +116,16 @@ class SaidaAudioSink(sink: AudioSink, private val estado: (Int) -> Unit,
     }
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
-        val raw = MimeTypes.AUDIO_RAW == inputFormat.sampleMimeType
-        val pcm = raw && inputFormat.channelCount > 0 && inputFormat.sampleRate > 0 && when (inputFormat.pcmEncoding) {
-            C.ENCODING_PCM_8BIT, C.ENCODING_PCM_16BIT, C.ENCODING_PCM_24BIT, C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> true
-            else -> false
+        val pcm = MimeTypes.AUDIO_RAW == inputFormat.sampleMimeType
+        val enc = when (inputFormat.pcmEncoding) {
+            C.ENCODING_PCM_16BIT -> AudioSyncTap.ENC_PCM16
+            C.ENCODING_PCM_FLOAT -> AudioSyncTap.ENC_FLOAT
+            C.ENCODING_PCM_8BIT -> AudioSyncTap.ENC_PCM8
+            C.ENCODING_PCM_24BIT -> AudioSyncTap.ENC_PCM24
+            C.ENCODING_PCM_32BIT -> AudioSyncTap.ENC_PCM32
+            else -> 0
         }
+<<<<<<< 2a6f33c22
         estado(if (pcm) FMT_PCM else if (raw) FMT_NENHUM else FMT_BITSTREAM)
         val altaRes = floatAbaixo && raw && Pcm16.altaResolucao(inputFormat.pcmEncoding)
         converter = altaRes && !floatPermitido()
@@ -100,9 +142,17 @@ class SaidaAudioSink(sink: AudioSink, private val estado: (Int) -> Unit,
             else -> inputFormat
         }
         super.configure(formato, specifiedBufferSize, if (matriz != null) null else outputChannels)
+||||||| 20df29935
+        estado(if (pcm) FMT_PCM else if (raw) FMT_NENHUM else FMT_BITSTREAM)
+        super.configure(inputFormat, specifiedBufferSize, outputChannels)
+=======
+        tap.configurar(pcm, enc, inputFormat.channelCount, inputFormat.sampleRate)
+        super.configure(inputFormat, specifiedBufferSize, outputChannels)
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+<<<<<<< 2a6f33c22
         val pendente = convertido.takeIf { origem === buffer }
         val g = ganho()
         if (converter || pendente != null || (floatEstagio && direto !== buffer &&
@@ -124,19 +174,31 @@ class SaidaAudioSink(sink: AudioSink, private val estado: (Int) -> Unit,
     private fun entregar(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         val timing = feedTiming
         if (AudioFeedDiagnostics.enabled && timing != null && adopted()) {
+||||||| 20df29935
+        val timing = feedTiming
+        if (AudioFeedDiagnostics.enabled && timing != null && adopted()) {
+=======
+        val timing=feedTiming
+        if(AudioFeedDiagnostics.enabled && timing!=null && adopted()) {
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
             AudioFeedDiagnostics.select(timing)
-            val start = System.nanoTime(); val position = buffer.position()
+            val start=System.nanoTime();val position=buffer.position()
+            android.os.Trace.beginSection("NuvioAudioTap")
+            try {tap.buffer(buffer,presentationTimeUs)} finally {android.os.Trace.endSection()}
+            val afterTap=System.nanoTime()
             android.os.Trace.beginSection("NuvioAudioSink")
-            val result = try { super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount) } finally { android.os.Trace.endSection() }
-            timing.record(start, start, System.nanoTime(), (buffer.position() - position).coerceAtLeast(0), result)
+            val result=try {super.handleBuffer(buffer,presentationTimeUs,encodedAccessUnitCount)} finally {android.os.Trace.endSection()}
+            timing.record(start,afterTap,System.nanoTime(),(buffer.position()-position).coerceAtLeast(0),result)
             return result
         }
+        tap.buffer(buffer, presentationTimeUs)
         return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
     }
 
     override fun flush() {
         origem = null; convertido = null; direto = null
         feedTiming?.resetContinuity()
+        tap.descontinuidade()
         super.flush()
     }
 }

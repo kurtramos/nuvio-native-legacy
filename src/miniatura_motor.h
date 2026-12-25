@@ -1,4 +1,7 @@
 // SEEK-BAR THUMBNAILS MADE ON THE DEVICE (miniplat.h): the decoding engine.
+// From Namer03/Nuvio-native-tizen-fixes (feat/tpk-local-thumbs), the CPU thumbnail engine of the Samsung/LG
+// builds. Here it is the CPU route of src/miniatura_android.c (packet mode below: the keyframes come from our own
+// Matroska reader, MiniaturaMotor.kt); his 320x180 tiles (the hardware/GPU burst makes 480x270).
 //
 // Pure: no SDL, no GL, no network of its own. The caller hands in a range
 // reader (miniatura.c reads the source link through rede; the host test reads
@@ -22,7 +25,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MINI_W 320
+#define MINI_W 320   // Namer03's default size (cheaper shrink + JPEG on the CPU)
 #define MINI_H 180
 
 // Reads bytes [ini, fim] into dst (fim - ini + 1 bytes). Returns the number of
@@ -45,6 +48,7 @@ typedef struct {
 typedef struct {
   long ptsMs;           // time of the frame actually shown
   unsigned decodMs;     // decode only
+  unsigned resizeMs, colourMs, jpegMs; // packet path: resample, Dolby colour+YUV packing, JPEG
   unsigned totalMs;     // seek + read + decode + shrink + JPEG
   long bytesLidos;      // bytes read from the source for this frame
   long bytesPacote;     // keyframe packet size
@@ -62,10 +66,15 @@ typedef struct {
 
 // Read tuning. Defaults (mini_motor_config_padrao) are the TV-tested values.
 typedef struct {
+  int larguraSaida;    // 0=default 320; or 320/480/640, 16:9
   int lerBlocos;        // 256 KiB blocks per range request, 1..7 (default 4 = 1 MiB)
   int prefetch;         // 1 = fetch the next keyframe (mini_motor_proximo) during a decode
   int tsBlocos;         // MPEG-TS: blocks per request while reading forward (default 7)
+<<<<<<< 2a6f33c22
   int largura;          // output width: 320 (0 = default), 480 or 576; 16:9, height = width * 9 / 16
+||||||| 20df29935
+=======
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   int corte;            // 1 = black bars painted into the picture are cut and every tile FILLS the 16:9 box (the
                         // rest trimmed, centred); 0 = the whole picture fitted inside it, with bars (default)
 } MiniConfig;
@@ -97,14 +106,31 @@ int mini_motor_quadro(MiniMotor *m, long alvoMs, long tolMs, int threads,
                       MiniQuadro *q, char *erro, size_t nerro);
 // Frees the decoder and its buffer pools (the container stays open).
 void mini_motor_soltar_decoder(MiniMotor *m);
+// 1 while the decoder context is open. The caller's memory gate uses this to
+// charge the reopening cost on the next frame: measured deltas were all
+// taken with the decoder open and do not cover it.
+int mini_motor_decoder_aberto(const MiniMotor *m);
 void mini_motor_config_padrao(MiniConfig *c);
 void mini_motor_config(MiniMotor *m, const MiniConfig *c);
 // The frame the caller will ask for next (-1 = unknown): its keyframe's bytes
 // are prefetched during the next mini_motor_quadro decode (MiniConfig.prefetch).
 void mini_motor_proximo(MiniMotor *m, long alvoMs, long tolMs);
+// PACKET MODE (Android): no container. The caller hands in each keyframe as an Annex B access unit WITH its
+// parameter sets (VPS/SPS/PPS or SPS/PPS) in front; `hdr` = 1 when the stream is PQ (used when the bitstream does
+// not say); 2 requires Dolby RPU metadata and Profile 5 colour conversion.
+// Same decoder settings, shrink, tone map and JPEG as mini_motor_quadro.
+MiniMotor *mini_motor_abrir_pacotes(int hevc, int largura, int altura, int hdr, char *erro, size_t nerro);
+int mini_motor_pacote(MiniMotor *m, const unsigned char *dados, int n, int threads,
+                      unsigned char **jpg, int *njpg, MiniQuadro *q, char *erro, size_t nerro);
 // Bytes read from the source so far.
 long long mini_motor_lidos(const MiniMotor *m);
 void mini_motor_fechar(MiniMotor *m);
+
+// 1 = the FFmpeg linked in this package has the TV thumbnail tools: the h264
+// and hevc decoders, the mjpeg encoder and the mpegts demuxer (build-dts-
+// ffmpeg.sh). The seek-thumbnail provider checks this so a stale FFmpeg
+// quietly disables "No aparelho" instead of failing on every title.
+int mini_motor_tem_ferramentas(void);
 
 // Content fingerprint (same as OpenSeek): SHA-256("v1" || u64be(size) ||
 // SHA-256(first 64 KiB) || SHA-256(last 64 KiB)), lowercase hex (65 bytes).

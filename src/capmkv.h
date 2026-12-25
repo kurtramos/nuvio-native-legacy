@@ -13,7 +13,8 @@
 // Nada disso toca na reproducao: so o fio lateral espera.
 //
 // ORDEM de fonte dos creditos (credfonte.c): capitulo DESTE arquivo > TheIntroDB
-// /AniSkip (validado pela duracao real) > vizinho > aprendido > tempo fixo.
+// /AniSkip (validado pela duracao real) > ultimo capitulo (palpite) > vizinho >
+// aprendido > tempo fixo.
 #ifndef NV_CAPMKV_H
 #define NV_CAPMKV_H
 #include "mkv.h"
@@ -34,6 +35,13 @@ double capmkv_creditos(double dur);
 #define CAPMKV_ULTIMO_FOLGA_S 10.0
 double capmkv_creditos_nomeado(void);
 double capmkv_creditos_ultimo(double dur);
+// As mesmas duas metades, lidas do BACKEND (a declaracao canonica mora em
+// video.h; repetidas aqui porque e a saida que testes e ensaios enxergam sem
+// puxar video.h inteiro com SDL): .wgt/HTML5/webOS respondem pelos valores
+// locais, .tpk/Android pelo estado acima — assim um titulo nao herda o
+// marcador do anterior por caminho nenhum. Fraca em capmkv.c.
+double video_creditos_nomeado(void);
+double video_creditos_ultimo(double dur);
 // O mesmo palpite num EPISODIO (dono, 25/11; Farscape T1E9: seis capitulos sem
 // nome, um a cada 8-14 min, o ultimo em 2764 de 3010 s): creditos de serie
 // cabem em ~2,5 min. Um ultimo capitulo que deixa mais que isso e o ultimo ATO

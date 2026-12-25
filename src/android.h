@@ -9,10 +9,16 @@
 // pede ao SDL que o Voltar chegue ao app em vez de fechar a Activity.
 void android_iniciar(void);
 void android_limpar_cache(void);
+<<<<<<< 2a6f33c22
 // Esvazia o arquivo de log por tras do espelho no logcat (registro_esquecer). 0 = nao ha espelho.
 int android_registro_esvaziar(void);
 // Fundo de verdade do SDL (onStop): a volta vem do SDL, nao do onResume.
 void android_fundo_real(void);
+||||||| 20df29935
+=======
+void android_tv_home(int ready);
+void android_tv_home_agora(int ready);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // Saved device mode: changes the existing Activity, without recreating native state.
 void android_interface_modo(int mobile);
 // Mini player "So audio" e LegacyMusic "Continuar tocando": 1 = o player
@@ -38,6 +44,9 @@ void android_player_tela_cheia(int ativa);
 // se a superficie veio nesse tamanho.
 int android_pedir_superficie(int w, int h);
 int android_hdr_interface(int ativa);
+// 1 pede ao Android a taxa do painel para a superficie da interface; 0 retira
+// o pedido. So chama a Activity quando o valor muda.
+void android_taxa_interface(int ativa);
 // Entrega o APK em `caminho` ao instalador do sistema (NuvioActivity.instalarApk,
 // FileProvider). 1 = instalador aberto, 2 = falta a permissao de instalar apps
 // desta fonte (a tela dela foi aberta), 0 = falhou. Chamar do fio do SDL.
@@ -88,7 +97,25 @@ void android_etapa(const char *nome);
 char *android_http(const char *verbo, const char *url, const char *cabs,
                    const char *corpo, int prazoMs, int *status, int *retryAfter, long *n,
                    char *erro, size_t nErro);
+// Variante COM TETO (NuvioActivity.httpPedirTeto): mesmo contrato, mas o Java
+// le no maximo teto + 1 bytes de corpo e solta a conexao. O byte a mais so diz
+// ao rede.c que havia mais; o corte no teto exato (e o "limitado") e la, igual
+// ao recebedor da libcurl. teto <= 0 = android_http.
+char *android_http_teto(const char *verbo, const char *url, const char *cabs,
+                        const char *corpo, int prazoMs, long teto, int *status,
+                        int *retryAfter, long *n, char *erro, size_t nErro);
+// Variante VERIFICADA (F94, NuvioActivity.httpPedirSeguro): mesmo contrato, mas
+// o redirect fica DESLIGADO no Java e, numa resposta 3xx, o "corpo" devolvido
+// e o Location ja resolvido contra a URL do salto (vazio sem Location). O
+// proximo salto e decidido no C (rede.c, viaAndroidSeguro) contra a lista
+// oficial de anexos — reservado ao download verificado de artefato de release.
+char *android_http_seguro(const char *verbo, const char *url, const char *cabs,
+                          const char *corpo, int prazoMs, int *status, int *retryAfter,
+                          long *n, char *erro, size_t nErro);
 void android_quadro(void);
+// Nivel (nice) do fio que chama; e o do fio de desenho, uma vez, no main.
+void android_prioridade(int nice);
+void android_prioridade_desenho(void);
 #endif
 #endif
 

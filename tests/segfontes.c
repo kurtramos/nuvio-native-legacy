@@ -87,6 +87,13 @@ static int fakePost(const char *url, const char *corpo, const char *cid, char **
         "{\"at\":0,\"type\":{\"name\":\"Canon\"}},{\"at\":1290,\"type\":{\"name\":\"Credits\"}},"
         "{\"at\":1380,\"type\":{\"name\":\"Branding\"}},{\"at\":1392,\"type\":{\"name\":\"Canon\"}},"
         "{\"at\":1420,\"type\":{\"name\":\"Preview\"}}]}]}}";
+  else if (strstr(corpo, "findShowsByExternalId") && strstr(corpo, "30002"))
+    r = "{\"data\":{\"findShowsByExternalId\":[{\"id\":\"show-marcas\"}]}}";
+  else if (strstr(corpo, "findEpisodesByShowId") && strstr(corpo, "show-marcas"))
+    r = "{\"data\":{\"findEpisodesByShowId\":[{\"season\":\"1\",\"number\":\"3\",\"timestamps\":["
+        "{\"at\":1420,\"type\":{\"name\":\"Preview\"}},{\"at\":0,\"type\":{\"name\":\"Canon\"}},"
+        "{\"at\":1386,\"type\":{\"name\":\"Transition\"}},{\"at\":1290,\"type\":{\"name\":\"Credits\"}},"
+        "{\"at\":1392,\"type\":{\"name\":\"Canon\"}},{\"at\":1380,\"type\":{\"name\":\"Title Card\"}}]}]}}";
   else if (strstr(corpo, "findShowsByExternalId") && strstr(corpo, "30000"))
     r = "{\"data\":{\"findShowsByExternalId\":[{\"id\":\"show-cpart\"}]}}";
   else if (strstr(corpo, "findEpisodesByShowId") && strstr(corpo, "show-cpart"))
@@ -170,6 +177,14 @@ int main(void) {
   assert(acha(v, n, INTRO_POS_CREDITOS) && acha(v, n, INTRO_POS_CREDITOS)->inicio == 1392 &&
          acha(v, n, INTRO_POS_CREDITOS)->fim == 1420);
   puts("ok  Anime-Skip: Branding apos o ED faz parte dele, nao e cena");
+  // Idem com "Title Card" e "Transition", e marcadores fora de ordem no JSON.
+  n = segfontes_animeskip(30002, 3, "meu-id", v, 8, &f);
+  assert(acha(v, n, INTRO_CREDITOS) && acha(v, n, INTRO_CREDITOS)->inicio == 1290 &&
+         acha(v, n, INTRO_CREDITOS)->fim == 1392);
+  assert(acha(v, n, INTRO_POS_CREDITOS) && acha(v, n, INTRO_POS_CREDITOS)->inicio == 1392 &&
+         acha(v, n, INTRO_POS_CREDITOS)->fim == 1420);
+  assert(acha(v, n, INTRO_PREVIA) && acha(v, n, INTRO_PREVIA)->inicio == 1420);
+  puts("ok  Anime-Skip: Title Card/Transition contam como fim do ED; ordem do JSON nao importa");
   { int antes = pedidosAs;
     assert(segfontes_animeskip(1, 3, "meu-id", v, 8, &f) == 0 && !f);
     assert(segfontes_animeskip(1, 3, "meu-id", v, 8, &f) == 0 && pedidosAs == antes + 1); }

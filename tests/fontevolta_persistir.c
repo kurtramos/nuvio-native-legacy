@@ -5,6 +5,7 @@
 #include <assert.h>
 
 static char disco[1 << 20];
+static int gravou;
 static int temArquivo, apagou;
 static char *ler(const char *n) {
   (void)n;
@@ -12,7 +13,7 @@ static char *ler(const char *n) {
 }
 static int gravar(const char *n, const char *c) {
   (void)n;
-  snprintf(disco, sizeof disco, "%s", c);
+  snprintf(disco, sizeof disco, "%s", c); gravou++;
   temArquivo = 1;
   return 1;
 }
@@ -43,6 +44,7 @@ int main(void) {
 
   strcpy(a.audioIdiomas, "en");
   strcpy(a.legendaIdiomas, "pt");
+  strcpy(a.audioTexto, "tr");
   strcpy(a.descricao, "Structured metadata only");
   a.filtroLido = 1;
   a.filtro.valores[FONTEFILTRO_LINGUAS] = fontefiltro_valores(FONTEFILTRO_LINGUAS, "en");
@@ -68,7 +70,7 @@ int main(void) {
   assert(!strcmp(g.arquivo, a.arquivo) && !strcmp(g.bingeGroup, a.bingeGroup) && !strcmp(g.provedor, a.provedor));
   assert(g.altura == 2160 && g.dolbyVision == 1 && g.fileIdx == 3 && g.tamanhoMB == 4200);
   assert(g.filtroLido && !memcmp(&g.filtro, &a.filtro, sizeof a.filtro));
-  assert(!strcmp(g.audioIdiomas, "en") && !strcmp(g.legendaIdiomas, "pt"));
+  assert(!strcmp(g.audioIdiomas, "en") && !strcmp(g.legendaIdiomas, "pt") && !strcmp(g.audioTexto, "tr"));
   assert(g.tamanhoBytes == a.tamanhoBytes && !strcmp(g.descricao, a.descricao));
   { FonteFiltroConfig excluded = {0};
     excluded.excluir[FONTEFILTRO_LINGUAS] = fontefiltro_valores(FONTEFILTRO_LINGUAS, "en");
@@ -89,6 +91,12 @@ int main(void) {
     assert(!fontevolta_audio("tt9:1:1", "conta-a", 1, &lido));
     assert(!fontevolta_guardar_audio("tt9:1:1", "conta-a", 1, b.url, &au));   // outro video: nada
     assert(fontevolta_guardar_audio("tt9:1:1", "conta-a", 1, a.url, &au));
+    { int antes = gravou;   // the checkpoints repeat it: same choice, no write
+      assert(fontevolta_guardar_audio("tt9:1:1", "conta-a", 1, a.url, &au) && gravou == antes);
+      au.offsetMs = -1249;
+      assert(fontevolta_guardar_audio("tt9:1:1", "conta-a", 1, a.url, &au) && gravou == antes + 1);
+      au.offsetMs = -1250;
+      assert(fontevolta_guardar_audio("tt9:1:1", "conta-a", 1, a.url, &au)); }
     { int linhas = 0; const char *c; for (c = disco; *c; c++) linhas += *c == '\n';
       assert(linhas == 3); }
     arranqueFrio();
@@ -159,6 +167,34 @@ int main(void) {
   snprintf(alvo, sizeof alvo, "tt8:1:%d", FONTEVOLTA_MAX + 10);
   assert(acharSemTrava(alvo, "conta-a", 1) >= 0);
   puts("ok teto de entradas, sai a mais antiga");
+
+  // Classificacao Usenet/ponte sobrevive ao disco sem persistir nzbUrl.
+  { Stream us = fonte("https://bridge.invalido/stream.mp4");
+    snprintf(us.nzbUrl, sizeof us.nzbUrl, "https://index.invalido/private.nzb?key=1");
+    us.usenet = 1;
+    us.usenetPonte = STREAM_USENET_NZBDAV;
+    fontevolta_guardar("tt-usenet", "conta-a", 1, &us, 0, t0);
+    FontevoltaAudio audio = {.tem = 1, .url = "https://audio.invalido/dub", .offsetMs = 125};
+    assert(fontevolta_guardar_audio("tt-usenet", "conta-a", 1, us.url, &audio));
+    fontevolta_completar_hash(us.url, "0123456789012345678901234567890123456789");
+    fontevolta_completar_hash(us.url, "abcdefabcdabcdefabcdabcdefabcdabcdefabcd");
+    assert(temArquivo && !strstr(disco, "private.nzb"));
+    arranqueFrio();
+    assert(fontevolta_pegar("tt-usenet", "conta-a", 1, t0, &g));
+    assert(g.usenet == 1 && g.usenetPonte == STREAM_USENET_NZBDAV);
+    assert(!strcmp(g.hashTorrent, "0123456789012345678901234567890123456789"));
+    memset(&audio, 0, sizeof audio);
+    assert(fontevolta_audio("tt-usenet", "conta-a", 1, &audio) && audio.offsetMs == 125);
+    assert(stream_usenet_sonda_s(&g) == 25 && !g.nzbUrl[0]);
+    char *salva = strstr(disco, "https://audio.invalido/dub");
+    assert(salva && strlen(disco) + NV_MEDIA_URL_MAX < sizeof disco);
+    memmove(salva + NV_MEDIA_URL_MAX, salva, strlen(salva) + 1);
+    memset(salva, 'x', NV_MEDIA_URL_MAX);
+    arranqueFrio();
+    assert(fontevolta_pegar("tt-usenet", "conta-a", 1, t0, &g));
+    assert(!fontevolta_audio("tt-usenet", "conta-a", 1, &audio));
+  }
+  puts("ok usenet/ponte persiste no disco sem gravar nzbUrl");
 
   // Sair da conta apaga tudo, inclusive o arquivo.
   apagou = 0;

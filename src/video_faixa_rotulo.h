@@ -1,3 +1,4 @@
+/* Adapted from Matis94 47dec158d/b68f3de15 (video_faixa_rotulo.h). */
 #ifndef NV_VIDEO_FAIXA_ROTULO_H
 #define NV_VIDEO_FAIXA_ROTULO_H
 /* ROTULO DE UMA FAIXA DE AUDIO DO ARQUIVO no caminho DTS/Dolby Vision:
@@ -46,6 +47,19 @@ static inline int nv_titulo_e_arquivo(const char *t) {
     }
   }
   return 0;
+}
+
+static inline void nv_rotulo_limpar_nome(const char *src, char *out, size_t n) {
+  size_t k = 0;
+  if (!out || !n) return;
+  out[0] = 0;
+  if (!src) return;
+  for (const char *p = src; *p && k + 1 < n; p++) {
+    if ((unsigned char)p[0] == 0xc2 && (unsigned char)p[1] == 0xb7) { out[k++] = '-'; p++; continue; }
+    out[k++] = *p;
+  }
+  while (k && out[k - 1] == ' ') k--;
+  out[k] = 0;
 }
 
 /* A track title that only repeats what the menu already says ("FR AC3 5.1",
@@ -108,17 +122,12 @@ static inline int nv_titulo_tecnico(const char *t, int (*e_idioma)(const char *)
 static inline void nv_rotulo_faixa(char *out, size_t n, const char *titulo,
                                    const char *idioma_nome, const char *sub) {
   char nome[160];
-  size_t k = 0, room;
+  size_t room;
   const char *src = titulo && *titulo && !nv_titulo_e_arquivo(titulo) ? titulo : (idioma_nome ? idioma_nome : "");
   const char *sep = sub && *sub ? " \xc2\xb7 " : "";
   if (!out || !n) return;
   out[0] = 0;
-  for (const char *p = src; *p && k + 1 < sizeof nome; p++) {
-    if ((unsigned char)p[0] == 0xc2 && (unsigned char)p[1] == 0xb7) { nome[k++] = '-'; p++; continue; }
-    nome[k++] = *p;
-  }
-  while (k && nome[k - 1] == ' ') k--;
-  nome[k] = 0;
+  nv_rotulo_limpar_nome(src, nome, sizeof nome);
   room = n - 1;
   { size_t fixed = strlen(sep) + (sub ? strlen(sub) : 0);
     room = fixed < room ? room - fixed : 0; }

@@ -13,9 +13,19 @@
 #ifndef NV_PASSO_H
 #define NV_PASSO_H
 
-/* Weak in every unit: tests that build one .c without main.c still link. */
+/* Declared here, defined once. faixas.c sets NV_PASSO_DEFINIR and holds the
+ * only strong definition. player.c sets NV_DUBLE_PASSO: one weak default for
+ * the fixtures that link player.c without faixas.c. A link never sees two weak
+ * definitions, which PE/COFF (lld-link) refuses as a duplicate symbol. */
+extern const char *volatile nv_passo_atual;
+extern volatile unsigned nv_passo_quadros;
+#if defined(NV_PASSO_DEFINIR)
+const char *volatile nv_passo_atual;
+volatile unsigned nv_passo_quadros;
+#elif defined(NV_DUBLE_PASSO) && (defined(__GNUC__) || defined(__clang__))
 __attribute__((weak)) const char *volatile nv_passo_atual;
 __attribute__((weak)) volatile unsigned nv_passo_quadros;
+#endif
 
 #define NV_PASSO(s) __atomic_store_n(&nv_passo_atual, (const char *)(s), __ATOMIC_RELAXED)
 static inline void passo_quadro(void) { __atomic_add_fetch(&nv_passo_quadros, 1u, __ATOMIC_RELAXED); }

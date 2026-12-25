@@ -1,6 +1,7 @@
 #include "legauto.h"
 #include "legsync.h"
 #include "linguas.h"
+#include "ajustes.h"
 #include <ctype.h>
 #include <string.h>
 #include <strings.h>
@@ -108,6 +109,11 @@ int legauto_escolher(const Legenda *v, int n, const char *pref, const char *midi
     h = legsync_hash_url(v[i].url);
     for (k = 0; k < nExcl; k++) if (excl[k] == h) jaFoi = 1;
     if (jaFoi) continue;
+    // #743: nome do arquivo E rotulo contam — "movie.srt" com rotulo "SDH"
+    // e tao SDH quanto "movie.SDH.srt".
+    if (ajustes_legenda_evitar_sdh() &&
+        (ling_nome_sdh(v[i].arquivo) || ling_nome_sdh(v[i].rotulo)))
+      continue;
     ok[i] = 1; elegiveis++;
     c = casados(v[i].arquivo, m, nm);
     for (j = 0; j < nm; j++) if (c >> j & 1) df[j]++;
@@ -120,10 +126,23 @@ int legauto_escolher(const Legenda *v, int n, const char *pref, const char *midi
     uint64_t c;
     int pesoRel = 0;
     if (!ok[i]) continue;
+    // #1096: o nome da generica pode parecer mais proximo do release.
+    // So e reserva se o mesmo addon tiver uma opcao elegivel com extras.
+    if (!v[i].comExtras) {
+      for (j = 0; j < n; j++)
+        if (ok[j] && v[j].comExtras && v[j].addonIndice == v[i].addonIndice &&
+            !strcmp(v[i].idioma, v[j].idioma)) break;
+      if (j < n) continue;
+    }
     c = casados(v[i].arquivo, m, nm);
     for (j = 0; j < nm; j++)
       if (c >> j & 1) pesoRel += marca(m[j]) ? 4 : df[j] < elegiveis ? 2 : 1;
-    s = (long)ling_afinidade(v[i].idioma, pref) * 1000 + (long)pesoRel * 10 + (v[i].arquivo[0] ? 1 : 0);
+    // #777: com preferencia regional e etiqueta generica ("spa", "por"), o
+    // NOME desempata — rotulo do addon primeiro; vazio, o nome do arquivo.
+    // Descontado o que tambem esta no nome do video: titulo do filme e marca
+    // de audio do release nao sao a variante da legenda.
+    { const char *rot = ling_rotulo_prova_regiao(v[i].rotulo, pref, midia) ? v[i].rotulo : v[i].arquivo;
+      s = (long)ling_nota_regional_midia(v[i].idioma, rot, pref, midia) * 1000 + (long)pesoRel * 10 + (v[i].arquivo[0] ? 1 : 0); }
     if (lembrada && legsync_hash_url(v[i].url) == lembrada) s += 100000;
     if (s > ms) { ms = s; melhor = i; }
   }

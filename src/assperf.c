@@ -137,6 +137,35 @@ void assperf_teste_definir(int id, int v) {
 int assperf_teste_lido(int id, int v) { v = valorLido(id, v); return valido(id, v) ? v : -1; }
 #endif
 
+/* A chave dos Ajustes (a ultima linha da lista) responde pelo motor: o
+ * ajustes.c registra a leitura dela aqui no arranque (ass_novo_registrar).
+ * Sem dono — binario de teste sem ajustes — o motor novo fica ligado, o
+ * padrao de fabrica. Lido atomico: o worker pergunta a cada lote. */
+static int (*motorLer)(void);
+void ass_novo_registrar(int (*f)(void)) { __atomic_store_n(&motorLer, f, __ATOMIC_RELEASE); }
+int ass_novo_ligado(void) {
+#if ASS_NOVO
+  int (*f)(void) = __atomic_load_n(&motorLer, __ATOMIC_ACQUIRE);
+  return f ? f() : 1;
+#else
+  return 0;
+#endif
+}
+
+/* Um so aviso por troca de motor: a troca (Ajustes ou .tpk) passa por
+ * assrender_motor_invalidar, que chama assperf_motor_trocar NO FIM, ja sem as
+ * travas do render. legenda.c se registra aqui para redecidir o "libass" da
+ * faixa aberta sem reabri-la. Mora neste modulo porque ele e o elo entre
+ * legenda e assrender — os dois sempre o ligam. */
+static void (*motorAviso)(void);
+void assperf_motor_aviso(void (*f)(void)) {
+  __atomic_store_n(&motorAviso, f, __ATOMIC_RELEASE);
+}
+void assperf_motor_trocar(void) {
+  void (*f)(void) = __atomic_load_n(&motorAviso, __ATOMIC_ACQUIRE);
+  if (f) f();
+}
+
 int assperf_get(int id) {
 #ifdef NV_ASSPERF_TESTE
   /* Nothing set yet: the defaults, like the file-less .tpk (the new engine's

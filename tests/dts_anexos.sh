@@ -7,7 +7,17 @@
 set -eu
 cd "$(dirname "$0")/.."
 ROOT=${NUVIO_DTS_ROOT:-/opt/nuvio-dts}
-if [ ! -f "$ROOT/lib/libavformat.a" ] || ! command -v ffmpeg >/dev/null; then
+if [ -f "$ROOT/lib/libavformat.a" ]; then
+  avflags=(-I"$ROOT/include")
+  avlibs=("$ROOT/lib/libavformat.a" "$ROOT/lib/libavcodec.a" "$ROOT/lib/libswresample.a" "$ROOT/lib/libavutil.a")
+elif pkg-config --exists libavformat libavcodec libswresample libavutil; then
+  read -ra avflags <<< "$(pkg-config --cflags libavformat libavcodec libswresample libavutil)"
+  read -ra avlibs <<< "$(pkg-config --libs libavformat libavcodec libswresample libavutil)"
+else
+  echo "No FFmpeg development libraries, skipping"
+  exit 0
+fi
+if ! command -v ffmpeg >/dev/null; then
   echo "dts_anexos: skipped (needs FFmpeg for the .tpk in $ROOT and the ffmpeg CLI)"
   exit 0
 fi
@@ -27,10 +37,12 @@ python3 tests/dts_tpk_servidor_origem.py "$work/src" "$work/port" "$work/origem.
 pid=$!
 for _ in $(seq 50); do [ -s "$work/port" ] && break; sleep 0.1; done
 port=$(cat "$work/port")
-${CC:-gcc} -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-misleading-indentation \
-  -DNV_TPK -DNV_DTS_FFMPEG -I"$ROOT/include" -Isrc \
+flags=()
+if [[ ${SANITIZE:-0} == 1 ]]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
+${CC:-cc} "${flags[@]}" -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-misleading-indentation \
+  -DNV_TPK -DNV_DTS_FFMPEG "${avflags[@]}" -Isrc \
   tests/dts_anexos.c src/dts/dts_engine.c src/rede.c src/redeurl.c \
-  "$ROOT/lib/libavformat.a" "$ROOT/lib/libavcodec.a" "$ROOT/lib/libswresample.a" "$ROOT/lib/libavutil.a" \
+  "${avlibs[@]}" \
   -lz -lm -lpthread -ldl -o "$work/test"
 fail=0
 run() {

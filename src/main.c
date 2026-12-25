@@ -1,9 +1,13 @@
 // Bootstrap: janela, contexto GL, loop e telemetria. Toda a UI vive nos modulos.
 #include "app_id.h"
+#include "desktop.h"
+#include "desktop_native.h"
 #include "arranque.h"
 #include "assrender.h"   // assrender_fios_ambiente (webOS, new subtitle engine)
 #include "swapint.h"
 #include "quadroc.h"
+#include "anim.h"
+#include "animdt.h"
 #include "streams.h"
 #ifdef NV_DTS_DEBUG
 #include "dts/dts_engine.h"
@@ -12,9 +16,12 @@
 #include <SDL2/SDL.h>
 #include "tpkteclas.h"
 #include "central.h"
+#include "faixas.h"
+#include "resolver.h"
 #include "sdlcompat.h"
 #include <SDL2/SDL_image.h>
 #include "gl_compat.h"
+#include "roteiro.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <emscripten/heap.h>
@@ -25,11 +32,15 @@
 // o alvo Tizen (WASM) precisa pular exatamente os mesmos. Nomear a condicao
 // evita ter de lembrar de dois simbolos em cada ponto - sem isto o primeiro
 // build para o navegador ainda tentava abrir libwayland-client.so.0.
-#if defined(__APPLE__) || defined(NV_LINUX_DESKTOP) || defined(__EMSCRIPTEN__) || defined(NV_TPK) || defined(NV_ANDROID)
+#if defined(__APPLE__) || defined(_WIN32) || defined(NV_LINUX_DESKTOP) || defined(__EMSCRIPTEN__) || defined(NV_TPK) || defined(NV_ANDROID)
 #define NV_SEM_WEBOS 1
 #endif
 #ifdef NV_ANDROID
 #include "android.h"
+#endif
+#ifdef NV_IOS
+#include "ios.h"
+#include <SDL2/SDL_syswm.h>   // the UIKit framebuffer id (iosFramebufferTela)
 #endif
 #include <stdio.h>
 #include <locale.h>
@@ -39,7 +50,7 @@
 // SIGTERM tratado pelo app: webOS e desktop (Mac/Linux). No .tpk o host .NET e
 // dono do sinal, no Android o sistema mata sem SIGTERM util e no Tizen/WASM nao
 // ha sinal. Os desktops entram para o handler ser exercitavel por teste no Mac.
-#if !defined(__EMSCRIPTEN__) && !defined(NV_TPK) && !defined(NV_ANDROID)
+#if !defined(__EMSCRIPTEN__) && !defined(NV_TPK) && !defined(NV_ANDROID) && !defined(_WIN32)
 #define NV_SINAL_TERMINAR 1
 #include <signal.h>
 #endif
@@ -50,9 +61,11 @@
 #include "gpunivel.h"
 #include "fpscena.h"
 #include "player_pacing.h"
+#include "guia.h"
 #include "perftv.h"
 #include "vertudo.h"
 #include "ctxmenu.h"
+#include "menu.h"
 #include "estatvivoui.h"
 #include "gputempo.h"
 #include "text.h"
@@ -67,6 +80,7 @@
 #include "arteescolha.h"
 #include "artereserva.h"
 #include "trailerapple.h"
+#include "traileryt.h"
 #include "home.h"
 #include "homeestado.h"
 #include "text.h"
@@ -89,9 +103,16 @@
 #include "traktauth.h"
 #include "simklauth.h"
 #include "app.h"
+<<<<<<< 2a6f33c22
 #include "cast.h"
 #include "legacytube.h"
 #include "audioext.h"
+||||||| 20df29935
+#include "audioext.h"
+=======
+#include "okgesto.h"
+#include "conquistas.h"
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #include "registro.h"
 #include "desempenho.h"
 #include "atualizacao.h"
@@ -101,6 +122,7 @@
 #include "seguro.h"
 #include "video.h"
 #include "addons.h"
+#include "addonevent.h"
 #include "watchstate_envio.h"
 #include "ajustes.h"
 #include "perfiltv.h"
@@ -109,6 +131,7 @@
 #include "iconeapp.h"
 #include "descoberta.h"
 #include "trakt.h"
+#include "provnota.h"
 #include "player.h"
 #include "assperf.h"
 #include "telalead.h"
@@ -118,6 +141,7 @@
 #include "trailer.h"
 #include "ponteiro.h"
 #include "entrada_texto.h"
+#include "teclado.h"
 #include "gif.h"
 #include "idioma.h"
 #include "idiomaauto.h"
@@ -130,16 +154,18 @@
 // idioma novo: i18n le ajustes_idioma().
 static PerfTv perfTv;
 static char perfScreen[64];
+static void perfTvEmit(const char *line, void *ctx) {
+  (void)ctx;
+  puts(line);
+  fflush(stdout);
+}
 static void perfTvFrame(Uint32 now, double ms) {
   static Uint32 checked;
   static int ready;
-  char line[320];
   if (!perftv_enabled && now - checked < 1000u) return;
-  if (perftv_enabled && ready && perfScreen[0] &&
-      perftv_frame(&perfTv, perfScreen, ms, perftv_uploads, txt_rasterizadas,
-                   perftv_blur, perftv_glass, line, sizeof line)) {
-    puts(line); fflush(stdout);
-  }
+  if (perftv_enabled && ready && perfScreen[0])
+    perftv_frame_emit(&perfTv, perfScreen, ms, perftv_uploads, txt_rasterizadas,
+                      perftv_blur, perftv_glass, perfTvEmit, NULL);
   if (now - checked >= 1000u) {
     char path[1024];
     int enabled = dados_caminho(path, sizeof path, "perf-tv") && access(path, F_OK) == 0;
@@ -147,9 +173,7 @@ static void perfTvFrame(Uint32 now, double ms) {
     char value[PROP_VALUE_MAX];
     enabled |= __system_property_get("debug.nuvio.perf", value) > 0 && !strcmp(value, "1");
 #endif
-    if (!enabled && perftv_enabled && perftv_flush(&perfTv, line, sizeof line)) {
-      puts(line); fflush(stdout);
-    }
+    if (!enabled && perftv_enabled) perftv_flush_emit(&perfTv, perfTvEmit, NULL);
     perftv_enabled = enabled;
     checked = now;
   }
@@ -226,7 +250,7 @@ static void aoSinalTerminar(int sig) {
 #endif
 #include "layout.h"
 #include "plugins.h"
-#include "plex.h"
+#include "servidores.h"
 #include "esmaecer.h"
 #include "descanso.h"
 
@@ -236,7 +260,9 @@ static void aoSinalTerminar(int sig) {
 // processo ocupa de verdade na TV (a LG tem 2,2 GB e 860 MB livres). Zero
 // onde nao ha /proc (Emscripten tem o [mem] proprio).
 static double rssMB(void) {
-#ifdef __EMSCRIPTEN__
+#if defined(NV_IOS)
+  return ios_rss_mb();
+#elif defined(__EMSCRIPTEN__)
   return 0.0;
 #else
   FILE *f = fopen("/proc/self/statm", "r");
@@ -252,6 +278,63 @@ static double rssMB(void) {
 #endif
 #endif
 }
+
+static int filmeTocandoAgora(void) {
+  return (player_aberto() || player_mini_ativo()) && player_com_video() &&
+         !player_pausado() && !player_carregando();
+}
+
+#ifdef NV_WEBOS
+#include <dirent.h>
+// SCREENSAVER INVISIVEL DA LG (webOS 22, 43UQ70, 25/11/2026): ~3-5 min sem
+// tecla o com.webos.app.screensaver sobe SEM desenhar nada por cima do filme,
+// mas toma o foco, e o compositor deixa de mostrar direito o que o app desenha
+// (a legenda atrasa e some; o plano de video segue). A defesa principal e o
+// ack:false do registro em video.c; isto so detecta o processo dele.
+static int screensaverVivo(void) {
+  DIR *d = opendir("/proc");
+  struct dirent *e;
+  int achou = 0;
+  if (!d) return 0;
+  while (!achou && (e = readdir(d))) {
+    char caminho[64], buf[512];
+    FILE *f;
+    size_t n;
+    if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+    snprintf(caminho, sizeof caminho, "/proc/%s/cmdline", e->d_name);
+    if (!(f = fopen(caminho, "rb"))) continue;
+    n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    for (size_t i = 0; i < n; i++) if (!buf[i]) buf[i] = ' ';
+    buf[n] = 0;
+    if (strstr(buf, "com.webos.app.screensaver")) achou = 1;
+  }
+  closedir(d);
+  return achou;
+}
+static void protetorResposta(const char *carga, void *rotulo) {
+  printf("[protetor] %s -> %.200s\n", (const char *)rotulo, carga ? carga : "(nula)");
+  fflush(stdout);
+}
+// RETAGUARDA: o registro do screensaver (video.c, handle do app) recusa o
+// screensaver com filme tocando. Se ainda assim ele subir e tomar o foco, o
+// app se relanca para voltar ao primeiro plano. So com o processo do
+// screensaver vivo: menu/aviso de verdade nao e disputado.
+static void protetorFocoPerdido(void) {
+  static Uint32 ultimo;
+  Uint32 agora = SDL_GetTicks();
+  if (!filmeTocandoAgora() || !screensaverVivo()) return;
+  if (ultimo && agora - ultimo < 20000u) return;
+  ultimo = agora;
+  printf("[protetor] screensaver tomou o foco com filme tocando: relancando\n");
+  fflush(stdout);
+  if (!video_luna_app("luna://com.webos.applicationManager/launch",
+                      "{\"id\":\"" NV_APP_ID "\"}", protetorResposta, (void *)"relancar")) {
+    printf("[protetor] relancamento nao saiu\n");
+    fflush(stdout);
+  }
+}
+#endif
 
 // Captura de tela sob demanda. O framebuffer da TV nao pode ser lido nem como
 // root ("Operation not permitted") e o servico de captura da LG responde erro,
@@ -331,7 +414,7 @@ static void remapCanal(SDL_Event *e) {
 // (central.h); o toque curto volta por entregarCh.
 static int teclaCh(const SDL_Event *e) {
   if (e->type != SDL_KEYDOWN && e->type != SDL_KEYUP) return 0;
-#if defined(NV_ANDROID) || defined(NV_TPK) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+#if defined(NV_ANDROID) || defined(NV_TPK) || defined(__APPLE__) || defined(__EMSCRIPTEN__) || defined(NV_LINUX_DESKTOP)
   if (e->key.keysym.sym == SDLK_F7) return 1;
 #endif
   return e->key.keysym.scancode == (SDL_Scancode)NV_SCANCODE_CH_UP;
@@ -364,6 +447,10 @@ static SDL_Keycode codigoDaTecla(const char *nome) {
   // "guia" abre o Guia de TV de qualquer lugar (F10, roteado em app.c). Ver la
   // por que uma porta direta vale mais que navegar ate ele por setas.
   if (!strcmp(nome, "guia"))  return SDLK_F10;
+  if (!strcmp(nome, "menu"))  return SDLK_MENU;
+  // "ch+" / "ch-": o zapping (PageUp/PageDown sao o CH+/CH- de teclado).
+  if (!strcmp(nome, "ch+"))   return SDLK_PAGEUP;
+  if (!strcmp(nome, "ch-"))   return SDLK_PAGEDOWN;
   // "verde" abre o diagnostico da Live TV no guia: o `d` e o equivalente de
   // teclado do VERDE (G_SCANCODE_GREEN em guia.c).
   if (!strcmp(nome, "verde")) return SDLK_d;
@@ -401,6 +488,18 @@ static void consome(const char *caminho) {
 // resolucao de um segundo, e duas rajadas de tecla no mesmo segundo seriam
 // tratadas como a mesma. No caminho normal (arquivo do proprio app) o consumo
 // funciona e nada disto entra em jogo.
+static const char *capturePath(const char *path) {
+#ifdef NV_DESKTOP_UI
+  const char *directory=getenv("NV_CAPTURA_DIR");
+  if (getenv("NV_CAPTURA") && directory) {
+    static char paths[4][1024];static unsigned slot;
+    char *result=paths[slot++%4];
+    snprintf(result,1024,"%s/%s",directory,strrchr(path,'/')+1);
+    return result;
+  }
+#endif
+  return path;
+}
 static int pedidoNovo(const char *caminho, time_t *bloqueado) {
   struct stat st;
 #ifdef __EMSCRIPTEN__
@@ -446,6 +545,7 @@ static long tamanhoDe(const char *caminho) {
 
 // KEYUP adiado de uma tecla segurada.
 static Uint32 soltarEm = 0;
+static Uint32 soltarPulsoEm = 0;
 static SDL_Keycode soltarTecla = 0;
 
 // RELOGIO DO QUADRO (row 30 do mapa): `pior=` e `swap=` mediam o tempo entre
@@ -465,21 +565,35 @@ static void teclasInjetadas(void (*entregar)(const SDL_Event *)) {
     soltarMouseEm = 0;
     ponteiro_evento(&soltarMouse, entregar);
   }
+  if (soltarEm && soltarPulsoEm && SDL_GetTicks() >= soltarPulsoEm && SDL_GetTicks() < soltarEm) {
+    SDL_Event rep; SDL_zero(rep);
+    rep.type = SDL_KEYDOWN; rep.key.state = SDL_PRESSED; rep.key.repeat = 1;
+    rep.key.keysym.sym = soltarTecla;
+    if (soltarTecla == SDLK_PAGEUP) rep.key.keysym.scancode = (SDL_Scancode)NV_SCANCODE_CH_UP;
+    if (soltarTecla == SDLK_s) rep.key.keysym.scancode = (SDL_Scancode)NV_SCANCODE_BLUE;
+    if (getenv("NV_CAPTURA")) SDL_PushEvent(&rep);
+    else if (!(teclaCh(&rep) && central_tecla(&rep, !app_zap_ativo() && app_central_pode()))) entregar(&rep);
+    soltarPulsoEm = SDL_GetTicks() + 180u;
+  }
   if (soltarEm && SDL_GetTicks() >= soltarEm) {
     SDL_Event up; SDL_zero(up);
-    up.type = SDL_KEYUP; up.key.keysym.sym = soltarTecla;
-    entregar(&up);
+    up.type = SDL_KEYUP; up.key.state = SDL_RELEASED; up.key.keysym.sym = soltarTecla;
+    if (soltarTecla == SDLK_PAGEUP) up.key.keysym.scancode = (SDL_Scancode)NV_SCANCODE_CH_UP;
+    if (soltarTecla == SDLK_s) up.key.keysym.scancode = (SDL_Scancode)NV_SCANCODE_BLUE;
+    if (getenv("NV_CAPTURA")) SDL_PushEvent(&up);
+    else if (!(teclaCh(&up) && central_tecla(&up, !app_zap_ativo() && app_central_pode()))) entregar(&up);
     soltarEm = 0;
+    soltarPulsoEm = 0;
   }
   static time_t bloqueadoKey;
-  if (!pedidoNovo("/tmp/nuvio-key", &bloqueadoKey)) return;
-  FILE *f = fopen("/tmp/nuvio-key", "r");
+  if (!pedidoNovo(capturePath("/tmp/nuvio-key"), &bloqueadoKey)) return;
+  FILE *f = fopen(capturePath("/tmp/nuvio-key"), "r");
   if (!f) return;
   // A tecla injetada tambem conta como gente no controle: sem isto a tela de
   // descanso entrava 2 min depois da ultima tecla DE VERDADE, no meio de uma
   // medida feita so por este arquivo. Nao engole a tecla (consumivel = 0).
   esmaecer_entrada(SDL_GetTicks(), 0);
-  char linha[32];
+  char linha[256];
   while (fgets(linha, sizeof linha, f)) {
     char *fim = linha + strlen(linha);
     while (fim > linha && (fim[-1] == '\n' || fim[-1] == '\r' || fim[-1] == ' ')) *--fim = 0;
@@ -489,9 +603,54 @@ static void teclasInjetadas(void (*entregar)(const SDL_Event *)) {
     int segurar = 0;
     char *dp = strchr(linha, ':');
     if (dp && !strcmp(dp + 1, "hold")) { *dp = 0; segurar = 1; }
+#ifdef NV_DESKTOP_RELEASE
+#ifdef NV_DESKTOP_UI
+    if (dp && !strncmp(linha,"preview:",8)) { app_desktop_preview(dp+1); continue; }
+    if (dp && !strncmp(linha,"fullscreen:",11) && getenv("NV_CAPTURA")) {
+      int w,h;if(sscanf(dp+1,"%d,%d",&w,&h)==2 && w>=320 && h>=320) desktop_native_capture_fullscreen(w,h);
+      continue;
+    }
+    if (dp && !strncmp(linha,"appearance:",11)) { desktop_native_appearance(dp+1); continue; }
+    if (dp && !strncmp(linha,"wheel:",6)) {
+      SDL_Event wheel={0}; float dx,dy; int x,y,phase=0;
+      if(sscanf(dp+1,"%d,%d,%f,%f,%d",&x,&y,&dx,&dy,&phase)>=4) {
+        wheel.type=SDL_MOUSEWHEEL;wheel.wheel.which=NV_DESKTOP_PIXEL_WHEEL;
+        wheel.wheel.windowID=SDL_GetWindowID(SDL_GL_GetCurrentWindow());
+        wheel.wheel.mouseX=x;wheel.wheel.mouseY=y;wheel.wheel.preciseX=dx;wheel.wheel.preciseY=dy;
+        // Same packed fields as the Cocoa monitor: phase and momentumPhase.
+        wheel.wheel.y=phase&~31;wheel.wheel.x=phase&31;
+        SDL_PushEvent(&wheel);
+      }
+      continue;
+    }
+    if (dp && !strncmp(linha,"input:",6)) {
+      SDL_Event text={0};text.type=SDL_TEXTINPUT;text.text.windowID=SDL_GetWindowID(SDL_GL_GetCurrentWindow());snprintf(text.text.text,sizeof text.text.text,"%s",dp+1);SDL_PushEvent(&text);continue;
+    }
+#endif
+    if (dp && !strncmp(linha, "janela:", 7)) {
+      int w, h;
+      SDL_Window *window = SDL_GL_GetCurrentWindow();
+      if (window && sscanf(dp + 1, "%d,%d", &w, &h) == 2 && w >= 320 && h >= 320)
+        SDL_SetWindowSize(window, w, h);
+      continue;
+    }
+#endif
     // "abrir:tt0121955" abre o titulo direto (app.c). Porta de teste, como
     // "guia".
     if (dp && !strncmp(linha, "abrir:", 6)) { app_abrir_titulo(dp + 1); continue; }
+    // "farol" abre o Farol de qualquer lugar (resolver.h). Porta de teste.
+    if (!strcmp(linha, "farol")) { resolver_abrir(); continue; }
+    if (!strcmp(linha, "sense")) { app_abrir_sense(NULL, 1); continue; }
+    if (dp && !strncmp(linha, "sense:", 6)) { app_abrir_sense(dp + 1, 0); continue; }
+    if (!strcmp(linha, "byok:abrir")) { app_abrir_byok_editor(); continue; }
+    // "minhanoite" sintoniza o canal pessoal (minhanoite.h) de qualquer tela,
+    // pelo mesmo caminho do chip do guia.
+    if (!strcmp(linha, "minhanoite")) { app_minha_noite(0); continue; }
+    if (dp && !strcmp(linha, "minhanoite:oferta")) { app_minha_noite(1); continue; }
+    if (!strcmp(linha, "sessao:abrir")) { app_abrir_sessao_sala(); continue; }
+#ifdef NV_SHOT_HOOKS
+    if (!strcmp(linha, "sessao:pronta")) { app_shot_sessao_pronta(); continue; }
+#endif
     // "ime:abrir", "ime:voz", "ime:fechar": teclado do sistema direto
     // (entrada_texto.h), para medir na TV sem depender da tela que o liga.
     if (dp && !strncmp(linha, "ime:", 4)) {
@@ -518,20 +677,26 @@ static void teclasInjetadas(void (*entregar)(const SDL_Event *)) {
     // papel do Magic Remote (issue #99), em coordenadas da janela — que na TV
     // sao as do layout. Passam por ponteiro_evento como um evento de mouse de
     // verdade, entao o hit-test e o mesmo do controle.
-    if (dp && (!strncmp(linha, "mover:", 6) || !strncmp(linha, "clicar:", 7))) {
-      int mx = 0, my = 0, clicar = linha[0] == 'c';
+    if (dp && (!strncmp(linha, "mover:", 6) || !strncmp(linha, "clicar:", 7) || !strncmp(linha,"direito:",8))) {
+      int mx = 0, my = 0, clicar = linha[0] == 'c' || linha[0]=='d';
       if (sscanf(dp + 1, "%d,%d", &mx, &my) == 2) {
         SDL_Event m; SDL_zero(m);
         m.type = SDL_MOUSEMOTION; m.motion.x = mx; m.motion.y = my;
-        ponteiro_evento(&m, entregar);
+#ifdef NV_DESKTOP_RELEASE
+      m.motion.windowID = SDL_GetWindowID(SDL_GL_GetCurrentWindow());
+#endif
+        if (getenv("NV_CAPTURA")) SDL_PushEvent(&m); else ponteiro_evento(&m, entregar);
         if (clicar) {
           SDL_zero(m);
-          m.type = SDL_MOUSEBUTTONDOWN; m.button.button = SDL_BUTTON_LEFT;
+          m.type = SDL_MOUSEBUTTONDOWN; m.button.button = linha[0]=='d'?SDL_BUTTON_RIGHT:SDL_BUTTON_LEFT;
+#ifdef NV_DESKTOP_RELEASE
+        m.button.windowID = SDL_GetWindowID(SDL_GL_GetCurrentWindow());
+#endif
           m.button.x = mx; m.button.y = my;
-          ponteiro_evento(&m, entregar);
+          if (getenv("NV_CAPTURA")) SDL_PushEvent(&m); else ponteiro_evento(&m, entregar);
           m.type = SDL_MOUSEBUTTONUP;
           if (strstr(dp + 1, ":hold")) { soltarMouseEm = SDL_GetTicks() + NV_HOLD_MS + 120; soltarMouse = m; }
-          else ponteiro_evento(&m, entregar);
+          else if (getenv("NV_CAPTURA")) SDL_PushEvent(&m); else ponteiro_evento(&m, entregar);
         }
       }
       continue;
@@ -579,17 +744,28 @@ static void teclasInjetadas(void (*entregar)(const SDL_Event *)) {
     SDL_Keycode k = codigoDaTecla(linha);
     if (!k) continue;
     SDL_Event e; SDL_zero(e);
-    e.type = SDL_KEYDOWN; e.key.keysym.sym = k;
-    entregar(&e);
+    e.type = SDL_KEYDOWN; e.key.state = SDL_PRESSED; e.key.keysym.sym = k;
+    if (k == SDLK_PAGEUP) e.key.keysym.scancode = (SDL_Scancode)NV_SCANCODE_CH_UP;
+    if (k == SDLK_s) e.key.keysym.scancode = (SDL_Scancode)NV_SCANCODE_BLUE;
+    if (getenv("NV_CAPTURA")) SDL_PushEvent(&e);
+    else if (!(teclaCh(&e) && central_tecla(&e, !app_zap_ativo() && app_central_pode()))) entregar(&e);
 
     // O par KEYUP existe porque parte da interface so decide quando a tecla
     // SOBE — o toque curto contra a pressao longa do OK, por exemplo. Mandar
     // so o KEYDOWN deixava essas acoes mudas.
-    if (segurar) { soltarEm = SDL_GetTicks() + NV_HOLD_MS + 120; soltarTecla = k; }
-    else { e.type = SDL_KEYUP; entregar(&e); }
+    if (segurar) {
+      Uint32 agoraT = SDL_GetTicks();
+      soltarEm = agoraT + (k == SDLK_PAGEUP ? 820u : (NV_HOLD_MS + 120u));
+      soltarPulsoEm = (k == SDLK_PAGEUP || k == SDLK_F7) ? (agoraT + 180u) : 0;
+      soltarTecla = k;
+    } else {
+      e.type = SDL_KEYUP; e.key.state = SDL_RELEASED;
+      if (getenv("NV_CAPTURA")) SDL_PushEvent(&e);
+      else if (!(teclaCh(&e) && central_tecla(&e, !app_zap_ativo() && app_central_pode()))) entregar(&e);
+    }
   }
   fclose(f);
-  consomeOuBloqueia("/tmp/nuvio-key", &bloqueadoKey);
+  consomeOuBloqueia(capturePath("/tmp/nuvio-key"), &bloqueadoKey);
 }
 
 // Tamanho do buffer de onde a captura le. Definido no arranque, junto com o
@@ -598,7 +774,9 @@ static int capW = (int)NV_TELA_BASE_W, capH = (int)NV_TELA_BASE_H;
 // Mobile uses the device viewport. Its dimensions and GPU samples cannot
 // decide the remembered TV resolution or trigger a TV 4K fallback.
 static int resolucaoDaTv(void) {
-#ifdef NV_TOUCH_UI
+#ifdef NV_DESKTOP_UI
+  return 0;
+#elif defined(NV_TOUCH_UI)
   return !layout_modo_mobile();
 #else
   return 1;
@@ -617,6 +795,10 @@ static void resolucaoTvViewportMudou(Uint32 agora, int mudouModo) {
 // allow one report interval to settle, then require a whole unchanged TV
 // interval. Every report still harvests/resets GPU stats, including skipped
 // reports, so a Mobile or resize window cannot decide the TV's saved verdict.
+static int telaHz(void) {
+  SDL_DisplayMode modo;
+  return SDL_GetCurrentDisplayMode(0, &modo) == 0 ? modo.refresh_rate : 0;
+}
 static int resolucaoTvJanela(Uint32 agora, Uint32 inicio, int w, int h, int pedidoW, int pedidoH) {
 #ifdef NV_TOUCH_UI
   if (!resolucaoDaTv()) return 0;
@@ -631,13 +813,38 @@ static int resolucaoTvJanela(Uint32 agora, Uint32 inicio, int w, int h, int pedi
   return 1;
 #endif
 }
+#ifdef NV_IOS
+// The screen on iOS is the framebuffer SDL's GL view owns; the core's binds of
+// "0" are redirected to it (gl_compat.h). Read after the context exists and
+// again on every resize, in case SDL rebuilt its view.
+static void iosFramebufferTela(SDL_Window *w) {
+  SDL_SysWMinfo wm;
+  SDL_VERSION(&wm.version);
+  if (w && SDL_GetWindowWMInfo(w, &wm) && wm.subsystem == SDL_SYSWM_UIKIT) {
+    if (nv_gl_fb_tela != wm.info.uikit.framebuffer)
+      printf("[ios] framebuffer da tela = %u (antes %u)\n", wm.info.uikit.framebuffer, nv_gl_fb_tela);
+    nv_gl_fb_tela = wm.info.uikit.framebuffer;
+    ios_hospedar((void *)wm.info.uikit.window);
+  }
+}
+#endif
 #ifdef NV_TOUCH_UI
 static void interfaceViewport(SDL_Window *win, int *width, int *height, int *modo) {
   int novoW = 0, novoH = 0;
+  float canvasW = NV_TELA_W, canvasH = NV_TELA_H;
+#ifdef NV_IOS
+  iosFramebufferTela(win);
+#endif
+#ifdef NV_DESKTOP_UI
+  int janelaW, janelaH;
+  SDL_GetWindowSize(win, &janelaW, &janelaH);
+  layout_janela_definir(janelaW, janelaH);
+#endif
   int novoModo = layout_modo_mobile();
   SDL_GL_GetDrawableSize(win, &novoW, &novoH);
   if (novoW <= 0 || novoH <= 0 ||
-      (novoW == *width && novoH == *height && novoModo == *modo)) return;
+      (novoW == *width && novoH == *height && novoModo == *modo &&
+       canvasW == NV_TELA_W && canvasH == NV_TELA_H)) return;
   resolucaoTvViewportMudou(SDL_GetTicks(), novoModo != *modo);
   *width = novoW; *height = novoH; *modo = novoModo;
   layout_tela_definir(novoW, novoH);
@@ -689,7 +896,7 @@ static const char *pedidoVideo(void) {
   if (!p[0]) snprintf(p, sizeof p, "%s/nuvio-video", dados_dir());
   return p;
 #else
-  return "/tmp/nuvio-video";
+  return capturePath("/tmp/nuvio-video");
 #endif
 }
 
@@ -748,7 +955,6 @@ void passo_iniciar(void) {
   feito = 1;
   if (pthread_create(&t, NULL, passoFio, NULL) == 0) pthread_detach(t);
 }
-
 static void *pedVidFio(void *x) {
   (void)x;
   for (;;) {
@@ -813,7 +1019,11 @@ static void videoSeSolicitado(void) {
       if (pthread_create(&t, NULL, p2pTesteFio, NULL) == 0) pthread_detach(t);
       else { atomic_store(&p2pTesteEstado, 0); p2pmotor_segurar(0); }
     }
+#ifdef NV_DESKTOP_RELEASE
+    else { player_abrir(0, url); }
+#else
     else { video_tocar(url); video_janela(0, 0, 1920, 1080); }
+#endif
   }
   fclose(f);
   consomeOuBloqueia(pedidoVideo(), &bloqueado);
@@ -821,8 +1031,8 @@ static void videoSeSolicitado(void) {
 
 static void capturaSeSolicitado(void) {
   static time_t bloqueado;
-  if (!pedidoNovo("/tmp/nuvio-shot-req", &bloqueado)) return;
-  consomeOuBloqueia("/tmp/nuvio-shot-req", &bloqueado);
+  if (!pedidoNovo(capturePath("/tmp/nuvio-shot-req"), &bloqueado)) return;
+  consomeOuBloqueia(capturePath("/tmp/nuvio-shot-req"), &bloqueado);
 
   // Le o DRAWABLE inteiro, nao 1920x1080 fixo: em tela retina o buffer e maior
   // que a janela, e ler o tamanho da janela captura so um quarto da imagem.
@@ -851,12 +1061,12 @@ static void capturaSeSolicitado(void) {
   cab[34] = n & 255; cab[35] = (n >> 8) & 255; cab[36] = (n >> 16) & 255; cab[37] = (n >> 24) & 255;
 
   // grava num temporario e so entao renomeia: quem le nunca pega arquivo pela metade
-  FILE *f = fopen("/tmp/.nuvio-shot.tmp", "wb");
+  FILE *f = fopen(capturePath("/tmp/.nuvio-shot.tmp"), "wb");
   if (f) {
     fwrite(cab, 1, 54, f);
     fwrite(px, 1, n, f);
     fclose(f);
-    rename("/tmp/.nuvio-shot.tmp", "/tmp/nuvio-shot.bmp");
+    rename(capturePath("/tmp/.nuvio-shot.tmp"), capturePath("/tmp/nuvio-shot.bmp"));
     printf("captura: /tmp/nuvio-shot.bmp (%u bytes)\n", tam);
   }
   free(px);
@@ -977,11 +1187,14 @@ static void nv_log_egl(void) {
 #ifdef __EMSCRIPTEN__
 static EM_BOOL cicloWgt(int tipo, const EmscriptenVisibilityChangeEvent *e, void *u) {
   (void)tipo; (void)u;
-  if (e->hidden) { SDL_Event ev = {0}; ev.type = SDL_APP_WILLENTERBACKGROUND; SDL_PushEvent(&ev); }
+  SDL_Event ev = {0};
+  ev.type = e->hidden ? SDL_APP_WILLENTERBACKGROUND : SDL_APP_DIDENTERFOREGROUND;
+  SDL_PushEvent(&ev);
   return EM_FALSE;
 }
 #endif
 
+<<<<<<< 2a6f33c22
 
 // PROGRESSO REAL DO ARRANQUE para a abertura do Nuvio Legacy+ (abertura.h): 4
 // etapas, em ordem. 1) o app de pe (ja estamos desenhando quadros); 2) a conta:
@@ -1001,6 +1214,31 @@ static int aberturaEtapas(int pend) {
   if (pend <= 0) feitas++;
   return feitas;
 }
+||||||| 20df29935
+=======
+// O TEXTO CONFORME A TELA (text.h): pouco por quadro enquanto ela anda, e com ela
+// parada adianta letras e fontes. A lista de estilos usados fica gravada para a
+// proxima abertura ja comecar com eles prontos.
+#define TXT_ESTILOS_ARQ "txt-estilos"
+#define TEXTO_ANDANDO_MS  450u
+#define TEXTO_PARADO_MS  1000u
+#define TEXTO_AQUECE_MS   2.0
+static void textoRitmo(Uint32 semGesto, int transicao) {
+  static int gravado;
+  static Uint32 gravadoEm;
+  txt_movimento(semGesto < TEXTO_ANDANDO_MS || transicao);
+  if (semGesto < TEXTO_PARADO_MS || transicao || player_aberto() || !nvPrimeiroQuadroFeito) return;
+  txt_aquecer(TEXTO_AQUECE_MS);
+  gfx_aquecer();
+  if (SDL_GetTicks() - gravadoEm > 60000u) {
+    char lista[256];
+    int rev = txt_estilos_usados(lista, sizeof lista);
+    gravadoEm = SDL_GetTicks();
+    if (rev != gravado && lista[0]) { gravado = rev; dados_gravar_leve(TXT_ESTILOS_ARQ, lista); }
+  }
+}
+
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int main(int argc, char **argv) {
   // Antes de qualquer fio: nenhum arquivo core.<pid> do tamanho do processo
   // na pasta do app (LG C1, ~400 MB por queda). Ver coreguarda.h.
@@ -1069,6 +1307,9 @@ int main(int argc, char **argv) {
     }
   }
   setvbuf(stdout, NULL, _IOLBF, 0);
+#ifdef NV_DESKTOP_RELEASE
+  desktop_start();
+#endif
   arranque_etapa("main");
   arranque_relatar();
 #ifdef NV_DTS_DEBUG
@@ -1077,6 +1318,7 @@ int main(int argc, char **argv) {
 #endif
 #ifdef NV_ANDROID
   android_iniciar();   // [tv] no log + espelho no logcat (android.c)
+  android_prioridade_desenho();
 #endif
   if (!getenv("XDG_RUNTIME_DIR")) setenv("XDG_RUNTIME_DIR", "/tmp/xdg", 1);
 
@@ -1094,6 +1336,12 @@ int main(int argc, char **argv) {
     if (base) { snprintf(dirBuf, sizeof dirBuf, "%sart", base); SDL_free(base); dirArte = dirBuf; }
     else dirArte = "/tmp/art";
   }
+#ifdef _WIN32
+  // Resource callers split parent directories on '/', including fonts beside art.
+  if (dirArte != dirBuf) snprintf(dirBuf, sizeof dirBuf, "%s", dirArte);
+  for (char *p = dirBuf; *p; p++) if (*p == '\\') *p = '/';
+  dirArte = dirBuf;
+#endif
 
   // O compositor do webOS engole o BACK e abre a barra de apps — a menos que a
   // surface declare que o app quer a tecla. Quem faz essa declaracao e o
@@ -1126,9 +1374,21 @@ int main(int argc, char **argv) {
   // nao usa SDL_Delay: cede pelo rAF (nv_ceder_quadro).
   SDL_SetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0");
 #endif
+#ifdef NV_DESKTOP_UI
+  SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH,"1");
+  if (getenv("NV_CAPTURA")) {
+    SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
+    SDL_SetHint(SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN, "1");
+  }
+#endif
   NV_ETAPA("SDL_Init");
   arranque_etapa("SDL_Init");
   if (SDL_Init(SDL_INIT_VIDEO) != 0) { printf("SDL_Init: %s\n", SDL_GetError()); return 1; }
+#ifdef NV_DESKTOP_RELEASE
+  SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+  for (int i = 0; i < SDL_NumJoysticks(); i++)
+    if (SDL_IsGameController(i)) SDL_GameControllerOpen(i);
+#endif
 #ifdef __EMSCRIPTEN__
   emscripten_set_visibilitychange_callback(NULL, EM_TRUE, cicloWgt);
 #endif
@@ -1136,13 +1396,16 @@ int main(int argc, char **argv) {
   // Antes de qualquer fio: ver nv_blindar_formatos em sdlcompat.h (issue #65).
   nv_blindar_formatos();
 
-#ifdef __APPLE__
+#if (defined(__APPLE__) && !defined(NV_IOS)) || defined(_WIN32)
   // Perfil de compatibilidade: e o unico do macOS que ainda aceita GLSL 1.20 e
   // as funcoes fixas que o GLES2 tem como core.
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
   Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
+#ifdef NV_DESKTOP_MPV
+  SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+#endif
 #else
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
@@ -1210,6 +1473,9 @@ int main(int argc, char **argv) {
   // depois — entao o ajuste precisa estar legivel antes. Ela nao depende de
   // SDL: mexe em getenv/fopen/mkdir, e no Emscripten monta o IDBFS. `dirArte`
   // ja esta resolvido desde o topo do main.
+  // Antes da sonda de dados_iniciar: com o disco cheio de core.* a pasta de
+  // dados falhava na escrita e a sessao inteira ia para o ultimo recurso.
+  coreguarda_limpar_cedo();
   NV_ETAPA("dados_iniciar");
   dados_iniciar(dirArte);
 #ifdef NV_ANDROID
@@ -1218,6 +1484,7 @@ int main(int argc, char **argv) {
 #endif
   dados_espaco_iniciar(dirArte);
   negcache_disco(dados_ler, dados_gravar_leve);   // 404 de API de metadados lembrado entre arranques
+  { char *e = dados_ler(TXT_ESTILOS_ARQ); txt_estilos_prever(e); free(e); }
   #ifdef NV_LEVE
   printf("[leve] build de diagnostico: pool de fios 12, sem canal de avisos, sem recomendacoes, sem sync periodico, sem GIF de foco\n");
 #endif
@@ -1334,6 +1601,11 @@ int main(int argc, char **argv) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
   }
 #endif
+#ifdef NV_DESKTOP_UI
+  pedeW = NV_DESKTOP_WINDOW_W; pedeH = NV_DESKTOP_WINDOW_H;
+  flags = (flags & ~SDL_WINDOW_FULLSCREEN_DESKTOP) | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+  if (getenv("NV_CAPTURA")) flags |= SDL_WINDOW_HIDDEN;
+#endif
   NV_ETAPA("SDL_CreateWindow");
   arranque_etapa("SDL_CreateWindow");
   win = SDL_CreateWindow(windowTitle, SDL_WINDOWPOS_CENTERED,
@@ -1414,7 +1686,7 @@ int main(int argc, char **argv) {
   // e MOUSEBUTTONDOWN/UP botao 1 no clique. Por isso aqui ele fica ligado, e a
   // seta desenhada e a do proprio sistema (ponteiro.c nao desenha outra).
   // No Mac o cursor do sistema continua escondido e o app desenha o seu.
-#ifdef NV_SEM_WEBOS
+#if defined(NV_SEM_WEBOS) && !defined(NV_DESKTOP_UI)
   SDL_ShowCursor(SDL_DISABLE);
 #else
   SDL_ShowCursor(SDL_ENABLE);
@@ -1469,6 +1741,9 @@ int main(int argc, char **argv) {
   NV_ETAPA("SDL_GL_CreateContext");
   arranque_etapa("SDL_GL_CreateContext");
   SDL_GLContext ctx = SDL_GL_CreateContext(win);
+#ifdef NV_IOS
+  iosFramebufferTela(win);
+#endif
 #if NV_ARRANQUE_REDE
   if (!ctx) {
     printf("[arranque] SDL_GL_CreateContext falhou: %s\n", SDL_GetError()); fflush(stdout);
@@ -1514,6 +1789,9 @@ int main(int argc, char **argv) {
     win = SDL_CreateWindow(windowTitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                            pedeW, pedeH, flags);
     ctx = win ? SDL_GL_CreateContext(win) : NULL;
+#ifdef NV_IOS
+    iosFramebufferTela(win);
+#endif
   }
   if (!ctx) { printf("[android] sem contexto GL: %s\n", SDL_GetError()); SDL_Quit(); return 2; }
 #endif
@@ -1564,13 +1842,18 @@ int main(int argc, char **argv) {
   // O cursor do Magic Remote e desenhado pelo app (ponteiro.c). Depois do
   // contexto: o log de arranque dele le a janela corrente.
   ponteiro_iniciar();
-#ifdef __APPLE__
+  desktop_native_init(win);
+#if defined(__APPLE__) && !defined(NV_IOS)
   // Sem vsync no Mac. O SDL2 do Homebrew virou uma camada sobre o SDL3
   // (sdl2-compat), e nela o SwapWindow fica preso esperando um sinal de vsync
   // que nunca chega quando a janela nao esta em primeiro plano — o app trava no
   // primeiro quadro. No aparelho o SDL2 e o de verdade e o vsync fica ligado,
   // que e o que mantem os 60fps estaveis la.
+  #ifdef NV_DESKTOP_UI
+  SDL_GL_SetSwapInterval(getenv("NV_CAPTURA") ? 0 : 1);
+#else
   SDL_GL_SetSwapInterval(0);
+#endif
 #else
   SDL_GL_SetSwapInterval(1);
 #endif
@@ -1580,6 +1863,9 @@ int main(int argc, char **argv) {
   int dw = 0, dh = 0, jw = 0, jh = 0;
   SDL_GL_GetDrawableSize(win, &dw, &dh);
   SDL_GetWindowSize(win, &jw, &jh);
+#ifdef NV_DESKTOP_UI
+  layout_janela_definir(jw, jh);
+#endif
   ajustes_ui_saida(dw, dh);
   if (resolucaoDaTv() && ajustes_ampliar_app() && (ajustes_720p() || ajustes_1080p()))
     printf("[gpu-nivel] app output requested=%dx%d drawable=%dx%d%s\n",
@@ -1701,7 +1987,7 @@ int main(int argc, char **argv) {
   NV_ETAPA("GL MakeCurrent");
   if (SDL_GL_GetCurrentContext() != ctx) SDL_GL_MakeCurrent(win, ctx);
 #endif
-  gpun_iniciar(dw, dh);
+  gpun_iniciar_alvo(dw, dh, ajustes_720p(), !ajustes_720p() && ajustes_1080p() && dw > (int)NV_TELA_W);
   { const char *gr = (const char *)glGetString(GL_RENDERER);
     if (ptv_gpu_utgard(gr)) ajustes_trailer_hero_vetar(gr); }
   gputempo_iniciar();   // GPU clock per frame: Android diagnostic, opt-in (gputempo.h)
@@ -1726,6 +2012,7 @@ int main(int argc, char **argv) {
   // no lugar em que o splash do sistema a deixou.
   logoapp_iniciar(dirArte);
   abertura_iniciar(dirArte);
+  conquistas_arte_dir(dirArte);
   ajustes_texturas_dir(dirArte);   // materiais CC0 do tema Textura (recorte fraco)
   // Mostra o primeiro quadro da animacao de abertura ja, antes de carregar fontes/conta/addons (evita 5 s de tela preta).
   if (abertura_ativa()) {
@@ -1792,6 +2079,9 @@ int main(int argc, char **argv) {
   artehero_definir_escolha(arteesc_fundo, arteesc_logo);
   // Fonte "Apple TV" do destaque: a arte-chave que a busca do trailer traz.
   arte_fonte_definir_apple(trailerapple_arte);
+  // Local YouTube trailer resolver (Vetro trailer-resolver shard on port 8102).
+  traileryt_registrar();
+  traileryt_sondar();
   // A conta vem ANTES da UI: app_iniciar decide entre abrir na home e abrir no
   // login, e para decidir ele precisa saber se ha sessao gravada. (dados_iniciar
   // ja rodou la em cima, antes da janela — ver a nota do 4K.)
@@ -1816,6 +2106,7 @@ int main(int argc, char **argv) {
     SDL_GL_SwapWindow(win);
   }
   if (!app_iniciar(dirArte)) return 1;
+  roteiro_iniciar();
   arranque_etapa("app_iniciar ok");
   NV_ETAPA("addons/catalogo");
   // Cor viva: a paleta da ultima cena volta ANTES do primeiro quadro, entao
@@ -1838,7 +2129,9 @@ int main(int argc, char **argv) {
   // mundos, porque some sem erro.
   //
   // `dirDados` e a pasta descoberta por dados_iniciar: /nuvio (IDBFS) no Tizen,
-  // ~/.nuvio ou /media/developer/temp/nuvio nos outros. Quando nenhuma serve, a
+  // ~/.nuvio, a pasta do proprio app ou /media/developer/temp/nuvio nos outros
+  // (nesta ordem — #1183: o temp nao e armazenamento persistente). Quando
+  // nenhuma serve, a
   // propria dados_iniciar ja escolheu dirArte como ultimo recurso e as duas
   // voltam a coincidir — que e exatamente o comportamento de hoje.
   const char *dirDados = dados_dir()[0] ? dados_dir() : dirArte;
@@ -1847,12 +2140,14 @@ int main(int argc, char **argv) {
   // lista de exemplo — nunca fica sem nada para mostrar. addons.c olha a pasta
   // gravavel primeiro: a lista da CONTA e guardada la e sobrevive a recarga.
   addons_carregar(dirArte);
+  provnota_registrar();   // provedores de nota: replay do diario acha destinos desde o arranque
   wsenvio_iniciar();   // retoma o diario mesmo sem nova reproducao
+  aev_iniciar();       // eventos Stremio player/library: ouvintes dos gestos locais
   // Plugins Nuvio (F09, desligados por padrao): estado da conta+perfil e a
   // ligacao como mais uma origem da busca de fontes.
   plugins_iniciar();
   plugins_ligar_aos_addons();
-  plex_ligar_aos_addons();   // Plex: server file as one more source on matching titles
+  servidores_ligar_aos_addons();   // Jellyfin/Emby/Plex: the server copy, first, on matching titles
   // Ajustes tambem sao do USUARIO, nao do pacote.
   ajustes_dir(dirDados);
   ajustes_migrar_escopo();   // 2.1: cada perfil parte do que esta TV usa hoje (uma vez, com backup)
@@ -1882,7 +2177,10 @@ int main(int argc, char **argv) {
   trakt_carregar(dirArte);
   desc_tmdb(dirArte);
   desc_espera_addons_definir(esperaAddonsDaConta);
-  desc_iniciar();
+#if defined(NV_DESKTOP_RELEASE) || defined(NV_LINUX_DESKTOP)
+  if (!getenv("NUVIO_UI_PREVIEW") || strcmp(getenv("NUVIO_UI_PREVIEW"), "1"))
+#endif
+    desc_iniciar();
   // RESOLUCAO DE LAYOUT, e nao metade: o snapshot e o fundo parado atras do
   // painel de Salvos (app.c), e a esquerda dele e uma faixa de 1120 px da home
   // a 42 % de brilho — na metade, o texto das fileiras amolecia no instante em
@@ -1905,10 +2203,10 @@ int main(int argc, char **argv) {
   static int gpuFillN;
 #if defined(NV_TPK) || defined(NV_ANDROID) || defined(NV_WEBOS)
   int gpuRelatoCena = 0, gpuRelatoCheia = 0, gpuRelatoMisto = 0;
-  SDL_DisplayMode gpuModo;
+  RitmoUi ritmoUi = {0}, ritmoMov = {0};
+  int hzUi = resolucaoDaTv() ? telaHz() : 0;
   // Swap cadence can fall with FPS; prefer the panel's advertised refresh.
-  double gpuRelatoPeriodo = SDL_GetCurrentDisplayMode(0, &gpuModo) == 0 && gpuModo.refresh_rate > 0
-    ? 1000.0 / gpuModo.refresh_rate : 16.70;
+  double gpuRelatoPeriodo = hzUi > 0 ? 1000.0 / hzUi : 16.70;
 #endif
   double fPrep = 0, fGlClr = 0;
   int    txtNQuadro = 0, piorTxtN = 0;
@@ -1920,7 +2218,7 @@ int main(int argc, char **argv) {
   unsigned ultimoFuro = 0;
 #endif
 #ifndef NV_SEM_WEBOS
-  int sourceLoadingVsyncFailed = 0;
+  int sourceLoadingVsyncFailed = 0;   // only the webOS source-wait pacing reads it
 #endif
   SwapInt swapInt = {0};   // intervalo real entre swaps (swapint.h)
 
@@ -1939,6 +2237,7 @@ int main(int argc, char **argv) {
   double pPrep=0, pGlClr=0;
   // Dentro de `des`: quanto e travessia de GL e quanto e busca no cache.
   double fFill=0, pFill=0; int fNCheio=0, pNCheio=0;
+  Uint32 ultimoGesto = 0;   // a tela anda por alguns decimos depois de cada tecla
   const char *fTela = "?", *pTela = "?", *fTrans = "-", *pTrans = "-";   // tela/transicao do quadro
   double fGfxMs=0, fTexMs=0, fOutMs=0; int fNRect=0, fNProg=0, fNBind=0, fNBusca=0, fNOut=0;
   double pGfxMs=0, pTexMs=0, pOutMs=0; int pNRect=0, pNProg=0, pNBind=0, pNBusca=0, pNOut=0;
@@ -1962,7 +2261,7 @@ int main(int argc, char **argv) {
 #ifdef NV_TOUCH_UI
   int viewportModo = layout_modo_mobile();
 #endif
-  while (!app_quer_sair()
+  while (!app_quer_sair() && !roteiro_quer_sair()
 #ifdef NV_SINAL_TERMINAR
          && !sinalTerminou
 #endif
@@ -1991,12 +2290,26 @@ int main(int argc, char **argv) {
     // continua desenhada por baixo, mas nao deve reagir ao D-pad.
     passo_quadro();
     NV_PASSO("eventos");
-    while (SDL_PollEvent(&e)) {
+    roteiro_quadro();
+    while (roteiro_evento(&e) || SDL_PollEvent(&e)) {
       NV_PASSO("evento (tecla/janela)");
 #if defined(NV_ANDROID) && defined(NV_TOUCH_UI)
       if (android_toque_cancelado(&e)) {
         ponteiro_cancelar_toque();
         continue;
+      }
+#endif
+#ifdef NV_DESKTOP_RELEASE
+      if (desktop_event(&e, win, texto_sistema_aberto() || teclado_aberto() || !strcmp(app_tela_nome(), "busca") || !strcmp(app_tela_nome(), "sense"))) continue;
+#endif
+#ifdef NV_DESKTOP_UI
+      // Returning the pointer to content also returns keyboard ownership.
+      if (layout_desktop_ativo() && !menu_sobre() &&
+          (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN)) {
+        int janelaW, janelaH;
+        SDL_GetWindowSize(win, &janelaW, &janelaH);
+        int x = e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x;
+        if (janelaW > 0 && x * NV_TELA_W / janelaW >= NV_DESKTOP_RAIL_W) menu_fechar();
       }
 #endif
       ponteiro_diag(&e);
@@ -2025,11 +2338,43 @@ int main(int argc, char **argv) {
       // Teclado do sistema (entrada_texto.h): ve o texto ANTES de qualquer tela.
       texto_sistema_observar(&e);
       if (e.type == SDL_WINDOWEVENT) {
+        // No .tpk quem empurra o SIZE_CHANGED e o nv_tpk_quadro (tpk.c), ao
+        // readotar o tamanho da superficie EGL na volta do segundo plano.
+#if (defined(NV_DESKTOP_RELEASE) || defined(NV_TPK)) && !defined(NV_TOUCH_UI)
+        if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+          SDL_GL_GetDrawableSize(win, &dw, &dh);
+          if (dw > 0 && dh > 0) {
+            gpun_redimensionar(dw, dh);
+            glViewport(0, 0, dw, dh);
+            gfx_tamanho_alvo(dw, dh);
+            video_escala_definir(dw, dh);
+            capW = dw; capH = dh;
+          }
+        }
+#endif
         // A perda de foco cancela a selecao do relogio e qualquer OK armado;
         // app_evento consome estes avisos antes de entregar teclas as paginas.
-        if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST || e.window.event == SDL_WINDOWEVENT_HIDDEN)
+        // MINIMIZED tambem e perda real de foco para o OK retido (okgesto.h):
+        // o mesmo predicado decide, antes do descarte dos avisos de janela.
+        if (okgesto_perdeu_foco(&e))
           app_evento(&e);
+        else
+          ilha_ciclo_evento(&e);  // Os eventos de restauração terminam neste bloco.
+#ifdef NV_ANDROID
+        // A recreated Android surface has no presented buffer yet; the first
+        // bare frame on it must be swapped even when its hole is unchanged.
+        if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+            e.window.event == SDL_WINDOWEVENT_RESIZED ||
+            e.window.event == SDL_WINDOWEVENT_SHOWN ||
+            e.window.event == SDL_WINDOWEVENT_RESTORED) {
+          ultimoNu = 0;
+          ultimoFuro = 0;
+        }
+#endif
         if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST || e.window.event == SDL_WINDOWEVENT_HIDDEN) {
+#ifdef NV_WEBOS
+          if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) protetorFocoPerdido();
+#endif
           player_ciclo_evento(SDL_APP_WILLENTERBACKGROUND);
           ponteiro_evento(&e, app_evento);
           quadroc_suspendeu(&quadroRel);   // suspendeu: o relogio para de valer
@@ -2094,7 +2439,17 @@ int main(int argc, char **argv) {
                trailer_aberto(), trailer_pausado(), video_ativo(), video_tocando(), rssMB());
         fflush(stdout);
       }
+#ifdef NV_TPK
+      // appEsperaVez já entregou a retomada ao player e à interface.
+      // Um aviso antigo na fila SDL não pode desfazer uma pausa posterior.
+      if (e.type == SDL_APP_DIDENTERFOREGROUND) {
+        atualizacao_retomou();
+        quadroc_suspendeu(&quadroRel);
+        continue;
+      }
+#endif
       player_ciclo_evento(e.type);
+<<<<<<< 2a6f33c22
 #ifdef NV_ANDROID
       if (e.type == SDL_APP_WILLENTERBACKGROUND) legacytube_guardar_ponto();
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND) androidFundo = 1;
@@ -2105,6 +2460,18 @@ int main(int argc, char **argv) {
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND) cast_fundo(1);
       else if (e.type == SDL_APP_DIDENTERFOREGROUND) cast_fundo(0);
       if (e.type == SDL_APP_DIDENTERFOREGROUND) { atualizacao_retomou(); quadroc_suspendeu(&quadroRel); telalead_esquecer(); }
+||||||| 20df29935
+      if (e.type == SDL_APP_DIDENTERFOREGROUND) { atualizacao_retomou(); quadroc_suspendeu(&quadroRel); }
+=======
+      if (e.type == SDL_APP_DIDENTERFOREGROUND) {
+        atualizacao_retomou();
+        quadroc_suspendeu(&quadroRel);
+#ifdef NV_ANDROID
+        ultimoNu = 0;
+        ultimoFuro = 0;
+#endif
+      }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef NV_WEBOS
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND)
         player_webos_janela(1, "app to background");
@@ -2133,14 +2500,18 @@ int main(int argc, char **argv) {
       if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE)
         e.key.keysym.sym = SDLK_AC_BACK;
 #ifdef NV_LINUX_DESKTOP
-      if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_BACKSPACE)
+      if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_BACKSPACE &&
+          strcmp(app_tela_nome(), "sense") != 0)
         e.key.keysym.sym = SDLK_AC_BACK;
 #endif
 #endif
       // CH+ segurado x tocado (central.h). Com canal na tela (zap) ele segue
       // direto, sem atraso.
-      // Audio from another source playing: CH+ moves its sync, straight too.
-      if (teclaCh(&e) && central_tecla(&e, !app_zap_ativo() && !audioext_tocando() && app_central_pode())) continue;
+      // Folha de faixas com sincronia externa ativa: o CH+/- e do passo
+      // (faixas.c), e segurar CH+ ali nao pode abrir a Central — com ela, so
+      // o CH- repetia. Sem esse controle (Android/Tizen nativos), a Central
+      // continua sendo a dona do CH+ segurado.
+      if (teclaCh(&e) && central_tecla(&e, !app_zap_ativo() && !faixas_ch_sincronia() && app_central_pode())) continue;
       remapCanal(&e);
       // TECLA DESCONHECIDA, UMA LINHA CADA, UMA VEZ SO.
       //
@@ -2156,7 +2527,13 @@ int main(int argc, char **argv) {
       // UMA vez por sessao: um controle de TV repete a tecla sozinho e um log
       // por evento afogaria o resto.
       if (e.type == SDL_KEYDOWN) abertura_tecla();   // a pessoa quer entrar: a marca sai
+<<<<<<< 2a6f33c22
       if (e.type == SDL_FINGERDOWN) abertura_tecla();  // idem no toque (celular, tablet)
+||||||| 20df29935
+=======
+      if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEWHEEL || e.type == SDL_FINGERMOTION)
+        ultimoGesto = SDL_GetTicks();
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       if (e.type == SDL_KEYDOWN) {
         static unsigned char visto[512];
         SDL_Scancode sc = e.key.keysym.scancode;
@@ -2223,7 +2600,10 @@ int main(int argc, char **argv) {
       static Uint32 fpsProcurar;
       static char *fpsBase;
       int tk;
-      if (!fpsIni && agora > 8000u && agora - fpsProcurar >= 1000u) {
+      // Probe only where a scripted scene can start. Profile/Guide used to
+      // open fps-cena on the UI thread every second, outside frame phase timers.
+      if (!fpsIni && (app_home_recebe_teclas() || player_aberto()) &&
+          agora > 8000u && agora - fpsProcurar >= 1000u) {
         char *so = dados_ler("fps-cena");
         fpsProcurar = agora;
         if (so) {
@@ -2256,12 +2636,28 @@ int main(int argc, char **argv) {
     // muito acima disso, e o numero que existia para revelar isso escondia.
     //
     // O teto continua onde sempre precisou estar: voltar de suspensao entrega
-    // um dt de varios segundos e a animacao daria um salto.
-    double dtAnim = dtms > 100.0 ? 100.0 : dtms;
-    float dt = (float)(dtAnim / 1000.0);
+    // um dt de varios segundos e a animacao daria um salto. 50 ms, o mesmo teto da
+    // anim_mola2: depois de um quadro perdido o movimento segue de onde estava.
+    // UM passo por quadro, este, para quem recebe `dt` e para quem le
+    // anim_dt_quadro.
+    static float restoDt;
+#if defined(NV_TPK) || defined(NV_ANDROID) || defined(NV_WEBOS)
+    float dt = anim_passo_tela((float)(dtms / 1000.0), hzUi, 0.05f, &restoDt);
+#else
+    float dt = anim_passo_tela((float)(dtms / 1000.0), 0, 0.05f, &restoDt);
+#endif
+    anim_dt_quadro = dt;
+    anim_quadro_id++;
     // Ignore startup only, not the first 21 frames of every sample: at 5 fps
     // a three-second window has only 15 frames and otherwise reports 0 ms.
+    txtMsQuadro = txt_ms; txtNQuadro = txt_rasterizadas;
     if (nvPrimeiroQuadroFeito) {
+#if defined(NV_TPK) || defined(NV_ANDROID) || defined(NV_WEBOS)
+      if (hzUi && !player_aberto() && !player_mini_ativo() && strcmp(fTela, "descanso")) {
+        ritmo_ui_medir(&ritmoUi, dtms, hzUi);
+        if (strcmp(fTrans, "-") && !strcmp(fTela, "detalhe")) ritmo_ui_medir(&ritmoMov, dtms, hzUi);
+      }
+#endif
       if (dtms > pior) { pior = dtms; piorTxtMs = txtMsQuadro; piorTxtN = txtNQuadro;
                          pEv=fEv; pBomb=fBomb; pUpd=fUpd; pDes=fDes; pSwap=fSwap; pAux=fAux; pClr=fClr; pPrep=fPrep; pGlClr=fGlClr;
                          pUplN=fUplN; pUplB=fUplB;
@@ -2275,11 +2671,11 @@ int main(int argc, char **argv) {
     // uploads e o texto rasterizado. O [quadro] de 3 s mostra UM pior por
     // janela; para achar o que causa cada tranco da navegacao e preciso ver
     // todos, na ordem, ao lado das teclas.
-    if (rastroQuadros && dtms > 25.0)
-      printf("[qd] %.1fms ev=%.1f bomb=%.1f(%d tex %.1fMB) upd=%.1f clr=%.1f des=%.1f aux=%.1f swap=%.1f"
-             " [prep=%.1f glclear=%.1f] txt=%.1fms/%d rects=%d fill=%.2f assados=%d gpu~=%.1f %s\n", dtms, fEv, fBomb, fUplN, fUplB / 1048576.0,
-             fUpd, fClr, fDes, fAux, fSwap, fPrep, fGlClr, txtMsQuadro, txtNQuadro, fNRect, fFill, gfx_n_assados, gputempo_ultimo(), home_rastro_foco());
-    if (rastroQuadros && dtms > 25.0) {
+    if (rastroQuadros && (dtms > 25.0 || rastroQuadros > 1))
+      printf("[qd] %.3fms ev=%.1f bomb=%.1f(%d tex %.1fMB) upd=%.1f clr=%.1f des=%.1f aux=%.1f swap=%.1f"
+             " [prep=%.1f glclear=%.1f] txt=%.1fms/%d rects=%d fill=%.2f assados=%d glifos=%d gpu~=%.1f %s\n", dtms, fEv, fBomb, fUplN, fUplB / 1048576.0,
+             fUpd, fClr, fDes, fAux, fSwap, fPrep, fGlClr, txtMsQuadro, txtNQuadro, fNRect, fFill, gfx_n_assados, txt_c3_glifo_uploads, gputempo_ultimo(), home_rastro_foco());
+    if (rastroQuadros && (dtms > 25.0 || rastroQuadros > 1)) {
       int k; printf("[qd-fill]");
       for (k = 0; k < GFX_NMODOS; k++) if (gfx_fill_modo[k] > 0.02) printf(" %d=%.2f", k, gfx_fill_modo[k]);
       printf("\n");
@@ -2300,7 +2696,7 @@ int main(int argc, char **argv) {
       const char *screen = app_tela_nome();
       int browse = !strcmp(screen, "explorar") ? 2 :
                    !strcmp(screen, "biblioteca") ? 3 : !strcmp(screen, "busca") ? 4 : 0;
-      int cena = !video_ativo() && !player_aberto() && !trailer_aberto() ?
+      int cena = !esmaecer_descanso() && !video_ativo() && !player_aberto() && !trailer_aberto() ?
                  (home ? 1 : browse) : 0;
       // Scene/effect changes break consecutive report streaks.
       if (cena) cena += 8 * (ajustes_home_layout() + 4 * ajustes_cor_viva());
@@ -2314,7 +2710,6 @@ int main(int argc, char **argv) {
 #endif
     // zera os contadores do quadro que comeca agora; o que foi medido acima
     // pertence ao quadro anterior, que e o que acabou de custar dtms
-    txtMsQuadro = txt_ms; txtNQuadro = txt_rasterizadas;
     txt_ms = 0.0; txt_rasterizadas = 0;
 
     // Ate TRES por quadro: tex_bombear admite pelo pior custo de cada classe,
@@ -2366,9 +2761,7 @@ int main(int argc, char **argv) {
     // no titulo: o destaque da Home troca de trailer sem parar e a tela nunca
     // escureceria. Trailer em TELA CHEIA pausado e parado (trailer_pausado so
     // existe em tela cheia, que e onde da para pausar).
-    esmaecer_quadro(agora, dt,
-                    ((player_aberto() || player_mini_ativo()) && player_com_video() &&
-                     !player_pausado() && !player_carregando()) ||
+    esmaecer_quadro(agora, dt, filmeTocandoAgora() ||
                     (detail_aberto() && !player_aberto() && trailer_tocando() &&
                      !trailer_pausado()));
     // TELA DE DESCANSO: vitrine/relogio por cima do preto (descanso.h).
@@ -2400,7 +2793,7 @@ int main(int argc, char **argv) {
     t0 = NV_T0();
     gfx_novo_quadro();
     // Amostra: os desenhos grandes de UM quadro a cada 30 (meio segundo).
-    gfx_rastro_grandes = rastroQuadros && (quadros % 30) == 0;
+    gfx_rastro_grandes = rastroQuadros > 1 || (rastroQuadros && (quadros % 30) == 0);
     if (gfx_rastro_grandes) printf("[qd-rect] --- quadro\n");
     tex_novo_quadro();
     gfx_sem_recorte();
@@ -2431,10 +2824,13 @@ int main(int argc, char **argv) {
     gfx_ambiente(1.0f);
     fClr = NV_DT(t0);
     t0 = NV_T0();
+    textoRitmo(SDL_GetTicks() - ultimoGesto, strcmp(detail_transicao(), "-") != 0);
     txt_novo_quadro();
     ponteiro_quadro(agora);
+    desktop_native_sidebar(0,0);
     NV_PASSO("desenho");
     app_desenhar(agora);
+    desktop_native_finish();
     if (perftv_enabled) snprintf(perfScreen, sizeof perfScreen, "%s", perfTvScreen());
     // A abertura (#213) cobre os primeiros quadros, com a home montando por baixo.
     if (abertura_ativa()) {
@@ -2452,12 +2848,18 @@ int main(int argc, char **argv) {
     gfx_ambiente_descarregar();   // quadro sem desenho por cima: a luz ainda sai
     gpun_ampliacao(ajustes_ampliacao_algo(), ajustes_ampliacao_nitidez());
     gpun_quadro_fim();
+#ifdef NV_DESKTOP_MPV
+    video_desktop_render(dw, dh);
+#endif
     fDes = NV_DT(t0);
     fGfxMs = gfx_ms_rect; fTexMs = tex_ms_busca;
     fNRect = gfx_n_rect; fNProg = gfx_n_prog; fNBind = gfx_n_bind; fNBusca = tex_n_busca;
     fOutMs = gfx_ms_outros; fNOut = gfx_n_outros;
-    fFill = gfx_fill; fNCheio = gfx_n_cheio;
-    fTela = app_tela_nome(); fTrans = detail_transicao();
+    // Pelo alvo de verdade: a luz assada (320x180) e o brilho entravam como telas
+    // cheias, e a troca de tela lia 10x quando a GPU pintava 4.
+    fFill = gfx_fill_gpu; fNCheio = gfx_n_cheio_gpu;
+    fTela = esmaecer_descanso() ? "descanso" : app_tela_nome();
+    fTrans = detail_transicao();
     // Media e pico do preenchimento real na janela de 3 s ([gpu-modos] fill).
     gpuFillSoma += gfx_fill_gpu; gpuFillN++;
     if (gfx_fill_gpu > gpuFillPico) gpuFillPico = gfx_fill_gpu;
@@ -2469,6 +2871,11 @@ int main(int argc, char **argv) {
     telalag_quadro_fim();
     t0 = NV_T0();
     int playerUi = player_ui_frame(player_aberto(), gfx_n_rect, gfx_n_outros);
+#ifdef NV_WEBOS
+    // A previa deixa o player fechado, mas o Guia ainda desenha UI sobre video.
+    if (!playerUi && guia_preview_no_ar())
+      playerUi = player_ui_frame(1, gfx_n_rect, gfx_n_outros);
+#endif
     int playerClockUi = playerUi;
 #ifndef NV_SEM_WEBOS
     playerClockUi = player_source_ui_unpaced(playerUi, stream_folha_aberta(), player_carregando(),
@@ -2480,7 +2887,6 @@ int main(int argc, char **argv) {
 #if !defined(__APPLE__) && !defined(__EMSCRIPTEN__)
       if (SDL_GL_SetSwapInterval(playerClockUi ? 0 : 1) != 0) {
 #ifndef NV_SEM_WEBOS
-        // Retry only on the next sheet/loading session; retain the old limiter.
         if (playerClockUi != playerUi) {
           sourceLoadingVsyncFailed = 1;
           playerClockUi = playerUi;
@@ -2494,6 +2900,7 @@ int main(int argc, char **argv) {
     if (!nvPrimeiroQuadroFeito) arranque_etapa("primeiro SwapWindow");
     NV_PASSO("swap");
 #ifdef NV_ANDROID
+<<<<<<< 2a6f33c22
     if (player_skip_present(player_aberto(), playerUi, ultimoNu, gfx_furo_assin, ultimoFuro)) {
       quadrosPulados++;
       swapInt.ult = 0.0;   // the next swap after a skipped run is not an interval
@@ -2512,8 +2919,71 @@ int main(int argc, char **argv) {
       if (wait) SDL_Delay(wait); }
 #else
     (void)frameStarted;
+||||||| 20df29935
+    SDL_GL_SwapWindow(win);
+#ifndef __EMSCRIPTEN__
+    { unsigned wait = player_frame_wait(playerClockUi, SDL_GetTicks() - frameStarted);
+      if (wait) SDL_Delay(wait); }
+#else
+    (void)frameStarted;
+=======
+    android_taxa_interface(player_ui_wants_rate(video_ativo(), player_aberto(), playerUi));
+    if (player_skip_present(player_aberto(), playerUi, ultimoNu, gfx_furo_assin, ultimoFuro)) {
+      quadrosPulados++;
+      swapInt.ult = 0.0;   // the next swap after a skipped run is not an interval
+      SDL_Delay(16);
+    } else
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif
-    swapint_marca(&swapInt, (double)SDL_GetPerformanceCounter() * 1000.0 / perFreq);
+    {
+      roteiro_antes_swap(win);
+      SDL_GL_SwapWindow(win);
+#ifdef NV_DESKTOP_MPV
+      video_desktop_swap();
+#endif
+#if defined(NV_DESKTOP_UI) && defined(__APPLE__)
+      ctx_desktop_menu();
+#endif
+#ifndef __EMSCRIPTEN__
+      { unsigned wait = player_frame_wait(playerClockUi, SDL_GetTicks() - frameStarted);
+#ifdef NV_WEBOS
+        // A previa em vidro da C9 tem menos picos com piso de 17 ms.
+        if (playerClockUi && guia_preview_no_ar() && ajustes_vidro()) {
+          unsigned elapsed = SDL_GetTicks() - frameStarted;
+          wait = elapsed < 17u ? 17u - elapsed : 0u;
+        }
+#endif
+#ifdef NV_DESKTOP_UI
+        SDL_DisplayMode display;
+        int hz = SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(win), &display) == 0 && display.refresh_rate > 0 ? display.refresh_rate : 60;
+        // Foreground swaps already wait for display refresh. Only background
+        // proof runs disable vsync and need a software frame deadline.
+        if (!playerUi) {
+          unsigned target = 1000u / hz, elapsed = SDL_GetTicks() - frameStarted;
+          wait = getenv("NV_CAPTURA") && elapsed < target ? target - elapsed : 0;
+        }
+        if (getenv("NUVIO_DESKTOP_FRAME_LOG")) {
+          static Uint64 previous; static unsigned frames, dropped;
+          Uint64 now=SDL_GetPerformanceCounter();
+          double interval=previous ? (now-previous)*1000.0/SDL_GetPerformanceFrequency() : 0;
+          previous=now;
+          if (nv_desktop_scroll_active || (Sint32)(SDL_GetTicks()-nv_desktop_wheel_until)<0) {
+            frames++; if(interval>1500.0/hz) dropped+=(unsigned)(interval*hz/1000.0+.5)-1;
+            printf("[desktop-scroll] frame=%u interval_ms=%.3f refresh_hz=%d dropped=%u work_ms=%u wait_ms=%u\n",frames,interval,hz,dropped,SDL_GetTicks()-frameStarted,wait);
+            fflush(stdout);
+          }
+        }
+#endif
+        if (wait) SDL_Delay(wait); }
+#else
+      (void)frameStarted;
+#endif
+      swapint_marca(&swapInt, (double)SDL_GetPerformanceCounter() * 1000.0 / perFreq);
+#ifdef NV_ANDROID
+      ultimoNu = player_aberto() && !playerUi;
+      ultimoFuro = gfx_furo_assin;
+#endif
+    }
 #ifdef NV_ANDROID
     ultimoNu = player_aberto() && !playerUi;
     ultimoFuro = gfx_furo_assin;
@@ -2598,6 +3068,19 @@ int main(int argc, char **argv) {
           printf("[locale] numerico trocado por fora (\"%s\"): de volta ao C\n", lc->decimal_point);
           setlocale(LC_NUMERIC, "C");
         } }
+#if defined(NV_TPK) || defined(NV_ANDROID) || defined(NV_WEBOS)
+      int hzAgora = resolucaoDaTv() ? telaHz() : 0;
+      if (hzAgora != hzUi) {
+        gpuRelatoMisto = 1;  // a janela atravessou uma troca de frequencia
+        hzUi = hzAgora;
+        if (hzUi > 0) gpuRelatoPeriodo = 1000.0 / hzUi;
+      } else if (ritmoUi.n) {
+        printf("[ritmo-ui] hz=%d n=%u fps=%.1f atrasos=%u acima100=%u movDetalhe=%u/%.1fms atrasosMov=%u\n",
+               hzUi, ritmoUi.n, 1000.0 * ritmoUi.n / ritmoUi.ms, ritmoUi.atrasados, ritmoUi.pausas,
+               ritmoMov.n, ritmoMov.ms, ritmoMov.atrasados);
+      }
+      ritmoUi = ritmoMov = (RitmoUi){0};
+#endif
       { double sMed, sPior; int sN = swapint_colher(&swapInt, &sMed, &sPior);
         if (sN > 0) printf("[swap] periodo=%.2fms med=%.2fms pior=%.1fms n=%d limite-jank=%.1fms pulados=%d\n",
                            swapint_periodo(&swapInt), sMed, sPior, sN, swapint_limite_jank(&swapInt), quadrosPulados);
@@ -2692,10 +3175,18 @@ int main(int argc, char **argv) {
       { double gMed = 0, gPior, gUlt, gP90 = gputempo_p90(); int gN = gputempo_colher(&gMed, &gPior, &gUlt);
         int janelaTv = resolucaoTvJanela(agora, ultRelato, dw, dh, pedeW, pedeH);
         if (gN > 0) printf("[gpu-tempo] med=%.1fms pior=%.1fms ult=%.1fms n=%d\n", gMed, gPior, gUlt, gN);
+        double fpsJan = quadros * 1000.0 / (double)(agora - ultRelato);
+        // The window the effects ladder would accept (gpun_relatar, below).
+#if defined(NV_TPK) || defined(NV_ANDROID) || defined(NV_WEBOS)
+        int janelaLimpa = gpun_janela_elegivel(&fpsJan, pior, gpuRelatoMisto ? 0 : gpuRelatoCena, gpuRelatoCheia);
+#else
+        int janelaLimpa = 1;
+#endif
+        gpun_resolucao_em_prova(0);
         // AUTOMATIC 4K (resolucao.h): probe, then watch. Same validity rule as below.
         if (autoPediu && janelaTv) {
           static ResAuto ra; static int iniciou, avisouSem;
-          if (!iniciou) { iniciou = 1; ra.estado = autoEst == RES_AUTO_4K ? RES_AUTO_4K : RES_AUTO_SONDAR; }
+          if (!iniciou) { iniciou = 1; ra.estado = autoEst == RES_AUTO_4K ? RES_AUTO_4K : RES_AUTO_SONDAR; ra.hz = telaHz(); }
           if (dw <= (int)NV_TELA_W) {
             if (!avisouSem) {
               avisouSem = 1;
@@ -2703,11 +3194,14 @@ int main(int argc, char **argv) {
               dados_gravar(RES_ARQ_AUTO, "1080 " NV_VERSAO "\n");
             }
           } else if (!gpun_alvo_1080_ativo() && ra.estado != RES_AUTO_1080) {
-            double fpsJan = quadros * 1000.0 / (double)(agora - ultRelato);
-            int valida = SDL_GetTicks() > 8000u && !abertura_ativa() &&
-                         !player_aberto() && !player_mini_ativo();
+            int interfaceVisivel = SDL_GetTicks() > 8000u && !abertura_ativa() &&
+                                   !player_aberto() && !player_mini_ativo();
             double p90 = gN > 0 ? gP90 : 0.0;
-            int r = res_auto_amostra(&ra, fpsJan, p90, valida);
+            int hzMudou = res_auto_hz(&ra, telaHz());
+            if (hzMudou) printf("[4k] automatico: tela em %d Hz, medidas anteriores descartadas\n", ra.hz);
+            // One trial at a time: an effects trial's windows judge that trial.
+            int r = interfaceVisivel && !gpun_em_teste()
+                    ? res_auto_amostra(&ra, fpsJan, p90, janelaLimpa && !hzMudou) : RES_AUTO_NADA;
             if (r == RES_AUTO_APROVOU) {
               printf("[4k] automatico: 4K (gpu p90=%.1f ms) fps=%.1f\n", ra.pior, fpsJan);
               dados_gravar(RES_ARQ_AUTO, "4k " NV_VERSAO "\n");
@@ -2718,16 +3212,22 @@ int main(int argc, char **argv) {
               if (autoEst == RES_AUTO_4K)
                 ilha_avisar("res-4k-recuo", ILHA_INFO, NULL,
                             i18n("Interface em 1080p: esta TV não aguenta 4K"), 8000u, 0);
+            } else if (r == RES_AUTO_INCONCLUSIVA) {
+              printf("[4k] automatico: 1080p nesta sessao (sonda sem janela limpa)\n");
+              gpun_alvo_1080();
             }
+            gpun_resolucao_em_prova(ra.estado == RES_AUTO_SONDAR);
           }
         }
         // 4K WATCH (resolucao.h): the person picked 4K and the TV granted it.
         // Only the interface counts: no player, no opening, 10 s of warm-up.
         if (pediu4k && janelaTv && dw > (int)NV_TELA_W && !gpun_alvo_1080_ativo()) {
           static ResVigia vigia4k;
-          double fpsJan = quadros * 1000.0 / (double)(agora - ultRelato);
-          int valida = SDL_GetTicks() > 10000u && !abertura_ativa() &&
-                       !player_aberto() && !player_mini_ativo();
+          int hzMudou = res_vigia_hz(&vigia4k, telaHz());
+          // The GPU clock is evidence on any screen; bare FPS needs a clean window.
+          int valida = !hzMudou && SDL_GetTicks() > 10000u && !abertura_ativa() &&
+                       !player_aberto() && !player_mini_ativo() &&
+                       !gpun_em_teste() && (gN > 0 || janelaLimpa);
           if (res_vigia_amostra(&vigia4k, fpsJan, gN > 0 ? gMed : 0.0, valida)) {
             printf("[4k] recuo: gpu=%.1fms fps=%.1f em %d relatorios seguidos -> 1080p nesta "
                    "sessao e nas proximas\n", gN > 0 ? gMed : 0.0, fpsJan, RES_4K_SEGUIDAS);
@@ -2762,10 +3262,13 @@ int main(int argc, char **argv) {
       // Instrumento de campo (gfx.h, gfx_modos_desligados): a lista em
       // /tmp/nuvio-gfx-off desliga modos de desenho; e o preenchimento do
       // ultimo quadro por modo, para saber quem pesa sem recompilar.
-      { FILE *fq = fopen("/tmp/nuvio-quadros", "r"); rastroQuadros = fq != NULL; if (fq) fclose(fq); }
+      { FILE *fq = fopen("/tmp/nuvio-quadros", "r");
+        // "todos" escrito no arquivo: cada quadro, mesmo o rapido (a bancada tem relogio proprio)
+        rastroQuadros = fq != NULL;
+        if (fq) { if (fgetc(fq) == 't') rastroQuadros = 2; fclose(fq); } }
       { FILE *fo = fopen("/tmp/nuvio-gfx-off", "r");
         unsigned long long m = 0; int n;
-        if (fo) { while (fscanf(fo, "%d", &n) == 1) if (n >= 0 && n < GFX_NMODOS) m |= 1ull << n; fclose(fo); }
+        if (fo) { while (fscanf(fo, "%d", &n) == 1) if (n >= 0 && n < 64 && n < GFX_NMODOS) m |= 1ull << n; fclose(fo); }
 #ifdef NV_ANDROID
         // No Android nao ha /tmp: `adb shell setprop debug.nuvio.gfxoff "33 1"`
         // faz o mesmo (lista de modos, separados por espaco; "" religa).
@@ -2773,7 +3276,7 @@ int main(int argc, char **argv) {
           if (__system_property_get("debug.nuvio.gfxoff", pv) > 0) {
             const char *q = pv;
             while (*q) { char *fim; long v = strtol(q, &fim, 10); if (fim == q) break;
-                         if (v >= 0 && v < GFX_NMODOS) m |= 1ull << v; q = fim; }
+                         if (v >= 0 && v < 64 && v < GFX_NMODOS) m |= 1ull << v; q = fim; }
           } }
 #endif
         if (m != gfx_modos_desligados) { printf("[gpu-modos] desligados=%llx\n", m); gfx_modos_desligados = m; }
@@ -2821,8 +3324,7 @@ int main(int argc, char **argv) {
           } }
         if (lenta) { ultModos = agora;
           printf("[gpu-modos] lento: fps=%.1f layout=%d cor-viva=%d vidro=%d tela=%s\n",
-                 fpsAgora, ajustes_home_layout(), ajustes_cor_viva(), ajustes_vidro(),
-                 app_tela_nome()); }
+                 fpsAgora, ajustes_home_layout(), ajustes_cor_viva(), ajustes_vidro(), fTela); }
         if (fo || lenta || forcaFill || getenv("NUVIO_FILL_MODOS")) {
           int k; printf("[gpu-modos] fill: forca=%.2f |", nv_ambiente_forca);
           for (k = 0; k < GFX_NMODOS; k++) if (gfx_fill_modo_ult[k] > 0.02) printf(" %d=%.2f", k, gfx_fill_modo_ult[k]);
@@ -2873,6 +3375,7 @@ int main(int argc, char **argv) {
   if (sinalTerminou) alarm(NV_SAIDA_FOLGA_S);   // saida normal em curso: mais folga que os 4 s do laco
 #endif
 #ifdef NV_WEBOS
+<<<<<<< 2a6f33c22
   // Os fios de sync da conta param e sao esperados aqui, antes da desmontagem:
   // nenhum pedido da libcurl pode sobreviver ao fim do processo.
   sync_encerrar();
@@ -2881,9 +3384,27 @@ int main(int argc, char **argv) {
     char line[320];
     if (perftv_flush(&perfTv, line, sizeof line)) { puts(line); fflush(stdout); }
   }
+||||||| 20df29935
+  if (perftv_enabled) {
+    char line[320];
+    if (perftv_flush(&perfTv, line, sizeof line)) { puts(line); fflush(stdout); }
+  }
+=======
+  // O fio de sync da conta para e e esperado aqui, antes da desmontagem. O
+  // envio do progresso segue permitido ate o player fechar (app_encerrar).
+  sync_parar_fundo();
+#endif
+  if (perftv_enabled) perftv_flush_emit(&perfTv, perfTvEmit, NULL);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   gfx_borrao_encerrar();
   gfx_snap_encerrar();
   app_encerrar();
+#ifdef NV_WEBOS
+  // O player gravou a ultima posicao em app_encerrar: ate 2 s para ela subir
+  // a conta; depois nenhum pedido da libcurl sobrevive ao fim do processo.
+  sync_escoar_progresso(2000);
+  sync_encerrar();
+#endif
   // Motor P2P embutido: cancela e espera o destroy por ate P2PM_SAIDA_MS; o
   // cache so e apagado depois do destroy (ou no proximo inicio). No-op sem motor.
   p2pmotor_saida();
@@ -2892,6 +3413,9 @@ int main(int argc, char **argv) {
   tex_encerrar();
   txt_encerrar();
   gfx_encerrar();
+#ifdef NV_DESKTOP_MPV
+  video_encerrar();
+#endif
   SDL_GL_DeleteContext(ctx);
   SDL_DestroyWindow(win);
   IMG_Quit();

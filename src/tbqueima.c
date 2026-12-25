@@ -1,5 +1,3 @@
-// TorBox burn-in on LG and Android (tbqueima.h): Samsung's controller from
-// video_tpk.c, with TorBox's own audio and lean logs.
 #include "tbqueima.h"
 #include <string.h>
 #include <strings.h>
@@ -22,10 +20,12 @@ int tbq_hdr_texto(const char *h) {
 #include "dts/tbaudio_tpk.h"
 #include "ajustes.h"
 #include "linguas.h"
-#include "mkvass.h"
-#include "legref.h"
 #include "rede.h"
 #include "streams.h"
+
+#if !defined(NV_TPK) && !defined(NV_TBQ_TEST)
+extern void tbq_host_reabrir(double alvo, int audio) __attribute__((weak));
+#endif
 
 #ifdef NV_TBQ_TEST
 unsigned tbq_teste_ms;
@@ -48,7 +48,9 @@ static int venceu(unsigned desde, unsigned ms) { return msAgora() - desde >= ms;
 #ifndef TBQ_PEDIDO_MS
 #define TBQ_PEDIDO_MS 30000u   // no answer from TorBox
 #endif
-#ifdef NV_ANDROID
+#ifdef NV_TPK
+#define TBQ_ALVO "tpk"
+#elif defined(NV_ANDROID)
 #define TBQ_ALVO "android"
 #else
 #define TBQ_ALVO "lg"
@@ -333,17 +335,24 @@ void tbq_bombear(const TbqVista *v) {
   static char m[4096];
   char motivo[160];
   int e;
+#if !defined(NV_TPK) && !defined(NV_TBQ_TEST)
+  if (!tbq_host_reabrir) return;
+#endif
   vis = *v;
-  if (vis.ativo && vis.pronto && !tb.ativo) tb.hdrArq = tbq_hdr_texto(video_hdr());
-  tbburn_arquivo_tem_ass(temAss());   // the menu's list: the file's tracks while burned
+  if (vis.ativo && vis.pronto && !tb.ativo) {
+#ifdef NV_TPK
+    double fps;
+    video_tpk_quadro(&fps, &tb.hdrArq);
+#else
+    tb.hdrArq = tbq_hdr_texto(video_hdr());
+#endif
+  }
+  tbburn_arquivo_tem_ass(vis.permitido && !vis.trailer && temAss());
   tbburn_cedo_bombear();
   { int orig = vis.ativo && vis.pronto && vis.tocando && !tb.ativo && !vis.trailer && video_url_atual()[0];
     if (orig && !tb.origMarcado) { tb.origMarcado = 1; tbburn_original_tocando(video_url_atual()); }
     else if (tb.origMarcado && (tb.ativo || !vis.ativo)) { tb.origMarcado = 0; tbburn_original_parou(); } }
   tbcBombear();
-  // Subtitle reader: 2 connections while burned, 1 while sync's reference is
-  // on the network: never more than 4 on TorBox (player 1 + these).
-  mkvass_teto_conexoes(tb.ativo || tb.pend ? (legref_em_rede() > 0 ? 1 : 2) : 0);
   // The header's codecs on the player's tracks (video_mkv_sondado 1): decide once.
   if (!tb.decidido && !tb.ativo && !tb.pend && !tb.desistiu && vis.ativo && vis.pronto && video_mkv_sondado() == 1 &&
       video_n_legenda() > 0 && temAss() && ajustes_leg_queimar() && tbburn_pode() && vis.permitido && !vis.trailer) {
@@ -365,7 +374,7 @@ void tbq_bombear(const TbqVista *v) {
     if (tb.registrando) {
       if (e == TBB_ESPERANDO) return;
       tb.registrando = 0;
-      if (e == TBB_PRONTO && vis.ativo && !vis.trailer && m[0]) {
+      if (e == TBB_PRONTO && vis.ativo && vis.permitido && !vis.trailer && m[0]) {
         printf("[tbburn] burn-in: TorBox's stream is ready %u ms after the request: switching now\n", msAgora() - tb.pediuEm);
         fflush(stdout);
         abrirQueimado(m);
@@ -379,7 +388,7 @@ void tbq_bombear(const TbqVista *v) {
     }
     if (e == TBB_PRONTO) {
       tb.pend = 0;
-      if (!vis.ativo || vis.trailer || !m[0]) { tbburn_cancelar(); return; }
+      if (!vis.ativo || !vis.permitido || vis.trailer || !m[0]) { tbburn_cancelar(); return; }
       abrirQueimado(m);
       return;   // this frame's view is the player before the reopen
     } else if (e == TBB_FALHOU || venceu(tb.pediuEm, TBQ_PEDIDO_MS)) {
@@ -539,12 +548,4 @@ void video_tpk_tba_ok(int k) { (void)k; }
 void video_tpk_tba_passo(int k, int dir) { (void)k; (void)dir; }
 void video_tpk_tba_soltar(void) {}
 
-// The early lookup (owner 18/11): a source focused 1 s in the list is looked
-// up in the TorBox account, as tpk.c does. Installed at load time.
-static void fonteEmFoco(const Stream *s) {
-  if (!s || s->mp4) return;
-  tbburn_procurar_cedo(s->url, s->hashTorrent[0] ? s->hashTorrent : s->infoHash, s->arquivo, s->tamanhoBytes,
-                       "source focused 1 s");
-}
-__attribute__((constructor)) static void instalar(void) { if (!stream_foco_demorado) stream_foco_demorado = fonteEmFoco; }
 #endif

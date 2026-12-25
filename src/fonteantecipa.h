@@ -57,7 +57,9 @@ int fa_ja_tocando(int abertaIdx, int escolhida);
 // time (no HTTP status at all), and the player already has this candidate open
 // or its link already resolved to a CDN in this session. Real failures (an
 // HTTP status, DNS, refused, TLS) still drop it.
-int fa_manter_sem_resposta(int curl, int http, int abertaNoPlayer, int linkResolvido);
+static inline int fa_manter_sem_resposta(int curl, int http, int abertaNoPlayer, int linkResolvido) {
+  return curl == 28 && http == 0 && (abertaNoPlayer || linkResolvido);
+}
 
 // FONTE PREPARADA AO ABRIR O TITULO (opcional): quando a escolha feita na pagina
 // do titulo ainda serve a um Play. Sem estado nem rede: o fio principal passa o

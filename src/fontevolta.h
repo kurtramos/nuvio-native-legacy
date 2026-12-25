@@ -62,7 +62,7 @@ typedef struct {
 } FontevoltaAudio;
 // Poe (a->tem) ou tira (NULL ou !a->tem) o audio da entrada deste alvo/conta/
 // perfil, so se ela guarda o video `urlVideo`. fontevolta_guardar comeca sem
-// audio. 1 = a entrada mudou.
+// audio. 1 = a entrada mudou ou ja era essa (igual nao grava de novo).
 int  fontevolta_guardar_audio(const char *alvo, const char *conta, int perfil,
                               const char *urlVideo, const FontevoltaAudio *a);
 // O audio guardado da entrada deste alvo/conta/perfil (chamar depois de um
@@ -108,10 +108,13 @@ void fontevolta_esquecer(const char *porque);
 // antes de o player desistir sozinho (no webOS isso leva dezenas de segundos).
 enum { FV_NADA = 0, FV_CONFERINDO, FV_OK, FV_FALHOU };
 void fontevolta_conferir(const char *url, const char *cabecalhos);
+void fontevolta_conferir_prazo(const char *url, const char *cabecalhos, int prazoS);
+void fontevolta_conferir_fonte(const Stream *s);
 int  fontevolta_conferencia(void);
 // A sonda e trocavel para os testes do Mac. NULL volta para a de verdade
 // (stream_url_serve).
 void fontevolta_definir_sonda(int (*sonda)(const char *url, const char *cab));
+void fontevolta_definir_sonda_prazo(int (*sonda)(const char *url, const char *cab, int prazoS));
 
 // A DECISAO DO VIGIA (app.c), separada para o teste do Mac. Por quadro, com a
 // fonte guardada abrindo: esperar, deu certo, ou recuar para a busca normal

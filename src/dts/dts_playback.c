@@ -1,25 +1,18 @@
 #include "../app_id.h"
 #include "dts_playback.h"
-#ifdef NV_TPK
-#else
 #include "../mediaurl.h"
-#include "dts_audio_codec.h"
-#endif
 #include "dts_engine.h"
+#include "dts_audio_codec.h"
 #include "dts_pipeline.h"
-#ifdef NV_TPK
-#else
 #include "dts_picture_diag.h"
 #ifdef NV_DTS_PICTURE_DIAG
 #include "dts_video_diag.h"
 #endif
-#endif
 #include "../js.h"
 #include "../linguas.h"
-#ifdef NV_TPK
-#else
 #include "../audioinfo.h"
-#endif
+#include "../mediaurl.h"
+#include <ctype.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -44,25 +37,23 @@
 #define DTS_DV_AUDIO_HOLD_MAX_SECONDS 6.0
 #endif
 #define DTS_STALL_RETRIES 2
+#define DTS_STALL_PROGRESS_SECONDS 30.0
+#define DTS_REFILL_TV_FULL_SECONDS 4.0   /* external audio: TV full this long ends the wait */
+#define DTS_REFILL_FULL_SECONDS 0.10
+#define DTS_REFILL_MIN_SECONDS 0.25
 #define DTS_TIMESTAMP_RETRIES 2
 /* Reset only after real presentation progress, not time spent reloading. */
 #define DTS_TIMESTAMP_PROGRESS_SECONDS 30.0
 typedef struct { DtsSubtitle cue; unsigned revision; } DtsQueuedSubtitle;
 #define DTS_DV_STARVED_WINDOWS 4
-#ifdef NV_TPK
+enum { DTS_SEEK_INTERNAL = 1, DTS_SEEK_USER };
+#if defined(NV_DTS_FFMPEG) || defined(DTS_PLAYBACK_TEST_HOOKS)
+enum { DTS_ENGINE_ENABLED = 1 };
 #else
-#define DTS_REFILL_SECONDS 2.0
-#define DTS_REFILL_TIMEOUT_SECONDS 20.0
-#define DTS_REFILL_FULL_SECONDS 0.10
-#define DTS_REFILL_MIN_SECONDS 0.25
-#define DTS_REFILL_TV_FULL_SECONDS 4.0   /* external audio: TV full this long ends the wait */
+enum { DTS_ENGINE_ENABLED = 0 };
 #endif
+
 struct DtsPlayback {
-#ifdef NV_TPK
-#else
-#ifdef NV_MP4_BD_TEST
-  int mp4_recovery;
-#endif
   int seamless, seamless_disabled, clock_guard;
   double clock_target, clock_anchor;
   int clock_advances;
@@ -71,8 +62,10 @@ struct DtsPlayback {
   int64_t picture_last_pts;
   size_t picture_last_size;
 #endif
-#endif
-  int allow_p7, dv, starved; /* Dolby Vision path: passthrough audio, starvation fallback. */
+  int truehd, dts_off;       /* audio route snapshot (dts_audio_codec.h) */
+  int (*receiver_probe)(void);
+  int no_startup_dts;        /* reject DTS when native DTS won on startup */
+  int allow_p7, dv, feed_dv, starved; /* Dolby Vision path: passthrough audio, starvation fallback. */
   pthread_t thread;
   pthread_mutex_t lock;
   pthread_cond_t wake;
@@ -81,27 +74,18 @@ struct DtsPlayback {
   DtsSubtitles *subtitle_decoder;
   DtsQueuedSubtitle subtitles[DTS_SUB_CUES];
   int subtitle_count, subtitle_stream, subtitle_dirty;
-#ifdef NV_TPK
-#else
   int subtitle_drop_logged, subtitle_skip_logged;   /* logged once per session */
-#endif
   size_t subtitle_bytes;
   unsigned subtitle_revision;
   double subtitle_cursor;
-#ifdef NV_TPK
-  char url[4096], headers[2048], window[64];
-#else
   char url[NV_MEDIA_URL_MAX], headers[2048], window[64];
-#endif
   char events[DTS_EVENTS][DTS_EVENT_SIZE];
   int event_read, event_write, event_count;
   int stop, pause, pause_dirty, seek_dirty, audio_dirty, volume, volume_dirty;
   int audio_stream, major, native_audio_error, load_complete, suppress_events, clock_seen;
   DtsTrack selected;
-  int source_ordinal, source_count, selected_known;
-#ifdef NV_TPK
-  double target, presented, preroll_target;
-#else
+  int source_ordinal, source_count, selected_known, source_ordinal_confirmed;
+  int selected_subtype_exact;
   /* External audio (test): the session plays the audio of another file.
    * Fixed at start; a new offset waits for the seek that applies it. */
   int external, ext_offset_ms, ext_offset_dirty;
@@ -112,6 +96,7 @@ struct DtsPlayback {
   int ext_offset_live;   /* the pending offset applies without a seek */
   int ext_offset_quiet;  /* ...at a quiet moment (an automatic check while playing) */
   int match_req, match_result;   /* "Match automatically" (2: the audio refine) */
+  int match_stop;                /* the person stopped the scan */
   int match_track, match_track_dirty;   /* this file's track for the match (Scan again), -1 Auto */
   int map_n, map_dirty; int64_t map_ini_ns[DTS_ENGINE_MAP_MAX]; int map_ms[DTS_ENGINE_MAP_MAX];   /* the edit map */
   double prefetch_req;           /* a coming jump target (dts_playback_prefetch) */
@@ -121,8 +106,11 @@ struct DtsPlayback {
   char ext_now_url[NV_MEDIA_URL_MAX], ext_now_headers[2048], ext_now_langs[64];
   int ext_now_track, ext_now_only, ext_now_offset;
   double target, presented, preroll_target, resume_pct;
-#endif
   DtsPlaybackStatus status;
+#ifdef NV_DTS_WEBOS_RECOVERY
+  int refill_active, refill_interrupted, watchdog_stop;
+  double refill_watch_since;
+#endif
 };
 
 #ifdef NV_TPK
@@ -185,28 +173,25 @@ static void nativeEvent(void *user, const char *json) {
       pthread_mutex_unlock(&p->lock);
       return;
     }
-#ifdef NV_TPK
-#else
     if (js_tem(json, NULL, "seekDone")) p->pause_dirty = 1;
-#endif
     if (js_tem(json, NULL, "loadCompleted") && !p->load_complete) {
       p->load_complete = 1; p->pause_dirty = 1; p->volume_dirty = 1;
     }
     {
       double time = js_num(json, NULL, "currentTime", -1);
       if (isfinite(time) && time >= 0 && time < 9e12) {
-#ifdef NV_TPK
-#else
-        // Flush callbacks can still contain a clock from the retired segment.
-        if(p->clock_guard && (time/1000.0<p->clock_target-1.0 || time/1000.0>(p->clock_seen ? p->clock_target+10.0 : p->clock_target+1.0))) {
-          pthread_mutex_unlock(&p->lock);return;
+        /* Flush callbacks can still carry the retired segment's clock. */
+        if (p->clock_guard &&
+            (time / 1000.0 < p->clock_target - 1.0 ||
+             time / 1000.0 > (p->clock_seen ? p->clock_target + 10.0 : p->clock_target + 1.0))) {
+          pthread_mutex_unlock(&p->lock);
+          return;
         }
-        if(p->clock_guard) {
-          double seconds=time/1000.0;
-          if(!p->clock_seen) p->clock_anchor=seconds;
-          else if(seconds>p->clock_anchor+0.02) { p->clock_advances++;p->clock_anchor=seconds; }
+        if (p->clock_guard) {
+          double seconds = time / 1000.0;
+          if (!p->clock_seen) p->clock_anchor = seconds;
+          else if (seconds > p->clock_anchor + 0.02) { p->clock_advances++; p->clock_anchor = seconds; }
         }
-#endif
         p->presented = time / 1000.0;
         p->clock_seen = 1;
       }
@@ -258,39 +243,90 @@ static void rest(DtsPlayback *p) {
 /* Codecs this session can feed: DTS is converted; on the Dolby Vision path
  * AC-3 and E-AC-3 pass through. Anything else belongs to the native player. */
 static int codecFeeds(const DtsPlayback *p, const char *codec) {
-#else
-/* Codecs this session can feed: DTS is converted; on the Dolby Vision path
- * AC-3 and E-AC-3 pass through. The TrueHD experiment converts its audio;
- * anything else belongs to the native player. */
-static int codecFeeds(const DtsPlayback *p, const char *codec) {
-#endif
-#ifdef NV_TPK
-  return !strcmp(codec, "dts") || (p->dv && (!strcmp(codec, "ac3") || !strcmp(codec, "eac3")));
-#else
-  return nv_dts_audio_feeds_off(codec,p->dv,dts_engine_dts_off());
-#endif
+  return nv_dts_audio_feeds(codec, p->dv || p->feed_dv, p->truehd, p->dts_off);
 }
-static int trackMatches(DtsPlayback *p, const DtsTrack *t) {
-#ifdef NV_TPK
-#else
-  const char *selected_codec = audioinfo_codec(p->selected.codec);
-  const char *track_codec = audioinfo_codec(t->codec);
-  // FFmpeg calls every DTS profile "dts"; keep DTS-HD/DTS:X in that family.
-  if (!strncmp(selected_codec, "DTS", 3)) selected_codec = "DTS";
-  if (!strncmp(track_codec, "DTS", 3)) track_codec = "DTS";
-#endif
+/* The engine usually collapses every DTS variant to "dts". A generic engine
+ * label cannot disprove the exact MKV codec carried in selected.codec, but a
+ * different explicit subtype in codec/title does contradict it. Generic "dts"
+ * stays non-discriminating: multiple possible DTS variants remain ambiguous. */
+static int titleHasWord(const char *title, const char *key) {
+  if (!title) return 0;
+  for (const char *p = title; p[0]; p++) {
+    int j = 0;
+    while (key[j] && tolower((unsigned char)p[j]) == key[j]) j++;
+    if (!key[j] && (p == title || !isalnum((unsigned char)p[-1])) &&
+        (!p[j] || !isalnum((unsigned char)p[j]))) return 1;
+  }
+  return 0;
+}
+static int titleSaysDtsCore(const char *title) {
+  return titleHasWord(title, "core");
+}
+static int titleHasAdjacentWords(const char *title, const char *first, const char *second) {
+  size_t nf = strlen(first), ns = strlen(second);
+  if (!title) return 0;
+  for (const char *p = title; p[0]; p++) {
+    size_t j = 0;
+    const char *q;
+    if (p != title && isalnum((unsigned char)p[-1])) continue;
+    while (j < nf && tolower((unsigned char)p[j]) == first[j]) j++;
+    if (j != nf || isalnum((unsigned char)p[j])) continue;
+    q = p + nf;
+    while (*q && !isalnum((unsigned char)*q)) q++;
+    for (j = 0; j < ns && tolower((unsigned char)q[j]) == second[j]; j++);
+    if (j == ns && !isalnum((unsigned char)q[j])) return 1;
+  }
+  return 0;
+}
+static int titleSaysDtsHra(const char *title) {
+  return titleHasWord(title, "hra") ||
+         titleHasAdjacentWords(title, "high", "resolution");
+}
+static int titleSaysDtsX(const char *title) {
+  return titleHasWord(title, "dtsx") || titleHasAdjacentWords(title, "dts", "x");
+}
+static int selectedCodecMatches(const DtsTrack *selected, const DtsTrack *t,
+                                int ordinalConfirmed, int subtypeExact) {
+  if (!selected->codec[0]) return 1;
+  const char *sf = audioinfo_codec(selected->codec);
+  const char *cf = audioinfo_codec(t->codec);
+  if (!sf[0] || !cf[0]) return 1;
+  if (!strcmp(sf, cf)) return 1;
+  int sDts = !strncmp(sf, "DTS", 3), cDts = !strncmp(cf, "DTS", 3);
+  if (!sDts || !cDts) return 0;
+  if (!strcasecmp(selected->codec, "A_DTS")) return 0;   /* plain DTS exact, not a DTS-HD row */
+  if (strcmp(sf, "DTS") && !strcmp(cf, "DTS")) {
+    const char *tf = audioinfo_codec(t->title);
+    if (titleSaysDtsX(t->title)) return !strcmp(sf, "DTS-HD MA") || (!strcmp(sf, "DTS-HD") && !subtypeExact);
+    if (!strncmp(tf, "DTS", 3) && strcmp(tf, "DTS")) {
+      if (!strcmp(tf, sf)) return 1;
+      /* DTS-HD MA contradicts non-MA DTS-HD only when that non-MA subtype is
+       * exact scanned/CodecID evidence. A TV's plain "dts-hd" is the umbrella
+       * label and also covers Master Audio. */
+      if (!strcmp(tf, "DTS-HD MA") && !strcmp(sf, "DTS-HD")) return !subtypeExact;
+      if (titleSaysDtsHra(t->title)) return !strcmp(sf, "DTS-HD");
+    } else if (titleSaysDtsCore(t->title) &&
+               !(ordinalConfirmed && (!strcmp(sf, "DTS-HD MA") || !strcmp(sf, "DTS-HD")))) return 0;
+    return 1;   /* absent, generic or under-specified titles do not discriminate; on a
+                 * confirmed ordinal, a core note is weaker than Master Audio evidence */
+  }
+  if (!strcmp(sf, "DTS") && strcmp(cf, "DTS")) return 1;
+  return 0;
+}
+static int selectedHasIdentity(const DtsTrack *selected) {
+  /* Channels alone are not identity: rows the converter cannot feed must not
+   * make the only feedable same-channel row win by elimination. An unknown
+   * codec label is likewise non-discriminating. */
+  return selected->language[0] ||
+         (selected->codec[0] && audioinfo_codec(selected->codec)[0]);
+}
+static int trackMatches(DtsPlayback *p, const DtsTrack *t, int ordinalConfirmed) {
   return t->kind == DTS_AUDIO && codecFeeds(p, t->codec) &&
-#ifdef NV_TPK
-#else
-      (!p->selected.codec[0] || (selected_codec[0] && !strcmp(selected_codec, track_codec))) &&
-#endif
+      selectedCodecMatches(&p->selected, t, ordinalConfirmed, p->selected_subtype_exact) &&
       (!p->selected.language[0] || ling_casa(t->language, p->selected.language)) &&
       (!p->selected.channels || t->channels == p->selected.channels);
 }
 static double clockSeconds(clockid_t clock);
-#ifdef NV_TPK
-static int prepareMode(DtsPlayback *p, int stream, int core, double target,int reuse) {
-#else
 static void retirePipeline(DtsPlayback *p, double target) {
   dts_pipeline_destroy(p->pipeline); p->pipeline = NULL;
   pthread_mutex_lock(&p->lock);
@@ -300,71 +336,41 @@ static void retirePipeline(DtsPlayback *p, double target) {
   p->suppress_events = 0;
   pthread_mutex_unlock(&p->lock);
 }
-static int prepareModePrimed(DtsPlayback *p, int stream, int core, double target,
-                             int reuse, DtsFrame *primed, int source_ready) {
-#endif
-  const DtsMediaInfo *info;
-#ifdef NV_TPK
-#else
-  int hold = primed && p->pipeline && p->dv && p->seamless;
-#endif
+static int prepareMode(DtsPlayback *p, int stream, int core, double target,int reuse) {
+  const DtsMediaInfo *info=dts_engine_info(p->engine);
   /* A native Load is single-use. Retire its callbacks before reconfiguration. */
   pthread_mutex_lock(&p->lock);
   p->suppress_events = 1;
   p->status.prepared = 0; p->status.media_id[0] = 0;
   p->status.buffer = (DtsBufferInfo){0};
   p->status.buffered_until = 0;
-#ifdef NV_TPK
-#else
   p->status.buffering_ms = 0;
-#endif
   p->load_complete = 0;
   pthread_mutex_unlock(&p->lock);
-#ifdef NV_TPK
-  dts_pipeline_destroy(p->pipeline); p->pipeline = NULL;
-  pthread_mutex_lock(&p->lock);
-  p->event_count = p->event_read = p->event_write = 0;
-  p->load_complete = 0; p->native_audio_error = 0; p->volume_dirty = 1;
-  p->presented = p->preroll_target = target; p->clock_seen = 0;
-  p->suppress_events = 0;
-  pthread_mutex_unlock(&p->lock);
-#else
-  /* Keep the existing DV plane paused while configuring the new audio and
-   * fetching its first packet. Never run two native decoders or copy/queue a
-   * second frame. A refused Pause retains the previous fresh-Load behavior. */
-  if (hold && !dts_pipeline_pause(p->pipeline)) hold = 0;
-  if (!hold) retirePipeline(p, target);
-#endif
+  retirePipeline(p, target);
   /* Reloading selects the exact same source stream and resets encoder delay. */
   double began = clockSeconds(CLOCK_MONOTONIC), opened;
-#ifdef NV_TPK
-  int reused=0;
-#else
-  int reused=source_ready,defer_start=stream<0 && target>0;
-#endif
-  info=dts_engine_info(p->engine);
-#ifdef NV_TPK
-  if(reuse && info && info->audio_stream==stream) {
-#else
-  if(!reused && reuse && info && stream>=0) {
-#endif
+  /* reuse>0: keep the open container and reposition it through
+   * engine_seek/engine_audio. reuse<0: the caller already repositioned the
+   * demux (audio format change); skip source work and only rebuild the
+   * native Load. */
+  int reused=(reuse<0 && info!=NULL);
+  if(!reused && reuse>0 && info && stream>=0) {
     nativeEvent(p,"{\"dtsStage\":{\"name\":\"source-seek-requested\"}}");
-#ifdef NV_TPK
-    reused=dts_engine_seek(p->engine,target)>=0;
-#else
     if(p->ext_swap_now) {
       /* Another version: only it is reopened, this source stays (owner,
-       * 07/11). A failed swap reopens everything with the new version. */
+       * 07/11). Refusal goes once to video.c's own-audio fallback. */
       p->ext_swap_now=0;
       dts_engine_external_speed(p->engine,p->ext_now_speed);
       reused=dts_engine_external_replace(p->engine,p->ext_now_url,p->ext_now_headers,p->ext_now_langs,
                                          p->ext_now_offset,p->ext_now_track,p->ext_now_only,target)>=0;
-      nativeEvent(p,reused?"{\"dtsStage\":{\"name\":\"external-swap\"}}":
-                           "{\"dtsStage\":{\"name\":\"external-swap-reopen\"}}");
+      if(!reused) { fail(p,dts_engine_error(p->engine)); return 0; }
+      nativeEvent(p,"{\"dtsStage\":{\"name\":\"external-swap\"}}");
     } else
-    reused=(info->audio_stream==stream ? dts_engine_seek(p->engine,target) :
+    /* External audio (D) repositions both sources in engine_seek; the main
+     * file's audio is never selected, so no engine_audio there. */
+    reused=(p->external || info->audio_stream==stream ? dts_engine_seek(p->engine,target) :
             dts_engine_audio(p->engine,stream,core,target))>=0;
-#endif
     if(!reused && stopped(p)) return 0;
     if(!reused) nativeEvent(p,"{\"dtsStage\":{\"name\":\"source-seek-reopen\"}}");
   }
@@ -378,25 +384,19 @@ static int prepareModePrimed(DtsPlayback *p, int stream, int core, double target
       fail(p, dts_engine_error(p->engine)); return 0;
     }
   }
-  info = dts_engine_info(p->engine);
-#ifdef NV_TPK
-  if (stream < 0 && info && !reused) {
-#else
-  /* The demuxer can prove native P5/P8 even when the UI's short MKV probe
-   * could not. Keep the worker's seek/audio recovery policy on that same
-   * path; never infer DV merely from a filename or HDR transfer function. */
-  if(!p->dv && info && (info->dovi_profile==5 || info->dovi_profile==8) &&
-     !strcmp(info->video_codec,"hevc") && info->dovi_bl_present &&
-     info->dovi_rpu_present && !info->dovi_el_present) {
-    p->dv=1;dts_engine_dv(p->engine,1);
-    nativeEvent(p,"{\"dtsStage\":{\"name\":\"prepared-dv-route\"}}");
+  info=dts_engine_info(p->engine);
+#ifdef NV_MP4_BD_TEST
+  if (p->dv && info && dts_engine_hdr10_base(p->engine)) {
+    p->dv=0; p->feed_dv=1;
+    nativeEvent(p,"{\"dtsStage\":{\"name\":\"prepared-hdr10-base-route\"}}");
   }
+#endif
   int pct_resume=p->resume_pct>0;
   if(pct_resume) {
     double pct=p->resume_pct;p->resume_pct=0;
     if(!info || info->duration_ns<=0) { fail(p,"Resume duration unavailable");return 0; }
     target=(info->duration_ns/1e9)*(pct/100.0);
-    defer_start=1;
+    if (dts_engine_seek(p->engine,target)<0) { fail(p,dts_engine_error(p->engine)); return 0; }
     pthread_mutex_lock(&p->lock);
     p->presented=p->preroll_target=target;
     if(!p->seek_dirty) p->target=target;
@@ -404,7 +404,6 @@ static int prepareModePrimed(DtsPlayback *p, int stream, int core, double target
     nativeEvent(p,"{\"dtsStage\":{\"name\":\"startup-resume\"}}");
   }
   if (stream < 0 && info && !reused && !p->external) {
-#endif
     int i, count = 0, desired = -1, matches = 0, first_audio = -1;
     for (i = 0; i < info->n_tracks; i++) {
       const DtsTrack *t = &info->tracks[i];
@@ -413,16 +412,24 @@ static int prepareModePrimed(DtsPlayback *p, int stream, int core, double target
       if (count++ == p->source_ordinal) desired = t->stream_index;
     }
     if (!p->source_count) desired = first_audio;
-    int ordinal_matches = !p->selected_known;
-    for (i = 0; i < info->n_tracks; i++)
-      if (info->tracks[i].stream_index == desired && trackMatches(p, &info->tracks[i]))
-        ordinal_matches = 1;
+    /* A TV position is only a hint: it does not become file provenance because
+     * the counts happen to match. Confirmed MKV ordinals (and the trivial
+     * single-audio case) may use exact positional validation; otherwise the
+     * worker must reidentify the row uniquely by metadata across the file. */
+    int ordinal_usable = p->source_ordinal_confirmed || count == 1;
+    int ordinal_matches = !p->source_count || (!p->selected_known && ordinal_usable);
+    if (p->source_count && ordinal_usable) {
+      for (i = 0; i < info->n_tracks; i++)
+        if (info->tracks[i].stream_index == desired && trackMatches(p, &info->tracks[i], 1))
+          ordinal_matches = 1;
+    }
     if ((p->source_count && count != p->source_count) || !ordinal_matches) {
-      /* A reordered or filtered native list needs a unique metadata match. */
+      /* A reordered, filtered or merely TV-positional list needs a unique
+       * metadata match. */
       desired = -1;
       for (i = 0; i < info->n_tracks; i++) {
         const DtsTrack *t = &info->tracks[i];
-        if (p->selected_known && p->selected.language[0] && trackMatches(p, t)) {
+        if (p->selected_known && selectedHasIdentity(&p->selected) && trackMatches(p, t, 0)) {
           desired = t->stream_index; matches++;
         }
       }
@@ -430,27 +437,23 @@ static int prepareModePrimed(DtsPlayback *p, int stream, int core, double target
     }
     for (i = 0; i < info->n_tracks; i++)
       if (info->tracks[i].stream_index == desired &&
-          !codecFeeds(p, info->tracks[i].codec)) desired = -1;
-#ifdef NV_TPK
+          (!codecFeeds(p, info->tracks[i].codec) ||
+           (p->no_startup_dts && !strcmp(info->tracks[i].codec, "dts"))))
+        desired = -1;
     if (desired < 0) { fail(p, "Cannot safely identify the selected DTS track"); return 0; }
 #else
     if (desired < 0) { fail(p, p->dv ? "Cannot safely identify the selected audio track" : "Cannot safely identify the selected DTS track"); return 0; }
 #endif
     if (desired != info->audio_stream) {
-#ifdef NV_TPK
-      if (dts_engine_open(p->engine, p->url, p->headers, desired, core, target) < 0) {
-        fail(p, dts_engine_error(p->engine)); return 0;
-#else
       /* Mapping is validated against this open container. Reconfigure only
-       * audio; keep its DV metadata, demux, index and bounded HTTP cache. */
+       * audio; keep the demux, index and bounded HTTP cache. */
       nativeEvent(p,"{\"dtsStage\":{\"name\":\"startup-audio-reuse\"}}");
       if (dts_engine_audio(p->engine, desired, core, target) < 0) {
-        if(stopped(p)) return 0;
+        if (stopped(p)) return 0;
         nativeEvent(p,"{\"dtsStage\":{\"name\":\"startup-audio-reopen\"}}");
-        if(dts_engine_open(p->engine,p->url,p->headers,desired,core,target)<0) {
-          fail(p,dts_engine_error(p->engine));return 0;
+        if (dts_engine_open(p->engine, p->url, p->headers, desired, core, target) < 0) {
+          fail(p, dts_engine_error(p->engine)); return 0;
         }
-#endif
       }
       info = dts_engine_info(p->engine);
 #ifdef NV_TPK
@@ -460,20 +463,15 @@ static int prepareModePrimed(DtsPlayback *p, int stream, int core, double target
 #endif
     }
   }
-#ifdef NV_TPK
-#else
-  if(pct_resume && stream>=0 && dts_engine_seek(p->engine,target)<0) {
-    fail(p,dts_engine_error(p->engine));return 0;
+  /* The demuxer can prove native P5/P8 even when the UI's short MKV probe
+   * could not. Keep the worker's seek/audio recovery policy on that same
+   * path; never infer DV merely from a filename or HDR transfer function. */
+  if (!p->dv && info && (info->dovi_profile == 5 || info->dovi_profile == 8) &&
+      !strcmp(info->video_codec, "hevc") && info->dovi_bl_present &&
+      info->dovi_rpu_present && !info->dovi_el_present) {
+    p->dv = 1; dts_engine_dv(p->engine, 1);
+    nativeEvent(p, "{\"dtsStage\":{\"name\":\"prepared-dv-route\"}}");
   }
-  /* External audio has no track to match, so the deferred start seek above
-   * never ran: both files were read from 0 and trimmed up to the position
-   * (owner's log 07/11: a minute of catch-up, the CPU budget tripped by
-   * converting the skipped audio). Seek the source and the other version. */
-  if(p->external && target>0 && (pct_resume || (defer_start && !reused)) &&
-     dts_engine_seek(p->engine,target)<0) {
-    fail(p,dts_engine_error(p->engine));return 0;
-  }
-#endif
   /* #203: stage lines print only after prepare, so they carry no time of
    * their own. Say how long the source open and the native Load took. */
   opened = clockSeconds(CLOCK_MONOTONIC);
@@ -483,42 +481,14 @@ static int prepareModePrimed(DtsPlayback *p, int stream, int core, double target
              reused?"source-seeked":"source-opened",(opened - began) * 1000);
     nativeEvent(p, event);
   }
-#ifdef NV_TPK
-#else
-  if(p->dv && (!info || (info->dovi_profile!=5 && info->dovi_profile!=8))) {
-    fail(p,"Dolby Vision configuration absent or unsupported");return 0;
-  }
-  if (hold) {
-    int got = dts_engine_next(p->engine, primed);
-    if (stopped(p)) return 0;
-    if (got <= 0) {
-      memset(primed, 0, sizeof *primed);
-      /* Let the normal feed loop handle EOF, core retry or decode failure.
-       * An unsuccessful prime must not bypass the existing recovery path. */
-      if (got < 0 && dts_engine_seek(p->engine, target) < 0) {
-        fail(p, dts_engine_error(p->engine)); return 0;
-      }
-    }
-    printf("[dts] dv-audio-reload-prime target=%.3f ms=%.0f packet=%d kind=%d bytes=%zu\n",
-      target,(clockSeconds(CLOCK_MONOTONIC)-began)*1000,got>0,
-      got>0?primed->kind:0,got>0?primed->size:0);
-    fflush(stdout);
-    retirePipeline(p, target);
-    nativeEvent(p,"{\"dtsStage\":{\"name\":\"dv-audio-prepared-before-unload\"}}");
-    opened=clockSeconds(CLOCK_MONOTONIC);
-  }
-  if(p->dv && info) {
-    char event[256];
-    snprintf(event,sizeof event,
-      "{\"dtsStage\":{\"name\":\"dv-native-load\",\"detail\":\"profile=%d compatibility=%d bl=%d el=%d rpu=%d reused=%d target=%.3f\"}}",
-      info->dovi_profile,info->dovi_bl_compatibility_id,info->dovi_bl_present,
-      info->dovi_el_present,info->dovi_rpu_present,reused,target);
-    nativeEvent(p,event);
-  }
 #ifdef NV_DTS_PICTURE_DIAG
   p->picture_epoch++;p->picture_samples=0;p->picture_last_pts=INT64_MIN;p->picture_last_size=0;
 #endif
-#endif
+  if (DTS_ENGINE_ENABLED && dts_engine_receiver_core(p->engine, p->receiver_probe, core, target) < 0) {
+    fail(p, dts_engine_error(p->engine)); return 0;
+  }
+  if (stopped(p)) return 0;
+  info = dts_engine_info(p->engine);
   p->pipeline = dts_pipeline_create(NV_APP_ID, p->window,
                                     p->major, nativeEvent, p);
   if (!p->pipeline) { fail(p, "DTS native pipeline unavailable"); return 0; }
@@ -531,27 +501,19 @@ static int prepareModePrimed(DtsPlayback *p, int stream, int core, double target
              (clockSeconds(CLOCK_MONOTONIC) - opened) * 1000);
     nativeEvent(p, event);
   }
-#ifdef NV_TPK
-#else
   int cut_s = 0, speed = 0, ratio_ppm = 0;
-  if (p->external) dts_engine_external_mismatch(p->engine, &cut_s, &speed, &ratio_ppm);
-#endif
+  if (p->external) {
+    dts_engine_external_mismatch(p->engine, &cut_s, &speed);
+    if (DTS_ENGINE_ENABLED) ratio_ppm = dts_engine_external_ratio_ppm(p->engine);
+  }
   pthread_mutex_lock(&p->lock);
   p->status.info = *info;
-#ifdef NV_TPK
-#else
+  p->status.mp4_hdr10_base = p->feed_dv;
   p->status.ext_cut_s = cut_s; p->status.ext_speed = speed; p->status.ext_ratio_ppm = ratio_ppm;
-#endif
   p->status.prepared = 1;
-#ifdef NV_TPK
-#else
   p->status.start_position = target;
-#endif
   p->status.revision++;
-#ifdef NV_TPK
-#else
   p->status.load_revision++;
-#endif
   p->status.eof = 0;
   snprintf(p->status.media_id, sizeof p->status.media_id, "%s",
            dts_pipeline_media_id(p->pipeline));
@@ -572,38 +534,24 @@ static int prepareMode(DtsPlayback *p, int stream, int core, double target,int r
 static int prepare(DtsPlayback *p,int stream,int core,double target) {
   return prepareMode(p,stream,core,target,0);
 }
-#ifdef NV_TPK
-#else
-/* Opt-in TV experiment. A format change or an unhealthy renderer uses the
- * proven fresh-Load path. No packet queue or second native player is added. */
-enum { REPOSITION_FAILED, REPOSITION_OK, REPOSITION_FORMAT_CHANGED };
-static int reposition(DtsPlayback *p,int stream,int core,double target,DtsFrame *primed) {
+/* Adapted from Matis94 97e5029: retain the native player and source when
+ * healthy; incompatible formats or a refused flush need a fresh Load. */
+enum { REPOSITION_FAILED, REPOSITION_OK, REPOSITION_FORMAT_CHANGED, REPOSITION_RELOAD };
+static int reposition(DtsPlayback *p,int stream,int core,double target) {
   const DtsMediaInfo *info=dts_engine_info(p->engine);
   if(!info || !p->pipeline) return 0;
   DtsMediaInfo before=*info;
   pthread_mutex_lock(&p->lock);
   p->suppress_events=1;
   pthread_mutex_unlock(&p->lock);
-  /* Hold the existing DV image while the demux seeks and fetches its first
-   * packet. Borrow the engine's normal single pending frame: no second queue,
-   * no additional video copy and no increase to the HTTP/native byte limits. */
-  double began=clockSeconds(CLOCK_MONOTONIC);
-  int ok=!p->dv || dts_pipeline_pause(p->pipeline);
-  if(ok) ok=(stream==before.audio_stream ? dts_engine_seek(p->engine,target) :
+  int ok=(p->external || stream==before.audio_stream ? dts_engine_seek(p->engine,target) :
           dts_engine_audio(p->engine,stream,core,target))>=0;
   info=dts_engine_info(p->engine);
-  // An expected format change needs Load, not a permanent Seek failure flag.
+  /* An expected format change needs Load, not a permanent Seek failure flag. */
   int format_changed=ok && info && (strcmp(before.audio_codec,info->audio_codec) ||
      before.channels!=info->channels || before.sample_rate!=info->sample_rate);
-  ok=ok && info && !format_changed;
-  if(ok && p->dv) {
-    ok=dts_engine_next(p->engine,primed)>0;
-    if(ok) {
-      fprintf(stdout,"[dts] dv-seek-prime ms=%.0f kind=%d pts=%.3f bytes=%zu\n",
-        (clockSeconds(CLOCK_MONOTONIC)-began)*1000,primed->kind,primed->pts_ns/1e9,primed->size);
-      fflush(stdout);
-    }
-  }
+  int source_ready=ok && info;
+  ok=source_ready && !format_changed && !stopped(p);
   if(ok) {
     ok=dts_pipeline_flush(p->pipeline,target);
     /* This survives the seek's deliberate event-queue reset. */
@@ -614,6 +562,7 @@ static int reposition(DtsPlayback *p,int stream,int core,double target,DtsFrame 
   if(ok) {
     p->status.info=*info;p->status.eof=0;
     if(stream!=before.audio_stream) p->status.revision++;
+    p->status.start_position=target;
     p->status.buffer=(DtsBufferInfo){0};p->status.buffered_until=0;
     p->presented=p->preroll_target=target;p->clock_seen=0;
     p->clock_guard=1;p->clock_target=target;p->clock_advances=0;p->clock_anchor=target;
@@ -625,14 +574,13 @@ static int reposition(DtsPlayback *p,int stream,int core,double target,DtsFrame 
   if(ok){p->picture_epoch++;p->picture_samples=0;p->picture_last_pts=INT64_MIN;p->picture_last_size=0;}
 #endif
   if(format_changed) return REPOSITION_FORMAT_CHANGED; /* No duplicate demux seek. */
-  if(!ok) return 0;
+  if(!ok) return source_ready ? REPOSITION_RELOAD : REPOSITION_FAILED;
   int subtitle;
   pthread_mutex_lock(&p->lock);subtitle=p->subtitle_stream;pthread_mutex_unlock(&p->lock);
   if(!selectSubtitle(p,subtitle)) { fail(p,"DTS subtitle decoder unavailable");return 0; }
   nativeEvent(p,"{\"dtsStage\":{\"name\":\"native-buffered-reposition\"}}");
   return 1;
 }
-#endif
 /* Retry the same selected stream using its DTS core once, resuming at the
  * native presentation clock rather than a timestamp fed ahead of playback. */
 static int recover(DtsPlayback *p, int *core, int *core_tried,
@@ -645,16 +593,41 @@ static double clockSeconds(clockid_t clock) {
   struct timespec t;
   return clock_gettime(clock, &t) ? -1 : t.tv_sec + t.tv_nsec / 1e9;
 }
+#ifdef NV_DTS_WEBOS_RECOVERY
+static void *refillWatch(void *user) {
+  DtsPlayback *p = user;
+  const struct timespec interval = {0, 100000000};
+  for (;;) {
+    nanosleep(&interval, NULL);
+    pthread_mutex_lock(&p->lock);
+    if (p->watchdog_stop || p->stop) { pthread_mutex_unlock(&p->lock); break; }
+    if (p->refill_active && !p->refill_interrupted) {
+      double now = clockSeconds(CLOCK_MONOTONIC);
+      if (p->pause) p->refill_watch_since = now;
+      else if (now >= 0 && now - p->refill_watch_since >= 20) {
+        p->refill_interrupted = 1;
+        p->status.failed = 1;
+        snprintf(p->status.error, sizeof p->status.error, "%s",
+                 p->dv ? DTS_PLAYBACK_STARVED : "DTS buffer recovery timed out");
+        dts_engine_interrupt(p->engine, 1);
+      }
+    }
+    pthread_mutex_unlock(&p->lock);
+  }
+  return NULL;
+}
+#endif
 typedef struct {
   double start, read_wall, decode_cpu, feed_wall;
   unsigned audio, video, full, paced;
 } DtsRate;
 typedef struct {
-  double position, changed_at, full_since;
+  double progress_start, position, changed_at, full_since;
   int advanced;
 } DtsStall;
 static void resetStall(DtsStall *stall, double position) {
-  *stall = (DtsStall){.position = position, .changed_at = clockSeconds(CLOCK_MONOTONIC), .full_since = -1};
+  *stall = (DtsStall){.progress_start = -1, .position = position,
+                      .changed_at = clockSeconds(CLOCK_MONOTONIC), .full_since = -1};
 }
 static int stalled(const DtsStall *s, double now, double limit) {
   return s->advanced && s->full_since >= 0 && now >= 0 &&
@@ -678,12 +651,10 @@ static void reportRate(DtsPlayback *p, DtsRate *rate, double presented,
   if (p->dv && complete && clock_seen && !pause && !preroll &&
       video_pts - presented < 1.0 && rate->read_wall > 0.5 * (now - rate->start)) p->starved++;
   else if (!pause) p->starved = 0;
-#ifdef NV_TPK
-#else
   /* Audio of another version: the same signs, read nearly the whole window
    * (owner's log 14/11: a slow first connection to the other file; reopened,
    * it played smoothly). The app reopens it, then says so (video.c). */
-  if (p->external) {
+  if (DTS_ENGINE_ENABLED && p->external) {
     int faminto = complete && clock_seen && !pause && !preroll &&
                   video_pts - presented < 1.0 && rate->read_wall > 0.8 * (now - rate->start);
     int64_t total = -1, lidos = dts_engine_external_bytes(p->engine, &total);
@@ -701,7 +672,6 @@ static void reportRate(DtsPlayback *p, DtsRate *rate, double presented,
     fflush(stdout);
     p->ext_bytes_prev = lidos;
   }
-#endif
   memset(rate, 0, sizeof *rate); rate->start = now;
 }
 static void reportBuffer(DtsPlayback *p, double audio_pts, double video_pts) {
@@ -717,28 +687,12 @@ static void reportBuffer(DtsPlayback *p, double audio_pts, double video_pts) {
   }
   pthread_mutex_unlock(&p->lock);
 }
-#ifdef NV_TPK
-#else
 #ifdef NV_DTS_WEBOS_RECOVERY
-static int64_t refillGoal(const DtsBufferInfo *b) {
-  int64_t goal=b->capacity_bytes/4;
-  return goal>16*1048576LL?16*1048576LL:goal;
-}
-static int refillTail(const DtsBufferInfo *b) {
-  return b->total>0 && b->position>=b->total-b->contiguous_bytes;
-}
 static int refillFullReady(double since,double wall,int pending,int preroll,int complete,
                            double audio,double video,double target) {
   return since>=0 && wall-since>=DTS_REFILL_FULL_SECONDS && pending && !preroll && complete &&
          audio>=target+DTS_REFILL_MIN_SECONDS && video>=target+DTS_REFILL_MIN_SECONDS;
 }
-static void refillPublish(DtsPlayback *p,int active,double elapsed) {
-  unsigned ms=active?(unsigned)(fmax(0,elapsed)*1000)+1:0;
-  pthread_mutex_lock(&p->lock);
-  p->status.buffering_ms=ms;
-  pthread_mutex_unlock(&p->lock);
-}
-#endif
 #endif
 static void *run(void *user) {
   DtsPlayback *p = user;
@@ -747,60 +701,41 @@ static void *run(void *user) {
   int seek_preroll = 0, seek_audio = 0, seek_video = 0;
   int stream = p->audio_stream, core = 0, core_tried = 0;
   double position = p->target, cpu_window = clockSeconds(CLOCK_MONOTONIC), cpu_used = 0;
+  double last_relief = -1;   /* the last time another cut's searches paused for the CPU budget */
   double fed_audio = position, fed_video = position;
   DtsRate rate = {.start = cpu_window};
   DtsStall stall;
   unsigned stall_retries = 0, timestamp_retries = 0;
   double timestamp_anchor = position;
   int native_unhealthy = 0;
-#ifdef NV_TPK
-  int recovery_waiting = 0;
-#else
-  int recovery_waiting = 0, fast_pending = 0;
-  /* Seamless seek/track requests that arrive before the firmware reported
-   * the previous reposition's clock: only the latest one is kept. */
-  int queued_seek=0,queued_audio=0;double queued_target=0;
-  int dv_audio_hold=0;
+  int recovery_waiting = 0, refill = 0, force_reopen = 0, fast_pending = 0;
+  double fast_since=0, fast_target=0;
+  int audio_format_reload=0;
 #ifdef NV_DTS_WEBOS_RECOVERY
-  int network_hold=0, network_retried=0;
-  double network_since=0,network_target=0,refill_full_since=-1;
-#else
-  const int network_hold=0;
+  double refill_since = 0, refill_target = 0, refill_full_since = -1;
+  int refill_retried = 0;
+  pthread_t watchdog;
+  int watchdog_started = 0;
 #endif
-  double hold_since=0,hold_target=0;
-  double fast_since=0, fast_started=0, fast_target=0;
-#endif
-  resetStall(&stall, position);
   if (!prepare(p, stream, core, position)) goto done;
-#ifdef NV_TPK
-#else
-  pthread_mutex_lock(&p->lock);position=p->preroll_target;pthread_mutex_unlock(&p->lock);
-  timestamp_anchor=position;resetStall(&stall,position);
-#endif
+  position = fed_audio = fed_video = timestamp_anchor = p->status.start_position;
+  resetStall(&stall, position);
   stream = dts_engine_info(p->engine)->audio_stream;
   for (;;) {
     int stop, pause, pause_dirty, seek, audio, new_stream, audio_error, complete, clock_seen;
-#ifdef NV_TPK
-    int subtitle, subtitle_stream, volume, volume_dirty;
-#else
     int subtitle, subtitle_stream, volume, volume_dirty, clock_advances;
-#endif
     double target, presented, preroll;
     pthread_mutex_lock(&p->lock);
     stop = p->stop || p->status.failed;
     pause = p->pause; pause_dirty = p->pause_dirty; p->pause_dirty = 0;
-    seek = p->seek_dirty; p->seek_dirty = 0;
-#ifdef NV_TPK
-#else
+    int seek_request = p->seek_dirty;
+    seek = seek_request != 0; p->seek_dirty = 0;
     int ext_offset = 0, ext_dirty = seek && p->ext_offset_dirty;
     int ext_live = !seek && p->ext_offset_dirty && p->ext_offset_live;
     int ext_quiet = ext_live && p->ext_offset_quiet;
     if (ext_dirty || ext_live) { ext_offset = p->ext_offset_ms; p->ext_offset_dirty = 0; p->ext_offset_live = 0; p->ext_offset_quiet = 0; }
-#endif
     audio = p->audio_dirty; p->audio_dirty = 0;
     new_stream = p->audio_stream; target = p->target;
-#ifdef NV_TPK
-#else
     if (p->ext_swap) {
       p->ext_swap = 0; p->ext_swap_now = 1;
       memcpy(p->ext_now_url, p->ext_swap_url, sizeof p->ext_now_url);
@@ -810,33 +745,43 @@ static void *run(void *user) {
       p->ext_now_offset = p->ext_offset_ms; p->ext_offset_dirty = 0;
       p->ext_now_speed = p->ext_speed_ppm;
     }
-#endif
     audio_error = p->native_audio_error; p->native_audio_error = 0;
     complete = p->load_complete;
-#ifdef NV_TPK
-    clock_seen = p->clock_seen;
-#else
-    clock_seen = p->clock_seen;clock_advances=p->clock_advances;
-#endif
+    clock_seen = p->clock_seen; clock_advances = p->clock_advances;
     presented = p->presented; preroll = p->preroll_target;
     volume = p->volume; volume_dirty = p->volume_dirty; p->volume_dirty = 0;
     subtitle = p->subtitle_dirty; p->subtitle_dirty = 0; subtitle_stream = p->subtitle_stream;
+#ifdef NV_DTS_WEBOS_RECOVERY
+    if (!stop && p->refill_interrupted && (seek || audio)) {
+      p->refill_interrupted = 0; force_reopen = 1;
+      dts_engine_interrupt(p->engine, 0);
+    }
+#endif
     pthread_mutex_unlock(&p->lock);
     if (stop) break;
-#ifdef NV_TPK
-#else
+    /* A user seek starts a new recovery episode. Internal buffer retries
+     * continue on the same budget. */
+    if (seek_request == DTS_SEEK_USER) stall_retries = 0;
+    int ext_failed = DTS_ENGINE_ENABLED && p->external && dts_engine_external_failed(p->engine);
+    if (ext_failed && !p->ext_swap_now && !p->ext_failed_said) {
+      p->ext_failed_said = 1;
+      pthread_mutex_lock(&p->lock); p->status.ext_failures++; pthread_mutex_unlock(&p->lock);
+      nativeEvent(p, "{\"dtsStage\":{\"name\":\"external-not-responding\"}}");
+    } else if (!ext_failed) p->ext_failed_said = 0;
     { double pf; pthread_mutex_lock(&p->lock); pf = p->prefetch_req; p->prefetch_req = 0; pthread_mutex_unlock(&p->lock);
       if (pf > 0) dts_engine_prefetch(p->engine, pf);
       dts_engine_prefetch_tidy(p->engine); }
-    { int mt = -2, mn = -1; int64_t mi[DTS_ENGINE_MAP_MAX]; int mm[DTS_ENGINE_MAP_MAX];
+    if (DTS_ENGINE_ENABLED && p->external) { int mt = -2, mn = -1; int64_t mi[DTS_ENGINE_MAP_MAX]; int mm[DTS_ENGINE_MAP_MAX];
       pthread_mutex_lock(&p->lock);
       if (p->match_track_dirty) { p->match_track_dirty = 0; mt = p->match_track; }
       if (p->map_dirty) { p->map_dirty = 0; mn = p->map_n; memcpy(mi, p->map_ini_ns, sizeof mi); memcpy(mm, p->map_ms, sizeof mm); }
       pthread_mutex_unlock(&p->lock);
       if (mt != -2) dts_engine_external_match_track(p->engine, mt);
       if (mn >= 0) dts_engine_external_map(p->engine, mn, mi, mm); }
-    { int req; pthread_mutex_lock(&p->lock); req = p->match_req; p->match_req = 0; pthread_mutex_unlock(&p->lock);
-      if (req && (req == 2 ? dts_engine_external_match_fine(p->engine) : dts_engine_external_match_arm(p->engine)) < 0) {
+    { int req, st; pthread_mutex_lock(&p->lock); req = p->match_req; p->match_req = 0;
+      st = p->match_stop; p->match_stop = 0; pthread_mutex_unlock(&p->lock);
+      if (st && DTS_ENGINE_ENABLED) dts_engine_external_match_stop(p->engine);   /* before a new request of the same tick */
+      if (req && (DTS_ENGINE_ENABLED && req == 2 ? dts_engine_external_match_fine(p->engine) : dts_engine_external_match_arm(p->engine)) < 0) {
         pthread_mutex_lock(&p->lock); p->match_result = -1; pthread_mutex_unlock(&p->lock);
       } }
     { int fs = 0, fo = 0, fk = dts_engine_external_follow_poll(p->engine, &fs, &fo);
@@ -846,7 +791,7 @@ static void *run(void *user) {
       pthread_mutex_unlock(&p->lock); }
     { DtsMatchInfo mi; int mr = dts_engine_external_match_poll(p->engine, &mi);
       if (mr) { pthread_mutex_lock(&p->lock); p->match_result = mr; p->match_info = mi; pthread_mutex_unlock(&p->lock); } }
-    if (ext_live && (ext_quiet ? dts_engine_external_shift_quiet(p->engine, ext_offset)
+    if (ext_live && (DTS_ENGINE_ENABLED && ext_quiet ? dts_engine_external_shift_quiet(p->engine, ext_offset)
                                : dts_engine_external_shift(p->engine, ext_offset)) < 0) {
       /* The other file could not move by itself: the seek of before. */
       printf("[ext-audio] live offset failed: seek at %.3f\n", presented); fflush(stdout);
@@ -858,92 +803,154 @@ static void *run(void *user) {
       printf("[ext-audio] offset=%d ms applied with seek target=%.3f\n", ext_offset, target);
       fflush(stdout);
     }
-#endif
     double wall = clockSeconds(CLOCK_MONOTONIC);
-#ifdef NV_TPK
-#else
 #ifdef NV_DTS_WEBOS_RECOVERY
-    if(!network_hold && !dv_audio_hold)refill_full_since=-1;
-    if(network_hold && (seek || audio)) {
-      refill_full_since=-1;
-      network_hold=0;refillPublish(p,0,0);p->starved=0;
-      resetStall(&stall,presented);native_unhealthy=0;
-    }
-    if(!network_hold && !seek && !audio && !pause && !eof && complete && clock_seen &&
-       !seek_preroll && !dv_audio_hold && !fast_pending &&
-       (fed_audio-presented<0.5 || fed_video-presented<0.5)) {
-      DtsBufferInfo b;dts_engine_buffer_info(p->engine,&b);
-      if(b.capacity_bytes>0 && !refillTail(&b) && b.contiguous_bytes<refillGoal(&b)) {
-        network_hold=1;network_since=wall;network_target=presented;p->starved=0;
-        printf("[dts-rebuffer] event=start reason=underflow target=%.3f contiguousKiB=%lld readyKiB=%lld\n",
-          presented,(long long)(b.contiguous_bytes/1024),(long long)(b.ready_bytes/1024));
-        fflush(stdout);refillPublish(p,1,0);
+    if (refill && (seek || audio)) { refill = 0; refill_full_since = -1; resetStall(&stall, presented); }
+    if (!refill && !seek && !audio && !pause && !eof && complete && clock_seen && !seek_preroll &&
+        (fed_audio - presented < 0.5 || fed_video - presented < 0.5)) {
+      DtsBufferInfo b; dts_engine_buffer_info(p->engine, &b);
+#ifdef DTS_PLAYBACK_TEST_HOOKS
+      extern void dts_test_refill_entry(void);
+      dts_test_refill_entry();
+#endif
+      int64_t goal = b.capacity_bytes / 4;
+      if (goal > 16 * 1048576LL) goal = 16 * 1048576LL;
+      if (goal > 0 && b.contiguous_bytes < goal &&
+          !(b.total > 0 && b.position >= b.total - b.contiguous_bytes)) {
+        pthread_mutex_lock(&p->lock);
+        if (p->stop || p->status.failed || p->pause || p->pause_dirty || p->seek_dirty || p->audio_dirty) {
+          p->pause_dirty |= pause_dirty;
+          p->volume_dirty |= volume_dirty;
+          p->subtitle_dirty |= subtitle;
+          p->native_audio_error |= audio_error;
+          pthread_mutex_unlock(&p->lock);
+          continue;
+        }
+        refill = 1; refill_since = wall; refill_target = presented; refill_full_since = -1; p->starved = 0;
+        p->refill_active = 1; p->refill_watch_since = wall;
+        pthread_mutex_unlock(&p->lock);
+        if (!watchdog_started) {
+          if (pthread_create(&watchdog, NULL, refillWatch, p)) {
+            fail(p, "DTS refill watchdog unavailable"); break;
+          }
+          watchdog_started = 1;
+        }
       }
     }
-    if(network_hold) {
-      DtsBufferInfo b;dts_engine_buffer_info(p->engine,&b);
-      if(pause)network_since=wall;
-      int enough=fed_audio>=network_target+DTS_REFILL_SECONDS &&
-                 fed_video>=network_target+DTS_REFILL_SECONDS;
-      int bytes_ready=b.contiguous_bytes>=refillGoal(&b) || refillTail(&b);
-      int full_ready=refillFullReady(refill_full_since,wall,have_frame,seek_preroll,complete,
-                                    fed_audio,fed_video,network_target);
+    if (refill) {
+      DtsBufferInfo b; dts_engine_buffer_info(p->engine, &b);
+      int64_t goal = b.capacity_bytes / 4;
+      if (goal > 16 * 1048576LL) goal = 16 * 1048576LL;
+      if (pause) refill_since = wall;
+      int fed_ready = fed_audio >= refill_target + 2 && fed_video >= refill_target + 2;
+      int bytes_ready = goal <= 0 || b.contiguous_bytes >= goal ||
+                        (b.total > 0 && b.position >= b.total - b.contiguous_bytes);
       /* Audio of another version (owner's log 11/11): the TV full with
        * enough of both for a while is not a missing network; waiting on
        * the byte goal there only stood still until the fallback. */
-      int tv_ready=p->external && enough && refill_full_since>=0 &&
-                   wall-refill_full_since>=DTS_REFILL_TV_FULL_SECONDS;
-      if(tv_ready && !bytes_ready)bytes_ready=1;
-      if(!pause && (enough || full_ready) && bytes_ready) {
+      int tv_ready = p->external && fed_ready && stall.full_since >= 0 &&
+                     wall - stall.full_since >= DTS_REFILL_TV_FULL_SECONDS;
+      /* Own DTS/DV too (PR aee8639fc): a native queue full below the 2 s fed
+       * goal is the stopped decoder not draining, not a missing network —
+       * resume once the preroll is complete, both streams carry >= 0.25 s
+       * and a packet sits refused. The contiguous goal still applies. */
+      int full_ready = refillFullReady(refill_full_since, wall, have_frame, seek_preroll,
+                                       complete, fed_audio, fed_video, refill_target);
+      if (tv_ready && !bytes_ready) bytes_ready = 1;
+      if (!pause && (fed_ready || full_ready) && bytes_ready) {
         printf("[dts-rebuffer] event=end ms=%.0f aheadA=%.2f aheadV=%.2f contiguousKiB=%lld reason=%s\n",
-          (wall-network_since)*1000,fed_audio-network_target,fed_video-network_target,
-          (long long)(b.contiguous_bytes/1024),tv_ready?"tv-full":enough?"ready":"native-full");fflush(stdout);
-        network_hold=0;refill_full_since=-1;p->starved=0;pause_dirty=1;refillPublish(p,0,0);
-        network_retried=0;
-        resetStall(&stall,presented);native_unhealthy=0;
-        rate=(DtsRate){.start=wall};
-      } else if(!pause && wall-network_since>=DTS_REFILL_TIMEOUT_SECONDS && p->external && !network_retried) {
+          (wall-refill_since)*1000,fed_audio-refill_target,fed_video-refill_target,
+          (long long)(b.contiguous_bytes/1024),tv_ready?"tv-full":full_ready?"native-full":"ready");fflush(stdout);
+        /* Refill ends on the same timeline. Restart the stall timer while
+         * retaining the presentation progress already made in this load. */
+        double progress_start = stall.progress_start;
+        resetStall(&stall, presented);
+        stall.progress_start = progress_start;
+        refill = 0; refill_full_since = -1; pause_dirty = 1; native_unhealthy = 0;
+        refill_retried = 0;
+        rate = (DtsRate){.start = wall};
+      } else if (!pause && wall - refill_since >= 20 && p->external && !refill_retried) {
         /* Audio of another version (owner's log 07/11: after an intro skip
          * the source answered at 0.2-1 MB/s and the session fell back to
          * the TV player, losing that audio): once, a fresh connection from
          * the same place before giving up. */
         printf("[dts-rebuffer] event=retry ms=%.0f contiguousKiB=%lld: reconnecting at %.3f\n",
-          (wall-network_since)*1000,(long long)(b.contiguous_bytes/1024),network_target);fflush(stdout);
-        network_retried=1;network_hold=0;refill_full_since=-1;refillPublish(p,0,0);
+          (wall-refill_since)*1000,(long long)(b.contiguous_bytes/1024),refill_target);fflush(stdout);
+        refill_retried = 1;
         dts_engine_reconnect(p->engine);
         pthread_mutex_lock(&p->lock);
-        p->target=network_target;p->seek_dirty=1;p->status.net_retries++;
+        if (!p->seek_dirty && !p->audio_dirty) {
+          p->target = refill_target; p->seek_dirty = DTS_SEEK_INTERNAL;
+        }
+        p->status.net_retries++;
         pthread_mutex_unlock(&p->lock);
-      } else if(!pause && wall-network_since>=DTS_REFILL_TIMEOUT_SECONDS) {
-        printf("[dts-rebuffer] event=timeout ms=%.0f contiguousKiB=%lld readyKiB=%lld\n",
-          (wall-network_since)*1000,(long long)(b.contiguous_bytes/1024),
-          (long long)(b.ready_bytes/1024));fflush(stdout);
-        fail(p,p->dv?DTS_PLAYBACK_STARVED:"DTS buffer recovery timed out");break;
-      } else refillPublish(p,1,wall-network_since);
+      } else if (!pause && wall - refill_since >= 20) {
+        fail(p, p->dv ? DTS_PLAYBACK_STARVED : "DTS buffer recovery timed out"); break;
+      }
     }
-#endif
+    pthread_mutex_lock(&p->lock);
+    if (!refill) p->refill_active = 0;
+    p->status.buffering_ms = p->refill_active ? (unsigned)(fmax(0, wall - refill_since) * 1000) + 1 : 0;
+    pthread_mutex_unlock(&p->lock);
 #endif
     if (clock_seen && presented > stall.position + 0.001) {
       stall.advanced = 1; stall.position = presented; stall.changed_at = wall;
       native_unhealthy = 0;
       recovery_waiting = 0;
+      if (stall_retries && !pause && !refill) {
+        /* Use two native clock positions so a late first clock after a
+         * rebuild does not by itself look like sustained recovery. */
+        if (stall.progress_start < 0) stall.progress_start = presented;
+        if (presented >= stall.progress_start + DTS_STALL_PROGRESS_SECONDS) stall_retries = 0;
+      }
     }
-#ifdef NV_TPK
-    if ((recovery_waiting || (complete && clock_seen)) && stalled(&stall, wall, DTS_STALL_SEEK_SECONDS)) native_unhealthy = 1;
-    if (pause || (!recovery_waiting && (!complete || !clock_seen || seek_preroll)) || eof) stall.full_since = -1;
-    reportRate(p, &rate, presented, fed_audio, fed_video, clock_seen, pause, complete, seek_preroll);
-#else
-    if (!dv_audio_hold && !network_hold && (recovery_waiting || (complete && clock_seen)) && stalled(&stall, wall, DTS_STALL_SEEK_SECONDS)) native_unhealthy = 1;
-    if (pause || dv_audio_hold || network_hold || (!recovery_waiting && (!complete || !clock_seen || seek_preroll)) || eof) stall.full_since = -1;
-    reportRate(p, &rate, presented, fed_audio, fed_video, clock_seen, pause || network_hold, complete, seek_preroll);
-    /* The other version stopped answering after its reconnections: said once
-     * per version; the app goes back to this file's own audio (video.c). */
-    if (p->external && !p->ext_swap_now && !p->ext_failed_said && dts_engine_external_failed(p->engine)) {
-      p->ext_failed_said = 1;
-      pthread_mutex_lock(&p->lock); p->status.ext_failures++; pthread_mutex_unlock(&p->lock);
-      nativeEvent(p, "{\"dtsStage\":{\"name\":\"external-not-responding\"}}");
-    } else if (!dts_engine_external_failed(p->engine)) p->ext_failed_said = 0;
-#endif
+    if (!refill && (recovery_waiting || (complete && clock_seen)) && stalled(&stall, wall, DTS_STALL_SEEK_SECONDS)) native_unhealthy = 1;
+    if (pause || refill || (!recovery_waiting && (!complete || !clock_seen || seek_preroll)) || eof) stall.full_since = -1;
+    reportRate(p, &rate, presented, fed_audio, fed_video, clock_seen, pause || refill, complete, seek_preroll);
+    if(fast_pending && (pause || (seek_preroll && !have_frame))) fast_since=wall;
+    if(fast_pending && clock_seen && clock_advances>=2 && presented>fast_target+0.25) {
+      fast_pending=0;
+      pthread_mutex_lock(&p->lock);p->clock_guard=0;pthread_mutex_unlock(&p->lock);
+      nativeEvent(p,"{\"dtsStage\":{\"name\":\"native-seek-progress-confirmed\"}}");
+    }
+    /* A successful flush call is not proof that the firmware changed
+     * timeline. Retry once with fresh Load after a bounded no-progress
+     * interval; the experimental path is then off for this session. */
+    int fast_failed=fast_pending && !pause && !refill && wall-fast_since>=DTS_STALL_SEEK_SECONDS;
+    if(fast_failed) {
+      p->seamless_disabled=1;fast_pending=0;
+      nativeEvent(p,"{\"dtsStage\":{\"name\":\"native-seek-fallback\",\"detail\":\"no presentation progress\"}}");
+    }
+    /* The public controls coalesce under the session lock. A newer command
+     * supersedes an unconfirmed reposition immediately; waiting for its old
+     * clock would leave the UI request parked until a recovery timeout. */
+    /* A donor swap (D) is its own reuse path in prepareMode, never a
+     * track-change reposition. */
+    if((seek || audio) && !p->ext_swap_now && p->seamless && !p->seamless_disabled && !native_unhealthy &&
+       complete && (clock_seen || pause || fast_pending) && !eof && !refill && !(DTS_ENGINE_ENABLED && p->external && dts_engine_external_woken(p->engine))) {
+      int selected=audio?new_stream:stream;
+      int moved=reposition(p,selected,audio?0:core,target);
+      if(moved==REPOSITION_OK) {
+        stream=selected;if(audio) core=core_tried=0;
+        position=preroll=presented=target;fed_audio=fed_video=target;
+        have_frame=0;eof=0;seek_preroll=1;seek_audio=seek_video=0;
+        pause_dirty=volume_dirty=1;clock_seen=0;
+        timestamp_retries=0;timestamp_anchor=target;
+        resetStall(&stall,target);recovery_waiting=1;
+        fast_pending=1;fast_since=clockSeconds(CLOCK_MONOTONIC);fast_target=target;
+        cpu_window=clockSeconds(CLOCK_MONOTONIC);cpu_used=0;
+        seek=audio=0;
+      } else if(moved==REPOSITION_FORMAT_CHANGED) {
+        audio_format_reload=1;
+        nativeEvent(p,"{\"dtsStage\":{\"name\":\"audio-format-reload\"}}");
+      } else {
+        audio_format_reload=moved==REPOSITION_RELOAD;
+        force_reopen=moved==REPOSITION_FAILED;
+        p->seamless_disabled=1;
+        nativeEvent(p,"{\"dtsStage\":{\"name\":\"native-seek-fallback\",\"detail\":\"unavailable, refused or preparation failed\"}}");
+      }
+    }
+    if(stopped(p))break;
     /* Media IDs may appear only after native Load/preroll. Publish them even
      * when the source metadata revision has not changed; ACB needs the actual
      * firmware identity, never the app ID or an invented placeholder. */
@@ -1082,14 +1089,8 @@ static void *run(void *user) {
 #endif
     int seek_reload = !audio && seek;
     int stall_seek = seek_reload && native_unhealthy;
-#ifdef NV_TPK
-    int stall_reload = !audio && !seek && !pause && !eof && (recovery_waiting || (complete && clock_seen)) &&
-                       stalled(&stall, wall, DTS_STALL_SECONDS);
-#else
-    int stall_reload = !audio && !seek && !pause && !eof &&
-                       !dv_audio_hold && !network_hold && (fast_failed || (!fast_pending && (recovery_waiting || (complete && clock_seen)) &&
+    int stall_reload = !audio && !seek && !pause && !refill && !eof && (fast_failed || (!fast_pending && (recovery_waiting || (complete && clock_seen)) &&
                        stalled(&stall, wall, DTS_STALL_SECONDS)));
-#endif
     if (stall_reload || seek_reload) {
       if (stall_reload && stall_retries >= DTS_STALL_RETRIES) {
         char event[256];
@@ -1101,28 +1102,22 @@ static void *run(void *user) {
         fail(p, "DTS native playback stalled after two recovery attempts"); break;
       }
       if (seek_reload) { timestamp_retries = 0; timestamp_anchor = target; }
-#ifdef NV_TPK
-      if (stall_reload) { target = presented; stall_retries++; }
-#else
       if (stall_reload) { target = fast_failed?fast_target:presented; stall_retries++; }
-#endif
       double stale_seconds = wall - stall.changed_at;
       int blocked_kind = have_frame ? frame.kind : 0;
       double blocked_pts = have_frame ? frame.pts_ns / 1e9 : 0;
-#ifdef NV_TPK
-      /* BUFFERSTREAM flush leaves the old segment/decoder timeline in place
-       * on these TVs. Every seek needs a fresh Load with ptsToDecode and new
-       * codec preroll, including healthy playback and paused scrubbing. */
-#else
-      /* Missing/refused native Seek or a renderer without presentation
-       * progress uses the validated fresh Load with full HDR metadata. */
-#endif
-#ifdef NV_TPK
-      /* Healthy explicit seeks can keep the validated container/track
-       * metadata and reset demux/decoder/encoder through engine_seek. The LG
-       * native pipeline still receives a fresh Load and codec preroll. Error
-       * recovery keeps a full source reopen; a failed seek also falls back. */
-      if (!prepareMode(p, stream, core, target,seek_reload && !stall_seek)) break;
+      /* Missing/refused native Seek, a renderer without presentation
+       * progress, or a forced reopen after refill interruption uses the
+       * validated fresh Load. Healthy explicit seeks keep the validated
+       * container/track metadata and reset demux/decoder/encoder through
+       * engine_seek or engine_audio; the native pipeline still receives a
+       * fresh Load and codec preroll. Error recovery keeps a full source
+       * reopen; a failed engine seek/audio also falls back. */
+      if (!prepareMode(p, stream, core, target,audio_format_reload ? -1 :
+                       (fast_failed || (seek_reload && !stall_seek && !force_reopen)))) break;
+      audio_format_reload=0;
+      force_reopen = 0;
+      fast_pending=0;
       char event[256];
       snprintf(event, sizeof event,
         "{\"dtsStage\":{\"name\":\"%s\",\"detail\":\"at=%.3f attempt=%u seek=%d blocked=%d pts=%.3f stale=%.1fs\"}}",
@@ -1161,16 +1156,9 @@ static void *run(void *user) {
 #endif
       stream = new_stream; core = core_tried = 0;
       timestamp_retries = 0; timestamp_anchor = target;
-#ifdef NV_TPK
-      if (!prepare(p, stream, core, target)) break;
-#else
-      DtsFrame primed={0};
-      if (!prepareModePrimed(p, stream, core, target,1,
-                            p->dv && p->seamless ? &primed : NULL,audio_prepared)) break;
-      fast_pending=0;
-      dv_audio_hold=p->dv && p->seamless;hold_since=clockSeconds(CLOCK_MONOTONIC);hold_target=target;
-      if(dv_audio_hold)nativeEvent(p,"{\"dtsStage\":{\"name\":\"dv-audio-hold-start\"}}");
-#endif
+      if (!prepareMode(p, stream, core, target,audio_format_reload ? -1 : (p->ext_swap_now || !force_reopen))) break;
+      audio_format_reload=0;
+      force_reopen = 0; fast_pending=0;
       position = preroll = presented = target; complete = clock_seen = 0;
       fed_audio = fed_video = target;
 #ifdef NV_TPK
@@ -1187,31 +1175,36 @@ static void *run(void *user) {
     if (subtitle && !selectSubtitle(p, subtitle_stream)) {
       fail(p, "DTS subtitle decoder unavailable"); break;
     }
-#ifdef NV_TPK
-    if ((complete && pause_dirty) || paused != pause) {
-      if (!(pause ? dts_pipeline_pause(p->pipeline) : dts_pipeline_play(p->pipeline))) {
-#else
-    int hold_pause=pause || dv_audio_hold || network_hold;
+    int hold_pause = pause || refill;
+    if (paused && !hold_pause && dts_pipeline_resume_requires_reload()) {
+      /* The C9 logs end after Play is accepted on resume and report a missing
+       * audioFlush node. Recreate BUFFERSTREAM at the presented position
+       * rather than reusing the paused firmware player. */
+      target = presented;
+      if (!prepareMode(p, stream, core, target, 1)) break;
+      position = preroll = presented = fed_audio = fed_video = target;
+      complete = clock_seen = 0;
+      have_frame = eof = seek_preroll = seek_audio = seek_video = 0;
+      pause_dirty = volume_dirty = 1;
+      resetStall(&stall, target);
+      /* The resume reload itself is a recovery instance: if it never returns
+       * a clock, the normal bounded native-stall path must still run. */
+      recovery_waiting = stall.advanced = 1;
+      native_unhealthy = 0;
+      cpu_window = clockSeconds(CLOCK_MONOTONIC); cpu_used = 0;
+      paused = 0;
+    }
     if ((complete && pause_dirty) || paused != hold_pause) {
       if (!(hold_pause ? dts_pipeline_pause(p->pipeline) : dts_pipeline_play(p->pipeline))) {
-#endif
         fail(p, "DTS pause/play failed"); break;
       }
-#ifdef NV_TPK
-      paused = pause;
-#else
       paused = hold_pause;
-#endif
     }
     /* Native volume is optional. Reapply after each Load completion. */
     if (volume_dirty) (void)dts_pipeline_volume(p->pipeline, volume);
     reportBuffer(p, fed_audio, fed_video);
     /* Native load completion needs preroll even when opened paused. */
-#ifdef NV_TPK
-    if (paused && !seek_preroll && (complete || position > preroll + 2.0)) {
-#else
-    if (paused && !seek_preroll && !dv_audio_hold && !network_hold && (complete || position > preroll + 2.0)) {
-#endif
+    if (paused && !refill && !seek_preroll && (complete || position > preroll + 2.0)) {
       cpu_window = clockSeconds(CLOCK_MONOTONIC); cpu_used = 0;
       rest(p); continue;
     }
@@ -1234,6 +1227,12 @@ static void *run(void *user) {
       if (begun >= 0 && ended >= begun) rate.decode_cpu += ended - begun;
       if (read_started >= 0 && now >= read_started) rate.read_wall += now - read_started;
       if (stopped(p)) break;
+#ifdef NV_DTS_WEBOS_RECOVERY
+      pthread_mutex_lock(&p->lock);
+      int control_interrupt = p->refill_interrupted && (p->seek_dirty || p->audio_dirty);
+      pthread_mutex_unlock(&p->lock);
+      if (control_interrupt) continue;
+#endif
       const char *error = r < 0 ? dts_engine_error(p->engine) : "";
       if (r < 0 && !strcmp(error, DTS_ENGINE_TIMESTAMP_DISCONTINUITY)) {
 #ifndef NV_DTS_WEBOS_RECOVERY
@@ -1242,9 +1241,16 @@ static void *run(void *user) {
         /* Use the latest presentation clock, never a packet fed ahead.
          * Pending user seek/track requests are handled by the next iteration. */
         int pending_control;
+#ifdef DTS_PLAYBACK_TEST_HOOKS
+        extern void dts_test_recovery_entry(void);
+        dts_test_recovery_entry();
+#endif
         pthread_mutex_lock(&p->lock);
         target = p->presented;
-        pending_control = p->seek_dirty || p->audio_dirty;
+        pending_control = p->stop || p->status.failed || p->seek_dirty || p->audio_dirty;
+#ifdef NV_DTS_WEBOS_RECOVERY
+        if (!pending_control) { p->refill_active = 0; p->status.buffering_ms = 0; }
+#endif
         pthread_mutex_unlock(&p->lock);
         if (pending_control) continue;
         if (timestamp_retries && target >= timestamp_anchor + DTS_TIMESTAMP_PROGRESS_SECONDS)
@@ -1258,6 +1264,7 @@ static void *run(void *user) {
           fail(p, "DTS timestamp recovery exhausted after two reload attempts");
           break;
         }
+        refill = 0;
         timestamp_retries++; timestamp_anchor = target;
 #ifdef NV_TPK
 #else
@@ -1292,15 +1299,34 @@ static void *run(void *user) {
                                    !strncmp(error, "Audio output", 12));
       int cpu_overrun = r > 0 && cpu_window >= 0 && now - cpu_window >= 5.0 &&
                         cpu_used > (now - cpu_window) * 0.80;
+      /* Another cut's capture, search and reading ahead can wait: the first
+       * overrun pauses them and playback goes on; a second one within a
+       * minute stops the conversion as before (owner's log 28/11, build4:
+       * the conversion stopped right after a jump, with it the other
+       * version's audio). */
+      if (cpu_overrun && (last_relief < 0 || now - last_relief > 60.0) &&
+          DTS_ENGINE_ENABLED && dts_engine_external_relieve(p->engine)) {
+        printf("[dts] CPU budget exceeded (%.1f of %.1f s): another cut's searches paused, playback goes on\n",
+               cpu_used, now - cpu_window);
+        fflush(stdout);
+        last_relief = now; cpu_overrun = 0;
+      }
       if (now >= 0 && now - cpu_window >= 5.0) { cpu_window = now; cpu_used = 0; }
       if (decode_error || encoder_error || cpu_overrun) {
-#ifdef NV_TPK
-#else
+#ifdef DTS_PLAYBACK_TEST_HOOKS
+        extern void dts_test_recovery_entry(void);
+        dts_test_recovery_entry();
+#endif
+        pthread_mutex_lock(&p->lock);
 #ifdef NV_DTS_WEBOS_RECOVERY
-        if(network_hold) {network_hold=0;refillPublish(p,0,0);}
+        int pending_control = p->stop || p->status.failed || p->seek_dirty || p->audio_dirty;
+        if (!pending_control) { p->refill_active = 0; p->status.buffering_ms = 0; }
 #endif
+        presented = p->presented; pthread_mutex_unlock(&p->lock);
+#ifdef NV_DTS_WEBOS_RECOVERY
+        if (pending_control) continue;
 #endif
-        pthread_mutex_lock(&p->lock); presented = p->presented; pthread_mutex_unlock(&p->lock);
+        refill = 0;
         if (recover(p, &core, &core_tried, stream, presented, decode_error || cpu_overrun)) {
 #ifdef NV_TPK
           seek_preroll = 0;
@@ -1318,15 +1344,25 @@ static void *run(void *user) {
         if (!stopped(p)) fail(p, cpu_overrun ? "DTS conversion exceeds the sustained CPU budget" : error);
         break;
       }
-      if (r < 0) { fail(p, error); break; }
-      if (r == 0) {
-#ifdef NV_TPK
-#else
+      if (r < 0) {
 #ifdef NV_DTS_WEBOS_RECOVERY
-        if(network_hold) {network_hold=0;pause_dirty=1;refillPublish(p,0,0);}
+        pthread_mutex_lock(&p->lock);
+        int pending_control = p->stop || p->status.failed || p->seek_dirty || p->audio_dirty;
+        if (!pending_control) { p->refill_active = 0; p->status.buffering_ms = 0; }
+        pthread_mutex_unlock(&p->lock);
+        if (pending_control) continue;
 #endif
-        if(dv_audio_hold) { dv_audio_hold=0;pause_dirty=1; }
+        fail(p, error); break;
+      }
+      if (r == 0) {
+        if (refill) {
+          refill = 0; pause_dirty = 1;
+#ifdef NV_DTS_WEBOS_RECOVERY
+          pthread_mutex_lock(&p->lock);
+          p->refill_active = 0; p->status.buffering_ms = 0;
+          pthread_mutex_unlock(&p->lock);
 #endif
+        }
         seek_preroll = 0;
         if (!dts_pipeline_eos(p->pipeline)) { fail(p, "DTS end of stream failed"); break; }
         pthread_mutex_lock(&p->lock);
@@ -1344,13 +1380,6 @@ static void *run(void *user) {
 #endif
       have_frame = 1;
     }
-#ifdef NV_TPK
-#else
-    if ((frame.kind == DTS_VIDEO && frame.size > 16 * 1024 * 1024) ||
-        (frame.kind == DTS_AUDIO && frame.size > 2 * 1024 * 1024)) {
-      fail(p, "DTS packet exceeds playback memory budget"); break;
-    }
-#endif
     if (frame.kind == DTS_SUBTITLE) {
       DtsSubtitle cue;
       int selected;
@@ -1360,30 +1389,22 @@ static void *run(void *user) {
         if (r < 0) { fail(p, "DTS subtitle packet decode failed"); break; }
         if (r) {
           size_t bytes = cue.rgba ? (size_t)cue.w * (size_t)cue.h * 4u : 0;
-          unsigned char *pixels = bytes ? malloc(bytes) : NULL;
-          if (bytes && !pixels) { fail(p, "DTS subtitle allocation failed"); break; }
-          if (bytes) memcpy(pixels, cue.rgba, bytes);
-          pthread_mutex_lock(&p->lock);
-#ifdef NV_TPK
-          if (p->subtitle_count == DTS_SUB_CUES || bytes > DTS_SUB_BYTES - p->subtitle_bytes) {
-#else
-          /* A full queue never ends the session (C3 tester's log 11/11: 4K
-           * PGS bitmaps filled it a few minutes in and Dolby Vision fell back
-           * to the TV player): the oldest cues go, and a cue larger than the
-           * whole budget is skipped. */
-          if (bytes > DTS_SUB_BYTES) {
-#endif
-            pthread_mutex_unlock(&p->lock); free(pixels);
-#ifdef NV_TPK
-            fail(p, "DTS subtitle queue exceeds memory budget"); break;
-#else
+          /* The real decoder skips valid oversized output before allocating
+           * RGBA. Keep the queue guard before copying any borrowed pixels too. */
+          if (r == DTS_SUBTITLE_SKIPPED || bytes > DTS_SUB_BYTES) {
             if (!p->subtitle_skip_logged) {
               p->subtitle_skip_logged = 1;
-              printf("[dts] subtitle cue %dx%d over the memory budget: skipped\n", cue.w, cue.h);
+              printf("[dts] subtitle cue over the memory budget: skipped\n");
               fflush(stdout);
             }
             have_frame = 0; continue;
           }
+          unsigned char *pixels = bytes ? malloc(bytes) : NULL;
+          if (bytes && !pixels) { fail(p, "DTS subtitle allocation failed"); break; }
+          if (bytes) memcpy(pixels, cue.rgba, bytes);
+          pthread_mutex_lock(&p->lock);
+          /* A full queue never ends the session (C3 tester's log 11/11):
+           * discard the oldest cues until this cue fits. */
           { int dropped = 0;
             while (p->subtitle_count &&
                    (p->subtitle_count == DTS_SUB_CUES || bytes > DTS_SUB_BYTES - p->subtitle_bytes)) {
@@ -1398,7 +1419,6 @@ static void *run(void *user) {
               printf("[dts] subtitle queue full: oldest cue(s) dropped, playback continues\n");
               fflush(stdout);
             }
-#endif
           }
           if (p->subtitle_count) {
             DtsSubtitle *previous = &p->subtitles[p->subtitle_count - 1].cue;
@@ -1425,8 +1445,6 @@ static void *run(void *user) {
         rate.paced++; rest(p); continue;
       }
       double feed_started = clockSeconds(CLOCK_MONOTONIC);
-#ifdef NV_TPK
-#else
 #ifdef NV_DTS_PICTURE_DIAG
       if(frame.kind==DTS_VIDEO && nv_video_picture_sample(p->picture_samples+1) &&
          (frame.pts_ns!=p->picture_last_pts || frame.size!=p->picture_last_size)) {
@@ -1435,23 +1453,16 @@ static void *run(void *user) {
         nv_video_picture_log("worker",p->picture_epoch,p->picture_samples+1,&frame,mi?mi->video_codec:"",-1,-1);
       }
 #endif
-#endif
       int r = dts_pipeline_feed(p->pipeline, &frame);
       double feed_ended = clockSeconds(CLOCK_MONOTONIC);
       if (feed_started >= 0 && feed_ended >= feed_started) rate.feed_wall += feed_ended-feed_started;
-#ifdef NV_TPK
-#else
 #ifdef NV_DTS_PICTURE_DIAG
       if(frame.kind==DTS_VIDEO && r>0 && p->picture_samples<120)p->picture_samples++;
 #endif
-#endif
       if (r < 0) { fail(p, dts_pipeline_error(p->pipeline)); break; }
       if (r) {
-#ifdef NV_TPK
-#else
 #ifdef NV_DTS_WEBOS_RECOVERY
-        refill_full_since=-1;
-#endif
+        refill_full_since = -1;
 #endif
         stall.full_since = -1;
         position = frame.pts_ns / 1e9;
@@ -1467,12 +1478,9 @@ static void *run(void *user) {
         else { rate.video++; if (position > fed_video) fed_video = position; }
         have_frame = 0;
       } else {
-#ifdef NV_TPK
-#else
 #ifdef NV_DTS_WEBOS_RECOVERY
-        if((network_hold || dv_audio_hold) && !seek_preroll && complete && refill_full_since<0)
-          refill_full_since=feed_ended;
-#endif
+        if (refill && !seek_preroll && complete && refill_full_since < 0)
+          refill_full_since = feed_ended;
 #endif
         rate.full++;
         if (!pause && (recovery_waiting || (complete && clock_seen && !seek_preroll)) && stall.full_since < 0)
@@ -1482,14 +1490,14 @@ static void *run(void *user) {
     }
   }
 done:
+#ifdef NV_DTS_WEBOS_RECOVERY
+  pthread_mutex_lock(&p->lock); p->watchdog_stop = 1; pthread_mutex_unlock(&p->lock);
+  if (watchdog_started) pthread_join(watchdog, NULL);
+#endif
   /* Ignore closing callbacks after terminal failure, too. */
   pthread_mutex_lock(&p->lock); p->suppress_events = 1; pthread_mutex_unlock(&p->lock);
   pthread_mutex_lock(&p->lock);
-#ifdef NV_TPK
-  p->status.buffer = (DtsBufferInfo){0};p->status.buffered_until = 0;
-#else
-  p->status.buffer = (DtsBufferInfo){0};p->status.buffered_until = 0;p->status.buffering_ms=0;
-#endif
+  p->status.buffer = (DtsBufferInfo){0};p->status.buffered_until = 0;p->status.buffering_ms = 0;
   pthread_mutex_unlock(&p->lock);
   dts_subtitles_destroy(p->subtitle_decoder); p->subtitle_decoder = NULL;
   dts_pipeline_destroy(p->pipeline);
@@ -1497,10 +1505,16 @@ done:
   return NULL;
 }
 
-#ifdef NV_TPK
-static int dvNext, p7Next;
-#else
-static int dvNext, p7Next, seamlessNext, dvAudioNext, mp4Next;
+static int dvNext, p7Next, p7MappingNext, truehdNext, fixedNext, dtsOffNext, noStartupDtsNext, mp4Next, seamlessNext;
+static int (*receiverProbeNext)(void);
+void dts_playback_next_receiver_core(int (*probe)(void)) { receiverProbeNext = probe; }
+void dts_playback_next_mp4_test(int enabled) { mp4Next=!!enabled; }
+void dts_playback_next_audio_route(int truehd, int fixed, int dts_off) {
+  int base = dts_off & ~NV_DTS_ROUTE_NO_STARTUP;
+  truehdNext = !!truehd; fixedNext = fixed;
+  dtsOffNext = base == NV_DTS_ROUTE_NATIVE ? base : !!base;
+  noStartupDtsNext = (dts_off & NV_DTS_ROUTE_NO_STARTUP) != 0;
+}
 static char extUrlNext[NV_MEDIA_URL_MAX], extHeadersNext[2048], extLangsNext[64];
 static int extOffsetNext, extOnlyNext, extTrackNext = -1, extSpeedNext, extFollowNext, extAutoNext;
 void dts_playback_next_external_follow(int on) { extFollowNext = !!on; }
@@ -1529,16 +1543,23 @@ void dts_playback_external_offset(DtsPlayback *p, int offset_ms) {
   p->ext_offset_ms = offset_ms; p->ext_offset_dirty = 1; p->ext_offset_live = 0; p->ext_offset_quiet = 0;
   pthread_mutex_unlock(&p->lock);
 }
-void dts_playback_external_match(DtsPlayback *p) {
-  if (!p || !p->external) return;
+int dts_playback_external_match(DtsPlayback *p) {
+  if (!p || !p->external) return -1;
   pthread_mutex_lock(&p->lock);
   p->match_req = 1; p->match_result = 0;
   pthread_cond_signal(&p->wake); pthread_mutex_unlock(&p->lock);
+  return 0;
 }
 void dts_playback_external_match_fine(DtsPlayback *p) {
   if (!p || !p->external) return;
   pthread_mutex_lock(&p->lock);
   p->match_req = 2; p->match_result = 0;
+  pthread_cond_signal(&p->wake); pthread_mutex_unlock(&p->lock);
+}
+void dts_playback_external_match_stop(DtsPlayback *p) {
+  if (!p || !p->external) return;
+  pthread_mutex_lock(&p->lock);
+  p->match_stop = 1; p->match_req = 0; p->match_result = 0;
   pthread_cond_signal(&p->wake); pthread_mutex_unlock(&p->lock);
 }
 void dts_playback_external_match_track(DtsPlayback *p, int stream) {
@@ -1558,22 +1579,31 @@ void dts_playback_external_map(DtsPlayback *p, int n, const double *ini_s, const
 }
 int dts_playback_external_match_result(DtsPlayback *p, DtsMatchInfo *out) {
   int r;
+  if (!p || !out) return -1;
   memset(out, 0, sizeof *out);
-  if (!p) return -1;
   pthread_mutex_lock(&p->lock);
   r = p->match_result; if (r) *out = p->match_info;
   p->match_result = 0;
   pthread_mutex_unlock(&p->lock);
   return r;
 }
-void dts_playback_prefetch(DtsPlayback *p, double seconds) {
-  if (!p || !isfinite(seconds) || seconds <= 0) return;
+int dts_playback_prefetch(DtsPlayback *p, double seconds) {
+  if (!p || !isfinite(seconds) || seconds <= 0) return -1;
   pthread_mutex_lock(&p->lock); p->prefetch_req = seconds;
   pthread_cond_signal(&p->wake); pthread_mutex_unlock(&p->lock);
+  return 0;
 }
 void dts_playback_external_speed(DtsPlayback *p, int ratio_ppm) {
   if (!p) return;
   pthread_mutex_lock(&p->lock); p->ext_speed_ppm = ratio_ppm; pthread_mutex_unlock(&p->lock);
+}
+/* A change asked while the worker waits for the other version's data: that
+ * wait stops so the change is made now, not after it (owner's log 14/11). */
+static void wakeExternal(DtsPlayback *p, const char *why) {
+  if (DTS_ENGINE_ENABLED && p->engine && dts_engine_external_wake(p->engine)) {
+    printf("[ext-audio] %s asked while waiting for the other version: wait stopped\n", why);
+    fflush(stdout);
+  }
 }
 void dts_playback_external_offset_live(DtsPlayback *p, int offset_ms) {
   if (!p || !p->external) return;
@@ -1589,14 +1619,6 @@ void dts_playback_external_offset_quiet(DtsPlayback *p, int offset_ms) {
   pthread_cond_signal(&p->wake); pthread_mutex_unlock(&p->lock);
 }
 int dts_playback_external(DtsPlayback *p) { return p && p->external; }
-/* A change asked while the worker waits for the other version's data: that
- * wait stops so the change is made now, not after it (owner's log 14/11). */
-static void wakeExternal(DtsPlayback *p, const char *why) {
-  if (p->engine && dts_engine_external_wake(p->engine)) {
-    printf("[ext-audio] %s asked while waiting for the other version: wait stopped\n", why);
-    fflush(stdout);
-  }
-}
 int dts_playback_external_swap(DtsPlayback *p, const char *url, const char *headers, const char *langs,
                                int offset_ms, int track, int audio_only, double seconds) {
   if (!p || !p->external || !url || !*url || strlen(url) >= NV_MEDIA_URL_MAX ||
@@ -1608,99 +1630,61 @@ int dts_playback_external_swap(DtsPlayback *p, const char *url, const char *head
   p->ext_swap_track = track; p->ext_swap_only = !!audio_only;
   p->ext_offset_ms = offset_ms;
   p->ext_swap = 1;
-  p->status.ext_starved = 0; p->status.ext_stream_used = 0;
   /* Applied like a track change: same stream id, fresh native Load. */
   if (!p->seek_dirty) p->target = seconds < 0 ? 0 : seconds;
   p->audio_stream = DTS_ENGINE_EXTERNAL_STREAM; p->audio_dirty = 1;
   p->status.buffer = (DtsBufferInfo){0}; p->status.buffered_until = 0;
   pthread_cond_signal(&p->wake); pthread_mutex_unlock(&p->lock);
+  wakeExternal(p, "donor swap");
   printf("[ext-audio] swap requested at %.1fs track=%d audioOnly=%d\n", seconds, track, !!audio_only);
   fflush(stdout);
-  wakeExternal(p, "other version");
   return 1;
 }
-#ifdef NV_DV7_MAPPING_TEST
-static int p7MappingNext;
-void dts_playback_next_p7_mapping(int enabled) { p7MappingNext=!!enabled; }
-#endif
+void dts_playback_next_p7(int enabled) { p7Next = !!enabled; }
+void dts_playback_next_p7_mapping(int enabled) { p7MappingNext = !!enabled; }
+void dts_playback_next_dv(int enabled) { dvNext = !!enabled; }
+void dts_playback_next_seamless(int enabled) { seamlessNext = !!enabled; }
 static double resumePctNext;
 void dts_playback_next_resume_pct(double pct) {
   resumePctNext=isfinite(pct) && pct>0 && pct<100 ? pct : 0;
 }
-void dts_playback_next_seamless(int enabled) { seamlessNext=!!enabled; }
-void dts_playback_next_dv_audio(int mode) { dvAudioNext=mode==1 || mode==2 ? mode : 0; }
-#endif
-void dts_playback_next_p7(int enabled) { p7Next = !!enabled; }
-#ifdef NV_TPK
-#else
-void dts_playback_next_mp4_test(int enabled) { mp4Next=!!enabled; }
-#endif
-void dts_playback_next_dv(int enabled) { dvNext = !!enabled; }
 DtsPlayback *dts_playback_start(const char *url, const char *headers,
                                int audio_stream, double position,
                                int paused, const char *window, int major,
-                               const DtsTrack *selected, int ordinal, int count) {
+                               const DtsTrack *selected, int ordinal, int count, int ordinal_confirmed,
+                               int subtype_exact) {
   DtsPlayback *p;
-#ifdef NV_TPK
-  if (!url || !*url || strlen(url) >= 4096 || (headers && strlen(headers) >= 2048) ||
-#else
-  double resume_pct=resumePctNext;resumePctNext=0;
-  int dv_audio=dvAudioNext;dvAudioNext=0;
-  int mp4_test=mp4Next;mp4Next=0;
-  char ext_url[NV_MEDIA_URL_MAX], ext_headers[2048], ext_langs[64];
-  int ext_offset=extOffsetNext, ext_only=extOnlyNext, ext_track=extTrackNext, ext_speed=extSpeedNext;
-  int ext_follow=extFollowNext, ext_auto=extAutoNext;
-  ExtHint ext_hint=extHintNext;
-  extOnlyNext=0;extTrackNext=-1;extSpeedNext=0;extFollowNext=0;extAutoNext=0;extHintNext.on=0;
-  snprintf(ext_url,sizeof ext_url,"%s",extUrlNext);
-  snprintf(ext_headers,sizeof ext_headers,"%s",extHeadersNext);
-  snprintf(ext_langs,sizeof ext_langs,"%s",extLangsNext);
-  extUrlNext[0]=extHeadersNext[0]=extLangsNext[0]=0;extOffsetNext=0;
-#ifdef NV_DV7_MAPPING_TEST
-  int p7_mapping=p7MappingNext;p7MappingNext=0;
-#endif
+  int (*probe)(void) = receiverProbeNext; receiverProbeNext = NULL;
   if (!url || !*url || strlen(url) >= NV_MEDIA_URL_MAX || (headers && strlen(headers) >= 2048) ||
-#endif
       (window && strlen(window) >= 64) || !isfinite(position) || position >= 9e9 || !dts_engine_available()) return NULL;
   p = calloc(1, sizeof *p);
   if (!p) return NULL;
-#ifdef NV_TPK
-#else
-#ifdef NV_MP4_BD_TEST
-  p->mp4_recovery=mp4_test;
-#endif
-#endif
+  double resume_pct=resumePctNext;resumePctNext=0;
+  char ext_url[NV_MEDIA_URL_MAX], ext_headers[2048], ext_langs[64];
+  int ext_offset = extOffsetNext, ext_only = extOnlyNext, ext_track = extTrackNext, ext_speed = extSpeedNext;
+  int ext_follow = extFollowNext, ext_auto = extAutoNext;
+  ExtHint ext_hint = extHintNext;
+  extOnlyNext = 0; extTrackNext = -1; extSpeedNext = 0; extFollowNext = 0; extAutoNext = 0; extHintNext.on = 0;
+  snprintf(ext_url, sizeof ext_url, "%s", extUrlNext);
+  snprintf(ext_headers, sizeof ext_headers, "%s", extHeadersNext);
+  snprintf(ext_langs, sizeof ext_langs, "%s", extLangsNext);
+  extUrlNext[0] = extHeadersNext[0] = extLangsNext[0] = 0; extOffsetNext = 0;
   pthread_mutex_init(&p->lock, NULL);
   pthread_cond_init(&p->wake, NULL);
   p->engine = dts_engine_create();
   if (!p->engine) { dts_playback_close(p); return NULL; }
-#ifdef NV_TPK
-#else
-  p->seamless=seamlessNext;seamlessNext=0;
-#endif
+  p->receiver_probe = probe;
   p->dv = dvNext; dvNext = 0;
   dts_engine_dv(p->engine, p->dv);
-#ifdef NV_TPK
-#else
-  dts_engine_dv_audio(p->engine,p->dv && p->seamless ? dv_audio : 0);
-  {
-    int compiled=0;
-#ifdef NV_DV_FIXED_AUDIO_TEST
-    compiled=1;
-#endif
-    printf("[dts] audio-policy requested=%d fixed=%d dv=%d seamless=%d compiled=%d\n",
-      dv_audio,compiled && p->dv && p->seamless ? dv_audio : 0,p->dv,p->seamless,compiled);
-    fflush(stdout);
-  }
-#endif
+  p->seamless = seamlessNext; seamlessNext = 0;
   p->allow_p7 = p7Next; p7Next = 0;
   dts_engine_allow_p7(p->engine, p->allow_p7);
-#ifdef NV_TPK
-#else
-#ifdef NV_DV7_MAPPING_TEST
-  dts_engine_p7_mapping(p->engine,p->dv && p->allow_p7 && p7_mapping);
-#endif
-  dts_engine_mp4_test(p->engine,mp4_test);
+  dts_engine_mp4_test(p->engine,mp4Next); mp4Next=0;
+  dts_engine_p7_mapping(p->engine, p->dv && p->allow_p7 && p7MappingNext); p7MappingNext = 0;
+  p->truehd = p->dv && truehdNext; p->dts_off = dtsOffNext;
+  p->no_startup_dts = p->dv && noStartupDtsNext;
+  dts_engine_audio_route(p->engine, p->truehd, p->dv ? fixedNext : 0, p->dts_off);
+  truehdNext = fixedNext = dtsOffNext = noStartupDtsNext = 0;
   if(ext_url[0] && strcmp(ext_url,url)) {
     p->external=1;p->ext_offset_ms=ext_offset;
     dts_engine_external_audio(p->engine,ext_url,ext_headers,ext_langs,ext_offset);
@@ -1713,7 +1697,6 @@ DtsPlayback *dts_playback_start(const char *url, const char *headers,
     printf("[ext-audio] session uses the audio of another source offsetMs=%d speedPpm=%d dv=%d\n",ext_offset,ext_speed,p->dv);
     fflush(stdout);
   }
-#endif
   snprintf(p->url, sizeof p->url, "%s", url);
   snprintf(p->headers, sizeof p->headers, "%s", headers ? headers : "");
   snprintf(p->window, sizeof p->window, "%s", window ? window : "");
@@ -1721,13 +1704,12 @@ DtsPlayback *dts_playback_start(const char *url, const char *headers,
   p->volume = 100; p->volume_dirty = 1;
   p->subtitle_stream = -1;
   p->major = major; p->target = position < 0 ? 0 : position;
-#ifdef NV_TPK
-#else
   p->resume_pct=p->target>0?0:resume_pct;
-#endif
   p->presented = p->preroll_target = p->target;
   if (selected) { p->selected = *selected; p->selected_known = 1; }
   p->source_ordinal = ordinal; p->source_count = count;
+  p->source_ordinal_confirmed = !!ordinal_confirmed;
+  p->selected_subtype_exact = !!subtype_exact;
   p->pause = !!paused; p->pause_dirty = 1;
   if (pthread_create(&p->thread, NULL, run, p)) {
     dts_engine_destroy(p->engine);
@@ -1760,15 +1742,39 @@ void dts_playback_volume(DtsPlayback *p, int percent) {
   pthread_cond_signal(&p->wake);
   pthread_mutex_unlock(&p->lock);
 }
+#ifdef NV_DTS_WEBOS_RECOVERY
+/* Caller holds p->lock; the worker reopens after the interrupted demux read. */
+static void interruptRefill(DtsPlayback *p) {
+  if (p->refill_active && !p->refill_interrupted) {
+    p->refill_active = 0; p->refill_interrupted = 1;
+    dts_engine_interrupt(p->engine, 1);
+  }
+}
+#endif
 void dts_playback_pause(DtsPlayback *p, int paused) {
   if (!p) return;
   pthread_mutex_lock(&p->lock);
-  if (p->pause != !!paused) { p->pause = !!paused; p->pause_dirty = 1; }
+  if (p->pause != !!paused) {
+    p->pause = !!paused; p->pause_dirty = 1;
+#ifdef NV_DTS_WEBOS_RECOVERY
+    if (paused && p->refill_active) {
+      if (!p->seek_dirty && !p->audio_dirty) { p->target = p->presented; p->seek_dirty = DTS_SEEK_INTERNAL; }
+      interruptRefill(p);
+    }
+#endif
+  }
   pthread_cond_signal(&p->wake); pthread_mutex_unlock(&p->lock);
 }
-void dts_playback_seek(DtsPlayback *p, double seconds) {
+static void requestSeek(DtsPlayback *p, double seconds, int request) {
   if (!p || !isfinite(seconds) || seconds >= 9e9) return;
-  pthread_mutex_lock(&p->lock); p->target = seconds < 0 ? 0 : seconds; p->seek_dirty = 1;
+  pthread_mutex_lock(&p->lock);
+  if (request == DTS_SEEK_INTERNAL && p->seek_dirty == DTS_SEEK_USER) {
+    pthread_mutex_unlock(&p->lock); return;
+  }
+  p->target = seconds < 0 ? 0 : seconds; p->seek_dirty = request;
+#ifdef NV_DTS_WEBOS_RECOVERY
+  interruptRefill(p);
+#endif
   p->status.buffer = (DtsBufferInfo){0};p->status.buffered_until = 0;
   pthread_cond_signal(&p->wake); pthread_mutex_unlock(&p->lock);
 #ifdef NV_TPK
@@ -1776,26 +1782,32 @@ void dts_playback_seek(DtsPlayback *p, double seconds) {
   if (p->external) wakeExternal(p, "seek");
 #endif
 }
+void dts_playback_seek(DtsPlayback *p, double seconds) {
+  requestSeek(p, seconds, DTS_SEEK_USER);
+  if (p && p->external && isfinite(seconds) && seconds < 9e9) wakeExternal(p, "seek");
+}
+void dts_playback_seek_internal(DtsPlayback *p, double seconds) {
+  requestSeek(p, seconds, DTS_SEEK_INTERNAL);
+}
 void dts_playback_audio(DtsPlayback *p, int stream) {
-#ifdef NV_TPK
-  if (!p || stream < 0) return;
-#else
   if (!p || stream < 0 || p->external) return;
-#endif
   pthread_mutex_lock(&p->lock);
   if (!p->seek_dirty) p->target = p->presented;
-#ifdef NV_TPK
-#else
   p->audio_stream = stream; p->audio_dirty = 1;
+#ifdef NV_DTS_WEBOS_RECOVERY
+  interruptRefill(p);
+#endif
   p->status.buffer = (DtsBufferInfo){0};p->status.buffered_until = 0;
   pthread_cond_signal(&p->wake); pthread_mutex_unlock(&p->lock);
 }
 void dts_playback_audio_at(DtsPlayback *p, int stream, double seconds) {
-  if (!p || stream < 0 || p->external || !isfinite(seconds) || seconds >= 9e9) return;
+  if (!p || stream < 0 || !isfinite(seconds) || seconds >= 9e9) return;
   pthread_mutex_lock(&p->lock);
   if (!p->seek_dirty) p->target = seconds < 0 ? 0 : seconds;
-#endif
   p->audio_stream = stream; p->audio_dirty = 1;
+#ifdef NV_DTS_WEBOS_RECOVERY
+  interruptRefill(p);
+#endif
   p->status.buffer = (DtsBufferInfo){0};p->status.buffered_until = 0;
   pthread_cond_signal(&p->wake); pthread_mutex_unlock(&p->lock);
 }

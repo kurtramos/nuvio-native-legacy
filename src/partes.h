@@ -213,6 +213,9 @@ void partes_link_cancelar(void);
 // Liga (1) ou desliga (0) o Airlock do item `item` (torrent ou usenet). Um
 // pedido por vez; durante um em curso, o novo e ignorado.
 void partes_airlock_pedir(int usenet, int item, int ligar);
+// Airlock of an item as the lists read in this session saw it: 1 on, 0 off,
+// -1 not seen. Does not ask TorBox.
+int  partes_item_airlock(int usenet, int item);
 // 0 esperando, 1 feito (*ligado = o estado agora), -1 recusado (`detalhe` = a
 // frase do TorBox, vazia se nao houve resposta), -2 nada pedido. Quem le o 1
 // ou o -1 consome o resultado.
@@ -262,5 +265,16 @@ int  partes_disponivel(void);
 // fonte". 1 uma vez por escolha: `fonte` e a linha da folha, `l` a lista e
 // `k` o arquivo. 0 sem escolha, ou se a lista de fontes mudou por baixo.
 int  stream_partes_escolheu(int *fonte, PartesLista *l, int *k);
+// O mesmo, com a geracao da folha em que o arquivo foi escolhido
+// (stream_folha_marca na abertura dela; 0 = folha sem marca).
+int  stream_partes_escolheu_marca(int *fonte, PartesLista *l, int *k, unsigned *marca);
+#ifdef NV_SHOT_HOOKS
+// Capturas (sem rede): o link do arquivo pedido chega agora (vazio = falhou).
+void partes_shot_link(const char *url);
+void partes_shot_sem_rede(int sim);
+// Capturas: a escolha do arquivo `k` de `l` na linha `fonte`, como o OK na
+// modal faria (a lista e a geracao da folha aberta agora).
+int  stream_shot_partes_escolher(int fonte, const PartesLista *l, int k);
+#endif
 
 #endif

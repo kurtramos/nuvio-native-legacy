@@ -43,10 +43,6 @@ static Uint32 seekEm, seekEnvEm, seekRetryEm, bufferandoDesde, mkvRetryEm;
 static NvReconexao recon;
 static NvDvSonda mkvRetry;
 static void soLog(void) {}
-/* TorBox burn-in (tbqueima.h): never burned here. */
-static int tbq_ativo(void) { return 0; }
-static int tbq_audio_atual(void) { return 0; }
-static void tbq_fundo(double *a) { (void)a; }
 static int volume = 100, paradas, cargas, cargaAud = -9, cargaLeg = -9, pausas, cargaFalha;
 static char cargaLegUrl[1024];
 static void chamar(const char *m, const char *b, void (*cb)(void)) {
@@ -108,12 +104,15 @@ static void tocandoEm(double p) {
   seekEm = seekEnvEm = seekRetryEm = 0; recarregarPausa = -1; volume = 100;
   paradas = cargas = pausas = cargaFalha = 0;
   bindVivoT = 0; dtsAbre = 1; dtsInicios = 0; dtsPausado = -1; dtsPonto = -1;
+  dtsTentou = 0; dtsEstado = 0; dvRecuado = 0;
 }
 #define OK(c, msg) do { if (!(c)) { printf("FAIL: %s (line %d)\n", msg, __LINE__); return 1; } } while (0)
 int main(void) {
   /* 1. Home tocando: ponto, faixas, pipeline solto, relogio e barra no ponto. */
   tocandoEm(1234.5);
+  OK(!video_webos_retomando(), "idle playback is not resuming");
   OK(video_webos_fundo(-1.0, "window hidden") == 1, "suspends a playing VOD");
+  OK(video_webos_retomando(), "suspended session reports retomando");
   OK(paradas == 1 && !midia[0], "pipeline released on leaving");
   OK(fundoAlvo == 1234.5 && fundoAudio == 2 && fundoLeg == 1, "point and tracks kept");
   OK(video_webos_fundo(-1.0, "app to background") == 1 && paradas == 1, "second hide signal is a no-op");
@@ -122,13 +121,14 @@ int main(void) {
   video_webos_voltou("window shown"); video_webos_voltou("focus gained");
   OK(fundoVoltouPend == 1, "return noted once");
   fundoVoltouPend = 0; fundoComecar();
+  OK(video_webos_retomando(), "reopening session reports retomando");
   OK(video_webos_retomada_evento() == 1 && video_webos_retomada_evento() == 0, "event 1 once");
   OK(cargas == 1 && cargaAud == 2 && cargaLeg == 1 && posAoCarregar == 1234.5 && recarregarPausa == 1, "reload at the point, same tracks, paused");
   midiaChegou(); OK(volume == 0, "muted before play");
-  quadros(3); OK(fundoRet, "still reopening before loadCompleted");
+  quadros(3); OK(fundoRet && video_webos_retomando(), "still reopening before loadCompleted");
   carregou(7200); quadros(2); OK(fundoRet, "waits for seekDone");
   seekDone(); quadros(1);
-  OK(!fundoRet && volume == 100 && !tocando && posSeg == 1234.5, "landed paused at the point with sound back");
+  OK(!fundoRet && !video_webos_retomando() && volume == 100 && !tocando && posSeg == 1234.5, "landed paused at the point with sound back");
   /* 3. Play durante a reabertura: termina tocando. */
   tocandoEm(600); video_webos_fundo(-1.0, "window hidden"); fundoComecar();
   video_pausar(0);
@@ -191,6 +191,17 @@ int main(void) {
   OK(dtsInicios == 1 && cargas == 1 && recarregarPausa == 1 && posAoCarregar == 1800, "converter fallback reopens paused at the point");
   midiaChegou(); OK(volume == 0, "fallback load muted");
   carregou(7200); seekDone(); quadros(1); OK(!fundoRet && volume == 100 && posSeg == 1800, "fallback lands with sound back");
+  /* Titulo cuja conversao DTS ja caiu para o player da TV: volta pelo player
+   * da TV, sem tentar a conversao de novo (podia falhar outra vez e voltar
+   * tocando). Sem decisao ainda: decide de novo, como numa abertura. */
+  tocandoEm(900); dtsTentou = 1; dtsEstado = 3;   /* VIDEO_DTS_FALHOU no video.c */
+  video_webos_fundo(-1.0, "window hidden"); fundoComecar();
+  OK(!fundoEraDts && cargas == 1 && cargaAud == 2 && dtsTentou == 1 && dtsEstado == 3 && dtsInicios == 0,
+     "a title that already fell back from DTS stays on the TV player after Home");
+  midiaChegou(); carregou(7200); seekDone(); quadros(1);
+  OK(!fundoRet && !tocando && volume == 100 && posSeg == 900, "and lands paused at the point");
+  tocandoEm(900); video_webos_fundo(-1.0, "window hidden"); fundoComecar();
+  OK(dtsTentou == 0 && dtsEstado == 0 && cargas == 1, "a title with no DTS decision yet decides again like an open");
   /* 9. Intocados: trailer (sem reconexao), canal ao vivo, fonte que falhou, fim. */
   tocandoEm(10); reconPermitida = 0; OK(video_webos_fundo(-1.0, "window hidden") == 0 && paradas == 0, "trailer untouched");
   tocandoEm(10); modoLoad = 1; OK(video_webos_fundo(-1.0, "window hidden") == 0, "live untouched");

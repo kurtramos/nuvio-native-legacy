@@ -1,6 +1,7 @@
 /* Actual FFmpeg demux/Annex-B/seek path, with a local Range transport. */
 #include "../src/dts/dts_engine.h"
 #include "../src/dts/dv7.h"
+#include "../src/dts/dts_audio_codec.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,10 +26,15 @@ char *rede_baixar_trecho64_vigiado(const char *u,const char *h,int64_t s,int64_t
  (void)urgent;(void)idle;if(stalled)*stalled=0;
  return rede_baixar_trecho64_final(u,h,s,e,n,t,status,c,f,x);
 }
+char *rede_baixar_trecho64_vigiado_retry(const char *u,const char *h,int64_t s,int64_t e,long *n,
+ int64_t *t,int *status,volatile int *c,char *f,int *x,volatile int *urgent,unsigned idle,int *stalled,
+ void (*retry)(void *,int),void *arg) {
+ (void)retry;(void)arg;return rede_baixar_trecho64_vigiado(u,h,s,e,n,t,status,c,f,x,urgent,idle,stalled);
+}
 char *rede_baixar_trecho64_final(const char *u,const char *h,int64_t s,int64_t e,long *n,
                                int64_t *t,int *status,volatile int *c,char *final,int *cross) {
-  if(final) *final=0;
-  if(cross) *cross=0;
+  if(final)*final=0;
+  if(cross)*cross=0;
   return rede_baixar_trecho64_cab(u,h,s,e,n,t,status,c);
 }
 char *rede_baixar_trecho64_relato(const char *u,const char *h,int64_t s,int64_t e,long *n,
@@ -55,12 +61,6 @@ int rede_fluxo64(const char *url,const char *headers,int64_t start,
 static void check(DtsEngine *e,int r) {
   if (r<0) { fprintf(stderr,"%s\n",dts_engine_error(e)); abort(); }
 }
-static void check_dv(DtsEngine *e) {
-  const DtsMediaInfo *m=dts_engine_info(e);
-  assert(m->dovi_profile==8 && !m->dovi_el_present && m->dovi_rpu_present &&
-         m->dovi_bl_present && m->dovi_bl_compatibility_id==1);
-  assert(!strcmp(m->hdr,"DolbyVision"));
-}
 static uint8_t mapping_expected[8192];
 static size_t mapping_expected_size;
 static void mapping_expected_load(void) {
@@ -69,14 +69,32 @@ static void mapping_expected_load(void) {
 }
 static DtsEngine *mapping_engine_create(void) {
   DtsEngine *e=dts_engine_create();assert(e);
-#ifdef NV_DV7_MAPPING_TEST
   dts_engine_p7_mapping(e,getenv("NV_TEST_P7_MAPPING")!=NULL);
-#endif
   return e;
 }
+static int hdr10p_t35_payload(const uint8_t *p,size_t n) {
+  size_t i=0;
+  if(n<4 || p[i++]!=0xB5) return 0;
+  if(p[i]==0xFF) {
+    if(n<6) return 0;
+    i+=2;
+  }
+  return i+1<n && p[i]==0x00 && p[i+1]==0x3C;
+}
+static int sei_has_hdr10p(const uint8_t *p,size_t n) {
+  size_t at=2;
+  while(at<n) {
+    unsigned type=0,size=0,b;
+    do { if(at>=n) return 0; b=p[at++]; type+=b; } while(b==255);
+    do { if(at>=n) return 0; b=p[at++]; size+=b; } while(b==255);
+    if(size>n-at) return 0;
+    if(type==4 && hdr10p_t35_payload(p+at,size)) return 1;
+    at+=size;
+  }
+  return 0;
+}
 static int drain(DtsEngine *e) {
-  check_dv(e);
-  DtsFrame f; int r,video=0,audio=0,rpu=0;
+  DtsFrame f; int r,video=0,audio=0,rpu=0,hdr10p=0;
   int64_t last=INT64_MIN;
   while ((r=dts_engine_next(e,&f))>0) {
     if (f.kind==DTS_AUDIO) { audio++; assert(f.size>0); continue; }
@@ -88,6 +106,7 @@ static int drain(DtsEngine *e) {
       assert(end-begin>=2);
       int type=(f.data[begin]>>1)&63;
       assert(type!=63 && !(f.data[begin]&1) && !(f.data[begin+1]>>3));
+      if ((type==39 || type==40) && sei_has_hdr10p(f.data+begin,end-begin)) hdr10p++;
       if (type==62) {
         rpu++;
         if(mapping_expected_size)assert(end-begin==mapping_expected_size && !memcmp(f.data+begin,mapping_expected,mapping_expected_size));
@@ -97,13 +116,13 @@ static int drain(DtsEngine *e) {
   }
   check(e,r);
   assert(video && audio && rpu==video);
+  assert(!hdr10p);   /* #645: a converted hybrid P7 keeps DV, not HDR10+ */
   return video;
 }
 int main(int argc,char **argv) {
-  const char *workers=getenv("NV_TEST_HTTP_WORKERS");
-  if(workers)dts_engine_set_http_workers(atoi(workers));
-  assert(argc==4);mapping_expected_load();
-  DtsEngine *e=mapping_engine_create(); assert(e);
+  assert(argc==4);
+  mapping_expected_load();
+  DtsEngine *e=mapping_engine_create();
   dts_engine_allow_p7(e,1); dts_engine_dv(e,1); check(e,dts_engine_open(e,argv[1],"",-1,0,0));
   check_dv(e);
   assert(!strcmp(dts_engine_info(e)->audio_codec,"eac3"));
@@ -137,57 +156,62 @@ int main(int argc,char **argv) {
   puts("DV7 TrueHD: real 5.1 decode to AAC/AC3, seek, EAC3 return and initial selection retain P8.1 RPU; no DTS core fallback");
 #endif
   dts_engine_destroy(e);
-#ifdef NV_DV_FIXED_AUDIO_TEST
-  // Real AC3 2.0/5.1, EAC3 2.0, DTS and TrueHD 5.1 all produce identical
-  // output parameters from the FIRST Load. Still require P8.1 RPU on every
-  // picture, decoded audio, correct track metadata, seek and bounded cache.
-  for(int mode=1;mode<=2;mode++) {
-    e=mapping_engine_create();assert(e);
-    dts_engine_allow_p7(e,1);dts_engine_dv(e,1);dts_engine_dv_audio(e,mode);
-    dts_engine_set_ahead_mib(128);
-    dts_engine_set_ac3(mode==1); // Fixed mode is independent of DTS preference.
-    check(e,dts_engine_open(e,argv[1],"",7,0,0));
-    for(int pass=0;pass<2;pass++) for(int track=1;track<=7;track++) {
-      check(e,dts_engine_audio(e,track,0,0));
-      const DtsMediaInfo *m=dts_engine_info(e);
-      assert(!strcmp(m->audio_codec,mode==2?"ac3":"aac"));
-      assert(m->channels==(mode==2?6:2) && m->sample_rate==48000);
-      assert(m->audio_stream==track && m->n_tracks==8);
-      assert(!strcmp(m->tracks[5].codec,"ac3") && m->tracks[5].channels==6);
-      assert(!strcmp(m->tracks[6].codec,"ac3") && m->tracks[6].channels==2);
-      assert(!strcmp(m->tracks[7].codec,"ac3") && m->tracks[7].channels==1);
-      assert(drain(e)==20);check(e,dts_engine_seek(e,.4));assert(drain(e)>0);
-      DtsBufferInfo b={0};dts_engine_buffer_info(e,&b);
-      // v12 counts the active 4 MiB range as well as the 128 MiB queue.
-      assert(b.capacity_bytes==33*(4*1048576LL-1) && b.ready_bytes<=b.capacity_bytes);
-    }
-    dts_engine_cancel(e);DtsFrame cancelled;
-    assert(dts_engine_next(e,&cancelled)<0);dts_engine_destroy(e);
-  }
-  // Setter cannot enable conversion on a non-DV path, and invalid mode is off.
-  dts_engine_set_ac3(0);
-  e=mapping_engine_create();dts_engine_allow_p7(e,1);dts_engine_dv_audio(e,2);
-  check(e,dts_engine_open(e,argv[1],"",3,0,0));
-  assert(!strcmp(dts_engine_info(e)->audio_codec,"aac") && dts_engine_info(e)->channels==2);
+  /* #645 exact hybrid smoke: single-layer P8 with HDR10+ SEI needs no P7
+   * conversion; the DV output path itself strips only the HDR10+ message. */
+  e=mapping_engine_create(); dts_engine_dv(e,1);
+  check(e,dts_engine_open(e,argv[3],"",-1,0,0));
+  m=dts_engine_info(e);
+  assert(m->dovi_profile==8 && m->dovi_rpu_present && m->dovi_bl_present);
+  assert(drain(e)==20);
   dts_engine_destroy(e);
-  e=mapping_engine_create();dts_engine_dv(e,1);dts_engine_allow_p7(e,1);dts_engine_dv_audio(e,99);
-  check(e,dts_engine_open(e,argv[1],"",1,0,0));
-  assert(!strcmp(dts_engine_info(e)->audio_codec,"eac3") && drain(e)==20);
-  dts_engine_destroy(e);dts_engine_set_ac3(0);dts_engine_set_ahead_mib(0);
-  puts("Fixed DV audio: real AC3/EAC3/DTS/TrueHD, stereo/surround, repeated switching/seeking, unchanged bounded cache, opt-in and cancellation passed");
-#endif
+  puts("[dv7-hybrid] P7/P8 output: RPU retained, HDR10+ SEI absent");
+  if(getenv("NV_DV7_HYBRID_ONLY")) return 0;
   e=mapping_engine_create(); dts_engine_allow_p7(e,1); dts_engine_dv(e,1);
   check(e,dts_engine_open(e,argv[2],"",-1,0,0));
   DtsFrame f; int r;
   while ((r=dts_engine_next(e,&f))>0) {}
   assert(r<0 && strstr(dts_engine_error(e),"DV7 RPU conversion failed"));
   dts_engine_destroy(e);
-  e=mapping_engine_create();assert(e);dts_engine_dv(e,1);
-  mapping_expected_size=0;
-  dts_engine_allow_p7(e,0); // Native MP4 P8 requires no P7 conversion.
-  check(e,dts_engine_open(e,argv[3],"",-1,0,0));check_dv(e);
-  assert(drain(e)==20);check(e,dts_engine_seek(e,.4));assert(drain(e)>0);
-  check(e,dts_engine_seek(e,0));assert(drain(e)==20);dts_engine_destroy(e);
-  puts("DV7 engine: actual MKV + FFmpeg + P8.1 output, audio passthrough/DTS switching, repeated seek with retained DV metadata corrupt-RPU fallback and native P8 MP4 passthrough/seek passed.");
+  /* Real TrueHD 5.1 packets, fixed output across EAC3/TrueHD/AC3, and seek.
+   * Reopen is this branch's existing audio-switch API. */
+  for (int fixed=0; fixed<=2; fixed++) {
+    e=mapping_engine_create(); dts_engine_allow_p7(e,1); dts_engine_dv(e,1);
+    dts_engine_audio_route(e,1,fixed,0);
+    for (int track=1; track<=3; track++) {
+      check(e,dts_engine_open(e,argv[1],"",track,1,0));
+      m=dts_engine_info(e);
+      const char *expected=fixed==2?"ac3":fixed || track==2?"aac":track==1?"eac3":"ac3";
+      assert(!strcmp(m->audio_codec,expected));
+      assert(m->channels==(fixed==2?6:2));
+      assert(drain(e)==20 && !dts_engine_has_core(e));
+      check(e,dts_engine_seek(e,.4)); assert(drain(e)>0);
+    }
+    /* Off forbids TrueHD even after a previous successful conversion. */
+    dts_engine_audio_route(e,1,fixed,1);
+    assert(dts_engine_open(e,argv[1],"",2,0,0)<0);
+    dts_engine_destroy(e);
+  }
+  /* DTS: converted by default; with the TV declaring DTS ("Original"), the DV
+   * path passes the stream untouched (native, not converted); Off rejects. */
+  e=mapping_engine_create(); dts_engine_allow_p7(e,1); dts_engine_dv(e,1);
+  dts_engine_audio_route(e,1,0,0);
+  check(e,dts_engine_open(e,argv[1],"",4,1,0));
+  assert(!strcmp(dts_engine_info(e)->audio_codec,"aac") && drain(e)==20);
+  dts_engine_audio_route(e,1,0,NV_DTS_ROUTE_NATIVE);
+  check(e,dts_engine_open(e,argv[1],"",4,1,0));
+  m=dts_engine_info(e);
+  assert(!strcmp(m->audio_codec,"dts") && m->channels==6);
+  { DtsFrame f; int audio=0,sync=1;
+    while ((r=dts_engine_next(e,&f))>0) if (f.kind==DTS_AUDIO) {
+      audio++; sync=sync && f.size>=4 && f.data[0]==0x7f && f.data[1]==0xfe && f.data[2]==0x80 && f.data[3]==0x01; }
+    assert(audio>5 && sync); }
+  check(e,dts_engine_seek(e,.4)); assert(drain(e)>0);
+  /* Fixed DV audio wins over native DTS. */
+  dts_engine_audio_route(e,1,2,NV_DTS_ROUTE_NATIVE);
+  check(e,dts_engine_open(e,argv[1],"",4,1,0)); assert(!strcmp(dts_engine_info(e)->audio_codec,"ac3"));
+  dts_engine_audio_route(e,1,0,1);
+  assert(dts_engine_open(e,argv[1],"",4,0,0)<0);
+  dts_engine_destroy(e);
+  puts("DV7 engine: real TrueHD/fixed audio, Off, native/converted DTS, P8.1 RPU, seek and corrupt-RPU fallback passed.");
   return 0;
 }

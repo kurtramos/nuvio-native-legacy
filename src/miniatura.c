@@ -1,7 +1,10 @@
-// SEEK-BAR THUMBNAILS MADE ON THE DEVICE (Samsung .tpk, LG webOS, Android;
-// miniplat.h). Replaces the Seekr API there: it serves the same seekr_* calls
-// player.c and ajustes.c already make (seekr.h), so the drawing code stays as
-// it is. seekr.c and seekrquota.c are not built into those targets.
+// SEEK-BAR THUMBNAILS MADE ON THE DEVICE (Samsung .tpk 6+ and LG webOS;
+// miniplat.h). Ported from PR 680's src/miniatura.c, adapted to the provider
+// interface of seekr.h (SeekrProvedor): the player and Ajustes keep calling
+// the same seekr_* entry points, and seekr.c forwards to this provider when
+// the setting "Provedor das miniaturas" is "No aparelho". The .wgt
+// (WebAssembly), the desktop, the NuvioTpk40 (no FFmpeg) and packages without
+// the DTS FFmpeg keep the Seekr providers.
 //
 // While a title plays, a low-priority thread makes 320x180 JPEGs from the
 // nearest keyframes (miniatura_motor.c). One picture every 10 s for every file
@@ -14,6 +17,18 @@
 // While a slot is not made yet, the seek bar shows the nearest made tile
 // (up to 5 min away) with ITS own time, dimmed as "still loading".
 //
+<<<<<<< 2a6f33c22
+||||||| 20df29935
+=======
+// The whole feature only exists where the device can take it: the package
+// must link the motor's FFmpeg (decoders + MJPEG encoder + mpegts demuxer —
+// mini_motor_tem_ferramentas) AND memory must be enough by the SAME rule as
+// the TV guide (memoria.h / epg_memoria_eh_baixa: forced Baixa, or Auto with
+// unknown or <= 2048 MB RAM = off; __EMSCRIPTEN__ Auto = always off —
+// miniatura_tv_capaz). The RAM source is the one of ajEpgMemoriaAplicar:
+// tex_orcamento_info(), fallback SDL_GetSystemRAM().
+//
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // BLACK BARS (owner 27/11, every title): each tile finds the bars painted into
 // its own frame (miniatura_motor.c barEixo), cuts them and fills the 16:9 box;
 // a frame that fills the picture is left whole. Sets are saved as "-c" files.
@@ -56,11 +71,16 @@
 #include "miniplat.h"
 #include "mediaurl.h"
 
-#ifdef NV_MINIATURAS
+#if defined(NV_MINIATURAS) && !defined(NV_ANDROID)
+#define NV_MINIATURA_TV 1
+#endif
+
+#ifdef NV_MINIATURA_TV
+#include "memoria.h"
 #include "miniatura_motor.h"
+#include "miniatura_progress.h"
+#include "ajustes.h"
 #include "rede.h"
-#include "streams.h"
-#include "partes.h"
 #include "video.h"
 #include "gfx.h"
 #include "jpegrapido.h"
@@ -79,6 +99,12 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include "dados.h"
+
+// The engine needs FFmpeg: the .tpk 6+ and LG link it for the DTS converter
+// (NV_DTS_FFMPEG). NuvioTpk40 and packages without it keep only the five
+// exports at the bottom, all inert (the provider is NULL, "No aparelho" never
+// appears, the milestone pill stays quiet).
+#if defined(NV_DTS_FFMPEG)
 
 #define BASE_MS 5000L              // one slot every 5 s; the 10 s grid uses every second one
 #define DEZ 2                      // slots per 10 s
@@ -112,14 +138,14 @@ static int estN, estAdiadas, estCheio; static double estMs, estPior;
 typedef struct { unsigned char *jpg; int n; long pts; } Tile;
 
 // One title. The display and the worker both hold a reference; the worker
-// keeps its own after the title is switched off, so it can still save the set
-// to Drive, and frees it last.
+// keeps its own after the title is switched off and frees it last.
 typedef struct {
   unsigned g;
   int refs;
   Tile *tiles; unsigned char *falhas; int n;   // n slots of BASE_MS
   int passo;                 // DEZ = 10 s grid (the only one now), 0 = not decided yet
   int feitos, novos;
+  int completo;              // the worker went through the whole grid
   long dur;
   volatile int parar;
   int vivo;                  // the worker thread is running
@@ -129,9 +155,10 @@ static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static int estado = SEEKR_DESLIGADO;
 static unsigned geracao;
 static Job *job;                 // the title being shown (NULL = none)
-static char urlAtual[NV_MEDIA_URL_MAX];      // its link (identity: video_url_atual)
+static char urlAtual[4096];      // its link (identity: SeekrFonte.url)
 static long durAtual;
-static Uint32 batida;            // last seekr_pedir: the player still shows this title
+static Uint32 batida;            // last pedir: the player still shows this title
+static MiniProgress progresso;   // the player pill milestones (mini_progress)
 
 static long alvoScrub = -1; static Uint32 alvoTick;
 #ifdef NV_ANDROID
@@ -182,6 +209,31 @@ static void hwPedir(const char *imdb, int t, int e, long durMs, const char *url)
 // of playback. capFim[i] is where chapter i ends (the next start, or the end).
 static long capIni[CAP_MAX], capFim[CAP_MAX]; static int nCap;
 
+// VIDEO STATE PUBLISHED BY THE PLAYER THREAD (NV_MINIATURA_SNAP marks this
+// revision for the white-box fixture). prov_pedir copies the fields of the
+// SeekrFonte the player already builds every tick; the worker reads ONLY this
+// copy — it never calls video_* / ajustes_* itself: off the player thread
+// some of those calls mutate shared state (video_pos() on the TPK can clear
+// posReconLeg, which the reconnect logic owns) and the ajustes reads are
+// unsynchronized. Guarded by mu; the worker takes it through estCopia().
+typedef struct {
+  long playheadMs;          // SeekrFonte.playheadMs (video_pos on the player thread)
+  int pronto;               // video_pronto()
+  int tocando;              // video_tocando()
+  unsigned bufferandoMs;    // video_bufferando_ms()
+  int dts;                  // video_dts_estado()
+  int largura;              // ajustes_miniatura_largura()
+  double bufferFim;         // video_buffer_fim()
+  int reabrindo;            // playerReabrindo(): reconnecting / reopening the same source
+} MiniEst;
+static MiniEst videoEst;
+#define NV_MINIATURA_SNAP 1
+static MiniEst estCopia(void) {
+  MiniEst e;
+  pthread_mutex_lock(&mu); e = videoEst; pthread_mutex_unlock(&mu);
+  return e;
+}
+
 // Caller holds mu.
 static void soltarJob(Job *j) {
   if (!j || --j->refs > 0) return;
@@ -190,21 +242,31 @@ static void soltarJob(Job *j) {
 }
 
 // ------------------------------------------------------------------ helpers
+// Device probes. NV_MINIATURA_MEM_KB / NV_MINIATURA_RAM_MB replace the reads
+// (host tests only): the values must be arbitrary expressions the test owns.
 static long memDisponivelKB(void) {
+#ifdef NV_MINIATURA_MEM_KB
+  return (NV_MINIATURA_MEM_KB);
+#else
   FILE *f = fopen("/proc/meminfo", "r");
   char l[128]; long v = -1;
   if (!f) return -1;
   while (fgets(l, sizeof l, f)) if (!strncmp(l, "MemAvailable:", 13)) { v = atol(l + 13); break; }
   fclose(f);
   return v;
+#endif
 }
 static long memTotalMB(void) {
+#ifdef NV_MINIATURA_RAM_MB
+  return (NV_MINIATURA_RAM_MB);
+#else
   FILE *f = fopen("/proc/meminfo", "r");
   char l[128]; long v = -1;
   if (!f) return -1;
   while (fgets(l, sizeof l, f)) if (!strncmp(l, "MemTotal:", 9)) { v = atol(l + 9) / 1024; break; }
   fclose(f);
   return v;
+#endif
 }
 static int nucleos(void) { long n = sysconf(_SC_NPROCESSORS_ONLN); return n > 0 ? (int)n : 1; }
 static long rssKB(void) {
@@ -215,7 +277,13 @@ static long rssKB(void) {
   fclose(f);
   return v;
 }
-static void dormirJ(Job *j, int ms) { while (ms > 0 && !j->parar) { int p = ms < 100 ? ms : 100; usleep((useconds_t)p * 1000); ms -= p; } }
+// The stop flag is the only job field the worker polls WITHOUT the mutex (the
+// engine and the network layer take it as `volatile int *`). Keep the field a
+// plain int for those pointers, but make our own accesses atomic so the stop
+// edge is a real happens-before (TSan-clean) and the worker never reads a
+// half-written flag.
+static int jobParar(const Job *j) { return __atomic_load_n(&j->parar, __ATOMIC_ACQUIRE); }
+static void dormirJ(Job *j, int ms) { while (ms > 0 && !jobParar(j)) { int p = ms < 100 ? ms : 100; usleep((useconds_t)p * 1000); ms -= p; } }
 
 #if defined(NV_DTS_FFMPEG) || defined(NV_MINI_FFMPEG)
 // ------------------------------------------------------------------ pack (the set kept on this TV)
@@ -289,10 +357,15 @@ static int cacheDir(char *out, size_t n) {
 static int cacheNome(const char *fp, char *out, size_t n) {
   char d[600];
   if (!fp[0] || !cacheDir(d, sizeof d)) return 0;
+<<<<<<< 2a6f33c22
 #ifdef NV_ANDROID
   { int w = larguraCpu();                         // sets of another size never mix: 320 keeps the old name
     if (w != 320) { snprintf(out, n, "%s/%.32s-w%d-c.nvmt", d, fp, w); return 1; } }
 #endif
+||||||| 20df29935
+  snprintf(out, n, "%s/%.32s.nvmt", d, fp);
+=======
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   // "-c": tiles with black bars cut (owner 27/11); sets saved before are never mixed in and age out (cacheAparar).
   snprintf(out, n, "%s/%.32s-c.nvmt", d, fp);
   return 1;
@@ -430,25 +503,24 @@ static int proximo(const Job *j, long phMs, int *classe) {
   return -1;
 }
 
-// The grid for this file (see the top of the file).
-static int gradeDe(const MiniInfo *i, long durMs, const char **porque) {
-  (void)i; (void)durMs;
+// The grid for this file (see the top of the file). 2.0.9: 10 s for every
+// file; `ramMB` stays in the signature for the callers of 2.1.
+static int gradeDe(const MiniInfo *i, long durMs, long ramMB, const char **porque) {
+  (void)i; (void)durMs; (void)ramMB;
   *porque = "10 s for every file";
   return DEZ;
 }
 
 typedef struct {
   Job *j;
-  char url[NV_MEDIA_URL_MAX], cab[2048];
+  char url[4096], cab[2048];
+  char nome[512]; uint64_t bytes;
+  char imdb[24]; int t, e;
 } Trabalho;
 
-// The engine needs FFmpeg: the .tpk 6+ and LG link it for the DTS converter
-// (NV_DTS_FFMPEG), Android links a thumbnail-only build (NV_MINI_FFMPEG,
-// tools/android/ffmpeg-miniaturas.sh). NuvioTpk40 has none.
-#if defined(NV_DTS_FFMPEG) || defined(NV_MINI_FFMPEG)
 // ------------------------------------------------------------------ source reader
 typedef struct {
-  char url[NV_MEDIA_URL_MAX], cab[2048], final[NV_MEDIA_URL_MAX];
+  char url[4096], cab[2048], final[4096];
   int cruzou;                    // the redirect left the original origin: no headers
   int64_t total;
   int falhas;
@@ -457,9 +529,9 @@ typedef struct {
 
 static long lerFonte(void *u, int64_t ini, int64_t fim, unsigned char *dst) {
   Leitor *l = u;
-  for (int tent = 0; tent < 3 && !l->j->parar; tent++) {
+  for (int tent = 0; tent < 3 && !jobParar(l->j); tent++) {
     long n = 0; int64_t total = -1; int st = 0, cross = 0;
-    char fin[NV_MEDIA_URL_MAX] = "";
+    char fin[4096] = "";
     const char *url = l->final[0] ? l->final : l->url;
     const char *cab = l->final[0] && l->cruzou ? "" : l->cab;
     char *b = rede_baixar_trecho64_final(url, cab, ini, fim, &n, &total, &st, &l->j->parar, fin, &cross);
@@ -501,7 +573,7 @@ static void *trabalhar(void *u) {
   // One decoding thread: on the TV 2-3 threads were no faster while the player
   // decodes 4K (tests 22/10) and cost more memory.
   const int threads = 1;
-  int seguidas = 0, feitosAqui = 0;
+  int seguidas = 0, feitosAqui = 0, esgotou = 0;
   unsigned long somaMs = 0;
   unsigned janela[8]; int nJanela = 0, iJanela = 0;   // last tiles timed without DTS
   Uint32 ultimaPausaLog = 0; int pausasCaladas = 0;
@@ -515,11 +587,11 @@ static void *trabalhar(void *u) {
   snprintf(l->cab, sizeof l->cab, "%s", w->cab);
 
   // Let the player settle first.
-  for (int k = 0; k < 30 && !j->parar && !video_pronto(); k++) dormirJ(j, 500);
+  for (int k = 0; k < 30 && !jobParar(j) && !estCopia().pronto; k++) dormirJ(j, 500);
   dormirJ(j, 500);
-  if (j->parar) goto fim;
+  if (jobParar(j)) goto fim;
 
-  // The source's size: one small read at the head (the demuxer reads it next anyway).
+  // Fingerprint: two 64 KiB reads (diagnostico, identidade sem a URL).
   {
     unsigned char *cab = malloc(65536);
     unsigned char *cau = cab ? malloc(65536) : NULL;
@@ -533,7 +605,8 @@ static void *trabalhar(void *u) {
     fflush(stdout);
     if (fp[0] && !j->parar) cacheCarregar(j, fp);
   }
-  if (j->parar) goto fim;
+
+  if (jobParar(j)) goto fim;
   if (l->total <= 0) { printf("[miniatura] stopped: source size unknown\n"); goto semPrevia; }
 
   m = mini_motor_abrir(lerFonte, l, l->total, erro, sizeof erro);
@@ -546,9 +619,18 @@ static void *trabalhar(void *u) {
 #endif
     mini_motor_config(m, &cfg); }
   {
+    // "Tamanho das miniaturas" (AJ_MINIATURA_RES): 0 keeps the 320-wide motor
+    // default; the bigger tiles cost more decode and memory per slot.
+    MiniConfig cfg;
+    mini_motor_config_padrao(&cfg);
+    cfg.larguraSaida = estCopia().largura;
+    cfg.corte = 1;   // black bars cut, every tile fills the 16:9 box (2.0.9, owner 27/11, all titles)
+    mini_motor_config(m, &cfg);
+  }
+  {
     const MiniInfo *i = mini_motor_info(m);
     const char *porque = "";
-    int ps = gradeDe(i, j->dur, &porque);
+    int ps = gradeDe(i, j->dur, memTotalMB(), &porque);
     pthread_mutex_lock(&mu);
     j->passo = ps;
     pthread_mutex_unlock(&mu);
@@ -558,31 +640,45 @@ static void *trabalhar(void *u) {
     fflush(stdout);
   }
 
-  while (!j->parar) {
+  while (!jobParar(j)) {
     // Pauses: the player is not showing this title, or is buffering / opening.
-    if ((Sint32)(SDL_GetTicks() - batida) > 6000) { mini_motor_soltar_decoder(m); dormirJ(j, 500); continue; }
-    if (video_bufferando_ms() > 0 || !video_pronto() || playerReabrindo()) {
-      if (playerReabrindo()) reabriuEm = SDL_GetTicks() | 1u;
+    // (batida is written by pedir on the calling thread: atomic edge, the field
+    // itself stays a plain Uint32.)
+    if ((Sint32)(SDL_GetTicks() - __atomic_load_n(&batida, __ATOMIC_ACQUIRE)) > 6000) { mini_motor_soltar_decoder(m); dormirJ(j, 500); continue; }
+    // Pauses: not ready yet, buffering/opening, paused by the control, or the
+    // player reconnecting/reopening the same source (2.0.9: and for 8 s after).
+    // The worker yields the decoder exactly like it does while buffering.
+    MiniEst e = estCopia();
+    if (!e.pronto || e.bufferandoMs > 0 || !e.tocando || e.reabrindo) {
+      if (e.reabrindo) reabriuEm = SDL_GetTicks() | 1u;
       mini_motor_soltar_decoder(m); dormirJ(j, 700); continue;
     }
     if (reabriuEm && SDL_GetTicks() - reabriuEm < ASSENTAR_MS) { dormirJ(j, 500); continue; }
     reabriuEm = 0;
-    // Memory before every frame.
+    // Memory before every frame. The cost is what the decoder really holds
+    // (2.0.9, owner 26/11): a warm decoder needs a few MB more, opening it
+    // costs what it held last time; MemAvailable swings (the DTS converter's
+    // segments) are not the tile's cost.
     long disp = memDisponivelKB();
     long precisa = (long)(mini_motor_memoria(m, threads) / 1024);
-    if (disp >= 0 && disp < PISO_KB + precisa) {
-      int dts = video_dts_estado() == VIDEO_DTS_PREPARANDO || video_dts_estado() == VIDEO_DTS_CONVERTIDO;
-      // Under the floor itself the decoder's memory goes back to the TV; above
-      // it the decoder stays open (reopening costs its whole set again).
+    // Unreadable MemAvailable blocks the frame too: never decode blind.
+    if (disp < 0 || disp < PISO_KB + precisa) {
+      int dts = e.dts == VIDEO_DTS_PREPARANDO || e.dts == VIDEO_DTS_CONVERTIDO;
+      // Under the floor itself (or unreadable) the decoder's memory goes back
+      // to the TV; above it the decoder stays open (reopening costs its whole set again).
       MiniDecMem dm; mini_motor_decoder_mem(m, &dm);
-      int fecha = disp < PISO_KB && dm.aberto;
-      if (fecha) mini_motor_soltar_decoder(m);
+      int fecha = (disp < 0 || disp < PISO_KB) && dm.aberto;
+      if (disp < 0 || disp < PISO_KB) mini_motor_soltar_decoder(m);
       // One line when it starts, then at most one every 30 s.
       if (!ultimaPausaLog || SDL_GetTicks() - ultimaPausaLog > 30000) {
-        printf("[miniatura] paused: low memory (free %ld MB, next tile needs %ld MB + floor %ld MB, decoder %s%s)%s\n",
-               disp / 1024, precisa / 1024, PISO_KB / 1024,
-               fecha ? "closed" : dm.aberto ? "kept open" : "not open",
-               dts ? ", DTS converting" : "", pausasCaladas ? ", still waiting" : "");
+        if (disp < 0)
+          printf("[miniatura] paused: free memory unreadable (next tile needs %ld MB + floor %ld MB%s)\n",
+                 precisa / 1024, PISO_KB / 1024, dts ? ", DTS converting" : "");
+        else
+          printf("[miniatura] paused: low memory (free %ld MB, next tile needs %ld MB + floor %ld MB, decoder %s%s)%s\n",
+                 disp / 1024, precisa / 1024, PISO_KB / 1024,
+                 fecha ? "closed" : dm.aberto ? "kept open" : "not open",
+                 dts ? ", DTS converting" : "", pausasCaladas ? ", still waiting" : "");
         fflush(stdout);
         ultimaPausaLog = SDL_GetTicks(); pausasCaladas = 0;
       } else pausasCaladas++;
@@ -606,7 +702,8 @@ static void *trabalhar(void *u) {
     }
     // The film first: a short buffer (where the player tells it) waits,
     // unless someone is scrubbing and waiting for that picture.
-    { double bf = video_buffer_fim(), pos = video_pos();
+    { MiniEst eb = estCopia();
+      double bf = eb.bufferFim, pos = eb.playheadMs / 1000.0;
       int scrub;
       pthread_mutex_lock(&mu); scrub = alvoScrub >= 0 && (Sint32)(SDL_GetTicks() - alvoTick) < 4000; pthread_mutex_unlock(&mu);
       if (bf > 0.5 && bf - pos < 8.0 && !scrub) { dormirJ(j, 500); continue; } }
@@ -616,7 +713,7 @@ static void *trabalhar(void *u) {
       if (nv - novosSalvos >= 120 && fp[0]) { cacheSalvar(j, fp); novosSalvos = nv; } }   // failed: next try 120 tiles on
 
     int classe = 0, k, k2 = -1, c2 = 0;
-    long ph = (long)(video_pos() * 1000.0);
+    long ph = e.playheadMs;
     pthread_mutex_lock(&mu);
     k = proximo(j, ph, &classe);
     if (k >= 0) {
@@ -631,7 +728,7 @@ static void *trabalhar(void *u) {
     pthread_mutex_unlock(&mu);
     // Nothing to make now: done, or (a slow device) waiting for a scrub point
     // or a chapter list; the decoder's memory is let go meanwhile.
-    if (k < 0) { if (!limitado) break; mini_motor_soltar_decoder(m); dormirJ(j, 700); continue; }
+    if (k < 0) { if (!limitado) { esgotou = 1; break; } mini_motor_soltar_decoder(m); dormirJ(j, 700); continue; }
     long alvo = k * BASE_MS;
     if (alvo > j->dur - 1) alvo = j->dur - 1;
     {
@@ -662,7 +759,7 @@ static void *trabalhar(void *u) {
     unsigned char *jpg = NULL; int nj = 0; MiniQuadro q;
     long antes = memDisponivelKB();
     if (mini_motor_quadro(m, alvo, tol, threads, &j->parar, &jpg, &nj, &q, erro, sizeof erro) < 0) {
-      if (j->parar) break;
+      if (jobParar(j)) break;
       printf("[miniatura] slot %d (%lds) failed: %s\n", k, alvo / 1000, erro); fflush(stdout);
       pthread_mutex_lock(&mu); j->falhas[k]++; pthread_mutex_unlock(&mu);
       if (++seguidas >= 3) {
@@ -683,7 +780,7 @@ static void *trabalhar(void *u) {
     pthread_mutex_unlock(&mu);
     free(jpg);
     feitosAqui++; somaMs += q.totalMs;
-    { int de = video_dts_estado();   // timed only when DTS is not converting
+    { int de = estCopia().dts;   // timed only when DTS is not converting (the player's copy)
       if (de != VIDEO_DTS_PREPARANDO && de != VIDEO_DTS_CONVERTIDO) {
         janela[iJanela] = q.totalMs; iJanela = (iJanela + 1) % 8; if (nJanela < 8) nJanela++; } }
     // One line per tile while the first window fills, then one every 20.
@@ -725,6 +822,13 @@ static void *trabalhar(void *u) {
     printf("[miniatura] crop: %d tiles, seen %d, uneven %d, dark kept usual bars %d, dark not cut %d\n",
            corteTiles, corteN[1], corteN[2], corteN[3], corteN[4]);
   }
+<<<<<<< 2a6f33c22
+||||||| 20df29935
+=======
+  pthread_mutex_lock(&mu);
+  if (esgotou && j->feitos > 0) j->completo = 1;
+  pthread_mutex_unlock(&mu);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   goto fim;
 semPrevia:
   pthread_mutex_lock(&mu);
@@ -742,25 +846,25 @@ fim:
   free(w);
   return NULL;
 }
-#else
-// Built without FFmpeg (NV_TPK40_SEM_FFMPEG=1 / NV_TPK_SEM_DTS=1): nothing can be decoded.
-static void *trabalhar(void *u) {
-  Trabalho *w = u;
-  pthread_mutex_lock(&mu);
-  if (w->j == job) estado = SEEKR_SEM_PREVIA;
-  w->j->vivo = 0;
-  soltarJob(w->j);
-  pthread_mutex_unlock(&mu);
-  free(w);
-  return NULL;
-}
-#endif
 
 // ------------------------------------------------------------------ title lifecycle
-void seekr_pedir(const char *imdb, int t, int e, long durMs) {
-  const char *url = video_url_atual();
+static void texSoltar(void);
+static void prov_desligar(void);
+// Caller holds mu. Every heartbeat republishes what the worker may use
+// (player thread read).
+static void estadoPublicar(const SeekrFonte *f) {
+  __atomic_store_n(&batida, SDL_GetTicks(), __ATOMIC_RELEASE);
+  videoEst.playheadMs = f->playheadMs;
+  videoEst.pronto = f->pronto; videoEst.tocando = f->tocando;
+  videoEst.bufferandoMs = f->bufferandoMs; videoEst.dts = f->dts;
+  videoEst.largura = f->larguraMiniatura;
+  videoEst.bufferFim = f->bufferFimSeg;
+  videoEst.reabrindo = playerReabrindo();
+}
+static void prov_pedir(const SeekrFonte *f) {
   Trabalho *w;
   Job *j;
+<<<<<<< 2a6f33c22
   pthread_t f;
   // Tizen 4-5.5 (NuvioTpk40) makes thumbnails too since 25/11 (owner): those
   // TVs are the ones the slow-TV limit (top of the file) is for.
@@ -794,34 +898,46 @@ void seekr_pedir(const char *imdb, int t, int e, long durMs) {
   }
   if (hwTitulo) { hwPedir(imdb, t, e, durMs, url); return; }
 #endif
+||||||| 20df29935
+  pthread_t f;
+  // Tizen 4-5.5 (NuvioTpk40) makes thumbnails too since 25/11 (owner): those
+  // TVs are the ones the slow-TV limit (top of the file) is for.
+  if (!url || !*url) return;
+=======
+  pthread_t ft;
+  if (!f || !f->url || !*f->url) return;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   pthread_mutex_lock(&mu);
-  batida = SDL_GetTicks();
+  estadoPublicar(f);
   // Same title still on screen: only the heartbeat.
-  if (urlAtual[0] && !strcmp(urlAtual, url) && labs(durAtual - durMs) < 3000) { pthread_mutex_unlock(&mu); return; }
+  if (urlAtual[0] && !strcmp(urlAtual, f->url) && labs(durAtual - f->durMs) < 3000) { pthread_mutex_unlock(&mu); return; }
   pthread_mutex_unlock(&mu);
-  seekr_desligar();                        // the previous title's worker saves its set and ends
+  prov_desligar();                        // the previous title's worker ends
   pthread_mutex_lock(&mu);
-  snprintf(urlAtual, sizeof urlAtual, "%s", url);
-  durAtual = durMs;
-  batida = SDL_GetTicks();
-  if (!strncmp(url, "http://127.0.0.1", 16) || strstr(url, ".m3u8") || durMs < 60000) {
+  snprintf(urlAtual, sizeof urlAtual, "%s", f->url);
+  durAtual = f->durMs;
+  __atomic_store_n(&batida, SDL_GetTicks(), __ATOMIC_RELEASE);
+  if (!strncmp(f->url, "http://127.0.0.1", 16) || strstr(f->url, ".m3u8") || f->durMs < 60000) {
     estado = SEEKR_SEM_PREVIA; pthread_mutex_unlock(&mu); return;
   }
   pthread_mutex_unlock(&mu);
   j = calloc(1, sizeof *j);
   w = calloc(1, sizeof *w);
-  int n = (int)((durMs - 1) / BASE_MS + 1);
+  int n = (int)((f->durMs - 1) / BASE_MS + 1);
   if (j) { j->tiles = calloc((size_t)n, sizeof *j->tiles); j->falhas = calloc((size_t)n, 1); }
   if (!j || !w || !j->tiles || !j->falhas) {
     if (j) { free(j->tiles); free(j->falhas); }
     free(j); free(w);
     return;
   }
-  j->n = n; j->dur = durMs; j->refs = 2; j->vivo = 1;
+  j->n = n; j->dur = f->durMs; j->refs = 2; j->vivo = 1;
   w->j = j;
-  snprintf(w->url, sizeof w->url, "%s", url);
-  snprintf(w->cab, sizeof w->cab, "%s", video_cabecalhos() ? video_cabecalhos() : "");
-  (void)imdb; (void)t; (void)e;
+  snprintf(w->url, sizeof w->url, "%s", f->url);
+  snprintf(w->cab, sizeof w->cab, "%s", f->cabecalhos ? f->cabecalhos : "");
+  snprintf(w->nome, sizeof w->nome, "%s", f->arquivo ? f->arquivo : "");
+  w->bytes = f->tamanho;
+  snprintf(w->imdb, sizeof w->imdb, "%s", f->imdb ? f->imdb : "");
+  w->t = f->t; w->e = f->e;
   pthread_mutex_lock(&mu);
   j->g = ++geracao;
   job = j;
@@ -837,9 +953,9 @@ void seekr_pedir(const char *imdb, int t, int e, long durMs) {
              memTotalMB(), nucleos(), memDisponivelKB() / 1024);
     }
   }
-  printf("[miniatura] new title: %ld min\n", durMs / 60000);
+  printf("[miniatura] new title: %ld min\n", f->durMs / 60000);
   fflush(stdout);
-  if (pthread_create(&f, NULL, trabalhar, w) == 0) pthread_detach(f);
+  if (pthread_create(&ft, NULL, trabalhar, w) == 0) pthread_detach(ft);
   else {
     pthread_mutex_lock(&mu);
     j->vivo = 0; soltarJob(j);            // the worker's reference
@@ -849,6 +965,7 @@ void seekr_pedir(const char *imdb, int t, int e, long durMs) {
   }
 }
 
+<<<<<<< 2a6f33c22
 static void desligarCpu(void);
 void seekr_desligar(void) {
 #ifdef NV_ANDROID
@@ -859,14 +976,40 @@ void seekr_desligar(void) {
 
 static void desligarCpu(void) {
   // The worker keeps its own reference: it saves the set to Drive and frees it.
+||||||| 20df29935
+void seekr_desligar(void) {
+  // The worker keeps its own reference: it saves the set to Drive and frees it.
+=======
+// Player thread only, on the reload path (player.c): the webOS load revision
+// drops pronto/tocando and the pedir gate closes — without this the worker
+// kept the stale pronto=1/tocando=1 and decoded with the decoder open until
+// the 6 s heartbeat expired. Republishes the state to the job ALREADY on
+// screen while its worker is alive; a title still starts exclusively through
+// prov_pedir. A finished job stays referenced to show the ready grid, but
+// with the worker gone nothing consumes videoEst/batida — publishing to it
+// only refreshed a dead heartbeat.
+void miniatura_tv_fonte_estado(const SeekrFonte *f) {
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   pthread_mutex_lock(&mu);
-  if (job) { job->parar = 1; soltarJob(job); job = NULL; }
+  if (f && f->url && job && job->vivo && urlAtual[0] && !strcmp(urlAtual, f->url))
+    estadoPublicar(f);
+  pthread_mutex_unlock(&mu);
+}
+
+static void prov_desligar(void) {
+  // The worker keeps its own reference and frees the set last.
+  pthread_mutex_lock(&mu);
+  if (job) { __atomic_store_n(&job->parar, 1, __ATOMIC_RELEASE); soltarJob(job); job = NULL; }
   geracao++;
   urlAtual[0] = 0; durAtual = 0; nCap = 0;
   estado = SEEKR_DESLIGADO;
   pthread_mutex_unlock(&mu);
+  // The texture names die with the provider, not on the next title (draw
+  // thread: the GL context is current wherever desligar is invoked from).
+  texSoltar();
 }
 
+<<<<<<< 2a6f33c22
 // ------------------------------------------------------------------ seekr.h surface
 int seekr_estado(void) {
   int r;
@@ -898,6 +1041,35 @@ const char *seekr_estado_rotulo(int est) {
 #ifdef NV_ANDROID
   if (hwTitulo) return miniatura_provedor()->rotulo(est);
 #endif
+||||||| 20df29935
+// ------------------------------------------------------------------ seekr.h surface
+int seekr_estado(void) { int r; pthread_mutex_lock(&mu); r = estado; pthread_mutex_unlock(&mu); return r; }
+int seekr_tem_chave(void) { return 1; }          // nothing to configure: made on this TV
+void seekr_definir_chave(const char *c) { (void)c; }
+void seekr_chave_propria(int p) { (void)p; }
+int seekr_validar(const char *c) { (void)c; return 1; }
+void seekr_tentar_novamente(void) {}
+void seekr_definir_ajuste_ms(long ms) { (void)ms; }   // frames of this very file: no sync offset
+void seekr_ocioso(void) {}
+void seekr_uso(SeekrUso *u) { if (u) memset(u, 0, sizeof *u); }
+const char *seekr_estado_rotulo(int est) {
+=======
+// ------------------------------------------------------------------ SeekrProvedor
+static int provTemChave(void) { return 1; }          // nothing to configure: made on this TV
+static int provEstado(void) { int r; pthread_mutex_lock(&mu); r = estado; pthread_mutex_unlock(&mu); return r; }
+static void provUso(SeekrUso *u) { if (u) memset(u, 0, sizeof *u); }
+static void provTentar(void) {}
+static void provOcioso(void) {
+  // One line per scrub (owner 28/11, log 4: the lag diagnosis).
+  if (estN || estAdiadas > 0 || estCheio) {
+    printf("[miniatura] scrub uploads: %d (%.1f ms in all, worst %.1f ms), past the frame budget %d, no free slot %d\n",
+           estN, estMs, estPior, estAdiadas > 0 ? estAdiadas : 0, estCheio);
+    fflush(stdout);
+  }
+  estN = estAdiadas = estCheio = 0; estMs = estPior = 0.0;
+}
+static const char *provRotulo(int est) {
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   switch (est) {
     case SEEKR_BUSCANDO: return "Buscando miniaturas";
     case SEEKR_PRONTO: return "Miniaturas disponíveis";
@@ -905,29 +1077,44 @@ const char *seekr_estado_rotulo(int est) {
     default: return "Miniaturas não solicitadas";
   }
 }
-int seekr_horario_local(long long utc, char *saida, size_t tamanho) {
-  struct tm local; time_t t = (time_t)utc;
-  if (!saida || !tamanho) return 0;
-  saida[0] = 0;
-  if (utc <= 0 || !localtime_r(&t, &local)) return 0;
-  return strftime(saida, tamanho, "%d/%m %H:%M", &local) != 0;
-}
 
 // Display side (draw thread only): a few textures keyed by slot.
 // `visto`: when it was last handed out to be drawn. A slot handed out in the last
 // SLOT_EM_TELA_MS is on screen (the strip, the chapter row and the held frame all
 // ask in one frame) and is never refilled under it: refilling it made one card
 // draw another's picture, the chapter row's twitch (owner 27/11).
+<<<<<<< 2a6f33c22
 typedef struct { GLuint tex; int slot, w, h; unsigned g; Uint32 uso, visto; } Slot;
+||||||| 20df29935
+typedef struct { GLuint tex; int slot; unsigned g; Uint32 uso; } Slot;
+=======
+typedef struct { GLuint tex; int slot, w, h; unsigned g; Uint32 uso, visto; long pts; } Slot;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #define SLOT_EM_TELA_MS 250u
 static Slot slots[SLOTS];
 static Uint32 relogioUso;
 static int quadroVelho;
+<<<<<<< 2a6f33c22
 int seekr_quadro_velho(void) {
 #ifdef NV_ANDROID
   if (hwTitulo) return miniatura_provedor()->quadro_velho();
 #endif
   return quadroVelho;
+||||||| 20df29935
+int seekr_quadro_velho(void) { return quadroVelho; }
+=======
+static int provVelho(void) { return quadroVelho; }
+
+// Releases every uploaded tile name. Draw thread only (the GL context must be
+// current): prov_desligar runs wherever the provider is switched off.
+static void texSoltar(void) {
+  for (int i = 0; i < SLOTS; i++) if (slots[i].tex) {
+    gfx_tex_esquecer(slots[i].tex);
+    glDeleteTextures(1, &slots[i].tex);
+    slots[i].tex = 0;
+  }
+  quadroVelho = 0;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 static int slotTex(int k, unsigned g) {
@@ -960,7 +1147,14 @@ static int subN; static double subMs;
 // Uploads tile k (JPEG -> texture), keeping the slots in `proteger`. Draw thread.
 // `urgente`: the landing, past the budget. 1 = uploaded.
 static int subir(int k, unsigned g, const int *proteger, int np, int urgente) {
+<<<<<<< 2a6f33c22
   unsigned char *copia = NULL; int n = 0;
+||||||| 20df29935
+static void subir(int k, unsigned g, const int *proteger, int np) {
+  unsigned char *copia = NULL; int n = 0;
+=======
+  unsigned char *copia = NULL; int n = 0; long pts = 0;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   if (subQuadro != gfx_quadro_n) { subQuadro = gfx_quadro_n; subN = 0; subMs = 0.0; }
   if (!urgente && subN > 0 && (subN >= SUBIR_MAX || subMs >= SUBIR_MS)) { estAdiadas++; return 0; }
   int alvo = slotLivre(g, proteger, np);
@@ -968,7 +1162,8 @@ static int subir(int k, unsigned g, const int *proteger, int np, int urgente) {
   Uint64 t0 = SDL_GetPerformanceCounter();
   pthread_mutex_lock(&mu);
   if (job && job->g == g && pronto(job, k) && (copia = malloc((size_t)job->tiles[k].n)) != NULL) {
-    memcpy(copia, job->tiles[k].jpg, (size_t)job->tiles[k].n); n = job->tiles[k].n;
+    memcpy(copia, job->tiles[k].jpg, (size_t)job->tiles[k].n);
+    n = job->tiles[k].n; pts = job->tiles[k].pts;
   }
   pthread_mutex_unlock(&mu);
   if (!copia) return 0;
@@ -1002,6 +1197,12 @@ static int subir(int k, unsigned g, const int *proteger, int np, int urgente) {
   gfx_tex_esquecer(0);
   SDL_FreeSurface(s);
   slots[alvo].slot = k; slots[alvo].g = g; slots[alvo].uso = ++relogioUso; slots[alvo].visto = 0;
+<<<<<<< 2a6f33c22
+||||||| 20df29935
+  slots[alvo].slot = k; slots[alvo].g = g; slots[alvo].uso = ++relogioUso;
+=======
+  slots[alvo].pts = pts;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   { double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
     subN++; subMs += ms; estN++; estMs += ms; if (ms > estPior) estPior = ms; }
   return 1;
@@ -1016,6 +1217,7 @@ static int vizinho(const Job *j, int k, int raio) {
   return -1;
 }
 
+<<<<<<< 2a6f33c22
 double seekr_encaixe(double posSeg, double de, double ate) {
 #ifdef NV_ANDROID
   if (hwTitulo) return miniatura_provedor()->encaixe(posSeg, de, ate);
@@ -1055,6 +1257,39 @@ static int quadrosEm(double posSeg, int n, GLuint *texs, double *cueSeg, int lad
     return miniatura_provedor()->quadros(posSeg, n, texs, cueSeg);
   }
 #endif
+||||||| 20df29935
+int seekr_quadros(double posSeg, int n, GLuint *texs, double *cueSeg) {
+=======
+static double provEncaixe(double posSeg, double de, double ate) {
+  double r = -1.0;
+  long pos = (long)(posSeg * 1000.0), lo = (long)(de * 1000.0), hi = (long)(ate * 1000.0);
+  pthread_mutex_lock(&mu);
+  if (job) {
+    int m = -1;
+    // Nearest made tile in range (the later one on a tie, as vizinho).
+    for (int k = 0; k < job->n; k++) {
+      if (!pronto(job, k) || job->tiles[k].pts < lo || job->tiles[k].pts > hi) continue;
+      if (m < 0 || labs(job->tiles[k].pts - pos) <= labs(job->tiles[m].pts - pos)) m = k;
+    }
+    // While tiles are still being made, a far one only stands in for this spot.
+    if (m >= 0 && (!job->vivo || labs(job->tiles[m].pts - pos) <= 10000L)) r = job->tiles[m].pts / 1000.0;
+  }
+  pthread_mutex_unlock(&mu);
+  return r;
+}
+
+// The made tile whose pts is t (a landing, seekr_encaixe), -1 none. Caller holds mu.
+static int exato(const Job *j, long pos) {
+  int k = (int)(pos / BASE_MS);
+  for (int d = -3; d <= 3; d++)
+    if (pronto(j, k + d) && labs(j->tiles[k + d].pts - pos) <= 50L) return k + d;
+  return -1;
+}
+
+// `lado` (a reel side card, seekr_quadro_lado): within the upload budget, and
+// never another card's picture in its place (owner 28/11, log 4).
+static int quadrosEm(double posSeg, int n, GLuint *texs, double *cueSeg, int lado) {
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   int quer[3], nq = 0, i, achou = 0, atualK = -1, antes = -1, depois = -1, longe = 0;
   unsigned g = 0;
   if (n < 1) return 0;
@@ -1109,10 +1344,17 @@ static int quadrosEm(double posSeg, int n, GLuint *texs, double *cueSeg, int lad
     // Not made yet (or still uploading): the last one shown, marked as old.
     int m = -1, c = n == 1 ? 0 : 1;
     for (i = 0; i < SLOTS; i++) if (slots[i].tex && slots[i].g == g && (m < 0 || slots[i].uso > slots[m].uso)) m = i;
+<<<<<<< 2a6f33c22
     if (m >= 0) { texs[c] = slotUsar(m); achou = 1; quadroVelho = 1; }
+||||||| 20df29935
+    if (m >= 0) { texs[c] = slots[m].tex; achou = 1; quadroVelho = 1; }
+=======
+    if (m >= 0) { texs[c] = slotUsar(m); if (cueSeg) cueSeg[c] = slots[m].pts / 1000.0; achou = 1; quadroVelho = 1; }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
   return achou;
 }
+<<<<<<< 2a6f33c22
 int seekr_quadros(double posSeg, int n, GLuint *texs, double *cueSeg) { return quadrosEm(posSeg, n, texs, cueSeg, 0); }
 int seekr_quadro_lado(double posSeg, GLuint *tex, double *cueSeg) { return quadrosEm(posSeg, 1, tex, cueSeg, 1); }
 
@@ -1138,8 +1380,33 @@ void seekr_preparar(double posSeg) {
   pthread_mutex_unlock(&mu);
   if (a >= 0 && slotTex(a, g) < 0) subir(a, g, NULL, 0, 0);   // the budget was checked above
 }
+||||||| 20df29935
+=======
+static int provQuadros(double posSeg, int n, GLuint *texs, double *cueSeg) { return quadrosEm(posSeg, n, texs, cueSeg, 0); }
+static int provQuadroLado(double posSeg, GLuint *tex, double *cueSeg) { return quadrosEm(posSeg, 1, tex, cueSeg, 1); }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
-void seekr_capitulos(const double *iniSeg, int n, double durSeg) {
+// Loads the tile seekr_quadros(posSeg) would show, within the budget, without
+// drawing it or moving the tile maker's target: the reel asks for the tiles
+// around the next landing on frames with budget left (owner 28/11, log 4).
+static void provPreparar(double posSeg) {
+  int k, a = -1; unsigned g = 0;
+  long pos = (long)(posSeg * 1000.0);
+  if (subQuadro == gfx_quadro_n && (subN >= SUBIR_MAX || subMs >= SUBIR_MS)) return;
+  pthread_mutex_lock(&mu);
+  if (job && job->n > 0) {
+    g = job->g;
+    k = (int)((pos + BASE_MS / 2) / BASE_MS);
+    if (k >= job->n) k = job->n - 1;
+    if (k < 0) k = 0;
+    a = exato(job, pos);
+    if (a < 0) a = vizinho(job, k, job->n);
+  }
+  pthread_mutex_unlock(&mu);
+  if (a >= 0 && slotTex(a, g) < 0) subir(a, g, NULL, 0, 0);   // the budget was checked above
+}
+
+static void provCapitulos(const double *iniSeg, int n, double durSeg) {
   pthread_mutex_lock(&mu);
   if (n > CAP_MAX) n = CAP_MAX;
   nCap = n < 2 ? 0 : n;
@@ -1155,6 +1422,7 @@ void seekr_capitulos(const double *iniSeg, int n, double durSeg) {
 // JPEGs already in memory; at most two become textures per call, the ones
 // asked first first, so the row is filled within a few frames of opening and
 // a slide never waits (the caller asks for one card past each edge).
+<<<<<<< 2a6f33c22
 int seekr_capitulo_quadros(const int *idx, int n, GLuint *texs) {
 #ifdef NV_ANDROID
   if (hwTitulo) {
@@ -1172,6 +1440,11 @@ int seekr_capitulo_quadros(const int *idx, int n, GLuint *texs) {
     return any;
   }
 #endif
+||||||| 20df29935
+int seekr_capitulo_quadros(const int *idx, int n, GLuint *texs) {
+=======
+static int provCapituloQuadros(const int *idx, int n, GLuint *texs) {
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   int kk[16], pro[16], np = 0, i, subidos = 0;
   unsigned g;
   if (n > 16) n = 16;
@@ -1191,14 +1464,78 @@ int seekr_capitulo_quadros(const int *idx, int n, GLuint *texs) {
   return 1;
 }
 
-GLuint seekr_quadro(double posSeg, double *cueSeg) {
-  GLuint t = 0;
-  seekr_quadros(posSeg, 1, &t, cueSeg);
-  return t;
+static const SeekrProvedor PROVEDOR = {
+  provTemChave, provEstado, provRotulo, provUso, provTentar, prov_pedir,
+  prov_desligar, provQuadros, provVelho, provOcioso,
+  provCapitulos, provCapituloQuadros,
+  provEncaixe, provQuadroLado, provPreparar
+};
+
+#endif // NV_DTS_FFMPEG
+
+const SeekrProvedor *miniatura_tv_provedor(void) {
+#if defined(NV_DTS_FFMPEG)
+  return mini_motor_tem_ferramentas() ? &PROVEDOR : NULL;
+#else
+  return NULL;
+#endif
 }
 
-#ifdef NV_SHOT_HOOKS
-void seekr_shot(int est, const GLuint *t, const double *cue, int velho) { (void)est; (void)t; (void)cue; (void)velho; }
+#if !defined(NV_DTS_FFMPEG)
+void miniatura_tv_fonte_estado(const SeekrFonte *f) { (void)f; }
 #endif
 
-#endif // NV_MINIATURAS
+// The feature exists on this TV only with the real tools in the package AND
+// enough memory — the same rule as the TV guide (memoria.h): forced Baixa, or
+// Auto with unknown or <= 2048 MB, is "pouca" and keeps the provider off.
+int miniatura_tv_capaz(int modoMemoria, long ramMB) {
+#if defined(NV_DTS_FFMPEG)
+  static int explicado;
+  int ferramentas = mini_motor_tem_ferramentas();
+  int baixa = epg_memoria_eh_baixa(modoMemoria, ramMB);
+  if (!explicado && (!ferramentas || baixa)) {
+    explicado = 1;
+    printf("[miniatura] \"No aparelho\" hidden: %s (RAM %ld MB, memory mode %d)\n",
+           !ferramentas ? "the package's FFmpeg lacks h264/hevc decoders, the mjpeg encoder or the mpegts demuxer"
+                        : "little memory under the guide rule",
+           ramMB, modoMemoria);
+    fflush(stdout);
+  }
+  return ferramentas && !baixa;
+#else
+  (void)modoMemoria; (void)ramMB;
+  return 0;
+#endif
+}
+
+// The set is always made from the playing file itself: never a mapped copy.
+int miniatura_tv_direto(void) { return 1; }
+
+int miniatura_tv_status_agora(void) {
+#if defined(NV_DTS_FFMPEG)
+  pthread_mutex_lock(&mu);
+  Job *j = job;
+  int possivel = j && j->passo > 0 ? (j->n + j->passo - 1) / j->passo : 0;
+  int half = possivel > 0 && j->feitos * 2 >= possivel;
+  int r = mini_progress(&progresso, j ? j->g : 0, j != NULL, half, j && j->completo, 0, SDL_GetTicks());
+  pthread_mutex_unlock(&mu);
+  return r;
+#else
+  return 0;
+#endif
+}
+int miniatura_tv_prontas_agora(void) { return miniatura_tv_status_agora() == 3; }
+
+#else
+// .wgt, desktop, Android (own provider in miniatura_android.c): inert exports.
+// Some harnesses compile this file without the target macros while ajustes.c
+// is built WITH NV_TPK/NV_WEBOS and then references miniatura_tv_capaz — the
+// stubs keep those links working; the provider stays NULL and "No aparelho"
+// never appears.
+const SeekrProvedor *miniatura_tv_provedor(void) { return NULL; }
+void miniatura_tv_fonte_estado(const SeekrFonte *f) { (void)f; }
+int miniatura_tv_capaz(int modoMemoria, long ramMB) { (void)modoMemoria; (void)ramMB; return 0; }
+int miniatura_tv_direto(void) { return 0; }
+int miniatura_tv_status_agora(void) { return 0; }
+int miniatura_tv_prontas_agora(void) { return 0; }
+#endif // NV_MINIATURA_TV

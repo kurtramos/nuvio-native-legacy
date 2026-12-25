@@ -100,6 +100,9 @@ char *rede_baixar_trecho_st(const char *url, int s, long long ini, long long fim
 }
 char *rede_baixar_trecho(const char *u, int s, long i, long f, long *t) { (void)u; (void)s; (void)i; (void)f; *t = 0; return NULL; }
 static unsigned char *prebusca; static long prebuscaN;
+// video_creditos e fraco-indefinido em src/capmkv.c por desenho (resolve em
+// ELF); no ld64 do host o undefined weak nao linka — versao forte de ensaio.
+double video_creditos(void) { return 0.0; }
 int mkvass_cabecalho(const char *url, unsigned char **buf, long *n) {
   (void)url;
   if (!prebusca) return 0;
@@ -195,6 +198,8 @@ int main(void) {
     // Toco no fim (log da C9 04/11: Ch07 em 1420 de 1421 s): nao e creditos.
     ok(capmkv_creditos(1305) == 0.0 && capmkv_creditos_ultimo(1305) == 0.0,
        "ultimo capitulo a menos de 10 s do fim: nao vale");
+    ok(capmkv_creditos_ultimo(1310) > 1299 && capmkv_creditos_ultimo(1309) == 0.0,
+       "folga de 10 s e inclusiva");
     ok(capmkv_creditos_nomeado() == 0.0 && capmkv_creditos_ultimo(1400) > 1299,
        "nomeado e ultimo separados (o player ordena as fontes)");
     ok(capmkv_creditos_ultimo_episodio(1400) > 1299, "episodio: ultimo capitulo a 100 s do fim vale"); }

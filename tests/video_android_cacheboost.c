@@ -8,9 +8,17 @@
 #include <SDL2/SDL.h>
 void *SDL_AndroidGetJNIEnv(void);
 void *SDL_AndroidGetActivity(void);
+// Sample stamps come from nv_ticks64 since a877c0f7c; drive it from the fake clock.
+#define NV_TICKS_H
+#include <stdint.h>
+static uint64_t nv_ticks64(void);
 #include "../src/video_android.c"
 // capmkv.c (capitulos do MKV) nao faz parte deste teste.
+int juntos_precarregando(void) { return 0; }
+int player_eh_canal(void) { return 0; }
 int stream_kbps_atual(void) { return 0; }
+const Stream *stream_fonte_reproducao(const char *u, const char *c) { (void)u; (void)c; return NULL; }
+int stream_kbps(const Stream *s) { (void)s; return 0; }
 int xtream_url_limitada(const char *u) { (void)u; return 0; }
 int xtream_conexoes_limitadas(void) { return 0; }
 int xtream_conta_ler(XtreamConta *c) { memset(c, 0, sizeof *c); return 0; }
@@ -18,12 +26,17 @@ void capmkv_iniciar(const char *u) { (void)u; }
 void capmkv_zerar(void) {}
 double capmkv_creditos(double d) { (void)d; return 0.0; }
 #include "../src/cacheboost.c"
+#ifdef LEGSYNC_AUDIO_TRECHOS
 #include "video_android_reserva_stub.h"
+#else
+#include "../src/audsync.c"   // F06 nativeAudioEstado feeds the boost state too
+#endif
 #include "../src/velocidade.c" // #202 speed
 #include <assert.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 static struct JNINativeInterface_ jni;
 static const struct JNINativeInterface_ *env = &jni;
@@ -32,9 +45,28 @@ static int semEnv;
 void *SDL_AndroidGetJNIEnv(void) { return semEnv ? NULL : &env; }
 void *SDL_AndroidGetActivity(void) { return NULL; }
 Uint32 SDL_GetTicks(void) { return relogio; }
-SDL_mutex *SDL_CreateMutex(void) { return (SDL_mutex *)(uintptr_t)1; }
+Uint64 SDL_GetTicks64(void) { return relogio; }
+static uint64_t nv_ticks64(void) { return relogio; }
+// Mutexes reais (pthread) em vez de ponteiro falso: video_parar passou a
+// limpar legTexto sob travaLeg, entao o fixture precisa de Lock/Unlock de
+// verdade para o que o produto exercita (JNI de legenda/posicao pode correr
+// em paralelo com o fio principal no replay do harness).
+SDL_mutex *SDL_CreateMutex(void) {
+  pthread_mutex_t *m = malloc(sizeof *m);
+  if (m) pthread_mutex_init(m, NULL);
+  return (SDL_mutex *)m;
+}
+int SDL_LockMutex(SDL_mutex *m) { return m ? pthread_mutex_lock((pthread_mutex_t *)m) : -1; }
+int SDL_UnlockMutex(SDL_mutex *m) { return m ? pthread_mutex_unlock((pthread_mutex_t *)m) : -1; }
+void SDL_DestroyMutex(SDL_mutex *m) {
+  if (!m) return;
+  pthread_mutex_destroy((pthread_mutex_t *)m);
+  free(m);
+}
 void marco(const char *s) { (void)s; }
 const char *ling_audio(void) { return ""; }
+const char *ling_audio_preferido(void) { return ""; }
+int ajustes_audio_normalizar(void) { return 0; }
 static int pressao = -1;   // last tex_pressao_reproducao() value
 void tex_pressao_reproducao(int l) { pressao = l; }
 
@@ -94,6 +126,17 @@ int main(void) {
   jni.ExceptionCheck = temExcecao; jni.ExceptionClear = limparExcecao;
   jni.CallStaticVoidMethod = chamar;
   Java_space_nuvio_nativelegacy_NvPlayer_nativeIniciar(&env, (jclass)(uintptr_t)3);
+#ifdef LEGSYNC_AUDIO_TRECHOS
+  assert(Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioSyncDisponivel(&env, NULL));
+  assert(backendTeste == &reservaAudio);
+  mAudioSyncAssumir = NULL;
+  ligarReservaAudio();
+  assert(!backendTeste);
+  assert(!Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioSyncDisponivel(&env, NULL));
+  assert(resolverMetodosEm(&env, (jclass)(uintptr_t)3));
+#else
+  assert(!Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioSyncDisponivel(&env, NULL));
+#endif
 
   // A trailer before any player: no cache call (0 is Kotlin's default), no gain.
   registro[0] = 0;
@@ -215,6 +258,21 @@ int main(void) {
   assert(!strcmp(registro, "V150"));
   assert(video_velocidade_atual() == 150);
   registro[0] = 0;
+  video_taxa_sync(950); video_bombear();
+  assert(!strcmp(registro, "V143") && video_velocidade_atual() == 150);
+  registro[0] = 0;
+  video_taxa_sync(1000); video_bombear();
+  assert(!strcmp(registro, "V150"));
+  /* Sample stamps use nv_ticks64() since a877c0f7c (old webOS SDL lacks
+     SDL_GetTicks64): bracket each with the fake clock, advanced between samples. */
+  Uint64 stamp, first, t0 = nv_ticks64();
+  Java_space_nuvio_nativelegacy_NvPlayer_nativePos(&env, NULL, 12500, 15000, 0, 0, sessao);
+  Uint64 t1 = nv_ticks64(); relogio += 20;
+  assert(video_pos_amostra(&first) == 12.5 && first >= t0 && first <= t1);
+  t0 = nv_ticks64();
+  Java_space_nuvio_nativelegacy_NvPlayer_nativePos(&env, NULL, 12500, 15000, 0, 0, sessao);
+  assert(video_pos_amostra(&stamp) == 12.5 && stamp >= t0 && stamp <= nv_ticks64() && stamp > first);
+  registro[0] = 0;
   assert(abrirSessao(0, 0));                     // reconnection / same playback
   Java_space_nuvio_nativelegacy_NvPlayer_nativeEvento(&env, NULL, 1, 60000, 0);
   video_bombear();
@@ -229,9 +287,9 @@ int main(void) {
   video_bombear();
   assert(!strcmp(registro, "A"));            // the trailer is never sped up
 
-  // Passthrough (TCL 06/10): the row is blocked with a reason; PCM frees it.
+  // Personal speed remains available: Kotlin switches passthrough to PCM.
   Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioEstado(&env, NULL, 2);
-  assert(video_velocidade_bloqueada());
+  assert(!video_velocidade_bloqueada());
   Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioEstado(&env, NULL, 1);
   assert(!video_velocidade_bloqueada());
   // The player MEASURED 1x after "ok": refused -> back to 1x in the pipeline,
@@ -257,16 +315,17 @@ int main(void) {
   assert(abrirSessao(0, 0));
   assert(strstr(registro, "B0"));
   { VideoStats st;
-    Java_space_nuvio_nativelegacy_NvPlayer_nativeStats(&env, NULL, 1000, 25000, 150000, 2, 12, 3, 100, NULL, 50000, 80, 1);
+    Java_space_nuvio_nativelegacy_NvPlayer_nativeStats(&env, NULL, 1000, 25000, 150000, 2, 4, 12, 3, 100, NULL, 50000, 80, 1);
     video_estatisticas(&st);
     assert(st.bytes == 1000 && st.bufferSeg == 25 && st.bufferAlvoSeg == 150 && st.quadrosPerdidos == 3);
+    assert(st.conexoes == 2 && st.poolConexoes == 4);
     assert(abrirSessao(0, 0));
     video_estatisticas(&st);
     assert(st.bytes == -1 && st.bufferSeg < 0);
   }
   // An older Kotlin shell without cache()/ganho()/buffer(): open still works.
   semCache = 1;
-  assert(resolverMetodos(&env));
+  assert(resolverMetodosEm(&env, (jclass)(uintptr_t)3));
   registro[0] = 0;
   cacheboost_backend_cache(256);
   assert(video_tocar_posicao("https://example.invalid/legado.mkv", 0));

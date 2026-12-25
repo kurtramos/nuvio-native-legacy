@@ -61,6 +61,14 @@ int main(int argc, char **argv) {
   assert(!chdir(pasta));
   coreguarda_bloquear();
   assert(!getrlimit(RLIMIT_CORE, &rl) && rl.rlim_cur == 0);
+<<<<<<< 2a6f33c22
+||||||| 20df29935
+=======
+  // the early pass (before the data folder is probed) removes the dump in the
+  // working folder; the later one reports it in its total
+  coreguarda_limpar_cedo();
+  assert(!existe("core.31337"));
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   coreguarda_limpar();
   assert(!existe("core.31337"));
   printf("[coreguard] test: data written before _exit\n");

@@ -115,11 +115,17 @@ static const char *const TAB_ZHTW[] = {
 static const char *const TAB_AR[] = {
 #include "idioma_ar.h"
 };
+<<<<<<< 2a6f33c22
 static const char *const TAB_FIL[] = {
 #include "idioma_fil.h"
 };
 static const char *const TAB_KO[] = {
 #include "idioma_ko.h"
+||||||| 20df29935
+=======
+static const char *const TAB_CA[] = {
+#include "idioma_ca.h"
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 };
 #undef T
 // Uma tabela com o numero errado de linhas desalinharia TODAS as traducoes
@@ -182,10 +188,16 @@ _Static_assert(sizeof TAB_ZHTW / sizeof *TAB_ZHTW == sizeof TAB / sizeof *TAB,
                "idioma_zhtw.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
 _Static_assert(sizeof TAB_AR / sizeof *TAB_AR == sizeof TAB / sizeof *TAB,
                "idioma_ar.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
+<<<<<<< 2a6f33c22
 _Static_assert(sizeof TAB_FIL / sizeof *TAB_FIL == sizeof TAB / sizeof *TAB,
                "idioma_fil.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
 _Static_assert(sizeof TAB_KO / sizeof *TAB_KO == sizeof TAB / sizeof *TAB,
                "idioma_ko.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
+||||||| 20df29935
+=======
+_Static_assert(sizeof TAB_CA / sizeof *TAB_CA == sizeof TAB / sizeof *TAB,
+               "idioma_ca.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // A traducao da entrada `i` no idioma `lg` (nunca IDIOMA_PT). Valor vazio cai no
 // ingles: uma entrada nova ainda sem traducao aparece em ingles, nao em branco.
@@ -221,8 +233,13 @@ static const char *traduzida(int i, int lg) {
     case IDIOMA_ZHCN: r = TAB_ZHCN[i]; break;
     case IDIOMA_ZHTW: r = TAB_ZHTW[i]; break;
     case IDIOMA_AR: r = TAB_AR[i]; break;
+<<<<<<< 2a6f33c22
     case IDIOMA_FIL: r = TAB_FIL[i]; break;
     case IDIOMA_KO: r = TAB_KO[i]; break;
+||||||| 20df29935
+=======
+    case IDIOMA_CA: r = TAB_CA[i]; break;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     default: break;
   }
   return r && *r ? r : TAB[i].en;
@@ -352,21 +369,89 @@ static void conferirOrdem(void) {
 #define I18N_CACHE 1024
 static struct { unsigned long long h; unsigned n; int idx; } cache[I18N_CACHE];
 
+<<<<<<< 2a6f33c22
 // So para o fio que pediu: outro fio que monte um aviso nesse instante o traduz.
 static int i18nPausado;
 static pthread_t i18nPausou;
 void i18n_pausar(int pausar) { if (pausar) i18nPausou = pthread_self(); i18nPausado = pausar; }
+||||||| 20df29935
+static int i18nPausado;
+void i18n_pausar(int pausar) { i18nPausado = pausar; }
+=======
+#include "audioext_pt.inc"
+static const char *audioextPt(const char *s) {
+  int lo = 0, hi = (int)(sizeof AUDIOEXT_PT / sizeof *AUDIOEXT_PT) - 1;
+  while (lo <= hi) {
+    int m = (lo + hi) / 2, c = strcmp(s, AUDIOEXT_PT[m][0]);
+    if (!c) return AUDIOEXT_PT[m][1];
+    if (c < 0) hi = m - 1; else lo = m + 1;
+  }
+  return s;
+}
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 const char *i18n(const char *s) {
   int lo = 0, hi = TAB_N - 1;
   unsigned long long h = 1469598103934665603ull;
   unsigned n = 0, slot;
   const unsigned char *p;
   int lg;
-  idioma_registrar(s);
   if (!s || !*s) return s;
+<<<<<<< 2a6f33c22
   if (i18nPausado && pthread_equal(i18nPausou, pthread_self())) return s;
+||||||| 20df29935
+  if (i18nPausado) return s;
+=======
+  // Compatibilidade com os chamadores que ainda usam o nome antigo. Somente
+  // chaves inteiras de interface, pois titulos e sinopses tambem passam aqui.
+  if (strchr("AEFMNOTUVa", *s) && strstr(s, "Farol")) {
+    static const char *const nomes[][2] = {
+      { "Abrir o Farol", "Abrir o Sense" },
+      { "Ajustes › Sobre e ajuda › Farol", "Ajustes › Sobre e ajuda › Sense" },
+      { "Apaga o que o Farol aprendeu e as pendências deste perfil nesta TV.", "Apaga o que o Sense aprendeu e as pendências deste perfil nesta TV." },
+      { "Apagar o que o Farol aprendeu nesta TV?", "Apagar o que o Sense aprendeu nesta TV?" },
+      { "Avisos do Farol", "Avisos do Sense" },
+      { "Em quarentena (Farol)", "Em quarentena (Sense)" },
+      { "Farol", "Sense" },
+      { "Farol ocultou %d fonte", "Sense ocultou %d fonte" },
+      { "Farol ocultou %d fontes", "Sense ocultou %d fontes" },
+      { "Filtro temporário do Farol ocultou %d fonte.", "Filtro temporário do Sense ocultou %d fonte." },
+      { "Filtro temporário do Farol ocultou %d fontes.", "Filtro temporário do Sense ocultou %d fontes." },
+      { "Filtros, Farol e quarentena", "Filtros, Sense e quarentena" },
+      { "Mostra os gêneros, pessoas e temas que o Farol identificou como favoritos deste perfil.", "Mostra os gêneros, pessoas e temas que o Sense identificou como favoritos deste perfil." },
+      { "Nenhum filtro, regra do Farol ou quarentena está ocultando fontes.", "Nenhum filtro, regra do Sense ou quarentena está ocultando fontes." },
+      { "O Farol ainda não aprendeu preferências neste perfil.", "O Sense ainda não aprendeu preferências neste perfil." },
+      { "O Farol avisa quando o vídeo falha e confirma o conserto.", "O Sense avisa quando o vídeo falha e confirma o conserto." },
+      { "O que o Farol aprendeu", "O que o Sense aprendeu" },
+      { "OK abre o Farol", "OK abre o Sense" },
+      { "Tirar filtro do Farol", "Tirar filtro do Sense" },
+      { "Uso do Farol nesta TV", "Uso do Sense nesta TV" },
+      { "Você escolhe se o Farol pode montar fileiras e dicas usando o servidor.", "Você escolhe se o Sense pode montar fileiras e dicas usando o servidor." },
+      { "abre o Farol", "abre o Sense" },
+    };
+    for (size_t i = 0; i < sizeof nomes / sizeof *nomes; i++) {
+      if (!strcmp(s, nomes[i][0])) {
+        s = nomes[i][1];
+        break;
+      }
+    }
+  }
+  idioma_registrar(s);
+#ifdef NV_DESKTOP_UI
+  // TV wording on a computer: map to an existing, already translated key.
+  { static const char *const DESKTOP[][2] = {
+      { "Esta TV", "Este aparelho" }, { "Limites desta TV", "Limites" },
+      { "Não disponível nesta TV", "Não neste aparelho" },
+      { "Ajuste salvo nesta TV.", "Salvo" }, { "Salvo nesta TV", "Salvo" },
+      { "Só nesta TV", "Só neste aparelho" }, { "Todos os perfis desta TV", "Todos os perfis deste aparelho" },
+      { "Só este perfil, nesta TV", "Só este perfil, neste aparelho" },
+      { "Aperte OK para ligar", "Conectar" } };
+    size_t d;
+    for (d = 0; d < sizeof DESKTOP / sizeof *DESKTOP; d++)
+      if (!strcmp(s, DESKTOP[d][0])) { s = DESKTOP[d][1]; break; } }
+#endif
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   lg = ajustes_idioma();
-  if (lg == IDIOMA_PT) return s;
+  if (lg == IDIOMA_PT) return audioextPt(s);
   if (ordemOk < 0) conferirOrdem();
   if (!ordemOk) return s;
   for (p = (const unsigned char *)s; *p; p++, n++) { h ^= *p; h *= 1099511628211ull; }

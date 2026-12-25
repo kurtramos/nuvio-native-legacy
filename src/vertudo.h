@@ -27,8 +27,20 @@ void vertudo_colecao(const ColFolder *folder);
 // Abre com o catalogo de uma fileira da home.
 void vertudo_abrir(const char *base, const char *tipo, const char *catId,
                    const char *titulo);
+void vertudo_servidores(const char *chave);
 int  vertudo_aberta(void);
+<<<<<<< 2a6f33c22
 float vertudo_ilha_fim(void);   // y onde acaba o botao da exibicao que a ilha da musica taparia; 0 = nenhum
+||||||| 20df29935
+=======
+// 1 = o fundo ja cobriu a tela de tras: so entao ela pode deixar de ser desenhada.
+int vertudo_cobre_tela(void);
+int  vertudo_cabecalho_b8(void);   // o cabecalho das pranchas B8 (relogio a 48 do topo)
+// Cinema B (CF-20/21, CS-09/10): a proxima abertura (vertudo_colecao ou
+// vertudo_abrir) usa a grade do Cinema B, com `logo` no cabecalho. Vale so
+// para essa abertura.
+void vertudo_estilo_cb(int on, const char *logo);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 const char *vertudo_perf_tag(void);
 // Perf-only navigation: first collection, then cycle without saving preferences.
 void vertudo_perf_cycle(void);
@@ -40,6 +52,15 @@ void vertudo_desenhar(Uint32 agora);
 // Indice no catalogo global do titulo que o dono abriu, ou -1. Consumido uma
 // vez: o roteador chama, abre o detalhe e a tela se fecha.
 int  vertudo_pediu_abrir(void);
+// Indice no catalogo global do titulo em que o dono acionou "Reproduzir" no
+// painel lateral (B8), ou -1. Consumido uma vez: o roteador abre e inicia a
+// reproducao.
+int  vertudo_pediu_reproduzir(void);
+// Consome a resolucao de um titulo pedido via TMDB ("tmdb:<id>") pelo botao
+// "Reproduzir" do painel lateral (B8). Devolve 1 quando a resposta corresponde
+// ao pedido pendente desta geracao/sessao (armando vertudo_pediu_reproduzir()
+// para consumo unico), ou 0 para o fluxo normal (ex.: "Detalhes").
+int  vertudo_tomar_titulo_tmdb(int idx);
 // 1 uma vez: ESQUERDA na coluna 0 pediu a barra lateral (abre por cima).
 int  vertudo_pediu_menu(void);
 int  vertudo_pediu_relogio(void);

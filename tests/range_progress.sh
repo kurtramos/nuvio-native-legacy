@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-task_dir=$(mktemp -d);server=''
+export TMPDIR="${TMPDIR:-/tmp}"
+task_dir=$(mktemp -d "${TMPDIR%/}/range-progress.XXXXXX");server=''
 trap 'if [[ -n $server ]];then kill "$server" 2>/dev/null || true;fi;rm -rf "$task_dir"' EXIT
 python3 - "$task_dir" <<'PY'
 from pathlib import Path
@@ -15,7 +16,7 @@ for i in $(seq 50);do [[ -s $task_dir/port ]] && break;sleep .1;done
 port=$(cat "$task_dir/port")
 flags=(-std=gnu11 -O1 -g -Wall -Wextra -Werror -Isrc)
 if [[ ${SANITIZE:-0} == 1 ]];then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer);fi
-cc "${flags[@]}" tests/range_progress.c src/rede.c src/redeurl.c -pthread -ldl -o "$task_dir/test"
+${CC:-cc} "${flags[@]}" tests/range_progress.c src/rede.c src/redeurl.c -pthread -ldl -o "$task_dir/test"
 "$task_dir/test" "http://127.0.0.1:$port/retry-live-dripall/dv.bin" progress
 "$task_dir/test" "http://127.0.0.1:$port/retry-live-bodyhang/dv.bin" idle
 "$task_dir/test" "http://127.0.0.1:$port/retry-live-dvtrickle/dv.bin" trickle

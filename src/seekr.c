@@ -63,6 +63,10 @@ typedef struct { GLuint tex; int cue; unsigned g; Uint32 uso; } Slot;
 static Slot slots[SK_SLOTS];
 static Uint32 relogioUso;
 
+// Outro provedor (seekr.h, SeekrProvedor). NULL = Seekr, o caminho de sempre.
+static const SeekrProvedor *alt;
+#define ALT() __atomic_load_n(&alt, __ATOMIC_ACQUIRE)
+
 void seekr_definir_chave(const char *c) {
   pthread_mutex_lock(&trava);
   if (!strcmp(chave, c ? c : "")) { pthread_mutex_unlock(&trava); return; }
@@ -76,6 +80,8 @@ void seekr_chave_propria(int propria) {
   pthread_mutex_lock(&trava); chavePropria = propria != 0; pthread_mutex_unlock(&trava);
 }
 int seekr_tem_chave(void) {
+  const SeekrProvedor *a = ALT();
+  if (a) return a->tem_chave();
   int r; pthread_mutex_lock(&trava); r = chave[0] != 0; pthread_mutex_unlock(&trava);
   return r;
 }
@@ -87,10 +93,14 @@ int seekr_estado(void) {
 #ifdef NV_SHOT_HOOKS
   if (shotEstado) return shotEstado;
 #endif
+  const SeekrProvedor *a = ALT();
+  if (a) return a->estado();
   pthread_mutex_lock(&trava); r = estado; pthread_mutex_unlock(&trava);
   return r;
 }
 const char *seekr_estado_rotulo(int est) {
+  const SeekrProvedor *a = ALT();
+  if (a) return a->rotulo(est);
   switch (est) {
     case SEEKR_BUSCANDO: return "Buscando miniaturas";
     case SEEKR_PRONTO: return "Miniaturas disponíveis";
@@ -120,6 +130,8 @@ int seekr_horario_local(long long utc, char *saida, size_t tamanho) {
 }
 void seekr_uso(SeekrUso *uso) {
   if (!uso) return;
+  const SeekrProvedor *a = ALT();
+  if (a) { a->uso(uso); return; }
   SeekrQuotaUso q;
   seekrquota_uso((long long)time(NULL), &q);
   pthread_mutex_lock(&trava);
@@ -129,6 +141,8 @@ void seekr_uso(SeekrUso *uso) {
   pthread_mutex_unlock(&trava);
 }
 void seekr_tentar_novamente(void) {
+  const SeekrProvedor *a = ALT();
+  if (a) { a->tentar_novamente(); return; }
   pthread_mutex_lock(&trava);
   if (estado != SEEKR_BUSCANDO && (long long)time(NULL) >= retryUtc) pedImdb[0] = 0;
   pthread_mutex_unlock(&trava);
@@ -153,6 +167,8 @@ static void limparTudo(void) {
 }
 
 void seekr_ocioso(void) {
+  const SeekrProvedor *a = ALT();
+  if (a) { a->ocioso(); return; }
   pthread_mutex_lock(&trava);
   if (!emVoo) soltarFolha();
   pthread_mutex_unlock(&trava);
@@ -162,6 +178,8 @@ void seekr_definir_ajuste_ms(long ms) {
 }
 
 void seekr_desligar(void) {
+  const SeekrProvedor *a = ALT();
+  if (a) { a->desligar(); return; }
   pthread_mutex_lock(&trava);
   geracao++; estado = SEEKR_DESLIGADO;
   limparTudo();
@@ -303,6 +321,7 @@ static void *consultar(void *u) {
 void seekr_pedir(const char *imdb, int t, int e, long durMs) {
   Pedido *p; pthread_t fio;
   char url[512];
+  if (ALT()) return; // o outro provedor recebe seekr_pedir_fonte
   if (!seekr_url_lookup(url, sizeof url, imdb, t, e, durMs)) { seekr_desligar(); return; }
   pthread_mutex_lock(&trava);
   if (!chave[0]) { pthread_mutex_unlock(&trava); return; }
@@ -468,10 +487,37 @@ static int slotLivre(const int *proteger, int n) {
 
 // 1 quando a atual devolvida e a ULTIMA USADA no lugar da que ainda chega.
 static int quadroVelho;
+<<<<<<< 2a6f33c22
 int seekr_quadro_velho(void) { return quadroVelho; }
 double seekr_encaixe(double posSeg, double de, double ate) { (void)posSeg; (void)de; (void)ate; return -1.0; }   // seekr.tv cues are not this file's keyframes: the 10 s mark
 int seekr_quadro_lado(double posSeg, GLuint *tex, double *cueSeg) { return seekr_quadros(posSeg, 1, tex, cueSeg); }
 void seekr_preparar(double posSeg) { (void)posSeg; }
+||||||| 20df29935
+int seekr_quadro_velho(void) { return quadroVelho; }
+=======
+int seekr_quadro_velho(void) {
+  const SeekrProvedor *a = ALT();
+  if (a) return a->quadro_velho();
+  return quadroVelho;
+}
+// Seek landing and reel (2.0.9, owner 28/11): the alternative provider answers when it makes its own tiles;
+// Seekr.tv cues are not this file's keyframes, so it lands on the 10 s mark (-1) and its side cards are plain
+// seekr_quadros.
+double seekr_encaixe(double posSeg, double de, double ate) {
+  const SeekrProvedor *a = ALT();
+  if (a && a->encaixe) return a->encaixe(posSeg, de, ate);
+  return -1.0;
+}
+int seekr_quadro_lado(double posSeg, GLuint *tex, double *cueSeg) {
+  const SeekrProvedor *a = ALT();
+  if (a && a->quadro_lado) return a->quadro_lado(posSeg, tex, cueSeg);
+  return seekr_quadros(posSeg, 1, tex, cueSeg);
+}
+void seekr_preparar(double posSeg) {
+  const SeekrProvedor *a = ALT();
+  if (a && a->preparar) a->preparar(posSeg);
+}
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #ifdef NV_SHOT_HOOKS
 // Capturas: quadros fixos (anterior, atual, seguinte), sem rede nem cota.
 static int shotVelho;
@@ -502,6 +548,7 @@ int seekr_quadros(double posSeg, int n, GLuint *texs, double *cueSeg) {
     return texs[n == 1 ? 0 : 1] != 0;
   }
 #endif
+  { const SeekrProvedor *a = ALT(); if (a) return a->quadros(posSeg, n, texs, cueSeg); }
   for (k = 0; k < n; k++) { texs[k] = 0; if (cueSeg) cueSeg[k] = -1.0; }
   pthread_mutex_lock(&trava);
   g = geracao;
@@ -598,9 +645,18 @@ GLuint seekr_quadro(double posSeg, double *cueSeg) {
 }
 
 // No chapter pictures from the Seekr API (one sheet per title, no chapter
-// starts): the chapter row shows plain tiles with the names.
-void seekr_capitulos(const double *iniSeg, int n, double durSeg) { (void)iniSeg; (void)n; (void)durSeg; }
-int seekr_capitulo_quadros(const int *idx, int n, GLuint *texs) { (void)idx; for (int i = 0; i < n; i++) texs[i] = 0; return 0; }
+// starts): the chapter row shows plain tiles with the names. A provider that
+// makes the pictures on the device (miniatura.c) answers for them.
+void seekr_capitulos(const double *iniSeg, int n, double durSeg) {
+  const SeekrProvedor *a = ALT();
+  if (a && a->capitulos) a->capitulos(iniSeg, n, durSeg);
+}
+int seekr_capitulo_quadros(const int *idx, int n, GLuint *texs) {
+  const SeekrProvedor *a = ALT();
+  if (a && a->capitulo_quadros) return a->capitulo_quadros(idx, n, texs);
+  for (int i = 0; i < n; i++) texs[i] = 0;
+  return 0;
+}
 
 int seekr_validar(const char *c) {
   char cab[160]; const char *cabs[2] = { cab, NULL };
@@ -622,6 +678,20 @@ int seekr_validar(const char *c) {
   free(corpo);
   return r;
 }
-#else
-typedef int seekr_fora_daqui;   // ISO C: a translation unit must not be empty
-#endif
+
+void seekr_usar_provedor(const SeekrProvedor *p) {
+  const SeekrProvedor *antes = ALT();
+  if (antes == p) return;
+  // Desliga quem sai: o Seekr limpa o estado dele; o outro para os fios.
+  seekr_desligar();
+  __atomic_store_n(&alt, p, __ATOMIC_RELEASE);
+}
+int seekr_provedor_alternativo(void) { return ALT() != NULL; }
+int seekr_provedor_e(const SeekrProvedor *p) { return p && ALT() == p; }
+void seekr_pedir_fonte(const SeekrFonte *f) {
+  const SeekrProvedor *a = ALT();
+  if (!f) return;
+  if (a) { a->pedir(f); return; }
+  // Seekr: exatamente a chamada de antes (player.c), so com imdb tt.
+  if (f->imdb && !strncmp(f->imdb, "tt", 2)) seekr_pedir(f->imdb, f->t, f->e, f->durMs);
+}

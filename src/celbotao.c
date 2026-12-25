@@ -3,19 +3,33 @@
 #include "celular.h"
 #include "text.h"
 #include "anim.h"
+#include "fusao.h"
 #include "layout.h"
 #include "ajustes.h"
 #include "idioma.h"
 #include "qr.h"
+<<<<<<< 2a6f33c22
 #ifdef NV_ANDROID
 #include "cast.h"
 #endif
+||||||| 20df29935
+=======
+#include "logexport.h"
+#include "logcloud.h"
+#include "registro.h"
+#include "dados.h"
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+<<<<<<< 2a6f33c22
+||||||| 20df29935
+=======
+#include <unistd.h>
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // O CARTAO: 380 de largura cabe o QR de 248 com folga para o endereco numa
 // linha em TXT_CAPTION ("192.168.100.200:65535/abcdefgh" mede ~330).
@@ -29,24 +43,92 @@ static int     dono, aberto;
 // HOSPEDADO (celbotao.h): o dono desenha o QR dentro da propria superficie
 // (celb_desenhar_em) e o cartao flutuante nao existe.
 static int     embutido;
-static float   animCartao;            // 0..1 (mola), entrando
+static float   animCartao;            // 0..1 (mola), entrando e saindo
+static int     saindo, saiEst;        // o cartao flutuante apaga com o que mostrava ao fechar
+static char    saiUrl[256];
 static GfxRect ancora[CELB_N];        // ultimo botao desenhado de cada dono
 static float   animBotao[CELB_N];
 static int     focoBotao[CELB_N];     // o que o ultimo desenho pediu
 static char    titulo[96];
 static GfxRect cartao;
+<<<<<<< 2a6f33c22
 // DIGITAR NA TV pelo celular pareado: o campo aberto e o campo cujo botao foi
 // desenhado agora ha pouco (vistoEm); o texto que chega vai para ele.
 static Uint32  vistoEm[CELB_N];
 static char    parTexto[2048];
 static int     parDono;
+||||||| 20df29935
+=======
+static char logSnapshot[128];
+// SEND TO THE CLOUD (logcloud.h): the Download log card switches to it when
+// the local address cannot be opened (OK) or on RIGHT; it shows the link.
+static int  nuvem;
+static char motivoLog[160];
+static GLuint texQr;
+// Cache key: any URL the QR can carry (local address or cloud link) fits whole,
+// so a long link is generated and uploaded once, not every frame.
+static char texQrDe[QR_MAX_BYTES + 1];
+// ENDERECO FIXO DO DIAGNOSTICO (dono, 06/11/2026): o registro e aberto no
+// navegador do COMPUTADOR, entao o endereco tem de ser o mesmo a cada abertura
+// (favorito), em vez de um QR novo a cada vez. O token fica salvo na pasta de
+// dados; a porta e CEL_RELATORIO_PORTA. O servidor so existe com o cartao
+// aberto, como antes.
+#define CB_TOKEN_DIAG "diag_lan_token.txt"
+#define CB_TOKEN_DIGITAR "celular_lan_token.txt"
+static void tokenDigitar(void) {
+  char t[16] = "", *salvo = dados_ler(CB_TOKEN_DIGITAR);
+  if (salvo) { snprintf(t, sizeof t, "%.8s", salvo); free(salvo); }
+  if (strlen(t) != 8 && celular_gerar_token(t, sizeof t)) dados_gravar(CB_TOKEN_DIGITAR, t);
+  celular_relatorio_fixo(t, CEL_DIGITAR_PORTA);
+  memset(t, 0, sizeof t);
+}
+static void tokenDiagnostico(void) {
+  char t[16] = "", *salvo = dados_ler(CB_TOKEN_DIAG);
+  if (salvo) { snprintf(t, sizeof t, "%.8s", salvo); free(salvo); }
+  if (strlen(t) != 8 && celular_gerar_token(t, sizeof t)) dados_gravar(CB_TOKEN_DIAG, t);
+  celular_relatorio_fixo(t, CEL_RELATORIO_PORTA);
+  memset(t, 0, sizeof t);
+}
+static void abrirServidor(void) {
+  celular_fechar();
+  if (logSnapshot[0]) { unlink(logSnapshot); logSnapshot[0] = 0; }
+  if (dono == CELB_LOG) {
+    tokenDiagnostico();
+    motivoLog[0] = 0;
+    if (logexport_create(registro_arquivo(), logSnapshot, sizeof logSnapshot)) {
+      if (!celular_abrir_relatorio(logSnapshot)) snprintf(motivoLog, sizeof motivoLog, "%s", celular_motivo());
+    } else { puts("[log-export] snapshot failed"); snprintf(motivoLog, sizeof motivoLog, "log snapshot failed"); }
+  } else {
+    tokenDigitar();
+    celular_abrir_digitar(titulo);
+  }
+}
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
+<<<<<<< 2a6f33c22
 // "Desligado" em Como o celular se conecta: sem botao nem cartao (os
 // celulares pareados continuam podendo digitar, se ligado).
 int celb_disponivel(void) { return celular_disponivel() && ajustes_cel_modo() != 2; }
+||||||| 20df29935
+int celb_disponivel(void) { return celular_disponivel(); }
+=======
+int celb_disponivel(void) { return celular_disponivel(); }
+int celb_digitar_disponivel(void) {
+#ifdef NV_DESKTOP_UI
+  return 0;
+#else
+  return celb_disponivel();
+#endif
+}
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 int celb_aberto(void) { return aberto; }
 int celb_dono(void) { return aberto ? dono : CELB_NENHUM; }
 GfxRect celb_cartao_rect(void) { return aberto ? cartao : (GfxRect){ 0, 0, 0, 0 }; }
+
+static void soltarQr(void) {
+  if (texQr) glDeleteTextures(1, &texQr);
+  texQr = 0; texQrDe[0] = 0;
+}
 
 void celb_atualizar(float dt) {
   int d;
@@ -55,6 +137,7 @@ void celb_atualizar(float dt) {
     animBotao[d] = ajustes_animacoes_reduzidas() ? alvo : anim_mola(animBotao[d], alvo, dt, NV_MOLA_FOCO);
     focoBotao[d] = 0;   // o proximo desenho repoe; botao que sumiu apaga
   }
+<<<<<<< 2a6f33c22
 #ifdef NV_ANDROID
   { Uint32 agora = SDL_GetTicks();
     int campo = 0;
@@ -72,6 +155,18 @@ void celb_atualizar(float dt) {
   if (aberto && dono == CELB_ADDON && SDL_GetTicks() - vistoEm[CELB_ADDON] > 1500u) celb_fechar();
   if (!aberto) { animCartao = 0.0f; return; }
   animCartao = ajustes_animacoes_reduzidas() ? 1.0f : anim_mola(animCartao, 1.0f, dt, NV_MOLA_TELA);
+||||||| 20df29935
+  if (!aberto) { animCartao = 0.0f; return; }
+  animCartao = ajustes_animacoes_reduzidas() ? 1.0f : anim_mola(animCartao, 1.0f, dt, NV_MOLA_TELA);
+=======
+  if (aberto && dono == CELB_LOG && !ajustes_diagnostics_qr()) celb_fechar();
+  if (!aberto) {
+    animCartao = saindo ? fusao_rampa(animCartao, 0.0f, dt, 160.0f) : 0.0f;
+    if (saindo && animCartao <= 0.0f) { saindo = 0; soltarQr(); }
+    return;
+  }
+  animCartao = fusao_mola(animCartao, 1.0f, dt, NV_MOLA_TELA);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 void celb_botao(int d, GfxRect r, int focado, PonteiroFn focar, int a, int b, float alpha) {
@@ -107,15 +202,23 @@ void celb_campo(int d) { if (d > CELB_NENHUM && d < CELB_N) vistoEm[d] = SDL_Get
 void celb_campo_largar(int d) { if (d > CELB_NENHUM && d < CELB_N) vistoEm[d] = 0; }
 
 int celb_abrir(int d, const char *t) {
+<<<<<<< 2a6f33c22
   if (d <= CELB_NENHUM || d >= CELB_N || !celb_disponivel()) return 0;
+||||||| 20df29935
+  if (d <= CELB_NENHUM || d >= CELB_N || !celular_disponivel()) return 0;
+=======
+  if (d == CELB_LOG && !ajustes_diagnostics_qr()) return 0;
+  if (d <= CELB_NENHUM || d >= CELB_N || !celular_disponivel()) return 0;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   snprintf(titulo, sizeof titulo, "%s", t ? t : "");
   dono = d;
   aberto = 1;
-  embutido = 0;
+  embutido = saindo = 0;
+  nuvem = 0; logcloud_esquecer();
   animCartao = 0.0f;
   // Sem rede o cartao abre assim mesmo e diz por que nao ha codigo: um OK que
   // nao faz nada pareceria botao quebrado.
-  celular_abrir(titulo);
+  abrirServidor();
   printf("[celular] cartao aberto (dono %d)\n", d);
   return 1;
 }
@@ -129,9 +232,15 @@ int celb_embutido(int d) { return aberto && embutido && dono == d; }
 
 void celb_fechar(void) {
   if (!aberto) return;
+  saindo = !embutido && dono != CELB_LOG && animCartao > 0.0f;
+  saiEst = celular_estado();
+  snprintf(saiUrl, sizeof saiUrl, "%s", celular_url());
   aberto = 0;
   embutido = 0;
+  nuvem = 0; logcloud_esquecer();
   celular_fechar();
+  if (!saindo) soltarQr();
+  if (logSnapshot[0]) { unlink(logSnapshot); logSnapshot[0] = 0; }
 }
 void celb_fechar_dono(int d) { if (aberto && dono == d) celb_fechar(); }
 
@@ -152,10 +261,20 @@ int celb_pegar(int d, char *dst, size_t n) {
 }
 
 static void regerar(void) {
-  if (aberto) celular_abrir(titulo);
+  if (aberto) abrirServidor();
+}
+// Fora do diagnostico, so troca um endereco perdido: o RECEBIDO (texto ja
+// confirmado, a espera do dono pegar) nunca vira um QR novo.
+static int regerarPerdido(void) {
+  if (!aberto || !celular_reivindicar_regen()) return 0;
+  abrirServidor();
+  return 1;
 }
 static void fecharPonteiro(int a, int b) { (void)a; (void)b; celb_fechar(); }
-static void regerarPonteiro(int a, int b) { (void)a; (void)b; regerar(); }
+static void regerarPonteiro(int a, int b) {
+  (void)a; (void)b;
+  if (dono == CELB_LOG) regerar(); else regerarPerdido();
+}
 
 int celb_evento(const SDL_Event *e) {
   SDL_Keycode k;
@@ -184,11 +303,30 @@ int celb_evento(const SDL_Event *e) {
     celb_fechar();
     return 1;
   }
+  if (dono == CELB_LOG && k == SDLK_RIGHT && !nuvem && !e->key.repeat) {
+    nuvem = 1; logcloud_enviar();
+    return 1;
+  }
   if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && !e->key.repeat) {
     // OK com o codigo na tela nao faz nada: quem aperta OK ali esta
     // "confirmando", e fechar levaria o codigo embora antes do envio.
+<<<<<<< 2a6f33c22
     // Codigo rapido: OK da um PIN novo (o endereco nao muda).
     if (celular_estado() != CEL_ESPERANDO || celular_modo_pin()) regerar();
+||||||| 20df29935
+    if (celular_estado() != CEL_ESPERANDO) regerar();
+=======
+    // DIAGNOSTICO: OK tira um registro novo no MESMO endereco (o navegador do
+    // computador so recarrega a pagina).
+    // Cloud: OK where the local address failed sends the log; OK after a
+    // failed upload tries again; with the link on screen it does nothing.
+    if (dono == CELB_LOG && nuvem) {
+      if (logcloud_estado() == LOGCLOUD_FALHOU) logcloud_enviar();
+      return 1;
+    }
+    if (dono == CELB_LOG && celular_estado() != CEL_ESPERANDO) { nuvem = 1; logcloud_enviar(); return 1; }
+    if (dono == CELB_LOG) regerar(); else regerarPerdido();
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     return 1;
   }
   return 1;
@@ -198,22 +336,26 @@ int celb_evento(const SDL_Event *e) {
 // QR como TEXTURA (como login.c): a versao 3-4 tem ~1000 modulos, e um
 // retangulo por modulo por quadro custaria mais que o cartao inteiro. NEAREST:
 // modulo borrado e o jeito mais rapido de a camera nao ler.
-static GLuint texQr;
-static char   texQrDe[96];
-static void qrTextura(const char *u) {
+// Textura do QR fora do ar: o proximo desenho refaz pelo endereco.
+void celb_qr_soltar(void) {
+  if (texQr) glDeleteTextures(1, &texQr);
+  texQr = 0; texQrDe[0] = 0;
+}
+static int qrTextura(const char *u) {
   Qr q;
   int lado, x, y;
   unsigned char *px;
-  if (!u[0] || (texQr && !strcmp(texQrDe, u))) return;
-  if (!qr_gerar(&q, u)) return;
-  lado = q.lado + 4;
+  if (!u || !u[0]) return 0;
+  if (texQr && !strcmp(texQrDe, u)) return 1;
+  if (!qr_gerar(&q, u)) return 0;
+  lado = q.lado + 8; // Four white modules on every edge (ISO quiet zone).
   px = (unsigned char *)malloc((size_t)lado * lado * 3);
-  if (!px) return;
+  if (!px) return 0;
   memset(px, 255, (size_t)lado * lado * 3);
   for (y = 0; y < q.lado; y++)
     for (x = 0; x < q.lado; x++)
       if (qr_modulo(&q, x, y)) {
-        size_t i = ((size_t)(y + 2) * lado + (x + 2)) * 3;
+        size_t i = ((size_t)(y + 4) * lado + (x + 4)) * 3;
         px[i] = px[i + 1] = px[i + 2] = 0;
       }
   if (!texQr) glGenTextures(1, &texQr);
@@ -226,16 +368,43 @@ static void qrTextura(const char *u) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   free(px);
   snprintf(texQrDe, sizeof texQrDe, "%s", u);
+  return 1;
 }
 
 // A moldura branca e o QR, com o canto de cima em (x, y): o MESMO desenho no
 // cartao e hospedado na tela do dono.
 static void qrDesenhar(const char *u, float x, float y, float a) {
-  qrTextura(u);
-  if (!texQr) return;
+  if (!qrTextura(u)) return;
   gfx_cor((GfxRect){ x, y, CB_QR + 2 * CB_MOLDURA, CB_QR + 2 * CB_MOLDURA }, 0.06f, 1.0f, 1.0f, 1.0f, a);
   gfx_tex_aspect_atual = 0.0f;
   gfx_rect((GfxRect){ x + CB_MOLDURA, y + CB_MOLDURA, CB_QR, CB_QR }, texQr, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, a);
+}
+// Para quem so quer mostrar um QR de endereco publico (biblioteca.c: link da
+// lista), sem servidor nem token.
+float celb_qr_lado(void) { return CB_QR + 2 * CB_MOLDURA; }
+void  celb_qr_desenhar(const char *url, float x, float y, float a) { qrDesenhar(url, x, y, a); }
+void celb_qr_desenhar_textura(const char *url, float x, float y, float lado, float a) {
+  if (a <= 0 || !qrTextura(url)) return;
+  gfx_tex_aspect_atual = 0;
+  gfx_rect((GfxRect){ x, y, lado, lado }, texQr, GFX_SNAP, 0, 0, 0, 0, 0, 0, 0, a);
+}
+void celb_qr_desenhar_lado(const char *url, float x, float y, float lado, float a) {
+  float m = lado * CB_MOLDURA / celb_qr_lado();
+  if (!qrTextura(url)) return;
+  gfx_cor((GfxRect){ x, y, lado, lado }, 0.06f, 1.0f, 1.0f, 1.0f, a);
+  gfx_tex_aspect_atual = 0.0f;
+  gfx_rect((GfxRect){ x + m, y + m, lado - 2 * m, lado - 2 * m }, texQr, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, a);
+}
+// A placa e o proprio simbolo: a textura ja traz a zona de silencio de 4
+// modulos (qrTextura), sem a moldura extra de celb_qr_desenhar_lado.
+void celb_qr_desenhar_placa(const char *url, float x, float y, float lado, float raio, float a) {
+  if (!qrTextura(url)) return;
+  // GFX_SNAP nao recorta cantos: a placa arredondada e o gfx_cor e a textura
+  // (zona de silencio branca ja dentro dela) recua ate o canto caber no arco.
+  float d = ceilf(raio * 0.3f);
+  gfx_cor((GfxRect){ x, y, lado, lado }, raio / lado, 1.0f, 1.0f, 1.0f, a);
+  gfx_tex_aspect_atual = 0.0f;
+  gfx_rect((GfxRect){ x + d, y + d, lado - 2.0f * d, lado - 2.0f * d }, texQr, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, a);
 }
 void celb_desenhar_qr_em(int d, GfxRect r, float alpha) {
   if (!celb_embutido(d)) return;
@@ -245,14 +414,14 @@ void celb_desenhar_qr_em(int d, GfxRect r, float alpha) {
               190, 190, 200, r.x, r.y, r.w, 26, alpha, 4);
     return;
   }
-  qrTextura(u);
-  if (!texQr) return;
+  if (!qrTextura(u)) return;
   gfx_tex_aspect_atual = 0;
   gfx_rect(r, texQr, GFX_SNAP, 0, 0, 0, 0, 0, 0, 0, alpha);
 }
 static const char *FRASE_QR = "Aponte a câmera do celular. Mesma rede Wi-Fi, vale por 5 minutos.";
 static const char *msgSemQr(int est) {
-  return est == CEL_FALHOU ? "Endereço bloqueado por tentativas erradas. Aperte OK para gerar outro."
+  return est == CEL_RECEBIDO ? "Recebido"
+       : est == CEL_FALHOU ? "Endereço bloqueado por tentativas erradas. Aperte OK para gerar outro."
        : est == CEL_EXPIROU ? "O endereço expirou. Aperte OK para gerar outro."
        : "Sem rede local. Conecte a TV ao Wi-Fi e aperte OK.";
 }
@@ -260,6 +429,7 @@ static const char *msgSemQr(int est) {
 // Altura do miolo, pela mesma conta que o desenho usa.
 #define CB_TITULO_H   40.0f
 #define CB_LINHA_H    26.0f
+<<<<<<< 2a6f33c22
 
 // O CARTAO 2.0 (dono, 22/12/2026, mockup "Type from phone upgrades" v3):
 // VIDRO LIQUIDO na cor viva do app (ajustes_acento segue a arte da tela), QR
@@ -294,7 +464,42 @@ static const char *celb_celular_pareado(void) {
 static const char *celb_celular_pareado(void) { return ""; }
 #endif
 
+||||||| 20df29935
+=======
+// DIAGNOSTICO (Baixar registro): the SAME QR card as "Digitar pelo celular"
+// (and the fork's log card). The readable address under the QR stays the
+// computer path: it does not change, so it can be a browser favorite.
+static const char *FRASE_LOG = "Abra este endereço no navegador do computador, na mesma rede. Ele não muda: salve nos favoritos. OK atualiza o registro.";
+static const char *FRASE_LOG_NUVEM = "Direita: enviar o registro para a nuvem.";
+// The URL the log card shows as QR (local page, or the cloud link once ready);
+// NULL when it shows a message instead.
+static const char *urlLog(int temQr, char *nurl, int n) {
+  if (!nuvem) return temQr ? celular_url() : NULL;
+  if (logcloud_estado() != LOGCLOUD_PRONTO) return NULL;
+  logcloud_url(nurl, n);
+  return nurl[0] ? nurl : NULL;
+}
+static void textoLog(char *t, size_t n) {
+  char m[128] = "";
+  if (nuvem && logcloud_estado() == LOGCLOUD_FALHOU) {
+    logcloud_motivo(m, sizeof m);
+    snprintf(t, n, i18n("Não deu para enviar o registro (%s). OK tenta de novo."), m[0] ? m : "?");
+  } else if (nuvem) snprintf(t, n, "%s", i18n("Enviando o registro para a nuvem…"));
+  else snprintf(t, n, i18n("Não foi possível abrir o endereço local (%s). OK envia o registro para a nuvem."),
+                motivoLog[0] ? motivoLog : "?");
+}
+// Lines under the QR; a = 0 only measures (the card height uses the same call).
+static float frasesLog(float x, float y, float w, float a) {
+  float h;
+  if (nuvem)
+    return txt_bloco(TXT_CAPTION2, i18n("Mande este link para quem pediu o registro. Ele expira em 72 horas."),
+                     170, 174, 184, x, y, w, CB_LINHA_H, a * 0.9f, 3);
+  h = txt_bloco(TXT_CAPTION2, i18n(FRASE_LOG), 170, 174, 184, x, y, w, CB_LINHA_H, a * 0.9f, 5);
+  return h + txt_bloco(TXT_CAPTION2, i18n(FRASE_LOG_NUVEM), 170, 174, 184, x, y + h, w, CB_LINHA_H, a * 0.9f, 2);
+}
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static float alturaCartao(int temQr) {
+<<<<<<< 2a6f33c22
   float h;
   if (!temQr) return CB2_PAD + CB2_CAB + 18.0f + 3 * CB_LINHA_H + CB2_PAD;
   h = CB2_PAD + CB2_CAB + CB2_VAO + CB2_LADO + CB2_VAO;
@@ -303,6 +508,24 @@ static float alturaCartao(int temQr) {
   if (celb_celular_pareado()[0]) h += CB2_VAO + 84.0f;
   h += CB2_VAO + 30.0f + CB2_PAD;
   return h;
+||||||| 20df29935
+  if (!temQr) return CB_PAD + CB_TITULO_H + 16.0f + 3 * CB_LINHA_H + CB_PAD;
+  return CB_PAD + CB_TITULO_H + 18.0f + CB_QR + 2 * CB_MOLDURA + 18.0f + 30.0f + 10.0f +
+         3 * CB_LINHA_H + CB_PAD - 6.0f;
+=======
+  if (dono == CELB_LOG) {
+    char nurl[256], t[512];
+    if (urlLog(temQr, nurl, sizeof nurl))
+      return CB_PAD + CB_TITULO_H + 18.0f + CB_QR + 2 * CB_MOLDURA + 18.0f + 30.0f + 10.0f +
+             frasesLog(0, 0, CB_W - 2 * CB_PAD, 0.0f) + CB_PAD - 6.0f;
+    textoLog(t, sizeof t);
+    return CB_PAD + CB_TITULO_H + 16.0f +
+           txt_bloco(TXT_BODY, t, 0, 0, 0, 0, 0, CB_W - 2 * CB_PAD, CB_LINHA_H + 6.0f, 0.0f, 6) + CB_PAD;
+  }
+  if (!temQr) return CB_PAD + CB_TITULO_H + 16.0f + 3 * CB_LINHA_H + CB_PAD;
+  return CB_PAD + CB_TITULO_H + 18.0f + CB_QR + 2 * CB_MOLDURA + 18.0f + 30.0f + 10.0f +
+         3 * CB_LINHA_H + CB_PAD - 6.0f;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 static void celb_desenharCorpo_(void);
@@ -326,12 +549,22 @@ static float dicaTecla(float x, float y, const char *tecla, const char *acao, fl
 static void celb_desenharCorpo_(void) {
   float a, x, y, w, h, ar, ag, ab;
   GfxRect r;
+<<<<<<< 2a6f33c22
   int est, temQr, pinModo;
   const char *u, *par;
   if (!aberto || embutido) return;   // hospedado: quem desenha e o dono
+||||||| 20df29935
+  int est, temQr;
+  const char *u, *curta;
+  if (!aberto || embutido) return;   // hospedado: quem desenha e o dono
+=======
+  int est, temQr;
+  const char *u, *curta;
+  if ((!aberto && !saindo) || embutido) return;   // hospedado: quem desenha e o dono
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   a = anim_suave(animCartao);
-  est = celular_estado();
-  u = celular_url();
+  est = aberto ? celular_estado() : saiEst;
+  u = aberto ? celular_url() : saiUrl;
   temQr = est == CEL_ESPERANDO && u[0];
   pinModo = celular_modo_pin();
   par = celb_celular_pareado();
@@ -346,12 +579,14 @@ static void celb_desenharCorpo_(void) {
   if (y < 24.0f) y = 24.0f;
   if (x < 32.0f) x = 32.0f;
   if (x + w > NV_TELA_W - 32.0f) x = NV_TELA_W - 32.0f - w;
-  y += (1.0f - a) * -10.0f;
+  // Sem botao desenhado (o convite de amigos da Home, o registro): no centro.
+  if (dono == CELB_LOG || r.w <= 0.0f) { x = (NV_TELA_W - w) * 0.5f; y = fmaxf(24.0f, (NV_TELA_H - h) * 0.5f); }
+  if (!anim_politica_reduzida) y += (1.0f - a) * -10.0f;
   cartao = (GfxRect){ x, y, w, h };
 
   // CAMADA: clique fora fecha, clique no cartao vencido gera outro codigo.
-  ponteiro_camada();
-  if (ponteiro_ativo()) {
+  if (aberto) ponteiro_camada();
+  if (aberto && ponteiro_ativo()) {
     ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H, NULL, fecharPonteiro, 0, 0);
     ponteiro_alvo(x, y, w, h, NULL, temQr && !pinModo ? NULL : regerarPonteiro, 0, 0);
   }
@@ -368,6 +603,7 @@ static void celb_desenharCorpo_(void) {
     gfx_cor((GfxRect){ x + w * 0.08f, y, w * 0.84f, 1.5f }, 0.5f, 1, 1, 1, 0.45f * a);
     gfx_cor((GfxRect){ x + 1, y + 1, w - 2, 2.0f }, 0.5f, 1, 1, 1, 0.10f * a); }
 
+<<<<<<< 2a6f33c22
   // Cabecalho: o icone num ladrilho na cor viva, o titulo, o selo do modo.
   { float cy = y + CB2_PAD;
     GfxRect ic = { x + CB2_PAD, cy, CB2_CAB, CB2_CAB };
@@ -386,12 +622,47 @@ static void celb_desenharCorpo_(void) {
       txt_desenhar_alpha(ts, sr.x + 14.0f, sr.y + (34.0f - ts.h) * 0.5f, a);
     } }
   y += CB2_PAD + CB2_CAB;
+||||||| 20df29935
+  { TxtLinha t = txt_linha_corta(TXT_CALLOUT, i18n("Digitar pelo celular"), 245, 248, 255, 255,
+                                 w - 2 * CB_PAD - 40.0f);
+    float ty = y + CB_PAD + (CB_TITULO_H - t.h) * 0.5f;
+    gfx_icone((GfxRect){ x + CB_PAD, y + CB_PAD + (CB_TITULO_H - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_smartphone",
+              ar, ag, ab, a);
+    txt_desenhar_alpha(t, x + CB_PAD + 40.0f, ty, a); }
+  y += CB_PAD + CB_TITULO_H;
+=======
+  { TxtLinha t = txt_linha_corta(TXT_CALLOUT, i18n(dono == CELB_LOG ? "Baixar registro" : "Digitar pelo celular"), 245, 248, 255, 255,
+                                 w - 2 * CB_PAD - 40.0f);
+    float ty = y + CB_PAD + (CB_TITULO_H - t.h) * 0.5f;
+    gfx_icone((GfxRect){ x + CB_PAD, y + CB_PAD + (CB_TITULO_H - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_smartphone",
+              ar, ag, ab, a);
+    txt_desenhar_alpha(t, x + CB_PAD + 40.0f, ty, a); }
+  y += CB_PAD + CB_TITULO_H;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
+<<<<<<< 2a6f33c22
   if (!temQr) {
     const char *m = (est == CEL_FALHOU && pinModo) ? "Bloqueado: PINs errados demais. Aperte OK para um PIN novo." : msgSemQr(est);
     txt_bloco(TXT_BODY, i18n(m), 200, 204, 212, x + CB2_PAD, y + 18.0f, w - 2 * CB2_PAD, CB_LINHA_H + 6.0f, a, 3);
+||||||| 20df29935
+  if (!temQr) {
+    txt_bloco(TXT_BODY, i18n(msgSemQr(est)), 200, 204, 212, x + CB_PAD, y + 16.0f, w - 2 * CB_PAD, CB_LINHA_H + 6.0f, a, 3);
+=======
+  if (dono == CELB_LOG) {
+    char nurl[256], t[512];
+    const char *q = urlLog(temQr, nurl, sizeof nurl);
+    if (!q) {
+      textoLog(t, sizeof t);
+      txt_bloco(TXT_BODY, t, 200, 204, 212, x + CB_PAD, y + 16.0f, w - 2 * CB_PAD, CB_LINHA_H + 6.0f, a, 6);
+      return;
+    }
+    u = q;
+  } else if (!temQr) {
+    txt_bloco(TXT_BODY, i18n(msgSemQr(est)), 200, 204, 212, x + CB_PAD, y + 16.0f, w - 2 * CB_PAD, CB_LINHA_H + 6.0f, a, 3);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     return;
   }
+<<<<<<< 2a6f33c22
   y += CB2_VAO;
   // O QR num ladrilho branco com margem larga e o brilho da cor viva embaixo.
   { float qx = x + CB2_PAD;
@@ -465,6 +736,30 @@ static void celb_desenharCorpo_(void) {
   { float dx = x + CB2_PAD;
     if (pinModo) dx += dicaTecla(dx, y, "OK", i18n("Novo PIN"), a);
     dicaTecla(dx, y, i18n("Voltar"), i18n("Fechar"), a); }
+||||||| 20df29935
+  y += 18.0f;
+  qrDesenhar(u, x + (w - CB_QR) * 0.5f - CB_MOLDURA, y, a);
+  y += CB_QR + 2 * CB_MOLDURA + 18.0f;
+  // ENDERECO CURTO, para quem nao tem camera: sem "http://" (o navegador do
+  // celular completa sozinho), centrado.
+  curta = !strncmp(u, "http://", 7) ? u + 7 : u;
+  { TxtLinha t = txt_linha_corta(TXT_CAPTION, curta, 232, 236, 244, 255, w - 2 * CB_PAD);
+    txt_desenhar_alpha(t, x + (w - t.w) * 0.5f, y, a); }
+  y += 30.0f + 10.0f;
+  txt_bloco(TXT_CAPTION2, i18n(FRASE_QR), 170, 174, 184, x + CB_PAD, y, w - 2 * CB_PAD, CB_LINHA_H, a * 0.9f, 3);
+=======
+  y += 18.0f;
+  qrDesenhar(u, x + (w - CB_QR) * 0.5f - CB_MOLDURA, y, a);
+  y += CB_QR + 2 * CB_MOLDURA + 18.0f;
+  // ENDERECO CURTO, para quem nao tem camera: sem "http://" (o navegador do
+  // celular completa sozinho), centrado.
+  curta = !strncmp(u, "http://", 7) ? u + 7 : !strncmp(u, "https://", 8) ? u + 8 : u;
+  { TxtLinha t = txt_linha_corta(TXT_CAPTION, curta, 232, 236, 244, 255, w - 2 * CB_PAD);
+    txt_desenhar_alpha(t, x + (w - t.w) * 0.5f, y, a); }
+  y += 30.0f + 10.0f;
+  if (dono == CELB_LOG) { frasesLog(x + CB_PAD, y, w - 2 * CB_PAD, a); return; }
+  txt_bloco(TXT_CAPTION2, i18n(FRASE_QR), 170, 174, 184, x + CB_PAD, y, w - 2 * CB_PAD, CB_LINHA_H, a * 0.9f, 3);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 }
 
 static const char *fraseEmb(void) { return celular_modo_pin() ? FRASE_PIN : FRASE_QR; }
@@ -502,7 +797,24 @@ float celb_embutido_altura(int d, float w, float hMax) {
   embArranjo(w, hMax, &h);
   return h;
 }
-void celb_desenhar_em(int d, GfxRect r, float alpha) {
+void celb_desenhar_em(int d, GfxRect r, float alpha) { celb_desenhar_em_aviso(d, r, alpha, NULL); }
+int celb_sem_qr(int d) {
+  int e = celular_estado();
+  return celb_embutido(d) && (e == CEL_EXPIROU || e == CEL_FALHOU || e == CEL_PARADO);
+}
+// O mesmo estado sem a instrucao de OK: para quando o OK do foco atual faz
+// outra coisa (o rodape, outro cartao).
+const char *celb_aviso_curto(int d) {
+  int e = celular_estado();
+  if (!celb_embutido(d) || e == CEL_ESPERANDO) return NULL;
+  return e == CEL_RECEBIDO ? "Recebido" : e == CEL_FALHOU ? "Endereço bloqueado por tentativas erradas."
+       : e == CEL_EXPIROU ? "O endereço expirou." : "Sem rede local.";
+}
+int celb_regerar(int d) {
+  if (!celb_embutido(d) || !regerarPerdido()) return 0;
+  return celular_estado() == CEL_ESPERANDO;
+}
+void celb_desenhar_em_aviso(int d, GfxRect r, float alpha, const char *aviso) {
   float a, h, y = r.y;
   int arr;
   const char *u, *curta;
@@ -513,7 +825,7 @@ void celb_desenhar_em(int d, GfxRect r, float alpha) {
   if (arr == CB_E_MSG) {
     // Vencido, bloqueado ou sem rede: o clique na frase gera outro, como o OK.
     if (ponteiro_ativo()) ponteiro_alvo(r.x, r.y, r.w, h, NULL, regerarPonteiro, 0, 0);
-    txt_bloco(TXT_BODY, i18n(msgSemQr(celular_estado())), 200, 204, 212, r.x, y, r.w, CB_LINHA_H + 6.0f, a, 3);
+    txt_bloco(TXT_BODY, i18n(aviso ? aviso : msgSemQr(celular_estado())), 200, 204, 212, r.x, y, r.w, CB_LINHA_H + 6.0f, a, 3);
     return;
   }
   u = celular_url();

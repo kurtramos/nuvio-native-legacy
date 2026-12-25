@@ -13,6 +13,9 @@
 #include "intro.h"
 #include "descoberta.h"
 #include "extras.h"
+#include "nvbackend.h"
+#include "recomenda.h"
+#include "dados.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -93,6 +96,21 @@ int main(void) {
   cat_definir_episodios(0, eps, 10);
   assert(cat_n_episodios(0) == 10);
 
+  // #675: EOF offers a bounded choice even if the card never appears.
+  posplay_fechar();
+  assert(posplay_aguarda_escolha(0));
+  assert(!posplay_aguarda_escolha(10));
+  abrirPainel();
+  assert(posplay_aguarda_escolha(9));
+  assert(!posplay_aguarda_escolha(10));
+  assert(tecla(SDLK_RETURN));
+  assert(posplay_aguarda_escolha(100)); // an explicit Next is already queued
+  posplay_fechar();
+  abrirPainel();
+  assert(tecla(SDLK_AC_BACK));
+  assert(!posplay_aguarda_escolha(0)); // dismissal exits immediately
+  posplay_fechar();
+
   // 1. OK ARMA O PEDIDO. E o issue #14: posplay_evento gravava pedT/pedE e
   //    chamava posplay_fechar em seguida, que zerava os dois.
   abrirPainel();
@@ -118,6 +136,23 @@ int main(void) {
   posplay_atualizar(0.016f, 1016, 3016.0, 3600.0, 1, 0, 1);
   assert(!posplay_visivel());
   puts("ok  Voltar dispensa sem pedir episodio");
+
+  // 3b. F11-27 (P5b): 2 botoes focaveis (<-/->), "Ficar nos creditos" dispensa,
+  //     Play/Pause segue ao player (nao consumido) e P5c pausa contagem regressiva.
+  posplay_fechar();
+  abrirPainel();
+  assert(posplay_teste_foco() == 0);
+  assert(posplay_quer_play_pause() == 1);
+  assert(tecla(SDLK_SPACE) == 0);
+  assert(tecla(SDLK_AUDIOPLAY) == 0);
+  assert(tecla(SDLK_PAUSE) == 0);
+  assert(posplay_visivel());
+  assert(tecla(SDLK_RIGHT) == 1 && posplay_teste_foco() == 1);
+  assert(tecla(SDLK_LEFT) == 1 && posplay_teste_foco() == 0);
+  assert(tecla(SDLK_RIGHT) == 1 && posplay_teste_foco() == 1);
+  assert(tecla(SDLK_RETURN) == 1);
+  assert(!posplay_visivel() && !posplay_pediu_episodio(&t, &e));
+  puts("ok  P5b: 2 botoes (Proximo/Ficar nos creditos) e Play/Pause segue ao player");
 
   // 4. BAIXO devolve os controles (2) e tambem nao pede nada.
   posplay_fechar();
@@ -176,8 +211,31 @@ int main(void) {
   assert(posplay_visivel());
   posplay_atualizar(0.016f, 1000 + 3100, 3600.0, 3600.0, 1, 0, 1);
   assert(!posplay_visivel());
+  assert(posplay_aguarda_escolha(100)); // queued autoplay survives EOF timeout
   assert(posplay_pediu_episodio(&t, &e) && t == 5 && e == 4);
+  assert(!posplay_aguarda_escolha(100)); // router owns delivered intent
   puts("ok  a contagem final toca o proximo sozinha");
+
+  // P5c: Salvo e Desfazer mantem a mesma pausa mesmo depois do prazo original.
+  posplay_fechar();
+  aquecer(3600.0, 1);
+  posplay_atualizar(0.016f, 1000, 3597.0, 3600.0, 1, 0, 1);
+  assert(fecharEm == 4000);
+  posplay_pausar_por_avaliacao(1);
+  for (Uint32 ms = 5000; ms <= 9000; ms += 4000) {
+    posplay_atualizar(0.016f, ms, 3600.0, 3600.0, 1, 0, 1);
+    posplay_pausar_por_avaliacao(1);
+    assert(posplay_visivel() && fecharEm - ms == 3000 && !posplay_pediu_episodio(&t, &e));
+  }
+  posplay_pausar_por_avaliacao(0);
+  posplay_atualizar(0.016f, 11999, 3600.0, 3600.0, 1, 0, 1);
+  assert(posplay_visivel() && !posplay_pediu_episodio(&t, &e));
+  posplay_atualizar(0.016f, 12000, 3600.0, 3600.0, 1, 0, 1);
+  assert(posplay_pediu_episodio(&t, &e) && t == 5 && e == 4);
+  posplay_pausar_por_avaliacao(1);
+  posplay_fechar();
+  assert(!posplay_pausado_por_avaliacao() && !fecharRestaMs);
+  puts("ok  P5c conserva o tempo e libera a contagem ao fechar");
 
   // Recuar durante a contagem cancela sem tirar o cartao manual. Mesmo um
   // recuo que continua na janela final nao pode rearmar o relogio antigo.
@@ -374,13 +432,13 @@ int main(void) {
     posplay_atualizar(.016f, 2000, 7150, 7200, 0, 0, 0);
     assert(!posplay_visivel());
     posplay_atualizar(.016f, 3000, 7200, 7200, 0, 0, 0);
-    assert(posplay_visivel() && !posplay_sobre_video());
+    assert(posplay_visivel() && posplay_sobre_video()); // M9 overlay-only (10/12)
     assert(tecla(SDLK_RETURN) == 1 && posplay_pediu_titulo() == 0);
     filme.posCreditos = 0;
     cat_definir(&filme, 1);
     posplay_fechar(); aquecer(7200, 0);
     posplay_atualizar(.016f, 1000, 7100, 7200, 0, 0, 0);
-    assert(posplay_visivel() && !posplay_sobre_video());
+    assert(posplay_visivel() && posplay_sobre_video()); // M9 overlay-only (10/12)
     assert(tecla(SDLK_RETURN) == 1 && posplay_pediu_titulo() == 0);
     extras_shot_relacionados(titulos, anos, posters, 0);
     cat_definir(&c, 1); cat_definir_episodios(0, eps, 10);
@@ -691,6 +749,45 @@ int main(void) {
     player_encerrar(); posplay_fechar();
   }
   puts("ok  #556: S00 Next por OK, contagem, recuo, cena e toque");
+
+  // Watch Together: 15 s synchronized barrier overrides local autoplay settings (both off and short local timeout).
+  { CatItem u = {0}; CatEp esp[2] = {0};
+    char recDir[NVT_MAX + 64];
+    int t = 0, e = 0;
+    nvt_set(recDir, sizeof recDir, "/nuvio-posplay-juntos-XXXXXX");
+    assert(mkdtemp(recDir) != NULL);
+    setenv("NUVIO_DADOS", recDir, 1);
+    dados_iniciar(recDir);
+    assert(nvbackend_definir_url("https://test.invalid") == 1);
+    assert(dados_gravar("recomendacoes-eu.txt", "me\tCODE\n") == 1);
+    recomenda_iniciar();
+    assert(juntos_disponivel() == 1);
+    snprintf(u.imdb, sizeof u.imdb, "tt9990001"); snprintf(u.tipo, sizeof u.tipo, "series");
+    snprintf(u.titulo, sizeof u.titulo, "Serie Juntos");
+    esp[0].temporada = 1; esp[0].episodio = 1;
+    esp[1].temporada = 1; esp[1].episodio = 2;
+    cat_definir(&u, 1); cat_definir_episodios(0, esp, 2);
+    player_abrir(0, NULL); player_definir_episodio(1, 1);
+    ajustes_shot_valor("proximoAutoLocal", 0);
+    assert(ajustes_proximo_auto() && ajustes_proximo_contagem() == 5);
+    juntos_preparar("tt9990001", 1, 1, "Serie Juntos", "", NULL, 0, 1);
+    assert(juntos_no_player() == 1);
+    posplay_fechar(); aquecer(2400, 1);
+    posplay_atualizar(.016f, 1000, 2380, 2400, 1, 0, 1);
+    assert(posplay_visivel() && fecharEm == 16000u);
+    posplay_atualizar(.016f, 7000, 2386, 2400, 1, 0, 1);
+    assert(!posplay_pediu_episodio(NULL, NULL)); // Local 5 s must not fire solo.
+    posplay_atualizar(.016f, 16000, 2395, 2400, 1, 0, 1);
+    assert(posplay_pediu_episodio(&t, &e) && t == 1 && e == 2);
+    ajustes_shot_valor("proximoAutoLocal", 1);
+    juntos_sair(); player_encerrar(); posplay_fechar();
+    dados_apagar("recomendacoes-eu.txt");
+    dados_apagar("recomendacoes-dono.txt");
+    dados_apagar("nuvio-backend.txt");
+    unsetenv("NUVIO_DADOS");
+    rmdir(recDir);
+  }
+  puts("ok  Watch Together: barreira de 15 s no proximo episodio sem autoplay local fora de sincronia");
   puts("posplay: tudo ok");
   return 0;
 }

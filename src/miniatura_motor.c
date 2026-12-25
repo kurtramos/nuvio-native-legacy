@@ -1,4 +1,7 @@
 // Seek-bar thumbnails made on the TV: the decoding engine. See miniatura_motor.h.
+// From Namer03/Nuvio-native-tizen-fixes (feat/tpk-local-thumbs), the CPU thumbnail engine of the Samsung/LG
+// builds. Here it is the CPU route of src/miniatura_android.c (packet mode below: the keyframes come from our own
+// Matroska reader, MiniaturaMotor.kt); his 320x180 tiles (the hardware/GPU burst makes 480x270).
 #include "miniatura_motor.h"
 #include "miniplat.h"
 
@@ -9,6 +12,7 @@
 #include <libavformat/avformat.h>
 #include <libavutil/sha.h>
 #include <libavutil/pixdesc.h>
+#include "miniatura_dovi.h"
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -65,8 +69,6 @@ struct MiniMotor {
   // sharper with every tile (the bitrate of a remux varies a lot).
   struct { int64_t pos; long ms; } mapa[TS_MAPA];
   int nMapa;
-  unsigned char cabeca[16];         // first bytes of the file (logged when it can't be opened)
-  int ncabeca;
   MiniConfig cfg;
   int outW, outH;                   // output picture (MINI_W x MINI_H unless MiniConfig.largura says otherwise)
   int pedidos;                      // range requests made by the demuxer path
@@ -75,10 +77,27 @@ struct MiniMotor {
   int64_t proxPos;                  // -1 = no target
   pthread_t preT; int preVivo;
   int64_t preIni; long preQuer, preGot; unsigned char *preBuf;
+<<<<<<< 2a6f33c22
   // Black bars (MiniConfig.corte): the sizes frames that showed them clearly agreed on, per axis (0 top/bottom,
   // 1 left/right), in thousandths of the picture. Only a dark frame that cannot tell by itself uses them.
   struct { short a, b; int n; } barVotos[2][BAR_VOTOS];
   int nBarVotos[2];
+||||||| 20df29935
+=======
+  AVCodecParameters *parPac;        // packet mode: the stream's parameters (no container)
+  unsigned long long resizeNs, colourNs;
+  float *gpuSamples;
+  unsigned char *gpuRgba;
+  int gpuW,gpuH,gpuFailed,gpuValidated;
+  int doviRequired;
+  int doviLogged;
+  int hdrDica;                      // packet mode: PQ when the bitstream does not say
+  // Black bars (MiniConfig.corte): the sizes frames that showed them clearly agreed on, per axis (0 top/bottom,
+  // 1 left/right), in thousandths of the picture. Only a dark frame that cannot tell by itself uses them.
+  struct { short a, b; int n; } barVotos[2][BAR_VOTOS];
+  int nBarVotos[2];
+  int outW, outH;                   // output picture: MiniConfig.larguraSaida (0 = MINI_W x MINI_H); 0 = not set yet
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 };
 
 void mini_motor_config_padrao(MiniConfig *c) {
@@ -88,6 +107,8 @@ void mini_motor_config_padrao(MiniConfig *c) {
 void mini_motor_config(MiniMotor *m, const MiniConfig *c) {
   if (!m || !c) return;
   m->cfg = *c;
+  if (m->cfg.larguraSaida != 320 && m->cfg.larguraSaida != 480 && m->cfg.larguraSaida != 640) m->cfg.larguraSaida = 0;
+  m->outW = m->cfg.larguraSaida ? m->cfg.larguraSaida : MINI_W; m->outH = m->outW * 9 / 16;
   if (m->cfg.lerBlocos < 1) m->cfg.lerBlocos = 1;
   if (m->cfg.lerBlocos > BLOCOS - 1) m->cfg.lerBlocos = BLOCOS - 1;
   if (m->cfg.tsBlocos < 1) m->cfg.tsBlocos = 1;
@@ -224,19 +245,6 @@ static int64_t seekIo(void *u, int64_t off, int whence) {
   return m->pos;
 }
 
-// First bytes as hex, for the log when the container is not recognised.
-static void anotarCabeca(MiniMotor *m, char *erro, size_t nerro, const char *motivo) {
-  char hex[16 * 3 + 1] = "";
-  unsigned char b[16];
-  int n = 0;
-  if (m->ler && m->tamanho > 0) {
-    long got = m->ler(m->usuario, 0, m->tamanho < 16 ? m->tamanho - 1 : 15, b);
-    n = got > 0 ? (int)got : 0;
-  }
-  for (int i = 0; i < n; i++) snprintf(hex + 3 * i, 4, "%02x%s", b[i], i + 1 < n ? " " : "");
-  if (erro && nerro) snprintf(erro, nerro, "%s (first bytes: %s)", motivo, n ? hex : "unreadable");
-}
-
 // ------------------------------------------------------------------ open
 static void erroDe(char *erro, size_t n, const char *s) { if (erro && n) snprintf(erro, n, "%s", s); }
 
@@ -322,7 +330,7 @@ static int chaveTs(MiniMotor *m, long alvoMs, long tolMs, volatile int *cancelar
     if (av_seek_frame(m->fc, -1, pos, AVSEEK_FLAG_BYTE) < 0) { erroDe(erro, nerro, "seek failed"); return -1; }
     long long lidos0 = m->lidos;
     for (;;) {
-      if (cancelar && *cancelar) { erroDe(erro, nerro, "cancelled"); return -1; }
+      if (cancelar && __atomic_load_n(cancelar, __ATOMIC_ACQUIRE)) { erroDe(erro, nerro, "cancelled"); return -1; }
       if (*pacotes >= MAX_PACOTES || m->lidos - lidos0 > TS_MAX_LER) { erroDe(erro, nerro, "no keyframe found near the target"); return -1; }
       int rr = av_read_frame(m->fc, m->pkt);
       if (rr < 0) { erroDe(erro, nerro, rr == AVERROR(EIO) ? "source read failed" : "end of file before the keyframe"); return -1; }
@@ -363,8 +371,10 @@ MiniMotor *mini_motor_abrir(MiniLer ler, void *usuario, int64_t tamanho, char *e
   av_dict_set(&op, "analyzeduration", "500000", 0);
   // The demuxer never opens anything itself (external references in a hostile file).
   av_dict_set(&op, "protocol_whitelist", "none", 0);
+  // Erro de formato: never raw body bytes in the log — an HTML error page can
+  // carry a URL tail or a credential.
   if (avformat_open_input(&m->fc, NULL, NULL, &op) < 0) {
-    av_dict_free(&op); m->fc = NULL; anotarCabeca(m, erro, nerro, "not a video container"); mini_motor_fechar(m); return NULL;
+    av_dict_free(&op); m->fc = NULL; erroDe(erro, nerro, "not a video container"); mini_motor_fechar(m); return NULL;
   }
   av_dict_free(&op);
   const char *nome = m->fc->iformat ? m->fc->iformat->name : "";
@@ -372,7 +382,7 @@ MiniMotor *mini_motor_abrir(MiniLer ler, void *usuario, int64_t tamanho, char *e
   if (!m->semIndice && !strstr(nome, "matroska") && !strstr(nome, "mp4") && !strstr(nome, "mov")) {
     char motivo[64];
     snprintf(motivo, sizeof motivo, "container not supported: %s", nome);
-    anotarCabeca(m, erro, nerro, motivo); mini_motor_fechar(m); return NULL;
+    erroDe(erro, nerro, motivo); mini_motor_fechar(m); return NULL;
   }
   snprintf(m->info.formato, sizeof m->info.formato, "%s",
            m->semIndice ? "mpegts" : strstr(nome, "matroska") ? "matroska" : "mp4");
@@ -409,6 +419,15 @@ MiniMotor *mini_motor_abrir(MiniLer ler, void *usuario, int64_t tamanho, char *e
   m->info.largura = par->width; m->info.altura = par->height;
 pronto:
   m->info.hdr = par->color_trc == AVCOL_TRC_SMPTE2084 || par->color_trc == AVCOL_TRC_ARIB_STD_B67;
+  { const AVPacketSideData *sd = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
+    if (sd && sd->size >= sizeof(AVDOVIDecoderConfigurationRecord)) {
+      const AVDOVIDecoderConfigurationRecord *dv = (const AVDOVIDecoderConfigurationRecord *)sd->data;
+      if (dv->dv_profile == 5 && dv->dv_bl_signal_compatibility_id == 0) {
+        m->info.hdr = 2;
+        m->hdrDica = 1;
+        m->doviRequired = 1;
+      }
+    } }
   const AVPixFmtDescriptor *d = av_pix_fmt_desc_get((enum AVPixelFormat)par->format);
   m->info.bits = d && d->comp[0].depth > 8 ? d->comp[0].depth : 8;
   // Without probing, an HEVC stream's pixel format can be unknown: plan for 10-bit.
@@ -586,13 +605,13 @@ static int abrirDecoder(MiniMotor *m, int threads) {
   avcodec_free_context(&m->cc);
   m->cc = avcodec_alloc_context3(m->codec);
   if (!m->cc) return -1;
-  if (avcodec_parameters_to_context(m->cc, m->st->codecpar) < 0) return -1;
+  if (avcodec_parameters_to_context(m->cc, m->st ? m->st->codecpar : m->parPac) < 0) return -1;
   m->cc->thread_count = threads;
   m->cc->thread_type = FF_THREAD_SLICE;     // never FF_THREAD_FRAME: it keeps a frame per thread
   m->cc->skip_loop_filter = AVDISCARD_ALL;  // no deblock / SAO: invisible at 320x180
   m->cc->skip_frame = AVDISCARD_NONINTRA;
   m->cc->flags2 |= AV_CODEC_FLAG2_SHOW_ALL; // an I-frame that is not an IDR still comes out
-  m->cc->pkt_timebase = m->st->time_base;
+  m->cc->pkt_timebase = m->st ? m->st->time_base : (AVRational){1, 1000};
   m->cc->opaque = m;
   m->cc->get_buffer2 = obterBuffer;
   if (avcodec_open2(m->cc, m->codec, NULL) < 0) { avcodec_free_context(&m->cc); return -1; }
@@ -611,13 +630,24 @@ void mini_motor_soltar_decoder(MiniMotor *m) {
   av_frame_unref(m->saida);
 }
 
+// 1 while the decoder context is open: the next frame decodes without paying
+// the reopening. After mini_motor_soltar_decoder (or before the first frame)
+// it is 0 — the caller's memory gate charges the cold estimate again.
+int mini_motor_decoder_aberto(const MiniMotor *m) { return m && m->cc != NULL; }
+
 static int abrirJpeg(MiniMotor *m) {
   if (m->jc) return 0;
   const AVCodec *c = avcodec_find_encoder(AV_CODEC_ID_MJPEG);
   if (!c) return -1;
   m->jc = avcodec_alloc_context3(c);
   if (!m->jc) return -1;
+<<<<<<< 2a6f33c22
   m->jc->width = m->outW; m->jc->height = m->outH;
+||||||| 20df29935
+  m->jc->width = MINI_W; m->jc->height = MINI_H;
+=======
+  m->jc->width = m->cfg.larguraSaida ? m->cfg.larguraSaida : MINI_W; m->jc->height = m->jc->width * 9 / 16;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   m->jc->pix_fmt = AV_PIX_FMT_YUVJ420P;
   m->jc->color_range = AVCOL_RANGE_JPEG;
   m->jc->time_base = (AVRational){1, 25};
@@ -628,6 +658,10 @@ static int abrirJpeg(MiniMotor *m) {
   return 0;
 }
 
+static MiniDoviLut doviLut;
+static pthread_once_t doviLutOnce=PTHREAD_ONCE_INIT;
+static void initDoviLut(void) { mini_dv_lut_init(&doviLut); }
+static unsigned long long colourClock(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (unsigned long long)t.tv_sec*1000000000ULL+t.tv_nsec; }
 // ------------------------------------------------------------------ colour
 static float hable(float x) {
   const float A = 0.15f, B = 0.50f, C = 0.10f, D = 0.20f, E = 0.02f, F = 0.30f;
@@ -671,6 +705,7 @@ static float media(const AVFrame *f, int p, int prof, int x0, int x1, int y0, in
   return n ? (float)acc / (float)n : 0.0f;
 }
 
+<<<<<<< 2a6f33c22
 // ------------------------------------------------------------------ black bars
 // (owner 27/11) Every tile looks for black bars painted into the picture (a 2.39:1 film in a 1920x1080 file, a 4:3
 // show in a 16:9 one) and they are cut, then the rest FILLS the 16:9 tile, trimmed and centred: no black in a tile.
@@ -780,11 +815,201 @@ static int barEixo(MiniMotor *m, const AVFrame *f, int alto, int eixo, int preto
 // Shrinks the decoded frame into m->saida (yuvj420p m->outW x m->outH, 320x180 by default): letter/pillarboxed, or
 // with MiniConfig.corte the bars cut and the tile filled.
 static int reduzir(MiniMotor *m, MiniQuadro *q) {
+||||||| 20df29935
+// Shrinks the decoded frame into m->saida (yuvj420p 320x180, letter/pillarboxed).
+static int reduzir(MiniMotor *m) {
+=======
+#ifdef __ANDROID__
+extern int mini_dovi_gpu_convert(int,int,const float *,const float *,unsigned char *);
+extern void mini_dovi_gpu_close(void);
+static int reduzirDolbyGpu(MiniMotor *m,const MiniDovi *dv,int sw,int sh,int ox,int oy,int depth,
+                           int rx,int ry,int rw,int rh) {
+  if(m->gpuFailed)return 0;
+  if(m->gpuW!=sw || m->gpuH!=sh) {
+    free(m->gpuSamples);free(m->gpuRgba);
+    m->gpuSamples=malloc((size_t)sw*sh*3*sizeof(float));m->gpuRgba=malloc((size_t)sw*sh*4);
+    m->gpuW=sw;m->gpuH=sh;
+    if(!m->gpuSamples || !m->gpuRgba) {m->gpuFailed=1;return 0;}
+  }
+  AVFrame *f=m->quadro,*o=m->saida;float max=(1<<depth)-1;
+  unsigned long long start=colourClock();
+  for(int y=0;y<sh;y++)for(int x=0;x<sw;x++) {
+    int x0=rx+(int)((long)x*rw/sw),x1=rx+(int)((long)(x+1)*rw/sw);
+    int y0=ry+(int)((long)y*rh/sh),y1=ry+(int)((long)(y+1)*rh/sh);
+    if(x1<=x0)x1=x0+1;if(y1<=y0)y1=y0+1;
+    int cx1=(x1+1)/2,cy1=(y1+1)/2;
+    if(cx1>(f->width+1)/2)cx1=(f->width+1)/2;
+    if(cy1>(f->height+1)/2)cy1=(f->height+1)/2;
+    float *v=m->gpuSamples+((size_t)y*sw+x)*3;
+    v[0]=media(f,0,depth,x0,x1,y0,y1)/max;
+    v[1]=media(f,1,depth,x0/2,cx1,y0/2,cy1)/max;
+    v[2]=media(f,2,depth,x0/2,cx1,y0/2,cy1)/max;
+  }
+  m->resizeNs=colourClock()-start;
+  float metadata[1024];mini_dv_pack(dv,metadata);start=colourClock();
+  int result=mini_dovi_gpu_convert(sw,sh,m->gpuSamples,metadata,m->gpuRgba);
+  if(result!=1) {m->gpuFailed=1;mini_dovi_gpu_close();printf("[miniatura-dv5-gpu] CPU fallback (result %d)\n",result);fflush(stdout);return 0;}
+  if(!m->gpuValidated) {
+    int worst=0;double sum=0;
+    for(int k=0;k<sw*sh;k++) {
+      float ref[3];mini_dv_rgb(dv,m->gpuSamples+(size_t)k*3,ref);
+      for(int c=0;c<3;c++) {int expected=(int)(ref[c]*255+.5f);int delta=abs(expected-m->gpuRgba[(size_t)k*4+c]);sum+=delta;if(delta>worst)worst=delta;}
+    }
+    double mean=sum/(sw*sh*3);
+    printf("[miniatura-dv5-gpu] real-frame RGB check pixels=%d maxError=%d meanError=%.4f decision=%s\n",sw*sh,worst,mean,worst<=3 && mean<=.25 ? "accept" : "CPU fallback");fflush(stdout);
+    if(worst>3 || mean>.25) {m->gpuFailed=1;mini_dovi_gpu_close();return 0;}
+    m->gpuValidated=1;
+  }
+  for(int by=0;by<sh;by+=2)for(int bx=0;bx<sw;bx+=2) {
+    float u=0,v=0;
+    for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++) {
+      const unsigned char *p=m->gpuRgba+((size_t)(by+dy)*sw+bx+dx)*4;
+      float r=p[0],g=p[1],b=p[2];
+      o->data[0][(size_t)(oy+by+dy)*o->linesize[0]+ox+bx+dx]=(uint8_t)clamp255(.299f*r+.587f*g+.114f*b);
+      u+=-.168736f*r-.331264f*g+.5f*b;v+=.5f*r-.418688f*g-.081312f*b;
+    }
+    o->data[1][(size_t)((oy+by)/2)*o->linesize[1]+(ox+bx)/2]=(uint8_t)clamp255(u/4+128);
+    o->data[2][(size_t)((oy+by)/2)*o->linesize[2]+(ox+bx)/2]=(uint8_t)clamp255(v/4+128);
+  }
+  m->colourNs=colourClock()-start;
+  return 1;
+}
+#endif
+
+// ------------------------------------------------------------------ black bars
+// (owner 27/11) Every tile looks for black bars painted into the picture (a 2.39:1 film in a 1920x1080 file, a 4:3
+// show in a 16:9 one) and they are cut, then the rest FILLS the 16:9 tile, trimmed and centred: no black in a tile.
+// Each tile decides for itself, because many films widen or drop their bars for a few scenes: a frame that fills
+// the picture is never cut for bars other scenes had. Cost: ~64 samples per line, only lines from each edge until
+// the first one that is not black (a frame with no bars stops at once); no memory.
+
+// 1 when one line is bar: near black on average and nowhere bright (8-bit scale: mean <= black + 6, every sample
+// <= black + 24). p = its first sample, n samples, `passo` samples apart. *media = its average when asked.
+static int barLinha(const uint8_t *p, int alto, int n, ptrdiff_t passo, int preto, int esc, long *media) {
+  int st = n / BAR_AMOSTRAS, c = 0, mx = 0;
+  long acc = 0;
+  if (st < 1) st = 1;
+  for (int i = 0; i < n; i += st, c++) {
+    int v = alto ? ((const uint16_t *)p)[(ptrdiff_t)i * passo] : p[(ptrdiff_t)i * passo];
+    acc += v;
+    if (v > mx) mx = v;
+  }
+  if (media) *media = c ? acc / c : 0;
+  return c && acc <= (long)(preto + 6 * esc) * c && mx <= preto + 24 * esc;
+}
+static const uint8_t *barPonteiro(const AVFrame *f, int lado, int i, int bps) {
+  if (lado == 0) return f->data[0] + (ptrdiff_t)i * f->linesize[0];
+  if (lado == 1) return f->data[0] + (ptrdiff_t)(f->height - 1 - i) * f->linesize[0];
+  if (lado == 2) return f->data[0] + (ptrdiff_t)i * bps;
+  return f->data[0] + (ptrdiff_t)(f->width - 1 - i) * bps;
+}
+// Bar lines from one edge inwards (lado 0 top, 1 bottom, 2 left, 3 right). *firme = 1 when the run ends on a
+// clearly lit line (a real edge: average >= black + 16 within 3 lines), 0 when it fades into dim picture or reaches
+// the limit. No bar (0) is always firm.
+static int barLado(const AVFrame *f, int alto, int lado, int preto, int esc, int *firme) {
+  int bps = alto ? 2 : 1, ext = lado < 2 ? f->height : f->width, n = lado < 2 ? f->width : f->height;
+  int lim = ext * BAR_LIMITE / 100, k = 0;
+  ptrdiff_t passo = lado < 2 ? 1 : f->linesize[0] / bps;
+  while (k < lim && barLinha(barPonteiro(f, lado, k, bps), alto, n, passo, preto, esc, NULL)) k++;
+  *firme = k == 0;
+  if (k == 0 || k >= lim) return k;
+  for (int d = 0; d < 3 && k + d < ext; d++) {
+    long med;
+    barLinha(barPonteiro(f, lado, k + d, bps), alto, n, passo, preto, esc, &med);
+    if (med >= preto + 16 * esc) { *firme = 1; break; }
+  }
+  return k;
+}
+// Both bars of one axis from the two runs (a, b; fa, fb firm). 1 = known: *A, *B set (*desigual = 1 when they were
+// uneven); 0 = this frame cannot tell.
+static int barPar(int a, int fa, int b, int fb, int ext, int *A, int *B, int *desigual) {
+  int tol = ext / 50 > 4 ? ext / 50 : 4;
+  *desigual = 0;
+  // Picture right at one edge: no letterbox on this axis, whatever the other side holds (a dark floor).
+  if ((fa && a == 0) || (fb && b == 0)) { *A = *B = 0; return 1; }
+  if (fa && fb) {
+    if (abs(a - b) <= tol) { *A = a; *B = b; return 1; }
+    // Both end on lit picture but uneven: subtitles burned into one bar end that run early. The larger on both sides.
+    *A = *B = a > b ? a : b; *desigual = 1; return 1;
+  }
+  // One side ends on lit picture, the other fades into dim picture at least as far in: the bars mirror the firm side.
+  if (fa && b >= a - tol) { *A = *B = a; return 1; }
+  if (fb && a >= b - tol) { *A = *B = b; return 1; }
+  return 0;
+}
+static void barVotar(MiniMotor *m, int eixo, int A, int B, int ext) {
+  short a = (short)(A * 1000L / ext), b = (short)(B * 1000L / ext);
+  int i, menor = 0;
+  for (i = 0; i < m->nBarVotos[eixo]; i++)
+    if (abs(m->barVotos[eixo][i].a - a) <= 10 && abs(m->barVotos[eixo][i].b - b) <= 10) { m->barVotos[eixo][i].n++; return; }
+  if (m->nBarVotos[eixo] < BAR_VOTOS) i = m->nBarVotos[eixo]++;
+  else {                                         // full: the least agreed size makes room
+    for (i = 1; i < BAR_VOTOS; i++) if (m->barVotos[eixo][i].n < m->barVotos[eixo][menor].n) menor = i;
+    i = menor;
+  }
+  m->barVotos[eixo][i].a = a; m->barVotos[eixo][i].b = b; m->barVotos[eixo][i].n = 1;
+}
+// The title's usual bars on one axis (in pixels of this frame): the size most clear frames agreed on, two at least.
+static int barMemoria(const MiniMotor *m, int eixo, int ext, int *A, int *B) {
+  int melhor = -1;
+  for (int i = 0; i < m->nBarVotos[eixo]; i++)
+    if (m->barVotos[eixo][i].n >= 2 && (melhor < 0 || m->barVotos[eixo][i].n > m->barVotos[eixo][melhor].n)) melhor = i;
+  if (melhor < 0) return 0;
+  *A = (int)((long)m->barVotos[eixo][melhor].a * ext / 1000);
+  *B = (int)((long)m->barVotos[eixo][melhor].b * ext / 1000);
+  return 1;
+}
+// One axis: the bars to cut (margin included) and how they were known (MiniQuadro.corteFonte).
+static int barEixo(MiniMotor *m, const AVFrame *f, int alto, int eixo, int preto, int esc, int *A, int *B) {
+  int ext = eixo ? f->width : f->height, fa, fb, desigual, fonte;
+  int a = barLado(f, alto, eixo * 2, preto, esc, &fa), b = barLado(f, alto, eixo * 2 + 1, preto, esc, &fb);
+  int tol = ext / 50 > 4 ? ext / 50 : 4;
+  if (barPar(a, fa, b, fb, ext, A, B, &desigual)) {
+    barVotar(m, eixo, *A, *B, ext);
+    fonte = desigual ? 2 : 1;
+  } else {
+    // A dark frame: the title's usual bars, only where this frame's own lines are black that far in too (a dark
+    // full-frame scene of a mixed-ratio film is not cut for the bars of its other scenes).
+    int am, bm;
+    if (barMemoria(m, eixo, ext, &am, &bm) && a >= am - tol && b >= bm - tol) { *A = am; *B = bm; fonte = 3; }
+    else { *A = *B = 0; fonte = 4; }
+  }
+  // A small margin inside a cut edge: no grey line left from the encoder's soft edge.
+  int marg = ext / 200 > 2 ? ext / 200 : 2;
+  if (*A > 0) *A += marg;
+  if (*B > 0) *B += marg;
+  if (*A + *B > ext * 70 / 100) *A = *B = 0;
+  return fonte;
+}
+
+// Shrinks the decoded frame into m->saida (yuvj420p, 320x180 by default or MiniConfig.larguraSaida): letter/pillarboxed, or
+// with MiniConfig.corte the bars cut and the tile filled.
+static int reduzir(MiniMotor *m, MiniQuadro *q) {
+  int outputW = m->outW > 0 ? m->outW : m->cfg.larguraSaida ? m->cfg.larguraSaida : MINI_W;
+  int outputH = m->outH > 0 ? m->outH : outputW * 9 / 16;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   AVFrame *f = m->quadro, *o = m->saida;
   const AVPixFmtDescriptor *d = av_pix_fmt_desc_get((enum AVPixelFormat)f->format);
   if (!d || (d->flags & AV_PIX_FMT_FLAG_RGB) || d->nb_components < 3 || d->log2_chroma_w != 1 || d->log2_chroma_h != 1)
     return -1;                                   // 4:2:0 only (what TV sources are)
   int prof = d->comp[0].depth, max = (1 << prof) - 1;
+  AVFrameSideData *dvSide=m->doviRequired ? av_frame_get_side_data(f,AV_FRAME_DATA_DOVI_METADATA) : NULL;
+  MiniDovi dv; int useDv=0;
+  if(dvSide && dvSide->size>=sizeof(AVDOVIMetadata)) {
+    const AVDOVIMetadata *meta=(const AVDOVIMetadata *)dvSide->data;
+    if(meta->header_offset<=dvSide->size && sizeof(AVDOVIRpuDataHeader)<=dvSide->size-meta->header_offset &&
+       meta->mapping_offset<=dvSide->size && sizeof(AVDOVIDataMapping)<=dvSide->size-meta->mapping_offset &&
+       meta->color_offset<=dvSide->size && sizeof(AVDOVIColorMetadata)<=dvSide->size-meta->color_offset)
+      useDv=mini_dv_prepare(&dv,av_dovi_get_header(meta),av_dovi_get_mapping(meta),av_dovi_get_color(meta));
+  }
+  if(useDv) pthread_once(&doviLutOnce,initDoviLut);
+  m->resizeNs=0; m->colourNs=0;
+  if(m->doviRequired && !useDv) {
+    if(!m->doviLogged) { printf("[miniatura-dv5] rejected frame: complete Dolby colour metadata unavailable\n"); fflush(stdout); m->doviLogged=1; }
+    return -1;
+  }
+  if(useDv && !m->doviLogged) { printf("[miniatura-dv5] applying per-frame RPU reshaping and colour matrices to decoded YUV\n"); fflush(stdout); m->doviLogged=1; }
+
   int cheio = f->color_range == AVCOL_RANGE_JPEG || f->format == AV_PIX_FMT_YUVJ420P;
   float yMin = cheio ? 0 : 16 << (prof - 8), yEsc = cheio ? max : 219 << (prof - 8);
   float cMeio = 128 << (prof - 8), cEsc = cheio ? max : 224 << (prof - 8);
@@ -792,13 +1017,29 @@ static int reduzir(MiniMotor *m, MiniQuadro *q) {
   if (f->colorspace == AVCOL_SPC_BT2020_NCL || f->colorspace == AVCOL_SPC_BT2020_CL) { kr = 0.2627f; kb = 0.0593f; }
   else if (f->colorspace == AVCOL_SPC_BT470BG || f->colorspace == AVCOL_SPC_SMPTE170M) { kr = 0.299f; kb = 0.114f; }
   else if (f->colorspace == AVCOL_SPC_UNSPECIFIED && f->height < 720) { kr = 0.299f; kb = 0.114f; }
+  else if (f->colorspace == AVCOL_SPC_UNSPECIFIED && m->hdrDica) { kr = 0.2627f; kb = 0.0593f; }
   float kg = 1 - kr - kb;
-  int pq = f->color_trc == AVCOL_TRC_SMPTE2084, hlg = f->color_trc == AVCOL_TRC_ARIB_STD_B67;
+  int pq = f->color_trc == AVCOL_TRC_SMPTE2084 || (f->color_trc == AVCOL_TRC_UNSPECIFIED && m->hdrDica),
+      hlg = f->color_trc == AVCOL_TRC_ARIB_STD_B67;
   if (pq || hlg) prepararLuts(m, pq);
   // Display aspect: sample aspect ratio from the frame, else the stream.
+<<<<<<< 2a6f33c22
   AVRational sar = f->sample_aspect_ratio.num ? f->sample_aspect_ratio : m->st->sample_aspect_ratio;
   double sv = sar.num > 0 && sar.den > 0 ? (double)sar.num / sar.den : 1.0;
   const int OW = m->outW, OH = m->outH;
+||||||| 20df29935
+  AVRational sar = f->sample_aspect_ratio.num ? f->sample_aspect_ratio : m->st->sample_aspect_ratio;
+  double dw = f->width * (sar.num > 0 && sar.den > 0 ? (double)sar.num / sar.den : 1.0);
+  double s = fmin(MINI_W / dw, (double)MINI_H / f->height);
+  int sw = (int)lround(dw * s), sh = (int)lround(f->height * s);
+  sw = sw < 2 ? 2 : sw > MINI_W ? MINI_W : sw & ~1;
+  sh = sh < 2 ? 2 : sh > MINI_H ? MINI_H : sh & ~1;
+  int ox = ((MINI_W - sw) / 2) & ~1, oy = ((MINI_H - sh) / 2) & ~1;
+=======
+  AVRational sar = f->sample_aspect_ratio.num ? f->sample_aspect_ratio : m->st ? m->st->sample_aspect_ratio : (AVRational){1, 1};
+  double sv = sar.num > 0 && sar.den > 0 ? (double)sar.num / sar.den : 1.0;
+  const int OW = outputW, OH = outputH;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   int rx = 0, ry = 0, rw = f->width, rh = f->height;   // the part of the source shown
   int sw, sh, ox, oy;
   q->srcW = f->width; q->srcH = f->height;
@@ -830,16 +1071,55 @@ static int reduzir(MiniMotor *m, MiniQuadro *q) {
   }
 
   av_frame_unref(o);
+<<<<<<< 2a6f33c22
   o->format = AV_PIX_FMT_YUVJ420P; o->width = OW; o->height = OH;
+||||||| 20df29935
+  o->format = AV_PIX_FMT_YUVJ420P; o->width = MINI_W; o->height = MINI_H;
+=======
+  o->format = AV_PIX_FMT_YUVJ420P; o->width = outputW; o->height = outputH;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   o->color_range = AVCOL_RANGE_JPEG;
   if (av_frame_get_buffer(o, 32) < 0) return -1;
+<<<<<<< 2a6f33c22
   for (int y = 0; y < OH; y++) memset(o->data[0] + (size_t)y * (size_t)o->linesize[0], 0, OW);
   for (int y = 0; y < OH / 2; y++) {
     memset(o->data[1] + (size_t)y * (size_t)o->linesize[1], 128, OW / 2);
     memset(o->data[2] + (size_t)y * (size_t)o->linesize[2], 128, OW / 2);
+||||||| 20df29935
+  for (int y = 0; y < MINI_H; y++) memset(o->data[0] + (size_t)y * (size_t)o->linesize[0], 0, MINI_W);
+  for (int y = 0; y < MINI_H / 2; y++) {
+    memset(o->data[1] + (size_t)y * (size_t)o->linesize[1], 128, MINI_W / 2);
+    memset(o->data[2] + (size_t)y * (size_t)o->linesize[2], 128, MINI_W / 2);
+=======
+  for (int y = 0; y < outputH; y++) memset(o->data[0] + (size_t)y * (size_t)o->linesize[0], 0, outputW);
+  for (int y = 0; y < outputH / 2; y++) {
+    memset(o->data[1] + (size_t)y * (size_t)o->linesize[1], 128, outputW / 2);
+    memset(o->data[2] + (size_t)y * (size_t)o->linesize[2], 128, outputW / 2);
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   }
+#ifdef __ANDROID__
+  if(useDv && reduzirDolbyGpu(m,&dv,sw,sh,ox,oy,prof,rx,ry,rw,rh)) return 0;
+#endif
   // Per 2x2 output block: four luma samples, one chroma pair.
+  float sampled[2][640][3]; // two output rows only: bounded 15 KiB scratch
   for (int by = 0; by < sh; by += 2) {
+    unsigned long long rowStart=useDv ? colourClock() : 0;
+    if(useDv) {
+      for(int dy=0;dy<2;dy++) for(int x=0;x<sw;x++) {
+        int y=by+dy;
+        int x0=rx+(int)((long)x*rw/sw),x1=rx+(int)((long)(x+1)*rw/sw);
+        int y0=ry+(int)((long)y*rh/sh),y1=ry+(int)((long)(y+1)*rh/sh);
+        if(x1<=x0) x1=x0+1;
+        if(y1<=y0) y1=y0+1;
+        int cx1=(x1+1)/2,cy1=(y1+1)/2;
+        if(cx1>(f->width+1)/2) cx1=(f->width+1)/2;
+        if(cy1>(f->height+1)/2) cy1=(f->height+1)/2;
+        sampled[dy][x][0]=media(f,0,prof,x0,x1,y0,y1);
+        sampled[dy][x][1]=media(f,1,prof,x0/2,cx1,y0/2,cy1);
+        sampled[dy][x][2]=media(f,2,prof,x0/2,cx1,y0/2,cy1);
+      }
+      unsigned long long now=colourClock(); m->resizeNs+=now-rowStart; rowStart=now;
+    }
     for (int bx = 0; bx < sw; bx += 2) {
       float cbAcc = 0, crAcc = 0;
       for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) {
@@ -848,15 +1128,22 @@ static int reduzir(MiniMotor *m, MiniQuadro *q) {
         int y0 = ry + (int)((long)y * rh / sh), y1 = ry + (int)((long)(y + 1) * rh / sh);
         if (x1 <= x0) x1 = x0 + 1;
         if (y1 <= y0) y1 = y0 + 1;
-        float Y = media(f, 0, prof, x0, x1, y0, y1);
+        float Y,U,V;
+        if(useDv) { Y=sampled[dy][x][0]; U=sampled[dy][x][1]; V=sampled[dy][x][2]; }
+        else {
+        Y = media(f, 0, prof, x0, x1, y0, y1);
         int cx0 = x0 / 2, cx1 = (x1 + 1) / 2, cy0 = y0 / 2, cy1 = (y1 + 1) / 2;
         if (cx1 > (f->width + 1) / 2) cx1 = (f->width + 1) / 2;
         if (cy1 > (f->height + 1) / 2) cy1 = (f->height + 1) / 2;
-        float U = media(f, 1, prof, cx0, cx1, cy0, cy1), V = media(f, 2, prof, cx0, cx1, cy0, cy1);
+        U = media(f, 1, prof, cx0, cx1, cy0, cy1); V = media(f, 2, prof, cx0, cx1, cy0, cy1);
+        }
         float yn = (Y - yMin) / yEsc, cb = (U - cMeio) / cEsc, cr = (V - cMeio) / cEsc;
         float r = yn + 2 * (1 - kr) * cr, b = yn + 2 * (1 - kb) * cb;
         float g = (yn - kr * r - kb * b) / kg;
-        if (pq || hlg) {
+        if (useDv) {
+          float signal[3]={Y/max,U/max,V/max}, rgb[3];
+          mini_dv_rgb_fast(&dv,&doviLut,signal,rgb); r=rgb[0]; g=rgb[1]; b=rgb[2];
+        } else if (pq || hlg) {
           // PQ/HLG signal -> linear (LUT, already Hable-tonemapped) -> BT.2020 to BT.709 -> gamma.
           float lr = m->lutPq[(int)(clamp01(r) * 1023 + 0.5f)];
           float lg = m->lutPq[(int)(clamp01(g) * 1023 + 0.5f)];
@@ -878,6 +1165,7 @@ static int reduzir(MiniMotor *m, MiniQuadro *q) {
       o->data[1][ci * (size_t)o->linesize[1] + cj] = (uint8_t)clamp255(cbAcc / 4 + 128);
       o->data[2][ci * (size_t)o->linesize[2] + cj] = (uint8_t)clamp255(crAcc / 4 + 128);
     }
+    if(useDv) m->colourNs+=colourClock()-rowStart;
   }
   return 0;
 }
@@ -923,7 +1211,7 @@ int mini_motor_quadro(MiniMotor *m, long alvoMs, long tolMs, int threads, volati
   }
   avcodec_flush_buffers(m->cc);
   while (pacotes < MAX_PACOTES) {
-    if (cancelar && *cancelar) { erroDe(erro, nerro, "cancelled"); goto fim; }
+    if (cancelar && __atomic_load_n(cancelar, __ATOMIC_ACQUIRE)) { erroDe(erro, nerro, "cancelled"); goto fim; }
     if (!m->semIndice) {
       int rr = av_read_frame(m->fc, m->pkt);
       if (rr < 0) { erroDe(erro, nerro, rr == AVERROR(EIO) ? "source read failed" : "end of file before the keyframe"); goto fim; }
@@ -960,6 +1248,9 @@ int mini_motor_quadro(MiniMotor *m, long alvoMs, long tolMs, int threads, volati
   if (codificar(m, jpg, njpg) < 0) { erroDe(erro, nerro, "jpeg encode failed"); goto fim; }
   r = 0;
 fim:
+  // chaveTs leaves the keyframe it found in m->pkt; on every exit that did
+  // not send it (cancelled, read error, oversized) it is still held here.
+  av_packet_unref(m->pkt);
   av_frame_unref(m->quadro);
   av_frame_unref(m->saida);
   if (m->cc) avcodec_flush_buffers(m->cc);       // leaves draining mode and drops every reference
@@ -973,9 +1264,84 @@ fim:
   return r;
 }
 
+// ------------------------------------------------------------------ packet mode (Android)
+MiniMotor *mini_motor_abrir_pacotes(int hevc, int largura, int altura, int hdr, char *erro, size_t nerro) {
+  MiniMotor *m = calloc(1, sizeof *m);
+  if (!m) { erroDe(erro, nerro, "out of memory"); return NULL; }
+  m->proxPos = -1;
+  mini_motor_config_padrao(&m->cfg);
+  m->cfg.prefetch = 0;
+  m->codec = avcodec_find_decoder(hevc ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264);
+  m->parPac = avcodec_parameters_alloc();
+  m->quadro = av_frame_alloc(); m->saida = av_frame_alloc();
+  m->pkt = av_packet_alloc(); m->jpkt = av_packet_alloc();
+  if (!m->codec || !m->parPac || !m->quadro || !m->saida || !m->pkt || !m->jpkt) {
+    erroDe(erro, nerro, "decoder not available"); mini_motor_fechar(m); return NULL;
+  }
+  m->parPac->codec_type = AVMEDIA_TYPE_VIDEO;
+  m->parPac->codec_id = hevc ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264;
+  m->parPac->width = largura; m->parPac->height = altura;
+  m->info.largura = largura; m->info.altura = altura; m->info.hdr = hdr;
+  m->info.bits = hdr ? 10 : 8;
+  snprintf(m->info.codec, sizeof m->info.codec, "%s", hevc ? "hevc" : "h264");
+  snprintf(m->info.formato, sizeof m->info.formato, "packets");
+  m->hdrDica = hdr != 0;
+  m->doviRequired = hdr == 2;
+  return m;
+}
+
+int mini_motor_pacote(MiniMotor *m, const unsigned char *dados, int n, int threads,
+                      unsigned char **jpg, int *njpg, MiniQuadro *q, char *erro, size_t nerro) {
+  MiniQuadro z = {0};
+  unsigned t0 = agoraMs(), td = 0;
+  int r = -1;
+  if (!q) q = &z;
+  memset(q, 0, sizeof *q);
+  *jpg = NULL; *njpg = 0;
+  if (!m || !dados || n <= 0) { erroDe(erro, nerro, "nothing to decode"); return -1; }
+  if (n > MAX_PACOTE) { erroDe(erro, nerro, "keyframe too big"); return -1; }
+  if (threads < 1) threads = 1;
+  if (threads > 3) threads = 3;
+  if (abrirDecoder(m, threads) < 0) { erroDe(erro, nerro, "decoder failed to open"); return -1; }
+  avcodec_flush_buffers(m->cc);
+  if (av_new_packet(m->pkt, n) < 0) { erroDe(erro, nerro, "out of memory"); return -1; }
+  memcpy(m->pkt->data, dados, (size_t)n);
+  m->pkt->flags |= AV_PKT_FLAG_KEY;
+  q->bytesPacote = n;
+  unsigned d0 = agoraMs();
+  m->buffersNoPacote = 0;
+  int s1 = avcodec_send_packet(m->cc, m->pkt);
+  av_packet_unref(m->pkt);
+  if (s1 < 0 && s1 != AVERROR(EAGAIN)) { erroDe(erro, nerro, "decode failed"); goto fim; }
+  avcodec_send_packet(m->cc, NULL);
+  if (avcodec_receive_frame(m->cc, m->quadro) < 0) { td = agoraMs() - d0; erroDe(erro, nerro, "keyframe did not decode"); goto fim; }
+  td = agoraMs() - d0;
+  if (m->quadro->width > 4096 || m->quadro->height > 2304) { erroDe(erro, nerro, "picture size not supported (above 4K)"); goto fim; }
+  if (reduzir(m, q) < 0) { erroDe(erro, nerro, "pixel format not supported"); goto fim; }
+  q->resizeMs=(unsigned)(m->resizeNs/1000000); q->colourMs=(unsigned)(m->colourNs/1000000);
+  av_frame_unref(m->quadro);
+  unsigned jpegStart=agoraMs();
+  if (codificar(m, jpg, njpg) < 0) { erroDe(erro, nerro, "jpeg encode failed"); goto fim; }
+  q->jpegMs=agoraMs()-jpegStart;
+  r = 0;
+fim:
+  av_frame_unref(m->quadro);
+  av_frame_unref(m->saida);
+  if (m->cc) avcodec_flush_buffers(m->cc);
+  q->decodMs = td;
+  q->totalMs = agoraMs() - t0;
+  q->threads = threads;
+  return r;
+}
+
 void mini_motor_fechar(MiniMotor *m) {
   if (!m) return;
   preTerminar(m);
+#ifdef __ANDROID__
+  if(m->gpuSamples) mini_dovi_gpu_close();
+#endif
+  free(m->gpuSamples);free(m->gpuRgba);
+  avcodec_parameters_free(&m->parPac);
   avcodec_free_context(&m->cc);
   av_frame_free(&m->cinza);
   avcodec_free_context(&m->jc);
@@ -1006,6 +1372,13 @@ void mini_impressao(uint64_t tamanho, const unsigned char *cabeca, size_t ncabec
   memcpy(buf + 10, h1, 32); memcpy(buf + 42, h2, 32);
   sha256(buf, sizeof buf, fim);
   for (int i = 0; i < 32; i++) snprintf(saida + 2 * i, 3, "%02x", fim[i]);
+}
+
+int mini_motor_tem_ferramentas(void) {
+  return avcodec_find_decoder(AV_CODEC_ID_H264) != NULL &&
+         avcodec_find_decoder(AV_CODEC_ID_HEVC) != NULL &&
+         avcodec_find_encoder(AV_CODEC_ID_MJPEG) != NULL &&
+         av_find_input_format("mpegts") != NULL;
 }
 
 #else

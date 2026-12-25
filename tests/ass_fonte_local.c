@@ -8,6 +8,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <SDL2/SDL_ttf.h>
+#include "fonteurl.h"
 static size_t failSize;
 static void *checkedMalloc(size_t n) {
   if (failSize && n == failSize) { failSize = 0; return NULL; }
@@ -30,6 +31,13 @@ void gfx_rect(GfxRect r, GLuint t, GfxModo m, float f, float px, float py,
   (void)r;(void)t;(void)m;(void)f;(void)px;(void)py;(void)radius;
   (void)cr;(void)cg;(void)cb;(void)ca;abort();
 }
+/* legfontes.c calls the URL downloader from legfontes_dir/pedir_url/atualizar
+ * on non-Android targets. This fixture exercises only the local-file side, so
+ * inert stubs satisfy the link; fonteurl_cancelar() does run via
+ * legfontes_dir(). The downloader itself is covered by tests/fonteurl.c. */
+int fonteurl_iniciar(const char *url, const char *pasta) { (void)url; (void)pasta; return 0; }
+int fonteurl_resultado(char *evento, size_t n) { (void)evento; (void)n; return 0; }
+void fonteurl_cancelar(void) { }
 static int checks, commits;
 static const unsigned char *attached; static size_t attachedN;
 #define CHECK(x) do { assert(x); checks++; } while (0)
@@ -168,6 +176,34 @@ int main(int argc,char **argv) {
     CHECK(current()==oracle(a,n,pickedMarked));
     style.overrides=0;pthread_mutex_lock(&assTrava);ass_plain_style_locked(&style);pthread_mutex_unlock(&assTrava);
     CHECK(current()==oracle(a,n,arabDoc)); }
+<<<<<<< 2a6f33c22
+||||||| 20df29935
+=======
+  /* An imported Arabic font that is merely registered does not replace the
+   * authored style while Subtitles > Style is off. The Arabic still has to
+   * fall back when the authored family is Latin-only. */
+  CHECK(assrender_fonte_local_transacao(argv[3],accept,NULL));
+  { char inactive[2400],inactiveStyle[2048],inactiveMarked[2400];
+    snprintf(inactiveStyle,sizeof inactiveStyle,header,face);size_t in=strlen(inactiveStyle);
+    snprintf(inactive,sizeof inactive,"%.*s العربية\n",(int)(in-1),inactiveStyle);
+    snprintf(inactiveMarked,sizeof inactiveMarked,"%.*s " ASS_ARABE_INI "العربية" ASS_ARABE_FIM "\n",(int)(in-1),inactiveStyle);
+    CHECK(assrender_carregar(inactive,strlen(inactive),1));ass_set_frame_size(assRenderer,640,360);
+    CHECK(current()==oracle(a,n,inactiveMarked)); }
+  CHECK(assrender_fonte_local_transacao(NULL,accept,NULL));
+  /* libass has an internal Default before the file's styles, but \rDefault
+   * looks backward and finds the file's own Default first. Here that style
+   * names the attached Arabic font, so no Noto Naskh mark should appear. */
+  { char resetDoc[4096];
+    snprintf(resetDoc,sizeof resetDoc,
+      "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n"
+      "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+      "Style: Default,%s,28,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1\n"
+      "Style: Sign,%s,28,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1\n"
+      "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+      "Dialogue: 0,0:00:00.00,0:00:09.00,Sign,,0,0,0,,{\\rDefault}العربية\n",extraName,face);
+    CHECK(assrender_carregar(resetDoc,strlen(resetDoc),1));ass_set_frame_size(assRenderer,640,360);
+    CHECK(current()==oracle(a,n,resetDoc)); }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   CHECK(assrender_fonte_local_transacao(path,accept,NULL));
   CHECK(assrender_carregar(doc,strlen(doc),1));ass_set_frame_size(assRenderer,640,360);CHECK(current()==variant);
   /* Cache OOM keeps the actual renderer intact and denies the commit callback. */

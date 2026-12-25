@@ -63,7 +63,7 @@ static size_t esc(char *d, size_t cap, const char *src) {
   d[k] = 0;
   return k;
 }
-static void desesc(char *d, size_t cap, const char *src) {
+static int desesc(char *d, size_t cap, const char *src) {
   size_t k = 0;
   for (; *src && k + 1 < cap; src++) {
     if (*src == '\\' && src[1]) {
@@ -72,6 +72,7 @@ static void desesc(char *d, size_t cap, const char *src) {
     } else d[k++] = *src;
   }
   d[k] = 0;
+  return !*src;
 }
 static char *campo(char **p) {
   char *ini = *p, *t;
@@ -84,17 +85,11 @@ static char *campo(char **p) {
 static void gravarSemTrava(void) {
   size_t cap, k = 0;
   char *buf, *tmp;
-  size_t tmpTam = 2 * 4096 + 8;
+  const size_t tmpTam = 2u * NV_MEDIA_URL_MAX + 8u;
   int i;
   if (!persistir || !arqGravar) return;
   if (!nEnt) { if (arqApagar) arqApagar(ARQUIVO); return; }
-  cap = (size_t)nEnt * (2u * sizeof(Stream) + 2u * sizeof(FontevoltaAudio) + 2048u) + 64u;
-  for (i = 0; i < nEnt; i++) {
-    size_t len = strlen(nv_media_url(ent[i].s.url));
-    if (strlen(ent[i].a.url) > len) len = strlen(ent[i].a.url);
-    if (len > 4096) cap += 2 * (len - 4096);
-    if (2 * len + 8 > tmpTam) tmpTam = 2 * len + 8;
-  }
+  cap = (size_t)nEnt * (2u * sizeof(Entrada) + 2048u) + 64u;
   buf = malloc(cap); tmp = malloc(tmpTam);
   if (!buf || !tmp) { free(buf); free(tmp); return; }
   k += (size_t)snprintf(buf, cap, "# nuvio fonte guardada v2\n");
@@ -108,24 +103,23 @@ static void gravarSemTrava(void) {
     CAMPO(s->bingeGroup); CAMPO(s->infoHash);
     CAMPO(s->audioIdiomas); CAMPO(s->legendaIdiomas); CAMPO(s->descricao);
     CAMPO(s->filtro.grupo); CAMPO(s->hashTorrent); CAMPO(s->videoHash);
-#undef CAMPO
     k += (size_t)snprintf(buf + k, cap - k, "%d\t%llu\t%llu\t", s->filtroLido,
                           (unsigned long long)s->tamanhoBytes, (unsigned long long)s->filtro.tamanhoBytes);
     for (int j = 0; j < FONTEFILTRO_N; j++)
       k += (size_t)snprintf(buf + k, cap - k, "%llu\t", (unsigned long long)s->filtro.valores[j]);
     if (k + 1 < cap)
-      k += (size_t)snprintf(buf + k, cap - k, "%d\t%d\t%d\t%d\t%d\t%ld\t%d", s->altura, s->dolbyVision,
+      k += (size_t)snprintf(buf + k, cap - k, "%d\t%d\t%d\t%d\t%d\t%ld\t%d\t", s->altura, s->dolbyVision,
                             s->dolbyAtmos, s->mp4, s->fileIdx, s->tamanhoMB, s->debridServico);
-    // O audio de outra fonte, depois de tudo: arquivo de antes (sem estes
-    // campos) carrega sem audio.
+    esc(tmp, tmpTam, s->audioTexto);
+    if (k + 1 < cap)
+      k += (size_t)snprintf(buf + k, cap - k, "%s\t%d\t%d", tmp, s->usenet ? 1 : 0, s->usenetPonte);
     if (e->a.tem && k + 1 < cap) {
       k += (size_t)snprintf(buf + k, cap - k, "\t1\t");
-#define CAMPO(txt) do { esc(tmp, tmpTam, (txt)); k += (size_t)snprintf(buf + k, cap - k, "%s\t", tmp); } while (0)
       CAMPO(nv_media_url(e->a.url)); CAMPO(e->a.cabecalhos); CAMPO(e->a.nome); CAMPO(e->a.idioma);
-#undef CAMPO
       k += (size_t)snprintf(buf + k, cap - k, "%d\t%d\t%d", e->a.faixa, e->a.offsetMs, e->a.velocidadePpm);
     }
-    if (k + 1 < cap) k += (size_t)snprintf(buf + k, cap - k, "\n");
+#undef CAMPO
+    if (k + 1 < cap) { buf[k++] = '\n'; buf[k] = 0; }
   }
   arqGravar(ARQUIVO, buf);
   free(buf); free(tmp);
@@ -186,21 +180,25 @@ static void carregarSemTrava(void) {
     e->s.fileIdx = atoi(campo(&p));
     e->s.tamanhoMB = atol(campo(&p));
     e->s.debridServico = atoi(campo(&p));
+    desesc(e->s.audioTexto, sizeof e->s.audioTexto, campo(&p));
+    e->s.nzbUrl[0] = 0;
+    if (p && *p) {
+      int us = atoi(campo(&p));
+      int ponte = atoi(campo(&p));
+      if (ponte < STREAM_USENET_NENHUMA || ponte > STREAM_USENET_STREMTHRU)
+        ponte = us ? STREAM_USENET_GENERICA : STREAM_USENET_NENHUMA;
+      e->s.usenetPonte = ponte;
+      e->s.usenet = (us != 0 || ponte != STREAM_USENET_NENHUMA) ? 1 : 0;
+    }
     if (p && atoi(campo(&p)) == 1) {
-      const char *salva = campo(&p);
-      char *url = malloc(strlen(salva) + 1);
-      if (url) {
-        desesc(url, strlen(salva) + 1, salva);
-        e->a.tem = nv_media_url_guardar(url, e->a.url, sizeof e->a.url);
-        free(url);
-      }
-      desesc(e->a.cabecalhos, sizeof e->a.cabecalhos, campo(&p));
+      int urlOk = desesc(e->a.url, sizeof e->a.url, campo(&p));
+      int cabecalhosOk = desesc(e->a.cabecalhos, sizeof e->a.cabecalhos, campo(&p));
       desesc(e->a.nome, sizeof e->a.nome, campo(&p));
       desesc(e->a.idioma, sizeof e->a.idioma, campo(&p));
       e->a.faixa = atoi(campo(&p));
       e->a.offsetMs = atoi(campo(&p));
+      e->a.tem = urlOk && cabecalhosOk && e->a.url[0] && p && *p;
       e->a.velocidadePpm = atoi(campo(&p));
-      if (!e->a.url[0]) e->a.tem = 0;
     }
     if (!e->alvo[0] || !e->conta[0] || !e->s.url[0] || e->obtidoS <= 0) continue;
     nEnt++;
@@ -268,6 +266,7 @@ void fontevolta_guardar(const char *alvo, const char *conta, int perfil,
   snprintf(ent[i].conta, sizeof ent[i].conta, "%s", conta);
   ent[i].perfil = perfil;
   ent[i].s = *s;
+  ent[i].s.nzbUrl[0] = 0;
   memset(&ent[i].a, 0, sizeof ent[i].a);
   ent[i].obtido = agora - idadeLink;
   ent[i].obtidoS = (long long)time(NULL) - (long long)(idadeLink / 1000u);
@@ -282,6 +281,12 @@ int fontevolta_toca_guardada(int escolherManual, int canal, int playerAberto) {
   return 1;
 }
 
+static int mesmoAudio(const FontevoltaAudio *x, const FontevoltaAudio *y) {
+  return !strcmp(x->url, y->url) && !strcmp(x->cabecalhos, y->cabecalhos) && !strcmp(x->nome, y->nome) &&
+         !strcmp(x->idioma, y->idioma) && x->faixa == y->faixa && x->offsetMs == y->offsetMs &&
+         x->velocidadePpm == y->velocidadePpm;
+}
+
 int fontevolta_guardar_audio(const char *alvo, const char *conta, int perfil,
                              const char *urlVideo, const FontevoltaAudio *a) {
   int i, tem = a && a->tem && a->url[0];
@@ -292,13 +297,13 @@ int fontevolta_guardar_audio(const char *alvo, const char *conta, int perfil,
   if (i < 0 || strcmp(ent[i].s.url, urlVideo) || (!tem && !ent[i].a.tem)) {
     pthread_mutex_unlock(&trava); return 0;
   }
+  if (tem && ent[i].a.tem && mesmoAudio(&ent[i].a, a)) {   // the checkpoints repeat it: no write
+    pthread_mutex_unlock(&trava); return 1;
+  }
   if (tem) ent[i].a = *a; else memset(&ent[i].a, 0, sizeof ent[i].a);
   ent[i].a.tem = tem;
   gravarSemTrava();
   pthread_mutex_unlock(&trava);
-  if (tem) printf("[voltafonte] audio de outra fonte guardado para %s: %.60s offset %d ms\n", alvo, a->nome, a->offsetMs);
-  else printf("[voltafonte] audio de outra fonte tirado de %s\n", alvo);
-  fflush(stdout);
   return 1;
 }
 
@@ -370,7 +375,7 @@ int fontevolta_pegar(const char *alvo, const char *conta, int perfil,
  * with no hash at all gets `hash` (the one TorBox burn-in used or found). */
 void fontevolta_completar_hash(const char *url, const char *hash) {
   int i, n = 0;
-  if (!url || !*url || !hash || strlen(hash) != 40) return;
+  if (!url || !*url || !hash || strlen(hash) != 40 || strspn(hash, "0123456789abcdefABCDEF") != 40) return;
   pthread_mutex_lock(&trava);
   carregarSemTrava();
   for (i = 0; i < nEnt; i++)
@@ -380,7 +385,6 @@ void fontevolta_completar_hash(const char *url, const char *hash) {
     }
   if (n) gravarSemTrava();
   pthread_mutex_unlock(&trava);
-  if (n) { printf("[voltafonte] saved link had no hash: kept TorBox's %.8s...\n", hash); fflush(stdout); }
 }
 
 int fontevolta_tem_url(const char *url) {
@@ -432,16 +436,20 @@ void fontevolta_esquecer_tudo(void) {
 // --- conferencia --------------------------------------------------------------
 
 static int (*sonda)(const char *, const char *) = NULL;
+static int (*sondaPrazo)(const char *, const char *, int) = NULL;
 static unsigned confGeracao;
 static int confEstado;
 
 void fontevolta_definir_sonda(int (*s)(const char *, const char *)) { sonda = s; }
+void fontevolta_definir_sonda_prazo(int (*s)(const char *, const char *, int)) { sondaPrazo = s; }
 
-typedef struct { unsigned geracao; char url[NV_MEDIA_URL_MAX]; char cab[512]; } Pedido;
+typedef struct { unsigned geracao; int prazoS; char url[NV_MEDIA_URL_MAX]; char cab[512]; } Pedido;
 
 static void *conferir(void *u) {
   Pedido *p = u;
-  int ok = (sonda ? sonda : stream_url_serve)(p->url, p->cab);
+  int ok = sondaPrazo ? sondaPrazo(p->url, p->cab, p->prazoS)
+         : sonda ? sonda(p->url, p->cab)
+         : stream_url_serve_prazo(p->url, p->cab, p->prazoS);
   pthread_mutex_lock(&trava);
   // Um pedido mais novo (ou o fim da tentativa) ja passou por cima deste.
   if (p->geracao == confGeracao) confEstado = ok ? FV_OK : FV_FALHOU;
@@ -450,13 +458,16 @@ static void *conferir(void *u) {
   return NULL;
 }
 
-void fontevolta_conferir(const char *url, const char *cabecalhos) {
+void fontevolta_conferir_prazo(const char *url, const char *cabecalhos, int prazoS) {
   pthread_t t;
   Pedido *p = calloc(1, sizeof *p);
   pthread_mutex_lock(&trava);
   confGeracao++;
   confEstado = FV_CONFERINDO;
-  if (p) p->geracao = confGeracao;
+  if (p) {
+    p->geracao = confGeracao;
+    p->prazoS = prazoS > 0 ? prazoS : 5;
+  }
   pthread_mutex_unlock(&trava);
   // Sem memoria ou sem fio: nao ha conferencia, e o player decide sozinho.
   if (!p) { pthread_mutex_lock(&trava); confEstado = FV_NADA; pthread_mutex_unlock(&trava); return; }
@@ -467,6 +478,16 @@ void fontevolta_conferir(const char *url, const char *cabecalhos) {
     free(p);
     pthread_mutex_lock(&trava); confEstado = FV_NADA; pthread_mutex_unlock(&trava);
   }
+}
+
+void fontevolta_conferir(const char *url, const char *cabecalhos) {
+  fontevolta_conferir_prazo(url, cabecalhos, 5);
+}
+
+void fontevolta_conferir_fonte(const Stream *s) {
+  if (!s) { fontevolta_conferir_prazo("", "", 5); return; }
+  int prazoS = s->usenet ? stream_usenet_sonda_s(s) : 5;
+  fontevolta_conferir_prazo(s->url, s->cabecalhos, prazoS);
 }
 
 int fontevolta_conferencia(void) {

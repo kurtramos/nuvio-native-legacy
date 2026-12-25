@@ -1,3 +1,5 @@
+// As fontes arabes vem do repositorio de ORIGEM numa tag fixa: a versao deste fork nao existe la (a url por NV_VERSAO daria 404).
+#define AT_FONTE_TAG "2.0.6"
 #if (defined(NV_TPK) || defined(NV_ASS_NOVO)) && defined(__linux__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE   // pthread_getattr_np (the worker's stack in the crash log)
 #endif
@@ -32,6 +34,27 @@ int assrender_bytes_sao_fonte(const void *dados, size_t n) {
   return (p[0] == 0 && p[1] == 1 && p[2] == 0 && p[3] == 0) ||
          !memcmp(p, "OTTO", 4) || !memcmp(p, "true", 4) ||
          !memcmp(p, "typ1", 4) || !memcmp(p, "ttcf", 4);
+}
+
+int assrender_gravar_arquivo_atomico(const char *caminho, const void *dados, size_t n) {
+  char *tmp;
+  FILE *f;
+  int ok;
+  size_t tam;
+  if (!caminho || !caminho[0] || (!dados && n)) return 0;
+  tam = strlen(caminho);
+  tmp = malloc(tam + 5);
+  if (!tmp) return 0;
+  snprintf(tmp, tam + 5, "%s.tmp", caminho);
+  f = fopen(tmp, "wb");
+  if (!f) { free(tmp); return 0; }
+  ok = fwrite(dados, 1, n, f) == n;
+  if (ok) ok = fflush(f) == 0;
+  if (fclose(f) != 0) ok = 0;
+  if (ok && rename(tmp, caminho) != 0) ok = 0;
+  if (!ok) remove(tmp);
+  free(tmp);
+  return ok;
 }
 
 int assrender_ler_pasta_fontes(const char *dir,
@@ -186,6 +209,7 @@ char *assrender_desmarcar_escrita(const char *txt, const char *ini, const char *
  * 03/12/2026: boxes in ASS/SSA): libass has no glyph fallback over in-memory
  * fonts, so a family that is not loaded becomes the default (Inter, no
  * Arabic). Walks the line with the font in effect: the style's, then each
+<<<<<<< 2a6f33c22
  * \fn (empty \fn and \r go back to the style's). 1 = some Arabic letter is
  * under a family `tem` does not know. */
 int assrender_arabe_sem_fonte(const char *txt, const char *estilo,
@@ -210,6 +234,45 @@ int assrender_arabe_sem_fonte(const char *txt, const char *estilo,
         if (txt[j] == '\\' && j + 1 < fb && txt[j + 1] == 'r') {
           snprintf(atual, sizeof atual, "%s", estilo ? estilo : "");
           temAtual = -1;
+||||||| 20df29935
+=======
+ * \fn (empty \fn and bare \r go back to the style's; \rName asks
+ * `fonte_estilo` for that style's font). 1 = some Arabic letter is under a
+ * family `tem` does not know. */
+int assrender_arabe_sem_fonte(const char *txt, const char *estilo,
+                              const char *(*fonte_estilo)(const char *nome, void *u), void *uEstilo,
+                              int (*tem)(const char *familia, void *u), void *u) {
+  const unsigned char *p = (const unsigned char *)txt;
+  size_t n = strlen(txt), i = 0;
+  char atual[256];
+  int temAtual = -1, l;
+  snprintf(atual, sizeof atual, "%s", estilo ? estilo : "");
+  while (i < n) {
+    if (txt[i] == '{') {
+      const char *fimBloco = memchr(txt + i, '}', n - i);
+      size_t j = i + 1, fb = fimBloco ? (size_t)(fimBloco - txt) : n;
+      while (j < fb) {
+        if (txt[j] == '\\' && j + 2 < fb && txt[j + 1] == 'f' && txt[j + 2] == 'n') {
+          size_t a = j + 3, b = a;
+          while (b < fb && txt[b] != '\\') b++;
+          if (b > a) { size_t k = b - a < sizeof atual - 1 ? b - a : sizeof atual - 1; memcpy(atual, txt + a, k); atual[k] = 0; }
+          else snprintf(atual, sizeof atual, "%s", estilo ? estilo : "");
+          temAtual = -1; j = b; continue;
+        }
+        if (txt[j] == '\\' && j + 1 < fb && txt[j + 1] == 'r') {
+          size_t a = j + 2, b = a;
+          while (b < fb && txt[b] != '\\') b++;
+          if (b == fb) while (b > a && (txt[b - 1] == ' ' || txt[b - 1] == '\t')) b--;
+          if (b > a) {
+            char nome[160]; size_t k = b - a < sizeof nome - 1 ? b - a : sizeof nome - 1;
+            const char *f = NULL;
+            memcpy(nome, txt + a, k); nome[k] = 0;
+            if (fonte_estilo) f = fonte_estilo(nome, uEstilo);
+            /* libass: an unknown \rName falls back to the event's own style. */
+            snprintf(atual, sizeof atual, "%s", f ? f : estilo ? estilo : "");
+          } else snprintf(atual, sizeof atual, "%s", estilo ? estilo : "");
+          temAtual = -1; j = b; continue;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
         }
         j++;
       }
@@ -243,8 +306,19 @@ int assrender_arabe_sem_fonte(const char *txt, const char *estilo,
 #else
 #define ASS_DIVIDIR 0
 #endif
+/* Signs & songs marking: wherever the patched libass stores the per-event
+ * flag (libass-nv 0004, ASS_NV_API). Independent of the split passes: the
+ * dialogue fade reads nv_sign in one-pass rendering too, so the marking
+ * compiles and runs with or without them. */
+#if ASS_NOVO && defined(ASS_NV_API)
+#define ASS_SINAIS 1
+#else
+#define ASS_SINAIS 0
+#endif
 #include "gfx.h"
 #include "bidi.h"
+#include "assperf.h"
+#include "asspeso.h"
 #include "assfios.h"
 #include "memlog.h"   // memlog_livre_mb: the 100 MB low-memory guard
 #if ASS_NOVO
@@ -403,7 +477,7 @@ static void ass_img_soltar(AssCpuImage *im) {
 typedef struct {
   AssCpuImage *images;
   int count;
-  unsigned generation, serial;
+  unsigned generation, serial, epoch;
   size_t bytes;
   long long ms;          // instante (relogio do video) que este quadro mostra
   long long inicioMax;   // maior Start dos eventos vivos em ms; -1 sem evento
@@ -479,6 +553,9 @@ static unsigned assValidoEpoch, assValidoGeracao;
 static double assUltimoPedidoMs;
 static unsigned assUltimoPedidoGeracao;
 static int assTemUltimoPedido;
+static double assPosVideoAnt = -1.0;   /* posicao do video, sob assFilaTrava */
+static double assPosLegBruta = -1.0;   /* antes do mapa AutoSync, sob assFilaTrava */
+static int assSaltoPendente;           /* sob assFilaTrava */
 /* QUADRO A QUADRO (dono 26/10, letreiros que seguem o dedo dela aos 19:00).
  * O worker renderizava so o ULTIMO pedido: com um render de mais de um quadro
  * de video (42 ms a 24 fps) o pedido ja tinha andado e o quadro do meio nunca
@@ -561,6 +638,21 @@ static size_t assBytesQuadro;
  * nem reenviado a GPU. */
 static unsigned assProduzidoEpoch, assProduzidoGeracao;
 static int assProduziu;
+/* PESO EM TV FRACA FORA DO .tpk (asspeso.h, ajuste "Legenda ASS com estilo").
+ * So onde o motor do assperf NAO existe na build (webOS, .wgt, Android): la a
+ * resolucao do render e o "libass desligado" ja sao do assperf (AP_ESCALA,
+ * AP_LIBASS) e este ajuste fica escondido. No Automatico o render perde
+ * resolucao enquanto a cena pesa — o mesmo `resol` / frame.esc do assperf,
+ * so que dividido por asspeso_divisor. Sob assFilaTrava (o modo e atomico). */
+#define ASS_PESO_LIGA (!ASS_NOVO)
+#if ASS_PESO_LIGA
+static AssPeso assPeso;
+static int assPesoModo = ASSPESO_AUTO;
+static unsigned assPesoGeracao;
+static int assProduzidoDiv = 1;
+static unsigned assPesoSerie;   /* sobe a cada zerada de fora do worker: amostra de antes nao conta */
+static void ass_peso_zerar_locked(void) { asspeso_zerar(&assPeso); assPesoSerie++; }
+#endif
 /* Textura: serial do quadro cujas imagens estao nas texturas e a cor usada.
  * Reenviar tudo a cada quadro (o que se fazia) custa a conversao RGBA de
  * todos os glifos 60 vezes por segundo. */
@@ -613,8 +705,51 @@ static void ass_diag(const char *s) {
  * MKV's fonts arrived stays on the fallback (Arial) even after they are added.
  * Fallbacks since the last ass_set_fonts + an attached font added since then
  * -> the next load rebuilds the selector (ass_aplicar_fontes_locked), once. */
-static int assFallbacks;      // "Using default font" since the last ass_set_fonts (atomic)
+static int assFallbacks;      // fallback font picks since the last ass_set_fonts (atomic)
 static int assFonteNovaTarde; // an attached font was added since the last ass_set_fonts (assTrava)
+
+/* Letters and digits of a font name, lower case: "Times New Roman" and
+ * "TimesNewRomanPSMT" share "timesnewroman". 0 when the name has a byte
+ * outside ASCII (a localised family is not comparable to its PostScript name). */
+static size_t ass_nome_chave(const char *s, size_t n, char *out, size_t max) {
+  size_t k = 0;
+  for (size_t i = 0; i < n && s[i]; i++) {
+    unsigned char c = (unsigned char)s[i];
+    if (c >= 0x80) return 0;
+    if (c >= 'A' && c <= 'Z') c = (unsigned char)(c - 'A' + 'a');
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) continue;
+    if (k + 1 >= max) return 0;
+    out[k++] = (char)c;
+  }
+  out[k] = 0;
+  return k;
+}
+/* A fontconfig system (the Linux build, libass 0.17.1) answers an unknown
+ * family with another one and never says "Using default font":
+ *   fontselect: (NuvioFontTest-Regular, 400, 0) -> .../DejaVuSans.ttf, 0, DejaVuSans
+ * The family asked for and the PostScript name picked share no prefix: a
+ * fallback. "Arial" -> "ArialMT" or "Open Sans" -> "OpenSans-Regular" do,
+ * and are the family itself. */
+static int ass_fontselect_trocou(const char *linha) {
+  static const char marca[] = "fontselect: (";
+  const char *p = strstr(linha, marca), *virg, *seta, *ps;
+  char pedida[128], achada[128];
+  size_t a, b;
+  if (!p || strstr(linha, "Using default font")) return 0;
+  p += sizeof marca - 1;
+  if (*p == '@') p++;   // vertical-writing request: the same family
+  virg = strchr(p, ',');
+  seta = strstr(p, ") -> ");
+  if (!virg || !seta || virg > seta) return 0;
+  ps = strrchr(seta, ',');
+  if (!ps) return 0;
+  for (ps++; *ps == ' '; ps++) {}
+  if (!strcmp(ps, "(none)")) return 0;
+  a = ass_nome_chave(p, (size_t)(virg - p), pedida, sizeof pedida);
+  b = ass_nome_chave(ps, strlen(ps), achada, sizeof achada);
+  if (!a || !b) return 0;
+  return strncmp(pedida, achada, a < b ? a : b) != 0;
+}
 
 static void ass_mensagem(int nivel, const char *fmt, va_list args, void *dados) {
   char linha[768];
@@ -626,6 +761,7 @@ static void ass_mensagem(int nivel, const char *fmt, va_list args, void *dados) 
    * only the old wording was matched, so the late-font rebuild never ran and
    * fallen-back families stayed on the app's font until the app restarted. */
   if (strstr(linha, "Using default font")) __atomic_add_fetch(&assFallbacks, 1, __ATOMIC_RELAXED);
+  else if (ass_fontselect_trocou(linha)) __atomic_add_fetch(&assFallbacks, 1, __ATOMIC_RELAXED);
   /* So ate MSGL_INFO (4), o mesmo corte do callback padrao do libass (que
    * para em 5). Os niveis 6-7 sao depuracao por quadro e por glifo. */
   if (nivel > 4) return;
@@ -803,7 +939,6 @@ static void ass_carregar_pasta_locked(void) {
   if (assPastaExtra[0]) assrender_ler_pasta_fontes(assPastaExtra, ass_fonte_da_pasta, NULL, NULL);
   if (!assVistoNaskh && assNaskhFalhou) ass_subset_naskh_locked();
 #endif
-  plainass_arabic_bold = assNaskhBold;
   fprintf(stderr, "[libass] pasta %s: %d fonte(s); %d arquivo(s) que nao sao fonte ignorado(s)\n",
           assPastaFontes, lidas, ignorados);
 }
@@ -1255,12 +1390,35 @@ static char *ass_marcar_hebraico(const char *txt) {
 /* Naskh's tall metrics: the same 1.5x as plainass.c, undone after the run.
  * "nv" before the first tag is ignored by libass (text in a block outside a
  * tag) and makes the marks ours: removing them before deciding a line again
+<<<<<<< 2a6f33c22
  * (ass_trilha_arabe) must not also remove a file's own {\fn\fscx100\fscy100}. */
+||||||| 20df29935
+/* Naskh's tall metrics: the same 1.5x as plainass.c, undone after the run. */
+=======
+ * (ass_trilha_arabe) must not also remove a file's own {\fn\fscx100\fscy100}.
+ * Sem peso na marcacao (#637): o \b do autor e o negrito do ajuste mandam. */
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #define ASS_ARABE_INI "{nv\\fnNoto Naskh Arabic\\fscx150\\fscy150}"
 #define ASS_ARABE_FIM "{nv\\fn\\fscx100\\fscy100}"
 static char *ass_marcar_arabe(const char *txt) {
   return assrender_marcar_escrita(txt, assrender_eh_arabe, ASS_ARABE_INI, ASS_ARABE_FIM);
 }
+/* \rName resolver for ass_trilha_arabe: the user's style pick wins because
+ * ass_plain_style_locked applies it to every authored style; otherwise use
+ * the original authored style when available. */
+static const char *ass_fonte_estilo_nome(const char *nome, void *u) {
+  ASS_Track *t = (ASS_Track *)u;
+  int i;
+  if (plainAplValido && (plainApl.overrides & PLAIN_ASS_FONT)) return plainApl.font;
+  if (authoredStyles) {
+    for (i = authoredStyleCount - 1; i >= 0; i--)
+      if (authoredStyles[i].Name && !strcmp(authoredStyles[i].Name, nome)) return authoredStyles[i].FontName;
+  }
+  for (i = t->n_styles - 1; i >= 0; i--)
+    if (t->styles[i].Name && !strcmp(t->styles[i].Name, nome)) return t->styles[i].FontName;
+  return NULL;
+}
+
 /* Authored ASS (not the plain RTL document, which picks its fonts itself).
  * Arabic: per line, only when its Arabic letters ask for a font that is not
  * loaded (community report 03/12/2026: boxes). An attached or user font the
@@ -1269,6 +1427,7 @@ static char *ass_marcar_arabe(const char *txt) {
  * with ANY attached font was never marked, so a style naming a font the file
  * does not carry (or an add-on .ass over an MKV with fonts) showed boxes.
  * "Loaded" means loaded WITH Arabic letters (ass_fam_juntar). The user's own
+<<<<<<< 2a6f33c22
  * font replaces every style's font (player.c, PLAIN_ASS_FONT), so while it
  * is active it is the style font here: kept when it has Arabic, Noto Naskh
  * when not. A font picked in Subtitles > Style replaces them the same way
@@ -1288,6 +1447,29 @@ static void ass_trilha_arabe(ASS_Track *t, int de) {
     else if (e->Style >= 0 && e->Style < authoredStyleCount && authoredStyles) estilo = authoredStyles[e->Style].FontName;
     else if (e->Style >= 0 && e->Style < t->n_styles) estilo = t->styles[e->Style].FontName;
     if (!assrender_arabe_sem_fonte(e->Text, estilo, ass_fam_tem, NULL)) continue;
+||||||| 20df29935
+ * Arabic only when the file attaches no font: an attached one is how fansubs
+ * bring their Arabic face, and its styling wins. */
+=======
+ * font replaces every style's font only through player.c's PLAIN_ASS_FONT
+ * override; merely registering the file must not hide the authored style.
+ * A font picked in Subtitles > Style replaces them the same way (the bundled
+ * families have no Arabic, so Noto Naskh). Each call first removes this
+ * rule's own marks, so a line can be decided again when the fonts change
+ * (ass_trilha_arabe_refazer_locked). */
+static void ass_trilha_arabe(ASS_Track *t, int de) {
+  int i;
+  for (i = de; i < t->n_events; i++) {
+    ASS_Event *e = &t->events[i];
+    const char *estilo = NULL;
+    char *novo;
+    if (!e->Text) continue;
+    if ((novo = assrender_desmarcar_escrita(e->Text, ASS_ARABE_INI, ASS_ARABE_FIM))) { free(e->Text); e->Text = novo; }
+    if (plainAplValido && (plainApl.overrides & PLAIN_ASS_FONT)) estilo = plainApl.font;
+    else if (e->Style >= 0 && e->Style < authoredStyleCount && authoredStyles) estilo = authoredStyles[e->Style].FontName;
+    else if (e->Style >= 0 && e->Style < t->n_styles) estilo = t->styles[e->Style].FontName;
+    if (!assrender_arabe_sem_fonte(e->Text, estilo, ass_fonte_estilo_nome, t, ass_fam_tem, NULL)) continue;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     if (!(novo = ass_marcar_arabe(e->Text))) continue;
     free(e->Text); e->Text = novo;
   }
@@ -1329,6 +1511,14 @@ static void ass_borda_estilo(ASS_Style *s, const PlainAssStyle *p, int resY, dou
 
 static unsigned assTrackStyleVer;
 
+// ASS alpha is inverted (0 = opaque, 255 = transparent), and the background
+// opacity is the person's choice, independent of the text opacity.
+static unsigned ass_bg_alpha(int pct) {
+  if (pct < 0) pct = 0;
+  if (pct > 100) pct = 100;
+  return (unsigned)(255 - (pct * 255 + 50) / 100);
+}
+
 static void ass_plain_style_locked(const PlainAssStyle *p) {
   ASS_Style *s;
   if (!assTrack || !assTrack->n_styles) return;
@@ -1355,7 +1545,7 @@ static void ass_plain_style_locked(const PlainAssStyle *p) {
       if (p->overrides & PLAIN_ASS_BORDER) s->BorderStyle = 1;
       if (p->overrides & PLAIN_ASS_BG) {
         s->BorderStyle = p->background ? 4 : 1;
-        s->BackColour = p->background ? (unsigned)(255 - p->background * 255 * 16 / 100) : 46u;
+        s->BackColour = p->background ? ass_bg_alpha(p->bgOpacity) : 46u;
       }
       // BackColour carries shadow RGB unless it is a background box.
       if ((p->overrides & PLAIN_ASS_OUTLINE) && s->BorderStyle == 1)
@@ -1372,7 +1562,13 @@ static void ass_plain_style_locked(const PlainAssStyle *p) {
     ass_set_selective_style_override_enabled(assRenderer, 0);
     { const char *fa = plainAplValido && (plainApl.overrides & PLAIN_ASS_FONT) ? plainApl.font : NULL;
       const char *fb = p->overrides & PLAIN_ASS_FONT ? p->font : NULL;
+<<<<<<< 2a6f33c22
       int fonteMudou = (!fa != !fb) || (fa && strcmp(fa, fb));
+||||||| 20df29935
+    plainApl = *p; plainAplValido = 1; assTrackStyleVer++;
+=======
+      int fonteMudou = (!fa != !fb) || (fa && fb && strcmp(fa, fb));
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       plainApl = *p; plainAplValido = 1; assTrackStyleVer++;
       /* The style font changed: decide each Arabic line again. */
       if (fonteMudou) ass_trilha_arabe_refazer_locked(); }
@@ -1389,7 +1585,7 @@ static void ass_plain_style_locked(const PlainAssStyle *p) {
   s->OutlineColour = (uint32_t)p->outlineRgb << 8;
   // BorderStyle=4 uses BackColour for the existing black background box.
   // Without that box, BackColour is the shadow, at its original opacity.
-  s->BackColour = p->background ? (unsigned)(255 - (p->background * 255 * 16 / 100))
+  s->BackColour = p->background ? ass_bg_alpha(p->bgOpacity)
                    : (p->border == 2 ? (uint32_t)p->outlineRgb << 8 : 0u) | 46u;
   s->Bold = p->bold ? 1 : 0;
   s->BorderStyle = p->background ? 4 : 1;
@@ -1758,24 +1954,31 @@ static void ass_plain_reflow_locked(long long t) {
  * dialogue (ASS_OVERRIDE_BIT_SELECTIVE_FONT_SCALE, libass's and mpv's default).
  * Plain text follows the sheet as always. Under assTrava. */
 static int ass_estilo_autor_locked(void) {
-  return ASS_NOVO && !__atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE);
+  return ass_novo_ligado() && !__atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE);
 }
 
 /* The .tpk's libass (tools/tpk/libass-nv): NEON engine, 3 blur threads and
  * the dialogue opacity. Under assTrava, on the worker, when the options
  * change (assperf_versao). Elsewhere nothing. */
 static unsigned assApVersao = ~0u;
+<<<<<<< 2a6f33c22
 /* Outline LOD tolerance, 1/64 px: 1/8 px on the .tpk (fixed since logs 5-6). */
 static __attribute__((unused)) int ass_lod_tol(void) {
   return ASS_NOVO ? 8 : 0;
 }
 static double ass_render_media(void) { double m; __atomic_load(&assRenderMedia, &m, __ATOMIC_RELAXED); return m; }
 static int assApSimples = -1;
+||||||| 20df29935
+static int assApSimples = -1;
+=======
+static int assApSimples = -1, assApMotor = -1;
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 static void ass_aplicar_assperf_locked(void) {
   unsigned v = assperf_versao();
   int simples = __atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE);
-  if (!assRenderer || (v == assApVersao && simples == assApSimples)) return;
-  assApVersao = v; assApSimples = simples;
+  int motor = ass_novo_ligado();
+  if (!assRenderer || (v == assApVersao && simples == assApSimples && motor == assApMotor)) return;
+  assApVersao = v; assApSimples = simples; assApMotor = motor;
   /* Dialogue size / opacity change what a cached layer looks like: new
    * cache key (22/11/2026). */
   { static int tam = -1, opac = -1;
@@ -1806,7 +2009,7 @@ static void ass_aplicar_assperf_locked(void) {
        * caller's name: "nv-assblur" tells them apart from the UI. */
       char nomeAnt[16];
       feito = 1;
-      ass_nv_set_engine(assRenderer, 1);
+      ass_nv_set_engine(assRenderer, motor);
       assfios_nome_trocar("nv-assblur", nomeAnt);
       int usable = ass_usable_cpus();
 #ifdef NV_TPK40
@@ -1835,12 +2038,16 @@ static void ass_aplicar_assperf_locked(void) {
 #endif
              , getenv("LIBASS_RENDER_THREADS") ? getenv("LIBASS_RENDER_THREADS") : "libass default");
       fflush(stdout);
+    } else {
+      /* Chave dos Ajustes virou o motor de lado: o motor do libass acompanha. */
+      ass_nv_set_engine(assRenderer, motor);
     } }
   /* Dialogue opacity (Subtitles > Style): only lines without \pos, \move,
-   * \clip, \org or a drawing; the signs keep the author's alpha. */
-  ass_nv_set_dialogue_alpha(assRenderer, simples ? 255 : (assperf_get(AP_ASSOPAC) * 255 + 50) / 100);
+   * \clip, \org or a drawing; the signs keep the author's alpha. Motor
+   * antigo: a opacidade inteira vai no desenho, como antes. */
+  ass_nv_set_dialogue_alpha(assRenderer, simples || !motor ? 255 : (assperf_get(AP_ASSOPAC) * 255 + 50) / 100);
 #if ASS_DIVIDIR
-  if (assRendererB) ass_nv_set_dialogue_alpha(assRendererB, simples ? 255 : (assperf_get(AP_ASSOPAC) * 255 + 50) / 100);
+  if (assRendererB) ass_nv_set_dialogue_alpha(assRendererB, simples || !motor ? 255 : (assperf_get(AP_ASSOPAC) * 255 + 50) / 100);
 #endif
 #endif
 #ifdef ASS_NV_API_OUTLINE_LOD
@@ -2273,7 +2480,9 @@ static void ass_b_criar_locked(void) {
   printf("[ass] custom auto: second renderer (soft pass) created\n");
   fflush(stdout);
 }
+#endif
 
+#if ASS_SINAIS
 /* SIGNS & SONGS (asssinais.h; owner 19/11/2026: libass's rule first, until
  * we know, then the partner decides alone). The lines on screen at t:
  *   nv_sign = 1   a sign (Signs & Songs track, or the line is in the partner):
@@ -2684,7 +2893,7 @@ static int ass_snap_build_locked(AssRigidCtx *w, unsigned generation, long long 
   if (nCand >= 0) {
     *prox = ass_idx_prox(t);
     *validoAte = *prox;
-    if (ASS_NOVO) {
+    if (ass_novo_ligado()) {
       ass_idx_janela(t, t + 1000, nIni, chars);
       ass_idx_janela(t + 500, t + 2200, nIniC, charsC);
     }
@@ -2695,7 +2904,7 @@ static int ass_snap_build_locked(AssRigidCtx *w, unsigned generation, long long 
     long long ini = ev->Start, fimE = ini + ev->Duration;
     if (nCand < 0) {
       if (ini > t && ini < *prox) *prox = ini;
-      if (ASS_NOVO && ini >= t && ini < t + 2200) {
+      if (ass_novo_ligado() && ini >= t && ini < t + 2200) {
         long n = ev->Text ? (long)strlen(ev->Text) : 0;
         if (ini < t + 1000) { (*nIni)++; *chars += n; }
         if (ini >= t + 500) { (*nIniC)++; *charsC += n; }
@@ -2709,6 +2918,7 @@ static int ass_snap_build_locked(AssRigidCtx *w, unsigned generation, long long 
       double rPx = 0.0, rPy = 0.0;
       if (fimE < *validoAte) *validoAte = fimE;
       if (ini > *inicioMax) *inicioMax = ini;
+<<<<<<< 2a6f33c22
       if (parcial) {   /* the same line in the last snapshot, taken as it was: keep it */
         int p = snap_ant_achar(i);
         if (p >= 0 && !snapInfAnt[p].rigido && snap_mesmo(&snapAnt[p], ev)) {
@@ -2735,6 +2945,11 @@ static int ass_snap_build_locked(AssRigidCtx *w, unsigned generation, long long 
       if (!anima) { an = ass_evento_anima(ev); if (an) anima = 1; }
       if (ASS_NOVO && w->hitN >= ASS_RIGID_FRAME_MAX && !ASS_EV_DIALOGO_CONHECIDO(ev)) rigido = 1;
       if (ASS_NOVO && w->hitN < ASS_RIGID_FRAME_MAX && !ASS_EV_DIALOGO_CONHECIDO(ev) &&
+||||||| 20df29935
+      if (ASS_NOVO && w->hitN < ASS_RIGID_FRAME_MAX && !ASS_EV_DIALOGO_CONHECIDO(ev) &&
+=======
+      if (ass_novo_ligado() && w->hitN < ASS_RIGID_FRAME_MAX && !ASS_EV_DIALOGO_CONHECIDO(ev) &&
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
           ass_rigid_parse(ev, t, assTrack->PlayResX, assTrack->PlayResY,
                           &rSig, &rPx, &rPy, &rMode)) {
         rigido = 1;
@@ -2912,8 +3127,8 @@ static int ass_frame_merge_rigid(AssRigidCtx *w, unsigned generation,
     for (cur = headA; cur; cur = cur->next) count++;
     for (cur = headB; cur; cur = cur->next) count++;
     *outTotalImgs = count;
-    return dividir ? ass_frame_copiar2(headA, headB, escB, dst, ASS_NOVO)
-                   : ass_frame_copiar(headA, dst, ASS_NOVO);
+    return dividir ? ass_frame_copiar2(headA, headB, escB, dst, 1)
+                   : ass_frame_copiar(headA, dst, 1);
   }
   ass_frame_liberar(dst);
   ass_reuso_comecar();
@@ -3444,6 +3659,10 @@ static void *ass_worker_loop(void *unused) {
     long divImgsA = 0, divImgsB = 0;
     float ox, oy;
     int lw, lh, vw, vh, plainValid, k;
+#if ASS_PESO_LIGA
+    int div, pesoModo, estouro = 0;
+    unsigned pesoSerie;
+#endif
     PlainAssStyle plain;
     struct timespec a, b, c0;
     ASS_Image *images = NULL;
@@ -3520,6 +3739,18 @@ static void *ass_worker_loop(void *unused) {
       if (lwB < 16) lwB = 16;
       if (lhB < 16) lhB = 16;
     }
+#if ASS_PESO_LIGA
+    /* Fora do .tpk (asspeso): com a cena pesada demais para a TV, 1/div da
+     * resolucao, no mesmo `resol` (o desenho amplia por frame.esc). O
+     * documento de texto simples (SRT/VTT em RTL) e leve: sempre 1:1. */
+    if (generation != assPesoGeracao) { ass_peso_zerar_locked(); assPesoGeracao = generation; }
+    pesoSerie = assPesoSerie;
+    pesoModo = __atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE) ? ASSPESO_COMPLETO
+             : __atomic_load_n(&assPesoModo, __ATOMIC_ACQUIRE);
+    if (pesoModo != ASSPESO_AUTO) asspeso_amostra(&assPeso, pesoModo, 0.0, 0, 0);
+    div = asspeso_divisor(&assPeso);
+    resol /= (double)div;
+#endif
     lw = (int)lround((double)baseW * k * resol); lh = (int)lround((double)baseH * k * resol);   /* libass renderiza em pixels do alvo, nao em unidades de layout */
     if (lw < 16) lw = 16;
     if (lh < 16) lh = 16;
@@ -3559,7 +3790,7 @@ static void *ass_worker_loop(void *unused) {
         if (lh < 16) lh = 16;
       }
       clock_gettime(CLOCK_MONOTONIC, &cuT);
-      if (ASS_NOVO && ass_estilo_autor_locked() && !assperf_pesado()) {
+      if (ass_novo_ligado() && ass_estilo_autor_locked() && !assperf_pesado()) {
         int nP = 0, nCP = 0;
         long cP = 0, cCP = 0;
         if (ass_idx_garantir()) {   // the time index (22/11/2026)
@@ -3614,7 +3845,8 @@ static void *ass_worker_loop(void *unused) {
         layAplEscala = esc;
       }
       if (plainValid) {
-        PlainAssStyle ps = ass_estilo_autor_locked() ? (PlainAssStyle){0} : plain;
+        PlainAssStyle ps = plain;
+        if (ass_estilo_autor_locked()) ps.overrides = 0;   // estilos do autor de volta
         ass_plain_style_locked(&ps);
       }
       if (ass_estilo_autor_locked())
@@ -3633,11 +3865,13 @@ static void *ass_worker_loop(void *unused) {
         ass_set_font_scale(assRendererB, esc);
         ass_set_selective_style_override_enabled(assRendererB, ASS_OVERRIDE_BIT_SELECTIVE_FONT_SCALE);
       }
+#endif
+#if ASS_SINAIS
       clock_gettime(CLOCK_MONOTONIC, &cuT);
       if (ass_estilo_autor_locked()) ass_marcar_sinais_locked(generation, t);
       { double d = ass_ms_desde(&cuT); cu[CU_SCAN] += d; cu[CU_SINAIS] = d; }
 #endif
-      int useRigid = ASS_NOVO && !__atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE);
+      int useRigid = ass_novo_ligado() && !__atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE);
       long long prox = LLONG_MAX, inicioMax = -1;
       int nIni = 0, nIniC = 0, nImg = 0, snapOk = 0;
       long chars = 0, charsC = 0;
@@ -3702,7 +3936,7 @@ static void *ass_worker_loop(void *unused) {
                                        dividir, esc, images, imagesB,
                                        (float)((double)k * resolB), &frame, &nImg);
         cu[CU_COPIA] = ass_ms_desde(&cuT);
-        if (ASS_NOVO) assperf_previsao(nIni, chars, nImg, nIniC, charsC);
+        if (ass_novo_ligado()) assperf_previsao(nIni, chars, nImg, nIniC, charsC);
         if (dividir && pronto) {
           const ASS_Image *im;
           divImgsA = divImgsB = 0;
@@ -3747,7 +3981,7 @@ static void *ass_worker_loop(void *unused) {
       /* Also the second starting 0.5 s ahead: render resolution Auto drops to
        * 75 % that much before a busy scene, so its full redraw happens just
        * before the scene instead of in its first frames (owner 27/10). */
-      if (ASS_NOVO) { int i, nIni = 0, nImg = 0, nIniC = 0; long chars = 0, charsC = 0; const ASS_Image *im;
+      if (ass_novo_ligado()) { int i, nIni = 0, nImg = 0, nIniC = 0; long chars = 0, charsC = 0; const ASS_Image *im;
         for (i = 0; i < assTrack->n_events; i++) {
           const ASS_Event *ev = &assTrack->events[i];
           long n;
@@ -3760,7 +3994,7 @@ static void *ass_worker_loop(void *unused) {
         for (im = imagesB; im; im = im->next) nImg++;
         assperf_previsao(nIni, chars, nImg, nIniC, charsC); }
       /* assperf: ate quando este quadro continua certo (ver assValidoAte). */
-      if (ASS_NOVO) {
+      if (ass_novo_ligado()) {
         int i, anima = 0;
         for (i = 0; i < assTrack->n_events && !anima; i++) {
           const ASS_Event *ev = &assTrack->events[i];
@@ -3775,6 +4009,9 @@ static void *ass_worker_loop(void *unused) {
       pthread_mutex_lock(&assFilaTrava);
       igual = !changed && assProduziu && assProduzidoEpoch == epoch &&
               assProduzidoGeracao == generation && epoch == assEpoch;
+#if ASS_PESO_LIGA
+      igual = igual && assProduzidoDiv == div;
+#endif
       pthread_mutex_unlock(&assFilaTrava);
       if (!igual) {
         clock_gettime(CLOCK_MONOTONIC, &cuT);
@@ -3789,6 +4026,9 @@ static void *ass_worker_loop(void *unused) {
           for (im = imagesB; im; im = im->next) divImgsB++;
           divOk = 1;
         }
+#if ASS_PESO_LIGA
+        estouro = !pronto && images;   // passou do teto de copia: nao sai na tela
+#endif
         frame.ms = t; frame.inicioMax = -1;
         frame.ox = ox; frame.oy = oy; frame.k = k;
         frame.esc = (float)((double)k * resol);
@@ -3800,7 +4040,7 @@ static void *ass_worker_loop(void *unused) {
           } }
       }
       rigid_done:;
-      if (ASS_NOVO && pronto && assperf_pesado()) ass_diag_tiras(images, imagesB, t, resol, dividir ? resolB : 0.0, baseH * k, k);
+      if (ass_novo_ligado() && pronto && assperf_pesado()) ass_diag_tiras(images, imagesB, t, resol, dividir ? resolB : 0.0, baseH * k, k);
     }
     pthread_mutex_unlock(&assTrava);
     ass_pouca_memoria_texturas();
@@ -3820,7 +4060,7 @@ static void *ass_worker_loop(void *unused) {
     }
 #endif
     clock_gettime(CLOCK_MONOTONIC, &b);
-    if (ASS_NOVO && pronto) assperf_escala_custo(ass_ms_entre(&c0, &b));
+    if (ass_novo_ligado() && pronto) assperf_escala_custo(ass_ms_entre(&c0, &b));
 
     pthread_mutex_lock(&assFilaTrava);
     { unsigned long long us = (unsigned long long)((b.tv_sec - a.tv_sec) * 1000000ll +
@@ -3856,7 +4096,25 @@ static void *ass_worker_loop(void *unused) {
         }
       }
 #endif
-      assUltimoRenderUs = us; }
+      assUltimoRenderUs = us;
+#if ASS_PESO_LIGA
+      /* Quadro igual ao publicado sai do cache do libass: nao mede a cena. Se
+       * contasse, a placa parada "ficava leve" e o render subia so para
+       * estourar de novo. */
+      /* E so a amostra desta faixa, deste modo e desta epoca (limpar, fontes,
+       * troca de modo zeram o peso no meio do render). */
+      if (!igual && generation == assPesoGeracao && pesoSerie == assPesoSerie && epoch == assEpoch &&
+          pesoModo == (__atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE) ? ASSPESO_COMPLETO
+                       : __atomic_load_n(&assPesoModo, __ATOMIC_ACQUIRE)) &&
+          div == asspeso_divisor(&assPeso) &&
+          asspeso_amostra(&assPeso, pesoModo, us / 1000.0, pronto ? frame.bytes : 0, estouro)) {
+        printf("[ass] peso: render em 1/%d (ultimo quadro %.1f ms, %zu KiB%s)\n",
+               asspeso_divisor(&assPeso), us / 1000.0, (pronto ? frame.bytes : 0) / 1024,
+               estouro ? ", passou do teto de copia" : "");
+        assTemUltimoPedido = 0;   /* o quadro em tela fica; o proximo pedido ja sai no tamanho novo */
+      }
+#endif
+    }
     /* SEM o antigo "fabs(assPedidoMs - ms) <= 50": com o relogio interpolado o
      * pedido anda 16 ms por quadro, e um render de mais de 50 ms na C9 jogava
      * fora TODO quadro — a legenda nunca aparecia. Um quadro de 30 ms atras e
@@ -3864,10 +4122,13 @@ static void *ass_worker_loop(void *unused) {
     if (pronto && !assWorkerParar && epoch == assEpoch &&
         generation == __atomic_load_n(&assGeracao, __ATOMIC_ACQUIRE) &&
         generation == assPedidoGeracao) {
-      frame.generation = generation; frame.serial = serial;
+      frame.generation = generation; frame.serial = serial; frame.epoch = epoch;
       assBytesQuadro = frame.bytes;
       ass_fila_publicar_locked(&frame);
       assProduziu = 1; assProduzidoEpoch = epoch; assProduzidoGeracao = generation;
+#if ASS_PESO_LIGA
+      assProduzidoDiv = div;
+#endif
     }
     if (validoDe != LLONG_MAX && !assWorkerParar && epoch == assEpoch &&
         generation == __atomic_load_n(&assGeracao, __ATOMIC_ACQUIRE) && (pronto || igual)) {
@@ -5204,8 +5465,9 @@ static int ass_inc_lote(const char *corpo, size_t tamanho, unsigned geracao) {
     } }
   incPronto = !desalinhou && incEvN == assTrack->n_events;
   pthread_mutex_unlock(&assTrava);
-  if (reconstruir || aceitas) {
+  if (reconstruir || aceitas || removidos) {
     pthread_mutex_lock(&assFilaTrava);
+<<<<<<< 2a6f33c22
     /* "Render only on changes" knew only the old lines: the last render's
      * valid span ended at the next KNOWN start, or never (none known yet).
      * A new line from minNewStart on ends it there (02/12/2026: with the
@@ -5213,6 +5475,11 @@ static int ass_inc_lote(const char *corpo, size_t tamanho, unsigned geracao) {
     if (aceitas && minNewStart < assValidoAte)
       assValidoAte = minNewStart > assValidoDe ? minNewStart : assValidoDe;
     if (reconstruir || minNewStart <= (long long)assPedidoMs + 100) {
+||||||| 20df29935
+    if (reconstruir || minNewStart <= (long long)assPedidoMs + 100)
+=======
+    if (reconstruir || removidos || minNewStart <= (long long)assPedidoMs + 100)
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
       assTemUltimoPedido = 0;   // o worker ve o documento novo mesmo pausado
       /* From where the queued frames need the new lines (02/12/2026);
        * a rebuild or a second batch first takes the earlier / from now. */
@@ -5400,8 +5667,8 @@ int assrender_carregar(const char *corpo, size_t tamanho, unsigned geracao) {
 static void ass_garantir_naskh(void) {
   static int pronto, tentativas;
   const char *arte = getenv("NUVIO_TPK_ARTE"), *v;
-  char caminho[700], pasta[640], url[320], tmp[720];
-  char *buf; long n = 0; FILE *f;
+  char caminho[700], pasta[640], url[320];
+  char *buf; long n = 0;
   if (pronto || tentativas >= 1) return;
   if (arte && arte[0]) {
     snprintf(caminho, sizeof caminho, "%s/../fonts/NotoNaskhArabic-Regular.ttf", arte);
@@ -5415,29 +5682,22 @@ static void ass_garantir_naskh(void) {
     for (v = NV_VERSAO; *v; v++) if (!((*v >= '0' && *v <= '9') || *v == '.')) { pronto = 1; return; }
     tentativas++;
     mkdir(pasta, 0755);
-    snprintf(url, sizeof url, "https://raw.githubusercontent.com/iqui27/nuvio-native-legacy/v%s/deploy/app/fonts/NotoNaskhArabic-Regular.ttf", NV_VERSAO);
+    snprintf(url, sizeof url, "https://raw.githubusercontent.com/iqui27/nuvio-native-legacy/v%s/deploy/app/fonts/NotoNaskhArabic-Regular.ttf", AT_FONTE_TAG);
     buf = rede_baixar_bin(url, 20, &n);
     if (!buf || n < 100000 || n > 400000 || !assrender_bytes_sao_fonte((const unsigned char *)buf, 4)) {
       fprintf(stderr, "[libass] NotoNaskhArabic-Regular nao veio da tag v%s (%ld bytes)\n", NV_VERSAO, buf ? n : -1L);
       free(buf); goto falhou;
     }
-    snprintf(tmp, sizeof tmp, "%s.tmp", caminho);
-    f = fopen(tmp, "wb");
-    if (!f || fwrite(buf, 1, (size_t)n, f) != (size_t)n) { if (f) fclose(f); free(buf); remove(tmp); goto falhou; }
-    fclose(f); free(buf);
-    if (rename(tmp, caminho) != 0) { remove(tmp); goto falhou; }
+    if (!assrender_gravar_arquivo_atomico(caminho, buf, (size_t)n)) { free(buf); goto falhou; }
+    free(buf);
     fprintf(stderr, "[libass] NotoNaskhArabic-Regular baixada da tag v%s (%ld bytes)\n", NV_VERSAO, n);
     /* Negrito real (#335), de cortesia: sem ele o libass cai no "sem negrito"
      * para trilhas com arabe, que e o comportamento antigo seguro. */
-    snprintf(url, sizeof url, "https://raw.githubusercontent.com/iqui27/nuvio-native-legacy/v%s/deploy/app/fonts/NotoNaskhArabic-Bold.ttf", NV_VERSAO);
+    snprintf(url, sizeof url, "https://raw.githubusercontent.com/iqui27/nuvio-native-legacy/v%s/deploy/app/fonts/NotoNaskhArabic-Bold.ttf", AT_FONTE_TAG);
     snprintf(caminho, sizeof caminho, "%s/NotoNaskhArabic-Bold.ttf", pasta);
     buf = rede_baixar_bin(url, 20, &n);
-    if (buf && n > 100000 && n < 400000 && assrender_bytes_sao_fonte((const unsigned char *)buf, 4)) {
-      snprintf(tmp, sizeof tmp, "%s.tmp", caminho);
-      f = fopen(tmp, "wb");
-      if (f && fwrite(buf, 1, (size_t)n, f) == (size_t)n) { fclose(f); if (rename(tmp, caminho)) remove(tmp); }
-      else { if (f) fclose(f); remove(tmp); }
-    }
+    if (buf && n > 100000 && n < 400000 && assrender_bytes_sao_fonte((const unsigned char *)buf, 4))
+      assrender_gravar_arquivo_atomico(caminho, buf, (size_t)n);
     free(buf);
   }
   pronto = 1;
@@ -5458,6 +5718,18 @@ falhou:
   pthread_mutex_unlock(&assTrava);
 }
 #endif
+
+/* The fonts changed with an authored track loaded (the user's own font, or
+ * attached fonts arriving late): decide each Arabic line again (Noto Naskh
+ * on or off) and drop the images drawn with the old choice. assTrava held. */
+static int ass_trilha_arabe_refazer_locked(void) {
+  if (!assTrack || !assVistoNaskh || __atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE)) return 0;
+  ass_trilha_arabe(assTrack, 0);
+  ass_rigid_free_ctx_locked();
+  ass_rigid_clear();
+  assTrackStyleVer++;
+  return 1;
+}
 
 int assrender_fonte_local_transacao(const char *caminho, int (*confirmar)(void *), void *u) {
   if (!caminho) caminho = "";
@@ -5525,7 +5797,7 @@ void assrender_definir_texto_estilo(const PlainAssStyle *style) {
   ass_gl_trava(&assFilaTrava);
   if (!plainPedValido || memcmp(style, &plainPed, sizeof *style)) {
     plainPed = *style; plainPedValido = 1;
-    if (!ASS_NOVO || __atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE)) {
+    if (!ass_novo_ligado() || __atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE)) {
       ++assEpoch; assTemUltimoPedido = 0;
     }
   }
@@ -5539,9 +5811,49 @@ int assrender_atualizar(const char *corpo, size_t tamanho, unsigned geracao) {
   simples = __atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE);
   pthread_mutex_unlock(&assTrava);
   /* assperf: so as linhas novas do lote (ver ass_inc_lote). */
-  if (ASS_NOVO && mesma && !simples && corpo && tamanho)
+  if (ass_novo_ligado() && mesma && !simples && corpo && tamanho)
     return ass_inc_lote(corpo, tamanho, geracao);
   return ass_carregar(corpo, tamanho, geracao, mesma, 0);
+}
+
+/* Como assrender_limpar, mas so se a faixa ainda for a da geracao `g` (aviso
+ * de troca de motor / Texto simples em legenda.c): uma reextracao atrasada
+ * nao apaga a faixa que ja entrou depois. Devolve 1 quando limpou. */
+int assrender_limpar_geracao(unsigned g) {
+  if (__atomic_load_n(&assGeracao, __ATOMIC_ACQUIRE) != g) return 0;
+  pthread_mutex_lock(&assTrava);
+  if (__atomic_load_n(&assGeracao, __ATOMIC_ACQUIRE) != g || (assTrack && assTrackGeracao != g)) {
+    pthread_mutex_unlock(&assTrava);
+    return 0;
+  }
+  ass_authored_styles_free();
+  ass_rigid_free_ctx_locked();
+  ass_rigid_clear();
+  if (assTrack) { ass_free_track(assTrack); assTrack = NULL; }
+  __atomic_store_n(&assTrackMatriz, -1, __ATOMIC_RELEASE);
+  assEventos = 0; __atomic_add_fetch(&assTrackMut, 1, __ATOMIC_RELEASE);
+  assCoberturaIni = assCoberturaFim = 0;
+  __atomic_store_n(&assTrackGeracao, 0, __ATOMIC_RELEASE);
+  __atomic_store_n(&assTrackAtivo, 0, __ATOMIC_RELEASE);
+  ass_diag("libass: sem faixa");
+  pthread_mutex_unlock(&assTrava);
+  pthread_mutex_lock(&incTrava);
+  if (incGeracao == g) { incPronto = 0; incEvN = 0; incCab = 0; ass_pod_soltar(); }
+  pthread_mutex_unlock(&incTrava);
+  assperf_escala_reset();
+  pthread_mutex_lock(&assFilaTrava);
+  if (__atomic_load_n(&assGeracao, __ATOMIC_ACQUIRE) == g) {
+    assPedidoPendente = 0; ++assEpoch; ++assSerial; assPedidoSerial = assSerial;
+    ass_fila_limpar_locked();
+    ass_frame_liberar(&assAtual); assAtualValido = 0;
+    assTemUltimoPedido = 0; assUltimoRenderUs = 0; assBytesQuadro = 0;
+    assTexResetar = 1;
+#if ASS_PESO_LIGA
+    ass_peso_zerar_locked();
+#endif
+  }
+  pthread_mutex_unlock(&assFilaTrava);
+  return 1;
 }
 
 void assrender_limpar(void) {
@@ -5566,6 +5878,9 @@ void assrender_limpar(void) {
   ass_frame_liberar(&assAtual); assAtualValido = 0;
   assTemUltimoPedido = 0; assUltimoRenderUs = 0; assBytesQuadro = 0;
   assTexResetar = 1;
+#if ASS_PESO_LIGA
+  ass_peso_zerar_locked();   /* faixa nova comeca 1:1, sem amostra da anterior */
+#endif
   pthread_mutex_unlock(&assFilaTrava);
 }
 
@@ -5596,6 +5911,9 @@ void assrender_limpar_fontes(void) {
   ass_frame_liberar(&assAtual); assAtualValido = 0;
   assTemUltimoPedido = 0; assUltimoRenderUs = 0; assBytesQuadro = 0;
   assTexResetar = 1;
+#if ASS_PESO_LIGA
+  ass_peso_zerar_locked();   /* outras fontes, outro custo: mede de novo */
+#endif
   pthread_mutex_unlock(&assFilaTrava);
 }
 
@@ -5725,7 +6043,13 @@ int assrender_adicionar_fonte(const char *nome, const void *dados, size_t tamanh
     }
     assFontes++;
   }
-  { int ok = assLib != NULL; pthread_mutex_unlock(&assTrava); return ok; }
+  { int ok = assLib != NULL; pthread_mutex_unlock(&assTrava);
+#if ASS_PESO_LIGA
+    pthread_mutex_lock(&assFilaTrava);
+    ass_peso_zerar_locked();   /* fonte nova muda o custo: as amostras antigas nao valem */
+    pthread_mutex_unlock(&assFilaTrava);
+#endif
+    return ok; }
 }
 
 /* #335: o layout do app e sempre 1920x1080. Com a interface em 4K o alvo tem
@@ -5776,6 +6100,35 @@ void assrender_aplicar_invalidacao(void) {
 #endif
   }
   pthread_mutex_unlock(&assFilaTrava);
+}
+
+/* Troca do motor ASS (Ajustes, fio principal = fio GL). Consumir um
+ * assTexResetar nao basta — aqui nem existe um pendente. A epoca sobe (o que
+ * o motor que saiu pediu ou produziu nao entra mais), o ultimo pedido zera
+ * (o proximo desenho pede de novo MESMO no mesmo pts — pausado, o "render so
+ * em mudanca" suprimia a legenda) e os recursos dos DOIS caminhos saem agora,
+ * sem esperar o desenho cair no ramo do motor que saiu. */
+void assrender_motor_invalidar(void) {
+  pthread_mutex_lock(&assFilaTrava);
+  ++assEpoch;
+  assTemUltimoPedido = 0;
+  /* O pedido pendente tambem sai: se o worker o pegasse agora, renderizaria o
+   * instante que o motor que saiu pediu (adiantado na pausa) e o publicaria
+   * com a epoca nova — a fila ganharia de novo a placa futura. Um render em
+   * curso morre sozinho na conferencia de epoca antes de publicar. */
+  assPedidoPendente = 0;
+  assTexResetar = 0;
+  ass_apagar_texturas_locked();
+  ass_frame_liberar(&assAtual); assAtualValido = 0;
+  pthread_mutex_unlock(&assFilaTrava);
+#if ASS_NOVO
+  ass_main_soltar();
+  ass_tc_apagar();
+  assMainResetar = 0;
+#endif
+  /* Fora das travas: o dono da faixa aberta (assperf_motor_aviso) redecide
+   * onde o documento vai — libass ou texto simples — no motor que entrou. */
+  assperf_motor_trocar();
 }
 
 static double ass_mono(void) {
@@ -6117,10 +6470,42 @@ static long long ass_grade_desde(long long ms) {
 static long long assUltimoAgora = LLONG_MIN;
 static int assParadoN;                // chamadas seguidas com o mesmo `agora`
 
+static void ass_salto_locked(void) {
+  ass_fila_limpar_locked();
+  ass_frame_liberar(&assAtual); assAtualValido = 0;
+  ++assEpoch;
+  ++assSerial;
+  assSaltoPendente = 1;
+}
+
+void assrender_posicao_video(double posSeg) {
+  int salto;
+  pthread_mutex_lock(&assFilaTrava);
+  salto = assPosVideoAnt >= 0.0 && fabs(posSeg - assPosVideoAnt) > 1.5;
+  assPosVideoAnt = posSeg;
+  if (salto) {
+    assPedidoPendente = 0;
+    assTemUltimoPedido = 0;
+    ass_salto_locked();
+  }
+  pthread_mutex_unlock(&assFilaTrava);
+  if (salto) {
+    pthread_mutex_lock(&assTrava);
+    plainTimingValid = 0;
+    pthread_mutex_unlock(&assTrava);
+  }
+}
+
+void assrender_posicao_legenda(double posSeg) {
+  pthread_mutex_lock(&assFilaTrava);
+  assPosLegBruta = posSeg;
+  pthread_mutex_unlock(&assFilaTrava);
+}
+
 int assrender_desenhar(double posSeg, int atrasoMs, float alpha,
                        float x, float y, float w, float h) {
   unsigned generation;
-  int i, n = 0, reset, corChave, reenviar, segurar, saltou = 0, quadroNovo = 0;
+  int i, n = 0, reset, corChave, reenviar, segurar, parado, saltou = 0, quadroNovo = 0;
   int corAtiva, cr, cg, cb, adiante = 0;
   long long agora, pedido;
   AssCpuFrame novo;
@@ -6133,7 +6518,7 @@ int assrender_desenhar(double posSeg, int atrasoMs, float alpha,
    * 3 vezes seguidas. Ai nao se adianta nada: a pausa mostra o quadro exato. */
   if (agora == assUltimoAgora) { if (assParadoN < 1000) assParadoN++; } else assParadoN = 0;
   assUltimoAgora = agora;
-  if (ASS_NOVO && assParadoN < 3) {
+  if (ass_novo_ligado() && assParadoN < 3) {
     /* Cena pesada por segundo (assperf.c): tocando, cada quadro de UI e um
      * tique de trabalho 0 — uma cena parada que toca conta como leve; pausado, nao. */
     assperf_carga_gl(0.0);
@@ -6204,13 +6589,13 @@ int assrender_desenhar(double posSeg, int atrasoMs, float alpha,
    * (a fala parada nao pede nada): o salto e medido contra o ultimo instante
    * VISTO, senao uma fala longa virava "seek" e piscava. */
   if (assTemUltimoPedido && assUltimoPedidoGeracao == generation &&
-      fabs((double)pedido - (ASS_NOVO && assUltimoVistoGeracao == generation
+      fabs((double)pedido - (ass_novo_ligado() && assUltimoVistoGeracao == generation
                              ? assUltimoVistoMs : assUltimoPedidoMs)) > 1500.0) {
-    ass_fila_limpar_locked();
-    ass_frame_liberar(&assAtual); assAtualValido = 0;
-    ++assEpoch;
-    ++assSerial;
+    ass_salto_locked();
+  }
+  if (assSaltoPendente) {
     saltou = 1;
+    assSaltoPendente = 0;
   }
   /* Seek para tras alem da poda: as falas de la voltam pelo mkvass. */
   { long long lim = __atomic_load_n(&assPodaLimite, __ATOMIC_ACQUIRE);
@@ -6223,10 +6608,12 @@ int assrender_desenhar(double posSeg, int atrasoMs, float alpha,
    * quadro "devido" nunca chegaria. */
   /* assperf "Render only on changes": o ultimo render ainda vale para este
    * instante (nada comeca, acaba ou anima ate la) — o worker nao e chamado. */
-  { int vale = ASS_NOVO && assTemUltimoPedido && assUltimoPedidoGeracao == generation &&
+  parado = assPosVideoAnt >= 0.0 &&
+           fabs((assPosLegBruta >= 0.0 ? assPosLegBruta : posSeg) - assPosVideoAnt) > 1.5;
+  { int vale = ass_novo_ligado() && assTemUltimoPedido && assUltimoPedidoGeracao == generation &&
                assValidoEpoch == assEpoch && assValidoGeracao == generation &&
                pedido >= assValidoDe && pedido < assValidoAte;
-  if (!vale && (!assTemUltimoPedido || assUltimoPedidoGeracao != generation ||
+  if (!parado && !vale && (!assTemUltimoPedido || assUltimoPedidoGeracao != generation ||
        fabs((double)pedido - assUltimoPedidoMs) >= 5.0) &&
       (!segurar || (assFilaN < ASS_FILA_MAX && ass_fila_bytes_locked() < ASS_FILA_BYTES))) {
     if (!assTemUltimoPedido || assUltimoPedidoGeracao != generation) assPedidoForcado = 1;
@@ -6247,8 +6634,12 @@ int assrender_desenhar(double posSeg, int atrasoMs, float alpha,
    * saem). Sem hold, qualquer um esta devido — o de sempre. */
   { int devido = -1;
     for (i = 0; i < assFilaN; i++) {
-      if (assFila[i].generation != generation) { ass_fila_tirar_locked(i, NULL); i--; continue; }
-      if (!segurar || assFila[i].ms <= agora + 8) {
+      /* Epoca velha (o motor que saiu tinha publicado adiantado, ou um layout/
+       * estilo mudou): o quadro vale para o render de antes, nao para este. */
+      if (assFila[i].generation != generation || assFila[i].epoch != assEpoch) {
+        ass_fila_tirar_locked(i, NULL); i--; continue;
+      }
+      if (!parado && (!segurar || assFila[i].ms <= agora + 8)) {
         devido = i;
       }
     }
@@ -6275,7 +6666,7 @@ int assrender_desenhar(double posSeg, int atrasoMs, float alpha,
   (void)corAtiva; (void)cr; (void)cg; (void)cb; (void)saltou;
 #endif
 
-  if (!ASS_NOVO) {
+  if (!ass_novo_ligado()) {
     /* ---- o caminho de sempre (fora do .tpk) ---- */
     if (quadroNovo) {
       ass_frame_liberar(&assAtual);
@@ -6406,7 +6797,54 @@ int assrender_ativo(void) {
   int ativo = __atomic_load_n(&assTrackAtivo, __ATOMIC_ACQUIRE) &&
               __atomic_load_n(&assTrackGeracao, __ATOMIC_ACQUIRE) == geracao &&
               __atomic_load_n(&assWorkerCriado, __ATOMIC_ACQUIRE);
+#if ASS_PESO_LIGA
+  /* "Texto simples" (fora do .tpk): o ASS do autor sai pelo desenho de texto
+   * do app (legenda.c) ja neste quadro; legenda.c tambem tira a faixa do
+   * libass (assperf_motor_trocar). O documento de texto simples (SRT/VTT em
+   * RTL) nao e do autor e continua no libass. */
+  if (ativo && asspeso_sem_estilo(__atomic_load_n(&assPesoModo, __ATOMIC_ACQUIRE)) &&
+      !__atomic_load_n(&assTextoSimples, __ATOMIC_ACQUIRE)) return 0;
+#endif
   return ativo;
+}
+
+void assrender_definir_peso(int modo) {
+#if ASS_PESO_LIGA
+  int antes;
+  if (modo != ASSPESO_COMPLETO && modo != ASSPESO_SIMPLES) modo = ASSPESO_AUTO;
+  if (__atomic_load_n(&assPesoModo, __ATOMIC_ACQUIRE) == modo) return;
+  pthread_mutex_lock(&assFilaTrava);
+  antes = __atomic_exchange_n(&assPesoModo, modo, __ATOMIC_ACQ_REL);
+  ass_peso_zerar_locked();   /* Auto -> Texto simples -> Auto recomeca 1:1, sem amostra do modo anterior */
+  assTemUltimoPedido = 0;   /* o proximo desenhar pede um render no modo novo */
+  pthread_mutex_unlock(&assFilaTrava);
+  /* Entrou ou saiu do Texto simples: legenda.c redecide a faixa aberta (so o
+   * dialogo como texto, ou o documento de volta ao libass) sem reabri-la —
+   * o mesmo aviso da troca de motor, ja fora das travas. */
+  if (asspeso_sem_estilo(antes) != asspeso_sem_estilo(modo)) assperf_motor_trocar();
+#else
+  (void)modo;   /* .tpk: o assperf responde (AP_ESCALA, AP_LIBASS) */
+#endif
+}
+
+int assrender_peso_modo(void) {
+#if ASS_PESO_LIGA
+  return __atomic_load_n(&assPesoModo, __ATOMIC_ACQUIRE);
+#else
+  return ASSPESO_AUTO;
+#endif
+}
+
+int assrender_peso_divisor(void) {
+#if ASS_PESO_LIGA
+  int d;
+  pthread_mutex_lock(&assFilaTrava);
+  d = asspeso_divisor(&assPeso);
+  pthread_mutex_unlock(&assFilaTrava);
+  return d;
+#else
+  return 1;
+#endif
 }
 
 const char *assrender_diagnostico(void) {
@@ -6477,6 +6915,7 @@ void assrender_definir_texto_estilo(const PlainAssStyle *style) { (void)style; }
 int assrender_carregar(const char *corpo, size_t tamanho, unsigned geracao) { (void)corpo; (void)tamanho; (void)geracao; return 0; }
 int assrender_atualizar(const char *corpo, size_t tamanho, unsigned geracao) { (void)corpo; (void)tamanho; (void)geracao; return 0; }
 void assrender_limpar(void) { assGeracao++; }
+int assrender_limpar_geracao(unsigned g) { if (assGeracao != g) return 0; assGeracao++; return 1; }
 void assrender_definir_fps(double fps) { (void)fps; }
 void assrender_definir_cor_video(int matriz, int faixa, int hdr, int altura) { (void)matriz; (void)faixa; (void)hdr; (void)altura; }
 void assrender_limpar_fontes(void) {}
@@ -6490,6 +6929,7 @@ void assrender_definir_cor(int enabled, int r, int g, int b) {
   (void)enabled; (void)r; (void)g; (void)b;
 }
 void assrender_aplicar_invalidacao(void) {}
+void assrender_motor_invalidar(void) {}
 int assrender_desenhar(double posSeg, int atrasoMs, float alpha,
                        float x, float y, float w, float h) {
   (void)posSeg; (void)atrasoMs; (void)alpha; (void)x; (void)y; (void)w; (void)h; return 0;
@@ -6499,7 +6939,12 @@ void assrender_definir_layout(float x, float y, float w, float h,
   (void)x; (void)y; (void)w; (void)h; (void)videoW; (void)videoH; (void)escalaFonte;
 }
 void assrender_pixels_por_unidade(float f) { (void)f; }
+void assrender_posicao_video(double posSeg) { (void)posSeg; }
+void assrender_posicao_legenda(double posSeg) { (void)posSeg; }
 int assrender_ativo(void) { return 0; }
+void assrender_definir_peso(int modo) { (void)modo; }
+int assrender_peso_modo(void) { return 0; }
+int assrender_peso_divisor(void) { return 1; }
 #ifdef NV_TPK
 int assrender_borda_quer(void) { return 0; }
 #endif

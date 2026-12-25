@@ -36,6 +36,20 @@
 #define ASS_NOVO 0
 #endif
 
+/* MOTOR LIGADO EM TEMPO DE EXECUCAO (dono 21/11, 2.1): o motor novo vem ligado de
+ * fabrica, mas a ultima linha dos Ajustes volta ao motor de antes de 23/10
+ * sem recompilar nada (os dois caminhos continuam no binario). ass_novo_ligado
+ * vale nos ifs de comportamento; ASS_NOVO segue valendo nos #if de "o codigo
+ * existe nesta build". Quem responde pela chave e o ajustes.c
+ * (ass_novo_registrar no arranque); sem dono registrado — testes sem ajustes —
+ * fica ligado, o padrao. Fora do ASS_NOVO: sempre 0. */
+int  ass_novo_ligado(void);
+void ass_novo_registrar(int (*f)(void));
+/* Aviso de troca de motor: assrender_motor_invalidar chama _trocar no fim,
+ * sem travas; quem tem faixa aberta registra o redizer com _aviso. */
+void assperf_motor_aviso(void (*f)(void));
+void assperf_motor_trocar(void);
+
 // The person's options (Subtitles > Style on an ASS/SSA track, .tpk):
 enum {
   AP_ESCALA,       // render resolution (AP_RES_*): Optimized (default) / Full
@@ -114,12 +128,12 @@ void assperf_restaurar(void);
 // Changes with every assperf_definir (the worker re-applies).
 unsigned assperf_versao(void);
 
-// Fixed values of the engine (0 / the old value where ASS_NOVO is 0).
-#define ASSPERF_FONTES_TETO ((size_t)(ASS_NOVO ? 64 : 16) * 1024u * 1024u)   // attached fonts, bytes
-#define ASSPERF_FIOS        (ASS_NOVO ? 3 : 1)          // NEON blur threads
-#define ASSPERF_ADIANTE_MS  (ASS_NOVO ? 100 : 0)        // render ahead
-#define ASSPERF_PODA_MS     (ASS_NOVO ? 120000L : 0L)   // drop events that ended this long ago
-#define ASSPERF_PARQUE      (ASS_NOVO ? (6L << 20) : 0L)   // relay blocks parked ahead, bytes
+// Fixed values of the engine (0 / the old value with the new engine off).
+#define ASSPERF_FONTES_TETO ((size_t)(ass_novo_ligado() ? 64 : 16) * 1024u * 1024u)   // attached fonts, bytes
+#define ASSPERF_FIOS        (ass_novo_ligado() ? 3 : 1)          // NEON blur threads
+#define ASSPERF_ADIANTE_MS  (ass_novo_ligado() ? 100 : 0)        // render ahead
+#define ASSPERF_PODA_MS     (ass_novo_ligado() ? 120000L : 0L)   // drop events that ended this long ago
+#define ASSPERF_PARQUE      (ass_novo_ligado() ? (6L << 20) : 0L)   // relay blocks parked ahead, bytes
 double assperf_escala(void);                 // render resolution now (Auto, busy: the text's)
 double assperf_escala_blur(void);            // Auto, busy: the blur's; 0 = one pass
 // The pixel grid the clean values are worked out on (worker): the text pass's

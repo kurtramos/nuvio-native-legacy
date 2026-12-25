@@ -25,6 +25,7 @@ static inline int mini_pause_admit(MiniPauseAdmission *p, uint32_t now,
   p->attempted = 1;
   return 1;
 }
+<<<<<<< 2a6f33c22
 
 // ---- Screen check decisions (pure, tested in tests/miniatura_lifecycle.c) ----
 // 09/11/2026: the same copy measured -0.45..+2.34 s across nine checks. A best sample on the window's EDGE was counted
@@ -110,4 +111,7 @@ static inline int mini_tela_sem_consenso(int cancelada, int capturas, int votos,
 
 // The copy/add-on memory learns only from a real verdict.
 static inline int mini_tela_anota(int resultado) { return resultado == MINI_TELA_ACEITA || resultado == MINI_TELA_REJEITADA; }
+||||||| 20df29935
+=======
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 #endif

@@ -119,6 +119,12 @@ char *rede_baixar_trecho64_vigiado(const char *u, const char *h, int64_t s, int6
   (void)urgent; (void)idle; if (stalled) *stalled = 0;
   return rede_baixar_trecho64_final(u, h, s, e, n, t, status, c, f, x);
 }
+char *rede_baixar_trecho64_vigiado_retry(const char *u,const char *h,int64_t s,int64_t e,long *n,
+    int64_t *t,int *status,volatile int *c,char *f,int *x,volatile int *urgent,
+    unsigned idle,int *stalled,void (*retry)(void *,int),void *arg) {
+  (void)retry; (void)arg;
+  return rede_baixar_trecho64_vigiado(u,h,s,e,n,t,status,c,f,x,urgent,idle,stalled);
+}
 char *rede_baixar_trecho64_relato(const char *u, const char *h, int64_t s, int64_t e, long *n,
                                   int64_t *t, int *status, volatile int *c, char *f, int *x,
                                   volatile int *urgent, unsigned idle, int *stalled, int *retry_after) {
@@ -230,7 +236,10 @@ static void *wake_when_waiting(void *arg) {
   return NULL;
 }
 int main(int argc, char **argv) {
-  assert(argc == 38);
+  assert(argc == 50);
+  const char *subs200 = argv[37];
+  const char *mixed = argv[34];
+  const char *aac_ts = argv[35], *aac_ts_raw = argv[36];
   const char *main_file = argv[1], *other = argv[2], *dts_only = argv[3], *short_clip = argv[4], *mp4 = argv[5];
   const char *aac44 = argv[6], *main60 = argv[7], *long_idx = argv[8], *long_noidx = argv[9];
   const char *match_main = argv[10], *match_dub = argv[11];
@@ -239,8 +248,11 @@ int main(int argc, char **argv) {
   const char *follow_ext = argv[21], *follow_th = argv[22], *lang_main = argv[23], *lang_pl = argv[24];
   const char *dub_ru = argv[25], *dub_pl = argv[26], *follow_ext_ru = argv[27], *follow_th_pl = argv[28];
   const char *shift_main = argv[29], *shift_dub = argv[30], *gap_main = argv[31], *gap_dub = argv[32], *two_en = argv[33];
-  const char *step_main = argv[34], *step_dub = argv[35];
-  const char *stereo_main = argv[36], *und_dub = argv[37];
+  const char *step_main = argv[38], *step_dub = argv[39];
+  const char *stereo_main = argv[40], *und_dub = argv[41];
+  const char *follow_long_ext = argv[44], *follow_long_th = argv[45];
+  const char *follow_jump_ext = argv[46], *follow_jump_th = argv[47];
+  const char *fill_jump_ext = argv[48], *fill_jump_th = argv[49];
   dts_engine_set_lang_match(lang_match);
   load_refs(other, "pol");
 
@@ -332,17 +344,47 @@ int main(int argc, char **argv) {
     dts_engine_destroy(e);
   }
   dts_engine_set_ac3(0);
-  /* DTS conversion off in Settings: the DTS donor is refused. */
-  dts_engine_set_dts_off(1);
+  // Off refuses DTS in the real probe, language pick and forced-track paths.
+  // Non-DTS donors still pass on ordinary and DV sessions; Off never changes
+  // the main source's ordinary/native route (owned by Batch B).
+  dts_engine_set_external_dts_off(1);
+  { DtsTrack t[8];
+    assert(dts_engine_probe_audio(argv[42], HEADERS, t, 8) == 0);
+    assert(dts_engine_probe_audio(argv[43], HEADERS, t, 8) == 2); }
+  for (int forced = 0; forced < 2; forced++) {
+    e = dts_engine_create();
+    dts_engine_external_audio(e, dts_only, HEADERS, "", 0);
+    if (forced) dts_engine_external_track(e, 1);
+    assert(dts_engine_open(e, main_file, HEADERS, -1, 0, 0) < 0);
+    assert(strstr(dts_engine_error(e), forced ? "selected track" : "no audio track"));
+    dts_engine_destroy(e);
+  }
   e = dts_engine_create();
+  dts_engine_external_audio(e, mixed, HEADERS, "pl", 0);
+  dts_engine_external_track(e, 2); // DTS, while stream 1 is playable AC-3
+  assert(dts_engine_open(e, main_file, HEADERS, -1, 0, 0) < 0);
+  assert(strstr(dts_engine_error(e), "selected track"));
+  dts_engine_destroy(e);
+  for (int dv = 0; dv < 2; dv++) {
+    e = dts_engine_create();
+    dts_engine_dv(e, dv);
+    dts_engine_external_audio(e, other, HEADERS, "pl", 0);
+    assert(dts_engine_open(e, main_file, HEADERS, -1, 0, 0) == 0);
+    assert(!strcmp(dts_engine_info(e)->audio_codec, "ac3"));
+    dts_engine_destroy(e);
+  }
+  dts_engine_set_external_dts_off(0);
+  /* DTS conversion off in Settings: the DTS donor is refused. */
+  e = dts_engine_create();
+  dts_engine_audio_route(e, 0, 0, 1);
   dts_engine_external_audio(e, dts_only, HEADERS, "", 0);
   assert(dts_engine_open(e, main_file, HEADERS, -1, 0, 0) < 0);
   assert(strstr(dts_engine_error(e), "External audio: no audio track"));
   dts_engine_destroy(e);
   /* DTS conversion off on a TV that declares DTS (dts_off 2): the DTS donor
    * goes to the TV as it is, no decoder or encoder; seek still applies. */
-  dts_engine_set_dts_off(2);
   e = dts_engine_create();
+  dts_engine_audio_route(e, 0, 0, 2);
   dts_engine_external_audio(e, dts_only, HEADERS, "", 0);
   if (dts_engine_open(e, main_file, HEADERS, -1, 0, 0) < 0) { fprintf(stderr, "open: %s\n", dts_engine_error(e)); return 1; }
   assert(!strcmp(dts_engine_info(e)->audio_codec, "dts"));
@@ -354,7 +396,6 @@ int main(int argc, char **argv) {
   assert(r.first_audio >= 1950000000LL && r.first_audio < 2100000000LL);
   printf("DTS donor with DTS off, the TV decodes DTS: passed through, %d audio packets\n", r.audio);
   dts_engine_destroy(e);
-  dts_engine_set_dts_off(0);
   checkBytes = 1;
 
   /* 7. A much shorter other file (a debrid "not cached" clip) is refused. */
@@ -424,6 +465,33 @@ int main(int argc, char **argv) {
     dts_engine_destroy(e);
     checkBytes = 1;
   } else printf("AAC decoder not in this FFmpeg build: 44.1 kHz case skipped\n");
+
+  /* 9b. Stereo 48 kHz AAC-LC in MPEG-TS passes through, but the demuxer
+   * hands out ADTS frames and the TV is told raw AAC (adapter aacInfo
+   * format "raw"): every packet fed must be the raw frame, byte for byte
+   * what FFmpeg's MP4 muxer stores, also after a seek and up to the end. */
+  load_refs(aac_ts_raw, "pol");
+  e = dts_engine_create();
+  dts_engine_external_audio(e, aac_ts, HEADERS, "pl", 0);
+  if (dts_engine_open(e, main_file, HEADERS, -1, 0, 0) < 0) { fprintf(stderr, "open: %s\n", dts_engine_error(e)); return 1; }
+  assert(!strcmp(dts_engine_info(e)->audio_codec, "aac") && dts_engine_info(e)->channels == 2 &&
+         dts_engine_info(e)->sample_rate == 48000);
+  r = play(e, 0, 60);
+  assert(r.audio > 10);
+  assert(dts_engine_seek(e, 2.0) == 0);
+  r = play(e, 0, 0);
+  assert(r.audio > 50 && r.last_audio > 3800000000LL);
+  printf("AAC TS donor passed through raw: %d packets after seek\n", r.audio);
+  dts_engine_destroy(e);
+  /* The raw frames themselves (MP4, with their config) pass unchanged. */
+  e = dts_engine_create();
+  dts_engine_external_audio(e, aac_ts_raw, HEADERS, "pl", 0);
+  if (dts_engine_open(e, main_file, HEADERS, -1, 0, 0) < 0) { fprintf(stderr, "open: %s\n", dts_engine_error(e)); return 1; }
+  assert(!strcmp(dts_engine_info(e)->audio_codec, "aac") && dts_engine_info(e)->channels == 2);
+  r = play(e, 0, 0);
+  assert(r.audio > 150 && r.last_audio > 3800000000LL);
+  dts_engine_destroy(e);
+  load_refs(other, "pol");
 
   /* 10. Turning it off restores the main file's own track selection. */
   e = dts_engine_create();
@@ -657,7 +725,7 @@ int main(int argc, char **argv) {
     assert(tr.last_audio > tr.max_video - 2000000000LL && took < 6.0 * SG_WINDOW_MS / 1000);
     dts_engine_destroy(e);
     __atomic_store_n(&trickle_at, 0, __ATOMIC_RELAXED);
-    dts_engine_set_conversion_stream(1);
+    dts_engine_set_http_workers(1);
     dts_engine_set_ahead_mib(8);
     e = dts_engine_create();
     dts_engine_external_audio(e, main60, HEADERS, "", 0);
@@ -675,7 +743,7 @@ int main(int argc, char **argv) {
     dts_engine_destroy(e);
     __atomic_store_n(&trickle_at, 0, __ATOMIC_RELAXED);
     dts_engine_set_ahead_mib(0);
-    dts_engine_set_conversion_stream(0);
+    dts_engine_set_http_workers(4);
   }
   checkBytes = 1;
   /* AVI and MPEG-TS (owner's log 07/11: a 4.3 GB AVI picture source; small
@@ -800,6 +868,113 @@ int main(int argc, char **argv) {
     assert(resume_ms > 24900 && resume_ms < 25100);
     assert(last > 118e9 && worst_gap < 200000000LL); }
   dts_engine_destroy(e);
+  /* Following another cut, a long missing scene (owner's log 28/11, The
+   * Fellowship of the Ring: 448 s between two shared scenes): 260 s at 60 s.
+   * The other version still resumes by itself, 260 s on, instead of giving
+   * up after 3.5 min. */
+  e = dts_engine_create();
+  dts_engine_external_follow(e, 1);
+  dts_engine_external_audio(e, follow_long_th, HEADERS, "en", 0);
+  assert(dts_engine_open(e, follow_long_ext, HEADERS, -1, 0, 0) == 0);
+  { DtsFrame f; int got, fill = 0, resumed = 0, resume_ms = 0, gaveup = 0, state, ms;
+    int64_t last = INT64_MIN, fill_at = 0, resume_at = 0;
+    while ((got = dts_engine_next(e, &f)) == 1) {
+      if (f.kind == DTS_AUDIO) { assert(last == INT64_MIN || f.pts_ns > last); last = f.pts_ns; }
+      int k = dts_engine_external_follow_poll(e, &state, &ms);
+      if (k == 1 && !fill) { fill = 1; fill_at = last; }
+      if (k == 2 && !resumed) { resumed = 1; resume_ms = ms; resume_at = last; }
+      if (k == 3) gaveup = 1;
+    }
+    assert(got == 0);
+    fprintf(stderr, "follow, long scene: own audio at %.1f s, resumed %d at %.1f s with %d ms, gave up %d, last audio %.1f s\n",
+            fill_at / 1e9, resumed, resume_at / 1e9, resume_ms, gaveup, last / 1e9);
+    assert(fill && fill_at > 60e9 && fill_at < 75e9);
+    assert(resumed && !gaveup && resume_at > 320e9 && resume_at < 350e9);
+    assert(resume_ms > 259900 && resume_ms < 260100); }
+  dts_engine_destroy(e);
+  /* A jump past a missing scene (owner's log 28/11, The Fellowship of
+   * the Ring: a seek 50 min on, where the offset had grown): the follow
+   * plays this file's audio, the match armed after the jump still gets the
+   * other version's packets, fails at the old offset, the wider search finds
+   * the new one, and the other version resumes there by itself. */
+  e = dts_engine_create();
+  dts_engine_external_follow(e, 1);
+  dts_engine_external_audio(e, follow_jump_th, HEADERS, "en", 0);
+  assert(dts_engine_open(e, follow_jump_ext, HEADERS, -1, 0, 0) == 0);
+  { DtsFrame f; int got, jumped = 0, found = 0, found_ms = 0, resumed = 0, resume_ms = 0, state, ms;
+    int64_t last = INT64_MIN, resume_at = 0; DtsMatchInfo mi;
+    while ((got = dts_engine_next(e, &f)) == 1) {
+      if (f.kind == DTS_AUDIO) last = f.pts_ns;
+      int r = dts_engine_external_match_poll(e, &mi), k = dts_engine_external_follow_poll(e, &state, &ms);
+      if (r == 1 && jumped) {   /* the app applies a find (audioext), live */
+        found = 1; found_ms = mi.offset_ms;
+        assert(dts_engine_external_shift(e, mi.offset_ms) == 0);
+      }
+      if (k == 2 && jumped && !resumed) { resumed = 1; resume_ms = ms; resume_at = last; }
+      if (!jumped && last > 45e9) { jumped = 1; assert(dts_engine_seek(e, 170.0) == 0); last = INT64_MIN; }
+      if (resumed && last > resume_at + 10e9) break;
+    }
+    fprintf(stderr, "follow, jump past a missing scene: got %d (%s), found %d (%d ms), resumed %d with %d ms at %.1f s\n",
+            got, got < 0 ? dts_engine_error(e) : "", found, found_ms, resumed, resume_ms, resume_at / 1e9);
+    assert(found && found_ms > 99500 && found_ms < 100500);
+    assert(resumed && resume_ms > 99500 && resume_ms < 100500 && resume_at > 170e9 && resume_at < 300e9); }
+  dts_engine_destroy(e);
+  /* A jump into a scene the other version lacks (owner's log 28/11, build3:
+   * captures there matched nothing, and the next one came only with Scan
+   * again). The searches there report nothing, the captures go on by
+   * themselves, and the one after the shared scenes come back finds the
+   * grown offset; the other version resumes with no click. Then a CPU
+   * budget relief during a missing scene pauses searches for 30 s and
+   * playback still resumes by itself. */
+  e = dts_engine_create();
+  dts_engine_external_follow(e, 1);
+  dts_engine_external_audio(e, fill_jump_th, HEADERS, "en", 0);
+  assert(dts_engine_open(e, fill_jump_ext, HEADERS, -1, 0, 0) == 0);
+  /* Then a jump to 15 s before the other version's end at that offset, where
+   * the two endings differ (owner's log 28/11: 3 minutes of captures that
+   * could never fill): one search finds nothing, the person is told once
+   * (event 6 in 2.1; event 5 is the edit map), nothing is reported as failed. */
+  { DtsFrame f; int got, jumped = 0, found = 0, found_ms = 0, resumed = 0, resume_ms = 0, state, ms, fails = 0, before = 0;
+    int jumped2 = 0, relieved = 0, resumed2 = 0, resume2_ms = 0;
+    int jumped3 = 0, ended = 0, results3 = 0, resumed3 = 0;
+    int64_t last = INT64_MIN, resume_at = 0; DtsMatchInfo mi;
+    while ((got = dts_engine_next(e, &f)) == 1) {
+      if (f.kind == DTS_AUDIO) last = f.pts_ns;
+      int r = dts_engine_external_match_poll(e, &mi), k = dts_engine_external_follow_poll(e, &state, &ms);
+      if (jumped3) {
+        if (r != 0) results3++;
+        if (k == 2) resumed3 = 1;
+        if (k == 6) ended++;
+        continue;
+      }
+      if (jumped2) {
+        if (r == 1) assert(dts_engine_external_shift(e, mi.offset_ms) == 0);
+        if (k == 1 && !relieved) { relieved = 1; assert(dts_engine_external_relieve(e) == 1); }
+        if (k == 2 && !resumed2) { resumed2 = 1; resume2_ms = ms; }
+        if (resumed2 && last > 410e9) { jumped3 = 1; assert(dts_engine_seek(e, 755.0) == 0); last = INT64_MIN; }
+        continue;
+      }
+      if (r < 0 && jumped) fails++;
+      if (r == 1 && jumped) {   /* the app applies a find (audioext), live */
+        found = 1; found_ms = mi.offset_ms;
+        assert(dts_engine_external_shift(e, mi.offset_ms) == 0);
+      }
+      if (k == 2 && !jumped) before = ms;
+      if (k == 2 && jumped && !resumed) { resumed = 1; resume_ms = ms; resume_at = last; }
+      if (!jumped && before && last > 135e9) { jumped = 1; assert(dts_engine_seek(e, 330.0) == 0); last = INT64_MIN; }
+      if (resumed && last > resume_at + 10e9) { jumped2 = 1; assert(dts_engine_seek(e, 260.0) == 0); last = INT64_MIN; }
+    }
+    fprintf(stderr, "follow, jump into a missing scene: got %d (%s), first gap %d ms, found %d (%d ms), failures %d, resumed %d with %d ms at %.1f s\n",
+            got, got < 0 ? dts_engine_error(e) : "", before, found, found_ms, fails, resumed, resume_ms, resume_at / 1e9);
+    fprintf(stderr, "follow, CPU budget relief in missing scene: relieved %d, resumed %d with %d ms\n",
+            relieved, resumed2, resume2_ms);
+    fprintf(stderr, "follow, jump past the other version's end: told %d, results %d, resumed %d\n", ended, results3, resumed3);
+    assert(before > 49500 && before < 50500);
+    assert(found && found_ms > 269500 && found_ms < 270500 && !fails);
+    assert(resumed && resume_ms > 269500 && resume_ms < 270500 && resume_at > 390e9 && resume_at < 530e9);
+    assert(jumped2 && relieved && resumed2 && resume2_ms > 269500 && resume2_ms < 270500);
+    assert(got == 0 && jumped3 && ended == 1 && !results3 && !resumed3); }
+  dts_engine_destroy(e);
   /* Following, the same cut in other languages: this file's Russian dub
    * (default) and English original against a Polish voice-over on the
    * original, 30 s longer (credits). The English track is the one compared,
@@ -822,15 +997,40 @@ int main(int argc, char **argv) {
   e = dts_engine_create();
   dts_engine_external_follow(e, 1);
   dts_engine_external_audio(e, dub_pl, HEADERS, "pl", 0);
+  // Probe indices and languages must identify the same track as playback.
+  { DtsTrack t[4];
+    assert(dts_engine_probe_audio(dub_ru, HEADERS, t, 4) == 1);
+    assert(t[0].stream_index == 1 && !strcmp(t[0].codec, "ac3") && !strcmp(t[0].language, "rus"));
+    assert(dts_engine_probe_audio(dub_pl, HEADERS, t, 4) == 1);
+    assert(t[0].stream_index == 1 && !strcmp(t[0].codec, "vorbis") && !strcmp(t[0].language, "pol"));
+    dts_engine_external_track(e, t[0].stream_index); }
   assert(dts_engine_open(e, dub_ru, HEADERS, -1, 0, 0) == 0);
-  { DtsFrame f; int got, switches = 0, state, ms, found = 0; DtsMatchInfo mi;
+  { const DtsMediaInfo *in = dts_engine_info(e); int donor = 0;
+    assert(in->audio_stream == DTS_ENGINE_EXTERNAL_STREAM && !strcmp(in->audio_codec, "aac"));
+    for (int i = 0; i < in->n_tracks; i++) {
+      const DtsTrack *t = &in->tracks[i];
+      if (t->kind == DTS_AUDIO && t->stream_index == DTS_ENGINE_EXTERNAL_STREAM) {
+        assert(!strcmp(t->language, "pol") && !strcmp(t->codec, "vorbis")); donor++;
+      }
+    }
+    assert(donor == 1); }
+  { DtsFrame f; int got, switches = 0, state, ms, found = 0, shifts = 0; DtsMatchInfo mi;
+    int64_t last = 0;
     while ((got = dts_engine_next(e, &f)) == 1) {
       int k = dts_engine_external_follow_poll(e, &state, &ms);
       if (k == 1 || k == 2) switches++;
-      if (dts_engine_external_match_poll(e, &mi) == 1) found = 1;
+      if (k == 4) shifts++;
+      if (dts_engine_external_match_poll(e, &mi) == 1) {
+        found = 1; assert(abs(mi.offset_ms) < 60);
+      }
+      if (found) assert(state == 1); // remains on the donor through dialogue
+      if (f.kind == DTS_AUDIO) {
+        assert(f.stream_index == DTS_ENGINE_EXTERNAL_STREAM && f.pts_ns >= last);
+        last = f.pts_ns;
+      }
     }
-    fprintf(stderr, "follow, two dubs: found %d, switches %d\n", found, switches);
-    assert(got == 0 && found && switches == 0); }
+    fprintf(stderr, "follow, two dubs: found %d, switches %d, shifts %d\n", found, switches, shifts);
+    assert(got == 0 && found && switches == 0 && shifts == 0 && last > 118e9); }
   dts_engine_destroy(e);
   /* The match at start cut short by a jump (owner's log 11/11, S9E16: the
    * automatic intro skip): no failure; it starts again from there and finds. */
@@ -864,6 +1064,18 @@ int main(int argc, char **argv) {
     assert(!strcmp(chosen, hint ? "Commentary" : "Main"));
     dts_engine_destroy(e);
   }
+  e = dts_engine_create();
+  dts_engine_external_audio(e, two_en, HEADERS, "en", 0);
+  assert(dts_engine_open(e, subs200, HEADERS, -1, 0, 0) == 0);
+  { const DtsMediaInfo *in = dts_engine_info(e);
+    int nsub = 0, naud = 0;
+    for (int idx = 0; idx < in->n_tracks; idx++) {
+      nsub += in->tracks[idx].kind == DTS_SUBTITLE;
+      naud += in->tracks[idx].kind == DTS_AUDIO && in->tracks[idx].stream_index >= DTS_ENGINE_EXTERNAL_STREAM;
+    }
+    fprintf(stderr, "200 subtitle tracks: %d subtitles, %d audio of the other version listed\n", nsub, naud);
+    assert(nsub >= 138 && nsub == DTS_TRACK_MAX - DTS_TRACK_AUDIO_RESERVE - 1 && naud == 2); }
+  dts_engine_destroy(e);
   /* A gap 0.6 s longer in the other version at 70 s: the follow moves the
    * sync there by itself (event 4), no switch to this file's audio. */
   e = dts_engine_create();
@@ -969,7 +1181,7 @@ int main(int argc, char **argv) {
   dts_engine_destroy(e);
   /* Prefetch ahead of a jump (an intro skip) on the one-connection stream
    * reader: the jump lands on the fetched bytes and plays on from there. */
-  dts_engine_set_conversion_stream(1);
+  dts_engine_set_http_workers(1);
   dts_engine_set_ahead_mib(8);   /* a small ring: the jump lands past it, as on the TV */
   e = dts_engine_create();
   dts_engine_external_audio(e, main60, HEADERS, "", 0);
@@ -992,7 +1204,20 @@ int main(int argc, char **argv) {
   assert(r.video > 10);
   dts_engine_destroy(e);
   dts_engine_set_ahead_mib(0);
-  dts_engine_set_conversion_stream(0);
+  dts_engine_set_http_workers(4);
+  /* Match stopped by the person (#24): capture ends with nothing reported. */
+  e = dts_engine_create();
+  dts_engine_external_audio(e, cut_dub, HEADERS, "pl", 0);
+  assert(dts_engine_open(e, cut_main, HEADERS, -1, 0, 0) == 0);
+  assert(dts_engine_external_match_arm(e) == 0);
+  { DtsFrame f; DtsMatchInfo mi; int got, frames = 0, stopped = 0;
+    while ((got = dts_engine_next(e, &f)) == 1 && frames < 400) {
+      frames++;
+      if (frames == 60 && !stopped) { dts_engine_external_match_stop(e); stopped = 1; }
+      assert(dts_engine_external_match_poll(e, &mi) == 0);
+    }
+    assert(got >= 0 && stopped && dts_engine_external_match_poll(e, &mi) == 0); }
+  dts_engine_destroy(e);
   /* Interrupted: the session closes while the reader works. */
   e = dts_engine_create();
   dts_engine_external_audio(e, cut_dub, HEADERS, "pl", 0);
@@ -1008,7 +1233,7 @@ int main(int argc, char **argv) {
   dts_engine_external_audio(e, pal_dub, HEADERS, "pl", 0);
   assert(dts_engine_open(e, cut_main, HEADERS, -1, 0, 0) == 0);
   assert(!strcmp(dts_engine_info(e)->audio_codec, "aac"));
-  { int cut, sp, ppm; dts_engine_external_mismatch(e, &cut, &sp, &ppm);
+  { int cut, sp, ppm; dts_engine_external_mismatch(e, &cut, &sp); ppm = dts_engine_external_ratio_ppm(e);
     fprintf(stderr, "PAL version opened: cut %d s, speed warning %d, %d ppm\n", cut, sp, ppm);
     assert(abs(cut) <= 2 && !sp && abs(ppm - 42708) < 30); }
   { DtsMatchInfo mi; int res = 0;

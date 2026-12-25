@@ -1,4 +1,5 @@
 #include "intro.h"
+#include "introcontrib.h"
 #include "creditosjson.h"
 #include "rede.h"
 #include "js.h"
@@ -18,6 +19,9 @@
 
 static pthread_mutex_t trava=PTHREAD_MUTEX_INITIALIZER;
 static IntroTrecho trechos[8];static int nTrechos;static unsigned geracao;
+// trechoArquivo[i] = os tempos ja sao do arquivo tocando (capitulo/palpite ou
+// trecho da rede casado com capitulo); 0 = eixo da obra inteira vindo da rede.
+static unsigned char trechoArquivo[8];
 static IntroTrecho creditosLimitados[8];static int nCreditosLimitados;
 // O que a REDE trouxe (IntroDB/Anime-Skip/AniSkip/TheIntroDB), guardado a parte:
 // `trechos` e sempre rede + capitulos refeito por fundirCapitulos.
@@ -42,6 +46,65 @@ static double marcas[64];static int nMarcas;
 // ou um trecho veio do AniSkip.
 static int ehAnime(void);
 static unsigned verGer;
+
+// A MASCARA DE MARCAS POR EPISODIO, lembrada alem do playback (a faixa "Vai
+// tocar" e os chips A/R/C da pagina do titulo, 2.1). So o que a REDE ou o
+// ARQUIVO responderam entra; estimativa nao vira marca. O anel e pequeno: a
+// pagina pergunta pelos episodios DA TEMPORADA VISIVEL, e quem acessa (a
+// camada vt.c) ja sabe que 0 = "sem dado", nao "sem marcas".
+static struct { char id[40]; int t, e; int mask, origem[4]; } marcasLem[32];
+static int marcasLemN, marcasLemPtr;
+// COM a trava. `origem` 0 = cada trecho diz a sua (ani = AniSkip, senao
+// TheIntroDB); diferente de 0 vale para todos (capitulos do arquivo).
+static void marcasGuardar(const char *id, int t, int e, const IntroTrecho *v, int n, int origem) {
+  if (!id || !id[0] || n <= 0) return;
+  int k = -1;
+  for (int i = 0; i < marcasLemN; i++)
+    if (!strcmp(marcasLem[i].id, id) && marcasLem[i].t == t && marcasLem[i].e == e) k = i;
+  if (k < 0) {
+    k = marcasLemN < 32 ? marcasLemN++ : (marcasLemPtr++ & 31);
+    snprintf(marcasLem[k].id, sizeof marcasLem[k].id, "%s", id);
+    marcasLem[k].t = t; marcasLem[k].e = e;
+    marcasLem[k].mask = 0; memset(marcasLem[k].origem, 0, sizeof marcasLem[k].origem);
+  }
+  for (int i = 0; i < n; i++) {
+    int o = origem ? origem : v[i].ani ? INTRO_O_ANISKIP : INTRO_O_THEINTRODB;
+    if (v[i].tipo < INTRO_ABERTURA || v[i].tipo > INTRO_PREVIA) continue;
+    marcasLem[k].mask |= 1 << (v[i].tipo - 1);
+    int tipo = v[i].tipo - 1;
+    // Capitulos substituem o marcador da rede; a origem antiga deixa de contribuir.
+    if (o == INTRO_O_CAPITULOS || marcasLem[k].origem[tipo] != INTRO_O_CAPITULOS)
+      marcasLem[k].origem[tipo] = o;
+  }
+}
+// COM a trava: capitulos pertencem ao arquivo atual, nao ao episodio inteiro.
+static void marcasLimparCapitulos(const char *id, int t, int e) {
+  for (int k = 0; k < marcasLemN; k++)
+    if (!strcmp(marcasLem[k].id, id) && marcasLem[k].t == t && marcasLem[k].e == e)
+      for (int i = 0; i < 4; i++) if (marcasLem[k].origem[i] == INTRO_O_CAPITULOS) {
+        marcasLem[k].origem[i] = 0;
+        marcasLem[k].mask &= ~(1 << i);
+      }
+}
+int intro_marcas(const char *imdb, int t, int e, int *origem) {
+  int m = 0, k;
+  if (origem) *origem = INTRO_O_NENHUMA;
+  if (!imdb) return 0;
+  // O id do catalogo pode vir como "tt123:2:5"; a API quer so a parte do
+  // imdb. "kitsu:12", "mal:33" passam inteiros (o ':' nao corta).
+  char base[40];
+  snprintf(base, sizeof base, "%s", imdb);
+  if (!strncmp(base, "tt", 2)) { char *c = strchr(base, ':'); if (c) *c = 0; }
+  pthread_mutex_lock(&trava);
+  for (k = 0; k < marcasLemN; k++)
+    if (!strcmp(marcasLem[k].id, base) && marcasLem[k].t == t && marcasLem[k].e == e) {
+      m = marcasLem[k].mask;
+      if (origem) for (int i = 0; i < 4; i++) *origem |= marcasLem[k].origem[i];
+      break;
+    }
+  pthread_mutex_unlock(&trava);
+  return m;
+}
 // Memoria unica do automatico, inclusive recuo antes de uma resposta tardia.
 // Keyed to the PLAYBACK (#21 fix-up), not to `geracao`: every marker request
 // bumps geracao, including the re-requests of the same episode when its
@@ -378,7 +441,7 @@ static int (*buscar)(const char *,char **,int *)=buscarPadrao;
 void intro_definir_buscador(int (*f)(const char *,char **,int *)){buscar=f?f:buscarPadrao;}
 static int buscarInterno(const char *url,char **corpo,int *status){return buscar(url,corpo,status);}
 
-enum{R_OK,R_VAZIO,R_FALHA};
+enum{R_SUCESSO,R_VAZIO,R_FALHA};
 // Episode misses are session-only (credfonte.c), cleared on upgrade/restart.
 // Persistent network misses hash the full URL, so /v3 cannot block /v4.
 static void chave404(char *k,size_t n,const Pedido *p){
@@ -404,7 +467,7 @@ static int pedirEp(const Pedido *p,int t,int e,double dur,char **json){
     cred_404_marcar(k,t,e,agora);
     return R_VAZIO;
   }
-  *json=j;return R_OK;
+  *json=j;return R_SUCESSO;
 }
 
 static int geracaoVale(unsigned g){int v;pthread_mutex_lock(&trava);v=(g==geracao);pthread_mutex_unlock(&trava);return v;}
@@ -680,7 +743,7 @@ static void *baixar(void *u){
   }
   // Falha de uma fonte que AINDA era necessaria deixa o pedido "falho" mesmo com
   // o parcial publicado: o retry de 30 s recupera as categorias que faltaram.
-  r=falha?R_FALHA:n>0?R_OK:R_VAZIO;
+  r=falha?R_FALHA:n>0?R_SUCESSO:R_VAZIO;
   // AniSkip/Anime-Skip so respondem para anime: tambem vale como evidencia.
   if(deAni||deAs){pthread_mutex_lock(&trava);if(p->g==geracao)redeAnime=1;pthread_mutex_unlock(&trava);}
   for(int i=0;i<n;i++)if(v[i].tipo==INTRO_CREDITOS)temCred=1;
@@ -696,6 +759,7 @@ static void *baixar(void *u){
     }
     fundirCapitulos();caps=nCapTr;total=nTrechos;
   }
+  if(r!=R_FALHA||n>0)marcasGuardar(p->id,p->t,p->e,v,n,0);   // pagina do titulo (2.1): vale mesmo de resposta velha
   pthread_mutex_unlock(&trava);
   if(vale&&r!=R_FALHA){
     printf("[intro] %s S%02dE%02d: fonte=%s%s%s, %d marcadores, dur %.0fs\n",p->id,p->t,p->e,
@@ -709,13 +773,23 @@ static void *baixar(void *u){
 // Dispara o pedido de `base` com a duracao `dur`. Chamar SEM a trava.
 static void disparar(const Pedido *base,double dur,int novo){
   Pedido*p;pthread_t fio;
+  intro_contrib_processar();
   p=malloc(sizeof*p);if(!p)return;
   *p=*base;p->dur=dur;
   pthread_mutex_lock(&trava);
+<<<<<<< 2a6f33c22
   if(novo){nTrechos=0;nRede=0;nCreditosLimitados=0;nCapTr=0;nCapPalp=0;redeAnime=0;refeitos=0;tentativas=0;
     // Another episode: a new playback for the skip memory. The same episode asked
     // again (its TMDB id came late, player.c introTmdbTardio) is not.
     if(!temUltimo||strcmp(ultimo.id,p->id)||ultimo.imdbT!=p->imdbT||ultimo.imdbE!=p->imdbE)reproducao++;}
+||||||| 20df29935
+  if(novo){nTrechos=0;nRede=0;nCreditosLimitados=0;nCapTr=0;nCapPalp=0;redeAnime=0;refeitos=0;tentativas=0;}
+=======
+  if(novo){
+    marcasLimparCapitulos(p->id,p->t,p->e);
+    nTrechos=nRede=nCreditosLimitados=nCapTr=nCapPalp=redeAnime=refeitos=tentativas=0;
+  }
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   falhou=0;
   p->anime=animeDe(p->id,p->tmdb);
   p->g=++geracao;ultimo=*p;temUltimo=1;enviadoDur=dur;
@@ -751,6 +825,15 @@ void intro_pedir_vizinhos(const char *imdb,int t,int e,double durAnt,double durP
 
 void intro_pedir(const char *imdb,int t,int e){intro_pedir_vizinhos(imdb,t,e,0.0,0.0);}
 
+void intro_trocar_fonte(void){
+  Pedido b;int tem;
+  intro_definir_capitulos(NULL,0);
+  intro_definir_capitulos_palpite(NULL,0);
+  intro_definir_capitulos_marcas(NULL,0);
+  pthread_mutex_lock(&trava);tem=temUltimo;b=ultimo;refeitos=tentativas=0;pthread_mutex_unlock(&trava);
+  if(tem)disparar(&b,0.0,0);else intro_desligar();
+}
+
 static int tipoDeCap(int t){return t==INTRO_ABERTURA?1:t==INTRO_RESUMO?2:3;}   // creditos e previa andam juntos
 // Refaz `trechos` = rede + capitulos. SERIE: o tipo que o arquivo declara
 // substitui o da rede (creditos, previa e cena andam juntos). FILME (D6, como
@@ -763,6 +846,10 @@ static int tipoDeCap(int t){return t==INTRO_ABERTURA?1:t==INTRO_RESUMO?2:3;}   /
 // o ultimo capitulo. `usado`: um capitulo serve a um trecho so. Com a trava.
 #define INTRO_CASA_DUR_S 5.0
 #define INTRO_CASA_POS_S 30.0
+#define INTRO_FIM_FOLGA_S 10.0
+static int trechoForaDoArquivo(double ini,double fim,double dur){
+  return dur>0.0&&(ini>=dur||fim>dur+INTRO_FIM_FOLGA_S);
+}
 static int casarCapitulo(IntroTrecho *t,unsigned long long *usado){
   int j,melhor=-1;double nota=1e9,ini=t->inicio,len=t->fim-t->inicio;
   // O RESUMO fica com os tempos da fonte (decisao do dono): so abertura,
@@ -771,6 +858,7 @@ static int casarCapitulo(IntroTrecho *t,unsigned long long *usado){
   for(j=0;j<nMarcas;j++){
     double cs=marcas[j],ce=j+1<nMarcas?marcas[j+1]:(durMidia>0.0?durMidia:0.0),d;
     if(usado&&(*usado>>j&1ULL))continue;
+    if(t->tipo==INTRO_CREDITOS&&trechoForaDoArquivo(cs,ce,durMidia))continue;
     if(t->fim>t->inicio){
       if(ce<=cs||fabs((ce-cs)-len)>INTRO_CASA_DUR_S||fabs(cs-ini)>INTRO_CASA_POS_S)continue;
       d=fabs(cs-ini)+fabs((ce-cs)-len);
@@ -807,26 +895,69 @@ static void casarComLog(IntroTrecho *t,unsigned long long *usado){
     fflush(stdout);
   }
 }
+// A CHAPTER THAT DOES NOT FIT THE FILE (Task S1E2, LG 04/12: "Credits" at
+// 7131 s of 3569 s; S1E3: "Credits" 3605.7-3724.8 s of 3688 s, the next chapter
+// starting after the end) used to replace the source's credits and then be
+// refused by valido() ("inicio alem da duracao" / "fim alem da duracao"): no
+// credits marker at all. It no longer replaces anything; with the duration
+// unknown, as before. Same 10 s slack as valido()'s end check.
+// The chapters usually arrive before the duration, so intro_definir_duracao
+// merges again when this changes (once per playback, not per frame).
+static int capForaDoArquivo(const IntroTrecho *c){
+  return trechoForaDoArquivo(c->inicio,c->fim,durMidia);
+}
+static unsigned capForaMascara(void){
+  unsigned m=0;
+  for(int k=0;k<nCapTr;k++)if(capForaDoArquivo(&capTr[k]))m|=1u<<k;
+  return m;
+}
+static unsigned capForaFundido;   // capForaMascara() of the last merge
+static int marcasForaMudaram(double antes){
+  if(antes==durMidia||nRede==0)return 0;
+  for(int i=0;i<nMarcas;i++){
+    double fim=i+1<nMarcas?marcas[i+1]:0.0;
+    if(trechoForaDoArquivo(marcas[i],fim,antes)!=trechoForaDoArquivo(marcas[i],fim,durMidia))return 1;
+  }
+  return 0;
+}
 static void fundirCapitulos(void){
   int i,k,j=0,filme=temUltimo?ultimo.e<=0:ehFilme;
   unsigned long long usado=0;
+  memset(trechoArquivo,0,sizeof trechoArquivo);
+  capForaFundido=capForaMascara();
   if(filme&&nRede>0){
     memcpy(trechos,rede,(size_t)nRede*sizeof *rede);nTrechos=nRede;
-    for(i=0;i<nTrechos;i++)casarComLog(&trechos[i],&usado);
+    for(i=0;i<nTrechos;i++){
+      casarComLog(&trechos[i],&usado);
+      trechoArquivo[i]=trechos[i].arquivo?1:0;
+    }
   }else{
     for(i=0;i<nRede;i++){
       int sub=0;
-      for(k=0;k<nCapTr;k++)if(tipoDeCap(capTr[k].tipo)==tipoDeCap(rede[i].tipo))sub=1;
-      if(!sub){trechos[j]=rede[i];casarComLog(&trechos[j],&usado);j++;}
+      for(k=0;k<nCapTr;k++)
+        if(!capForaDoArquivo(&capTr[k])&&tipoDeCap(capTr[k].tipo)==tipoDeCap(rede[i].tipo))sub=1;
+      if(!sub){
+        trechos[j]=rede[i];
+        casarComLog(&trechos[j],&usado);
+        trechoArquivo[j]=trechos[j].arquivo?1:0;
+        j++;
+      }
     }
     nTrechos=j;
-    for(k=0;k<nCapTr&&nTrechos<8;k++)trechos[nTrechos++]=capTr[k];   // arquivo: capmkv_trechos (strict names only)
+    for(k=0;k<nCapTr&&nTrechos<8;k++)
+      if(capTr[k].tipo!=INTRO_CREDITOS||!capForaDoArquivo(&capTr[k])){
+        trechoArquivo[nTrechos]=1;
+        trechos[nTrechos++]=capTr[k];
+      }
     // Palpites por duracao (capitulos sem nome): anime, e so o tipo que falta.
     if(ehAnime())
       for(k=0;k<nCapPalp&&nTrechos<8;k++){
         int tem=0;
         for(i=0;i<nTrechos;i++)if(trechos[i].tipo==capPalp[k].tipo)tem=1;
-        if(!tem)trechos[nTrechos++]=capPalp[k];
+        if(!tem){
+          trechoArquivo[nTrechos]=1;
+          trechos[nTrechos++]=capPalp[k];
+        }
       }
   }
   verGer=geracao+1;   // forca valido() a reavaliar os vereditos por indice
@@ -847,9 +978,14 @@ void intro_definir_capitulos_palpite(const IntroTrecho *v,int n){
 }
 void intro_definir_capitulos(const IntroTrecho *v,int n){
   pthread_mutex_lock(&trava);
+  if(temUltimo)marcasLimparCapitulos(ultimo.id,ultimo.t,ultimo.e);
   nCapTr=0;
   for(int i=0;v&&i<n&&nCapTr<6;i++)capTr[nCapTr++]=v[i];
   fundirCapitulos();
+  if(temUltimo){
+    marcasGuardar(ultimo.id,ultimo.t,ultimo.e,rede,nRede,0);
+    marcasGuardar(ultimo.id,ultimo.t,ultimo.e,capTr,nCapTr,INTRO_O_CAPITULOS);
+  }
   if(nCapTr>0&&temUltimo){printf("[intro] %s S%02dE%02d: fonte=capitulos, %d marcadores\n",
       ultimo.id,ultimo.t,ultimo.e,nTrechos);fflush(stdout);}
   pthread_mutex_unlock(&trava);
@@ -862,7 +998,8 @@ void intro_desligar(void){pthread_mutex_lock(&trava);geracao++;reproducao++;nTre
 // `duration_ms`; uma falha (5xx/rede) tenta de novo a cada INTRO_RETENTA_S.
 void intro_definir_duracao(double dur,int filme){
   Pedido b;int refaz=0;double d=0.0;long agora=(long)time(NULL);
-  pthread_mutex_lock(&trava);durMidia=dur>1.0?dur:0.0;ehFilme=filme;
+  pthread_mutex_lock(&trava);double antes=durMidia;durMidia=dur>1.0?dur:0.0;ehFilme=filme;
+  if((nCapTr>0&&capForaMascara()!=capForaFundido)||marcasForaMudaram(antes))fundirCapitulos();
   if(temUltimo){
     if(durMidia>0.0&&refeitos<INTRO_REFAZ_MAX&&
        (enviadoDur<=0.0||durMidia-enviadoDur>INTRO_REFAZ_DUR_S||enviadoDur-durMidia>INTRO_REFAZ_DUR_S)){
@@ -900,7 +1037,7 @@ int intro_janela_ok_de(int tipo,double ini,double fim,double dur,int filme,int a
   if(dur>0.0&&ini>=dur){if(motivo)*motivo="inicio alem da duracao";return 0;}
   // FIM EXPLICITO DEPOIS DO FIM DA MIDIA: o marcador foi feito sobre um corte
   // mais longo (outro lancamento). 10 s de folga para arredondamento.
-  if(dur>0.0&&fim>dur+10.0){if(motivo)*motivo="fim alem da duracao (outro corte)";return 0;}
+  if(dur>0.0&&fim>dur+INTRO_FIM_FOLGA_S){if(motivo)*motivo="fim alem da duracao (outro corte)";return 0;}
   // O PROPRIO ARQUIVO CONFIRMA (capitulo com nome, ou fonte casada com um
   // capitulo de mesma duracao): ele descreve ESTA copia, as guardas abaixo
   // existem para dado de outro lancamento/episodio. Fica so o impossivel acima.
@@ -995,14 +1132,25 @@ static double fimEmendado(int i){
 // comeco de uma PREVIA que comece dentro dele (rede "ate o fim" + capitulo
 // "PV"/"Preview"). Quem pula o encerramento quer ver a previa; quem nao quer usa
 // o cartao do proximo. Chamar com a trava.
-static double fimPulo(int i){
+// Se o botao de cena estiver ligado, o trecho POS_CREDITOS pode ser pulado
+// manualmente pelo botao (o automatico nunca o pula). Chamado a cada quadro.
+static int cenaBotaoLigado=0;
+void intro_cena_botao_definir(int ligado){pthread_mutex_lock(&trava);cenaBotaoLigado=!!ligado;pthread_mutex_unlock(&trava);}
+
+static double fimPuloFonte(int i,int *arquivo){
   double f=trechos[i].fim;
-  if(trechos[i].tipo!=INTRO_CREDITOS)return f;
-  for(int k=0;k<nTrechos;k++)
-    if(trechos[k].tipo==INTRO_PREVIA&&trechos[k].inicio>trechos[i].inicio+1.0&&
-       (f<=0.0||trechos[k].inicio<f-1.0)&&valido(k))f=trechos[k].inicio;
+  int arq=trechoArquivo[i];
+  if(trechos[i].tipo==INTRO_CREDITOS)
+    for(int k=0;k<nTrechos;k++)
+      if(trechos[k].tipo==INTRO_PREVIA&&trechos[k].inicio>trechos[i].inicio+1.0&&
+         (f<=0.0||trechos[k].inicio<f-1.0)&&valido(k)){
+        f=trechos[k].inicio;
+        arq=trechoArquivo[k];
+      }
+  if(arquivo)*arquivo=arq;
   return f;
 }
+static double fimPulo(int i){return fimPuloFonte(i,NULL);}
 
 // Chamar com a trava: manual e automatico compartilham a escolha/janela.
 static int ativoInterno(double pos,double*fim,int*tipo,int automatico){
@@ -1042,6 +1190,24 @@ static int ativoInterno(double pos,double*fim,int*tipo,int automatico){
 int intro_ativo(double pos,double*fim,int*tipo){
   int ok;pthread_mutex_lock(&trava);ok=ativoInterno(pos,fim,tipo,0);pthread_mutex_unlock(&trava);return ok;
 }
+int intro_ativo_inicio(double pos,double *inicio,double *fim,int *tipo,int *arquivo,int *fimArquivo,double *fimMarcador){
+  int ok = 0;
+  pthread_mutex_lock(&trava);
+  for (int i = 0; i < nTrechos; i++) {
+    int dentro = trechos[i].fim > 0.0 ? (pos >= trechos[i].inicio && pos < trechos[i].fim)
+                                      : (pos >= trechos[i].inicio);
+    if (!dentro || !valido(i) || trechos[i].tipo == INTRO_PREVIA || trechos[i].tipo == INTRO_POS_CREDITOS) continue;
+    if (inicio) *inicio = trechos[i].inicio;
+    if (fim) *fim = fimPuloFonte(i, fimArquivo);   // o mesmo limite que o pulo preserva (previa/cena)
+    if (fimMarcador) *fimMarcador = trechos[i].fim;
+    if (tipo) *tipo = trechos[i].tipo;
+    if (arquivo) *arquivo = trechoArquivo[i];
+    ok = 1;
+    break;
+  }
+  pthread_mutex_unlock(&trava);
+  return ok;
+}
 int intro_auto_ativo(double pos,double*fim,int*tipo){
   int ok;pthread_mutex_lock(&trava);ok=ativoInterno(pos,fim,tipo,1);pthread_mutex_unlock(&trava);return ok;
 }
@@ -1049,16 +1215,20 @@ int intro_auto_ativo(double pos,double*fim,int*tipo){
 // O BOTAO DE PULAR, com tempo: aparece sozinho UMA vez por trecho, some em
 // 10 s se nao estiver focado, e so volta enquanto os controles (osd) estao de
 // pe dentro da janela. Chamado a cada quadro; `agora` em segundos monotonicos.
+int intro_botao(double pos,double agora,int osd,int focado,double*fim,int*tipo){
+  return intro_botao_config(pos,agora,osd,focado,fim,tipo,1,1,1,0);
+}
 int intro_botao_config(double pos,double agora,int osd,int focado,double*fim,int*tipo,
-                        int mostrarIntro,int mostrarResumo,int mostrarCreditos){
+                       int mostrarIntro,int mostrarResumo,int mostrarCreditos,int mostrarCena){
   int i,idx=-1,vis=0;
   pthread_mutex_lock(&trava);
   for(i=0;i<nTrechos;i++){
     int dentro=trechos[i].fim>0.0?(pos>=trechos[i].inicio&&pos<trechos[i].fim):(pos>=trechos[i].inicio);
-    if(trechos[i].tipo==INTRO_PREVIA||trechos[i].tipo==INTRO_POS_CREDITOS)continue;
-    if((trechos[i].tipo==INTRO_ABERTURA&&!mostrarIntro)||
-       (trechos[i].tipo==INTRO_RESUMO&&!mostrarResumo)||
-       (trechos[i].tipo==INTRO_CREDITOS&&!mostrarCreditos))continue;
+    if(trechos[i].tipo==INTRO_PREVIA)continue;
+    if(trechos[i].tipo==INTRO_POS_CREDITOS){if(!mostrarCena)continue;}
+    if(trechos[i].tipo==INTRO_ABERTURA&&!mostrarIntro)continue;
+    if(trechos[i].tipo==INTRO_RESUMO&&!mostrarResumo)continue;
+    if(trechos[i].tipo==INTRO_CREDITOS&&!mostrarCreditos)continue;
     if(dentro&&valido(i)){idx=i;break;}
   }
   if(idx<0){botaoIdx=-1;botaoVis=0;pthread_mutex_unlock(&trava);return 0;}
@@ -1128,21 +1298,37 @@ int intro_cena_pos(double dur,double *ini,double *fim,int *explicita){
   if(ok){if(ini)*ini=a;if(fim)*fim=b;if(explicita)*explicita=ex;}
   return ok;
 }
+static int creditosAceitos(double ini){
+  for(int i=0;i<nTrechos;i++)
+    if(trechos[i].tipo==INTRO_CREDITOS&&fabs(trechos[i].inicio-ini)<=0.5&&valido(i))return 1;
+  return 0;
+}
 int intro_creditos_aceito(double ini){
-  int r=0;pthread_mutex_lock(&trava);
-  for(int i=0;i<nTrechos&&!r;i++)
-    if(trechos[i].tipo==INTRO_CREDITOS&&fabs(trechos[i].inicio-ini)<=0.5&&valido(i))r=1;
+  pthread_mutex_lock(&trava);int r=creditosAceitos(ini);
   pthread_mutex_unlock(&trava);return r;
 }
-double intro_creditos_seg(void){
-  double s=0.0;pthread_mutex_lock(&trava);
+int intro_creditos_substitui_capitulo(double capitulo,double alternativa){
+  int r=0;pthread_mutex_lock(&trava);
+  for(int i=0;i<nCapTr;i++){
+    const IntroTrecho *c=&capTr[i];
+    if(c->tipo==INTRO_CREDITOS&&fabs(c->inicio-capitulo)<=0.5&&
+       c->inicio<durMidia&&capForaDoArquivo(c)){
+      r=creditosAceitos(alternativa);break;
+    }
+  }
+  pthread_mutex_unlock(&trava);return r;
+}
+double intro_creditos_seg(void){return intro_creditos_seg_previa(NULL);}
+double intro_creditos_seg_previa(int *previa){
+  double s=0.0;if(previa)*previa=0;pthread_mutex_lock(&trava);
   for(int i=0;i<nTrechos;i++)
     if(trechos[i].tipo==INTRO_CREDITOS&&trechos[i].inicio>s&&valido(i))s=trechos[i].inicio;
   // SEM CREDITOS MARCADOS, a PREVIA marca o fim do episodio (AoT T1E1: so
   // "preview" aos 1432 s). E o inicio dela que vale para o cartao.
   if(s<=0.0)
     for(int i=0;i<nTrechos;i++)
-      if(trechos[i].tipo==INTRO_PREVIA&&(s<=0.0||trechos[i].inicio<s)&&valido(i))s=trechos[i].inicio;
+      if(trechos[i].tipo==INTRO_PREVIA&&(s<=0.0||trechos[i].inicio<s)&&valido(i)){
+        s=trechos[i].inicio;if(previa)*previa=1;}
   pthread_mutex_unlock(&trava);return s;
 }
 
@@ -1177,8 +1363,12 @@ void intro_shot_rede(const IntroTrecho *v,int n,const IntroTrecho *lim,int nl){
 void intro_shot_definir(const IntroTrecho *v,int n){
   pthread_mutex_lock(&trava);geracao++;reproducao++;   // a test-defined set: a playback of its own
   nCreditosLimitados=0;
-  nTrechos=n<8?n:8;if(nTrechos>0)memcpy(trechos,v,(size_t)nTrechos*sizeof *v);
+  nRede=n<8?n:8;if(nRede>0)memcpy(rede,v,(size_t)nRede*sizeof *v);
+  fundirCapitulos();
   pthread_mutex_unlock(&trava);
+}
+void intro_shot_marcas(const char *imdb,int t,int e,const IntroTrecho *v,int n,int origem){
+  pthread_mutex_lock(&trava);marcasGuardar(imdb,t,e,v,n,origem);pthread_mutex_unlock(&trava);
 }
 #endif
 
@@ -1236,4 +1426,422 @@ int intro_auto_pular(int tipo,double fim,double dur,int pularAbertura,int pularR
   if(!(fim>0.0))return 0;
   if(tipo==INTRO_CREDITOS)return pularCreditos&&dur>0.0&&fim<=dur-5.0;
   return (tipo==INTRO_ABERTURA&&pularAbertura)||(tipo==INTRO_RESUMO&&pularResumo);
+}
+
+// #494: diario local para futura contribuicao AniSkip/TheIntroDB (sem rede).
+// Append-only com teto (INTRO_CONTRIB_MAX, intro.h): cheio, gira para .1 e
+// recomeca — a TV nunca enche o disco de dados por causa dele.
+void intro_contrib_registrar(const char *imdb, int tipo, int iniMs, int fimMs) {
+  FILE *f;
+  char path[600], rot[616];
+  char linha[160];
+  int tam;
+  struct stat st;
+  if (!imdb || !imdb[0] || iniMs < 0 || fimMs <= iniMs) return;
+  if (!dados_caminho(path, sizeof path, "skip-contrib-local.jsonl")) return;
+  tam = snprintf(linha, sizeof linha, "{\"imdb\":\"%s\",\"tipo\":%d,\"ini\":%d,\"fim\":%d}\n",
+                 imdb, tipo, iniMs, fimMs);
+  if (tam <= 0 || tam >= (int)sizeof linha) return;
+  // Rotaciona ANTES de estourar o teto: se esta linha levaria o arquivo alem
+  // de INTRO_CONTRIB_MAX, o atual vira .1 e a escrita cai no diario novo —
+  // nenhum dos dois passa do limite.
+  if (!stat(path, &st) && st.st_size + tam > INTRO_CONTRIB_MAX) {
+    snprintf(rot, sizeof rot, "%s.1", path);
+    rename(path, rot);
+  }
+  f = fopen(path, "a");
+  if (!f) return;
+  fputs(linha, f);
+  fclose(f);
+  chmod(path, 0600);
+}
+
+// FILA REAL DE CONTRIBUICAO (#494). O diario acima continua sendo auditoria
+// local; esta fila JSONL e o outbox regravado atomically a cada mudanca. Ela
+// existe porque o POST nunca pode acontecer no fio de desenho e porque uma TV
+// offline nao pode perder um marcador que a pessoa acabou de confirmar.
+#define ICQ_MAX 32
+#define ICQ_INTRODB 1u
+#define ICQ_ANISKIP 2u
+#define ICQ_REDE_S 900
+#define ICQ_AUTH_S (6*3600)
+#define ICQ_MAX_IDADE_S (7*24*3600)
+typedef struct {
+  IntroContribEnvio p;
+  unsigned destinos, feitos, tentativas;
+  long mal;
+  int malEp;
+  char introdbFp[65];   // SHA-256 da chave que existia na confirmacao; nunca a chave
+  time_t criado, proxima;
+} ICQEntrada;
+static pthread_mutex_t icqTrava = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t icqCond = PTHREAD_COND_INITIALIZER;
+static ICQEntrada icq[ICQ_MAX];
+static int nIcq, icqCarregada, icqFio;
+static unsigned long long icqSeq;
+
+static int icqTipoSuportaAniskip(int tipo) {
+  return tipo == INTRO_ABERTURA || tipo == INTRO_RESUMO || tipo == INTRO_CREDITOS;
+}
+static int icqIdSeguro(const char *s) {
+  size_t n;
+  if (!s || !s[0]) return 0;
+  n = strlen(s);
+  if (n >= sizeof(((IntroContribEnvio *)0)->imdb)) return 0;
+  for (const unsigned char *p = (const unsigned char *)s; *p; p++)
+    if (!isalnum(*p) && *p != ':' && *p != '_' && *p != '-') return 0;
+  return 1;
+}
+static int icqMesma(const ICQEntrada *a, const IntroContribEnvio *p) {
+  return !strcmp(a->p.imdb, p->imdb) && a->p.tmdb == p->tmdb &&
+         a->p.temporada == p->temporada && a->p.episodio == p->episodio &&
+         a->p.tipo == p->tipo && a->p.iniMs == p->iniMs && a->p.fimMs == p->fimMs;
+}
+// A fila encolhe quando uma entrada antiga expira ou e removida por falta de
+// espaco. Depois do POST demorado, procurar pela identidade evita gravar o
+// progresso no vizinho que deslizou para o indice copiado.
+static int icqProcurar(const IntroContribEnvio *p) {
+  for (int i = 0; i < nIcq; i++) if (icqMesma(&icq[i], p)) return i;
+  return -1;
+}
+static int icqGravar(void) { // COM icqTrava
+  size_t cap = (size_t)ICQ_MAX * 512 + 1;
+  char *buf = malloc(cap);
+  size_t usado = 0;
+  int ok;
+  if (!buf) return 0;
+  buf[0] = 0;
+  for (int i = 0; i < nIcq; i++) {
+    ICQEntrada *q = &icq[i];
+    int k = snprintf(buf + usado, cap - usado,
+      "{\"id\":\"%s\",\"tmdb\":%ld,\"t\":%d,\"e\":%d,\"imdbT\":%d,\"imdbE\":%d,\"tipo\":%d,\"ini\":%d,\"fim\":%d,\"dur\":%d,\"destinos\":%u,\"feitos\":%u,\"tent\":%u,\"mal\":%ld,\"malEp\":%d,\"fp\":\"%s\",\"criado\":%lld,\"proxima\":%lld}\n",
+      q->p.imdb, q->p.tmdb, q->p.temporada, q->p.episodio, q->p.imdbT, q->p.imdbE,
+      q->p.tipo, q->p.iniMs, q->p.fimMs, q->p.durMs, q->destinos, q->feitos, q->tentativas,
+      q->mal, q->malEp, q->introdbFp, (long long)q->criado, (long long)q->proxima);
+    if (k <= 0 || (size_t)k >= cap - usado) { free(buf); return 0; }
+    usado += (size_t)k;
+  }
+  ok = dados_gravar("skip-contrib-fila.jsonl", buf);
+  free(buf);
+  return ok;
+}
+static int icqLinha(char *linha, ICQEntrada *q) {
+  const char *fim = linha + strlen(linha);
+  char id[24] = "";
+  memset(q, 0, sizeof *q);
+  if (!js_texto(linha, fim, "id", id, sizeof id) || !icqIdSeguro(id)) return 0;
+  snprintf(q->p.imdb, sizeof q->p.imdb, "%s", id);
+  q->p.tmdb = (long)js_num(linha, fim, "tmdb", 0);
+  q->p.temporada = js_int(linha, fim, "t", -1);
+  q->p.episodio = js_int(linha, fim, "e", 0);
+  q->p.imdbT = js_int(linha, fim, "imdbT", -1);
+  q->p.imdbE = js_int(linha, fim, "imdbE", 0);
+  q->p.tipo = js_int(linha, fim, "tipo", 0);
+  q->p.iniMs = js_int(linha, fim, "ini", -1);
+  q->p.fimMs = js_int(linha, fim, "fim", -1);
+  q->p.durMs = js_int(linha, fim, "dur", 0);
+  q->destinos = (unsigned)js_num(linha, fim, "destinos", 0);
+  q->feitos = (unsigned)js_num(linha, fim, "feitos", 0);
+  q->tentativas = (unsigned)js_num(linha, fim, "tent", 0);
+  q->mal = (long)js_num(linha, fim, "mal", 0);
+  q->malEp = js_int(linha, fim, "malEp", 0);
+  js_texto(linha, fim, "fp", q->introdbFp, sizeof q->introdbFp);
+  q->criado = (time_t)js_num(linha, fim, "criado", 0);
+  q->proxima = (time_t)js_num(linha, fim, "proxima", 0);
+  if (q->introdbFp[0]) {
+    size_t n = strlen(q->introdbFp);
+    if (n != 64) return 0;
+    for (size_t i = 0; i < n; i++) if (!isxdigit((unsigned char)q->introdbFp[i])) return 0;
+  }
+  return q->p.tipo >= INTRO_ABERTURA && q->p.tipo <= INTRO_PREVIA &&
+         q->p.iniMs >= 0 && (q->p.fimMs == 0 || q->p.fimMs > q->p.iniMs);
+}
+static void icqCarregar(void) { // COM icqTrava
+  char *txt, *p, *n;
+  if (icqCarregada) return;
+  icqCarregada = 1;
+  txt = dados_ler("skip-contrib-fila.jsonl");
+  if (!txt) return;
+  for (p = txt; *p && nIcq < ICQ_MAX; p = n + 1) {
+    ICQEntrada q;
+    n = strchr(p, '\n');
+    if (!n) break;
+    *n = 0;
+    if (icqLinha(p, &q) && q.criado > 0) icq[nIcq++] = q;
+  }
+  free(txt);
+}
+static int icqTerminou(const ICQEntrada *q) {
+  return q->destinos && (q->feitos & q->destinos) == q->destinos;
+}
+static void icqRemover(int ix) { // COM icqTrava
+  if (ix < 0 || ix >= nIcq) return;
+  memmove(&icq[ix], &icq[ix + 1], (size_t)(nIcq - ix - 1) * sizeof icq[0]);
+  nIcq--;
+  icqGravar();
+}
+static void icqResolverAnime(ICQEntrada *q, long *mal, int *ep) {
+  Pedido p;
+  long anilist = 0;
+  memset(&p, 0, sizeof p);
+  snprintf(p.id, sizeof p.id, "%s", q->p.imdb);
+  p.tmdb = q->p.tmdb;
+  p.t = q->p.temporada;
+  p.e = q->p.episodio;
+  p.imdbT = q->p.imdbT;
+  p.imdbE = q->p.imdbE;
+  p.dur = q->p.durMs / 1000.0;
+  pthread_mutex_lock(&trava);
+  p.anime = animeDe(p.id, p.tmdb);
+  pthread_mutex_unlock(&trava);
+  if (q->mal > 0 && q->malEp > 0) {
+    *mal = q->mal;
+    *ep = q->malEp;
+    return;
+  }
+  *mal = 0;
+  *ep = q->p.episodio;
+  idsAnime(&p, mal, &anilist, ep);
+}
+static int icqStatusRetenta(int st, int resposta) {
+  if (!resposta) return 1;
+  if (st == 429 || st >= 500) return 1;
+  if (st == 401 || st == 403) return 2;
+  return 0;
+}
+static void *icqWorker(void *u) {
+  (void)u;
+  for (;;) {
+    int ix = -1, temMais = 0;
+    time_t agora = time(NULL), proxima = agora + ICQ_REDE_S;
+    pthread_mutex_lock(&icqTrava);
+    icqCarregar();
+    for (int i = 0; i < nIcq; i++) {
+      if (agora - icq[i].criado > ICQ_MAX_IDADE_S) { icqRemover(i--); continue; }
+      if (icqTerminou(&icq[i])) { icqRemover(i--); continue; }
+      temMais = 1;
+      if (ix < 0 && icq[i].proxima <= agora) ix = i;
+      if (icq[i].proxima > agora && icq[i].proxima < proxima) proxima = icq[i].proxima;
+    }
+    if (ix < 0) {
+      if (!temMais) {
+        icqFio = 0;
+        pthread_mutex_unlock(&icqTrava);
+        return NULL;
+      }
+      // Dorme ate a proxima tentativa de verdade, nao num loop de 1 s por
+      // ate 6 h de espera de autenticacao. Enfileirar/acordar sinaliza o cond.
+      struct timespec ts;
+      if (proxima <= agora) proxima = agora + 1;
+      ts.tv_sec = proxima;
+      ts.tv_nsec = 0;
+      pthread_cond_timedwait(&icqCond, &icqTrava, &ts);
+      pthread_mutex_unlock(&icqTrava);
+      continue;
+    }
+    ICQEntrada q = icq[ix];
+    pthread_mutex_unlock(&icqTrava);
+
+    long mal = 0;
+    int malEp = q.p.episodio;
+    if (!q.mal && icqTipoSuportaAniskip(q.p.tipo) && q.p.episodio > 0) {
+      icqResolverAnime(&q, &mal, &malEp);
+      if (mal > 0) {
+        pthread_mutex_lock(&icqTrava);
+        ix = icqProcurar(&q.p);
+        if (ix >= 0) {
+          icq[ix].mal = mal;
+          icq[ix].malEp = malEp;
+          icqGravar();
+        }
+        pthread_mutex_unlock(&icqTrava);
+        q.mal = mal;
+        q.malEp = malEp;
+      }
+    } else if (q.mal > 0) {
+      mal = q.mal;
+      malEp = q.malEp;
+    }
+
+    char chave[128] = "", fpAtual[65] = "";
+    int temChave = introcontrib_introdb_chave_impressao(chave, sizeof chave, fpAtual, sizeof fpAtual);
+    unsigned mudou = 0;
+    int st = 0, ra = 0, resp = 0;
+    time_t prox = agora + ICQ_REDE_S;
+
+    if ((q.destinos & ICQ_INTRODB) && !(q.feitos & ICQ_INTRODB)) {
+      if (!temChave || strcmp(fpAtual, q.introdbFp)) {
+        // Nunca usar a credencial de outro perfil/conta para uma confirmacao antiga.
+        prox = agora + ICQ_AUTH_S;
+      } else {
+        char mapa[384], corpo[768];
+        if (introcontrib_payload_introdb(corpo, sizeof corpo, &q.p)) {
+          // /map nao carrega tempos nem segmento: ele so resolve a identidade e
+          // as coordenadas que o /submit seguinte vai gravar.
+          if (introcontrib_payload_introdb_map(mapa, sizeof mapa, &q.p))
+            resp = introcontrib_post_introdb("https://api.theintrodb.org/v4/map", chave, mapa, &st, &ra);
+          if (resp && st >= 200 && st <= 299)
+            resp = introcontrib_post_introdb("https://api.theintrodb.org/v4/submit", chave, corpo, &st, &ra);
+          if (resp && ((st >= 200 && st <= 299) || st == 409)) {
+            mudou |= ICQ_INTRODB;
+          } else {
+            int rr = icqStatusRetenta(st, resp);
+            if (rr == 0) mudou |= ICQ_INTRODB;
+            else prox = agora + (ra > 0 ? ra : rr == 2 ? ICQ_AUTH_S : ICQ_REDE_S);
+          }
+        } else {
+          mudou |= ICQ_INTRODB;
+        }
+      }
+    }
+    memset(chave, 0, sizeof chave);
+
+    if ((q.destinos & ICQ_ANISKIP) && !(q.feitos & ICQ_ANISKIP) && icqTipoSuportaAniskip(q.p.tipo) && q.p.episodio > 0) {
+      if (mal > 0 && malEp > 0) {
+        char corpo[640], sub[40];
+        const char *skipType = NULL;
+        introcontrib_aniskip_uuid(sub, sizeof sub);
+        if (introcontrib_payload_aniskip(corpo, sizeof corpo, &q.p, sub, &skipType)) {
+          resp = introcontrib_post_aniskip(mal, malEp, corpo, &st, &ra);
+          if (resp && ((st >= 200 && st <= 299) || st == 409)) {
+            mudou |= ICQ_ANISKIP;
+          } else {
+            int rr = icqStatusRetenta(st, resp);
+            if (rr == 0) mudou |= ICQ_ANISKIP;
+            else prox = agora + (ra > 0 ? ra : rr == 2 ? ICQ_AUTH_S : ICQ_REDE_S);
+          }
+        } else {
+          mudou |= ICQ_ANISKIP;
+        }
+      }
+      // Sem mapeamento a fila espera o passo ja calculado; encurtar esse prazo
+      // aqui atropelaria um Retry-After maior pedido pelo TheIntroDB.
+    }
+
+    pthread_mutex_lock(&icqTrava);
+    ix = icqProcurar(&q.p);
+    if (ix >= 0) {
+      if (mudou & ICQ_INTRODB) icq[ix].feitos |= ICQ_INTRODB;
+      if (mudou & ICQ_ANISKIP) icq[ix].feitos |= ICQ_ANISKIP;
+      icq[ix].tentativas++;
+      icq[ix].proxima = prox;
+      if (icqTerminou(&icq[ix])) icqRemover(ix);
+      else icqGravar();
+    }
+    pthread_mutex_unlock(&icqTrava);
+  }
+}
+static void icqIniciar(void) {
+  pthread_t fio;
+  int criar = 0;
+  pthread_mutex_lock(&icqTrava);
+  icqCarregar();
+  if (nIcq > 0 && !icqFio) {
+    icqFio = 1;
+    criar = 1;
+  }
+  pthread_cond_signal(&icqCond);
+  pthread_mutex_unlock(&icqTrava);
+  if (criar && pthread_create(&fio, NULL, icqWorker, NULL) == 0) pthread_detach(fio);
+  else if (criar) {
+    pthread_mutex_lock(&icqTrava);
+    icqFio = 0;
+    pthread_mutex_unlock(&icqTrava);
+  }
+}
+int intro_contrib_enviar(const IntroContribEnvio *p) {
+  int ok = 0;
+  char introdbFp[65] = "";
+  int temIntrodb;
+  if (!p || !icqIdSeguro(p->imdb) || p->tipo < INTRO_ABERTURA || p->tipo > INTRO_PREVIA ||
+      p->iniMs < 0 || (p->fimMs != 0 && p->fimMs <= p->iniMs)) return 0;
+  temIntrodb = introcontrib_introdb_impressao(introdbFp, sizeof introdbFp);
+  pthread_mutex_lock(&icqTrava);
+  icqCarregar();
+  for (int i = 0; i < nIcq; i++) if (icqMesma(&icq[i], p)) {
+    // Confirmar de novo com outra chave e uma reconfirmacao explicita: a
+    // entrada espera a credencial nova em vez de bloquear para sempre na antiga.
+    // Nao reabre um destino ja concluido — isso duplicaria o POST no servico.
+    if (temIntrodb && strcmp(icq[i].introdbFp, introdbFp) &&
+        !(icq[i].feitos & ICQ_INTRODB)) {
+      ICQEntrada antes = icq[i];
+      time_t agora = time(NULL);
+      snprintf(icq[i].introdbFp, sizeof icq[i].introdbFp, "%s", introdbFp);
+      icq[i].destinos |= ICQ_INTRODB;
+      icq[i].tentativas = 0;
+      icq[i].criado = agora;
+      icq[i].proxima = agora;
+      if (!icqGravar()) {
+        icq[i] = antes;
+        ok = -1;
+      } else ok = 1;
+    }
+    goto fim;
+  }
+  ICQEntrada antiga;
+  int tinhaAntiga = 0;
+  if (nIcq >= ICQ_MAX) {
+    antiga = icq[0];
+    tinhaAntiga = 1;
+    memmove(&icq[0], &icq[1], (size_t)(ICQ_MAX - 1) * sizeof icq[0]);
+    nIcq = ICQ_MAX - 1;
+  }
+  memset(&icq[nIcq], 0, sizeof icq[nIcq]);
+  icq[nIcq].p = *p;
+  if (temIntrodb) {
+    snprintf(icq[nIcq].introdbFp, sizeof icq[nIcq].introdbFp, "%s", introdbFp);
+    icq[nIcq].destinos |= ICQ_INTRODB;
+  }
+  if (icqTipoSuportaAniskip(p->tipo) && p->episodio > 0 &&
+      (!strncmp(p->imdb, "mal:", 4) || !strncmp(p->imdb, "kitsu:", 6))) icq[nIcq].destinos |= ICQ_ANISKIP;
+  if (!(icq[nIcq].destinos & ICQ_ANISKIP) && icqTipoSuportaAniskip(p->tipo) && p->episodio > 0) {
+    int anime;
+    pthread_mutex_lock(&trava);
+    anime = ehAnime() || animeDe(p->imdb, p->tmdb);
+    pthread_mutex_unlock(&trava);
+    if (anime) icq[nIcq].destinos |= ICQ_ANISKIP;
+  }
+  if (!icq[nIcq].destinos) goto fim;
+  icq[nIcq].criado = time(NULL);
+  icq[nIcq].proxima = icq[nIcq].criado;
+  nIcq++;
+  icqSeq++;
+  if (!icqGravar()) {
+    nIcq--;
+    memset(&icq[nIcq], 0, sizeof icq[nIcq]);
+    if (tinhaAntiga) {
+      memmove(&icq[1], &icq[0], (size_t)nIcq * sizeof icq[0]);
+      icq[0] = antiga;
+      nIcq++;
+    }
+    ok = -1;
+    goto fim;
+  }
+  ok = 1;
+fim:
+  pthread_mutex_unlock(&icqTrava);
+  if (ok > 0) icqIniciar();
+  return ok;
+}
+int intro_contrib_pode(const IntroContribEnvio *p) {
+  int anime = 0;
+  char corpo[768];
+  if (!p) return 0;
+  // A pergunta so aparece quando pelo menos um destino consegue montar um POST
+  // valido agora; caso contrario o worker descartaria depois da confirmacao.
+  if (introcontrib_introdb_configurada() &&
+      introcontrib_payload_introdb(corpo, sizeof corpo, p)) return 1;
+  if (!icqTipoSuportaAniskip(p->tipo) || p->episodio <= 0) return 0;
+  if (!strncmp(p->imdb, "mal:", 4) || !strncmp(p->imdb, "kitsu:", 6)) anime = 1;
+  else {
+    pthread_mutex_lock(&trava);
+    anime = ehAnime() || animeDe(p->imdb, p->tmdb);
+    pthread_mutex_unlock(&trava);
+  }
+  if (!anime) return 0;
+  return introcontrib_payload_aniskip(corpo, sizeof corpo, p,
+                                      "123e4567-e89b-42d3-a456-426614174000", NULL);
+}
+void intro_contrib_processar(void) {
+  icqIniciar();
 }

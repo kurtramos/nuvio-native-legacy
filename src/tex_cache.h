@@ -173,6 +173,11 @@ unsigned long tex_hash_public(const char *caminho);
 // usa o proprio azulejo); 0 enquanto a textura nao carregou. Para o guia
 // pintar o cartao em foco com a cor por tras do logo do canal.
 int  tex_cor_fundo(const char *caminho, float *r, float *g, float *b);
+// 1 quando menos de NV_ARTE_VAZADA_OPACO % da arte e opaca: e um logo recortado
+// mesmo que a borda seja opaca (marca que enche a propria caixa, caso em que
+// tex_cor_fundo devolve 1). Azulejo de cantos redondos fica acima de 90%.
+#define NV_ARTE_VAZADA_OPACO 70
+int  tex_vazada(const char *caminho);
 // Luminancia media dos pixels opacos, 0..255; -1 enquanto nao carregou. E a
 // mesma medida de tex_marca_escura, exposta crua: o guia a usa para escolher
 // um azulejo ESCURO sob logo claro (o Paramount+ branco sumia no claro).
@@ -180,6 +185,8 @@ int  tex_luminancia(const char *caminho);
 // 1 se a textura carregada tem alfa 255 em TODO pixel (conferido no decode);
 // 0 se tem transparencia, nao carregou ou nao se sabe.
 int  tex_opaca(const char *caminho);
+// Decoded w/h of a ready cache texture by GL name (opt-in draw probe only).
+int  tex_dims_gl(unsigned t, int *w, int *h);
 
 // Chamar uma vez por quadro, na thread de desenho: sobe para a GPU o que a
 // thread de decode terminou. Devolve quantas subiu.
@@ -306,6 +313,15 @@ int  tex_esquecer(const char *caminho);
 // Devolve quantas escreveu (ate `max`, no maximo 120).
 int  tex_historico(long *saida, int max);
 long tex_orcamento_bytes(void);
+
+int  tex_c3_ativo(void);
+extern long tex_c3_pool_hits;
+extern long tex_c3_pool_misses;
+extern long tex_c3_subuploads;
+extern long tex_c3_teximage_calls;
+extern int  tex_c3_pool_itens;
+extern long tex_c3_pool_bytes;
+extern long tex_c3_budget_defer;
 
 #endif
 

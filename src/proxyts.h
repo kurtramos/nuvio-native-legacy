@@ -54,4 +54,52 @@ int  proxyts_redirecionou(void);
 // e nao arquivo progressivo (.mp4/.mkv). Puro, testavel em qualquer alvo.
 int  proxyts_candidata(const char *url, int mp4);
 
+// HLS VOD (#1087): playlist com EXT-X-ENDLIST vira UM TS continuo do comeco
+// (ou do segmento que cobre `t`, em segundos), com AES-128 decifrado no proxy
+// e o audio de EXT-X-MEDIA muxado no mesmo fluxo. proxyts_url_t e a
+// proxyts_url com o ponto de entrada; proxyts_vod_seek_url abre sessao nova da
+// MESMA fonte comecando em `t` (o seek do uMS nao anda num TS sem fim). As
+// tres ultimas descrevem a sessao em curso: 1 quando a fonte era VOD, o
+// deslocamento do primeiro segmento entregue na linha do tempo do filme e a
+// duracao total da playlist (-1 = desconhecida). Sao 0/-1 fora de VOD.
+int  proxyts_url_t(const char *fonte, double t, char *saida, size_t n);
+int  proxyts_vod_seek_url(double t, char *saida, size_t n);
+int  proxyts_vod_ativo(void);
+double proxyts_vod_deslocamento(void);
+double proxyts_vod_duracao(void);
+
+// TIMESHIFT LOCAL (timeshift_regras.h, timeshift_disco.h). So existe quando a
+// fonte e HLS e a ingestao e do proxy: TS continuo segue por 302, sem gravar.
+// `dir` = pasta gravavel onde a PROXIMA ingestao tambem grava; "" ou NULL = nao
+// grava (o padrao). Os arquivos sao apagados ao parar o fluxo.
+void proxyts_definir_timeshift(const char *dir);
+// Pausa: a ingestao segue sem leitor por ate `segundos` (0 = volta ao normal,
+// 3 s sem leitor encerram).
+void proxyts_timeshift_segurar(int segundos);
+// Sair do canal: encerra a sessao que gravava e apaga a gravacao.
+void proxyts_timeshift_encerrar(void);
+// Segundos que da para voltar agora no canal em curso; 0 = sem gravacao.
+int  proxyts_timeshift_janela_s(void);
+// URL da MESMA sessao, `atrasS` segundos atras (0 = ao vivo, do segmento mais
+// novo). O player reabre
+// com ela; a ingestao nao para. 0 = sem gravacao em curso.
+int  proxyts_timeshift_url(int atrasS, char *saida, size_t n);
+
+typedef struct {
+  int ativo;
+  int concluiu;
+  int erro;
+  unsigned long long bytes;
+  long long inicioEm;
+  char url[1024];
+  char arquivo[512];
+  char erroMsg[160];
+} ProxytsDvrEstado;
+
+// Captura em segundo plano para DVR agendado (Android TV e Desktop; bloqueada em webOS/Tizen/WASM).
+int  proxyts_dvr_iniciar(const char *url, const char *cabs, const char *arquivoSaida, long long fimEpoch);
+int  proxyts_dvr_ativo(int slot);
+int  proxyts_dvr_estado(int slot, ProxytsDvrEstado *out);
+void proxyts_dvr_parar(int slot);
+
 #endif

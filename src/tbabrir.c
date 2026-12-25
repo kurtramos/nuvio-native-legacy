@@ -23,6 +23,9 @@
 #ifndef TBA_REGISTRO_MS
 #define TBA_REGISTRO_MS 3500u                  // after an add, the next look (owner 24/11)
 #endif
+#ifndef TBA_READD_MS
+#define TBA_READD_MS 1000u                     // second add after a delete whose add failed
+#endif
 #define TBA_CEDO_N 8
 
 static unsigned msAgora(void) {
@@ -329,7 +332,8 @@ static void trabalharRD(Pedido *p);
 static void *trabalhar(void *arg) {
   Pedido *p = arg;
   char como[72] = "", hItem[41] = "", h[41] = "", link[TBA_URL_MAX];
-  int item = 0, arq = -1, us = 0, achou = 0, semArquivo = 0, tid;
+  int item = 0, arq = -1, us = 0, achou = 0, semArquivo = 0, tid, apagou = 0;
+  int airlock = 0;
   unsigned t0 = msAgora();
 
   if (p->servico == DEBRID_AD || p->servico == DEBRID_RD) {
@@ -386,15 +390,31 @@ static void *trabalhar(void *arg) {
       else publicar(p, -1, NULL, "TorBox gave no fresh link for the item");
       goto fim;
     }
+    // Cancelled: stop BEFORE the delete. Once the item is out of the account
+    // the add below runs even if nobody waits for the link any more.
+    if (!vivo(p)) goto fim;
+    airlock = partes_item_airlock(0, item) == 1;
     ok = debrid_tb_apagar(item);
+    apagou = ok;
     printf("[tbabrir] recovery: removing the stuck item %d: %s\n", item, ok ? "done" : "TorBox refused");
     fflush(stdout);
-  }
-  if (!vivo(p)) goto fim;
+  } else if (!vivo(p)) goto fim;
   tid = debrid_tb_adicionar(h);
+  if (tid < 0 && apagou) {
+    // The item is out of the account and TorBox had it cached a moment ago:
+    // one more try before giving up on putting it back.
+    usleep(TBA_READD_MS * 1000u);
+    tid = debrid_tb_adicionar(h);
+  }
   printf("[tbabrir] recovery: adding the hash again (cached only): %s\n", tid >= 0 ? "TorBox took it" : "refused");
   fflush(stdout);
   if (tid < 0) { publicar(p, -1, NULL, "TorBox did not take the hash (not cached, or the account refused)"); goto fim; }
+  if (apagou && airlock) {
+    // The removed item was in the Airlock: the one that replaces it goes back in.
+    int ok = debrid_tb_airlock(0, tid, 1, NULL, 0);
+    printf("[tbabrir] recovery: Airlock put back on item %d: %s\n", tid, ok ? "done" : "TorBox refused");
+    fflush(stdout);
+  }
   partes_listas_renovar();
   item = 0; arq = -1; us = 0; semArquivo = 0;
   if (!olharDepoisDoAdd(p, &item, &arq, &us, &semArquivo)) {
@@ -498,11 +518,13 @@ static void trabalharAD(Pedido *p) {
       printf("[tbabrir] recovery: AllDebrid made a new ready magnet %s; the stuck magnet %s removed: %s\n", novo, id,
              ok ? "done" : "AllDebrid refused");
     } else {
-      int ok = debrid_ad_apagar(id), up2;
+      int ok, up2;
+      // Cancelled: stop BEFORE the delete; after it the upload always runs.
+      if (!vivo(p)) return;
+      ok = debrid_ad_apagar(id);
       printf("[tbabrir] recovery: AllDebrid says the magnet is ready; removing the stuck magnet %s: %s\n", id,
              ok ? "done" : "AllDebrid refused");
       fflush(stdout);
-      if (!vivo(p)) return;
       if (ok) {
         up2 = debrid_ad_enviar(h, novo, sizeof novo);
         printf("[tbabrir] recovery: uploading the hash again: %s%s%s\n",

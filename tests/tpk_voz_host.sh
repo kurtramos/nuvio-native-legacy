@@ -102,6 +102,7 @@ void nv_tpk_voz_registrar_texto_tipo(void (*a)(const char *, int)) { open_typed=
 void nv_tpk_texto_valor(const char *s) { strncpy(value,s,255);value[255]=0; }
 void nv_tpk_texto_cursor(int p) { cursor=p; }
 void nv_tpk_texto_fim(int r) { count++;result=r; }
+const char *nv_tpk_voz_inicial(void) { return ""; }
 void host_start(void) { start(); }
 void host_stop(void) { stop(); }
 void host_open_text(const char *s, int type) { if (open_typed) open_typed(s,type); else open_text(s); }

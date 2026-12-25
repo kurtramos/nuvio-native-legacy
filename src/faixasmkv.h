@@ -57,8 +57,9 @@ int faixasmkv_overlay(const char *codecId, int textoSimples);
 // Legenda de imagem que o app decodifica e desenha (PGS) no lugar do player.
 int faixasmkv_imagem_overlay(const char *codecId);
 int faixasmkv_tem_imagem(const MkvFaixa *fx, int n);
+int faixasmkv_tem_texto(const MkvFaixa *fx, int n);
 // Acrescenta ao fim de `leg` (de `nLeg` entradas, ate `max`) as faixas de imagem
-// do arquivo que o player nao lista, com numero negativo (sem faixa no player) e o
+// do arquivo que o player nao lista, com numero negativo unico (sem faixa no player) e o
 // ordinalMkv do arquivo. Idempotente. Devolve o novo `nLeg`.
 // Each appended image track gets its own negative number (from its Matroska
 // subtitle ordinal), apart from the range of the recovered text tracks.

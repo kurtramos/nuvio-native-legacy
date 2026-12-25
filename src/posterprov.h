@@ -35,6 +35,7 @@ typedef enum {
   PP_DESLIGADO = 0,     // ordem = a de V_POSTER_PROV em ajustes.c e a gravada
   PP_SPATIAL,
   PP_RPDB,
+  PP_POSTERSPLUS,
   PP_MODELO
 } PosterProv;
 
@@ -120,7 +121,9 @@ void posterprov_hook_relogio(long (*fn)(void));
 
 // A URL a desenhar. NUNCA devolve NULL se `orig` nao for NULL; o ponteiro vale
 // enquanto a mesma identidade nao colidir no cache interno (256 posicoes), o
-// bastante para "pedir a textura e o aspecto no mesmo trecho".
+// bastante para "pedir a textura e o aspecto no mesmo trecho". O id de um
+// episodio ("tt...:T:E", "tmdb:t123:2:3") e reduzido ao titulo antes de montar
+// a URL e de lembrar falhas: o cartaz e da obra inteira em qualquer fileira.
 const char *posterprov_card(const char *imdb, long tmdb, const char *tipo,
                             const char *orig);
 // PRECEDENCIA COM A ARTE DO ADDON (ajuste "Pôsteres do addon", desligado de

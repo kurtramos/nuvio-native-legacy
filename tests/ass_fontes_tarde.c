@@ -19,6 +19,11 @@ static void *checkedMalloc(size_t n) {
 }
 #define malloc checkedMalloc
 #include "../src/assrender.c"
+/* 2.1: src/legfontes.c can fetch a font from a URL (src/fonteurl.c); inert
+ * stubs, as in tests/ass_fonte_local.c. */
+int fonteurl_iniciar(const char *url, const char *pasta) { (void)url; (void)pasta; return 0; }
+int fonteurl_resultado(char *evento, size_t n) { (void)evento; (void)n; return 0; }
+void fonteurl_cancelar(void) { }
 #undef malloc
 #ifndef NV_ASS_LIBASS
 #error This test requires the real libass backend
@@ -109,6 +114,18 @@ int main(int argc,char **argv) {
   assert(argc==4);
   size_t n, boldN; unsigned char *a=readFont(argv[1],&n), *bold=readFont(argv[2],&boldN);
   char face[96], boldName[96], doc[2048];
+  // The fontconfig answer to an unknown family counts as a fallback; the family
+  // itself under its PostScript name never does.
+  CHECK(ass_fontselect_trocou("fontselect: (NuvioFontTest-Regular, 400, 0) -> /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf, 0, DejaVuSans"));
+  CHECK(ass_fontselect_trocou("fontselect: (Arial, 700, 0) -> /usr/share/fonts/x/LiberationSans-Bold.ttf, 0, LiberationSans-Bold"));
+  CHECK(!ass_fontselect_trocou("fontselect: (Arial, 400, 0) -> /fonts/arial.ttf, 0, ArialMT"));
+  CHECK(!ass_fontselect_trocou("fontselect: (Times New Roman, 400, 0) -> /fonts/times,new.ttf, 0, TimesNewRomanPSMT"));
+  CHECK(!ass_fontselect_trocou("fontselect: (open sans, 400, 1) -> /fonts/OpenSans-Italic.ttf, 0, OpenSans-Italic"));
+  CHECK(!ass_fontselect_trocou("fontselect: (@NuvioFontTest-Regular, 400, 0) -> attached-late.ttf, 0, NuvioFontTest-Regular"));
+  CHECK(!ass_fontselect_trocou("fontselect: (\xe5\xbe\xae\xe8\xbd\xaf\xe9\x9b\x85\xe9\xbb\x91, 400, 0) -> /fonts/msyh.ttc, 0, MicrosoftYaHei"));
+  CHECK(!ass_fontselect_trocou("fontselect: (Arial, 400, 0) -> /fonts/x.ttf, 0, (none)"));
+  CHECK(!ass_fontselect_trocou("fontselect: Using default font family: (Foo, 400, 0) -> /fonts/a.ttf, 0, ArialMT"));
+  CHECK(!ass_fontselect_trocou("fontselect: failed to find any fallback with glyph 0x41 for font: (Foo, 400, 0)"));
   CHECK(legfontes_nome_sfnt(a,n,face,sizeof face));
   CHECK(legfontes_nome_sfnt(bold,boldN,boldName,sizeof boldName));CHECK(strcmp(face,boldName));
   snprintf(doc,sizeof doc,header,boldName);

@@ -181,6 +181,10 @@ void mkvfix_sondar_relay(const char *url, const char *cabecalhos, const char *or
 int  mkvfix_relay(void);
 // Selected-file refresh identity is copied before the probe thread starts.
 void mkvfix_sondar_arquivo(const char *url, const char *cabecalhos, int usenet, int item, int file);
+void mkvfix_sondar_arquivo_relay(const char *url, const char *cabecalhos, int usenet, int item, int file);
+void mkvfix_sondar_relay_tls(const char *url, const char *cabecalhos, const char *origem,
+                              int usenet, int item, int file);
+void mkvfix_arquivo_atualizar(const char *url, int usenet, int item, int file);
 int  mkvfix_estado(void);
 // WHAT THE PLAYING FILE IS, from its first bytes (the probe above reads them
 // anyway). "Audio from another source" opens MKV and MP4 only (its FFmpeg has

@@ -24,9 +24,16 @@ enum { IDIOMA_PT = 0, IDIOMA_EN = 1, IDIOMA_RO = 2, IDIOMA_UK = 3, IDIOMA_RU = 4
        IDIOMA_BG = 23, IDIOMA_EL = 24, IDIOMA_ID = 25, IDIOMA_VI = 26, IDIOMA_JA = 27,
        IDIOMA_ZHCN = 28, IDIOMA_ZHTW = 29,
        IDIOMA_AR = 30,
+<<<<<<< 2a6f33c22
        IDIOMA_FIL = 31,   // Filipino (Tagalog), 2026-12
        IDIOMA_KO = 32,    // coreano, 2026-12 (fonte: ESC_COREANO em text.c)
        IDIOMA_N = 33 };
+||||||| 20df29935
+       IDIOMA_N = 31 };
+=======
+       IDIOMA_CA = 31,
+       IDIOMA_N = 32 };
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 
 // Codigo ISO 639-1 do idioma da interface ("pt", "en", "ro", "uk", "ru", "fr",
 // "de", "es", "it", "nl"... "ja", "zh"). O portugues europeu tambem e "pt", o
@@ -64,9 +71,25 @@ static inline const char *idioma_iso(int idioma) {
     case IDIOMA_JA: return "ja";
     case IDIOMA_ZHCN: case IDIOMA_ZHTW: return "zh";
     case IDIOMA_AR: return "ar";
+<<<<<<< 2a6f33c22
     case IDIOMA_FIL: return "tl";   // TMDB/ISO 639-1: Tagalog
     case IDIOMA_KO: return "ko";
+||||||| 20df29935
+=======
+    case IDIOMA_CA: return "ca";
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     default:        return "pt";   // IDIOMA_PT e IDIOMA_PTPT
+  }
+}
+
+// BCP-47 com regiao quando o app distingue variantes (Gemini / resumo).
+static inline const char *idioma_bcp47(int idioma) {
+  switch (idioma) {
+    case IDIOMA_PT:   return "pt-BR";
+    case IDIOMA_PTPT: return "pt-PT";
+    case IDIOMA_ZHCN: return "zh-CN";
+    case IDIOMA_ZHTW: return "zh-TW";
+    default:          return idioma_iso(idioma);
   }
 }
 
@@ -153,6 +176,7 @@ static inline const char *idioma_mes_curto(int idioma, int m0) {
   static const char *KO[] = { "1월","2월","3월","4월","5월","6월","7월","8월","9월","10월","11월","12월" };
   static const char *FIL[] = { "Ene","Peb","Mar","Abr","May","Hun","Hul","Ago","Set","Okt","Nob","Dis" };
   static const char *AR[] = { "يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر" };
+  static const char *CA[] = { "gen","feb","març","abr","maig","juny","jul","ago","set","oct","nov","des" };
   static const char *CJK[] = { "1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月" };
   if (m0 < 0 || m0 > 11) return "";
   switch (idioma) {
@@ -184,8 +208,13 @@ static inline const char *idioma_mes_curto(int idioma, int m0) {
     case IDIOMA_VI: return VI[m0];
     case IDIOMA_JA: case IDIOMA_ZHCN: case IDIOMA_ZHTW: return CJK[m0];
     case IDIOMA_AR: return AR[m0];
+<<<<<<< 2a6f33c22
     case IDIOMA_FIL: return FIL[m0];
     case IDIOMA_KO: return KO[m0];
+||||||| 20df29935
+=======
+    case IDIOMA_CA: return CA[m0];
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
     default:        return PT[m0];
   }
 }

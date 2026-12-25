@@ -67,16 +67,27 @@ int main(void) {
   ok("el casa gr (Samsung)", ling_casa("gr", "el"));
   ok("id casa in (Samsung)", ling_casa("in", "id"));
   ok("ms casa ma (Samsung)", ling_casa("ma", "ms"));
+  // #1289: alemao chega do player Samsung como "der". So a leitura do player
+  // traduz; na tabela generica "der" segue sendo deori (ISO 639-3).
+  ok("player der -> de",           !strcmp(ling_do_player_tizen("der"), "de"));
+  ok("player der casa ger",        ling_casa(ling_do_player_tizen("der"), "ger"));
+  ok("player eng passa igual",     !strcmp(ling_do_player_tizen("eng"), "eng"));
+  ok("player NULL passa",          ling_do_player_tizen(NULL) == NULL);
+  ok("der do MKV (deori) NAO casa de",  !ling_casa("der", "de"));
+  ok("der do MKV (deori) NAO casa ger", !ling_casa("der", "ger"));
   ok("nome de jp",  !strcmp(ling_nome("jp"), "Japonês"));
   ok("nome de cz",  !strcmp(ling_nome("cz"), "Tcheco"));
   ok("nome de du",  !strcmp(ling_nome("du"), "Holandês"));
+  ok("nome de der nao e Alemão", strcmp(ling_nome("der"), "Alemão") != 0);
+  ok("nome do der do player e Alemão", !strcmp(ling_nome(ling_do_player_tizen("der")), "Alemão"));
   ok("nome de ces", !strcmp(ling_nome("ces"), "Tcheco"));
-  ok("nome de es-419", !strcmp(ling_nome("es-419"), "Espanhol"));
+  ok("nome de es-419", strstr(ling_nome("es-419"), "Latinoam") != NULL);
   ok("nome de zh-Hans", !strcmp(ling_nome("zh-Hans"), "Chinês"));
   ok("nome de hrv", !strcmp(ling_nome("hrv"), "Croata"));
   ok("nome de bs", !strcmp(ling_nome("bs"), "Bósnio"));
   // #429: hr/sr/bs entraram NO FIM (regra de compatibilidade do ajustes.txt,
   // que grava o indice): 31, 32, 33 — nunca no meio da lista.
+<<<<<<< 2a6f33c22
   ok("opcao hr no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 4), "hr"));
   ok("opcao sr no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 3), "sr"));
   ok("opcao bs no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 2), "bs"));
@@ -87,6 +98,18 @@ int main(void) {
   ok("nome de per", !strcmp(ling_nome("per"), "Persa"));
   ok("selo de per", !strcmp(ling_selo("per"), "FA"));
   ok("farsi pelo nome", ling_do_nome("Farsi") && !strcmp(ling_do_nome("Farsi"), "fas"));
+||||||| 20df29935
+  ok("opcao hr no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 3), "hr"));
+  ok("opcao sr no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 2), "sr"));
+  ok("opcao bs no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 1), "bs"));
+=======
+  ok("opcao hr antes das variantes", !strcmp(ling_opcao_codigo(ling_opcao_n() - 6), "hr"));
+  ok("opcao sr antes das variantes", !strcmp(ling_opcao_codigo(ling_opcao_n() - 5), "sr"));
+  ok("opcao bs antes das variantes", !strcmp(ling_opcao_codigo(ling_opcao_n() - 4), "bs"));
+  ok("opcao es-419 no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 3), "es-419"));
+  ok("opcao pt-pt no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 2), "pt-pt"));
+  ok("opcao es-es no fim", !strcmp(ling_opcao_codigo(ling_opcao_n() - 1), "es-es"));
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   // Indices JA GRAVADOS em ajustes.txt nao podem mudar: 16 e "id" (nao "hr")
   // e o "~" fica no indice LING_OPC_ORIGINAL, antes dos idiomas novos.
   ok("indice 16 continua id", !strcmp(ling_opcao_codigo(16), "id"));
@@ -98,10 +121,20 @@ int main(void) {
     ok("Hebrew (Auto-Subs) vira heb", !strcmp(c, "heb") && ling_casa(c, "he"));
     ling_normalizar("Spanish (Auto-Subs)", c, sizeof c);
     ok("Spanish (Auto-Subs) vira spa", ling_casa(c, "es"));
+    ling_normalizar("ESPA\xc3\x91OL", c, sizeof c);
+    ok("ESPA\xc3\x91OL vira spa", !strcmp(c, "spa") && ling_casa(c, "es"));
     ling_normalizar("Czech", c, sizeof c);
     ok("Czech casa cs", ling_casa(c, "cs"));
     ling_normalizar("ces", c, sizeof c);
     ok("ces fica ces e casa cs", !strcmp(c, "ces") && ling_casa(c, "cs"));
+    ling_normalizar("es-419", c, sizeof c);
+    ok("es-419 normalizado casa es", ling_casa(c, "es") && !strcmp(ling_selo(c), "LA"));
+    ling_normalizar("es-MX", c, sizeof c);
+    ok("es-MX normalizado casa es", ling_casa(c, "es") && !strcmp(ling_selo(c), "LA"));
+    ling_normalizar("es-ES", c, sizeof c);
+    ok("es-ES normalizado casa es", ling_casa(c, "es") && !strcmp(ling_selo(c), "ES"));
+    ling_normalizar("Castellano", c, sizeof c);
+    ok("Castellano vira spa", !strcmp(c, "spa") && ling_casa(c, "es"));
     ling_normalizar("pt-BR", c, sizeof c);
     ok("pt-BR normalizado casa pt", ling_casa(c, "pt") && !strcmp(ling_selo(c), "PT-BR"));
   }

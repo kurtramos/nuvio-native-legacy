@@ -65,6 +65,7 @@ int main(void) {
     redefit_segundo(&r, b, 1, 71800, -1, &m);
     for (k = 0; k < REDEFIT_BAIXAS; k++) janelaBuf(&r, &b, 66.6, 10, 71800, -1, &m);
     CHECK(r.sinal == REDEFIT_VAZAO); }
+<<<<<<< 2a6f33c22
   // SEI box 05/12: three ~68 Mbps remuxes, each one's startup windows read
   // (window before the first frame, then a filling buffer under 8 s). Never a
   // deficit: the buffer rose every window. Source 3 continues: deep buffer.
@@ -106,6 +107,9 @@ int main(void) {
     janelaBuf(&r, &b, 40, 10, 68345, 4500, &m);
     janelaBuf(&r, &b, 40, 10, 68345, 4500, &m); janelaBuf(&r, &b, 40, 10, 68345, 4500, &m);
     CHECK(!r.sinal); }
+||||||| 20df29935
+=======
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
   // Rebuffers: two within 60 s flag; two spread out do not.
   { RedeFit r = {0};
     redefit_rebuffer(&r, 1000); redefit_rebuffer(&r, 70000);

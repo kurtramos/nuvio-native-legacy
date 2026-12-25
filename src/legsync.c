@@ -459,6 +459,10 @@ void legsync_audio_habilitar(int ligado) {
   pthread_mutex_unlock(&M);
 }
 
+// 2.1 compat (app.c CH+/CH- audio, faixas.c): the Android audio reserve listens
+// to the film's output, not to one track, so a track change has nothing to cancel.
+void legsync_audio_trocou(void) {}
+
 static int audioPossivel(void) {
   return L.audLigado && audioBackend && primariaAtual();
 }

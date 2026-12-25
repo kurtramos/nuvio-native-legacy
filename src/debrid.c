@@ -1,11 +1,14 @@
 #include "debrid.h"
+#include "farolanel.h"
 #include "rede.h"
 #include "js.h"
+#include "jsraiz.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <ctype.h>
+#include <limits.h>
 #include <unistd.h>
 #include <stdatomic.h>
 #include <time.h>
@@ -44,6 +47,8 @@ static const char *idServ[SN] = { "realdebrid", "torbox", "premiumize", "alldebr
 // da conta. O AllDebrid so entra por aqui: o app web oficial (0.3.38) nao
 // tem o servico (grep em debridProviders.js: so torbox, premiumize e
 // realdebrid), entao nenhuma conta o traz hoje.
+static atomic_int habilitado = 1;
+void debrid_habilitar(int ligado) { atomic_store(&habilitado,ligado!=0); }
 static char chave[SN][200];
 static char chaveConta[SN][200];
 static char chaveLocal[SN][200];
@@ -86,7 +91,8 @@ static pthread_mutex_t contaMutex = PTHREAD_MUTEX_INITIALIZER;
 // ponytail: consultas serializadas; separar por provedor se houver contencao.
 static pthread_mutex_t consultaMutex = PTHREAD_MUTEX_INITIALIZER;
 static time_t contaConsultada[SN], contaAte[SN];
-static int contaEstado[SN]; // 0 desconhecida, 1 premium, 2 sem plano, 3 chave recusada
+static DebridEstadoConta contaEstado[SN];
+static const char *contaMotivo[SN]; // somente chaves de i18n fixas
 // TorBox plan from user/me (owner 26/11/2026: detected, no manual pick):
 // 0 Free, 1 Essential, 2 Pro, 3 Standard; -1 not checked yet, -2 the check
 // failed or the key was refused. Reset when the effective key changes.
@@ -112,7 +118,7 @@ static void *tbPlanoFio(void *u) {
     sleep(20);
     if (atomic_load(&contaGeracao[STB]) != g) break;   // a new key has its own check
     pthread_mutex_lock(&contaMutex);
-    if (contaEstado[STB] == 0) contaConsultada[STB] = 0;
+    if (debrid_conta_geracao(STB) == g && !contaEstado[STB]) contaMotivo[STB] = NULL;
     pthread_mutex_unlock(&contaMutex);
     printf("[debrid] TorBox plan: no answer, trying again\n"); fflush(stdout);
   }
@@ -130,6 +136,53 @@ static void tbPlanoConsultar(void) {
 }
 #endif
 
+typedef struct {
+  int      n;
+  unsigned ms[DEBRID_SAUDE_JANELA];
+  uint8_t  ok[DEBRID_SAUDE_JANELA];
+} SaudeObs;
+static SaudeObs saudeObs[SN];
+
+static void saudeZerar(int q) {
+  if (q >= 0 && q < SN) memset(&saudeObs[q], 0, sizeof saudeObs[q]);
+}
+
+static unsigned long saudeAgoraMs(void) {
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+  return (unsigned long)ts.tv_sec * 1000ul + (unsigned long)(ts.tv_nsec / 1000000ul);
+}
+
+static void saudeEmpurrar(int q, unsigned ms, int ok) {
+  SaudeObs *s;
+  if (q < 0 || q >= SN) return;
+  s = &saudeObs[q];
+  if (s->n >= DEBRID_SAUDE_JANELA) {
+    memmove(s->ms, s->ms + 1, sizeof s->ms[0] * (DEBRID_SAUDE_JANELA - 1));
+    memmove(s->ok, s->ok + 1, sizeof s->ok[0] * (DEBRID_SAUDE_JANELA - 1));
+    s->n = DEBRID_SAUDE_JANELA - 1;
+  }
+  s->ms[s->n] = ms > 600000u ? 600000u : ms;
+  s->ok[s->n] = ok ? 1 : 0;
+  s->n++;
+}
+
+static int adStatusSintetico(int st, const char *r);
+static int contem(const char *r, const char *s);
+static int saudeHttpOk(int q, int st, const char *r) {
+  if (!r || st <= 0 || st >= 500 || st == 408 || st == 429 || st == 401) return 0;
+  if (debrid_eh_sem_plano(st, r)) return 0;
+  if (q == SAD && adStatusSintetico(st, r) >= 400) return 0;
+  if (r && (strstr(r, "BAD_TOKEN") || strstr(r, "Invalid API key") ||
+            strstr(r, "Invalid API Key") || strstr(r, "Not logged in") ||
+            strstr(r, "AUTH_ERROR") || strstr(r, "NO_AUTH")))
+    return 0;
+  if (st == 403 && r && !contem(r, "not cached") && !contem(r, "not_cached") &&
+      !contem(r, "uncached") && !strchr(r, '{'))
+    return 0;
+  return 1;
+}
+
 const char *debrid_servico_nome(int q) { return q >= 0 && q < SN ? nomeServ[q] : ""; }
 const char *debrid_servico_id(int q) { return q >= 0 && q < SN ? idServ[q] : ""; }
 // Um resultado negativo vencido precisa chegar ao resolvedor para ser reconsultado.
@@ -138,9 +191,16 @@ static int contaBloqueada(int q) {
   int bloqueada;
   pthread_mutex_lock(&contaMutex);
   bloqueada = atomic_load(&semPlano[q]) &&
-      (!contaConsultada[q] || time(NULL) - contaConsultada[q] < 300);
+      (!contaMotivo[q] || difftime(time(NULL), contaConsultada[q]) < 300);
   pthread_mutex_unlock(&contaMutex);
   return bloqueada;
+}
+
+// Call with contaMutex held. A previously premium account can expire before
+// the next lookup, and a free account may have no known expiry.
+static int contaExpirada(int q, time_t agora) {
+  return (contaEstado[q] == DEBRID_CONTA_PREMIUM || contaEstado[q] == DEBRID_CONTA_SEM_PLANO) &&
+         contaAte[q] > 0 && contaAte[q] <= agora;
 }
 
 // Torrents que a busca atual achou fora de cache (debrid_fora_de_cache).
@@ -164,9 +224,11 @@ static const DebridContexto *contextoDoFio(void) {
 void debrid_contexto_capturar(DebridContexto *c) {
   if (!c) return;
   pthread_mutex_lock(&chaveTrava);
-  memcpy(c->chave, chave, sizeof c->chave);
+  if(atomic_load(&habilitado))memcpy(c->chave, chave, sizeof c->chave);
+  else memset(c->chave,0,sizeof c->chave);
   c->temporada = alvoT; c->episodio = alvoE;
   c->sessao = sessaoAtual; c->busca = atomic_load(&geracao);
+  for (int q = 0; q < SN; q++) c->geracaoConta[q] = debrid_conta_geracao(q);
   c->conta = 0;
   pthread_mutex_unlock(&chaveTrava);
 }
@@ -185,7 +247,7 @@ static int contextoAbrir(DebridContexto *c) {
   return 1;
 }
 static int contextoValeSemTrava(const DebridContexto *c) {
-  return c && c->sessao == sessaoAtual && (c->conta || c->busca == atomic_load(&geracao));
+  return atomic_load(&habilitado) && c && c->sessao == sessaoAtual && (c->conta || c->busca == atomic_load(&geracao));
 }
 static int contextoVale(void) {
   int vale;
@@ -194,15 +256,17 @@ static int contextoVale(void) {
   pthread_mutex_unlock(&chaveTrava);
   return vale;
 }
-static int semPlanoMarcar(int q, int status) {
+static int semPlanoMarcar(int q, int status, int http) {
   int zero = 0, mudou;
   pthread_mutex_lock(&chaveTrava);
   mudou = contextoValeSemTrava(contextoDoFio()) &&
           atomic_compare_exchange_strong(&semPlano[q], &zero, status);
+  if (mudou) farol_ev(FM_DEBRID, FE_DEBRID, 1, http, q, status == 2 ? "recusa" : "sem_plano");
   pthread_mutex_unlock(&chaveTrava);
   return mudou;
 }
 static const char *chaveDoFio(int q) {
+  if (!atomic_load(&habilitado)) return "";
   const DebridContexto *c = contextoDoFio();
   return c && q >= 0 && q < SN ? c->chave[q] : "";
 }
@@ -221,7 +285,7 @@ int debrid_servico_por_nome(const char *nome) { return nome && *nome ? idServico
 int debrid_servico_disponivel(int q) {
   const DebridContexto *c = contextoDoFio();
   int vale = 0;
-  if (q < 0 || q >= SN) return 0;
+  if (q < 0 || q >= SN || !atomic_load(&habilitado)) return 0;
   pthread_mutex_lock(&chaveTrava);
   if (!c || contextoValeSemTrava(c))
     vale = (c ? c->chave[q][0] : chave[q][0]) &&
@@ -232,22 +296,24 @@ int debrid_servico_disponivel(int q) {
 
 // Recalcula a efetiva de um servico. Chave nova zera "sem plano" e o aviso: a
 // pessoa trocou a chave justamente para sair daquele estado.
-static void efetiva(int q) {
+static void efetiva(int q, int novaSessao) {
   const char *k = chaveLocal[q][0] ? chaveLocal[q] : chaveConta[q];
   pthread_mutex_lock(&contaMutex);
-  if (strcmp(chave[q], k)) {
+  if (novaSessao || strcmp(chave[q], k)) {
     if (q == STB) atomic_fetch_add(&tbGeracao, 1u);
     atomic_fetch_add(&contaGeracao[q], 1u);
     atomic_fetch_add(&geracao, 1u);
     atomic_store(&recusado[q], 0);
     atomic_store(&semPlano[q], 0); atomic_store(&avisado[q], 0);
     contaConsultada[q] = contaAte[q] = 0; contaEstado[q] = 0;
+    contaMotivo[q] = NULL;
     if (q == STB) {
       atomic_store(&tbPlano, -1);
 #ifdef TB_PLANO_FIO
       if (k[0]) tbPlanoConsultar();
 #endif
     }
+    saudeZerar(q);
   }
   snprintf(chave[q], sizeof chave[q], "%s", k);
   pthread_mutex_unlock(&contaMutex);
@@ -265,7 +331,7 @@ int debrid_aplicar_chaves_conta(const DebridConta *c, uint64_t sessao) {
   if (sessao != sessaoAtual) { pthread_mutex_unlock(&chaveTrava); return 0; }
   for (q = 0; q < SN; q++) {
     snprintf(chaveConta[q], sizeof chaveConta[q], "%.*s", (int)sizeof c->chave[q] - 1, c->chave[q]);
-    efetiva(q);
+    efetiva(q, 0);
   }
   pthread_mutex_unlock(&chaveTrava);
   return 1;
@@ -276,22 +342,16 @@ void debrid_aplicar_chaves_locais(const DebridConta *c) {
   for (q = 0; q < SN; q++) {
     if (c) snprintf(chaveLocal[q], sizeof chaveLocal[q], "%.*s", (int)sizeof c->chave[q] - 1, c->chave[q]);
     else chaveLocal[q][0] = 0;
-    efetiva(q);
+    efetiva(q, 0);
   }
   pthread_mutex_unlock(&chaveTrava);
 }
 void debrid_abrir_sessao(uint64_t sessao) {
-  int q;
   pthread_mutex_lock(&chaveTrava);
   sessaoAtual = sessao;
-  atomic_fetch_add(&tbGeracao, 1u);
-  atomic_fetch_add(&geracao, 1u);
   memset(chaveConta, 0, sizeof chaveConta); alvoT = alvoE = 0;
   atomic_store(&foraCache, 0);
-  for (q = 0; q < SN; q++) {
-    atomic_store(&recusado[q], 0); atomic_store(&semPlano[q], 0); atomic_store(&avisado[q], 0);
-    efetiva(q);
-  }
+  for (int q = 0; q < SN; q++) efetiva(q, 1);
   pthread_mutex_unlock(&chaveTrava);
 }
 
@@ -305,21 +365,33 @@ void debrid_definir_chave(const char *servico, const char *k) {
   }
   pthread_mutex_lock(&chaveTrava);
   snprintf(chaveConta[q], sizeof chaveConta[q], "%s", k);
-  efetiva(q);
+  efetiva(q, 0);
   pthread_mutex_unlock(&chaveTrava);
   printf("[debrid] chave do %s vinda da conta\n", nomeServ[q]);
 }
 
 // Chave digitada nesta TV. Vazia apaga (volta a valer a da conta, se houver).
 // O log diz so o servico: a chave nunca vai para ele.
-void debrid_definir_chave_local(const char *servico, const char *k) {
-  int q = servico ? idServico(servico) : -1;
-  if (q < 0) return;
+static int definirChaveLocal(int q, const char *k, unsigned *geracaoEsperada) {
   pthread_mutex_lock(&chaveTrava);
+  if (geracaoEsperada && *geracaoEsperada != debrid_conta_geracao(q)) {
+    pthread_mutex_unlock(&chaveTrava);
+    return 0;
+  }
   snprintf(chaveLocal[q], sizeof chaveLocal[q], "%s", k ? k : "");
-  efetiva(q);
+  efetiva(q, 0);
+  if (geracaoEsperada) *geracaoEsperada = debrid_conta_geracao(q);
   pthread_mutex_unlock(&chaveTrava);
   printf("[debrid] chave local do %s %s\n", nomeServ[q], k && *k ? "definida" : "apagada");
+  return 1;
+}
+void debrid_definir_chave_local(const char *servico, const char *k) {
+  int q = debrid_servico_por_nome(servico);
+  if (q >= 0) definirChaveLocal(q, k, NULL);
+}
+int debrid_definir_chave_local_se_atual(int q, const char *k, unsigned *g) {
+  return q >= 0 && q < SN && g && k && *k && strlen(k) < sizeof chaveLocal[q] &&
+         definirChaveLocal(q, k, g);
 }
 int debrid_origem(const char *servico) {
   int r, q = servico ? idServico(servico) : -1;
@@ -351,6 +423,7 @@ const char *debrid_chave_mascarada(const char *servico, char *dst, unsigned n) {
 int debrid_origens(const char **o, int max) {
   static const char *const API[SN] = { "https://api.real-debrid.com", "https://api.torbox.app",
                                        "https://www.premiumize.me", "https://api.alldebrid.com" };
+  if (!atomic_load(&habilitado)) return 0;
   const DebridContexto *c = contextoDoFio();
   int q, k = 0;
   pthread_mutex_lock(&chaveTrava);
@@ -361,6 +434,7 @@ int debrid_origens(const char **o, int max) {
   return k;
 }
 int debrid_ativo(void) {
+  if (!atomic_load(&habilitado)) return 0;
   const DebridContexto *c = contextoDoFio();
   int q, r = 0;
   pthread_mutex_lock(&chaveTrava);
@@ -371,22 +445,11 @@ int debrid_ativo(void) {
   return r;
 }
 void debrid_esquecer(void) {
-  int q;
   pthread_mutex_lock(&chaveTrava);
-  atomic_fetch_add(&tbGeracao, 1u);
-  atomic_fetch_add(&geracao, 1u);
   // Logout: a chave DA CONTA sai; a digitada nesta TV fica (ver chaveLocal).
   memset(chaveConta, 0, sizeof chaveConta); alvoT = alvoE = 0;
   atomic_store(&foraCache, 0);
-  for (q = 0; q < SN; q++) {
-    atomic_store(&recusado[q], 0);
-    atomic_store(&semPlano[q], 0);
-    atomic_store(&avisado[q], 0);
-    pthread_mutex_lock(&contaMutex);
-    contaConsultada[q] = contaAte[q] = 0; contaEstado[q] = 0;
-    pthread_mutex_unlock(&contaMutex);
-    efetiva(q);
-  }
+  for (int q = 0; q < SN; q++) efetiva(q, 1);
   pthread_mutex_unlock(&chaveTrava);
 }
 void debrid_nova_busca(void) {
@@ -415,6 +478,7 @@ int debrid_recusa(char *dst, unsigned n) {
 int debrid_fora_de_cache(void) { return atomic_load(&foraCache); }
 
 int debrid_sem_plano(void) {
+  if (!atomic_load(&habilitado)) return 0;
   const DebridContexto *c = contextoDoFio();
   int q, m = 0;
   pthread_mutex_lock(&chaveTrava);
@@ -432,11 +496,12 @@ const char *debrid_sem_plano_frase(int mascara) {
   int rd = (mascara & (1 << SRD)) != 0, ad = (mascara & (1 << SAD)) != 0;
   for (int q = 0; q < SN; q++)
     if (q != SAD && (mascara & (1 << q)) && atomic_load(&semPlano[q]) == 2)
-      return "Chave de debrid recusada — confira em Ajustes > Integrações > Debrid";
+      return "Chave de debrid recusada — confira em Ajustes › Fontes e addons › Debrid";
   pthread_mutex_lock(&contaMutex);
   int vencida = 0;
+  time_t agora = time(NULL);
   for (int q = 0; q < SN; q++)
-    if ((mascara & (1 << q)) && contaEstado[q] == 2 && contaAte[q] > 0 && contaAte[q] <= time(NULL)) vencida = 1;
+    if ((mascara & (1 << q)) && contaExpirada(q, agora)) vencida = 1;
   pthread_mutex_unlock(&contaMutex);
   if (vencida) return "Sua conta de debrid expirou — renove o plano em seu provedor";
   if (tb + pm + rd + ad > 1)
@@ -447,7 +512,7 @@ const char *debrid_sem_plano_frase(int mascara) {
   // semPlano == 2 e a chave RECUSADA (AUTH_BAD_APIKEY), nao o plano: a
   // pessoa age em lugares diferentes (trocar a chave x assinar).
   if (ad) return atomic_load(&semPlano[SAD]) == 2
-      ? "Sua chave do AllDebrid foi recusada — confira em Ajustes > Integrações > Debrid"
+      ? "Sua chave do AllDebrid foi recusada — confira em Ajustes › Fontes e addons › Debrid"
       : "Sua conta AllDebrid não é premium — as fontes torrent do AllDebrid ficam de fora";
   return NULL;
 }
@@ -466,6 +531,7 @@ const char *debrid_sem_plano_nome(int mascara) {
 
 int debrid_sem_plano_novo(void) {
   int q, m = 0;
+  if (!atomic_load(&habilitado)) return 0;
   pthread_mutex_lock(&chaveTrava);
   for (q = 0; q < SN; q++) {
     int zero = 0;
@@ -608,24 +674,57 @@ static void magnetMontar(const char *h, int fileIdx, const char *hashDica, char 
 // aceita ?apikey= por compatibilidade e diz em texto que o cabecalho existe
 // justamente para a chave NAO entrar em registro de servidor nem em Referer.
 // A unica excecao e o requestdl do TorBox, mais abaixo.
+static void saudeRegistrar(int q, unsigned ms, int ok, const char *cred, uint64_t sessReq, int checarCtx) {
+  const DebridContexto *c = checarCtx ? contextoDoFio() : NULL;
+  if (!cred || !cred[0] || q < 0 || q >= SN) return;
+  pthread_mutex_lock(&chaveTrava);
+  if (atomic_load(&habilitado) && sessReq == sessaoAtual &&
+      (!checarCtx || contextoValeSemTrava(c))) {
+    pthread_mutex_lock(&contaMutex);
+    if (!strcmp(chave[q], cred)) saudeEmpurrar(q, ms, ok);
+    pthread_mutex_unlock(&contaMutex);
+  }
+  pthread_mutex_unlock(&chaveTrava);
+}
+
 static char *get_auth(const char *base, const char *rota, int qual, int *st) {
-  char url[900], auth[260];
+  char url[900], auth[260], cred[200], *res;
   const char *cab[2];
+  const DebridContexto *ctx = contextoDoFio();
+  int codigo = 0;
+  unsigned long t0, dt;
   if (!contextoVale()) { if (st) *st = 0; return NULL; }
+  snprintf(cred, sizeof cred, "%s", chaveDoFio(qual));
   snprintf(url, sizeof url, "%s/%s", base, rota);
-  snprintf(auth, sizeof auth, "Authorization: Bearer %s", chaveDoFio(qual));
+  snprintf(auth, sizeof auth, "Authorization: Bearer %s", cred);
   cab[0] = auth; cab[1] = NULL;
-  return rede_baixar_st(url, 15, cab, st);
+  t0 = saudeAgoraMs();
+  res = rede_baixar_st(url, 15, cab, &codigo);
+  dt = saudeAgoraMs() - t0;
+  if (st) *st = codigo;
+  if (contextoVale() && ctx)
+    saudeRegistrar(qual, (unsigned)dt, saudeHttpOk(qual, codigo, res), cred, ctx->sessao, 1);
+  return res;
 }
 static char *post_form(const char *base, const char *rota, int qual,
                        const char *corpo, int *st) {
-  char url[900], auth[260];
+  char url[900], auth[260], cred[200], *res;
   const char *cab[3];
+  const DebridContexto *ctx = contextoDoFio();
+  int codigo = 0;
+  unsigned long t0, dt;
   if (!contextoVale()) { if (st) *st = 0; return NULL; }
+  snprintf(cred, sizeof cred, "%s", chaveDoFio(qual));
   snprintf(url, sizeof url, "%s/%s", base, rota);
-  snprintf(auth, sizeof auth, "Authorization: Bearer %s", chaveDoFio(qual));
+  snprintf(auth, sizeof auth, "Authorization: Bearer %s", cred);
   cab[0] = auth; cab[1] = "Content-Type: application/x-www-form-urlencoded"; cab[2] = NULL;
-  return rede_postar_st(url, 15, cab, corpo, st);
+  t0 = saudeAgoraMs();
+  res = rede_postar_st(url, 15, cab, corpo, &codigo);
+  dt = saudeAgoraMs() - t0;
+  if (st) *st = codigo;
+  if (contextoVale() && ctx)
+    saudeRegistrar(qual, (unsigned)dt, saudeHttpOk(qual, codigo, res), cred, ctx->sessao, 1);
+  return res;
 }
 static int ok2xx(const char *r, int st) { return r && st >= 200 && st < 300; }
 
@@ -766,14 +865,14 @@ static int falha(int q, const char *rota, int st, const char *r) {
            nomeServ[q], rota, st, e[0] ? e : "-", d[0] ? d : "-");
   }
   if (debrid_eh_sem_plano(st, r)) {
-    if (semPlanoMarcar(q, 1))
+    if (semPlanoMarcar(q, 1, st))
       printf("[debrid] %s: conta sem plano para a API; fora pelo resto da sessao\n",
              nomeServ[q]);
   }
   if (q == SAD) {
     // chave recusada e diferente de plano (ver debrid_sem_plano_frase)
     if (r && (strstr(r, "AUTH_BAD_APIKEY") || strstr(r, "AUTH_MISSING_APIKEY"))) {
-      if (semPlanoMarcar(q, 2))
+      if (semPlanoMarcar(q, 2, st))
         printf("[debrid] AllDebrid: chave recusada; fora pelo resto da sessao\n");
     }
     if (st >= 200 && st < 300) st = adStatusSintetico(st, r);
@@ -912,25 +1011,46 @@ static const char *escolherArquivo(const char *files, int fileIdx,
 }
 
 // THE PLAYING FILE BY NAME, THEN SIZE (tbabrir.c's recovery and RD's reuse):
-// the account item is known, the add-on said the file's name and size. Exact
-// base name (case free; several = the one of that size, else the first), else
-// the only video of exactly that size. NULL = let escolherArquivo decide.
+// the account item is known, the add-on said the file's name and size. A name
+// with a folder must match the folder too ("S02/video.mkv" is not
+// "S01/video.mkv"). Then the base name (case free): the one of that size, or
+// the only one; several with no size to tell them apart are nobody's. Else the
+// only video of exactly that size. NULL = let escolherArquivo decide.
 static const char *arquivoExato(const char *files, const char *kNome, const char *kTam, const char *arquivo,
                                 uint64_t bytes) {
-  const char *p, *porNome = NULL, *porTam = NULL, *alvo = arquivo ? baseNome(arquivo) : "";
-  int nTam = 0;
+  const char *p, *porInteiro = NULL, *porCaminho = NULL, *porNome = NULL, *porNomeTam = NULL, *porTam = NULL, *alvo;
+  char inteiro[512] = "";
+  int nTam = 0, nNome = 0, nCaminho = 0, nInteiro = 0, pasta;
+  if (arquivo && *arquivo) { snprintf(inteiro, sizeof inteiro, "%s", arquivo); caminhoNormal(inteiro); }
+  alvo = baseNome(inteiro);
+  pasta = alvo != inteiro && strchr(inteiro + (inteiro[0] == '/'), '/') != NULL;
   for (p = files; p && *p == '{'; p = js_prox(js_fim(p))) {
     char nome[600];
     double tam;
+    int mesmoTam;
     if (!js_texto(p, js_fim(p), kNome, nome, sizeof nome) || !ehVideo(nome)) continue;
     caminhoNormal(nome);
     tam = js_num(p, js_fim(p), kTam, 0);
-    if (alvo[0] && !strcasecmp(baseNome(nome), alvo)) {
-      if (!porNome || (bytes && (uint64_t)tam == bytes)) porNome = p;
+    mesmoTam = bytes && (uint64_t)tam == bytes;
+    if (pasta && igual(nome, inteiro, 1)) {   // the whole path beats a deeper one ending the same way
+      if (!porInteiro || mesmoTam) porInteiro = p;
+      nInteiro++;
+    } else if (pasta && terminaEm(nome, inteiro, 1)) {
+      if (!porCaminho || mesmoTam) porCaminho = p;
+      nCaminho++;
     }
-    if (bytes && (uint64_t)tam == bytes) { porTam = p; nTam++; }
+    if (alvo[0] && !strcasecmp(baseNome(nome), alvo)) {
+      if (!porNome) porNome = p;
+      if (mesmoTam && !porNomeTam) porNomeTam = p;
+      nNome++;
+    }
+    if (mesmoTam) { porTam = p; nTam++; }
   }
-  if (porNome) return porNome;
+  if (porInteiro && (nInteiro == 1 || bytes)) return porInteiro;
+  if (porCaminho && (nCaminho == 1 || bytes)) return porCaminho;
+  if (porNomeTam) return porNomeTam;
+  if (nNome == 1) return porNome;
+  if (nNome > 1) return NULL;
   return nTam == 1 ? porTam : NULL;
 }
 
@@ -985,7 +1105,7 @@ static int resolverRD(const char *infoHash, int fileIdx, char *url, unsigned n,
     int v = falha(SRD, "info", st, r); free(r); return v;
   }
   el = escolherArquivo(files, fileIdx, "path", "bytes", arquivo);
-  id = el ? (int)js_num(el, js_fim(el), "id", -1) : -1;
+  id = el ? js_int(el, js_fim(el), "id", -1) : -1;
   free(r);
   if (id < 0) { printf("[debrid] torrent sem video utilizavel\n"); return 0; }
 
@@ -1003,7 +1123,7 @@ static int resolverRD(const char *infoHash, int fileIdx, char *url, unsigned n,
   for (tent = 0; tent < 3 && !link[0]; tent++) {
     snprintf(rota, sizeof rota, "torrents/info/%s", tid);
     r = get_auth(RD, rota, SRD, &st);
-    if (ok2xx(r, st) && pct) *pct = (int)js_num(r, NULL, "progress", -1);
+    if (ok2xx(r, st) && pct) *pct = js_int(r, NULL, "progress", -1);
     if (ok2xx(r, st) && js_texto(r, NULL, "status", status, sizeof status)
         && !strcmp(status, "downloaded") && (links = js_array(r, NULL, "links"))
         && *links == '"') {
@@ -1073,11 +1193,24 @@ static char *tbCriarCom(const char *chaveTB, const char *magnet, int soCache, in
            // allow_zip=false: como o NuvioTV (TorboxDirectDebridResolver.kt)
            "--" BND "\r\nContent-Disposition: form-data; name=\"allow_zip\"\r\n\r\nfalse\r\n"
            "--" BND "--\r\n", magnet, soCache ? "true" : "false");
-  return rede_postar_st(url, 15, cab, corpo, st);
+  char *resposta = rede_postar_st(url, 15, cab, corpo, st);
+  apagarSegredo(auth, sizeof auth);
+  return resposta;
 }
 static char *tb_criar(const char *magnet, int soCache, int *st) {
+  const DebridContexto *ctx = contextoDoFio();
+  char cred[200], *res;
+  int codigo = 0;
+  unsigned long t0, dt;
   if (!contextoVale()) { if (st) *st = 0; return NULL; }
-  return tbCriarCom(chaveDoFio(STB), magnet, soCache, st);
+  snprintf(cred, sizeof cred, "%s", chaveDoFio(STB));
+  t0 = saudeAgoraMs();
+  res = tbCriarCom(cred, magnet, soCache, &codigo);
+  dt = saudeAgoraMs() - t0;
+  if (st) *st = codigo;
+  if (contextoVale() && ctx)
+    saudeRegistrar(STB, (unsigned)dt, saudeHttpOk(STB, codigo, res), cred, ctx->sessao, 1);
+  return res;
 }
 
 // PRONTO PARA requestdl? Em cache o mylist ja vem com download_finished (ou
@@ -1114,9 +1247,9 @@ static int tbDoPainel(const char *h, int fileIdx, const char *arquivo, int tidVi
       char hh[64] = "";
       if (js_texto_raiz_em(el, js_fim(el), "hash", hh, sizeof hh) && !strcasecmp(hh, h)) {
         const char *files = js_array(el, js_fim(el), "files"), *f;
-        tid = (int)js_num(el, js_fim(el), "id", -1);
+        tid = js_int(el, js_fim(el), "id", -1);
         if (files && (f = escolherArquivo(files, fileIdx, "name", "size", arquivo)) != NULL)
-          fid = (int)js_num(f, js_fim(f), "id", -1);
+          fid = js_int(f, js_fim(f), "id", -1);
         break;
       }
     }
@@ -1163,7 +1296,7 @@ criar:
   magnetMontar(h, fileIdx, infoHash, magnet, sizeof magnet);
   dicaDe(infoHash, fileIdx, arquivo, sizeof arquivo, NULL, 0);
   r = tb_criar(magnet, !baixar, &st);
-  tid = ok2xx(r, st) ? (int)js_num(r, NULL, "torrent_id", -1) : -1;
+  tid = ok2xx(r, st) ? js_int(r, NULL, "torrent_id", -1) : -1;
   // O 403 DO REGISTRO 1541 SAI AQUI. A linha continua comecando por
   // "TorBox createtorrent: HTTP" (o que se procura no D1), agora com o corpo.
   //
@@ -1213,7 +1346,7 @@ criar:
         }
         if ((files = js_array(r, NULL, "files"))
             && (el = escolherArquivo(files, fileIdx, "name", "size", arquivo)) != NULL)
-          fid = (int)js_num(el, js_fim(el), "id", -1);
+          fid = js_int(el, js_fim(el), "id", -1);
       } else if (r) {
         int v = falha(STB, "mylist", st, r); free(r);
         if (!baixar && v == 0 && tbDoPainel(h, fileIdx, arquivo, tid, "the new item's file list failed", url, n)) return 1;
@@ -1388,16 +1521,31 @@ static void adEsc(AdBuf *b, const char *t) {
 // AllDebrid e HIPOTESE de que coincide (numa temporada em pastas pode nao).
 #define AD_MAX_ARQUIVOS 2000
 #define AD_PROF 8
-static void adAchatar(const char *arr, AdBuf *b, int prof) {
+// `pasta`: the folders above, "A/B" ("" at the root). They go into "path" so a
+// file name repeated in two folders can be told apart (arquivoExato).
+static void adAchatar(const char *arr, AdBuf *b, int prof, const char *pasta) {
   const char *p;
   for (p = arr; p && (*p == '{') && b->itens < AD_MAX_ARQUIVOS; p = js_prox(js_fim(p))) {
     const char *f = js_fim(p), *sub = js_array(p, f, "e");
     char nome[600], link[900];
-    if (sub) { if (prof < AD_PROF) adAchatar(sub, b, prof + 1); continue; }
+    if (sub) {
+      char dentro[600];
+      if (prof >= AD_PROF) continue;
+      if (!js_texto(p, f, "n", nome, sizeof nome)) nome[0] = 0;
+      snprintf(dentro, sizeof dentro, "%s%s%s", pasta, pasta[0] && nome[0] ? "/" : "", nome);
+      adAchatar(sub, b, prof + 1, dentro);
+      continue;
+    }
     if (!js_texto(p, f, "n", nome, sizeof nome)) continue;
     if (!js_texto(p, f, "l", link, sizeof link)) continue;
     if (b->itens) adAdd(b, ",", 1);
-    adAdd(b, "{\"path\":\"", 9); adEsc(b, nome);
+    adAdd(b, "{\"path\":\"", 9);
+    // The readers hold a path in 600 bytes: leading folders go first, so the
+    // file name and its extension always arrive whole.
+    { const char *de = pasta;
+      while (*de && strlen(de) + 1 + strlen(nome) >= 599) { de = strchr(de, '/'); de = de ? de + 1 : ""; }
+      if (*de) { adEsc(b, de); adAdd(b, "/", 1); } }
+    adEsc(b, nome);
     { char t[48]; snprintf(t, sizeof t, "\",\"size\":%.0f,\"link\":\"", js_num(p, f, "s", 0));
       adAdd(b, t, strlen(t)); }
     adEsc(b, link); adAdd(b, "\"}", 2);
@@ -1465,7 +1613,7 @@ static int adLinkDoMagnet(const char *id, int fileIdx, const char *arquivo, uint
   }
   b.p = malloc(4096); b.cap = 4096;
   if (b.p) { b.p[0] = '['; b.p[1] = 0; b.n = 1; }
-  adAchatar(files, &b, 0);
+  adAchatar(files, &b, 0, "");
   free(r);
   if (!b.p) return 0;
   adAdd(&b, "]", 1);
@@ -1511,7 +1659,7 @@ static int resolverAD(const char *infoHash, int fileIdx, char *url, unsigned n,
     int sc0 = -1; double baixado = 0;
     snprintf(corpo, sizeof corpo, "id=%s", id);
     r = adPost("v4.1/magnet/status", corpo, &st);
-    if (adOk(r, st)) { sc0 = (int)js_num(r, NULL, "statusCode", -1); baixado = js_num(r, NULL, "downloaded", 0); }
+    if (adOk(r, st)) { sc0 = js_int(r, NULL, "statusCode", -1); baixado = js_num(r, NULL, "downloaded", 0); }
     free(r);
     if (sc0 >= 0 && sc0 <= 1 && baixado <= 0) adDescartar(id);
     printf("[debrid] AllDebrid: %s fora de cache\n", infoHash);
@@ -1525,7 +1673,7 @@ static int resolverAD(const char *infoHash, int fileIdx, char *url, unsigned n,
     snprintf(corpo, sizeof corpo, "id=%s", id);
     r = adPost("v4.1/magnet/status", corpo, &st);
     if (!adOk(r, st)) { int v = falha(SAD, "status", st, r); free(r); return v; }
-    sc = (int)js_num(r, NULL, "statusCode", -1);
+    sc = js_int(r, NULL, "statusCode", -1);
     if (pct) {
       double tam = js_num(r, NULL, "size", 0), bx = js_num(r, NULL, "downloaded", 0);
       *pct = tam > 0 ? (int)(bx * 100.0 / tam) : -1;
@@ -1548,65 +1696,160 @@ static int resolverAD(const char *infoHash, int fileIdx, char *url, unsigned n,
   return adLinkDoMagnet(id, fileIdx, arquivo, 0, url, n, infoHash);
 }
 
-// "Testar chave" (Ajustes): GET v4/user. Devolve 1 e a frase da conta em
-// `msg` (nunca a chave, nem o e-mail/usuario: esta tela vira foto de issue),
-// ou 0 com o motivo. BLOQUEIA; quem chama usa um fio.
-static int testarAllDebrid(char *msg, unsigned n, char *data, unsigned nd) {
-  char *r; int st = 0;
-  if (msg && n) msg[0] = 0;
-  if (data && nd) data[0] = 0;
-  if (!chaveDoFio(SAD)[0]) { if (msg && n) snprintf(msg, n, "sem chave"); return 0; }
-  r = get_auth(AD, "v4/user?" AD_AGENTE, SAD, &st);
-  if (!r) { if (msg && n) snprintf(msg, n, "sem resposta do servidor"); return 0; }
-  if (!adOk(r, st)) {
-    if (msg && n) snprintf(msg, n, "%s",
-        strstr(r, "AUTH_BAD_APIKEY") || strstr(r, "AUTH_MISSING_APIKEY") ? "chave recusada"
-        : strstr(r, "AUTH_BLOCKED") ? "bloqueada por região ou IP" : "sem resposta válida");
-    falha(SAD, "user", st, r);
-    free(r); return 0;
+// Numeric timestamps must fit time_t before conversion. The supported
+// platforms have signed 32- or 64-bit time_t.
+static time_t contaEpoch(double n) {
+  const double limite = sizeof(time_t) <= 4 ? 2147483648.0 : 9223372036854775808.0;
+  return n >= 1 && n < limite ? (time_t)n : 0;
+}
+
+static time_t contaIso(const char *iso) {
+  // Limit the fields before giving them to the shared integer/UTC parser.
+  if (strlen(iso) < 19) return 0;
+  for (int i = 0; i < 19; i++) {
+    char c = iso[i];
+    if (i == 4 || i == 7) { if (c != '-') return 0; }
+    else if (i == 10) { if (c != 'T' && c != ' ') return 0; }
+    else if (i == 13 || i == 16) { if (c != ':') return 0; }
+    else if (c < '0' || c > '9') return 0;
   }
-  { char b[16]; double ate = js_num(r, NULL, "premiumUntil", 0);
-    int premium = js_bruto(r, NULL, "isPremium", b, sizeof b) && !strncmp(b, "true", 4);
-    if (premium && ate > 0) {
-      time_t t = (time_t)ate; struct tm *m = localtime(&t); char d[16] = "";
-      if (m) strftime(d, sizeof d, "%d/%m/%Y", m);
-      // `msg` e chave de i18n; com data, quem mostra usa "premium até %s"
-      if (msg && n) snprintf(msg, n, "premium");
-      if (data && nd) snprintf(data, nd, "%s", d);
-    } else if (premium) { if (msg && n) snprintf(msg, n, "premium"); }
-    else if (msg && n) snprintf(msg, n, "conta sem premium");
-    free(r);
-    return premium; }
+  if (iso[19] >= '0' && iso[19] <= '9') return 0;
+  return (time_t)(js_ms_iso(iso) / 1000);
+}
+
+static const char *contaMsg(DebridEstadoConta e, int expirado, const char *motivo) {
+  if (expirado) return "vencida";
+  if (e == DEBRID_CONTA_PREMIUM) return "premium";
+  if (e == DEBRID_CONTA_SEM_PLANO) return "conta sem premium";
+  if (e == DEBRID_CONTA_RECUSADA) return "chave recusada";
+  return motivo;
+}
+
+static void contaStatus(int q, time_t agora, DebridStatusConta *out) {
+  time_t ate = contaAte[q];
+  out->estado = contaEstado[q];
+  out->tempoExpiracao = ate;
+  out->consultadoEm = contaConsultada[q];
+  if (ate > 0 && (out->estado == DEBRID_CONTA_PREMIUM || out->estado == DEBRID_CONTA_SEM_PLANO)) {
+    struct tm m;
+    if (localtime_r(&ate, &m) && !strftime(out->data, sizeof out->data, "%d/%m/%Y", &m))
+      out->data[0] = 0;
+    if (contaExpirada(q, agora)) {
+      out->estado = DEBRID_CONTA_SEM_PLANO;
+      out->expirado = 1;
+    } else if (out->estado == DEBRID_CONTA_PREMIUM) {
+      // Unsigned subtraction gives the exact positive distance even across 0.
+      uintmax_t segundos = (uintmax_t)ate - (uintmax_t)agora;
+      uintmax_t dias = segundos / 86400 + (segundos % 86400 != 0);
+      out->diasRestantes = dias > INT_MAX ? INT_MAX : (int)dias;
+      out->expirandoEmBreve = dias <= 7;
+    }
+  }
+  snprintf(out->msg, sizeof out->msg, "%s", contaMsg(out->estado, out->expirado, contaMotivo[q]));
+}
+
+int debrid_status_cache(int q, DebridStatusConta *out) {
+  if (!out) return 0;
+  *out = (DebridStatusConta){0};
+  if (q < 0 || q >= SN || !atomic_load(&habilitado) || pthread_mutex_trylock(&contaMutex)) return 0;
+  int tem = contaMotivo[q] != NULL;
+  if (tem) contaStatus(q, time(NULL), out);
+  pthread_mutex_unlock(&contaMutex);
+  return tem;
+}
+
+int debrid_aviso_expiracao(int q, DebridStatusConta *out) {
+  return debrid_status_cache(q, out) && (out->expirado || out->expirandoEmBreve);
+}
+
+static DebridEstadoConta contaInterpretar(int q, const char *r, int st, time_t agora,
+                                          time_t *ate, int *plano, const char **motivo) {
+  const char *dados;
+  char status[32], b[64];
+  double valor;
+  if (st == 401) return DEBRID_CONTA_RECUSADA;
+  if (q == SAD) {
+    if (!r) *motivo = "sem resposta do servidor";
+    if (!adOk(r, st)) {
+      int erro = adStatusSintetico(st, r);
+      if (erro == 401) return DEBRID_CONTA_RECUSADA;
+      if (r && strstr(r, "AUTH_BLOCKED")) *motivo = "bloqueada por região ou IP";
+      return DEBRID_CONTA_DESCONHECIDA;
+    }
+    dados = js_valor_raiz_em(r, NULL, "data");
+    dados = dados && *dados == '{' ? js_valor_raiz_em(dados, js_fim(dados), "user") : NULL;
+    if (!dados || *dados != '{' || !js_bruto(dados, js_fim(dados), "isPremium", b, sizeof b))
+      return DEBRID_CONTA_DESCONHECIDA;
+    if (strcmp(b, "true") && strcmp(b, "false")) return DEBRID_CONTA_DESCONHECIDA;
+    *ate = contaEpoch(js_num(dados, js_fim(dados), "premiumUntil", 0));
+    if (!strcmp(b, "true")) return *ate && *ate <= agora ? DEBRID_CONTA_SEM_PLANO : DEBRID_CONTA_PREMIUM;
+    if (*ate > agora) *ate = 0;
+    return DEBRID_CONTA_SEM_PLANO;
+  }
+  if (ok2xx(r, st) && q == SRD && js_texto_raiz(r, "type", status, sizeof status)) {
+    if (!strcmp(status, "free")) return DEBRID_CONTA_SEM_PLANO;
+    if (!strcmp(status, "premium") && js_tem(r, NULL, "premium") &&
+        js_texto_raiz(r, "expiration", b, sizeof b) && (*ate = contaIso(b)))
+      return js_num(r, NULL, "premium", 0) > 0 && *ate > agora ? DEBRID_CONTA_PREMIUM : DEBRID_CONTA_SEM_PLANO;
+  } else if (ok2xx(r, st) && q == SPM && js_texto_raiz(r, "status", status, sizeof status) && !strcmp(status, "success")) {
+    valor = js_num(r, NULL, "premium_until", -1);
+    *ate = contaEpoch(valor);
+    if (valor == 0 || *ate) return *ate > agora && *ate > 0 ? DEBRID_CONTA_PREMIUM : DEBRID_CONTA_SEM_PLANO;
+  } else if (ok2xx(r, st) && q == STB && js_bruto(r, NULL, "success", status, sizeof status) && !strcmp(status, "true")) {
+    dados = js_valor_raiz_em(r, NULL, "data");
+    if (!dados || *dados != '{') return DEBRID_CONTA_DESCONHECIDA;
+    valor = js_num(dados, js_fim(dados), "plan", -1);
+    if (valor >= 0 && valor <= INT_MAX) {
+      *plano = (int)valor;
+      if (!*plano) return DEBRID_CONTA_SEM_PLANO;
+      if (js_texto_raiz_em(dados, js_fim(dados), "premium_expires_at", b, sizeof b) && (*ate = contaIso(b)))
+        return *ate > agora ? DEBRID_CONTA_PREMIUM : DEBRID_CONTA_SEM_PLANO;
+    }
+  }
+  if (r && (strstr(r, "BAD_TOKEN") || strstr(r, "bad_token") || strstr(r, "Invalid API key") ||
+            strstr(r, "Invalid API Key") || strstr(r, "Not logged in"))) return DEBRID_CONTA_RECUSADA;
+  if (debrid_eh_sem_plano(st, r)) return DEBRID_CONTA_SEM_PLANO;
+  return DEBRID_CONTA_DESCONHECIDA;
 }
 
 int debrid_testar_alldebrid(char *msg, unsigned n, char *data, unsigned nd) {
-  DebridContexto c;
-  int abriu = contextoAbrir(&c);
-  int r = testarAllDebrid(msg, n, data, nd);
-  if (!contextoVale()) { r = 0; if (msg && n) msg[0] = 0; if (data && nd) data[0] = 0; }
-  if (abriu) debrid_contexto_sair();
-  return r;
+  return debrid_testar_conta(SAD, msg, n, data, nd);
 }
 
-// RD e TorBox usam Bearer; Premiumize recebe apikey no formulario. Nenhum corpo de conta vai ao log (pode conter e-mail/token).
 int debrid_testar_conta(int q, char *msg, unsigned n, char *data, unsigned nd) {
-  int e = 0;
-  time_t agora = time(NULL), ate = 0;
+  int marca = 0, marcaSt = 0;
+  time_t agora;
+  unsigned g;
+  DebridStatusConta status = {0};
+  const DebridContexto *ctx = contextoDoFio();
   if (msg && n) msg[0] = 0;
   if (data && nd) data[0] = 0;
-  if (q == SAD) return debrid_testar_alldebrid(msg, n, data, nd);
+  if (!atomic_load(&habilitado)) {
+    if (msg && n) snprintf(msg, n, "Debrid desligado nesta TV");
+    return 0;
+  }
   if (q < 0 || q >= SN) return 0;
   pthread_mutex_lock(&consultaMutex);
+  pthread_mutex_lock(&chaveTrava);
   pthread_mutex_lock(&contaMutex);
-  if (!chave[q][0]) {
-    if (msg && n) snprintf(msg, n, "sem chave");
+  g = debrid_conta_geracao(q);
+  int atual = !ctx || (contextoValeSemTrava(ctx) && ctx->geracaoConta[q] == g);
+  pthread_mutex_unlock(&chaveTrava);
+  if (!atual || !chave[q][0]) {
+    if (atual && msg && n) snprintf(msg, n, "sem chave");
     pthread_mutex_unlock(&contaMutex);
-    pthread_mutex_unlock(&consultaMutex); return 0;
+    pthread_mutex_unlock(&consultaMutex);
+    return 0;
   }
-  if (!contaConsultada[q] || agora - contaConsultada[q] >= 300) {
-    char *r, b[64] = "", status[32] = "", k[200], auth[260];
+  agora = time(NULL);
+  if (!contaMotivo[q] || difftime(agora, contaConsultada[q]) >= 300) {
+    static const char *const url[SN] = { RD "/user", TB "/user/me?settings=false", PM "/account/info", AD "/v4/user?" AD_AGENTE };
+    char *r, k[200], auth[260];
     const char *cab[] = { auth, "Content-Type: application/x-www-form-urlencoded", NULL };
+    const char *motivo = "sem resposta válida";
     int st = 0, plano = -2;
+    time_t ate = 0;
+    unsigned long t0 = saudeAgoraMs();
     snprintf(k, sizeof k, "%s", chave[q]);
     snprintf(auth, sizeof auth, "Authorization: Bearer %s", k);
     pthread_mutex_unlock(&contaMutex);
@@ -1614,64 +1857,45 @@ int debrid_testar_conta(int q, char *msg, unsigned n, char *data, unsigned nd) {
       char enc[600], corpo[620];
       urlenc(enc, sizeof enc, k);
       snprintf(corpo, sizeof corpo, "apikey=%s", enc);
-      r = rede_postar_st(PM "/account/info", 15, cab, corpo, &st);
-    } else r = rede_baixar_st(q == SRD ? RD "/user" : TB "/user/me?settings=false", 15, cab, &st);
-    if (st == 401 || (r && (strstr(r, "BAD_TOKEN") || strstr(r, "Invalid API key")
-        || strstr(r, "Invalid API Key") || strstr(r, "Not logged in")))) e = 3;
-    else if (ok2xx(r, st)) {
-      if (q == SRD && js_texto(r, NULL, "type", status, sizeof status)
-          && js_tem(r, NULL, "premium") && js_texto(r, NULL, "expiration", b, sizeof b)) {
-        ate = (time_t)(js_ms_iso(b) / 1000);
-        if (ate) e = !strcmp(status, "premium") && js_num(r, NULL, "premium", 0) > 0 && ate > agora ? 1 : 2;
-        if (!strcmp(status, "free")) { e = 2; ate = 0; }
-      } else if (q == SPM && js_texto(r, NULL, "status", status, sizeof status)
-                 && !strcmp(status, "success") && js_tem(r, NULL, "premium_until")) {
-        ate = (time_t)js_num(r, NULL, "premium_until", -1);
-        if (ate >= 0) e = ate > agora ? 1 : 2;
-      } else if (q == STB && js_bruto(r, NULL, "success", status, sizeof status)
-                 && !strcmp(status, "true") && js_num(r, NULL, "plan", -1) >= 0) {
-        plano = (int)js_num(r, NULL, "plan", -1);
-        if (plano == 0) e = 2;
-        else if (js_texto(r, NULL, "premium_expires_at", b, sizeof b)) {
-          ate = (time_t)(js_ms_iso(b) / 1000);
-          if (ate) e = ate > agora ? 1 : 2;
-        }
-      }
-    }
+      r = rede_postar_st(url[q], 15, cab, corpo, &st);
+    } else r = rede_baixar_st(url[q], 15, cab, &st);
+    unsigned long dt = saudeAgoraMs() - t0;
+    agora = time(NULL);
+    DebridEstadoConta e = contaInterpretar(q, r, st, agora, &ate, &plano, &motivo);
+    int httpOk = ok2xx(r, st);
     free(r);
     pthread_mutex_lock(&contaMutex);
-    // A pessoa pode trocar a chave ou sair da conta durante a consulta.
-    if (strcmp(k, chave[q])) {
+    if (g != debrid_conta_geracao(q) || !atomic_load(&habilitado)) {
       pthread_mutex_unlock(&contaMutex);
       pthread_mutex_unlock(&consultaMutex);
       if (msg && n) snprintf(msg, n, "sem resposta válida");
       return 0;
     }
-    contaConsultada[q] = agora; contaAte[q] = ate; contaEstado[q] = e;
+    saudeEmpurrar(q, (unsigned)dt, httpOk && e == DEBRID_CONTA_PREMIUM);
+    contaConsultada[q] = agora; contaAte[q] = ate; contaEstado[q] = e; contaMotivo[q] = motivo;
     if (q == STB) {
-      // A failed check keeps a plan already read (a network blip is not a downgrade).
-      if (plano >= 0 || e == 3 || atomic_load(&tbPlano) < 0) atomic_store(&tbPlano, plano);
-      printf("[debrid] TorBox plan: %d\n", plano); fflush(stdout);
+      // A network blip keeps a plan already read.
+      if (plano >= 0 || e == DEBRID_CONTA_RECUSADA || atomic_load(&tbPlano) < 0) atomic_store(&tbPlano, plano);
     }
-    if (e) {
-      atomic_store(&semPlano[q], e == 1 ? 0 : e == 3 ? 2 : 1);
-      if (e == 1) atomic_store(&avisado[q], 0);
+    if (e == DEBRID_CONTA_PREMIUM) { atomic_store(&semPlano[q], 0); atomic_store(&avisado[q], 0); }
+    else if (e != DEBRID_CONTA_DESCONHECIDA) {
+      int alvo = e == DEBRID_CONTA_RECUSADA ? 2 : 1;
+      if (atomic_exchange(&semPlano[q], alvo) != alvo) { marca = alvo; marcaSt = st; }
     }
   }
-  e = contaEstado[q]; ate = contaAte[q];
-  // Mesmo dentro do TTL, nao deixa passar um vencimento conhecido.
-  if (e == 1 && ate && ate <= agora) {
-    e = contaEstado[q] = 2; atomic_store(&semPlano[q], 1);
-  }
-  if (msg && n) snprintf(msg, n, "%s", e == 1 ? "premium" : e == 2 ? (ate > 0 ? "vencida" : "conta sem premium")
-                                               : e == 3 ? "chave recusada" : "sem resposta válida");
-  if (e == 1 && ate && data && nd) {
-    struct tm m;
-    if (localtime_r(&ate, &m)) strftime(data, nd, "%d/%m/%Y", &m);
-  }
+  contaStatus(q, agora, &status);
+  if (status.expirado && atomic_exchange(&semPlano[q], 1) != 1) marca = 1;
   pthread_mutex_unlock(&contaMutex);
   pthread_mutex_unlock(&consultaMutex);
-  return e == 1;
+  if (marca) {
+    pthread_mutex_lock(&chaveTrava);
+    if (g == debrid_conta_geracao(q) && contextoValeSemTrava(ctx))
+      farol_ev(FM_DEBRID, FE_DEBRID, 1, marcaSt, q, marca == 2 ? "recusa" : "sem_plano");
+    pthread_mutex_unlock(&chaveTrava);
+  }
+  if (msg && n) snprintf(msg, n, "%s", status.msg);
+  if (data && nd && status.estado == DEBRID_CONTA_PREMIUM) snprintf(data, nd, "%s", status.data);
+  return status.estado == DEBRID_CONTA_PREMIUM;
 }
 
 // ---------------------------------------------------------------- resolver
@@ -1700,7 +1924,8 @@ static int volta(const char *infoHash, int fileIdx, char *url, unsigned n,
     // Recusado pela conta nesta busca: nem tenta, passa ao proximo servico.
     // E o que faltava no registro 1541 — o Premiumize so era perguntado
     // depois de cada 403 do TorBox, torrent por torrent.
-    if (q != SAD) debrid_testar_conta(q, NULL, 0, NULL, 0);
+    debrid_testar_conta(q, NULL, 0, NULL, 0);
+    if (!contextoVale()) { url[0] = 0; return 0; }
     if (atomic_load(&recusado[q]) || atomic_load(&semPlano[q])) continue;
     url[0] = 0;
     // `qb != NULL` e a escolha MANUAL (ver debrid_resolver_escolhido): o
@@ -1717,6 +1942,9 @@ static int volta(const char *infoHash, int fileIdx, char *url, unsigned n,
       pthread_mutex_lock(&chaveTrava);
       int recusou = contextoValeSemTrava(ctx) && atomic_load(&geracao) == g
           && atomic_compare_exchange_strong(&recusado[q], &zero, -deu);
+      // A recusa que falha() ja marcou em semPlano (plano/chave) saiu no anel
+      // ali: um evento por ocorrencia, nao um por quem observa.
+      if (recusou && !atomic_load(&semPlano[q])) farol_ev(FM_DEBRID, FE_DEBRID, 1, -deu, q, "recusa");
       pthread_mutex_unlock(&chaveTrava);
       if (recusou)
         printf("[debrid] %s: recusa da conta (HTTP %d), fora do resto desta busca\n",
@@ -1766,7 +1994,8 @@ int debrid_resolver_servico_cache(int servico, const char *infoHash, int fileIdx
   pthread_mutex_lock(&chaveTrava);
   if (!contextoValeSemTrava(contextoDoFio())) { r = 0; fora = 0; url[0] = 0; }
   if (r != 1 && (fora & (1 << servico))) {
-    atomic_fetch_add(&foraCache, 1);
+    if (!atomic_fetch_add(&foraCache, 1))
+      farol_ev(FM_DEBRID, FE_DEBRID, 1, 0, servico, "fora_cache");
     if (foraResultado) *foraResultado = 1;
   }
   pthread_mutex_unlock(&chaveTrava);
@@ -1784,7 +2013,11 @@ int debrid_resolver_cache(const char *infoHash, int fileIdx, char *url, unsigned
   r = volta(infoHash, fileIdx, url, n, 0, -1, NULL, NULL, &fora, NULL);
   pthread_mutex_lock(&chaveTrava);
   if (!contextoValeSemTrava(contextoDoFio())) { r = 0; fora = 0; url[0] = 0; }
-  if (r != 1 && fora) atomic_fetch_add(&foraCache, 1);
+  if (r != 1 && fora && !atomic_fetch_add(&foraCache, 1)) {
+    int q = 0;
+    while (q < SN - 1 && !(fora & (1 << q))) q++;
+    farol_ev(FM_DEBRID, FE_DEBRID, 1, 0, q, "fora_cache");
+  }
   pthread_mutex_unlock(&chaveTrava);
   if (foraResultado && r != 1 && fora) {
     int ativos = 0;
@@ -1841,26 +2074,73 @@ int debrid_resolver_escolhido(const char *infoHash, int fileIdx, char *url,
 // sai "sem chave".
 static int contaEntrar(DebridContexto *c);
 static void contaSair(int aberto);
-static int tbChave(char *dst, size_t n) {
+int debrid_tb_chave_sessao(char *dst, size_t n, uint64_t *sess) {
   int ok;
+  if (!dst || !n) return 0;
   pthread_mutex_lock(&chaveTrava);
-  snprintf(dst, n, "%s", chave[STB]);
-  ok = dst[0] != 0;
+  ok = atomic_load(&habilitado) && chave[STB][0] && strlen(chave[STB]) < n;
+  snprintf(dst, n, "%s", ok ? chave[STB] : "");
+  if (sess) *sess = sessaoAtual;
   pthread_mutex_unlock(&chaveTrava);
   return ok;
+}
+static int tbChave(char *dst, size_t n) { return debrid_tb_chave_sessao(dst, n, NULL); }
+
+int debrid_tb_sessao_atual(uint64_t sessao) {
+  pthread_mutex_lock(&chaveTrava);
+  int atual = atomic_load(&habilitado) && sessao == sessaoAtual;
+  pthread_mutex_unlock(&chaveTrava);
+  return atual;
 }
 
 int debrid_tb_disponivel(void) {
   char k[200];
   if (!tbChave(k, sizeof k)) return 0;
+  apagarSegredo(k, sizeof k);
   return atomic_load(&semPlano[STB]) ? -1 : 1;
 }
 
-char *debrid_tb_mylist(int usenet, int id, int pagina, int fresco, int *st) {
-  char url[300], auth[260], k[200];
-  const char *cab[2];
+char *debrid_tb_api_get(const char *rota, int prazo, int *st) {
+  char chaveTb[200];
   if (st) *st = 0;
-  if (!tbChave(k, sizeof k)) return NULL;
+  if (!tbChave(chaveTb, sizeof chaveTb)) return NULL;
+  char *resposta = debrid_tb_api_get_com_chave(rota, prazo, st, chaveTb);
+  apagarSegredo(chaveTb, sizeof chaveTb);
+  return resposta;
+}
+
+char *debrid_tb_api_get_com_chave(const char *rota, int prazo, int *st, const char *chaveTb) {
+  char url[1400], auth[260];
+  const char *cab[] = {auth, NULL};
+  if (st) *st = 0;
+  if (!rota || !*rota || !chaveTb || !*chaveTb) return NULL;
+  int tamanho = snprintf(url, sizeof url, TB "/%s", rota);
+  if (tamanho < 0 || (size_t)tamanho >= sizeof url) return NULL;
+  snprintf(auth, sizeof auth, "Authorization: Bearer %s", chaveTb);
+  char *resposta = rede_baixar_st(url, prazo > 0 ? prazo : 20, cab, st);
+  apagarSegredo(auth, sizeof auth);
+  return resposta;
+}
+
+void debrid_tb_redigir(char *texto) {
+  char chaveTb[200], *trecho;
+  if (!texto || !tbChave(chaveTb, sizeof chaveTb)) return;
+  size_t tamanho = strlen(chaveTb);
+  while (tamanho >= 8 && (trecho = strstr(texto, chaveTb)) != NULL) {
+    memcpy(trecho, "***", 3);
+    memmove(trecho + 3, trecho + tamanho, strlen(trecho + tamanho) + 1);
+  }
+  apagarSegredo(chaveTb, sizeof chaveTb);
+}
+
+char *debrid_tb_mylist(int usenet, int id, int pagina, int fresco, int *st) {
+  char url[300], auth[260], k[200], *r;
+  const char *cab[2];
+  uint64_t sessReq = 0;
+  int codigo = 0;
+  unsigned long t0, dt;
+  if (st) *st = 0;
+  if (!debrid_tb_chave_sessao(k, sizeof k, &sessReq)) return NULL;
   if (id > 0)
     snprintf(url, sizeof url, TB "/%s/mylist?id=%d%s", usenet ? "usenet" : "torrents", id,
              fresco ? "&bypass_cache=true" : "");
@@ -1869,7 +2149,14 @@ char *debrid_tb_mylist(int usenet, int id, int pagina, int fresco, int *st) {
              pagina * DEBRID_TB_PAGINA, DEBRID_TB_PAGINA, fresco ? "&bypass_cache=true" : "");
   snprintf(auth, sizeof auth, "Authorization: Bearer %s", k);
   cab[0] = auth; cab[1] = NULL;
-  return rede_baixar_st(url, 20, cab, st);
+  t0 = saudeAgoraMs();
+  r = rede_baixar_st(url, 20, cab, &codigo);
+  dt = saudeAgoraMs() - t0;
+  if (st) *st = codigo;
+  saudeRegistrar(STB, (unsigned)dt, saudeHttpOk(STB, codigo, r), k, sessReq, 0);
+  apagarSegredo(k, sizeof k);
+  apagarSegredo(auth, sizeof auth);
+  return r;
 }
 
 char *debrid_tb_api_get(const char *rota, int prazo, int *st) {
@@ -1902,14 +2189,21 @@ int debrid_tb_link(int usenet, int id, int arquivo, char *url, unsigned n) {
   char u[1200], k[200];
   const char *cab[1];
   char *r; int st = 0, ok;
+  uint64_t sessReq = 0;
+  unsigned long t0, dt;
   if (url && n) url[0] = 0;
-  if (!url || n == 0 || id <= 0 || arquivo < 0 || !tbChave(k, sizeof k)) return 0;
+  if (!url || n == 0 || id <= 0 || arquivo < 0 || !debrid_tb_chave_sessao(k, sizeof k, &sessReq)) return 0;
   cab[0] = NULL;
   if (usenet)
     snprintf(u, sizeof u, TB "/usenet/requestdl?token=%s&usenet_id=%d&file_id=%d&redirect=false", k, id, arquivo);
   else
     snprintf(u, sizeof u, TB "/torrents/requestdl?token=%s&torrent_id=%d&file_id=%d&redirect=false", k, id, arquivo);
+  t0 = saudeAgoraMs();
   r = rede_baixar_st(u, 15, cab, &st);
+  dt = saudeAgoraMs() - t0;
+  saudeRegistrar(STB, (unsigned)dt, saudeHttpOk(STB, st, r), k, sessReq, 0);
+  apagarSegredo(k, sizeof k);
+  apagarSegredo(u, sizeof u);
   ok = ok2xx(r, st) && js_texto_raiz(r, "data", url, n) && !strncmp(url, "http", 4);
   if (!ok) {
     // O texto do proprio TorBox (sem chave nem URL): "error"/"detail" dizem se
@@ -1926,19 +2220,22 @@ int debrid_tb_link(int usenet, int id, int arquivo, char *url, unsigned n) {
 }
 
 int debrid_tb_adicionar(const char *hash) {
-  char h[80], magnet[300], k[200];
+  char chaveTb[200];
+  if (!tbChave(chaveTb, sizeof chaveTb)) return -1;
+  int tid = debrid_tb_adicionar_com_chave(hash, chaveTb);
+  apagarSegredo(chaveTb, sizeof chaveTb);
+  return tid;
+}
+
+int debrid_tb_adicionar_com_chave(const char *hash, const char *chaveTb) {
+  char h[80], magnet[300];
   char *r; int st = 0, tid;
-  if (!hash || !*hash || !tbChave(k, sizeof k)) return -1;
+  if (!hash || !*hash || !chaveTb || !*chaveTb) return -1;
   hashMin(h, sizeof h, hash);
   snprintf(magnet, sizeof magnet, "magnet:?xt=urn:btih:%s", h);
-  r = tbCriarCom(k, magnet, 1, &st);
-  tid = ok2xx(r, st) ? (int)js_num(r, NULL, "torrent_id", -1) : -1;
-  if (tid < 0) {
-    char erro[96] = "", det[160] = "";
-    if (r) { js_texto_raiz(r, "error", erro, sizeof erro); js_texto_raiz(r, "detail", det, sizeof det); }
-    printf("[partes] TorBox createtorrent (so em cache): HTTP %d%s%s%s%s\n", st,
-           erro[0] ? ", error=" : "", erro, det[0] ? ", detail=" : "", det);
-  }
+  r = tbCriarCom(chaveTb, magnet, 1, &st);
+  tid = ok2xx(r, st) ? js_int(r, NULL, "torrent_id", -1) : -1;
+  if (tid < 0) printf("[partes] TorBox createtorrent (so em cache): HTTP %d\n", st);
   free(r);
   return tid;
 }
@@ -1947,13 +2244,14 @@ int debrid_tb_adicionar(const char *hash) {
 // stuck item is deleted, so a file TorBox no longer has cached is never taken
 // out of the account (the re-add is cached only and would be refused).
 // 1 cached, 0 not cached, -1 no answer / no key. BLOCKS.
-int debrid_tb_em_cache(const char *hash) {
+static int tbEmCache(const char *hash, const char *chaveTb) {
   char h[80], rota[200];
   char *r; int st = 0, v;
   if (!hash || strlen(hash) < 40) return -1;
   hashMin(h, sizeof h, hash);
   snprintf(rota, sizeof rota, "torrents/checkcached?hash=%s&format=list", h);
-  { // get_auth needs a context: the recovery thread has none (it always
+  if (chaveTb) r = debrid_tb_api_get_com_chave(rota, 15, &st, chaveTb);
+  else { // get_auth needs a context: the recovery thread has none (it always
     // answered "no answer" before, so a stuck item was never re-added).
     DebridContexto c;
     int aberto = contaEntrar(&c);
@@ -1965,6 +2263,15 @@ int debrid_tb_em_cache(const char *hash) {
   return v;
 }
 
+<<<<<<< 2a6f33c22
+||||||| 20df29935
+=======
+int debrid_tb_em_cache(const char *hash) { return tbEmCache(hash, NULL); }
+int debrid_tb_em_cache_com_chave(const char *hash, const char *chaveTb) {
+  return chaveTb && *chaveTb ? tbEmCache(hash, chaveTb) : -1;
+}
+
+>>>>>>> 57f88419e50d93cb6e81c7f089368106c24a639a
 // DEBRID CACHE FOR A WHOLE SOURCE LIST (owner 27/11/2026, LG log: "AIO | TB
 // Instant" sent 198 link-less torrents marked not cached, and the app trusted
 // the addon). One call per LOTE hashes, like NuvioTVSmart's
@@ -2067,21 +2374,27 @@ int debrid_cache_lote(int servico, const char (*hashes)[48], int n, signed char 
 // it by its hash. POST torrents/controltorrent {torrent_id, operation:delete}.
 // 1 = TorBox said yes. BLOCKS.
 int debrid_tb_apagar(int item) {
-  char url[300], auth[260], corpo[96], k[200], ok_[16];
+  char chaveTb[200];
+  if (!tbChave(chaveTb, sizeof chaveTb)) return 0;
+  int ok = debrid_tb_apagar_com_chave(item, chaveTb);
+  apagarSegredo(chaveTb, sizeof chaveTb);
+  return ok;
+}
+
+int debrid_tb_apagar_com_chave(int item, const char *chaveTb) {
+  char url[300], auth[260], corpo[96], ok_[16];
   const char *cab[3];
   char *r; int st = 0, ok;
-  if (item <= 0 || !tbChave(k, sizeof k)) return 0;
+  if (item <= 0 || !chaveTb || !*chaveTb) return 0;
   snprintf(url, sizeof url, TB "/torrents/controltorrent");
-  snprintf(auth, sizeof auth, "Authorization: Bearer %s", k);
+  snprintf(auth, sizeof auth, "Authorization: Bearer %s", chaveTb);
   cab[0] = auth; cab[1] = "Content-Type: application/json"; cab[2] = NULL;
   snprintf(corpo, sizeof corpo, "{\"torrent_id\":%d,\"operation\":\"delete\"}", item);
   r = rede_postar_st(url, 15, cab, corpo, &st);
+  apagarSegredo(auth, sizeof auth);
   ok = ok2xx(r, st) && !(js_bruto(r, NULL, "success", ok_, sizeof ok_) && strncmp(ok_, "true", 4));
-  { char erro[96] = "", det[160] = "";
-    if (r) { js_texto_raiz(r, "error", erro, sizeof erro); js_texto_raiz(r, "detail", det, sizeof det); }
-    printf("[partes] TorBox controltorrent delete %d: HTTP %d, %s%s%s%s%s\n", item, st, ok ? "ok" : "refused",
-           erro[0] ? ", error=" : "", erro, det[0] ? ", detail=" : "", det);
-    fflush(stdout); }
+  printf("[partes] TorBox controltorrent delete %d: HTTP %d, %s\n", item, st, ok ? "ok" : "refused");
+  fflush(stdout);
   free(r);
   return ok;
 }
@@ -2196,7 +2509,7 @@ static int adListar(ContaItem **v, int *n) {
     double i = js_num(p, f, "id", -1);
     if (i < 0 || !js_texto(p, f, "hash", h, sizeof h)) continue;
     snprintf(id, sizeof id, "%.0f", i);
-    contaListaAdd(v, n, &cap, h, id, (int)js_num(p, f, "statusCode", -1) == 4);
+    contaListaAdd(v, n, &cap, h, id, js_int(p, f, "statusCode", -1) == 4);
   }
   free(r);
   return 1;
@@ -2414,4 +2727,81 @@ int debrid_conta_link(int q, const char *id, const char *arquivo, uint64_t bytes
                 : rdLinkDoItem(id, arquivo, bytes, fileIdx, url, n, &sumiu) == 1;
   contaSair(aberto);
   return ok && url[0];
+}
+
+static int cmpDebridMs(const void *a, const void *b) {
+  unsigned x = *(const unsigned *)a, y = *(const unsigned *)b;
+  return (x > y) - (x < y);
+}
+
+int debrid_saude_copiar(int servico, DebridSaude *out) {
+  unsigned v[DEBRID_SAUDE_JANELA];
+  int k = 0;
+  if (out) memset(out, 0, sizeof *out);
+  if (!out || servico < 0 || servico >= SN) return 0;
+
+  pthread_mutex_lock(&chaveTrava);
+  pthread_mutex_lock(&contaMutex);
+  out->servico = servico;
+  out->configurado = chave[servico][0] != 0;
+  {
+    const SaudeObs *s = &saudeObs[servico];
+    int seg = 0;
+    out->amostras = s->n;
+    for (int i = 0; i < s->n && i < DEBRID_SAUDE_JANELA; i++) {
+      out->janelaMs[i] = s->ms[i];
+      out->janelaOk[i] = s->ok[i];
+      if (s->ok[i]) {
+        v[k++] = s->ms[i];
+        out->respostas++;
+      }
+    }
+    for (int i = s->n - 1; i >= 0 && !s->ok[i]; i--) seg++;
+    out->falhasSeguidas = seg;
+  }
+  {
+    int sp = atomic_load(&semPlano[servico]);
+    int ce = contaEstado[servico];
+    int rec = atomic_load(&recusado[servico]);
+    out->contaRecusada = (sp == 2 || ce == 3 || rec == 401);
+    out->semPlano = (sp == 1 || ce == 2);
+  }
+  pthread_mutex_unlock(&contaMutex);
+  pthread_mutex_unlock(&chaveTrava);
+
+  if (k > 0) {
+    qsort(v, (size_t)k, sizeof v[0], cmpDebridMs);
+    out->medianaMs = v[k / 2];
+  }
+  return 1;
+}
+
+int debrid_saude_lento(const DebridSaude *s, unsigned limiteMs) {
+  int acima = 0;
+  if (!s || s->amostras < 3 || limiteMs == 0) return 0;
+  for (int i = 0; i < s->amostras && i < DEBRID_SAUDE_JANELA; i++) {
+    if (!s->janelaOk[i] || s->janelaMs[i] > limiteMs) acima++;
+  }
+  return acima * 3 >= s->amostras * 2;
+}
+
+void debrid_saude_registrar_teste(int servico, unsigned ms, int ok, int contaRecusada, int semPlanoArg) {
+  if (servico < 0 || servico >= SN) return;
+  pthread_mutex_lock(&chaveTrava);
+  pthread_mutex_lock(&contaMutex);
+  if (ok < 0) saudeZerar(servico);
+  else saudeEmpurrar(servico, ms, ok);
+  if (contaRecusada) {
+    atomic_store(&semPlano[servico], 2);
+    contaEstado[servico] = 3;
+  } else if (semPlanoArg) {
+    atomic_store(&semPlano[servico], 1);
+    contaEstado[servico] = 2;
+  } else if (ok != 0) {
+    atomic_store(&semPlano[servico], 0);
+    contaEstado[servico] = ok > 0 ? 1 : 0;
+    atomic_store(&recusado[servico], 0);
+  }
+  pthread_mutex_unlock(&contaMutex);
+  pthread_mutex_unlock(&chaveTrava);
 }
