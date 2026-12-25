@@ -35,6 +35,8 @@ bloco() { awk -v ini="$2" -v fim="$3" 'index($0, ini) == 1 { on = 1 } on { print
   echo '} } (void)r; }'
   corta guia.c 'static void buscaAbrir(void) {'
   grep '^static const char \*ALFA_NOME\|^#define SP_NOME_LETRAS\|^enum { TK_NADA' "$FONTES/salvospainel.c"
+  grep '^enum { CF_CAMPO\|^static int  catForm,\|^static char catFormTxt\|^static float animForm' "$FONTES/salvospainel.c"
+  corta salvospainel.c 'static void catFormTeclado(void) {'
   corta salvospainel.c 'static void tecladoNome(int para, const char *inicial) {'
   echo 'static void nomeSocial(void) {'
   bloco salvospainel.c '        teclado_abrir_com("Como você aparece",' '        return;'

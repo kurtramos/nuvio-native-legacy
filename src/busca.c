@@ -360,11 +360,11 @@ static int  pagSim;                        // 1 = pagina de acentos e sinais (?!
 static int  KB_COLUNAS[BU_KB_MAX_FIL + 1] = { 6, 6, 6, 6, 6, 6, 3 };
 static float buResY(void) {
   if (BU_DESKTOP) return 520.0f/3;   // below the typed field
-  if (buResultadosPagina()) return buTopoEsq();
+  if (buResultadosPagina()) return buTopoEsq() + lmilha_descer(buTopoEsq() - 20.0f);   // abaixo da musica
   if (buTecladoNativo() || buCampoTopo()) {
     // A ilha da musica fica embaixo do campo: as buscas recentes e os resultados comecam depois dela.
     float y = buTopoEsq() + BU_CAMPO_H + 44.0f;
-    return buTecladoNativo() ? y + lmilha_descer(y - 20.0f) : y;
+    return y + lmilha_descer(y - 20.0f);
   }
   if (!buRetrato()) return ANC(64.0f);
   return BU_KB_Y + 2.0f * BU_KB_PAD + (kbFil + 1) * BU_TECLA_W
@@ -1387,8 +1387,9 @@ void busca_desktop_editar(const char *text) { campoDefinir(text,0); painel=0; re
 const char *busca_consulta(void) { return consulta; }
 float busca_ilha_fim(void) {
   float fim;
-  // Na TV o campo fica na coluna da esquerda, longe da ilha.
-  if (!buTelefone() || !buUmaColuna()) return 0.0f;
+  // Com a grade do app na TV o campo fica na coluna da esquerda, longe da ilha; com o teclado do
+  // aparelho (Android TV tambem) ele vai de ponta a ponta. Na pagina dos resultados nao ha campo.
+  if (!buUmaColuna() || buResultadosPagina()) return 0.0f;
   TXT_INI(); fim = (buTopoEsq() + BU_CAMPO_H) * gfx_escala(); TXT_FIM();
   return fim;
 }

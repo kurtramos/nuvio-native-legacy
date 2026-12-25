@@ -11,6 +11,7 @@ trap 'rm -rf "$d"' EXIT
 CC="${CC:-cc}"
 LMUSICA="${LMUSICA:-src/lmusica.c}"      # para provar que o teste ve um defeito antigo
 mkdir -p "$d/inc/SDL2" "$d/inc/GLES2"
+printf "#pragma once\ntypedef unsigned Uint32; typedef unsigned char Uint8; typedef unsigned long long Uint64;\n" > "$d/inc/SDL2/SDL_stdinc.h"
 cat > "$d/inc/SDL2/SDL.h" <<'H'
 #pragma once
 typedef unsigned Uint32; typedef int Sint32; typedef unsigned char Uint8; typedef int SDL_Keycode;

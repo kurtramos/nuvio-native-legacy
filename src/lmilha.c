@@ -18,7 +18,8 @@
 #define PIL_H   NV_ILHA_H   // a altura do relogio, na mesma linha dele
 #define PIL_VAO 12.0f       // da barra da tela ate ela, e dela ate o conteudo
 
-static int ocupado, escondida;
+static int ocupado, escondida, curta;
+static float vagaX;               // px reais; ver lmilha_vaga
 static float barraFim, espaco;   // espaco 0..1: o conteudo volta a subir quando a musica para
 static Uint32 antes;
 
@@ -29,6 +30,9 @@ static float barraK(void) {
   return k * (e < 1.0f ? 1.0f : e > 1.15f ? 1.15f : e);
 }
 
+static GfxRect pilula(void);
+void lmilha_curta(int sim) { curta = sim; }
+float lmilha_vaga(void) { return vagaX; }
 void lmilha_definir(int ocupa, int coberta, float fim, Uint32 agora) {
   float dt = antes && agora > antes ? (float)(agora - antes) / 1000.0f : 0.0f;
   antes = agora;
@@ -37,6 +41,7 @@ void lmilha_definir(int ocupa, int coberta, float fim, Uint32 agora) {
   else if (ajustes_animacoes_reduzidas()) espaco = 0.0f;
   else { espaco -= espaco * fminf(1.0f, dt * 14.0f); if (espaco < 0.01f) espaco = 0.0f; }
   layout_rodape_definir(ocupa ? 219.0f * barraK() : 0.0f);
+  vagaX = ocupa && fim <= 0.0f && layout_rodape() <= 0.0f ? pilula().x * gfx_escala() : 0.0f;
 }
 
 // Por cima da barra da tela (LegacyTube, Legacy Arena, o menu no alto) ela tapava as abas, a busca
@@ -48,6 +53,7 @@ static float pilulaY(void) {
 static GfxRect pilula(void) {
   float y = pilulaY(), dir = ilha_limite_dir(y, y + PIL_H, 18.0f, NV_TELA_W - 40.0f);
   float w = layout_modo_mobile() ? 620.0f : 470.0f, x;
+  if (curta) w = 14.0f + (PIL_H - 16.0f) + 16.0f + 44.0f + (layout_modo_mobile() ? 40.0f : 8.0f) + 44.0f + 8.0f;
   // Ao lado do titulo da tela ela nao passa do meio para a esquerda.
   if (barraFim <= 0.0f) w = fminf(w, dir - NV_TELA_W * 0.46f);
   x = dir - w;
@@ -108,7 +114,9 @@ void lmilha_desenhar(void) {
   bx = c.x + c.w - 8.0f - bd;
   tx = c.x + 14.0f + (c.h - 16.0f) + 14.0f;
   tw = bx - bd - vao - 16.0f - tx;
-  if (dedo) {
+  if (curta) {
+    // Sem lugar para o nome: a capa diz qual e.
+  } else if (dedo) {
     // De perto e pequeno: uma linha so, maior; o artista entra se couber ao lado.
     TxtLinha t = txt_linha_corta_cru(TXT_G28B, it.titulo, 245, 246, 248, 255, tw);
     txt_desenhar(t, tx, cy - t.h * 0.5f);

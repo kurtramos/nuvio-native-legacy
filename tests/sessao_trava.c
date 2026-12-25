@@ -68,6 +68,16 @@ void dados_sincronizar_logo(void) {}
 void dados_uuid(char *dst, unsigned tam) { snprintf(dst, tam, "00000000-0000-4000-8000-000000000000"); }
 const char *dados_cliente_id(void) { return "tv-de-teste"; }
 const char *i18n(const char *s) { return s; }
+// O que a 2.1 acrescentou em volta da conta e aqui nao conta.
+int  admin_pin_conferir(const char *p) { (void)p; return 1; }
+void admin_pin_esquecer(void) {}
+int  admin_perfil_pin_definido(int p) { (void)p; return 0; }
+int  admin_perfil_pin_conferir(int p, const char *s) { (void)p; (void)s; return 1; }
+void cat_historico_definir_tempo(const char *i, const char *t, int v, long long ms) { (void)i; (void)t; (void)v; (void)ms; }
+void ov_definir_perfil(int p) { (void)p; }
+void cf_definir_perfil(int p) { (void)p; }
+int  perfil_regra_tempo(float s) { (void)s; return 1; }
+void trava_invalidar_autorizacoes(void) {}
 
 // ------------------------------------------------------------ portoes: um pedido que fica no ar
 static pthread_mutex_t porta = PTHREAD_MUTEX_INITIALIZER;

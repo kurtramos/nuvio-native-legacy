@@ -3,6 +3,8 @@
 #include <stdint.h>
 typedef uint8_t Uint8; typedef uint16_t Uint16; typedef uint32_t Uint32; typedef uint64_t Uint64;
 typedef int32_t Sint32; typedef int64_t Sint64; typedef int SDL_Keycode; typedef int SDL_bool;
+#define SDL_TEXTEDITINGEVENT_TEXT_SIZE 32
+typedef struct SDL_Window SDL_Window;
 typedef struct { int scancode; SDL_Keycode sym; } SDL_Keysym;
 typedef struct { Uint32 type; Uint8 repeat; SDL_Keysym keysym; } SDL_KeyboardEvent;
 typedef struct { Uint32 type; char text[32]; } SDL_TextInputEvent;

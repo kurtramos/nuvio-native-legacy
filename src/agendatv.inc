@@ -522,9 +522,11 @@ static void tvAtualizar(float dt, int reduz) {
 static float tvSeletorDir(void) {
   float dir = NV_TELA_W - TV_M, x, y, w, h;
   GfxRect r;
+  // A musica tocando fora da aba dela mora ao lado do relogio.
+  if (lmilha_vaga() > 0.0f) dir = fminf(dir, lmilha_vaga() - 20.0f);
   if (!ajustes_relogio_ligado()) return dir;
   r = ilha_relogio_repouso();
-  if (r.w > 0.0f && r.x > NV_TELA_W * 0.5f) dir = r.x - 20.0f;
+  if (r.w > 0.0f && r.x > NV_TELA_W * 0.5f) dir = fminf(dir, r.x - 20.0f);
   if (ilha_rect(&x, &y, &w, &h) && h <= 90.0f && x > NV_TELA_W * 0.5f && x - 20.0f < dir) dir = x - 20.0f;
   return dir;
 }

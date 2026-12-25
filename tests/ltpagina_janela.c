@@ -43,6 +43,15 @@ static void pausao_fechar(void) {}
 static void episodios_fechar(void) {}
 static void posplay_fechar(void) {}
 static void avancoAntesDeSair(void) {}   // ltpagina_estado.sh
+static void janelaMandar(PlrRect r);
+// 2.1: as medidas do quadro vem do decodificador, e o aspecto recebe a proporcao pronta.
+static Uint32 janMs;
+static int miniGuiaPreencher;
+static int decoderDimensoesVideo(int *w, int *h) { *w = video_largura(); *h = video_altura(); return 1; }
+static float aspectoQuadroDim(int w, int h) { return h > 0 ? (float)w / (float)h : 0.0f; }
+static PlrRect aspectoRectQ(int m, float q) { (void)q; return aspectoRect(m); }
+static PlrRect aspectoVisivelQ(int m, float q) { (void)q; return aspectoVisivel(m); }
+static int playerAnimReduzida(void) { return nivel == PA_PARADO; }
 #include "partes.h"
 
 static int falhas;

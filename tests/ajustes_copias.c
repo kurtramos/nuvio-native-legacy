@@ -8,15 +8,26 @@
 #include "js.h"
 #include "jsw.h"
 #include "sairmodo.h"
+#include "legopacidade.h"
 
-enum { AJ_FONTE_PRAZO, AJ_SAIR_LT, AJ_OUTRO, AJ_COLECAO_EXIBICAO, AJ_FOCO_TRAILER, AJ_FONTE_UI, AJ_N };
+enum { AJ_FONTE_PRAZO, AJ_SAIR_LT, AJ_OUTRO, AJ_COLECAO_EXIBICAO, AJ_FOCO_TRAILER, AJ_FONTE_UI,
+       // Os que a 2.1 converte ao ler uma copia antiga.
+       AJ_AMIGOS_ESTILO, AJ_ESCALA_TEXTO, AJ_GUIA_PREVIA_SOM, AJ_IDIOMA, AJ_LEG2_OPACIDADE, AJ_PAGINA_ESTILO,
+       AJ_TEMA, AJ_VIDRO, AJ_VIDRO_CONTORNO, AJ_N };
+enum { AJ_TEMA_SEGURO = 99, ESCALA_TEXTO_VERSAO = 1, IDIOMA_CA = 31, IDIOMA_N = 34 };
 static const char *const CHAVE[AJ_N] = { "fonteEsperaLocal", "sairLegacyTubeLocal", "outroLocal",
-                                         "colecaoLocal", "focoTrailer", "fonteUi" };
+                                         "colecaoLocal", "focoTrailer", "fonteUi",
+                                         "friendsRowStyle", "escalaTextoLocal", "guiaPreviaSomLocal", "idioma",
+                                         "legenda2OpacidadeV2Local", "paginaEstiloV2Local", "tema", "vidroLocal", "vidroContornoLocal" };
 enum { VT_LAY_AUTO, VT_LAY_N = 4, AJLOG_CENTRAL = 1 };
 #define AJ_COM_ORIGEM(o, x) do { x; } while (0)
 static int valor[AJ_N], edPerfil, bibliotecaFonteEscolhida, gravou;
+static const int valorPadrao[AJ_N];
+static int herdPerfil = -1, herdadoBase[AJ_N]; static char herdado[AJ_N];
+static int layout_tv_ativo(void) { return 0; }
+static int amigosEstiloMigrar(int v) { return v; }
 static int dePerfil(int op) { return op != AJ_FONTE_PRAZO && op != AJ_FONTE_UI; }
-static int limita(int op, int v) { (void)op; return v < 0 ? 0 : v > 9 ? 9 : v; }
+static int limita(int op, int v) { (void)op; return v < 0 ? 0 : op == AJ_IDIOMA ? (v > IDIOMA_N ? IDIOMA_N : v) : v > 9 ? 9 : v; }
 static int perfis_ativo(void) { return 1; }
 static int focoTrailerMigrar(int v) { return v; }
 static int lsLeva(int op) { return op != AJ_FONTE_UI; }
@@ -111,6 +122,15 @@ int main(void) {
   tvNova(0, SAIR_MINI);
   CONFERE(doAparelho(c, 1) == 0);                                             // com a LegaSync vale a copia dela
   free(c);
+
+  // 4. O IDIOMA. A 2.1 pos o Catala antes do Filipino e do Coreano: a copia de antes dela (com a
+  // marca do Legacy+ e sem a da lista) sobe um; a de agora e a dos outros idiomas ficam.
+  #define COPIA_IDIOMA(antes, n) doAparelho("{\"values\":{" antes "\"c_idioma\":" #n "}}", 0)
+  #define LEGACY "\"c_fonteEsperaVersaoLocal\":1,"
+  tvNova(0, 0); COPIA_IDIOMA(LEGACY, 32); CONFERE(valor[AJ_IDIOMA] == 33);   // Filipino: era 31, agora 32
+  tvNova(0, 0); COPIA_IDIOMA(LEGACY, 33); CONFERE(valor[AJ_IDIOMA] == 34);   // Coreano
+  tvNova(0, 0); COPIA_IDIOMA(LEGACY, 31); CONFERE(valor[AJ_IDIOMA] == 31);
+  tvNova(0, 0); COPIA_IDIOMA(LEGACY "\"c_idiomaListaVersaoLocal\":2,", 33); CONFERE(valor[AJ_IDIOMA] == 33);
   for (int i = 0; i < 4; i++) free(arqTexto[i]);
   if (erros) { printf("ajustes_copias: %d erro(s)\n", erros); return 1; }
   printf("ajustes_copias: ok\n");

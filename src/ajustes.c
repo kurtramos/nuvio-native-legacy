@@ -72,6 +72,7 @@
 #include "extras.h"
 #include "notasfontes.h"
 #include "ilha.h"
+#include "lmilha.h"
 #include "segurar.h"
 #include "fileiras.h"
 #include "herocat_regras.h"

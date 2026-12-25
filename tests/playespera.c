@@ -21,7 +21,10 @@ typedef unsigned long fio_t;
 typedef struct { int nada; } DebridContexto;
 typedef struct { FonteFalhaConfig politica; uint64_t sessaoPerfil; unsigned disponiveis; } FontePreparoContexto;
 typedef struct { int nada; } AddonsConsulta;
-typedef struct { char rotulo[64], url[NV_MEDIA_URL_MAX], infoHash[41], cabecalhos[8]; int dolbyVision, debridServico; unsigned long long badges; } Stream;
+typedef struct { char rotulo[64], url[NV_MEDIA_URL_MAX], infoHash[41], cabecalhos[8]; int dolbyVision, debridServico; unsigned long long badges; char canalVariante[80]; } Stream;
+typedef struct { char id[80]; char nome[140]; int altura; } GuiaVariante;
+#define XT_VARIANTES_MAX 128
+#define CANAL_STALKER_TENTATIVAS 3
 typedef struct { char imdb[24], tipo[16]; } CatItem;
 typedef struct { char provedor[64]; } FontePref;
 typedef enum { ADD_PARADO, ADD_BUSCANDO, ADD_PRONTO, ADD_VAZIO } AddEstado;
@@ -269,7 +272,37 @@ static int autoEsperaN, fonteConferiuN, fonteConferiuCand;
 static unsigned autoEsperaLista, fonteConferiuLista;
 static const char *autoMotivo = "";
 enum { FJOB_IDLE, FJOB_RUNNING, FJOB_DONE };
-enum { FJOB_NONE, FJOB_ADDON, FJOB_CANAL, FJOB_STALKER, FJOB_PREPARO, FJOB_PROXIMA_VOD, FJOB_FALHA, FJOB_PREPARO_FALHA, FJOB_RENOVAR_VOD };
+enum { FJOB_NONE, FJOB_ADDON, FJOB_NEXT_MANUAL, FJOB_CANAL, FJOB_STALKER, FJOB_PREPARO, FJOB_PROXIMA_VOD, FJOB_FALHA, FJOB_PREPARO_FALHA, FJOB_RENOVAR_VOD, FJOB_VARIANTES };
+// 2.1: variantes do guia, Next manual, plano do canal e Assistir Juntos ficam de fora desta prova.
+static int fonteFalhaAutoHealMotivo, fonteNextManualIdx = -1, guiaVodIdx = -1, canalTentativas, canalPlanoN, canalPlanoIdx, canalMemorizado;
+static enum { PREPARO_LIVRE, PREPARO_ESPERANDO, PREPARO_REABERTO } vodPreparo;
+static int guia_variantes(const char *id, GuiaVariante *v, int m) { (void)id; (void)v; (void)m; return 0; }
+static int guia_tem_variantes(const char *id) { (void)id; return 0; }
+static const char *guia_canal_origem(void) { return ""; }
+static const char *guia_canal_tipo(void) { return "tv"; }
+static void *escolherVariantes(void *u) { return u; }
+static void *escolherFonteNextManual(void *u) { return u; }
+static int senseTentarAutoHealEsgotamento(int e, int m) { (void)e; (void)m; return 0; }
+static void falhaCanalMini(const char *m) { (void)m; }
+static int abrirFolhaManualSeNextFalhou(int e) { (void)e; return 0; }
+static int juntos_precarregando(void) { return 0; }
+static int juntos_no_player(void) { return 0; }
+enum { JF_PREPARADO = 1 };
+static int juntos_fase(void) { return 0; }
+static void juntos_preferir_reserva(void) {}
+static uint64_t guiaTorrentRepetir;
+static int ajustes_fonte_prioridade(void) { return 0; }
+static void p2p_cancelar(void) {}
+static int stream_usenet_sonda_s(const Stream *s) { (void)s; return 0; }
+static void stream_definir_lista(const Stream *l, int q) { (void)l; (void)q; }
+static int iniciarPreparoVOD(int a, const char *e) { (void)a; (void)e; return 0; }
+static int aguardarPreparoVOD(void) { return 0; }
+static int vtregTrocou(void) { return 0; }
+static void vtregenvio_falha(int m, int a, int e, int t) { (void)m; (void)a; (void)e; (void)t; }
+static int g5ui_live(const char *id, char *u, size_t c) { (void)id; (void)u; (void)c; return 0; }
+static int senseTentarAutoHeal(int m) { (void)m; return 0; }
+static int iniciarEscolhaManualNext(unsigned g, int n) { (void)g; (void)n; return 0; }
+static void stream_folha_contexto(const char *t) { (void)t; }
 static void idBaseDoTitulo(char *d, size_t n) { snprintf(d, n, "tt1"); }
 static void alvoPlayer(char *d, size_t n) { snprintf(d, n, "tt1"); }
 static void marco(const char *s) { (void)s; }

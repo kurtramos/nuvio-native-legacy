@@ -1067,7 +1067,8 @@ static float pgAltoFim(void) {
   if (!ajustes_relogio_ligado() || !ilha_rect(&x, &y, &w, &h) || x * e <= NV_LAYOUT_REAL_W * 0.5f) ultimo = tela;
   else if (h <= 90.0f) ultimo = fminf(tela, x * e - 20.0f);
   else if (ultimo <= 0 || ultimo > tela) ultimo = tela;
-  return triPx(ultimo);
+  // A musica tocando fora da aba dela mora ao lado do relogio.
+  return triPx(lmilha_vaga() > 0.0f ? fminf(ultimo, lmilha_vaga() - 20.0f) : ultimo);
 }
 #define PG_CHIP_PAD   22.0f
 #define PG_CHIP_PAD_M 12.0f   // o respiro minimo da pilula quando a ilha cresce

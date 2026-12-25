@@ -14661,7 +14661,8 @@ static void desenharCena(Uint32 agora) {
     sidebarToqueRegistrar(0);
 #endif
     switch (tela) {
-      case TELA_EXPLORAR:   { float ix, iy, iw, ih; if (ilha_rect(&ix, &iy, &iw, &ih)) paraagora_ilha_x(ix); }
+      case TELA_EXPLORAR:   { float ix, iy, iw, ih; if (ilha_rect(&ix, &iy, &iw, &ih)) paraagora_ilha_x(ix);
+                              if (lmilha_vaga() > 0.0f) paraagora_ilha_x(lmilha_vaga()); }
                             explorar_desenhar(agora);   break;
       case TELA_GUIA:       guia_desenhar(agora);       break;
       case TELA_BUSCA:      busca_desenhar(agora);      break;
@@ -15195,6 +15196,9 @@ static void lmIlhaMedir(Uint32 agora) {
     // O menu no alto so fica desenhado na Home (aberto noutra tela, a ilha sai: lmIlhaCoberta).
     if (tela == TELA_HOME && ajustes_menu_topo() && !detail_aberto() && !vertudo_aberta())
       fim = NV_CHROME_TOP + NV_CHROME_H;
+    // Telas da 2.1 com controles na linha do relogio, ate ele.
+    lmilha_curta(!detail_aberto() && !vertudo_aberta() &&
+                 (tela == TELA_AGENDA || tela == TELA_AJUSTES || tela == TELA_BIBLIOTECA || tela == TELA_EXPLORAR || tela == TELA_SOCIAL));
     lmilha_definir(ocupa, lmIlhaCoberta(), fim, agora); }
 }
 

@@ -34,6 +34,9 @@ static int celular, reduzida;            // a interface Movel; "animacoes reduzi
 static float largura = 1232.0f;          // do texto do cartao
 static int ajTelaCheia(void) { return celular; }
 static int layout_modo_mobile(void) { return celular; }
+static int layout_rolagem_livre(void) { return celular; }
+static int layout_desktop_ativo(void) { return 0; }
+static float layout_scroll_delta(float v, float d, float lo, float hi) { return fmaxf(lo, fminf(hi, v - d)); }
 static int ajustes_animacoes_reduzidas(void) { return reduzida; }
 static int ajustes_idioma(void) { return 0; }
 static void ajustes_acento(float *r, float *g, float *b) { *r = *g = *b = 1.0f; }

@@ -57,6 +57,10 @@ static int addons_origem_extra_ativa(void) { return 0; }
 static void resumoDaLista(Resumo *r) { (void)r; }
 static unsigned long long badges_detectar(const char *t) { (void)t; return 0; }
 static int servidores_fontes_colher(const char *id, Stream **l, int *n) { (void)id; (void)l; (void)n; return JF_FONTES_PENDENTE; }
+static void servidores_rotular(Stream *l, int n) { (void)l; (void)n; }
+static int servidores_tem(const char *id, const char *t) { (void)id; (void)t; return 0; }
+static void addons_sondar_manifestos(void) {}
+static void addonmodo_nova_busca(void) {}
 static int servidores_fontes_pedir(const char *id) { (void)id; return 1; }
 static int jfid_e(const char *id) { return !strncmp(id, "jf:", 3); }
 static int id_youtube(const char *id) { return !strncmp(id, "yt:", 3); }

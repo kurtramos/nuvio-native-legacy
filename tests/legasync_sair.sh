@@ -24,6 +24,7 @@ typedef unsigned Uint32; typedef int Sint32; typedef unsigned char Uint8;
 typedef union { int type; } SDL_Event;
 Uint32 SDL_GetTicks(void);
 H
+printf '#pragma once\ntypedef unsigned Uint32; typedef unsigned char Uint8; typedef unsigned long long Uint64;\n' > "$d/inc/SDL2/SDL_stdinc.h"
 cat > "$d/inc/GLES2/gl2.h" <<'H'
 #pragma once
 typedef unsigned GLuint, GLenum; typedef int GLint, GLsizei; typedef float GLfloat;

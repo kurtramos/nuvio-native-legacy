@@ -89,6 +89,7 @@
 #include "celbotao.h"
 #include "ilha.h"
 #include "relogiocap.h"
+#include "lmilha.h"
 #include "teclado.h"
 #include "trakt.h"
 #include "artechega.h"
@@ -7712,7 +7713,10 @@ static void desenhaOrigensPilula(Uint32 agora) {
 // 16 antes do relogio. A pilula so aparece com o foco.
 static float bibFonteDireita(void) {
   float relogio = ajustes_relogio_ligado() ? ilha_relogio_largura() + 16.0f : 0.0f;
-  return (NV_LAYOUT_REAL_W - NV_SP_TV_SAFE - relogio) / bibHS();
+  float dir = NV_LAYOUT_REAL_W - NV_SP_TV_SAFE - relogio;
+  // A musica tocando fora da aba dela mora ao lado do relogio.
+  if (lmilha_vaga() > 0.0f) dir = fminf(dir, lmilha_vaga() - 16.0f);
+  return dir / bibHS();
 }
 static void desenhaFonteTv(const char *nome, const char *icone, float a) {
   float v = anim_clamp(animPilula, 0.0f, 1.0f);
@@ -7914,6 +7918,7 @@ static void desenhaCabecalho(void) {
     float tabsRight = modosX() + larguraSeletor();
     // Reserve the clock's resting width even before its first rendered frame.
     float right = fminf(hdrDir(), (NV_LAYOUT_REAL_W - NV_ILHA_MARGEM_D - ilha_relogio_largura()) / bibHS() - 24);
+    if (lmilha_vaga() > 0.0f) right = fminf(right, (lmilha_vaga() - 24.0f) / bibHS());
     float width = fmaxf(80, right - tabsRight - 80);
     TxtLinha label = txt_linha_corta(layout_desktop_ativo()?TXT_AJ_SEG:TXT_ILHA_TITULO, i18n(name), 243, 242, 239, 255, width);
     float labelY = BIB_FAIXA_Y + (BIB_SEG_H - label.h) * .5f + (1 - alpha) * 10;

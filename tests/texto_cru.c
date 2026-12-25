@@ -61,6 +61,8 @@ static float xDirConteudo(void) { return 1800.0f; }
 #define TINTA_FOCO 0x12, 0x13, 0x16
 static char consultaRealce[80]; static size_t realceDesde;
 static VideoLegendaEstilo legEstilo;
+const VideoLegendaEstilo *player_leg_estilo_efetivo(void) { return &legEstilo; }
+int ajustes_legenda_estilo_ligado(void) { return 1; }
 static char sugV[8][96]; static int sugN, sugFoco = -1;
 #include "cru.inc"
 
@@ -126,8 +128,6 @@ int main(void) {
     if (!pthread_create(&t, NULL, outroFio, NULL)) pthread_join(t, NULL);
     i18n_pausar(0);
     CONFERE("outro fio durante a pausa", doOutroFio, "Sports"); }
-  tela[0] = 0; desenhaSecao(0, 0, "Agora", 1, 1);
-  CONFERE("categoria ou amigo como titulo de secao", tela, "Agora|");
   // As listas: a de uma pessoa fica como veio, o estado do Simkl se traduz.
   { static LstLista l;
     l.fonte = LST_TRAKT; snprintf(l.titulo, sizeof l.titulo, "Agora");

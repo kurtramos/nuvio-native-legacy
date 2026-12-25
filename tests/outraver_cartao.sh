@@ -17,7 +17,7 @@ enum { SDLK_BACKSPACE = 8, SDLK_RETURN = 13, SDLK_ESCAPE = 27, SDLK_SPACE = 32, 
        SDLK_UP = 1000, SDLK_DOWN, SDLK_LEFT, SDLK_RIGHT, SDLK_KP_ENTER, SDLK_AC_BACK };
 Uint32 SDL_GetTicks(void); Uint64 SDL_GetPerformanceCounter(void); Uint64 SDL_GetPerformanceFrequency(void);
 F
-sed -n '/^enum { AJT_MENU/,/^#endif/p' src/ajustes.c | sed '/^#endif/d' > "$d/inc/ajtoque.inc"
+sed -n '/^enum { AJT_MENU/,/^#include "ajustes_ux_outraver.inc"/p' src/ajustes.c | sed '$d' | sed '$d' > "$d/inc/ajtoque.inc"
 $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -Wno-unused-function -DNV_ANDROID -DNV_TOUCH_UI \
   tests/outraver_cartao.c src/outraverrel.c src/js.c -I"$d/inc" -I"$CARTAO" -Isrc -lm -o "$d/t" -O1 -g
 "$d/t"

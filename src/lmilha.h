@@ -18,6 +18,11 @@
 // barra do pe fica, nada passa por cima dela). `fim` = onde acaba (y, com os alvos do dedo) a barra
 // fixa que a tela tem no alto com abas e botoes ate a direita; 0 = nao tem.
 void lmilha_definir(int ocupa, int coberta, float fim, Uint32 agora);
+// Antes de lmilha_definir: 1 = a tela tem controles ate o relogio (Agenda, Ajustes, Biblioteca...):
+// a pilula fica curta, so a capa e os dois botoes, e eles param antes dela (lmilha_vaga).
+void lmilha_curta(int sim);
+// Onde comeca (px reais) o lugar da pilula na linha do relogio, tambem com um painel por cima; 0 = nao ha.
+float lmilha_vaga(void);
 void lmilha_desenhar(void);          // a pilula; nada com a tela em pe
 void lmilha_desenhar_rodape(void);   // a barra do pe, por cima de tudo; nada com a tela deitada
 // Quanto o que comeca em `topo` (px da camada ativa) desce para ficar abaixo da pilula; 0 sem ela.

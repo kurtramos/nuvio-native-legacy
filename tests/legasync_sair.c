@@ -18,6 +18,7 @@
 #include "contacache.h"
 #include "contadona.h"
 #include "dvr.h"
+#include "dvrlegacy.h"
 #include "iptvfontes.h"
 #include "ilha.h"
 #include "legadrive.h"
@@ -215,8 +216,16 @@ static int morre, limpou;
 static jmp_buf caiu;
 static void cai(int onde) { if (morre == onde) longjmp(caiu, 1); }
 void sync_esquecer_usuario(void) { legasync_esquecer(); contacache_esquecer(); apagarDela(); cai(2); }
-int dvr_lista(DvrItem *o, int m) { (void)o; (void)m; limpou++; cai(1); return 0; }
-int dvr_cancelar(int id) { (void)id; return 0; } int dvr_parar(int id) { (void)id; return 0; }
+int dvrl_lista(DvrItem *o, int m) { (void)o; (void)m; limpou++; cai(1); return 0; }
+int dvrl_cancelar(int id) { (void)id; return 0; } int dvrl_parar(int id) { (void)id; return 0; }
+// O gravador da 2.1: tres agendadas e a senha da pasta SMB, que tambem saem com a pessoa.
+static int agendadas21, smb21;
+int dvr_listar_agendados(DvrAgendamento *o, int m) { if (agendadas21 && m > 0) memset(o, 0, sizeof *o); return agendadas21 < m ? agendadas21 : m; }
+int dvr_cancelar(const char *id, time_t ini) { (void)id; (void)ini; if (!agendadas21) return 0; agendadas21--; return 1; }
+int dvr_smb_limpar(void) { smb21 = 0; return 1; }
+void introcontrib_carregar(void) {} void byokEspelhar(void) {}
+static void geminiCarregar(void) {}
+void sensebyok_carregar(void) {}
 void perfis_carregar_ativo(void) { cai(3); }
 void traktauth_esquecer(void) {} void simklauth_esquecer(void) {} void simkl_esquecer(void) {} void fil_esquecer(void) {} void lst_esquecer_conta(void) {}
 void lmus_parar(void) {} void lmus_listas_esquecer(void) {} void legacytube_slots_esquecer(void) {} void discord_recarregar(void) {} void reacao_recarregar(void) {}

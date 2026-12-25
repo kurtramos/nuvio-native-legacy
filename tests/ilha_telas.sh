@@ -47,29 +47,29 @@ medida() { local f="$1" n; shift; for n in "$@"; do grep -m1 "^#define $n[ (]" "
   corta guia.c 'float guia_ilha_fim(void) {'
 
   echo '// --- agendaui.c'
-  medida agendaui.c AG_ESCALA_MIN AG_MARGEM
-  curta agendaui.c 'static float agEscala(void)'
+  medida agendaui.c AG_ESCALA_MIN
   corta agendaui.c 'static int agColunaUnica(void) {'
+  corta agendaui.c 'static float agEscala(void) {'
   curta agendaui.c 'static float agX(void)'
   curta agendaui.c 'static float agFim(void)'
   awk 'index($0, "static float P(float px)") == 1 { on = 1 } on { print } on && $0 == "}" { exit }' "$FONTES/agendaui.c"
 
-  echo '// --- perfil.c'
-  corta perfil.c 'static float pfDy(void) {'
-  medida perfil.c PF_DY PF_TOPO PF_AVATAR
-  # Metade da altura do seletor de amigo, do proprio desenho dele.
-  sed -n 's/^  plrui_seg(rot, cont, m, amigo - ini, dLinha == 0, xDir - w, cy - \([0-9.]*f\), a);.*/#define SELETOR_MEIO \1/p' "$FONTES/perfil.c"
-  echo 'static float seletorCy(float cy) {'
-  grep -m1 '^  cy = fmaxf(cy, NV_ILHA_Y' "$FONTES/perfil.c"
-  echo '  return cy; }'
+  echo '// --- agendatv.inc: o seletor Lista/Mes da TV'
+  medida agendatv.inc TV_M
+  corta agendatv.inc 'static float tvSeletorDir(void) {'
+
+  echo '// --- perfil.c: a primeira linha de controles'
+  medida perfil.c PF_CTRL_Y
 
   echo '// --- vertudo.c'
   corta vertudo.c 'static int vtTelefone(void) {'
   curta vertudo.c 'static float vtEscala(void)'
+  corta vertudo.c 'static float vitCabLinhaY(void) {'
   echo 'static void vitrineCab(void) {'
-  grep -m1 '^  cabCy = NV_ILHA_Y' "$FONTES/vertudo.c"
+  echo '  cabCy = vitCabLinhaY();'
   echo '}'
   medida vertudo.c VT_AB_Y VT_AB_H
+  corta vertudo.c 'static int abaFontesGrade(void) {'
   corta vertudo.c 'static int nAbas(void) {'
   corta vertudo.c 'float vertudo_ilha_fim(void) {'
 
@@ -79,7 +79,7 @@ medida() { local f="$1" n; shift; for n in "$@"; do grep -m1 "^#define $n[ (]" "
   echo '    return fim; }'
   echo '}'
 } > "$d/inc/telas.inc"
-for x in SELETOR_MEIO 'cy = fmaxf(cy, NV_ILHA_Y' 'cabCy = NV_ILHA_Y' 'static AgC1 c1' 'float fim = 0.0f' 'gTopoFim = y'; do
+for x in PF_CTRL_Y tvSeletorDir lmilha_curta 'static float vitCabLinhaY' 'float fim = 0.0f' 'gTopoFim = y'; do
   grep -qF "$x" "$d/inc/telas.inc" || { echo "nao achei nas fontes: $x"; exit 1; }
 done
 $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -Wno-unused-function -DNV_ANDROID -DNV_TOUCH_UI -DNV_GLES_NO_MAC \

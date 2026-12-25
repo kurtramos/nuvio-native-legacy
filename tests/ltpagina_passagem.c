@@ -53,6 +53,15 @@ static void pausao_fechar(void) {}
 static void episodios_fechar(void) {}
 static void posplay_fechar(void) {}
 static void avancoAntesDeSair(void) {}   // ltpagina_estado.sh
+static void janelaMandar(PlrRect r);
+// 2.1: as medidas do quadro vem do decodificador, e o aspecto recebe a proporcao pronta.
+static Uint32 janMs;
+static int miniGuiaPreencher;
+static int decoderDimensoesVideo(int *w, int *h) { *w = video_largura(); *h = video_altura(); return 1; }
+static float aspectoQuadroDim(int w, int h) { return h > 0 ? (float)w / (float)h : 0.0f; }
+static PlrRect aspectoRectQ(int m, float q) { (void)q; return aspectoRect(m); }
+static PlrRect aspectoVisivelQ(int m, float q) { (void)q; return aspectoVisivel(m); }
+static int playerAnimReduzida(void) { return nivel == PA_PARADO; }
 #include "player.h"
 static int player_aberto(void) { return aberto; }
 static int player_quer_sair(void) { return pediuSair; }
@@ -125,7 +134,19 @@ static int trailerfonte_ajuste(void) { return fonteDoTrailer; }
 static const CatItem *cat_item(int i) { (void)i; return &filme; }
 static int trailerio_id(const char *id, const char *tipo) { (void)id; (void)tipo; return temTrailerio; }
 static int trailer_suportado(void) { return 1; }
-static const char *trailerFonte(int k, int *q, int cheia) { (void)k; (void)cheia; *q = 0; return temUrl ? "http://x" : NULL; }
+// 2.1: o tipo do fluxo do YouTube e a busca local do cartao (aqui desligada).
+enum { TRYT_TIPO_DESCONHECIDO, TRYT_TIPO_DASH, TRYT_TIPO_HLS, TRYT_TIPO_MP4 };
+static int trailerCartaoPend = -1;
+static int trailerfonte_yt_local(void) { return 0; }
+static int trailer_abrir_yt_local(int k, GfxRect r, int som) { (void)k; (void)r; (void)som; return 0; }
+static int trailer_sem_fonte(void) { return 0; }
+static int extras_n_trailers(void) { return 0; }
+static const char *extras_trailer_yt(int k) { (void)k; return ""; }
+static void trailerCheioFonte(int f, int k) { (void)f; (void)k; }
+static void video_definir_cabecalhos(const char *c) { (void)c; }
+static void video_definir_dv(int d) { (void)d; }
+static void video_definir_mp4(int d) { (void)d; }
+static const char *trailerFonte(int k, int *q, int cheia, int *tipo) { (void)k; (void)cheia; (void)tipo; *q = 0; return temUrl ? "http://x" : NULL; }
 static void trailer_abrir(const char *u, GfxRect r, int som, int cheia) { (void)u; (void)r; (void)som; (void)cheia; trailerNoCanto += mini; trailerAberto = 1; }
 static int trailer_abrir_trailerio(const char *id, const char *tipo, GfxRect r, int som, int a) { (void)id; (void)tipo; (void)a; trailer_abrir("t", r, som, 1); return 1; }
 static int foraDoApp;

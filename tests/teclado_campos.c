@@ -15,6 +15,7 @@
 #include "idioma.h"
 #include "ilha.h"
 #include "layout.h"
+#include "modal21.h"
 #include "lmilha.h"
 #include "lmusica.h"
 #include "ponteiro.h"
@@ -144,6 +145,56 @@ GLuint tex_obter(const char *u) { (void)u; return 0; }
 // O relogio, de 32 a 92 na ponta direita.
 float ilha_limite_dir(float y0, float y1, float folga, float x) { return y0 < 92.0f && y1 > 32.0f ? fminf(x, NV_TELA_W - 164.0f - folga) : x; }
 
+// --- 2.1: o que o teclado novo desenha, e as folhas que ele abre, ficam de fora ---
+float gfx_hdr_ui = 1.0f, gfx_osd_mult = 1.0f; int gfx_vidro_sem_aro;
+int gfx_efeitos_minimos(void) { return 0; }
+GLuint gfx_modal_blur_obter(void) { return 0; }
+int gfx_opt_a4_ativo(void) { return 0; }
+int gfx_transformado(void) { return 0; }
+int gfx_foco_placa(GfxRect r, float raio, float f, float a) { (void)r; (void)raio; (void)f; (void)a; return 0; }
+void gfx_furo_definir(const GfxRect *f) { (void)f; }
+void gfx_furo_limpar(void) {}
+void gfx_cor_painel(GfxRect r, float raio, float cr, float cg, float cb, float ca) { (void)r; (void)raio; (void)cr; (void)cg; (void)cb; (void)ca; }
+void gfx_degrade(GfxRect r, float raio, int h, int n, const float *p, const unsigned *c) { (void)r; (void)raio; (void)h; (void)n; (void)p; (void)c; }
+void gfx_sombra_caixa(GfxRect r, float raio, float dx, float dy, float b, unsigned c) { (void)r; (void)raio; (void)dx; (void)dy; (void)b; (void)c; }
+void gfx_sombra_caixa_sob(GfxRect r, float raio, float dx, float dy, float b, unsigned c, float a) { (void)a; gfx_sombra_caixa(r, raio, dx, dy, b, c); }
+int txt_largura(TxtEstilo e, const char *s) { return (int)larguraDe(e, s); }
+int txt_largura_familia(TxtEstilo e, const char *s, TxtFamilia f) { (void)f; return txt_largura(e, s); }
+TxtFamilia txt_fonte_interface(void) { return (TxtFamilia)0; }
+TxtEstilo txt_papel(int c, int p) { (void)c; (void)p; return TXT_AJ_INSP; }
+TxtEstilo txt_papel_vod(int c, int p) { return txt_papel(c, p); }
+size_t txt_token_tam(const char *s) { size_t n = 0; while (s[n] && s[n] != ' ') n++; return n; }
+TxtLinha txt_linha_bruta(TxtEstilo e, const char *s, int r, int g, int b, int a) { return txt_linha_cru(e, s, r, g, b, a); }
+void txt_desenhar_tom(TxtLinha l, float x, float y, float r, float g, float b, float a) { (void)l; (void)x; (void)y; (void)r; (void)g; (void)b; (void)a; }
+float txt_bloco_bruto(TxtEstilo e, const char *s, int r, int g, int b, float x, float y, float w, float lh, float a, int m) { return txt_bloco(e, s, r, g, b, x, y, w, lh, a, m); }
+float txt_bloco_corta(TxtEstilo e, const char *s, int r, int g, int b, float x, float y, float w, float lh, float a, int m) { return txt_bloco(e, s, r, g, b, x, y, w, lh, a, m); }
+int ajustes_acento_entrada(int m) { (void)m; return 0; }
+int ajustes_diagnostics_qr(void) { return 0; }
+unsigned ajustes_tinta_preenchimento(int a, int b) { (void)a; (void)b; return 0; }
+unsigned ajustes_tinta_sobre_acento(void) { return 0; }
+int celular_abrir_digitar(const char *t) { (void)t; return 0; }
+int celular_abrir_relatorio(const char *s) { (void)s; return 0; }
+int celular_gerar_token(char *d, size_t n) { if (n) d[0] = 0; return 0; }
+const char *celular_motivo(void) { return ""; }
+int celular_reivindicar_regen(void) { return 0; }
+void celular_relatorio_fixo(const char *t, int p) { (void)t; (void)p; }
+int celular_restante_s(void) { return 0; }
+int dados_gravar(const char *n, const char *c) { (void)n; (void)c; return 1; }
+char *dados_ler(const char *n) { (void)n; return NULL; }
+int logcloud_enviar(void) { return 0; }
+void logcloud_esquecer(void) {}
+int logcloud_estado(void) { return 0; }
+void logcloud_motivo(char *d, int n) { if (n) d[0] = 0; }
+void logcloud_url(char *d, int n) { if (n) d[0] = 0; }
+int logexport_create(const char *s, char *p, size_t n) { (void)s; (void)p; (void)n; return 0; }
+const char *registro_arquivo(void) { return ""; }
+int modal21_p5_abrir(Modal21P5 *m, int f, GfxRect o, float ro, GfxRect d, float rd, int oc, int ok, int red) {
+  (void)m; (void)f; (void)o; (void)ro; (void)d; (void)rd; (void)oc; (void)ok; (void)red; return 0; }
+GfxRect modal21_p5_origem_padrao(void) { return (GfxRect){ 0, 0, 0, 0 }; }
+int st_ime_falhou(void) { return 0; }
+int st_ler_credencial(int d, char *s, size_t n, int *v) { (void)d; if (n) s[0] = 0; if (v) *v = 0; return 0; }
+void st_voz_teclado_inicial(const char *t) { (void)t; }
+
 // --- quem abre o teclado (campos.inc, tirado das fontes) -------------------------
 enum { AR_ABA_VIVO = 1, AR_ABA_AGENDA = 2, AR_ZONA_LISTA = 3 };
 static ArJogo arJogos[4]; static int arNJogos, arAba = AR_ABA_AGENDA, arZona, arFocoLista, arFiltroLiga = -1, arPedindoBusca;
@@ -156,6 +207,7 @@ static char srvUrlBuf[256], srvUserBuf[96], srvPassBuf[96], srvNomeBuf[96], busc
 static int srvCampoEdit = -1, srvModal, buscando;
 static void lmstudio_lib_servidor_salvar(const char *u, const char *n, const char *s, const char *a) { (void)u; (void)n; (void)s; (void)a; }
 static void buscaComecar(int a) { (void)a; }
+#define SORG_NOME_MAX 32   // salvosorg.h
 static int buscaEstado; static char buscaTexto[TECLADO_MAX + 1]; static ToqueRolagem toqueBusca;
 enum { POP_NADA }; static int tecladoPara, pop;
 static const char *recomenda_minha_exibicao(void) { return ""; }

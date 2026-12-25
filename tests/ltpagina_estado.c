@@ -95,6 +95,32 @@ static float anim_clamp(float v, float a, float b) { return v < a ? a : v > b ? 
 static void creditosauto_buscar(int *c, double s) { (void)c; (void)s; }
 static int ehCanal(void) { return 0; }
 static int avPodePausar(void) { return 1; }
+static void janelaMandar(PlrRect r);
+// 2.1: as medidas do quadro vem do decodificador, e o aspecto recebe a proporcao pronta.
+static Uint32 janMs;
+static int miniGuiaPreencher;
+static int decoderDimensoesVideo(int *w, int *h) { *w = video_largura(); *h = video_altura(); return 1; }
+static float aspectoQuadroDim(int w, int h) { return h > 0 ? (float)w / (float)h : 0.0f; }
+static PlrRect aspectoRectQ(int m, float q) { (void)q; return aspectoRect(m); }
+static PlrRect aspectoVisivelQ(int m, float q) { (void)q; return aspectoVisivel(m); }
+static int playerAnimReduzida(void) { return nivel == PA_PARADO; }
+#define TSR_PAUSA_MAX_S 1
+static int avTsUsado;
+static void avSinalizarSemUsb(void) {}
+static int avTsLocal(void) { return 0; }
+static double avAtrasoS(Uint32 a) { (void)a; return 0; }
+static int avTsAbrir(double a) { (void)a; return 0; }
+static void avRecuperarSemUsb(int a) { (void)a; }
+static void proxyts_timeshift_segurar(int s) { (void)s; }
+static int juntos_ao_alternar(int t) { (void)t; return 0; }
+static int juntos_ao_buscar(double s) { (void)s; return 0; }
+static void legTempBusca(double a, double b) { (void)a; (void)b; }
+static float posVis, posVisV; static int posVisSolto; static unsigned fonteAcaoGeracao;
+static struct { int direct, shown, stale; unsigned generation; Uint32 when; double cursor, pts; } seekPreviewAudit;
+static const char *miniatura_provedor(void) { return ""; }
+static int miniatura_direto(void) { return 0; }
+static int seekr_provedor_e(const char *p) { (void)p; return 0; }
+static double seekpreview_confirmar(void *a, double c, double d, unsigned g, Uint32 t) { (void)a; (void)d; (void)g; (void)t; return c; }
 #include "partes.h"
 
 static int falhas;

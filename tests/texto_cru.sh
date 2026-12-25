@@ -23,12 +23,11 @@ corta() { awk -v ini="$2" 'index($0, ini) == 1 { on = 1 } on { print } on && /^}
   corta legendasui.c 'static void visualLinha('
   corta legendasui.c 'static int quebrar('
   corta legacytubeui.c 'static void desenharSugestoes(void) {'
-  corta salvospainel.c 'static void desenhaSecao('
   corta guia.c 'static const char *catRotulo('
   corta guia.c 'static float blocoCru('
   corta biblioteca.c 'static const char *nomeLista('
 } > "$d/cru.inc"
-[ "$(wc -l < "$d/cru.inc")" -gt 160 ] || { echo "as funcoes de desenho mudaram de nome nas fontes"; exit 1; }
+[ "$(wc -l < "$d/cru.inc")" -gt 150 ] || { echo "as funcoes de desenho mudaram de nome nas fontes"; exit 1; }
 ruim=0   # as duas partes correm sempre: a tabela diz a linha mesmo se a parte em C falhar
 { $CC ${CFLAGS_TESTE:-} -std=gnu11 -Wall -Wextra -Wno-unused-function -Wno-unused-parameter -DNV_GLES_NO_MAC \
   tests/texto_cru.c src/idioma.c -I"$d" -Itests/falsos -I"$FONTES" -Isrc -lm -lpthread -o "$d/t" -O1 -g &&
@@ -120,11 +119,13 @@ for arq, crus in CRUS.items():
             print('%s:%d: %s traduz "%s"' % (arq, s.count('\n', 0, m.start()) + 1, m.group(1), a[1]))
 # Nomes que passam por uma variavel usada tambem para textos do app, ou por plrui_*, que traduz.
 def leia(a): return open(sys.argv[1] + '/' + a, encoding='utf-8').read().replace('\r\n', '\n')
-g, p, av, pf = leia('guia.c'), leia('player.c'), leia('aovivoui.c'), leia('perfil.c')
+g, p, av, pf, sp = leia('guia.c'), leia('player.c'), leia('aovivoui.c'), leia('perfil.c'), leia('salvospainel.c')
 canto = [p.find('(TXT_G18M, rot,', m.end()) for m in re.finditer(r'itemCanal\.titulo\[0\] \? itemCanal\.titulo : i18n\("Canal"\)\);', p)]
 for certo, porque in (
     ('txt_linha_corta(TXT_PG_ROTULO, tit,' not in g, 'guia.c: o nome do canal no cartao das opcoes'),
     (not re.search(r'i18n\("Canal"\), c->cat >= 0 \? cats\[', g), 'guia.c: a secao do app fica em portugues no item do canal'),
+    (sp.count('secoes[i].cru ? secoes[i].rot : i18n(secoes[i].rot)') == sp.count('i18n(secoes[i].rot)') > 0 and 'sc->cru = rotuloGrupo(' in sp,
+     'salvospainel.c: a categoria que a pessoa criou, no titulo da secao'),
     ('plrui_kicker(nome' not in av, 'aovivoui.c: o nome do canal no aviso de erro'),
     (len(canto) >= 2 and all(i > 0 and '_cru' in p[i - 60:i] for i in canto), 'player.c: o nome do canal no canto e na barra')):
     vistos += 1

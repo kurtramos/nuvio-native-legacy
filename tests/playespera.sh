@@ -25,7 +25,7 @@ for s in ('static int autoParcialPronto(void) {', 'static void *escolherFonte(',
           'static int iniciarPoliticaFonte(', 'static void processarFonteJob(void) {', 'static void cancelarFonteSeSaiu(void) {',
           'static int aberturaVencida(Uint32 desde) {', 'static int pedirProximaFonteVOD(', 'static int esperarOutrosAddons(', 'static void tentarProximaFonteVOD(void) {'):
     partes.append(bloco(s))
-i = app.index('  if (aguardandoFonte == 1 &&\n')
+i = app.index('  if (aguardandoFonte == 1 &&')
 f = app.index('\n  // Fonte de canal que nao abre', i)
 partes.append('static void decidirFonte(void) {\n' + app[i:f] + '\n}')
 open(sys.argv[1], 'w', encoding='utf-8').write('\n'.join(partes) + '\n')

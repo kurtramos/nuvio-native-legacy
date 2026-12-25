@@ -12,6 +12,14 @@ static int prontoLoad, reconIniciou, reconBuscarMs, tocando, reconPausado, falho
            reconPermitida = 1, reconAudio, reconLeg, audioAtual, legAtual, reconFaixasPend, recarregarPausa = -1, recarregarPosMs, mBuscar, mPausar;
 static Uint32 bufferDesde;
 static char erroTxt[200], urlAtual[] = "https://x.invalid/v.m3u8";
+static int audioProprio, listaDoador;
+enum { FP_ANDROID };
+static void farolprod_erro(int p, const char *t, int c, int x) { (void)p; (void)t; (void)c; (void)x; }
+static void farolprod_recon(int p, const char *t, int c, int n, unsigned ms) { (void)p; (void)t; (void)c; (void)n; (void)ms; }
+static void outraBombear(double p) { (void)p; }
+static int erroPublicarAtual(int cod, int v, const char *t) { (void)v; (void)t; reconErroCod = cod; reconErroPend = 1; return 1; }
+static int erroTomar(int *cod, char *t, size_t n) {
+  int p = reconErroPend; reconErroPend = 0; *cod = reconErroCod; snprintf(t, n, "%s", erroTxt); return p; }
 static void kInt(int m, int v) { (void)m; (void)v; }
 static int video_retomada_inicial_estado(void) { return 1; }
 static int tbq_ativo(void) { return 0; }

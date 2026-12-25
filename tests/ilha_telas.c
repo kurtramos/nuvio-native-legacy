@@ -69,12 +69,23 @@ int vertudo_aberta(void) { return colecao; }
 // A pilula do menu Dinamico, no alto a esquerda, empurra o topo da Busca e do Perfil.
 int menu_pilula_rect(float *x, float *y, float *w, float *h) { *x = 32.0f; *y = 32.0f; *w = 260.0f; *h = 60.0f; return pilula; }
 float ajustes_rail_largura_fixa(void) { return NV_TELA_H > NV_TELA_W ? 0.0f : 106.0f; }
-int st_ime_disponivel(void) { return layout_modo_mobile(); }
+static int soGrade;
+int st_ime_disponivel(void) { return layout_modo_mobile() || !soGrade; }
 int st_teclado_so_sistema(void) { return 0; }
+int st_teclado_modo(void) { return 0; }
+
+int st_abre_sozinho(void) { return 1; }
+#define BU_DESKTOP 0
+static int resultados;   // a pagina so dos resultados, sem o campo
+static int buResultadosPagina(void) { return resultados; }
+static int source;
 float jogosui_cabecalho_fim(void) { return 252.0f; }
 static int catAberto, buscaEstado, painel, limparConfirm, opcoesAberto, linhasGuia = 1;
 static int nLinhas(void) { return linhasGuia; }
 static float escForcada, escModal;
+int ajustes_relogio_ligado(void) { return relogio; }
+GfxRect ilha_relogio_repouso(void) { return (GfxRect){ NV_TELA_W - 164.0f, 32.0f, 124.0f, 60.0f }; }
+int ilha_rect(float *x, float *y, float *w, float *h) { GfxRect p; int t = ilha_pilula_camada(&p); if (t) { *x = p.x; *y = p.y; *w = p.w; *h = p.h; } return t; }
 static struct { int nSources; } pasta = { 1 }, *collection = &pasta;
 static int lay = VT_LAY_GRADE; static float cabCy;
 static Tela tela;
@@ -108,7 +119,10 @@ static void telaMenuTopo(void) {
 
 static void telaBusca(void) {
   poe(TELA_BUSCA);
-  if (!layout_modo_mobile()) { canto("Busca na TV"); return; }
+  if (!layout_modo_mobile()) { soGrade = 1; poe(TELA_BUSCA); canto("Busca na TV com a grade"); soGrade = 0; poe(TELA_BUSCA); }
+  resultados = 1; poe(TELA_BUSCA); canto("so os resultados");
+  { TXT_INI(); { float y = (buResY() - 20.0f) * gfx_escala(); TXT_FIM(); livre("a pagina dos resultados", faixa(y, NV_TELA_H)); } }
+  resultados = 0; poe(TELA_BUSCA);
   TXT_INI(); { float y = buTopoEsq() * gfx_escala(), h = BU_CAMPO_H * gfx_escala(); TXT_FIM();
     livre("o campo e o microfone da Busca", faixa(y, y + h)); }
   { TXT_INI(); { float y = (buResY() - 20.0f) * gfx_escala(); TXT_FIM(); livre("as buscas recentes e os resultados", faixa(y, NV_TELA_H)); } }
@@ -135,14 +149,32 @@ static void telaGuia(void) {
 // A linha da ilha e a do relogio: Lista/Mes da Agenda e o seletor de amigo do Perfil ficam abaixo dela.
 static void telaAgenda(void) {
   poe(TELA_AGENDA); canto("Agenda");
-  if (layout_modo_mobile() && !agColunaUnica()) { AgC1 L = c1(); livre("Lista e Mes da Agenda", faixa((L.pnY + P(22)) * agEscala(), (L.lsY - P(8)) * agEscala())); }
+  if (agColunaUnica()) livre("Lista e Mes da Agenda", faixa(P(agTelefonePx(192)) * agEscala(), NV_TELA_H));
+  else PROVA(tvSeletorDir() <= ilha.x - 15.0f, "%s: a ilha (x %.0f) tapa Lista/Mes, que vai ate %.0f", onde, ilha.x, tvSeletorDir());
   inteira("Agenda");
 }
 
 static void telaPerfil(void) {
   poe(TELA_PERFIL); canto("Perfil");
-  { float cy = seletorCy(PF_TOPO + PF_AVATAR * 0.5f); livre("o seletor de amigo do Perfil", faixa(cy - SELETOR_MEIO, cy + SELETOR_MEIO)); }
+  livre("os controles do Perfil", faixa(PF_CTRL_Y, NV_TELA_H));
   inteira("Perfil");
+}
+
+// As telas da 2.1 com controles ate o relogio: a pilula curta, e o lugar dela dito a quem desenha,
+// tambem com um painel por cima (o cabecalho nao pula ao abrir uma folha).
+static void telaCurta(void) {
+  static const Tela T[] = { TELA_AGENDA, TELA_AJUSTES, TELA_BIBLIOTECA, TELA_EXPLORAR, TELA_SOCIAL };
+  float cheia = poe(TELA_PERFIL).w;
+  for (size_t i = 0; i < sizeof T / sizeof *T; i++) {
+    float x;
+    poe(T[i]); inteira("tela com controles no alto"); x = lmilha_vaga();
+    PROVA(ilha.w < cheia && ilha.w < 240.0f, "%s: a ilha curta tem %.0f", onde, ilha.w);
+    PROVA(fabsf(x - ilha.x) < 0.5f, "%s: a vaga diz %.0f e a ilha esta em %.0f", onde, x, ilha.x);
+    lmilha_definir(1, 1, telaFim(), 0);
+    PROVA(fabsf(lmilha_vaga() - x) < 0.5f, "%s: com um painel a vaga pulou para %.0f", onde, lmilha_vaga());
+    lmilha_definir(0, 0, telaFim(), 0);
+    PROVA(lmilha_vaga() == 0.0f, "%s: sem musica o cabecalho ficou apertado", onde);
+  }
 }
 
 static void telaColecao(void) {
@@ -221,7 +253,7 @@ int main(void) {
         snprintf(onde, sizeof onde, "%s, texto %.0f%%%s%s", TELA[t].nome, TXT[e] * 100, relogio ? ", relogio" : "", pilula ? ", menu Dinamico" : "");
         if (layout_modo_mobile() && nv_layout_tela_h > NV_TELA_W * 1.2f) { telaEmPe(); continue; }
         if (!pilula) telaMenuTopo();   // o Dinamico nao usa o menu no alto
-        telaBusca(); telaGuia(); telaAgenda(); telaPerfil(); telaColecao();
+        telaBusca(); telaGuia(); telaAgenda(); telaPerfil(); telaCurta(); telaColecao();
         poe(TELA_JOGOS); livre("o alto da Legacy Arena", faixa(0.0f, jogosui_cabecalho_fim()));
         poe(TELA_LEGACYTUBE); livre("as abas da LegacyTube", faixa(NV_CHROME_TOP, NV_CHROME_TOP + NV_CHROME_H));
         livre("os cartoes da LegacyTube", faixa(LT_CONT_Y0 + NV_LEGACY_ROW_HEAD_H, NV_TELA_H));

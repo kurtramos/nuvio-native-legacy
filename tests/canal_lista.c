@@ -23,8 +23,8 @@ typedef int fio_t, trava_t;
 #define NV_LINK_VALIDO_MS 60000
 #define PROXYTS_PREFIXO "proxyts:"
 typedef enum { ADD_PARADO, ADD_BUSCANDO, ADD_PRONTO, ADD_VAZIO } AddEstado;
-typedef struct { char url[NV_MEDIA_URL_MAX], cabecalhos[900], rotulo[200], descricao[64], provedor[32], de[64]; int mp4, fileIdx, altura; unsigned long long badges; } Stream;
-typedef struct { char imdb[64], tipo[16], titulo[64], origem[16]; } CatItem;
+typedef struct { char url[NV_MEDIA_URL_MAX], cabecalhos[900], rotulo[200], descricao[64], provedor[32], de[64]; char canalVariante[80]; int mp4, fileIdx, altura; unsigned long long badges; } Stream;
+typedef struct { char imdb[64], tipo[16], titulo[64], origem[16], meta[64]; } CatItem;
 typedef struct { char id[64], nome[64]; int altura; } GuiaVariante;
 typedef struct { uint64_t sessao; int perfil; unsigned addons, geracao; char conta[8]; } FontecacheEscopo;
 typedef struct { int valido; } Resumo;
@@ -44,6 +44,9 @@ static int n;
 static Uint32 recebidaEm;
 #define i18n(x) (x)
 #define audioext_alvo(x) ((void)0)
+static int filtroRevelado, incompatRevelada;
+static _Atomic unsigned folhaRevisao;
+static void scanInvalidar(void) {}
 #include "lista.inc"
 static void stream_definir_lista(const Stream *l, int q) { n = 0; for (int i = 0; i < q; i++) lista[n++] = l[i]; recebidaEm = agora; CARIMBO }
 static void stream_definir_lista_idade(const Stream *l, int q, Uint32 ms) { (void)ms; stream_definir_lista(l, q); }
@@ -98,6 +101,11 @@ static void *buscar(void *u) { return u; }
 static int criarFio(fio_t *t, void *a, void *(*f)(void *), void *u) { (void)a; (void)f; assert(!pedidoNoFio); *t = 1; pedidoNoFio = u; buscas++; return 0; }
 #define pthread_create criarFio
 #define pthread_join(t, r) ((void)(t))
+// 2.1: os servidores pessoais, as sondas dos add-ons e a revelacao da folha ficam de fora.
+static void addonmodo_nova_busca(void) {}
+static void addons_sondar_manifestos(void) {}
+static int servidores_tem(const char *a, const char *b) { (void)a; (void)b; return 0; }
+static void servidores_rotular(Stream *l, int q) { (void)l; (void)q; }
 #include "busca.inc"
 
 // --- o player, o guia e a pagina ---------------------------------------------------------------------
@@ -162,6 +170,25 @@ static int detail_pediu_fontes_ep(int *t, int *e) { int p = pediuEp; *t = 1; *e 
 static void gravarFolhaTocar(int t, int e, int tem) { folhaTocarT = tem ? t : 0; folhaTocarE = tem ? e : 0; }
 static void idDoAlvo(const CatItem *c, char *d, size_t m) {
   if (!strcmp(c->tipo, "series")) snprintf(d, m, "%s:1:%d", c->imdb, epPagina); else snprintf(d, m, "%s", c->imdb); }
+enum { AVISO_PREVIA, FJOB_VARIANTES };
+static int canalTentativas, canalPlanoN, canalPlanoIdx, canalMemorizado, fonteEscolhida;
+static unsigned fontePedidoGeracao;
+static int ajustes_livetv_agrupar(void) { return 0; }
+static int ajustes_timeshift_local(void) { return 0; }
+static int appLiveTvPermitida(void) { return 1; }
+static const char *appLiveTvMotivo(void) { return ""; }
+static void glem_aviso_curto(const char *t) { (void)t; }
+static int g5ui_check_channel(const CatItem *c) { (void)c; return 1; }
+static int guia_tem_variantes(const char *id) { (void)id; return 0; }
+static void ilha_retirar(int a) { (void)a; }
+static void inicioSessaoSoltar(const char *a) { (void)a; }
+static int nv_res_do_texto(const char *t) { (void)t; return 0; }
+static int pedirFonteJob(int j, unsigned g, const char *id, int x) { (void)j; (void)g; (void)id; (void)x; return -1; }
+static void player_modo_canal_tentativa(int m) { (void)m; }
+static int rotahost_rota(const char *u) { (void)u; return -1; }
+static void senseCancelarConserto(void) {}
+static void servidores_dica(const char *a, const char *b, int c) { (void)a; (void)b; (void)c; }
+static int srvidx_ano_de(const char *t) { (void)t; return 0; }
 #include "app.inc"
 #undef printf
 
