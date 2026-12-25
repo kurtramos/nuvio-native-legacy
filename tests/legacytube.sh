@@ -21,6 +21,7 @@ open(sys.argv[1] + '/pedido.inc', 'w', encoding='utf-8').write('\n'.join((
     # o teste espera por aqui: o fio ja entregou o que tinha
     tira('static void *fioTocar(', '\n}\n').replace('free(t);\n  return NULL;', 'free(t);\n  teste_fim();\n  return NULL;'),
     tira('static int disparar(', '\n}\n'),
+    tira('int legacytube_abrindo(void) {', '\n}\n'),
     'static Uint32 esperaCatAte;\n' + tira('int legacytube_abertura_cancelar(void) {', '\n}\n'))))
 PY
 cc -Wall -Wextra src/legacytube_texto.c src/js.c tests/legacytube.c -Isrc -I"$dir" -o "$dir/teste" -O1 -g -lm

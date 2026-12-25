@@ -3826,6 +3826,7 @@ int player_retomar_retido(const char *imdb, int t, int e) {
 // audio": o som segue, o video some (sem furo) e a barra "So audio" toma o
 // lugar da miniatura.
 static void alternarTocando(void);
+static void terminarSalto(void);
 
 // Caixa fraca (GPU fraca, perfiltv.h): janela menor e sem sombra. "Animacoes
 // reduzidas" sozinho nao encolhe o PiP de uma TV forte.
@@ -3917,12 +3918,20 @@ void player_minimizar(void) {
                (int)(r.w + 0.5f), (int)(r.h + 0.5f));
 }
 
+// O video sai da tela cheia no meio de um avanco: o ponto escolhido vale ja (fora dela ninguem o
+// confirma, e o video ficava parado onde estava), e carregar depois dele nao e pausa.
+static void avancoAntesDeSair(void) {
+  terminarSalto();
+  if (retomandoSalto) tocando = 1;
+}
+
 // O VIDEO DO LEGACYTUBE NO CANTO: o mesmo PiP do canal, chamado na mesma hora
 // (o player ja saiu da tela e o fluxo segue no ar). Filme e serie nao entram:
 // quem chama (app.c) so pede para o LegacyTube.
 int player_minimizar_video(void) {
   PlrRect r;
   if (canalSessao || retido || !comVideo) return 0;
+  avancoAntesDeSair();
   // Do player aberto (o proximo do "A seguir" voltando ao canto): a casca solta a tela.
   if (aberto) avisarCascaAberto(0);
   mini = 1; miniVideo = 1; miniGuia = 0; miniPagina = 0; pediuSair = 0; visivel = 0; aberto = 0; saindo = 0;
@@ -4072,7 +4081,7 @@ int player_para_pagina(void) {
   de = mini ? miniDestino() : telaCheia();
   if (!mini) avisarCascaAberto(0);
   tex_pressao_reproducao(1);   // a pagina mostra o video: o piso de arte continua
-  scrubbing = 0; scrubToque = 0;
+  avancoAntesDeSair();
   mini = 1; miniVideo = 1; miniPagina = 1; miniGuia = 0; soAudio = 0; miniFocoBtn = -1;
   pediuSair = 0; visivel = 0; aberto = 0; saindo = 0; pedPagina = 0;
   pausao_fechar(); episodios_fechar(); posplay_fechar();
@@ -5855,8 +5864,8 @@ void player_evento(const SDL_Event *e) {
   // NA LIVE TV o "0" e o ULTIMO CANAL (decisao 5 do dono, plano do guia M7): e
   // o atalho mais usado de TV paga. A proporcao do canal fica no botao do OSD.
   // No filme continua a proporcao.
-  // LEGACYTUBE (step 3): a tecla Menu abre o menu do player.
-  if ((k == SDLK_MENU || k == SDLK_APPLICATION) && !ehCanal() && ltmenu_disponivel()) {
+  // LEGACYTUBE (step 3): a tecla Menu abre o menu do player (F10 = Menu e Guia no Android).
+  if ((k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10) && !ehCanal() && ltmenu_disponivel()) {
     esconderControles(); ltmenu_abrir(0); return;
   }
   if ((k == SDLK_0 || k == SDLK_KP_0) && ehCanal()) { pedUltimo = 1; return; }
@@ -6263,6 +6272,16 @@ void player_atualizar(float dt, Uint32 agora) {
     segVisto = seg >= 500u; }
 #endif
   janelaPasso(agora);
+  // NO CANTO E NA PAGINA DO LEGACYTUBE o estado segue o video: quem o para ali pode ser o sistema
+  // (Home, outro app com som), e o botao dizia "Pausar" com ele parado. So uma diferenca que dura:
+  // o video leva uns quadros para obedecer a um toque. Carregar e reconectar nao sao pausa.
+  { static Uint32 difere;
+    int segue = !aberto && mini && miniVideo && comVideo && video_pronto() && !video_bufferando_ms() && !video_reconectando();
+    int anda = segue && video_tocando();
+    if (anda) retomandoSalto = 0;
+    if (!segue || anda == (tocando != 0)) difere = 0;
+    else if (!difere) difere = agora ? agora : 1u;
+    else if (agora - difere >= 400u) { tocando = anda; difere = 0; } }
   if (!aberto) return;
 
   entrada = anim_mola(entrada, saindo ? 0.0f : 1.0f, dt, NV_MOLA_TELA);

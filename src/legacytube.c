@@ -535,6 +535,13 @@ int legacytube_trocando(void) {
 }
 int legacytube_escolha_itag(void) { return atual.itag; }
 int legacytube_resolvendo(void) { int r; pthread_mutex_lock(&trava); r = pend.resolvendo; pthread_mutex_unlock(&trava); return r; }
+int legacytube_abrindo(void) {
+  int r;
+  pthread_mutex_lock(&trava);
+  r = pend.resolvendo || (pend.pronto && !pend.troca);
+  pthread_mutex_unlock(&trava);
+  return r;
+}
 
 // --- biblioteca ---------------------------------------------------------------
 static LtBib *bib;
@@ -617,6 +624,8 @@ static void registrarHistorico(void) {
   ltbib_hist_registrar(b, atual.modo, &atual.it, atual.ultPos, atual.ultDur, (long long)time(NULL));
   legacytube_bib_gravar();
 }
+
+void legacytube_guardar_ponto(void) { if (atual.url[0] && atual.viuAberto) registrarHistorico(); }
 
 void legacytube_sessao_fim(void) {
   if (atual.url[0] && atual.viuAberto) registrarHistorico();

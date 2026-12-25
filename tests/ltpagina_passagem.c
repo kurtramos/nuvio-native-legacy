@@ -27,7 +27,7 @@ enum { MINIASK_LT = 1 };
 
 // --- o player (src/player.c) ---
 static int nivel = PA_LEVE, comVideo, canalSessao, retido, aberto, mini, miniVideo, miniGuia, soAudio, miniFocoBtn;
-static int visivel, soBarra, saindo, pediuSair, scrubbing, scrubToque, aspecto, aspPendente;
+static int visivel, soBarra, saindo, pediuSair, aspecto, aspPendente;
 static int miniPagina, pagArmada, pedPagina, janAtiva, terminou;
 static float entrada, janT;
 static Uint32 janEm, ultimoInput, relogio = 1000;
@@ -52,6 +52,7 @@ static void tex_pressao_reproducao(int a) { (void)a; }
 static void pausao_fechar(void) {}
 static void episodios_fechar(void) {}
 static void posplay_fechar(void) {}
+static void avancoAntesDeSair(void) {}   // ltpagina_estado.sh
 #include "player.h"
 static int player_aberto(void) { return aberto; }
 static int player_quer_sair(void) { return pediuSair; }
@@ -92,13 +93,14 @@ static int pagDedo, proxCheio, naCaixa, acabouCheio, modo = LT_VIDEOS, menuAbert
 static Uint32 proximaCopia, focoRectEm, rel0RectEm;
 static GfxRect focoRect, rel0Rect;
 static char abrindoId[24];
-static int resolvendo, doCelular, cancelados, pedidos;
+static int resolvendo, esperaCat, doCelular, cancelados, pedidos;   // esperaCat: o link chegou, o catalogo do perfil ainda nao
 static LtItem noArItem;
 static int legacytubeui_pagina_aberta(void) { return pag.aberta; }
 static const LtItem *legacytube_item_atual(void) { snprintf(noArItem.id, sizeof noArItem.id, "%s", noPlayer); return &noArItem; }
 static int legacytube_resolvendo(void) { return resolvendo; }
-static int legacytube_abertura_cancelar(void) { if (doCelular) return 0; cancelados++; resolvendo = 0; return 1; }
-static void legacytube_tocar_de(int m, const LtItem *it, int ini) { (void)m; (void)it; (void)ini; if (resolvendo) return; resolvendo = 1; pedidos++; }
+static int legacytube_abrindo(void) { return resolvendo || esperaCat; }
+static int legacytube_abertura_cancelar(void) { if (doCelular) return 0; cancelados++; resolvendo = esperaCat = 0; return 1; }
+static void legacytube_tocar_de(int m, const LtItem *it, int ini) { (void)m; (void)it; (void)ini; if (resolvendo) return; resolvendo = 1; esperaCat = 0; pedidos++; }
 static void legacytube_autoplay_marcar(const char *id) { (void)id; }
 static void ltcom_video(const char *id) { (void)id; }
 static int movel(void) { return 1; }
@@ -161,7 +163,7 @@ static void comecar(void) {
   memset(&pag, 0, sizeof pag);
   tela = TELA_LEGACYTUBE; titulo = lista = 0; aoSair = SAIR_MINI;
   mini = miniPagina = miniVideo = soAudio = aberto = comVideo = janAtiva = terminou = pediuSair = pagArmada = 0;
-  noPlayer[0] = abrindoId[0] = 0; resolvendo = doCelular = cancelados = pedidos = fechou = idas = voltas = perguntas = 0;
+  noPlayer[0] = abrindoId[0] = 0; resolvendo = esperaCat = doCelular = cancelados = pedidos = fechou = idas = voltas = perguntas = 0;
   trailerTentado = trailerAberto = foraDoApp = trailerNoCanto = 0; proxCheio = 0; menuAberto = 0;
   pag.aberta = 1; snprintf(pag.it.id, sizeof pag.it.id, "A");
   pag.nRel = 4;
@@ -233,7 +235,18 @@ int main(void) {
     comecar(); fecharPagina();
     CHECK(cancelados == 0, "sem nada abrindo, VOLTAR nao cancela pedido nenhum (uma troca de qualidade, por exemplo)");
     comecar(); resolvendo = 1; doCelular = 1; tocarItem(&c, 0);
-    CHECK(pedidos == 0 && !abrindoId[0], "um video enviado do celular fica"); }
+    CHECK(pedidos == 0 && !abrindoId[0], "um video enviado do celular fica");
+    // O link de B ja chegou e espera o catalogo do perfil (ate 45 s): ainda da para desistir dele.
+    comecar(); tocarItem(&b, 0); resolvendo = 0; esperaCat = 1; quadros(30);
+    CHECK(!strcmp(abrindoId, "B"), "na espera do catalogo, B ainda esta abrindo (\"%s\")", abrindoId);
+    tocarItem(&b, 0);
+    CHECK(pedidos == 1 && esperaCat, "B de novo na espera: ja vai abrir (%d pedidos)", pedidos);
+    fecharPagina();
+    CHECK(cancelados == 1 && !esperaCat && !abrindoId[0], "VOLTAR na espera: B nao abre por cima da lista (%d)", cancelados);
+    comecar(); tocarItem(&b, 0); resolvendo = 0; esperaCat = 1; quadros(5); tocarItem(&c, 0);
+    CHECK(pedidos == 2 && cancelados == 1 && !strcmp(abrindoId, "C"), "C na espera de B: vale o ultimo (%d pedidos)", pedidos);
+    comecar(); esperaCat = doCelular = 1; tocarItem(&c, 0);
+    CHECK(pedidos == 1 && !strcmp(abrindoId, "C"), "o do celular na espera: o escolhido na TV passa na frente"); }
 
   // 5. O trailer de um titulo e o video do canto usam o mesmo player.
   comecar(); titulo = 1; quadros(20); trailerDesde = relogio; relogio += 5000;

@@ -8,7 +8,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/nuvio-ltpagina-passagem.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 - "$work" <<'PY'
 from pathlib import Path
-import sys
+import re, sys
 def ler(p): return Path(p).read_text(encoding='utf-8').replace('\r\n', '\n')
 def funcao(s, assinatura):
     ini = s.index('\n' + assinatura + '(') + 1
@@ -40,6 +40,7 @@ s = ler('src/legacytubeui.c')
     'void legacytubeui_coberta', 'static void fecharPagina', 'static int noAr', 'static void tocarItem',
     'static void tocarProximo', 'static void seguirVideo', 'static void toquePagina')) +
     '\nstatic void contagem(Uint32 agora) {\n' +
+    re.search(r'\n(  if \(!legacytube_\w+\(\)\) abrindoId\[0\] = 0;)', s).group(1) + '\n' +
     trecho(s, '  if (pag.contaFim && coberta)', 'tocarProximo(1);\n') + '}\n', encoding='utf-8')
 s = ler('src/detail.c')
 cond = trecho(s, '    if (!trailer_aberto() && !trailerTentado', 'ajustes_trailer_auto())')

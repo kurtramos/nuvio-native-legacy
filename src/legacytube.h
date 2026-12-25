@@ -109,6 +109,9 @@ void legacytube_tocar_de(int modo, const LtItem *it, int doInicio);
 // comeco), mesmo fora da tela do LegacyTube.
 void legacytube_tocar_em(const LtItem *it, double pos);
 int  legacytube_resolvendo(void);
+// 1 = um video escolhido ainda vai abrir: o link esta sendo pedido, ou ja chegou e espera o
+// catalogo do perfil (ate 45 s). A outra fonte do video que ja toca nao conta.
+int  legacytube_abrindo(void);
 // Desiste do que esta abrindo (VOLTAR no "Abrindo…", ou outro video escolhido
 // antes de ele chegar): o que o YouTube responder nao toma mais o player. 0 = e
 // um video enviado do celular, que fica.
@@ -179,6 +182,9 @@ void legacytube_bib_recarregar(void);
 // O perfil ou a conta que assistia esta saindo (app.c): o ponto do video que tocava vai para
 // o historico dele agora. No passo seguinte a biblioteca ja seria a de quem entrou.
 void legacytube_sessao_fim(void);
+// O app saiu da tela (Home): o ponto vai para o historico ja, porque la fora o sistema pode
+// fechar o app e o video recomecaria do ultimo ponto gravado.
+void legacytube_guardar_ponto(void);
 // Outra pessoa entrou nesta TV: os videos na memoria vinham dos canais e das buscas da anterior.
 void legacytube_slots_esquecer(void);
 // Nome do arquivo do perfil `p` ("legacytube-p3.txt").

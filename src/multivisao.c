@@ -591,6 +591,8 @@ static void pTocarMenu(int i, int b) { (void)b; if (i >= 0 && i < nMenu) { menuF
 static void pFora(int a, int b) { (void)a; (void)b; menuAberto = 0; }
 
 // --- teclado ----------------------------------------------------------------------------
+// F10: Menu e Guia do controle do Android (NuvioActivity.kt).
+static int teclaMenu(SDL_Keycode k) { return k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10; }
 void mv_evento(const SDL_Event *e) {
   SDL_Keycode k;
   if (!aberto) return;
@@ -600,7 +602,7 @@ void mv_evento(const SDL_Event *e) {
   if (menuAberto) {
     // O KEYUP do OK que abriu o menu (segurado) libera o proximo OK.
     if (e->type != SDL_KEYDOWN) { if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { okDesde = 0; okLongo = 0; } return; }
-    if (nv_tecla_voltar(e)) { if (!e->key.repeat) menuAberto = 0; return; }
+    if (nv_tecla_voltar(e) || teclaMenu(k)) { if (!e->key.repeat) menuAberto = 0; return; }
     if (k == SDLK_UP && menuFoco > 0) menuFoco--;
     else if (k == SDLK_DOWN && menuFoco + 1 < nMenu) menuFoco++;
     // O OK que abriu o menu ainda pode estar afundado: so um OK novo vale.
@@ -628,8 +630,7 @@ void mv_evento(const SDL_Event *e) {
     case SDLK_RIGHT: andar(1, 0); break;
     case SDLK_UP:    andar(0, -1); break;
     case SDLK_DOWN:  andar(0, 1); break;
-    case SDLK_MENU: case SDLK_APPLICATION: abrirMenu(); break;
-    default: break;
+    default: if (teclaMenu(k) && !e->key.repeat) abrirMenu(); break;
   }
 }
 

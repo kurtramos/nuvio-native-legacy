@@ -15,7 +15,7 @@ typedef struct { float x, y, w, h; } GfxRect;
 enum { PA_PARADO = 0, PA_LEVE = 1, PA_RICO = 2 };
 
 static int nivel = PA_RICO, comVideo = 1, canalSessao, retido, aberto, mini, miniVideo, miniGuia, soAudio, miniFocoBtn;
-static int visivel, soBarra, saindo, pediuSair, scrubbing, scrubToque, aspecto, aspPendente, cheiaAvisos;
+static int visivel, soBarra, saindo, pediuSair, aspecto, aspPendente, cheiaAvisos;
 static int miniPagina, pagArmada, pedPagina, janAtiva, qw = 1920, qh = 1080;
 static float entrada, janT;
 static Uint32 janEm, ultimoInput, relogio = 1000;
@@ -42,6 +42,7 @@ static void tex_pressao_reproducao(int a) { (void)a; }
 static void pausao_fechar(void) {}
 static void episodios_fechar(void) {}
 static void posplay_fechar(void) {}
+static void avancoAntesDeSair(void) {}   // ltpagina_estado.sh
 #include "partes.h"
 
 static int falhas;

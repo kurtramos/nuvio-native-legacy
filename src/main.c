@@ -90,6 +90,7 @@
 #include "simklauth.h"
 #include "app.h"
 #include "cast.h"
+#include "legacytube.h"
 #include "audioext.h"
 #include "registro.h"
 #include "desempenho.h"
@@ -2095,6 +2096,7 @@ int main(int argc, char **argv) {
       }
       player_ciclo_evento(e.type);
 #ifdef NV_ANDROID
+      if (e.type == SDL_APP_WILLENTERBACKGROUND) legacytube_guardar_ponto();
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND) androidFundo = 1;
       if (e.type == SDL_APP_DIDENTERBACKGROUND) android_fundo_real();
       else if (e.type == SDL_APP_DIDENTERFOREGROUND || e.type == SDL_APP_WILLENTERFOREGROUND) androidFundo = 0;

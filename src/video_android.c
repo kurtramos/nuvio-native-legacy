@@ -2783,6 +2783,11 @@ void video_bombear(void) {
   }
   if (prontoLoad && pos > 0.5) reconIniciou = 1;
   if (prontoLoad && reconBuscarMs < 0) nv_recon_progresso(&recon, pos);
+  { static Uint32 correDesde;   // ha quanto tempo a imagem corre sem parar
+    Uint32 ag = SDL_GetTicks();
+    if (!prontoLoad || !tocando || bufferando || reconBuscarMs >= 0) correDesde = 0;
+    else if (!correDesde) correDesde = ag ? ag : 1u;
+    else nv_recon_tocou(&recon, ag - correDesde); }
   // O seek do recarregar sai com o player ja tocando.
   if (reconBuscarMs >= 0 && prontoLoad &&
       (video_retomada_inicial_estado() != 0 || tocando || reconPausado)) {

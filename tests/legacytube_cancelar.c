@@ -56,7 +56,8 @@ static void responder(char id) {   // solta a resposta e espera o fio terminar d
 
 int main(void) {
   // Escolheu A, desistiu, e a resposta de A chega depois: nada abre.
-  OK(pedir('A', 0, 0, 0) && pend.resolvendo, "A comeca a abrir");
+  OK(!legacytube_abrindo(), "nada abrindo no comeco");
+  OK(pedir('A', 0, 0, 0) && pend.resolvendo && legacytube_abrindo(), "A comeca a abrir");
   OK(!pedir('B', 0, 0, 0), "com A abrindo, outro pedido espera a vez");
   esperaCatAte = 77;
   OK(legacytube_abertura_cancelar() && !pend.resolvendo && !esperaCatAte, "desistir solta o lugar na hora");
@@ -76,7 +77,8 @@ int main(void) {
   OK(pend.pronto && !strcmp(pend.url, "http://v/C") && !strcmp(pend.it.titulo, "video C"), "C chegou primeiro: A nao escreve por cima");
 
   // Ja tinha chegado, mas ainda nao abriu (perfil carregando): desistir vale tambem.
-  OK(legacytube_abertura_cancelar() && !pend.pronto, "resolvido e ainda na espera: desistir vale");
+  OK(!pend.resolvendo && legacytube_abrindo(), "resolvido e ainda na espera: a tela sabe que ele vai abrir");
+  OK(legacytube_abertura_cancelar() && !pend.pronto && !legacytube_abrindo(), "e desistir vale");
 
   // Um video que falha depois da desistencia nao avisa ninguem; sem ela, avisa.
   pedir('X', 0, 0, 0); legacytube_abertura_cancelar(); responder('X');
@@ -85,6 +87,11 @@ int main(void) {
   OK(pend.falhou && !pend.renovacao && !strcmp(erroTocar, "privado"), "a falha do video escolhido vira aviso");
   pedir('X', 1, 0, 1); responder('X');
   OK(pend.falhou && pend.renovacao, "a da outra fonte de um video que parou, nao");
+
+  // A outra fonte do video que ja toca nao e um video abrindo.
+  pedir('T', 1, 0, 0); responder('T');
+  OK(pend.pronto && pend.troca && !legacytube_abrindo(), "a troca de qualidade nao conta como abrindo");
+  pend.pronto = 0;
 
   // O video enviado do celular fica.
   pedir('P', 0, 1, 0);

@@ -263,7 +263,7 @@ int estatvivo_evento(const SDL_Event *e, int cimaDela) {
     }
     return 1;
   }
-  if (k == SDLK_MENU && !e->key.repeat) { ptEditar(0, 0); return 1; }
+  if ((k == SDLK_MENU || k == SDLK_F10) && !e->key.repeat) { ptEditar(0, 0); return 1; }   // F10 = Menu no Android
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE) {
     if (fixado) aberto = 0;
     else estatvivo_fechar();

@@ -583,8 +583,11 @@ static void tocarItem(const LtItem *it, int doInicio) {
     else { abrirPagina(&c); armarCaixa(1); ok = player_para_pagina(); }
     if (ok) { if (doInicio) video_buscar(0.0); return; }
   }
-  // Outro ainda estava abrindo: vale o ultimo escolhido.
-  if (legacytube_resolvendo() && (!strcmp(abrindoId, c.id) || !legacytube_abertura_cancelar())) return;
+  // Outro ainda estava abrindo: vale o ultimo escolhido (o enviado do celular, so ate o link chegar).
+  if (legacytube_abrindo()) {
+    if (!strcmp(abrindoId, c.id)) return;
+    if (!legacytube_abertura_cancelar() && legacytube_resolvendo()) return;
+  }
   // LegacyTube: a pagina do video, e ele toca nela. Com outro video na caixa, a
   // pagina e ele ficam ate o novo estar pronto (seguirVideo). Item ao vivo
   // tambem tem pagina: os botoes valem para ele.
@@ -747,7 +750,8 @@ static void eventoMenu(const SDL_KeyboardEvent *k) {
     case SDLK_UP: if (menuFoco > 0) menuFoco--; break;
     case SDLK_DOWN: if (menuFoco < menuN - 1) menuFoco++; break;
     case SDLK_RETURN: case SDLK_KP_ENTER: executarAcao(menuAcoes[menuFoco]); break;
-    case SDLK_LEFT: case SDLK_AC_BACK: case SDLK_ESCAPE: case SDLK_BACKSPACE: menuAberto = 0; break;
+    case SDLK_LEFT: case SDLK_AC_BACK: case SDLK_ESCAPE: case SDLK_BACKSPACE:
+    case SDLK_MENU: case SDLK_APPLICATION: case SDLK_F10: menuAberto = 0; break;
     default: break;
   }
 }
@@ -998,7 +1002,7 @@ static void eventoConteudo(SDL_Keycode k) {
 // O video na caixa desta pagina agora (o player em tela cheia nao conta).
 static int tocandoNaPagina(void) { return pag.aberta && player_mini_pagina_ativo() && legacytube_tocando(); }
 // Abrindo um video que nao e o da pagina (a pessoa escolheu outro enquanto este toca).
-static int abrindoOutro(void) { return abrindoId[0] && legacytube_resolvendo() && strcmp(abrindoId, pag.it.id); }
+static int abrindoOutro(void) { return abrindoId[0] && legacytube_abrindo() && strcmp(abrindoId, pag.it.id); }
 
 // --- pagina do video: acoes -------------------------------------------------------
 // Os botoes que CABEM na linha; os outros moram no "..." (abrirMenuPagina), e
@@ -1314,7 +1318,8 @@ void legacytubeui_evento(const SDL_Event *e) {
   if (e->key.repeat && (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER)) return;
   focoInicial = 0;
   if (menuAberto) { eventoMenu(&e->key); return; }
-  if (e->key.keysym.sym == SDLK_MENU || e->key.keysym.sym == SDLK_APPLICATION) {
+  // F10 = a tecla Menu do Android; so chega aqui com o video na caixa (sem ele, abre o guia: app.c).
+  if (e->key.keysym.sym == SDLK_MENU || e->key.keysym.sym == SDLK_APPLICATION || e->key.keysym.sym == SDLK_F10) {
     abrirMenu(itemFocado());
     return;
   }
@@ -1746,7 +1751,7 @@ static void seguirVideo(Uint32 agora) {
   static Uint32 paradoEm;
   if (player_aberto()) { naCaixa = 0; proxCheio = 0; }
   else if (player_mini_pagina_ativo()) naCaixa = 1;
-  if (legacytube_resolvendo()) paradoEm = 0;
+  if (legacytube_abrindo()) paradoEm = 0;
   else if (!paradoEm) paradoEm = agora ? agora : 1u;
   else if (agora - paradoEm > 1500u) proxCheio = 0;   // o proximo nao abriu
   armarCaixa(pag.aberta && !coberta && !proxCheio && modo == LT_VIDEOS);
@@ -1826,11 +1831,11 @@ void legacytubeui_atualizar(float dt, Uint32 agora) {
     }
   }
   if (ctxhold_passo(&hold, agora, 1)) { if (abrirMenu(itemFocado())) ctxhold_cancelar(&hold); }
-  if (!legacytube_resolvendo()) abrindoId[0] = 0;
+  if (!legacytube_abrindo()) abrindoId[0] = 0;   // ate ele comecar: antes disso, VOLTAR desiste dele
   // REPRODUCAO AUTOMATICA: o video da pagina acabou no fim.
   { char id[24];
     if (legacytube_terminou(id, sizeof id) && pag.aberta && !strcmp(id, pag.it.id) &&
-        ajustes_lt_autoplay() && pag.nRel > 0 && !menuAberto && !legacytube_resolvendo()) {
+        ajustes_lt_autoplay() && pag.nRel > 0 && !menuAberto && !legacytube_abrindo()) {
       pag.contaFim = agora + CONTA_MS;
       acabouCheio = !naCaixa;
     } }
@@ -2110,7 +2115,7 @@ static void cartao(float x, float y, float cw, const LtItem *it, float prog, int
   }
   if (!it->vivo) barraVisto(capa, prog, 14.0f);
   // Abrindo este: veu e o anel do app em cima da capa.
-  if (abrindoId[0] && !strcmp(abrindoId, it->id) && legacytube_resolvendo()) {
+  if (abrindoId[0] && !strcmp(abrindoId, it->id) && legacytube_abrindo()) {
     gfx_cor(capa, raio, 0.0f, 0.0f, 0.0f, 0.55f);
     plrui_anel(capa.x + capa.w * 0.5f, capa.y + capa.h * 0.5f, fminf(64.0f, capa.h * 0.4f), 0, agoraQuadro, 1.0f);
   }
@@ -2521,7 +2526,7 @@ static void desenharHeroi(const Secao *s, float y, int foco) {
         bx += w1;
       } }
     // Abrindo o video do destaque: o anel do app ao lado dos botoes.
-    if (abrindoId[0] && !strcmp(abrindoId, it->id) && legacytube_resolvendo() && bx + 80.0f < xDirConteudo())
+    if (abrindoId[0] && !strcmp(abrindoId, it->id) && legacytube_abrindo() && bx + 80.0f < xDirConteudo())
       plrui_anel(bx + 52.0f, by + BOTAO_H_PRIMARIO * 0.5f, 48.0f, 0, agoraQuadro, aTxt);
     // OS PONTOS: o ativo estica (mola). Deitado, depois dos botoes; em pe, no
     // pe da faixa. Tocar passa para o proximo.
@@ -2781,7 +2786,7 @@ static void itemSeguir(GfxRect ln, int i, int f, float a) {
   float thW = seguirThW(ln.w), thH = thW * 9.0f / 16.0f;
   GfxRect th = { ln.x + 12.0f, ln.y + (ln.h - thH) * 0.5f, thW, thH };
   float tx = th.x + th.w + 18.0f, tw = ln.x + ln.w - tx - 12.0f, og = gfx_opacidade_grupo;
-  int abrindo = abrindoId[0] && legacytube_resolvendo() && !strcmp(abrindoId, it->id);
+  int abrindo = abrindoId[0] && legacytube_abrindo() && !strcmp(abrindoId, it->id);
   char dur[24], meta[200];
   if (a <= 0.01f) return;
   gfx_opacidade_grupo = og * a;
@@ -3309,7 +3314,7 @@ static void caixaPorCima(GfxRect c, float raio, const LtItem *it) {
 static void desenharCaixa(const PagGeo *g) {
   const LtItem *it = &pag.it;
   int toca = tocandoNaPagina(), anda = player_janela_animando(NULL, NULL, NULL, NULL);
-  int abrindo = legacytube_resolvendo() && !strcmp(abrindoId, it->id);
+  int abrindo = legacytube_abrindo() && !strcmp(abrindoId, it->id);
   GfxRect alvo = g->box, capa;
   // A CAPA VOA do item tocado ate aqui (VOO_MS, saida cubica).
   float t = pag.vooDe.w > 0.0f && !toca ? pa_entrada(pag.vooEm, 0.0f, VOO_MS, agoraQuadro) : 1.0f, raio;
