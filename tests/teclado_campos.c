@@ -156,12 +156,22 @@ static void buscaComecar(int a) { (void)a; }
 static int buscaEstado; static char buscaTexto[TECLADO_MAX + 1]; static ToqueRolagem toqueBusca;
 enum { POP_NADA }; static int tecladoPara, pop;
 static const char *recomenda_minha_exibicao(void) { return ""; }
+enum { AJ_JF_ENTRAR = 1, AJ_EM_ENTRAR }; static int stCampo;
+static char jfUsuario[64], entrouComo[64], entrouSenha[160]; static int entradas;
+static void entrou(const char *u, char *s) { snprintf(entrouComo, sizeof entrouComo, "%s", u); snprintf(entrouSenha, sizeof entrouSenha, "%s", s); entradas++; }
+static void jellyfin_entrar_senha(const char *u, char *s) { entrou(u, s); }
+static void emby_entrar_senha(const char *u, char *s) { entrou(u, s); }
 #include "campos.inc"
 
 static void quadro(void) { relogio += 16; nAlvo = 0; if (teclado_aberto()) teclado_atualizar(0.016f, relogio); celb_atualizar(0.016f); if (teclado_aberto()) teclado_desenhar(relogio); }
 static void quadros(int k) { while (k-- > 0) quadro(); }
 // A pessoa escreve no teclado do Android e aperta Concluir. O que ficou no campo.
 static const char *digita(const char *s) { snprintf(doAndroid, sizeof doAndroid, "%s", s); temAndroid = 1; quadros(2); return teclado_texto(); }
+static void aperta(SDL_Keycode k) {
+  SDL_Event e; memset(&e, 0, sizeof e);
+  e.type = SDL_KEYDOWN; e.key.type = SDL_KEYDOWN; e.key.keysym.sym = k; teclado_evento(&e);
+  e.type = SDL_KEYUP; e.key.type = SDL_KEYUP; teclado_evento(&e); quadros(2);
+}
 static int achados(const char *s) {
   int v[4];
   arAtBusca(0, 0); digita(s); arenaLer();
@@ -251,8 +261,30 @@ int main(void) {
   PROVA(!strcmp(srvUrlBuf, "http://music.example.com:4533/rest"), "Meu servidor: \"%s\"", srvUrlBuf);
   ptSrvCampo(1, 0); digita("João da Silva"); servidorLer();
   PROVA(!strcmp(srvUserBuf, "João da Silva"), "Meu servidor, usuario: \"%s\"", srvUserBuf);
+  ptSrvCampo(1, 0); digita("Maria "); servidorLer();   // o espaco que o Android poe depois da sugestao
+  PROVA(!strcmp(srvUserBuf, "Maria"), "Meu servidor, usuario: \"%s\"", srvUserBuf);
   ptSrvCampo(2, 0); digita("uma senha "); servidorLer();
   PROVA(!strcmp(srvPassBuf, "uma senha "), "Meu servidor, senha: \"%s\"", srvPassBuf);   // a senha fica como foi digitada
+
+  //    Jellyfin e Emby: usuario e senha chegam inteiros, com todos os sinais; a senha pode ser vazia.
+  { static const struct { const char *u, *uFica, *s; } J[] = { { "Maria ", "Maria", "Casa(2024) " }, { "O'Brien", "O'Brien", "a,b;c:d" },
+      { "Jo\xc3\xa3o Silva", "Jo\xc3\xa3o Silva", " !\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`{|}~" } };
+    for (stCampo = AJ_JF_ENTRAR; stCampo <= AJ_EM_ENTRAR; stCampo++) for (size_t k = 0; k < sizeof J / sizeof *J; k++) {
+      entradas = 0; teclado_abrir_com("Usuario", "", 64, JF_ALFA_SENHA, NULL); teclado_aceitar_utf8(1);
+      digita(J[k].u); jfLer();
+      PROVA(teclado_aberto() && !entradas, "servidor %d: a senha nao abriu depois do usuario", stCampo);
+      digita(J[k].s); jfLer();
+      PROVA(entradas == 1 && !strcmp(entrouComo, J[k].uFica) && !strcmp(entrouSenha, J[k].s), "servidor %d: entrou %d vez(es) como \"%s\" com \"%s\"", stCampo, entradas, entrouComo, entrouSenha);
+    }
+    //  Sem senha: um fim vazio do teclado do Android nao entra (e um OK que sobrou); o Concluir do cartao entra.
+    stCampo = AJ_EM_ENTRAR; entradas = 0; teclado_abrir_com("Usuario", "", 64, JF_ALFA_SENHA, NULL); teclado_aceitar_utf8(1);
+    digita("Maria"); jfLer(); digita(""); jfLer();
+    PROVA(teclado_aberto() && !entradas, "um OK antes do teclado do Android entrou com a senha vazia");
+    for (int k = 0; k < 16; k++) aperta(k < 12 ? SDLK_DOWN : SDLK_RIGHT);
+    aperta(SDLK_RETURN); jfLer();
+    PROVA(entradas == 1 && !strcmp(entrouComo, "Maria") && !entrouSenha[0], "sem senha: entrou %d vez(es) como \"%s\"", entradas, entrouComo);
+    if (teclado_aberto()) aperta(SDLK_ESCAPE);
+    jfUsuario[0] = 0; stCampo = 0; }
 
   // 5. NOMES COM ACENTO.
   buscaAbrir();

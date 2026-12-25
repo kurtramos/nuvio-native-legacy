@@ -28,6 +28,11 @@ bloco() { awk -v ini="$2" -v fim="$3" 'index($0, ini) == 1 { on = 1 } on { print
   echo 'static void servidorLer(void) {'
   bloco lmstudio_ui.c '  if ((buscando || srvCampoEdit >= 0) && !teclado_aberto()) {' '  }'
   echo '}'
+  # Entrar no Jellyfin ou no Emby: usuario, depois senha, no mesmo campo de Ajustes.
+  awk '/^static const char \*JF_ALFA_SENHA/ { on = 1 } on { print } on && /;$/ { exit }' "$FONTES/ajustes.c"
+  echo 'static void jfLer(void) { int r = teclado_resultado(); if (r == TECLADO_PRONTO) { if (0) ;'
+  awk 'index($0, "      else if ((stCampo == AJ_JF_ENTRAR") == 1 { on = 1 } on { print } on && /memset\(jfUsuario, 0/ { exit }' "$FONTES/ajustes.c"
+  echo '} } (void)r; }'
   corta guia.c 'static void buscaAbrir(void) {'
   grep '^static const char \*ALFA_NOME\|^#define SP_NOME_LETRAS\|^enum { TK_NADA' "$FONTES/salvospainel.c"
   corta salvospainel.c 'static void tecladoNome(int para, const char *inicial) {'

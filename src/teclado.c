@@ -980,7 +980,9 @@ static void teclado_atualizar_(float dt, Uint32 agora) {
       if (!teTelefoneIme()) definirDoSistema(t);
       // "Concluir" no teclado da TV e o "pronto" da modal; o fim da FALA nao —
       // a pessoa confere o que o reconhecedor entendeu antes de enviar.
-      if (r == ST_FIM && !voz && (n > 0 || confirmarVazio)) fechar(TECLADO_PRONTO);
+      // Senha vazia so pelo "Concluir" do cartao: o Android manda este fim, vazio, com um OK
+      // apertado antes de o teclado dele aparecer.
+      if (r == ST_FIM && !voz && (n > 0 || (confirmarVazio && !ehSenha))) fechar(TECLADO_PRONTO);
     }
     // .tpk com "Teclado: Do sistema": Voltar no teclado da Samsung fecha a modal,
     // em vez de mostrar a grade do app (que nesse ajuste fica desligada).

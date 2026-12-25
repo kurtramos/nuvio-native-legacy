@@ -3201,7 +3201,7 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
     if (teclado_resultado() == TECLADO_PRONTO) {
       const char *t = teclado_texto();
       if (srvCampoEdit == 0) teclado_texto_aparado(srvUrlBuf, sizeof srvUrlBuf);
-      else if (srvCampoEdit == 1) snprintf(srvUserBuf, sizeof srvUserBuf, "%s", t);
+      else if (srvCampoEdit == 1) teclado_texto_aparado(srvUserBuf, sizeof srvUserBuf);
       else if (srvCampoEdit == 2) snprintf(srvPassBuf, sizeof srvPassBuf, "%s", t);
       else if (buscando && t[0]) {
         snprintf(buscaTxt, sizeof buscaTxt, "%s", t);

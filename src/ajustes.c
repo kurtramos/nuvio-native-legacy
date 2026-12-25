@@ -1697,9 +1697,11 @@ static const char *XT_ALFA_CONTA =
 // Endereco do Jellyfin: esquema e prefixo de proxy reverso (https://x/jellyfin).
 static const char *JF_ALFA_URL =
   "abcdefghijklmnopqrstuvwxyz0123456789.:-/_";
-// Senha do Jellyfin: o servidor aceita espaco.
+// Usuario e senha do Jellyfin e do Emby: o que a pessoa criou no servidor, entao todo o ASCII
+// imprimivel com espaco, como a senha do login. O sinal de fora sumia sem aviso ("Casa(2024)").
 static const char *JF_ALFA_SENHA =
-  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-@!#$%&*+=?/ ";
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+  "._-@!#$%&*+=?/ ,;:'\"()[]{}<>^~`|\\";
 
 static const char *V_MANTER_PRAZO[] = { "2 min", "5 min", "10 min", "30 min", "Sem limite" };
 static const char *V_AMIGOS_ESTILO[] = { "Feed de cartões", "Ao vivo em destaque", "Histórias com cartaz", "Faixa de presença", "Cartaz primeiro", "Rostos clássicos" };
@@ -12188,6 +12190,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
           teclado_tipo(TECLADO_TIPO_SENHA);
           teclado_mascarar(1);
           teclado_aceitar_utf8(1);
+          teclado_permitir_vazio(1);   // a home server may have users without a password
           r = TECLADO_NADA;   // stay on this field: next result is the password
         }
       } else if ((stCampo == AJ_JF_ENTRAR || stCampo == AJ_EM_ENTRAR) && jfUsuario[0]) {
