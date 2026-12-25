@@ -1821,7 +1821,7 @@ static void desenhaArteAusente(GfxRect r, float raio, const CatItem *item,
                      centro - estado.h * 0.5f - (item && item->titulo[0] ? 8.0f : 0.0f),
                      alpha * 0.9f);
   if (item && item->titulo[0]) {
-    TxtLinha nome = txt_linha_corta(TXT_MINI, item->titulo,
+    TxtLinha nome = txt_linha_corta_cru(TXT_MINI, item->titulo,
                                     160, 165, 178, 255, r.w - 32.0f);
     txt_desenhar_alpha(nome, r.x + (r.w - nome.w) * 0.5f,
                        centro + 12.0f, alpha * 0.78f);
@@ -1835,7 +1835,7 @@ static void desenhaCarregando(GfxRect r, float raio, const CatItem *item) {
   gfx_esqueleto(r, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                 NV_COR_ESQUELETO_B, 1.0f);
   if (item && item->titulo[0]) {
-    TxtLinha nome = txt_linha_corta(TXT_MINI, item->titulo,
+    TxtLinha nome = txt_linha_corta_cru(TXT_MINI, item->titulo,
                                     160, 165, 178, 255, r.w - 32.0f);
     txt_desenhar_alpha(nome, r.x + (r.w - nome.w) * 0.5f,
                        r.y + (r.h - nome.h) * 0.5f, 0.78f);
@@ -6293,7 +6293,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
       gfx_rect((GfxRect){x, 120 + 120 - h, w, h}, t, GFX_TEXTO,
                0, 0, 0, 0, 1, 1, 1, aTexto);
     } else if (ci) {
-      txt_desenhar_alpha(txt_linha_corta(TXT_TITULO3, ci->titulo,
+      txt_desenhar_alpha(txt_linha_corta_cru(TXT_TITULO3, ci->titulo,
                          243, 242, 239, 255, 430), x, 120, aTexto);
     }
     return base;
@@ -6346,7 +6346,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
   // recolhe o espaco — o que esta embaixo sobe, sem buraco.
   const char *sinopse = (ci && ci->sinopse[0] && ajustes_hero_sinopse() && !layout_desktop_ativo()) ? ci->sinopse : "";
 
-  float hSin = sinopse[0] ? txt_bloco_corta(heroSinEstilo(), sinopse, 255, 255, 255, -1, 0,
+  float hSin = sinopse[0] ? txt_bloco_corta_cru(heroSinEstilo(), sinopse, 255, 255, 255, -1, 0,
                                             sinW, heroSinEntrelinha(), 0.0f, sinLinhas)
                           : 0.0f;
 
@@ -6399,7 +6399,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
   int mostraNomeLogo = heroNomeLogo(ci, urlLogo && tex_falhou(urlLogo) ? NULL : urlLogo,
                                     tlogo != 0, desc_tmdb_idioma());
   int caption = mostraNomeLogo && urlLogo && !tex_falhou(urlLogo) && ci && ci->titulo[0];
-  float captionH = caption ? txt_bloco_corta(heroMetaEstilo(), ci->titulo, 255, 255, 255,
+  float captionH = caption ? txt_bloco_corta_cru(heroMetaEstilo(), ci->titulo, 255, 255, 255,
                                             -1, 0, sinW, heroMetaLinha(), 0, 1) : 0;
   // Padrão has a shorter banner: fit the logo into the measured remaining
   // space when every real information line exists, including a caption.
@@ -6421,7 +6421,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
     // Keep the enlarged block above the same row boundary and below the header.
     while (copy.logo + copy.logoHeight - minTop < logoH && sinopse[0] && sinLinhas > 1) {
       sinLinhas--;
-      hSin = txt_bloco_corta(heroSinEstilo(), sinopse, 255, 255, 255, -1, 0,
+      hSin = txt_bloco_corta_cru(heroSinEstilo(), sinopse, 255, 255, 255, -1, 0,
                              sinW, heroSinEntrelinha(), 0, sinLinhas);
       hSin += txt_linha(heroSinEstilo(), "Ag", 255, 255, 255, 255).h - heroSinEntrelinha();
       copy = heroCopyLayout(base, hSin, metaLinha[0] != 0, temSec,
@@ -6434,7 +6434,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
     // sinopse perde linhas, depois a linha de amigos.
     float minLogo = 88.0f;
     if (!tlogo && mostraNomeLogo && ci && ci->titulo[0])
-      minLogo = (float)txt_linha_corta(TXT_TITULO1, ci->titulo, 255, 255, 255, 255, maxWLogo).h;
+      minLogo = (float)txt_linha_corta_cru(TXT_TITULO1, ci->titulo, 255, 255, 255, 255, maxWLogo).h;
     while (copy.logo + copy.logoHeight - minTop < minLogo && (hSin > 0.0f || friendsH > 0.0f)) {
       if (hSin > 0.0f) hSin = fmaxf(0.0f, hSin - heroSinEntrelinha());
       else friendsH = 0.0f, temAmigos = 0;
@@ -6449,7 +6449,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
   if (heroCompactoTelefone()) {
     float minLogo = 48.0f;
     if (!tlogo && mostraNomeLogo && ci && ci->titulo[0]) {
-      tituloTelefone = txt_linha_corta(TXT_TITULO2, ci->titulo, 255, 255, 255, 255, maxWLogo);
+      tituloTelefone = txt_linha_corta_cru(TXT_TITULO2, ci->titulo, 255, 255, 255, 255, maxWLogo);
       minLogo = (float)tituloTelefone.h;
     }
     minTop = 132.0f;
@@ -6506,12 +6506,12 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
     // basta, e o texto aparece quando o dado chegar.
     if (ci && ci->titulo[0]) {
       TxtLinha tit = heroCompactoTelefone() ? tituloTelefone
-                   : txt_linha_corta(TXT_TITULO1, ci->titulo, 255, 255, 255, 255, maxWLogo);
+                   : txt_linha_corta_cru(TXT_TITULO1, ci->titulo, 255, 255, 255, 255, maxWLogo);
       txt_desenhar_alpha(tit, x, logoY + logoH - (float)tit.h,
                          aTexto * (1.0f - cin));
       // Sem logo, o nome pequeno entra embaixo (o mesmo do detalhe).
       if (cin > 0.005f) {
-        TxtLinha t2 = txt_linha_corta(TXT_TITULO2, ci->titulo, 255, 255, 255, 255,
+        TxtLinha t2 = txt_linha_corta_cru(TXT_TITULO2, ci->titulo, 255, 255, 255, 255,
                                       NV_DETW_LOGO_MAXW * 0.5f);
         txt_desenhar_alpha(t2, x, trailercinema_base() - t2.h, ajustes_esconder_logo_trailer() ? 0.0f : aTexto * cin);
       }
@@ -6519,7 +6519,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
   }
 
   if (caption && aCopy > 0.004f)
-    txt_bloco_corta(heroMetaEstilo(), ci->titulo, 255, 255, 255, x, copy.caption,
+    txt_bloco_corta_cru(heroMetaEstilo(), ci->titulo, 255, 255, 255, x, copy.caption,
                     sinW, heroMetaLinha(), aCopy, 1);
 
   if (temAmigos && aCopy > 0.004f) {
@@ -6585,7 +6585,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
   }
 
   if (sinopse[0] && (!(heroCompactoTelefone() || vitTeto > 0.0f) || hSin > 0.0f) && aCopy > 0.004f)
-    txt_bloco_corta(heroSinEstilo(), sinopse, 255, 255, 255, x, ySin, sinW,
+    txt_bloco_corta_cru(heroSinEstilo(), sinopse, 255, 255, 255, x, ySin, sinW,
                     heroSinEntrelinha(), aCopy, sinLinhas);
   return copy.action;
 }
@@ -6742,7 +6742,7 @@ static void desenhaCopiaRetrato(const CatItem *ci, int principal, float cx, floa
     gfx_rect((GfxRect){ cx - w * 0.5f, baseLogo - h, w, h }, tlogo,
              tex_marca_escura(urlLogo) ? GFX_MARCA : GFX_TEXTO, 0, 0, 0, 0, 1, 1, 1, aLogo);
   } else if (ci->titulo[0]) {
-    TxtLinha tit = txt_linha_corta(TXT_TITULO2, ci->titulo, 255, 255, 255, 255, pw);
+    TxtLinha tit = txt_linha_corta_cru(TXT_TITULO2, ci->titulo, 255, 255, 255, 255, pw);
     txt_desenhar_alpha(tit, cx - tit.w * 0.5f, baseLogo - (float)tit.h, aLogo);
   }
   if (a <= 0.004f) return;
@@ -7027,7 +7027,7 @@ static void desenhaPalcoItem(const CatItem *item, float a) {
     gfx_rect((GfxRect){ centro ? lx + (lw - wL) * 0.5f : lx, meio ? ly + (lh - hL) * 0.5f : ly + lh - hL, wL, hL },
              tl, tex_marca_escura(uL) ? GFX_MARCA : GFX_TEXTO, 0, 0, 0, 0, 1, 1, 1, a);
   } else if (item->titulo[0]) {
-    TxtLinha t = txt_linha_corta(TXT_ILHA_TITULO, item->titulo, 255, 255, 255, 255, lw);
+    TxtLinha t = txt_linha_corta_cru(TXT_ILHA_TITULO, item->titulo, 255, 255, 255, 255, lw);
     txt_desenhar_alpha(t, centro ? lx + (lw - t.w) * 0.5f : lx, ly + lh - t.h, a);
   }
   if (m == PALCO_CORTINA && item->sinopse[0]) {
@@ -7270,7 +7270,7 @@ static void desenhaHero(Uint32 agora, float saida) {
         int director=!strcasecmp(folder->group,"Directors");
         const char *section=director?"DIRETORES":!strcmp(folder->group,"Streaming")?"STREAMING":!strcmp(folder->group,"Themes")?"TEMAS":!strcmp(folder->group,"Genres")?"GÊNEROS":"COLEÇÕES";
         if(details) txt_desenhar_alpha(txt_linha(TXT_HERO_META,section,190,193,200,255),x,122,a);
-        txt_bloco(TXT_TITULO1,folder->title,244,243,247,x,183,homeTextoLargura(860),72,a,2);
+        txt_bloco_cru(TXT_TITULO1,folder->title,244,243,247,x,183,homeTextoLargura(860),72,a,2);
         if(details) {
           char caption[160];
           snprintf(caption,sizeof caption,"%s  ·  %d %s",i18n(director?"Filmografia":"Seleção de cinema e séries"),folder->nSources,i18n(folder->nSources==1?"lista":"listas"));
@@ -9130,7 +9130,7 @@ static void desenhaPosterGrande(const CatItem *ci, const char *caminho,
   // tinham o mesmo peso visual e um vao de 46 px entre elas.
   y = py + h - pad - 28.0f * (float)linhas;
   if (!semMeta && ci->sinopse[0])
-    txt_bloco_corta(TXT_M6_CORPO, ci->sinopse, sr, sg, sb,
+    txt_bloco_corta_cru(TXT_M6_CORPO, ci->sinopse, sr, sg, sb,
                     px + pad, y, w - pad * 2.0f, 28.0f, 0.72f * a, linhas);
   // Linha de meta: o genero ("Filme · Terror · Suspense") e, ao lado, o selo da
   // classificacao — o mesmo chip do card aberto (desenhaFaixaAberta), na tinta.
@@ -9174,7 +9174,7 @@ static void desenhaPosterGrande(const CatItem *ci, const char *caminho,
                0, 0, 0, 0.0f, 1, 1, 1, a);
       gfx_tex_aspect_atual = 0.0f;
     } else if (ci->titulo[0]) {
-      TxtLinha lt = txt_linha_corta(TXT_CW_TITULO, ci->titulo, tr, tg, tb, 255,
+      TxtLinha lt = txt_linha_corta_cru(TXT_CW_TITULO, ci->titulo, tr, tg, tb, 255,
                                     w - pad * 2.0f);
       txt_desenhar_alpha(lt, px + pad, yLogo - lt.h, a);
     }
@@ -9426,11 +9426,11 @@ static void desenhaRotuloCard(const CatItem *cItem, TipoFileira tipo, int deitad
                    tex_marca_escura(uL) ? GFX_MARCA : GFX_TEXTO, 0, 0, 0, 0.0f, 1, 1, 1, 1.0f);
           return;
         }
-        TxtLinha tt = txt_linha_corta(TXT_DET_BOTAO, nome, 245, 246, 250, 255, maxW);
+        TxtLinha tt = txt_linha_corta_cru(TXT_DET_BOTAO, nome, 245, 246, 250, 255, maxW);
         txt_desenhar_alpha(tt, bx, py + h - base - tt.h, 0.98f);
         return;
       }
-      TxtLinha tn = txt_linha_corta(larga ? TXT_BODY : TXT_CAPTION, nome,
+      TxtLinha tn = txt_linha_corta_cru(larga ? TXT_BODY : TXT_CAPTION, nome,
                                     245, 246, 250, 255, maxW);
       if (sub) {
         TxtLinha ts = txt_linha_corta(larga ? TXT_CAPTION2 : TXT_MINI, sub,
@@ -9459,7 +9459,7 @@ static void desenhaRotuloCard(const CatItem *cItem, TipoFileira tipo, int deitad
       float maxW = w - NV_POSTER_COPY_PADX * 2.0f;
       // 16/500 e 13/400 rgba(255,255,255,.7) — os corpos de
       // .home-poster-title e .home-poster-subtitle.
-      TxtLinha tn = txt_linha_corta(TXT_CAPTION2, nome, 245, 246, 250, 255, maxW);
+      TxtLinha tn = txt_linha_corta_cru(TXT_CAPTION2, nome, 245, 246, 250, 255, maxW);
       txt_desenhar_alpha(tn, bx, by, 0.98f);
       if (sub) {
         TxtLinha ts = txt_linha_corta(TXT_MINI, sub, 255, 255, 255, 255, maxW);
@@ -9524,7 +9524,7 @@ static void desenhaEditorialCard(const CatItem *cItem, TipoFileira tipo, float p
   // 14/12/2026). A meta e a logo sobem o que ela ocupa.
   if (tipo == FILEIRA_DESTAQUE_QUADRADO && layoutHome() == HOME_LAYOUT_DINAMICA &&
       !semMeta && ci && ci->sinopse[0]) {
-    TxtLinha ts = txt_linha_corta(TXT_M6_CORPO, ci->sinopse, 218, 222, 232, 255, w - pad * 2);
+    TxtLinha ts = txt_linha_corta_cru(TXT_M6_CORPO, ci->sinopse, 218, 222, 232, 255, w - pad * 2);
     txt_desenhar_alpha(ts, px + pad, base - ts.h, 0.72f);
     base -= ts.h + 8.0f;
   }
@@ -9547,7 +9547,7 @@ static void desenhaEditorialCard(const CatItem *cItem, TipoFileira tipo, float p
     { GfxModo m = tex_marca_escura(urlCl) ? GFX_MARCA : GFX_TEXTO;
     gfx_rect(rl, tlogo, m, 0, 0, 0, 0.0f, 1, 1, 1, 1.0f); }
   } else if (nome) {
-    TxtLinha tn = txt_linha_corta(orig ? TXT_TITULO3 : TXT_CW_TITULO, nome,
+    TxtLinha tn = txt_linha_corta_cru(orig ? TXT_TITULO3 : TXT_CW_TITULO, nome,
                                   245, 246, 249, 255, w - pad*2);
     hTit = (float)tn.h;
     txt_desenhar(tn, px + pad, yMeta - hTit - (orig ? 6.0f : 10.0f));
@@ -9737,7 +9737,7 @@ static void desenhaRedonda(const CatItem *ci, GLuint t, const char *caminho,
   if (!nome && ci) nome = ci->titulo;
   if (nome && nome[0]) {
     // Keep truncation and baseline fixed while the shared focus spring grows the photo.
-    TxtLinha tn = txt_linha_corta(TXT_CAPTION2, nome, 245, 246, 250, 255, base.w);
+    TxtLinha tn = txt_linha_corta_cru(TXT_CAPTION2, nome, 245, 246, 250, 255, base.w);
     txt_desenhar_alpha(tn, base.x + (base.w - tn.w) * .5f,
                       base.y + base.h + NV_POSTER_COPY_PADT,
                       .65f + .33f * anim_clamp(f, 0, 1));
@@ -9824,7 +9824,7 @@ static void desenhaHeroiCard(const CatItem *ci, int completo, const char *texto,
     gfx_rect((GfxRect){px + pad, base - hL, wL, hL}, tl,
              tex_marca_escura(urlL) ? GFX_MARCA : GFX_TEXTO, 0,0,0,0,1,1,1,1);
   } else if (ci && ci->titulo[0]) {
-    TxtLinha tn = txt_linha_corta(TXT_TITULO3, ci->titulo, 245,246,249,255,tw);
+    TxtLinha tn = txt_linha_corta_cru(TXT_TITULO3, ci->titulo, 245,246,249,255,tw);
     txt_desenhar(tn, px + pad, base - tn.h);
   }
 }
@@ -11535,11 +11535,11 @@ static void home_desenhar_(Uint32 agora) {
             txt_desenhar(nome,tx,conteudoTopo);
             TxtLinha acao=txt_linha_corta(TXT_MINI,cItem->socialAcao[0]?i18n(cItem->socialAcao):cItem->provNome,181,185,196,255,tw);
             txt_desenhar(acao,tx,conteudoTopo+38.0f);
-            TxtLinha titulo=txt_linha_corta(TXT_CW_META,cItem->titulo,228,231,239,255,tw);
+            TxtLinha titulo=txt_linha_corta_cru(TXT_CW_META,cItem->titulo,228,231,239,255,tw);
             txt_desenhar(titulo,tx,conteudoTopo+92.0f);
             TxtLinha ep=txt_linha_corta(TXT_MINI,(cItem->temporada||!strcmp(cItem->tipo,"series"))?cItem->direcao:i18n("Filme"),181,185,196,255,tw);
             txt_desenhar(ep,tx,conteudoTopo+130.0f);
-            TxtLinha fonte=txt_linha_corta(TXT_MINI,cItem->provNome[0]?cItem->provNome:"Trakt",155,161,174,255,tw);
+            TxtLinha fonte=txt_linha_corta_cru(TXT_MINI,cItem->provNome[0]?cItem->provNome:"Trakt",155,161,174,255,tw);
             txt_desenhar(fonte,tx,conteudoBase-14.0f);
             if(f>.1f){TxtLinha ver=txt_linha(TXT_MINI,"Ver perfil",235,237,244,255);txt_desenhar_alpha(ver,tx,conteudoBase-40.0f,f);}
             continue;

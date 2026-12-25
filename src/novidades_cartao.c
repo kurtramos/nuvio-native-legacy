@@ -933,7 +933,7 @@ static float novTelefoneConteudo(float x, float y, float w, float a) {
       float qx = x0 + (i % cols) * (lado + 24), qy = y + (i / cols) * passo;
       if (a > 0) {
         apoio_qr(q, qx, qy, lado, a);
-        TxtLinha nome = txt_linha_corta(TXT_W20_24B, apoio_nome(q), 20, 21, 26, 255, lado - 32);
+        TxtLinha nome = txt_linha_corta_cru(TXT_W20_24B, apoio_nome(q), 20, 21, 26, 255, lado - 32);
         TxtLinha url = txt_linha_corta(TXT_V2_18, apoio_url_curta(q), 243, 242, 239, 255, lado);
         gfx_cor((GfxRect){qx, qy + lado + 22, lado, 64}, .11f, .957f, .961f, .980f, a);
         txt_desenhar_alpha(nome, qx + (lado - nome.w) * .5f, qy + lado + 22 + (64 - nome.h) * .5f, a);

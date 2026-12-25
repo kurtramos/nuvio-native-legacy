@@ -2869,7 +2869,7 @@ static void desenharCicloResumo(GfxRect r, float ar, float ag, float ab, Uint32 
         TxtLinha t;
         if (!usa[i]) continue;
         linhas++;
-        txt_desenhar(txt_linha_corta(TXT_CAPTION, addons_nome(i), 190, 198, 210, 255, 160.0f), r.x + 28.0f, y + 2.0f);
+        txt_desenhar(txt_linha_corta_cru(TXT_CAPTION, addons_nome(i), 190, 198, 210, 255, 160.0f), r.x + 28.0f, y + 2.0f);
         gfx_cor((GfxRect){ bx, y + 8.0f, bw, 12.0f }, 0.5f, 0.10f, 0.12f, 0.15f, 1.0f);
         gfx_cor((GfxRect){ bx, y + 8.0f, bw * (float)meds[i] / (float)maior, 12.0f }, 0.5f, ar, ag, ab, 0.95f);
         vazao_fmt_mbps(b, sizeof b, meds[i], sepDecimal());
@@ -3071,7 +3071,7 @@ static void desenharVazaoOrigem(GfxRect r, float ar, float ag, float ab) {
     TxtLinha t;
     if (!a->medido) continue;
     linha++;
-    txt_desenhar(txt_linha_corta(TXT_CAPTION, addons_nome(i), 190, 198, 210, 255, 170.0f),
+    txt_desenhar(txt_linha_corta_cru(TXT_CAPTION, addons_nome(i), 190, 198, 210, 255, 170.0f),
                  r.x + 28.0f, y + 2.0f);
     gfx_cor((GfxRect){ bx, y + 8.0f, bw, 12.0f }, 0.5f, 0.10f, 0.12f, 0.15f, 1.0f);
     if (a->ok)

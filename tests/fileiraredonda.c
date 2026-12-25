@@ -49,6 +49,7 @@ TxtLinha txt_linha(TxtEstilo e, const char *s, int r, int g, int b, int a) {
 }
 TxtLinha txt_linha_corta(TxtEstilo e, const char *s, int r, int g, int b, int a, float maxW) {
   (void)maxW; return txt_linha(e, s, r, g, b, a); }
+TxtLinha txt_linha_corta_cru(TxtEstilo e, const char *s, int r, int g, int b, int a, float maxW) { return txt_linha_corta(e, s, r, g, b, a, maxW); }
 void txt_desenhar(TxtLinha l, float x, float y) { (void)l; (void)x; (void)y; }
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float al) { (void)l; (void)x; (void)y; (void)al; }
 float txt_bloco(TxtEstilo e, const char *s, int r, int g, int b, float x, float y, float w,

@@ -228,6 +228,8 @@ void social_atualizar(float dt,Uint32 agora){(void)agora;
   TXT_FIM();
 }
 static void texto(TxtEstilo estilo,const char *s,float x,float y,float w,int cor){txt_desenhar(txt_linha_corta(estilo,s?s:"",cor,cor,cor,255,w),x,y);}
+// Nome de pessoa e titulo: nunca traduzidos.
+static void textoCru(TxtEstilo estilo,const char *s,float x,float y,float w,int cor){txt_desenhar(txt_linha_corta_cru(estilo,s?s:"",cor,cor,cor,255,w),x,y);}
 static float textoA(TxtEstilo estilo,const char *s,float x,float y,float w,float a){TxtLinha l=txt_linha_corta(estilo,s?s:"",243,242,239,255,w);txt_desenhar_alpha(l,x,y,a);return l.w;}
 static const char *estadoTexto(SocialEstado estado){switch(estado){case SOCIAL_CARREGANDO:return "Carregando atividade…";case SOCIAL_ATUALIZANDO:return "Atualizando · atividade anterior preservada";case SOCIAL_STALE:return "Atualização indisponível · mostrando atividade anterior";case SOCIAL_SEM_ATIVIDADE:return "Sem atividade pública por enquanto";case SOCIAL_PRIVADO:return "Atividade privada ou não compartilhada";case SOCIAL_DESCONECTADO:return "Trakt desconectado";case SOCIAL_INDISPONIVEL:return "Serviço indisponível";default:return "Atividade recente";}}
 static void quandoTexto(const Atividade *at,time_t agora,char *d,size_t n){
@@ -275,10 +277,10 @@ void social_desenhar(Uint32 agora) {
     ajustes_acento(&ar,&ag,&ab);
     gfx_anel_fora((GfxRect){ax,ay,120,120},.5f,5,3,ar,ag,ab,1);
     svd_avatar((GfxRect){ax,ay,120,120},dados.pessoa.socialAvatar,dados.pessoa.socialNome,dados.pessoa.socialSlug,1);
-    texto(TXT_NOV_TITULO,dados.pessoa.socialNome[0]?dados.pessoa.socialNome:i18n("Perfil indisponível"),tx,ay+16,tw,245);
+    textoCru(TXT_NOV_TITULO,dados.pessoa.socialNome[0]?dados.pessoa.socialNome:i18n("Perfil indisponível"),tx,ay+16,tw,245);
     if(dados.pessoa.socialSlug[0]&&strncmp(dados.pessoa.socialSlug,"nuvio:",6))snprintf(u,sizeof u,dados.local[0]?"@%s · %s":"@%s",dados.pessoa.socialSlug,dados.local);else snprintf(u,sizeof u,"%s",dados.local);
     if(u[0])textoA(TXT_ILHA_SUB_L,u,tx,ay+86,tw,.55f);
-    float by=dados.bio[0]?txt_bloco(TXT_ILHA_SUB_L,dados.bio,243,242,239,lx,ay+164,bw,32,.62f,5)+20:0;
+    float by=dados.bio[0]?txt_bloco_cru(TXT_ILHA_SUB_L,dados.bio,243,242,239,lx,ay+164,bw,32,.62f,5)+20:0;
     if(strncmp(dados.pessoa.socialSlug,"nuvio:",6))textoA(TXT_ILHA_APOIO,"Trakt · perfil público",lx,ay+164+by,bw,.45f);
   }
   // A ilha.

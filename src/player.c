@@ -6502,8 +6502,8 @@ static void corpoNeste(GfxRect r, float a, void *u) {
   }
   for (int i = 0; i < el.n; i++) {
     float y0 = y;
-    float lh = txt_bloco_corta(TXT_ILHA_PERGUNTA, el.p[i].nome, 243, 242, 239, x, y0, w * 0.5f - 12.0f, 30.0f, a, 1);
-    txt_bloco_corta(TXT_ILHA_TEXTO, el.p[i].personagem, 158, 157, 155, x + w * 0.5f, y0 + 3.0f, w * 0.5f, 30.0f, a, 1);
+    float lh = txt_bloco_corta_cru(TXT_ILHA_PERGUNTA, el.p[i].nome, 243, 242, 239, x, y0, w * 0.5f - 12.0f, 30.0f, a, 1);
+    txt_bloco_corta_cru(TXT_ILHA_TEXTO, el.p[i].personagem, 158, 157, 155, x + w * 0.5f, y0 + 3.0f, w * 0.5f, 30.0f, a, 1);
     y += (lh > 0.0f ? lh : 30.0f) + 4.0f;
   }
 }
@@ -12295,7 +12295,7 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
       snprintf(det + n, sizeof det - n, i18n("Fonte %d de %d"), tentativaN, tentativaM);
     }
     if (det[0]) {
-      TxtLinha d = txt_linha_corta(TXT_G19M, det, 243, 242, 239, 140, 1100.0f);
+      TxtLinha d = txt_linha_corta_cru(TXT_G19M, det, 243, 242, 239, 140, 1100.0f);
       txt_desenhar_alpha(d, canto ? tx : cx - d.w * 0.5f, y, v * entra);
       y += 34.0f;
     } }

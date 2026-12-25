@@ -5814,7 +5814,7 @@ static size_t addonCorte(TxtEstilo est, const char *s, float w, int inicio, int 
     while (m > lo && ((unsigned char)s[m] & 0xC0) == 0x80) m--;
     if (m == lo) { size_t q = lo + 1; while (q < hi && ((unsigned char)s[q] & 0xC0) == 0x80) q++; m = q; }
     memcpy(tmp, s, m); tmp[m] = 0;
-    if (txt_largura(est, tmp) <= w) { if (m == lo) break; lo = m; } else hi = m - 1;
+    if (txt_largura_cru(est, tmp) <= w) { if (m == lo) break; lo = m; } else hi = m - 1;
     if (hi < lo) hi = lo;
   }
   *meio = 0;
@@ -5853,7 +5853,7 @@ static float addonPalavra(TxtEstilo est, const char *r) {
   }
   while (n > 0 && ((unsigned char)r[n] & 0xC0) == 0x80) n--;
   pal[n] = 0;
-  return (float)txt_largura(est, pal);
+  return (float)txt_largura_cru(est, pal);
 }
 // O que vem depois do icone/bandeira em `q`, ate o fim da linha logica:
 // `run` = largura dos icones e bandeiras colados a ele (★★★★☆, 🔊 🇬🇧);
@@ -5877,7 +5877,7 @@ static int addonDepois(const char *p, size_t q, size_t fim, int estilo, int mini
     if (*pc == 'B') { d->run += ADDON_BANDEIRA_W; continue; }
     if (*pc != 'T') return 0;
     d->pal = addonPalavra(est, pc + 1);
-    d->tudo = (float)txt_largura(est, pc + 1);
+    d->tudo = (float)txt_largura_cru(est, pc + 1);
     return 1;
   }
   return 0;
@@ -5951,7 +5951,7 @@ static void addonQuebrar(int i, const Stream *s, TextoAddon *t) {
       }
       const char *r = pc + 1;
       while (*r) {
-        float lw = (float)txt_largura(est, r);
+        float lw = (float)txt_largura_cru(est, r);
         if (x + lw <= w) { addonPoe(&v, &k, &cap, "T", 1); addonPoe(&v, &k, &cap, r, strlen(r) + 1); x += lw + ADDON_GAP; temTexto = 1; break; }
         int meio = 0;
         size_t c = x > 0 && w - x < 80.0f ? 0 : addonCorte(est, r, w - x, x <= 0, &meio);
@@ -6075,8 +6075,8 @@ static void addonDesenhar(int i, int secao, float tx, float y, float maxw, float
     } else if (*pc == 'T') {
       float resto = lim - (x - tx);
       if (resto > 20) {
-        TxtLinha lp = secao == 0 ? txt_linha_corta(TXT_CALLOUT, pc + 1, 255, 255, 253, 255, resto)
-                                 : txt_linha_corta(TXT_PG_FIM, pc + 1, base, base, base, 255, resto);
+        TxtLinha lp = secao == 0 ? txt_linha_corta_cru(TXT_CALLOUT, pc + 1, 255, 255, 253, 255, resto)
+                                 : txt_linha_corta_cru(TXT_PG_FIM, pc + 1, base, base, base, 255, resto);
         if (secao == 0) txt_desenhar_tom(lp, x, ly, c / 255.0f, c / 255.0f, (c - 2) / 253.0f, ak);
         else txt_desenhar_tom(lp, x, ly, (float)c / base, (float)c / base, (float)c / base, ak);
         x += lp.w + ADDON_GAP;
@@ -9394,14 +9394,14 @@ static void desenharOnde(GfxRect r, float tx, float tr, const OndeVer *o, int se
                      a * (selected ? 1.0f : .85f));
   if (f11) {
     txt_desenhar_alpha(la, tr - la.w, cy + side + 6, selected ? a : a * GFX_TOK_A(NV_C_GLASS_FG_66));
-    txt_desenhar_alpha(txt_linha_corta(selected ? TXT_PAPEL_T22B : TXT_PAPEL_BODY_L, o->nome, GFX_TOK_BYTES(NV_C_GLASS_FG),
+    txt_desenhar_alpha(txt_linha_corta_cru(selected ? TXT_PAPEL_T22B : TXT_PAPEL_BODY_L, o->nome, GFX_TOK_BYTES(NV_C_GLASS_FG),
                                         255, tr - tx - colW - 28), tx, cy, a);
     txt_desenhar_alpha(txt_linha_corta(TXT_PAPEL_BODY, o->gratis ? "Grátis / com anúncios" : "Na assinatura",
                                        GFX_TOK_BYTES(NV_C_GLASS_FG), 255, tr - tx - colW - 28), tx, cy + 38, a);
     return;
   }
   txt_desenhar_alpha(la, tr - la.w, cy + side + 6.0f, a);
-  txt_desenhar_alpha(txt_linha_corta(TXT_CALLOUT, o->nome, c, c, c - 2, 255, tr - tx - colW - 28.0f), tx, cy + 4.0f, a);
+  txt_desenhar_alpha(txt_linha_corta_cru(TXT_CALLOUT, o->nome, c, c, c - 2, 255, tr - tx - colW - 28.0f), tx, cy + 4.0f, a);
   txt_desenhar_alpha(txt_linha_corta(TXT_HERO_META, o->gratis ? "Grátis / com anúncios" : "Na assinatura",
                                      cd, cd, cd, 255, tr - tx - colW - 28.0f),
                      tx, cy + 44.0f + (FOLHA_SELO_H - 26.0f) * .5f, a);
@@ -9515,7 +9515,7 @@ static float selosDesenhar(const unsigned short *ids, int n, float x, float y, f
           tg = f->temTexto ? (int)(f->texto[1] * 255.0f + .5f) : 235,
           tb = f->temTexto ? (int)(f->texto[2] * 255.0f + .5f) : 238;
       float pad = reserva > 0 ? 3.0f : padX;
-      TxtLinha l = txt_linha_corta(TXT_MINI, f->nome, tr, tg, tb, 255,
+      TxtLinha l = txt_linha_corta_cru(TXT_MINI, f->nome, tr, tg, tb, 255,
                                     reserva > 0 ? fmaxf(1, reserva - pad * 2) : 200.0f);
       float ph = h + 6.0f, raio = 6.0f / ph;
       GfxRect p;
@@ -9948,7 +9948,7 @@ static void desenhaDetalhe(float x, float w, int ptr, float folhaA) {
     char volta[64]; snprintf(volta,sizeof volta,"\xe2\x80\xb9  %s",i18n("Fontes"));
     txt_desenhar_alpha(txt_linha_corta(TXT_PAPEL_CAPTION,volta,(int)(sr*255),(int)(sg*255),(int)(sb*255),255,iw),ix,y,sa*a); }
   y+=26.0f;
-  if(detProv[0]) txt_desenhar_alpha(txt_linha_corta(TXT_PAINEL_ITEM,detProv,(int)(ar*255),(int)(ag*255),(int)(ab*255),255,iw),ix,y,a);
+  if(detProv[0]) txt_desenhar_alpha(txt_linha_corta_cru(TXT_PAINEL_ITEM,detProv,(int)(ar*255),(int)(ag*255),(int)(ab*255),255,iw),ix,y,a);
   y+=44.0f;
   }
   // CORPO ROLAVEL
@@ -9983,7 +9983,7 @@ static void desenhaDetalhe(float x, float w, int ptr, float folhaA) {
     by -= 12;
   } else {
   if(detTit[0]) {
-    by+=txt_bloco(TXT_PAINEL_ITEM,detTit,250,250,248,ix,by,iw,34.0f,a,0)+22.0f;
+    by+=txt_bloco_cru(TXT_PAINEL_ITEM,detTit,250,250,248,ix,by,iw,34.0f,a,0)+22.0f;
   }
   if(detPorque[0]) {
     plrui_kicker(detTemFonte ? "Por que esta fonte?" : "Motivo",ix,by,243,242,239,a*.45f); by+=30.0f;
@@ -10005,11 +10005,11 @@ static void desenhaDetalhe(float x, float w, int ptr, float folhaA) {
   }
   if(detArq[0]) {
     plrui_kicker("Arquivo",ix,by,243,242,239,a*.45f); by+=30.0f;
-    by+=txt_bloco(TXT_PG_FIM,detArq,150,150,148,ix,by,iw,DET_LD,a,0)+22.0f;
+    by+=txt_bloco_cru(TXT_PG_FIM,detArq,150,150,148,ix,by,iw,DET_LD,a,0)+22.0f;
   }
   if(detDesc[0]) {
     plrui_kicker("Descrição",ix,by,243,242,239,a*.45f); by+=30.0f;
-    by+=txt_bloco(TXT_PG_FIM,detDesc,200,200,198,ix,by,iw,DET_LD,a,0);
+    by+=txt_bloco_cru(TXT_PG_FIM,detDesc,200,200,198,ix,by,iw,DET_LD,a,0);
   }
   }
   { float total=by-(jy-detRol); detAlt=total>jh?total-jh:0; }
@@ -10217,7 +10217,7 @@ static void desenhaPartes(float x, float w, int ptr, Uint32 agora, float folhaA)
   } else if (copias && ptL.estado == PARTES_ESCOLHER) {
     txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM, "Esta fonte não está no seu TorBox. Escolha uma das suas cópias:", 200, 200, 198, 255, iw), ix, y + 6, a);
   } else if (ptProv[0])
-    txt_desenhar_alpha(txt_linha_corta(TXT_PAINEL_ITEM, ptProv, ai, agi, abi, 255, iw), ix, y, a);
+    txt_desenhar_alpha(txt_linha_corta_cru(TXT_PAINEL_ITEM, ptProv, ai, agi, abi, 255, iw), ix, y, a);
   y += 48.0f;
   }
   float jy = y, jh = ptJanela();
@@ -10317,7 +10317,7 @@ static void desenhaPartes(float x, float w, int ptr, Uint32 agora, float folhaA)
         snprintf(tg, sizeof tg, "%s%s", c->porque, c->porque[0] ? " · " : "");
         { size_t k = strlen(tg); snprintf(tg + k, sizeof tg - k, i18n("%d arquivos"), c->nArq); }
         txt_desenhar_alpha(txt_linha_corta(TXT_MINI, tg, 150, 150, 148, 255, ix + iw - 140 - mx), mx, ry + 13, a);
-        txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM, c->nome, sel ? 250 : 205, sel ? 250 : 205, sel ? 248 : 203, 255,
+        txt_desenhar_alpha(txt_linha_corta_cru(TXT_PG_FIM, c->nome, sel ? 250 : 205, sel ? 250 : 205, sel ? 248 : 203, 255,
                                            iw - 140), ix, ry + 44, a);
         continue;
       }
@@ -10338,7 +10338,7 @@ static void desenhaPartes(float x, float w, int ptr, Uint32 agora, float folhaA)
           char nome[PARTES_NOME + 64];
           if (dois < 2 || !ptRotuloEpisodio(f, nome, sizeof nome))
             snprintf(nome, sizeof nome, "%s%s%s", parte, parte[0] ? " · " : "", f->nome);
-          TxtLinha l = txt_linha_corta(sel ? TXT_PAPEL_T22B : TXT_PAPEL_BODY_L, nome,
+          TxtLinha l = txt_linha_corta_cru(sel ? TXT_PAPEL_T22B : TXT_PAPEL_BODY_L, nome,
                                        GFX_TOK_BYTES(NV_C_GLASS_FG), 255, direita - xnome);
           txt_desenhar_alpha(l, xnome, ry + (rr.h - l.h) * .5f, a);
           continue;
@@ -10356,7 +10356,7 @@ static void desenhaPartes(float x, float w, int ptr, Uint32 agora, float folhaA)
           gfx_cor((GfxRect){mx, ry + 17, 7, 7}, .5f, ar, ag, ab, a);
           caixaAlta("Arquivo do addon", 150, 150, 148, mx + 16, ry + 12, a);
         }
-        txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM, f->nome, sel ? 250 : 205, sel ? 250 : 205, sel ? 248 : 203, 255,
+        txt_desenhar_alpha(txt_linha_corta_cru(TXT_PG_FIM, f->nome, sel ? 250 : 205, sel ? 250 : 205, sel ? 248 : 203, 255,
                                            iw - 140), ix, ry + (tag[0] || ln->idx == tocando || ln->idx == ptL.atual ? 44 : 30), a); }
       }
     }
@@ -10635,7 +10635,7 @@ static void corpoCanais(float lx,float rw,float tx,float tr,float a,Uint32 agora
       TxtLinha q=txt_linha_corta(TXT_HERO_META,quando,vivo?114:158,vivo?201:158,vivo?158:156,255,(tr-tx)*.55f);
       txt_desenhar_alpha(q,tr-q.w,r.y+21,a);nomeW=fmaxf(1,nomeW-q.w-20);
     }
-    txt_desenhar_alpha(txt_linha_corta(TXT_CALLOUT,c->nome,243,242,239,255,nomeW),tx,r.y+15,a);
+    txt_desenhar_alpha(txt_linha_corta_cru(TXT_CALLOUT,c->nome,243,242,239,255,nomeW),tx,r.y+15,a);
     char meta[400];snprintf(meta,sizeof meta,"%s · %s",c->conta,c->programa);
     txt_desenhar_alpha(txt_linha_corta(TXT_HERO_META,meta,158,158,156,255,tr-tx),tx,r.y+57,a);
     if(ptr)ponteiro_alvo_faixa(r.x,r.y,r.w,r.h,FOLHA_TOPO,folhaBase,canaisFoco,canaisEscolher,i,0);
@@ -11533,8 +11533,8 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
       float nx=tx+cacheW, nw=txtW-cacheW;
       tira=0;
       tituloConteudo(s,nome,sizeof nome,ep,sizeof ep);
-      { TxtLinha l = f10Hi ? txt_linha_corta(TXT_CALLOUT, nome, GFX_TOK_BYTES(NV_C_FOCUS_ROW_INK), 255, nw)
-                           : txt_linha_corta(TXT_CALLOUT, nome, 255, 255, 253, 255, nw);
+      { TxtLinha l = f10Hi ? txt_linha_corta_cru(TXT_CALLOUT, nome, GFX_TOK_BYTES(NV_C_FOCUS_ROW_INK), 255, nw)
+                           : txt_linha_corta_cru(TXT_CALLOUT, nome, 255, 255, 253, 255, nw);
         const CatItem *ci = ajustes_fonte_texto_logo() && itemFolha >= 0 ? cat_item(itemFolha) : NULL;
         const char *lu = ci ? logotitulo_url(ci, FOLHA_LOGO_W) : NULL;
         GLuint lt = lu ? tex_obter_larg_qualquer(lu, FOLHA_LOGO_W) : 0;

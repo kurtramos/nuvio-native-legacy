@@ -1115,7 +1115,7 @@ static void nomeEmTransito(const ContaPerfil *p, const PerfisFila *fila, TxtLinh
   float w = mistura(nome.w, grade.w, q), h = mistura(nome.h, grade.h, q);
   float x = cx - (w + reserva) * 0.5f;
   if (q <= 0) txt_desenhar_alpha(nome, x, y, op); // mesmo pixel do repouso
-  else if (txt_largura(estilo, p->nome) <= limite && txt_largura(estiloGrade, p->nome) <= limiteGrade) {
+  else if (txt_largura_cru(estilo, p->nome) <= limite && txt_largura_cru(estiloGrade, p->nome) <= limiteGrade) {
     // Uma só rasterização, a maior, encolhe até a caixa do destino. Duas camadas
     // engrossariam as bordas das letras.
     TxtLinha branco = txt_linha_bruta(estilo, p->nome, 255, 255, 255, 255);

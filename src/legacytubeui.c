@@ -1955,10 +1955,10 @@ static void metaTxt(const LtItem *it, int comCanal, char *d, size_t n) {
 static void metaQueCabe(TxtEstilo est, const LtItem *it, int comCanal, float w, char *d, size_t n) {
   LtItem c = *it;
   metaTxt(&c, comCanal, d, n);
-  if ((float)txt_largura(est, d) <= w) return;
+  if ((float)txt_largura_cru(est, d) <= w) return;
   c.quando = 0;
   metaTxt(&c, comCanal, d, n);
-  if ((float)txt_largura(est, d) <= w || !comCanal || !c.canal[0]) return;
+  if ((float)txt_largura_cru(est, d) <= w || !comCanal || !c.canal[0]) return;
   c.views = 0;
   metaTxt(&c, comCanal, d, n);
 }
@@ -2097,8 +2097,7 @@ static void contornoFoco(GfxRect r, float raio, float f) {
 // O cartao em foco CRESCE 12% e SOBE (a mola de foco da app), com a sombra, o
 // contorno e a luz que varre uma vez por foco (revela_varre; so no nivel
 // rico); o titulo desce e acende embaixo dele.
-// `playlist`: o titulo e o nome que a pessoa deu a lista dela, e vai cru.
-static void cartao(float x, float y, float cw, const LtItem *it, float prog, int focado, int playlist, RevelaArte *ra) {
+static void cartao(float x, float y, float cw, const LtItem *it, float prog, int focado, RevelaArte *ra) {
   float ch = capaH(cw), f = focado ? focoT : 0.0f, raio = 14.0f / ch;
   GfxRect capa = pa_rect_escala((GfxRect){ x, y, cw, ch }, 1.0f + (CARTAO_ESC - 1.0f) * f, CARTAO_SOBE * f);
   char dur[24], meta[200];
@@ -2124,7 +2123,7 @@ static void cartao(float x, float y, float cw, const LtItem *it, float prog, int
   // Texto: titulo e "canal · visualizacoes · quando", descendo com o foco.
   metaTxt(it, 1, meta, sizeof meta);
   { float ty = y + ch + 12.0f + 12.0f * f;
-    tt = (playlist ? txt_linha_corta_cru : txt_linha_corta)(TXT_BODY, it->titulo, 243, 242, 239, 255, cw);
+    tt = txt_linha_corta_cru(TXT_BODY, it->titulo, 243, 242, 239, 255, cw);
     txt_desenhar_alpha(tt, x, ty, 0.80f + 0.20f * f);
     if (meta[0]) {
       tm = txt_linha_corta_cru(TXT_CAPTION2, meta, 243, 242, 239, 255, cw);
@@ -2451,7 +2450,7 @@ static void heroiTexto(const Secao *s, int i, float x, float yTopo, float tw, fl
   if (a <= 0.01f) return;
   if (s->kick[i][0]) { kickerEm(TXT_HERO_SEC, s->kick[i], x, yy, a, 2.4f); }
   yy += 40.0f;
-  { float hT = txt_bloco_corta(est, it->titulo, 243, 242, 239, x, yy, tw, lead, a, 2);
+  { float hT = txt_bloco_corta_cru(est, it->titulo, 243, 242, 239, x, yy, tw, lead, a, 2);
     yy += retrato() ? lead * 2.0f : hT; }
   yy += 12.0f;
   metaTxt(it, 1, meta, sizeof meta);
@@ -2472,7 +2471,7 @@ static void heroiTexto(const Secao *s, int i, float x, float yTopo, float tw, fl
 // Altura do bloco de texto deitado (para ancora-lo em cima dos botoes).
 static float heroiTextoH(const Secao *s, int i, float tw) {
   const LtItem *it = &s->itens[i];
-  float h = 40.0f + txt_bloco_corta(TXT_TITULO2, it->titulo, 243, 242, 239, 0, 0, tw, heroiTituloLead(), 0.0f, 2) + 12.0f;
+  float h = 40.0f + txt_bloco_corta_cru(TXT_TITULO2, it->titulo, 243, 242, 239, 0, 0, tw, heroiTituloLead(), 0.0f, 2) + 12.0f;
   h += (float)txt_linha(TXT_DET_META, "Ag", 243, 242, 239, 255).h + 10.0f;
   if (!it->vivo && s->prog[i] > 0.01f) h += 5.0f;
   return h;
@@ -2606,7 +2605,7 @@ static void desenharPrateleiras(void) {
             if (pc <= 0.01f) continue;
             gfx_opacidade_grupo = og * pc;
             if (s->tipo == SEC_CANAIS) cartaoCanal(x, yc + 22.0f * (1.0f - pc), &s->itens[k], f);
-            else cartao(x, yc + 22.0f * (1.0f - pc), cw, &s->itens[k], s->prog[k], f, s->tipo == SEC_LISTAS, &s->ra[k]);
+            else cartao(x, yc + 22.0f * (1.0f - pc), cw, &s->itens[k], s->prog[k], f, &s->ra[k]);
             gfx_opacidade_grupo = og;
             { float ax = fmaxf(x, x0), ar = fminf(x + passo - GAP, x0 + w);
               if (ar > ax && !pag.aberta && toqueLivre())
@@ -2698,7 +2697,7 @@ static void desenharGrade(void) {
       pc = pa_entrada(gradeEntraEm, revela_onda_atraso(i % c, i / c - fil0), ENTRA_MS, agoraQuadro);
       if (pc <= 0.01f) continue;
       gfx_opacidade_grupo = og * pc;
-      cartao(x, y + 22.0f * (1.0f - pc), cw, &grade[i], gradeProg[i], f, 0, &gradeRa[i]);
+      cartao(x, y + 22.0f * (1.0f - pc), cw, &grade[i], gradeProg[i], f, &gradeRa[i]);
       gfx_opacidade_grupo = og;
       if (!pag.aberta && toqueLivre()) alvoToque((GfxRect){ x, fmaxf(y, topoVisivel), cw, hLin - GAP }, toqueCartao, NULL, 0, i);
     }
@@ -2812,7 +2811,7 @@ static void itemSeguir(GfxRect ln, int i, int f, float a) {
   }
   if (tw > 40.0f) {
     int seguida = i == 0 && ajustes_lt_autoplay() && !abrindo;
-    float hT = txt_bloco_corta(TXT_ILHA_NOME, it->titulo, 243, 242, 239, tx, 0.0f, tw, 30.0f, 0.0f, 2), hK = seguida ? 26.0f : 0.0f, y;
+    float hT = txt_bloco_corta_cru(TXT_ILHA_NOME, it->titulo, 243, 242, 239, tx, 0.0f, tw, 30.0f, 0.0f, 2), hK = seguida ? 26.0f : 0.0f, y;
     TxtLinha c;
     if (abrindo) snprintf(meta, sizeof meta, "%s", i18n("Abrindo…"));
     else {
@@ -2834,7 +2833,7 @@ static void itemSeguir(GfxRect ln, int i, int f, float a) {
       }
       y += hK;
     }
-    txt_bloco_corta(TXT_ILHA_NOME, it->titulo, 243, 242, 239, tx, y, tw, 30.0f, f ? 1.0f : 0.92f, 2);
+    txt_bloco_corta_cru(TXT_ILHA_NOME, it->titulo, 243, 242, 239, tx, y, tw, 30.0f, f ? 1.0f : 0.92f, 2);
     txt_desenhar_alpha(c, tx, y + hT + 4.0f, abrindo ? 0.95f : 0.58f);
   }
   gfx_opacidade_grupo = og;
@@ -3095,7 +3094,7 @@ static float conteudoAba(float x, float y, float w, float yMin, float yMax, floa
         if (pagDescH > 8.0f) gfx_cor(r, fminf(0.5f, 18.0f / fminf(w, pagDescH)), 1, 1, 1, 0.07f);
       }
       y += 14.0f;
-      y += txt_bloco_corta(TXT_ILHA_NOME, pag.it.titulo, 243, 242, 239, x + 14.0f, y, w - 28.0f, 30.0f, 1.0f, 4) + 8.0f;
+      y += txt_bloco_corta_cru(TXT_ILHA_NOME, pag.it.titulo, 243, 242, 239, x + 14.0f, y, w - 28.0f, 30.0f, 1.0f, 4) + 8.0f;
       if (m[0]) { TxtLinha l = txt_linha_corta(TXT_CAPTION2, m, 243, 242, 239, 255, w - 28.0f); txt_desenhar_alpha(l, x + 14.0f, y, 0.62f); y += l.h + 14.0f; }
       if (doVideo && in->descricao[0]) y += textoLivre(in->descricao, x + 14.0f, y, w - 28.0f, COM_LD, 0.86f, LTTX_LINHAS);
       h = y + 14.0f - yb;
@@ -3348,7 +3347,7 @@ static void desenharCaixa(const PagGeo *g) {
       TxtLinha a, b2;
       snprintf(m, sizeof m, i18n("Próximo em %d s"), s);
       a = txt_linha(TXT_HEADLINE, m, 243, 242, 239, 255);
-      b2 = txt_linha_corta(TXT_BODY, pag.rel[0].titulo, 243, 242, 239, 255, capa.w - 80.0f);
+      b2 = txt_linha_corta_cru(TXT_BODY, pag.rel[0].titulo, 243, 242, 239, 255, capa.w - 80.0f);
       gfx_cor(capa, raio, 0, 0, 0, 0.62f);
       pa_anel_contagem(capa.x + capa.w * 0.5f, capa.y + capa.h * 0.5f - a.h - 60.0f, 72.0f,
                        1.0f - (float)(Sint32)(pag.contaFim - agoraQuadro) / (float)CONTA_MS, 1.0f);
@@ -3387,7 +3386,7 @@ static float desenharTextoPagina(const PagGeo *g, float y, float yIni) {
 #define PAG_ENTRA(q) do { float pe_ = pa_entrada(pag.abertaEm, 280.0f + (q) * 50.0f, 500.0f, agoraQuadro); \
                           gfx_opacidade_grupo = og * pe_; k = 16.0f * (1.0f - pe_); } while (0)
   PAG_ENTRA(1);
-  y += txt_bloco_corta(PAG_TIT_EST, it->titulo, 243, 242, 239, x0, y + k, w, PAG_TIT_LD, 1.0f, g->linhas) + 4.0f;
+  y += txt_bloco_corta_cru(PAG_TIT_EST, it->titulo, 243, 242, 239, x0, y + k, w, PAG_TIT_LD, 1.0f, g->linhas) + 4.0f;
   PAG_ENTRA(2);
   if (nt > 0) {   // os trechos que o SponsorBlock conhece deste video
     TxtLinha l;
@@ -3552,7 +3551,7 @@ static void desenharMenu(void) {
   ponteiro_camada();
   ponteiro_alvo(0, 0, W, H, NULL, toqueFecharMenu, 0, 0);
   ajustes_ui_ilha(r, 28, 1);
-  tt = txt_linha_corta(TXT_ILHA_ITEM, menuItem.titulo, 243, 242, 239, 255, w - 56.0f);
+  tt = txt_linha_corta_cru(TXT_ILHA_ITEM, menuItem.titulo, 243, 242, 239, 255, w - 56.0f);
   tc = txt_linha_corta_cru(mv ? TXT_ILHA_META : TXT_ILHA_HORA, menuItem.canal, 243, 242, 239, 255, w - 56.0f);
   txt_desenhar(tt, r.x + 28.0f, r.y + 24.0f);
   txt_desenhar_alpha(tc, r.x + 28.0f, r.y + 24.0f + tt.h + 4.0f, 0.55f);

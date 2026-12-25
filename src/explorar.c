@@ -1998,12 +1998,12 @@ static void desenharTrilha(float a) {
   if (origem == ORIGEM_CLIMA && clAberto >= 0 && clAberto < climas.n)
     snprintf(raiz, sizeof raiz, "%s", i18n(mapa_clima_nome(climas.c[clAberto].id)));
   for (i = 0; i < nTrilha; i++) {
-    total += (float)txt_largura(TXT_EX_SUB, trilha[i].obra.titulo) + sep;
+    total += (float)txt_largura_cru(TXT_EX_SUB, trilha[i].obra.titulo) + sep;
     if (i > 0 && trilha[i].via[0]) total += (float)txt_largura(TXT_EX_SUB, trilha[i].via) + sep;
   }
   if (raiz[0]) total += (float)txt_largura(TXT_EX_SUB, raiz) + sep;
   while (ini < nTrilha - 1 && total > larg) {
-    total -= (float)txt_largura(TXT_EX_SUB, trilha[ini].obra.titulo) + sep;
+    total -= (float)txt_largura_cru(TXT_EX_SUB, trilha[ini].obra.titulo) + sep;
     ini++;
     if (trilha[ini].via[0]) total -= (float)txt_largura(TXT_EX_SUB, trilha[ini].via) + sep;
   }

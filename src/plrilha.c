@@ -1157,7 +1157,7 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
       else if (conteudoVivo && titulo[0] && k > 0.0f && !(p->insetEsq > 0.0f)) {
         float max = alvoW - L.w - 28.0f - ie - 24.0f - (bordaD - 28.0f);
         if (max > 40.0f) {
-          TxtLinha t = txt_linha_corta(TXT_G19M, titulo, GFX_TOK_BYTES(NV_C_GLASS_FG), 255, max);
+          TxtLinha t = txt_linha_corta_cru(TXT_G19M, titulo, GFX_TOK_BYTES(NV_C_GLASS_FG), 255, max);
           txt_desenhar_alpha(t, R.x + ie, yc - (float)t.h * 0.5f + 1.0f, A * k * (200.0f / 255.0f));
         }
       }

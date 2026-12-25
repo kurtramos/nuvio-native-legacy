@@ -54,6 +54,7 @@ TxtLinha txt_linha_corta(TxtEstilo style, const char *s, int r, int g, int b, in
   if (line.w > maxW) line.w = (int)maxW;
   return line;
 }
+TxtLinha txt_linha_corta_cru(TxtEstilo style, const char *s, int r, int g, int b, int a, float maxW) { return txt_linha_corta(style, s, r, g, b, a, maxW); }
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float a) { (void)l; (void)x; (void)y; (void)a; }
 void plrui_material(GfxRect r, float radius, int modal, float a) { (void)r; (void)radius; (void)modal; (void)a; }
 void plrui_sep(float x, float y, float a) { (void)x; (void)y; (void)a; }

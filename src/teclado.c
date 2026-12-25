@@ -306,6 +306,9 @@ static char  texto[TECLADO_LONGO + 1];
 static int   cursorApp = -1;   // cursor do teclado do app, em caracteres; -1 = no fim
 static int   n, maxN, resultado;
 static int   confirmarVazio;
+static Uint32 abertoEm;
+// O segundo toque de um toque duplo no Concluir do usuario caia no Concluir da senha, ainda vazia.
+static int vazioVale(void) { return confirmarVazio && (!ehSenha || SDL_GetTicks() - abertoEm >= 500u); }
 #if defined(NV_DESKTOP_UI) && defined(__APPLE__)
 static int   nativo, nativoPend;   // NSAlert sheet pending / on screen
 #endif
@@ -774,7 +777,7 @@ static void abrirCom(const char *titulo, const char *dica, int max,
   medido = 0;
   fechandoFluxo00 = 0;
   resultado = TECLADO_NADA;
-  confirmarVazio = 0;
+  confirmarVazio = 0; abertoEm = SDL_GetTicks();
   maxN = max > 0 && max <= TECLADO_LONGO ? max : TECLADO_MAX;
   // TEXTO INICIAL: editar um portal ja cadastrado nao pode obrigar a redigitar
   // o endereco inteiro. Cortado em maxN, nunca truncado no meio de nada porque
@@ -1514,7 +1517,7 @@ static void aplicar(void) {
   if (ehSenha && !ehSegredo && acao == 2) { mascarar = !mascarar; return; }
   // Preserve clearing an existing field; optional fields may also explicitly
   // confirm an empty value when they opened empty. Pairing remains nonempty.
-  if (n < 1 && !abriuComValor && !confirmarVazio && !(fluxo00 && semCel)) return;
+  if (n < 1 && !abriuComValor && !vazioVale() && !(fluxo00 && semCel)) return;
   fechar(TECLADO_PRONTO);
 }
 
@@ -1549,7 +1552,7 @@ static void deInserir(const char *s) {
   n += k; deCaret = deAncora = deCaret + k;
 }
 static void deConcluir(void) {
-  if (n < 1 && !abriuComValor && !confirmarVazio) return;
+  if (n < 1 && !abriuComValor && !vazioVale()) return;
   fechar(TECLADO_PRONTO);
 }
 static void deAcionar(int id, int b) {
@@ -1887,9 +1890,9 @@ static void teclado_atualizar_(float dt, Uint32 agora) {
       if (!teTelefoneIme()) definirDoSistema(t);
       // "Concluir" no teclado da TV e o "pronto" da modal; o fim da FALA nao —
       // a pessoa confere o que o reconhecedor entendeu antes de enviar.
-      // Senha vazia so pelo "Concluir" do cartao: o Android manda este fim, vazio, com um OK
+      // Senha vazia so pelo "Concluir" do cartao (que nao existe quando so ha o teclado do sistema): o Android manda este fim, vazio, com um OK
       // apertado antes de o teclado dele aparecer.
-      if (r == ST_FIM && !voz && (n > 0 || (confirmarVazio && !ehSenha) || imeCredencial)) fechar(TECLADO_PRONTO);
+      if (r == ST_FIM && !voz && (n > 0 || (vazioVale() && (!ehSenha || st_teclado_so_sistema())) || imeCredencial)) fechar(TECLADO_PRONTO);
     }
     // .tpk com "Teclado: Do sistema": Voltar no teclado da Samsung fecha a modal,
     // em vez de mostrar a grade do app (que nesse ajuste fica desligada).

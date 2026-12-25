@@ -272,6 +272,7 @@ float sinopse_bloco_corta(TxtEstilo e, const char *s, int r, int g, int b,
   return txt_bloco_corta(e, s, r, g, b, x, y, w, leading, a, max);
 }
 int  imdbnota_obter(const char *i, int c, int s) { (void)i; (void)c; (void)s; return testeImdb; }
+void i18n_pausar(int p) { (void)p; }
 const char *i18n(const char *s) { return s; }
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float a) {
   if (a > 0 && stageTextDraws++ == 0) stageGenreRect = (GfxRect){x, y, l.w, l.h};

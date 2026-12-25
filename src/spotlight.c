@@ -714,7 +714,7 @@ static void montarCatalogos(const char *alvo) {
     if (!(l = nova(L_CATALOGO))) return;
     achou++;
     l->ref = r;
-    snprintf(l->t1, sizeof l->t1, "%s", cf->titulo);
+    snprintf(l->t1, sizeof l->t1, "%s", i18n(cf->titulo));
     snprintf(l->t2, sizeof l->t2, "%s  \xc2\xb7  %d %s", i18n("Catálogo"), cf->n,
              i18n(cf->n == 1 ? "título" : "títulos"));
     snprintf(l->icone, sizeof l->icone, "aj_rows-3");
@@ -2144,7 +2144,7 @@ static void desenhaLinha(int i, float x, float y, float a) {
       dw += 40.0f;
     }
     { float tw = r.x + r.w - tx - 26.0f - dw;
-      TxtLinha t = txt_linha_corta(TXT_ROW_TITULO, l->t1, SP_TINTA, 255, tw);
+      TxtLinha t = txt_linha_corta_cru(TXT_ROW_TITULO, l->t1, SP_TINTA, 255, tw);
       TxtLinha m = txt_linha_corta(TXT_ILHA_META, l->t2, SP_TINTA, 255, tw);
       TxtLinha g = { 0, 0, 0 };
       if (l->genero[0]) g = txt_linha_corta(TXT_ILHA_GENERO, l->genero, SP_TINTA, 255, tw);
@@ -2237,7 +2237,7 @@ static void desenhaLinha(int i, float x, float y, float a) {
       }
       return;
     }
-    { TxtLinha t = (l->tipo == L_CANAL ? txt_linha_corta_cru : txt_linha_corta)(TXT_ILHA_ITEM, l->t1, SP_TINTA, 255, r.x + r.w - tx - 16.0f);
+    { TxtLinha t = (l->tipo == L_AJUSTE ? txt_linha_corta : txt_linha_corta_cru)(TXT_ILHA_ITEM, l->t1, SP_TINTA, 255, r.x + r.w - tx - 16.0f);
       TxtLinha m = txt_linha_corta(TXT_ILHA_APOIO, l->t2, SP_TINTA, 255, r.x + r.w - tx - 16.0f);
       float bloco = t.h + (l->t2[0] ? 3.0f + m.h : 0);
       float ty = r.y + (r.h - bloco) * 0.5f;

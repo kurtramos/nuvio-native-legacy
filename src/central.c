@@ -678,7 +678,7 @@ static void cartaoTocando(GfxRect r, const char *tit, const char *meta, float a)
   superficie(r, 16.0f, 0.0f, a);
   gfx_icone((GfxRect){ r.x + 14.0f, r.y + (r.h - 32.0f) * 0.5f, 32.0f, 32.0f }, "aj_circle-play",
             0.953f, 0.949f, 0.937f, 0.85f * a);
-  { TxtLinha t = txt_linha_corta(TXT_ILHA_ITEM, tit[0] ? tit : "Tocando agora", 243, 242, 239, 255, tw);
+  { TxtLinha t = txt_linha_corta_cru(TXT_ILHA_ITEM, tit[0] ? tit : i18n("Tocando agora"), 243, 242, 239, 255, tw);
     TxtLinha m = txt_linha_corta(TXT_ILHA_HORA, meta, 243, 242, 239, 255, tw);
     float hy = r.y + (r.h - (float)t.h - (meta[0] ? 2.0f + (float)m.h : 0.0f)) * 0.5f;
     txt_desenhar_alpha(t, tx, hy, a);

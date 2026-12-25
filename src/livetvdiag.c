@@ -1042,7 +1042,7 @@ static void desenharCanais(GfxRect r, float ar, float ag, float ab) {
     tr = cor == 1 ? txt_linha_corta(TXT_AJ_18, res, 76, 195, 138, 255, ln.w * 0.5f)
        : cor == 2 ? txt_linha_corta(TXT_AJ_18, res, 229, 83, 75, 255, ln.w * 0.5f)
        : txt_linha_corta(TXT_AJ_18, res, 243, 242, 239, 255, ln.w * 0.5f);
-    tn = txt_linha_corta(TXT_ILHA_ITEM, it->nome, 243, 242, 239, 255, ln.x + ln.w - 20 - tr.w - 30 - x);
+    tn = txt_linha_corta_cru(TXT_ILHA_ITEM, it->nome, 243, 242, 239, 255, ln.x + ln.w - 20 - tr.w - 30 - x);
     if (det[0]) {
       TxtLinha td = txt_linha_corta(TXT_ILHA_HORA, det, 243, 242, 239, 255, ln.x + ln.w - 20 - tr.w - 30 - x);
       txt_desenhar(tn, x, yc - (tn.h + 3 + td.h) * 0.5f);

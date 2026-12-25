@@ -42,6 +42,7 @@ static char alvoPedido[64], alvoLista[64];
 static Stream lista[64];
 static int n;
 static Uint32 recebidaEm;
+#define i18n(x) (x)
 #define audioext_alvo(x) ((void)0)
 #include "lista.inc"
 static void stream_definir_lista(const Stream *l, int q) { n = 0; for (int i = 0; i < q; i++) lista[n++] = l[i]; recebidaEm = agora; CARIMBO }
@@ -283,6 +284,15 @@ int main(void) {
   abrePagina(FILME); responde(5); acabaFio(); assert(montarCanalStalker("stk:1", "http://portal.invalid/again.ts") == 0);
   ESPERA(!stream_lista_do_alvo("ttA") && stream_lista_do_alvo("stk:1"), "a corner channel's renewed link is not the film's");
   botao(0); ESPERA(buscas == 2, "and Sources on the film asks again"); responde(5); acabaTudo(); ESPERA(soDo("ttA"), "and lists the film's links");
+  // 5. A pergunta feita duas vezes enquanto a busca velha ainda acaba: a segunda nao desfaz a primeira.
+  zera(); abrePagina(FILME); responde(5); tocarCanal(&itens[CANAL_XT]); assert(resolverCanalXtream() == 0); player_encerrar(); abrePagina(FILME);
+  botao(0); player_abrir(FILME, NULL); renovarListaDoPlayer();
+  acabaFio(); ESPERA(addons_estado() == ADD_BUSCANDO, "Sources, then Play, while the old search winds down: the new search starts");
+  responde(8); acabaTudo(); ESPERA(soDo("ttA") && n == 8, "and the whole list comes (%d links)", n);
+  // 5b. Sem canal: a pagina A, a B, e A de novo.
+  zera(); abrePagina(FILME); responde(5); abrePagina(OUTRO); abrePagina(FILME);
+  acabaFio(); ESPERA(addons_estado() == ADD_BUSCANDO, "back on the first film before its search ended: it searches again");
+  responde(8); acabaTudo(); ESPERA(soDo("ttA") && n == 8, "and the whole list comes (%d links)", n);
   if (falhas) { fprintf(stderr, "canal_lista: %d of %d failed\n", falhas, provas); return 1; }
   puts("canal_lista: ok");
   return 0;

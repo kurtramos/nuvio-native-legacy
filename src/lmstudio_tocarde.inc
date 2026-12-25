@@ -169,7 +169,7 @@ static void desenharTocarDe(float W, float H) {
       desenharBarrasEq(dir - (float)p.w - 40.0f, r.y + rowH * 0.5f - 13.0f, 26.0f, 26.0f, vizFase, !animRed() && lmus_estado() == LM_TOCANDO);
       dir -= (float)p.w + 56.0f;
     }
-    { TxtLinha a1 = txt_linha_corta(TXT_G26B, l->nome, 246, 250, 249, 255, dir - tx), a2 = txt_linha_corta(TXT_BODY, l->sub, 202, 216, 211, 255, dir - tx);
+    { TxtLinha a1 = txt_linha_corta_cru(TXT_G26B, l->nome, 246, 250, 249, 255, dir - tx), a2 = txt_linha_corta(TXT_BODY, l->sub, 202, 216, 211, 255, dir - tx);
       txt_desenhar_alpha(a1, tx, ty, a); txt_desenhar_alpha(a2, tx, ty + h1 + 2.0f, a * 0.95f); }
     if (l->pode) {
       GfxRect v = r;

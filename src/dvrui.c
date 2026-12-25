@@ -344,7 +344,7 @@ void dvrui_desenhar(Uint32 agora) {
       else { bx = r.x + r.w - 24.0f - tw; by = r.y + (r.h - botH) * 0.5f; }
       { float maxT = estreita ? r.x + r.w - 24.0f - tx : bx - 24.0f - tx;
         const char *tit = it->titulo[0] ? it->titulo : it->canal;
-        t = txt_linha_corta(TXT_CALLOUT, tit, 246, 247, 252, 255, maxT);
+        t = txt_linha_corta_cru(TXT_CALLOUT, tit, 246, 247, 252, 255, maxT);
         txt_desenhar_alpha(t, tx, r.y + 26.0f, a);
         meta(it, agoraT, m, sizeof m);
         t = txt_linha_corta(TXT_CAPTION2, m, 176, 179, 188, 255, maxT);

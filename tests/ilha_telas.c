@@ -39,6 +39,7 @@ void gfx_icone(GfxRect r, const char *n, float cr, float cg, float cb, float ca)
 void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco, float px, float py, float raio, float cr, float cg, float cb, float ca) {
   (void)r; (void)tex; (void)modo; (void)foco; (void)px; (void)py; (void)raio; (void)cr; (void)cg; (void)cb; (void)ca; }
 TxtLinha txt_linha_corta(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { TxtLinha l; (void)e; (void)s; (void)r; (void)g; (void)b; (void)a; (void)w; memset(&l, 0, sizeof l); return l; }
+TxtLinha txt_linha_corta_cru(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { return txt_linha_corta(e, s, r, g, b, a, w); }
 void txt_desenhar(TxtLinha l, float x, float y) { (void)l; (void)x; (void)y; }
 void ajustes_acento(float *r, float *g, float *b) { *r = *g = *b = 1.0f; }
 int ponteiro_ativo(void) { return 1; }

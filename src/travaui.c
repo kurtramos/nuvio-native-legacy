@@ -2130,7 +2130,7 @@ static void desenhaPessoa(GfxRect fundo, int compacto, int slot, float a) {
         { float k = plrui_tinta() / 255.0f;
           gfx_icone((GfxRect){ ck.x + 5.0f, ck.y + 5.0f, 14.0f, 14.0f }, "aj_check", k, k, k, a * on); } }
     }
-    txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_NOME, p->nome, 243, 242, 239, 255, tw),
+    txt_desenhar_alpha(txt_linha_corta_cru(TXT_ILHA_NOME, p->nome, 243, 242, 239, 255, tw),
                        tx, fundo.y + 14.0f, anim_mistura(.66f + .34f * f, 1.0f, on) * a);
     if (sub[0])
       txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_SUB, sub, 243, 242, 239, 255, tw),
@@ -2147,7 +2147,7 @@ static void desenhaPessoa(GfxRect fundo, int compacto, int slot, float a) {
         { float k = plrui_tinta() / 255.0f;
           gfx_icone((GfxRect){ ck.x + 6.0f, ck.y + 6.0f, 18.0f, 18.0f }, "aj_check", k, k, k, a * on); } }
     }
-    { TxtLinha l = txt_linha_corta(TXT_ILHA_NOME, p->nome, 243, 242, 239, 255, TU_PESSOA_W - 16.0f);
+    { TxtLinha l = txt_linha_corta_cru(TXT_ILHA_NOME, p->nome, 243, 242, 239, 255, TU_PESSOA_W - 16.0f);
       txt_desenhar_alpha(l, fundo.x + (TU_PESSOA_W - (float)l.w) * .5f, av.y + TU_AV + 12.0f,
                          anim_mistura(.66f + .34f * f, 1.0f, on) * a); }
     if (sub[0]) {
@@ -2181,7 +2181,7 @@ static void desenhaAmigoModal(GfxRect fundo, int slot, float a) {
       { float k = plrui_tinta() / 255.0f;
         gfx_icone((GfxRect){ ck.x + 4.0f, ck.y + 4.0f, 12.0f, 12.0f }, "aj_check", k, k, k, a * on); } }
   }
-  txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_SUB, am->nome, 243, 242, 239, 255, tw),
+  txt_desenhar_alpha(txt_linha_corta_cru(TXT_ILHA_SUB, am->nome, 243, 242, 239, 255, tw),
                      tx, fundo.y + 14.0f, anim_mistura(.72f + .28f * f, 1.0f, on) * a);
   txt_desenhar_alpha(txt_linha_corta(TXT_MINI, sub, 243, 242, 239, 255, tw),
                      tx, fundo.y + 42.0f, (am->agora ? .82f : .56f) * a);
@@ -2435,7 +2435,7 @@ static void grupoCriacaoPag(int l, int inicio, float x, float y, float w, float 
     float pad = NV_SP_BUTTONS, d = TU_CRIAR_AV, visto = NV_SP_FLOW00_COMPACT;
     float dx = 2 * pad + d;
     float fixo = dx + NV_SP_FLOW00_COMPACT + (visto + pad) * marcado;
-    float texto = fmaxf(txt_largura(TU_TXT_BODY_L, nome), txt_largura(TU_TXT_CAPTION, meta));
+    float texto = fmaxf(txt_largura_cru(TU_TXT_BODY_L, nome), txt_largura_cru(TU_TXT_CAPTION, meta));
     float largura = fminf(texto + fixo, limite);
     GfxRect r = {x, y, largura, TU_CRIAR_LINHA};
     unsigned cor = tuMisturaPlaca(ajustes_vidro() ? NV_C_GLASS_CHIP : NV_C_SOLID_CHIP,

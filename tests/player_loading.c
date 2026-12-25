@@ -88,6 +88,7 @@ TxtLinha txt_linha(TxtEstilo es, const char *s, int r, int g, int b, int a) {
 TxtLinha txt_linha_corta(TxtEstilo es, const char *s, int r, int g, int b, int a, float w) {
   return txt_linha(es, s, r, g, b, a);
 }
+TxtLinha txt_linha_corta_cru(TxtEstilo es, const char *s, int r, int g, int b, int a, float w) { return txt_linha_corta(es, s, r, g, b, a, w); }
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float a) {}
 // This fixture checks the opening artwork; DV-specific status is covered by
 // the DV screen tests and remains absent for the SDR/DTS startup here.

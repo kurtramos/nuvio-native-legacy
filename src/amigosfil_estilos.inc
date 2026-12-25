@@ -681,7 +681,7 @@ static void afLogoOuTituloB(const CatItem *ci, const char *titulo, GfxRect capa,
   }
   const char *nome = titulo && titulo[0] ? titulo : (ci ? ci->titulo : "");
   if (nome && nome[0])
-    txt_bloco(TXT_M6_TITULO, nome, afCanalI(NV_C_GLASS_FG, 24), afCanalI(NV_C_GLASS_FG, 16),
+    txt_bloco_cru(TXT_M6_TITULO, nome, afCanalI(NV_C_GLASS_FG, 24), afCanalI(NV_C_GLASS_FG, 16),
               afCanalI(NV_C_GLASS_FG, 8), capa.x + pad, capa.y + pad, capa.w - pad * 2.0f - 110.0f,
               34.0f, a, 2);
 }
@@ -1010,7 +1010,7 @@ static void afDesenharCartaoC2(int i, GfxRect base, float f, int foco, float a) 
   float tx = p0.x + 100.0f;
   float tw = nCtx ? 150.0f : r.x + r.w - 20.0f - tx;
   float ty = p0.y;
-  ty += txt_bloco(TXT_PAPEL_BODY_L_STRONG, e->titulo, afCanalI(NV_C_TEXT_PRIMARY, 24), afCanalI(NV_C_TEXT_PRIMARY, 16),
+  ty += txt_bloco_cru(TXT_PAPEL_BODY_L_STRONG, e->titulo, afCanalI(NV_C_TEXT_PRIMARY, 24), afCanalI(NV_C_TEXT_PRIMARY, 16),
                   afCanalI(NV_C_TEXT_PRIMARY, 8), tx, ty, tw, 27.0f, a, 2) + 4.0f;
 
   char st[128], se[32] = "";

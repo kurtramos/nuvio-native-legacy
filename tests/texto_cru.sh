@@ -1,7 +1,7 @@
 #!/bin/bash
 # O que nao e texto da interface nunca passa pela traducao: a fala da legenda, o que a pessoa
 # digita, a palavra que a busca do guia realca, e os nomes de perfil, de aparelho, de amigo, de
-# lista, de categoria, de canal, de capitulo e de time. text.c traduz tudo o que txt_linha e parentes recebem, e uma linha igual a uma chave saia trocada
+# lista, de categoria, de canal, de capitulo e de time, e os titulos. text.c traduz tudo o que txt_linha e parentes recebem, e uma linha igual a uma chave saia trocada
 # (legenda "Agora" -> "Now", "By quality" -> "By Wedlity", perfil "Rosa" -> "Rose").
 # As funcoes de desenho e a tabela de ingles sao as de verdade; o texto na tela e anotado.
 #
@@ -62,7 +62,39 @@ CRUS = {
     'arena_central.inc': ['nm', 'mcNomeCurto', 'A->nome', 'mc.lado[s].lidNome[lk]'],
     'jogosui.c': ['nome', 'tb'],
 }
-traduz = re.compile(r'\b(txt_linha|txt_linha_corta|txt_linha_corta_familia|txt_linha_corta_enfase|txt_linha_familia|txt_largura|txt_bloco|ajTxt|ajTxtC|txtIlha)\(')
+# Os titulos: de filme, serie, episodio, video, musica e noticia, o elenco e os personagens, as listas
+# de musica, as pastas das colecoes, o canal e o addon ("Azul" saia "Blue").
+TITULOS = {
+    'agendaui.c': ['e->nome', 'it->titulo', 'nt->titulo', 'nx->l.par[k]', 'nx->l.resumo', 'titulo'], 'agendaviso.c': ['titulo'],
+    'ajustes_ux_ilha.inc': ['eaAdd[i].nome', 'faItem[i].nome'], 'amigostitulo_ui.c': ['titulo'],
+    'aovivoui.c': ['b->agoraTit', 'e->agoraTit', 'e->proxTit'], 'arena2_ui.inc': ['cl[i].grupo', 'g->liga', 'li->nome', 's->nome'],
+    'arena_central.inc': ['A->pos', 'J->texto', 'V->titulo', 'mc.estNome[i]', 'mc.serie'],
+    'arena_ui.inc': ['a->liga', 'a->titulo', 'c->titulo', 'cl[i].grupo', 'g->liga', 'j->casaLider', 'j->estadio', 'j->evento',
+                     'j->foraLider', 'j->ultimoLance', 'li->nome', 'res.estatNome[i]'],
+    'avisos.c': ['av->texto'], 'biblioteca.c': ['ci->sinopse', 'ci->titulo'], 'busca.c': ['ci->titulo', 'pess[q].nome'],
+    'castui.c': ['e.titulo', 'tv->nome'], 'central.c': ['tit[0]'], 'continuar.c': ['ci->nomeEpisodio', 'ci->titulo'],
+    'ctxmenu.c': ['ci->titulo', 'l->titulo'], 'descanso.c': ['c->titulo'],
+    'detail.c': ['al.artista', 'al.titulo', 'extras_comentario_usuario(i)', 'extras_colecao_nome()', 'extras_colecao_titulo(i)',
+                 'extras_estudio_nome(c)', 'extras_estudio_nome(i)', 'extras_relacionado_titulo(i)', 'extras_trailer_nome(c)', 'nome',
+                 'papel', 'pessoa_bio()', 'pessoa_credito_titulo(i)', 'pessoa_nome()'],
+    'dvrui.c': ['tit'], 'epcoment.c': ['user'], 'episodios.c': ['ep->nome', 'vmCab'], 'estatvivoui.c': ['tela.titulo'],
+    'explorar.c': ['it->obra.titulo', 'o->titulo', 'trilha[i].obra.titulo'],
+    'guia.c': ['addons_nome(ai)', 'ag.titulo', 'buscaProg[k].titulo', 'ps[k].titulo', 'q.titulo', 'rc->nome'],
+    'home.c': ['autoria', 'cItem->titulo', 'ci->titulo', 'folder->title', 'it->titulo', 'item->titulo', 'p->titulo'],
+    'ilha.c': ['c->fala', 'c->titulo'], 'jogosui.c': ['l->addon', 'l->rotulo'],
+    'legacytubeui.c': ['it->titulo', 'menuItem.titulo', 'pag.it.titulo', 'pag.rel[0].titulo'], 'lmilha.c': ['it.canal', 'it.titulo'],
+    'lmstudio_tocarde.inc': ['l->nome'], 'lmstudio_ui.c': ['fNomes[i]'], 'logotitulo.c': ['nome'],
+    'lmusicaui.c': ['cur.titulo', 'destSub[k]', 'destTit[k]', 'it->titulo', 'menuItem.titulo'], 'ltmenu.c': ['vid->titulo'],
+    'musicaui.c': ['crumbs[i]', 'ui.a.faixa[k].titulo'], 'partescartao.c': ['arq[i].nome'],
+    'pausao.c': ['autor', 'c->elenco[i].papel', 'c->titulo', 'nome'], 'perfil.c': ['dados.destaques[i].titulo'],
+    'perfilsel.c': ['k->c.titulo'], 'pessoas.c': ['c->bio'], 'player.c': ['ci->titulo', 'el.p[i].nome', 'el.p[i].personagem'],
+    'plrilha.c': ['titulo'], 'posplay.c': ['px->nome', 'extras_relacionado_titulo(foco)'], 'reacao.c': ['title'],
+    'salvospainel.c': ['c->nome', 'l->titulo'], 'sinopse.c': ['leitor.titulo', 'linha'], 'streams.c': ['c->nome', 'o->nome', 'provedores[i]'],
+    'svdesenho.c': ['ev->titulo'], 'temporadas_grafico.c': ['g->nome'], 'trailer.c': ['titulo'], 'trocaarte.c': ['item.titulo'],
+    'vertudo.c': ['it->titulo', 'it.titulo', 'titulo'],
+}
+for arq, nomes in TITULOS.items(): CRUS[arq] = CRUS.get(arq, []) + nomes
+traduz = re.compile(r'\b(txt_linha|txt_linha_corta|txt_linha_corta_familia|txt_linha_corta_enfase|txt_linha_familia|txt_largura|txt_bloco|txt_bloco_corta|ajTxt|ajTxtC|txtIlha)\(')
 ruins = vistos = 0
 def argumentos(s, i):
     args, nivel, ini = [], 1, i

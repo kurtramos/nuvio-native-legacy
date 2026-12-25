@@ -368,7 +368,7 @@ static void desenharVitrine(unsigned agora, float a) {
         gfx_rect((GfxRect){ DESC_X, y + (1.0f - k[1]) * 14.0f, w, h }, texLogo, m,
                  0, 0, 0, 0.0f, 1, 1, 1, k[1]); }
     } else {
-      TxtLinha lt = txt_linha_corta(TXT_TITULO1, c->titulo, 255, 255, 255, 255, DESC_TEXTO_W);
+      TxtLinha lt = txt_linha_corta_cru(TXT_TITULO1, c->titulo, 255, 255, 255, 255, DESC_TEXTO_W);
       y -= (float)lt.h;
       txt_desenhar_alpha(lt, DESC_X, y + (1.0f - k[1]) * 14.0f, k[1]);
     }

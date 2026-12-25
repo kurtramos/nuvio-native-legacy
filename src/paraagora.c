@@ -1421,7 +1421,7 @@ static void destaque(const CatItem *c, float a, float dy) {
     x += linhaCorta(TXT_PA_META, partes[i], x, cy, 600.0f, 0xE4E8EFFFu, a);
   }
   snprintf(meta, sizeof meta, "%s", c->sinopse);
-  txt_bloco_corta(TXT_PA_SIN, c->sinopse, 0xE2, 0xE5, 0xEE, PA_X + 1.0f, y + 241.0f, 850.0f, 36.4f, a, 2);
+  txt_bloco_corta_cru(TXT_PA_SIN, c->sinopse, 0xE2, 0xE5, 0xEE, PA_X + 1.0f, y + 241.0f, 850.0f, 36.4f, a, 2);
 }
 
 static void acoes(const CatItem *c, int idx, float y, float xFim, float a) {
@@ -1567,7 +1567,7 @@ static void mixFilme(const CatItem *c, float a, float y) {
     generoDe(c, gen, sizeof gen);
     const char *ps[3] = { ano, dur, gen };
     metaPontos(TXT_PA_BOT, ps, 3, x, my + y, a);
-    txt_bloco_corta(TXT_PA_TRILHA, c->sinopse, 0xD4, 0xDA, 0xE6, x, my + 29.0f + y, 600.0f, 34.0f, a, 2);
+    txt_bloco_corta_cru(TXT_PA_TRILHA, c->sinopse, 0xD4, 0xDA, 0xE6, x, my + 29.0f + y, 600.0f, 34.0f, a, 2);
   }
 }
 
@@ -2052,7 +2052,7 @@ static void fichaFrente(float a, GfxRect cr, float anel) {
     ty += 36.7f + 22.0f;
   }
   al = subir(4, &dy);
-  ty += txt_bloco_corta(TXT_PA_FSIN, c->sinopse, 0xE6, 0xEB, 0xF5, x, ty + dy, 940.0f, 36.7f, a * al, 3);
+  ty += txt_bloco_corta_cru(TXT_PA_FSIN, c->sinopse, 0xE6, 0xEB, 0xF5, x, ty + dy, 940.0f, 36.7f, a * al, 3);
   // Razao: a primeira conexao, com ate tres capas em leque.
   PaNivel cx;
   int nc = montarConexoes(c->imdb, &cx);

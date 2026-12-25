@@ -506,7 +506,7 @@ static void f10p_chat_desenhar(const F10UiCtx *ctx, const JsMotor *m, uint64_t a
     temIco = ln->icone[0] != '\0' && strcmp(ln->icone, "aj_message-square") != 0;
     temCel = ln->viaCelular != 0;
     if (temNome) {
-      lNome = txt_linha_corta(layout_tv_ativo() ? TXT_VOD_22B : TXT_PAPEL_BODY_L_STRONG, ln->nome,
+      lNome = txt_linha_corta_cru(layout_tv_ativo() ? TXT_VOD_22B : TXT_PAPEL_BODY_L_STRONG, ln->nome,
                               GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, 220.0f);
       nomeW = (float)lNome.w;
     }
@@ -1487,7 +1487,7 @@ static void f10p_hist_linha(const F10ChatLine *hl, int cor, float bx, float bw, 
   f10p_desenhar_avatar_circulo((GfxRect){ mx, y + (h - avD) * 0.5f, avD, avD }, hl->av, hl->nome, hl->quem, cor, a);
   mx += 40.0f;
   if (hl->nome[0]) {
-    TxtLinha l = txt_linha_corta(TXT_PAPEL_CAPTION, hl->nome, GFX_TOK_BYTES(NV_C_GLASS_FG), 255, 130.0f);
+    TxtLinha l = txt_linha_corta_cru(TXT_PAPEL_CAPTION, hl->nome, GFX_TOK_BYTES(NV_C_GLASS_FG), 255, 130.0f);
     txt_desenhar_alpha(l, mx, y + (h - (float)l.h) * 0.5f, a);
     mx += (float)l.w + 12.0f;
   }

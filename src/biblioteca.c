@@ -6139,7 +6139,7 @@ static void desenhaCartazItem(const CatItem *ci, int idx, GfxRect base, float f,
     char meta[96]; linhaMetaFone(ci, meta, sizeof meta);
     { char *sep = strstr(meta, " · ");   // does not fit the 78 pt column: keep the year
       if (sep && (float)txt_linha(TXT_MINI, meta, 0, 0, 0, 0).w * em > base.w) *sep = 0; }
-    TxtLinha tl = txt_linha_corta(TXT_HERO_SEC, ci->titulo, 255, 255, 255, 255, base.w / et);
+    TxtLinha tl = txt_linha_corta_cru(TXT_HERO_SEC, ci->titulo, 255, 255, 255, 255, base.w / et);
     txtEsc(tl, base.x, ty, et, a);
     TxtLinha m = txt_linha_corta(TXT_MINI, meta, 145, 147, 153, 255, base.w / em);
     txtEsc(m, base.x, ty + 15.0f * pt, em, a);
@@ -6158,14 +6158,14 @@ static void desenhaCartazItem(const CatItem *ci, int idx, GfxRect base, float f,
     if (f > 0.5f || levantado) {
       // Em foco: Body L em 700, em ate DUAS linhas; a meta em Caption desce
       // abaixo da ultima linha (o passo da grade reserva as duas, BIB_COLA).
-      int linhas = (float)txt_largura(TXT_PAPEL_BODY_L_STRONG, ci->titulo) > card.w ? 2 : 1;
-      txt_bloco_corta(TXT_PAPEL_BODY_L_STRONG, ci->titulo, 255, 255, 255, card.x, ty, card.w,
+      int linhas = (float)txt_largura_cru(TXT_PAPEL_BODY_L_STRONG, ci->titulo) > card.w ? 2 : 1;
+      txt_bloco_corta_cru(TXT_PAPEL_BODY_L_STRONG, ci->titulo, 255, 255, 255, card.x, ty, card.w,
                       BIB_TIT_LH, a, 2);
       char meta[220]; linhaMeta(ci, meta, sizeof meta);
       TxtLinha m = txt_linha_corta(TXT_PAPEL_CAPTION, meta, BIB_FG, 255, card.w);
       txt_desenhar_alpha(m, card.x, ty + (float)linhas * BIB_TIT_LH + BIB_META_GAP, a * BIB_FG66);
     } else {
-      TxtLinha tl = txt_linha_corta(TXT_PAPEL_BODY_L, ci->titulo, BIB_FG, 255, base.w);
+      TxtLinha tl = txt_linha_corta_cru(TXT_PAPEL_BODY_L, ci->titulo, BIB_FG, 255, base.w);
       txt_desenhar_alpha(tl, base.x, ty, a * BIB_FG2);
     }
   }
@@ -6510,7 +6510,7 @@ static float linhaTabelaInicio(const CatItem *ci, GfxRect r, float v, float a, f
   if (!ci) return tx;
   // Titulo + meta como UM bloco centrado na linha pela altura real do texto:
   // com a escala de texto em 100-130% a linha fixa (104) nao sobrepoe os dois.
-  TxtLinha tt = txt_linha_corta(TXT_PAPEL_BODY_L, ci->titulo, BIB_FG, 255, larg);
+  TxtLinha tt = txt_linha_corta_cru(TXT_PAPEL_BODY_L, ci->titulo, BIB_FG, 255, larg);
   linhaMetaLista(ci, sub, sizeof sub);
   TxtLinha tm = txt_linha_corta(TXT_PAPEL_CAPTION, sub, BIB_FG, 255, larg);
   float ty = r.y + (BIB_TL_H - ((float)tt.h + BIB_TL_META_GAP + (float)tm.h)) * 0.5f;
@@ -6715,7 +6715,7 @@ static void desenhaLinhaTitulo(const CatItem *ci, int idx, float y, float f, flo
         TxtLinha rk = txt_linha(TXT_CALLOUT, rank, 120, 122, 128, 255);
         txt_desenhar_alpha(rk, mini.x - 18 - rk.w, y + 14, a);
       }
-      txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_NOME, ci->titulo, 243, 242, 239, 255, r.x + r.w - tx - 56), tx, y + 10, a);
+      txt_desenhar_alpha(txt_linha_corta_cru(TXT_ILHA_NOME, ci->titulo, 243, 242, 239, 255, r.x + r.w - tx - 56), tx, y + 10, a);
       char meta[220]; linhaMeta(ci, meta, sizeof meta);
       txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_HORA, meta, 151, 153, 163, 255, r.x + r.w - tx - 56), tx, y + 40, a);
       if (ex.nota[0]) { char q[400]; snprintf(q, sizeof q, "“%s”", ex.nota);
@@ -6796,7 +6796,7 @@ static float nomeListaBloco(const LstLista *l, int cor, float x, float y, float 
   const char *nome = nomeLista(l);   // antes da pausa: "Assistindo" ainda se traduz
   float h;
   i18n_pausar(1);   // txt_bloco nao tem versao crua, e traduz tambem linha a linha
-  h = txt_bloco(TXT_CALLOUT, nome, cor, cor, cor, x, y, larg, BIB_LC_ENTRE, a, linhas);
+  h = txt_bloco_cru(TXT_CALLOUT, nome, cor, cor, cor, x, y, larg, BIB_LC_ENTRE, a, linhas);
   i18n_pausar(0);
   return h;
 }
@@ -6862,7 +6862,7 @@ static void desenhaLinhaTorbox(int i, float y, float f, float a) {
   int sr, sg, sb;
   tintaSecundaria(cor, &sr, &sg, &sb);
   TxtLinha sub = txt_linha(TXT_CAPTION2, i18n("TorBox"), sr, sg, sb, 255);
-  txt_desenhar_alpha(txt_linha_corta(TXT_CAPTION2, nome, 243, 242, 239, 255, r.w - (float)sub.w - 64.0f),
+  txt_desenhar_alpha(txt_linha_corta_cru(TXT_CAPTION2, nome, 243, 242, 239, 255, r.w - (float)sub.w - 64.0f),
                      r.x + 24, y + (BIB_LL_H - 28) * 0.5f, a);
   txt_desenhar_alpha(sub, r.x + r.w - (float)sub.w - 24, y + (BIB_LL_H - (float)sub.h) * 0.5f, a * 0.9f);
 }
@@ -7219,7 +7219,7 @@ static void desenhaPainelLista(void) {
   plrui_kicker(k, x, y, 115, 117, 122, 1);
   y += 24;
   y += txt_bloco_corta_bruto(TXT_LOG_T34, nomeLista(l), 243, 242, 239, x, y, w, 42, 1, 2) + 10;
-  if (l->descricao[0]) y += txt_bloco_corta(TXT_ILHA_SUB, l->descricao, 175, 177, 183, x, y, w, 27, 1, 2) + 18;
+  if (l->descricao[0]) y += txt_bloco_corta_cru(TXT_ILHA_SUB, l->descricao, 175, 177, 183, x, y, w, 27, 1, 2) + 18;
   else {
     char sub[220]; apoioMinha(l, sub, sizeof sub);
     txt_desenhar(txt_linha_corta(TXT_ILHA_SUB, sub, 175, 177, 183, 255, w), x, y);
@@ -8189,7 +8189,7 @@ static void desenhaPaginaCab(void) {
       t = txt_linha_corta(TXT_ILHA_NOME, s, 243, 242, 239, 255, 460);
       txt_desenhar(t, x + 48, 276 - t.h / 2);
     }
-    txt_bloco_corta(TXT_ILHA_CORPO, aberta.descricao, 195, 197, 203, x, 314, 510, 28, 1, 4);
+    txt_bloco_corta_cru(TXT_ILHA_CORPO, aberta.descricao, 195, 197, 203, x, 314, 510, 28, 1, 4);
     s[0] = 0;
     if (aberta.curtidas >= 0) snprintf(s, sizeof s, "%d %s", aberta.curtidas, i18n(aberta.curtidas == 1 ? "curtida" : "curtidas"));
     if (aberta.comentarios >= 0) { size_t k = strlen(s); snprintf(s + k, sizeof s - k, "%s%d %s", k ? "  ·  " : "", aberta.comentarios, i18n(aberta.comentarios == 1 ? "comentário" : "comentários")); }
@@ -8241,7 +8241,7 @@ static void desenhaPaginaCab(void) {
   char l2[240], l3[240], c1[16], c2[16];
   size_t k;
   if (aberta.descricao[0]) {
-    txt_bloco_corta(TXT_CALLOUT, aberta.descricao, 214, 216, 222, x, y, bibW(), 32.0f, 1.0f, 2);
+    txt_bloco_corta_cru(TXT_CALLOUT, aberta.descricao, 214, 216, 222, x, y, bibW(), 32.0f, 1.0f, 2);
     y += BIB_PAG_DESC_H;
   }
   l2[0] = 0;
@@ -8464,11 +8464,11 @@ static void desenhaTrilha(Uint32 agora) {
   t21_ilha(note, T21_R_SHEET, 1);
   char heading[180]; snprintf(heading, sizeof heading, "%s %d · %s", i18n("Passo"), selected + 1, ci.titulo);
   txt_desenhar(txt_linha_corta(TXT_CAPTION2, heading, 180, 182, 188, 255, noteW - 60), x + 30, noteY + 20);
-  txt_bloco_corta(TXT_CALLOUT, ex.nota[0] ? ex.nota : ci.sinopse, 220, 222, 228, x + 30, noteY + 60, noteW - 60, 30, 1, (int)((noteH - 74) / 30));
+  txt_bloco_corta_cru(TXT_CALLOUT, ex.nota[0] ? ex.nota : ci.sinopse, 220, 222, 228, x + 30, noteY + 60, noteW - 60, 30, 1, (int)((noteH - 74) / 30));
   GfxRect about = {x + noteW + 40, noteY, bibDireita() - x - noteW - 40, noteH};
   t21_ilha(about, T21_R_SHEET, 1);
   txt_desenhar(txt_linha(TXT_CAPTION2, "Sobre", 180, 182, 188, 255), about.x + 28, noteY + 20);
-  txt_bloco_corta(TXT_HERO_META, aberta.descricao, 160, 162, 168, about.x + 28, noteY + 60, about.w - 56, 26, 1, (int)fmaxf(1, (noteH - 110) / 26));
+  txt_bloco_corta_cru(TXT_HERO_META, aberta.descricao, 160, 162, 168, about.x + 28, noteY + 60, about.w - 56, 26, 1, (int)fmaxf(1, (noteH - 110) / 26));
   char progress[80]; snprintf(progress, sizeof progress, "%s %d/%d", i18n("você viu"), pagVistos, nCelulas);
   txt_desenhar(txt_linha(TXT_HERO_META, progress, 220, 222, 228, 255), about.x + 28, noteY + noteH - 34);
 }
@@ -8841,7 +8841,7 @@ static void biblioteca_desenhar_(Uint32 agora) {
           else {
             GfxRect rc = { bibX() + c * passoC, ty, larguraCartaoLista(), BIB_LC_H };
             int cor = superficieLinha(rc, raioPx(14.0f, rc.w, rc.h), f, ac);
-            txt_desenhar_alpha(txt_linha_corta(TXT_CAPTION2, torboxbib_ui_nome(i), 243, 242, 239, 255, rc.w - 32),
+            txt_desenhar_alpha(txt_linha_corta_cru(TXT_CAPTION2, torboxbib_ui_nome(i), 243, 242, 239, 255, rc.w - 32),
                                rc.x + 16, rc.y + (rc.h - 28) * 0.5f, ac);
             (void)cor;
           }

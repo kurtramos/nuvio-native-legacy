@@ -246,7 +246,7 @@ void continuar_desenhar(const CatItem *ci, GfxRect r, float raio) {
       base -= 4*esc;
     }
   }
-  TxtLinha titulo = txt_linha_corta(TXT_M6_LABEL, ci->titulo, 247, 248, 250, 255, livre);
+  TxtLinha titulo = txt_linha_corta_cru(TXT_M6_LABEL, ci->titulo, 247, 248, 250, 255, livre);
   base -= titulo.h;
   txt_desenhar_alpha(titulo, r.x + pad, base, 1);
   if (serie && ci->rewatch) {

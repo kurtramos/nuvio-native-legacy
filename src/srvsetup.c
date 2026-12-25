@@ -985,7 +985,7 @@ static void plexRow(int i, float y) {
   TxtLinha state=txt_linha(TXT_ILHA_SUB_L,i18n(s->presente?"Conectado":"Desconectado"),155,155,155,255);
   float right=px(896), width=right-state.w-px(308)-24;
   txt_desenhar(state,right-state.w,sy(y+40));
-  txt_desenhar(txt_linha_corta(TXT_ILHA_NOME,s->nome,243,243,243,255,width),px(308),sy(y+20));
+  txt_desenhar(txt_linha_corta_cru(TXT_ILHA_NOME,s->nome,243,243,243,255,width),px(308),sy(y+20));
   txt_desenhar(txt_linha_corta(TXT_ILHA_SUB_L,sub,155,155,155,255,width),px(308),sy(y+60));
 }
 static void syncLabel(int p, char *out, size_t n) {

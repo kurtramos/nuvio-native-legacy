@@ -451,7 +451,7 @@ static float focoPreso(float *vaga) {
 }
 static float ease(float t) { if (t < 0) return 0; if (t > 1) return 1; return 1 - powf(1 - t, 5); }
 static void texto(TxtEstilo estilo, const char *s, float x, float y, float w, float alpha) {
-  TxtLinha l = txt_linha_corta(estilo, s, 243, 242, 239, 255, w);
+  TxtLinha l = txt_linha_corta_cru(estilo, s, 243, 242, 239, 255, w);   // i18n no chamador: titulo de disco vai cru
   txt_desenhar_alpha(l, x, y, alpha);
 }
 static void icone(const char *nome, float x, float y, float size, float tinta) {
@@ -628,7 +628,7 @@ static void desenharCb(Uint32 agora) {
     txtTok(TXT_CB_24B, buf, NV_C_GLASS_FG_88, x + 42, 174, 900, c, 0);
     // 52/700 sem aperto (a Display do estilo ja vem apertada); o titulo que
     // nao cabe corta como antes.
-    if (txt_largura(TXT_G52B, ui.a.titulo) < 880) txt_tracking(TXT_G52B, ui.a.titulo, GFX_TOK_BYTES(NV_C_GLASS_FG), x, 216, c, 0.9f);
+    if (txt_largura_cru(TXT_G52B, ui.a.titulo) < 880) txt_tracking(TXT_G52B, ui.a.titulo, GFX_TOK_BYTES(NV_C_GLASS_FG), x, 216, c, 0.9f);
     else txtTok(TXT_G52B, ui.a.titulo, NV_C_GLASS_FG, x, 216, 968, c, 0);
     for (i = 0; i < ui.a.n; i++) total += ui.a.faixa[i].dur;
     {
@@ -787,7 +787,7 @@ void musicaui_desenhar(Uint32 agora) {
         gfx_cor((GfxRect){x+31+bar*8,y+29-h*.5f,4,h},.5f,f>.5f?tom:ar,f>.5f?tom:ag,f>.5f?tom:ab,1);
       }
     } else { snprintf(buf,sizeof buf,"%d",ui.a.faixa[k].n ? ui.a.faixa[k].n : k+1); rotulo(TXT_G20M,buf,x+36,y+18,45,tom,.8f,0); }
-    TxtLinha title = txt_linha_corta(TXT_MUS_TRACK,ui.a.faixa[k].titulo,243,242,239,255,w-322);
+    TxtLinha title = txt_linha_corta_cru(TXT_MUS_TRACK,ui.a.faixa[k].titulo,243,242,239,255,w-322);
     int acc = playing && f < .5f;
     txt_desenhar_tom(title,x+82,y+1,acc?ar:tom,acc?ag:tom,acc?ab:tom,header);
     rotulo(TXT_G18R,ui.a.faixa[k].artista,x+82,y+33,w-322,tom,.8f*header,0);

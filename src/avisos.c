@@ -1584,7 +1584,7 @@ static float alturaAvisoF(int i, int focado) {
   const Aviso *av = &itens[i];
   float h = 18.0f + 29.0f + 18.0f;
   if (av->texto[0])
-    h += 4.0f + ((float)txt_largura(TXT_ILHA_SUB, av->texto) > larguraTextoAviso ? 50.0f : 25.0f);
+    h += 4.0f + ((float)txt_largura_cru(TXT_ILHA_SUB, av->texto) > larguraTextoAviso ? 50.0f : 25.0f);
   if (temAcaoAviso(av) || focado) h += 4.0f + 18.0f;
   return h < 92.0f ? 92.0f : h;
 }
@@ -1612,13 +1612,13 @@ void avisos_lista_confirmar(int estado) { dockConf = estado; }
 #define AVD_VAO    8.0f
 #define AVD_POP  122.0f   /* D5-08: o pop de 114 e o vao abre abaixo da linha */
 static int dockCartao(const Aviso *av) {
-  return av->tipo == AV_CRASH || (av->texto[0] && txt_largura(txt_papel_vod(20, 500), av->texto) > 540);
+  return av->tipo == AV_CRASH || (av->texto[0] && txt_largura_cru(txt_papel_vod(20, 500), av->texto) > 540);
 }
 static float focoDock(int i, int focado) {
   return dockConf ? 0.0f : dockFocos && i < dockFocosN ? anim_clamp(dockFocos[i], 0.0f, 1.0f) : (float)focado;
 }
 static float alturaCartaoDock(const Aviso *av) {
-  return av->texto[0] ? (txt_largura(txt_papel_vod(21, 400), av->texto) > 594 ? 165.0f : 140.0f) : 105.0f;
+  return av->texto[0] ? (txt_largura_cru(txt_papel_vod(21, 400), av->texto) > 594 ? 165.0f : 140.0f) : 105.0f;
 }
 // A linha cresce com o foco dela (o mesmo valor que acende a placa): as de baixo
 // descem junto, e a que perde o foco encolhe no mesmo passo.
@@ -1905,7 +1905,7 @@ void avisos_lista_desenhar_ptr(float x, float y0, float w, float a, int focoLinh
       txt_desenhar_tom(t, tx, y + 18.0f, anim_mistura(fr, 1.0f, vf), anim_mistura(fg, 1.0f, vf), anim_mistura(fb, 1.0f, vf),
                        a * anim_mistura(0.88f, 1.0f, vf)); }
     if (av->tipo == AV_CANAL && vf > 0.002f) {
-      float h = txt_bloco(TXT_ILHA_SUB, av->texto, 243, 242, 239, tx, y + 51.0f, tw, 25.0f, a * 0.62f * vf,
+      float h = txt_bloco_cru(TXT_ILHA_SUB, av->texto, 243, 242, 239, tx, y + 51.0f, tw, 25.0f, a * 0.62f * vf,
                           AVL_LINHAS_CANAL);
       float nova = 51.0f + h + 4.0f + 18.0f + 18.0f;   // em foco: sempre a linha de acao
       if (nova < alturaAviso(i)) nova = alturaAviso(i);
@@ -1913,7 +1913,7 @@ void avisos_lista_desenhar_ptr(float x, float y0, float w, float a, int focoLinh
       if (f) alturaCanalFoco = nova;
     }
     if (av->tipo != AV_CANAL || vf < 0.998f)
-      txt_bloco(TXT_ILHA_SUB, av->texto, 243, 242, 239, tx, y + 51.0f, tw, 25.0f,
+      txt_bloco_cru(TXT_ILHA_SUB, av->texto, 243, 242, 239, tx, y + 51.0f, tw, 25.0f,
                 a * 0.62f * (av->tipo == AV_CANAL ? 1.0f - vf : 1.0f), 2);
     switch (av->tipo) {
       case AV_REC:    acao = i18n("OK abre Salvos"); break;

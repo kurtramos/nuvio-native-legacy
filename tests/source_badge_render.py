@@ -51,6 +51,7 @@ static TxtLinha txt_linha_corta(int style,const char *s,int r,int g,int b,int a,
  (void)style;(void)r;(void)g;(void)b;assert(a==255);int w=(int)strlen(s)*8;
  return (TxtLinha){w<width?w:(int)width,16};
 }
+__attribute__((unused)) static TxtLinha txt_linha_corta_cru(int style,const char *s,int r,int g,int b,int a,float width) { return txt_linha_corta(style, s, r, g, b, a, width); }
 static void txt_desenhar_alpha(TxtLinha l,float x,float y,float a){(void)l;(void)x;(void)y;labels++;labelAlpha=a;}
 @RENDERER@
 static float render(float width,float alpha,int measure){

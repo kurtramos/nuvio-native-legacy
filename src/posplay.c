@@ -1064,7 +1064,7 @@ static void posplay_desenharCorpo_(Uint32 agora, float baseY) {
           if (qual < 0 || qual >= n || ta[q] <= 0.0f) continue;
           TxtLinha ano = txt_linha(TXT_G18R, extras_relacionado_ano(qual), GFX_TOK_BYTES(NV_C_GLASS_FG), 158);
           if (telefoneui_ativo()) nomeW = ilha.w - 68.0f - (ano.w ? ano.w + 16.0f : 0.0f);
-          TxtLinha t = txt_linha_corta(TXT_ILHA_SECAO, extras_relacionado_titulo(qual), GFX_TOK_BYTES(NV_C_GLASS_FG), 255, nomeW);
+          TxtLinha t = txt_linha_corta_cru(TXT_ILHA_SECAO, extras_relacionado_titulo(qual), GFX_TOK_BYTES(NV_C_GLASS_FG), 255, nomeW);
           kx = kx0;
           txt_desenhar_alpha(t, kx, yc - (float)t.h * 0.5f, a * ta[q]);
           kx += (float)t.w + 16.0f;

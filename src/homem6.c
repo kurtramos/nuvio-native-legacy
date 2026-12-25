@@ -405,7 +405,7 @@ static void logoEm(GLuint tex, float asp, int escuro, GfxRect caixa, int esquerd
 static void tituloFallback(const char *titulo, float x, float y, float w, int linhas,
                            TxtEstilo e, float lead, float a) {
   if (!titulo || !titulo[0]) return;
-  txt_bloco(e, titulo, canalI(NV_C_GLASS_FG, 24), canalI(NV_C_GLASS_FG, 16),
+  txt_bloco_cru(e, titulo, canalI(NV_C_GLASS_FG, 24), canalI(NV_C_GLASS_FG, 16),
             canalI(NV_C_GLASS_FG, 8), x, y, w, lead, a, linhas);
 }
 
@@ -841,7 +841,7 @@ static void pgp(const M6Cartao *k) {
     txtEm(txtTokCorta(TXT_M6_LABEL, meta, NV_C_GLASS_FG, tw), x, yMeta, a);
     GfxRecorteAnt ant;
     if (s != 1.0f) ant = gfx_recorte_dentro(r.x, r.y, r.w, r.h);
-    txt_bloco(TXT_M6_CORPO, ci->sinopse, canalI(NV_C_GLASS_FG_66, 24), canalI(NV_C_GLASS_FG_66, 16),
+    txt_bloco_cru(TXT_M6_CORPO, ci->sinopse, canalI(NV_C_GLASS_FG_66, 24), canalI(NV_C_GLASS_FG_66, 16),
               canalI(NV_C_GLASS_FG_66, 8), x, ySin, tw, lead, a, linhas);
     if (s != 1.0f) gfx_recorte_voltar(ant);
   }
@@ -913,7 +913,7 @@ static void heroi(const M6Cartao *k) {
            (GfxRect){ x, yBase - lh, lw, lh }, 1, a);
   } else {
     // N3qP7Z sem marca: o título em texto espaçado, como no painel da Palco.
-    TxtLinha t = txt_linha_corta(TXT_M6_TITULO, ci->titulo,
+    TxtLinha t = txt_linha_corta_cru(TXT_M6_TITULO, ci->titulo,
                                  canalI(NV_C_GLASS_FG, 24), canalI(NV_C_GLASS_FG, 16),
                                  canalI(NV_C_GLASS_FG, 8), canalI(NV_C_GLASS_FG, 0), tw);
     if (t.tex) txt_desenhar_alpha(t, x, yBase - (float)t.h, a);
@@ -954,7 +954,7 @@ void m6_dividido_painel(GfxRect p, const CatItem *ci, GLuint arte, float arteAsp
     if (lw > maxW) { lw = maxW; lh = lw / logoAsp; }
     logoEm(logo, logoAsp, logoEscuro, (GfxRect){ x, yBase - lh, lw, lh }, 1, a);
   } else {
-    TxtLinha t = txt_linha_corta(TXT_M6_TITULO, ci->titulo,
+    TxtLinha t = txt_linha_corta_cru(TXT_M6_TITULO, ci->titulo,
                                  canalI(NV_C_GLASS_FG, 24), canalI(NV_C_GLASS_FG, 16),
                                  canalI(NV_C_GLASS_FG, 8), canalI(NV_C_GLASS_FG, 0), tw);
     if (t.tex) txt_desenhar_alpha(t, x, yBase - (float)t.h, a);
@@ -1144,7 +1144,7 @@ void m6_hero_coluna(const M6Hero *h) {
     seloImdbHero(x, y, h->item->nota, a);
   }
   if (h->sinopse && h->sinopse[0])
-    txt_bloco(TXT_M6_CORPO, h->sinopse, canalI(NV_C_GLASS_FG_88, 24), canalI(NV_C_GLASS_FG_88, 16),
+    txt_bloco_cru(TXT_M6_CORPO, h->sinopse, canalI(NV_C_GLASS_FG_88, 24), canalI(NV_C_GLASS_FG_88, 16),
               canalI(NV_C_GLASS_FG_88, 8), x, ySin, 700.0f, NV_TXT_BODY_SIZE * NV_LEADING_FLOW00_NORMAL, a, 2);
   if (h->semBotao) return;
   // View title como na 2.0.8: a MESMA pilula primaria do resto do app

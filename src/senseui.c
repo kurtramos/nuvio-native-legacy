@@ -666,12 +666,12 @@ static float diagCartoesY(const SenseBloco *bl) {
 static float e5LinhaH(const SenseBloco *bl, int linha) {
   int duas = 0, show = bl->nTitulos > 6 ? 6 : bl->nTitulos;
   for (int i = linha * 3; i < show && i < linha * 3 + 3; i++)
-    if ((float)txt_largura(TXT_PAPEL_BODY_L, bl->titulos[i].titulo) > 192.0f) duas = 1;
+    if ((float)txt_largura_cru(TXT_PAPEL_BODY_L, bl->titulos[i].titulo) > 192.0f) duas = 1;
   return duas ? 314.0f : 289.0f;                       /* QktOE · fE6E9 */
 }
 static int mixDuasLinhas(const SenseBloco *bl) {
   for (int i = 0; i < bl->nTitulos && i < 6; i++)
-    if ((float)txt_largura(TXT_PAPEL_BODY_L, bl->titulos[i].titulo) > 182.0f) return 1;
+    if ((float)txt_largura_cru(TXT_PAPEL_BODY_L, bl->titulos[i].titulo) > 182.0f) return 1;
   return 0;
 }
 static float blocoFim(const SenseBloco *bl) {
@@ -3265,7 +3265,7 @@ static void desenharPosterGrade(const SenseTitulo *st, GfxRect r, float foco, fl
   const char *sub = st->motivo[0] ? st->motivo : (st->ano[0] ? st->ano : "");
   int semDuracao = leg == LEG_JANELA && minutosDe(st) <= 0;
   float y = img.y + img.h + LG[leg].y;
-  int duas = leg != LEG_RESPOSTA && (float)txt_largura(LG[leg].tit, st->titulo) > r.w - 8.0f;
+  int duas = leg != LEG_RESPOSTA && (float)txt_largura_cru(LG[leg].tit, st->titulo) > r.w - 8.0f;
   cartaz(st->poster, tex, img, 18.0f, leg == LEG_GUIADA ? 3.0f : 4.0f, foco, a * (semDuracao && foco < 0.5f ? 0.62f : 1.0f));
   if (duas) {
     blocoC(LG[leg].tit, st->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), r.x, y, r.w - 8.0f, LG[leg].lh, a, 2);
@@ -3753,7 +3753,7 @@ static void desenharCenaSofa(float curY, float a) {
       if (f > 0.01f) gfx_sombra_caixa(av, 60.0f, 0.0f, 10.0f, 26.0f, corPx(0, 0, 0, 0.40f * f * a));
       avatarSense(t->idx, nome, av, TXT_PAPEL_T34, k * (bloq ? 0.55f + 0.45f * f : 1.0f) * a);
       anelFocoRedondo(av, sel && !bloq ? 1.0f : f, k * a);
-      { float w = (float)txt_largura(TXT_PAPEL_BODY_L, nome); if (w > 160.0f) w = 160.0f;
+      { float w = (float)txt_largura_cru(TXT_PAPEL_BODY_L, nome); if (w > 160.0f) w = 160.0f;
         txtC(TXT_PAPEL_BODY_L, nome, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), cx - w * 0.5f, av.y + 142.0f, 160.0f, k * a); }
       st = est == 2 ? i18n(FT_SENSE_SOFA_PROTEGIDO) : est == 3 ? i18n("Perfil infantil") : est == 5 ? i18n("Indisponível")
          : sel ? i18n("No sofá") : est == 4 ? i18n(FT_SENSE_SOFA_SEM_GOSTO) : "";
@@ -4745,7 +4745,7 @@ static void desenharCena(float a) {
           }
           cartaz(st->poster, st->poster[0] ? texturaPosterSense(st, pr.w) : 0, pr, tres ? 12.0f : 18.0f, 4.0f, 0.0f, a);
           if (tres) {
-            duas = (float)txt_largura(TXT_PAPEL_BODY_L, st->titulo) > tw - 10.0f;
+            duas = (float)txt_largura_cru(TXT_PAPEL_BODY_L, st->titulo) > tw - 10.0f;
             blocoC(TXT_PAPEL_BODY_L, st->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), tx, r.y + 36.0f, tw - 10.0f, 25.0f, a, 2);
           } else txtC(TXT_SENSE_28, st->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), tx, r.y + 43.0f, tw, a);
           if (mins > 0) snprintf(meta, sizeof meta, "%s%s%d min", st->ano, st->ano[0] ? " · " : "", mins);

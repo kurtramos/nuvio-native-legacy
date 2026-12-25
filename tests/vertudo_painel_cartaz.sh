@@ -65,6 +65,7 @@ void gfx_rect(GfxRect r, GLuint t, GfxModo m, float a, float b, float c, float r
   if (t == 9) { logoDraws++; logoY = r.y; }
 }
 TxtLinha txt_linha_corta(int f, const char *t, int r, int g, int b, int a, float w) { (void)f;(void)t;(void)r;(void)g;(void)b;(void)a;(void)w; return (TxtLinha){10,10}; }
+TxtLinha txt_linha_corta_cru(int f, const char *t, int r, int g, int b, int a, float w) { return txt_linha_corta(f, t, r, g, b, a, w); }
 TxtLinha txt_linha(int f, const char *t, int r, int g, int b, int a) { (void)f;(void)t;(void)r;(void)g;(void)b;(void)a; return (TxtLinha){10,10}; }
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float a) { (void)l;(void)x;(void)y;(void)a; }
 float txt_bloco(int f, const char *t, int r, int g, int b, float x, float y, float w, float lh, float a, int n) { (void)f;(void)t;(void)r;(void)g;(void)b;(void)x;(void)y;(void)w;(void)lh;(void)a;(void)n; return lh; }
@@ -78,6 +79,7 @@ TxtEstilo sinopse_estilo(TxtEstilo f) { return f; }
 float sinopse_entrelinha(TxtEstilo f, float lh) { (void)f; return lh; }
 float badge_imdb(float x, float y, int n, int k, float a) { (void)x;(void)y;(void)n;(void)k;(void)a; return 0; }
 void badge_desenhar(float x, float y, const char *t, int c, float a) { (void)x;(void)y;(void)t;(void)c;(void)a; }
+void i18n_pausar(int p) { (void)p; }
 const char *i18n(const char *s) { return s; }
 '''+s[start:end]+r'''
 static void run(int logo, int poster) {

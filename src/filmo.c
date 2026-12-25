@@ -254,8 +254,8 @@ static void cartaz(int idx,float x,float y,float w,float h,int foco) {
   if(s->estado==FM_EM_BREVE)texto("Em breve",x+12,y+15,w-24,TXT_ILHA_SUB,220);
   else if(s->estado==FM_ANDA)trilho((GfxRect){x+8,y+h-12,w-16,5},s->pct/100.f,-1,-1,-1,alpha);
   float legenda=28;
-  TxtLinha label=txt_linha_corta(TXT_ILHA_NOME,c->titulo,235,235,235,255,r.w);
-  if(aba==0)legenda=txt_bloco(TXT_ILHA_NOME,c->titulo,235,235,235,r.x,r.y+r.h+12,r.w,28,alpha*e,2);
+  TxtLinha label=txt_linha_corta_cru(TXT_ILHA_NOME,c->titulo,235,235,235,255,r.w);
+  if(aba==0)legenda=txt_bloco_cru(TXT_ILHA_NOME,c->titulo,235,235,235,r.x,r.y+r.h+12,r.w,28,alpha*e,2);
   else txt_desenhar_alpha(label,r.x,r.y+r.h+12,alpha*e);
   char papel[80];fm_rotulo(c,papel,sizeof papel,i18n);
   if(c->ano)snprintf(b,sizeof b,"%d · %s",c->ano,papel);else snprintf(b,sizeof b,"%s",papel);
@@ -278,7 +278,7 @@ static float continuar(float x,float y,int next,const FdFicha *d,float f){
   float prog=st->estado==FM_VISTO?1:c->tv&&c->eps?st->epsVistos/(float)c->eps:st->pct/100.f;
   if(c->tv&&c->eps)snprintf(b,sizeof b,i18n("%d de %d"),st->epsVistos,c->eps);else snprintf(b,sizeof b,"%d%%",st->pct);
   snprintf(s,sizeof s,"%s · %s",i18n(st->estado==FM_ANDA?"Continuar":"Próximo a ver"),b);
-  TxtLinha t=txt_linha(TXT_DET_BOTAO,c->titulo,235,235,235,255),u=txt_linha(TXT_ILHA_SUB,s,235,235,235,255);
+  TxtLinha t=txt_linha_cru(TXT_DET_BOTAO,c->titulo,235,235,235,255),u=txt_linha_cru(TXT_ILHA_SUB,s,235,235,235,255);
   float w=BOTAO_PAD_X2+BOTAO_ICONE+BOTAO_ICONE_GAP+36+16+t.w+12+u.w+BOTAO_PAD_X;
   GfxRect r={x,y,w,BOTAO_H_PRIMARIO};repouso(r,alpha);plrui_pilula_foco(r,alpha*f);
   int ink=f>=.5f?plrui_tinta():235;float k=ink/255.f,xx=x+BOTAO_PAD_X2;
@@ -286,7 +286,7 @@ static float continuar(float x,float y,int next,const FdFicha *d,float f){
   GfxRect pr={xx,y+6,36,54};GLuint tx=c->poster[0]?tex_obter_larg(c->poster,36):0;
   if(tx){gfx_tex_aspect_atual=tex_aspecto(c->poster);gfx_rect(pr,tx,GFX_CARD,0,0,0,.12f,0,0,0,alpha);gfx_tex_aspect_atual=0;}
   plrui_trilho((GfxRect){pr.x,pr.y+pr.h+3,pr.w,4},prog,-1,-1,-1,alpha);xx+=36+16;
-  t=txt_linha(TXT_DET_BOTAO,c->titulo,ink,ink,ink,255);txt_desenhar_alpha(t,xx,y+(r.h-t.h)/2,alpha);xx+=t.w+12;
+  t=txt_linha_cru(TXT_DET_BOTAO,c->titulo,ink,ink,ink,255);txt_desenhar_alpha(t,xx,y+(r.h-t.h)/2,alpha);xx+=t.w+12;
   u=txt_linha(TXT_ILHA_SUB,s,ink,ink,ink,150);txt_desenhar_alpha(u,xx,y+(r.h-u.h)/2,alpha);
   return w;
 }
@@ -445,7 +445,7 @@ static void conquistas(const FdFicha *d){FmConquista cq[4];int n=fm_conquistas(d
 static void overlay(const FdFicha *d){drawZona=5;drawItem=0;float x=1130,w=690;const FmCredito *c=selecionado>=0?d->c+selecionado:NULL;
   if(camada==1)plrui_kicker("Opções do título",px(x),py(84),175,178,190,alpha);
   texto(camada==5?pessoa_nome():c?c->titulo:"",x,108,w,T21_SHEET_TITLE,245);
-  if(camada==5){char *bio=pessoa_bio();if(!bio)return;float height=txt_bloco(TXT_ILHA_SUB,bio,190,195,205,px(x),py(180),w*colunaK(),29,0,0);int pages=(int)(height/(696*linhaK()));if(bioPagina>pages)bioPagina=pages;GfxRect clip=area((GfxRect){x,180,w,696});gfx_recorte(clip.x,clip.y,clip.w,clip.h);txt_bloco(TXT_ILHA_SUB,bio,190,195,205,clip.x,clip.y-bioPagina*clip.h,clip.w,29,alpha,0);gfx_sem_recorte();free(bio);acao("Fechar",NULL,x,935,w);return;}
+  if(camada==5){char *bio=pessoa_bio();if(!bio)return;float height=txt_bloco_cru(TXT_ILHA_SUB,bio,190,195,205,px(x),py(180),w*colunaK(),29,0,0);int pages=(int)(height/(696*linhaK()));if(bioPagina>pages)bioPagina=pages;GfxRect clip=area((GfxRect){x,180,w,696});gfx_recorte(clip.x,clip.y,clip.w,clip.h);txt_bloco_cru(TXT_ILHA_SUB,bio,190,195,205,clip.x,clip.y-bioPagina*clip.h,clip.w,29,alpha,0);gfx_sem_recorte();free(bio);acao("Fechar",NULL,x,935,w);return;}
   if(camada==1){const FmEstado *s=d->st+selecionado;char b[180],e[80],p[240];snprintf(e,sizeof e,i18n("%d de %d episódios"),s->epsVistos,c->eps);
     snprintf(b,sizeof b,"%d",c->ano);snprintf(p,sizeof p,"%s%s%s%s%s",c->personagem,c->personagem[0]?" · ":"",c->ano?b:"",c->ano?" · ":"",c->tv?e:i18n(s->estado==FM_VISTO?"Visto":"Ainda não visto"));
     texto(p,x,166,w,TXT_DET_META2,175);

@@ -57,13 +57,14 @@ static void tempo(char *b, size_t n, double s) { plrui_tempo(b, n, s > 0 ? s : 0
 static void texto(TxtEstilo e, const char *s, float x, float y, float a) {
   txt_desenhar_alpha(txt_linha(e, s, TX, 255), x, y, a);
 }
+// As duas recebem o texto pronto (i18n no chamador): titulo e nome de TV vao crus.
 static float textoCorta(TxtEstilo e, const char *s, float x, float y, float maxW, float a) {
-  TxtLinha l = txt_linha_corta(e, s, TX, 255, maxW);
+  TxtLinha l = txt_linha_corta_cru(e, s, TX, 255, maxW);
   txt_desenhar_alpha(l, x, y, a);
   return (float)l.w;
 }
 static void textoCentro(TxtEstilo e, const char *s, float cx, float y, float maxW, float a) {
-  TxtLinha l = txt_linha_corta(e, s, TX, 255, maxW);
+  TxtLinha l = txt_linha_corta_cru(e, s, TX, 255, maxW);
   txt_desenhar_alpha(l, cx - (float)l.w * 0.5f, y, a);
 }
 // Pilula: primaria (azul), em foco (branca, texto escuro, anel) ou neutra.
@@ -735,8 +736,8 @@ static void foDesenhar(Uint32 agora) {
       }
       { TxtLinha l1, l2;
         float tw = xd - (r.x + 92.0f);
-        if (foco) { l1 = txt_linha_corta(TXT_G23B, tv->nome, TINTA, 255, tw); l2 = txt_linha_corta(TXT_G20M, sub, TINTA, 200, tw); }
-        else { l1 = txt_linha_corta(TXT_G23B, tv->nome, TX, 255, tw); l2 = txt_linha_corta(TXT_G20M, sub, TX, 160, tw); }
+        if (foco) { l1 = txt_linha_corta_cru(TXT_G23B, tv->nome, TINTA, 255, tw); l2 = txt_linha_corta(TXT_G20M, sub, TINTA, 200, tw); }
+        else { l1 = txt_linha_corta_cru(TXT_G23B, tv->nome, TX, 255, tw); l2 = txt_linha_corta(TXT_G20M, sub, TX, 160, tw); }
         txt_desenhar_alpha(l1, r.x + 92.0f, r.y + r.h * 0.5f - l1.h - 1.0f, ae * (ok ? 1.0f : 0.55f));
         txt_desenhar_alpha(l2, r.x + 92.0f, r.y + r.h * 0.5f + 3.0f, ae); }
       ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, y0, y1, ptrFoFoco, ptrFoOk, i, 0);
@@ -988,7 +989,7 @@ static void remDesenharLista(float W, float H, Uint32 agora, float aBase) {
     remListaNome(&f, i, nm, sizeof nm);
     if (foco) gfx_cor(r, 18.0f / r.h, 0.953f, 0.949f, 0.937f, a);
     else if (cur) gfx_cor(r, 18.0f / r.h, AC_R, AC_G, AC_B, 0.18f * a);
-    { TxtLinha l = foco ? txt_linha_corta(TXT_G21B, nm, TINTA, 255, r.w - 100.0f) : txt_linha_corta(TXT_G21B, nm, TX, 255, r.w - 100.0f);
+    { TxtLinha l = foco ? txt_linha_corta_cru(TXT_G21B, nm, TINTA, 255, r.w - 100.0f) : txt_linha_corta_cru(TXT_G21B, nm, TX, 255, r.w - 100.0f);
       txt_desenhar_alpha(l, r.x + 24.0f, r.y + (r.h - l.h) * 0.5f, a); }
     if (cur) gfx_icone((GfxRect){ r.x + r.w - 52.0f, r.y + (r.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_check",
                        foco ? 0.07f : AC_R, foco ? 0.075f : AC_G, foco ? 0.086f : AC_B, a);
@@ -1029,7 +1030,7 @@ static void remDesenhar(Uint32 agora) {
     textoCorta(TXT_G23B, rem.tv, x + 76.0f, y + 26.0f, cw - 90.0f, a); }
   y += 56.0f + (mobile && !duas ? 60.0f : 44.0f);
   // Titulo e linha de info.
-  { float h = txt_bloco_corta(TXT_ILHA_PERGUNTA, e.titulo, TX, x, y, cw, 46.0f, a, 2);
+  { float h = txt_bloco_corta_cru(TXT_ILHA_PERGUNTA, e.titulo, TX, x, y, cw, 46.0f, a, 2);
     y += h + 8.0f; }
   { size_t k = 0; char up[300];
     sub[0] = 0;

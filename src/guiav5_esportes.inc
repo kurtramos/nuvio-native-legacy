@@ -1662,7 +1662,7 @@ static void gs_comp_draw_stage_jogos(const int *tabIds, int nTab, int sport, int
       gd_tx(GD_TITLE, feat->participantes[p].nome, NV_C_GLASS_FG, st.x + 92.0f, y + 19.0f, 412.0f - dir);
     }
   } else {
-    txt_bloco(GD_TITLE, feat->nome, GFX_TOK_BYTES(NV_C_GLASS_FG), st.x, st.y + 66.0f, 504.0f, 36.0f, 1.0f, 3);
+    txt_bloco_cru(GD_TITLE, feat->nome, GFX_TOK_BYTES(NV_C_GLASS_FG), st.x, st.y + 66.0f, 504.0f, 36.0f, 1.0f, 3);
   }
 
   {

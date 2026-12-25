@@ -522,7 +522,7 @@ static void desenharDetalhe(Uint32 agora, float a) {
       if (f.poster[0]) svd_poster(r, f.poster, NV_RAIO_CARD * r.w / r.h, a * pa);
       else {
         gfx_cor(r, NV_RAIO_CARD * r.w / r.h, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G, NV_COR_ESQUELETO_B, a);
-        txt_bloco_corta(TXT_MINI, f.titulo, 200, 200, 208, r.x + 10.0f, r.y + 12.0f, r.w - 20.0f, 22.0f, a * pa, 5);
+        txt_bloco_corta_cru(TXT_MINI, f.titulo, 200, 200, 208, r.x + 10.0f, r.y + 12.0f, r.w - 20.0f, 22.0f, a * pa, 5);
       } }
       // O visto ganha o selo de visto no canto.
       if (f.visto) {

@@ -86,22 +86,29 @@ static void alvo(GfxRect r, PonteiroFn foc, PonteiroFn atv, int a, int b) {
 }
 
 // --- Helpers de texto ------------------------------------------------------------
+// Recebem o texto PRONTO (i18n no chamador): quase tudo aqui e titulo, artista
+// ou nome de lista, e "Azul" saia "Blue".
+// A origem do som: o nome que a pessoa deu ao servidor vai cru; os dois nomes
+// de fabrica (lmstudio_lib.c) sao texto do app.
+static const char *nomeOrigem(const char *s) {
+  return !strcmp(s, "Meu servidor") || !strcmp(s, "Este aparelho") ? i18n(s) : s;
+}
 static void dTxt(TxtEstilo es, const char *s, float x, float y, int r, int g, int b, int a) {
   if (!s || !s[0]) return;
-  txt_desenhar(txt_linha(es, s, r, g, b, a), x, y);
+  txt_desenhar(txt_linha_cru(es, s, r, g, b, a), x, y);
 }
 static void dTxtLim(TxtEstilo es, const char *s, float x, float y, float maxW, int r, int g, int b, int a) {
   if (!s || !s[0] || maxW < 8.0f) return;
-  txt_desenhar(txt_linha_corta(es, s, r, g, b, a, maxW), x, y);
+  txt_desenhar(txt_linha_corta_cru(es, s, r, g, b, a, maxW), x, y);
 }
 static void dTxtC(TxtEstilo es, const char *s, float cx, float cy, float maxW, int r, int g, int b, int a) {
   if (!s || !s[0]) return;
-  TxtLinha l = maxW > 8.0f ? txt_linha_corta(es, s, r, g, b, a, maxW) : txt_linha(es, s, r, g, b, a);
+  TxtLinha l = maxW > 8.0f ? txt_linha_corta_cru(es, s, r, g, b, a, maxW) : txt_linha_cru(es, s, r, g, b, a);
   txt_desenhar(l, cx - l.w * 0.5f, cy - l.h * 0.5f);
 }
 static float largTxt(TxtEstilo es, const char *s) {
   if (!s || !s[0]) return 0.0f;
-  return txt_linha(es, s, 255, 255, 255, 255).w;
+  return txt_linha_cru(es, s, 255, 255, 255, 255).w;
 }
 // A LETRA DA MUSICA NAO PASSA PELO i18n: um verso ("Home") e, mais ainda, uma
 // palavra solta ("amor", "qui") pode ser igual a uma chave e saia traduzida.
@@ -523,7 +530,7 @@ static void desenharPilulaIc(GfxRect r, const char *icone, const char *rotulo, i
     if (!icone) { tr = 236; tg = 242; tb = 240; }
   }
   float is = fminf(r.h * 0.46f, 30.0f);
-  TxtLinha l = txt_linha_corta(TXT_BODY, rotulo ? rotulo : "", tr, tg, tb, 255, r.w - (icone ? is + 34.0f : 22.0f));
+  TxtLinha l = txt_linha_corta_cru(TXT_BODY, rotulo ? rotulo : "", tr, tg, tb, 255, r.w - (icone ? is + 34.0f : 22.0f));
   float tw = l.w + (icone && rotulo && rotulo[0] ? is + 10.0f : (icone ? is : 0.0f));
   float x = r.x + (r.w - tw) * 0.5f;
   if (icone) {
@@ -1191,8 +1198,8 @@ static void desenharInicio(float W, float H) {
     dTxtLim(TXT_G26B, rec[i].titulo, rr.x + ad + 34, ty, rr.w - ad - 50 - dw, 245, 248, 250, 255);
     dTxtLim(TXT_CAPTION, rec[i].canal, rr.x + ad + 34, ty + h1, rr.w - ad - 50 - dw, 170, 188, 182, 235);
     if (dir) {
-      TxtLinha dl = toc ? txt_linha(TXT_G16B, dir, c255(ac[0]), c255(ac[1]), c255(ac[2]), 255)
-                        : txt_linha(TXT_CAPTION, dir, 185, 200, 196, 235);
+      TxtLinha dl = toc ? txt_linha_cru(TXT_G16B, dir, c255(ac[0]), c255(ac[1]), c255(ac[2]), 255)
+                        : txt_linha_cru(TXT_CAPTION, dir, 185, 200, 196, 235);
       txt_desenhar(dl, rr.x + rr.w - 20.0f - dl.w, rr.y + (rowH - dl.h) * 0.5f);
     }
     alvo(rr, NULL, ptTocarHome, i, 1);
@@ -1293,7 +1300,7 @@ static void desenharBiblioteca(float W, float H) {
     txt_desenhar(cab, lx + 22.0f, gy + 4.0f);
     float sy = gy + cab.h + 18.0f;
     const char *fNomes[4] = { i18n("Todas as músicas"), i18n("Pendrive USB"), i18n("Este aparelho"),
-                              sc.nome[0] ? sc.nome : i18n("Meu servidor") };
+                              sc.nome[0] ? nomeOrigem(sc.nome) : i18n("Meu servidor") };
     static const char *const fIc[4] = { "aj_library", "aj_memory-stick", "aj_smartphone", "aj_server" };
     int fCnt[4] = { nTot, nUsb, nDisp, nServ };
     float rh = fmaxf(68.0f, altTxt(TXT_CALLOUT) + 30.0f);
@@ -1308,7 +1315,7 @@ static void desenharBiblioteca(float W, float H) {
                 ativa ? ac[0] : claro[0], ativa ? ac[1] : claro[1], ativa ? ac[2] : claro[2], 1.0f);
       char cnt[16]; snprintf(cnt, sizeof cnt, "%d", fCnt[i]);
       TxtLinha cl = txt_linha(TXT_CAPTION, cnt, 170, 190, 184, 235);
-      TxtLinha nl = txt_linha_corta(TXT_CALLOUT, fNomes[i], 245, 248, 250, 255, sr.w - 90 - cl.w - 30);
+      TxtLinha nl = txt_linha_corta_cru(TXT_CALLOUT, fNomes[i], 245, 248, 250, 255, sr.w - 90 - cl.w - 30);
       txt_desenhar(nl, sr.x + 70, sr.y + (rh - nl.h) * 0.5f);
       if (i == 3 && sc.conectado) gfx_cor((GfxRect){sr.x + sr.w - 26 - cl.w - 22, sr.y + rh * 0.5f - 6, 12, 12}, 0.5f, ac[0], ac[1], ac[2], 1.0f);
       txt_desenhar(cl, sr.x + sr.w - 22 - cl.w, sr.y + (rh - cl.h) * 0.5f);
@@ -1364,7 +1371,7 @@ static void desenharBiblioteca(float W, float H) {
     gfx_anel(scCard, 0.22f, 1.0f, 1, 1, 1, 0.12f);
     gfx_icone((GfxRect){scCard.x + 18, scCard.y + (scCard.h - 34) * 0.5f, 34, 34}, "aj_server", ac[0], ac[1], ac[2], 1.0f);
     float ty = scCard.y + (scCard.h - h1 - h2) * 0.5f;
-    dTxtLim(TXT_G21B, sc.nome[0] ? sc.nome : i18n("Conectar ao meu servidor"), scCard.x + 66, ty, scCard.w - 200, 245, 248, 250, 255);
+    dTxtLim(TXT_G21B, sc.nome[0] ? nomeOrigem(sc.nome) : i18n("Conectar ao meu servidor"), scCard.x + 66, ty, scCard.w - 200, 245, 248, 250, 255);
     dTxtLim(TXT_CAPTION, sc.conectado ? sc.url : "Navidrome · Subsonic", scCard.x + 66, ty + h1, scCard.w - 200, 170, 190, 184, 230);
     float cw2 = largPilula(NULL, i18n("Configurar"), 44.0f);
     desenharPilula((GfxRect){scCard.x + scCard.w - cw2 - 12, scCard.y + (scCard.h - 44) * 0.5f, cw2, 44}, i18n("Configurar"), 1, 0, ptSrvModal, 0, 0);
@@ -1836,7 +1843,7 @@ static void colunaInfo(const StNP *n, float rx, float rw, float H, int comVinil)
   float pilH = 66.0f, pilY = H - 56.0f - pilH;
   float y = fmaxf(140.0f, (130.0f + pilY - 30.0f - tot) * 0.5f);
 
-  dTxtLim(TXT_G21B, n->origem[0] ? n->origem : "LegacyMusic Studio", rx, y, rw, c255(ac[0]), c255(ac[1]), c255(ac[2]), 255);
+  dTxtLim(TXT_G21B, n->origem[0] ? nomeOrigem(n->origem) : "LegacyMusic Studio", rx, y, rw, c255(ac[0]), c255(ac[1]), c255(ac[2]), 255);
   y += hO + 10;
   dTxtLim(esT, tit, rx, y, rw, c255(claro[0]), c255(claro[1]), c255(claro[2]), 255);
   y += hT + 2;
@@ -2445,7 +2452,7 @@ static void desenharFitaRetrato(const StNP *n, float W, float H) {
   float yT = yO - hA - hT;
   dTxtLim(TXT_G30B, n->tem ? n->cur.titulo : i18n("Nada tocando"), lx, yT, lw, c255(claro[0]), c255(claro[1]), c255(claro[2]), 255);
   dTxtLim(TXT_BODY, n->tem ? n->cur.canal : "", lx, yT + hT, lw, 210, 224, 220, 240);
-  if (n->origem[0]) dTxtLim(TXT_CAPTION, n->origem, lx, yO, lw, 220, 230, 228, 235);
+  if (n->origem[0]) dTxtLim(TXT_CAPTION, nomeOrigem(n->origem), lx, yO, lw, 220, 230, 228, 235);
   if (letra) {
     int posMs = (int)(n->pos * 1000.0) + lmstudio_lib_offset_obter(n->cur.id);
     float lwU = lsLinhaUnica(TXT_G21B, troca ? trad : letra, n->cur.id, lmletra_de(n->cur.id), idxL,
@@ -2985,9 +2992,9 @@ static void ptSrvCampo(int c, int b) {
   (void)b;
   srvCampoEdit = c;
   if (c == 0) teclado_abrir_com(i18n("Endereço do servidor (http://...)"), "", (int)sizeof srvUrlBuf - 1, TECLADO_ALFA_URL, srvUrlBuf);
-  else if (c == 1) { teclado_abrir_com(i18n("Usuário"), "", (int)sizeof srvUserBuf - 1, TECLADO_ALFA_TUDO, srvUserBuf); teclado_aceitar_utf8(1); }
+  else if (c == 1) { teclado_abrir_com(i18n("Usuário"), "", (int)sizeof srvUserBuf - 1, TECLADO_ALFA_SENHA, srvUserBuf); teclado_aceitar_utf8(1); }
   else if (c == 2) {
-    teclado_abrir_com(i18n("Senha"), "", (int)sizeof srvPassBuf - 1, TECLADO_ALFA_TUDO, srvPassBuf);
+    teclado_abrir_com(i18n("Senha"), "", (int)sizeof srvPassBuf - 1, TECLADO_ALFA_SENHA, srvPassBuf);
     teclado_tipo(TECLADO_TIPO_SENHA); teclado_mascarar(1); teclado_aceitar_utf8(1);
   }
   else if (c == 3) { lmstudio_lib_servidor_salvar(srvUrlBuf, srvUserBuf, srvPassBuf, srvNomeBuf); srvModal = 0; }
@@ -3137,7 +3144,7 @@ static void desenharMaisModal(float W, float H) {
               ativo[q] ? ac[0] : 0.90f, ativo[q] ? ac[1] : 0.93f, ativo[q] ? ac[2] : 0.92f, 1.0f);
     float tx = r.x + 18.0f + is + 18.0f, vw = 0.0f;
     if (val[q]) {
-      TxtLinha vl = txt_linha_corta(TXT_BODY, val[q], c255(ac[0]), c255(ac[1]), c255(ac[2]), 255, r.w * 0.40f);
+      TxtLinha vl = txt_linha_corta_cru(TXT_BODY, val[q], c255(ac[0]), c255(ac[1]), c255(ac[2]), 255, r.w * 0.40f);
       vw = (float)vl.w;
       txt_desenhar(vl, r.x + r.w - 20.0f - vl.w, r.y + (r.h - vl.h) * 0.5f);
     }

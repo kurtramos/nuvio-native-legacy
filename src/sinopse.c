@@ -76,13 +76,13 @@ float sinopse_bloco_corta(TxtEstilo original, const char *texto, int r, int g, i
                           float x, float y, float larg, float leading, float alpha, int maxLinhas) {
   int linhas = sinopse_linhas(original, leading, maxLinhas);
   if (maxLinhas > 0 && linhas <= 0) return 0;
-  return txt_bloco_corta(sinopse_estilo(original), texto, r, g, b, x, y, larg,
+  return txt_bloco_corta_cru(sinopse_estilo(original), texto, r, g, b, x, y, larg,
                          sinopse_entrelinha(original, leading), alpha, linhas);
 }
 float sinopse_bloco(TxtEstilo original, const char *texto, int r, int g, int b,
                     float x, float y, float larg, float leading, float alpha, int maxLinhas) {
   if (!ajustes_sinopse_tamanho())
-    return txt_bloco(original, texto, r, g, b, x, y, larg, leading, alpha, maxLinhas);
+    return txt_bloco_cru(original, texto, r, g, b, x, y, larg, leading, alpha, maxLinhas);
   return sinopse_bloco_corta(original, texto, r, g, b, x, y, larg, leading, alpha, maxLinhas);
 }
 
@@ -260,7 +260,7 @@ static float textoCompleto(TxtEstilo estilo, float x, float y, float w, float le
         size_t k = proximo(p);
         if (n + k >= sizeof linha) break;
         memcpy(linha + n, p, k); linha[n + k] = 0;
-        if (n && txt_largura(estilo, linha) > w) break;
+        if (n && txt_largura_cru(estilo, linha) > w) break;
         if (*p == ' ') quebra = n;
         n += k; p += k;
       }
@@ -618,8 +618,8 @@ void sinopse_desenhar(void) {
   h = leitor.comentario ? fminf(860, NV_TELA_H - 96) : NV_TELA_H - 48;
   pad = fminf(40, w * .06f); x = (NV_TELA_W - w) * .5f; y = (NV_TELA_H - h) * .5f;
   folha = (GfxRect){ x, y, w, h };
-  cab = txt_linha_corta(TXT_AJ_INSP, leitor.comentario ? leitor.titulo : i18n("Ler sinopse"), 243, 242, 239, 255, w - 2 * pad - (leitor.comentario ? 240 : 0));
-  titulo = txt_linha_corta(TXT_ILHA_SUB, leitor.comentario ? leitor.data : leitor.titulo, 243, 242, 239, 255, w - 2 * pad);
+  cab = txt_linha_corta_cru(TXT_AJ_INSP, leitor.comentario ? leitor.titulo : i18n("Ler sinopse"), 243, 242, 239, 255, w - 2 * pad - (leitor.comentario ? 240 : 0));
+  titulo = txt_linha_corta_cru(TXT_ILHA_SUB, leitor.comentario ? leitor.data : leitor.titulo, 243, 242, 239, 255, w - 2 * pad);
   botao = txt_linha_corta(TXT_PG_ROTULO, i18n("Fechar"), 243, 242, 239, 255, w - 2 * pad - 40);
   { float visualH = fmaxf(56, botao.h + 24), alvoH = visualH;
 #ifdef NV_TOUCH_UI

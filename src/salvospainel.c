@@ -5382,6 +5382,10 @@ static unsigned dkCorPessoa(const char *id) {
 static TxtLinha txtIlha(TxtEstilo e, const char *s, float maxW) {
   return txt_linha_corta(e, s, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, maxW);
 }
+// O mesmo sem passar pelo i18n: titulo, nome de pessoa, ou texto ja traduzido.
+static TxtLinha txtIlhaCru(TxtEstilo e, const char *s, float maxW) {
+  return txt_linha_corta_cru(e, s, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, maxW);
+}
 // A superficie da linha: so no foco (as linhas moram direto na ilha).
 static GfxRect linhaIlhaRet(float dx, float y, float h) {
   return (GfxRect){ SP_X + dx + SP_LINHA_X, y, SP_LINHA_W, h };

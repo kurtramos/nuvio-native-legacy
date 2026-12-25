@@ -1501,8 +1501,8 @@ static void linhaMusica(GfxRect r, const LtItem *it, int rank, int foco, float f
   tw = r.x + r.w - 20.0f - x - (dur[0] ? (float)td.w + 16.0f : 40.0f);
   if (tw < 40.0f) tw = 40.0f;
   artista(it->canal, art, sizeof art);
-  tt = txt_linha_corta(TXT_ILHA_NOME, it->titulo, TX, tw);
-  ta = txt_linha_corta(TXT_ILHA_SUB_L, art, TX, tw);
+  tt = txt_linha_corta_cru(TXT_ILHA_NOME, it->titulo, TX, tw);
+  ta = txt_linha_corta_cru(TXT_ILHA_SUB_L, art, TX, tw);
   txt_desenhar_alpha(tt, x, yc - (float)(tt.h + ta.h + 2) * 0.5f, foco ? 1.0f : 0.92f);
   txt_desenhar_alpha(ta, x, yc - (float)(tt.h + ta.h + 2) * 0.5f + (float)tt.h + 2.0f, 0.58f);
   if (!marcaTocando(it, r.x + r.w - 18.0f, yc) && dur[0])
@@ -1525,8 +1525,8 @@ static void cartaoMusica(float x, float y, float w, const LtItem *it, float f, i
     txt_desenhar(tb, r.x + (r.w - tb.w) * 0.5f, r.y + (r.h - tb.h) * 0.5f);
   }
   artista(it->canal, art, sizeof art);
-  tt = txt_linha_corta(TXT_ILHA_NOME, it->titulo, TX, w);
-  ta = txt_linha_corta(TXT_ILHA_SUB_L, art, TX, w);
+  tt = txt_linha_corta_cru(TXT_ILHA_NOME, it->titulo, TX, w);
+  ta = txt_linha_corta_cru(TXT_ILHA_SUB_L, art, TX, w);
   txt_desenhar_alpha(tt, x, y + w + 14.0f, 0.9f + 0.1f * f);
   txt_desenhar_alpha(ta, x, y + w + 18.0f + tt.h, 0.58f);
 }
@@ -1572,8 +1572,8 @@ static void cartaoDestaque(float x, float y, int k, const Secao *s, float f) {
     gfx_cor(r, raio / r.h, 0, 0, 0, 0.45f);
     txt_desenhar(tb, r.x + (r.w - tb.w) * 0.5f, r.y + (r.h - tb.h) * 0.4f);
   }
-  ls = txt_linha_corta(TXT_ILHA_SUB, destSub[k], 255, 255, 255, 255, tw);
-  lt = txt_linha_corta(TXT_V3_NOME, destTit[k], 255, 255, 255, 255, tw);
+  ls = txt_linha_corta_cru(TXT_ILHA_SUB, destSub[k], 255, 255, 255, 255, tw);
+  lt = txt_linha_corta_cru(TXT_V3_NOME, destTit[k], 255, 255, 255, 255, tw);
   yb -= (float)ls.h;
   txt_desenhar_alpha(ls, tx, yb, 0.82f);
   yb -= (float)lt.h + 4.0f;
@@ -1885,8 +1885,8 @@ static void desenharMini(void) {
     }
     maxT = blk.x + blk.w - hint - 16.0f - x - 44.0f;
     artista(cur.canal, art, sizeof art);
-    tt = txt_linha_corta(TXT_ILHA_NOME, cur.titulo, TX, maxT > 40.0f ? maxT : 40.0f);
-    ta = txt_linha_corta(TXT_ILHA_SUB_L, lmus_estado() == LM_RESOLVENDO ? lmus_texto_abrindo(abre, sizeof abre) : art, TX, maxT > 40.0f ? maxT : 40.0f);
+    tt = txt_linha_corta_cru(TXT_ILHA_NOME, cur.titulo, TX, maxT > 40.0f ? maxT : 40.0f);
+    ta = txt_linha_corta_cru(TXT_ILHA_SUB_L, lmus_estado() == LM_RESOLVENDO ? lmus_texto_abrindo(abre, sizeof abre) : art, TX, maxT > 40.0f ? maxT : 40.0f);
     txt_desenhar(tt, x, yc - (float)(tt.h + ta.h + 2) * 0.5f);
     txt_desenhar_alpha(ta, x, yc - (float)(tt.h + ta.h + 2) * 0.5f + tt.h + 2.0f, 0.62f);
     { float ex = x + (float)(tt.w > ta.w ? tt.w : ta.w) + 18.0f;
@@ -1910,8 +1910,8 @@ static void desenharMenu(void) {
   ajustes_ui_veu();
   ajustes_ui_ilha(r, 28.0f, 1);
   artista(menuItem.canal, art, sizeof art);
-  tt = txt_linha_corta(TXT_ILHA_ITEM, menuItem.titulo, TX, w - 56.0f);
-  tc = txt_linha_corta(TXT_ILHA_HORA, art, TX, w - 56.0f);
+  tt = txt_linha_corta_cru(TXT_ILHA_ITEM, menuItem.titulo, TX, w - 56.0f);
+  tc = txt_linha_corta_cru(TXT_ILHA_HORA, art, TX, w - 56.0f);
   txt_desenhar(tt, r.x + 28.0f, r.y + 24.0f);
   txt_desenhar_alpha(tc, r.x + 28.0f, r.y + 28.0f + tt.h, 0.55f);
   ponteiro_alvo(r.x, r.y, r.w, r.h, NULL, NULL, 0, 0);   // o miolo nao fecha
@@ -2070,10 +2070,10 @@ static void desenharTocando(void) {
   // Titulo, artista e o equalizador.
   { float y = L.yTit + 27.0f * (1.0f - pt);
     gfx_opacidade_grupo = pt;
-    tt = txt_linha_corta(TXT_LOG_T34, cur.titulo, TX, L.iw - 64.0f);
+    tt = txt_linha_corta_cru(TXT_LOG_T34, cur.titulo, TX, L.iw - 64.0f);
     txt_desenhar(tt, L.ix, y);
     artista(cur.canal, art, sizeof art);
-    ta = txt_linha_corta(TXT_V2_26, lmus_estado() == LM_RESOLVENDO ? lmus_texto_abrindo(abre, sizeof abre) : art, TX, L.iw - 64.0f);
+    ta = txt_linha_corta_cru(TXT_V2_26, lmus_estado() == LM_RESOLVENDO ? lmus_texto_abrindo(abre, sizeof abre) : art, TX, L.iw - 64.0f);
     txt_desenhar_alpha(ta, L.ix, y + (float)tt.h + 6.0f, 0.75f);
     eqBarras(L.ix + L.iw - 34.0f, y + (float)tt.h * 0.5f + 16.0f, 33.0f, 6.0f, 4.5f, 3, 1, 1, 1, 0.95f);
     gfx_opacidade_grupo = 1.0f; }

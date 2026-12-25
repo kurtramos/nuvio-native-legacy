@@ -97,7 +97,7 @@ static void folhaDesktopLinha(const Stream *s,int i,GfxRect r,int sel,float a,Ui
   if(logo && aspect>.01f) {
     float h=40,w=fminf(cw,h*aspect);h=w/aspect;
     gfx_rect((GfxRect){x,cy,w,h},logo,tex_marca_escura(logoURL)?GFX_MARCA:GFX_TEXTO,0,0,0,0,1,1,1,a);
-  } else txt_desenhar_alpha(txt_linha_corta(TXT_CALLOUT,title,243,242,239,255,cw),x,cy,a);
+  } else txt_desenhar_alpha(txt_linha_corta_cru(TXT_CALLOUT,title,243,242,239,255,cw),x,cy,a);
   cy+=48;
   float tx=x;
   char res[16],range[16];int hdr;

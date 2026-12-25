@@ -1360,7 +1360,8 @@ static void aj2DesenharPagina(float t) {
     if (!ajRetrato()) direita -= sw + 36.0f;
   }
   float kw = ajKickerAcento(i18n(kick), x + 2.0f, meio - 44.0f, 1);
-  { TxtLinha tt = ajTxtC(TXT_V2_TIT, nome, direita - x);
+  // A conta de TV aberta: o nome que a pessoa deu, cru.
+  { TxtLinha tt = (nome == iptvAlvo.nome ? ajTxtCru : ajTxtC)(TXT_V2_TIT, nome, direita - x);
     float tw = tt.w > kw + 2.0f ? tt.w : kw + 2.0f;
     txt_desenhar(tt, x, meio - 18.0f);
     if (uxIndice >= 2 && sec == AJS_LEGACY && !ajRetrato())

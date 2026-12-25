@@ -1393,7 +1393,7 @@ static void desenharPedido(void) {
   }
   rec_avatar((GfxRect){ r.x + 48.0f, r.y + 44.0f, 64.0f, 64.0f }, pedidoAv, pedidoNome, pedidoNome, 1.0f);
   textoTok(TXT_ILHA_TITULO, i18n("Quer entrar na sala"), r.x + 132.0f, r.y + 52.0f, NV_C_GLASS_FG, 1.0f, r.w - 180.0f);
-  txt_bloco_corta(TXT_ILHA_CORPO, pedidoNome, GFX_TOK_BYTES(NV_C_GLASS_FG_88),
+  txt_bloco_corta_cru(TXT_ILHA_CORPO, pedidoNome, GFX_TOK_BYTES(NV_C_GLASS_FG_88),
                   r.x + 48.0f, r.y + 136.0f, r.w - 96.0f, 34.0f, 1.0f, 3);
   botao_pilula(rb0, b0, NULL, foco_vivo(&focoPedido, 0, foco == 0), 1, 0, 1.0f);
   botao_pilula(rb1, b1, NULL, foco_vivo(&focoPedido, 1, foco == 1), 0, 0, 1.0f);

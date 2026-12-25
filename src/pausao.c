@@ -956,7 +956,7 @@ static void pausao_desenharCorpo_(Uint32 agora, const PausaoCena *cena) {
     lw = 384.0f; lh = ar > 0.0f ? lw / ar : 64.0f;
     if (lh > 64.0f) { lh = 64.0f; lw = lh * ar; }
   } else {
-    lh = (float)txt_linha_corta(TXT_TITULO2, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, PAUSAO_LARG).h;
+    lh = (float)txt_linha_corta_cru(TXT_TITULO2, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, PAUSAO_LARG).h;
   }
 
   // --- MODO AMBIENTE (F11-09 · hcBxI): tela limpa + titulo base-esq + "Ver quadro" base-dir ---
@@ -981,7 +981,7 @@ static void pausao_desenharCorpo_(Uint32 agora, const PausaoCena *cena) {
                  tex_marca_escura(marca) ? GFX_MARCA : GFX_TEXTO, 0, 0, 0, 0,
                  GFX_TOK_RGB(NV_C_GLASS_FG), aa);
       } else {
-        TxtLinha lt = txt_linha_corta(TXT_TITULO2, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, PAUSAO_LARG);
+        TxtLinha lt = txt_linha_corta_cru(TXT_TITULO2, c->titulo, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, PAUSAO_LARG);
         txt_desenhar_alpha(lt, PAUSAO_X, ly, aa);
       }
       if (infoAmb[0]) {
@@ -1151,7 +1151,7 @@ static void pausao_desenharCorpo_(Uint32 agora, const PausaoCena *cena) {
                tex_marca_escura(marca) ? GFX_MARCA : GFX_TEXTO, 0, 0, 0, 0,
                GFX_TOK_RGB(NV_C_GLASS_FG), panelA);
     } else {
-      txt_desenhar_alpha(txt_linha_corta(TXT_TITULO2, c->titulo,
+      txt_desenhar_alpha(txt_linha_corta_cru(TXT_TITULO2, c->titulo,
                                          GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, colEsqW),
                          PAUSAO_X, y, panelA);
     }
@@ -1269,10 +1269,10 @@ static void pausao_desenharCorpo_(Uint32 agora, const PausaoCena *cena) {
             txt_desenhar_alpha(li, av.x + (av.w - (float)li.w) * 0.5f,
                                av.y + (av.h - (float)li.h) * 0.5f, panelA * 0.90f); }
         }
-        { TxtLinha ln = txt_linha_corta(TXT_PAPEL_CAPTION_STRONG, nome, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, cw);
+        { TxtLinha ln = txt_linha_corta_cru(TXT_PAPEL_CAPTION_STRONG, nome, GFX_TOK_BYTES(NV_C_TEXT_PRIMARY), 255, cw);
           txt_desenhar_alpha(ln, x, y + PAUSAO_FOTO + 10.0f, panelA); }
         if (papel && papel[0]) {
-          TxtLinha lp = txt_linha_corta(TXT_PAPEL_CAPTION, papel,
+          TxtLinha lp = txt_linha_corta_cru(TXT_PAPEL_CAPTION, papel,
                                         GFX_TOK_BYTES(NV_C_GLASS_FG), 255, cw);
           txt_desenhar_alpha(lp, x, y + PAUSAO_FOTO + 10.0f + 24.0f, panelA * GFX_TOK_A(NV_C_GLASS_FG_66));
         }

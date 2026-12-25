@@ -56,7 +56,7 @@ static void apoioDesenharTelefone(void) {
   for (int i = 0; i < n; i++) {
     int q = apoio_qual(i);
     float qx = x0 + (i % v.cols) * (v.lado + v.gap), qy = y + (i / v.cols) * passo;
-    TxtLinha nome = txt_linha_corta(TXT_W20_24B, apoio_nome(q), 20, 21, 26, 255, v.lado - 32);
+    TxtLinha nome = txt_linha_corta_cru(TXT_W20_24B, apoio_nome(q), 20, 21, 26, 255, v.lado - 32);
     TxtLinha u = txt_linha_corta(TXT_V2_18, apoio_url_curta(q), 243, 242, 239, 255, v.lado);
     apoio_qr(q, qx, qy, v.lado, 1);
     GfxRect rot = {qx, qy + v.lado + 22, v.lado, 64};

@@ -50,6 +50,7 @@ static int txt_largura(TxtEstilo e, const char *s) { (void)e; perf += 40; return
 static size_t txt_token_tam(const char *s) { size_t n = 0; while (s[n] && s[n] != ' ') n++; return n; }
 static int desenhadas;
 static TxtLinha txt_linha_corta(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { (void)e; (void)s; (void)r; (void)g; (void)b; (void)a; (void)w; return (TxtLinha){ 10, 10 }; }
+__attribute__((unused)) static TxtLinha txt_linha_corta_cru(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { return txt_linha_corta(e, s, r, g, b, a, w); }
 static TxtLinha txt_linha_cru(TxtEstilo e, const char *s, int r, int g, int b, int a) { (void)e; (void)r; (void)g; (void)b; (void)a; desenhadas++; return (TxtLinha){ letras(s) * 11, 24 }; }
 static void txt_desenhar_alpha(TxtLinha l, float x, float y, float a) { (void)l; (void)x; (void)y; (void)a; }
 static TxtLinha ajTxt(TxtEstilo e, const char *s) { (void)e; return (TxtLinha){ letras(s) * 11, 24 }; }

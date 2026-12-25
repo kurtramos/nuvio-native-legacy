@@ -1367,7 +1367,7 @@ static void conteudoHero(const HeroL *L, const JgJogo *j, float a, float dx) {
     if (w > 0.0f) sx += w + 16.0f; }
   metaJogo(j, m, sizeof m);
   if (m[0] && x + L->tw - sx > 80.0f) {
-    TxtLinha t = txt_linha_corta(TXT_G21B, m, 201, 212, 225, 255, x + L->tw - sx);
+    TxtLinha t = txt_linha_corta_cru(TXT_G21B, m, 201, 212, 225, 255, x + L->tw - sx);
     txt_desenhar(t, sx, L->yChip + 18.0f - t.h * 0.5f);
   }
   // Os dois times um por linha, com escudo; o titulo inteiro quando nao e "A vs B".
@@ -1376,7 +1376,7 @@ static void conteudoHero(const HeroL *L, const JgJogo *j, float a, float dx) {
     linhaTime(ta, x, L->yTimes, L->crest, L->tw, e, 1.0f);
     linhaTime(tb, x, L->yTimes + L->crest + 12.0f, L->crest, L->tw, e, 1.0f);
   } else {
-    TxtLinha t = txt_linha_corta(L->empilhado ? TXT_G30B : TXT_V2_INSP, ta, TX, L->tw);
+    TxtLinha t = txt_linha_corta_cru(L->empilhado ? TXT_G30B : TXT_V2_INSP, ta, TX, L->tw);
     txt_desenhar(t, x, L->yTimes + L->crest - t.h * 0.5f);
   }
   metaLinks(j, meta, sizeof meta);
@@ -1410,13 +1410,13 @@ static void caixaMelhores(GfxRect cx, const JgJogo *j) {
       if (qa[0]) { dir -= larguraSelo(qa); selo(qa, dir, rr.y + rr.h * 0.5f, l->altura >= 2160); dir -= 12.0f; }
       if (l->falhou) { gfx_cor((GfxRect){ rr.x + 14.0f, rr.y + rr.h * 0.5f - 6.0f, 12.0f, 12.0f }, 0.5f, 0.949f, 0.761f, 0.188f, 1.0f); tx += 14.0f; }
       snprintf(sub, sizeof sub, "%s%s%s", l->addon, l->detalhe[0] ? "  \xc2\xb7  " : "", l->detalhe);
-      { TxtLinha t1 = txt_linha_corta(TXT_G21B, l->rotulo, TX, dir - tx - 8.0f);
-        TxtLinha t2 = txt_linha_corta(TXT_G18M, sub, TX, dir - tx - 8.0f);
+      { TxtLinha t1 = txt_linha_corta_cru(TXT_G21B, l->rotulo, TX, dir - tx - 8.0f);
+        TxtLinha t2 = txt_linha_corta_cru(TXT_G18M, sub, TX, dir - tx - 8.0f);
         float y0 = rr.y + (rr.h - t1.h - t2.h - 2.0f) * 0.5f;
         txt_desenhar(t1, tx, y0);
         txt_desenhar_alpha(t2, tx, y0 + t1.h + 2.0f, 0.55f); }
     } else {
-      TxtLinha t = txt_linha_corta(TXT_G21B, l->addon, TX, dir - tx - 8.0f);
+      TxtLinha t = txt_linha_corta_cru(TXT_G21B, l->addon, TX, dir - tx - 8.0f);
       txt_desenhar_alpha(t, tx, rr.y + (rr.h - t.h) * 0.5f, 0.66f);
     }
     ly += rowH; mostrados++;
@@ -1497,11 +1497,11 @@ static void cartao(GfxRect r, const JgJogo *j, int s, float f) {
     tv = txt_linha_corta(TXT_G16B, st, 255, 122, 123, 255, w * 0.45f);
     txt_desenhar(tv, r.x + r.w - 24.0f - tv.w, yTop);
     pontoVivo(r.x + r.w - 24.0f - tv.w - 12.0f, yTop + tv.h * 0.5f, 8.0f, 1.0f, 0.302f, 0.310f);
-    if (m[0]) txt_desenhar_alpha(txt_linha_corta(TXT_G18M, m, TX, w - tv.w - 34.0f), x, yTop, 0.66f);
+    if (m[0]) txt_desenhar_alpha(txt_linha_corta_cru(TXT_G18M, m, TX, w - tv.w - 34.0f), x, yTop, 0.66f);
     if (lados) {
       linhaTime(ta, x, r.y + 64.0f, 42.0f, w, TXT_ILHA_NOME, 1.0f);
       linhaTime(tb, x, r.y + 64.0f + 54.0f, 42.0f, w, TXT_ILHA_NOME, 1.0f);
-    } else txt_desenhar(txt_linha_corta(TXT_ILHA_NOME, ta, TX, w), x, r.y + 90.0f);
+    } else txt_desenhar(txt_linha_corta_cru(TXT_ILHA_NOME, ta, TX, w), x, r.y + 90.0f);
     { char q[16] = "";
       float dir = r.x + r.w - 24.0f;
       qualidade(j->alturaMax, q, sizeof q);
@@ -1544,11 +1544,11 @@ static void cartao(GfxRect r, const JgJogo *j, int s, float f) {
       if (q[0]) { snprintf(m, sizeof m, "%s", q); }
     }
     tw = r.x + r.w - 24.0f - tx;
-    if (m[0]) txt_desenhar_alpha(txt_linha_corta(TXT_G18M, m, TX, tw), tx, r.y + 20.0f, 0.62f);
+    if (m[0]) txt_desenhar_alpha(txt_linha_corta_cru(TXT_G18M, m, TX, tw), tx, r.y + 20.0f, 0.62f);
     if (lados) {
       linhaTime(ta, tx, r.y + 58.0f, 36.0f, tw, TXT_ILHA_ITEM, 1.0f);
       linhaTime(tb, tx, r.y + 58.0f + 46.0f, 36.0f, tw, TXT_ILHA_ITEM, 1.0f);
-    } else txt_desenhar(txt_linha_corta(TXT_ILHA_ITEM, ta, TX, tw), tx, r.y + 80.0f);
+    } else txt_desenhar(txt_linha_corta_cru(TXT_ILHA_ITEM, ta, TX, tw), tx, r.y + 80.0f);
     txt_desenhar_alpha(txt_linha_corta(TXT_G18M, rod, TX, tw), tx, r.y + r.h - 42.0f, 0.55f);
   }
 }
@@ -1687,14 +1687,14 @@ static void colunaJogo(const JgJogo *j, float x, float w, float a, float dy) {
   seloEstado(j, x, y + 18.0f, 1);
   y += 36.0f + 22.0f;
   metaJogo(j, m, sizeof m);
-  if (m[0]) { TxtLinha tm = txt_linha_corta(TXT_V2_24, m, 201, 212, 225, 255, w); txt_desenhar(tm, x, y); y += tm.h + 20.0f; }
+  if (m[0]) { TxtLinha tm = txt_linha_corta_cru(TXT_V2_24, m, 201, 212, 225, 255, w); txt_desenhar(tm, x, y); y += tm.h + 20.0f; }
   if (ladosVisiveis(j->titulo, ta, tb, sizeof ta)) {
     TxtLinha la = txt_linha_corta_cru(TXT_V2_TIT, ta, TX, w), vs = txt_linha(TXT_G30B, "vs", TX);
     TxtLinha lb = txt_linha_corta_cru(TXT_V2_TIT, tb, TX, w - vs.w - 16.0f);
     txt_desenhar(la, x, y); y += la.h + 4.0f;
     txt_desenhar_alpha(vs, x, y + (lb.h - vs.h) * 0.5f, 0.5f);
     txt_desenhar(lb, x + vs.w + 16.0f, y); y += lb.h + 22.0f;
-  } else { TxtLinha la = txt_linha_corta(TXT_V2_TIT, ta, TX, w); txt_desenhar(la, x, y); y += la.h + 22.0f; }
+  } else { TxtLinha la = txt_linha_corta_cru(TXT_V2_TIT, ta, TX, w); txt_desenhar(la, x, y); y += la.h + 22.0f; }
   for (int i = 0; i < nLinhas; i++) {
     int novo = 1;
     nl += linhas[i].tipo == JG_LINHA_LINK;
@@ -1726,12 +1726,12 @@ static void cabecalhoFolha(const JgJogo *j, float x, float y, float w, int ativo
     // No alto da tela (folha deitada) a linha acaba antes do relogio.
     { float fim = y < NV_CHROME_TOP + NV_CHROME_H && xRelogio() < x + w ? xRelogio() : x + w;
       if (m[0] && fim - sx > 80.0f) {
-        TxtLinha tm = txt_linha_corta(TXT_G21B, m, 201, 212, 225, 255, fim - sx);
+        TxtLinha tm = txt_linha_corta_cru(TXT_G21B, m, 201, 212, 225, 255, fim - sx);
         txt_desenhar(tm, sx, y + 32.0f - tm.h * 0.5f);
       } }
     if (ladosVisiveis(j->titulo, ta, tb, sizeof ta)) snprintf(t, sizeof t, "%s  vs  %s", ta, tb);
     else snprintf(t, sizeof t, "%s", ta);
-    txt_desenhar(txt_linha_corta(TXT_G30B, t, TX, w), x, y + 76.0f);
+    txt_desenhar(txt_linha_corta_cru(TXT_G30B, t, TX, w), x, y + 76.0f);
   }
   blocoPulo(x, y + 136.0f, w, 1.0f);
 }
@@ -1809,9 +1809,9 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
         snprintf(baixo, sizeof baixo, "%s", det); }
   } else snprintf(baixo, sizeof baixo, "%s", a->tipo == JG_LINHA_BUSCANDO ? i18n("Buscando links…") : a->rotulo);
   if (dir - x < 60.0f) dir = x + 60.0f;
-  tn = txt_linha_corta(mcTemAbas() ? TXT_G20B : TXT_ILHA_ITEM, cima, TX, dir - x);
+  tn = txt_linha_corta_cru(mcTemAbas() ? TXT_G20B : TXT_ILHA_ITEM, cima, TX, dir - x);
   if (baixo[0]) {
-    tt = txt_linha_corta(mcTemAbas() ? TXT_G16B : TXT_G18M, baixo, TX, dir - x);
+    tt = txt_linha_corta_cru(mcTemAbas() ? TXT_G16B : TXT_G18M, baixo, TX, dir - x);
     txt_desenhar(tn, x, yc - (tn.h + 3 + tt.h) * 0.5f);
     txt_desenhar_alpha(tt, x, yc - (tn.h + 3 + tt.h) * 0.5f + tn.h + 3, 0.6f);
   } else txt_desenhar(tn, x, yc - tn.h * 0.5f);
@@ -1994,7 +1994,7 @@ static void desenharJogo(void) {
             { TxtLinha ti = txt_linha(TXT_G16B, ini, 255, 255, 255, 255);
               txt_desenhar(ti, P.xLista + 12.0f + (33.0f - ti.w) * 0.5f, ys + 14.0f + sobe + (33.0f - ti.h) * 0.5f); }
             if (cont) snprintf(g, sizeof g, "%d", cont); else g[0] = 0;
-            { TxtLinha ta = txt_linha_corta(TXT_G21B, l->addon, 201, 212, 225, 255, P.wLista - 160.0f);
+            { TxtLinha ta = txt_linha_corta_cru(TXT_G21B, l->addon, 201, 212, 225, 255, P.wLista - 160.0f);
               txt_desenhar(ta, P.xLista + 60.0f, ys + 14.0f + sobe + (33.0f - ta.h) * 0.5f);
               if (g[0]) { TxtLinha tc = txt_linha(TXT_G18M, g, TX);
                           txt_desenhar_alpha(tc, P.xLista + 60.0f + ta.w + 12.0f, ys + 14.0f + sobe + (33.0f - tc.h) * 0.5f, 0.5f); } }

@@ -295,7 +295,7 @@ void svd_cartao(GfxRect r, const SvEvento *ev, float foco, float a, Uint32 t) {
       y -= (float)st.h;
       txt_desenhar_alpha(st, x, y, a);
     }
-    ti = txt_linha_corta(TXT_CALLOUT, ev->titulo, 248, 248, 250, 255, w);
+    ti = txt_linha_corta_cru(TXT_CALLOUT, ev->titulo, 248, 248, 250, 255, w);
     txt_desenhar_alpha(ti, x, y - 4.0f - (float)ti.h, a);
     if (barra) svd_barra((GfxRect){ x, r.y + r.h - pad - 5.0f, w, 5.0f }, ev->pct, a);
   }

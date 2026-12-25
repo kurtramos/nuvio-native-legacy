@@ -1066,7 +1066,7 @@ static void ilhaNotaDesenhar(float baseY, float a) {
   if (ep && sscanf(strchr(c.alvo, ':'), ":%d:%d", &t, &e) == 2)
     snprintf(title, sizeof title, "%s · T%d:E%d", c.titulo, t, e);
   else snprintf(title, sizeof title, "%s", c.titulo);
-  TxtLinha name = txt_linha_corta(TXT_ILHA_SUB, title, 182, 178, 174, 255, 545);
+  TxtLinha name = txt_linha_corta_cru(TXT_ILHA_SUB, title, 182, 178, 174, 255, 545);
   txt_desenhar_alpha(name, tx + 83, ty + 76, a);
   ty += ep ? 152 : 124;
   // As estrelas ficam no lugar quando so o foco ou os atalhos mudam.

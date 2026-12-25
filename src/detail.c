@@ -5738,7 +5738,7 @@ static float estLargura(int c) {
   float lw, lh;
   int w;
   if (estLogoDim(c, &lw, &lh)) return lw + EST_PAD * 2.0f;
-  w = txt_largura(TXT_G18M, extras_estudio_nome(c));
+  w = txt_largura_cru(TXT_G18M, extras_estudio_nome(c));
   if (w > 420) w = 420;
   return (float)w + EST_PAD * 2.0f;
 }
@@ -7160,7 +7160,7 @@ static void logoCinema(float a) {
     const CatItem *ci = cat_item(idx);
     const char *nome = ci ? ci->titulo : NULL;
     if (nome && nome[0]) {
-      TxtLinha t2 = txt_linha_corta(TXT_TITULO2, nome, 255, 255, 255, 255, larguraLogoHero() * 0.5f);
+      TxtLinha t2 = txt_linha_corta_cru(TXT_TITULO2, nome, 255, 255, 255, 255, larguraLogoHero() * 0.5f);
       txt_desenhar_alpha(t2, NV_DETW2_X, baseY - t2.h, a);
     }
   }
@@ -7950,7 +7950,7 @@ static void heroWeb(float a, float desloc) {
   int nomeAbaixo = nome && arqLogo && !tex_falhou(arqLogo) && !heroServidor();
   TxtEstilo nomeEstilo = nomeAbaixo || detalheRetrato() ? TXT_DET_META2 : TXT_TITULO1;
   float nomePasso = nomeAbaixo || detalheRetrato() ? 34.0f : 82.0f;
-  float hNome = nome ? txt_bloco(nomeEstilo, nome, 255, 255, 255,
+  float hNome = nome ? txt_bloco_cru(nomeEstilo, nome, 255, 255, 255,
                                 -1, 0, larguraLogoHero(), nomePasso, 0, 0) : 0;
   float hCaption = nomeAbaixo ? hNome + 16.0f : 0;
   char travaTxt[96] = "";
@@ -8119,10 +8119,10 @@ static void heroWeb(float a, float desloc) {
       if (f < 1.0f) aLogo *= f < 0.0f ? 0.0f : f; }
   } else logoVisto[0] = 0;
   GfxRect morphLogo = {0};   // Last visible TV logo for the existing A3/B3 opening.
-  float srvTitleH = heroServidor() ? txt_bloco_corta(TXT_TITULO1, tituloDe(idx),
+  float srvTitleH = heroServidor() ? txt_bloco_corta_cru(TXT_TITULO1, tituloDe(idx),
     243, 242, 239, -1, 0, 700, 76, 0, 2) : 0;
   if (heroServidor()) {
-    txt_bloco_corta(TXT_TITULO1, tituloDe(idx), 243, 242, 239, NV_DETW2_X,
+    txt_bloco_corta_cru(TXT_TITULO1, tituloDe(idx), 243, 242, 239, NV_DETW2_X,
                     yAcoes - 58 - srvTitleH, 700, 76, a, 2);
   } else if (texLogo) {
     float asp = tex_aspecto(arqLogo);
@@ -8184,7 +8184,7 @@ static void heroWeb(float a, float desloc) {
         titulo_tempo_logo(&detalheTempo, "detalhe", arqLogo, texLogo, aLogo > 0.05f);
       } }
   } else if (nome && !nomeAbaixo) {
-    txt_bloco(nomeEstilo, nome, 255, 255, 255, NV_DETW2_X,
+    txt_bloco_cru(nomeEstilo, nome, 255, 255, 255, NV_DETW2_X,
               detalheRetrato() ? baseLogo - fminf(NV_DETW_LOGO_H, espacoLogo) - hNome : baseLogo - hNome,
               larguraLogoHero(), nomePasso, a, 0);
   }
@@ -8654,7 +8654,7 @@ static void heroWeb(float a, float desloc) {
   // Reserve it even before decode; missing artwork uses the complete name
   // in the artwork slot, without truncating it.
   if (nomeAbaixo)
-    txt_bloco(TXT_DET_META2, nome, 255, 255, 255, NV_DETW2_X,
+    txt_bloco_cru(TXT_DET_META2, nome, 255, 255, 255, NV_DETW2_X,
                heroServidor() ? 412 + sobe : detalheRetrato() ? yAcoes + NV_DETW2_BTN_H + hAcoesExtra + srvH + 16.0f :
                baseLogo + 12.0f, larguraLogoHero(), 34, a, 0);
 
@@ -9454,7 +9454,7 @@ static void desenhaEpisodioEm(GfxRect r, int c, float f, float a, Uint32 agora, 
     float textW=resumo ? fmaxf(48.0f, r.w - 36.0f) : 1100;
     char title[240],meta[240];
     snprintf(title,sizeof title,"%d · %s",epNum,epNome ? epNome : i18n("Episódio"));
-    float titleH = txt_bloco_corta(TXT_G30M,title,243,242,239,x,yy,textW,36,a,2);
+    float titleH = txt_bloco_corta_cru(TXT_G30M,title,243,242,239,x,yy,textW,36,a,2);
     float metaY = yy + fmaxf(36, titleH) + 10;
     epMeta(meta,sizeof meta,epDur,epData,NULL);
     // Resumed episode, as the mock: "52 min · faltam 18 min · termina às 20:29".
@@ -9488,7 +9488,7 @@ static void desenhaEpisodioEm(GfxRect r, int c, float f, float a, Uint32 agora, 
     char number[32]; snprintf(number,sizeof number,i18n("EPISÓDIO %d"),epNum);
     txt_desenhar_alpha(txt_linha(TXT_CAPTION2,number,164,169,176,255),r.x,textY,a);
     char fallback[40]; snprintf(fallback,sizeof fallback,i18n("Episódio %d"),epNum);
-    txt_desenhar_alpha(txt_linha_corta(TXT_G22M,epNome ? epNome : fallback,243,242,239,255,r.w),r.x,textY+28,a);
+    txt_desenhar_alpha(txt_linha_corta_cru(TXT_G22M,epNome ? epNome : fallback,243,242,239,255,r.w),r.x,textY+28,a);
     if (epSin) txt_bloco_corta(TXT_G20M,(!travado && epOculto(ep)) ? i18n("Sem spoilers") : epSin,
                                171,177,185,r.x,textY+62,r.w,26,a,2);
     char footer[180],remaining[64]="";
@@ -9542,7 +9542,7 @@ static void desenhaEpisodioEm(GfxRect r, int c, float f, float a, Uint32 agora, 
     }
     if (epNome) snprintf(title, sizeof title, "%d · %s", epNum, epNome);
     else snprintf(title, sizeof title, i18n("Episódio %d"), epNum);
-    txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_ITEM, title, tint, tint, tint, 255, textW),
+    txt_desenhar_alpha(txt_linha_corta_cru(TXT_ILHA_ITEM, title, tint, tint, tint, 255, textW),
                        textX, textY, a);
     if (travado && travaEsp[0]) snprintf(line, sizeof line, "%s", travaEsp);
     else if (epNaoExibido(ep)) {
@@ -9635,7 +9635,7 @@ static void desenhaEpisodioEm(GfxRect r, int c, float f, float a, Uint32 agora, 
     const char *nome = epNome;
     if (!nome) { snprintf(reserva, sizeof reserva, i18n("Episódio %d"), epNum);
                  nome = reserva; }
-    TxtLinha l = txt_linha_corta(TXT_PLR_CORPO, nome, 255, 255, 255, 255,
+    TxtLinha l = txt_linha_corta_cru(TXT_PLR_CORPO, nome, 255, 255, 255, 255,
                                  epTextoW);
     txt_peso(l, tx, r.y + NV_DETP_EP_TIT_Y, a, 1.4f); }
 
@@ -9808,7 +9808,7 @@ static void desenhaTrailer(float x, float y, int c, float f, float a) {
     gfx_anel(disco,.5f,1.5f,1,1,1,.6f*a);
     gfx_rect(tri, 0, GFX_PLAY, 0, 0, 0, 0.0f, 1, 1, 1, a); }
 
-  { TxtLinha ln = txt_linha_corta(TXT_G22M, extras_trailer_nome(c),
+  { TxtLinha ln = txt_linha_corta_cru(TXT_G22M, extras_trailer_nome(c),
                                   245, 248, 255, 255, NV_DETF_TR_W);
     txt_desenhar_alpha(ln, x, y + NV_DETF_TR_NOME_DY, a); }
 
@@ -9948,10 +9948,10 @@ static void desenhaElenco(float x, float y, int c, float f, float a) {
     }
   }
   float yn = y + NV_DETP_EL_AVATAR + NV_DETP_EL_NOME_DY;
-  TxtLinha ln = txt_linha_corta(TXT_G22M,nome,243,242,239,255,NV_DETP_EL_W);
+  TxtLinha ln = txt_linha_corta_cru(TXT_G22M,nome,243,242,239,255,NV_DETP_EL_W);
   txt_desenhar_alpha(ln,x,yn,a);
   if (papel && papel[0]) {
-    TxtLinha lp = txt_linha_corta(TXT_CAPTION2, papel, epApple()?166:128, epApple()?172:128, epApple()?180:128, 255,
+    TxtLinha lp = txt_linha_corta_cru(TXT_CAPTION2, papel, epApple()?166:128, epApple()?172:128, epApple()?180:128, 255,
                                   NV_DETP_EL_W);
     txt_desenhar_alpha(lp,x,yn+NV_DETP_EL_PAPEL_DY,a*.95f);
   }
@@ -10243,7 +10243,7 @@ static void desenhaRelacionados(float x, float y, float a, int primeiro, int lim
     }
     if (!aceso) continue;
     { int c = 243;
-      TxtLinha lt = txt_linha_corta(TXT_G22M, extras_relacionado_titulo(i),
+      TxtLinha lt = txt_linha_corta_cru(TXT_G22M, extras_relacionado_titulo(i),
                                     c, c, c, 255, REL_CARD_W);
       txt_desenhar_alpha(lt,cx,y+REL_CARD_H+18,a);
       if (ano[0]) {
@@ -10319,14 +10319,14 @@ static void desenhaEstudio(float x, float y, int i, float f, float a) {
       } }
   } else {
     int c = f > 0.5f ? 245 : 208;
-    TxtLinha ln = txt_linha_corta(TXT_ILHA_NOME, extras_estudio_nome(i),
+    TxtLinha ln = txt_linha_corta_cru(TXT_ILHA_NOME, extras_estudio_nome(i),
                                   c, c, 220, 255,
                                   EST_CARD_W - 28.0f);
     txt_desenhar_alpha(ln, r.x + (r.w - ln.w) * 0.5f,
                        r.y + (r.h - ln.h) * 0.5f, a * 0.95f);
   }
   if (t) {
-    TxtLinha name=txt_linha_corta(TXT_ILHA_NOME,extras_estudio_nome(i),235,238,245,255,r.w-32);
+    TxtLinha name=txt_linha_corta_cru(TXT_ILHA_NOME,extras_estudio_nome(i),235,238,245,255,r.w-32);
     txt_desenhar_alpha(name,r.x+(r.w-name.w)*.5f,r.y+r.h-46,a);
   }
 }
@@ -10422,8 +10422,8 @@ static void desenhaMusicas(float x, float y, float f, float a) {
   snprintf(kick,sizeof kick,"%s · %s",i18n("Trilha sonora original"),faixas);
   TxtLinha l = txt_linha_corta(TXT_G20M,kick,220,224,232,255,tw);
   txt_desenhar_alpha(l,tx,y+28,a);
-  txt_bloco_corta(TXT_TITULO3,al.titulo,243,242,239,tx,y+64,tw,46,a,2);
-  l = txt_linha_corta(TXT_G22M,al.artista,220,224,232,255,tw);
+  txt_bloco_corta_cru(TXT_TITULO3,al.titulo,243,242,239,tx,y+64,tw,46,a,2);
+  l = txt_linha_corta_cru(TXT_G22M,al.artista,220,224,232,255,tw);
   txt_desenhar_alpha(l,tx,y+164,a);
   GfxRect pil = {tx,y+MUS_H-80,botao_largura(i18n("Abrir álbum"),"aj_audio-lines",0),52};
   botao_pilula_sem_aro(pil,i18n("Abrir álbum"),"aj_audio-lines",f,0,0,a);
@@ -10474,7 +10474,7 @@ static void desenhaColecao(float x, float y, float f, float a) {
     float yt = y + COL_CARD_PAD + 6.0f;
     metaColecao(meta, sizeof meta);
     lm = txt_linha_corta(TXT_DET_META2, meta, 205, 210, 220, 255, textoW);
-    { float h = txt_bloco_corta(TXT_TITULO3, extras_colecao_nome(),
+    { float h = txt_bloco_corta_cru(TXT_TITULO3, extras_colecao_nome(),
                                 250, 251, 255, x + COL_CARD_PAD, yt, textoW,
                                 52.0f, a, 2);
       txt_desenhar_alpha(lm, x + COL_CARD_PAD, yt + h + 14.0f, a * 0.95f); } }
@@ -10572,14 +10572,14 @@ static void desenhaListaColecao(float a) {
     cartazColecao(rc, capa, a);
     y = rc.y + rc.h + 30.0f;
     if (detalheRetrato()) y = COLL_TOPO;
-    y += txt_bloco_corta(TXT_TITULO3, extras_colecao_nome(), 250, 251, 255,
+    y += txt_bloco_corta_cru(TXT_TITULO3, extras_colecao_nome(), 250, 251, 255,
                          tx, y, tw, 56.0f, a, 3) + 10.0f;
     metaColecao(meta, sizeof meta);
     { TxtLinha lm = txt_linha_corta(TXT_DET_META2, meta, 175, 180, 190, 255, tw);
       txt_desenhar_alpha(lm, tx, y, a);
       y += lm.h + 20.0f; }
     if (extras_colecao_sinopse()[0])
-      txt_bloco_corta(TXT_DET_META2, extras_colecao_sinopse(), 190, 195, 205,
+      txt_bloco_corta_cru(TXT_DET_META2, extras_colecao_sinopse(), 190, 195, 205,
                       tx, y, tw, 32.0f, a * 0.9f, detalheRetrato() ? 3 : 7);
   }
 
@@ -10616,7 +10616,7 @@ static void desenhaListaColecao(float a) {
         lsel = txt_linha(TXT_CAPTION2, "Você está aqui", 0, 0, 0, 255);
         wSelo = lsel.w + 28.0f + 16.0f;
       }
-      { TxtLinha lt = txt_linha_corta(TXT_ROW_TITULO, extras_colecao_titulo(i),
+      { TxtLinha lt = txt_linha_corta_cru(TXT_ROW_TITULO, extras_colecao_titulo(i),
                                       255, 255, 255, 255, tw - wSelo);
         txt_desenhar_tom(lt, tx, ty, c, c, c, a);
         if (i == atual) {
@@ -10651,7 +10651,7 @@ static void desenhaListaColecao(float a) {
       }
       ty += 40.0f; }
     if (extras_colecao_sinopse_parte(i)[0])
-      txt_bloco_corta(TXT_DET_META2, extras_colecao_sinopse_parte(i),
+      txt_bloco_corta_cru(TXT_DET_META2, extras_colecao_sinopse_parte(i),
                       foc ? 205 : 170, foc ? 210 : 175, foc ? 220 : 185,
                       tx, ty, tw, 31.0f, a, 3);
   }
@@ -11733,7 +11733,7 @@ static void desenhaPessoa(float a) {
     } }
 
   { float y = 96.0f + PES_FOTO_H + 32.0f;
-    TxtLinha ln = txt_linha_corta(TXT_TITULO3, pessoa_nome(), 245, 248, 255, 255,
+    TxtLinha ln = txt_linha_corta_cru(TXT_TITULO3, pessoa_nome(), 245, 248, 255, 255,
                                   PES_FOTO_W);
     txt_desenhar_alpha(ln, NV_DETP_X, y, a);
     y += ln.h + 10.0f;
@@ -11743,7 +11743,7 @@ static void desenhaPessoa(float a) {
       y += la.h + 18.0f;
     }
     if (pessoa_bio()[0])
-      txt_bloco(TXT_DET_META2, pessoa_bio(), 190, 195, 205, NV_DETP_X, y,
+      txt_bloco_cru(TXT_DET_META2, pessoa_bio(), 190, 195, 205, NV_DETP_X, y,
                 PES_FOTO_W, 32.0f, a * 0.9f, 6);
   }
 
@@ -11793,7 +11793,7 @@ static void desenhaPessoa(float a) {
       } else {
         gfx_cor(r, raioCartaz(PES_CARD_W, PES_CARD_H), 0.13f, 0.13f, 0.13f, a);
       }
-      { TxtLinha lc = txt_linha_corta(TXT_DET_META2, pessoa_credito_titulo(i),
+      { TxtLinha lc = txt_linha_corta_cru(TXT_DET_META2, pessoa_credito_titulo(i),
                                       230, 234, 242, 255, PES_CARD_W);
         txt_desenhar_alpha(lc, x, y + PES_CARD_H + 12.0f, a);
         { const char *ano = pessoa_credito_ano(i);
@@ -12368,8 +12368,8 @@ static void detail_desenhar_(Uint32 agora) {
     plrui_material(folha,30,0,s);
     const char *nome=ep ? extras_comentario_ep_usuario(comInteiro) : extras_comentario_usuario(comInteiro);
     const char *texto=ep ? extras_comentario_ep_texto(comInteiro) : extras_comentario_texto(comInteiro);
-    txt_desenhar_alpha(txt_linha(TXT_HEADLINE,nome,240,242,246,255),folha.x+48,folha.y+40,s);
-    txt_bloco(TXT_DET_META2,texto,220,224,232,folha.x+48,folha.y+110,folha.w-96,36,s,12);
+    txt_desenhar_alpha(txt_linha_cru(TXT_HEADLINE,nome,240,242,246,255),folha.x+48,folha.y+40,s);
+    txt_bloco_cru(TXT_DET_META2,texto,220,224,232,folha.x+48,folha.y+110,folha.w-96,36,s,12);
   }
   menuDeVisto(agora);
   maisDesenhar();

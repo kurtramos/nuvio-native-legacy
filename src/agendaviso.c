@@ -200,7 +200,7 @@ static void agendaviso_desenharCorpo_(Uint32 agora) {
       char titulo[220];
       if (filme) snprintf(titulo, sizeof titulo, i18n("Já disponível: %s"), it->titulo);
       else snprintf(titulo, sizeof titulo, "%s", it->titulo[0] ? it->titulo : i18n("Série"));
-      { TxtLinha t = txt_linha_corta(TXT_HEADLINE,
+      { TxtLinha t = txt_linha_corta_cru(TXT_HEADLINE,
           titulo, 246, 247, 252, 255,
           AV_W - (px - x) - AV_PAD);
         txt_desenhar_alpha(t, px, ty + 26.0f, a); }
