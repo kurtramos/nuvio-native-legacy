@@ -1488,6 +1488,7 @@ static void ajcCenaStudioDesign(int op) {
     if (i == vinil) ajc_foco(sx - 3, sy - 3, 40, 40, 20, 1.0f);
   }
   if (op == AJ_LM_CORES_CAPA || op == AJ_LM_ROMANIZAR || op == AJ_LM_TRADUZIR || op == AJ_LM_TROCAR_TRAD)
+    ajcChaveCanto(ajcLig(op));
 }
 
 // As cenas proprias do Legacy+ (auditoria de 22/12): antes das genericas acima.

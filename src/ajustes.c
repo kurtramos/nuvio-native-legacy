@@ -5392,11 +5392,12 @@ int ajustes_buffer_dados(void) { return lig(AJ_BUFFER_DADOS); }
 int ajustes_ram_overlay(void)  { return lig(AJ_RAM_OVERLAY); }
 int ajustes_ram_verde(void)    { return lig(AJ_RAM_VERDE); }
 int ajustes_buffer_ram_reduz(void) { return lig(AJ_BUFFER_RAM_REDUZ); }
-int ajustes_ram_overlay_alternar(void) {
-  int antes = valor[AJ_RAM_OVERLAY]; valor[AJ_RAM_OVERLAY] = !antes;
+static int overlayAlternar(int op) {
+  int antes = valor[op]; valor[op] = !antes;
   if (gravar()) return 1;
-  valor[AJ_RAM_OVERLAY] = antes; return 0;
+  valor[op] = antes; return 0;
 }
+int ajustes_ram_overlay_alternar(void) { return overlayAlternar(AJ_RAM_OVERLAY); }
 /* "Standard (1)" (default) uses the Tizen method: one connection is one continuous
  * request into the ring (the Samsung converter's reader), not 4 MiB ranges. */
 int ajustes_buffer_conversion_stream(void) { return ajustes_buffer_conversion_connections()==1; }

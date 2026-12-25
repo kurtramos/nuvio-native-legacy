@@ -1561,7 +1561,7 @@ static int pularExtracao(int ass, unsigned g) {
  * cai no caminho cheio: legenda desligada ou de outro dono e resposta de uma
  * faixa que ja saiu, e descarta. */
 int legenda_atualizar_corpo_se(const char *corpo, unsigned dono) {
-  LegendaCue *v=NULL; int n, i; double dur=0; int ass; char *corpoLimpo;
+  LegendaCue *v=NULL; int n, i; double dur=0; int ass; char *corpoLimpo, *plain;
   const char *render;
   if(!corpo||!legenda_ligada_em(dono))return 0;
   ass=legenda_eh_ass(corpo);
@@ -1582,11 +1582,12 @@ int legenda_atualizar_corpo_se(const char *corpo, unsigned dono) {
   plain = !ass ? documentoTexto(v, n) : NULL;
   for(i=0;i<n;i++){ double d=v[i].fim-v[i].inicio; if(d>dur)dur=d; }
   pthread_mutex_lock(&trava);
-  if(!ligada||geracao!=dono){ pthread_mutex_unlock(&trava); free(v); free(corpoLimpo); return 0; }
+  if(!ligada||geracao!=dono){ pthread_mutex_unlock(&trava); free(v); free(plain); free(corpoLimpo); return 0; }
   free(cues);cues=v;nCues=n;maiorDur=dur;docAss=ass;
   corpoGuardar(corpo, ass);
   pthread_mutex_unlock(&trava);
   if (ass && !libassDesligado()) assrender_atualizar(render, strlen(render), dono);
+  if (plain) { assrender_atualizar_texto(plain, strlen(plain), dono); free(plain); }
   free(corpoLimpo);
   return 1;
 }
@@ -1598,7 +1599,7 @@ int legenda_atualizar_corpo_se(const char *corpo, unsigned dono) {
  * lote. Desligada (primeiro lote, ou apos uma troca), cai no caminho cheio. */
 void legenda_atualizar_corpo(const char *corpo) {
   LegendaCue *v=NULL; int n, i; double dur=0; int ass, ok; unsigned g=0;
-  char *corpoLimpo; const char *render;
+  char *corpoLimpo, *plain; const char *render;
   if(!corpo)return;
   ass=legenda_eh_ass(corpo);
   corpoLimpo = sdhCorpoAssRender(corpo, ass);
@@ -1620,8 +1621,9 @@ void legenda_atualizar_corpo(const char *corpo) {
   if(ok){ g=geracao; free(cues);cues=v;nCues=n;maiorDur=dur; v=NULL; docAss=ass;
     corpoGuardar(corpo, ass); }
   pthread_mutex_unlock(&trava);
-  if(!ok){ free(v); free(corpoLimpo); legenda_definir_corpo(corpo); return; }
+  if(!ok){ free(v); free(plain); free(corpoLimpo); legenda_definir_corpo(corpo); return; }
   if (ass && !libassDesligado()) assrender_atualizar(render, strlen(render), g);
+  if (plain) { assrender_atualizar_texto(plain, strlen(plain), g); free(plain); }
   free(corpoLimpo);
 }
 

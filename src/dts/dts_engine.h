@@ -15,7 +15,6 @@ typedef struct {
 } DtsEngineMetrics;
 void dts_engine_ring(DtsEngine *, long long *ahead, long long *pos);
 void dts_engine_metrics(DtsEngine *, DtsEngineMetrics *out);
-void dts_engine_ring(DtsEngine *, long long *ahead, long long *pos);
 /* Samsung remux readers: rings alive now and the most alive at once since the
  * last reset (count and bytes), for the per-playback memory line of the .tpk.
  * reset_peak sets the peak back to what is alive now. */
@@ -64,10 +63,6 @@ int dts_engine_available(void);
  * pass through undecoded; HTTP ranges are larger and reuse the final address.
  * NV_DV_TRUEHD_TEST also enables TrueHD conversion to AAC/AC3 on this path. */
 void dts_engine_dv(DtsEngine *, int enabled);
-/* Worker-owned, before open. Experimental fixed DV output: 0 = v12 routing,
- * 1 = AAC stereo, 2 = AC3 5.1 (stereo input does not gain surround content).
- * Ignored outside the DV packet path and without NV_DV_FIXED_AUDIO_TEST. */
-void dts_engine_dv_audio(DtsEngine *, int mode);
 /* Explicit opt-in before open: P7 conversion and webOS recovery. Default off. */
 void dts_engine_allow_p7(DtsEngine *, int enabled);
 /* Device-local opt-in; only the webOS experimental build implements this. */
@@ -105,7 +100,6 @@ int dts_engine_audio(DtsEngine *, int audio_stream, int core_only, double second
 int dts_engine_seek(DtsEngine *, double seconds);
 /* Worker only: change a supported audio track on the existing container and
  * byte cache. On failure reopen before reading; cancellation remains permanent. */
-int dts_engine_audio(DtsEngine *, int stream, int core_only, double seconds);
 /* Only cancel is safe concurrently with open/next/seek. Join before destroy. */
 void dts_engine_cancel(DtsEngine *);
 void dts_engine_destroy(DtsEngine *);
