@@ -3694,6 +3694,21 @@ static void vitDesenhar(float a, float x0) {
 #endif
 }
 
+// Na Vitrine o botao da exibicao mora no canto da ilha. A linha e fixa: cabCy, antes do primeiro
+// quadro, ainda e o da colecao anterior, e a ilha pulava ao abrir.
+float vertudo_ilha_fim(void) {
+  float e = vtEscala(), meio = NV_CTRL_H * 0.5f, cy = NV_ILHA_Y + NV_ILHA_H + 14.0f + meio;
+  if (!collection) return 0.0f;
+  if (lay != VT_LAY_VITRINE) {
+    // Nas outras ele fica abaixo dela (que no toque acaba em 164; 4 de sobra), menos com a interface
+    // menor. A fileira das abas vem logo embaixo do botao: tambem fica livre.
+    cy = fmaxf(218.0f, cabCy);
+    if (!vtTelefone() || (cy - meio) * e >= 160.0f) return 0.0f;
+    if (nAbas()) return (VT_AB_Y + VT_AB_H) * e;
+  }
+  return (cy + meio) * e;
+}
+
 void vertudo_desenhar(Uint32 agora) {
   float a = anim, x0 = vtInicio();
   int n = nItens(), i, lin0 = -1;

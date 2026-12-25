@@ -6771,6 +6771,18 @@ static void desenharGrupos(float a) {
 // enquanto abertas), e so com a animacao assentada.
 static int buscaEstado;   // declarada de novo com a busca, mais abaixo
 static int guiaCamadaAberta(void) { return catAberto || buscaEstado || painel || limparConfirm || opcoesAberto; }
+// So a imagem do canal nao tem nada para ler nem tocar. Em pe, logo abaixo dos botoes a ilha
+// tapava a contagem, o nome do canal e as Opcoes: ela vai para o comeco da imagem.
+float guia_ilha_fim(void) {
+  if (guiaCamadaAberta()) return 0.0f;   // paineis e busca: as linhas deles comecam mais embaixo
+  if (gRetrato()) return G_PREVIEW_Y;
+  if (nLinhas() <= 0) return 0.0f;   // sem canais nao ha imagem
+  // Um aviso (a lista atualizando) alarga a pilula do relogio, e ao lado dela a ilha ia parar em
+  // cima dos botoes: fica embaixo dela, ainda na imagem.
+  { GfxRect p; float fim = G_TOPO_Y + G_TOPO_H;
+    if (ilha_pilula_camada(&p)) fim = fmaxf(fim, fminf(p.y + p.h, G_PREVIEW_H - 160.0f));
+    return fim; }
+}
 #ifdef NV_TOUCH_UI
 static int guiaVazioTelefone(void) {
   return telefoneui_ativo() && aberta && !overlay && !nCanais &&

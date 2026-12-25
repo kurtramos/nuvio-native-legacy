@@ -136,6 +136,9 @@ int  guia_pediu_restaurar(void);
 int  guia_pediu_guia_cheio(void);
 void guia_adotar_canal(const char *id);
 void guia_preview_rect(float *x, float *y, float *w, float *h);
+// O y de onde a ilha da musica pode comecar sem tapar a hora, os botoes e a ficha do canal
+// (0 = no canto de sempre).
+float guia_ilha_fim(void);
 // O CatItem do canal de um lembrete (e a origem para a busca de fonte): o do
 // guia quando a lista esta carregada, senao so id + nome guardados. 0 sem id.
 typedef struct { char id[80]; char nome[140]; int altura; } GuiaVariante;

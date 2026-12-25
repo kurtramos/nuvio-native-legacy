@@ -1288,6 +1288,10 @@ static void desenharDuelo(Uint32 agora, float a) {
   }
 }
 
+// Na comparacao, o seletor de amigo (54 de altura, no meio do avatar) mora no canto da ilha.
+float perfil_ilha_fim(void) {
+  return modo == PF_DUELO && temDados ? PF_TOPO + PF_AVATAR * 0.5f + 27.0f : 0.0f;
+}
 void perfil_desenhar(Uint32 agora) {
   if (entrada <= .002f) return;
 #ifdef NV_TOUCH_UI

@@ -985,6 +985,13 @@ int busca_iniciar(void) {
 
 void busca_encerrar(void) { temItemFoco = 0; pediuRelogio = 0; st_fechar(ST_BUSCA); celb_fechar_dono(CELB_BUSCA); }
 const char *busca_consulta(void) { return consulta; }
+float busca_ilha_fim(void) {
+  float fim;
+  // Na TV o campo fica na coluna da esquerda, longe da ilha.
+  if (!buTelefone() || !buUmaColuna()) return 0.0f;
+  TXT_INI(); fim = (buTopoEsq() + BU_CAMPO_H) * gfx_escala(); TXT_FIM();
+  return fim;
+}
 int busca_foco_campo(void) { return painel == 0 ? campoFoco : 0; }
 #ifdef NV_TESTE
 void busca_teste_layout_recentes(void) {

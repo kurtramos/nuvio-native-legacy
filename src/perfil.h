@@ -60,6 +60,7 @@ int  perfil_pediu_atualizar(void);
 void perfil_evento(const SDL_Event *e);
 void perfil_atualizar(float dt, Uint32 agora);
 void perfil_desenhar(Uint32 agora);
+float perfil_ilha_fim(void);   // y onde acaba o seletor de amigo que a ilha da musica taparia; 0 = nenhum
 
 // Retorna 1 uma vez apos OK num destaque. `saida`, se nao NULL, recebe copia
 // estavel do item para o app abrir detalhes sem depender do storage interno.

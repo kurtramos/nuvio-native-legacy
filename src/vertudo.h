@@ -28,6 +28,7 @@ void vertudo_colecao(const ColFolder *folder);
 void vertudo_abrir(const char *base, const char *tipo, const char *catId,
                    const char *titulo);
 int  vertudo_aberta(void);
+float vertudo_ilha_fim(void);   // y onde acaba o botao da exibicao que a ilha da musica taparia; 0 = nenhum
 const char *vertudo_perf_tag(void);
 // Perf-only navigation: first collection, then cycle without saving preferences.
 void vertudo_perf_cycle(void);

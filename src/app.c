@@ -5592,9 +5592,19 @@ static void lmForaVigiar(void) {
   // A ilha da musica: fora da aba, com som seguindo, sem video na frente.
   // Nunca sobre as abas e botoes do alto da tela, nem sobre o painel de links da Arena.
   { float fim = 0.0f;
-    if (tela == TELA_JOGOS) fim = jogosui_cabecalho_fim();
+    // A pagina do titulo e a colecao cobrem a tela de tras: o alto que vale e o delas.
+    if (detail_aberto()) fim = 0.0f;
+    else if (vertudo_aberta()) fim = vertudo_ilha_fim();
+    else if (tela == TELA_JOGOS) fim = jogosui_cabecalho_fim();
     else if (tela == TELA_LEGACYTUBE) fim = layout_modo_mobile() ? 128.0f : NV_CHROME_TOP + NV_CHROME_H;
-    else if (ajustes_menu_topo()) fim = NV_CHROME_TOP + NV_CHROME_H;
+    else if (tela == TELA_BUSCA) fim = busca_ilha_fim();
+    else if (tela == TELA_GUIA) fim = guia_ilha_fim();
+    else if (tela == TELA_AGENDA) fim = agendaui_ilha_fim();
+    else if (tela == TELA_PERFIL) fim = perfil_ilha_fim();
+    // O menu no alto so e desenhado na Home, ou em cima de qualquer tela enquanto esta aberto.
+    if (fim < NV_CHROME_TOP + NV_CHROME_H && ajustes_menu_topo() &&
+        (menu_aberto() || (tela == TELA_HOME && !detail_aberto() && !vertudo_aberta())))
+      fim = NV_CHROME_TOP + NV_CHROME_H;
     lmilha_definir(lmForaOk && !naAba && lmus_tem() && !player_aberto() && !miniask_aberto() &&
                    !(tela == TELA_JOGOS && jogosui_painel_links_aberto()), fim); }
 }

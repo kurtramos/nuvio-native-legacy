@@ -45,6 +45,9 @@ void busca_definir_consulta(const char *t);
 
 // O texto do campo (UTF-8), como a pessoa o digitou. Para testes.
 const char *busca_consulta(void);
+// Onde acaba (y real) o campo com o microfone, quando ele vai ate a direita: a ilha da musica
+// fica embaixo dele. 0 = o canto da direita esta livre.
+float busca_ilha_fim(void);
 // Foco na barra: 0 teclado, 1 campo, 2 Falar, 3 celular. Para testes.
 int  busca_foco_campo(void);
 #ifdef NV_TESTE
