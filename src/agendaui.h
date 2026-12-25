@@ -18,7 +18,6 @@ int  agendaui_iniciar(void);
 void agendaui_evento(const SDL_Event *e);
 void agendaui_atualizar(float dt, Uint32 agora);
 void agendaui_desenhar(Uint32 agora);
-float agendaui_ilha_fim(void);   // y onde acabam os botoes Lista/Mes que a ilha da musica taparia; 0 = nenhum
 int  agendaui_quer_sair(void);   // 1 quando o Back deve fechar a tela
 int  agendaui_pediu_relogio(void);
 // IMDb do titulo que o menu de contexto (segurar OK) pediu para abrir, ou

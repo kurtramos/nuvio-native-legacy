@@ -13,6 +13,7 @@
 #include "diarioui.h"
 #include "gfx.h"
 #include "layout.h"
+#include "lmilha.h"
 #include "text.h"
 #include "fluxo00_ui.h"
 #include "tex_cache.h"
@@ -3261,11 +3262,6 @@ void perfil_atualizar(float dt, Uint32 agora) {
   }
 }
 
-// No Mapa de Descobertas as abas sobem para o canto da ilha; nas outras paginas elas ja
-// ficam abaixo dela.
-float perfil_ilha_fim(void) {
-  return pagAtual == 1 && mapaAberto ? MP_SEG_Y + PF_SEG_H : 0.0f;
-}
 void perfil_desenhar(Uint32 agora) {
   float a = entrada > 0.0f ? entrada : 1.0f;
   Uint32 ms = atualMs(agora);

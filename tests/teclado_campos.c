@@ -75,6 +75,8 @@ float txt_bloco(TxtEstilo e, const char *s, int r, int g, int b, float x, float 
 int ajustes_vidro(void) { return 0; }
 int ajustes_idioma(void) { return 0; }
 int ajustes_animacoes_reduzidas(void) { return 1; }
+float nv_cor_fundo_viva[3];
+float ponteiro_vao_abaixo(float x, float y, float w, float max) { (void)x; (void)y; (void)w; return max; }
 int ajustes_tinta_foco(void) { return 20; }
 int ajustes_cel_modo(void) { return 0; }
 int ajustes_cel_pareados(void) { return 1; }
@@ -313,8 +315,8 @@ int main(void) {
     static const float FIM[] = { 0.0f, 92.0f, 128.0f, 252.0f };
     layout_modo_definir(TELA[t].toque); layout_tela_definir(TELA[t].w, TELA[t].h);
     for (int k = 0; k < 4; k++) {
-      nAlvo = 0; lmilha_definir(1, FIM[k]); lmilha_desenhar();
-      PROVA(nAlvo == 2, "%s: a ilha perdeu um botao (%d)", TELA[t].nome, nAlvo);
+      nAlvo = 0; lmilha_definir(1, 0, FIM[k], 0); lmilha_desenhar(); lmilha_desenhar_rodape();
+      PROVA(nAlvo == 3, "%s: a ilha perdeu um botao (%d)", TELA[t].nome, nAlvo);
       for (int i = 0; i < nAlvo; i++)
         PROVA(alvoV[i].y >= FIM[k] && alvoV[i].x >= 0.0f && alvoV[i].x + alvoV[i].w <= NV_TELA_W, "%s, barra ate %.0f: botao da ilha em x %.0f y %.0f",
               TELA[t].nome, FIM[k], alvoV[i].x, alvoV[i].y);

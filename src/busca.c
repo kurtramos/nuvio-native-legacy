@@ -39,6 +39,7 @@ extern __attribute__((weak)) void farolsinal_uso_limpar_alvo(const CatItem *ci);
 #include "anim.h"
 #include "revela.h"
 #include "layout.h"
+#include "lmilha.h"
 #define NV_TXT_TELA
 #include "escala.h"
 #include "segurar.h"
@@ -360,7 +361,11 @@ static int  KB_COLUNAS[BU_KB_MAX_FIL + 1] = { 6, 6, 6, 6, 6, 6, 3 };
 static float buResY(void) {
   if (BU_DESKTOP) return 520.0f/3;   // below the typed field
   if (buResultadosPagina()) return buTopoEsq();
-  if (buTecladoNativo() || buCampoTopo()) return buTopoEsq() + BU_CAMPO_H + 44.0f;
+  if (buTecladoNativo() || buCampoTopo()) {
+    // A ilha da musica fica embaixo do campo: as buscas recentes e os resultados comecam depois dela.
+    float y = buTopoEsq() + BU_CAMPO_H + 44.0f;
+    return buTecladoNativo() ? y + lmilha_descer(y - 20.0f) : y;
+  }
   if (!buRetrato()) return ANC(64.0f);
   return BU_KB_Y + 2.0f * BU_KB_PAD + (kbFil + 1) * BU_TECLA_W
        + kbFil * BU_TECLA_GAP + 92.0f;

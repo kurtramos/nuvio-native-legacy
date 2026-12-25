@@ -114,6 +114,7 @@
 #include "ytconta.h"
 #include "perfis.h"
 #include "ilha.h"
+#include "lmilha.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -2633,7 +2634,7 @@ static void desenharPrateleiras(void) {
 
 // O cabecalho da grade (nome da aba, do canal ou "Resultados para") e o estado.
 static void cabecalhoGrade(float y, const char *titulo, const char *sub) {
-  float x = x0Conteudo(), w = larguraConteudo(), ph = pa_entrada(gradeEntraEm, 0.0f, ENTRA_MS, agoraQuadro);
+  float x = x0Conteudo(), w = larguraConteudo(), ph = pa_entrada(gradeEntraEm, 0.0f, ENTRA_MS, agoraQuadro), dir;
   TxtLinha t;
   if (aba == ABA_CANAL) {
     GfxRect av = { x, y + (CABECA_H - 48.0f) * 0.5f - 6.0f, 48.0f, 48.0f };
@@ -2641,11 +2642,12 @@ static void cabecalhoGrade(float y, const char *titulo, const char *sub) {
     else gfx_cor(av, 0.5f, 0.173f, 0.176f, 0.204f, 1.0f);
     x += 64.0f; w -= 64.0f;
   }
+  dir = lmilha_limite(y, y + CABECA_H, xDirConteudo());   // a ilha da musica mora na ponta direita desta linha
   // Cru: canal ou playlist; o nome de uma aba ja vem traduzido (nomeAba).
-  t = txt_linha_corta_cru(TXT_ROW_TITULO, titulo, 243, 242, 239, 255, w * 0.6f);
+  t = txt_linha_corta_cru(TXT_ROW_TITULO, titulo, 243, 242, 239, 255, fminf(w * 0.6f, dir - x));
   txt_desenhar_alpha(t, x, y + (CABECA_H - t.h) * 0.5f - 6.0f + 14.0f * (1.0f - ph), ph);
-  if (sub && sub[0] && xDirConteudo() - x - t.w - 24.0f > 60.0f) {
-    TxtLinha s = txt_linha_corta(TXT_CAPTION, sub, 243, 242, 239, 255, xDirConteudo() - x - t.w - 24.0f);
+  if (sub && sub[0] && dir - x - t.w - 24.0f > 60.0f) {
+    TxtLinha s = txt_linha_corta(TXT_CAPTION, sub, 243, 242, 239, 255, dir - x - t.w - 24.0f);
     txt_desenhar_alpha(s, x + t.w + 24.0f, y + (CABECA_H - s.h) * 0.5f - 4.0f, 0.55f * ph);
   }
 }

@@ -1,12 +1,27 @@
 // A ILHA DA MUSICA (Studio 2 / mockup "Music on other tabs", 22/12/2026): com
-// a LegacyMusic tocando FORA da aba dela (lmForaOk em app.c), uma ilha pequena
-// no alto a direita mostra a capa, o nome e dois botoes, Pausar/Tocar e Parar.
-// Antes nao havia como parar a musica sem voltar para a aba. As teclas de
-// midia do controle (Play/Pause, Stop) valem em qualquer aba (app.c).
+// a LegacyMusic tocando FORA da aba dela (lmForaOk em app.c), a capa, o nome e
+// dois botoes, Pausar/Tocar e Parar. Antes nao havia como parar a musica sem
+// voltar para a aba. As teclas de midia do controle (Play/Pause, Stop) valem
+// em qualquer aba (app.c).
+//
+// DOIS LUGARES, e em nenhum ela tapa a tela (25/12/2026):
+//   - TV e telas deitadas: uma pilula da altura do relogio, ao lado dele. Onde
+//     a tela tem uma barra no alto (`fim`) ela fica embaixo da barra, e quem
+//     teria coisa ali desce com lmilha_descer (Busca, Legacy Arena).
+//   - Celular e tablet EM PE: uma barra no pe da tela, numa faixa so dela
+//     (layout_rodape_definir): as paginas ficam mais baixas.
 #ifndef NV_LMILHA_H
 #define NV_LMILHA_H
-// A cada quadro, pelo app.c. `barraFim` = onde acaba (y, com os alvos do dedo) a barra fixa que a
-// tela tem no alto com abas e botoes ate a direita; 0 = nao tem, a ilha fica ao lado do relogio.
-void lmilha_definir(int visivel, float barraFim);
-void lmilha_desenhar(void);
+#include <SDL2/SDL.h>
+// A cada quadro, pelo app.c, antes de desenhar as telas. `ocupa` = ha musica fora da aba, e o lugar
+// dela fica guardado; `coberta` = ha um painel ou uma folha na frente: a pilula nao aparece (a
+// barra do pe fica, nada passa por cima dela). `fim` = onde acaba (y, com os alvos do dedo) a barra
+// fixa que a tela tem no alto com abas e botoes ate a direita; 0 = nao tem.
+void lmilha_definir(int ocupa, int coberta, float fim, Uint32 agora);
+void lmilha_desenhar(void);          // a pilula; nada com a tela em pe
+void lmilha_desenhar_rodape(void);   // a barra do pe, por cima de tudo; nada com a tela deitada
+// Quanto o que comeca em `topo` (px da camada ativa) desce para ficar abaixo da pilula; 0 sem ela.
+float lmilha_descer(float topo);
+// Ate onde vai um texto da linha [y0, y1) que correria para baixo da pilula.
+float lmilha_limite(float y0, float y1, float xPadrao);
 #endif
