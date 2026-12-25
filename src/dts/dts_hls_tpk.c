@@ -1,4 +1,3 @@
-#ifdef NV_TPK
 // DTS / TrueHD -> Dolby Digital no .tpk da Samsung: o servidor HTTP local de
 // onde o player da TV le o fluxo convertido. Ver dts_hls_tpk.h e
 // docs/features/dts/README.md. O andaime e o do src/proxyts.c (127.0.0.1,
@@ -1666,5 +1665,4 @@ int dts_tpk_e_url(const char *u) {
   return a[0] && !strncmp(u, a, strlen(a));
 }
 
-#endif
 #endif
