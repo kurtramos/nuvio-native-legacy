@@ -639,7 +639,7 @@ static void contDesenhar(int i, float cx, float yTopo, float f, float a, float l
   avail = larg - PS_CONT_CAPA_W - PS_CONT_GAP - 12.0f;
   if (avail > PS_CONT_TEXTO_MAX) avail = PS_CONT_TEXTO_MAX;
   if (avail < 110.0f) avail = 110.0f;
-  tit = txt_linha_corta(TXT_ILHA_NOME, k->c.titulo, 244, 245, 248, 255, avail);
+  tit = txt_linha_corta_cru(TXT_ILHA_NOME, k->c.titulo, 244, 245, 248, 255, avail);
   meta = txt_linha_corta(TXT_CAPTION, k->meta, 190, 193, 202, 255, avail);
   tw = (float)(tit.w > meta.w ? tit.w : meta.w);
   if (tw < 96.0f) tw = 96.0f;

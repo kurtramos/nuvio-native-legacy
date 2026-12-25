@@ -1429,8 +1429,8 @@ float ctx_menu_passo(void) { return CTX_LINHA + CTX_GAP; }
 // (24/700) e o apoio embaixo (16), 4 px depois.
 static void cabecalhoCtx(float hx, float hy, float hw, const char *nome,
                          const char *meta, float metaA, float a) {
-  TxtLinha n = txt_linha_corta(TXT_ILHA_NOME, nome, 243, 242, 239, 255, hw);
-  TxtLinha m = txt_linha_corta(TXT_ILHA_APOIO, meta, 243, 242, 239, 255, hw);
+  TxtLinha n = txt_linha_corta_cru(TXT_ILHA_NOME, nome, 243, 242, 239, 255, hw);
+  TxtLinha m = txt_linha_corta_cru(TXT_ILHA_APOIO, meta, 243, 242, 239, 255, hw);   // i18n no chamador
   txt_desenhar_alpha(n, hx, hy, a);
   txt_desenhar_alpha(m, hx, hy + n.h + 4.0f, metaA * a);
 }
@@ -1759,9 +1759,9 @@ static void desenhaLista(float a) {
            l->fonte == LST_TRAKT ? "Trakt" : l->fonte == LST_SIMKL ? "Simkl" : "Nuvio");
 
   hw = CTXL_W - 2.0f * (pad + 20.0f);
-  n = txt_linha_corta(TXT_ILHA_NOME, l->titulo, 243, 242, 239, 255, hw);
+  n = txt_linha_corta_cru(TXT_ILHA_NOME, l->titulo, 243, 242, 239, 255, hw);
   m = txt_linha_corta(TXT_ILHA_APOIO, mix, 243, 242, 239, 255, hw);
-  q = txt_linha_corta(TXT_ILHA_APOIO, quem, 243, 242, 239, 255, hw);
+  q = txt_linha_corta_cru(TXT_ILHA_APOIO, quem, 243, 242, 239, 255, hw);
 
   alt = pad * 2.0f + (arte ? CTXL_ARTE_H + 12.0f : 0.0f)
       + 12.0f + 22.0f + n.h + 6.0f + m.h + (temQuem ? 4.0f + q.h : 0.0f)
@@ -2196,7 +2196,7 @@ static void ctx_desenharCorpo_(Uint32 agora) {
     if (mensagem) snprintf(meta, sizeof meta, "%s", i18n(mensagem));
     else if (infoOn) snprintf(meta, sizeof meta, "%s", ci->titulo);
     else snprintf(meta, sizeof meta, "%s%s%s", tp, tp[0] && ci->meta[0] ? " \xc2\xb7 " : "", ci->meta);
-    m = txt_linha_corta(TXT_ILHA_APOIO, meta, falha ? 240 : 243, falha ? 190 : 242, falha ? 130 : 239, 255, hw);
+    m = (infoOn && !mensagem ? txt_linha_corta_cru : txt_linha_corta)(TXT_ILHA_APOIO, meta, falha ? 240 : 243, falha ? 190 : 242, falha ? 130 : 239, 255, hw);
     if (infoOn) {
       my = hy + (CTX_CAB_CURTO - 22.0f - (float)m.h) * 0.5f;
     } else if (comLogo) {
@@ -2204,7 +2204,7 @@ static void ctx_desenharCorpo_(Uint32 agora) {
       logotitulo_desenhar(ci, ci->titulo, TXT_ILHA_NOME, hx, hy, CTX_LOGO_W, CTX_LOGO_H, hw, a);
       my = hy + CTX_LOGO_H + 6.0f;
     } else {
-      TxtLinha n = txt_linha_corta(TXT_ILHA_NOME, ci->titulo, 243, 242, 239, 255, hw);
+      TxtLinha n = txt_linha_corta_cru(TXT_ILHA_NOME, ci->titulo, 243, 242, 239, 255, hw);
       txt_desenhar_alpha(n, hx, hy, a);
       my = hy + n.h + 4.0f;
     }

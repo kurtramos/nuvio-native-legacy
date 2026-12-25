@@ -106,7 +106,7 @@ void amtui_desenhar(Uint32 agora) {
   y0 = AMTUI_MARGEM;
   plrui_material((GfxRect){ x, y0, AMTUI_W, h }, 36.0f, 1, a);
 
-  { TxtLinha k = txt_linha_corta(TXT_ILHA_SEG, titulo, 243, 242, 239, 255, AMTUI_W - 2 * AMTUI_PAD);
+  { TxtLinha k = txt_linha_corta_cru(TXT_ILHA_SEG, titulo, 243, 242, 239, 255, AMTUI_W - 2 * AMTUI_PAD);
     TxtLinha t = txt_linha(TXT_ILHA_TITULO, i18n("O que os amigos acharam"), 243, 242, 239, 255);
     txt_desenhar_alpha(k, x + AMTUI_PAD, y0 + 34.0f, a * 0.5f);
     txt_desenhar_alpha(t, x + AMTUI_PAD, y0 + 34.0f + k.h + 6.0f, a); }

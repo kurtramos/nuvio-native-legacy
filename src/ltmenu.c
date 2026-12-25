@@ -43,7 +43,7 @@ enum { AC_NADA, AC_QUAL, AC_AUDIO, AC_LEG, AC_VEL, AC_CAP, AC_SEGUIR, AC_MAIS_CO
 
 typedef struct {
   int tipo, acao, arg, atual;
-  int cru;                             // tit e nome de capitulo ou de canal: sem traducao
+  int cru;                             // tit e titulo de video, nome de capitulo ou de canal: sem traducao
   char tit[200];                       // como LtItem.titulo: um titulo russo ou japones parava no meio
   char sub[112], curto[64];            // curto: o apoio do cartao quando o inteiro nao cabe. Ja traduzidos (as vezes so o canal)
   const char *corpo;                   // comentario / descricao (memoria estavel)
@@ -280,6 +280,7 @@ static void montar(void) {
           char dur[24] = "";
           if (!(it = novo(IT_LINHA, AC_SEGUIR, k))) break;
           snprintf(it->tit, sizeof it->tit, "%s", v->titulo);
+          it->cru = 1;
           if (v->duracao > 0) plrui_tempo(dur, sizeof dur, (double)v->duracao);
           snprintf(it->sub, sizeof it->sub, "%s%s%s", v->canal, (v->canal[0] && dur[0]) ? " \xc2\xb7 " : "", dur);
           it->icone = "play";
@@ -905,7 +906,7 @@ void ltmenu_desenhar(Uint32 agora) {
     { GfxRect xr = { g.sx + g.sw - g.pad - 44.0f, g.topo - 2.0f, 44.0f, 44.0f };
       gfx_icone((GfxRect){ xr.x + 8.0f, xr.y + 8.0f, 28.0f, 28.0f }, "pl_x", 1, 1, 1, 0.8f * a);
       if (ponteiro_ativo() && m.aberto) ponteiro_alvo(xr.x - 16.0f, xr.y - 16.0f, xr.w + 32.0f, xr.h + 32.0f, NULL, ptrFechar, 0, 0); }
-    lt = txt_linha_corta(TXT_G28B, vid->titulo, 243, 242, 239, 255, (estreito ? w - 60.0f : xd - x));
+    lt = txt_linha_corta_cru(TXT_G28B, vid->titulo, 243, 242, 239, 255, (estreito ? w - 60.0f : xd - x));
     txt_desenhar_alpha(lt, x, g.topo, a);
     pthread_mutex_lock(&trava);
     if (votos.estado == 2 && !strcmp(votos.id, vid->id)) { if (likes < 0) likes = votos.likes; dis = votos.dislikes; }

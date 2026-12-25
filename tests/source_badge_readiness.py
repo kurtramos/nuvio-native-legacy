@@ -86,6 +86,7 @@ static int selosPacoteVisiveis(Stream *s){return s->nSelosPacote>0;}
 typedef struct {int w,h;} TxtLinha;
 enum {TXT_PG_FIM};
 static TxtLinha txt_linha_corta(int e,const char *p,int r,int g,int b,int a,float w){(void)e;(void)p;(void)r;(void)g;(void)b;(void)a;(void)w;return (TxtLinha){0,0};}
+__attribute__((unused)) static TxtLinha txt_linha_corta_cru(int e,const char *p,int r,int g,int b,int a,float w) { return txt_linha_corta(e, p, r, g, b, a, w); }
 static void txt_desenhar_alpha(TxtLinha l,float x,float y,float a){(void)l;(void)x;(void)y;(void)a;}
 // From addon rows: the badge row function itself.
 @DRAW@

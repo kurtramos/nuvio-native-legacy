@@ -1846,10 +1846,10 @@ static void desenhaCartaz(const CatItem *ci, GfxRect base, float f, float a,
     if (f > 0.5f) {
       // Em foco: 18/600 branco (o Bold de 18, sem reducao), em ate duas
       // linhas — "Killers of the Flower Moon" inteiro, como no mockup.
-      txt_bloco_corta(TXT_HERO_SEC, ci->titulo, 255, 255, 255, base.x, ty, base.w,
+      txt_bloco_corta_cru(TXT_HERO_SEC, ci->titulo, 255, 255, 255, base.x, ty, base.w,
                       22.0f, a, 2);
     } else {
-      TxtLinha tl = txt_linha_corta(TXT_HERO_META, ci->titulo, 156, 156, 156, 255,
+      TxtLinha tl = txt_linha_corta_cru(TXT_HERO_META, ci->titulo, 156, 156, 156, 255,
                                     base.w / BIB_ESC_TIT);
       txtEsc(tl, base.x, ty, BIB_ESC_TIT, a);
     }
@@ -2109,10 +2109,10 @@ static void desenhaLinhaTitulo(const CatItem *ci, float y, float f, float a) {
     TxtLinha t, sl, ss = { 0, 0, 0 };
     linhaMeta(ci, sub, sizeof sub);
     if (larg < 80.0f) larg = 80.0f;
-    t = txt_linha_corta(TXT_HEADLINE, ci->titulo, cor, cor, cor, 255, larg);
+    t = txt_linha_corta_cru(TXT_HEADLINE, ci->titulo, cor, cor, cor, 255, larg);
     sl = txt_linha_corta(TXT_CAPTION2, sub, sr, sg, sb, 255, larg);
     if (f > 0.5f && ci->sinopse[0])
-      ss = txt_linha_corta(sinopse_estilo(TXT_CAPTION), ci->sinopse, sr, sg, sb, 255, larg);
+      ss = txt_linha_corta_cru(sinopse_estilo(TXT_CAPTION), ci->sinopse, sr, sg, sb, 255, larg);
     { float hBloco = (float)t.h + 7.0f + (float)sl.h;
       if (ss.h) hBloco += 6.0f + (float)ss.h;
       // O bloco fica centrado na linha: a sinopse so aparece quando a linha

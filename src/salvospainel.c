@@ -2906,6 +2906,10 @@ static void desenhaSecaoN(float x, float y, int n, const char *rotulo, float a, 
 static TxtLinha txtIlha(TxtEstilo e, const char *s, float maxW) {
   return txt_linha_corta(e, s, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, maxW);
 }
+// O mesmo sem passar pelo i18n: titulo, nome de pessoa, ou texto ja traduzido.
+static TxtLinha txtIlhaCru(TxtEstilo e, const char *s, float maxW) {
+  return txt_linha_corta_cru(e, s, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, maxW);
+}
 // A superficie da linha: so no foco (as linhas moram direto na ilha).
 static GfxRect linhaIlhaRet(float dx, float y, float h) {
   return (GfxRect){ SP_X + dx + SP_LINHA_X, y, SP_LINHA_W, h };
@@ -2938,10 +2942,10 @@ static void andaresIlha(float tx, float y, float h, float larg, float v, float a
   nomeVerbo(nome, verbo, tx, ty, larg, v, a);
   ty += 29.0f + 4.0f;
   if (l2 && l2[0]) {
-    txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB, l2, larg), tx, ty, a * 0.62f);
+    txt_desenhar_alpha(txtIlhaCru(TXT_ILHA_SUB, l2, larg), tx, ty, a * 0.62f);
     ty += 23.0f + 4.0f;
   }
-  if (l3 && l3[0]) txt_desenhar_alpha(txtIlha(TXT_ILHA_HORA, l3, larg), tx, ty, a * 0.38f);
+  if (l3 && l3[0]) txt_desenhar_alpha(txtIlhaCru(TXT_ILHA_HORA, l3, larg), tx, ty, a * 0.38f);
 }
 // O ROSTO: a foto, ou o disco na cor da pessoa com a inicial em 20 bold
 // (".av" do mockup). rec_avatar desenha a inicial no CALLOUT de 28, grande
@@ -3110,7 +3114,7 @@ static void desenhaLinhaAberta(int i, float dx, float y, float a) {
   // O titulo e o apoio da linha comum somem logo; a capa vira a faixa.
   if (e < 0.5f) {
     char meta[256];
-    TxtLinha t = txtIlha(TXT_ILHA_SUB, l->titulo, SP_INTERNO - SP_POSTER_W - 40.0f);
+    TxtLinha t = txtIlhaCru(TXT_ILHA_SUB, l->titulo, SP_INTERNO - SP_POSTER_W - 40.0f);
     meta[0] = 0;
     txt_desenhar_alpha(t, SP_X + dx + SP_TEXTO_X, y + SP_LINHA_PADY + 8.0f, a * (1.0f - e * 2.0f));
     (void)meta;
@@ -3138,8 +3142,8 @@ static void desenhaCelulaGrade(int i, float dx, float y, float a) {
   arteCelula(poster, l->poster, 0.06f, a);
   barraSobreArte(poster, l->progresso, a);
   // O titulo na tinta da ilha: 19 a 88 %, branco cheio no foco.
-  { TxtLinha r = txtIlha(TXT_ILHA_SUB, l->titulo, l->lw);
-    TxtLinha fo = txt_linha_corta(TXT_ILHA_SUB, l->titulo, 255, 255, 255, 255, l->lw);
+  { TxtLinha r = txtIlhaCru(TXT_ILHA_SUB, l->titulo, l->lw);
+    TxtLinha fo = txt_linha_corta_cru(TXT_ILHA_SUB, l->titulo, 255, 255, 255, 255, l->lw);
     float fv = focoVisual(f);
     txt_desenhar_alpha(r, x, y + SPG_POSTER_H + 12.0f, a * 0.88f * (1.0f - fv));
     txt_desenhar_alpha(fo, x, y + SPG_POSTER_H + 12.0f, a * fv); }
@@ -3167,7 +3171,7 @@ static void desenhaCelulaPaisagem(int i, float dx, float y, float a) {
   else snprintf(apoio, sizeof apoio, "%s", i18n(tipoRotulo(l)));
   // Os dois andares de cima da linha da ilha: o titulo (24 semibold) e o
   // apoio (19 a 62 %).
-  nomeVerbo(i18n(l->titulo), NULL, x, y + SPP_IMG_H + 12.0f, l->lw / 0.6f, focoVisual(f), a);
+  nomeVerbo(l->titulo, NULL, x, y + SPP_IMG_H + 12.0f, l->lw / 0.6f, focoVisual(f), a);
   txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB, apoio, l->lw), x, y + SPP_IMG_H + 45.0f, a * 0.62f);
   (void)tf; (void)tf2; (void)v;
 }
@@ -3214,7 +3218,7 @@ static void desenhaLinha(int i, float dx, float y, float a) {
     juntar(meta, sizeof meta, sorg_categoria_nome_id(l->cat));
 
   { float ty = y + SP_LINHA_PADY + (SP_POSTER_H - 92.0f) * 0.5f;
-    nomeVerboEst(TXT_ILHA_NOME_L, i18n(l->titulo), NULL, tx, ty, SP_TEXTO_W / 0.6f, v, a);
+    nomeVerboEst(TXT_ILHA_NOME_L, l->titulo, NULL, tx, ty, SP_TEXTO_W / 0.6f, v, a);
     txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB_L, meta, SP_TEXTO_W), tx, ty + 39.0f, a * 0.62f);
     ty += 71.0f;
     if (l->progresso > 0) {
@@ -3779,7 +3783,7 @@ static void desenhaPop(float a) {
     TxtLinha t = txt_linha_corta_cru(TXT_ILHA_NOME, tit, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, w - 64.0f);
     txt_desenhar_alpha(t, x + 32.0f, y + 26.0f, e); }
   if (popSub[0]) {
-    TxtLinha t = txtIlha(TXT_ILHA_SUB, popSub, w - 64.0f);
+    TxtLinha t = txtIlhaCru(TXT_ILHA_SUB, pop == POP_MOVER ? popSub : i18n(popSub), w - 64.0f);
     txt_desenhar_alpha(t, x + 32.0f, y + 66.0f, e * 0.62f);
   }
   // Com icone em alguma opcao, todas reservam a coluna dele: texto alinhado
@@ -4602,7 +4606,7 @@ static void desenhaAmigoLinha(int i, int idx, float dx, float y, float a, Uint32
   // ocupa ate 60 % da largura; o bloco e centrado na altura da linha).
   if (rec_selo_pessoa_largura(c->selo) > 0.0f) {
     float bloco = 29.0f + (linha2[0] ? 27.0f : 0.0f) + (linha3[0] ? 22.0f : 0.0f);
-    float nw = (float)txtIlha(TXT_ILHA_NOME, c->nome, larg * 0.6f).w;
+    float nw = (float)txtIlhaCru(TXT_ILHA_NOME, c->nome, larg * 0.6f).w;
     if (tx + nw + 12.0f + rec_selo_pessoa_largura(c->selo) <= tx + larg)
       rec_selo_pessoa(tx + nw + 12.0f, y + (alt - bloco) * 0.5f + (29.0f - BADGE_H) * 0.5f + 1.0f, c->selo, a);
   }
@@ -4655,7 +4659,7 @@ static void desenhaAtvLinha(int i, float dx, float y, float a, Uint32 agora) {
   { float ty = y + (SPA_H - (34.0f + 5.0f + 27.0f + 5.0f + 21.0f)) * 0.5f;
     nomeVerboEst(TXT_ILHA_NOME_L, e->pessoaNome, socialvis_verbo(e), tx, ty, larg, v, a);
     ty += 34.0f + 5.0f;
-    txt_desenhar_alpha(txtIlha(TXT_ILHA_SUB_L, tit, larg), tx, ty, a * 0.62f);
+    txt_desenhar_alpha(txtIlhaCru(TXT_ILHA_SUB_L, tit, larg), tx, ty, a * 0.62f);
     ty += 27.0f + 5.0f;
     if (linha[0]) txt_desenhar_alpha(txtIlha(TXT_ILHA_HORA_L, linha, larg), tx, ty, a * 0.38f); }
 }

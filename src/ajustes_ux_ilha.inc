@@ -987,7 +987,7 @@ static void desenhaContasGoogle(void) {
       tw = xb - tx;
       if (tw < 80.0f) tw = 80.0f;
       // O nome e da pessoa (canal, conta): nao passa por i18n.
-      tn = txt_linha_corta(f ? TXT_V3_LN_B : TXT_AJ_ROTULO, nome, AJ_TX, tw);
+      tn = txt_linha_corta_cru(f ? TXT_V3_LN_B : TXT_AJ_ROTULO, nome, AJ_TX, tw);
       ta = ajTxtC(TXT_ILHA_GENERO, apoio, tw);
       { float bh = tn.h + (apoio[0] ? 4.0f + ta.h : 0.0f), ty = yc - bh * 0.5f;
         txt_desenhar_alpha(tn, tx, ty, f ? 1.0f : 0.88f);
@@ -1144,7 +1144,8 @@ static float aj2CabecalhoEditor(GfxRect m) {
   if(uxOp==AJ_IPTV_EXCLUIR)snprintf(linha,sizeof linha,"%s",iptvAlvo.nome);
   if(uxOp==AJ_GUIA_CATEGORIAS)snprintf(linha,sizeof linha,"%s: %d · %s",i18n("Categorias"),uxNCategorias,i18n(uxEscopoValor(uxOp,uxPendente)));
   if(uxOp==AJ_IPTVORG)snprintf(linha,sizeof linha,"%s: %d / %d · %s",i18n("Listas"),ajIorgMarcadas(),IPTVORG_MAX_LISTAS,i18n(uxEscopoValor(uxOp,uxPendente)));
-  { TxtLinha t = ajTxtC(TXT_V2_26, linha, m.w - 104);
+  // Ao excluir uma conta de TV a linha e o nome dela, que vai cru.
+  { TxtLinha t = uxOp == AJ_IPTV_EXCLUIR ? ajTxtCru(TXT_V2_26, linha, m.w - 104) : ajTxtC(TXT_V2_26, linha, m.w - 104);
     txt_desenhar_alpha(t, x, y + (29.0f - t.h) * 0.5f, 0.55f); }
   return y + 29.0f + 30.0f;
 }
@@ -1470,7 +1471,7 @@ static void aj2EditorEscolha(GfxRect m) {
         textoX = r.x + 110;
       }
       int indisp = uxOp == AJ_TEX_MB && texAcima(i);
-      TxtLinha l = ajTxtC(TXT_V2_ROT, t, lw - 210 - (textoX - r.x));
+      TxtLinha l = (ajValorCru(uxOp) ? ajTxtCru : ajTxtC)(TXT_V2_ROT, t, lw - 210 - (textoX - r.x));
       txt_desenhar_alpha(l, textoX, r.y + (r.h - l.h) * 0.5f, indisp ? 0.4f : foco ? 1.0f : 0.88f);
       if (indisp) {
         char mot[96];
@@ -1962,7 +1963,7 @@ static void ajSubLista(const AjSubLinha *L, int n, int foco, const AjDica *d, in
     tw = r.x + r.w - 22.0f - cw - tx - 12.0f;
     // O nome do addon/plugin e do usuario: nao passa por i18n.
     t = L[i].traduz ? ajTxtC(f ? TXT_V3_LN_B : TXT_V3_LN, L[i].nome, tw)
-                    : txt_linha_corta(f ? TXT_V3_LN_B : TXT_V3_LN, L[i].nome, AJ_TX, tw);
+                    : txt_linha_corta_cru(f ? TXT_V3_LN_B : TXT_V3_LN, L[i].nome, AJ_TX, tw);
     c = ajTxtC(TXT_V3_BEN, L[i].apoio ? L[i].apoio : "", tw);
     { float bh = t.h + (c.w ? 4 + c.h : 0), ty = yc - bh * 0.5f;
       txt_desenhar_alpha(t, tx, ty, (f ? 1.0f : 0.88f) * a);
@@ -2113,7 +2114,7 @@ static void desenhaFolhaPermitidos(void) {
     cw = ajChipLiga(r.x + r.w - 22, y + 40, lig, 1);
     tw = r.w - 22 - 64 - cw - 40;
     // O nome do add-on e do usuario: nao passa por i18n.
-    { TxtLinha t = i == 0 ? ajTxtC(TXT_AJ_ROTULO, nome, tw) : txt_linha_corta(TXT_AJ_ROTULO, nome, AJ_TX, tw);
+    { TxtLinha t = i == 0 ? ajTxtC(TXT_AJ_ROTULO, nome, tw) : txt_linha_corta_cru(TXT_AJ_ROTULO, nome, AJ_TX, tw);
       TxtLinha c = ajTxtC(TXT_ILHA_GENERO, apoio, tw);
       float ty = y + 40 - (t.h + (apoio[0] ? 4 + c.h : 0)) * 0.5f;
       txt_desenhar_alpha(t, r.x + 22 + 48 + 16, ty, f ? 1.0f : 0.86f);
@@ -2298,7 +2299,7 @@ static void desenhaFolhaOrdem(void) {
       float bw = 56.0f, bx = r.x + r.w - 22 - bw * 2 - 8.0f, tw = bx - (r.x + 22 + 48 + 16) - 24;
       int c;
       char pos[16];
-      TxtLinha t = txt_linha_corta(TXT_AJ_ROTULO, nome, AJ_TX, tw);
+      TxtLinha t = txt_linha_corta_cru(TXT_AJ_ROTULO, nome, AJ_TX, tw);
       TxtLinha cap = ajTxtC(TXT_ILHA_GENERO, apoio[0] ? i18n(apoio) : "", tw);
       float ty = y + 40 - (t.h + (apoio[0] ? 4 + cap.h : 0)) * 0.5f;
       snprintf(pos, sizeof pos, "%d", i);
@@ -2360,7 +2361,7 @@ static void desenhaFolhaFalha(void) {
     // Tapping the row edits its limit; reorder always has an explicit arrow.
     ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, topo, base, faPont, contas?faContaFocar:NULL, i, contas?0:2);
     if (f) ajFocoLinha(r, 22.0f, 1.0f, 1.0f);
-    TxtLinha t = txt_linha_corta(TXT_AJ_ROTULO, faItem[i].nome, AJ_TX, tw);
+    TxtLinha t = txt_linha_corta_cru(TXT_AJ_ROTULO, faItem[i].nome, AJ_TX, tw);
     TxtLinha ap = ajTxtC(TXT_ILHA_GENERO, faItem[i].apoio, tw);
     float ty = y + 40.0f - (t.h + (faItem[i].apoio[0] ? 4.0f + ap.h : 0.0f)) * 0.5f;
     txt_desenhar_alpha(t, r.x + 36.0f, ty, f ? 1.0f : 0.86f);
@@ -2506,7 +2507,7 @@ static void desenhaFolhaExtAudioAddons(GfxRect m) {
     int f = i == eaAddFoco, on = audioext_addon_ligado(eaAdd[i].chave);
     ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, topo, base, eaPont, eaPontMudar, i, 0);
     if (f) ajFocoLinha(r, 22.0f, 1.0f, 1.0f);
-    TxtLinha nome = ajTxtC(TXT_AJ_ROTULO, eaAdd[i].nome, r.w - 360.0f);
+    TxtLinha nome = ajTxtCru(TXT_AJ_ROTULO, eaAdd[i].nome, r.w - 360.0f);
     TxtLinha host = txt_linha_corta(TXT_ILHA_GENERO, eaAdd[i].host, AJ_TX, r.w - 360.0f);
     float th = (float)nome.h + 4.0f + (float)host.h, ty = y + (r.h - th) * 0.5f;
     txt_desenhar_alpha(nome, r.x + 36.0f, ty, (f ? 1.0f : 0.86f) * (on ? 1.0f : 0.6f));

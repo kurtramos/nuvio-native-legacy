@@ -5,6 +5,7 @@
 #define NV_TEXT_H
 #include <stddef.h>
 #include "gl_compat.h"
+#include "idioma.h"
 
 // Escala do tvOS. Cada estilo carrega tamanho E peso: no aparelho a diferenca
 // entre um titulo e um subtitulo vem tanto do peso quanto do corpo, e usar um
@@ -278,6 +279,10 @@ extern int    txt_pendentes;
 // gastar orcamento. Para medir/quebrar texto; nao desenha nada.
 int  txt_largura(TxtEstilo estilo, const char *s);
 int  txt_largura_familia(TxtEstilo estilo, const char *s, TxtFamilia familia);
+// A largura SEM passar pelo i18n: o par de txt_linha_cru (titulo, nome).
+static inline int txt_largura_cru(TxtEstilo estilo, const char *s) {
+  return txt_largura_familia(estilo, s, txt_fonte_interface());
+}
 
 // `dirRecursos` e a pasta que contem fonts/. No aparelho e a pasta do app; no
 // Mac, a pasta do pacote — sem esse parametro a fonte so era procurada ao lado
@@ -395,6 +400,26 @@ float txt_bloco(TxtEstilo estilo, const char *s, int r, int g, int b,
 float txt_bloco_corta(TxtEstilo estilo, const char *s, int r, int g, int b,
                       float x, float y, float larg, float leading,
                       float alpha, int maxLinhas);
+// Os dois blocos SEM passar pelo i18n (que traduz o texto inteiro E cada linha
+// ja quebrada): titulo de filme, de video, de musica, nome que a pessoa deu.
+static inline float txt_bloco_cru(TxtEstilo estilo, const char *s, int r, int g, int b,
+                                  float x, float y, float larg, float leading,
+                                  float alpha, int maxLinhas) {
+  float h;
+  i18n_pausar(1);
+  h = txt_bloco(estilo, s, r, g, b, x, y, larg, leading, alpha, maxLinhas);
+  i18n_pausar(0);
+  return h;
+}
+static inline float txt_bloco_corta_cru(TxtEstilo estilo, const char *s, int r, int g, int b,
+                                        float x, float y, float larg, float leading,
+                                        float alpha, int maxLinhas) {
+  float h;
+  i18n_pausar(1);
+  h = txt_bloco_corta(estilo, s, r, g, b, x, y, larg, leading, alpha, maxLinhas);
+  i18n_pausar(0);
+  return h;
+}
 
 // Mesmo bloco, mas ALINHADO A DIREITA: cada linha termina em `xDir`. Os
 // creditos do canto inferior direito precisam disso — alinhados a esquerda,

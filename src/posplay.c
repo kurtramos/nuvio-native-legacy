@@ -794,7 +794,7 @@ static void posplay_desenharCorpo_(Uint32 agora, float baseY) {
       anelContagem(tx + 13.0f, ty + 13.0f, resta > 0 ? (float)resta / (float)ajustes_proximo_contagem() : 1.0f, a);
       plrui_kicker(cab, tx + 26.0f + 12.0f, ty + 4.0f, 243, 242, 239, a * 0.62f);
       ty += 26.0f + 12.0f;
-      { TxtLinha t = txt_linha_corta(TXT_ILHA_TITULO, (px && px->nome[0]) ? px->nome : num, 243, 242, 239, 255, tw);
+      { TxtLinha t = txt_linha_corta_cru(TXT_ILHA_TITULO, (px && px->nome[0]) ? px->nome : num, 243, 242, 239, 255, tw);
         txt_desenhar_alpha(t, tx, ty, a); ty += (float)t.h + 6.0f; }
       if (px && (px->data[0] || dur[0])) {
         char est[96];
@@ -837,7 +837,7 @@ static void posplay_desenharCorpo_(Uint32 agora, float baseY) {
         float nomeW = 700;
         TxtLinha ano = txt_linha(TXT_G18R, extras_relacionado_ano(foco), 243, 242, 239, 128);
         if (telefoneui_ativo()) nomeW = ilha.w - 68 - (ano.w ? ano.w + 16 : 0);
-        TxtLinha t = txt_linha_corta(TXT_ILHA_SECAO, extras_relacionado_titulo(foco), 243, 242, 239, 255, nomeW);
+        TxtLinha t = txt_linha_corta_cru(TXT_ILHA_SECAO, extras_relacionado_titulo(foco), 243, 242, 239, 255, nomeW);
         txt_desenhar_alpha(t, kx, yc - (float)t.h * 0.5f, a);
         kx += (float)t.w + 16.0f;
         if (extras_relacionado_ano(foco)[0]) {

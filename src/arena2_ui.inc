@@ -395,7 +395,7 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
     }
     {
       GfxRect rFav = { m.x + m.w - wFav - 28.0f, y, wFav, bh };
-      TxtLinha tn = txt_linha_corta(TXT_AJ_TIT28, li->nome, 248, 250, 252, 255, rFav.x - bx - 16.0f);
+      TxtLinha tn = txt_linha_corta_cru(TXT_AJ_TIT28, li->nome, 248, 250, 252, 255, rFav.x - bx - 16.0f);
       TxtLinha tsub = txt_linha_corta(TXT_PG_FIM, sub, 169, 182, 198, 255, rFav.x - bx - 16.0f);
       txt_desenhar(tn, bx, y - 4.0f);
       txt_desenhar(tsub, bx, y + tn.h);
@@ -607,7 +607,7 @@ static void arDesenharModalLiga(GfxRect m, GfxRect clip, Uint32 agora) {
         int foco = (arLigaPagZona == 2 && arFocoModal == i), fx = arClassifFaixa(cl, nc, i, pct);
         char ps[10], ved[24], pts[12];
         if (arClassifTitulo(cl, nc, i) && r.y > y && r.y - tituloH < vistaFim) {
-          TxtLinha tg = txt_linha_corta(TXT_G16B, cl[i].grupo, 156, 240, 201, 255, r.w - 20.0f);
+          TxtLinha tg = txt_linha_corta_cru(TXT_G16B, cl[i].grupo, 156, 240, 201, 255, r.w - 20.0f);
           txt_desenhar(tg, r.x + 4.0f, r.y - tituloH + (tituloH - tg.h) * 0.5f);
         }
         if (r.y + r.h < y || r.y > vistaFim) continue;
@@ -798,7 +798,7 @@ static void arDesenharModalMulti(GfxRect m, GfxRect clip) {
               snprintf(dir, sizeof dir, "%s", vivo ? (s->relogio[0] ? s->relogio : i18n("AO VIVO")) : s->fora);
             {
               TxtLinha tq = txt_linha(TXT_G16B, qdo, vivo ? 255 : 169, vivo ? 255 : 182, vivo ? 255 : 198, 255);
-              TxtLinha tn = txt_linha_corta(TXT_G20M, s->nome, 248, 250, 252, 255, r.w * 0.45f);
+              TxtLinha tn = txt_linha_corta_cru(TXT_G20M, s->nome, 248, 250, 252, 255, r.w * 0.45f);
               TxtLinha td = txt_linha_corta(TXT_G18M, dir, vivo ? 156 : 201, vivo ? 240 : 212, vivo ? 201 : 225, 255, r.w * 0.34f);
               txt_desenhar(tq, r.x + 18.0f, r.y + (r.h - tq.h) * 0.5f);
               if (vivo) gfx_cor((GfxRect){ r.x + 178.0f, r.y + r.h * 0.5f - 5.0f, 10.0f, 10.0f }, 0.5f, 1.0f, 0.30f, 0.31f, 0.95f);
@@ -1125,13 +1125,13 @@ static void arDesenharPhSports(Uint32 agora, float topoY) {
         else
           snprintf(sub, sizeof sub, "%s \xc2\xb7 YouTube", qdo);
         {
-          TxtLinha tb = txt_linha(TXT_PG_FIM, g->liga, 16, 20, 24, 255);
+          TxtLinha tb = txt_linha_cru(TXT_PG_FIM, g->liga, 16, 20, 24, 255);
           GfxRect br = { r.x + 14.0f, r.y + (r.h - 28.0f) * 0.5f, tb.w + 16.0f, 28.0f };
           gfx_cor(br, 6.0f / br.h, 0.24f, 0.86f, 0.59f, 0.90f);
           txt_desenhar(tb, br.x + 8.0f, br.y + (br.h - tb.h) * 0.5f);
           snprintf(tit, sizeof tit, "%s vs %s", g->casa, g->fora);
           {
-            TxtLinha tt = txt_linha_corta(TXT_G20M, tit, 248, 250, 252, 255, r.w - br.w - 150.0f);
+            TxtLinha tt = txt_linha_corta_cru(TXT_G20M, tit, 248, 250, 252, 255, r.w - br.w - 150.0f);
             TxtLinha tq = txt_linha_corta(TXT_PG_FIM, sub, 169, 182, 198, 255, r.w - br.w - 150.0f);
             TxtLinha tl = txt_linha(TXT_PG_FIM, i18n(lemb ? "Lembrete ligado" : "Lembrar"),
                                     lemb ? 246 : 169, lemb ? 200 : 182, lemb ? 70 : 198, 255);

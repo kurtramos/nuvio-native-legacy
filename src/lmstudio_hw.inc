@@ -183,8 +183,8 @@ static void hwTeclaDesenhar(GfxRect r, const char *icone, const char *rotulo, in
   } else if (rotulo) {
     // A maquina encolhe com a gaveta aberta: a fonte desce antes das reticencias.
     TxtEstilo fo = TXT_G21B;
-    if (txt_largura(fo, rotulo) > f.w - 10.0f) fo = TXT_G16B;
-    if (txt_largura(fo, rotulo) > f.w - 10.0f) fo = TXT_CAPTION;
+    if (txt_largura_cru(fo, rotulo) > f.w - 10.0f) fo = TXT_G16B;
+    if (txt_largura_cru(fo, rotulo) > f.w - 10.0f) fo = TXT_CAPTION;
     dTxtC(fo, rotulo, f.x + f.w * 0.5f, f.y + f.h * 0.5f, f.w - 10.0f, 40, 40, 44, 255);
   }
 }
@@ -834,7 +834,7 @@ static void fmtKhz(int hz, char *dst, size_t n) {
 // Linha rotulo (esquerda, cinza) / valor (direita, branco). Devolve a altura.
 static float camLinha(float x, float y, float w, const char *rot, const char *val) {
   float h = fmaxf(altTxt(TXT_BODY), altTxt(TXT_G21B)) + 8.0f;
-  TxtLinha v = txt_linha_corta(TXT_G21B, val && val[0] ? val : "\xe2\x80\x94", 246, 246, 244, 255, w * 0.62f);
+  TxtLinha v = txt_linha_corta_cru(TXT_G21B, val && val[0] ? val : "\xe2\x80\x94", 246, 246, 244, 255, w * 0.62f);
   txt_desenhar(v, x + w - v.w, y + (h - v.h) * 0.5f);
   dTxtLim(TXT_BODY, rot, x, y + (h - altTxt(TXT_BODY)) * 0.5f, w - v.w - 16.0f, 186, 188, 184, 240);
   return h;

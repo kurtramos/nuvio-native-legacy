@@ -912,7 +912,7 @@ void trailer_osd_desenhar(const char *titulo, float a) {
     if (disponivel < tituloMax) tituloMax = disponivel > 0.0f ? disponivel : 0.0f;
 #endif
     TxtLinha l2 = tituloMax > 0.0f
-      ? txt_linha_corta(TXT_ILHA_CORPO, titulo ? titulo : "", 243, 242, 239, 179, tituloMax)
+      ? txt_linha_corta_cru(TXT_ILHA_CORPO, titulo ? titulo : "", 243, 242, 239, 179, tituloMax)
       : (TxtLinha){0};
     float w = 24.0f + 24.0f + 12.0f + (float)l1.w + (l2.w ? 12.0f + 1.0f + 12.0f + (float)l2.w : 0.0f) + 24.0f;
     GfxRect p = { margem, yTitulo, w, 56.0f };

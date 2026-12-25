@@ -1044,7 +1044,7 @@ static void desenharDestaques(float a) {
       snprintf(junto, sizeof junto, "%s \xc2\xb7 %s", dados.destaques[i].detalhe, linha);
       snprintf(linha, sizeof linha, "%s", junto);
     }
-    t = txt_linha_corta(TXT_ROW_TITULO, dados.destaques[i].titulo, 245, 245, 243, 255, tw / PF_ESC_LIN);
+    t = txt_linha_corta_cru(TXT_ROW_TITULO, dados.destaques[i].titulo, 245, 245, 243, 255, tw / PF_ESC_LIN);
     { float hT = (float)t.h * PF_ESC_LIN, hM = altLinhaApoio();
       float ty = lr.y + (PF_LIN_H - hT - 2.0f - hM) * .5f;
       txtEsc(t, tx, ty, PF_ESC_LIN, a);

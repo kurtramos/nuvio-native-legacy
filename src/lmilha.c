@@ -61,8 +61,8 @@ void lmilha_desenhar(void) {
   }
   { float tx = art.x + art.w + 14.0f, tw = w - (tx - x) - 2 * bd - 34.0f, ty = y + (h - 92.0f) * 0.5f;
     TxtLinha k = txt_linha_corta(TXT_G14B, "LEGACYMUSIC", (int)(ar * 255), (int)(ag * 255), (int)(ab * 255), 255, tw);
-    TxtLinha t1 = txt_linha_corta(TXT_G20B, it.titulo, 245, 246, 248, 255, tw);
-    TxtLinha t2 = txt_linha_corta(TXT_G16B, it.canal, 185, 190, 201, 255, tw);
+    TxtLinha t1 = txt_linha_corta_cru(TXT_G20B, it.titulo, 245, 246, 248, 255, tw);
+    TxtLinha t2 = txt_linha_corta_cru(TXT_G16B, it.canal, 185, 190, 201, 255, tw);
     txt_desenhar(k, tx, ty + 14.0f);
     txt_desenhar(t1, tx, ty + 34.0f);
     txt_desenhar(t2, tx, ty + 62.0f); }

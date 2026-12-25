@@ -428,20 +428,20 @@ static void aovivo_osd_desenharCorpo_(const AoVivoOsd *o, float a) {
       lx += plrui_kicker("A seguir", lx, yb + 3.0f, 243, 242, 239, a * 0.45f) + 14.0f;
       { TxtLinha hr = txt_linha(TXT_ILHA_SUB, hp, 243, 242, 239, 153);
         txt_desenhar_alpha(hr, lx, yb, a); lx += (float)hr.w + 14.0f; }
-      { TxtLinha tt = txt_linha_corta(TXT_ILHA_SEG, e->proxTit, 243, 242, 239, 255, AV_X + avLargTexto(1300.0f) - lx);
+      { TxtLinha tt = txt_linha_corta_cru(TXT_ILHA_SEG, e->proxTit, 243, 242, 239, 255, AV_X + avLargTexto(1300.0f) - lx);
         txt_desenhar_alpha(tt, lx, yb, a); }
       yb -= 16.0f;
     }
     { char descBuf[600];
       const char *descLivre = guia_desc_livre(o->desc, descBuf, sizeof descBuf);
       if (descLivre[0]) {
-        float h = txt_bloco_corta(TXT_CAPTION2, descLivre, 243, 242, 239, -1.0f, 0.0f, avLargTexto(1100.0f), 31.5f, 0.0f, 2);
+        float h = txt_bloco_corta_cru(TXT_CAPTION2, descLivre, 243, 242, 239, -1.0f, 0.0f, avLargTexto(1100.0f), 31.5f, 0.0f, 2);
         yb -= h;
-        txt_bloco_corta(TXT_CAPTION2, descLivre, 243, 242, 239, AV_X, yb, avLargTexto(1100.0f), 31.5f, a * 0.70f, 2);
+        txt_bloco_corta_cru(TXT_CAPTION2, descLivre, 243, 242, 239, AV_X, yb, avLargTexto(1100.0f), 31.5f, a * 0.70f, 2);
         yb -= 10.0f;
       } }
     if (e->temAgora) {
-      TxtLinha lt = txt_linha_corta(TXT_G52B, e->agoraTit, 243, 242, 239, 255, avLargTexto(1300.0f));
+      TxtLinha lt = txt_linha_corta_cru(TXT_G52B, e->agoraTit, 243, 242, 239, 255, avLargTexto(1300.0f));
       yb -= (float)lt.h;
       txt_desenhar_alpha(lt, AV_X, yb, a);
       yb -= 16.0f;
@@ -547,7 +547,7 @@ static void aovivo_banner_desenharCorpo_(const AoVivoBanner *b, float a) {
       if (tn.w) txt_desenhar_alpha(tn, tx, yl + (float)nome.h - (float)tn.h - 3.0f, a);
       txt_desenhar_alpha(nome, nx, yl, a);
       if (b->agoraTit && b->agoraTit[0]) {
-        TxtLinha ag = txt_linha_corta(TXT_G20M, b->agoraTit, 243, 242, 239, 166, sx - 40.0f - tx);
+        TxtLinha ag = txt_linha_corta_cru(TXT_G20M, b->agoraTit, 243, 242, 239, 166, sx - 40.0f - tx);
         txt_desenhar_alpha(ag, tx, yl + (float)nome.h + 6.0f, a);
       } } }
 }
@@ -571,7 +571,7 @@ static void aovivo_numero_corpo_(const char *dig, const char *nome, const char *
   if (nome) {
     if (fonte && fonte[0]) snprintf(sub, sizeof sub, "%s  \xc2\xb7  %s", nome, fonte);
     else snprintf(sub, sizeof sub, "%s", nome);
-    tn = txt_linha_corta(TXT_G20M, sub, 243, 242, 239, 200, 520.0f);
+    tn = txt_linha_corta_cru(TXT_G20M, sub, 243, 242, 239, 200, 520.0f);
   } else {
     tn = txt_linha_corta(TXT_G20M, i18n("Nenhum canal com esse número"), 243, 160, 150, 230, 520.0f);
   }

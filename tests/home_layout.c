@@ -111,6 +111,7 @@ const char *logotitulo_url(const CatItem *ci, float w) { (void)ci; (void)w; retu
 int  tex_marca_escura(const char *c) { (void)c; return 0; }
 TxtLinha txt_linha_corta(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) {
   (void)e; (void)s; (void)r; (void)g; (void)b; (void)a; (void)w; return (TxtLinha){ 1, 10, 10, 0, 0 }; }
+TxtLinha txt_linha_corta_cru(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { return txt_linha_corta(e, s, r, g, b, a, w); }
 float badge_desenhar(float x, float y, const char *t, BadgeEstilo e, float a) { nBadge++; (void)x; (void)y; (void)t; (void)e; (void)a; return 0; }
 // Exercise the real IMDb measurement/drawing code in this scene.
 #define badge_desenhar stage_real_badge_desenhar
@@ -141,6 +142,7 @@ float sinopse_bloco_corta(TxtEstilo e, const char *s, int r, int g, int b,
   return txt_bloco_corta(e, s, r, g, b, x, y, w, leading, a, max);
 }
 int  imdbnota_obter(const char *i, int c, int s) { (void)i; (void)c; (void)s; return testeImdb; }
+void i18n_pausar(int p) { (void)p; }
 const char *i18n(const char *s) { return s; }
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float a) {
   if (a > 0 && stageTextDraws++ == 0) stageGenreRect = (GfxRect){x, y, l.w, l.h};

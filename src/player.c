@@ -4229,7 +4229,7 @@ static void miniFaixaVideo(GfxRect il, float yVideoFim) {
   tl = txt_linha(TXT_G18M, tempo, 243, 242, 239, 255);
   txt_desenhar_alpha(tl, il.x + il.w - 20.0f - (float)tl.w, yc - (float)tl.h * 0.5f, 0.7f);
   snprintf(rot, sizeof rot, "%s", temFixo && itemFixo.titulo[0] ? itemFixo.titulo : i18n("Vídeo"));
-  nm = txt_linha_corta(TXT_G18M, rot, 243, 242, 239, 255, il.x + il.w - 36.0f - (float)tl.w - x);
+  nm = txt_linha_corta_cru(TXT_G18M, rot, 243, 242, 239, 255, il.x + il.w - 36.0f - (float)tl.w - x);
   txt_desenhar_alpha(nm, x, yc - (float)nm.h * 0.5f, 1.0f);
   by = yc + 18.0f;
   for (i = 0; i < 3; i++) {
@@ -4449,8 +4449,8 @@ static void corpoNeste(GfxRect r, float a, void *u) {
     return;
   }
   for (int i = 0; i < el.n; i++) {
-    y += txt_bloco_corta(TXT_ILHA_PERGUNTA, el.p[i].nome, 243, 242, 239, x, y, w * 0.5f - 12.0f, 30.0f, a, 1);
-    txt_bloco_corta(TXT_ILHA_TEXTO, el.p[i].personagem, 158, 157, 155, x + w * 0.5f, y - 30.0f + 3.0f, w * 0.5f, 30.0f, a, 1);
+    y += txt_bloco_corta_cru(TXT_ILHA_PERGUNTA, el.p[i].nome, 243, 242, 239, x, y, w * 0.5f - 12.0f, 30.0f, a, 1);
+    txt_bloco_corta_cru(TXT_ILHA_TEXTO, el.p[i].personagem, 158, 157, 155, x + w * 0.5f, y - 30.0f + 3.0f, w * 0.5f, 30.0f, a, 1);
     y += 4.0f;
   }
 }
@@ -8102,7 +8102,7 @@ static void arteCarregando(float x, float y, float w, float a) {
     if (lh > CAR_LOGO_H) { lh = CAR_LOGO_H; lw = lh * asp; }
     logotitulo_desenhar(ci, "", TXT_G30B, x + (w - lw) * 0.5f, y, CAR_LOGO_W, CAR_LOGO_H, 0.0f, a);
   } else if (ci && ci->titulo[0]) {
-    TxtLinha l = txt_linha_corta(TXT_G30B, ci->titulo, 245, 248, 255, 255, w - 24.0f);
+    TxtLinha l = txt_linha_corta_cru(TXT_G30B, ci->titulo, 245, 248, 255, 255, w - 24.0f);
     txt_desenhar_alpha(l, x + (w - (float)l.w) * 0.5f, y + (CAR_LOGO_H - (float)l.h) * 0.5f, a);
   }
 }
@@ -8257,7 +8257,7 @@ static void corpoCarregando(GfxRect r, float a, void *u) {
         TxtLinha rl = txt_linha(TXT_ILHA_APOIO, L[i].rot, 243, 242, 239, 115);
         txt_desenhar_alpha(rl, x + 6.0f, cy - (float)rl.h * 0.5f, ae);
       }
-      { TxtLinha vl = txt_linha_corta(TXT_G19M, L[i].val, 243, 242, 239, 215, w * 0.74f);
+      { TxtLinha vl = txt_linha_corta_cru(TXT_G19M, L[i].val, 243, 242, 239, 215, w * 0.74f);
         txt_desenhar_alpha(vl, x + w - 6.0f - (float)vl.w, cy - (float)vl.h * 0.5f, ae); }
       yy += 30.0f;
     }
@@ -8522,7 +8522,7 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
     gfx_rect(r, lg, tex_marca_escura(marca) ? GFX_MARCA : GFX_TEXTO, 0, 0, 0, 0, .96f, .96f, .97f,
              v * entra);
   } else {
-    TxtLinha l = txt_linha_corta(TXT_TITULO2, c ? c->titulo : "", 255, 255, 255, 255, 1400.0f);
+    TxtLinha l = txt_linha_corta_cru(TXT_TITULO2, c ? c->titulo : "", 255, 255, 255, 255, 1400.0f);
     topo = anel.y - gap - l.h;
     txt_desenhar_alpha(l, canto ? lx : cx - l.w * 0.5f, topo, v * entra);
   }
@@ -8574,7 +8574,7 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
       snprintf(det + n, sizeof det - n, i18n("Fonte %d de %d"), tentativaN, tentativaM);
     }
     if (det[0]) {
-      TxtLinha d = txt_linha_corta(TXT_G19M, det, 243, 242, 239, 140, 1100.0f);
+      TxtLinha d = txt_linha_corta_cru(TXT_G19M, det, 243, 242, 239, 140, 1100.0f);
       txt_desenhar_alpha(d, canto ? tx : cx - d.w * 0.5f, y, v * entra);
       y += 34.0f;
     } }
@@ -9667,7 +9667,7 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
       if (nc >= sizeof cod) nc = sizeof cod - 1;
       memcpy(cod, linhaEp, nc); cod[nc] = 0;
       { TxtLinha l1 = txt_linha(TXT_G30B, cod, 243, 242, 239, 255);
-        TxtLinha l2 = sep ? txt_linha_corta(TXT_G30M, sep + 1, 243, 242, 239, 153, cw * 0.6f - l1.w)
+        TxtLinha l2 = sep ? txt_linha_corta_cru(TXT_G30M, sep + 1, 243, 242, 239, 153, cw * 0.6f - l1.w)
                           : (TxtLinha){ 0 };
         yBase -= (float)l1.h;
         txt_desenhar_alpha(l1, cx, yBase, ac);
@@ -9714,7 +9714,7 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
     } else {
       const char *nome = canalSessao ? itemCanal.titulo : (c ? c->titulo : "");
       if (nome && nome[0]) {
-        TxtLinha lt = txt_linha_corta(TXT_PLR_TITULO, nome, 255, 255, 255, 255, cw * 0.62f);
+        TxtLinha lt = txt_linha_corta_cru(TXT_PLR_TITULO, nome, 255, 255, 255, 255, cw * 0.62f);
         txt_desenhar_alpha(lt, cx, yBase - (float)lt.h, ac);
       }
     } }

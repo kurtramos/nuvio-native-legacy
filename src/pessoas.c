@@ -1248,7 +1248,7 @@ static int linhasSub(const char *s) {
 }
 
 static int linhasBio(const char *s) {
-  return (float)txt_largura(TXT_ILHA_CORPO, s) > PE_INTERNO ? 2 : 1;
+  return (float)txt_largura_cru(TXT_ILHA_CORPO, s) > PE_INTERNO ? 2 : 1;
 }
 
 static float alturaCab(const RecPessoa *c, int temC) {
@@ -1293,7 +1293,7 @@ static void desenhaCabCartao(float hx, float hy, const RecPessoa *c, float a) {
                                        : !strcmp(c->relacao, "amigo") ? BADGE_REALCE : BADGE_NEUTRO, a); }
   y = hy + PE_AV_CARTAO + 26.0f;
   if (c->bio[0]) {
-    txt_bloco_corta(TXT_ILHA_CORPO, c->bio, 243, 242, 239, hx, y, PE_INTERNO, 32.0f, a * 0.88f, 2);
+    txt_bloco_corta_cru(TXT_ILHA_CORPO, c->bio, 243, 242, 239, hx, y, PE_INTERNO, 32.0f, a * 0.88f, 2);
     y += 38.0f + (linhasBio(c->bio) > 1 ? 32.0f : 0.0f);
   }
   if (c->generos) y += selosGeneros(hx, y, PE_INTERNO, c->generos, a) + 18.0f;

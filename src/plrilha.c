@@ -415,7 +415,7 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
       else if (titulo[0] && k > 0.0f && !(p->insetEsq > 0.0f)) {
         float max = alvoW - L.w - 28.0f - ie - 24.0f;
         if (max > 40.0f) {
-          TxtLinha t = txt_linha_corta(TXT_G19M, titulo, 243, 242, 239, 200, max);
+          TxtLinha t = txt_linha_corta_cru(TXT_G19M, titulo, 243, 242, 239, 200, max);
           txt_desenhar_alpha(t, R.x + ie, yc - (float)t.h * 0.5f + 1.0f, A * k);
         }
       }

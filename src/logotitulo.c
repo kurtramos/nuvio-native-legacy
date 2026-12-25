@@ -30,7 +30,7 @@ int logotitulo_desenhar(const CatItem *ci, const char *nome, TxtEstilo estilo,
     return 1;
   }
   if (nome && nome[0]) {
-    TxtLinha l = txt_linha_corta(estilo, nome, 245, 248, 255, 255,
+    TxtLinha l = txt_linha_corta_cru(estilo, nome, 245, 248, 255, 255,
                                  largTexto > 0.0f ? largTexto : maxW);
     txt_desenhar_alpha(l, x, y + (maxH - (float)l.h) * 0.5f, a);
   }

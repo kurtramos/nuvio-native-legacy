@@ -62,6 +62,7 @@ static TxtLinha linhaDe(TxtEstilo e, const char *s) { TxtLinha l; memset(&l, 0, 
 TxtLinha txt_linha(TxtEstilo e, const char *s, int r, int g, int b, int a) { (void)r; (void)g; (void)b; (void)a; return linhaDe(e, s); }
 TxtLinha txt_linha_cru(TxtEstilo e, const char *s, int r, int g, int b, int a) { (void)r; (void)g; (void)b; (void)a; return linhaDe(e, s); }
 TxtLinha txt_linha_corta(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { TxtLinha l = linhaDe(e, s); (void)r; (void)g; (void)b; (void)a; if (l.w > w) l.w = (int)w; return l; }
+TxtLinha txt_linha_corta_cru(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { return txt_linha_corta(e, s, r, g, b, a, w); }
 void txt_desenhar(TxtLinha l, float x, float y) { (void)l; (void)x; (void)y; }
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float a) { (void)l; (void)x; (void)y; (void)a; }
 float txt_tracking(TxtEstilo e, const char *s, int r, int g, int b, float x, float y, float al, float t) { (void)r; (void)g; (void)b; (void)x; (void)y; (void)al; return larguraDe(e, s) + t * (float)letras(s); }

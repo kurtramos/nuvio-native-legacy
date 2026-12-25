@@ -42,6 +42,7 @@ static char alvoPedido[64], alvoLista[64];
 static Stream lista[64];
 static int n;
 static Uint32 recebidaEm;
+#define i18n(x) (x)
 #define audioext_alvo(x) ((void)0)
 #include "lista.inc"
 static void stream_definir_lista(const Stream *l, int q) { n = 0; for (int i = 0; i < q; i++) lista[n++] = l[i]; recebidaEm = agora; CARIMBO }

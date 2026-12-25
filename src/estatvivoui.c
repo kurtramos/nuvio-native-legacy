@@ -583,11 +583,16 @@ static float kv(const char *k, const char *v, float x, float y, float w, int fio
   float base = fio < 0 ? 26 : 32;
   if (!v[0]) v = "—";
   float hk = texto(EVU_ROTULO, k, 154, 154, 156, x, y, labelW, 2, 0, 0, 0);
-  float hv = texto(EVU_VALOR, v, 236, 236, 236, vx, y, x + w - vx, 2, 1, corta, 0);
+  float hv;
+  i18n_pausar(corta);   // nome de addon: cru
+  hv = texto(EVU_VALOR, v, 236, 236, 236, vx, y, x + w - vx, 2, 1, corta, 0);
+  i18n_pausar(0);
   float h = fmaxf(base, fmaxf(hk, hv) + 8);
   if (fio > 0) gfx_cor((GfxRect){ x, y, w, 1 }, 0, 0.227f, 0.227f, 0.235f, a);
   texto(EVU_ROTULO, k, 154, 154, 156, x, y + (h - hk) * 0.5f, labelW, 2, 0, 0, a);
+  i18n_pausar(corta);
   texto(EVU_VALOR, v, 236, 236, 236, vx, y + (h - hv) * 0.5f, x + w - vx, 2, 1, corta, a);
+  i18n_pausar(0);
   return h - base;
 }
 
@@ -814,7 +819,7 @@ static void conteudoCompleto(float ox, float oy, float fase, float a) {
     testeGeo.header = (GfxRect){ x, c.y + 32, cw, 104 };
   donoTeste = c;
 #endif
-  { TxtLinha t = txt_linha_corta(TXT_ILHA_PERGUNTA, tela.titulo[0] ? tela.titulo : i18n("Tocando agora"), EVU_TX, cw);
+  { TxtLinha t = txt_linha_corta_cru(TXT_ILHA_PERGUNTA, tela.titulo[0] ? tela.titulo : i18n("Tocando agora"), EVU_TX, cw);
     txt_desenhar_alpha(t, x, c.y + 56, a); }
   // One meta line replaces the old stacked badges: subtitle, cadence, platform.
   // Too long, it takes the smaller size, then drops the cadence, then the platform.

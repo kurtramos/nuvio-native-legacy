@@ -273,7 +273,7 @@ void epcoment_desenhar(GfxRect r, float a) {
     if (*user) { while (user[k] && ((unsigned char)user[k] & 0xc0) == 0x80 && k < 7) k++; memcpy(inicial, user, k); inicial[k] = 0; }
     gfx_cor((GfxRect){x + 24, y + 28, 44, 44}, .5f, i % 2 ? .15f : .35f, i % 2 ? .65f : .47f, i % 2 ? .43f : .98f, ca);
     texto(TXT_G21B, inicial, x + 37, y + 36, ca);
-    txt_desenhar_alpha(txt_linha_corta(TXT_G21B, user, 243, 242, 239, 255, w - 220), x + 82, y + 24, ca);
+    txt_desenhar_alpha(txt_linha_corta_cru(TXT_G21B, user, 243, 242, 239, 255, w - 220), x + 82, y + 24, ca);
     texto(TXT_G18R, cards[i].data, x + 82, y + 53, .6f * ca);
     int nota = extras_comentario_ep_nota(i);
     if (nota) {

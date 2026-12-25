@@ -234,7 +234,7 @@ static int semNumeros(void) {
 }
 
 static void legenda(float x, float y, const char *t, int r, int g, int b, float a) {
-  TxtLinha l = txt_linha_corta(TXT_MINI, t, r, g, b, 255, AP_PW + AP_PGAP - 8.0f);
+  TxtLinha l = txt_linha_corta_cru(TXT_MINI, t, r, g, b, 255, AP_PW + AP_PGAP - 8.0f);
   txt_desenhar_alpha(l, x, y, a);
 }
 

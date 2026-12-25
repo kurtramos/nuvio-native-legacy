@@ -93,7 +93,7 @@ static GfxRect afRect(int i, float x0, float y) {
   return r;
 }
 static void afTexto(const char *s, float x, float y, float w, int fonte, float alpha) {
-  TxtLinha t = txt_linha_corta(fonte, s, 238, 238, 244, 255, w);
+  TxtLinha t = txt_linha_corta_cru(fonte, s, 238, 238, 244, 255, w);
   txt_desenhar_alpha(t, x, y, alpha);
 }
 // The Home card corner (home.c raioDe): the setting's radius, capped for small cards.

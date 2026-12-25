@@ -5901,7 +5901,7 @@ static void desenharCard(GCanal *c, float x, float y, float foco, float a,
                             : txt_linha_corta(TXT_MINI, faixa, 148, 200, 255, 255, r.w - 28.0f);
         txt_desenhar_alpha(l, x + 14.0f, ly, a); ly += l.h + 2.0f; }
       { int ct = escuro ? 20 : 236;
-        TxtLinha l = txt_linha_corta(TXT_CAPTION, ag.titulo, ct, ct + 1, ct + 6, 255,
+        TxtLinha l = txt_linha_corta_cru(TXT_CAPTION, ag.titulo, ct, ct + 1, ct + 6, 255,
                                    r.w - 28.0f);
         txt_desenhar_alpha(l, x + 14.0f, ly, a); }
       // Barra do programa: quanto ja passou dentro da janela dele.
@@ -6291,7 +6291,7 @@ static void desenharHero(float a, time_t agoraT, time_t tFoco) {
       hr = txt_linha(TXT_BODY, hh, 180, 183, 192, 255);
       txt_desenhar_alpha(hr, lx, proxY + (30.0f - (float)hr.h) * 0.5f, ha);
       lx += (float)hr.w + 14.0f;
-      tt = txt_linha_corta(TXT_BODY, q.titulo, 230, 231, 236, 255, x + w - lx);
+      tt = txt_linha_corta_cru(TXT_BODY, q.titulo, 230, 231, 236, 255, x + w - lx);
       txt_desenhar_alpha(tt, lx, proxY + (30.0f - (float)tt.h) * 0.5f, ha);
     } else {
       // SEM "A SEGUIR", a base do heroi diz o que o OK faz: a acao principal
@@ -6619,7 +6619,7 @@ static void desenharFontes(float a) {
       TxtLinha t;
       ponteiro_alvo(r.x, r.y, r.w, r.h, ptFopFocar, ptFopAtivar, k, 0);   // DVR: toque nas opcoes
       if (foc) plrui_linha_foco(r, 18.0f, a);
-      t = txt_linha_corta(TXT_BODY, it[k], cc, cc, cc, 255, r.w - 28.0f);
+      t = txt_linha_corta_cru(TXT_BODY, it[k], cc, cc, cc, 255, r.w - 28.0f);
       txt_desenhar_alpha(t, r.x + 14.0f, r.y + (r.h - (float)t.h) * 0.5f, a);
     }
   }
@@ -6654,7 +6654,7 @@ static void desenharFontes(float a) {
       int foc = k == fopFoco, cc = foc ? tf : 225;
       TxtLinha t;
       if (foc) plrui_linha_foco(r, 18.0f, a);
-      t = txt_linha_corta(TXT_BODY, it[k], cc, cc, cc, 255, r.w - 28.0f);
+      t = txt_linha_corta_cru(TXT_BODY, it[k], cc, cc, cc, 255, r.w - 28.0f);
       txt_desenhar_alpha(t, r.x + 14.0f, r.y + (r.h - (float)t.h) * 0.5f, a);
     }
   }
@@ -7280,7 +7280,7 @@ static void desenharLinhaLista(GCanal *c, float y, int focada, float a,
         int li = ps[k].ini > agoraT ? lembrete_achar(c->id, ps[k].ini, ps[k].titulo) : -1;
         int temRec = ps[k].fim <= agoraT && c->arquivo && xtream_e_id(c->id);
         float sinoW = (li >= 0 || temRec) && b.w > 64.0f ? 30.0f : 0.0f;
-        TxtLinha t = txt_linha_corta(textoRetrato ? TXT_V2_ROT : TXT_CW_TITULO, ps[k].titulo, ct, ct, ct, 255,
+        TxtLinha t = txt_linha_corta_cru(textoRetrato ? TXT_V2_ROT : TXT_CW_TITULO, ps[k].titulo, ct, ct, ct, 255,
                                      b.x + b.w - 14.0f - tx - sinoW);
         if (li >= 0) {
           float ar2, ag2, ab2;
@@ -7431,8 +7431,8 @@ static void desenharPainelAddons(float a) {
 #endif
       float txtW = pill.x - 24.0f - (x + 24.0f);
       {
-        TxtLinha t = f ? txt_linha_corta(TXT_BODY, addons_nome(ai), tf, tf, tf, 255, txtW)
-                       : txt_linha_corta(TXT_BODY, addons_nome(ai), 240, 241, 245, 255, txtW);
+        TxtLinha t = f ? txt_linha_corta_cru(TXT_BODY, addons_nome(ai), tf, tf, tf, 255, txtW)
+                       : txt_linha_corta_cru(TXT_BODY, addons_nome(ai), 240, 241, 245, 255, txtW);
         txt_desenhar_alpha(t, x + 24.0f, yi + 12.0f, a); }
       { TxtLinha t = f ? txt_linha_corta(TXT_CAPTION, sub, 190, 192, 200, 255, txtW)
                        : txt_linha_corta(TXT_CAPTION, sub, 150, 153, 162, 255, txtW);
@@ -7481,8 +7481,8 @@ static void desenharPainelAddons(float a) {
       TxtLinha selo = txt_linha(TXT_CAPTION2, i18n("Destaque"), 20, 21, 25, 255);
       float seloW = destaque ? selo.w + 20.0f : 0.0f;
       { float nomeW = txtW - (destaque ? seloW + 12.0f : 0.0f);
-        TxtLinha t = f ? txt_linha_corta(TXT_BODY, rc->nome, tf, tf, tf, 255, nomeW)
-                       : txt_linha_corta(TXT_BODY, rc->nome, 240, 241, 245, 255, nomeW);
+        TxtLinha t = f ? txt_linha_corta_cru(TXT_BODY, rc->nome, tf, tf, tf, 255, nomeW)
+                       : txt_linha_corta_cru(TXT_BODY, rc->nome, 240, 241, 245, 255, nomeW);
         txt_desenhar_alpha(t, x + 24.0f, yi + 12.0f, a);
         if (destaque) {
           GfxRect d = { x + 24.0f + t.w + 12.0f, yi + 12.0f + (t.h - 26.0f) * 0.5f, seloW, 26.0f };
@@ -8079,7 +8079,7 @@ static void buscaDesenhar(Uint32 agora) {
         if (m < 60) snprintf(quando, sizeof quando, i18n("daqui a %ld min"), m);
         else snprintf(quando, sizeof quando, i18n("daqui a %ld h %02ld"), m / 60, m % 60);
       }
-      txt_desenhar_alpha(txt_linha_corta(gRetrato() ? TXT_V2_ROT : TXT_BODY, buscaProg[k].titulo, foc ? 16 : 236, foc ? 18 : 238,
+      txt_desenhar_alpha(txt_linha_corta_cru(gRetrato() ? TXT_V2_ROT : TXT_BODY, buscaProg[k].titulo, foc ? 16 : 236, foc ? 18 : 238,
                                          foc ? 22 : 244, 255, G_BUSCA_W - 360.0f), r.x + 24.0f, r.y + 8.0f, ea);
       snprintf(b, sizeof b, "%s · %s–%s", c->nome, h1, h2);
       txt_desenhar_alpha(txt_linha_corta(gRetrato() ? TXT_V2_28 : TXT_CAPTION, b, foc ? 40 : 150, foc ? 42 : 154, foc ? 48 : 164, 255,

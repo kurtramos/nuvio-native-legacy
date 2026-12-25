@@ -62,6 +62,7 @@ static TxtLinha txt_linha_corta(int style,const char *t,int r,int g,int b,int a,
  (void)r;(void)g;(void)b;(void)a;lookups++;
  return (TxtLinha){(int)fminf(max,(float)strlen(t)*7),style==TXT_CALLOUT?fontHeight+8:fontHeight};
 }
+__attribute__((unused)) static TxtLinha txt_linha_corta_cru(int style,const char *t,int r,int g,int b,int a,float max) { return txt_linha_corta(style, t, r, g, b, a, max); }
 static void txt_desenhar_tom(TxtLinha l,float x,float y,float r,float g,float b,float a){record((GfxRect){x,y,(float)l.w,(float)l.h},r,g,b,a,0,"");}
 static int lista[1];
 static void addonQuebrar(int i,const void *s,TextoAddon *t){(void)i;(void)s;(void)t;}

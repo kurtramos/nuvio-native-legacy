@@ -88,7 +88,7 @@ static void buscaMusica(GfxRect r, const char *capa, const char *tit, const char
   if (fonte) {
     float maxF = modoCelular() ? r.w * 0.40f : 236.0f;
     TxtLinha lm = txt_linha(TXT_CAPTION, m[0] ? m : " ", 169, 198, 188, 235);
-    TxtLinha lf = txt_linha_corta(TXT_CAPTION, fonte, 207, 231, 221, 240, maxF - ld - 10.0f - (m[0] ? (float)lm.w + 8.0f : 0.0f));
+    TxtLinha lf = txt_linha_corta_cru(TXT_CAPTION, fonte, 207, 231, 221, 240, maxF - ld - 10.0f - (m[0] ? (float)lm.w + 8.0f : 0.0f));
     float cy, x;
     wf = ld + 10.0f + (float)lf.w + (m[0] ? (float)lm.w + 8.0f : 0.0f);
     if (modoCelular()) { cy = ty + h1 + 2.0f + h2 * 0.5f; x = dir - wf; limA = x - 14.0f; }
@@ -116,7 +116,7 @@ static const char *buscaFonteLoc(const LmsFaixa *f, char *buf, size_t n, const c
   if (f->origem == LMS_FONT_SERV) {
     LmsServidorCfg c;
     lmstudio_lib_servidor_obter(&c);
-    snprintf(buf, n, "%s", c.nome[0] ? c.nome : i18n("Meu servidor"));
+    snprintf(buf, n, "%s", c.nome[0] ? nomeOrigem(c.nome) : i18n("Meu servidor"));
   } else snprintf(buf, n, "%s", f->origem == LMS_FONT_USB ? "USB" : i18n("Este aparelho"));
   return buf;
 }

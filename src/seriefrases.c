@@ -949,7 +949,7 @@ static float sfBloco(TxtEstilo est, const char *s, int r, int g, int b,
       // ULTIMA LINHA: txt_linha_corta mede, corta por palavra e fecha com "…"
       // — e nao faz nada disso quando o resto ja cabe.
       if (desenhar)
-        txt_desenhar(txt_linha_corta(est, p, r, g, b, 255, larg),
+        txt_desenhar(txt_linha_corta_cru(est, p, r, g, b, 255, larg),
                      x, y + lead * (float)linha);
       linha++;
       break;
@@ -973,7 +973,7 @@ static float sfBloco(TxtEstilo est, const char *s, int r, int g, int b,
         // glifo erra em nome proprio e em maiuscula, e o erro sai como uma
         // linha estourando a coluna — o defeito que este corte existe para
         // evitar.
-        if ((float)txt_linha(est, tent, r, g, b, 255).w > larg && l[0]) {
+        if ((float)txt_linha_cru(est, tent, r, g, b, 255).w > larg && l[0]) {
           p = ini;
           break;
         }
@@ -983,7 +983,7 @@ static float sfBloco(TxtEstilo est, const char *s, int r, int g, int b,
       }
       if (!l[0]) break;
       if (desenhar)
-        txt_desenhar(txt_linha(est, l, r, g, b, 255), x, y + lead * (float)linha);
+        txt_desenhar(txt_linha_cru(est, l, r, g, b, 255), x, y + lead * (float)linha);
       linha++; }
   }
   return (float)linha * lead;

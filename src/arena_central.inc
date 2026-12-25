@@ -197,8 +197,8 @@ static void mcCartaoTocando(GfxRect r) {
     sub[0] = 0;
   }
   { char *q = strchr(tit, '\n'); if (q) *q = 0; }
-  y += txt_bloco_corta(TXT_G26B, tit, 244, 247, 251, x, y, w, 32.0f, 1.0f, 2) + 8.0f;
-  if (sub[0]) { TxtLinha ts = txt_linha_corta(TXT_G18M, sub, 169, 182, 198, 255, w); txt_desenhar(ts, x, y); y += ts.h + 12.0f; }
+  y += txt_bloco_corta_cru(TXT_G26B, tit, 244, 247, 251, x, y, w, 32.0f, 1.0f, 2) + 8.0f;
+  if (sub[0]) { TxtLinha ts = txt_linha_corta_cru(TXT_G18M, sub, 169, 182, 198, 255, w); txt_desenhar(ts, x, y); y += ts.h + 12.0f; }
   video_stats_vazio(&st);
   video_estatisticas(&st);
   a[0] = b[0] = c[0] = 0;
@@ -258,7 +258,7 @@ static void mcCartaoPronto(GfxRect r, GfxRect clip) {
   if (best >= 0) {
     char m[300];
     snprintf(m, sizeof m, "%s: %s", i18n("Melhor para esta TV"), linhas[best].rotulo);
-    txt_bloco_corta(TXT_G18M, m, 169, 182, 198, x, y, w, 26.0f, 1.0f, 2);
+    txt_bloco_corta_cru(TXT_G18M, m, 169, 182, 198, x, y, w, 26.0f, 1.0f, 2);
   }
   { const char *r0 = i18n("Assistir · melhor link"), *r1 = i18n("Escolher link");
     float w0 = botao_largura(r0, NULL, 1), w1 = botao_largura(r1, NULL, 0), by = r.y + r.h - 32.0f - bh;
@@ -282,7 +282,7 @@ static void mcCartaoPronto(GfxRect r, GfxRect clip) {
       if (bar && (!f || bar < f)) { *bar = 0; q = bar + 1; }
       else if (f) { *f = 0; q = f + 4; }
       else q = NULL;
-      { TxtLinha tl = txt_linha_corta(TXT_G18M, ini, TX, ww); txt_desenhar(tl, cx, yy); yy += tl.h + 8.0f; }
+      { TxtLinha tl = txt_linha_corta_cru(TXT_G18M, ini, TX, ww); txt_desenhar(tl, cx, yy); yy += tl.h + 8.0f; }
       ini = q;
     }
     if ((mc.nWp > 0 || mcJogo.temChance) && !mcEsc()) {
@@ -350,7 +350,7 @@ static int mcColuna(float x, float w, float a, float dy) {
     { TxtLinha tl = txt_linha(TXT_G18M, "LEGACY ARENA", (int)(ar_ * 255), (int)(ag * 255), (int)(ab * 255), 255);
       txt_desenhar(tl, xx, bv.y + (44.0f - tl.h) * 0.5f); xx += tl.w + 18.0f; }
     snprintf(t, sizeof t, "%s%s%s", mcJogo.liga, (mc.local[0] || mcJogo.estadio[0]) ? " \xc2\xb7 " : "", mc.local[0] ? mc.local : mcJogo.estadio);
-    { TxtLinha tl = txt_linha_corta(TXT_G18M, t, 169, 182, 198, 255, x + w - xx); txt_desenhar(tl, xx, bv.y + (44.0f - tl.h) * 0.5f); } }
+    { TxtLinha tl = txt_linha_corta_cru(TXT_G18M, t, 169, 182, 198, 255, x + w - xx); txt_desenhar(tl, xx, bv.y + (44.0f - tl.h) * 0.5f); } }
   // AO VIVO + relogio (o texto da ESPN, sem traducao: "Final" nao e chave).
   { float xx = x, yy = 128.0f + dy;
     if (estado == AR_ST_VIVO) {
@@ -574,9 +574,12 @@ static float mcChipsDesenhar(float x, float y, float w, GfxRect clip) {
   }
   for (int i = 0; i < nc; i++) {
     int sel = mcChipEscolhido(i);
-    float bw = botao_largura(r[i], NULL, sel);
-    if (xx + bw > x + w) break;
+    float bw;
+    i18n_pausar(1);   // sigla de time e periodo, ja prontos
+    bw = botao_largura(r[i], NULL, sel);
+    if (xx + bw > x + w) { i18n_pausar(0); break; }
     botao_pilula((GfxRect){ xx, y, bw, h }, r[i], NULL, coluna == 2 && mcNoChip && mcFocoChip == i ? 1.0f : 0.0f, sel, 0, 1.0f);
+    i18n_pausar(0);
     if (!fechando) alvo((GfxRect){ xx, y, bw, h }, clip, NULL, ptChip, i, 0);
     xx += bw + 10.0f;
   }
@@ -627,7 +630,7 @@ static void mcLances(GfxRect a) {
     else if (J->lado == 2) mcCor(mcJogo.foraCor, mcJogo.fora, &r_, &g_, &b_);
     else { r_ = g_ = b_ = 0.5f; }
     gfx_cor((GfxRect){ r.x + 88.0f, y + 14.0f, 6.0f, lh - 28.0f }, 0.5f, r_, g_, b_, 1.0f);
-    { TxtLinha ts = txt_linha_corta(TXT_G14B, sg, 201, 212, 225, 255, 52.0f); txt_desenhar(ts, r.x + 104.0f, y + (lh - ts.h) * 0.5f); }
+    { TxtLinha ts = txt_linha_corta_cru(TXT_G14B, sg, 201, 212, 225, 255, 52.0f); txt_desenhar(ts, r.x + 104.0f, y + (lh - ts.h) * 0.5f); }
     { float dir = r.x + r.w - 16.0f;
       char pl[24];
       if (J->placarCasa >= 0 && J->placarFora >= 0) {
@@ -644,7 +647,7 @@ static void mcLances(GfxRect a) {
         txt_desenhar(tb, dir - tb.w - 10.0f, y + (lh - tb.h) * 0.5f);
         dir -= tb.w + 34.0f;
       }
-      { TxtLinha tt = txt_linha_corta(J->marca ? TXT_G20B : TXT_G20M, J->texto, TX, dir - (r.x + 164.0f));
+      { TxtLinha tt = txt_linha_corta_cru(J->marca ? TXT_G20B : TXT_G20M, J->texto, TX, dir - (r.x + 164.0f));
         txt_desenhar(tt, r.x + 164.0f, y + (lh - tt.h) * 0.5f); } }
   }
   gfx_sem_recorte();
@@ -712,7 +715,7 @@ static void mcBox(GfxRect a) {
     }
     { const ArAtleta *A = &L->atl[i];
       TxtLinha tn = txt_linha_corta_cru(TXT_G18M, A->nome, TX, 230.0f - 14.0f - 44.0f);   // a coluna inteira menos a posicao
-      TxtLinha tp = txt_linha(TXT_G14B, A->pos, 169, 182, 198, 255);
+      TxtLinha tp = txt_linha_cru(TXT_G14B, A->pos, 169, 182, 198, 255);
       float al = A->naoJogou ? 0.45f : 1.0f;
       txt_desenhar_alpha(tn, r.x + 14.0f, y + (MC_BOX_H - tn.h) * 0.5f, al);
       txt_desenhar_alpha(tp, r.x + 22.0f + tn.w, y + (MC_BOX_H - tp.h) * 0.5f + 2.0f, al);
@@ -759,7 +762,7 @@ static void mcTimes(GfxRect a) {
     for (int k = 0; k < nl; k++) {
       GfxRect c = { a.x + (cw + 12.0f) * (float)k, y, cw, 140.0f };
       gfx_cor(c, 20.0f / c.h, 1, 1, 1, 0.045f);
-      { TxtLinha t = txt_linha_corta(TXT_G14B, mc.lado[0].lidCat[k], 169, 182, 198, 255, cw - 32.0f); txt_desenhar(t, c.x + 16.0f, c.y + 14.0f); }
+      { TxtLinha t = txt_linha_corta_cru(TXT_G14B, mc.lado[0].lidCat[k], 169, 182, 198, 255, cw - 32.0f); txt_desenhar(t, c.x + 16.0f, c.y + 14.0f); }
       for (int s = 0; s < 2; s++) {
         float ly = c.y + 46.0f + 44.0f * (float)s;
         int lk = k;
@@ -785,7 +788,7 @@ static void mcTimes(GfxRect a) {
     int na = mcNumero(mc.estCasa[i], &va), nb = mcNumero(mc.estFora[i], &vb);
     if (y + MC_EST_H < a.y || y > a.y + a.h) continue;
     { TxtLinha tv = txt_linha(TXT_G20B, mc.estCasa[i], TX), tw = txt_linha(TXT_G20B, mc.estFora[i], TX);
-      TxtLinha tn = txt_linha_corta(TXT_G16B, mc.estNome[i], 201, 212, 225, 255, a.w - 240.0f);
+      TxtLinha tn = txt_linha_corta_cru(TXT_G16B, mc.estNome[i], 201, 212, 225, 255, a.w - 240.0f);
       txt_desenhar_alpha(tv, a.x, y + 6.0f, !na || va >= vb ? 1.0f : 0.6f);
       txt_desenhar_alpha(tw, a.x + a.w - tw.w, y + 6.0f, !nb || vb >= va ? 1.0f : 0.6f);
       txt_desenhar(tn, a.x + (a.w - tn.w) * 0.5f, y + 2.0f); }
@@ -805,7 +808,7 @@ static void mcTimes(GfxRect a) {
 // Informacoes: chance de vitoria, ultimos 5, serie, lesoes, classificacao, local.
 static float mcCartao(float x, float y, float w, float h, const char *kick) {
   gfx_cor((GfxRect){ x, y, w, h }, 20.0f / h, 1, 1, 1, 0.045f);
-  { TxtLinha t = txt_linha_corta(TXT_G14B, kick, 169, 182, 198, 255, w - 32.0f); txt_desenhar(t, x + 18.0f, y + 14.0f); return y + 14.0f + t.h + 10.0f; }
+  { TxtLinha t = txt_linha_corta_cru(TXT_G14B, kick, 169, 182, 198, 255, w - 32.0f); txt_desenhar(t, x + 18.0f, y + 14.0f); return y + 14.0f + t.h + 10.0f; }
 }
 static float mcInfoConteudoH(float w) {
   float h = 0.0f, linhas2;
@@ -879,12 +882,12 @@ static void mcInfo(GfxRect a) {
       float sx = (mc.lado[0].forma[0] || mc.lado[1].forma[0]) ? a.x + cw + 16.0f : a.x;
       float sw = (mc.lado[0].forma[0] || mc.lado[1].forma[0]) ? cw : a.w;
       yy = mcCartao(sx, y, sw, 230.0f, i18n("SÉRIE DA TEMPORADA"));
-      if (mc.serie[0]) { TxtLinha ts = txt_linha_corta(TXT_G23B, mc.serie, TX, sw - 36.0f); txt_desenhar(ts, sx + 18.0f, yy); yy += ts.h + 10.0f; }
+      if (mc.serie[0]) { TxtLinha ts = txt_linha_corta_cru(TXT_G23B, mc.serie, TX, sw - 36.0f); txt_desenhar(ts, sx + 18.0f, yy); yy += ts.h + 10.0f; }
       for (int k = 0; k < mc.nSerie && yy < y + 210.0f; k++, yy += 32.0f) {
         char q[24] = "";
         if (mc.serieJogos[k].quando) arHoraCurta(mc.serieJogos[k].quando, q, sizeof q);
         snprintf(t, sizeof t, "%s%s%s", q, q[0] ? " \xc2\xb7 " : "", mc.serieJogos[k].titulo);
-        { TxtLinha tl = txt_linha_corta(TXT_G18M, t, 201, 212, 225, 255, sw - 36.0f); txt_desenhar(tl, sx + 18.0f, yy); }
+        { TxtLinha tl = txt_linha_corta_cru(TXT_G18M, t, 201, 212, 225, 255, sw - 36.0f); txt_desenhar(tl, sx + 18.0f, yy); }
       }
     }
     y += 230.0f + 16.0f;
@@ -902,7 +905,7 @@ static void mcInfo(GfxRect a) {
           { TxtLinha ts = txt_linha(TXT_G16B, I->status, !strcmp(I->status, "Out") ? 255 : 245, !strcmp(I->status, "Out") ? 138 : 163, !strcmp(I->status, "Out") ? 142 : 11, 255);
             TxtLinha tg = txt_linha_corta_cru(TXT_G18M, mc.lado[s].sigla, (int)((s ? r2 : r_) * 255), (int)((s ? g2 : g_) * 255), (int)((s ? b2 : b_) * 255), 255, 60.0f);
             float lw = (nClass ? cw : a.w) - 36.0f - 68.0f - ts.w - 12.0f;
-            TxtLinha tl = txt_linha_corta(TXT_G18M, t, TX, lw);
+            TxtLinha tl = txt_linha_corta_cru(TXT_G18M, t, TX, lw);
             txt_desenhar(tg, a.x + 18.0f, yy);
             txt_desenhar(tl, a.x + 18.0f + 68.0f, yy);
             txt_desenhar(ts, a.x + (nClass ? cw : a.w) - 18.0f - ts.w, yy + 2.0f); }
@@ -914,7 +917,7 @@ static void mcInfo(GfxRect a) {
       for (int k = 0, pos = 0; k < mc.nClass && yy < y + 200.0f; k++, yy += 30.0f) {
         const ArClassLinha *C = &mc.classif[k];
         char ps[8];
-        if (C->cab) { pos = 0; TxtLinha tc = txt_linha_corta(TXT_G14B, C->time, 169, 182, 198, 255, sw - 36.0f); txt_desenhar(tc, sx + 18.0f, yy + 6.0f); continue; }
+        if (C->cab) { pos = 0; TxtLinha tc = txt_linha_corta_cru(TXT_G14B, C->time, 169, 182, 198, 255, sw - 36.0f); txt_desenhar(tc, sx + 18.0f, yy + 6.0f); continue; }
         snprintf(ps, sizeof ps, "%d", ++pos);
         { TxtLinha tn = txt_linha_corta_cru(C->destaque ? TXT_G20B : TXT_G18M, C->time, TX, sw - 196.0f), tv = txt_linha(C->destaque ? TXT_G20B : TXT_G18M, C->vd, TX);
           TxtLinha tp = txt_linha_cru(C->destaque ? TXT_G20B : TXT_G18M, ps, TX);
@@ -950,10 +953,10 @@ static void mcInfo(GfxRect a) {
     for (int k = 0; k < 3; k++) {
       float cx = a.x + 18.0f + c3 * (float)k, cwid = c3 - 16.0f;
       TxtLinha tk = txt_linha_corta(TXT_G14B, kick[k], 169, 182, 198, 255, cwid);
-      TxtLinha tf = txt_linha_corta(TXT_G20B, forte[k], TX, cwid);
+      TxtLinha tf = txt_linha_corta_cru(TXT_G20B, forte[k], TX, cwid);
       txt_desenhar(tk, cx, y + 16.0f); ky = y + 16.0f + tk.h + 10.0f;
       txt_desenhar(tf, cx, ky); ky += tf.h + 4.0f;
-      if (apoio[k][0]) { TxtLinha ta = txt_linha_corta(TXT_G18R, apoio[k], 169, 182, 198, 255, cwid); txt_desenhar(ta, cx, ky); }
+      if (apoio[k][0]) { TxtLinha ta = txt_linha_corta_cru(TXT_G18R, apoio[k], 169, 182, 198, 255, cwid); txt_desenhar(ta, cx, ky); }
     } }
   gfx_sem_recorte();
 }
@@ -999,7 +1002,7 @@ static void mcVideos(GfxRect a, GfxRect clip) {
       gfx_cor((GfxRect){ c.x + cw - td.w - 30.0f, c.y + th - 40.0f, td.w + 18.0f, 28.0f }, 0.3f, 0.02f, 0.03f, 0.05f, 0.75f);
       txt_desenhar(td, c.x + cw - td.w - 21.0f, c.y + th - 26.0f - td.h * 0.5f);
     }
-    txt_bloco_corta(TXT_G18M, V->titulo, 244, 247, 251, c.x + 16.0f, c.y + th + 12.0f, cw - 32.0f, 24.0f, 1.0f, 2);
+    txt_bloco_corta_cru(TXT_G18M, V->titulo, 244, 247, 251, c.x + 16.0f, c.y + th + 12.0f, cw - 32.0f, 24.0f, 1.0f, 2);
     if (coluna == 2 && !mcNoChip && i == mcFocoVid) gfx_anel(c, 20.0f / ch, 2.5f, 1, 1, 1, 0.85f);
     if (!fechando) alvo(c, clip, NULL, ptVideo, i, 0);
   }

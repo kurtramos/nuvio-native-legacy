@@ -197,7 +197,7 @@ static float textoCompleto(TxtEstilo estilo, float x, float y, float w, float le
         size_t k = proximo(p);
         if (n + k >= sizeof linha) break;
         memcpy(linha + n, p, k); linha[n + k] = 0;
-        if (n && txt_largura(estilo, linha) > w) break;
+        if (n && txt_largura_cru(estilo, linha) > w) break;
         if (*p == ' ') quebra = n;
         n += k; p += k;
       }
@@ -219,7 +219,7 @@ static float textoCompleto(TxtEstilo estilo, float x, float y, float w, float le
     size_t n = leitor.linhas[i].n;
     if (top + lead < leitor.scroll || top > leitor.scroll + leitor.pagina) continue;
     memcpy(linha, leitor.texto + leitor.linhas[i].inicio, n); linha[n] = 0;
-    txt_desenhar_alpha(txt_linha(estilo, linha, 243, 242, 239, 255), x, y + top - leitor.scroll, 1);
+    txt_desenhar_alpha(txt_linha_cru(estilo, linha, 243, 242, 239, 255), x, y + top - leitor.scroll, 1);
   }
   return (float)leitor.nLinhas * lead;
 }
@@ -234,8 +234,8 @@ void sinopse_desenhar(void) {
   h = leitor.comentario ? fminf(860, NV_TELA_H - 96) : NV_TELA_H - 48;
   pad = fminf(40, w * .06f); x = (NV_TELA_W - w) * .5f; y = (NV_TELA_H - h) * .5f;
   folha = (GfxRect){ x, y, w, h };
-  cab = txt_linha_corta(TXT_AJ_INSP, leitor.comentario ? leitor.titulo : i18n("Ler sinopse"), 243, 242, 239, 255, w - 2 * pad - (leitor.comentario ? 240 : 0));
-  titulo = txt_linha_corta(TXT_ILHA_SUB, leitor.comentario ? leitor.data : leitor.titulo, 243, 242, 239, 255, w - 2 * pad);
+  cab = txt_linha_corta_cru(TXT_AJ_INSP, leitor.comentario ? leitor.titulo : i18n("Ler sinopse"), 243, 242, 239, 255, w - 2 * pad - (leitor.comentario ? 240 : 0));
+  titulo = txt_linha_corta_cru(TXT_ILHA_SUB, leitor.comentario ? leitor.data : leitor.titulo, 243, 242, 239, 255, w - 2 * pad);
   botao = txt_linha_corta(TXT_PG_ROTULO, i18n("Fechar"), 243, 242, 239, 255, w - 2 * pad - 40);
   { float visualH = fmaxf(56, botao.h + 24), alvoH = visualH;
 #ifdef NV_TOUCH_UI
