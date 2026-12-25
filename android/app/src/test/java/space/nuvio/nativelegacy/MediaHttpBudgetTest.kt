@@ -150,4 +150,26 @@ class MediaHttpBudgetTest {
         }
         assertEquals(4, MediaHttpBudget.available())
     }
+    @Test fun debridServersNeverGetTheExtraThumbnailLanes() {
+        for (h in listOf("nexus-378.neur.tb-cdn.st", "store-1.torbox.app", "abc.download.real-debrid.com", "x.rdeb.io")) {
+            assertTrue(h, MediaHttpBudget.limitsPerUser(h))
+            MediaHttpBudget.allowThumbnailLanes(h)
+            assertFalse(h, MediaHttpBudget.hasOwnLanes(h))
+        }
+        assertFalse(MediaHttpBudget.limitsPerUser("pub-1.r2.dev"))
+        assertFalse(MediaHttpBudget.limitsPerUser("notb-cdn.st"))
+    }
+    @Test fun thumbnailRequestsToADebridHostAreSpacedApart() {
+        val h = "nexus-1.test.tb-cdn.st"
+        MediaHttpBudget.ritmoDebrid(h, "thumbnail-1", {})          // takes the first slot
+        val t0 = System.nanoTime()
+        MediaHttpBudget.ritmoDebrid(h, "thumbnail-1", {})          // waits for the next one
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertTrue("waited $ms ms", ms >= MediaHttpBudget.THUMB_GAP_MS - 60)
+        val t1 = System.nanoTime()
+        MediaHttpBudget.ritmoDebrid(h, "player", {})               // the player is never held
+        MediaHttpBudget.ritmoDebrid("cdn.example.com", "thumbnail-1", {})   // nor other hosts
+        MediaHttpBudget.ritmoDebrid("cdn.example.com", "thumbnail-1", {})
+        assertTrue((System.nanoTime() - t1) / 1_000_000 < 50)
+    }
 }
