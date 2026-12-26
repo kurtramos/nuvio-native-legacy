@@ -122,7 +122,7 @@ class TvHomeArt : ContentProvider() {
         } catch (_: Exception) { Color.rgb(24, 28, 44) }
 
         /** One game: both teams on their colours, score (or the start time) in the middle. */
-        fun game(context: Context, g: TvHomeGame, hideScore: Boolean, live: String, time: String): String? {
+        internal fun game(context: Context, g: TvHomeGame, hideScore: Boolean, live: String, time: String): String? {
             val state = if (g.live) "$live|${g.clock}|${if (hideScore) "" else g.homeScore + "-" + g.awayScore}" else time
             val name = "live-${g.id.lowercase().filter { it.isLetterOrDigit() }.take(24)}-" +
                 Integer.toHexString("$state|${g.home}|${g.away}".hashCode()) + ".png"
