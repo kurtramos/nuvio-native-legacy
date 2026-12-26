@@ -550,7 +550,8 @@ static float botaoTV(const char *rot, float base, float x, float y, int foco, Po
 
 static void desenharTV(int modo, float prensa, float gesto, float a) {
   static const char *const nome[] = { "Google TV", "LG", "Samsung" };
-  static const char *const ctl[] = { "Controle Google TV", "LG Magic Remote", "Samsung SolarCell" };
+  char gtv[96];
+  const char *const ctl[] = { gtv, "LG Magic Remote", "Samsung SolarCell" };
   static const char *const frases[] = {
     "Abre Salvos e Avisos à direita sem sair do que você está vendo.",
     "Abre o Spotlight, a busca que funciona em qualquer tela.",
@@ -561,6 +562,7 @@ static void desenharTV(int modo, float prensa, float gesto, float a) {
                                           "Cresce a partir do relógio", "Abre por cima da tela" };
   int vid = ajustes_vidro();
   float x = 120, w = 576, sai, entra;
+  snprintf(gtv, sizeof gtv, "Google TV \xc2\xb7 %s", i18n("Controle remoto"));
   modal21_troca(textoMs, &sai, &entra);
   sai *= saiPag >= 0 ? textoK : 0.0f;
 
