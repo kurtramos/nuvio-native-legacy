@@ -11808,6 +11808,7 @@ static char depoisAviso[260];
 static void depoisPasso(void) {
   VdPedido p;
   if (verdepois_aberto() && !depoisServe()) verdepois_fechar();
+  if (verdepois_aberto()) player_bloquear_pausa_quadro();   // pausado: o painel da pausa nao sobe por tras
   player_depois_embaixo(ajustes_baixo_depois() && depoisServe());
   if (player_pediu_depois()) depoisAbrir();
   if (depoisAviso[0] && player_aberto() && !player_carregando() && player_com_video()) {

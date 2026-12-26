@@ -10,6 +10,7 @@
 #include "idioma.h"
 #include "layout.h"
 #include "perfiltv.h"
+#include "player.h"
 #include "ponteiro.h"
 #include "teclavoltar.h"
 #include "tex_cache.h"
@@ -204,14 +205,14 @@ void verdepois_desenhar(Uint32 agora) {
   ponteiro_rolagem(rolar);
   if (tocando[0]) {   // the title that goes on playing; on a phone it is also the way back to it
     TxtEstilo b = E(16, 1), n = E(16, 0);
-    const char *s = i18n("continua tocando");
+    const char *s = i18n(player_pausado() ? "Pausado" : "continua tocando");
     float ws = larg(n, s), h = 40.0f * U, wt = fminf(larg(b, tocando), LW - 2.0f * mx - ws - 74.0f * U), w;
     GfxRect r;
     if (wt < 60.0f * U) wt = 60.0f * U;
     w = 44.0f * U + wt + 12.0f * U + ws + 18.0f * U;
     r = (GfxRect){ mx, (toque ? 18.0f : 32.0f) * U, w, h };
     gfx_cor(r, 0.5f, 0.05f, 0.055f, 0.075f, 0.82f); gfx_vidro_aro(r, 0.5f, 1.4f, 1, 1, 1, 0.18f);
-    IC("aj_play", r.x + 17.0f * U, r.y + 12.0f * U, 16.0f * U, C1);
+    IC(player_pausado() ? "aj_pause" : "aj_play", r.x + 17.0f * U, r.y + 12.0f * U, 16.0f * U, C1);
     T(b, tocando, r.x + 44.0f * U, r.y + (h - altE(b)) * 0.5f, wt, C1);
     T(n, s, r.x + 56.0f * U + wt, r.y + (h - altE(n)) * 0.5f, ws + 2.0f, C3);
     if (toque) ponteiro_alvo(r.x, r.y, r.w, r.h, ptFoco, ptAtiva, 1, fase);

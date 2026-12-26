@@ -14304,6 +14304,8 @@ static void luzDaBarra(Uint32 agora, float x, float y, float w, float a) {
     static const float F[4] = { 17.0f, 11.0f, 6.5f, 3.0f }, A[4] = { 0.10f, 0.14f, 0.22f, 0.60f };
     gfx_cor((GfxRect){ x - F[i], y - F[i], w + 2.0f * F[i], 6.0f + 2.0f * F[i] }, 0.5f, ar, ag, ab, A[i] * a);
   }
+  // O trilho fica escuro por dentro: so a parte assistida parece cheia.
+  gfx_cor((GfxRect){ x, y, w, 6.0f }, 0.5f, 0.04f, 0.045f, 0.06f, 0.78f * a);
 }
 static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) {
   // O bloco inteiro desliza junto: titulo, barra e botoes sao UM objeto que
