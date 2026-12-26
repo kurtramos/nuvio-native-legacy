@@ -96,6 +96,11 @@
         android:extractNativeLibs="true"
         android:theme="@style/Tema.Nuvio">
 
+        <!-- Pictures of the TV home rows (score and channel cards): read-only, only the
+             files TvHomeArt draws. Exported because the launcher is the one that opens them. -->
+        <provider android:name=".TvHomeArt" android:authorities="${applicationId}.tvhome"
+            android:exported="true" android:grantUriPermissions="false" />
+
         <service android:name=".TvHomeJob" android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="true" />
 

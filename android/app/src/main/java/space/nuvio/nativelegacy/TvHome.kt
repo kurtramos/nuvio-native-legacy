@@ -41,7 +41,9 @@ internal inline fun tvHomePlaybackColumns(isNext: Boolean, durationMs: Int, posi
 
 internal object TvHome {
     private const val JOB = 2121
+    const val JOB_LIVE = 2122
     private val executor = Executors.newSingleThreadExecutor()
+    private val games = Executors.newSingleThreadExecutor()   // the network never delays Continue watching
     private val watch = TvContractCompat.WatchNextPrograms.CONTENT_URI
     private val preview = TvContractCompat.PreviewPrograms.CONTENT_URI
     private val channels = TvContractCompat.Channels.CONTENT_URI
@@ -86,13 +88,29 @@ internal object TvHome {
                     clean.put(item)
                 }
                 snapshot.put("items", clean)
-                app.getSharedPreferences("tv-home", 0).edit().putString("snapshot", snapshot.toString()).commit()
+                val prefs = app.getSharedPreferences("tv-home", 0)
+                channelArt(app, snapshot, prefs.getString("snapshot", null)?.let {
+                    try { JSONObject(it) } catch (_: Exception) { null }
+                })
+                prefs.edit().putString("snapshot", snapshot.toString()).commit()
                 sync(app, snapshot)
                 val scheduler = app.getSystemService(JobScheduler::class.java)
                 if (snapshot.optInt("profile") > 0) {
                     scheduler.schedule(JobInfo.Builder(JOB, ComponentName(app, TvHomeJob::class.java))
                         .setPeriodic(6 * 60 * 60 * 1000L).build())
                 } else scheduler.cancel(JOB)
+                // Scores with the app closed: 15 minutes is the shortest Android allows.
+                if ((snapshot.optJSONObject("sports")?.optJSONArray("leagues")?.length() ?: 0) > 0) {
+                    if (scheduler.getPendingJob(JOB_LIVE) == null)
+                        scheduler.schedule(JobInfo.Builder(JOB_LIVE, ComponentName(app, TvHomeJob::class.java))
+                            .setPeriodic(15 * 60 * 1000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
+                } else scheduler.cancel(JOB_LIVE)
+                val sports = snapshot.optJSONObject("sports")?.toString().orEmpty()
+                val age = System.currentTimeMillis() - prefs.getLong("liveAt", 0)
+                if (sports != prefs.getString("sportsWas", null) || age !in 0..15 * 60_000L) {
+                    prefs.edit().putString("sportsWas", sports).commit()
+                    refreshLive(app) {}
+                }
             } catch (e: Exception) { Log.w("nuvio", "[tvhome] ${e.javaClass.simpleName}") }   // denied provider: never break playback
         }
     }
@@ -122,66 +140,62 @@ internal object TvHome {
         val profile = snapshot.getInt("profile")
         val items = snapshot.getJSONArray("items")
         val oldWatch = existing(context, watch)
-        val oldPreview = existing(context, preview)
+        val oldPreview = existing(context, preview).filterKeys { !it.startsWith("live/") }.toMutableMap()   // syncLive's
         val oldChannels = existing(context, channels)
         if (profile <= 0) {
             for (id in oldWatch.values) resolver.delete(ContentUris.withAppendedId(watch, id), null, null)
             val keep = snapshot.optBoolean("keepPopular")
-            for ((key, id) in oldPreview) if (!keep || !key.startsWith("pop/"))
+            for ((key, id) in oldPreview) if (!keep || !(key.startsWith("popular/") || key.startsWith("fav/")))
                 resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
             return
         }
-        val recreated = oldChannels["nuvio"] == null
-        // The row carries this app's own name: other Nuvio apps may have a row there too.
-        val name = context.applicationInfo.loadLabel(context.packageManager).toString()
-        oldChannels["nuvio"]?.let {
-            resolver.update(ContentUris.withAppendedId(channels, it),
-                contentValuesOf(TvContractCompat.Channels.COLUMN_DISPLAY_NAME to name), null, null)
-        }
-        val channelId = oldChannels["nuvio"] ?: resolver.insert(channels,
-            Channel.Builder().setType(TvContractCompat.Channels.TYPE_PREVIEW)
-                .setDisplayName(name).setInternalProviderId("nuvio")
-                .setAppLinkIntentUri(Uri.parse(Intent(context, NuvioActivity::class.java)
-                    .setAction(Intent.ACTION_MAIN).toUri(Intent.URI_INTENT_SCHEME)))
-                .build().toContentValues())?.let(ContentUris::parseId) ?: return
-        val prefs = context.getSharedPreferences("tv-home", 0)
-        if (recreated || !prefs.getBoolean("requested", false)) {
-            val drawable = context.packageManager.getApplicationIcon(context.packageName)
-            val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
-            drawable.setBounds(0, 0, 128, 128)
-            drawable.draw(Canvas(bitmap))
-            try { androidx.tvprovider.media.tv.ChannelLogoUtils.storeChannelLogo(context, channelId, bitmap) }
-            finally { bitmap.recycle() }
-            // Persist before asking: retries and restarts cannot spam the launcher.
-            if (prefs.edit().putBoolean("requested", true).commit())
-                TvContractCompat.requestChannelBrowsable(context, channelId)
+        val names = snapshot.optJSONObject("rows") ?: JSONObject()
+        val channelId = row(context, oldChannels, "nuvio", names) ?: return
+        // In this order: launchers that list an app's rows use the order they were made.
+        row(context, oldChannels, "live", names)
+        val popularId = row(context, oldChannels, "popular", names) ?: return
+        for (kind in arrayOf("fav", "recent")) {
+            val id = row(context, oldChannels, kind, names) ?: return
+            val list = snapshot.optJSONArray(kind) ?: JSONArray()
+            for (n in 0 until list.length()) {
+                val c = list.getJSONObject(n)
+                val art = c.optString("art")
+                if (art.isEmpty()) continue
+                val key = "$kind/$profile/${c.getString("id")}"
+                upsert(context, preview, oldPreview.remove(key), PreviewProgram.Builder().setChannelId(id)
+                    .setInternalProviderId(key).setTitle(c.getString("title")).setWeight(list.length() - n)
+                    .setType(TvContractCompat.PreviewProgramColumns.TYPE_CHANNEL).setLive(true)
+                    .setPosterArtUri(TvHomeArt.uri(context, art))
+                    .setPosterArtAspectRatio(TvContractCompat.PreviewProgramColumns.ASPECT_RATIO_16_9)
+                    .setIntentUri(link(context, "nuvio-legacy://channel/${c.getString("id")}?tvprofile=$profile"))
+                    .build().toContentValues())
+            }
         }
         for (i in 0 until items.length()) {
             val item = items.getJSONObject(i)
             val popular = item.optBoolean("popular")
-            val key = if (popular) "pop/${item.getString("id")}" else "$profile/${item.getString("id")}"
+            val key = if (popular) "popular/${item.getString("id")}" else "$profile/${item.getString("id")}"
             val season = item.getInt("season")
             val episode = item.getInt("episode")
             val path = if (popular) "nuvio-legacy://meta/${item.getString("type")}/${item.getString("id")}"
                 else "nuvio-legacy://play/${item.getString("type")}/${item.getString("id")}" +
                 (if (episode > 0 && season > 0) "/$season/$episode" else "") + "?tvprofile=$profile"
-            val intent = Intent(context, NuvioActivity::class.java).setAction(Intent.ACTION_VIEW)
-                .setData(Uri.parse(path)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val open = link(context, path)
             val isNext = item.getBoolean("next")
             val durationMs = item.optInt("duration")
             val watchProgram = WatchNextProgram.Builder()
                 .setInternalProviderId(key).setTitle(item.getString("title"))
                 .setType(if (episode > 0) TvContractCompat.PreviewProgramColumns.TYPE_TV_EPISODE else TvContractCompat.PreviewProgramColumns.TYPE_MOVIE)
-                .setIntentUri(Uri.parse(intent.toUri(Intent.URI_INTENT_SCHEME)))
+                .setIntentUri(open)
                 .setWatchNextType(if (isNext) TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT
                     else TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE)
                 .setLastEngagementTimeUtcMillis(item.getLong("watched"))
-            val previewProgram = PreviewProgram.Builder().setChannelId(channelId)
+            val previewProgram = PreviewProgram.Builder().setChannelId(if (popular) popularId else channelId)
                 .setInternalProviderId(key).setTitle(item.getString("title")).setWeight(items.length() - i)
                 .setType(if (episode > 0) TvContractCompat.PreviewProgramColumns.TYPE_TV_EPISODE
                     else if (popular && item.getString("type") == "series") TvContractCompat.PreviewProgramColumns.TYPE_TV_SERIES
                     else TvContractCompat.PreviewProgramColumns.TYPE_MOVIE)
-                .setIntentUri(Uri.parse(intent.toUri(Intent.URI_INTENT_SCHEME)))
+                .setIntentUri(open)
             if (episode > 0) {
                 watchProgram.setSeasonNumber(season).setEpisodeNumber(episode)
                 previewProgram.setSeasonNumber(season).setEpisodeNumber(episode)
@@ -217,8 +231,155 @@ internal object TvHome {
         }
         for (id in oldWatch.values) resolver.delete(ContentUris.withAppendedId(watch, id), null, null)
         for (id in oldPreview.values) resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
+        TvHomeArt.prune(context, "ch-", arrayOf("fav", "recent").flatMap { kind ->
+            val list = snapshot.optJSONArray(kind) ?: JSONArray()
+            (0 until list.length()).map { list.getJSONObject(it).optString("art") }
+        }.toSet())
         // Counts only, never titles: tells "we did not send" from "the launcher does not show".
         Log.i("nuvio", "[tvhome] sent=${items.length()} watchNext=${existing(context, watch).size} row=${existing(context, preview).size}")
+    }
+
+    private fun link(context: Context, path: String): Uri =
+        Uri.parse(Intent(context, NuvioActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(path))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).toUri(Intent.URI_INTENT_SCHEME))
+
+    /** The row `key` on the TV home screen: made once, renamed with the language, logo redone with each version. */
+    private fun row(context: Context, old: Map<String, Long>, key: String, names: JSONObject): Long? {
+        val name = names.optString(key).ifEmpty { context.applicationInfo.loadLabel(context.packageManager).toString() }
+        val prefs = context.getSharedPreferences("tv-home", 0)
+        old[key]?.let {
+            context.contentResolver.update(ContentUris.withAppendedId(channels, it),
+                contentValuesOf(TvContractCompat.Channels.COLUMN_DISPLAY_NAME to name), null, null)
+        }
+        val id = old[key] ?: context.contentResolver.insert(channels,
+            Channel.Builder().setType(TvContractCompat.Channels.TYPE_PREVIEW)
+                .setDisplayName(name).setInternalProviderId(key)
+                .setAppLinkIntentUri(Uri.parse(Intent(context, NuvioActivity::class.java)
+                    .setAction(Intent.ACTION_MAIN).toUri(Intent.URI_INTENT_SCHEME)))
+                .build().toContentValues())?.let(ContentUris::parseId) ?: return null
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        if (old[key] == null || prefs.getLong("logo-$key", 0) != version) {
+            val drawable = context.packageManager.getApplicationIcon(context.packageName)
+            val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, 128, 128)
+            drawable.draw(Canvas(bitmap))
+            try { androidx.tvprovider.media.tv.ChannelLogoUtils.storeChannelLogo(context, id, bitmap) }
+            finally { bitmap.recycle() }
+            prefs.edit().putLong("logo-$key", version).commit()
+        }
+        val asked = if (key == "nuvio") "requested" else "requested-$key"
+        if (old[key] == null || !prefs.getBoolean(asked, false)) {
+            // Persist before asking: retries and restarts cannot spam the launcher.
+            if (prefs.edit().putBoolean(asked, true).commit())
+                TvContractCompat.requestChannelBrowsable(context, id)
+        }
+        return id
+    }
+
+    /** Channel cards are drawn here; the logo's own address stays out of the saved snapshot. */
+    private fun channelArt(context: Context, snapshot: JSONObject, before: JSONObject?) {
+        val picker = snapshot.optBoolean("keepPopular")   // "Who's watching?": the rows stay as they were
+        if (picker && before != null) for (key in arrayOf("sports", "rows"))
+            before.optJSONObject(key)?.let { snapshot.put(key, it) }
+        val same = before != null && (picker || before.optInt("guideOf") == snapshot.optInt("profile"))
+        snapshot.put("guideOf", if (picker) before?.optInt("guideOf") ?: 0 else snapshot.optInt("profile"))
+        for (kind in arrayOf("fav", "recent")) {
+            val list = snapshot.optJSONArray(kind)
+            if (list == null) {   // the guide was not loaded: this profile's channels stay
+                if (same) before!!.optJSONArray(kind)?.let { snapshot.put(kind, it) }
+                continue
+            }
+            for (i in 0 until list.length()) {
+                val c = list.getJSONObject(i)
+                c.put("art", TvHomeArt.channel(context, c.getString("id"), c.getString("title"), c.optString("logo")) ?: "")
+                c.remove("logo")
+            }
+        }
+    }
+
+    /** The score of the followed leagues, read here so it also moves with the app closed. */
+    private fun syncLive(context: Context, snapshot: JSONObject) {
+        val resolver = context.contentResolver
+        val old = existing(context, preview).filterKeys { it.startsWith("live/") }.toMutableMap()
+        val sports = snapshot.optJSONObject("sports")
+        val leagues = sports?.optJSONArray("leagues") ?: JSONArray()
+        val prefs = context.getSharedPreferences("tv-home", 0)
+        if (sports == null) {
+            for (id in old.values) resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val teams = (sports.optJSONArray("teams") ?: JSONArray()).let { a ->
+            (0 until a.length()).map { a.getJSONObject(it).optString("key") }.toSet()
+        }
+        val cache = try { JSONObject(prefs.getString("live", "{}")!!) } catch (_: Exception) { JSONObject() }
+        val kept = JSONObject()
+        val games = mutableListOf<TvHomeGame>()
+        for (i in 0 until leagues.length()) {
+            val l = leagues.getJSONObject(i)
+            val sport = l.getString("sport"); val league = l.getString("league"); val name = l.getString("name")
+            val key = "$sport/$league"
+            var saved = cache.optJSONObject(key)
+            if (saved == null || now >= saved.optLong("next") || saved.optLong("at") > now) {
+                val found = try {   // every day must answer: half an answer would hide games
+                    TvHomeGames.addresses(sport, league, now).flatMap {
+                        TvHomeGames.parse(TvHomeArt.download(it, 6_000_000)!!.toString(Charsets.UTF_8), sport, league, name, now)
+                    }
+                } catch (_: Exception) { null }
+                if (found != null) saved = JSONObject().put("at", now).put("next", TvHomeGames.nextRead(found, now))
+                    .put("games", TvHomeGames.write(found))
+            }
+            if (saved == null) continue
+            kept.put(key, saved)
+            // An hour without an answer: an old score is worse than none.
+            if (now - saved.optLong("at") < 3600_000L || saved.optLong("next") > now)
+                games += TvHomeGames.read(saved.optJSONArray("games"))
+        }
+        prefs.edit().putString("live", kept.toString()).putLong("liveAt", now).commit()
+        val list = TvHomeGames.order(games, teams, now)
+        val hide = sports.optBoolean("hideScore")
+        val word = sports.optString("live", "LIVE")
+        val rowId = row(context, existing(context, channels), "live", snapshot.optJSONObject("rows") ?: JSONObject()) ?: return
+        val clock = android.text.format.DateFormat.getTimeFormat(context)
+        val used = mutableSetOf<String>()
+        list.forEachIndexed { i, g ->
+            val time = clock.format(java.util.Date(g.start))
+            val art = TvHomeArt.game(context, g, hide, word, time) ?: return@forEachIndexed
+            used += art
+            val key = "live/${g.league}/${g.id}"
+            val score = if (hide || g.homeScore.isEmpty() || g.awayScore.isEmpty()) "" else "${g.homeScore} – ${g.awayScore}"
+            upsert(context, preview, old.remove(key), PreviewProgram.Builder().setChannelId(rowId)
+                .setInternalProviderId(key).setTitle(if (g.away.isEmpty()) g.home else "${g.home} vs ${g.away}")
+                .setDescription((if (g.live) listOf(g.leagueName, word, score, g.clock) else listOf(g.leagueName, time))
+                    .filter { it.isNotEmpty() }.joinToString(" · "))
+                .setWeight(list.size - i).setLive(g.live)
+                .setType(TvContractCompat.PreviewProgramColumns.TYPE_EVENT)
+                .setPosterArtUri(TvHomeArt.uri(context, art))
+                .setPosterArtAspectRatio(TvContractCompat.PreviewProgramColumns.ASPECT_RATIO_16_9)
+                .setIntentUri(link(context, "nuvio-legacy://game/${g.sport}/${g.league}/${g.id}"))
+                .build().toContentValues())
+        }
+        for (id in old.values) resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
+        TvHomeArt.prune(context, "live-", used)
+        Log.i("nuvio", "[tvhome] games=${list.size} live=${list.count { it.live }} leagues=${leagues.length()}")
+    }
+
+    /** Leaving the app: the home screen comes next, so its scores should be of now. */
+    fun leaving(context: Context) {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences("tv-home", 0)
+        if (System.currentTimeMillis() - prefs.getLong("liveAt", 0) in 0..60_000L) return
+        if (prefs.getString("snapshot", null)?.contains("\"sports\"") == true) refreshLive(app) {}
+    }
+
+    fun refreshLive(context: Context, finished: () -> Unit) {
+        games.execute {
+            try {
+                val json = context.getSharedPreferences("tv-home", 0).getString("snapshot", null)
+                if (json != null && supported(context)) syncLive(context, JSONObject(json))
+            } catch (e: Exception) { Log.w("nuvio", "[tvhome] ${e.javaClass.simpleName}") }
+            finally { finished() }
+        }
     }
 
     private fun upsert(context: Context, uri: Uri, id: Long?, values: ContentValues) {
@@ -229,7 +390,8 @@ internal object TvHome {
 
 class TvHomeJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        TvHome.refresh(this) { jobFinished(params, false) }
+        if (params.jobId == TvHome.JOB_LIVE) TvHome.refreshLive(this) { jobFinished(params, false) }
+        else TvHome.refresh(this) { jobFinished(params, false) }
         return true
     }
     override fun onStopJob(params: JobParameters): Boolean = true

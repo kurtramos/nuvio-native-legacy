@@ -253,6 +253,12 @@ int  guia_canal_reproducoes(const char *id);
 int  guia_sugerir_fixar(const char *id);
 void guia_sugestao_fixar_dispensar(const char *id);
 int  guia_canais_recentes(int *indices, int max);
+// The TV's own home screen (android.c). Favourites in the order they were marked;
+// a mark that stands for a channel in a link without telling its id or address.
+int  guia_canais_favoritos(int *indices, int max);
+unsigned long long guia_canal_marca(const char *id, const char *base);
+int  guia_canal_por_marca(unsigned long long marca);   // -1 = not in the loaded list
+unsigned guia_tvhome_revisao(void);                    // changes with the list, favourites and history
 int  guia_fixar_id(const char *id, int fixar);
 int  guia_canal_epg_estado(const char *id);
 int  guia_epg_carregando(void);

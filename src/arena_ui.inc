@@ -132,6 +132,7 @@ static int toqueRolar(const PonteiroRolagem *e);   // jogosui.c (a folha registr
 
 static void arResetar(void) {
   int k;
+  arPartidaId[0] = 0;
   arAba = AR_ABA_MINHA; arModal = AR_MOD_NADA; arZona = AR_ZONA_HERO;
   arFocoAba = arFocoHero = arFocoVivo = arFocoProx = arFocoLista = arFocoModal = 0;
   arRolarY = arRolarModal = 0.0f; arLivreY = arLivreModal = 0;
@@ -284,6 +285,24 @@ static void arModalEmpilhar(int ant) {
   if (arModalPilhaN < 4) arModalPilha[arModalPilhaN++] = ant;
 }
 
+static void arAbrirCentral(const ArJogo *j);
+// The game asked from the TV's home screen: today's list, else the league's own
+// page of today and tomorrow (ESPN's day turns at midnight in the USA).
+static void arPartidaPasso(Uint32 agora) {
+  static ArJogo tmp[64];
+  if (!arPartidaId[0]) return;
+  int k = arJogoPorId(arPartidaId);
+  if (k >= 0) { ArJogo j = arJogos[k]; arPartidaId[0] = 0; arAbrirCentral(&j); return; }
+  Uint32 dt = agora - arPartidaEm;
+  if (dt > 30000u) { arPartidaId[0] = 0; return; }   // gone: the Arena stays open
+  if (dt < 3000u) return;
+  int dia = (dt / 6000u) & 1, c = 0;
+  arena_pedir_liga_dia(arPartidaLiga, dia);
+  int n = arena_liga_jogos(arPartidaLiga, dia, tmp, 64, &c);
+  for (k = 0; k < n; k++)
+    if (!strcmp(tmp[k].id, arPartidaId)) { arPartidaId[0] = 0; arAbrirCentral(&tmp[k]); return; }
+}
+
 static void arAtualizarDados(Uint32 agora) {
   int best = -1, i;
   unsigned v;
@@ -385,6 +404,8 @@ static void arAtualizarDados(Uint32 agora) {
       arMultiCarreg = c;
     }
   }
+
+  arPartidaPasso(agora);
 
   // A Central mostra o placar de agora, nao o da hora em que abriu.
   if (arModal == AR_MOD_CENTRAL) {

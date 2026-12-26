@@ -3,6 +3,7 @@
 #include "catalogo.h"
 #include "progresso.h"
 #define TVHOME_MAX 24
+#define TVHOME_CANAIS 20
 #define TVHOME_POPULAR 15   /* titles from Home after Continue watching, only in our own row */
 /* Only title identity, public artwork and playback progress cross JNI. */
 typedef struct {

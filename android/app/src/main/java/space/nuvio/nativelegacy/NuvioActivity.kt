@@ -945,6 +945,7 @@ class NuvioActivity : SDLActivity() {
 
     override fun onStop() {
         checkpoint()
+        TvHome.leaving(this)
         val ini = SystemClock.elapsedRealtime()
         try {
             val f = despedida()

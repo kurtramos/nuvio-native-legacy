@@ -8,7 +8,7 @@
 
 #define DL_URL_MAX 512
 
-typedef enum { DL_NENHUM = 0, DL_TITULO, DL_TOCAR, DL_BUSCA } DlTipo;
+typedef enum { DL_NENHUM = 0, DL_TITULO, DL_TOCAR, DL_BUSCA, DL_JOGO, DL_CANAL } DlTipo;
 
 typedef struct {
   DlTipo tipo;
@@ -18,6 +18,8 @@ typedef struct {
   int serie;            // 1 = series, 0 = movie
   int temporada, episodio;  // so em DL_TOCAR; 0 = nao pedido
   char consulta[96];    // so em DL_BUSCA (UTF-8, sem controles)
+  char esporte[16], liga[24], evento[24];   // DL_JOGO: ESPN sport, league and event
+  unsigned long long canal;                 // DL_CANAL: guia_canal_marca
   int temInicio, inicioSeg;  // ?t=<segundos> em play: abrir naquele instante
 } DeepLink;
 

@@ -385,7 +385,13 @@ Settings > This TV > Show on Android TV home (2.1, on by default): the open prof
 
 - Ours: "Show this PIN profile on Android TV home" (`AJ_TV_HOME_PIN`), off by default, chosen inside each PIN profile, not copied to other devices. An item only opens while its profile is the open one, so the PIN is never skipped (`deeplinkAbrir`).
 - Our own row also gets up to 15 titles from the first catalogue rows of that profile's Home (`cat_copiar_vitrine`, `tvhome_popular`), after Continue watching; they open the title's page. The system row never gets them. The profile page keeps them and removes only what was being watched. The wide picture is TMDB's when there is one, and never the poster repeated by the add-on (the TV would zoom into it): then the whole poster is sent.
+- Five rows, each switched on or off by the person in the TV's own channel settings (`TvHome.kt`, `row()`): Continue watching, Live now in sports, Popular, Favourite channels, Recent channels.
+- Live now in sports (`TvHomeGames.kt`, tested in `TvHomeGamesTest`): the favourite Arena leagues with ESPN data, live games first and followed teams before others, then games that start within 12 hours. Read by Kotlin itself on leaving the app and every 15 minutes with the app closed (`JOB_LIVE`); a league with nothing on is read every 3 hours. Not in it: tennis (tournaments stay "live" for days) and the leagues without ESPN data (PBA, UAAP...). "Hide score" applies. ESPN refuses a range of days (HTTP 400): one day per request. A PIN profile does not hide this row; a kids profile does.
+- Score and channel cards are drawn on the device and given to the launcher by a read-only provider (`TvHomeArt.kt`): a channel logo address can carry an IPTV key and never leaves the app.
+- Links: `nuvio-legacy://game/<sport>/<league>/<event>` opens the game's page in Legacy Arena; `nuvio-legacy://channel/<mark>` plays a channel (the mark is a hash, never the id or address). Channels are sent only after the guide was loaded in that session; otherwise the last ones of that profile stay.
 - Log: `[tvhome] sent=.. watchNext=.. row=..` (counts only). Google TV's home screen may ignore apps Google has not approved, even when the counts are right: TCL, 2026-12-26, one title sent and not shown.
+
+**TV Guide > Sports was empty (2.1):** it asked `site.api.espn.com`, which answers 403 on some networks. It now asks `site.web.api.espn.com`, the address Legacy Arena uses (`src/esportes.c`).
 
 ## 4. Bugs fixed
 

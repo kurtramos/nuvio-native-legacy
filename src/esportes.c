@@ -336,7 +336,7 @@ void esportes_pedir_times(int m,const EspLiga *l) {
   free(times);times=NULL;nTimes=0;revisao++;
   EspJob *j=calloc(1,sizeof *j);if(!j){erro=1;return;}
   j->tipo=8;j->modalidade=m;j->liga=*l;
-  snprintf(j->url,sizeof j->url,"https://site.api.espn.com/apis/site/v2/sports/%s/%s/teams?limit=%d&lang=%s",esportes_modalidade(m)->id,l->id,ESP_MAX_TIMES,idioma_iso(ajustes_idioma()));
+  snprintf(j->url,sizeof j->url,"https://site.web.api.espn.com/apis/site/v2/sports/%s/%s/teams?limit=%d&lang=%s",esportes_modalidade(m)->id,l->id,ESP_MAX_TIMES,idioma_iso(ajustes_idioma()));
   snprintf(j->arquivo,sizeof j->arquivo,"esportes-times-cache.json");agendar(j);
 }
 int esportes_times_n(void){return nTimes;}
@@ -346,7 +346,7 @@ void esportes_pedir_ligas(int m, int atualizar) {
   EspJob *j = calloc(1, sizeof *j); if (!j) { erro = 1; return; }
   j->tipo = 1; j->modalidade = m; j->atualizar = atualizar;
   snprintf(j->idioma,sizeof j->idioma,"%s",idioma_iso(ajustes_idioma()));
-  snprintf(j->url, sizeof j->url, "https://site.api.espn.com/apis/site/v2/leagues/dropdown?lang=%s&region=us&sport=%s",j->idioma,esportes_modalidade(m)->id);
+  snprintf(j->url, sizeof j->url, "https://site.web.api.espn.com/apis/site/v2/leagues/dropdown?lang=%s&region=us&sport=%s",j->idioma,esportes_modalidade(m)->id);
   snprintf(j->arquivo, sizeof j->arquivo, "esportes-ligas-%s.json", esportes_modalidade(m)->id);
   free(ligas); ligas = NULL; nLigas = 0; revisao++; agendar(j);
 }
@@ -375,14 +375,14 @@ void esportes_pedir_eventos(int m, const EspLiga *l, int atualizar) {
   fprintf(stderr,"[esportes] abrir liga=%s cache=%s itens=%d atualizar=%d\n",l->id,nEventos?"visivel":"ausente",nEventos,atualizar);
   j->tipo = 2; j->modalidade = m; j->atualizar = atualizar; j->liga = *l;
   snprintf(j->idioma,sizeof j->idioma,"%s",idioma_iso(ajustes_idioma()));
-  snprintf(j->url, sizeof j->url, "https://site.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?limit=%d&lang=%s", esportes_modalidade(m)->id, l->id, ESP_MAX_EVENTOS,j->idioma);
+  snprintf(j->url, sizeof j->url, "https://site.web.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?limit=%d&lang=%s", esportes_modalidade(m)->id, l->id, ESP_MAX_EVENTOS,j->idioma);
   snprintf(j->arquivo, sizeof j->arquivo, "esportes-eventos-cache.json");
   /* A quick Back/reopen can interrupt date expansion. Resume that snapshot
    * instead of replacing visible games with an empty default scoreboard. */
   if(!atualizar && cache && cache->dia>0 && cache->dia<=7 && cache->instante && time(NULL)-cache->instante<60) {
     j->dia=cache->dia;char dia[16];struct tm tm;time_t t=time(NULL)+(j->dia-1)*86400;
     gmtime_r(&t,&tm);strftime(dia,sizeof dia,"%Y%m%d",&tm);
-    snprintf(j->url,sizeof j->url,"https://site.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?dates=%s&limit=%d&lang=%s",esportes_modalidade(m)->id,l->id,dia,ESP_MAX_EVENTOS,j->idioma);
+    snprintf(j->url,sizeof j->url,"https://site.web.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?dates=%s&limit=%d&lang=%s",esportes_modalidade(m)->id,l->id,dia,ESP_MAX_EVENTOS,j->idioma);
   }
   agendar(j);
 }
@@ -441,7 +441,7 @@ void esportes_passo(void) {
             *proximo=*j; proximo->ligas=NULL; proximo->eventos=NULL; proximo->n=0; proximo->dia++;
             char dia[16]; struct tm tm; time_t t=time(NULL)+(proximo->dia-1)*86400;
             gmtime_r(&t,&tm); strftime(dia,sizeof dia,"%Y%m%d",&tm);
-            snprintf(proximo->url,sizeof proximo->url,"https://site.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?dates=%s&limit=%d&lang=%s",esportes_modalidade(j->modalidade)->id,j->liga.id,dia,ESP_MAX_EVENTOS,j->idioma);
+            snprintf(proximo->url,sizeof proximo->url,"https://site.web.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?dates=%s&limit=%d&lang=%s",esportes_modalidade(j->modalidade)->id,j->liga.id,dia,ESP_MAX_EVENTOS,j->idioma);
             soltar(fila); fila=proximo;
           }
         }
@@ -466,7 +466,7 @@ void esportes_noticias_pedir(int atualizar) {
 static EspJob *noticiasJob(void) {
   EspJob *j=calloc(1,sizeof *j);if(!j){noticiasEstado=-1;noticiasPedido=0;return NULL;}
   j->tipo=7;j->geracao=geracao;j->perfil=perfil;j->atualizar=noticiasPedido==2;noticiasPedido=0;
-  snprintf(j->url,sizeof j->url,"https://site.api.espn.com/apis/site/v2/sports/soccer/all/news?limit=%d&lang=%s",ESP_MAX_NOTICIAS,idioma_iso(ajustes_idioma()));
+  snprintf(j->url,sizeof j->url,"https://site.web.api.espn.com/apis/site/v2/sports/soccer/all/news?limit=%d&lang=%s",ESP_MAX_NOTICIAS,idioma_iso(ajustes_idioma()));
   snprintf(j->arquivo,sizeof j->arquivo,"esportes-noticias-cache.json");return j;
 }
 int esportes_noticias_n(void){return nNoticias;}
@@ -480,7 +480,7 @@ static EspJob *classifJob(void) {
   j->tipo = 10; j->geracao = classifGeracao; j->perfil = perfil;
   j->modalidade = classifModalidade;
   snprintf(j->liga.id, sizeof j->liga.id, "%s", classifLiga);
-  snprintf(j->url, sizeof j->url, "https://site.api.espn.com/apis/v2/sports/%s/%s/standings?lang=%s",
+  snprintf(j->url, sizeof j->url, "https://site.web.api.espn.com/apis/v2/sports/%s/%s/standings?lang=%s",
            mod->id, classifLiga, idioma_iso(classifIdioma));
   snprintf(j->arquivo, sizeof j->arquivo, "esportes-classif-cache.json");
   classifPedido = 0;
@@ -513,7 +513,7 @@ static EspJob *statsJob(void) {
   j->modalidade = statsModalidade;
   snprintf(j->liga.id, sizeof j->liga.id, "%s", statsLiga);
   snprintf(j->time, sizeof j->time, "%s", statsEventoId);
-  snprintf(j->url, sizeof j->url, "https://site.api.espn.com/apis/site/v2/sports/%s/%s/summary?event=%s&lang=%s",
+  snprintf(j->url, sizeof j->url, "https://site.web.api.espn.com/apis/site/v2/sports/%s/%s/summary?event=%s&lang=%s",
            mod->id, statsLiga, statsEventoId, idioma_iso(statsIdioma));
   snprintf(j->arquivo, sizeof j->arquivo, "esportes-resumo-cache.json");
   statsPedido = 0;
@@ -579,14 +579,14 @@ void esportes_pedir_favoritos(int atualizar) {
 static void urlFavorito(EspJob *j) {
   const char *mod=esportes_modalidade(j->modalidade)->id;
   if(j->tipo==9) {
-    snprintf(j->url,sizeof j->url,"https://site.api.espn.com/apis/site/v2/sports/%s/%s/summary?event=%s&lang=%s",mod,j->liga.id,j->time,j->idioma);
+    snprintf(j->url,sizeof j->url,"https://site.web.api.espn.com/apis/site/v2/sports/%s/%s/summary?event=%s&lang=%s",mod,j->liga.id,j->time,j->idioma);
   } else if(j->tipo==3) {
-    snprintf(j->url,sizeof j->url,"https://site.api.espn.com/apis/site/v2/sports/%s/%s/teams/%s/schedule?fixture=true&lang=%s",mod,!strcmp(mod,"soccer")?"all":j->liga.id,j->time,j->idioma);
+    snprintf(j->url,sizeof j->url,"https://site.web.api.espn.com/apis/site/v2/sports/%s/%s/teams/%s/schedule?fixture=true&lang=%s",mod,!strcmp(mod,"soccer")?"all":j->liga.id,j->time,j->idioma);
   } else if(j->dia) {
     time_t t=time(NULL)+(j->dia-1)*86400;struct tm tm;char dia[16];
     gmtime_r(&t,&tm);strftime(dia,sizeof dia,"%Y%m%d",&tm);
-    snprintf(j->url,sizeof j->url,"https://site.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?dates=%s&limit=%d&lang=%s",mod,j->liga.id,dia,ESP_MAX_EVENTOS,j->idioma);
-  } else snprintf(j->url,sizeof j->url,"https://site.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?limit=%d&lang=%s",mod,j->liga.id,ESP_MAX_EVENTOS,j->idioma);
+    snprintf(j->url,sizeof j->url,"https://site.web.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?dates=%s&limit=%d&lang=%s",mod,j->liga.id,dia,ESP_MAX_EVENTOS,j->idioma);
+  } else snprintf(j->url,sizeof j->url,"https://site.web.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?limit=%d&lang=%s",mod,j->liga.id,ESP_MAX_EVENTOS,j->idioma);
 }
 static EspJob *proximoFavorito(void) {
   while(favoritoAtivo && favoritoCursor<nFavoritos+nJogosSeguidos) {
@@ -777,12 +777,12 @@ static EspJob *catalogoJob(void) {
     j->tipo=6;j->indice=k;j->modalidade=catalogo[k].modalidade;j->liga=catalogo[k].liga;j->dia=r->dia;
     snprintf(j->arquivo,sizeof j->arquivo,"esportes-fileira-%d.json",slot);
     char data[24]="";if(j->dia){struct tm tm;time_t t=time(NULL)+(j->dia-1)*86400;gmtime_r(&t,&tm);strftime(data,sizeof data,"&dates=%Y%m%d",&tm);}
-    snprintf(j->url,sizeof j->url,"https://site.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?limit=%d&lang=%s%s",esportes_modalidade(j->modalidade)->id,j->liga.id,ESP_MAX_EVENTOS,idioma_iso(catalogoIdioma),data);
+    snprintf(j->url,sizeof j->url,"https://site.web.api.espn.com/apis/site/v2/sports/%s/%s/scoreboard?limit=%d&lang=%s%s",esportes_modalidade(j->modalidade)->id,j->liga.id,ESP_MAX_EVENTOS,idioma_iso(catalogoIdioma),data);
   } else {
     if(m==esportes_modalidades_n())return NULL;
     j=calloc(1,sizeof *j);if(!j)return NULL;
     j->tipo=5;j->modalidade=m;
-    snprintf(j->url,sizeof j->url,"https://site.api.espn.com/apis/site/v2/leagues/dropdown?lang=%s&region=us&sport=%s",idioma_iso(catalogoIdioma),esportes_modalidade(m)->id);
+    snprintf(j->url,sizeof j->url,"https://site.web.api.espn.com/apis/site/v2/leagues/dropdown?lang=%s&region=us&sport=%s",idioma_iso(catalogoIdioma),esportes_modalidade(m)->id);
     snprintf(j->arquivo,sizeof j->arquivo,"esportes-ligas-%s.json",esportes_modalidade(m)->id);
   }
   j->geracao=catalogoGeracao;j->perfil=perfil;j->atualizar=catalogoAtualizar;return j;

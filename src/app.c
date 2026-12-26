@@ -7439,6 +7439,42 @@ static int spotPode(void) {
 #ifdef NV_ANDROID
 static DeepLink tvHomePending;
 #endif
+#ifdef NV_ANDROID
+// A game or a channel picked on the TV's home screen.
+static unsigned long long tvCanalMarca;
+static Uint32 tvCanalEm;
+static int tvCanalTocar(void) {
+  const char *id, *nome, *base;
+  CatItem it;
+  int i = guia_canal_por_marca(tvCanalMarca);
+  if (i < 0 || !guia_canal_campos(i, &id, &nome, NULL, NULL, &base) || !guia_item_do_canal(id, nome, base, &it)) return 0;
+  tvCanalMarca = 0;
+  tocarCanal(&it);
+  return 1;
+}
+static void tvHomeAbrir(const DeepLink *d) {
+  if (player_aberto() || player_retido()) player_encerrar();
+  if (detail_aberto()) detail_fechar_seco();
+  if (menu_aberto()) menu_fechar();
+  if (d->tipo == DL_JOGO) {
+    int l = ar_liga_por_slug(d->esporte, d->liga);
+    if (tela != TELA_JOGOS) trocarTela(TELA_JOGOS);
+    menu_definir_destino(MENU_JOGOS);
+    if (l >= 0) jogosui_abrir_partida(l, d->evento);
+    return;
+  }
+  tvCanalMarca = d->canal; tvCanalEm = SDL_GetTicks();
+  guia_preparar_busca();                       // the list saved on this device
+  if (!tvCanalTocar() && appLiveTvPermitida()) trocarTela(TELA_GUIA);   // loads it; tvCanalPasso plays
+}
+static void tvCanalPasso(void) {
+  if (!tvCanalMarca) return;
+  // The guide may still be opening; after that, another page = the person went elsewhere.
+  if (player_aberto() || (tela != TELA_GUIA && SDL_GetTicks() - tvCanalEm > 5000u)) { tvCanalMarca = 0; return; }
+  if (tvCanalTocar()) return;
+  if (SDL_GetTicks() - tvCanalEm > 30000u) { tvCanalMarca = 0; glem_aviso_curto(i18n("Este canal não está nas listas desta TV.")); }
+}
+#endif
 static void deeplinkAbrir(const DeepLink *d) {
   int k = -1, i;
 #ifdef NV_ANDROID
@@ -7454,6 +7490,7 @@ static void deeplinkAbrir(const DeepLink *d) {
       return;
     tvHomePending = *d;
   }
+  if (d->tipo == DL_JOGO || d->tipo == DL_CANAL) { tvHomePending.tipo = DL_NENHUM; tvHomeAbrir(d); return; }
 #endif
   farolPendCancelar();
   cwTocarT = cwTocarE = 0; cwEspera = 0;
@@ -12285,6 +12322,9 @@ void app_atualizar(float dt, Uint32 agora) {
       ilhacart_dispensar(qual);
     } else if (o == ILHA_PEDIU_DEPOIS) ilhacart_adiar(qual);
   }
+#ifdef NV_ANDROID
+  tvCanalPasso();
+#endif
   { DeepLink dl;
     if (tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL &&
         !desc_titulo_buscando() && deeplink_pegar(&dl)) deeplinkAbrir(&dl); }

@@ -1002,7 +1002,9 @@ static void favLer(void) {
   if (t) { favLerTexto(t); free(t); favLegado = nFav > 0; }
 }
 
+static unsigned tvHomeRev;   // favourites or history changed (guia_tvhome_revisao)
 static void favGravar(void) {
+  tvHomeRev++;
   char buf[G_MAX_FAV * 110]; size_t n = 0;
   for (int i = 0; i < nFav && n + 110 < sizeof buf; i++)
     n += (size_t)snprintf(buf + n, sizeof buf - n, "%s\t%s\n", fav[i].chave, fav[i].id);
@@ -9738,6 +9740,7 @@ static void histLer(void) {
 }
 
 static void histGravar(void) {
+  tvHomeRev++;
   char buf[G_MAX_HIST * 140];
   size_t n = 0;
   for (int i = 0; i < nHist && n + 140 < sizeof buf; i++)
@@ -9840,6 +9843,35 @@ int guia_canais_recentes(int *indices, int max) {
   }
   return out;
 }
+
+int guia_canais_favoritos(int *indices, int max) {
+  int out = 0;
+  if (!indices || max < 1) return 0;
+  if (!favLido) { favLer(); favAplicar(); }
+  for (int i = 0; i < nFav && out < max; i++)
+    for (int j = 0; j < nCanais; j++) {
+      if (strcmp(canais[j].id, fav[i].id) || (fav[i].chave[0] && strcmp(chaveDo(&canais[j]), fav[i].chave))) continue;
+      int r = varianteRaiz(j), dup = 0;
+      if (!fonteAtiva(canais[r].fonte) || categoriaOculta(canais[r].cat) || !gLiberado(&canais[r])) continue;
+      for (int k = 0; k < out; k++) if (indices[k] == r) { dup = 1; break; }
+      if (!dup) indices[out++] = r;
+      break;
+    }
+  return out;
+}
+unsigned long long guia_canal_marca(const char *id, const char *base) {
+  unsigned long long h = 1469598103934665603ull;
+  for (const char *p = id ? id : ""; *p; p++) h = (h ^ (unsigned char)*p) * 1099511628211ull;
+  h = (h ^ 9) * 1099511628211ull;
+  for (const char *p = base ? base : ""; *p; p++) h = (h ^ (unsigned char)*p) * 1099511628211ull;
+  return h ? h : 1;
+}
+int guia_canal_por_marca(unsigned long long marca) {
+  for (int i = 0; i < nCanais; i++)
+    if (guia_canal_marca(canais[i].id, canais[i].base) == marca) return i;
+  return -1;
+}
+unsigned guia_tvhome_revisao(void) { return canaisRevisao * 31u + tvHomeRev; }
 
 int guia_fixar_id(const char *id, int fixar) {
   if (!id || !id[0]) return 0;

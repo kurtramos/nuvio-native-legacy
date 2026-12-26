@@ -99,6 +99,18 @@ static int segmentos(const char *path, size_t pn, const char **seg, size_t *len,
   return n;
 }
 
+// Letters, digits, '.', '-' and '_' only, and it must fit.
+static int palavra(const char *s, size_t n, char *dst, size_t cap) {
+  if (n < 1 || n >= cap) return 0;
+  for (size_t i = 0; i < n; i++) {
+    char c = s[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return 0;
+    dst[i] = c;
+  }
+  dst[n] = 0;
+  return 1;
+}
+
 int deeplink_parse(const char *url, DeepLink *o) {
   const char *seg[6], *query, *fim, *p;
   size_t len[6], pn;
@@ -150,6 +162,26 @@ int deeplink_parse(const char *url, DeepLink *o) {
   if (nativo && len[0] == 6 && !strncmp(seg[0], "search", 6)) {
     if (n != 1 || !consultaDe(query, o)) goto lixo;
     o->tipo = DL_BUSCA;
+    return 1;
+  }
+  if (nativo && len[0] == 4 && !strncmp(seg[0], "game", 4)) {
+    // nuvio-legacy://game/{sport}/{league}/{event}: a game of the TV home row
+    if (n != 4 || !palavra(seg[1], len[1], o->esporte, sizeof o->esporte) ||
+        !palavra(seg[2], len[2], o->liga, sizeof o->liga) ||
+        !palavra(seg[3], len[3], o->evento, sizeof o->evento)) goto lixo;
+    o->tipo = DL_JOGO;
+    return 1;
+  }
+  if (nativo && len[0] == 7 && !strncmp(seg[0], "channel", 7)) {
+    // nuvio-legacy://channel/{16 hex}: a mark, never the channel's id or address
+    if (n != 2 || len[1] != 16) goto lixo;
+    for (size_t i = 0; i < 16; i++) {
+      int v = hex(seg[1][i]);
+      if (v < 0) goto lixo;
+      o->canal = o->canal << 4 | (unsigned)v;
+    }
+    if (!o->canal) goto lixo;
+    o->tipo = DL_CANAL;
     return 1;
   }
   if (nativo ? (len[0] == 4 && !strncmp(seg[0], "meta", 4)) : (len[0] == 6 && !strncmp(seg[0], "detail", 6))) {

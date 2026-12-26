@@ -5,6 +5,9 @@
 #include "queda.h"
 #include "layout.h"
 #include "tvhome.h"
+#include "guia.h"
+#include "arena.h"
+#include "idioma.h"
 #include "ajustes.h"
 #include "perfis.h"
 #include "admin.h"
@@ -941,8 +944,60 @@ void android_quadro(void) { __atomic_add_fetch(&quadrosFeitos, 1, __ATOMIC_RELAX
 // o filme tocando, quase sempre para achar o mesmo texto. O minuto cobre a estreia que chega.
 typedef struct {
   int profile, minimo, concluido, proximo, idioma;
-  unsigned prog, bloco, itens, eps, epsGer, futuros, minuto;
+  unsigned prog, bloco, itens, eps, epsGer, futuros, minuto, guia, arena;
 } TvHomeChave;
+// The leagues, teams and score setting the sports row is made of.
+static unsigned tvHomeArena(void) {
+  unsigned h = 5381u + (unsigned)ajustes_arena_esconder_placar();
+  ArSeguido s[24];
+  int n = arena_seguidos(s, 24);
+  for (int i = 0; i < ar_ligas_n(); i++) h = h * 33u + (unsigned)arena_liga_favorita(i);
+  for (int i = 0; i < n; i++) for (const char *p = s[i].chave; *p; p++) h = h * 33u + (unsigned char)*p;
+  return h;
+}
+static void tvHomeCanais(Jsw *w, const char *chave, int (*lista)(int *, int)) {
+  int idx[TVHOME_CANAIS], n = lista(idx, TVHOME_CANAIS);
+  jsw_chave(w, chave); jsw_arr_ini(w);
+  for (int i = 0; i < n; i++) {
+    const char *id, *nome, *logo, *base;
+    char marca[24];
+    if (!guia_canal_campos(idx[i], &id, &nome, &logo, NULL, &base)) continue;
+    snprintf(marca, sizeof marca, "%016llx", guia_canal_marca(id, base));
+    jsw_obj_ini(w);
+    jsw_cs(w, "id", marca); jsw_cs(w, "title", nome); jsw_cs(w, "logo", logo ? logo : "");
+    jsw_obj_fim(w);
+  }
+  jsw_arr_fim(w);
+}
+// Kotlin reads the scores itself (also with the app closed): here only which
+// leagues and teams. Tennis tournaments stay "live" for two weeks: not here.
+static void tvHomeEsportes(Jsw *w) {
+  ArSeguido s[24];
+  int n = arena_seguidos(s, 24);
+  jsw_chave(w, "sports"); jsw_obj_ini(w);
+  jsw_cb(w, "hideScore", ajustes_arena_esconder_placar());
+  jsw_cs(w, "live", i18n("AO VIVO"));
+  jsw_chave(w, "leagues"); jsw_arr_ini(w);
+  for (int i = 0; i < ar_ligas_n(); i++) {
+    const ArLigaInfo *l = ar_liga_info(i);
+    if (!l || l->fonte != AR_FONTE_ESPN || l->esp == JG_ESP_TENIS || !arena_liga_favorita(i)) continue;
+    jsw_obj_ini(w);
+    jsw_cs(w, "sport", l->esporte); jsw_cs(w, "league", l->liga); jsw_cs(w, "name", l->nome);
+    jsw_obj_fim(w);
+  }
+  jsw_arr_fim(w);
+  jsw_chave(w, "teams"); jsw_arr_ini(w);
+  for (int i = 0; i < n; i++) {   // kept as "<league number>:<team>"; sent as "nba:9"
+    const ArLigaInfo *l = ar_liga_info(s[i].ligaIdx);
+    const char *id = strchr(s[i].chave, ':');
+    char chave[96];
+    if (!l || !id) continue;
+    snprintf(chave, sizeof chave, "%s%s", l->liga, id);
+    jsw_obj_ini(w); jsw_cs(w, "key", chave); jsw_obj_fim(w);
+  }
+  jsw_arr_fim(w);
+  jsw_obj_fim(w);
+}
 static TvHomeChave tvHomeChave(int profile, Uint32 now) {
   TvHomeChave k;
   memset(&k, 0, sizeof k);
@@ -951,6 +1006,7 @@ static TvHomeChave tvHomeChave(int profile, Uint32 now) {
   k.prog = prog_revisao(); k.bloco = cat_revisao(); k.itens = cat_revisao_itens();
   k.eps = cat_versao_episodios(); k.epsGer = cat_geracao_episodios(); k.futuros = cwo_revisao();
   k.minuto = now / 60000u;
+  k.guia = guia_tvhome_revisao(); k.arena = tvHomeArena();
   return k;
 }
 static void tvHomeAtualizar(int ready, int forcar) {
@@ -1032,7 +1088,20 @@ static void tvHomeAtualizar(int ready, int forcar) {
     jsw_ci(&w, "duration", v->durationMs); jsw_ci(&w, "watched", v->watchedMs);
     jsw_obj_fim(&w);
   }
-  jsw_arr_fim(&w); jsw_obj_fim(&w);
+  jsw_arr_fim(&w);
+  jsw_chave(&w, "rows"); jsw_obj_ini(&w);
+  jsw_cs(&w, "nuvio", i18n("Continuar assistindo")); jsw_cs(&w, "live", i18n("Esportes ao vivo agora"));
+  jsw_cs(&w, "popular", i18n("Populares")); jsw_cs(&w, "fav", i18n("Canais favoritos"));
+  jsw_cs(&w, "recent", i18n("Canais recentes"));
+  jsw_obj_fim(&w);
+  // Without a loaded guide nothing is said about channels: Kotlin keeps this profile's.
+  if (profile && guia_canal_regra_campos(0, NULL, NULL, NULL, NULL, NULL)) {
+    tvHomeCanais(&w, "fav", guia_canais_favoritos);
+    tvHomeCanais(&w, "recent", guia_canais_recentes);
+  }
+  // Games are nobody's history: a PIN does not hide them; a kids profile does.
+  if (ready && sessao_logada() && ajustes_tv_home() && !perfil_infantil_ativo()) tvHomeEsportes(&w);
+  jsw_obj_fim(&w);
   const char *json = jsw_texto_final(&w);
   if (json && (!previous || strcmp(previous, json))) {
     jmethodID method = (*env)->GetMethodID(env, cls, "tvHomePublish", "(Ljava/lang/String;)V");

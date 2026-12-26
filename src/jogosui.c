@@ -214,6 +214,9 @@ static Uint32  esperaEntradaAte;
 // ainda chegando (troca de perfil), le de novo quando ela crescer.
 static unsigned versaoJogos;
 
+static char   arPartidaId[24];   // jogosui_abrir_partida
+static int    arPartidaLiga;
+static Uint32 arPartidaEm;
 static void arResetar(void);
 static void arIrAddons(void);   // arena_ui.inc: a aba Add-ons da Arena
 void jogosui_abrir(void) {
@@ -238,6 +241,10 @@ void jogosui_abrir(void) {
   jogos_abrir();
   arResetar();
   arena_abrir();
+}
+void jogosui_abrir_partida(int ligaIdx, const char *eventoId) {
+  arPartidaLiga = ligaIdx; arPartidaEm = SDL_GetTicks();
+  snprintf(arPartidaId, sizeof arPartidaId, "%s", eventoId ? eventoId : "");
 }
 void jogosui_fechar(void) { arena_fechar(); }
 // A volta dos Ajustes abertos pela engrenagem desta aba: a aba volta como estava
