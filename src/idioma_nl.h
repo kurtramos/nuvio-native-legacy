@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Dit bestand heeft geen Dolby Vision. Afspelen in HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Dit bestand vraagt meer internet dan de tv nu heeft."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Dit veld hoort bij een andere dienst. Kies de dienst bij Eigen posters."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Deze zender is vergrendeld en ging niet open. Laad de gids opnieuw of kies een andere zender."),
   T("Este canal não está nas listas desta TV.", "Deze zender staat niet in de lijsten van deze tv."),
   T("Este canal não tem gravação deste programa", "Deze zender heeft geen opname van dit programma"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Deze zender moet eerst spelen: open hem en voeg hem opnieuw toe."),

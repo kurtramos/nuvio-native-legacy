@@ -9333,7 +9333,9 @@ void player_atualizar(float dt, Uint32 agora) {
   if (comVideo && !avisouAudio && video_audio_nao_suportado()) {
     avisouAudio = 1;
     snprintf(toastTexto, sizeof toastTexto, "%s",
-             i18n("Esta TV não toca o áudio desta fonte. Troque a fonte ou o áudio."));
+             i18n(video_audio_nao_suportado() == 2 && ehCanal()
+                      ? "Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal."
+                      : "Esta TV não toca o áudio desta fonte. Troque a fonte ou o áudio."));
     snprintf(toastIcone, sizeof toastIcone, "aj_triangle-alert"); toastCor = 1;
     toastAte = agora + 6000;
   }

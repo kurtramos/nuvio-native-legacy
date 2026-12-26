@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Файлът няма Dolby Vision. Пускаме в HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Този файл иска повече интернет, отколкото телевизорът има сега."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Това поле е за друга услуга. Изберете услугата в „Собствени плакати“."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Този канал е заключен и не се отвори. Презаредете справочника или изберете друг канал."),
   T("Este canal não está nas listas desta TV.", "Този канал не е в списъците на този ТВ."),
   T("Este canal não tem gravação deste programa", "Този канал няма запис за това предаване"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Този канал трябва първо да се пусне: отворете го и го добавете отново."),

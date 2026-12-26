@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "В файле нет Dolby Vision. Воспроизводим в HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Этому файлу нужно больше интернета, чем есть у ТВ сейчас."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Это поле относится к другому сервису. Выберите сервис в «Пользовательские постеры»."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Этот канал заблокирован и не открылся. Обновите телегид или выберите другой канал."),
   T("Este canal não está nas listas desta TV.", "Этого канала нет в списках этого ТВ."),
   T("Este canal não tem gravação deste programa", "У этого канала нет записи этой передачи"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Этот канал должен сначала запуститься: откройте его и добавьте снова."),

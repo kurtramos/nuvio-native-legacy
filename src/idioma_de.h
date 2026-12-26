@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Diese Datei hat kein Dolby Vision. Wiedergabe in HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Diese Datei braucht mehr Internet, als der Fernseher gerade hat."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Dieses Feld gehört zu einem anderen Dienst. Wähle den Dienst unter Eigene Poster."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Dieser Sender ist gesperrt und ließ sich nicht öffnen. Lade den Guide neu oder wähle einen anderen Sender."),
   T("Este canal não está nas listas desta TV.", "Dieser Sender ist nicht in den Listen dieses Fernsehers."),
   T("Este canal não tem gravação deste programa", "Dieser Sender hat keine Aufnahme für diese Sendung"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Dieser Sender muss zuerst laufen: öffne ihn und füge ihn erneut hinzu."),

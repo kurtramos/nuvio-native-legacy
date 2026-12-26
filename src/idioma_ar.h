@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "هذا الملف بلا Dolby Vision. يُشغَّل بـHDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "هذا الملف يحتاج إنترنت أسرع مما يملكه التلفاز الآن."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "هذا الحقل يخص خدمة أخرى. اختر الخدمة في الملصقات المخصصة."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "هذه القناة مقفلة ولم تُفتح. أعد تحميل الدليل أو اختر قناة أخرى."),
   T("Este canal não está nas listas desta TV.", "هذه القناة غير موجودة في قوائم هذا التلفاز."),
   T("Este canal não tem gravação deste programa", "لا تتوفر إعادة لهذا البرنامج على هذه القناة"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "يجب تشغيل هذه القناة أولًا: افتحها ثم أضفها مرة أخرى."),

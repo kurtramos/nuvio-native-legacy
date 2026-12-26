@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "File ini tidak punya Dolby Vision. Memutar dalam HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Berkas ini butuh internet lebih dari yang TV punya sekarang."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Kolom ini milik layanan lain. Pilih layanan di Poster kustom."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Saluran ini terkunci dan tidak terbuka. Muat ulang panduan atau pilih saluran lain."),
   T("Este canal não está nas listas desta TV.", "Saluran ini tidak ada di daftar TV ini."),
   T("Este canal não tem gravação deste programa", "Saluran ini tidak memiliki rekaman acara ini"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Saluran ini harus diputar dulu: buka lalu tambahkan lagi."),

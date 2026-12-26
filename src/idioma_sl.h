@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Ta datoteka nima Dolby Vision. Predvajamo v HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Ta datoteka zahteva več interneta, kot ga ima TV zdaj."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "To polje spada k drugi storitvi. Storitev izberite v »Lastni plakati«."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Ta kanal je zaklenjen in se ni odprl. Znova naložite spored ali izberite drug kanal."),
   T("Este canal não está nas listas desta TV.", "Tega kanala ni na seznamih tega TV."),
   T("Este canal não tem gravação deste programa", "Ta kanal nima posnetka te oddaje"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Ta kanal se mora najprej predvajati: odprite ga in ga znova dodajte."),

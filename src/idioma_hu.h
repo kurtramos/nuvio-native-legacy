@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Ebben a fájlban nincs Dolby Vision. Lejátszás HDR10-ben."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Ez a fájl több internetet kér, mint amennyi a TV-nek most van."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Ez a mező egy másik szolgáltatásé. Válaszd ki a szolgáltatást itt: „Egyéni plakátok”."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Ez a csatorna zárolt, és nem nyílt meg. Töltsd újra a műsorújságot, vagy válassz másik csatornát."),
   T("Este canal não está nas listas desta TV.", "Ez a csatorna nincs a TV listáiban."),
   T("Este canal não tem gravação deste programa", "Ennek a csatornának nincs felvétele erről a műsorról"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Ennek a csatornának előbb le kell játszódnia: nyisd meg, és add hozzá újra."),

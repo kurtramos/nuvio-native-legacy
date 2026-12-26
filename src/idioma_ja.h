@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "このファイルには Dolby Vision がありません。HDR10 で再生します。"),
   T("Este arquivo pede mais internet do que a TV tem agora.", "このファイルは今のテレビの回線では足りません。"),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "この項目は別のサービス用です。「カスタムポスター」でサービスを選んでください。"),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "このチャンネルはロックされているため開けませんでした。番組表を再読み込みするか、別のチャンネルを選んでください。"),
   T("Este canal não está nas listas desta TV.", "このチャンネルはこのテレビのリストにありません。"),
   T("Este canal não tem gravação deste programa", "このチャンネルにはこの番組の録画がありません"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "このチャンネルは先に再生する必要があります。開いてからもう一度追加してください。"),

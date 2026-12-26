@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Tento súbor nemá Dolby Vision. Prehrávame v HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Tento súbor potrebuje viac internetu, než TV teraz má."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Toto pole patrí inej službe. Službu vyberte v „Vlastné plagáty“."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Tento kanál je uzamknutý a neotvoril sa. Obnovte sprievodcu alebo vyberte iný kanál."),
   T("Este canal não está nas listas desta TV.", "Tento kanál nie je v zoznamoch tejto TV."),
   T("Este canal não tem gravação deste programa", "Tento kanál nemá záznam tohto programu"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Tento kanál sa musí najprv prehrať: otvorte ho a pridajte znova."),

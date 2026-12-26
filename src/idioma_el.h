@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Αυτό το αρχείο δεν έχει Dolby Vision. Αναπαραγωγή σε HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Αυτό το αρχείο ζητά περισσότερο ίντερνετ απ' όσο έχει η TV τώρα."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Αυτό το πεδίο ανήκει σε άλλη υπηρεσία. Επιλέξτε υπηρεσία στο «Προσαρμοσμένες αφίσες»."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Αυτό το κανάλι είναι κλειδωμένο και δεν άνοιξε. Φορτώστε ξανά τον οδηγό ή επιλέξτε άλλο κανάλι."),
   T("Este canal não está nas listas desta TV.", "Αυτό το κανάλι δεν υπάρχει στις λίστες αυτής της τηλεόρασης."),
   T("Este canal não tem gravação deste programa", "Αυτό το κανάλι δεν έχει εγγραφή για αυτό το πρόγραμμα"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Αυτό το κανάλι πρέπει πρώτα να παίξει: ανοίξτε το και προσθέστε το ξανά."),

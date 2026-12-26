@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Tệp này không có Dolby Vision. Đang phát ở HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Tệp này cần nhiều mạng hơn TV hiện có."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Trường này thuộc dịch vụ khác. Hãy chọn dịch vụ trong Áp phích tùy chỉnh."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Kênh này bị khóa và không mở được. Hãy tải lại lịch chiếu hoặc chọn kênh khác."),
   T("Este canal não está nas listas desta TV.", "Kênh này không có trong danh sách của TV này."),
   T("Este canal não tem gravação deste programa", "Kênh này không có bản ghi của chương trình này"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Kênh này cần phát trước: hãy mở kênh rồi thêm lại."),

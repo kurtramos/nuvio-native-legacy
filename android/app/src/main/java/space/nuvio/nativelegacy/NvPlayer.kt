@@ -3687,12 +3687,14 @@ object NvPlayer {
         val l = ArrayList<Pair<Tracks.Group, Int>>()
         val deFora = ArrayList<Pair<Tracks.Group, Int>>()
         var temAudio = false
+        var trancado = false   // ClearKey sem chave (ou outro DRM): nao e falta de decoder
         for (g in tracks.groups) {
             for (i in 0 until g.length) {
                 if (g.type == C.TRACK_TYPE_AUDIO && ordinalDoador(g.getTrackFormat(i)) != null) {
                     if (g.isTrackSupported(i) && deFora.size < FAIXAS_MAX) deFora.add(g to i)
                 } else if (g.type == C.TRACK_TYPE_AUDIO) {
                     temAudio = true
+                    if (g.getTrackSupport(i) == C.FORMAT_UNSUPPORTED_DRM) trancado = true
                     if (g.isTrackSupported(i) && a.size < FAIXAS_MAX) a.add(g to i)
                 } else if (g.type == C.TRACK_TYPE_TEXT && g.isTrackSupported(i) && l.size < FAIXAS_MAX) {
                     l.add(g to i)
@@ -3700,7 +3702,7 @@ object NvPlayer {
             }
         }
         // Audio no arquivo e nenhum com decoder: o video segue mudo e o C avisa.
-        if (temAudio && a.isEmpty() && !avisouSemAudio) { avisouSemAudio = true; ev(EV_AUDIO_SEM_DECODER) }
+        if (temAudio && a.isEmpty() && !avisouSemAudio) { avisouSemAudio = true; ev(EV_AUDIO_SEM_DECODER, if (trancado) 1 else 0) }
 
         val sig = StringBuilder()
         for ((g, i) in a) sig.append('a').append(idProprio(g.getTrackFormat(i))).append(g.getTrackFormat(i).language).append(';')

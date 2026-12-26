@@ -1898,7 +1898,7 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeEvento(JNIEn
       break;
     case EV_PRIMEIRO_QUADRO: marco("video: primeiro quadro (android)"); primeiroQuadro = 1; break;
     case EV_SUPERFICIE_ESTAVEL: superficieEstavel = 1; break;
-    case EV_AUDIO_SEM_DECODER: semDecoderAudio = 1;
+    case EV_AUDIO_SEM_DECODER: semDecoderAudio = a ? 2 : 1;   // 2 = trancado (DRM sem chave)
                      farolprod_erro(FP_ANDROID, "audio no decoder", 0, 0); break;
     case EV_FAIXA_VIDEO: faixaVideo = a ? (b == 2 ? 3 : b ? 2 : 1) : 0; break;
     case EV_LIVE_SEGMENT:

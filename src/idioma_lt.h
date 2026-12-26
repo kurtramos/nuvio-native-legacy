@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Šiame faile nėra Dolby Vision. Rodoma HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Šiam failui reikia daugiau interneto, nei TV dabar turi."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Šis laukas priklauso kitai paslaugai. Paslaugą pasirinkite skiltyje „Pasirinkti plakatai“."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Šis kanalas užrakintas ir neatsidarė. Įkelkite gidą iš naujo arba pasirinkite kitą kanalą."),
   T("Este canal não está nas listas desta TV.", "Šio kanalo nėra šio TV sąrašuose."),
   T("Este canal não tem gravação deste programa", "Šis kanalas neturi šios laidos įrašo"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Šis kanalas pirmiausia turi būti paleistas: atidarykite jį ir pridėkite dar kartą."),

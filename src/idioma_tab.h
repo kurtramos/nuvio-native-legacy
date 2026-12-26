@@ -5891,6 +5891,7 @@
   { "Este arquivo não tem Dolby Vision. Tocando em HDR10.", "This file has no Dolby Vision. Playing in HDR10." },
   { "Este arquivo pede mais internet do que a TV tem agora.", "This file needs more internet than the TV has right now." },
   { "Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "This field belongs to another service. Choose the service in Custom posters." },
+  { "Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "This channel is locked and didn't open. Reload the guide or choose another channel." },
   { "Este canal não está nas listas desta TV.", "This channel isn't in this TV's lists." },
   { "Este canal não tem gravação deste programa", "This channel has no catch-up for this program" },
   { "Este canal precisa tocar antes: abra-o e adicione de novo.", "This channel has to play first: open it and add it again." },

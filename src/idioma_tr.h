@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Bu dosyada Dolby Vision yok. HDR10 oynatılıyor."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Bu dosya, TV'nin şu an sahip olduğundan daha fazla internet ister."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Bu alan başka bir hizmete ait. Hizmeti Özel afişler bölümünden seçin."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Bu kanal kilitli ve açılmadı. Rehberi yenileyin ya da başka bir kanal seçin."),
   T("Este canal não está nas listas desta TV.", "Bu kanal bu TV'nin listelerinde yok."),
   T("Este canal não tem gravação deste programa", "Bu kanalda bu programın kaydı yok"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Bu kanalın önce oynatılması gerekir: açın ve yeniden ekleyin."),

@@ -5892,6 +5892,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "이 파일에는 Dolby Vision이 없습니다. HDR10으로 재생합니다."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "This file needs more internet than the TV has right now."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "이 입력란은 다른 서비스용입니다. 사용자 지정 포스터에서 서비스를 선택하세요."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "이 채널은 잠겨 있어 열리지 않았습니다. 가이드를 새로고침하거나 다른 채널을 선택하세요."),
   T("Este canal não está nas listas desta TV.", "이 채널은 이 TV의 목록에 없습니다."),
   T("Este canal não tem gravação deste programa", "이 채널은 이 프로그램의 다시 보기를 제공하지 않습니다"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "이 채널은 먼저 재생해야 합니다. 채널을 연 다음 다시 추가하세요."),

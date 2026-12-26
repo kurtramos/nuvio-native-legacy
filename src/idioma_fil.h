@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Walang Dolby Vision ang file na ito. Pine-play sa HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "This file needs more internet than the TV has right now."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Para sa ibang service ang field na ito. Piliin ang service sa Custom posters."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Naka-lock ang channel na ito at hindi nagbukas. I-reload ang guide o pumili ng ibang channel."),
   T("Este canal não está nas listas desta TV.", "Wala ang channel na ito sa mga list ng TV na ito."),
   T("Este canal não tem gravação deste programa", "Walang catch-up ang channel na ito para sa program na ito"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Kailangang mag-play muna ang channel na ito: buksan ito at idagdag ulit."),

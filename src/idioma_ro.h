@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Fișierul nu are Dolby Vision. Redăm în HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Acest fișier cere mai mult internet decât are TV-ul acum."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Acest câmp aparține altui serviciu. Alege serviciul în Afișe personalizate."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Acest canal este blocat și nu s-a deschis. Reîncarcă ghidul sau alege alt canal."),
   T("Este canal não está nas listas desta TV.", "Acest canal nu se află în listele acestui TV."),
   T("Este canal não tem gravação deste programa", "Acest canal nu are înregistrare pentru acest program"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Acest canal trebuie să ruleze mai întâi: deschide-l și adaugă-l din nou."),

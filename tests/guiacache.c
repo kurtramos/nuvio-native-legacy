@@ -452,6 +452,35 @@ int main(int argc, char **argv) {
   desenharLimpar(1.0f);
   assert(pointerLayers == 1 && pointerTargets == 2);
 #endif
+#ifndef GUIACACHE_BASELINE
+  { // LOCKED CHANNELS: the keys never go to disk, so after a restart the saved
+    // copy of a list with DASH channels must download again once.
+    LtvUrl url = {.tipo = LTV_URL_M3U, .nome = "Locked", .url = "https://lock.example/list"};
+    char ch[LTV_CHAVE];
+    ltv_chave_fonte(LTV_M3U, url.url, ch, sizeof ch);
+    fixtureM3uBody = "#EXTM3U\n#EXTINF:-1,Locked one\nhttps://lock.example/a.mpd\n";
+    fixtureStreamFailed = 0;
+    stagingZerar(); sTeto = 30000;
+    assert(m3uCarregar(&url, NULL, NULL) == 1);
+    adotarStaging(); cacheGravar();
+    stagingZerar(); sTeto = 30000;
+    assert(cacheFonteFresca(ch) && sNCanais == 1);     // same run: the copy serves
+    nChR = 0;                                          // the app was closed
+    stagingZerar(); sTeto = 30000;
+    assert(cacheFonteLer(ch) == 1);                    // yesterday's list still shows
+    stagingZerar(); sTeto = 30000;
+    assert(!cacheFonteFresca(ch) && !sNCanais);        // but the network is asked
+    for (int i = 0; i < CHR_TENTATIVAS; i++) assert(chavesRodadaFaltam(ch, 1));
+    assert(!chavesRodadaFaltam(ch, 1));                // offline: does not insist forever
+    assert(m3uCarregar(&url, NULL, NULL) == 1);
+    assert(!chavesRodadaFaltam(ch, 0));
+    stagingZerar(); sTeto = 30000;
+    assert(cacheFonteFresca(ch) && sNCanais == 1);
+    fixtureM3uBody = NULL;
+    stagingZerar();
+    puts("PASS: a saved list with locked channels downloads again once per run");
+  }
+#endif
   puts("PASS: source removal, Spotlight M3U/offline/favorites, 128 add-ons, confirmation pointer isolation");
   return 0;
 }

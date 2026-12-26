@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Aquest fitxer no té Dolby Vision. Es reprodueix en HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Aquest fitxer necessita més internet que la que té el televisor ara mateix."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Aquest camp pertany a un altre servei. Trieu el servei a Pòsters personalitzats."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Aquest canal està bloquejat i no s’ha obert. Torna a carregar la guia o tria un altre canal."),
   T("Este canal não está nas listas desta TV.", "This channel isn't in this TV's lists."),
   T("Este canal não tem gravação deste programa", "This channel has no catch-up for this program"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "This channel has to play first: open it and add it again."),

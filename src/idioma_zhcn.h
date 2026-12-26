@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "此文件没有杜比视界。以 HDR10 播放。"),
   T("Este arquivo pede mais internet do que a TV tem agora.", "这个文件需要的网速超过电视现在有的。"),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "此项属于其他服务。请在“自定义海报”中选择服务。"),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "此频道已锁定，无法打开。请重新加载节目指南或选择其他频道。"),
   T("Este canal não está nas listas desta TV.", "此频道不在本电视的列表中。"),
   T("Este canal não tem gravação deste programa", "此频道没有该节目的回看录像"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "此频道需要先播放：打开后再添加一次。"),

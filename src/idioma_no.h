@@ -5891,6 +5891,7 @@
   T("Este arquivo não tem Dolby Vision. Tocando em HDR10.", "Filen har ikke Dolby Vision. Spiller av i HDR10."),
   T("Este arquivo pede mais internet do que a TV tem agora.", "Denne filen krever mer internett enn TV-en har nå."),
   T("Este campo vale para outro serviço. Escolha o serviço em Pôsteres personalizados.", "Feltet hører til en annen tjeneste. Velg tjenesten under Egne plakater."),
+  T("Este canal está bloqueado e não abriu. Recarregue o guia ou escolha outro canal.", "Kanalen er låst og ble ikke åpnet. Last inn guiden på nytt eller velg en annen kanal."),
   T("Este canal não está nas listas desta TV.", "Denne kanalen er ikke i listene på denne TV-en."),
   T("Este canal não tem gravação deste programa", "Denne kanalen har ikke opptak av dette programmet"),
   T("Este canal precisa tocar antes: abra-o e adicione de novo.", "Denne kanalen må spilles først: åpne den og legg den til på nytt."),

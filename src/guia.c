@@ -2084,6 +2084,7 @@ static int alimentarM3u(const char *d, size_t n, void *u) {
   }
   return cargaAtual() && ltv_m3u_alimentar((LtvM3u *)u, d, n);
 }
+static void chavesRodadaMarcar(const char *chave, int dash, int baixou);   // no bloco do cache
 static int m3uCarregar(const LtvUrl *u, const char *chave, const char *epgUrl) {
   static LtvM3u p;     // ~10 KB: fora da pilha do fio
   static char alvo[sizeof u->url];
@@ -2139,6 +2140,7 @@ static int m3uCarregar(const LtvUrl *u, const char *chave, const char *epgUrl) {
   if (!ok && st) printf("[ltv] m3u %s: HTTP %d\n", sLtvF[x.fl].chave, st);
   fflush(stdout);
   sLtvF[x.fl].respondeu = ok;
+  if (ok && cargaAtual()) chavesRodadaMarcar(sLtvF[x.fl].chave, 0, 1);
   if (!ok && !sLtvF[x.fl].nCanais) sLtvF[x.fl].erro = 1;
   return sLtvF[x.fl].nCanais;
 }
@@ -2167,6 +2169,44 @@ static void cacheNomeIndice(char *d, size_t n) {
   int p = perfis_ativo();
   if (p <= 0) snprintf(d, n, "ltv-indice.txt");
   else        snprintf(d, n, "ltv-indice-p%d.txt", p);
+}
+
+// AS CHAVES DOS CANAIS TRANCADOS (ClearKey) NAO VAO A DISCO (m3uchaves.h). A
+// copia guardada de uma lista M3U com canais DASH chega sem elas, e o canal
+// trancado so abre depois que a lista desce uma vez nesta execucao do app. Aqui
+// fica, por arquivo de cache (fonte + perfil), se isso ja aconteceu. Lido pelo
+// fio de desenho e pelo de carga.
+#define CHR_TENTATIVAS 3
+static struct { char nome[64]; int dash, baixou, pedidos; } chR[64];
+static int nChR;
+static pthread_mutex_t chRTrava = PTHREAD_MUTEX_INITIALIZER;
+static int chavesRodadaIdx(const char *chave) {   // com a trava
+  char nome[64];
+  int i;
+  cacheNomeFonte(chave, nome, sizeof nome);
+  for (i = 0; i < nChR; i++) if (!strcmp(chR[i].nome, nome)) return i;
+  if (nChR >= (int)(sizeof chR / sizeof *chR)) return -1;
+  memset(&chR[nChR], 0, sizeof *chR);
+  snprintf(chR[nChR].nome, sizeof chR[nChR].nome, "%s", nome);
+  return nChR++;
+}
+static void chavesRodadaMarcar(const char *chave, int dash, int baixou) {
+  pthread_mutex_lock(&chRTrava);
+  int i = chavesRodadaIdx(chave);
+  if (i >= 0) { chR[i].dash |= dash; chR[i].baixou |= baixou; }
+  pthread_mutex_unlock(&chRTrava);
+}
+// 1 = a lista guardada tem canal DASH e ainda nao desceu nesta execucao. Com
+// `pedir`, conta o pedido: sem rede (ou com as listas de IPTV desligadas) o
+// guia nao fica pedindo a cada abertura.
+static int chavesRodadaFaltam(const char *chave, int pedir) {
+  int i, falta;
+  pthread_mutex_lock(&chRTrava);
+  i = chavesRodadaIdx(chave);
+  falta = i >= 0 && chR[i].dash && !chR[i].baixou;
+  if (falta && pedir && ++chR[i].pedidos > CHR_TENTATIVAS) falta = 0;
+  pthread_mutex_unlock(&chRTrava);
+  return falta;
 }
 
 static long long cacheIdentidade(const char *chave) {
@@ -2339,7 +2379,7 @@ static int cacheFonteLer(const char *chave) {
   long n = 0;
   FILE *fp;
   CLeitor l;
-  int tipo, nc, ngi, i, fl, total, cortada, versao, antes = sNCanais;
+  int tipo, nc, ngi, i, fl, total, cortada, versao, dash = 0, antes = sNCanais;
   long long quando;
   static char s1[1024], s2[1024], s3[1024];
   cacheNomeFonte(chave, nome, sizeof nome);
@@ -2409,7 +2449,10 @@ static int cacheFonteLer(const char *chave) {
     char tipoCanal[16]; c.tipo = lStr(&l, tipoCanal, sizeof tipoCanal);
     if (versao >= 3) c.sug = (int)lInt(&l);
     if (l.ok) sCanalAdd(fl, &c);
+    dash |= l.ok && strstr(ur, ".mpd") != NULL;
   }
+  // "g5m3u" nao desce por aqui: a lista dela vem pronta da memoria.
+  if (dash && tipo == LTV_M3U && strcmp(chave, "g5m3u")) chavesRodadaMarcar(chave, 1, 0);
   mixed = lInt(&l);
   for (long long j = 0; j < mixed && l.ok; j++) {
     static char id[80], name[140], url[4096], logo[1024], group[256];
@@ -2433,6 +2476,7 @@ static int cacheFonteFresca(const char *chave) {
   int readable = fp && fread(header, sizeof header, 1, fp) == 1;
   if (fp) fclose(fp);
   if (!readable) return 0;
+  if (chavesRodadaFaltam(chave, 0)) return 0;   // copia sem as chaves dos canais trancados
   if (catsnap_needs_fetch(header[0] == GC_MAGIA, header[1] == GC_VERSAO ? CATSNAP_VERSION : 0,
         header[8] == cacheIdentidade(chave), header[9] != cargaSnapshotStamp, header[7], time(NULL))) return 0;
   return cacheFonteLer(chave) >= 0;
@@ -3609,6 +3653,7 @@ void guia_carregar(void) {
       if (fonteAtiva(i) && catsnap_needs_fetch(1, CATSNAP_VERSION,
           f->snapshotIdentity == cacheIdentidade(f->chave), f->snapshotStamp != stamp,
           f->atualizada, time(NULL))) { estado = G_PARADO; break; }
+      if (fonteAtiva(i) && f->tipo == LTV_M3U && chavesRodadaFaltam(f->chave, 1)) { estado = G_PARADO; break; }
     }
   }
   if (estado == G_PARADO || estado == G_FALHOU) {
