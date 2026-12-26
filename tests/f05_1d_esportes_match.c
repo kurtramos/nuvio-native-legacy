@@ -168,6 +168,7 @@ static char *category_fixture(const char *, const char *, const char *, const ch
 #define player_id_canal test_player_id_canal_fn
 #define video_pronto test_video_pronto_fn
 #define video_falhou test_video_falhou_fn
+#define mv_aberto g5_mv_aberto   /* the multiview module has a function with this name */
 #include GUIAV5_UNDER_TEST
 #undef player_aberto
 #undef player_mini_no_guia_ativo

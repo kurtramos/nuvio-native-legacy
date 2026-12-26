@@ -93,6 +93,9 @@ int main(void) {
       if (focoItem == item || ++steps > AJ_N_TELA) break;
     }
     for (int i = secIni[s] + 1; i < secFim(s); i++)
+      if (TELA[i].tipo == IT_OPC && visivel(i) && !seen[TELA[i].op])
+        fprintf(stderr, "not reached: section %d, option %d \"%s\", owner %d\n", s, TELA[i].op, OPCOES[TELA[i].op].rotulo, triDono(i));
+    for (int i = secIni[s] + 1; i < secFim(s); i++)
       if (TELA[i].tipo == IT_OPC && visivel(i)) assert(seen[TELA[i].op] && "every visible option is reachable by Down");
     key(SDLK_ESCAPE); assert(triIlha == TRI_SECOES && triSecFoco == s);
   }

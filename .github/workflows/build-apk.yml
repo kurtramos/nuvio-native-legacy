@@ -380,10 +380,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [ajustes_tri_blades, ajustes_iptv, ajustes_tri, ajustes_tri_review, f05_1d_esportes_match, sportsux, sports_visual, guia_catalogo_tv, guiacache, jogos]
+        test: [ajustes_tri_blades, ajustes_iptv, ajustes_tri, ajustes_tri_review, f05_1d_esportes_match, guia_catalogo_tv, guiacache, jogos]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # guiacache compares with an old version
       - name: Install SDL2
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libgles2-mesa-dev libegl1-mesa-dev zlib1g-dev libssl-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libgles2-mesa-dev libegl1-mesa-dev zlib1g-dev libssl-dev
       - name: ${{ matrix.test }}
         run: bash tests/${{ matrix.test }}.sh

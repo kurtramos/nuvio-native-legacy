@@ -51,6 +51,7 @@ int dados_gravar(const char *n, const char *v) { (void)n; (void)v; return 1; }
 const char *i18n(const char *s) { return s; }
 int xtream_e_id(const char *id) { return id && !strncmp(id, "xtream:", 7); }
 int ajustes_livetv_sugerir(void) { return 0; }
+Uint32 SDL_GetTicks(void) { static Uint32 t = 1000; return t += 16; }
 const char *livecat_secao(const char *n,int *r) { (void)n;*r=0;return NULL; }
 int main(void) {
   GFonte f = {0};

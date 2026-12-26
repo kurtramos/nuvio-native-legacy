@@ -46,6 +46,8 @@ int addons_consultar_sessao(const char *id, const char *tipo, const char *base, 
 const char *ajustes_epg_pais(void) { return ""; }
 int ajustes_idioma(void) { return 0; }
 int ajustes_livetv_sugerir(void) { return 0; }
+int ajustes_livetv_fontes(void) { return 0; }
+void m3uchaves_guardar(const char *url, const char *pares) { (void)url; (void)pares; }
 int ajustes_livetv_agrupar(void){return 1;}
 int g5ui_channel_allowed(const char *id,const char *name,const char *group,const char *source){return 1;}
 int g5ui_channel_hidden(const char *id,const char *name,const char *group,const char *source){return 0;}
