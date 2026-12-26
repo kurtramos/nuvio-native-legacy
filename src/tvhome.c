@@ -4,6 +4,14 @@
 #include <stdio.h>
 #include <string.h>
 
+/* The TV crops a wide tile: a poster sent as the backdrop would be zoomed in and
+ * blurry. TMDB first; no real wide picture = empty, and the poster goes whole. */
+static const char *wide(const CatItem *c) {
+  const char *v[3] = { c->backdropTmdb, c->backdrop, c->backdropCatalogo };
+  for (int i = 0; i < 3; i++) if (v[i][0] && strcmp(v[i], c->poster)) return v[i];
+  return "";
+}
+
 int tvhome_select(const ProgRegistro *records, int count, const CatItem *cards, int cardCount,
                   int profile, int minimum, int completed, TvHomeItem *out, int capacity) {
   int n = 0, comId = cardCount < TVHOME_MAX ? cardCount : TVHOME_MAX;
@@ -41,9 +49,7 @@ int tvhome_select(const ProgRegistro *records, int count, const CatItem *cards, 
     if (next || (c->temporada == r->temporada && c->episodio == r->episodio))
       snprintf(item.episodeTitle, sizeof item.episodeTitle, "%s", c->nomeEpisodio);
     snprintf(item.poster, sizeof item.poster, "%s", c->poster);
-    const char *bd = c->backdrop[0] ? c->backdrop
-                   : c->backdropTmdb[0] ? c->backdropTmdb : c->backdropCatalogo;
-    snprintf(item.backdrop, sizeof item.backdrop, "%s", bd);
+    snprintf(item.backdrop, sizeof item.backdrop, "%s", wide(c));
     item.season = next ? c->temporada : r->temporada;
     item.episode = next ? c->episodio : r->episodio;
     item.next = next;
@@ -75,8 +81,7 @@ int tvhome_popular(const CatItem *cards, int count, TvHomeItem *out, int n, int 
     snprintf(item.type, sizeof item.type, "%s", !strcmp(c->tipo, "series") ? "series" : "movie");
     snprintf(item.title, sizeof item.title, "%s", c->titulo);
     snprintf(item.poster, sizeof item.poster, "%s", c->poster);
-    snprintf(item.backdrop, sizeof item.backdrop, "%s",
-             c->backdrop[0] ? c->backdrop : c->backdropTmdb[0] ? c->backdropTmdb : c->backdropCatalogo);
+    snprintf(item.backdrop, sizeof item.backdrop, "%s", wide(c));
     item.popular = 1;
     out[n++] = item; added++;
   }

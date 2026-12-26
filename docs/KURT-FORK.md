@@ -379,7 +379,7 @@ Settings > Parental control, last entry of the list (the list shows 13 entries: 
 Settings > This TV > Show on Android TV home (2.1, on by default): the open profile's Continue watching goes to the system row ("Play Next" on Android TV, "Continue watching" on Google TV) and to a row of our own, named after the app. `src/tvhome.c` picks, `tvHomeAtualizar` in `src/android.c` sends, `TvHome.kt` writes. Never sent: kids profiles, and the profile page empties both.
 
 - Ours: "Show this PIN profile on Android TV home" (`AJ_TV_HOME_PIN`), off by default, chosen inside each PIN profile, not copied to other devices. An item only opens while its profile is the open one, so the PIN is never skipped (`deeplinkAbrir`).
-- Our own row also gets up to 15 titles from the first catalogue rows of that profile's Home (`cat_copiar_vitrine`, `tvhome_popular`), after Continue watching; they open the title's page. The system row never gets them. The profile page keeps them and removes only what was being watched.
+- Our own row also gets up to 15 titles from the first catalogue rows of that profile's Home (`cat_copiar_vitrine`, `tvhome_popular`), after Continue watching; they open the title's page. The system row never gets them. The profile page keeps them and removes only what was being watched. The wide picture is TMDB's when there is one, and never the poster repeated by the add-on (the TV would zoom into it): then the whole poster is sent.
 - Log: `[tvhome] sent=.. watchNext=.. row=..` (counts only). Google TV's home screen may ignore apps Google has not approved, even when the counts are right: TCL, 2026-12-26, one title sent and not shown.
 
 ## 4. Bugs fixed

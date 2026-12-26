@@ -108,5 +108,11 @@ int main(void) {
     assert(!o[0].popular && o[1].popular && !strcmp(o[1].id, "tt9999991") && !strcmp(o[1].type, "series"));
     assert(o[2].popular && !strcmp(o[2].id, "tt9999992"));
     assert(tvhome_popular(h, 4, o, 1, 6, 1) == 2 && tvhome_popular(h, 4, o, 1, 1, 5) == 1);
+    /* A poster repeated as the backdrop is not a wide picture. */
+    strcpy(h[0].poster, "https://image.tmdb.org/t/p/w342/p.jpg"); strcpy(h[0].backdrop, h[0].poster);
+    strcpy(h[0].backdropCatalogo, h[0].poster); h[0].backdropTmdb[0] = 0;
+    assert(tvhome_popular(h, 1, o, 0, 6, 5) == 1 && !o[0].backdrop[0] && !strcmp(o[0].poster, h[0].poster));
+    strcpy(h[0].backdropTmdb, "https://image.tmdb.org/t/p/w1280/b.jpg");
+    assert(tvhome_popular(h, 1, o, 0, 6, 5) == 1 && !strcmp(o[0].backdrop, h[0].backdropTmdb));
   }
 }
