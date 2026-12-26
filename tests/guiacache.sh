@@ -14,7 +14,8 @@ flags=(-ffunction-sections -fdata-sections)
 if [ "$(uname -s)" = Darwin ]; then flags+=(-Wl,-dead_strip); else flags+=(-Wl,--gc-sections); fi
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
 if [ "${GUIACACHE_BASELINE:-0}" = 1 ]; then
-  git show ba0639cf0:src/guia.c > "$work/guia.c"
+  # Its test helper had one argument less than today's guia.h: out of the way under another name.
+  git show ba0639cf0:src/guia.c | sed 's/^int guia_canais_para_teste(/int guia_canais_para_teste_antes(/' > "$work/guia.c"
   flags+=(-DGUIACACHE_BASELINE "-DGUIACACHE_SOURCE=\"$work/guia.c\"")
 fi
 backup_extra=()

@@ -9,6 +9,7 @@ void esportesui_fontes_passo(void);
 void esportesui_cartao(const EspEvento *ev, GfxRect rect, int focused, int slot);
 void esportesui_cache_limpar(void);
 void esportesui_logo(const char *url, int sport, GfxRect rect);
+extern int esportesui_logo_papel;   // 1 while drawing over a light row: crests keep their own colours
 int esportesui_fundo(GfxRect rect, int sport, int focused);
 int esportesui_fundo_limpo(GfxRect rect, int sport, float raioPx);
 void esportesui_recursos(const char *dirArte);

@@ -14414,7 +14414,8 @@ void app_atualizar(float dt, Uint32 agora) {
   // no painel da Arena a dica do canto vira "Direita · Tela cheia".
   { int arena = tela == TELA_JOGOS && jogosui_painel_links_aberto();
     player_mini_a_esquerda(tela == TELA_AJUSTES || arena);
-    player_mini_dica_direita(arena); }
+    player_mini_dica_direita(arena);
+    player_mini_dica_fechar(tela == TELA_HOME && !detail_aberto()); }
   if (player_aberto() && (central_aberta() || recenviar_aberto() || travaui_aberta() ||
       pessoas_aberto() || recomenda_aberta() || guia_overlay_aberta() || avisos_aberto() ||
       ilha_modal_aberto() || registro_aberto() || registro_envio_aberto() ||

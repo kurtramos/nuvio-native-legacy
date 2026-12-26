@@ -228,10 +228,19 @@ static float gs_ad_selo(const EspEvento *e, float x, float y, int direita, unsig
   gd_tx(GD_MIN, t, tinta, x + 38.0f, y + 7.0f, w);
   return w;
 }
+/* The catalogue keeps ESPN's version for dark pages (the Premier League's is a
+ * white line drawing). Here the logo sits on a small white tile: the coloured one. */
+static const char *gs_liga_cor(const char *url) {
+  static char u[600];
+  const char *p = strstr(url, "/leaguelogos/") ? strstr(url, "/500-dark/") : NULL;
+  if (!p) return url;
+  snprintf(u, sizeof u, "%.*s/500/%s", (int)(p - url), url, p + 10);
+  return u;
+}
 static const char *gs_liga_logo(const EspEvento *e) {
   for (int k = 0; k < esportes_catalogo_n(); k++) {
     const EspLiga *l = esportes_catalogo_liga(k);
-    if (l && l->logo[0] && !strcmp(l->id, e->ligaId) && esportes_catalogo_modalidade(k) == gs_sport_id(e->modalidade)) return l->logo;
+    if (l && l->logo[0] && !strcmp(l->id, e->ligaId) && esportes_catalogo_modalidade(k) == gs_sport_id(e->modalidade)) return gs_liga_cor(l->logo);
   }
   return "";
 }

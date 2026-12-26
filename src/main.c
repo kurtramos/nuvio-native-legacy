@@ -1240,7 +1240,13 @@ int main(int argc, char **argv) {
   // mostram o efeito: todo /scrobble do Trakt levou HTTP 500 porque o JSON
   // saia com "progress":0,50. Nenhum texto do app depende do locale do C —
   // o idioma da interface e o i18n proprio —, entao o numerico e o do C.
+#ifndef NV_ANDROID
   setlocale(LC_NUMERIC, "C");
+#endif
+  // On Android the call is left out: bionic always writes a point, and setlocale
+  // with "C" turns its UTF-8 mode off for EVERY category. On Android 8 printf then
+  // reads the format one byte at a time and stops at the first accent, "×" or "·":
+  // "%s × %s" came out as the first team alone (Globe box, 26/12/2026).
   // Sem a identidade do app, o SDL do webOS registra a surface como "(null)" e
   // o compositor NAO exibe a janela — o app roda a 60fps desenhando para
   // ninguem. Medido: "Invalid appId specified OR Unsupported Application Type".

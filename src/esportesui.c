@@ -493,14 +493,30 @@ static void horario(time_t quando, char *out, size_t n) {
 }
 /* The same asynchronous, size-bounded image cache as Home and collections.
  * Fit transparent league/team marks rather than stretching them as posters. */
+/* A dark crest of one tone (Tottenham's navy) sinks into the dark page and has
+ * too much colour for the white tint below: ESPN has a version for dark pages.
+ * Until it arrives the usual one stays. esportesui_logo_papel: over a light row
+ * (the focus) the crest keeps its own colours. */
+int esportesui_logo_papel;
+static const char *logoNoEscuro(const char *url,float larg,char *u,size_t n) {
+  const char *p=url?strstr(url,"/teamlogos/"):NULL;
+  int lum;
+  if(esportesui_logo_papel || !p || !(p=strstr(p,"/500/")))return url;
+  lum=tex_luminancia(url);
+  if(lum<0 || lum>=NV_LOGO_LUM_MIN || tex_logo_tom_unico(url)!=1)return url;
+  if(snprintf(u,n,"%.*s/500-dark/%s",(int)(p-url),url,p+5)>=(int)n)return url;
+  return tex_obter_larg(u,larg) && tex_aspecto(u)>0?u:url;
+}
 static void logo(const char *url, int modalidadeLogo, GfxRect r) {
+  char escuro[700];
+  url=logoNoEscuro(url,r.w,escuro,sizeof escuro);
   GLuint t=url && url[0]?tex_obter_larg(url,r.w):0;
   float ap=url && url[0]?tex_aspecto(url):0;
   if (t && ap>0) {
     float w=r.w,h=w/ap;
     if (h>r.h) { h=r.h; w=h*ap; }
     GfxRect arte={r.x+(r.w-w)*0.5f,r.y+(r.h-h)*0.5f,w,h};
-    gfx_rect(arte,t,tex_marca_escura(url)&&tex_logo_tom_unico(url)==1?GFX_MARCA:GFX_TEXTO,0,0,0,0,1,1,1,1);
+    gfx_rect(arte,t,!esportesui_logo_papel&&tex_marca_escura(url)&&tex_logo_tom_unico(url)==1?GFX_MARCA:GFX_TEXTO,0,0,0,0,1,1,1,1);
   } else if (!url || !url[0]) {
     /* Use the sport default only when ESPN supplied no crest. Loading a
      * supplied URL must not replace the team with an unrelated sport mark. */

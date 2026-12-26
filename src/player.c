@@ -5831,7 +5831,7 @@ static void terminarSalto(void);
 
 // Caixa fraca (GPU fraca, perfiltv.h): janela menor e sem sombra. "Animacoes
 // reduzidas" sozinho nao encolhe o PiP de uma TV forte.
-static int miniEsquerda, miniDicaDireita;
+static int miniEsquerda, miniDicaDireita, miniDicaFechar = 1;
 // O retangulo do mini do canto em PIXELS REAIS (o do ultimo desenho, ja com a
 // escala da camada do player): a central da Arena desenha numa camada com
 // outra escala e encaixa o "Agora tocando" ao lado (TCL, 22/12/2026: o
@@ -5840,6 +5840,7 @@ static float miniRx, miniRy, miniRw, miniRh;
 static int   miniRTem;
 void player_mini_a_esquerda(int sim) { miniEsquerda = sim != 0; }
 void player_mini_dica_direita(int sim) { miniDicaDireita = sim != 0; }
+void player_mini_dica_fechar(int sim) { miniDicaFechar = sim != 0; }
 int player_mini_retangulo(float *x, float *y, float *w, float *h) {
   if (!mini || !miniRTem) return 0;
   if (x) *x = miniRx;
@@ -6458,7 +6459,7 @@ void player_mini_desenhar(Uint32 agora) {
       // No painel de links da Arena: DIREITA devolve a tela cheia e o Voltar
       // fecha o painel, nao o mini (app.c) — so a dica da Direita.
       if (miniDicaDireita) { k[0] = "Direita"; plrui_dicas_video(k, rt, 1, il.x + 20.0f, yc + 14.0f + 8.0f + 15.0f, 0, ia); }
-      else plrui_dicas_video(k, rt, 2, il.x + 20.0f, yc + 14.0f + 8.0f + 15.0f, 0, ia); } }
+      else plrui_dicas_video(k, rt, miniDicaFechar ? 2 : 1, il.x + 20.0f, yc + 14.0f + 8.0f + 15.0f, 0, ia); } }
 }
 
 // O ultimo botao da fileira: "Episodios" numa serie, "Relacionados" num filme

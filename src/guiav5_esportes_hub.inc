@@ -220,9 +220,11 @@ static void gs_agenda_linha(const EspEvento *fx, int id, float x, float y, float
     int sp = gs_sport_id(fx->modalidade);
     float vw = fminf(gd_larg(GD_BODYL, vs), tw - 84.0f);
     if (sp < 0) sp = 0;
+    esportesui_logo_papel = v > 0.5f;
     gs_team(&fx->participantes[0], sp, tx, y + 49.0f, 32.0f);
     gd_tx(GD_BODYL, vs, forte, tx + 42.0f, y + 51.0f, vw + 1.0f);
     gs_team(&fx->participantes[1], sp, tx + 42.0f + vw + 10.0f, y + 49.0f, 32.0f);
+    esportesui_logo_papel = 0;
   } else gd_tx(GD_BODYL, vs, forte, tx, y + 51.0f, tw);
 
   char cid[128], cnome[160], clogo[512] = "";

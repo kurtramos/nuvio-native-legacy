@@ -750,6 +750,7 @@ static const struct { short op; unsigned char pg; const char *ic; } PG_OP[] = {
   { AJ_DICASCONTROLE, 99, "aj_sliders-horizontal" },
   { AJ_APOIAR, 99, "aj_sliders-horizontal" },
   { AJ_AVISO_LEGAL, 99, "aj_bell" },
+  { AJ_LM_LICENCAS, 99, "aj_file-text" },
   { AJ_FAROL, 100, "aj_sliders-horizontal" },
   { AJ_FAROL_AVISOS, 100, "aj_bell" },
   { AJ_FAROL_RECOMENDAR, 100, "aj_tv" },
