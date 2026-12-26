@@ -677,7 +677,7 @@ void vertudo_abrir(const char *base, const char *tipo, const char *catId,
 #endif
   tabRol = 0.0f;
   memset(tabAnim, 0, sizeof tabAnim);
-  snprintf(titulo, sizeof titulo, "%s", tit ? tit : "");
+  snprintf(titulo, sizeof titulo, "%s", tit ? i18n(tit) : "");   // desenhado cru: nome de pasta nao se traduz
   collection=col_por_catalogo(base,tipo,catId);
   limparFocoCatalogo();
   source=tabCursor=tabFocus=0;orderN=-1;celLay=-1;pillAnim=0;exibAberta=0;vcTotal=0;abasReiniciar();
@@ -1886,7 +1886,7 @@ static int vitAbrirTudo(int r) {
   for (int i = 0; i < vitN; i++)
     if (vitLin[i].estado == VIT_CARREGANDO) vitLin[i].estado = VIT_PEND;
   ctxhold_cancelar(&hold);
-  snprintf(titulo, sizeof titulo, "%s", vitTudoNome);
+  snprintf(titulo, sizeof titulo, "%s", i18n(vitTudoNome));
   vitTudo = 1; collection = &vitTudoPasta; source = tabCursor = tabFocus = 0;
   layEscolha = VT_LAY_GRADE; semVitrineAuto = 1;
   openSource();
@@ -2514,9 +2514,9 @@ static void painel(float a) {
       TxtEstilo es = cartaz ? TXT_HEADLINE : TXT_TITULO2;
       float ld = cartaz ? 38.0f : 58.0f;
       int nl = 2;
-      if (txt_bloco(es, it.titulo, 0, 0, 0, 0, 0, VT_PAN_W, ld, 0.0f, 0) > 2.0f * ld + 1.0f) {
+      if (txt_bloco_cru(es, it.titulo, 0, 0, 0, 0, 0, VT_PAN_W, ld, 0.0f, 0) > 2.0f * ld + 1.0f) {
         es = cartaz ? TXT_CALLOUT : TXT_HEADLINE; ld = cartaz ? 34.0f : 44.0f; nl = 3; }
-      y += txt_bloco_corta(es, it.titulo, 245, 245, 245, VT_PAN_X, y, VT_PAN_W, ld, a, nl) + 18.0f;
+      y += txt_bloco_corta_cru(es, it.titulo, 245, 245, 245, VT_PAN_X, y, VT_PAN_W, ld, a, nl) + 18.0f;
     } }
 
   // Ano · duracao (ou temporadas) e o selo da classificacao na mesma linha.
@@ -2936,12 +2936,12 @@ static void themeHeader(float a,float x0) {
     // Nome em 76; o que nao cabe cai para 56 em ate duas linhas (uma so com
     // abas: a fileira delas mora logo abaixo).
     float lw=vtCabecalhoLargura(x0,940);
-    if(vtTelefone()||txt_linha(TXT_TITULO1,titulo,242,243,247,255).w<=lw) {
-      TxtLinha title=txt_linha_corta(TXT_TITULO1,titulo,242,243,247,255,lw);
+    if(vtTelefone()||txt_linha_cru(TXT_TITULO1,titulo,242,243,247,255).w<=lw) {
+      TxtLinha title=txt_linha_corta_cru(TXT_TITULO1,titulo,242,243,247,255,lw);
       txt_desenhar_alpha(title,x0,80,a);
       cabTt=(GfxRect){x0,80,title.w,title.h};fim=80+title.h;
     } else {
-      float h=txt_bloco_corta(TXT_TITULO2,titulo,242,243,247,x0,86,lw,62,a,nAbas()?1:2);
+      float h=txt_bloco_corta_cru(TXT_TITULO2,titulo,242,243,247,x0,86,lw,62,a,nAbas()?1:2);
       cabTt=(GfxRect){x0,86,lw,h};fim=86+h;
     }
   }
@@ -3158,7 +3158,7 @@ static void timelineCard(int i,float cy,float a,float x0) {
   else if(!tex){TxtLinha sa=txt_linha(TXT_MINI,"Sem arte",184,188,198,255);
     txt_desenhar_alpha(sa,artRect.x+(artRect.w-sa.w)*.5f,artRect.y+(artRect.h-sa.h)*.5f,a*.9f);}
   marcaEstado(artRect,&it,a);
-  TxtLinha name=txt_linha_corta(TXT_CW_TITULO,it.titulo,242,243,247,255,tw);txt_desenhar_alpha(name,tx,cy+22,a);
+  TxtLinha name=txt_linha_corta_cru(TXT_CW_TITULO,it.titulo,242,243,247,255,tw);txt_desenhar_alpha(name,tx,cy+22,a);
   TxtLinha genre=txt_linha_corta(TXT_HERO_META,it.genero,187,194,207,255,tw);txt_desenhar_alpha(genre,tx,cy+64,a);
   char est[80];estadoLinha(&it,visto,est,sizeof est);
   if(est[0]){
@@ -3273,7 +3273,7 @@ static void fluxoInfo(float a, float x0) {
     gfx_rect((GfxRect){ x, y, wL, hL }, tl, tex_marca_escura(it.logo) ? GFX_MARCA : GFX_TEXTO,
              0, 0, 0, 0.0f, 1, 1, 1, a);
     y += hL + 10.0f;
-  } else y += txt_bloco_corta(TXT_HEADLINE, it.titulo, 245, 245, 245, x, y, w, 38.0f, a, 1) + 10.0f;
+  } else y += txt_bloco_corta_cru(TXT_HEADLINE, it.titulo, 245, 245, 245, x, y, w, 38.0f, a, 1) + 10.0f;
   if (it.meta[0]) {
     TxtLinha t = txt_linha_corta(TXT_DET_META2, it.meta, 240, 241, 244, 255, 260.0f);
     txt_desenhar_alpha(t, x, y + (BADGE_H - t.h) * 0.5f, a);
@@ -3326,7 +3326,7 @@ static void cartazGrade(int i, const CatItem *it, float cx, float cy, float w, f
     }
   } else cartaoArte(i, (GfxRect){ cx, cy, w, h }, artePoster(it), ac, agora, sel);
   marcaEstado((GfxRect){ cx, cy, w, h }, it, ac);
-  if (lay != VT_LAY_GRADE || vtTelefone()) { TxtLinha l = txt_linha_corta(TXT_DET_META2, it->titulo, c, c, c, 255, w);
+  if (lay != VT_LAY_GRADE || vtTelefone()) { TxtLinha l = txt_linha_corta_cru(TXT_DET_META2, it->titulo, c, c, c, 255, w);
     txt_desenhar_alpha(l, cx, cy + h + 10.0f, ac * (sel ? 1.0f : 0.86f)); }
   if (ranked && lay == VT_LAY_GRADE) {
     char rank[8];snprintf(rank,sizeof rank,"%d",it->ranking > 0 ? it->ranking : i+1);
@@ -3359,7 +3359,7 @@ static void rankingCard(int i, const CatItem *it, float cx, float cy, float w, f
   cartaoArte(i, (GfxRect){ cx, cy, w, h }, artePoster(it), ac, agora, sel);
   marcaEstado((GfxRect){ cx, cy, w, h }, it, ac);
   { int c = sel ? 255 : 214;
-    TxtLinha l = txt_linha_corta(TXT_DET_META2, it->titulo, c, c, c, 255, w);
+    TxtLinha l = txt_linha_corta_cru(TXT_DET_META2, it->titulo, c, c, c, 255, w);
     txt_desenhar_alpha(l, cx, cy + h + 10.0f, ac * (sel ? 1.0f : 0.86f)); }
 }
 
@@ -3397,7 +3397,7 @@ static void sagaCard(int i, const CatItem *it, float cx, float cy, float w, floa
   snprintf(cap, sizeof cap, i18n("Capítulo %d"), i + 1);
   { TxtLinha e = txt_linha(TXT_MINI, cap, 170, 176, 188, 255);
     int c = sel ? 255 : 226;
-    TxtLinha t = txt_linha_corta(TXT_CW_TITULO, it->titulo, c, c, c, 255, w);
+    TxtLinha t = txt_linha_corta_cru(TXT_CW_TITULO, it->titulo, c, c, c, 255, w);
     char ano[16]; int y = yearOf(it);
     txt_desenhar_alpha(e, cx, cy + h + 12.0f, ac * 0.9f);
     txt_desenhar_alpha(t, cx, cy + h + 12.0f + e.h + 4.0f, ac);
@@ -3430,7 +3430,7 @@ static void muralTile(int i, const CatItem *it, float cx, float cy, float w, flo
                tex_marca_escura(it->logo) ? GFX_MARCA : GFX_TEXTO, 0, 0, 0, 0, 1, 1, 1, ac);
     } else {
       int c = sel ? 255 : 236;
-      TxtLinha t = txt_linha_corta(grande ? TXT_TITULO2 : TXT_DET_META2, it->titulo, c, c, c, 255,
+      TxtLinha t = txt_linha_corta_cru(grande ? TXT_TITULO2 : TXT_DET_META2, it->titulo, c, c, c, 255,
                                    r.w - 2 * pad);
       txt_desenhar_alpha(t, r.x + pad, yb - t.h, ac);
     } }
@@ -3678,7 +3678,7 @@ static void vitDesenhar(float a, float x0) {
       // UMA LINHA SO (dono, 14/10): sobretitulo e nome lado a lado, na mesma
       // linha de base, centrados na ilha do relogio; o nome corta antes dela.
       float ex = grupo("Streaming") ? x0 : x0 + eb.w + 20.0f;
-      TxtLinha tt = txt_linha_corta(TXT_TITULO3, titulo, 246, 247, 250, 255,
+      TxtLinha tt = txt_linha_corta_cru(TXT_TITULO3, titulo, 246, 247, 250, 255,
                                     NV_TELA_W - NV_ILHA_MARGEM_D - NV_ILHA_REP_W - 40.0f - ex);
       float ty = NV_ILHA_Y + (NV_ILHA_H - tt.h) * 0.5f, base = ty + tt.h * 0.8f;
       if (!grupo("Streaming")) txt_desenhar_alpha(eb, x0, base - eb.h * 0.8f, a * 0.85f);
@@ -3692,6 +3692,15 @@ static void vitDesenhar(float a, float x0) {
 #ifdef NV_TOUCH_UI
   if (vtTelefone()) vitPonteiroPronto = 1;
 #endif
+}
+
+// Na Vitrine o botao da exibicao fica logo abaixo da linha do relogio, onde mora a ilha da musica:
+// so com a interface menor ele sobe ate ela. A linha e fixa (cabCy, antes do primeiro quadro, ainda
+// e o da colecao anterior); nas outras exibicoes ele fica bem mais embaixo.
+float vertudo_ilha_fim(void) {
+  float e = vtEscala(), meio = NV_CTRL_H * 0.5f, cy = NV_ILHA_Y + NV_ILHA_H + 14.0f + meio;
+  if (!collection || lay != VT_LAY_VITRINE || (cy - meio) * e >= NV_ILHA_Y + NV_ILHA_H) return 0.0f;
+  return (cy + meio) * e;
 }
 
 void vertudo_desenhar(Uint32 agora) {

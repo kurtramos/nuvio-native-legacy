@@ -193,6 +193,12 @@ char *rede_baixar_bin(const char *url, int segundos, long *n);
 int rede_baixar_fluxo(const char *url, int segundos, const char *const *cab,
                       int (*cb)(const char *dados, size_t n, void *u), void *u,
                       long long maxBytes, int *status, long long *bytes);
+// O mesmo, que outro fio pode parar: `cancelar` diferente de zero corta a
+// transferencia em cerca de 1 s, mesmo sem chegar byte nenhum (`cb` so e
+// chamado quando chega). Pela pilha do Android (sem libcurl) so vale antes.
+int rede_baixar_fluxo_ate(const char *url, int segundos, const char *const *cab,
+                          int (*cb)(const char *dados, size_t n, void *u), void *u,
+                          long long maxBytes, volatile int *cancelar, int *status, long long *bytes);
 
 
 #ifdef __EMSCRIPTEN__
@@ -516,6 +522,10 @@ const char *rede_url_publica(const char *url, char *dst, unsigned tam);
 // ficam so com o host e, no fim, o id do titulo. Regra em redeurl.c; teste em
 // tests/redeurl_log.sh.
 const char *rede_url_log(const char *url, char *dst, unsigned tam);
+// Daqui em diante rede_url_log mostra so o host deste endereco: o link que a
+// pessoa digitou pode ter a chave dela em qualquer pedaco do caminho, e as capas
+// vem do mesmo lugar (lmaddon.c).
+void rede_log_privado(const char *url);
 // O criterio de "segmento suspeito" acima, exposto para o teste.
 int rede_segmento_suspeito(const char *s, unsigned n);
 

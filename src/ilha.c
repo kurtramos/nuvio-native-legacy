@@ -851,8 +851,9 @@ static void fraseMontar(Frase *f, const char *s, float maxW) {
       if (f->n == 0) vao = 0.0f;
       resta = maxW - f->w - vao;
       if (resta < 8.0f) break;
-      l = txt_linha(es, seg, 240, 242, 246, 255);
-      if ((float)l.w > resta) l = txt_linha_corta(es, seg, 240, 242, 246, 255, resta);
+      // O trecho forte e o nome (amigo, perfil, titulo): cru.
+      l = forte ? txt_linha_cru(es, seg, 240, 242, 246, 255) : txt_linha(es, seg, 240, 242, 246, 255);
+      if ((float)l.w > resta) l = (forte ? txt_linha_corta_cru : txt_linha_corta)(es, seg, 240, 242, 246, 255, resta);
       f->x[f->n] = f->w + vao;
       f->l[f->n++] = l;
       f->w += vao + (float)l.w;
@@ -1187,8 +1188,8 @@ static float larguraCartao(const IlhaCartao *c, int qual, LinhasCartao *L) {
   L->hora = txt_linha(TXT_PG_RELOGIO, hora, 244, 245, 248, 255);
   // No cartao do amigo o nome vai em destaque e o titulo vira a meta.
   L->tit = qual == ILHA_AMIGO
-         ? txt_linha_corta(TXT_ILHA_FORTE, c->pessoa, 240, 242, 246, 255, CT_TIT_MAX)
-         : txt_linha_corta(TXT_BODY, c->titulo, 240, 242, 246, 255, CT_TIT_MAX);
+         ? txt_linha_corta_cru(TXT_ILHA_FORTE, c->pessoa, 240, 242, 246, 255, CT_TIT_MAX)
+         : txt_linha_corta_cru(TXT_BODY, c->titulo, 240, 242, 246, 255, CT_TIT_MAX);
   metaCartao(c, qual, meta, sizeof meta);
   L->meta = txt_linha_corta(TXT_CAPTION2, meta, 176, 180, 190, 255, CT_TIT_MAX);
   w = (float)L->hora.w + CT_VAO * 2.0f + 1.5f +
@@ -1373,7 +1374,7 @@ static float modalTelefone(GfxRect m, const IlhaModal *c, float a, int desenha, 
     TxtEstilo e = i == 1 ? TXT_TITULO3 : i == 0 ? TXT_MINI : TXT_CAPTION;
     float lead = i == 1 ? 52 : 30;
     if (ehSinopse && i == 4) { e = sinopse_estilo(e); lead = sinopse_entrelinha(TXT_CAPTION, lead); }
-    y += txt_bloco_corta(e, lines[i], 243, 242, 239, x, y, w, lead, ad, 20) + 12;
+    y += txt_bloco_corta_cru(e, lines[i], 243, 242, 239, x, y, w, lead, ad, 20) + 12;
   }
   for (int i = 0; i < 3 && c->lista[i][0]; i++) {
     y += txt_bloco_corta(TXT_CAPTION, c->lista[i], 243, 242, 239, x, y, w, 30, ad, 8) + 8;
@@ -1445,7 +1446,7 @@ static float layoutModalCabecalho(GfxRect m, float a, int desenha) {
     gfx_cor((GfxRect){ m.x, y + 63.0f, m.w, 1.0f }, 0, 1, 1, 1, 0.07f * ad);
   }
   y += 64.0f + 26.0f;
-  { TxtLinha t = txt_linha_corta(TXT_LOG_T34, c->titulo, 243, 242, 239, 255, cw);
+  { TxtLinha t = txt_linha_corta_cru(TXT_LOG_T34, c->titulo, 243, 242, 239, 255, cw);
     if (desenha) txt_desenhar_alpha(t, x, y, ad);
     y += 41.0f + 14.0f; }
   if (desenha) txt_bloco_corta(TXT_AJ_TEXTO, c->texto, 243, 242, 239, x, y, cw, 30.0f, 0.62f * ad, 3);
@@ -1508,14 +1509,14 @@ static float layoutModalAviso(GfxRect m, float a, int desenha) {
       if (vale) txt_tracking(TXT_MINI, up, 124, 124, 124, kx, y, aa, 1.8f);
       y += 18.0f + 8.0f;
     }
-    { TxtLinha t = txt_linha(TXT_TITULO3, c->titulo, 246, 247, 252, 255);
+    { TxtLinha t = txt_linha_cru(TXT_TITULO3, c->titulo, 246, 247, 252, 255);
       if ((float)t.w <= cw) {
         if (vale) txt_desenhar_alpha(t, cx, y, aa);
         y += (float)t.h;
       } else {
         // Titulo que nao cabe em uma linha (a pergunta da enquete, "Voce nao vai
         // mais receber enquetes") quebra em ate duas, em vez de virar reticencias.
-        y += txt_bloco_corta(TXT_TITULO3, c->titulo, 246, 247, 252, cx, y, cw, (float)t.h * 1.02f, vale ? aa : 0.0f, 2);
+        y += txt_bloco_corta_cru(TXT_TITULO3, c->titulo, 246, 247, 252, cx, y, cw, (float)t.h * 1.02f, vale ? aa : 0.0f, 2);
       } }
     if (c->linha[0]) {
       TxtLinha t = txt_linha_corta(TXT_DET_META2, c->linha, 190, 192, 198, 255, cw);
@@ -1531,12 +1532,12 @@ static float layoutModalAviso(GfxRect m, float a, int desenha) {
     }
     if (c->texto[0]) {
       y += 10.0f;
-      y += txt_bloco_corta(TXT_CAPTION, c->texto, 176, 180, 190, cx, y, cw, 30.0f, vale ? aa : 0.0f, 3);
+      y += txt_bloco_corta_cru(TXT_CAPTION, c->texto, 176, 180, 190, cx, y, cw, 30.0f, vale ? aa : 0.0f, 3);
     }
     if (c->fala[0]) {
       float h;
       y += 14.0f;
-      h = txt_bloco_corta(TXT_HERO_SIN, c->fala, 220, 221, 224, cx + 21.0f, y, cw - 21.0f, 30.0f, vale ? aa : 0.0f, 3);
+      h = txt_bloco_corta_cru(TXT_HERO_SIN, c->fala, 220, 221, 224, cx + 21.0f, y, cw - 21.0f, 30.0f, vale ? aa : 0.0f, 3);
       if (vale) gfx_cor((GfxRect){ cx, y + 2.0f, 3.0f, h - 4.0f }, 0.0f, 1.0f, 1.0f, 1.0f, 0.16f * aa);
       y += h;
     }
@@ -1791,7 +1792,7 @@ static void desenharModal(GfxRect m, float a) {
       gfx_rect((GfxRect){ cx, y + MD_LOGO_H - h, w, h }, lt, md, 0, 0, 0, 0.0f, 1, 1, 1, a);
       y += MD_LOGO_H;
     } else {
-      TxtLinha t = txt_linha_corta(TXT_TITULO3, c->titulo, 246, 247, 252, 255, cw);
+      TxtLinha t = txt_linha_corta_cru(TXT_TITULO3, c->titulo, 246, 247, 252, 255, cw);
       txt_desenhar_alpha(t, cx, y, a);
       y += (float)t.h;
     } }

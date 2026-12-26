@@ -444,17 +444,19 @@ int fontefalha_proxima(FonteFalhaSessao *s, const FonteFalhaCandidata *c, int n,
       *r = (FonteFalhaRota){c[i].indice, -1, i}; return FONTEFALHA_PROXIMA;
     }
   }
-  while (s->fase < 4) {
-    int p = s->cfg.ordem[s->fase];
-    if (!(s->disponiveis & (1u << p)) || s->usadas[p] >= s->cfg.limites[p]) { s->fase++; continue; }
+  int pulou = 0;   // lista parcial: um servico sem fonte por enquanto
+  for (int f = s->fase; f < 4; f++) {
+    int p = s->cfg.ordem[f];
+    if (!(s->disponiveis & (1u << p)) || s->usadas[p] >= s->cfg.limites[p]) { if (!pulou) s->fase = f + 1; continue; }
     int i = escolher(s, c, n, p);
     if (i >= 0) { *r = (FonteFalhaRota){c[i].indice, p, i}; return FONTEFALHA_PROXIMA; }
     if (!completa) return FONTEFALHA_ESPERAR;
-    s->fase++;
+    if (completa == FONTEFALHA_LISTA_PARCIAL) pulou = 1;
+    else s->fase = f + 1;
   }
   int i = escolher(s, c, n, -1);
   if (i >= 0) { *r = (FonteFalhaRota){c[i].indice, -1, i}; return FONTEFALHA_PROXIMA; }
-  if (!completa && (s->cfg.addons || (!s->aberta && !s->diretas))) return FONTEFALHA_ESPERAR;
+  if (completa != 1 && (pulou || s->cfg.addons || (!s->aberta && !s->diretas))) return FONTEFALHA_ESPERAR;
   return FONTEFALHA_FIM;
 }
 int fontefalha_tentar(FonteFalhaSessao *s, const FonteFalhaCandidata *c, int servico) {

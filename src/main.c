@@ -1,3 +1,4 @@
+#define NV_TELA_INTEIRA   // fala com a tela fisica, nao com a altura das paginas (layout.h)
 // Bootstrap: janela, contexto GL, loop e telemetria. Toda a UI vive nos modulos.
 #include "app_id.h"
 #include "arranque.h"
@@ -90,6 +91,7 @@
 #include "simklauth.h"
 #include "app.h"
 #include "cast.h"
+#include "legacytube.h"
 #include "audioext.h"
 #include "registro.h"
 #include "desempenho.h"
@@ -1010,7 +1012,13 @@ int main(int argc, char **argv) {
   // mostram o efeito: todo /scrobble do Trakt levou HTTP 500 porque o JSON
   // saia com "progress":0,50. Nenhum texto do app depende do locale do C —
   // o idioma da interface e o i18n proprio —, entao o numerico e o do C.
+#ifndef NV_ANDROID
   setlocale(LC_NUMERIC, "C");
+#endif
+  // No Android a chamada fica de fora: a bionic sempre escreve ponto, e o
+  // setlocale com "C" desliga o UTF-8 dela em TODAS as categorias. No Android 8
+  // o printf passa a ler o formato byte a byte e para no primeiro acento, "×"
+  // ou "·": "%s × %s" saia so com o primeiro time.
   // Sem a identidade do app, o SDL do webOS registra a surface como "(null)" e
   // o compositor NAO exibe a janela — o app roda a 60fps desenhando para
   // ninguem. Medido: "Invalid appId specified OR Unsupported Application Type".
@@ -2095,7 +2103,9 @@ int main(int argc, char **argv) {
       }
       player_ciclo_evento(e.type);
 #ifdef NV_ANDROID
+      if (e.type == SDL_APP_WILLENTERBACKGROUND) legacytube_guardar_ponto();
       if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND) androidFundo = 1;
+      if (e.type == SDL_APP_DIDENTERBACKGROUND) android_fundo_real();
       else if (e.type == SDL_APP_DIDENTERFOREGROUND || e.type == SDL_APP_WILLENTERFOREGROUND) androidFundo = 0;
 #endif
       // Enviar para a TV: o servidor so fica no ar com o app na frente.

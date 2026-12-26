@@ -13,7 +13,8 @@
 // historico e as Salvas sao os da biblioteca do LegacyTube (ltbib.h), por
 // perfil, modo LT_MUSICA.
 //
-// FIM DA FILA (repetir desligado): a musica nao para. Quando a ultima comeca,
+// FIM DA FILA (Reproducao automatica ligada, com ou sem "Repetir tudo"): a
+// musica nao para. Quando a ultima comeca,
 // o radio dela e pedido em fundo e as musicas parecidas entram no fim da fila
 // (sem repetir as que ja tocaram nesta sessao, enquanto houver outras), com o
 // aviso "Continuando com musicas parecidas". Sem radio, para como antes.
@@ -42,6 +43,7 @@ void lmus_lista_pedir(int lista, const char *acao, const char *arg);
 int  lmus_lista_estado(int lista);
 int  lmus_lista_itens(int lista, LtItem *out, int max);
 const char *lmus_lista_arg(int lista);   // o arg do ultimo pedido ("" nenhum)
+void lmus_listas_esquecer(void);         // outra pessoa entrou nesta TV: as listas eram do gosto da anterior
 
 // --- reproducao -------------------------------------------------------------
 // A fila passa a ser `v` (ate LM_FILA_MAX) e toca o item `k`.
@@ -96,5 +98,26 @@ void lmus_definir_hist_externo(LmusHistExt fn);
 int  lmus_audio_detalhe(char *codec, size_t nc, int *bits, int *hz, int *kbps,
                         char *origem, size_t no);
 int  lmus_fila_mover(int kAseguir, int dir);
+
+// --- addons de musica (lmaddon.h) ---------------------------------------------
+int  lmus_id_local(const char *id);      // "loc:" (aparelho/USB) ou "sub:" (Meu servidor)
+// Como lmus_tocar_lista, com a musica `k` vinda de `fonte` ("yt" ou a chave de um
+// addon) so desta vez: o grupo da busca em que a pessoa a escolheu.
+void lmus_tocar_lista_de(const LtItem *v, int n, int k, const char *fonte);
+int  lmus_so_desta_vez(void);            // a atual toca do grupo da busca, nao do "Tocar de" nem da ordem
+// A linha enquanto a musica nao comeca: "Perguntando a X…" (addon) ou "Abrindo…".
+const char *lmus_texto_abrindo(char *dst, size_t n);
+const char *lmus_fonte(void);            // "yt", a chave do addon ou "" (local, parada)
+// Salvar a musica de um addon: o que se guarda e a do YouTube Music (a capa e o
+// id do addon podem levar o link da pessoa, e as salvas vao para a LegaSync).
+// 1 = `out` pronto, 0 = procurando (chame de novo), -1 = nao esta la.
+int  lmus_salvavel(const LtItem *it, LtItem *out);
+// O coracao: salva ou tira, como a tela o mostra (lmus_salva). A de um addon ainda sem
+// par espera por ele em fundo, numa fila, e entao so salva; `_passo` (todo quadro)
+// acaba as que ja o tem. 1 = as salvas mudaram agora.
+int  lmus_salvar_alternar(const LtItem *it);
+int  lmus_salvar_passo(void);
+int  lmus_salva(const char *id);        // esta nas salvas (tambem a de um addon)
+void lmus_fonte_mudou(void);             // "Tocar de" mudou: a atual segue pela nova fonte
 
 #endif

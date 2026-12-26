@@ -180,7 +180,7 @@ static void resetar(void) {
   strcpy(substituta.url, "https://replacement.invalid/next.mp4");
 }
 static int verificar(FonteFalhaSessao *s, unsigned ger, int *idx, int *serv, char *url) {
-  return stream_falha_verificar(s, ger, -1, foiCancelado, NULL, idx, serv, url, 4096);
+  return stream_falha_verificar(s, ger, -1, estadoAddons != ADD_BUSCANDO, foiCancelado, NULL, idx, serv, url, 4096);
 }
 static void ordemETotal(void) {
   resetar(); FonteFalhaConfig c = cfg(1, 1, 2);
@@ -193,16 +193,16 @@ static void ordemETotal(void) {
   int idx, serv; char url[4096];
   const int esperado[] = {1, 0, 1, 0};
   for (int i = 0; i < 4; i++) {
-    assert(stream_falha_tem_proxima(s, ger));
-    assert(stream_falha_tem_proxima(s, ger));
+    assert(stream_falha_tem_proxima(s, ger, 1));
+    assert(stream_falha_tem_proxima(s, ger, 1));
     assert(fontefalha_tentativas(s) == i && nPedidos == i);
     assert(verificar(s, ger, &idx, &serv, url) == FONTEFALHA_PROXIMA);
     assert(idx == esperado[i] && serv == i / 2);
     fontefalha_marcar_aberta(s);
   }
   assert(verificar(s, ger, &idx, &serv, url) == FONTEFALHA_FIM);
-  assert(!stream_falha_tem_proxima(s, ger));
-  assert(!stream_falha_tem_proxima(s, ger + 1));
+  assert(!stream_falha_tem_proxima(s, ger, 1));
+  assert(!stream_falha_tem_proxima(s, ger + 1, 1));
   assert(nPedidos == 4 && fontefalha_tentativas(s) == 4);
   assert(pedidos[0].servico == 0 && pedidos[1].servico == 0 && pedidos[2].servico == 1);
   assert(!strcmp(pedidos[0].hash, "hash-a") && !strcmp(pedidos[1].hash, "hash-b"));
@@ -326,16 +326,16 @@ static void decoderAprendido(void) {
   stream_definir_lista(l, 3);
   FonteFalhaSessao *s = fontefalha_sessao_nova(&c, 3, 0); assert(s);
   int idx, serv; char url[4096]; unsigned ger = stream_lista_geracao();
-  assert(stream_falha_verificar(s, ger, 0, foiCancelado, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
+  assert(stream_falha_verificar(s, ger, 0, 1, foiCancelado, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
   assert(idx == 0 && serv == DEBRID_RD && nPedidos == 1);
   fontefalha_marcar_aberta(s);
   stream_automatico_erro_decoder(idx, 4005, 0);
   // Initial explicit choice is allowed; after a real video decoder failure,
   // do not resolve the same unsupported 4K family on TB. Lower HEVC can play.
-  assert(stream_falha_verificar(s, ger, 0, foiCancelado, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
+  assert(stream_falha_verificar(s, ger, 0, 1, foiCancelado, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
   assert(idx == 1 && serv == DEBRID_TB && nPedidos == 2 && pedidos[1].arquivo == 1);
   assert(!strcmp(pedidos[1].hash, "same-movie"));
-  assert(stream_falha_verificar(s, ger, 0, foiCancelado, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_FIM);
+  assert(stream_falha_verificar(s, ger, 0, 1, foiCancelado, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_FIM);
   assert(nPedidos == 2 && fontefalha_tentativas(s) == 2);
   fontefalha_sessao_liberar(s);
 }
@@ -384,6 +384,11 @@ static void buscaParcial(void) {
   int idx, serv; char url[4096]; unsigned ger = stream_lista_geracao();
   estadoAddons = ADD_BUSCANDO; errar = 1;
   assert(verificar(s, ger, &idx, &serv, url) == FONTEFALHA_ESPERAR && nPedidos == 1);
+  // The job was given "still searching": the search ending meanwhile does not turn its old list
+  // into the whole one. And nothing left now, with add-ons to come, still counts as a next one.
+  estadoAddons = ADD_PRONTO;
+  assert(stream_falha_verificar(s, ger, -1, 0, foiCancelado, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_ESPERAR);
+  assert(nPedidos == 1 && stream_falha_tem_proxima(s, ger, 0) && stream_falha_tem_proxima(s, ger, FONTEFALHA_LISTA_PARCIAL));
   // Final completion permits provider advance, retaining the already tried RD pair.
   estadoAddons = ADD_PRONTO; errar = 0;
   assert(verificar(s, ger, &idx, &serv, url) == FONTEFALHA_PROXIMA && serv == 1 && nPedidos == 2);
@@ -402,7 +407,7 @@ static void escolhaManual(void) {
   int idx, serv; char url[4096]; unsigned ger = stream_lista_geracao();
   // Explicit selection bypasses automatic filters only for this row, and is
   // the first link even though native provider order normally precedes URLs.
-  assert(stream_falha_verificar(s, ger, 1, foiCancelado, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
+  assert(stream_falha_verificar(s, ger, 1, 1, foiCancelado, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
   assert(idx == 1 && serv == -1 && nHttp == 1 && nPedidos == 0);
   assert(!strcmp(ultimoCab, l[1].cabecalhos) && fontefalha_tentativas(s) == 1);
   fontefalha_marcar_aberta(s);
@@ -540,7 +545,7 @@ static void ordemSemPrioridade(void) {
       stream_preparo_liberar(prepared);
       // Explicit selection in Sources must still play the source the user tapped.
       s = fontefalha_sessao_nova(&c, 15, -1); assert(s);
-      assert(stream_falha_verificar(s, stream_lista_geracao(), 1, foiCancelado, NULL,
+      assert(stream_falha_verificar(s, stream_lista_geracao(), 1, 1, foiCancelado, NULL,
                                    &index, &service, url, sizeof url) == FONTEFALHA_PROXIMA);
       assert(index == 1); fontefalha_sessao_liberar(s);
       // A profile's disallowed add-on cannot win just because it was first.

@@ -66,15 +66,19 @@
 #include "ilha.h"
 #include "ytconta.h"
 #include "perfis.h"
+#include "sessao.h"
 #include "ilha.h"
 #include "ltbib.h"
 #include "ajustes.h"
+#include "som.h"
+#include "someq.h"
 #include "anim.h"
 #include "ctxlista.h"
 #include "escala.h"
 #include "gfx.h"
 #include "idioma.h"
 #include "layout.h"
+#include "lttexto.h"
 #include "perfiltv.h"
 #include "ponteiro.h"
 #include "revela.h"
@@ -225,7 +229,15 @@ static int modoCelular(void) {
   return 0;
 #endif
 }
-static float lmEsc(void) { return modoCelular() ? escala_min(1.25f) : 1.0f; }
+// O piso NAO encolhe com o Tamanho do texto (85% de fabrica): com 1,06 a tela
+// deitada (carro, celular de lado) passava de 940 de altura virtual e "Tocando"
+// caia no arranjo da TV, com botoes de TV. "Tocando" deitado sobe a 150%: e a
+// tela que se usa sem olhar.
+static int tocandoAberto;
+static float lmEsc(void) {
+  if (!modoCelular()) return 1.0f;
+  return fmaxf(escala_min(1.25f), tocandoAberto && NV_LAYOUT_REAL_W > NV_LAYOUT_REAL_H ? 1.5f : 1.25f);
+}
 static int retrato(void) { return NV_TELA_W < NV_TELA_H; }
 static int estreito(void) { return NV_TELA_W < 1100.0f; }
 static int toque(void) { return modoCelular(); }
@@ -698,13 +710,21 @@ static void fecharTocando(void) { tocandoAberto = 0; zona = Z_MINI; miniFoco = 0
 static int abrirMenu(const LtItem *it) {
   if (!it) return 0;
   menuItem = *it; menuN = 0;
+  { LtItem cur;   // Studio 2: no Tocando agora, a musica atual abre com o Equalizador primeiro
+    int ehAtual = tocandoAberto && lmus_atual(&cur) && !strcmp(cur.id, it->id);
+#ifdef NV_ANDROID
+    if (ehAtual) menuAcoes[menuN++] = AC_EQ;
+#else
+    (void)ehAtual;
+#endif
+  }
   menuAcoes[menuN++] = AC_TOCAR;
   if (lmus_tem()) menuAcoes[menuN++] = AC_A_SEGUIR;
   menuAcoes[menuN++] = AC_RADIO;
   menuAcoes[menuN++] = AC_SALVAR;
   if (lmpv_pode_seguir(it)) menuAcoes[menuN++] = AC_SEGUIR;   // "Para voce": os artistas seguidos
 #ifdef NV_ANDROID
-  menuAcoes[menuN++] = AC_EQ;
+  if (menuAcoes[0] != AC_EQ) menuAcoes[menuN++] = AC_EQ;
 #endif
   if (ltbib_hist_achar(legacytube_bib(), it->id)) menuAcoes[menuN++] = AC_TIRAR_HIST;
   menuFoco = 0; menuAberto = 1;
@@ -715,9 +735,14 @@ static const char *rotuloAcao(int ac) {
     case AC_TOCAR: return i18n("Tocar");
     case AC_A_SEGUIR: return i18n("Tocar a seguir");
     case AC_RADIO: return i18n("Iniciar rádio");
-    case AC_SALVAR: return ltbib_depois_tem(legacytube_bib(), menuItem.id) ? i18n("Tirar das salvas") : i18n("Salvar");
+    case AC_SALVAR: return lmus_salva(menuItem.id) ? i18n("Tirar das salvas") : i18n("Salvar");
     case AC_SEGUIR: return lmpv_segue(&menuItem) ? i18n("Deixar de seguir o artista") : i18n("Seguir o artista");
-    case AC_EQ: return i18n("Equalizador");
+    case AC_EQ: {   // com a predefinicao atual na linha: "Equalizador · Rock"
+      static char eqRot[96];
+      const SomEq *e = som_eq();
+      snprintf(eqRot, sizeof eqRot, "%s · %s", i18n("Equalizador"),
+               e && e->ligado ? i18n(someq_preset_nome(e->preset)) : i18n("Desligado"));
+      return eqRot; }
     default: return i18n("Tirar do histórico");
   }
 }
@@ -732,10 +757,7 @@ static const char *iconeAcao(int ac) {
     default: return "aj_trash";
   }
 }
-static void alternarSalva(const LtItem *it) {
-  ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, it, (long long)time(NULL));
-  legacytube_bib_gravar(); proximaCopia = 0;
-}
+static void alternarSalva(const LtItem *it) { if (lmus_salvar_alternar(it)) proximaCopia = 0; }
 static void executar(int ac) {
   switch (ac) {
     case AC_TOCAR:
@@ -1036,7 +1058,7 @@ void lmusicaui_evento(const SDL_Event *e) {
     case SDLK_AUDIOPLAY: case SDLK_PAUSE: lmus_alternar_pausa(); return;
     case SDLK_AUDIONEXT: lmus_proxima(); return;
     case SDLK_AUDIOPREV: lmus_anterior(); return;
-    case SDLK_AUDIOSTOP: if (lmus_estado() == LM_TOCANDO) lmus_alternar_pausa(); return;
+    case SDLK_AUDIOSTOP: lmus_parar(); return;
     case SDLK_MENU: case SDLK_APPLICATION: {
       // No Tocando agora, sem item da fila em foco: o menu da musica atual
       // (seguir o artista, equalizador...).
@@ -1186,7 +1208,7 @@ static void letraAtualizar(float dt, Uint32 agora) {
     for (int i = 0; i < letraN; i++) {
       const char *t = l->texto + l->linhas[i].off;
       letraY[i] = y;
-      y += (t[0] ? txt_bloco_corta(est, t, 243, 242, 239, 0, 0, w, lead, 0.0f, 3) : lead * 0.5f) + LETRA_GAP;
+      y += (t[0] ? lttexto(est, t, 243, 242, 239, 0, 0, w, lead, 0.0f, 3) : lead * 0.5f) + LETRA_GAP;   // sem i18n: o verso pode ser uma chave
     }
     letraY[letraN] = y;
     letraMedida = l; letraEstMedido = est; letraWMedida = w;
@@ -1251,6 +1273,7 @@ static float pesoFoco(int chave) {
 
 void lmusicaui_atualizar(float dt, Uint32 agora) {
   int niv = nivel();
+  if (lmus_salvar_passo()) proximaCopia = 0;
   if (teclado_aberto()) teclado_atualizar(dt, agora);
   if (digitando && !teclado_aberto()) {
     digitando = 0;
@@ -1478,8 +1501,8 @@ static void linhaMusica(GfxRect r, const LtItem *it, int rank, int foco, float f
   tw = r.x + r.w - 20.0f - x - (dur[0] ? (float)td.w + 16.0f : 40.0f);
   if (tw < 40.0f) tw = 40.0f;
   artista(it->canal, art, sizeof art);
-  tt = txt_linha_corta(TXT_ILHA_NOME, it->titulo, TX, tw);
-  ta = txt_linha_corta(TXT_ILHA_SUB_L, art, TX, tw);
+  tt = txt_linha_corta_cru(TXT_ILHA_NOME, it->titulo, TX, tw);
+  ta = txt_linha_corta_cru(TXT_ILHA_SUB_L, art, TX, tw);
   txt_desenhar_alpha(tt, x, yc - (float)(tt.h + ta.h + 2) * 0.5f, foco ? 1.0f : 0.92f);
   txt_desenhar_alpha(ta, x, yc - (float)(tt.h + ta.h + 2) * 0.5f + (float)tt.h + 2.0f, 0.58f);
   if (!marcaTocando(it, r.x + r.w - 18.0f, yc) && dur[0])
@@ -1502,8 +1525,8 @@ static void cartaoMusica(float x, float y, float w, const LtItem *it, float f, i
     txt_desenhar(tb, r.x + (r.w - tb.w) * 0.5f, r.y + (r.h - tb.h) * 0.5f);
   }
   artista(it->canal, art, sizeof art);
-  tt = txt_linha_corta(TXT_ILHA_NOME, it->titulo, TX, w);
-  ta = txt_linha_corta(TXT_ILHA_SUB_L, art, TX, w);
+  tt = txt_linha_corta_cru(TXT_ILHA_NOME, it->titulo, TX, w);
+  ta = txt_linha_corta_cru(TXT_ILHA_SUB_L, art, TX, w);
   txt_desenhar_alpha(tt, x, y + w + 14.0f, 0.9f + 0.1f * f);
   txt_desenhar_alpha(ta, x, y + w + 18.0f + tt.h, 0.58f);
 }
@@ -1549,8 +1572,8 @@ static void cartaoDestaque(float x, float y, int k, const Secao *s, float f) {
     gfx_cor(r, raio / r.h, 0, 0, 0, 0.45f);
     txt_desenhar(tb, r.x + (r.w - tb.w) * 0.5f, r.y + (r.h - tb.h) * 0.4f);
   }
-  ls = txt_linha_corta(TXT_ILHA_SUB, destSub[k], 255, 255, 255, 255, tw);
-  lt = txt_linha_corta(TXT_V3_NOME, destTit[k], 255, 255, 255, 255, tw);
+  ls = txt_linha_corta_cru(TXT_ILHA_SUB, destSub[k], 255, 255, 255, 255, tw);
+  lt = txt_linha_corta_cru(TXT_V3_NOME, destTit[k], 255, 255, 255, 255, tw);
   yb -= (float)ls.h;
   txt_desenhar_alpha(ls, tx, yb, 0.82f);
   yb -= (float)lt.h + 4.0f;
@@ -1689,8 +1712,8 @@ static void desenharTopo(void) {
     gfx_icone((GfxRect){ lx + 12.0f, yc - 12.0f, 24.0f, 24.0f }, "aj_music", 1, 1, 1, 1.0f);
     fim = lx + 48.0f; }
   for (int i = 0; i <= N_ABAS; i++) {
-    const char *nome = i < N_ABAS ? nomeAba(i) : (consulta[0] ? consulta : "");
-    ls[i] = txt_linha_corta(TXT_ILHA_NOME, nome, 255, 255, 255, 255, i < N_ABAS ? 400.0f : (icones ? 160.0f : 280.0f));
+    ls[i] = i < N_ABAS ? txt_linha_corta(TXT_ILHA_NOME, nomeAba(i), 255, 255, 255, 255, 400.0f)
+                       : txt_linha_corta_cru(TXT_ILHA_NOME, consulta, 255, 255, 255, 255, icones ? 160.0f : 280.0f);
     if (i == N_ABAS) ws[i] = 64.0f + (consulta[0] ? (float)ls[i].w + 18.0f : 0.0f);
     else if (!icones) ws[i] = (float)ls[i].w + 48.0f;
     else ws[i] = i == aba && W >= 900.0f ? 64.0f + (float)ls[i].w + 20.0f : 72.0f;
@@ -1814,7 +1837,7 @@ static void desenharMini(void) {
   LtItem cur;
   GfxRect r;
   float x, yc, dir, p = miniSobe;
-  char art[100];
+  char art[100], abre[120];
   TxtLinha tt, ta;
   double pos = lmus_pos(), dur = lmus_dur();
   int foco = zona == Z_MINI && !tocandoAberto && !menuAberto, registra = !tocandoAberto && !menuAberto && p > 0.9f;
@@ -1853,16 +1876,17 @@ static void desenharMini(void) {
     if (foco && miniFoco == 0) ajustes_ui_foco_linha(blk, 20.0f);
     capa((GfxRect){ blk.x + 6.0f, blk.y + 6.0f, blk.h - 12.0f, blk.h - 12.0f }, &cur, foco && miniFoco == 0 ? 1.0f : 0.0f, 12.0f, 0.0f);
     x = blk.x + blk.h + 10.0f;
-    // A dica do radio, a direita, so com repetir desligado e lugar sobrando.
-    if (lmus_repeticao() == LM_REP_NAO && blk.w > 1100.0f) {
+    // A dica do radio, a direita, com a reproducao automatica ligada (o Repetir
+    // tudo nao a desliga mais) e lugar sobrando.
+    if (ajustes_lm_radio_fim() && lmus_repeticao() != LM_REP_UMA && blk.w > 1100.0f) {
       TxtLinha th = txt_linha_corta(TXT_ILHA_SUB_L, i18n("O rádio continua depois da sua fila"), TX, blk.w * 0.36f);
       hint = (float)th.w + 24.0f;
       txt_desenhar_alpha(th, blk.x + blk.w - 12.0f - (float)th.w, yc - th.h * 0.5f, 0.55f);
     }
     maxT = blk.x + blk.w - hint - 16.0f - x - 44.0f;
     artista(cur.canal, art, sizeof art);
-    tt = txt_linha_corta(TXT_ILHA_NOME, cur.titulo, TX, maxT > 40.0f ? maxT : 40.0f);
-    ta = txt_linha_corta(TXT_ILHA_SUB_L, lmus_estado() == LM_RESOLVENDO ? i18n("Abrindo…") : art, TX, maxT > 40.0f ? maxT : 40.0f);
+    tt = txt_linha_corta_cru(TXT_ILHA_NOME, cur.titulo, TX, maxT > 40.0f ? maxT : 40.0f);
+    ta = txt_linha_corta_cru(TXT_ILHA_SUB_L, lmus_estado() == LM_RESOLVENDO ? lmus_texto_abrindo(abre, sizeof abre) : art, TX, maxT > 40.0f ? maxT : 40.0f);
     txt_desenhar(tt, x, yc - (float)(tt.h + ta.h + 2) * 0.5f);
     txt_desenhar_alpha(ta, x, yc - (float)(tt.h + ta.h + 2) * 0.5f + tt.h + 2.0f, 0.62f);
     { float ex = x + (float)(tt.w > ta.w ? tt.w : ta.w) + 18.0f;
@@ -1886,8 +1910,8 @@ static void desenharMenu(void) {
   ajustes_ui_veu();
   ajustes_ui_ilha(r, 28.0f, 1);
   artista(menuItem.canal, art, sizeof art);
-  tt = txt_linha_corta(TXT_ILHA_ITEM, menuItem.titulo, TX, w - 56.0f);
-  tc = txt_linha_corta(TXT_ILHA_HORA, art, TX, w - 56.0f);
+  tt = txt_linha_corta_cru(TXT_ILHA_ITEM, menuItem.titulo, TX, w - 56.0f);
+  tc = txt_linha_corta_cru(TXT_ILHA_HORA, art, TX, w - 56.0f);
   txt_desenhar(tt, r.x + 28.0f, r.y + 24.0f);
   txt_desenhar_alpha(tc, r.x + 28.0f, r.y + 28.0f + tt.h, 0.55f);
   ponteiro_alvo(r.x, r.y, r.w, r.h, NULL, NULL, 0, 0);   // o miolo nao fecha
@@ -1930,6 +1954,7 @@ static void desenharLetra(GfxRect r, const LtItem *cur, float pa) {
   atual = letraLinhaAtual(l);
   foco = !focado ? -1 : l->sincronizada ? (letraCursor >= 0 ? letraCursor : atual) : letraTopo;
   gfx_recorte(r.x - 20.0f, ly - 4.0f, r.w + 40.0f, util + 8.0f);
+  lttexto_faixa(-1e9f, 1e9f);
   for (int i = 0; i < letraN; i++) {
     const char *t = l->texto + l->linhas[i].off;
     float y = ly + letraY[i] - letraRol, h = letraY[i + 1] - letraY[i] - LETRA_GAP, a, d, e, borda, cy = y + h * 0.5f;
@@ -1951,9 +1976,9 @@ static void desenharLetra(GfxRect r, const LtItem *cur, float pa) {
     if (!t[0]) continue;
     if (escala && l->sincronizada) gfx_transformar(x, cy, 0.94f + 0.10f * e, 0.0f, 0.0f);
     if (niv == NIV_CHEIO && d > 1.5f) {
-      txt_bloco_corta(est, t, 255, 255, 255, x - 1.5f, y - 0.8f, w, lead, a * 0.55f, 3);
-      txt_bloco_corta(est, t, 255, 255, 255, x + 1.5f, y + 0.8f, w, lead, a * 0.55f, 3);
-    } else txt_bloco_corta(est, t, 255, 255, 255, x, y, w, lead, a, 3);
+      lttexto(est, t, 255, 255, 255, x - 1.5f, y - 0.8f, w, lead, a * 0.55f, 3);
+      lttexto(est, t, 255, 255, 255, x + 1.5f, y + 0.8f, w, lead, a * 0.55f, 3);
+    } else lttexto(est, t, 255, 255, 255, x, y, w, lead, a, 3);
     if (escala && l->sincronizada) gfx_sem_transformar();
   }
   gfx_sem_recorte();
@@ -1970,7 +1995,7 @@ static void desenharFila(GfxRect r, float pa) {
   if (!nSeguir) {
     txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_SUB_L, lmus_radio_carregando() ? i18n("Carregando…") : i18n("Iniciar rádio"),
                                        TX, r.w - 64.0f), r.x + 32.0f, ly + 8.0f, 0.5f);
-    if (lmus_repeticao() == LM_REP_NAO)
+    if (ajustes_lm_radio_fim() && lmus_repeticao() != LM_REP_UMA)
       txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_SUB_L, i18n("O rádio continua depois da sua fila"), TX, r.w - 64.0f),
                          r.x + 32.0f, ly + 48.0f, 0.42f);
   }
@@ -1997,7 +2022,7 @@ static const char *rotuloAcaoNp(int i, const LtItem *cur) {
     case 1:
       return lmus_repeticao() == LM_REP_TUDO ? i18n("Repetir tudo")
            : lmus_repeticao() == LM_REP_UMA ? i18n("Repetir uma") : i18n("Repetir desligado");
-    case 2: return ltbib_depois_tem(legacytube_bib(), cur->id) ? i18n("Tirar das salvas") : i18n("Salvar na biblioteca");
+    case 2: return lmus_salva(cur->id) ? i18n("Tirar das salvas") : i18n("Salvar na biblioteca");
     default: return lmus_radio_carregando() ? i18n("Carregando…") : i18n("Iniciar rádio");
   }
 }
@@ -2006,7 +2031,7 @@ static const char *rotuloAcaoNp(int i, const LtItem *cur) {
 static void desenharTocando(void) {
   LtItem cur;
   NpLay L;
-  char art[100], tp[24], td[24];
+  char art[100], abre[120], tp[24], td[24];
   double pos = lmus_pos(), dur = lmus_dur();
   int niv = nivel(), registra = !menuAberto, comPainel;
   float pc, pt, pk, pp;
@@ -2045,10 +2070,10 @@ static void desenharTocando(void) {
   // Titulo, artista e o equalizador.
   { float y = L.yTit + 27.0f * (1.0f - pt);
     gfx_opacidade_grupo = pt;
-    tt = txt_linha_corta(TXT_LOG_T34, cur.titulo, TX, L.iw - 64.0f);
+    tt = txt_linha_corta_cru(TXT_LOG_T34, cur.titulo, TX, L.iw - 64.0f);
     txt_desenhar(tt, L.ix, y);
     artista(cur.canal, art, sizeof art);
-    ta = txt_linha_corta(TXT_V2_26, lmus_estado() == LM_RESOLVENDO ? i18n("Abrindo…") : art, TX, L.iw - 64.0f);
+    ta = txt_linha_corta_cru(TXT_V2_26, lmus_estado() == LM_RESOLVENDO ? lmus_texto_abrindo(abre, sizeof abre) : art, TX, L.iw - 64.0f);
     txt_desenhar_alpha(ta, L.ix, y + (float)tt.h + 6.0f, 0.75f);
     eqBarras(L.ix + L.iw - 34.0f, y + (float)tt.h * 0.5f + 16.0f, 33.0f, 6.0f, 4.5f, 3, 1, 1, 1, 0.95f);
     gfx_opacidade_grupo = 1.0f; }
@@ -2096,7 +2121,7 @@ static void desenharTocando(void) {
     gfx_opacidade_grupo = 1.0f; }
   // Fileira 2: aleatorio, repetir, salvar, radio; o nome do que esta em foco ao lado.
   { float d = 60.0f, gap = 18.0f, dy = 27.0f * (1.0f - pk), c = L.c2 + dy, x = L.ix;
-    int salva = ltbib_depois_tem(legacytube_bib(), cur.id);
+    int salva = lmus_salva(cur.id);
     const char *ic[4] = { "aj_shuffle", lmus_repeticao() == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", "aj_heart",
                           lmus_radio_carregando() ? "aj_loader" : "aj_radio" };
     int lig[4] = { lmus_aleatorio(), lmus_repeticao() != LM_REP_NAO, salva, 0 };

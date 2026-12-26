@@ -217,6 +217,10 @@ static void ajAcento8(int *r, int *g, int *b) {
 #define AJ_TX 243, 242, 239, 255
 static TxtLinha ajTxt(TxtEstilo e, const char *s) { return txt_linha(e, s, AJ_TX); }
 static TxtLinha ajTxtC(TxtEstilo e, const char *s, float maxW) { return txt_linha_corta(e, s, AJ_TX, maxW); }
+// O valor destas linhas e um nome da pessoa (perfil, conta de TV): vai cru.
+static int ajValorCru(int op) { return op == AJ_PERFIL_ATIVO || op == AJ_IPTV_CONTA; }
+// Sem traducao: nome de perfil ("Rosa" nao e "Rose"). Texto do app chega ja com i18n().
+static TxtLinha ajTxtCru(TxtEstilo e, const char *s, float maxW) { return txt_linha_corta_cru(e, s, AJ_TX, maxW); }
 static TxtLinha ajTxtT(TxtEstilo e, const char *s) { int t = ajTinta(); return txt_linha(e, s, t, t, t, 255); }
 // Caixa alta espacada (kicker): i18n antes, maiusculas (latim + acentos) e tracking.
 static float ajCapsRGB(TxtEstilo e, const char *s, float track, float x, float y, float al, int cr, int cg, int cb) {
@@ -514,7 +518,7 @@ static void ajToqueBotoes(float direita, float yc, float a) {
     GfxRect r = { direita - t.w - 40.0f, yc - 24.0f, t.w + 40.0f, 48.0f };
     if (i == 0) ajPilulaAcento(r, 24.0f, a);
     else ajNeutro(r, 24.0f, 0.10f, AJ_CHIP_SOL, a);
-    if(uxOp==AJ_GUIA_CATEGORIAS && uxRodape==i+1) {
+    if(uxMulti(uxOp) && uxRodape==i+1) {
       float ar,ag,ab;ajustes_acento(&ar,&ag,&ab);
       gfx_anel_fora(r,0.5f,0,3,ar,ag,ab,a);
     }
@@ -841,6 +845,9 @@ static const char *ajSelo(int op) {
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return "Android";
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return "Android";
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return "Android";
+  if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) return "Android";
+  if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return "Android";   // DVR (nosso, pre-2.1)
+  if (op == AJ_LM_ADDONS || AJ_OV(op)) return "Android";
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return "Android";
   if (uxAvancada(op)) return "Avançado";
   if (!uxTemPadrao(op)) return NULL;
@@ -938,7 +945,7 @@ static void ajDesenharIndice(void) {
     gfx_cor((GfxRect){ ax, cy - 20.0f, 40, 40 }, 0.5f, cr, cg, cb, 1);
     l = txt_linha(TXT_ILHA_INICIAL, ini, 255, 255, 255, 255);
     txt_desenhar(l, ax + (40 - l.w) * 0.5f, cy - l.h * 0.5f);
-    n = txt_linha_corta(TXT_AJ_SEG, nb, AJ_TX, ilha.w - 110.0f);
+    n = ajTxtCru(TXT_AJ_SEG, nb, ilha.w - 110.0f);   // nome da pessoa
     s = ajTxt(TXT_ILHA_APOIO, "Conta/perfil");
     { float ty = cy - (n.h + 2 + s.h) * 0.5f;
       txt_desenhar(n, ax + 54.0f, ty);
@@ -1043,6 +1050,7 @@ static float ajPressao(void) {
 }
 // O estado curto de uma acao leva o ponto no acento quando e um VINCULO ativo.
 static int ajEstadoLigado(int op) {
+  if (op == AJ_LM_ADDONS) { int lig = 0; lmaddon_resumo(&lig); return lig > 0; }
   return (op == AJ_TRAKT && traktauth_estado() == TRA_LIGADO) ||
          (op == AJ_SIMKL && simklauth_estado() == SMK_LIGADO) ||
          (op == AJ_DISCORD && discord_estado() == DIS_LIGADO);
@@ -1282,7 +1290,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
         marca_formato((FormatoMarca)fv, x - mw, yc - 15.0f, 30.0f, 1, 1, 1, (emFoco ? 0.85f : 0.6f) * aT);
         x -= mw;
       } else {
-        TxtLinha t = ajTxtC(TXT_V3_VAL, v, AJ_VMAX(x) - (op == AJ_TEMA ? 30.0f : 0.0f) - (ajCusto(op) ? 40.0f : 0.0f));
+        TxtLinha t = (ajValorCru(op) ? ajTxtCru : ajTxtC)(TXT_V3_VAL, v, AJ_VMAX(x) - (op == AJ_TEMA ? 30.0f : 0.0f) - (ajCusto(op) ? 40.0f : 0.0f));
         txt_desenhar_alpha(t, x - t.w, yc - t.h * 0.5f, (emFoco ? 0.95f : 0.72f) * aT);
         x -= t.w;
         if (ajCusto(op) && !desligada) x -= ajCustoIcones(op, x - 10.0f, yc, aT) + 10.0f;
@@ -1326,7 +1334,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
       snprintf(vb, sizeof vb, i18n("%d de %d MB"), (int)(bytes / 1048576), (int)(teto / 1048576));
       v = vb;
     }
-    { TxtLinha t = ajTxtC(TXT_V3_VAL, v, AJ_VMAX(x));
+    { TxtLinha t = (ajValorCru(op) ? ajTxtCru : ajTxtC)(TXT_V3_VAL, v, AJ_VMAX(x));
       txt_desenhar_alpha(t, x - t.w, yc - t.h * 0.5f, (emFoco ? 0.85f : 0.5f) * aT);
       x -= t.w; }
     cauda = xDir - x;
@@ -1371,7 +1379,9 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
         (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) ||
         (op >= AJ_ARENA_ESCONDER_PLACAR && op <= AJ_ARENA_ALERTAS) ||
         op == AJ_ARENA_TODAS_LIGAS || op == AJ_ARENA_APISPORTS ||
-        (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR)) {
+        (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) ||
+        (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) || op == AJ_IPTVORG ||
+        (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) || op == AJ_LM_ADDONS || AJ_OV(op)) {
       int r8, g8, b8;
       float w = ajCaps(TXT_G16B, "Novo", 1.9f, -1, 0, 0);
       ajAcento8(&r8, &g8, &b8);

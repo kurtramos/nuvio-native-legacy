@@ -72,9 +72,13 @@ jobs:
       # BETA DO FORK: no kurt/main a versao ganha um quarto numero (o numero da
       # execucao), e o job beta-release publica a release que o "Procurar
       # versão beta" do app encontra (src/atualizacao.c).
-      - name: Beta version (kurt/main)
+      # O APK DE TESTE (este workflow a mao, noutro ramo) leva o mesmo numero: um
+      # "2.0.9" puro conta como mais velho que a beta, o Android recusa instalar
+      # por cima e o app oferecia voltar para ela. Nada e publicado: beta-release
+      # tem a sua propria condicao, so o kurt/main.
+      - name: Beta or test version (2.0.9.N)
         id: beta
-        if: github.ref == 'refs/heads/kurt/main'
+        if: github.ref == 'refs/heads/kurt/main' || (github.event_name == 'workflow_dispatch' && github.workflow == 'Build APK')
         run: |
           base=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' deploy/app/appinfo.json | head -1)
           [ -n "$base" ] || { echo "no version in appinfo.json" >&2; exit 1; }
@@ -128,9 +132,10 @@ jobs:
       - name: Install host tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg autoconf automake libtool pkg-config
 
-      # Pure C tests of the Legacy+ code (equalizer math, lyrics, feed filters, player menu, cast protocol, arena).
+      # Pure C tests of the Legacy+ code (equalizer math, lyrics, feed filters, player menu, cast protocol, arena,
+      # typing, texts that must not be translated, changed defaults, the wait before Play).
       - name: Sound and lyrics tests (C)
-        run: bash tests/someq.sh && bash tests/lmletra.sh && bash tests/ltfiltro.sh && bash tests/ltplayer.sh && bash tests/castproto.sh && bash tests/arena.sh && bash tests/lmstudio.sh && bash tests/linksordem.sh && bash tests/sairmodo.sh
+        run: bash tests/idioma_tabela.sh && bash tests/someq.sh && bash tests/lmletra.sh && bash tests/ltfiltro.sh && bash tests/ltplayer.sh && bash tests/lttexto.sh && bash tests/ltmenu.sh && bash tests/legacytube.sh && bash tests/ltpagina_janela.sh && bash tests/ltpagina_passagem.sh && bash tests/ltpagina_estado.sh && bash tests/reconexao.sh && bash tests/tecla_menu.sh && bash tests/ilha_telas.sh && bash tests/castproto.sh && bash tests/arena.sh && bash tests/lmstudio.sh && bash tests/lmaddon.sh && bash tests/lmusica_fontes.sh && bash tests/legasync.sh && bash tests/legasync_sair.sh && bash tests/sessao_trava.sh && bash tests/ajustes_copias.sh && bash tests/teclado_campos.sh && bash tests/texto_cru.sh && bash tests/fonteauto.sh && bash tests/playespera.sh && bash tests/buscalarga.sh && bash tests/canal_lista.sh && bash tests/linksordem.sh && bash tests/sairmodo.sh && bash tests/outraver.sh && bash tests/outraver_cartao.sh && bash tests/iptvorg.sh && bash tests/jogos.sh && CEL_TEST_LOOPBACK=1 bash tests/celular.sh
 
       - name: Add the Rust Android targets
         run: rustup target add aarch64-linux-android armv7-linux-androideabi
@@ -295,6 +300,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only the written notes and their screenshots (docs/ is not in git
+      # except what is added on purpose).
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/release-notes
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           name: NuvioApk
@@ -311,13 +322,39 @@ jobs:
           cp "$f" "$asset"
           prev=$(gh release list -R "$GITHUB_REPOSITORY" -L 1 --json tagName -q '.[0].tagName' 2>/dev/null || true)
           base=${prev:-master}
-          {
-            echo "Nuvio Legacy+ beta build of kurt/main ($GITHUB_SHA)."
-            echo
-            echo "Changes since $base:"
-            gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" \
-              --jq '.commits[] | select(.parents | length == 1) | "- " + (.commit.message | split("\n")[0])' \
-              | tail -n 40 || echo "- (list unavailable)"
-          } > notes.md
+          # Every commit title since the last release (the compare API pages at
+          # 250; no tail cut: a long round used to lose its oldest changes).
+          gh api --paginate "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" \
+            --jq '.commits[] | select(.parents | length == 1) | "- " + (.commit.message | split("\n")[0])' \
+            > commits.txt 2>/dev/null || echo "- (list unavailable)" > commits.txt
+          n=$(grep -c '^- ' commits.txt || true)
+          # Written notes (docs/release-notes/next.md): the part before the
+          # first "---" line is what the TV's update pop-up shows (48 lines at
+          # most; image lines are skipped there). {{SHA}} and {{VER}} pin the
+          # screenshot links to this commit. The commit list goes below, folded.
+          # The file's first line "<!-- since: vX -->" must name the release
+          # it follows, so old notes are never published again.
+          if [ -f docs/release-notes/next.md ] && grep -q "^<!-- since: $base -->" docs/release-notes/next.md; then
+            {
+              sed -e '/^<!-- since: /d' -e "s/{{SHA}}/$GITHUB_SHA/g" -e "s/{{VER}}/$VER/g" docs/release-notes/next.md
+              echo
+              grep -q '^---' docs/release-notes/next.md || echo "---"
+              echo
+              echo "<details><summary>All $n changes since $base</summary>"
+              echo
+              cat commits.txt
+              echo
+              echo "</details>"
+              echo
+              echo "Build of kurt/main ($GITHUB_SHA)."
+            } > notes.md
+          else
+            {
+              echo "Nuvio Legacy+ beta build of kurt/main ($GITHUB_SHA)."
+              echo
+              echo "Changes since $base:"
+              cat commits.txt
+            } > notes.md
+          fi
           gh release create "v$VER" "$asset" -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Nuvio Legacy+ Beta $VER" --notes-file notes.md --latest

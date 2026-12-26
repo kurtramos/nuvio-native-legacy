@@ -18,8 +18,8 @@ int video_quadro_visto(void) { return tocou; }
 int video_erro_decoder_codigo(void) { return 0; }
 void stream_automatico_erro_decoder(int i, int c, int v) { (void)i; (void)c; (void)v; }
 void video_estatisticas(VideoStats *s) { video_stats_vazio(s); }
-int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned g) {
-  assert(s == fonteFalha && g == lista); return temProxima;
+int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned g, int completa) {
+  (void)completa; assert(s == fonteFalha && g == lista); return temProxima;
 }
 int main(int argc, char **argv) {
   assert(argc == 2); fontefalha_dir(argv[1]);

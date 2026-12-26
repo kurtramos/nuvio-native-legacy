@@ -13,6 +13,7 @@ static int ajustePortavel(int op) {
     case AJ_GPU_EFEITOS: case AJ_ITENS_FILEIRA:
     case AJ_TAMANHO_UI: case AJ_TAMANHO_AJUSTES: case AJ_ESCALA_TEXTO:
     case AJ_INTERFACE_MODO: case AJ_MIC_BUSCA: case AJ_TECLADO_ANDROID:
+    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
     case AJ_HDR_INTERFACE: case AJ_HDR_UI: case AJ_ESMAECER: case AJ_BRILHO_PLAYER:
     case AJ_PROPORCAO_PADRAO: case AJ_LOGO_TRAILER:
     case AJ_DV: case AJ_ATMOS:
@@ -118,6 +119,11 @@ static char *ajustesExtras(void) {
 static int ajustesExtrasAplicar(const char *json, const char *web) {
   const char *a, *b, *v, *f;
   const char *webEnd = web + strlen(web);
+  // As fileiras (store1) sao as de quem enviou por ultimo QUALQUER ajuste; com a LegaSync
+  // vale a copia dela, que tem a hora da mudanca (ver ajustesDeviceAplicar).
+  char lsFil[64];
+  snprintf(lsFil, sizeof lsFil, "fileirasui-p%d.txt", perfis_ativo());
+  int lsFileiras = legasync_manda(lsFil);
   // Resolve device fields and provider scope before choosing shared filenames.
   int mudou = ajustesDeviceAplicar(json);
   if (!acharValor(json, json + strlen(json), "c_settings_v1", &a, &b) || *a != '{' ||
@@ -144,6 +150,7 @@ static int ajustesExtrasAplicar(const char *json, const char *web) {
   for (int k = 0; k < 4; k++) {
     char key[24], nome[128] = "";
     snprintf(key, sizeof key, "store%d", k);
+    if (k == 1 && lsFileiras) continue;
     if (!acharValor(a, b, key, &v, &f) || *v != '"') continue;
     char *t = ajusteUnhex(v, f);
     if (t) {

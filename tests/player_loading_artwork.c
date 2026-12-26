@@ -81,10 +81,12 @@ void gfx_cor(GfxRect r,float radius,float red,float green,float blue,float alpha
 TxtLinha txt_linha_corta(TxtEstilo e,const char *s,int r,int g,int b,int a,float w) {
   (void)e;(void)s;(void)r;(void)g;(void)b;(void)a;(void)w;return(TxtLinha){.w=200,.h=50};
 }
+TxtLinha txt_linha_corta_cru(TxtEstilo e,const char *s,int r,int g,int b,int a,float w) { return txt_linha_corta(e, s, r, g, b, a, w); }
 TxtLinha txt_linha(TxtEstilo e,const char *s,int r,int g,int b,int a) {
   return txt_linha_corta(e,s,r,g,b,a,200);
 }
 void txt_desenhar_alpha(TxtLinha l,float x,float y,float a) {(void)l;(void)x;(void)y;(void)a;}
+void i18n_pausar(int p) { (void)p; }
 const char *i18n(const char *s) {return s;}
 int video_pronto(void) {return 0;}
 int video_falhou(void) {return 0;}

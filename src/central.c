@@ -525,7 +525,7 @@ static void linhaInfo(float x, float yc, float wMax, float a) {
     }
     gfx_cor((GfxRect){ x, yc - 6.0f, 12.0f, 12.0f }, 0.5f, pr, pg, pb, a);
     x += 20.0f;
-    n = txt_linha_corta(TXT_ILHA_SUB, p->nome, 243, 242, 239, 255, wMax * 0.45f);
+    n = txt_linha_corta_cru(TXT_ILHA_SUB, p->nome, 243, 242, 239, 255, wMax * 0.45f);   // nome de perfil: sem i18n
     txt_desenhar_alpha(n, x, yc - (float)n.h * 0.5f, 0.9f * a);
     x += (float)n.w;
     x += sep(x, yc, a);
@@ -550,7 +550,7 @@ static void cartaoTocando(GfxRect r, const char *tit, const char *meta, float a)
   superficie(r, 16.0f, 0.0f, a);
   gfx_icone((GfxRect){ r.x + 14.0f, r.y + (r.h - 32.0f) * 0.5f, 32.0f, 32.0f }, "aj_circle-play",
             0.953f, 0.949f, 0.937f, 0.85f * a);
-  { TxtLinha t = txt_linha_corta(TXT_ILHA_ITEM, tit[0] ? tit : "Tocando agora", 243, 242, 239, 255, tw);
+  { TxtLinha t = txt_linha_corta_cru(TXT_ILHA_ITEM, tit[0] ? tit : i18n("Tocando agora"), 243, 242, 239, 255, tw);
     TxtLinha m = txt_linha_corta(TXT_ILHA_HORA, meta, 243, 242, 239, 255, tw);
     float hy = r.y + (r.h - (float)t.h - (meta[0] ? 2.0f + (float)m.h : 0.0f)) * 0.5f;
     txt_desenhar_alpha(t, tx, hy, a);

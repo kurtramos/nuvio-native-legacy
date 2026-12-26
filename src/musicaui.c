@@ -164,7 +164,7 @@ void musicaui_atualizar(Uint32 agora) {
 }
 static float ease(float t) { if (t < 0) return 0; if (t > 1) return 1; return 1 - powf(1 - t, 5); }
 static void texto(TxtEstilo estilo, const char *s, float x, float y, float w, float alpha) {
-  TxtLinha l = txt_linha_corta(estilo, s, 243, 242, 239, 255, w);
+  TxtLinha l = txt_linha_corta_cru(estilo, s, 243, 242, 239, 255, w);   // i18n no chamador: titulo de disco vai cru
   txt_desenhar_alpha(l, x, y, alpha);
 }
 static void icone(const char *nome, float x, float y, float size, float tinta) {
@@ -197,7 +197,7 @@ void musicaui_desenhar(Uint32 agora) {
   float bx = 152;
   for (int i = 0; i < 3; i++) {
     if (i) { texto(TXT_G22M,"/",bx,64,20,.3f); bx += 34; }
-    TxtLinha l = txt_linha(TXT_G22M,crumbs[i],243,242,239,255);
+    TxtLinha l = txt_linha_cru(TXT_G22M,crumbs[i],243,242,239,255);
     txt_desenhar_alpha(l,bx,64,i==2?1:.66f); bx+=l.w+22;
   }
   time_t now = time(NULL); struct tm tm; localtime_r(&now,&tm); strftime(buf,sizeof buf,"%H:%M",&tm);
@@ -260,7 +260,7 @@ void musicaui_desenhar(Uint32 agora) {
         gfx_cor((GfxRect){681+bar*8,y+28-h*.5f,4,h},.5f,ar,ag,ab,1);
       }
     } else { snprintf(buf,sizeof buf,"%d",ui.a.faixa[k].n ? ui.a.faixa[k].n : k+1); texto(TXT_G20M,buf,686,y+17,45,.66f); }
-    TxtLinha title = txt_linha_corta(TXT_MUS_TRACK,ui.a.faixa[k].titulo,243,242,239,255,830);
+    TxtLinha title = txt_linha_corta_cru(TXT_MUS_TRACK,ui.a.faixa[k].titulo,243,242,239,255,830);
     txt_desenhar_tom(title,732,y+1,playing?ar:1,playing?ag:1,playing?ab:1,header);
     texto(TXT_MUS_17,ui.a.faixa[k].artista,732,y+31,830,.66f*header);
     const char *tag = ui.suporta && ui.a.faixa[k].previa[0] ? "30 s" : i18n("Indisponível");

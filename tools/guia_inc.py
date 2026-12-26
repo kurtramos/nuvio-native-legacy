@@ -19,6 +19,10 @@ O QUE O JSON NAO DIZ e mora aqui, conferido no codigo de hoje:
            previa da opcao-alvo em Ajustes (ou nenhuma).
 Os icones sao os Lucide de deploy/app/art/icones (aj_<nome>.png).
 
+ATENCAO (22/12): ajustes_ux_guia_dados.inc ja foi acertado a mao depois da ultima
+geracao (textos de 2.0.x e o capitulo Legacy+ inteiro, 15 entradas). Rodar este
+script hoje desfaz isso: leve as mudancas para o JSON antes.
+
 i18n: TODO texto passa por i18n() no desenho; as chaves sao o portugues daqui.
 O "Onde fica" e quebrado em pedacos ("Ajustes", "Tela inicial"...) e cada
 pedaco e uma chave, que a maioria ja existe por ser nome de tela de Ajustes.
@@ -110,7 +114,7 @@ def main():
             c(e["id"]), c(e["txt"]), c(onde), alvo, tela, ex, VISUAL.get(e["id"], "GV_NADA")))
     out.append("};")
     out.append("#define GUIA_NCAPS %d" % len(caps))
-    out.append("#define GUIA_NENT %d" % len(ent))
+    out.append("#define GUIA_NENT ((int)(sizeof GUIA_ENT / sizeof *GUIA_ENT))")
     out.append("")
     SAIDA.write_text("\n".join(out), encoding="utf-8")
     print("%s: %d capitulos, %d recursos, %d com Ver exemplo" % (SAIDA.relative_to(RAIZ), len(caps), len(ent),

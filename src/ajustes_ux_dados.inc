@@ -21,7 +21,7 @@ static int uxValorAtual(int op) {
   if (ajFonte(op)) return ajFonteAtual(op);
   if (op == AJ_XTREAM_CONEXOES) return xtream_conexoes_modo();
   if (op == AJ_SALVOS_DEST) return ajustes_fonte_biblioteca();
-  if(op==AJ_GUIA_CATEGORIAS || op==AJ_IPTV_ACOES || op==AJ_IPTV_EXCLUIR)return 0;
+  if(uxMulti(op) || op==AJ_IPTV_ACOES || op==AJ_IPTV_EXCLUIR)return 0;
   if(ajIptvGerenciador(op))return ajIptvQuantos(ajIptvTipo(op))?ajIptvAtualTipo(ajIptvTipo(op)):1;
   if (ajLegendaPrincipal(op)) return ajLegendaValor(op);
   if (ajFalhaBackend(op)) return ajFalhaValor(op);
@@ -105,7 +105,7 @@ static void uxValorTexto(int op, int v, char *buf, size_t tam) {
   if (!buf || !tam) return;
   buf[0] = 0;
   if (op < 0 || op >= AJ_N) return;
-  if(op==AJ_GUIA_CATEGORIAS) {
+  if(uxMulti(op)) {
     snprintf(buf,tam,"%s",v>=0 && v<uxNCategorias?uxCategorias[v].nome:i18n("Nenhuma"));return;
   }
   if(op==AJ_IPTV_CONTA){snprintf(buf,tam,"%s",ajIptvNome(v));return;}
@@ -223,6 +223,9 @@ static const char *uxSinonimos(int op) {
     case AJ_CAST_PERGUNTAR: return "transmissao perguntar sempre permitir codigo pareado cast ask every time";
     case AJ_CAST_PARES: return "transmissao aparelhos pareados celulares tvs remover esquecer cast paired devices";
     case AJ_CAST_NOME: return "nome deste aparelho tv celular transmissao cast device name";
+    case AJ_CEL_MODO: return "digitar pelo celular codigo rapido pin link qr endereco type on your phone quick code";
+    case AJ_CEL_PAREADOS: return "digitar pelo celular pareado teclado enviar para a tv type on tv keyboard paired phone";
+    case AJ_CEL_PORTA: return "porta fixa digitar pelo celular 8090 port quick code";
     case AJ_ARENA_ESCONDER_PLACAR: return "legacy arena jogos esportes placar esconder spoiler hide scores sports";
     case AJ_ARENA_LEMBRETE_SINTONIA: return "legacy arena jogos lembrete sintonizar canal auto tune reminder sports";
     case AJ_ARENA_TIMES: return "legacy arena jogos times seguidos favoritos follow teams sports";
@@ -230,11 +233,24 @@ static const char *uxSinonimos(int op) {
     case AJ_ARENA_LEMBRETES: return "legacy arena jogos lembretes agendados reminders sports";
     case AJ_ARENA_ALERTAS: return "legacy arena alertas placar gol ao vivo notificacoes live score alerts goals";
     case AJ_LM_DESIGN: return "legacymusic studio design v1 v2 classico visual tema";
-    case AJ_LM_SKIN: return "legacymusic studio pele visual tocando agora padrao vinil poster";
+    case AJ_LM_SKIN: return "legacymusic studio pele visual tocando agora padrao vinil poster fita hardware";
+    case AJ_LM_SOM_MEC: return "legacymusic studio hardware sons mecanicos clique tecla fita agulha mechanical sounds click";
+    case AJ_LM_SOM_MEC_VOL: return "legacymusic studio hardware volume sons mecanicos mechanical sounds volume";
+    case AJ_LM_MAQUINA: return "legacymusic studio hardware maquina toca-fitas cassete rolo toca-discos radio boombox turntable reel cassette";
+    case AJ_IPTVORG: return "iptv-org iptv org canais gratuitos gratis free channels listas publicas m3u pais categoria idioma country category language";
+    case AJ_LM_ADDONS: return "legacymusic addons musica fonte link manifest music add-ons source plugin";
+    case AJ_OV_ESTAVEL: return "outras versoes nuvio legacy original estavel iqui27 instalar atualizar apk stable install update version";
+    case AJ_OV_NAMER: return "outras versoes nuvio legacy prebuild namer namer03 previa instalar atualizar apk install update version";
+    case AJ_DVR_GRAVACOES: return "dvr gravacoes gravar gravacao agendar recordings record schedule tv ao vivo";
+    case AJ_DVR_ESPACO: return "dvr espaco maximo armazenamento disco gravacoes storage limit gb";
+    case AJ_DVR_MARGEM: return "dvr margem antes depois minutos agendamento padding margin";
     case AJ_LM_VINIL: return "legacymusic studio vinil acabamento disco cores";
     case AJ_LM_CORES_CAPA: return "legacymusic studio cores capa album dinamico";
     case AJ_LM_AUTOPLAY_ESTILO: return "legacymusic studio autoplay familiar descoberta fila";
     case AJ_LM_ROMANIZAR: return "legacymusic studio letras romanizar coreano japones romaji";
+    case AJ_LM_ESTILO_LETRA: return "legacymusic studio letras estilo brilho palavra animacao lyrics style glow word";
+    case AJ_LM_TRADUZIR: return "legacymusic studio letras traduzir traducao idioma translate lyrics";
+    case AJ_LM_TROCAR_TRAD: return "legacymusic studio letras traducao trocar original swap translated lyrics";
     case AJ_SAIR_CANAL: return "mini player pip canto canal tv ao vivo sair voltar so audio picture in picture";
     case AJ_SAIR_LT: return "legacytube youtube mini player pip canto sair voltar so audio segundo plano background";
     case AJ_SAIR_LM: return "legacymusic musica segundo plano background continuar tocando app fechado sair";

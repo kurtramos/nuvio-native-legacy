@@ -31,6 +31,7 @@
 #include "pluginsui.h"
 #include "jogos.h"
 #include "jogosui.h"
+#include "multivisao.h"   // multiview (nosso, pre-2.1)
 #include "arena.h"
 #include "legacytube.h"
 #include "cast.h"
@@ -110,6 +111,7 @@
 #include "contapend.h"
 #include "vistonao.h"
 #include "contalib.h"
+#include "contadona.h"
 #include "recomenda.h"
 #include "atividade.h"
 #include "recenviar.h"
@@ -151,6 +153,9 @@
 #include "atualizacao.h"
 #include "pipintro.h"
 #include "miniask.h"   // mini player: "Continuar assistindo?"
+#include "dvr.h"       // DVR (nosso, pre-2.1): o motor, a tela e tocar gravacao
+#include "dvrui.h"
+#include "lmilha.h"    // a ilha da musica fora da aba (Pausar/Parar)
 #include "sairmodo.h"
 #include "android.h"
 #include "social.h"
@@ -244,7 +249,13 @@ static int aguardandoFonte;
 // `autoEsperaN` > 0: a verificacao da lista parcial nao achou nenhuma que
 // sirva e a busca ainda esta no ar; a proxima tentativa so sai quando a
 // lista crescer alem disso (senao reconferia as mesmas a cada quadro).
-static int autoEsperaN;
+// O numero e o do COMECO da verificacao (fonteConferiuN): o que chega enquanto ela corre ainda
+// nao foi olhado. Contado no fim, dois links mortos no primeiro add-on faziam o Play esperar a
+// busca inteira (ate 60 s) com as fontes boas do segundo ja na lista.
+// E vale para a LISTA em que nasceu (autoEsperaLista): sem isto o filme seguinte so decidia com
+// mais links que os do anterior, ou no fim da busca (ate 60 s de "Esperando os outros addons").
+static int autoEsperaN, fonteConferiuN, fonteConferiuCand;
+static unsigned autoEsperaLista, fonteConferiuLista;
 static void idBaseDoTitulo(char *dst, size_t tam);
 static int prefFolhaN = -1;
 // Por que a escolha automatica saiu com a lista ainda enchendo, para o log
@@ -255,15 +266,19 @@ static int escolhaDoNext(const char *base, char *prov, unsigned tam);
 static int autoParcialPronto(void) {
   char base[24];
   const FontePref *fp;
-  int prazo, lembrada = -1, prefPendente = 0;
+  int prazo, acabou, lembrada = -1, prefPendente = 0;
   static int ultN = -1, ultLembrada = -1;
   static unsigned ultGeracao;
   if (!addons_busca_parcial() || player_id_canal()[0]) return 0;
-  if (stream_n() < 1 || stream_n() <= autoEsperaN) return 0;
+  if (stream_n() < 1 || (stream_n() <= autoEsperaN && stream_lista_geracao() == autoEsperaLista)) return 0;
   if (stream_n_candidatas() < 1) return 0;
   idBaseDoTitulo(base, sizeof base);
   // 0 = Instantaneo, -1 = todos os addons (#202).
   prazo = ajustes_fonte_prazo_ms();
+  acabou = inicio_espera_acabou(prazo, addons_busca_ms());
+  // Quem passa da espera quase sempre nesta TV, ou ficou mudo nas ultimas buscas, deixa de
+  // segurar a decisao. Com "todos os add-ons" ninguem sai (0).
+  addons_definir_espera_decisao(prazo < 0 ? 0 : prazo ? prazo : (int)INICIO_ESPERA_GRUPO_MS);
   // NEXT (dono, 16/10, como o Nuvio): a fonte com o bingeGroup EXATO da que
   // tocava vem primeiro e sai assim que chega. Enquanto o add-on dela ainda
   // pode responder (dentro do prazo; sempre com "todos os add-ons"), as outras
@@ -276,18 +291,14 @@ static int autoParcialPronto(void) {
         ultNext = fontepref_binge_tocando(base);
       }
       if (ultNext >= 0) {
-        addons_definir_espera_decisao(prazo > 0 ? prazo : 0);
         if (stream_auto_pode_decidir(ultNext, 0, 0, prazo == 0)) {
           autoMotivo = "next: matched playing source";
           return 1;
         }
         return 0;
       }
-      if (prazo != 0 && !(prazo > 0 && addons_busca_ms() >= (unsigned)prazo) &&
-          addons_pendente_nome(provNext) && stream_addon_no_escopo(provNext)) {
-        addons_definir_espera_decisao(prazo > 0 ? prazo : 0);
+      if (!acabou && addons_pendente_nome(provNext) && stream_addon_no_escopo(provNext))
         return 0;
-      }
     }
   }
   // A MEMORIA EM VIGOR, a mao ou a do automatico (dono, 16/10): o add-on dela e
@@ -302,9 +313,10 @@ static int autoParcialPronto(void) {
     }
     lembrada = ultLembrada;
     // So vale esperar se o add-on dela pode dar fonte ao automatico. O prazo
-    // da pessoa manda (dono, 16/10): Instantaneo nao espera, 3-30 s esperam
-    // so ate o prazo, "todos os add-ons" espera ate o add-on responder.
-    prefPendente = prazo != 0 && !(prazo > 0 && addons_busca_ms() >= (unsigned)prazo) &&
+    // da pessoa manda (dono, 16/10): Instantaneo so deixa os rapidos chegarem,
+    // 3-30 s esperam so ate o prazo, "todos os add-ons" ate o add-on responder.
+    // A escolhida A MAO vale os mesmos 5 s de um add-on permitido: e ela que a pessoa quer.
+    prefPendente = !(fontepref_do_titulo(base) ? inicio_espera_vencida(prazo, addons_busca_ms()) : acabou) &&
                    lembrada < 0 && addons_pendente_nome(fp->provedor) && stream_addon_no_escopo(fp->provedor);
   }
   // Escolher a mao: a folha abre com o que ja chegou e continua enchendo.
@@ -312,17 +324,14 @@ static int autoParcialPronto(void) {
     if (!prefPendente) autoMotivo = "escolha manual: a folha abre com o que chegou";
     return !prefPendente;
   }
-  // O prazo da pessoa e o limite do "lento": quem passa dele quase sempre nesta
-  // TV, ou ficou mudo nas ultimas buscas, deixa de segurar a decisao. -1 ("todos
-  // os add-ons") e a pessoa pedindo para esperar: ninguem sai, e a escolha so sai
+  // -1 ("todos os add-ons") e a pessoa pedindo para esperar: a escolha so sai
   // quando todo add-on permitido respondeu (streams.c, esperaTodos).
-  addons_definir_espera_decisao(prazo > 0 ? prazo : 0);
-  { int passou = prazo > 0 && addons_busca_ms() >= (unsigned)prazo;
-    int r = stream_auto_pode_decidir(lembrada, prefPendente, passou, prazo == 0);
+  { int passou = inicio_espera_vencida(prazo, addons_busca_ms());
+    int r = stream_auto_pode_decidir(lembrada, prefPendente, passou, prazo == 0 && acabou);
     if (r)
       autoMotivo = lembrada >= 0 && !prefPendente ? "fonte lembrada deste titulo"
                  : passou ? "prazo de espera pelos add-ons"
-                 : prazo == 0 ? "instantaneo"
+                 : prazo == 0 && acabou ? "instantaneo"
                  : prazo < 0 ? "todos os add-ons permitidos responderam"
                  : addons_faltam(NULL, 0) > addons_faltam_decisivos()
                      ? "so faltam add-ons mudos ou lentos nesta TV"
@@ -346,6 +355,8 @@ static int cwRetomar;
 // later writer used to replace the latched T/E before the pick, or stamp one
 // onto a title-level sheet that had none.
 static int folhaTocarT, folhaTocarE;
+// O ultimo alvo que a pagina do titulo perguntou aos add-ons: ela pergunta uma vez por alvo.
+static char paginaAlvo[64];
 static void gravarFolhaTocar(int t, int e, int tem) {
   if (tem && t >= 0 && e > 0) { folhaTocarT = t; folhaTocarE = e; }
   else folhaTocarT = folhaTocarE = 0;
@@ -422,6 +433,8 @@ typedef struct {
   Uint32 prazo;
   unsigned geracao;
   int depoisDe, tentativas, conferidas;
+  // A lista quando o job comecou: quantas fontes havia e se faltavam add-ons (listaCompletaAgora).
+  int listaN, listaCompleta;
   unsigned listaGeracao;
   FonteFalhaSessao *falha;
   DebridContexto debrid;
@@ -515,6 +528,7 @@ static double erroPrazoBase = -1;
 static FonteFalhaSessao *fonteFalha;
 static unsigned fonteFalhaLista;
 static int fonteFalhaEsperando, fonteFalhaN;
+static unsigned fonteFalhaPediuMs;   // idade da busca no ultimo pedido
 static int fonteFalhaManual = -1;
 static double fonteFalhaPos = -1.0;
 static int vodRenovou;
@@ -743,12 +757,12 @@ static void *escolherFonteFalha(void *u) {
     else if (job->falha && !fonteJobCancelado(job)) {
       // A mesma rota expirou/falhou ao renovar. A proxima continua a sessao
       // preparada, sem devolver as vagas nem repetir os pares anteriores.
-      job->falhaEstado = stream_falha_verificar(job->falha, job->listaGeracao, -1,
+      job->falhaEstado = stream_falha_verificar(job->falha, job->listaGeracao, -1, job->listaCompleta,
                           fonteJobCancelado, job, &job->resultado, &job->servico,
                           job->url, sizeof job->url);
     } else if (!job->falha && !fonteJobCancelado(job))
       job->resultado = stream_primeira_boa_sessao(8, job->sessaoPerfil);
-  } else job->falhaEstado = stream_falha_verificar(job->falha, job->listaGeracao, job->escolhida,
+  } else job->falhaEstado = stream_falha_verificar(job->falha, job->listaGeracao, job->escolhida, job->listaCompleta,
                       fonteJobCancelado, job, &job->resultado, &job->servico,
                       job->url, sizeof job->url);
   debrid_contexto_sair();
@@ -813,6 +827,20 @@ static void limparFonteVOD(void) {
   fonteManualDesde = 0;
   player_definir_tentativa(0, 0);
 }
+// O que a politica de fontes (fontefalha.h) sabe da busca: 1 = todos responderam; senao, passada a
+// espera de Ajustes, usa o que chegou; 0 = ainda espera. So no fio da UI, ao comecar o job: no fio
+// dele addons_estado colhia a busca (e podia trocar a lista) no meio da conferencia, e uma busca que
+// acabava durante ela fazia a lista antiga passar por inteira.
+static int listaCompletaAgora(void) {
+  if (!addons_busca_parcial()) return 1;
+  return inicio_espera_acabou(ajustes_fonte_prazo_ms(), addons_busca_ms()) ? FONTEFALHA_LISTA_PARCIAL : 0;
+}
+// Nenhuma das conferidas serviu, mas isso ainda nao e "nenhuma fonte serve": faltam add-ons, ou a
+// mesma lista cresceu enquanto a conferencia corria (a busca pode ter acabado no meio dela).
+static int podeVirFonte(void) {
+  return addons_busca_parcial() ||
+         (stream_n() > fonteConferiuN && stream_lista_geracao() == fonteConferiuLista);
+}
 static int iniciarFonteJob(int tipo, unsigned geracao, const char *id, int renovando) {
   FonteJob *job = &fonteJob;
   if (fioFonteVivo || atomic_load_explicit(&job->estado, memory_order_acquire) != FJOB_IDLE)
@@ -830,7 +858,9 @@ static int iniciarFonteJob(int tipo, unsigned geracao, const char *id, int renov
   job->depoisDe = fonteDepoisDe;
   job->tentativas = fonteRestantes;
   job->conferidas = 0;
-  job->listaGeracao = stream_lista_geracao();
+  job->listaN = fonteConferiuN = stream_n(); fonteConferiuCand = stream_n_candidatas();
+  job->listaCompleta = listaCompletaAgora();
+  job->listaGeracao = fonteConferiuLista = stream_lista_geracao();
   job->sessaoPerfil = nv_perfil_sessao_ler();
   memset(&job->debrid, 0, sizeof job->debrid);
   debrid_contexto_capturar(&job->debrid);
@@ -903,6 +933,7 @@ static int iniciarFonteJob(int tipo, unsigned geracao, const char *id, int renov
 static int pedirFonteJob(int tipo, unsigned geracao, const char *id, int renovando) {
   // Toda escolha de VOD abre uma rodada nova da fonte aberta antes do veredito.
   if (tipo == FJOB_ADDON || tipo == FJOB_PREPARO) fa_nova_rodada();
+  if (tipo == FJOB_FALHA) fonteFalhaPediuMs = addons_busca_ms();
   int r = iniciarFonteJob(tipo, geracao, id, renovando);
   if (r == 1) {
     fontePendenteTipo = tipo;
@@ -979,6 +1010,10 @@ static int ajustesOrigemOk, ajustesOrigemLt, ajustesOrigemDesign;
 static int sidebar_permitida(void) {
   return tela != TELA_GUIA;
 }
+static int ltPaginaNaTela(void);
+// No toque, a pagina do video do LegacyTube usa a tela inteira, como a pagina do
+// titulo: a rail fixa nao aparece nela, e a barra abre por cima (puxar da borda).
+static int ltPaginaSemRail(void) { return layout_modo_mobile() && ltPaginaNaTela(); }
 #ifdef NV_TOUCH_UI
 static int sidebarToquePode(void) {
   return layout_modo_mobile() && sidebar_permitida() && !menu_aberto() && !player_aberto() &&
@@ -1004,8 +1039,13 @@ SIDEBAR_TOQUE_TELA(sidebarToqueAgenda, TELA_AGENDA)
 SIDEBAR_TOQUE_TELA(sidebarToqueLiveTVDiag, TELA_LIVETV_DIAG)
 SIDEBAR_TOQUE_TELA(sidebarToquePlugins, TELA_PLUGINS)
 SIDEBAR_TOQUE_TELA(sidebarToqueJogos, TELA_JOGOS)
-SIDEBAR_TOQUE_TELA(sidebarToqueLegacyTube, TELA_LEGACYTUBE)
 #undef SIDEBAR_TOQUE_TELA
+static void sidebarToqueLegacyTube(void) {
+  if (!ltPaginaSemRail()) { sidebarToqueAbrirTela(TELA_LEGACYTUBE); return; }
+  if (!sidebarToquePode() || detail_aberto() || vertudo_aberta()) return;
+  saiuPorEsquerda = saiuPorCima = 0;
+  menu_abrir_sobre(1);
+}
 static void sidebarToqueDetalhe(void) {
   if (!sidebarToquePode() || !detail_aberto()) return;
   saiuPorEsquerda = saiuPorCima = 0;
@@ -1132,8 +1172,12 @@ static int ltdDoGuia;
 // Perfil, nao a home. Qualquer outra troca de tela esquece.
 static int socialDoPerfil;
 
+// O GUIA ABERTO DE DENTRO DA LEGACY ARENA (a tecla Guia/Menu com o canal do
+// jogo no ar, item 31 do dono): Voltar no guia volta para a Arena, nao para a Home.
+static int guiaVoltaArena;
 static void trocarTela(Tela nova) {
   if (nova == tela) return;
+  if (nova == TELA_GUIA) guiaVoltaArena = tela == TELA_JOGOS;
   if (nova != TELA_SOCIAL) socialDoPerfil = 0;
   if (nova != TELA_AJUSTES) ajustesOrigemOk = 0;   // saiu dos Ajustes por outro caminho
   if (tela == TELA_AJUSTES) ajustes_encerrar();
@@ -1560,7 +1604,10 @@ static const char *urlCanal(const Stream *s, char *buf, size_t n) {
 }
 
 // Return whether the current guide source was retried before advancing.
+// O canal esta no canto e a lista de fontes ja e a do titulo aberto na pagina.
+static int listaDeOutro(void) { return player_mini_ativo() && !stream_lista_do_alvo(player_id_canal()); }
 static int retentarCanal(void) {
+  if (listaDeOutro()) return 0;
   const Stream *mesma = stream_item(canalFonteIdx);
   if (canalViaProxy) {
     if (canalDiretoTentado) return 0;
@@ -1744,10 +1791,14 @@ static void vigiarFonteGuardada(void) {
 // Canal ao vivo nao tem preferencia: a lista dele e outra a cada zapeada, o
 // "provedor" e o mesmo para todos os canais do addon, e ali quem manda e o
 // watchdog de fonte morta. Devolve vazio, e vazio desliga tudo isto.
+//
+// player_id_canal() continua no canal depois de ele fechar, ou com ele no canto: com a pagina de
+// um titulo na frente quem vale e o titulo.
+static int canalNaFrente(void) { return player_id_canal()[0] && (player_aberto() || !detail_aberto()); }
 static void idBaseDoTitulo(char *dst, size_t tam) {
   const CatItem *c;
   if (tam) dst[0] = 0;
-  if (player_id_canal()[0]) return;
+  if (canalNaFrente()) return;
   c = cat_item(player_aberto() ? player_indice() : detail_indice());
   if (!c || !c->imdb[0]) return;
   fontepref_id_base(c->imdb, dst, (unsigned)tam);
@@ -1757,10 +1808,10 @@ static void idBaseDoTitulo(char *dst, size_t tam) {
 // idBaseDoTitulo usa (o player aberto, senao o detalhe). Canal fica sem nome
 // e a folha cai no addon.
 static void nomeParaFolha(void) {
-  const CatItem *c = player_id_canal()[0] ? NULL
+  const CatItem *c = canalNaFrente() ? NULL
                    : cat_item(player_aberto() ? player_indice() : detail_indice());
   stream_folha_nome(c ? c->titulo : "");
-  stream_folha_canal(player_id_canal()[0] != 0 || (c && nv_tipo_canal(c->tipo)));
+  stream_folha_canal(canalNaFrente() || (c && nv_tipo_canal(c->tipo)));
   stream_folha_item(c ? (player_aberto() ? player_indice() : detail_indice()) : -1);
 }
 
@@ -1768,6 +1819,14 @@ static void episodioDoDetalhe(void) {
   int t=0,e=0;
   detail_ep_foco(&t,&e);
   player_definir_episodio(t,e);
+}
+
+// A LISTA DE UM CANAL LEVA O ID DELE. Sem o carimbo ela ficava em nome do ultimo filme aberto, e o
+// Play desse filme, pouco depois, tocava o canal (tests/canal_lista.sh). So quando a lista existe:
+// um canal que nao abre nao tira do filme a lista boa que ele tinha.
+static void definirListaDoCanal(const char *id, const Stream *l, int n) {
+  stream_definir_alvo(id);
+  stream_definir_lista(l, n);
 }
 
 // Canal de portal Stalker: a fonte NAO vem de addon, e o link e de uso unico.
@@ -1785,11 +1844,11 @@ static int montarCanalStalker(const char *id, const char *url) {
   if (!id || !id[0] || !url || !url[0]) return -1;
   memset(&s, 0, sizeof s);
   snprintf(s.url, sizeof s.url, "%s", url);
-  snprintf(s.rotulo, sizeof s.rotulo, "%s", m3u_e_id(id) ? "M3U" : "Portal IPTV");
+  snprintf(s.rotulo, sizeof s.rotulo, "%s", m3u_e_id(id) ? "M3U" : i18n("Portal IPTV"));
   snprintf(s.provedor, sizeof s.provedor, "%s", m3u_e_id(id) ? "m3u" : "stalker");
   if (m3u_e_id(id)) m3u_cabecalhos(id, s.cabecalhos, sizeof s.cabecalhos);
   s.fileIdx = -1;
-  stream_definir_lista(&s, 1);
+  definirListaDoCanal(id, &s, 1);
   return 0;
 }
 
@@ -1822,7 +1881,7 @@ static int resolverCanalXtream(void) {
     else snprintf(s[0].rotulo, sizeof s[0].rotulo, "Catch-up");
     snprintf(s[0].provedor, sizeof s[0].provedor, "%s", "xtream");
     s[0].fileIdx = -1;
-    stream_definir_lista(s, 1);
+    definirListaDoCanal(player_id_canal(), s, 1);
     printf("[livetv] xtream: catch-up iniciado\n");
     fflush(stdout);
     return 0;
@@ -1866,7 +1925,7 @@ static int resolverCanalXtream(void) {
   if (nv > 1 || alvo)
     printf("[livetv] xtream: %d variante(s) do canal, %d fonte(s); resolucao principal %dp, primeira %s\n",
            nv, n, alvo, s[0].rotulo);
-  stream_definir_lista(s, n);
+  definirListaDoCanal(player_id_canal(), s, n);
   return 0;
 }
 
@@ -1889,7 +1948,7 @@ static int resolverCanalM3u(void) {
   snprintf(s.provedor, sizeof s.provedor, "%s", "m3u");
   s.mp4 = strstr(s.url, ".mp4") != NULL;
   s.fileIdx = -1;
-  stream_definir_lista(&s, 1);
+  definirListaDoCanal(player_id_canal(), &s, 1);
   printf("[livetv] m3u: 1 fonte%s%s\n", ua[0] ? ", com User-Agent" : "", ref[0] ? ", com Referer" : "");
   fflush(stdout);
   return 0;
@@ -2095,8 +2154,10 @@ static void processarFonteJob(void) {
     if (aplicar) {
       fontefalha_sessao_liberar(fonteFalha);
       fonteFalha = job->falha; job->falha = NULL;
-      fonteFalhaEsperando = job->falhaEstado == FONTEFALHA_ESPERAR;
-      fonteFalhaN = stream_n();
+      // O que chegou durante a rede ela nao viu: pergunta de novo, mesmo se deu a lista por acabada.
+      fonteFalhaEsperando = job->falhaEstado == FONTEFALHA_ESPERAR ||
+                            (job->falhaEstado == FONTEFALHA_FIM && stream_n() > job->listaN);
+      fonteFalhaN = job->listaN;
       if (fonteFalhaEsperando) fonteEscolhida = -2;
       else fonteEscolhida = resultado >= 0 &&
              stream_falha_aplicar_sessao(resultado, job->listaGeracao, job->servico, url, job->sessaoPerfil)
@@ -2184,6 +2245,25 @@ static void cancelarFonteSeSaiu(void) {
     limparFontePendente();
     if (fonteFalha) { aguardandoFonte = 0; limparFonteVOD(); }
   }
+  // A ESPERA E DO PLAYER QUE A PEDIU. Quem saia com VOLTAR no meio da busca deixava ela no ar: o
+  // Play do filme seguinte sumia durante a conferencia velha, e um video do LegacyTube ou uma
+  // gravacao recebia a fonte, ou o cartao de erro, do filme abandonado. Uma URL PRONTA (LegacyTube,
+  // gravacao, video enviado do celular) tambem encerra o vigia do filme anterior: com os 15 s dele
+  // ja vencidos, o link seguinte do filme entrava por cima do video que acabou de abrir.
+  // Com player_quer_sair um canal ainda pode ir para o canto, e la a fonte dele continua valendo.
+  { static unsigned diretaVista;
+    unsigned d = player_aberturas_diretas();
+    int direta = d != diretaVista;
+    diretaVista = d;
+    if (!direta && (!aguardandoFonte || player_aberto() || player_mini_ativo() || player_quer_sair())) return;
+    if (aguardandoFonte || fonteVODAutomatica) {
+      printf("[fonte] %s: a espera e o vigia do titulo anterior foram largados\n",
+             direta ? "abriu uma URL pronta" : "o player fechou");
+      fflush(stdout);
+    }
+    novaGeracaoFonte(); limparFontePendente();
+    if (direta) limparFonteVOD();
+    fonteEscolhida = -1; aguardandoFonte = 0; autoEsperaN = 0; preparoEspera = 0; }
 }
 
 // NENHUMA FONTE, COM A CAUSA NO CARTAO (issue #112). Antes daqui saia sempre
@@ -4076,6 +4156,20 @@ static void abrirFonteManualDireta(const Stream *s) {
   fonteManualDesde = SDL_GetTicks();
   if (!fonteManualDesde) fonteManualDesde = 1;
 }
+// A fonte aberta falhou e nao ha outra na lista, mas a busca ainda esta no ar: o player volta a
+// esperar, e a escolha seguinte sai quando a lista crescer (autoParcialPronto) ou a busca acabar.
+// Com o Instantaneo a primeira fonte pode abrir com quase todos os add-ons por responder.
+static int esperarOutrosAddons(int atual) {
+  if (fonteFalha || fonteVODTentativas >= VOD_FONTE_MAX_TENTATIVAS || !addons_busca_parcial()) return 0;
+  player_voltar_a_esperar();
+  player_definir_tentativa(fonteVODTentativas + 1, VOD_FONTE_MAX_TENTATIVAS);
+  printf("[fonte] a fonte %d falhou e nao ha outra entre as %d da lista; esperando os addons que faltam\n",
+         atual, stream_n());
+  fflush(stdout);
+  autoEsperaN = stream_n(); autoEsperaLista = stream_lista_geracao();
+  aguardandoFonte = 1;
+  return 1;
+}
 static void tentarProximaFonteVOD(void) {
   Uint32 desde;
   int atual, motivo = 0;
@@ -4092,12 +4186,14 @@ static void tentarProximaFonteVOD(void) {
     stream_automatico_excluir_aviso(atual);
     if (fonteFalha && s && s->debridServico > 0)
       fontefalha_provedor_recusado(fonteFalha, s->debridServico - 1);
-    int tem = fonteFalha ? stream_falha_tem_proxima(fonteFalha, fonteFalhaLista)
+    // Com a busca no ar, a politica (fontefalha.h) tambem pode estar so esperando os que faltam.
+    int tem = fonteFalha ? stream_falha_tem_proxima(fonteFalha, fonteFalhaLista, listaCompletaAgora())
                         : fonteVODTentativas < VOD_FONTE_MAX_TENTATIVAS && stream_proxima_vod(atual) >= 0;
-    if (!tem) { fonteVODAutomatica = 0; return; }
-    player_voltar_a_esperar();
+    int espera = !tem && esperarOutrosAddons(atual);
+    if (!tem && !espera) { fonteVODAutomatica = 0; return; }
+    if (tem) player_voltar_a_esperar();
     player_toast(i18n("Fonte fora do cache: o debrid começa a baixar. Se tocar um aviso curto, tente de novo em alguns minutos."), 7000);
-    (void)pedirProximaFonteVOD(atual);
+    if (tem) (void)pedirProximaFonteVOD(atual);
     return;
   }
   // Rede caiu com o video andando: a mesma fonte esta sendo recarregada
@@ -4138,7 +4234,7 @@ static void tentarProximaFonteVOD(void) {
   // download vs declared bitrate, or rebuffers). Same path as the stall, but
   // only with a next candidate: a slow film keeps playing, never an error.
   else if (video_rede_lenta() &&
-           (fonteFalha ? stream_falha_tem_proxima(fonteFalha, fonteFalhaLista)
+           (fonteFalha ? stream_falha_tem_proxima(fonteFalha, fonteFalhaLista, 1)
                        : fonteVODTentativas < VOD_FONTE_MAX_TENTATIVAS &&
                          stream_proxima_vod(stream_atual()) >= 0)) motivo = 4;
 #endif
@@ -4240,6 +4336,10 @@ static void tentarProximaFonteVOD(void) {
   }
   if (fonteVODTentativas >= VOD_FONTE_MAX_TENTATIVAS ||
       stream_proxima_vod(atual) < 0) {
+    if (esperarOutrosAddons(atual)) {
+      player_toast(i18n("Fonte falhou, tentando a próxima"), 3000);
+      return;
+    }
     printf("[fonte] automatico VOD sem proxima candidata (motivo=%d, %d de %d)\n",
            motivo, fonteVODTentativas, VOD_FONTE_MAX_TENTATIVAS);
     fonteVODAutomatica = 0;
@@ -4326,9 +4426,10 @@ static void tocarCanal(const CatItem *it) {
     // So o addon que publicou o canal responde por ele; ver alvoBase em
     // addons.c e o que o FrostView fora do ar custava.
     addons_definir_origem(guia_canal_origem());
+    stream_definir_alvo(it->imdb);
     addons_buscar(it->imdb, guia_canal_tipo());
     addons_definir_origem(NULL);
-  }
+  } else addons_busca_largar();   // a fonte nasce do id do canal: nada a esperar dos add-ons
   aguardandoFonte = 1;
   marco("guia: buscando fontes do canal");
 }
@@ -4496,6 +4597,7 @@ static void castTocarExato(const CastPedido *p) {
   if (canal) player_marcar_canal(cat_item(k));
   else if (p->temporada >= 0 && p->episodio > 0) player_definir_episodio(p->temporada, p->episodio);
   stream_definir_alvo(cat_item(k) ? cat_item(k)->imdb : "");
+  addons_busca_largar();
   stream_definir_lista(s, 1);
   if (stream_n() > 0) { stream_definir_atual(0); abrirFonteManualDireta(stream_item(0)); }
   else player_encerrar();
@@ -4580,6 +4682,52 @@ static void castPasso(void) {
   }
 }
 
+// O ultimo link de jogo da Arena que tocou: o clipe da central volta para ele.
+static int ultJogoEntrada = -1, ultJogoLink = -1;
+static void tocarLinkDoJogo(int entrada, int link);
+// LEGACY ARENA · DESTAQUES (central da partida, 22/12/2026): um clipe da ESPN
+// (mp4 https do /summary) toca como uma fonte direta de um item proprio
+// ("espnclip:<hash>"). Ha um player so: o link do jogo que estava no mini
+// player para e, quando o clipe fecha (fim, Voltar, Parar), volta no canto.
+static int clipeAtivo, clipeVoltaEntrada = -1, clipeVoltaLink = -1;
+static void tocarClipeEspn(const char *url, const char *titulo) {
+  CatItem it;
+  Stream s;
+  unsigned h = 2166136261u;
+  int ni;
+  if (!url || strncmp(url, "https://", 8)) return;
+  for (const char *p = url; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+  memset(&it, 0, sizeof it);
+  snprintf(it.imdb, sizeof it.imdb, "espnclip:%08x", h);
+  snprintf(it.titulo, sizeof it.titulo, "%s", titulo && titulo[0] ? titulo : "ESPN");
+  snprintf(it.tipo, sizeof it.tipo, "tv");
+  ni = cat_indice_por_imdb(it.imdb);
+  if (ni < 0) ni = cat_acrescentar(&it);
+  if (ni < 0) return;
+  clipeVoltaEntrada = player_link_jogo() ? ultJogoEntrada : -1;
+  clipeVoltaLink = ultJogoLink;
+  printf("[arena] clipe da ESPN: %s (volta o link do jogo: %s)\n", it.titulo, clipeVoltaEntrada >= 0 ? "sim" : "nao");
+  fflush(stdout);
+  player_descartar_retido();
+  if (player_mini_ativo()) player_fechar_mini();
+  if (player_aberto() || player_retido()) player_encerrar();
+  novaGeracaoFonte(); limparFontePendente(); preparoEspera = 0;
+  aguardandoFonte = 0;
+  limparFonteVOD();
+  stream_rodizio_parar();
+  player_abrir(ni, NULL);
+  memset(&s, 0, sizeof s);
+  snprintf(s.url, sizeof s.url, "%s", url);
+  snprintf(s.rotulo, sizeof s.rotulo, "ESPN");
+  s.mp4 = 1;
+  stream_definir_alvo(it.imdb);
+  addons_busca_largar();
+  stream_definir_lista(&s, 1);
+  stream_definir_atual(0);
+  abrirFonteManualDireta(stream_item(0));
+  clipeAtivo = 1;
+}
+
 static void tocarLinkDoJogo(int entrada, int link) {
   Stream *l = NULL;
   int n, esc = -1, k, idx = -1;
@@ -4591,10 +4739,14 @@ static void tocarLinkDoJogo(int entrada, int link) {
   esperaCat.tipo = EC_NADA;
   ci = cat_item(k);
   if (!ci || !ci->imdb[0]) return;
-  n = jogos_links_fontes(entrada, link, &l, &esc);
+  // Na ordem da tela do painel (item 26): o pulo automatico vai para o
+  // proximo link que a pessoa ve, nao para o proximo do mesmo addon.
+  { int oe[JG_MAX_LINHAS], ol[JG_MAX_LINHAS], no = jogosui_ordem_links(oe, ol, JG_MAX_LINHAS);
+    n = jogos_links_fontes_ordem(entrada, link, oe, ol, no, &l, &esc); }
   if (n <= 0 || esc < 0) { free(l); return; }
   snprintf(url, sizeof url, "%s", l[esc].url);
   printf("[jogos] link %d de %d: %s\n", esc + 1, n, l[esc].rotulo);
+  ultJogoEntrada = entrada; ultJogoLink = link;
   fflush(stdout);
   player_descartar_retido();
   if (player_aberto() || player_retido()) player_encerrar();
@@ -4609,6 +4761,7 @@ static void tocarLinkDoJogo(int entrada, int link) {
   // "sport"/"tv". Os filtros de filme/serie nao valem para o evento.
   stream_filtro_tipo(ci->tipo);
   stream_definir_alvo(ci->imdb);
+  addons_busca_largar();
   stream_definir_lista(l, n);
   free(l);
   // A lista publicada descarta o que nao e oferecivel: o indice vem pela URL.
@@ -4637,6 +4790,72 @@ static void tocarLinkDoJogo(int entrada, int link) {
     fonteVODDesde = SDL_GetTicks() | 1u;
     player_definir_tentativa(1, VOD_FONTE_MAX_TENTATIVAS);
   }
+}
+
+// --- MULTIVIEW (nosso, pre-2.1; ver multivisao.c e docs/KURT-FORK.md) -------
+// O guia e a Arena pedem (mv_pedir_*); aqui o pedido e atendido: a URL do
+// quadro novo (o canal que ja toca empresta a dele), a capacidade, o player
+// principal PARADO (os decodificadores sao dos quadros) e, com a lista vazia,
+// o que tocava entra primeiro, com o som.
+static void mvPararPrincipal(void) {
+  player_descartar_retido();
+  if (player_mini_ativo()) player_fechar_mini();
+  if (player_aberto() || player_retido()) player_encerrar();
+  novaGeracaoFonte(); limparFontePendente(); preparoEspera = 0;
+  aguardandoFonte = 0;
+  stream_rodizio_parar();
+  if (lmus_tem()) lmus_parar();
+}
+// O que toca agora vira fonte de quadro (0 = nada tocando que sirva).
+static int mvDoPlayer(MvFonte *f) {
+  const Stream *st = stream_atual() >= 0 ? stream_item(stream_atual()) : NULL;
+  memset(f, 0, sizeof *f);
+  f->entrada = f->link = -1;
+  if (!(player_aberto() || player_mini_ativo()) || !st || !st->url[0]) return 0;
+  if (player_id_canal()[0]) {
+    f->origem = MV_ORIG_CANAL;
+    snprintf(f->id, sizeof f->id, "%s", player_id_canal());
+    snprintf(f->nome, sizeof f->nome, "%s", player_titulo_canal());
+    snprintf(f->base, sizeof f->base, "%s", atualCanalBase);
+  } else if (player_link_jogo() && ultJogoEntrada >= 0) {
+    const CatItem *ci = cat_item(player_indice());
+    f->origem = MV_ORIG_LINK;
+    f->entrada = ultJogoEntrada; f->link = ultJogoLink;
+    snprintf(f->nome, sizeof f->nome, "%s", ci ? ci->titulo : "");
+  } else return 0;
+  snprintf(f->url, sizeof f->url, "%s", st->url);
+  snprintf(f->cab, sizeof f->cab, "%s", st->cabecalhos);
+  return mv_resolver(f);   // so valida (proxy local nao serve)
+}
+static void mvAtender(MvFonte *f) {
+  static MvFonte atual;
+  int temAtual = mvDoPlayer(&atual);
+  if (f->origem == MV_ORIG_CANAL && temAtual && atual.origem == MV_ORIG_CANAL && !strcmp(atual.id, f->id)) {
+    snprintf(f->url, sizeof f->url, "%s", atual.url);
+    snprintf(f->cab, sizeof f->cab, "%s", atual.cab);
+  }
+  if (!mv_resolver(f)) {
+    ilha_avisar("multiview", ILHA_ERRO, NULL,
+                f->origem == MV_ORIG_CANAL
+                  ? i18n("Este canal precisa tocar antes: abra-o e adicione de novo.")
+                  : i18n("Este link não abre no multiview."), 4500, 0);
+    return;
+  }
+  // Semeia so com a lista vazia e quando o que toca nao e o proprio pedido.
+  if (mv_n() > 0 || (temAtual && !strcmp(atual.url, f->url))) temAtual = 0;
+  if (!mv_cabe(f, temAtual)) return;
+  mvPararPrincipal();
+  if (temAtual) mv_adicionar(&atual);
+  mv_adicionar(f);
+  if (mv_n() > 0) mv_abrir();
+}
+static void mvTelaCheia(const MvFonte *f) {
+  CatItem it;
+  printf("[multiview] tela cheia: %s\n", f->origem == MV_ORIG_CANAL ? "canal" : "link da Arena");
+  fflush(stdout);
+  if (f->origem == MV_ORIG_CANAL) {
+    if (guia_item_do_canal(f->id, f->nome, f->base, &it)) tocarCanal(&it);
+  } else if (f->origem == MV_ORIG_LINK) tocarLinkDoJogo(f->entrada, f->link);
 }
 
 // O CANAL NO AR VAI PARA O GUIA, sem recarregar (25/09/2026). O mesmo fluxo
@@ -4731,6 +4950,8 @@ static void salvoParaConta(const CatItem *ci, int salvo) {
 // Finish under the outgoing identity. Selection advances the session epoch
 // immediately afterwards; old jobs may finish but cannot update the new UI.
 static void perfilEncerrarSessao(void) {
+  legacytube_sessao_fim();
+  legasync_perfil_saindo();   // antes de tudo: os arquivos e os ajustes ainda sao os dele
   // End input capture before resetting the Home it belongs to. Hit targets
   // from the outgoing frame cannot activate under the destination profile.
   ponteiro_abrir_sessao();
@@ -4743,6 +4964,7 @@ static void perfilEncerrarSessao(void) {
   if (player_mini_ativo()) player_fechar_mini();
   if (player_aberto() || player_retido()) player_encerrar();
   player_descartar_retido();
+  mv_encerrar();
   fontevolta_esquecer("nova sessao de perfil");
   trailer_fechar();
   p2pmotor_cancelar();
@@ -4916,6 +5138,18 @@ int app_iniciar(const char *dirArte) {
   // funcao e chamada agora e a cada mudanca; "nao perguntado" chega como 0.
   recomenda_ao_mudar_alcance(atividade_definir_permitido);
   perfis_lembrar_ultimo_configurar(ajustes_lembrar_perfil());
+  ajustes_sair_retomar();   // um "Sair da conta" que o app nao chegou a terminar
+  int outraPessoa = 0;
+#ifdef NV_LINUX_DESKTOP
+  if (!uiPreview)
+#endif
+  {
+    // De quem sao as coisas desta TV (contadona.h): quem entrou pode ser outra pessoa, e o
+    // app fechou antes de limpar.
+    contadona_iniciar(sessao_logada() ? sessao_usuario() : "");
+    outraPessoa = ajustes_conta_entrou();
+    legasync_iniciar();   // antes do primeiro sync, e com ou sem conta (legasync.h)
+  }
   // Sem conta, o app abre no login. Com sessao gravada ele nem passa por ela —
   // pedir o codigo de novo a cada arranque seria o mesmo que nao ter gravado.
 #ifdef NV_LINUX_DESKTOP
@@ -4945,7 +5179,10 @@ int app_iniciar(const char *dirArte) {
     // desta linha, e o laco de atualizacao continua alimentando a home por tras
     // da tela de escolha. A tela e uma CAMADA na frente de uma home pronta, nao
     // uma etapa antes dela.
-    if (perfis_precisa_escolher()) {
+    //
+    // OUTRA PESSOA: a lista de perfis dela ainda nao chegou, e sem lista ninguem perguntaria.
+    // A tela espera por ela, como logo depois de entrar (login_concluido, app_atualizar).
+    if (outraPessoa || perfis_precisa_escolher()) {
       tela = TELA_ESCOLHA_PERFIL;
       perfilAntes = perfis_ativo();
       arranque_etapa("app_iniciar/perfilsel_iniciar");
@@ -5457,6 +5694,8 @@ void app_evento(const SDL_Event *e) {
       !registro_aberto()) { stream_folha_evento(e); return; }
 #endif
   if (registro_evento(e)) return;
+  // MULTIVIEW (multivisao.c): aberto, e a tela inteira e come o teclado.
+  if (mv_aberto()) { mv_evento(e); return; }
   // O painel de envio do registro (Ajustes > Enviar registro, ou o "Enviar
   // agora" do painel): modal, come o teclado enquanto aberto.
   if (registro_envio_evento(e)) return;
@@ -5508,8 +5747,9 @@ void app_evento(const SDL_Event *e) {
   if (novidades20_aberto()) {
     novidades20_evento(e);
     if (novidades20_pedido() == N20_PEDIU_GUIA) {
+      // So a instalacao nova tem o botao: o guia abre no capitulo Legacy+.
       menu_fechar();
-      ajustes_abrir_no_guia(0);
+      ajustes_abrir_guia_legacy();
       trocarTela(TELA_AJUSTES);
       menu_definir_destino(MENU_AJUSTES);
     }
@@ -5596,6 +5836,8 @@ void app_evento(const SDL_Event *e) {
   if (pipintro_aberto()) { pipintro_evento(e); return; }
   // "Continuar assistindo?" (mini player, Perguntar): a mesma altura.
   if (miniask_aberto()) { miniask_evento(e); return; }
+  // DVR (nosso, pre-2.1): a tela Gravacoes e camada do app, por cima de tudo.
+  if (dvrui_aberta()) { dvrui_evento(e); return; }
   if (novidades_aberto()) { novidades_evento(e); return; }
   // O cartao da 1.1 vem logo depois, e come esquerda/direita como o do Social:
   // sao sete paginas, e deixar a tecla vazar moveria o foco da home debaixo
@@ -5730,6 +5972,20 @@ void app_evento(const SDL_Event *e) {
   // A FAIXA DO VIDEO NO CANTO / A BARRA DO SO AUDIO: Menu foca os botoes
   // (Tela cheia ou Mostrar video, Pausar, Fechar); com o foco, a tecla e dela.
   if (player_mini_tecla(e)) return;
+  // PLAY/PAUSE DO CONTROLE FORA DO PLAYER (dono, item 23; Antigravity achou:
+  // NuvioActivity manda Play/Pause como SDLK_PAUSE e so o player e as telas do
+  // LegacyMusic tratavam — nas outras abas a tecla sumia). Com o player em tela
+  // cheia ele mesmo trata; fora dele: o mini do canto primeiro, depois a musica
+  // que toca por tras (as telas do LegacyMusic seguem tratando a propria).
+  if (e->type == SDL_KEYDOWN && !e->key.repeat && !player_aberto() &&
+      (e->key.keysym.sym == SDLK_PAUSE || e->key.keysym.sym == SDLK_AUDIOPLAY)) {
+    int telaLm = tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA;
+    if (player_mini_ativo() && !player_mini_no_guia_ativo()) { player_mini_alternar_pausa(); return; }
+    if (!telaLm && lmus_tem() && lmus_estado() != LM_PARADO) { lmus_alternar_pausa(); return; }
+  }
+  // STOP do controle em qualquer aba: para a musica que segue fora da aba dela.
+  if (e->type == SDL_KEYDOWN && !e->key.repeat && !player_aberto() && e->key.keysym.sym == SDLK_AUDIOSTOP &&
+      !(tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA) && lmus_tem()) { lmus_parar(); return; }
   if (player_mini_ativo() && !player_mini_no_guia_ativo() && e->type == SDL_KEYDOWN) {
     SDL_Keycode mk = e->key.keysym.sym;
     int msc = e->key.keysym.scancode;
@@ -5741,7 +5997,15 @@ void app_evento(const SDL_Event *e) {
     }
     if (mk == SDLK_s || msc == NV_SCANCODE_BLUE) { player_restaurar(); return; }
     // Video do LegacyTube no canto: CH+ devolve a tela cheia (nao ha zap).
-    if (player_mini_video_ativo() && msc == NV_SCANCODE_CH_UP) { player_restaurar(); return; }
+    // Link da Legacy Arena no canto tambem (dono, TCL 22/12/2026: "CH+ nao
+    // abre a tela cheia"): sem canal do guia, o zap abaixo nao fazia nada.
+    if ((player_mini_video_ativo() || (player_link_jogo() && !player_id_canal()[0])) &&
+        msc == NV_SCANCODE_CH_UP) { player_restaurar(); return; }
+    // No painel de links da Arena, DIREITA sem para onde andar devolve a tela
+    // cheia: a ESQUERDA ja e "voltar" (dono, 22/12/2026).
+    if (mk == SDLK_RIGHT && !e->key.repeat && tela == TELA_JOGOS && jogosui_direita_livre()) {
+      player_restaurar(); return;
+    }
     if (msc == NV_SCANCODE_CH_UP || msc == NV_SCANCODE_CH_DOWN) {
       const char *id = player_id_canal();
       CatItem it;
@@ -6063,6 +6327,77 @@ int app_tocando_no_fundo(void) {
   return 0;
 #endif
 }
+// DVR (nosso, pre-2.1; dvr.h): TOCAR UMA GRAVACAO. A tela pediu
+// (dvr_pedir_tocar); aqui ela vira um item "dv:<id>" do catalogo (privado:
+// jfid.h id_privado, nunca vai a addon, Trakt nem conta) e abre no player
+// normal com a URL file:// — tipo "movie", entao a barra de tempo busca.
+static void dvrAbrirGravacao(void) {
+  DvrItem g;
+  char url[1400];
+  CatItem *c;
+  int k;
+  if (!dvr_tocar_consumir(&g, url, sizeof url)) return;
+  c = calloc(1, sizeof *c);
+  if (!c) return;
+  snprintf(c->imdb, sizeof c->imdb, "dv:%d", g.id);
+  snprintf(c->tipo, sizeof c->tipo, "%s", "movie");
+  snprintf(c->titulo, sizeof c->titulo, "%s", g.titulo[0] ? g.titulo : g.canal);
+  snprintf(c->genero, sizeof c->genero, "%s \xc2\xb7 %s", i18n("Gravação"), g.canal);
+  snprintf(c->sinopse, sizeof c->sinopse, "%s", g.canal);
+  k = cat_indice_por_imdb_tipo(c->imdb, c->tipo);
+  if (k < 0) k = cat_acrescentar(c);
+  free(c);
+  if (k < 0) {
+    ilha_avisar("dvr", ILHA_ERRO, "aj_circle-dot", i18n("Não deu para abrir a gravação"), 4000u, 0);
+    return;
+  }
+  if (player_aberto()) player_encerrar();
+  video_definir_cabecalhos("");
+  printf("[dvr] tocando gravacao g%d\n", g.id);
+  fflush(stdout);
+  player_abrir(k, url);
+  player_do_inicio();
+}
+
+// --- A PAGINA QUE TOCA DO LEGACYTUBE (24/12/2026) ---
+// O video mora na caixa da pagina, na tela cheia ou no canto, sempre o mesmo
+// fluxo. Aqui so as passagens: quem desenha a caixa e legacytubeui.c.
+static int ltPaginaNaTela(void) {
+  return tela == TELA_LEGACYTUBE && ltModo == LT_VIDEOS && legacytubeui_pagina_aberta();
+}
+// Um titulo ou uma lista aberta por cima (a busca rapida abre os dois sem trocar
+// de tela): a pagina continua la, mas ninguem a ve. O video vai para o canto,
+// como em qualquer saida, e volta para ela quando o que a cobre fecha.
+static int ltCoberta(void) { return detail_aberto() || vertudo_aberta(); }
+// "Ao sair de um video" (sairmodo.h), para um video que JA esta no canto.
+static void ltDestinoDoCanto(void) {
+  int d = ajustes_sair_lt();
+  if (d == SAIR_AUDIO) player_so_audio(1);
+  else if (d == SAIR_PERGUNTAR) miniask_abrir(MINIASK_LT);
+}
+static void ltPaginaPasso(void) {
+  int vista = ltPaginaNaTela() && !ltCoberta();
+  if (!vista) player_pagina_caixa(0, 0, 0, 0, 0);   // so a pagina na tela arma a caixa
+  // Tela cheia por cima da aba: BAIXO leva o video para a pagina dele (que abre
+  // aqui, se o video veio de outro lugar, como o celular).
+  player_pagina_embaixo(player_aberto() && !player_quer_sair() && tela == TELA_LEGACYTUBE &&
+                        !ltCoberta() && ltModo == LT_VIDEOS && legacytube_tocando());
+  if (player_pediu_pagina() && player_aberto() && legacytubeui_pagina_do_atual(1)) player_para_pagina();
+  // VOLTAR na tela cheia com a pagina por baixo: a pagina, tocando. O fim do
+  // video (e um video que nao abriu) segue o caminho de sempre.
+  if (player_aberto() && player_quer_sair() && vista && legacytube_video_saindo() &&
+      player_com_video() && !video_terminou() && !video_falhou() && legacytubeui_pagina_do_atual(0))
+    player_para_pagina();
+  if (!player_mini_pagina_ativo()) return;
+  // A pagina saiu da vista (Voltar, outra aba, outra tela do app, um titulo por
+  // cima): o que a pessoa escolheu em "Ao sair de um video". O padrao e o canto.
+  if (!vista) {
+    if (ajustes_sair_lt() == SAIR_PARAR) player_fechar_mini();
+    else if (player_pagina_para_canto()) ltDestinoDoCanto();
+    else player_fechar_mini();
+  }
+}
+
 static int ltProximoAoCanto, ltProximoAudio;
 static Uint32 ltProximoAte;
 static void miniPasso(float dt) {
@@ -6078,6 +6413,8 @@ static void miniPasso(float dt) {
       if (player_mini_ativo()) player_fechar_mini();
     } else if (r == SAIR_AUDIO) player_so_audio(1);
   }
+  // Acabou na pagina: a contagem do "A seguir" e dela, e o proximo abre na caixa.
+  if (player_mini_pagina_ativo() && video_terminou()) player_fechar_mini();
   if (player_mini_video_ativo() && video_terminou()) {
     ltProximoAoCanto = 1; ltProximoAudio = player_so_audio_ativo();
     ltProximoAte = SDL_GetTicks() + 60000u;
@@ -6128,7 +6465,8 @@ static void miniPasso(float dt) {
 // andando — a fila da LegacyMusic, o historico, o SponsorBlock e o fim do
 // LegacyTube, e o mini player.
 void app_passo_fundo(float dt) {
-  legacytube_passo(tela == TELA_LEGACYTUBE);
+  dvr_passo();   // DVR: agenda e fim das gravacoes tambem com o app em segundo plano
+  legacytube_passo(tela == TELA_LEGACYTUBE && !ltCoberta());
   lmForaVigiar();
   lmus_passo(lmPassoNaTela());
   miniPasso(dt);
@@ -6136,6 +6474,8 @@ void app_passo_fundo(float dt) {
 
 void app_atualizar(float dt, Uint32 agora) {
   relogioFocoValidar();
+  dvr_passo();          // DVR (nosso, pre-2.1): agenda, fim, espaco e avisos
+  dvrAbrirGravacao();   // a tela Gravacoes pediu Assistir
   ajustes_fontes_atualizar();
   { static int morno = -1; int ligado = ajustes_retomada_morna();
     if (morno != ligado) { morno = ligado; cacheboost_backend_morno(ligado); }
@@ -6147,6 +6487,12 @@ void app_atualizar(float dt, Uint32 agora) {
   // Animacoes reduzidas valem para TODA mola e rampa do app (anim.h), nao so
   // para as telas que lembravam de perguntar. Uma leitura por quadro.
   anim_politica_reduzida = ajustes_animacoes_reduzidas();
+  // MULTIVIEW: pedidos do guia/Arena, as saidas (tela cheia, guia) e o passo.
+  { static MvFonte mvF;
+    if (mv_pedido(&mvF)) mvAtender(&mvF);
+    if (mv_pediu_tela_cheia(&mvF)) mvTelaCheia(&mvF);
+    if (mv_pediu_guia() && tela != TELA_GUIA) trocarTela(TELA_GUIA);
+    mv_atualizar(dt, agora); }
   // Os quatro ajustes da memoria de fonte (Reproducao > Escolha da fonte),
   // tambem uma leitura por quadro: fontepref.h.
   // "Preferir o mesmo grupo de fonte" governa as duas memorias: a escolha a
@@ -6223,6 +6569,9 @@ void app_atualizar(float dt, Uint32 agora) {
     // instante em que o servidor respondeu. Assim a home nunca abre com uma
     // sessao pela metade.
     if (login_concluido()) {
+      // Antes de tudo: se quem entrou nao e a pessoa de antes, o que era dela sai desta TV.
+      // Um pedido de um celular aceito nesta tela era para quem estava antes.
+      if (ajustes_conta_entrou()) memset(&castX, 0, sizeof castX);
       // Logo apos entrar, o primeiro ciclo de sync: e ele que descobre quantos
       // perfis a conta tem, e sem isso a tela de escolha nao teria o que
       // mostrar.
@@ -6726,8 +7075,24 @@ void app_atualizar(float dt, Uint32 agora) {
     if (!alvo && tela == TELA_AGENDA) alvo = agendaui_pediu_abrir();
     // JOGOS: a entrada escolhida ja entrou no catalogo (jogos_item_da_entrada).
     if (!alvo && tela == TELA_JOGOS) { int k = jogosui_pediu_abrir(); if (k >= 0) abrirPorIndice(k); }
+    // O clipe da central fechou (fim, Voltar, Parar): o link do jogo volta no canto.
+    // So depois que a saida do player terminou (o Voltar do clipe passa por
+    // player_quer_sair e fecha la embaixo; aqui antes disso perdia a marca e o
+    // clipe caia no "Continuar assistindo?" do canal, TCL 22/12/2026).
+    if (clipeAtivo && !player_quer_sair() && !player_retido()) {
+      clipeAtivo = 0;
+      if (clipeVoltaEntrada >= 0) {
+        int e = clipeVoltaEntrada, l = clipeVoltaLink;
+        clipeVoltaEntrada = -1;
+        if (player_mini_ativo()) player_fechar_mini();
+        if (tela == TELA_JOGOS) player_manter_mini();
+        tocarLinkDoJogo(e, l);
+      }
+    }
     // JOGOS / LEGACY ARENA: um link escolhido toca direto, com os links do jogo como fontes.
     if (!alvo && tela == TELA_JOGOS) { int je, jl; if (jogosui_pediu_link(&je, &jl)) tocarLinkDoJogo(je, jl); }
+    // LEGACY ARENA · DESTAQUES: um clipe da ESPN escolhido na central.
+    if (!alvo && tela == TELA_JOGOS) { char vu[300], vt[120]; if (jogosui_pediu_video(vu, sizeof vu, vt, sizeof vt)) tocarClipeEspn(vu, vt); }
     // LEGACY ARENA: canal de IPTV casado ("Assistir · <canal>").
     if (!alvo && tela == TELA_JOGOS) {
       ArCanal ac;
@@ -6932,6 +7297,10 @@ void app_atualizar(float dt, Uint32 agora) {
         menu_abrir();
       } else if (tela == TELA_AJUSTES && ajustesOrigemOk) {
         voltarDosAjustes();
+      } else if (tela == TELA_GUIA && guiaVoltaArena) {
+        guiaVoltaArena = 0;
+        trocarTela(TELA_JOGOS);
+        menu_definir_destino(MENU_JOGOS);
       } else if (tela == TELA_SOCIAL && socialDoPerfil) {
         trocarTela(TELA_PERFIL);
         menu_definir_destino(MENU_PERFIL);
@@ -7181,6 +7550,7 @@ void app_atualizar(float dt, Uint32 agora) {
           (strcmp(alvo, ultimoAlvo) || (detail_aberto() && ultimaVersao != addons_versao()))) {
         if (!strcmp(alvo, ultimoAlvo)) printf("[addons] lista mudou: refazendo a busca de fontes de %s\n", alvo);
         snprintf(ultimoAlvo, sizeof ultimoAlvo, "%s", alvo);
+        snprintf(paginaAlvo, sizeof paginaAlvo, "%s", alvo);
         ultimaVersao = addons_versao();
         // A FICHA (meta) SAI ANTES DAS FONTES (R2): a pagina espera a ficha, nao
         // a lista de streams; o pedido de fontes segue logo depois, em paralelo.
@@ -7355,6 +7725,17 @@ void app_atualizar(float dt, Uint32 agora) {
           stream_definir_alvo(alvo);
           addons_buscar(alvo, ci->tipo);
         }
+      } else {
+        // A pagina ja perguntou por este alvo e nao pergunta outra vez; um canal, um link de jogo ou
+        // um clipe aberto por cima dela ficou com a lista, ou largou a busca no meio. A folha do
+        // filme mostrava a fonte do canal, ou nada.
+        const CatItem *ci = cat_item(detail_indice());
+        char alvo[64];
+        idDoAlvo(ci, alvo, sizeof alvo);
+        if (ci && alvo[0] && !strcmp(alvo, paginaAlvo) && !stream_alvo_atendido(alvo, addons_estado() == ADD_BUSCANDO)) {
+          stream_definir_alvo(alvo);
+          if (!buscaEsperaOrigem(ci, alvo, 0)) { origemFontes(ci); addons_buscar(alvo, ci->tipo); }
+        }
       }
       idBaseDoTitulo(base, sizeof base);
       stream_preferir(base[0] ? fontepref_escolher_manual(base) : -1);
@@ -7368,7 +7749,7 @@ void app_atualizar(float dt, Uint32 agora) {
   // ordem, ate achar uma que leve ao arquivo — e so entao liga o video.
   if (aguardandoFonte == 1 &&
       (addons_estado() != ADD_BUSCANDO ||
-       ((player_id_canal()[0] || !fontefalha_ativa()) && autoParcialPronto()))) {
+       autoParcialPronto())) {
     unsigned geracao = novaGeracaoFonte();
     // QUANTO O PLAY ESPEROU PELA DECISAO, e por que ela saiu (#202). Medido no
     // D1 so havia a decisao parcial; a completa nao deixava rastro.
@@ -7488,8 +7869,11 @@ void app_atualizar(float dt, Uint32 agora) {
       }
     }
   }
+  // A espera acabou depois do pedido: a politica ja pode usar o que chegou (streams.c).
   if (fonteFalha && fonteFalhaEsperando && aguardandoFonte == 2 &&
-      (stream_n() != fonteFalhaN || addons_estado() != ADD_BUSCANDO)) {
+      (stream_n() != fonteFalhaN || addons_estado() != ADD_BUSCANDO ||
+       (inicio_espera_acabou(ajustes_fonte_prazo_ms(), addons_busca_ms()) &&
+        !inicio_espera_acabou(ajustes_fonte_prazo_ms(), fonteFalhaPediuMs)))) {
     fonteFalhaEsperando = 0;
     if (pedirFonteJob(FJOB_FALHA, fontePedidoGeracao, NULL, 0) < 0) fonteEscolhida = -1;
   }
@@ -7510,7 +7894,7 @@ void app_atualizar(float dt, Uint32 agora) {
     // Matroska num arquivo que nunca teria um cabecalho desses.
     if (s) video_definir_mp4(stream_e_mp4(s));
     { int esperarMais = !s && !player_id_canal()[0] && !ajustes_fonte_primeira() &&
-                        addons_busca_parcial();
+                        podeVirFonte();
       marco(s ? "fonte escolhida" : esperarMais ? "fonte: nenhuma das parciais serve"
                                                 : "nenhuma fonte serve"); }
     // Nenhuma fonte e um debrid recusou a CONTA (403 de plano/limite, registro
@@ -7524,11 +7908,16 @@ void app_atualizar(float dt, Uint32 agora) {
     // escolha so sai com lista maior. "Primeira da lista" segue o caminho dela
     // abaixo (uma conferida por vez, dentro do orcamento de tentativas).
     if (!fonteFalha && !s && !player_id_canal()[0] && !ajustes_fonte_primeira() &&
-        addons_busca_parcial() && (player_aberto() || player_mini_ativo()) &&
+        podeVirFonte() && (player_aberto() || player_mini_ativo()) &&
         !player_quer_sair()) {
-      printf("[fonte] nenhuma das %d que chegaram serve; esperando os addons que faltam\n",
-             stream_n());
-      autoEsperaN = stream_n();
+      printf("[fonte] nenhuma das %d conferidas serve; %d na lista, %s\n", fonteConferiuN, stream_n(),
+             addons_busca_parcial() ? "ainda faltam addons" : "a busca acabou durante a conferencia");
+      // Uma conferencia olha ate 8 links. Se ela tirou algum da fila e ainda sobram links que nao
+      // chegou a olhar, eles vem agora: esperar uma lista maior deixava os bons, ja na mao, parados
+      // atras do add-on mudo. Sem nenhum tirado (as regras barraram todos) espera, como antes.
+      { int sobra = stream_n_candidatas();
+        autoEsperaN = sobra > 0 && sobra < fonteConferiuCand + stream_n() - fonteConferiuN ? 0 : fonteConferiuN; }
+      autoEsperaLista = fonteConferiuLista;
       aguardandoFonte = 1;
     } else {
     // PiP conta como sessao viva: o zap dentro da miniatura depende desta
@@ -7579,6 +7968,10 @@ void app_atualizar(float dt, Uint32 agora) {
                fonteVODTentativas + 1, VOD_FONTE_MAX_TENTATIVAS);
         player_definir_tentativa(fonteVODTentativas + 1, VOD_FONTE_MAX_TENTATIVAS);
         (void)pedirProximaFonteVOD(stream_atual());
+      }
+      // O mesmo, sem outra na lista e com add-ons ainda respondendo (a tentativa ja contou acima).
+      else if (!player_id_canal()[0] && ajustes_fonte_primeira() && esperarOutrosAddons(stream_atual())) {
+        marco("fonte: a primeira da lista nao serviu, faltam addons");
       }
       // AS REGRAS DE AUTO-PLAY NAO DEIXARAM NENHUMA (#202: so add-ons
       // permitidos sem "usar os outros", ou regex exigida que nada casa): a
@@ -7735,8 +8128,19 @@ void app_atualizar(float dt, Uint32 agora) {
         fflush(stdout);
         player_toast_ex(i18n("Conexão caiu, reconectando…"), 4000, "aj_wifi-off", 1);
       } else if (ls == NV_LS_REABRIR) {
-        const Stream *mesma = stream_item(canalFonteIdx);
-        if (mesma) {
+        // Com o canal no canto e a pagina de um filme aberta a lista e a do FILME: reabrir por
+        // indice punha o filme no canto. Ai vale o endereco que ja estava tocando.
+        int deOutro = listaDeOutro();
+        const Stream *mesma = deOutro ? NULL : stream_item(canalFonteIdx);
+        if (deOutro && video_url_atual()[0]) {
+          static char mesmaUrl[NV_MEDIA_URL_MAX + 128];
+          snprintf(mesmaUrl, sizeof mesmaUrl, "%s", video_url_atual());
+          printf("[canal] corner channel: reopening its own address (the list now belongs to a title)\n");
+          fflush(stdout);
+          canalFonteDesde = SDL_GetTicks();
+          player_definir_fonte(mesmaUrl);
+          nv_ls_reaberto(&liveStall, SDL_GetTicks());
+        } else if (mesma) {
           static char viaProxy[NV_MEDIA_URL_MAX + 128];
 #ifdef NV_TPK
           if (video_terminou() && !liveStall.pendente)
@@ -7774,7 +8178,8 @@ void app_atualizar(float dt, Uint32 agora) {
              "carregando=%d %ums\n", canalFonteIdx, video_falhou(), video_erro_texto(),
              video_buffer_fim(), video_decoder_anunciou(), player_carregando(), (unsigned)desde);
       fflush(stdout);
-      int prox = stream_canal_proxima(canalFonteIdx);
+      int prox = listaDeOutro() ? -1
+               : stream_canal_proxima(canalFonteIdx);
       const Stream *s;
       // Try the other route once before advancing: proxy -> direct (#283),
       // or webOS direct -> proxy when bytes arrived without a decoder (#625).
@@ -8175,24 +8580,32 @@ void app_atualizar(float dt, Uint32 agora) {
   // player_minimizavel exclui a conta Xtream limitada, mas AQUI o fluxo ja
   // esta no ar: encolher para o preview nao abre conexao nenhuma, e BACK tem
   // de se comportar como o botao GUIA (mesmo pipeline, sem recarregar).
+  // O clipe da ESPN acabou: fecha sozinho (o link do jogo volta logo depois).
+  if (clipeAtivo && player_aberto() && !player_quer_sair() && video_terminou()) player_encerrar();
   if (player_quer_sair() && player_eh_canal() && player_com_video() &&
       tela == TELA_GUIA && guia_aberta())
     guiaComCanalNoAr();
+  ltPaginaPasso();
   // LEGACYTUBE NO CANTO ("Ao sair de um video", sairmodo.h): Mini player,
   // Perguntar e So audio levam o video ao MESMO canto do PiP de canal; Parar
   // (o padrao) segue o caminho de sempre, logo abaixo.
+  // Com a pagina do video por baixo, o fim do video fica nela (a contagem do
+  // "A seguir"); o Voltar no meio ja foi tratado (ltPaginaPasso).
   int ltCanto = player_quer_sair() && !player_minimizavel() &&
-                ajustes_sair_lt() != SAIR_PARAR && legacytube_video_saindo();
+                ajustes_sair_lt() != SAIR_PARAR && legacytube_video_saindo() &&
+                !(ltPaginaNaTela() && video_terminou());
   // Retencao so quando o canto nao vai acontecer (ou falhou, logo abaixo).
   if (player_quer_sair() && !player_minimizavel() && !ltCanto && ajustes_saida_player_home())
     player_preparar_retencao();
   if (player_quer_sair() && !player_aberto() && ltCanto && player_minimizar_video()) {
-    int d = ajustes_sair_lt();
-    if (d == SAIR_AUDIO) player_so_audio(1);
-    else if (d == SAIR_PERGUNTAR) miniask_abrir(MINIASK_LT);
+    ltDestinoDoCanto();
   } else if (player_quer_sair() && !player_aberto()) {
     if (ltCanto && ajustes_saida_player_home()) player_preparar_retencao();   // o canto falhou: o de sempre
-    if (player_minimizavel()) {
+    if (clipeAtivo) {
+      // CLIPE DA ESPN (central da partida): Voltar fecha e pronto — sem canto,
+      // sem "Continuar assistindo?"; o link do jogo volta pelo pedido de app.c.
+      player_encerrar();
+    } else if (player_minimizavel()) {
       // CANAL AO VIVO sai para PiP: o fluxo fica num canto da tela em vez de
       // morrer. O caminho de baixo e o dos filmes/series — progresso a
       // gravar e nada para continuar no canto.
@@ -8266,7 +8679,11 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
 #endif
-  player_mini_a_esquerda(tela == TELA_AJUSTES);   // o canto nao cobre a lista de Ajustes
+  // O canto nao cobre a lista de Ajustes nem a dos links da Arena (dono, 22/12/2026);
+  // no painel da Arena a dica do canto vira "Direita · Tela cheia".
+  { int arena = tela == TELA_JOGOS && jogosui_painel_links_aberto();
+    player_mini_a_esquerda(tela == TELA_AJUSTES || arena);
+    player_mini_dica_direita(arena); }
   NV_PASSO("app: player_atualizar");
   player_atualizar(dt, agora);
   ltmenu_atualizar(dt, agora);   // o menu do player do LegacyTube (step 3)
@@ -8332,7 +8749,7 @@ void app_atualizar(float dt, Uint32 agora) {
       it.meta   = ci ? ci->meta : NULL;
       abrirTitulo(&it, 0, 1);
     } }
-  legacytube_passo(tela == TELA_LEGACYTUBE);
+  legacytube_passo(tela == TELA_LEGACYTUBE && !ltCoberta());
   // A busca de fontes que esperava o addon de origem (ver buscaEsperaOrigem).
   origemEsperaPasso();
   // O canal / link do jogo que esperava o catalogo (ver esperarCatalogo).
@@ -8379,7 +8796,7 @@ void app_atualizar(float dt, Uint32 agora) {
     case TELA_JOGOS:      if (player_aberto() && !player_janela_animando(NULL, NULL, NULL, NULL)) jogosui_em_espera();
                           else jogosui_atualizar(dt, agora);
                           break;
-    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_atualizar(dt, agora); else lmusicaui_atualizar(dt, agora); } else legacytubeui_atualizar(dt, agora); break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_atualizar(dt, agora); else lmusicaui_atualizar(dt, agora); } else { legacytubeui_coberta(ltCoberta()); legacytubeui_atualizar(dt, agora); } break;
     default:              home_painel_aberto(spainel_aberto());
                           NV_PASSO("app: home_atualizar");
                           home_atualizar(dt, agora);       break;
@@ -8541,7 +8958,9 @@ static void desenharAtrasDoPainel(void *ctx) {
   // significa "nao pinte a faixa", no de fora significava "nao exista".
   // Com a pagina do titulo aberta, so a barra aberta POR CIMA dela
   // (menu_sobre), ate recolher; a rail fixa nao aparece na pagina.
-  if (menu_visivel() && sidebar_permitida() && (!detail_aberto() || menu_sobre())) {
+  // A pagina do video do LegacyTube, no toque, segue a mesma regra.
+  if (menu_visivel() && sidebar_permitida() && (!detail_aberto() || menu_sobre()) &&
+      (!ltPaginaSemRail() || menu_sobre() || menu_aberto())) {
     // Layout Dinamica: a pilula da barra fica no canto das telas do menu, no
     // lugar do titulo delas (que nao e desenhado: menu_pilula_titulo). Na
     // home some com a pagina rolada. Telas fora do menu (Addons, Social,
@@ -8746,8 +9165,62 @@ static int miniToquePermitido(void) {
 }
 #endif
 
+// A ILHA DA MUSICA (lmilha.h), decidida no comeco do quadro, com a tela que ele vai desenhar.
+// Um painel, uma folha ou um cartao na frente: a pilula sai (ela ficava por cima deles). A barra do
+// celular em pe tem a faixa dela e continua.
+static int lmIlhaCoberta(void) {
+  if (tela == TELA_LOGIN || tela == TELA_ESCOLHA_PERFIL) return 1;
+  if (tela == TELA_AJUSTES && !ajustes_relogio_cabe()) return 1;
+  if (tela == TELA_AGENDA && agendaui_menu_aberto()) return 1;
+  if (tela == TELA_JOGOS && jogosui_painel_links_aberto()) return 1;
+  if (tela == TELA_LEGACYTUBE && legacytubeui_pagina_aberta()) return 1;
+  // O menu no alto aberto por cima de uma tela que nao a Home: embaixo dele ela taparia a tela.
+  if (menu_aberto() && ajustes_menu_topo() && (tela != TELA_HOME || detail_aberto() || vertudo_aberta())) return 1;
+  if (!menu_relogio_cabe() || (detail_aberto() && detail_relogio_oculto())) return 1;
+  return spainel_visivel() || central_aberta() || ilha_modal_aberto() || registro_aberto() ||
+         registro_envio_aberto() || estatvivo_aberto() || spot_aberto() || teclado_aberto() || celb_aberto() ||
+         avisos_aberto() || ctx_aberto() || stream_folha_aberta() || faixas_aberta() || episodios_aberto() ||
+         guia_overlay_aberta() || relogioCamadaAberta() || miniask_aberto() || castui_aberto() || dvrui_aberta();
+}
+static void lmIlhaMedir(Uint32 agora) {
+  // Fora da aba, com som seguindo, sem video nem cartao de tela inteira na frente.
+  int ocupa = lmForaOk && !lmNaAba() && lmus_tem() && !player_aberto() && !mv_aberto() &&
+              !novidades20_aberto() && !novidades201_aberto() && !novidades202_aberto() &&
+              !novidades180_aberto() && !novcartao_aberto();
+  // Nunca sobre as abas e botoes do alto da tela.
+  { float fim = 0.0f;
+    // A pagina do titulo e a colecao cobrem a tela de tras: o alto que vale e o delas.
+    if (detail_aberto()) fim = 0.0f;
+    else if (vertudo_aberta()) fim = vertudo_ilha_fim();
+    else if (tela == TELA_JOGOS) fim = jogosui_cabecalho_fim();
+    else if (tela == TELA_LEGACYTUBE) fim = layout_modo_mobile() ? 128.0f : NV_CHROME_TOP + NV_CHROME_H;
+    else if (tela == TELA_BUSCA) fim = busca_ilha_fim();
+    else if (tela == TELA_GUIA) fim = guia_ilha_fim();
+    // O menu no alto so fica desenhado na Home (aberto noutra tela, a ilha sai: lmIlhaCoberta).
+    if (tela == TELA_HOME && ajustes_menu_topo() && !detail_aberto() && !vertudo_aberta())
+      fim = NV_CHROME_TOP + NV_CHROME_H;
+    lmilha_definir(ocupa, lmIlhaCoberta(), fim, agora); }
+}
+
+static void desenharQuadro(Uint32 agora);
 void app_desenhar(Uint32 agora) {
+  lmIlhaMedir(agora);
+  desenharQuadro(agora);
+  gfx_sem_recorte();
+  lmilha_desenhar_rodape();   // a faixa dela no pe do celular: por cima de folhas e paineis
+}
+static void desenharQuadro(Uint32 agora) {
   relogioFocoValidar();
+  // MULTIVIEW: tela inteira (os quadros sao furos para os players do
+  // Kotlin); so a ilha por cima, para os avisos dele.
+  if (mv_aberto() && !registro_aberto()) {
+    gfx_sem_recorte();
+    mv_desenhar(agora);
+    ilha_relogio_visivel(0);
+    ilha_posicionar(1);
+    ilha_desenhar(agora);
+    return;
+  }
   // O GUIA DA 2.0 e tela inteira e opaco: nada do app por baixo (uma camada
   // de tela cheia a menos; o fundo dele e o assado do Borrada).
   if (novidades20_aberto() && !registro_aberto() && !player_aberto()) {
@@ -9006,6 +9479,7 @@ void app_desenhar(Uint32 agora) {
   if (!registro_aberto()) pipintro_desenhar(agora);
   CAMADA_SE(miniask_aberto());
   if (!registro_aberto()) miniask_desenhar();
+  lmilha_desenhar();
   if (!registro_aberto()) {
 #ifdef NV_TOUCH_UI
     if (layout_modo_mobile()) CAMADA_SE(spot_aberto());
@@ -9045,6 +9519,8 @@ void app_desenhar(Uint32 agora) {
   // ENVIAR PARA A TV por cima de tudo: o cartao da TV, a folha e o controle do
   // celular, e a pilula "Transmitindo para ..." (castui.h; registra os alvos).
   if (!registro_aberto() && tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL) castui_desenhar(agora);
+  // DVR (nosso, pre-2.1): a tela Gravacoes (desenha so aberta ou fechando).
+  if (!registro_aberto()) dvrui_desenhar(agora);
 }
 
 int app_quer_sair(void) { return sair; }
@@ -9061,6 +9537,7 @@ int app_central_pode(void) {
 }
 
 void app_encerrar(void) {
+  dvr_encerrar();    // DVR: o que gravava fica como parcial no indice
   cast_encerrar();   // o servidor e o fio do celular saem antes do resto
   arena_encerrar();
   avisos_encerrar();   // saida limpa: apaga a marca de sessao viva

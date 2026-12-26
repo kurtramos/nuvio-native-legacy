@@ -27,6 +27,7 @@ int  lmpv_pode_seguir(const LtItem *it);   // a musica traz o canal do artista
 int  lmpv_n_artistas(void);
 // Pede a fileira (em fundo, LM_L_PARAVOCE). Sem sinais nao pede e devolve 0.
 int  lmpv_pedir(void);
+void lmpv_recarregar(void);   // o arquivo mudou por fora: rele
 
 // --- puro ---------------------------------------------------------------------
 // Monta o argumento da acao "paraVoce" ("l <id>\n", "r <id>\n", "a <url>\n").

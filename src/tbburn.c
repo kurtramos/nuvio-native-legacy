@@ -1458,6 +1458,7 @@ static void tbMemGravar(void) {
   dados_gravar(tbMemArquivo(), buf);
   free(buf);
 }
+void tbburn_recarregar(void) { tbMemPerfil = -1; }
 void tbburn_titulo(const char *titulo) {
   snprintf(tituloAtual, sizeof tituloAtual, "%s", titulo ? titulo : "");
 }

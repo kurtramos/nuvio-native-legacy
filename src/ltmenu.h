@@ -30,6 +30,12 @@ enum { LTM_NADA = 0, LTM_FECHOU = 1, LTM_RETOMAR = 2, LTM_ALTERNAR = 3 };
 int  ltmenu_disponivel(void);
 // dePausa = 1: abriu porque a pessoa pausou (VOLTAR retoma).
 void ltmenu_abrir(int dePausa);
+// Pela pagina do video, com o video na caixa dela: abre ja nesta aba.
+enum { LTM_AB_QUALIDADE = 0, LTM_AB_LEGENDAS = 2, LTM_AB_VELOCIDADE = 3 };
+void ltmenu_abrir_em(int aba);
+// Ate onde a folha sobe nessa pagina com o celular em pe: o pe da caixa do video
+// (px da tela real; 0 = livre). So vale com o video na caixa.
+void ltmenu_teto(float y);
 int  ltmenu_aberto(void);
 void ltmenu_fechar(void);
 // Com o menu aberto, a tecla e dele: 1 = consumiu.

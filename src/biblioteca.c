@@ -1205,8 +1205,10 @@ static void biblioteca_evento_(const SDL_Event *e) {
           // segunda grade de letras — ver a nota no topo daquele arquivo.
           fonte = FONTE_PUB;
           buscaAberta = 1;
-          teclado_abrir("Procurar listas públicas",
-                        "Listas de qualquer pessoa no Trakt", TECLADO_MAX);
+          teclado_abrir_com("Procurar listas públicas",
+                            "Listas de qualquer pessoa no Trakt", TECLADO_MAX,
+                            TECLADO_ALFA_BUSCA, NULL);
+          teclado_aceitar_utf8(1);
         }
       } else {
         if (pickSel == 0)      { tipo = (tipo + 1) % BIB_N_TIPOS;   reconstruir(); }
@@ -1844,10 +1846,10 @@ static void desenhaCartaz(const CatItem *ci, GfxRect base, float f, float a,
     if (f > 0.5f) {
       // Em foco: 18/600 branco (o Bold de 18, sem reducao), em ate duas
       // linhas — "Killers of the Flower Moon" inteiro, como no mockup.
-      txt_bloco_corta(TXT_HERO_SEC, ci->titulo, 255, 255, 255, base.x, ty, base.w,
+      txt_bloco_corta_cru(TXT_HERO_SEC, ci->titulo, 255, 255, 255, base.x, ty, base.w,
                       22.0f, a, 2);
     } else {
-      TxtLinha tl = txt_linha_corta(TXT_HERO_META, ci->titulo, 156, 156, 156, 255,
+      TxtLinha tl = txt_linha_corta_cru(TXT_HERO_META, ci->titulo, 156, 156, 156, 255,
                                     base.w / BIB_ESC_TIT);
       txtEsc(tl, base.x, ty, BIB_ESC_TIT, a);
     }
@@ -2107,10 +2109,10 @@ static void desenhaLinhaTitulo(const CatItem *ci, float y, float f, float a) {
     TxtLinha t, sl, ss = { 0, 0, 0 };
     linhaMeta(ci, sub, sizeof sub);
     if (larg < 80.0f) larg = 80.0f;
-    t = txt_linha_corta(TXT_HEADLINE, ci->titulo, cor, cor, cor, 255, larg);
+    t = txt_linha_corta_cru(TXT_HEADLINE, ci->titulo, cor, cor, cor, 255, larg);
     sl = txt_linha_corta(TXT_CAPTION2, sub, sr, sg, sb, 255, larg);
     if (f > 0.5f && ci->sinopse[0])
-      ss = txt_linha_corta(sinopse_estilo(TXT_CAPTION), ci->sinopse, sr, sg, sb, 255, larg);
+      ss = txt_linha_corta_cru(sinopse_estilo(TXT_CAPTION), ci->sinopse, sr, sg, sb, 255, larg);
     { float hBloco = (float)t.h + 7.0f + (float)sl.h;
       if (ss.h) hBloco += 6.0f + (float)ss.h;
       // O bloco fica centrado na linha: a sinopse so aparece quando a linha
@@ -2121,6 +2123,20 @@ static void desenhaLinhaTitulo(const CatItem *ci, float y, float f, float a) {
       if (ss.h)
         txt_desenhar_alpha(ss, tx, ty + (float)t.h + 7.0f + (float)sl.h + 6.0f,
                            a * 0.90f); } }
+}
+
+// O nome de uma lista e de quem a criou e vai cru. So os estados do Simkl e as
+// Musicas salvas sao nomes do app (listas.c, montarSimkl e montarNuvio).
+static const char *nomeLista(const LstLista *l) {
+  return l->fonte == LST_SIMKL || !strcmp(l->colId, "musicas") ? i18n(l->titulo) : l->titulo;
+}
+static float nomeListaBloco(const LstLista *l, int cor, float x, float y, float larg, float a, int linhas) {
+  const char *nome = nomeLista(l);   // antes da pausa: "Assistindo" ainda se traduz
+  float h;
+  i18n_pausar(1);   // txt_bloco nao tem versao crua, e traduz tambem linha a linha
+  h = txt_bloco(TXT_CALLOUT, nome, cor, cor, cor, x, y, larg, BIB_LC_ENTRE, a, linhas);
+  i18n_pausar(0);
+  return h;
 }
 
 static const char *rotuloFonte(int f) {
@@ -2196,7 +2212,7 @@ static void desenhaCartaoLista(const LstLista *l, GfxRect r, float f, float a) {
     int linhas = (int)floorf((rodapeY - y - 6) / BIB_LC_ENTRE);
     if (linhas < 1) linhas = 1;
     if (linhas > 2) linhas = 2;
-    txt_bloco(TXT_CALLOUT, l->titulo, cor, cor, cor, r.x + BIB_LC_PAD, y, larg, BIB_LC_ENTRE, a, linhas);
+    nomeListaBloco(l, cor, r.x + BIB_LC_PAD, y, larg, a, linhas);
     txt_desenhar_alpha(apoio, apoioX, rodapeY, a * .95f);
     if (fixada) txt_desenhar_alpha(fx, r.x + r.w - BIB_LC_PAD - fx.w, rodapeY, a * .95f);
     return;
@@ -2208,8 +2224,7 @@ static void desenhaCartaoLista(const LstLista *l, GfxRect r, float f, float a) {
   // densidade so foi possivel DEPOIS de o titulo poder quebrar. `txt_bloco`
   // devolve a altura usada, entao um nome de uma linha nao deixa buraco: o
   // apoio sobe junto.
-  y += txt_bloco(TXT_CALLOUT, l->titulo, cor, cor, cor,
-                 r.x + BIB_LC_PAD, y, larg, BIB_LC_ENTRE, a, 2);
+  y += nomeListaBloco(l, cor, r.x + BIB_LC_PAD, y, larg, a, 2);
   // FIXADA e uma PALAVRA para ler, entao ela sai em TXT_CAPTION2 e nao no
   // TXT_MINI de 15 px — o DESIGN.md e explicito: aquele tamanho e de SELO, nao
   // de texto, e o piso de leitura desta base e 21/22 px.
@@ -2239,13 +2254,13 @@ static void desenhaLinhaLista(const LstLista *l, float y, float f, float a) {
     if (telefoneui_ativo() && lst_fixada(l)) {
       TxtLinha fx = txt_linha_corta(TXT_CAPTION2, i18n("FIXADA"), cor, cor, cor, 255, (xDir - tx) * .25f);
       float fxX = xDir - s2.w - 24 - fx.w;
-      TxtLinha t = txt_linha_corta(TXT_CALLOUT, l->titulo, cor, cor, cor, 255, fxX - 24 - tx);
+      TxtLinha t = txt_linha_corta_cru(TXT_CALLOUT, nomeLista(l), cor, cor, cor, 255, fxX - 24 - tx);
       txt_desenhar_alpha(t, tx, y + (BIB_LL_H - t.h) * .5f, a);
       txt_desenhar_alpha(fx, fxX, y + (BIB_LL_H - fx.h) * .5f, a * .95f);
       txt_desenhar_alpha(s2, xDir - s2.w, y + (BIB_LL_H - s2.h) * .5f, a * .95f);
       return;
     }
-    TxtLinha t = txt_linha_corta(TXT_CALLOUT, l->titulo, cor, cor, cor, 255,
+    TxtLinha t = txt_linha_corta_cru(TXT_CALLOUT, nomeLista(l), cor, cor, cor, 255,
                                  xDir - (float)s2.w - 60.0f - tx);
     txt_desenhar_alpha(t, tx, y + (BIB_LL_H - (float)t.h) * 0.5f, a);
     txt_desenhar_alpha(s2, xDir - (float)s2.w,
@@ -2264,7 +2279,7 @@ static void desenhaCabecalho(void) {
   char caminho[260];
   const char *tit = "Biblioteca";
   if (temAberta) {
-    snprintf(caminho, sizeof caminho, "%s  ›  %s", i18n("Listas"), aberta.titulo);
+    snprintf(caminho, sizeof caminho, "%s  ›  %s", i18n("Listas"), nomeLista(&aberta));
     tit = caminho;
   }
   // Layout Dinamica: "Biblioteca" esta na pilula da barra. Com uma lista
@@ -2276,7 +2291,7 @@ static void desenhaCabecalho(void) {
       px /= hs; py /= hs; pw /= hs; ph /= hs;
       if (temAberta) {
         float x0 = px + pw + NV_MENU_PILULA_VAO / hs;
-        TxtLinha t = txt_linha_corta(TXT_HEADLINE, aberta.titulo, 255, 255, 255, 255,
+        TxtLinha t = txt_linha_corta_cru(TXT_HEADLINE, nomeLista(&aberta), 255, 255, 255, 255,
                                      hdrX() + hdrW() - 320.0f - x0);
         txt_desenhar(t, x0, py + (ph - t.h) * 0.5f);
       }

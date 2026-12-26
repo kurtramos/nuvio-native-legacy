@@ -67,6 +67,11 @@ int  ytconta_ligada(void);            // a Conta do YouTube desta TV esta ligada
 // Todo quadro (app.c): aplica o que a rede trouxe (inscricoes na biblioteca,
 // avisos) e esquece tudo quando a conta sai. Barato quando nada mudou.
 void ytconta_passo(void);
+// Outra pessoa entrou nesta TV (depois de lgd_esquecer_youtube): nada do que a conta de quem
+// saiu trouxe fica, na memoria nem no disco. O passo so ve a conta sair num app aberto, e nao
+// roda na tela de login: o ytconta.txt entrava na biblioteca de quem ligasse a sua conta
+// depois, e um "cancelar" que falhou devolvia o canal na dela.
+void ytconta_esquecer(void);
 // Pede a leitura se a ultima tem mais de 30 min (`forcar`: mais de 1 min).
 void ytconta_garantir(int forcar);
 int  ytconta_estado(void);            // YTC_* da leitura completa

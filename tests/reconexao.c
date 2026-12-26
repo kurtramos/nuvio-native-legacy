@@ -57,6 +57,19 @@ int main(void) {
   assert(nv_recon_erro(&r, 1, t + 50000, 400.0));
   assert(r.tentativa == 1 && r.alvo == 400.0 && r.quando == t + 50000 + 3000);
 
+  // Ao vivo a posicao nao anda: tocar 10 s sem parar depois de reabrir tambem supera a queda.
+  nv_recon_zerar(&r);
+  nv_recon_tocou(&r, 60000);                 // sem queda: nada a superar
+  assert(r.tentativa == 0);
+  assert(nv_recon_erro(&r, 1, t, 15.0));
+  nv_recon_tocou(&r, 60000);                 // esperando para reabrir: ainda nao
+  assert(r.tentativa == 1 && r.pendente);
+  assert(nv_recon_vencida(&r, t + 3000));
+  nv_recon_progresso(&r, 15.0); nv_recon_tocou(&r, 9999);
+  assert(r.tentativa == 1);
+  nv_recon_tocou(&r, 10000);
+  assert(r.tentativa == 0 && !nv_recon_ativa(&r));
+
   // Relogio que da a volta (SDL_GetTicks em 32 bits).
   nv_recon_zerar(&r);
   assert(nv_recon_erro(&r, 1, 0xFFFFFFF0u, 5.0));

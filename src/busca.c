@@ -38,6 +38,7 @@
 #include "anim.h"
 #include "revela.h"
 #include "layout.h"
+#include "lmilha.h"
 #define NV_TXT_TELA
 #include "escala.h"
 #include "segurar.h"
@@ -303,7 +304,11 @@ static int  kbTemLayout;                   // a tecla de layout aparece?
 static int  pagSim;                        // 1 = pagina de acentos e sinais (?!#)
 static int  KB_COLUNAS[BU_KB_MAX_FIL + 1] = { 6, 6, 6, 6, 6, 6, 3 };
 static float buResY(void) {
-  if (buTecladoNativo() || buCampoTopo()) return buTopoEsq() + BU_CAMPO_H + 44.0f;
+  if (buTecladoNativo() || buCampoTopo()) {
+    // A ilha da musica fica embaixo do campo: as buscas recentes e os resultados comecam depois dela.
+    float y = buTopoEsq() + BU_CAMPO_H + 44.0f;
+    return buTecladoNativo() ? y + lmilha_descer(y - 20.0f) : y;
+  }
   if (!buRetrato()) return ANC(64.0f);
   return BU_KB_Y + 2.0f * BU_KB_PAD + (kbFil + 1) * BU_TECLA_W
        + kbFil * BU_TECLA_GAP + 92.0f;
@@ -985,6 +990,13 @@ int busca_iniciar(void) {
 
 void busca_encerrar(void) { temItemFoco = 0; pediuRelogio = 0; st_fechar(ST_BUSCA); celb_fechar_dono(CELB_BUSCA); }
 const char *busca_consulta(void) { return consulta; }
+float busca_ilha_fim(void) {
+  float fim;
+  // Na TV o campo fica na coluna da esquerda, longe da ilha.
+  if (!buTelefone() || !buUmaColuna()) return 0.0f;
+  TXT_INI(); fim = (buTopoEsq() + BU_CAMPO_H) * gfx_escala(); TXT_FIM();
+  return fim;
+}
 int busca_foco_campo(void) { return painel == 0 ? campoFoco : 0; }
 #ifdef NV_TESTE
 void busca_teste_layout_recentes(void) {
@@ -1702,7 +1714,7 @@ static void desenhaCampo(Uint32 agora) {
       const char *av = st_dono() == ST_BUSCA ? st_aviso() : "";
       float cursorX = nConsulta ? tx + 5.0f : tx - 5.0f;
       if (nConsulta && !av[0]) {
-        TxtLinha l = txt_linha_corta(estilo, consulta, BU_TX, maxW);
+        TxtLinha l = txt_linha_corta_cru(estilo, consulta, BU_TX, maxW);   // sem i18n: "ter", a caminho de "terminal", virava "Tue"
         float lw = buUmaColuna() ? fminf((float)l.w, maxW) : (float)l.w;
         char antes[BU_MAX_CONSULTA * 2];
         txt_desenhar(l, tx, c.y + (c.h - l.h) * 0.5f);
@@ -1715,7 +1727,7 @@ static void desenhaCampo(Uint32 agora) {
           memcpy(antes, consulta, b); antes[b] = 0; meio = 1;
         }
         if (meio) {
-          TxtLinha p = txt_linha_corta(estilo, antes, BU_TX, maxW);
+          TxtLinha p = txt_linha_corta_cru(estilo, antes, BU_TX, maxW);
           cursorX = tx + fminf((float)p.w, lw) + 1.0f;
         }
       } else {
@@ -1820,7 +1832,7 @@ static void desenhaRecentes(Uint32 agora, float dy) {
     int tinta = f > 0.5f ? ajustes_tinta_foco() : 235;
     float w;
     TxtLinha l = i < n
-      ? txt_linha_corta(TXT_AJ_SEG, buscasrec_termo(i), tinta, tinta, tinta, 255, maxW - 2.0f * BU_REC_PADX)
+      ? txt_linha_corta_cru(TXT_AJ_SEG, buscasrec_termo(i), tinta, tinta, tinta, 255, maxW - 2.0f * BU_REC_PADX)
       : buTelefone() ? txt_linha_corta(TXT_AJ_SEG, limpar, tinta, tinta, tinta, 255, maxW - 2.0f * BU_REC_PADX)
                      : txt_linha(TXT_AJ_SEG, limpar, tinta, tinta, tinta, 255);
     w = (float)l.w + 2.0f * BU_REC_PADX;
@@ -1917,7 +1929,7 @@ static void desenhaResultados(Uint32 agora) {
         int q = fil[r].itens[c];
         float f = animRes[r][c];
         float entra = filEntraEm[r] ? revela_entra(filEntraEm[r], revela_onda_atraso(c, 0), agora) : 1.0f;
-        TxtLinha nm = txt_linha_corta(buTecladoNativo() ? TXT_ILHA_NOME : TXT_ILHA_META,
+        TxtLinha nm = txt_linha_corta_cru(buTecladoNativo() ? TXT_ILHA_NOME : TXT_ILHA_META,
                                      pess[q].nome, BU_TX, BU_PESS_NOMEMAX);
         float w = BU_PESS_AV + 14.0f + (float)nm.w;
         float px = BU_RES_X + x - scrollX[r];
@@ -1972,7 +1984,7 @@ static void desenhaResultados(Uint32 agora) {
                14.0f, 1.0f);
         tx = art.x + art.w + 28.0f;
         { float tw = t.x + t.w - tx - 26.0f;
-          TxtLinha nome = txt_linha_corta(TXT_ILHA_TITULO, ci->titulo, BU_TX, tw);
+          TxtLinha nome = txt_linha_corta_cru(TXT_ILHA_TITULO, ci->titulo, BU_TX, tw);
           TxtLinha meta = txt_linha_corta(TXT_ILHA_META, ci->meta, BU_TX, tw);
           TxtLinha gen = { 0, 0, 0 };
           if (ci->genero[0]) gen = txt_linha_corta(TXT_ILHA_GENERO, ci->genero, BU_TX, tw);
@@ -2043,7 +2055,7 @@ static void desenhaResultados(Uint32 agora) {
               gfx_esqueleto(p, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G, NV_COR_ESQUELETO_B, 1.0f);
             else
               gfx_cor(p, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G, NV_COR_ESQUELETO_B, 1.0f); }
-          { TxtLinha tn = txt_linha_corta(buTecladoNativo() ? TXT_ILHA_NOME : TXT_ILHA_GENERO,
+          { TxtLinha tn = txt_linha_corta_cru(buTecladoNativo() ? TXT_ILHA_NOME : TXT_ILHA_GENERO,
                                          ci->titulo, BU_TX, cw);
             txt_desenhar_alpha(tn, p.x, p.y + p.h + 10.0f, anim_mistura(0.62f, 1.0f, f)); }
           if (painel == 1 && focus_indice(&focoRes, r, c)) {

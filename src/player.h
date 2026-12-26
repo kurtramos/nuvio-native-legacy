@@ -18,6 +18,9 @@
 //
 // Com NULL, aguarda a consulta de fontes; nao simula uma reproducao.
 void player_abrir(int indiceCatalogo, const char *url);
+// Quantas vezes player_abrir recebeu uma URL PRONTA (LegacyTube, gravacao, video do celular): essas
+// nao passam pela escolha de fonte de app.c, que larga a espera e o vigia do titulo anterior.
+unsigned player_aberturas_diretas(void);
 // A3: o logo e o Play do detalhe neste quadro; a abertura que comeca logo
 // depois parte deles (o logo vai ao centro, o Play vira o anel).
 void player_morph_de(GfxRect logo, GfxRect play);
@@ -129,6 +132,9 @@ void player_erro_fonte(void);
 // Play opened the source sheet and Back closed it with no pick: leave the
 // player (Android: the source error card, as before).
 void player_desistir_fonte(void);
+// O video nao abre e nao ha o que escolher aqui (LegacyTube): fecha como o Voltar, para a tela
+// de onde ele veio.
+void player_desistir_video(void);
 // O mesmo cartao, com a causa no lugar das frases genericas (issue #112):
 // `titulo` substitui "Nao foi possivel abrir a fonte" e `dica` a linha de
 // baixo. Os dois ja traduzidos; "" ou NULL mantem a frase generica.
@@ -322,7 +328,25 @@ int  player_mini_guia_para_canto(void);
 // 1 = o mini player do canto fica embaixo a ESQUERDA (Ajustes na TV: a lista
 // e os valores moram a direita). Vale ate pedir 0.
 void player_mini_a_esquerda(int sim);
+// 1 = a dica do mini do canto diz "Direita · Tela cheia" (painel de links da Arena).
+void player_mini_dica_direita(int sim);
+// O mini do canto em pixels reais (do ultimo desenho); 0 = sem mini no canto.
+int  player_mini_retangulo(float *x, float *y, float *w, float *h);
 void player_minimizar_para_guia(float x, float y, float w, float h);
+// O VIDEO NA PAGINA DO LEGACYTUBE (legacytubeui.c; "watch page", 24/12/2026).
+// A caixa da pagina e mais um destino do mini, como o preview do guia: a pagina
+// fura e desenha em volta. `player_pagina_caixa` e chamada a cada quadro (em
+// pixels da tela): armada = a pagina esta na tela, e o video que abrir ja nasce
+// na caixa. `player_para_pagina`: da tela cheia ou do canto para a caixa, sem
+// recarregar (0 = nao deu). `player_pagina_para_canto`: a pagina saiu da tela.
+// `player_pagina_embaixo`: em tela cheia, BAIXO (ou o botao "Vídeos e
+// comentários" no toque) pede a pagina; o app le em `player_pediu_pagina`.
+void player_pagina_caixa(int armada, float x, float y, float w, float h);
+int  player_mini_pagina_ativo(void);
+int  player_para_pagina(void);
+int  player_pagina_para_canto(void);
+void player_pagina_embaixo(int sim);
+int  player_pediu_pagina(void);
 int  player_janela_animando(float *x, float *y, float *w, float *h);
 
 // --- MODOS DE PROPORCAO -----------------------------------------------------

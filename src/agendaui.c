@@ -1338,15 +1338,17 @@ static float altLinha(TxtEstilo e, int c) {
 static float escDe(float realPx, float S) { return P(realPx) / S; }
 // Uma linha cortada em `larg` e desenhada em `realPx`. Devolve a largura na
 // tela; `x` < 0 so mede.
-static float txC1(TxtEstilo e, float S, const char *s, int r, int g, int b,
-                  float x, float y, float realPx, float larg, float a) {
+static float txC1x(int cru, TxtEstilo e, float S, const char *s, int r, int g, int b,
+                   float x, float y, float realPx, float larg, float a) {
   float esc = escDe(realPx, S);
   TxtLinha l;
   if (!s || !s[0]) return 0.0f;
-  l = txt_linha_corta(e, s, r, g, b, 255, larg / esc);
+  l = (cru ? txt_linha_corta_cru : txt_linha_corta)(e, s, r, g, b, 255, larg / esc);
   if (x >= 0.0f) txtEsc(l, x, y, esc, a);
   return (float)l.w * esc;
 }
+#define txC1(...) txC1x(0, __VA_ARGS__)
+#define txC1Cru(...) txC1x(1, __VA_ARGS__)   // titulo de serie: nunca traduzido
 static float hC1(TxtEstilo e, float S, float realPx, int c) {
   return altLinha(e, c) * escDe(realPx, S);
 }
@@ -1600,7 +1602,7 @@ static void desenhaEsquerda(const AgC1 *L, float a) {
     y += altLinha(TXT_AJ_CAPS13, kr) + P(10); }
 
   // O titulo, 46/700.
-  txC1(TXT_ILHA_TITULO, 40, it->titulo[0] ? it->titulo : i18n("Série"), AG_INK,
+  txC1Cru(TXT_ILHA_TITULO, 40, it->titulo[0] ? it->titulo : i18n("Série"), AG_INK,
        L->x0, y, 46.0f, w, a);
   y += hC1(TXT_ILHA_TITULO, 40, 46.0f, 244) + P(8);
 
@@ -1848,7 +1850,7 @@ static void linhaC1(const AgC1 *L, const AgItem *it, float y, float f) {
     if (temChip(it)) gfx_icone((GfxRect){x + w - pad - sinoW, y + (r.h - sinoW) * .5f, sinoW, sinoW},
                               it->lembrete ? "sino" : "aj_bell", .88f, .9f, .94f, apaga);
     textY = y + (r.h - nh - P(agTelefonePx(8)) - mh) * .5f;
-    txC1(TXT_TITULO3, 48, it->titulo[0] ? it->titulo : i18n("Série"), AG_INK,
+    txC1Cru(TXT_TITULO3, 48, it->titulo[0] ? it->titulo : i18n("Série"), AG_INK,
          tx, textY, corpo, tw, apaga);
     metaTelefone(it, meta, sizeof meta);
     blocoC1(TXT_G28R, 28, meta, tx, textY + nh + P(agTelefonePx(8)), apoio, tw,
@@ -1877,7 +1879,7 @@ static void linhaC1(const AgC1 *L, const AgItem *it, float y, float f) {
   { float sw = selo[0] ? seloC1(selo, 0, 0, 0, 1.0f, 0) : 0.0f;
     float nh = hC1(TXT_ILHA_NOME, 24, 24.0f, 244), mh = hC1(TXT_ILHA_APOIO, 16, 18.0f, 179);
     float ny = y + (r.h - nh - P(2) - mh) * 0.5f, nw;
-    nw = txC1(TXT_ILHA_NOME, 24, it->titulo[0] ? it->titulo : i18n("Série"), AG_INK,
+    nw = txC1Cru(TXT_ILHA_NOME, 24, it->titulo[0] ? it->titulo : i18n("Série"), AG_INK,
               tx, ny, 24.0f, sw > 0.0f ? tw - sw - P(10) : tw, apaga);
     if (sw > 0.0f)
       seloC1(selo, tx + nw + P(10), ny + (nh - hC1(TXT_AJ_CAPS13, 14, 15.0f, 255) - P(8)) * 0.5f,
@@ -2031,7 +2033,7 @@ static float hEstilo(TxtEstilo e) { return altLinha(e, 238); }
 // antes desta revisao). Devolve o y logo abaixo do subtitulo.
 static float cabecalho(float x, float y, float w, const char *titulo,
                        const char *sub, float a) {
-  TxtLinha t = txt_linha_corta(TXT_TITULO3, titulo, 246, 247, 250, 255, w);
+  TxtLinha t = txt_linha_corta_cru(TXT_TITULO3, titulo, 246, 247, 250, 255, w);
   txt_desenhar_alpha(t, x, y, a);
   y += (float)t.h + 4.0f;
   if (sub && sub[0]) {
@@ -2152,7 +2154,7 @@ static void desenhaHistorico(const AgItem *it, const AgModal *m, float x, float 
       snprintf(cod, sizeof cod, i18n("T%dE%d"), e->temporada, e->episodio);
       l = txt_linha_corta(TXT_CAPTION2, cod, 132, 134, 142, 255, wCod - 8.0f);
       txt_desenhar_alpha(l, x, cy - (float)l.h * 0.5f, a);
-      l = txt_linha_corta(TXT_CALLOUT, e->nome[0] ? e->nome : cod, c, c, c + 4 > 255 ? 255 : c + 4, 255, wNome);
+      l = txt_linha_corta_cru(TXT_CALLOUT, e->nome[0] ? e->nome : cod, c, c, c + 4 > 255 ? 255 : c + 4, 255, wNome);
       txt_desenhar_alpha(l, x + wCod, cy - (float)l.h * 0.5f, a);
       dataCurtaIso(e->data, dia, sizeof dia);
       l = txt_linha_corta(TXT_CAPTION2, dia, 150, 153, 162, 255, wDia);
@@ -2215,7 +2217,7 @@ static void desenhaModalSerie(const AgItem *it, float a) {
   wTxt = r.x + r.w - AGC_PAD - xTxt;
   { char ep[220], linha[300], falta[64];
     float yt = y + 6.0f;
-    TxtLinha t = txt_linha_corta(TXT_TITULO3, it->titulo[0] ? it->titulo : i18n("Série"),
+    TxtLinha t = txt_linha_corta_cru(TXT_TITULO3, it->titulo[0] ? it->titulo : i18n("Série"),
                                  246, 247, 250, 255, wTxt);
     txt_desenhar_alpha(t, xTxt, yt, a);
     yt += (float)t.h + 6.0f;
@@ -2415,7 +2417,7 @@ static void desenhaManchetes(const AgItem *it, float a) {
       if (quando[0] && nt->fonte[0]) snprintf(sub, sizeof sub, "%s \xc2\xb7 %s", nt->fonte, quando);
       else snprintf(sub, sizeof sub, "%s%s", nt->fonte, quando);
       if (!f) {
-        TxtLinha t = txt_linha_corta(TXT_CALLOUT, nt->titulo, 238, 240, 244, 255, tw);
+        TxtLinha t = txt_linha_corta_cru(TXT_CALLOUT, nt->titulo, 238, 240, 244, 255, tw);
         txt_desenhar_alpha(t, tx, y + 14.0f, a);
         t = txt_linha_corta(TXT_CAPTION, sub, 150, 153, 162, 255, tw);
         txt_desenhar_alpha(t, tx, y + 14.0f + 40.0f, a);
@@ -2562,7 +2564,7 @@ static void desenhaNoticia(const AgItem *it, float a) {
       // neutra dos cartoes. A coluna nao fica um vao com duas palavras no
       // topo, e nada ali finge ser a imagem da materia.
       const char *fonte = (nx && nx->l.site[0]) ? nx->l.site : nt->fonte;
-      TxtLinha t = txt_linha_corta(TXT_TITULO2, fonte, 214, 216, 222, 255, cap.w - 64.0f);
+      TxtLinha t = txt_linha_corta_cru(TXT_TITULO2, fonte, 214, 216, 222, 255, cap.w - 64.0f);
       gfx_cor(cap, 20.0f / cap.h, 0.10f, 0.11f, 0.13f, a);
       // O "quando" vai junto, logo abaixo do nome: sozinho embaixo do cartao
       // ele ficava orfao, uma palavra solta a 100 px de tudo.
@@ -2574,7 +2576,7 @@ static void desenhaNoticia(const AgItem *it, float a) {
       y += cap.h + 28.0f;
     } }
   { const char *fonte = (nx && nx->l.site[0]) ? nx->l.site : nt->fonte;
-    TxtLinha t = txt_linha_corta(TXT_CALLOUT, fonte, 238, 240, 244, 255, AGL_IMG_W);
+    TxtLinha t = txt_linha_corta_cru(TXT_CALLOUT, fonte, 238, 240, 244, 255, AGL_IMG_W);
     // Com a capa de MANCHETE (sem og:image) o veiculo ja esta escrito nela:
     // repetir embaixo seria o mesmo nome duas vezes a 300 px.
     if (semCapa) t.w = t.h = 0;
@@ -2625,17 +2627,17 @@ static void desenhaNoticia(const AgItem *it, float a) {
     }
     // A manchete do RSS primeiro (ja esta na mao); com a pagina pronta, o
     // og:title — que vem sem o " - Veiculo" e as vezes mais completo.
-    yy += txt_bloco_corta(TXT_TITULO3, est == NTC_PRONTA ? titulo : nt->titulo,
+    yy += txt_bloco_corta_cru(TXT_TITULO3, est == NTC_PRONTA ? titulo : nt->titulo,
                           246, 247, 250, xR, yy, wR, 58.0f, est == NTC_PRONTA ? gAlpha : a, 3);
     yy += 22.0f;
     if (est == NTC_PRONTA && nx) {
       int k;
       if (nx->l.resumo[0]) {
-        yy += txt_bloco_corta(TXT_CALLOUT, nx->l.resumo, 214, 216, 222, xR, yy, wR, 38.0f, gAlpha, 4);
+        yy += txt_bloco_corta_cru(TXT_CALLOUT, nx->l.resumo, 214, 216, 222, xR, yy, wR, 38.0f, gAlpha, 4);
         yy += 26.0f;
       }
       for (k = 0; k < nx->l.n; k++) {
-        yy += txt_bloco_corta(TXT_BODY, nx->l.par[k], 196, 198, 206, xR, yy, wR, 36.0f, gAlpha, 0);
+        yy += txt_bloco_corta_cru(TXT_BODY, nx->l.par[k], 196, 198, 206, xR, yy, wR, 36.0f, gAlpha, 0);
         yy += 22.0f;
       }
       if (empilhado) {
@@ -2935,7 +2937,7 @@ static void desenhaEventoCalendario(GfxRect r, const AgItem *it, int foco) {
         gfx_tex_aspect_atual = 0;
       }
     }
-    txC1(TXT_TITULO3, 48, it->titulo[0] ? it->titulo : i18n("Série"),
+    txC1Cru(TXT_TITULO3, 48, it->titulo[0] ? it->titulo : i18n("Série"),
          foco ? 250 : 224, foco ? 250 : 224, foco ? 250 : 224,
          r.x + P(agTelefonePx(112)), r.y + P(agTelefonePx(14)),
          agTelefonePx(40), r.w - P(agTelefonePx(132)), 1);
@@ -2946,13 +2948,13 @@ static void desenhaEventoCalendario(GfxRect r, const AgItem *it, int foco) {
          r.w - P(agTelefonePx(132)), 1);
     return;
   }
-  t = txt_linha_corta(TXT_HERO_SEC, it->titulo[0] ? it->titulo : i18n("Série"),
+  t = txt_linha_corta_cru(TXT_HERO_SEC, it->titulo[0] ? it->titulo : i18n("Série"),
                       foco ? 250 : 224, foco ? 250 : 224, foco ? 250 : 224, 255,
                       r.w - 68.0f);
   txt_desenhar_alpha(t, r.x + 58.0f, r.y + 9.0f, 1.0f);
   linhaEpisodio(it, ep, sizeof ep);
   if (!ep[0]) snprintf(ep, sizeof ep, "%s", i18n("Próximo episódio"));
-  subt = txt_linha_corta(TXT_CAPTION2, ep, (int)(ar * 220), (int)(ag * 220),
+  subt = txt_linha_corta_cru(TXT_CAPTION2, ep, (int)(ar * 220), (int)(ag * 220),
                          (int)(ab * 220), 255, r.w - 68.0f);
   txt_desenhar_alpha(subt, r.x + 58.0f, r.y + 12.0f + t.h, 1.0f);
 }

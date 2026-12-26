@@ -114,6 +114,29 @@ recusa:
   return NULL;
 }
 
+int contacache_dono(char *dst, unsigned tam) {
+  long melhor = -1;
+  if (!dst || !tam) return 0;
+  dst[0] = 0;
+  pthread_mutex_lock(&trava);
+  for (int i = 0; i < CC_N_SUP; i++)
+    for (int perfil = 1; perfil <= CC_PERFIS; perfil++) {
+      char arq[64], l[5][256], *buf;
+      const char *p;
+      int k = 0;
+      if (!nome(arq, sizeof arq, SUPERFICIES[i], perfil) || !(buf = dados_ler(arq))) continue;
+      for (p = buf; k < 5 && (p = linha(p, l[k], sizeof l[k])); k++) {}
+      if (k == 5 && !strcmp(l[0], CC_VERSAO) && !strncmp(l[1], "owner ", 6) && l[1][6] &&
+          strlen(l[1] + 6) < tam && !strncmp(l[4], "saved ", 6) && atol(l[4] + 6) > melhor) {
+        melhor = atol(l[4] + 6);
+        snprintf(dst, tam, "%s", l[1] + 6);
+      }
+      free(buf);
+    }
+  pthread_mutex_unlock(&trava);
+  return dst[0] != 0;
+}
+
 void contacache_esquecer(void) {
   char arq[64];
   int i, perfil;

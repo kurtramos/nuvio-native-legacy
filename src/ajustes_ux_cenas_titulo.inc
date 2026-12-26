@@ -689,16 +689,19 @@ static void ajcT_memImg(int op) {
 
 // --- sobre -----------------------------------------------------------------------------
 static void ajcT_guia(void) {
-  int i, f = ajc_passo(0.9f, 12);
+  // 13 capitulos (GUIA_NCAPS, ajustes_ux_guia_dados.inc, ainda nao visivel aqui):
+  // 5 por fileira para caber no mesmo espaco que os 12 de antes.
+  enum { NCAP = 13 };
+  int i, f = ajc_passo(0.9f, NCAP);
   ajc_ladrilho("aj_book-open-text", 110, 150, 110, 1, 1);
-  for (i = 0; i < 12; i++) {
-    float x = 220 + (i % 4) * 90, y = 40 + (i / 4) * 100;
+  for (i = 0; i < NCAP; i++) {
+    float x = 220 + (i % 5) * 78, y = 40 + (i / 5) * 100;
     char b[4];
     snprintf(b, sizeof b, "%d", i + 1);
-    ajc_neutro(x, y, 78, 84, 14, i == f ? 1.0f : 0.6f);
-    ajcT_txtc(b, 28, 1, x + 39 - ajcLargura(b, 28, 1) * 0.5f, y + 18, 243, 242, 239, i == f ? 1.0f : 0.55f);
-    ajc_barra(x + 12, y + 62, 54, i == f ? 0.7f : 0.25f);
-    if (i == f) ajc_foco(x, y, 78, 84, 14, 1);
+    ajc_neutro(x, y, 68, 84, 14, i == f ? 1.0f : 0.6f);
+    ajcT_txtc(b, 28, 1, x + 34 - ajcLargura(b, 28, 1) * 0.5f, y + 18, 243, 242, 239, i == f ? 1.0f : 0.55f);
+    ajc_barra(x + 10, y + 62, 48, i == f ? 0.7f : 0.25f);
+    if (i == f) ajc_foco(x, y, 68, 84, 14, 1);
   }
 }
 static void ajcT_novidades(void) {

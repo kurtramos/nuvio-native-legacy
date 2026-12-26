@@ -57,6 +57,8 @@ static struct {
   int troca;               // step 3: outra qualidade/faixa do MESMO video (a fonte troca no player)
   int forcado;             // Enviar para a TV: abre fora da tela do LegacyTube, no ponto forcarPos
   double forcarPos;
+  int renovacao;           // o pedido e a outra fonte de um video que parou: a falha dele nao vira aviso
+  int ger, doCelular;      // o pedido que vale (cancelar avanca); o de agora veio do celular
 } pend;
 // Os extras do player (ltplayer.h) do pedido e da reproducao em curso: grandes
 // demais para irem dentro de pend/atual (o memcpy so acontece na abertura).
@@ -78,6 +80,9 @@ static struct {
   // desfazerAte) e o Destaque oferecido no comeco. -1 = nenhum.
   int oferta, desfazer, destaque, destaqueFeito;
   Uint32 desfazerAte;
+  int renovou;             // renovacoes da fonte depois que o video parou (legacytube_regra_parou)
+  Uint32 renovouMs, abriuMs;   // a ultima delas; desde quando o video espera a imagem
+  double renovouPos;
 } atual = { .oferta = -1, .desfazer = -1, .destaque = -1 };
 
 int legacytube_disponivel(void) {
@@ -221,6 +226,8 @@ static void conferirPais(void) {
   }
 }
 
+void legacytube_slots_esquecer(void) { for (int s = 0; s < LT_SLOTS; s++) esvaziar(s); }
+
 void legacytube_buscar(int modo, const char *consulta) {
   const char *c = consulta ? consulta : "";
   char acao[24];
@@ -362,7 +369,7 @@ const char *legacytube_erro(void) { return legacytube_erro_slot(LT_SLOT_INICIO);
 
 // --- tocar ------------------------------------------------------------------
 typedef struct {
-  int modo, doInicio, qualidade, legendas, formato, fraco, itag, troca, sbMascara;
+  int modo, doInicio, qualidade, legendas, formato, fraco, itag, troca, sbMascara, retry403, ger;
   char audio[48], traduzir[16];
   LtItem it;
   int forcado;
@@ -375,7 +382,7 @@ static void *fioTocar(void *a) {
   char url[2048] = "", ua[400] = "", e[200] = "", modo[48] = "", tit[200] = "", canal[100] = "", capa[600] = "",
        canalUrl[160] = "";
   LtTrecho tr[LT_MAX_TRECHOS];
-  int nTr = 0;
+  int nTr = 0, vale;
   long dur = 0;
   LtpInfo *inf = NULL;
   // "id|altura|legendas|formato|fraco|itag|audio|traduzir" (ltplayer.h): a
@@ -384,6 +391,10 @@ static void *fioTocar(void *a) {
   // idioma da legenda traduzida.
   ltp_arg_resolver(arg, sizeof arg, t->it.id, t->qualidade, t->legendas, t->formato, t->fraco, t->itag,
                    t->audio, t->traduzir);
+  if (t->retry403 > 0) {
+    size_t len = strlen(arg);
+    snprintf(arg + len, sizeof arg - len, "|%d", t->retry403);
+  }
   json = chamarKotlin(t->modo == LT_MUSICA ? "resolverMusica" : "resolver", arg);
   if (json && t->modo == LT_VIDEOS && (inf = malloc(sizeof *inf)) != NULL) ltp_ler_info(json, inf);
   if (json) {
@@ -411,12 +422,10 @@ static void *fioTocar(void *a) {
       free(sb);
     }
   }
-  printf("[legacytube] %s %s: %s%s, %d trecho(s) do SponsorBlock\n", t->troca ? "troca" : "resolver", t->it.id,
-         url[0] && !e[0] ? modo : "falhou: ", url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr);
-  fflush(stdout);
   pthread_mutex_lock(&trava);
-  pend.resolvendo = 0;
-  if (url[0] && !e[0]) {
+  vale = t->ger == pend.ger;   // 0 = a pessoa desistiu dele no meio: pend ja e do pedido seguinte
+  if (vale) { pend.resolvendo = 0; pend.troca = t->troca; pend.renovacao = t->retry403 > 0; }
+  if (vale && url[0] && !e[0]) {
     pend.pronto = 1; pend.falhou = 0; pend.modo = t->modo; pend.doInicio = t->doInicio;
     pend.forcado = t->troca ? 0 : t->forcado; pend.forcarPos = t->forcarPos;
     pend.it = t->it;
@@ -429,13 +438,16 @@ static void *fioTocar(void *a) {
     snprintf(pend.detalhe, sizeof pend.detalhe, "%s", modo);
     if (dur > 0) pend.it.duracao = dur;
     if (!t->troca) { memcpy(pend.trechos, tr, sizeof tr); pend.nTrechos = nTr; }
-    pend.troca = t->troca;
     if (inf) pendInfo = *inf; else ltp_zerar(&pendInfo);
-  } else {
+  } else if (vale) {
     pend.falhou = 1;
     snprintf(erroTocar, sizeof erroTocar, "%s", e[0] ? e : "sem resposta");
   }
   pthread_mutex_unlock(&trava);
+  printf("[legacytube] %s %s: %s%s, %d trecho(s) do SponsorBlock%s\n", t->troca ? "troca" : "resolver", t->it.id,
+         url[0] && !e[0] ? modo : "falhou: ", url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr,
+         vale ? "" : " (cancelado: descartado)");
+  fflush(stdout);
   free(inf); free(json); free(t);
   return NULL;
 }
@@ -458,6 +470,7 @@ static int disparar(Tocar *t) {
   pthread_mutex_lock(&trava);
   if (pend.resolvendo) { pthread_mutex_unlock(&trava); free(t); return 0; }
   pend.resolvendo = 1; pend.pronto = pend.falhou = 0;
+  t->ger = pend.ger; pend.doCelular = t->forcado;
   pthread_mutex_unlock(&trava);
   if (pthread_create(&f, NULL, fioTocar, t) != 0) {
     free(t);
@@ -522,6 +535,13 @@ int legacytube_trocando(void) {
 }
 int legacytube_escolha_itag(void) { return atual.itag; }
 int legacytube_resolvendo(void) { int r; pthread_mutex_lock(&trava); r = pend.resolvendo; pthread_mutex_unlock(&trava); return r; }
+int legacytube_abrindo(void) {
+  int r;
+  pthread_mutex_lock(&trava);
+  r = pend.resolvendo || (pend.pronto && !pend.troca);
+  pthread_mutex_unlock(&trava);
+  return r;
+}
 
 // --- biblioteca ---------------------------------------------------------------
 static LtBib *bib;
@@ -603,6 +623,13 @@ static void registrarHistorico(void) {
   LtBib *b = legacytube_bib();
   ltbib_hist_registrar(b, atual.modo, &atual.it, atual.ultPos, atual.ultDur, (long long)time(NULL));
   legacytube_bib_gravar();
+}
+
+void legacytube_guardar_ponto(void) { if (atual.url[0] && atual.viuAberto) registrarHistorico(); }
+
+void legacytube_sessao_fim(void) {
+  if (atual.url[0] && atual.viuAberto) registrarHistorico();
+  atual.url[0] = 0; terminouPend = 0;
 }
 
 // O video do LegacyTube e o que o player toca agora?
@@ -694,29 +721,37 @@ int legacytube_player_ok(void) {
 }
 static void sbToque(int a, int b) { (void)a; (void)b; legacytube_player_ok(); }
 
-void legacytube_player_desenhar(float k, float yAlto, float a, int alvos) {
-  char rot[160], t[24];
-  const char *ic = "pl_skip-forward", *dica = NULL;
-  TxtLinha l, d = { 0 };
-  float h = 64.0f, w, x, y, xa, ya, xb, yb, kt;
-  int sel, tinta;
-  if (a <= 0.004f || !sbAtiva()) return;
-  if (k < 0.0f) k = 0.0f;
-  if (k > 1.0f) k = 1.0f;
+// O que a pilula diz agora: 1 e o texto em `rot`, o icone e, no pulo que se
+// desfaz, a segunda parte ("Desfazer") em *dica (NULL = nao tem).
+int legacytube_pilula(char *rot, size_t n, const char **ic, const char **dica) {
+  char t[24];
+  *ic = "pl_skip-forward"; *dica = NULL;
+  if (!sbAtiva()) return 0;
   if (atual.oferta >= 0) {
     int c = ltf_sb_indice(atual.trechos[atual.oferta].categoria);
     // "Pular patrocínio", "Pular abertura"... (a categoria em minusculas no rotulo).
-    snprintf(rot, sizeof rot, i18n("Pular: %s"), i18n(ltf_sb_nome(c)));
+    snprintf(rot, n, i18n("Pular: %s"), i18n(ltf_sb_nome(c)));
   } else if (atual.desfazer >= 0) {
     const LtTrecho *tr = &atual.trechos[atual.desfazer];
     tempoTxt(tr->fim - tr->ini, t, sizeof t);
-    snprintf(rot, sizeof rot, "%s \xc2\xb7 %s", nomeTrecho(tr->categoria), t);
-    ic = "pl_rotate-ccw";
-    dica = i18n("Desfazer");
+    snprintf(rot, n, "%s \xc2\xb7 %s", nomeTrecho(tr->categoria), t);
+    *ic = "pl_rotate-ccw";
+    *dica = i18n("Desfazer");
   } else {
-    snprintf(rot, sizeof rot, "%s", i18n("Ir para o destaque"));
-    ic = "pl_star";
+    snprintf(rot, n, "%s", i18n("Ir para o destaque"));
+    *ic = "pl_star";
   }
+  return 1;
+}
+void legacytube_player_desenhar(float k, float yAlto, float a, int alvos) {
+  char rot[160];
+  const char *ic, *dica;
+  TxtLinha l, d = { 0 };
+  float h = 64.0f, w, x, y, xa, ya, xb, yb, kt;
+  int sel, tinta;
+  if (a <= 0.004f || !legacytube_pilula(rot, sizeof rot, &ic, &dica)) return;
+  if (k < 0.0f) k = 0.0f;
+  if (k > 1.0f) k = 1.0f;
   // Com os controles escondidos ela e o foco (cheia no acento, OK e dela);
   // com eles na tela sobe para a direita, acima da barra, como "Pular abertura".
   sel = k < 0.5f;
@@ -782,6 +817,17 @@ int legacytube_terminou(char *id, size_t n) {
 #define LT_ESPERA_CAT_MS 45000u
 static Uint32 esperaCatAte;
 
+int legacytube_abertura_cancelar(void) {
+  int fica;
+  pthread_mutex_lock(&trava);
+  fica = pend.doCelular && (pend.resolvendo || pend.pronto);
+  // O fio que ja foi nao para: o que ele trouxer e de uma geracao antiga (fioTocar).
+  if (!fica) { pend.ger++; pend.resolvendo = pend.pronto = pend.falhou = 0; }
+  pthread_mutex_unlock(&trava);
+  if (!fica) esperaCatAte = 0;
+  return !fica;
+}
+
 void legacytube_passo(int naTela) {
   int abrir = 0, falhou = 0;
   conferirPais();
@@ -789,7 +835,7 @@ void legacytube_passo(int naTela) {
   if (pend.pronto) { abrir = 1; pend.pronto = 0; }
   if (pend.falhou) { falhou = 1; pend.falhou = 0; }
   pthread_mutex_unlock(&trava);
-  if (falhou) {
+  if (falhou && !pend.renovacao) {   // a renovacao que falha tem a vez seguinte, abaixo
     char m[300];
     snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), erroTocar);
     ilha_avisar("legacytube", ILHA_ERRO, "aj_video", m, 5000u, 0);
@@ -800,7 +846,7 @@ void legacytube_passo(int naTela) {
     // TROCA DE QUALIDADE/AUDIO (menu do player): a fonte nova entra na mesma
     // sessao do player, no mesmo ponto e na mesma velocidade.
     abrir = 0;
-    if (atual.url[0] && player_aberto() && tocandoNosso()) {
+    if (atual.url[0] && tocandoNosso()) {   // tela cheia ou o canto
       double pos = video_pronto() ? video_pos() : atual.ultPos;
       char cab[440];
       atual.velTroca = video_velocidade_atual();
@@ -811,6 +857,7 @@ void legacytube_passo(int naTela) {
       player_definir_retomada_fonte(pos > 0 ? pos : 0.0);
       player_voltar_a_esperar();
       player_definir_fonte(pend.url);
+      atual.abriuMs = SDL_GetTicks();
       atual.velAplicada = 0; atual.retomou = 1;
       printf("[legacytube] troca %s (%s) em %.1f s\n", atual.it.id, pend.detalhe, pos);
       fflush(stdout);
@@ -840,7 +887,7 @@ void legacytube_passo(int naTela) {
   }
   if (abrir) esperaCatAte = 0;
   if (abrir) {
-    int k;
+    int k, doCelular = 0;
     // Um video trocando por outro sem sair do player: o anterior fecha a sessao.
     if (atual.url[0] && atual.viuAberto) registrarHistorico();
     k = itemDoVideo();
@@ -864,6 +911,7 @@ void legacytube_passo(int naTela) {
       atual.pulados = 0; atual.viuAberto = 0; atual.retomou = 0; atual.velAplicada = 0;
       atual.oferta = atual.desfazer = atual.destaque = -1; atual.destaqueFeito = 0;
       atual.legAplicada = 0; atual.quadrosProntos = 0; atual.velTroca = 0; atual.itag = 0; atual.audio[0] = 0;
+      atual.renovou = 0; atual.renovouMs = 0; atual.renovouPos = 0;
       atualInfo = pendInfo;
       terminouPend = 0;
       atual.modo = pend.modo;
@@ -872,6 +920,7 @@ void legacytube_passo(int naTela) {
       atual.retomar = !pend.doInicio && pend.modo != LT_MUSICA && !pend.it.vivo && h ? ltbib_retomada(h->pos, h->dur) : 0.0;
       // Enviar para a TV: o ponto que veio do celular (0 = do comeco).
       if (pend.forcado) atual.retomar = !pend.it.vivo && pend.forcarPos > 1.0 ? pend.forcarPos : 0.0;
+      doCelular = pend.forcado;
       pend.forcado = 0;
       atual.ultPos = atual.retomar; atual.ultDur = (double)pend.it.duracao;
       snprintf(atual.url, sizeof atual.url, "%s", pend.url);
@@ -880,6 +929,8 @@ void legacytube_passo(int naTela) {
       printf("[legacytube] tocando %s (%s)%s\n", pend.it.id, pend.detalhe, atual.retomar > 0 ? " retomando" : "");
       fflush(stdout);
       addons_legendas_esquecer();   // as legendas do titulo anterior nao sao deste video
+      atual.abriuMs = SDL_GetTicks();
+      if (doCelular) player_pagina_caixa(0, 0, 0, 0, 0);   // veio do celular: tela cheia, como sempre
       player_abrir(k, pend.url);
       // 2. The player's own resume (catalog progress) never applies: LegacyTube
       // seeks itself, and "Assistir do comeco" and music start at 0.
@@ -963,6 +1014,49 @@ void legacytube_passo(int naTela) {
       if (pos > 0) atual.ultPos = pos;
       if (dur > 0) atual.ultDur = dur;
     }
+#ifdef NV_ANDROID
+    // O VIDEO PAROU (o link recusado no meio, ou uma fonte que nao abre): outra fonte do
+    // YouTube, pedida com outro visitante (LegacyTube.kt; a segunda vez = HLS / progressivo),
+    // no mesmo segundo e sem fechar o player. Se nem assim, volta para a tela de onde veio e
+    // diz por que: o player ficava em "Abrindo" para sempre.
+    if (nosso && !legacytube_resolvendo()) {
+      Uint32 ag = SDL_GetTicks();
+      int cod = video_erro_codigo(), acao;
+      // Andou dois minutos depois da ultima renovacao: a proxima parada comeca a conta de novo.
+      if (atual.renovou && !cod && video_pronto() && atual.ultPos > atual.renovouPos + 120.0) atual.renovou = 0;
+      // A espera pela imagem conta desde a ultima vez que ela esteve na tela, nao desde a abertura:
+      // no meio do video a rede cai e o player reabre sozinho (video_reconexao.h, ate 3 vezes), e
+      // essa conta ja nasceria vencida. Enquanto ele tenta, ela nao corre.
+      if (video_pronto() || video_reconectando()) atual.abriuMs = ag;
+      acao = legacytube_regra_parou(cod, video_falhou(), ag - atual.abriuMs, atual.renovou,
+                                    ag - atual.renovouMs, atual.it.vivo || atual.modo != LT_VIDEOS);
+      if (acao == LT_RENOVA) {
+        Tocar *t = calloc(1, sizeof *t);
+        if (t) {
+          atual.renovou++;
+          atual.renovouMs = ag; atual.renovouPos = atual.ultPos;
+          t->modo = LT_VIDEOS; t->it = atual.it; t->troca = 1; t->retry403 = atual.renovou;
+          pedidoDosAjustes(t);
+          t->itag = atual.itag;
+          if (atual.audio[0]) snprintf(t->audio, sizeof t->audio, "%s", atual.audio);
+          printf("[legacytube] %s parou (erro %d) em %.1f s: outra fonte (%d/%d)\n",
+                 atual.it.id, cod, atual.ultPos, atual.renovou, LT_RENOVA_MAX);
+          fflush(stdout);
+          disparar(t);
+        }
+      } else if (acao == LT_DESISTE) {
+        char m[300];
+        printf("[legacytube] %s nao abre (erro %d): volta para a tela\n", atual.it.id, cod);
+        fflush(stdout);
+        snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), atual.it.titulo);
+        registrarHistorico();
+        atual.url[0] = 0; terminouPend = 0;   // antes de fechar: nao vai para o canto nem segue para o proximo
+        player_desistir_video();
+        ilha_avisar("legacytube", ILHA_ERRO, "aj_video", m, 5000u, 0);
+        return;
+      }
+    }
+#endif
     // SPONSORBLOCK. "Perguntar antes de pular" desligado (o padrao): pula
     // sozinho e a pilula diz o que pulou, com "Desfazer" por 6 s. Ligado: a
     // pilula "Pular: Patrocínio" fica no ar enquanto o trecho passa; passou

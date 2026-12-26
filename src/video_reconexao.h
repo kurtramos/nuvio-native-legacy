@@ -87,6 +87,15 @@ static inline void nv_recon_progresso(NvReconexao *r, double pos) {
   if (pos >= r->alvo + NV_RECON_FIRME_SEG) r->tentativa = 0;
 }
 
+// AO VIVO a posicao e a de dentro da janela, que anda com a transmissao: ela fica no lugar e o
+// teste acima nunca passava. Cada pausa curta de 2 s depois da primeira queda contava como uma
+// reconexao que falhou, e na terceira o video desistia, com a rede boa. Tocar NV_RECON_FIRME_SEG
+// sem parar depois de reabrir (`ms`) tambem supera a queda; num video comum e a mesma medida.
+static inline void nv_recon_tocou(NvReconexao *r, unsigned ms) {
+  if (!r->tentativa || r->pendente || r->esgotou) return;
+  if (ms >= (unsigned)(NV_RECON_FIRME_SEG * 1000.0)) r->tentativa = 0;
+}
+
 // 1 enquanto ha uma queda em curso (esperando ou recarregando).
 static inline int nv_recon_ativa(const NvReconexao *r) {
   return r->tentativa > 0 && !r->esgotou;

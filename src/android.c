@@ -6,6 +6,7 @@
 #include "layout.h"
 #include <SDL2/SDL.h>
 #include <android/log.h>
+#include <errno.h>
 #include <jni.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -70,11 +71,33 @@ void android_baixar_registro(const char *arquivo, const char *sucesso, const cha
   (*env)->DeleteLocalRef(env, act);
 }
 
+// O checkpoint do onPause e um SDL_APP_WILLENTERBACKGROUND nosso. No Android
+// 7+ o SDL so pausa no onStop: com um dialogo do sistema por cima (permissao,
+// voz) vem onPause e onResume sem onStop, e nenhum DIDENTERFOREGROUND chegava.
+// O laco ficava "no fundo" para sempre (tela congelada, servidor do celular
+// parado). Fica anotado aqui; um fundo de verdade do SDL apaga a nota e o
+// proprio SDL manda a volta.
+static SDL_atomic_t checkpointSemFundo;
+
 JNIEXPORT void JNICALL
 Java_space_nuvio_nativelegacy_NuvioActivity_nativeCheckpoint(JNIEnv *env, jobject act) {
   (void)env; (void)act;
   SDL_Event e = {0};
+  SDL_AtomicSet(&checkpointSemFundo, 1);
   e.type = SDL_APP_WILLENTERBACKGROUND;
+  SDL_PushEvent(&e);
+}
+
+void android_fundo_real(void) { SDL_AtomicSet(&checkpointSemFundo, 0); }
+
+JNIEXPORT void JNICALL
+Java_space_nuvio_nativelegacy_NuvioActivity_nativeRetomou(JNIEnv *env, jobject act) {
+  (void)env; (void)act;
+  if (!SDL_AtomicCAS(&checkpointSemFundo, 1, 0)) return;
+  SDL_Event e = {0};
+  e.type = SDL_APP_WILLENTERFOREGROUND;
+  SDL_PushEvent(&e);
+  e.type = SDL_APP_DIDENTERFOREGROUND;
   SDL_PushEvent(&e);
 }
 
@@ -140,15 +163,24 @@ static void logaTv(void) {
 // arquivo (descritor guardado antes) e, linha a linha, no logcat. O arquivo
 // continua inteiro: e ele que o painel de log e o "Enviar registro" leem.
 static int fdArquivo = -1, fdLeitura = -1;
+static pthread_mutex_t espelhoTrava = PTHREAD_MUTEX_INITIALIZER;   // de ler o pipe a escrever no arquivo
 
 static void *espelho(void *arg) {
   char buf[2048], linha[1100];
   size_t nl = 0;
   ssize_t n;
   (void)arg;
-  while ((n = read(fdLeitura, buf, sizeof buf)) > 0) {
+  for (;;) {
+    struct pollfd p = { fdLeitura, POLLIN, 0 };
     ssize_t i;
-    if (fdArquivo >= 0) {
+    if (poll(&p, 1, -1) < 0) { if (errno == EINTR) continue; break; }
+    // So le com a trava: quem esvazia o registro nao pode deixar para tras o que ja saiu do
+    // pipe e ainda nao entrou no arquivo.
+    pthread_mutex_lock(&espelhoTrava);
+    p.revents = 0;
+    if (poll(&p, 1, 0) <= 0) { pthread_mutex_unlock(&espelhoTrava); continue; }   // ele levou estas linhas
+    n = read(fdLeitura, buf, sizeof buf);
+    if (n > 0 && fdArquivo >= 0) {
       /* Keep a bounded current log even during days of idle diagnostics. */
       off_t at = lseek(fdArquivo, 0, SEEK_CUR);
       if (at >= 0 && at + n > (2L << 20)) {
@@ -156,6 +188,8 @@ static void *espelho(void *arg) {
       }
       ssize_t off = 0; while (off < n) { ssize_t w = write(fdArquivo, buf + off, (size_t)(n - off)); if (w <= 0) break; off += w; }
     }
+    pthread_mutex_unlock(&espelhoTrava);
+    if (n <= 0) break;
     for (i = 0; i < n; i++) {
       if (buf[i] == '\n' || nl + 1 >= sizeof linha) {
         linha[nl] = 0;
@@ -184,6 +218,22 @@ static void espelharNoLogcat(void) {
   dup2(p[1], STDERR_FILENO);
   close(p[1]);
   setvbuf(stdout, NULL, _IOLBF, 0);
+}
+
+// O arquivo de log volta a vazio, com o que ainda estava a caminho dele. Aqui o stdout e o pipe:
+// ftruncate por ele nao chega ao arquivo. 0 = nao ha espelho, e o stdout e o proprio arquivo.
+int android_registro_esvaziar(void) {
+  char b[4096];
+  fflush(stdout); fflush(stderr);
+  if (fdArquivo < 0) return 0;
+  pthread_mutex_lock(&espelhoTrava);
+  for (int k = 0; k < 64; k++) {
+    struct pollfd p = { fdLeitura, POLLIN, 0 };
+    if (poll(&p, 1, 0) <= 0 || !(p.revents & POLLIN) || read(fdLeitura, b, sizeof b) <= 0) break;
+  }
+  if (ftruncate(fdArquivo, 0) == 0) lseek(fdArquivo, 0, SEEK_SET);
+  pthread_mutex_unlock(&espelhoTrava);
+  return 1;
 }
 
 // RELATOR DE QUEDA NATIVA para Android < 12 (#318, queda.h). Changhong AI
@@ -312,7 +362,7 @@ void android_limpar_cache(void) {
   if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
   if (cls) (*env)->DeleteLocalRef(env, cls);
   (*env)->DeleteLocalRef(env, act);
-  if (fdArquivo >= 0) { ftruncate(fdArquivo, 0); lseek(fdArquivo, 0, SEEK_SET); }
+  android_registro_esvaziar();
 }
 
 int android_hdr_interface(int ativa) {
@@ -627,6 +677,43 @@ char *android_listar_players(void) {
 int android_abrir_loja(const char *pacote, const char *nome) {
   return chamarBool("abrirLoja", "(Ljava/lang/String;Ljava/lang/String;)Z", pacote, nome ? nome : "");
 }
+
+// AS OUTRAS VERSOES DO NUVIO (android.h): uma acao do OutraVersao.kt, que
+// responde em texto ASCII. 0 = "" (nao, ou falhou).
+static int outraVersao(const char *acao, const char *arg, char *dst, size_t n) {
+  JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+  jobject act = env ? (jobject)SDL_AndroidGetActivity() : NULL;
+  jclass cls = NULL;
+  jmethodID m;
+  jstring ja = NULL, jb = NULL, js = NULL;
+  dst[0] = 0;
+  if (!env || !act) return 0;
+  m = metodo(env, act, &cls, "outraVersao", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+  if (m && !(*env)->ExceptionCheck(env)) {
+    ja = (*env)->NewStringUTF(env, acao);
+    if (ja && !(*env)->ExceptionCheck(env)) jb = (*env)->NewStringUTF(env, arg);
+    if (ja && jb && !(*env)->ExceptionCheck(env)) js = (jstring)(*env)->CallObjectMethod(env, act, m, ja, jb);
+  }
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); js = NULL; }
+  if (js) {
+    const char *c = (*env)->GetStringUTFChars(env, js, NULL);
+    if (c) { snprintf(dst, n, "%s", c); (*env)->ReleaseStringUTFChars(env, js, c); }
+    (*env)->DeleteLocalRef(env, js);
+  }
+  if (ja) (*env)->DeleteLocalRef(env, ja);
+  if (jb) (*env)->DeleteLocalRef(env, jb);
+  if (cls) (*env)->DeleteLocalRef(env, cls);
+  (*env)->DeleteLocalRef(env, act);
+  return dst[0] != 0;
+}
+int android_app_versao(const char *pacote, char *dst, size_t n) { return outraVersao("instalada", pacote, dst, n); }
+int android_apk_dados(const char *caminho, char *dst, size_t n) { return outraVersao("arquivo", caminho, dst, n); }
+int android_pode_instalar(void) { char r[8]; return outraVersao("permitir", "", r, sizeof r) ? atoi(r) : 0; }
+int android_instalar_outro_apk(const char *caminho) {
+  char r[8];
+  return outraVersao("instalar", caminho, r, sizeof r) ? atoi(r) : 0;
+}
+int android_remover_app(const char *pacote) { char r[8]; return outraVersao("remover", pacote, r, sizeof r); }
 
 // Ver android.h. A resposta vem como byte[]: 4 bytes de status (big-endian) e
 // 4 bytes de Retry-After em segundos e o corpo; status 0 = falha de transporte.

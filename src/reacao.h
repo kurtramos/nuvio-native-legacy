@@ -69,6 +69,7 @@ int reacao_episodio_abrir(const CatItem *ci, int temporada, int episodio);
 void reacao_player_episodio(int temporada, int episodio);
 void reacao_nota_definir(const char *imdb, int nota);
 int  reacao_nota_para_reacao(int nota);   // >=7 gostei, 4-6 mais ou menos, 1-3 nao
+void reacao_recarregar(void);             // os arquivos mudaram por fora: fecha o cartao e rele
 
 // --- player -----------------------------------------------------------------------
 // Por quadro, com o titulo de verdade (nao canal). Abre o cartao no momento.

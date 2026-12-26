@@ -258,6 +258,7 @@ class NuvioActivity : SDLActivity() {
         mSurface.setZOrderMediaOverlay(true)
         mSurface.holder.setFormat(PixelFormat.TRANSLUCENT)
         NvPlayer.iniciar(this, camada)
+        Multivisao.iniciar(this, camada)   // multiview (nosso, pre-2.1): mesma camada
         NvPlayer.interfaceModo(interfaceMobile)
     }
 
@@ -602,6 +603,10 @@ class NuvioActivity : SDLActivity() {
     fun transmissao(acao: String, arg: String): ByteArray =
         Transmissao.chamar(applicationContext, acao, arg).toByteArray(Charsets.UTF_8)
 
+    // AS OUTRAS VERSOES DO NUVIO (src/outraver.c, OutraVersao.kt): o fio da tela
+    // e o do download chamam.
+    fun outraVersao(acao: String, arg: String): String = OutraVersao.chamar(this, acao, arg)
+
     fun httpPedir(metodo: String, url: String, cabs: String, corpo: ByteArray?, prazoMs: Int): ByteArray {
         var con: java.net.HttpURLConnection? = null
         return try {
@@ -740,6 +745,7 @@ class NuvioActivity : SDLActivity() {
     }
 
     private external fun nativeCheckpoint()
+    private external fun nativeRetomou()
 
     private fun checkpoint() {
         if (!mBrokenLibraries) try { nativeCheckpoint() } catch (_: UnsatisfiedLinkError) {}
@@ -754,7 +760,7 @@ class NuvioActivity : SDLActivity() {
         } catch (_: Exception) {}
         // Instalador ou tela de voz por cima NAO e sair do app: trocar o icone
         // ali fecharia a tarefa embaixo deles (ver aplicarIconePendente).
-        if (!instalando && !esperandoTela && !isChangingConfigurations &&
+        if (!instalando && !OutraVersao.telaPorCima && !esperandoTela && !isChangingConfigurations &&
             !registroDownload.escolhendoArquivo && !fontImport.escolhendoArquivo) aplicarIconePendente()
         super.onStop()
         Log.i("nuvio", "[android] parada: ${SystemClock.elapsedRealtime() - ini} ms no fio da interface")
@@ -762,10 +768,15 @@ class NuvioActivity : SDLActivity() {
 
     override fun onResume() {
         trimResumida = true
+        OutraVersao.telaPorCima = false
         super.onResume()
+        // Volta de um onPause sem onStop (dialogo do sistema por cima): o SDL
+        // nao avisa, entao o C recebe a volta daqui (android.c).
+        if (!mBrokenLibraries) try { nativeRetomou() } catch (_: UnsatisfiedLinkError) {}
         aplicarOrientacaoTouch()
         telaCheiaTouch()
         vigia?.frente(true)
+        Multivisao.retomar()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -782,6 +793,7 @@ class NuvioActivity : SDLActivity() {
         val ini = SystemClock.elapsedRealtime()
         vigia?.frente(false)
         NvPlayer.pausarPeloSistema()
+        Multivisao.pausar()
         val msPlayer = SystemClock.elapsedRealtime() - ini
         super.onPause()
         Log.i("nuvio", "[android] pausa: ${SystemClock.elapsedRealtime() - ini} ms no fio da interface (player $msPlayer ms)")
@@ -794,6 +806,7 @@ class NuvioActivity : SDLActivity() {
         vigia?.parar()
         fecharRede()
         NvPlayer.encerrar()
+        Multivisao.encerrar()
         val saindo = isFinishing
         super.onDestroy()
         // O nucleo C guarda estado global: sair do app e matar o processo, para
@@ -1476,6 +1489,10 @@ class NuvioActivity : SDLActivity() {
             // vira F5 (so abrir).
             KeyEvent.KEYCODE_SEARCH -> KeyEvent.KEYCODE_F6
             KeyEvent.KEYCODE_PROG_YELLOW -> KeyEvent.KEYCODE_F5
+            // DVR (nosso, pre-2.1; src/dvr.h): a tecla REC grava o canal no
+            // player e o programa em foco no guia. O C le F11 (o SDL2 nao
+            // mapeia MEDIA_RECORD).
+            KeyEvent.KEYCODE_MEDIA_RECORD -> KeyEvent.KEYCODE_F11
             else -> return super.dispatchKeyEvent(ev)
         }
         return super.dispatchKeyEvent(

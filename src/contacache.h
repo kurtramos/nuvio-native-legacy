@@ -41,6 +41,10 @@ int   contacache_gravar_geracao(const char *superficie, int perfil,
 char *contacache_ler(const char *superficie, int perfil, const char *usuario,
                      long *quando);
 
+// De quem e a copia mais nova que ha aqui, de qualquer superficie e perfil: a ultima
+// pessoa que usou esta TV com a conta respondendo (contadona.h). 0 sem copia nenhuma.
+int   contacache_dono(char *dst, unsigned tam);
+
 // Apaga as copias de todas as superficies e perfis. Logout.
 void  contacache_esquecer(void);
 

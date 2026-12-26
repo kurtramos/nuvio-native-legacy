@@ -256,6 +256,11 @@ static Reacao *linhaDe(const char *imdb) {
   return r;
 }
 
+void reacao_recarregar(void) {
+  reacao_fechar();
+  perfilLido = notasPerfil = -999;
+}
+
 int reacao_estado(const char *imdb) {
   Reacao *r = achar(imdb);
   if (!r) return REACAO_NENHUMA;
@@ -873,7 +878,7 @@ static void ilhaNotaDesenhar(float baseY, float a) {
   if (ep && sscanf(strchr(c.alvo, ':'), ":%d:%d", &t, &e) == 2)
     snprintf(title, sizeof title, "%s · T%d:E%d", c.titulo, t, e);
   else snprintf(title, sizeof title, "%s", c.titulo);
-  TxtLinha name = txt_linha_corta(TXT_ILHA_SUB, title, 182, 178, 174, 255, 545);
+  TxtLinha name = txt_linha_corta_cru(TXT_ILHA_SUB, title, 182, 178, 174, 255, 545);
   txt_desenhar_alpha(name, tx + 83, ty + 76, a);
   ty += ep ? 152 : 124;
   if (salvo && !ep) {

@@ -208,6 +208,7 @@ static const char *aj2GrupoNome(int g) { return g == 0 ? "Assistir" : g == 1 ? "
 // celular: o que a pessoa mais quer saber dela sem abrir ("Moderna",
 // "Automatica", "Portugues", "3 de 5"). So valores que a tela ja mostra nas
 // linhas, ja traduzidos; nada de conta ou servidor (TV ao vivo fica vazia).
+// Quem desenha usa a versao crua: em Contas o valor e o nome do perfil.
 static void aj2MenuValor(int sec, char *b, size_t n) {
   int op = -1;
   b[0] = 0;
@@ -237,7 +238,7 @@ static void aj2MenuValor(int sec, char *b, size_t n) {
       snprintf(b, n, "%s · %s", i18n(textoValor(AJ_QUALIDADE)),
                i18n(lig(AJ_FONTE_MANUAL) ? "Fonte: você escolhe" : "Fonte: o Nuvio escolhe"));
       return;
-    case AJS_FONTES: snprintf(b, n, "%s", ajEstadoAcao(AJ_ADDONS)); return;
+    case AJS_FONTES: snprintf(b, n, "%s", i18n(ajEstadoAcao(AJ_ADDONS))); return;
     case AJS_IDIOMAS: {   // "Portugues · Audio: Original do titulo"
       char a[120];
       snprintf(a, sizeof a, i18n("Áudio: %s"), i18n(textoValor(AJ_AUD_LINGUA)));
@@ -262,7 +263,7 @@ static void aj2MenuValor(int sec, char *b, size_t n) {
       return;
     default: return;
   }
-  if (op >= 0) snprintf(b, n, "%s", textoValor(op));
+  if (op >= 0) snprintf(b, n, "%s", i18n(textoValor(op)));
 }
 static float aj2MenuAltura(int j) { return j < 2 ? AJ2_MENU_CHIP : AJ2_MENU_LN; }
 // y do alto da linha j relativo ao topo do conteudo (sem a rolagem). Cada
@@ -491,7 +492,7 @@ static void aj2DesenharMenu(const Aj2Pose *p) {
           float sobra = livre - t.w - 28.0f;
           aj2MenuValor(j - 2, vb, sizeof vb);
           if (vb[0] && sobra >= 70.0f) {
-            TxtLinha v = ajTxtC(TXT_V2_24, vb, sobra);
+            TxtLinha v = ajTxtCru(TXT_V2_24, vb, sobra);
             float vx = m.x + m.w - AJ2_MENU_PAD - 28.0f - v.w;
             txt_desenhar_alpha(v, vx, lc - v.h * 0.5f, (foco ? 0.8f : 0.5f) * mk * p->mRot);
             if (j - 2 == AJS_APARENCIA && vx - 26.0f > rx + 28 + AJ2_MENU_ICO + AJ2_MENU_ICO_GAP + t.w + 8.0f)
@@ -781,11 +782,14 @@ static GfxRect aj2GradeSuperficie(GfxRect r, float raio, float k, float cresce, 
   return r;
 }
 // Texto que troca para a tinta do acento conforme o foco.
-static void aj2GradeTexto(TxtEstilo e, const char *s, float x, float yc, float maxW, float alNormal, float k) {
+static void aj2GradeTextoCru(TxtEstilo e, const char *s, float x, float yc, float maxW, float alNormal, float k) {
   int ti = ajTinta();
-  TxtLinha a = ajTxtC(e, s, maxW), b = txt_linha_corta(e, s, ti, ti, ti, 255, maxW);
+  TxtLinha a = ajTxtCru(e, s, maxW), b = txt_linha_corta_cru(e, s, ti, ti, ti, 255, maxW);
   if (k < 0.99f) txt_desenhar_alpha(a, x, yc - a.h * 0.5f, alNormal * (1.0f - k));
   if (k > 0.01f) txt_desenhar_alpha(b, x, yc - b.h * 0.5f, (alNormal > 0.9f ? 1.0f : 0.80f) * k);
+}
+static void aj2GradeTexto(TxtEstilo e, const char *s, float x, float yc, float maxW, float alNormal, float k) {
+  aj2GradeTextoCru(e, i18n(s), x, yc, maxW, alNormal, k);
 }
 static void aj2GradeIcone(const char *ic, float x, float y, float lado, float k) {
   float tinta = ajTinta() / 255.0f;
@@ -911,7 +915,7 @@ static void aj2GradeCartaoDesenhar(int s, float f) {
       if (k < 0.99f) txt_bloco(en, nome, 243, 242, 239, tx, y, tw, lineH, 1.0f - k, 2);
       if (k > 0.01f) txt_bloco(en, nome, ti, ti, ti, tx, y, tw, lineH, k, 2);
     }
-    if (valH > 0) aj2GradeTexto(TXT_V3_VALOR, vb, tx, y + nomeH + 4.0f + valH * 0.5f, tw, 0.62f, k); }
+    if (valH > 0) aj2GradeTextoCru(TXT_V3_VALOR, vb, tx, y + nomeH + 4.0f + valH * 0.5f, tw, 0.62f, k); }
 }
 // --- O INDICE EM LISTA (#339, Ajustes › Aparencia › Layout dos Ajustes) -------------
 // "La pantalla de ajustes anterior, la de las filas uno abajo de la otra, era muy
@@ -1026,8 +1030,8 @@ static void aj2LLinha(int sec, float f, float a) {
     if (vb[0]) {
       float livre = xv - (x + wNome + 48.0f);
       if (livre > 120.0f) {
-        TxtLinha l = ajTxtC(TXT_V3_VALOR, vb, livre);
-        aj2GradeTexto(TXT_V3_VALOR, vb, xv - l.w, yc, livre, 0.62f, k);
+        TxtLinha l = ajTxtCru(TXT_V3_VALOR, vb, livre);
+        aj2GradeTextoCru(TXT_V3_VALOR, vb, xv - l.w, yc, livre, 0.62f, k);
       }
     }
     aj2GradeTexto(TXT_V3_DESC, aj2MenuTitulo(j), x, yc, xv - x - 20.0f, 1.0f, k); }
@@ -1303,7 +1307,7 @@ static void aj2DesenharPagina(float t) {
   // a direita: o valor de agora e quantas opcoes
   direita = h.x + h.w - 36.0f;
   if (!ajRetrato()) { float wq = 0, wv = 0;
-    TxtLinha lq = ajTxt(TXT_V2_24, q), lv = ajTxtC(TXT_V2_28, vb, h.w * 0.30f);
+    TxtLinha lq = ajTxt(TXT_V2_24, q), lv = ajTxtCru(TXT_V2_28, vb, h.w * 0.30f);
     if (q[0]) wq = lq.w;
     if (vb[0]) wv = lv.w;
     if (vb[0]) txt_desenhar_alpha(lv, direita - wv, h.y + h.h * 0.5f - lv.h - (q[0] ? 0 : -lv.h * 0.5f), 0.85f);
@@ -1322,7 +1326,8 @@ static void aj2DesenharPagina(float t) {
     if (!ajRetrato()) direita -= sw + 36.0f;
   }
   float kw = ajKickerAcento(i18n(kick), x + 2.0f, meio - 44.0f, 1);
-  { TxtLinha tt = ajTxtC(TXT_V2_TIT, nome, direita - x);
+  // A conta de TV aberta: o nome que a pessoa deu, cru.
+  { TxtLinha tt = (nome == iptvAlvo.nome ? ajTxtCru : ajTxtC)(TXT_V2_TIT, nome, direita - x);
     float tw = tt.w > kw + 2.0f ? tt.w : kw + 2.0f;
     txt_desenhar(tt, x, meio - 18.0f);
     if (uxIndice >= 2 && sec == AJS_LEGACY && !ajRetrato())

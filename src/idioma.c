@@ -1,6 +1,7 @@
 #include "idioma.h"
 #include "idiomacod.h"
 #include "ajustes.h"
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -114,6 +115,12 @@ static const char *const TAB_ZHTW[] = {
 static const char *const TAB_AR[] = {
 #include "idioma_ar.h"
 };
+static const char *const TAB_FIL[] = {
+#include "idioma_fil.h"
+};
+static const char *const TAB_KO[] = {
+#include "idioma_ko.h"
+};
 #undef T
 // Uma tabela com o numero errado de linhas desalinharia TODAS as traducoes
 // depois dela — falha na compilacao, nao em silencio na tela.
@@ -175,6 +182,10 @@ _Static_assert(sizeof TAB_ZHTW / sizeof *TAB_ZHTW == sizeof TAB / sizeof *TAB,
                "idioma_zhtw.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
 _Static_assert(sizeof TAB_AR / sizeof *TAB_AR == sizeof TAB / sizeof *TAB,
                "idioma_ar.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
+_Static_assert(sizeof TAB_FIL / sizeof *TAB_FIL == sizeof TAB / sizeof *TAB,
+               "idioma_fil.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
+_Static_assert(sizeof TAB_KO / sizeof *TAB_KO == sizeof TAB / sizeof *TAB,
+               "idioma_ko.h: uma linha por entrada de idioma_tab.h (tools/idiomas.py --sincronizar)");
 
 // A traducao da entrada `i` no idioma `lg` (nunca IDIOMA_PT). Valor vazio cai no
 // ingles: uma entrada nova ainda sem traducao aparece em ingles, nao em branco.
@@ -210,6 +221,8 @@ static const char *traduzida(int i, int lg) {
     case IDIOMA_ZHCN: r = TAB_ZHCN[i]; break;
     case IDIOMA_ZHTW: r = TAB_ZHTW[i]; break;
     case IDIOMA_AR: r = TAB_AR[i]; break;
+    case IDIOMA_FIL: r = TAB_FIL[i]; break;
+    case IDIOMA_KO: r = TAB_KO[i]; break;
     default: break;
   }
   return r && *r ? r : TAB[i].en;
@@ -339,8 +352,10 @@ static void conferirOrdem(void) {
 #define I18N_CACHE 1024
 static struct { unsigned long long h; unsigned n; int idx; } cache[I18N_CACHE];
 
+// So para o fio que pediu: outro fio que monte um aviso nesse instante o traduz.
 static int i18nPausado;
-void i18n_pausar(int pausar) { i18nPausado = pausar; }
+static pthread_t i18nPausou;
+void i18n_pausar(int pausar) { if (pausar) i18nPausou = pthread_self(); i18nPausado = pausar; }
 const char *i18n(const char *s) {
   int lo = 0, hi = TAB_N - 1;
   unsigned long long h = 1469598103934665603ull;
@@ -349,7 +364,7 @@ const char *i18n(const char *s) {
   int lg;
   idioma_registrar(s);
   if (!s || !*s) return s;
-  if (i18nPausado) return s;
+  if (i18nPausado && pthread_equal(i18nPausou, pthread_self())) return s;
   lg = ajustes_idioma();
   if (lg == IDIOMA_PT) return s;
   if (ordemOk < 0) conferirOrdem();

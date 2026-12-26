@@ -192,10 +192,10 @@ int rede_url_final_tipo(const char *url, int seg, const char *const *cab,
 
 // Simulated network worker asks the real policy for its next route, consumes a
 // distinct link, and publishes only its private cloned session.
-int stream_falha_verificar(FonteFalhaSessao *s, unsigned ger, int escolhida,
+int stream_falha_verificar(FonteFalhaSessao *s, unsigned ger, int escolhida, int listaCompleta,
                           int (*cancelado)(void *), void *ctx,
                           int *idx, int *serv, char *url, unsigned n) {
-  workerEscolhida = escolhida; *idx = *serv = -1; url[0] = 0;
+  (void)listaCompleta; workerEscolhida = escolhida; *idx = *serv = -1; url[0] = 0;
   if (cancelado(ctx) || ger != lista) return FONTEFALHA_FIM;
   if (workerEsperar) return FONTEFALHA_ESPERAR;
   FonteFalhaCandidata c[2] = {{0}};

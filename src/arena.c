@@ -35,13 +35,22 @@
 #define AR_CACHE_CLAS     900      // 15 min
 #define AR_CACHE_TIMES    86400    // 24 h
 #define AR_CACHE_RES      60       // 1 min
+#define AR_CACHE_PART     12       // s: a central pede a cada 15 s ao vivo
+#define AR_PART_VIVO_MS   15000u
+#define AR_PART_PARADO_MS 120000u
+#define AR_CACHE_NOT      300      // s: o /news da liga (Destaques agora)
+#define AR_NOT_MS         300000u  // a Minha Arena pede de novo a cada 5 min
+#define AR_CACHE_CLIPE    3600
+#define AR_CLIPE_BASE     "https://content.core.api.espn.com/v1/video/clips/"
+#define AR_DEST_MAX       16
 #define AR_CACHE_TJ       300      // 5 min (agenda do time)
 #define AR_FILA_MAX       48
 #define AR_TJ_LER_MAX     220      // jogos lidos do /schedule antes da janela (temporada da MLB ~ 180)
 #define AR_ALERTAS_MAX    16
 
 enum { JOB_SCOREBOARD = 1, JOB_CLASSIF = 2, JOB_TIMES = 3, JOB_RESUMO = 4,
-       JOB_TIME_JOGOS = 5, JOB_LIGA_DIA = 6, JOB_MULTI = 7, JOB_EPG_PH = 8 };
+       JOB_TIME_JOGOS = 5, JOB_LIGA_DIA = 6, JOB_MULTI = 7, JOB_EPG_PH = 8, JOB_PARTIDA = 9,
+       JOB_NOTICIAS = 10, JOB_CLIPE = 11, JOB_PROX_SEG = 12 };
 typedef struct {
   int  tipo;
   int  ligaIdx;
@@ -71,6 +80,32 @@ static int       nTimesLiga, timesLigaIdx = -1, timesCarreg;
 static ArResumo  resumo;
 static char      resumoAlvo[32];
 static int       resumoTem, resumoCarreg;
+
+// Central da partida (~90 KB no heap, alocada na primeira leitura).
+static ArPartida *partida;
+static char      partidaAlvo[32];
+static int       partidaTem, partidaCarreg;
+static unsigned  partidaVer;
+static Uint32    partidaEm;
+
+// Destaques agora (Minha Arena): clipes do /news das ligas de hoje, os mais
+// novos primeiro; e o link do clipe escolhido (resolvido quando pedido).
+static ArClipe   dest[AR_DEST_MAX];
+static int       nDest;
+static unsigned  destVer = 1u;
+static Uint32    destPedidoEm[AR_MAX_LIGAS];
+static char      clipeAlvo[24], clipeUrl[300];
+static int       clipeEstado;   // 0 nada, 1 buscando, 2 pronto, -1 falhou
+
+// PROXIMOS DOS SEUS TIMES (dono, TCL: a secao mostrava NFL e futebol de
+// quem segue so times da NBA): o proximo jogo de cada time seguido, da agenda
+// dele (/schedule), um por time, guardado pela chave "<ligaIdx>:<id>".
+#define AR_PS_MAX 8
+static ArJogo    psJogo[AR_PS_MAX];
+static char      psChave[AR_PS_MAX][48];
+static int       nPs;
+static Uint32    psPedidoEm;
+static int       psPedidoN = -1;
 
 static ArJogo    timeJogos[AR_MAX_TIME_JOGOS];
 static int       nTimeJogos, timeJogosCarreg;
@@ -648,6 +683,61 @@ static void executarJob(const ArJob *j) {
       dadosVersao++;
     }
     pthread_mutex_unlock(&trava);
+  } else if (j->tipo == JOB_NOTICIAS) {
+    ArClipe tmp[12];
+    int nt = 0;
+    snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/news?limit=30", AR_ESPN_BASE, li->esporte, li->liga);
+    snprintf(arq, sizeof arq, "arena-cache-nw-%s-%s.json", li->esporte, li->liga);
+    json = baixarOuCache(url, arq, AR_CACHE_NOT, "");
+    if (json) { nt = ar_parse_noticias_clipes(json, j->ligaIdx, tmp, 12); free(json); }
+    pthread_mutex_lock(&trava);
+    if (nt > 0) {
+      int k = 0;
+      ArClipe tudo[AR_DEST_MAX + 12];
+      for (int i = 0; i < nDest; i++) if (dest[i].ligaIdx != j->ligaIdx) tudo[k++] = dest[i];
+      for (int i = 0; i < nt; i++) tudo[k++] = tmp[i];
+      // Os mais novos primeiro (insercao: sao poucos).
+      for (int i = 1; i < k; i++) for (int m = i; m > 0 && tudo[m].quando > tudo[m - 1].quando; m--) { ArClipe t = tudo[m]; tudo[m] = tudo[m - 1]; tudo[m - 1] = t; }
+      nDest = k < AR_DEST_MAX ? k : AR_DEST_MAX;
+      memcpy(dest, tudo, (size_t)nDest * sizeof *dest);
+      destVer++;
+    }
+    pthread_mutex_unlock(&trava);
+  } else if (j->tipo == JOB_CLIPE) {
+    char u[300] = "";
+    int dur = 0, ok = 0;
+    if (!ar_id_numerico(j->eventoId)) return;
+    snprintf(url, sizeof url, "%s%s", AR_CLIPE_BASE, j->eventoId);
+    snprintf(arq, sizeof arq, "arena-cache-cl.json");
+    json = baixarOuCache(url, arq, AR_CACHE_CLIPE, j->eventoId);
+    if (json) { ok = ar_parse_clipe_url(json, u, sizeof u, &dur); free(json); }
+    pthread_mutex_lock(&trava);
+    if (!strcmp(clipeAlvo, j->eventoId)) {
+      if (ok) { snprintf(clipeUrl, sizeof clipeUrl, "%s", u); clipeEstado = 2; }
+      else clipeEstado = -1;
+    }
+    pthread_mutex_unlock(&trava);
+  } else if (j->tipo == JOB_PARTIDA) {
+    // O MESMO /summary do resumo, lido inteiro (ar_parse_partida). Arquivo e
+    // validade proprios: ao vivo a central pede a cada 15 s.
+    ArPartida *tmp = malloc(sizeof *tmp);
+    int ok = 0;
+    snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/summary?event=%s",
+             AR_ESPN_BASE, li->esporte, li->liga, j->eventoId);
+    snprintf(arq, sizeof arq, "arena-cache-pt.json");
+    json = tmp ? baixarOuCache(url, arq, AR_CACHE_PART, j->eventoId) : NULL;
+    if (json) { ok = ar_parse_partida(json, j->eventoId, tmp); free(json); }
+    pthread_mutex_lock(&trava);
+    if (!strcmp(partidaAlvo, j->eventoId)) {
+      if (ok) {
+        if (!partida) partida = malloc(sizeof *partida);
+        if (partida) { memcpy(partida, tmp, sizeof *partida); partidaTem = 1; partidaVer++; if (!partidaVer) partidaVer = 1; }
+      }
+      partidaCarreg = 0;
+      partidaEm = SDL_GetTicks();
+    }
+    pthread_mutex_unlock(&trava);
+    free(tmp);
   } else if (j->tipo == JOB_TIME_JOGOS) {
     // A temporada inteira vem do /schedule: le ate AR_TJ_LER_MAX (memoria
     // so durante o job) e guarda a janela de encerrados recentes + proximos.
@@ -675,6 +765,35 @@ static void executarJob(const ArJob *j) {
       timeJogosCarreg = 0;
       dadosVersao++;
     }
+    pthread_mutex_unlock(&trava);
+    free(tmp);
+  } else if (j->tipo == JOB_PROX_SEG) {
+    ArJogo *tmp;
+    char chave[48], etiq[40];
+    int nt = 0, k = -1;
+    if (!ar_id_numerico(j->eventoId)) return;
+    ar_chave_time(j->ligaIdx, j->eventoId, chave, sizeof chave);
+    snprintf(etiq, sizeof etiq, "%.20s:%.16s", li->liga, j->eventoId);
+    snprintf(url, sizeof url, "%s/apis/site/v2/sports/%s/%s/teams/%s/schedule",
+             AR_ESPN_BASE, li->esporte, li->liga, j->eventoId);
+    // Um arquivo por time: o do Team Hub (arena-cache-tj.json) fica intacto.
+    snprintf(arq, sizeof arq, "arena-cache-ps-%d-%.16s.json", j->ligaIdx, j->eventoId);
+    json = baixarOuCache(url, arq, 1800, etiq);
+    tmp = json ? malloc((size_t)AR_TJ_LER_MAX * sizeof *tmp) : NULL;
+    if (tmp) { nt = ar_parse_scoreboard(json, j->ligaIdx, tmp, AR_TJ_LER_MAX); k = ar_proximo_do_time(tmp, nt, time(NULL)); }
+    free(json);
+    pthread_mutex_lock(&trava);
+    { int s = -1;
+      for (int i = 0; i < nPs; i++) if (!strcmp(psChave[i], chave)) { s = i; break; }
+      if (k >= 0) {
+        if (s < 0 && nPs < AR_PS_MAX) s = nPs++;
+        if (s >= 0) { psJogo[s] = tmp[k]; snprintf(psChave[s], sizeof psChave[s], "%s", chave); }
+      } else if (s >= 0) {   // sem proximo jogo (fim de temporada): sai
+        memmove(&psJogo[s], &psJogo[s + 1], (size_t)(nPs - s - 1) * sizeof *psJogo);
+        memmove(psChave[s], psChave[s + 1], (size_t)(nPs - s - 1) * sizeof psChave[0]);
+        nPs--;
+      }
+      dadosVersao++; }
     pthread_mutex_unlock(&trava);
     free(tmp);
   } else if (j->tipo == JOB_LIGA_DIA) {
@@ -1016,6 +1135,99 @@ void arena_pedir_resumo(int ligaIdx, const char *eventoId) {
   enfileirar(&j);
 }
 
+void arena_pedir_partida(int ligaIdx, const char *eventoId) {
+  ArJob j;
+  Uint32 agora = SDL_GetTicks();
+  int pede = 0;
+  if (ligaIdx < 0 || ligaIdx >= ar_ligas_n() || !eventoId || !eventoId[0]) return;
+  pthread_mutex_lock(&trava);
+  if (strcmp(partidaAlvo, eventoId)) {
+    snprintf(partidaAlvo, sizeof partidaAlvo, "%s", eventoId);
+    partidaTem = 0; partidaCarreg = 1; pede = 1;
+  } else if (!partidaCarreg) {
+    Uint32 prazo = (partidaTem && partida && partida->estado != AR_ST_VIVO) ? AR_PART_PARADO_MS : AR_PART_VIVO_MS;
+    if (agora - partidaEm >= prazo) { partidaCarreg = 1; pede = 1; }
+  }
+  pthread_mutex_unlock(&trava);
+  if (!pede) return;
+  memset(&j, 0, sizeof j);
+  j.tipo = JOB_PARTIDA; j.ligaIdx = ligaIdx;
+  snprintf(j.eventoId, sizeof j.eventoId, "%s", eventoId);
+  enfileirar(&j);
+}
+void arena_pedir_destaques(const int *ligas, int n) {
+  Uint32 agora = SDL_GetTicks();
+  for (int i = 0; i < n; i++) {
+    ArJob j;
+    int l = ligas[i];
+    const ArLigaInfo *li = ar_liga_info(l);
+    if (l < 0 || l >= AR_MAX_LIGAS || !li || li->fonte != AR_FONTE_ESPN) continue;
+    if (destPedidoEm[l] && agora - destPedidoEm[l] < AR_NOT_MS) continue;
+    destPedidoEm[l] = agora ? agora : 1u;
+    memset(&j, 0, sizeof j);
+    j.tipo = JOB_NOTICIAS; j.ligaIdx = l;
+    enfileirar(&j);
+  }
+}
+unsigned arena_destaques_versao(void) {
+  unsigned v;
+  pthread_mutex_lock(&trava);
+  v = destVer;
+  pthread_mutex_unlock(&trava);
+  return v;
+}
+int arena_destaques(ArClipe *out, int max) {
+  int n;
+  pthread_mutex_lock(&trava);
+  n = nDest < max ? nDest : max;
+  if (n > 0 && out) memcpy(out, dest, (size_t)n * sizeof *out);
+  pthread_mutex_unlock(&trava);
+  return n;
+}
+void arena_pedir_clipe(const char *id) {
+  ArJob j;
+  if (!id || !ar_id_numerico(id)) return;
+  pthread_mutex_lock(&trava);
+  snprintf(clipeAlvo, sizeof clipeAlvo, "%s", id);
+  clipeUrl[0] = 0; clipeEstado = 1;
+  pthread_mutex_unlock(&trava);
+  memset(&j, 0, sizeof j);
+  j.tipo = JOB_CLIPE; j.ligaIdx = 0;
+  snprintf(j.eventoId, sizeof j.eventoId, "%s", id);
+  enfileirar(&j);
+}
+int arena_clipe_url(const char *id, char *url, size_t n) {
+  int e = 0;
+  pthread_mutex_lock(&trava);
+  if (id && !strcmp(clipeAlvo, id)) {
+    e = clipeEstado;
+    if (e == 2 && url && n) snprintf(url, n, "%s", clipeUrl);
+  }
+  pthread_mutex_unlock(&trava);
+  return e;
+}
+
+unsigned arena_partida_versao(const char *eventoId, int *carregando) {
+  unsigned v = 0;
+  pthread_mutex_lock(&trava);
+  if (eventoId && !strcmp(partidaAlvo, eventoId)) {
+    if (carregando) *carregando = partidaCarreg;
+    if (partidaTem) v = partidaVer;
+  } else if (carregando) *carregando = 0;
+  pthread_mutex_unlock(&trava);
+  return v;
+}
+int arena_partida_copiar(const char *eventoId, ArPartida *out) {
+  int ok = 0;
+  pthread_mutex_lock(&trava);
+  if (out && partida && partidaTem && eventoId && !strcmp(partidaAlvo, eventoId)) {
+    memcpy(out, partida, sizeof *out);
+    ok = 1;
+  }
+  pthread_mutex_unlock(&trava);
+  return ok;
+}
+
 int arena_resumo(const char *eventoId, ArResumo *out, int *carregando) {
   int ok = 0;
   pthread_mutex_lock(&trava);
@@ -1045,6 +1257,67 @@ void arena_pedir_time_jogos(int ligaIdx, const char *teamId) {
   j.ligaIdx = ligaIdx;
   snprintf(j.eventoId, sizeof j.eventoId, "%s", teamId);
   enfileirar(&j);
+}
+
+void arena_pedir_prox_seguidos(void) {
+  ArJob jb[AR_PS_MAX];
+  int nj = 0;
+  Uint32 agora = SDL_GetTicks();
+  garantirPrefs();
+  pthread_mutex_lock(&trava);
+  // De 30 em 30 min, ou logo quando a lista de times seguidos muda.
+  if (psPedidoN == nSeguidos && psPedidoEm && agora - psPedidoEm < 1800000u) { pthread_mutex_unlock(&trava); return; }
+  psPedidoN = nSeguidos; psPedidoEm = agora ? agora : 1u;
+  for (int i = 0; i < nSeguidos && nj < AR_PS_MAX; i++) {
+    const char *dp = strchr(seguidos[i].chave, ':');
+    const ArLigaInfo *li = ar_liga_info(seguidos[i].ligaIdx);
+    if (!dp || !ar_id_numerico(dp + 1) || !li || li->fonte != AR_FONTE_ESPN) continue;
+    memset(&jb[nj], 0, sizeof jb[nj]);
+    jb[nj].tipo = JOB_PROX_SEG; jb[nj].ligaIdx = seguidos[i].ligaIdx;
+    snprintf(jb[nj].eventoId, sizeof jb[nj].eventoId, "%s", dp + 1);
+    nj++;
+  }
+  // Times que deixaram de ser seguidos saem da lista.
+  for (int s = 0; s < nPs; ) {
+    int ainda = 0;
+    for (int i = 0; i < nSeguidos && !ainda; i++) {
+      char c[48];
+      const char *dp = strchr(seguidos[i].chave, ':');
+      if (!dp) continue;
+      ar_chave_time(seguidos[i].ligaIdx, dp + 1, c, sizeof c);
+      ainda = !strcmp(c, psChave[s]);
+    }
+    if (ainda) { s++; continue; }
+    memmove(&psJogo[s], &psJogo[s + 1], (size_t)(nPs - s - 1) * sizeof *psJogo);
+    memmove(psChave[s], psChave[s + 1], (size_t)(nPs - s - 1) * sizeof psChave[0]);
+    nPs--;
+  }
+  pthread_mutex_unlock(&trava);
+  for (int i = 0; i < nj; i++) enfileirar(&jb[i]);
+}
+static int cmpInicioPs(const void *a, const void *b) {
+  const ArJogo *x = a, *y = b;
+  if ((x->estado == AR_ST_VIVO) != (y->estado == AR_ST_VIVO)) return x->estado == AR_ST_VIVO ? -1 : 1;
+  return x->inicio < y->inicio ? -1 : x->inicio > y->inicio;
+}
+int arena_prox_seguidos(ArJogo *out, int max) {
+  int n = 0;
+  time_t agora = time(NULL);
+  if (!out || max <= 0) return 0;
+  pthread_mutex_lock(&trava);
+  for (int s = 0; s < nPs; s++) {
+    ArJogo g = psJogo[s];
+    int dup = 0;
+    // O placar de hoje e mais novo que a agenda (comecou, acabou).
+    for (int i = 0; i < nJogos; i++) if (jogos[i].ligaIdx == g.ligaIdx && !strcmp(jogos[i].id, g.id)) { g = jogos[i]; break; }
+    if (g.estado == AR_ST_FIM || (g.estado == AR_ST_AGENDADO && g.inicio > 0 && g.inicio < agora - 12 * 3600)) continue;
+    for (int k = 0; k < n && !dup; k++) dup = out[k].ligaIdx == g.ligaIdx && !strcmp(out[k].id, g.id);   // dois times seguidos no mesmo jogo
+    if (dup) continue;
+    if (n < max) out[n++] = g;
+  }
+  pthread_mutex_unlock(&trava);
+  if (n > 1) qsort(out, (size_t)n, sizeof *out, cmpInicioPs);
+  return n;
 }
 
 int arena_time_jogos(int ligaIdx, const char *teamId, ArJogo *out, int max, int *carregando) {

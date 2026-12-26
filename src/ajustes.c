@@ -2,6 +2,7 @@
 // Todas as preferencias abrem um seletor com rascunho; OK confirma e Voltar
 // cancela. A lista mostra valor e chevron, a ficha explica alcance e padrao.
 // IDs, chaves persistidas e indices de valores continuam os legados.
+#include "audioext.h"
 #include "audioextaddons.h"
 #include "legasync.h"
 #include "legadrive.h"
@@ -41,6 +42,7 @@
 #include "xtream.h"
 #include "m3u.h"
 #include "iptvfontes.h"
+#include "iptvorg.h"
 #include "perfisessao.h"
 #include "guia.h"
 #include "epg.h"
@@ -68,6 +70,10 @@
 #include "layout.h"
 #include "sessao.h"
 #include "contalib.h"
+#include "contadona.h"
+#include "reacao.h"
+#include "lmparavoce.h"
+#include "lmstudio_lib.h"
 #include "sync.h"
 #include "perfis.h"
 #include "ltv.h"
@@ -88,6 +94,12 @@
 #include "botoes.h"
 #include "som.h"
 #include "eqtela.h"
+#include "lmaddon.h"
+#include "lmaddontela.h"
+#include "dvr.h"        /* DVR (nosso, pre-2.1) */
+#include "dvrnucleo.h"
+#include "dvrui.h"
+#include "plrui.h"      /* plrui_decimal (linha Gravacoes) */
 #include "cast.h"
 #include "arena.h"
 #include "lmusica.h"
@@ -910,6 +922,36 @@ typedef enum {
   // O do canal le o pip-modo.txt de antes uma vez (sairCanalVersaoLocal).
   // Por perfil, neste aparelho. Append-only.
   AJ_SAIR_CANAL, AJ_SAIR_LT, AJ_SAIR_LM,
+  // DIGITAR PELO CELULAR (celular.h): como o celular chega na TV (Codigo
+  // rapido = porta fixa + PIN de 4 digitos; Link de uso unico = o de antes;
+  // Desligado), se celulares pareados no Enviar para a TV podem digitar, e a
+  // porta fixa. Desta TV, fora do LegaSync. Append-only.
+  AJ_CEL_MODO, AJ_CEL_PAREADOS, AJ_CEL_PORTA,
+  // LEGACYMUSIC STUDIO 2: estilo da letra (Classico / Subir e brilhar /
+  // Palavra que salta), traduzir as letras para o idioma do app e trocar a
+  // traduzida para a linha grande. Locais, neste aparelho. Append-only.
+  AJ_LM_ESTILO_LETRA, AJ_LM_TRADUZIR, AJ_LM_TROCAR_TRAD,
+  // LEGACYMUSIC STUDIO 2: a maquina do visual Hardware (Toca-fitas / Gravador
+  // de rolo / Toca-discos / Radio portatil). Local, neste aparelho. Append-only.
+  AJ_LM_MAQUINA,
+  // LEGACYMUSIC STUDIO 2: sons mecanicos das teclas do Hardware (clique,
+  // tranco da fita, agulha) e o volume deles. Locais. Append-only.
+  AJ_LM_SOM_MEC, AJ_LM_SOM_MEC_VOL,
+  // CANAIS GRATUITOS (iptv-org, iptvorg.h): o seletor de listas publicas por
+  // pais, categoria e idioma; cada uma vira uma conta M3U. Nao grava valor
+  // (as contas sao o estado). Append-only.
+  AJ_IPTVORG,
+  // DVR (nosso, pre-2.1; dvr.h): espaco maximo das gravacoes (2/5/10/20 GB),
+  // margem antes e depois dos programas agendados (0/1/2/5/10 min) e a linha
+  // "Gravacoes" (acao: abre a lista, dvrui.h). Deste aparelho: os arquivos
+  // moram nele. Android. Append-only.
+  AJ_DVR_ESPACO, AJ_DVR_MARGEM, AJ_DVR_GRAVACOES,
+  // Os addons de musica (lmaddontela.h): acao, abre a pagina. A lista mora nos
+  // arquivos do lmaddon.h, por perfil. Android. Append-only.
+  AJ_LM_ADDONS,
+  // As outras versoes do Nuvio (outraver.h): o original e o prebuild do Namer.
+  // Acao, abre o cartao delas; o estado e o app instalado. Android. Append-only.
+  AJ_OV_ESTAVEL, AJ_OV_NAMER,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -1103,11 +1145,13 @@ static const char *V_LT_QUALIDADE[] = { "Automática", "2160p", "1440p", "1080p"
 static const char *V_LT_FORMATO[] = { "Automático · VP9 primeiro", "Preferir H.264", "Preferir AV1", "Só H.264" };
 static const char *V_LT_FRACO[] = { "Automático", "Ligado", "Desligado" };
 static const char *V_CAST_RECEBER[] = { "Automático", "Ligado", "Desligado" };
+static const char *V_CEL_MODO[] = { "Código rápido", "Link de uso único", "Desligado" };
+static const char *V_CEL_PORTA[] = { "8090", "8091", "8092", "8093" };
 static const char *V_LT_VELOCIDADE[] = { "0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "1.75x", "2x" };
 static const char *V_LT_LEGENDAS[] = { "Como no player", "Desligadas", "Idioma do app", "Idioma do app · tradução automática" };
 static const char *V_LT_AUDIO[] = { "Original", "Idioma do app", "English", "Español", "Português", "Français", "Deutsch",
                                     "Italiano", "Filipino", "Bahasa Indonesia" };
-static const char *V_SEEK_PASSO[] = { "Automático", "1 s", "5 s", "10 s", "15 s", "30 s", "1 min", "5 min", "30 min" };
+static const char *V_SEEK_PASSO[] = { "Automático", "1 s", "5 s", "10 s", "15 s", "30 s", "1 min", "5 min", "30 min", "2 min" };
 // #202: "Instantâneo" e 15/30 s, como o "Stream Selection Timeout" do
 // oficial (0 = instantaneo; Unlimited = todos). O indice e o gravado em
 // fonteEsperaLocal; o fontePrazoLocal de antes (3 s, 5 s, 8 s, Todos) migra na
@@ -1290,7 +1334,11 @@ static const char *V_IDIOMA[]    = { "Automático", "Português", "English", "Ro
                                      "Magyar", "Lietuvių", "Bosanski", "Srpski", "Български", "Ελληνικά",
                                      "Bahasa Indonesia", "Tiếng Việt", "日本語", "简体中文", "繁體中文",
                                      // IDIOMA_AR: text.c junta as letras (bidi.c) na fonte arabe.
-                                     "العربية" };
+                                     "العربية",
+                                     // IDIOMA_FIL (2026-12): Filipino (Tagalog).
+                                     "Filipino",
+                                     // IDIOMA_KO (2026-12): text.c desenha o hangul em ESC_COREANO.
+                                     "한국어" };
 static const char *V_ANIM[]      = { "Completas", "Reduzidas", "Automático" };
 static const char *V_FONTE_UI[]  = { "Inter", "LG Display", "Droid Sans",
                                      "Montserrat", "Roboto",
@@ -1649,14 +1697,22 @@ static const char *XT_ALFA_CONTA =
 // Endereco do Jellyfin: esquema e prefixo de proxy reverso (https://x/jellyfin).
 static const char *JF_ALFA_URL =
   "abcdefghijklmnopqrstuvwxyz0123456789.:-/_";
-// Senha do Jellyfin: o servidor aceita espaco.
+// Usuario e senha do Jellyfin e do Emby: o que a pessoa criou no servidor, entao todo o ASCII
+// imprimivel com espaco, como a senha do login. O sinal de fora sumia sem aviso ("Casa(2024)").
 static const char *JF_ALFA_SENHA =
-  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-@!#$%&*+=?/ ";
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+  "._-@!#$%&*+=?/ ,;:'\"()[]{}<>^~`|\\";
 
 static const char *V_MANTER_PRAZO[] = { "2 min", "5 min", "10 min", "30 min", "Sem limite" };
 static const char *V_AMIGOS_ESTILO[] = { "Feed de cartões", "Ao vivo em destaque", "Histórias com cartaz", "Faixa de presença", "Cartaz primeiro", "Rostos clássicos" };
 static const char *V_LM_DESIGN[] = { "V1 · Clássico", "V2 · Studio" };
-static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster" };
+static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster", "Fita", "Hardware" };
+static const char *V_LM_MAQUINA[] = { "Toca-fitas", "Gravador de rolo", "Toca-discos", "Rádio portátil" };
+static const char *V_LM_SOM_MEC_VOL[] = { "25%", "50%", "75%", "100%" };
+// DVR (nosso, pre-2.1): os indices sao os de dvrn_limite_bytes/dvrn_margem_min.
+static const char *V_DVR_ESPACO[] = { "2 GB", "5 GB", "10 GB", "20 GB" };
+static const char *V_DVR_MARGEM[] = { "Sem margem", "1 min", "2 min", "5 min", "10 min" };
+static const char *V_LM_ESTILO_LETRA[] = { "Clássico", "Subir e brilhar", "Palavra que salta" };
 static const char *V_LM_VINIL[] = {
   "Preto clássico", "Verde aurora", "Roxo meia-noite", "Âmbar pôr do sol",
   "Azul oceano", "Ouro prensado", "Marfim creme", "Vermelho rubi",
@@ -2220,7 +2276,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("País da LegacyMusic", V_LT_PAIS, AJ_N_LT_PAIS),       // local: legacyMusicPaisLocal
   ACAO("Conta do YouTube"),
   ESC("Animação de abertura", V_ABERTURA_ANIM, 5),            // local: aberturaAnimLocal
-  ESC("Passo do avanço", V_SEEK_PASSO, 9),                    // local: seekPassoLocal
+  ESC("Passo do avanço", V_SEEK_PASSO, 10),                    // local: seekPassoLocal
   ESC("Acelerar ao segurar", V_LIGA, 2),                      // local: seekAcelerarLocal
   LER("Entrar no Nuvio com um código"),
   ACAO("Addons de canais"),
@@ -2265,7 +2321,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Lembretes de jogos"),
   ESC("Alertas de placar ao vivo", ((const char *[]){ "Desligado", "Times seguidos", "Todos ao vivo" }), 3),
   ESC("Design", V_LM_DESIGN, 2),                             // local: lmDesignLocal
-  ESC("Visual do Tocando agora", V_LM_SKIN, 3),              // local: lmSkinLocal
+  ESC("Visual do Tocando agora", V_LM_SKIN, 5),              // local: lmSkinLocal
   ESC("Acabamento do vinil", V_LM_VINIL, 16),                // local: lmVinilLocal
   ESC("Cores da capa", V_LIGA, 2),                           // local: lmCoresCapaLocal
   ESC("Estilo do AutoPlay", V_LM_AUTOPLAY_ESTILO, 2),        // local: lmAutoplayEstiloLocal
@@ -2276,6 +2332,22 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Ao sair de um canal", V_SAIR_VIDEO, 4),               // local: sairCanalLocal
   ESC("Ao sair de um vídeo", V_SAIR_VIDEO, 4),               // local: sairLegacyTubeLocal
   ESC("Ao sair do app", V_SAIR_MUSICA, 3),                   // local: sairLegacyMusicLocal
+  ESC("Como o celular se conecta", V_CEL_MODO, 3),           // local: celModoLocal (desta TV)
+  ESC("Digitar pelos celulares pareados", V_LIGA, 2),        // local: celPareadosLocal (desta TV)
+  ESC("Porta fixa", V_CEL_PORTA, 4),                         // local: celPortaLocal (desta TV)
+  ESC("Estilo da letra", V_LM_ESTILO_LETRA, 3),              // local: lmEstiloLetraLocal
+  ESC("Traduzir letras", V_LIGA, 2),                         // local: lmTraduzirLocal
+  ESC("Trocar letra traduzida", V_LIGA, 2),                  // local: lmTrocarTradLocal
+  ESC("Máquina do Hardware", V_LM_MAQUINA, 4),               // local: lmMaquinaLocal
+  ESC("Sons mecânicos", V_LIGA, 2),                          // local: lmSomMecLocal
+  ESC("Volume dos sons mecânicos", V_LM_SOM_MEC_VOL, 4),     // local: lmSomMecVolLocal
+  ESC("Canais gratuitos (iptv-org)", NULL, 1),               // seletor; as contas M3U sao o estado
+  ESC("Espaço máximo do DVR", V_DVR_ESPACO, 4),              // local: dvrEspacoLocal
+  ESC("Margem das gravações", V_DVR_MARGEM, 5),              // local: dvrMargemLocal
+  ACAO("Gravações"),                                         // -dvrGravacoes: abre a lista
+  ACAO("Addons de música"),                                  // -lmAddons: abre a pagina (lmaddontela.h)
+  ACAO("Nuvio Legacy original (estável)"),                   // -outraEstavel: abre o cartao (outraver.h)
+  ACAO("Nuvio Legacy do Namer (prebuild)"),                  // -outraNamer: idem
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2717,6 +2789,22 @@ static const char *CHAVE[] = {
   "sairCanalLocal",
   "sairLegacyTubeLocal",
   "sairLegacyMusicLocal",
+  "celModoLocal",
+  "celPareadosLocal",
+  "celPortaLocal",
+  "lmEstiloLetraLocal",
+  "lmTraduzirLocal",
+  "lmTrocarTradLocal",
+  "lmMaquinaLocal",
+  "lmSomMecLocal",
+  "lmSomMecVolLocal",
+  "-iptvOrg",
+  "dvrEspacoLocal",
+  "dvrMargemLocal",
+  "-dvrGravacoes",
+  "-lmAddons",
+  "-outraEstavel",
+  "-outraNamer",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3027,7 +3115,7 @@ static int ajIptvLinhaVisivel(int op) {
   if(op==AJ_IPTV_CANCELAR || op==AJ_IPTV_NOME || op==AJ_IPTV_ATIVA)return iptvForm.tipo!=0;
   int tipo=ajIptvCampoTipo(op);
   if(tipo)return iptvForm.tipo==tipo && (!iptvForm.nova || op!=AJ_XTREAM_CONTA);
-  if(op==AJ_GUIA_CATEGORIAS || op==AJ_EPG_MEMORIA || op==AJ_GUIA_ORDEM || op==AJ_IPTV_ORDEM || op==AJ_GUIA_FONTE || op==AJ_GUIA_RECARREGAR || op==AJ_EPG_PAIS ||
+  if(op==AJ_GUIA_CATEGORIAS || op==AJ_IPTVORG || op==AJ_EPG_MEMORIA || op==AJ_GUIA_ORDEM || op==AJ_IPTV_ORDEM || op==AJ_GUIA_FONTE || op==AJ_GUIA_RECARREGAR || op==AJ_EPG_PAIS ||
      op==AJ_LIVETV_DIAG || op==AJ_LIVETV_RES || op==AJ_LIVETV_ESPERA || op==AJ_LIVETV_FONTES ||
      op==AJ_LIVETV_FORMATO || op==AJ_LIVETV_MODO || op==AJ_LIVETV_PROXY)
     return !iptvForm.tipo;
@@ -3210,11 +3298,14 @@ void ajustes_abrir_modulo(int mod) { abrirModulo = mod; }
 static int voltarDireto;
 void ajustes_pedir_abrir_modulo(int mod) { pediuAbrirModulo = mod; }
 int  ajustes_consumir_abrir_modulo(void) { int m = pediuAbrirModulo; pediuAbrirModulo = 0; return m; }
-static int abrirNoGuia, guiaDaNovidades, pediuNovidades;
+static int abrirNoGuia, guiaDaNovidades, pediuNovidades, guiaNoLegacy;
 void ajustes_abrir_no_guia(int daNovidades) { abrirNoGuia = 1; guiaDaNovidades = daNovidades ? 1 : 0; }
+// Instalacao nova (fim do tour da 2.0): o guia abre no capitulo Legacy+.
+void ajustes_abrir_guia_legacy(void) { abrirNoGuia = 1; guiaDaNovidades = 0; guiaNoLegacy = 1; }
 int  ajustes_pediu_novidades(void) { int v = pediuNovidades; pediuNovidades = 0; return v; }
 // A tela do Guia de uso (ajustes_ux_guia.inc), aberta por cima das ilhas.
 static void guiaAbrir(int daNov);
+static void guiaIrCapitulo(const char *icone);
 static void guiaFechar(void);
 static void guiaEvento(const SDL_Event *e);
 static void guiaDesenhar(void);
@@ -3264,6 +3355,9 @@ static void ajContaRotulo(int c, const LgdConta *k, char *d, size_t n) {
 static int desconFolha;
 static int desconFoco;           // 0 = Cancelar, 1 = Desconectar
 static int desconConta;          // a conta (lgd_contas id) que a pergunta desconecta; 0 = a ativa
+// O que para quando o Drive sai desta TV: a pergunta acima e a linha "Sair da
+// conta" ja armada (ajudaOpcao).
+#define AJ_DRIVE_PARA_AQUI "O LegaSync pelo Google Drive para nesta TV. A pasta Nuvio LegaSync e as cópias continuam no seu Google Drive, e você pode conectar de novo quando quiser."
 
 // AS CONTAS GOOGLE DE UM SERVICO (varias por servico, legadrive.h; mockup
 // Accounts.dc.html): a lista com a pilula "Ativa", "Usar esta conta" nas
@@ -3440,6 +3534,7 @@ static float ajToqueRegistrar(int id, GfxRect r, float *offset, float maximo, fl
   return *offset;
 }
 #endif
+#include "ajustes_ux_outraver.inc"   // As outras versoes do Nuvio: o valor das linhas e o cartao
 static float paginaA = 1.0f;   // entrada da pagina da categoria (0..1)
 static int sair = 0;
 static int pediuRelogio;
@@ -3490,6 +3585,17 @@ static int uxBufferDadosDisponivel(void) {
 static GuiaCategoria *uxCategorias;
 static unsigned char *uxCategoriasAbertura;
 static int uxNCategorias;
+// CANAIS GRATUITOS (iptv-org): o seletor reusa a lista de marcar das
+// categorias do guia (uxCategorias: nome, linha de baixo e `oculta` = marcada).
+// O caminho de cada item ("countries/ph") fica neste vetor paralelo.
+static char (*uxIorgCaminho)[IPTVORG_CAMINHO];
+// Os seletores de marcar varios (OK marca, Confirmar grava).
+static int uxMulti(int op) { return op == AJ_GUIA_CATEGORIAS || op == AJ_IPTVORG; }
+static int ajIorgMarcadas(void) {
+  int n = 0;
+  if (uxIorgCaminho) for (int i = 0; i < uxNCategorias; i++) n += uxCategorias[i].oculta != 0;
+  return n;
+}
 static int uxRestaurar, uxConfirmar, uxAvisoRisco;
 int  ajustes_teste_editor(int *pendente, int *rodape, int *restaurar, int *confirmar) {
   if (pendente) *pendente = uxPendente;
@@ -3703,8 +3809,8 @@ int ajustes_fonte_texto_logo(void)    { return valor[AJ_FONTE_TEXTO] == 2; }
 // ultimo addon em 12 s — o prazo cobre a cauda dos rapidos sem pagar a dos
 // mudos.
 //
-// #202: 0 = INSTANTANEO (a primeira fonte aceitavel do melhor grupo sai na
-// hora); -1 = esperar todos os addons.
+// #202: 0 = INSTANTANEO (o padrao desde 24/12/2026; inicio.h diz o que ele
+// ainda espera); -1 = esperar todos os addons.
 int ajustes_fonte_prazo_ms(void) {
   int v = valor[AJ_FONTE_PRAZO];
   return v < 0 || v >= (int)(sizeof FONTE_PRAZO_MS / sizeof *FONTE_PRAZO_MS) ? 5000 : FONTE_PRAZO_MS[v];
@@ -4164,7 +4270,7 @@ int ajustes_abertura_animacao(void) {
 }
 // Sem depender do modo da interface (que pode nao estar definido no arranque).
 int ajustes_abertura_animacao_ligada(void) { return valor[AJ_ABERTURA_ANIM] != 4; }
-int ajustes_seek_passo(void) { int v = valor[AJ_SEEK_PASSO]; return v < 0 || v > 8 ? 0 : v; }
+int ajustes_seek_passo(void) { int v = valor[AJ_SEEK_PASSO]; return v < 0 || v > 9 ? 0 : v; }
 int ajustes_seek_acelerar(void) { return valor[AJ_SEEK_ACELERAR] != 1; }
 // LEGACY+ STEP 3: o som da LegacyMusic e do LegacyTube (ver AJ_LM_QUALIDADE).
 static int ajFaixa(int op, int n) { int v = valor[op]; return v < 0 || v >= n ? 0 : v; }
@@ -4236,7 +4342,7 @@ void ajustes_sair_canal_definir(int modo) {
   if (valor[AJ_SAIR_CANAL] == modo) { gravar(); return; }
   ajLtDefinir(AJ_SAIR_CANAL, modo);
 }
-int  ajustes_sair_lt(void) { return ajLtFaixa(AJ_SAIR_LT, SAIR_N, SAIR_PARAR); }
+int  ajustes_sair_lt(void) { return ajLtFaixa(AJ_SAIR_LT, SAIR_N, SAIR_MINI); }
 void ajustes_sair_lt_definir(int modo) { if (modo >= 0 && modo < SAIR_N) ajLtDefinir(AJ_SAIR_LT, modo); }
 int  ajustes_sair_lm(void) { return ajLtFaixa(AJ_SAIR_LM, SAIRM_N, SAIRM_PARAR); }
 void ajustes_sair_lm_definir(int modo) { if (modo >= 0 && modo < SAIRM_N) ajLtDefinir(AJ_SAIR_LM, modo); }
@@ -4252,6 +4358,9 @@ int  ajustes_cast_receber(void) {
 #endif
 }
 int  ajustes_cast_perguntar(void) { return valor[AJ_CAST_PERGUNTAR] == 0; }
+int  ajustes_cel_modo(void) { return valor[AJ_CEL_MODO]; }              // 0 codigo rapido, 1 link, 2 desligado
+int  ajustes_cel_pareados(void) { return valor[AJ_CEL_PAREADOS] == 0; }
+int  ajustes_cel_porta(void) { int v = valor[AJ_CEL_PORTA]; return 8090 + (v >= 0 && v < 4 ? v : 0); }
 // LEGACY ARENA (step 5): esconder placar (V_LIGA: 0 = Ligado, 1 = Desligado).
 int  ajustes_arena_esconder_placar(void) { return valor[AJ_ARENA_ESCONDER_PLACAR] == 0; }
 void ajustes_arena_esconder_placar_alternar(void) {
@@ -4264,9 +4373,9 @@ void ajustes_arena_todas_ligas_alternar(void) {
   ajLtDefinir(AJ_ARENA_TODAS_LIGAS, valor[AJ_ARENA_TODAS_LIGAS] == 0 ? 1 : 0);
 }
 int  ajustes_lm_design(void) { return ajFaixa(AJ_LM_DESIGN, 2); }
-int  ajustes_lm_skin(void) { return ajFaixa(AJ_LM_SKIN, 3); }
+int  ajustes_lm_skin(void) { return ajFaixa(AJ_LM_SKIN, 5); }
 void ajustes_lm_definir_skin(int v) {
-  if (v < 0 || v >= 3 || valor[AJ_LM_SKIN] == v) return;
+  if (v < 0 || v >= 5 || valor[AJ_LM_SKIN] == v) return;
   valor[AJ_LM_SKIN] = v; gravar();
 }
 int  ajustes_lm_vinil(void) { return ajFaixa(AJ_LM_VINIL, 16); }
@@ -4285,6 +4394,25 @@ void ajustes_lm_definir_romanizar(int v) {
   int nv = v ? 0 : 1;
   if (valor[AJ_LM_ROMANIZAR] == nv) return;
   valor[AJ_LM_ROMANIZAR] = nv; gravar();
+}
+int  ajustes_lm_estilo_letra(void) { return ajFaixa(AJ_LM_ESTILO_LETRA, 3); }
+void ajustes_lm_qualidade_definir(int v) { definirValorDireto(AJ_LM_QUALIDADE, v); }
+int  ajustes_lm_maquina(void) { return ajFaixa(AJ_LM_MAQUINA, 4); }
+// DVR (nosso, pre-2.1): indices de V_DVR_ESPACO / V_DVR_MARGEM.
+int  ajustes_dvr_espaco(void) { return ajFaixa(AJ_DVR_ESPACO, 4); }
+int  ajustes_dvr_margem(void) { return ajFaixa(AJ_DVR_MARGEM, 5); }
+void ajustes_lm_definir_maquina(int v) {
+  if (v < 0 || v >= 4 || valor[AJ_LM_MAQUINA] == v) return;
+  valor[AJ_LM_MAQUINA] = v; gravar();
+}
+int  ajustes_lm_traduzir(void) { return valor[AJ_LM_TRADUZIR] == 0; }
+int  ajustes_lm_trocar_trad(void) { return valor[AJ_LM_TROCAR_TRAD] == 0; }
+int  ajustes_lm_som_mec(void) { return valor[AJ_LM_SOM_MEC] == 0; }
+int  ajustes_lm_som_mec_vol(void) { return 25 * (ajFaixa(AJ_LM_SOM_MEC_VOL, 4) + 1); }
+void ajustes_lm_definir_radio_fim(int v) {
+  int nv = v ? 0 : 1;
+  if (valor[AJ_LM_RADIO_FIM] == nv) return;
+  valor[AJ_LM_RADIO_FIM] = nv; gravar();
 }
 // R4: estilo proprio da segunda legenda. -1 / 0 = segue a principal.
 int ajustes_legendas_todas(void) { return valor[AJ_LEG_MOSTRAR] == 1; }
@@ -5017,6 +5145,8 @@ const char *ajustes_tmdb_idioma(void) {
       case IDIOMA_ZHCN: return "zh-CN";
       case IDIOMA_ZHTW: return "zh-TW";
       case IDIOMA_AR: return "ar-SA";
+      case IDIOMA_FIL: return "fil-PH";
+      case IDIOMA_KO: return "ko-KR";
       default:        return "pt-BR";
     }
   }
@@ -5711,6 +5841,7 @@ static _Atomic int spEstado;
 static char spUrl[512];
 static char *spCorpo;
 static int spResultado = -1;      // -1 nada; SelosResultado; 100 sem resposta; 101 endereco invalido
+static uint64_t spSessao;         // o perfil (e a pessoa) que pediu o pacote
 static void *spBaixarFio(void *u) {
   (void)u;
   spCorpo = rede_baixar(spUrl, 20);
@@ -5727,6 +5858,7 @@ static void spAdicionar(const char *url) {
   if (strncmp(t, "http://", 7) && strncmp(t, "https://", 8)) { spResultado = 101; return; }
   snprintf(spUrl, sizeof spUrl, "%s", t);
   spResultado = -1;
+  spSessao = nv_perfil_sessao_ler();
   atomic_store_explicit(&spEstado, 1, memory_order_release);
   if (pthread_create(&spFio, NULL, spBaixarFio, NULL) != 0) {
     spResultado = 100;
@@ -5741,6 +5873,13 @@ static void spRecolher(void) {
   if (spFioVivo && atomic_load_explicit(&spEstado, memory_order_acquire) == 3) {
     pthread_join(spFio, NULL);
     spFioVivo = 0;
+    // Trocou de perfil ou de pessoa enquanto baixava: o pacote nao e de quem esta aqui agora.
+    if (!nv_perfil_sessao_atual(spSessao)) {
+      free(spCorpo); spCorpo = NULL;
+      atomic_store_explicit(&spEstado, 0, memory_order_release);
+      spEspelhar();
+      return;
+    }
     if (!spCorpo || strlen(spCorpo) > 4u * 1024u * 1024u) spResultado = spCorpo ? SELOS_ERR_JSON : 100;
     else spResultado = selospacote_adicionar(spCorpo, spUrl);
     free(spCorpo); spCorpo = NULL;
@@ -5861,11 +6000,38 @@ static const char *urlAddTexto(void) {
 static const char *URL_ALFA =
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.-_?=&%#+~@!,;|";
 
+// PADROES QUE MUDARAM (24/12/2026). Um ajuste e gravado sempre, escolhido ou nao, entao um padrao
+// novo so chega a quem ja usa o app trocando o antigo UMA vez. O valor mora em quatro lugares, e
+// cada um leva a marca de que ja passou: o ajustes.txt, o ajustes-p<N>.txt de cada perfil, a copia
+// deste aparelho na conta (ajustes_device.inc) e a da LegaSync. Trocar so no primeiro nao bastava:
+// a primeira copia feita por uma versao anterior punha o padrao antigo de volta.
+static const struct { const char *marca; int op, antigo, novo; } PADRAO_NOVO[] = {
+  { "fonteEsperaVersaoLocal", AJ_FONTE_PRAZO, 2, 0 },   // 5 s -> Instantaneo: o Play espera so os primeiros instantes da busca
+  { "sairLegacyTubeVersaoLocal", AJ_SAIR_LT, SAIR_PARAR, SAIR_MINI },   // com a pagina que toca, Voltar deixa o video no canto
+};
+#define PADRAO_NOVO_N ((int)(sizeof PADRAO_NOVO / sizeof *PADRAO_NOVO))
+#define PADRAO_NOVO_TODAS ((1u << PADRAO_NOVO_N) - 1)
+// O bit da marca `chave`; 0 quando ela nao e uma delas.
+static unsigned padraoMarca(const char *chave) {
+  for (int i = 0; i < PADRAO_NOVO_N; i++) if (!strcmp(chave, PADRAO_NOVO[i].marca)) return 1u << i;
+  return 0;
+}
+static int padraoNovo(int op, int v, unsigned marcas) {
+  for (int i = 0; i < PADRAO_NOVO_N; i++)
+    if (PADRAO_NOVO[i].op == op && !(marcas & (1u << i)) && v == PADRAO_NOVO[i].antigo) return PADRAO_NOVO[i].novo;
+  return v;
+}
+// Uma copia que vem da conta. O padrao antigo sem a marca nao foi escolha de ninguem: fica o que
+// esta TV tem, seja o padrao novo, seja o que a pessoa escolheu depois da troca (8 s virava
+// Instantaneo ao abrir outro perfil, com a copia dele ainda da versao anterior).
+static int padraoDaCopia(int op, int v, unsigned marcas) { return padraoNovo(op, v, marcas) == v ? v : valor[op]; }
+
 void ajustes_dir(const char *dir) {
   FILE *f;
   char caminho[600], linha[96];
   int viuLingua[3] = { 0, 0, 0 };
   int escalaVersao = 0;
+  unsigned padraoMarcas = 0;
   performanceAutoVersao = vidroOpacVersao = legSyncAudioVersao = fonteTextoVersao = descansoPausaVersao = 0;
   sairCanalVersao = 0;
   descansoPausaLido = -1;
@@ -5971,6 +6137,7 @@ void ajustes_dir(const char *dir) {
     if (!strcmp(chave, "bibliotecaFonteEscolhidaLocal")) { bibliotecaFonteEscolhida = v == 1; continue; }
     if (!strcmp(chave, "texturasEscolhaLocal")) { memoriaEscolhida = v == 1; continue; }
     if (!strcmp(chave, "escalaTextoVersaoLocal")) { escalaVersao = v; continue; }
+    if (padraoMarca(chave)) { if (v >= 1) padraoMarcas |= padraoMarca(chave); continue; }
     if (!strcmp(chave, "vidroOpacVersaoLocal")) { vidroOpacVersao = v; continue; }
     if (!strcmp(chave, "legSyncAudioVersaoLocal")) { legSyncAudioVersao = v; continue; }
     if (!strcmp(chave, "fonteTextoVersaoLocal")) { fonteTextoVersao = v; continue; }
@@ -6088,6 +6255,12 @@ void ajustes_dir(const char *dir) {
     static const int DE_PARA[4] = { 1, 2, 3, 6 };   // 3 s, 5 s, 8 s, Todos
     valor[AJ_FONTE_PRAZO] = prazoAntigo < 4 ? DE_PARA[prazoAntigo] : valorPadrao[AJ_FONTE_PRAZO];
   }
+  for (int i = 0; i < PADRAO_NOVO_N; i++) {
+    const int op = PADRAO_NOVO[i].op, novo = padraoNovo(op, valor[op], padraoMarcas);
+    if (novo == valor[op]) continue;
+    printf("[ajustes] %s: %d (o padrao de antes) -> %d\n", CHAVE[op], valor[op], novo);
+    valor[op] = novo;
+  }
 #ifdef NV_TPK
   if (!viuDtsTpk && (dtsSaidaAntiga >= 0 || dtsModoAntigo >= 0)) {
     valor[AJ_DTS_AC3] = dtsTpkMigrar(dtsModoAntigo, dtsSaidaAntiga);
@@ -6133,7 +6306,7 @@ void ajustes_dir(const char *dir) {
   }
   fclose(f);
   efeitos720Migrar(1);
-  if (escalaVersao < 1) gravar();
+  if (escalaVersao < 1 || padraoMarcas != PADRAO_NOVO_TODAS) gravar();
   // "DINAMICA ESTILIZADA" SAIU (03/10/2026): a base tingida virou o Fundo
   // Frost, que vale para qualquer acento. Quem a tinha abre em Da arte + Frost
   // — a mesma cor viva, o mesmo fundo de um matiz so — e o arquivo e regravado.
@@ -6373,6 +6546,7 @@ static int gravar(void) {
   for (i = 0; i < EX_NFONTES; i++) fprintf(f, " %d", ajustes_nota_fonte(i));
   fprintf(f, "\n");
   fprintf(f, "escalaTextoVersaoLocal 1\n");
+  for (i = 0; i < PADRAO_NOVO_N; i++) fprintf(f, "%s 1\n", PADRAO_NOVO[i].marca);
   fprintf(f, "vidroOpacVersaoLocal %d\n", vidroOpacVersao);
   fprintf(f, "legSyncAudioVersaoLocal %d\n", legSyncAudioVersao);
   fprintf(f, "fonteTextoVersaoLocal %d\n", fonteTextoVersao);
@@ -7315,6 +7489,11 @@ static int somenteDesteAparelho(int op) {
     case AJ_NT_MAL: case AJ_NT_EBERT: case AJ_NT_SCORE:
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL:
     case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
+    case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
+    case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL:
+    case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
+    case AJ_LM_ADDONS: /* a LegacyMusic e so do Android */
+    case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
     default:
@@ -7334,6 +7513,8 @@ static int soNaTv(int op) {
     case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_LT_FORMATO: case AJ_LT_FRACO:   // o decodificador e a memoria sao desta TV
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR:   // Enviar para a TV: cada aparelho decide
+    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:   // a porta e a rede sao desta TV
+    case AJ_DVR_ESPACO: case AJ_DVR_MARGEM:   // DVR: as gravacoes moram neste aparelho
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
     case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS:
     case AJ_MEDIDOR: case AJ_ENVIO_AUTO: case AJ_AVANCADAS: case AJ_ITENS_FILEIRA:
@@ -7420,6 +7601,7 @@ static int perfilGravarVetor(int perfil, const int *v) {
                        anterior && strstr(anterior, "bibliotecaFonteEscolhidaLocal 1\n");
   free(anterior);
   p = (size_t)snprintf(buf, sizeof buf, "bibliotecaFonteEscolhidaLocal %d\n", fonteEscolhida);
+  for (i = 0; i < PADRAO_NOVO_N; i++) p += (size_t)snprintf(buf + p, sizeof buf - p, "%s 1\n", PADRAO_NOVO[i].marca);
   for (i = 0; i < AJ_N; i++) {
     int k;
     if (!dePerfil(i)) continue;
@@ -7441,12 +7623,14 @@ static int perfilLerVetor(int perfil, int *v, char *tem) {
   t = dados_ler(nome);
   if (!t) return 0;
   int focoAntigo = -1;
+  unsigned marcas = 0;
   for (l = t; l && *l; ) {
     char chave[64], *fim = strchr(l, '\n');
     int x, i;
     if (fim) *fim = 0;
     if (sscanf(l, "%63s %d", chave, &x) == 2 && !strcmp(chave, "focusedPosterBackdropTrailerEnabled"))
       focoAntigo = x;
+    else if (sscanf(l, "%63s %d", chave, &x) == 2 && padraoMarca(chave)) marcas |= padraoMarca(chave);
     else if (sscanf(l, "%63s %d", chave, &x) == 2)
       for (i = 0; i < AJ_N; i++) {
         if (!dePerfil(i) || strcmp(CHAVE[i], chave)) continue;
@@ -7461,6 +7645,8 @@ static int perfilLerVetor(int perfil, int *v, char *tem) {
     v[AJ_FOCO_TRAILER] = focoTrailerMigrar(focoAntigo);
     tem[AJ_FOCO_TRAILER] = 1;
   }
+  for (int i = 0; i < PADRAO_NOVO_N; i++)
+    if (tem[PADRAO_NOVO[i].op]) v[PADRAO_NOVO[i].op] = padraoNovo(PADRAO_NOVO[i].op, v[PADRAO_NOVO[i].op], marcas);
   free(t);
   return 1;
 }
@@ -7980,6 +8166,10 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 1;
   if (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) return 1;
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return 1;
+  if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) return 1;
+  if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return 1;   // DVR (dvr.h): so no Android
+  if (op == AJ_LM_ADDONS) return 1;   // a LegacyMusic e so do Android
+  if (AJ_OV(op)) return 1;   // as outras versoes do Nuvio: o que se instala e um APK
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
 #else
   if (op == AJ_TRANSMISSAO_BREVE) return 1;   // step 4: no Android as linhas AJ_CAST_* tomam o lugar
@@ -8098,7 +8288,7 @@ int ajustes_iniciar(void) {
   // linhas), e quem veio da 1.3.9 com o autoplay nascido ligado recebe o
   // reset unico em ajustes_dir() (marca trailer-1310.txt).
   ajIptvLimparForm(); iptvTipoPagina=0; memset(&iptvAlvo,0,sizeof iptvAlvo);
-  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0; eqtela_fechar();
+  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0; ovFolha = 0; eqtela_fechar(); lmaddontela_fechar();
 #ifdef NV_TOUCH_UI
   ajToqueLimpar(); ajToqueCamada(); memset(ajToqueOffset, 0, sizeof ajToqueOffset);
 #endif
@@ -8132,7 +8322,10 @@ int ajustes_iniciar(void) {
   // "Abrir o guia" do cartao da 1.8.0: a linha do guia em Sobre e ajuda e o
   // guia aberto por cima dela (Voltar devolve ao cartao).
   guiaFechar();
-  if (abrirNoGuia) { abrirNoGuia = 0; focarOpcao(AJ_GUIA); guiaAbrir(guiaDaNovidades); guiaDaNovidades = 0; }
+  if (abrirNoGuia) {
+    abrirNoGuia = 0; focarOpcao(AJ_GUIA); guiaAbrir(guiaDaNovidades); guiaDaNovidades = 0;
+    if (guiaNoLegacy) { guiaNoLegacy = 0; guiaIrCapitulo("aj_legacyplus"); }
+  }
   if (uxAbrirOp >= 0) { int op = uxAbrirOp; uxAbrirOp = -1; focarOpcao(op); }
   if (uxVoltarOp >= 0) { int op = uxVoltarOp; uxVoltarOp = -1; focarOpcao(op); }
   uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1;
@@ -8294,7 +8487,8 @@ static void jfAtivar(int op) {
   if (jellyfin_qc_permitido() == 1 && jellyfin_entrar_quick_connect()) return;
   stCampo = AJ_JF_ENTRAR;
   jfUsuario[0] = 0;
-  teclado_abrir_com("Usuário do Jellyfin", "", 64, XT_ALFA_CONTA, NULL);
+  teclado_abrir_com("Usuário do Jellyfin", "", 64, JF_ALFA_SENHA, NULL);   // "Maria Silva", "João": espaco e acentos
+  teclado_aceitar_utf8(1);
 }
 
 // EMBY: o mesmo desenho do Jellyfin, sem Quick Connect (so usuario e senha).
@@ -8350,7 +8544,8 @@ static void emAtivar(int op) {
   if (e == JF_EST_SEM_SERVIDOR || e == JF_EST_VERIFICANDO) return;
   stCampo = AJ_EM_ENTRAR;
   jfUsuario[0] = 0;
-  teclado_abrir_com("Usuário do Emby", "", 64, XT_ALFA_CONTA, NULL);
+  teclado_abrir_com("Usuário do Emby", "", 64, JF_ALFA_SENHA, NULL);
+  teclado_aceitar_utf8(1);
 }
 
 // PLEX: sem teclado. A TV mostra o codigo de 4 letras e a pessoa o digita em
@@ -8642,6 +8837,27 @@ static const char *textoLeitura(int op) {
     return buf;
   }
   if (op == AJ_CAST_NOME) return cast_meu_nome();
+  if (op == AJ_LM_ADDONS) {
+    int lig = 0;
+    if (!lmaddon_resumo(&lig)) return i18n("Nenhum ainda");
+    snprintf(buf, sizeof buf, i18n("%d ligados"), lig);
+    return buf;
+  }
+#ifdef NV_ANDROID
+  if (AJ_OV(op)) return ovValor(op);
+#endif
+  // DVR (nosso, pre-2.1): quantas gravacoes e o espaco que ocupam.
+  if (op == AJ_DVR_GRAVACOES) {
+    DvrItem *v = malloc(sizeof *v * DVR_MAX);
+    int n = v ? dvr_lista(v, DVR_MAX) : 0;
+    char tam[32];
+    free(v);
+    if (!n) return i18n("Nenhuma");
+    dvrn_tamanho(dvr_usado(), tam, sizeof tam);
+    plrui_decimal(tam);
+    snprintf(buf, sizeof buf, i18n(n == 1 ? "%d gravação · %s" : "%d gravações · %s"), n, tam);
+    return buf;
+  }
   // LEGACY ARENA (step 5): contagens de times seguidos, ligas favoritas e lembretes.
   if (op == AJ_ARENA_TIMES) {
     int n = arena_seguidos(NULL, 0);
@@ -9174,6 +9390,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_XTREAM_CONEXOES: return "Conta com limite de conexões";
     case AJ_XTREAM_CONTA: return "O que o servidor Xtream disse da assinatura na última carga do Guia: se está ativa, quando vence e quantas telas estão em uso.";
     case AJ_GUIA_CATEGORIAS: return "Oculto no guia";
+    case AJ_IPTVORG: return "Listas públicas por país, categoria ou idioma, até 6 ao mesmo tempo. Cada uma vira uma conta M3U; as listas grandes mostram só parte dos canais. Os canais são transmissões públicas reunidas pelo projeto iptv-org: a disponibilidade varia e alguns podem não funcionar.";
     case AJ_EPG_MEMORIA: return "Pouca memória: programa atual e próximas 24 horas. Grade completa: programação disponível. Automático adapta ao aparelho. Não altera canais nem cache no disco.";
     case AJ_EPG_PAIS: return "De que país vem a programação dos canais no Guia. Automático escolhe pelo idioma e pelos nomes dos canais (RO:, |RO|…). A grade do próprio provedor Xtream entra sempre que existir.";
     case AJ_FONTE_MANUAL: return "Ao mandar reproduzir, abre a lista de fontes em vez de escolher sozinho. Canal ao vivo não pergunta.";
@@ -9220,6 +9437,9 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_CAST_PERGUNTAR: return "Ligado: mesmo um celular pareado precisa de um OK aqui antes de cada transmissão. Desligado: só a primeira vez pergunta, com o código de 6 dígitos.";
     case AJ_CAST_PARES: return "Os celulares que esta TV aceita sem perguntar e as TVs para onde este aparelho envia. OK num deles tira da lista; na próxima vez ele pede o código de novo. Ficam só neste aparelho.";
     case AJ_CAST_NOME: return "O nome que os outros aparelhos veem ao enviar para cá ou ao receber deste. Vazio usa o nome do aparelho no Android.";
+    case AJ_CEL_MODO: return "Código rápido: o mesmo endereço sempre (dá para salvar no celular) e um PIN novo de 4 dígitos a cada vez. Link de uso único: um endereço aleatório que vale uma vez, por 5 minutos. Desligado: sem QR nem endereço na TV.";
+    case AJ_CEL_PAREADOS: return "Celulares pareados no Enviar para a TV ganham um teclado: o que você digita aparece no campo aberto na TV. Vale em qualquer modo.";
+    case AJ_CEL_PORTA: return "A porta do Código rápido. Troque só se outro app já usa a 8090.";
     case AJ_ARENA_ESCONDER_PLACAR: return "Esconde os placares e lances de gol na Legacy Arena para evitar spoilers. Também pode ser alternado no topo da Arena.";
     case AJ_ARENA_LEMBRETE_SINTONIA: return "Quando um jogo com lembrete começar, sintoniza automaticamente o canal de IPTV casado se nada estiver tocando.";
     case AJ_ARENA_TIMES: return "Os times que você acompanha na Legacy Arena. Eles aparecem em Próximos dos seus times e têm prioridade no destaque.";
@@ -9227,11 +9447,23 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_ARENA_LEMBRETES: return "Os jogos agendados com lembrete ativo na Legacy Arena. OK num deles tira da lista.";
     case AJ_ARENA_ALERTAS: return "Mostra avisos discretos de gols, placares e início de jogos enquanto você navega ou assiste. Respeita o modo Esconder placar.";
     case AJ_LM_DESIGN: return "Escolha entre o visual V1 Clássico (igual ao de sempre) e o V2 Studio (3 visuais do Tocando agora, cores da capa, biblioteca Hi-Res e Meu servidor).";
-    case AJ_LM_SKIN: return "Visual da tela Tocando agora no LegacyMusic Studio: Padrão, Vinil giratório com braço ou Pôster com letra palavra por palavra.";
+    case AJ_LM_SKIN: return "Visual da tela Tocando agora no LegacyMusic Studio: Padrão, Vinil giratório com braço, Pôster com letra palavra por palavra ou Fita com dois carretéis.";
     case AJ_LM_VINIL: return "Escolha entre 16 acabamentos de disco para o visual Vinil do LegacyMusic Studio.";
     case AJ_LM_CORES_CAPA: return "Extrai as cores dominantes da capa do álbum para tingir o destaque, o brilho e o fundo no LegacyMusic Studio.";
     case AJ_LM_AUTOPLAY_ESTILO: return "Familiar prioriza músicas que você já curte e sua biblioteca; Descoberta traz artistas novos parecidos com o seu gosto.";
     case AJ_LM_ROMANIZAR: return "Converte letras em coreano, japonês e cirílico para leitura em alfabeto latino.";
+    case AJ_LM_ESTILO_LETRA: return "Como a linha cantada aparece: Clássico, Subir e brilhar (a linha sobe com um brilho suave) ou Palavra que salta (cada palavra salta quando é cantada).";
+    case AJ_LM_TRADUZIR: return "Quando a letra está em outro idioma, mostra a tradução no idioma do app embaixo de cada linha. Só o texto da letra é enviado ao serviço de tradução.";
+    case AJ_LM_TROCAR_TRAD: return "Com a tradução ligada, a linha traduzida fica grande e a original pequena embaixo.";
+    case AJ_LM_SOM_MEC: return "No visual Hardware, um clique curto nas teclas, o tranco da fita ao tocar e pausar e a agulha descendo no toca-discos. Nunca toca durante um vídeo.";
+    case AJ_LM_SOM_MEC_VOL: return "Volume dos sons mecânicos do visual Hardware, sem mexer no volume da música.";
+    case AJ_DVR_ESPACO: return "Quanto as gravações podem ocupar. No limite a gravação para e nada é apagado sozinho.";
+    case AJ_DVR_MARGEM: return "Minutos a mais antes e depois de cada programa agendado.";
+    case AJ_DVR_GRAVACOES: return "Grave pelo botão Gravar do player ou segurando OK num programa do guia.";
+    case AJ_LM_ADDONS: return "Mais lugares para a LegacyMusic procurar uma música. Eles são perguntados primeiro, na sua ordem. O YouTube Music toca o que eles não têm. O app vem sem nenhum: você adiciona os links em que confia.";
+    case AJ_OV_ESTAVEL: return "O app original, de iqui27, na versão estável. É outro app: fica ao lado deste, com login e ajustes próprios. OK abre o cartão com o que mudou e os botões de instalar, atualizar e abrir.";
+    case AJ_OV_NAMER: return "O prebuild do Namer, com novidades antes da versão estável. É outro app: fica ao lado deste, com login e ajustes próprios. OK abre o cartão com o que mudou e os botões de instalar, atualizar e abrir.";
+    case AJ_LM_MAQUINA: return "A máquina do visual Hardware: toca-fitas, gravador de rolo, toca-discos ou rádio portátil. Os ponteiros, os rolos e o disco andam com a música.";
     case AJ_SAIR_CANAL: return "Voltar num canal: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
     case AJ_SAIR_LT: return "Voltar num vídeo do LegacyTube: o vídeo segue no canto, pergunta, segue só o som (também com o app fechado) ou fecha.";
     case AJ_SAIR_LM: return "Com o app fechado a música continua tocando, pergunta na volta ou para (o de sempre).";
@@ -9603,7 +9835,7 @@ static const char *ajudaOpcaoBase(int op) {
 #endif
     case AJ_MEDIDOR: return "Mostra quadros por segundo, o pior quadro e a memória dentro da ilha do relógio, atualizados a cada 3 s. Mínimo fica na linha da hora, Menor ganha uma segunda linha e Grande abre o painel completo. Quando a ilha mostra um aviso, o medidor se recolhe e volta depois.";
     case AJ_AVISO_LEGAL: return "Aviso legal";
-    case AJ_GUIA: return "O que o Nuvio faz, em 12 capítulos. Cada recurso diz onde fica e tem um atalho para ele.";
+    case AJ_GUIA: return "O que o Nuvio faz, em 13 capítulos. Cada recurso diz onde fica e tem um atalho para ele.";
     case AJ_DICASCONTROLE: return "Dicas do controle";
     case AJ_NOVIDADES20: return "O tour do que mudou na 2.0, capítulo por capítulo, com o que vale neste aparelho. Abre do começo.";
     case AJ_APOIAR: return "Se o Nuvio te ajuda e você quiser apoiar quem faz o app, aponte a câmera do celular para um dos códigos. É opcional: nada muda no app.";
@@ -9660,6 +9892,9 @@ static const char *ajudaOpcaoBase(int op) {
 static const char *ajudaOpcao(int op) {
   const char *base = ajudaOpcaoBase(op);
   static char b[2048];
+  // Sair da conta desliga tambem o Google Drive (legasync_esquecer). Com ele
+  // ligado, a linha diz isso entre o primeiro OK e o segundo.
+  if (op == AJ_SAIR && sairArmado == op && legadrive_ligado()) return AJ_DRIVE_PARA_AQUI;
   // O endereco da pagina vai junto da ajuda, ao vivo (muda com o IP da TV).
   if (op == AJ_LOG_REDE && logrede_url()[0]) {
     snprintf(b, sizeof b, "%s\n%s", i18n(base), logrede_url());
@@ -9712,6 +9947,8 @@ static const char *efeitoOpcao(int op) {
       default: return NULL;
     }
   }
+  if (AJ_OV(op))
+    return "Estas versões nunca avisam sozinhas: a página delas no GitHub só é consultada quando esta linha está na tela.";
   if (op == AJ_ICONE_APP)
 #ifdef NV_ANDROID
     return "Também troca o ícone e o banner na tela inicial da TV quando você sai do app. O launcher pode levar alguns segundos para atualizar e pode mudar o app de lugar na lista.";
@@ -11336,6 +11573,84 @@ static void ltfAbrir(int op);
 static const char *uxCaminho(int op);
 static const char *uxBloco(int op);
 static void eventoTela(const SDL_Event *e);
+// SAIR DA CONTA. O que era da pessoa, depois de a sessao sair do disco.
+static void sairLimpar(void) {
+  legasync_esquecer();   // antes de qualquer arquivo sair do disco (legasync.h); desliga tambem o Google Drive
+  traktauth_esquecer();
+  simklauth_esquecer();
+  simkl_esquecer();
+  // A ordem e o liga/desliga das fileiras sao da home de QUEM SAIU, como a
+  // ordem que vem da conta (ver catordem_esquecer). Sem isto, a proxima
+  // pessoa herda a home montada pela anterior.
+  fil_esquecer();
+  // As listas FIXADAS tambem sao da conta que saiu: uma lista do Trakt
+  // presa na Biblioteca continuaria ali, com o nome de quem foi embora, e
+  // a fileira dela na home tentaria buscar itens com o token novo.
+  lst_esquecer_conta();
+  // A sessao sozinha nao basta: addons, Trakt, perfil e progresso ficariam
+  // para a proxima pessoa. Ver o cabecalho de sync_esquecer_usuario.
+  sync_esquecer_usuario();
+}
+// O app pode morrer no meio disso (a TV sem energia, o Android fechando): sem
+// sessao e com as listas ainda no disco, a proxima pessoa ficava com elas, e a
+// LegaSync dela as mandava para a conta dela. A marca fica no disco ate o fim, e a
+// abertura seguinte termina o que faltou.
+#define AJ_SAINDO "saindo.txt"
+static void sairDaConta(void) {
+  dados_gravar(AJ_SAINDO, "1\n");
+  sessao_sair();
+  sairLimpar();
+  dados_apagar(AJ_SAINDO);
+}
+void ajustes_sair_retomar(void) {
+  char *t = dados_ler(AJ_SAINDO);
+  if (!t) return;
+  free(t);
+  dados_apagar(AJ_SAINDO);       // primeiro: uma limpeza que falhe nao se repete a cada abertura
+  if (sessao_logada()) return;   // morreu antes de a sessao sair: ninguem saiu
+  printf("[ajustes] sair da conta tinha ficado no meio: terminando a limpeza\n");
+  fflush(stdout);
+  sairLimpar();
+}
+// OUTRA PESSOA ENTROU (contadona.h): o que "Sair da conta" tira, e tambem o que ele deixa
+// nesta TV a espera de quem saiu.
+static void outraLimpar(void) {
+  DvrItem *g = malloc(sizeof *g * DVR_MAX);
+  int n = g ? dvr_lista(g, DVR_MAX) : 0;
+  // Uma gravacao agendada, ou a que esta no ar, usa os canais e o login de quem saiu (ou, com
+  // o mesmo numero de conta, a assinatura de quem entrou). O que ja foi gravado fica.
+  while (n--) { dvr_cancelar(g[n].id); dvr_parar(g[n].id); }
+  free(g);
+  lmus_parar();   // a fila seguia tocando, e cada musica entrava no historico de quem entrou
+  lmus_listas_esquecer();
+  legacytube_slots_esquecer();
+  sairLimpar();
+  lgd_esquecer_youtube();
+  ytconta_esquecer();
+  arena_apisports_definir_chave("");
+  discord_recarregar();   // antes de o arquivo sair: um token renovado agora nao o traz de volta
+  contadona_apagar_arquivos();
+  // Quem guarda na memoria o que tinha lido, pelo numero do perfil, rele.
+  fanartCarregar(); animeskipCarregar(); seekrCarregar(); debCarregar();   // as chaves digitadas
+  reacao_recarregar();
+  lmpv_recarregar();
+  lmstudio_lib_recarregar();
+  tbburn_recarregar();
+  audioext_addons_recarregar();
+  audioext_match_recarregar();
+  enquete_recarregar();
+  cast_tv_esquecer();
+  selospacote_recarregar();
+  perfis_carregar_ativo();   // voltou ao perfil 1: fileiras, fontes, legendas, audio e arte vao junto
+  legasync_apagar_arquivos();
+  registro_esquecer();
+}
+int ajustes_conta_entrou(void) {
+  int outra = contadona_entrou(sessao_logada() ? sessao_usuario() : "", outraLimpar);
+  if (outra) { printf("[ajustes] outra pessoa entrou: as coisas de quem usava esta TV sairam daqui\n"); fflush(stdout); }
+  return outra;
+}
+
 void ajustes_evento(const SDL_Event *e) {
   pediuRelogio = 0;
 #ifdef NV_TOUCH_UI
@@ -11344,6 +11659,12 @@ void ajustes_evento(const SDL_Event *e) {
   // O Equalizador (eqtela.h) por cima de tudo: tem a propria escala e os
   // proprios alvos de ponteiro.
   if (eqtela_aberta()) { eqtela_evento(e); return; }
+  // Os addons de musica (lmaddontela.h): a mesma regra; o teclado, na escala dos Ajustes.
+  if (lmaddontela_aberta()) {
+    if (teclado_aberto()) { AJ_ESCALA_INI(); teclado_evento(e); AJ_ESCALA_FIM(); }
+    else lmaddontela_evento(e);
+    return;
+  }
   AJ_ESCALA_INI();
   if (guiaAberto) { guiaEvento(e); AJ_ESCALA_FIM(); return; }
   if (apoioAberto) { apoioEvento(e); AJ_ESCALA_FIM(); return; }
@@ -11427,6 +11748,9 @@ static void eventoTela(const SDL_Event *e) {
   if (riscoFolha) { riscoFolhaEvento(k); return; }
   if (desconFolha) { desconFolhaEvento(k); return; }
   if (gcFolha) { gcFolhaEvento(k); return; }
+#ifdef NV_ANDROID
+  if (ovFolha) { ovEvento(k); return; }
+#endif
   if (hcAberta) { hcEvento(k); return; }
   if (capFolha) { capFolhaEvento(k); return; }
   if (ltfFolha) { ltfEvento(k); return; }
@@ -11467,7 +11791,7 @@ static void eventoTela(const SDL_Event *e) {
     if(ajIptvAdicionar(focoOp)) { ajIptvNovaAbrir(focoOp);return; }
     if(focoOp==AJ_IPTV_NOME) {
       stCampo=AJ_IPTV_NOME;
-      teclado_abrir_com("Nome da conta","",95,CUR_ALFA_URL,iptvForm.nova?iptvForm.nome:ajIptvNome(iptv_conta_indice()));
+      teclado_abrir_com("Nome da conta","",95,TECLADO_ALFA_TUDO,iptvForm.nova?iptvForm.nome:ajIptvNome(iptv_conta_indice()));
       teclado_permitir_vazio(iptvForm.nova);
       teclado_aceitar_utf8(1);return;
     }
@@ -11685,7 +12009,12 @@ static void eventoTela(const SDL_Event *e) {
     // HUB LEGACY+: o painel "Addons de canais" do guia (abre o guia nele) e o
     // atalho para as contas de TV ao vivo (a linha da categoria TV ao vivo).
     if (focoOp == AJ_LIVETV_ADDONS) { guia_pedir_addons(); pediuTela = AJ_TELA_GUIA_TV; return; }
+    if (focoOp == AJ_LM_ADDONS) { lmaddontela_abrir(); return; }
+#ifdef NV_ANDROID
+    if (AJ_OV(focoOp)) { ovAbrir(focoOp); return; }
+#endif
     if (focoOp == AJ_EQ) { eqtela_abrir(); return; }   // a tela do Equalizador (eqtela.h)
+    if (focoOp == AJ_DVR_GRAVACOES) { dvrui_abrir(); return; }   // DVR (nosso, pre-2.1): a lista
     if (focoOp == AJ_CAST_PARES) { cpfAbrir(); return; }   // Enviar para a TV: a folha dos pareados
     if (focoOp == AJ_ARENA_LIGAS) { arfAbrir(1); return; }
     if (focoOp == AJ_ARENA_TIMES) { arfAbrir(2); return; }
@@ -11705,7 +12034,7 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp == AJ_CAST_NOME) {
       stCampo = focoOp;
       teclado_abrir_com("Nome deste aparelho", "Como os outros aparelhos veem este. Vazio usa o nome do Android.",
-                        CP_NOME_N - 1, NULL, cast_meu_nome());
+                        CP_NOME_N - 1, TECLADO_ALFA_NOME, cast_meu_nome());
       teclado_aceitar_utf8(1);
       return;
     }
@@ -11743,21 +12072,7 @@ static void eventoTela(const SDL_Event *e) {
       // Sair apaga a sessao do disco. Chega aqui so no SEGUNDO OK (ver
       // pedeConfirmacao, acima): o primeiro arma e a linha diz o que o
       // proximo faz; qualquer movimento desarma (focar).
-      sessao_sair();
-      traktauth_esquecer();
-      simklauth_esquecer();
-      simkl_esquecer();
-      // A ordem e o liga/desliga das fileiras sao da home de QUEM SAIU, como a
-      // ordem que vem da conta (ver catordem_esquecer). Sem isto, a proxima
-      // pessoa herda a home montada pela anterior.
-      fil_esquecer();
-      // As listas FIXADAS tambem sao da conta que saiu: uma lista do Trakt
-      // presa na Biblioteca continuaria ali, com o nome de quem foi embora, e
-      // a fileira dela na home tentaria buscar itens com o token novo.
-      lst_esquecer_conta();
-      // A sessao sozinha nao basta: addons, Trakt, perfil e progresso ficariam
-      // para a proxima pessoa. Ver o cabecalho de sync_esquecer_usuario.
-      sync_esquecer_usuario();
+      sairDaConta();
       sair = 1;   // volta para a home, que cai no login no proximo quadro
     }
   }
@@ -11797,6 +12112,10 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   // Ajustes, como o OK em "Atualizar o aplicativo" ja fazia.
   if (atualizacao_busca_achou() && !atualizacao_aberta()) atualizacao_abrir();
   if (teclado_aberto() && !pessoas_aberto()) teclado_atualizar(dt, agora);
+  if (!pessoas_aberto()) lmaddontela_atualizar();   // le o teclado dela antes de todos
+#ifdef NV_ANDROID
+  ovPasso(dt, agora);
+#endif
   // O resultado e CONSUMIDO NA LEITURA (ver teclado.h): ler duas vezes daria
   // TECLADO_NADA na segunda, e por isso a gravacao acontece aqui, uma vez.
   // COM A MODAL DE PESSOAS ABERTA O TECLADO E DELA: ler aqui consumiria o
@@ -11863,13 +12182,17 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       else if ((stCampo == AJ_JF_ENTRAR || stCampo == AJ_EM_ENTRAR) && !jfUsuario[0] && teclado_texto()[0]) {
         // Username typed: the password modal opens next, masked. The keyboard
         // buffer is wiped as soon as each value is handed over.
-        snprintf(jfUsuario, sizeof jfUsuario, "%s", teclado_texto());
+        teclado_texto_aparado(jfUsuario, sizeof jfUsuario);   // Android's keyboard leaves a space at the end
         teclado_esquecer();
-        teclado_abrir_com(stCampo == AJ_EM_ENTRAR ? "Senha do Emby" : "Senha do Jellyfin", "", 128,
-                          JF_ALFA_SENHA, NULL);
-        teclado_tipo(TECLADO_TIPO_SENHA);
-        teclado_mascarar(1);
-        r = TECLADO_NADA;   // stay on this field: next result is the password
+        if (jfUsuario[0]) {
+          teclado_abrir_com(stCampo == AJ_EM_ENTRAR ? "Senha do Emby" : "Senha do Jellyfin", "", 128,
+                            JF_ALFA_SENHA, NULL);
+          teclado_tipo(TECLADO_TIPO_SENHA);
+          teclado_mascarar(1);
+          teclado_aceitar_utf8(1);
+          teclado_permitir_vazio(1);   // a home server may have users without a password
+          r = TECLADO_NADA;   // stay on this field: next result is the password
+        }
       } else if ((stCampo == AJ_JF_ENTRAR || stCampo == AJ_EM_ENTRAR) && jfUsuario[0]) {
         char senha[160];
         snprintf(senha, sizeof senha, "%s", teclado_texto());
@@ -11998,7 +12321,7 @@ static int nValores(int op) {
 #endif
     return n + (legfontes_selecionada(ajFonteSlot(op)) >= 0);
   }
-  if(op==AJ_GUIA_CATEGORIAS)return uxNCategorias>0?uxNCategorias:1;
+  if(uxMulti(op))return uxNCategorias>0?uxNCategorias:1;
   if(ajIptvGerenciador(op)) { int n=ajIptvQuantos(ajIptvTipo(op));return (n?n:1)+1; }
   if(op==AJ_IPTV_CONTA){int n=iptv_contas(NULL,0);return n>0?n:1;}
   if (op == AJ_LEG_LINGUA || op == AJ_LEG_LINGUA2 || op == AJ_AUD_LINGUA || op == AJ_AUD_LINGUA2) return nLingua > 0 ? nLingua : 1;
@@ -12023,7 +12346,7 @@ static int nValores(int op) {
 static const char *textoValor(int op) {
   if (ajFonte(op)) return ajFonteNome(op, ajFonteAtual(op));
   if (op == AJ_FONTE_AUTO && ajustes_fonte_prioridade() == 3) return i18n("Primeira da lista");
-  if(op==AJ_GUIA_CATEGORIAS)return i18n("Abrir");
+  if(uxMulti(op))return i18n("Abrir");
   if (op == AJ_CAPITULOS) return capTiposTexto(valor[op]);
   if (op == AJ_LT_SB_CATS) return ltfSbResumo();
   // Receber transmissoes: mostra o estado efetivo + IP local da TV (para conectar por IP se o roteador bloquear broadcast).
@@ -12611,6 +12934,7 @@ static AjPreview familiaPreviaOpcao(int op) {
       return AJPV_CONTA;
     case AJ_SALVOS_DEST: case AJ_TRAKT: case AJ_SIMKL: case AJ_DISCORD: case AJ_HIST_CONTA: case AJ_SOCIAL:
       return AJPV_RASTREIO;
+    case AJ_OV_ESTAVEL: case AJ_OV_NAMER:
     case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_ENVIAR_LOG: case AJ_GUIA: case AJ_NOVIDADES20: case AJ_DICASCONTROLE: case AJ_APOIAR:
     case AJ_ENVIO_AUTO: case AJ_VER_REGISTRO: case AJ_LOG_REDE: case AJ_UPDATE_NOTIFICATIONS:
 #ifdef NV_ANDROID
@@ -12663,6 +12987,7 @@ static AjPreview familiaPreviaOpcao(int op) {
 #include "ajustes_ux_ltfeed_desenho.inc"
 #include "ajustes_ux_cast_desenho.inc"
 #include "ajustes_ux_arena_desenho.inc"
+#include "ajustes_ux_outraver_desenho.inc"
 
 #ifdef AJUSTES_TESTE
 void teclado_teste_texto(const char *t);
@@ -12676,6 +13001,11 @@ void ajustes_desenhar(Uint32 agora) {
 #ifdef NV_TOUCH_UI
   ajToqueCamada();
 #endif
+  if (lmaddontela_aberta()) {   // tela cheia e opaca, como o Equalizador
+    lmaddontela_desenhar(agora);
+    if (teclado_aberto()) { AJ_ESCALA_INI(); teclado_desenhar(agora); AJ_ESCALA_FIM(); }
+    return;
+  }
   if (eqtela_aberta()) { eqtela_desenhar(agora); return; }   // tela cheia e opaca: os Ajustes nem desenham
   AJ_ESCALA_INI();
   ajDesenharTudo(agora);
@@ -12707,6 +13037,9 @@ static void ajDesenharTudo(Uint32 agora) {
     ESCALA_REAL_INI(); desenhaFileiras(); ESCALA_REAL_FIM(); }
   if (riscoFolha) desenhaRiscoFolha();
   if (gcFolha) desenhaContasGoogle();
+#ifdef NV_ANDROID
+  if (ovFolha) desenhaOutraVersao();
+#endif
   if (desconFolha) desenhaDesconFolha();
   if (pfTela) pfDesenhar();
   else pfFaixaEdicao();
@@ -12763,8 +13096,8 @@ int ajustes_relogio_cabe(void) {
 
 int ajustes_relogio_navegavel(void) {
   DisEstado da = discord_estado();
-  return ajustes_relogio_cabe() && !filAberta && !frAberta && !capFolha && !ltfFolha && !cpfAberta && !arfModo && !uxEditor &&
-         !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha && !gcFolha &&
+  return ajustes_relogio_cabe() && !lmaddontela_aberta() && !eqtela_aberta() && !filAberta && !frAberta && !capFolha && !ltfFolha && !cpfAberta && !arfModo && !uxEditor &&
+         !guiaAberto && !apoioAberto && !riscoFolha && !desconFolha && !gcFolha && !ovFolha &&
          da != DIS_PEDINDO && da != DIS_AGUARDANDO && da != DIS_ERRO;
 }
 
@@ -12936,7 +13269,7 @@ int ajustes_teste_quadro(const char *id) {
   uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1;
   memset(maisAberto, 0, sizeof maisAberto);
   scrollY = velY = 0; paginaA = 1;
-  filAberta = 0; riscoFolha = 0; desconFolha = 0; gcFolha = 0; apoioAberto = 0; cpfAberta = 0; arfModo = 0;
+  filAberta = 0; riscoFolha = 0; desconFolha = 0; gcFolha = 0; ovFolha = 0; apoioAberto = 0; cpfAberta = 0; arfModo = 0;
   focarSecao(0); focoIndice = 1;
   ajArteFundoN = 12; ajMemFixa = 0; ajQuadroAddons = 0; ajQuadroPlugins = 0; ajVinculoTeste = 0;
   if (teclado_aberto()) { SDL_Event e = { 0 }; e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_ESCAPE; teclado_evento(&e); }
@@ -13240,6 +13573,8 @@ static int lsFicaNaTv(int op) {
     case AJ_ICONE_APP: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_LT_FORMATO: case AJ_LT_FRACO:
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR:   // a TV recebe, o celular nao: nunca viajam
+    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
+    case AJ_DVR_ESPACO: case AJ_DVR_MARGEM:   // DVR: o disco e deste aparelho
     case AJ_LEG1_ATRASO: case AJ_LEG2_ATRASO:   // o atraso e do titulo que tocava
       return 1;
     default:
@@ -13256,10 +13591,11 @@ static int lsLeva(int op) {
 void ajustes_legasync_espelhar(void) { ajLegendaEspelhar(); }
 
 char *ajustes_legasync_texto(void) {
-  size_t cap = (size_t)AJ_N * 64 + 16, w = 0;
-  char *s = malloc(cap);
+  size_t cap = (size_t)(AJ_N + PADRAO_NOVO_N) * 64 + 16, w = 0;
+  char *s = edPerfil ? NULL : malloc(cap);   // em edicao, valor[] e de outro perfil
   if (!s) return NULL;
   s[0] = 0;
+  for (int i = 0; i < PADRAO_NOVO_N; i++) w += (size_t)snprintf(s + w, cap - w, "%s 1\n", PADRAO_NOVO[i].marca);
   for (int op = 0; op < AJ_N && w < cap; op++) {
     if (!lsLeva(op)) continue;
     w += (size_t)snprintf(s + w, cap - w, "%s %d\n", CHAVE[op], valor[op]);
@@ -13267,15 +13603,31 @@ char *ajustes_legasync_texto(void) {
   return s;
 }
 
+void ajustes_legasync_impressoes(unsigned long long *chaves, unsigned long long *doPerfil) {
+  *chaves = *doPerfil = 0;
+  for (int i = 0; i < PADRAO_NOVO_N; i++) *chaves = legasync_hash(*chaves, PADRAO_NOVO[i].marca);
+  for (int op = 0; op < AJ_N; op++) {
+    char v[16];
+    if (!lsLeva(op)) continue;
+    *chaves = legasync_hash(*chaves, CHAVE[op]);
+    if (soNaTv(op)) continue;
+    snprintf(v, sizeof v, "%d", valor[op]);
+    *doPerfil = legasync_hash(legasync_hash(*doPerfil, CHAVE[op]), v);
+  }
+}
+
 int ajustes_legasync_aplicar(const char *txt) {
   int mudou = 0, fonteUi = 0;
+  unsigned marcas = 0;
   if (!txt || edPerfil) return 0;
+  for (int i = 0; i < PADRAO_NOVO_N; i++) if (strstr(txt, PADRAO_NOVO[i].marca)) marcas |= 1u << i;
   for (const char *l = txt; l && *l;) {
     char chave[96];
     int v, op;
     const char *f = strchr(l, '\n');
     if (sscanf(l, "%95s %d", chave, &v) == 2) {
       for (op = 0; op < AJ_N; op++) if (CHAVE[op] && !strcmp(CHAVE[op], chave)) break;
+      if (op < AJ_N) v = padraoDaCopia(op, v, marcas);
       if (op < AJ_N && lsLeva(op) && !(ajFonte(op) && (v < 0 || v >= ajFonteBase(op))) && limita(op, v) == v &&
           valor[op] != v) {
         if (ajLegendaPrincipal(op)) { if (ajLegendaDefinir(op, v)) mudou++; }

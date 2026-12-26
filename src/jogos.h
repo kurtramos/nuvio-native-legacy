@@ -105,6 +105,13 @@ typedef struct {
 // So para "Melhores primeiro"; pula links de resolver/debrid; teto de 24 por
 // lista de links. jogos_links_sondar_zerar: nova abertura do painel, novo teto.
 void jogos_links_sondar(int id);
+// A URL do link (entrada, posicao) ja lido (para achar qual linha toca). 1 = achou.
+int  jogos_link_url(int entrada, int link, char *url, size_t n);
+// A linha (entrada, posicao) de uma fonte que o player recebeu de
+// jogos_links_fontes (pela URL exata daquele momento). 1 = achou.
+int  jogos_fonte_origem(const char *url, int *entrada, unsigned long long *assinatura);
+// A assinatura (nome + descricao) do link (entrada, posicao) de agora; 0 = nao ha.
+unsigned long long jogos_link_assinatura(int entrada, int link);
 void jogos_links_sondar_zerar(void);
 
 // Pede (em fundo, um fio por entrada) os links das entradas do jogo `id` que
@@ -120,6 +127,12 @@ int  jogos_linhas(int id, JgLinha *out, int max);
 // quantos; 0 quando o link ja nao existe (lista refeita).
 struct Stream;
 int  jogos_links_fontes(int entrada, int link, struct Stream **out, int *escolhida);
+// O mesmo, com a ORDEM DA TELA (item 26 do dono: o pulo automatico seguia a
+// ordem dos addons, nao "Melhores primeiro"): os pares (ordEnt[i], ordLnk[i])
+// vem primeiro nessa ordem, o resto depois na ordem de sempre. nOrd = 0 ou a
+// escolhida fora da lista: igual a jogos_links_fontes.
+int  jogos_links_fontes_ordem(int entrada, int link, const int *ordEnt, const int *ordLnk, int nOrd,
+                              struct Stream **out, int *escolhida);
 
 // --- puro, exposto para teste ---------------------------------------------
 // Minusculas ASCII, acento latino vira a letra, emoji e pontuacao viram

@@ -405,7 +405,7 @@ static void desenhaAmigos(const TgDados *d, GfxRect card, float a, Uint32 agora)
     if (g->agora) svd_ponto_vivo(av.x + av.w - 8.0f, av.y + av.h - 8.0f, 14.0f, 3.0f, a, agora);
     snprintf(ep, sizeof ep, i18n("T%dE%d"), g->temporada, g->episodio);
     le = txt_linha(TXT_G20B, ep, 243, 242, 239, 255);
-    ln = txt_linha_corta(TXT_ILHA_NOME, g->nome, 243, 242, 239, 255, w - TG_LIN_AV - 16.0f - (float)le.w - 20.0f);
+    ln = txt_linha_corta_cru(TXT_ILHA_NOME, g->nome, 243, 242, 239, 255, w - TG_LIN_AV - 16.0f - (float)le.w - 20.0f);
     ls = txt_linha_corta(TXT_ILHA_HORA, st, 243, 242, 239, 255, w - TG_LIN_AV - 16.0f);
     { float bloco = (float)ln.h + (st[0] ? 2.0f + (float)ls.h : 0.0f);
       float ty = y + (TG_LIN_H - bloco) * 0.5f;

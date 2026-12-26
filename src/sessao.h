@@ -119,6 +119,11 @@ void sessao_sair(void);
 // quem leva 401 com um token que outro fio ja trocou so repete com o novo, e
 // quem chega durante uma renovacao espera o resultado dela.
 char *sessao_rpc(const char *funcao, const char *corpoJson, int *status);
+// A mesma chamada PRESA A UMA PESSOA: `usuario` e o sessao_usuario() de quando o
+// pedido nasceu. Com outra pessoa na conta ele nao sai (NULL, status 0), e a
+// repeticao depois de um 401 tambem nao. E o que usa quem guarda dado de alguem
+// para mandar depois (a fila de contapend.c).
+char *sessao_rpc_de(const char *usuario, const char *funcao, const char *corpoJson, int *status);
 
 // Mesma coisa para /functions/v1/<nome>.
 char *sessao_funcao(const char *nome, const char *corpoJson, int *status);

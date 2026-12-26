@@ -2783,6 +2783,11 @@ void video_bombear(void) {
   }
   if (prontoLoad && pos > 0.5) reconIniciou = 1;
   if (prontoLoad && reconBuscarMs < 0) nv_recon_progresso(&recon, pos);
+  { static Uint32 correDesde;   // ha quanto tempo a imagem corre sem parar
+    Uint32 ag = SDL_GetTicks();
+    if (!prontoLoad || !tocando || bufferando || reconBuscarMs >= 0) correDesde = 0;
+    else if (!correDesde) correDesde = ag ? ag : 1u;
+    else nv_recon_tocou(&recon, ag - correDesde); }
   // O seek do recarregar sai com o player ja tocando.
   if (reconBuscarMs >= 0 && prontoLoad &&
       (video_retomada_inicial_estado() != 0 || tocando || reconPausado)) {
@@ -3109,6 +3114,7 @@ int  video_terminou(void) { return terminou; }
 // Foco de audio perdido = pausa (NvPlayer); nao ha "outro app com o video".
 int  video_conflito_recurso(void) { return conflito; }
 const char *video_erro_texto(void) { return falhou ? erroTxt : ""; }
+int  video_erro_codigo(void) { return falhou || recon.pendente ? reconErroCod : 0; }
 int video_erro_decoder_codigo(void) { return falhou && reconErroVideo ? reconErroCod : 0; }
 // O Media3 nao da o sinal de decoder anunciado: valem os neutros do .tpk.
 int  video_decoder_anunciou(void) { return 1; }

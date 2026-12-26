@@ -124,19 +124,25 @@ int fonteauto_pode_decidir(const FonteautoParcial *p) {
   // Um addon que ainda nao respondeu pode trazer um grupo melhor (o permitido):
   // espera por ele ate o prazo.
   if (p->grupo && p->pendenteGrupoMin < p->grupo[c]) return 0;
-  if (p->instantaneo) return 1;
   // ORDEM ESTRITA: a escolha sai assim que o add-on mais cedo na ordem que ja
   // tem fonte valida respondeu, sem esperar os de depois. So falta esperar um
   // add-on que esta ANTES na ordem (ou, se a candidata nao esta na ordem, um
-  // add-on da ordem). Fonte acima do teto espera o prazo, como em PRIMEIRA.
+  // add-on da ordem), tambem no instantaneo: a ordem foi a pessoa que montou.
+  // Fonte acima do teto espera o prazo, como em PRIMEIRA.
   if (p->ordemUso == FR_ORDEM_ESTRITA && p->rank) {
     int rc = p->rank[c];
-    if (p->pendenteRankMin <= rc && p->pendenteRankMin < FR_ORDEM_SEM) return 0;
-    if (rc < FR_ORDEM_SEM) return !(p->acimaTeto && p->acimaTeto[c]);
+    if (p->pendenteRankMin < rc && p->pendenteRankMin < FR_ORDEM_SEM) return 0;
+    if (!p->instantaneo) {
+      if (p->pendenteRankMin == rc && rc < FR_ORDEM_SEM) return 0;
+      if (rc < FR_ORDEM_SEM) return !(p->acimaTeto && p->acimaTeto[c]);
+    }
   }
-  if (p->modo == FONTEAUTO_PRIMEIRA) {
-    if (p->pendenteAntes && p->addon && p->pendenteAntes(p->addon[c], p->u)) return 0;
-    return !(p->acimaTeto && p->acimaTeto[c]);
-  }
+  // PRIMEIRA DA LISTA: um add-on que vem ANTES ainda pode responder. A ordem tambem foi a pessoa
+  // que montou, entao o instantaneo a respeita, ate o prazo de cima. Quem esta na ordem estrita ja
+  // foi decidido por ela.
+  if (p->modo == FONTEAUTO_PRIMEIRA && !(p->ordemUso == FR_ORDEM_ESTRITA && p->rank && p->rank[c] < FR_ORDEM_SEM) &&
+      p->pendenteAntes && p->addon && p->pendenteAntes(p->addon[c], p->u)) return 0;
+  if (p->instantaneo) return 1;
+  if (p->modo == FONTEAUTO_PRIMEIRA) return !(p->acimaTeto && p->acimaTeto[c]);
   return p->boa && p->boa[c];
 }

@@ -1,14 +1,17 @@
 // Ver lmusica.h.
 #include "lmusica.h"
 #include "ajustes.h"
+#include "lmaddon.h"
 #include "lmparavoce.h"
 #include "som.h"
 #include "idioma.h"
 #include "ilha.h"
 #include "js.h"
 #include "ltbib.h"
+#include "perfis.h"
 #include "player.h"
 #include "rede.h"
+#include "sessao.h"
 #include "trailer.h"
 #include "video.h"
 #include <SDL2/SDL.h>
@@ -149,19 +152,37 @@ int lmus_lista_itens(int lista, LtItem *out, int max) {
   return n;
 }
 const char *lmus_lista_arg(int lista) { return lista >= 0 && lista < LM_LISTAS ? listas[lista].arg : ""; }
+void lmus_listas_esquecer(void) {
+  pthread_mutex_lock(&trava);
+  for (int i = 0; i <= L_CONT; i++) {
+    listas[i].geracao++;   // o que ainda vem da rede nao entra
+    listas[i].n = 0; listas[i].estado = LT_PARADO; listas[i].acao[0] = listas[i].arg[0] = 0;
+  }
+  pthread_mutex_unlock(&trava);
+}
 
 // --- fila -----------------------------------------------------------------------------
 static LtItem fila[LM_FILA_MAX];
 static int nFila, ordem[LM_FILA_MAX], pos, aleat, repet, estado, falhas, radioPend;
 static char radioId[24];
 static unsigned semente = 2463534242u;
-// CONTINUACAO AUTOMATICA: com a ultima da fila tocando (repetir desligado), o
+// CONTINUACAO AUTOMATICA (Reproducao automatica, ajustes_lm_radio_fim): com a
+// ultima da fila tocando, o
 // radio dela e pedido em fundo; quando chega, as musicas novas entram no fim
 // da fila e a reproducao segue sem parar. `contDe` = a semente ja pedida (uma
 // vez por musica, inclusive quando falha); `contEsperando` = a fila acabou
 // antes de a continuacao chegar; `contAviso` = a posicao da primeira musica
 // acrescentada (o aviso sai quando ela comeca).
+// INDEPENDENTE DO REPETIR (Studio 2): "Repetir tudo" nao desliga nem esconde a
+// continuacao. Com as duas ligadas, as musicas parecidas seguem entrando no fim
+// da fila; a fila so volta ao comeco quando nada mais vem (reproducao
+// automatica desligada, faixa local ou do servidor, a continuacao falhou ou nao
+// trouxe nenhuma nova). "Repetir uma" repete a faixa e nada termina. So o
+// controle da Reproducao automatica a desliga.
 static int contPend, contEsperando, contAviso = -1;
+// A musica de um addon nao tem id do YouTube: o radio e a continuacao dela
+// esperam o par no YouTube Music (lmaddon_yt).
+static int radioYt, contYt;
 static char contDe[24];
 // As tocadas nesta sessao do app (as ultimas LM_TOCADAS): a continuacao evita
 // repeti-las enquanto houver outras.
@@ -179,7 +200,7 @@ static int jaTocada(const char *id) {
   for (int i = 0; i < nTocadas; i++) if (!strcmp(tocadas[i], id)) return 1;
   return 0;
 }
-static void contEsquecer(void) { contPend = contEsperando = 0; contAviso = -1; contDe[0] = 0; }
+static void contEsquecer(void) { contPend = contEsperando = contYt = 0; contAviso = -1; contDe[0] = 0; }
 
 static int atualIdx(void) { return nFila > 0 && pos >= 0 && pos < nFila ? ordem[pos] : -1; }
 
@@ -214,8 +235,8 @@ static void refazerOrdem(int ci, int fixa) {
 // comecar sem esperar o YouTube.
 typedef struct {
   int ger, pronto, falhou;
-  char id[64];
-  char url[2048], ua[400], titulo[200], canal[100], capa[600], erro[200], codec[16], origem[96];
+  char id[64], fonte[16];
+  char url[LMA_URL_MAX], ua[400], titulo[200], canal[100], capa[600], erro[200], codec[16], origem[96];
   long dur;
   int kbps, bits, hz;
   double iniSeg, fimSeg;
@@ -231,79 +252,132 @@ static LmusHistExt histExt;
 void lmus_definir_resolvedor_externo(LmusResolvedorExt fn) { resolvedorExt = fn; }
 void lmus_definir_hist_externo(LmusHistExt fn) { histExt = fn; }
 
-typedef struct { int ger, qualidade, proxima; char id[64]; } PedidoR;
+int lmus_id_local(const char *id) { return id && (!strncmp(id, "loc:", 4) || !strncmp(id, "sub:", 4)); }
 
+typedef struct { int ger, qualidade, proxima; char id[64]; LmaQuero q; } PedidoR;
+static int resolverParou(void *u) {
+  const PedidoR *p = u;
+  int r;
+  pthread_mutex_lock(&trava); r = p->ger != (p->proxima ? gerPre : gerRes); pthread_mutex_unlock(&trava);
+  return r;
+}
+
+// Os addons de musica (lmaddon.h), na ordem da pessoa. Nas duas aparencias; sem
+// addon nenhum isto volta na hora.
+static int porAddon(PedidoR *p, Resolvido *r) {
+  LmaToca *t = calloc(1, sizeof *t);
+  int ok = t && lmaddon_resolver(&p->q, !p->proxima, t, resolverParou, p);
+  if (ok) {
+    memset(r, 0, sizeof *r);
+    snprintf(r->url, sizeof r->url, "%s", t->url); snprintf(r->codec, sizeof r->codec, "%s", t->codec);
+    snprintf(r->origem, sizeof r->origem, "%s", t->nome); snprintf(r->fonte, sizeof r->fonte, "%s", t->chave);
+    r->bits = t->bits; r->hz = t->hz; r->kbps = t->kbps;
+  }
+  free(t);
+  return ok;
+}
+static int porYouTube(PedidoR *p, Resolvido *r) {
+  char arg[96], yt[64], *json;
+  int ehAdn = lmaddon_eh(p->id);
+  memset(r, 0, sizeof *r);
+  if (!ehAdn) snprintf(yt, sizeof yt, "%s", p->id);
+  else if (!lmaddon_yt_agora(p->id, p->q.titulo, p->q.artista, p->q.dur, yt, sizeof yt)) {
+    snprintf(r->erro, sizeof r->erro, "nenhum lugar tem");
+    return 0;
+  }
+  if (resolverParou(p)) return 0;
+  snprintf(arg, sizeof arg, "%s|1080|0|%d", yt, p->qualidade);
+  snprintf(r->fonte, sizeof r->fonte, LMA_YT);
+  json = chamarKotlin("resolverMusica", arg);
+  if (json) {
+    js_texto_raiz(json, "erro", r->erro, sizeof r->erro);
+    js_texto_raiz(json, "url", r->url, sizeof r->url);
+    js_texto_raiz(json, "ua", r->ua, sizeof r->ua);
+    js_texto_raiz(json, "titulo", r->titulo, sizeof r->titulo);
+    js_texto_raiz(json, "canal", r->canal, sizeof r->canal);
+    js_texto_raiz(json, "capa", r->capa, sizeof r->capa);
+    js_texto_raiz(json, "codec", r->codec, sizeof r->codec);
+    { const char *d = strstr(json, "\"duracao\":"); if (d) r->dur = strtol(d + 10, NULL, 10); }
+    { const char *k = strstr(json, "\"kbps\":"); if (k) r->kbps = (int)strtol(k + 7, NULL, 10); }
+    free(json);
+  }
+  if (!r->url[0] || r->erro[0]) return 0;
+  // SPONSORBLOCK na musica: o trecho sem musica do clipe (e patrocinio).
+  { char q[300], *sb;
+    snprintf(q, sizeof q, "https://sponsor.ajay.app/api/skipSegments?videoID=%s&categories=%s", yt,
+             "%5B%22music_offtopic%22%2C%22sponsor%22%5D");
+    sb = rede_baixar(q, 8);
+    r->nTr = legacytube_ler_trechos(sb, r->tr, LT_MAX_TRECHOS);
+    free(sb); }
+  if (ehAdn) r->titulo[0] = 0;   // o titulo do addon fica
+  return 1;
+}
+
+static void juntarTentada(LmaQuero *q, const char *ch) {
+  if (ch[0] && q->nTent <= LMA_MAX) snprintf(q->tent[q->nTent++], sizeof q->tent[0], "%s", ch);
+}
 static void *fioResolver(void *a) {
   PedidoR *p = a;
-  char arg[96], *json = NULL;
-  char url[2048] = "", ua[400] = "", e[200] = "", tit[200] = "", canal[100] = "", capa[600] = "", codec[16] = "", orig[96] = "";
-  LtTrecho tr[LT_MAX_TRECHOS];
-  int nTr = 0, kbps = 0, bits = 0, hz = 0;
-  double iniSeg = 0.0, fimSeg = 0.0;
-  long dur = 0;
-  Resolvido *alvo = p->proxima ? &pre : &res;
-  if (!strncmp(p->id, "loc:", 4) || !strncmp(p->id, "sub:", 4)) {
+  Resolvido *r = calloc(1, sizeof *r), *alvo = p->proxima ? &pre : &res;
+  int ok = 0, ytJa = 0;
+  if (!r) goto fim;
+  for (int i = 0; i < p->q.nTent; i++) ytJa |= !strcmp(p->q.tent[i], LMA_YT);
+  if (lmus_id_local(p->id)) {
     // Faixa local Hi-Res / .cue ou Subsonic (My server): nunca cai no NewPipe.
-    if (!resolvedorExt || !resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
-      snprintf(e, sizeof e, "%s", i18n("Faixa indisponível"));
-    }
-  } else if (resolvedorExt && resolvedorExt(p->id, url, sizeof url, codec, sizeof codec, &bits, &hz, &kbps, orig, sizeof orig, &iniSeg, &fimSeg)) {
-    // Resolvedor externo tratou
-  } else {
-    snprintf(arg, sizeof arg, "%s|1080|0|%d", p->id, p->qualidade);
-    json = chamarKotlin("resolverMusica", arg);
-    if (json) {
-      js_texto_raiz(json, "erro", e, sizeof e);
-      js_texto_raiz(json, "url", url, sizeof url);
-      js_texto_raiz(json, "ua", ua, sizeof ua);
-      js_texto_raiz(json, "titulo", tit, sizeof tit);
-      js_texto_raiz(json, "canal", canal, sizeof canal);
-      js_texto_raiz(json, "capa", capa, sizeof capa);
-      js_texto_raiz(json, "codec", codec, sizeof codec);
-      { const char *d = strstr(json, "\"duracao\":"); if (d) dur = strtol(d + 10, NULL, 10); }
-      { const char *k = strstr(json, "\"kbps\":"); if (k) kbps = (int)strtol(k + 7, NULL, 10); }
-    }
-    // SPONSORBLOCK na musica: o trecho sem musica do clipe (e patrocinio).
-    if (url[0] && !e[0]) {
-      char q[300], *sb;
-      snprintf(q, sizeof q, "https://sponsor.ajay.app/api/skipSegments?videoID=%s&categories=%s", p->id,
-               "%5B%22music_offtopic%22%2C%22sponsor%22%5D");
-      sb = rede_baixar(q, 8);
-      nTr = legacytube_ler_trechos(sb, tr, LT_MAX_TRECHOS);
-      free(sb);
+    ok = resolvedorExt && resolvedorExt(p->id, r->url, sizeof r->url, r->codec, sizeof r->codec, &r->bits, &r->hz, &r->kbps,
+                                        r->origem, sizeof r->origem, &r->iniSeg, &r->fimSeg);
+    if (!ok) snprintf(r->erro, sizeof r->erro, "%s", i18n("Faixa indisponível"));
+  } else if (!(ok = porAddon(p, r)) && !resolverParou(p)) {
+    int antesDaOrdem = lmaddon_quer_yt(&p->q);
+    // YouTube Music, sempre o ultimo (ou antes da ordem, se foi a escolha).
+    if (!ytJa) ok = porYouTube(p, r);
+    // A escolha era ele e nao tocou: a ordem da pessoa vale.
+    if (!ok && antesDaOrdem && !resolverParou(p)) {
+      juntarTentada(&p->q, LMA_YT); juntarTentada(&p->q, p->q.agora);
+      ok = porAddon(p, r);
     }
   }
+  ok = ok && r->url[0] && !r->erro[0];
   printf("[legacymusic] resolver %s%s: %s%s, %d trecho(s)%s%s\n", p->proxima ? "(proxima) " : "", p->id,
-         url[0] && !e[0] ? "audio" : "falhou: ", url[0] && !e[0] ? "" : (e[0] ? e : "sem resposta"), nTr,
-         codec[0] ? " " : "", codec);
+         ok ? "audio" : "falhou: ", ok ? "" : (r->erro[0] ? r->erro : "sem resposta"), r->nTr,
+         r->codec[0] ? " " : "", r->codec);
   fflush(stdout);
+  if (!ok && !r->erro[0]) snprintf(r->erro, sizeof r->erro, "sem resposta");
+fim:
   pthread_mutex_lock(&trava);
   if (p->ger == (p->proxima ? gerPre : gerRes)) {
-    if (url[0] && !e[0]) {
-      alvo->pronto = 1; alvo->falhou = 0;
+    if (ok) {
+      *alvo = *r;
+      alvo->pronto = 1;
       snprintf(alvo->id, sizeof alvo->id, "%s", p->id);
-      snprintf(alvo->url, sizeof alvo->url, "%s", url);
-      snprintf(alvo->ua, sizeof alvo->ua, "%s", ua);
-      snprintf(alvo->titulo, sizeof alvo->titulo, "%s", tit);
-      snprintf(alvo->canal, sizeof alvo->canal, "%s", canal);
-      snprintf(alvo->capa, sizeof alvo->capa, "%s", capa);
-      snprintf(alvo->codec, sizeof alvo->codec, "%s", codec);
-      snprintf(alvo->origem, sizeof alvo->origem, "%s", orig);
-      alvo->dur = dur; alvo->kbps = kbps; alvo->bits = bits; alvo->hz = hz; alvo->iniSeg = iniSeg; alvo->fimSeg = fimSeg;
       alvo->quando = SDL_GetTicks();
-      memcpy(alvo->tr, tr, sizeof tr); alvo->nTr = nTr;
     } else {
       alvo->falhou = 1; alvo->pronto = 0;
-      snprintf(alvo->erro, sizeof alvo->erro, "%s", e[0] ? e : "sem resposta");
+      snprintf(alvo->erro, sizeof alvo->erro, "%s", r ? r->erro : "memoria");
     }
     alvo->ger = p->ger;
   }
   pthread_mutex_unlock(&trava);
-  free(json); free(p);
+  free(r); free(p);
   return NULL;
 }
 
-static int pedirResolver(const char *id, int proxima) {
+// As fontes que ja falharam na musica ATUAL (o addon deu um link que nao toca).
+static char tentadas[LMA_MAX + 1][16];
+static int nTentadas;
+// Uma musica tocada de um grupo da busca toca desse grupo (so desta vez).
+static char agoraId[24], agoraFonte[16];
+
+static void montarQuero(const LtItem *it, LmaQuero *q) {
+  memset(q, 0, sizeof *q);
+  snprintf(q->id, sizeof q->id, "%s", it->id);
+  snprintf(q->titulo, sizeof q->titulo, "%s", it->titulo);
+  snprintf(q->artista, sizeof q->artista, "%s", it->canal);
+  q->dur = it->duracao;
+  if (agoraFonte[0] && !strcmp(agoraId, it->id)) snprintf(q->agora, sizeof q->agora, "%s", agoraFonte);
+}
+
+static int pedirResolver(const LtItem *it, int proxima) {
   PedidoR *p = calloc(1, sizeof *p);
   pthread_t t;
   if (!p) return 0;
@@ -313,21 +387,27 @@ static int pedirResolver(const char *id, int proxima) {
   pthread_mutex_unlock(&trava);
   p->proxima = proxima;
   p->qualidade = ajustes_lm_qualidade();
-  snprintf(p->id, sizeof p->id, "%s", id);
+  snprintf(p->id, sizeof p->id, "%s", it->id);
+  montarQuero(it, &p->q);
+  if (!proxima) { memcpy(p->q.tent, tentadas, sizeof tentadas); p->q.nTent = nTentadas; }
   if (pthread_create(&t, NULL, fioResolver, p) != 0) { free(p); return 0; }
   pthread_detach(t);
   return 1;
 }
 
 // --- sessao de som (fio da tela) ---------------------------------------------------------------
-static char urlAtual[2048];
+static char urlAtual[LMA_URL_MAX], fonteAtual[16];
+static double voltarSeg;       // a mesma musica noutra fonte: continua de onde estava
+static int voltarPausado;      // e pausada, se estava pausada
 static LtTrecho trechos[LT_MAX_TRECHOS];
 static int nTrechos, volumePronto;
 static unsigned pulados;
 // LEGACY+ STEP 3. O volume que a LegacyMusic pediu ao backend (transicoes e o
 // fim do timer), a velocidade dela, o audio que toca e o timer para dormir.
 static int volEnviado = -1, velAplicada = 100, kbpsAtual, bitsAtual, hzAtual;
-static double iniSegPend;
+static double iniSegPend = -1.0;   // o lugar a que ela ainda tem de chegar (-1 = nenhum)
+static Uint32 iniSegEm;            // quando o salto para la foi mandado (0 = ainda nao)
+static double iniSegAntes = -1.0;  // o que o tocador dizia nesse momento (-1 = nada foi mandado)
 static char preId[64];         // a proxima ja pedida ao resolver (uma vez por musica)
 static char codecAtual[16], origemAtual[96];
 static unsigned timerGer;
@@ -343,13 +423,17 @@ static void pararSom(void) {
     if (velAplicada != 100) { video_velocidade(100); velAplicada = 100; }
   }
   urlAtual[0] = 0;
-  codecAtual[0] = 0; origemAtual[0] = 0; kbpsAtual = 0; bitsAtual = 0; hzAtual = 0; iniSegPend = 0.0;
+  fonteAtual[0] = 0; codecAtual[0] = 0; origemAtual[0] = 0; kbpsAtual = 0; bitsAtual = 0; hzAtual = 0;
+  iniSegPend = -1.0; iniSegEm = 0;
 }
 
 static void resolverAtual(void) {
   int ci = atualIdx();
   pararSom();
+  nTentadas = 0; voltarSeg = 0.0; voltarPausado = 0;
   if (ci < 0) { estado = LM_PARADO; return; }
+  // O historico guarda a de um addon sem a capa (e do addon): a do mapa, so na memoria.
+  if (!fila[ci].capa[0] && lmaddon_eh(fila[ci].id)) lmaddon_capa(fila[ci].id, fila[ci].capa, sizeof fila[ci].capa);
   if (contAviso >= 0 && pos >= contAviso) {
     contAviso = -1;
     ilha_avisar("legacymusic", ILHA_INFO, "aj_radio", i18n("Continuando com músicas parecidas"), 3500u, 0);
@@ -365,7 +449,112 @@ static void resolverAtual(void) {
   pthread_mutex_unlock(&trava);
   estado = LM_RESOLVENDO;
   if (res.pronto) return;
-  if (!pedirResolver(fila[ci].id, 0)) estado = LM_PARADO;
+  if (!pedirResolver(&fila[ci], 0)) estado = LM_PARADO;
+}
+// A mesma musica, de novo, por outro lugar. `falhouAtual` = o de agora nao serviu.
+static int outraFonte(int falhouAtual) {
+  int ci = atualIdx();
+  double onde = lmus_pos();   // o lugar pedido, se ela ainda nao chegou la
+  if (ci < 0) return 0;
+  if (estado != LM_RESOLVENDO && onde < 3.0) onde = 0.0;
+  if (falhouAtual) {
+    if (!fonteAtual[0] || nTentadas >= LMA_MAX) return 0;
+    if (!strcmp(fonteAtual, LMA_YT)) {   // o ultimo da fila de fontes, salvo se foi a escolha
+      LmaQuero q;
+      montarQuero(&fila[ci], &q);
+      memcpy(q.tent, tentadas, sizeof tentadas); q.nTent = nTentadas;
+      if (!lmaddon_quer_yt(&q)) return 0;
+    }
+    snprintf(tentadas[nTentadas++], sizeof tentadas[0], "%s", fonteAtual);
+  } else nTentadas = 0;
+  if (estado == LM_PAUSADO) voltarPausado = 1;
+  pararSom();
+  pthread_mutex_lock(&trava); gerRes++; res.pronto = res.falhou = 0; pthread_mutex_unlock(&trava);
+  voltarSeg = onde;
+  estado = LM_RESOLVENDO;
+  if (pedirResolver(&fila[ci], 0)) return 1;
+  estado = LM_PARADO;
+  return 0;
+}
+int lmus_salvavel(const LtItem *it, LtItem *out) {
+  char yt[24];
+  int r;
+  if (!lmaddon_eh(it->id)) { *out = *it; return 1; }
+  if ((r = lmaddon_yt(it, yt, sizeof yt)) <= 0) return r;
+  memset(out, 0, sizeof *out);
+  snprintf(out->id, sizeof out->id, "%s", yt);
+  snprintf(out->titulo, sizeof out->titulo, "%s", it->titulo);
+  snprintf(out->canal, sizeof out->canal, "%s", it->canal);
+  snprintf(out->capa, sizeof out->capa, "https://i.ytimg.com/vi/%s/hqdefault.jpg", yt);
+  out->duracao = it->duracao;
+  return 1;
+}
+int lmus_salva(const char *id) {
+  const LtBib *b = legacytube_bib();
+  char yt[24];
+  if (!b) return 0;
+  if (!lmaddon_eh(id)) return ltbib_depois_tem(b, id);
+  return lmaddon_yt_sabido(id, yt, sizeof yt) && ltbib_depois_tem(b, yt);
+}
+// OS CORACOES QUE ESPERAM: o par no YouTube Music de cada musica demora uns segundos,
+// e nesse tempo a pessoa pode salvar outra. Cada um guarda de quem e (o perfil e a
+// conta: todo mundo tem um perfil 1), e outra pessoa nao recebe a musica.
+#define N_SALVAR 16
+static struct { LtItem it; char de[100]; } salvar[N_SALVAR];
+static int nSalvar;
+static void quemSalva(char *d, size_t n) { snprintf(d, n, "%d %s", perfis_ativo(), sessao_usuario()); }
+// `r` e o de lmus_salvavel (-2 = de quem ja saiu). Quem esperou viu o coracao vazio e
+// pediu para SALVAR: se outra copia da mesma musica ja a salvou, trocar de novo tirava-a.
+static int acabarCoracao(int r, const LtItem *it, int esperou) {
+  if (r == -1) ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Não dá para salvar: esta música não está no YouTube Music"), 3500u, 0);
+  if (r <= 0 || (esperou && ltbib_depois_tem(legacytube_bib(), it->id))) return 0;
+  ltbib_depois_alternar(legacytube_bib(), LT_MUSICA, it, (long long)time(NULL));
+  return 1;
+}
+int lmus_salvar_passo(void) {
+  char quem[sizeof salvar[0].de];
+  int mudou = 0;
+  if (!nSalvar) return 0;
+  quemSalva(quem, sizeof quem);
+  for (int i = 0; i < nSalvar; ) {
+    LtItem it;
+    int r = strcmp(salvar[i].de, quem) ? -2 : lmus_salvavel(&salvar[i].it, &it);
+    if (!r) { i++; continue; }                         // procurando: tenta de novo no quadro seguinte
+    memmove(&salvar[i], &salvar[i + 1], sizeof *salvar * (size_t)(--nSalvar - i));
+    mudou |= acabarCoracao(r, &it, 1);
+  }
+  if (mudou) legacytube_bib_gravar();
+  return mudou;
+}
+int lmus_salvar_alternar(const LtItem *it) {
+  char quem[sizeof salvar[0].de];
+  LtItem x;
+  int i, r, mudou = 0;
+  quemSalva(quem, sizeof quem);
+  for (i = 0; i < nSalvar && (strcmp(salvar[i].it.id, it->id) || strcmp(salvar[i].de, quem)); i++) {}
+  if (i < nSalvar) return lmus_salvar_passo();         // a mesma, ainda a espera: um coracao so
+  if ((r = lmus_salvavel(it, &x))) { if ((mudou = acabarCoracao(r, &x, 0))) legacytube_bib_gravar(); }
+  else if (nSalvar < N_SALVAR) {
+    salvar[nSalvar].it = *it; snprintf(salvar[nSalvar].de, sizeof salvar[0].de, "%s", quem); nSalvar++;
+  } else ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Muitas tentativas. Espere um minuto e tente de novo."), 3500u, 0);
+  return lmus_salvar_passo() | mudou;
+}
+void lmus_fonte_mudou(void) {
+  agoraFonte[0] = 0;
+  pthread_mutex_lock(&trava); gerPre++; pre.pronto = pre.falhou = 0; pre.id[0] = 0; pthread_mutex_unlock(&trava);
+  preId[0] = 0;
+  if (estado == LM_TOCANDO || estado == LM_PAUSADO || estado == LM_RESOLVENDO) outraFonte(0);
+}
+int lmus_so_desta_vez(void) {
+  int ci = atualIdx();
+  return ci >= 0 && agoraFonte[0] && !strcmp(agoraId, fila[ci].id);
+}
+const char *lmus_fonte(void) { return fonteAtual; }
+const char *lmus_texto_abrindo(char *dst, size_t n) {
+  char nome[80];
+  if (lmaddon_perguntando(nome, sizeof nome)) snprintf(dst, n, i18n("Perguntando a %s…"), nome);
+  else snprintf(dst, n, "%s", i18n("Abrindo…"));
+  return dst;
 }
 
 // Fim da faixa (`auto`) ou "Proxima". 0 = acabou a fila.
@@ -373,14 +562,13 @@ static int avancar(int automatico) {
   if (!nFila) return 0;
   if (automatico && repet == LM_REP_UMA) { resolverAtual(); return 1; }
   if (pos + 1 < nFila) pos++;
-  else if (repet == LM_REP_TUDO) { if (aleat) refazerOrdem(-1, -1); pos = 0; }
+  else if (repet == LM_REP_TUDO && !contPend) { if (aleat) refazerOrdem(-1, -1); pos = 0; }
   else return 0;
   resolverAtual();
   return 1;
 }
 
-void lmus_tocar_lista(const LtItem *v, int n, int k) {
-  if (!v || n <= 0) return;
+static void tocarLista(const LtItem *v, int n, int k) {
   if (n > LM_FILA_MAX) {   // a janela de 50 em volta da escolhida
     int ini = k - LM_FILA_MAX / 2;
     if (ini < 0) ini = 0;
@@ -394,6 +582,20 @@ void lmus_tocar_lista(const LtItem *v, int n, int k) {
   semente ^= SDL_GetTicks();
   refazerOrdem(k, -1);
   resolverAtual();
+}
+void lmus_tocar_lista(const LtItem *v, int n, int k) {
+  if (!v || n <= 0) return;
+  agoraFonte[0] = 0;   // o "so desta vez" era da outra lista
+  tocarLista(v, n, k);
+}
+void lmus_tocar_lista_de(const LtItem *v, int n, int k, const char *fonte) {
+  if (!v || n <= 0) return;
+  if (k < 0 || k >= n) k = 0;
+  snprintf(agoraId, sizeof agoraId, "%s", v[k].id); snprintf(agoraFonte, sizeof agoraFonte, "%s", fonte ? fonte : "");
+  // Ela podia ja estar pronta como a proxima, vinda de outro lugar.
+  pthread_mutex_lock(&trava); gerPre++; pre.pronto = pre.falhou = 0; pre.id[0] = 0; pthread_mutex_unlock(&trava);
+  preId[0] = 0;
+  tocarLista(v, n, k);
 }
 
 void lmus_tocar_a_seguir(const LtItem *it) {
@@ -414,17 +616,23 @@ void lmus_tocar_a_seguir(const LtItem *it) {
 
 void lmus_radio(const LtItem *semente0) {
   if (!semente0 || !semente0->id[0]) return;
-  if (!strncmp(semente0->id, "loc:", 4) || !strncmp(semente0->id, "sub:", 4)) {
+  if (lmus_id_local(semente0->id)) {
     lmus_tocar_lista(semente0, 1, 0);
     return;
   }
-  lmpv_radio_iniciado(semente0);   // "Para voce": os radios que a pessoa comeca
+  if (!lmaddon_eh(semente0->id)) lmpv_radio_iniciado(semente0);   // "Para voce": os radios que a pessoa comeca
   lmus_tocar_lista(semente0, 1, 0);
   snprintf(radioId, sizeof radioId, "%s", semente0->id);
   radioPend = 1;
-  listaPedir(L_RADIO, "radioMusica", semente0->id);
+  radioYt = lmaddon_eh(semente0->id);
+  if (!radioYt) listaPedir(L_RADIO, "radioMusica", semente0->id);
 }
-int lmus_radio_carregando(void) { return radioPend && lmus_lista_estado(L_RADIO) == LT_CARREGANDO; }
+int lmus_radio_carregando(void) { return radioPend && (radioYt || lmus_lista_estado(L_RADIO) == LT_CARREGANDO); }
+
+// 1 se `v` e a musica `a` de um addon, na versao do YouTube Music.
+static int parDoAddon(const LtItem *a, const LtItem *v) {
+  return lmaddon_eh(a->id) && lma_casar(a->titulo, a->canal, a->duracao, v->titulo, v->canal, v->duracao) >= 80;
+}
 
 // A mistura chegou: a fila vira atual + mistura (sem repetir a atual).
 static void radioAplicar(void) {
@@ -436,7 +644,7 @@ static void radioAplicar(void) {
   if (strcmp(cur.id, radioId)) return;   // a pessoa ja trocou de musica
   fila[0] = cur; nFila = 1;
   for (int i = 0; i < n && nFila < LM_FILA_MAX; i++)
-    if (strcmp(v[i].id, cur.id)) fila[nFila++] = v[i];
+    if (strcmp(v[i].id, cur.id) && !parDoAddon(&cur, &v[i])) fila[nFila++] = v[i];
   refazerOrdem(0, -1);
   contEsquecer();
 }
@@ -460,6 +668,14 @@ static int filaAcrescentar(const LtItem *v, int n) {
   return nFila - ini;
 }
 
+// "Repetir tudo" sem continuacao: a fila volta ao comeco e toca.
+static void voltarAoComeco(void) {
+  if (!nFila) return;
+  if (aleat) refazerOrdem(-1, -1);
+  pos = 0; falhas = 0;
+  resolverAtual();
+}
+
 static int naFila(const char *id) {
   for (int i = 0; i < nFila; i++) if (!strcmp(fila[i].id, id)) return 1;
   return 0;
@@ -469,11 +685,11 @@ static int naFila(const char *id) {
 static void contPedir(void) {
   int ci = atualIdx();
   if (ci < 0 || !legacytube_disponivel() || !ajustes_lm_radio_fim()) return;   // "Radio depois da fila"
-  if (!strncmp(fila[ci].id, "loc:", 4) || !strncmp(fila[ci].id, "sub:", 4)) return;
-
+  if (lmus_id_local(fila[ci].id)) return;
   snprintf(contDe, sizeof contDe, "%s", fila[ci].id);
   contPend = 1;
-  listaPedir(L_CONT, "radioMusica", fila[ci].id);
+  contYt = lmaddon_eh(fila[ci].id);
+  if (!contYt) listaPedir(L_CONT, "radioMusica", fila[ci].id);
 }
 
 // A continuacao chegou: as que nao estao na fila e nao tocaram nesta sessao
@@ -481,17 +697,22 @@ static void contPedir(void) {
 static void contAplicar(void) {
   static LtItem v[LT_MAX_ITENS], novas[LT_MAX_ITENS];
   int n = lmus_lista_itens(L_CONT, v, LT_MAX_ITENS), k = 0, entrou;
+  if (!ajustes_lm_radio_fim()) n = 0;   // a reproducao automatica foi desligada no caminho
   for (int passada = 0; passada < 2 && !k; passada++)
     for (int i = 0; i < n && k < LT_MAX_ITENS; i++) {
       int rep = 0;
       if (!v[i].id[0] || v[i].vivo || naFila(v[i].id) || (!passada && jaTocada(v[i].id))) continue;
       for (int j = 0; j < k; j++) rep |= !strcmp(novas[j].id, v[i].id);
+      for (int j = 0; j < nFila && !rep; j++) rep = parDoAddon(&fila[j], &v[i]);
       if (!rep) novas[k++] = v[i];
     }
   entrou = k ? filaAcrescentar(novas, k) : 0;
   printf("[legacymusic] continuacao de %s: %d de %d musica(s)\n", contDe, entrou, n);
   fflush(stdout);
-  if (!entrou) { contEsperando = 0; return; }
+  if (!entrou) {
+    if (contEsperando && repet == LM_REP_TUDO) { contEsperando = 0; voltarAoComeco(); return; }
+    contEsperando = 0; return;
+  }
   contAviso = nFila - entrou;
   if (contEsperando) { contEsperando = 0; falhas = 0; avancar(1); }
 }
@@ -499,6 +720,7 @@ static void contAplicar(void) {
 void lmus_alternar_pausa(void) {
   if (estado == LM_TOCANDO) { video_pausar(1); estado = LM_PAUSADO; }
   else if (estado == LM_PAUSADO) { video_pausar(0); estado = LM_TOCANDO; }
+  else if (estado == LM_RESOLVENDO) voltarPausado = 0;   // trocava de fonte pausada: Tocar vale
   else if (estado == LM_PARADO && atualIdx() >= 0) { falhas = 0; contEsperando = 0; resolverAtual(); }
 }
 void lmus_proxima(void) {
@@ -508,7 +730,7 @@ void lmus_proxima(void) {
 }
 void lmus_anterior(void) {
   if (atualIdx() < 0) return;
-  if ((estado == LM_TOCANDO || estado == LM_PAUSADO) && video_pos() > 3.0) { video_buscar(0.0); return; }
+  if (estado != LM_PARADO && lmus_pos() > 3.0) { lmus_buscar(0.0); return; }
   if (pos > 0) pos--;
   falhas = 0;
   resolverAtual();
@@ -518,10 +740,39 @@ void lmus_ir(int k) {
   pos += 1 + k; falhas = 0;
   resolverAtual();
 }
+// O tocador ja ouve o que se manda? No Android basta tocar (o "pronto" de so
+// audio chega segundos depois). Na LG "tocando" vem logo com a tecla Tocar,
+// antes de ele abrir, e o que se manda entao perde-se.
+static int tocadorOuve(void) {
+#ifdef NV_ANDROID
+  return video_pronto() || video_tocando();
+#else
+  return video_pronto();
+#endif
+}
+static void mandarSalto(void) {
+  iniSegEm = SDL_GetTicks() | 1u;
+  iniSegAntes = video_pos();
+  video_buscar(iniSegPend);
+  // Pausada continua pausada: o tocador podia voltar a tocar depois do seek
+  // com a tecla mostrando Tocar (TCL, Hardware). Reafirma a pausa (idempotente).
+  if (estado == LM_PAUSADO) video_pausar(1);
+}
 void lmus_buscar(double seg) {
-  if (estado != LM_TOCANDO && estado != LM_PAUSADO) return;
+  double d = lmus_dur();
+  if (d > 0.0 && seg > d) seg = d;
   if (seg < 0) seg = 0;
-  video_buscar(seg);
+  if (estado == LM_RESOLVENDO) { voltarSeg = seg; return; }   // ainda procurada: abre la
+  if (estado != LM_TOCANDO && estado != LM_PAUSADO) return;
+  // Ate la chegar, este e o lugar dela: para a barra, para o salto seguinte e
+  // para a fonte que assumir se esta nao tocar.
+  iniSegPend = seg; iniSegEm = 0;
+#ifdef NV_ANDROID
+  mandarSalto();
+  if (!volumePronto) iniSegEm = 0;      // ele guarda-o ate abrir: confere-se entao
+#else
+  if (tocadorOuve()) mandarSalto();     // senao vai quando ele abrir
+#endif
 }
 void lmus_aleatorio_alternar(void) { aleat = !aleat; refazerOrdem(atualIdx(), -1); }
 void lmus_repetir_ciclar(void) { repet = (repet + 1) % 3; }
@@ -546,7 +797,29 @@ int lmus_abrindo_id(const char *id) {
   int ci = atualIdx();
   return id && ci >= 0 && estado == LM_RESOLVENDO && !strcmp(fila[ci].id, id);
 }
-double lmus_pos(void) { return (estado == LM_TOCANDO || estado == LM_PAUSADO) ? video_pos() : 0.0; }
+// Ha quantos segundos o salto foi mandado (o |1 pode estar 1 ms a frente do relogio).
+static double saltoHa(void) {
+  Sint32 d = iniSegEm ? (Sint32)(SDL_GetTicks() - iniSegEm) : 0;
+  return d > 0 ? d / 1000.0 : 0.0;
+}
+// O tocador ja diz o lugar pedido (ou o que tocou desde entao)? Na Samsung o que ele
+// diz fica parado no lugar antigo ate o salto acabar, e num salto lento para tras
+// (-10) esse lugar passava por "o que tocou desde entao".
+static int chegou(double p) {
+#ifndef NV_ANDROID
+  if (iniSegEm && iniSegAntes >= 0.0 && fabs(p - iniSegAntes) < 0.01 && fabs(iniSegAntes - iniSegPend) > 0.5) return 0;
+#endif
+  return p > iniSegPend - 2.5 && p < iniSegPend + 2.5 + saltoHa();
+}
+// Enquanto outra fonte e procurada e abre, o lugar em que ela vai continuar; e
+// enquanto um salto nao acaba, o lugar dele.
+double lmus_pos(void) {
+  double p;
+  if (estado == LM_RESOLVENDO) return voltarSeg;
+  if (estado != LM_TOCANDO && estado != LM_PAUSADO) return 0.0;
+  p = video_pos();
+  return iniSegPend >= 0.0 && !chegou(p) ? iniSegPend : p;
+}
 double lmus_dur(void) {
   int ci = atualIdx();
   double d = (estado == LM_TOCANDO || estado == LM_PAUSADO) ? video_duracao() : 0.0;
@@ -562,13 +835,15 @@ int lmus_a_seguir(LtItem *out, int max) {
 
 static void falhou(const char *porque) {
   char m[300];
+  int pausada = voltarPausado || estado == LM_PAUSADO;
   pararSom();
   snprintf(m, sizeof m, "%s", i18n("Não deu para tocar esta música"));
   printf("[legacymusic] falha: %s\n", porque ? porque : "?");
   fflush(stdout);
   ilha_avisar("legacymusic", ILHA_ERRO, "aj_music", m, 4000u, 0);
-  // Pula para a proxima, ate tres seguidas (rede caida nao vira laco).
-  if (++falhas < 3 && avancar(1)) return;
+  // Pula para a proxima, ate tres seguidas (rede caida nao vira laco). Pausada,
+  // nada comeca sozinho: fica nesta, e Tocar tenta de novo.
+  if (!pausada && ++falhas < 3 && avancar(1)) return;
   estado = LM_PARADO;
 }
 
@@ -584,7 +859,9 @@ static void registrarHistorico(void) {
   marcarTocada(fila[ci].id);
   // Faixas locais ("loc:") ou de servidor proprio ("sub:") nunca entram no
   // historico compartilhado com a V1 nem no arquivo sincronizado pelo LegaSync.
-  if (!strncmp(fila[ci].id, "loc:", 4) || !strncmp(fila[ci].id, "sub:", 4)) {
+  // As de addon ("adn:") tambem nao: a capa e o id delas sao do addon.
+  lmaddon_tocou(fila[ci].id);
+  if (lmus_id_local(fila[ci].id) || lmaddon_eh(fila[ci].id)) {
     if (histExt) histExt(&fila[ci]);
     return;
   }
@@ -614,7 +891,7 @@ static const LtItem *proximaDaFila(void) {
   if (ci < 0) return NULL;
   if (repet == LM_REP_UMA) return &fila[ci];
   if (pos + 1 < nFila) return &fila[ordem[pos + 1]];
-  if (repet == LM_REP_TUDO && !aleat && nFila > 0) return &fila[ordem[0]];
+  if (repet == LM_REP_TUDO && !aleat && nFila > 0 && !contPend) return &fila[ordem[0]];
   return NULL;
 }
 
@@ -662,20 +939,87 @@ static void volumeMusica(void) {
   }
 }
 
+// Um addon pode nao dizer a duracao. A do tocador serve assim que se sabe: com
+// ela e certo qual e a mesma musica no YouTube Music e nos outros addons.
+static void duracaoDoTocador(void) {
+  int ci = atualIdx();
+  const char *u;
+  double d;
+  if (ci < 0 || fila[ci].duracao > 0 || !urlAtual[0] || (estado != LM_TOCANDO && estado != LM_PAUSADO) || !lmaddon_eh(fila[ci].id)) return;
+  if (!(u = video_url_atual()) || strcmp(u, urlAtual)) return;
+  if ((d = video_duracao()) >= 1.0) fila[ci].duracao = (long)(d + 0.5);
+}
+// Ainda vale esperar por ela? Depois dos primeiros segundos, ou parada, nao.
+static int esperaDuracao(int ci) {
+  return fila[ci].duracao <= 0 && (estado == LM_RESOLVENDO || ((estado == LM_TOCANDO || estado == LM_PAUSADO) && !video_pronto()));
+}
+// Ela ja esta no lugar pedido? (Uma casca antiga pode recusar a posicao da
+// abertura; o salto pedido antes do pronto o Android faz.)
+static int abriuNoLugar(void) {
+#ifdef NV_ANDROID
+  if (video_retomada_inicial_estado() == 1) return 1;
+#endif
+  return fabs(video_pos() - iniSegPend) < 1.0;
+}
+// Leva a musica ao lugar pedido e espera que ela la chegue. A Samsung diz o
+// lugar antigo ate o salto acabar, e a de 2018 a 2020, pausada, so salta quando
+// volta a tocar: ha um prazo (a tocar), e se ela recusar o salto volta a valer o
+// lugar dela. O Android so demora um instante depois do pronto: o que ele diz a
+// seguir vale logo (uma fonte que nao salta recomeca do 0:00, e a barra tambem).
+static void chegarAoLugar(void) {
+  double p = video_pos();
+  int certo = chegou(p);
+#ifdef NV_ANDROID
+  certo |= p > 0.5;
+#endif
+  if (iniSegPend < 0.0) return;
+  if (!iniSegEm) {
+    if (abriuNoLugar()) { iniSegEm = SDL_GetTicks() | 1u; iniSegAntes = -1.0; }
+    else mandarSalto();
+  } else if (certo) iniSegPend = -1.0;
+  else if (estado == LM_PAUSADO) iniSegEm = SDL_GetTicks() | 1u;
+  else if (saltoHa() > 8.0) iniSegPend = -1.0;
+}
+
 void lmus_passo(int naTela) {
   int pronto = 0, falha = 0;
   char erro[200] = "";
   timerVigiar();
+  duracaoDoTocador();
+  // O radio (ou a continuacao) da musica de um addon: primeiro o par dela no
+  // YouTube Music, procurado em fundo.
+  if ((radioPend && radioYt) || (contPend && contYt)) {
+    int ci = atualIdx(), ehRadio = radioPend && radioYt, r = -1;
+    char yt[24];
+    if (ci >= 0 && !strcmp(fila[ci].id, ehRadio ? radioId : contDe)) r = esperaDuracao(ci) ? 0 : lmaddon_yt(&fila[ci], yt, sizeof yt);
+    if (r > 0) {
+      if (ehRadio) { radioYt = 0; listaPedir(L_RADIO, "radioMusica", yt); }
+      else { contYt = 0; listaPedir(L_CONT, "radioMusica", yt); }
+    } else if (r < 0) {
+      if (ehRadio) { radioYt = 0; radioPend = 0; }
+      else {
+        int volta = contEsperando && naTela && repet == LM_REP_TUDO;
+        // A pessoa saiu dela no meio da procura: quando voltar, pede de novo.
+        if (ci < 0 || strcmp(fila[ci].id, contDe)) contDe[0] = 0;
+        contYt = 0; contPend = 0; contEsperando = 0;
+        if (volta) voltarAoComeco();
+      }
+    }
+  }
   // O radio da fila chega mesmo com a tela fechada (vale na proxima vez).
-  if (radioPend) {
+  if (radioPend && !radioYt) {
     int e = lmus_lista_estado(L_RADIO);
     if (e == LT_PRONTO) { radioPend = 0; radioAplicar(); }
     else if (e == LT_ERRO) radioPend = 0;
   }
-  if (contPend) {
+  if (contPend && !contYt) {
     int e = lmus_lista_estado(L_CONT);
     if (e == LT_PRONTO) { contPend = 0; if (!naTela) contEsperando = 0; contAplicar(); }   // fora da tela nada toca
-    else if (e == LT_ERRO) { contPend = 0; contEsperando = 0; }   // sem continuacao: para, como antes
+    else if (e == LT_ERRO) {   // sem continuacao: para, como antes (com Repetir tudo, volta ao comeco)
+      int volta = contEsperando && naTela && repet == LM_REP_TUDO;
+      contPend = 0; contEsperando = 0;
+      if (volta) voltarAoComeco();
+    }
   }
   if (!naTela) {
     // Fora da LegacyMusic: o som para, a fila fica (Tocar retoma a atual).
@@ -703,7 +1047,7 @@ void lmus_passo(int naTela) {
   pthread_mutex_unlock(&trava);
   if (falha) { falhou(erro); return; }
   if (pronto) {
-    int ci = atualIdx();
+    int ci = atualIdx(), abriu;
     char cab[440];
     if (ci < 0 || !video_iniciar_auto()) { falhou("sem backend"); return; }
     // A escolha da pessoa libera o backend: mini-player de canal, video retido, trailer.
@@ -715,25 +1059,34 @@ void lmus_passo(int naTela) {
     video_definir_cabecalhos(res.ua[0] ? cab : "");
     video_definir_dv(0);
     video_definir_mp4(1);
+    snprintf(fonteAtual, sizeof fonteAtual, "%s", res.fonte);
     som_musica_url(res.url);   // o som desta abertura e o da LegacyMusic (som.h)
 #ifdef NV_ANDROID
     video_definir_recorte_tempo(res.url, res.iniSeg, res.fimSeg);
 #endif
-    if (!video_tocar(res.url)) {
+#ifdef NV_ANDROID
+    // A mesma musica noutra fonte abre ja no lugar, sem tocar o comeco antes.
+    abriu = voltarSeg > 0.5 ? video_tocar_posicao(res.url, voltarSeg) : video_tocar(res.url);
+#else
+    abriu = video_tocar(res.url);
+#endif
+    if (!abriu) {
 #ifdef NV_ANDROID
       video_definir_recorte_tempo("", 0.0, 0.0);
 #endif
+      if (outraFonte(1)) return;
       falhou("video_tocar"); return;
     }
     snprintf(urlAtual, sizeof urlAtual, "%s", res.url);
     snprintf(codecAtual, sizeof codecAtual, "%s", res.codec);
     snprintf(origemAtual, sizeof origemAtual, "%s", res.origem);
     kbpsAtual = res.kbps; bitsAtual = res.bits; hzAtual = res.hz;
-#ifdef NV_ANDROID
-    iniSegPend = 0.0;
-#else
-    iniSegPend = res.iniSeg;
+    iniSegPend = -1.0; iniSegEm = 0;
+#ifndef NV_ANDROID
+    if (res.iniSeg > 0.5) iniSegPend = res.iniSeg;
 #endif
+    if (voltarSeg > 0.5) iniSegPend = voltarSeg;
+    voltarSeg = 0.0;
     volEnviado = -1;
     // VELOCIDADE (Ajustes > LegacyMusic), mantendo o tom; o backend aplica
     // quando o pipeline fica pronto.
@@ -751,16 +1104,19 @@ void lmus_passo(int naTela) {
     registrarHistorico();
     printf("[legacymusic] tocando %s\n", fila[ci].id);
     fflush(stdout);
+    if (voltarPausado) { voltarPausado = 0; video_pausar(1); estado = LM_PAUSADO; }   // trocou de fonte pausada
     return;
   }
   if (!urlAtual[0] || (estado != LM_TOCANDO && estado != LM_PAUSADO)) return;
   // O trailer mudo de antes pode ter deixado o volume em 0: o volume da musica
   // e mandado assim que o backend fica pronto, e depois so quando muda.
-  if (video_pronto() || video_tocando()) {
+  if (tocadorOuve()) {
+    // A LG e a Samsung nao ouvem a pausa pedida antes do pronto.
+    if (!volumePronto && estado == LM_PAUSADO) video_pausar(1);
     volumePronto = 1; volumeMusica();
-    if (iniSegPend > 0.5) { video_buscar(iniSegPend); iniSegPend = 0.0; }
+    chegarAoLugar();
   }
-  if (video_falhou()) { falhou("backend"); return; }
+  if (video_falhou()) { if (outraFonte(1)) return; falhou("backend"); return; }
   // O timer para dormir (minutos): o volume ja desceu nos ultimos 10 s.
   if (estado == LM_TOCANDO && timerModo >= 1 && timerModo <= 4 && timerFim &&
       (Sint32)(SDL_GetTicks() - timerFim) >= 0) { timerDisparou(); return; }
@@ -773,7 +1129,7 @@ void lmus_passo(int naTela) {
     if (!avancar(1)) {
       // Fim da fila sem repetir: segue com musicas parecidas com a ultima
       // (o pedido normalmente ja saiu quando ela comecou; se nao, sai agora).
-      if (!contPend && !radioPend && repet == LM_REP_NAO && strcmp(contDe, fila[atualIdx()].id)) contPedir();
+      if (!contPend && !radioPend && repet != LM_REP_UMA && strcmp(contDe, fila[atualIdx()].id)) contPedir();
       if (contPend) contEsperando = 1;
       pararSom(); estado = LM_PARADO;
     }
@@ -785,14 +1141,15 @@ void lmus_passo(int naTela) {
     const LtItem *px = proximaDaFila();
     if (px && px->id[0] && d > 0 && d - ps < 30.0 && d - ps > 1.0 && strcmp(preId, px->id)) {
       snprintf(preId, sizeof preId, "%s", px->id);   // uma vez por musica (falhou: resolve na hora)
-      pedirResolver(px->id, 1);
+      pedirResolver(px, 1);
     }
   }
   // A ultima da fila tocando: a continuacao e pedida ja, para nao haver pausa.
-  if (estado == LM_TOCANDO && !contPend && !radioPend && repet == LM_REP_NAO && nFila > 0 && pos == nFila - 1 &&
+  if (estado == LM_TOCANDO && !contPend && !radioPend && repet != LM_REP_UMA && nFila > 0 && pos == nFila - 1 &&
       strcmp(contDe, fila[atualIdx()].id))
     contPedir();
-  if (estado == LM_TOCANDO && nTrechos) {
+  // Enquanto ela nao chega ao lugar certo, o que o tocador diz nao conta.
+  if (estado == LM_TOCANDO && nTrechos && iniSegPend < 0.0) {
     int q = -1;
     double fim = legacytube_trecho_em(trechos, nTrechos, video_pos(), &pulados, &q);
     if (fim > 0) {

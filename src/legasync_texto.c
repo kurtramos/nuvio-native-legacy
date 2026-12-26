@@ -44,7 +44,8 @@ void legasync_nome_local(const char *generico, int perfil, char *dst, unsigned n
 void ls_copia_limpar(LsCopia *c) {
   if (!c) return;
   for (int i = 0; i < c->n; i++) { free(c->a[i].c); c->a[i].c = NULL; }
-  c->n = 0;
+  c->n = 0; c->conta = 0;
+  c->desligado = 0; c->ajChaves = c->ajPerfil = 0;
 }
 
 LsArq *ls_achar(LsCopia *c, const char *g) {
@@ -62,10 +63,21 @@ LsArq *ls_por(LsCopia *c, const char *g) {
   return e;
 }
 
+LsArq *ls_por_vivo(LsCopia *c, const char *g) {
+  LsArq *e = ls_por(c, g);
+  if (e || !c || !g || !g[0] || strlen(g) >= sizeof c->a[0].g) return e;
+  for (int i = 0; i < c->n; i++) if (!c->a[i].h && (!e || c->a[i].t < e->t)) e = &c->a[i];
+  if (!e) return NULL;
+  free(e->c);
+  memset(e, 0, sizeof *e);
+  snprintf(e->g, sizeof e->g, "%s", g);
+  return e;
+}
+
 int ls_nome_extra(const char *g) {
   static const char *const extras[] = { "legacytube-", "fileirasui-", "fontepref-", "salvos-org-",
                                         "arte-escolhida-", "lembretes-", "guia-lembretes-", "ajustes-tv-", "posteres-p",
-                                        "arena-times-", "arena-ligas-", "arena-lembretes-" };
+                                        "arena-times-", "arena-ligas-", "arena-lembretes-", "lm-addon-" };
   for (unsigned i = 0; g && i < sizeof extras / sizeof *extras; i++)
     if (!strncmp(g, extras[i], strlen(extras[i]))) return 1;
   return 0;
@@ -76,7 +88,7 @@ int ls_nome_permitido(const char *n) {
     "livetv-contas-", "m3u-", "xtream-", "stalker-", "ltv-urls", "ltv-fontes", "guia-categorias-",
     "guia-ltv-fav-", "guia-addons-", "ltv-epgmapa", "legacytube-", "fileirasui-", "fontepref-p",
     "salvos-org-", "arte-escolhida-", "lembretes-", "guia-filtro-", "guia-lembretes-", "ajustes-tv-", "posteres-p",
-    "arena-times-", "arena-ligas-", "arena-lembretes-" };
+    "arena-times-", "arena-ligas-", "arena-lembretes-", "lm-addon-" };
   if (!n || !n[0] || strchr(n, '/') || strchr(n, '\\') || strstr(n, "..")) return 0;
   if (!strncmp(n, "m3u-cache", 9) || !strncmp(n, "arena-cache", 11)) return 0;          // cache de lista/arena nunca viaja
   for (unsigned i = 0; i < sizeof pre / sizeof *pre; i++)
@@ -106,6 +118,11 @@ int ls_mesclar(LsCopia *base, const LsCopia *outra) {
   for (int i = 0; outra && i < outra->n; i++) {
     const LsArq *r = &outra->a[i];
     LsArq *l = ls_achar(base, r->g);
+    if (l && l->h == r->h) {                          // o mesmo conteudo: vale a marca mais nova
+      if (r->t > l->t) l->t = r->t;
+      if (!l->c && r->c) l->c = strdup(r->c);         // o daqui sumiu depois da conferencia (exportarCom)
+      continue;
+    }
     if (!ls_vence(l, r)) continue;
     if (!l && !(l = ls_por(base, r->g))) continue;
     if (copiarArq(l, r)) n++;
@@ -260,11 +277,12 @@ char *ls_copia_texto(const LsCopia *c, const char *de, size_t maxBytes) {
   return r;
 }
 
-// Estado local: "v\t3", "recebido\t0|1" e uma linha por arquivo
+// Estado local: "v\t3", "recebido\t0|1", "conta\t<hash>", "desligado\t1" e
+// "ajustes\t<chaves>\t<do perfil>" quando ha, e uma linha por arquivo
 // "m\t<hash>\t<t>\t<nome generico>". O formato antigo ("hash\t..\nt\t..")
 // vira tLegado: a TV ja trocava copias com a conta.
 int ls_estado_ler(const char *s, LsCopia *m, int *recebido, long long *tLegado) {
-  unsigned long long h = 0;
+  unsigned long long h = 0, hp = 0;
   long long t = 0;
   ls_copia_limpar(m);
   if (recebido) *recebido = 0;
@@ -285,6 +303,9 @@ int ls_estado_ler(const char *s, LsCopia *m, int *recebido, long long *tLegado) 
     if (n < sizeof linha) {
       memcpy(linha, l, n); linha[n] = 0;
       if (sscanf(linha, "recebido\t%d", &r) == 1) { if (recebido) *recebido = r != 0; }
+      else if (sscanf(linha, "conta\t%llx", &h) == 1) m->conta = h;
+      else if (sscanf(linha, "desligado\t%d", &r) == 1) m->desligado = r != 0;
+      else if (sscanf(linha, "ajustes\t%llx\t%llx", &h, &hp) == 2) { m->ajChaves = h; m->ajPerfil = hp; }
       else if (sscanf(linha, "m\t%llx\t%lld\t%95[^\n]", &h, &t, g) == 3) {
         LsArq *e = ls_por(m, g);
         if (e) { e->h = h; e->t = t; }
@@ -296,11 +317,14 @@ int ls_estado_ler(const char *s, LsCopia *m, int *recebido, long long *tLegado) 
 }
 
 char *ls_estado_texto(const LsCopia *m, int recebido) {
-  size_t cap = 32 + (size_t)(m ? m->n : 0) * 120;
+  size_t cap = 144 + (size_t)(m ? m->n : 0) * 120;
   char *s = malloc(cap);
   size_t w;
   if (!s) return NULL;
   w = (size_t)snprintf(s, cap, "v\t3\nrecebido\t%d\n", recebido ? 1 : 0);
+  if (m && m->conta) w += (size_t)snprintf(s + w, cap - w, "conta\t%llx\n", m->conta);
+  if (m && m->desligado) w += (size_t)snprintf(s + w, cap - w, "desligado\t1\n");
+  if (m && m->ajChaves) w += (size_t)snprintf(s + w, cap - w, "ajustes\t%llx\t%llx\n", m->ajChaves, m->ajPerfil);
   for (int i = 0; m && i < m->n && w < cap; i++)
     w += (size_t)snprintf(s + w, cap - w, "m\t%llx\t%lld\t%s\n", m->a[i].h, m->a[i].t, m->a[i].g);
   return s;

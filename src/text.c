@@ -504,7 +504,9 @@ static float corpoAtual(int style) {
 // primeiro arquivo que existe": a LG_Display_JP existe em toda LG e nao tem 303
 // dos hanzi simplificados, entao um titulo chines saia em quadradinhos com a
 // DroidSansFallback (que os tem) logo ali ao lado.
-typedef enum { ESC_CJK, ESC_CJK_SC, ESC_CJK_TC, ESC_ARABE, ESC_TAILANDES, ESC_HEBRAICO, ESC_CIRILICO_ETC, ESC_N } Escrita;
+// ESC_COREANO (2026-12, interface em coreano): o hangul tem fonte propria; a
+// DroidSansFallback-Subset nao tem nenhuma silaba.
+typedef enum { ESC_CJK, ESC_CJK_SC, ESC_CJK_TC, ESC_ARABE, ESC_TAILANDES, ESC_HEBRAICO, ESC_CIRILICO_ETC, ESC_COREANO, ESC_N } Escrita;
 #define RES_CAND 9
 static TTF_Font *reservasCam[TXT_NCAM][ESC_N][RES_CAND][TXT_NFONTES];
 static unsigned char reservaFalhouCam[TXT_NCAM][ESC_N][RES_CAND][TXT_NFONTES];
@@ -631,7 +633,8 @@ static Escrita escritaDe(Uint32 cp) {
   if (cp >= 0xFB50 && cp <= 0xFEFF) return ESC_ARABE;       // formas de apresentacao
   if (cp >= 0x0E00 && cp <= 0x0E7F) return ESC_TAILANDES;   // #369: tailandes (tofu antes)
   if (cp >= 0x2E80 && cp <= 0x9FFF) return ESC_CJK;
-  if (cp >= 0xAC00 && cp <= 0xD7AF) return ESC_CJK;         // hangul
+  if (cp >= 0xAC00 && cp <= 0xD7AF) return ESC_COREANO;     // hangul
+  if ((cp >= 0x1100 && cp <= 0x11FF) || (cp >= 0x3130 && cp <= 0x318F)) return ESC_COREANO;   // jamo
   if (cp >= 0xF900 && cp <= 0xFAFF) return ESC_CJK;
   if (cp >= 0xFF00 && cp <= 0xFFEF) return ESC_CJK;         // largura total: "（）：～"
   return ESC_CIRILICO_ETC;
@@ -1023,7 +1026,7 @@ int txt_bidi_legenda(TxtFamilia familia, TxtEstilo estilo, const char *in, char 
 // mede.
 const char *txt_fonte_da_linha(TxtFamilia familia, TxtEstilo estilo, const char *s) {
   static char buf[640];
-  static const char *NOME[ESC_N] = { "CJK", "CJK-sc", "CJK-tc", "arabe", "tailandes", "hebraico", "resto" };
+  static const char *NOME[ESC_N] = { "CJK", "CJK-sc", "CJK-tc", "arabe", "tailandes", "hebraico", "resto", "coreano" };
   camadaAtualizar();
   TTF_Font *f = (s && estilo >= 0 && estilo < TXT_NFONTES) ? fonteDe(familia, estilo, s) : NULL;
   if (!f) return NULL;
@@ -1401,6 +1404,10 @@ int txt_iniciar(const char *dirRecursos, float escala) {
   // Hebraico (owner 25/11/2026): Noto Sans Hebrew v3.001 Regular (OFL), 27 KB.
   char hebraicoEmbarcada[600];
   snprintf(hebraicoEmbarcada, sizeof hebraicoEmbarcada, "%sfonts/NotoSansHebrew-Regular.ttf", base);
+  // Coreano: Noto Sans KR (OFL) recortada nas silabas que a traducao usa
+  // (tools/fonte-coreana.py), para TV sem fonte CJK de sistema.
+  char coreanoEmbarcada[600];
+  snprintf(coreanoEmbarcada, sizeof coreanoEmbarcada, "%sfonts/NotoSansKR-Subset.ttf", base);
   snprintf(arabeBoldCaminho, sizeof arabeBoldCaminho, "%sfonts/NotoSansArabic-Bold-Subset.ttf", base);
   snprintf(naskhBoldCaminho, sizeof naskhBoldCaminho, "%sfonts/NotoNaskhArabic-Bold.ttf", base);
   { const char *cand[ESC_N][RES_CAND + 1] = {
@@ -1450,8 +1457,14 @@ int txt_iniciar(const char *dirRecursos, float escala) {
                                  "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
                                  "/system/fonts/NotoSansCJK-Regular.ttc",
                                  "/system/fonts/Roboto-Regular.ttf", NULL },
+      /* ESC_COREANO        */ { "/system/fonts/NotoSansCJK-Regular.ttc",
+                                 "/system/fonts/NotoSansKR-Regular.otf",
+                                 "/usr/share/fonts/LG_Display_KR.ttf",
+                                 "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+                                 "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                                 coreanoEmbarcada, NULL },
     };
-    const char *nomeEsc[ESC_N] = { "CJK", "CJK-sc", "CJK-tc", "arabe", "tailandes", "hebraico", "resto" };
+    const char *nomeEsc[ESC_N] = { "CJK", "CJK-sc", "CJK-tc", "arabe", "tailandes", "hebraico", "resto", "coreano" };
     // NUVIO_SEM_RESERVA_DE_SISTEMA=1 finge o WASM da Samsung, onde so existe o
     // que vai em deploy/app/fonts: as fontes de sistema saem da lista. Serve
     // para ver, no Mac, o que aquela plataforma desenha (e para o teste).
@@ -1462,7 +1475,7 @@ int txt_iniciar(const char *dirRecursos, float escala) {
         FILE *fr;
         if (soEmbarcada && cand[e][i] != cjkEmbarcada && cand[e][i] != arabeEmbarcada &&
             cand[e][i] != naskhEmbarcada && cand[e][i] != tailandesEmbarcada &&
-            cand[e][i] != hebraicoEmbarcada) continue;
+            cand[e][i] != hebraicoEmbarcada && cand[e][i] != coreanoEmbarcada) continue;
         fr = fopen(cand[e][i], "rb");
         if (fr) { fclose(fr);
                   snprintf(caminhoReserva[e][n], sizeof caminhoReserva[e][n], "%s", cand[e][i]);
@@ -2173,6 +2186,9 @@ int txt_largura(TxtEstilo estilo, const char *s) {
 TxtLinha txt_linha(TxtEstilo estilo, const char *s, int r, int g, int b, int a) {
   return linhaFamilia(estilo, i18n(s), r, g, b, a, fonteInterface, 0);
 }
+TxtLinha txt_linha_cru(TxtEstilo estilo, const char *s, int r, int g, int b, int a) {
+  return linhaFamilia(estilo, s ? s : "", r, g, b, a, fonteInterface, 0);
+}
 
 TxtLinha txt_linha_familia(TxtEstilo estilo, const char *s, int r, int g,
                            int b, int a, TxtFamilia familia) {
@@ -2314,13 +2330,9 @@ TxtLinha txt_linha_corta(TxtEstilo estilo, const char *s, int r, int g, int b,
                                  fonteInterface);
 }
 
-static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
-                             int b, int a, float maxW, TxtFamilia familia,
-                             int enfase) {
-  // Traduzir ANTES de cortar: o corte mede a largura e insere as reticencias,
-  // e medir o portugues para desenhar o ingles poe as reticencias no lugar
-  // errado — ou corta um texto que caberia inteiro.
-  s = i18n(s);
+static TxtLinha cortaPronta(TxtEstilo estilo, const char *s, int r, int g,
+                            int b, int a, float maxW, TxtFamilia familia,
+                            int enfase) {
   const int medida = enfase & ~TXT_ENF_SUAVE;   // the outline ring is cut like its text
   // Mede sem rasterizar: so a linha FINAL vira textura (ver larguraLinha).
   if (!s || !*s || (float)larguraLinha(estilo, s, familia, medida) <= maxW)
@@ -2348,16 +2360,35 @@ static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
   return linhaFamilia(estilo, "\xe2\x80\xa6", r, g, b, a, familia, enfase);
 }
 
+static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
+                             int b, int a, float maxW, TxtFamilia familia,
+                             int enfase) {
+  // Traduzir ANTES de cortar: o corte mede a largura e insere as reticencias,
+  // e medir o portugues para desenhar o ingles poe as reticencias no lugar
+  // errado — ou corta um texto que caberia inteiro.
+  return cortaPronta(estilo, i18n(s), r, g, b, a, maxW, familia, enfase);
+}
+
 TxtLinha txt_linha_corta_familia(TxtEstilo estilo, const char *s, int r, int g,
                                  int b, int a, float maxW,
                                  TxtFamilia familia) {
   return cortaFamilia(estilo, s, r, g, b, a, maxW, familia, 0);
 }
 
+TxtLinha txt_linha_corta_cru(TxtEstilo estilo, const char *s, int r, int g, int b,
+                             int a, float maxW) {
+  return cortaPronta(estilo, s ? s : "", r, g, b, a, maxW, fonteInterface, 0);
+}
+
 TxtLinha txt_linha_corta_enfase(TxtEstilo estilo, const char *s, int r, int g,
                                 int b, int a, float maxW, TxtFamilia familia,
                                 int enfase) {
   return cortaFamilia(estilo, s, r, g, b, a, maxW, familia, enfase);
+}
+TxtLinha txt_linha_corta_enfase_cru(TxtEstilo estilo, const char *s, int r, int g,
+                                    int b, int a, float maxW, TxtFamilia familia,
+                                    int enfase) {
+  return cortaPronta(estilo, s ? s : "", r, g, b, a, maxW, familia, enfase);
 }
 
 static void desenhaBlocoLinha(TxtEstilo estilo, const char *s, int r, int g, int b,

@@ -1,3 +1,4 @@
+#define NV_TELA_INTEIRA   // fala com a tela fisica, nao com a altura das paginas (layout.h)
 // Abertura do app (#213). Ver abertura.h.
 #include "abertura.h"
 #include "gfx.h"

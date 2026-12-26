@@ -1380,12 +1380,16 @@ static void ajcCenaStudioDesign(int op) {
     ajc_ret(sx, sy, 34, 34, 17, SW[i][0], SW[i][1], SW[i][2], 1.0f);
     if (i == vinil) ajc_foco(sx - 3, sy - 3, 40, 40, 20, 1.0f);
   }
-  if (op == AJ_LM_CORES_CAPA || op == AJ_LM_ROMANIZAR) ajcChaveCanto(ajcLig(op));
+  if (op == AJ_LM_CORES_CAPA || op == AJ_LM_ROMANIZAR || op == AJ_LM_TRADUZIR || op == AJ_LM_TROCAR_TRAD)
+    ajcChaveCanto(ajcLig(op));
 }
+
+// As cenas proprias do Legacy+ (auditoria de 22/12): antes das genericas acima.
+#include "ajustes_ux_cenas_legacy.inc"
 
 // --- despacho ------------------------------------------------------------------------
 static void ajcCenaOpcao(int sec, int op) {
-  if (ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
+  if (ajcNovaLegacy(sec, op) || ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
       ajcNovaHome(sec, op) || ajcNovaTitulo(sec, op)) return;
   switch (op) {
     case AJ_HOME_LAYOUT: ajcCenaLayouts(); return;
@@ -1408,6 +1412,8 @@ static void ajcCenaOpcao(int sec, int op) {
       ajcCenaSom(op); return;
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA:
     case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
+    case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
+    case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_ADDONS:
       ajcCenaStudioDesign(op); return;
     case AJ_LT_SB_CATS: case AJ_LT_SB_PERGUNTAR: case AJ_LT_DEARROW_TIT: case AJ_LT_DEARROW_CAPA:
     case AJ_LT_SEM_SHORTS: case AJ_LT_SEM_VISTOS: case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: case AJ_LT_ABAS:
@@ -1415,7 +1421,10 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_LT_LEGENDAS: case AJ_LT_AUDIO: case AJ_LT_DISLIKE:
       ajcCenaLegacyTube(op); return;
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR: case AJ_CAST_PARES: case AJ_CAST_NOME:
+    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
       ajcCenaCast(op); return;
+    case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES:   // DVR (nosso, pre-2.1)
+      ajcCenaServico(op, "aj_circle-dot"); return;
     case AJ_ARENA_ESCONDER_PLACAR: case AJ_ARENA_LEMBRETE_SINTONIA:
     case AJ_ARENA_TIMES: case AJ_ARENA_LIGAS: case AJ_ARENA_LEMBRETES: case AJ_ARENA_ALERTAS:
     case AJ_ARENA_TODAS_LIGAS: case AJ_ARENA_APISPORTS:

@@ -265,7 +265,7 @@ static void pausao_desenharCorpo_(Uint32 agora, const PausaoCena *cena) {
     float ar = tex_aspecto(marca);
     lw = 420.0f; lh = ar > 0.0f ? lw / ar : 120.0f;
     if (lh > 120.0f) { lh = 120.0f; lw = lh * ar; }
-  } else lh = (float)txt_linha_corta(TXT_TITULO2, c->titulo, 255, 255, 255, 255, PAUSAO_LARG).h;
+  } else lh = (float)txt_linha_corta_cru(TXT_TITULO2, c->titulo, 255, 255, 255, 255, PAUSAO_LARG).h;
   alt = 18.0f + 18.0f + lh;                         // kicker + vao + logo
   if (epLinha[0]) {
     lEp = txt_linha_corta(TXT_G30B, epLinha, 243, 242, 239, 255, PAUSAO_LARG);
@@ -334,7 +334,7 @@ static void pausao_desenharCorpo_(Uint32 agora, const PausaoCena *cena) {
   if (logo) {
     gfx_rect((GfxRect){ PAUSAO_X, y, lw, lh }, logo,
              tex_marca_escura(marca) ? GFX_MARCA : GFX_TEXTO, 0, 0, 0, 0, .95f, .95f, .97f, a);
-  } else txt_desenhar_alpha(txt_linha_corta(TXT_TITULO2, c->titulo, 255, 255, 255, 255, PAUSAO_LARG), PAUSAO_X, y, a);
+  } else txt_desenhar_alpha(txt_linha_corta_cru(TXT_TITULO2, c->titulo, 255, 255, 255, 255, PAUSAO_LARG), PAUSAO_X, y, a);
   y += lh;
   if (temEp) { y += 20.0f; txt_desenhar_alpha(lEp, PAUSAO_X, y, a); y += lEp.h; }
   if (hMeta > 0.0f) { y += 12.0f; metaPontos(c->meta, PAUSAO_X, y, PAUSAO_LARG, a); y += hMeta; }
@@ -382,7 +382,7 @@ static void pausao_desenharCorpo_(Uint32 agora, const PausaoCena *cena) {
       snprintf(autor, sizeof autor, "\xE2\x80\x94 %s", cm.autor);
       if (cm.nota > 0) snprintf(rodape, sizeof rodape, i18n("%d/10   %d curtidas"), cm.nota, cm.curtidas);
       else snprintf(rodape, sizeof rodape, i18n("%d curtidas"), cm.curtidas);
-      { TxtLinha la = txt_linha_corta(TXT_CAPTION2, autor, 190, 195, 205, 255, 300.0f);
+      { TxtLinha la = txt_linha_corta_cru(TXT_CAPTION2, autor, 190, 195, 205, 255, 300.0f);
         TxtLinha lr = txt_linha(TXT_CAPTION2, rodape, 150, 156, 168, 255);
         float yr = y + PAUSAO_COM_H - PAUSAO_COM_PAD - (float)lr.h, fx = x0, dotsW = 0.0f;
         txt_desenhar_alpha(la, fx, yr, ca * 0.95f);
@@ -439,10 +439,10 @@ static void pausao_desenharCorpo_(Uint32 agora, const PausaoCena *cena) {
         { TxtLinha li = txt_linha(TXT_TITULO3, ini, 210, 212, 220, 255);
           txt_desenhar_alpha(li, av.x + (av.w - li.w) * 0.5f, av.y + (av.h - li.h) * 0.5f, a * 0.9f); }
       }
-      { TxtLinha ln = txt_linha_corta(TXT_G19M, nome, 240, 240, 240, 255, cw);
+      { TxtLinha ln = txt_linha_corta_cru(TXT_G19M, nome, 240, 240, 240, 255, cw);
         txt_desenhar_alpha(ln, x + (cw - (float)ln.w) * 0.5f, y + PAUSAO_FOTO + 10.0f, a); }
       if (c->elenco[i].papel[0]) {
-        TxtLinha lp = txt_linha_corta(TXT_CAPTION2, c->elenco[i].papel, 196, 196, 196, 255, cw);
+        TxtLinha lp = txt_linha_corta_cru(TXT_CAPTION2, c->elenco[i].papel, 196, 196, 196, 255, cw);
         txt_desenhar_alpha(lp, x + (cw - (float)lp.w) * 0.5f, y + PAUSAO_FOTO + 10.0f + 26.0f, a * 0.95f);
       }
       x += PAUSAO_FOTO + PAUSAO_FOTO_VAO;

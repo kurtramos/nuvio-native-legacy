@@ -146,6 +146,7 @@ void tbburn_titulo(const char *titulo);
 int  tbburn_memoria(TbFaixa *m);
 // A pick in the Burn in list: `f` NULL = Off. Saved per show and profile.
 void tbburn_lembrar(const TbFaixa *f);
+void tbburn_recarregar(void);   // the file changed outside: read it again
 // Which of `f[0..n)` to burn: -1 = none. `mem`: 0 nothing / 1 Off / 2 track
 // (`m`); `pref`: the subtitle language from Settings ("" none). Pure.
 int  tbburn_escolher_auto(const TbFaixa *f, int n, int mem, const TbFaixa *m, const char *pref);

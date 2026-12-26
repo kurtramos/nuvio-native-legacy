@@ -939,6 +939,7 @@ static int (*matchGravar)(const char *, const char *);
 void audioext_match_io(char *(*ler)(const char *), int (*gravar)(const char *, const char *)) {
   matchLer = ler; matchGravar = gravar; matchLido = 0; matchN = 0;
 }
+void audioext_match_recarregar(void) { matchLido = 0; matchN = 0; }
 const char *audioext_alvo_atual(void) { return alvoAtual; }
 int audioext_serie_chave(const char *alvo, char *o, size_t n) {
   const char *c;

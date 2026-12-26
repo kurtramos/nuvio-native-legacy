@@ -150,8 +150,18 @@ static void motivo(void) {
   CHECK(inicio_motivo(NULL) == INI_NADA);
 }
 
+// "Espera pelos add-ons": o instantaneo assenta 1,5 s, e so um add-on que a pessoa escolheu
+// segura ate 5 s; os outros tempos valem para os dois; "todos" nunca vence.
+static void espera(void) {
+  CHECK(!inicio_espera_acabou(0, 1499) && inicio_espera_acabou(0, 1500));
+  CHECK(!inicio_espera_vencida(0, 4999) && inicio_espera_vencida(0, 5000));
+  CHECK(!inicio_espera_acabou(8000, 7999) && inicio_espera_acabou(8000, 8000));
+  CHECK(!inicio_espera_vencida(8000, 7999) && inicio_espera_vencida(8000, 8000));
+  CHECK(!inicio_espera_acabou(-1, 999999) && !inicio_espera_vencida(-1, 999999));
+}
+
 int main(void) {
-  stats(); abertura(); motivo();
+  stats(); abertura(); motivo(); espera();
   if (falhas) { printf("inicio_rapido: %d falha(s)\n", falhas); return 1; }
   printf("inicio_rapido: ok\n");
   return 0;

@@ -112,6 +112,44 @@ void lms_badge_qualidade(const char *codec, int bits, int hz, int kbps, int cana
   }
 }
 
+// --- Caminho do audio (Studio 2) ---------------------------------------------------
+int lms_codec_sem_perdas(const char *codec) {
+  static const char *const SP[] = { "flac", "alac", "wav", "wave", "pcm", "aif", "aiff", "ape", "wv",
+                                    "wavpack", "dsd", "dsf", "dff", "tta", "lpcm" };
+  char c[16];
+  size_t i;
+  if (!codec || !codec[0]) return 0;
+  for (i = 0; i < sizeof c - 1 && codec[i]; i++) c[i] = (char)tolower((unsigned char)codec[i]);
+  c[i] = 0;
+  for (i = 0; i < sizeof SP / sizeof *SP; i++)
+    if (!strcmp(c, SP[i])) return 1;
+  return 0;
+}
+
+int lms_caminho_reamostra(const LmsCaminho *c) {
+  return c && c->hz > 0 && c->saidaHz > 0 && c->hz != c->saidaHz;
+}
+
+int lms_fidelidade(const LmsCaminho *c, int *veredito) {
+  int nota = 100, sp, hires;
+  if (!c) { if (veredito) *veredito = LMS_FID_COMPRIMIDO; return 0; }
+  sp = lms_codec_sem_perdas(c->codec);
+  hires = sp && (c->bits >= 24 || c->hz > 48000);
+  if (!sp) nota = c->kbps >= 256 ? 75 : c->kbps >= 160 ? 70 : c->kbps >= 128 ? 65 : 60;
+  if (c->eq || c->reforco) nota -= 10;
+  if (lms_caminho_reamostra(c)) nota -= 12;
+  if (c->bits >= 24 && c->saidaBits == 16) nota -= 8;
+  if (nota < 0) nota = 0;
+  if (veredito) {
+    if (sp && nota == 100) *veredito = LMS_FID_BITPERFEITO;
+    else if (hires && nota >= 80) *veredito = LMS_FID_HIRES;
+    else if (sp) *veredito = LMS_FID_SEMPERDAS;
+    else if (nota >= 65) *veredito = LMS_FID_ALTA;
+    else *veredito = LMS_FID_COMPRIMIDO;
+  }
+  return nota;
+}
+
 // --- .cue -------------------------------------------------------------------------
 static void lerAspasOuResto(const char *p, char *dst, size_t n) {
   while (*p == ' ' || *p == '\t') p++;
@@ -465,6 +503,9 @@ int lms_subsonic_parse_faixas(const char *json, LmsSubFaixa *out, int max) {
     js_texto(p, f, "album", out[n].album, sizeof out[0].album);
     js_texto(p, f, "coverArt", out[n].capaId, sizeof out[0].capaId);
     js_texto(p, f, "suffix", out[n].sufixo, sizeof out[0].sufixo);
+    js_texto(p, f, "albumId", out[n].albumId, sizeof out[0].albumId);
+    out[n].disco = (int)js_num(p, f, "discNumber", 0);
+    out[n].faixa = (int)js_num(p, f, "track", 0);
     out[n].duracao = (int)js_num(p, f, "duration", 0);
     out[n].kbps = (int)js_num(p, f, "bitRate", 0);
     out[n].bits = (int)js_num(p, f, "bitDepth", 0);
@@ -635,4 +676,95 @@ void lms_offsets_definir(LmsOffsets *o, const char *id, int ms) {
     snprintf(o->v[LMS_OFF_MAX - 1].id, sizeof o->v[0].id, "%s", id);
     o->v[LMS_OFF_MAX - 1].ms = ms;
   }
+}
+
+// --- Hardware: navegacao das teclas ------------------------------------------------
+int lms_hw_nav(int foco, int dir, int emLinhas, int barra, int *novo) {
+  if (foco < 0 || foco > 7) foco = 1;
+  int lin = foco / 4, col = foco % 4;
+  *novo = foco;
+  switch (dir) {
+    case LMS_HW_CIMA:
+      if (emLinhas && lin == 1) { *novo = foco - 4; return LMS_HW_FICA; }
+      return LMS_HW_TOPO;
+    case LMS_HW_BAIXO:
+      if (emLinhas && lin == 0) { *novo = foco + 4; return LMS_HW_FICA; }
+      return barra ? LMS_HW_BARRA : LMS_HW_FICA;
+    case LMS_HW_ESQ:
+      if (emLinhas ? col > 0 : foco > 0) *novo = foco - 1;
+      return LMS_HW_FICA;
+    default:
+      if (emLinhas ? col < 3 : foco < 7) *novo = foco + 1;
+      return LMS_HW_FICA;
+  }
+}
+
+// --- Sons mecanicos ------------------------------------------------------------------
+// Ruido de um LCG (deterministico: o mesmo som em todo aparelho), filtros de um
+// polo e tons que decaem. Nada de tabela: ~17 mil amostras no total.
+static unsigned somSemente;
+static float somRuido(void) {
+  somSemente = somSemente * 1664525u + 1013904223u;
+  return (float)((somSemente >> 9) & 0x7FFFu) / 16383.5f - 1.0f;
+}
+int lms_som_mec(int id, short *out, int max) {
+  static const float DUR[LMS_SOM_N] = { 0.035f, 0.16f, 0.12f, 0.45f };
+  const float PI2 = 6.2831853f, hz = (float)LMS_SOM_HZ;
+  if (id < 0 || id >= LMS_SOM_N || !out || max <= 0) return 0;
+  int n = (int)(DUR[id] * hz);
+  if (n > max) n = max;
+  somSemente = 0x9E3779B9u + (unsigned)id * 7919u;
+  float hpIn = 0.0f, hpOut = 0.0f, lp = 0.0f, fase = 0.0f, estalo = 0.0f;
+  for (int i = 0; i < n; i++) {
+    float t = (float)i / hz, r = somRuido(), v;
+    if (id == LMS_SOM_CLIQUE) {
+      // Estalo da tecla: ruido passa-alta que some em 2,5 ms, a mola (1,9 kHz)
+      // e o corpo da tecla (420 Hz).
+      float hp = r - hpIn + 0.92f * hpOut;
+      hpIn = r; hpOut = hp;
+      v = 0.55f * hp * expf(-t / 0.0025f) + 0.30f * sinf(PI2 * 1900.0f * t) * expf(-t / 0.006f) +
+          0.25f * sinf(PI2 * 420.0f * t) * expf(-t / 0.012f);
+    } else if (id == LMS_SOM_PARTE || id == LMS_SOM_PARA) {
+      // Tranco do mecanismo: baque grave caindo de tom e ruido abafado; ao
+      // partir, um segundo estalo aos 55 ms (o cabrestante puxando a fita).
+      int parte = id == LMS_SOM_PARTE;
+      float f0 = parte ? 110.0f : 85.0f, f1 = parte ? 70.0f : 48.0f, tau = parte ? 0.045f : 0.035f;
+      float f = f1 + (f0 - f1) * expf(-t / 0.03f);
+      fase += PI2 * f / hz;
+      lp += (r - lp) * 0.12f;
+      v = 0.75f * sinf(fase) * expf(-t / tau) + 0.9f * lp * expf(-t / 0.008f);
+      float t2 = t - 0.055f;
+      if (parte && t2 >= 0.0f)
+        v += 0.25f * r * expf(-t2 / 0.003f) + 0.12f * sinf(PI2 * 1300.0f * t2) * expf(-t2 / 0.005f);
+    } else {
+      // Agulha pousando: baque curto de 60 Hz, chiado abafado que cai e os
+      // estalos esparsos do sulco.
+      fase += PI2 * 60.0f / hz;
+      lp += (r - lp) * 0.25f;
+      float resto = 1.0f - t / DUR[id];
+      v = 0.6f * sinf(fase) * expf(-t / 0.05f) + 0.35f * lp * expf(-t / 0.012f) + 0.06f * lp * resto;
+      if (r > 0.985f && t > 0.03f) estalo = 0.45f * resto;
+      v += estalo * (somRuido() > 0.0f ? 1.0f : -1.0f);
+      estalo *= 0.55f;
+    }
+    float fim = (float)(n - i) / (0.003f * hz);   // 3 ms de saida: sem estalo no corte
+    if (fim < 1.0f) v *= fim;
+    if (v > 1.0f) v = 1.0f;
+    if (v < -1.0f) v = -1.0f;
+    out[i] = (short)(v * 26000.0f);
+  }
+  return n;
+}
+static void wavU32(unsigned char *p, unsigned v) {
+  p[0] = (unsigned char)(v & 255u); p[1] = (unsigned char)((v >> 8) & 255u);
+  p[2] = (unsigned char)((v >> 16) & 255u); p[3] = (unsigned char)((v >> 24) & 255u);
+}
+void lms_wav_cabecalho(unsigned char out[44], int n) {
+  unsigned dados = (unsigned)(n > 0 ? n : 0) * 2u;
+  memcpy(out, "RIFF", 4); wavU32(out + 4, 36u + dados);
+  memcpy(out + 8, "WAVEfmt ", 8); wavU32(out + 16, 16u);
+  out[20] = 1; out[21] = 0; out[22] = 1; out[23] = 0;   // PCM, mono
+  wavU32(out + 24, (unsigned)LMS_SOM_HZ); wavU32(out + 28, (unsigned)LMS_SOM_HZ * 2u);
+  out[32] = 2; out[33] = 0; out[34] = 16; out[35] = 0;  // 2 bytes por quadro, 16 bits
+  memcpy(out + 36, "data", 4); wavU32(out + 40, dados);
 }

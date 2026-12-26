@@ -1545,7 +1545,7 @@ static float alturaAvisoF(int i, int focado) {
   const Aviso *av = &itens[i];
   float h = 18.0f + 29.0f + 18.0f;
   if (av->texto[0])
-    h += 4.0f + ((float)txt_largura(TXT_ILHA_SUB, av->texto) > larguraTextoAviso ? 50.0f : 25.0f);
+    h += 4.0f + ((float)txt_largura_cru(TXT_ILHA_SUB, av->texto) > larguraTextoAviso ? 50.0f : 25.0f);
   if (temAcaoAviso(av) || focado) h += 4.0f + 18.0f;
   return h < 92.0f ? 92.0f : h;
 }
@@ -1631,13 +1631,13 @@ void avisos_lista_desenhar_ptr(float x, float y0, float w, float a, int focoLinh
                                    f ? 255 : 239, 255, tw);
       txt_desenhar_alpha(t, tx, y + 18.0f, a * (f ? 1.0f : 0.88f)); }
     if (expande) {
-      float h = txt_bloco(TXT_ILHA_SUB, av->texto, 243, 242, 239, tx, y + 51.0f, tw, 25.0f, a * 0.62f,
+      float h = txt_bloco_cru(TXT_ILHA_SUB, av->texto, 243, 242, 239, tx, y + 51.0f, tw, 25.0f, a * 0.62f,
                           AVL_LINHAS_CANAL);
       float nova = 51.0f + h + 4.0f + 18.0f + 18.0f;   // em foco: sempre a linha de acao
       if (nova < alturaAviso(i)) nova = alturaAviso(i);
       alturaCanalFoco = nova;
     }
-    else txt_bloco(TXT_ILHA_SUB, av->texto, 243, 242, 239, tx, y + 51.0f, tw, 25.0f, a * 0.62f, 2);
+    else txt_bloco_cru(TXT_ILHA_SUB, av->texto, 243, 242, 239, tx, y + 51.0f, tw, 25.0f, a * 0.62f, 2);
     switch (av->tipo) {
       case AV_REC:    acao = i18n("OK abre Salvos"); break;
       case AV_PEDIDO: acao = i18n("OK abre Amigos para aceitar"); break;

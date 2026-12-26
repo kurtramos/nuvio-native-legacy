@@ -825,7 +825,7 @@ static void desenhaDesconFolha(void) {
   char perg[240], nome[160] = "", prox[160] = "", troca[240] = "";
   const char *texto = i18n(c == LGD_YOUTUBE
     ? "O LegacyTube e o LegacyMusic desta TV deixam de usar esta conta. Suas inscrições e playlists continuam na sua conta Google, e você pode entrar de novo quando quiser."
-    : "O LegaSync pelo Google Drive para nesta TV. A pasta Nuvio LegaSync e as cópias continuam no seu Google Drive, e você pode conectar de novo quando quiser.");
+    : AJ_DRIVE_PARA_AQUI);
   GfxRect m = { 0, 0, 800, 0 };
   float x, y, bw, hPerg, hTxt, hTroca = 0, wc, wd;
   int empilha;
@@ -987,7 +987,7 @@ static void desenhaContasGoogle(void) {
       tw = xb - tx;
       if (tw < 80.0f) tw = 80.0f;
       // O nome e da pessoa (canal, conta): nao passa por i18n.
-      tn = txt_linha_corta(f ? TXT_V3_LN_B : TXT_AJ_ROTULO, nome, AJ_TX, tw);
+      tn = txt_linha_corta_cru(f ? TXT_V3_LN_B : TXT_AJ_ROTULO, nome, AJ_TX, tw);
       ta = ajTxtC(TXT_ILHA_GENERO, apoio, tw);
       { float bh = tn.h + (apoio[0] ? 4.0f + ta.h : 0.0f), ty = yc - bh * 0.5f;
         txt_desenhar_alpha(tn, tx, ty, f ? 1.0f : 0.88f);
@@ -1143,7 +1143,9 @@ static float aj2CabecalhoEditor(GfxRect m) {
   else snprintf(linha, sizeof linha, "%s", i18n(uxEscopoValor(uxOp, uxPendente)));
   if(uxOp==AJ_IPTV_EXCLUIR)snprintf(linha,sizeof linha,"%s",iptvAlvo.nome);
   if(uxOp==AJ_GUIA_CATEGORIAS)snprintf(linha,sizeof linha,"%s: %d · %s",i18n("Categorias"),uxNCategorias,i18n(uxEscopoValor(uxOp,uxPendente)));
-  { TxtLinha t = ajTxtC(TXT_V2_26, linha, m.w - 104);
+  if(uxOp==AJ_IPTVORG)snprintf(linha,sizeof linha,"%s: %d / %d · %s",i18n("Listas"),ajIorgMarcadas(),IPTVORG_MAX_LISTAS,i18n(uxEscopoValor(uxOp,uxPendente)));
+  // Ao excluir uma conta de TV a linha e o nome dela, que vai cru.
+  { TxtLinha t = uxOp == AJ_IPTV_EXCLUIR ? ajTxtCru(TXT_V2_26, linha, m.w - 104) : ajTxtC(TXT_V2_26, linha, m.w - 104);
     txt_desenhar_alpha(t, x, y + (29.0f - t.h) * 0.5f, 0.55f); }
   return y + 29.0f + 30.0f;
 }
@@ -1196,9 +1198,9 @@ static void ajPontBufferConexaoAbrir(int foco,int b) {
   if(ajPontEdVale() && uxOp==AJ_BUFFER)uxBufferConexaoAbrir(foco);
 }
 static void ajIptvToqueEscolher(int i,int b) {
-  if(!ajPontEdVale() || (uxOp!=AJ_GUIA_CATEGORIAS && uxOp!=AJ_IPTV_CONTA && !ajIptvMenu(uxOp)) || i<0 || i>=nValores(uxOp))return;
+  if(!ajPontEdVale() || (!uxMulti(uxOp) && uxOp!=AJ_IPTV_CONTA && !ajIptvMenu(uxOp)) || i<0 || i>=nValores(uxOp))return;
   ajPontEdValor(i,b);
-  if(uxOp==AJ_GUIA_CATEGORIAS)uxCategoriaAlternar(i);else uxAplicar();
+  if(uxMulti(uxOp))uxCategoriaAlternar(i);else uxAplicar();
 
 }
 static void ajPontEdNumero(int a, int b) { (void)a; (void)b; if (ajPontEdVale()) uxRodape = 0; }
@@ -1209,14 +1211,14 @@ static void ajPontEdPasso(int d, int b) {
 }
 static void aj2RodapeEditor(GfxRect m, float colW, const AjDica *d, int n) {
   float y = m.y + m.h - 40 - 64;
-  if(uxOp==AJ_GUIA_CATEGORIAS && ajPontEditor)
+  if(uxMulti(uxOp) && ajPontEditor)
     ajToqueBotoes(m.x+m.w-52.0f,y+32.0f,1.0f);
 #ifdef NV_TOUCH_UI
   // A phone saved in TV still needs explicit controls to select Mobile or Auto.
   else if (ajPontEditor && (ajTelaCheia() || uxOp == AJ_INTERFACE_MODO))
     ajToqueBotoes(m.x + m.w - 52.0f, y + 32.0f, 1.0f);
 #endif
-  if(uxOp==AJ_GUIA_CATEGORIAS)return;
+  if(uxMulti(uxOp))return;
   if (ajRetrato()) y -= 76.0f;
   if (uxTemPadrao(uxOp)) {
     int foco=uxRodape==1;
@@ -1378,7 +1380,7 @@ static void aj2EditorNumero(GfxRect m) {
     if (ef && ef[0] && y + 12 + 80 <= aj2EditorBase(m) + 4.0f) {
       y += 12; y += aj2Ef("aj_info", i18n(ef), lx, y, lw, 1); } }
   if (pw > 0) aj2PreviaPendente(m.x + m.w - 52 - pw, aj2CabecalhoEditor(m), pw);
-  { AjDica d[3] = { { "← →", "Ajustar" }, { "OK", uxOp==AJ_GUIA_CATEGORIAS?"Selecionar":"Confirmar" }, { "Voltar", "Cancelar" } };
+  { AjDica d[3] = { { "← →", "Ajustar" }, { "OK", uxMulti(uxOp)?"Selecionar":"Confirmar" }, { "Voltar", "Cancelar" } };
     aj2RodapeEditor(m, lw, d, 3); }
 }
 static void aj2EditorEscolha(GfxRect m) {
@@ -1386,7 +1388,7 @@ static void aj2EditorEscolha(GfxRect m) {
   int n = nValores(uxOp), i, primeiro, vis;
   float y, lx, lw, pw = 520.0f, y0;
   float passo=100.0f;
-  if(uxOp==AJ_GUIA_CATEGORIAS) {
+  if(uxMulti(uxOp)) {
     passo=fmaxf(passo,(float)ajTxt(TXT_V2_ROT,"Mg").h+ajTxt(TXT_V2_24,"Mg").h+36.0f);
     pw=0;
   }
@@ -1396,7 +1398,7 @@ static void aj2EditorEscolha(GfxRect m) {
   if (m.w - 104 - pw - 56 < 560) pw = 0;
   lx = m.x + 52; lw = pw > 0 ? m.w - 104 - pw - 56 : m.w - 104;
   vis = (int)((aj2EditorBase(m) - y) / passo);
-  if (vis < ((uxOp==AJ_GUIA_CATEGORIAS || uxOp==AJ_BUFFER)?1:3)) vis = (uxOp==AJ_GUIA_CATEGORIAS || uxOp==AJ_BUFFER)?1:3;
+  if (vis < ((uxMulti(uxOp) || uxOp==AJ_BUFFER)?1:3)) vis = (uxMulti(uxOp) || uxOp==AJ_BUFFER)?1:3;
   primeiro = uxPendente - vis / 2;
   if (primeiro + vis > n) primeiro = n - vis;
   if (primeiro < 0) primeiro = 0;
@@ -1428,7 +1430,7 @@ static void aj2EditorEscolha(GfxRect m) {
     if (uxOp == AJ_TEX_MB && texAcima(i)) snprintf(t, sizeof t, "%s", i18n(o->valores[i]));
     if (ajPontEditor) {
       PonteiroFn ac = uxOp == AJ_TEX_MB && texAcima(i) ? NULL : ajPontEdValor;
-      PonteiroFn ativar = uxOp==AJ_GUIA_CATEGORIAS || uxOp==AJ_IPTV_CONTA || ajIptvMenu(uxOp) ? ajIptvToqueEscolher : NULL;
+      PonteiroFn ativar = uxMulti(uxOp) || uxOp==AJ_IPTV_CONTA || ajIptvMenu(uxOp) ? ajIptvToqueEscolher : NULL;
 #ifdef NV_TOUCH_UI
       if (ajTelaCheia())
         ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, y0, aj2EditorBase(m), ac, ativar, i, 0);
@@ -1438,11 +1440,12 @@ static void aj2EditorEscolha(GfxRect m) {
     }
     if (foco) ajFocoLinha(r, uxOp==AJ_BUFFER && uxBufferConexoesDisponivel()?20:28, 1, 1);
     else if(uxOp==AJ_BUFFER && uxBufferConexoesDisponivel())gfx_anel(r,20.0f/r.h,1,1,1,1,0.12f);
-    if(uxOp==AJ_GUIA_CATEGORIAS && i<uxNCategorias) {
+    if(uxMulti(uxOp) && i<uxNCategorias) {
       // A dedicated trailing checkbox cannot overlap the two text lines.
       float textoX=r.x+30,limite=fmaxf(1,r.w-104);
-      TxtLinha nome=ajTxtC(TXT_V2_ROT,t,limite);
-      TxtLinha conta=ajTxtC(TXT_V2_24,uxCategorias[i].conta,limite);
+      // Grupos e contas da pessoa vao crus; as listas prontas (AJ_IPTVORG) trazem texto do app.
+      TxtLinha nome=(uxOp==AJ_IPTVORG?ajTxtC:ajTxtCru)(TXT_V2_ROT,t,limite);
+      TxtLinha conta=(uxOp==AJ_IPTVORG?ajTxtC:ajTxtCru)(TXT_V2_24,uxCategorias[i].conta,limite);
       float yy=r.y+(r.h-nome.h-conta.h-4)*0.5f;
       txt_desenhar_alpha(nome,textoX,yy,foco?1.0f:0.88f);
       txt_desenhar_alpha(conta,textoX,yy+nome.h+4,0.55f);
@@ -1468,7 +1471,7 @@ static void aj2EditorEscolha(GfxRect m) {
         textoX = r.x + 110;
       }
       int indisp = uxOp == AJ_TEX_MB && texAcima(i);
-      TxtLinha l = ajTxtC(TXT_V2_ROT, t, lw - 210 - (textoX - r.x));
+      TxtLinha l = (ajValorCru(uxOp) ? ajTxtCru : ajTxtC)(TXT_V2_ROT, t, lw - 210 - (textoX - r.x));
       txt_desenhar_alpha(l, textoX, r.y + (r.h - l.h) * 0.5f, indisp ? 0.4f : foco ? 1.0f : 0.88f);
       if (indisp) {
         char mot[96];
@@ -1480,7 +1483,7 @@ static void aj2EditorEscolha(GfxRect m) {
         txt_desenhar_alpha(m, mx - m.w, r.y + (96 - m.h) * 0.5f, 0.5f);
       }
     }
-    if (uxOp!=AJ_GUIA_CATEGORIAS && i == uxOriginal && uxOp!=AJ_IPTV_ACOES && uxOp!=AJ_IPTV_EXCLUIR && (!ajIptvGerenciador(uxOp) || ajIptvDoTipo(ajIptvTipo(uxOp),i)==iptv_conta_indice())) {
+    if (!uxMulti(uxOp) && i == uxOriginal && uxOp!=AJ_IPTV_ACOES && uxOp!=AJ_IPTV_EXCLUIR && (!ajIptvGerenciador(uxOp) || ajIptvDoTipo(ajIptvTipo(uxOp),i)==iptv_conta_indice())) {
       TxtLinha s = ajTxt(TXT_V2_28, "Salvo");
       float sx = r.x + r.w - 30 - s.w;
       txt_desenhar_alpha(s, sx, r.y + (r.h - s.h) * 0.5f, 0.55f);
@@ -1569,7 +1572,7 @@ static void aj2EditorEscolha(GfxRect m) {
       ajBloco(TXT_V2_24,b,px,y0+ph+24+h+12,pw,32,0.7f,2);
     }
   }
-  { AjDica d[3] = { { "↑ ↓", "Escolher" }, { "OK", uxOp==AJ_GUIA_CATEGORIAS?"Selecionar":"Confirmar" }, { "Voltar", "Cancelar" } };
+  { AjDica d[3] = { { "↑ ↓", "Escolher" }, { "OK", uxMulti(uxOp)?"Selecionar":"Confirmar" }, { "Voltar", "Cancelar" } };
     if(uxBufferPai.ativo)d[2].l=i18n(rotuloOpcao(AJ_BUFFER));
     aj2RodapeEditor(m, lw, d, 3); }
 }
@@ -1725,7 +1728,7 @@ static void aj2InspetorDiferencas(void) {
 
 // --- A TELA ---------------------------------------------------------------------
 static int ajModalAberto(void) {
-  return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || riscoFolha || desconFolha || gcFolha || frAberta || capFolha || ltfFolha || cpfAberta || arfModo || hcAberta || ajVinculoAtivo() ||
+  return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || riscoFolha || desconFolha || gcFolha || ovFolha || frAberta || capFolha || ltfFolha || cpfAberta || arfModo || hcAberta || ajVinculoAtivo() ||
          pfTela || teclado_aberto() || registro_envio_aberto() || apoioAberto;
 }
 #ifdef NV_TOUCH_UI
@@ -1810,7 +1813,7 @@ static void ajDesenharTela(void) {
   }
   if (aj2EditorPainel()) aj2EdVisto = 1;
   else if (p.eA <= 0.003f) aj2EdVisto = 0;
-  ajPontEditor = aj2EditorPainel() && !(uxRestaurar || uxAvisoRisco) && !riscoFolha && !desconFolha && !gcFolha && !frAberta && !capFolha && !ltfFolha && !cpfAberta && !arfModo &&
+  ajPontEditor = aj2EditorPainel() && !(uxRestaurar || uxAvisoRisco) && !riscoFolha && !desconFolha && !gcFolha && !ovFolha && !frAberta && !capFolha && !ltfFolha && !cpfAberta && !arfModo &&
                  p.eA > 0.997f && fabsf(p.eS - 1.0f) < 0.002f && fabsf(p.eDx) < 0.5f;
   if (p.eA > 0.003f && aj2EdVisto && uxOp >= 0) {
     GfxRect m = aj2EditorR(), fr = aj2ListaR();
@@ -1821,7 +1824,7 @@ static void ajDesenharTela(void) {
     gfx_sem_transformar();
   }
   gfx_opacidade_grupo = 1.0f;
-  if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !desconFolha && !gcFolha && !teclado_aberto()) ajVeuModal();
+  if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !desconFolha && !gcFolha && !ovFolha && !teclado_aberto()) ajVeuModal();
   // O aviso mora no rodape da lista (aj2RodapeA3); com o editor por cima (ou na
   // lista de diferencas, que nao tem rodape de aviso) ele vai na base do painel.
   if (uxAviso[0] && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && (aj2EdVisto || uxIndice < 2)) {
@@ -1960,7 +1963,7 @@ static void ajSubLista(const AjSubLinha *L, int n, int foco, const AjDica *d, in
     tw = r.x + r.w - 22.0f - cw - tx - 12.0f;
     // O nome do addon/plugin e do usuario: nao passa por i18n.
     t = L[i].traduz ? ajTxtC(f ? TXT_V3_LN_B : TXT_V3_LN, L[i].nome, tw)
-                    : txt_linha_corta(f ? TXT_V3_LN_B : TXT_V3_LN, L[i].nome, AJ_TX, tw);
+                    : txt_linha_corta_cru(f ? TXT_V3_LN_B : TXT_V3_LN, L[i].nome, AJ_TX, tw);
     c = ajTxtC(TXT_V3_BEN, L[i].apoio ? L[i].apoio : "", tw);
     { float bh = t.h + (c.w ? 4 + c.h : 0), ty = yc - bh * 0.5f;
       txt_desenhar_alpha(t, tx, ty, (f ? 1.0f : 0.88f) * a);
@@ -2111,7 +2114,7 @@ static void desenhaFolhaPermitidos(void) {
     cw = ajChipLiga(r.x + r.w - 22, y + 40, lig, 1);
     tw = r.w - 22 - 64 - cw - 40;
     // O nome do add-on e do usuario: nao passa por i18n.
-    { TxtLinha t = i == 0 ? ajTxtC(TXT_AJ_ROTULO, nome, tw) : txt_linha_corta(TXT_AJ_ROTULO, nome, AJ_TX, tw);
+    { TxtLinha t = i == 0 ? ajTxtC(TXT_AJ_ROTULO, nome, tw) : txt_linha_corta_cru(TXT_AJ_ROTULO, nome, AJ_TX, tw);
       TxtLinha c = ajTxtC(TXT_ILHA_GENERO, apoio, tw);
       float ty = y + 40 - (t.h + (apoio[0] ? 4 + c.h : 0)) * 0.5f;
       txt_desenhar_alpha(t, r.x + 22 + 48 + 16, ty, f ? 1.0f : 0.86f);
@@ -2296,7 +2299,7 @@ static void desenhaFolhaOrdem(void) {
       float bw = 56.0f, bx = r.x + r.w - 22 - bw * 2 - 8.0f, tw = bx - (r.x + 22 + 48 + 16) - 24;
       int c;
       char pos[16];
-      TxtLinha t = txt_linha_corta(TXT_AJ_ROTULO, nome, AJ_TX, tw);
+      TxtLinha t = txt_linha_corta_cru(TXT_AJ_ROTULO, nome, AJ_TX, tw);
       TxtLinha cap = ajTxtC(TXT_ILHA_GENERO, apoio[0] ? i18n(apoio) : "", tw);
       float ty = y + 40 - (t.h + (apoio[0] ? 4 + cap.h : 0)) * 0.5f;
       snprintf(pos, sizeof pos, "%d", i);
@@ -2358,7 +2361,7 @@ static void desenhaFolhaFalha(void) {
     // Tapping the row edits its limit; reorder always has an explicit arrow.
     ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, topo, base, faPont, contas?faContaFocar:NULL, i, contas?0:2);
     if (f) ajFocoLinha(r, 22.0f, 1.0f, 1.0f);
-    TxtLinha t = txt_linha_corta(TXT_AJ_ROTULO, faItem[i].nome, AJ_TX, tw);
+    TxtLinha t = txt_linha_corta_cru(TXT_AJ_ROTULO, faItem[i].nome, AJ_TX, tw);
     TxtLinha ap = ajTxtC(TXT_ILHA_GENERO, faItem[i].apoio, tw);
     float ty = y + 40.0f - (t.h + (faItem[i].apoio[0] ? 4.0f + ap.h : 0.0f)) * 0.5f;
     txt_desenhar_alpha(t, r.x + 36.0f, ty, f ? 1.0f : 0.86f);
@@ -2504,7 +2507,7 @@ static void desenhaFolhaExtAudioAddons(GfxRect m) {
     int f = i == eaAddFoco, on = audioext_addon_ligado(eaAdd[i].chave);
     ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, topo, base, eaPont, eaPontMudar, i, 0);
     if (f) ajFocoLinha(r, 22.0f, 1.0f, 1.0f);
-    TxtLinha nome = ajTxtC(TXT_AJ_ROTULO, eaAdd[i].nome, r.w - 360.0f);
+    TxtLinha nome = ajTxtCru(TXT_AJ_ROTULO, eaAdd[i].nome, r.w - 360.0f);
     TxtLinha host = txt_linha_corta(TXT_ILHA_GENERO, eaAdd[i].host, AJ_TX, r.w - 360.0f);
     float th = (float)nome.h + 4.0f + (float)host.h, ty = y + (r.h - th) * 0.5f;
     txt_desenhar_alpha(nome, r.x + 36.0f, ty, (f ? 1.0f : 0.86f) * (on ? 1.0f : 0.6f));

@@ -228,7 +228,13 @@ static const char *ajVisualIcone(int op) {
     case AJ_LM_QUALIDADE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
     case AJ_LM_ENTRE: case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM:
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA:
-    case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR: return "aj_music";
+    case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
+    case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
+    case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: return "aj_music";
+    case AJ_LM_ADDONS: return "aj_puzzle";
+    case AJ_DVR_GRAVACOES: return "aj_circle-dot";   // DVR (nosso, pre-2.1)
+    case AJ_DVR_ESPACO: return "aj_hard-drive";
+    case AJ_DVR_MARGEM: return "aj_clock";
     case AJ_LM_LICENCAS: return "aj_file-text";
     case AJ_LT_REFORCO: case AJ_EQ: return "aj_audio-lines";
     case AJ_SEEK_PASSO: return "aj_fast-forward";
@@ -247,6 +253,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_CAST_PERGUNTAR: return "aj_shield-check";
     case AJ_CAST_PARES: return "aj_link";
     case AJ_CAST_NOME: return "aj_tv";
+    case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA: return "aj_smartphone";
     case AJ_ARENA_ESCONDER_PLACAR: return "aj_eye-off";
     case AJ_ARENA_LEMBRETE_SINTONIA: return "aj_bell";
     case AJ_ARENA_TIMES: return "aj_trophy";
@@ -296,7 +303,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_IPTV_NOME: case AJ_IPTV_ATIVA: case AJ_IPTV_REMOVER:
     case AJ_IPTV_LISTA_XTREAM: case AJ_IPTV_LISTA_M3U: case AJ_IPTV_LISTA_STALKER:
     case AJ_IPTV_ACOES: case AJ_IPTV_EXCLUIR: case AJ_IPTV_SALVAR: case AJ_IPTV_CANCELAR:
-    case AJ_GUIA_ORDEM: case AJ_IPTV_ORDEM: case AJ_EPG_MEMORIA: case AJ_GUIA_CATEGORIAS:
+    case AJ_GUIA_ORDEM: case AJ_IPTV_ORDEM: case AJ_EPG_MEMORIA: case AJ_GUIA_CATEGORIAS: case AJ_IPTVORG:
     case AJ_ESCALA_TEXTO: case AJ_DET_ESPACO: case AJ_NT_ORDEM: case AJ_ARTE_TOM: case AJ_PALCO_FUNDO:
     case AJ_NT_EP: case AJ_AUDIO_OFFSET:
     case AJ_EPG_PAIS: return "aj_server";
@@ -361,7 +368,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_NOVIDADES20: return "aj_sparkles";
     case AJ_APOIAR: return "aj_heart";
     case AJ_VERSAO_I: return "aj_info";
-    case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: return "aj_download";
+    case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_OV_ESTAVEL: case AJ_OV_NAMER: return "aj_download";
     case AJ_AVISO_LEGAL: return "aj_file-text";
     case AJ_UPDATE_NOTIFICATIONS: return "aj_bell";
     case AJ_VER_REGISTRO: return "aj_scroll-text";
@@ -723,7 +730,7 @@ static float ajVisualCena(int sec, int op, float x, float y, float w) {
         gfx_cor(RR(bx, by, d, d), 0.5f, 0.24f, 0.25f, 0.29f, 1);
         if (p && p->avatarUrl[0]) ajImg(p->avatarUrl, RR(bx, by, d, d), 0.5f * d * s, f ? 1.0f : 0.6f);
         else ajLogo(avatar, PX(bx + d * 0.22f), PY(by + d * 0.22f), d * 0.56f * s, d * 0.56f * s, f ? 0.95f : 0.6f);
-        { TxtLinha nm = ajTxtC(ajEstiloPxS(14 * s, f), p && p->nome[0] ? p->nome : "Perfil", 130 * s);
+        { TxtLinha nm = ajTxtCru(ajEstiloPxS(14 * s, f), p && p->nome[0] ? p->nome : i18n("Perfil"), 130 * s);
           txt_desenhar_alpha(nm, PX(cx) - nm.w * 0.5f, PY(142), f ? 1.0f : 0.6f); }
       }
       for (i = 0; i < 3; i++) {

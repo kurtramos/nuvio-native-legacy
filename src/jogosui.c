@@ -36,12 +36,19 @@
 // minimo 44 dp (132 px reais: o lado curto da tela tem 1080 = ~360 dp) e o
 // dedo rola fileiras, pagina e lista.
 #include "jogosui.h"
+#include "ctxlista.h"
+#include "multivisao.h"   // segurar OK num link: multiview
+#include "perfiltv.h"
+#include "player.h"
+#include "streams.h"
+#include "video.h"
 #include "jogos.h"
 #include "livetv_regras.h"
 #include "addons.h"
 #include "ajustes.h"
 #include "anim.h"
 #include "botoes.h"
+#include "buscanorm.h"
 #include "castui.h"
 #include "catalogo.h"
 #include "gfx.h"
@@ -49,6 +56,7 @@
 #include "idiomacod.h"
 #include "ilha.h"
 #include "layout.h"
+#include "lmilha.h"
 #include "legacytube.h"
 #include "ponteiro.h"
 #include "qr.h"
@@ -60,6 +68,7 @@
 #include "escala.h"
 #include <math.h>
 #include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 #include <time.h>
 
@@ -156,6 +165,43 @@ static int    livreY, livreX[SEC_N], livreFiltros, livreLista, livreLF;
 // jogo da ESPN e casado de novo com os jogos dos addons que ja chegaram
 // (arena_vincular_addon) e, casou, o painel vira o do jogo. Os addons
 // terminaram sem par: "Nenhum link agora" e um botao para a aba Add-ons.
+// WATCH TOCA O MELHOR LINK DIRETO (dono, 22/12/2026): o painel abre como
+// antes e, AUTO_MS depois do primeiro link valido (outros addons e a medicao
+// de velocidade chegando), o primeiro da ordem "Melhores primeiro" toca
+// sozinho. Qualquer tecla no painel cancela (a pessoa vai escolher).
+#define AUTO_MS 2500u
+static int     autoTocar;
+static Uint32  autoDesde;
+// CENTRAL DA PARTIDA (arena_central.inc): o jogo da ESPN do painel, o summary
+// copiado, a aba e o foco. coluna -2 = abas, 2 = conteudo da aba, -3 = botoes
+// do cartao "Pronto para assistir" na coluna da esquerda.
+enum { MC_LINKS = 0, MC_LANCES, MC_BOX, MC_TIMES, MC_INFO, MC_VIDEOS, MC_N };
+static int       mcTem, mcCarreg, mcAba, mcFoco, mcFiltro, mcLadoBox, mcNoChip = 1, mcFocoChip, mcFocoVid, mcFocoPronto;
+static unsigned  mcVer;
+static float     mcRolar;
+static ArJogo    mcJogo;
+static ArPartida mc;
+static char      mcPedidoUrl[300], mcPedidoTit[120];
+static int       mcTocVis = -1;            // a linha de vis[] que toca agora (-1 = nenhuma)
+static float     mcFps;                    // quadros por segundo medidos (0 = nao se sabe)
+static long long mcQuadAnt = -1;
+static Uint32    mcQuadEm;
+static void  mcAcharTocando(void);
+static void  mcEntrar(void);
+static int   mcTemAbas(void);
+static float mcAbasH(void);
+static int   mcAbaValida(void);
+static int   mcPosAba(int aba);
+static int   mcAbasVisiveis(int *v);
+static void  mcAbasDesenhar(float x, float y, float w, GfxRect clip);
+static void  mcConteudo(GfxRect a, GfxRect clip);
+static int   mcColuna(float x, float w, float a, float dy);
+static int   mcTecla(SDL_Keycode k);
+static int   mcDireitaLivre(void);
+static void  mcCopiar(void);
+static void  mcDefinir(const ArJogo *j, int aba);
+static int   mcProntoVisivel(void);
+static void  mcTocarVideo(int i);
 static int     esperaLinks;           // 1 = painel aberto, jogo ainda sem par (jogoId -1)
 static ArJogo  esperaJogo;            // o jogo da ESPN
 static JgJogo  esperaCab;             // o cabecalho do painel enquanto procura
@@ -198,6 +244,16 @@ void jogosui_fechar(void) { arena_fechar(); }
 // (aba, foco, rolagem), sem o recomeco de _abrir (app.c, voltarDosAjustes).
 void jogosui_retomar(void) { sair = pediuRelogio = 0; arena_abrir(); }
 int jogosui_quer_sair(void) { return sair; }
+int jogosui_ordem_links(int *entrada, int *link, int max) {
+  int n = 0;
+  if (modo != MODO_JOGO || jogoId < 0) return 0;
+  for (int i = 0; i < nVis && n < max; i++) {
+    const JgLinha *l = &linhas[vis[i]];
+    if (l->tipo != JG_LINHA_LINK) continue;
+    entrada[n] = l->entrada; link[n] = l->link; n++;
+  }
+  return n;
+}
 int jogosui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
 int jogosui_pediu_abrir(void) { int v = pedido; pedido = -1; return v; }
 int jogosui_pediu_link(int *entrada, int *link) {
@@ -235,7 +291,8 @@ static float chipH(void) { float t = toqueMin() * 0.66f; return t > CHIP_H ? t :
 static float botaoH(void) { float t = toqueMin() * 0.75f; return t > BOTAO_H_PRIMARIO ? t : BOTAO_H_PRIMARIO; }
 // O destaque logo abaixo dos filtros (que crescem no celular).
 static float destY(void) { return TOPO + chipH() + 28.0f; }
-static float linhaH(void) { float t = toqueMin(); return t > LINHA_H ? t : LINHA_H; }
+// Na central (abas) a linha do link e a do mockup: 66 em vez de 84.
+static float linhaH(void) { float t = toqueMin(), b = mcTemAbas() ? 66.0f : LINHA_H; return t > b ? t : b; }
 // A ilha no alto a direita no ultimo quadro, em px desta camada: o relogio, um
 // aviso ou o que toca em segundo plano (que aparece mesmo com o relogio
 // desligado e e bem mais larga). O modal/painel crescido (alto) nao conta: ele
@@ -444,6 +501,7 @@ static void ptOrdem(int qual, int b) {
   focoLinha = 0; rolarLista = 0.0f; proximaCopia = 0;
 }
 
+static void escolher(int i);
 static void copiar(Uint32 agora) {
   int focado, antes = idFocado, pede;
   // A lista de addons cresceu depois da leitura (perfil carregando): le de
@@ -484,6 +542,7 @@ static void copiar(Uint32 agora) {
     if (modo == MODO_JOGO && focoLinha < nVis) { fe = linhas[vis[focoLinha]].entrada; fl = linhas[vis[focoLinha]].link; }
     nLinhas = alvo >= 0 ? jogos_linhas(alvo, linhas, JG_MAX_LINHAS) : 0;
     if (modo != MODO_JOGO) return;
+    mcCopiar();
     // A medicao de velocidade (HEAD nos links) so serve para "Melhores
     // primeiro": em "Por addon" nada e pedido aos servidores dos addons.
     if (ordemMelhor) jogos_links_sondar(jogoId);
@@ -499,13 +558,33 @@ static void copiar(Uint32 agora) {
       if (k == nVis) memcpy(vis, t, sizeof vis[0] * (size_t)nVis); }
     // O foco segue a MESMA linha quando chegam links de outro addon acima dela;
     // a entrada que estava "buscando" e virou links fica no primeiro deles.
-    if (fe >= 0) {
+    // So quando a pessoa ja desceu na lista: no topo (foco 0) o melhor link que
+    // chega fica no topo e a lista nao rola sozinha (TCL, 22/12/2026: abria no 17).
+    if (fe >= 0 && focoLinha > 0) {
       int achou = -1;
       for (int i = 0; i < nVis && achou < 0; i++) if (linhas[vis[i]].entrada == fe && linhas[vis[i]].link == fl) achou = i;
       for (int i = 0; i < nVis && achou < 0; i++) if (linhas[vis[i]].entrada == fe) achou = i;
       if (achou >= 0) focoLinha = achou;
     }
     if (focoLinha >= nVis) focoLinha = nVis ? nVis - 1 : 0;
+    mcAcharTocando();
+    if (autoTocar) {
+      int best = -1, busca = 0;
+      Uint32 t = SDL_GetTicks();
+      for (int i = 0; i < nLinhas; i++) busca |= linhas[i].tipo == JG_LINHA_BUSCANDO;
+      for (int i = 0; i < nVis && best < 0; i++)
+        if (linhas[vis[i]].tipo == JG_LINHA_LINK && !linhas[vis[i]].outro) best = i;
+      if (best >= 0) {
+        if (!autoDesde) autoDesde = t ? t : 1u;
+        if (t - autoDesde >= AUTO_MS || (!busca && !esperaLinks && jogos_andamento(NULL, NULL))) {
+          autoTocar = 0; autoDesde = 0;
+          focoLinha = best; coluna = 1;
+          printf("[arena] Assistir: toca o melhor link (%d de %d)\n", best + 1, nVis);
+          fflush(stdout);
+          escolher(vis[best]);
+        }
+      } else if (!esperaLinks && !busca && jogos_andamento(NULL, NULL)) autoTocar = 0;   // nada para tocar: fica a lista
+    }
     // Sem filtros desenhados (um so, "Todos"), o foco fica na lista. O foco nas
     // pilulas de ordem ("Melhores primeiro | Por addon", coluna -1) fica onde
     // esta: esta copia roda a cada 400 ms e nao pode puxa-lo de volta.
@@ -533,6 +612,7 @@ static void escolher(int i) {
 static void abrirJogo(int id) {
   if (id < 0) return;
   esperaLinks = 0;
+  mcDefinir(NULL, MC_LINKS);
   modo = MODO_JOGO; jogoId = id; fechando = 0;
   coluna = 1; focoLF = lfiltro = focoLinha = 0; nLfs = nVis = 0;
   rolarLista = rolarLF = 0.0f; livreLista = livreLF = 0;
@@ -558,6 +638,7 @@ static void abrirJogoEspera(const ArJogo *j) {
     snprintf(esperaCab.statusTxt, sizeof esperaCab.statusTxt, "%s", j->relogio);
   }
   esperaLinks = 1;
+  mcDefinir(j, MC_LINKS);
   modo = MODO_JOGO; jogoId = -1; fechando = 0;
   coluna = 1; focoLF = lfiltro = focoLinha = 0; nLfs = nVis = nLinhas = 0;
   rolarLista = rolarLF = 0.0f; livreLista = livreLF = 0;
@@ -565,7 +646,7 @@ static void abrirJogoEspera(const ArJogo *j) {
   proximaCopia = 0;
 }
 static void voltarAoPainel(void) {
-  esperaLinks = 0;
+  esperaLinks = 0; autoTocar = 0; autoDesde = 0;
   modo = MODO_PAINEL; jogoId = -1; coluna = 0; fechando = 0;
   painelT = 0.0f;
   proximaCopia = 0;
@@ -641,14 +722,58 @@ static int semLinksBotao(void) {
   for (int i = 0; i < nLinhas; i++) busca |= linhas[i].tipo == JG_LINHA_BUSCANDO;
   return !busca && jogos_andamento(NULL, NULL);
 }
+static void ptPronto(int a, int b);
+static void mcTrocarAba(int aba) { mcAba = aba; mcRolar = 0.0f; mcFoco = 0; mcNoChip = 1; mcFocoChip = 0; mcFocoVid = 0; }
+// CENTRAL DA PARTIDA: as colunas novas antes das dos links. -3 = botoes do
+// cartao "Pronto para assistir" (esquerda), -2 = abas, 2 = conteudo da aba.
+// ESQUERDA continua "voltar" na lista e no conteudo (dono); o cartao da
+// esquerda se alcanca pela ESQUERDA na primeira aba.
+static int teclaCentral(SDL_Keycode k) {
+  int voltar = k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE;
+  if (coluna == -3) {
+    if (voltar) fecharPainel();
+    else if (k == SDLK_LEFT) { if (mcFocoPronto > 0) mcFocoPronto--; else fecharPainel(); }
+    else if (k == SDLK_RIGHT) { if (mcFocoPronto < 1) mcFocoPronto++; else coluna = mcTemAbas() ? -2 : 1; }
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ptPronto(mcFocoPronto, 0);
+    return 1;
+  }
+  if (coluna == -2) {
+    int v[MC_N], n = mcAbasVisiveis(v), p = mcPosAba(mcAbaValida());
+    if (voltar) fecharPainel();
+    else if (k == SDLK_LEFT) {
+      if (p > 0) mcTrocarAba(v[p - 1]);
+      else if (mcProntoVisivel()) { coluna = -3; mcFocoPronto = 0; }
+      else fecharPainel();
+    } else if (k == SDLK_RIGHT) { if (p + 1 < n) mcTrocarAba(v[p + 1]); }
+    else if (k == SDLK_DOWN || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (mcAbaValida() == MC_LINKS) coluna = -1;   // "Melhores primeiro | Por addon", como antes
+      else mcEntrar();
+    }
+    return 1;
+  }
+  if (coluna == 2) {
+    if (mcAbaValida() == MC_LINKS) { coluna = 1; return 0; }   // a aba sumiu: volta a lista
+    if (voltar) { fecharPainel(); return 1; }
+    if (mcTecla(k)) return 1;
+    if (k == SDLK_UP) coluna = -2;
+    else if (k == SDLK_LEFT) fecharPainel();
+    return 1;
+  }
+  return 0;
+}
 static void teclaJogo(SDL_Keycode k) {
+  if (teclaCentral(k)) return;
   switch (k) {
+    // CENTRAL (abas): a ordem e os filtros dividem UMA fileira (mockup):
+    // Cima sai dela para as abas, Baixo para a lista, Esquerda/Direita anda nela.
     case SDLK_UP:
-      if (coluna == 1) { if (focoLinha > 0) focoLinha--; else coluna = nLfs > 1 ? 0 : -1; }
-      else if (coluna == 0) coluna = -1;
+      if (coluna == 1) { if (focoLinha > 0) focoLinha--; else coluna = mcTemAbas() ? -1 : (nLfs > 1 ? 0 : -1); }
+      else if (coluna == 0) coluna = mcTemAbas() ? -2 : -1;
+      else if (coluna == -1 && mcTemAbas()) coluna = -2;
       break;
     case SDLK_DOWN:
-      if (coluna == -1) coluna = nLfs > 1 ? 0 : (nVis ? 1 : (semLinksBotao() ? 0 : -1));
+      if ((coluna == -1 || coluna == 0) && mcTemAbas()) coluna = nVis ? 1 : (semLinksBotao() ? 0 : coluna);
+      else if (coluna == -1) coluna = nLfs > 1 ? 0 : (nVis ? 1 : (semLinksBotao() ? 0 : -1));
       else if (coluna == 0) { if (nVis) coluna = 1; }
       else if (focoLinha + 1 < nVis) focoLinha++;
       break;
@@ -662,10 +787,12 @@ static void teclaJogo(SDL_Keycode k) {
     case SDLK_LEFT:
       if (coluna == -1 && focoOrdem > 0) focoOrdem--;
       else if (coluna == 0 && focoLF > 0) focoLF--;
+      else if (coluna == 0 && mcTemAbas()) { coluna = -1; focoOrdem = 1; }
       else fecharPainel();
       break;
     case SDLK_RIGHT:
       if (coluna == -1 && focoOrdem < 1) focoOrdem++;
+      else if (coluna == -1 && mcTemAbas() && nLfs > 1) { coluna = 0; focoLF = 0; }
       else if (coluna == 0 && focoLF + 1 < nLfs) focoLF++;
       break;
     case SDLK_RETURN: case SDLK_KP_ENTER:
@@ -682,15 +809,43 @@ static void teclaJogo(SDL_Keycode k) {
     default: break;
   }
 }
+// MULTIVIEW (nosso, pre-2.1; multivisao.h): SEGURAR OK num link o acrescenta
+// ao multiview; o toque curto toca o link como antes (agora no KEYUP, o
+// protocolo de ctxlista.h).
+static CtxHold mvHold;
+static int mvLinkFocado(void) {
+  return modo == MODO_JOGO && !fechando && coluna == 1 && focoLinha >= 0 && focoLinha < nVis &&
+         linhas[vis[focoLinha]].tipo == JG_LINHA_LINK;
+}
+static void mvPedirLinkFocado(void) {
+  const JgLinha *l;
+  const char *tit = "";
+  if (!mvLinkFocado()) return;
+  autoTocar = 0; autoDesde = 0;   // o "Assistir" automatico nao toca por tras do multiview
+  l = &linhas[vis[focoLinha]];
+  for (int i = 0; i < nLista; i++) if (lista[i].id == jogoId) { tit = lista[i].titulo; break; }
+  mv_pedir_link(l->entrada, l->link, tit[0] ? tit : l->rotulo);
+}
 static void evento_(const SDL_Event *e) {
   pediuRelogio = 0;
+  if (mv_disponivel() && modo == MODO_JOGO) {
+    switch (ctxhold_evento(&mvHold, e, mvLinkFocado())) {
+      case CTXH_CONSUMIDO: return;
+      case CTXH_TOQUE:
+        autoTocar = 0; autoDesde = 0;
+        if (mvLinkFocado()) escolher(vis[focoLinha]);
+        return;
+      case CTXH_LONGO: mvPedirLinkFocado(); return;   // dedo segurado
+      default: break;
+    }
+  }
   if (e->type != SDL_KEYDOWN) return;
   // Uma tecla devolve a rolagem ao foco (o dedo tinha rolado livre).
   livreY = livreFiltros = livreLista = livreLF = 0;
   for (int s = 0; s < SEC_N; s++) livreX[s] = 0;
   // Tecla com o painel saindo: ele sai de vez e a tecla vale para o hub.
   if (modo == MODO_JOGO && fechando) voltarAoPainel();
-  if (modo == MODO_JOGO) teclaJogo(e->key.keysym.sym);
+  if (modo == MODO_JOGO) { autoTocar = 0; autoDesde = 0; teclaJogo(e->key.keysym.sym); }
   else teclaPainel(e->key.keysym.sym);
 }
 
@@ -788,6 +943,7 @@ typedef struct {
   float e;                 // a animacao (0..1, ja com a curva)
   float topoLista, fimLista, xLista, wLista;
   float yLF;               // y dos filtros dos links (se houver)
+  float xLF, wLF;          // onde os filtros comecam e quanto cabem (central: depois da ordem)
 } PainelL;
 static float cabecalhoFolhaH(void) { return 136.0f + 96.0f + 28.0f; }   // ver cabecalhoFolha
 // Onde a fileira [y, y + h) do cabecalho do painel termina a direita sem passar
@@ -840,10 +996,19 @@ static PainelL painelLayout(void) {
   }
   { float pad = L.lado ? 36.0f : 40.0f, y = L.p.y + (L.lado ? 30.0f : 24.0f);
     if (!L.lado || W - L.p.w - xConteudo() < 360.0f) y += cabecalhoFolhaH();
-    if (ordemEmBaixo(L.p.x + pad, L.p.w - 2.0f * pad, y)) y += chipH() + 14.0f;
-    y += 70.0f;   // "Todos os links  51"
-    L.yLF = y;
-    if (nLfs > 1) y += chipH() + 22.0f;
+    y += mcAbasH();   // as abas da central (so com o jogo da ESPN)
+    L.xLF = L.p.x + pad; L.wLF = L.p.w - 2.0f * pad;
+    if (mcTemAbas()) {
+      // Central: sem o titulo "Todos os links"; ordem e filtros na mesma fileira.
+      L.yLF = y;
+      L.xLF += larguraOrdem() + 18.0f; L.wLF -= larguraOrdem() + 18.0f;
+      y += chipH() + 20.0f;
+    } else {
+      if (ordemEmBaixo(L.p.x + pad, L.p.w - 2.0f * pad, y)) y += chipH() + 14.0f;
+      y += 70.0f;   // "Todos os links  51"
+      L.yLF = y;
+      if (nLfs > 1) y += chipH() + 22.0f;
+    }
     L.topoLista = y;
     L.fimLista = L.p.y + L.p.h - 16.0f;
     L.xLista = L.p.x + pad - 12.0f;
@@ -853,10 +1018,13 @@ static PainelL painelLayout(void) {
 }
 // O cabecalho que vem antes da linha `i` de vis[]: 0 nenhum, 1 o do addon (Por
 // addon), 2 "Outros canais" (os links de outro esporte/encerrados, no fim).
+// 3 = o titulo de faixa de qualidade em "Melhores primeiro" (mockup da central,
+// 22/12/2026: "1080P · Melhor para esta TV", "720P · 14 links").
+static int nivelQualidade(const JgLinha *l) { char q[16]; return qualidadeLinkScore(l, q, sizeof q); }
 static int cabecalhoAntes(int i) {
   const JgLinha *l = &linhas[vis[i]], *p = i > 0 ? &linhas[vis[i - 1]] : NULL;
   if (l->outro) return !p || !p->outro ? 2 : 0;
-  if (ordemMelhor) return 0;
+  if (ordemMelhor) return (l->tipo == JG_LINHA_LINK && (!p || p->outro || nivelQualidade(p) != nivelQualidade(l))) ? 3 : 0;
   return !p || strcmp(p->addon, l->addon) ? 1 : 0;
 }
 // As linhas da lista com os cabecalhos de grupo: o y (sem rolagem) da linha `k`
@@ -1109,14 +1277,14 @@ static void escudo(const char *nome, float x, float y, float d) {
   // O alto mais claro: o degrade do mockup sem mais uma passada cheia.
   if (!poucoEfeito()) gfx_cor((GfxRect){ x + d * 0.12f, y + d * 0.06f, d * 0.76f, d * 0.5f }, 0.5f, 1, 1, 1, 0.08f);
   gfx_anel((GfxRect){ x, y, d, d }, 0.5f, 2.0f, 1, 1, 1, 0.18f);
-  t = txt_linha(d >= 50.0f ? TXT_ILHA_SECAO : d >= 40.0f ? TXT_G16B : TXT_G14B, ini, 255, 255, 255, 255);
+  t = txt_linha_cru(d >= 50.0f ? TXT_ILHA_SECAO : d >= 40.0f ? TXT_G16B : TXT_G14B, ini, 255, 255, 255, 255);
   txt_desenhar(t, x + (d - t.w) * 0.5f, y + (d - t.h) * 0.5f);
 }
 // Linha de time: escudo e nome cortado na largura.
 static void linhaTime(const char *nome, float x, float y, float d, float w, TxtEstilo e, float a) {
   TxtLinha t;
   escudo(nome, x, y, d);
-  t = txt_linha_corta(e, nome, TX, w - d - 16.0f);
+  t = txt_linha_corta_cru(e, nome, TX, w - d - 16.0f);
   txt_desenhar_alpha(t, x + d + 16.0f, y + (d - t.h) * 0.5f, a);
 }
 // Alvo de toque/ponteiro: o pedaco visivel dentro de `clip`, crescido ate o
@@ -1200,7 +1368,7 @@ static void conteudoHero(const HeroL *L, const JgJogo *j, float a, float dx) {
     if (w > 0.0f) sx += w + 16.0f; }
   metaJogo(j, m, sizeof m);
   if (m[0] && x + L->tw - sx > 80.0f) {
-    TxtLinha t = txt_linha_corta(TXT_G21B, m, 201, 212, 225, 255, x + L->tw - sx);
+    TxtLinha t = txt_linha_corta_cru(TXT_G21B, m, 201, 212, 225, 255, x + L->tw - sx);
     txt_desenhar(t, sx, L->yChip + 18.0f - t.h * 0.5f);
   }
   // Os dois times um por linha, com escudo; o titulo inteiro quando nao e "A vs B".
@@ -1209,7 +1377,7 @@ static void conteudoHero(const HeroL *L, const JgJogo *j, float a, float dx) {
     linhaTime(ta, x, L->yTimes, L->crest, L->tw, e, 1.0f);
     linhaTime(tb, x, L->yTimes + L->crest + 12.0f, L->crest, L->tw, e, 1.0f);
   } else {
-    TxtLinha t = txt_linha_corta(L->empilhado ? TXT_G30B : TXT_V2_INSP, ta, TX, L->tw);
+    TxtLinha t = txt_linha_corta_cru(L->empilhado ? TXT_G30B : TXT_V2_INSP, ta, TX, L->tw);
     txt_desenhar(t, x, L->yTimes + L->crest - t.h * 0.5f);
   }
   metaLinks(j, meta, sizeof meta);
@@ -1243,13 +1411,13 @@ static void caixaMelhores(GfxRect cx, const JgJogo *j) {
       if (qa[0]) { dir -= larguraSelo(qa); selo(qa, dir, rr.y + rr.h * 0.5f, l->altura >= 2160); dir -= 12.0f; }
       if (l->falhou) { gfx_cor((GfxRect){ rr.x + 14.0f, rr.y + rr.h * 0.5f - 6.0f, 12.0f, 12.0f }, 0.5f, 0.949f, 0.761f, 0.188f, 1.0f); tx += 14.0f; }
       snprintf(sub, sizeof sub, "%s%s%s", l->addon, l->detalhe[0] ? "  \xc2\xb7  " : "", l->detalhe);
-      { TxtLinha t1 = txt_linha_corta(TXT_G21B, l->rotulo, TX, dir - tx - 8.0f);
-        TxtLinha t2 = txt_linha_corta(TXT_G18M, sub, TX, dir - tx - 8.0f);
+      { TxtLinha t1 = txt_linha_corta_cru(TXT_G21B, l->rotulo, TX, dir - tx - 8.0f);
+        TxtLinha t2 = txt_linha_corta_cru(TXT_G18M, sub, TX, dir - tx - 8.0f);
         float y0 = rr.y + (rr.h - t1.h - t2.h - 2.0f) * 0.5f;
         txt_desenhar(t1, tx, y0);
         txt_desenhar_alpha(t2, tx, y0 + t1.h + 2.0f, 0.55f); }
     } else {
-      TxtLinha t = txt_linha_corta(TXT_G21B, l->addon, TX, dir - tx - 8.0f);
+      TxtLinha t = txt_linha_corta_cru(TXT_G21B, l->addon, TX, dir - tx - 8.0f);
       txt_desenhar_alpha(t, tx, rr.y + (rr.h - t.h) * 0.5f, 0.66f);
     }
     ly += rowH; mostrados++;
@@ -1330,11 +1498,11 @@ static void cartao(GfxRect r, const JgJogo *j, int s, float f) {
     tv = txt_linha_corta(TXT_G16B, st, 255, 122, 123, 255, w * 0.45f);
     txt_desenhar(tv, r.x + r.w - 24.0f - tv.w, yTop);
     pontoVivo(r.x + r.w - 24.0f - tv.w - 12.0f, yTop + tv.h * 0.5f, 8.0f, 1.0f, 0.302f, 0.310f);
-    if (m[0]) txt_desenhar_alpha(txt_linha_corta(TXT_G18M, m, TX, w - tv.w - 34.0f), x, yTop, 0.66f);
+    if (m[0]) txt_desenhar_alpha(txt_linha_corta_cru(TXT_G18M, m, TX, w - tv.w - 34.0f), x, yTop, 0.66f);
     if (lados) {
       linhaTime(ta, x, r.y + 64.0f, 42.0f, w, TXT_ILHA_NOME, 1.0f);
       linhaTime(tb, x, r.y + 64.0f + 54.0f, 42.0f, w, TXT_ILHA_NOME, 1.0f);
-    } else txt_desenhar(txt_linha_corta(TXT_ILHA_NOME, ta, TX, w), x, r.y + 90.0f);
+    } else txt_desenhar(txt_linha_corta_cru(TXT_ILHA_NOME, ta, TX, w), x, r.y + 90.0f);
     { char q[16] = "";
       float dir = r.x + r.w - 24.0f;
       qualidade(j->alturaMax, q, sizeof q);
@@ -1377,11 +1545,11 @@ static void cartao(GfxRect r, const JgJogo *j, int s, float f) {
       if (q[0]) { snprintf(m, sizeof m, "%s", q); }
     }
     tw = r.x + r.w - 24.0f - tx;
-    if (m[0]) txt_desenhar_alpha(txt_linha_corta(TXT_G18M, m, TX, tw), tx, r.y + 20.0f, 0.62f);
+    if (m[0]) txt_desenhar_alpha(txt_linha_corta_cru(TXT_G18M, m, TX, tw), tx, r.y + 20.0f, 0.62f);
     if (lados) {
       linhaTime(ta, tx, r.y + 58.0f, 36.0f, tw, TXT_ILHA_ITEM, 1.0f);
       linhaTime(tb, tx, r.y + 58.0f + 46.0f, 36.0f, tw, TXT_ILHA_ITEM, 1.0f);
-    } else txt_desenhar(txt_linha_corta(TXT_ILHA_ITEM, ta, TX, tw), tx, r.y + 80.0f);
+    } else txt_desenhar(txt_linha_corta_cru(TXT_ILHA_ITEM, ta, TX, tw), tx, r.y + 80.0f);
     txt_desenhar_alpha(txt_linha_corta(TXT_G18M, rod, TX, tw), tx, r.y + r.h - 42.0f, 0.55f);
   }
 }
@@ -1514,19 +1682,20 @@ static void colunaJogo(const JgJogo *j, float x, float w, float a, float dy) {
   char m[160], ta[160], tb[160], t[160];
   float y = 210.0f + dy, og = gfx_opacidade_grupo;
   int nl = 0, nAd = 0;
+  if (mcColuna(x, w, a, dy)) return;   // a central da partida (jogo da ESPN)
   if (a <= 0.01f || !j) return;
   gfx_opacidade_grupo = og * a;
   seloEstado(j, x, y + 18.0f, 1);
   y += 36.0f + 22.0f;
   metaJogo(j, m, sizeof m);
-  if (m[0]) { TxtLinha tm = txt_linha_corta(TXT_V2_24, m, 201, 212, 225, 255, w); txt_desenhar(tm, x, y); y += tm.h + 20.0f; }
+  if (m[0]) { TxtLinha tm = txt_linha_corta_cru(TXT_V2_24, m, 201, 212, 225, 255, w); txt_desenhar(tm, x, y); y += tm.h + 20.0f; }
   if (ladosVisiveis(j->titulo, ta, tb, sizeof ta)) {
-    TxtLinha la = txt_linha_corta(TXT_V2_TIT, ta, TX, w), vs = txt_linha(TXT_G30B, "vs", TX);
-    TxtLinha lb = txt_linha_corta(TXT_V2_TIT, tb, TX, w - vs.w - 16.0f);
+    TxtLinha la = txt_linha_corta_cru(TXT_V2_TIT, ta, TX, w), vs = txt_linha(TXT_G30B, "vs", TX);
+    TxtLinha lb = txt_linha_corta_cru(TXT_V2_TIT, tb, TX, w - vs.w - 16.0f);
     txt_desenhar(la, x, y); y += la.h + 4.0f;
     txt_desenhar_alpha(vs, x, y + (lb.h - vs.h) * 0.5f, 0.5f);
     txt_desenhar(lb, x + vs.w + 16.0f, y); y += lb.h + 22.0f;
-  } else { TxtLinha la = txt_linha_corta(TXT_V2_TIT, ta, TX, w); txt_desenhar(la, x, y); y += la.h + 22.0f; }
+  } else { TxtLinha la = txt_linha_corta_cru(TXT_V2_TIT, ta, TX, w); txt_desenhar(la, x, y); y += la.h + 22.0f; }
   for (int i = 0; i < nLinhas; i++) {
     int novo = 1;
     nl += linhas[i].tipo == JG_LINHA_LINK;
@@ -1558,12 +1727,12 @@ static void cabecalhoFolha(const JgJogo *j, float x, float y, float w, int ativo
     // No alto da tela (folha deitada) a linha acaba antes do relogio.
     { float fim = y < NV_CHROME_TOP + NV_CHROME_H && xRelogio() < x + w ? xRelogio() : x + w;
       if (m[0] && fim - sx > 80.0f) {
-        TxtLinha tm = txt_linha_corta(TXT_G21B, m, 201, 212, 225, 255, fim - sx);
+        TxtLinha tm = txt_linha_corta_cru(TXT_G21B, m, 201, 212, 225, 255, fim - sx);
         txt_desenhar(tm, sx, y + 32.0f - tm.h * 0.5f);
       } }
     if (ladosVisiveis(j->titulo, ta, tb, sizeof ta)) snprintf(t, sizeof t, "%s  vs  %s", ta, tb);
     else snprintf(t, sizeof t, "%s", ta);
-    txt_desenhar(txt_linha_corta(TXT_G30B, t, TX, w), x, y + 76.0f);
+    txt_desenhar(txt_linha_corta_cru(TXT_G30B, t, TX, w), x, y + 76.0f);
   }
   blocoPulo(x, y + 136.0f, w, 1.0f);
 }
@@ -1573,11 +1742,18 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
   char baixo[300], qa[16], n[8];
   const char *cima = a->tipo == JG_LINHA_LINK ? a->rotulo : a->addon;
   TxtLinha tn, tt;
+  int tocando = num - 1 == mcTocVis;
+  float ar_, ag, ab;
+  ajustes_acento(&ar_, &ag, &ab);
   if (focado) {
     if (!gfx_efeitos_minimos())
       gfx_rect((GfxRect){ ln.x - 12.0f, ln.y + 8.0f, ln.w + 24.0f, ln.h + 22.0f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.38f);
     ajustes_ui_neutro(ln, raio, 0.16f);
     gfx_anel(ln, raio / ln.h, 2.5f, 1, 1, 1, 0.85f);
+  } else if (tocando) {
+    // A linha que toca no mini player (mockup: contorno e fundo na cor de destaque).
+    gfx_cor(ln, raio / ln.h, ar_, ag, ab, 0.10f);
+    gfx_anel(ln, raio / ln.h, 2.0f, ar_, ag, ab, 1.0f);
   } else gfx_cor(ln, raio / ln.h, 1, 1, 1, 0.04f);
   // Numero na ordem da lista (a do pulo automatico).
   snprintf(n, sizeof n, "%d", num);
@@ -1585,20 +1761,38 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
   x += 42.0f;
   // A direita: velocidade (Rapido/Bom/Lento), selo da qualidade (4K/1080p/720p/HD/SD), idioma e falha recente.
   if (a->tipo == JG_LINHA_LINK) {
-    if (a->velMs > 0 || a->velMs == -1) {
-      const char *vs = (a->velMs > 0 && a->velMs < 400) ? i18n("Rápido")
-                     : (a->velMs >= 400 && a->velMs < 1000) ? i18n("Bom") : i18n("Lento");
-      int vr = (a->velMs > 0 && a->velMs < 400) ? 61 : (a->velMs >= 400 && a->velMs < 1000) ? 96 : 245;
-      int vg = (a->velMs > 0 && a->velMs < 400) ? 220 : (a->velMs >= 400 && a->velMs < 1000) ? 165 : 158;
-      int vb = (a->velMs > 0 && a->velMs < 400) ? 151 : (a->velMs >= 400 && a->velMs < 1000) ? 250 : 11;
-      TxtLinha tv = txt_linha(TXT_G16B, vs, vr, vg, vb, 255);
-      dir -= tv.w;
-      txt_desenhar(tv, dir, yc - tv.h * 0.5f);
-      dir -= 16.0f;
-    }
+    // Velocidade: as 3 barras do mockup (3 Rapido, 2 Bom, 1 Lento, vazias sem medida) e o rotulo.
+    { int medido = a->velMs > 0 || a->velMs == -1;
+      int barras = !medido ? 0 : (a->velMs > 0 && a->velMs < 400) ? 3 : (a->velMs >= 400 && a->velMs < 1000) ? 2 : 1;
+      int vr = barras == 3 ? 61 : barras == 2 ? 96 : 245;
+      int vg = barras == 3 ? 220 : barras == 2 ? 165 : 158;
+      int vb = barras == 3 ? 151 : barras == 2 ? 250 : 11;
+      float bx0;
+      if (medido) {
+        const char *vs = barras == 3 ? i18n("Rápido") : barras == 2 ? i18n("Bom") : i18n("Lento");
+        TxtLinha tv = txt_linha(TXT_G16B, vs, vr, vg, vb, 255);
+        dir -= tv.w;
+        txt_desenhar(tv, dir, yc - tv.h * 0.5f);
+        dir -= 10.0f;
+      }
+      bx0 = dir - 21.0f;
+      for (int k = 0; k < 3; k++) {
+        float hb = 8.0f + 5.0f * (float)k;
+        int cheia = k < barras;
+        gfx_cor((GfxRect){ bx0 + 8.0f * (float)k, yc + 9.0f - hb, 5.0f, hb }, 0.3f,
+                cheia ? vr / 255.0f : 1.0f, cheia ? vg / 255.0f : 1.0f, cheia ? vb / 255.0f : 1.0f, cheia ? 1.0f : 0.15f);
+      }
+      dir = bx0 - 16.0f; }
     {
       int qs = qualidadeLinkScore(a, qa, sizeof qa);
       if (qa[0]) { dir -= larguraSelo(qa); selo(qa, dir, yc, qs >= 5); dir -= 14.0f; }
+    }
+    if (tocando) {
+      TxtLinha tp = txt_linha(TXT_G14B, i18n("TOCANDO"), 255, 255, 255, 255);
+      GfxRect b = { dir - tp.w - 24.0f, yc - 15.0f, tp.w + 24.0f, 30.0f };
+      gfx_cor(b, 0.5f, ar_, ag, ab, 1.0f);
+      txt_desenhar(tp, b.x + 12.0f, yc - tp.h * 0.5f);
+      dir = b.x - 14.0f;
     }
     if (a->idioma[0]) { TxtLinha ti = txt_linha_corta(TXT_G18M, a->idioma, TX, 150.0f);
                         dir -= ti.w; txt_desenhar_alpha(ti, dir, yc - ti.h * 0.5f, 0.6f); dir -= 16.0f; }
@@ -1608,15 +1802,17 @@ static void linhaLink(GfxRect ln, const JgLinha *a, int num, int focado) {
       gfx_cor((GfxRect){ dir - 20.0f, yc - 6.0f, 12.0f, 12.0f }, 0.5f, 0.949f, 0.761f, 0.188f, 1.0f);
       dir -= 36.0f;
     }
-    if ((ordemMelhor || a->outro) && a->addon[0])
-      snprintf(baixo, sizeof baixo, "%s%s%s", a->addon, a->detalhe[0] ? " \xc2\xb7 " : "", a->detalhe);
-    else
-      snprintf(baixo, sizeof baixo, "%s", a->detalhe);
+    // Detalhe que e so uma URL ("https://sports.highfly.to/eyJ...", TCL 22/12/2026) nao vai para a tela.
+    { const char *det = strncmp(a->detalhe, "http", 4) ? a->detalhe : "";
+      if ((ordemMelhor || a->outro) && a->addon[0])
+        snprintf(baixo, sizeof baixo, "%s%s%s", a->addon, det[0] ? " \xc2\xb7 " : "", det);
+      else
+        snprintf(baixo, sizeof baixo, "%s", det); }
   } else snprintf(baixo, sizeof baixo, "%s", a->tipo == JG_LINHA_BUSCANDO ? i18n("Buscando links…") : a->rotulo);
   if (dir - x < 60.0f) dir = x + 60.0f;
-  tn = txt_linha_corta(TXT_ILHA_ITEM, cima, TX, dir - x);
+  tn = txt_linha_corta_cru(mcTemAbas() ? TXT_G20B : TXT_ILHA_ITEM, cima, TX, dir - x);
   if (baixo[0]) {
-    tt = txt_linha_corta(TXT_G18M, baixo, TX, dir - x);
+    tt = txt_linha_corta_cru(mcTemAbas() ? TXT_G16B : TXT_G18M, baixo, TX, dir - x);
     txt_desenhar(tn, x, yc - (tn.h + 3 + tt.h) * 0.5f);
     txt_desenhar_alpha(tt, x, yc - (tn.h + 3 + tt.h) * 0.5f + tn.h + 3, 0.6f);
   } else txt_desenhar(tn, x, yc - tn.h * 0.5f);
@@ -1635,9 +1831,12 @@ static void desenharJogo(void) {
     ponteiro_alvo(P.p.x, P.p.y, P.p.w, P.p.h, NULL, NULL, 0, 0);
   }
   // Fundo fosco escuro em tela cheia: esconde o hub atras sem vazar texto.
-  if (!gfx_efeitos_minimos() && ajustes_vidro())
-    gfx_vidro_folha(tela, 0.0f, e);
-  gfx_cor(tela, 0.0f, 0.035f, 0.047f, 0.070f, 0.88f * e);
+  // Aberto de vez nao ha hub atras (desenhar_): o veu sai opaco, sem o vidro.
+  if (e < 0.999f) {
+    if (!gfx_efeitos_minimos() && ajustes_vidro())
+      gfx_vidro_folha(tela, 0.0f, e);
+    gfx_cor(tela, 0.0f, 0.035f, 0.047f, 0.070f, 0.88f * e);
+  } else gfx_cor(tela, 0.0f, 0.035f, 0.047f, 0.070f, 1.0f);
   // O jogo a esquerda (TV larga): sobe e aparece com o painel.
   if (P.lado) colunaJogo(j, xConteudo(), P.p.x - xConteudo() - 56.0f, e, (1.0f - e) * 20.0f);
   // O painel: superficie fosca escura com borda fina de vidro.
@@ -1652,7 +1851,25 @@ static void desenharJogo(void) {
     char t[64];
     GfxRect clipP = P.p;
     if (!P.lado || W - P.p.w - xConteudo() < 360.0f) { cabecalhoFolha(j, x, y, w, !fechando, clipP); y += cabecalhoFolhaH(); }
+    // CENTRAL DA PARTIDA: as abas; fora de Links, o conteudo da aba no lugar da lista.
+    if (mcTemAbas()) {
+      mcAbasDesenhar(x, y, limCabecalho(y, chipH(), x + w) - x, clipP);
+      y += mcAbasH();
+      if (mcAbaValida() != MC_LINKS) {
+        mcConteudo((GfxRect){ x, y, w, P.p.y + P.p.h - 24.0f - y }, clipP);
+        gfx_opacidade_grupo = og;
+        return;
+      }
+    }
     for (int i = 0; i < nLinhas; i++) { nl += linhas[i].tipo == JG_LINHA_LINK; busca |= linhas[i].tipo == JG_LINHA_BUSCANDO; }
+    // CENTRAL: so as pilulas de ordem no comeco da fileira (os filtros seguem nela).
+    if (mcTemAbas()) {
+      float hOrd = chipH(), w1 = botao_largura(i18n("Melhores primeiro"), NULL, ordemMelhor), w2 = botao_largura(i18n("Por addon"), NULL, !ordemMelhor);
+      GfxRect r1 = { x, P.yLF, w1, hOrd }, r2 = { x + w1 + 10.0f, P.yLF, w2, hOrd };
+      botao_pilula(r1, i18n("Melhores primeiro"), NULL, coluna == -1 && focoOrdem == 0 ? 1.0f : 0.0f, ordemMelhor, 0, 1.0f);
+      botao_pilula(r2, i18n("Por addon"), NULL, coluna == -1 && focoOrdem == 1 ? 1.0f : 0.0f, !ordemMelhor, 0, 1.0f);
+      if (!fechando) { alvo(r1, clipP, NULL, ptOrdem, 1, 0); alvo(r2, clipP, NULL, ptOrdem, 0, 0); }
+    } else
     // "Todos os links  51" + seletor [Melhores primeiro | Por addon]
     { float hOrd = chipH(), wOrd1 = botao_largura(i18n("Melhores primeiro"), NULL, ordemMelhor), wOrd2 = botao_largura(i18n("Por addon"), NULL, !ordemMelhor);
       float totOrd = wOrd1 + 10.0f + wOrd2;
@@ -1687,7 +1904,7 @@ static void desenharJogo(void) {
     // Filtros dos links (so com o que existe), numa fileira que rola.
     if (nLfs > 1) {
       float pos = 0.0f, ini = 0.0f, fim = 0.0f, cx, h = chipH(), tot;
-      GfxRect clip = { x - 12.0f, P.yLF - 14.0f, w + 24.0f, h + 32.0f };
+      GfxRect clip = { P.xLF - 12.0f, P.yLF - 14.0f, P.wLF + 24.0f, h + 32.0f };
       for (int k = 0; k < nLfs; k++) {
         char rot[96]; float bw;
         rotuloLF(k, rot, sizeof rot);
@@ -1696,9 +1913,9 @@ static void desenharJogo(void) {
         pos += bw + 10.0f;
       }
       tot = pos - 10.0f;
-      if (!livreLF) { if (fim - rolarLF > w) rolarLF = fim - w; if (ini < rolarLF) rolarLF = ini; }
-      rolarLF = limita(rolarLF, 0.0f, tot - w > 0.0f ? tot - w : 0.0f);
-      cx = x - rolarLF;
+      if (!livreLF) { if (fim - rolarLF > P.wLF) rolarLF = fim - P.wLF; if (ini < rolarLF) rolarLF = ini; }
+      rolarLF = limita(rolarLF, 0.0f, tot - P.wLF > 0.0f ? tot - P.wLF : 0.0f);
+      cx = P.xLF - rolarLF;
       gfx_recorte(clip.x, clip.y, clip.w, clip.h);
       for (int k = 0; k < nLfs; k++) {
         char rot[96]; float bw;
@@ -1720,7 +1937,32 @@ static void desenharJogo(void) {
         float ys = top + yy - rolarLista, a = 1.0f, sobe = 0.0f;
         int visivel;
         int cab = cabecalhoAntes(i);
-        if (cab == 2) {
+        if (cab == 3) {
+          // Faixa de qualidade: "1080P" na cor de destaque (a primeira, a melhor
+          // para esta TV) e a contagem da faixa.
+          if (ys + GRUPO_H > top && ys < P.fimLista) {
+            char q[16], up[24], g[64];
+            int cont = 0, nv = nivelQualidade(l);
+            float ar_, ag, ab;
+            for (int k = i; k < nVis && !linhas[vis[k]].outro && nivelQualidade(&linhas[vis[k]]) == nv; k++) cont++;
+            qualidadeLinkScore(l, q, sizeof q);
+            if (q[0]) idioma_maiusc(up, sizeof up, q); else snprintf(up, sizeof up, "%s", i18n("Qualidade desconhecida"));
+            if (i == 0) snprintf(g, sizeof g, "%s", i18n("Melhor para esta TV"));
+            else snprintf(g, sizeof g, i18n("%d links"), cont);
+            if (painelEm) { a = revela_entra(painelEm, (float)(ordem < 12 ? ordem : 12) * NV_ENTRA_PASSO_MS + 120.0f, agoraQ); sobe = (1.0f - a) * 20.0f; }
+            ordem++;
+            gfx_opacidade_grupo = og * a;
+            ajustes_acento(&ar_, &ag, &ab);
+            { TxtLinha ta = i == 0 ? txt_linha(TXT_G18M, up, (int)(ar_ * 255), (int)(ag * 255), (int)(ab * 255), 255)
+                                   : txt_linha(TXT_G18M, up, 120, 170, 250, 255);
+              TxtLinha tc = txt_linha_corta(TXT_G16B, g, 169, 182, 198, 255, P.wLista - ta.w - 60.0f);
+              txt_desenhar(ta, P.xLista + 12.0f, ys + 18.0f + sobe + (30.0f - ta.h) * 0.5f);
+              txt_desenhar(tc, P.xLista + 12.0f + ta.w + 14.0f, ys + 18.0f + sobe + (30.0f - tc.h) * 0.5f); }
+            gfx_opacidade_grupo = og;
+          }
+          yy += GRUPO_H;
+          ys = top + yy - rolarLista;
+        } else if (cab == 2) {
           // "Outros canais  N": sem escudo, mais apagado que o de um addon.
           if (ys + GRUPO_H > top && ys < P.fimLista) {
             char g[16];
@@ -1753,7 +1995,7 @@ static void desenharJogo(void) {
             { TxtLinha ti = txt_linha(TXT_G16B, ini, 255, 255, 255, 255);
               txt_desenhar(ti, P.xLista + 12.0f + (33.0f - ti.w) * 0.5f, ys + 14.0f + sobe + (33.0f - ti.h) * 0.5f); }
             if (cont) snprintf(g, sizeof g, "%d", cont); else g[0] = 0;
-            { TxtLinha ta = txt_linha_corta(TXT_G21B, l->addon, 201, 212, 225, 255, P.wLista - 160.0f);
+            { TxtLinha ta = txt_linha_corta_cru(TXT_G21B, l->addon, 201, 212, 225, 255, P.wLista - 160.0f);
               txt_desenhar(ta, P.xLista + 60.0f, ys + 14.0f + sobe + (33.0f - ta.h) * 0.5f);
               if (g[0]) { TxtLinha tc = txt_linha(TXT_G18M, g, TX);
                           txt_desenhar_alpha(tc, P.xLista + 60.0f + ta.w + 12.0f, ys + 14.0f + sobe + (33.0f - tc.h) * 0.5f, 0.5f); } }
@@ -1806,6 +2048,7 @@ static void desenharJogo(void) {
 
 // --- Legacy Arena (step 5) -----------------------------------------------------
 #include "arena_ui.inc"
+#include "arena_central.inc"
 
 int jogosui_pediu_canal(ArCanal *out) {
   if (!arTemPedidoCanal) return 0;
@@ -1884,7 +2127,11 @@ static void desenhar_(Uint32 agora) {
   ponteiro_rolagem(toqueRolar);
   if (modo == MODO_JOGO) {
     float e = reduz() ? (painelT > 0.5f ? 1.0f : 0.0f) : anim_saida(painelT);
-    if (!(gfx_efeitos_minimos() && e >= 0.999f)) {
+    // PAINEL ABERTO DE VEZ (TCL, 22/12/2026: 13,9 fps parado na lista, swap
+    // ~40 ms, fill 5,95x): o hub inteiro desenhado a 22% por baixo de um vidro
+    // de tela cheia e de um veu de 88% — uns 2% visiveis, a GPU pagando tudo a
+    // cada quadro. Aberto, o hub nao e desenhado; so na entrada e na saida.
+    if (e < 0.999f) {
       int tr = !poucoEfeito() && !gfx_transformado();
       gfx_opacidade_grupo = og * (1.0f - (gfx_efeitos_minimos() ? 1.0f : 0.78f) * e);
       if (tr) gfx_transformar(NV_TELA_W * 0.5f, NV_TELA_H * 0.5f, 1.0f - 0.03f * e, 0.0f, 0.0f);
@@ -1920,10 +2167,30 @@ void jogosui_evento(const SDL_Event *e) {
 // (jogosui_em_espera) e, na volta, a primeira copia sai no mesmo quadro.
 static int emEspera;
 void jogosui_em_espera(void) { emEspera = 1; }
+int jogosui_painel_links_aberto(void) { return modo == MODO_JOGO && !fechando; }
+float jogosui_cabecalho_fim(void) {
+  float h, m, fim;
+  TXT_INI();
+  h = chipH(); m = toqueMin();   // o alvo do dedo passa da pilula
+  fim = (arCabFim() + (m > h ? (m - h) * 0.5f : 0.0f)) * gfx_escala();
+  TXT_FIM();
+  return fim;
+}
+int jogosui_direita_livre(void) {
+  if (modo != MODO_JOGO || fechando || teclado_aberto()) return 0;
+  if (coluna == -3) return 0;
+  if (coluna == -2) { int v[MC_N], n = mcAbasVisiveis(v); return mcPosAba(mcAbaValida()) + 1 >= n; }
+  if (coluna == 2) return mcAbaValida() == MC_LINKS || mcDireitaLivre();
+  return coluna == 1 || (coluna == -1 && focoOrdem >= 1 && !(mcTemAbas() && nLfs > 1)) || (coluna == 0 && focoLF + 1 >= nLfs);
+}
 void jogosui_atualizar(float dt, Uint32 agora) {
   TXT_INI();
+  if (!mvLinkFocado()) ctxhold_cancelar(&mvHold);
+  else if (ctxhold_passo(&mvHold, agora, 0)) { mvPedirLinkFocado(); ctxhold_cancelar(&mvHold); }
+  else if (mvHold.armado && agora - mvHold.desde >= 150u)
+    ilha_atividade(i18n("Segure para o multiview"), ctxhold_progresso(&mvHold, agora));
   if (emEspera) { emEspera = 0; proximaCopia = 0; arProxCopia = 0; }
-  if (teclado_aberto()) teclado_atualizar(dt, agora);
+  if (teclado_aberto() && !castui_teclado()) teclado_atualizar(dt, agora);
   atualizar_(dt, agora);
   arAtualizarDados(agora);
   TXT_FIM();
@@ -1931,6 +2198,6 @@ void jogosui_atualizar(float dt, Uint32 agora) {
 void jogosui_desenhar(Uint32 agora) {
   TXT_INI();
   desenhar_(agora);
-  if (teclado_aberto()) teclado_desenhar(agora);
+  if (teclado_aberto() && !castui_teclado()) teclado_desenhar(agora);
   TXT_FIM();
 }

@@ -28,6 +28,7 @@ int  castui_pode_enviar(void);
 void castui_abrir_envio(void);     // com transmissao ativa, abre o controle
 void castui_abrir_controle(void);
 int  castui_aberto(void);
+int  castui_teclado(void);   // o teclado aberto e o da folha (ela o move e desenha)
 int  castui_evento(const SDL_Event *e);   // 1 = comeu
 void castui_atualizar(float dt, Uint32 agora);
 void castui_desenhar(Uint32 agora);

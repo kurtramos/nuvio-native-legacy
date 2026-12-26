@@ -37,11 +37,14 @@ class ExtratoresSemRange(private val semRange: SessaoSemRange) : ExtractorsFacto
 
     private fun atual(): ExtractorsFactory = if (semRange.visto) semCues else normal
 
+    // + o AIFF (AiffExtractor: o Media3 nao tem), no fim: so le o que comeca
+    // com FORM/AIFF ou FORM/AIFC, entao nao rouba nenhum outro formato.
     private fun nossoMkv(lista: Array<Extractor>): Array<Extractor> {
         val flags = (if (semRange.visto) MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES else 0) or
             (if (transcodificar) 0 else MatroskaExtractor.FLAG_EMIT_RAW_SUBTITLE_DATA)
-        return Array(lista.size) { i ->
-            if (lista[i] is MatroskaExtractor) space.nuvio.nativelegacy.mkv.MatroskaExtractor(legendas, flags)
+        return Array(lista.size + 1) { i ->
+            if (i == lista.size) AiffExtractor()
+            else if (lista[i] is MatroskaExtractor) space.nuvio.nativelegacy.mkv.MatroskaExtractor(legendas, flags)
             else lista[i]
         }
     }

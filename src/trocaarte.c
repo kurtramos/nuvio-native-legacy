@@ -631,7 +631,7 @@ static void desenhaLogo(const char *u, GfxRect caixa, float a, int esq) {
   GLuint t = u && u[0] ? tex_obter_larg_qualquer(u, caixa.w) : 0;
   float asp, w, h;
   if (!t) {
-    TxtLinha l = txt_linha_corta(caixa.w > 400 ? TXT_TITULO2 : TXT_DET_META2,
+    TxtLinha l = txt_linha_corta_cru(caixa.w > 400 ? TXT_TITULO2 : TXT_DET_META2,
                                  item.titulo, 255, 255, 255, 255, caixa.w);
     txt_desenhar_alpha(l, esq ? caixa.x : caixa.x + (caixa.w - l.w) * 0.5f,
                        caixa.y + (caixa.h - l.h) * 0.5f, a);

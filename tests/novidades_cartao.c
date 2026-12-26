@@ -37,8 +37,12 @@ static void novaSessao(void) {
   novidades201_teste_esquecer();
 }
 
+// O da 2.0.9 de cima fica visto: os casos abaixo sao do cartao do Legacy+
+// (o par em sequencia tem o seu proprio caso, doisCartoes).
 static void limpar(void) {
-  dados_apagar(novcartao_arquivo());
+  dados_apagar("novidades-209.txt");
+  dados_apagar("novidades-209-legacyplus.txt");
+  dados_gravar("novidades-209.txt", "1\n");
   dados_apagar(N202_ARQ);
   dados_apagar(N201_ARQ);
   dados_apagar("novidades-203.txt");
@@ -55,6 +59,25 @@ static void quadroHome(int homePronta, int player, int detalhe) {
     novidades202_primeira_vez();
     novidades201_primeira_vez();
   }
+}
+
+// Os dois cartoes: o da 2.0.9 abre, ao fechar o do Legacy+ entra no lugar;
+// cada um grava a sua marca so ao fechar.
+static void doisCartoes(void) {
+  limpar();
+  dados_apagar("novidades-209.txt");
+  dados_gravar("novidades-20-guia.txt", "1\n");
+  quadroHome(1, 0, 0);
+  assert(novcartao_aberto() && !strcmp(novcartao_versao(), "2.0.9"));
+  tecla(SDLK_ESCAPE);
+  assert(novcartao_aberto() && !strcmp(novcartao_versao(), "2.0.9 Legacy+"));
+  assert(existe("novidades-209.txt") && !existe("novidades-209-legacyplus.txt"));
+  tecla(SDLK_ESCAPE);
+  assert(!novcartao_aberto() && existe("novidades-209-legacyplus.txt"));
+  novaSessao();
+  quadroHome(1, 0, 0);
+  assert(!novcartao_aberto());
+  puts("PASS: dois cartoes: 2.0.9 e depois Legacy+, uma vez cada");
 }
 
 static void instalacaoNova(void) {
@@ -90,9 +113,9 @@ static void vindoDa203(void) {
   dados_gravar("novidades-20-guia.txt", "1\n");
   dados_gravar("novidades-203.txt", "1\n");
   quadroHome(1, 0, 0);
-  assert(novcartao_aberto() && !existe("novidades-209.txt"));
+  assert(novcartao_aberto() && !existe("novidades-209-legacyplus.txt"));
   tecla(SDLK_ESCAPE);
-  assert(existe("novidades-203.txt") && existe("novidades-209.txt"));
+  assert(existe("novidades-203.txt") && existe("novidades-209-legacyplus.txt"));
   novaSessao();
   quadroHome(1, 0, 0);
   assert(!novcartao_aberto());
@@ -106,9 +129,9 @@ static void vindoDa204(void) {
   dados_gravar("novidades-203.txt", "1\n");
   dados_gravar("novidades-204.txt", "1\n");
   quadroHome(1, 0, 0);
-  assert(novcartao_aberto() && !existe("novidades-209.txt"));
+  assert(novcartao_aberto() && !existe("novidades-209-legacyplus.txt"));
   tecla(SDLK_ESCAPE);
-  assert(existe("novidades-204.txt") && existe("novidades-209.txt"));
+  assert(existe("novidades-204.txt") && existe("novidades-209-legacyplus.txt"));
   novaSessao();
   quadroHome(1, 0, 0);
   assert(!novcartao_aberto());
@@ -197,22 +220,25 @@ static void paginas(void) {
 
 static void plataformas(void) {
   int lg, tpk, wgt, and;
+  // Legacy+ (209lp.inc): Central do jogo, Codigo rapido, os idiomas e o iptv-org em
+  // todas; Pagina do video, Studio 2, Hardware, Caminho do audio, Addons de
+  // musica, Multiview e Gravacoes so no Android.
   novcartao_teste_plataforma(NOV_LG);
   lg = novcartao_itens_visiveis();
-  assert(novcartao_cenas() == 4);   // Four illustrated highlights on each released platform.
+  assert(novcartao_cenas() == 3);
   novcartao_teste_plataforma(NOV_TPK);
   tpk = novcartao_itens_visiveis();
-  assert(novcartao_cenas() == 4);
-  novcartao_teste_plataforma(NOV_WGT);   // No .wgt in 2.0.9: only the shared highlight.
+  assert(novcartao_cenas() == 3);
+  novcartao_teste_plataforma(NOV_WGT);
   wgt = novcartao_itens_visiveis();
-  assert(novcartao_cenas() == 1);
+  assert(novcartao_cenas() == 3);
   novcartao_teste_plataforma(NOV_ANDROID);
   and = novcartao_itens_visiveis();
-  assert(novcartao_cenas() == 4);
-  assert(lg == 26 && tpk == 25 && wgt == 20 && and == 25);
-  assert(novcartao_paginas() >= 3 && novcartao_paginas() <= 24);  // itens e apoio
+  assert(novcartao_cenas() == 7);
+  assert(lg == 6 && tpk == 6 && wgt == 6 && and == 13);
+  assert(novcartao_paginas() >= 2 && novcartao_paginas() <= 24);  // itens e apoio
   novcartao_teste_plataforma(NOV_OUTRAS);
-  assert(novcartao_itens_visiveis() == 30);
+  assert(novcartao_itens_visiveis() == 13);
   assert(novcartao_paginas() >= 2);
   novcartao_teste_plataforma(0);
   printf("PASS: itens por plataforma: LG %d, .tpk %d, .wgt %d, Android %d\n", lg, tpk, wgt, and);
@@ -241,7 +267,7 @@ static void espacamento(void) {
   assert(txt_iniciar("deploy/app", 1)); // so TTF; sem janela ou contexto GL
   novcartao_teste_plataforma(NOV_OUTRAS);
   novcartao_abrir();
-  assert(novcartao_cenas() == 5);   // Desktop sees every platform's scenes.
+  assert(novcartao_cenas() == 7);   // Desktop sees every platform's scenes.
   float primeiraAltura = novcartao_teste_altura_item(0);
   assert(primeiraAltura >= 64);
   assert(txt_rasterizadas == 0);
@@ -260,7 +286,7 @@ static void espacamento(void) {
     for (int i = 0; i < novcartao_itens_visiveis(); i++)
       assert(novcartao_teste_altura_item(i) >= 64);
     assert(txt_rasterizadas == 0);
-    assert(novcartao_paginas() >= 3 && novcartao_paginas() <= 24);
+    assert(novcartao_paginas() >= 2 && novcartao_paginas() <= 24);
     assert(txt_bloco(TXT_CAPTION, "Dúvidas, bugs e builds de teste.",
       0, 0, 0, 0, 0, 300, 28, 0, 0) <= 84);
   }
@@ -290,6 +316,7 @@ int main(int argc, char **argv) {
   }
   assert(!strcmp(novcartao_versao(), "2.0.9"));
   assert(!strcmp(novcartao_arquivo(), "novidades-209.txt"));
+  doisCartoes();
   instalacaoNova();
   vindoDa202();
   vindoDa203();

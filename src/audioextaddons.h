@@ -13,6 +13,7 @@
 // 1 unless switched off. A source without a key (plugins, extras) always 1.
 int audioext_addon_ligado(const char *chave);
 void audioext_addon_definir(const char *chave, int ligado);
+void audioext_addons_recarregar(void);   // the file changed outside: read it again
 // Bumps on every change and on a profile change: the audio pages rebuild.
 unsigned audioext_addons_versao(void);
 

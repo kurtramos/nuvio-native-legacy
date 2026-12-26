@@ -64,6 +64,7 @@ static Uint32 abrindoDesde;
 static int pediuVoto;                   // voto em voo
 static struct { int perfil; char id[48]; } vistos[VISTOS_MAX];
 static int nVistos = -1;
+void enquete_recarregar(void) { nVistos = -1; }
 
 static int perfilAtual(void) {
   const ContaPerfil *p = perfis_item_ativo();

@@ -46,6 +46,7 @@ typedef struct {
   int fioVivo, carregou, caiu;
   int ytCopiado;              // so o Drive: o YouTube do login antigo ja foi copiado
   int contaId;                // a conta ativa (lgdcontas.h); 0 = nenhuma
+  int saiu;                   // saiu da conta do Nuvio com o login no ar: a resposta nao entra
   unsigned geracao;           // muda a cada login, troca, saida e queda do token
   volatile int cancelar;
 } Conta;
@@ -118,6 +119,19 @@ static void indiceGarantir(void) {
              idx.ativa[LGD_DRIVE], idx.ativa[LGD_YOUTUBE]);
       fflush(stdout);
     }
+  } else {
+    // Quem saiu da conta com o disco cheio: o login foi apagado, e o indice nao pode ser
+    // regravado (esquecerContas). A conta, com o nome ou o e-mail dele, ficava na lista.
+    int fora = 0;
+    for (int s = 0; s < LGC_SERV; s++)
+      for (int i = idx.n[s] - 1; i >= 0; i--) {
+        char arq[48], *login;
+        lgc_arquivo(s, idx.c[s][i].id, arq, sizeof arq);
+        if ((login = dados_ler(arq))) { free(login); continue; }
+        lgc_remover(&idx, s, idx.c[s][i].id);
+        fora++;
+      }
+    if (fora) gravarIndice();
   }
   free(t);
 }
@@ -513,10 +527,11 @@ static void *fluxo(void *u) {
       // Um login novo e uma CONTA NOVA da lista (lgdcontas.h), e vira a
       // ativa; as outras ficam. A mesma conta Google de novo junta quando a
       // identidade chegar (lgd_definir_identidade).
-      { int novo;
+      { int novo, saiu;
         pthread_mutex_lock(&mu);
         indiceGarantir();
-        novo = lgc_novo(&idx, k->serv, (long long)time(NULL));
+        saiu = k->saiu;
+        novo = saiu ? 0 : lgc_novo(&idx, k->serv, (long long)time(NULL));
         if (novo) {
           lgc_ativar(&idx, k->serv, novo);
           k->contaId = novo;
@@ -532,7 +547,7 @@ static void *fluxo(void *u) {
         }
         pthread_mutex_unlock(&mu);
         memset(ref, 0, sizeof ref); memset(ac, 0, sizeof ac);
-        if (!novo) { definir(k, LGD_ERRO, FALHA); goto fim; }
+        if (!novo) { if (!saiu) definir(k, LGD_ERRO, FALHA); goto fim; }
         printf("%s %s conectado (conta %d)\n", k->reg, k->nome, novo); fflush(stdout);
         if (k->serv == LGD_DRIVE) { identTentada[novo < (int)(sizeof identTentada / sizeof *identTentada) ? novo : 0] = 1; identidadeDrive(novo); }
       }
@@ -564,7 +579,7 @@ void lgd_comecar(int c) {
   lgd_carregar_se_preciso(c);   // o login novo nao pode ser sobrescrito por uma leitura atrasada
   pthread_mutex_lock(&mu);
   if (k->fioVivo) { pthread_mutex_unlock(&mu); return; }
-  k->fioVivo = 1; k->cancelar = 0; k->estado = LGD_PEDINDO; k->codigo[0] = 0; k->urlVerif[0] = 0; k->erro[0] = 0;
+  k->fioVivo = 1; k->cancelar = 0; k->saiu = 0; k->estado = LGD_PEDINDO; k->codigo[0] = 0; k->urlVerif[0] = 0; k->erro[0] = 0;
   pthread_mutex_unlock(&mu);
   if (pthread_create(&f, NULL, fluxo, k) == 0) pthread_detach(f);
   else { pthread_mutex_lock(&mu); k->fioVivo = 0; k->estado = LGD_ERRO; pthread_mutex_unlock(&mu); }
@@ -580,6 +595,28 @@ void lgd_cancelar(int c) {
 
 void legadrive_comecar(void) { lgd_comecar(LGD_DRIVE); }
 void legadrive_cancelar(void) { lgd_cancelar(LGD_DRIVE); }
+
+// Nenhuma conta deste servico fica nesta TV, e um login ainda a espera do codigo nao entra
+// depois. `prefixo`: tambem um token fora do indice (o app caiu no meio de um login).
+static void esquecerContas(Conta *k, const char *prefixo, const char *antigo) {
+  int n = 0;
+  lgd_carregar_se_preciso(LGD_YOUTUBE);   // antes: o login antigo dos dois da ao YouTube a copia dele (migrarYoutube)
+  k->cancelar = 1;
+  pthread_mutex_lock(&mu);
+  k->saiu = 1;
+  for (; idx.n[k->serv]; n++) {
+    // A ativa por ultimo: nenhuma outra chega a tomar o lugar dela.
+    int i = idx.n[k->serv] > 1 && idx.c[k->serv][0].id == k->contaId;
+    tirarConta(k, idx.c[k->serv][i].id);
+  }
+  k->estado = LGD_PARADO; k->erro[0] = 0;
+  dados_apagar_prefixo(prefixo);
+  dados_apagar(antigo);
+  pthread_mutex_unlock(&mu);
+  if (n) { printf("%s %s: a pessoa saiu, %d conta(s) desligada(s) nesta TV\n", k->reg, k->nome, n); fflush(stdout); }
+}
+void legadrive_esquecer(void) { esquecerContas(DRIVE, "legadrive-", LGC_ARQ_DRIVE_ANTIGO); }
+void lgd_esquecer_youtube(void) { esquecerContas(YT, "ytconta-token-", LGC_ARQ_YT_ANTIGO); }
 
 // --- a copia no Drive ---------------------------------------------------------------
 // O corpo como texto (copia com NUL; o corpo de rede_pedir e binario).

@@ -75,6 +75,9 @@ TxtLinha txt_linha_corta(TxtEstilo e, const char *s, int r, int g, int b, int a,
   TxtLinha l; (void)e; (void)r; (void)g; (void)b; (void)a; (void)maxW;
   memset(&l, 0, sizeof l); l.w = (int)(8 * strlen(s)); l.h = 40; return l;
 }
+TxtLinha txt_linha_corta_cru(TxtEstilo e, const char *s, int r, int g, int b, int a, float maxW) {
+  return txt_linha_corta(e, s, r, g, b, a, maxW);
+}
 int ajustes_vidro(void) { return 0; }
 int tex_marca_escura(const char *c) { (void)c; return 0; }
 float botao_largura(const char *r, const char *i, int p) { (void)r; (void)i; (void)p; return 120.0f; }

@@ -24,7 +24,9 @@ enum { IDIOMA_PT = 0, IDIOMA_EN = 1, IDIOMA_RO = 2, IDIOMA_UK = 3, IDIOMA_RU = 4
        IDIOMA_BG = 23, IDIOMA_EL = 24, IDIOMA_ID = 25, IDIOMA_VI = 26, IDIOMA_JA = 27,
        IDIOMA_ZHCN = 28, IDIOMA_ZHTW = 29,
        IDIOMA_AR = 30,
-       IDIOMA_N = 31 };
+       IDIOMA_FIL = 31,   // Filipino (Tagalog), 2026-12
+       IDIOMA_KO = 32,    // coreano, 2026-12 (fonte: ESC_COREANO em text.c)
+       IDIOMA_N = 33 };
 
 // Codigo ISO 639-1 do idioma da interface ("pt", "en", "ro", "uk", "ru", "fr",
 // "de", "es", "it", "nl"... "ja", "zh"). O portugues europeu tambem e "pt", o
@@ -62,6 +64,8 @@ static inline const char *idioma_iso(int idioma) {
     case IDIOMA_JA: return "ja";
     case IDIOMA_ZHCN: case IDIOMA_ZHTW: return "zh";
     case IDIOMA_AR: return "ar";
+    case IDIOMA_FIL: return "tl";   // TMDB/ISO 639-1: Tagalog
+    case IDIOMA_KO: return "ko";
     default:        return "pt";   // IDIOMA_PT e IDIOMA_PTPT
   }
 }
@@ -71,7 +75,7 @@ static inline const char *idioma_iso(int idioma) {
 // demais idiomas usam virgula.
 static inline int idioma_ponto_decimal(int idioma) {
   return idioma == IDIOMA_EN || idioma == IDIOMA_JA || idioma == IDIOMA_ZHCN ||
-         idioma == IDIOMA_ZHTW || idioma == IDIOMA_AR;
+         idioma == IDIOMA_ZHTW || idioma == IDIOMA_AR || idioma == IDIOMA_FIL || idioma == IDIOMA_KO;
 }
 
 // Integer grouping follows the selected UI locale, independent of LC_NUMERIC.
@@ -146,6 +150,8 @@ static inline const char *idioma_mes_curto(int idioma, int m0) {
   static const char *EL[] = { "Ιαν","Φεβ","Μαρ","Απρ","Μαΐ","Ιουν","Ιουλ","Αυγ","Σεπ","Οκτ","Νοε","Δεκ" };
   static const char *ID[] = { "Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des" };
   static const char *VI[] = { "thg 1","thg 2","thg 3","thg 4","thg 5","thg 6","thg 7","thg 8","thg 9","thg 10","thg 11","thg 12" };
+  static const char *KO[] = { "1월","2월","3월","4월","5월","6월","7월","8월","9월","10월","11월","12월" };
+  static const char *FIL[] = { "Ene","Peb","Mar","Abr","May","Hun","Hul","Ago","Set","Okt","Nob","Dis" };
   static const char *AR[] = { "يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر" };
   static const char *CJK[] = { "1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月" };
   if (m0 < 0 || m0 > 11) return "";
@@ -178,6 +184,8 @@ static inline const char *idioma_mes_curto(int idioma, int m0) {
     case IDIOMA_VI: return VI[m0];
     case IDIOMA_JA: case IDIOMA_ZHCN: case IDIOMA_ZHTW: return CJK[m0];
     case IDIOMA_AR: return AR[m0];
+    case IDIOMA_FIL: return FIL[m0];
+    case IDIOMA_KO: return KO[m0];
     default:        return PT[m0];
   }
 }

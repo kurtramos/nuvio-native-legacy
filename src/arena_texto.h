@@ -73,6 +73,15 @@ typedef struct {
   char   pilotoCor[3][10];
   int    nPilotos;
   int    nSessoes;         // numero de sessoes/lutas no evento
+  // MINHA ARENA (22/12/2026): o que o scoreboard ja traz, sem baixar o summary:
+  // parciais por periodo, o cestinha/artilheiro de cada lado, o ultimo lance e
+  // a chance de vitoria da casa (situation.lastPlay.probability).
+  int    nPer;
+  char   casaPer[8][6], foraPer[8][6];
+  char   casaLider[48], foraLider[48];   // "G. Antetokounmpo 24"
+  char   casaRec[16], foraRec[16];       // campanha ("19-9"), records[0].summary
+  char   ultimoLance[120];
+  int    temChance, chanceCasa;          // chanceCasa 0..100 quando temChance
 } ArJogo;
 
 // Sessao de corrida (FP1/FP2/FP3/Quali/Sprint/Race) ou luta de card (UFC/PFL).
@@ -111,6 +120,7 @@ typedef struct {
   int  jogos, v, e, d, saldo, pontos;
   char forma[24];
   char grupo[40];          // conferencia/divisao ("Western Conference", "East", "")
+  char pct[8], gb[8];      // aproveitamento e jogos atras (NBA, NFL, MLB...): ".621", "3.5"; "" no futebol
 } ArClassif;
 
 typedef struct {
@@ -160,6 +170,123 @@ int ar_parse_standings(const char *json, ArClassif *out, int max);
 int ar_parse_teams(const char *json, int ligaIdx, ArTime *out, int max);
 int ar_parse_summary(const char *json, const char *eventoId, ArResumo *out);
 
+// --- CENTRAL DA PARTIDA (dono, 22/12/2026: "tudo da ESPN na Arena, sem abrir
+// o app da ESPN") -----------------------------------------------------------
+// O MESMO /summary do ArResumo, lido inteiro: lances (plays, ou commentary no
+// futebol), box score por atleta, estatisticas dos times, lideres, chance de
+// vitoria, parciais por periodo, ultimos 5, serie da temporada, lesoes,
+// classificacao, local/publico/arbitros, TV e videos. Tudo o que o esporte nao
+// manda fica vazio e a aba some. Tamanho fixo (~90 KB): mora no heap.
+#define AR_P_JOGADAS   400   // os mais recentes
+#define AR_P_ATLETAS   18
+#define AR_P_COLS      16
+#define AR_P_ESTAT     28
+#define AR_P_LIDERES   4
+#define AR_P_WP        160
+#define AR_P_VIDEOS    8
+#define AR_P_LESOES    8
+#define AR_P_PERIODOS  10
+#define AR_P_SERIE     4
+#define AR_P_CLASSIF   12
+
+typedef struct {
+  char rel[12];            // "8:40", "90'+3'"
+  char texto[140];
+  int  periodo;            // 1.. (0 = nao se sabe)
+  int  lado;               // 0 neutro, 1 casa, 2 fora
+  int  pontos;             // scoreValue (0 = nao pontuou)
+  int  marca;              // 1 = lance de pontos/gol
+  int  placarCasa, placarFora;   // -1 = nao veio
+} ArJogada;
+
+typedef struct {
+  char nome[32], pos[6], camisa[4];
+  int  titular, naoJogou;
+  char est[AR_P_COLS][10];
+} ArAtleta;
+
+typedef struct {
+  char nome[32], status[16], tipo[24];
+} ArLesao;
+
+typedef struct {
+  char id[16], sigla[8], nome[40], curto[24], cor[8], recorde[16], logo[160];
+  char placar[8];
+  int  nPer;
+  char per[AR_P_PERIODOS][6];
+  int  nAtl;
+  ArAtleta atl[AR_P_ATLETAS];
+  char tot[AR_P_COLS][10];
+  int  nLes;
+  ArLesao les[AR_P_LESOES];
+  char forma[8];           // ultimos 5: "WWLWL" (lastFiveGames)
+  int  nLid;
+  char lidCat[AR_P_LIDERES][28], lidNome[AR_P_LIDERES][32], lidVal[AR_P_LIDERES][12];
+} ArPartLado;
+
+typedef struct {
+  time_t quando;           // 0 = nao se sabe
+  int    feito;            // 1 = encerrado (placar vale)
+  char   titulo[48];       // "BKN 99-79 POR" ou "POR vs BKN"
+} ArSerieJogo;
+
+typedef struct {
+  char time[56], vd[24], atras[8];
+  int  destaque;           // 1 = um dos dois times do jogo
+  int  cab;                // 1 = linha de titulo do grupo ("Northwest")
+} ArClassLinha;
+
+typedef struct {
+  char titulo[120], dur[16], thumb[200], url[300];
+} ArVideo;
+
+typedef struct {
+  char   eventoId[32];
+  int    estado;           // AR_ST_*
+  char   relogio[28];      // "8:40 - 4th"
+  int    periodo;
+  ArPartLado lado[2];      // 0 = casa, 1 = fora
+  int    nCols;
+  char   col[AR_P_COLS][8];        // MIN PTS FG 3PT ... (do box score)
+  int    nEst;
+  char   estNome[AR_P_ESTAT][32], estCasa[AR_P_ESTAT][16], estFora[AR_P_ESTAT][16];
+  int    nJog, jogTotal;   // jogTotal = quantos vieram (guardados os ultimos nJog)
+  ArJogada jog[AR_P_JOGADAS];      // do mais antigo ao mais novo
+  int    nWp;
+  unsigned char wp[AR_P_WP];       // chance da CASA, 0..100, amostrada
+  unsigned char wpPer[AR_P_WP];    // periodo de cada amostra (0 = nao se sabe)
+  char   local[64], cidade[64], juizes[120], tv[120];
+  int    publico;
+  char   serie[64];
+  int    nSerie;
+  ArSerieJogo serieJogos[AR_P_SERIE];
+  char   classifTit[56];
+  int    nClass;
+  ArClassLinha classif[AR_P_CLASSIF];
+  int    nVid;
+  ArVideo vid[AR_P_VIDEOS];
+} ArPartida;
+
+// DESTAQUES AGORA (Minha Arena, 22/12/2026): os videos do /news da liga (os
+// itens "Media", com os times nas categorias). O link do video vem depois, de
+// /v1/video/clips/<id> (content.core.api.espn.com), so quando a pessoa escolhe.
+typedef struct {
+  char   id[24];
+  char   titulo[120];
+  char   thumb[200];
+  char   times[2][48];       // nomes como a ESPN escreve ("Phoenix Suns")
+  int    nTimes;
+  time_t quando;             // publicado (UTC); 0 = nao se sabe
+  int    ligaIdx;
+} ArClipe;
+int ar_parse_noticias_clipes(const char *json, int ligaIdx, ArClipe *out, int max);
+// A URL do mp4 (HD, senao a padrao) e a duracao (s) de um clipe. 1 = achou.
+int ar_parse_clipe_url(const char *json, char *url, size_t n, int *duracao);
+
+// Le o /summary inteiro em `out` (zerado aqui). 1 quando veio o cabecalho
+// (os dois times); 0 quando o JSON nao e de um jogo.
+int ar_parse_partida(const char *json, const char *eventoId, ArPartida *out);
+
 // Compara a nova lista com a anterior: se um jogo ao vivo mudou de placar,
 // marca placarMudouEm = agoraMs e mudouLado. Devolve quantos mudaram.
 int ar_detectar_gol(const ArJogo *ant, int nAnt, ArJogo *novo, int nNovo, unsigned agoraMs);
@@ -197,6 +324,10 @@ void ar_chave_time(int ligaIdx, const char *teamId, char *dst, size_t n);
 // A temporada inteira do /schedule vira uma janela: ordena por inicio e deixa
 // os `maxPassados` jogos encerrados mais recentes e os `maxFuturos` proximos
 // (agendado ha mais de 2 dias sem jogar = adiado, sai). Devolve o novo n.
+// O PROXIMO JOGO de um time na agenda (/schedule): o ao vivo, senao o
+// agendado mais cedo que ainda nao passou de 12 h (adiados antigos ficam fora).
+// Devolve o indice em `v` ou -1.
+int  ar_proximo_do_time(const ArJogo *v, int n, time_t agora);
 int  ar_janela_time(ArJogo *v, int n, time_t agora, int maxPassados, int maxFuturos);
 // 1 = ao vivo, ou agendado para comecar em ate `janelaSeg` (ou atrasado ate 3 h).
 int  ar_jogo_iminente(const ArJogo *g, time_t agora, int janelaSeg);

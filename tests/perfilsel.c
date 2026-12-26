@@ -67,6 +67,9 @@ void arteesc_definir_perfil(int p) { (void)p; }
 // O ajuste "Usar os addons do perfil principal" (ajustes.c): o teste escolhe.
 static int addonsDoPrincipal = 1;
 int ajustes_addons_do_principal(void) { return addonsDoPrincipal; }
+// O idioma da interface: perfis.c so pede o nome padrao de quem nao tem nome.
+static int emIngles;
+const char *i18n(const char *s) { return emIngles && !strcmp(s, "Perfil %d") ? "Profile %d" : s; }
 int dados_apagar(const char *nome) {
   char c[512]; caminho(c, sizeof c, nome); return remove(c) == 0;
 }
@@ -184,6 +187,22 @@ static void etapaUm(void) {
   assert(perfis_acao(0) == PERFIL_ACAO_PIN);
   // E o Voltar nao pode servir de chave: sem escolha gravada, nao dispensa.
   assert(perfis_pode_dispensar() == 0);
+
+  // C2) Perfil SEM NOME na conta: o nome e do app e acompanha o idioma, mesmo
+  //     trocado com o app aberto. O cache nao guarda nenhum dos dois.
+  respPerfis = "[{\"profile_index\":1,\"name\":null},{\"profile_index\":4,\"name\":\"Rosa\"}]";
+  assert(perfis_puxar() == 2);
+  assert(!strcmp(perfis_item(0)->nome, "Perfil 1"));
+  emIngles = 1;
+  assert(!strcmp(perfis_item(0)->nome, "Profile 1") && !strcmp(perfis_item(1)->nome, "Rosa"));
+  assert(!strcmp(perfis_item_ativo()->nome, "Profile 1"));
+  { char *c = dados_ler("perfis.txt");
+    assert(c && strstr(c, "Rosa") && !strstr(c, "Perfil") && !strstr(c, "Profile"));
+    free(c); }
+  perfis_carregar_ativo();   // e do disco volta igual
+  assert(!strcmp(perfis_item(0)->nome, "Profile 1") && !strcmp(perfis_item(1)->nome, "Rosa"));
+  emIngles = 0;
+  assert(!strcmp(perfis_item(0)->nome, "Perfil 1"));
 
   // D) A conta de verdade: tres perfis, o terceiro travado.
   respPerfis = PERFIS_JSON; respLocks = LOCKS_JSON;

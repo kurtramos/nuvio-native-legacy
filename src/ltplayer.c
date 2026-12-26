@@ -49,12 +49,7 @@ int ltp_ler_info(const char *json, LtpInfo *o) {
   o->fraco = numRaiz(json, "fraco", 0) > 0;
   o->tela = (int)numRaiz(json, "tela", 0);
   js_texto_raiz(json, "audioAtual", o->audioAtual, sizeof o->audioAtual);
-  { char *d = malloc(sizeof o->descricao * 2);   // js_texto_linhas falha sem caber: corta antes
-    if (d) {
-      if (js_texto_linhas(json, NULL, "descricao", d, sizeof o->descricao * 2))
-        snprintf(o->descricao, sizeof o->descricao, "%s", d);
-      free(d);
-    } }
+  js_texto_linhas(json, NULL, "descricao", o->descricao, sizeof o->descricao);   // sem caber, corta num caractere inteiro
   for (p = js_array(json, NULL, "qualidades"); p && o->nq < LTP_QUAL_MAX; p = js_prox(js_fim(p))) {
     const char *f = js_fim(p);
     LtpQual *q = &o->q[o->nq];
@@ -123,12 +118,14 @@ int ltp_ler_comentarios(const char *json, LtpComent *o, int max, long long *tota
     if (!f || *p != '{') break;
     memset(c, 0, sizeof *c);
     js_texto_raiz_em(p, f, "autor", c->autor, sizeof c->autor);
-    js_texto_raiz_em(p, f, "texto", c->texto, sizeof c->texto);
+    js_texto_linhas(p, f, "texto", c->texto, sizeof c->texto);   // com os paragrafos de quem escreveu
     js_texto_raiz_em(p, f, "quando", c->quando, sizeof c->quando);
     c->likes = (long long)numEm(p, f, "likes", -1);
     c->respostas = (int)numEm(p, f, "respostas", -1);
     c->fixado = numEm(p, f, "fixado", 0) > 0;
     c->coracao = numEm(p, f, "coracao", 0) > 0;
+    js_texto_raiz_em(p, f, "avatar", c->avatar, sizeof c->avatar);
+    js_texto_raiz_em(p, f, "rid", c->rid, sizeof c->rid);
     if (c->texto[0]) n++;
   }
   return n;

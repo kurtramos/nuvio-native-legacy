@@ -33,7 +33,9 @@ object LmBiblioteca {
     private const val KEY_ARVORES = "arvores"
     private val ALBUM_ART_URI = Uri.parse("content://media/external/audio/albumart")
     private val CUE_FILE_RE = Regex("""(?im)^\s*FILE\s+(?:"([^"]+)"|(\S+))""")
-    private val AUDIO_EXTS = setOf("flac", "alac", "wav", "mp3", "m4a", "opus", "ogg", "aac", "ape", "wv")
+    // + AIFF (aiff/aif/aifc, AiffExtractor no player) e MKA (Matroska so de audio).
+    private val AUDIO_EXTS = setOf("flac", "alac", "wav", "mp3", "m4a", "opus", "ogg", "aac", "ape", "wv",
+        "aiff", "aif", "aifc", "mka")
 
     // Cache negativo em RAM (evita re-tentar capas inexistentes em cada varredura)
     private val capaNegativa = HashSet<String>()
@@ -200,9 +202,63 @@ object LmBiblioteca {
         } catch (_: Throwable) { null }
     }
 
+    // AIFF: canais/bits/taxa no COMM (o MediaExtractor do Android nao le AIFF).
+    private fun lerAiffInfo(ctx: Context, uri: Uri): Pair<Int, Int>? {
+        return try {
+            ctx.contentResolver.openInputStream(uri)?.use { inp ->
+                val b = ByteArray(4096)
+                var got = 0
+                while (got < b.size) { val r = inp.read(b, got, b.size - got); if (r <= 0) break; got += r }
+                var o = 12
+                var res: Pair<Int, Int>? = null
+                while (o + 8 <= got && res == null) {
+                    val id = String(b, o, 4, Charsets.ISO_8859_1)
+                    val tam = ((b[o + 4].toLong() and 0xFF) shl 24) or ((b[o + 5].toLong() and 0xFF) shl 16) or
+                        ((b[o + 6].toLong() and 0xFF) shl 8) or (b[o + 7].toLong() and 0xFF)
+                    if (id == "COMM" && o + 8 + 18 <= got) {
+                        val c = o + 8
+                        val bits = ((b[c + 6].toInt() and 0xFF) shl 8) or (b[c + 7].toInt() and 0xFF)
+                        val exp = (((b[c + 8].toInt() and 0x7F) shl 8) or (b[c + 9].toInt() and 0xFF)) - 16383
+                        var mant = 0L
+                        for (i in 0 until 8) mant = (mant shl 8) or (b[c + 10 + i].toLong() and 0xFF)
+                        val hz = if (exp in 0..63) ((mant ushr 1).toDouble() * Math.pow(2.0, (exp - 62).toDouble())).toInt() else 0
+                        if (hz in 8000..768000 && bits in 8..32) res = Pair(hz, bits)
+                    }
+                    o += 8 + (tam + (tam and 1L)).toInt().coerceAtLeast(0)
+                }
+                res
+            }
+        } catch (_: Throwable) { null }
+    }
+
+    // Profundidade do ALAC pelo ALACSpecificConfig (bitDepth no byte 5). O csd-0
+    // pode vir so com a config (24 bytes), com versao/flags na frente (28) ou com
+    // a caixa 'alac' inteira (tamanho + 'alac' + versao/flags: 12 a mais).
+    private fun alacBits(f: MediaFormat): Int {
+        try {
+            if (f.containsKey("bits-per-sample")) {
+                val b = f.getInteger("bits-per-sample")
+                if (b == 16 || b == 20 || b == 24 || b == 32) return b
+            }
+            val bb = f.getByteBuffer("csd-0") ?: return 0
+            val b = ByteArray(bb.remaining())
+            bb.duplicate().get(b)
+            val off = when {
+                b.size >= 12 && b[4] == 'a'.code.toByte() && b[5] == 'l'.code.toByte() &&
+                    b[6] == 'a'.code.toByte() && b[7] == 'c'.code.toByte() -> 12
+                b.size == 28 -> 4
+                else -> 0
+            }
+            if (b.size < off + 24) return 0
+            val d = b[off + 5].toInt() and 0xff
+            return if (d == 16 || d == 20 || d == 24 || d == 32) d else 0
+        } catch (_: Throwable) { return 0 }
+    }
+
     private fun sondarHiRes(ctx: Context, uri: Uri, codec: String): Triple<Int, Int, Int> {
         var hz = 0; var bits = 0; var kbps = 0
         if (codec == "FLAC") lerFlacInfo(ctx, uri)?.let { (h, b) -> hz = h; bits = b }
+        if (codec == "AIFF") lerAiffInfo(ctx, uri)?.let { (h, b) -> hz = h; bits = b }
         if (hz == 0 || bits == 0) {
             val ex = MediaExtractor()
             try {
@@ -210,6 +266,9 @@ object LmBiblioteca {
                 if (ex.trackCount > 0) {
                     val f = ex.getTrackFormat(0)
                     if (hz == 0 && f.containsKey(MediaFormat.KEY_SAMPLE_RATE)) hz = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    // ALAC e comprimido: o extrator nao diz PCM de 24 bits (caia em 16).
+                    // A profundidade real esta no cabecalho ALAC (csd-0).
+                    if (bits == 0 && codec == "ALAC") bits = alacBits(f)
                     if (bits == 0 && Build.VERSION.SDK_INT >= 24 && f.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                         bits = when (f.getInteger(MediaFormat.KEY_PCM_ENCODING)) {
                             AudioFormat.ENCODING_PCM_8BIT -> 8
@@ -234,6 +293,8 @@ object LmBiblioteca {
         val ext = nome.substringAfterLast('.', "").lowercase(Locale.ROOT)
         return when {
             ext == "flac" || mime.contains("flac") -> "FLAC"
+            ext == "aiff" || ext == "aif" || ext == "aifc" || mime.contains("aiff") -> "AIFF"
+            ext == "mka" || mime.contains("matroska") -> "MKA"
             ext == "alac" || (ext == "m4a" && mime.contains("alac")) -> "ALAC"
             ext == "wav" || mime.contains("wav") -> "WAV"
             ext == "opus" || mime.contains("opus") -> "OPUS"
@@ -374,7 +435,10 @@ object LmBiblioteca {
                 val iVol = if (Build.VERSION.SDK_INT >= 29) c.getColumnIndex(MediaStore.Audio.Media.VOLUME_NAME) else -1
 
                 val capaPorAlbum = HashMap<Long, String>()
+                var lidas = 0; var curtas = 0; var repetidas = 0
+                Log.i(TAG, "[studio] mediastore: ${c.count} linha(s)")
                 while (c.moveToNext() && itens.length() < MAX_FAIXAS) {
+                    lidas++
                     val id = if (iId >= 0) c.getLong(iId) else continue
                     val nome = if (iNome >= 0) (c.getString(iNome) ?: "") else ""
                     val nomeLow = nome.lowercase(Locale.ROOT)
@@ -382,7 +446,12 @@ object LmBiblioteca {
                     val path = if (iPath >= 0) (c.getString(iPath) ?: "") else ""
                     val vol = if (iVol >= 0) (c.getString(iVol) ?: "") else ""
                     val durMs = if (iDur >= 0) c.getLong(iDur) else 0L
-                    if (durMs < 5000L && !nomeLow.endsWith(".flac")) continue
+                    // Curto conhecido (toque, aviso) sai. Sem duracao (NULL/0) fica se a
+                    // extensao e de audio: o MediaStore de muitas TVs (TCL, Android 11)
+                    // nao le AIFF, MKA nem ALAC e deixa a duracao vazia.
+                    if (durMs < 5000L && !nomeLow.endsWith(".flac")) {
+                        if (durMs > 0L || nomeLow.substringAfterLast('.', "") !in AUDIO_EXTS) { curtas++; continue }
+                    }
 
                     val contentUri = ContentUris.withAppendedId(uri, id)
                     if (nomeLow.isNotEmpty() && !globalArqMap.has(nomeLow)) {
@@ -390,10 +459,10 @@ object LmBiblioteca {
                     }
                     // Item A: dedup por PASTA+NOME contra CUEs da mesma pasta e contra SAF
                     val dirKey = normDir(path, stripFile = (Build.VERSION.SDK_INT < 29))
-                    if ("$dirKey/$nomeLow" in cueUsadosPorPasta || "$dirKey/stem:${stemLower(nomeLow)}" in cueUsadosPorPasta) continue
-                    if (nomeLow.isNotEmpty() && "$dirKey/$nomeLow" in safCaminhosVistos) continue
+                    if ("$dirKey/$nomeLow" in cueUsadosPorPasta || "$dirKey/stem:${stemLower(nomeLow)}" in cueUsadosPorPasta) { repetidas++; continue }
+                    if (nomeLow.isNotEmpty() && "$dirKey/$nomeLow" in safCaminhosVistos) { repetidas++; continue }
 
-                    val codec = codecDe(nome, mime)
+                    var codec = codecDe(nome, mime)
                     val ehUsb = (vol.isNotEmpty() && !vol.equals("external_primary", true)) ||
                         path.contains("/usb", true) || path.contains("/mnt/media_rw", true) ||
                         (path.startsWith("/storage/") && !path.startsWith("/storage/emulated/"))
@@ -411,7 +480,18 @@ object LmBiblioteca {
                         ?.takeIf { it.isNotBlank() && !it.equals("<unknown>", true) } ?: ""
 
                     var hz = 0; var bits = 0; var kbps = 0
-                    if (codec == "FLAC" || codec == "WAV" || codec == "ALAC") {
+                    // ALAC dentro de .m4a: o MediaStore diz audio/mp4 (virava AAC); a
+                    // faixa diz audio/alac. Conta como uma sonda.
+                    if (codec == "AAC" && nome.lowercase(Locale.ROOT).endsWith(".m4a") && sondas[0] < MAX_SONDAS) {
+                        val ex = MediaExtractor()
+                        try {
+                            ex.setDataSource(ctx, contentUri, null)
+                            if (ex.trackCount > 0 && (ex.getTrackFormat(0).getString(MediaFormat.KEY_MIME) ?: "").contains("alac")) codec = "ALAC"
+                        } catch (_: Throwable) {
+                        } finally { try { ex.release() } catch (_: Throwable) {} }
+                        sondas[0]++
+                    }
+                    if (codec == "FLAC" || codec == "WAV" || codec == "ALAC" || codec == "AIFF") {
                         if (sondas[0] < MAX_SONDAS) {
                             val (h, b, k) = sondarHiRes(ctx, contentUri, codec)
                             hz = h; bits = b; kbps = k
@@ -437,6 +517,7 @@ object LmBiblioteca {
                         .put("pasta", path.take(160))
                     )
                 }
+                Log.i(TAG, "[studio] mediastore: $lidas lida(s), $curtas curta(s), $repetidas repetida(s), ${itens.length()} faixa(s) no total")
             }
         } catch (t: Throwable) {
             Log.w(TAG, "[studio] escanear local: ${t.javaClass.simpleName}: ${t.message?.take(120)}")
@@ -544,7 +625,7 @@ object LmBiblioteca {
             safCaminhosVistos.add("$dirKey/$nl")
             val codec = codecDe(a.nome, a.mime)
             var hz = 0; var bits = 0; var kbps = 0
-            if (codec == "FLAC" || codec == "WAV" || codec == "ALAC") {
+            if (codec == "FLAC" || codec == "WAV" || codec == "ALAC" || codec == "AIFF") {
                 if (sondas[0] < MAX_SONDAS) {
                     val (h, b, k) = sondarHiRes(ctx, a.uri, codec)
                     hz = h; bits = b; kbps = k

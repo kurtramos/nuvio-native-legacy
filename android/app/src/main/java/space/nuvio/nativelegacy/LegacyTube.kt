@@ -63,8 +63,40 @@ object LegacyTube {
             .build()
     }
 
+    // O VISITANTE ANONIMO (24/12/2026). Antes de cada video o NewPipe pede ao
+    // YouTube um visitante novo ("visitor_id"), e o YouTube sorteia cerca de 1 em
+    // 6 para uma experiencia em que QUALQUER video so entrega o primeiro minuto e
+    // depois responde HTTP 403 ("Mundo" nao tocava, "Dulo Ng Hangganan" sim, e no
+    // dia seguinte o contrario). O mesmo visitante da sempre o mesmo resultado:
+    // aqui ele fica guardado, e' conferido uma vez (inteiro, abaixo) e serve para
+    // os videos seguintes. Um que so entrega o comeco sai, e outro e' pedido.
+    // A chave e' o corpo do pedido: cada cliente do YouTube tem o seu.
+    private const val VISITANTE_MS = 3 * 60 * 60 * 1000L
+    private val visitantes = HashMap<String, Response>()
+    private var visitanteDesde = 0L
+    private var visitanteProvado = false
+
+    private fun visitanteNovo() {
+        synchronized(visitantes) { visitantes.clear(); visitanteProvado = false }
+    }
+
     private object Baixador : Downloader() {
         override fun execute(request: Request): Response {
+            if (!request.url().contains("/youtubei/v1/visitor_id")) return pedir(request)
+            val chave = request.url() + "\n" + (request.dataToSend()?.toString(Charsets.UTF_8) ?: "")
+            synchronized(visitantes) {
+                if (visitantes.isNotEmpty() && System.currentTimeMillis() - visitanteDesde !in 0..VISITANTE_MS) visitanteNovo()
+                visitantes[chave]?.let { return it }
+            }
+            val r = pedir(request)
+            if (r.responseCode() == 200) synchronized(visitantes) {
+                if (visitantes.isEmpty()) visitanteDesde = System.currentTimeMillis()
+                visitantes[chave] = r
+            }
+            return r
+        }
+
+        private fun pedir(request: Request): Response {
             val dados = request.dataToSend()
             val corpo = when {
                 dados != null -> dados.toRequestBody(null)
@@ -172,11 +204,15 @@ object LegacyTube {
             "topico" -> topico(arg)
             "sugestoes", "sugestoesMusica" -> sugestoes(arg)
             "comentarios" -> comentarios(arg)
+            "respostas" -> respostas(arg)
             "bibliotecaLocal" -> LmBiblioteca.escanear(ctx)
             "permissaoAudio" -> JSONObject().put("ok", (ctx as? NuvioActivity)?.temPermissaoAudio() ?: true).toString()
             "pedirPermissaoAudio" -> { (ctx as? NuvioActivity)?.pedirPermissaoAudio(); "{\"ok\":true}" }
             "escolherPastaAudio" -> { (ctx as? NuvioActivity)?.escolherPastaAudio(); "{\"ok\":true}" }
             "consumirRescanLocal" -> JSONObject().put("sim", (ctx as? NuvioActivity)?.consumirStudioRescan() ?: false).toString()
+            "caminhoAudio" -> NvPlayer.caminhoAudio(ctx)
+            "somMecCarregar" -> SomMecanico.carregar(arg)
+            "somMec" -> SomMecanico.tocar(arg)
             else -> erro("acao desconhecida")
         }
 
@@ -345,17 +381,64 @@ object LegacyTube {
     private var infoQuando = 0L
     private var infoUltimo: StreamInfo? = null
 
-    private fun infoDe(id: String): StreamInfo {
+    private fun infoDe(id: String, forcarNovo: Boolean = false): StreamInfo {
         synchronized(infoTrava) {
             val agora = System.currentTimeMillis()
             val c = infoUltimo
-            if (c != null && infoId == id && agora - infoQuando < 20 * 60 * 1000L) return c
-            val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
-            infoId = id
-            infoQuando = agora
-            infoUltimo = info
-            return info
+            if (!forcarNovo && c != null && infoId == id && agora - infoQuando < 20 * 60 * 1000L) return c
+            if (forcarNovo) visitanteNovo()
+            var vez = 0
+            while (true) {
+                vez++
+                val usado = synchronized(visitantes) { visitantes.isNotEmpty() }
+                val info = try {
+                    StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+                } catch (t: java.io.IOException) {
+                    throw t
+                } catch (t: Throwable) {
+                    // Recusado com um visitante guardado: uma vez com outro.
+                    if (!usado || vez > 1) throw t
+                    Log.i(TAG, "[legacytube] $id: ${t.javaClass.simpleName} com o visitante guardado, pedindo outro")
+                    visitanteNovo()
+                    continue
+                }
+                val ok = inteiro(info)
+                if (ok || vez >= VISITANTE_VEZES) {
+                    if (!ok) Log.w(TAG, "[legacytube] $id: $vez visitantes so com o comeco do video")
+                    // Uma resposta pela metade nunca fica guardada.
+                    infoId = if (ok) id else ""
+                    infoQuando = agora
+                    infoUltimo = if (ok) info else null
+                    if (!ok) visitanteNovo()
+                    return info
+                }
+                Log.i(TAG, "[legacytube] $id: este visitante so recebe o comeco do video, pedindo outro ($vez)")
+                visitanteNovo()
+            }
         }
+    }
+
+    // O YOUTUBE ENTREGA O VIDEO ATE O FIM a este visitante? 2 KB do fim do menor
+    // audio, uma vez por visitante. So um 403 diz que nao: sem rede, ou num video
+    // curto demais para saber, vale como sim (e nao fica provado).
+    private const val VISITANTE_VEZES = 4
+    private fun inteiro(info: StreamInfo): Boolean {
+        if (synchronized(visitantes) { visitanteProvado }) return true
+        if (info.duration < 100) return true
+        val (url, total) = (info.audioStreams + info.videoOnlyStreams)
+            .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+            .mapNotNull { s ->
+                val t = Regex("[?&]clen=([0-9]+)").find(s.content)?.groupValues?.get(1)?.toLongOrNull()
+                if (t != null && t > 8192) s.content to t else null
+            }.minByOrNull { it.second } ?: return true
+        return try {
+            val req = okhttp3.Request.Builder().url(url).header("User-Agent", uaPara(url))
+                .header("Range", "bytes=${total - 2048}-${total - 1}").build()
+            http.newCall(req).execute().use { r ->
+                if (r.isSuccessful) synchronized(visitantes) { visitanteProvado = visitantes.isNotEmpty() }
+                r.code != 403
+            }
+        } catch (_: java.io.IOException) { true }
     }
 
     // A SEGUIR: os videos relacionados (sem shorts), no maximo 20.
@@ -770,6 +853,22 @@ ${legendasXml(subs)}</Period>
             .replace('\u00a0', ' ').replace(Regex("[ \\t]+"), " ").trim()
     }
 
+    // Ate `max` bytes de UTF-8 (o C guarda em tamanho fixo), num caractere
+    // inteiro, e "…" quando sobrou texto: quem le sabe que ha mais no YouTube.
+    private fun cortar(s: String, max: Int): String {
+        var bytes = 0
+        var i = 0
+        var cabe = 0   // ate aqui ainda ha lugar para o "…"
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            bytes += if (cp < 0x80) 1 else if (cp < 0x800) 2 else if (cp < 0x10000) 3 else 4
+            if (bytes > max) return s.substring(0, cabe).trimEnd() + "…"
+            i += Character.charCount(cp)
+            if (bytes <= max - 3) cabe = i
+        }
+        return s
+    }
+
     // EXTRAS DO PLAYER (step 3): a escada, as faixas de audio, os capitulos, as
     // curtidas, a descricao e o storyboard da barra. O menu do player (src/ltmenu.c)
     // le tudo da mesma resposta do "resolver".
@@ -783,7 +882,7 @@ ${legendasXml(subs)}</Period>
             .put("atualItag", atualItag)
             .put("autoItag", autoItag)
             .put("audioAtual", audioAtual?.let { audioChave(it) } ?: "")
-            .put("descricao", textoSimples(try { info.description?.content() } catch (_: Throwable) { null }).take(1500))
+            .put("descricao", cortar(textoSimples(try { info.description?.content() } catch (_: Throwable) { null }), 11900))
         val q = JSONArray()
         // Teto de 24 (o C): a da Automatica e a que toca nunca ficam de fora.
         val protegidas = setOf(autoItag, atualItag) - 0
@@ -848,6 +947,9 @@ ${legendasXml(subs)}</Period>
         } catch (_: Throwable) {}
     }
 
+    // Dois pedidos podem terminar juntos (a pessoa desistiu de um video e escolheu
+    // outro): o numero e a limpeza da pasta sao de um de cada vez.
+    private val mpdTrava = Any()
     private var mpdSeq = 0
 
     // arg: "id|altura|legendas|formato|fraco|itag|audio|traduzir". altura 0 =
@@ -866,7 +968,8 @@ ${legendasXml(subs)}</Period>
         val itagPedido = partes.getOrNull(5)?.toIntOrNull() ?: 0
         val audioPref = partes.getOrNull(6) ?: ""
         val traduzir = partes.getOrNull(7) ?: ""
-        val info = infoDe(id)
+        val retry403 = partes.getOrNull(8)?.toIntOrNull() ?: 0
+        val info = infoDe(id, forcarNovo = retry403 > 0)
         val capa = info.thumbnails.filter { it.height in 1..720 }.maxByOrNull { it.height }
             ?: info.thumbnails.lastOrNull()
         val r = JSONObject()
@@ -908,14 +1011,28 @@ ${legendasXml(subs)}</Period>
         val v = escolhida?.let { e -> pares.firstOrNull { it.first.itag == e.itag }?.second }
             ?: melhorVideo(info.videoOnlyStreams, if (maxAltura > 0) maxAltura else 1080)
         val faixas = audiosDash(info.audioStreams)
-        val a = escolherAudio(faixas, audioPref)
+        // Mantem o mesmo cliente (VisionOS vs Web) entre video e audio no .mpd
+        // para o User-Agent bater nas duas faixas e evitar HTTP 403 no meio do video.
+        val vVis = v?.let { try { YoutubeParsingHelper.isVisionOsStreamingUrl(it.content) } catch (_: Throwable) { false } } ?: false
+        val faixasComp = faixas.filter {
+            try { YoutubeParsingHelper.isVisionOsStreamingUrl(it.content) == vVis } catch (_: Throwable) { true }
+        }.ifEmpty { faixas }
+        val a = escolherAudio(faixasComp, audioPref)
         extras(r, info, escada, v?.itag ?: 0, auto?.itag ?: 0, faixas, a, fraco, tela)
-        if (v != null && a != null && info.duration > 0) {
+        // Na 2a tentativa apos HTTP 403 em DASH, tenta HLS ou progressivo muxado.
+        if (retry403 >= 2) {
+            if (!info.hlsUrl.isNullOrEmpty()) {
+                return r.put("url", info.hlsUrl).put("ua", uaPara(info.hlsUrl)).put("modo", "hls fallback").toString()
+            }
+        } else if (v != null && a != null && info.duration > 0) {
             val dir = File(ctx.cacheDir, "legacytube").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }   // so o ultimo: as URLs vencem em horas
             // Um nome por resolucao: trocar a qualidade ou o audio no player e uma
-            // FONTE NOVA (o player nao reabre a mesma URL).
-            val arq = File(dir, "lt-$id-${++mpdSeq}.mpd")
+            // FONTE NOVA (o player nao reabre a mesma URL). Ficam so os ultimos (as
+            // URLs vencem em horas); um pedido cancelado nao apaga o do video que abre.
+            val arq = synchronized(mpdTrava) {
+                dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(3)?.forEach { it.delete() }
+                File(dir, "lt-$id-${++mpdSeq}.mpd")
+            }
             val subs = if (!comLegendas) emptyList()
                 else try { legendas(info.subtitles, traduzir) } catch (_: Throwable) { emptyList() }
             arq.writeText(mpd(v, a, info.duration, subs))
@@ -940,6 +1057,8 @@ ${legendasXml(subs)}</Period>
     private var comId = ""
     private var comInfo: CommentsInfo? = null
     private var comProx: Page? = null
+    // As paginas de respostas dos comentarios lidos deste video (id do comentario -> pagina).
+    private val comResp = java.util.concurrent.ConcurrentHashMap<String, Page>()
 
     private fun comentarios(arg: String): String {
         val id = arg.substringBefore('|').filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(16)
@@ -961,26 +1080,53 @@ ${legendasXml(subs)}</Period>
                 r.put("total", info.commentsCount)
             } else {
                 val novo = CommentsInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
-                comId = id; comInfo = novo; comProx = novo.nextPage
+                comId = id; comInfo = novo; comProx = novo.nextPage; comResp.clear()
                 lidos = novo.relatedItems
                 r.put("total", novo.commentsCount).put("desligados", if (novo.isCommentsDisabled) 1 else 0)
             }
             r.put("mais", if (Page.isValid(comProx)) 1 else 0)
+            for (c in lidos) {
+                val rid = ridDe(c)
+                val p = c.replies
+                if (rid.isNotEmpty() && p != null && Page.isValid(p)) comResp[rid] = p
+            }
             lidos
         }
+        return r.put("itens", comentariosJson(itens, 40)).toString()
+    }
+
+    // RESPOSTAS de um comentario ja lido: arg "id do video|id do comentario". A primeira pagina.
+    private fun respostas(arg: String): String {
+        val id = arg.substringBefore('|')
+        val rid = arg.substringAfter('|', "")
+        val itens = synchronized(comTrava) {
+            val info = comInfo
+            val p = comResp[rid]
+            if (comId != id || info == null || p == null) return erro("comentario de outro video")
+            CommentsInfo.getMoreItems(ServiceList.YouTube, info, p).items
+        }
+        return JSONObject().put("itens", comentariosJson(itens, 10)).toString()
+    }
+
+    private fun ridDe(c: CommentsInfoItem) =
+        (c.commentId ?: "").filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }.take(60)
+
+    private fun comentariosJson(itens: List<CommentsInfoItem>, max: Int): JSONArray {
         val a = JSONArray()
-        for (c in itens.take(40)) {
+        for (c in itens.take(max)) {
             val texto = textoSimples(try { c.commentText?.content() } catch (_: Throwable) { null })
             a.put(JSONObject()
                 .put("autor", (c.uploaderName ?: "").take(60))
-                .put("texto", texto.take(600))
+                .put("texto", cortar(texto, 1500))
                 .put("likes", try { c.likeCount } catch (_: Throwable) { -1 })
                 .put("respostas", try { c.replyCount } catch (_: Throwable) { -1 })
                 .put("quando", (c.textualUploadDate ?: "").take(30))
+                .put("avatar", (try { melhorImagem(c.uploaderAvatars, 88) } catch (_: Throwable) { "" }).let { if (it.length < 200) it else "" })
+                .put("rid", ridDe(c).takeIf { comResp.containsKey(it) } ?: "")
                 .put("fixado", if (c.isPinned) 1 else 0)
                 .put("coracao", if (c.isHeartedByUploader) 1 else 0))
         }
-        return r.put("itens", a).toString()
+        return a
     }
 
     private fun Uri_file(f: File) = "file://" + f.absolutePath

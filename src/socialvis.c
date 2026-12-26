@@ -188,8 +188,9 @@ static void doCatalogo(void) {
       if (jaTemEvento(pid, it->imdb, it->tipo, acaoDoTexto(it->socialAcao), it->temporada, it->episodio) ||
           !(e = novoBruto())) continue;
       snprintf(e->pessoaId, sizeof e->pessoaId, "%s", pid);
-      snprintf(e->pessoaNome, sizeof e->pessoaNome, "%s",
-               it->socialNome[0] ? it->socialNome : it->pais);
+      // "Amigo" e o texto do app para quem veio sem nome; o resto e nome, e as telas o desenham cru.
+      { const char *nome = it->socialNome[0] ? it->socialNome : it->pais;
+        snprintf(e->pessoaNome, sizeof e->pessoaNome, "%s", !strcmp(nome, "Amigo") ? i18n(nome) : nome); }
       snprintf(e->pessoaAvatar, sizeof e->pessoaAvatar, "%s", it->socialAvatar);
       e->fonte = !strncmp(pid, "nuvio:", 6) ? SV_FONTE_NUVIO : SV_FONTE_TRAKT;
       e->acao = acaoDoTexto(it->socialAcao);

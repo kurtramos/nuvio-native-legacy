@@ -109,6 +109,13 @@ void legacytube_tocar_de(int modo, const LtItem *it, int doInicio);
 // comeco), mesmo fora da tela do LegacyTube.
 void legacytube_tocar_em(const LtItem *it, double pos);
 int  legacytube_resolvendo(void);
+// 1 = um video escolhido ainda vai abrir: o link esta sendo pedido, ou ja chegou e espera o
+// catalogo do perfil (ate 45 s). A outra fonte do video que ja toca nao conta.
+int  legacytube_abrindo(void);
+// Desiste do que esta abrindo (VOLTAR no "Abrindo…", ou outro video escolhido
+// antes de ele chegar): o que o YouTube responder nao toma mais o player. 0 = e
+// um video enviado do celular, que fica.
+int  legacytube_abertura_cancelar(void);
 // Fio da tela, todo quadro: abre o player quando a URL chega, retoma, pula os
 // trechos do SponsorBlock e grava o historico. Barato quando nada esta pendente.
 void legacytube_passo(int naTela);   // naTela: a tela do LegacyTube esta aberta
@@ -126,6 +133,8 @@ int  legacytube_barra_trechos_cor(float *ini, float *fim, unsigned *cor, int max
 // Desfazer" (logo depois de um pulo sozinho) e "Ir para o destaque". O OK com
 // os controles escondidos e dela enquanto ela esta no ar: 1 = consumiu.
 int  legacytube_player_ok(void);
+// O texto dela (a caixa da pagina do video desenha a sua). 1 = no ar.
+int  legacytube_pilula(char *rot, size_t n, const char **ic, const char **dica);
 // Desenha a pilula na tela virtual do OSD: `k` 0 = controles escondidos
 // (embaixo a esquerda, cheia), 1 = controles na tela (acima da barra, em
 // `yAlto`, a direita). `alvos`: registra o toque/ponteiro.
@@ -170,6 +179,14 @@ struct LtBib *legacytube_bib(void);
 void legacytube_bib_gravar(void);
 // O arquivo mudou por fora (LegaSync aplicou a copia de outra TV).
 void legacytube_bib_recarregar(void);
+// O perfil ou a conta que assistia esta saindo (app.c): o ponto do video que tocava vai para
+// o historico dele agora. No passo seguinte a biblioteca ja seria a de quem entrou.
+void legacytube_sessao_fim(void);
+// O app saiu da tela (Home): o ponto vai para o historico ja, porque la fora o sistema pode
+// fechar o app e o video recomecaria do ultimo ponto gravado.
+void legacytube_guardar_ponto(void);
+// Outra pessoa entrou nesta TV: os videos na memoria vinham dos canais e das buscas da anterior.
+void legacytube_slots_esquecer(void);
 // Nome do arquivo do perfil `p` ("legacytube-p3.txt").
 void legacytube_bib_nome(int p, char *dst, size_t n);
 
@@ -190,5 +207,12 @@ double legacytube_trecho_em(const LtTrecho *t, int n, double pos, unsigned *pula
 int  legacytube_trechos_fracoes(const LtTrecho *t, int n, double dur, float *ini, float *fim, int max);
 // A sessao parou no fim do video? (ultimos 20 s ou 95%): a reproducao automatica.
 int  legacytube_regra_fim(double pos, double dur);
+// O VIDEO PAROU: o que fazer agora. `cod` = o erro do player (Media3; 0 = nenhum), `falhou` = o
+// player desistiu, `semAbrirMs` = ha quanto tempo a fonte foi entregue sem ficar pronta (0 = ja
+// abriu), `vez` = renovacoes ja feitas, `desdeVezMs` = desde a ultima.
+enum { LT_SEGUE = 0, LT_RENOVA, LT_DESISTE };
+#define LT_RENOVA_MAX 2
+#define LT_NAO_ABRE_MS 45000u
+int legacytube_regra_parou(int cod, int falhou, unsigned semAbrirMs, int vez, unsigned desdeVezMs, int vivo);
 
 #endif

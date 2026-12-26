@@ -57,13 +57,14 @@ static void tempo(char *b, size_t n, double s) { plrui_tempo(b, n, s > 0 ? s : 0
 static void texto(TxtEstilo e, const char *s, float x, float y, float a) {
   txt_desenhar_alpha(txt_linha(e, s, TX, 255), x, y, a);
 }
+// As duas recebem o texto pronto (i18n no chamador): titulo e nome de TV vao crus.
 static float textoCorta(TxtEstilo e, const char *s, float x, float y, float maxW, float a) {
-  TxtLinha l = txt_linha_corta(e, s, TX, 255, maxW);
+  TxtLinha l = txt_linha_corta_cru(e, s, TX, 255, maxW);
   txt_desenhar_alpha(l, x, y, a);
   return (float)l.w;
 }
 static void textoCentro(TxtEstilo e, const char *s, float cx, float y, float maxW, float a) {
-  TxtLinha l = txt_linha_corta(e, s, TX, 255, maxW);
+  TxtLinha l = txt_linha_corta_cru(e, s, TX, 255, maxW);
   txt_desenhar_alpha(l, cx - (float)l.w * 0.5f, y, a);
 }
 // Pilula: primaria (azul), em foco (branca, texto escuro, anel) ou neutra.
@@ -388,11 +389,13 @@ static void tvPasso(Uint32 agora) {
 // ===================================================================================
 // CELULAR: a folha "Enviar para a TV"
 // ===================================================================================
-enum { FI_TV = 0, FI_IP, FI_CONTINUAR, FI_MODO_TV, FI_MODO_EXATO, FI_TOCAR };
+enum { FI_TV = 0, FI_IP, FI_CONTINUAR, FI_MODO_TV, FI_MODO_EXATO, FI_TOCAR, FI_DIGITAR };
 typedef struct { int tipo, i; GfxRect r; } FItem;
-#define F_MAX (CAST_TV_MAX + 5)
+#define F_MAX (CAST_TV_MAX + 6)
 static struct {
   int aberto, foco, continuar, exato, temPed, nTv, nIt, rolando, fechando, pedindoIp;
+  int digitando, digAvisou;   // DIGITAR NA TV: o teclado aberto manda o texto ao vivo
+  char digUlt[2048];
   float entra, rol, rolAlvo, conteudoH, areaY, areaH, capOpcoes;
   char selId[CP_ID_N], ultimoIp[48];
   CastPedido ped;
@@ -459,6 +462,16 @@ static void foAtivar(int k) {
     case FI_MODO_TV: fo.exato = 0; break;
     case FI_MODO_EXATO: if (fo.ped.url[0]) fo.exato = 1; break;
     case FI_TOCAR: foEnviar(); break;
+    case FI_DIGITAR:
+      // DIGITAR NA TV (Type from phone): o teclado do app; cada letra vai para
+      // o campo aberto na TV pareada.
+      if (cast_digitar_abrir(fo.selId)) {
+        fo.digitando = 1; fo.digAvisou = 0; fo.digUlt[0] = 0;
+        teclado_abrir_com(i18n("Digitar na TV"), i18n("A TV tem um campo de texto aberto. As letras aparecem na TV enquanto você digita."), 511,
+                          TECLADO_ALFA_TUDO, NULL);
+        teclado_aceitar_utf8(1);
+      }
+      break;
     default: break;
   }
 }
@@ -651,6 +664,14 @@ static void foDesenhar(Uint32 agora) {
       fo.it[n].r = largo ? (GfxRect){ x + cw2 + 16.0f, yy, cw2, ch } : (GfxRect){ x, yy + ch + gap, w, ch };
       n++;
       yy += (largo ? ch : ch * 2.0f + gap) + 16.0f; }
+    // Digitar na TV: so para a TV escolhida, pareada e no ar.
+    for (int k = 0; k < fo.nTv; k++)
+      if (!strcmp(fo.tvs[k].id, fo.selId) && fo.tvs[k].pareada && fo.tvs[k].acessivel) {
+        fo.it[n].tipo = FI_DIGITAR; fo.it[n].i = 0;
+        fo.it[n].r = (GfxRect){ x, yy, w, 76.0f };
+        yy += 76.0f + gap; n++;
+        break;
+      }
     fo.conteudoH = yy;
     fo.it[n].tipo = FI_TOCAR; fo.it[n].r = (GfxRect){ x, yBotao, w, 72.0f }; n++;
     fo.nIt = n;
@@ -715,10 +736,20 @@ static void foDesenhar(Uint32 agora) {
       }
       { TxtLinha l1, l2;
         float tw = xd - (r.x + 92.0f);
-        if (foco) { l1 = txt_linha_corta(TXT_G23B, tv->nome, TINTA, 255, tw); l2 = txt_linha_corta(TXT_G20M, sub, TINTA, 200, tw); }
-        else { l1 = txt_linha_corta(TXT_G23B, tv->nome, TX, 255, tw); l2 = txt_linha_corta(TXT_G20M, sub, TX, 160, tw); }
+        if (foco) { l1 = txt_linha_corta_cru(TXT_G23B, tv->nome, TINTA, 255, tw); l2 = txt_linha_corta(TXT_G20M, sub, TINTA, 200, tw); }
+        else { l1 = txt_linha_corta_cru(TXT_G23B, tv->nome, TX, 255, tw); l2 = txt_linha_corta(TXT_G20M, sub, TX, 160, tw); }
         txt_desenhar_alpha(l1, r.x + 92.0f, r.y + r.h * 0.5f - l1.h - 1.0f, ae * (ok ? 1.0f : 0.55f));
         txt_desenhar_alpha(l2, r.x + 92.0f, r.y + r.h * 0.5f + 3.0f, ae); }
+      ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, y0, y1, ptrFoFoco, ptrFoOk, i, 0);
+    } else if (it->tipo == FI_DIGITAR) {
+      if (foco) gfx_cor(r, 20.0f / r.h, 0.953f, 0.949f, 0.937f, ae);
+      else gfx_cor(r, 20.0f / r.h, 1, 1, 1, 0.06f * ae);
+      if (!foco) gfx_anel(r, 20.0f / r.h, 1.0f, AC_R, AC_G, AC_B, 0.35f * ae);
+      gfx_icone((GfxRect){ r.x + 22.0f, r.y + (r.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_keyboard",
+                foco ? 0.07f : AC_R, foco ? 0.075f : AC_G, foco ? 0.086f : AC_B, ae);
+      { TxtLinha l1 = foco ? txt_linha_corta(TXT_G21B, i18n("Digitar na TV"), TINTA, 255, r.w - 86.0f)
+                           : txt_linha_corta(TXT_G21B, i18n("Digitar na TV"), TX, 255, r.w - 86.0f);
+        txt_desenhar_alpha(l1, r.x + 64.0f, r.y + (r.h - l1.h) * 0.5f, ae); }
       ponteiro_alvo_faixa(r.x, r.y, r.w, r.h, y0, y1, ptrFoFoco, ptrFoOk, i, 0);
     } else if (it->tipo == FI_IP) {
       if (foco) gfx_cor(r, 20.0f / r.h, 0.953f, 0.949f, 0.937f, ae);
@@ -958,7 +989,7 @@ static void remDesenharLista(float W, float H, Uint32 agora, float aBase) {
     remListaNome(&f, i, nm, sizeof nm);
     if (foco) gfx_cor(r, 18.0f / r.h, 0.953f, 0.949f, 0.937f, a);
     else if (cur) gfx_cor(r, 18.0f / r.h, AC_R, AC_G, AC_B, 0.18f * a);
-    { TxtLinha l = foco ? txt_linha_corta(TXT_G21B, nm, TINTA, 255, r.w - 100.0f) : txt_linha_corta(TXT_G21B, nm, TX, 255, r.w - 100.0f);
+    { TxtLinha l = foco ? txt_linha_corta_cru(TXT_G21B, nm, TINTA, 255, r.w - 100.0f) : txt_linha_corta_cru(TXT_G21B, nm, TX, 255, r.w - 100.0f);
       txt_desenhar_alpha(l, r.x + 24.0f, r.y + (r.h - l.h) * 0.5f, a); }
     if (cur) gfx_icone((GfxRect){ r.x + r.w - 52.0f, r.y + (r.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_check",
                        foco ? 0.07f : AC_R, foco ? 0.075f : AC_G, foco ? 0.086f : AC_B, a);
@@ -999,7 +1030,7 @@ static void remDesenhar(Uint32 agora) {
     textoCorta(TXT_G23B, rem.tv, x + 76.0f, y + 26.0f, cw - 90.0f, a); }
   y += 56.0f + (mobile && !duas ? 60.0f : 44.0f);
   // Titulo e linha de info.
-  { float h = txt_bloco_corta(TXT_ILHA_PERGUNTA, e.titulo, TX, x, y, cw, 46.0f, a, 2);
+  { float h = txt_bloco_corta_cru(TXT_ILHA_PERGUNTA, e.titulo, TX, x, y, cw, 46.0f, a, 2);
     y += h + 8.0f; }
   { size_t k = 0; char up[300];
     sub[0] = 0;
@@ -1097,8 +1128,15 @@ static void chipDesenhar(Uint32 agora) {
 // ===================================================================================
 int castui_aberto(void) { return tvc.ativo || rem.aberto || fo.aberto; }
 
+// O teclado que a FOLHA abriu (Digitar na TV, Conectar por IP) e dela: nem a
+// ficha nem o player tem teclado, e sem isto ele ficava aberto e invisivel, com
+// as teclas indo para a tela de tras.
+int castui_teclado(void) { return (fo.digitando || fo.pedindoIp) && teclado_aberto(); }
+
 int castui_evento(const SDL_Event *e) {
-  if (!cast_disponivel() || teclado_aberto()) return 0;
+  if (!cast_disponivel()) return 0;
+  if (castui_teclado()) { teclado_evento(e); return 1; }
+  if (teclado_aberto()) return 0;
   if (e->type != SDL_KEYDOWN && e->type != SDL_KEYUP) return 0;
   if (tvc.ativo) return tvcEvento(e);
   if (rem.aberto) return remEvento(e);
@@ -1111,9 +1149,26 @@ void castui_atualizar(float dt, Uint32 agora) {
   double pos;
   CastPedido p;
   if (!cast_disponivel()) return;
+  if (castui_teclado()) teclado_atualizar(dt, agora);
   tvPasso(agora);
   tvc.entra = aproximar(tvc.entra, tvc.ativo ? 1.0f : 0.0f, dt, 10.0f);
   // A folha: aceito pela TV = o celular para e vira o controle.
+  // DIGITAR NA TV: o texto vai a cada mudanca; OK manda o final e fecha.
+  if (fo.digitando) {
+    if (teclado_aberto()) {
+      const char *t = teclado_texto();
+      if (strcmp(t, fo.digUlt)) { snprintf(fo.digUlt, sizeof fo.digUlt, "%s", t); cast_digitar_texto(t); }
+      if (!fo.digAvisou && cast_digitar_campo() == 0) {
+        fo.digAvisou = 1;
+        ilha_avisar("cast", ILHA_INFO, "aj_keyboard", i18n("Nenhum campo de texto aberto na TV agora."), 3000u, 0);
+      }
+    } else {
+      if (teclado_resultado() == TECLADO_PRONTO) cast_digitar_texto(teclado_texto());
+      cast_digitar_fechar();
+      fo.digitando = 0;
+      memset(fo.digUlt, 0, sizeof fo.digUlt);
+    }
+  }
   if (fo.pedindoIp && !teclado_aberto()) {
     int r = teclado_resultado();
     fo.pedindoIp = 0;
@@ -1164,4 +1219,5 @@ void castui_desenhar(Uint32 agora) {
   }
   if (tvc.ativo) tvcDesenhar(agora);
   gfx_escala_sair(escAnt);
+  if (castui_teclado()) teclado_desenhar(agora);
 }

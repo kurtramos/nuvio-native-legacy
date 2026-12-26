@@ -30,10 +30,23 @@
 #ifndef NV_TECLADO_H
 #define NV_TECLADO_H
 #include <SDL2/SDL.h>
+#include <stddef.h>
 #include "arteurl.h"
 
 // Os 36 caracteres da grade, em ordem de leitura (6 fileiras de 6).
 const char *teclado_alfabeto(void);
+// TEXTO LIVRE (nome, artista, time, lista): sempre com espaco, que vira uma
+// barra em fileira propria. O alfabeto padrao (NULL) e de CODIGO e nao tem
+// espaco: usa-lo num campo destes gruda as palavras.
+#define TECLADO_ALFA_BUSCA "abcdefghijklmnopqrstuvwxyz0123456789 '&-.,!?"
+#define TECLADO_ALFA_NOME  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .:-_&+'()!"
+// Tudo o que se digita num campo qualquer (endereco, senha, busca).
+// Usuario e senha: todo sinal do teclado.
+#define TECLADO_ALFA_SENHA TECLADO_ALFA_TUDO "\"<>\\`"
+#define TECLADO_ALFA_TUDO  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .:-/?=&%~_+,;@!$*#|[](){}'^"
+// ENDERECO: sem o espaco, que na ponta ninguem ve e estraga a conexao (o teclado do Android poe
+// um depois de cada sugestao). O padrao (NULL) nao serve: come os ":", "/" e ".".
+#define TECLADO_ALFA_URL   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.-_@?=&%+~#|,;!$*()[]"
 
 // 64 e nao 24: o endereco de um portal IPTV ("meu-portal.exemplo.tv:8080") nao
 // cabe em 24, e o campo de texto que a modal ja usa quando as caixas ficam
@@ -125,6 +138,9 @@ int  teclado_resultado(void);
 // O que foi digitado. Continua valido depois de teclado_resultado(); so a
 // proxima abertura o zera.
 const char *teclado_texto(void);
+// O mesmo, sem os espacos das pontas (o que o teclado do Android poe depois de uma sugestao, a
+// barra de espaco a mais): para o que vai ser comparado ou usado como endereco.
+void teclado_texto_aparado(char *dst, size_t tam);
 // Zera o que foi digitado (senha): quem leu teclado_texto() e nao precisa mais.
 void teclado_esquecer(void);
 // SUGESTOES POR CIMA DA MODAL (busca do LegacyTube): 1 quando o foco esta no

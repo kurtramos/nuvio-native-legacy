@@ -8,6 +8,9 @@
 #include "arena.h"
 
 void jogosui_abrir(void);
+// Os links do painel do jogo NA ORDEM DA TELA (com o filtro e "Melhores
+// primeiro"), para o pulo automatico seguir a mesma ordem. 0 = sem painel.
+int jogosui_ordem_links(int *entrada, int *link, int max);
 void jogosui_retomar(void);   // volta dos Ajustes: como estava
 void jogosui_fechar(void);
 void jogosui_evento(const SDL_Event *e);
@@ -20,9 +23,18 @@ int  jogosui_pediu_relogio(void);
 int  jogosui_pediu_abrir(void);
 // O link escolhido (entrada e posicao, ver jogos_links_fontes), uma vez; 0 sem pedido.
 int  jogosui_pediu_link(int *entrada, int *link);
+// O painel de links de um jogo esta aberto (o mini player vai para a esquerda).
+int  jogosui_painel_links_aberto(void);
+// Onde acaba o cabecalho fixo da Arena (marca, abas e botoes), com os alvos do dedo.
+float jogosui_cabecalho_fim(void);
+// DIREITA no painel de links sem para onde andar (a lista, o fim das pilulas):
+// com o mini player no ar, ela devolve a tela cheia (dono, 22/12/2026).
+int  jogosui_direita_livre(void);
 // Canal de IPTV casado escolhido na Legacy Arena ("Assistir · <canal>"), uma vez.
 int  jogosui_pediu_canal(ArCanal *out);
 // Busca de melhores momentos no LegacyTube escolhida na Legacy Arena, uma vez.
 int  jogosui_pediu_highlights(char *out, size_t n);
+// Um clipe da ESPN escolhido na aba Destaques da central (URL https e titulo).
+int  jogosui_pediu_video(char *url, size_t nu, char *titulo, size_t nt);
 
 #endif

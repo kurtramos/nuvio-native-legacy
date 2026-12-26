@@ -382,6 +382,9 @@ int stream_lista_do_alvo(const char *id) {
   if (!id || !*id || !alvoLista[0] || n < 1) return 0;
   return !strcmp(alvoLista, id);
 }
+int stream_alvo_atendido(const char *id, int buscando) {
+  return id && *id && (!strcmp(alvoLista, id) || (buscando && !strcmp(alvoPedido, id)));
+}
 // The list on hand is the one asked for the title/episode on screen.
 int stream_lista_do_alvo_atual(void) { return alvoPedido[0] && stream_lista_do_alvo(alvoPedido); }
 static Stream contextoGuardado;
@@ -2537,19 +2540,21 @@ static int falhaCancelada(unsigned geracao, int (*cancelado)(void *), void *ctx)
   return mudou;
 }
 // Preview the same policy without consuming a route or interrupting playback.
-int stream_falha_tem_proxima(const FonteFalhaSessao *sessao, unsigned geracao) {
+// `listaCompleta` as in fontefalha_proxima: while add-ons are still answering, a policy that only
+// waits for them has a next one too.
+int stream_falha_tem_proxima(const FonteFalhaSessao *sessao, unsigned geracao, int listaCompleta) {
   FonteFalhaSessao *copia = fontefalha_sessao_clonar(sessao);
   FonteFalhaCandidata *c = NULL;
   Stream *fontes = NULL;
   FonteFalhaRota rota;
   int nc = 0, tem = 0;
   if (copia && falhaCandidatas(geracao, -1, 0, &c, &fontes, &nc))
-    tem = fontefalha_proxima(copia, c, nc, 1, &rota) == FONTEFALHA_PROXIMA;
+    tem = fontefalha_proxima(copia, c, nc, listaCompleta, &rota) != FONTEFALHA_FIM;
   for (int i = 0; i < nc; i++) free((void *)c[i].identidade);
   free(c); free(fontes); fontefalha_sessao_liberar(copia);
   return tem;
 }
-int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned geracao, int escolhida,
+int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned geracao, int escolhida, int listaCompleta,
                            int (*cancelado)(void *), void *ctx,
                            int *indice, int *servico, char *url, unsigned tam) {
   FonteFalhaCandidata *c = NULL;
@@ -2567,7 +2572,7 @@ int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned geracao, int escol
     long corpo = -1;
     int ok = 0, fora = 0;
     if (falhaCancelada(geracao, cancelado, ctx)) break;
-    resultado = fontefalha_proxima(sessao, c, nc, addons_estado() != ADD_BUSCANDO, &r);
+    resultado = fontefalha_proxima(sessao, c, nc, listaCompleta, &r);
     if (resultado != FONTEFALHA_PROXIMA) break;
     const Stream *s = &fontes[r.indice];
     if (!fontefalha_tentar(sessao, &c[r.candidata], r.servico)) { resultado = FONTEFALHA_FIM; break; }
@@ -4437,7 +4442,7 @@ static size_t addonCorte(TxtEstilo est, const char *s, float w, int inicio, int 
     while (m > lo && ((unsigned char)s[m] & 0xC0) == 0x80) m--;
     if (m == lo) { size_t q = lo + 1; while (q < hi && ((unsigned char)s[q] & 0xC0) == 0x80) q++; m = q; }
     memcpy(tmp, s, m); tmp[m] = 0;
-    if (txt_largura(est, tmp) <= w) { if (m == lo) break; lo = m; } else hi = m - 1;
+    if (txt_largura_cru(est, tmp) <= w) { if (m == lo) break; lo = m; } else hi = m - 1;
     if (hi < lo) hi = lo;
   }
   *meio = 0;
@@ -4469,7 +4474,7 @@ static float addonColuna(const Stream *s) {
   char pv[160];
   float w;
   legendaProvedor(s, pv, sizeof pv);
-  w = (float)txt_largura(TXT_PG_FIM, pv);
+  w = (float)txt_largura_cru(TXT_PG_FIM, pv);
   return (w > 340.0f ? 340.0f : w) + 28.0f;
 }
 // Largura da 1a palavra de `r`: ate o 1o espaco, ou ate (e com) o 1o ponto em
@@ -4485,7 +4490,7 @@ static float addonPalavra(TxtEstilo est, const char *r) {
   }
   while (n > 0 && ((unsigned char)r[n] & 0xC0) == 0x80) n--;
   pal[n] = 0;
-  return (float)txt_largura(est, pal);
+  return (float)txt_largura_cru(est, pal);
 }
 // O que vem depois do icone/bandeira em `q`, ate o fim da linha logica:
 // `run` = largura dos icones e bandeiras colados a ele (★★★★☆, 🔊 🇬🇧);
@@ -4509,7 +4514,7 @@ static int addonDepois(const char *p, size_t q, size_t fim, int estilo, int mini
     if (*pc == 'B') { d->run += ADDON_BANDEIRA_W; continue; }
     if (*pc != 'T') return 0;
     d->pal = addonPalavra(est, pc + 1);
-    d->tudo = (float)txt_largura(est, pc + 1);
+    d->tudo = (float)txt_largura_cru(est, pc + 1);
     return 1;
   }
   return 0;
@@ -4586,7 +4591,7 @@ static void addonQuebrar(int i, const Stream *s, TextoAddon *t) {
       }
       const char *r = pc + 1;
       while (*r) {
-        float lw = (float)txt_largura(est, r);
+        float lw = (float)txt_largura_cru(est, r);
         if (x + lw <= w) { addonPoe(&v, &k, &cap, "T", 1); addonPoe(&v, &k, &cap, r, strlen(r) + 1); x += lw + ADDON_GAP; temTexto = 1; break; }
         int meio = 0;
         size_t c = x > 0 && w - x < 80.0f ? 0 : addonCorte(est, r, w - x, x <= 0, &meio);
@@ -4719,8 +4724,8 @@ static void addonDesenhar(int i, int secao, float tx, float y, float maxw, float
     } else if (*pc == 'T') {
       float resto = lim - (x - tx);
       if (resto > 20) {
-        TxtLinha lp = secao == 0 ? txt_linha_corta(TXT_CALLOUT, pc + 1, 255, 255, 253, 255, resto)
-                                 : txt_linha_corta(TXT_PG_FIM, pc + 1, base, base, base, 255, resto);
+        TxtLinha lp = secao == 0 ? txt_linha_corta_cru(TXT_CALLOUT, pc + 1, 255, 255, 253, 255, resto)
+                                 : txt_linha_corta_cru(TXT_PG_FIM, pc + 1, base, base, base, 255, resto);
         if (secao == 0) txt_desenhar_tom(lp, x, ly, c / 255.0f, c / 255.0f, (c - 2) / 253.0f, ak);
         else txt_desenhar_tom(lp, x, ly, (float)c / base, (float)c / base, (float)c / base, ak);
         x += lp.w + ADDON_GAP;
@@ -7004,7 +7009,7 @@ static void desenharOnde(GfxRect r, float tx, float tr, const OndeVer *o, int se
   if (logo) gfx_rect((GfxRect){tr - side, cy, side, side}, logo, GFX_CARD, 0, 0, 0, .2f, 1, 1, 1,
                      a * (selected ? 1.0f : .85f));
   txt_desenhar_alpha(la, tr - la.w, cy + side + 6.0f, a);
-  txt_desenhar_alpha(txt_linha_corta(TXT_CALLOUT, o->nome, c, c, c - 2, 255, tr - tx - colW - 28.0f), tx, cy + 4.0f, a);
+  txt_desenhar_alpha(txt_linha_corta_cru(TXT_CALLOUT, o->nome, c, c, c - 2, 255, tr - tx - colW - 28.0f), tx, cy + 4.0f, a);
   txt_desenhar_alpha(txt_linha_corta(TXT_HERO_META, o->gratis ? "Grátis / com anúncios" : "Na assinatura",
                                      cd, cd, cd, 255, tr - tx - colW - 28.0f),
                      tx, cy + 44.0f + (FOLHA_SELO_H - 26.0f) * .5f, a);
@@ -7410,14 +7415,14 @@ static void desenhaDetalhe(float x, float w, int ptr) {
   plrui_kicker("Detalhes da fonte",ix,y,243,242,239,a*.45f);
   gfx_icone((GfxRect){ix+iw-24,y-3,24,24},"aj_info",.7f,.7f,.7f,a*.8f);
   y+=34.0f;
-  if(detProv[0]) txt_desenhar_alpha(txt_linha_corta(TXT_PAINEL_ITEM,detProv,(int)(ar*255),(int)(ag*255),(int)(ab*255),255,iw),ix,y,a);
+  if(detProv[0]) txt_desenhar_alpha(txt_linha_corta_cru(TXT_PAINEL_ITEM,detProv,(int)(ar*255),(int)(ag*255),(int)(ab*255),255,iw),ix,y,a);
   y+=48.0f;
   // CORPO ROLAVEL
   float jy=y, jh=DET_JAN_H-60.0f;
   gfx_recorte(ix-4,jy,iw+8,jh);
   float by=jy-detRol;
   if(detTit[0]) {
-    by+=txt_bloco(TXT_PAINEL_ITEM,detTit,250,250,248,ix,by,iw,34.0f,a,0)+22.0f;
+    by+=txt_bloco_cru(TXT_PAINEL_ITEM,detTit,250,250,248,ix,by,iw,34.0f,a,0)+22.0f;
   }
   for(int legendas=0;legendas<2;legendas++) {
     const char *idiomas=legendas?detLegendas:detAudio;
@@ -7427,11 +7432,11 @@ static void desenhaDetalhe(float x, float w, int ptr) {
   }
   if(detArq[0]) {
     plrui_kicker("Arquivo",ix,by,243,242,239,a*.45f); by+=30.0f;
-    by+=txt_bloco(TXT_PG_FIM,detArq,150,150,148,ix,by,iw,DET_LD,a,0)+22.0f;
+    by+=txt_bloco_cru(TXT_PG_FIM,detArq,150,150,148,ix,by,iw,DET_LD,a,0)+22.0f;
   }
   if(detDesc[0]) {
     plrui_kicker("Descrição",ix,by,243,242,239,a*.45f); by+=30.0f;
-    by+=txt_bloco(TXT_PG_FIM,detDesc,200,200,198,ix,by,iw,DET_LD,a,0);
+    by+=txt_bloco_cru(TXT_PG_FIM,detDesc,200,200,198,ix,by,iw,DET_LD,a,0);
   }
   { float total=by-(jy-detRol); detAlt=total>jh?total-jh:0; }
   // Esmaecido nas bordas, so quando ha para onde rolar.
@@ -7557,7 +7562,7 @@ static void desenhaPartes(float x, float w, int ptr, Uint32 agora) {
   } else if (copias && ptL.estado == PARTES_ESCOLHER) {
     txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM, "Esta fonte não está no seu TorBox. Escolha uma das suas cópias:", 200, 200, 198, 255, iw), ix, y + 6, a);
   } else if (ptProv[0])
-    txt_desenhar_alpha(txt_linha_corta(TXT_PAINEL_ITEM, ptProv, ai, agi, abi, 255, iw), ix, y, a);
+    txt_desenhar_alpha(txt_linha_corta_cru(TXT_PAINEL_ITEM, ptProv, ai, agi, abi, 255, iw), ix, y, a);
   y += 48.0f;
   float jy = y, jh = PT_JAN_H - 60.0f;
   if (msg) {
@@ -7630,7 +7635,7 @@ static void desenhaPartes(float x, float w, int ptr, Uint32 agora) {
         snprintf(tg, sizeof tg, "%s%s", c->porque, c->porque[0] ? " · " : "");
         { size_t k = strlen(tg); snprintf(tg + k, sizeof tg - k, i18n("%d arquivos"), c->nArq); }
         txt_desenhar_alpha(txt_linha_corta(TXT_MINI, tg, 150, 150, 148, 255, ix + iw - 140 - mx), mx, ry + 13, a);
-        txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM, c->nome, sel ? 250 : 205, sel ? 250 : 205, sel ? 248 : 203, 255,
+        txt_desenhar_alpha(txt_linha_corta_cru(TXT_PG_FIM, c->nome, sel ? 250 : 205, sel ? 250 : 205, sel ? 248 : 203, 255,
                                            iw - 140), ix, ry + 44, a);
         continue;
       }
@@ -7648,7 +7653,7 @@ static void desenhaPartes(float x, float w, int ptr, Uint32 agora) {
           gfx_cor((GfxRect){mx, ry + 17, 7, 7}, .5f, ar, ag, ab, a);
           caixaAlta("Arquivo do addon", 150, 150, 148, mx + 16, ry + 12, a);
         }
-        txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM, f->nome, sel ? 250 : 205, sel ? 250 : 205, sel ? 248 : 203, 255,
+        txt_desenhar_alpha(txt_linha_corta_cru(TXT_PG_FIM, f->nome, sel ? 250 : 205, sel ? 250 : 205, sel ? 248 : 203, 255,
                                            iw - 140), ix, ry + (tag[0] || ln->idx == tocando || ln->idx == ptL.atual ? 44 : 30), a); }
     }
     gfx_sem_recorte();
@@ -7775,7 +7780,7 @@ static void selosDoNuvio(const Stream *s, uint64_t tira, float tx, float cy, flo
       snprintf(d,sizeof d,"%s",s->descricao);
       for(char *p=d;*p;p++)if((unsigned char)*p<32)*p=' ';
       int c=sel?180:130;
-      txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,d,c,c,c,255,txtW0),tx0,cy+(FOLHA_SELO_H-26)*.5f,anim); }
+      txt_desenhar_alpha(txt_linha_corta_cru(TXT_PG_FIM,d,c,c,c,255,txtW0),tx0,cy+(FOLHA_SELO_H-26)*.5f,anim); }
     if(ehMp4){ txt_desenhar_alpha(mp,tx0+(lw>0?lw+18:0),cy+(FOLHA_SELO_H-mp.h)*.5f,anim); lw+=(lw>0?18:0)+mp.w; }
     // O IDIOMA, em texto no fim da fileira (nao ha logo para ele).
     { const char *id=idiomaDa(s);
@@ -7907,7 +7912,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
       const char *cont = contagemProvedorAba(i);
       if (cont) snprintf(q, sizeof q, "%s", cont);
       else snprintf(q, sizeof q, "%d", i < 0 ? ondever_n(alvoPedido) : cnt[i]);
-      nome[qidx]=txt_linha_corta(TXT_HERO_META,i<0?"Onde ver":i?provedores[i]:"Todos",c,c,c,255,260);
+      nome[qidx]=txt_linha_corta_cru(TXT_HERO_META,i<0?i18n("Onde ver"):i?provedores[i]:i18n("Todos"),c,c,c,255,260);
       num[qidx]=txt_linha(TXT_PG_FIM,q,foc?c:sel?170:100,foc?c:sel?170:100,foc?c:sel?170:100,255);
       iw[qidx]=nome[qidx].w+10.0f+num[qidx].w+44.0f; }
     int ini=-1; float soma;
@@ -8062,7 +8067,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
       // termo que quem usa torrent conhece em qualquer idioma.
       { char pv[160];
         legendaProvedor(s,pv,sizeof pv);
-        lp=txt_linha_corta(TXT_PG_FIM,pv,150,150,148,255,340); }
+        lp=txt_linha_corta_cru(TXT_PG_FIM,pv,150,150,148,255,340); }
       colW=lp.w;
       if(gb[0] && lg.w+6+lu.w>colW) colW=lg.w+6+lu.w;
       cy=y+20+(temMarca(i,automatica)?FOLHA_MARCA_H:0);
@@ -8175,7 +8180,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
       float nx=tx+cacheW, nw=txtW-cacheW;
       tira=0;
       tituloConteudo(s,nome,sizeof nome,ep,sizeof ep);
-      { TxtLinha l=txt_linha_corta(TXT_CALLOUT,nome,255,255,253,255,nw);
+      { TxtLinha l=txt_linha_corta_cru(TXT_CALLOUT,nome,255,255,253,255,nw);
         // LOGO DO TITULO no lugar do nome (ajuste em teste): a mesma logo do
         // hero/detalhe, encostada a esquerda numa caixa da altura do nome.
         // Sem logo (ausente ou ainda baixando) fica o nome escrito.
@@ -8215,7 +8220,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
       if(a>.02f && arq[0]){ char d[512];
         snprintf(d,sizeof d,"%s",arq);
         for(char *p=d;*p;p++)if((unsigned char)*p<32)*p=' ';
-        txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,d,125,125,123,255,tr-tx),tx,cy,anim*a); }
+        txt_desenhar_alpha(txt_linha_corta_cru(TXT_PG_FIM,d,125,125,123,255,tr-tx),tx,cy,anim*a); }
       if(a>.02f){ char f1[160], f2[128]; StreamfitClasse fc=fitTexto2(i,f1,sizeof f1,f2,sizeof f2);
         if(f1[0]){
         float fy=cy+(arq[0]?FOLHA_ARQ_H:0);

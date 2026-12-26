@@ -90,6 +90,29 @@ static void varredura(void) {
   }
 }
 
+// LETRA SOLTA NAO SE TRADUZ. text.c passa toda linha desenhada pelo i18n: a
+// inicial de um nome, a tecla do teclado, o codigo digitado casa por casa e a
+// sigla de um canal. Com a coluna "J" na tabela, todo "J" sozinho virava "GP".
+// "TV" e a palavra (o arabe a traduz); as iniciais de duas letras nao passam
+// por aqui (txt_linha_cru).
+static void letrasSoltas(void) {
+  for (int k = 0; k < IDIOMA_N; k++) {
+    char s[3] = { 0 };
+    lg = k;
+    for (int c = 33; c < 127; c++) {
+      s[0] = (char)c; s[1] = 0;
+      confere(s, s);
+      if (c < 'A' || c > 'Z') continue;
+      for (int d = 'A'; d <= 'Z'; d++) {
+        s[1] = (char)d;
+        if (strcmp(s, "TV")) confere(s, s);
+      }
+    }
+    if (falhas > 30) return;
+  }
+  lg = IDIOMA_EN;
+}
+
 int main(void) {
   for (size_t i = 1; i < sizeof CHAVES / sizeof *CHAVES; i++) {
     if (strcmp(CHAVES[i - 1].pt, CHAVES[i].pt) >= 0) {
@@ -335,10 +358,11 @@ int main(void) {
     { char c[6]; size_t n = idioma_maiusc_em(IDIOMA_TR, c, sizeof c, "iiiii");
       if (n >= sizeof c || strlen(c) != n) { printf("FALHOU: maiusc turco estourou o destino\n"); falhas++; } } }
 
-  // Decimal points: English, Japanese, Chinese and Arabic.
+  // Decimal points: English, Japanese, Chinese, Arabic, Filipino and Korean.
   { int l, ponto = 0;
     for (l = 0; l < IDIOMA_N; l++) ponto += idioma_ponto_decimal(l);
-    if (ponto != 5 || !idioma_ponto_decimal(IDIOMA_AR) ||
+    if (ponto != 7 || !idioma_ponto_decimal(IDIOMA_AR) ||
+        !idioma_ponto_decimal(IDIOMA_FIL) || !idioma_ponto_decimal(IDIOMA_KO) ||
         !idioma_ponto_decimal(IDIOMA_EN) || !idioma_ponto_decimal(IDIOMA_JA) ||
         !idioma_ponto_decimal(IDIOMA_ZHCN) || !idioma_ponto_decimal(IDIOMA_ZHTW) ||
         idioma_ponto_decimal(IDIOMA_PT) || idioma_ponto_decimal(IDIOMA_TR) || idioma_ponto_decimal(IDIOMA_PTPT)) {
@@ -378,7 +402,8 @@ int main(void) {
   // Codigo ISO do idioma da interface (compara com o `language` do Trakt).
   { static const char *ISO[] = { "pt", "en", "ro", "uk", "ru", "fr", "de", "es",
       "it", "nl", "pl", "tr", "pt", "sv", "da", "no", "cs", "sk", "sl", "hu", "lt",
-      "bs", "sr", "bg", "el", "id", "vi", "ja", "zh", "zh", "ar" };
+      "bs", "sr", "bg", "el", "id", "vi", "ja", "zh", "zh", "ar",
+      "tl", "ko" };
     _Static_assert(sizeof ISO / sizeof *ISO == IDIOMA_N, "um ISO por IDIOMA_*");
     int i;
     for (i = 0; i < IDIOMA_N; i++)
@@ -402,8 +427,9 @@ int main(void) {
     if (!coment_mesmo_idioma("pt-br", "pt") || coment_mesmo_idioma("en", "pt")) {
       printf("FALHOU: coment_mesmo_idioma\n"); falhas++; } }
 
-  // A tabela inteira, em cada idioma.
+  // A tabela inteira, em cada idioma, e as letras soltas.
   varredura();
+  letrasSoltas();
   lg = IDIOMA_EN;
 
   if (falhas) { printf("%d falha(s)\n", falhas); return 1; }

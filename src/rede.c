@@ -4324,6 +4324,18 @@ char *rede_baixar_trecho(const char *url, int segundos, long ini, long fim,
   return rede_baixar_trecho_st(url, segundos, ini, fim, tam, NULL, NULL, NULL, 0);
 }
 
+int rede_baixar_fluxo_ate(const char *url, int segundos, const char *const *cab,
+                          int (*cb)(const char *dados, size_t n, void *u), void *u,
+                          long long maxBytes, volatile int *cancelar, int *status, long long *bytes) {
+  int r;
+  redeCancelLocal = cancelar;
+  redeCancelouLocal = 0;
+  r = rede_baixar_fluxo(url, segundos, cab, cb, u, maxBytes, status, bytes);
+  redeCancelLocal = NULL;
+  redeCancelouLocal = 0;
+  return r;
+}
+
 char *rede_baixar_medido(const char *url, int segundos,
                          const char *const *cabecalhos, RedeMedida *medida) {
   return rede_baixar_medido_controle(url, segundos, cabecalhos, NULL, medida);

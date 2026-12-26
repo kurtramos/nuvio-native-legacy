@@ -916,7 +916,7 @@ static void fileiraClima(int linha, float y, float w, float h, float a) {
     if (sel) r = crescer(r, 0.06f * f);
     cartaz(o, r, f, a);
     if (sel) {
-      TxtLinha t = txt_linha_corta(TXT_BODY, o->titulo, 240, 241, 245, 255, w + 120.0f);
+      TxtLinha t = txt_linha_corta_cru(TXT_BODY, o->titulo, 240, 241, 245, 255, w + 120.0f);
       txt_desenhar_alpha(t, x, r.y + r.h + 12.0f, a);
     }
   }
@@ -993,7 +993,7 @@ static void desenharTrilha(float a) {
   if (origem == ORIGEM_CLIMA && clAberto >= 0 && clAberto < climas.n)
     snprintf(raiz, sizeof raiz, "%s", i18n(mapa_clima_nome(climas.c[clAberto].id)));
   for (i = 0; i < nTrilha; i++) {
-    float wt = (float)txt_largura(TXT_CAPTION, trilha[i].obra.titulo);
+    float wt = (float)txt_largura_cru(TXT_CAPTION, trilha[i].obra.titulo);
     float wv = i > 0 ? (float)txt_largura(TXT_CAPTION2, trilha[i].via) + 40.0f : 0.0f;
     wPasso[i] = (wt > 300.0f ? 300.0f : wt) + 42.0f;
     wVia[i] = wv > 260.0f ? 260.0f : wv;
@@ -1021,7 +1021,7 @@ static void desenharTrilha(float a) {
       txt_desenhar_alpha(l, x, 136.0f, a);
       x += l.w + 14.0f;
     }
-    l = txt_linha_corta(TXT_CAPTION, trilha[i].obra.titulo, cor, cor, atual ? 24 : 236, 255, 300.0f);
+    l = txt_linha_corta_cru(TXT_CAPTION, trilha[i].obra.titulo, cor, cor, atual ? 24 : 236, 255, 300.0f);
     p = (GfxRect){ x, 128.0f, l.w + 28.0f, l.h + 14.0f };
     if (atual) gfx_cor(p, 0.5f, 0.94f, 0.95f, 0.97f, 0.95f * a);
     else painel(p, 0.5f, a);
@@ -1039,7 +1039,7 @@ static void desenharHero(float a) {
   cartaz(o, p, 0.0f, a);
   if (viz.focoVisto) seloVisto(p, a);
   y += p.h + 22.0f;
-  y += txt_bloco_corta(TXT_TITULO3, o->titulo, 246, 246, 248, x, y, EX_HERO_W, 56.0f, a, 2) + 8.0f;
+  y += txt_bloco_corta_cru(TXT_TITULO3, o->titulo, 246, 246, 248, x, y, EX_HERO_W, 56.0f, a, 2) + 8.0f;
   metaObra(o, meta, sizeof meta);
   { TxtLinha l = txt_linha_corta(TXT_CAPTION, meta, 186, 190, 202, 255, EX_HERO_W);
     txt_desenhar_alpha(l, x, y, a);
@@ -1155,7 +1155,7 @@ static void desenharGrupos(float a) {
       cartaz(&it->obra, p, f, ae);
       if (it->visto) seloVisto(p, ae);
       ty = p.y + 2.0f;
-      ty += txt_bloco_corta(TXT_CAPTION, it->obra.titulo, sel ? 255 : 230, sel ? 255 : 232, sel ? 255 : 238,
+      ty += txt_bloco_corta_cru(TXT_CAPTION, it->obra.titulo, sel ? 255 : 230, sel ? 255 : 232, sel ? 255 : 238,
                             x + EX_VZ_PW + 14.0f, ty, EX_VZ_CARD - EX_VZ_PW - 18.0f, 31.0f, ae, 2) + 4.0f;
       porque(gr, it, pq, sizeof pq);
       txt_bloco_corta(TXT_CAPTION2, pq, tr, tg, tb, x + EX_VZ_PW + 14.0f, ty,

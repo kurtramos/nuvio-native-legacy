@@ -12,9 +12,16 @@
 #define NV_TELA_BASE_H   1080.0f
 #ifdef NV_TOUCH_UI
 extern float nv_layout_w;
-extern float nv_layout_h;
+extern float nv_layout_h;        // a altura que as PAGINAS tem: a tela menos a faixa do rodape
+extern float nv_layout_tela_h;   // a altura da tela inteira
 #define NV_TELA_W        nv_layout_w
+// NV_TELA_INTEIRA (antes do include): quem fala com a tela fisica (gfx, ponteiro, main, o veu da
+// protecao, a tela de descanso, a abertura). O resto mede pela altura das paginas.
+#ifdef NV_TELA_INTEIRA
+#define NV_TELA_H        nv_layout_tela_h
+#else
 #define NV_TELA_H        nv_layout_h
+#endif
 #else
 #define NV_TELA_W        NV_TELA_BASE_W
 #define NV_TELA_H        NV_TELA_BASE_H
@@ -28,6 +35,11 @@ int layout_modo_resolver(int preferencia, int automaticoMobile);
 void layout_tela_definir(int width, int height);
 void layout_modo_definir(int mobile);
 int layout_modo_mobile(void);
+// A FAIXA DO RODAPE (a barra da musica, lmilha.c): com o celular EM PE as paginas ficam `h` px mais
+// baixas e a faixa e so dela, entao nada da pagina fica debaixo. Deitado, na TV ou numa tela quase
+// quadrada devolve 0 e a pagina segue inteira. 0 tira a faixa.
+float layout_rodape_definir(float h);
+float layout_rodape(void);
 
 // O shell legacy usa uma rail de 72dp (144px no canvas 1080p) e inicia o
 // conteúdo 104px depois dela, como no CSS .home-main + --home-content-start.

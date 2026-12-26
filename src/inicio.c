@@ -1,5 +1,15 @@
 #include "inicio.h"
 
+unsigned inicio_espera_ms(int prazoMs) {
+  return prazoMs < 0 ? 0 : prazoMs ? (unsigned)prazoMs : INICIO_ASSENTA_MS;
+}
+int inicio_espera_acabou(int prazoMs, unsigned buscaMs) {
+  return prazoMs >= 0 && buscaMs >= inicio_espera_ms(prazoMs);
+}
+int inicio_espera_vencida(int prazoMs, unsigned buscaMs) {
+  return prazoMs >= 0 && buscaMs >= (prazoMs ? (unsigned)prazoMs : INICIO_ESPERA_GRUPO_MS);
+}
+
 unsigned inicio_abre_prazo_ms(const InicioAbertura *g) {
   if (g && g->pesado) return INICIO_ABRE_PESADO_MS;
   if (!g || !g->proximaSemPerda || g->dadoChegando) return INICIO_ABRE_COM_DADO_MS;

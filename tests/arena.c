@@ -607,6 +607,146 @@ static void testar_step7_round2(void) {
     int nc = ar_parse_standings(stConf, cl, 2);
     assert(nc == 1 && !strcmp(cl[0].grupo, "West"));
   }
+  // NBA como a ESPN manda: semente 15 primeiro, "points" e outra coisa, duas
+  // conferencias. Cada uma em ordem de semente; PCT e GB lidos.
+  {
+    static const char nba[] =
+      "{\"children\":[{\"name\":\"Eastern Conference\",\"standings\":{\"entries\":["
+        "{\"team\":{\"id\":\"15\",\"shortDisplayName\":\"Bucks\"},\"stats\":[{\"name\":\"playoffSeed\",\"value\":15},"
+          "{\"name\":\"points\",\"value\":-10.5},{\"name\":\"wins\",\"value\":5},{\"name\":\"losses\",\"value\":26},"
+          "{\"name\":\"winPercent\",\"value\":0.161,\"displayValue\":\".161\"},{\"name\":\"gamesBehind\",\"value\":17,\"displayValue\":\"17\"}]},"
+        "{\"team\":{\"id\":\"2\",\"shortDisplayName\":\"Celtics\"},\"stats\":[{\"name\":\"playoffSeed\",\"value\":1},"
+          "{\"name\":\"winPercent\",\"value\":0.8,\"displayValue\":\".800\"},{\"name\":\"gamesBehind\",\"value\":0,\"displayValue\":\"-\"}]}"
+      "]}},{\"name\":\"Western Conference\",\"standings\":{\"entries\":["
+        "{\"team\":{\"id\":\"9\",\"shortDisplayName\":\"Warriors\"},\"stats\":[{\"name\":\"playoffSeed\",\"value\":3},{\"name\":\"rank\",\"value\":7}]},"
+        "{\"team\":{\"id\":\"25\",\"shortDisplayName\":\"Thunder\"},\"stats\":[{\"name\":\"playoffSeed\",\"value\":1}]}"
+      "]}}]}";
+    ArClassif cl[8];
+    int nc = ar_parse_standings(nba, cl, 8);
+    assert(nc == 4);
+    assert(!strcmp(cl[0].nome, "Celtics") && cl[0].pos == 1 && !strcmp(cl[0].pct, ".800"));
+    assert(!strcmp(cl[1].nome, "Bucks") && cl[1].pos == 15 && cl[1].pontos == 0 && !strcmp(cl[1].gb, "17"));
+    assert(!strcmp(cl[2].nome, "Thunder") && !strcmp(cl[2].grupo, "Western Conference"));
+    assert(!strcmp(cl[3].nome, "Warriors") && cl[3].pos == 3);
+  }
+  // O proximo jogo do time na agenda: o ao vivo; senao o agendado mais cedo.
+  {
+    ArJogo v[3];
+    memset(v, 0, sizeof v);
+    v[0].estado = AR_ST_FIM; v[0].inicio = 1000;
+    v[1].estado = AR_ST_AGENDADO; v[1].inicio = 900000;
+    v[2].estado = AR_ST_AGENDADO; v[2].inicio = 500000;
+    assert(ar_proximo_do_time(v, 3, 400000) == 2);
+    v[1].estado = AR_ST_VIVO;
+    assert(ar_proximo_do_time(v, 3, 400000) == 1);
+    v[1].estado = AR_ST_FIM; v[2].estado = AR_ST_FIM;
+    assert(ar_proximo_do_time(v, 3, 400000) == -1);
+  }
+}
+
+// CENTRAL DA PARTIDA (22/12/2026): o /summary inteiro, com as armadilhas reais:
+// os times do boxscore fora da ordem casa/fora, o "text" do lance depois do
+// type.text, textos em array (labels/stats) e o lado pelo id do time.
+static void testar_partida(void) {
+  static const char json[] =
+    "{\"boxscore\":{\"teams\":["
+      "{\"team\":{\"id\":\"22\"},\"statistics\":[{\"label\":\"FG\",\"displayValue\":\"30-78\"},{\"label\":\"Rebounds\",\"displayValue\":\"30\"}]},"
+      "{\"team\":{\"id\":\"17\"},\"statistics\":[{\"label\":\"FG\",\"displayValue\":\"29-64\"},{\"label\":\"Rebounds\",\"displayValue\":\"38\"}]}],"
+     "\"players\":[{\"team\":{\"id\":\"17\"},\"statistics\":[{\"labels\":[\"MIN\",\"PTS\",\"+/-\"],"
+       "\"athletes\":[{\"athlete\":{\"displayName\":\"Julius Randle\",\"shortName\":\"J. Randle\",\"jersey\":\"30\",\"position\":{\"abbreviation\":\"F\"}},"
+         "\"starter\":true,\"didNotPlay\":false,\"stats\":[\"22\",\"10\",\"+9\"]}],"
+       "\"totals\":[\"\",\"99\",\"\"]}]}]},"
+     "\"plays\":["
+       "{\"type\":{\"id\":\"110\",\"text\":\"Driving Layup Shot\"},\"text\":\"Jrue Holiday makes driving layup\",\"awayScore\":79,\"homeScore\":99,"
+        "\"period\":{\"number\":4},\"clock\":{\"displayValue\":\"8:40\"},\"scoringPlay\":true,\"scoreValue\":2,\"team\":{\"id\":\"22\"}},"
+       "{\"type\":{\"text\":\"Full Timeout\"},\"text\":\"Nets Full timeout\",\"awayScore\":79,\"homeScore\":99,"
+        "\"period\":{\"number\":4},\"clock\":{\"displayValue\":\"8:40\"},\"scoringPlay\":false,\"scoreValue\":0,\"team\":{\"id\":\"17\"}}],"
+     "\"winprobability\":[{\"homeWinPercentage\":0.5},{\"homeWinPercentage\":0.996}],"
+     "\"leaders\":[{\"team\":{\"id\":\"17\"},\"leaders\":[{\"name\":\"points\",\"displayName\":\"Points\","
+       "\"leaders\":[{\"displayValue\":\"19\",\"athlete\":{\"displayName\":\"Egor Demin\",\"shortName\":\"E. Demin\"}}]}]}],"
+     "\"gameInfo\":{\"venue\":{\"fullName\":\"Barclays Center\",\"address\":{\"city\":\"Brooklyn\",\"state\":\"NY\"}},\"attendance\":17732,"
+       "\"officials\":[{\"displayName\":\"Mark Lindsay\"},{\"displayName\":\"Nate Green\"}]},"
+     "\"videos\":[{\"headline\":\"Avdija jam\",\"duration\":25,\"thumbnail\":\"https://x/t.jpg\","
+       "\"links\":{\"source\":{\"href\":\"https://x/a.mp4\",\"HD\":{\"href\":\"https://x/hd.mp4\"}}}}],"
+     "\"header\":{\"competitions\":[{\"status\":{\"period\":4,\"type\":{\"state\":\"in\",\"shortDetail\":\"8:40 - 4th\"}},"
+       "\"broadcasts\":[{\"media\":{\"shortName\":\"NBA League Pass\"}},{\"media\":{\"shortName\":\"NBA League Pass\"}},{\"media\":{\"shortName\":\"KUNP 16\"}}],"
+       "\"competitors\":["
+        "{\"homeAway\":\"home\",\"score\":\"99\",\"team\":{\"id\":\"17\",\"abbreviation\":\"BKN\",\"displayName\":\"Brooklyn Nets\",\"name\":\"Nets\",\"color\":\"000000\","
+          "\"logos\":[{\"href\":\"https://a.espncdn.com/i/teamlogos/nba/500/bkn.png\"}]},"
+          "\"linescores\":[{\"displayValue\":\"32\"},{\"displayValue\":\"31\"}],\"record\":[{\"summary\":\"10-18\"}]},"
+        "{\"homeAway\":\"away\",\"score\":\"79\",\"team\":{\"id\":\"22\",\"abbreviation\":\"POR\",\"displayName\":\"Portland Trail Blazers\",\"name\":\"Trail Blazers\"},"
+          "\"linescores\":[{\"displayValue\":\"26\"},{\"displayValue\":\"23\"}]}]}]}}";
+  static ArPartida o;
+  assert(ar_parse_partida(json, "401910162", &o) == 1);
+  assert(o.estado == AR_ST_VIVO && !strcmp(o.relogio, "8:40 - 4th") && o.periodo == 4);
+  assert(!strcmp(o.tv, "NBA League Pass \xc2\xb7 KUNP 16"));
+  assert(!strcmp(o.lado[0].sigla, "BKN") && !strcmp(o.lado[1].sigla, "POR") && !strcmp(o.lado[1].curto, "Trail Blazers"));
+  assert(o.lado[0].nPer == 2 && !strcmp(o.lado[0].per[1], "31") && !strcmp(o.lado[0].recorde, "10-18"));
+  assert(!strcmp(o.lado[0].logo, "https://a.espncdn.com/i/teamlogos/nba/500/bkn.png"));
+  // Times do boxscore em ordem fora/casa: cada valor no seu lado.
+  assert(o.nEst == 2 && !strcmp(o.estCasa[0], "29-64") && !strcmp(o.estFora[0], "30-78") && !strcmp(o.estFora[1], "30"));
+  assert(o.nCols == 3 && !strcmp(o.col[2], "+/-"));
+  assert(o.lado[0].nAtl == 1 && !strcmp(o.lado[0].atl[0].nome, "J. Randle") && !strcmp(o.lado[0].atl[0].pos, "F") &&
+         o.lado[0].atl[0].titular && !o.lado[0].atl[0].naoJogou && !strcmp(o.lado[0].atl[0].est[2], "+9") &&
+         !strcmp(o.lado[0].tot[1], "99"));
+  // O texto do lance, nao o do type.
+  assert(o.nJog == 2 && o.jogTotal == 2 && !strcmp(o.jog[0].texto, "Jrue Holiday makes driving layup"));
+  assert(o.jog[0].marca == 1 && o.jog[0].pontos == 2 && o.jog[0].lado == 2 && o.jog[0].periodo == 4 &&
+         o.jog[0].placarCasa == 99 && o.jog[0].placarFora == 79 && !strcmp(o.jog[0].rel, "8:40"));
+  assert(o.jog[1].marca == 0 && o.jog[1].lado == 1);
+  assert(o.nWp == 2 && o.wp[0] == 50 && o.wp[1] == 100 && o.wpPer[1] == 4);
+  assert(o.lado[0].nLid == 1 && !strcmp(o.lado[0].lidCat[0], "Points") && !strcmp(o.lado[0].lidNome[0], "E. Demin") &&
+         !strcmp(o.lado[0].lidVal[0], "19"));
+  assert(!strcmp(o.local, "Barclays Center") && !strcmp(o.cidade, "Brooklyn, NY") && o.publico == 17732 &&
+         !strcmp(o.juizes, "Mark Lindsay, Nate Green"));
+  assert(o.nVid == 1 && !strcmp(o.vid[0].url, "https://x/hd.mp4") && !strcmp(o.vid[0].dur, "0:25"));
+  // Sem os dois times: nao e um jogo.
+  assert(ar_parse_partida("{\"header\":{}}", "x", &o) == 0);
+}
+
+// MINHA ARENA (22/12/2026): parciais, cestinha, ultimo lance e chance do scoreboard.
+static void testar_scoreboard_extras(void) {
+  static const char json[] =
+    "{\"events\":[{\"id\":\"401910163\",\"date\":\"2026-12-22T00:30:00Z\",\"competitions\":[{"
+      "\"status\":{\"type\":{\"state\":\"in\",\"shortDetail\":\"20.7 - 4th\"}},"
+      "\"situation\":{\"lastPlay\":{\"type\":{\"text\":\"Substitution\"},\"text\":\"Matas Buzelis enters the game\","
+        "\"probability\":{\"homeWinPercentage\":0.876,\"awayWinPercentage\":0.124}}},"
+      "\"competitors\":["
+        "{\"homeAway\":\"home\",\"score\":\"124\",\"team\":{\"id\":\"14\",\"shortDisplayName\":\"Heat\",\"abbreviation\":\"MIA\"},"
+         "\"linescores\":[{\"value\":40.0},{\"value\":25.0}],\"records\":[{\"name\":\"overall\",\"summary\":\"19-9\"}],"
+         "\"leaders\":[{\"name\":\"points\",\"leaders\":[{\"displayValue\":\"24\",\"athlete\":{\"shortName\":\"G. Antetokounmpo\"}}]}]},"
+        "{\"homeAway\":\"away\",\"score\":\"120\",\"team\":{\"id\":\"4\",\"shortDisplayName\":\"Bulls\",\"abbreviation\":\"CHI\"},"
+         "\"linescores\":[{\"value\":28.0},{\"value\":25.0}]}"
+      "]}]}]}";
+  static ArJogo v[2];
+  int n = ar_parse_scoreboard(json, ar_liga_por_slug("basketball", "nba"), v, 2);
+  assert(n == 1);
+  assert(v[0].nPer == 2 && !strcmp(v[0].casaPer[0], "40") && !strcmp(v[0].foraPer[1], "25"));
+  assert(!strcmp(v[0].casaLider, "G. Antetokounmpo 24") && !v[0].foraLider[0]);
+  assert(!strcmp(v[0].ultimoLance, "Matas Buzelis enters the game"));   // nao o type.text
+  assert(v[0].temChance && v[0].chanceCasa == 88);
+  assert(!strcmp(v[0].casaRec, "19-9") && !v[0].foraRec[0]);
+}
+
+// DESTAQUES AGORA (22/12/2026): videos do /news da liga e o link do clipe.
+static void testar_clipes(void) {
+  static const char news[] =
+    "{\"articles\":["
+      "{\"type\":\"Story\",\"id\":1,\"headline\":\"Texto\",\"images\":[{\"url\":\"https://x/a.jpg\"}]},"
+      "{\"type\":\"Media\",\"id\":50854432,\"headline\":\"Phoenix Suns vs. Minnesota Timberwolves: Game Highlights\","
+       "\"published\":\"2026-12-22T03:44:51Z\",\"images\":[{\"url\":\"https://x/t.jpg\"}],"
+       "\"categories\":[{\"type\":\"athlete\",\"description\":\"Devin Booker\"},{\"type\":\"team\",\"description\":\"Phoenix Suns\"},"
+         "{\"type\":\"team\",\"description\":\"Minnesota Timberwolves\"}]}]}";
+  static const char clip[] =
+    "{\"videos\":[{\"headline\":\"x\",\"duration\":74,\"links\":{\"source\":{\"href\":\"https://x/sd.mp4\",\"HD\":{\"href\":\"https://x/hd.mp4\"}}}}]}";
+  ArClipe c[4];
+  char u[300];
+  int d = 0;
+  assert(ar_parse_noticias_clipes(news, 5, c, 4) == 1);
+  assert(!strcmp(c[0].id, "50854432") && c[0].nTimes == 2 && !strcmp(c[0].times[1], "Minnesota Timberwolves") &&
+         c[0].ligaIdx == 5 && c[0].quando > 0 && !strcmp(c[0].thumb, "https://x/t.jpg"));
+  assert(ar_parse_clipe_url(clip, u, sizeof u, &d) == 1 && !strcmp(u, "https://x/hd.mp4") && d == 74);
+  assert(ar_parse_clipe_url("{}", u, sizeof u, &d) == 0);
 }
 
 int main(void) {
@@ -620,6 +760,9 @@ int main(void) {
   testar_thesportsdb_e_apisports();
   testar_epg_ph_e_fontes();
   testar_step7_round2();
+  testar_partida();
+  testar_scoreboard_extras();
+  testar_clipes();
   printf("arena: ok\n");
   return 0;
 }

@@ -102,6 +102,14 @@ const char *ajustes_guia_onde(int e);
 int  ajustes_guia_novo(int e);
 void ajustes_guia_imagem(int e, float x, float y, float w, float h);
 void ajustes_guia_ir(int e);
+// Abre Ajustes no Guia de uso ja no capitulo Legacy+ (o fim do tour da 2.0
+// numa instalacao nova): os recursos do fork, cada um com o seu exemplo.
+void ajustes_abrir_guia_legacy(void);
+// As cenas animadas do Legacy+ (o kit das previas dos Ajustes), para o cartao
+// de novidades: desenha em (x, y) na largura w e devolve a altura (w * 9/16).
+enum { AJ_CENA_PARTIDA = 0, AJ_CENA_MINHA_ARENA, AJ_CENA_ARENA_BUSCA, AJ_CENA_PIPELINE,
+       AJ_CENA_SKINS, AJ_CENA_MAQUINAS, AJ_CENA_CELULAR, AJ_CENA_IDIOMAS, AJ_CENA_TUBE };
+float ajustes_cena_legacy(int qual, float x, float y, float w, float a);
 // A linha em foco (indice AJ_*; -1 com o foco num grupo), para os testes
 // conferirem onde a tela abriu.
 int  ajustes_opcao_em_foco(void);
@@ -375,11 +383,22 @@ int   ajustes_livetv_sugerir(void);   // Jev sugere categoria so para canal sem 
 int   ajustes_legasync_livetv(void);  // LegaSync: a Live TV do perfil vai para a conta (legasync.h)
 void  ajustes_legasync_livetv_ligar(void);
 // LegaSync dos ajustes que ficam so nesta TV (legasync.c, "ajustes-tv-p{P}.txt"):
-// o texto "chave valor" por linha (malloc), e o caminho de volta (quantos
-// mudaram). espelhar: legenda principal em valor[] antes de ler (fio da tela).
+// o texto "chave valor" por linha (malloc; NULL enquanto se editam os ajustes de
+// outro perfil), e o caminho de volta (quantos mudaram). espelhar: legenda
+// principal em valor[] antes de ler (fio da tela).
 char *ajustes_legasync_texto(void);
 int   ajustes_legasync_aplicar(const char *txt);
 void  ajustes_legasync_espelhar(void);
+// As impressoes desse texto, em partes: `chaves`, so os nomes (muda quando uma versao
+// nova traz ajustes novos); `doPerfil`, os que sao do perfil (os outros sao um por TV).
+void  ajustes_legasync_impressoes(unsigned long long *chaves, unsigned long long *doPerfil);
+// Uma vez, quando o app abre, antes de legasync_iniciar: termina um "Sair da conta" que o
+// app nao chegou a terminar (fechado no meio), com ninguem na conta.
+void  ajustes_sair_retomar(void);
+// Alguem acabou de entrar na conta, ou o app abriu com alguem nela. Se o que esta nesta TV
+// e de outra pessoa (contadona.h), tudo dela sai daqui, antes de o primeiro sync comecar.
+// 1 = saiu. No fio da tela, e logo antes de perfilAbrirSessao (app.c), que monta de novo.
+int   ajustes_conta_entrou(void);
 // posteres.txt mudou por fora (LegaSync): rele e reconfigura o provedor.
 void  ajustes_posteres_recarregar(void);
 int   ajustes_descanso_pausa(void);   // com o video pausado: ESM_ESTILO_* (0 vitrine, 1 relogio, 2 so escurecer)
@@ -725,6 +744,7 @@ int ajustes_seek_acelerar(void);
 // Letras: bits 1 LRCLIB sincronizada, 2 LRCLIB simples, 4 legendas do YouTube.
 // Reforco do LegacyTube em dB (0, 3, 6, 9).
 int ajustes_lm_qualidade(void);
+void ajustes_lm_qualidade_definir(int v);
 int ajustes_lm_entre(void);
 int ajustes_lm_normalizar(void);
 int ajustes_lm_pular_silencio(void);
@@ -767,6 +787,11 @@ int  ajustes_lt_dislike(void);
 // interface de TV) e "Perguntar sempre" (1 = ate um pareado pede OK).
 int  ajustes_cast_receber(void);
 int  ajustes_cast_perguntar(void);
+// DIGITAR PELO CELULAR: 0 codigo rapido (porta fixa + PIN), 1 link de uso
+// unico, 2 desligado; celulares pareados podem digitar; a porta fixa (8090..8093).
+int  ajustes_cel_modo(void);
+int  ajustes_cel_pareados(void);
+int  ajustes_cel_porta(void);
 // LEGACY ARENA (step 5, arena.h): esconder placar (sem spoiler) e sintonizar ao lembrar.
 int  ajustes_arena_esconder_placar(void);
 void ajustes_arena_esconder_placar_alternar(void);
@@ -1035,7 +1060,7 @@ int ajustes_android_saida_audio(void); /* Android audio output: 0 Auto, 1 Origin
 
 // LegacyMusic Studio (step 6): 0 = V1 Classico, 1 = V2 Studio.
 int  ajustes_lm_design(void);
-int  ajustes_lm_skin(void);               // 0 Padrao, 1 Vinil, 2 Poster
+int  ajustes_lm_skin(void);               // 0 Padrao, 1 Vinil, 2 Poster, 3 Fita, 4 Hardware
 void ajustes_lm_definir_skin(int v);
 int  ajustes_lm_vinil(void);              // 0..15 acabamentos de vinil
 void ajustes_lm_definir_vinil(int v);
@@ -1044,6 +1069,26 @@ int  ajustes_lm_autoplay_estilo(void);    // 0 = Familiar, 1 = Descoberta
 void ajustes_lm_definir_autoplay_estilo(int v);
 int  ajustes_lm_romanizar(void);          // 1 = romanizar letras
 void ajustes_lm_definir_romanizar(int v);
+// Studio 2: estilo da letra (0 Classico, 1 Subir e brilhar, 2 Palavra que
+// salta), traduzir letras para o idioma do app e trocar a traduzida para a
+// linha grande.
+int  ajustes_lm_estilo_letra(void);
+int  ajustes_lm_traduzir(void);           // 1 = ligado
+int  ajustes_lm_trocar_trad(void);        // 1 = ligado
+// Studio 2: a maquina do visual Hardware (skin 4): 0 Toca-fitas, 1 Gravador
+// de rolo, 2 Toca-discos, 3 Radio portatil.
+int  ajustes_lm_maquina(void);
+// Sons mecanicos do Hardware: ligado? e o volume em % (25, 50, 75 ou 100).
+int  ajustes_lm_som_mec(void);
+int  ajustes_lm_som_mec_vol(void);
+void ajustes_lm_definir_maquina(int v);
+// DVR (nosso, pre-2.1; dvr.h): indice do "Espaco maximo do DVR" (0 2 GB,
+// 1 5 GB, 2 10 GB, 3 20 GB) e da "Margem das gravacoes" (0, 1, 2, 5, 10 min).
+int  ajustes_dvr_espaco(void);
+int  ajustes_dvr_margem(void);
+// A Reproducao automatica (AJ_LM_RADIO_FIM, "radio depois da fila") pelo
+// controle do Tocando agora; independente do Repetir.
+void ajustes_lm_definir_radio_fim(int ligado);
 
 // Legacy Arena 2 (step 7): 1 = buscar todas as ligas (nao so as favoritas).
 int  ajustes_arena_todas_ligas(void);

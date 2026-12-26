@@ -242,6 +242,10 @@ int  stream_n_candidatas(void);
 // lado e uma busca a mais.
 void stream_definir_alvo(const char *id);
 int  stream_lista_do_alvo(const char *id);
+// 1 = nada a perguntar por este alvo: a lista de agora e a resposta dele (mesmo vazia), ou ele foi o
+// ultimo pedido e a busca corre (`buscando`). 0 = um canal, um link de jogo ou um clipe ficou com a
+// lista, ou ela foi descartada no meio.
+int  stream_alvo_atendido(const char *id, int buscando);
 // Descarta a lista porque ela e de outro alvo. `porque` so entra no log.
 void stream_invalidar(const char *porque);
 struct AddonsConsulta;
@@ -279,8 +283,10 @@ int  stream_proxima_vod(int atual);
 int  stream_verificar_proxima_vod(int atual, int tentativas, int *conferidas);
 // Politica por reproducao; so o worker altera a sua copia da sessao. Nunca
 // grava URL/exclusoes na lista antes de o consumidor validar as geracoes.
-int stream_falha_tem_proxima(const FonteFalhaSessao *sessao, unsigned lista);
-int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned lista, int escolhida,
+// `listaCompleta` (fontefalha_proxima) vem do fio da UI, de quando o job comecou: este corre fora
+// dele e nao pode perguntar aos add-ons (addons_estado colhe a busca).
+int stream_falha_tem_proxima(const FonteFalhaSessao *sessao, unsigned lista, int listaCompleta);
+int stream_falha_verificar(FonteFalhaSessao *sessao, unsigned lista, int escolhida, int listaCompleta,
                            int (*cancelado)(void *), void *ctx,
                            int *indice, int *servico, char *url, unsigned tam);
 int stream_falha_aplicar(int indice, unsigned lista, int servico, const char *url);

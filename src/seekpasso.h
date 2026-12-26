@@ -22,9 +22,10 @@
 #include "seekgesto.h"
 
 // O indice gravado (seekPassoLocal) e o passo em segundos; 0 = Automatico.
-#define SEEKPASSO_N 9
+// "2 min" (dono, 22/12/2026) entra no FIM: o indice e o valor gravado.
+#define SEEKPASSO_N 10
 static inline int seekpasso_seg(int idx) {
-  static const int S[SEEKPASSO_N] = { 0, 1, 5, 10, 15, 30, 60, 300, 1800 };
+  static const int S[SEEKPASSO_N] = { 0, 1, 5, 10, 15, 30, 60, 300, 1800, 120 };
   return idx > 0 && idx < SEEKPASSO_N ? S[idx] : 0;
 }
 

@@ -136,6 +136,20 @@ static void testar_cores_e_badges(void) {
   assert(strstr(b, "FLAC") && strstr(b, "24-bit") && strstr(b, "96 kHz") && strstr(b, "Stereo"));
   lms_badge_qualidade("opus", 0, 0, 256, 2, 0, b, sizeof b);
   assert(!strcmp(b, "OPUS 256"));
+
+  // Caminho do audio: a nota de fidelidade.
+  int v = -1;
+  LmsCaminho c = { "flac", 24, 96000, 0, 0, 0, 96000, 24 };
+  assert(lms_fidelidade(&c, &v) == 100 && v == LMS_FID_BITPERFEITO);
+  c.saidaHz = 48000; c.saidaBits = 16;   // reamostra e corta para 16 bits
+  assert(lms_fidelidade(&c, &v) == 80 && v == LMS_FID_HIRES);
+  c.eq = 1;
+  assert(lms_fidelidade(&c, &v) == 70 && v == LMS_FID_SEMPERDAS);
+  LmsCaminho o = { "opus", 0, 48000, 160, 0, 0, 48000, 16 };
+  assert(lms_fidelidade(&o, &v) == 70 && v == LMS_FID_ALTA);
+  o.kbps = 96; o.reforco = 1;
+  assert(lms_fidelidade(&o, &v) == 50 && v == LMS_FID_COMPRIMIDO);
+  assert(lms_codec_sem_perdas("FLAC") && !lms_codec_sem_perdas("aac"));
 }
 
 static void testar_romanizar_e_offsets(void) {
@@ -167,12 +181,59 @@ static void testar_romanizar_e_offsets(void) {
   assert(o2.n == 1 && lms_offsets_obter(&o2, "s3") == 250);
 }
 
+static void testar_hardware(void) {
+  int nv;
+  // Duas linhas empilhadas (toca-discos, radio, telefone): Baixo/Cima trocam de
+  // linha na mesma coluna; Cima da linha de cima sobe ao seletor; Baixo da de
+  // baixo so desce a barra se ela estiver na tela (sem barra: fica na tecla).
+  assert(lms_hw_nav(1, LMS_HW_BAIXO, 1, 1, &nv) == LMS_HW_FICA && nv == 5);
+  assert(lms_hw_nav(7, LMS_HW_CIMA, 1, 1, &nv) == LMS_HW_FICA && nv == 3);
+  assert(lms_hw_nav(2, LMS_HW_CIMA, 1, 1, &nv) == LMS_HW_TOPO);
+  assert(lms_hw_nav(6, LMS_HW_BAIXO, 1, 1, &nv) == LMS_HW_BARRA);
+  assert(lms_hw_nav(6, LMS_HW_BAIXO, 1, 0, &nv) == LMS_HW_FICA && nv == 6);
+  assert(lms_hw_nav(3, LMS_HW_DIR, 1, 1, &nv) == LMS_HW_FICA && nv == 3);
+  assert(lms_hw_nav(4, LMS_HW_ESQ, 1, 1, &nv) == LMS_HW_FICA && nv == 4);
+  assert(lms_hw_nav(4, LMS_HW_DIR, 1, 1, &nv) == LMS_HW_FICA && nv == 5);
+  // Todas as 8 alcancaveis a partir do play (Baixo + Direita), nas duas formas.
+  for (int lado = 0; lado < 2; lado++) {
+    int visto = 0, f = 1;
+    visto |= 1 << f;
+    if (lado) { lms_hw_nav(f, LMS_HW_BAIXO, 1, 0, &f); visto |= 1 << f; }
+    for (int i = 0; i < 8; i++) { lms_hw_nav(f, LMS_HW_DIR, lado, 0, &f); visto |= 1 << f; }
+    for (int i = 0; i < 8; i++) { lms_hw_nav(f, LMS_HW_ESQ, lado, 0, &f); visto |= 1 << f; }
+    if (lado) { lms_hw_nav(f, LMS_HW_CIMA, 1, 0, &f); visto |= 1 << f;
+                for (int i = 0; i < 8; i++) { lms_hw_nav(f, LMS_HW_DIR, 1, 0, &f); visto |= 1 << f; } }
+    assert(visto == 0xFF);
+  }
+  // Lado a lado (toca-fitas e rolo na TV): Esquerda/Direita andam pelas 8.
+  assert(lms_hw_nav(3, LMS_HW_DIR, 0, 1, &nv) == LMS_HW_FICA && nv == 4);
+  assert(lms_hw_nav(7, LMS_HW_DIR, 0, 1, &nv) == LMS_HW_FICA && nv == 7);
+  assert(lms_hw_nav(5, LMS_HW_CIMA, 0, 1, &nv) == LMS_HW_TOPO);
+  assert(lms_hw_nav(-3, LMS_HW_ESQ, 1, 1, &nv) == LMS_HW_FICA && nv == 0);
+
+  // Sons mecanicos: cada um cabe em LMS_SOM_MAX, tem som e termina em silencio.
+  short buf[LMS_SOM_MAX];
+  for (int id = 0; id < LMS_SOM_N; id++) {
+    int n = lms_som_mec(id, buf, LMS_SOM_MAX), pico = 0;
+    assert(n > 300 && n <= LMS_SOM_MAX);
+    for (int i = 0; i < n; i++) { int a = buf[i] < 0 ? -buf[i] : buf[i]; if (a > pico) pico = a; }
+    assert(pico > 3000 && pico <= 26000);
+    assert(buf[n - 1] > -300 && buf[n - 1] < 300);
+  }
+  assert(lms_som_mec(9, buf, LMS_SOM_MAX) == 0);
+  unsigned char h[44];
+  lms_wav_cabecalho(h, 100);
+  assert(!memcmp(h, "RIFF", 4) && !memcmp(h + 8, "WAVEfmt ", 8) && !memcmp(h + 36, "data", 4));
+  assert(h[40] == 200 && h[4] == 236 && h[24] == (LMS_SOM_HZ & 255));
+}
+
 int main(void) {
   testar_cue();
   testar_playlists();
   testar_subsonic();
   testar_cores_e_badges();
   testar_romanizar_e_offsets();
+  testar_hardware();
   printf("lmstudio tests ok\n");
   return 0;
 }

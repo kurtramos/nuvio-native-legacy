@@ -41,6 +41,25 @@ int  arena_times(int ligaIdx, ArTime *out, int max, int *carregando);
 void arena_pedir_resumo(int ligaIdx, const char *eventoId);
 int  arena_resumo(const char *eventoId, ArResumo *out, int *carregando);
 
+// CENTRAL DA PARTIDA: o /summary inteiro (ArPartida). Chamar a cada copia da
+// tela enquanto a central esta aberta: pede de novo a cada 15 s ao vivo (2 min
+// fora dele); fechada a central, ninguem pede e nada e baixado.
+// `arena_partida_versao` muda a cada leitura nova (0 = nada ainda);
+// `arena_partida_copiar` so copia quando o id bate (1 = copiou).
+void     arena_pedir_partida(int ligaIdx, const char *eventoId);
+unsigned arena_partida_versao(const char *eventoId, int *carregando);
+int      arena_partida_copiar(const char *eventoId, ArPartida *out);
+
+// DESTAQUES AGORA (Minha Arena): clipes do /news das ligas pedidas (a cada
+// 5 min no maximo por liga), os mais novos primeiro. O link do clipe e
+// resolvido so quando escolhido: arena_clipe_url devolve 2 pronto, 1 buscando,
+// -1 falhou, 0 outro clipe.
+void     arena_pedir_destaques(const int *ligas, int n);
+unsigned arena_destaques_versao(void);
+int      arena_destaques(ArClipe *out, int max);
+void     arena_pedir_clipe(const char *id);
+int      arena_clipe_url(const char *id, char *url, size_t n);
+
 // Agenda do time (jogos passados e futuros na ESPN: /teams/<id>/schedule).
 // Guardada pela chave "<ligaIdx>:<id>" (ids repetem entre ligas); a temporada
 // vira uma janela de AR_TJ_PASSADOS encerrados + AR_TJ_FUTUROS proximos.
@@ -49,6 +68,12 @@ int  arena_resumo(const char *eventoId, ArResumo *out, int *carregando);
 #define AR_TJ_FUTUROS     25
 #define AR_MAX_TIME_JOGOS (AR_TJ_PASSADOS + AR_TJ_FUTUROS)
 void arena_pedir_time_jogos(int ligaIdx, const char *teamId);
+// PROXIMOS DOS SEUS TIMES: o proximo jogo (ou o ao vivo) de cada time seguido
+// com id da ESPN, de ate 8 times, pela agenda de cada um. Pedir e barato
+// (refaz de 30 em 30 min ou quando os seguidos mudam). Ordem: ao vivo, depois
+// o mais cedo.
+void arena_pedir_prox_seguidos(void);
+int  arena_prox_seguidos(ArJogo *out, int max);
 int  arena_time_jogos(int ligaIdx, const char *teamId, ArJogo *out, int max, int *carregando);
 
 // Casamento com a IPTV da pessoa (fio da tela, usa guia_lista_canais + EPG).

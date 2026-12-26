@@ -497,6 +497,17 @@ static void superar(const char *usu, const Ent *env) {
 
 // ---------------------------------------------------------------- vistos
 
+// O PEDIDO E DE QUEM FEZ O GESTO (`usu`), nao de quem estiver na conta na hora de
+// sair: a fila e copiada antes da rede, e nesse meio tempo a pessoa pode ter saido
+// e outra entrado. Com sessao_rpc, a lista de uma subia para a conta da outra.
+// Esta reserva e so dos testes isolados, que dublam sessao_rpc; no app vale a de
+// sessao.c (mesma regra dos NV_DUBLE_* de perfisessao.h).
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((weak)) char *sessao_rpc_de(const char *usuario, const char *funcao, const char *corpo, int *st) {
+  (void)usuario; return sessao_rpc(funcao, corpo, st);
+}
+#endif
+
 static int enviarVistos(const char *usu, int perfil, const Ent *env, int n, char op) {
   Jsw w;
   char *r;
@@ -533,8 +544,8 @@ static int enviarVistos(const char *usu, int perfil, const Ent *env, int n, char
     printf("[visto] marcado por conta-jornal-reenvio pos=0 dur=0 assistido=0s perfil=%d n=%d (gestos ja registrados)\n", perfil, n);
     fflush(stdout);
   }
-  r = sessao_rpc(op == '+' ? "sync_push_watched_items" : "sync_delete_watched_items",
-                 jsw_texto_final(&w), &st);
+  r = sessao_rpc_de(usu, op == '+' ? "sync_push_watched_items" : "sync_delete_watched_items",
+                    jsw_texto_final(&w), &st);
   jsw_livre(&w);
   ok = ok2xx(r, st);
   free(r);
@@ -563,7 +574,7 @@ static int arrayCru(const char *r) {
 
 // A lista INTEIRA da conta, ou -1. Pagina que falha, resposta que nao e array
 // ou o teto de paginas = -1: sem a lista inteira nao ha base para o push.
-static int puxarListaInteira(int perfil, Paginas *out) {
+static int puxarListaInteira(const char *usu, int perfil, Paginas *out) {
   int pagina;
   memset(out, 0, sizeof *out);
   for (pagina = 0; pagina < CP_PAGS; pagina++) {
@@ -574,7 +585,7 @@ static int puxarListaInteira(int perfil, Paginas *out) {
     snprintf(corpo, sizeof corpo,
              "{\"p_profile_id\":%d,\"p_limit\":%d,\"p_offset\":%d}",
              perfil, CP_PAG, pagina * CP_PAG);
-    r = sessao_rpc("sync_pull_library", corpo, &st);
+    r = sessao_rpc_de(usu, "sync_pull_library", corpo, &st);
     if (!ok2xx(r, st) || !arrayCru(r)) {
       printf("[sync] lista perfil %d: pagina %d nao veio (HTTP %d); nada sobe\n",
              perfil, pagina + 1, st);
@@ -686,7 +697,7 @@ static int enviarLista(const char *usu, int perfil, Ent *ops, int n) {
   int i, remoto, tirados = 0, novos = 0, st = 0, ok, saida;
   char *usado;
 
-  remoto = puxarListaInteira(perfil, &pg);
+  remoto = puxarListaInteira(usu, perfil, &pg);
   if (remoto < 0) return -1;
 
   // LISTA REMOTA VAZIA (regra 1 da secao 1.6): pode ser perfil errado, 401 mal
@@ -784,7 +795,7 @@ static int enviarLista(const char *usu, int perfil, Ent *ops, int n) {
     free(usado); paginasLivrar(&pg);
     return 0;
   }
-  r = sessao_rpc("sync_push_library", jsw_texto_final(&w), &st);
+  r = sessao_rpc_de(usu, "sync_push_library", jsw_texto_final(&w), &st);
   jsw_livre(&w);
   ok = ok2xx(r, st);
   free(r);
@@ -798,7 +809,7 @@ static int enviarLista(const char *usu, int perfil, Ent *ops, int n) {
   // o push fez o que se esperava — inclusive se o servidor NAO apagar os
   // tirados (ai a linha diz, e a entrada fica oculta aqui ate a poda).
   { Paginas v;
-    if (puxarListaInteira(perfil, &v) >= 0) {
+    if (puxarListaInteira(usu, perfil, &v) >= 0) {
       int presentes = 0, ausentes = 0;
       for (i = 0; i < n; i++) {
         if (usado[i] == 2) continue;

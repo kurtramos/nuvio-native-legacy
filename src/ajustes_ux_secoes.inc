@@ -250,7 +250,7 @@ static int ajCenaSecao(int op) {
     case AJ_XTREAM_SERVIDOR: case AJ_XTREAM_USUARIO: case AJ_XTREAM_SENHA: case AJ_XTREAM_CONTA:
     case AJ_GUIA_FONTE: case AJ_GUIA_RECARREGAR: case AJ_M3U_URL: case AJ_M3U_EPG: case AJ_M3U_LIMPAR:
     case AJ_XTREAM_CONEXOES: case AJ_XTREAM_LIMPAR: case AJ_STALKER_PORTAL: case AJ_STALKER_MAC: case AJ_STALKER_LIMPAR: case AJ_EPG_PAIS:
-    case AJ_URL_LISTA: case AJ_URL_M3U_ADD: case AJ_URL_XMLTV_ADD: case AJ_URL_REM:
+    case AJ_URL_LISTA: case AJ_URL_M3U_ADD: case AJ_URL_XMLTV_ADD: case AJ_URL_REM: case AJ_IPTVORG:
       return AJC_TV_PROVEDOR;
     case AJ_LIVETV_DIAG: case AJ_LIVETV_FONTES: case AJ_LIVETV_RES: case AJ_LIVETV_ESPERA: case AJ_LIVETV_FORMATO: case AJ_LIVETV_MODO:
     case AJ_LIVETV_PROXY:
@@ -273,7 +273,8 @@ static int ajCenaSecao(int op) {
 case AJ_AMPLIAR_UI: case AJ_AMPLIACAO_ALGO: case AJ_AMPLIACAO_NITIDEZ: case AJ_HDR_INTERFACE: case AJ_RESOLUCAO: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS: case AJ_NAV_RAPIDA: return AJC_DES_TELA;
     case AJ_MEDIDOR: case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: return AJC_DES_DIAG;
     case AJ_GUIA: return AJC_SOB_GUIA;
-    case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_UPDATE_NOTIFICATIONS: return AJC_SOB_APP;
+    case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_UPDATE_NOTIFICATIONS:
+    case AJ_OV_ESTAVEL: case AJ_OV_NAMER: return AJC_SOB_APP;
     default: return -1;
   }
 }
@@ -506,7 +507,7 @@ static void ajcHomePerfil(int A) {
     else { char av[1200]; snprintf(av, sizeof av, "%s/icones/mt_perfil.png", uxDirArte);
            ajLogo(av, CX(bx + d * 0.22f), CY(by + d * 0.22f), d * 0.56f * ajc.s, d * 0.56f * ajc.s, 0.9f); }
     if (i == 0) gfx_anel_fora(CR(bx, by, d, d), 0.5f, 3 * ajc.s, 2.5f * ajc.s, 0.953f, 0.949f, 0.937f, 0.95f);
-    { TxtLinha nm = ajTxtC(ajEstiloPxS(13 * ajc.s, i == 0), p && p->nome[0] ? p->nome : "Perfil", 120 * ajc.s);
+    { TxtLinha nm = ajTxtCru(ajEstiloPxS(13 * ajc.s, i == 0), p && p->nome[0] ? p->nome : i18n("Perfil"), 120 * ajc.s);
       txt_desenhar_alpha(nm, CX(cx) - nm.w * 0.5f, CY(by + d + 12), i == 0 ? 1.0f : 0.6f); }
   }
 }
@@ -1068,8 +1069,11 @@ static void ajcConPerfis(int A) {
   gfx_cor(CR(48, 44, 72, 72), 0.5f, 0.24f, 0.25f, 0.29f, 1);
   if (p && p->avatarUrl[0]) CIMG(p->avatarUrl, 48, 44, 72, 72, 36, 1);
   else { char av[1200]; snprintf(av, sizeof av, "%s/icones/mt_perfil.png", uxDirArte); ajLogo(av, CX(64), CY(60), 40 * ajc.s, 40 * ajc.s, 0.9f); }
-  ajcTxt(p && p->nome[0] ? p->nome : "Perfil", 17, 1, 134, 58, 150, 1);
-  ajcTxt(textoValor(AJ_PERFIL_ATIVO), 11, 0, 134, 84, 150, 0.6f);
+  for (int k = 0; k < 2; k++) {   // cru: e o nome da pessoa (medidas de ajcTxt)
+    float px = k ? 11 : 17;
+    TxtLinha l = ajTxtCru(ajEstiloPxS(px * ajc.s, !k), k ? textoValor(AJ_PERFIL_ATIVO) : p && p->nome[0] ? p->nome : i18n("Perfil"), 150 * ajc.s);
+    txt_desenhar_alpha(l, CX(134), CY(k ? 84 : 58) + (px * ajc.s * 1.2f - l.h) * 0.5f, k ? 0.6f : 1.0f);
+  }
   ajcFoco(AJ_PERFIL_ATIVO, 48, 44, 72, 72, 36);
   ajcFoco(AJ_PERFIL_EDITAR, 48, 44, 72, 72, 36);
   ajcLinha(AJ_SYNC, "aj_cloud", 38, 140, 250, 40, 1);
@@ -1093,8 +1097,8 @@ static void ajcConPerfis(int A) {
       else if (q && q->avatarUrl[0]) CIMG(q->avatarUrl, cx + 24, cy, 72, 72, 36, 1);
       else { char av[1200]; snprintf(av, sizeof av, "%s/icones/mt_perfil.png", uxDirArte); ajLogo(av, CX(cx + 40), CY(cy + 16), 40 * ajc.s, 40 * ajc.s, ativo || np == 0 ? 0.9f : 0.6f); }
       if (ativo || (np == 0 && k == 0)) gfx_anel_fora(CR(cx + 24, cy, 72, 72), 0.5f, 2.0f * ajc.s, 2.0f * ajc.s, 0.953f, 0.949f, 0.937f, 0.9f);
-      { const char *nm = novo ? "Novo perfil" : q && q->nome[0] ? q->nome : "Perfil";
-        TxtLinha l = txt_linha_corta(ajEstiloPxS(11 * ajc.s, ativo), nm, AJ_TX, 120 * ajc.s);
+      { const char *nm = novo ? i18n("Novo perfil") : q && q->nome[0] ? q->nome : i18n("Perfil");
+        TxtLinha l = ajTxtCru(ajEstiloPxS(11 * ajc.s, ativo), nm, 120 * ajc.s);
         txt_desenhar_alpha(l, CX(cx + 60) - l.w * 0.5f, CY(cy + 82), novo ? 0.5f : 0.85f); }
     } }
 }
@@ -1318,7 +1322,7 @@ static void ajcSobGuia(int A) {
 }
 // O app: o simbolo, a versao, a atualizacao baixando e o que ha de novo.
 static void ajcSobApp(int A) {
-  int i;
+  int i, linha = AJ_OV(ajc.op) ? ajc.op : AJ_ATUALIZAR;   // de quem fala o cartao da direita
   ajCenaArte(ajArte(AJA_FUNDO, A), (GfxRect){ ajc.x, ajc.y, 640 * ajc.s, ajc.h }, 22, 0.66f);
   CVID(36, 36, 220, 288, 24);
   logoapp_miniatura(logoapp_atual(), CR(76, 60, 140, 140), 1, 1.0f);
@@ -1327,10 +1331,10 @@ static void ajcSobApp(int A) {
   ajcTxt(textoValor(AJ_VERSAO_I), 11, 0, 60, 262, 180, 0.55f);
   CVID(272, 36, 332, 288, 24);
   CICON("aj_download", 292, 56, 24, 0.9f);
-  ajcTxt(rotuloOpcao(AJ_ATUALIZAR), 13, 1, 326, 59, 260, 1);
-  ajcTxt(textoValor(AJ_ATUALIZAR), 11, 0, 326, 80, 260, 0.6f);
+  ajcTxt(rotuloOpcao(linha), 13, 1, 326, 59, 260, 1);
+  ajcTxt(textoValor(linha), 11, 0, 326, 80, 260, 0.6f);
   gfx_cor(CR(292, 108, 292, 8), 0.5f, 1, 1, 1, 0.12f); CACC(292, 108, 186, 8, 1);
-  ajcFoco(AJ_ATUALIZAR, 286, 48, 304, 76, 12);
+  ajcFoco(linha, 286, 48, 304, 76, 12);
   for (i = 0; i < 4; i++) { CICON("aj_sparkles", 292, 146 + i * 42, 18, 0.7f); CBAR(320, 152 + i * 42, 220 - i * 30, 0.5f); }
 }
 

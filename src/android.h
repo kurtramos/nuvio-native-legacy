@@ -9,6 +9,10 @@
 // pede ao SDL que o Voltar chegue ao app em vez de fechar a Activity.
 void android_iniciar(void);
 void android_limpar_cache(void);
+// Esvazia o arquivo de log por tras do espelho no logcat (registro_esquecer). 0 = nao ha espelho.
+int android_registro_esvaziar(void);
+// Fundo de verdade do SDL (onStop): a volta vem do SDL, nao do onResume.
+void android_fundo_real(void);
 // Saved device mode: changes the existing Activity, without recreating native state.
 void android_interface_modo(int mobile);
 // Mini player "So audio" e LegacyMusic "Continuar tocando": 1 = o player
@@ -40,6 +44,17 @@ int android_hdr_interface(int ativa);
 int android_instalar_apk(const char *caminho);
 // Prune superseded APKs before download; refuse while the installer is active.
 int android_preparar_apk(const char *caminho);
+// AS OUTRAS VERSOES DO NUVIO (outraver.c, OutraVersao.kt).
+// "versao\tcertificado\tms da ultima instalacao\tarquivo"; 0 e "" = nao instalado.
+int android_app_versao(const char *pacote, char *dst, size_t n);
+// "pacote\tversao\tcertificado" de um APK em disco; 0 = nao e um APK inteiro.
+int android_apk_dados(const char *caminho, char *dst, size_t n);
+// 1 = este app pode instalar outros, 2 = falta a permissao (a tela dela abriu), 0 = falhou.
+int android_pode_instalar(void);
+// Idem; 1 = o instalador do sistema abriu com este APK.
+int android_instalar_outro_apk(const char *caminho);
+// 1 = abriu a tela do sistema que remove o app (ela pede a confirmacao).
+int android_remover_app(const char *pacote);
 // Texto do sistema (sistexto.h). Teclado do sistema com `inicial` no campo;
 // voz no idioma dado ("pt-BR"); fechar os dois; e o proximo evento da fila do
 // NuvioActivity (1 = veio um em dst). O formato dos eventos esta em sistexto.c.

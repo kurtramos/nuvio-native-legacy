@@ -34,8 +34,13 @@ static inline int jfid_e(const char *id);
 static inline int id_youtube(const char *id) {
   return id && id[0] == 'y' && id[1] == 't' && id[2] == ':';
 }
+// DVR (nosso, pre-2.1; dvr.h): uma gravacao local ("dv:<id>"), tocada do
+// arquivo no aparelho. Nunca e titulo de addon, Trakt, conta ou Discord.
+static inline int id_dvr(const char *id) {
+  return id && id[0] == 'd' && id[1] == 'v' && id[2] == ':';
+}
 static inline int id_privado(const char *id) {
-  return jfid_e(id) || id_youtube(id);
+  return jfid_e(id) || id_youtube(id) || id_dvr(id);
 }
 
 // Namespaces: "jf:" Jellyfin, "em:" Emby, "px:" Plex. Same shape for all three

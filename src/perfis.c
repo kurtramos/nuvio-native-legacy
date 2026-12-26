@@ -95,7 +95,10 @@ void perfis_lembrar_ultimo_configurar(int ligado) { lembrarUltimo = ligado != 0;
 // optional session helpers; Mach-O needs weak_import for an absent provider.
 extern int sessao_identidade_local_copiar(char *, size_t, char *, size_t) __attribute__((weak_import));
 extern void sessao_token_recusado(const char *) __attribute__((weak_import));
+extern const char *i18n(const char *) __attribute__((weak_import));
 #elif defined(__GNUC__) || defined(__clang__)
+const char *i18n(const char *s);
+#pragma weak i18n
 #pragma weak sessao_identidade_local_copiar
 #pragma weak sessao_token_recusado
 #endif
@@ -180,7 +183,8 @@ static void gravarCache(void) {
   if (n <= 0) return;
   for (i = 0; i < n && p < sizeof buf; i++) {
     char nome[64], av[300], fu[300], cor[10];
-    limpo(nome, sizeof nome, lista[i].nome);
+    // Sem nome vai vazio: gravado, o "Perfil 1" ficaria no idioma de hoje.
+    limpo(nome, sizeof nome, lista[i].semNome ? "" : lista[i].nome);
     limpo(av, sizeof av, lista[i].avatarUrl);
     limpo(fu, sizeof fu, lista[i].fundoUrl);
     limpo(cor, sizeof cor, lista[i].corHex);
@@ -219,7 +223,7 @@ static void lerCache(void) {
     campo(&p, num, sizeof num); d->primario = atoi(num);
     campo(&p, num, sizeof num); d->usaAddonsDoPrimario = atoi(num);
     campo(&p, d->corHex, sizeof d->corHex);
-    campo(&p, d->nome, sizeof d->nome);
+    campo(&p, d->nome, sizeof d->nome); d->semNome = !d->nome[0];
     campo(&p, d->avatarUrl, sizeof d->avatarUrl);
     campo(&p, d->fundoUrl, sizeof d->fundoUrl);
     while (*p == '\n' || *p == '\r') p++;
@@ -322,8 +326,8 @@ static int puxarPerfis(PedidoPerfis *pedido) {
       // "ContaPerfil %d" ficou aqui quando a struct Perfil virou ContaPerfil
       // para nao colidir com o trakt.h legado. O tipo mudou de nome; o que o
       // usuario le, nao.
-      if (!js_texto(p, f, "name", recebida[recebidos].nome, sizeof recebida[recebidos].nome))
-        snprintf(recebida[recebidos].nome, sizeof recebida[recebidos].nome, "Perfil %d", (int)idx);
+      recebida[recebidos].semNome =
+        !js_texto(p, f, "name", recebida[recebidos].nome, sizeof recebida[recebidos].nome);
       js_texto(p, f, "avatar_url", recebida[recebidos].avatarUrl, sizeof recebida[recebidos].avatarUrl);
       // O AVATAR OFICIAL VEM POR ID, e nao por URL. `avatar_url` so e
       // preenchido para foto que a pessoa subiu; quem escolhe um dos avatares
@@ -446,11 +450,17 @@ void perfis_teste_definir(const char *const *nomes, const int *pin, int quantos,
 }
 #endif
 int           perfis_n(void)         { return n; }
-const ContaPerfil *perfis_item(int i)     { return (i >= 0 && i < n) ? &lista[i] : NULL; }
+// As telas desenham o nome CRU (e da pessoa), entao o de quem nao tem nome sai
+// daqui ja traduzido. Na leitura, e nao na chegada: o idioma muda com o app aberto.
+static const ContaPerfil *comNome(ContaPerfil *p) {
+  if (p->semNome) snprintf(p->nome, sizeof p->nome, i18n ? i18n("Perfil %d") : "Perfil %d", p->indice);
+  return p;
+}
+const ContaPerfil *perfis_item(int i)     { return (i >= 0 && i < n) ? comNome(&lista[i]) : NULL; }
 
 const ContaPerfil *perfis_item_ativo(void) {
   int i;
-  for (i = 0; i < n; i++) if (lista[i].indice == ativo) return &lista[i];
+  for (i = 0; i < n; i++) if (lista[i].indice == ativo) return comNome(&lista[i]);
   return NULL;
 }
 const char   *perfis_dono(void)      { return dono; }

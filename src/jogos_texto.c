@@ -384,15 +384,65 @@ static int temPalavra(const char *m, const char *w) {
   snprintf(p, sizeof p, " %s ", w);
   return strstr(m, p) != NULL;
 }
+// --- link de OUTRO JOGO ------------------------------------------------------
+// O "Leaf (Strong)" do Sports Streams devolveu, no jogo Hornets x 76ers, os
+// feeds "Next | Knicks vs. Cavaliers" (TCL, 22/12/2026): o canal mostra o jogo
+// seguinte. Um "A vs B" no texto em que NENHUM dos dois lados aparece no nome
+// do jogo e de outro jogo. Conservador: cada lado julgado pela palavra colada
+// no "vs" (e a anterior/seguinte); palavra curta (sigla "PHI", "Utd") ou de
+// enfeite nao julga — na duvida o link fica onde estava.
+static const char *const LADO_ENFEITE[] = { "next", "live", "feed", "the", "and", "game", "match", "full",
+                                            "replay", "today", "tonight", "now", "nba", "nfl", "nhl", "mlb", NULL };
+// Copia para `w` a palavra que termina em `fim` (exclusivo) dentro de `m`; devolve o comeco dela.
+static const char *palavraAntes(const char *m, const char *fim, char *w, size_t n) {
+  const char *ini = fim;
+  size_t k;
+  while (ini > m && ini[-1] != ' ') ini--;
+  k = (size_t)(fim - ini);
+  if (k >= n) k = n - 1;
+  memcpy(w, ini, k); w[k] = 0;
+  return ini;
+}
+static const char *palavraDepois(const char *ini, char *w, size_t n) {
+  const char *fim = ini;
+  size_t k;
+  while (*fim && *fim != ' ') fim++;
+  k = (size_t)(fim - ini);
+  if (k >= n) k = n - 1;
+  memcpy(w, ini, k); w[k] = 0;
+  return fim;
+}
+static int ladoJulga(const char *w) {
+  if (strlen(w) < 4) return 0;
+  for (int i = 0; LADO_ENFEITE[i]; i++) if (!strcmp(w, LADO_ENFEITE[i])) return 0;
+  return 1;
+}
+static int ladoNoJogo(const char *mj, const char *w) { return strlen(w) >= 4 && temPalavra(mj, w); }
+static int outroJogo(const char *m, const char *mj) {
+  const char *p = m;
+  int errado = 0, certo = 0;
+  while ((p = strstr(p, " vs ")) != NULL) {
+    char l1[48] = "", l2[48] = "", r1[48] = "", r2[48] = "";
+    const char *a = p, *d = p + 4;
+    if (a > m + 1) { a = palavraAntes(m, a, l1, sizeof l1); if (a > m + 1) palavraAntes(m, a - 1, l2, sizeof l2); }
+    if (*d) { d = palavraDepois(d, r1, sizeof r1); if (*d == ' ' && d[1]) palavraDepois(d + 1, r2, sizeof r2); }
+    if (ladoNoJogo(mj, l1) || ladoNoJogo(mj, l2) || ladoNoJogo(mj, r1) || ladoNoJogo(mj, r2)) certo = 1;
+    else if (ladoJulga(l1) && ladoJulga(r1)) errado = 1;
+    p += 3;
+  }
+  return errado && !certo;
+}
 int jogos_link_outro(const char *texto, int esporte, const char *jogo) {
   char n[600], m[604], nj[200], mj[204];
   int proprio = 0, outro = 0;
   jogos_normalizar(texto ? texto : "", n, sizeof n);
   snprintf(m, sizeof m, " %s ", n);
   if (temPalavra(m, "ended")) return 1;
-  if (esporte <= JG_ESP_OUTRO || esporte >= JG_ESP_N) return 0;
   jogos_normalizar(jogo ? jogo : "", nj, sizeof nj);
   snprintf(mj, sizeof mj, " %s ", nj);
+  // Jogo sem "vs" no nome (um canal, um evento so) nao tem com o que comparar.
+  if (strstr(mj, " vs ") && outroJogo(m, mj)) return 1;
+  if (esporte <= JG_ESP_OUTRO || esporte >= JG_ESP_N) return 0;
   for (size_t i = 0; i < sizeof OUTRO_ESP / sizeof *OUTRO_ESP; i++)
     for (const char *const *w = OUTRO_ESP[i].palavras; *w; w++) {
       // O nome do proprio jogo nao conta ("Inter Miami MLS" num jogo da MLS).

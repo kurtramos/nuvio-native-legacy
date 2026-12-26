@@ -28,7 +28,9 @@ typedef struct { const char *titulo, *icone, *sub; } GuiaCap;
 enum { GT_NADA = 0, GT_GUIA_TV, GT_BIBLIOTECA, GT_AGENDA, GT_EXPLORAR, GT_PERFIL };
 enum { GX_NADA = 0, GX_N180_FONTES, GX_N180_ILHA, GX_N170_ILHA, GX_N170_SPOT };
 enum { GV_NADA = 0, GV_GUIA, GV_LAYOUTS, GV_FILEIRAS, GV_FONTES, GV_ILHA, GV_ASS, GV_VIDRO,
-       GV_N170_SPOT, GV_N170_ILHA };
+       GV_N170_SPOT, GV_N170_ILHA,
+       // Legacy+: as cenas proprias do kit (ajustes_ux_cenas_legacy.inc), sem FBO.
+       GV_C_ARENA, GV_C_PARTIDA, GV_C_ARENA_BUSCA, GV_C_PIPELINE, GV_C_SKINS, GV_C_MAQUINAS, GV_C_TUBE };
 typedef struct {
   int cap;
   const char *titulo, *icone;
@@ -37,6 +39,8 @@ typedef struct {
   int alvo, tela, exemplo, visual;
 } GuiaEnt;
 #include "ajustes_ux_guia_dados.inc"
+// A cena do Guia nos Ajustes (ajcT_guia, ajustes_ux_cenas_titulo.inc) desenha 13 ladrilhos.
+_Static_assert(GUIA_NCAPS == 13, "atualize NCAP em ajcT_guia");
 #include "p2pmotor.h"
 
 // O cartao do P2P (gerado de guia.json) descreve so o servidor da rede. Num
@@ -68,6 +72,7 @@ static const char *const GUIA_CAP_TXT[GUIA_NCAPS] = {
   "Vidro ou sólido, a cor de destaque, a fonte e os cartazes.",
   "Medir esta TV e deixar o app mais leve ou mais bonito, conforme ela aguenta.",
   "Sem internet, addon fora do ar, Trakt desconectado, canal que não abre e vídeo que trava.",
+  "O que só o Legacy+ tem: esportes ao vivo, vídeos, música, enviar para a TV, digitar pelo celular, sincronizar e o mini player.",
 };
 
 // --- ESTADO ----------------------------------------------------------------------
@@ -101,10 +106,25 @@ static int pediuTela;
 int ajustes_pediu_tela(void) { int v = pediuTela; pediuTela = 0; return v; }
 int ajustes_guia_aberto(void) { return guiaAberto; }
 
-static int guiaTotal(void) { return GUIA_NENT; }
-static int guiaNovos(void) { int i, n = 0; for (i = 0; i < GUIA_NENT; i++) n += GUIA_ENT[i].novo; return n; }
-static int guiaNoCap(int c) { int i, n = 0; for (i = 0; i < GUIA_NENT; i++) n += GUIA_ENT[i].cap == c; return n; }
-static int guiaNovosNoCap(int c) { int i, n = 0; for (i = 0; i < GUIA_NENT; i++) n += GUIA_ENT[i].cap == c && GUIA_ENT[i].novo; return n; }
+// A entrada existe neste aparelho? So as do capitulo Legacy+ dependem disso:
+// LegacyTube, LegacyMusic, Enviar para a TV e o mini player sao do Android, e
+// a entrada some onde a opcao-alvo nao esta na tela de Ajustes (nem disponivel).
+static int guiaEntVisivel(int e) {
+  int op, i;
+  if (e < 0 || e >= GUIA_NENT) return 0;
+  op = GUIA_ENT[e].alvo;
+#ifndef NV_ANDROID
+  if (!strcmp(GUIA_ENT[e].id, "x-multiview")) return 0;   // multiview: so o Android
+#endif
+  if (GUIA_ENT[e].cap != GUIA_NCAPS - 1 || op < 0) return 1;
+  if (foraDestaPlataforma(op) || !ajOpcaoDisponivel(op)) return 0;
+  for (i = 0; i < AJ_N_TELA; i++) if (TELA[i].tipo == IT_OPC && TELA[i].op == op) return 1;
+  return 0;
+}
+static int guiaTotal(void) { int i, n = 0; for (i = 0; i < GUIA_NENT; i++) n += guiaEntVisivel(i); return n; }
+static int guiaNovos(void) { int i, n = 0; for (i = 0; i < GUIA_NENT; i++) n += GUIA_ENT[i].novo && guiaEntVisivel(i); return n; }
+static int guiaNoCap(int c) { int i, n = 0; for (i = 0; i < GUIA_NENT; i++) n += GUIA_ENT[i].cap == c && guiaEntVisivel(i); return n; }
+static int guiaNovosNoCap(int c) { int i, n = 0; for (i = 0; i < GUIA_NENT; i++) n += GUIA_ENT[i].cap == c && GUIA_ENT[i].novo && guiaEntVisivel(i); return n; }
 
 // A LISTA do meio para o item `idx` do indice: entradas do capitulo, ou as
 // novas agrupadas por capitulo (cabecalho = -1 - capitulo).
@@ -114,12 +134,12 @@ static int guiaLista(int idx, int *out) {
     for (c = 0; c < GUIA_NCAPS; c++) {
       if (!guiaNovosNoCap(c)) continue;
       out[n++] = -1 - c;
-      for (i = 0; i < GUIA_NENT; i++) if (GUIA_ENT[i].cap == c && GUIA_ENT[i].novo) out[n++] = i;
+      for (i = 0; i < GUIA_NENT; i++) if (GUIA_ENT[i].cap == c && GUIA_ENT[i].novo && guiaEntVisivel(i)) out[n++] = i;
     }
     return n;
   }
   c = idx >= GI_CAP0 ? idx - GI_CAP0 : 0;
-  for (i = 0; i < GUIA_NENT; i++) if (GUIA_ENT[i].cap == c) out[n++] = i;
+  for (i = 0; i < GUIA_NENT; i++) if (GUIA_ENT[i].cap == c && guiaEntVisivel(i)) out[n++] = i;
   return n;
 }
 static int guiaPrimeira(int idx) {
@@ -605,9 +625,23 @@ static int guiaMiniCena(GfxMini *m, int tipo, int ent, GfxRect r, float x0, floa
   return 1;
 }
 
+// As cenas do Legacy+ (o kit das previas) pelo tipo do guia; -1 sem cena.
+static int guiaCenaLegacy(int tipo) {
+  switch (tipo) {
+    case GV_C_ARENA: return AJ_CENA_MINHA_ARENA;
+    case GV_C_PARTIDA: return AJ_CENA_PARTIDA;
+    case GV_C_ARENA_BUSCA: return AJ_CENA_ARENA_BUSCA;
+    case GV_C_PIPELINE: return AJ_CENA_PIPELINE;
+    case GV_C_SKINS: return AJ_CENA_SKINS;
+    case GV_C_MAQUINAS: return AJ_CENA_MAQUINAS;
+    case GV_C_TUBE: return AJ_CENA_TUBE;
+    default: return -1;
+  }
+}
 // A IMAGEM do inspetor: a cena propria, ou a previa da opcao em Ajustes.
 // Devolve a altura usada.
 static float guiaVisual(int tipo, int ent, float x, float y, float w) {
+  if (guiaCenaLegacy(tipo) >= 0) return guiaDesenhandoMini ? 0 : ajustes_cena_legacy(guiaCenaLegacy(tipo), x, y, w, 1);
   switch (tipo) {
     case GV_LAYOUTS: { AjMini m = ajMiniPadrao(); m.lay = HOME_LAYOUT_MODERNA; m.art = 13; m.relogio = 2; m.rail = 1; m.semHero = 0;
                        ajMiniHome(m, x, y, w); return w * 9.0f / 16.0f; }
@@ -631,7 +665,7 @@ static float guiaVisual(int tipo, int ent, float x, float y, float w) {
 static int guiaVisualCap(int c) {
   int i;
   if (c == 1) return GV_LAYOUTS;
-  for (i = 0; i < GUIA_NENT; i++) if (GUIA_ENT[i].cap == c && GUIA_ENT[i].visual) return GUIA_ENT[i].visual;
+  for (i = 0; i < GUIA_NENT; i++) if (GUIA_ENT[i].cap == c && GUIA_ENT[i].visual && guiaEntVisivel(i)) return GUIA_ENT[i].visual;
   return GV_NADA;
 }
 
@@ -639,9 +673,24 @@ static int guiaVisualCap(int c) {
 static void guiaDesenharIndice(const GuiaVista *v, float a) {
   GfxRect il = guiaIdxR();
   float y = il.y + 14, ar, ag, ab;
-  int j;
+  int j, corta = 0;
   ajustes_acento(&ar, &ag, &ab);
   ajIlha(il, 32, a, 0);
+  // TV com os Ajustes em 130%/150%: os 13 capitulos passam da ilha; a lista
+  // anda com o foco (o telefone rola com o dedo, abaixo).
+  { float total = (GI_CAP0 + GUIA_NCAPS) * 56.0f + 43.0f;
+    int tela = 0;
+#ifdef NV_TOUCH_UI
+    tela = ajTelaCheia();
+#endif
+    if (!tela && !guiaDesenhandoMini && total > il.h) {
+      float alvo = v->idx * 56.0f + 15.0f - (il.h - 82.0f) * 0.5f;
+      if (alvo > total - il.h) alvo = total - il.h;
+      if (alvo < 0) alvo = 0;
+      y -= alvo;
+      corta = 1;
+      gfx_recorte(il.x, il.y, il.w, il.h);
+    } }
 #ifdef NV_TOUCH_UI
   if (ajTelaCheia() && !guiaDesenhandoMini) {
     float total = (GI_CAP0 + GUIA_NCAPS) * 56.0f + 43.0f;
@@ -688,6 +737,7 @@ static void guiaDesenharIndice(const GuiaVista *v, float a) {
       } }
     y += 56;
   }
+  if (corta) gfx_sem_recorte();
 #ifdef NV_TOUCH_UI
   if (ajTelaCheia() && !guiaDesenhandoMini) gfx_sem_recorte();
 #endif
@@ -1091,7 +1141,7 @@ static void guiaInspetorAjustes(GfxRect ir) {
   y += 12.0f;
   y += ajBloco(TXT_AJ_SUB, ajudaOpcao(AJ_GUIA), x, y, w, 28.5f, 0.62f, 7);
   y += 18.0f;
-  snprintf(q, sizeof q, i18n("%d em %d capítulos"), GUIA_NENT, GUIA_NCAPS);
+  snprintf(q, sizeof q, i18n("%d em %d capítulos"), guiaTotal(), GUIA_NCAPS);
   snprintf(q2, sizeof q2, i18n("%d recursos"), guiaNovos());
   y += ajMeta(i18n("Recursos"), q, x, y, w, 1);
   y += ajMeta(i18n("Novo na 2.0"), q2, x, y, w, 1);
@@ -1222,6 +1272,7 @@ int ajustes_guia_buscar(const char *consulta, int *out, int max) {
   for (passo = 0; passo < 2 && n < max; passo++)
     for (i = 0; i < GUIA_NENT && n < max; i++) {
       int j, ja = 0;
+      if (!guiaEntVisivel(i)) continue;
       busca_normalizar(i18n(passo == 0 ? GUIA_ENT[i].titulo : GUIA_ENT[i].txt), t, sizeof t);
       if (!strstr(t, q)) continue;
       for (j = 0; j < n; j++) if (out[j] == i) ja = 1;
@@ -1244,6 +1295,11 @@ void ajustes_guia_imagem(int e, float x, float y, float w, float h) {
     guiaMiniCena(&guiaMiniEx, tipo, e, (GfxRect){ x, y, w, h }, tipo == GV_FONTES ? 1020 : tipo == GV_FILEIRAS ? 60 : 0,
                  tipo == GV_FONTES ? 40 : tipo == GV_FILEIRAS ? 120 : 10,
                  w / (tipo == GV_FONTES ? 860.0f : tipo == GV_FILEIRAS ? 1160.0f : 1140.0f), 14, 0);
+  else if (guiaCenaLegacy(tipo) >= 0) {
+    float cw = h * 16.0f / 9.0f;
+    if (cw > w) cw = w;
+    ajustes_cena_legacy(guiaCenaLegacy(tipo), x + (w - cw) * 0.5f, y + (h - cw * 9.0f / 16.0f) * 0.5f, cw, 1);
+  }
   else if (e >= 0 && e < GUIA_NENT && GUIA_ENT[e].alvo >= 0) ajustes_previa_busca(GUIA_ENT[e].alvo, x, y, w, h, 1);
   else ajIcone(ajustes_guia_icone(e), x + w * 0.5f - 24, y + h * 0.5f - 24, 48, 0.6f);
 }

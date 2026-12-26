@@ -214,6 +214,44 @@ static void lerLogoTime(const char *ini, const char *fim, char *dst, size_t n) {
   }
 }
 
+// Parciais (linescores) e o primeiro lider do competidor (pontos/gols) no lado `lado`.
+static void lerParciaisLider(const char *ct, const char *ctf, ArJogo *j, int lado) {
+  const char *ls = js_array(ct, ctf, "linescores"), *ld;
+  char (*per)[6] = lado ? j->foraPer : j->casaPer;
+  int k = 0;
+  while (ls && ls < ctf && k < 8) {
+    const char *lf = js_fim(ls);
+    char dv[8] = "";
+    double v;
+    if (!lf || lf > ctf) break;
+    v = js_num(ls, lf, "value", -1.0);
+    if (!js_texto(ls, lf, "displayValue", dv, sizeof dv) && v >= 0.0) snprintf(dv, sizeof dv, "%d", (int)v);
+    memcpy(per[k], dv, 5); per[k][5] = 0;
+    k++;
+    ls = js_prox(lf);
+  }
+  if (k > j->nPer) j->nPer = k;
+  { const char *rc = js_array(ct, ctf, "records");
+    if (rc && rc < ctf) {
+      const char *rcf = js_fim(rc);
+      if (rcf && rcf <= ctf) js_texto(rc, rcf, "summary", lado ? j->foraRec : j->casaRec, sizeof j->casaRec);
+    } }
+  ld = js_array(ct, ctf, "leaders");
+  if (ld && ld < ctf) {
+    const char *ldf = js_fim(ld), *l1;
+    if (ldf && ldf <= ctf && (l1 = js_array(ld, ldf, "leaders")) != NULL && l1 < ldf) {
+      const char *l1f = js_fim(l1), *aIni, *aFim;
+      char nm[40] = "", dv[12] = "";
+      if (l1f && l1f <= ldf) {
+        js_texto(l1, l1f, "displayValue", dv, sizeof dv);
+        if (jsObj(l1, l1f, "athlete", &aIni, &aFim) && !js_texto(aIni, aFim, "shortName", nm, sizeof nm))
+          js_texto(aIni, aFim, "displayName", nm, sizeof nm);
+        if (nm[0]) snprintf(lado ? j->foraLider : j->casaLider, sizeof j->casaLider, "%.34s %.10s", nm, dv);
+      }
+    }
+  }
+}
+
 // Le uma competicao de dois lados (futebol, basquete, tenis, luta, etc.) para `j`.
 static void lerCompDoisLados(const char *comp, const char *cf, ArJogo *j) {
   const char *stIni, *stFim, *tpIni, *tpFim, *ct;
@@ -284,6 +322,9 @@ static void lerCompDoisLados(const char *comp, const char *cf, ArJogo *j) {
     }
     if (!sigla[0] && nome[0]) jogos_iniciais(nome, sigla, sizeof sigla);
     ehCasa = !strcmp(ha, "home") || (!ha[0] && sideIdx == 0);
+    // Parciais e cestinha do lado que este competidor ocupar (o mesmo teste de baixo).
+    { int lado = (ehCasa && !j->casa[0]) ? 0 : (!j->fora[0] ? 1 : -1);
+      if (lado >= 0) lerParciaisLider(ct, ctf, j, lado); }
     if (ehCasa && !j->casa[0]) {
       snprintf(j->casa, sizeof j->casa, "%s", nome);
       snprintf(j->casaSigla, sizeof j->casaSigla, "%s", sigla);
@@ -307,6 +348,17 @@ static void lerCompDoisLados(const char *comp, const char *cf, ArJogo *j) {
     ct = js_prox(ctf);
   }
   lerUltimoEvento(comp, cf, j, j->evento, sizeof j->evento);
+  // Ultimo lance e chance de vitoria (NBA, NFL, NHL, MLB...): situation.lastPlay.
+  {
+    const char *si, *sf, *lp, *lpf, *pb, *pbf;
+    if (jsObj(comp, cf, "situation", &si, &sf) && jsObj(si, sf, "lastPlay", &lp, &lpf)) {
+      js_texto_raiz_em(lp, lpf, "text", j->ultimoLance, sizeof j->ultimoLance);   // nao o type.text
+      if (jsObj(lp, lpf, "probability", &pb, &pbf)) {
+        double v = js_num(pb, pbf, "homeWinPercentage", -1.0);
+        if (v >= 0.0 && v <= 1.0) { j->temChance = 1; j->chanceCasa = (int)(v * 100.0 + 0.5); }
+      }
+    }
+  }
 }
 
 // Le top 3 pilotos de uma competicao de corrida (F1, IndyCar, NASCAR).
@@ -501,12 +553,24 @@ int ar_parse_scoreboard(const char *json, int ligaIdx, ArJogo *out, int max) {
   return n;
 }
 
+// A ESPN manda a NBA de baixo para cima (semente 15 primeiro): cada grupo
+// fica na ordem da posicao, estavel (insercao: sao no maximo ~30).
+static void ordenarGrupo(ArClassif *v, int n) {
+  for (int i = 1; i < n; i++) {
+    ArClassif t = v[i];
+    int j = i - 1;
+    while (j >= 0 && (v[j].pos <= 0 ? 9999 : v[j].pos) > (t.pos <= 0 ? 9999 : t.pos)) { v[j + 1] = v[j]; j--; }
+    v[j + 1] = t;
+  }
+}
 static void lerEntriesStandings(const char *ini, const char *fim, const char *grupo, ArClassif *out, int *n, int max) {
   const char *en = js_array(ini, fim, "entries");
+  int n0 = *n;
   while (en && en < fim && *n < max) {
     const char *ef = js_fim(en);
     const char *tmIni, *tmFim, *st;
     ArClassif c;
+    int semente = 0;
     if (!ef || ef > fim) break;
     memset(&c, 0, sizeof c);
     if (grupo && grupo[0]) snprintf(c.grupo, sizeof c.grupo, "%.39s", grupo);
@@ -525,7 +589,11 @@ static void lerEntriesStandings(const char *ini, const char *fim, const char *gr
       if (!sf || sf > ef) break;
       js_texto(st, sf, "name", nm, sizeof nm);
       val = js_num(st, sf, "value", 0);
-      if (!strcmp(nm, "rank") || !strcmp(nm, "playoffSeed")) c.pos = (int)val;
+      // A semente (NBA, NFL) vale mais que o rank; o rank so quando nao ha semente.
+      if (!strcmp(nm, "playoffSeed")) { c.pos = (int)val; semente = 1; }
+      else if (!strcmp(nm, "rank")) { if (!semente) c.pos = (int)val; }
+      else if (!strcmp(nm, "winPercent")) js_texto(st, sf, "displayValue", c.pct, sizeof c.pct);
+      else if (!strcmp(nm, "gamesBehind")) js_texto(st, sf, "displayValue", c.gb, sizeof c.gb);
       else if (!strcmp(nm, "gamesPlayed")) c.jogos = (int)val;
       else if (!strcmp(nm, "wins")) c.v = (int)val;
       else if (!strcmp(nm, "ties")) c.e = (int)val;
@@ -534,12 +602,14 @@ static void lerEntriesStandings(const char *ini, const char *fim, const char *gr
       else if (!strcmp(nm, "points")) c.pontos = (int)val;
       st = js_prox(sf);
     }
-    if (!c.pos) c.pos = *n + 1;
+    if (!c.pos) c.pos = *n - n0 + 1;
+    if (c.pct[0]) c.pontos = 0;   // na NBA "points" e outra coisa (-10.5)
     if (!c.jogos && (c.v || c.e || c.d)) c.jogos = c.v + c.e + c.d;
     if (!c.sigla[0] && c.nome[0]) jogos_iniciais(c.nome, c.sigla, sizeof c.sigla);
     if (c.nome[0]) out[(*n)++] = c;
     en = js_prox(ef);
   }
+  ordenarGrupo(out + n0, *n - n0);
 }
 
 int ar_parse_standings(const char *json, ArClassif *out, int max) {
@@ -657,6 +727,538 @@ int ar_parse_summary(const char *json, const char *eventoId, ArResumo *out) {
     ke = js_prox(kf);
   }
   return out->nEstat > 0 || out->nEventos > 0;
+}
+
+// --- CENTRAL DA PARTIDA: o /summary inteiro (ver ArPartida) ------------------
+// Tudo por chave da RAIZ de cada objeto (js_valor_raiz_em): o js_texto acha a
+// primeira ocorrencia em qualquer profundidade, e num lance "text" existe em
+// type{} ANTES do "text" do proprio lance.
+static const char *pObj(const char *ini, const char *fim, const char *chave, const char **f) {
+  const char *v = ini ? js_valor_raiz_em(ini, fim, chave) : NULL;
+  *f = NULL;   // sempre definido: quem chama passa o fim adiante mesmo sem objeto
+  if (!v || (*v != '{' && *v != '[')) return NULL;
+  *f = js_fim(v);
+  return (*f && *f <= fim) ? v : NULL;
+}
+// Primeiro elemento de um array (v aponta para '['), objeto ou texto.
+static const char *pPrim(const char *v, const char *fim) {
+  const char *p;
+  if (!v || *v != '[') return NULL;
+  for (p = v + 1; p < fim && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'); p++) {}
+  return p < fim && (*p == '{' || *p == '"') ? p : NULL;
+}
+// Fim de um elemento: objeto (js_fim) ou texto (depois da aspa de fechamento).
+static const char *pFimEl(const char *e) {
+  if (*e == '{' || *e == '[') return js_fim(e);
+  if (*e != '"') return e;
+  for (e++; *e && *e != '"'; e++) if (*e == '\\' && e[1]) e++;
+  return *e ? e + 1 : e;
+}
+static int pTxt(const char *ini, const char *fim, const char *chave, char *dst, size_t n) {
+  return ini && js_texto_raiz_em(ini, fim, chave, dst, n);
+}
+static double pNum(const char *ini, const char *fim, const char *chave, double padrao) {
+  const char *v = ini ? js_valor_raiz_em(ini, fim, chave) : NULL;
+  if (!v) return padrao;
+  if (*v == '"') v++;   // "score":"99" e "score":99
+  if ((*v >= '0' && *v <= '9') || *v == '-' || *v == '.') return strtod(v, NULL);
+  return padrao;
+}
+static int pBool(const char *ini, const char *fim, const char *chave) {
+  const char *v = ini ? js_valor_raiz_em(ini, fim, chave) : NULL;
+  return v && !strncmp(v, "true", 4);
+}
+// Texto de um filho objeto: obj.chave2 ("team" -> "id").
+static int pTxt2(const char *ini, const char *fim, const char *obj, const char *chave, char *dst, size_t n) {
+  const char *f, *o = pObj(ini, fim, obj, &f);
+  return o && *o == '{' && pTxt(o, f, chave, dst, n);
+}
+// Lado do time de id `id` (0 casa, 1 fora; -1 = nenhum).
+static int pLado(const ArPartida *o, const char *id) {
+  if (!id || !id[0]) return -1;
+  if (!strcmp(o->lado[0].id, id)) return 0;
+  if (!strcmp(o->lado[1].id, id)) return 1;
+  return -1;
+}
+// Junta `s` em `dst` com " · " (sem repetir o que ja esta la).
+static void pJuntar(char *dst, size_t n, const char *s) {
+  size_t k = strlen(dst);
+  if (!s || !s[0] || strstr(dst, s)) return;
+  snprintf(dst + k, n - k, "%s%s", k ? " \xc2\xb7 " : "", s);
+}
+// Copia ate `max` textos de um array de textos em `dst[i]`; devolve quantos.
+static int pTextos(const char *v, const char *fim, char *dst, size_t passo, size_t tam, int max) {
+  int n = 0;
+  const char *e = pPrim(v, fim);
+  while (e && e < fim && n < max) {
+    const char *f = pFimEl(e);
+    if (*e == '"') js_cadeia(e, dst + (size_t)n * passo, tam);
+    n++;
+    e = js_prox(f);
+  }
+  return n;
+}
+
+static void pCabecalho(const char *json, const char *fim, ArPartida *o) {
+  const char *hf, *h = pObj(json, fim, "header", &hf), *cf, *cs, *c, *cEnd, *sf, *s, *tf, *t;
+  if (!h || !(cs = pObj(h, hf, "competitions", &cf)) || !(c = pPrim(cs, cf))) return;
+  cEnd = js_fim(c);
+  if ((s = pObj(c, cEnd, "status", &sf)) != NULL) {
+    char st[12] = "";
+    o->periodo = (int)pNum(s, sf, "period", 0);
+    if ((t = pObj(s, sf, "type", &tf)) != NULL) {
+      pTxt(t, tf, "state", st, sizeof st);
+      pTxt(t, tf, "shortDetail", o->relogio, sizeof o->relogio);
+    }
+    o->estado = !strcmp(st, "in") ? AR_ST_VIVO : !strcmp(st, "post") ? AR_ST_FIM : AR_ST_AGENDADO;
+  }
+  { const char *bf, *b = pObj(c, cEnd, "broadcasts", &bf), *e = pPrim(b, bf);
+    while (e && e < bf) {
+      const char *ef = pFimEl(e);
+      char nm[48] = "";
+      if (pTxt2(e, ef, "media", "shortName", nm, sizeof nm)) pJuntar(o->tv, sizeof o->tv, nm);
+      e = js_prox(ef);
+    } }
+  { const char *af, *a = pObj(c, cEnd, "competitors", &af), *e = pPrim(a, af);
+    while (e && e < af) {
+      const char *ef = pFimEl(e), *tmf, *tm, *lf, *l;
+      char ha[8] = "";
+      ArPartLado *L;
+      pTxt(e, ef, "homeAway", ha, sizeof ha);
+      L = &o->lado[!strcmp(ha, "away") ? 1 : 0];
+      if ((tm = pObj(e, ef, "team", &tmf)) != NULL) {
+        const char *gf, *g;
+        pTxt(tm, tmf, "id", L->id, sizeof L->id);
+        pTxt(tm, tmf, "abbreviation", L->sigla, sizeof L->sigla);
+        pTxt(tm, tmf, "displayName", L->nome, sizeof L->nome);
+        if (!pTxt(tm, tmf, "name", L->curto, sizeof L->curto)) memcpy(L->curto, L->sigla, sizeof L->sigla);   // sigla[8] cabe e ja termina em NUL
+        pTxt(tm, tmf, "color", L->cor, sizeof L->cor);
+        g = pObj(tm, tmf, "logos", &gf);   // em dois passos: a ordem dos argumentos nao e garantida
+        if ((g = pPrim(g, gf)) != NULL) pTxt(g, js_fim(g), "href", L->logo, sizeof L->logo);
+      }
+      pTxt(e, ef, "score", L->placar, sizeof L->placar);
+      if ((l = pObj(e, ef, "linescores", &lf)) != NULL) {
+        const char *x = pPrim(l, lf);
+        while (x && x < lf && L->nPer < AR_P_PERIODOS) {
+          const char *xf = pFimEl(x);
+          if (!pTxt(x, xf, "displayValue", L->per[L->nPer], sizeof L->per[0])) {
+            double v = pNum(x, xf, "value", -1);
+            if (v >= 0) snprintf(L->per[L->nPer], sizeof L->per[0], "%d", (int)v);
+          }
+          L->nPer++;
+          x = js_prox(xf);
+        }
+      }
+      if ((l = pObj(e, ef, "record", &lf)) != NULL) {
+        const char *x = pPrim(l, lf);
+        if (x) pTxt(x, pFimEl(x), "summary", L->recorde, sizeof L->recorde);
+      }
+      e = js_prox(ef);
+    } }
+}
+
+static void pBox(const char *json, const char *fim, ArPartida *o) {
+  const char *bf, *b = pObj(json, fim, "boxscore", &bf), *af, *a, *e;
+  if (!b) return;
+  // Estatisticas dos times (a ordem dos times aqui nao e casa/fora: vai pelo id).
+  if ((a = pObj(b, bf, "teams", &af)) != NULL)
+    for (e = pPrim(a, af); e && e < af; ) {
+      const char *ef = pFimEl(e), *sf, *s, *x;
+      char id[16] = "";
+      int lado, k = 0;
+      pTxt2(e, ef, "team", "id", id, sizeof id);
+      lado = pLado(o, id);
+      if (lado >= 0 && (s = pObj(e, ef, "statistics", &sf)) != NULL)
+        for (x = pPrim(s, sf); x && x < sf && k < AR_P_ESTAT; ) {
+          const char *xf = pFimEl(x);
+          char lbl[32] = "", val[16] = "";
+          if (!pTxt(x, xf, "label", lbl, sizeof lbl)) pTxt(x, xf, "name", lbl, sizeof lbl);
+          pTxt(x, xf, "displayValue", val, sizeof val);
+          if (lbl[0]) {
+            if (k >= o->nEst) { snprintf(o->estNome[k], sizeof o->estNome[k], "%s", lbl); o->nEst = k + 1; }
+            snprintf(lado ? o->estFora[k] : o->estCasa[k], sizeof o->estCasa[k], "%s", val);
+            k++;
+          }
+          x = js_prox(xf);
+        }
+      e = js_prox(ef);
+    }
+  // Atletas: o primeiro grupo de estatisticas de cada time.
+  if ((a = pObj(b, bf, "players", &af)) != NULL)
+    for (e = pPrim(a, af); e && e < af; ) {
+      const char *ef = pFimEl(e), *sf, *s, *g, *gf;
+      char id[16] = "";
+      int lado;
+      pTxt2(e, ef, "team", "id", id, sizeof id);
+      lado = pLado(o, id);
+      if (lado >= 0 && (s = pObj(e, ef, "statistics", &sf)) != NULL && (g = pPrim(s, sf)) != NULL) {
+        ArPartLado *L = &o->lado[lado];
+        const char *xf, *x, *at;
+        gf = pFimEl(g);
+        if (!o->nCols && (x = pObj(g, gf, "labels", &xf)) != NULL)
+          o->nCols = pTextos(x, xf, &o->col[0][0], sizeof o->col[0], sizeof o->col[0], AR_P_COLS);
+        if ((x = pObj(g, gf, "totals", &xf)) != NULL)
+          pTextos(x, xf, &L->tot[0][0], sizeof L->tot[0], sizeof L->tot[0], AR_P_COLS);
+        if ((x = pObj(g, gf, "athletes", &xf)) != NULL)
+          for (at = pPrim(x, xf); at && at < xf && L->nAtl < AR_P_ATLETAS; ) {
+            const char *atf = pFimEl(at), *pf, *p, *stf, *stv;
+            ArAtleta *A = &L->atl[L->nAtl];
+            if ((p = pObj(at, atf, "athlete", &pf)) != NULL) {
+              if (!pTxt(p, pf, "shortName", A->nome, sizeof A->nome)) pTxt(p, pf, "displayName", A->nome, sizeof A->nome);
+              pTxt(p, pf, "jersey", A->camisa, sizeof A->camisa);
+              pTxt2(p, pf, "position", "abbreviation", A->pos, sizeof A->pos);
+            }
+            A->titular = pBool(at, atf, "starter");
+            A->naoJogou = pBool(at, atf, "didNotPlay");
+            if ((stv = pObj(at, atf, "stats", &stf)) != NULL)
+              pTextos(stv, stf, &A->est[0][0], sizeof A->est[0], sizeof A->est[0], AR_P_COLS);
+            if (A->nome[0]) L->nAtl++;
+            at = js_prox(atf);
+          }
+      }
+      e = js_prox(ef);
+    }
+}
+
+static void pJogadas(const char *json, const char *fim, ArPartida *o, unsigned char *perTodos, int maxTodos, int *nTodos) {
+  const char *af, *a = pObj(json, fim, "plays", &af), *e;
+  int total = 0, i = 0, pula;
+  *nTodos = 0;
+  if (a) {
+    for (e = pPrim(a, af); e && e < af; e = js_prox(pFimEl(e))) total++;
+    pula = total > AR_P_JOGADAS ? total - AR_P_JOGADAS : 0;
+    for (e = pPrim(a, af); e && e < af; i++) {
+      const char *ef = pFimEl(e);
+      int per = 0;
+      { const char *pf, *p = pObj(e, ef, "period", &pf); if (p) per = (int)pNum(p, pf, "number", 0); }
+      if (i < maxTodos) perTodos[i] = (unsigned char)(per > 0 && per < 255 ? per : 0);
+      if (i >= pula) {
+        ArJogada *J = &o->jog[o->nJog];
+        char id[16] = "";
+        memset(J, 0, sizeof *J);
+        pTxt(e, ef, "text", J->texto, sizeof J->texto);
+        pTxt2(e, ef, "clock", "displayValue", J->rel, sizeof J->rel);
+        J->periodo = per;
+        J->marca = pBool(e, ef, "scoringPlay");
+        J->pontos = (int)pNum(e, ef, "scoreValue", 0);
+        J->placarCasa = (int)pNum(e, ef, "homeScore", -1);
+        J->placarFora = (int)pNum(e, ef, "awayScore", -1);
+        pTxt2(e, ef, "team", "id", id, sizeof id);
+        J->lado = pLado(o, id) + 1;
+        if (J->texto[0]) o->nJog++;
+      }
+      e = js_prox(ef);
+    }
+    o->jogTotal = total;
+    *nTodos = total < maxTodos ? total : maxTodos;
+    return;
+  }
+  // Futebol: commentary (o minuto e o texto), "Goal!" marca.
+  if ((a = pObj(json, fim, "commentary", &af)) != NULL) {
+    for (e = pPrim(a, af); e && e < af; e = js_prox(pFimEl(e))) total++;
+    pula = total > AR_P_JOGADAS ? total - AR_P_JOGADAS : 0;
+    for (e = pPrim(a, af); e && e < af; i++) {
+      const char *ef = pFimEl(e);
+      if (i >= pula) {
+        ArJogada *J = &o->jog[o->nJog];
+        memset(J, 0, sizeof *J);
+        J->placarCasa = J->placarFora = -1;
+        pTxt(e, ef, "text", J->texto, sizeof J->texto);
+        pTxt2(e, ef, "time", "displayValue", J->rel, sizeof J->rel);
+        J->marca = !strncmp(J->texto, "Goal!", 5);
+        if (J->texto[0]) o->nJog++;
+      }
+      e = js_prox(ef);
+    }
+    o->jogTotal = total;
+  }
+}
+
+static void pChance(const char *json, const char *fim, ArPartida *o, const unsigned char *perTodos, int nTodos) {
+  const char *af, *a = pObj(json, fim, "winprobability", &af), *e;
+  int n = 0, i = 0, k = 0;
+  if (!a) return;
+  for (e = pPrim(a, af); e && e < af; e = js_prox(pFimEl(e))) n++;
+  if (n <= 0) return;
+  for (e = pPrim(a, af); e && e < af && k < AR_P_WP; i++) {
+    const char *ef = pFimEl(e);
+    // A amostra k e o lance floor(k*n/AR_P_WP); com menos lances que amostras, todos.
+    if (n <= AR_P_WP || i == (int)((long long)k * n / AR_P_WP)) {
+      double v = pNum(e, ef, "homeWinPercentage", -1);
+      if (v >= 0) {
+        int pc = (int)(v * 100.0 + 0.5);
+        o->wp[k] = (unsigned char)(pc < 0 ? 0 : pc > 100 ? 100 : pc);
+        o->wpPer[k] = (n == nTodos && i < nTodos) ? perTodos[i] : 0;
+        k++;
+      }
+    }
+    e = js_prox(ef);
+  }
+  o->nWp = k;
+}
+
+static void pLideres(const char *json, const char *fim, ArPartida *o) {
+  const char *af, *a = pObj(json, fim, "leaders", &af), *e;
+  for (e = pPrim(a, af); e && e < af; ) {
+    const char *ef = pFimEl(e), *cf, *c, *x;
+    char id[16] = "";
+    int lado;
+    pTxt2(e, ef, "team", "id", id, sizeof id);
+    lado = pLado(o, id);
+    if (lado >= 0 && (c = pObj(e, ef, "leaders", &cf)) != NULL) {
+      ArPartLado *L = &o->lado[lado];
+      for (x = pPrim(c, cf); x && x < cf && L->nLid < AR_P_LIDERES; ) {
+        const char *xf = pFimEl(x), *lf, *l, *p;
+        if ((l = pObj(x, xf, "leaders", &lf)) != NULL && (p = pPrim(l, lf)) != NULL) {
+          const char *pf = pFimEl(p), *af2, *at;
+          int k = L->nLid;
+          if (!pTxt(x, xf, "displayName", L->lidCat[k], sizeof L->lidCat[k])) pTxt(x, xf, "name", L->lidCat[k], sizeof L->lidCat[k]);
+          pTxt(p, pf, "displayValue", L->lidVal[k], sizeof L->lidVal[k]);
+          if ((at = pObj(p, pf, "athlete", &af2)) != NULL &&
+              !pTxt(at, af2, "shortName", L->lidNome[k], sizeof L->lidNome[k]))
+            pTxt(at, af2, "displayName", L->lidNome[k], sizeof L->lidNome[k]);
+          if (L->lidCat[k][0] && L->lidNome[k][0]) L->nLid++;
+        }
+        x = js_prox(xf);
+      }
+    }
+    e = js_prox(ef);
+  }
+}
+
+static void pInfo(const char *json, const char *fim, ArPartida *o) {
+  const char *gf, *g = pObj(json, fim, "gameInfo", &gf), *vf, *v, *af, *a, *e;
+  if (!g) return;
+  if ((v = pObj(g, gf, "venue", &vf)) != NULL) {
+    char cid[40] = "", uf[16] = "";
+    pTxt(v, vf, "fullName", o->local, sizeof o->local);
+    pTxt2(v, vf, "address", "city", cid, sizeof cid);
+    pTxt2(v, vf, "address", "state", uf, sizeof uf);
+    if (!uf[0]) pTxt2(v, vf, "address", "country", uf, sizeof uf);
+    snprintf(o->cidade, sizeof o->cidade, "%s%s%s", cid, cid[0] && uf[0] ? ", " : "", uf);
+  }
+  o->publico = (int)pNum(g, gf, "attendance", 0);
+  if ((a = pObj(g, gf, "officials", &af)) != NULL)
+    for (e = pPrim(a, af); e && e < af; ) {
+      const char *ef = pFimEl(e);
+      char nm[48] = "";
+      size_t k = strlen(o->juizes);
+      if (pTxt(e, ef, "displayName", nm, sizeof nm) && nm[0])
+        snprintf(o->juizes + k, sizeof o->juizes - k, "%s%s", k ? ", " : "", nm);
+      e = js_prox(ef);
+    }
+}
+
+static void pSerie(const char *json, const char *fim, ArPartida *o) {
+  const char *af, *a = pObj(json, fim, "seasonseries", &af), *s, *sf, *ev, *evf, *e;
+  if (!a || !(s = pPrim(a, af))) return;
+  sf = pFimEl(s);
+  pTxt(s, sf, "summary", o->serie, sizeof o->serie);
+  if (!(ev = pObj(s, sf, "events", &evf))) return;
+  for (e = pPrim(ev, evf); e && e < evf && o->nSerie < AR_P_SERIE; ) {
+    const char *ef = pFimEl(e), *cf, *c, *x;
+    ArSerieJogo *J = &o->serieJogos[o->nSerie];
+    char dt[32] = "", sg[2][8] = { "", "" }, pl[2][8] = { "", "" };
+    int n = 0;
+    if (pTxt(e, ef, "date", dt, sizeof dt)) J->quando = (time_t)(js_ms_iso(dt) / 1000);
+    { const char *tf, *t = pObj(e, ef, "statusType", &tf); J->feito = t && pBool(t, tf, "completed"); }
+    if ((c = pObj(e, ef, "competitors", &cf)) != NULL)
+      for (x = pPrim(c, cf); x && x < cf && n < 2; n++) {
+        const char *xf = pFimEl(x);
+        pTxt2(x, xf, "team", "abbreviation", sg[n], sizeof sg[n]);
+        pTxt(x, xf, "score", pl[n], sizeof pl[n]);
+        x = js_prox(xf);
+      }
+    if (sg[0][0] && sg[1][0]) {
+      if (J->feito) snprintf(J->titulo, sizeof J->titulo, "%s %s-%s %s", sg[0], pl[0], pl[1], sg[1]);
+      else snprintf(J->titulo, sizeof J->titulo, "%s vs %s", sg[0], sg[1]);
+      o->nSerie++;
+    }
+    e = js_prox(ef);
+  }
+}
+
+static void pLesoes(const char *json, const char *fim, ArPartida *o) {
+  const char *af, *a = pObj(json, fim, "injuries", &af), *e;
+  for (e = pPrim(a, af); e && e < af; ) {
+    const char *ef = pFimEl(e), *lf, *l, *x;
+    char id[16] = "";
+    int lado;
+    pTxt2(e, ef, "team", "id", id, sizeof id);
+    lado = pLado(o, id);
+    if (lado >= 0 && (l = pObj(e, ef, "injuries", &lf)) != NULL) {
+      ArPartLado *L = &o->lado[lado];
+      for (x = pPrim(l, lf); x && x < lf && L->nLes < AR_P_LESOES; ) {
+        const char *xf = pFimEl(x);
+        ArLesao *I = &L->les[L->nLes];
+        pTxt2(x, xf, "athlete", "displayName", I->nome, sizeof I->nome);
+        pTxt(x, xf, "status", I->status, sizeof I->status);
+        pTxt2(x, xf, "details", "type", I->tipo, sizeof I->tipo);
+        if (I->nome[0]) L->nLes++;
+        x = js_prox(xf);
+      }
+    }
+    e = js_prox(ef);
+  }
+  // Ultimos 5 (antes do jogo; ao vivo a ESPN nao manda).
+  if ((a = pObj(json, fim, "lastFiveGames", &af)) != NULL)
+    for (e = pPrim(a, af); e && e < af; ) {
+      const char *ef = pFimEl(e), *gf, *g, *x;
+      char id[16] = "";
+      int lado;
+      pTxt2(e, ef, "team", "id", id, sizeof id);
+      lado = pLado(o, id);
+      if (lado >= 0 && (g = pObj(e, ef, "events", &gf)) != NULL) {
+        size_t k = 0;
+        for (x = pPrim(g, gf); x && x < gf && k < 5; ) {
+          const char *xf = pFimEl(x);
+          char r[4] = "";
+          if (pTxt(x, xf, "gameResult", r, sizeof r) && r[0]) o->lado[lado].forma[k++] = r[0];
+          x = js_prox(xf);
+        }
+        o->lado[lado].forma[k] = 0;
+      }
+      e = js_prox(ef);
+    }
+}
+
+static void pClassif(const char *json, const char *fim, ArPartida *o) {
+  const char *sf, *s = pObj(json, fim, "standings", &sf), *gf, *g, *e;
+  int grupos = 0;
+  if (!s || !(g = pObj(s, sf, "groups", &gf))) return;
+  for (e = pPrim(g, gf); e && e < gf && grupos < 2 && o->nClass < AR_P_CLASSIF; grupos++) {
+    const char *ef = pFimEl(e), *tf, *t, *nf, *n, *x;
+    char cab[56] = "";
+    pTxt(e, ef, "header", cab, sizeof cab);
+    if (!o->classifTit[0]) snprintf(o->classifTit, sizeof o->classifTit, "%s", cab);
+    if (grupos > 0 && cab[0]) {
+      ArClassLinha *C = &o->classif[o->nClass++];
+      memset(C, 0, sizeof *C);
+      C->cab = 1;
+      snprintf(C->time, sizeof C->time, "%s", cab);
+    }
+    if ((t = pObj(e, ef, "standings", &tf)) != NULL && (n = pObj(t, tf, "entries", &nf)) != NULL)
+      for (x = pPrim(n, nf); x && x < nf && o->nClass < AR_P_CLASSIF; ) {
+        const char *xf = pFimEl(x), *stf, *st, *y;
+        ArClassLinha *C = &o->classif[o->nClass];
+        char v[8] = "", d[8] = "", em[8] = "";
+        memset(C, 0, sizeof *C);
+        pTxt(x, xf, "team", C->time, sizeof C->time);
+        if ((st = pObj(x, xf, "stats", &stf)) != NULL)
+          for (y = pPrim(st, stf); y && y < stf; ) {
+            const char *yf = pFimEl(y);
+            char nm[24] = "", dv[8] = "";
+            pTxt(y, yf, "name", nm, sizeof nm);
+            pTxt(y, yf, "displayValue", dv, sizeof dv);
+            if (!strcmp(nm, "wins")) snprintf(v, sizeof v, "%s", dv);
+            else if (!strcmp(nm, "losses")) snprintf(d, sizeof d, "%s", dv);
+            else if (!strcmp(nm, "ties")) snprintf(em, sizeof em, "%s", dv);
+            else if (!strcmp(nm, "gamesBehind")) snprintf(C->atras, sizeof C->atras, "%s", dv);
+            y = js_prox(yf);
+          }
+        // Futebol: vitorias-empates-derrotas (o "ties" so vem onde existe empate).
+        if (em[0]) snprintf(C->vd, sizeof C->vd, "%s-%s-%s", v, em, d);
+        else if (v[0] || d[0]) snprintf(C->vd, sizeof C->vd, "%s-%s", v, d);
+        // "Brooklyn" em "Brooklyn Nets"; "LA Lakers" com o curto "Lakers".
+        for (int k = 0; k < 2; k++)
+          if (C->time[0] && ((o->lado[k].nome[0] && strstr(o->lado[k].nome, C->time)) ||
+                             (o->lado[k].curto[0] && strstr(C->time, o->lado[k].curto)))) C->destaque = 1;
+        if (C->time[0]) o->nClass++;
+        x = js_prox(xf);
+      }
+    e = js_prox(ef);
+  }
+}
+
+static void pVideos(const char *json, const char *fim, ArPartida *o) {
+  const char *af, *a = pObj(json, fim, "videos", &af), *e;
+  for (e = pPrim(a, af); e && e < af && o->nVid < AR_P_VIDEOS; ) {
+    const char *ef = pFimEl(e), *lf, *l, *sf, *s;
+    ArVideo *V = &o->vid[o->nVid];
+    int d = (int)pNum(e, ef, "duration", 0);
+    memset(V, 0, sizeof *V);
+    pTxt(e, ef, "headline", V->titulo, sizeof V->titulo);
+    pTxt(e, ef, "thumbnail", V->thumb, sizeof V->thumb);
+    if (d > 0) snprintf(V->dur, sizeof V->dur, "%d:%02d", d / 60, d % 60);
+    if ((l = pObj(e, ef, "links", &lf)) != NULL && (s = pObj(l, lf, "source", &sf)) != NULL) {
+      if (!pTxt2(s, sf, "HD", "href", V->url, sizeof V->url)) pTxt(s, sf, "href", V->url, sizeof V->url);
+    }
+    if (V->titulo[0] && !strncmp(V->url, "https://", 8)) o->nVid++;
+    e = js_prox(ef);
+  }
+}
+
+int ar_parse_noticias_clipes(const char *json, int ligaIdx, ArClipe *out, int max) {
+  const char *fim, *af, *a, *e;
+  int n = 0;
+  if (!json || !out || max <= 0) return 0;
+  fim = json + strlen(json);
+  a = pObj(json, fim, "articles", &af);
+  for (e = pPrim(a, af); e && e < af && n < max; ) {
+    const char *ef = pFimEl(e), *cf, *c, *x;
+    char tipo[16] = "", dt[32] = "";
+    ArClipe *C = &out[n];
+    memset(C, 0, sizeof *C);
+    pTxt(e, ef, "type", tipo, sizeof tipo);
+    if (!strcmp(tipo, "Media")) {
+      double id = pNum(e, ef, "id", 0);
+      if (id > 0) snprintf(C->id, sizeof C->id, "%.0f", id);
+      pTxt(e, ef, "headline", C->titulo, sizeof C->titulo);
+      { const char *imf, *im = pObj(e, ef, "images", &imf), *i1 = pPrim(im, imf);
+        if (i1) pTxt(i1, pFimEl(i1), "url", C->thumb, sizeof C->thumb); }
+      if (pTxt(e, ef, "published", dt, sizeof dt)) C->quando = (time_t)(js_ms_iso(dt) / 1000);
+      if ((c = pObj(e, ef, "categories", &cf)) != NULL)
+        for (x = pPrim(c, cf); x && x < cf && C->nTimes < 2; ) {
+          const char *xf = pFimEl(x);
+          char t[16] = "";
+          if (pTxt(x, xf, "type", t, sizeof t) && !strcmp(t, "team") &&
+              pTxt(x, xf, "description", C->times[C->nTimes], sizeof C->times[0]) && C->times[C->nTimes][0]) C->nTimes++;
+          x = js_prox(xf);
+        }
+      C->ligaIdx = ligaIdx;
+      if (C->id[0] && C->titulo[0] && !strncmp(C->thumb, "https://", 8)) n++;
+    }
+    e = js_prox(ef);
+  }
+  return n;
+}
+
+int ar_parse_clipe_url(const char *json, char *url, size_t n, int *duracao) {
+  const char *fim, *vf, *v, *v1, *v1f, *lf, *l, *sf, *s;
+  if (!json || !url || !n) return 0;
+  url[0] = 0;
+  if (duracao) *duracao = 0;
+  fim = json + strlen(json);
+  v = pObj(json, fim, "videos", &vf);
+  v1 = v ? pPrim(v, vf) : json;   // /clips/<id> responde {"videos":[{...}]}
+  if (!v1) return 0;
+  v1f = v ? pFimEl(v1) : fim;
+  if (duracao) *duracao = (int)pNum(v1, v1f, "duration", 0);
+  if ((l = pObj(v1, v1f, "links", &lf)) != NULL && (s = pObj(l, lf, "source", &sf)) != NULL)
+    if (!pTxt2(s, sf, "HD", "href", url, n)) pTxt(s, sf, "href", url, n);
+  return !strncmp(url, "https://", 8);
+}
+
+int ar_parse_partida(const char *json, const char *eventoId, ArPartida *o) {
+  const char *fim;
+  unsigned char perTodos[1500];
+  int nTodos = 0;
+  if (!json || !o) return 0;
+  memset(o, 0, sizeof *o);
+  if (eventoId) snprintf(o->eventoId, sizeof o->eventoId, "%s", eventoId);
+  fim = json + strlen(json);
+  pCabecalho(json, fim, o);
+  if (!o->lado[0].id[0] || !o->lado[1].id[0]) return 0;
+  pBox(json, fim, o);
+  pJogadas(json, fim, o, perTodos, (int)sizeof perTodos, &nTodos);
+  pChance(json, fim, o, perTodos, nTodos);
+  pLideres(json, fim, o);
+  pInfo(json, fim, o);
+  pSerie(json, fim, o);
+  pLesoes(json, fim, o);
+  pClassif(json, fim, o);
+  pVideos(json, fim, o);
+  return 1;
 }
 
 int ar_detectar_gol(const ArJogo *ant, int nAnt, ArJogo *novo, int nNovo, unsigned agoraMs) {
@@ -1034,6 +1636,15 @@ static int cmpInicioJogo(const void *a, const void *b) {
   return strcmp(x->id, y->id);
 }
 
+int ar_proximo_do_time(const ArJogo *v, int n, time_t agora) {
+  int best = -1;
+  for (int i = 0; v && i < n; i++) {
+    if (v[i].estado == AR_ST_VIVO) return i;
+    if (v[i].estado != AR_ST_AGENDADO || v[i].inicio <= 0 || v[i].inicio < agora - 12 * 3600) continue;
+    if (best < 0 || v[i].inicio < v[best].inicio) best = i;
+  }
+  return best;
+}
 int ar_janela_time(ArJogo *v, int n, time_t agora, int maxPassados, int maxFuturos) {
   int i, nP = 0, iniP, k = 0, nF = 0;
   if (!v || n <= 0) return 0;

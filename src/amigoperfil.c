@@ -234,7 +234,7 @@ static int semNumeros(void) {
 }
 
 static void legenda(float x, float y, const char *t, int r, int g, int b, float a) {
-  TxtLinha l = txt_linha_corta(TXT_MINI, t, r, g, b, 255, AP_PW + AP_PGAP - 8.0f);
+  TxtLinha l = txt_linha_corta_cru(TXT_MINI, t, r, g, b, 255, AP_PW + AP_PGAP - 8.0f);
   txt_desenhar_alpha(l, x, y, a);
 }
 
@@ -272,7 +272,7 @@ void amigoperfil_desenhar(Uint32 agora) {
     // O NOME E O SELO DE CRIADOR (o servidor decide; ver rec_selo_pessoa): o
     // nome e cortado para o selo caber ao lado.
     { float sw = rec_selo_pessoa_largura(perf.a.selo);
-      TxtLinha t = txt_linha_corta(TXT_TITULO2, perf.a.nome, 246, 246, 250, 255, sw > 0.0f ? lw - sw - 12.0f : lw);
+      TxtLinha t = txt_linha_corta_cru(TXT_TITULO2, perf.a.nome, 246, 246, 250, 255, sw > 0.0f ? lw - sw - 12.0f : lw);
       txt_desenhar_alpha(t, lx, y, a);
       if (sw > 0.0f) rec_selo_pessoa(lx + (float)t.w + 12.0f, y + ((float)t.h - BADGE_H) * 0.5f, perf.a.selo, a);
       y += (float)t.h + 6.0f; }

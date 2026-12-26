@@ -193,7 +193,7 @@
   0,                /* sincronia da miniatura: 0 s (a documentacao: nada automatico) */
   0,                /* ao sair do player: a home, minimizando na ilha (com o relogio) */
   0,                /* perguntar o que achou nos creditos: LIGADO (V_LIGA: 0 = Ligado) */
-  2,                /* espera pelos add-ons: 5 s (#221; indice 2 da lista do #202) */
+  0,                /* espera pelos add-ons: instantaneo (inicio.h) */
   0,                /* ver o registro na tela: acao */
   0,                /* medidor de desempenho: DESLIGADO (V_MEDIDOR: 0 = Desligado) */
   0,                /* guia de uso: acao */
@@ -459,7 +459,7 @@
   0, // -arenaLembretes: action row (game reminders sheet)
   1, // arenaAlertasLocal: 0 = Off, 1 = Followed teams, 2 = All live
   0, // lmDesignLocal: 0 = V1 Classic (default), 1 = V2 Studio
-  1, // lmSkinLocal: 0 = Default, 1 = Vinyl, 2 = Poster
+  1, // lmSkinLocal: 0 = Default, 1 = Vinyl, 2 = Poster, 3 = Tape deck, 4 = Hardware
   1, // lmVinilLocal: 1 = Aurora green (0..15)
   0, // lmCoresCapaLocal: 0 = On (V_LIGA 0)
   1, // lmAutoplayEstiloLocal: 0 = Familiar, 1 = Discovery
@@ -468,5 +468,21 @@
   1, // arenaTodasLigasLocal: Off (V_LIGA 1: favourites first, lighter on Globe box)
   0, // -arenaApiSports: action row (per-device key in arena-apisports-key.txt)
   1, // sairCanalLocal: 1 = Ask (never chosen: the first exit shows the original PiP card; pip-modo.txt migrates)
-  3, // sairLegacyTubeLocal: 3 = Stop (Back closes the video, as before)
+  0, // sairLegacyTubeLocal: 0 = Mini player (Back keeps the video in the corner)
   2, // sairLegacyMusicLocal: 2 = Stop (leaving the app pauses the music, as before)
+  0, // celModoLocal: 0 = Quick code (fixed port + 4-digit PIN), 1 = one-time link, 2 = off
+  0, // celPareadosLocal: 0 = On (V_LIGA 0): paired phones can type
+  0, // celPortaLocal: 0 = 8090
+  0, // lmEstiloLetraLocal: 0 = Classic, 1 = Rise and glow, 2 = Word lift
+  1, // lmTraduzirLocal: Off (V_LIGA 1)
+  1, // lmTrocarTradLocal: Off (V_LIGA 1)
+  0, // lmMaquinaLocal: 0 = Cassette deck, 1 = Reel-to-reel, 2 = Turntable, 3 = Boombox
+  1, // lmSomMecLocal: Off (V_LIGA 1)
+  1, // lmSomMecVolLocal: 1 = 50% (25/50/75/100)
+  0, // -iptvOrg: action row (iptv-org free channel lists picker)
+  1, // dvrEspacoLocal: 1 = 5 GB (0 = 2 GB, 2 = 10 GB, 3 = 20 GB)
+  2, // dvrMargemLocal: 2 = 2 min (0 = none, 1 = 1 min, 3 = 5 min, 4 = 10 min)
+  0, // -dvrGravacoes: action row (the recordings list, dvrui.h)
+  0, // -lmAddons: action row (the music add-ons page, lmaddontela.h)
+  0, // -outraEstavel: action row (the original Nuvio Legacy app, outraver.h)
+  0, // -outraNamer: action row (Namer's prebuild app, outraver.h)

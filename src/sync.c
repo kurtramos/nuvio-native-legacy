@@ -19,6 +19,8 @@ void servidores_esquecer_todos(void);   // servidores.c: wipe every profile's to
 #include "xtream.h"
 #include "iptvfontes.h"
 #include "legasync.h"
+#include "lmaddon.h"
+#include "lmstudio_lib.h"
 #include "m3u.h"
 #include "colecoes.h"
 #include "colfileiras.h"
@@ -2407,6 +2409,8 @@ void sync_esquecer_usuario(void) {
   ajustesTemLocal = 0;
   // Reject old worker publications before any private cache is purged.
   perfis_invalidar_sessao();
+  // A LEGASYNC PRIMEIRO, antes de qualquer arquivo sair do disco (legasync.h).
+  legasync_esquecer();
   cat_historico_contexto("", 0);
   // A ordem importa pouco, mas o CONJUNTO nao: cada linha aqui corresponde a
   // uma coisa que sobrevivia ao logout.
@@ -2502,6 +2506,10 @@ void sync_esquecer_usuario(void) {
   /* Credentials and caches of every native account/profile were removed. */   // mesma razao: usuario e senha sao a assinatura de quem saiu
   guia_fonte_esquecer("st"); guia_fonte_esquecer("xt");
   servidores_esquecer_todos();   // personal-server tokens of every profile on this TV
+  // A LegacyMusic: o link de um addon pode levar a chave de quem saiu, e "Meu
+  // servidor" guarda o usuario e a senha dele.
+  lmaddon_esquecer_todos();
+  lmstudio_lib_servidor_esquecer();
   trakt_esquecer();
   // Os ajustes por perfil guardados nesta TV (e as pendencias deles) sao da
   // conta que saiu: a proxima conta nao parte deles.

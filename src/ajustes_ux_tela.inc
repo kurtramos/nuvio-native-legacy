@@ -34,8 +34,10 @@ static const Item TELA[] = {
     // Nuvio Legacy+ step 3: o som da LegacyMusic e do LegacyTube (som.h) e o
     // Equalizador (eqtela.h). Tambem no hub Legacy+.
     ROT("LegacyMusic"),
-      OPC(AJ_LM_DESIGN), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
+      OPC(AJ_LM_DESIGN), OPC(AJ_LM_ADDONS), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
       OPC(AJ_LM_AUTOPLAY_ESTILO), OPC(AJ_LM_ROMANIZAR),
+      OPC(AJ_LM_ESTILO_LETRA), OPC(AJ_LM_TRADUZIR), OPC(AJ_LM_TROCAR_TRAD), OPC(AJ_LM_MAQUINA),
+      OPC(AJ_LM_SOM_MEC), OPC(AJ_LM_SOM_MEC_VOL),
       OPC(AJ_LM_QUALIDADE), OPC(AJ_LM_ENTRE), OPC(AJ_LM_NORMALIZAR), OPC(AJ_LM_PULAR_SILENCIO),
       OPC(AJ_LM_VELOCIDADE), OPC(AJ_LM_TIMER), OPC(AJ_LM_LETRAS), OPC(AJ_LM_RADIO_FIM), OPC(AJ_EQ), OPC(AJ_SAIR_LM),
     // Nuvio Legacy+ step 3: o player do LegacyTube (ltmenu.h) e o reforco de
@@ -177,7 +179,7 @@ static const Item TELA[] = {
       OPC(AJ_IPTV_ORDEM), OPC(AJ_IPTV_CONTA), OPC(AJ_IPTV_NOME), OPC(AJ_IPTV_ATIVA),
       OPC(AJ_IPTV_LISTA_STALKER), OPC(AJ_IPTV_ADD_STALKER),
       OPC(AJ_IPTV_LISTA_XTREAM), OPC(AJ_IPTV_ADD_XTREAM),
-      OPC(AJ_IPTV_LISTA_M3U), OPC(AJ_IPTV_ADD_M3U),
+      OPC(AJ_IPTV_LISTA_M3U), OPC(AJ_IPTV_ADD_M3U), OPC(AJ_IPTVORG),
       OPC(AJ_IPTV_REMOVER), OPC(AJ_IPTV_ACOES), OPC(AJ_IPTV_EXCLUIR),
       OPC(AJ_XTREAM_SERVIDOR), OPC(AJ_XTREAM_USUARIO), OPC(AJ_XTREAM_SENHA),
       OPC(AJ_XTREAM_CONTA), OPC(AJ_XTREAM_CONEXOES), OPC(AJ_XTREAM_LIMPAR), OPC(AJ_STALKER_PORTAL),
@@ -189,6 +191,9 @@ static const Item TELA[] = {
       OPC(AJ_URL_LISTA), OPC(AJ_URL_M3U_ADD), OPC(AJ_URL_XMLTV_ADD), OPC(AJ_URL_REM),
       OPC(AJ_LIVETV_SUGERIR), OPC(AJ_LEGASYNC_LIVETV), OPC(AJ_LEGASYNC_DRIVE), OPC(AJ_YT_CONTA), OPC(AJ_LEGASYNC_AGORA),
       OPC(AJ_SAIR_CANAL),   // mini player (sairmodo.h); tambem no hub Legacy+
+    // DVR (nosso, pre-2.1; dvr.h): a lista e o espaco. Tambem no hub Legacy+.
+    ROT("Gravações"),
+      OPC(AJ_DVR_GRAVACOES), OPC(AJ_DVR_ESPACO), OPC(AJ_DVR_MARGEM),
     ROT("Se o canal não abre"),
       OPC(AJ_LIVETV_DIAG), OPC(AJ_LIVETV_FONTES), OPC(AJ_LIVETV_RES), OPC(AJ_LIVETV_ESPERA),
     MAIS(),
@@ -329,6 +334,10 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     ROT("Transmissão"),
       OPC(AJ_CAST_RECEBER), OPC(AJ_CAST_PERGUNTAR), OPC(AJ_CAST_PARES), OPC(AJ_CAST_NOME),
 #endif
+    // Digitar pelo celular (celular.h): codigo rapido, link de uso unico,
+    // celulares pareados. Tambem no hub Legacy+.
+    ROT("Digitar pelo celular"),
+      OPC(AJ_CEL_MODO), OPC(AJ_CEL_PAREADOS), OPC(AJ_CEL_PORTA),
     MAIS(),
     ROT("Memória"), OPC(AJ_TEX_MB),
 
@@ -345,7 +354,8 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     ROT("Sincronização e contas"),
       OPC(AJ_LEGASYNC_LIVETV), OPC(AJ_LEGASYNC_AGORA), OPC(AJ_LEGASYNC_DRIVE), OPC(AJ_YT_CONTA), OPC(AJ_NUVIO_CODIGO),
     ROT("TV ao vivo"),
-      OPC(AJ_LIVETV_FONTES), OPC(AJ_LIVETV_ADDONS), OPC(AJ_LIVETV_CONTAS_IR), OPC(AJ_LIVETV_DIAG), OPC(AJ_SAIR_CANAL),
+      OPC(AJ_LIVETV_FONTES), OPC(AJ_LIVETV_ADDONS), OPC(AJ_LIVETV_CONTAS_IR), OPC(AJ_IPTVORG), OPC(AJ_LIVETV_DIAG), OPC(AJ_SAIR_CANAL),
+      OPC(AJ_DVR_GRAVACOES), OPC(AJ_DVR_ESPACO), OPC(AJ_DVR_MARGEM),   // DVR (nosso, pre-2.1)
 #ifdef NV_ANDROID
     // O passo do avanco mora na aba LegacyTube (vale para todo video do player).
     // Depois dele, os blocos do passo 3 (ROTH: rotulos na lista, nao abas):
@@ -362,8 +372,10 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     // O som da LegacyMusic (mockup "LegacyMusic · Sound") e o Equalizador, que
     // tambem vale para o LegacyTube e os filmes ("Usar em").
     ROT("LegacyMusic"), OPC(AJ_LM_PAIS),
-      OPC(AJ_LM_DESIGN), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
+      OPC(AJ_LM_DESIGN), OPC(AJ_LM_ADDONS), OPC(AJ_LM_SKIN), OPC(AJ_LM_VINIL), OPC(AJ_LM_CORES_CAPA),
       OPC(AJ_LM_AUTOPLAY_ESTILO), OPC(AJ_LM_ROMANIZAR),
+      OPC(AJ_LM_ESTILO_LETRA), OPC(AJ_LM_TRADUZIR), OPC(AJ_LM_TROCAR_TRAD), OPC(AJ_LM_MAQUINA),
+      OPC(AJ_LM_SOM_MEC), OPC(AJ_LM_SOM_MEC_VOL),
       OPC(AJ_LM_QUALIDADE), OPC(AJ_LM_ENTRE), OPC(AJ_LM_NORMALIZAR), OPC(AJ_LM_PULAR_SILENCIO),
       OPC(AJ_LM_VELOCIDADE), OPC(AJ_LM_TIMER), OPC(AJ_LM_LETRAS), OPC(AJ_LM_RADIO_FIM), OPC(AJ_EQ), OPC(AJ_SAIR_LM),
 #else
@@ -384,7 +396,12 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
 #else
     ROT("Transmissão"), OPC(AJ_TRANSMISSAO_BREVE),
 #endif
+    ROT("Digitar pelo celular"),
+      OPC(AJ_CEL_MODO), OPC(AJ_CEL_PAREADOS), OPC(AJ_CEL_PORTA),
     ROT("Atualizações"), OPC(AJ_ATUALIZAR_BETA), OPC(AJ_VERSAO_I),
+#ifdef NV_ANDROID
+      OPC(AJ_OV_ESTAVEL), OPC(AJ_OV_NAMER),
+#endif
 
   SEC("Sobre e ajuda", "Guia de uso, versão, atualização e registros", "aj_info"),
     OPC(AJ_GUIA),
@@ -393,6 +410,9 @@ OPC(AJ_RESOLUCAO), OPC(AJ_GPU_EFEITOS), OPC(AJ_AMPLIAR_UI), OPC(AJ_AMPLIACAO_ALG
     OPC(AJ_AVISO_LEGAL),
     OPC(AJ_LM_LICENCAS),
     ROTS("App", ""), OPC(AJ_VERSAO_I), OPC(AJ_ATUALIZAR), OPC(AJ_ATUALIZAR_BETA), OPC(AJ_UPDATE_NOTIFICATIONS),
+#ifdef NV_ANDROID
+    ROTS("Outras versões do Nuvio", ""), OPC(AJ_OV_ESTAVEL), OPC(AJ_OV_NAMER),
+#endif
     ROTS("Registro", "para quem faz o app"),
       OPC(AJ_VER_REGISTRO), OPC(AJ_ENVIAR_LOG), OPC(AJ_ENVIO_AUTO), OPC(AJ_LOG_REDE),
 #ifdef NV_ANDROID

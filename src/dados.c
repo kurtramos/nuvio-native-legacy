@@ -5,6 +5,7 @@
 #include "app_id.h"
 #include "dados.h"
 #include "androidcache.h"
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -616,6 +617,36 @@ int dados_apagar(const char *nome) {
   sujo = 1;
 #endif
   return 1;
+}
+
+static int apagarPrefixoEm(const char *pasta, const char *prefixo) {
+  int total = 0;
+  // Apagar no meio de um readdir pode pular um vizinho: repete ate nao sobrar.
+  for (int volta = 0, n = 1; n && volta < 8; volta++) {
+    DIR *d = pasta[0] ? opendir(pasta) : NULL;
+    struct dirent *e;
+    n = 0;
+    while (d && (e = readdir(d))) {
+      char nome[256];
+      if (strncmp(e->d_name, prefixo, strlen(prefixo))) continue;
+      snprintf(nome, sizeof nome, "%s", e->d_name);
+      n += dados_apagar(nome) != 0;
+    }
+    if (d) closedir(d);
+    total += n;
+  }
+  return total;
+}
+int dados_apagar_prefixo(const char *prefixo) {
+  int total;
+  if (!prefixo || !prefixo[0]) return 0;
+  total = apagarPrefixoEm(dir, prefixo);
+#ifdef NV_ANDROID
+  // No Android o que o app sabe refazer mora noutra pasta (androidcache.h), e so olhar a
+  // primeira deixava la os canais de quem saiu.
+  total += apagarPrefixoEm(nv_android_cache_dir(), prefixo);
+#endif
+  return total;
 }
 
 void dados_uuid(char *dst, unsigned tam) {

@@ -110,7 +110,7 @@ static void *fioLetra(void *a) {
     free(r);
   }
   // A legenda do YouTube (com tempo) e, por ultimo, a letra simples do LRCLIB.
-  if (!achou && (p->fontes & F_YT) && strncmp(p->id, "loc:", 4) && strncmp(p->id, "sub:", 4))
+  if (!achou && (p->fontes & F_YT) && strncmp(p->id, "loc:", 4) && strncmp(p->id, "sub:", 4) && strncmp(p->id, "adn:", 4))
     achou = letraYoutube(p->id, &le, &respondeu);
   if (!achou && simplesObj) achou = lmletra_ler_fontes(simplesObj, NULL, &le, 0, 1);
   free(simplesObj);
@@ -230,4 +230,245 @@ const LmLetra *lmletra_de(const char *id) {
   if (e && e->estado == LML_PRONTA && e->letra.n > 0) l = &e->letra;
   pthread_mutex_unlock(&trava);
   return l;
+}
+
+// --- Traducao da letra (Studio 2) -----------------------------------------------
+// Uma entrada por musica e idioma; mesma trava da letra. O fio da rede deixa o
+// resultado em `chegou*` e o fio da tela aplica (como a letra acima).
+enum { TR_NADA = 0, TR_BUSCANDO, TR_PRONTA, TR_MESMO, TR_ERRO };
+
+typedef struct {
+  char id[24], tl[12];
+  int estado, ger;
+  Uint32 quando;
+  unsigned uso;
+  int n;              // linhas da letra
+  int *off;           // por linha: comeco em `texto`, -1 sem traducao
+  char *texto;
+  int chegouEstado, chegouN;
+  int *chegouOff;
+  char *chegouTexto;
+} TradEntrada;
+
+static TradEntrada tradCache[LML_CACHE];
+static int tradGeracao;
+
+typedef struct {
+  char id[24], tl[12];
+  int ger, nLinhas, nCheias;
+  int *idx;           // nCheias: a linha da letra de cada uma enviada
+  char *junto;        // as linhas cheias, separadas por '\n'
+} TradPedido;
+
+static void tradLiberar(TradEntrada *e) {
+  free(e->off); free(e->texto); free(e->chegouOff); free(e->chegouTexto);
+  e->off = e->chegouOff = NULL; e->texto = e->chegouTexto = NULL;
+  e->n = e->chegouN = 0; e->chegouEstado = 0;
+}
+
+static TradEntrada *tradAchar(const char *id, const char *tl) {
+  for (int i = 0; i < LML_CACHE; i++) {
+    TradEntrada *e = &tradCache[i];
+    if (!e->id[0] || strcmp(e->id, id) || strcmp(e->tl, tl)) continue;
+    if (e->chegouEstado) {
+      free(e->off); free(e->texto);
+      e->off = e->chegouOff; e->texto = e->chegouTexto; e->n = e->chegouN;
+      e->chegouOff = NULL; e->chegouTexto = NULL; e->chegouN = 0;
+      e->estado = e->chegouEstado;
+      e->chegouEstado = 0;
+    }
+    return e;
+  }
+  return NULL;
+}
+
+// Mesmo idioma? Compara o codigo base ("pt" de "pt-BR", "zh" de "zh-CN").
+static int mesmoIdioma(const char *a, const char *b) {
+  size_t i = 0;
+  if (!a[0] || !b[0]) return 0;
+  for (; a[i] && b[i] && a[i] != '-' && b[i] != '-'; i++) {
+    char x = a[i] >= 'A' && a[i] <= 'Z' ? (char)(a[i] + 32) : a[i];
+    char y = b[i] >= 'A' && b[i] <= 'Z' ? (char)(b[i] + 32) : b[i];
+    if (x != y) return 0;
+  }
+  return (!a[i] || a[i] == '-') && (!b[i] || b[i] == '-');
+}
+
+static void *fioTraduz(void *a) {
+  TradPedido *p = a;
+  const char *cab[] = { LML_UA, "Accept: application/json", NULL };
+  size_t lenJunto = strlen(p->junto);
+  // A saida: todas as linhas traduzidas, cada uma terminada em NUL.
+  size_t capSai = lenJunto * 4 + 64, usadoSai = 0;
+  char *sai = malloc(capSai), *res = malloc(capSai), *url = NULL, *enc = NULL;
+  int *offCheia = calloc((size_t)(p->nCheias > 0 ? p->nCheias : 1), sizeof(int));
+  int feitas = 0, estado = TR_ERRO, blocos = 0;
+  char idioma[16] = "";
+  const char *ini = p->junto;
+  if (!sai || !res || !offCheia) goto fim;
+  while (feitas < p->nCheias && *ini) {
+    // O bloco: linhas inteiras ate LML_TRAD_BLOCO bytes (uma linha maior vai sozinha).
+    const char *q = ini, *fimB = ini;
+    int nB = 0;
+    char *r, *dst;
+    size_t tamB;
+    for (;;) {
+      const char *nl = strchr(q, '\n');
+      const char *fimLinha = nl ? nl : q + strlen(q);
+      if (nB > 0 && (size_t)(fimLinha - ini) > LML_TRAD_BLOCO) break;
+      fimB = fimLinha; nB++;
+      if (!nl) break;
+      q = nl + 1;
+    }
+    tamB = (size_t)(fimB - ini);
+    free(enc); free(url);
+    enc = malloc(tamB * 3 + 16);
+    url = malloc(tamB * 3 + 176);
+    if (!enc || !url) goto fim;
+    { char *bloco = malloc(tamB + 1);
+      if (!bloco) goto fim;
+      memcpy(bloco, ini, tamB); bloco[tamB] = 0;
+      lmletra_url_cod(bloco, enc, tamB * 3 + 16);
+      free(bloco); }
+    snprintf(url, tamB * 3 + 176, "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=%s&dt=t&q=%s",
+             p->tl, enc);
+    r = rede_baixar_com(url, 10, cab);
+    blocos++;
+    if (!r) goto fim;
+    if (!lmletra_trad_json(r, res, capSai, blocos == 1 ? idioma : NULL, blocos == 1 ? sizeof idioma : 0)) { free(r); goto fim; }
+    free(r);
+    if (blocos == 1 && mesmoIdioma(idioma, p->tl)) { estado = TR_MESMO; goto fim; }
+    // Separa por '\n': uma traduzida por linha enviada.
+    dst = res;
+    for (int k = 0; k < nB; k++) {
+      char *nl = strchr(dst, '\n');
+      size_t L;
+      if (!nl && k + 1 < nB) goto fim;   // o servico juntou linhas: fica sem traducao
+      L = nl ? (size_t)(nl - dst) : strlen(dst);
+      while (L > 0 && (dst[L - 1] == '\r' || dst[L - 1] == ' ')) L--;
+      if (usadoSai + L + 1 > capSai) goto fim;
+      offCheia[feitas + k] = (int)usadoSai;
+      memcpy(sai + usadoSai, dst, L); sai[usadoSai + L] = 0; usadoSai += L + 1;
+      dst = nl ? nl + 1 : dst + strlen(dst);
+    }
+    feitas += nB;
+    ini = *fimB == '\n' ? fimB + 1 : fimB;
+  }
+  if (feitas == p->nCheias) estado = TR_PRONTA;
+fim:
+  printf("[legacymusic] traducao %s: %s (%d de %d linha(s), %d bloco(s))\n", p->id,
+         estado == TR_PRONTA ? "pronta" : estado == TR_MESMO ? "mesmo idioma" : "falhou", feitas, p->nCheias, blocos);
+  fflush(stdout);
+  pthread_mutex_lock(&trava);
+  { int guardou = 0;
+    for (int i = 0; i < LML_CACHE; i++) {
+      TradEntrada *e = &tradCache[i];
+      if (e->ger != p->ger || strcmp(e->id, p->id) || e->estado != TR_BUSCANDO) continue;
+      free(e->chegouOff); free(e->chegouTexto);
+      e->chegouOff = NULL; e->chegouTexto = NULL; e->chegouN = 0;
+      if (estado == TR_PRONTA) {
+        int *off = malloc(sizeof(int) * (size_t)(p->nLinhas > 0 ? p->nLinhas : 1));
+        if (off) {
+          for (int j = 0; j < p->nLinhas; j++) off[j] = -1;
+          for (int j = 0; j < p->nCheias; j++)
+            if (p->idx[j] >= 0 && p->idx[j] < p->nLinhas && sai[offCheia[j]]) off[p->idx[j]] = offCheia[j];
+          e->chegouOff = off; e->chegouTexto = sai; e->chegouN = p->nLinhas; sai = NULL;
+        } else estado = TR_ERRO;
+      }
+      e->chegouEstado = estado;
+      guardou = 1;
+      break;
+    }
+    (void)guardou; }
+  pthread_mutex_unlock(&trava);
+  free(sai); free(res); free(url); free(enc); free(offCheia);
+  free(p->idx); free(p->junto); free(p);
+  return NULL;
+}
+
+void lmletra_traduzir_pedir(const char *id, const char *tl) {
+  Entrada *le;
+  TradEntrada *e;
+  TradPedido *p;
+  pthread_t t;
+  Uint32 agora = SDL_GetTicks();
+  size_t tam = 0;
+  int nCheias = 0;
+  if (!id || !id[0] || !tl || !tl[0]) return;
+  pthread_mutex_lock(&trava);
+  le = achar(id);
+  if (!le || le->estado != LML_PRONTA || le->letra.n <= 0) { pthread_mutex_unlock(&trava); return; }
+  e = tradAchar(id, tl);
+  if (e && (e->estado != TR_ERRO || agora - e->quando < 60u * 1000u)) {
+    e->uso = ++relogio;
+    pthread_mutex_unlock(&trava);
+    return;
+  }
+  for (int i = 0; i < le->letra.n; i++) {
+    const char *s = le->letra.texto + le->letra.linhas[i].off;
+    if (s[0]) { tam += strlen(s) + 1; nCheias++; }
+  }
+  if (!nCheias) { pthread_mutex_unlock(&trava); return; }
+  if (!e) {   // a mais antiga que nao esta buscando da o lugar
+    for (int i = 0; i < LML_CACHE; i++) {
+      TradEntrada *c = &tradCache[i];
+      if (c->estado == TR_BUSCANDO) continue;
+      if (!e || !c->id[0] || (e->id[0] && c->uso < e->uso)) e = c;
+      if (!c->id[0]) break;
+    }
+    if (!e) { pthread_mutex_unlock(&trava); return; }
+    tradLiberar(e);
+    snprintf(e->id, sizeof e->id, "%s", id);
+    snprintf(e->tl, sizeof e->tl, "%s", tl);
+  }
+  p = calloc(1, sizeof *p);
+  if (p) { p->junto = malloc(tam + 1); p->idx = malloc(sizeof(int) * (size_t)nCheias); }
+  if (!p || !p->junto || !p->idx) {
+    if (p) { free(p->junto); free(p->idx); free(p); }
+    e->estado = TR_ERRO; e->quando = agora;
+    pthread_mutex_unlock(&trava);
+    return;
+  }
+  { size_t u = 0; int k = 0;
+    for (int i = 0; i < le->letra.n; i++) {
+      const char *s = le->letra.texto + le->letra.linhas[i].off;
+      size_t L = strlen(s);
+      if (!L) continue;
+      // Uma linha da letra nunca tem '\n'; por garantia vira espaco.
+      for (size_t j = 0; j < L; j++) p->junto[u + j] = (s[j] == '\n' || s[j] == '\r') ? ' ' : s[j];
+      u += L;
+      p->junto[u++] = '\n';
+      p->idx[k++] = i;
+    }
+    if (u > 0) u--;   // sem o '\n' do fim
+    p->junto[u] = 0; }
+  e->estado = TR_BUSCANDO;
+  e->ger = ++tradGeracao;
+  e->quando = agora;
+  e->uso = ++relogio;
+  snprintf(p->id, sizeof p->id, "%s", id);
+  snprintf(p->tl, sizeof p->tl, "%s", tl);
+  p->ger = e->ger;
+  p->nLinhas = le->letra.n;
+  p->nCheias = nCheias;
+  pthread_mutex_unlock(&trava);
+  if (pthread_create(&t, NULL, fioTraduz, p) != 0) {
+    free(p->junto); free(p->idx); free(p);
+    pthread_mutex_lock(&trava);
+    if ((e = tradAchar(id, tl)) && e->estado == TR_BUSCANDO) e->estado = TR_ERRO;
+    pthread_mutex_unlock(&trava);
+    return;
+  }
+  pthread_detach(t);
+}
+
+const char *lmletra_traducao(const char *id, const char *tl, int i) {
+  TradEntrada *e;
+  const char *s = NULL;
+  if (!id || !id[0] || !tl || i < 0) return NULL;
+  pthread_mutex_lock(&trava);
+  e = tradAchar(id, tl);
+  if (e && e->estado == TR_PRONTA && e->off && e->texto && i < e->n && e->off[i] >= 0) s = e->texto + e->off[i];
+  pthread_mutex_unlock(&trava);
+  return s;
 }

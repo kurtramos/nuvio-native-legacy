@@ -680,11 +680,11 @@ static void menuDesenhar(GfxRect area, float a0) {
     // Two complete title lines; no ellipsis. Reserve their height for every episode.
     if (vmTituloLarg!=m.w) {
       vmTituloLarg=m.w; vmTituloEscala=1;
-      while (txt_bloco(TXT_ILHA_NOME,vmCab,243,242,239,0,0,(m.w-68)/vmTituloEscala,28,0,0)>56)
+      while (txt_bloco_cru(TXT_ILHA_NOME,vmCab,243,242,239,0,0,(m.w-68)/vmTituloEscala,28,0,0)>56)
         vmTituloEscala*=.95f;
     }
     gfx_transformar(hx,m.y+26,vmTituloEscala,0,0);
-    txt_bloco(TXT_ILHA_NOME,vmCab,243,242,239,hx,m.y+26,(m.w-68)/vmTituloEscala,28,content,2);
+    txt_bloco_cru(TXT_ILHA_NOME,vmCab,243,242,239,hx,m.y+26,(m.w-68)/vmTituloEscala,28,content,2);
     gfx_sem_transformar();
     txt_desenhar_alpha(txt_linha(TXT_ILHA_APOIO,vmFoco<0?meta:i18n(meta),243,242,239,255),hx,m.y+86,.5f*content);
     for (int i=0;i<vmOpcoes();i++) {
@@ -693,7 +693,7 @@ static void menuDesenhar(GfxRect area, float a0) {
       line.x+=slide;
       ctx_menu_linha(line,vmLin[i].rot,vmLin[i].icone,vmFocoAnim[i],content*(vmFeito?.35f:1),1);
     }
-  } else ctx_menu_desenhar(m, vmCab, i18n(meta), vmFeito ? 0.8f : 0.5f, vmLin, vmOpcoes(), vmFocoAnim,
+  } else ctx_menu_desenhar(m, vmCab, vmModoTemp && !vmFeito ? meta : i18n(meta), vmFeito ? 0.8f : 0.5f, vmLin, vmOpcoes(), vmFocoAnim,
                     vmFeito ? 0.35f : 1.0f, a, vmAberto && !vmFeito ? ponteiroVmOpcao : NULL);
   if (comentarios.w > 0) {
     if (vmN && vmAcoes[vmN - 1] == VM_COMENT) {
@@ -1028,7 +1028,7 @@ static void linhaEp(int i, const CatItem *ci, float lx, float lw, float y, float
     snprintf(num, sizeof num, i18n("Episódio %d"), ep->episodio);
     plrui_kicker(num, tx, ty, 243, 242, 239, ra * 0.42f);
     ty += 22.0f;
-    { TxtLinha l = txt_linha_corta(TXT_ILHA_NOME, ep->nome[0] ? ep->nome : num, 243, 242, 239, sel ? 255 : 224, w);
+    { TxtLinha l = txt_linha_corta_cru(TXT_ILHA_NOME, ep->nome[0] ? ep->nome : num, 243, 242, 239, sel ? 255 : 224, w);
       txt_desenhar_alpha(l, tx, ty, ra); ty += (float)l.h + 6.0f; }
     desc_duracao_txt(ep->duracao, dur, sizeof dur);   // "45 min" -> forma do idioma da UI
     if (atual) {
