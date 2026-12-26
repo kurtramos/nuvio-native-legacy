@@ -152,11 +152,19 @@ static int vad_abrir_titulo(int position){
 
 /* --- folha «Fontes» ----------------------------------------------------------- */
 static float vad_folha_p,vad_folha_rola;
-static int vad_ordem_fontes(int *o){   /* as que tem filmes primeiro */
+/* As que tem filmes primeiro, como estavam quando a folha abriu: reordenar a cada
+ * addon que responde fazia as linhas trocarem de lugar sob o olho. So muda aberta se
+ * a lista de addons mudar. */
+static int vad_ordem_fontes(int *o){
+  static int fixa[VAD_FONTES_MAX],nf=-1;
   int n=0;VadFonte f;
-  for(int passe=0;passe<3;passe++)for(int i=0;i<vad_fontes_n();i++)
-    if(vad_fonte(i,&f)&&(f.estado==VAD_F_OK?0:f.estado==VAD_F_LENDO?1:2)==passe)o[n++]=i;
-  return n;
+  if(!vad_folha_aberta||nf!=vad_fontes_n()){
+    for(int passe=0;passe<3;passe++)for(int i=0;i<vad_fontes_n();i++)
+      if(vad_fonte(i,&f)&&(f.estado==VAD_F_OK?0:f.estado==VAD_F_LENDO?1:2)==passe)fixa[n++]=i;
+    nf=n;
+  }
+  memcpy(o,fixa,(size_t)nf*sizeof *o);
+  return nf;
 }
 static void vad_folha_fechar(void){vad_folha_aberta=0;focus=V21_ID_FONTES;nav=-1;vod_filter();}
 static void vad_folha_andar(int d){
@@ -180,7 +188,7 @@ static void vad_linha_fonte(int id,GfxRect r,const char *icone,const char *nome,
 }
 static void vad_folha(void){
   float alvo=vad_folha_aberta?1.0f:0.0f,passo=gv_dt*1000.0f/(v21_reduzido()?120.0f:220.0f);
-  vad_folha_p=alvo>vad_folha_p?fminf(1,vad_folha_p+passo):fmaxf(0,vad_folha_p-passo);
+  vad_folha_p=alvo>vad_folha_p?fminf(1,vad_folha_p+passo):alvo<vad_folha_p?fmaxf(0,vad_folha_p-passo):alvo;
   if(vad_folha_p<=0){vad_folha_rola=0;return;}
   float a=v21_reduzido()?vad_folha_p:anim_suave(vad_folha_p),og=gfx_opacidade_grupo;
   gd_cor((GfxRect){0,0,NV_TELA_W,NV_TELA_H},0,NV_C_BG_NEUTRAL,.5f*a);
@@ -244,6 +252,9 @@ static void vad_folha(void){
   }
   gfx_recorte_voltar(clip);
   foco_visto=1;
+  /* Aberta, a folha e dona do foco: g5ui_draw leva o foco que nao se registrou para o
+   * primeiro controle da pagina de tras, a cada quadro, e nenhuma linha acendia. */
+  if(vad_folha_aberta&&!v21_sem_alvo){num_focus=0;reg_focus(focus,p.x,p.y,p.w,p.h);}
   gfx_opacidade_grupo=og;
 }
 
@@ -375,7 +386,7 @@ static int vad_ativar(int id){
     return 0;
   }
   if(!vad_on()||!v21_e_catalogo(screen)||!strcmp(screen,"vod-kids"))return 0;
-  if(id==V21_ID_FONTES){vod_sidebar=0;vod_return_focus=vod_item_focus(vod_return_focus);vad_folha_aberta=1;focus=VAD_ID_SEG+vad_modo();nav=-1;return 1;}
+  if(id==V21_ID_FONTES){vod_sidebar=0;vod_return_focus=vod_item_focus(vod_return_focus);{int o[VAD_FONTES_MAX];vad_ordem_fontes(o);}vad_folha_aberta=1;focus=VAD_ID_SEG+vad_modo();nav=-1;return 1;}
   if(id>=VAD_CAT_ID&&id<VAD_CAT_ID+vad_listas_n()){
     VadLista l;if(!vad_lista(id-VAD_CAT_ID,0,&l))return 1;
     snprintf(catalog_group,sizeof catalog_group,"%s",l.chave);
