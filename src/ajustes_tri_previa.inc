@@ -883,18 +883,35 @@ static void pvN1Botoes(void) {
   static const char *const IC[4] = { "aj_captions", "aj_skip-forward", "aj_bookmark", "aj_play" };
   int i;
   pvGradCena(PV_N1R, 0, PV_HEX(30, 34, 48, 1), PV_HEX(10, 12, 17, 1));
-  gfx_cor((GfxRect){ 96, 52, 132, 440 }, 0.20f, 0.955f, 0.945f, 0.92f, 1);
-  gfx_anel((GfxRect){ 116, 148, 92, 92 }, 0.5f, 2, 0, 0, 0, 0.22f);
-  gfx_anel((GfxRect){ 142, 174, 40, 40 }, 0.5f, 2, 0, 0, 0, 0.22f);
-  for (i = 0; i < 9; i++) gfx_anel((GfxRect){ 114.0f + 36.0f * (i % 3), 268.0f + 40.0f * (i / 3), 24, 24 }, 0.5f, 2, 0, 0, 0, 0.22f);
+  { char p[1100];
+    gfx_arte_caminho("controles/globe.png", p, sizeof p);
+    ajImg(p, (GfxRect){ 101, 52, 122, 440 }, 0, 1); }
   for (i = 0; i < 4; i++) {
     float r = COR[i][0] / 255.0f, g = COR[i][1] / 255.0f, b = COR[i][2] / 255.0f, y = 70 + 84.0f * i;
-    gfx_cor((GfxRect){ 110.0f + 27.0f * i, 100, 22, 22 }, 0.5f, r, g, b, 1);
     gfx_cor((GfxRect){ 300, y, 484, 66 }, 16.0f / 66, 1, 1, 1, 0.09f);
     gfx_cor((GfxRect){ 322, y + 20, 26, 26 }, 0.5f, r, g, b, 1);
     gfx_icone((GfxRect){ 368, y + 21, 24, 24 }, IC[i], 1, 1, 1, 0.92f);
     pvT3(TXT_VOD_22M, i18n(N[i]), 243, 242, 239, 410, y + 18, 356, 1);
   }
+}
+// Sons ao navegar: o destaque anda e faz som; o nome do som (ou o volume) embaixo.
+static void pvN1Som(int som) {
+  static const char *const A[3] = { "past-lives-poster", "dune-part-two-poster", "arrival-poster" };
+  int i;
+  pvGradCena(PV_N1R, 0, PV_HEX(30, 34, 48, 1), PV_HEX(10, 12, 17, 1));
+  for (i = 0; i < 3; i++) {
+    GfxRect r = { 178 + 164.0f * i, 96, 140, 210 };
+    if (i == 1) { r.x -= 8; r.y -= 12; r.w += 16; r.h += 24; }
+    pvImg(A[i], r, 14, i == 1 ? 1 : 0.55f);
+    if (i == 1) gfx_anel_fora(r, 14.0f / r.h, 4, 4, 1, 1, 1, 0.95f);
+  }
+  for (i = 0; som && i < 3; i++) {
+    float d = 210 + 74.0f * i;
+    gfx_anel((GfxRect){ 412 - d * 0.5f, 201 - d * 0.5f, d, d }, 0.5f, 3, 1, 1, 1, 0.42f - 0.12f * i);
+  }
+  gfx_cor((GfxRect){ 212, 392, 400, 72 }, 0.5f, 1, 1, 1, 0.12f);
+  gfx_icone((GfxRect){ 240, 414, 28, 28 }, som ? "aj_volume-2" : "aj_volume-x", 1, 1, 1, 0.95f);
+  pvT3(TXT_VOD_22M, pvE->val, 243, 242, 239, 286, 413, 300, 1);
 }
 // Para baixo duas vezes: as fileiras por cima do video, ou so o video.
 static void pvN1Depois(int abre) {
@@ -1001,6 +1018,7 @@ static void pvPintar(const PvEst *e) {
     case PV_A_BOOST: pvN1Boost(); break;
     case PV_A_BOTOES: pvN1Botoes(); break;
     case PV_A_DEPOIS: pvN1Depois(e->liga != 0); break;
+    case PV_A_SOM: pvN1Som(e->liga != 0); break;
     case PV_A_SENSE: pvN1Sense(); break;
     case PV_A_MATERIAL: pvN1Material(e->liga); break;
     case PV_A_TELA: {   // as tres telas da vitrine de Reproducao
@@ -1011,7 +1029,7 @@ static void pvPintar(const PvEst *e) {
     default: pvFundoNoite(0); break;
   }
   if ((e->pg == 0 || e->H > PV_H21) && !pvSemSelo && e->H >= PV_H21)
-    pvN1Selo(i18n(e->tipo == PV_A_DIAGNOSTICO || (e->tipo >= PV_A_BOOST && e->tipo <= PV_A_DEPOIS) || (e->tipo == PV_A_ADDONS && addons_n() == 0) ? "Prévia · como funciona" : "Prévia · como está agora"));
+    pvN1Selo(i18n(e->tipo == PV_A_DIAGNOSTICO || (e->tipo >= PV_A_BOOST && e->tipo <= PV_A_SOM) || (e->tipo == PV_A_ADDONS && addons_n() == 0) ? "Prévia · como funciona" : "Prévia · como está agora"));
 }
 static unsigned pvMistura(unsigned h, const char *s) {
   while (s && *s) h = (h ^ (unsigned char)*s++) * 16777619u;

@@ -8,7 +8,7 @@
 enum { PV_NADA = 0, PV_FLUXO, PV_LISTA, PV_FILEIRA, PV_FOTO, PV_FOTO2, PV_FITA, PV_LEGENDA, PV_TRES, PV_CORES,
        PV_PLACAR, PV_REMOVER, PV_LATERAL, PV_PERFIS, PV_VIDRO, PV_GRANDE, PV_PAGINA, PV_NOTAS, PV_AVISO, PV_TRAVA,
        PV_N21, PV_A_PAUSA, PV_A_LEGENDA, PV_A_ADDONS, PV_A_GUIA, PV_A_FILEIRAS, PV_A_CORES, PV_A_NOTAS, PV_A_CARTAZ,
-       PV_A_PERFIS, PV_A_DIAGNOSTICO, PV_A_SENSE, PV_A_TELA, PV_A_MATERIAL, PV_A_BOOST, PV_A_BOTOES, PV_A_DEPOIS };
+       PV_A_PERFIS, PV_A_DIAGNOSTICO, PV_A_SENSE, PV_A_TELA, PV_A_MATERIAL, PV_A_BOOST, PV_A_BOTOES, PV_A_DEPOIS, PV_A_SOM };
 enum { PVF_ONDA = 1, PVF_AZUL = 2, PVF_HDSD = 4, PVF_MUDO = 8, PVF_THUMB = 16, PVF_BAIXO = 32, PVF_VISTO = 64,
        PVF_PROG = 128, PVF_OCULTO = 256, PVF_ZOOM = 512, PVF_TROFEU = 1024, PVF_MENOR = 2048 };
 typedef struct {
@@ -730,6 +730,8 @@ static const struct { short op; unsigned char pg; const char *ic; } PG_OP[] = {
   { AJ_SESSAO_SALA, 95, "aj_sliders-horizontal" },
   { AJ_BOOST, 96, "aj_gauge" },
   { AJ_BOTOES, 97, "aj_gamepad-2" },
+  { AJ_SOM_NAV, 97, "aj_volume-2" },
+  { AJ_SOM_NAV_VOL, 97, "aj_volume-1" },
   { AJ_BAIXO_DEPOIS, 10, "aj_panels-top-left" },
   { AJ_RESOLUCAO, 96, "aj_tv" },
   { AJ_GPU_EFEITOS, 96, "aj_sliders-horizontal" },

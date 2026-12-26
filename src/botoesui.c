@@ -11,6 +11,8 @@
 #include "idioma.h"
 #include "layout.h"
 #include "perfiltv.h"
+#include "perfis.h"
+#include "pessoas.h"
 #include "ponteiro.h"
 #include "teclavoltar.h"
 #include "tex_cache.h"
@@ -37,12 +39,14 @@ static float laEsc(void) { return cel() ? escala_min(1.75f) : 1.0f; }
 #define TOQUE_MIN 132.0f
 static float U = 1.5f;
 enum { F_FECHADO = 0, F_LISTA, F_REMOTO, F_CONFERE, F_TRABALHO, F_REPOR };
-enum { I_VOLTAR = 1, I_CONFERE, I_REPOR, I_MUDAR, I_SO_TECLA, I_SO_ESTE, I_TODOS, I_CANCELAR, I_PROPRIO, I_BASICO, I_CURTO, I_LONGO,
+enum { I_VOLTAR = 1, I_CONFERE, I_REPOR, I_MUDAR, I_SO_TECLA, I_SO_ESTE, I_TODOS, I_CANCELAR, I_PROPRIO, I_BASICO, I_CURTO, I_LONGO, I_BAIXO,
        I_ABA = 20, I_REM = 30, I_IGUAL = 50, I_ACAO = 70, I_LINHA = 120 };
 static int fase, foco, volta;        // volta = the page the reset question came from
 static int sel, ctx, tecla, segurar; // the remote, the place, the button and press/hold being looked at
 static int usado = -1, provaRem = -1, provaTecla;
 static float rol, rolMax;
+static Uint32 okEm;                 // OK went down on a button of the list: hold = back to its default
+static char marcaTv[8];             // the maker of the TV on the HDMI cable, "SNY"
 #define PK_PARADO 0
 #define PK_ITENS 110
 #include "paginakit.inc"
@@ -74,12 +78,29 @@ void botoesui_usado(const char *nome) { int i = bt_ver(nome, 0); if (i >= 0) usa
 void botoesui_tecla(const char *nome, int k) { int i = bt_ver(nome, k); if (i >= 0) { usado = provaRem = i; provaTecla = bt_grupo(k); } }
 
 static int globo(int i) { const BtRemoto *r = bt_remoto(i); return r && !strcmp(r->nome, "B07A"); }
+void botoesui_tv(const char *m) { snprintf(marcaTv, sizeof marcaTv, "%s", m ? m : ""); }
+static const char *marcaNome(void) {
+  static const char *const M[][2] = { { "SNY", "Sony" }, { "TCL", "TCL" }, { "SAM", "Samsung" }, { "GSM", "LG" }, { "LGE", "LG" }, { "PHL", "Philips" }, { "SHP", "Sharp" }, { "MEI", "Panasonic" }, { "TSB", "Toshiba" }, { "HIS", "Hisense" }, { "HEC", "Hisense" }, { "XMD", "Xiaomi" }, { "SKY", "Skyworth" }, { "HAI", "Haier" } };
+  for (size_t i = 0; i < sizeof M / sizeof *M; i++) if (!strcmp(M[i][0], marcaTv)) return M[i][1];
+  return NULL;
+}
+static int hdmi(int i) { const BtRemoto *r = bt_remoto(i); return r && strstr(r->nome, "cec"); }
+static int virtualDe(int i) { const BtRemoto *r = bt_remoto(i); return r && !strcmp(r->nome, "Virtual"); }
+// Keys sent by an app (a phone, a computer) are no remote in the hand: they only show
+// while that is what is being used, or when somebody gave them jobs.
+static int aparece(int i) { return bt_n() == 1 || !virtualDe(i) || usado == i || bt_mudados(i, 0) > 0; }
 static int teclado(const char *n) { return strstr(n, "eyboard") || strstr(n, "Composite"); }
 static const char *nomeDe(int i) {
   const BtRemoto *r = bt_remoto(i);
   if (!r) return "";
   if (globo(i)) return i18n("Controle da Globe");
-  if (strstr(r->nome, "cec")) return i18n("Controle da TV, pelo HDMI");
+  if (hdmi(i)) {
+    static char t[64];
+    const char *m = marcaNome();
+    if (!m) return i18n("Controle da TV, pelo HDMI");
+    snprintf(t, sizeof t, i18n("Controle da TV %s"), m);
+    return t;
+  }
   if (!strcmp(r->nome, "Virtual")) return i18n("Controle pelo celular");
   if (teclado(r->nome)) return i18n("Mini teclado");
   return r->nome;
@@ -91,14 +112,14 @@ static const char *mudadosTxt(int n, char *d, size_t t) {
   return d;
 }
 static void irPara(int f, int alvo) { fase = f; foco = alvo; rol = 0.0f; }
-void botoesui_abrir(void) { sel = usado >= 0 ? usado : 0; ctx = BT_PLAYER; provaRem = -1; irPara(F_LISTA, bt_n() ? I_REM + sel : I_CONFERE); }
+void botoesui_abrir(void) { sel = usado >= 0 ? usado : 0; okEm = 0; ctx = BT_PLAYER; provaRem = -1; irPara(F_LISTA, bt_n() ? I_REM + sel : I_CONFERE); }
 void botoesui_fechar(void) { fase = F_FECHADO; }
 
 // --- drawing ------------------------------------------------------------------------
 static const float CORES[4][3] = { { 0.85f, 0.25f, 0.29f }, { 0.15f, 0.54f, 0.35f }, { 0.93f, 0.82f, 0.17f }, { 0.23f, 0.45f, 0.77f } };
 static const char *iconeTecla(int k) {
   switch (k) {
-    case 82: return "aj_menu"; case 172: return "aj_tv-minimal-play"; case 165: return "aj_info"; case 174: return "aj_bookmark"; case 170: case 232: return "aj_tv";
+    case 82: return "aj_menu"; case 172: return "aj_tv-minimal-play"; case 165: return "aj_info"; case 174: return "aj_bookmark"; 
     case 130: case 173: return "aj_circle-dot"; case 85: case 126: return "aj_play"; case 127: return "aj_pause"; case 86: return "aj_square"; case 89: case 88: return "aj_skip-back";
     case 90: case 87: return "aj_skip-forward"; case 166: return "aj_chevron-up"; case 167: return "aj_chevron-down"; case 84: return "aj_search"; case 175: return "aj_captions";
     case 222: return "aj_audio-lines"; case 176: return "aj_settings"; case 229: return "aj_undo-2"; case 178: return "aj_log-in"; default: return NULL;
@@ -109,65 +130,78 @@ static void botaoTecla(int k, float cx, float cy, float d) {
   GfxRect r = { cx - d * 0.5f, cy - d * 0.5f, d, d };
   const char *ic = iconeTecla(k);
   if (k >= 183 && k <= 186) { gfx_cor(r, 0.5f, CORES[k - 183][0], CORES[k - 183][1], CORES[k - 183][2], 1.0f); return; }
-  if (!ic) { r.x -= d * 0.2f; r.w = d * 1.4f; }
+  r.x -= d * (ic ? 0.09f : 0.2f); r.w = d * (ic ? 1.18f : 1.4f);
   gfx_cor(r, 0.5f, 0.95f, 0.945f, 0.925f, 1.0f);
   if (ic) IC(ic, cx - d * 0.29f, cy - d * 0.29f, d * 0.58f, PRETO);
-  else { char q[16]; const char *t = k == BT_NUM ? "1–9" : bt_tecla_nome(k, q, sizeof q); TxtEstilo e = cabe(13, 9, 1, t, r.w - 4.0f * U); TC(e, t, cx, cy - altE(e) * 0.5f, r.w, PRETO); }
+  else { char q[16]; const char *t = k == BT_NUM ? "1–9" : k == 170 || k == 232 ? "TV" : bt_tecla_nome(k, q, sizeof q); TxtEstilo e = cabe(13, 9, 1, t, r.w - 4.0f * U); TC(e, t, cx, cy - altE(e) * 0.5f, r.w, PRETO); }
 }
 static const char *teclaTxt(int k, char *d, size_t n) { return i18n(bt_tecla_nome(k, d, n)); }
 
-// The white Globe remote, `h` tall. `k` = the button to light up.
-static void desenharGlobe(float x, float y, float h, int k) {
-  static const Cor PR = { 35, 38, 44 };
-  static const struct { short x, y, d, k; const char *ic; } B[] = {
-    { 38, 36, 32, 0, "aj_power" }, { 142, 36, 32, 165, "aj_info" }, { 38, 126, 32, 0, "aj_arrow-left" }, { 142, 126, 32, 0, "aj_house" },
-    { 38, 290, 32, 0, "aj_volume-1" }, { 90, 296, 32, 0, "aj_mic" }, { 142, 290, 32, 0, "aj_volume-2" }, { 38, 338, 34, 232, "aj_tv" }, { 90, 338, 34, 85, "aj_play" },
-    { 142, 338, 34, 82, "aj_menu" }, { 38, 514, 34, 130, "aj_circle-dot" }, { 142, 514, 34, 86, "aj_square" } };
-  float u = h / 650.0f, w = 180.0f * u;
-  GfxRect c = { x, y, w, h };
-  int grande = h > 200.0f * U;
-  gfx_cor(c, 26.0f / 180.0f, 0.955f, 0.945f, 0.92f, 1.0f);
-#define RODA(X, Y, D, R_, G_, B_, ACESA) do { GfxRect q_ = { x + ((X) - (D) * 0.5f) * u, y + ((Y) - (D) * 0.5f) * u, (D) * u, (D) * u }; \
-    gfx_cor(q_, 0.5f, R_, G_, B_, 1.0f); if (grande) gfx_anel(q_, 0.5f, 1.2f, 0, 0, 0, 0.18f); \
-    if (ACESA) gfx_anel_fora(q_, 0.5f, 4.0f, 4.0f, ac[0], ac[1], ac[2], 1.0f); } while (0)
-  RODA(90, 204, 132, 0.985f, 0.98f, 0.965f, 0); RODA(90, 204, 60, 0.985f, 0.98f, 0.965f, 0);
-  for (int i = 0; i < 4; i++) RODA(38.0f + i * 34.7f, 82, 29, CORES[i][0], CORES[i][1], CORES[i][2], k == 183 + i);
-  for (size_t i = 0; i < sizeof B / sizeof *B; i++) {
-    int acesa = k && (B[i].k == k || (B[i].k == 232 && k == 170));
-    RODA(B[i].x, B[i].y, B[i].d, 0.985f, 0.98f, 0.965f, acesa);
-    if (grande) IC(B[i].ic, x + (B[i].x - 8.0f) * u, y + (B[i].y - 8.0f) * u, 16.0f * u, PR);
-  }
-  for (int i = 0; i < 10; i++) {
-    float bx = i == 9 ? 90.0f : 38.0f + 52.0f * (float)(i % 3), by = i == 9 ? 514.0f : 382.0f + 44.0f * (float)(i / 3);
-    RODA(bx, by, 34, 0.985f, 0.98f, 0.965f, k == BT_NUM);
-    if (grande) { char t[2] = { (char)(i == 9 ? '0' : '1' + i), 0 }; TxtEstilo e = E(14, 1); TC(e, t, x + bx * u, y + by * u - altE(e) * 0.5f, 60.0f, PR); }
-  }
-  if (grande) {
-    TxtEstilo e = E(16, 1);
-    TC(e, "OK", x + 90.0f * u, y + 204.0f * u - altE(e) * 0.5f, 120.0f, PR);
-    IC("aj_chevron-up", x + 81.0f * u, y + 145.0f * u, 18.0f * u, PR); IC("aj_chevron-down", x + 81.0f * u, y + 245.0f * u, 18.0f * u, PR);
-    IC("aj_chevron-left", x + 31.0f * u, y + 195.0f * u, 18.0f * u, PR); IC("aj_chevron-right", x + 131.0f * u, y + 195.0f * u, 18.0f * u, PR);
-  }
-#undef RODA
-}
-static void miniatura(int i, float cx, float cy, float h) {
+static float x0(void) { return cel() ? fmaxf(16.0f * U, (LW - 560.0f * U) * 0.5f) : 48.0f * U; }
+// The remotes, drawn from photos of the real ones (art/controles). Units: the picture's own.
+enum { FT_GLOBE = 0, FT_SONY, FT_TV, FT_TECLADO, FT_N };
+static const struct { const char *arq; float w, h; } FOTO[FT_N] = {
+  { "controles/globe.png", 180, 650 }, { "controles/sony.png", 160, 650 }, { "controles/tv.png", 150, 650 }, { "controles/teclado.png", 600, 410 } };
+// Where each button is, to light it up.
+static const struct { unsigned char f; int k; short x, y, w, h; } LUGAR[] = {
+  { FT_GLOBE, 183, 38, 82, 29, 29 }, { FT_GLOBE, 184, 73, 82, 29, 29 }, { FT_GLOBE, 185, 107, 82, 29, 29 }, { FT_GLOBE, 186, 142, 82, 29, 29 },
+  { FT_GLOBE, 165, 142, 36, 32, 32 }, { FT_GLOBE, 170, 38, 338, 34, 34 }, { FT_GLOBE, 232, 38, 338, 34, 34 }, { FT_GLOBE, 85, 90, 338, 34, 34 }, { FT_GLOBE, 82, 142, 338, 34, 34 },
+  { FT_GLOBE, 130, 38, 514, 34, 34 }, { FT_GLOBE, 86, 142, 514, 34, 34 },
+  { FT_SONY, 183, 29, 212, 25, 10 }, { FT_SONY, 184, 63, 212, 25, 10 }, { FT_SONY, 185, 97, 212, 25, 10 }, { FT_SONY, 186, 131, 212, 25, 10 }, { FT_SONY, 178, 32, 30, 30, 24 },
+  { FT_SONY, 172, 124, 296, 30, 40 }, { FT_SONY, 82, 124, 346, 30, 40 }, { FT_SONY, 165, 71, 268, 13, 12 }, { FT_SONY, 166, 128, 420, 26, 26 }, { FT_SONY, 167, 128, 450, 26, 26 },
+  { FT_SONY, 222, 32, 490, 30, 12 }, { FT_SONY, 175, 80, 492, 34, 13 }, { FT_SONY, 89, 32, 518, 30, 14 }, { FT_SONY, 126, 80, 520, 46, 17 }, { FT_SONY, 85, 80, 520, 46, 17 }, { FT_SONY, 90, 128, 518, 30, 14 },
+  { FT_SONY, 88, 32, 543, 30, 14 }, { FT_SONY, 127, 80, 546, 34, 15 }, { FT_SONY, 87, 128, 543, 30, 14 }, { FT_SONY, 86, 80, 570, 34, 15 },
+  { FT_TV, 174, 34, 80, 30, 30 }, { FT_TV, 176, 116, 80, 30, 30 }, { FT_TV, 170, 116, 252, 30, 30 }, { FT_TV, 178, 34, 296, 30, 30 }, { FT_TV, 82, 34, 337, 30, 30 },
+  { FT_TV, 166, 116, 296, 28, 28 }, { FT_TV, 167, 116, 337, 28, 28 } };
+static int fotoDe(int i) {
   const BtRemoto *r = bt_remoto(i);
-  if (!r) return;
-  if (globo(i)) { desenharGlobe(cx - h * 90.0f / 650.0f, cy - h * 0.5f, h, 0); return; }
-  if (teclado(r->nome)) {
-    float w = h * 0.86f, a = h * 0.50f, d = (w - 12.0f) / 8.0f;
-    GfxRect q = { cx - w * 0.5f, cy - a * 0.5f, w, a };
-    gfx_cor(q, 0.14f, 0.13f, 0.14f, 0.17f, 1.0f); gfx_vidro_aro(q, 0.14f, 1.4f, 1, 1, 1, 0.25f);
-    for (int k = 0; k < 24; k++) gfx_cor((GfxRect){ q.x + 7.0f + (float)(k % 8) * d, q.y + 7.0f + (float)(k / 8) * (a - 12.0f) / 3.0f, d - 3.0f, (a - 12.0f) / 3.0f - 4.0f }, 0.2f, 1, 1, 1, 0.34f);
-    return;
+  if (globo(i)) return FT_GLOBE;
+  if (r && teclado(r->nome)) return FT_TECLADO;
+  return hdmi(i) && !strcmp(marcaTv, "SNY") ? FT_SONY : FT_TV;
+}
+static void aceso(int f, float x, float y, float u, float bx, float by, float bw, float bh) {
+  GfxRect r = { x + (bx - bw * 0.5f) * u, y + (by - bh * 0.5f) * u, bw * u, bh * u };
+  (void)f;
+  gfx_anel_fora(r, 0.5f, 3.0f, 9.0f, ac[0], ac[1], ac[2], 0.28f);
+  gfx_anel_fora(r, 0.5f, 3.0f, 4.0f, ac[0], ac[1], ac[2], 1.0f);
+}
+// `h` tall, its left top at x, y. `k` = the button to light up, 0 = none.
+static void desenharFoto(int f, float x, float y, float h, int k) {
+  char p[1100];
+  float u = h / FOTO[f].h, w = FOTO[f].w * u;
+  GfxRect r = { x, y, w, h };
+  GLuint t;
+  gfx_arte_caminho(FOTO[f].arq, p, sizeof p);
+  t = tex_obter_larg(p, w > h * 1.78f ? w : h * 1.78f);
+  if (!t) { gfx_cor(r, f == FT_TECLADO ? 0.2f : 0.14f, 0.16f, 0.17f, 0.20f, 0.6f); return; }
+  gfx_tex_aspect_atual = tex_aspecto(p);
+  gfx_rect(r, t, GFX_ARTE, 0, 0, 0, 0, 1, 1, 1, 1);
+  gfx_tex_aspect_atual = 0;
+  if (!k) return;
+  for (size_t i = 0; i < sizeof LUGAR / sizeof *LUGAR; i++) if (LUGAR[i].f == f && LUGAR[i].k == k) { aceso(f, x, y, u, LUGAR[i].x, LUGAR[i].y, LUGAR[i].w, LUGAR[i].h); return; }
+  if (k == BT_NUM && (f == FT_GLOBE || f == FT_SONY)) for (int i = 0; i < 10; i++) {
+    if (f == FT_GLOBE) aceso(f, x, y, u, i == 9 ? 90.0f : 38.0f + 52.0f * (float)(i % 3), i == 9 ? 514.0f : 382.0f + 44.0f * (float)(i / 3), 34, 34);
+    else aceso(f, x, y, u, i == 9 ? 80.0f : 32.0f + 48.0f * (float)(i % 3), i == 9 ? 184.0f : 94.0f + 30.0f * (float)(i / 3), 34, 22);
   }
-  { GfxRect q = { cx - h * 0.145f, cy - h * 0.5f, h * 0.29f, h };
-    gfx_cor(q, 0.26f, 0.13f, 0.14f, 0.17f, 1.0f); gfx_vidro_aro(q, 0.26f, 1.4f, 1, 1, 1, 0.25f);
-    gfx_anel((GfxRect){ cx - h * 0.095f, cy - h * 0.40f, h * 0.19f, h * 0.19f }, 0.5f, 2.0f, 1, 1, 1, 0.45f);
-    for (int k = 0; k < 4; k++) gfx_cor((GfxRect){ cx - h * 0.09f, cy - h * 0.10f + (float)k * h * 0.10f, h * 0.18f, h * 0.035f }, 0.4f, 1, 1, 1, 0.34f); }
+}
+// The picture of a remote inside a box `h` tall, centred at cx, cy.
+static void miniatura(int i, float cx, float cy, float h) {
+  int f = fotoDe(i);
+  float w;
+  if (virtualDe(i)) { IC("aj_smartphone", cx - h * 0.28f, cy - h * 0.28f, h * 0.56f, C2); return; }
+  if (f == FT_TECLADO) h *= 0.62f;
+  w = h * FOTO[f].w / FOTO[f].h;
+  desenharFoto(f, cx - w * 0.5f, cy - h * 0.5f, h, 0);
+}
+// The big one at the left of a page, in the 252 the drawing keeps for it.
+static void fotoGrande(int i, float y0, int k) {
+  float x = x0(), h = LH - y0 - 56.0f * U;
+  int f = fotoDe(i);
+  if (virtualDe(i)) { IC("aj_smartphone", x + 78.0f * U, y0 + 120.0f * U, 140.0f * U, C3); return; }
+  if (f == FT_TECLADO) { float w = 300.0f * U; desenharFoto(f, x, y0 + 60.0f * U, w * FOTO[f].h / FOTO[f].w, k); return; }
+  desenharFoto(f, x + (300.0f * U - h * FOTO[f].w / FOTO[f].h) * 0.5f, y0, h, k);
 }
 
-static float x0(void) { return cel() ? fmaxf(16.0f * U, (LW - 560.0f * U) * 0.5f) : 48.0f * U; }
 static void fundo(void) {
   GfxRect t = { 0, 0, LW, LH };
   float g = fmaxf(LW, LH);
@@ -197,13 +231,15 @@ static float topo(const char *cima, const char *titulo) {
     if (l && ajustes_relogio_ligado()) {
       if (ajustes_relogio_12h()) snprintf(hm, sizeof hm, "%d:%02d %s", l->tm_hour % 12 ? l->tm_hour % 12 : 12, l->tm_min, l->tm_hour < 12 ? "AM" : "PM");
       else snprintf(hm, sizeof hm, "%02d:%02d", l->tm_hour, l->tm_min);
-      { float w = larg(h, hm) + 36.0f * U; GfxRect r = { LW - x - w, 22.0f * U, w, 42.0f * U };
+      { const ContaPerfil *pf = perfis_item_ativo();
+        float av = pf ? 26.0f * U : 0.0f, w = larg(h, hm) + 36.0f * U + (pf ? av + 6.0f * U : 0.0f); GfxRect r = { LW - x - w, 22.0f * U, w, 42.0f * U };
         gfx_cor(r, 0.5f, 0.04f, 0.043f, 0.06f, 0.7f); gfx_vidro_aro(r, 0.5f, 1.4f, 1, 1, 1, 0.14f);
-        T(h, hm, r.x + 18.0f * U, r.y + (r.h - altE(h)) * 0.5f, w, C1); } } }
+        T(h, hm, r.x + 18.0f * U, r.y + (r.h - altE(h)) * 0.5f, w, C1);
+        if (pf) pessoas_avatar((GfxRect){ r.x + r.w - av - 10.0f * U, r.y + (r.h - av) * 0.5f, av, av }, pf->avatarUrl, pf->nome, 0x4A5568u, E(12, 1), 1.0f); } } }
   return 104.0f * U;
 }
 static void pe(const char *s) { if (!cel()) { TxtEstilo e = cabe(16, 12, 0, s, LW - 2.0f * x0()); T(e, s, x0(), LH - 40.0f * U, LW - 2.0f * x0(), C3); } }
-static void fundoLinha(int id, GfxRect r) { if (emFoco(id)) { gfx_cor(r, ra(r, 13), ac[0], ac[1], ac[2], 0.34f); gfx_vidro_aro(r, ra(r, 13), 1.6f, 1, 1, 1, 0.45f); } item(id, r); }
+static void fundoLinha(int id, GfxRect r) { if (emFoco(id)) gfx_cor(r, ra(r, 13), ac[0], ac[1], ac[2], 0.36f); item(id, r); }
 // One row: title, a line under it, and what stands at its right.
 static void linha(int id, float x, float y, float w, float h, const char *a, const char *b, const char *v, const char *ic) {
   GfxRect r = { x, y, w, h };
@@ -228,6 +264,14 @@ static void radio(int id, float x, float y, float w, float h, const char *a, con
   if (on) gfx_cor((GfxRect){ o.x + d * 0.26f, o.y + d * 0.26f, d * 0.48f, d * 0.48f }, 0.5f, ac[0], ac[1], ac[2], 1.0f);
   T(e1, a, bx + d + 14.0f * U, y1, w - 62.0f * U, C1);
   P(e2, b, bx + d + 14.0f * U, y1 + altE(e1), w - 62.0f * U, C3, 2);
+}
+static float rotulo(float x, float y, float w, const char *s) {   // small capitals over a list
+  char m[160];
+  TxtEstilo e;
+  idioma_maiusc(m, sizeof m, s);
+  e = cabe(13.5f, 10, 1, m, w);
+  T(e, m, x, y, w, C3);
+  return altE(e);
 }
 static float pilula(int id, float x, float y, const char *s, int on) {
   TxtEstilo e = E(cel() ? 15.0f : 16.0f, 1);
@@ -267,19 +311,22 @@ static const char *fazTxt(int k, int s, char *d, size_t n) {
   return i18n(p < 0 ? "Como sempre" : bt_acao_nome(p));
 }
 
+static int igualServe(int i) {      // can `sel` act as one with this one?
+  return i != sel && aparece(i) && !(bt_remoto(i)->modo == BT_IGUAL && strcmp(bt_remoto(sel)->igual, bt_remoto(i)->nome));
+}
 static float modos(float x, float y, float w) {
   const BtRemoto *r = bt_remoto(sel);
   float h = (cel() ? 66.0f : 62.0f) * U;
   int n = 0;
   char a[160];
   if (!r) return y;
-  radio(I_PROPRIO, x, y, w, h, i18n("Botões próprios"), i18n("Cada botão pode fazer algo diferente aqui."), r->modo == BT_PROPRIO); y += h;
   for (int i = 0; i < bt_n() && n < 3; i++) {
-    if (i == sel || (bt_remoto(i)->modo == BT_IGUAL && strcmp(r->igual, bt_remoto(i)->nome))) continue;
+    if (!igualServe(i)) continue;
     snprintf(a, sizeof a, i18n("Igual a: %s"), nomeDe(i));
     radio(I_IGUAL + i, x, y, w, h, a, i18n("Os dois funcionam como um. Mudou em um, muda no outro."), r->modo == BT_IGUAL && !strcmp(r->igual, bt_remoto(i)->nome));
     y += h; n++;
   }
+  radio(I_PROPRIO, x, y, w, h, i18n("Botões próprios"), i18n("Cada botão pode fazer algo diferente aqui."), r->modo == BT_PROPRIO); y += h;
   radio(I_BASICO, x, y, w, h, i18n("Desligar os botões extras"), i18n("Só as setas, o OK e o Voltar funcionam."), r->modo == BT_BASICO);
   return y + h;
 }
@@ -291,21 +338,25 @@ static void sobreRemoto(int i, char *d, size_t n) {
   else snprintf(d, n, "%s · %s", i18n("Botões próprios"), mudadosTxt(bt_mudados(i, 0), m, sizeof m));
 }
 static void telaLista(void) {
-  float x = x0(), y0 = topo(i18n("Ajustes › Legacy+"), i18n("Botões do controle")), w = cel() ? LW - 2.0f * x : 620.0f * U, fim = cel() ? LH : LH - 56.0f * U, y = y0 - rol, h = (cel() ? 84.0f : 88.0f) * U;
+  float x = x0(), y0 = topo(i18n("Ajustes › Legacy+"), i18n("Botões do controle")), w = cel() ? LW - 2.0f * x : 620.0f * U, fim = cel() ? LH : LH - 56.0f * U, y = y0 - rol, h = (cel() ? 84.0f : 94.0f) * U;
   char a[200], m[60];
-  int n = bt_n();
+  int n = bt_n(), nv = 0;
+  for (int i = 0; i < n; i++) nv += aparece(i);
   if (!cel() && foco >= I_REM && foco < I_REM + n) sel = foco - I_REM;
   if (sel >= n) sel = 0;
   gfx_recorte(0, y0 - 6.0f, LW, fim - y0 + 6.0f); cy0 = y0; cy1 = fim;
-  { float hp = n ? (float)n * h + 20.0f * U : 96.0f * U;
+  { float hp = n ? (float)nv * h + 54.0f * U : 96.0f * U;
     painel((GfxRect){ x, y, w, hp }, 24);
     if (!n) P(E(17, 0), i18n("Aperte qualquer botão do controle. Ele aparece aqui sozinho."), x + 24.0f * U, y + 24.0f * U, w - 48.0f * U, C2, 3);
-    for (int i = 0; i < n; i++) {
-      GfxRect r = { x + 10.0f * U, y + 10.0f * U + (float)i * h, w - 20.0f * U, h };
+    else rotulo(x + 30.0f * U, y + 20.0f * U, w - 60.0f * U, i18n("Controles que este aparelho conhece"));
+    for (int i = 0, l = 0; i < n; i++) {
+      GfxRect r = { x + 12.0f * U, y + 44.0f * U + (float)l * h, w - 24.0f * U, h };
       TxtEstilo e1, e2 = E(cel() ? 13.5f : 15.0f, 0), g = E(cel() ? 12.5f : 14.0f, 1);
-      float tx = r.x + 84.0f * U, lim = r.w - 84.0f * U - 36.0f * U, sw = usado == i ? larg(g, i18n("Em uso")) + 18.0f * U : 0.0f, h2, y1;
+      float tx = r.x + 104.0f * U, lim = r.w - 104.0f * U - 36.0f * U, sw = usado == i ? larg(g, i18n("Em uso")) + 18.0f * U : 0.0f, h2, y1;
+      if (!aparece(i)) continue;
+      l++;
       fundoLinha(I_REM + i, r);
-      miniatura(i, r.x + 44.0f * U, r.y + h * 0.5f, h - 16.0f * U);
+      miniatura(i, r.x + 52.0f * U, r.y + h * 0.5f, h - 18.0f * U);
       sobreRemoto(i, a, sizeof a);
       e1 = cabe(cel() ? 17.0f : 19.0f, 13, 1, nomeDe(i), lim - sw - 10.0f * U);
       h2 = altP(e2, a, lim, 2); y1 = r.y + (h - altE(e1) - h2) * 0.5f;
@@ -315,24 +366,27 @@ static void telaLista(void) {
       IC("aj_chevron-right", r.x + r.w - 30.0f * U, r.y + h * 0.5f - 9.0f * U, 18.0f * U, C3);
     }
     y += hp + 14.0f * U; }
-  { float hl = 56.0f * U, hp = 2.0f * hl + 16.0f * U;
+  { float hl = (cel() ? 56.0f : 54.0f) * U, hp = 3.0f * hl + 16.0f * U;
     painel((GfxRect){ x, y, w, hp }, 24);
     linha(I_CONFERE, x + 10.0f * U, y + 8.0f * U, w - 20.0f * U, hl, i18n("Conferir um botão"), cel() ? i18n("Aperte e veja qual chegou") : NULL, cel() ? NULL : i18n("Aperte e veja qual chegou"), "aj_chevron-right");
     linha(I_REPOR, x + 10.0f * U, y + 8.0f * U + hl, w - 20.0f * U, hl, i18n("Voltar aos botões de fábrica"), NULL, mudadosTxt(bt_mudados(-1, 0), m, sizeof m), "aj_chevron-right");
+    { const char *v = i18n(ajustes_baixo_depois() ? "O que ver depois" : "Esconder os controles");
+      linha(I_BAIXO, x + 10.0f * U, y + 8.0f * U + 2.0f * hl, w - 20.0f * U, hl, i18n("Para baixo duas vezes no player"), cel() ? v : NULL, cel() ? NULL : v, "aj_chevron-right"); }
     y += hp + 12.0f * U; }
-  y += P(E(15, 0), cel() ? i18n("Ligue um controle ou teclado a este aparelho e aperte um botão. Ele aparece aqui.") : i18n("Um controle novo aparece aqui no primeiro botão que você apertar."), x + 12.0f * U, y, w - 24.0f * U, C3, 3);
+  if (cel() || !n) y += P(E(15, 0), cel() ? i18n("Ligue um controle ou teclado a este aparelho e aperte um botão. Ele aparece aqui.") : i18n("Um controle novo aparece aqui no primeiro botão que você apertar."), x + 12.0f * U, y, w - 24.0f * U, C3, 3);
   rolMax = fmaxf(0.0f, y + rol + 16.0f * U - fim);
   gfx_sem_recorte(); cy0 = 0; cy1 = LH;
   seguir(y0 + 2.0f, fim - 4.0f);
   if (!cel() && n) {
     float xx = 692.0f * U, ww = LW - 48.0f * U - xx, k = 0;
     TxtEstilo e = cabe(23, 16, 1, nomeDe(sel), ww - 150.0f * U);
-    for (int i = 0, j = 0; i < n && j < 3; i++) if (i != sel && !(bt_remoto(i)->modo == BT_IGUAL && strcmp(bt_remoto(sel)->igual, bt_remoto(i)->nome))) { k++; j++; }
+    for (int i = 0, j = 0; i < n && j < 3; i++) if (igualServe(i)) { k++; j++; }
     painel((GfxRect){ xx, y0, ww, 150.0f * U + (k + 2.0f) * 62.0f * U }, 24);
     miniatura(sel, xx + 64.0f * U, y0 + 72.0f * U, 108.0f * U);
     T(e, nomeDe(sel), xx + 120.0f * U, y0 + 30.0f * U, ww - 150.0f * U, C1);
-    P(E(16, 0), i18n(strstr(bt_remoto(sel)->nome, "cec") ? "Chega ao aparelho pelo cabo HDMI: só parte dos botões passa." : "OK abre os botões deste controle."), xx + 120.0f * U, y0 + 36.0f * U + altE(e), ww - 150.0f * U, C3, 3);
+    P(E(16, 0), i18n(hdmi(sel) ? "Chega ao aparelho pelo cabo HDMI: só parte dos botões passa." : "OK abre os botões deste controle."), xx + 120.0f * U, y0 + 36.0f * U + altE(e), ww - 150.0f * U, C3, 3);
     modos(xx + 12.0f * U, y0 + 138.0f * U, ww - 24.0f * U);
+    P(E(15, 0), i18n("Um controle novo aparece aqui no primeiro botão que você apertar."), xx + 14.0f * U, y0 + 170.0f * U + (k + 2.0f) * 62.0f * U, ww - 28.0f * U, C3, 3);
   }
   pe(i18n("OK abre · Direita: como este controle funciona · Voltar sai"));
 }
@@ -344,13 +398,15 @@ static void telaRemoto(void) {
   if (!cel() && foco >= I_LINHA && (foco - I_LINHA) / 2 < r->nTeclas) tecla = r->teclas[(foco - I_LINHA) / 2];
   if (cel()) { abas(x, y0, 0); y0 += 50.0f * U; w = LW - 2.0f * x; }
   else {
-    if (globo(sel) || globo(bt_dono(sel))) { desenharGlobe(x + 72.0f * U, y0, LH - y0 - 56.0f * U, tecla); x += 324.0f * U; }
+    fotoGrande(sel, y0, tecla); x += 324.0f * U;
     w = LW - 48.0f * U - x;
     painel((GfxRect){ x, y0, w, fim - y0 }, 24);
     T(E(16, 0), i18n("O que os botões fazem em:"), x + 28.0f * U, y0 + 28.0f * U, w * 0.45f, C3);
     abas(x + w - 24.0f * U, y0 + 20.0f * U, 1);
     y0 += 68.0f * U;
-    { TxtEstilo e = E(14, 1); T(e, i18n("Botão"), x + 82.0f * U, y0, 150.0f * U, C3); T(e, i18n("Toque"), x + 250.0f * U, y0, 200.0f * U, C3); T(e, i18n("Segurar"), x + w - 270.0f * U, y0, 240.0f * U, C3); y0 += altE(e) + 6.0f * U; }
+    { float a = rotulo(x + 88.0f * U, y0, 150.0f * U, i18n("Botão"));
+      rotulo(x + 250.0f * U, y0, 200.0f * U, i18n("Toque")); rotulo(x + w - 270.0f * U, y0, 240.0f * U, i18n("Segurar"));
+      y0 += a + 6.0f * U; }
     fim -= 10.0f * U;
   }
   t0 = y0; y = y0 - rol;
@@ -373,6 +429,7 @@ static void telaRemoto(void) {
     } else {
       GfxRect a = { x + 236.0f * U, y, w - 520.0f * U, h }, b = { x + w - 280.0f * U, y, 264.0f * U, h };
       const char *s;
+      if (emFoco(I_LINHA + i * 2) || emFoco(I_LINHA + i * 2 + 1)) { GfxRect t = { x + 16.0f * U, y, w - 32.0f * U, h }; gfx_cor(t, ra(t, 13), ac[0], ac[1], ac[2], 0.16f); }
       fundoLinha(I_LINHA + i * 2, a); fundoLinha(I_LINHA + i * 2 + 1, b);
       if (y + h < t0 || y > fim) continue;
       botaoTecla(k, x + 50.0f * U, y + h * 0.5f, 28.0f * U);
@@ -385,7 +442,7 @@ static void telaRemoto(void) {
   if (!r->nTeclas) y += P(E(17, 0), i18n("Aperte os botões deste controle em Conferir um botão. Eles aparecem aqui."), x + 28.0f * U, y + 10.0f * U, w - 56.0f * U, C2, 3) + 20.0f * U;
   if (cel()) {
     y += 22.0f * U;
-    { float a = y; int n = 0; for (int i = 0; i < bt_n() && n < 3; i++) if (i != sel && !(bt_remoto(i)->modo == BT_IGUAL && strcmp(bt_remoto(sel)->igual, bt_remoto(i)->nome))) n++;
+    { float a = y; int n = 0; for (int i = 0; i < bt_n() && n < 3; i++) if (igualServe(i)) n++;
       painel((GfxRect){ x, a, w, (float)(n + 2) * 66.0f * U + 16.0f * U }, 24); y = modos(x + 6.0f * U, a + 8.0f * U, w - 12.0f * U) + 22.0f * U; }
     painel((GfxRect){ x, y, w, 66.0f * U }, 24);
   }
@@ -394,14 +451,14 @@ static void telaRemoto(void) {
   rolMax = fmaxf(0.0f, y + rol - fim);
   gfx_sem_recorte(); cy0 = 0; cy1 = LH;
   seguir(t0 + 2.0f, fim - 4.0f);
-  pe(i18n("OK muda · Setas, OK e Voltar nunca mudam · O ponto marca o que você mudou"));
+  pe(i18n("O ponto marca o que você mudou · OK muda · Segure OK: volta ao de fábrica · Setas, OK e Voltar nunca mudam"));
 }
 static void telaConfere(void) {
   float x = x0(), y0 = topo(i18n("Ajustes › Legacy+ › Botões do controle"), i18n("Conferir um botão")), w, y, h;
-  int g = provaRem >= 0 && globo(provaRem), k = provaTecla, salvo = sel, c = ctx;
+  int k = provaTecla, salvo = sel, c = ctx;
   char q[16], d[80];
   if (cel()) w = LW - 2.0f * x;
-  else { if (g) { desenharGlobe(x + 72.0f * U, y0, LH - y0 - 56.0f * U, k); x += 324.0f * U; } w = LW - 48.0f * U - x; }
+  else { if (provaRem >= 0) { fotoGrande(provaRem, y0, k); x += 324.0f * U; } w = LW - 48.0f * U - x; }
   y = y0;
   if (provaRem < 0) {
     TxtEstilo t = E(cel() ? 21.0f : 30.0f, 1);
@@ -506,7 +563,12 @@ static void telaTrabalho(void) {
     T(t, i18n(bt_acao_nome(mostra)), r.x, yy, r.w, C1); yy += altE(t) + 6.0f * U;
     yy += P(e, i18n(bt_acao_sobre(mostra)), r.x, yy, r.w, C2, 2) + 10.0f * U;
     snprintf(cima, sizeof cima, "%s: %s", i18n("De fábrica"), segurar ? "–" : i18n(p < 0 ? "Como sempre" : bt_acao_nome(p)));
-    T(k, cima, r.x, yy, r.w, C3);
+    T(k, cima, r.x, yy, r.w, C3); yy += altE(k) + 4.0f * U;
+    { char l[300]; int n = 0;
+      l[0] = 0;
+      for (int i = 0; i < bt_n(); i++) if (bt_dono(i) == bt_dono(sel) && aparece(i)) { size_t z = strlen(l); snprintf(l + z, sizeof l - z, "%s%s", n++ ? ", " : "", nomeDe(i)); }
+      snprintf(cima, sizeof cima, i18n("Vale para: %s"), l);
+      T(k, cima, r.x, yy, r.w, C3); }
   }
   pe(i18n("OK escolhe · Voltar sai sem mudar"));
 }
@@ -538,10 +600,19 @@ static int rolar(const PonteiroRolagem *e) {
   }
   return 0;
 }
+// OK held on a button of the list: that button goes back to its default, there and then.
+static void okSegurado(void) {
+  const BtRemoto *r = bt_remoto(bt_dono(sel));
+  int i = (foco - I_LINHA) / 2;
+  if (!okEm || SDL_GetTicks() - okEm < BT_SEGURAR_MS) return;
+  okEm = 0;
+  if (fase == F_REMOTO && foco >= I_LINHA && r && i < r->nTeclas) bt_definir(sel, ctx, r->teclas[i], (foco - I_LINHA) & 1, BA_PADRAO);
+}
 void botoesui_desenhar(Uint32 agora) {
   float ant;
   (void)agora;
   if (fase == F_FECHADO) return;
+  okSegurado();
   U = cel() ? 3.0f / 1.75f : 1.5f;
   cores();
   ant = gfx_escala();
@@ -584,6 +655,7 @@ static void ativar(int id) {
     case I_REPOR: volta = fase; irPara(F_REPOR, I_SO_ESTE); return;
     case I_MUDAR: if (provaRem < 0) return; sel = provaRem; tecla = provaTecla; segurar = 0; aoRemoto(); return;
     case I_PROPRIO: bt_modo(sel, BT_PROPRIO, NULL); return;
+    case I_BAIXO: ajustes_definir_baixo_depois(!ajustes_baixo_depois()); return;
     case I_BASICO: bt_modo(sel, BT_BASICO, NULL); return;
     case I_CURTO: case I_LONGO: segurar = id == I_LONGO; rol = 0.0f; return;
     case I_SO_TECLA: bt_repor(sel, tecla); break;
@@ -596,6 +668,8 @@ static void ativar(int id) {
 }
 void botoesui_evento(const SDL_Event *e) {
   SDL_Keycode k = e->key.keysym.sym;
+  int ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
+  if (ok && e->type == SDL_KEYUP) { int era = okEm != 0; okEm = 0; if (era && fase == F_REMOTO && itFase == fase) ativar(foco); return; }
   if (fase == F_FECHADO || e->type != SDL_KEYDOWN) return;
   if (nv_tecla_voltar(e)) {
     if (e->key.repeat) return;
@@ -607,7 +681,12 @@ void botoesui_evento(const SDL_Event *e) {
     else irPara(F_LISTA, I_REPOR);
     return;
   }
-  if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { if (!e->key.repeat && itFase == fase) ativar(foco); return; }
+  if (ok) {
+    if (e->key.repeat) okSegurado();
+    else if (itFase == fase) { if (fase == F_REMOTO && foco >= I_LINHA) { okEm = SDL_GetTicks(); if (!okEm) okEm = 1; } else ativar(foco); }
+    return;
+  }
+  okEm = 0;
   if (k == SDLK_UP) navegar(0, -1);
   else if (k == SDLK_DOWN) navegar(0, 1);
   else if (k == SDLK_LEFT) navegar(-1, 0);

@@ -5,6 +5,7 @@
 #include <SDL2/SDL.h>
 void botoesui_iniciar(void);
 void botoesui_passo(void);                                 // each frame: saves and tells Android what changed
+void botoesui_tv(const char *marca);                       // the maker of the TV on the HDMI cable ("SNY")
 int  botoesui_mudados(void);
 int  botoesui_aberto(void);
 void botoesui_abrir(void);

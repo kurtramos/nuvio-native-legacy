@@ -11,9 +11,11 @@ object BotoesControle {
     @Volatile private var conferindo = false
     private var ultimo = ""
     private val vistos = HashSet<String>()
+    private var contou = false
 
     // First line "1" = the page is waiting for any button. Then "name\tkey" or "name\t*".
     fun definir(t: String) {
+        if (!contou) { contou = true; try { ligados() } catch (_: Throwable) {} }
         val l = t.split('\n')
         conferindo = l.firstOrNull() == "1"
         presos = l.drop(1).filter { it.isNotEmpty() }.toHashSet()
@@ -45,6 +47,33 @@ object BotoesControle {
         if (ev.action == KeyEvent.ACTION_DOWN || ev.action == KeyEvent.ACTION_UP)
             nativeBotao("K\t$nome\t$k\t${if (baixo) 1 else 0}\t${if (ev.repeatCount > 0) 1 else 0}")
         return true
+    }
+
+    // What is connected already shows on the page, before its first button: remotes over
+    // Bluetooth or HDMI, keyboards. The box's own keys (gpio, adc, keypad) are not a remote.
+    private val PROPRIAS = Regex("gpio|adc|keypad|pwr|power|virtual|jack|headset|touch|sensor|uinput", RegexOption.IGNORE_CASE)
+    private fun ligados() {
+        for (id in InputDevice.getDeviceIds()) {
+            val d = InputDevice.getDevice(id) ?: continue
+            if (d.isVirtual || d.name.isNullOrEmpty() || PROPRIAS.containsMatchIn(d.name)) continue
+            if (!d.supportsSource(InputDevice.SOURCE_KEYBOARD) || !d.hasKeys(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER).any { it }) continue
+            nativeBotao("L\t${d.name}\t${tem(d)}")
+        }
+        val m = marcaTv()
+        if (m.isNotEmpty()) nativeBotao("T\t$m\t")
+    }
+    // The three letters the TV on the HDMI cable gives for its maker ("SNY"), so its remote
+    // has the right name. Not every box lets an app read it: then it stays "TV remote".
+    private fun marcaTv(): String {
+        for (f in arrayOf("/sys/class/amhdmitx/amhdmitx0/edid", "/sys/class/amhdmitx/amhdmitx0/rawedid")) try {
+            val t = java.io.File(f).readText()
+            Regex("Manufacturer Name: *([A-Z]{3})").find(t)?.let { return it.groupValues[1] }
+            if (t.startsWith("00ffffffffffff00", true) && t.length >= 20) {
+                val v = t.substring(16, 20).toInt(16)
+                return listOf(10, 5, 0).map { 'A' - 1 + ((v shr it) and 31) }.joinToString("")
+            }
+        } catch (_: Throwable) {}
+        return ""
     }
 
     // The usual buttons this remote says it has: they show on its page before they are pressed.

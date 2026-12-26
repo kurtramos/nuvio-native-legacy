@@ -210,6 +210,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "botoesui.h"
 #include "esmaecer.h"
 #include "verdepois.h"
+#include "somnav.h"
 #include "boost.h"
 #include "conquistas.h"
 #include "conquistasdados.h"
@@ -8172,6 +8173,8 @@ static int maoParada(Uint32 *ultimo, Uint32 agora) {
 
 void app_evento(const SDL_Event *e) {
   if (e->type == SDL_KEYDOWN) maoEm = SDL_GetTicks();
+  if (e->type == SDL_KEYDOWN && (e->key.keysym.sym == SDLK_UP || e->key.keysym.sym == SDLK_DOWN || e->key.keysym.sym == SDLK_LEFT || e->key.keysym.sym == SDLK_RIGHT))
+    somnav_mover(player_aberto());
   // LegacyMusic "Ao sair do app" = Perguntar: a pergunta fica para a volta.
   if (e->type == SDL_WINDOWEVENT &&
       (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST || e->window.event == SDL_WINDOWEVENT_HIDDEN) &&
@@ -11791,7 +11794,11 @@ static void botoesPasso(void) {
     if (l[0] == 'A') {
       botoesui_usado(c[1]);
       for (char *s = c[2]; *s; ) { int k = (int)strtol(s, &s, 10); if (k > 0) bt_ver(c[1], k); if (*s == ',') s++; else break; }
-    } else if (l[0] == 'V') bt_ver(c[1], atoi(c[2]));
+    } else if (l[0] == 'L') {
+      bt_ver(c[1], 0);
+      for (char *s = c[2]; *s; ) { int k = (int)strtol(s, &s, 10); if (k > 0) bt_ver(c[1], k); if (*s == ',') s++; else break; }
+    } else if (l[0] == 'T') botoesui_tv(c[1]);
+    else if (l[0] == 'V') bt_ver(c[1], atoi(c[2]));
     else if (l[0] == 'K' && n >= 5) {
       if (botoesui_conferindo()) { if (atoi(c[3]) && !atoi(c[4])) { esmaecer_entrada(SDL_GetTicks(), 0); botoesui_tecla(c[1], atoi(c[2])); } }
       else botoesCumprir(bt_evento(c[1], atoi(c[2]), atoi(c[3]), atoi(c[4]), botoesCtx(), SDL_GetTicks()));
@@ -11870,6 +11877,7 @@ void app_atualizar(float dt, Uint32 agora) {
   }
   relogioFocoValidar();
   botoesPasso();
+  somnav_passo();
   depoisPasso();
   dvrl_passo();         // DVR (nosso, pre-2.1): agenda, fim, espaco e avisos
   dvrAbrirGravacao();   // a tela Gravacoes pediu Assistir

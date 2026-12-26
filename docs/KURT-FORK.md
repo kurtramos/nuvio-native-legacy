@@ -417,6 +417,12 @@ Settings > Legacy+ > Remote control > Remote buttons (also in This TV). For each
 - Android names the remotes: `B07A` = Globe, `cec_input` = the TV's remote through HDMI, `2.4G Composite Devic` = mini keyboard.
 - The older rows "coloured keys" for the player and TV Guide (`AJ_COR_PLAYER_*`, `AJ_COR_GUIA_*`) do not get the keys on Android; this page does the job.
 
+**The remotes on that page** are pictures drawn from photos (`deploy/app/art/controles/*.png`: Globe, Sony, a Google TV remote for any other, mini keyboard); `LUGAR[]` in `src/botoesui.c` holds where each button is, to light it up. Remotes and keyboards that are connected show at once (`BotoesControle.ligados`, line "L"), before their first button. The TV's maker comes from the HDMI cable when the box lets the app read it (line "T"), so the row says "Sony TV remote". Keys sent by an app (phone, computer) only show while in use or when they have jobs. Hold OK on a button: back to its default.
+
+## Sounds when moving (branch `merge/2.1`)
+
+Settings > Legacy+ > Remote control (also in This TV): "Sounds when moving" (Off by default, ten sounds) and their own volume, both for this device only. Android only. `src/somnav.c` makes the nine own sounds from numbers (no files), `SomNavegar.kt` plays them without the audio focus; "System sound" is Android's own. One sound for each arrow press, also at an edge where nothing moves; quiet while the player is open. Test: `tests/somnav.sh`.
+
 ## Down twice in the player: what to watch next (branch `merge/2.1`)
 
 `src/verdepois.c`. With the controls on screen, Down opens Continue Watching, titles like this one and Popular over the video, which keeps playing. OK plays, hold OK opens the details, Back returns. On a phone: swipe up. The title just left is saved and is the first picture the next time. Not for channels, LegacyTube or Watch Together. Setting `AJ_BAIXO_DEPOIS` (Down hides the controls, as before).

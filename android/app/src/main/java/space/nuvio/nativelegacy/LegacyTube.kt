@@ -213,6 +213,8 @@ object LegacyTube {
             "caminhoAudio" -> NvPlayer.caminhoAudio(ctx)
             "somMecCarregar" -> SomMecanico.carregar(arg)
             "somMec" -> SomMecanico.tocar(arg)
+            "somNavCarregar" -> SomNavegar.carregar(ctx, arg)
+            "somNav" -> SomNavegar.tocar(ctx, arg)
             else -> erro("acao desconhecida")
         }
 

@@ -268,6 +268,8 @@ static const char *pgIconeN1(int op) {
     case AJ_DIAGNOSTICO: return "aj_activity";
     case AJ_BOOST: case AJ_VELOCIDADE: return "aj_gauge";
     case AJ_BOTOES: return "aj_gamepad-2";
+    case AJ_SOM_NAV: return "aj_volume-2";
+    case AJ_SOM_NAV_VOL: return "aj_volume-1";
     case AJ_ESPACO: return "aj_images";
     case AJ_LIMPAR_CACHE: return "aj_trash-2";
     case AJ_GUIA: return "aj_book-open";
@@ -859,8 +861,9 @@ static void pgPrevia(PvEst *e, int op, int v, float H) {
   if (op == AJ_BOOST) e->tipo = PV_A_BOOST;
   if (op == AJ_BOTOES) e->tipo = PV_A_BOTOES;
   if (op == AJ_BAIXO_DEPOIS) e->tipo = PV_A_DEPOIS;
+  if (op == AJ_SOM_NAV || op == AJ_SOM_NAV_VOL) e->tipo = PV_A_SOM;
   e->fora = pg > 0 && PG_PAGINA[pg].op != op;
-  e->liga = ajTipo(op) == AJL_TOG || op == AJ_BAIXO_DEPOIS ? v == 0 : -1;
+  e->liga = ajTipo(op) == AJL_TOG || op == AJ_BAIXO_DEPOIS ? v == 0 : op == AJ_SOM_NAV ? v > 0 : -1;
   if (ajTipo(op) == AJL_ESC || ajTipo(op) == AJL_NUM) uxValorTexto(op, v, e->val, sizeof e->val);
   else if (ajTipo(op) != AJL_TOG) pgValorDe(op, e->val, sizeof e->val);
   snprintf(e->rot, sizeof e->rot, "%s", pgRotulo(op));
