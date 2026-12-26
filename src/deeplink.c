@@ -225,6 +225,20 @@ int deeplink_pegar(DeepLink *out) {
   return ok;
 }
 
+void deeplink_devolver(const DeepLink *d) {
+  pthread_mutex_lock(&trava);
+  if (pendente.tipo == DL_NENHUM) pendente = *d;
+  pthread_mutex_unlock(&trava);
+}
+
+int deeplink_perfil(void) {
+  int p;
+  pthread_mutex_lock(&trava);
+  p = pendente.tipo != DL_NENHUM ? pendente.tvProfile : 0;
+  pthread_mutex_unlock(&trava);
+  return p;
+}
+
 #ifdef NV_ANDROID
 #include <jni.h>
 JNIEXPORT void JNICALL

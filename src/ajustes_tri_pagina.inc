@@ -1557,7 +1557,7 @@ static void pgEditorEscolha(GfxRect m, int op, int pend, float g0, float a) {
     y = m.y + triU(46);
     pgTx(TXT_VOD_28B, pgRotulo(op), x, y, PG_FG, w, 1);
     if (cat && op == AJ_IPTVORG) snprintf(b, sizeof b, "%s: %d / %d", i18n("Listas"), ajIorgMarcadas(), IPTVORG_MAX_LISTAS);
-    else if (cat) snprintf(b, sizeof b, "%s: %d", i18n("Categorias"), uxNCategorias);
+    else if (cat) snprintf(b, sizeof b, "%s: %d", i18n(op == AJ_TV_HOME_PERFIS ? "Perfis" : "Categorias"), uxNCategorias);
     else snprintf(b, sizeof b, i18n("%d de %d"), idx + 1, n);
     pgTx(TXT_VOD_16M, b, x, y + triU(33), PG_FG, w, 0.66f);
     y = m.y + triU(110);

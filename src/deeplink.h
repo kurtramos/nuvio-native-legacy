@@ -31,4 +31,8 @@ int  deeplink_parse(const char *url, DeepLink *out);
 void deeplink_postar(const char *url);
 // Laco principal: 1 e entrega o pedido pendente, uma vez so.
 int  deeplink_pegar(DeepLink *out);
+// Devolve um pedido ja pegado (o perfil dele ainda vai abrir); um mais novo vence.
+void deeplink_devolver(const DeepLink *d);
+// O perfil do pedido pendente, sem pega-lo; 0 = nenhum.
+int  deeplink_perfil(void);
 #endif

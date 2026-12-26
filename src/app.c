@@ -7438,6 +7438,8 @@ static int spotPode(void) {
 // busca num fio); o episodio pedido so toca se ele ja esta no catalogo.
 #ifdef NV_ANDROID
 static DeepLink tvHomePending;
+static int tvHomeTroca;   // the profile a TV home card already asked to open
+static void appTrocarPerfil(void);
 #endif
 #ifdef NV_ANDROID
 // A game or a channel picked on the TV's home screen.
@@ -7482,10 +7484,27 @@ static void deeplinkAbrir(const DeepLink *d) {
   if (d->tvProfile) {
     const ContaPerfil *cpTv = perfis_item_ativo();
     if (d->tvProfile != perfis_ativo()) {
+      // The card belongs to a profile ticked in Settings: open it (its PIN is still
+      // asked) and come back to the link. Once: who chose another profile stays there.
+      if (ajustes_tv_home() && ajustes_tv_home_escolhidos() && ajustes_tv_home_perfil(d->tvProfile) &&
+          tvHomeTroca != d->tvProfile) {
+        tvHomeTroca = d->tvProfile;
+        deeplink_devolver(d);
+        if (player_aberto() || player_retido() || player_mini_ativo()) player_encerrar();
+        if (detail_aberto()) detail_fechar_seco();
+        if (menu_aberto()) menu_fechar();
+        if (vertudo_aberta()) vertudo_fechar_seco();
+        appTrocarPerfil();
+        perfilsel_pedir(tvHomeTroca);
+        return;
+      }
+      tvHomeTroca = 0;
       glem_aviso_curto(i18n("Troque para o perfil daquele título para abrir."));
       return;
     }
-    if (!ajustes_tv_home() || perfil_infantil_ativo() ||
+    tvHomeTroca = 0;
+    if (!ajustes_tv_home() || perfil_infantil_ativo()) return;
+    if (ajustes_tv_home_escolhidos() ? !ajustes_tv_home_perfil(perfis_ativo()) :
         (((cpTv && cpTv->temPin) || admin_perfil_pin_definido(perfis_ativo())) && !ajustes_tv_home_pin()))
       return;
     tvHomePending = *d;
@@ -8042,6 +8061,16 @@ static void lmForaVigiar(void) {
   naAbaAnt = naAba;
   // Os trailers da home nao tomam o som da musica que segue fora da aba.
   trailer_bloquear_lm(lmForaOk && !naAba);
+}
+// "Trocar de perfil", do menu, dos Ajustes ou de um cartao da tela inicial da TV.
+static void appTrocarPerfil(void) {
+  player_descartar_retido();
+  fontevolta_esquecer("troca de usuario");
+  trocaCongelarTudo();
+  invalidarPerfil();
+  tela = TELA_ESCOLHA_PERFIL;
+  perfilAntes = perfis_ativo();
+  perfilsel_iniciar();
 }
 static int lmPassoNaTela(void) { return lmNaAba() || lmForaOk; }
 
@@ -11793,6 +11822,12 @@ void app_atualizar(float dt, Uint32 agora) {
     // O menu que pediu a troca termina de fechar atras da pergunta: parado aqui, ele
     // reaparecia inteiro por cima da Home na volta.
     menu_atualizar(dt, agora);
+#ifdef NV_ANDROID
+    { int alvo = deeplink_perfil();   // opened from a TV home card: straight to its profile
+      if (alvo && tvHomeTroca != alvo && ajustes_tv_home() && ajustes_tv_home_escolhidos() && ajustes_tv_home_perfil(alvo)) {
+        tvHomeTroca = alvo; perfilsel_pedir(alvo);
+      } }
+#endif
     perfilsel_atualizar(dt, agora);
     if (perfilsel_pediu_repetir()) { sync_iniciar(); return; }
     int saidaPerfil = perfilsel_quer_sair();
@@ -12876,13 +12911,7 @@ void app_atualizar(float dt, Uint32 agora) {
   }
   if (menu_pediu_trocar() || (tela == TELA_AJUSTES && ajustes_pediu_trocar_perfil()) ||
       (roteiro_pediu_trocar_perfil && roteiro_pediu_trocar_perfil())) {
-    player_descartar_retido();
-    fontevolta_esquecer("troca de usuario");
-    trocaCongelarTudo();
-    invalidarPerfil();
-    tela = TELA_ESCOLHA_PERFIL;
-    perfilAntes = perfis_ativo();
-    perfilsel_iniciar();
+    appTrocarPerfil();
     return;
   }
 

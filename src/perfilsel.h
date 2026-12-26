@@ -30,6 +30,9 @@ void perfilsel_iniciar_arranque(void);
 // Antes dos atalhos e modais de app_evento, inclusive depois de sair da tela.
 int  perfilsel_gesto(const SDL_Event *e, int ativo);
 void perfilsel_evento(const SDL_Event *e);
+// Um cartao da tela inicial da TV e deste perfil: escolhe-o como um OK nele (com
+// PIN, abre o teclado do PIN). Espera a lista; uma tecla da pessoa cancela.
+void perfilsel_pedir(int indice);
 void perfilsel_atualizar(float dt, Uint32 agora);
 void perfilsel_desenhar(Uint32 agora);
 int  perfilsel_concluido(void);

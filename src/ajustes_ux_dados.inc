@@ -450,6 +450,7 @@ static const char *uxSinonimos(int op) {
       return "lento lenta lentidao travando desempenho fileira catalogo home memoria ram";
     case AJ_GPU_EFEITOS: return "lento lenta lentidao travando desempenho gpu efeitos brilho blur desfoque";
     case AJ_TEX_MB: case AJ_ESPACO: return "lento lenta lentidao travando memoria ram textura cache imagens";
+    case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS: return "android tv home screen profiles perfis tela inicial play next continue watching nome name";
     case AJ_BOOST: return "boost lento lenta lentidao travando desempenho fluido otimizar otimizacao acelerar fps quadros slow smooth speed performance optimize auto";
     case AJ_DIAGNOSTICO: case AJ_VELOCIDADE:
       return "lento lenta lentidao travando trava falha erro desempenho diagnostico rede internet";

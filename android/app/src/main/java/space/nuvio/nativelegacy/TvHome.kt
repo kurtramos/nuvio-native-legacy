@@ -92,10 +92,13 @@ internal object TvHome {
                 channelArt(app, snapshot, prefs.getString("snapshot", null)?.let {
                     try { JSONObject(it) } catch (_: Exception) { null }
                 })
+                keepProfiles(snapshot, prefs.getString("snapshot", null)?.let {
+                    try { JSONObject(it) } catch (_: Exception) { null }
+                })
                 prefs.edit().putString("snapshot", snapshot.toString()).commit()
                 sync(app, snapshot)
                 val scheduler = app.getSystemService(JobScheduler::class.java)
-                if (snapshot.optInt("profile") > 0) {
+                if (snapshot.optInt("profile") > 0 || (snapshot.optJSONObject("profiles")?.length() ?: 0) > 0) {
                     scheduler.schedule(JobInfo.Builder(JOB, ComponentName(app, TvHomeJob::class.java))
                         .setPeriodic(6 * 60 * 60 * 1000L).build())
                 } else scheduler.cancel(JOB)
@@ -114,6 +117,45 @@ internal object TvHome {
             } catch (e: Exception) { Log.w("nuvio", "[tvhome] ${e.javaClass.simpleName}") }   // denied provider: never break playback
         }
     }
+
+    /**
+     * Ticked profiles (Settings > This TV): what each one had when it was last open stays here, so the
+     * rows can show them all. Without a ticked list nothing of another profile is kept.
+     */
+    private fun keepProfiles(snapshot: JSONObject, before: JSONObject?) {
+        val shown = snapshot.optJSONArray("shown") ?: return
+        val old = before?.optJSONObject("profiles") ?: JSONObject()
+        val profile = snapshot.optInt("profile")
+        val kept = JSONObject()
+        for (i in 0 until shown.length()) {
+            val id = shown.getJSONObject(i).getInt("id")
+            val was = old.optJSONObject(id.toString())
+            if (id != profile) { if (was != null) kept.put(id.toString(), was); continue }
+            val mine = JSONArray()
+            val items = snapshot.getJSONArray("items")
+            for (n in 0 until items.length()) items.getJSONObject(n).let { if (!it.optBoolean("popular")) mine.put(it) }
+            val own = JSONObject().put("items", mine)
+            for (kind in arrayOf("fav", "recent"))   // guide not loaded yet: its channels stay
+                (snapshot.optJSONArray(kind) ?: was?.optJSONArray(kind))?.let { own.put(kind, it) }
+            kept.put(id.toString(), own)
+        }
+        snapshot.put("profiles", kept)
+    }
+
+    /** One profile's part of the rows; `name` is written under each title when not empty. */
+    private class Part(val profile: Int, val name: String, val data: JSONObject)
+
+    private fun parts(snapshot: JSONObject): List<Part> {
+        val shown = snapshot.optJSONArray("shown") ?: return listOf(Part(snapshot.getInt("profile"), "", snapshot))
+        val kept = snapshot.optJSONObject("profiles") ?: JSONObject()
+        return (0 until shown.length()).mapNotNull { i ->
+            val p = shown.getJSONObject(i)
+            kept.optJSONObject(p.getInt("id").toString())?.let { Part(p.getInt("id"), p.optString("name"), it) }
+        }
+    }
+
+    private fun objects(list: JSONArray?): List<JSONObject> =
+        if (list == null) emptyList() else (0 until list.length()).map { list.getJSONObject(it) }
 
     fun refresh(context: Context, finished: () -> Unit) {
         executor.execute {
@@ -138,13 +180,19 @@ internal object TvHome {
         if (!supported(context)) return
         val resolver = context.contentResolver
         val profile = snapshot.getInt("profile")
-        val items = snapshot.getJSONArray("items")
+        val parts = parts(snapshot)
+        // Several profiles: the newest first, whoever watched it. Home titles come after.
+        val items = (if (snapshot.has("shown"))
+                parts.flatMap { p -> objects(p.data.optJSONArray("items")).map { p to it } }
+                    .sortedByDescending { it.second.optLong("watched") }
+            else objects(snapshot.getJSONArray("items")).filter { !it.optBoolean("popular") }.map { parts[0] to it }) +
+            objects(snapshot.getJSONArray("items")).filter { it.optBoolean("popular") }.map { Part(profile, "", snapshot) to it }
         val oldWatch = existing(context, watch)
         val oldPreview = existing(context, preview).filterKeys { !it.startsWith("live/") }.toMutableMap()   // syncLive's
         val oldChannels = existing(context, channels)
-        if (profile <= 0) {
+        val keep = snapshot.optBoolean("keepPopular")
+        if (profile <= 0 && parts.none { it.profile > 0 }) {
             for (id in oldWatch.values) resolver.delete(ContentUris.withAppendedId(watch, id), null, null)
-            val keep = snapshot.optBoolean("keepPopular")
             for ((key, id) in oldPreview) if (!keep || !(key.startsWith("popular/") || key.startsWith("fav/")))
                 resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
             return
@@ -156,42 +204,45 @@ internal object TvHome {
         val popularId = row(context, oldChannels, "popular", names) ?: return
         for (kind in arrayOf("fav", "recent")) {
             val id = row(context, oldChannels, kind, names) ?: return
-            val list = snapshot.optJSONArray(kind) ?: JSONArray()
-            for (n in 0 until list.length()) {
-                val c = list.getJSONObject(n)
+            val list = parts.flatMap { p -> objects(p.data.optJSONArray(kind)).map { p to it } }
+            for ((n, entry) in list.withIndex()) {
+                val (part, c) = entry
                 val art = c.optString("art")
                 if (art.isEmpty()) continue
-                val key = "$kind/$profile/${c.getString("id")}"
+                val key = "$kind/${part.profile}/${c.getString("id")}"
                 upsert(context, preview, oldPreview.remove(key), PreviewProgram.Builder().setChannelId(id)
-                    .setInternalProviderId(key).setTitle(c.getString("title")).setWeight(list.length() - n)
+                    .setInternalProviderId(key).setTitle(c.getString("title")).setWeight(list.size - n)
+                    .setDescription(part.name)
                     .setType(TvContractCompat.PreviewProgramColumns.TYPE_CHANNEL).setLive(true)
                     .setPosterArtUri(TvHomeArt.uri(context, art))
                     .setPosterArtAspectRatio(TvContractCompat.PreviewProgramColumns.ASPECT_RATIO_16_9)
-                    .setIntentUri(link(context, "nuvio-legacy://channel/${c.getString("id")}?tvprofile=$profile"))
+                    .setIntentUri(link(context, "nuvio-legacy://channel/${c.getString("id")}?tvprofile=${part.profile}"))
                     .build().toContentValues())
             }
         }
-        for (i in 0 until items.length()) {
-            val item = items.getJSONObject(i)
+        for ((i, entry) in items.withIndex()) {
+            val (part, item) = entry
             val popular = item.optBoolean("popular")
-            val key = if (popular) "popular/${item.getString("id")}" else "$profile/${item.getString("id")}"
+            val key = if (popular) "popular/${item.getString("id")}" else "${part.profile}/${item.getString("id")}"
+            val under = if (part.name.isEmpty()) "" else
+                listOf(part.name, item.optString("left")).filter { it.isNotEmpty() }.joinToString(" · ")
             val season = item.getInt("season")
             val episode = item.getInt("episode")
             val path = if (popular) "nuvio-legacy://meta/${item.getString("type")}/${item.getString("id")}"
                 else "nuvio-legacy://play/${item.getString("type")}/${item.getString("id")}" +
-                (if (episode > 0 && season > 0) "/$season/$episode" else "") + "?tvprofile=$profile"
+                (if (episode > 0 && season > 0) "/$season/$episode" else "") + "?tvprofile=${part.profile}"
             val open = link(context, path)
             val isNext = item.getBoolean("next")
             val durationMs = item.optInt("duration")
             val watchProgram = WatchNextProgram.Builder()
-                .setInternalProviderId(key).setTitle(item.getString("title"))
+                .setInternalProviderId(key).setTitle(item.getString("title")).setDescription(under)
                 .setType(if (episode > 0) TvContractCompat.PreviewProgramColumns.TYPE_TV_EPISODE else TvContractCompat.PreviewProgramColumns.TYPE_MOVIE)
                 .setIntentUri(open)
                 .setWatchNextType(if (isNext) TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT
                     else TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE)
                 .setLastEngagementTimeUtcMillis(item.getLong("watched"))
             val previewProgram = PreviewProgram.Builder().setChannelId(if (popular) popularId else channelId)
-                .setInternalProviderId(key).setTitle(item.getString("title")).setWeight(items.length() - i)
+                .setInternalProviderId(key).setTitle(item.getString("title")).setDescription(under).setWeight(items.size - i)
                 .setType(if (episode > 0) TvContractCompat.PreviewProgramColumns.TYPE_TV_EPISODE
                     else if (popular && item.getString("type") == "series") TvContractCompat.PreviewProgramColumns.TYPE_TV_SERIES
                     else TvContractCompat.PreviewProgramColumns.TYPE_MOVIE)
@@ -230,13 +281,14 @@ internal object TvHome {
             upsert(context, preview, oldPreview.remove(key), previewValues)
         }
         for (id in oldWatch.values) resolver.delete(ContentUris.withAppendedId(watch, id), null, null)
+        // An unticked profile is open, or "Who's watching?": the Home titles stay as they were.
+        if (profile <= 0 && keep) oldPreview.keys.removeAll { it.startsWith("popular/") }
         for (id in oldPreview.values) resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
         TvHomeArt.prune(context, "ch-", arrayOf("fav", "recent").flatMap { kind ->
-            val list = snapshot.optJSONArray(kind) ?: JSONArray()
-            (0 until list.length()).map { list.getJSONObject(it).optString("art") }
+            parts.flatMap { p -> objects(p.data.optJSONArray(kind)).map { it.optString("art") } }
         }.toSet())
         // Counts only, never titles: tells "we did not send" from "the launcher does not show".
-        Log.i("nuvio", "[tvhome] sent=${items.length()} watchNext=${existing(context, watch).size} row=${existing(context, preview).size}")
+        Log.i("nuvio", "[tvhome] sent=${items.size} profiles=${parts.size} watchNext=${existing(context, watch).size} row=${existing(context, preview).size}")
     }
 
     private fun link(context: Context, path: String): Uri =
@@ -279,7 +331,7 @@ internal object TvHome {
     /** Channel cards are drawn here; the logo's own address stays out of the saved snapshot. */
     private fun channelArt(context: Context, snapshot: JSONObject, before: JSONObject?) {
         val picker = snapshot.optBoolean("keepPopular")   // "Who's watching?": the rows stay as they were
-        if (picker && before != null) for (key in arrayOf("sports", "rows"))
+        if (picker && before != null) for (key in arrayOf("sports", "rows")) if (key == "rows" || !snapshot.has(key))
             before.optJSONObject(key)?.let { snapshot.put(key, it) }
         val same = before != null && (picker || before.optInt("guideOf") == snapshot.optInt("profile"))
         snapshot.put("guideOf", if (picker) before?.optInt("guideOf") ?: 0 else snapshot.optInt("profile"))

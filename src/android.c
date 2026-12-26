@@ -944,7 +944,7 @@ void android_quadro(void) { __atomic_add_fetch(&quadrosFeitos, 1, __ATOMIC_RELAX
 // o filme tocando, quase sempre para achar o mesmo texto. O minuto cobre a estreia que chega.
 typedef struct {
   int profile, minimo, concluido, proximo, idioma;
-  unsigned prog, bloco, itens, eps, epsGer, futuros, minuto, guia, arena;
+  unsigned prog, bloco, itens, eps, epsGer, futuros, minuto, guia, arena, escolha;
 } TvHomeChave;
 // The leagues, teams and score setting the sports row is made of.
 static unsigned tvHomeArena(void) {
@@ -998,6 +998,29 @@ static void tvHomeEsportes(Jsw *w) {
   jsw_arr_fim(w);
   jsw_obj_fim(w);
 }
+// The ticked profiles (Settings > This TV), the open one first. Changes the key too.
+static unsigned tvHomeEscolha(Jsw *w) {
+  unsigned h = 2166136261u;
+  int nomes = ajustes_tv_home_nome();
+  if (w) { jsw_chave(w, "shown"); jsw_arr_ini(w); }
+  for (int volta = 0; volta < 2; volta++) for (int i = 0; i < perfis_n(); i++) {
+    const ContaPerfil *p = perfis_item(i);
+    if (!p || (p->indice == perfis_ativo()) != !volta || !ajustes_tv_home_perfil(p->indice)) continue;
+    h = (h ^ (unsigned)p->indice) * 16777619u;
+    for (const char *c = nomes ? p->nome : ""; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
+    if (w) { jsw_obj_ini(w); jsw_ci(w, "id", p->indice); jsw_cs(w, "name", nomes ? p->nome : ""); jsw_obj_fim(w); }
+  }
+  if (w) jsw_arr_fim(w);
+  return h;
+}
+// "1h 26min left" under a title.
+static void tvHomeFalta(const TvHomeItem *v, char *out, size_t n) {
+  long long min = v->durationMs > v->positionMs && v->positionMs > 0 ? (v->durationMs - v->positionMs + 59999) / 60000 : 0;
+  out[0] = 0;
+  if (v->next || min <= 0 || min > 24 * 60) return;
+  if (min >= 60) snprintf(out, n, i18n("%dh %dmin Restantes"), (int)(min / 60), (int)(min % 60));
+  else snprintf(out, n, i18n("%dmin Restantes"), (int)min);
+}
 static TvHomeChave tvHomeChave(int profile, Uint32 now) {
   TvHomeChave k;
   memset(&k, 0, sizeof k);
@@ -1007,6 +1030,7 @@ static TvHomeChave tvHomeChave(int profile, Uint32 now) {
   k.eps = cat_versao_episodios(); k.epsGer = cat_geracao_episodios(); k.futuros = cwo_revisao();
   k.minuto = now / 60000u;
   k.guia = guia_tvhome_revisao(); k.arena = tvHomeArena();
+  k.escolha = ajustes_tv_home_escolhidos() ? tvHomeEscolha(NULL) : 0;
   return k;
 }
 static void tvHomeAtualizar(int ready, int forcar) {
@@ -1023,8 +1047,10 @@ static void tvHomeAtualizar(int ready, int forcar) {
   int ativo = perfis_ativo();
   const ContaPerfil *cp = perfis_item_ativo();
   int temPin = ((cp && cp->temPin) || admin_perfil_pin_definido(ativo)) && !ajustes_tv_home_pin();
-  int profile = ready && sessao_logada() && ajustes_tv_home() &&
-                  ajustes_cw_ligado() && !perfil_infantil_ativo() && !temPin
+  int escolha = sessao_logada() && ajustes_tv_home() && ajustes_tv_home_escolhidos();
+  if (escolha && !perfis_n()) return;   // the list of profiles is still on its way: nothing is known yet
+  int profile = ready && sessao_logada() && ajustes_tv_home() && ajustes_cw_ligado() &&
+                  (escolha ? ajustes_tv_home_perfil(ativo) : !perfil_infantil_ativo() && !temPin)
                   ? ativo : 0;
   if (!forcar && previousProfile == profile && now - last < 2000) return;
   last = now;
@@ -1074,7 +1100,10 @@ static void tvHomeAtualizar(int ready, int forcar) {
   Jsw w; jsw_iniciar(&w); jsw_obj_ini(&w);
   jsw_ci(&w, "profile", profile);
   // On the profile page only what somebody was watching leaves the TV's home screen.
-  jsw_cb(&w, "keepPopular", !profile && !ready && sessao_logada() && ajustes_tv_home());
+  // With ticked profiles the others stay there too while an unticked one is open.
+  jsw_cb(&w, "keepPopular", !profile && sessao_logada() && ajustes_tv_home() &&
+                            (!ready || (escolha && !perfil_infantil_ativo())));
+  if (escolha) tvHomeEscolha(&w);
   jsw_chave(&w, "items"); jsw_arr_ini(&w);
   for (int i = 0; i < n; i++) {
     TvHomeItem *v = &items[i];
@@ -1086,6 +1115,11 @@ static void tvHomeAtualizar(int ready, int forcar) {
     jsw_cb(&w, "popular", v->popular);
     jsw_cb(&w, "next", v->next); jsw_ci(&w, "position", v->positionMs);
     jsw_ci(&w, "duration", v->durationMs); jsw_ci(&w, "watched", v->watchedMs);
+    if (escolha && ajustes_tv_home_nome() && !v->popular) {
+      char falta[64];
+      tvHomeFalta(v, falta, sizeof falta);
+      jsw_cs(&w, "left", falta);
+    }
     jsw_obj_fim(&w);
   }
   jsw_arr_fim(&w);

@@ -11,6 +11,9 @@
 #define NV_AJUSTES_H
 int ajustes_tv_home(void);
 int ajustes_tv_home_pin(void);   // the open profile may show there although it has a PIN
+int ajustes_tv_home_escolhidos(void);      // 1 = the profiles ticked on this TV show, not only the open one
+int ajustes_tv_home_perfil(int indice);    // is that profile ticked (its PIN given, never a kids one)?
+int ajustes_tv_home_nome(void);            // write the profile's name under each title
 #include <SDL2/SDL.h>
 #include <stdint.h>
 #include "idiomacod.h"

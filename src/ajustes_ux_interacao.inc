@@ -216,6 +216,10 @@ static void uxAbrirEditor(int op) {
     if(!ajIorgAbrir()) { uxCancelar();uxNotificar("Não foi possível agora. Tente novamente.");return; }
     iptvListaSessao=nv_perfil_sessao_ler();
   }
+  if(op==AJ_TV_HOME_PERFIS) {
+    if(!tvpAbrir()) { uxCancelar();uxNotificar("Não foi possível agora. Tente novamente.");return; }
+    iptvListaSessao=nv_perfil_sessao_ler();
+  }
   if(op==AJ_IPTV_ACOES && ajIptvLinhaPropria())ajIptvAlvoAtual();
   uxOp = op; uxOriginal = uxValorAtual(op); uxPendente = uxOriginal;
   if(op==AJ_BUFFER && uxBufferDadosDisponivel()) {
@@ -489,6 +493,13 @@ static void uxAplicar(void) {
     uxCancelar();return;
   }
   if(uxOp==AJ_IPTVORG) { ajIorgAplicar();return; }
+  if(uxOp==AJ_TV_HOME_PERFIS) {
+    if(!nv_perfil_sessao_atual(iptvListaSessao)) { uxCancelar();return; }
+    int ok=tvpAplicar();
+    uxCancelar();
+    uxNotificar(ok?"Ajuste salvo nesta TV.":"Não foi possível salvar. O valor anterior foi mantido.");
+    return;
+  }
   if(uxOp==AJ_GUIA_CATEGORIAS) {
     if(!nv_perfil_sessao_atual(iptvListaSessao)) { uxCancelar();return; }
     int n=0;
@@ -592,6 +603,7 @@ static void uxCategoriaAlternar(int i) {
   if(uxOp==AJ_IPTVORG && i>=0 && i<uxNCategorias && !uxCategorias[i].oculta && ajIorgMarcadas()>=IPTVORG_MAX_LISTAS) {
     uxNotificar("Até 6 listas do iptv-org ao mesmo tempo.");return;
   }
+  if(uxOp==AJ_TV_HOME_PERFIS && i>=0 && i<uxNCategorias && !uxCategorias[i].oculta && !tvpPodeMarcar(i)) { tvpPedirPin(i);return; }
   if(i>=0 && i<uxNCategorias)uxCategorias[i].oculta=!uxCategorias[i].oculta;
 }
 static int uxMultiMudou(void) {

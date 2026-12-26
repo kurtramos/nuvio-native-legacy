@@ -1316,6 +1316,7 @@ static void atualizarFilaTV(float dt, int reduzida) {
   veuDoModal(dt);
 }
 
+static int pedidoPerfil;   // perfilsel_pedir: profile_index, 0 = nenhum
 static void selecionarSlot(int slot) {
   const ContaPerfil *p = perfis_item(slot);
   foco = slot;
@@ -1425,6 +1426,7 @@ void perfilsel_iniciar(void) {
 #endif
   concluido = sair = repetir = 0;
   arranqueAutomatico = 0;
+  pedidoPerfil = 0;
   preparando = 0;
   pinDe = pinVisivel = -1;
   pinInvalidar();
@@ -1908,6 +1910,7 @@ void perfilsel_evento(const SDL_Event *e) {
   if (t11Evento(e)) return;
   if (perfisedit_aberto()) { perfisedit_evento(e); return; }
   if (e->type != SDL_KEYDOWN) return;
+  pedidoPerfil = 0;
   int estavaNoPin = pinDe >= 0;
   int anterior = chavePerfil;
   restaurarPerfil();
@@ -2126,10 +2129,26 @@ static int atualizarArranque(float dt, int reduzida) {
   return 1;
 }
 
+void perfilsel_pedir(int indice) { pedidoPerfil = indice; }
+static void pedidoPasso(void) {
+  if (!pedidoPerfil || concluido || preparando || pinDe >= 0 || perfisedit_aberto() || !perfis_n()) return;
+  for (int i = 0; i < perfis_n(); i++) {
+    const ContaPerfil *p = perfis_item(i);
+    if (!p || p->indice != pedidoPerfil) continue;
+    PerfilAcao a = perfis_acao(i);
+    if (a == PERFIL_ACAO_BLOQUEADA) return;   // o estado do PIN ainda vem
+    pedidoPerfil = 0;
+    selecionarSlot(i);
+    if (a != PERFIL_ACAO_NADA) escolher(i);
+    return;
+  }
+  pedidoPerfil = 0;   // o perfil nao existe mais
+}
 void perfilsel_atualizar(float dt, Uint32 agora) {
   int i, reduzida = ajustes_animacoes_reduzidas();
   float dtCru = dt;
   if (!p8Cena.automatic) restaurarPerfil();
+  pedidoPasso();
   if (atualizarArranque(dtCru, reduzida)) return;
   if (perfis_n() || semConta() || estadoSync() == SYNC_FALHOU) {
     aguardandoLista = cargaDemorada = 0;

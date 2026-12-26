@@ -585,3 +585,6 @@
   0, // -outraNamer: action row (Namer's prebuild app, outraver.h)
   0, // -boost: action row (Legacy+ Boost, boost.h)
   1, // androidTvHomePinLocal: Off (V_LIGA 1)
+  0, // androidTvHomeQuemLocal: 0 = only the open profile (1 = the ticked ones)
+  0, // androidTvHomeNomeLocal: On (V_LIGA 0)
+  0, // -androidTvHomePerfis: the tick list (tv-home-perfis.txt)

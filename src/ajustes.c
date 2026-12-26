@@ -1248,6 +1248,9 @@ typedef enum {
   // Android TV home row for a profile with a PIN: off by default, chosen inside
   // that profile, never travels to another device. Append-only.
   AJ_TV_HOME_PIN,
+  // Which profiles show there (ajustes_tvhome.inc): only the open one / the ticked
+  // ones; the profile's name under each title; the tick list. This TV only. Append-only.
+  AJ_TV_HOME_QUEM, AJ_TV_HOME_NOME, AJ_TV_HOME_PERFIS,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -1312,6 +1315,7 @@ static const char *V_EXT_CACHE[] = { "Mostrar apagadas", "Ocultar" };
 static const char *V_EXT_PASSO[] = { "10 ms", "50 ms", "100 ms" };
 static const char *V_EXT_MODO[] = { "Arquivo inteiro", "Só áudio" };
 static const char *V_LIGA[]      = { "Ligado", "Desligado" };
+static const char *V_TV_HOME_QUEM[] = { "Só o perfil em uso", "Perfis que eu escolher" };
 /* "Legenda ASS com estilo" so existe onde o libass desenha E o assperf nao
  * responde: webOS e .wgt. Sem libass (Android, builds de mesa) nao ha o que
  * pesar; no .tpk/.tpk40 (e nos testes NV_ASS_NOVO) o Estilo da faixa ASS ja
@@ -2837,6 +2841,9 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Nuvio Legacy do Namer (prebuild)"),                  // -outraNamer: idem
   ACAO("Legacy+ Boost"),                                     // -boost: abre a pagina (boost.h)
   ESC("Mostrar este perfil com PIN na tela inicial", V_LIGA, 2),
+  ESC("Quais perfis aparecem", V_TV_HOME_QUEM, 2),           // local: androidTvHomeQuemLocal
+  ESC("Mostrar o nome do perfil", V_LIGA, 2),                // local: androidTvHomeNomeLocal
+  ESC("Perfis na tela inicial do Android TV", NULL, 1),      // seletor; tv-home-perfis.txt e o estado
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3394,6 +3401,8 @@ static const char *CHAVE[] = {
   "-outraNamer",
   "-boost",
   "androidTvHomePinLocal",
+  "androidTvHomeQuemLocal", "androidTvHomeNomeLocal",
+  "-androidTvHomePerfis",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4446,7 +4455,7 @@ static int uxNCategorias;
 // O caminho de cada item ("countries/ph") fica neste vetor paralelo.
 static char (*uxIorgCaminho)[IPTVORG_CAMINHO];
 // Os seletores de marcar varios (OK marca, Confirmar grava).
-static int uxMulti(int op) { return op == AJ_GUIA_CATEGORIAS || op == AJ_IPTVORG; }
+static int uxMulti(int op) { return op == AJ_GUIA_CATEGORIAS || op == AJ_IPTVORG || op == AJ_TV_HOME_PERFIS; }
 static int ajIorgMarcadas(void) {
   int n = 0;
   if (uxIorgCaminho) for (int i = 0; i < uxNCategorias; i++) n += uxCategorias[i].oculta != 0;
@@ -4790,6 +4799,7 @@ int ajustes_fonte_hdr(void)        { int v = valor[AJ_FONTE_HDR]; return v < 0 |
 int ajustes_fonte_ordem_addon(void)   { return valor[AJ_FONTE_ORDEM_ADDON] == 1; }
 int ajustes_tv_home(void) { return valor[AJ_TV_HOME] == 0; }
 int ajustes_tv_home_pin(void) { return valor[AJ_TV_HOME_PIN] == 0; }
+#include "ajustes_tvhome.inc"
 // O perfil aberto tem PIN (o da conta ou o desta TV)?
 static int perfilAbertoComPin(void) {
   const ContaPerfil *p = perfis_item_ativo();
@@ -9435,7 +9445,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_ADDONS: /* a LegacyMusic e so do Android */
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
-    case AJ_TV_HOME_PIN: /* quem usa ESTA TV e que veria os titulos */
+    case AJ_TV_HOME_PIN: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS: /* quem usa ESTA TV e que veria os titulos */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
     default:
@@ -9457,7 +9467,7 @@ static int soNaTv(int op) {
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR:   // Enviar para a TV: cada aparelho decide
     case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:   // a porta e a rede sao desta TV
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM:   // DVR: as gravacoes moram neste aparelho
-    case AJ_TV_HOME:
+    case AJ_TV_HOME: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS:
     case AJ_UPDATE_NOTIFICATIONS: case AJ_REMEMBER_PROFILE:
     case AJ_FONTE_OCULTAR_DV: case AJ_FONTE_OCULTAR_AUDIO: case AJ_FONTE_OCULTAR_VIDEO:
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
@@ -10180,7 +10190,7 @@ static int foraDestaPlataforma(int op) {
   if (op == AJ_MENU_ESPORTES && !layout_modo_mobile()) return 1;
 #endif
 #ifndef NV_ANDROID
-  if (op == AJ_TV_HOME || op == AJ_TV_HOME_PIN || op == AJ_PLAYER_EXTERNO || op == AJ_PLAYER_ANIME) return 1;   // #501: so ha outro player no Android
+  if (op == AJ_TV_HOME || op == AJ_TV_HOME_PIN || (op >= AJ_TV_HOME_QUEM && op <= AJ_TV_HOME_PERFIS) || op == AJ_PLAYER_EXTERNO || op == AJ_PLAYER_ANIME) return 1;   // #501: so ha outro player no Android
 #endif
 #if !defined(NV_ANDROID) && !defined(AJUSTES_TESTE)
   if (op == AJ_ANDROID_ESTEREO) return 1;
@@ -11359,6 +11369,7 @@ static int inativa(int op) {
       return !ajustes_cw_ligado();
     case AJ_CW_BLUR_PROX: return !ajustes_cw_ligado() || !ajustes_cw_thumb_episodio();
     case AJ_TV_HOME_PIN: return !ajustes_tv_home() || !perfilAbertoComPin();
+    case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS: return !ajustes_tv_home();
     case AJ_EXPANDIR_ATRASO: return !ajustes_expandir_poster();
     case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: return !lig(AJ_SEEKR_LIGADO);
     case AJ_FONTE_GRUPO_SESSOES: return !lig(AJ_FONTE_GRUPO);
@@ -11612,6 +11623,8 @@ static int visivelSemMaisDep(int i, int depAlternavel) {
     int op = TELA[i].op;
     if (!ajOpcaoDisponivel(op) || !ajIptvLinhaVisivel(op)) return 0;
     if (op == AJ_MENU_ESPORTES && !layout_modo_mobile()) return 0;
+    // Com perfis escolhidos, o PIN e pedido na lista; sem eles, a lista e o nome nao tem o que fazer.
+    if (valor[AJ_TV_HOME_QUEM] == 1 ? op == AJ_TV_HOME_PIN : (op == AJ_TV_HOME_NOME || op == AJ_TV_HOME_PERFIS)) return 0;
     if (op == AJ_TAMANHO_UI || op == AJ_ESCALA_TEXTO || op == AJ_TAMANHO_AJUSTES) return 0;   /* sem escala (14/12/2026) */
     // #205: o fundo so existe no layout Dinamica; a cor, so com o fundo "Cor".
     if ((op == AJ_FUNDO_DIN || op == AJ_FUNDO_DIN_COR) && ajustes_home_layout() != HOME_LAYOUT_DINAMICA) return 0;
@@ -11780,6 +11793,7 @@ static const char *ajudaOpcaoTv(int op) {
       return op == AJ_CW_BLUR_PROX && ajustes_cw_ligado()
         ? "Ative Miniatura do episódio para desfocar a imagem do próximo episódio."
         : "Ative Continuar assistindo para ajustar os cards de retomada.";
+    if (op >= AJ_TV_HOME_QUEM && op <= AJ_TV_HOME_PERFIS) return "Ative \"Mostrar na tela inicial do Android TV\" para escolher isto.";
     if (op == AJ_TV_HOME_PIN) return ajustes_tv_home() ? "Este perfil não tem PIN: ele já aparece na tela inicial do Android TV." : "Ative \"Mostrar na tela inicial do Android TV\" para escolher isto.";
     if (op == AJ_EXPANDIR_ATRASO) return "Ative Expandir pôster ao focar para ajustar o tempo de espera.";
     if (op == AJ_HERO_TRAILER_SOM && !trailerfonte_com_som(trailerfonte_tizen()) &&
@@ -12371,6 +12385,8 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_KIT_HOME_REMOVER: return "Pede o OK duas vezes. Remove o Kit de Home deste perfil nesta TV.";
     case AJ_BARRAS_PRETAS: return "Pinta de preto a área fora do vídeo (tarjas). Útil em HDR/Dolby Vision quando o fundo vaza cor. Vale no player Android TV.";
     case AJ_ASS_MOTOR: return "Motor de legendas ASS desta TV. Ligado usa o motor novo (libass NEON); Desligado volta ao motor anterior. Vale para arquivos com legenda ASS/SSA.";
+    case AJ_TV_HOME_QUEM: case AJ_TV_HOME_PERFIS: return "Os títulos começados nos perfis escolhidos aparecem na tela inicial do Android TV. Abrir um deles leva a esse perfil. Perfil com PIN continua pedindo o PIN. Perfis infantis nunca aparecem. Vale só nesta TV.";
+    case AJ_TV_HOME_NOME: return "Escreve o nome do perfil embaixo de cada título na tela inicial do Android TV.";
     case AJ_TV_HOME_PIN: return "Mostra o Continuar assistindo deste perfil na tela inicial do Android TV, mesmo com PIN. Quem usar a TV verá os títulos. O PIN continua valendo para entrar no perfil. Vale só neste perfil e nesta TV.";
     case AJ_TV_HOME: return "Mostra Continuar assistindo e o canal Nuvio no Android TV. Perfis infantis ficam ocultos. Desligar remove os itens publicados. Vale só nesta TV.";
     case AJ_AFR: return "Troca a taxa de atualização da TV para a do vídeo (24 Hz, 50 Hz...), reduzindo trepidação. Automático aplica a melhor correspondência ao abrir o vídeo e restaura ao sair; se a TV não oferecer um modo compatível, nada muda. Só Android TV.";
@@ -14275,7 +14291,7 @@ static pthread_t kidFio;
 static atomic_int kidEstado;           // 0 livre, 1 verificando, 2 aceito, 3 recusado, 4 sem rede
 static int kidIdx, kidAlvo;
 static char kidPin[24];
-static int kidFioVivo;
+static int kidFioVivo, kidParaTv;      // kidParaTv: o PIN e da lista da tela inicial (tvpPedirPin)
 static void *kidTrabalho(void *u) {
   int v = perfis_verificar_pin(kidIdx, kidPin);
   (void)u;
@@ -14289,6 +14305,16 @@ static void kidPedirPin(void) {
   teclado_mascarar(1);
   ajPinDono(kidIdx);
   stCampo = AJ_PERFIL_INFANTIL;
+}
+// O mesmo pedido, para marcar um perfil com PIN na tela inicial da TV.
+static void tvpPedirPin(int i) {
+  if (atomic_load(&kidEstado) == 1) return;
+  kidIdx = uxTvpIdx[i];
+  teclado_abrir_com("PIN do perfil", "Digite o PIN para mostrar este perfil na tela inicial.", 8, "0123456789", NULL);
+  teclado_tipo(TECLADO_TIPO_SENHA);
+  teclado_mascarar(1);
+  ajPinDono(kidIdx);
+  stCampo = AJ_TV_HOME_PERFIS;
 }
 static int kidMudar(int ligado) {
   const ContaPerfil *p = perfis_item_ativo();
@@ -14313,7 +14339,10 @@ static void kidRecolher(void) {
   if (e < 2) return;
   if (kidFioVivo) { pthread_join(kidFio, NULL); kidFioVivo = 0; }
   atomic_store(&kidEstado, 0);
-  if (e == 2) {
+  if (e == 2 && kidParaTv) {   // a lista ainda aberta: a linha dele fica marcada
+    if (uxEditor && uxOp == AJ_TV_HOME_PERFIS)
+      for (int i = 0; i < uxNCategorias; i++) if (uxTvpIdx[i] == kidIdx) uxTvpPin[i] = 1, uxCategorias[i].oculta = 1;
+  } else if (e == 2) {
     if (perfil_infantil_definir(kidIdx, kidAlvo))
       uxNotificar(kidAlvo ? "Perfil infantil ligado neste perfil." : "Perfil infantil desligado neste perfil.");
   } else if (e == 3) uxNotificar("PIN incorreto");
@@ -15763,7 +15792,8 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       else if (stCampo == AJ_XTREAM_SERVIDOR) { xtream_definir_servidor(teclado_texto()); if (teclado_texto()[0]) registro_aviso_legal_conta(NULL); }
       else if (stCampo == AJ_XTREAM_USUARIO)  xtream_definir_usuario(teclado_texto());
       else if (stCampo == AJ_XTREAM_SENHA)    xtream_definir_senha(teclado_texto());
-      else if (stCampo == AJ_PERFIL_INFANTIL) { kidDigitado(teclado_texto()); teclado_esquecer(); }
+      else if (stCampo == AJ_TV_HOME_PERFIS) { kidParaTv = 1; kidDigitado(teclado_texto()); teclado_esquecer(); }
+      else if (stCampo == AJ_PERFIL_INFANTIL) { kidParaTv = 0; kidDigitado(teclado_texto()); teclado_esquecer(); }
       else if (stCampo == PF_CAMPO) { if (pfDigitado(teclado_texto())) r = TECLADO_NADA; }
       else if (stCampo == AJ_FANART_CHAVE)    fanartDefinir(teclado_texto());
       else if (stCampo == AJ_ANIMESKIP_ID)    animeskipDefinir(teclado_texto());
@@ -17747,7 +17777,7 @@ static int lsFicaNaTv(int op) {
     // Da 2.1: telas, som, disco, rede e consentimentos deste aparelho.
     case AJ_AFR: case AJ_BARRAS_PRETAS: case AJ_ASS_MOTOR: case AJ_LEG_ASS_PESO: case AJ_ANDROID_ESTEREO:
     case AJ_DV_AUDIO: case AJ_HDR10P_STRIP: case AJ_BUFFER_RAM_REDUZ: case AJ_MODO_NOITE: case AJ_AUDIO_PASSTHROUGH:
-    case AJ_BITSTREAM_TRUEHD: case AJ_BITSTREAM_DTSHD: case AJ_BITSTREAM_EAC3: case AJ_DIRECT_CACHE_USB: case AJ_TV_HOME: case AJ_TV_HOME_PIN:
+    case AJ_BITSTREAM_TRUEHD: case AJ_BITSTREAM_DTSHD: case AJ_BITSTREAM_EAC3: case AJ_DIRECT_CACHE_USB: case AJ_TV_HOME: case AJ_TV_HOME_PIN: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME:
     case AJ_FONTE_OCULTAR_DV: case AJ_FONTE_OCULTAR_AUDIO: case AJ_FONTE_OCULTAR_VIDEO: case AJ_MINIATURA_RES:
     case AJ_TIMESHIFT_LOCAL: case AJ_DVR_SMB_ATIVO: case AJ_CASA_USAR: case AJ_CASA_AJUDAR: case AJ_PECA:
     case AJ_VAITOCAR: case AJ_FAROL_AVISOS: case AJ_FAROL_RECOMENDAR: case AJ_FAROL_LLM_SO_ESTA_TV: case AJ_INTRO_ENVIO:
