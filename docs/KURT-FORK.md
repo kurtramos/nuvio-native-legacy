@@ -374,6 +374,11 @@ A 32-bit app has about 3 GB of addresses, whatever RAM the TV has. On the TCL a 
 
 Settings > Parental control, last entry of the list (the list shows 13 entries: 12 sections and this one). Limits (screen time, highest rating, films, search, purchases) are saved per profile on this TV and work only while that profile is a Kids profile; for another profile the row says "Off". Profiles are looked up by their number with `pfPerfil()`: `perfis_item()` takes a position in the list, and using it with a number showed the next profile's name.
 
+## Telling the 2.1 test app apart, and the sign-in name
+
+- The `merge/2.1` build copies `android/selo21/` over the icon and banner: a small "2.1" badge. Made by `tools/legacyplus_selo21.py`; the everyday app keeps its icon.
+- At sign-in the account page shows the device's own name (`NUVIO_DEVICE_NAME`: the name given to the TV, or maker and model) plus "(Nuvio Legacy+)". Other platforms send the kind of TV. It used to say "LG webOS (Nuvio nativo)" everywhere.
+
 ## Continue watching on the TV's own home screen (branch `merge/2.1`)
 
 Settings > This TV > Show on Android TV home (2.1, on by default): the open profile's Continue watching goes to the system row ("Play Next" on Android TV, "Continue watching" on Google TV) and to a row of our own, named after the app. `src/tvhome.c` picks, `tvHomeAtualizar` in `src/android.c` sends, `TvHome.kt` writes. Never sent: kids profiles, and the profile page empties both.

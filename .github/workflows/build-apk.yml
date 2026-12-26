@@ -96,6 +96,8 @@ jobs:
           echo "NUVIO_APP_SUFIXO=.v21" >> "$GITHUB_ENV"
           sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Nuvio Legacy+ 2.1</string>#' android/app/src/main/res/values/strings.xml
           grep -n app_name android/app/src/main/res/values/strings.xml
+          # its own icon and banner, with the "2.1" badge (tools/legacyplus_selo21.py)
+          cp -rv android/selo21/. android/app/src/main/res/
 
       # The same signing key on every build, so each one installs over the
       # previous one (and the in-app update works). Standard debug keystore

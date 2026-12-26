@@ -1085,6 +1085,7 @@ class NuvioActivity : SDLActivity() {
         env("HOME", dados.path)
         env("NUVIO_ARTE", File(res, "art").path)
         env("NUVIO_LOCALE", java.util.Locale.getDefault().toLanguageTag())
+        env("NUVIO_DEVICE_NAME", Transmissao.nomeNaConta(this))
         env("NUVIO_TV_INFO", "${Build.MANUFACTURER} ${Build.MODEL}|${Build.VERSION.SDK_INT}|${Build.VERSION.RELEASE}|$versao")
         // Capture the app's graphics plane before SDL can override its buffer.
         // This is independent of the physical mode used by the video SurfaceView.

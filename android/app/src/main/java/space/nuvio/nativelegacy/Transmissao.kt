@@ -50,6 +50,10 @@ object Transmissao {
     private fun limpo(s: String?): String =
         (s ?: "").replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim()
 
+    /** What the Nuvio account shows at sign-in: the name given to the TV, or maker and model. */
+    internal fun nomeNaConta(ctx: Context): String =
+        nomeDoAparelho(ctx).takeIf { it.isNotEmpty() && it != limpo(Build.MODEL) } ?: modelo()
+
     private fun nomeDoAparelho(ctx: Context): String {
         val cr = ctx.contentResolver
         val n = try {

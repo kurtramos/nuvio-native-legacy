@@ -829,6 +829,27 @@ static void fioTerminou(void) {
   pthread_mutex_unlock(&loginTrava);
 }
 
+// The name the account page shows for this device ("SEI Robotics SEI-120G (Nuvio Legacy+)").
+// Android sends the device's own name (NUVIO_DEVICE_NAME); elsewhere the kind of TV.
+static const char *nomeAparelhoLogin(char *b, size_t n) {
+  const char *e = getenv("NUVIO_DEVICE_NAME");
+#if defined(NV_ANDROID)
+  const char *padrao = "Android TV";
+#elif defined(NV_TPK) || defined(__EMSCRIPTEN__)
+  const char *padrao = "Samsung TV";
+#elif defined(NV_WEBOS)
+  const char *padrao = "LG webOS";
+#else
+  const char *padrao = "Desktop";
+#endif
+  int q = 0;
+  if (!e || !e[0]) e = padrao;
+  while (e[q] && q < 60) q++;
+  while (e[q] && q > 0 && ((unsigned char)e[q] & 0xC0) == 0x80) q--;   // never half a letter
+  snprintf(b, n, "%.*s (Nuvio Legacy+)", q, e);
+  return b;
+}
+
 // O CODIGO CURTO (start_device_login_session). Devolve 1 com o codigo pronto,
 // 0 para cair no fluxo antigo (RPC ausente ou recusada) e -1 quando o servidor
 // nem respondeu ou a tentativa acabou (nada a fazer; o fluxo antigo falharia igual). So classe e
@@ -836,6 +857,7 @@ static void fioTerminou(void) {
 static int pedirCodigoCurto(LoginPedido *p, const char *tok, const char *nonceLoc) {
   Jsw w;
   char *resp;
+  char nomeAp[96];
   int st = 0, vale;
   unsigned pollLoc = 0, validadeLoc;
   char cc[sizeof codigoCurto] = "";
@@ -845,7 +867,7 @@ static int pedirCodigoCurto(LoginPedido *p, const char *tok, const char *nonceLo
   jsw_cs(&w, "p_device_nonce", nonceLoc);
   jsw_cs(&w, "p_redirect_base_url", nuvem_base_link());
   jsw_cs(&w, "p_device_type", "tv");
-  jsw_cs(&w, "p_device_name", "LG webOS (Nuvio nativo)");
+  jsw_cs(&w, "p_device_name", nomeAparelhoLogin(nomeAp, sizeof nomeAp));
   jsw_obj_fim(&w);
   resp = loginRpc("start_device_login_session", jsw_texto_final(&w), tok, &st, p);
   jsw_livre(&w);
@@ -921,6 +943,7 @@ static int pedirCodigoCurto(LoginPedido *p, const char *tok, const char *nonceLo
 
 // Passo 1+2, no fio: sessao anonima e pedido do codigo.
 static void *fioPedir(void *u) {
+  char nomeAp[96];
   LoginPedido *p = u;
   Jsw w;
   char *resp;
@@ -978,7 +1001,7 @@ static void *fioPedir(void *u) {
   jsw_obj_ini(&w);
   jsw_cs(&w, "p_device_nonce", nonceLoc);
   jsw_cs(&w, "p_redirect_base_url", nuvem_base_login());
-  jsw_cs(&w, "p_device_name", "LG webOS (Nuvio nativo)");
+  jsw_cs(&w, "p_device_name", nomeAparelhoLogin(nomeAp, sizeof nomeAp));
   jsw_obj_fim(&w);
   resp = loginRpc("start_tv_login_session", jsw_texto_final(&w), tok, &st, p);
 
