@@ -123,7 +123,7 @@ static int faixa(const char *a, const char *b, LmpFaixa *f) {
         if (x) *x = 0;
         if (relogio(q)) f->it.duracao = relogio(q);
         else if (!f->it.canal[0] && strcmp(q, f->alb) && strcmp(q, "Song") && strcmp(q, "Video") &&
-                 !termina(q, " plays") && !termina(q, " views") && !termina(q, " likes")) snprintf(f->it.canal, sizeof f->it.canal, "%s", q);
+                 !termina(q, " plays") && !termina(q, " views") && !termina(q, " likes")) snprintf(f->it.canal, sizeof f->it.canal, "%.99s", q);
         q = x ? x + 5 : NULL;
       } }
   }
