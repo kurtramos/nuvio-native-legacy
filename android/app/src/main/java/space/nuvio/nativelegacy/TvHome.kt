@@ -126,7 +126,9 @@ internal object TvHome {
         val oldChannels = existing(context, channels)
         if (profile <= 0) {
             for (id in oldWatch.values) resolver.delete(ContentUris.withAppendedId(watch, id), null, null)
-            for (id in oldPreview.values) resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
+            val keep = snapshot.optBoolean("keepPopular")
+            for ((key, id) in oldPreview) if (!keep || !key.startsWith("pop/"))
+                resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
             return
         }
         val recreated = oldChannels["nuvio"] == null
@@ -156,10 +158,12 @@ internal object TvHome {
         }
         for (i in 0 until items.length()) {
             val item = items.getJSONObject(i)
-            val key = "$profile/${item.getString("id")}"
+            val popular = item.optBoolean("popular")
+            val key = if (popular) "pop/${item.getString("id")}" else "$profile/${item.getString("id")}"
             val season = item.getInt("season")
             val episode = item.getInt("episode")
-            val path = "nuvio-legacy://play/${item.getString("type")}/${item.getString("id")}" +
+            val path = if (popular) "nuvio-legacy://meta/${item.getString("type")}/${item.getString("id")}"
+                else "nuvio-legacy://play/${item.getString("type")}/${item.getString("id")}" +
                 (if (episode > 0 && season > 0) "/$season/$episode" else "") + "?tvprofile=$profile"
             val intent = Intent(context, NuvioActivity::class.java).setAction(Intent.ACTION_VIEW)
                 .setData(Uri.parse(path)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -174,7 +178,9 @@ internal object TvHome {
                 .setLastEngagementTimeUtcMillis(item.getLong("watched"))
             val previewProgram = PreviewProgram.Builder().setChannelId(channelId)
                 .setInternalProviderId(key).setTitle(item.getString("title")).setWeight(items.length() - i)
-                .setType(if (episode > 0) TvContractCompat.PreviewProgramColumns.TYPE_TV_EPISODE else TvContractCompat.PreviewProgramColumns.TYPE_MOVIE)
+                .setType(if (episode > 0) TvContractCompat.PreviewProgramColumns.TYPE_TV_EPISODE
+                    else if (popular && item.getString("type") == "series") TvContractCompat.PreviewProgramColumns.TYPE_TV_SERIES
+                    else TvContractCompat.PreviewProgramColumns.TYPE_MOVIE)
                 .setIntentUri(Uri.parse(intent.toUri(Intent.URI_INTENT_SCHEME)))
             if (episode > 0) {
                 watchProgram.setSeasonNumber(season).setEpisodeNumber(episode)
@@ -206,7 +212,7 @@ internal object TvHome {
             val previewValues = previewProgram.build().toContentValues().apply {
                 putAll(contentValuesOf(episodeColumn))
             }
-            upsert(context, watch, oldWatch.remove(key), watchValues)
+            if (!popular) upsert(context, watch, oldWatch.remove(key), watchValues)
             upsert(context, preview, oldPreview.remove(key), previewValues)
         }
         for (id in oldWatch.values) resolver.delete(ContentUris.withAppendedId(watch, id), null, null)

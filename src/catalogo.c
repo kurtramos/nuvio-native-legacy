@@ -3127,6 +3127,39 @@ int cat_copiar_fileira(const char *chave, CatItem *saida, int max,
   return 0;
 }
 
+static int vitrineServe(const CatItem *c) {
+  return !strncmp(c->imdb, "tt", 2) && !strchr(c->imdb, ':') && c->titulo[0] && (c->poster[0] || c->backdrop[0]) &&
+         (!strcmp(c->tipo, "movie") || !strcmp(c->tipo, "series"));
+}
+int cat_copiar_vitrine(CatItem *saida, int max, int linhas) {
+  int lin[8], nl = 0, qtd = 0, r, col, i;
+  if (!saida || max < 1) return 0;
+  if (linhas > 8) linhas = 8;
+  catTravar();
+  for (r = 0; r < nFils && nl < linhas; r++) {
+    const CatFileira *f = &fils[r];
+    if (strncmp(f->base, "http", 4) || (strcmp(f->tipo, "movie") && strcmp(f->tipo, "series"))) continue;
+    if (f->n < 1 || f->ini < 0 || f->ini + f->n > n || !itens) continue;
+    lin[nl++] = r;
+  }
+  for (col = 0; qtd < max; col++) {
+    int havia = 0;
+    for (r = 0; r < nl && qtd < max; r++) {
+      const CatFileira *f = &fils[lin[r]];
+      const CatItem *c;
+      if (col >= f->n) continue;
+      havia = 1;
+      c = &itens[f->ini + col];
+      if (!vitrineServe(c)) continue;
+      for (i = 0; i < qtd && strcmp(saida[i].imdb, c->imdb); i++) {}
+      if (i == qtd) saida[qtd++] = *c;
+    }
+    if (!havia) break;
+  }
+  pthread_mutex_unlock(&pubTrava);
+  return qtd;
+}
+
 // Os imdb de UMA fileira, capturados sob pubTrava. cat_fileira()/cat_item()
 // sao leituras soltas (o desenho as usa lock-free), mas quem so quer os ids
 // NAO pode montar a leitura por partes: cat_trocar_continuar reescreve a

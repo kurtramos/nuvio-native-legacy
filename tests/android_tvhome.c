@@ -96,4 +96,17 @@ int main(void) {
   }
   free(disk);
   puts("Android TV home selection: ok (production IDs, profile, order, resume, next, completion, removal)");
+  {   /* Home titles: after Continue watching, none twice, no channels, limited. */
+    static CatItem h[4]; static TvHomeItem o[6];
+    memset(h, 0, sizeof h); memset(o, 0, sizeof o);
+    strcpy(o[0].id, "tt1111111");
+    strcpy(h[0].imdb, "tt1111111"); strcpy(h[0].titulo, "Same"); strcpy(h[0].tipo, "movie");
+    strcpy(h[1].imdb, "tt9999991"); strcpy(h[1].titulo, "A"); strcpy(h[1].tipo, "series");
+    strcpy(h[2].imdb, "xt:canal"); strcpy(h[2].titulo, "Channel"); strcpy(h[2].tipo, "tv");
+    strcpy(h[3].imdb, "tt9999992"); strcpy(h[3].titulo, "B"); strcpy(h[3].tipo, "movie");
+    assert(tvhome_popular(h, 4, o, 1, 6, 5) == 3);
+    assert(!o[0].popular && o[1].popular && !strcmp(o[1].id, "tt9999991") && !strcmp(o[1].type, "series"));
+    assert(o[2].popular && !strcmp(o[2].id, "tt9999992"));
+    assert(tvhome_popular(h, 4, o, 1, 6, 1) == 2 && tvhome_popular(h, 4, o, 1, 1, 5) == 1);
+  }
 }

@@ -621,6 +621,9 @@ const CatFileira *cat_fileira(int r);   // NULL fora da faixa
 int cat_home_apenas_fixas(void);
 int cat_copiar_fileira(const char *chave, CatItem *itens, int max,
                        CatFileira *meta);
+// Titulos das primeiras `linhas` fileiras de catalogo de addon (nunca Continuar,
+// social, listas ou canais), um de cada por vez, sem repetir. Para a tela inicial da TV.
+int cat_copiar_vitrine(CatItem *saida, int max, int linhas);
 // Os imdb de UMA fileira, capturados de uma vez sob a trava do catalogo
 // (cat_trocar_continuar reescreve a fileira; ler cat_fileira+item por
 // partes coletava uma janela que nunca existiu). Devolve quantos sairam.

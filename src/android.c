@@ -961,7 +961,7 @@ static void tvHomeAtualizar(int ready, int forcar) {
   static int temPronta;
   static ProgRegistro records[PROG_MAX];
   static CatItem cards[TVHOME_MAX];
-  static TvHomeItem items[TVHOME_MAX];
+  static TvHomeItem items[TVHOME_MAX + TVHOME_POPULAR];
   if (supported == 0) return;
   Uint32 now = SDL_GetTicks();
   int ativo = perfis_ativo();
@@ -1008,8 +1008,17 @@ static void tvHomeAtualizar(int ready, int forcar) {
   }
   int n = tvhome_select(records, count, cards, kept, profile,
                          ajustes_cw_minimo(), ajustes_cw_concluido(), items, TVHOME_MAX);
+  // Home titles fill our own row (never the system's Continue watching).
+  if (profile) {
+    CatItem *home = malloc(sizeof *home * (TVHOME_MAX + TVHOME_POPULAR));
+    if (home) n = tvhome_popular(home, cat_copiar_vitrine(home, TVHOME_MAX + TVHOME_POPULAR, 4), items, n,
+                                 TVHOME_MAX + TVHOME_POPULAR, TVHOME_POPULAR);
+    free(home);
+  }
   Jsw w; jsw_iniciar(&w); jsw_obj_ini(&w);
   jsw_ci(&w, "profile", profile);
+  // On the profile page only what somebody was watching leaves the TV's home screen.
+  jsw_cb(&w, "keepPopular", !profile && !ready && sessao_logada() && ajustes_tv_home());
   jsw_chave(&w, "items"); jsw_arr_ini(&w);
   for (int i = 0; i < n; i++) {
     TvHomeItem *v = &items[i];
@@ -1018,6 +1027,7 @@ static void tvHomeAtualizar(int ready, int forcar) {
     jsw_cs(&w, "title", v->title); jsw_cs(&w, "episodeTitle", v->episodeTitle);
     jsw_cs(&w, "poster", v->poster); jsw_cs(&w, "backdrop", v->backdrop);
     jsw_ci(&w, "season", v->season); jsw_ci(&w, "episode", v->episode);
+    jsw_cb(&w, "popular", v->popular);
     jsw_cb(&w, "next", v->next); jsw_ci(&w, "position", v->positionMs);
     jsw_ci(&w, "duration", v->durationMs); jsw_ci(&w, "watched", v->watchedMs);
     jsw_obj_fim(&w);

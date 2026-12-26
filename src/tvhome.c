@@ -61,3 +61,24 @@ int tvhome_select(const ProgRegistro *records, int count, const CatItem *cards, 
   }
   return n;
 }
+
+int tvhome_popular(const CatItem *cards, int count, TvHomeItem *out, int n, int capacity, int limit) {
+  int added = 0;
+  for (int i = 0; i < count && n < capacity && added < limit; i++) {
+    const CatItem *c = &cards[i];
+    int j = 0;
+    if (!c->titulo[0] || strncmp(c->imdb, "tt", 2) || strlen(c->imdb) >= sizeof out[0].id) continue;
+    while (j < n && strcmp(out[j].id, c->imdb)) j++;
+    if (j < n) continue;
+    TvHomeItem item = {0};
+    snprintf(item.id, sizeof item.id, "%s", c->imdb);
+    snprintf(item.type, sizeof item.type, "%s", !strcmp(c->tipo, "series") ? "series" : "movie");
+    snprintf(item.title, sizeof item.title, "%s", c->titulo);
+    snprintf(item.poster, sizeof item.poster, "%s", c->poster);
+    snprintf(item.backdrop, sizeof item.backdrop, "%s",
+             c->backdrop[0] ? c->backdrop : c->backdropTmdb[0] ? c->backdropTmdb : c->backdropCatalogo);
+    item.popular = 1;
+    out[n++] = item; added++;
+  }
+  return n;
+}
