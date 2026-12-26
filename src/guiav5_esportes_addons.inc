@@ -25,8 +25,11 @@ static int gs_ad_ids[GS_AD_MAX], gs_ad_n;   /* indices em gs_jg */
 static float gs_hub_dy, gs_hub_alvo;
 
 /* As linhas do jogo em «Onde assistir». */
-static JgLinha gs_lk[JG_MAX_LINHAS];
-static int gs_lk_vis[GS_LK_MAX], gs_lk_n, gs_lk_buscando, gs_lk_jogo = -1, gs_lk_todos;
+static JgLinha gs_lk[GS_LK_MAX];
+static int gs_lk_n, gs_lk_buscando, gs_lk_jogo = -1, gs_lk_todos;
+/* gs_lk_mexeu: a pessoa ja andou pela lista. gs_lk_espera: OK numa linha cujo link
+ * esta sendo pedido de novo; abre quando ele voltar. */
+static int gs_lk_mexeu, gs_lk_foco, gs_lk_espera;
 static Uint32 gs_lk_lido;
 static int gs_lk_pediu, gs_lk_entrada = -1, gs_lk_link = -1;
 int g5ui_pediu_link(int *entrada, int *link) {
@@ -348,38 +351,75 @@ static void gs_ad_abrir(int i) {
 
 /* --- Os links em «Onde assistir» ------------------------------------------ */
 static int gs_lk_mostra(void) { return gs_lk_todos || gs_lk_n <= GS_LK_CURTA + 1 ? gs_lk_n : GS_LK_CURTA; }
-static void gs_lk_zerar(void) { gs_lk_jogo = -1; gs_lk_n = gs_lk_todos = gs_lk_buscando = 0; gs_lk_lido = 0; }
+static void gs_lk_zerar(void) {
+  gs_lk_jogo = -1; gs_lk_lido = 0;
+  gs_lk_n = gs_lk_todos = gs_lk_buscando = gs_lk_mexeu = gs_lk_foco = gs_lk_espera = 0;
+}
+static int gs_lk_achar(const JgLinha *v, int n, const JgLinha *k) {
+  for (int i = 0; i < n; i++) if (v[i].entrada == k->entrada && v[i].link == k->link) return i;
+  return -1;
+}
+/* AS LINHAS NAO TROCAM DE LUGAR SOB O FOCO. Cada addon que responde entra na ordem
+ * dos addons, acima do que ja estava na tela, e passada a validade todos os links
+ * sao pedidos de novo: a linha em foco virava outra fonte e a lista sumia e voltava.
+ * Agora a linha em foco fica onde esta; depois que a pessoa anda pela lista, todas
+ * ficam e as novas entram embaixo; e a lista antiga fica ate a nova chegar. */
 static void gs_lk_passo(void) {
+  static JgLinha nov[JG_MAX_LINHAS], out[GS_LK_MAX];
+  static int ord[GS_LK_MAX];
+  char usado[GS_LK_MAX] = {0};
   Uint32 agora = SDL_GetTicks();
   const JgJogo *j;
   if (gs_lk_lido && agora - gs_lk_lido < 500u) return;
   gs_lk_lido = agora ? agora : 1;
   if (gs_lk_jogo < 0) { j = gs_ad_jogo(&gs_selected); if (!j) return; gs_lk_jogo = j->id; }
   jogos_links_pedir(gs_lk_jogo);
-  int fe = -1, fl = -1, n = jogos_linhas(gs_lk_jogo, gs_lk, JG_MAX_LINHAS), noFoco = focus >= GS_LK_ID && focus < GS_LK_ID + gs_lk_mostra();
-  static int ant[GS_LK_MAX][2];
-  if (noFoco) { fe = ant[focus - GS_LK_ID][0]; fl = ant[focus - GS_LK_ID][1]; }
-  gs_lk_n = gs_lk_buscando = 0;
+  if (gs_lk_todos || (gs_lk_foco && focus != gs_lk_foco && focus >= GS_LK_ID && focus <= GS_LK_TODOS)) gs_lk_mexeu = 1;
+  int n = jogos_linhas(gs_lk_jogo, nov, JG_MAX_LINHAS), nf = 0, no = 0, busca = 0;
+  int noFoco = focus >= GS_LK_ID && focus < GS_LK_ID + gs_lk_mostra(), slot = focus - GS_LK_ID;
   for (int passe = 0; passe < 2; passe++)   /* «outro jogo» vai para o fim */
-    for (int i = 0; i < n && gs_lk_n < GS_LK_MAX; i++) {
-      if (gs_lk[i].tipo == JG_LINHA_BUSCANDO) { if (!passe) gs_lk_buscando++; continue; }
-      if (gs_lk[i].tipo != JG_LINHA_LINK || !!gs_lk[i].outro != passe) continue;
-      ant[gs_lk_n][0] = gs_lk[i].entrada; ant[gs_lk_n][1] = gs_lk[i].link;
-      gs_lk_vis[gs_lk_n++] = i;
+    for (int i = 0; i < n; i++) {
+      if (nov[i].tipo == JG_LINHA_BUSCANDO) { if (!passe) busca++; continue; }
+      if (nov[i].tipo == JG_LINHA_LINK && !!nov[i].outro == passe && nf < GS_LK_MAX) ord[nf++] = i;
     }
+  gs_lk_buscando = busca;
+  if (gs_lk_espera && (!busca || jogos_link_assinatura(gs_lk_entrada, gs_lk_link))) { gs_lk_espera = 0; gs_lk_pediu = 1; }
+  if (busca && nf < gs_lk_n) { gs_lk_foco = focus; return; }   /* pedidos de novo: a lista de antes fica */
+  if (gs_lk_mexeu) {
+    for (int i = 0; i < gs_lk_n; i++)
+      for (int k = 0; k < nf; k++)
+        if (!usado[k] && nov[ord[k]].entrada == gs_lk[i].entrada && nov[ord[k]].link == gs_lk[i].link) {
+          usado[k] = 1; out[no++] = nov[ord[k]]; break;
+        }
+    for (int k = 0; k < nf; k++) if (!usado[k]) out[no++] = nov[ord[k]];
+  } else {
+    int fixo = -1;
+    if (noFoco) for (int k = 0; k < nf; k++)
+      if (nov[ord[k]].entrada == gs_lk[slot].entrada && nov[ord[k]].link == gs_lk[slot].link) fixo = k;
+    for (int k = 0; k < nf; k++) {
+      if (fixo >= 0 && no == slot) out[no++] = nov[ord[fixo]];
+      if (k != fixo) out[no++] = nov[ord[k]];
+    }
+    if (fixo >= 0 && no < nf) out[no++] = nov[ord[fixo]];
+  }
+  int mostraAntes = noFoco ? gs_lk_achar(out, no, &gs_lk[slot]) : -1;
+  memcpy(gs_lk, out, (size_t)no * sizeof *out);
+  gs_lk_n = no;
   if (noFoco) {
-    int mostra = gs_lk_mostra(), at = -1;
-    for (int i = 0; i < mostra; i++) if (ant[i][0] == fe && ant[i][1] == fl) at = i;
-    if (at >= 0) focus = GS_LK_ID + at;
+    int mostra = gs_lk_mostra();
+    if (mostraAntes >= 0 && mostraAntes < mostra) focus = GS_LK_ID + mostraAntes;
     else if (mostra && focus >= GS_LK_ID + mostra) focus = GS_LK_ID + mostra - 1;
     else if (!mostra) focus = gs_watch_n ? 2040 : 2049;
   } else if (focus == 2049 && !gs_watch_n && gs_lk_n) focus = GS_LK_ID;
   else if (focus == GS_LK_TODOS && gs_lk_mostra() == gs_lk_n) focus = gs_lk_n ? GS_LK_ID + gs_lk_n - 1 : 2040;
+  gs_lk_foco = focus;
 }
 static int gs_lk_ativar(void) {
   if (focus == GS_LK_TODOS) { gs_lk_todos = 1; focus = GS_LK_ID + GS_LK_CURTA; return 1; }
   if (focus < GS_LK_ID || focus >= GS_LK_ID + gs_lk_mostra()) return 0;
-  const JgLinha *l = &gs_lk[gs_lk_vis[focus - GS_LK_ID]];
-  gs_lk_entrada = l->entrada; gs_lk_link = l->link; gs_lk_pediu = 1;
+  const JgLinha *l = &gs_lk[focus - GS_LK_ID];
+  gs_lk_entrada = l->entrada; gs_lk_link = l->link;
+  gs_lk_espera = gs_lk_buscando && !jogos_link_assinatura(l->entrada, l->link);
+  gs_lk_pediu = !gs_lk_espera;
   return 1;
 }

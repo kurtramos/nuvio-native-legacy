@@ -26,6 +26,12 @@ typedef struct {
 } GSWatch;
 static GSWatch gs_watch[8];
 static int gs_watch_n, gs_watch_cursor;
+/* A nova busca de canais, feita ao lado da lista que esta na tela: o guia muda de revisao
+ * a cada pedaco que chega, e esvaziar a lista a cada vez fazia as linhas sumirem e
+ * voltarem, com o foco pulando. Troca de uma vez, no fim. */
+static GSWatch gs_watch_nova[8];
+static int gs_watch_nova_n, gs_watch_refaz, gs_watch_fim;
+static void gs_watch_zerar(void) { gs_watch_n = gs_watch_cursor = gs_watch_nova_n = gs_watch_refaz = gs_watch_fim = 0; }
 /* Linhas da aba Transmissao (C-05): 2085..2087. */
 #define GS_MC_CANAL 2085
 static unsigned gs_watch_revision, gs_watch_epg, gs_event_revision;
@@ -468,9 +474,11 @@ static void gs_tab_definir(int tab) {
 }
 
 static void gs_watch_add(const char *id, const char *name, const char *base, const char *logo, int confirmed) {
-  for (int j = 0; j < gs_watch_n; j++) {
-    if (!strcmp(gs_watch[j].id, id)) {
-      gs_watch[j].confirmed |= confirmed;
+  GSWatch *w = gs_watch_refaz ? gs_watch_nova : gs_watch;
+  int *wn = gs_watch_refaz ? &gs_watch_nova_n : &gs_watch_n;
+  for (int j = 0; j < *wn; j++) {
+    if (!strcmp(w[j].id, id)) {
+      w[j].confirmed |= confirmed;
       return;
     }
   }
@@ -481,16 +489,16 @@ static void gs_watch_add(const char *id, const char *name, const char *base, con
     ? (prefNorm[0] ? esportes_canal_nota_pref(&gs_selected, name, confirmed, prefNorm)
                    : esportes_canal_nota(&gs_selected, name, confirmed))
     : 0;
-  int at = gs_watch_n;
+  int at = *wn;
   if (score) {
-    for (at = 0; at < gs_watch_n && gs_watch[at].score >= score; at++) {}
+    for (at = 0; at < *wn && w[at].score >= score; at++) {}
     if (at >= 8) return;
-    if (gs_watch_n >= 8) gs_watch_n = 7;
-    memmove(gs_watch + at + 1, gs_watch + at, (size_t)(gs_watch_n - at) * sizeof *gs_watch);
-    if (focus >= GS_MC_CANAL + at && focus < GS_MC_CANAL + 2) focus++;
-  } else if (gs_watch_n >= 8) return;
-  gs_watch_n++;
-  GSWatch *c = &gs_watch[at];
+    if (*wn >= 8) *wn = 7;
+    memmove(w + at + 1, w + at, (size_t)(*wn - at) * sizeof *w);
+    if (!gs_watch_refaz && focus >= GS_MC_CANAL + at && focus < GS_MC_CANAL + 2) focus++;
+  } else if (*wn >= 8) return;
+  (*wn)++;
+  GSWatch *c = &w[at];
   memset(c, 0, sizeof *c);
   c->score = score;
   snprintf(c->id, sizeof c->id, "%s", id);
@@ -500,18 +508,44 @@ static void gs_watch_add(const char *id, const char *name, const char *base, con
   snprintf(c->logo, sizeof c->logo, "%s", logo ? logo : "");
 }
 
+/* A lista pronta entra no lugar da antiga; o foco segue o canal em que estava. */
+static void gs_watch_trocar(void) {
+  int folha = !strcmp(screen, "esportes-onde-assistir") && gs_watch_sheet_mode;
+  int base = folha ? 2040 : GS_MC_CANAL, vis = folha ? 4 : 3, k = focus - base, at = -1;
+  if ((folha || !strcmp(screen, "esportes-evento")) && k >= 0 && k < vis && k < gs_watch_n) {
+    for (int j = 0; j < gs_watch_nova_n && j < vis; j++) if (!strcmp(gs_watch_nova[j].id, gs_watch[k].id)) at = j;
+    if (at < 0) at = k < gs_watch_nova_n ? k : gs_watch_nova_n - 1;
+    if (at >= 0) focus = base + at;
+    else if (folha) focus = 2049;
+    else focus = 2090 + gs_tab;
+  }
+  memcpy(gs_watch, gs_watch_nova, sizeof gs_watch);
+  gs_watch_n = gs_watch_nova_n;
+  gs_watch_refaz = 0;
+}
+
+/* O jogo aberto como esta agora. A fileira da liga e a que se renova a cada minuto
+ * (gs_tick); a lista de eventos so existe quando a pagina da liga a pediu. */
+static const EspEvento *gs_evento_fresco(void) {
+  for (int k = 0; k < esportes_catalogo_n(); k++)
+    for (int i = 0; i < esportes_catalogo_eventos_n(k); i++) {
+      const EspEvento *e = esportes_catalogo_evento(k, i);
+      if (e && !strcmp(e->id, gs_selected.id) && !strcmp(e->ligaId, gs_selected.ligaId) &&
+          !strcmp(e->modalidade, gs_selected.modalidade)) return e;
+    }
+  for (int i = 0; i < esportes_eventos_n(); i++) {
+    const EspEvento *e = esportes_evento(i);
+    if (!strcmp(e->id, gs_selected.id) && !strcmp(e->ligaId, gs_selected.ligaId) &&
+        !strcmp(e->modalidade, gs_selected.modalidade)) return e;
+  }
+  return NULL;
+}
 static void gs_watch_step(void) {
   if (gs_event_revision != esportes_revisao()) {
     gs_event_revision = esportes_revisao();
     int oldEstado = gs_selected.estado;
-    for (int i = 0; i < esportes_eventos_n(); i++) {
-      const EspEvento *e = esportes_evento(i);
-      if (!strcmp(e->id, gs_selected.id) && !strcmp(e->ligaId, gs_selected.ligaId) &&
-          !strcmp(e->modalidade, gs_selected.modalidade)) {
-        gs_selected = *e;
-        break;
-      }
-    }
+    const EspEvento *novo = gs_evento_fresco();
+    if (novo) gs_selected = *novo;
     if (gs_selected.estado != oldEstado) {
       int novoFut = (gs_selected.estado == 0 && gs_selected.inicio > time(NULL));
       gs_mc_retarget_status(novoFut);
@@ -520,17 +554,24 @@ static void gs_watch_step(void) {
       else if (gs_selected.estado == 1 && focus == 2088) focus = gs_watch_n ? 2080 : 2094;
     }
   }
-  if (gs_watch_revision != guia_busca_revisao() || gs_watch_epg != epg_revisao()) {
-    gs_watch_n = gs_watch_cursor = 0;
+  /* So depois de terminar a busca em curso: com o guia ainda carregando, recomecar a
+   * cada revisao nunca chegava ao fim da lista. */
+  if (gs_watch_fim && (gs_watch_revision != guia_busca_revisao() || gs_watch_epg != epg_revisao())) {
+    gs_watch_cursor = gs_watch_nova_n = gs_watch_fim = 0;
+    gs_watch_refaz = gs_watch_n > 0;
     gs_watch_revision = guia_busca_revisao();
     gs_watch_epg = epg_revisao();
   }
   char prefNorm[128] = "";
   espcasar_canal_preferido(&gs_selected, prefNorm, sizeof prefNorm, NULL, 0, NULL, 0);
   Uint32 start = SDL_GetTicks();
-  for (int batch = 0; batch < 8 && SDL_GetTicks() - start < 2; batch++) {
+  for (int batch = 0; batch < 64 && SDL_GetTicks() - start < 2; batch++) {
     const char *id, *name, *group, *base, *logo;
-    if (!guia_canal_regra_campos(gs_watch_cursor, NULL, NULL, NULL, NULL, NULL)) break;
+    if (!guia_canal_regra_campos(gs_watch_cursor, NULL, NULL, NULL, NULL, NULL)) {
+      gs_watch_fim = 1;
+      if (gs_watch_refaz) gs_watch_trocar();
+      break;
+    }
     int i = gs_watch_cursor++;
     if (!guia_canal_campos(i, &id, &name, &logo, &group, &base) ||
         !guia_busca_elegivel(i) || !g5ui_channel_allowed(id, name, group, base)) continue;
@@ -557,7 +598,7 @@ static void gs_event_open_origem(const EspEvento *e, int open_details, int tab, 
   }
   gs_selected = *e;
   gs_event_revision = esportes_revisao();
-  gs_watch_n = gs_watch_cursor = 0;
+  gs_watch_zerar();
   gs_watch_revision = guia_busca_revisao();
   gs_watch_epg = epg_revisao();
   gs_mc_origin_kind = origin_kind;

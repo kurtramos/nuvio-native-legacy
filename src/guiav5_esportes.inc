@@ -89,6 +89,8 @@ static void gs_pilula(int id, const char *t, const char *icone, float x, float y
  * tom so recebe o azulejo de vidro. */
 static void gs_marca_papel(const char *url, GfxRect az, float raio, float folga, unsigned papel) {
   int clara = tex_luminancia(url) > 215 && tex_logo_tom_unico(url) == 1;
+  /* O papel escuro e opaco: na linha em foco (branca) o logo branco sumia. */
+  if (clara) gs_cor(az, raio, NV_C_GLASS_SOLID, 1.0f);
   gs_cor(az, raio, clara ? NV_C_GLASS_SEG_ON : papel, 1.0f);
   GfxRect r = {az.x + folga, az.y + folga, az.w - folga * 2.0f, az.h - folga * 2.0f};
   GLuint t = tex_obter_larg(url, r.w);
@@ -888,7 +890,7 @@ static void gs_watch_abrir(const EspEvento *ev, GfxRect previewRect) {
   gs_selected = *ev;
   gs_watch_preview_rect = previewRect;
   gs_lk_zerar();
-  gs_watch_n = gs_watch_cursor = 0;
+  gs_watch_zerar();
   gs_watch_revision = guia_busca_revisao();
   gs_watch_epg = epg_revisao();
   gs_watch_clear_pending();
@@ -2230,7 +2232,7 @@ static void gs_watch_sheet_draw(void) {
       if (gs_lk_n) snprintf(q, sizeof q, i18n(gs_lk_n == 1 ? "%d link" : "%d links"), gs_lk_n);
       gd_tx(GD_CAP, gs_lk_n ? q : i18n("Buscando links…"), NV_C_TEXT_SECONDARY, px + gd_larg(GD_BODYL_SEL, t) + 16.0f, topo + lkY + 9.0f, 300.0f);
       for (int j = 0; j < lkVis; j++) {
-        const JgLinha *l = &gs_lk[gs_lk_vis[j]];
+        const JgLinha *l = &gs_lk[j];
         int id = GS_LK_ID + j;
         GfxRect rr = {px, topo + lkL + 108.0f * (float)j, rw, 96.0f};
         gv_registra(id, rr.x, rr.y, rr.w, rr.h);
@@ -2242,7 +2244,8 @@ static void gs_watch_sheet_draw(void) {
         char alt[16] = "", nome[200], sub[320];
         if (l->altura) { snprintf(alt, sizeof alt, l->altura >= 2160 ? "4K" : "%dp", l->altura); if (strstr(l->rotulo, alt)) alt[0] = 0; }
         snprintf(nome, sizeof nome, "%s%s%s", alt, alt[0] ? " · " : "", l->rotulo);
-        snprintf(sub, sizeof sub, "%s%s%s", l->addon, l->detalhe[0] ? " · " : "", l->detalhe);
+        if (gs_lk_espera && l->entrada == gs_lk_entrada && l->link == gs_lk_link) snprintf(sub, sizeof sub, "%s", i18n("Abrindo…"));
+        else snprintf(sub, sizeof sub, "%s%s%s", l->addon, l->detalhe[0] ? " · " : "", l->detalhe);
         gs_cor((GfxRect){rr.x + 14.0f, rr.y + 14.0f, 68.0f, 68.0f}, (float)NV_R_CARD, GD_COM_ALFA(t1, 28), 1.0f);
         gd_icone("aj_puzzle", rr.x + 34.0f, rr.y + 34.0f, 28.0f, t1);
         gd_tx(GD_TITLE, nome, t1, rr.x + 104.0f, rr.y + 18.0f, rw - 104.0f - 72.0f);
@@ -2359,6 +2362,8 @@ static int gs_arrow(SDL_Keycode k, int repeat) {
       float ax = a.x + a.w * 0.5f, ay = a.y + a.h * 0.5f;
       for (int i = 0; i < num_focus; i++) {
         if (!tabsOn && next_focus[i] >= 2090 && next_focus[i] <= 2093) continue;
+        /* As abas do topo nao acendem nesta pagina: o foco ia para elas e sumia. */
+        if (next_focus[i] >= 1100 && next_focus[i] <= 1107) continue;
         GfxRect b = focus_rect[i];
         float dx = b.x + b.w * 0.5f - ax, dy = b.y + b.h * 0.5f - ay;
         float main = k == SDLK_RIGHT ? dx : k == SDLK_LEFT ? -dx : k == SDLK_DOWN ? dy : -dy;
@@ -2553,6 +2558,16 @@ static void gs_tick(void) {
       esportes_pedir_eventos(gs_sport, &gs_comp_league, 1);
       gs_refresh = SDL_GetTicks();
     }
+  } else if (!strcmp(screen, "esportes-evento") || !strcmp(screen, "esportes-onde-assistir")) {
+    /* Placar e relogio do jogo aberto: sem isto paravam no que a agenda trouxe. */
+    if (gs_selected.estado == 1 || (gs_selected.estado == 0 && gs_selected.inicio <= time(NULL) + 60))
+      for (int i = 0; i < esportes_catalogo_n(); i++) {
+        const EspLiga *l = esportes_catalogo_liga(i);
+        if (l && !strcmp(l->id, gs_selected.ligaId) && esportes_catalogo_modalidade(i) == gs_sport_id(gs_selected.modalidade)) {
+          esportes_catalogo_pedir(i);
+          break;
+        }
+      }
   } else if (gs_picker_open || !strcmp(screen, "esportes-ligas") || !strcmp(screen, "esportes-hoje") ||
              !strcmp(screen, "esportes-proximos") || !strcmp(screen, "esportes-resultados")) {
     int spFilter = gs_picker_open ? gs_picker_sport : gs_sport;
