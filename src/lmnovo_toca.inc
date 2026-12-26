@@ -216,10 +216,10 @@ static void vinil(float cx, float cy, float d, float px, float py, float L) {   
   if (t) gfx_rect(r, t, GFX_AVATAR, 0, 0, 0, 0.5f, 1, 1, 1, 1);
   else gfx_cor(r, 0.5f, pal.alto[0], pal.alto[1], pal.alto[2], 1);
   c = lmcapa_tex(capaDe(&curIt, b, sizeof b), l.w, u, sizeof u);
-  if (!animRed()) gfx_girar(vinAng, cx, cy);
+  if (!discoPara()) gfx_girar(vinAng, cx, cy);
   if (c) { gfx_tex_aspect_atual = tex_aspecto(u); gfx_rect(l, c, GFX_AVATAR, 0, 0, 0, 0.5f, 1, 1, 1, 1); }
   else gfx_cor(l, 0.5f, pal.ac[0] * 0.6f, pal.ac[1] * 0.6f, pal.ac[2] * 0.6f, 1);
-  if (!animRed()) gfx_sem_girar();
+  if (!discoPara()) gfx_sem_girar();
   gfx_tex_aspect_atual = 0.0f;
   gfx_anel(l, 0.5f, 3.0f, 0, 0, 0, 0.5f);
   k = d * 0.028f; gfx_cor((GfxRect){ cx - k * 0.5f, cy - k * 0.5f, k, k }, 0.5f, 0.86f, 0.87f, 0.89f, 1);

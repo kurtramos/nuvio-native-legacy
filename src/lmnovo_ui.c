@@ -24,6 +24,7 @@
 #include "ltbib.h"
 #include "perfiltv.h"
 #include "ponteiro.h"
+#include "premium_anim.h"
 #include "som.h"
 #include "someq.h"
 #include "teclado.h"
@@ -102,6 +103,9 @@ static int naGrade;
 static const LmpCartao *grade;
 
 static int animRed(void) { return simples(); }
+// The record turns on every box, as in Studio: one small picture is cheap. Only the person's
+// own "reduce animations" stops it (animRed is also true on a weak box).
+static int discoPara(void) { return pa_nivel() == PA_PARADO; }
 static int retr(void) { return cel() && (LH > LW * 0.9f || LW < 560.0f * U); }
 static float mE(void) { return retr() ? X(20) : X(56) + (cel() ? 0.0f : ajustes_rail_largura_fixa()); }
 static float mD(void) { return retr() ? X(20) : X(56); }

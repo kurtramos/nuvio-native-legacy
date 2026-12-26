@@ -641,7 +641,7 @@ void lmnovo_ui_atualizar(float dt, Uint32 agora) {
   if (okEm && agora - okEm >= 550u) { okEm = 0; okLongo = 1; if (itFase == fase) { if (tl.t == T_FILA && foco >= I_LINHA) menuDe(foco); else menuDe(foco); } }
   corPasso(dt);
   { float a = lmus_estado() == LM_TOCANDO ? 1.0f : 0.0f;
-    if (animRed()) bracoT = a; else { bracoT += (a - bracoT) * fminf(1.0f, dt * 5.0f); if (a > 0.5f) { vinAng += dt * 1.1f; if (vinAng > 6.2831853f) vinAng -= 6.2831853f; } }
+    if (discoPara()) bracoT = a; else { bracoT += (a - bracoT) * fminf(1.0f, dt * 5.0f); if (a > 0.5f) { vinAng += dt * 1.1f; if (vinAng > 6.2831853f) vinAng -= 6.2831853f; } }
     ancDesl += (0.0f - ancDesl) * (animRed() ? 1.0f : manualAte && agora < manualAte && cel() ? 0.0f : fminf(1.0f, dt * 8.0f)); }
   if (!cel() || rolAlvo != tl.rol) tl.rol += (rolAlvo - tl.rol) * (animRed() ? 1.0f : fminf(1.0f, dt * 13.0f));
   if (fabsf(rolAlvo - tl.rol) < 0.6f) tl.rol = rolAlvo;
