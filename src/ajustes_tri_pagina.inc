@@ -270,6 +270,7 @@ static const char *pgIconeN1(int op) {
     case AJ_BOTOES: return "aj_gamepad-2";
     case AJ_SOM_NAV: return "aj_volume-2";
     case AJ_SOM_NAV_VOL: return "aj_volume-1";
+    case AJ_ROTAS: return "aj_map";
     case AJ_ESPACO: return "aj_images";
     case AJ_LIMPAR_CACHE: return "aj_trash-2";
     case AJ_GUIA: return "aj_book-open";

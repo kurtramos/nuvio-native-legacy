@@ -548,6 +548,7 @@ static const struct { short op; unsigned char pg; const char *ic; } PG_OP[] = {
   { AJ_HERO_LISTA, 53, "aj_type" },
   { AJ_FIL_ORDEM, 54, "aj_list" },
   { AJ_FIL_LIMITE, 54, "aj_list" },
+  { AJ_ROTAS, 54, "aj_map" },
   { AJ_ITENS_FILEIRA, 54, "aj_list" },
   { AJ_TITULO_FIL, 54, "aj_type" },
   { AJ_PALCO_FUNDO, 54, "aj_palette" },

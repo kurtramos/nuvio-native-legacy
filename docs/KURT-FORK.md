@@ -419,6 +419,23 @@ Settings > Legacy+ > Remote control > Remote buttons (also in This TV). For each
 
 **The remotes on that page** are pictures drawn from photos (`deploy/app/art/controles/*.png`: Globe, Sony, a Google TV remote for any other, mini keyboard); `LUGAR[]` in `src/botoesui.c` holds where each button is, to light it up. Remotes and keyboards that are connected show at once (`BotoesControle.ligados`, line "L"), before their first button. The TV's maker comes from the HDMI cable when the box lets the app read it (line "T"), so the row says "Sony TV remote". Keys sent by an app (phone, computer) only show while in use or when they have jobs. Hold OK on a button: back to its default.
 
+## Franchise road maps (branch `merge/2.1`)
+
+Whole franchises in the right order: what was watched, what comes next, how long is left.
+
+- **Files:** `src/rotas.c/.h` = the engine, pure C (`tests/rotas.sh`); `src/rotas_dados.inc` = 21 ready maps, 233 stops (format in its first lines); `src/rotasui.c` + `rotasui_tela.inc` = the pages, the Home row, the card at the end of a film and the network thread; `app.c` (`rotasPasso`, `rotasNaTela`) opens and plays what the pages ask for.
+- **Ready maps:** "What to watch before Avengers: Doomsday" is the list Marvel itself published, plus the film. MCU in story order goes by season. Eight are on Home from the start; the rest are switched on in Settings.
+- **Home row:** the extra collections group `roadmaps` (`col_extra_definir_grupo`), folder id `roadmap_<id>`. `vertudo_colecao()` sends these folders to the map instead of the wall. The cards are drawn by `rotasui_cartao()` in both Home designs. Not shown in a kids profile.
+- **Map page:** OK plays or opens, hold OK gives the options (play, title page, seen, skip on this map, why it is here); CH+/CH- jump a chapter. It stays open under the title page and the player and comes back when they close; going to another screen closes it.
+- **End of a film:** in the last 15 seconds, a card offers the next stop. It counts down only when "next episode by itself" is on. It is not offered on channels, in Watch together, or while a next episode exists.
+- **Make your own:** up to 12 maps of 80 stops, from a search, a TMDB collection (needs TMDB), a Trakt or MDBList list, a collection of the account or a copy of a ready one.
+- **Saved:** `rotas-p<N>.txt` per profile (choices, skips, own maps), carried by LegaSync and Google Drive. Settings > Home screen > Road maps (`AJ_ROTAS`), also in the Legacy+ hub.
+- Titles are never translated: `rotasui.c` draws all text raw and calls `i18n()` by hand.
+
+## LegacyMusic: steady volume and sharp covers (branch `merge/2.1`)
+
+"Normalize volume" used to follow the song and moved the volume up and down inside it. It now measures and sets one volume per song (`EqMath.kt`, `someq.h`). Covers ask for the large picture and are cropped from the full one (`lmcapa.c`).
+
 ## Sounds when moving (branch `merge/2.1`)
 
 Settings > Legacy+ > Remote control (also in This TV): "Sounds when moving" (Off by default, ten sounds) and their own volume, both for this device only. Android only. `src/somnav.c` makes the nine own sounds from numbers (no files), `SomNavegar.kt` plays them without the audio focus; "System sound" is Android's own. One sound for each arrow press, also at an edge where nothing moves; quiet while the player is open. Test: `tests/somnav.sh`.

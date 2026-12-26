@@ -22,6 +22,7 @@
 #include "perfis.h"
 #include "salvosorg.h"
 #include "sessao.h"
+#include "rotasui.h"
 #include "stalker.h"
 #include "sync.h"
 #include "xtream.h"
@@ -105,6 +106,7 @@ static void listar(int p, Lista *l) {
     snprintf(nome, sizeof nome, "arena-times-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "arena-ligas-p%d.txt", p); por(l, nome);
     snprintf(nome, sizeof nome, "arena-lembretes-p%d.txt", p); por(l, nome);
+    snprintf(nome, sizeof nome, "rotas-p%d.txt", p); por(l, nome);            // road maps: choices, skips and the person's own
     lmaddon_nomes(p, porAddon, l);   // addons de musica: um arquivo por addon e a ordem (o link pode ter chave: nunca no log)
   }
 }
@@ -543,6 +545,7 @@ static void relerModulos(int p) {
   lembrete_carregar(p);
   arena_recarregar();   // times seguidos, ligas e lembretes da Legacy Arena
   lmaddon_recarregar();
+  if (rotasui_recarregar) rotasui_recarregar();
 }
 void legasync_apagar_arquivos(void) {
   Lista *l = malloc(sizeof *l);

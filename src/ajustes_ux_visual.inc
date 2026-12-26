@@ -414,6 +414,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_BOTOES: return "aj_gamepad-2";
     case AJ_SOM_NAV: return "aj_volume-2";
     case AJ_SOM_NAV_VOL: return "aj_volume-1";
+    case AJ_ROTAS: return "aj_map";
     case AJ_BAIXO_DEPOIS: return "aj_panels-top-left";
     case AJ_ESPACO: return "aj_database";
     case AJ_TEX_MB: return "aj_memory-stick";

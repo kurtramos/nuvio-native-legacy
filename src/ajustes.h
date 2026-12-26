@@ -50,6 +50,8 @@ int  ajustes_pediu_diagnostico(void);
 int  ajustes_pediu_velocidade(void);
 // LEGACY+ BOOST (boost.h). `item` = BI_* of boostregra.h.
 int  ajustes_pediu_boost(void);
+int  ajustes_pediu_rotas(void);             // Road maps (rotasui.h)
+void ajustes_rotas_estado(int n);           // how many are on Home; -1 = off
 int  ajustes_pediu_botoes(void);            // Remote buttons (botoesui.h)
 void ajustes_botoes_estado(int mudados);
 int  ajustes_som_nav(void);                 // SN_* (somnav.h)

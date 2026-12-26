@@ -592,3 +592,4 @@
   0, // baixoDepoisLocal: 0 = what to watch next, 1 = hide the controls
   0, // somNavegarLocal: 0 = off (SN_*, somnav.h)
   1, // somNavegarVolLocal: 50%
+  0, // -rotas: action row (road maps, rotasui.h)

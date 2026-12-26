@@ -453,6 +453,7 @@ static const char *uxSinonimos(int op) {
     case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS: return "android tv home screen profiles perfis tela inicial play next continue watching nome name";
     case AJ_BOTOES: return "controle remoto botao botoes teclas cores vermelho verde amarelo azul atalho remap remote buttons keys keymapper color";
     case AJ_SOM_NAV: return "sons ao navegar som clique tecla mecanica tique mover setas sounds moving navigation click tick mechanical";
+    case AJ_ROTAS: return "roteiros sagas franquias ordem marvel doomsday star wars velozes furiosos road maps franchise watch order timeline mcu";
     case AJ_SOM_NAV_VOL: return "volume dos sons ao navegar clique sounds moving navigation volume";
     case AJ_BAIXO_DEPOIS: return "baixo duas vezes sugestoes continuar assistindo ver depois next down twice suggestions watch";
     case AJ_BOOST: return "boost lento lenta lentidao travando desempenho fluido otimizar otimizacao acelerar fps quadros slow smooth speed performance optimize auto";
@@ -588,7 +589,7 @@ static const char *uxCaminhoAntigo(int op) {
       return "Cartazes e arte";
     case AJ_AMPLIAR_UI: case AJ_AMPLIACAO_ALGO: case AJ_AMPLIACAO_NITIDEZ:
     case AJ_RESOLUCAO: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS: case AJ_NAV_RAPIDA: case AJ_MEDIDOR:
-    case AJ_BOTOES: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_BOOST: case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_ESPACO: case AJ_TEX_MB:
+    case AJ_BOTOES: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: case AJ_BOOST: case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_ESPACO: case AJ_TEX_MB:
       return "Desempenho desta TV";
     case AJ_CW_CONCLUIDO: case AJ_CW_MINIMO:
       return "Durante e depois";

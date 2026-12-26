@@ -138,6 +138,7 @@ typedef struct {
   // com 1 - trailer. Um video vazio (w <= 0 ou h <= 0) preserva a capa inteira e opaca.
   float trailer;
   GfxRect video;
+  const void *rota;   // ColFolder of a road map (rotasui.h); NULL = any other
 } M6Cartao;
 // A capa (a parte da arte) de um cartao: Top 10 e Linha tem rotulo abaixo.
 GfxRect m6_capa(M6Estilo e, GfxRect cartao, float f);

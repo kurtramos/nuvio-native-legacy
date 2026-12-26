@@ -234,6 +234,23 @@ static void pvLegacy(void) {
   char b[160];
   lgComecar(); lgFundo();
   switch (op) {
+    // --- Home: a road map, three stops, the second one is next ---
+    case AJ_ROTAS: {
+      static const char *const A[3] = { "dune-part-two-hero", "the-batman-hero", "blade-runner-2049-hero" };
+      gfx_cor((GfxRect){ 40, 246, 760, 6 }, 0.5f, 1, 1, 1, 0.22f); lgAc((GfxRect){ 40, 246, 380, 6 }, 3);
+      for (i = 0; i < 3; i++) {
+        GfxRect r = { 50 + 256.0f * i, 92, 228, 128 };
+        float cx = r.x + 114;
+        pvImg(A[i], r, 16, i == 0 ? 0.55f : 1);
+        if (i == 1) gfx_anel_fora(r, 16.0f / 128, 4, 4, lgA[0], lgA[1], lgA[2], 1);
+        lgAc((GfxRect){ cx - 20, 229, 40, 40 }, 20);
+        if (i == 2) gfx_cor((GfxRect){ cx - 17, 232, 34, 34 }, 0.5f, 0.10f, 0.11f, 0.14f, 1);
+        snprintf(b, sizeof b, "%d", i + 1);
+        if (i == 0) lgI("check", cx, 249, 24, 1);
+        else lgT(TXT_VOD_22S, b, i == 1 ? (int)lgTinta[0] : 243, i == 1 ? (int)lgTinta[1] : 242, i == 1 ? (int)lgTinta[2] : 239, cx, 249, 0, 0, 1);
+      }
+      lgT(TXT_VOD_24S, i18n("A seguir"), LG_B, 420, 306, 300, 0, 1);
+      break; }
     // --- player ---
     case AJ_FONTE_ICONES: {
       static const char *const IC[3] = { "play", "captions", "settings" };
@@ -411,6 +428,7 @@ static int lgTem(int op) {
     case AJ_DVR_MARGEM: case AJ_LIVETV_ADDONS: case AJ_LIVETV_CONTAS_IR:
     case AJ_ARENA_ESCONDER_PLACAR: case AJ_ARENA_LEMBRETE_SINTONIA: case AJ_ARENA_TIMES: case AJ_ARENA_LIGAS: case AJ_ARENA_LEMBRETES: case AJ_ARENA_ALERTAS: case AJ_ARENA_TODAS_LIGAS: case AJ_ARENA_APISPORTS:
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR: case AJ_CAST_PARES: case AJ_CAST_NOME: case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA: case AJ_NUVIO_CODIGO: case AJ_ATUALIZAR_BETA:
+    case AJ_ROTAS:
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: return 1;
     default: return 0;
   }

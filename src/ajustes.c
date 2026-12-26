@@ -1255,6 +1255,7 @@ typedef enum {
   // Down twice in the player (verdepois.h). Append-only.
   AJ_BOTOES, AJ_BAIXO_DEPOIS,
   AJ_SOM_NAV, AJ_SOM_NAV_VOL,      // sounds when moving (somnav.h)
+  AJ_ROTAS,                        // road maps: action, opens the page (rotasui.h); the choices live in rotas-p<N>.txt
   AJ_N
 } OpcaoId;
 // As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
@@ -2857,6 +2858,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Para baixo duas vezes no player", V_BAIXO_DEPOIS, 2), // local: baixoDepoisLocal
   ESC("Sons ao navegar", V_SOM_NAV, 11),                     // local: somNavegarLocal
   ESC("Volume dos sons ao navegar", V_LM_SOM_MEC_VOL, 4),    // local: somNavegarVolLocal
+  ACAO("Roteiros"),                                          // -rotas: opens the page (rotasui.h)
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3417,7 +3419,7 @@ static const char *CHAVE[] = {
   "androidTvHomeQuemLocal", "androidTvHomeNomeLocal",
   "-androidTvHomePerfis",
   "-botoes", "baixoDepoisLocal",
-  "somNavegarLocal", "somNavegarVolLocal",
+  "somNavegarLocal", "somNavegarVolLocal", "-rotas",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4081,6 +4083,9 @@ static int pediuBoost, boostLigado;
 int ajustes_pediu_boost(void) { int v = pediuBoost; pediuBoost = 0; return v; }
 void ajustes_boost_estado(int ligado) { boostLigado = ligado; }
 static int pediuBotoes, botoesMudados;
+static int pediuRotas, rotasLigadas = -1;
+int ajustes_pediu_rotas(void) { int v = pediuRotas; pediuRotas = 0; return v; }
+void ajustes_rotas_estado(int n) { rotasLigadas = n; }
 int ajustes_pediu_botoes(void) { int v = pediuBotoes; pediuBotoes = 0; return v; }
 void ajustes_botoes_estado(int n) { botoesMudados = n; }
 int ajustes_baixo_depois(void) { return valor[AJ_BAIXO_DEPOIS] == 0; }
@@ -9469,7 +9474,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_ADDONS: /* a LegacyMusic e so do Android */
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
-    case AJ_BOTOES: case AJ_BAIXO_DEPOIS: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: /* o controle e o player do Legacy+ */
+    case AJ_BOTOES: case AJ_BAIXO_DEPOIS: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: /* o controle e o player do Legacy+ */
     case AJ_TV_HOME_PIN: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS: /* quem usa ESTA TV e que veria os titulos */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
@@ -11190,6 +11195,11 @@ static const char *textoLeitura(int op) {
   }
   if (op == AJ_CAST_NOME) return cast_meu_nome();
   if (op == AJ_BOOST) return i18n(boostLigado ? "Ligado" : "Desligado");
+  if (op == AJ_ROTAS) {
+    if (rotasLigadas < 0) return i18n("Desligado");
+    snprintf(buf, sizeof buf, "%d", rotasLigadas);
+    return buf;
+  }
   if (op == AJ_BOTOES) {
     if (botoesMudados < 1) return i18n("Padrão");
     if (botoesMudados == 1) return i18n("1 mudado");
@@ -11992,7 +12002,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_ABERTURA_ANIM: return "Como o Nuvio Legacy+ abre. Automática usa Eco no modo TV e Pop no modo Mobile. Eco: o eco do símbolo desliza e o nome sobe; Zoom: o logo inteiro se aproxima; Pop: o logo salta e a pílula LEGACY+ aparece. No Eco e no Zoom, a linha embaixo segue o carregamento de verdade. Desligada: a abertura clássica, com o Logo do app e a Abertura do app. Vale só nesta TV.";
     case AJ_LM_QUALIDADE: return "Qual áudio a LegacyMusic pede ao YouTube Music. Alta: o melhor que houver (AAC até 256 kbps ou Opus até 160 kbps, se a TV toca Opus). Normal: AAC de 128 kbps. Economia de dados: o menor. O YouTube Music não tem FLAC, Hi-Res, Dolby Atmos nem DTS; a linha mostra o que está tocando.";
     case AJ_LM_ENTRE: return "Sem intervalo: a próxima música já fica pronta e começa logo depois da atual. Transição: o fim da música desce o volume e a próxima entra subindo, no tempo escolhido. Desligado: cada música abre quando a anterior termina.";
-    case AJ_LM_NORMALIZAR: return "Deixa as músicas num volume parecido: mede o volume de cada uma e ajusta devagar, até 6 dB para cima ou 9 dB para baixo.";
+    case AJ_LM_NORMALIZAR: return "Deixa as músicas num volume parecido: mede cada uma e acerta o volume uma vez só, que não muda até o fim da música.";
     case AJ_LM_PULAR_SILENCIO: return "Pula os trechos em silêncio no começo, no meio e no fim das músicas.";
     case AJ_LM_VELOCIDADE: return "Velocidade da LegacyMusic, de 0,5× a 2×, sem mudar o tom da voz.";
     case AJ_LM_TIMER: return "Para a música depois do tempo escolhido, ou no fim da música que está tocando. O volume desce nos últimos segundos. Escolher de novo recomeça a contagem; o timer não fica salvo.";
@@ -12539,6 +12549,7 @@ static const char *ajudaOpcaoTv(int op) {
       return "Desligado, o item some da barra lateral. Nada é apagado: ligue de novo para ele voltar.";
     case AJ_BOTOES: return "Escolha o que cada botão do controle faz no Início, no player e no Guia de TV. Cada controle pode ter os seus, e dá para voltar aos de fábrica.";
     case AJ_SOM_NAV: return "Um som curto cada vez que o destaque anda pelas telas. Fica quieto enquanto um vídeo ocupa a tela toda. Ao escolher um som, você já o ouve.";
+    case AJ_ROTAS: return "Star Wars, Marvel, Velozes e Furiosos e outras sagas na ordem certa, com o que você já viu e o que vem agora. Faça também o seu.";
     case AJ_SOM_NAV_VOL: return "Só o volume destes sons. O volume da TV não muda.";
     case AJ_BAIXO_DEPOIS: return "Com os controles na tela, Para baixo abre Continuar assistindo e sugestões por cima do vídeo, que segue tocando. Ou só esconde os controles.";
     case AJ_BOOST: return "Um clique acha os ajustes mais fluidos para este aparelho. Mede um de cada vez, fica só com o que ajuda e leva um minuto. Dá para desfazer sempre. Nunca muda a qualidade do vídeo.";
@@ -12880,6 +12891,7 @@ static const char *beneficioProprio(int op) {
     case AJ_DIAGNOSTICO: return "Testa addons, fontes e artes e sugere um perfil seguro.";
     case AJ_BOOST: return "Um clique acha os ajustes mais fluidos para este aparelho.";
     case AJ_BOTOES: return "Escolha o que cada botão do controle faz.";
+    case AJ_ROTAS: return "Sagas inteiras na ordem certa de assistir.";
     case AJ_SOM_NAV: return "Ouça cada passo pelas telas.";
     case AJ_BAIXO_DEPOIS: return "Troque de título sem sair do vídeo.";
     case AJ_VELOCIDADE: return "Mede a sua internet e diz quantos GB tocam sem travar.";
@@ -15285,6 +15297,7 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp == AJ_HERO_CATALOGOS) { if (!inativa(focoOp)) hcAbrir(); return; }
     if (focoOp == AJ_BOOST) { pediuBoost = 1; return; }
     if (focoOp == AJ_BOTOES) { pediuBotoes = 1; return; }
+    if (focoOp == AJ_ROTAS) { pediuRotas = 1; return; }
     if (focoOp == AJ_VELOCIDADE) { pediuVelocidade = 1; return; }
     if (focoOp == AJ_LIVETV_DIAG) { pediuLivetvDiag = 1; return; }
     if (focoOp == AJ_STALKER_PORTAL || focoOp == AJ_STALKER_MAC) {
@@ -16786,7 +16799,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_SELOS_PACOTE_ADD: case AJ_SELOS_PACOTE_REM:
     case AJ_URL_LISTA: case AJ_URL_M3U_ADD: case AJ_URL_XMLTV_ADD: case AJ_URL_REM:
     case AJ_XTREAM_CONEXOES: case AJ_XTREAM_CONTA: case AJ_GUIA_RECARREGAR: case AJ_M3U_URL: case AJ_M3U_EPG: case AJ_M3U_LIMPAR:
-    case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_BOOST: case AJ_BOTOES: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_LIVETV_DIAG:
+    case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_BOOST: case AJ_BOTOES: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: case AJ_LIVETV_DIAG:
     case AJ_P2P_URL: case AJ_P2P_TESTAR:
     case AJ_JF_SERVIDOR: case AJ_JF_ENTRAR: case AJ_JF_SAIR:
     case AJ_EM_SERVIDOR: case AJ_EM_ENTRAR: case AJ_EM_SAIR:
@@ -17817,7 +17830,7 @@ static int lsFicaNaTv(int op) {
     // Da 2.1: telas, som, disco, rede e consentimentos deste aparelho.
     case AJ_AFR: case AJ_BARRAS_PRETAS: case AJ_ASS_MOTOR: case AJ_LEG_ASS_PESO: case AJ_ANDROID_ESTEREO:
     case AJ_DV_AUDIO: case AJ_HDR10P_STRIP: case AJ_BUFFER_RAM_REDUZ: case AJ_MODO_NOITE: case AJ_AUDIO_PASSTHROUGH:
-    case AJ_BITSTREAM_TRUEHD: case AJ_BITSTREAM_DTSHD: case AJ_BITSTREAM_EAC3: case AJ_DIRECT_CACHE_USB: case AJ_BOTOES: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_TV_HOME: case AJ_TV_HOME_PIN: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME:
+    case AJ_BITSTREAM_TRUEHD: case AJ_BITSTREAM_DTSHD: case AJ_BITSTREAM_EAC3: case AJ_DIRECT_CACHE_USB: case AJ_BOTOES: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: case AJ_TV_HOME: case AJ_TV_HOME_PIN: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME:
     case AJ_FONTE_OCULTAR_DV: case AJ_FONTE_OCULTAR_AUDIO: case AJ_FONTE_OCULTAR_VIDEO: case AJ_MINIATURA_RES:
     case AJ_TIMESHIFT_LOCAL: case AJ_DVR_SMB_ATIVO: case AJ_CASA_USAR: case AJ_CASA_AJUDAR: case AJ_PECA:
     case AJ_VAITOCAR: case AJ_FAROL_AVISOS: case AJ_FAROL_RECOMENDAR: case AJ_FAROL_LLM_SO_ESTA_TV: case AJ_INTRO_ENVIO:

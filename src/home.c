@@ -90,6 +90,7 @@ static void heroTempoInicio(int indice) {
 #include "addons.h"   /* addons_nome_por_id: o addon de um grupo de colecoes */
 #include "gif.h"
 #include "gifcolecao.h"
+#include "rotasui.h"
 #include "badges.h"
 #include "selospacote.h"
 #include "svdesenho.h"
@@ -1733,6 +1734,14 @@ static void colecaoHeroTexto(const ColFolder *folder, float a, int ehDiretor, in
   } else {
     colecaoLinha(TXT_TITULO2, folder->title, NV_C_GLASS_FG, x, k + 59.0f, larg, a);
     base = k + 120.0f;
+  }
+  if (rotasui_pasta && rotasui_pasta(folder)) {   // a road map: where the person is, always
+    char meta[160], lin[420];
+    if (rotasui_banner(folder, meta, sizeof meta, lin, sizeof lin)) {
+      colecaoLinha(TXT_PAPEL_BODY_L, meta, NV_C_GLASS_FG_2, x, base, larg, a);
+      colecaoLinha(TXT_PAPEL_BODY, lin, NV_C_GLASS_FG, x, base + 42.0f, larg, a);
+    }
+    return;
   }
   if (!details) return;
   if (ehDiretor) {
@@ -8245,6 +8254,7 @@ static void desenhaAtalhos(int r, float y) {
       gfx_rect(card, tex, GFX_CARD, f, 0, 0, raio, 0, 0, 0, 1);
       gfx_tex_aspect_atual = 0;
     }
+    if (rotasui_pasta && rotasui_pasta(folder)) { rotasui_cartao(folder, card, 1.0f); continue; }
     if (!folder->hideTitle && (!strcasecmp(folder->group, "Directors") || !arte || !arte[0])) {
       // Diretores (onLTC): a foto nao diz de quem e; o nome vai na base, em caixa
       // alta. Pasta sem capa e sem logo tambem se identifica pelo nome.
@@ -10468,6 +10478,7 @@ static int m6Montar(int r, int c, float cardY, M6Estilo e, M6Cartao *k, const ch
     const ColFolder *fo = col_folder(F->folders[c]);
     if (!fo) return 1;
     k->nome = fo->title;
+    if (rotasui_pasta && e == M6_PASTA && rotasui_pasta(fo)) k->rota = fo;
     if (fo->logo[0]) {
       k->logo = tex_obter_logo_larg(fo->logo, w);
       k->logoAsp = tex_aspecto(fo->logo);

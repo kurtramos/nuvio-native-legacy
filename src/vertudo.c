@@ -43,6 +43,7 @@
 #include "escala.h"
 #include "anos.h"
 #include "salvos.h"
+#include "rotasui.h"
 #include "dados.h"
 #include "home.h"
 #include "fileiras.h"
@@ -964,6 +965,7 @@ void vertudo_colecao(const ColFolder *folder) {
   int i;
   pedRelogio = 0;
   if(!folder||!folder->nSources)return;
+  if (rotasui_pasta && rotasui_pasta(folder)) { rotasui_abrir(folder->id + 8); return; }   // "roadmap_<id>": a map, not a wall
   vitTudo = 0; vitTudoTecla = 0;
   vitCancelar();
   memset(tabAnim, 0, sizeof tabAnim);

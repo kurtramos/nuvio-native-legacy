@@ -5,6 +5,7 @@
 // a capa do Rico vai de 256 a 276, o logo nao cresce), entao o desenho
 // interpola entre as duas pela mola do foco em vez de escalar o repouso.
 #include "homem6.h"
+#include "rotasui.h"
 #include "botoes.h"
 #include "ajustes.h"
 #include "idioma.h"
@@ -689,6 +690,13 @@ static void pasta(const M6Cartao *k, int redonda) {
   if (redonda && k->item) {
     if (k->arte) gfx_arte_cover(r, k->arte, k->arteAsp, raio, 0, a);
     else corTok(r, raio, NV_C_GLASS_TINTA, a);
+    contorno(r, raio, k->f, a);
+    return;
+  }
+  if (k->rota) {   // a road map: its picture fills the card, with where the person is
+    if (k->arte) gfx_arte_cover(r, k->arte, k->arteAsp, raio, 0, a);
+    else corTok(r, raio, NV_C_GLASS_TINTA, a);
+    if (rotasui_cartao) rotasui_cartao(k->rota, r, a);
     contorno(r, raio, k->f, a);
     return;
   }
