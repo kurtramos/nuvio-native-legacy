@@ -876,6 +876,42 @@ static void pvN1Boost(void) {
   pvC3(TXT_AJ_NUM110, "60", 243, 242, 239, 600, 176, 260, 1);
   pvC3(TXT_AJ_NOME, "fps", 243, 242, 239, 600, 306, 200, 0.75f);
 }
+// Botoes do controle: o controle e o que quatro botoes dele podem fazer.
+static void pvN1Botoes(void) {
+  static const unsigned char COR[4][3] = { { 217, 64, 74 }, { 38, 138, 89 }, { 237, 209, 43 }, { 59, 115, 196 } };
+  static const char *const N[4] = { "Áudio e legendas", "Próximo episódio", "Marcar esta cena", "O que ver depois" };
+  static const char *const IC[4] = { "aj_captions", "aj_skip-forward", "aj_bookmark", "aj_play" };
+  int i;
+  pvGradCena(PV_N1R, 0, PV_HEX(30, 34, 48, 1), PV_HEX(10, 12, 17, 1));
+  gfx_cor((GfxRect){ 96, 52, 132, 440 }, 0.20f, 0.955f, 0.945f, 0.92f, 1);
+  gfx_anel((GfxRect){ 116, 148, 92, 92 }, 0.5f, 2, 0, 0, 0, 0.22f);
+  gfx_anel((GfxRect){ 142, 174, 40, 40 }, 0.5f, 2, 0, 0, 0, 0.22f);
+  for (i = 0; i < 9; i++) gfx_anel((GfxRect){ 114.0f + 36.0f * (i % 3), 268.0f + 40.0f * (i / 3), 24, 24 }, 0.5f, 2, 0, 0, 0, 0.22f);
+  for (i = 0; i < 4; i++) {
+    float r = COR[i][0] / 255.0f, g = COR[i][1] / 255.0f, b = COR[i][2] / 255.0f, y = 70 + 84.0f * i;
+    gfx_cor((GfxRect){ 110.0f + 27.0f * i, 100, 22, 22 }, 0.5f, r, g, b, 1);
+    gfx_cor((GfxRect){ 300, y, 484, 66 }, 16.0f / 66, 1, 1, 1, 0.09f);
+    gfx_cor((GfxRect){ 322, y + 20, 26, 26 }, 0.5f, r, g, b, 1);
+    gfx_icone((GfxRect){ 368, y + 21, 24, 24 }, IC[i], 1, 1, 1, 0.92f);
+    pvT3(TXT_VOD_22M, i18n(N[i]), 243, 242, 239, 410, y + 18, 356, 1);
+  }
+}
+// Para baixo duas vezes: as fileiras por cima do video, ou so o video.
+static void pvN1Depois(int abre) {
+  static const char *const A[4] = { "dune-part-two-hero", "interstellar-hero", "arrival-hero", "past-lives-hero" };
+  int i;
+  pvImg("the-batman-hero", (GfxRect){ 0, 0, PV_W, pvE->H }, 0, 1);
+  if (!abre) return;
+  pvVert(PV_N1R, PV_HEX(7, 8, 11, 0.30f), PV_HEX(7, 8, 11, 0.97f));
+  pvT3(TXT_VOD_22M, i18n("Continuar assistindo"), 243, 242, 239, 40, 196, 700, 1);
+  for (i = 0; i < 4; i++) {
+    GfxRect r = { 40 + 206.0f * i, 242, 190, 107 };
+    pvImg(A[i], r, 12, 1);
+    gfx_cor((GfxRect){ r.x + 10, r.y + 95, 170, 4 }, 0.5f, 1, 1, 1, 0.35f);
+    gfx_cor((GfxRect){ r.x + 10, r.y + 95, 50 + 30.0f * i, 4 }, 0.5f, 1, 1, 1, 1);
+  }
+  gfx_anel_fora((GfxRect){ 40, 242, 190, 107 }, 12.0f / 107, 3, 3, 1, 1, 1, 1);
+}
 // O editor do material (prancha kYCoi): uma placa do material pendente sobre a cor.
 static void pvN1Material(int solido) {
   static const float P[3] = { 0, 0.55f, 1 };
@@ -963,6 +999,8 @@ static void pvPintar(const PvEst *e) {
     case PV_A_PERFIS: pvN1Perfis(e->op == -3); break;
     case PV_A_DIAGNOSTICO: pvN1Diagnostico(); break;
     case PV_A_BOOST: pvN1Boost(); break;
+    case PV_A_BOTOES: pvN1Botoes(); break;
+    case PV_A_DEPOIS: pvN1Depois(e->liga != 0); break;
     case PV_A_SENSE: pvN1Sense(); break;
     case PV_A_MATERIAL: pvN1Material(e->liga); break;
     case PV_A_TELA: {   // as tres telas da vitrine de Reproducao
@@ -973,7 +1011,7 @@ static void pvPintar(const PvEst *e) {
     default: pvFundoNoite(0); break;
   }
   if ((e->pg == 0 || e->H > PV_H21) && !pvSemSelo && e->H >= PV_H21)
-    pvN1Selo(i18n(e->tipo == PV_A_DIAGNOSTICO || e->tipo == PV_A_BOOST || (e->tipo == PV_A_ADDONS && addons_n() == 0) ? "Prévia · como funciona" : "Prévia · como está agora"));
+    pvN1Selo(i18n(e->tipo == PV_A_DIAGNOSTICO || (e->tipo >= PV_A_BOOST && e->tipo <= PV_A_DEPOIS) || (e->tipo == PV_A_ADDONS && addons_n() == 0) ? "Prévia · como funciona" : "Prévia · como está agora"));
 }
 static unsigned pvMistura(unsigned h, const char *s) {
   while (s && *s) h = (h ^ (unsigned char)*s++) * 16777619u;

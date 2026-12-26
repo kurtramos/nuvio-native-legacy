@@ -588,3 +588,5 @@
   0, // androidTvHomeQuemLocal: 0 = only the open profile (1 = the ticked ones)
   0, // androidTvHomeNomeLocal: On (V_LIGA 0)
   0, // -androidTvHomePerfis: the tick list (tv-home-perfis.txt)
+  0, // -botoes: action row (Remote buttons, botoesui.h)
+  0, // baixoDepoisLocal: 0 = what to watch next, 1 = hide the controls

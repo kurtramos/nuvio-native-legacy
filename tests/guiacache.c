@@ -459,7 +459,7 @@ int main(int argc, char **argv) {
     char ch[LTV_CHAVE];
     ltv_chave_fonte(LTV_M3U, url.url, ch, sizeof ch);
     fixtureM3uBody = "#EXTM3U\n#EXTINF:-1,Locked one\nhttps://lock.example/a.mpd\n";
-    fixtureStreamFailed = 0;
+    fixtureStreamFailed = 0; cargaCancelada = 0;   // the clear above cancelled its load
     stagingZerar(); sTeto = 30000;
     assert(m3uCarregar(&url, NULL, NULL) == 1);
     adotarStaging(); cacheGravar();

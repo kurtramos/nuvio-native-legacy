@@ -50,6 +50,9 @@ int  ajustes_pediu_diagnostico(void);
 int  ajustes_pediu_velocidade(void);
 // LEGACY+ BOOST (boost.h). `item` = BI_* of boostregra.h.
 int  ajustes_pediu_boost(void);
+int  ajustes_pediu_botoes(void);            // Remote buttons (botoesui.h)
+void ajustes_botoes_estado(int mudados);
+int  ajustes_baixo_depois(void);            // Down twice in the player: what to watch next (verdepois.h)
 void ajustes_boost_estado(int ligado);                    // the value shown on its row
 int  ajustes_boost_ler(int item);
 void ajustes_boost_provar(int item, int v);               // now, in memory only

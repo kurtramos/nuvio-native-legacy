@@ -411,6 +411,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_MEDIDOR: return "aj_activity";
     case AJ_DIAGNOSTICO: case AJ_DIAGNOSTICS_QR: return "aj_stethoscope";
     case AJ_BOOST: case AJ_VELOCIDADE: return "aj_gauge";
+    case AJ_BOTOES: return "aj_gamepad-2";
+    case AJ_BAIXO_DEPOIS: return "aj_panels-top-left";
     case AJ_ESPACO: return "aj_database";
     case AJ_TEX_MB: return "aj_memory-stick";
     case AJ_GUIA: return "aj_book-open";

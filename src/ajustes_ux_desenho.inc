@@ -1580,16 +1580,8 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
       rx += 20;
     }
     // "NOVO" no acento (e estado) ate a pessoa abrir o registro uma vez.
-    // As linhas novas do Legacy+ (LegacyTube, Cast, Arena) tambem recebem o selo.
-    if ((op == AJ_VER_REGISTRO && !registro_ja_aberto()) || (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) ||
-        (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) ||
-        (op >= AJ_CAST_RECEBER && op <= AJ_CAST_NOME) ||
-        (op >= AJ_ARENA_ESCONDER_PLACAR && op <= AJ_ARENA_ALERTAS) ||
-        op == AJ_ARENA_TODAS_LIGAS || op == AJ_ARENA_APISPORTS ||
-        (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) ||
-        (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) || op == AJ_IPTVORG ||
-        (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) || op == AJ_LM_ADDONS || AJ_OV(op) || op == AJ_BOOST ||
-        (op >= AJ_TV_HOME_QUEM && op <= AJ_TV_HOME_PERFIS)) {
+    // Tudo o que o Legacy+ acrescentou tambem recebe o selo.
+    if ((op == AJ_VER_REGISTRO && !registro_ja_aberto()) || AJ_NOSSA(op)) {
       int r8, g8, b8;
       float w = ajCaps(TXT_G16B, "Novo", 1.9f, -1, 0, 0);
       ajAcento8(&r8, &g8, &b8);

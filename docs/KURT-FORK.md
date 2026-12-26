@@ -406,6 +406,31 @@ The 2.1 page only had what the IPTV account sends. Now every movie or show list 
 - Search on that page also asks the add-ons (up to 8 lists per add-on).
 - Kids profiles never see these rows: the add-ons do not say the age of a title.
 
+## Remote buttons (branch `merge/2.1`)
+
+Settings > Legacy+ > Remote control > Remote buttons (also in This TV). For each remote: what each button does on Home, in the player and in TV Guide, on a press and on a hold; two remotes acting as one; extra buttons off; Check a button; back to default for one button, one remote or all.
+
+- Decisions and the file `botoes.txt` (this device only, never synced): `src/ctlbotoes.c`, test `tests/ctlbotoes.sh`. `src/botoes.c` is another thing (the app's drawn buttons).
+- The page: `src/botoesui.c`. The drawing pieces it shares with Boost and "what to watch next": `src/paginakit.inc`.
+- `BotoesControle.kt` hands a button to the app ONLY when that button of that remote was changed (list sent by `android_botoes_definir`) or while Check a button is open. Everything else keeps its old path in `NuvioActivity.dispatchKeyEvent`. Arrows, OK, Back, Home, Power, volume and letters are never taken.
+- The jobs run in `app.c` (`botoesFazer`). A button left "as always" in one place but changed in another goes back as a normal SDL key (`botoesPadrao`): keep that table equal to the one in `NuvioActivity.kt`.
+- Android names the remotes: `B07A` = Globe, `cec_input` = the TV's remote through HDMI, `2.4G Composite Devic` = mini keyboard.
+- The older rows "coloured keys" for the player and TV Guide (`AJ_COR_PLAYER_*`, `AJ_COR_GUIA_*`) do not get the keys on Android; this page does the job.
+
+## Down twice in the player: what to watch next (branch `merge/2.1`)
+
+`src/verdepois.c`. With the controls on screen, Down opens Continue Watching, titles like this one and Popular over the video, which keeps playing. OK plays, hold OK opens the details, Back returns. On a phone: swipe up. The title just left is saved and is the first picture the next time. Not for channels, LegacyTube or Watch Together. Setting `AJ_BAIXO_DEPOIS` (Down hides the controls, as before).
+
+## Small player and Settings touches (branch `merge/2.1`)
+
+- Player controls: two lines of the episode's synopsis under its name (`desenharOsdCorpo`); the pause screen still shows the whole text.
+- The time bar glows in the accent colour while the remote is on it, so Left and Right seek (`luzDaBarra`); never on channels.
+- Settings: a "New" tag beside every option Legacy+ added. The New look draws a pill tinted with the accent (`pgNovo`); Classic keeps the plain spaced capitals of 2.0.9, so the two stay different (`AJ_NOSSA` in `src/ajustes.c`: from `AJ_LEGASYNC_LIVETV` to the end of the enum, so new options get it by themselves).
+
+## Locked channels of an M3U list (branch `merge/2.1`)
+
+The keys of ClearKey channels are never written to disk, so the saved copy of a list has none. `chavesRodada*` in `src/guia.c` downloads such a list once each time the app starts (3 tries at most). A locked channel that still fails says so.
+
 ## Android 8: texts cut at the first accent
 
 `setlocale(LC_NUMERIC,"C")` makes Android 8 refuse a pattern with an accent, a cross or a dot in it, so the text came out cut or empty. `merge/2.1` skips that line on Android (`src/main.c`). The 2.0.9 code still has it.

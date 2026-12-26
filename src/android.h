@@ -76,6 +76,8 @@ int  android_volumes_externos(char *dst, size_t n);
 // pelo chamador), NULL se falhou. Abrir/loja: 1 = abriu.
 char *android_listar_apps(void);
 int android_abrir_app(const char *pacote);
+int android_botao(char *d, size_t n);                    // the next line about a remote button (ctlbotoes.h), 0 = none
+int android_botoes_definir(const char *lista);           // "0|1\n" + bt_presos()
 int android_abrir_loja(const char *pacote, const char *nome);
 // #501: entrega a URL a outro player (ACTION_VIEW, video/*). `pacote` vazio =
 // o sistema escolhe. 1 = abriu.

@@ -631,6 +631,30 @@ static int chamarBool(const char *nome, const char *assin, const char *a, const 
   (*env)->DeleteLocalRef(env, act);
   return ok;
 }
+// BOTOES DO CONTROLE (ctlbotoes.h): as linhas chegam do fio da Activity e o app as
+// toma no quadro. Fila cheia perde a mais nova: uma tecla, nunca memoria.
+static char filaBotao[32][400];
+static int filaBotaoIni, filaBotaoN;
+static pthread_mutex_t filaBotaoTrava = PTHREAD_MUTEX_INITIALIZER;
+JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_BotoesControle_nativeBotao(JNIEnv *env, jclass cls, jstring js) {
+  const char *t = js ? (*env)->GetStringUTFChars(env, js, NULL) : NULL;
+  (void)cls;
+  if (!t) return;
+  pthread_mutex_lock(&filaBotaoTrava);
+  if (filaBotaoN < 32) snprintf(filaBotao[(filaBotaoIni + filaBotaoN++) % 32], sizeof filaBotao[0], "%s", t);
+  pthread_mutex_unlock(&filaBotaoTrava);
+  (*env)->ReleaseStringUTFChars(env, js, t);
+}
+int android_botao(char *d, size_t n) {
+  int r = 0;
+  pthread_mutex_lock(&filaBotaoTrava);
+  if (filaBotaoN) { snprintf(d, n, "%s", filaBotao[filaBotaoIni]); filaBotaoIni = (filaBotaoIni + 1) % 32; filaBotaoN--; r = 1; }
+  pthread_mutex_unlock(&filaBotaoTrava);
+  return r;
+}
+int android_botoes_definir(const char *lista) {
+  return chamarBool("botoesDefinir", "(Ljava/lang/String;)Z", lista, NULL);
+}
 int android_abrir_app(const char *pacote) {
   return chamarBool("abrirApp", "(Ljava/lang/String;)Z", pacote, NULL);
 }

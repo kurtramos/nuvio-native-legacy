@@ -1676,6 +1676,8 @@ class NuvioActivity : SDLActivity() {
         if (!s.isFocused) s.requestFocus()
     }
 
+    fun botoesDefinir(t: String): Boolean { BotoesControle.definir(t); return true }
+
     // Controle remoto: troca a tecla ANTES do SDL, para cair no SDLK que o app espera.
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
         // Tela de preparo: o SDL ainda nao subiu. Voltar sai para a tela inicial
@@ -1693,6 +1695,8 @@ class NuvioActivity : SDLActivity() {
         // preso e nada aconteceria. O vigia abre a tela com "Sair".
         if (ev.keyCode == KeyEvent.KEYCODE_BACK && ev.action == KeyEvent.ACTION_DOWN &&
             ev.repeatCount == 0 && vigia?.voltar() == true) return true
+        // BOTOES DO CONTROLE (src/ctlbotoes.h): so os que a pessoa mudou saem daqui.
+        if (!campoAberto && try { BotoesControle.tecla(ev) } catch (_: Throwable) { false }) return true
         val novo = when (ev.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> KeyEvent.KEYCODE_ENTER
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,

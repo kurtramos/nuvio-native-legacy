@@ -267,6 +267,7 @@ static const char *pgIconeN1(int op) {
     case AJ_AMPLIACAO_ALGO: return "aj_monitor-cog";
     case AJ_DIAGNOSTICO: return "aj_activity";
     case AJ_BOOST: case AJ_VELOCIDADE: return "aj_gauge";
+    case AJ_BOTOES: return "aj_gamepad-2";
     case AJ_ESPACO: return "aj_images";
     case AJ_LIMPAR_CACHE: return "aj_trash-2";
     case AJ_GUIA: return "aj_book-open";
@@ -856,8 +857,10 @@ static void pgPrevia(PvEst *e, int op, int v, float H) {
   e->pg = pg; e->op = op; e->H = H;
   e->tipo = pg > 0 && pg < PG_N_PAGINAS ? PG_PAGINA[pg].tipo : PV_NADA;
   if (op == AJ_BOOST) e->tipo = PV_A_BOOST;
+  if (op == AJ_BOTOES) e->tipo = PV_A_BOTOES;
+  if (op == AJ_BAIXO_DEPOIS) e->tipo = PV_A_DEPOIS;
   e->fora = pg > 0 && PG_PAGINA[pg].op != op;
-  e->liga = ajTipo(op) == AJL_TOG ? v == 0 : -1;
+  e->liga = ajTipo(op) == AJL_TOG || op == AJ_BAIXO_DEPOIS ? v == 0 : -1;
   if (ajTipo(op) == AJL_ESC || ajTipo(op) == AJL_NUM) uxValorTexto(op, v, e->val, sizeof e->val);
   else if (ajTipo(op) != AJL_TOG) pgValorDe(op, e->val, sizeof e->val);
   snprintf(e->rot, sizeof e->rot, "%s", pgRotulo(op));
@@ -1259,6 +1262,23 @@ static void pgLinhaExp(GfxRect r, const PgInsp *q, float a) {
 }
 // 1 = a linha em foco e branca (nivel de edicao); 0 = neutra.
 static int pgFocoBranco(int est21) { return est21 && !ajustes_foco_acento(); }
+// "Novo" ao lado do nome, nas opcoes que o Legacy+ acrescentou: a pilula do 2.1
+// (acento a 16%, como a "Estreia" da Agenda). O Classico tem o seu, em caixa alta
+// e sem pilula (ajustes_ux_desenho.inc). Devolve a largura com o respiro; so mede
+// com a <= 0. `tt` = a placa branca do foco: a tinta escurece para continuar lida.
+static float pgNovo(float x, float yc, float tt, float a) {
+  const char *s = i18n("Novo");
+  float w = (float)txt_largura_familia(TXT_VOD_16M, s, txt_fonte_interface()) + 20.0f;
+  if (a > 0.01f) {
+    float ar, ag, ab, k = 1.0f - 0.55f * tt;
+    int r, g, b;
+    ajustes_acento(&ar, &ag, &ab);
+    ajAcento8(&r, &g, &b);
+    gfx_cor((GfxRect){ x + 12, yc - 13, w, 26 }, 0.5f, ar, ag, ab, (0.16f + 0.10f * tt) * a);
+    pgTx(TXT_VOD_16M, s, x + 22, yc, (int)(r * k), (int)(g * k), (int)(b * k), 0, a);
+  }
+  return w + 12;
+}
 static void pgLinha(const PgVista *v, int i, GfxRect ilha, float dy, float a, float f, int forte) {
   static const PgCor FG = { PG_FG }, TX = { PG_TX }, MUDO = { PG_MUDO }, ESC = { PG_ESC }, ESC2 = { PG_ESC2 };
   const PgLin *l = &v->l[i];
@@ -1266,6 +1286,7 @@ static void pgLinha(const PgVista *v, int i, GfxRect ilha, float dy, float a, fl
   int branca = pgFocoBranco(v->est21), c21 = v->est21, dois = !pgLista() && l->h < 70.0f, k = pgChaveLin(l);
   float ab = v == &pgV ? pgAb[i].v : l->ext > 0 ? 1 : 0, tt = branca ? pgTinta(f * gfx_opacidade_grupo) : 0;   // a placa que ainda acende com a lista tambem nao engole o texto
   float yc = r.y + (pgLista() ? anim_mistura(triU(l->h) * 0.5f, triU(28.5f), ab) : r.h * 0.5f), xd = r.x + r.w - triU(20), x = r.x + triU(62), al = l->trava ? 0.55f + 0.17f * f : 1.0f, maxW;
+  float novo = AJ_NOSSA(l->op) ? pgNovo(0, 0, 0, 0) : 0;
   if (f > 0.004f) {
     if (branca) gfx_cor(r, triU(16) / r.h, PG_C(NV_C_FOCUS_ROW_BG), a * f);
     else pgFocoNeutro(r, triU(16), a * f);
@@ -1294,14 +1315,15 @@ static void pgLinha(const PgVista *v, int i, GfxRect ilha, float dy, float a, fl
     if (l->trava) { pgIcCor("aj_lock", xd - 11, yc, 22, PG_RGB(pgMist(MUDO, ESC2, tt)), a); xd -= 34; }
     if (l->val[0]) {
       TxtEstilo e = c21 ? TXT_VOD_20M : TXT_VOD_22M;
-      float mw = fmaxf(120.0f, xd - x - (float)txt_largura_familia(TXT_VOD_22M, l->rot, txt_fonte_interface()) - 24.0f);
+      float mw = fmaxf(120.0f, xd - x - (float)txt_largura_familia(TXT_VOD_22M, l->rot, txt_fonte_interface()) - 24.0f - novo);
       if (c21) xd -= pgTxD(e, l->val, xd, yc, PG_RGB(pgMist(MUDO, ESC2, tt)), mw, a * anim_mistura(al, 1, tt)) + 20;
       else xd -= pgTxD(e, l->val, xd, yc, PG_FG, mw, a * al * 0.66f) + 20;
       if (l->marca == 1) { pgSenseIc(xd + 4, yc, 18, a); xd -= 22; }
       else if (l->marca == 2) { gfx_cor((GfxRect){ xd + 3, yc - 4, 8, 8 }, 0.5f, GFX_TOK_RGB(NV_C_HOME21_C_BCC5D3FF), a); xd -= 18; }
     }
   }
-  maxW = xd - x;
+  maxW = xd - x - novo;
+  if (novo > 0) pgNovo(x + fminf(maxW, (float)txt_largura_familia(forte || (f > 0.5f && c21) ? TXT_VOD_22B : TXT_VOD_22M, l->rot, txt_fonte_interface())), yc, tt, a * al);
   { TxtEstilo e = forte || (f > 0.5f && c21) ? TXT_VOD_22B : TXT_VOD_22M;
     if (l->sub[0]) {
       pgTx(e, l->rot, x, yc - 12, PG_RGB(pgMist(TX, ESC, tt)), maxW, a * al);

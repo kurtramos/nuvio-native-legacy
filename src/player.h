@@ -482,6 +482,9 @@ int  player_para_pagina(void);
 int  player_pagina_para_canto(void);
 void player_pagina_embaixo(int sim);
 int  player_pediu_pagina(void);
+void player_depois_embaixo(int sim);   // Down on the buttons opens "what to watch next" (verdepois.h)
+int  player_pediu_depois(void);
+int  player_ir_proximo(void);           // the next episode button, from a remote button (ctlbotoes.h)
 int  player_janela_animando(float *x, float *y, float *w, float *h);
 // 1 nos 120 ms da abertura com movimento reduzido (M10a), quando a pagina de
 // onde se abriu ainda precisa ser desenhada por baixo do crossfade.

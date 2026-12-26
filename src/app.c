@@ -206,6 +206,10 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "novidades1312.h"
 #include "novidades142.h"
 #include "comecar.h"
+#include "ctlbotoes.h"
+#include "botoesui.h"
+#include "esmaecer.h"
+#include "verdepois.h"
 #include "boost.h"
 #include "conquistas.h"
 #include "conquistasdados.h"
@@ -1467,6 +1471,8 @@ const char *app_tela_nome(void) {
     "diario", "jogos", "legacytube"
   };
   if (boost_aberto()) return "boost";
+  if (botoesui_aberto()) return "botoes";
+  if (verdepois_aberto()) return "ver-depois";
   if (senseui_aberto()) return "sense";
   if (stream_folha_aberta()) return "fontes";
   if (episodios_aberto()) return "episodios";
@@ -6924,41 +6930,79 @@ static int appTeclaCorIndice(const SDL_Event *e, int *viaRemoto) {
   return -1;
 }
 
+// Os trabalhos das teclas coloridas, por numero: a tecla (abaixo) e os botoes do
+// controle (ctlbotoes.h) pedem os mesmos.
+static int corPlayerFazer(int acao) {
+  switch (acao) {
+    case AJ_COR_PLR_NADA: return 0;
+    case AJ_COR_PLR_ESTAT:
+      if (estatvivo_aberto()) estatvivo_fechar();
+      else estatvivo_abrir();
+      return 1;
+    case AJ_COR_PLR_ASPECTO:
+      player_aspecto_ciclar();
+      return 1;
+    case AJ_COR_PLR_MINI_GUIA:
+      if (!appLiveTvPermitida()) { glem_aviso_curto(appLiveTvMotivo()); return 1; }
+      if (player_eh_canal()) {
+        const char *id = player_id_canal();
+        guia_overlay_abrir();
+        if (id[0]) guia_focar_id(id);
+      } else {
+        player_encerrar();
+        trocarTela(TELA_GUIA);
+        if (tela == TELA_GUIA) menu_definir_destino(MENU_GUIA);
+      }
+      return 1;
+    case AJ_COR_PLR_FAIXAS:
+      faixas_abrir();
+      return 1;
+    case AJ_COR_PLR_CENTRAL:
+      central_abrir();
+      return 1;
+    default: return 0;
+  }
+  return 0;
+}
+static int corGuiaFazer(int acao) {
+  switch (acao) {
+    case AJ_COR_GUIA_NADA: return 0;
+    case AJ_COR_GUIA_FAVORITO: {
+      const char *id = guia_id_focado();
+      if (!appLiveTvPermitida()) { glem_aviso_curto(appLiveTvMotivo()); return 1; }
+      if (id && id[0]) guia_alternar_favorito(id);
+      return 1;
+    }
+    case AJ_COR_GUIA_ESPORTES:
+    case AJ_COR_GUIA_MULTIVIEW: {
+      const char *sub = acao == AJ_COR_GUIA_MULTIVIEW ? "multiview-2" : "esportes-ligas";
+      if (!appLiveTvPermitida()) { glem_aviso_curto(appLiveTvMotivo()); return 1; }
+      if (guia_overlay_aberta() && player_aberto() && player_id_canal()[0]) guiaComCanalNoAr();
+      else if (tela != TELA_GUIA) {
+        if (player_aberto()) player_encerrar();
+        trocarTela(TELA_GUIA);
+      }
+      if (tela == TELA_GUIA) g5ui_open(sub);
+      return 1;
+    }
+    case AJ_COR_GUIA_RECARREGAR:
+      guia_recarregar(0);
+      return 1;
+    case AJ_COR_GUIA_DIAG:
+      if (guia_overlay_aberta() && player_aberto()) player_encerrar();
+      ltdDoGuia = 1;
+      trocarTela(TELA_LIVETV_DIAG);
+      return 1;
+    default: return 0;
+  }
+  return 0;
+}
 static int appTratarTeclaCor(const SDL_Event *e, int contexto) {
   int viaRemoto = 0, cor = appTeclaCorIndice(e, &viaRemoto), acao;
   if (cor < 0) return 0;
   if (contexto == AJ_COR_CTX_PLAYER) {
     if (cor == AJ_COR_VERDE && ajustes_ram_verde()) return 0;
-    acao = ajustes_tecla_cor(AJ_COR_CTX_PLAYER, cor);
-    switch (acao) {
-      case AJ_COR_PLR_NADA: return 0;
-      case AJ_COR_PLR_ESTAT:
-        if (estatvivo_aberto()) estatvivo_fechar();
-        else estatvivo_abrir();
-        return 1;
-      case AJ_COR_PLR_ASPECTO:
-        player_aspecto_ciclar();
-        return 1;
-      case AJ_COR_PLR_MINI_GUIA:
-        if (!appLiveTvPermitida()) { glem_aviso_curto(appLiveTvMotivo()); return 1; }
-        if (player_eh_canal()) {
-          const char *id = player_id_canal();
-          guia_overlay_abrir();
-          if (id[0]) guia_focar_id(id);
-        } else {
-          player_encerrar();
-          trocarTela(TELA_GUIA);
-          if (tela == TELA_GUIA) menu_definir_destino(MENU_GUIA);
-        }
-        return 1;
-      case AJ_COR_PLR_FAIXAS:
-        faixas_abrir();
-        return 1;
-      case AJ_COR_PLR_CENTRAL:
-        central_abrir();
-        return 1;
-      default: return 0;
-    }
+    return corPlayerFazer(ajustes_tecla_cor(AJ_COR_CTX_PLAYER, cor));
   }
   if (contexto == AJ_COR_CTX_GUIA) {
     (void)viaRemoto;
@@ -6966,36 +7010,7 @@ static int appTratarTeclaCor(const SDL_Event *e, int contexto) {
     // tras: a tecla segue para o teclado, que e o dono da vez.
     if (teclado_aberto()) return 0;
     acao = ajustes_tecla_cor(AJ_COR_CTX_GUIA, cor);
-    switch (acao) {
-      case AJ_COR_GUIA_NADA: return 0;
-      case AJ_COR_GUIA_FAVORITO: {
-        const char *id = guia_id_focado();
-        if (!appLiveTvPermitida()) { glem_aviso_curto(appLiveTvMotivo()); return 1; }
-        if (id && id[0]) guia_alternar_favorito(id);
-        return 1;
-      }
-      case AJ_COR_GUIA_ESPORTES:
-      case AJ_COR_GUIA_MULTIVIEW: {
-        const char *sub = acao == AJ_COR_GUIA_MULTIVIEW ? "multiview-2" : "esportes-ligas";
-        if (!appLiveTvPermitida()) { glem_aviso_curto(appLiveTvMotivo()); return 1; }
-        if (guia_overlay_aberta() && player_aberto() && player_id_canal()[0]) guiaComCanalNoAr();
-        else if (tela != TELA_GUIA) {
-          if (player_aberto()) player_encerrar();
-          trocarTela(TELA_GUIA);
-        }
-        if (tela == TELA_GUIA) g5ui_open(sub);
-        return 1;
-      }
-      case AJ_COR_GUIA_RECARREGAR:
-        guia_recarregar(0);
-        return 1;
-      case AJ_COR_GUIA_DIAG:
-        if (guia_overlay_aberta() && player_aberto()) player_encerrar();
-        ltdDoGuia = 1;
-        trocarTela(TELA_LIVETV_DIAG);
-        return 1;
-      default: return 0;
-    }
+    return corGuiaFazer(acao);
   }
   return 0;
 }
@@ -7235,6 +7250,7 @@ int app_iniciar(const char *dirArte) {
   arranque_etapa("app_iniciar/diagnostico_recuperar_checkpoint");
   diagnostico_recuperar_checkpoint();
   boost_iniciar();
+  botoesui_iniciar();
   arranque_etapa("app_iniciar/stream_fit_fonte_metadados");
   stream_fit_fonte_metadados(fitRuntimeMeta);
   arranque_etapa("app_iniciar/home_iniciar");
@@ -7675,7 +7691,7 @@ int app_no_login(void) { return tela == TELA_LOGIN; }
 int app_na_home(void) {
   return tela == TELA_HOME && homePronta && !player_aberto() && !detail_aberto() &&
          !novidades170_aberto() && !novidades180_aberto() && !novidades20_aberto() &&
-         !novcartao_aberto() && !resolver_aberto() && !comecar_aberto() && !boost_aberto() && !dicascontrole_ocupado();
+         !novcartao_aberto() && !resolver_aberto() && !comecar_aberto() && !boost_aberto() && !botoesui_aberto() && !dicascontrole_ocupado();
 }
 
 // ONDE A AZUL/CH+ ABRE O PAINEL DE SALVOS/AVISOS (dono, 04/10: "tem que dar
@@ -8439,6 +8455,7 @@ void app_evento(const SDL_Event *e) {
   // teclado todo. O tour do fim e o guia da 2.0 reaberto pelo pedido.
   // LEGACY+ BOOST (boost.h): a pagina inteira, ou o cartao da sugestao na Home.
   if (boost_aberto() || boost_oferta()) { boost_evento(e); return; }
+  if (botoesui_aberto()) { botoesui_evento(e); return; }
   if (comecar_aberto()) {
     comecar_evento(e);
     if (comecar_pedido() == COMECAR_PEDIU_TOUR) novidades20_abrir(loginNovo);
@@ -8763,6 +8780,7 @@ void app_evento(const SDL_Event *e) {
   // A folha de fontes fica acima de tudo: ela e uma pergunta, e enquanto ela
   // esta em pe nada mais deve responder ao D-pad.
   if (faixas_aberta()) { faixas_evento(e); return; }
+  if (verdepois_aberto()) { verdepois_evento(e); return; }
   if (episodios_aberto()) { episodios_evento(e); return; }
   if (stream_folha_aberta()) { stream_folha_evento(e); return; }
   // O OVERLAY DO GUIA fica acima do player: aberto, ele e quem recebe o D-pad
@@ -9161,6 +9179,8 @@ static const char *homeTrailerBloqueio(void) {
   if (sintro_aberto() || pipintro_aberto() || recintro_aberto() || telemetria_aberto()) return "intro";
   if (comecar_aberto()) return "comecar";
   if (boost_aberto() || boost_oferta()) return "boost";
+  if (botoesui_aberto()) return "botoes";
+  if (verdepois_aberto()) return "ver-depois";
   if (conquistas_aberto()) return "achievements";
   if (novidades_aberto() || novidades11_aberto() || novidades12_aberto() ||
       novidades13_aberto() || novidades131_aberto() || novidades132_aberto() ||
@@ -11589,6 +11609,229 @@ static int passoVez(int grupo) {
   return espalha_vez(&passos, grupo);
 }
 
+// Leva ao destino que o menu mostra agora.
+static void menuIr(void) {
+  switch (menu_destino()) {
+    case MENU_GUIA:
+      if (!appLiveTvPermitida()) {
+        glem_aviso_curto(appLiveTvMotivo());
+        menu_definir_destino(MENU_INICIO);
+        break;
+      }
+      // PiP ativo: overlay sobre o mini (recomendacao backlog C) em vez da
+      // tela cheia opaca — zap/Azul/Voltar do PiP continuam coerentes.
+      // PiP no ar: o guia COMPLETO abre com o canal deslizando do canto
+      // para o preview (sem recarregar) — o PiP nao tem mais lugar no guia.
+      if (player_mini_ativo() && player_id_canal()[0]) guiaComCanalNoAr();
+      else trocarTela(TELA_GUIA);
+      break;
+    case MENU_EXPLORAR:   trocarTela(TELA_EXPLORAR);   break;
+    case MENU_BUSCAR:     trocarTela(TELA_BUSCA);      break;
+    case MENU_BIBLIOTECA: trocarTela(TELA_BIBLIOTECA); break;
+    case MENU_SERVIDORES: trocarTela(TELA_BIBLIOTECA); srvsetup_abrir(-2); break;
+    case MENU_AGENDA:     trocarTela(TELA_AGENDA);     break;
+    case MENU_JOGOS:      trocarTela(TELA_JOGOS);      break;
+    case MENU_LEGACYTUBE: case MENU_LEGACYMUSIC:
+      ltModo = menu_destino() == MENU_LEGACYMUSIC ? LT_MUSICA : LT_VIDEOS;
+      if (tela != TELA_LEGACYTUBE) trocarTela(TELA_LEGACYTUBE);
+      else if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_abrir(); else lmusicaui_abrir(); } else legacytubeui_abrir(ltModo);
+      break;
+    case MENU_ESPORTES:
+      if (!appLiveTvPermitida()) {
+        glem_aviso_curto(appLiveTvMotivo());
+        menu_definir_destino(MENU_INICIO);
+        break;
+      }
+#ifdef NV_DESKTOP_UI
+      trocarTela(TELA_ESPORTES);
+#else
+      trocarTela(TELA_GUIA); if (tela == TELA_GUIA) g5ui_open("esportes-ligas");
+#endif
+      break;
+    // DIRETO PARA A TELA, e nao mais para o painel lateral. O item do menu
+    // se chama "Perfil e Stats" e abria um resumo de tres botoes por cima da
+    // home — para ver as estatisticas de verdade era preciso descer ate "Ver
+    // perfil completo" e apertar OK, dois passos para chegar onde o rotulo ja
+    // prometia. trocarTela(TELA_PERFIL) ja chama perfil_abrir + pedirPerfil.
+    case MENU_PERFIL:     trocarTela(TELA_PERFIL);     break;
+#ifdef NV_DESKTOP_UI
+    case MENU_LISTAS:     trocarTela(TELA_BIBLIOTECA); biblioteca_abrir_listas(); break;
+    case MENU_CONQUISTAS: ponteiro_ocultar(); conquistas_abrir_grade(); break;
+    case MENU_FONTES:     addonsui_abrir(); trocarTela(TELA_ADDONS); break;
+    case MENU_JUNTOS:
+      if (juntos_ativo()) {
+        if (juntos_no_player()) juntosui_sala_abriu();
+        else juntos_reentrar();
+      } else {
+        juntosui_abrir_codigo();
+      }
+      break;
+#endif
+    case MENU_AJUSTES:    trocarTela(TELA_AJUSTES);    break;
+    default:              trocarTela(TELA_HOME);       break;
+  }
+}
+
+// --- BOTOES DO CONTROLE (ctlbotoes.h) ---------------------------------------------------
+static int botoesCtx(void) {
+  if (tela == TELA_GUIA || guia_overlay_aberta() || (player_aberto() && player_eh_canal())) return BT_GUIA;
+  return player_aberto() ? BT_PLAYER : BT_HOME;
+}
+// Uma tecla de verdade na fila do SDL: passa por main.c como a do controle.
+static void botoesTecla(SDL_Keycode k, int baixo, int repete) {
+  SDL_Event e;
+  SDL_zero(e);
+  e.type = baixo ? SDL_KEYDOWN : SDL_KEYUP;
+  e.key.state = baixo ? SDL_PRESSED : SDL_RELEASED;
+  e.key.repeat = (Uint8)(repete != 0);
+  e.key.timestamp = SDL_GetTicks();
+  e.key.keysym.sym = k;
+  e.key.keysym.scancode = SDL_GetScancodeFromKey(k);
+  SDL_PushEvent(&e);
+}
+static void botoesToque(SDL_Keycode k) { botoesTecla(k, 1, 0); botoesTecla(k, 0, 0); }
+// O que NuvioActivity.dispatchKeyEvent faz com o botao que ninguem mudou.
+static SDL_Keycode botoesPadrao(int k) {
+  int d = bt_digito(k);
+  if (d >= 0) return SDLK_0 + d;
+  switch (k) {
+    case 183: case 184: return SDLK_F9;
+    case 185: return SDLK_F5;
+    case 186: case 174: return SDLK_s;
+    case 82: case 172: return SDLK_F10;
+    case 165: return SDLK_i;
+    case 166: return SDLK_F7;
+    case 167: return SDLK_F8;
+    case 84: return SDLK_F6;
+    case 130: return SDLK_F11;
+    case 85: case 126: case 127: return SDLK_PAUSE;
+    case 86: return SDLK_AC_BACK;
+    case 90: case 87: return SDLK_RIGHT;
+    case 89: case 88: return SDLK_LEFT;
+    default: return SDLK_UNKNOWN;
+  }
+}
+static void botoesIr(int destino) {
+  if (player_aberto()) player_encerrar();
+  if (guia_overlay_aberta()) guia_fechar();
+  if (g5ui_active()) g5ui_close();
+  if (detail_aberto()) detail_fechar();
+  menu_definir_destino(destino);
+  menuIr();
+}
+static int depoisServe(void) {
+  const CatItem *c = player_aberto() && !player_eh_canal() ? cat_item(player_indice()) : NULL;
+  return c && c->imdb[0] && !player_quer_sair() && tela != TELA_LEGACYTUBE && !juntos_no_player() && !juntos_ativo();
+}
+static void depoisAbrir(void) {
+  if (depoisServe() && !verdepois_abrir(player_indice())) player_toast(i18n("Ainda não há nada para sugerir."), 3000u);
+}
+static void botoesFazer(int acao, int tecla) {
+  switch (acao) {   // as que sao teclas de sempre
+    case BA_CENA: case BA_BUSCA: botoesToque(SDLK_F5); return;
+    case BA_VOZ: botoesToque(SDLK_F6); return;
+    case BA_GUIA: botoesToque(SDLK_F10); return;
+    case BA_AVISOS: botoesToque(SDLK_s); return;
+    case BA_GRAVAR: botoesToque(SDLK_F11); return;
+    case BA_REGISTRO: botoesToque(SDLK_F9); return;
+    case BA_PAUSA: botoesToque(SDLK_PAUSE); return;
+    case BA_ULTIMO: botoesToque(SDLK_0); return;
+    case BA_OPCOES: if (!player_controles_visiveis()) botoesToque(SDLK_UP); return;
+    default: break;
+  }
+  if (esmaecer_entrada(SDL_GetTicks(), 1)) return;   // a tecla que acorda a tela so acorda
+  if (verdepois_aberto()) { verdepois_fechar(); if (acao == BA_CONTINUAR) return; }
+  if (!app_central_pode()) return;
+  switch (acao) {
+    case BA_CONTINUAR: depoisAbrir(); return;
+    case BA_FAIXAS: if (player_aberto() && !faixas_aberta()) faixas_abrir(); return;
+    case BA_PROXIMO: if (!player_ir_proximo() && player_aberto()) player_toast(i18n("Não há próximo episódio."), 2500u); return;
+    case BA_ESTAT: if (player_aberto()) corPlayerFazer(AJ_COR_PLR_ESTAT); return;
+    case BA_ASPECTO: if (player_aberto()) player_aspecto_ciclar(); return;
+    case BA_SALTO: {
+      int d = bt_digito(tecla);
+      float t = player_duracao_seg();
+      if (player_aberto() && d >= 0 && t > 60.0f) player_buscar_para(d ? (double)t * d / 10.0 : 0.5);
+      return;
+    }
+    case BA_INICIO: botoesIr(MENU_INICIO); return;
+    case BA_BIBLIOTECA: botoesIr(MENU_BIBLIOTECA); return;
+    case BA_EXPLORAR: botoesIr(MENU_EXPLORAR); return;
+    case BA_ARENA: botoesIr(MENU_JOGOS); return;
+    case BA_TUBE: botoesIr(MENU_LEGACYTUBE); return;
+    case BA_MUSICA: botoesIr(MENU_LEGACYMUSIC); return;
+    case BA_AJUSTES: botoesIr(MENU_AJUSTES); return;
+    case BA_MINIGUIA: if (player_aberto() && player_eh_canal()) corPlayerFazer(AJ_COR_PLR_MINI_GUIA); return;
+    case BA_FAVORITO:
+      if (player_aberto() && player_eh_canal() && !guia_overlay_aberta()) guia_alternar_favorito(player_id_canal());
+      else corGuiaFazer(AJ_COR_GUIA_FAVORITO);
+      return;
+    case BA_ESPORTES: corGuiaFazer(AJ_COR_GUIA_ESPORTES); return;
+    case BA_MULTIVIEW: corGuiaFazer(AJ_COR_GUIA_MULTIVIEW); return;
+    case BA_RECARREGAR: corGuiaFazer(AJ_COR_GUIA_RECARREGAR); return;
+    case BA_CENTRAL: central_abrir(); return;
+    default: return;
+  }
+}
+static void botoesCumprir(BtSaida s) {
+  SDL_Keycode k;
+  if (s.tipo == BS_ACAO) { botoesFazer(s.acao, s.tecla); return; }
+  if (s.tipo != BS_PADRAO_BAIXO && s.tipo != BS_PADRAO_SOLTA) return;
+  k = botoesPadrao(s.tecla);
+  if (k != SDLK_UNKNOWN) botoesTecla(k, s.tipo == BS_PADRAO_BAIXO, s.repete);
+}
+static void botoesPasso(void) {
+#ifdef NV_ANDROID
+  char l[400];
+  while (android_botao(l, sizeof l)) {
+    char *c[5], *q = l;
+    int n = 0;
+    while (n < 5) { c[n++] = q; q = strchr(q, '\t'); if (!q) break; *q++ = 0; }
+    if (n < 3) continue;
+    if (l[0] == 'A') {
+      botoesui_usado(c[1]);
+      for (char *s = c[2]; *s; ) { int k = (int)strtol(s, &s, 10); if (k > 0) bt_ver(c[1], k); if (*s == ',') s++; else break; }
+    } else if (l[0] == 'V') bt_ver(c[1], atoi(c[2]));
+    else if (l[0] == 'K' && n >= 5) {
+      if (botoesui_conferindo()) { if (atoi(c[3]) && !atoi(c[4])) { esmaecer_entrada(SDL_GetTicks(), 0); botoesui_tecla(c[1], atoi(c[2])); } }
+      else botoesCumprir(bt_evento(c[1], atoi(c[2]), atoi(c[3]), atoi(c[4]), botoesCtx(), SDL_GetTicks()));
+    }
+  }
+  botoesCumprir(bt_passo(botoesCtx(), SDL_GetTicks()));
+#endif
+  botoesui_passo();
+}
+
+// O QUE VER DEPOIS (verdepois.h): o app diz ao player quando o segundo BAIXO vale,
+// abre o painel e troca de titulo. O que tocava guarda o ponto ao fechar.
+static char depoisAviso[260];
+static void depoisPasso(void) {
+  VdPedido p;
+  if (verdepois_aberto() && !depoisServe()) verdepois_fechar();
+  player_depois_embaixo(ajustes_baixo_depois() && depoisServe());
+  if (player_pediu_depois()) depoisAbrir();
+  if (depoisAviso[0] && player_aberto() && !player_carregando() && player_com_video()) {
+    player_toast_ex(depoisAviso, 7000u, "aj_bookmark", 0);
+    depoisAviso[0] = 0;
+  } else if (depoisAviso[0] && !player_aberto() && !detail_aberto()) depoisAviso[0] = 0;
+  if (!verdepois_pediu(&p) || !player_aberto()) return;
+  { int k = cat_indice_por_imdb_tipo(p.id, p.tipo), t = 0, e = 0, s = (int)player_posicao_seg();
+    const CatItem *at = cat_item(player_indice());
+    if (k < 0 || (!p.detalhes && !perfilPermiteReproduzir(k))) return;
+    if (at) {
+      player_episodio_atual(&t, &e);
+      verdepois_anterior(at->imdb, at->tipo, t > 0 ? t : 0, e > 0 ? e : 0);
+      snprintf(depoisAviso, sizeof depoisAviso, i18n(ajustes_baixo_depois() ? "%s ficou salvo em %d:%02d:%02d. Para baixo duas vezes para voltar." : "%s ficou salvo em %d:%02d:%02d."), at->titulo, s / 3600, s / 60 % 60, s % 60);
+    }
+    player_encerrar();
+    if (detail_aberto()) detail_fechar();
+    abrirPorIndice(k);
+    if (!detail_aberto() || p.detalhes) { depoisAviso[0] = 0; return; }
+    cwEspera = 0; cwRewatch = -1; cwRetomar = 1;
+    cwTocarT = p.temporada; cwTocarE = p.episodio;
+    detail_pedir_reproduzir(); }
+}
+
 void app_atualizar(float dt, Uint32 agora) {
 #if defined(NV_ANDROID) || defined(NV_WEBOS) || defined(NV_TPK)
   Uint32 marcaUi = SDL_GetTicks();
@@ -11625,6 +11868,8 @@ void app_atualizar(float dt, Uint32 agora) {
     return;
   }
   relogioFocoValidar();
+  botoesPasso();
+  depoisPasso();
   dvrl_passo();         // DVR (nosso, pre-2.1): agenda, fim, espaco e avisos
   dvrAbrirGravacao();   // a tela Gravacoes pediu Assistir
   ajustes_fontes_atualizar();
@@ -12866,6 +13111,7 @@ void app_atualizar(float dt, Uint32 agora) {
     menu_definir_destino(ltdDoGuia ? MENU_GUIA : MENU_AJUSTES);
   }
   if (tela == TELA_AJUSTES && ajustes_pediu_boost()) boost_abrir();
+  if (tela == TELA_AJUSTES && ajustes_pediu_botoes()) botoesui_abrir();
   if (tela == TELA_AJUSTES && ajustes_pediu_velocidade()) {
     diagDaHome = 0;
     diagnostico_abrir_velocidade();
@@ -12995,67 +13241,7 @@ void app_atualizar(float dt, Uint32 agora) {
   { int c = menu_pediu_colecao();
     const ColFolder *pf = c >= 0 ? col_folder(c) : NULL;
     if (pf) vertudo_colecao(pf); }
-  if (menu_mudou_destino()) {
-    switch (menu_destino()) {
-      case MENU_GUIA:
-        if (!appLiveTvPermitida()) {
-          glem_aviso_curto(appLiveTvMotivo());
-          menu_definir_destino(MENU_INICIO);
-          break;
-        }
-        // PiP ativo: overlay sobre o mini (recomendacao backlog C) em vez da
-        // tela cheia opaca — zap/Azul/Voltar do PiP continuam coerentes.
-        // PiP no ar: o guia COMPLETO abre com o canal deslizando do canto
-        // para o preview (sem recarregar) — o PiP nao tem mais lugar no guia.
-        if (player_mini_ativo() && player_id_canal()[0]) guiaComCanalNoAr();
-        else trocarTela(TELA_GUIA);
-        break;
-      case MENU_EXPLORAR:   trocarTela(TELA_EXPLORAR);   break;
-      case MENU_BUSCAR:     trocarTela(TELA_BUSCA);      break;
-      case MENU_BIBLIOTECA: trocarTela(TELA_BIBLIOTECA); break;
-      case MENU_SERVIDORES: trocarTela(TELA_BIBLIOTECA); srvsetup_abrir(-2); break;
-      case MENU_AGENDA:     trocarTela(TELA_AGENDA);     break;
-      case MENU_JOGOS:      trocarTela(TELA_JOGOS);      break;
-      case MENU_LEGACYTUBE: case MENU_LEGACYMUSIC:
-        ltModo = menu_destino() == MENU_LEGACYMUSIC ? LT_MUSICA : LT_VIDEOS;
-        if (tela != TELA_LEGACYTUBE) trocarTela(TELA_LEGACYTUBE);
-        else if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_abrir(); else lmusicaui_abrir(); } else legacytubeui_abrir(ltModo);
-        break;
-      case MENU_ESPORTES:
-        if (!appLiveTvPermitida()) {
-          glem_aviso_curto(appLiveTvMotivo());
-          menu_definir_destino(MENU_INICIO);
-          break;
-        }
-#ifdef NV_DESKTOP_UI
-        trocarTela(TELA_ESPORTES);
-#else
-        trocarTela(TELA_GUIA); if (tela == TELA_GUIA) g5ui_open("esportes-ligas");
-#endif
-        break;
-      // DIRETO PARA A TELA, e nao mais para o painel lateral. O item do menu
-      // se chama "Perfil e Stats" e abria um resumo de tres botoes por cima da
-      // home — para ver as estatisticas de verdade era preciso descer ate "Ver
-      // perfil completo" e apertar OK, dois passos para chegar onde o rotulo ja
-      // prometia. trocarTela(TELA_PERFIL) ja chama perfil_abrir + pedirPerfil.
-      case MENU_PERFIL:     trocarTela(TELA_PERFIL);     break;
-#ifdef NV_DESKTOP_UI
-      case MENU_LISTAS:     trocarTela(TELA_BIBLIOTECA); biblioteca_abrir_listas(); break;
-      case MENU_CONQUISTAS: ponteiro_ocultar(); conquistas_abrir_grade(); break;
-      case MENU_FONTES:     addonsui_abrir(); trocarTela(TELA_ADDONS); break;
-      case MENU_JUNTOS:
-        if (juntos_ativo()) {
-          if (juntos_no_player()) juntosui_sala_abriu();
-          else juntos_reentrar();
-        } else {
-          juntosui_abrir_codigo();
-        }
-        break;
-#endif
-      case MENU_AJUSTES:    trocarTela(TELA_AJUSTES);    break;
-      default:              trocarTela(TELA_HOME);       break;
-    }
-  }
+  if (menu_mudou_destino()) menuIr();
   // Pedidos de abrir um titulo, vindos de qualquer tela.
   if (!detail_aberto() && !player_visivel()) {
     int idx = -1, eT = 0, eE = 0;
@@ -13987,7 +14173,7 @@ void app_atualizar(float dt, Uint32 agora) {
   fitDuracaoMidia();
   fitPassivaPermitir();
   addonguia_atualizar(tela == TELA_HOME && homePronta && !player_aberto() &&
-      !detail_aberto() && !resolver_aberto() && !novcartao_aberto() && !comecar_aberto() && !boost_aberto() && !boost_oferta());
+      !detail_aberto() && !resolver_aberto() && !novcartao_aberto() && !comecar_aberto() && !boost_aberto() && !botoesui_aberto() && !boost_oferta());
   {
     int p = addonguia_pedido();
     if (p == AGP_FONTES && player_aberto()) {
@@ -15163,6 +15349,7 @@ static void desenharTelas(Uint32 agora) {
   stream_folha_desenhar(agora);
   CAMADA_SE(faixas_aberta());
   faixas_desenhar(agora);
+  if (!registro_aberto()) verdepois_desenhar(agora);
   // A ILHA DO RELOGIO DENTRO DO PLAYER (plrilha.h), por cima de todas as
   // camadas dele: a pilula da hora, os avisos e o que nasce dela (Audio,
   // Legendas, estilo, carregando, erro) — e a folha de Fontes, que cresce
@@ -15408,6 +15595,7 @@ static void desenharQuadro(Uint32 agora) {
     boost_desenhar(agora);
     return;
   }
+  if (botoesui_aberto() && !registro_aberto() && !player_aberto()) { gfx_sem_recorte(); botoesui_desenhar(agora); return; }
   relogioFocoValidar();
   // O CARTAO DA 2.0.1 cobre quase a tela inteira: o app por baixo nao e
   // pintado (uma camada de tela cheia a menos na Mali). O esmaecer de saida
@@ -15820,7 +16008,7 @@ int app_central_pode(void) {
          !registro_aberto() && !spot_aberto() &&
          !teclado_aberto() && !diagnostico_intro_aberto() && !novidades20_aberto() &&
          !novidades201_aberto() && !novidades202_aberto() && !novcartao_aberto() &&
-         !resolver_aberto() && !comecar_aberto() && !boost_aberto() && !boost_oferta() && !conquistas_aberto() && !trilhas_aberta() &&
+         !resolver_aberto() && !comecar_aberto() && !boost_aberto() && !botoesui_aberto() && !boost_oferta() && !conquistas_aberto() && !trilhas_aberta() &&
          !dicascontrole_ocupado() && !companionui_aberta() && !grupoui_aberta();
 }
 

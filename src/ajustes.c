@@ -1251,8 +1251,14 @@ typedef enum {
   // Which profiles show there (ajustes_tvhome.inc): only the open one / the ticked
   // ones; the profile's name under each title; the tick list. This TV only. Append-only.
   AJ_TV_HOME_QUEM, AJ_TV_HOME_NOME, AJ_TV_HOME_PERFIS,
+  // Remote buttons (botoesui.h): action, opens the page; the jobs live in botoes.txt.
+  // Down twice in the player (verdepois.h). Append-only.
+  AJ_BOTOES, AJ_BAIXO_DEPOIS,
   AJ_N
 } OpcaoId;
+// As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
+// nome. Sao as do fim do enum; uma opcao nova entra sozinha.
+#define AJ_NOSSA(op) ((op) >= AJ_LEGASYNC_LIVETV && (op) < AJ_N)
 // As linhas do som do Legacy+ (todas so no Android).
 #define AJ_SOM(op) ((op) >= AJ_LM_QUALIDADE && (op) <= AJ_EQ)
 #define AJ_OPENSEEK_ULT AJ_OPENSEEK_REJEITAR
@@ -1315,6 +1321,7 @@ static const char *V_EXT_CACHE[] = { "Mostrar apagadas", "Ocultar" };
 static const char *V_EXT_PASSO[] = { "10 ms", "50 ms", "100 ms" };
 static const char *V_EXT_MODO[] = { "Arquivo inteiro", "Só áudio" };
 static const char *V_LIGA[]      = { "Ligado", "Desligado" };
+static const char *V_BAIXO_DEPOIS[] = { "O que ver depois", "Esconder os controles" };
 static const char *V_TV_HOME_QUEM[] = { "Só o perfil em uso", "Perfis que eu escolher" };
 /* "Legenda ASS com estilo" so existe onde o libass desenha E o assperf nao
  * responde: webOS e .wgt. Sem libass (Android, builds de mesa) nao ha o que
@@ -2844,6 +2851,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Quais perfis aparecem", V_TV_HOME_QUEM, 2),           // local: androidTvHomeQuemLocal
   ESC("Mostrar o nome do perfil", V_LIGA, 2),                // local: androidTvHomeNomeLocal
   ESC("Perfis na tela inicial do Android TV", NULL, 1),      // seletor; tv-home-perfis.txt e o estado
+  ACAO("Botões do controle"),                                // -botoes: abre a pagina (botoesui.h)
+  ESC("Para baixo duas vezes no player", V_BAIXO_DEPOIS, 2), // local: baixoDepoisLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3403,6 +3412,7 @@ static const char *CHAVE[] = {
   "androidTvHomePinLocal",
   "androidTvHomeQuemLocal", "androidTvHomeNomeLocal",
   "-androidTvHomePerfis",
+  "-botoes", "baixoDepoisLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4065,6 +4075,10 @@ int ajustes_pediu_velocidade(void) { int v = pediuVelocidade; pediuVelocidade = 
 static int pediuBoost, boostLigado;
 int ajustes_pediu_boost(void) { int v = pediuBoost; pediuBoost = 0; return v; }
 void ajustes_boost_estado(int ligado) { boostLigado = ligado; }
+static int pediuBotoes, botoesMudados;
+int ajustes_pediu_botoes(void) { int v = pediuBotoes; pediuBotoes = 0; return v; }
+void ajustes_botoes_estado(int n) { botoesMudados = n; }
+int ajustes_baixo_depois(void) { return valor[AJ_BAIXO_DEPOIS] == 0; }
 static int pediuLivetvDiag;
 int ajustes_pediu_livetv_diag(void) { int v = pediuLivetvDiag; pediuLivetvDiag = 0; return v; }
 
@@ -5137,6 +5151,7 @@ static int ajOpcoesListaIdx(int op, int v) {
   return (op == AJ_VIDRO && ajVidroTvModo()) ? (v == 1 ? 1 : 0) : v;
 }
 static int ajOpcaoDisponivel(int op) {
+  if (op == AJ_BOTOES && edPerfil) return 0;
   if (op == AJ_BOOST && edPerfil) return 0;   // it changes this device, not the profile being edited
   if (op == AJ_MENU_ESPORTES && foraDestaPlataforma(op)) return 0;
 #ifdef NV_DESKTOP_UI
@@ -9445,6 +9460,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_ADDONS: /* a LegacyMusic e so do Android */
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
+    case AJ_BOTOES: case AJ_BAIXO_DEPOIS: /* o controle e o player do Legacy+ */
     case AJ_TV_HOME_PIN: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS: /* quem usa ESTA TV e que veria os titulos */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
@@ -10305,6 +10321,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) return 1;
   if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return 1;   // DVR (dvr.h): so no Android
   if (op == AJ_LM_ADDONS) return 1;   // a LegacyMusic e so do Android
+  if (op == AJ_BOTOES) return 1;   // as teclas chegam pela Activity
   if (AJ_OV(op)) return 1;   // as outras versoes do Nuvio: o que se instala e um APK
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL || op == AJ_LIMPAR_CACHE) return 1;
@@ -11164,6 +11181,12 @@ static const char *textoLeitura(int op) {
   }
   if (op == AJ_CAST_NOME) return cast_meu_nome();
   if (op == AJ_BOOST) return i18n(boostLigado ? "Ligado" : "Desligado");
+  if (op == AJ_BOTOES) {
+    if (botoesMudados < 1) return i18n("Padrão");
+    if (botoesMudados == 1) return i18n("1 mudado");
+    snprintf(buf, sizeof buf, i18n("%d mudados"), botoesMudados);
+    return buf;
+  }
   if (op == AJ_LM_ADDONS) {
     int lig = 0;
     if (!lmaddon_resumo(&lig)) return i18n("Nenhum ainda");
@@ -12505,6 +12528,8 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_DIAGNOSTICO: return "Testa manifestos, fontes e artes dos addons, mede os tempos e aplica um perfil seguro de Qualidade ou Desempenho. O teste não marca títulos como assistidos.";
     case AJ_MENU_EXPLORAR: case AJ_MENU_GUIA: case AJ_MENU_AGENDA: case AJ_MENU_PERFIL: case AJ_MENU_ESPORTES:
       return "Desligado, o item some da barra lateral. Nada é apagado: ligue de novo para ele voltar.";
+    case AJ_BOTOES: return "Escolha o que cada botão do controle faz no Início, no player e no Guia de TV. Cada controle pode ter os seus, e dá para voltar aos de fábrica.";
+    case AJ_BAIXO_DEPOIS: return "Com os controles na tela, Para baixo abre Continuar assistindo e sugestões por cima do vídeo, que segue tocando. Ou só esconde os controles.";
     case AJ_BOOST: return "Um clique acha os ajustes mais fluidos para este aparelho. Mede um de cada vez, fica só com o que ajuda e leva um minuto. Dá para desfazer sempre. Nunca muda a qualidade do vídeo.";
     case AJ_VELOCIDADE: return "Mede a velocidade dos seus addons e das fontes nesta TV e diz até quantos GB por filme e por episódio tocam sem travar. Não muda nenhum ajuste.";
 
@@ -12843,6 +12868,8 @@ static const char *beneficioProprio(int op) {
     case AJ_MEDIDOR: return "Quadros por segundo e memória na ilha do relógio.";
     case AJ_DIAGNOSTICO: return "Testa addons, fontes e artes e sugere um perfil seguro.";
     case AJ_BOOST: return "Um clique acha os ajustes mais fluidos para este aparelho.";
+    case AJ_BOTOES: return "Escolha o que cada botão do controle faz.";
+    case AJ_BAIXO_DEPOIS: return "Troque de título sem sair do vídeo.";
     case AJ_VELOCIDADE: return "Mede a sua internet e diz quantos GB tocam sem travar.";
     case AJ_APOIAR: return "Códigos para apoiar quem faz o Nuvio, pelo celular.";
     case AJ_VER_REGISTRO: return "Abre o registro do app ao vivo, por cima desta tela.";
@@ -15245,6 +15272,7 @@ static void eventoTela(const SDL_Event *e) {
     }
     if (focoOp == AJ_HERO_CATALOGOS) { if (!inativa(focoOp)) hcAbrir(); return; }
     if (focoOp == AJ_BOOST) { pediuBoost = 1; return; }
+    if (focoOp == AJ_BOTOES) { pediuBotoes = 1; return; }
     if (focoOp == AJ_VELOCIDADE) { pediuVelocidade = 1; return; }
     if (focoOp == AJ_LIVETV_DIAG) { pediuLivetvDiag = 1; return; }
     if (focoOp == AJ_STALKER_PORTAL || focoOp == AJ_STALKER_MAC) {
@@ -16649,7 +16677,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_FONTE_PRIORIDADE: case AJ_FONTE_HDR: case AJ_FONTE_IDIOMA_AUDIO:
     case AJ_SELOS_PACOTE:
     case AJ_REACAO_CREDITOS: case AJ_DORMIU: case AJ_PULAR_ABERTURA: case AJ_PULAR_RESUMO: case AJ_PROXIMO_AUTO: case AJ_PULAR_CREDITOS: case AJ_SHOW_SKIP_INTRO: case AJ_SHOW_SKIP_RECAP: case AJ_SHOW_SKIP_CREDITS: case AJ_PROXIMO_CONTAGEM:
-    case AJ_CAPITULOS: case AJ_ANIMESKIP_ID: case AJ_INTRO_ENVIO: case AJ_INTRODB_CHAVE: case AJ_ANISKIP_CONTRIB_ID: case AJ_PERDI: case AJ_PERDI_CHAVE:
+    case AJ_BAIXO_DEPOIS: case AJ_CAPITULOS: case AJ_ANIMESKIP_ID: case AJ_INTRO_ENVIO: case AJ_INTRODB_CHAVE: case AJ_ANISKIP_CONTRIB_ID: case AJ_PERDI: case AJ_PERDI_CHAVE:
     case AJ_FONTE_PRAZO: case AJ_TAM_MAX: case AJ_TAM_MIN: case AJ_PROPORCAO_PADRAO: case AJ_DTS_AC3:
     case AJ_FONTE_ESCOPO: case AJ_FONTE_ADDONS_PERM: case AJ_FONTE_PLUGINS_PERM: case AJ_FONTE_OUTROS:
     case AJ_FONTE_REGEX: case AJ_FONTE_REGEX_PADRAO: case AJ_FONTE_REGEX_MODELO:
@@ -16746,7 +16774,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_SELOS_PACOTE_ADD: case AJ_SELOS_PACOTE_REM:
     case AJ_URL_LISTA: case AJ_URL_M3U_ADD: case AJ_URL_XMLTV_ADD: case AJ_URL_REM:
     case AJ_XTREAM_CONEXOES: case AJ_XTREAM_CONTA: case AJ_GUIA_RECARREGAR: case AJ_M3U_URL: case AJ_M3U_EPG: case AJ_M3U_LIMPAR:
-    case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_BOOST: case AJ_LIVETV_DIAG:
+    case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_BOOST: case AJ_BOTOES: case AJ_LIVETV_DIAG:
     case AJ_P2P_URL: case AJ_P2P_TESTAR:
     case AJ_JF_SERVIDOR: case AJ_JF_ENTRAR: case AJ_JF_SAIR:
     case AJ_EM_SERVIDOR: case AJ_EM_ENTRAR: case AJ_EM_SAIR:
@@ -17777,7 +17805,7 @@ static int lsFicaNaTv(int op) {
     // Da 2.1: telas, som, disco, rede e consentimentos deste aparelho.
     case AJ_AFR: case AJ_BARRAS_PRETAS: case AJ_ASS_MOTOR: case AJ_LEG_ASS_PESO: case AJ_ANDROID_ESTEREO:
     case AJ_DV_AUDIO: case AJ_HDR10P_STRIP: case AJ_BUFFER_RAM_REDUZ: case AJ_MODO_NOITE: case AJ_AUDIO_PASSTHROUGH:
-    case AJ_BITSTREAM_TRUEHD: case AJ_BITSTREAM_DTSHD: case AJ_BITSTREAM_EAC3: case AJ_DIRECT_CACHE_USB: case AJ_TV_HOME: case AJ_TV_HOME_PIN: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME:
+    case AJ_BITSTREAM_TRUEHD: case AJ_BITSTREAM_DTSHD: case AJ_BITSTREAM_EAC3: case AJ_DIRECT_CACHE_USB: case AJ_BOTOES: case AJ_TV_HOME: case AJ_TV_HOME_PIN: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME:
     case AJ_FONTE_OCULTAR_DV: case AJ_FONTE_OCULTAR_AUDIO: case AJ_FONTE_OCULTAR_VIDEO: case AJ_MINIATURA_RES:
     case AJ_TIMESHIFT_LOCAL: case AJ_DVR_SMB_ATIVO: case AJ_CASA_USAR: case AJ_CASA_AJUDAR: case AJ_PECA:
     case AJ_VAITOCAR: case AJ_FAROL_AVISOS: case AJ_FAROL_RECOMENDAR: case AJ_FAROL_LLM_SO_ESTA_TV: case AJ_INTRO_ENVIO:

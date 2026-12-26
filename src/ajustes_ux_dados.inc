@@ -451,6 +451,8 @@ static const char *uxSinonimos(int op) {
     case AJ_GPU_EFEITOS: return "lento lenta lentidao travando desempenho gpu efeitos brilho blur desfoque";
     case AJ_TEX_MB: case AJ_ESPACO: return "lento lenta lentidao travando memoria ram textura cache imagens";
     case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS: return "android tv home screen profiles perfis tela inicial play next continue watching nome name";
+    case AJ_BOTOES: return "controle remoto botao botoes teclas cores vermelho verde amarelo azul atalho remap remote buttons keys keymapper color";
+    case AJ_BAIXO_DEPOIS: return "baixo duas vezes sugestoes continuar assistindo ver depois next down twice suggestions watch";
     case AJ_BOOST: return "boost lento lenta lentidao travando desempenho fluido otimizar otimizacao acelerar fps quadros slow smooth speed performance optimize auto";
     case AJ_DIAGNOSTICO: case AJ_VELOCIDADE:
       return "lento lenta lentidao travando trava falha erro desempenho diagnostico rede internet";
@@ -584,7 +586,7 @@ static const char *uxCaminhoAntigo(int op) {
       return "Cartazes e arte";
     case AJ_AMPLIAR_UI: case AJ_AMPLIACAO_ALGO: case AJ_AMPLIACAO_NITIDEZ:
     case AJ_RESOLUCAO: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS: case AJ_NAV_RAPIDA: case AJ_MEDIDOR:
-    case AJ_BOOST: case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_ESPACO: case AJ_TEX_MB:
+    case AJ_BOTOES: case AJ_BOOST: case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_ESPACO: case AJ_TEX_MB:
       return "Desempenho desta TV";
     case AJ_CW_CONCLUIDO: case AJ_CW_MINIMO:
       return "Durante e depois";
@@ -604,7 +606,7 @@ static const char *uxCaminhoAntigo(int op) {
     case AJ_PULAR_ABERTURA: case AJ_PULAR_RESUMO: case AJ_PULAR_CREDITOS:
     case AJ_SHOW_SKIP_INTRO: case AJ_SHOW_SKIP_RECAP: case AJ_SHOW_SKIP_CREDITS:
     case AJ_SHOW_SKIP_CENA: case AJ_MARCAR_CENA: case AJ_ANIMESKIP_ID: case AJ_PERDI:
-    case AJ_PERDI_CHAVE: case AJ_CAPITULOS: case AJ_TELA_ABERTURA: case AJ_ABERTURA_ADDON:
+    case AJ_BAIXO_DEPOIS: case AJ_PERDI_CHAVE: case AJ_CAPITULOS: case AJ_TELA_ABERTURA: case AJ_ABERTURA_ADDON:
     case AJ_ABERTURA_FUNDO: case AJ_ABERTURA_ESTILO: case AJ_PROXIMO_AUTO:
     case AJ_PROXIMO_CONTAGEM: case AJ_REACAO_CREDITOS: case AJ_SAIDA_PLAYER:
     case AJ_PROPORCAO_PADRAO: case AJ_BRILHO_PLAYER: case AJ_HDR_UI:
