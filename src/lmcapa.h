@@ -6,12 +6,11 @@
 #ifndef NV_LMCAPA_H
 #define NV_LMCAPA_H
 #include <stddef.h>
-#include "gfx.h"
 
 // The address of the same cover for a square of `px` real pixels. Returns `url` itself
 // when there is nothing better to ask for. Pure (tests/lmcapa.c).
 const char *lmcapa_url(const char *url, int px, char *dst, size_t n);
 // The texture for a square of `larg` layout units; `usada` receives the address it came
 // from (for tex_aspecto). While the sharp one loads, the small one shows. 0 = none yet.
-GLuint lmcapa_tex(const char *url, float larg, char *usada, size_t n);
+unsigned lmcapa_tex(const char *url, float larg, char *usada, size_t n);
 #endif

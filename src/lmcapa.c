@@ -1,8 +1,12 @@
 // See lmcapa.h.
 #include "lmcapa.h"
-#include "tex_cache.h"
 #include <stdio.h>
 #include <string.h>
+
+// From tex_cache.h and gfx.h, without the GL headers: the test runs where there are none.
+unsigned tex_obter_larg(const char *caminho, float largLayout);
+int tex_falhou(const char *caminho);
+float gfx_px_por_unidade(void);
 
 static const char *trocarFim(const char *u, size_t ate, const char *fim, char *dst, size_t n) {
   if (ate + strlen(fim) + 1 > n) return u;
@@ -39,14 +43,14 @@ const char *lmcapa_url(const char *u, int px, char *dst, size_t n) {
 
 // A wide picture cropped to a square needs its HEIGHT to cover the square, and
 // tex_obter_larg counts the width.
-static GLuint pedir(const char *u, float larg) {
+static unsigned pedir(const char *u, float larg) {
   return tex_obter_larg(u, strstr(u, "i.ytimg.com/vi/") ? larg * 16.0f / 9.0f : larg);
 }
 
-GLuint lmcapa_tex(const char *url, float larg, char *usada, size_t n) {
+unsigned lmcapa_tex(const char *url, float larg, char *usada, size_t n) {
   char g[700];
   const char *melhor;
-  GLuint t;
+  unsigned t;
   float px = larg * gfx_px_por_unidade();
   if (n) usada[0] = 0;
   if (!url || !url[0]) return 0;

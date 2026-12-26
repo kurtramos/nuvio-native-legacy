@@ -1,9 +1,8 @@
 #include "lmcapa.h"
-#include "tex_cache.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-GLuint tex_obter_larg(const char *c, float l) { (void)l; return strstr(c, "maxres") ? 0 : 7; }
+unsigned tex_obter_larg(const char *c, float l) { (void)l; return strstr(c, "maxres") ? 0 : 7; }
 int tex_falhou(const char *c) { return strstr(c, "maxres") != NULL; }
 float gfx_px_por_unidade(void) { return 1.0f; }
 #define E(u, px, q) do { char b[700]; const char *r = lmcapa_url(u, px, b, sizeof b); if (strcmp(r, q)) { printf("FAIL %s -> %s\n", u, r); return 1; } } while (0)
