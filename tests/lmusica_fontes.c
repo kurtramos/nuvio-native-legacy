@@ -153,6 +153,7 @@ int ajustes_lm_radio_fim(void) { return radioFim; }
 static int avisosErro, avisosInfo;
 void ilha_avisar(const char *c, int tipo, const char *i, const char *t, unsigned ms, int p) { (void)c; (void)i; (void)t; (void)ms; (void)p; avisosErro += tipo == ILHA_ERRO; avisosInfo += tipo == ILHA_INFO; }
 void som_musica_url(const char *u) { (void)u; }
+void som_musica_id(const char *id) { (void)id; }
 int player_aberto(void) { return 0; }
 int player_mini_ativo(void) { return 0; }
 void player_fechar_mini(void) {}

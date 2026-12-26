@@ -57,6 +57,7 @@
 // controle valem em qualquer lugar daqui. TOQUE/PONTEIRO: tocar foca e ativa,
 // arrastar rola a pagina, as fileiras e a letra.
 #include "lmusicaui.h"
+#include "lmcapa.h"
 #include "lmusica.h"
 #include "lmletra.h"
 #include "lmanim.h"
@@ -1427,13 +1428,14 @@ static int fundoMusica(int np) {
 static void capa(GfxRect r, const LtItem *it, float f, float raioPx, float brilho) {
   char buf[200];
   const char *url = capaDe(it, buf, sizeof buf);
-  GLuint t = url[0] ? tex_obter_larg(url, r.w) : 0;
+  char usada[700];
+  GLuint t = lmcapa_tex(url, r.w, usada, sizeof usada);   // sharp for this size
   if (!t) {
     gfx_cor(r, raioPx / r.h, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G, NV_COR_ESQUELETO_B, 1.0f);
     gfx_icone((GfxRect){ r.x + r.w * 0.32f, r.y + r.h * 0.32f, r.w * 0.36f, r.h * 0.36f }, "aj_music", 0.953f, 0.949f, 0.937f, 0.35f);
     return;
   }
-  gfx_tex_aspect_atual = tex_aspecto(url);
+  gfx_tex_aspect_atual = tex_aspecto(usada);
   gfx_card_forcar_cover_atual = 1.0f;
   gfx_varre_atual = brilho;
   gfx_rect(r, t, GFX_CARD, f > 0.004f ? f : 0.0f, 0, 0, raioPx / r.h, 1, 1, 1, 1);
@@ -1541,7 +1543,8 @@ static void cartaoDestaque(float x, float y, int k, const Secao *s, float f) {
   const LtItem *it = &s->itens[k];
   char buf[200];
   const char *url = capaDe(it, buf, sizeof buf);
-  GLuint t = url[0] ? tex_obter_larg(url, r.w) : 0;
+  char usada[700];
+  GLuint t = lmcapa_tex(url, r.w * 9.0f / 16.0f, usada, sizeof usada);   // the card is 16:9
   float tx = r.x + 30.0f * esc, tw = r.w - 60.0f * esc, yb = r.y + r.h - 26.0f * esc;
   TxtLinha lt, ls;
   sombraFoco(r, f, 0.55f);
@@ -1551,7 +1554,7 @@ static void cartaoDestaque(float x, float y, int k, const Secao *s, float f) {
     if (ja > 1.0f) { jh /= ja; ja = 1.0f; }
     gfx_janela_atual[0] = (1.0f - ja) * 0.5f; gfx_janela_atual[1] = (1.0f - jh) * 0.5f;
     gfx_janela_atual[2] = ja; gfx_janela_atual[3] = jh;
-    gfx_tex_aspect_atual = tex_aspecto(url);
+    gfx_tex_aspect_atual = tex_aspecto(usada);
     gfx_rect(r, t, GFX_JANELA, 0.0f, 0.0f, 0.0f, raio / r.h, 1, 1, 1, 1);
     gfx_tex_aspect_atual = 0.0f;
     gfx_janela_atual[0] = gfx_janela_atual[1] = 0.0f; gfx_janela_atual[2] = gfx_janela_atual[3] = 1.0f;

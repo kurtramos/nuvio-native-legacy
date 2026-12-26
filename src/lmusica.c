@@ -1061,6 +1061,7 @@ void lmus_passo(int naTela) {
     video_definir_mp4(1);
     snprintf(fonteAtual, sizeof fonteAtual, "%s", res.fonte);
     som_musica_url(res.url);   // o som desta abertura e o da LegacyMusic (som.h)
+    som_musica_id(fila[ci].id);   // um volume so por musica
 #ifdef NV_ANDROID
     video_definir_recorte_tempo(res.url, res.iniSeg, res.fimSeg);
 #endif

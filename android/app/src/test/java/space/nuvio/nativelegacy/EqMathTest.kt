@@ -129,13 +129,50 @@ class EqMathTest {
         assertTrue(s.all { abs(it) <= 1f })
     }
 
-    @Test fun normalizationRaisesQuietMusicGently() {
+    private fun musica(id: Int): IntArray {
+        val v = IntArray(SomAjuste.N); v[SomAjuste.NORMALIZAR] = 1; v[SomAjuste.MUSICA] = id
+        return v
+    }
+
+    @Test fun aNewSongNeverGoesUpAndDown() {
+        NivelMusicas.limpar()
         val c = SomCadeia(1, 48000)
-        val v = IntArray(SomAjuste.N); v[SomAjuste.NORMALIZAR] = 1
-        c.alvos(v)
-        for (k in 0 until 8) c.processar(seno(440.0, 48000, 0.02, 1), 48000, 1f)   // 8 s, -37 dBFS RMS
-        val g = c.normalizacaoDb()
-        assertTrue("gain $g", g > 3.0 && g <= EqMath.NORM_MAX_DB + 1e-9)
+        c.alvos(musica(7))
+        var antes = 0.0
+        // Quiet and loud parts, 5 s each: the gain may only come down.
+        for (k in 0 until 60) {
+            c.processar(seno(440.0, 48000, if ((k / 5) % 2 == 0) 0.03 else 0.5, 1), 48000, 1f)
+            val g = c.normalizacaoDb()
+            if (k > 0) assertTrue("second $k: $antes -> $g", g <= antes + 1e-9)
+            antes = g
+        }
+        assertTrue("gain $antes", antes <= EqMath.NORM_INICIO_DB + 1e-9 && antes >= EqMath.NORM_MIN_DB - 1e-9)
+    }
+
+    @Test fun aKnownSongKeepsOneVolumeFromTheStart() {
+        NivelMusicas.limpar()
+        NivelMusicas.guardar(9, -20.0, 200)
+        val c = SomCadeia(1, 48000)
+        c.alvos(musica(9))
+        val alvo = EqMath.normGanho(-20.0)
+        for (k in 0 until 20) {
+            c.processar(seno(440.0, 48000, if (k % 2 == 0) 0.02 else 0.6, 1), 48000, 1f)
+            assertEquals("second $k", alvo, c.normalizacaoDb(), 1e-9)
+        }
+    }
+
+    @Test fun songLevelsAreLearnedAndSurviveARestart() {
+        NivelMusicas.limpar()
+        val c = SomCadeia(1, 48000)
+        c.alvos(musica(11))
+        for (k in 0 until 50) c.processar(seno(440.0, 48000, 0.1, 1), 48000, 1f)   // -23 dBFS RMS
+        assertEquals(-23.0, NivelMusicas.ler(11)!!, 0.2)
+        val t = NivelMusicas.texto()
+        NivelMusicas.limpar()
+        assertTrue(NivelMusicas.ler(11) == null)
+        NivelMusicas.carregar(t + "\nbroken line\n1 x 3")
+        assertEquals(-23.0, NivelMusicas.ler(11)!!, 0.2)
+        NivelMusicas.limpar()
     }
 
     @Test fun processorPassesThroughWhenFlatAndEqualizesWhenOn() {

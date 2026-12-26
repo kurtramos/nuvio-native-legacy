@@ -7,6 +7,7 @@
 // Artistas/Pastas/Playlists .m3u/.pls, Ordenar, SAF/USB), Meu servidor
 // (Subsonic/Navidrome) e Fila Familiar/Descoberta com mover/segurar OK.
 #include "lmstudio_ui.h"
+#include "lmcapa.h"
 #include "lmstudio_core.h"
 #include "lmstudio_lib.h"
 #include "ajustes.h"
@@ -483,9 +484,10 @@ static const char *capaGrande(const char *u, char *buf, size_t n) {
 }
 
 static void desenharCapa(GfxRect r, float raio, const char *url, int foco) {
-  GLuint t = (url && url[0]) ? tex_obter_larg(url, r.w) : 0;
+  char usada[700];
+  GLuint t = lmcapa_tex(url, r.w, usada, sizeof usada);   // sharp for this size
   if (t) {
-    gfx_tex_aspect_atual = tex_aspecto(url);
+    gfx_tex_aspect_atual = tex_aspecto(usada);
     gfx_card_forcar_cover_atual = 1.0f;
     gfx_rect(r, t, GFX_CARD, 0.0f, 0, 0, raio, 1, 1, 1, 1);
     gfx_card_forcar_cover_atual = 0.0f;
@@ -1985,7 +1987,8 @@ static void desenharVinil(const StNP *n, float cx, float cy, float d, int red) {
   // Camada que gira: so o rotulo com a arte.
   float ld = d * 0.40f;
   GfxRect lbl = { cx - ld * 0.5f, cy - ld * 0.5f, ld, ld };
-  GLuint tCapa = n->curl[0] ? tex_obter_larg(n->curl, ld) : 0;
+  char usada[700];
+  GLuint tCapa = lmcapa_tex(n->curl, ld, usada, sizeof usada);
   if (!red) gfx_girar(vinilAng, cx, cy);
   if (tCapa) gfx_rect(lbl, tCapa, GFX_AVATAR, 0, 0, 0, 0.5f, 1, 1, 1, 1.0f);
   else gfx_cor(lbl, 0.5f, v->ar * 0.6f, v->ag * 0.6f, v->ab * 0.6f, 0.95f);
@@ -2206,7 +2209,8 @@ static void desenharCarretel(float cx, float cy, float d, float carga, float ang
     gfx_luz_canto(cubo, 0.5f, rCubo * 0.7f, rCubo * 0.55f, rCubo * 1.5f, 1, 1, 1, 0.60f * alpha);
     gfx_anel(cubo, 0.5f, 1.5f, 0, 0, 0, 0.40f * alpha);
     float ra = rCubo * 0.82f;
-    GLuint tCapa = (comArte && curl && curl[0]) ? tex_obter_larg(curl, ra * 2.0f) : 0;
+    char usada[700];
+    GLuint tCapa = comArte ? lmcapa_tex(curl, ra * 2.0f, usada, sizeof usada) : 0;
     if (tCapa) {
       gfx_girar(ang, cx, cy);
       gfx_rect((GfxRect){cx - ra, cy - ra, ra * 2.0f, ra * 2.0f}, tCapa, GFX_AVATAR, 0, 0, 0, 0.5f, 1, 1, 1, alpha);

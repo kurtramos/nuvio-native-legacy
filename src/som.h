@@ -23,6 +23,8 @@ SomEq *som_eq(void);
 void som_eq_mudou(void);
 // A LegacyMusic vai abrir esta URL (antes de video_tocar).
 void som_musica_url(const char *url);
+// Qual musica e (o id dela, que nao muda de um dia para o outro como a URL).
+void som_musica_id(const char *id);
 // O backend esta abrindo `url` (video_android.c). Decide o contexto e manda.
 void som_abrindo(const char *url);
 int  som_contexto(void);   // SOM_CTX_* da reproducao aberta

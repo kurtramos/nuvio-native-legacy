@@ -149,7 +149,11 @@ object EqMath {
     const val NORM_ALVO = 0.158      // -16 dBFS RMS
     const val NORM_MAX_DB = 6.0
     const val NORM_MIN_DB = -9.0
+    const val NORM_INICIO_DB = -6.0  // a song never heard before: where most music lands
     const val NORM_SILENCIO = 0.003  // -50 dBFS: abaixo disso nao mede
+
+    // The gain that brings a song of this level (dBFS RMS) to the target.
+    fun normGanho(nivel: Double) = (20.0 * log10(NORM_ALVO) - nivel).coerceIn(NORM_MIN_DB, NORM_MAX_DB)
 
     // Coeficiente de um filtro de um polo com constante de tempo `seg` a `fs`.
     fun polo(seg: Double, fs: Double): Double = 1.0 - exp(-1.0 / (seg * fs))
@@ -167,7 +171,8 @@ object SomAjuste {
     const val REFORCO = 15
     const val NORMALIZAR = 16
     const val PULAR_SILENCIO = 17
-    const val N = 18
+    const val MUSICA = 18            // which song (0 = none): one volume per song
+    const val N = 19
 
     // Dez avos de dB nos campos de ganho; 0/1 nos demais.
     @Volatile var atual = IntArray(N)
@@ -197,6 +202,48 @@ object SomAjuste {
     }
 }
 
+// How loud each song is (dBFS RMS of the whole song), learned while it plays, so
+// the next time it starts at its own volume. Only numbers: a hash and a level.
+object NivelMusicas {
+    private const val MAX = 2000
+    const val MIN_SEG = 45          // less than this is not the song yet
+    private class Nivel(val db: Double, val seg: Int)
+    private val mapa = object : LinkedHashMap<Int, Nivel>(64, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<Int, Nivel>?) = size > MAX
+    }
+    @Volatile var mudou = false
+        private set
+
+    @Synchronized fun ler(musica: Int): Double? {
+        if (musica == 0) return null
+        val n = mapa[musica] ?: return null
+        return if (n.seg >= MIN_SEG) n.db else null
+    }
+    @Synchronized fun guardar(musica: Int, db: Double, seg: Int) {
+        if (musica == 0) return
+        val n = mapa[musica]
+        if (n != null && n.seg >= seg) return
+        mapa[musica] = Nivel(db, seg)
+        if (seg >= MIN_SEG) mudou = true
+    }
+    @Synchronized fun texto(): String {
+        mudou = false
+        return mapa.entries.filter { it.value.seg >= MIN_SEG }
+            .joinToString("\n") { "${it.key} ${(it.value.db * 100).toInt()} ${it.value.seg}" }
+    }
+    @Synchronized fun carregar(t: String) {
+        for (l in t.lineSequence()) {
+            val p = l.split(' ')
+            if (p.size != 3) continue
+            val k = p[0].toIntOrNull() ?: continue
+            val d = p[1].toIntOrNull() ?: continue
+            val s = p[2].toIntOrNull() ?: continue
+            if (!mapa.containsKey(k)) mapa[k] = Nivel(d / 100.0, s)
+        }
+    }
+    @Synchronized fun limpar() { mapa.clear(); mudou = false }
+}
+
 // A CADEIA DE UM SINK: estados por canal, valores atuais andando ate o alvo.
 // Processa quadros intercalados em float (-1..1), no lugar.
 class SomCadeia(val canais: Int, val taxa: Int) {
@@ -212,12 +259,17 @@ class SomCadeia(val canais: Int, val taxa: Int) {
     private var limitar = false
     private var envLim = 1.0
     private val soltaLim = EqMath.polo(0.15, fs)
-    // Normalizacao: media quadratica lenta (3 s) e o ganho dela.
+    // Normalization: ONE volume per song. A song that was already heard starts and
+    // stays at its own gain; a new one starts at NORM_INICIO_DB and may only come
+    // down, slowly, when it proves louder. It never follows the song up and down.
     private var normalizar = false
-    private var ms = 0.0
-    private var msPronto = 0
+    private var musica = 0
+    private var conhecida = false
+    private var soma = 0.0          // sum of squares of the audible blocks
+    private var medidos = 0L        // frames in that sum
+    private var guardadoEm = 0L
     private var normDb = 0.0
-    private val poloMs = EqMath.polo(3.0, fs)
+    private var normAlvo = 0.0
     private var geracaoVista = -1
 
     companion object {
@@ -242,7 +294,17 @@ class SomCadeia(val canais: Int, val taxa: Int) {
         val pre = if (eq) c[SomAjuste.PREAMP] / 10.0 else 0.0
         ganhoAlvo = EqMath.linear(pre + c[SomAjuste.REFORCO] / 10.0)
         limitar = c[SomAjuste.LIMITADOR] != 0 || c[SomAjuste.REFORCO] != 0
-        normalizar = c[SomAjuste.NORMALIZAR] != 0
+        val liga = c[SomAjuste.NORMALIZAR] != 0
+        if (liga && (!normalizar || c[SomAjuste.MUSICA] != musica)) {
+            val primeira = !normalizar && medidos == 0L && ganhoAtual == 1.0
+            musica = c[SomAjuste.MUSICA]
+            soma = 0.0; medidos = 0L; guardadoEm = 0L
+            val nivel = NivelMusicas.ler(musica)
+            conhecida = nivel != null
+            normAlvo = if (nivel != null) EqMath.normGanho(nivel) else EqMath.NORM_INICIO_DB
+            if (primeira || normalizar) normDb = normAlvo   // between songs, not in the middle of one
+        }
+        normalizar = liga
     }
 
     // Ainda ha movimento (ou algo ligado)? Falso = pode voltar ao atalho.
@@ -287,8 +349,8 @@ class SomCadeia(val canais: Int, val taxa: Int) {
             val alvoBloco = ganhoAlvo * EqMath.linear(normDb)
             val g0 = ganhoAtual
             val passo = (alvoBloco - g0) / n
-            val lim = limitar || extra > 1f
-            var soma = 0.0
+            val lim = limitar || extra > 1f || normDb > 0.0
+            var quad = 0.0
             for (k in 0 until n) {
                 val base = (q + k) * canais
                 val g = g0 + passo * (k + 1)
@@ -304,7 +366,7 @@ class SomCadeia(val canais: Int, val taxa: Int) {
                         z[zi + 1] = coef[o + 2] * x - coef[o + 4] * y
                         x = y
                     }
-                    if (normalizar) soma += x * x
+                    if (normalizar) quad += x * x
                     x *= g * extra
                     val ax = abs(x)
                     if (ax > pico) pico = ax
@@ -321,7 +383,7 @@ class SomCadeia(val canais: Int, val taxa: Int) {
                 }
             }
             ganhoAtual = alvoBloco
-            if (normalizar) medir(soma / (n * canais), n) else if (normDb != 0.0) {
+            if (normalizar) medir(quad / (n * canais), n) else if (normDb != 0.0) {
                 // Normalizacao desligada: o ganho dela volta a 0 dB devagar.
                 normDb = if (abs(normDb) < 0.05) 0.0 else normDb * 0.97
             }
@@ -329,18 +391,20 @@ class SomCadeia(val canais: Int, val taxa: Int) {
         }
     }
 
-    // O ganho da normalizacao segue o RMS lento, no maximo 1 dB/s.
+    // Measures the whole song and walks to its gain (3 dB/s at most).
     private fun medir(msBloco: Double, n: Int) {
-        if (msBloco < EqMath.NORM_SILENCIO * EqMath.NORM_SILENCIO) return   // silencio nao conta
-        val k = 1.0 - (1.0 - poloMs).pow(n.toDouble())
-        ms = if (msPronto == 0) msBloco else ms + (msBloco - ms) * k
-        msPronto = minOf(msPronto + n, taxa * 10)
-        if (msPronto < taxa) return   // o primeiro segundo so mede
-        val rms = sqrt(ms)
-        val alvo = (20.0 * log10(EqMath.NORM_ALVO / maxOf(rms, 1e-6))).coerceIn(EqMath.NORM_MIN_DB, EqMath.NORM_MAX_DB)
-        val maxPasso = n / fs   // 1 dB por segundo
-        val d = alvo - normDb
-        normDb += d.coerceIn(-maxPasso, maxPasso)
+        val passo = 3.0 * n / fs
+        normDb += (normAlvo - normDb).coerceIn(-passo, passo)
+        if (msBloco < EqMath.NORM_SILENCIO * EqMath.NORM_SILENCIO) return   // silence does not count
+        soma += msBloco * n
+        medidos += n
+        if (medidos - guardadoEm < taxa * 5L) return                          // every 5 s of music
+        guardadoEm = medidos
+        val nivel = 10.0 * log10(maxOf(soma / medidos, 1e-12))
+        NivelMusicas.guardar(musica, nivel, (medidos / taxa).toInt())
+        if (conhecida) return
+        val g = EqMath.normGanho(nivel)
+        if (g < normAlvo - 1.0) normAlvo = g                                  // louder than expected: down only
     }
 
     // Para o teste: o dB atual de um filtro e o ganho atual.

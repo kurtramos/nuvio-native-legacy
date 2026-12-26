@@ -37,7 +37,9 @@ typedef struct {
 
 // O vetor para NvPlayer.som (SomAjuste no Kotlin): dez avos de dB nos ganhos.
 enum { SOMV_EQ = 0, SOMV_PREAMP = 1, SOMV_BANDA0 = 2, SOMV_GRAVES = 12, SOMV_AGUDOS = 13,
-       SOMV_LIMITADOR = 14, SOMV_REFORCO = 15, SOMV_NORMALIZAR = 16, SOMV_PULAR_SILENCIO = 17, SOMV_N = 18 };
+       SOMV_LIMITADOR = 14, SOMV_REFORCO = 15, SOMV_NORMALIZAR = 16, SOMV_PULAR_SILENCIO = 17,
+       SOMV_MUSICA = 18,   // qual musica toca (0 = nenhuma): o volume e um so por musica
+       SOMV_N = 19 };
 
 extern const int SEQ_FREQ[SEQ_BANDAS];
 

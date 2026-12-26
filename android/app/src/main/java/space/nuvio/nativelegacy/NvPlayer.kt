@@ -1547,7 +1547,22 @@ object NvPlayer {
     // normalization and skip silence for the playback being opened. The
     // processor reads SomAjuste per buffer (live, PCM only); skip silence is
     // a player flag, applied here and in construirPlayer.
+    @Volatile private var niveisLidos = false
+    // The learned level of each song (NivelMusicas), kept on this device only.
+    private fun niveis() {
+        val ctx = contexto() ?: return
+        val f = java.io.File(ctx.filesDir, "lm-niveis.txt")
+        if (!niveisLidos) {
+            niveisLidos = true
+            try { if (f.exists()) NivelMusicas.carregar(f.readText()) } catch (_: Exception) {}
+        }
+        if (NivelMusicas.mudou) {
+            val t = NivelMusicas.texto()
+            kotlin.concurrent.thread(name = "lm-niveis") { try { f.writeText(t) } catch (_: Exception) {} }
+        }
+    }
     @JvmStatic fun som(v: IntArray) {
+        if (v.size > SomAjuste.NORMALIZAR && v[SomAjuste.NORMALIZAR] != 0) niveis()
         SomAjuste.definir(v)
         principal.post { player?.let { if (it.skipSilenceEnabled != SomAjuste.pularSilencio()) it.skipSilenceEnabled = SomAjuste.pularSilencio() } }
     }

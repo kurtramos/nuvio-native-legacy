@@ -18,7 +18,7 @@ static int eqPerfil = -1000, gravarPend;
 static Uint32 gravarEm;
 static int ctx = SOM_CTX_FILMES;
 static int enviado[SOMV_N], temEnviado;
-static unsigned musicaHash;
+static unsigned musicaHash, musicaId;
 
 static unsigned hashUrl(const char *s) {
   unsigned h = 2166136261u;
@@ -61,6 +61,8 @@ void som_eq_mudou(void) {
 
 void som_musica_url(const char *url) { musicaHash = hashUrl(url); }
 
+void som_musica_id(const char *id) { musicaId = id && id[0] ? hashUrl(id) : 0; }
+
 static int contextoDe(const char *url) {
   if (!url || !*url) return SOM_CTX_FILMES;
   if (musicaHash && hashUrl(url) == musicaHash) return SOM_CTX_MUSICA;
@@ -73,6 +75,7 @@ static void vetor(int v[SOMV_N]) {
   int norm = ctx == SOM_CTX_MUSICA && ajustes_lm_normalizar();
   int pular = ctx == SOM_CTX_MUSICA && ajustes_lm_pular_silencio();
   someq_vetor(som_eq(), ctx, reforco, norm, pular, v);
+  v[SOMV_MUSICA] = norm ? (int)musicaId : 0;
 }
 
 static void enviar(int forcar) {
