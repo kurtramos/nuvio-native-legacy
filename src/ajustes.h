@@ -1274,6 +1274,7 @@ int  ajustes_lm_skin(void);               // 0 Padrao, 1 Vinil, 2 Poster, 3 Fita
 void ajustes_lm_definir_skin(int v);
 int  ajustes_lm_vinil(void);              // 0..15 acabamentos de vinil
 void ajustes_lm_definir_vinil(int v);
+const char *ajustes_lm_vinil_nome(int v);   // translated; 0..15
 int  ajustes_lm_cores_capa(void);         // 1 = cores da capa ligadas
 int  ajustes_lm_autoplay_estilo(void);    // 0 = Familiar, 1 = Descoberta
 void ajustes_lm_definir_autoplay_estilo(int v);

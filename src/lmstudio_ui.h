@@ -22,4 +22,6 @@ int  lmstudio_ui_sobre_quis_fila(void);  // fechou porque a pessoa pediu a fila 
 void lmstudio_ui_sobre_desenhar(Uint32 agora);
 int  lmstudio_ui_da_para_tocar_de(void); // "Tocar de" tem o que oferecer para a atual
 
+void lmstudio_ui_som_preparar(void);   // makes those sounds ready, on a thread
+void lmstudio_ui_som_tecla(int i);   // the sound of a key of the machine (1 play, 0 the others), when the person wants them
 #endif

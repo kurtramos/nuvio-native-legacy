@@ -38,6 +38,17 @@ int main(void) {
   assert(NOME("Embed69 - {}", "", 0, 0));
   assert(NOME("Meteor - Not configured", "", 0, 0));
   assert(NOME("Addon", "Please configure", 0, 0));
+  // --- adverts (2) ---
+  assert(NOME("CDN (Premium) Upgrade", "", 0, 0) == 2);
+  assert(NOME("CDN\n(Premium)", "Upgrade", 0, 0) == 2);
+  assert(NOME("Christmas Sale", "", 0, 0) == 2);
+  assert(NOME("Addon", "Upgrade to Premium", 0, 0) == 2);
+  assert(!NOME("CDN (Premium)", "", 0, 0));                               // a real link
+  assert(!NOME("CDN (Premium) 1080p", "Upgrade", 0, 0));
+  assert(!NOME("CDN (Premium)", "Upgrade (2018)", 0, 0));                 // the film
+  assert(!NOME("CDN", "Upgrade", 0, 0));
+  assert(!NOME("Addon", "Black Friday", 0, 0));                           // the film
+  assert(!NOME("Addon", "Upgraded Premium Rush", 0, 0));
   // --- nome: negativos (filmes de verdade) ---
   assert(!NOME("Discord", "Discord.2019.1080p.WEB-DL.x265", 0, 0));       // token de video
   assert(!NOME("Addon", "Donation.2021.4K.HDR.mkv", 0, 0));

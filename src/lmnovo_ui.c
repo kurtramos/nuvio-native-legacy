@@ -12,8 +12,11 @@
 #include "layout.h"
 #include "legacytube.h"
 #include "lmaddon.h"
+#include "lmaddontela.h"
+#include "lmcaminho.h"
 #include "lmcapa.h"
 #include "lmcol.h"
+#include "lmilha.h"
 #include "lmletra.h"
 #include "lmpag.h"
 #include "lmparavoce.h"
@@ -21,6 +24,7 @@
 #include "lmstudio_lib.h"
 #include "lmstudio_ui.h"
 #include "lmusica.h"
+#include "lmvisual.h"
 #include "ltbib.h"
 #include "perfiltv.h"
 #include "ponteiro.h"
@@ -48,8 +52,10 @@ static int cel(void) {
 #endif
 }
 static float laEsc(void) { return cel() ? escala_min(1.75f) : 1.0f; }
-#define LW (NV_LAYOUT_REAL_W / laEsc())
-#define LH (NV_LAYOUT_REAL_H / laEsc())
+// A page can be drawn in another measure: a preview, or a TV that hangs on its side.
+static struct { int on, pe; float w, h; } tela_;
+#define LW (tela_.on ? tela_.w : NV_LAYOUT_REAL_W / laEsc())
+#define LH (tela_.on ? tela_.h : NV_LAYOUT_REAL_H / laEsc())
 #define TOQUE_MIN 120.0f
 #define PK_PARADO 0
 #define PK_ITENS 260
@@ -60,10 +66,13 @@ enum { T_INICIO = 0, T_EXPLORA, T_BIBLIO, T_SERV, T_BUSCA, T_TOCA, T_LETRA, T_FI
 enum { I_VOLTAR = 1, I_BUSCA, I_ABA /* 3..6 */, I_MINI = 7, I_AJ, I_CAMPO, I_LIMPA,
        I_TOCAR = 12, I_ALEA, I_CORACAO, I_RADIO, I_SEGUIR, I_ARTISTA, I_RENOMEAR, I_APAGAR,
        N_ALEA = 20, N_ANT, N_PLAY, N_PROX, N_REP, N_LETRA, N_FILA, N_CORACAO, N_MAIS, N_BARRA, N_ARTISTA, N_EQ, N_LINHA,
+       N_ESTILO = 100, N_GIRA, N_CAMINHO, N_VOL, S_USAR = 110, S_CANC, S_MOSTRA, S_FICA, S_VOLTA, S_EST = 120, S_MAQ = 130,
+       W_LETRA = 140, W_2A, W_NUM, W_ETQ, W_MARCAS, W_VOL, W_GIRA, R_TV = 150, R_CEL = 155, S_DISCO = 160,
        L_TRAD = 35, L_ROM, L_MENOS, L_MAIS, L_FECHA, L_LINHAS,
        Q_ALEA = 42, Q_SALVA, Q_FAM, Q_DESC, Q_AUTO,
        I_FILTRO = 50, I_HUMOR = 60, B_ORDEM = 70, B_NOVA, B_PERM, B_USB, B_VARRE, B_SERV, B_SAIR, B_CONTA,
-       I_TUDO = 80, Q_ATUAL = 130, I_MENU = 900, I_LINHA = 1000, I_GRADE = 100000 };
+       B_FONTE = 180, B_HI = 187, B_SUBIR, B_MENU,
+       I_TUDO = 80, Q_ATUAL = 190, I_MENU = 900, I_LINHA = 1000, I_GRADE = 100000 };
 #define ID(r, i) (I_LINHA * ((r) + 1) + (i))
 #define FILEIRAS 24
 
@@ -73,6 +82,8 @@ static int fase, foco;
 #define txt_linha_corta txt_linha_corta_cru
 #define txt_largura txt_largura_cru
 #define txt_bloco_corta txt_bloco_corta_cru
+static int semAlvo;   // a preview: nothing in it can be touched
+#define ponteiro_alvo(...) do { if (!semAlvo) (ponteiro_alvo)(__VA_ARGS__); } while (0)
 #include "paginakit.inc"
 
 typedef struct { int t, foco, filtro; char id[300], tit[140]; float rol, h[FILEIRAS]; } Tela;
@@ -90,7 +101,7 @@ static int ordemAZ;
 static char pegaId[64]; static int pega = -1;                                // the song of the queue being moved
 static LmpFaixa mf; static LmpCartao mc; static int mCtx, mK, ov, focoFora;   // the menu's song or card
 enum { CTX_LISTA = 0, CTX_FILA, CTX_TOCANDO, CTX_PROPRIA };
-enum { OV_NADA = 0, OV_MENU, OV_CARTAO, OV_LISTAS };
+enum { OV_NADA = 0, OV_MENU, OV_CARTAO, OV_LISTAS, OV_ESTILO, OV_MOSTRAR, OV_GIRAR, OV_LER, OV_BIB };
 static LmpFaixa *guarda; static int nGuarda;         // the songs waiting for a playlist to be chosen
 static struct { char id[300]; int alea; } pend;      // a page asked to play before it is here
 static struct { int que; char q[300]; LmpFaixa f; Uint32 em; } procura;   // 1 artist, 2 album of a song
@@ -106,8 +117,9 @@ static int animRed(void) { return simples(); }
 // The record turns on every box, as in Studio: one small picture is cheap. Only the person's
 // own "reduce animations" stops it (animRed is also true on a weak box).
 static int discoPara(void) { return pa_nivel() == PA_PARADO; }
-static int retr(void) { return cel() && (LH > LW * 0.9f || LW < 560.0f * U); }
-static float mE(void) { return retr() ? X(20) : X(56) + (cel() ? 0.0f : ajustes_rail_largura_fixa()); }
+static int retr(void) { return tela_.on ? tela_.pe : cel() && (LH > LW * 0.9f || LW < 560.0f * U); }
+static float bibX;   // the Library of a TV begins after its column
+static float mE(void) { return bibX > 0.0f ? bibX : retr() ? X(20) : X(56) + (cel() || tela_.on ? 0.0f : ajustes_rail_largura_fixa()); }
 static float mD(void) { return retr() ? X(20) : X(56); }
 static int capaTem(const char *s) { return s && s[0]; }
 
@@ -115,4 +127,5 @@ static int capaTem(const char *s) { return s && s[0]; }
 #include "lmnovo_base.inc"
 #include "lmnovo_telas.inc"
 #include "lmnovo_toca.inc"
+#include "lmnovo_estilo.inc"
 #include "lmnovo_acoes.inc"

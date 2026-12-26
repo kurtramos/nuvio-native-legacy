@@ -4451,16 +4451,27 @@ static int gv_event(SDL_Keycode k,int repeat){
       }
       if(k==SDLK_RIGHT){if(focus<1103)focus++;return 1;}
       if(k==SDLK_DOWN){
+        if(gv_sports()){   /* back to where Up came from, if this page still has it */
+          gv_zone=0;
+          for(int i=0;i<num_focus;i++)if(gv_return_focus>=2000&&next_focus[i]==gv_return_focus){focus=gv_return_focus;return 1;}
+          if(gs_arrow(k,repeat))return 1;
+        }
         if(gv_zone==5&&gv_return_focus>=1700){gv_zone=gv_return_zone;focus=gv_return_focus;return 1;}
         if(!gv_sports()&&!gv_total_n){focus=1104;return 1;}
-        if(gv_sports()&&gv_return_focus>=2000){gv_zone=gv_return_zone;focus=gv_return_focus;return 1;}
         nav_spatial(SDLK_DOWN);return 1;
       }
       if(k==SDLK_UP)return 1;
       if(ok&&!repeat){activate(focus);return 1;}
       return 1;
     }
-    if(gv_sports()&&gv_arrow(k)&&gs_arrow(k,repeat))return 1;
+    if(gv_sports()&&gv_arrow(k)){
+      int de=focus;
+      if(gs_arrow(k,repeat)){
+        /* Up into the header: always the Sports tab, and Down knows the way back. */
+        if(k==SDLK_UP&&focus>=1100&&focus<=1107&&(de<1100||de>1107)){focus=1102;gv_zone=5;gv_return_focus=de;gv_return_zone=0;}
+        return 1;
+      }
+    }
     /* Folha aberta: as setas andam so entre os controles dela (o fundo nao se
      * registra com folha aberta); sem vizinho, o foco fica onde esta. */
     if(gv_overlay()&&!gv_sports()&&gv_arrow(k)){nav_spatial(k);return 1;}

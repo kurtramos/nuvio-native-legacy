@@ -1,7 +1,7 @@
 // LEGACYMUSIC V3: the menus, what each thing does, the keys, the finger and the frame.
 
 // --- moving between pages ------------------------------------------------------------------------
-static int inicioDe(int t) { return t == T_INICIO ? I_TOCAR : t == T_EXPLORA ? I_HUMOR : t == T_BUSCA ? I_CAMPO : t == T_TOCA ? N_PLAY : t == T_LETRA ? L_FECHA : t == T_FILA ? ID(0, 0) : t == T_GRADE ? I_GRADE : t == T_PAG ? I_TOCAR : I_FILTRO; }
+static int inicioDe(int t) { return t == T_INICIO ? I_TOCAR : t == T_EXPLORA ? I_HUMOR : t == T_BUSCA ? I_CAMPO : t == T_TOCA ? N_PLAY : t == T_LETRA ? L_FECHA : t == T_FILA ? ID(0, 0) : t == T_GRADE ? I_GRADE : t == T_PAG ? I_TOCAR : t == T_BIBLIO && !cel() ? B_FONTE + bFonte : I_FILTRO; }
 static void entrar(void) { fase++; okEm = 0; ov = OV_NADA; pega = -1; focarFoco = 1; }
 static void ir(int t, const char *id, const char *tit) {   // a new page over the present one
   if (tl.t == t && (!id || !strcmp(tl.id, id))) return;
@@ -23,8 +23,14 @@ static void raiz(int t) {   // a tab: the way back starts again
   tl.t = t; foco = d; rolAlvo = 0.0f;
   entrar();
 }
+static void pastaSubir(void) {   // one folder up
+  char *u = strrchr(bPasta, '/');
+  if (u) *u = 0; else bPasta[0] = 0;
+  tl.rol = rolAlvo = 0.0f; foco = bPasta[0] ? B_SUBIR : I_FILTRO + BF_PASTAS; fase++;
+}
 static void voltar(void) {
   if (pega >= 0) { pega = -1; return; }
+  if (tl.t == T_BIBLIO && tl.filtro == BF_PASTAS && bPasta[0]) { pastaSubir(); return; }
   procura.que = 0;
   if (tl.t == T_BUSCA && busca[0] && !nPilha) { busca[0] = 0; lmaddon_buscar(""); foco = I_CAMPO; tl.rol = rolAlvo = 0.0f; tl.filtro = 0; return; }
   if (nPilha) { tl = pilha[--nPilha]; foco = tl.foco; rolAlvo = tl.rol; entrar(); focarFoco = 0; return; }
@@ -123,23 +129,27 @@ static void procurarPasso(void) {
 
 // --- the menus ---------------------------------------------------------------------------------------
 enum { M_SEGUINTE = 1, M_FILA, M_ARTISTA, M_ALBUM, M_RADIO, M_LISTA, M_SALVAR, M_PARAR, M_MOVER, M_TIRAF, M_TIRAL, M_SOBE, M_DESCE, M_SEGUEA, M_HIST,
-       M_EQ, M_REP, M_ALEA, M_ESTILO, M_CAMINHO, M_TOCARDE, M_CONT, M_CARTAO, M_PARATUDO,
-       M_CTOCA, M_CALEA, M_CABRE, M_CGUARDA, M_CFILA, M_CNOME, M_CAPAGA, M_LNOVA, M_LPOR };
+       M_EQ, M_REP, M_ALEA, M_ESTILO, M_MOSTRA, M_GIRA, M_CAMINHO, M_TOCARDE, M_CONT, M_CARTAO, M_PARATUDO,
+       M_CTOCA, M_CALEA, M_CABRE, M_CGUARDA, M_CFILA, M_CNOME, M_CAPAGA, M_LNOVA, M_LPOR, M_BIB = 1000 };
 typedef struct { int c; const char *ic; char s[120], v[90]; int on; } MItem;
 static MItem mi[40]; static int nMi, confirma, listaDe;   // listaDe: the menu came from the playlists' choice
-static float mRol, mAlvo, mMax;
+static float mMax;
 static void M(int c, const char *ic, const char *s, const char *v, int on) {
   if (nMi == (int)(sizeof mi / sizeof *mi)) return;
   mi[nMi].c = c; mi[nMi].ic = ic; mi[nMi].on = on;
   snprintf(mi[nMi].s, sizeof mi[0].s, "%s", s); snprintf(mi[nMi].v, sizeof mi[0].v, "%s", v ? v : ""); nMi++;
 }
-static const char *skinNome(void) {
-  static const char *const S[5] = { "Capa", "Vinil", "Pôster", "Fita", "Hardware" };
-  int k = ajustes_lm_skin();
-  return i18n(S[k < 0 || k > 4 ? 0 : k]);
-}
+static void ativar(int id);
 static void montarMenu(void) {
   nMi = 0;
+  if (ov == OV_BIB) {   // what can be done with the Library, on a phone
+    static LmsServidorCfg c;
+    int id[8], n; const char *s[8], *ic[8];
+    lmstudio_lib_servidor_obter(&c);
+    n = bibAcoes(id, s, ic, c.url);
+    for (int i = 0; i < n; i++) M(M_BIB + id[i], ic[i], s[i], NULL, 0);
+    return;
+  }
   if (ov == OV_LISTAS) {
     M(M_LNOVA, "aj_plus", i18n("Nova playlist"), NULL, 0);
     for (int i = 0; i < lmcol_listas(); i++) { char v[40]; int n = lmcol_lista(i)->n; snprintf(v, sizeof v, n == 1 ? i18n("%d música") : i18n("%d músicas"), n); M(M_LPOR + i, "aj_list-music", lmcol_lista(i)->nome, v, 0); }
@@ -178,7 +188,9 @@ static void montarMenu(void) {
       M(M_REP, rep == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", rep == LM_REP_TUDO ? i18n("Repetir tudo") : rep == LM_REP_UMA ? i18n("Repetir uma") : i18n("Repetir desligado"), NULL, rep != LM_REP_NAO);
       M(M_ALEA, "aj_shuffle", i18n("Aleatório"), lmus_aleatorio() ? i18n("Ligado") : i18n("Desligado"), lmus_aleatorio());
       M(M_CONT, "lms_infinity", i18n("Reprodução automática"), ajustes_lm_radio_fim() ? i18n("Ligado") : i18n("Desligado"), ajustes_lm_radio_fim());
-      M(M_ESTILO, "aj_disc-3", i18n("Estilo do player"), skinNome(), 0);
+      M(M_ESTILO, "aj_layout-template", i18n("Estilo do player"), estNome(lmvisual_estilo()), 0);
+      M(M_MOSTRA, "aj_list-checks", i18n("O que mostrar"), NULL, 0);
+      M(M_GIRA, "aj_rotate-cw", i18n("Girar o player"), cel() ? lmvisual()->cel == LMV_CEL_PE ? i18n("Em pé") : lmvisual()->cel == LMV_CEL_DEITADO ? i18n("Deitado") : i18n("Automático") : NULL, 0);
       M(M_CAMINHO, "aj_audio-lines", i18n("Caminho do áudio"), NULL, 0);
       if (lmstudio_ui_da_para_tocar_de()) M(M_TOCARDE, "aj_puzzle", i18n("Tocar de"), de, 0);
       M(M_CARTAO, "lms_share", i18n("Compartilhar"), NULL, 0);
@@ -238,6 +250,7 @@ static void menuAcao(int k) {
   int c, prop;
   if (k < 0 || k >= nMi) return;
   c = mi[k].c;
+  if (ov == OV_BIB) { menuFechar(); ativar(c - M_BIB); return; }
   if (ov == OV_LISTAS) {
     if (c == M_LNOVA) { digitar(TK_NOVA, i18n("Nova playlist"), i18n("Nome da playlist"), ""); return; }
     porNaLista(c - M_LPOR); menuFechar(); return;
@@ -247,7 +260,6 @@ static void menuAcao(int k) {
   if (c == M_REP) { lmus_repetir_ciclar(); montarMenu(); return; }
   if (c == M_ALEA) { lmus_aleatorio_alternar(); filaLida = 0; montarMenu(); return; }
   if (c == M_CONT) { ajustes_lm_definir_radio_fim(!ajustes_lm_radio_fim()); montarMenu(); return; }
-  if (c == M_ESTILO) { ajustes_lm_definir_skin((ajustes_lm_skin() + 1) % 5); montarMenu(); return; }
   prop = propriaDe(ov == OV_CARTAO ? mc.id : tl.id);
   menuFechar();
   switch (c) {
@@ -266,7 +278,10 @@ static void menuAcao(int k) {
     case M_SEGUEA: { int s = lmpv_seguir_alternar(&mf.it); char t[160]; snprintf(t, sizeof t, s ? i18n("Seguindo %s") : i18n("Deixou de seguir %s"), mf.it.canal); ilha_avisar("lmseg", ILHA_OK, s ? "aj_check" : "aj_user", t, 2400u, 0); break; }
     case M_HIST: if (ltbib_hist_remover(legacytube_bib(), mf.it.id)) legacytube_bib_gravar(); lRec.n = 0; listaPor(&lRec, tmpIt, recentes(tmpIt, 24)); break;
     case M_EQ: eqtela_abrir(); break;
-    case M_CAMINHO: lmstudio_ui_sobre_abrir(LMS_S_CAMINHO); break;
+    case M_ESTILO: folhaAbrir(OV_ESTILO); break;
+    case M_MOSTRA: folhaAbrir(OV_MOSTRAR); break;
+    case M_GIRA: folhaAbrir(OV_GIRAR); break;
+    case M_CAMINHO: lmcaminho_abrir(3); break;
     case M_TOCARDE: lmstudio_ui_sobre_abrir(LMS_S_TOCAR_DE); break;
     case M_CARTAO: lmstudio_ui_sobre_abrir(LMS_S_CARTAO); break;
     case M_PARATUDO: esquecerPend(); lmus_parar(); if (tl.t == T_TOCA) voltar(); break;
@@ -305,6 +320,7 @@ static void desenharMenu(void) {
   { const char *capa, *t1, *t2;
     int red = 0;
     if (ov == OV_CARTAO) { capa = mc.capa; t1 = mc.tit; subCartao(&mc, 1, s, sizeof s); t2 = s; red = mc.tipo == 'a'; }
+    else if (ov == OV_BIB) { capa = ""; t1 = i18n("Biblioteca"); t2 = fonteNome(bFonte); }
     else if (ov == OV_LISTAS) { capa = nGuarda ? guarda[0].it.capa : ""; t1 = i18n("Adicionar à playlist"); t2 = nGuarda == 1 ? guarda[0].it.titulo : deOnde; }
     else { capa = mf.it.capa[0] ? mf.it.capa : capaDe(&mf.it, b, sizeof b); t1 = mf.it.titulo; t2 = mf.it.canal; }
     foto(capa, (GfxRect){ x + X(18), y + X(20), X(56), X(56) }, 0.16f, red);
@@ -360,8 +376,22 @@ static void verTudo(int fil) {
   else if (tl.t == T_BUSCA) { tl.filtro = fil == 0 ? 1 : fil - 1; tl.rol = rolAlvo = 0.0f; foco = I_FILTRO + tl.filtro; }
 }
 static void ativar(int id) {
+  if (ehFolha()) { folhaAtivar(id); return; }
   if (ov) { if (id == I_VOLTAR) menuFechar(); else if (id >= I_MENU && id < I_MENU + nMi) menuAcao(id - I_MENU); return; }
   if (id >= I_GRADE) { int i = id - I_GRADE; if (grade && i < naGrade) abrirCartao(&grade[i], NULL); return; }
+  if (tl.t == T_BIBLIO && id >= ID(FILEIRAS - 2, 0) && id < ID(FILEIRAS - 1, 0)) {   // a folder opens
+    int i = id - ID(FILEIRAS - 2, 0); size_t k = strlen(bPasta);
+    if (i < nBPst && k + strlen(bPst[i].nome) + 2 < sizeof bPasta) { char nm[200]; snprintf(nm, sizeof nm, "%s", bPst[i].nome); snprintf(bPasta + k, sizeof bPasta - k, "%s%s", k ? "/" : "", nm); tl.rol = rolAlvo = 0.0f; foco = B_SUBIR; fase++; }
+    return;
+  }
+  if (id >= B_FONTE && id <= B_FONTE + FT_N) {
+    int k = id - B_FONTE;
+    if (k == FT_N) { lmaddontela_abrir(); return; }
+    bFonte = k; bPasta[0] = 0; tl.rol = rolAlvo = 0.0f; tl.h[FILEIRAS - 1] = 0.0f;
+    if ((k == FT_SERV || k == FT_YT) && tl.filtro == BF_PASTAS) tl.filtro = BF_ALBUNS;
+    if (k == FT_YT) bHi = 0;
+    return;
+  }
   if (id >= I_LINHA) {
     int r = id / I_LINHA - 1, i = id % I_LINHA;
     if (r < 0 || r >= FILEIRAS || i >= fon[r].n) return;
@@ -372,13 +402,15 @@ static void ativar(int id) {
   if (id >= I_HUMOR && id < I_HUMOR + 8) { char q[60]; snprintf(q, sizeof q, "?p:%s", HUMQ[id - I_HUMOR]); if (legacytube_disponivel()) ir(T_GRADE, q, humorNome(id - I_HUMOR)); return; }
   if (id >= I_FILTRO && id < I_FILTRO + 9) {
     int k = id - I_FILTRO;
-    if (tl.t == T_BIBLIO && k == BF_N) { ir(T_SERV, NULL, NULL); return; }
+    if (tl.t == T_BIBLIO) { bPasta[0] = 0; if (k == BF_PASTAS && (bFonte == FT_SERV || bFonte == FT_YT)) k = BF_LISTAS; }
+    pilVer = 1;
     tl.filtro = k; tl.rol = rolAlvo = 0.0f; return;
   }
   if (id >= I_ABA && id < I_ABA + 4) { raiz(id - I_ABA == 0 ? T_INICIO : id - I_ABA == 1 ? T_EXPLORA : id - I_ABA == 2 ? T_BIBLIO : T_SERV); return; }
   if (id == I_TUDO + 18) { lmp_repetir(tl.id); return; }
   if (id == I_TUDO + 19) { if (melhor.tipo == 'm') { const LmpPagina *p = buscaPag(0); if (p) tocarFaixas(p->fx, p->nFx, 0, i18n("Buscar"), 0, NULL); } else abrirCartao(&melhor, NULL); return; }
   if (id >= I_TUDO && id < I_TUDO + 18) { verTudo(id - I_TUDO); return; }
+  if (tl.t == T_TOCA && lmvisual_estilo() == LMV_MAQUINA && (id == N_PLAY || id == N_ANT || id == N_PROX)) lmstudio_ui_som_tecla(id == N_PLAY ? 1 : 0);   // the machine clicks
   switch (id) {
     case I_VOLTAR: voltar(); break;
     case I_BUSCA: raiz(T_BUSCA); if (!busca[0]) digitar(TK_BUSCA, i18n("Buscar no LegacyMusic"), i18n("Música, artista ou álbum"), ""); break;
@@ -410,6 +442,9 @@ static void ativar(int id) {
     case N_CORACAO: if (curTem && !lmus_id_local(curIt.id)) lmus_salvar_alternar(&curIt); break;
     case N_MAIS: if (tl.t == T_TOCA) menuTocando(); else menuDe(id); break;
     case N_EQ: eqtela_abrir(); break;
+    case N_ESTILO: folhaAbrir(OV_ESTILO); break;
+    case N_GIRA: folhaAbrir(OV_GIRAR); break;
+    case N_CAMINHO: lmcaminho_abrir(3); break;
     case N_ARTISTA: { LmpFaixa f; faixaDe(&curIt, &f); irArtistaDe(&f, 1); break; }
     case L_TRAD: ajustes_lm_definir_traduzir(!ajustes_lm_traduzir()); break;
     case L_ROM: ajustes_lm_definir_romanizar(!ajustes_lm_romanizar()); break;
@@ -419,11 +454,14 @@ static void ativar(int id) {
     case Q_FAM: ajustes_lm_definir_autoplay_estilo(0); break;
     case Q_DESC: ajustes_lm_definir_autoplay_estilo(1); break;
     case Q_AUTO: ajustes_lm_definir_radio_fim(!ajustes_lm_radio_fim()); break;
+    case B_MENU: menuAbrir(OV_BIB); break;
+    case B_HI: bHi = !bHi; tl.rol = rolAlvo = 0.0f; break;
+    case B_SUBIR: pastaSubir(); break;
     case B_ORDEM: ordemAZ = !ordemAZ; break;
     case B_NOVA: free(guarda); guarda = NULL; nGuarda = 0; digitar(TK_NOVA, i18n("Nova playlist"), i18n("Nome da playlist"), ""); break;
     case B_PERM: lmstudio_lib_pedir_permissao_audio(); break;
     case B_USB: lmstudio_lib_escolher_pasta_usb(); break;
-    case B_VARRE: if (tl.t == T_SERV) lmstudio_lib_atualizar_servidor(1); else lmstudio_lib_escanear_local(1); break;
+    case B_VARRE: if (tl.t == T_SERV || (tl.t == T_BIBLIO && bFonte == FT_SERV)) lmstudio_lib_atualizar_servidor(1); else lmstudio_lib_escanear_local(1); break;
     case B_SERV: lmstudio_ui_sobre_abrir(LMS_S_SERVIDOR); break;
     case B_SAIR: lmstudio_lib_servidor_desconectar(); break;
     case B_CONTA: lmstudio_ui_sobre_abrir(LMS_S_CONTA); break;
@@ -454,7 +492,9 @@ static float faixaX0, faixaX1; static int arrastaFil;
 static int rolar(const PonteiroRolagem *e) {
   float d = e->delta / laEsc();
   if (e->fase == PONT_ROL_INICIO) {
-    arrastaFil = -1;
+    arrastaFil = -1; faixaX0 = 0.0f;
+    if (ov == OV_ESTILO) return !e->eixoY;
+    if (ehFolha()) return 0;
     if (ov) return e->eixoY && mMax > 0.0f;
     if (!e->eixoY) {   // which row is under the finger
       float y = e->y / laEsc();
@@ -467,6 +507,11 @@ static int rolar(const PonteiroRolagem *e) {
       return id >= 0;
     }
     return tl.t == T_LETRA || (tl.t == T_TOCA ? retr() : rolMax > LH);
+  }
+  if (ov == OV_ESTILO) {   // the previews follow the finger, and the nearest one stays
+    if (e->fase == PONT_ROL_MOVER) { esArr += d; return 1; }
+    if (e->fase == PONT_ROL_SOLTAR) { int k = fabsf(esArr) > X(44) ? esArr < 0.0f ? 1 : -1 : 0; esX -= esArr / fmaxf(1.0f, esPw); esArr = 0.0f; if (k) folhaMudou(esE + k); }
+    return 0;
   }
   if (e->fase != PONT_ROL_MOVER && e->fase != PONT_ROL_INERCIA) {
     if (tl.t == T_TOCA && e->fase == PONT_ROL_SOLTAR && !ov) { if (faixaX1 > X(90)) voltar(); faixaX1 = 0.0f; }
@@ -505,6 +550,8 @@ void lmnovo_ui_evento(const SDL_Event *e) {
   SDL_Keycode k;
   int ok;
   if (eqtela_aberta()) { eqtela_evento(e); return; }
+  if (lmcaminho_aberto()) { lmcaminho_evento(e); return; }
+  if (lmaddontela_aberta()) { if (teclado_aberto()) teclado_evento(e); else lmaddontela_evento(e); return; }
   if (lmstudio_ui_sobre()) { lmstudio_ui_evento(e); return; }
   if (teclado_aberto()) { teclado_evento(e); return; }
   if (!e) return;
@@ -522,7 +569,9 @@ void lmnovo_ui_evento(const SDL_Event *e) {
   if (nv_tecla_voltar(e)) {
     if (e->key.repeat) return;
     okEm = 0;
-    if (ov) menuFechar();
+    if (ov == OV_LER) lerResposta(0);
+    else if (ehFolha()) folhaFechar();
+    else if (ov) menuFechar();
     else if (tl.t == T_LETRA && manualAte && agoraT < manualAte && !cel()) manualAte = 0;
     else voltar();
     return;
@@ -539,6 +588,7 @@ void lmnovo_ui_evento(const SDL_Event *e) {
   okEm = 0;
   if (k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10) { if (e->key.repeat) return; if (!ov && !menuDe(foco) && curTem) menuTocando(); return; }
   if (itFase != fase) return;
+  if (ehFolha()) { if (k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT) folhaTecla(k); return; }
   if (pega >= 0) pega = posNaFila(pegaId, pega);
   if (pega >= 0) {
     int d = (k == SDLK_DOWN) - (k == SDLK_UP);
@@ -573,31 +623,42 @@ void lmnovo_ui_evento(const SDL_Event *e) {
 }
 
 // --- the frame ---------------------------------------------------------------------------------------------------
-void lmnovo_ui_retomar(void) { sair_ = 0; okEm = 0; pend.id[0] = 0; procura.que = 0; }
+void lmnovo_ui_retomar(void) { if (ov == OV_LER) lerResposta(0); else if (ehFolha()) folhaFechar(); sair_ = 0; okEm = 0; pend.id[0] = 0; procura.que = 0; }
 void lmnovo_ui_abrir(void) {
+  if (ov == OV_LER) lerResposta(0);
   sair_ = 0;
   lmstudio_lib_iniciar();
   if (legacytube_disponivel()) { legacytube_kiosk_musica(); lmpv_pedir(); ytconta_garantir(0); }
   if (lmstudio_lib_permissao_audio()) lmstudio_lib_escanear_local(0);
   lmstudio_lib_atualizar_servidor(0);
-  nEsp = 0; busca[0] = 0; deOnde[0] = 0; melhorTem = 0; melhorDe[0] = 0; lmaddon_buscar("");
+  nEsp = 0; bFonte = bHi = bEscolhi = 0; bPasta[0] = 0; busca[0] = 0; deOnde[0] = 0; melhorTem = 0; melhorDe[0] = 0; lmaddon_buscar("");
   nPilha = 0; memset(&tl, 0, sizeof tl); pend.id[0] = 0; procura.que = 0; teclaPara = TK_NADA;
   free(guarda); guarda = NULL; nGuarda = 0; sobreV = 0;
   foco = I_TOCAR; rolAlvo = 0.0f; lRec.n = lPV.n = 0; bibSig = 0; gerLib = ~0u;
+  miniLivre(); giroAte = 0;
   entrar();
 }
 int lmnovo_ui_quer_sair(void) { int r = sair_; sair_ = 0; return r; }
 int lmnovo_ui_pediu_relogio(void) { return 0; }
 
 void lmnovo_ui_atualizar(float dt, Uint32 agora) {
-  static int perm = -1;
+  static int perm = -1, addonsAntes;
   static char visto[300];
   agoraT = agora;
   if (eqtela_aberta()) return;
+  if (lmaddontela_aberta()) {
+    if (teclado_aberto()) teclado_atualizar(dt, agora);
+    lmaddontela_atualizar(); addonsAntes = 1;
+    return;
+  }
+  if (addonsAntes) { addonsAntes = 0; fase++; }
   if (teclado_aberto() && teclaPara) { teclado_atualizar(dt, agora); }
   teclou();
   lmp_passo(); lmcol_passo(); lmus_salvar_passo();
   curTem = lmus_atual(&curIt);
+  if (lmilha_pediu_tocando() && (curTem || lmus_tem())) { if (ehFolha()) folhaFechar(); ir(T_TOCA, NULL, NULL); }   // it came from the song beside the clock
+  if (ov == OV_LER && giroAte && (Sint32)(agora - giroAte) >= 0) lerResposta(0);   // nobody could read it
+  if (ehFolha() && ov != OV_LER && !curTem) folhaFechar();
   listasPasso();
   procurarPasso();
   if (pend.id[0] == 'Y') {   // one list of the account at a time: another one was opened, or it is still coming
@@ -621,25 +682,21 @@ void lmnovo_ui_atualizar(float dt, Uint32 agora) {
   if (pega >= 0 && tl.t == T_FILA) { int i = posNaFila(pegaId, pega); if (i != pega) { pega = i; if (i >= 0) { foco = ID(0, i); focarFoco = 1; } } }
   if (tl.t == T_PAG && strcmp(visto, tl.id) && tl.id[0] != 'M' && tl.id[0] != 'F') { const LmpPagina *p = paginaDe(tl.id); if (p) { LmpCartao c; snprintf(visto, sizeof visto, "%s", tl.id); cartaoDaPagina(p, &c); lmcol_abriu(&c); } }
   if (tl.t != T_PAG) visto[0] = 0;
-  if ((tl.t == T_BIBLIO && tl.filtro == BF_APARELHO)) {
+  if (tl.t == T_BIBLIO && bFonte != FT_SERV && bFonte != FT_YT) {
     int p = lmstudio_lib_permissao_audio(), r = lmstudio_lib_consumir_rescan();
     if (r || (perm == 0 && p == 1)) lmstudio_lib_escanear_local(1);
     perm = p;
   }
   if (curTem && (tl.t == T_TOCA || tl.t == T_LETRA)) {
     lmletra_pedir(curIt.id, curIt.titulo, curIt.canal, (double)curIt.duracao);
-    if (ajustes_lm_traduzir()) lmletra_traduzir_pedir(curIt.id, tlIdioma());
+    if (ajustes_lm_traduzir() || lmvisual_segunda() == LMV_2A_SENTIDO) lmletra_traduzir_pedir(curIt.id, tlIdioma());
   }
-  // The Poster, Tape and Hardware players are Studio's.
-  if (sobreV && !lmstudio_ui_sobre()) {
-    sobreV = 0; fase++;
-    if (lmstudio_ui_sobre_quis_fila()) ir(T_FILA, NULL, NULL);
-    else if (tl.t == T_TOCA && ajustes_lm_skin() >= 2) voltar();
-  }
-  if (tl.t == T_TOCA && ajustes_lm_skin() >= 2 && curTem && !ov && !lmstudio_ui_sobre()) lmstudio_ui_sobre_abrir(LMS_S_TOCANDO);
+  if (lmcaminho_aberto()) { corPasso(dt); lmcaminho_cores(pal.alto, pal.baixo, pal.ac); lmcaminho_atualizar(dt, agora); sobreV = 1; return; }
+  if (sobreV && !lmstudio_ui_sobre()) { sobreV = 0; fase++; (void)lmstudio_ui_sobre_quis_fila(); }
   if (lmstudio_ui_sobre()) { sobreV = 1; lmstudio_ui_atualizar(dt, agora); return; }
   if (okEm && agora - okEm >= 550u) { okEm = 0; okLongo = 1; if (itFase == fase) { if (tl.t == T_FILA && foco >= I_LINHA) menuDe(foco); else menuDe(foco); } }
-  corPasso(dt);
+  corPasso(dt); vuPasso(dt);
+  ambF = animRed() ? 1.0f : fminf(1.0f, ambF + dt * 2.5f);   // the light of the next cover comes in
   { float a = lmus_estado() == LM_TOCANDO ? 1.0f : 0.0f;
     if (discoPara()) bracoT = a; else { bracoT += (a - bracoT) * fminf(1.0f, dt * 5.0f); if (a > 0.5f) { vinAng += dt * 1.1f; if (vinAng > 6.2831853f) vinAng -= 6.2831853f; } }
     ancDesl += (0.0f - ancDesl) * (animRed() ? 1.0f : manualAte && agora < manualAte && cel() ? 0.0f : fminf(1.0f, dt * 8.0f)); }
@@ -675,14 +732,61 @@ static void seguirFoco(void) {
   }
   for (int i = 0; i < FILEIRAS - 1; i++) if (fabsf(hAlvo[i] - tl.h[i]) > 0.5f) tl.h[i] = animRed() ? hAlvo[i] : tl.h[i] + (hAlvo[i] - tl.h[i]) * 0.24f; else tl.h[i] = hAlvo[i];
 }
+static void paginaDesenhar(void);
+// A TV that hangs on its side: the player, the lyrics and the queue are drawn upright, and turned.
+static GfxMini miGiro;
+static int girado(void) { return !cel() && lmvisual()->tv >= LMV_GIRO_DIR && (tl.t == T_TOCA || tl.t == T_LETRA || tl.t == T_FILA); }
+// The GL context was lost: every name we keep belongs to nobody, or to somebody else.
+static void ctxVer(void) {
+  static unsigned g; static int tem;
+  unsigned a = gfx_ctx_geracao();
+  if (tem && a != g) {
+    ambT[0] = ambT[1] = 0; ambF = 1.0f; ambSig = 0; palDe[0] = 0;
+    memset(&miGiro, 0, sizeof miGiro); memset(&miA, 0, sizeof miA); memset(miL, 0, sizeof miL); memset(miG, 0, sizeof miG);
+    memset(miEm, 0, sizeof miEm); miAEm = 0; miGFeito = 0; miPodre = 1;
+  }
+  g = a; tem = 1;
+}
+void lmnovo_ui_soltar(void) { ctxVer(); gfx_mini_liberar(&miGiro); if (!ehFolha()) miniLivre(); }   // the person left LegacyMusic
 void lmnovo_ui_desenhar(Uint32 agora) {
-  float ant = gfx_escala(), fim = LH;
+  float ant = gfx_escala();
   agoraT = agora;
-  if (lmstudio_ui_sobre() == LMS_S_TOCANDO) { lmstudio_ui_sobre_desenhar(agora); if (eqtela_aberta()) eqtela_desenhar(agora); return; }
+  ctxVer();
+  if (lmaddontela_aberta()) { lmaddontela_desenhar(agora); if (teclado_aberto()) teclado_desenhar(agora); return; }
+  if (lmcaminho_aberto()) {
+    char b[640];
+    if (curTem) corPedir(capaDe(&curIt, b, sizeof b));
+    lmcaminho_desenhar(agora);
+    return;
+  }
   U = cel() ? 3.0f / 1.75f : 1.5f;
   gfx_escala_sair(laEsc());
   if (cel()) { float w = LW / U, h = LH / U; if (h < 460.0f && w > h) U *= fmaxf(0.74f, h / 520.0f); else if (w > 900.0f) U *= 1.06f; else if (h > w && h < w * 1.65f) U *= 0.76f; }   // the last: a tablet held upright
-  cores();
+  if (girado() && gfx_mini_alvo(&miGiro, (int)(NV_LAYOUT_REAL_H * gfx_px_por_unidade()), (int)(NV_LAYOUT_REAL_W * gfx_px_por_unidade()))) {
+    float w = NV_LAYOUT_REAL_H, h = NV_LAYOUT_REAL_W;
+    tela_.on = tela_.pe = 1; tela_.w = w; tela_.h = h; U = w / 430.0f; semAlvo = 1;
+    cores();
+    if (ehFolha()) folhaPrevias(LW * 0.70f, LW * 0.48f);
+    gfx_mini_comecar(&miGiro, 0, 0, (float)miGiro.w / w);
+    paginaDesenhar();
+    gfx_mini_terminar();
+    tela_.on = 0; semAlvo = 0;
+    gfx_girar((lmvisual()->tv == LMV_GIRO_DIR ? 1.0f : -1.0f) * 1.5707963f, h * 0.5f, w * 0.5f);
+    gfx_mini_desenhar(&miGiro, (GfxRect){ (h - w) * 0.5f, (w - h) * 0.5f, w, h }, 0.0f, 1.0f);
+    gfx_sem_girar();
+  } else {
+    if (miGiro.tex && !girado()) gfx_mini_liberar(&miGiro);
+    cores();
+    if (ehFolha()) folhaPrevias(retr() ? LW * 0.70f : LW * 0.56f, retr() ? LW * 0.48f : LW * 0.40f);
+    paginaDesenhar();
+  }
+  if (teclado_aberto() && teclaPara) { gfx_escala_sair(ant); teclado_desenhar(agora); return; }
+  gfx_escala_sair(ant);
+  if (lmstudio_ui_sobre()) lmstudio_ui_sobre_desenhar(agora);
+  if (eqtela_aberta()) eqtela_desenhar(agora);
+}
+static void paginaDesenhar(void) {
+  float fim = LH;
   nIt = 0; itFase = fase; cy0 = 0; cy1 = LH; naGrade = 0; grade = NULL;
   for (int i = 0; i <= FILEIRAS; i++) { fon[i].c = NULL; fon[i].f = NULL; fon[i].n = 0; fon[i].propria = -1; }
   ponteiro_camada();
@@ -720,9 +824,5 @@ void lmnovo_ui_desenhar(Uint32 agora) {
     }
     seguirFoco();
   }
-  if (ov) desenharMenu();
-  if (teclado_aberto() && teclaPara) { gfx_escala_sair(ant); teclado_desenhar(agora); return; }
-  gfx_escala_sair(ant);
-  if (lmstudio_ui_sobre()) lmstudio_ui_sobre_desenhar(agora);
-  if (eqtela_aberta()) eqtela_desenhar(agora);
+  if (ehFolha()) folhaDesenhar(); else if (ov) desenharMenu();
 }

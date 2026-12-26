@@ -35,6 +35,7 @@ static TxtEstilo E(float px, int forte) {
     { 30, TXT_G30B }, { 33, TXT_AJ_INSP }, { 36, TXT_ILHA_PERGUNTA }, { 40, TXT_ILHA_TITULO }, { 46, TXT_V2_A3TIT }, { 50, TXT_NOV_TITULO },
     { 57, TXT_TITULO2 }, { 64, TXT_AJ_NUM64 }, { 88, TXT_LOG_COD }, { 110, TXT_AJ_NUM110 }, { 150, TXT_V2_NUM150 } };
   float q = px * U + 0.6f;
+  if (!forte && U > 2.2f && q > 31.0f) forte = 1;   // a TV on its side is drawn large, and the light letters stop at 28
   int n = forte ? (int)(sizeof B / sizeof *B) : (int)(sizeof R / sizeof *R), k = 0;
   for (int i = 0; i < n; i++) if ((float)(forte ? B[i].c : R[i].c) <= q) k = i;
   return forte ? B[k].e : R[k].e;

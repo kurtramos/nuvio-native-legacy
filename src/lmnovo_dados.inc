@@ -87,8 +87,11 @@ static void cartaoAlbLib(const LmsFaixa *l, LmpCartao *c) {
   snprintf(c->quem, sizeof c->quem, "%.99s", l->artista);
   snprintf(c->capa, sizeof c->capa, "lib:%s", l->id);   // the address is signed: asked for when drawn
 }
-// The cards of the library: origem -1 = device and USB, else LMS_FONT_SERV. por 'd' or 'a'.
-static int cartoesLib(int serv, char por, LmpCartao **v, int n, int *cab) {
+// The cards of the library. fonte: LMS_FONT_* (LMS_FONT_TODAS = the device, the stick and the
+// server). por 'd' or 'a'. hi: only what is Hi-Res.
+static int ehHiRes(const LmsFaixa *l) { return lms_codec_sem_perdas(l->codec) && (l->bits >= 24 || l->hz > 48000); }
+static int daFonte(const LmsFaixa *l, int fonte, int hi) { return (fonte == LMS_FONT_TODAS || l->origem == fonte) && (!hi || ehHiRes(l)); }
+static int cartoesLib(int fonte, int hi, char por, LmpCartao **v, int n, int *cab) {
   static int tab[8192];
   int ini0 = n;
   libLer();
@@ -99,7 +102,7 @@ static int cartoesLib(int serv, char por, LmpCartao **v, int n, int *cab) {
     unsigned h, k;
     char id[64];
     int ja = 0;
-    if ((l->origem == LMS_FONT_SERV) != serv || (por == 'a' && !l->artista[0])) continue;
+    if (!daFonte(l, fonte, hi) || (por == 'a' && !l->artista[0])) continue;
     h = por == 'a' ? hArt(l) : hAlb(l);
     snprintf(id, sizeof id, "L:%c:%08x", por, h);
     for (k = h % 8192u; tab[k]; k = (k + 1u) % 8192u) if (!strcmp((*v)[tab[k] - 1].id, id)) { ja = 1; break; }
@@ -110,6 +113,48 @@ static int cartoesLib(int serv, char por, LmpCartao **v, int n, int *cab) {
     tab[k] = ++n;
   }
   return n;
+}
+// The quality written on the cover of an album of one's own: "FLAC 24/96", "MP3 320".
+static struct { unsigned h; char s[16]; } selo[8192]; static unsigned seloGer = ~0u;
+static const char *seloDe(const char *id) {   // "L:d:<hash>"
+  unsigned h, k;
+  if (strncmp(id, "L:d:", 4)) return "";
+  if (seloGer != lmstudio_lib_geracao()) {
+    libLer(); seloGer = lmstudio_lib_geracao(); memset(selo, 0, sizeof selo);
+    for (int i = 0, n = 0; i < nLib && n < 8000; i++) {
+      const LmsFaixa *l = &lib[i];
+      char c[16];
+      h = hAlb(l) | 1u;
+      for (k = h % 8192u; selo[k].h && selo[k].h != h; k = (k + 1u) % 8192u) { }
+      if (selo[k].h || !l->codec[0]) continue;
+      selo[k].h = h; n++;
+      snprintf(c, sizeof c, "%.6s", l->codec);
+      for (int j = 0; c[j]; j++) c[j] = (char)toupper((unsigned char)c[j]);
+      if (lms_codec_sem_perdas(l->codec) && l->bits > 0 && l->hz > 0) snprintf(selo[k].s, sizeof selo[k].s, "%.5s %d/%d", c, l->bits % 100, l->hz / 1000 % 1000);
+      else if (l->kbps > 0 && !lms_codec_sem_perdas(l->codec)) snprintf(selo[k].s, sizeof selo[k].s, "%.6s %d", c, l->kbps % 10000);
+      else snprintf(selo[k].s, sizeof selo[k].s, "%s", c);
+    }
+  }
+  h = (unsigned)strtoul(id + 4, NULL, 16) | 1u;
+  for (k = h % 8192u; selo[k].h; k = (k + 1u) % 8192u) if (selo[k].h == h) return selo[k].s;
+  return "";
+}
+// The folder of a song: "Music/OPM". The phone gives the path of the file, the stick that of the folder.
+static void pastaDe(const LmsFaixa *l, char *o, size_t n) {
+  const char *s = l->pasta, *p;
+  size_t k;
+  if (!strncmp(s, "/storage/", 9)) { s += 9; if (!strncmp(s, "emulated/", 9)) s += 9; p = strchr(s, '/'); s = p ? p + 1 : s + strlen(s); }
+  else if ((p = strchr(s, ':'))) s = p + 1;
+  while (*s == '/') s++;
+  snprintf(o, n, "%s", s);
+  k = strlen(o);
+  if (k && o[k - 1] != '/') {   // the last piece is a file when it ends like one
+    char *u = strrchr(o, '/'), *e = strrchr(u ? u : o, '.');
+    size_t t = e ? strlen(e) : 0;
+    if (t >= 4 && t <= 5 && (!strcasecmp(e, ".mp3") || !strcasecmp(e, ".flac") || !strcasecmp(e, ".m4a") || !strcasecmp(e, ".wav") || !strcasecmp(e, ".ogg") || !strcasecmp(e, ".opus") || !strcasecmp(e, ".aac") || !strcasecmp(e, ".aiff") || !strcasecmp(e, ".alac") || !strcasecmp(e, ".wma") || !strcasecmp(e, ".dsf") || !strcasecmp(e, ".dff") || !strcasecmp(e, ".ape"))) { if (u) *u = 0; else o[0] = 0; }
+  }
+  k = strlen(o);
+  while (k && o[k - 1] == '/') o[--k] = 0;
 }
 
 // --- pages made here ---------------------------------------------------------------------
@@ -221,66 +266,118 @@ static void cartaoDaPagina(const LmpPagina *p, LmpCartao *c) {
 
 // --- the library page --------------------------------------------------------------------
 static LmpCartao *bib; static int nBib, cabBib; static unsigned bibSig;
-enum { BF_TUDO = 0, BF_LISTAS, BF_ALBUNS, BF_ARTISTAS, BF_APARELHO, BF_N };
+enum { BF_ALBUNS = 0, BF_ARTISTAS, BF_MUSICAS, BF_PASTAS, BF_LISTAS, BF_N };        // tl.filtro
+enum { FT_TODAS = LMS_FONT_TODAS, FT_USB = LMS_FONT_USB, FT_DISP = LMS_FONT_DISP, FT_SERV = LMS_FONT_SERV, FT_YT, FT_N };
+static int bFonte, bHi, bEscolhi;
+static char bPasta[200];                             // the folder that is open
+static LmpFaixa *bFx; static int nBFx, cabBFx, totBFx;   // the songs: the first ones, and more as the page walks
+static int *bIdx; static int cabIdx;                 // all of them, by their place in `lib`
+#define BPASTAS 400
+typedef struct { char nome[200], capa[40]; int n; } BPasta;
+static BPasta *bPst; static int nBPst;
 static LmpCartao *bibMais(void) {
   if (nBib == cabBib) { LmpCartao *w = realloc(bib, sizeof *w * (size_t)(cabBib + 100)); if (!w) return NULL; bib = w; cabBib += 100; }
   memset(&bib[nBib], 0, sizeof *bib);
   return &bib[nBib++];
 }
 static int porNome(const void *a, const void *b) { return strcasecmp(((const LmpCartao *)a)->tit, ((const LmpCartao *)b)->tit); }
-static void bibMontar(int serv, int filtro) {
-  int n, ini = 0;
-  const LmpCartao *s;
-  unsigned sig = hash(serv ? "s" : "b", (unsigned)filtro * 77u + (unsigned)ordemAZ + lmstudio_lib_geracao() * 131u + (unsigned)lmpv_n_artistas() * 7u + locMarca("F:") * 3u);
-  s = lmcol_salvos(&n);
-  for (int i = 0; i < n; i++) sig = hash(s[i].id, sig);
-  for (int i = 0; i < lmcol_listas(); i++) sig = hash(lmcol_lista(i)->nome, sig + (unsigned)lmcol_lista(i)->n);
-  sig += (unsigned)ytconta_estado();
-  if (sig == bibSig && bib) return;
-  bibSig = sig; nBib = 0;
-  if (serv || filtro == BF_APARELHO) {
-    if (!serv) {
-      static LmsPlaylistMeta m[LMS_PL_LIST_MAX];
-      int k = lmstudio_lib_playlists(m, LMS_PL_LIST_MAX);
-      for (int i = 0; i < k; i++) { LmpCartao *c = bibMais(); if (!c) break; c->tipo = 'p'; snprintf(c->id, sizeof c->id, "M:%d", i); snprintf(c->tit, sizeof c->tit, "%s", m[i].nome); snprintf(c->quem, sizeof c->quem, m[i].nItens == 1 ? i18n("%d música") : i18n("%d músicas"), m[i].nItens); }
+static int porTitulo(const void *a, const void *b) { return strcasecmp(lib[*(const int *)a].titulo, lib[*(const int *)b].titulo); }
+static int porPasta(const void *a, const void *b) { return strcasecmp(((const BPasta *)a)->nome, ((const BPasta *)b)->nome); }
+static void bibMusicas(int mais) {   // the songs of bIdx, 200 more
+  int n = nBFx + mais;
+  if (n > totBFx) n = totBFx;
+  if (n > cabBFx) { LmpFaixa *v = realloc(bFx, sizeof *v * (size_t)n); if (!v) return; bFx = v; cabBFx = n; }
+  for (; nBFx < n; nBFx++) daLib(&lib[bIdx[nBFx]], &bFx[nBFx]);
+}
+static void bibVazia(void) { for (int i = 0; i <= FILEIRAS; i++) if (fon[i].f && fon[i].f >= bFx && fon[i].f < bFx + cabBFx) memset(&fon[i], 0, sizeof fon[i]); nBFx = totBFx = 0; }
+static void bibListas(int soYt, int soLib) {   // the liked songs, one's own, the saved ones, those of the account and the .m3u
+  int n;
+  const LmpCartao *s = lmcol_salvos(&n);
+  LmpCartao *c;
+  if (!soLib) {
+    const LmpPagina *p = locPagina("F:");
+    if ((c = bibMais())) { c->tipo = 'F'; snprintf(c->id, sizeof c->id, "F:"); snprintf(c->tit, sizeof c->tit, "%s", i18n("Músicas curtidas")); c->ano = p ? p->nFx : 0; }
+    if (!soYt) for (int i = 0; i < lmcol_listas(); i++) {
+      const LmcolLista *l = lmcol_lista(i);
+      if (!(c = bibMais())) break;
+      c->tipo = 'p'; snprintf(c->id, sizeof c->id, "C:%s", l->chave); snprintf(c->tit, sizeof c->tit, "%s", l->nome);
+      snprintf(c->quem, sizeof c->quem, l->n == 1 ? i18n("%d música") : i18n("%d músicas"), l->n);
+      if (l->n) { char b[640]; snprintf(c->capa, sizeof c->capa, "%.399s", capaDe(&l->fx[0].it, b, sizeof b)); if (lmus_id_local(l->fx[0].it.id)) snprintf(c->capa, sizeof c->capa, "lib:%s", l->fx[0].it.id); }
     }
-    nBib = cartoesLib(serv, serv && filtro == 1 ? 'a' : 'd', &bib, nBib, &cabBib);
-  } else {
-    if (filtro == BF_TUDO || filtro == BF_LISTAS) {
-      LmpCartao *c = bibMais();
-      const LmpPagina *p = locPagina("F:");
-      if (c) { c->tipo = 'F'; snprintf(c->id, sizeof c->id, "F:"); snprintf(c->tit, sizeof c->tit, "%s", i18n("Músicas curtidas")); c->ano = p ? p->nFx : 0; ini = 1; }
-      for (int i = 0; i < lmcol_listas(); i++) {
-        const LmcolLista *l = lmcol_lista(i);
-        if (!(c = bibMais())) break;
-        c->tipo = 'p'; snprintf(c->id, sizeof c->id, "C:%s", l->chave); snprintf(c->tit, sizeof c->tit, "%s", l->nome);
-        snprintf(c->quem, sizeof c->quem, l->n == 1 ? i18n("%d música") : i18n("%d músicas"), l->n);
-        if (l->n) { char b[640]; snprintf(c->capa, sizeof c->capa, "%.399s", capaDe(&l->fx[0].it, b, sizeof b)); if (lmus_id_local(l->fx[0].it.id)) snprintf(c->capa, sizeof c->capa, "lib:%s", l->fx[0].it.id); }
-      }
-    }
-    for (int i = 0; i < n; i++) {
-      char t = s[i].tipo;
-      if (filtro == BF_LISTAS ? t != 'p' : filtro == BF_ALBUNS ? t != 'd' && t != 's' && t != 'e' : filtro == BF_ARTISTAS ? t != 'a' : 0) continue;
-      { LmpCartao *c = bibMais(); if (c) *c = s[i]; }
-    }
-    if (filtro == BF_TUDO || filtro == BF_ARTISTAS) for (int i = 0; i < lmpv_n_artistas(); i++) {
-      LtItem a;
-      const char *u;
-      LmpCartao *c;
-      if (!lmpv_artista(i, &a) || !(u = strstr(a.canalUrl, "/UC")) || !(c = bibMais())) continue;
-      c->tipo = 'a'; snprintf(c->id, sizeof c->id, "%.63s", u + 1); snprintf(c->tit, sizeof c->tit, "%s", a.canal); snprintf(c->capa, sizeof c->capa, "%s", a.avatar);
-    }
-    if ((filtro == BF_TUDO || filtro == BF_LISTAS) && ytconta_ligada()) {
+    for (int i = 0; i < n; i++) if (s[i].tipo == 'p' && (c = bibMais())) *c = s[i];
+    if (ytconta_ligada()) {
       static YtcLista ls[YTC_LISTAS];
       int k = ytconta_listas(ls, YTC_LISTAS);
       for (int i = 0; i < k; i++) {
-        LmpCartao *c;
         if (ls[i].n <= 0 || !(c = bibMais())) continue;
         c->tipo = 'p'; snprintf(c->id, sizeof c->id, "Y:%.60s", ls[i].id); snprintf(c->tit, sizeof c->tit, "%.139s", ls[i].titulo); snprintf(c->capa, sizeof c->capa, "%s", ls[i].capa);
         snprintf(c->quem, sizeof c->quem, ls[i].n == 1 ? i18n("%d música") : i18n("%d músicas"), ls[i].n);
       }
     }
   }
+  if (!soYt) {
+    static LmsPlaylistMeta m[LMS_PL_LIST_MAX];
+    int k = lmstudio_lib_playlists(m, LMS_PL_LIST_MAX);
+    for (int i = 0; i < k; i++) { if (!(c = bibMais())) break; c->tipo = 'p'; snprintf(c->id, sizeof c->id, "M:%d", i); snprintf(c->tit, sizeof c->tit, "%s", m[i].nome); snprintf(c->quem, sizeof c->quem, m[i].nItens == 1 ? i18n("%d música") : i18n("%d músicas"), m[i].nItens); }
+  }
+}
+static void bibPastas(int fonte) {   // the folders inside bPasta, and the songs that are right there
+  size_t k = strlen(bPasta);
+  if (!bPst && !(bPst = calloc(BPASTAS, sizeof *bPst))) return;
+  nBPst = 0;
+  for (int i = 0; i < nLib; i++) {
+    char p[200], *r;
+    int j;
+    if (!daFonte(&lib[i], fonte, bHi) || lib[i].origem == LMS_FONT_SERV) continue;
+    pastaDe(&lib[i], p, sizeof p);
+    if (k && (strncmp(p, bPasta, k) || (p[k] && p[k] != '/'))) continue;
+    r = p + k; if (*r == '/') r++;
+    if (!*r) { bIdx[totBFx++] = i; continue; }
+    { char *b = strchr(r, '/'); if (b) *b = 0; }
+    for (j = 0; j < nBPst && strncmp(bPst[j].nome, r, sizeof bPst[0].nome - 1); j++) { }
+    if (j == nBPst) { if (nBPst == BPASTAS) continue; memset(&bPst[j], 0, sizeof *bPst); snprintf(bPst[j].nome, sizeof bPst[j].nome, "%s", r); snprintf(bPst[j].capa, sizeof bPst[j].capa, "lib:%s", lib[i].id); nBPst++; }
+    bPst[j].n++;
+  }
+  if (nBPst > 1) qsort(bPst, (size_t)nBPst, sizeof *bPst, porPasta);
+}
+static void bibMontar(int fonte, int aba) {
+  int n, ini = 0, yt = fonte == FT_YT, minhas = fonte == FT_TODAS || yt;
+  const LmpCartao *s;
+  unsigned sig = hash(bPasta, (unsigned)aba * 77u + (unsigned)fonte * 1009u + (unsigned)bHi * 5u + (unsigned)ordemAZ + lmstudio_lib_geracao() * 131u + (unsigned)lmpv_n_artistas() * 7u + locMarca("F:") * 3u);
+  s = lmcol_salvos(&n);
+  for (int i = 0; i < n; i++) sig = hash(s[i].id, sig);
+  for (int i = 0; i < lmcol_listas(); i++) sig = hash(lmcol_lista(i)->nome, sig + (unsigned)lmcol_lista(i)->n);
+  sig += (unsigned)ytconta_estado();
+  if (sig == bibSig && bib) return;
+  bibSig = sig; nBib = 0; nBPst = 0; bibVazia();
+  libLer();
+  if (nLib > cabIdx) { int *v = realloc(bIdx, sizeof *v * (size_t)(nLib + 64)); if (!v) return; bIdx = v; cabIdx = nLib + 64; }
+  if (aba == BF_LISTAS) { bibListas(yt, fonte == FT_USB || fonte == FT_DISP); if (nBib && bib[0].tipo == 'F') ini = 1; }
+  else if (aba == BF_MUSICAS || aba == BF_PASTAS) {
+    if (aba == BF_PASTAS) bibPastas(yt ? FT_N : fonte);
+    else if (!yt) for (int i = 0; i < nLib; i++) if (daFonte(&lib[i], fonte, bHi)) bIdx[totBFx++] = i;
+    if (ordemAZ && totBFx > 1) qsort(bIdx, (size_t)totBFx, sizeof *bIdx, porTitulo);
+    bibMusicas(200);
+  } else {
+    if (!yt) nBib = cartoesLib(fonte, bHi, aba == BF_ARTISTAS ? 'a' : 'd', &bib, nBib, &cabBib);
+    if (minhas && !bHi) {
+      for (int i = 0; i < n; i++) {
+        char t = s[i].tipo;
+        int j = 0;
+        if (aba == BF_ALBUNS ? t != 'd' && t != 's' && t != 'e' : t != 'a') continue;
+        if (s[i].id[0] == 'L') for (; j < nBib && strcmp(bib[j].id, s[i].id); j++) { }
+        if (s[i].id[0] != 'L' || j == nBib) { LmpCartao *c = bibMais(); if (c) *c = s[i]; }
+      }
+      if (aba == BF_ARTISTAS) for (int i = 0; i < lmpv_n_artistas(); i++) {
+        LtItem a;
+        const char *u;
+        LmpCartao *c;
+        if (!lmpv_artista(i, &a) || !(u = strstr(a.canalUrl, "/UC")) || !(c = bibMais())) continue;
+        c->tipo = 'a'; snprintf(c->id, sizeof c->id, "%.63s", u + 1); snprintf(c->tit, sizeof c->tit, "%s", a.canal); snprintf(c->capa, sizeof c->capa, "%s", a.avatar);
+      }
+    }
+  }
+  if (!bib) (void)bibMais(), nBib = 0;
   if (ordemAZ && nBib - ini > 1) qsort(bib + ini, (size_t)(nBib - ini), sizeof *bib, porNome);
 }
 // A picture by the name in a card: "lib:<song>" is a cover of the server or the device.

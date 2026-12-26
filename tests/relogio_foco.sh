@@ -43,6 +43,7 @@ header = Path('src/app.h').read_text()
 start = app.index('// Foco por controle na ilha:')
 end = app.index('static int relogioPedidoPagina(', start)
 block = app[start:end] + funcao('src/app.c', 'static int relogioPedidoPagina(')
+(out / 'lmilha_paradas.inc').write_text(re.search(r'enum \{ LMILHA_[^\n]*;', Path('src/lmilha.h').read_text())[0] + '\n')
 (out / 'relogio_ok.inc').write_text(''.join(funcao('src/okgesto.h', 'static inline int ' + n + '(')
     for n in ('okgesto_tecla_ok', 'okgesto_id', 'okgesto_perdeu_foco')))
 (out / 'relogio_social.inc').write_text(funcao('src/app.c', 'static int relogioSocial('))
@@ -57,7 +58,7 @@ for i, module in enumerate(modules):
 (out / 'relogio_salvos.inc').write_text(funcao('src/app.c', 'static void alternarSalvos('))
 (out / 'relogio_ilha.inc').write_text(''.join(funcao('src/ilha.c', f) for f in (
  'void ilha_relogio_visivel(', 'static void desenharFocoRelogio(',
- 'void ilha_relogio_focar(', 'int ilha_relogio_focado(')))
+ 'void ilha_relogio_focar(', 'int ilha_relogio_focado(')).replace('relogioFocado || musicaFocada', 'relogioFocado || pilulaMusica'))
 # Garante a integracao no caminho de desenho/roteamento; os corpos acima
 # sao executados pelo teste. Nao substitui o link completo do aplicativo.
 ilha = Path('src/ilha.c').read_text()

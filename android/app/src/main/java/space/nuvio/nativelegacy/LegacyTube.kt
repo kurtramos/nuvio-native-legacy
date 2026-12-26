@@ -1,6 +1,7 @@
 package space.nuvio.nativelegacy
 
 import android.content.Context
+import android.media.AudioManager
 import android.util.Log
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -211,12 +212,28 @@ object LegacyTube {
             "escolherPastaAudio" -> { (ctx as? NuvioActivity)?.escolherPastaAudio(); "{\"ok\":true}" }
             "consumirRescanLocal" -> JSONObject().put("sim", (ctx as? NuvioActivity)?.consumirStudioRescan() ?: false).toString()
             "caminhoAudio" -> NvPlayer.caminhoAudio(ctx)
+            "orientacao" -> { (ctx as? NuvioActivity)?.orientarMusica(arg.toIntOrNull() ?: 0); "{\"ok\":true}" }
+            "volumeMusica" -> volumeMusica(ctx, arg)
             "somMecCarregar" -> SomMecanico.carregar(arg)
             "somMec" -> SomMecanico.tocar(arg)
             "somNavCarregar" -> SomNavegar.carregar(ctx, arg)
             "somNav" -> SomNavegar.tocar(ctx, arg)
             else -> erro("acao desconhecida")
         }
+
+    // The volume of the phone, 0..1. An empty arg only reads. v = -1: this device
+    // has one fixed volume (the bar is not shown then).
+    private fun volumeMusica(ctx: Context, arg: String): String {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return "{\"v\":-1}"
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (am.isVolumeFixed || max < 1) return "{\"v\":-1}"
+        arg.toFloatOrNull()?.let {
+            try { am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(it.coerceIn(0f, 1f) * max), 0) }
+            catch (e: SecurityException) { Log.w(TAG, "volume: ${e.javaClass.simpleName}") }   // Do not disturb
+        }
+        return "{\"v\":${am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max}}"
+    }
 
     private fun erro(m: String) = JSONObject().put("erro", m).toString()
 

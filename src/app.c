@@ -87,6 +87,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "ltmenu.h"
 #include "lmusica.h"     // LegacyMusic: o tocador proprio e a tela (modo LT_MUSICA)
 #include "lmui.h"
+#include "lmvisual.h"
 #include "legasync.h"
 #include "ytconta.h"
 #include "login.h"
@@ -7834,6 +7835,7 @@ static int relogioCabe(void);
 static int relogioCamadaAberta(void);
 static struct {
   int ativo, okArmado, azulArmado, soAviso, detalhe, colecao, mobile;
+  int pilula, okPilula;   // LMILHA_*: the music pill beside the clock has the focus; the stop OK was pressed on
   SDL_Keycode devolverTecla;
   Tela tela;
   NvPerfilSessao sessao;
@@ -7870,13 +7872,23 @@ static int ilhaPilulaLivre(void) {
       !stream_folha_aberta() && !guia_overlay_aberta() && !relogioCamadaAberta() &&
       !juntosui_cobre_ilha();
 }
-static int relogioFocoPermitido(void) {
-  if (!ajustes_relogio_ligado() || !ilhaPilulaLivre()) return 0;
+static int ilhaFocoPermitido(void) {
+  if (!ilhaPilulaLivre()) return 0;
   if (detail_aberto()) return detail_relogio_navegavel();
   if (tela == TELA_AJUSTES) return ajustes_relogio_navegavel();
   if (tela == TELA_BUSCA) return busca_relogio_navegavel();
   if (tela == TELA_AGENDA && agendaui_menu_aberto()) return 0;
   return 1;
+}
+static int relogioFocoPermitido(void) { return ajustes_relogio_ligado() && ilhaFocoPermitido(); }
+static int pilulaFocoPermitido(void) { return lmilha_visivel() && ilhaFocoPermitido(); }
+static int focoIlhaVale(void) { return relogioFoco.pilula ? pilulaFocoPermitido() : relogioFocoPermitido(); }
+// The focus sits on the clock (0) or on one stop of the music pill.
+static void relogioFocoPor(int parada) {
+  relogioFoco.pilula = parada;
+  lmilha_focar(parada);
+  ilha_musica_focar(parada != 0);
+  ilha_relogio_focar(!parada);
 }
 // AZUL/CH+ NUM AVISO INTERATIVO SEM O FOCO NO RELOGIO (relogio desligado em
 // Ajustes, ou pagina em que ele nao recebe foco): o aviso na pilula livre
@@ -7889,6 +7901,7 @@ static void relogioFocoLimpar(void) {
   relogioFoco.ativo = 0;
   relogioFoco.azulArmado = 0;
   relogioFoco.soAviso = 0;
+  relogioFocoPor(0);
   ilha_relogio_focar(0);
   // Um OK ja pressionado continua nosso ate soltar, mesmo se outra camada
   // aparecer: a soltura nao pode confirmar uma escolha nessa nova camada.
@@ -7904,12 +7917,16 @@ static int relogioFocoMesmoContexto(void) {
       !strcmp(relogioFoco.tipo, c ? c->tipo : "");
 }
 static void relogioFocoValidar(void) {
-  if (relogioFoco.ativo && (!relogioFocoMesmoContexto() || !relogioFocoPermitido()))
+  if (relogioFoco.ativo && (!relogioFocoMesmoContexto() || !focoIlhaVale()))
     relogioFocoLimpar();
 }
 static int relogioFocoPedir(int pedido) {
   const CatItem *c;
-  if (!pedido || !relogioFocoPermitido()) return 0;
+  int relogio;
+  if (!pedido) return 0;
+  // The clock first; with it off in Settings, the music pill.
+  relogio = relogioFocoPermitido();
+  if (!relogio && !pilulaFocoPermitido()) return 0;
   c = detail_aberto() ? cat_item(detail_indice()) : NULL;
   relogioFoco.ativo = 1;
   relogioFoco.tela = tela;
@@ -7919,7 +7936,7 @@ static int relogioFocoPedir(int pedido) {
   relogioFoco.mobile = relogioFocoMobile();
   snprintf(relogioFoco.imdb, sizeof relogioFoco.imdb, "%s", c ? c->imdb : "");
   snprintf(relogioFoco.tipo, sizeof relogioFoco.tipo, "%s", c ? c->tipo : "");
-  ilha_relogio_focar(1);
+  relogioFocoPor(relogio ? 0 : LMILHA_MUSICA);
   return 1;
 }
 int senseui_ilha_desfazer(void);
@@ -7980,9 +7997,21 @@ static int relogioFocoEvento(const SDL_Event *e) {
       }
       if (e->type == SDL_KEYDOWN && azul == relogioFoco.azulArmado) return 1;   // repete segurando: nosso
     } }
+  // OK on the music pill acts when released, on the stop where it was pressed.
+  if (ok && relogioFoco.okArmado && relogioFoco.okPilula) {
+    if (e->type == SDL_KEYUP && ok == relogioFoco.okArmado) {
+      int parada = relogioFoco.okPilula;
+      relogioFoco.okArmado = relogioFoco.okPilula = 0;
+      if (relogioFoco.ativo && relogioFoco.pilula == parada && pilulaFocoPermitido()) {
+        if (parada != LMILHA_PAUSA) relogioFocoLimpar();
+        lmilha_acionar(parada);
+      }
+    }
+    return 1;
+  }
   if (ok && relogioFoco.okArmado) {
     if (e->type == SDL_KEYUP && ok == relogioFoco.okArmado) {
-      int acionar = relogioFoco.ativo && relogioFocoPermitido();
+      int acionar = relogioFoco.ativo && !relogioFoco.pilula && relogioFocoPermitido();
       int naTv = layout_tv_ativo();
       int acaoIlha = acionar && naTv ? ilha_ok_soltar() : ILHA_OK_CONSUMIDO;
       relogioFoco.okArmado = 0;
@@ -8007,7 +8036,8 @@ static int relogioFocoEvento(const SDL_Event *e) {
     if (e->type == SDL_KEYDOWN && !e->key.repeat) {
       relogioFoco.azulArmado = 0;
       relogioFoco.okArmado = ok;
-      if (layout_tv_ativo()) ilha_ok_armar();
+      relogioFoco.okPilula = relogioFoco.pilula;
+      if (layout_tv_ativo() && !relogioFoco.pilula) ilha_ok_armar();
     }
     return 1;
   }
@@ -8015,6 +8045,21 @@ static int relogioFocoEvento(const SDL_Event *e) {
     if (e->type == SDL_KEYDOWN && relogioFoco.azulArmado) {
       relogioFoco.azulArmado = 0;
       if (layout_tv_ativo()) ilha_ok_cancelar();
+    }
+    return 1;
+  }
+  // LEFT of the clock is the music pill: song, Pause, Stop, and the clock again.
+  if (relogioFoco.pilula ? k == SDLK_LEFT || k == SDLK_RIGHT : k == SDLK_LEFT && pilulaFocoPermitido()) {
+    if (e->type == SDL_KEYDOWN) {
+      int p = relogioFoco.pilula;
+      relogioFoco.azulArmado = 0;
+      if (!p) relogioFocoPor(LMILHA_MUSICA);
+      else if (k == SDLK_LEFT) relogioFocoPor(p > LMILHA_MUSICA ? p - 1 : p);
+      else if (p < LMILHA_PARAR) relogioFocoPor(p + 1);
+      else if (relogioFocoPermitido()) {
+        relogioFocoPor(0);
+        relogioFoco.devolverTecla = k;   // held: it stops on the clock
+      }
     }
     return 1;
   }
@@ -8064,6 +8109,20 @@ static int lmNaAba(void) {
   return (tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA) ||
          (tela == TELA_AJUSTES && ajustesOrigemOk && ajustesOrigem == TELA_LEGACYTUBE && ajustesOrigemLt == LT_MUSICA);
 }
+// V3 of LegacyMusic turns a phone or a tablet as the person chose there (lmvisual.h); the
+// rest of the app keeps its own rule. The host is told only when it changes.
+static void lmGirarPasso(void) {
+#ifdef NV_TOUCH_UI
+  static int ant;
+  int q = layout_modo_mobile() && tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA && ajustes_lm_design() == 2 &&
+          !player_aberto() ? lmvisual()->cel + 1 : 0;
+  char t[4];
+  if (q == ant) return;
+  ant = q;
+  snprintf(t, sizeof t, "%d", q);
+  free(lmus_kotlin("orientacao", t));
+#endif
+}
 static int lmTocandoOuTrocando(void) {
   return lmus_tem() && (lmus_estado() == LM_TOCANDO || lmus_estado() == LM_RESOLVENDO ||
                         lmus_esperando_continuacao());
@@ -8071,6 +8130,8 @@ static int lmTocandoOuTrocando(void) {
 static void lmForaVigiar(void) {
   static int naAbaAnt;
   int naAba = lmNaAba();
+  lmGirarPasso();
+  if (naAbaAnt && !naAba) lmnovo_ui_soltar();
   if (naAba || !lmus_tem() || (lmus_estado() == LM_PARADO && !lmus_esperando_continuacao())) lmForaOk = 0;
   if (naAbaAnt && !naAba && lmTocandoOuTrocando()) {
     int m = ajustes_sair_lm();
@@ -8421,7 +8482,7 @@ void app_evento(const SDL_Event *e) {
     // Mesmo gesto do OK no relogio: armado aqui, solto no KEYUP por
     // relogioFocoEvento — um toque curto abre o modal/aciona o aviso. Sem o
     // foco no relogio (desligado em Ajustes), so o aviso interativo atende.
-    int soAviso = !relogioFocoPedir(1);
+    int soAviso = !(relogioFocoPermitido() && relogioFocoPedir(1));
     if (!soAviso || ilhaAvisoAtende()) {
       relogioFoco.azulArmado = e->key.keysym.sym == SDLK_s || e->key.keysym.sym == SDLK_PAGEUP
                              ? (int)e->key.keysym.sym : e->key.keysym.scancode;
@@ -11734,6 +11795,20 @@ static void botoesIr(int destino) {
   menu_definir_destino(destino);
   menuIr();
 }
+// The song of the music pill, or of the bar at the bottom of a phone: LegacyMusic at Now playing.
+// The bar stays under sheets and panels: a tap there does not pull the page from under them.
+static int lmIlhaFolha(void);
+static void lmIlhaAbrir(void) {
+  if (lmNaAba() || !lmus_tem() || player_aberto() || lmIlhaFolha()) return;
+  if (g5ui_active()) g5ui_close();
+  if (detail_aberto()) detail_fechar_seco();
+  if (vertudo_aberta()) vertudo_fechar_seco();
+  if (menu_aberto()) menu_fechar();
+  lmilha_abrindo(1);   // before the page opens: it may read it right there
+  menu_definir_destino(MENU_LEGACYMUSIC);
+  menuIr();
+  if (!lmNaAba()) lmilha_abrindo(0);
+}
 static int depoisServe(void) {
   const CatItem *c = player_aberto() && !player_eh_canal() ? cat_item(player_indice()) : NULL;
   return c && c->imdb[0] && !player_quer_sair() && tela != TELA_LEGACYTUBE && !juntos_no_player() && !juntos_ativo();
@@ -13311,6 +13386,7 @@ void app_atualizar(float dt, Uint32 agora) {
     const ColFolder *pf = c >= 0 ? col_folder(c) : NULL;
     if (pf) vertudo_colecao(pf); }
   if (menu_mudou_destino()) menuIr();
+  if (lmilha_pediu_abrir()) lmIlhaAbrir();
   // Pedidos de abrir um titulo, vindos de qualquer tela.
   if (!detail_aberto() && !player_visivel()) {
     int idx = -1, eT = 0, eE = 0;
@@ -15585,6 +15661,15 @@ static int relogioSemClique(void) {
 // A ILHA DA MUSICA (lmilha.h), decidida no comeco do quadro, com a tela que ele vai desenhar.
 // Um painel, uma folha ou um cartao na frente: a pilula sai (ela ficava por cima deles). A barra do
 // celular em pe tem a faixa dela e continua.
+static int lmIlhaFolha(void) {
+  return spainel_visivel() || central_aberta() || ilha_modal_aberto() || registro_aberto() ||
+         registro_envio_aberto() || estatvivo_aberto() || spot_aberto() || teclado_aberto() || celb_aberto() ||
+         avisos_aberto() || ctx_aberto() || stream_folha_aberta() || faixas_aberta() || episodios_aberto() ||
+         guia_overlay_aberta() || relogioCamadaAberta() || miniask_aberto() || castui_aberto() || dvrui_aberta() ||
+         // as camadas da 2.1
+         relogioSobVeu() || recenviar_aberto() || travaui_aberta() || travaui_transicao_ativa() ||
+         pessoas_aberto() || recomenda_aberta() || pipintro_aberto();
+}
 static int lmIlhaCoberta(void) {
   if (tela == TELA_LOGIN || tela == TELA_ESCOLHA_PERFIL) return 1;
   if (tela == TELA_AJUSTES && !ajustes_relogio_cabe()) return 1;
@@ -15594,13 +15679,7 @@ static int lmIlhaCoberta(void) {
   // O menu no alto aberto por cima de uma tela que nao a Home: embaixo dele ela taparia a tela.
   if (menu_aberto() && ajustes_menu_topo() && (tela != TELA_HOME || detail_aberto() || vertudo_aberta())) return 1;
   if (!menu_relogio_cabe() || (detail_aberto() && detail_relogio_oculto())) return 1;
-  return spainel_visivel() || central_aberta() || ilha_modal_aberto() || registro_aberto() ||
-         registro_envio_aberto() || estatvivo_aberto() || spot_aberto() || teclado_aberto() || celb_aberto() ||
-         avisos_aberto() || ctx_aberto() || stream_folha_aberta() || faixas_aberta() || episodios_aberto() ||
-         guia_overlay_aberta() || relogioCamadaAberta() || miniask_aberto() || castui_aberto() || dvrui_aberta() ||
-         // as camadas da 2.1
-         relogioSobVeu() || recenviar_aberto() || travaui_aberta() || travaui_transicao_ativa() ||
-         pessoas_aberto() || recomenda_aberta() || pipintro_aberto();
+  return lmIlhaFolha();
 }
 static void lmIlhaMedir(Uint32 agora) {
   // Fora da aba, com som seguindo, sem video nem cartao de tela inteira na frente.
@@ -15623,6 +15702,8 @@ static void lmIlhaMedir(Uint32 agora) {
     lmilha_curta(!detail_aberto() && !vertudo_aberta() &&
                  (tela == TELA_AGENDA || tela == TELA_AJUSTES || tela == TELA_BIBLIOTECA || tela == TELA_EXPLORAR || tela == TELA_SOCIAL));
     lmilha_definir(ocupa, lmIlhaCoberta(), fim, agora); }
+  menu_ha_musica(lmilha_visivel());
+  if (!lmNaAba()) lmilha_abrindo(0);   // the page did not stay open: the request is over
 }
 
 static void desenharQuadro(Uint32 agora);

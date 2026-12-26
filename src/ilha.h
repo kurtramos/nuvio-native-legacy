@@ -233,7 +233,8 @@ void ilha_relogio_clicavel(int clicavel);
 // O roteador concede foco ao sair pelo topo de uma pagina; nao altera os
 // cartoes nem o caminho existente de toque/AZUL/CH+.
 void ilha_relogio_focar(int foco);
-int  ilha_relogio_focado(void);
+int  ilha_relogio_focado(void);      // the clock, or the music pill beside it: the page has no focus
+void ilha_musica_focar(int foco);    // the music pill (lmilha.h) has the focus
 
 // OK da TV: guarda o conteúdo visível enquanto a tecla física estiver presa.
 // O roteador da página cuida da posse da tecla e da validade do contexto.

@@ -665,7 +665,9 @@ void ilha_relogio_focar(int foco) {
   relogioFocado = !!foco;
   if (!foco) ilha_ok_cancelar();
 }
-int ilha_relogio_focado(void) { return relogioFocado; }
+static int musicaFocada;
+void ilha_musica_focar(int foco) { musicaFocada = !!foco; }
+int ilha_relogio_focado(void) { return relogioFocado || musicaFocada; }
 void ilha_relogio_clicavel(int clicavel) { relogioCliquePermitido = clicavel != 0; }
 void ilha_ponto_enquete(int aberto) { pontoEnquete = aberto ? 1 : 0; if (!pontoEnquete) pontoPediu = 0; }
 int  ilha_ponto_pediu(void) { int p = pontoPediu; pontoPediu = 0; return p; }

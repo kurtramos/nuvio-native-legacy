@@ -362,6 +362,8 @@ void player_atualizar(float dt, Uint32 agora);
 void player_desenhar(Uint32 agora);
 int  player_visivel(void); // Presentation/input; the prepared session can stay open while browsing.
 int  player_quer_sair(void);  // 1 assim que o Back foi apertado
+// farolanel_seq() at the last exit the person made with the video running fine; 0 = none yet.
+uint64_t player_saida_limpa_seq(void);
 void player_encerrar(void);
 // 1 uma vez se a ultima saida marcou o titulo como visto (aviso das Conquistas).
 int player_saiu_visto(void);

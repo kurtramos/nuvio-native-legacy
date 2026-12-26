@@ -1,7 +1,5 @@
-// LEGACYMUSIC V3: Now playing (Cover and Vinyl), the lyrics and the queue. Poster, Tape and
-// Hardware are Studio's, opened over this look (lmstudio_ui.h).
+// LEGACYMUSIC V3: Now playing in every style, the lyrics and the queue.
 
-static float vinAng, bracoT;
 static int ancora = -1; static float ancDesl; static Uint32 manualAte; static char letDe[24];
 static float letArrasto;
 
@@ -81,6 +79,83 @@ static float versos(TxtEstilo e, const char *s, float x, float y, float w, int a
   return h * (float)(q->n > 0 ? q->n : 1);
 }
 
+// Which word is being sung and how much of it: the bytes [*a, *b) of the line and 0..1. Before the
+// first word, *a = *b = 0; when the line is over, *a = *b = its end.
+static float palavraEm(const LmLetra *l, int i, int ms, int *a, int *b) {
+  const char *s = linhaTxt(l, i);
+  int n = (int)strlen(s), m = -1, prox = -1, ini = l->linhas[i].ms, fim, fl = i + 1 < l->n ? l->linhas[i + 1].ms : ini + 4000;
+  for (int p = 0; p < l->nPalavras; p++) if (l->palavras[p].linhaOff == l->linhas[i].off) { if (ms >= l->palavras[p].ms) m = p; else { prox = p; break; } }
+  if (m >= 0 || prox >= 0) {
+    if (m < 0) { *a = *b = 0; return 0.0f; }
+    *a = l->palavras[m].ini; *b = l->palavras[m].fim;
+    if (*b > n) *b = n;
+    while (*a < *b && s[*a] == ' ') (*a)++;
+    while (*b > *a && s[*b - 1] == ' ') (*b)--;
+    fim = prox >= 0 ? l->palavras[prox].ms : fl;
+    if (fim > l->palavras[m].ms + 1400) fim = l->palavras[m].ms + 1400;
+    if (ms >= fim && prox < 0) { *a = *b = n; return 1.0f; }
+    return fim > l->palavras[m].ms ? anim_clamp((float)(ms - l->palavras[m].ms) / (float)(fim - l->palavras[m].ms), 0.0f, 1.0f) : 1.0f;
+  }
+  if (fl > ini + 7000) fl = ini + 7000;
+  { float k = fl <= ini + 200 ? 1.0f : (float)(ms - ini) / ((float)(fl - ini) * 0.90f), pos = (float)n * anim_clamp(k, 0.0f, 1.0f);
+    int c = (int)pos;
+    if (k >= 1.0f || c >= n) { *a = *b = n; return 1.0f; }
+    while (c > 0 && ((unsigned char)s[c] & 0xC0) == 0x80) c--;
+    *a = c; *b = c + 1; while (*b < n && ((unsigned char)s[*b] & 0xC0) == 0x80) (*b)++;
+    if ((unsigned char)s[c] >= 0xE0) return anim_clamp((pos - (float)*a) / (float)(*b - *a), 0.0f, 1.0f);   // a script without spaces: one sign at a time
+    if (s[c] == ' ') { *a = *b = c + 1; return 0.0f; }
+    while (*a > 0 && s[*a - 1] != ' ' && (unsigned char)s[*a - 1] < 0xE0) (*a)--;
+    while (((unsigned char)s[*a] & 0xC0) == 0x80) (*a)++;
+    while (*b < n && s[*b] != ' ' && (unsigned char)s[*b] < 0xE0) (*b)++;
+    return anim_clamp((pos - (float)*a) / fmaxf(1.0f, (float)(*b - *a)), 0.0f, 1.0f); }
+}
+static float largN(TxtEstilo e, const char *s, int n) { char t[400]; if (n <= 0) return 0.0f; if (n > 399) n = 399; memcpy(t, s, (size_t)n); t[n] = 0; return larg(e, t); }
+// The line that is sung, word by word: what was sung is white, the word of now grows and fills
+// up, the rest waits. al 1 = centred on x. Returns the height.
+static float canto(TxtEstilo e, const LmLetra *l, int i, float x, float y, float w, float dim, int max, int al) {
+  const char *s = linhaTxt(l, i);
+  const Quebra *q = quebra(e, s, w, max);
+  float h = altE(e) * 1.06f, k;
+  char t[400], pl[120];
+  int a, b;
+  k = palavraEm(l, i, posLetra(), &a, &b);
+  for (int j = 0; j < q->n; j++) {
+    int i0 = q->ini[j], n = q->fim[j] - i0, wa = a - i0, wb = b - i0;
+    float yy = y + h * (float)j, xx = x, x0, x1, tot;
+    GfxRecorteAnt r;
+    if (yy > LH || yy + h < 0.0f) continue;
+    memcpy(t, s + i0, (size_t)n); t[n] = 0;
+    tot = larg(e, t);
+    if (al) xx = x - fminf(tot, w) * 0.5f;
+    if (wa >= n || tot > w + 1.0f) { TT(e, t, xx, yy, w, CW, tot > w + 1.0f && wa < n ? (wb > 0 ? 1.0f : dim) : 1.0f, 0); continue; }
+    if (wb <= 0) { TT(e, t, xx, yy, w, CW, dim, 0); continue; }
+    if (wa < 0) wa = 0;
+    if (wb > n) wb = n;
+    x0 = largN(e, t, wa); x1 = largN(e, t, wb);
+    if (wa > 0) { r = gfx_recorte_dentro(xx - X(4), yy - X(3), x0 + X(4), h + X(6)); TT(e, t, xx, yy, w + 2.0f, CW, 1.0f, 0); gfx_recorte_voltar(r); }
+    if (wb < n) { r = gfx_recorte_dentro(xx + x1, yy - X(3), tot - x1 + X(6), h + X(6)); TT(e, t, xx, yy, w + 2.0f, CW, dim, 0); gfx_recorte_voltar(r); }
+    if (wb - wa > 0 && wb - wa < 119) {
+      float pw = x1 - x0, cresce = animRed() || gfx_transformado() ? 0.0f : 0.08f * fminf(1.0f, k * 5.0f) * fminf(1.0f, fmaxf(0.0f, 1.0f - k) * 7.0f), c = pw * k, bd = altE(e) * 0.16f;
+      memcpy(pl, t + wa, (size_t)(wb - wa)); pl[wb - wa] = 0;
+      if (!simples()) gfx_rect((GfxRect){ xx + x0 + c - h * 0.8f, yy - h * 0.12f, h * 1.6f, h * 1.2f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 1, 1, 1, 0.20f);
+      if (cresce > 0.002f) gfx_transformar(xx + x0 + pw * 0.5f, yy + h * 0.62f, 1.0f + cresce, 0, 0);
+      TT(e, pl, xx + x0, yy, pw + X(6), CW, dim, 0);
+      for (int z = 0; z < 4; z++) {   // the edge of the light is soft
+        float de = z ? c + bd * (float)(z - 1) : -X(4), ate = c + bd * (float)z, f = z ? 0.80f - 0.22f * (float)z : 1.0f;
+        if (ate > pw + X(4)) ate = pw + X(4);
+        if (ate <= de || k <= 0.0f) continue;
+        r = gfx_recorte_dentro(xx + x0 + de, yy - X(4), ate - de, h + X(8));
+        TT(e, pl, xx + x0, yy, pw + X(6), CW, f, 0);
+        gfx_recorte_voltar(r);
+      }
+      if (cresce > 0.002f) gfx_sem_transformar();
+    }
+  }
+  return h * (float)(q->n > 0 ? q->n : 1);
+}
+
+#include "lmnovo_obj.inc"
+
 // --- pieces of the player ------------------------------------------------------------------------
 static float barX, barW;
 static void ptBarra(int a, int b) {
@@ -89,225 +164,493 @@ static void ptBarra(int a, int b) {
   if (b != fase || d < 1.0 || barW < 2.0f) return;
   lmus_buscar(d * (double)anim_clamp((ponteiro_x() / laEsc() - barX) / barW, 0.0f, 1.0f));
 }
-static float barra(float x, float y, float w) {   // the bar and the times; returns the height
+static void ptArco(int a, int b) {   // a finger on the round time line
+  double d = lmus_dur();
+  float x = ponteiro_x() / laEsc(), y = ponteiro_y() / laEsc(), k = 0.0f;
+  (void)a;
+  if (b != fase || d < 1.0) return;
+  if (arcOn) k = (remainderf(atan2f(y - arcY, x - arcX) * 57.29578f - (arcG0 + arcG1) * 0.5f, 360.0f)) / (arcG1 - arcG0) + 0.5f;
+  else if (curOn) { float m = 1e9f; for (int i = 0; i <= 60; i++) { float cx, cy, dx, dy, q; curvaEm(&curA, curT0 + (curT1 - curT0) * (float)i / 60.0f, &cx, &cy, &dx, &dy); q = (X(cx) - x) * (X(cx) - x) + (X(cy) - y) * (X(cy) - y); if (q < m) { m = q; k = (float)i / 60.0f; } } }
+  else return;
+  lmus_buscar(d * (double)anim_clamp(k, 0.0f, 1.0f));
+}
+static void linhaTempo(float x, float y, float w, float px) {   // the bar alone
   int f = emFoco(N_BARRA);
-  float h = X(f ? 9 : 6), k = progresso(), bh = X(6);
-  char a[24], b[24], c[28];
-  TxtEstilo e = E(13.5f, 1);
-  double d = lmus_dur(), p = lmus_pos();
-  if (nIt < PK_ITENS) it[nIt++] = (Item){ N_BARRA, 1, { x, y, w, bh } };
-  y += (bh - h) * 0.5f;
-  gfx_cor((GfxRect){ x, y, w, h }, 0.5f, 1, 1, 1, 0.20f);
+  float h = X(f ? px + 3.0f : px), k = progresso();
+  y += (X(px) - h) * 0.5f;
+  gfx_cor((GfxRect){ x, y, w, h }, 0.5f, 1, 1, 1, 0.22f);
   if (k > 0.0f) gfx_cor((GfxRect){ x, y, fmaxf(h, w * k), h }, 0.5f, pal.ac[0], pal.ac[1], pal.ac[2], 1.0f);
   if (f) { float t = X(20); gfx_cor((GfxRect){ x + w * k - t * 0.5f, y + (h - t) * 0.5f, t, t }, 0.5f, 1, 1, 1, 1); }
+  if (pv_.on) return;   // a preview; a turned TV has the remote, without fingers
   barX = x; barW = w;
-  { float m = X(cel() ? 40 : 28); ponteiro_alvo(x, y + h * 0.5f - m * 0.5f, w, m, ptFoco, ptBarra, N_BARRA, fase); ponteiro_alvo_arrastavel(); }
-  y += h + X(9);
-  tempo((long)p, a, sizeof a); tempo(d > p ? (long)(d - p + 0.5) : 0, b, sizeof b); snprintf(c, sizeof c, "-%s", b);
-  TT(e, a, x, y, w * 0.4f, CW, 0.74f, 0);
-  if (d > 0.5) TT(e, c, x + w, y, w * 0.4f, CW, 0.74f, 2);
-  return bh + X(9) + altE(e);
+  if (nIt < PK_ITENS) it[nIt++] = (Item){ N_BARRA, 1, { x, y, w, X(px) } };
+  if (!semAlvo) { float m = X(cel() ? 40 : 28); ponteiro_alvo(x, y + h * 0.5f - m * 0.5f, w, m, ptFoco, ptBarra, N_BARRA, fase); ponteiro_alvo_arrastavel(); }
 }
-static void soIcone(int id, float cx, float cy, float t, const char *ic, int on, float alvoL) {
+static int qualidade(char *s, size_t n) {   // 3 Hi-Res Lossless, 2 Lossless, 1 High quality, 0 no label
+  char c[16] = "", o[96];
+  int bits = 0, hz = 0, kbps = 0, q;
+  s[0] = 0;
+  if (!lmus_audio_detalhe(c, sizeof c, &bits, &hz, &kbps, o, sizeof o) || !c[0]) return 0;
+  if (lms_codec_sem_perdas(c)) q = bits >= 24 || hz > 48000 ? 3 : 2;
+  else if (kbps >= 128) q = 1; else return 0;
+  snprintf(s, n, "%s", q == 3 ? "Hi-Res Lossless" : q == 2 ? i18n("Sem perdas") : i18n("Alta qualidade"));
+  return q;
+}
+static float etiqueta(float cx, float y, float px, int fundo_) {   // centred on cx; returns the width
+  static const Cor K[4] = { { 255, 255, 255 }, { 226, 229, 236 }, { 159, 231, 196 }, { 255, 217, 138 } };
+  char s[60];
+  int q = qualidade(s, sizeof s);
+  float h = X(px * 1.95f), ic = X(px * 1.1f), w, tw;
+  TxtEstilo e = E(px, 1);
+  if (!q || !lmvisual()->etiqueta) return 0.0f;
+  tw = larg(e, s); w = tw + ic + X(px * 0.45f) + X(px * 1.7f);
+  if (fundo_) { GfxRect r = { cx - w * 0.5f, y, w, h }; float a = (float)K[q].r / 255.0f, b = (float)K[q].g / 255.0f, c = (float)K[q].b / 255.0f; gfx_cor(r, 0.5f, a, b, c, 0.13f); gfx_vidro_aro(r, 0.5f, 1.4f, a, b, c, 0.28f); }
+  ico(q == 1 ? "aj_headphones" : "aj_audio-lines", cx - w * 0.5f + X(px * 0.85f) + ic * 0.5f, y + h * 0.5f, ic, K[q], 1.0f);
+  TT(e, s, cx - w * 0.5f + X(px * 0.85f) + ic + X(px * 0.45f), y + (h - altE(e)) * 0.5f, tw + 2.0f, K[q], 1.0f, 0);
+  return w;
+}
+static float barra(float x, float y, float w) {   // the bar, the times and the quality between them; returns the height
+  char a[24], b[28];
+  TxtEstilo e = E(14, 1);
+  float t = y + X(6 + 9), m;
+  linhaTempo(x, y, w, 6);
+  horas(a, sizeof a, b, sizeof b);
+  m = etiqueta(x + w * 0.5f, t - X(1), 13.5f, 1);
+  TT(e, a, x, t + (X(26) - altE(e)) * 0.5f, (w - m) * 0.5f, CW, 0.72f, 0);
+  TT(e, b, x + w, t + (X(26) - altE(e)) * 0.5f, (w - m) * 0.5f, CW, 0.72f, 2);
+  return X(6 + 9 + 26);
+}
+static void soIcone(int id, float cx, float cy, float t, const char *ic, int on, float alvoL, Cor c) {
   int f = emFoco(id);
   GfxRect r = { cx - X(alvoL) * 0.5f, cy - X(alvoL) * 0.5f, X(alvoL), X(alvoL) };
   if (f) { gfx_cor(r, 0.5f, 1, 1, 1, 1); gfx_anel_fora(r, 0.5f, X(2), X(2.2f), 1, 1, 1, 1); }
-  ico(ic, cx, cy, X(t), f ? CP : on ? CA() : CW, 1.0f);
+  ico(ic, cx, cy, X(t), f ? CP : on ? CA() : c, 1.0f);
   if (on && !f) gfx_cor((GfxRect){ cx - X(2.5f), cy + X(t) * 0.5f + X(6), X(5), X(5) }, 0.5f, pal.ac[0], pal.ac[1], pal.ac[2], 1);
   item(id, r);
 }
+static void tocando(float cx, float cy, float t, Cor c) {   // play, pause, or the ring of what is on its way
+  if (lmus_estado() != LM_RESOLVENDO) { ico(lmus_estado() == LM_TOCANDO ? "aj_pause" : "aj_play", cx, cy, t, c, 1.0f); return; }
+  for (int i = 0; i < 8; i++) {
+    float a = (float)i * 0.7854f, k = animRed() ? 0.6f : 0.2f + 0.8f * fmodf(1.0f - (float)i / 8.0f + (float)(agoraT % 900u) / 900.0f, 1.0f), p = t * 0.15f;
+    gfx_cor((GfxRect){ cx + cosf(a) * t * 0.46f - p * 0.5f, cy + sinf(a) * t * 0.46f - p * 0.5f, p, p }, 0.5f, (float)c.r / 255.0f, (float)c.g / 255.0f, (float)c.b / 255.0f, k);
+  }
+}
 static float transporte(float x, float y, float w, int completo) {
-  float d = 72, cy = y + X(d) * 0.5f, cx = x + w * 0.5f, p1 = fminf(X(98), w * 0.27f), p2 = fminf(X(172), w * 0.5f - X(18));
-  int f = emFoco(N_PLAY), abre = lmus_estado() == LM_RESOLVENDO;
+  float d = 72, cy = y + X(d) * 0.5f, cx = x + w * 0.5f, p1 = fminf(X(78), w * 0.27f), p2 = fminf(X(132), w * 0.5f - X(18));
+  int f = emFoco(N_PLAY);
   GfxRect r = { cx - X(d) * 0.5f, y, X(d), X(d) };
-  if (completo) soIcone(N_ALEA, cx - p2, cy, 22, "aj_shuffle", lmus_aleatorio(), 44);
-  soIcone(N_ANT, cx - p1, cy, 32, "lms_rewind", 0, 56);
+  Cor c = cel() || retr() ? CW : CA();
+  if (retr()) { p1 = fminf(X(98), w * 0.27f); p2 = fminf(X(162), w * 0.5f - X(18)); }
+  if (completo) soIcone(N_ALEA, cx - p2, cy, 20, "aj_shuffle", lmus_aleatorio(), 44, c);
+  soIcone(N_ANT, cx - p1, cy, 30, "lms_rewind", 0, 54, c);
   gfx_cor(r, 0.5f, 1, 1, 1, 1);
   if (f) gfx_anel_fora(r, 0.5f, X(3.5f), X(3), 1, 1, 1, 1);
-  if (abre) for (int i = 0; i < 8; i++) {
-    float a = (float)i * 0.7854f, k = animRed() ? 0.6f : 0.2f + 0.8f * fmodf(1.0f - (float)i / 8.0f + (float)(agoraT % 900u) / 900.0f, 1.0f);
-    gfx_cor((GfxRect){ cx + cosf(a) * X(15) - X(2.5f), cy + sinf(a) * X(15) - X(2.5f), X(5), X(5) }, 0.5f, 0.05f, 0.06f, 0.08f, k);
-  } else ico(lmus_estado() == LM_TOCANDO ? "aj_pause" : "aj_play", cx, cy, X(32), CP, 1.0f);
+  tocando(cx, cy, X(32), CP);
   item(N_PLAY, r);
-  soIcone(N_PROX, cx + p1, cy, 32, "lms_forward", 0, 56);
-  if (completo) soIcone(N_REP, cx + p2, cy, 22, lmus_repeticao() == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", lmus_repeticao() != LM_REP_NAO, 44);
+  soIcone(N_PROX, cx + p1, cy, 30, "lms_forward", 0, 54, c);
+  if (completo) soIcone(N_REP, cx + p2, cy, 20, lmus_repeticao() == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", lmus_repeticao() != LM_REP_NAO, 44, c);
   return X(d);
 }
-static void formato(char *s, size_t n) {
+static void formato(char *s, size_t n) {   // "FLAC · 24-bit · 44.1 kHz · 1742 kbps · Stereo": what is known, nothing invented
   char c[16] = "", o[96];
   int bits = 0, hz = 0, kbps = 0;
+  size_t k = 0;
   s[0] = 0;
-  if (lmus_audio_detalhe(c, sizeof c, &bits, &hz, &kbps, o, sizeof o)) lms_badge_qualidade(c, bits, hz, kbps, 2, 1, s, n);
+  if (!lmvisual()->numeros || !lmus_audio_detalhe(c, sizeof c, &bits, &hz, &kbps, o, sizeof o) || !c[0]) return;
+  for (size_t i = 0; c[i] && k + 1 < n; i++) { s[k++] = strcasecmp(c, "opus") || !i ? (char)toupper((unsigned char)c[i]) : (char)tolower((unsigned char)c[i]); s[k] = 0; }
+#define MAIS(...) do { if (k < n) k += (size_t)snprintf(s + k, n - k, " \xc2\xb7 " __VA_ARGS__); } while (0)
+  if (bits > 0 && lms_codec_sem_perdas(c)) MAIS("%d-bit", bits);
+  if (hz > 0) { if (hz % 1000) MAIS("%.1f kHz", (double)hz / 1000.0); else MAIS("%d kHz", hz / 1000); }
+  if (kbps > 0) MAIS("%d kbps", kbps);
+#undef MAIS
 }
 static void quemAgora(char *d, size_t n) {   // the artist, or who is being asked for the song
   char q[80];
   if (lmus_estado() == LM_RESOLVENDO && lmaddon_perguntando(q, sizeof q)) snprintf(d, n, i18n("Perguntando a %s…"), q);
   else snprintf(d, n, "%s", curIt.canal);
 }
-static int linhaAgora(char *d, size_t n, int *ate) {   // the line of the lyrics, 0 without one
-  const LmLetra *l = lmletra_de(curIt.id);
-  int i, ms = posLetra();
-  if (!l || !l->sincronizada || (i = lmletra_linha_em(l->linhas, l->n, ms)) < 0 || !linhaTxt(l, i)[0]) return 0;
-  *ate = cantado(l, i, ms);
-  if (ajustes_lm_romanizar()) {
-    size_t a = strlen(linhaTxt(l, i)), b;
-    lms_romanizar(linhaTxt(l, i), d, n); b = strlen(d);
-    *ate = a ? (int)((double)b * (double)*ate / (double)a + 0.5) : 0;
-    while (*ate < (int)b && ((unsigned char)d[*ate] & 0xC0) == 0x80) (*ate)++;
-  } else snprintf(d, n, "%s", linhaTxt(l, i));
-  return 1;
+static void deTexto(char *d, size_t n) { if (deOnde[0]) snprintf(d, n, i18n("Tocando de %s"), deOnde); else snprintf(d, n, "%s", i18n("Tocando agora")); }
+
+// The words inside the player. n: 1 or 3 lines, fs: size. What it needs is kept free even between
+// two verses, so nothing jumps. alt = 1 only measures.
+static const char *linha2a(const LmLetra *l, int i, char *b, size_t n) {   // what the line means, or how it is read
+  const char *s = linhaTxt(l, i), *t;
+  int g = lmvisual_segunda();
+  if (g == LMV_2A_SENTIDO) { t = lmletra_traducao(curIt.id, tlIdioma(), i); return t && t[0] && strcmp(t, s) ? t : NULL; }
+  if (g == LMV_2A_LEITURA) { lms_romanizar(s, b, n); return b[0] && strcmp(b, s) ? b : NULL; }
+  return NULL;
+}
+// The size at which a line of the song fits whole: a line is never cut while it is being sung.
+static TxtEstilo cabeVerso(float fs, float w, int max, const char *s) {
+  TxtEstilo e = E(fs, 1);
+  while (fs > 13.0f) {
+    const Quebra *q = quebra(e, s, w, max);
+    if (q->n < 1 || larg(e, s + q->ini[q->n - 1]) <= w + 1.0f) break;
+    fs -= 1.5f; e = E(fs, 1);
+  }
+  return e;
+}
+static float letras(float x, float y, float w, float fs, int n, int al, int medir) {
+  const LmLetra *l = n ? lmletra_de(curIt.id) : NULL;
+  TxtEstilo e = E(fs, 1), p = E(fs * 0.74f, 1), d = E(fmaxf(13.0f, fs * 0.52f), 0);
+  float h = altE(e) * 1.06f, y0 = y;
+  char b[600];
+  const char *t;
+  int i;
+  if (!l || !l->sincronizada || l->n < 1) return 0.0f;
+  if (medir) return n == 1 ? h : h * 2.0f + X(9) + altE(p) + (lmvisual_segunda() ? altE(d) + X(7) : 0.0f);
+  i = lmletra_linha_em(l->linhas, l->n, posLetra());
+  if (i >= 0 && linhaTxt(l, i)[0]) { int m = n == 1 ? 1 : 2; e = cabeVerso(fs, w, m, linhaTxt(l, i)); y += canto(e, l, i, x, y, w, 0.32f, m, al); }
+  else if (n == 1 || i + 1 >= l->n) return 0.0f;
+  if (n == 1) return y - y0;
+  if (i >= 0 && linhaTxt(l, i)[0] && (t = linha2a(l, i, b, sizeof b))) { y += X(7); TT(d, t, x, y, w, CW, 0.74f, al); y += altE(d); }
+  for (i++; i < l->n && !linhaTxt(l, i)[0]; i++) { }
+  if (i < l->n) { y += X(y > y0 ? 9 : 0); TT(p, linhaTxt(l, i), x, y, w, CW, 0.30f, al); y += altE(p); }
+  if (y - y0 > 1.0f) item(N_LINHA, (GfxRect){ al ? x - w * 0.5f : x, y0, w, y - y0 });
+  return y - y0;
+}
+static void redondo(int id, float cx, float cy, float d, const char *ic, int on) {   // a round glass button in the colour of the cover
+  GfxRect r = { cx - X(d) * 0.5f, cy - X(d) * 0.5f, X(d), X(d) };
+  int f = emFoco(id);
+  if (f) { gfx_cor(r, 0.5f, 1, 1, 1, 1); gfx_anel_fora(r, 0.5f, X(2.2f), X(2.4f), 1, 1, 1, 1); }
+  else { gfx_cor(r, 0.5f, pal.ac[0] * 0.5f + 0.5f, pal.ac[1] * 0.5f + 0.5f, pal.ac[2] * 0.5f + 0.5f, 0.13f); gfx_vidro_aro(r, 0.5f, 1.4f, 1, 1, 1, 0.18f); }
+  ico(ic, cx, cy, X(d * 0.42f), f ? CP : on ? (Cor){ 255, 255, 255 } : CA(), 1.0f);
+  item(id, r);
 }
 
-// --- the record ------------------------------------------------------------------------------------
-// The geometry (grooves, light, rim) is worked out once; a new cover only colours it.
-static GLuint disco; static int discoLado; static unsigned discoCor;
-static GLuint discoTex(void) {
-  static unsigned char *geo; static int geoLado;
-  int L = simples() ? 384 : 640;
-  unsigned cor = H4(palAlvo.alto, 1) ^ (H4(palAlvo.ac, 1) * 3u);
-  unsigned char *px;
-  float c = (float)L * 0.5f, b[3], m = 0.0f, sat[3];
-  if (disco && !glIsTexture(disco)) disco = 0;
-  if (disco && discoLado == L && discoCor == cor) return disco;
-  if (!geo || geoLado != L) {
-    free(geo); geo = malloc((size_t)L * (size_t)L * 2u); geoLado = L;
-    if (!geo) return 0;
-    for (int y = 0; y < L; y++) for (int x = 0; x < L; x++) {
-      float dx = ((float)x + 0.5f - c) / c, dy = ((float)y + 0.5f - c) / c, r = sqrtf(dx * dx + dy * dy), k = 0.74f, w = 0.0f;
-      if (r > 0.46f && r < 0.975f) {
-        k = 0.84f + 0.10f * sinf(r * (float)L * 0.82f);
-        if (fabsf(r - 0.60f) < 0.004f || fabsf(r - 0.74f) < 0.004f || fabsf(r - 0.87f) < 0.004f) k = 0.62f;
-      }
-      if (r > 0.30f && r <= 1.0f) {
-        float a = atan2f(dy, dx), d1 = fabsf(remainderf(a + 0.62f, 6.2831853f)), d2 = fabsf(remainderf(a - 2.52f, 6.2831853f));
-        w = (expf(-(d1 * d1) / 0.055f) * 0.34f + expf(-(d2 * d2) / 0.055f) * 0.26f) * fminf(1.0f, (r - 0.30f) * 5.0f);
-      }
-      if (r > 0.978f) { k = 1.1f; w = fmaxf(w, 0.22f); }
-      geo[(y * L + x) * 2] = (unsigned char)(anim_clamp(k, 0.0f, 1.2f) * 210.0f); geo[(y * L + x) * 2 + 1] = (unsigned char)(w * 255.0f);
+// --- the column of words and buttons of a wide screen ----------------------------------------------
+enum { CO_DE = 1, CO_NUM = 2, CO_PROX = 4, CO_LETRA = 8, CO_PES = 16, CO_ARTISTA = 32 };
+static float coluna(float x, float w, float fs, int arcoT, int que, int medir) {   // que: CO_*; returns the height
+  static float topo;
+  float y = medir ? 0.0f : topo, g = que & CO_PES ? 1.0f : 0.6f, q;
+  char quem[200], de[200], fmt[120];
+  int salva = lmus_salva(curIt.id), nL = que & CO_LETRA ? que & CO_PROX ? lmvisual()->letra : 1 : 0;
+  TxtEstilo eK = E(14, 1), eT = cabe(42, LH < X(560) ? 26 : 30, 1, curIt.titulo, w), eA = E(19, 0), eF = E(13, 0);
+  if (LH < X(560)) eT = cabe(30, 24, 1, curIt.titulo, w);
+  if (que & CO_DE) { if (!medir) { deTexto(de, sizeof de); TT(eK, de, x, y, w, CA(), 0.9f, 0); } y += altE(eK) + X(7); }
+  if (!medir) corrida(eT, curIt.titulo, x, y, w, CW, 0);
+  y += altE(eT) + X(4);
+  if (!medir) {
+    int f = emFoco(N_ARTISTA);
+    float qw;
+    quemAgora(quem, sizeof quem);
+    qw = fminf(larg(eA, quem), w - X(20));
+    if (f) gfx_cor((GfxRect){ x - X(12), y - X(3), qw + X(24), altE(eA) + X(6) }, 0.5f, 1, 1, 1, 1);
+    TT(eA, quem, x, y, w - X(18), f ? CP : CA(), 1.0f, 0); item(N_ARTISTA, (GfxRect){ x - X(12), y - X(3), qw + X(24), altE(eA) + X(6) });
+  }
+  y += altE(eA) + X(24) * g;
+  if (nL && (q = letras(x, y, w, fs, nL, 0, 1)) > 0.0f) { if (!medir) letras(x, y, w, fs, nL, 0, 0); y += q + X(24) * g; }
+  if (!arcoT) { if (!medir) barra(x, y, w); y += X(41) + X(20) * g; }
+  else if (lmvisual()->etiqueta) { if (!medir) etiqueta(x + w * 0.5f, y, 14, 1); y += X(27) + X(20) * g; }
+  if (!medir) transporte(x, y, w, 1);
+  y += X(72) + X(24) * g;
+  if (que & CO_PES || !cel()) {
+    const char *ic[7]; int id[7], on[7], n = 0;
+    float d = 48, cx;
+#define PE(i, c, o) (id[n] = i, ic[n] = c, on[n] = o, n++)
+    PE(N_LETRA, "aj_quote", 0); PE(N_FILA, "aj_list-music", 0); PE(N_CORACAO, salva ? "lms_heart" : "aj_heart", salva); if (!cel() || w >= X(306)) PE(N_ESTILO, "aj_layout-template", 0);   // else in the menu
+    PE(N_CAMINHO, "aj_audio-lines", 0);
+    if (lmvisual()->botaoGirar) PE(N_GIRA, "aj_rotate-cw", 0);
+    PE(N_MAIS, "aj_ellipsis", 0);
+#undef PE
+    while (d > 36 && X((d + 10) * (float)n - 10) > w) d -= 2;
+    cx = x + (w - X((d + 10) * (float)n - 10)) * 0.5f + X(d) * 0.5f;
+    for (int i = 0; i < n; i++) if (!medir) redondo(id[i], cx + X(d + 10) * (float)i, y + X(d) * 0.5f, d, ic[i], on[i]);
+    y += X(d);
+  }
+  if (que & CO_NUM && (formato(fmt, sizeof fmt), fmt[0])) { y += X(16); if (!medir) TT(eF, fmt, x + w * 0.5f, y, w, CW, 0.72f, 1); y += altE(eF); }
+  if (medir) topo = (LH - y) * 0.5f;
+  return y;
+}
+
+// --- Now playing: a TV, or a phone on its side -------------------------------------------------------
+static void deitado(void) {
+  int e = estAgora(), m = maqAgora(), arcoT = e == LMV_VINIL || e == LMV_FIGURA || e == LMV_FOTO || e == LMV_CAIXA, tira[4] = { CO_NUM, CO_DE, CO_PROX, CO_LETRA }, que = CO_DE | CO_NUM | CO_PROX | CO_LETRA | CO_PES, dir = !cel() && (pv_.on ? pv_.on == 2 : lmvisual()->tv == LMV_LADO_DIR);
+  float W1 = LW / U, H1 = LH / U, k = fminf(H1 / 720.0f, W1 / 1280.0f), fr = tela_.on || cel() ? 0.0f : ajustes_rail_largura_fixa() / U, x, w, l, fs = 27, dx, dy = (H1 - 720.0f * k) * 0.5f, cx, cy, R;
+  // l: where the words begin; mg: what stays free beyond them, in the measures of the drawing
+  float mg = e == LMV_CAPA ? 80 : e == LMV_FOTO ? 44 : 54;
+  l = e == LMV_CAPA ? 760 : e == LMV_FOTO ? 866 : arcoT || (e == LMV_MAQUINA && m == 1) ? 806 : 822;
+  if (e == LMV_CAPA) fs = 30;
+  if (e == LMV_POSTER) l = 822;
+  if (H1 < 600.0f) fs = 21;
+  if (e == LMV_FOTO && cel() && W1 / 1280.0f > k) l *= fminf(W1 / 1280.0f, k * 1.25f) / k;   // the photograph is wider there
+  dx = fr;
+  if (W1 - fr < 1280.0f * k) k = (W1 - fr) / 1280.0f;
+  if (cel()) k = fminf(k, (W1 - 280.0f) / (l + mg));   // a squarish tablet: the words keep their room
+  dy = (H1 - 720.0f * k) * 0.5f;
+  x = dir ? mg : l * k + dx; w = (dir ? W1 - l * k : W1) - x - (dir ? 0.0f : mg * k);
+  if (w < 250.0f) { w = 250.0f; if (!dir) x = W1 - w - 16.0f; }
+  if (w > 560.0f && !dir) w = 560.0f;
+#define DX(v) X(dir ? W1 - (v) * k : dx + (v) * k)   /* a point of the drawing, or its mirror */
+#define DY(v) X(dy + (v) * k)
+#define DL(v, larg_) X(dir ? W1 - ((v) + (larg_)) * k : dx + (v) * k)
+  arcOn = curOn = 0;
+  if (e == LMV_VINIL || e == LMV_FIGURA) {
+    // On the right the record keeps its arm, so it moves in instead of being mirrored.
+    if (dir) { float s = 800.0f * k; vinilCheio(X(W1 - s * 0.985f), X((H1 - s * 0.865f) * 0.5f), X(s), e == LMV_FIGURA, &cx, &cy, &R); }
+    else vinilCheio(DX(-128), DY(-84), X(1010 * k), e == LMV_FIGURA, &cx, &cy, &R);
+    arco(cx, cy, R * 1.05f, 9, 54, X(6), 0.22f); arcoHoras(cx, cy, R * 1.05f, dir ? 3 : 4, dir ? 61 : 60, 14);
+  } else if (e == LMV_CAIXA) {
+    cx = DX(262); cy = X(H1 * 0.5f); R = 2.873f / 6.5f * X(930 * k);
+    ondas(cx, cy, X(452 * k), simples() ? 3 : 5, X(26 * k));
+    caixaSom(cx, cy, X(930 * k));
+    arco(cx, cy, R, dir ? 226 : -46, dir ? 134 : 46, X(7), -0.45f); arcoHoras(cx, cy, R, dir ? 230.5f : -50.5f, dir ? 129.5f : 50.5f, 13.5f);
+  } else if (e == LMV_FOTO) {
+    Curva c = { { 784, 0, 778, 260, 716, 520, 540, 720 } };
+    float mk = lmvisual()->marcas ? 34 : 0, xs = W1 / 1280.0f;
+    if (cel()) xs = l * k / 866.0f;   // the curve ends where the words begin
+    for (int i = 0; i < 8; i++) c.p[i] = i & 1 ? c.p[i] * H1 / 720.0f : dir ? W1 - c.p[i] * xs : fr + c.p[i] * xs;
+    { float lado = 840.0f * fmaxf(xs, H1 / 720.0f), bx = 520.0f * xs, bw = 330.0f * xs;
+      GfxRect capa = { dir ? W1 - (800.0f * xs - lado) - lado : fr + 800.0f * xs - lado, (H1 - lado) * 0.35f, lado, lado }, fx = { dir ? W1 - bx - bw : fr + bx, 0, bw, H1 };
+      if (dir) capa.x = W1 - 800.0f * xs;
+      fotoCheia(&c, capa, fx, 0, 18 * fmaxf(k, 0.7f), dir ? 1.0f : -1.0f, 0.10f, 0.86f, 6 * fmaxf(k, 0.8f), (int)mk, 24 * k, 14); }
+  } else if (e == LMV_POSTER) { float h = 560.0f * 7.2f / 5.6f; (void)h; poster(DL(130, 560), DY(-4), X(560 * k)); }
+  else if (e == LMV_FITA) fita(DL(22, 760), DY(104), X(760 * k), 1);
+  else if (e == LMV_MAQUINA) { static const float P[4][3] = { { 34, 62, 752 }, { 62, 14, 692 }, { 34, 56, 752 }, { 30, 48, 760 } }; maquina(m, DL(P[m][0], P[m][2]), DY(P[m][1]), X(P[m][2] * k)); }
+  else {
+    GfxRect r = { DL(100, 568), DY(76), X(568 * k), X(568 * k) };
+    sombra(r, 0.053f, X(60 * k)); capaEm(r, X(30 * k)); gfx_vidro_aro(r, 30.0f / 568.0f, 1.4f, 1, 1, 1, 0.15f);
+  }
+  if (arcoT && !semAlvo) {   // the round line is reached with the remote like the bar
+    GfxRect r;
+    if (curOn) r = (GfxRect){ DX(dir ? 846 : 700), X(H1 * 0.36f), X(60 * k), X(120 * k) };
+    else { float a0 = arcG0 * 0.0174533f, a1 = arcG1 * 0.0174533f, q = R * (e == LMV_CAIXA ? 1.0f : 1.05f), ya = cy + sinf(fminf(a0, a1)) * q, xr = cx + cosf((a0 + a1) * 0.5f) * q; if (dir && e == LMV_CAIXA) ya = cy - q * 0.7f; r = (GfxRect){ xr - X(30), ya, X(60), X(120 * k) }; }
+    if (nIt < PK_ITENS) it[nIt++] = (Item){ N_BARRA, 1, r };
+    if (cel()) { if (curOn) ponteiro_alvo(DX(600), 0, X(240 * k), LH, ptFoco, ptArco, N_BARRA, fase); else ponteiro_alvo(cx + R * 0.86f, cy + (e == LMV_CAIXA ? -R * 0.8f : 0.0f), R * 0.34f, R * (e == LMV_CAIXA ? 1.6f : 0.95f), ptFoco, ptArco, N_BARRA, fase); ponteiro_alvo_arrastavel(); }
+  }
+  if (!lmvisual()->letra) que &= ~(CO_LETRA | CO_PROX);
+  for (int i = 0; coluna(X(x), X(w), fs, arcoT, que, 1) > LH - X(cel() ? 20 : 56) && i < 4; i++) que &= ~tira[i];
+  if (coluna(X(x), X(w), fs, arcoT, que, 1) > LH - X(16)) { que &= ~CO_PES; coluna(X(x), X(w), fs, arcoT, que, 1); }
+  coluna(X(x), X(w), fs, arcoT, que, 0);
+#undef DX
+#undef DY
+#undef DL
+}
+
+// --- Now playing: a phone held upright (or a TV hung on its side) --------------------------------------
+static float volAgora = -1.0f; static Uint32 volLido, volMexi;
+static float volX, volW;
+static void volumeLer(void) {
+  char *r, *p;
+  if (volLido && agoraT - volLido < 700u) return;
+  volLido = agoraT ? agoraT : 1u;
+  if (!cel() || agoraT - volMexi < 900u) return;
+  r = lmus_kotlin("volumeMusica", "");
+  p = r ? strstr(r, "\"v\":") : NULL;
+  volAgora = p ? anim_clamp((float)atof(p + 4), -1.0f, 1.0f) : -1.0f;
+  free(r);
+}
+static void ptVolume(int a, int b) {
+  char t[24];
+  float v;
+  (void)a;
+  if (b != fase || volW < 2.0f) return;
+  v = anim_clamp((ponteiro_x() / laEsc() - volX) / volW, 0.0f, 1.0f);
+  if (fabsf(v - volAgora) < 0.004f) return;
+  volAgora = v; volMexi = agoraT;
+  snprintf(t, sizeof t, "%.3f", (double)v);
+  free(lmus_kotlin("volumeMusica", t));
+}
+enum { BX_NUM = 1, BX_VOL = 2, BX_ETQ = 4, BX_NOME = 8 };
+static float embaixo(float y, int que, int medir) {   // the foot: stats, volume, quality, and the three buttons
+  float x = X(20), w = LW - X(40), y0 = y;
+  char fmt[120], q[60];
+  TxtEstilo eF = cabe(12.5f, 10, 1, "FLAC", w);
+  formato(fmt, sizeof fmt);
+  if (que & BX_NUM && fmt[0]) { if (!medir) TT(eF, fmt, LW * 0.5f, y, w, CW, 0.85f, 1); y += altE(eF) + X(12); }
+  if (que & BX_VOL && lmvisual()->volume && volAgora >= 0.0f) {
+    if (!medir) {
+      float bx = x + X(29), bw = w - X(59), cy = y + X(9);
+      ico("aj_volume-1", x + X(8), cy, X(17), CA(), 1.0f); ico("aj_volume-2", x + w - X(9), cy, X(18), CA(), 1.0f);
+      gfx_cor((GfxRect){ bx, cy - X(3.5f), bw, X(7) }, 0.5f, 1, 1, 1, 0.22f);
+      if (volAgora > 0.0f) gfx_cor((GfxRect){ bx, cy - X(3.5f), fmaxf(X(7), bw * volAgora), X(7) }, 0.5f, pal.ac[0], pal.ac[1], pal.ac[2], 1);
+      if (!semAlvo) { volX = bx; volW = bw; ponteiro_alvo(bx, cy - X(18), bw, X(36), NULL, ptVolume, N_VOL, fase); ponteiro_alvo_arrastavel(); }
     }
+    y += X(18) + X(12);
   }
-  if (!(px = malloc((size_t)L * (size_t)L * 4u))) return 0;
-  for (int i = 0; i < 3; i++) m = fmaxf(m, palAlvo.alto[i]);
-  for (int i = 0; i < 3; i++) { sat[i] = m > 0.01f ? palAlvo.alto[i] / m : 0.4f; b[i] = 255.0f * (0.10f + 0.56f * sat[i] * sat[i]); }
-  for (int i = 0; i < L * L; i++) {
-    int k = geo[i * 2], w = geo[i * 2 + 1];
-    for (int j = 0; j < 3; j++) { int v = (int)(b[j] * (float)k / 210.0f); px[i * 4 + j] = (unsigned char)(v + (255 - v) * w / 255); }
-    px[i * 4 + 3] = 255;
+  if (que & BX_ETQ && lmvisual()->etiqueta && qualidade(q, sizeof q)) { if (!medir) etiqueta(LW * 0.5f, y, 13, 0); y += X(25) + X(10); }
+  if (!medir) {
+    static const int ID3[3] = { N_LETRA, N_CAMINHO, N_FILA };
+    static const char *const IC3[3] = { "aj_quote", "aj_audio-lines", "aj_list-music" };
+    for (int i = 0; i < 3; i++) { float cx = x + w * ((float)i + 0.5f) / 3.0f; GfxRect r = { cx - X(28), y - X(9), X(56), X(42) }; int f = emFoco(ID3[i]);
+      if (f) { gfx_cor(r, 0.5f, 1, 1, 1, 1); gfx_anel_fora(r, 0.5f, X(2), X(2.2f), 1, 1, 1, 1); }
+      ico(IC3[i], cx, y + X(12), X(24), f ? CP : CA(), 1.0f); item(ID3[i], r); }
   }
-  if (!disco) glGenTextures(1, &disco);
-  glBindTexture(GL_TEXTURE_2D, disco);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, L, L, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-  free(px);
-  discoLado = L; discoCor = cor;
-  return disco;
+  y += X(24);
+  if (que & BX_NOME) { TxtEstilo e = E(12.5f, 1); y += X(8); if (!medir) TT(e, i18n("Caminho do áudio"), LW * 0.5f, y, w * 0.5f, CA(), 0.75f, 1); y += altE(e); }
+  return y - y0;
 }
-static void pe(GfxRect r, float c, float a) { gfx_cor(r, (r.w * 0.5f) / fmaxf(r.h, 1.0f), c, c * 1.01f, c * 1.03f, a); }   // a thin upright rod
-static void vinil(float cx, float cy, float d, float px, float py, float L) {   // px,py: where the arm turns; L: its length
-  GfxRect r = { cx - d * 0.5f, cy - d * 0.5f, d, d }, l = { cx - d * 0.22f, cy - d * 0.22f, d * 0.44f, d * 0.44f };
-  GLuint t = discoTex(), c;
-  char b[640], u[700];
-  float w = fmaxf(X(6), d * 0.014f), a = 0.06f + bracoT * 0.30f, k;
-  sombra(r, 0.5f, X(34));
-  gfx_tex_aspect_atual = 1.0f;
-  if (t) gfx_rect(r, t, GFX_AVATAR, 0, 0, 0, 0.5f, 1, 1, 1, 1);
-  else gfx_cor(r, 0.5f, pal.alto[0], pal.alto[1], pal.alto[2], 1);
-  c = lmcapa_tex(capaDe(&curIt, b, sizeof b), l.w, u, sizeof u);
-  if (!discoPara()) gfx_girar(vinAng, cx, cy);
-  if (c) { gfx_tex_aspect_atual = tex_aspecto(u); gfx_rect(l, c, GFX_AVATAR, 0, 0, 0, 0.5f, 1, 1, 1, 1); }
-  else gfx_cor(l, 0.5f, pal.ac[0] * 0.6f, pal.ac[1] * 0.6f, pal.ac[2] * 0.6f, 1);
-  if (!discoPara()) gfx_sem_girar();
-  gfx_tex_aspect_atual = 0.0f;
-  gfx_anel(l, 0.5f, 3.0f, 0, 0, 0, 0.5f);
-  k = d * 0.028f; gfx_cor((GfxRect){ cx - k * 0.5f, cy - k * 0.5f, k, k }, 0.5f, 0.86f, 0.87f, 0.89f, 1);
-  // The arm: base, weight, rod, head; it lies on the record while the song plays.
-  k = d * 0.18f;
-  gfx_cor((GfxRect){ px - k * 0.5f, py - k * 0.5f, k, k }, 0.5f, 0.05f, 0.055f, 0.065f, 1);
-  gfx_anel((GfxRect){ px - k * 0.5f, py - k * 0.5f, k, k }, 0.5f, 2.0f, 1, 1, 1, 0.14f);
-  if (!simples()) { gfx_girar(a, px + d * 0.014f, py + d * 0.02f); gfx_cor((GfxRect){ px + d * 0.014f - w * 0.7f, py + d * 0.02f, w * 1.4f, L }, w * 0.7f / L, 0, 0, 0, 0.28f); gfx_sem_girar(); }
-  gfx_girar(a, px, py);
-  { GfxRect p = { px - d * 0.030f, py - d * 0.135f, d * 0.060f, d * 0.10f }, h = { px - w * 1.5f, py + L - w * 1.2f, w * 3.0f, d * 0.092f };
-    gfx_cor(p, 0.16f, 0.70f, 0.72f, 0.75f, 1); gfx_cor((GfxRect){ p.x + p.w * 0.14f, p.y + 2, p.w * 0.26f, p.h - 4 }, 0.12f, 1, 1, 1, 0.6f);
-    pe((GfxRect){ px - w * 0.5f, py - d * 0.05f, w, L + d * 0.05f }, 0.74f, 1);
-    pe((GfxRect){ px - w * 0.32f, py, w * 0.3f, L }, 1.0f, 0.85f);
-    gfx_cor(h, 0.14f, 0.12f, 0.125f, 0.14f, 1); gfx_cor((GfxRect){ h.x + h.w * 0.14f, h.y + 3, h.w * 0.2f, h.h - 6 }, 0.12f, 1, 1, 1, 0.16f); }
-  gfx_sem_girar();
-  k = d * 0.095f; gfx_cor((GfxRect){ px - k * 0.5f, py - k * 0.5f, k, k }, 0.5f, 0.80f, 0.82f, 0.85f, 1);
-  k = d * 0.045f; gfx_cor((GfxRect){ px - k * 0.5f, py - k * 0.5f, k, k }, 0.5f, 0.10f, 0.105f, 0.12f, 1);
+static float trilho(float y, float ate, int curto) {   // the six buttons down the right side; returns their left edge
+  const char *ic[7]; int id[7], n = 0;
+  float h = 43, g = 6, w, x;
+  int salva = lmus_salva(curIt.id);
+  if (lmvisual()->botaoGirar && !curto) { id[n] = N_GIRA; ic[n++] = "aj_rotate-cw"; }
+  if (!curto) { id[n] = N_ESTILO; ic[n++] = "aj_layout-template"; }   // on a short phone these two are in the menu
+  id[n] = N_MAIS; ic[n++] = "aj_ellipsis";
+  id[n] = N_CORACAO; ic[n++] = salva ? "lms_heart" : "aj_heart";
+  id[n] = N_ANT; ic[n++] = "lms_rewind";
+  id[n] = N_PLAY; ic[n++] = NULL;
+  id[n] = N_PROX; ic[n++] = "lms_forward";
+  while (h > 34 && y + X((h + g) * (float)n - g) > ate) { h -= 1; if (g > 4) g -= 0.5f; }
+  if (y + X((h + g) * (float)n - g) > ate) y = ate - X((h + g) * (float)n - g);
+  w = X(h * 1.12f); x = LW - X(14) - w;
+  for (int i = 0; i < n; i++) {
+    GfxRect r = { x, y + X(h + g) * (float)i, w, X(h) };
+    int f = emFoco(id[i]);
+    if (f) { gfx_cor(r, 0.5f, 1, 1, 1, 1); gfx_anel_fora(r, 0.5f, X(2), X(2.2f), 1, 1, 1, 1); }
+    else { gfx_cor(r, 0.5f, pal.baixo[0], pal.baixo[1], pal.baixo[2], 0.34f); gfx_cor(r, 0.5f, pal.ac[0], pal.ac[1], pal.ac[2], 0.15f); gfx_vidro_aro(r, 0.5f, 1.2f, 1, 1, 1, 0.13f); }
+    if (ic[i]) ico(ic[i], r.x + w * 0.5f, r.y + X(h) * 0.5f, X(h * 0.47f), f ? CP : CA(), 1.0f); else tocando(r.x + w * 0.5f, r.y + X(h) * 0.5f, X(h * 0.46f), f ? CP : CA());
+    item(id[i], r);
+  }
+  return x;
 }
-
-// --- Now playing -------------------------------------------------------------------------------------
+static float nomes(float x, float y, float w, float fs, int comDe, int medir) {
+  TxtEstilo t = cabe(fs, fs * 0.72f, 1, curIt.titulo, w), a = E(16.5f, 0), d = E(13, 1);
+  float y0 = y;
+  char q[200];
+  if (!medir) corrida(t, curIt.titulo, x, y, w, CA(), 0);
+  y += altE(t) + X(2);
+  if (!medir) { int f = emFoco(N_ARTISTA); quemAgora(q, sizeof q); if (f) gfx_cor((GfxRect){ x - X(8), y - X(2), fminf(w, larg(a, q)) + X(16), altE(a) + X(4) }, 0.5f, 1, 1, 1, 1); TT(a, q, x, y, w, f ? CP : CA(), 0.85f, 0); item(N_ARTISTA, (GfxRect){ x, y - X(3), w * 0.8f, altE(a) + X(6) }); }
+  y += altE(a);
+  if (comDe) { y += X(4); if (!medir) { deTexto(q, sizeof q); TT(d, q, x, y, w, CW, 1.0f, 0); } y += altE(d); }
+  return y - y0;
+}
+static void linhaHoras(float x, float y, float w) {   // time, bar, time left, in one line
+  char a[24], b[28];
+  TxtEstilo e = E(12.5f, 1);
+  float la, lb;
+  horas(a, sizeof a, b, sizeof b);
+  la = larg(e, a); lb = larg(e, b);
+  TT(e, a, x, y - altE(e) * 0.5f, la + 2.0f, CW, 1.0f, 0); TT(e, b, x + w, y - altE(e) * 0.5f, lb + 2.0f, CW, 1.0f, 2);
+  linhaTempo(x + la + X(11), y - X(3), w - la - lb - X(22), 6);
+}
+static void alca(void) { GfxRect g = { LW * 0.5f - X(22), X(12), X(44), X(5) }; gfx_cor(g, 0.5f, 1, 1, 1, 0.5f); if (cel()) item(I_VOLTAR, (GfxRect){ LW * 0.5f - X(60), 0, X(120), X(36) }); }
+static void emPe(void) {
+  static const int TIRA[4] = { BX_NOME, BX_NUM, BX_ETQ, BX_VOL };
+  int e = estAgora(), m = maqAgora(), que = BX_NUM | BX_VOL | BX_ETQ | BX_NOME, nL = lmvisual()->letra;
+  float W1 = LW / U, H1 = LH / U, k, hb, yb, xl = X(20), xr, lw, cx = 0, cy = 0, R = 0, ox, topo;
+  volumeLer();
+  // A short phone gives up the small things first, so the picture and the words keep their size.
+  for (int i = 0; i < 4 && embaixo(0, que, 1) > LH * 0.212f; i++) que &= ~TIRA[i];
+  hb = embaixo(0, que, 1); yb = LH - hb - X(H1 < 700.0f ? 12 : 18);
+  arcOn = curOn = 0;
+  if (e == LMV_CAPA) {
+    float ht, hl, y, fs = 21, w = LW - X(44), foto_, bot = X(42 * 3 + 20);
+    char de[200];
+    TxtEstilo t = E(25, 1), a = E(16.5f, 0), d = E(13, 1);
+    int comEst = lmvisual()->botaoGirar, longo;
+    xl = X(22);
+    longo = larg(t, curIt.titulo) > w - bot - X(56);   // a long title: rotate and style stay in the menu, the words get the room
+    if (longo) comEst = 0;
+    ht = altE(t) + X(2) + altE(a) + X(5) + altE(d) + X(12);
+    hl = letras(0, 0, w, fs, nL, 0, 1);
+    if (hl > 0.0f) hl += X(18);
+    topo = yb - X(16) - X(72) - X(18) - X(41) - hl - ht;
+    if (topo < LW * 0.72f && nL == 3) { nL = 1; topo += hl; hl = letras(0, 0, w, fs, 1, 0, 1); if (hl > 0.0f) hl += X(16); topo -= hl; }
+    if (topo < LW * 0.60f && hl > 0.0f) { topo += hl; hl = 0.0f; nL = 0; }
+    foto_ = fminf(topo + X(34), LW * 1.12f);
+    { GfxRect r = { 0, 0, LW, foto_ };
+      capaEm(r, 0.0f); ambDerrete(foto_ * 0.52f, foto_);
+      if (foto_ < topo - X(20)) topo = foto_ + (topo - foto_) * 0.4f; }
+    alca();
+    y = topo;
+    if (!comEst) bot = longo ? X(42 + 10 - 14) : X(42 * 2 + 10);
+    corrida(t, curIt.titulo, xl, y, w - bot - X(56), CW, 0);
+    { float by = y + (altE(t) + altE(a)) * 0.5f, bx = xl + w - X(21);
+      int salva = lmus_salva(curIt.id);
+      redondo(N_MAIS, bx, by, 42, "aj_ellipsis", 0); bx -= X(52); redondo(N_CORACAO, bx, by, 42, salva ? "lms_heart" : "aj_heart", salva); if (!longo) bx -= X(52), redondo(N_ESTILO, bx, by, 42, "aj_layout-template", 0);
+      if (comEst) { bx -= X(52); redondo(N_GIRA, bx, by, 42, "aj_rotate-cw", 0); } }
+    y += altE(t) + X(2);
+    { char q[200]; int f = emFoco(N_ARTISTA); quemAgora(q, sizeof q); if (f) gfx_cor((GfxRect){ xl - X(8), y - X(2), fminf(w - bot - X(56), larg(a, q)) + X(16), altE(a) + X(4) }, 0.5f, 1, 1, 1, 1); TT(a, q, xl, y, w - bot - X(56), f ? CP : CA(), 1.0f, 0); item(N_ARTISTA, (GfxRect){ xl, y - X(3), w * 0.5f, altE(a) + X(6) }); }
+    y += altE(a) + X(5);
+    deTexto(de, sizeof de); TT(d, de, xl, y, w, CW, 1.0f, 0);
+    y = topo + ht;
+    if (hl > 0.0f) { letras(xl, y, w, fs, nL, 0, 0); y += hl; }
+    barra(xl, y, w); y += X(41) + X(18);
+    transporte(xl, y, w, 1);
+    embaixo(yb, que, 0);
+    return;
+  }
+  // The other styles: a thing on top, words on the left, six buttons on the right.
+  { int red = e == LMV_VINIL || e == LMV_FIGURA || e == LMV_CAIXA;
+    float base = red ? 484 : e == LMV_FOTO ? 440 : e == LMV_POSTER ? 432 : e == LMV_FITA ? 356 : m == 1 ? 356 : 356, texto = 190;   int curto = 0;   // where the thing ends in the drawing; what the words need
+    k = fminf(W1 / 390.0f, (yb / U - texto) / base);
+    if (!red && e != LMV_POSTER) {   // here the buttons go below the thing and its time line
+      curto = yb / U - 8.0f - (e == LMV_FOTO ? 382 : 366) * k < (lmvisual()->botaoGirar ? 7 : 6) * 39.0f;
+      if (curto) k = fminf(k, (yb / U - 222.0f) / base);
+    }
+    if (k < 0.45f) k = 0.45f;
+    ox = X((W1 - 390.0f * k) * 0.5f);
+#define PX(v) (ox + X((v) * k))
+#define PY(v) X((v) * k)
+    if (e == LMV_VINIL || e == LMV_FIGURA) {
+      vinilCheio(PX(-200), PY(-24), X(624 * k), e == LMV_FIGURA, &cx, &cy, &R);
+      arco(cx, cy, R * 1.06f, 20, 68, X(5), 0.22f); arcoHoras(cx, cy, R * 1.06f, 14.0f, 76.0f, 12.5f);
+    } else if (e == LMV_CAIXA) {
+      cx = PX(64); cy = PY(228); R = 2.873f / 6.5f * X(574 * k);
+      ondas(cx, cy, X(288 * k), simples() ? 2 : 4, X(20 * k)); caixaSom(cx, cy, X(574 * k));
+      arco(cx, cy, R, -40, 60, X(6), -0.45f); arcoHoras(cx, cy, R, -46.5f, 67, 11.5f);
+    } else if (e == LMV_FOTO) {
+      Curva c = { { 0, 408, 150, 404, 290, 356, 390, 296 } };
+      float h = 408.0f * k * (W1 > 390.0f * k ? 1.0f : 1.0f);
+      for (int i = 0; i < 8; i++) c.p[i] = i & 1 ? c.p[i] * k : c.p[i] * W1 / 390.0f;
+      { float lado = fmaxf(W1, h) + 6.0f;
+        GfxRect capa = { (W1 - lado) * 0.5f, (h - lado) * 0.3f, lado, lado + 2.0f };
+        if (capa.y + capa.h < h) capa.y = h - capa.h + 1.0f;
+        fotoCheia(&c, capa, (GfxRect){ 0, 286.0f * k, W1, h + 60.0f - 286.0f * k }, 1, 14, 1.0f, 0.13f, 0.86f, 5, lmvisual()->marcas ? 26 : 0, 17, 12.5f);
+        // under the band nothing of the photograph may be left
+        if (capa.y + capa.h > h + 59.0f) { GfxRect r = { 0, X(h + 59.0f), LW, X(capa.y + capa.h - h - 58.0f) }; float b[3];
+          if (ambT[ambK]) { GfxRecorteAnt q = gfx_recorte_dentro(r.x, r.y, r.w, r.h); gfx_logo((GfxRect){ 0, 0, LW, LH }, ambT[ambK], 1.0f); gfx_recorte_voltar(q); }
+          else { ambCor(0.5f, (h + 60.0f) / H1, b); gfx_cor(r, 0, b[0], b[1], b[2], 1); } } }
+    } else if (e == LMV_POSTER) poster(PX(-6), PY(-4), X(310 * k));
+    else if (e == LMV_FITA) fita(PX(-3), PY(46), X(396 * k), 1);
+    else { static const float P[4][3] = { { -3, 16, 396 }, { 28, 4, 334 }, { -3, 12, 396 }, { -3, 14, 396 } }; maquina(m, PX(P[m][0]), PY(P[m][1]), X(P[m][2] * k)); }
+    alca();
+    if (arcOn || curOn) {
+      if (!pv_.on && nIt < PK_ITENS) it[nIt++] = (Item){ N_BARRA, 1, curOn ? (GfxRect){ X(20), PY(372), LW * 0.5f, X(30) } : (GfxRect){ cx + R * 0.80f, cy + R * 0.25f, R * 0.25f, R * 0.35f } };
+      if (cel() && !semAlvo) { if (curOn) ponteiro_alvo(0, PY(300), LW, PY(150), NULL, ptArco, N_BARRA, fase); else ponteiro_alvo(cx + R * 0.30f, cy + (e == LMV_CAIXA ? -R * 0.6f : R * 0.25f), R * 0.95f, R * (e == LMV_CAIXA ? 1.4f : 0.95f), NULL, ptArco, N_BARRA, fase); ponteiro_alvo_arrastavel(); }
+    }
+    topo = PY(base) + X(4);
+    { float yt = e == LMV_POSTER ? PY(350) : e == LMV_FOTO ? fmaxf(PY(378), PY(330) + X(44)) : e == LMV_VINIL || e == LMV_FIGURA || e == LMV_CAIXA ? PY(372) : fmaxf(topo + X(8), PY(342) + X(30)), yB = yb - X(8);
+      xr = trilho(yt, yB, curto); }
+    lw = xr - xl - X(14);
+    if (red) {
+      float y = topo, h = nomes(xl, y, lw, 26, 1, 1), fs = 18, l;
+      l = letras(xl, 0, lw, fs, nL, 0, 1);
+      if (nL == 3 && y + h + X(8) + l > yb) { nL = 1; l = letras(xl, 0, lw, fs, 1, 0, 1); }
+      nomes(xl, y, lw, 26, y + h + X(6) + l <= yb, 0);
+      if (y + h + X(6) + l > yb) h = nomes(xl, y, lw, 26, 0, 1);
+      if (y + h + l <= yb + X(4) && l > 0.0f) letras(xl, y + h + X(8), lw, fs, nL, 0, 0);
+    } else if (e == LMV_POSTER) {
+      float y = PY(420), h, l;
+      linhaHoras(xl, y, lw); y += X(18);
+      h = nomes(xl, y, lw, 24, 1, 1); l = letras(xl, 0, lw, 21, nL, 0, 1);
+      if (nL == 3 && y + h + X(14) + l > yb) { nL = 1; l = letras(xl, 0, lw, 21, 1, 0, 1); }
+      nomes(xl, y, lw, 24, 1, 0);
+      if (l > 0.0f && y + h + X(8) + l <= yb + X(4)) letras(xl, y + h + X(14), lw, 21, nL, 0, 0);
+    } else {
+      float h = nomes(xl, 0, lw, 27, 1, 1), y = topo, l, fs = e == LMV_FOTO ? 25 : 27, lim;
+      if (e != LMV_FOTO) { linhaHoras(xl, PY(e == LMV_FITA ? 330 : 342) + X(4), LW - X(40)); y = PY(e == LMV_FITA ? 330 : 342) + X(36); }
+      else y += X(10);
+      lim = yb - X(10) - h;
+      nomes(xl, lim, lw, 27, 1, 0);
+      l = letras(xl, 0, lw, fs, nL, 0, 1);
+      while (l > lim - y - X(6) && fs > 17) { fs -= 1; l = letras(xl, 0, lw, fs, nL, 0, 1); }
+      if (l > lim - y && nL == 3) { nL = 1; l = letras(xl, 0, lw, fs, 1, 0, 1); }
+      if (l > 0.0f && l <= lim - y + X(4)) letras(xl, y, lw, fs, nL, 0, 0);
+    }
+    embaixo(yb, que, 0);
+#undef PX
+#undef PY
+  }
+}
 static float telaToca(void) {
-  int vin = ajustes_lm_skin() == 1, ate = 0, temL, salva;
-  float x, w, y, h, W1 = LW / U, H1 = LH / U;
-  char quem[200], fmt[96], letra[300], de[200], b[640];
-  const char *capa = capaDe(&curIt, b, sizeof b);
-  TxtEstilo eK = E(14, 1), eA, eL = E(retr() ? 15.5f : 19, 1), eF = E(13, 0), eT;
+  char b[640];
   if (!curTem) { fundo(LH * 0.4f); vazio("aj_music", i18n("Nada tocando"), LH * 0.38f); voltarCel(0.0f); return LH; }
-  corPedir(capa);
-  salva = lmus_salva(curIt.id);
-  temL = linhaAgora(letra, sizeof letra, &ate);
-  formato(fmt, sizeof fmt); quemAgora(quem, sizeof quem);
-  if (deOnde[0]) snprintf(de, sizeof de, i18n("Tocando de %s"), deOnde); else snprintf(de, sizeof de, "%s", i18n("Tocando agora"));
-  fundo(LH * 0.34f);
-  if (retr()) {
-    int baixa = H1 < 620.0f;
-    float bh, topo, m = X(20);
-    eT = E(baixa ? 19 : 22, 1); eA = E(baixa ? 14.5f : 16, 0);
-    bh = altE(eT) + X(4) + altE(eA) + X(16) + (baixa ? 0.0f : altE(eL) + X(16)) + X(6 + 9) + altE(E(13.5f, 1)) + X(baixa ? 10 : 20) + X(72) + X(baixa ? 14 : 26) + X(48) + (fmt[0] && !baixa ? X(16) + altE(eF) : 0.0f) + X(26);
-    topo = LH - bh; x = m; w = LW - m * 2.0f; y = topo;
-    if (vin) { float d = fminf(LW * 0.98f, (topo - X(40)) * 1.02f), cy = X(30) + d * 0.5f; vinil(LW * 0.5f - d * 0.10f, cy, d, LW * 0.5f + d * 0.40f, cy - d * 0.40f, d * 0.56f); }
-    else sangra(capa, LW, topo + X(6));
-    { GfxRect g = { LW * 0.5f - X(22), X(14), X(44), X(5) }; gfx_cor(g, 0.5f, 1, 1, 1, 0.5f); item(I_VOLTAR, (GfxRect){ LW * 0.5f - X(60), 0, X(120), X(40) }); }
-    corrida(eT, curIt.titulo, x, y, w - X(108), CW, 0);
-    { float cy = y + (altE(eT) + altE(eA)) * 0.5f; circulo(N_CORACAO, x + w - X(72), cy, 42, salva ? "lms_heart" : "aj_heart", salva ? 2 : 0); circulo(N_MAIS, x + w - X(21), cy, 42, "aj_ellipsis", 0); }
-    y += altE(eT) + X(4);
-    TT(eA, quem, x, y, w - X(110), CA(), 1.0f, 0); item(N_ARTISTA, (GfxRect){ x, y - X(3), w - X(120), altE(eA) + X(6) });
-    y += altE(eA) + X(16);
-    if (!baixa) { if (temL) { versos(eL, letra, x, y, w, ate, 1.0f, 0.42f, CW, 1); item(N_LINHA, (GfxRect){ x, y, w, altE(eL) }); } y += altE(eL) + X(16); }
-    y += barra(x, y, w) + X(baixa ? 10 : 20);
-    y += transporte(x, y, w, 1) + X(baixa ? 14 : 26);
-    { float g = X(8), bw = (w - X(48) - g * 2.0f) * 0.5f;
-      bt(N_LETRA, x, y, 48, i18n("Letras"), "aj_quote", 0, bw); bt(N_FILA, x + bw + g, y, 48, i18n("Fila"), "aj_list-music", 0, bw);
-      circulo(N_EQ, x + w - X(24), y + X(24), 48, "aj_sliders-vertical", 0); }
-    y += X(48) + X(16);
-    if (!baixa) TT(eF, fmt, LW * 0.5f, y, w, CW, 0.66f, 1);
-    return LH;
-  }
-  { float cv = fminf(fminf(552, H1 - 150.0f), W1 * 0.44f), cx = mE() + X(16), m = X(72);
-    if (cv < 150) cv = fminf(150, H1 - 30.0f);
-    if (vin) { cv = fminf(fminf(576, H1 - 110.0f), W1 * 0.45f); vinil(mE() + X(cv) * 0.5f, LH * 0.5f, X(cv), mE() + X(cv) * 1.075f, LH * 0.5f - X(cv) * 0.40f, X(cv) * 0.68f); x = mE() + X(cv) * 1.32f; }
-    else { GfxRect r = { cx, (LH - X(cv)) * 0.5f, X(cv), X(cv) }; sombra(r, 0.05f, X(40)); foto(capa, r, X(22) / r.w, 0); x = cx + X(cv) + X(W1 < 900 ? 34 : 66); }
-    w = LW - x - m; if (cel()) w = LW - x - X(28); }
-  eT = E(vin ? 38 : 42, 1); while (altE(eT) > LH * 0.13f && eT != E(20, 1)) eT = E(20, 1);
-  eA = E(vin ? 19 : 20, 0);
-  { int curta = H1 < 520.0f, comL = !curta && !vin, comF = !curta && fmt[0];
-    float g = curta ? 0.5f : 1.0f, btW = 0.0f, fx;
-    const char *sL = i18n("Letras"), *sF = i18n("Fila");
-    h = (curta ? 0.0f : altE(eK) + X(8)) + altE(eT) + X(5) + altE(eA) + X(28) * g + (comL ? altE(eL) + X(22) : 0.0f) + X(15) + altE(E(13.5f, 1)) + X(22) * g + X(72) + X(28) * g + X(46) + (comF ? X(22) + altE(eF) : 0.0f);
-    y = (LH - h) * 0.5f;
-    if (!curta) { TT(eK, de, x, y, w, CA(), 1.0f, 0); y += altE(eK) + X(8); }
-    corrida(eT, curIt.titulo, x, y, w, CW, 0); y += altE(eT) + X(5);
-    { int f = emFoco(N_ARTISTA); float qw = fminf(larg(eA, quem), w - X(20)); GfxRect r = { x - X(12), y - X(3), qw + X(24), altE(eA) + X(6) };
-      if (f) gfx_cor(r, 0.5f, 1, 1, 1, 1);
-      TT(eA, quem, x, y, w - X(18), f ? CP : CA(), 1.0f, 0); item(N_ARTISTA, r); }
-    y += altE(eA) + X(28) * g;
-    if (comL) { if (temL) versos(eL, letra, x, y, w, ate, 1.0f, 0.42f, CW, 1); y += altE(eL) + X(22); }
-    y += barra(x, y, w) + X(22) * g;
-    y += transporte(x, y, w, 1) + X(28) * g;
-    btW = btL(46, sL, 15.5f) + btL(46, sF, 15.5f) + X(46 * 2 + 12 * 3);
-    { int soIc = btW > w; float a = soIc ? X(46) : btL(46, sL, 15.5f), c = soIc ? X(46) : btL(46, sF, 15.5f);
-      fx = x + (w - a - c - X(46 * 2 + 12 * 3)) * 0.5f;
-      bt(N_LETRA, fx, y, 46, soIc ? NULL : sL, "aj_quote", 0, a); fx += a + X(12);
-      bt(N_FILA, fx, y, 46, soIc ? NULL : sF, "aj_list-music", 0, c); fx += c + X(12);
-      bt(N_CORACAO, fx, y, 46, NULL, salva ? "lms_heart" : "aj_heart", salva ? 2 : 0, 0); fx += X(58);
-      bt(N_MAIS, fx, y, 46, NULL, "aj_ellipsis", 0, 0); }
-    y += X(46) + X(22);
-    if (comF) TT(eF, fmt, x + w * 0.5f, y, w, CW, 0.66f, 1); }
-  if (cel()) voltarCel(0.0f);
+  snprintf(estArte, sizeof estArte, "%s", capaDe(&curIt, b, sizeof b));
+  if (!pv_.on) { corPedir(estArte); if (estAgora() == LMV_MAQUINA) lmstudio_ui_som_preparar(); }
+  ambiente();
+  if (retr()) emPe(); else { deitado(); if (!semAlvo) voltarCel(0.0f); }
   return LH;
 }
 
@@ -381,8 +724,8 @@ static float telaLetra(void) {
     circulo(L_FECHA, x + w - X(21), X(76), 42, "aj_x", 0);
     { float bw = (w - X(20)) * 0.5f; bt(L_ROM, x, X(110), 36, i18n("Romanizar"), "aj_type", rom ? 1 : 0, bw - X(34)); bt(L_TRAD, x + bw - X(26), X(110), 36, i18n("Traduzir"), "aj_languages", trd ? 1 : 0, bw - X(34));
       if (l && l->sincronizada) { circulo(L_MENOS, x + w - X(58), X(128), 34, "aj_minus", 0); circulo(L_MAIS, x + w - X(17), X(128), 34, "aj_plus", 0); } }
-    barra(x, LH - X(142), w);
-    transporte(x, LH - X(98), w, 0);
+    { int n0 = nIt; barra(x, LH - X(142), w); if (tela_.on) nIt = n0; }   // turned TV: up and down walk the lines, so nothing down here can be chosen
+    if (!tela_.on) transporte(x, LH - X(98), w, 0);
   } else {
     float cv = fminf(X(330), fminf(LW * 0.27f, LH - X(260))), cx = mE() + X(16), cy, bx = LW - X(72), by = X(cel() ? 20 : 56);
     if (cv > X(90)) {

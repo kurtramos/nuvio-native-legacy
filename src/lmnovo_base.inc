@@ -6,16 +6,18 @@ typedef struct { float alto[3], baixo[3], ac[3]; } Pal;
 static Pal pal = { { 0.17f, 0.20f, 0.26f }, { 0.035f, 0.04f, 0.055f }, { 0.66f, 0.83f, 1.0f } }, palAlvo;
 static char palDe[700];
 static int palTem;
+static void ambFazer(const unsigned char *px);   // the light of the room (lmnovo_obj.inc)
 static void corPedir(const char *capa0) {
   static const Pal P0 = { { 0.17f, 0.20f, 0.26f }, { 0.035f, 0.04f, 0.055f }, { 0.66f, 0.83f, 1.0f } };
   unsigned char px[16 * 16 * 4];
   char b[640], u[700];
   const char *url = urlDe(capa0 ? capa0 : "", b, sizeof b);
   if (!palTem) { palAlvo = P0; palTem = 1; }
-  if (!ajustes_lm_cores_capa() || !url[0]) { palAlvo = P0; palDe[0] = 0; return; }
+  if (!ajustes_lm_cores_capa() || !url[0]) { palAlvo = P0; if (palDe[0]) ambFazer(NULL); palDe[0] = 0; return; }
   if (!strcmp(palDe, url)) return;
   if (!lmcapa_tex(url, X(176), u, sizeof u) || !tex_cores(u, px)) return;   // not here yet: the colours of before stay
   snprintf(palDe, sizeof palDe, "%s", url);
+  ambFazer(px);
   { float s[3] = { 0, 0, 0 }, l, k;
     LmsPaleta p;
     for (int i = 0; i < 256; i++) for (int c = 0; c < 3; c++) s[c] += (float)px[i * 4 + c] / (255.0f * 256.0f);
@@ -227,6 +229,10 @@ static void cartao(int id, const LmpCartao *c, float x, float y, float w) {
     ico("lms_heart", x + w * 0.5f, y + w * 0.5f, w * 0.34f, CW, 1.0f);
   } else foto(c->capa, r, X(red ? 0 : 10) / w, red);
   if (f) gfx_anel_fora(r, red ? 0.5f : X(10) / w, X(2.4f), X(2.8f), 1, 1, 1, 1.0f);
+  if (c->tipo == 'd') {
+    const char *q = seloDe(c->id);
+    if (q[0]) { TxtEstilo z = E(11.5f, 1); float qw = larg(z, q) + X(14); GfxRect k = { x + X(8), y + w - X(8) - X(23), qw, X(23) }; gfx_cor(k, 0.3f, 0.03f, 0.035f, 0.045f, 0.78f); TT(z, q, k.x + X(7), k.y + (k.h - altE(z)) * 0.5f, qw, CW, 0.95f, 0); }
+  }
   if (c->tipo == 'm' && tocaAgora(c->id)) { gfx_cor((GfxRect){ x + w - X(40), y + w - X(40), X(32), X(32) }, 0.5f, 0, 0, 0, 0.62f); barras(x + w - X(31), y + w - X(24), X(15), CA(), lmus_estado() == LM_TOCANDO); }
   if (c->tipo == 'F') snprintf(s, sizeof s, c->ano == 1 ? i18n("%d música") : i18n("%d músicas"), c->ano); else subCartao(c, 0, s, sizeof s);
   y += w + X(f ? 14 : 12);

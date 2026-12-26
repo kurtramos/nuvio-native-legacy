@@ -5636,6 +5636,7 @@ void ajustes_lm_definir_vinil(int v) {
   if (v < 0 || v >= 16 || valor[AJ_LM_VINIL] == v) return;
   valor[AJ_LM_VINIL] = v; gravar();
 }
+const char *ajustes_lm_vinil_nome(int v) { return i18n(V_LM_VINIL[v < 0 || v > 15 ? 0 : v]); }
 int  ajustes_lm_cores_capa(void) { return valor[AJ_LM_CORES_CAPA] == 0; }
 int  ajustes_lm_autoplay_estilo(void) { return ajFaixa(AJ_LM_AUTOPLAY_ESTILO, 2); }
 void ajustes_lm_definir_autoplay_estilo(int v) {

@@ -319,7 +319,8 @@ static int gd_cab_pagina_ativa(void){
 static int gd_cab_candidato(void){
   if(gd_cab_fundo||sem_foco)return -1;
   if(gv_is(screen)){
-    if(gv_overlay()||gv_side_open||gv_zone!=5)return -1;
+    /* Sports pages move the focus by id only, without the zone. */
+    if(gv_overlay()||gv_side_open||(gv_zone!=5&&!gv_sports()))return -1;
     return (focus>=1100&&focus<=1103)?focus-1100:-1;
   }
   return (nav>=0&&nav<=3)?nav:-1;

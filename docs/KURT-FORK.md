@@ -440,12 +440,25 @@ Whole franchises in the right order: what was watched, what comes next, how long
 
 Settings > LegacyMusic > Design now has three values (`AJ_LM_DESIGN`): V1 Classic (`lmusicaui.c`), V2 Studio (`lmstudio_ui.c`) and **V3 New look** (`lmnovo_ui.c` + `lmnovo_*.inc`). V1 and V2 are unchanged. `src/lmui.h` sends every call from `app.c` to the chosen one.
 
-- **Pages:** Home with a large cover, Explore, Library, My server, Search, artist page, album and playlist pages, See all, Now playing (Cover and Vinyl; Poster, Tape and Hardware open Studio's own player), Lyrics, Queue. Colours come from the cover. TV and sideways phones have the glass pill on top; an upright phone has the mini player and four tabs at the bottom.
+- **Pages:** Home with a large cover, Explore, Library, My server, Search, artist page, album and playlist pages, See all, Now playing (its own eight styles, see the next section), Lyrics, Queue. Colours come from the cover. TV and sideways phones have the glass pill on top; an upright phone has the mini player and four tabs at the bottom.
 - **Three-line lyrics:** the line as sung, how it sounds and what it means, together. Romanize and Translate turn each one on; minus and plus correct the timing.
 - **Stop after this song:** in the menu of any song of the queue (`lmus_parar_depois` in `lmusica.c`). A small square marks it.
 - **Song menu:** hold OK on a TV, the three dots or a long press on a phone: play next, add to queue, go to artist or album, radio, own playlists, like.
 - **Data:** `lmpag.c` reads the public YouTube Music pages (artist, album, search, new albums). `lmcol.c` keeps saved items and up to 20 own playlists per profile in `legacymusic-colecao-p<N>.txt`, carried by LegaSync and Google Drive; what was opened lately stays on the device (`legacymusic-recentes-p<N>.txt`), so opening an album never overwrites newer playlists. Signed addresses of a personal server are never written: a cover is saved as `lib:<song>`.
 - Tests: `tests/lmpag.sh`, `tests/lmcol.sh`, `tests/lmusica_fontes.sh`.
+
+## LegacyMusic V3: its own player, eight styles (branch `merge/2.1`)
+
+Mockups approved 2026-12-27 (private repo, `LegacyMusic player styles/`). V1 and V2 keep their players; only their Audio path page changed.
+
+- **Styles** (`src/lmvisual.h`, saved per profile as `legacymusic-visual-*`): Cover, Vinyl (cover's colour + 16 finishes), Picture disc, Poster, Full photo, Tape, Speaker, Hardware (deck, reel, turntable, boombox). V3 no longer opens Studio's player, so Back never lands on V2.
+- **Files:** `lmnovo_toca.inc` (the page: `deitado` = TV or sideways, `emPe` = upright), `lmnovo_obj.inc` (the things and the room light), `lmnovo_estilo.inc` (chooser with live preview, What to show, Rotate), pictures in `deploy/app/art/lm/` (rendered by us, 1.7 MB). Everything that moves (record, reels, needles, keys) is drawn on top of still pictures.
+- **Honest limits:** the needles and level bars follow the clock, not the sound. The marks on the Full photo time line are decoration.
+- **What to show:** lyrics 3 lines / 1 / off, a second line (meaning or how to read it), full stats, quality label, marks, volume bar, rotate button.
+- **Rotate:** TV: picture left, right, or the whole page turned either way; "Can you read this?" goes back by itself in 15 s. Phone: automatic, upright, sideways (`lmGirarPasso` in `app.c` tells `orientarMusica` in `NuvioActivity.kt`; 0 = the app's own rule, sent when the page is left). Equalizer, keyboard and Audio path are not turned on a turned TV.
+- **Library:** sources (All, USB, This device, My server, YouTube Music, Add-ons) beside the list on a TV, as tiles on a phone; folders; Hi-Res only; the rest is behind "..." on phones.
+- **Audio path** (`src/lmcaminho.c`, all three looks): only what the app knows; the score shows a dash while the output rate is unknown.
+- **Song pill beside the clock** (`src/lmilha.c`): Left from the clock lands on the song, OK or a tap opens Now playing; Right reaches Pause and Stop.
 
 ## Sounds when moving (branch `merge/2.1`)
 

@@ -86,6 +86,7 @@ static int ilha_ok_soltar(void) {
   return armado ? ILHA_OK_SALVOS : ILHA_OK_CONSUMIDO;
 }
 static int senseui_ilha_estado(char *s, size_t n) { (void)s; (void)n; return 0; }
+static int pilulaMusica;
 #include "relogio_ilha.inc"
 
 // Os despachos conservam o caminho real de CH+; aqui so seus donos externos
@@ -118,7 +119,17 @@ static int avisos_evento(const SDL_Event *e) {
   if (e->type != SDL_KEYDOWN || e->key.keysym.scancode != NV_SCANCODE_BLUE) abort();
   avisoN++; return avisoConsome;
 }
+#include "lmilha_paradas.inc"   // the enum of lmilha.h, without its SDL include
+static int pilulaNaTela, pilulaFoco, pilulaAcao, pilulaN;
+static int lmilha_visivel(void) { return pilulaNaTela; }
+static void lmilha_focar(int parada) { pilulaFoco = parada; }
+static void lmilha_acionar(int parada) { pilulaAcao = parada; pilulaN++; }
+static void ilha_musica_focar(int foco) { pilulaMusica = foco; }
 #include "relogio_pedidos.inc"
+static int ltModo; enum { LT_VIDEOS, LT_MUSICA };
+static int lmui_pediu_relogio(void) { return 0; }
+static int legacytubeui_pediu_relogio(void) { return 0; }
+static int jogosui_pediu_relogio(void) { return 0; }
 #include "relogio_app.inc"
 #include "relogio_social.inc"
 
@@ -141,6 +152,7 @@ static void limpar(void) {
   snprintf(item.imdb,sizeof item.imdb,"tt1"); snprintf(item.tipo,sizeof item.tipo,"movie");
   ilhaConsome=avisoConsome=ilhaN=avisoN=salvosN=modalPedido=0;
   cartao=atividade=salvosOrigem=0; retangulo=modalPode=1; ticks+=1000;
+  pilulaNaTela=pilulaFoco=pilulaMusica=pilulaAcao=pilulaN=0;
   relogioQuer=1; relogioFocado=0; modalT=corpoT=0; anelN=0;
 }
 static void focar(void) { if (!relogioFocoPedir(1)) abort(); }
@@ -310,6 +322,33 @@ int main(void) {
   tela=TELA_HOME;
   CHECK(!relogioSemClique(), "fora da Biblioteca o veu antigo dela nao vale");
   bibVeu=0;
+  // The music pill beside the clock: song, Pause, Stop.
+#define APERTA(k) (enviar(SDL_KEYDOWN,k,0,0), enviar(SDL_KEYUP,k,0,0))
+  limpar(); pilulaNaTela=1; focar();
+  CHECK(!relogioFoco.pilula && relogioFocado,"with the pill on screen the clock still comes first");
+  APERTA(SDLK_LEFT);
+  CHECK(relogioFoco.ativo && pilulaFoco==LMILHA_MUSICA && !relogioFocado && pilulaMusica,"LEFT of the clock is the song");
+  APERTA(SDLK_LEFT); CHECK(pilulaFoco==LMILHA_MUSICA,"LEFT on the song stays there");
+  APERTA(SDLK_RIGHT); CHECK(pilulaFoco==LMILHA_PAUSA,"RIGHT: Pause");
+  APERTA(SDLK_RETURN); CHECK(pilulaN==1 && pilulaAcao==LMILHA_PAUSA && relogioFoco.ativo && !salvosN,"OK pauses and keeps the focus");
+  APERTA(SDLK_RIGHT); CHECK(pilulaFoco==LMILHA_PARAR,"RIGHT: Stop");
+  enviar(SDL_KEYDOWN,SDLK_RIGHT,0,0); enviar(SDL_KEYDOWN,SDLK_RIGHT,0,1);
+  CHECK(relogioFoco.ativo && !pilulaFoco && !pilulaMusica && relogioFocado,"RIGHT of Stop is the clock, also when held");
+  enviar(SDL_KEYUP,SDLK_RIGHT,0,0); APERTA(SDLK_LEFT);
+  enviar(SDL_KEYDOWN,SDLK_RETURN,0,0); CHECK(pilulaN==1,"OK waits for the release");
+  enviar(SDL_KEYUP,SDLK_RETURN,0,0);
+  CHECK(pilulaN==2 && pilulaAcao==LMILHA_MUSICA && !relogioFoco.ativo && !pilulaFoco,"OK on the song opens and lets the focus go");
+  limpar(); pilulaNaTela=1; focar(); enviar(SDL_KEYDOWN,SDLK_RETURN,0,0); APERTA(SDLK_LEFT); enviar(SDL_KEYUP,SDLK_RETURN,0,0);
+  CHECK(!pilulaN && !salvosN,"OK pressed on the clock does nothing when released on the pill");
+  limpar(); pilulaNaTela=1; state_ajustes_relogio_ligado=0; focar();
+  CHECK(pilulaFoco==LMILHA_MUSICA && !relogioFocado,"clock off: the pill gets the focus");
+  APERTA(SDLK_RIGHT); APERTA(SDLK_RIGHT); APERTA(SDLK_RIGHT);
+  CHECK(relogioFoco.ativo && pilulaFoco==LMILHA_PARAR,"clock off: RIGHT ends on Stop");
+  CHECK(enviar(SDL_KEYDOWN,SDLK_DOWN,0,0) && enviar(SDL_KEYUP,SDLK_DOWN,0,0) && !relogioFoco.ativo && !pilulaFoco && !pilulaMusica,"Down goes back to the page");
+  limpar(); pilulaNaTela=1; focar(); APERTA(SDLK_LEFT); pilulaNaTela=0; relogioFocoValidar();
+  CHECK(!relogioFoco.ativo && !pilulaFoco,"the music ended: the page has the focus again");
+  limpar(); focar(); APERTA(SDLK_LEFT);
+  CHECK(!relogioFoco.ativo,"no pill: LEFT of the clock goes back to the page, as before");
   printf("relogio_foco: %d checks passed\n",checks);
   return 0;
 }

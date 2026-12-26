@@ -608,10 +608,17 @@ static int automaticaExcluida(int indice) {
   return resultado;
 }
 int stream_automatico_excluida(int indice) { return automaticaExcluida(indice); }
+static char nomeFolha[160];
+// The entry's NAME is a notice or an advert of the add-on. An advert word that is part of the
+// title being watched (the film "Upgrade") is not one.
+static int nomeDeAviso(const Stream *s) {
+  int r = naovideo_nome(s->rotulo, s->descricao, s->altura, s->tamanhoMB);
+  return r == 2 && (nv_res_tem(nomeFolha, "upgrade") || nv_res_tem(nomeFolha, "sale")) ? 0 : r != 0;
+}
 static int ehInformativa(const Stream *s) {
   // `naoVideo`: a sonda ja viu a URL responder pagina; o nome (naovideo_nome)
   // pega a linha de aviso antes de qualquer pedido.
-  return s->naoVideo || naovideo_nome(s->rotulo, s->descricao, s->altura, s->tamanhoMB);
+  return s->naoVideo || nomeDeAviso(s);
 }
 void stream_filtro_dados(const Stream *s, FonteFiltroDados *dados) {
   if (!dados) return;
@@ -1300,6 +1307,7 @@ void stream_lista_acrescentar(const Stream *l, int qtd, int ordemAddon) {
   if (aberta && grupo == 1 && n > 0) {
     linhaAntes = foco;
     focoIdx = filtrado(foco);
+    if (linhaAntes == 0 && focoIdx >= 0 && nomeDeAviso(&lista[focoIdx])) focoIdx = -1;   // see montar()
     if (focoIdx < 0) linhaAntes = -1;
   }
   pthread_mutex_lock(&verTrava);
@@ -3825,7 +3833,8 @@ int stream_play_candidata(void) {
   nf = filaDoPlay(1, pref, fila, &livres);
   pthread_mutex_unlock(&verTrava);
   candidata = nf > 0 ? fila[0] : -1;
-  candidataLembrada = candidata >= 0 && candidata == minha;
+  // fontepref_escolher also answers with what auto-play used before: that is nobody's choice.
+  candidataLembrada = candidata >= 0 && candidata == minha && fontepref_escolher_manual(alvoLista) == minha;
   versao = folhaDadosVersao; memoria = fontepref_revisao(); valida = nf >= 0;
   return candidata;
 }
@@ -7211,10 +7220,23 @@ static const char *arquivoFolha(const Stream *s, float aw) {
 // A fonte que o automatico tocaria ganha o selo "Melhor para esta TV" ao
 // lado do titulo (melhorDaFolha), e nao mais uma linha "Escolha automatica".
 static int melhorFolha = -1;   // stream_automatico() do quadro, posto antes de montar()
+// "Your previous choice" only after a PERSON picked it: `preferida` can also be the source
+// auto-play used last time (fontepref_escolher), which nobody chose.
+static int escolhaDaPessoa(int i) {
+  static unsigned rev, ger;
+  static int visto = -2, total, manual;
+  if (i < 0 || i != preferida || !alvoLista[0]) return 0;
+  if (visto != preferida || rev != fontepref_revisao() || ger != listaGeracao || total != n) {
+    visto = preferida; ger = listaGeracao; total = n;
+    manual = fontepref_escolher_manual(alvoLista) >= 0;
+    rev = fontepref_revisao();
+  }
+  return manual;
+}
 static int temMarca(int i, int automatica) {
   (void)automatica;
   // StreamFit (F03): a measured-heavy source carries its reason on the mark line.
-  return i >= 0 && (i == atual || i == preferida || (i == melhorFolha && nFiltrados() > 1) ||
+  return i >= 0 && (i == atual || escolhaDaPessoa(i) || (i == melhorFolha && nFiltrados() > 1) ||
                     audioext_marcada(lista[i].url) ||
                     fitPesada(i) || lista[i].foraCache || (!canalFolha && stream_vod_falhou_ha(i) >= 0));
 }
@@ -7230,7 +7252,7 @@ static float linhaTextoLarg(void) {
 static float alturaLinha(int i, int automatica, float abertura) {
   int mark=temMarca(i,automatica);
   if (modoVodCompacto()) return VOD_LINHA_H + (mark ? VOD_MARCA_H : 0.0f);
-  if(folhaDesktop() && i!=atual && i!=preferida && !fitPesada(i) && !lista[i].foraCache && stream_vod_falhou_ha(i)<0) mark=0;
+  if(folhaDesktop() && i!=atual && !escolhaDaPessoa(i) && !fitPesada(i) && !lista[i].foraCache && stream_vod_falhou_ha(i)<0) mark=0;
   float h = (folhaDesktop() ? 154.0f : FOLHA_LINHA_H) + (mark ? FOLHA_MARCA_H : 0);
   if (ajustes_fonte_texto_addon()) {
     float w = linhaTextoLarg();
@@ -7242,7 +7264,7 @@ static float alturaLinha(int i, int automatica, float abertura) {
     ESCALA_FIM();
     float top = fmaxf(titulo + 8, 72);
     if (folhaDesktop()) {
-      float desktopMark = (mark && (i==atual || i==preferida || fitPesada(i) || s->foraCache || stream_vod_falhou_ha(i)>=0))
+      float desktopMark = (mark && (i==atual || escolhaDaPessoa(i) || fitPesada(i) || s->foraCache || stream_vod_falhou_ha(i)>=0))
                         ? FOLHA_MARCA_H : 0;
       h = 54 + desktopMark + top + full + FOLHA_ADDON_SELOS + 24 +
           (abertura > 0 ? FOLHA_FIT_H * fitLinhas(i) * abertura : 0);
@@ -7306,6 +7328,23 @@ static float medirDicaTorrents(void) {
       FOLHA_W-FOLHA_PAD_E-FOLHA_PAD_D-2*FOLHA_TXT,28,0,0);
   return dicaTorrentsAltura;
 }
+// ADVERTS AND NOTICES LAST, ALWAYS (nomeDeAviso): "Premium Upgrade" came above the real links
+// while the add-ons were still answering. By index, read once per list; the name does not change.
+static int avisoNoFim(int i) {
+  static signed char *marca;
+  static int nMarca, cap;
+  static unsigned ger;
+  static char nome[sizeof nomeFolha];
+  if (i < 0 || i >= n || ehServidor(&lista[i])) return 0;
+  if (ger != listaGeracao || strcmp(nome, nomeFolha)) { ger = listaGeracao; nMarca = 0; memcpy(nome, nomeFolha, sizeof nome); }
+  if (i >= cap) {
+    signed char *m = realloc(marca, (size_t)n + 64);
+    if (!m) return 0;
+    marca = m; cap = n + 64;
+  }
+  for (; nMarca <= i; nMarca++) marca[nMarca] = (signed char)nomeDeAviso(&lista[nMarca]);
+  return marca[i];
+}
 static void montarBase(int automatica) {
   float y;
   int g, i, k, m = -1, nt;
@@ -7346,9 +7385,10 @@ static void montarBase(int automatica) {
     memset(secN, 0, sizeof secN);
     nOrdem = 0;
     if (saved >= 0) porLinha(saved, &y, automatica);
-    for (int fora = 0; fora < (ordemDoAddon() ? 1 : 2); fora++) for (k = 0; k < n; k++) {
+    for (int fora = 0; fora < 3; fora++) for (k = 0; k < n; k++) {   // 0 in order, 1 not cached, 2 adverts
       i = ORD(k);
-      if (i == saved || !passaFiltro(i) || (!ordemDoAddon() && !!lista[i].foraCache != fora)) continue;
+      if (i == saved || !passaFiltro(i) ||
+          (avisoNoFim(i) ? 2 : !ordemDoAddon() && lista[i].foraCache ? 1 : 0) != fora) continue;
       (void)grupoRes(&lista[i]);
       porLinha(i, &y, automatica);
     }
@@ -7424,7 +7464,7 @@ static void montarBase(int automatica) {
     // addon (#221) e o empate de tamanho fica com a ordem do addon.
     for (k = 0; k < n; k++) {
       i = ORD(k);
-      if (i != m && !ehServidor(&lista[i]) && !lista[i].foraCache && passaFiltro(i) && grupoRes(&lista[i]) == g) grupoTmp[nt++] = i;
+      if (i != m && !ehServidor(&lista[i]) && !lista[i].foraCache && passaFiltro(i) && !avisoNoFim(i) && grupoRes(&lista[i]) == g) grupoTmp[nt++] = i;
     }
     // Insercao estavel: em tamanho igual vale a ordem do addon.
     for (k = g == mGrupo ? 2 : 1; k < nt; k++) {
@@ -7441,7 +7481,11 @@ static void montarBase(int automatica) {
     // secao do grupo as abriga, na ordem do addon.
     for (k = 0; k < n; k++) {
       i = ORD(k);
-      if (i != m && !ehServidor(&lista[i]) && lista[i].foraCache && passaFiltro(i) && grupoRes(&lista[i]) == g) grupoTmp[nt++] = i;
+      if (i != m && !ehServidor(&lista[i]) && lista[i].foraCache && passaFiltro(i) && !avisoNoFim(i) && grupoRes(&lista[i]) == g) grupoTmp[nt++] = i;
+    }
+    if (g == FOLHA_GRUPOS - 1) for (k = 0; k < n; k++) {
+      i = ORD(k);
+      if (i != m && passaFiltro(i) && avisoNoFim(i)) grupoTmp[nt++] = i;
     }
     if (!nt) continue;
     if (nOrdem) y += FOLHA_SEC_GAP;
@@ -7727,6 +7771,8 @@ static void montar(int automatica) {
   montarCache(automatica);
   if (alvo >= 0) {
     int r = linhaDe(alvo);
+    // The first row was an advert because nothing else had come: the focus takes the real link.
+    if (r > 0 && grupo == 1 && foco == 0 && focoFixo < 0 && avisoNoFim(alvo)) return;
     if (r >= 0) foco = r;
   }
 }
@@ -8145,7 +8191,7 @@ static void detMontarTransparencia(int idx, const Stream *s) {
   if (s) {
     if (idx >= 0 && idx == atual)
       detAnexarTexto(detPorque, sizeof detPorque, i18n("Em reprodução agora."));
-    else if (idx >= 0 && idx == preferida)
+    else if (escolhaDaPessoa(idx))
       detAnexarTexto(detPorque, sizeof detPorque, i18n("Sua escolha anterior para este título."));
     else if (ehServidor(s))
       detAnexarTexto(detPorque, sizeof detPorque, i18n("Servidor pessoal local (priorizado antes dos add-ons)."));
@@ -10770,10 +10816,10 @@ static const VodTexto *vodTexto(int i) {
   v->m[0] = 0; v->ponto = 1; v->cor = VOD_COR_ACENTO;
   if (v->temM) {
     char *m = v->m;
-    const int livre = i != atual && i != preferida;
+    const int livre = i != atual && !escolhaDaPessoa(i);
 #define VOD_MARCA(txt) do { size_t u_ = strlen(m); snprintf(m + u_, sizeof v->m - u_, "%s%s", u_ ? " · " : "", i18n(txt)); } while (0)
     if (i == atual) { VOD_MARCA("Reproduzindo agora"); v->ponto = 0; }
-    else if (i == preferida) VOD_MARCA("Sua escolha anterior");
+    else if (escolhaDaPessoa(i)) VOD_MARCA("Sua escolha anterior");
     if (i == melhorFolha && nOrdem > 1) VOD_MARCA(k.pesada ? "Escolha automática" : "Melhor para esta TV");
     if (k.pesada) {
       VOD_MARCA("Acima da conexão");
@@ -11489,7 +11535,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
         float w=caixaAlta("Reproduzindo agora",mr,mg,mb,tx,cy,anim);
         desenharAudioBars(tx+w+12,cy+1,14,anim,agora);
         mx=tx+w+12+FOLHA_AUDIO_N*(FOLHA_AUDIO_BAR*.5f+FOLHA_AUDIO_GAP*.6f)+18;
-      } else if(i==preferida){
+      } else if(escolhaDaPessoa(i)){
         const char *rot = i == automatica ? "Sua escolha anterior · automática" : "Sua escolha anterior";
         gfx_cor((GfxRect){tx,cy+5,7,7},.5f,dr,dg,db,anim);
         mx=tx+16+caixaAlta(rot,mr,mg,mb,tx+16,cy,anim)+18;

@@ -144,6 +144,7 @@ static int cbTem(int s) {
   return 0;
 }
 static int cbVoltaSecPendente = -2;
+static void cbVoltarHero(void);
 static int cbPosSecao(int sec) {
   int pos;
   for (pos = 1; pos <= cbN; pos++) if (cbLista[pos] == sec) return pos;
@@ -160,6 +161,12 @@ static void cbMontar(void) {
   if (cur >= 0) {
     int achou = 0;
     for (s = 1; s <= cbN; s++) if (cbLista[s] == cur) { cbAt = s; achou = 1; break; }
+    if (!achou && nivel && cur == CB_PROG) {
+      // Watched to the end: Progress is gone; the hero's Play, never the Ratings that took its place.
+      cbVoltarHero(); cbDe = -1;
+    } else if (!achou && nivel && cur == CB_EPI && cbVoltaSecPendente < 0) {
+      cbVoltaSecPendente = CB_EPI;   // the catalogue was rebuilt: back to the episodes when they return
+    }
     if (!achou && cbAt > cbN) cbAt = cbN;
   }
   if (cbVoltaSecPendente >= 0) {
@@ -874,6 +881,7 @@ static int cbEpPct(const CatEp *e) {
 }
 static void cbEpSincronizar(void) {
   int n = epVisiveis();
+  if (n <= 0 && cbEpCol >= 0) return;   // the list is empty for a few frames after a rebuild: keep the episode
   if (cbEpCol < 0 || cbEpCol >= n) {
     cbEpCol = foco.colunaLembrada[SEC_EPISODIOS];
     if (cbEpCol < 0 || cbEpCol >= n) cbEpCol = 0;
@@ -2805,7 +2813,7 @@ static void cbTrPasso(void) {
   int tocando;
   cbTrTempo += cbDt;
   if (cbTrDono && !trailer_aberto()) { cbTrDono = 0; cbTrUrl[0] = 0; cbTrTentou = 1; }
-  if (!cbTrDono && !cbTrTentou && cbTrTempo >= CB_TR_ESPERA && !anim_politica_reduzida && ajustes_trailer_auto()) {
+  if (!cbTrDono && !cbTrTentou && cbTrTempo >= CB_TR_ESPERA && !sobMenu && !anim_politica_reduzida && ajustes_trailer_auto()) {
     int q;
     const char *u = cbTrFonte(cbTrFoco, &q);
     cbTrTentou = 1;

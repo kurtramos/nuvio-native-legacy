@@ -192,8 +192,18 @@ class NuvioActivity : SDLActivity() {
         }
     }
 
+    // LegacyMusic may turn a phone or a tablet (src/app.c lmGirarPasso): 0 the
+    // rule of the app, 1 as the person holds it, 2 upright, 3 sideways.
+    @Volatile private var orientacaoMusica = 0
+    fun orientarMusica(modo: Int) {
+        orientacaoMusica = modo.coerceIn(0, 3)
+        runOnUiThread { aplicarOrientacaoTouch() }
+    }
+
     private fun aplicarOrientacaoTouch() {
-        val orientacao = when (InterfaceMode.orientation(interfaceMobile)) {
+        val orientacao = if (interfaceMobile && orientacaoMusica == 1) ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        else if (interfaceMobile && orientacaoMusica == 2) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        else when (InterfaceMode.orientation(interfaceMobile)) {
             InterfaceMode.Orientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             InterfaceMode.Orientation.SENSOR_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }

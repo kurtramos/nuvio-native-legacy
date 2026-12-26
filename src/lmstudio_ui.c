@@ -23,6 +23,8 @@
 #include "legacytube.h"
 #include "lmaddon.h"
 #include "lmaddontela.h"
+#include "lmcaminho.h"
+#include "lmilha.h"
 #include "lmletra.h"
 #include "lmusica.h"
 #include "ltbib.h"
@@ -159,7 +161,6 @@ static int maisFoco = 0;        // 0 Equalizador, 1 Repetir, 2 Reproducao automa
                                 // 4 Caminho do audio, 5 Aleatorio, 6 Fila, 7 Compartilhar
 static int deModal = 0;         // "Tocar de" (lmstudio_tocarde.inc)
 static float deScroll = 0.0f, deMaxScroll = 0.0f, buscaScroll = 0.0f, buscaMaxScroll = 0.0f;
-static int caminhoModal = 0;    // Studio 2: o painel Caminho do audio (lmstudio_hw.inc)
 // Hardware: a gaveta de metal (0 fechada, 1 Fila, 2 Letras), quanto ja saiu
 // (0..1, animado em hwPasso) e a rolagem da fila dentro dela.
 static int hwGaveta = 0;
@@ -175,7 +176,6 @@ static int buscaAtiva = 0;
 static char buscaTxt[160];
 static char srvUrlBuf[256], srvUserBuf[96], srvPassBuf[96], srvNomeBuf[96];
 static int sair = 0, pediuRelogio = 0;
-static int camLerPedido = 0;    // reler o Caminho do audio no proximo passo (menu "..." abriu)
 
 // --- Animacoes e paleta extraida da capa -----------------------------------------
 static float vinilAng = 0.0f;
@@ -184,6 +184,9 @@ static float vinilSlide = 1.0f;
 static float vizFase = 0.0f;
 static LmsPaleta palAtual = { {0.49f, 0.90f, 0.72f}, {0.16f, 0.56f, 0.44f}, {0.03f, 0.08f, 0.07f} };
 static char palId[64];
+// The audio path page (lmcaminho.h) in the colours of the cover.
+static void caminhoCores(void) { lmcaminho_cores(palAtual.brilho, palAtual.fundo, palAtual.acento); }
+static void caminhoAbrir(void) { caminhoCores(); lmcaminho_abrir(2); }
 static char lastCapaUrl[512];
 
 // --- Textura de fundo pre-desfocada em cache (reconstroi apos perda de contexto GL) ---
@@ -604,7 +607,7 @@ static void irParaAba(int nova) {
   filaReordenando = 0;
   lyricsSheet = 0;
   maisModal = 0;
-  caminhoModal = 0;
+  lmcaminho_fechar();
   deModal = 0;
   hwGaveta = 0; hwGavetaT = 0.0f;
   if (aba == ST_BIBLIOTECA) {
@@ -758,7 +761,7 @@ static void ptCtrl(int ac, int b) {
     lmstudio_lib_offset_definir(cur.id, off);
   }
   else if (ac == 14) filaReordenando = !filaReordenando;
-  else if (ac == 15) { maisModal = 1; maisFoco = 0; camLerPedido = 1; }
+  else if (ac == 15) { maisModal = 1; maisFoco = 0; }
   else if (ac == 16) ajustes_lm_definir_radio_fim(!ajustes_lm_radio_fim());
   else if (ac == 17) lmus_parar();   // a tecla Parar do Hardware
 }
@@ -786,7 +789,7 @@ static void ptLetraSeek(int ms, int b) {
   if (alvoSeg < 0.0) alvoSeg = 0.0;
   lmus_buscar(alvoSeg);
 }
-static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; caminhoModal = 0; deModal = 0; }
+static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; lmcaminho_fechar(); deModal = 0; }
 static void ptSyncYt(int a, int b) {
   (void)a; (void)b;
   if (ytconta_ligada()) {
@@ -3091,7 +3094,7 @@ static void ptMais(int i, int b) {
     case 1: lmus_repetir_ciclar(); break;
     case 2: ajustes_lm_definir_radio_fim(!ajustes_lm_radio_fim()); break;
     case 3: estiloProx(); break;
-    case 4: maisModal = 0; caminhoLer(); caminhoModal = 1; break;
+    case 4: maisModal = 0; caminhoAbrir(); break;
     case 5: lmus_aleatorio_alternar(); break;
     case 6: maisModal = 0; irParaAba(ST_FILA); break;
     case 8: maisModal = 0; deAbrir(); break;
@@ -3120,7 +3123,7 @@ static void desenharMaisModal(float W, float H) {
   else if (lmus_fonte()[0]) lmaddon_nome_de(lmus_fonte(), de, sizeof de);
   const char *val[MAIS_N] = { eq && eq->ligado ? i18n(someq_preset_nome(eq->preset)) : i18n("Desligado"), NULL,
                               ajustes_lm_radio_fim() ? i18n("Ligado") : i18n("Desligado"), estilo,
-                              cam.ok ? caminhoVeredito() : NULL,
+                              lmcaminho_veredito()[0] ? lmcaminho_veredito() : NULL,
                               lmus_aleatorio() ? i18n("Ligado") : i18n("Desligado"), NULL, NULL, de[0] ? de : NULL };
   int ativo[MAIS_N] = { 0, rep != LM_REP_NAO, ajustes_lm_radio_fim(), 0, 0, lmus_aleatorio(), 0, 0, 0 };
   int lin[MAIS_N], nLin = maisLinhas(lin);
@@ -3195,7 +3198,8 @@ void lmstudio_ui_abrir(void) {
   lmstudio_lib_atualizar_servidor(0);
   aba = ST_INICIO; abaAnterior = ST_INICIO;
   zona = ST_Z_CONTEUDO; focoIdx = 0; focoMudou = 0;
-  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; caminhoModal = 0; deModal = 0; buscaAtiva = 0;
+  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; lmcaminho_fechar(); deModal = 0; buscaAtiva = 0;
+  if (lmilha_pediu_tocando()) irParaAba(ST_TOCANDO);   // it came from the song beside the clock
 }
 
 int lmstudio_ui_quer_sair(void) { int r = sair; sair = 0; return r; }
@@ -3241,7 +3245,7 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
 
   hwPasso(dt, lmus_estado() == LM_TOCANDO);
   if (aba == ST_TOCANDO && ajustes_lm_skin() == 4) hwSomTalvezPreparar();
-  if (camLerPedido || (caminhoModal && (Uint32)(agora - camLido) > 2000u)) { camLerPedido = 0; caminhoLer(); }
+  if (lmcaminho_aberto()) { caminhoCores(); lmcaminho_atualizar(dt, agora); }
   lmus_salvar_passo();
   if (tem) {
     atualizarPaleta(&cur);
@@ -3275,6 +3279,7 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   if (eqtela_aberta()) { eqtela_evento(e); return; }
   if (teclado_aberto()) { teclado_evento(e); return; }
   if (!e) return;
+  if (lmcaminho_aberto()) { lmcaminho_evento(e); return; }
 
   if (e->type == SDL_MOUSEWHEEL) {
     float d = -e->wheel.y * 90.0f / lmEsc();
@@ -3309,7 +3314,6 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   if (nv_tecla_voltar(e)) {
     if (shareModal) { shareModal = 0; return; }
     if (deModal) { deModal = 0; return; }
-    if (caminhoModal) { caminhoModal = 0; return; }
     if (maisModal) { maisModal = 0; return; }
     if (srvModal) { srvModal = 0; return; }
     if (contaModal) { contaModal = 0; return; }
@@ -3324,7 +3328,6 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   }
 
   if (shareModal) { if (k == SDLK_RETURN || k == SDLK_KP_ENTER) shareModal = 0; return; }
-  if (caminhoModal) { if (k == SDLK_RETURN || k == SDLK_KP_ENTER) caminhoModal = 0; return; }
   if (deModal) { deTecla(k); return; }
   if (maisModal) {
     if (k == SDLK_UP && maisFoco > 0) maisFoco--;
@@ -3582,13 +3585,12 @@ static void desenharJanelas(float W, float H) {
   if (srvModal) desenharSrvModal(W, H);
   if (maisModal) desenharMaisModal(W, H);
   if (deModal) desenharTocarDe(W, H);
-  if (caminhoModal) desenharCaminhoModal(W, H);
   if (shareModal) desenharShareModal(W, H);
   if (contaModal) desenharContaModal(W, H);
 }
 
 void lmstudio_ui_desenhar(Uint32 agora) {
-  (void)agora;
+  if (lmcaminho_aberto()) { lmcaminho_desenhar(agora); return; }   // it covers the screen
   float esc = lmEsc(), escAnt = gfx_escala();
   gfx_escala_sair(esc);
   float W = ST_W, H = ST_H;
@@ -3624,11 +3626,11 @@ void lmstudio_ui_desenhar(Uint32 agora) {
 static int sobreQual, sobreFila;
 void lmstudio_ui_sobre_abrir(int q) {
   sobreQual = q; sobreFila = 0;
-  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; caminhoModal = 0; deModal = 0; buscaAtiva = 0;
+  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; lmcaminho_fechar(); deModal = 0; buscaAtiva = 0;
   abaAnterior = ST_INICIO;
   if (q == LMS_S_TOCANDO) { aba = ST_INICIO; irParaAba(ST_TOCANDO); return; }
   aba = ST_INICIO; zona = ST_Z_CONTEUDO;
-  if (q == LMS_S_CAMINHO) { caminhoLer(); caminhoModal = 1; }
+  if (q == LMS_S_CAMINHO) caminhoAbrir();
   else if (q == LMS_S_TOCAR_DE) deAbrir();
   else if (q == LMS_S_CARTAO) shareModal = 1;
   else if (q == LMS_S_SERVIDOR) ptSrvModal(0, 0);
@@ -3639,7 +3641,7 @@ int lmstudio_ui_sobre(void) {
   if (sobreQual == LMS_S_TOCANDO) {
     if (aba == ST_TOCANDO && ajustes_lm_skin() >= 2) return sobreQual;
     sobreFila = aba == ST_FILA;
-  } else if (srvModal || deModal || caminhoModal || shareModal || contaModal) return sobreQual;
+  } else if (srvModal || deModal || lmcaminho_aberto() || shareModal || contaModal) return sobreQual;
   sobreQual = LMS_S_NADA; aba = ST_INICIO;
   return sobreQual;
 }
@@ -3647,7 +3649,7 @@ int lmstudio_ui_sobre_quis_fila(void) { int r = sobreFila; sobreFila = 0; return
 int lmstudio_ui_da_para_tocar_de(void) { LtItem cur; return lmus_atual(&cur) && dePode(&cur); }
 void lmstudio_ui_sobre_desenhar(Uint32 agora) {
   float ant;
-  if (sobreQual == LMS_S_TOCANDO) { lmstudio_ui_desenhar(agora); return; }
+  if (sobreQual == LMS_S_TOCANDO || lmcaminho_aberto()) { lmstudio_ui_desenhar(agora); return; }
   ant = gfx_escala();
   gfx_escala_sair(lmEsc());
   ponteiro_rolagem(stRolar);
@@ -3655,3 +3657,4 @@ void lmstudio_ui_sobre_desenhar(Uint32 agora) {
   if (teclado_aberto()) teclado_desenhar(agora);
   gfx_escala_sair(ant);
 }
+void lmstudio_ui_som_tecla(int i) { if (ajustes_lm_skin() == 4 || ajustes_lm_design() == 2) hwSomTecla(i, 1); }

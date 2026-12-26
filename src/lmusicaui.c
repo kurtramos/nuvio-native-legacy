@@ -57,7 +57,9 @@
 // controle valem em qualquer lugar daqui. TOQUE/PONTEIRO: tocar foca e ativa,
 // arrastar rola a pagina, as fileiras e a letra.
 #include "lmusicaui.h"
+#include "lmcaminho.h"
 #include "lmcapa.h"
+#include "lmilha.h"
 #include "lmusica.h"
 #include "lmletra.h"
 #include "lmanim.h"
@@ -124,7 +126,7 @@ enum { ABA_INICIO, ABA_ALTA, ABA_HUMORES, ABA_BIB, N_ABAS };
 enum { S_LINHAS, S_RANK, S_CARTOES, S_HUMORES, S_DESTAQUES };
 enum { Z_TOPO, Z_CONT, Z_MINI };
 enum { NP_PROG, NP_TRANSP, NP_ACOES, NP_FILA, NP_LETRA };
-enum { AC_TOCAR, AC_A_SEGUIR, AC_RADIO, AC_SALVAR, AC_SEGUIR, AC_EQ, AC_TIRAR_HIST, AC_N };
+enum { AC_TOCAR, AC_A_SEGUIR, AC_RADIO, AC_SALVAR, AC_SEGUIR, AC_EQ, AC_CAMINHO, AC_TIRAR_HIST, AC_N };
 // Os cartoes de "Escolhas para voce": o que o OK faz.
 enum { D_SELECAO, D_MIX, D_LISTA, D_MUSICA };
 enum { NIV_CHEIO, NIV_LEVE, NIV_BAIXO };
@@ -572,9 +574,11 @@ static void irAba(int a) {
 // (aba, foco, rolagem), sem o recomeco de _abrir (app.c, voltarDosAjustes).
 void lmusicaui_retomar(void) { sair = pediuRelogio = digitando = 0; }
 
+static void abrirTocando(void);
 void lmusicaui_abrir(void) {
   sair = pediuRelogio = digitando = 0;
   eqtela_fechar();
+  lmcaminho_fechar();
   aba = ABA_INICIO; zona = Z_TOPO; cursorTopo = 0; fSec = 0; rolY = 0.0f;
   consulta[0] = 0; proximaCopia = 0; menuAberto = 0; tocandoAberto = 0; humor = -1;
   for (int i = 0; i < MAX_SEC; i++) { secs[i].f = 0; secs[i].rolX = 0.0f; secs[i].titulo[0] = 0; }
@@ -590,6 +594,7 @@ void lmusicaui_abrir(void) {
   garantirKiosk(SDL_GetTicks(), 0);
   pedirPicks();
   ytconta_garantir(0);   // a conta do YouTube (se ligada): no maximo a cada 30 min
+  if (lmilha_pediu_tocando()) abrirTocando();   // it came from the song beside the clock
 }
 int lmusicaui_quer_sair(void) { int s = sair; sair = 0; return s; }   // como a Agenda: lido, consumido
 int lmusicaui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
@@ -714,7 +719,7 @@ static int abrirMenu(const LtItem *it) {
   { LtItem cur;   // Studio 2: no Tocando agora, a musica atual abre com o Equalizador primeiro
     int ehAtual = tocandoAberto && lmus_atual(&cur) && !strcmp(cur.id, it->id);
 #ifdef NV_ANDROID
-    if (ehAtual) menuAcoes[menuN++] = AC_EQ;
+    if (ehAtual) { menuAcoes[menuN++] = AC_EQ; menuAcoes[menuN++] = AC_CAMINHO; }
 #else
     (void)ehAtual;
 #endif
@@ -744,6 +749,7 @@ static const char *rotuloAcao(int ac) {
       snprintf(eqRot, sizeof eqRot, "%s · %s", i18n("Equalizador"),
                e && e->ligado ? i18n(someq_preset_nome(e->preset)) : i18n("Desligado"));
       return eqRot; }
+    case AC_CAMINHO: return i18n("Caminho do áudio");
     default: return i18n("Tirar do histórico");
   }
 }
@@ -755,6 +761,7 @@ static const char *iconeAcao(int ac) {
     case AC_SALVAR: return "aj_heart";
     case AC_SEGUIR: return lmpv_segue(&menuItem) ? "aj_user" : "aj_user-plus";
     case AC_EQ: return "aj_audio-lines";
+    case AC_CAMINHO: return "aj_activity";
     default: return "aj_trash";
   }
 }
@@ -778,6 +785,7 @@ static void executar(int ac) {
       if (segue) lmpv_pedir();
       break; }
     case AC_EQ: menuAberto = 0; eqtela_abrir(); break;
+    case AC_CAMINHO: menuAberto = 0; lmcaminho_abrir(1); break;
     default:
       menuAberto = 0;
       ltbib_hist_remover(legacytube_bib(), menuItem.id);
@@ -1022,6 +1030,7 @@ void lmusicaui_evento(const SDL_Event *e) {
   SDL_Keycode k;
   pediuRelogio = 0;
   if (eqtela_aberta()) { eqtela_evento(e); return; }   // o Equalizador por cima (menu da musica)
+  if (lmcaminho_aberto()) { lmcaminho_evento(e); return; }
   if (teclado_aberto()) { teclado_evento(e); return; }
   // Seta do controle: a rolagem volta a seguir o foco.
   if (e->type == SDL_KEYDOWN && !ponteiro_toque() && e->key.keysym.sym != SDLK_RETURN && e->key.keysym.sym != SDLK_KP_ENTER)
@@ -1275,6 +1284,7 @@ static float pesoFoco(int chave) {
 void lmusicaui_atualizar(float dt, Uint32 agora) {
   int niv = nivel();
   if (lmus_salvar_passo()) proximaCopia = 0;
+  lmcaminho_atualizar(dt, agora);
   if (teclado_aberto()) teclado_atualizar(dt, agora);
   if (digitando && !teclado_aberto()) {
     digitando = 0;
@@ -1904,7 +1914,7 @@ static void desenharMini(void) {
 }
 
 static void desenharMenu(void) {
-  float w = fminf(600.0f, NV_TELA_W - 48.0f), lh = 64.0f, h = 108.0f + lh * (float)menuN;
+  float w = fminf(600.0f, NV_TELA_W - 48.0f), lh = fminf(64.0f, (NV_TELA_H - 132.0f) / (float)menuN), h = 108.0f + lh * (float)menuN;
   GfxRect r = { retrato() ? (NV_TELA_W - w) * 0.5f : NV_TELA_W - MARGEM_D - w, (NV_TELA_H - h) * 0.5f, w, h };
   char art[100];
   TxtLinha tt, tc;
@@ -2187,6 +2197,7 @@ static void lmDesenharContaModal(void) {
 void lmusicaui_desenhar(Uint32 agora) {
   float escAnt;
   agoraDes = agora;
+  if (lmcaminho_aberto()) { lmcaminho_desenhar(agora); return; }   // it covers the screen
   // O fundo, em tela cheia real (antes da escala da tela).
   if (!fundoMusica(tocandoAberto)) {
     if (tocandoAberto) gfx_cor((GfxRect){ 0, 0, NV_LAYOUT_REAL_W, NV_LAYOUT_REAL_H }, 0,

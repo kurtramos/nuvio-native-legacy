@@ -63,8 +63,8 @@ static void folhaDesktopLinha(const Stream *s,int i,GfxRect r,int sel,float a,Ui
   }
   txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,provider,164,165,168,255,r.w-80-sz.w-infoPad),x,r.y+16,a);
   float cy=r.y+54;
-  if(temMarca(i,automaticaDaFolha()) && (i==atual || i==preferida || fitPesada(i) || s->foraCache || stream_vod_falhou_ha(i)>=0)) {
-    const char *mark=i==atual?"Reproduzindo agora":i==preferida?"Sua escolha anterior":fitPesada(i)?"Acima da conexão":s->foraCache?"Fora do cache":"Indisponível";
+  if(temMarca(i,automaticaDaFolha()) && (i==atual || escolhaDaPessoa(i) || fitPesada(i) || s->foraCache || stream_vod_falhou_ha(i)>=0)) {
+    const char *mark=i==atual?"Reproduzindo agora":escolhaDaPessoa(i)?"Sua escolha anterior":fitPesada(i)?"Acima da conexão":s->foraCache?"Fora do cache":"Indisponível";
     plrui_kicker(mark,x,cy,198,195,188,a);cy+=FOLHA_MARCA_H;
   }
   tituloConteudo(s,title,sizeof title,ep,sizeof ep);

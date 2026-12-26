@@ -44,6 +44,7 @@ float gfx_escala_txt_entrar(void) { float a = escAtiva; escAtiva = escTxt; retur
 float gfx_escala_tela_txt(void) { return escAtiva == escTxt ? escTxt : 1.0f; }
 void gfx_escala_sair(float anterior) { escAtiva = anterior; }
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) { (void)r; (void)raio; (void)cr; (void)cg; (void)cb; (void)ca; }
+void gfx_anel_fora(GfxRect r, float raio, float f, float e, float cr, float cg, float cb, float ca) { (void)f; gfx_anel(r, raio, e, cr, cg, cb, ca); }
 void gfx_anel(GfxRect r, float raio, float e, float cr, float cg, float cb, float ca) { (void)r; (void)raio; (void)e; (void)cr; (void)cg; (void)cb; (void)ca; }
 void gfx_vidro_material(GfxRect r, float raio, float dens, float a) { (void)r; (void)raio; (void)dens; (void)a; }
 void gfx_vidro_folha(GfxRect r, float raio, float a) { (void)r; (void)raio; (void)a; }
@@ -368,7 +369,7 @@ int main(void) {
     layout_modo_definir(TELA[t].toque); layout_tela_definir(TELA[t].w, TELA[t].h);
     for (int k = 0; k < 4; k++) {
       nAlvo = 0; lmilha_definir(1, 0, FIM[k], 0); lmilha_desenhar(); lmilha_desenhar_rodape();
-      PROVA(nAlvo == 3, "%s: a ilha perdeu um botao (%d)", TELA[t].nome, nAlvo);
+      PROVA(nAlvo == (layout_rodape() > 0.0f ? 4 : 3), "%s: a ilha perdeu um botao (%d)", TELA[t].nome, nAlvo);
       for (int i = 0; i < nAlvo; i++)
         PROVA(alvoV[i].y >= FIM[k] && alvoV[i].x >= 0.0f && alvoV[i].x + alvoV[i].w <= NV_TELA_W, "%s, barra ate %.0f: botao da ilha em x %.0f y %.0f",
               TELA[t].nome, FIM[k], alvoV[i].x, alvoV[i].y);

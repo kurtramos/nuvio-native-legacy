@@ -508,6 +508,21 @@ static void addonFora(void) {
 // AVISO PROATIVO: ja fora do player, com 2 falhas seguidas ou 2 paradas em 5
 // min, uma vez por titulo por sessao (farolilha.h). P1, 8 s, a tecla AZUL/CH+
 // abre o Farol ja no veredito; Voltar dispensa o codigo por 24 h.
+// Left with the video running (a plain Back): stalls it had already got over are not "stopped".
+// 1 = something went wrong AFTER that exit, or there was no such exit.
+static int farolFalhouDepoisDaSaida(void) {
+  static FarolEvento ev[FAROL_ANEL_N];
+  uint64_t limpa = player_saida_limpa_seq(), seqFim = 0;
+  int n, i;
+  if (!limpa) return 1;
+  n = farolanel_ler_seq(ev, FAROL_ANEL_N, 0, &seqFim);
+  if (seqFim < limpa) return 1;   // the ring was cleared since
+  for (i = 0; i < n; i++)
+    if (seqFim - (uint64_t)n + (uint64_t)i >= limpa &&
+        (ev[i].ev == FE_ERRO_FONTE || ev[i].ev == FE_RECUSA_SINC || ev[i].ev == FE_PARADO ||
+         ev[i].ev == FE_ERRO_NATIVO || ev[i].ev == FE_PIPELINE_MORREU)) return 1;
+  return 0;
+}
 static void farolProativo(void) {
   static CatItem ult;
   FarolFatos ff;
@@ -518,6 +533,7 @@ static void farolProativo(void) {
   if (!farolilha_ativo() || player_aberto() || resolver_aberto() || ilha_tem(FAROL_CHAVE)) return;
   farol_fatos_ler(&ff);
   if (ff.falhasSeguidas < FAROLILHA_FALHAS_MIN && ff.paradas5min < FAROLILHA_PARADAS_MIN) return;
+  if (!farolFalhouDepoisDaSaida()) return;
   memset(&f, 0, sizeof f);
   f.falhasSeguidas = ff.falhasSeguidas;
   f.paradas5min = ff.paradas5min;

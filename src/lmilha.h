@@ -27,6 +27,17 @@ void lmilha_desenhar(void);          // a pilula; nada com a tela em pe
 void lmilha_desenhar_rodape(void);   // a barra do pe, por cima de tudo; nada com a tela deitada
 // Quanto o que comeca em `topo` (px da camada ativa) desce para ficar abaixo da pilula; 0 sem ela.
 float lmilha_descer(float topo);
+// Focus by remote (app.c, next to the clock): the pill is on screen and takes the keys.
+enum { LMILHA_SEM_FOCO, LMILHA_MUSICA, LMILHA_PAUSA, LMILHA_PARAR };
+int  lmilha_visivel(void);
+void lmilha_focar(int parada);
+void lmilha_acionar(int parada);     // OK or a tap on that stop
+// The song was picked: app.c opens LegacyMusic. Reads and clears.
+int  lmilha_pediu_abrir(void);
+// app.c, around that open: 1 before the page opens, 0 when it did not open.
+void lmilha_abrindo(int sim);
+// 1 once after LegacyMusic was opened from the song: the page lands on Now playing. Reads and clears.
+int  lmilha_pediu_tocando(void);
 // Ate onde vai um texto da linha [y0, y1) que correria para baixo da pilula.
 float lmilha_limite(float y0, float y1, float xPadrao);
 #endif

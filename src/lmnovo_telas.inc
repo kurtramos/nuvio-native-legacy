@@ -13,6 +13,7 @@ static float peH(void) {   // what the dock and the mini player cover at the foo
 // --- navigation -----------------------------------------------------------------------------
 static void circulo(int id, float cx, float cy, float d, const char *ic, int tipo);
 static int abaDe(int t) { return t == T_INICIO ? 0 : t == T_EXPLORA ? 1 : t == T_BIBLIO ? 2 : t == T_SERV ? 3 : -1; }
+static float servConectar(float y, float x0, float w0);
 static float topoTV(void) {   // the glass pill of the TV and the song on the right; returns where the page begins
   const char *n[4] = { i18n("Início"), i18n("Explorar"), i18n("Biblioteca"), i18n("Meu servidor") };
   float x = mE(), y = X(30) - tl.rol, h = X(48), px = 14.5f, w, dir = LW - mD();
@@ -106,9 +107,15 @@ static void circulo(int id, float cx, float cy, float d, const char *ic, int tip
   ico(ic, cx, cy, X(d * 0.44f), claro ? CP : tipo == 2 ? CA() : CW, 1.0f);
   item(id, r);
 }
+static int pilVer;   // the chosen one comes into view
 static float pilulas(const char *const *s, int n, int sel, float x, float y, float lim, int idBase) {   // filters; a phone walks them sideways
   float g = X(10), px = x - (retr() ? tl.h[FILEIRAS - 1] : 0.0f), tot = 0.0f, ini = y;
-  for (int i = 0; i < n; i++) tot += btL(40, s[i], 14.5f) - X(20) + g;
+  for (int i = 0; i < n; i++) {
+    float w = btL(40, s[i], 14.5f) - X(20);
+    if (retr() && pilVer && i == sel) { float *h = &tl.h[FILEIRAS - 1]; if (tot + w > lim + *h - X(30)) *h = tot + w - lim + X(30); if (tot < *h) *h = fmaxf(0.0f, tot - X(30)); px = x - *h; }
+    tot += w + g;
+  }
+  pilVer = 0;
   if (retr()) { float m = fmaxf(0.0f, tot - g - lim); if (tl.h[FILEIRAS - 1] > m) tl.h[FILEIRAS - 1] = m; }
   for (int i = 0; i < n; i++) {
     float w = btL(40, s[i], 14.5f) - X(20);
@@ -275,42 +282,8 @@ static float acoesLib(float y, const int *id, const char *const *s, const char *
   }
   return y + X(40);
 }
-static float telaBiblio(void) {
-  const char *f[BF_N + 1] = { i18n("Tudo"), i18n("Playlists"), i18n("Álbuns"), i18n("Artistas"), i18n("Neste aparelho"), i18n("Meu servidor") };
-  float y;
-  int apar = tl.filtro == BF_APARELHO;
-  bibMontar(0, tl.filtro);
-  corPedir(curTem ? curIt.capa : nBib > 1 ? bib[1].capa : NULL);
-  fundo(LH * 0.3f);
-  cabTab(i18n("Biblioteca"), &y);
-  y += pilulas(f, BF_N + (retr() ? 1 : 0), tl.filtro, mE(), y, LW - mE() - mD(), I_FILTRO) + X(14);
-  { int id[5], n = 0; const char *s[5], *ic[5];
-#define AC(i, t, c) (id[n] = i, s[n] = t, ic[n] = c, n++)
-    if (!apar) AC(B_NOVA, i18n("Nova playlist"), "aj_plus");
-    AC(B_ORDEM, ordemAZ ? "A-Z" : i18n("Recentes"), "aj_sliders-horizontal");
-    if (apar) {
-      if (!lmstudio_lib_permissao_audio()) AC(B_PERM, i18n("Permitir áudio"), "aj_music");
-      AC(B_USB, i18n("Pendrive USB"), "aj_usb");
-      AC(B_VARRE, i18n("Escanear novamente"), "aj_refresh-cw");
-    } else AC(B_CONTA, i18n("Conta do YouTube"), "aj_user-round");
-    y = acoesLib(y, id, s, ic, n) + X(24); }
-  if (nBib) { grid(bib, nBib, y, 1); return rolMax; }
-  if (apar && lmstudio_lib_estado_local() == LT_CARREGANDO) { esperando(y + X(60)); return LH; }
-  vazio(apar ? "aj_folder-open" : "aj_library", !apar ? i18n("Nada por aqui ainda") : lmstudio_lib_permissao_audio() ? i18n("Nenhuma faixa encontrada nesta fonte.") : i18n("Permita acesso ao áudio local para ver suas músicas FLAC/MP3."), y + X(50));
-  return y + X(220) + tl.rol;
-}
-static float telaServ(void) {
-  static LmsServidorCfg c;
-  float y;
-  int id[4], n = 0; const char *s[4], *ic[4];
-  int est = lmstudio_lib_estado_servidor();
-  lmstudio_lib_servidor_obter(&c);
-  if (c.url[0]) bibMontar(1, tl.filtro);
-  corPedir(curTem ? curIt.capa : c.url[0] && nBib ? bib[0].capa : NULL);
-  fundo(LH * 0.3f);
-  cabTab(i18n("Meu servidor"), &y);
-  if (!c.url[0]) {
-    float w = fminf(X(560), LW - mE() - mD()), x = retr() ? mE() : (LW - w) * 0.5f, h, t;
+static float servConectar(float y, float x0, float w0) {
+    float w = fminf(X(560), w0), x = retr() ? x0 : x0 + (w0 - w) * 0.5f, h, t;
     TxtEstilo e = E(16, 0), k = E(24, 1);
     const char *d = i18n("Navidrome, Jellyfin com Subsonic ou outro servidor Subsonic: suas músicas, com álbuns e artistas.");
     y += X(40);
@@ -322,7 +295,202 @@ static float telaServ(void) {
     TT(cabe(24, 15, 1, i18n("Conectar ao meu servidor"), w - X(56)), i18n("Conectar ao meu servidor"), x + X(28), y, w - X(56), CW, 1.0f, 0); y += altE(k) + X(10);
     P(e, d, x + X(28), y, w - X(56), (Cor){ 214, 218, 226 }, 4); y += t + X(24);
     bt(B_SERV, x + X(28), y, 50, i18n("Conectar"), "aj_plus", 1, 0);
-    return y + X(110) + tl.rol;
+    return y + X(110);
+}
+static float bibNada(float y, int est) {   // why there is nothing here
+  int serv = bFonte == FT_SERV, meu = bFonte == FT_USB || bFonte == FT_DISP;
+  static LmsServidorCfg c;
+  lmstudio_lib_servidor_obter(&c);
+  if ((serv && est == LT_CARREGANDO) || (meu && lmstudio_lib_estado_local() == LT_CARREGANDO)) { esperando(y + X(60)); return y + X(120); }
+  vazio(serv ? "aj_server" : meu ? "aj_folder-open" : "aj_library",
+        serv ? c.erro[0] ? c.erro : est == LT_ERRO ? i18n("Sem resposta") : i18n("Nenhuma faixa encontrada nesta fonte.")
+        : !meu ? i18n("Nada por aqui ainda") : lmstudio_lib_permissao_audio() ? i18n("Nenhuma faixa encontrada nesta fonte.") : i18n("Permita acesso ao áudio local para ver suas músicas FLAC/MP3."), y + X(50));
+  return y + X(220);
+}
+#define AC(i, t, c) (id[n] = i, s[n] = t, ic[n] = c, n++)
+static void milhar(int v, char *d, size_t n) { if (v >= 1000) snprintf(d, n, "%d,%03d", v / 1000, v % 1000); else snprintf(d, n, "%d", v); }
+static const char *fonteNome(int i) {
+  switch (i) { case FT_USB: return i18n("Pendrive USB"); case FT_DISP: return i18n("Este aparelho"); case FT_SERV: return i18n("Meu servidor"); case FT_YT: return "YouTube Music"; case FT_N: return i18n("Addons"); default: return i18n("Tudo"); }
+}
+static int fonteConta(int i) {
+  int u = 0, d = 0, v = 0, nS = 0;
+  int t = lmstudio_lib_contagens(NULL, &u, &d, &v);
+  if (i == FT_N) return lmaddon_n();
+  if (i == FT_YT || i == FT_TODAS) (void)lmcol_salvos(&nS);
+  if (i == FT_YT) { const LmpPagina *p = locPagina("F:"); return (p ? p->nFx : 0) + nS; }
+  (void)nS;
+  return i == FT_USB ? u : i == FT_DISP ? d : i == FT_SERV ? v : t;
+}
+static void fontes(float x, float y, float w, float h, int col, int serv) {   // where the music is: a column on a TV, tiles on a phone
+  static const char *const IC6[6] = { "aj_library", "aj_usb", "aj_smartphone", "aj_server", "aj_music", "aj_puzzle" };
+  float g = X(9), cw = (w - g * (float)(col - 1)) / (float)col;
+  for (int i = 0; i <= FT_N; i++) {
+    GfxRect r = { x + (cw + g) * (float)(i % col), y + (col > 1 ? (h + g) * (float)(i / col) : h * (float)i + (i == FT_N ? X(18) : 0.0f)), cw, h - (col > 1 ? 0.0f : X(4)) };
+    int f = emFoco(B_FONTE + i), on = i == bFonte && i != FT_N;
+    Cor c = f ? CP : CW;
+    char n[20];
+    TxtEstilo e, k = E(13.5f, 0);
+    float kw, lim, k_ = ra(r, 16), cy = r.y + r.h * 0.5f;
+    milhar(fonteConta(i), n, sizeof n);
+    if (i == FT_N && col == 1) gfx_cor((GfxRect){ x + X(14), r.y - X(11), w - X(28), 1.5f }, 0, 1, 1, 1, 0.14f);
+    if (f) { gfx_cor(r, k_, 1, 1, 1, 1); gfx_anel_fora(r, k_, X(2.2f), X(2.6f), 1, 1, 1, 1); }
+    else if (on) { gfx_cor(r, k_, 1, 1, 1, 0.24f); gfx_vidro_aro(r, k_, 1.4f, 1, 1, 1, 0.24f); }
+    else if (col > 1) { gfx_cor(r, k_, 1, 1, 1, 0.09f); gfx_vidro_aro(r, k_, 1.4f, 1, 1, 1, 0.12f); }
+    ico(IC6[i], r.x + X(col > 1 ? 22 : 24), cy, X(19), c, 1.0f);
+    kw = larg(k, n);
+    TT(k, n, r.x + r.w - X(14), cy - altE(k) * 0.5f, kw + 2.0f, c, 0.62f, 2);
+    lim = r.w - X(col > 1 ? 42 : 48) - X(14) - kw - X(8);
+    if (i == FT_SERV && serv) { gfx_cor((GfxRect){ r.x + r.w - X(14) - kw - X(16), cy - X(3.5f), X(7), X(7) }, 0.5f, 0.36f, 0.90f, 0.62f, 1); lim -= X(16); }
+    e = cabe(14.5f, 10.5f, 1, fonteNome(i), lim);
+    TT(e, fonteNome(i), r.x + X(col > 1 ? 40 : 46), cy - altE(e) * 0.5f, lim, c, 1.0f, 0);
+    item(B_FONTE + i, r);
+  }
+}
+static int bibAcoes(int *id, const char **s, const char **ic, const char *url) {   // what can be done with this source
+  int n = 0, meu = bFonte != FT_SERV && bFonte != FT_YT;
+  if (bFonte == FT_TODAS || bFonte == FT_YT || tl.filtro == BF_LISTAS) AC(B_NOVA, i18n("Nova playlist"), "aj_plus");
+  if (meu && !lmstudio_lib_permissao_audio()) AC(B_PERM, i18n("Permitir áudio"), "aj_music");
+  if (meu) AC(B_USB, i18n("Adicionar pasta do USB"), "aj_folder");
+  if (meu) AC(B_VARRE, i18n("Escanear novamente"), "aj_refresh-cw");
+  if (bFonte == FT_YT || bFonte == FT_TODAS) AC(B_CONTA, i18n("Conta do YouTube"), "aj_user-round");
+  if (bFonte == FT_SERV && url[0]) AC(B_VARRE, i18n("Atualizar"), "aj_refresh-cw");
+  if ((bFonte == FT_SERV || bFonte == FT_TODAS) && url[0]) { AC(B_SERV, i18n("Editar servidor"), "aj_pencil"); if (bFonte == FT_SERV) AC(B_SAIR, i18n("Desconectar"), "aj_unplug"); }
+  return n;
+}
+static void pastaCartao(int id, const BPasta *p, GfxRect r) {
+  int f = emFoco(id);
+  float k = ra(r, 16), h = r.h - X(26), w = h * 1.2f, x = r.x + X(14), y = r.y + X(13);
+  static const float P[2] = { 0, 1 }; static const unsigned V[2] = { 0x9CC8FFFFu, 0x5B93EAFFu };
+  char t[40];
+  item(id, r);
+  if (r.y > LH || r.y + r.h < 0.0f) return;
+  gfx_cor(r, k, 1, 1, 1, f ? 0.26f : 0.11f); gfx_vidro_aro(r, k, 1.4f, 1, 1, 1, f ? 0.4f : 0.15f);
+  if (f) gfx_anel_fora(r, k, X(2.2f), X(2.6f), 1, 1, 1, 1);
+  gfx_cor((GfxRect){ x, y, w * 0.46f, h * 0.4f }, 0.22f, 0.29f, 0.50f, 0.86f, 1);
+  gfx_degrade((GfxRect){ x, y + h * 0.14f, w, h * 0.86f }, X(6), 0, 2, P, V);
+  foto(p->capa, (GfxRect){ x + w - h * 0.62f, y + h * 0.40f, h * 0.52f, h * 0.52f }, 0.14f, 0);
+  x += w + X(14);
+  { TxtEstilo e = E(15.5f, 1), s = E(13.5f, 0); float y0 = r.y + (r.h - altE(e) - altE(s) - X(2)) * 0.5f, lim = r.x + r.w - X(12) - x;
+    snprintf(t, sizeof t, p->n == 1 ? i18n("%d música") : i18n("%d músicas"), p->n);
+    TT(e, p->nome, x, y0, lim, CW, 1.0f, 0); TT(s, t, x, y0 + altE(e) + X(2), lim, CW, 0.62f, 0); }
+}
+static float bibMusicasDes(float y, float x, float w) {   // the songs: only what is near the screen is there
+  float h = X(retr() ? 60 : 62);
+  if ((float)nBFx * h + y < LH * 2.5f && nBFx < totBFx) bibMusicas(200);
+  for (int r = 0; r * 1000 < nBFx && r < 20; r++) { fon[r].c = NULL; fon[r].f = bFx + r * 1000; fon[r].n = nBFx - r * 1000 > 1000 ? 1000 : nBFx - r * 1000; fon[r].nome = i18n("Biblioteca"); fon[r].p = NULL; fon[r].propria = -1; }
+  for (int i = 0; i < nBFx && i < 20000; i++) { float yy = y + h * (float)i; if (yy < -h * 4.0f || yy > LH + h * 4.0f) continue; linha(ID(i / 1000, i % 1000), &bFx[i], x, yy, w, retr() ? 60 : 62, -1, FL_CAPA, NULL); }
+  return h * (float)nBFx;
+}
+static float lista(int fil, const char *nome, const LmpFaixa *f, int n, int max, float x, float y, float w, int colunas, int fl, int mais, const LmpPagina *p);
+static float telaBiblio(void) {
+  int semPasta = bFonte == FT_SERV || bFonte == FT_YT, nF = semPasta ? BF_N - 1 : BF_N, sel = semPasta && tl.filtro == BF_LISTAS ? 3 : tl.filtro;   // folders are of files
+  const char *f[BF_N] = { i18n("Álbuns"), i18n("Artistas"), i18n("Músicas"), semPasta ? i18n("Playlists") : i18n("Pastas"), i18n("Playlists") };
+  static LmsServidorCfg c;
+  float y, x0 = mE(), H1 = LH / U, x, w, topo;
+  int lado = !retr() && !cel() && H1 >= 560.0f, est = lmstudio_lib_estado_servidor(), semServ, i0;
+  int id[8], n; const char *s[8], *ic[8];
+  lmstudio_lib_servidor_obter(&c);
+  semServ = bFonte == FT_SERV && !c.url[0];
+  bibMontar(bFonte, tl.filtro);
+  if (!bEscolhi) {   // the first time: a page that has something
+    bEscolhi = 1;
+    if (!nBib && tl.filtro == BF_ALBUNS) { tl.filtro = BF_LISTAS; bibMontar(bFonte, tl.filtro); }
+  }
+  corPedir(curTem ? curIt.capa : nBib > 1 ? bib[1].capa : NULL);
+  fundo(LH * 0.3f);
+  cabTab(i18n("Biblioteca"), &y);
+  topo = y; x = x0; w = LW - x0 - mD();
+  n = bibAcoes(id, s, ic, c.url);
+  if (lado) {   // a TV: the column stays while the page walks
+    float cw = X(282), lh = X(38), yy = fmaxf(y, X(24)), ch = LH - yy - X(30), falta = X(24) + X(50) * 6.0f + X(18) + lh * (float)n + X(14);
+    GfxRect r = { x0, yy, cw, ch };
+    i0 = nIt;
+    if (falta > ch) lh = fmaxf(X(30), lh - (falta - ch) / fmaxf(1.0f, (float)n));
+    vidro(r, 24, 0);
+    fontes(x0 + X(12), yy + X(12), cw - X(24), X(50), 1, est == LT_PRONTO && c.url[0]);
+    for (int i = 0; i < n; i++) {
+      GfxRect b = { x0 + X(12), yy + ch - X(12) - lh * (float)(n - i), cw - X(24), lh - X(3) };
+      int fo = emFoco(id[i]);
+      TxtEstilo e = cabe(13.5f, 10, 0, s[i], b.w - X(50));
+      if (fo) { gfx_cor(b, 0.5f, 1, 1, 1, 1); gfx_anel_fora(b, 0.5f, X(2), X(2.2f), 1, 1, 1, 1); }
+      ico(ic[i], b.x + X(22), b.y + b.h * 0.5f, X(16), fo ? CP : CW, fo ? 1.0f : 0.8f);
+      TT(e, s[i], b.x + X(40), b.y + (b.h - altE(e)) * 0.5f, b.w - X(50), fo ? CP : CW, fo ? 1.0f : 0.84f, 0);
+      item(id[i], b);
+    }
+    fixar(i0);
+    x = x0 + cw + X(28); w = LW - x - mD();
+  } else {
+    int col = retr() ? 2 : 3;
+    float h = X(retr() ? 52 : 48);
+    if (!retr()) circulo(B_MENU, x0 + w - X(24), y + h * 0.5f, 44, "aj_ellipsis", 0);
+    fontes(x0, y, retr() ? w : w - X(58), h, col, est == LT_PRONTO && c.url[0]);
+    y += (h + X(9)) * (float)(6 / col) + X(9);
+  }
+  if (!lado && n) { if (retr()) circulo(B_MENU, LW - mD() - X(20), topo - X(50) + X(15), 40, "aj_ellipsis", 0); }
+  bibX = x;
+  if (!semServ) {
+    float dir = x + w, tw, pw;
+    const char *so = i18n("Só Hi-Res"), *or = ordemAZ ? "A-Z" : i18n("Recentes");
+    pw = btL(40, so, 14.5f) - X(4); tw = btL(40, or, 14.5f) - X(4);
+    if (!retr() && w - pw - tw - X(20) > X(470)) {
+      float yb = y;
+      if (bFonte != FT_YT) { bt(B_HI, dir - pw - tw - X(10), yb, 40, so, "aj_gem", bHi ? 1 : 0, pw); }
+      bt(B_ORDEM, dir - tw, yb, 40, or, "aj_arrow-up-down", 0, tw);
+      y += pilulas(f, nF, sel, x, y, w - pw - tw - X(26), I_FILTRO) + X(24);
+    } else {
+      y += pilulas(f, nF, sel, x, y, w, I_FILTRO) + X(12);
+      { float bx = x; if (bFonte != FT_YT) bx += bt(B_HI, bx, y, 40, so, "aj_gem", bHi ? 1 : 0, pw) + X(10); bt(B_ORDEM, bx, y, 40, or, "aj_arrow-up-down", 0, tw); }
+      y += X(40) + X(14);
+    }
+  }
+  if (!lado) y += X(6);
+  if (semServ) { y = servConectar(y, x, w); }
+  else if (tl.filtro == BF_LISTAS || tl.filtro == BF_ALBUNS || tl.filtro == BF_ARTISTAS) {
+    if (nBib) { grid(bib, nBib, y, tl.filtro == BF_LISTAS); bibX = 0.0f; return rolMax; }
+    y = bibNada(y, est);
+  } else if (bFonte == FT_YT) {   // of YouTube there are the liked songs, and no folders
+    const LmpPagina *p = tl.filtro == BF_MUSICAS ? locPagina("F:") : NULL;
+    if (p && p->nFx) y += lista(0, NULL, p->fx, p->nFx, p->nFx, x, y, w, 1, FL_CAPA, 0, p); else y = bibNada(y, est);
+  } else {
+    if (tl.filtro == BF_PASTAS) {
+      if (bPasta[0]) {   // where we are; a step back is one folder up
+        TxtEstilo e = E(14.5f, 0), eb = E(14.5f, 1);
+        const char *u = strrchr(bPasta, '/');
+        int fo = emFoco(B_SUBIR);
+        GfxRect r = { x, y, X(40), X(40) };
+        float tx = x + X(52);
+        if (fo) { gfx_cor(r, 0.5f, 1, 1, 1, 1); gfx_anel_fora(r, 0.5f, X(2), X(2.2f), 1, 1, 1, 1); } else { gfx_cor(r, 0.5f, 1, 1, 1, 0.115f); gfx_vidro_aro(r, 0.5f, 1.4f, 1, 1, 1, 0.17f); }
+        ico("aj_arrow-left", r.x + r.w * 0.5f, r.y + r.h * 0.5f, X(18), fo ? CP : CW, 1.0f); item(B_SUBIR, r);
+        tx += TT(e, fonteNome(bFonte), tx, y + (X(40) - altE(e)) * 0.5f, w * 0.4f, CW, 0.66f, 0) + X(8);
+        ico("aj_chevron-right", tx + X(7), y + X(20), X(14), CW, 0.5f); tx += X(22);
+        TT(eb, u ? u + 1 : bPasta, tx, y + (X(40) - altE(eb)) * 0.5f, x + w - tx, CW, 1.0f, 0);
+        y += X(40) + X(16);
+      }
+      if (nBPst) {
+        int col = retr() ? 1 : (int)fmaxf(2.0f, w / X(290));
+        float g = X(retr() ? 10 : 14), cw = (w - g * (float)(col - 1)) / (float)col, h = X(76);
+        for (int i = 0; i < nBPst; i++) { GfxRect r = { x + (cw + g) * (float)(i % col), y + (h + g) * (float)(i / col), cw, h }; if (r.y > -h * 3.0f && r.y < LH + h * 3.0f) pastaCartao(ID(FILEIRAS - 2, i), &bPst[i], r); }
+        y += (h + g) * (float)((nBPst + col - 1) / col) + X(14);
+      }
+      if (nBPst && totBFx) y += titulo(FILEIRAS - 1, i18n("Músicas desta pasta"), x, y, w, 0) - X(4);
+    }
+    if (totBFx) y += bibMusicasDes(y, x, w); else if (tl.filtro == BF_MUSICAS || !nBPst) y = bibNada(y, est);
+  }
+  bibX = 0.0f;
+  return y + tl.rol;
+}
+static float telaServ(void) {
+  static LmsServidorCfg c;
+  float y;
+  int id[4], n = 0; const char *s[4], *ic[4];
+  int est = lmstudio_lib_estado_servidor();
+  lmstudio_lib_servidor_obter(&c);
+  if (c.url[0]) { bHi = 0; bibMontar(FT_SERV, tl.filtro ? BF_ARTISTAS : BF_ALBUNS); }
+  corPedir(curTem ? curIt.capa : c.url[0] && nBib ? bib[0].capa : NULL);
+  fundo(LH * 0.3f);
+  cabTab(i18n("Meu servidor"), &y);
+  if (!c.url[0]) {
+    return servConectar(y, mE(), LW - mE() - mD()) + tl.rol;
   }
   { const char *f[2] = { i18n("Álbuns"), i18n("Artistas") };
     y += pilulas(f, 2, tl.filtro, mE(), y, LW - mE() - mD(), I_FILTRO) + X(14); }

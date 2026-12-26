@@ -663,6 +663,11 @@ static void corFocoPlayer(float *r, float *g, float *b) { ajustes_acento(r, g, b
 // A guia parental se apoia nisto para aparecer UMA vez, no comeco, e sumir.
 static Uint32 inicioImagem = 0;
 static int memQuadroPendente; // Um primeiro quadro por load, nao por volta da ilha.
+// A CLEAN EXIT: the video was running when the person left. Where the ring was then
+// (0 = never), so the island does not call it a stop (ilhasinais.c).
+static uint64_t saidaLimpaSeq;
+static int vodPreso;         // VOD standing still now (one FE_PARADO already logged)
+uint64_t player_saida_limpa_seq(void) { return saidaLimpaSeq; }
 static int prontoAnel;        // FE_PRONTO: um por abertura; rearma no FE_ABRIR.
 // MEDIDA DO RETOMAR (05/10): desde player_abrir ate o pronto e ate o primeiro
 // "tocando" depois de aplicada a retomada. E o numero para comparar, na TV, o
@@ -9430,6 +9435,13 @@ void player_atualizar(float dt, Uint32 agora) {
     else if (!difere) difere = agora ? agora : 1u;
     else if (agora - difere >= (andou ? 400u : 6000u)) { tocando = anda; difere = 0; } }
   if (!aberto) return;
+  { static int visto;   // once per exit
+    if (!pediuSair) visto = 0;
+    else if (!visto) {
+      visto = 1;
+      if (comVideo && !erroFonte && !esperandoFonte && !vodPreso && video_pronto() && !video_falhou())
+        saidaLimpaSeq = farolanel_seq();
+    } }
 
   entrada = playerAnimReduzida()
           ? passoFadeReduzido(entrada, saindo ? 0.0f : 1.0f, dt)
@@ -9598,7 +9610,8 @@ void player_atualizar(float dt, Uint32 agora) {
                  pos, (unsigned)(agora - vodPosEm), buf, video_pronto(), video_tocando(),
                  itens, bytes / 1048576.0, mem); }
         fflush(stdout);
-      } }
+      }
+      vodPreso = vodLogado; }
 #ifdef NV_TPK
   vooPasso(agora);
 #endif

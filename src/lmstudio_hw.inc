@@ -53,10 +53,8 @@ static void hwPasso(float dt, int tocando) {
 // Na primeira vez no Hardware com a opcao ligada: sintetiza os 4 sons, grava
 // como WAV na pasta de dados e o Kotlin (SomMecanico.kt) carrega num SoundPool
 // de sonificacao, que nao pede o foco de audio: a musica segue tocando.
-static int hwSomEstado = 0;   // 0 nao preparado, 1 pronto, -1 sem como tocar
-static void hwSomTalvezPreparar(void) {
-  if (hwSomEstado || !ajustes_lm_som_mec()) return;
-  hwSomEstado = -1;
+static volatile int hwSomEstado = 0;   // 0 nao preparado, 1 pronto, -1 sem como tocar
+static void hwSomFazer(void) {
 #ifdef NV_ANDROID
   const char *d = dados_dir();
   if (!d || !d[0]) return;
@@ -79,6 +77,19 @@ static void hwSomTalvezPreparar(void) {
   if (r && strstr(r, "\"ok\":true")) hwSomEstado = 1;
   free(r);
 #endif
+}
+static void hwSomTalvezPreparar(void) {
+  if (hwSomEstado || !ajustes_lm_som_mec()) return;
+  hwSomEstado = -1;
+  hwSomFazer();
+}
+static int hwSomFio(void *u) { (void)u; hwSomFazer(); return 0; }
+void lmstudio_ui_som_preparar(void) {   // V3: files and Kotlin away from the frame
+  SDL_Thread *t;
+  if (hwSomEstado || !ajustes_lm_som_mec()) return;
+  hwSomEstado = -1;
+  t = SDL_CreateThread(hwSomFio, "lmsom", NULL);
+  if (t) SDL_DetachThread(t);
 }
 static void hwSom(int id) {
   if (!ajustes_lm_som_mec()) return;
@@ -753,267 +764,4 @@ static void desenharHardware(const StNP *n, float W, float H) {
   desenharSkinSeletor(W);
   botaoVoltar(16.0f, 44.0f, abaAnterior);
   if (hwGavetaT > 0.002f) hwGavetaFolha(W, H, u, n);
-}
-
-// --- CAMINHO DO AUDIO ---------------------------------------------------------------
-// Aberto pelo menu "..." do Tocando agora. A fonte vem do lmusica (codec, bits,
-// Hz, kbps da faixa) e do id (loc: / sub: / LegacyTube); o decoder, o formato de
-// entrada, o AudioTrack e o aparelho de saida vem do NvPlayer.kt
-// (LegacyTube.chamar("caminhoAudio")); o processamento, do som.c. A nota e a
-// regra de lms_fidelidade (lmstudio_core.h). Relido a cada 2 s com o painel aberto.
-typedef struct {
-  int ok;
-  char codec[16];
-  int bits, hz, kbps, canais, origem;      // origem: 0 local, 1 servidor, 2 YouTube Music, 3 addon de musica
-  char addon[80];
-  char decoder[96], disp[8];
-  int saiHz, saiBits, saiFloat, offload;
-  int eq, eqPreset, norm, reamostra;
-  int nota, veredito;
-} StCam;
-static StCam cam;
-static Uint32 camLido = 0;
-
-static void caminhoLer(void) {
-  LtItem cur;
-  memset(&cam, 0, sizeof cam);
-  camLido = SDL_GetTicks();
-  if (!lmus_atual(&cur)) return;
-  cam.ok = 1;
-  lmus_audio_detalhe(cam.codec, sizeof cam.codec, &cam.bits, &cam.hz, &cam.kbps, NULL, 0);
-  cam.origem = !strncmp(cur.id, "loc:", 4) ? 0 : !strncmp(cur.id, "sub:", 4) ? 1 : 2;
-  if (cam.origem == 2 && lmus_fonte()[0] && strcmp(lmus_fonte(), LMA_YT) && lmaddon_nome_de(lmus_fonte(), cam.addon, sizeof cam.addon)) cam.origem = 3;
-  char *js = lmus_kotlin("caminhoAudio", "");
-  if (js) {
-    js_texto(js, NULL, "decoder", cam.decoder, sizeof cam.decoder);
-    js_texto(js, NULL, "saida", cam.disp, sizeof cam.disp);
-    int inHz = (int)js_num(js, NULL, "inHz", 0), inK = (int)js_num(js, NULL, "inKbps", 0);
-    if (cam.hz <= 0 && inHz > 0) cam.hz = inHz;
-    if (cam.kbps <= 0 && inK > 0) cam.kbps = inK;
-    cam.canais = (int)js_num(js, NULL, "inCanais", 0);
-    cam.saiHz = (int)js_num(js, NULL, "outHz", 0);
-    cam.saiBits = (int)js_num(js, NULL, "outBits", 0);
-    cam.saiFloat = (int)js_num(js, NULL, "outFloat", 0);
-    cam.offload = (int)js_num(js, NULL, "offload", 0);
-    free(js);
-  }
-  const SomEq *eq = som_eq();
-  cam.eq = eq && someq_vale(eq, SOM_CTX_MUSICA) && !someq_plano(eq);
-  cam.eqPreset = eq ? eq->preset : 0;
-  cam.norm = ajustes_lm_normalizar();
-  // Offload: o som vai codificado ao aparelho (taxa e bits dele, nao do app).
-  LmsCaminho c = { cam.codec, cam.bits, cam.hz, cam.kbps, cam.eq, cam.norm,
-                   cam.offload ? 0 : cam.saiHz, (cam.offload || cam.saiFloat) ? 0 : cam.saiBits };
-  cam.reamostra = lms_caminho_reamostra(&c);
-  cam.nota = lms_fidelidade(&c, &cam.veredito);
-}
-
-static const char *caminhoVeredito(void) {
-  static const char *const V[5] = { "Bit-perfect", "Hi-Res", "Sem perdas", "Alta qualidade", "Comprimido" };
-  int v = cam.veredito >= 0 && cam.veredito < 5 ? cam.veredito : 4;
-  return v == 1 ? V[1] : i18n(V[v]);
-}
-static const char *caminhoMotivo(void) {
-  int muda = cam.eq || cam.norm || cam.reamostra;
-  if (cam.veredito == LMS_FID_BITPERFEITO) return i18n("Amostras exatas até a saída de áudio, sem mudanças no caminho.");
-  if (lms_codec_sem_perdas(cam.codec)) return i18n("Fonte sem perdas; algo no caminho muda o som.");
-  if (muda) return i18n("Fonte com perdas, e algo no caminho muda o som.");
-  return cam.kbps >= 160 ? i18n("Fonte com perdas em boa taxa de bits.") : i18n("Fonte com perdas em taxa de bits baixa.");
-}
-static void caminhoCor(float o[3]) {
-  if (cam.nota >= 80) { o[0] = 0.50f; o[1] = 0.88f; o[2] = 0.64f; }
-  else if (cam.nota >= 65) { o[0] = 0.96f; o[1] = 0.74f; o[2] = 0.30f; }
-  else { o[0] = 0.95f; o[1] = 0.46f; o[2] = 0.36f; }
-}
-static void fmtKhz(int hz, char *dst, size_t n) {
-  if (hz <= 0) snprintf(dst, n, "\xe2\x80\x94");
-  else if (hz % 1000 == 0) snprintf(dst, n, "%d kHz", hz / 1000);
-  else snprintf(dst, n, "%.1f kHz", hz / 1000.0);
-}
-
-// Linha rotulo (esquerda, cinza) / valor (direita, branco). Devolve a altura.
-static float camLinha(float x, float y, float w, const char *rot, const char *val) {
-  float h = fmaxf(altTxt(TXT_BODY), altTxt(TXT_G21B)) + 8.0f;
-  TxtLinha v = txt_linha_corta_cru(TXT_G21B, val && val[0] ? val : "\xe2\x80\x94", 246, 246, 244, 255, w * 0.62f);
-  txt_desenhar(v, x + w - v.w, y + (h - v.h) * 0.5f);
-  dTxtLim(TXT_BODY, rot, x, y + (h - altTxt(TXT_BODY)) * 0.5f, w - v.w - 16.0f, 186, 188, 184, 240);
-  return h;
-}
-
-// Uma etapa: numero no circulo (com a linha do caminho), cartao com o titulo em
-// maiusculas e as linhas. `rot`/`val` com `nl` linhas. Devolve a altura.
-static float camEtapa(float x, float y, float w, int num, const char *titulo, const char *const *rot,
-                      const char *const *val, int nl, int comNumero, int ultima) {
-  float hl = fmaxf(altTxt(TXT_BODY), altTxt(TXT_G21B)) + 8.0f, hc = altTxt(TXT_G16B);
-  float pad = 16.0f, h = pad + hc + 8.0f + hl * nl + pad;
-  float cx = x;
-  float ac[3]; caminhoCor(ac);
-  if (comNumero) {
-    float d = 46.0f;
-    GfxRect c = { x, y + 6.0f, d, d };
-    if (!ultima) gfx_cor((GfxRect){x + d * 0.5f - 1.5f, y + 6.0f + d, 3.0f, h - d + 10.0f}, 0.0f, ac[0], ac[1], ac[2], 0.45f);
-    gfx_cor(c, 0.5f, 0.10f, 0.12f, 0.11f, 1.0f);
-    gfx_anel(c, 0.5f, 2.5f, ac[0], ac[1], ac[2], 0.95f);
-    char nb[12]; snprintf(nb, sizeof nb, "%d", num);
-    dTxtC(TXT_G21B, nb, x + d * 0.5f, y + 6.0f + d * 0.5f, 0, c255(ac[0]), c255(ac[1]), c255(ac[2]), 255);
-    cx = x + d + 22.0f; w -= d + 22.0f;
-  }
-  GfxRect card = { cx, y, w, h };
-  gfx_cor(card, hwR(card, 18.0f), 1, 1, 1, 0.045f);
-  gfx_anel(card, hwR(card, 18.0f), 1.2f, 1, 1, 1, 0.08f);
-  txt_tracking(TXT_G16B, titulo, 196, 192, 186, cx + 22.0f, y + pad, 1.0f, 2.0f);
-  float yy = y + pad + hc + 8.0f;
-  for (int i = 0; i < nl; i++) yy += camLinha(cx + 22.0f, yy, w - 44.0f, rot[i], val[i]);
-  return h;
-}
-
-static void ptFecharCaminho(int a, int b) { (void)a; (void)b; caminhoModal = 0; }
-
-static void desenharCaminhoModal(float W, float H) {
-  ponteiro_camada();
-  ponteiro_alvo(0, 0, W, H, NULL, ptFecharCaminho, 0, 0);
-  gfx_cor((GfxRect){0, 0, W, H}, 0, 0, 0, 0, 0.62f);
-  int pt = retrato();
-  float ac[3]; caminhoCor(ac);
-  // Os valores de cada etapa.
-  char sFmt[24], sBits[24], sHz[24], sKb[24], sCan[24], sDec[96], sPcm[32], sEq[64], sRe[64], sSaiHz[24];
-  const char *sOrig = cam.origem == 0 ? i18n("Armazenamento local") : cam.origem == 1 ? i18n("Meu servidor") : cam.origem == 3 ? cam.addon : "LegacyTube";
-  { size_t i; for (i = 0; i < sizeof sFmt - 1 && cam.codec[i]; i++) sFmt[i] = (char)toupper((unsigned char)cam.codec[i]); sFmt[i] = 0; }
-  if (cam.bits > 0) snprintf(sBits, sizeof sBits, "%d-bit", cam.bits); else sBits[0] = 0;
-  fmtKhz(cam.hz, sHz, sizeof sHz);
-  if (cam.kbps > 0) snprintf(sKb, sizeof sKb, "%d kbps", cam.kbps); else sKb[0] = 0;
-  if (cam.canais == 1) snprintf(sCan, sizeof sCan, "Mono");
-  else if (cam.canais == 2) snprintf(sCan, sizeof sCan, "%s", i18n("Estéreo"));
-  else if (cam.canais > 2) snprintf(sCan, sizeof sCan, "%d.1", cam.canais - 1);
-  else sCan[0] = 0;
-  snprintf(sDec, sizeof sDec, "%s", cam.decoder);
-  if (cam.offload) snprintf(sPcm, sizeof sPcm, "offload");
-  else if (cam.saiFloat) snprintf(sPcm, sizeof sPcm, "32-bit float PCM");
-  else if (cam.saiBits > 0) snprintf(sPcm, sizeof sPcm, "%d-bit PCM", cam.saiBits);
-  else sPcm[0] = 0;
-  snprintf(sEq, sizeof sEq, "%s", cam.eq ? i18n(someq_preset_nome(cam.eqPreset)) : i18n("Desligado"));
-  fmtKhz(cam.offload ? 0 : cam.saiHz, sSaiHz, sizeof sSaiHz);
-  if (cam.offload || cam.saiHz <= 0) sRe[0] = 0;
-  else if (cam.reamostra) snprintf(sRe, sizeof sRe, "%s \xe2\x86\x92 %s", sHz, sSaiHz);
-  else snprintf(sRe, sizeof sRe, "%s \xc2\xb7 %s", i18n("Nenhuma"), sHz);
-  const char *sDisp = !strcmp(cam.disp, "hdmi") ? "TV / HDMI" : !strcmp(cam.disp, "bt") ? "Bluetooth"
-                    : !strcmp(cam.disp, "usb") ? "USB" : !strcmp(cam.disp, "fone") ? i18n("Fone com fio")
-                    : !strcmp(cam.disp, "alto") ? i18n("Alto-falante") : "";
-  float pw = pt ? W - 24.0f : fminf(1480.0f, W - 120.0f);
-  float ph = pt ? H - 24.0f : fminf(900.0f, H - 60.0f);
-  float pad = pt ? 24.0f : 48.0f;
-  // Tela baixa (telefone deitado, telefone pequeno): sem as linhas Taxa de bits
-  // e Canais, anel menor e etapas mais juntas, para tudo caber sem rolar.
-  float hl = fmaxf(altTxt(TXT_BODY), altTxt(TXT_G21B)) + 8.0f, hcap = altTxt(TXT_G16B);
-  float hEt = 4.0f * (32.0f + hcap + 8.0f) + hl * 13.0f;
-  float bOk = modoCelular() ? fmaxf(64.0f, toqueMin()) + 20.0f : 0.0f;
-  float need = pt ? pad * 2.0f + altTxt(TXT_TITULO2) + altTxt(TXT_BODY) + 20.0f + 190.0f + (altTxt(TXT_BODY) + 4.0f) * 3.0f +
-                    40.0f + 22.0f + hEt + 3.0f * 14.0f + bOk
-                  : pad * 2.0f + hEt + 3.0f * 18.0f;
-  int compacto = need > ph;
-  const char *rF[6], *vF[6]; int nF = 0;
-  rF[nF] = i18n("Formato"); vF[nF++] = sFmt;
-  if (sBits[0]) { rF[nF] = i18n("Profundidade de bits"); vF[nF++] = sBits; }
-  rF[nF] = i18n("Taxa de amostragem"); vF[nF++] = sHz;
-  if (!compacto && sKb[0] && !lms_codec_sem_perdas(cam.codec)) { rF[nF] = i18n("Taxa de bits"); vF[nF++] = sKb; }
-  if (!compacto && sCan[0]) { rF[nF] = i18n("Canais"); vF[nF++] = sCan; }
-  rF[nF] = i18n("Origem"); vF[nF++] = sOrig;
-  const char *rD[2] = { i18n("Decodificador"), i18n("PCM de saída") }, *vD[2] = { sDec, sPcm };
-  const char *rP[3] = { i18n("Equalizador"), i18n("Normalizar volume"), i18n("Reamostragem") };
-  const char *vP[3] = { sEq, cam.norm ? i18n("Ligado") : i18n("Desligado"), sRe };
-  const char *rS[2] = { i18n("Dispositivo"), i18n("Taxa") }, *vS[2] = { sDisp, sSaiHz };
-
-  GfxRect m = { (W - pw) * 0.5f, (H - ph) * 0.5f, pw, ph };
-  ponteiro_alvo(m.x, m.y, m.w, m.h, NULL, NULL, 0, 0);
-  brilhoAtras(m, 0.04f, 28.0f, 0, 0, 0, 0.50f);
-  gfx_cor(m, hwR(m, 36.0f), 0.115f, 0.105f, 0.095f, 0.985f);
-  gfx_luz_canto(m, hwR(m, 36.0f), m.w * 0.12f, -m.h * 0.05f, m.w * 0.55f, palAtual.brilho[0], palAtual.brilho[1],
-                palAtual.brilho[2], 0.16f);
-  gfx_anel(m, hwR(m, 36.0f), 1.5f, 1, 1, 1, 0.12f);
-  float lx = m.x + pad, lw = pt ? m.w - 2.0f * pad : m.w * 0.40f - pad, y = m.y + pad;
-  // Titulo
-  if (pt) {
-    dTxtC(TXT_TITULO2, i18n("Caminho do áudio"), m.x + m.w * 0.5f, y + altTxt(TXT_TITULO2) * 0.5f, lw, 246, 246, 244, 255);
-    y += altTxt(TXT_TITULO2);
-    dTxtC(TXT_BODY, i18n("Caminho do sinal, do decodificador à saída"), m.x + m.w * 0.5f, y + altTxt(TXT_BODY) * 0.5f, lw,
-          196, 194, 190, 240);
-    y += altTxt(TXT_BODY) + 20.0f;
-  } else {
-    dTxtLim(TXT_TITULO2, i18n("Caminho do áudio"), lx, y, lw, 246, 246, 244, 255);
-    y += altTxt(TXT_TITULO2) + 2.0f;
-    dTxtLim(TXT_BODY, i18n("Caminho do sinal, do decodificador à saída"), lx, y, lw, 196, 194, 190, 240);
-    y += altTxt(TXT_BODY) + 30.0f;
-  }
-  // Cartao da nota: anel de 3/4 de volta com o numero, veredito e motivo.
-  { float d = compacto ? 120.0f : pt ? 150.0f : 190.0f, cpad = pt ? 20.0f : 30.0f;
-    int maxMot = compacto ? 2 : 3;
-    float hMot = txt_bloco_corta(TXT_BODY, caminhoMotivo(), 0, 0, 0, 0, 0, lw - 2.0f * cpad, altTxt(TXT_BODY) + 4.0f, 0.0f, maxMot);
-    float chH = cpad + d + 18.0f + hMot + cpad;
-    GfxRect card = { lx, y, lw, chH };
-    gfx_cor(card, hwR(card, 24.0f), 0, 0, 0, 0.22f);
-    gfx_anel(card, hwR(card, 24.0f), 1.2f, 1, 1, 1, 0.07f);
-    GfxRect anel = { lx + cpad, y + cpad, d, d };
-    float esp = fmaxf(10.0f, d * 0.075f);
-    gfx_cor((GfxRect){anel.x + esp, anel.y + esp, d - 2.0f * esp, d - 2.0f * esp}, 0.5f, 0.07f, 0.065f, 0.06f, 1.0f);
-    gfx_arco(anel, esp, 0.625f, 0.75f, 1, 1, 1, 0.10f);
-    if (cam.ok && cam.nota > 0) gfx_arco(anel, esp, 0.625f, 0.75f * cam.nota / 100.0f, ac[0], ac[1], ac[2], 1.0f);
-    char nb[12]; snprintf(nb, sizeof nb, "%d", cam.ok ? cam.nota : 0);
-    dTxtC(TXT_TITULO1, cam.ok ? nb : "\xe2\x80\x94", anel.x + d * 0.5f, anel.y + d * 0.46f, d, 248, 248, 246, 255);
-    dTxtC(TXT_CAPTION, "/ 100", anel.x + d * 0.5f, anel.y + d * 0.72f, d, 196, 194, 190, 235);
-    float tx = anel.x + d + (pt ? 20.0f : 30.0f), tw = lx + lw - cpad - tx;
-    float ty = anel.y + d * 0.5f - (altTxt(TXT_G16B) + 6.0f + altTxt(TXT_TITULO2) + 10.0f + altTxt(TXT_G16B) + 14.0f) * 0.5f;
-    txt_tracking(TXT_G16B, i18n("Fidelidade"), 196, 192, 186, tx, ty, 1.0f, 2.0f);
-    ty += altTxt(TXT_G16B) + 6.0f;
-    // O veredito encolhe ate caber (Comprimido/Sem perdas em de/ru/fil cabem
-    // inteiros na TV e no telefone de 320 px); so no menor corpo vira "...".
-    { static const TxtEstilo ES[5] = { TXT_TITULO2, TXT_TITULO3, TXT_G30B, TXT_G26B, TXT_G21B };
-      const char *ver = cam.ok ? caminhoVeredito() : i18n("Nada tocando");
-      int e = 0;
-      while (e < 4 && largTxt(ES[e], ver) > tw) e++;
-      float hv = altTxt(ES[e]);
-      dTxtLim(ES[e], ver, tx, ty + (altTxt(TXT_TITULO2) - hv) * 0.5f, tw, 248, 248, 246, 255); }
-    ty += altTxt(TXT_TITULO2) + 10.0f;
-    { char chip[64];
-      lms_badge_qualidade(cam.codec, cam.bits, cam.hz, cam.kbps, 2, 0, chip, sizeof chip);
-      if (cam.ok && cam.codec[0] && tw > 40.0f) {
-        TxtLinha cl = txt_linha_corta(TXT_G16B, chip, 12, 36, 24, 255, tw - 28.0f);
-        GfxRect cr = { tx, ty, cl.w + 28.0f, cl.h + 14.0f };
-        gfx_cor(cr, 0.5f, ac[0], ac[1], ac[2], 0.95f);
-        txt_desenhar(cl, cr.x + 14.0f, cr.y + 7.0f);
-      } }
-    if (cam.ok)
-      txt_bloco_corta(TXT_BODY, caminhoMotivo(), 226, 224, 220, card.x + cpad, anel.y + d + 18.0f, lw - 2.0f * cpad,
-                      altTxt(TXT_BODY) + 4.0f, 1.0f, maxMot);
-    y += chH + (pt ? 22.0f : 30.0f);
-    // O que baixaria a nota (so na TV, embaixo da nota).
-    if (!pt) {
-      float hTx = txt_bloco_corta(TXT_BODY, i18n("Um stream com perdas (Opus, AAC, MP3), o equalizador ou a normalização ligados, ou uma saída que reamostra."),
-                                  0, 0, 0, 0, 0, lw - 2.0f * cpad, altTxt(TXT_BODY) + 6.0f, 0.0f, 5);
-      float bh = cpad + altTxt(TXT_G16B) + 12.0f + hTx + cpad;
-      if (y + bh < m.y + m.h - pad - bOk) {
-        GfxRect bx = { lx, y, lw, bh };
-        gfx_cor(bx, hwR(bx, 24.0f), 0, 0, 0, 0.18f);
-        gfx_anel(bx, hwR(bx, 24.0f), 1.2f, 1, 1, 1, 0.07f);
-        txt_tracking(TXT_G16B, i18n("O que baixaria a nota"), 196, 192, 186, lx + cpad, y + cpad, 1.0f, 2.0f);
-        txt_bloco_corta(TXT_BODY, i18n("Um stream com perdas (Opus, AAC, MP3), o equalizador ou a normalização ligados, ou uma saída que reamostra."),
-                        222, 220, 216, lx + cpad, y + cpad + altTxt(TXT_G16B) + 12.0f, lw - 2.0f * cpad,
-                        altTxt(TXT_BODY) + 6.0f, 1.0f, 5);
-      }
-    }
-  }
-  // As quatro etapas: coluna da direita na TV, embaixo da nota no telefone.
-  float ex = pt ? lx : m.x + m.w * 0.40f + 24.0f, ew = pt ? lw : m.x + m.w - pad - ex;
-  float ey = pt ? y : m.y + pad, eg = compacto ? 8.0f : pt ? 14.0f : 18.0f;
-  ey += camEtapa(ex, ey, ew, 1, i18n("Fonte"), rF, vF, nF, !pt, 0) + eg;
-  ey += camEtapa(ex, ey, ew, 2, i18n("Decodificador"), rD, vD, 2, !pt, 0) + eg;
-  ey += camEtapa(ex, ey, ew, 3, i18n("Processamento"), rP, vP, 3, !pt, 0) + eg;
-  camEtapa(ex, ey, ew, 4, i18n("Saída"), rS, vS, 2, !pt, 1);
-  // Telefone: botao Pronto; na TV, Voltar fecha (e um toque fora tambem).
-  if (modoCelular()) {
-    float bh = fmaxf(64.0f, toqueMin()), bw = pt ? lw : fminf(lw, 300.0f);
-    GfxRect b = { lx, m.y + m.h - pad - bh, bw, bh };
-    gfx_cor(b, 0.5f, 0.97f, 0.97f, 0.96f, 1.0f);
-    dTxtC(TXT_G21B, i18n("Pronto"), b.x + b.w * 0.5f, b.y + b.h * 0.5f, b.w - 20.0f, 16, 16, 18, 255);
-    alvo(b, NULL, ptFecharCaminho, 0, 0);
-  }
 }

@@ -19,6 +19,7 @@ int naovideo_mime(const char *mime, const char *url, long corpo);
 // 1 = o nome (rotulo + descricao) e linha informativa do addon. Exige ausencia
 // de resolucao, tamanho e de qualquer token de video no texto: um filme chamado
 // "Discord" tem 1080p/x265/GB na descricao, e um aviso nao.
+// 2 = an advert (a sale, "Premium Upgrade"): the caller still compares it with the title's name.
 int naovideo_nome(const char *rotulo, const char *descricao, int altura, long tamanhoMB);
 
 #endif

@@ -623,6 +623,8 @@ void menu_ir(int d) {
 }
 
 int menu_pediu_trocar(void) { int p = pediuTrocar; pediuTrocar = 0; return p; }
+static int haMusica;
+void menu_ha_musica(int sim) { haMusica = sim; }
 int menu_pediu_relogio(void) { int p = pediuRelogio; pediuRelogio = 0; return p; }
 int menu_pediu_colecao(void) { int c = pediuColecao; pediuColecao = -1; return c; }
 int menu_pediu_spotlight(void) { int p = pediuSpot; pediuSpot = 0; return p; }
@@ -2004,7 +2006,7 @@ static void topoMover(int dir) {
   for (k = 0; k < n; k++) if (ordem[k] == linha) p = k;
   p += dir;
   if (p >= 0 && p < n) linha = ordem[p];
-  else if (p >= n && ajustes_relogio_ligado()) { pediuRelogio = 1; aberto = 0; }
+  else if (p >= n && (ajustes_relogio_ligado() || haMusica)) { pediuRelogio = 1; aberto = 0; }
 }
 
 static const char *topoRotulo(int i) {

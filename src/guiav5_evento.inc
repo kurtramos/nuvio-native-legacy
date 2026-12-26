@@ -1314,7 +1314,7 @@ static void gs_mc_trilha(int fut) {
   unsigned tinta = gs_foco_placa(r, 21.0f, gv_ff(2020), 1, NV_C_GLASS_FG_66);
   gd_icone("pl_chevron-left", GV_MX, 107.0f, 20.0f, tinta);
   gd_tx(GD_BODYL, o, tinta, GV_MX + 32.0f, 104.0f, tw + 8.0f);
-  gd_tx(GD_TITLE, t, NV_C_GLASS_FG, GV_MX + 32.0f + ceilf(tw) + 12.0f, 100.0f, 700.0f);
+  gd_tx(GD_TITLE, t, NV_C_GLASS_FG, GV_MX + 32.0f + ceilf(tw) + 40.0f, 100.0f, 700.0f);
   ponteiro_alvo(r.x, r.y, r.w, r.h, point_focus, point_activate, 2020, 0);
   gv_registra(2020, r.x, r.y, r.w, r.h);
 }

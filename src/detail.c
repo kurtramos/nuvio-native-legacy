@@ -6188,7 +6188,8 @@ static void detail_atualizar_(float dt, Uint32 agora) {
                !(carro && (carAplicado != carPos || fabsf(carOff - (float)carPos) > 0.02f)) &&
                // Animacoes reduzidas: o cartao fica com a arte (sem video).
                !(carro && cartao > 0.01f && ajustes_animacoes_reduzidas());
-    if (!detail_assentado() || !topo) { if (!trailer_cheia()) trailerDesde = 0; }
+    // With the side menu over the page nothing starts; the wait begins again when it closes.
+    if (!detail_assentado() || !topo || sobMenu) { if (!trailer_cheia()) trailerDesde = 0; }
     else if (!trailerDesde) trailerDesde = agora;
     // A previa da secao Trailers do Cinema B toca fora do topo de proposito.
     if (trailer_aberto() && !trailer_cheia() && !topo && !cbTrPrevia()) trailer_fechar();
@@ -6239,7 +6240,8 @@ static void detail_atualizar_(float dt, Uint32 agora) {
       // A previa da secao Trailers do Cinema B nao esconde nada nem come tecla.
       int toca = alvo > 0.5f && !trailer_cheia() && !(carro && cartao > 0.01f) && !cbTrPrevia();
       trailerFade = cbFunde(trailerFade, alvo, dt, NV_MOLA_SCROLL);
-      trailercinema_passo(&trailerCinema, toca, dt, ajustes_animacoes_reduzidas()); }
+      trailercinema_passo(&trailerCinema, toca, dt, ajustes_animacoes_reduzidas());
+      if (sobMenu) trailercinema_tecla(&trailerCinema); }   // starting under the menu: the next key is not eaten
   }
   // O CATALOGO TROCOU: OS EPISODIOS FORAM JUNTO, E NINGUEM OS REPEDIA.
   //
@@ -12697,6 +12699,11 @@ void detail_sob_menu(int sim) {
   sim = sim && aberto;
   if (sim == sobMenu) return;
   sobMenu = sim;
+  // Still opening by itself: stop it, it starts again after the menu closes.
+  if (sim && trailerTentado && trailer_aberto() && !trailer_cheia() && !trailer_tocando() && !cbTrPrevia()) {
+    trailer_fechar();
+    trailerTentado = 0; trailerDesde = 0;
+  }
   if (!trailer_aberto() || trailer_cheia()) { if (sim) somAntesMenu = 0; return; }
   if (sim) {
     somAntesMenu = trailer_com_som();

@@ -115,6 +115,7 @@ const char *menu_rotulo(int destino);
 // pessoa a tela de escolha.
 int  menu_pediu_trocar(void);
 int  menu_pediu_relogio(void);
+void menu_ha_musica(int sim);        // the music pill is on screen: RIGHT at the end goes up even without the clock
 // Layout Dinamica: indice de col_folder da pasta de Streaming escolhida na
 // barra (a fileira "Streaming" mora la nesse layout), uma vez; -1 sem pedido.
 // Quem le abre a colecao (vertudo_colecao), como OK na pasta da home.

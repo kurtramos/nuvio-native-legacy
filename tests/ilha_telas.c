@@ -34,6 +34,8 @@ static GfxRect ilha;
 float nv_cor_fundo_viva[3];
 void gfx_vidro_material(GfxRect r, float raio, float dens, float a) { (void)raio; (void)dens; (void)a; ilha = r; }
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) { (void)r; (void)raio; (void)cr; (void)cg; (void)cb; (void)ca; }
+const char *i18n(const char *s) { return s; }
+void gfx_anel_fora(GfxRect r, float raio, float f, float e, float cr, float cg, float cb, float ca) { (void)f; (void)raio; (void)e; (void)cr; (void)cg; (void)cb; (void)ca; (void)r; }
 void gfx_anel(GfxRect r, float raio, float e, float cr, float cg, float cb, float ca) { (void)r; (void)raio; (void)e; (void)cr; (void)cg; (void)cb; (void)ca; }
 void gfx_luz_canto(GfxRect r, float raio, float cx, float cy, float al, float cr, float cg, float cb, float a) { (void)r; (void)raio; (void)cx; (void)cy; (void)al; (void)cr; (void)cg; (void)cb; (void)a; }
 void gfx_icone(GfxRect r, const char *n, float cr, float cg, float cb, float ca) { (void)r; (void)n; (void)cr; (void)cg; (void)cb; (void)ca; }
@@ -211,17 +213,17 @@ static void telaEmPe(void) {
     PROVA(NV_TELA_H >= NV_TELA_W * 1.08f, "%s: a pagina deixou de ser em pe", onde);
     PROVA(lmilha_descer(0.0f) == 0.0f, "%s: a pagina desceu sem pilula no alto", onde);
     lmilha_desenhar_rodape();
-    PROVA(nAlvo == 3, "%s: a barra do pe tem %d alvos", onde, nAlvo);
+    PROVA(nAlvo == 4, "%s: a barra do pe tem %d alvos", onde, nAlvo);   // strip, song, Pause, Stop
     for (int k = 0; k < nAlvo; k++)
       PROVA(alvoV[k].y >= NV_TELA_H - 0.5f && alvoV[k].y + alvoV[k].h <= cheia + 0.5f && alvoV[k].x >= 0.0f && alvoV[k].x + alvoV[k].w <= NV_TELA_W + 0.5f,
             "%s: alvo %d da barra fora da faixa dela", onde, k);
     // 44 px de dedo: 1080 daqui sao 390 num celular, 320 no menor, e 768 num tablet.
     float dedo = 44.0f * 1080.0f / (larguraCss > 0 ? larguraCss : 390.0f);
     for (int k = 1; k < nAlvo; k++) PROVA(alvoV[k].w >= dedo && alvoV[k].h >= dedo, "%s: botao da barra com %.0fx%.0f", onde, alvoV[k].w, alvoV[k].h);
-    PROVA(!cruza(alvoV[1], alvoV[2]), "%s: Pausar e Parar se cruzam", onde);
+    PROVA(!cruza(alvoV[2], alvoV[3]) && !cruza(alvoV[1], alvoV[2]), "%s: Pausar e Parar se cruzam", onde);
   }
   nAlvo = 0; lmilha_definir(1, 1, 0.0f, 0); lmilha_desenhar_rodape();
-  PROVA(nAlvo == 3, "%s: com um painel na frente a barra do pe sumiu", onde);
+  PROVA(nAlvo == 4, "%s: com um painel na frente a barra do pe sumiu", onde);
   lmilha_definir(0, 0, 0.0f, 0); nAlvo = 0; lmilha_desenhar_rodape();
   PROVA(nAlvo == 0 && NV_TELA_H == cheia, "%s: sem musica a pagina ficou com %.0f de %.0f", onde, NV_TELA_H, cheia);
 }

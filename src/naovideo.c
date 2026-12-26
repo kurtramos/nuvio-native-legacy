@@ -72,6 +72,29 @@ static int temDadoDeVideo(const char *t) {
   return 0;
 }
 
+// An add-on selling itself: "CDN (Premium) Upgrade", "Christmas Sale", "Upgrade to Premium".
+// Only a short line (an advert is the whole entry), and "upgrade" only next to a plan word and
+// without a year, so a film's own link never counts.
+static int temAno(const char *t) {
+  for (const char *a = t; *a; a++)
+    if ((a == t || !isdigit((unsigned char)a[-1])) && (!strncmp(a, "19", 2) || !strncmp(a, "20", 2)) &&
+        isdigit((unsigned char)a[2]) && isdigit((unsigned char)a[3]) && !isdigit((unsigned char)a[4])) return 1;
+  return 0;
+}
+static int propaganda(const char *t) {
+  static const char *const vendas[] = { "christmas sale", "xmas sale", "new year sale", "black friday sale",
+    "cyber monday sale", "summer sale", "winter sale", "halloween sale", "holiday sale", "limited time offer",
+    "% off", "promo code", "discount code", "go premium", "get premium", "buy premium", "subscribe to premium" };
+  static const char *const planos[] = { "premium", "vip", "pro", "plan", "subscription", "account" };
+  if (strlen(t) > 160) return 0;
+  for (size_t i = 0; i < sizeof vendas / sizeof *vendas; i++)
+    if (strstr(t, vendas[i])) return 1;
+  if (!palavra(t, "upgrade") || temAno(t)) return 0;
+  for (size_t i = 0; i < sizeof planos / sizeof *planos; i++)
+    if (palavra(t, planos[i])) return 1;
+  return 0;
+}
+
 int naovideo_nome(const char *rotulo, const char *descricao, int altura, long tamanhoMB) {
   // Frases (casam em qualquer ponto), em ingles, portugues, espanhol, frances e
   // alemao: os idiomas do app em que os addons mais escrevem.
@@ -109,5 +132,6 @@ int naovideo_nome(const char *rotulo, const char *descricao, int altura, long ta
     if (strstr(t, frases[i])) return 1;
   for (size_t i = 0; i < sizeof palavras / sizeof *palavras; i++)
     if (palavra(t, palavras[i])) return 1;
-  return 0;
+  for (char *a = t; *a; a++) if (*a == '\n' || *a == '\r' || *a == '\t') *a = ' ';   // one name over two lines
+  return propaganda(t) ? 2 : 0;
 }
