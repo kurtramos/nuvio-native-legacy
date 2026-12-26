@@ -174,6 +174,7 @@ int main(void) {
   // Wave 2: Short-OK vs Hold-OK (699 ms / 700 ms / 701 ms, repeat ignored, single KEYUP consumption,
   // and cancellation on focus/profile/modal change) + safe default focus in disconnect confirm.
   {
+    nv_hold_ms_valor = 700;   // the app default is 500 ms (400 on Fire TV); these cases measure 700
     focarOpcao(AJ_DEBRID_RD); assert(triSegElegivel(AJ_DEBRID_RD));
     for (int i = 0; i < 120; i++) ajustes_atualizar(1.0f / 60.0f, 0);   // a página assenta: na entrada a tecla fica na fila
     // Repeat while unarmed does not arm; short release at 699 ms opens the key actions in the inspector (I-20).
