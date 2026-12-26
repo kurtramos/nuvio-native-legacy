@@ -796,13 +796,17 @@ static void pgMontar(void) {
     v->est21 = soltas > 2 && avanc && sec >= 8;   // Esta TV e Sobre: as paginas 096 a 099
     for (i = secIni[sec] + 1; i < secFim(sec) && v->n < PG_MAX; i++) {
       PgLin *l = &v->l[v->n];
-      if (!focavel(i)) continue;
+      if (!focavel(i) || triAvancadaSolta(i)) continue;   // as soltas entram depois da linha "Mais opcoes"
       if (TELA[i].tipo == IT_MAIS) { mais = i; continue; }
       if (triTopico(i)) { pgLinhaTopico(l, i); l->pag = 200; }
       else { pgLinhaOp(l, i); l->pag = pgDe[TELA[i].op]; if (!v->est21) { const char *ic = pgIconeN1(TELA[i].op); l->chev = 1; if (ic) l->ic = ic; } }
       v->n++;
     }
     if (mais >= 0 && v->n < PG_MAX) { pgLinhaMais(&v->l[v->n], mais); v->l[v->n].pag = v->n ? v->l[v->n - 1].pag : 0; v->n++; }
+    for (i = secIni[sec] + 1; mais >= 0 && i < secFim(sec) && v->n < PG_MAX; i++) {
+      if (!triAvancadaSolta(i) || !focavel(i)) continue;
+      pgLinhaOp(&v->l[v->n], i); v->l[v->n].pag = v->l[v->n - 1].pag; v->n++;
+    }
     if (v->est21) {   // soltas por prancha, os topicos por ultimo
       int a, b;
       for (a = 1; a < v->n; a++) for (b = a; b > 0 && v->l[b - 1].pag > v->l[b].pag; b--) { PgLin t = v->l[b]; v->l[b] = v->l[b - 1]; v->l[b - 1] = t; }
@@ -1478,7 +1482,7 @@ static void pgPvMostrarEm(GfxRect r, float raio, float a) {
   if (pgPvTem) pgPvCena(pgPvC, r, raio, a * k);
 }
 static int pgEdPalco(int op) {
-  return op >= 0 && nOpcoesLista(op) <= 4 && op != AJ_ICONE_APP && op != AJ_LOGO_APP && !(op == AJ_GUIA_CATEGORIAS && uxNCategorias > 0) &&
+  return op >= 0 && nOpcoesLista(op) <= 4 && op != AJ_ICONE_APP && op != AJ_LOGO_APP && !(uxMulti(op) && uxNCategorias > 0) &&
          !ajPaleta(op) && op != AJ_FIL_LIMITE && op != AJ_P2P_DESTINO && op != AJ_INTERFACE_MODO && OPCOES[op].tipo != OP_NUMERO;
 }
 // O quadro da previa fica na tela quando o editor ou as acoes o usam: so muda de
@@ -1536,7 +1540,7 @@ static const char *pgSubOpcao(int op, int v) {
 }
 static void pgEditorEscolha(GfxRect m, int op, int pend, float g0, float a) {
   int n = nOpcoesLista(op), idx = ajOpcoesListaIdx(op, pend), i, ini, vis, salvo = uxEditor == 1 && uxOp == op ? uxOriginal : uxValorAtual(op);
-  int cat = op == AJ_GUIA_CATEGORIAS && uxNCategorias > 0;
+  int cat = uxMulti(op) && uxNCategorias > 0;   // marcar varias: visto por linha, Confirmar e Cancelar
   int palco = pgEdPalco(op), sub = cat || (palco && pgSubOpcao(op, ajOpcoesListaVal(op, 0)) != NULL);
   static float rol, rolV; static int rolOp = -1; static unsigned rolQ;   // a lista rola com o foco no meio
   float x = m.x + triU(36), w = m.w - triU(72), y, base = m.y + triU(uxTemPadrao(op) ? 646 : 700), passo = triU(58), y0, alvo;
@@ -1552,7 +1556,8 @@ static void pgEditorEscolha(GfxRect m, int op, int pend, float g0, float a) {
   } else {
     y = m.y + triU(46);
     pgTx(TXT_VOD_28B, pgRotulo(op), x, y, PG_FG, w, 1);
-    if (cat) snprintf(b, sizeof b, "%s: %d", i18n("Categorias"), uxNCategorias);
+    if (cat && op == AJ_IPTVORG) snprintf(b, sizeof b, "%s: %d / %d", i18n("Listas"), ajIorgMarcadas(), IPTVORG_MAX_LISTAS);
+    else if (cat) snprintf(b, sizeof b, "%s: %d", i18n("Categorias"), uxNCategorias);
     else snprintf(b, sizeof b, i18n("%d de %d"), idx + 1, n);
     pgTx(TXT_VOD_16M, b, x, y + triU(33), PG_FG, w, 0.66f);
     y = m.y + triU(110);
@@ -1718,7 +1723,7 @@ static void pgAtalhosMontar(void) {
     int sm = triSubmenu;
     triSubmenu = -1;
     for (i = secIni[s] + 1; i < secFim(s) && pgNAt < PG_P_ALVOS; i++) {
-      if (!focavel(i) || TELA[i].tipo == IT_MAIS) continue;
+      if (!focavel(i) || TELA[i].tipo == IT_MAIS || triAvancadaSolta(i)) continue;
       pgAts[pgNAt].item = (short)i;
       if (triTopico(i) && !strcmp(TELA[i].titulo, "Addons")) snprintf(pgAts[pgNAt].rot, sizeof pgAts[0].rot, "%s", pgTexto("Add-ons", "Addons"));
       else snprintf(pgAts[pgNAt].rot, sizeof pgAts[0].rot, "%s", i18n(triTopico(i) ? TELA[i].titulo : rotuloOpcao(TELA[i].op)));

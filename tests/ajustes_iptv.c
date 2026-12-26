@@ -196,7 +196,9 @@ int main(int argc,char **argv) {
   tocar(AJ_GUIA_CATEGORIAS);ajIptvToqueEscolher(1,0);ajToqueCancelar(0,0);
   assert(!uxEditor && !categoriasTeste[1].oculta && categoriaGravacoes==1);
   tocar(AJ_GUIA_CATEGORIAS);key(SDLK_DOWN);key(SDLK_RETURN);
-  assert(uxCategorias[1].oculta && !categoriasTeste[1].oculta);key(SDLK_ESCAPE);
+  assert(uxCategorias[1].oculta && !categoriasTeste[1].oculta);
+  // Back with unsaved ticks goes to Confirm first; the second Back discards.
+  key(SDLK_ESCAPE);assert(uxEditor && uxRodape==1);key(SDLK_ESCAPE);
   assert(!uxEditor && !categoriasTeste[1].oculta && categoriaGravacoes==1);
   tocar(AJ_GUIA_CATEGORIAS);key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_RETURN);
   assert(!uxCategorias[0].oculta && uxCategorias[1].oculta && categoriaGravacoes==1);

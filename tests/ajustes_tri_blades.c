@@ -416,6 +416,23 @@ int main(void) {
   key(SDLK_RETURN); assert(valor[op] != v);
   key(SDLK_RETURN); assert(valor[op] == v);
 
+  // "More options" in the Live TV section: its advanced rows live inside a block,
+  // so OK lists them under the row (before, only the arrow turned).
+  { int sec = uxSecaoDe(AJ_GUIA_FONTE), antes, depois, i, viu = 0;
+    valor[AJ_AVANCADAS] = 1; memset(maisAberto, 0, sizeof maisAberto);
+    triEntrar(sec); settle();
+    for (i = secIni[sec], antes = 0; i < secFim(sec); i++) antes += focavel(i);
+    focar(maisItem[sec]); key(SDLK_RETURN); assert(maisAberto[sec]); settle();
+    for (i = secIni[sec], depois = 0; i < secFim(sec); i++) depois += focavel(i);
+    assert(depois == antes + maisContar(sec, NULL, 0));
+    assert(focoItem == maisItem[sec]);
+    key(SDLK_DOWN); assert(focoOp >= 0 && uxAvancada(focoOp) && triSubmenu < 0); viu = focoOp;
+    key(SDLK_UP); assert(focoItem == maisItem[sec]);
+    key(SDLK_RETURN); assert(!maisAberto[sec] && viu); settle();
+    for (i = secIni[sec], depois = 0; i < secFim(sec); i++) depois += focavel(i);
+    assert(depois == antes);
+  }
+
   // On TV a utility route (Presets) is a sheet over the root: the stack stays at depth 0.
   triUtilAbrir(TRI_U_PRESETS); settle();
   assert(triProfundidade() == 0);

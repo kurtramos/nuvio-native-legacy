@@ -594,6 +594,11 @@ static void uxCategoriaAlternar(int i) {
   }
   if(i>=0 && i<uxNCategorias)uxCategorias[i].oculta=!uxCategorias[i].oculta;
 }
+static int uxMultiMudou(void) {
+  for (int i = 0; uxCategorias && uxCategoriasAbertura && i < uxNCategorias; i++)
+    if (!uxCategorias[i].oculta != !uxCategoriasAbertura[i]) return 1;
+  return 0;
+}
 static int uxEvento(SDL_Keycode k) {
   if (triRTL()) {
     if (k == SDLK_LEFT) k = SDLK_RIGHT;
@@ -611,6 +616,8 @@ static int uxEvento(SDL_Keycode k) {
     if (uxVoltar(k)) {
       if (uxRestaurar || uxAvisoRisco) { uxRestaurar = uxAvisoRisco = uxConfirmar = 0; }
       else if(uxBufferPai.ativo && uxBufferConexao(uxOp))uxBufferVoltar();
+      // Marcas ainda nao gravadas: o primeiro Voltar leva ao Confirmar, o segundo descarta.
+      else if(uxEditor==1 && uxMulti(uxOp) && !uxRodape && uxMultiMudou())uxRodape=1;
       else ajIptvVoltar();
       return 1;
     }

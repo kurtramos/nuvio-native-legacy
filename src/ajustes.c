@@ -3501,9 +3501,18 @@ static int triDono(int i) {
   while (--i >= 0 && TELA[i].tipo == IT_OPC) {}
   return triTopico(i) ? i : -1;
 }
+static int lig(int op);
+// "Mais opcoes" aberto na pagina da secao: as avancadas que moram dentro de um
+// bloco aparecem soltas embaixo dela. Sem isto o OK so virava a seta: na TV todo
+// bloco e uma pagina, e nada mudava na lista.
+static int triAvancadaSolta(int i) {
+  return triSubmenu < 0 && i >= 0 && i < AJ_N_TELA && TELA[i].tipo == IT_OPC && maisAberto[secDoItem[i]] &&
+         TELA[i].op >= 0 && uxAvancadaTab[TELA[i].op] && triBladeLayout() && !lig(AJ_AVANCADAS) && triDono(i) >= 0;
+}
 static int triMostrar(int i) {
   if (triSubmenu >= 0)
     return i > triSubmenu && TELA[i].tipo == IT_OPC && triDono(i) == triSubmenu;
+  if (triAvancadaSolta(i)) return 1;
   return TELA[i].tipo != IT_OPC || triDono(i) < 0;
 }
 
