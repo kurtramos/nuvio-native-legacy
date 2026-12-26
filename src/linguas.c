@@ -440,7 +440,11 @@ static void guardar(char *dest, size_t n, const char *v) {
   snprintf(dest, n, "%s", v);
 }
 
-void ling_conta_legenda(const char *v)  { guardar(contaLeg,  sizeof contaLeg,  v); }
+static int contaLegOff;   // "off" vira vazio em guardar(), mas e uma escolha
+void ling_conta_legenda(const char *v)  {
+  contaLegOff = v && !strcasecmp(v, "off");
+  guardar(contaLeg,  sizeof contaLeg,  v);
+}
 void ling_conta_legenda2(const char *v) { guardar(contaLeg2, sizeof contaLeg2, v); }
 void ling_conta_audio(const char *v) {
   // Preserve the account's explicit unfiltered/original choice for the
@@ -496,6 +500,12 @@ static const char *emVigor(const char *local, const char *conta) {
   return local;
 }
 const char *ling_legenda(void)  { return emVigor(localLeg, contaLeg); }
+const char *ling_legenda_do_app(const char *audio, const char *app) {
+  if (localLeg[0] || contaLeg[0] || contaLegOff || !app || !app[0]) return "";
+  if (!audio || !audio[0] || !strcasecmp(audio, "und") || !strcasecmp(audio, "zxx") ||
+      !strcasecmp(audio, "mul") || !strcasecmp(audio, "mis") || !strcasecmp(audio, "qaa")) return "";
+  return ling_casa(audio, app) ? "" : app;
+}
 // A SECUNDARIA (F04): Ajustes desta TV agora tem a linha dela. Escolhida
 // aqui, vale a regra da principal (emVigor). Em "Da conta" fica o
 // comportamento de antes: a da conta, a nao ser que a PRINCIPAL tenha sido

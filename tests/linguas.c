@@ -287,6 +287,19 @@ int main(void) {
     ok("auto429: Steve hbs-hrv liga para hr",
        ling_legenda_auto("hr", steve, 2, 1, NULL, 0, 1) == 1); }
 
+  // Sem escolha nenhuma: audio noutro idioma liga a legenda no idioma do app.
+  ling_local_legenda(""); ling_conta_legenda("");
+  ok("doapp: coreano, app em ingles", !strcmp(ling_legenda_do_app("ko", "en"), "en"));
+  ok("doapp: audio no idioma do app", !ling_legenda_do_app("eng", "en")[0]);
+  ok("doapp: portugues e pt-BR", !ling_legenda_do_app("por", "pt-BR")[0]);
+  ok("doapp: audio desconhecido", !ling_legenda_do_app("", "en")[0] && !ling_legenda_do_app("und", "en")[0]);
+  ling_conta_legenda("off");  ok("doapp: conta desligada", !ling_legenda_do_app("ko", "en")[0]);
+  ling_conta_legenda("none"); ok("doapp: conta em nenhuma", !ling_legenda_do_app("ko", "en")[0]);
+  ling_conta_legenda("");     ok("doapp: conta sem idioma", !strcmp(ling_legenda_do_app("ko", "en"), "en"));
+  ling_local_legenda("none"); ok("doapp: nenhuma nesta TV", !ling_legenda_do_app("ko", "en")[0]);
+  ling_local_legenda("*");    ok("doapp: todas nesta TV", !ling_legenda_do_app("ko", "en")[0]);
+  ling_local_legenda("");
+
   if (falhas) { printf("%d falha(s)\n", falhas); return 1; }
   printf("linguas ok\n");
   return 0;

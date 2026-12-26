@@ -427,6 +427,11 @@ Settings > Legacy+ > Remote control > Remote buttons (also in This TV). For each
 - The time bar glows in the accent colour while the remote is on it, so Left and Right seek (`luzDaBarra`); never on channels.
 - Settings: a "New" tag beside every option Legacy+ added. The New look draws a pill tinted with the accent (`pgNovo`); Classic keeps the plain spaced capitals of 2.0.9, so the two stay different (`AJ_NOSSA` in `src/ajustes.c`: from `AJ_LEGASYNC_LIVETV` to the end of the enum, so new options get it by themselves).
 
+## Subtitles by themselves for foreign audio (branch `merge/2.1`)
+
+- When nobody chose a subtitle language (not on this device, not in the account, no choice by hand before) and the audio is in a known language that is not the app's, the player turns on the subtitle in the app's language: `ling_legenda_do_app` (`src/linguas.c`), used by `legendaAutomatica` (`src/faixas.c`).
+- "None", "All" and the account's "off" are choices and stay as they are. If nothing is found the island stays quiet. The log now always says what was decided.
+
 ## Locked channels of an M3U list (branch `merge/2.1`)
 
 The keys of ClearKey channels are never written to disk, so the saved copy of a list has none. `chavesRodada*` in `src/guia.c` downloads such a list once each time the app starts (3 tries at most). A locked channel that still fails says so.

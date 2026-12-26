@@ -2274,7 +2274,7 @@ static void legendaAutomatica(Uint32 agora) {
   const LegMem *mt;
   char tit[64], addIdiomas[LEG_MAX][sizeof ((Legenda *)0)->idioma];
   int tipos[NV_FAIXA_MAX], formatos[NV_FAIXA_MAX];
-  int nEmb, nAdd = 0, embFechado, addFechado = 1, i, r, soForcada, origem, forcadaAuto, regionalPref;
+  int nEmb, nAdd = 0, embFechado, addFechado = 1, i, r, soForcada, origem, forcadaAuto, regionalPref, semEscolha = 0;
   Uint32 passou;
   if (!legAuto || aberta || !player_aberto() || !player_com_video()) return;
   // Canal ao vivo nao tem legenda de addon nem idioma no arquivo que valha.
@@ -2295,6 +2295,13 @@ static void legendaAutomatica(Uint32 agora) {
   tituloAtual(tit, sizeof tit);
   mt = tit[0] ? legmem_do_titulo(tit) : NULL;
   pref = legmem_preferencia(ling_legenda(), mt, legmem_ultima(), &origem);
+  fa = video_audio(video_audio_atual());
+  audio = fa ? fa->idioma : "";
+  // Sem escolha nenhuma e audio noutro idioma: vale o idioma do app.
+  if (origem == LEGMEM_DE_NADA && !pref[0]) {
+    const char *doApp = ling_legenda_do_app(audio, idioma_iso(ajustes_idioma()));
+    if (doApp[0]) { pref = doApp; semEscolha = 1; }
+  }
   nEmb = video_n_legenda();
   if (nEmb > NV_FAIXA_MAX) nEmb = NV_FAIXA_MAX;
   // Faixa de LETREIROS/FORCADA nunca liga como a legenda inteira: nao traduz
@@ -2312,8 +2319,6 @@ static void legendaAutomatica(Uint32 agora) {
     tipos[i] = !f ? LING_LEG_COMUM : f->tipoLeg ? f->tipoLeg : f->letreiro ? LING_LEG_LETREIROS : LING_LEG_COMUM;
     formatos[i] = ling_formato_legenda(f ? f->codec : "");
   }
-  fa = video_audio(video_audio_atual());
-  audio = fa ? fa->idioma : "";
   // #383: A LEGENDA INTEIRA ESCOLHIDA A MAO NESTE TITULO vence o #287. A faixa
   // exata quase nunca existe no episodio seguinte (addon: o id leva a URL, que
   // e de UM episodio; embutida: outro numero em outra fonte) e o que sobra e o
@@ -2415,7 +2420,7 @@ static void legendaAutomatica(Uint32 agora) {
     r = LING_AUTO_NADA;
   if (r == LING_AUTO_ESPERA) {
     // Passou do primeiro instante e ainda procura: a ilha diz o que esta fazendo.
-    if (!soForcada && passou >= 1200u && pref[0] && strcasecmp(pref, "none")) pilBuscando(pref, agora);
+    if (!semEscolha && !soForcada && passou >= 1200u && pref[0] && strcasecmp(pref, "none")) pilBuscando(pref, agora);
     return;
   }
   legAuto = 0;
@@ -2457,10 +2462,10 @@ static void legendaAutomatica(Uint32 agora) {
     }
     if (pref[0] && strcasecmp(pref, "none")) {
       // Antes era silencio: a pessoa nao sabia se o app tentou. Agora a ilha diz.
-      pilFalhou(pref, agora);
+      if (!semEscolha) pilFalhou(pref, agora);   // ninguem pediu legenda: a ilha fica quieta
       printf("[legenda] automatica: nada em '%s' (%d embutida(s), %d de addon)\n",
              pref, nEmb, nAdd);
-    }
+    } else printf("[legenda] automatica: nenhuma (preferencia '%s', audio '%s')\n", pref, audio);
     fflush(stdout);
     return;
   }
@@ -2549,7 +2554,7 @@ static void legendaAutomatica(Uint32 agora) {
     legAutoSemComum = 0;
     pilBusca = 0;
     if (pref[0] && strcasecmp(pref, "none")) {
-      pilFalhou(pref, agora);
+      if (!semEscolha) pilFalhou(pref, agora);
       printf("[legenda] automatica: nada em '%s' (%d embutida(s), %d de addon)\n",
              pref, nEmb, nAdd);
     }
@@ -2564,7 +2569,7 @@ static void legendaAutomatica(Uint32 agora) {
            r < nEmb && tipos[r] == LING_LEG_LETREIROS ? ", letreiros: audio no mesmo idioma" : "",
            (unsigned)passou);
   else
-    printf("[legenda] automatica: '%s' -> %s %d (%s%s) aos %u ms\n", pref,
+    printf("[legenda] automatica: %s'%s' -> %s %d (%s%s) aos %u ms\n", semEscolha ? "idioma do app, sem escolha: " : "", pref,
            r < nEmb ? "embutida" : "addon", r < nEmb ? r : r - nEmb,
            r < nEmb ? emb[r] : add[r - nEmb],
            r < nEmb && tipos[r] == LING_LEG_FORCADA ? ", forcada: audio no mesmo idioma" :

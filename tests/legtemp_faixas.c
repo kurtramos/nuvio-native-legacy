@@ -54,6 +54,7 @@ int player_aberto(void) { return 1; }
 int player_com_video(void) { return !semVideo; }
 const char *player_id_canal(void) { return canal ? "canal" : ""; }
 int player_indice(void) { return 0; }
+int ajustes_idioma(void) { return IDIOMA_EN; }
 const VideoFaixa *video_audio(int i) { (void)i; return &audioEng; }
 int video_audio_atual(void) { return 0; }
 void video_escolher_legenda(int i) { ativa = i; trocas++; }

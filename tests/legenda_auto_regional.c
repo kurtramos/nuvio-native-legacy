@@ -45,6 +45,7 @@ void legendasui_reiniciar(void) {}
 const LegMem *legmem_do_titulo(const char *t) { (void)t; return NULL; }
 void legmem_guardar(const LegMem *e) { (void)e; }
 void legmem_id_titulo(const char *id, char *dst, unsigned tam) { snprintf(dst, tam, "%s", id); }
+int ajustes_idioma(void) { return IDIOMA_EN; }
 const char *legmem_ultima(void) { return ""; }
 const char *legmem_preferencia(const char *aj, const LegMem *m, const char *ult, int *origem) {
   (void)m; (void)ult; if (origem) *origem = 0;
@@ -185,6 +186,15 @@ int main(void) {
 
   // Preferencia generica: a ordem do arquivo manda, como sempre.
   cenario("chamador real pt generico mantem a primeira", "pt", 0);
+
+  // Sem escolha nenhuma: audio ja, app en -> a inglesa; sem inglesa, nenhuma.
+  faixa(0, "por", "Portugues"); faixa(1, "eng", "English");
+  cenario("sem escolha, audio estrangeiro: idioma do app", "", 1);
+  ling_local_legenda("none");
+  cenario("nenhuma escolhida nesta TV: nada liga", "", -1);
+  ling_local_legenda("");
+  faixa(1, "fra", "Francais");
+  cenario("sem escolha e sem faixa no idioma do app: nada", "", -1);
 
   /* ---- ADDONS pelo chamador real: a decisao final e aplicada pela
    * automatica com legauto_escolher — prova o caminho completo, nao a

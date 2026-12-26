@@ -100,6 +100,10 @@ int ling_rotulo_prova_regiao(const char *rotulo, const char *pref, const char *m
 // Preferencias em vigor. Devolvem "" quando nao ha preferencia (sem filtro) e
 // "none" quando a pessoa pediu explicitamente NENHUMA legenda.
 const char *ling_legenda(void);
+// Ninguem escolheu idioma de legenda (nem nesta TV nem na conta) e o audio esta
+// num idioma conhecido que nao e o do app: devolve `app`. Senao, "". "Nenhuma",
+// "Todas" e o "off" da conta sao escolhas e continuam valendo.
+const char *ling_legenda_do_app(const char *audio, const char *app);
 const char *ling_legenda2(void);
 const char *ling_audio(void);
 void ling_preferir_original(int ligado);
