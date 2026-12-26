@@ -22,6 +22,7 @@ typedef struct {
   int pg;                 // prancha 2.1 (1 a 103), 0 = nivel 1 do atlas
   int tipo;               // PV_*
   int op, fora;           // opcao em foco; fora = nao e a que a prancha mostra em foco
+  int v;                  // o valor mostrado, para as cenas do Legacy+
   int liga;               // -1 nao e interruptor; 0 desligado; 1 ligado
   char val[96], rot[128];
   float H;
@@ -978,6 +979,8 @@ static void pvIcSense(float x, float y, float lado, float a) {
   }
 }
 
+#include "ajustes_tri_previa_leg.inc"
+
 // --- A MINIATURA -------------------------------------------------------------------------
 static void pvPintar(const PvEst *e) {
   const PgPagina *p = &PG_PAGINA[e->pg > 0 && e->pg < PG_N_PAGINAS ? e->pg : 0];
@@ -1019,6 +1022,7 @@ static void pvPintar(const PvEst *e) {
     case PV_A_BOTOES: pvN1Botoes(); break;
     case PV_A_DEPOIS: pvN1Depois(e->liga != 0); break;
     case PV_A_SOM: pvN1Som(e->liga != 0); break;
+    case PV_A_LEGACY: pvLegacy(); break;
     case PV_A_SENSE: pvN1Sense(); break;
     case PV_A_MATERIAL: pvN1Material(e->liga); break;
     case PV_A_TELA: {   // as tres telas da vitrine de Reproducao
@@ -1029,7 +1033,7 @@ static void pvPintar(const PvEst *e) {
     default: pvFundoNoite(0); break;
   }
   if ((e->pg == 0 || e->H > PV_H21) && !pvSemSelo && e->H >= PV_H21)
-    pvN1Selo(i18n(e->tipo == PV_A_DIAGNOSTICO || (e->tipo >= PV_A_BOOST && e->tipo <= PV_A_SOM) || (e->tipo == PV_A_ADDONS && addons_n() == 0) ? "Prévia · como funciona" : "Prévia · como está agora"));
+    pvN1Selo(i18n(e->tipo == PV_A_DIAGNOSTICO || (e->tipo >= PV_A_BOOST && e->tipo <= PV_A_LEGACY) || (e->tipo == PV_A_ADDONS && addons_n() == 0) ? "Prévia · como funciona" : "Prévia · como está agora"));
 }
 static unsigned pvMistura(unsigned h, const char *s) {
   while (s && *s) h = (h ^ (unsigned char)*s++) * 16777619u;
@@ -1039,7 +1043,7 @@ static unsigned pvChaveDe(const PvEst *e) {
   char b[160];
   float ar, ag, ab;
   ajustes_acento(&ar, &ag, &ab);
-  snprintf(b, sizeof b, "%d.%d.%d.%d.%d.%.0f.%d.%d.%u.%d%d%d", e->pg, e->tipo, e->op, e->fora, e->liga, e->H, (int)ajustes_idioma(),
+  snprintf(b, sizeof b, "%d.%d.%d.%d.%d.%d.%.0f.%d.%d.%u.%d%d%d", e->pg, e->tipo, e->op, e->v, e->fora, e->liga, e->H, (int)ajustes_idioma(),
            ajVid(), gfx_ctx_geracao(), (int)(ar * 255), (int)(ag * 255), (int)(ab * 255));
   { unsigned h = pvMistura(pvMistura(pvMistura(2166136261u, b), e->val), e->rot);
     int i;
