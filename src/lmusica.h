@@ -98,6 +98,14 @@ void lmus_definir_hist_externo(LmusHistExt fn);
 int  lmus_audio_detalhe(char *codec, size_t nc, int *bits, int *hz, int *kbps,
                         char *origem, size_t no);
 int  lmus_fila_mover(int kAseguir, int dir);
+// Poe no fim da fila (antes das parecidas que a continuacao trouxer). 0 = cheia.
+int  lmus_fila_adicionar(const LtItem *it);
+int  lmus_fila_tirar(int kAseguir);      // k-esima de "A seguir"
+// PARAR DEPOIS DESTA MUSICA: a marcada (a atual ou outra da fila) toca ate o fim e nada
+// comeca depois; Tocar segue com a proxima. A mesma de novo desmarca. Vale mais que
+// repetir; uma fila nova, ou sair dela antes do fim, tambem desmarca.
+void lmus_parar_depois(const char *id);
+const char *lmus_para_depois(void);      // o id marcado, "" nenhum
 
 // --- addons de musica (lmaddon.h) ---------------------------------------------
 int  lmus_id_local(const char *id);      // "loc:" (aparelho/USB) ou "sub:" (Meu servidor)

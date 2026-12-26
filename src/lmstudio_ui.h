@@ -13,4 +13,13 @@ void lmstudio_ui_desenhar(Uint32 agora);
 int  lmstudio_ui_quer_sair(void);
 int  lmstudio_ui_pediu_relogio(void);
 
+// ABERTO POR CIMA DE OUTRO DESENHO (lmnovo_ui.c): so o Tocando agora do Studio (Poster,
+// Fita e Hardware) ou so uma janela dele, sobre a pagina que ja esta desenhada.
+enum { LMS_S_NADA = 0, LMS_S_TOCANDO, LMS_S_CAMINHO, LMS_S_TOCAR_DE, LMS_S_CARTAO, LMS_S_SERVIDOR, LMS_S_CONTA };
+void lmstudio_ui_sobre_abrir(int qual);
+int  lmstudio_ui_sobre(void);            // LMS_S_* aberto agora
+int  lmstudio_ui_sobre_quis_fila(void);  // fechou porque a pessoa pediu a fila (uma vez)
+void lmstudio_ui_sobre_desenhar(Uint32 agora);
+int  lmstudio_ui_da_para_tocar_de(void); // "Tocar de" tem o que oferecer para a atual
+
 #endif

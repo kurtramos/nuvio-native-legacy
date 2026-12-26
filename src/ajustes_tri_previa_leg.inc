@@ -181,6 +181,16 @@ static void lgCartao(float x, float y, float w, float h, int k, int foco) {   //
   }
   if (foco) gfx_anel_fora(r, 20 / h, 4, 5, lgA[0], lgA[1], lgA[2], 1);
 }
+static void lgNovo(float x, float y, float w, float h, int foco) {   // the third LegacyMusic look: the cover fills the page, a glass pill on top
+  GfxRect r = { x, y, w, h };
+  pvGrad2(r, 20, 180, PV_HEX(150, 58, 92, 1), PV_HEX(24, 14, 30, 1));
+  pvGrad2((GfxRect){ x + w * 0.42f, y, w * 0.58f, h * 0.56f }, 20, 90, PV_HEX(255, 122, 89, 0), PV_HEX(255, 142, 99, 0.95f));
+  lgCx((GfxRect){ x + 14, y + 14, w * 0.56f, 18 }, 9, 0.24f); lgCx((GfxRect){ x + 17, y + 17, 34, 12 }, 6, 0.95f);
+  lgCx((GfxRect){ x + 14, y + 62, w * 0.46f, 13 }, 5, 0.95f); lgCx((GfxRect){ x + 14, y + 82, w * 0.30f, 8 }, 4, 0.5f);
+  lgCx((GfxRect){ x + 14, y + 100, 46, 19 }, 9.5f, 0.95f); lgCx((GfxRect){ x + 66, y + 100, 46, 19 }, 9.5f, 0.22f);
+  for (int i = 0; i < 3; i++) lgCapa(i + 1, x + 14 + 56.0f * i, y + h - 72, 50, 8);
+  if (foco) gfx_anel_fora(r, 20 / h, 4, 5, lgA[0], lgA[1], lgA[2], 1);
+}
 static const unsigned LG_VINIL[16] = { PV_HEX(21, 22, 26, 1), PV_HEX(34, 128, 92, 1), PV_HEX(66, 38, 112, 1), PV_HEX(204, 122, 34, 1), PV_HEX(28, 84, 150, 1), PV_HEX(190, 152, 66, 1), PV_HEX(232, 222, 200, 1), PV_HEX(134, 28, 48, 1),
   PV_HEX(150, 160, 210, 1), PV_HEX(190, 96, 130, 1), PV_HEX(44, 46, 52, 1), PV_HEX(178, 184, 194, 1), PV_HEX(150, 196, 166, 1), PV_HEX(52, 78, 48, 1), PV_HEX(72, 46, 34, 1), PV_HEX(48, 52, 138, 1) };
 static void lgMaquina(int k) {
@@ -288,7 +298,7 @@ static void pvLegacy(void) {
       else { lgT(v == 1 ? TXT_VOD_112S : TXT_VOD_30B, "19:04", LG_B, 420, v == 1 ? 196 : 216, 0, 0, v == 1 ? 1 : 0.6f); if (v == 1) lgT(TXT_VOD_22M, i18n("Pausado"), LG_M, 420, 274, 0, 0, 1); }
       lgOpcoes(420, 354, 1); break;
     // --- LegacyMusic ---
-    case AJ_LM_DESIGN: { char q[2][64]; lgCartao(120, 96, 180, 214, 0, 0); lgCartao(540, 96, 180, 214, 1, 0); uxValorTexto(op, 0, q[0], 64); uxValorTexto(op, 1, q[1], 64); lgMeio(q[0], q[1], v); break; }
+    case AJ_LM_DESIGN: lgCartao(70, 92, 190, 214, 0, v == 0); lgCartao(325, 92, 190, 214, 1, v == 1); lgNovo(580, 92, 190, 214, v == 2); lgOpcoes(420, 354, 0); break;
     case AJ_LM_ADDONS: { const LgLin l[3] = { { "music", "YouTube Music", NULL, 4 }, { "puzzle", i18n("Addons de música"), NULL, 4 }, { "plus", i18n("Adicionar"), NULL, 2 } }; lgLinhas(l, 3, 420, 230, 620); break; }
     case AJ_LM_SKIN: for (i = 0; i < 5; i++) lgCartao(38 + 156.0f * i, 104, 140, 200, i, i == v); lgOpcoes(420, 358, 0); break;
     case AJ_LM_VINIL: lgDisco(150, 210, 170, LG_VINIL[(v + 15) & 15], 1); lgDisco(690, 210, 170, LG_VINIL[(v + 1) & 15], 2); lgDisco(420, 206, 226, LG_VINIL[v & 15], 0); lgT(TXT_VOD_24S, pvE->val, LG_B, 420, 354, 700, 0, 1); break;

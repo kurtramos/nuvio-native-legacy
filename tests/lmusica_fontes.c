@@ -533,6 +533,30 @@ int main(int c, char **v) {
   lmus_anterior(); quadros(5); fio_mudar(&buscaLenta, 0); ATE(de(A)); quadros(300);
   lmus_proxima(); ATE(lmus_estado() == LM_TOCANDO); ATE(lmus_a_seguir(l, 2) == 2); CHECA(!strcmp(l[0].id, "r1"));
 
+  // Parar depois de uma musica: a marcada toca ate o fim, nada comeca, e Tocar segue com a proxima.
+  radioFim = 0; soDe = 0;
+  { LtItem q[5], at; int n;
+    for (int i = 0; i < 5; i++) { char id[16]; snprintf(id, sizeof id, "yt0000001%d", i); q[i] = musica(id, "Night Drive", 200); }
+#define EM(i) (lmus_atual(&at) && !strcmp(at.id, q[i].id))
+    // Mover e depois "Tocar a seguir": o que foi movido fica onde estava.
+    { LtItem s[8]; lmus_tocar_lista(q, 4, 0); ATE(lmus_estado() == LM_TOCANDO); quadros(5);
+      CHECA(lmus_fila_mover(2, -1)); lmus_tocar_a_seguir(&q[4]);
+      CHECA(lmus_a_seguir(s, 8) == 4 && !strcmp(s[0].id, q[4].id) && !strcmp(s[1].id, q[1].id) && !strcmp(s[2].id, q[3].id) && !strcmp(s[3].id, q[2].id)); }
+    lmus_tocar_lista(q, 3, 0); ATE(lmus_estado() == LM_TOCANDO); quadros(5);
+    CHECA(lmus_fila_adicionar(&q[3]) == 1); n = lmus_a_seguir(l, 2); CHECA(n >= 2);
+    { LtItem s[8]; CHECA(lmus_a_seguir(s, 8) == 3 && !strcmp(s[2].id, q[3].id)); CHECA(lmus_fila_tirar(0) && lmus_a_seguir(s, 8) == 2 && !strcmp(s[0].id, q[2].id) && !lmus_fila_tirar(2)); }
+    lmus_parar_depois("nao-esta"); CHECA(!lmus_para_depois()[0]);
+    lmus_parar_depois(q[2].id); CHECA(!strcmp(lmus_para_depois(), q[2].id));
+    T.fim = 1; ATE(EM(2) && lmus_estado() == LM_TOCANDO); quadros(5);
+    T.fim = 1; ATE(lmus_estado() == LM_PARADO); quadros(100); CHECA(lmus_estado() == LM_PARADO && EM(3) && !lmus_para_depois()[0]);
+    lmus_alternar_pausa(); ATE(EM(3) && lmus_estado() == LM_TOCANDO);
+    // Repetir uma nao a segura; Proxima e desmarcar, sim, deixam seguir.
+    while (lmus_repeticao() != LM_REP_UMA) lmus_repetir_ciclar();
+    lmus_parar_depois(q[3].id); quadros(5); T.fim = 1; ATE(lmus_estado() == LM_PARADO); quadros(50); CHECA(lmus_estado() == LM_PARADO);
+    while (lmus_repeticao() != LM_REP_NAO) lmus_repetir_ciclar();
+    lmus_tocar_lista(q, 3, 0); ATE(lmus_estado() == LM_TOCANDO); lmus_parar_depois(q[0].id); lmus_proxima(); CHECA(!lmus_para_depois()[0]); ATE(EM(1) && lmus_estado() == LM_TOCANDO);
+    lmus_parar_depois(q[1].id); lmus_parar_depois(q[1].id); CHECA(!lmus_para_depois()[0]); quadros(5); T.fim = 1; ATE(EM(2) && lmus_estado() == LM_TOCANDO); }
+
   lmus_parar(); assentar();
   if (falhas) { printf("lmusica_fontes: %d falha(s)\n", falhas); return 1; }
   printf("lmusica_fontes: ok\n");

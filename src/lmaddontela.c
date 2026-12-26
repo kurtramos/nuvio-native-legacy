@@ -626,9 +626,9 @@ static float corpoAntes(float x, float y, float w) {       // "Antes de adiciona
   y += cuidado("aj_puzzle", i18n("O Legacy+ não traz nenhum addon de música e não recomenda nenhum."), x, y, w) + vao(c ? 10 : 16);
   y += cuidado("aj_eye", i18n("Cada addon vê as músicas que você busca e toca, e o seu endereço IP."), x, y, w) + vao(c ? 10 : 16);
   y += cuidado("aj_user", i18n("Outras pessoas mantêm esses addons. Só adicione os de confiança: o que você adiciona é responsabilidade sua."), x, y, w) + vao(c ? 10 : 16);
-  if (c || nV) { if (c) y += cuidado("aj_server", i18n("Tem o seu próprio servidor de música? Não precisa de addon. Escolha o design V2 · Studio e use a aba Servidor."), x, y, w); return y; }
+  if (c || nV) { if (c) y += cuidado("aj_server", i18n("Tem o seu próprio servidor de música? Não precisa de addon. Escolha o design V2 · Studio ou V3 · Novo visual e abra o seu servidor."), x, y, w); return y; }
   { TxtEstilo e1 = E(15, 1), e2 = E(15, 0);
-    const char *t1 = i18n("Tem o seu próprio servidor de música?"), *t2 = i18n("Não precisa de addon. Escolha o design V2 · Studio e conecte o Navidrome ou outro servidor Subsonic em Meu servidor.");
+    const char *t1 = i18n("Tem o seu próprio servidor de música?"), *t2 = i18n("Não precisa de addon. Escolha o design V2 · Studio ou V3 · Novo visual e conecte o Navidrome ou outro servidor Subsonic em Meu servidor.");
     float iw = w - 70.0f * U, h1, h2;
     int m0 = medindo;
     medindo = 1; h1 = P(e1, t1, 0, 0, iw, C1, 0, 2); h2 = P(e2, t2, 0, 0, iw, C2, 0, 5); medindo = m0;

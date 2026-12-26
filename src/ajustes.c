@@ -98,6 +98,7 @@
 #include "contalib.h"
 #include "contadona.h"
 #include "reacao.h"
+#include "lmcol.h"
 #include "lmparavoce.h"
 #include "lmstudio_lib.h"
 #include "sync.h"
@@ -2084,7 +2085,7 @@ static const char *V_PREVIA_PROV[] = { "Seekr.tv", "OpenSeek (servidor próprio)
 #define NV_PREVIA_N 2
 #endif
 static const char *V_MANTER_PRAZO[] = { "2 min", "5 min", "10 min", "30 min", "Sem limite" };
-static const char *V_LM_DESIGN[] = { "V1 · Clássico", "V2 · Studio" };
+static const char *V_LM_DESIGN[] = { "V1 · Clássico", "V2 · Studio", "V3 · Novo visual" };
 static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster", "Fita", "Hardware" };
 static const char *V_LM_MAQUINA[] = { "Toca-fitas", "Gravador de rolo", "Toca-discos", "Rádio portátil" };
 static const char *V_LM_SOM_MEC_VOL[] = { "25%", "50%", "75%", "100%" };
@@ -2821,7 +2822,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Ligas favoritas"),
   ACAO("Lembretes de jogos"),
   ESC("Alertas de placar ao vivo", ((const char *[]){ "Desligado", "Times seguidos", "Todos ao vivo" }), 3),
-  ESC("Design", V_LM_DESIGN, 2),                             // local: lmDesignLocal
+  ESC("Design", V_LM_DESIGN, 3),                             // local: lmDesignLocal
   ESC("Visual do Tocando agora", V_LM_SKIN, 5),              // local: lmSkinLocal
   ESC("Acabamento do vinil", V_LM_VINIL, 16),                // local: lmVinilLocal
   ESC("Cores da capa", V_LIGA, 2),                           // local: lmCoresCapaLocal
@@ -5605,7 +5606,7 @@ int  ajustes_arena_todas_ligas(void) { return valor[AJ_ARENA_TODAS_LIGAS] == 0; 
 void ajustes_arena_todas_ligas_alternar(void) {
   ajLtDefinir(AJ_ARENA_TODAS_LIGAS, valor[AJ_ARENA_TODAS_LIGAS] == 0 ? 1 : 0);
 }
-int  ajustes_lm_design(void) { return ajFaixa(AJ_LM_DESIGN, 2); }
+int  ajustes_lm_design(void) { return ajFaixa(AJ_LM_DESIGN, 3); }
 int  ajustes_lm_skin(void) { return ajFaixa(AJ_LM_SKIN, 5); }
 void ajustes_lm_definir_skin(int v) {
   if (v < 0 || v >= 5 || valor[AJ_LM_SKIN] == v) return;
@@ -5639,6 +5640,11 @@ void ajustes_lm_definir_maquina(int v) {
   valor[AJ_LM_MAQUINA] = v; gravar();
 }
 int  ajustes_lm_traduzir(void) { return valor[AJ_LM_TRADUZIR] == 0; }
+void ajustes_lm_definir_traduzir(int v) {
+  int nv = v ? 0 : 1;
+  if (valor[AJ_LM_TRADUZIR] == nv) return;
+  valor[AJ_LM_TRADUZIR] = nv; gravar();
+}
 int  ajustes_lm_trocar_trad(void) { return valor[AJ_LM_TROCAR_TRAD] == 0; }
 int  ajustes_lm_som_mec(void) { return valor[AJ_LM_SOM_MEC] == 0; }
 int  ajustes_lm_som_mec_vol(void) { return 25 * (ajFaixa(AJ_LM_SOM_MEC_VOL, 4) + 1); }
@@ -12046,7 +12052,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_ARENA_LIGAS: return "As ligas exibidas nos placares ao vivo, agenda e classificação da Legacy Arena.";
     case AJ_ARENA_LEMBRETES: return "Os jogos agendados com lembrete ativo na Legacy Arena. OK num deles tira da lista.";
     case AJ_ARENA_ALERTAS: return "Mostra avisos discretos de gols, placares e início de jogos enquanto você navega ou assiste. Respeita o modo Esconder placar.";
-    case AJ_LM_DESIGN: return "Escolha entre o visual V1 Clássico (igual ao de sempre) e o V2 Studio (3 visuais do Tocando agora, cores da capa, biblioteca Hi-Res e Meu servidor).";
+    case AJ_LM_DESIGN: return "Três visuais para escolher. V1 Clássico: igual ao de sempre. V2 Studio: vários estilos do Tocando agora, biblioteca Hi-Res e Meu servidor. V3 Novo visual: páginas de artista e de álbum, capas grandes e suas próprias playlists.";
     case AJ_LM_SKIN: return "Visual da tela Tocando agora no LegacyMusic Studio: Padrão, Vinil giratório com braço, Pôster com letra palavra por palavra ou Fita com dois carretéis.";
     case AJ_LM_VINIL: return "Escolha entre 16 acabamentos de disco para o visual Vinil do LegacyMusic Studio.";
     case AJ_LM_CORES_CAPA: return "Extrai as cores dominantes da capa do álbum para tingir o destaque, o brilho e o fundo no LegacyMusic Studio.";
@@ -14972,6 +14978,7 @@ static void outraLimpar(void) {
   byokEspelhar();
   reacao_recarregar();
   lmpv_recarregar();
+  if (lmcol_recarregar) lmcol_recarregar();
   lmstudio_lib_recarregar();
   tbburn_recarregar();
   audioext_addons_recarregar();

@@ -3577,6 +3577,16 @@ void lmstudio_ui_evento(const SDL_Event *e) {
   }
 }
 
+static void desenharJanelas(float W, float H) {
+  if (lyricsSheet) desenharLyricsSheet(W, H);
+  if (srvModal) desenharSrvModal(W, H);
+  if (maisModal) desenharMaisModal(W, H);
+  if (deModal) desenharTocarDe(W, H);
+  if (caminhoModal) desenharCaminhoModal(W, H);
+  if (shareModal) desenharShareModal(W, H);
+  if (contaModal) desenharContaModal(W, H);
+}
+
 void lmstudio_ui_desenhar(Uint32 agora) {
   (void)agora;
   float esc = lmEsc(), escAnt = gfx_escala();
@@ -3603,15 +3613,45 @@ void lmstudio_ui_desenhar(Uint32 agora) {
 
   if (modoCelular() && aba != ST_TOCANDO) desenharDockCelular(W, H);
 
-  if (lyricsSheet) desenharLyricsSheet(W, H);
-  if (srvModal) desenharSrvModal(W, H);
-  if (maisModal) desenharMaisModal(W, H);
-  if (deModal) desenharTocarDe(W, H);
-  if (caminhoModal) desenharCaminhoModal(W, H);
-  if (shareModal) desenharShareModal(W, H);
-  if (contaModal) desenharContaModal(W, H);
+  desenharJanelas(W, H);
 
   if (eqtela_aberta()) eqtela_desenhar(agora);
   if (teclado_aberto()) teclado_desenhar(agora);
   gfx_escala_sair(escAnt);
+}
+
+// --- Por cima de outro desenho (lmstudio_ui.h) -----------------------------------------
+static int sobreQual, sobreFila;
+void lmstudio_ui_sobre_abrir(int q) {
+  sobreQual = q; sobreFila = 0;
+  lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; caminhoModal = 0; deModal = 0; buscaAtiva = 0;
+  abaAnterior = ST_INICIO;
+  if (q == LMS_S_TOCANDO) { aba = ST_INICIO; irParaAba(ST_TOCANDO); return; }
+  aba = ST_INICIO; zona = ST_Z_CONTEUDO;
+  if (q == LMS_S_CAMINHO) { caminhoLer(); caminhoModal = 1; }
+  else if (q == LMS_S_TOCAR_DE) deAbrir();
+  else if (q == LMS_S_CARTAO) shareModal = 1;
+  else if (q == LMS_S_SERVIDOR) ptSrvModal(0, 0);
+  else if (q == LMS_S_CONTA) ptConta(0, 0);
+}
+int lmstudio_ui_sobre(void) {
+  if (!sobreQual || teclado_aberto() || srvCampoEdit >= 0) return sobreQual;
+  if (sobreQual == LMS_S_TOCANDO) {
+    if (aba == ST_TOCANDO && ajustes_lm_skin() >= 2) return sobreQual;
+    sobreFila = aba == ST_FILA;
+  } else if (srvModal || deModal || caminhoModal || shareModal || contaModal) return sobreQual;
+  sobreQual = LMS_S_NADA; aba = ST_INICIO;
+  return sobreQual;
+}
+int lmstudio_ui_sobre_quis_fila(void) { int r = sobreFila; sobreFila = 0; return r; }
+int lmstudio_ui_da_para_tocar_de(void) { LtItem cur; return lmus_atual(&cur) && dePode(&cur); }
+void lmstudio_ui_sobre_desenhar(Uint32 agora) {
+  float ant;
+  if (sobreQual == LMS_S_TOCANDO) { lmstudio_ui_desenhar(agora); return; }
+  ant = gfx_escala();
+  gfx_escala_sair(lmEsc());
+  ponteiro_rolagem(stRolar);
+  desenharJanelas(ST_W, ST_H);
+  if (teclado_aberto()) teclado_desenhar(agora);
+  gfx_escala_sair(ant);
 }

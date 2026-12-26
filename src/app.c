@@ -86,8 +86,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "legacytubeui.h"
 #include "ltmenu.h"
 #include "lmusica.h"     // LegacyMusic: o tocador proprio e a tela (modo LT_MUSICA)
-#include "lmusicaui.h"
-#include "lmstudio_ui.h"
+#include "lmui.h"
 #include "legasync.h"
 #include "ytconta.h"
 #include "login.h"
@@ -2047,7 +2046,7 @@ static void trocarTela(Tela nova) {
     case TELA_DIAGNOSTICO: diagnostico_iniciar(); break;
     case TELA_LIVETV_DIAG: livetvdiag_iniciar(); break;
     case TELA_JOGOS:      jogosui_abrir();      break;
-    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_abrir(); else lmusicaui_abrir(); } else legacytubeui_abrir(ltModo); break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmui_abrir(); else legacytubeui_abrir(ltModo); break;
     default: break;
   }
 }
@@ -2076,9 +2075,8 @@ static void voltarDosAjustes(void) {
   menu_definir_destino(ltModo == LT_MUSICA ? MENU_LEGACYMUSIC : MENU_LEGACYTUBE);
   if (ltModo != LT_MUSICA) legacytubeui_retomar();
   else if (ajustes_lm_design() != ajustesOrigemDesign) {
-    if (ajustes_lm_design() == 1) lmstudio_ui_abrir(); else lmusicaui_abrir();
-  } else if (ajustes_lm_design() == 1) lmstudio_ui_retomar();
-  else lmusicaui_retomar();
+    lmui_abrir();
+  } else lmui_retomar();
 }
 
 void app_abrir_byok_editor(void) {
@@ -2175,8 +2173,7 @@ static void voltarTela(void) {
     else if(tela==TELA_JOGOS)jogosui_retomar();
     else if(tela==TELA_LEGACYTUBE){
       if(ltModo!=LT_MUSICA)legacytubeui_retomar();
-      else if(ajustes_lm_design()==1)lmstudio_ui_retomar();
-      else lmusicaui_retomar();
+      else lmui_retomar();
     }
     return;
   }
@@ -8044,7 +8041,7 @@ static int relogioPedidoPagina(void) {
     case TELA_ADDONS: return addonsui_pediu_relogio();
     case TELA_PLUGINS: return pluginsui_pediu_relogio();
     case TELA_JOGOS: return jogosui_pediu_relogio();
-    case TELA_LEGACYTUBE: return ltModo == LT_MUSICA ? (ajustes_lm_design() == 1 ? lmstudio_ui_pediu_relogio() : lmusicaui_pediu_relogio()) : legacytubeui_pediu_relogio();
+    case TELA_LEGACYTUBE: return ltModo == LT_MUSICA ? lmui_pediu_relogio() : legacytubeui_pediu_relogio();
     case TELA_AJUSTES: return ajustes_pediu_relogio();
     case TELA_HOME: return home_pediu_relogio();
     default: return 0;
@@ -8984,7 +8981,7 @@ void app_evento(const SDL_Event *e) {
     case TELA_ADDONS:     addonsui_evento(e);   break;
     case TELA_PLUGINS:    pluginsui_evento(e);  break;
     case TELA_JOGOS:      jogosui_evento(e);    break;
-    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_evento(e); else lmusicaui_evento(e); } else legacytubeui_evento(e); break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmui_evento(e); else legacytubeui_evento(e); break;
     case TELA_AJUSTES:    ajustes_evento(e);    break;
     case TELA_DIAGNOSTICO: diagnostico_evento(e); break;
     case TELA_LIVETV_DIAG: livetvdiag_evento(e); break;
@@ -11650,7 +11647,7 @@ static void menuIr(void) {
     case MENU_LEGACYTUBE: case MENU_LEGACYMUSIC:
       ltModo = menu_destino() == MENU_LEGACYMUSIC ? LT_MUSICA : LT_VIDEOS;
       if (tela != TELA_LEGACYTUBE) trocarTela(TELA_LEGACYTUBE);
-      else if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_abrir(); else lmusicaui_abrir(); } else legacytubeui_abrir(ltModo);
+      else if (ltModo == LT_MUSICA) lmui_abrir(); else legacytubeui_abrir(ltModo);
       break;
     case MENU_ESPORTES:
       if (!appLiveTvPermitida()) {
@@ -13211,7 +13208,7 @@ void app_atualizar(float dt, Uint32 agora) {
               || (tela == TELA_BIBLIOTECA && biblioteca_quer_sair())
               || (tela == TELA_AGENDA     && agendaui_quer_sair())
               || (tela == TELA_JOGOS      && jogosui_quer_sair())
-              || (tela == TELA_LEGACYTUBE && (ltModo == LT_MUSICA ? (ajustes_lm_design() == 1 ? lmstudio_ui_quer_sair() : lmusicaui_quer_sair()) : legacytubeui_quer_sair()))
+              || (tela == TELA_LEGACYTUBE && (ltModo == LT_MUSICA ? lmui_quer_sair() : legacytubeui_quer_sair()))
               || (tela == TELA_ESPORTES   && esportesui_quer_sair())
               || (tela == TELA_PERFIL      && perfil_quer_sair())
               || (tela == TELA_DIARIO      && diarioui_quer_sair())
@@ -14927,7 +14924,7 @@ void app_atualizar(float dt, Uint32 agora) {
     case TELA_JOGOS:      if (player_aberto() && !player_janela_animando(NULL, NULL, NULL, NULL)) jogosui_em_espera();
                           else jogosui_atualizar(dt, agora);
                           break;
-    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_atualizar(dt, agora); else lmusicaui_atualizar(dt, agora); } else { legacytubeui_coberta(ltCoberta()); legacytubeui_atualizar(dt, agora); } break;
+    case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmui_atualizar(dt, agora); else { legacytubeui_coberta(ltCoberta()); legacytubeui_atualizar(dt, agora); } break;
     default:              home_sob_menu(!detail_aberto() && tela == TELA_HOME && menu_aberto() && !ajustes_menu_topo());
                           home_painel_aberto(spainel_aberto() || senseui_aberto() || spot_aberto() ? 2 : menu_aberto());
                           NV_PASSO("app: home_atualizar");
@@ -15106,7 +15103,7 @@ static void desenharCena(Uint32 agora) {
       case TELA_DIAGNOSTICO: diagnostico_desenhar(agora); break;
       case TELA_LIVETV_DIAG: livetvdiag_desenhar(agora); break;
       case TELA_JOGOS:      jogosui_desenhar(agora);    break;
-      case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) { if (ajustes_lm_design() == 1) lmstudio_ui_desenhar(agora); else lmusicaui_desenhar(agora); } else legacytubeui_desenhar(agora); break;
+      case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmui_desenhar(agora); else legacytubeui_desenhar(agora); break;
       default:              home_desenhar(agora);       break;
     }
   }

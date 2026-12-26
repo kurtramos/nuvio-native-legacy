@@ -1275,6 +1275,7 @@ void ajustes_lm_definir_romanizar(int v);
 // linha grande.
 int  ajustes_lm_estilo_letra(void);
 int  ajustes_lm_traduzir(void);           // 1 = ligado
+void ajustes_lm_definir_traduzir(int v);
 int  ajustes_lm_trocar_trad(void);        // 1 = ligado
 // Studio 2: a maquina do visual Hardware (skin 4): 0 Toca-fitas, 1 Gravador
 // de rolo, 2 Toca-discos, 3 Radio portatil.

@@ -127,6 +127,15 @@ int lmpv_seguir_alternar(const LtItem *it) {
   return 1;
 }
 int lmpv_n_artistas(void) { carregar(); return nArtistas; }
+int lmpv_artista(int i, LtItem *o) {
+  carregar();
+  if (i < 0 || i >= nArtistas) return 0;
+  memset(o, 0, sizeof *o);
+  snprintf(o->canal, sizeof o->canal, "%s", artistas[i].nome);
+  snprintf(o->canalUrl, sizeof o->canalUrl, "%s", artistas[i].url);
+  snprintf(o->avatar, sizeof o->avatar, "%s", artistas[i].avatar);
+  return 1;
+}
 
 size_t lmpv_argumento(const char *const *curtidas, int nc, const char *const *rad, int nr,
                       const char *const *art, int na, unsigned giro, char *dst, size_t n) {

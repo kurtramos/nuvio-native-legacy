@@ -196,12 +196,17 @@ static void marcarTocada(const char *id) {
   iTocadas = (iTocadas + 1) % LM_TOCADAS;
   if (nTocadas < LM_TOCADAS) nTocadas++;
 }
+static char pararDe[24];                 // "Parar depois desta musica"
 static int jaTocada(const char *id) {
   for (int i = 0; i < nTocadas; i++) if (!strcmp(tocadas[i], id)) return 1;
   return 0;
 }
 static void contEsquecer(void) { contPend = contEsperando = contYt = 0; contAviso = -1; contDe[0] = 0; }
 
+static int naFila(const char *id) {
+  for (int i = 0; i < nFila; i++) if (!strcmp(fila[i].id, id)) return 1;
+  return 0;
+}
 static int atualIdx(void) { return nFila > 0 && pos >= 0 && pos < nFila ? ordem[pos] : -1; }
 
 static unsigned sorteio(void) {   // xorshift: o aleatorio nao precisa de mais
@@ -557,9 +562,33 @@ const char *lmus_texto_abrindo(char *dst, size_t n) {
   return dst;
 }
 
+// Sai da musica atual por vontade da pessoa: se era ela a marcada, ja nao vale.
+static void largarMarcada(void) {
+  int ci = atualIdx();
+  if (pararDe[0] && ci >= 0 && !strcmp(fila[ci].id, pararDe)) pararDe[0] = 0;
+}
+void lmus_parar_depois(const char *id) {
+  if (!id || !id[0] || !strcmp(pararDe, id)) { pararDe[0] = 0; return; }
+  if (naFila(id)) snprintf(pararDe, sizeof pararDe, "%s", id);
+}
+const char *lmus_para_depois(void) { return pararDe; }
+// A marcada acabou: silencio, com a proxima pronta para o Tocar.
+static int parouNaMarcada(void) {
+  int ci = atualIdx();
+  if (!pararDe[0] || ci < 0 || strcmp(fila[ci].id, pararDe)) return 0;
+  pararDe[0] = 0;
+  pararSom(); estado = LM_PARADO;
+  if (pos + 1 < nFila) pos++;
+  printf("[legacymusic] parou depois da marcada\n");
+  fflush(stdout);
+  ilha_avisar("legacymusic", ILHA_INFO, "aj_square", i18n("A música parou, como você pediu"), 4000u, 0);
+  return 1;
+}
+
 // Fim da faixa (`auto`) ou "Proxima". 0 = acabou a fila.
 static int avancar(int automatico) {
   if (!nFila) return 0;
+  largarMarcada();
   if (automatico && repet == LM_REP_UMA) { resolverAtual(); return 1; }
   if (pos + 1 < nFila) pos++;
   else if (repet == LM_REP_TUDO && !contPend) { if (aleat) refazerOrdem(-1, -1); pos = 0; }
@@ -577,7 +606,7 @@ static void tocarLista(const LtItem *v, int n, int k) {
   }
   if (k < 0 || k >= n) k = 0;
   memcpy(fila, v, sizeof *fila * (size_t)n);
-  nFila = n; falhas = 0; radioPend = 0;
+  nFila = n; falhas = 0; radioPend = 0; pararDe[0] = 0;
   contEsquecer();
   semente ^= SDL_GetTicks();
   refazerOrdem(k, -1);
@@ -676,11 +705,6 @@ static void voltarAoComeco(void) {
   resolverAtual();
 }
 
-static int naFila(const char *id) {
-  for (int i = 0; i < nFila; i++) if (!strcmp(fila[i].id, id)) return 1;
-  return 0;
-}
-
 // Pede a continuacao a partir da atual (a ultima da fila).
 static void contPedir(void) {
   int ci = atualIdx();
@@ -731,12 +755,14 @@ void lmus_proxima(void) {
 void lmus_anterior(void) {
   if (atualIdx() < 0) return;
   if (estado != LM_PARADO && lmus_pos() > 3.0) { lmus_buscar(0.0); return; }
+  largarMarcada();
   if (pos > 0) pos--;
   falhas = 0;
   resolverAtual();
 }
 void lmus_ir(int k) {
   if (k < 0 || pos + 1 + k >= nFila) return;
+  largarMarcada();
   pos += 1 + k; falhas = 0;
   resolverAtual();
 }
@@ -779,7 +805,7 @@ void lmus_repetir_ciclar(void) { repet = (repet + 1) % 3; }
 void lmus_parar(void) {
   pararSom();
   pthread_mutex_lock(&trava); gerRes++; pthread_mutex_unlock(&trava);
-  nFila = 0; pos = 0; estado = LM_PARADO; radioPend = 0;
+  nFila = 0; pos = 0; estado = LM_PARADO; radioPend = 0; pararDe[0] = 0;
   contEsquecer();
 }
 
@@ -889,6 +915,7 @@ int lmus_timer_restante_min(void) {
 static const LtItem *proximaDaFila(void) {
   int ci = atualIdx();
   if (ci < 0) return NULL;
+  if (pararDe[0] && !strcmp(fila[ci].id, pararDe)) return NULL;
   if (repet == LM_REP_UMA) return &fila[ci];
   if (pos + 1 < nFila) return &fila[ordem[pos + 1]];
   if (repet == LM_REP_TUDO && !aleat && nFila > 0 && !contPend) return &fila[ordem[0]];
@@ -926,7 +953,7 @@ static void volumeMusica(void) {
   if (entre > 0 && dur > (double)entre * 2.0 + 4.0) {
     double meia = entre * 0.5;
     v = fminf(v, rampa(posS, meia));
-    if (proximaDaFila() || repet == LM_REP_UMA) v = fminf(v, rampa(dur - posS, meia));
+    if (proximaDaFila()) v = fminf(v, rampa(dur - posS, meia));
   }
   if (timerModo >= 1 && timerModo <= 4 && timerFim) {
     Sint32 falta = (Sint32)(timerFim - SDL_GetTicks());
@@ -1127,6 +1154,7 @@ void lmus_passo(int naTela) {
       pararSom(); estado = LM_PARADO; timerDisparou();
       return;
     }
+    if (parouNaMarcada()) return;
     if (!avancar(1)) {
       // Fim da fila sem repetir: segue com musicas parecidas com a ultima
       // (o pedido normalmente ja saiu quando ela comecou; se nao, sai agora).
@@ -1176,8 +1204,30 @@ int lmus_fila_mover(int kAseguir, int dir) {
   int i1 = pos + 1 + kAseguir;
   int i2 = i1 + (dir < 0 ? -1 : 1);
   if (i1 <= pos || i1 >= nFila || i2 <= pos || i2 >= nFila) return 0;
+  if (!aleat) {   // sem aleatorio a lista E a ordem: mudar so `ordem` perdia-se na proxima vez que ela fosse refeita
+    LtItem t = fila[ordem[i1]];
+    fila[ordem[i1]] = fila[ordem[i2]]; fila[ordem[i2]] = t;
+    return 1;
+  }
   int tmp = ordem[i1];
   ordem[i1] = ordem[i2];
   ordem[i2] = tmp;
+  return 1;
+}
+
+int lmus_fila_adicionar(const LtItem *it) {
+  if (!it || !it->id[0]) return 0;
+  if (atualIdx() < 0) { lmus_tocar_lista(it, 1, 0); return 1; }
+  return filaAcrescentar(it, 1);
+}
+int lmus_fila_tirar(int k) {
+  int o = pos + 1 + k, i;
+  if (k < 0 || o >= nFila) return 0;
+  i = ordem[o];
+  if (!strcmp(fila[i].id, pararDe)) pararDe[0] = 0;
+  memmove(&fila[i], &fila[i + 1], sizeof *fila * (size_t)(nFila - i - 1));
+  memmove(&ordem[o], &ordem[o + 1], sizeof *ordem * (size_t)(nFila - o - 1));
+  nFila--;
+  for (int j = 0; j < nFila; j++) if (ordem[j] > i) ordem[j]--;
   return 1;
 }

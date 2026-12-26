@@ -25,6 +25,7 @@ int  lmpv_seguir_alternar(const LtItem *it);
 int  lmpv_segue(const LtItem *it);
 int  lmpv_pode_seguir(const LtItem *it);   // a musica traz o canal do artista
 int  lmpv_n_artistas(void);
+int  lmpv_artista(int i, LtItem *out);     // the i-th followed: canal, canalUrl, avatar
 // Pede a fileira (em fundo, LM_L_PARAVOCE). Sem sinais nao pede e devolve 0.
 int  lmpv_pedir(void);
 void lmpv_recarregar(void);   // o arquivo mudou por fora: rele

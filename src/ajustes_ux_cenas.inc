@@ -1456,30 +1456,42 @@ static void ajcCenaStudioDesign(int op) {
     {0.42f,0.76f,0.88f}, {0.26f,0.28f,0.32f}, {0.20f,0.22f,0.25f}, {0.62f,0.65f,0.68f},
     {0.30f,0.52f,0.45f}, {0.22f,0.44f,0.20f}, {0.30f,0.18f,0.12f}, {0.32f,0.34f,0.70f},
   };
-  int isStudio = valor[AJ_LM_DESIGN] == 1;
+  int qual = valor[AJ_LM_DESIGN];
   int vinil = valor[AJ_LM_VINIL] >= 0 && valor[AJ_LM_VINIL] < 16 ? valor[AJ_LM_VINIL] : 1;
   float k = ajustes_animacoes_reduzidas() ? 0.5f : ajc_onda(3.0f);
   ajc_luz(0, 0, 640, 360, 0, 440, 120, 300, 0.48f, 0.90f, 0.72f, 0.12f + 0.04f * k);
   // Cartao V1 Classico
-  ajc_vidro(24, 28, 282, 178, 18, 1.0f);
-  if (!isStudio) ajc_foco(24, 28, 282, 178, 18, 1.0f);
-  ajc_ret(46, 52, 68, 68, 12, 0.92f, 0.34f, 0.58f, 0.92f);
-  ajc_barra(130, 64, 132, 0.85f);
-  ajc_barra(130, 86, 86, 0.45f);
-  ajc_ret(46, 136, 238, 6, 3, 1, 1, 1, 0.16f);
-  ajc_ret(46, 136, 118, 6, 3, 0.98f, 0.32f, 0.48f, 0.95f);
-  ajcTexto(i18n("V1 · Clássico"), 15, 1, 46, 162, 0.92f);
+  ajc_vidro(20, 28, 190, 178, 18, 1.0f);
+  if (qual == 0) ajc_foco(20, 28, 190, 178, 18, 1.0f);
+  ajc_ret(36, 50, 60, 60, 12, 0.92f, 0.34f, 0.58f, 0.92f);
+  ajc_barra(108, 60, 84, 0.85f);
+  ajc_barra(108, 82, 56, 0.45f);
+  ajc_ret(36, 134, 158, 6, 3, 1, 1, 1, 0.16f);
+  ajc_ret(36, 134, 82, 6, 3, 0.98f, 0.32f, 0.48f, 0.95f);
+  ajcTexto(i18n("V1 · Clássico"), 14, 1, 36, 164, 0.92f);
   // Cartao V2 Studio
-  ajc_vidro(334, 28, 282, 178, 18, 1.0f);
-  if (isStudio) ajc_foco(334, 28, 282, 178, 18, 1.0f);
-  ajc_ret(362, 48, 84, 84, 42, SW[vinil][0], SW[vinil][1], SW[vinil][2], 0.95f);
-  ajc_ret(389, 75, 30, 30, 15, 0.24f, 0.62f, 0.58f, 0.95f);
-  ajc_barra(462, 62, 124, 0.90f);
-  ajc_barra(462, 84, 82, 0.50f);
-  ajc_ret(462, 112, 22, 22, 11, 0.48f, 0.90f, 0.72f, 0.35f);
-  ajc_ret(492, 112, 22, 22, 11, 0.58f, 0.95f, 0.78f, 0.98f);
-  ajc_ret(522, 112, 22, 22, 11, 0.48f, 0.90f, 0.72f, 0.35f);
-  ajcTexto(i18n("V2 · Studio"), 15, 1, 356, 162, 0.96f);
+  ajc_vidro(225, 28, 190, 178, 18, 1.0f);
+  if (qual == 1) ajc_foco(225, 28, 190, 178, 18, 1.0f);
+  ajc_ret(241, 48, 72, 72, 36, SW[vinil][0], SW[vinil][1], SW[vinil][2], 0.95f);
+  ajc_ret(264, 71, 26, 26, 13, 0.24f, 0.62f, 0.58f, 0.95f);
+  ajc_barra(324, 60, 74, 0.90f);
+  ajc_barra(324, 82, 50, 0.50f);
+  ajc_ret(324, 108, 20, 20, 10, 0.48f, 0.90f, 0.72f, 0.35f);
+  ajc_ret(350, 108, 20, 20, 10, 0.58f, 0.95f, 0.78f, 0.98f);
+  ajc_ret(376, 108, 20, 20, 10, 0.48f, 0.90f, 0.72f, 0.35f);
+  ajcTexto(i18n("V2 · Studio"), 14, 1, 241, 164, 0.96f);
+  // Cartao V3 Novo visual: a capa toma a pagina, com a barra de vidro em cima
+  ajc_vidro(430, 28, 190, 178, 18, 1.0f);
+  ajc_ret(434, 32, 182, 118, 15, 0.55f, 0.22f, 0.36f, 0.95f);
+  ajc_ret(534, 32, 82, 118, 15, 0.96f, 0.52f, 0.38f, 0.90f);
+  if (qual == 2) ajc_foco(430, 28, 190, 178, 18, 1.0f);
+  ajc_ret(446, 42, 96, 16, 8, 1, 1, 1, 0.22f);
+  ajc_ret(449, 44, 30, 12, 6, 1, 1, 1, 0.95f);
+  ajc_barra(446, 80, 78, 0.95f);
+  ajc_barra(446, 98, 50, 0.55f);
+  ajc_ret(446, 118, 42, 18, 9, 1, 1, 1, 0.95f);
+  ajc_ret(494, 118, 42, 18, 9, 1, 1, 1, 0.24f);
+  ajcTexto(i18n("V3 · Novo visual"), 14, 1, 446, 164, 0.96f);
   // 16 amostras de acabamento de vinil (como no mockup TV-Settings-Design.png)
   for (int i = 0; i < 16; i++) {
     int col = i % 12, lin = i / 12;

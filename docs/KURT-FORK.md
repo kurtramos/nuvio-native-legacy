@@ -436,6 +436,17 @@ Whole franchises in the right order: what was watched, what comes next, how long
 
 "Normalize volume" used to follow the song and moved the volume up and down inside it. It now measures and sets one volume per song (`EqMath.kt`, `someq.h`). Covers ask for the large picture and are cropped from the full one (`lmcapa.c`).
 
+## LegacyMusic: a third look, V3 (branch `merge/2.1`)
+
+Settings > LegacyMusic > Design now has three values (`AJ_LM_DESIGN`): V1 Classic (`lmusicaui.c`), V2 Studio (`lmstudio_ui.c`) and **V3 New look** (`lmnovo_ui.c` + `lmnovo_*.inc`). V1 and V2 are unchanged. `src/lmui.h` sends every call from `app.c` to the chosen one.
+
+- **Pages:** Home with a large cover, Explore, Library, My server, Search, artist page, album and playlist pages, See all, Now playing (Cover and Vinyl; Poster, Tape and Hardware open Studio's own player), Lyrics, Queue. Colours come from the cover. TV and sideways phones have the glass pill on top; an upright phone has the mini player and four tabs at the bottom.
+- **Three-line lyrics:** the line as sung, how it sounds and what it means, together. Romanize and Translate turn each one on; minus and plus correct the timing.
+- **Stop after this song:** in the menu of any song of the queue (`lmus_parar_depois` in `lmusica.c`). A small square marks it.
+- **Song menu:** hold OK on a TV, the three dots or a long press on a phone: play next, add to queue, go to artist or album, radio, own playlists, like.
+- **Data:** `lmpag.c` reads the public YouTube Music pages (artist, album, search, new albums). `lmcol.c` keeps saved items and up to 20 own playlists per profile in `legacymusic-colecao-p<N>.txt`, carried by LegaSync and Google Drive; what was opened lately stays on the device (`legacymusic-recentes-p<N>.txt`), so opening an album never overwrites newer playlists. Signed addresses of a personal server are never written: a cover is saved as `lib:<song>`.
+- Tests: `tests/lmpag.sh`, `tests/lmcol.sh`, `tests/lmusica_fontes.sh`.
+
 ## Sounds when moving (branch `merge/2.1`)
 
 Settings > Legacy+ > Remote control (also in This TV): "Sounds when moving" (Off by default, ten sounds) and their own volume, both for this device only. Android only. `src/somnav.c` makes the nine own sounds from numbers (no files), `SomNavegar.kt` plays them without the audio focus; "System sound" is Android's own. One sound for each arrow press, also at an edge where nothing moves; quiet while the player is open. Test: `tests/somnav.sh`.
