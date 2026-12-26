@@ -50,6 +50,9 @@ const char *ltv_tipo_nome(int tipo);          // "addon", "stalker", "xtream", "
 // 2 Tizen .tpk, 3 Android (o PtvPlataforma de perfiltv.h). `memMB` 0 = nao se
 // sabe. TV de pouca RAM (< 1200 MB) desce para 5.000.
 int ltv_teto_canais(int plat, long memMB);
+// A PARTE JUSTA: `teto` lugares para `k` fontes que ofereceram n[i] canais. Quem
+// pede pouco leva tudo; o que sobra e dividido por igual entre as grandes.
+void ltv_partes(const int *n, int k, int teto, int *parte);
 
 // --- grupos e o teto ------------------------------------------------------------
 // Decide quais grupos de UMA fonte entram. `sel` (nomes escolhidos pela pessoa,

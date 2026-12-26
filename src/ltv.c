@@ -63,6 +63,17 @@ int ltv_teto_canais(int plat, long memMB) {
   if (memMB > 0 && memMB < 1200 && t > 5000) t = 5000;
   return t;
 }
+void ltv_partes(const int *n, int k, int teto, int *parte) {
+  int i, resto = teto > 0 ? teto : 0, faltam = 0, mudou = 1;
+  for (i = 0; i < k; i++) { parte[i] = n[i] > 0 ? -1 : 0; faltam += n[i] > 0; }
+  while (mudou && faltam > 0) {
+    int igual = resto / faltam;
+    for (mudou = i = 0; i < k; i++)
+      if (parte[i] < 0 && n[i] <= igual) { parte[i] = n[i]; resto -= n[i]; faltam--; mudou = 1; }
+  }
+  for (i = 0; i < k; i++)
+    if (parte[i] < 0) { parte[i] = resto / faltam; resto -= parte[i]; faltam--; }
+}
 
 // --- grupos -----------------------------------------------------------------------
 static int escolhido(const char *nome, const char *const *sel, int nsel) {

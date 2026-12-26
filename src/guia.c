@@ -289,7 +289,8 @@ static void gTopoDistribuir(const float *larguras) {
 //     fonte fica marcada `cortada` para a tela dizer (nunca mais em silencio).
 #define G_MAX_FAV    400
 // Cada addon pode declarar VARIOS catalogos de canal no manifesto.
-#define G_MAX_FONTE   24
+// 60: com 24, seis addons de esporte ocupavam tudo e os outros nem eram lidos.
+#define G_MAX_FONTE   60
 #define G_MAX_LTV     (IPTV_MAX_CONTAS + G_MAX_FONTE + LTV_URLS_MAX)     // fontes da barra (addons + Stalker + Xtream + M3U)
 #define G_PAGINA     100
 
@@ -380,6 +381,15 @@ static GFonteLtv sLtvF[G_MAX_LTV]; static int sNLtvF;
 static LtvArena sArena;
 #define G_CATEGORIAS_MAX 30000
 static int sTeto;            // visible channel limit
+// PARTE JUSTA POR ADDON. Um addon de 28 mil canais enchia a carga e os seguintes
+// ficavam com zero. Os catalogos entram primeiro com uma cota cada; o que sobrar
+// e lido depois, tambem dividido. A escolha final (selecionarSecoes) reparte o teto.
+static int sFolga;           // candidatos alem do teto enquanto as cotas sao lidas
+static int sCandMax = 30000; // candidatos desta fase (listas de IPTV deixam 1/3)
+static int sCotaCat;         // >0: quantos canais este catalogo pode por agora
+static int sCatSkip;         // de onde ler; na volta, de onde seguir (-1 = acabou)
+static int sPagLim, sPagCortou;
+static unsigned long sPagUltima;
 // Bound the spool even when tmpfile() uses Emscripten's in-memory filesystem.
 #define G_RAW_BYTES_MAX (2 * 1024 * 1024)
 static size_t sCacheBytes;
@@ -854,13 +864,13 @@ static int sCanalAdd(int f, const GCru *c) {
     return 0;
   }
   if (quem != GF_TROCA &&
-      (sCotaCompleta() || sNCanais >= G_CANDIDATOS_MAX || (pendente && sPendentes >= G_MAX_PENDENTES))) {
+      (sCotaCompleta() || sNCanais >= sCandMax || (pendente && sPendentes >= G_MAX_PENDENTES))) {
     sLtvF[f].cortada = 1; return 0;
   }
   // Stable rows cannot free slots later. Keep scanning for inventory and filters.
   if (quem != GF_TROCA && sFltLive.modo != GF_PREFERIR_4K && !ajustes_livetv_sugerir()) {
     int found = sCatExiste(f, grupo) >= 0;
-    if (sNCanais >= sTeto ||
+    if (sNCanais >= sTeto + sFolga ||
         (!found && sNCats >= sCatTeto)) {
       sLtvF[f].cortada = 1; return 0;
     }
@@ -889,7 +899,7 @@ static int sCanalAdd(int f, const GCru *c) {
   // Full descriptions belong to display slots, not the 30000-candidate scan.
   // Overflow winners retain playback metadata and may publish without a description.
   int slot = quem == GF_TROCA ? velho : sNCanais;
-  g->desc = slot < sTeto ?
+  g->desc = slot < sTeto + sFolga ?
     ltv_dupn(&sArena, c->desc, c->desc ? strnlen(c->desc, 1024) : 0) : "";
   g->epgId = ltv_dup(&sArena, c->epgId);
   g->tvgNome = ltv_dup(&sArena, c->tvgNome);
@@ -962,6 +972,7 @@ static char *lerPerfil(const char *tipo) {
 // disco por duas versoes (volta de versao nao perde favorito).
 typedef struct { char chave[LTV_CHAVE]; char id[80]; } GFav;
 static GFav fav[G_MAX_FAV]; static int nFav, favLido, favLegado;
+static GFav cargaFav[G_MAX_FAV]; static int nCargaFav;   // copia para o fio de carga
 static int  favOrd[G_MAX_FAV];  static int nFavOrd;   // indices em canais[]
 
 static const char *chaveDo(const GCanal *c) {
@@ -1729,7 +1740,6 @@ static void sondaManifestos(void) {
 static Uint32 sRedeMs, sLerMs;
 static int sPaginas, sMetas;
 static int lerPagina(const GFonte *f, int fl, int skip, int *novos) {
-  static unsigned long ultimaPagina;
   Uint32 t0, t1;
   char url[NV_ADDON_PEDIDO_MAX];
   char *corpo;
@@ -1752,10 +1762,13 @@ static int lerPagina(const GFonte *f, int fl, int skip, int *novos) {
   if (!corpo || !cargaAtual()) { free(corpo); return 0; }
   sPaginas++;
   unsigned long pagina = ltv_hash(corpo);
-  if (skip > 0 && pagina == ultimaPagina) { free(corpo); return 0; }
-  ultimaPagina = pagina;
+  if (skip > 0 && pagina == sPagUltima) { free(corpo); return 0; }
+  sPagUltima = pagina;
+  sPagCortou = 0;
+  int entrados = sLtvF[fl].nCanais;
   p = js_array(corpo, NULL, "metas");
   while (p) {
+    if (sPagLim > 0 && sLtvF[fl].nCanais - entrados >= sPagLim) { sPagCortou = 1; break; }
     const char *fim = js_fim(p);
     char id[80], idLongo[IDCANAL_LONGO_MAX + 1], nome[200], logo[600], desc[600], gen[64] = "", mtipo[16] = "";
     int temId = js_texto(p, fim, "id", idLongo, sizeof idLongo);
@@ -1827,8 +1840,8 @@ static int sCotaCompleta(void) {
     sCota.n++;
   }
   // Suggestions can still move a channel into or out of an admitted row.
-  if (sCota.nAntesSug >= 0 && ajustes_livetv_sugerir()) return sCota.nAntesSug >= sTeto;
-  return sCota.n >= sTeto;
+  if (sCota.nAntesSug >= 0 && ajustes_livetv_sugerir()) return sCota.nAntesSug >= sTeto + sFolga;
+  return sCota.n >= sTeto + sFolga;
 }
 // NADA MAIS ENTRA nesta carga: a fonte seguinte (ou a proxima pagina) so
 // custaria rede e CPU para ser recusada canal a canal. Antes, com a sugestao
@@ -1836,22 +1849,28 @@ static int sCotaCompleta(void) {
 // de 30000 (log da TCL: "0/13708 cortada"). Preferir 4K ainda troca versoes.
 static int sCheio(void) {
   if (sInventarioCat[0] || sFltLive.modo == GF_PREFERIR_4K) return 0;
-  if (sNCanais >= G_CANDIDATOS_MAX) return 1;
-  return !ajustes_livetv_sugerir() && sNCanais >= sTeto;
+  if (sNCanais >= sCandMax) return 1;
+  return !ajustes_livetv_sugerir() && sNCanais >= sTeto + sFolga;
 }
 static int carregarCatalogo(const GFonte *f, int fl) {
-  int ok = 0, antes = sLtvF[fl].nCanais;
+  int ok = 0, antes = sLtvF[fl].nCanais, ini = sCatSkip > 0 ? sCatSkip : 0;
   sRedeMs = sLerMs = 0; sPaginas = sMetas = 0;
-  for (int skip = 0; cargaAtual() && !sCotaCompleta(); skip += G_PAGINA) {
+  sPagUltima = 0; sCatSkip = -1;
+  for (int skip = ini; cargaAtual() && !sCotaCompleta(); skip += G_PAGINA) {
     // Cheio: so a primeira pagina, para a fonte ter grupos e o "cortada".
     if (skip > 0 && sCheio()) { sLtvF[fl].cortada = 1; break; }
+    sPagLim = sCotaCat > 0 ? sCotaCat - (sLtvF[fl].nCanais - antes) : 0;
+    sPagCortou = 0;
     int novos = 0, n = lerPagina(f, fl, skip, &novos);
-    if (n <= 0) break;
+    if (n <= 0 && !sPagCortou) break;
     ok = 1;
     sLtvF[fl].respondeu = 1;
+    if (sPagCortou) { sCatSkip = skip ? skip : -2; break; }   // o resto desta pagina fica para depois
     if (n < G_PAGINA) break;
+    if (sCotaCat > 0 && sLtvF[fl].nCanais - antes >= sCotaCat) { sCatSkip = skip + G_PAGINA; break; }
   }
-  if (sNCanais >= G_CANDIDATOS_MAX || sPendentes >= G_MAX_PENDENTES || sCotaCompleta() || sCheio())
+  sPagLim = 0;
+  if (sNCanais >= sCandMax || sPendentes >= G_MAX_PENDENTES || sCotaCompleta() || sCheio())
     sLtvF[fl].cortada = 1;
   printf("[guia] addon %s/%s: %d pagina(s), %d metas, +%d canais, rede %u ms, leitura %u ms%s\n",
          sLtvF[fl].chave, f->id, sPaginas, sMetas, sLtvF[fl].nCanais - antes,
@@ -2806,6 +2825,7 @@ static void *fioGuia(void *u) {
   sSoDesligadas = 0;
   stagingZerar();
   sTeto = tetoCarga;
+  sFolga = sCotaCat = sCatSkip = 0; sCandMax = G_CANDIDATOS_MAX;
   for(int f=0;f<nCargaDesligadas;f++){
     const GFonteLtv *old=&cargaDesligadas[f];int i=sFonteChave(old->chave,old->tipo,old->nome,"");
     if(i>=0){sLtvF[i].nCanais=old->nCanais;sLtvF[i].total=old->total;sLtvF[i].atualizada=old->atualizada;sLtvF[i].epgCom=old->epgCom;}
@@ -2821,6 +2841,7 @@ static void *fioGuia(void *u) {
   // os addons vinham primeiro e podiam encher o guia antes da lista do dono).
   if (cargaModoFontes == LTV_FONTES_TODAS && sNFontes > 0) {
     sTeto = tetoCarga * 2 / 3;
+    sCandMax = G_CANDIDATOS_MAX * 2 / 3;
     sCatTeto = G_CATEGORIAS_MAX * 2 / 3;
   }
   if (cargaModoFontes != LTV_FONTES_SO_ADDONS) {
@@ -2885,6 +2906,7 @@ static void *fioGuia(void *u) {
   }
   free(cargaG5); cargaG5 = NULL; nCargaG5 = 0;
   sTeto = tetoCarga;
+  sCandMax = G_CANDIDATOS_MAX;
   sCatTeto = G_CATEGORIAS_MAX;
   if (cargaModoFontes != LTV_FONTES_SO_IPTV) {
     // Fontes das fileiras primeiro — zero rede extra. A sonda de manifestos
@@ -2893,13 +2915,29 @@ static void *fioGuia(void *u) {
     // ADDONS: uma fonte da barra por addon (base), com todos os catalogos dele.
     { int parcAddon = 0;
       Uint32 ultParcAddon = 0;
+      int prox[G_MAX_FONTE] = {0}, nAdd = 0, parte, volta;   // prox: 0 = nada mais a ler
+      for (i = 0; i < sNFontes; i++) {
+        int j = 0;
+        while (j < i && strcmp(sFontes[j].base, sFontes[i].base)) j++;
+        nAdd += j == i;
+      }
+      parte = sTeto / (sNLtvF + nAdd > 0 ? sNLtvF + nAdd : 1);
+      if (parte < G_PAGINA) parte = G_PAGINA;
+      sFolga = parte * nAdd;
       for (i = 0; cargaAtual() && i < sNFontes; i++) {
         char chave[LTV_CHAVE];
         ltv_chave_fonte(LTV_ADDON, sFontes[i].base, chave, sizeof chave);
         if (cacheFonteFresca(chave)) { ok = 1; continue; }
         int fl = sFonte(LTV_ADDON, sFontes[i].base, nomeDoAddon(sFontes[i].base), sFontes[i].base);
         if (fl < 0) continue;
-        if (carregarCatalogo(&sFontes[i], fl)) {
+        { int k, seus = 0;   // a parte do addon, dividida pelos catalogos que faltam dele
+          for (k = i; k < sNFontes; k++) seus += !strcmp(sFontes[k].base, sFontes[i].base);
+          sCotaCat = (parte - sLtvF[fl].nCanais) / seus;
+          if (sCotaCat < 25) sCotaCat = 25; }
+        sCatSkip = 0;
+        int leu = carregarCatalogo(&sFontes[i], fl);
+        prox[i] = sCatSkip == -1 ? 0 : sCatSkip;   // -2 = a primeira pagina de novo
+        if (leu) {
           ok = 1;
           if (cargaParcial && cargaAtual() && sNCanais > 0 && i + 1 < sNFontes &&
               (!parcAddon || SDL_GetTicks() - ultParcAddon >= 3000u)) {
@@ -2908,7 +2946,28 @@ static void *fioGuia(void *u) {
             ultParcAddon = SDL_GetTicks();
           }
         }
-      } }
+      }
+      // SOBROU LUGAR: quem tinha mais segue de onde parou, em partes iguais.
+      sFolga = 0;
+      for (volta = 0; volta < 40 && cargaAtual() && sNCanais < sTeto; volta++) {
+        int faltam = 0;
+        for (i = 0; i < sNFontes; i++) faltam += prox[i] != 0;
+        if (!faltam) break;
+        sCotaCat = (sTeto - sNCanais) / faltam;
+        if (sCotaCat < G_PAGINA) sCotaCat = G_PAGINA;
+        for (i = 0; cargaAtual() && i < sNFontes && sNCanais < sTeto; i++) {
+          if (!prox[i]) continue;
+          int fl = sFonte(LTV_ADDON, sFontes[i].base, nomeDoAddon(sFontes[i].base), sFontes[i].base);
+          sCatSkip = prox[i] > 0 ? prox[i] : 0;
+          if (fl < 0 || !carregarCatalogo(&sFontes[i], fl)) { prox[i] = 0; continue; }
+          prox[i] = sCatSkip == -1 ? 0 : sCatSkip;
+        }
+      }
+      for (i = 0; i < sNFontes; i++) if (prox[i]) {
+        int fl = sFonte(LTV_ADDON, sFontes[i].base, "", sFontes[i].base);
+        if (fl >= 0) sLtvF[fl].cortada = 1;
+      }
+      sCotaCat = sCatSkip = 0; }
     // Fonte de addon sem canal nenhum (todos os catalogos falharam): o cache.
     for (i = 0; i < sNFontes; i++) {
       int fl = sFonte(LTV_ADDON, sFontes[i].base, "", sFontes[i].base);
@@ -3112,6 +3171,12 @@ static void empacotar(void) {
   vistaMontar();
 }
 
+// Os favoritos do inicio da carga: o fio nao le `fav`, que e da tela.
+static int cargaEhFav(const GCanal *g) {
+  for (int i = 0; i < nCargaFav; i++)
+    if (!strcmp(cargaFav[i].id, g->id) && (!cargaFav[i].chave[0] || !strcmp(cargaFav[i].chave, sLtvF[g->fonte].chave))) return 1;
+  return 0;
+}
 // Resolve final sections before spending either visible-list quota.
 static void selecionarSecoes(void) {
   int w = 0, nc = 0, visiveis[G_CATEGORIAS_MAX];
@@ -3134,11 +3199,24 @@ static void selecionarSecoes(void) {
   }
   guiafiltro_dup_zerar(&sDup);
   sNCanais = w; w = 0;
-  // One admission pass over final winners: category cap, then channel cap.
+  // One admission pass over final winners: category cap, then channel cap. The
+  // cap is shared per source (ltv_partes); favourites are inside the share first.
+  int quer[G_MAX_LTV] = {0}, parte[G_MAX_LTV], favs[G_MAX_LTV] = {0}, reparte = sNCanais > sTeto;
+  if (reparte) {
+    for (int i = 0; i < sNCanais; i++) {
+      quer[sCanais[i].fonte]++;
+      sCanais[i].fav = cargaEhFav(&sCanais[i]);
+      favs[sCanais[i].fonte] += sCanais[i].fav;
+    }
+    ltv_partes(quer, sNLtvF, sTeto, parte);
+  }
   for (int i = 0, j; i < sNCanais; i++) {
     GCanal *g = &sCanais[i];
     for (j = 0; j < nc && visiveis[j] != g->cat; j++) {}
-    if ((j == nc && nc >= G_CATEGORIAS_MAX) || w >= sTeto) {
+    int cabe = !reparte || parte[g->fonte] > (g->fav ? 0 : favs[g->fonte]);
+    if (reparte && g->fav) favs[g->fonte]--;
+    if (reparte && cabe) parte[g->fonte]--;
+    if ((j == nc && nc >= G_CATEGORIAS_MAX) || w >= sTeto || !cabe) {
       sLtvF[g->fonte].cortada = 1; continue;
     }
     if (j == nc) visiveis[nc++] = g->cat;
@@ -3477,6 +3555,7 @@ static void iniciarCarga(void) {
   nCargaDesligadas=0;
   for(int f=0;f<nLtvF;f++)if(!ltv_fonte_ligada(ltvF[f].chave))cargaDesligadas[nCargaDesligadas++]=ltvF[f];
   nCargaUrls = ltv_urls_copiar(cargaUrls, LTV_URLS_MAX);
+  nCargaFav = nFav; memcpy(cargaFav, fav, sizeof cargaFav);
   nCargaContas = iptv_contas(cargaContas, IPTV_MAX_CONTAS);
   nAddonsCarga = addons_n();
   addonsCarga = nAddonsCarga > 0 ? calloc((size_t)nAddonsCarga, sizeof *addonsCarga) : NULL;

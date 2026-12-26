@@ -59,6 +59,15 @@ int main(void) {
   OK(ltv_teto_canais(2, 2500) == 20000, ".tpk 20 mil");
   OK(ltv_teto_canais(1, 0) == 8000, ".wgt 8 mil");
   OK(ltv_teto_canais(0, 1000) == 5000, "TV de 1 GB: 5 mil");
+  { int n[5] = { 28000, 100, 0, 9000, 300 }, p[5];
+    ltv_partes(n, 5, 5000, p);
+    OK(p[1] == 100 && p[2] == 0 && p[4] == 300 && p[0] == 2300 && p[3] == 2300, "parte justa: as pequenas inteiras, as grandes por igual");
+    ltv_partes(n, 5, 60000, p);
+    OK(p[0] == 28000 && p[1] == 100 && p[3] == 9000 && p[4] == 300, "cabe tudo: ninguem perde");
+    ltv_partes(n, 5, 3, p);
+    OK(p[0] + p[1] + p[2] + p[3] + p[4] == 3 && !p[2], "menos lugares que fontes: soma o teto");
+    ltv_partes(n, 5, 0, p);
+    OK(!p[0] && !p[1] && !p[3], "sem lugar nenhum"); }
 
   // --- grupos
   { int n[5] = { 4000, 9000, 2500, 300, 7000 };
