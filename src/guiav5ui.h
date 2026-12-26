@@ -37,6 +37,11 @@ const char *g5ui_play_alvo(void);
 int g5ui_play_recomecar(void);
 /* Um link de addon escolhido em «Onde assistir» do Esportes (consome). */
 int g5ui_pediu_link(int *entrada, int *link);
+/* Filmes e series dos addons (guiav5_vodaddons.inc): a pagina normal do titulo,
+ * ou os links do titulo que so o addon tem (`l` e do chamador). Consomem. */
+int g5ui_pediu_titulo(CatItem *it);
+struct Stream;
+int g5ui_pediu_links_vod(CatItem *it, struct Stream **l, int *n, int *escolhida);
 int g5ui_channel_allowed(const char *id, const char *name, const char *group, const char *source);
 int g5ui_check_channel(const CatItem *item);
 int g5ui_channel_hidden(const char *id,const char *name,const char *group,const char *source);

@@ -175,6 +175,7 @@ static void vod_tick(void){
   v21_serie_despachar_pendente();
   if(!vod_lazy||vod_failed||atomic_load(&busy)||strncmp(screen,"vod-",4)||!strcmp(screen,"vod-titulo")||!strcmp(screen,"vod-serie-temporadas"))return;
   if(!source_loaded){start(6);return;}
+  if(vad_on()&&vad_modo()==VAD_SO_ADDONS)return;
   int active=vod_rows&&vod_layout?vod_row_at(vod_position()):0,eligible=0;
   if(vod_rows&&vod_layout&&!strcmp(vod_layout[0].id,V21_CW_ID)&&active>0)active--;   /* a fileira Continuar nao e categoria */
   /* Biblioteca Kids: a aba atual primeiro, depois a outra — a V-12 so vale

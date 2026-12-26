@@ -11279,7 +11279,84 @@ static int guiaFolhaVod(void) {
 }
 // A entrada do Guia (por quadro em app_atualizar): o titulo que a pessoa deu
 // OK no Guia vai ao player com a sua T/E.
+// Um link do titulo que so o addon tem ("vod-addon" do Guia): a lista inteira vai
+// ao player, como a do jogo da Arena, e a escolhida abre. O ponto fica na chave
+// "g5-vad:…" desta TV, como o dos titulos do IPTV.
+static void tocarLinkVodAddon(CatItem *it, const Stream *l, int n, int esc) {
+  int ep = !strcmp(it->tipo, "series") && it->episodio > 0, t = ep ? it->temporada : 0, e = ep ? it->episodio : 0;
+  int index, idx = -1;
+  ProgRegistro reg;
+  char cid[64], chave[96], url[NV_MEDIA_URL_MAX];
+  snprintf(url, sizeof url, "%s", l[esc].url);
+  prog_content_id(cid, sizeof cid, it->imdb, NULL, NULL);
+  prog_chave(chave, sizeof chave, cid, t, e);
+  it->progresso = prog_por_chave(chave, &reg) && reg.durSeg > 0.0 ? (int)(reg.posSeg * 100.0 / reg.durSeg) : 0;
+  index = cat_indice_por_imdb_tipo(it->imdb, it->tipo);
+  if (index >= 0) cat_atualizar_item_sem_abas(index, it);
+  else index = cat_acrescentar(it);
+  if (index < 0) { ilha_avisar("abrir", ILHA_ERRO, NULL, i18n("Não deu para abrir o título nesta TV."), 4000u, 0); return; }
+  // Titulo trancado: a folha do PIN segue pelo caminho do Guia, com esta URL.
+  if (travaui_abrir_espera(index, t, e)) {
+    guiaTrava.item = *it;
+    snprintf(guiaTrava.url, sizeof guiaTrava.url, "%s", url);
+    guiaTrava.index = index; guiaTrava.t = t; guiaTrava.e = e;
+    guiaTrava.perfil = nv_perfil_sessao_ler();
+    guiaTrava.ativa = 1;
+    return;
+  }
+  guiaTrava.ativa = 0;
+  player_descartar_retido();
+  if (player_aberto() || player_retido()) player_encerrar();
+  novaGeracaoFonte(); limparFontePendente(); preparoEspera = 0;
+  aguardandoFonte = 0;
+  limparFonteVOD();
+  diagnostico_cancelar_vazao();
+  addons_legendas_esquecer();
+  player_abrir(index, NULL);
+  if (ep) player_definir_episodio(t, e);
+  inicioSessaoSoltar("[link de addon no Guia]");
+  stream_definir_alvo(it->imdb);
+  addons_busca_largar();
+  stream_definir_lista(l, n);
+  for (int i = 0; i < stream_n() && idx < 0; i++) {
+    const Stream *s = stream_item(i);
+    if (s && !strcmp(s->url, url)) idx = i;
+  }
+  printf("[vod-addons] link %d de %d\n", esc + 1, n);
+  fflush(stdout);
+  // Um filtro de fontes da pessoa pode ter tirado a escolhida: ela abre assim mesmo.
+  if (idx < 0) {
+    video_definir_cabecalhos(l[esc].cabecalhos);
+    player_definir_fonte(url);
+    return;
+  }
+  stream_definir_atual(idx);
+  stream_rodizio_iniciar(idx);
+  torrentSessao++;
+  p2pmotor_cancelar();
+  p2pmotor_parar_fundo();
+  abrirFonteManualDireta(stream_item(idx));
+}
+static void guiaVodAddons(void) {
+  CatItem *it;
+  Stream *l = NULL;
+  int n = 0, esc = 0;
+  if (aguardandoFonte == 2) return;
+  it = malloc(sizeof *it);
+  if (!it) return;
+  if (g5ui_pediu_titulo(it)) {
+    int k = cat_indice_por_imdb_tipo(it->imdb, it->tipo);
+    if (k < 0) k = cat_acrescentar(it);
+    if (k < 0 || !abrirPorIndice(k))
+      ilha_avisar("abrir", ILHA_ERRO, NULL, i18n("Não deu para abrir o título nesta TV."), 4000u, 0);
+  } else if (g5ui_pediu_links_vod(it, &l, &n, &esc)) {
+    tocarLinkVodAddon(it, l, n, esc);
+    free(l);
+  }
+  free(it);
+}
 static void guiaVodEntrada(void) {
+  guiaVodAddons();
   CatItem item; char url[4096];
   int je, jl;
   if (aguardandoFonte != 2 && g5ui_play(&item, url, sizeof url)) guiaTocarVod(&item, url);

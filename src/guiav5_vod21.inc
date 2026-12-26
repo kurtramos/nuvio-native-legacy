@@ -22,9 +22,10 @@
 #define V21_C_CONTEXTO NV_C_P8_NAME_REST      /* #C6C6CE: apoio dos estados sem titulo */
 #define V21_C_CAMPO NV_C_HOME21_C_24252B      /* #25252A: campo de busca de V-17 */
 #define V21_HEROI_W 760.0f
+static float v21_desce(void){return NV_TELA_W<1400?64.0f:0.0f;}   /* tela em pe: o nome da fileira desce e a capsula fica na linha dela */
 #define V21_HORIZ_Y 461.0f       /* V-01 (KxNf8): horizonte x64 y461 w1792 h56 */
 #define V21_HORIZ_H 56.0f
-#define V21_FILA_Y 534.0f        /* topo da moldura da fileira ativa */
+#define V21_FILA_Y (534.0f+v21_desce())        /* topo da moldura da fileira ativa */
 #define V21_FILA_PASSO 435.0f    /* topo do poster da fileira 1 (549) ao da 2 (984) */
 #define V21_MOLDURA_H 351.0f
 #define V21_CARTAO_W 214.0f
@@ -34,7 +35,7 @@
 #define V21_VAO 28.0f
 #define V21_PASSO (V21_CARTAO_W+V21_VAO)
 #define V21_VISIVEIS 6           /* coluna a partir da qual a fileira rola */
-#define V21_RECORTE_Y 520.0f
+#define V21_RECORTE_Y (520.0f+v21_desce())
 #define V21_ESPERA_MS 300u
 #define V21_CRUZA_MS 200.0f
 #define V21_TETO_MS 1200u
@@ -83,6 +84,8 @@ static unsigned v21_ctx_catgen;
 static void v21_entrar_conteudo(void);
 static int v21_acao_estado(void);
 static int v21_tem_titulo(void);
+static int vad_a_caminho(void);
+static int vad_folha_aberta;
 static int v21_ep_num(int i);
 static G5Item *v21_serie_item(void);
 static int v21_registro(const G5Item *s,int temporada,int ep,ProgRegistro *r);
@@ -471,6 +474,7 @@ static void v21_heroi_dica(const char **tecla_out,char *texto,size_t cap){
     if(v21_serie_estado==0&&!count){*tecla_out="↑ ↓";snprintf(texto,cap,"%s",i18n("Escolher temporada"));return;}
     snprintf(texto,cap,"%s",i18n("Assistir"));return;
   }
+  if(!strcmp(screen,"vod-addon")){snprintf(texto,cap,"%s",i18n(vad_eps_n()&&vad_ep_atual()<0?"Escolher episódio":"Assistir"));return;}
   if(!strcmp(screen,"vod-titulo")){snprintf(texto,cap,"%s",i18n(v21_filme_progresso(NULL)?"Retomar":"Assistir"));return;}
   if(vod_rows&&vod_layout&&vod_size>0){
     int p=vod_position(),r=vod_row_at(p);
@@ -552,7 +556,10 @@ static void v21_heroi(const G5Item *h,int locked){
    v21_trk(16,700,tk,NV_C_TEXT_PRIMARY,x+18,cy-12,24,.4f,1);
    v21_tx(20,600,ver,NV_C_TEXT_PRIMARY,x+10+kw+10,cy-v21_caixa(20)*.5f,360);
    x+=w+18;}
-  {char origem[200];snprintf(origem,sizeof origem,"%s%s%s",draft.name[0]?draft.name:i18n("Do seu IPTV"),h->ext[0]&&!locked?V21_SEP:"",locked?"":h->ext);
+  if(!strncmp(h->source,"vad:",4)){
+   gd_icone("aj_puzzle",x,cy-7.5f,15,NV_C_GLASS_FG_45);
+   v21_tx(18,500,vad_addon_da_fonte(h->source),V21_C_FICHA,x+22,cy-v21_caixa(18)*.5f,600);
+  }else{char origem[200];snprintf(origem,sizeof origem,"%s%s%s",draft.name[0]?draft.name:i18n("Do seu IPTV"),h->ext[0]&&!locked?V21_SEP:"",locked?"":h->ext);
    char up2[200];size_t n=0;for(const char *s=origem;*s&&n+1<sizeof up2;s++)up2[n++]=*s;up2[n]=0;
    /* Extensao do container em maiusculas (mkv -> MKV), como a prancha. */
    char *ext=strstr(up2,V21_SEP);if(ext)for(char *s=ext;*s;s++)*s=(char)toupper((unsigned char)*s);
@@ -871,11 +878,13 @@ static int v21_total_tipo(int kind){
 /* Horizonte: nome 26/700, contagem 18/500 e escopo 18/500 (some com a
  * lateral aberta). Escopo NULL: o da categoria ativa ou o total do tipo;
  * vazio: sem escopo (V-12, V-13, V-15, V-17 e V-18). */
+static int v21_horiz_corta;
 static void v21_horizonte_txt(const char *nome,const char *conta,const char *escopo,int kind,float a){
   float og0=gfx_opacidade_grupo;gfx_opacidade_grupo=og0*a;
-  float cy=V21_HORIZ_Y+V21_HORIZ_H*.5f+v21_dock_dy,x=v21_x0;
-  x+=v21_trk(26,700,nome,NV_C_TEXT_PRIMARY,x,cy-v21_caixa(26)*.5f,v21_caixa(26),-.3f,1)+12;
-  if(conta&&conta[0])x+=v21_tx(18,500,conta,V21_C_FICHA,x,cy-v21_caixa(18)*.5f,300)+12;
+  float cy=V21_HORIZ_Y+V21_HORIZ_H*.5f+v21_dock_dy+v21_desce(),x=v21_x0;
+  if(v21_horiz_corta)x+=v21_tx(26,700,nome,NV_C_TEXT_PRIMARY,x,cy-v21_caixa(26)*.5f,440)+12;   /* nome de lista de addon: pode ser comprido */
+  else x+=v21_trk(26,700,nome,NV_C_TEXT_PRIMARY,x,cy-v21_caixa(26)*.5f,v21_caixa(26),-.3f,1)+12;
+  if(conta&&conta[0])x+=v21_tx(18,500,conta,V21_C_FICHA,x,cy-v21_caixa(18)*.5f,v21_horiz_corta?480:300)+12;
   char t[160];
   if(escopo)snprintf(t,sizeof t,"·" "\xc2\xa0 " "%s",escopo);
   else if(catalog_group[0])snprintf(t,sizeof t,"·" "\xc2\xa0 " "%s",vod_category(catalog_group));
@@ -892,7 +901,12 @@ static void v21_horizonte(const VodRow *row,float a){
    * enquanto ha categoria em voo ou esqueleto; nao duplica o cabecalho. */
   int n=0,falta=0;for(int i=0;i<row->count;i++){if(vod_order[row->start+i]<0)falta=1;else n++;}
   if(strcmp(row->id,V21_CW_ID)&&atomic_load(&busy)&&operation==7&&!strcmp(vod_request_id,row->id))falta=1;
-  char t[64]="";if(n)snprintf(t,sizeof t,i18n("%d títulos"),n);
+  char t[160]="";if(n)snprintf(t,sizeof t,i18n("%d títulos"),n);
+  if(row->vad){
+    char c[64];snprintf(c,sizeof c,"%s",t);
+    snprintf(t,sizeof t,"%s · %s",vad_addon_da_chave(row->name),falta?i18n("Carregando…"):c);
+    v21_horiz_corta=1;v21_horizonte_txt(v21_fileira_nome(row),t,"",row->kind,a);v21_horiz_corta=0;return;
+  }
   v21_horizonte_txt(v21_fileira_nome(row),t,falta?i18n("Atualizando…"):NULL,row->kind,a);
 }
 
@@ -990,8 +1004,10 @@ static void v21_fileiras(int ativa,int position){
     if(ha>.002f){
       float hy=topo-27,og=gfx_opacidade_grupo;gfx_opacidade_grupo=og*ha;
       float hx=v21_x0+v21_tx(22,700,v21_fileira_nome(row),NV_C_GLASS_FG_88,v21_x0,hy,900)+12;
-      char t[64];snprintf(t,sizeof t,i18n("%d títulos"),row->count);
-      v21_tx(18,500,t,NV_C_GLASS_FG_45,hx,hy+(v21_caixa(22)-v21_caixa(18))*.5f,300);
+      char t[160],c[64];snprintf(c,sizeof c,i18n("%d títulos"),row->count);
+      if(row->vad)snprintf(t,sizeof t,"%s · %s",vad_addon_da_chave(row->name),row->count==1&&vod_order[row->start]<0?i18n("Carregando…"):c);
+      else snprintf(t,sizeof t,"%s",c);
+      v21_tx(18,500,t,NV_C_GLASS_FG_45,hx,hy+(v21_caixa(22)-v21_caixa(18))*.5f,row->vad?520:300);
       gfx_opacidade_grupo=og;
     }
     int col=r==ativa?position-row->start:0;
@@ -1019,7 +1035,7 @@ static void v21_fileiras(int ativa,int position){
   gfx_recorte_voltar(clip);
   /* Vinhetas: sangria suave a direita (j80S6x) e convite a rolagem (gDfVP). */
   {const float p[2]={0,1};const unsigned c[2]={v21_alfa(NV_C_BG_NEUTRAL,0),v21_alfa(NV_C_BG_NEUTRAL,.918f)};
-   gfx_degrade((GfxRect){1756,520,164,560},0,1,2,p,c);}
+   gfx_degrade((GfxRect){NV_TELA_W-164,V21_RECORTE_Y,164,NV_TELA_H-V21_RECORTE_Y},0,1,2,p,c);}
 }
 
 /* --- lateral de categorias (DgpOG / e1x0M9; V-03, V-11, V-11S) ------------ */
@@ -1044,16 +1060,6 @@ static void v21_lado_passo(float dt){
   v21_x0=V21_M+(V21_PALCO_X-V21_M)*gv_side;
 }
 static float v21_lado_x(void){return v21_reduzido()?V21_LADO_X:V21_LADO_FORA+(V21_LADO_X-V21_LADO_FORA)*gv_side;}
-/* Grupos visiveis na lateral (ate 4): respeita group_allowed e hide_adult/Kids. */
-static int v21_lado_grupos(int *out,int cap){
-  int n=0;
-  for(int g=0;g<group_count&&n<cap;g++){
-    if(!group_allowed(groups[g]))continue;
-    if((rules.hide_adult||rules.kids)&&adult_group(groups[g]))continue;
-    out[n++]=g;
-  }
-  return n;
-}
 /* Linha e1x0M9: 312 x 43, icone 24 a 20, rotulo Body L a 60; contagem em
  * Caption $glass-fg-88 e check 16 a direita. Zero hitbox durante saida (!vod_sidebar). */
 static void v21_lado_linha(int id,const char *icone,const char *rot,const char *conta,int atual,float y){
@@ -1071,31 +1077,92 @@ static void v21_lado_linha(int id,const char *icone,const char *rot,const char *
     reg_focus(id,r.x,r.y,r.w,r.h);
   }
 }
+/* A lateral lista as categorias do IPTV e, por addon, as listas dele. Tudo rola
+ * entre o topo e o rodape fixo («Adicionar fonte»). */
+typedef struct{int id;float y;}V21LadoIt;   /* id<0: titulo de grupo (-1 catalogo, -2 IPTV, -10-f addon) */
+static V21LadoIt *v21_lad;static int v21_lad_n,v21_lad_cap;static float v21_lad_h;
+static void v21_lad_por(int id,float *y){
+  if(v21_lad_n==v21_lad_cap){V21LadoIt *v=realloc(v21_lad,(size_t)(v21_lad_cap+64)*sizeof *v);if(!v)return;v21_lad=v;v21_lad_cap+=64;}
+  if(id<0&&v21_lad_n)*y+=4;
+  v21_lad[v21_lad_n++]=(V21LadoIt){id,*y};*y+=id<0?v21_caixa(16)+8:id==802?47:51;
+}
+static void v21_lado_montar(void){
+  float y=0;v21_lad_n=0;
+  v21_lad_por(-1,&y);v21_lad_por(800,&y);v21_lad_por(801,&y);v21_lad_por(802,&y);
+  v21_lad_por(-2,&y);v21_lad_por(805,&y);
+  if(!(vad_on()&&vad_modo()==VAD_SO_ADDONS))for(int g=0;g<group_count;g++){
+    if(!group_allowed(groups[g])||((rules.hide_adult||rules.kids)&&adult_group(groups[g])))continue;
+    v21_lad_por(820+g,&y);
+  }
+  if(vad_on()){
+    int f=-1,series=!strcmp(screen,"vod-series");VadLista l;
+    for(int k=0;k<vad_listas_n();k++){
+      int i=vad_ordem(k);
+      if(!vad_lista(i,0,&l)||!(series?l.series:l.filmes)||(rules.hide_adult&&adult_group(l.nome)))continue;
+      if(l.fonte!=f){f=l.fonte;v21_lad_por(-10-f,&y);}
+      v21_lad_por(VAD_CAT_ID+i,&y);
+    }
+  }
+  v21_lad_h=y;
+}
+/* O proximo alvo da lateral: >0 id, 0 nao ha, -1 saiu por cima. */
+static int v21_lado_vizinho(int d){
+  v21_lado_montar();
+  int at=-1;
+  if(focus==806){if(d>0)return 0;at=v21_lad_n;}
+  else for(int i=0;i<v21_lad_n;i++)if(v21_lad[i].id==focus)at=i;
+  if(at<0)return 800;
+  for(at+=d;at>=0&&at<v21_lad_n;at+=d)if(v21_lad[at].id>0)return v21_lad[at].id;
+  return at<0?-1:rules.kids?0:806;
+}
+static void vad_rolagem(void (*passo)(int),float px);
+static void v21_lado_andar(int d){int n=vod_sidebar?v21_lado_vizinho(d):0;if(n>0)focus=n;}
 static void v21_lado(void){
-  if(v21_lado_a<=.002f)return;
+  static float rola;
+  if(v21_lado_a<=.002f){rola=0;return;}
   float og=gfx_opacidade_grupo;gfx_opacidade_grupo=og*v21_lado_a;
-  float x=v21_lado_x();
-  GfxRect p={x,V21_LADO_Y,V21_LADO_W,V21_LADO_H};
+  float x=v21_lado_x(),alt=NV_TELA_H-V21_LADO_Y-48;
+  GfxRect p={x,V21_LADO_Y,V21_LADO_W,alt};
   gfx_sombra_caixa(p,NV_R_PANEL,0,16,36,NV_C_FLOW00_SHADOW);
   gd_material(p,NV_R_PANEL,GFX_VIDRO_DENS_MODAL,1);
   int series=!strcmp(screen,"vod-series");
-  float lx=x+NV_SP_BLOCKS,y=V21_LADO_Y+NV_SP_BLOCKS;
-  v21_grupo(i18n("Catálogo"),lx,y);y+=v21_caixa(16)+8;
-  v21_lado_linha(800,"aj_film",i18n("Filmes"),NULL,!series,y);y+=51;
-  v21_lado_linha(801,"aj_tv-minimal-play",i18n("Séries"),NULL,series,y);y+=51;
-  v21_lado_linha(802,"aj_search",i18n("Buscar"),NULL,0,y);y+=43+8;
-  v21_grupo(i18n("Categorias"),lx,y);y+=v21_caixa(16)+8;
-  v21_lado_linha(805,"aj_folders",i18n("Todas as categorias"),NULL,!catalog_group[0],y);y+=51;
-  char n[24];int gidx[4],ng=v21_lado_grupos(gidx,4);
-  for(int i=0;i<ng;i++){
-    int g=gidx[i],conta=0;
-    for(int r=0;r<vod_data.nrows;r++)if(!strcmp(vod_data.rows[r].name,groups[g]))conta+=vod_data.rows[r].count;
-    idioma_inteiro(ajustes_idioma(),conta,n,sizeof n);
-    v21_lado_linha(820+g,"aj_folder",vod_category(groups[g]),n,!strcmp(catalog_group,groups[g]),y);y+=51;
+  float lx=x+NV_SP_BLOCKS,topo=V21_LADO_Y+NV_SP_BLOCKS,pe=rules.kids?NV_SP_BLOCKS:NV_SP_BLOCKS+43+8+v21_caixa(16)+12,vis=alt-NV_SP_BLOCKS-pe,alvo=rola;
+  v21_lado_montar();
+  for(int i=0;i<v21_lad_n;i++)if(v21_lad[i].id==focus){
+    float a=v21_lad[i].y,b=a+51;if(i&&v21_lad[i-1].id<0)a=v21_lad[i-1].y;
+    if(b-alvo>vis)alvo=b-vis;
+    if(a<alvo)alvo=a;
   }
+  alvo=fmaxf(0,fminf(alvo,v21_lad_h-vis));
+  rola=v21_reduzido()?alvo:rola+(alvo-rola)*(1-expf(-16*gv_dt));if(fabsf(rola-alvo)<.5f)rola=alvo;
+  if(vod_sidebar&&!v21_sem_alvo&&!v21_cw_menu.ativo)vad_rolagem(v21_lado_andar,51);
+  GfxRecorteAnt clip=gfx_recorte_dentro(p.x,topo-2,p.w,vis+4);
+  for(int i=0;i<v21_lad_n;i++){
+    int id=v21_lad[i].id;float y=topo+v21_lad[i].y-rola;char n[24]="";
+    if(y+51<topo||y>topo+vis)continue;
+    if(id<0){
+      VadFonte f;
+      v21_tx(16,500,id==-1?i18n("Catálogo"):id==-2?i18n("Categorias"):vad_fonte(-10-id,&f)?f.nome:"",NV_C_GLASS_FG_66,lx,y,V21_LADO_W-2*NV_SP_BLOCKS);
+    }
+    else if(id==800)v21_lado_linha(id,"aj_film",i18n("Filmes"),NULL,!series,y);
+    else if(id==801)v21_lado_linha(id,"aj_tv-minimal-play",i18n("Séries"),NULL,series,y);
+    else if(id==802)v21_lado_linha(id,"aj_search",i18n("Buscar"),NULL,0,y);
+    else if(id==805)v21_lado_linha(id,"aj_folders",i18n("Todas as categorias"),NULL,!catalog_group[0],y);
+    else if(id>=VAD_CAT_ID){
+      VadLista l;if(!vad_lista(id-VAD_CAT_ID,0,&l))continue;
+      if(l.n)idioma_inteiro(ajustes_idioma(),l.n,n,sizeof n);
+      v21_lado_linha(id,"aj_puzzle",l.nome,n,!strcmp(catalog_group,l.chave),y);
+    }else{
+      int g=id-820,conta=0;
+      for(int r=0;r<vod_data.nrows;r++)if(!strcmp(vod_data.rows[r].name,groups[g]))conta+=vod_data.rows[r].count;
+      idioma_inteiro(ajustes_idioma(),conta,n,sizeof n);
+      v21_lado_linha(id,"aj_folder",vod_category(groups[g]),n,!strcmp(catalog_group,groups[g]),y);
+    }
+  }
+  gfx_recorte_voltar(clip);
   /* Kids (nota 3, N7WE0R): sem «Adicionar fonte» e sem a nota adulta. */
   if(!rules.kids){
-    float yf=V21_LADO_Y+V21_LADO_H-NV_SP_BLOCKS-43;
+    float yf=V21_LADO_Y+alt-NV_SP_BLOCKS-43;
     v21_lado_linha(806,"aj_plus",i18n("Adicionar fonte"),NULL,0,yf);
     v21_grupo(i18n("Conteúdo adulto oculto por padrão."),lx,yf-8-v21_caixa(16));
   }
@@ -1157,7 +1224,7 @@ static G5Item *v21_serie_item(void){
   return selected>=0&&selected<count?&inventory[selected]:NULL;
 }
 static int v21_e_catalogo(const char *s){
-  return !strncmp(s,"vod-",4)&&strcmp(s,"vod-titulo")&&strcmp(s,"vod-serie-temporadas");
+  return !strncmp(s,"vod-",4)&&strcmp(s,"vod-titulo")&&strcmp(s,"vod-serie-temporadas")&&strcmp(s,"vod-addon");
 }
 /* Paginas de titulo do VOD: a serie (V-06) e o filme, que usa a mesma pagina. */
 static int v21_e_ficha(const char *s){return !strcmp(s,"vod-titulo")||!strcmp(s,"vod-serie-temporadas");}
@@ -1777,7 +1844,7 @@ static void v21_serie_pagina(void){
 /* --- pagina ---------------------------------------------------------------- */
 static void v21_cabecalho(void){gd_cab_m=V21_M-56.0f;gd_cabecalho();gd_cab_m=0;}
 static int v21_tela_catalogo(void){
-  return !strncmp(screen,"vod-",4)&&strcmp(screen,"vod-titulo")&&strcmp(screen,"vod-serie-temporadas")
+  return !strncmp(screen,"vod-",4)&&strcmp(screen,"vod-titulo")&&strcmp(screen,"vod-serie-temporadas")&&strcmp(screen,"vod-addon")
     &&strcmp(screen,"vod-busca")&&strcmp(screen,"vod-carregando")&&strcmp(screen,"vod-sem-catalogo")&&strcmp(screen,"vod-vazio");
 }
 /* Ha titulo de verdade (o esqueleto -1 de uma categoria a caminho nao conta). */
@@ -1787,9 +1854,12 @@ static int v21_tem_titulo(void){for(int p=0;p<vod_size;p++)if(vod_order[p]>=0)re
  * por pedir (vod_tick). Uma recarga com titulos na tela nao entra aqui:
  * o conteudo fica (V-14, V-16). */
 static int v21_carregando(void){
-  if(strcmp(screen,"vod-carregando")&&!v21_tela_catalogo())return 0;
+  if(strcmp(screen,"vod-carregando")&&!v21_tela_catalogo()&&!(vad_on()&&!strcmp(screen,"vod-busca")&&query[0]))return 0;
   vod_filter();
-  if(vod_failed||v21_tem_titulo())return 0;
+  if(v21_tem_titulo())return 0;
+  if(vad_a_caminho())return 1;
+  if(!strcmp(screen,"vod-busca"))return 0;
+  if(vod_failed)return 0;
   int voo=atomic_load(&busy)&&(operation==2||operation==6||operation==7||operation==8);
   return voo||!strcmp(screen,"vod-carregando")||(vod_lazy&&vod_size>0);
 }
@@ -1992,13 +2062,15 @@ typedef struct{V21Estado e;const char *hz,*conta,*escopo;}V21EstadoCat;
 static int v21_tela_estado(void){
   return v21_tela_catalogo()||!strcmp(screen,"vod-sem-catalogo")||!strcmp(screen,"vod-vazio")||!strcmp(screen,"vod-busca");
 }
+static int vad_estado(V21Estado *e);
 static int v21_estado_catalogo(V21EstadoCat *s){
   static char hz_fonte[128];
   memset(s,0,sizeof *s);s->e.ci=NV_C_GLASS_FG_66;s->escopo="";
   if(!v21_tela_estado())return 0;
   vod_filter();
   if(v21_tem_titulo()||v21_carregando())return 0;
-  if(vod_failed){
+  if(vad_estado(&s->e)){s->hz=catalog_group[0]=='\x02'?vad_nome_da_chave(catalog_group):i18n("Addons");s->conta=i18n("0 títulos");}
+  else if(vod_failed){
     /* V-15 (n7qvL3): nome real da fonte, «Sem conexão» e nova tentativa. */
     s->e.ic="aj_wifi-off";s->e.ci=NV_C_V3_ERRO;s->e.tit=i18n("Falha na conexão");s->e.apoio=i18n("Verifique a conexão da TV e tente novamente.");
     s->e.acao=810;s->e.aic="aj_rotate-ccw";s->e.atx=i18n("Tentar novamente");
@@ -2029,7 +2101,7 @@ static void v21_catalogo_estado(const V21EstadoCat *s,float esq){
   int novo_v17=em_busca&&s->e.acao==V21_ID_LIMPAR&&strcmp(v21_v17_q,query)!=0;
   if(novo_v17)snprintf(v21_v17_q,sizeof v21_v17_q,"%s",query);
   else if(!em_busca||!query[0])v21_v17_q[0]=0;
-  if(nav<0&&!vod_sidebar&&!na_capsula&&(novo_v17||(focus!=s->e.acao&&!(em_busca&&focus==804))))
+  if(nav<0&&!vod_sidebar&&!na_capsula&&!vad_folha_aberta&&(novo_v17||(focus!=s->e.acao&&!(em_busca&&focus==804))))
     focus=s->e.acao?s->e.acao:V21_ID_BUSCAR;
   if(em_busca)v21_campo_busca();
   else if(!query[0]){
@@ -2063,9 +2135,11 @@ static void v21_catalogo_estado(const V21EstadoCat *s,float esq){
 /* V-13 (eVFHV): catalogo a caminho sem titulos; foco em Buscar. */
 static void v21_catalogo_carregando(float esq){
   int na_capsula=focus==V21_ID_FILMES||focus==V21_ID_SERIES||focus==V21_ID_BUSCAR||focus==V21_ID_CATEGORIAS||focus==V21_ID_FONTES;
-  if(nav<0&&!vod_sidebar&&!na_capsula)focus=V21_ID_BUSCAR;
+  int busca=!strcmp(screen,"vod-busca");   /* os addons procuram: o campo fica na tela */
+  if(nav<0&&!vod_sidebar&&!na_capsula&&!vad_folha_aberta&&!(busca&&focus==804))focus=busca?804:V21_ID_BUSCAR;
+  if(busca)v21_campo_busca();
   int series=!strcmp(screen,"vod-series");
-  v21_horizonte_txt(i18n("Carregando catálogo…"),"","",series?G5_SERIES:G5_MOVIE,1);
+  v21_horizonte_txt(i18n(busca?"Resultados da busca":"Carregando catálogo…"),busca?i18n("Buscando nos addons…"):"","",series?G5_SERIES:G5_MOVIE,1);
   v21_esqueleto(esq);
   v21_vinheta_baixo();
   v21_lado();
@@ -2117,7 +2191,9 @@ static void v21_topo(void){
   v21_ctx_checar();
   if(!v21_origem_set){v21_origem_guia=v21_vm5_guia(gv_saida)?1:0;v21_origem_set=1;}
   v21_vm7_passo(gv_dt);
-  if(!strcmp(screen,"vod-serie-temporadas")){
+  if(!strcmp(screen,"vod-addon")&&vad_titulo()){
+    v21_cena_passo(v21_ficha_ref(vad_titulo()),vad_titulo(),0,1,gv_dt);v21_cena_desenhar();
+  }else if(!strcmp(screen,"vod-serie-temporadas")){
     /* A cena e a do poster de origem e nao troca (VM7). */
     G5Item *s=v21_serie_item();
     if(s){v21_cena_passo(v21_ficha_ref(s),s,0,1,gv_dt);v21_cena_desenhar();}
@@ -2138,12 +2214,17 @@ static void v21_topo(void){
 /* O catalogo (V-01/V-01S), a busca (V-17), a carga sem titulos (V-13) e os
  * estados sem titulos. Uma carga ou recarga com titulos na tela mantem o
  * catalogo (V-14, V-16). */
+static void vad_folha(void);
+static int v21_catalogo_corpo(int search,int empty,int loading);
 static int v21_catalogo(int search,int empty,int loading){
+  int r=v21_catalogo_corpo(search,empty,loading);vad_folha();return r;
+}
+static int v21_catalogo_corpo(int search,int empty,int loading){
   (void)empty;(void)loading;
   v21_ctx_checar();
   /* Recupera caso a categoria filtrada tenha desaparecido apos recarga. */
   if(catalog_group[0]){
-    int existe=0;
+    int existe=catalog_group[0]=='\x02'&&vad_on()&&vad_nome_da_chave(catalog_group)[0];
     for(int r=0;r<vod_data.nrows&&!existe;r++)
       if(!strcmp(vod_data.rows[r].name,catalog_group)&&group_allowed(catalog_group)&&!((rules.hide_adult||rules.kids)&&adult_group(catalog_group)))existe=1;
     if(!existe){catalog_group[0]=0;vod_filter();}
@@ -2809,9 +2890,11 @@ static int v21_activate(int id){
   }
   return 0;
 }
+static int vad_evento(SDL_Keycode k,int repeat);
 static int v21_event(SDL_Keycode k,int repeat){
   if(strncmp(screen,"vod-",4))return 0;
   v21_ctx_checar();
+  if(vad_evento(k,repeat))return 1;
   /* 1. Modal de escolha Retomar / Recomecar (V-10): camada mais alta. */
   if(v21_cw_menu.ativo){
     if(k==SDLK_ESCAPE||k==SDLK_AC_BACK||k==SDLK_BACKSPACE){if(!repeat)v21_cw_menu_fechar();return 1;}
@@ -2834,16 +2917,9 @@ static int v21_event(SDL_Keycode k,int repeat){
   }
   if(vod&&vod_sidebar&&gv_arrow(k)){
     if(k==SDLK_UP||k==SDLK_DOWN){
-      int ids[9],n=0,gidx[4],ng=v21_lado_grupos(gidx,4);
-      ids[n++]=800;ids[n++]=801;ids[n++]=802;ids[n++]=805;
-      for(int i=0;i<ng;i++)ids[n++]=820+gidx[i];
-      if(!rules.kids)ids[n++]=806;
-      for(int i=0;i<n;i++)if(ids[i]==focus){
-        int next=i+(k==SDLK_UP?-1:1);
-        if(next>=0&&next<n)focus=ids[next];
-        else if(next<0){vod_sidebar=0;nav=3;}
-        break;
-      }
+      int next=v21_lado_vizinho(k==SDLK_UP?-1:1);
+      if(next>0)focus=next;
+      else if(next<0){vod_sidebar=0;nav=3;}
     }return 1;
   }
   if(vod)vod_filter();
