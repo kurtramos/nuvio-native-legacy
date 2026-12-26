@@ -504,6 +504,14 @@ int  stream_e_mp4(const Stream *s);
 void stream_definir_tela(int hdr, int dv);
 /* Observed hardware capability, -1 when the backend has not reported it. */
 void stream_capacidades(int *hdr,int *dv,int *hevc,int *av1);
+// QUALITY BADGES (qualidade.c). lembrada: stream_play_candidata answered with the
+// person's own earlier choice. fora: why a source is not for this TV (bits, 0 = it is).
+// proximas: what Play would try next, without copies. total: the "all" tab's count.
+enum { STREAM_FORA_DECODER = 1, STREAM_FORA_AVISO = 2, STREAM_FORA_CACHE = 4 };
+int stream_candidata_lembrada(void);
+int stream_fonte_fora(int i);
+int stream_proximas(int *dst, int max);
+int stream_folha_total(void);
 void stream_decoder4k(int out[4]);   // hevc,avc,vp9,av1 — 1 sim, 0 nao, -1 desconhecido
 // Android: -1 desconhecido, 0 sem decoder 3840x2160, 1 suportado. Nao filtra a folha manual.
 void stream_definir_decoder4k(int hevc, int avc, int vp9, int av1);

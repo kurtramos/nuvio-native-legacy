@@ -177,6 +177,7 @@ typedef struct {
   int semNota;           // o ajuste das notas desligado: sem o selo IMDb
   int semBotao;          // M5 Moderna em foco na fileira social: sem View title
   int focoBotao;         // o foco esta no hero (View title)
+  float (*selos)(const CatItem *ci, float x, float y, float larg, float h, float a);   // quality badges after the note (qualidade.h)
   float alfa, base;      // limite inferior da coluna, antes do cabecalho
 } M6Hero;
 void m6_hero_coluna(const M6Hero *h);

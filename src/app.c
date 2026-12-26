@@ -146,6 +146,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "rewatch.h"
 #include "rewatchui.h"
 #include "dethero.h"
+#include "qualidade.h"
 #include "detmais.h"
 #include "farolcompara.h"
 #include "faroldica.h"
@@ -8110,6 +8111,7 @@ static int okCanceladoFiltrar(const SDL_Event *e) {
     memset(okCanceladas, 0, sizeof okCanceladas);
     if (detail_aberto()) detail_ok_cancelar();
     dethero_nota_soltar_ok();
+    qualidade_painel_soltar_ok();
     rewatchui_confirmar_soltar_ok();
     detmais_soltar_ok();
     return 0;

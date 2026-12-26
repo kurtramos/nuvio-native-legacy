@@ -80,6 +80,7 @@ static void heroTempoInicio(int indice) {
 #include "farolilha.h"
 #include "cwordem.h"
 #include "vaitocar.h"
+#include "qualidade.h"
 #include "plrui.h"
 #include "catalogo.h"
 #include "artehero.h"
@@ -6284,6 +6285,10 @@ static const char *heroLinhaAmigosFusao(const CatItem *ci, int principal, float 
   *alfa = anim_suave(a);
   return modo ? (linha ? linha : ultima) : NULL;
 }
+// Quality badges of a title whose page was already open (qualidade.h). TV and tablet.
+static float selosHome(const CatItem *ci, float x, float y, float larg, float h, float a) {
+  return ci ? qualidade_home(ci->imdb, !strcmp(ci->tipo, "series"), 0, x, y, larg, h, a) : 0.0f;
+}
 static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
                              float base, int lay, int cheio, float logoH,
                              float sinW, int sinLinhas, float aTexto,
@@ -6553,6 +6558,10 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
     // Meta e sinopse trocam JUNTO com o logo (heroTextoSai/Entra): o bloco e um
     // texto so, e o novo entra depois de rasterizado.
     txt_desenhar_alpha(lm, x+badgeW, yMeta, aCopy);
+    if (!heroCompactoTelefone()) {
+      float fim = x + badgeW + (float)lm.w + 24.0f;
+      selosHome(ci, fim, yMeta + (float)lm.h * 0.5f - 20.0f, homeLarguraUtil() * 0.66f + x - fim, 40.0f, aCopy);
+    }
   }
 
   if (temSec && aCopy > 0.004f) {
@@ -6703,6 +6712,10 @@ static void desenhaCopiaRetrato(const CatItem *ci, int principal, float cx, floa
   if (selo) wSelo = badge_largura(selo) / kP;
   if (nota > 0) wMarca = badge_imdb_marca(0, 0, 0.0f) / kP;
   if (estado[0]) { le = txt_linha(TXT_MINI, estado, 235,235,235,255); wEstado = le.w / kP + retPt(10); }
+  // The quality badges remembered for this title take the place of the plain chip.
+  const float hQual = retPt(26);
+  const float wSelosQ = qualidade_home(ci->imdb, serie, 1, 0, 0, pw * .62f, hQual, 0.0f);
+  if (wSelosQ > 0.0f) { qualidade[0] = 0; wQualidade = wSelosQ; }
   if (qualidade[0]) {
     lq = txt_linha_corta(TXT_MINI, qualidade, 225,227,232,255, pw * kP * .42f);
     wQualidade = lq.w / kP + retPt(20);
@@ -6781,7 +6794,8 @@ static void desenhaCopiaRetrato(const CatItem *ci, int principal, float cx, floa
     }
     gfx_escala_sair(eh);
     x += wNota + (wNota > 0 ? gSelo : 0);
-    if (wQualidade > 0) {
+    if (wSelosQ > 0.0f) qualidade_home(ci->imdb, serie, 1, x, yc - hQual * .5f, pw * .62f, hQual, a);
+    else if (wQualidade > 0) {
       plrui_material_plano((GfxRect){x,ySelo,wQualidade,hSelo},hSelo*.5f,a);
       gfx_cor((GfxRect){x+retPt(4),yc-retPt(2),retPt(4),retPt(4)},.5f,GFX_TOK_RGB(NV_C_HOME21_C_4CD973),a);
       retEm(fP, eh);
@@ -7706,7 +7720,7 @@ static void desenhaHero(Uint32 agora, float saida) {
       if (socHero[0]) h.linhaSocial = socHero;
     }
     if (!m6_dinamica() && !m6_padrao() && temSocial) h.semBotao = 1;
-    h.focoBotao = focoHero; h.alfa = aT;
+    h.focoBotao = focoHero; h.alfa = aT; h.selos = selosHome;
     // A coluna acompanha a arte na Dinamica. Nas demais a fileira em
     // foco sempre ocupa o mesmo cabecalho, mesmo durante a rolagem.
     h.base = m6BaseCopia(topoFileiras(), r.y, m6_dinamica());

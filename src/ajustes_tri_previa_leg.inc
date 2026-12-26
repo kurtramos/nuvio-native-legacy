@@ -244,6 +244,22 @@ static void pvLegacy(void) {
   char b[160];
   lgComecar(); lgFundo();
   switch (op) {
+    // --- the title page: the badges, the line under the buttons ---
+    case AJ_QUAL_SELOS: case AJ_QUAL_ESTILO: case AJ_QUAL_APAGADOS: case AJ_QUAL_FONTE: case AJ_QUAL_SERIES: case AJ_QUAL_HOME: {
+      int est = op == AJ_QUAL_ESTILO ? v : ajustes_qualidade_estilo(), casa = op == AJ_QUAL_HOME;
+      int selos = op == AJ_QUAL_SELOS || op == AJ_QUAL_SERIES || casa ? liga : 1;
+      lgFoto(op == AJ_QUAL_SERIES ? "severance-hero" : "dune-part-two-hero", 0.42f);
+      lgT(TXT_VOD_34B, op == AJ_QUAL_SERIES ? "Severance" : "Dune: Part Two", LG_B, 60, 150, 700, -1, 1);
+      snprintf(b, sizeof b, i18n("T%d:E%d"), 1, 7);
+      lgT(TXT_VOD_22M, op == AJ_QUAL_SERIES ? b : "2024", LG_M, 60, 190, 700, -1, 1);
+      if (selos) qualidade_amostra(est, op == AJ_QUAL_APAGADOS ? (v == 0 ? 2 : 1) : 0, 60, 212, 740, 46, 1);
+      lgPil(i18n(casa ? "Ver título" : "Assistir"), casa ? NULL : "play", 60, 292, 2);
+      if (op == AJ_QUAL_FONTE && liga) {
+        snprintf(b, sizeof b, "%s  \xc2\xb7  Remux  \xc2\xb7  24.6 GB", i18n("Melhor para esta TV"));
+        lgPil(b, "check", 60, 348, 0);
+      }
+      break;
+    }
     // --- Home: a road map, three stops, the second one is next ---
     case AJ_ROTAS: {
       static const char *const A[3] = { "dune-part-two-hero", "the-batman-hero", "blade-runner-2049-hero" };
@@ -439,6 +455,7 @@ static int lgTem(int op) {
     case AJ_ARENA_ESCONDER_PLACAR: case AJ_ARENA_LEMBRETE_SINTONIA: case AJ_ARENA_TIMES: case AJ_ARENA_LIGAS: case AJ_ARENA_LEMBRETES: case AJ_ARENA_ALERTAS: case AJ_ARENA_TODAS_LIGAS: case AJ_ARENA_APISPORTS:
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR: case AJ_CAST_PARES: case AJ_CAST_NOME: case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA: case AJ_NUVIO_CODIGO: case AJ_ATUALIZAR_BETA:
     case AJ_ROTAS:
+    case AJ_QUAL_SELOS: case AJ_QUAL_ESTILO: case AJ_QUAL_APAGADOS: case AJ_QUAL_FONTE: case AJ_QUAL_SERIES: case AJ_QUAL_HOME:
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: return 1;
     default: return 0;
   }

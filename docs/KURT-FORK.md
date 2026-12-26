@@ -474,6 +474,23 @@ The 83 settings that showed a dark box in the New look have their own drawing: `
 
 The keys of ClearKey channels are never written to disk, so the saved copy of a list has none. `chavesRodada*` in `src/guia.c` downloads such a list once each time the app starts (3 tries at most). A locked channel that still fails says so.
 
+## Quality badges and the best source (branch `merge/2.1`)
+
+On the page of a film or series, before Play: the badges of the source Play would open (4K, Dolby Vision, Atmos, 7.1…) under the title, and under the buttons a line "Best for this TV · Remux · 24.6 GB". OK on the line opens "Why this source": the reasons, what was left out, the next two, Watch and all sources. A held OK, or a line with nothing to explain, opens the sources list. The choice itself did not change: it is still `stream_play_candidata`.
+
+- `qualsel.c` holds the rules (what a badge row keeps, what this TV can't show, the state of the line, the memory of the Home screen) and has a test, `tests/qualsel.sh`. `qualidade.c` reads the list, twelve rows a frame, and draws. `dethero.c` and `detail.c` make room for it.
+- Nothing is guessed: no detail from the add-on, no badge. While add-ons answer, the places are kept; after 6 seconds a slow add-on no longer holds the line back.
+- Badges this TV can't show are drawn faded, only when a source with them exists.
+- Home's big title shows the badges a title had the last time its page was open (`qualidade-p<profile>.txt`, on this device only, 400 titles, 45 days). Sources are never searched from Home.
+- Six settings, Title page > Quality badges: show them, style (white, colour, text), the faded ones, the line, series, Home. With badges and line off the page is as before.
+- Not the same as Playback > "Format in the player", which tells what is already playing.
+
+## TV Guide: Sports and Movies & shows (branch `merge/2.1`)
+
+- Movies & shows > Sources: the panel shook and its rows did not answer the remote. It now stays still, and keeps its order while add-ons answer.
+- A game's "Where to watch": the row under the highlight no longer changes while add-ons answer, and the list no longer starts over after two minutes.
+- The match page: Up always lands on something visible, the clock and score keep moving, and a white league logo has a dark ground on a light row.
+
 ## Android 8: texts cut at the first accent
 
 `setlocale(LC_NUMERIC,"C")` makes Android 8 refuse a pattern with an accent, a cross or a dot in it, so the text came out cut or empty. `merge/2.1` skips that line on Android (`src/main.c`). The 2.0.9 code still has it.

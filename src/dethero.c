@@ -134,15 +134,22 @@ static float vitrineDesce = 0.0f;
 static float vitrineLinhas = 0.0f;
 static float desce(void) { return vitrineAtiva ? vitrineDesce + vitrineLinhas : 0.0f; }
 static float logoH(void);
-static float logoY(void) { return vitrineAtiva ? DHV_LOGO_BASE - logoH() + dy() + desce() : DH_LOGO_Y + dy(); }
+// The badges and the source line push up what is above them.
+static float altSelos = 0.0f, altFonte = 0.0f;
+#define DH_TOPO_LIVRE 56.0f   // the logo shrinks before it leaves the screen (large text)
+static float logoBase(void) { return (vitrineAtiva ? DHV_LOGO_BASE + desce() : DH_LOGO_Y + DH_LOGO_H) + dy() - altSelos - altFonte; }
+static float logoY(void) { return logoBase() - logoH(); }
 static float logoW(void) { return vitrineAtiva ? DHV_LOGO_W : DH_LOGO_W; }
-static float logoH(void) { return vitrineAtiva ? DHV_LOGO_H : DH_LOGO_H; }
+static float logoH(void) {
+  float h = vitrineAtiva ? DHV_LOGO_H : DH_LOGO_H, cabe = logoBase() - DH_TOPO_LIVRE;
+  return cabe >= h || altSelos + altFonte <= 0.0f ? h : cabe < 48.0f ? 48.0f : cabe;
+}
 
-static float metaY(void) { return (vitrineAtiva ? DHV_META_Y : DH_META_Y) + dy() + desce(); }
+static float metaY(void) { return (vitrineAtiva ? DHV_META_Y : DH_META_Y) + dy() + desce() - altSelos - altFonte; }
 static float sinY(void) { return (vitrineAtiva ? DHV_SIN_Y + vitrineLinhas : DH_SIN_Y) + dy(); }
 static float sinW(void) { return vitrineAtiva ? DHV_SIN_W : DH_SIN_W; }
 static float sinLead(void) { return vitrineAtiva ? DHV_SIN_LEAD : DH_SIN_LEAD; }
-static float acoesY(void) { return (vitrineAtiva ? DHV_ACOES_Y : DH_ACOES_Y) + dy() + desce(); }
+static float acoesY(void) { return (vitrineAtiva ? DHV_ACOES_Y : DH_ACOES_Y) + dy() + desce() - altFonte; }
 static float progY(void) { return (vitrineAtiva ? DHV_PROG_Y + vitrineLinhas : DH_PROG_Y) + dy(); }
 static float trilhoY(void) { return (vitrineAtiva ? DHV_TRILHO_Y + vitrineLinhas : DH_TRILHO_Y) + dy(); }
 static float trilhoW(void) { return vitrineAtiva ? DHV_TRILHO_W : DH_TRILHO_W; }
@@ -323,6 +330,8 @@ void dethero_medir(const DetHeroDados *d, DetHeroSaida *out) {
   int i;
   vitrineAtiva = d->vitrine != 0;
   vitrineFilme = d->filme != 0;
+  altSelos = d->selosH > 0.0f ? d->selosH : 0.0f;
+  altFonte = d->fonteH > 0.0f ? d->fonteH : 0.0f;
   x = colX();
   memset(out, 0, sizeof *out);
   for (i = 0; i < DET_HERO_N; i++) {
@@ -526,6 +535,12 @@ void dethero_desenhar(const DetHeroDados *d, float a, DetHeroSaida *out) {
   fimLinha = colX();
   logo(d, a);
   metaLinha(d, a);
+  if (d->selos && altSelos > 1.0f)
+    d->selos(colX(), metaY() + DH_CAIXA(vitrineAtiva ? 26 : NV_TXT_BODY_L_SIZE) + 10.0f, sinW(), a * anim_clamp(altSelos / 46.0f, 0.0f, 1.0f));
+  if (d->fonte && altFonte > 1.0f) {
+    GfxRect f = d->fonte(colX(), acoesY() + DH_BOTAO + (float)NV_SP_ITEMS, sinW() + 120.0f, a * anim_clamp(altFonte / 60.0f, 0.0f, 1.0f));
+    if (out) out->fonte = f;
+  }
   for (i = 0; i < DET_HERO_N; i++) {
     GfxRect r = s.botao[i];
     if (r.w <= 0.0f) continue;

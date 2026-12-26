@@ -43,6 +43,12 @@ typedef struct {
   float foco[DET_HERO_N]; // 0..1, quanto cada acao esta em foco (anima)
   int focoEtiqueta;       // DET_HERO_* cuja etiqueta aparece; -1 = nenhuma
   int maisOculto;         // a ilha More nasceu do circular: ele nao se desenha
+  // QUALITY BADGES (qualidade.h), drawn by whoever calls: `selosH` px between the
+  // meta and the buttons, `fonteH` between the buttons and what comes below. The
+  // block above them moves up; 0 = the plate's own places.
+  float selosH, fonteH;
+  void (*selos)(float x, float y, float larg, float a);
+  GfxRect (*fonte)(float x, float y, float larg, float a);
   int filme;              // CINEMA B: o primario do filme (CF-01) tem outra folga
   int vitrine;            // CINEMA B (CB-01 OtT0u): a coluna da srj7l a 26 px,
                           // logo 640x106 em y 478, trilho 760x8, sinopse de 3
@@ -51,6 +57,7 @@ typedef struct {
 
 typedef struct {
   GfxRect botao[DET_HERO_N];   // onde cada acao ficou (w = 0: nao existe)
+  GfxRect fonte;               // the "best source" line, as drawn
 } DetHeroSaida;
 
 // A arte em "cover" na tela inteira, sem a vinheta legada (veu 0): os veus da

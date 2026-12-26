@@ -271,6 +271,12 @@ static const char *pgIconeN1(int op) {
     case AJ_SOM_NAV: return "aj_volume-2";
     case AJ_SOM_NAV_VOL: return "aj_volume-1";
     case AJ_ROTAS: return "aj_map";
+    case AJ_QUAL_SELOS: return "aj_sparkles";
+    case AJ_QUAL_ESTILO: return "aj_palette";
+    case AJ_QUAL_APAGADOS: return "aj_eye";
+    case AJ_QUAL_FONTE: return "aj_layers";
+    case AJ_QUAL_SERIES: return "aj_tv";
+    case AJ_QUAL_HOME: return "aj_house";
     case AJ_ESPACO: return "aj_images";
     case AJ_LIMPAR_CACHE: return "aj_trash-2";
     case AJ_GUIA: return "aj_book-open";
@@ -377,6 +383,7 @@ static const struct PgTop {
   { "Tela de descanso", "aj_moon", "O que aparece quando a TV fica parada.", 0, AJ_ESMAECER },
   { "Página do título", "aj_layout-template", "O estilo da página e como os episódios mostram o progresso.", 0, AJ_PAGINA_ESTILO },
   { "O que aparece", "aj_layout-template", "O que a página mostra no alto, as datas e o elenco.", 0, AJ_DET_TOPO },
+  { "Selos de qualidade", "aj_sparkles", "4K, HDR e som da fonte antes de assistir, e a melhor fonte para esta TV.", 0, AJ_QUAL_ESTILO },
   { "Notas", "aj_star", "Quais notas aparecem na página do título e na ficha dos episódios.", PV_A_NOTAS, PGE_NOTAS },
   { "Dados do título", "aj_database", "De onde vêm a sinopse, o elenco, as datas e os trailers.", 0, AJ_TMDB_LIGADO, "TMDB" },
   { "Cartaz em foco", "aj_maximize", "Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", PV_A_CARTAZ, AJ_EXPANDIR, "Expandir" },

@@ -593,3 +593,9 @@
   0, // somNavegarLocal: 0 = off (SN_*, somnav.h)
   1, // somNavegarVolLocal: 50%
   0, // -rotas: action row (road maps, rotasui.h)
+  0, // qualSelosLocal: On (V_LIGA 0)
+  0, // qualEstiloLocal: 0 = white, 1 = colour, 2 = text
+  0, // qualApagadosLocal: 0 = faded, 1 = hidden
+  0, // qualFonteLocal: On
+  0, // qualSeriesLocal: On
+  0, // qualHomeLocal: On

@@ -3805,6 +3805,7 @@ static int filaDoPlay(int tentativas, int pref, int *fila, int *livres) {
   return nf;
 }
 
+static int candidataLembrada;   // the last answer of stream_play_candidata is the person's own earlier choice
 int stream_play_candidata(void) {
   static unsigned versao, memoria;
   static int valida, candidata;
@@ -3812,20 +3813,43 @@ int stream_play_candidata(void) {
   folhaDados();
   unsigned rev = fontepref_revisao();
   if (valida && versao == folhaDadosVersao && memoria == rev) return candidata;
-  int fila[1], livres, nf, pref = preferida;
+  int fila[1], livres, nf, pref = preferida, minha = -1;
   // Resolver como Play mesmo sem preparo, sem alterar preferida no desenho.
   // Fora de verTrava: fontepref consulta a lista para casar a escolha salva.
   if (alvoLista[0]) {
     int lembrada = ajustes_fonte_manual() ? fontepref_escolher_manual(alvoLista)
                                         : fontepref_escolher(alvoLista);
-    if (lembrada >= 0) pref = lembrada;
+    if (lembrada >= 0) pref = minha = lembrada;
   }
   pthread_mutex_lock(&verTrava);
   nf = filaDoPlay(1, pref, fila, &livres);
   pthread_mutex_unlock(&verTrava);
   candidata = nf > 0 ? fila[0] : -1;
+  candidataLembrada = candidata >= 0 && candidata == minha;
   versao = folhaDadosVersao; memoria = fontepref_revisao(); valida = nf >= 0;
   return candidata;
+}
+// QUALITY BADGES (qualidade.c): facts of the list on hand, for the title page.
+int stream_candidata_lembrada(void) { return candidataLembrada; }
+int stream_fonte_fora(int i) {
+  if (i < 0 || i >= n || !lista) return STREAM_FORA_AVISO;
+  const Stream *s = &lista[i];
+  if (ehInformativa(s) || s->naoVideo || !fonteOferecida(s)) return STREAM_FORA_AVISO;
+  return (excedeDecoder(s) ? STREAM_FORA_DECODER : 0) | (!s->filtro.naoVod && foraCacheNoAuto(s) ? STREAM_FORA_CACHE : 0);
+}
+// What Play would try after the first one, without copies of the same file.
+int stream_proximas(int *dst, int max) {
+  int fila[VER_MAX], livres, nf, k = 0, um = stream_play_candidata();
+  if (um < 0) return 0;
+  pthread_mutex_lock(&verTrava);
+  nf = filaDoPlay(VER_MAX, um, fila, &livres);
+  pthread_mutex_unlock(&verTrava);
+  for (int q = 0; q < nf && k < max; q++) {
+    int igual = fila[q] == um || vt_copia_rep(fila[q]) == vt_copia_rep(um);
+    for (int j = 0; j < k && !igual; j++) igual = vt_copia_rep(dst[j]) == vt_copia_rep(fila[q]);
+    if (!igual) dst[k++] = fila[q];
+  }
+  return k;
 }
 
 // DEBRID CACHE OF THE LIST (owner 27/11/2026, LG log: AIO marked all 198
@@ -11813,6 +11837,7 @@ int vt_copias_n(int i) {
   return copiaN == n && copiaRep[i] == i ? copiaQtd[i] : 0;
 }
 
+int stream_folha_total(void) { folhaDados(); return folhaContagens[0]; }
 // O CARTAO DA ESCOLHA AUTOMATICA. Cada linha diz um fato que a lista ja prova;
 // nenhuma e inventada (ver as ambar no cabecalho de vaitocar.h).
 static void linhaEsc(VtEscolha *e, int fora, const char *fmt, ...) {

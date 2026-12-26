@@ -12,6 +12,7 @@
 #include "ltfiltro.h"
 #include "ondever.h"
 #include "ajustes.h"
+#include "qualidade.h"
 #include "dts/doador_tpk.h"
 #include "doador_plat.h"   // NV_DOADOR: the "Audio from another version" sheet
 #include "relogiocap.h"
@@ -1257,6 +1258,9 @@ typedef enum {
   AJ_BOTOES, AJ_BAIXO_DEPOIS,
   AJ_SOM_NAV, AJ_SOM_NAV_VOL,      // sounds when moving (somnav.h)
   AJ_ROTAS,                        // road maps: action, opens the page (rotasui.h); the choices live in rotas-p<N>.txt
+  // Quality badges (qualidade.h): on, look, the ones this TV cannot show, the "best
+  // source" line, series too, Home too. Append-only.
+  AJ_QUAL_SELOS, AJ_QUAL_ESTILO, AJ_QUAL_APAGADOS, AJ_QUAL_FONTE, AJ_QUAL_SERIES, AJ_QUAL_HOME,
   AJ_N
 } OpcaoId;
 // As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
@@ -1325,6 +1329,8 @@ static const char *V_EXT_PASSO[] = { "10 ms", "50 ms", "100 ms" };
 static const char *V_EXT_MODO[] = { "Arquivo inteiro", "Só áudio" };
 static const char *V_LIGA[]      = { "Ligado", "Desligado" };
 static const char *V_SOM_NAV[] = { "Desligado", "Tecla mecânica", "Tique suave", "Clique nítido", "Tique brilhante", "Toque de madeira", "Toque grave", "Bolha", "Clique abafado", "Feltro", "Som do sistema" };
+static const char *V_QUAL_ESTILO[] = { "Branco", "Colorido", "Texto" };
+static const char *V_QUAL_APAGADOS[] = { "Apagados", "Escondidos" };
 static const char *V_BAIXO_DEPOIS[] = { "O que ver depois", "Esconder os controles" };
 static const char *V_TV_HOME_QUEM[] = { "Só o perfil em uso", "Perfis que eu escolher" };
 /* "Legenda ASS com estilo" so existe onde o libass desenha E o assperf nao
@@ -2860,6 +2866,12 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Sons ao navegar", V_SOM_NAV, 11),                     // local: somNavegarLocal
   ESC("Volume dos sons ao navegar", V_LM_SOM_MEC_VOL, 4),    // local: somNavegarVolLocal
   ACAO("Roteiros"),                                          // -rotas: opens the page (rotasui.h)
+  ESC("Mostrar selos de qualidade", V_LIGA, 2),              // local: qualSelosLocal
+  ESC("Estilo dos selos de qualidade", V_QUAL_ESTILO, 3),    // local: qualEstiloLocal
+  ESC("Selos que esta TV não mostra", V_QUAL_APAGADOS, 2),   // local: qualApagadosLocal
+  ESC("Mostrar a melhor fonte", V_LIGA, 2),                  // local: qualFonteLocal
+  ESC("Selos também nas séries", V_LIGA, 2),                 // local: qualSeriesLocal
+  ESC("Selos também na tela inicial", V_LIGA, 2),            // local: qualHomeLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3421,6 +3433,7 @@ static const char *CHAVE[] = {
   "-androidTvHomePerfis",
   "-botoes", "baixoDepoisLocal",
   "somNavegarLocal", "somNavegarVolLocal", "-rotas",
+  "qualSelosLocal", "qualEstiloLocal", "qualApagadosLocal", "qualFonteLocal", "qualSeriesLocal", "qualHomeLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4092,6 +4105,12 @@ void ajustes_botoes_estado(int n) { botoesMudados = n; }
 int ajustes_baixo_depois(void) { return valor[AJ_BAIXO_DEPOIS] == 0; }
 void ajustes_definir_baixo_depois(int ligado) { valor[AJ_BAIXO_DEPOIS] = ligado ? 0 : 1; gravar(); }
 static int ajFaixa(int op, int n);
+int ajustes_qualidade_selos(void) { return valor[AJ_QUAL_SELOS] == 0; }
+int ajustes_qualidade_estilo(void) { return ajFaixa(AJ_QUAL_ESTILO, 3); }
+int ajustes_qualidade_apagados(void) { return valor[AJ_QUAL_APAGADOS] == 0; }
+int ajustes_qualidade_fonte(void) { return valor[AJ_QUAL_FONTE] == 0; }
+int ajustes_qualidade_series(void) { return valor[AJ_QUAL_SERIES] == 0; }
+int ajustes_qualidade_home(void) { return valor[AJ_QUAL_HOME] == 0; }
 int ajustes_som_nav(void) { return ajFaixa(AJ_SOM_NAV, 11); }
 int ajustes_som_nav_vol(void) { return 25 * (ajFaixa(AJ_SOM_NAV_VOL, 4) + 1); }
 static int pediuLivetvDiag;
@@ -9481,6 +9500,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
     case AJ_BOTOES: case AJ_BAIXO_DEPOIS: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: /* o controle e o player do Legacy+ */
+    case AJ_QUAL_SELOS: case AJ_QUAL_ESTILO: case AJ_QUAL_APAGADOS: case AJ_QUAL_FONTE: case AJ_QUAL_SERIES: case AJ_QUAL_HOME: /* o web nao tem */
     case AJ_TV_HOME_PIN: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS: /* quem usa ESTA TV e que veria os titulos */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
@@ -11407,6 +11427,8 @@ static int inativa(int op) {
     case AJ_PAUSA_AMBIENTE: return !lig(AJ_PAUSA_OVERLAY);
     // A posicao da fileira de formato so vale com a fileira ligada.
     case AJ_PLR_FORMATO_POS: case AJ_PLR_CODEC: return valor[AJ_PLR_FORMATO] == PLR_FMT_OFF;
+    case AJ_QUAL_APAGADOS: case AJ_QUAL_SERIES: case AJ_QUAL_HOME: return valor[AJ_QUAL_SELOS] != 0;
+    case AJ_QUAL_ESTILO: return valor[AJ_QUAL_SELOS] != 0 && valor[AJ_QUAL_FONTE] != 0;
     // Tela de descanso: o estilo depende de haver descanso; os titulos, de ele
     // ser a vitrine.
     case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_PAUSA: return valor[AJ_ESMAECER] == 0;
@@ -12556,6 +12578,12 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_BOTOES: return "Escolha o que cada botão do controle faz no Início, no player e no Guia de TV. Cada controle pode ter os seus, e dá para voltar aos de fábrica.";
     case AJ_SOM_NAV: return "Um som curto cada vez que o destaque anda pelas telas. Fica quieto enquanto um vídeo ocupa a tela toda. Ao escolher um som, você já o ouve.";
     case AJ_ROTAS: return "Star Wars, Marvel, Velozes e Furiosos e outras sagas na ordem certa, com o que você já viu e o que vem agora. Faça também o seu.";
+    case AJ_QUAL_SELOS: return "4K, HDR, Dolby Vision, Atmos e canais da fonte que Assistir vai abrir, embaixo do título. Aparecem quando os add-ons respondem, e nada é adivinhado.";
+    case AJ_QUAL_ESTILO: return "Branco: os logos em branco. Colorido: cada tipo com a sua cor. Texto: só as palavras.";
+    case AJ_QUAL_APAGADOS: return "Quando existe uma fonte melhor que esta TV não mostra, os selos dela aparecem apagados ao lado. Ou ficam escondidos.";
+    case AJ_QUAL_FONTE: return "A linha embaixo dos botões com a fonte que Assistir vai abrir. OK nela diz por que foi a escolhida e mostra as próximas.";
+    case AJ_QUAL_SERIES: return "Nas séries, os selos são do episódio em que você está.";
+    case AJ_QUAL_HOME: return "No destaque da tela inicial, os selos dos títulos cuja página você já abriu. Os outros ficam sem selo: as fontes só são procuradas na página do título.";
     case AJ_SOM_NAV_VOL: return "Só o volume destes sons. O volume da TV não muda.";
     case AJ_BAIXO_DEPOIS: return "Com os controles na tela, Para baixo abre Continuar assistindo e sugestões por cima do vídeo, que segue tocando. Ou só esconde os controles.";
     case AJ_BOOST: return "Um clique acha os ajustes mais fluidos para este aparelho. Mede um de cada vez, fica só com o que ajuda e leva um minuto. Dá para desfazer sempre. Nunca muda a qualidade do vídeo.";
@@ -12899,6 +12927,12 @@ static const char *beneficioProprio(int op) {
     case AJ_BOTOES: return "Escolha o que cada botão do controle faz.";
     case AJ_ROTAS: return "Sagas inteiras na ordem certa de assistir.";
     case AJ_SOM_NAV: return "Ouça cada passo pelas telas.";
+    case AJ_QUAL_SELOS: return "Saiba a qualidade antes de assistir.";
+    case AJ_QUAL_ESTILO: return "Logos em branco, com cor ou só texto.";
+    case AJ_QUAL_APAGADOS: return "Apagados ou escondidos.";
+    case AJ_QUAL_FONTE: return "A linha embaixo dos botões.";
+    case AJ_QUAL_SERIES: return "Do episódio em que você está.";
+    case AJ_QUAL_HOME: return "Nos títulos que você já abriu.";
     case AJ_BAIXO_DEPOIS: return "Troque de título sem sair do vídeo.";
     case AJ_VELOCIDADE: return "Mede a sua internet e diz quantos GB tocam sem travar.";
     case AJ_APOIAR: return "Códigos para apoiar quem faz o Nuvio, pelo celular.";
@@ -16737,6 +16771,7 @@ static AjPreview familiaPreviaOpcao(int op) {
       return AJPV_CONTINUAR;
     case AJ_EP_TAMANHO:
     case AJ_DET_TOPO: case AJ_DET_ELENCO_VISTO:
+    case AJ_QUAL_SELOS: case AJ_QUAL_ESTILO: case AJ_QUAL_APAGADOS: case AJ_QUAL_FONTE: case AJ_QUAL_SERIES: case AJ_QUAL_HOME:
     case AJ_DET_BLUR_NAO_VISTOS: case AJ_DET_TRAILER: case AJ_DET_META_EXT:
     case AJ_DET_SO_CINEMETA: case AJ_BUSCA_CINEMETA: case AJ_BUSCA_NUVIO: case AJ_BUSCA_ORIGEM:
     case AJ_DET_DATA_CHEIA: case AJ_DET_VEU: case AJ_DET_TRAILER_AUTO:

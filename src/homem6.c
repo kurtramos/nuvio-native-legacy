@@ -1105,7 +1105,7 @@ void m6_aviso_saida(const char *texto, float alfa) {
   gfx_escala_sair(esc);
 }
 
-static void seloImdbHero(float x, float y, int nota10, float a) {
+static float seloImdbHero(float x, float y, int nota10, float a) {
   TxtLinha lb = txtTok(TXT_M6_CAP_FORTE, "IMDb", NV_C_GLASS_BG);
   GfxRect b = { x, y, (float)lb.w + 16.0f, 23.0f };
   corTok(b, NV_R_BADGE, NV_C_STATUS_YELLOW, a);
@@ -1114,6 +1114,7 @@ static void seloImdbHero(float x, float y, int nota10, float a) {
   snprintf(nota, sizeof nota, "%d.%d", nota10 / 10, nota10 % 10);
   TxtLinha ln = txtTok(TXT_M6_CAP_FORTE, nota, NV_C_GLASS_FG_88);
   txtEm(ln, b.x + b.w + 8.0f, b.y + (b.h - (float)ln.h) * 0.5f, a);
+  return b.w + 8.0f + (float)ln.w;
 }
 
 // --- hero fixo ----------------------------------------------------------------
@@ -1136,21 +1137,25 @@ void m6_hero_coluna(const M6Hero *h) {
     txtEm(m, x, y, a);
   }
   y += metaH + gap;
+  float fim = x;   // where the quality badges start, on the same line
   if (h->linhaSocial && h->linhaSocial[0]) {
     float ar, ag, ab;
     ajustes_acento(&ar, &ag, &ab);
     TxtLinha ls = txtTokCorta(TXT_PAPEL_LABEL_S, h->linhaSocial, NV_C_GLASS_FG, 740.0f);
     gfx_cor((GfxRect){ x, y + ((float)ls.h - 8.0f) * 0.5f, 8.0f, 8.0f }, 0.5f, ar, ag, ab, a);
     txtEm(ls, x + 16.0f, y, a);
+    fim = x + 16.0f + (float)ls.w;
   } else if (h->linhaContinue && h->linhaContinue[0]) {
     float wCont = txt_tracking(TXT_PAPEL_LABEL_S, h->linhaContinue,
                                canalI(NV_C_GLASS_FG, 24), canalI(NV_C_GLASS_FG, 16), canalI(NV_C_GLASS_FG, 8),
                                x, y, a, NV_TRACKING_FLOW00_BADGE);
+    fim = x + wCont;
     if (h->item && h->item->nota > 0 && !h->semNota)
-      seloImdbHero(x + wCont + (float)NV_SP_BUTTONS, y - 0.5f, h->item->nota, a);
+      fim += (float)NV_SP_BUTTONS + seloImdbHero(x + wCont + (float)NV_SP_BUTTONS, y - 0.5f, h->item->nota, a);
   } else if (h->item && h->item->nota > 0 && !h->semNota) {
-    seloImdbHero(x, y, h->item->nota, a);
+    fim = x + seloImdbHero(x, y, h->item->nota, a);
   }
+  if (h->selos && h->item) h->selos(h->item, fim > x ? fim + 22.0f : x, y + notaH * 0.5f - 20.0f, NV_TELA_W * 0.62f - fim, 40.0f, a);
   if (h->sinopse && h->sinopse[0])
     txt_bloco_cru(TXT_M6_CORPO, h->sinopse, canalI(NV_C_GLASS_FG_88, 24), canalI(NV_C_GLASS_FG_88, 16),
               canalI(NV_C_GLASS_FG_88, 8), x, ySin, 700.0f, NV_TXT_BODY_SIZE * NV_LEADING_FLOW00_NORMAL, a, 2);

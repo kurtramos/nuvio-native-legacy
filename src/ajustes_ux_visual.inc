@@ -415,6 +415,12 @@ static const char *ajVisualIcone(int op) {
     case AJ_SOM_NAV: return "aj_volume-2";
     case AJ_SOM_NAV_VOL: return "aj_volume-1";
     case AJ_ROTAS: return "aj_map";
+    case AJ_QUAL_SELOS: return "aj_sparkles";
+    case AJ_QUAL_ESTILO: return "aj_palette";
+    case AJ_QUAL_APAGADOS: return "aj_eye";
+    case AJ_QUAL_FONTE: return "aj_layers";
+    case AJ_QUAL_SERIES: return "aj_tv";
+    case AJ_QUAL_HOME: return "aj_house";
     case AJ_BAIXO_DEPOIS: return "aj_panels-top-left";
     case AJ_ESPACO: return "aj_database";
     case AJ_TEX_MB: return "aj_memory-stick";

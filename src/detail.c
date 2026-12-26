@@ -69,6 +69,7 @@ static TituloTempo detalheTempo;
 #include "agendaui.h"
 #include "vistoep.h"
 #include "vaitocarui.h"
+#include "qualidade.h"
 #include "pessoa.h"
 #include "streams.h"
 #include "descoberta.h"
@@ -448,6 +449,11 @@ static void f10RestaurarFocoDetalheSeVoltou(void);
 static int topoVersao(void) { return ajustes_detalhe_topo() != 1; }
 static int topoPessoal(void) { return ajustes_detalhe_topo() != 0; }
 static VaiTocar vaiTocar;
+static void qualAtualizar(void);          // quality badges (qualidade.h): once a frame, before the page is drawn
+static int topoFonteDisponivel(void);
+static float foneDesce;                    // upright phone: what the "best source" card pushes down
+static int linhaFonte(void) { return topoVersao() && qualidade_linha_tem(); }
+static int temFonteNaPagina(void) { return linhaFonte() || topoFonteDisponivel(); }
 static int focoVersao;
 static float versaoFoco;
 static GfxRect versaoRect;
@@ -1534,9 +1540,10 @@ static void recalcularLayout(void) {
   static float heights[N_SECOES], lastScale, lastWidth, lastHeight;
   float scale=gfx_escala_tela_txt();
   static int lastFone, lastRolagem;
+  static float lastDesce;
   int fone=detalheRetratoFone() && !heroServidor();
   int rolagem = heroSpecAtivo();
-  int changed=!ready || lastSeries!=ehSerie() || lastScale!=scale || lastFone!=fone || lastWidth!=NV_TELA_W || lastHeight!=NV_TELA_H || lastRolagem!=rolagem;
+  int changed=!ready || lastSeries!=ehSerie() || lastScale!=scale || lastFone!=fone || lastWidth!=NV_TELA_W || lastHeight!=NV_TELA_H || lastRolagem!=rolagem || (fone && lastDesce!=foneDesce);
   for (int r=0;r<N_SECOES;r++) {
     int n=secaoN(r); float h=(rolagem ? secaoPresente(r) : n>0) ? alturaSecao(r) : 0;
     if (counts[r]!=n || heights[r]!=h) changed=1;
@@ -1544,7 +1551,7 @@ static void recalcularLayout(void) {
   }
   if (!changed) return;
   ready=1; lastSeries=ehSerie(); lastScale=scale; lastFone=fone;
-  lastWidth=NV_TELA_W; lastHeight=NV_TELA_H; lastRolagem=rolagem;
+  lastWidth=NV_TELA_W; lastHeight=NV_TELA_H; lastRolagem=rolagem; lastDesce=foneDesce;
   if (rolagem) {
     float y = DET_ROLAGEM_INICIO;
     float topoAnterior = topoSec[foco.fileira];
@@ -1565,7 +1572,7 @@ static void recalcularLayout(void) {
        ) scrollY += topoSec[foco.fileira] - topoAnterior;
     return;
   }
-  float y=heroServidor() ? NV_TELA_H + 60 : fone ? retPt(636) :
+  float y=heroServidor() ? NV_TELA_H + 60 : fone ? retPt(636) + foneDesce :
     layout_desktop_ativo() ? NV_TELA_H * .66f + 56 : ANC(NV_DET21_FIM + 56);
 #ifdef NV_DESKTOP_UI
   if (layout_desktop_ativo() && !heroServidor()) {
@@ -2161,6 +2168,7 @@ static void abrirInterno(const HomeItem *it) {
   pediuRelogio = 0;
   sinopse_fechar();
   heroSpecFecharOverlays();
+  qualidade_sair();
   pediuMenu = 0;
   audIdx = -1;
   marco("detail_abrir");
@@ -2603,9 +2611,9 @@ unsigned detail_ciclo(void) { return (aberto && !saindo) ? ciclo : 0u; }
 // Os modais do hero [spec] (reacao de hoje, confirmacao, ficha) poem o veu
 // sobre a pagina inteira: a ilha do relogio fica por baixo (ilha_coberta).
 int detail_cobre_ilha(void) {
-  return aberto && heroSpecAtivo() && (dethero_nota_aberta() || rewatchui_confirmar_aberta() ||
+  return aberto && (qualidade_painel_na_tela() || (heroSpecAtivo() && (dethero_nota_aberta() || rewatchui_confirmar_aberta() ||
                                        sinopse_ficha_aberta() || sinopse_comentario_aberto() ||
-                                       sinopse_frase_aberta());
+                                       sinopse_frase_aberta())));
 }
 int detail_relogio_oculto(void) {
   return musicaui_visivel() || (aberto && carro && !carCheia && nivel == 0 && !estiloVitrine());
@@ -4588,6 +4596,7 @@ static void heroSpecFecharOverlays(void) {
   pedAlvoTem = 0;
   confObra.tem = 0;
   dethero_nota_fechar();
+  qualidade_painel_fechar();
   rewatchui_confirmar_fechar();
   (void)rewatchui_confirmar_pedido();
 }
@@ -4709,6 +4718,15 @@ const char *detail_transicao(void) {
   return alvoPg < pg || velY < 0.0f ? "sobe" : "desce";
 }
 
+// The main button's own action: a series seen to its end asks first.
+static void assistirPrimario(void) {
+  const CatItem *ci = cat_item(idx);
+  int total = 0, vistos = 0;
+  extras_progresso_serie(&vistos, &total);
+  if (ci && ehSerie() && (rewatch_ativa(ci->imdb) ? !episodioAlvo(NULL, NULL, NULL) : total > 0 && vistos >= total))
+    rewatchui_abrir(ci, RW_ORIGEM_TITULO, 0, 0);
+  else { pedReproduzir = 1; pedReproduzirExterno = 0; }
+}
 static void detail_evento_(const SDL_Event *e) {
   // OUTRA TECLA COM O OK DESCIDO CANCELA O GESTO: a seta muda o foco (ou o
   // nivel: Baixo do hero vai as fileiras) e a soltura do OK nao pode agir no
@@ -4744,6 +4762,14 @@ static void detail_evento_(const SDL_Event *e) {
   // HERO [spec]: a reacao de hoje (BExHu) e a confirmacao de Start over
   // (vcR3S) comem o teclado enquanto abertas.
   if (dethero_nota_aberta()) { dethero_nota_evento(e); return; }
+  if (qualidade_painel_aberto()) {
+    qualidade_painel_evento(e);
+    switch (qualidade_painel_pediu()) {
+      case QUAL_TOCAR: focoVersao = 0; botao = 0; assistirPrimario(); break;
+      case QUAL_FONTES: pedFontes = 1; break;
+    }
+    return;
+  }
   if (rewatchui_confirmar_aberta()) { rewatchui_confirmar_evento(e); return; }
   if (pessoaAberta) { filmo_evento(e); return; }
 #ifdef NV_TOUCH_UI
@@ -5012,7 +5038,9 @@ static void detail_evento_(const SDL_Event *e) {
       okLimpar();
       okAcaoArmada = armada; okAlvo = alvo; }
     if (nivel == 0 && focoVersao) {
-      if (topoFonteDisponivel()) pedFontes = 1;
+      // The line says why this source; held, or with nothing to explain, the list.
+      if (linhaFonte() && dur < NV_HOLD_MS && qualidade_painel_abrir()) { }
+      else if (topoFonteDisponivel() || linhaFonte()) pedFontes = 1;
       else focoVersao=0;
     } else if (nivel == 0 && focoTrava) {
       const CatItem *ciTr = cat_item(idx);
@@ -5072,17 +5100,9 @@ static void detail_evento_(const SDL_Event *e) {
         if (det_ok_soltar(0, dur, NV_HOLD_MS) == DET_OK_AGIR) heroSpecAgir(acao, &okAlvo);
         okAlvo.tem = 0;
       } else if (acao == ACAO_PRIMARIO) {
-        const CatItem *ci = cat_item(idx);
-        int total = 0, vistos = 0;
-        extras_progresso_serie(&vistos, &total);
         if (heroSpecAtivo() ? det_ok_soltar(1, dur, NV_HOLD_MS) == DET_OK_FONTES : dur >= NV_HOLD_MS)
           pedFontes = 1;
-        else if (ci && ehSerie() && rewatch_ativa(ci->imdb) &&
-                 !episodioAlvo(NULL, NULL, NULL))
-          rewatchui_abrir(ci, RW_ORIGEM_TITULO, 0, 0);
-        else if (ci && ehSerie() && !rewatch_ativa(ci->imdb) && total > 0 && vistos >= total)
-          rewatchui_abrir(ci, RW_ORIGEM_TITULO, 0, 0);
-        else { pedReproduzir = 1; pedReproduzirExterno = 0; }
+        else assistirPrimario();
 
 #ifdef NV_DESKTOP_UI
       } else if (acao == ACAO_TRAILER && layout_desktop_ativo()) {
@@ -5402,8 +5422,17 @@ static void detail_evento_(const SDL_Event *e) {
   if (nivel == 0 && heroSpecAtivo()) {
     // HERO [spec]: uma linha so, sem wrap. Cima foca a ilha do relogio;
     // Esquerda no primario pede o menu lateral; Baixo entra nas secoes.
-    focoVersao = 0; focoTrava = 0; focoServidor = -1; focoAmigos = 0;
+    if (focoVersao && !linhaFonte()) focoVersao = 0;
+    focoTrava = 0; focoServidor = -1; focoAmigos = 0;
     if (faroldetalhe_focado()) faroldetalhe_focar(0);
+    // The "best source" line, one Down from the buttons.
+    if (focoVersao) {
+      if (k == SDLK_UP) { focoVersao = 0; return; }
+      if (k == SDLK_RIGHT) return;
+      if (k == SDLK_LEFT) { if (!(carro && !carCheia)) pediuMenu = 1; return; }
+      if (k != SDLK_DOWN) return;
+      focoVersao = 0;
+    } else if (k == SDLK_DOWN && linhaFonte() && !(carro && !carCheia)) { focoVersao = 1; return; }
     if (k == SDLK_UP) { if (!e->key.repeat && detail_relogio_navegavel()) pediuRelogio = 1; return; }
     // CB-23 · cartao do carrossel: passando da ponta da linha, o titulo
     // vizinho da fileira; Baixo so estica o cartao ate o Hero (M-13).
@@ -5460,7 +5489,7 @@ static void detail_evento_(const SDL_Event *e) {
         if ((detalheRetrato() || heroServidor()) && amigosDoTitulo(&at)) focoAmigos = 1;
         else if (servidoresDisponiveis) {
           for (int p = 0; p < 3; p++) if (servidoresDisponiveis & (1 << p)) { focoServidor = p; break; }
-        } else if (topoVersao() && topoFonteDisponivel()) focoVersao = 1;
+        } else if (topoVersao() && temFonteNaPagina()) focoVersao = 1;
         else if (temTr) focoTrava = 1;
         return;
       }
@@ -5479,7 +5508,7 @@ static void detail_evento_(const SDL_Event *e) {
       temTravaChip = ehSerie() && ciTr && ciTr->imdb[0] &&
                      travaui_chip_texto(ciTr->imdb, NULL, 0, NULL, NULL); }
     int estavaVersao=focoVersao;
-    if (focoVersao && !topoFonteDisponivel()) focoVersao=0;
+    if (focoVersao && !temFonteNaPagina()) focoVersao=0;
     if (focoVersao) {
       if (k == SDLK_UP) { focoVersao = 0; botao = 0; return; }
       if (k == SDLK_DOWN) {
@@ -5509,7 +5538,7 @@ static void detail_evento_(const SDL_Event *e) {
         return;
       }
       if (k == SDLK_LEFT) {
-        if (!heroServidor() && topoVersao() && topoFonteDisponivel() &&
+        if (!heroServidor() && topoVersao() && temFonteNaPagina() &&
             versaoRect.w > 0.0f && travaRect.y <= versaoRect.y + 10.0f) {
           focoTrava = 0; focoVersao = 1; return;
         }
@@ -5520,7 +5549,7 @@ static void detail_evento_(const SDL_Event *e) {
       focoTrava = 0;
     }
     if (k == SDLK_DOWN && !estavaFarol && !estavaVersao && !estavaTrava &&
-        !servidoresDisponiveis && topoVersao() && topoFonteDisponivel() &&
+        !servidoresDisponiveis && topoVersao() && temFonteNaPagina() &&
         !(carro && !carCheia)) {
       focoVersao = 1; return;
     }
@@ -5707,7 +5736,7 @@ static void detail_evento_(const SDL_Event *e) {
         focoVersao=0; focoTrava=0;
       } else if (!heroServidor() && !(carro && !carCheia) && faroldetalhe_focar(1)) {
         focoVersao=0; focoTrava=0;
-      } else if (topoVersao() && topoFonteDisponivel()) {
+      } else if (topoVersao() && temFonteNaPagina()) {
         focoVersao=1; focoTrava=0;
       } else if (temTr) {
         focoTrava=1; focoVersao=0;
@@ -6509,6 +6538,7 @@ static void detail_atualizar_(float dt, Uint32 agora) {
         }
       }
     }
+    qualidade_sair();
     aberto = 0; saindo = 0; pedReproduzir = 0; pedDoInicio = 0; pedReproduzirExterno = 0; t = 0.0f; carro = 0; trailer_fechar(); return;
   }
 
@@ -7467,7 +7497,12 @@ static void heroFone(float a, float desloc) {
   GLuint texLogo = arqLogo ? tex_obter_logo_larg(arqLogo, retPt(243) * 1.04f) : 0;
   titulo_tempo_logo(&detalheTempo, "detalhe", arqLogo, texLogo, 0);
   if (a > 0.05f) titulo_tempo_info(&detalheTempo, "detalhe", ci, 0);
-  const float baseLogo = retPt(372) + sobe;
+  const float larguraQ = fminf(contentW - retPt(44), retPt(422));
+  const float hSelosQ = qualidade_selos_altura(larguraQ, 1), hLinhaQ = topoVersao() ? qualidade_linha_altura(1) : 0.0f;
+  const float kLinhaQ = anim_clamp(hLinhaQ / retPt(66), 0.0f, 1.0f);
+  foneDesce = retPt(26) * kLinhaQ;
+  if (hSelosQ > 1.0f) qualidade_selos_desenhar(cx - larguraQ * 0.5f, retPt(390) - hSelosQ + sobe, larguraQ, 1, 1, a);
+  const float baseLogo = retPt(372) - hSelosQ + sobe;
   float aLogo = a;
   { static char logoVisto[600]; static Uint32 logoDesde;
     if (texLogo) {
@@ -7545,8 +7580,12 @@ static void heroFone(float a, float desloc) {
       if (a * k > 0.3f) ponteiro_alvo(rc.x, rc.y, rc.w, fmaxf(rc.h, retPt(44)), ponteiroDetalhe, NULL, -1, nb);
       xd += dC + gapD; } }
 
-  // --- chip de qualidade ---
-  if (vaiTocar.tem) {
+  // --- the best source, or the plain chip when both our options are off ---
+  if (kLinhaQ > 0.0f) {
+    GfxRect f = qualidade_linha_desenhar(cx - larguraQ * 0.5f, retPt(462) + sobe, larguraQ, 1, versaoFoco, a * kLinhaQ);
+    versaoRect = f;
+    if (a > 0.3f && f.w > 0.0f) ponteiro_alvo(f.x, f.y, f.w, f.h, ponteiroDetalhe, NULL, -4, 0);
+  } else if (vaiTocar.tem && !ajustes_qualidade_selos()) {
     char texto[240]; VaiTocar compact = vaiTocar; compact.idiomas[0] = 0;
     vt_chip_texto(&compact, texto, sizeof texto);
     float f = retFator(0.63f), k = retEm(f, eh);
@@ -7565,7 +7604,7 @@ static void heroFone(float a, float desloc) {
   }
 
   if (temTravaF) {
-    float yc = (vaiTocar.tem ? retPt(506) : retPt(478)) + sobe;
+    float yc = (kLinhaQ > 0.0f ? retPt(478) + retPt(58) * kLinhaQ : vaiTocar.tem ? retPt(506) : retPt(478)) + sobe;
     float f = retFator(0.60f), k = retEm(f, eh);
     float d = retPt(16), ic = retPt(12), pad = retPt(10), ch = retPt(24);
     int nVis = nTravaPerfisF > 4 ? 4 : nTravaPerfisF;
@@ -7588,7 +7627,7 @@ static void heroFone(float a, float desloc) {
     gfx_escala_sair(eh);
     if (a > 0.3f) ponteiro_alvo(travaRect.x, travaRect.y, travaRect.w, fmaxf(travaRect.h, retPt(44)), ponteiroDetalhe, NULL, -6, 0);
   }
-  float travaShift = (temTravaF && vaiTocar.tem) ? retPt(28) : 0.0f;
+  float travaShift = (temTravaF && (vaiTocar.tem || kLinhaQ > 0.0f) ? retPt(28) : 0.0f) + foneDesce;
 
   // --- sinopse em 2 linhas ---
   if (sin && sin[0]) {
@@ -7636,6 +7675,8 @@ static void heroSpecEtiquetaAssistido(char *dst, size_t n) {
 #ifdef NV_SHOT_HOOKS
 void detail_shot_etiqueta_assistido(char *dst, size_t n) { heroSpecEtiquetaAssistido(dst, n); }
 #endif
+static void heroSpecSelos(float x, float y, float larg, float a) { qualidade_selos_desenhar(x, y, larg, 0, 0, a); }
+static GfxRect heroSpecFonte(float x, float y, float larg, float a) { return qualidade_linha_desenhar(x, y, larg, 0, versaoFoco, a); }
 // O HERO [spec] (srj7l..rMVS2): monta o DetHeroDados do titulo aberto e
 // desenha pela mesma funcao que o harness das pranchas usa.
 static void heroSpec(float a, float desloc) {
@@ -7802,9 +7843,12 @@ static void heroSpec(float a, float desloc) {
   { int relogio = ilha_relogio_focado() || dethero_nota_aberta() || rewatchui_confirmar_aberta() ||
                   sinopse_aberta();
     for (b = 0; b < n; b++)
-      d.foco[heroSpecAcao(acaoEm(b))] = focoBotao(b, nivel == 0 && !relogio && botao == b);
-    d.focoEtiqueta = nivel == 0 && !relogio ? heroSpecAcao(acaoEm(botao)) : -1; }
+      d.foco[heroSpecAcao(acaoEm(b))] = focoBotao(b, nivel == 0 && !relogio && !focoVersao && botao == b);
+    d.focoEtiqueta = nivel == 0 && !relogio && !focoVersao ? heroSpecAcao(acaoEm(botao)) : -1; }
   d.maisOculto = detmais_cobre();
+  d.selosH = qualidade_selos_altura(760.0f, 0);
+  d.fonteH = topoVersao() ? qualidade_linha_altura(0) : 0.0f;
+  d.selos = heroSpecSelos; d.fonte = heroSpecFonte;
   { // STAGE: o bloco do hero senta DENTRO da moldura (x 160 contra 120).
     // CB-23/24 · cartao do carrossel: a coluna segue heroDx (o voo, a tira
     // de titulos e a mola do texto carTxt, ja com os 72 da borda do cartao;
@@ -7821,6 +7865,9 @@ static void heroSpec(float a, float desloc) {
     if (carro) heroSpecSaida.botao[b].x += heroDx - (120.0f - 96.0f) * carTxt;
   }
   maisAncora = heroSpecSaida.botao[DET_HERO_MAIS];
+  { GfxRect f = heroSpecSaida.fonte;
+    f.y += desloc; f.x += (estiloPalco() ? 40.0f : 0.0f) + (carro ? heroDx - (120.0f - 96.0f) * carTxt : 0.0f);
+    if (a > 0.3f && f.w > 0.0f) ponteiro_alvo(f.x, f.y, f.w, f.h, ponteiroDetalhe, NULL, -4, 0); }
   if (a > 0.3f)
     for (b = 0; b < n; b++) {
       GfxRect r = heroSpecSaida.botao[heroSpecAcao(acaoEm(b))];
@@ -7841,9 +7888,37 @@ static void heroSpecOverlays(void) {
   }
   if (rewatchui_confirmar_aberta()) rewatchui_confirmar_desenhar(1.0f);
 }
-
+// Why this source: over every page style, on the TV and on the phone.
+static void qualPainel(void) {
+  if (qualidade_painel_na_tela()) qualidade_painel_desenhar(detalheRetratoFone());
+}
+static void qualAtualizar(void) {
+  const CatItem *ci = cat_item(idx);
+  static char ultimo[96];
+  char alvo[96] = "";
+  int t = 0, e = 0;
+  if (nivel) {
+    // Below the buttons: go on with the same target while the list is its own.
+    // The row of episodes asks for others while it has the focus.
+    if (ci && stream_alvo_atendido(ultimo, 1)) qualidade_atualizar(ultimo, ci->imdb, ehSerie());
+    return;
+  }
+  if (ci && ci->imdb[0]) {
+    // The same id the search uses (idDoAlvo, app.c), S1E1 until the episodes arrive.
+    if (ehSerie() && !(episodioAlvo(&t, &e, NULL) && e > 0)) {
+      if (idbase_e_imdb(ci->imdb) && !idbase_tem_episodio(ci->imdb)) t = e = 1;
+      else t = e = 0;
+    }
+    cat_id_stream(idx, t, e, alvo, sizeof alvo);
+  }
+  snprintf(ultimo, sizeof ultimo, "%s", alvo);
+  qualidade_atualizar(alvo, ci ? ci->imdb : "", ehSerie());
+  // An OK held on a line that went away must not become a Play.
+  if (focoVersao && heroSpecAtivo() && !linhaFonte()) { focoVersao = 0; okLimpar(); }
+}
 static void heroWeb(float a, float desloc) {
   if (a <= 0.005f) return;
+  if (a > 0.05f) qualAtualizar();
   if (heroSpecAtivo()) { heroSpec(a, desloc); return; }
   if (detalheRetratoFone() && !heroServidor()) { heroFone(a, desloc); return; }
   const CatItem *ci = cat_item(idx);
@@ -7985,7 +8060,7 @@ static void heroWeb(float a, float desloc) {
       else memset(&vaiTocar, 0, sizeof vaiTocar);
       vaiTocarIdx = idx; vaiTocarT = vt_t; vaiTocarE = vt_e; vaiTocarEm = agoraH;
     }
-    { float alvo = ((topoFonteDisponivel() && topoVersao()) || temTravaChip) ? 56.0f + DET_VAI_GAP : 0.0f;
+    { float alvo = ((topoVersao() && temFonteNaPagina()) || temTravaChip) ? 56.0f + DET_VAI_GAP : 0.0f;
       float dt = hVaiTick ? (float)(Uint32)(agoraH - hVaiTick) : 0.0f;
       hVaiTick = agoraH;
       if (dt > 100.0f) dt = 100.0f;
@@ -8056,7 +8131,7 @@ static void heroWeb(float a, float desloc) {
     if (hP > 0.0f) { yRetom = y - hP; y = yRetom - 8.0f; }
     yMeta1 = y - NV_DETW2_M1_H;
     ySin = yMeta1 - NV_DET21_GAP - hSin;
-    float sourceHeight = layout_desktop_ativo() && ((topoVersao() && topoFonteDisponivel()) || temTravaChip) ? fmaxf(hVai, 56) : hVai;
+    float sourceHeight = layout_desktop_ativo() && ((topoVersao() && temFonteNaPagina()) || temTravaChip) ? fmaxf(hVai, 56) : hVai;
     if (hFarol > 0.0f) {
       yFarol = ySin - NV_DET21_GAP - hFarol;
       yAcoes = yFarol - NV_DET21_GAP - NV_DET21_BTN_H - sourceHeight;
@@ -8468,14 +8543,23 @@ static void heroWeb(float a, float desloc) {
   // Same target and source description as Play; no extra resolver or decoder.
   versaoRect = (GfxRect){0};
   travaRect = (GfxRect){0};
-  if (heroServidor() && vaiTocar.tem) {
+  if (linhaFonte() && (heroServidor() || hVai > 1.0f)) {
+    // Phone on its side, tablet, computer: the line and, beside it, the badges.
+    float yL = heroServidor() ? yAcoes + NV_DETW2_BTN_H + 8.0f : yVers + sobe + dyV - 2.0f, aL = heroServidor() ? a : a * kV, lg = larguraTextoHero();
+    versaoRect = qualidade_linha_desenhar(NV_DETW2_X, yL, fmaxf(lg, 620.0f), 0, versaoFoco, aL);
+    if (versaoRect.w > 0.0f) {
+      float w = qualidade_ao_lado(versaoRect.x + versaoRect.w + 24.0f, versaoRect.y + 7.0f, NV_TELA_W * 0.62f - versaoRect.x - versaoRect.w, 46.0f, aL);
+      if (aL > .3f) ponteiro_alvo(versaoRect.x, versaoRect.y, versaoRect.w, versaoRect.h, ponteiroDetalhe, NULL, -4, 0);
+      if (w > 0.0f) versaoRect.w += 24.0f + w;
+    }
+  } else if (heroServidor() && vaiTocar.tem) {
     GfxRect quality = {NV_DETW2_X, yAcoes + NV_DETW2_BTN_H + 12, srvQualityW, 56};
     plrui_material_plano(quality, 28, a);
     TxtLinha label = txt_linha(TXT_ILHA_SUB, i18n("Vai tocar"), 158, 158, 158, 255);
     TxtLinha value = txt_linha(TXT_ILHA_SUB, srvQuality, 225, 227, 232, 255);
     txt_desenhar_alpha(label, quality.x + 20, quality.y + (56 - label.h) * .5f, a);
     txt_desenhar_alpha(value, quality.x + 42 + label.w, quality.y + (56 - value.h) * .5f, a);
-  } else if (topoVersao() && topoFonteDisponivel() && hVai > 1.0f) {
+  } else if (topoVersao() && temFonteNaPagina() && hVai > 1.0f) {
     char texto[240];
     VaiTocar compact = vaiTocar;
     compact.idiomas[0] = 0;
@@ -8502,6 +8586,10 @@ static void heroWeb(float a, float desloc) {
     }
 #endif
     if (aV>.3f) ponteiro_alvo(versaoRect.x,versaoRect.y,versaoRect.w,versaoRect.h,ponteiroDetalhe,NULL,-4,0);
+    // The line turned off, the badges on: beside the old source text.
+    { float w = qualidade_ao_lado(versaoRect.x + versaoRect.w + 20.0f, versaoRect.y + versaoRect.h * .5f - 20.0f,
+                                  NV_TELA_W * 0.62f - versaoRect.x - versaoRect.w, 40.0f, aV);
+      if (w > 0.0f) versaoRect.w += 20.0f + w; }
   }
   if (temTravaChip) {
     float aV = heroServidor() ? a : (a * kV);
@@ -12316,6 +12404,7 @@ static void detail_desenhar_(Uint32 agora) {
     reacaoPendente(s);
     if (amtui_aberta()) { ponteiro_camada(); amtui_desenhar(agora); }
     heroSpecOverlays();
+    qualPainel();
     if (sinopse_aberta()) sinopse_desenhar();
     return;
   }
@@ -12327,6 +12416,7 @@ static void detail_desenhar_(Uint32 agora) {
     reacaoPendente(s);
     if (amtui_aberta()) { ponteiro_camada(); amtui_desenhar(agora); }
     heroSpecOverlays();
+    qualPainel();
     if (sinopse_aberta()) sinopse_desenhar();
     return;
   }
@@ -12380,6 +12470,7 @@ static void detail_desenhar_(Uint32 agora) {
   // canonica dentro do documento assume.
   if ((estiloTabs() || estiloVitrine()) && heroSpecAtivo()) estiloBarraAbas(a2);
   heroSpecOverlays();
+  qualPainel();
   if (sinopse_aberta()) sinopse_desenhar();
 }
 

@@ -455,6 +455,12 @@ static const char *uxSinonimos(int op) {
     case AJ_SOM_NAV: return "sons ao navegar som clique tecla mecanica tique mover setas sounds moving navigation click tick mechanical";
     case AJ_ROTAS: return "roteiros sagas franquias ordem marvel doomsday star wars velozes furiosos road maps franchise watch order timeline mcu";
     case AJ_SOM_NAV_VOL: return "volume dos sons ao navegar clique sounds moving navigation volume";
+    case AJ_QUAL_SELOS: return "selos qualidade 4k 8k 1080p hdr hdr10 dolby vision atmos canais quality badges resolution";
+    case AJ_QUAL_ESTILO: return "selos qualidade estilo branco colorido cor texto quality badges style white colour";
+    case AJ_QUAL_APAGADOS: return "selos qualidade apagados escondidos tv nao mostra faded hidden badges";
+    case AJ_QUAL_FONTE: return "melhor fonte escolha por que linha best source why chosen";
+    case AJ_QUAL_SERIES: return "selos qualidade series episodio quality badges episodes";
+    case AJ_QUAL_HOME: return "selos qualidade tela inicial destaque quality badges home hero";
     case AJ_BAIXO_DEPOIS: return "baixo duas vezes sugestoes continuar assistindo ver depois next down twice suggestions watch";
     case AJ_BOOST: return "boost lento lenta lentidao travando desempenho fluido otimizar otimizacao acelerar fps quadros slow smooth speed performance optimize auto";
     case AJ_DIAGNOSTICO: case AJ_VELOCIDADE:

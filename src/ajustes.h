@@ -163,6 +163,15 @@ void ajustes_encerrar(void);
 // e um ajuste de acessibilidade, nao um gosto, e uma tela que o ignora nao
 // serve para quem o ligou.
 int ajustes_animacoes_reduzidas(void);
+// Quality badges (qualidade.h): on the title page and Home, their look, the ones
+// this TV cannot show, the "best source" line, series too.
+enum { QUAL_ESTILO_BRANCO = 0, QUAL_ESTILO_COR, QUAL_ESTILO_TEXTO };
+int ajustes_qualidade_selos(void);
+int ajustes_qualidade_estilo(void);
+int ajustes_qualidade_apagados(void);
+int ajustes_qualidade_fonte(void);
+int ajustes_qualidade_series(void);
+int ajustes_qualidade_home(void);
 int ajustes_animacoes_reduzidas_usuario(void);
 // Protecao de OLED (esmaecer.h): indice de V_ESMAECER (padrao 2 = 5 min) e de
 // V_BRILHO_PLAYER (padrao 1 = 80%).
