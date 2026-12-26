@@ -423,6 +423,10 @@ Settings > Legacy+ > Remote control > Remote buttons (also in This TV). For each
 
 Settings > Legacy+ > Remote control (also in This TV): "Sounds when moving" (Off by default, ten sounds) and their own volume, both for this device only. Android only. `src/somnav.c` makes the nine own sounds from numbers (no files), `SomNavegar.kt` plays them without the audio focus; "System sound" is Android's own. One sound for each arrow press, also at an edge where nothing moves; quiet while the player is open. Test: `tests/somnav.sh`.
 
+### Previews of our own settings
+
+The 83 settings that showed a dark box in the New look have their own drawing: `src/ajustes_tri_previa_leg.inc` (`pvLegacy`, one case per setting; `lgTem` says which ones). Type `PV_A_LEGACY`, hooked in `pgPrevia`; the value being looked at arrives in `PvEst.v` and is part of the cache key. The lit choices come from the setting itself (`lgOpcoes`), so a new value shows by itself. Pictures come from `art/guia20`; the NBA logos come from the network with the letters as fallback. A new setting of ours: add its case and its line in `lgTem`.
+
 ## Down twice in the player: what to watch next (branch `merge/2.1`)
 
 `src/verdepois.c`. With the controls on screen, Down opens Continue Watching, titles like this one and Popular over the video, which keeps playing. OK plays, hold OK opens the details, Back returns. On a phone: swipe up. The title just left is saved and is the first picture the next time. Not for channels, LegacyTube or Watch Together. Setting `AJ_BAIXO_DEPOIS` (Down hides the controls, as before).
