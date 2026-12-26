@@ -52,10 +52,11 @@ internal object TvHomeGames {
     fun parse(json: String, sport: String, league: String, leagueName: String, now: Long): List<TvHomeGame> {
         val out = mutableListOf<TvHomeGame>()
         // The cards are dark: the version drawn for a dark background, when the league has one.
-        val logos = JSONObject(json).objects("leagues").firstOrNull()?.objects("logos").orEmpty()
+        val root = JSONObject(json)
+        val logos = root.objects("leagues").firstOrNull()?.objects("logos").orEmpty()
         val mark = (logos.firstOrNull { it.optJSONArray("rel")?.toString()?.contains("\"dark\"") == true } ?: logos.firstOrNull())
             ?.optString("href").orEmpty()
-        for (event in JSONObject(json).objects("events")) {
+        for (event in root.objects("events")) {
             val parts = event.objects("competitions")
             val part = parts.firstOrNull { state(it)?.optString("state") == "in" } ?: parts.firstOrNull()
             val type = state(part) ?: state(event) ?: continue
