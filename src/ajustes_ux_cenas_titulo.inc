@@ -605,7 +605,7 @@ static void ajcT_boost(void) {
   float f = ajc_onda(3.2f);
   char b[16];
   int i;
-  for (i = 0; i < 4; i++) gfx_icone_cor(ajc_r(60, 90, 240, 180), N[i], C.a * (i == 3 ? 1.0f : 0.25f + 0.55f * anim_clamp(f * 3.0f - i, 0.0f, 1.0f)));
+  for (i = 0; i < 4; i++) gfx_icone_cor_grande(ajc_r(60, 90, 240, 180), N[i], C.a * (i == 3 ? 1.0f : 0.25f + 0.55f * anim_clamp(f * 3.0f - i, 0.0f, 1.0f)));
   snprintf(b, sizeof b, "%d", 18 + (int)(f * 42));
   ajc_anel(470, 180, 96, 0.3f + 0.7f * f, 1);
   ajcT_txtcVivo(b, 54, 1, 470 - ajcLarguraViva(b, 54, 1) * 0.5f, 140, 243, 242, 239, 1);

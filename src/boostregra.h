@@ -4,8 +4,10 @@
 //
 // ONE SETTING AT A TIME, on top of the ones already kept. A setting stays only
 // with a real gain (>= 10% AND >= 3 fps, the same rule as the automatic effects
-// ladder in gpunivel.h). At the end everything kept is measured together once
-// more; without a real gain over the start, everything goes back.
+// ladder in gpunivel.h) over the value it replaces measured BEFORE AND AFTER it:
+// Home gets faster by itself while it warms up, and on the Globe box that alone
+// once looked like +4 fps (2026-12-26). At the end everything kept is measured
+// together, then the originals once more; without a real gain, everything goes back.
 #ifndef NV_BOOSTREGRA_H
 #define NV_BOOSTREGRA_H
 #include <stddef.h>
@@ -30,6 +32,8 @@ typedef struct {
   int atual[BI_N], est[BI_N];
   double ganho[BI_N], ref, fps0, fps1;
   int item, c, fim;                   // item -1 = the start, BI_N = the final check
+  int prova;                          // 1 = the value being replaced is measured again
+  double topo;                        // what the lighter value had given just before
 } BoostMotor;
 
 int  boostr_ganhou(double antes, double depois);
@@ -46,6 +50,10 @@ int  boostr_passo(const BoostMotor *m);    // 1..BI_N for "Step x of 5"
 // stall while a poster loads does not decide for or against a setting.
 double boostr_fps(float *ms, int n);
 
+// Warming up: laps of Home until one is no faster than the one before it.
+#define BOOST_VOLTAS 6
+int boostr_firme(double anterior, double fps, int voltas);
+
 typedef struct {
   int ligado, testando;               // testando: the app closed in the middle of a run
   int mudou[BI_N], antes[BI_N], depois[BI_N], ganho[BI_N];
@@ -54,6 +62,7 @@ typedef struct {
   unsigned permitido;
   int sugerir, semFosco;              // semFosco: frosted glass off on the TV layout (it has no row)
   long long oferta, rodou;            // seconds since 1970; 0 = never
+  int passeio;                        // fps of Home scrolling, from the last run; 0 = never
 } BoostEstado;
 
 void boostr_estado_padrao(BoostEstado *e);

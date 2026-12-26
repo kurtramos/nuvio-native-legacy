@@ -8209,18 +8209,20 @@ int gfx_icone_existe(const char *nome) {
   return access(cam, R_OK) == 0;
 }
 
-void gfx_icone_cor(GfxRect r, const char *nome, float ca) {
+static void iconeCor(GfxRect r, const char *nome, float ca, int grande) {
   char cam[600];
   GLuint t;
   if (!nome || !nome[0] || ca <= 0.0f || r.w <= 0.0f || r.h <= 0.0f || !dirIcones[0]) return;
   snprintf(cam, sizeof cam, "%s/%s.png", dirIcones, nome);
-  t = tex_obter_icone(cam, r.w);   // so o formatador desenha icones em cores
+  t = grande ? tex_obter_icone_ui(cam, r.w) : tex_obter_icone(cam, r.w);   // so o formatador desenha icones em cores
   if (!t) return;
   gfx_tex_aspect_atual = 0.0f;
   // GFX_TEXTO preserva o RGB da textura (ver GFX_MARCA em gfx.h): e o caminho
   // da logo de titulo clara, a mesma imagem colorida sem tinta.
   gfx_rect(r, t, GFX_TEXTO, 0, 0, 0, 0.0f, 1.0f, 1.0f, 1.0f, ca);
 }
+void gfx_icone_cor(GfxRect r, const char *nome, float ca) { iconeCor(r, nome, ca, 0); }
+void gfx_icone_cor_grande(GfxRect r, const char *nome, float ca) { iconeCor(r, nome, ca, 1); }
 
 void gfx_recorte(float x, float y, float w, float h) {
   GFX_OUTRO_INI();

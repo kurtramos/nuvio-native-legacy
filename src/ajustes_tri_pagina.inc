@@ -849,6 +849,7 @@ static void pgPrevia(PvEst *e, int op, int v, float H) {
   memset(e, 0, sizeof *e);
   e->pg = pg; e->op = op; e->H = H;
   e->tipo = pg > 0 && pg < PG_N_PAGINAS ? PG_PAGINA[pg].tipo : PV_NADA;
+  if (op == AJ_BOOST) e->tipo = PV_A_BOOST;
   e->fora = pg > 0 && PG_PAGINA[pg].op != op;
   e->liga = ajTipo(op) == AJL_TOG ? v == 0 : -1;
   if (ajTipo(op) == AJL_ESC || ajTipo(op) == AJL_NUM) uxValorTexto(op, v, e->val, sizeof e->val);

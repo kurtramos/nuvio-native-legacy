@@ -854,6 +854,28 @@ static void pvN1Diagnostico(void) {
   }
   pvT3(TXT_VOD_16M, i18n("Até 3 títulos, 6 fontes e 12 imagens; até 8 minutos."), 243, 242, 239, 32, 380, 780, 0.66f);
 }
+// Legacy+ Boost: a marca e o nome dele, e o medidor cheio na cor de destaque.
+static void pvN1BoostArte(const char *nome, GfxRect r, float a) {
+  char rel[80], cam[1100];
+  snprintf(rel, sizeof rel, "icones/%s.png", nome);
+  gfx_arte_caminho(rel, cam, sizeof cam);
+  if (!tex_obter_icone_ui(cam, r.w) && !tex_falhou(cam)) ajCenaFaltas++;
+  gfx_icone_cor_grande(r, nome, a);
+}
+static void pvN1Boost(void) {
+  static const char *const N[4] = { "boost_eco3", "boost_eco2", "boost_eco1", "boost_corpo" };
+  static const float A[4] = { 0.28f, 0.50f, 0.78f, 1 };
+  float ar, ag, ab;
+  int i;
+  ajustes_acento(&ar, &ag, &ab);
+  pvGradCena(PV_N1R, 0, PV_HEX(30, 34, 48, 1), PV_HEX(10, 12, 17, 1));
+  for (i = 0; i < 4; i++) pvN1BoostArte(N[i], (GfxRect){ 74, 96, 272, 204 }, A[i]);
+  pvN1BoostArte("boost_nome", (GfxRect){ 60, 318, 300, 300 * 76.0f / 536 }, 1);
+  gfx_arco((GfxRect){ 452, 118, 296, 296 }, 26, 0.75f, 0.5f, 1, 1, 1, 0.13f);
+  gfx_arco((GfxRect){ 452, 118, 296, 296 }, 26, 0.75f, 0.46f, ar, ag, ab, 1);
+  pvC3(TXT_AJ_NUM110, "60", 243, 242, 239, 600, 176, 260, 1);
+  pvC3(TXT_AJ_NOME, "fps", 243, 242, 239, 600, 306, 200, 0.75f);
+}
 // O editor do material (prancha kYCoi): uma placa do material pendente sobre a cor.
 static void pvN1Material(int solido) {
   static const float P[3] = { 0, 0.55f, 1 };
@@ -940,6 +962,7 @@ static void pvPintar(const PvEst *e) {
     case PV_A_CARTAZ: pvN1Cartaz(); break;
     case PV_A_PERFIS: pvN1Perfis(e->op == -3); break;
     case PV_A_DIAGNOSTICO: pvN1Diagnostico(); break;
+    case PV_A_BOOST: pvN1Boost(); break;
     case PV_A_SENSE: pvN1Sense(); break;
     case PV_A_MATERIAL: pvN1Material(e->liga); break;
     case PV_A_TELA: {   // as tres telas da vitrine de Reproducao
@@ -950,7 +973,7 @@ static void pvPintar(const PvEst *e) {
     default: pvFundoNoite(0); break;
   }
   if ((e->pg == 0 || e->H > PV_H21) && !pvSemSelo && e->H >= PV_H21)
-    pvN1Selo(i18n(e->tipo == PV_A_DIAGNOSTICO || (e->tipo == PV_A_ADDONS && addons_n() == 0) ? "Prévia · como funciona" : "Prévia · como está agora"));
+    pvN1Selo(i18n(e->tipo == PV_A_DIAGNOSTICO || e->tipo == PV_A_BOOST || (e->tipo == PV_A_ADDONS && addons_n() == 0) ? "Prévia · como funciona" : "Prévia · como está agora"));
 }
 static unsigned pvMistura(unsigned h, const char *s) {
   while (s && *s) h = (h ^ (unsigned char)*s++) * 16777619u;

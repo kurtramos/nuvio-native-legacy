@@ -6,6 +6,10 @@
 
 int boostr_ganhou(double antes, double depois) { return depois >= antes * 1.10 && depois >= antes + 3.0; }
 int boostr_liso(double fps, double alvo) { return fps >= alvo - 5.0; }
+int boostr_firme(double anterior, double fps, int voltas) {
+  double folga = anterior * 0.04 > 1.5 ? anterior * 0.04 : 1.5;
+  return voltas >= BOOST_VOLTAS || (voltas >= 2 && fps <= anterior + folga);
+}
 
 static void proximo(BoostMotor *m) {
   int i, algum = 0;
@@ -25,7 +29,7 @@ void boostr_comecar(BoostMotor *m) {
   int i;
   for (i = 0; i < BI_N; i++) { m->atual[i] = m->antes[i]; m->est[i] = BR_ESPERA; m->ganho[i] = 0; }
   m->ref = m->fps0 = m->fps1 = 0;
-  m->item = -1; m->c = 0; m->fim = BF_NAO;
+  m->item = -1; m->c = 0; m->fim = BF_NAO; m->prova = 0; m->topo = 0;
 }
 
 void boostr_desfazer(BoostMotor *m) {
@@ -37,8 +41,13 @@ void boostr_desfazer(BoostMotor *m) {
   }
 }
 
+// Everything kept, on (1) or off (0), without changing what was decided.
+static void mantidos(BoostMotor *m, int on) {
+  for (int i = 0; i < BI_N; i++) if (m->atual[i] != m->antes[i]) m->por(i, on ? m->atual[i] : m->antes[i]);
+}
 int boostr_medida(BoostMotor *m, double fps) {
   int i = m->item;
+  double base;
   if (m->fim) return m->fim;
   if (i < 0) {
     m->fps0 = m->fps1 = m->ref = fps;
@@ -49,20 +58,29 @@ int boostr_medida(BoostMotor *m, double fps) {
     return m->fim;
   }
   if (i >= BI_N) {
-    m->fps1 = fps;
-    if (boostr_ganhou(m->fps0, fps)) m->fim = BF_GANHOU;
-    else { boostr_desfazer(m); m->fps1 = m->fps0; m->fim = BF_NADA; }
+    if (!m->prova) { m->topo = fps; m->prova = 1; mantidos(m, 0); return m->fim; }
+    m->prova = 0; m->fps0 = m->fps1 = fps;
+    if (boostr_ganhou(fps, m->topo)) { m->fps1 = m->topo; mantidos(m, 1); m->fim = BF_GANHOU; }
+    else { boostr_desfazer(m); m->fim = BF_NADA; }
     return m->fim;
   }
-  if (boostr_ganhou(m->ref, fps)) {
-    m->atual[i] = m->cand[i][m->c];
-    m->ganho[i] += fps - m->ref; m->ref = fps; m->est[i] = BR_GANHOU;
-    if (m->c + 1 < m->nCand[i] && !boostr_liso(fps, m->alvo)) {
+  if (!m->prova && boostr_ganhou(m->ref, fps)) {      // it looks better: the old value again, right after
+    m->topo = fps; m->prova = 1;
+    m->por(i, m->atual[i]);
+    return m->fim;
+  }
+  base = m->ref > fps ? m->ref : fps;
+  if (m->prova && boostr_ganhou(base, m->topo)) {
+    m->prova = 0;
+    m->atual[i] = m->cand[i][m->c]; m->por(i, m->atual[i]);
+    m->ganho[i] += m->topo - base; m->ref = m->topo; m->est[i] = BR_GANHOU;
+    if (m->c + 1 < m->nCand[i] && !boostr_liso(m->ref, m->alvo)) {
       m->est[i] = BR_TESTANDO; m->por(i, m->cand[i][++m->c]);
       return m->fim;
     }
   } else {
-    m->por(i, m->atual[i]);
+    if (m->prova) { m->prova = 0; m->ref = fps; }      // the old value is applied and freshly measured
+    else m->por(i, m->atual[i]);
     m->est[i] = m->atual[i] != m->antes[i] ? BR_GANHOU : BR_VOLTOU;
   }
   proximo(m);
@@ -70,12 +88,12 @@ int boostr_medida(BoostMotor *m, double fps) {
 }
 
 int boostr_faltam(const BoostMotor *m) {
-  int i, n = 1;                                       // the final check
+  int i, n = 2;                                       // the final check, both ways
   if (m->fim) return 0;
-  if (m->item >= BI_N) return 1;
+  if (m->item >= BI_N) return 2 - m->prova;
   if (m->item < 0) n++;
-  else n += m->nCand[m->item] - m->c;
-  for (i = m->item + 1; i < BI_N; i++) if (m->permitido & (1u << i)) n += m->nCand[i];
+  else n += 2 * (m->nCand[m->item] - m->c) - m->prova;
+  for (i = m->item + 1; i < BI_N; i++) if (m->permitido & (1u << i)) n += 2 * m->nCand[i];
   return n;
 }
 int boostr_passo(const BoostMotor *m) { return m->item < 0 ? 1 : m->item >= BI_N ? BI_N : m->item + 1; }
@@ -111,6 +129,7 @@ void boostr_ler(BoostEstado *e, const char *t) {
   e->permitido = (unsigned)num(t, "permitido", BOOST_TODOS) & BOOST_TODOS;
   e->sugerir = num(t, "sugerir", 1) != 0; e->semFosco = num(t, "semFosco", 0) == 1;
   e->oferta = num(t, "oferta", 0); e->rodou = num(t, "rodou", 0);
+  e->passeio = (int)num(t, "passeio", 0);
   for (i = 0; i < BI_N; i++) {
 #define CAMPO(nome, c) snprintf(ch, sizeof ch, nome "%d", i); e->c[i] = (int)num(t, ch, 0)
     CAMPO("mudou", mudou); CAMPO("antes", antes); CAMPO("depois", depois); CAMPO("ganho", ganho); CAMPO("ini", ini);
@@ -121,8 +140,8 @@ void boostr_ler(BoostEstado *e, const char *t) {
 }
 void boostr_escrever(const BoostEstado *e, char *d, size_t n) {
   int i;
-  size_t k = (size_t)snprintf(d, n, "versao=1\nligado=%d\ntestando=%d\nfps0=%d\nfps1=%d\npermitido=%u\nsugerir=%d\nsemFosco=%d\noferta=%lld\nrodou=%lld\n",
-                              e->ligado, e->testando, e->fps0, e->fps1, e->permitido, e->sugerir, e->semFosco, e->oferta, e->rodou);
+  size_t k = (size_t)snprintf(d, n, "versao=1\nligado=%d\ntestando=%d\nfps0=%d\nfps1=%d\npermitido=%u\nsugerir=%d\nsemFosco=%d\noferta=%lld\nrodou=%lld\npasseio=%d\n",
+                              e->ligado, e->testando, e->fps0, e->fps1, e->permitido, e->sugerir, e->semFosco, e->oferta, e->rodou, e->passeio);
   for (i = 0; i < BI_N && k < n; i++)
     k += (size_t)snprintf(d + k, n - k, "mudou%d=%d\nantes%d=%d\ndepois%d=%d\nganho%d=%d\nini%d=%d\n",
                           i, e->mudou[i], i, e->antes[i], i, e->depois[i], i, e->ganho[i], i, e->ini[i]);

@@ -48,18 +48,31 @@ static int semHome;                  // Start was pressed and Home had no rows y
 
 // --- measuring ------------------------------------------------------------------
 enum { P_AQUECE = 0, P_ASSENTA, P_MEDE };
-#define T_AQUECE 8000u
+#define T_AQUECE 4000u               // one lap of Home; as many as it takes (boostr_firme)
 #define T_MEDE   4000u
 #define T_PASSO  250u
 static int parte, tecla;
 static Uint32 parteEm, assenta, parteDur, corridaEm;
 static Uint64 ultQ;
 static float quadro[1024];
+static int voltas, pesado;           // laps of the warm-up; pictures have to load again
+static double voltaFps;
 static int nQuadro;
 static double vivoMs; static int vivoN, vivoFps;     // the number that moves on the page
 static Uint32 vivoEm;
-// Home, while nobody asks: ten-second windows for the suggestion and the start page.
+// Home, while nobody asks: ten-second windows for the suggestion.
 static double casaMs; static int casaN, casaFps, lentas;
+// The start page shows Home WHILE IT MOVES: standing still it is near 60 anywhere.
+static double andaMs; static int andaN, andaFps;
+static SDL_atomic_t mexeuEm;
+static int SDLCALL espiar(void *u, SDL_Event *e) {
+  (void)u;
+  if (e->type == SDL_FINGERMOTION || e->type == SDL_MOUSEWHEEL ||
+      (e->type == SDL_KEYDOWN && (e->key.keysym.sym == SDLK_UP || e->key.keysym.sym == SDLK_DOWN || e->key.keysym.sym == SDLK_LEFT || e->key.keysym.sym == SDLK_RIGHT)))
+    SDL_AtomicSet(&mexeuEm, (int)SDL_GetTicks());
+  return 0;
+}
+static int homeFps(void) { return andaFps > 0 ? andaFps : est.passeio; }
 
 static double alvoFps(void) {
   SDL_DisplayMode m;
@@ -81,6 +94,7 @@ static void publicar(void) {
 // Live, on this frame, without saving.
 static void por(int i, int v) {
   ajustes_boost_provar(i, v);
+  if (i == BI_IMAGENS) pesado = 1;
   if (i == BI_RESOLUCAO) gpun_boost_resolucao(v == ajustes_boost_res(720) ? 720 : v == ajustes_boost_res(1080) ? 1080 : 0);
 }
 
@@ -89,6 +103,7 @@ void boost_iniciar(void) {
   int i;
   boostr_ler(&est, t);
   free(t);
+  SDL_AddEventWatch(espiar, NULL);
   if (est.semFosco && layout_tv_ativo()) ajustes_boost_provar(BI_FOSCO, 0);
   if (est.testando) {                // closed in the middle of a run
     for (i = 0; i < BI_N; i++) if (ajustes_boost_ler(i) != est.ini[i]) ajustes_boost_gravar(i, ajustes_boost_ler(i), est.ini[i]);
@@ -126,7 +141,8 @@ static void comecar(void) {
   candidatos();
   motor.permitido = est.permitido; motor.alvo = alvoFps(); motor.por = por;
   boostr_comecar(&motor);
-  vivoFps = casaFps; vivoMs = 0; vivoN = 0; vivoEm = agoraQ; ultQ = 0; corridaEm = agoraQ;
+  voltas = pesado = 0; voltaFps = 0;
+  vivoFps = homeFps(); vivoMs = 0; vivoN = 0; vivoEm = agoraQ; ultQ = 0; corridaEm = agoraQ;
   parteIr(P_AQUECE, T_AQUECE);
   irPara(F_RODANDO, I_PARAR);
   printf("[boost] start: target=%.0f effects=%d frost=%d resolution=%d(%dp) pictures=%d animations=%d\n", motor.alvo,
@@ -144,6 +160,7 @@ static void abortar(void) {
 static void terminou(void) {
   int i;
   est.rodou = (long long)time(NULL);
+  est.passeio = (int)(motor.fps0 + 0.5); andaFps = 0;
   if (motor.fim == BF_GANHOU) { irPara(F_PRONTO, I_FICA); }
   else {                             // nothing to keep: the originals are applied
     for (i = 0; i < BI_N; i++) {
@@ -170,6 +187,7 @@ static void ficar(void) {
     if (motor.atual[i] != inicio[i] || est.mudou[i]) ajustes_boost_gravar(i, inicio[i], motor.atual[i]);
   }
   est.fps0 = (int)(motor.fps0 + 0.5); est.fps1 = (int)(motor.fps1 + 0.5);
+  est.passeio = est.fps1;
   est.ligado = 1; est.testando = 0;
   gpun_boost_fim();
   salvar(); publicar();
@@ -184,6 +202,7 @@ static void devolver(int i) {        // one setting back to what it was; a value
 }
 static void desfazerTudo(void) {
   int i, disco[BI_N];
+  if (est.ligado && fase != F_PRONTO) { est.passeio = est.fps0; andaFps = 0; }
   if (fase == F_PRONTO) {
     boostr_desfazer(&motor);
     memcpy(disco, inicio, sizeof disco);
@@ -212,23 +231,30 @@ static void passear(Uint32 t) {
     tirarHome();                     // Left on the first card asks for the side menu
   }
 }
-static Uint32 assentar(void) { return motor.item == BI_IMAGENS ? 2200u : 1000u; }   // new pictures have to load
+static Uint32 assentar(void) { int p = pesado; pesado = 0; return p ? 2200u : 1000u; }   // other pictures have to load
 static void medir(double ms) {
   Uint32 t = agoraQ - parteEm;
   if (ms > 0 && ms < 1000) {
     vivoMs += ms; vivoN++;
-    if (parte == P_MEDE && nQuadro < (int)(sizeof quadro / sizeof *quadro)) quadro[nQuadro++] = (float)ms;
+    if (parte != P_ASSENTA && nQuadro < (int)(sizeof quadro / sizeof *quadro)) quadro[nQuadro++] = (float)ms;
   }
   if (agoraQ - vivoEm >= 500u && vivoN) { vivoFps = (int)(vivoN * 1000.0 / vivoMs + 0.5); vivoMs = 0; vivoN = 0; vivoEm = agoraQ; }
   if (parte != P_ASSENTA) passear(t);
   if (t < parteDur) return;
-  if (parte == P_AQUECE) { candidatos(); parteIr(P_ASSENTA, 600u); return; }
+  if (parte == P_AQUECE) {
+    double fps = boostr_fps(quadro, nQuadro);
+    int firme = boostr_firme(voltaFps, fps, ++voltas);
+    printf("[boost] warm-up lap %d: %.1f fps\n", voltas, fps);
+    voltaFps = fps;
+    if (!firme) { parteIr(P_AQUECE, T_AQUECE); return; }
+    candidatos(); pesado = 0; parteIr(P_ASSENTA, 600u); return;
+  }
   if (parte == P_ASSENTA) { parteIr(P_MEDE, T_MEDE); return; }
   if (nQuadro < 12 && t < 9000u) return;
   { double fps = boostr_fps(quadro, nQuadro);
-    int item = motor.item, c = motor.c;
+    int item = motor.item, c = motor.c, prova = motor.prova;
     boostr_medida(&motor, fps);
-    printf("[boost] item=%d.%d fps=%.1f reference=%.1f frames=%d\n", item, c, fps, motor.ref, nQuadro); }
+    printf("[boost] item=%d.%d%s fps=%.1f reference=%.1f frames=%d\n", item, c, prova ? " original again" : "", fps, motor.ref, nQuadro); }
   if (motor.fim) terminou();
   else { assenta = assentar(); parteIr(P_ASSENTA, assenta); }
 }
@@ -268,6 +294,10 @@ void boost_atualizar(Uint32 agora, int homeOk, int homeLivre, int ocupado) {
   if (fase == F_OFERTA && !homeLivre) { fase = F_FECHADO; return; }
   if (fase != F_FECHADO || !homeLivre) { casaMs = 0; casaN = 0; return; }
   if (ms <= 0 || ms >= 1000 || agora < 60000u) return;       // the first minute is loading, not the TV
+  if (SDL_GetTicks() - (Uint32)SDL_AtomicGet(&mexeuEm) < 400u) {
+    andaMs += ms; andaN++;
+    if (andaMs >= 3000) { andaFps = (int)(andaN * 1000.0 / andaMs + 0.5); andaMs = 0; andaN = 0; }
+  }
   casaMs += ms; casaN++;
   if (casaMs < 10000) return;
   casaFps = (int)(casaN * 1000.0 / casaMs + 0.5);
@@ -420,13 +450,14 @@ static void marca(float x, float y, float h, int anda) {
   for (int i = 0; i < 3; i++) {
     float a = A[i];
     if (anda && !anim_politica_reduzida) { float d = fmodf(f + 1.0f - (2 - i) * 0.17f, 1.0f); a *= d < 0.40f ? 0.25f + 0.75f * d / 0.40f : 1.0f; }
-    gfx_icone_cor(r, N[i], a);
+    gfx_icone_cor_grande(r, N[i], a);
   }
-  gfx_icone_cor(r, "boost_corpo", 1.0f);
+  gfx_icone_cor_grande(r, "boost_corpo", 1.0f);
 }
+// The name is 536 px wide: as an ordinary icon it would be read at 128 and stretched.
 static float nome(float x, float y, float px) {       // px = the letter size in the drawing
   float h = px * 76.0f / 60.0f * U, w = h * 536.0f / 76.0f;
-  gfx_icone_cor((GfxRect){ x, y, w, h }, "boost_nome", 1.0f);
+  gfx_icone_cor_grande((GfxRect){ x, y, w, h }, "boost_nome", 1.0f);
   return w;
 }
 static const char *aparelho(const char *tv, const char *movel) { return cel() ? movel : tv; }
@@ -538,11 +569,11 @@ static float porque(float x, float y, float w) {
 }
 static void estadoAgora(float cx, float y) {
   static const float AM[3] = { 1.0f, 0.76f, 0.48f };
-  int bom = casaFps >= (int)alvoFps() - 5;
-  selo(cx, y, casaFps <= 0 ? i18n("Ainda não medido") : bom ? i18n("Já está fluido") : casaFps < BOOST_LENTO ? aparelho(i18n("Lento nesta TV"), i18n("Lento neste aparelho")) : i18n("Pode ficar mais fluido"), bom ? ac : AM);
+  int fps = homeFps(), bom = fps >= (int)alvoFps() - 5;
+  selo(cx, y, fps <= 0 ? i18n("Ainda não medido") : bom ? i18n("Já está fluido") : fps < BOOST_LENTO ? aparelho(i18n("Lento nesta TV"), i18n("Lento neste aparelho")) : i18n("Pode ficar mais fluido"), bom ? ac : AM);
 }
 static void telaInicio(float y0) {
-  int lento = casaFps < (int)alvoFps() - 5;
+  int fps = homeFps(), lento = fps < (int)alvoFps() - 5;
   const char *grande = aparelho(i18n("Tão fluido quanto esta TV consegue"), i18n("Tão fluido quanto este aparelho consegue"));
   const char *nota = semHome ? i18n("A Home ainda não carregou. Abra a Home, espere as fileiras e tente de novo.") : NULL;
   if (cel()) {
@@ -551,7 +582,7 @@ static void telaInicio(float y0) {
     gfx_recorte(0, y0 - 6.0f, LW, pe - y0 + 6.0f); cy0 = y0; cy1 = pe;
     h = 20.0f * U + 125.0f * U + 14.0f * U + 34.0f * U + 10.0f * U + altP(e, i18n("Quadros por segundo. 60 é perfeitamente fluido."), w - 40.0f * U, 2) + 20.0f * U;
     painel((GfxRect){ x, y, w, h }, 28);
-    medidor(LW * 0.5f, y + 14.0f * U, 210.0f * U, casaFps, 0, lento);
+    medidor(LW * 0.5f, y + 14.0f * U, 210.0f * U, fps, 0, lento);
     estadoAgora(LW * 0.5f, y + 158.0f * U);
     P(e, i18n("Quadros por segundo. 60 é perfeitamente fluido."), x + 20.0f * U, y + 202.0f * U, w - 40.0f * U, C3, 2);
     y += h + 22.0f * U;
@@ -565,10 +596,10 @@ static void telaInicio(float y0) {
   }
   { GfxRect r = { 52.0f * U, y0, 500.0f * U, 512.0f * U };
     float cx = r.x + r.w * 0.5f, x = 592.0f * U, w = 636.0f * U, y = y0 + 12.0f * U, bw;
-    TxtEstilo t1 = cabe(22, 16, 1, i18n("Como o app roda agora"), r.w - 60.0f * U), e = E(17, 0);
+    TxtEstilo t1 = cabe(22, 16, 1, i18n("Como a Home rola agora"), r.w - 60.0f * U), e = E(17, 0);
     painel(r, 32);
-    TC(t1, i18n("Como o app roda agora"), cx, y0 + 46.0f * U, r.w - 40.0f * U, C1);
-    medidor(cx, y0 + 100.0f * U, 372.0f * U, casaFps, 0, lento);
+    TC(t1, i18n("Como a Home rola agora"), cx, y0 + 46.0f * U, r.w - 40.0f * U, C1);
+    medidor(cx, y0 + 100.0f * U, 372.0f * U, fps, 0, lento);
     estadoAgora(cx, y0 + 356.0f * U);
     { const char *s = i18n("fps = quadros por segundo. 60 é perfeitamente fluido.");
       TxtEstilo q = cabe(17, 13, 0, s, r.w - 40.0f * U);
@@ -630,8 +661,8 @@ static void linhaTeste(int i, float x, float y, float w, float h) {
   else gfx_anel((GfxRect){ x + pad, y, t, t }, 0.5f, 2.0f * U, 1, 1, 1, 0.28f);
   if (i < 0) { if (motor.fps0 > 0) snprintf(d, sizeof d, "%d fps", (int)(motor.fps0 + 0.5)); else snprintf(d, sizeof d, "%s", i18n("Medindo")); }
   else if (s == BR_GANHOU) snprintf(d, sizeof d, "+%d fps", (int)(motor.ganho[i] + 0.5));
-  else snprintf(d, sizeof d, "%s", i18n(s == BR_TESTANDO ? "Testando" : s == BR_VOLTOU ? "Sem ganho, voltou" : s == BR_JA_LEVE ? "Já está leve" : s == BR_DISPENSOU ? "Não precisou" : "Na fila"));
-  if (i >= 0 && s == BR_TESTANDO && !cel()) snprintf(n, sizeof n, "%s: %s", i18n(NOME[i]), i18n(ajustes_boost_texto(i, motor.cand[i][motor.c])));
+  else snprintf(d, sizeof d, "%s", i18n(s == BR_TESTANDO ? (motor.prova ? "Conferindo" : "Testando") : s == BR_VOLTOU ? "Sem ganho, voltou" : s == BR_JA_LEVE ? "Já está leve" : s == BR_DISPENSOU ? "Não precisou" : "Na fila"));
+  if (i >= 0 && s == BR_TESTANDO && !motor.prova && !cel()) snprintf(n, sizeof n, "%s: %s", i18n(NOME[i]), i18n(ajustes_boost_texto(i, motor.cand[i][motor.c])));
   else snprintf(n, sizeof n, "%s", i < 0 ? i18n("Os seus ajustes agora") : i18n(NOME[i]));
   wd = fminf(larg(e2, d), w * 0.42f);
   T(e2, d, xr - wd, y + (t - altE(e2)) * 0.5f, wd + 2.0f, c);
@@ -645,7 +676,7 @@ static void telaRodando(float y0) {
   char s1[80], s2[80];
   int f0 = (int)(motor.fps0 + 0.5), seg;
   resta = (float)boostr_faltam(&motor) * cada - (parte == P_MEDE ? 1000.0f + (float)t : 0.0f);
-  if (parte == P_AQUECE) resta += (float)T_AQUECE - (float)t;
+  if (parte == P_AQUECE) resta += (float)T_AQUECE * (voltas ? 1.0f : 2.0f) - (float)t;
   if (resta < 1000.0f) resta = 1000.0f;
   feito = (float)(agoraQ - corridaEm);
   { static float mostra; static Uint32 dono;          // it never runs backwards when a test turns out to be needed

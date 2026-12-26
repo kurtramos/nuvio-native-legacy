@@ -488,6 +488,9 @@ void gfx_icone(GfxRect r, const char *nome, float cr, float cg, float cb, float 
 // o RGB passa inteiro, `ca` so esmaece. Sem o PNG (arte antiga do .tpk) nao desenha.
 // O retangulo manda no aspecto: a bandeira 4:3 vai num retangulo 4:3.
 void gfx_icone_cor(GfxRect r, const char *nome, float ca);
+// A mesma coisa para um desenho GRANDE (marca, nome): lido no tamanho em que e
+// desenhado e com piramide. gfx_icone_cor le no maximo 128 px e esticaria.
+void gfx_icone_cor_grande(GfxRect r, const char *nome, float ca);
 // Icone de traco do formatador (simbolo sy_ ou Lucide do Minimalista) na tinta
 // do texto, como icone do pacote (tex_obter_icone, o mesmo de gfx_icone_cor).
 void gfx_icone_fmt(GfxRect r, const char *nome, float cr, float cg, float cb, float ca);
