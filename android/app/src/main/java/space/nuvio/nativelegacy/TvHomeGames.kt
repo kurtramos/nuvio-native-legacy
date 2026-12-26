@@ -12,7 +12,8 @@ internal data class TvHomeGame(
     val start: Long, val live: Boolean, val clock: String,
     val home: String, val away: String, val homeShort: String, val awayShort: String,
     val homeId: String, val awayId: String, val homeScore: String, val awayScore: String,
-    val homeLogo: String, val awayLogo: String, val homeColor: String, val awayColor: String
+    val homeLogo: String, val awayLogo: String, val homeColor: String, val awayColor: String,
+    val leagueLogo: String = ""
 )
 
 /**
@@ -50,6 +51,10 @@ internal object TvHomeGames {
     /** Live games and those that start within AHEAD_MS; finished ones never. */
     fun parse(json: String, sport: String, league: String, leagueName: String, now: Long): List<TvHomeGame> {
         val out = mutableListOf<TvHomeGame>()
+        // The cards are dark: the version drawn for a dark background, when the league has one.
+        val logos = JSONObject(json).objects("leagues").firstOrNull()?.objects("logos").orEmpty()
+        val mark = (logos.firstOrNull { it.optJSONArray("rel")?.toString()?.contains("\"dark\"") == true } ?: logos.firstOrNull())
+            ?.optString("href").orEmpty()
         for (event in JSONObject(json).objects("events")) {
             val parts = event.objects("competitions")
             val part = parts.firstOrNull { state(it)?.optString("state") == "in" } ?: parts.firstOrNull()
@@ -76,20 +81,20 @@ internal object TvHomeGames {
                 team(h)?.optString("id").orEmpty(), team(a)?.optString("id").orEmpty(),
                 h?.optString("score").orEmpty(), a?.optString("score").orEmpty(),
                 team(h)?.optString("logo").orEmpty(), team(a)?.optString("logo").orEmpty(),
-                team(h)?.optString("color").orEmpty(), team(a)?.optString("color").orEmpty())
+                team(h)?.optString("color").orEmpty(), team(a)?.optString("color").orEmpty(), mark)
         }
         return out
     }
 
     fun write(games: List<TvHomeGame>): JSONArray = JSONArray().apply {
         for (g in games) put(JSONArray(listOf(g.id, g.sport, g.league, g.leagueName, g.start, g.live, g.clock, g.home, g.away,
-            g.homeShort, g.awayShort, g.homeId, g.awayId, g.homeScore, g.awayScore, g.homeLogo, g.awayLogo, g.homeColor, g.awayColor)))
+            g.homeShort, g.awayShort, g.homeId, g.awayId, g.homeScore, g.awayScore, g.homeLogo, g.awayLogo, g.homeColor, g.awayColor, g.leagueLogo)))
     }
     fun read(saved: JSONArray?): List<TvHomeGame> = (0 until (saved?.length() ?: 0)).map { n ->
         val a = saved!!.getJSONArray(n)
         fun s(i: Int) = a.optString(i)
         TvHomeGame(s(0), s(1), s(2), s(3), a.getLong(4), a.getBoolean(5), s(6), s(7), s(8), s(9), s(10),
-            s(11), s(12), s(13), s(14), s(15), s(16), s(17), s(18))
+            s(11), s(12), s(13), s(14), s(15), s(16), s(17), s(18), s(19))
     }
 
     /** When this league is worth reading again: now while something is on, else near the next start. */

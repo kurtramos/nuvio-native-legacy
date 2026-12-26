@@ -380,7 +380,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [ajustes_tri_blades, ajustes_iptv, ajustes_tri, ajustes_tri_review]
+        test: [ajustes_tri_blades, ajustes_iptv, ajustes_tri, ajustes_tri_review, f05_1d_esportes_match, sportsux, sports_visual, guia_catalogo_tv, guiacache, jogos]
     steps:
       - uses: actions/checkout@v4
       - name: Install SDL2

@@ -142,13 +142,17 @@ static void gs_hub_draw_hero_card(const EspEvento *e, GfxRect heroR, float alpha
 
   /* Relogio do jogo (oculto com «Ocultar placares») ou dia e hora do inicio. */
   if (e->estado != 0 && e->detalhe[0] && (!spoiler || e->estado == 1))
-    gd_tx(GD_BODYL, gs_detalhe(e), NV_C_GLASS_FG, cx + bw + 12.0f, cy + 2.0f, 400.0f);
+    gd_tx(GD_BODYL, gs_detalhe(e), NV_C_GLASS_FG, cx + bw + 12.0f, cy + 2.0f, 300.0f);
   else if (e->estado == 0) {
     char q[96];
     snprintf(q, sizeof q, "%s · %s", gs_dia(e->inicio), gs_hora(e->inicio));
-    gd_tx(GD_BODYL, q, NV_C_GLASS_FG, cx + bw + 12.0f, cy + 2.0f, 400.0f);
+    gd_tx(GD_BODYL, q, NV_C_GLASS_FG, cx + bw + 12.0f, cy + 2.0f, 300.0f);
   }
-  gd_tx(GD_BODYL, e->liga, NV_C_GLASS_FG_88, cx, heroR.y + 146.0f, 520.0f);
+  const char *lgLogo = gs_liga_logo(e);
+  float lx = cx;
+  if (lgLogo[0]) { gs_marca_papel(lgLogo, (GfxRect){cx, heroR.y + 141.0f, 36.0f, 36.0f}, 9.0f, 3.0f, NV_C_QR_PAPER); lx += 48.0f; }
+  gd_tx(GD_BODYL, e->liga, NV_C_GLASS_FG_88, lx, heroR.y + 146.0f, 520.0f - (lx - cx));
+  gs_ad_selo(e, dir, cy, 1, NV_C_GLASS_FG, NV_C_GLASS_CHIP);
 
   float ty = heroR.y + 191.0f;
   if (e->nParticipantes == 2) {
@@ -198,7 +202,10 @@ static void gs_agenda_linha(const EspEvento *fx, int id, float x, float y, float
   char liga[160];
   const EspModalidade *mod = esportes_modalidade(gs_sport_id(fx->modalidade));
   snprintf(liga, sizeof liga, "%s%s%s", fx->liga, mod && fx->liga[0] ? " · " : "", mod ? i18n(mod->nome) : "");
-  gd_tx(GD_CAP, liga, fraco, tx, y + 24.0f, tw);
+  const char *lgLogo = gs_liga_logo(fx);
+  float lx = tx;
+  if (lgLogo[0]) { gs_marca_papel(lgLogo, (GfxRect){tx, y + 19.0f, 28.0f, 28.0f}, 7.0f, 2.0f, NV_C_QR_PAPER); lx += 38.0f; }
+  gd_tx(GD_CAP, liga, fraco, lx, y + 24.0f, tw - (lx - tx));
 
   char vs[280];
   if (fx->nParticipantes == 2) {
@@ -208,14 +215,28 @@ static void gs_agenda_linha(const EspEvento *fx, int id, float x, float y, float
     if (s0[0] && s1[0]) snprintf(vs, sizeof vs, "%s %s × %s %s", n0, s0, s1, n1);
     else snprintf(vs, sizeof vs, "%s × %s", n0, n1);
   } else snprintf(vs, sizeof vs, "%s", fx->nome);
-  gd_tx(GD_BODYL, vs, forte, tx, y + 51.0f, tw);
+  if (fx->nParticipantes == 2) {
+    /* Escudos dos dois lados do confronto; sem escudo, a sigla no disco. */
+    int sp = gs_sport_id(fx->modalidade);
+    float vw = fminf(gd_larg(GD_BODYL, vs), tw - 84.0f);
+    if (sp < 0) sp = 0;
+    gs_team(&fx->participantes[0], sp, tx, y + 49.0f, 32.0f);
+    gd_tx(GD_BODYL, vs, forte, tx + 42.0f, y + 51.0f, vw + 1.0f);
+    gs_team(&fx->participantes[1], sp, tx + 42.0f + vw + 10.0f, y + 49.0f, 32.0f);
+  } else gd_tx(GD_BODYL, vs, forte, tx, y + 51.0f, tw);
 
-  char cid[128], cnome[160];
-  gd_tx(GD_CAP, gs_canal_pref(fx, cid, sizeof cid, cnome, sizeof cnome)
-                  ? cnome : (fx->nEmissoras ? fx->emissoras[0] : i18n("Ver transmissão")), canal, tx, y + 85.0f, tw);
+  char cid[128], cnome[160], clogo[512] = "";
+  const char *cn = gs_evento_canal(fx, cid, sizeof cid, cnome, sizeof cnome);
+  float ccx = tx, cw;
+  if (cid[0]) gs_canal_info(cid, clogo, sizeof clogo);
+  if (clogo[0]) { gs_marca_papel(clogo, (GfxRect){tx, y + 83.0f, 28.0f, 28.0f}, 7.0f, 2.0f, NV_C_EO_TEXT); ccx += 38.0f; }
+  if (!cn[0]) cn = i18n("Ver transmissão");
+  cw = fminf(gd_larg(GD_CAP, cn), tw - 170.0f);
+  gd_tx(GD_CAP, cn, canal, ccx, y + 85.0f, cw + 1.0f);
+  gs_ad_selo(fx, ccx + cw + 14.0f, y + 82.0f, 0, canal, GD_COM_ALFA(forte, 26));
 
-  ponteiro_alvo(rr.x, rr.y, rr.w, rr.h, point_focus, point_activate, id, 0);
-  ponteiro_alvo_segurar(segurar);
+  if (gs_hub_dy == 0.0f) ponteiro_alvo(rr.x, rr.y, rr.w, rr.h, point_focus, point_activate, id, 0);
+  if (gs_hub_dy == 0.0f) ponteiro_alvo_segurar(segurar);
   gv_registra(id, rr.x, rr.y, rr.w, rr.h);
 }
 
@@ -237,12 +258,21 @@ static void gs_modalidade_cartao(int id, int m, GfxRect r, const char *apoio) {
   gd_icone(icon, r.x + 24.0f, r.y + 136.0f, 24.0f, NV_C_TEXT_PRIMARY);
   gd_tx(GD_TITLE, i18n(mod->nome), NV_C_TEXT_PRIMARY, r.x + 58.0f, r.y + 131.0f, cw - 82.0f);
   gd_tx(GD_CAP, apoio, NV_C_TEXT_SECONDARY, r.x + 24.0f, r.y + 174.0f, cw - 48.0f);
-  ponteiro_alvo(r.x, r.y, r.w, r.h, point_focus, point_activate, id, 0);
+  ponteiro_alvo(r.x, r.y + gs_hub_dy, r.w, r.h, point_focus, point_activate, id, 0);
   gv_registra(id, r.x, r.y, r.w, r.h);
 }
 
 static void gs_hub_draw_inner(int draw_hero) {
   int spoiler = gs_sem_spoiler();
+  /* Rolada para «Dos seus addons»: o topo sai da tela (o destaque para de ser
+   * desenhado, e com ele a previa) e volta com o foco. */
+  float dy = gs_hub_rolar();
+  GfxRecorteAnt hubClip = {0};
+  if (dy != 0.0f) {
+    hubClip = gfx_recorte_dentro(0.0f, 104.0f, NV_TELA_W, NV_TELA_H - 104.0f);
+    gfx_transformar(0.0f, 0.0f, 1.0f, 0.0f, dy);
+    if (dy < -480.0f) draw_hero = 0;
+  }
 
   /* Hero crossfade uses the shared 160 ms normal / 120 ms reduced contract.
    * Reduced motion removes the agenda spring, but keeps the card replacement
@@ -343,6 +373,8 @@ static void gs_hub_draw_inner(int draw_hero) {
       gs_modalidade_cartao(id, m, (GfxRect){GV_MX + (float)i * (cw + 24.0f), cy, cw, ch}, gs_hub_sport_ligas(m));
     }
   }
+  gs_ad_fileira();
+  if (dy != 0.0f) { gfx_sem_transformar(); gfx_recorte_voltar(hubClip); }
 }
 
 static void gs_hub_draw_backdrop_only(void) {
@@ -396,6 +428,7 @@ static int gs_hub_activate(void) {
     focus = 2010;
     return 1;
   }
+  if (focus >= GS_AD_ID && focus < GS_AD_ID + GS_AD_MAX) { gs_ad_abrir(focus - GS_AD_ID); return 1; }
   if (focus >= 2070 && focus < 2074) {
     int slots[4], ns = gs_hub_sport_slots(slots);
     int at = focus - 2070;

@@ -11252,7 +11252,9 @@ static int guiaFolhaVod(void) {
 // OK no Guia vai ao player com a sua T/E.
 static void guiaVodEntrada(void) {
   CatItem item; char url[4096];
+  int je, jl;
   if (aguardandoFonte != 2 && g5ui_play(&item, url, sizeof url)) guiaTocarVod(&item, url);
+  else if (g5ui_pediu_link(&je, &jl)) tocarLinkDoJogo(je, jl);
 }
 
 // A correspondencia do Next so vale para a sonda. Na folha, a unica

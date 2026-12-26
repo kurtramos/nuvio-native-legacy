@@ -125,7 +125,7 @@ class TvHomeArt : ContentProvider() {
         internal fun game(context: Context, g: TvHomeGame, hideScore: Boolean, live: String, time: String): String? {
             val state = if (g.live) "$live|${g.clock}|${if (hideScore) "" else g.homeScore + "-" + g.awayScore}" else time
             val name = "live-${g.id.lowercase().filter { it.isLetterOrDigit() }.take(24)}-" +
-                Integer.toHexString("$state|${g.home}|${g.away}".hashCode()) + ".png"
+                Integer.toHexString("$state|${g.home}|${g.away}|${g.leagueLogo}".hashCode()) + ".png"
             if (File(folder(context), name).length() > 0) return name
             val bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
             val c = Canvas(bitmap)
@@ -134,7 +134,9 @@ class TvHomeArt : ContentProvider() {
                     intArrayOf(tint(g.homeColor), Color.rgb(13, 16, 28), Color.rgb(13, 16, 28), tint(g.awayColor)),
                     floatArrayOf(0f, .42f, .58f, 1f), Shader.TileMode.CLAMP)
             })
-            c.line(g.leagueName, W / 2f, 52f, text(26f, 0xFFB8C0D4.toInt()), 380f)
+            val league = if (g.leagueLogo.isEmpty()) null else teamLogo(context, g.leagueLogo)
+            if (league != null) { c.fit(league, RectF(W / 2f - 60f, 18f, W / 2f + 60f, 92f)); league.recycle() }
+            else c.line(g.leagueName, W / 2f, 52f, text(26f, 0xFFB8C0D4.toInt()), 380f)
             if (g.away.isEmpty()) {   // a race or a fight card: one name
                 c.line(g.home, W / 2f, 192f, text(46f), 580f)
             } else {

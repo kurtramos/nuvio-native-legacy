@@ -35,6 +35,8 @@ const char *g5ui_play_alvo(void);
 /* 1 quando o item devolvido pelo ultimo g5ui_play nasceu de Recomecar no
  * Continuar assistindo do Guia. O app aplica player_recomecar na abertura. */
 int g5ui_play_recomecar(void);
+/* Um link de addon escolhido em «Onde assistir» do Esportes (consome). */
+int g5ui_pediu_link(int *entrada, int *link);
 int g5ui_channel_allowed(const char *id, const char *name, const char *group, const char *source);
 int g5ui_check_channel(const CatItem *item);
 int g5ui_channel_hidden(const char *id,const char *name,const char *group,const char *source);

@@ -1139,6 +1139,14 @@ static void gs_event_draw_pane(int tab, const EspEvento *e, float x, float y,
         float bw = gs_mc_btn_w(i18n("Ver canais"), "aj_tv", 20.0f, 0);
         gs_mc_btn(2095, i18n("Ver canais"), "aj_tv", bx, by, bw, fundo, 0);
         bx += bw + 8.0f;
+      } else {
+        /* Os links dos addons abrem na mesma folha dos canais. */
+        char ct[96];
+        if (gs_ad_tem(e, ct, sizeof ct)) {
+          float bw = gs_mc_btn_w(ct, "aj_puzzle", 20.0f, 0);
+          gs_mc_btn(2095, ct, "aj_puzzle", bx, by, bw, fundo, 0);
+          bx += bw + 8.0f;
+        }
       }
       if (gs_follow_action && e->estado <= 1) {
         const char *ft = i18n(gs_follow_state && gs_follow_state(e) ? "Seguindo" : "Seguir");
