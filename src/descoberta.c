@@ -1036,7 +1036,7 @@ static int       nAlvos;
 // numa lista unica) e o que permite uma fileira por catalogo, com a origem, e o
 // que deixa a tela mostrar o primeiro que responder sem esperar o mais lento.
 static struct {
-  CatItem itens[BUSCA_POR_ALVO];
+  CatItem *itens;       // BUSCA_POR_ALVO, criado na primeira resposta do alvo e mantido
   int     n;
   int     geracao;
 } resAlvo[BUSCA_ALVOS];
@@ -1064,7 +1064,7 @@ void desc_alvos_busca_zerar(void) {
       snprintf(a->addon, sizeof a->addon, "%s", "Nuvio");
       a->nuvio = 1;
     } }
-  memset(resAlvo, 0, sizeof resAlvo);
+  for (int a = 0; a < BUSCA_ALVOS; a++) resAlvo[a].n = resAlvo[a].geracao = 0;
   // ESQUECE O TERMO JA PEDIDO. Sem isto, depois que a lista de addons muda (um
   // addon novo, o ciclo de sync) os resultados eram apagados aqui mas
   // desc_buscar(o mesmo texto) voltava cedo por "termo igual" e nao consultava
@@ -1231,7 +1231,9 @@ static void *fioBusca(void *arg) {
     // Geracao velha = o dono digitou outra coisa enquanto isto voltava. O
     // resultado nasceu obsoleto; descartar e mais barato que mostrar e trocar.
     if (g == geracao && descSessaoAtual()) {
-      memcpy(resAlvo[meu].itens, achados, sizeof(CatItem) * (size_t)n);
+      if (n > 0 && !resAlvo[meu].itens) resAlvo[meu].itens = malloc(sizeof(CatItem) * BUSCA_POR_ALVO);
+      if (!resAlvo[meu].itens) n = 0;
+      if (n > 0) memcpy(resAlvo[meu].itens, achados, sizeof(CatItem) * (size_t)n);
       resAlvo[meu].n = n;
       resAlvo[meu].geracao = g;
       respGeracao = g;
@@ -11157,7 +11159,13 @@ static int pendItem = -1, pendTemp;
 // navegacao que o dono pode fechar no segundo seguinte.
 #define VT_PASSO 100        // `skipStep` padrao do web quando o addon nao diz
 
-static CatItem  vtItens[VT_MAX];
+// So servidores, TMDB/Trakt/MDBList e caca guardam aqui (os addons usam vtAddon):
+// ~17 MB, criados no primeiro uso e mantidos. Chamar vtItensPronto sob vtTrava.
+static CatItem *vtItens;
+static int vtItensPronto(void) {
+  if (!vtItens) vtItens = calloc(VT_MAX, sizeof *vtItens);
+  return vtItens != NULL;
+}
 static VtStore vtAddon;
 /* #789: dedup por hash. vtAddonId guarda (imdb,tipo) por posicao; vtIdSlot e
  * uma tabela de enderecamento aberto para a posicao — varrer 14 mil itens com
@@ -11935,7 +11943,7 @@ static void *fioVerTudo(void *u) {
     if (generation != vtGeracao || !descSessaoAtual()) {
       pthread_mutex_unlock(&vtTrava); free(lote); continue;
     }
-    vtErro = n < 0 || n > raw || raw > limite || skip > INT_MAX - raw;
+    vtErro = n < 0 || n > raw || raw > limite || skip > INT_MAX - raw || !vtItensPronto();
     if (!vtErro) {
       memcpy(vtItens + vtN, lote, (size_t)n * sizeof *lote);
       vtN += n;
@@ -12061,6 +12069,7 @@ static void *fioVerTudo(void *u) {
     pthread_mutex_lock(&vtTrava);
     if(generation!=vtGeracao || !descSessaoAtual()){pthread_mutex_unlock(&vtTrava);free(lote);continue;}
     int seguir = 0;
+    if (!vtItensPronto()) { nl = 0; ok = 0; }
     { int added=ocultos;   // pagina so de futuros nao encerra a paginacao
       for(int i=0;i<nl&&vtN<colecaoTeto(fonte.catId);i++){
         int dup=0;
@@ -12307,7 +12316,7 @@ void desc_vertudo_fonte_desde(const ColSource *s, int pagina) {
     vtReload = vtPaginaMudou = vtReplay = 0;
     vtProvedor = 3;
     vtBase[0] = 0;
-    n = k >= 0 ? caca_itens(k, s->catId[0] == '-', vtItens, VT_MAX) : 0;
+    n = k >= 0 && vtItensPronto() ? caca_itens(k, s->catId[0] == '-', vtItens, VT_MAX) : 0;
     vtN = n; vtPagina = 1; vtFim = 1; vtErro = k < 0; vtGeracao++;
     pthread_mutex_unlock(&vtTrava);
     return;

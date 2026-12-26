@@ -336,9 +336,15 @@ static void limiarSegurar(void) {
   fflush(stdout);
 }
 
+// A pilha dos fios do nucleo (a historia esta em __wrap_pthread_create, abaixo).
+#ifdef __LP64__
+#define AND_PILHA_FIO (8u << 20)
+#else
+#define AND_PILHA_FIO (2u << 20)
+#endif
 void android_iniciar(void) {
-  // Mesma pilha para os fios criados pelo SDL (SDL_CreateThread).
-  SDL_SetHint(SDL_HINT_THREAD_STACK_SIZE, "8388608");
+  // Mesma pilha para os fios criados pelo SDL (SDL_CreateThread): ver AND_PILHA_FIO.
+  { char pilha[16]; snprintf(pilha, sizeof pilha, "%u", AND_PILHA_FIO); SDL_SetHint(SDL_HINT_THREAD_STACK_SIZE, pilha); }
   __android_log_write(ANDROID_LOG_INFO, AND_TAG, "nucleo C iniciando");
   // O Voltar chega como SDLK_AC_BACK ao app; sem isto o SDL fecha a Activity.
   SDL_SetHint("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
@@ -858,7 +864,10 @@ char *android_http_seguro(const char *verbo, const char *url, const char *cabs,
 // diagnostico). O CMake liga com --wrap=pthread_create: so as chamadas desta
 // biblioteca passam por aqui. Quem ja pede tamanho (descoberta.c, mapa.c) fica
 // como esta.
-#define AND_PILHA_FIO (8u << 20)
+// 32 BITS (26/12/2026, TCL Smart TV Pro): o app tem 3 GB de enderecos, e 32 fios de
+// 8 MB tomavam 256 MB deles; a Home cheia caiu sem achar lugar para uma imagem. A
+// maior funcao do nucleo pede 0,6 MB (-Wframe-larger-than), entao la sao 2 MB.
+// (AND_PILHA_FIO e definida antes de android_iniciar.)
 // PRIORIDADE DOS FIOS. No Linux o nice vale por fio e quem nasce HERDA o de quem
 // criou. MEDIDO na TCL Smart TV Pro (23/12/2026): o fio de desenho e todos os
 // nossos fios de rede, disco e decodificacao rodavam com o mesmo -4, e na hora em

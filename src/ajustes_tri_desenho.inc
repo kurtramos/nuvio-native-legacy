@@ -742,7 +742,7 @@ static void triRevisaoDesenhar(void) {
 }
 static void triParentalLinha(int i, char *titulo, size_t nt, char *apoio, size_t na, char *valor, size_t nv, const char **icone, int *ligado) {
   int alvo = ajPenParentProfile();
-  const ContaPerfil *p = perfis_item(alvo);
+  const ContaPerfil *p = pfPerfil(alvo);
   const char *nome = p && p->nome[0] ? p->nome : "";
   *ligado = -1; valor[0] = 0; apoio[0] = 0;
   switch (i) {
@@ -815,7 +815,7 @@ static void triParentalEscolha(GfxRect m) {
 // A frase de cada linha do controle parental, com o perfil e o valor de agora.
 static void triParentalTexto(int i, char *b, size_t n) {
   int alvo = ajPenParentProfile();
-  const ContaPerfil *pf = perfis_item(alvo);
+  const ContaPerfil *pf = pfPerfil(alvo);
   const char *alvoNome = pf && pf->nome[0] ? pf->nome : i18n("Perfil em uso");
   char val[96];
   switch (i) {

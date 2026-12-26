@@ -872,7 +872,7 @@ static void pvN1Boost(void) {
   for (i = 0; i < 4; i++) pvN1BoostArte(N[i], (GfxRect){ 74, 96, 272, 204 }, A[i]);
   pvN1BoostArte("boost_nome", (GfxRect){ 60, 318, 300, 300 * 76.0f / 536 }, 1);
   gfx_arco((GfxRect){ 452, 118, 296, 296 }, 26, 0.75f, 0.5f, 1, 1, 1, 0.13f);
-  gfx_arco((GfxRect){ 452, 118, 296, 296 }, 26, 0.75f, 0.46f, ar, ag, ab, 1);
+  gfx_arco((GfxRect){ 452, 118, 296, 296 }, 26, 0.75f, 0.5f, ar, ag, ab, 1);
   pvC3(TXT_AJ_NUM110, "60", 243, 242, 239, 600, 176, 260, 1);
   pvC3(TXT_AJ_NOME, "fps", 243, 242, 239, 600, 306, 200, 0.75f);
 }

@@ -739,9 +739,11 @@ static void pgMontar(void) {
         if (!k) snprintf(l->val, sizeof l->val, "%s", i18n(admin_perfil_pin_definido(perfis_ativo()) ? "PIN definido" : "Sem PIN"));
         else {
           int alvo = ajPenParentProfile();
-          const ContaPerfil *p = perfis_item(alvo);
+          const ContaPerfil *p = pfPerfil(alvo);   // pelo numero do perfil, nao pela posicao
           char id[64];
-          ajPenParentText(PR_IDADE, perfil_regra(alvo, PR_IDADE), id, sizeof id);
+          // Os limites so valem no perfil infantil: fora dele, "Desligado".
+          if (perfil_infantil(alvo)) ajPenParentText(PR_IDADE, perfil_regra(alvo, PR_IDADE), id, sizeof id);
+          else snprintf(id, sizeof id, "%s", i18n("Desligado"));
           snprintf(l->val, sizeof l->val, "%s%s%s", p && p->nome[0] ? p->nome : "", p && p->nome[0] ? " · " : "", id);
         }
       }
@@ -1018,22 +1020,24 @@ static void pgMontarInsp(void) {
 static void pgIlhaMat(GfxRect r, float raio, float a) { if (a > 0.004f) ajIlha(r, triU(raio), a, 0); }
 
 // --- O MENU / TRILHO ---------------------------------------------------------------------
-static const float PG_MENU_Y[12] = { 263, 319, 375, 431, 522, 578, 634, 690, 781, 837, 893, 949 };
-static const float PG_TRILHO_Y[12] = { 268, 324, 380, 436, 516, 572, 628, 684, 764, 820, 876, 932 };
+// As doze secoes e o Controle parental: 4 + 4 + 5 linhas, de 52 em 52 na mesma ilha.
+#define PG_SECOES 13
+static const float PG_MENU_Y[PG_SECOES] = { 263, 315, 367, 419, 502, 554, 606, 658, 741, 793, 845, 897, 949 };
+static const float PG_TRILHO_Y[PG_SECOES] = { 268, 320, 372, 424, 496, 548, 600, 652, 724, 776, 828, 880, 932 };
 static const char *pgSecNome(int j) {
   if (j == nSecoes) return i18n("Controle parental");
   if (j == 2) return pgTexto("Fontes e add-ons", TELA[secIni[2]].titulo);
   return i18n(TELA[secIni[j]].titulo);
 }
 static float pgSecY(int j, float p) {
-  int k = j < 12 ? j : 11;
+  int k = j < PG_SECOES ? j : PG_SECOES - 1;
   return PG_MENU_Y[k] + (PG_TRILHO_Y[k] - PG_MENU_Y[k]) * p;
 }
 static float pgNomes(void) { return 1.0f - pgSuave(pgP / 0.5f); }   // o conteudo da raiz
 static GfxRect pgMenuR(void) { return pgR(48, 120, 400.0f - 296.0f * pgProf(), 880); }
 static GfxRect pgSecLinha(int j) {
   float p = pgProf(), y = pgSecY(j, p);
-  return pgR(64, y - 28, 368.0f - 296.0f * p, 56);
+  return pgR(64, y - 26, 368.0f - 296.0f * p, 52);
 }
 static void pgMenu(float g0) {
   float p = pgProf(), nomes = pgNomes(), dx = pgDx();
@@ -1042,10 +1046,10 @@ static void pgMenu(float g0) {
   gfx_opacidade_grupo = g0;
   if (nomes > 0.01f) {
     pgTx(TXT_VOD_40B, i18n("Ajustes"), dx + triU(80), triU(170), PG_FG, triU(330), nomes);
-    for (j = 0; j < 3; j++) pgTx(TXT_VOD_16M, i18n(triGrupoNome(j)), dx + triU(80), triU(j == 0 ? 220 : j == 1 ? 479 : 738), PG_FG, triU(330), 0.66f * nomes);
+    for (j = 0; j < 3; j++) pgTx(TXT_VOD_16M, i18n(triGrupoNome(j)), dx + triU(80), triU(j == 0 ? 220 : j == 1 ? 461 : 700), PG_FG, triU(330), 0.66f * nomes);
   }
   if (p > 0.4f) pgIcCor("aj_sliders-horizontal", dx + triU(100), triU(188), 26, PG_FG, 0.66f * pgSuave((p - 0.4f) / 0.6f));
-  for (j = 0; j <= nSecoes && j < 12; j++) {
+  for (j = 0; j <= nSecoes && j < PG_SECOES; j++) {
     GfxRect r = pgSecLinha(j);
     int cor = j == corrente;
     float f = foco_vivo(pgDono + PGD_MENU, j, naRaiz && !ajFolhaVisivel() && !registro_legal_aberto() && triIlha == TRI_SECOES && j == triSecFoco), fc = foco_vivo(pgDono + PGD_COR, j, cor);
@@ -1651,7 +1655,7 @@ static void pgInspetor(float g0, float a, float tx) {   // tx: os escritos, que 
 
 // --- A RAIZ: A VITRINE DA SECAO ------------------------------------------------------------
 typedef struct { const char *nome; short tipo, pg, op; } PgCartao;
-static const PgCartao PG_RAIZ[12][3] = {
+static const PgCartao PG_RAIZ[PG_SECOES][3] = {
   { { "720p", PV_A_TELA, 0, -10 }, { "1080p", PV_A_TELA, 0, -11 }, { "4K", PV_A_TELA, 0, -12 } },
   { { "Idiomas", 0, 25 }, { "Segunda legenda", 0, 33 }, { "Legenda principal", PV_A_LEGENDA } },
   { { "Falha na reprodução", 0, 36 }, { "Servidores pessoais", 0, 38 }, { "Add-ons", PV_A_ADDONS } },
@@ -1662,6 +1666,7 @@ static const PgCartao PG_RAIZ[12][3] = {
   { { "Trailers", 0, 88 }, { "De onde vem a arte", 0, 86 }, { "Cartaz em foco", PV_A_CARTAZ } },
   { { "Notificações", 0, 93 }, { "Trakt e Simkl", 0, 91 }, { "Perfil", PV_A_PERFIS } },
   { { "Memória", 0, 98 }, { "Resolução", 0, 96 }, { "Diagnóstico", PV_A_DIAGNOSTICO } },
+  { { "TV ao vivo", 0, 45 }, { "Legacy Arena", 0, 48 }, { "Legacy+ Boost", PV_A_BOOST } },   // Legacy+
   { { "Guia de uso", 0, 99 }, { "App", 0, 102 }, { "Sense", PV_A_SENSE } },
   { { "PIN", 0, 95 }, { "Limites", 0, 94 }, { "Perfil infantil", PV_A_PERFIS, 0, -3 } },
 };
@@ -1672,7 +1677,7 @@ static PvCena pgRz[2][3];
 static int pgRzC, pgRzSec[2] = { -1, -1 };
 static float pgRzK = 1;
 static int pgRzEst(int s, int k, PvEst *e, unsigned *ch) {   // 1 = o jogo na tela ja serve
-  const PgCartao *c = &PG_RAIZ[s < 12 ? s : 11][k];
+  const PgCartao *c = &PG_RAIZ[s < PG_SECOES ? s : PG_SECOES - 1][k];
   memset(e, 0, sizeof *e);
   e->pg = c->pg; e->tipo = c->tipo ? c->tipo : PG_PAGINA[c->pg].tipo; e->op = c->op ? c->op : c->pg ? PG_PAGINA[c->pg].op : 0;
   e->liga = c->pg && e->op >= 0 && ajTipo(e->op) == AJL_TOG ? 1 : -1; e->H = PV_HN1;
@@ -1768,7 +1773,7 @@ static void pgRaizTelas(int j, GfxRect m, float g, float a, float ap) {   // ap:
   for (k = 0; k < 3; k++) {
     const float *q = PG_TV[k];
     GfxRect r = { m.x + triU(q[0]) * e, m.y + triU(q[1]), triU(q[2]) * e, triU(q[3]) * e };
-    const char *nome = PG_RAIZ[triParental(s) || s > 11 ? 11 : s][k].nome;
+    const char *nome = PG_RAIZ[triParental(s) || s >= PG_SECOES ? PG_SECOES - 1 : s][k].nome;
     const char *rt = s == 0 ? nome : pgTexto(nome, NULL);
     TxtEstilo es = k == 2 && s == 0 ? TXT_VOD_22B : TXT_VOD_22M;
     float w = 44.0f + (float)txt_largura_familia(es, rt, txt_fonte_interface());

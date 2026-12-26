@@ -1,6 +1,7 @@
 /* One TV setup page: source actions, guide options and category visibility. */
 static float sources_on[4],sources_velocity[4];
-static GuiaCategoria sources_categories[30000];
+#define SOURCES_CATEGORIES 30000
+static GuiaCategoria *sources_categories;   // ~5 MB, so quando a pagina abre
 static int sources_category_count;
 static unsigned sources_category_revision=~0u;
 static uint64_t sources_category_session;
@@ -65,7 +66,8 @@ static void sources_screen(void){
   unsigned revision=guia_busca_revisao();uint64_t session=perfis_sessao_geracao();
   int language=ajustes_idioma();
   if(sources_category_revision!=revision||sources_category_session!=session||sources_category_language!=language){
-    sources_category_count=guia_categorias(sources_categories,30000);
+    if(!sources_categories)sources_categories=calloc(SOURCES_CATEGORIES,sizeof *sources_categories);
+    sources_category_count=sources_categories?guia_categorias(sources_categories,SOURCES_CATEGORIES):0;
     sources_category_revision=revision;sources_category_session=session;sources_category_language=language;
   }
   if(sources_category_offset>=sources_category_count)sources_category_offset=0;

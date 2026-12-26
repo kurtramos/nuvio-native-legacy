@@ -19,7 +19,7 @@ void ajustes_subpag_moldura(int plugins, const char *const *cam, int n, GfxRect 
     pgBaseGuardar();
   }
   pgIcCor("aj_sliders-horizontal", dx + triU(100), triU(188), 26, PG_FG, 0.66f);
-  for (i = 0; i <= nSecoes && i < 12; i++)
+  for (i = 0; i <= nSecoes && i < PG_SECOES; i++)
     pgIcCor(i == nSecoes ? "aj_shield" : TELA[secIni[i]].icone, dx + triU(100), triU(PG_TRILHO_Y[i]), 26, PG_FG, i == sec ? 1.0f : 0.66f);
   spAtiva = 0; pgDest = d0; pgP = p0; pgListaA = l0;
   for (i = 0; i < n; i++) {

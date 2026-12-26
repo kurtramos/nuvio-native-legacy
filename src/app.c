@@ -2917,14 +2917,16 @@ static int montarCanalStalker(const char *id, const char *url) {
 // guia_variantes). A da resolucao escolhida vai primeiro; se nao abrir, o
 // watchdog passa para a seguinte. Em Automatica o canal escolhido vai primeiro
 // e as variantes ficam de reserva.
+// A lista de trabalho (~6 MB) existe so durante a chamada: stream_definir_lista copia.
 static int resolverCanalXtream(void) {
-  static Stream s[3 * XT_VARIANTES_MAX];
+  int max = 3 * XT_VARIANTES_MAX;
+  Stream *s = calloc((size_t)max, sizeof *s);
   GuiaVariante v[XT_VARIANTES_MAX], ord[XT_VARIANTES_MAX];
   const char *ext[2];
   int k = xtream_formatos_canal(player_id_canal(), ext), i, j, n = 0, nv, no = 0;
   int alvo = nv_res_opcao_altura(ajustes_livetv_resolucao());
   char cuUrl[NV_MEDIA_URL_MAX], cuTit[160];
-  memset(s, 0, sizeof s);
+  if (!s) return -1;
   if (guia_catchup_consumir(player_id_canal(), cuUrl, sizeof cuUrl, cuTit, sizeof cuTit)) {
     snprintf(s[0].url, sizeof s[0].url, "%s", cuUrl);
     if (cuTit[0]) snprintf(s[0].rotulo, sizeof s[0].rotulo, "Catch-up \xc2\xb7 %s", cuTit);
@@ -2932,6 +2934,7 @@ static int resolverCanalXtream(void) {
     snprintf(s[0].provedor, sizeof s[0].provedor, "%s", "xtream");
     s[0].fileIdx = -1;
     definirListaDoCanal(player_id_canal(), s, 1);
+    free(s);
     printf("[livetv] xtream: catch-up iniciado\n");
     fflush(stdout);
     return 0;
@@ -2947,7 +2950,7 @@ static int resolverCanalXtream(void) {
     for (j = 0; j < nv; j++) if (!nv_res_preferida(v[j].altura, alvo)) ord[no++] = v[j];
   }
   for (j = 0; j < no; j++)
-    for (i = 0; i < k && n < (int)(sizeof s / sizeof *s); i++) {
+    for (i = 0; i < k && n < max; i++) {
       char url[NV_MEDIA_URL_MAX];
       const char *f = !strcmp(ext[i], "ts") ? "TS" : "HLS";
       if (!xtream_url_formato(ord[j].id, ext[i], url, sizeof url)) continue;
@@ -2959,7 +2962,7 @@ static int resolverCanalXtream(void) {
       int salvoProxy = guia_proxy_do_canal(player_id_canal(), -1);
       int lembrado = rotahost_rota(url);
       int incluirProxy = salvoProxy < 0 ? (lembrado >= 0 || ajustes_livetv_proxy()) : salvoProxy;
-      if (!i && !xtream_conexoes_limitadas() && incluirProxy && proxyts_disponivel() && n < (int)(sizeof s / sizeof *s) - 1) {
+      if (!i && !xtream_conexoes_limitadas() && incluirProxy && proxyts_disponivel() && n < max - 1) {
         snprintf(s[n].url, sizeof s[n].url, "%s%s", PROXYTS_PREFIXO, url);
         if (strcmp(ord[j].id, player_id_canal()) && ord[j].nome[0])
           snprintf(s[n].rotulo, sizeof s[n].rotulo, "Xtream (%s, proxy) · %s", f, ord[j].nome);
@@ -2984,11 +2987,12 @@ static int resolverCanalXtream(void) {
         Stream tmp = s[inicio]; s[inicio] = s[inicio + 1]; s[inicio + 1] = tmp;
       }
     }
-  if (!n) return -1;
+  if (!n) { free(s); return -1; }
   if (nv > 1 || alvo)
     printf("[livetv] xtream: %d variante(s) do canal, %d fonte(s); resolucao principal %dp, primeira %s\n",
            nv, n, alvo, s[0].rotulo);
   definirListaDoCanal(player_id_canal(), s, n);
+  free(s);
   return 0;
 }
 
@@ -2997,11 +3001,11 @@ static int resolverCanalXtream(void) {
 // TS, cabecalhos em todo pedido, fonte direto de reserva) e o caminho de canal
 // de addon (urlCanal). A URL pode ter usuario e senha: nunca vai para o log.
 static int resolverCanalM3u(void) {
-  static Stream sources[XT_VARIANTES_MAX];
+  Stream *sources = calloc(XT_VARIANTES_MAX, sizeof *sources);
+  if(!sources)return -1;
   GuiaVariante variants[XT_VARIANTES_MAX];
   int count=guia_variantes(player_id_canal(),variants,XT_VARIANTES_MAX),n=0;
   if(count<1){snprintf(variants[0].id,sizeof variants[0].id,"%s",player_id_canal());variants[0].nome[0]=0;count=1;}
-  memset(sources,0,sizeof sources);
   for(int i=0;i<count;i++){
     Stream *s=&sources[n];char ua[256],ref[512];
     if(!guia_m3u_canal(variants[i].id,s->url,sizeof s->url,ua,sizeof ua,ref,sizeof ref))continue;
@@ -3016,8 +3020,9 @@ static int resolverCanalM3u(void) {
     snprintf(s->canalVariante,sizeof s->canalVariante,"%s",variants[i].id);
     s->altura=nv_res_do_texto(variants[i].nome);s->mp4=strstr(s->url,".mp4")!=NULL;s->fileIdx=-1;n++;
   }
-  if(!n)return -1;
+  if(!n){free(sources);return -1;}
   definirListaDoCanal(player_id_canal(),sources,n);
+  free(sources);
   return 0;
 }
 

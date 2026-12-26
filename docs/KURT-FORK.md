@@ -362,6 +362,18 @@ Settings > This TV > Legacy+ Boost (New look, branch `merge/2.1`). One click mea
 - Suggestion on Home: three slow 10-second windows in a row (under 38 fps), at most once a week, not in the 30 days after a run, never over a video, never in a kids or locked profile.
 - Texts: Portuguese, English and Arabic. The other languages show English until they are translated (do it before a release).
 
+## Memory on 32-bit TVs (branch `merge/2.1`)
+
+A 32-bit app has about 3 GB of addresses, whatever RAM the TV has. On the TCL a full Home reached 2.84 GB reserved (only 0.5 GB of it real memory) and the next picture found no room: crash in `tex_reduzir`.
+
+- Threads: 2 MB of stack on 32-bit instead of 8 (`AND_PILHA_FIO`, `src/android.c`); 64-bit keeps 8. The biggest function needs 0.6 MB. Check with `-Wframe-larger-than` before adding a big array to a function that runs in a thread; the SDL main thread has 16 MB.
+- Fixed blocks created only when used: the See-all list for servers/TMDB/Trakt (`vtItens`), search results per add-on (`resAlvo`), the source list of a channel (`resolverCanalXtream`, `resolverCanalM3u`), the guide's category page (`sources_categories`). Don't add big `static` arrays: every one takes addresses in every session.
+- Not changed: `android:largeHeap` reserves 1 GB for Java. The player and big M3U lists use it.
+
+## Parental control (New look)
+
+Settings > Parental control, last entry of the list (the list shows 13 entries: 12 sections and this one). Limits (screen time, highest rating, films, search, purchases) are saved per profile on this TV and work only while that profile is a Kids profile; for another profile the row says "Off". Profiles are looked up by their number with `pfPerfil()`: `perfis_item()` takes a position in the list, and using it with a number showed the next profile's name.
+
 ## 4. Bugs fixed
 
 | Bug | Cause | Fix (files) |
