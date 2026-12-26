@@ -32,7 +32,7 @@ int main(void) {
   perfil = 1; CHECA(lmcol_listas() == 1 && !strcmp(lmcol_lista(0)->nome, "Road trip") && lmcol_lista(0)->n == 2 && !strcmp(lmcol_lista(0)->fx[1].it.id, "aaa"));
   CHECA(!strcmp(lmcol_lista(0)->fx[1].it.titulo, "A b aaa") && lmcol_lista(0)->fx[1].it.duracao == 61 && strstr(lmcol_lista(0)->fx[1].it.canalUrl, "/UC1"));
   { char ch[24]; LmpCartao z; snprintf(ch, sizeof ch, "C:%s", lmcol_lista(0)->chave); z = c(ch, "Road trip"); lmcol_abriu(&z); CHECA(lmcol_recentes(&n) && n == 3); lmcol_apagar(0); CHECA(lmcol_recentes(&n) && n == 2 && !lmcol_listas()); }
-  for (i = 0; i < 30; i++) { char q[8]; snprintf(q, sizeof q, "x%d", i); x = c(q, q); lmcol_abriu(&x); lmcol_criar(q); }
+  for (i = 0; i < 30; i++) { char q[16]; snprintf(q, sizeof q, "x%d", i); x = c(q, q); lmcol_abriu(&x); lmcol_criar(q); }
   CHECA(lmcol_recentes(&n) && n == LMCOL_RECENTES && !strcmp(lmcol_recentes(&n)[0].id, "x29") && lmcol_listas() == LMCOL_LISTAS && lmcol_criar("no room") < 0);
   { char *t = lmcol_texto(), *u; lmcol_ler(t); u = lmcol_texto(); CHECA(t && u && !strcmp(t, u)); free(t); free(u); }
   lmcol_ler("r\t\nf\tzz\nl\t\nq\ns\tid\n\n"); CHECA(!lmcol_listas());

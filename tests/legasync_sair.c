@@ -229,7 +229,7 @@ void sensebyok_carregar(void) {}
 void perfis_carregar_ativo(void) { cai(3); }
 void traktauth_esquecer(void) {} void simklauth_esquecer(void) {} void simkl_esquecer(void) {} void fil_esquecer(void) {} void lst_esquecer_conta(void) {}
 void lmus_parar(void) {} void lmus_listas_esquecer(void) {} void legacytube_slots_esquecer(void) {} void discord_recarregar(void) {} void reacao_recarregar(void) {}
-void lmpv_recarregar(void) {} void lmstudio_lib_recarregar(void) {} void tbburn_recarregar(void) {} void audioext_addons_recarregar(void) {} void selospacote_recarregar(void) {}
+void lmpv_recarregar(void) {} void lmcol_recarregar(void) {} void lmstudio_lib_recarregar(void) {} void tbburn_recarregar(void) {} void audioext_addons_recarregar(void) {} void selospacote_recarregar(void) {}
 static int relidos;
 void audioext_match_recarregar(void) { relidos += 1; } void enquete_recarregar(void) { relidos += 10; }
 void cast_tv_esquecer(void) { relidos += 100; } void registro_esquecer(void) { relidos += 1000; }
