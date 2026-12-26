@@ -384,6 +384,7 @@ Settings > Parental control, last entry of the list (the list shows 13 entries: 
 Settings > This TV > Show on Android TV home (2.1, on by default): the open profile's Continue watching goes to the system row ("Play Next" on Android TV, "Continue watching" on Google TV) and to a row of our own, named after the app. `src/tvhome.c` picks, `tvHomeAtualizar` in `src/android.c` sends, `TvHome.kt` writes. Never sent: kids profiles, and the profile page empties both.
 
 - Ours: "Show this PIN profile on Android TV home" (`AJ_TV_HOME_PIN`), off by default, chosen inside each PIN profile, not copied to other devices. An item only opens while its profile is the open one, so the PIN is never skipped (`deeplinkAbrir`).
+- Which profiles show (`AJ_TV_HOME_QUEM`, `AJ_TV_HOME_PERFIS`, `AJ_TV_HOME_NOME`; page in `src/ajustes_tvhome.inc`): only the one in use (default), or the profiles ticked in a list with Confirm. A PIN profile asks for its PIN before it can be ticked, kids profiles are never in the list. With several, the profile's name can be written under each title, and opening a card goes to its own profile (asking its PIN). Kept on this TV only.
 - Our own row also gets up to 15 titles from the first catalogue rows of that profile's Home (`cat_copiar_vitrine`, `tvhome_popular`), after Continue watching; they open the title's page. The system row never gets them. The profile page keeps them and removes only what was being watched. The wide picture is TMDB's when there is one, and never the poster repeated by the add-on (the TV would zoom into it): then the whole poster is sent.
 - Five rows, each switched on or off by the person in the TV's own channel settings (`TvHome.kt`, `row()`): Continue watching, Live now in sports, Popular, Favourite channels, Recent channels.
 - Live now in sports (`TvHomeGames.kt`, tested in `TvHomeGamesTest`): the favourite Arena leagues with ESPN data, live games first and followed teams before others, then games that start within 12 hours. Read by Kotlin itself on leaving the app and every 15 minutes with the app closed (`JOB_LIVE`); a league with nothing on is read every 3 hours. Not in it: tennis (tournaments stay "live" for days) and the leagues without ESPN data (PBA, UAAP...). "Hide score" applies. ESPN refuses a range of days (HTTP 400): one day per request. A PIN profile does not hide this row; a kids profile does.
@@ -392,6 +393,22 @@ Settings > This TV > Show on Android TV home (2.1, on by default): the open prof
 - Log: `[tvhome] sent=.. watchNext=.. row=..` (counts only). Google TV's home screen may ignore apps Google has not approved, even when the counts are right: TCL, 2026-12-26, one title sent and not shown.
 
 **TV Guide > Sports was empty (2.1):** it asked `site.api.espn.com`, which answers 403 on some networks. It now asks `site.web.api.espn.com`, the address Legacy Arena uses (`src/esportes.c`).
+
+## TV Guide > Movies & shows from add-ons (branch `merge/2.1`)
+
+The 2.1 page only had what the IPTV account sends. Now every movie or show list of the person's add-ons is a row there too, also the lists CNCVerse publishes with the type "other".
+
+- Data: `src/vodaddons.c/.h`, no drawing. Own threads (4 for the add-ons, 3 for the lists); results enter the tables only in `vad_passo`, on the screen's thread. Only the row in focus and the next ones on the screen are asked for.
+- Page: `src/guiav5_vodaddons.inc` (rows, Sources panel, links page), included by `src/guiav5ui.c`. The rows of add-ons use references from `VAD_REF` up in `vod_order`; their category key starts with `\x02`.
+- Sources panel: All / My IPTV / Add-ons, and a switch per add-on. Kept per profile on this device (`vod-fontes-p<profile>.txt`).
+- An add-on with more than 60 lists shows its first 6 on the page; all of them are under Categories. Each list shows its first page, up to 100 titles.
+- A title with a known id opens the normal title page. A title only the add-on knows (`cnc:...` or type "other") opens "vod-addon": its name, picture, episodes and links. Only http(s) links are listed there, torrents are not. Playing: `tocarLinkVodAddon` in `src/app.c`.
+- Search on that page also asks the add-ons (up to 8 lists per add-on).
+- Kids profiles never see these rows: the add-ons do not say the age of a title.
+
+## Android 8: texts cut at the first accent
+
+`setlocale(LC_NUMERIC,"C")` makes Android 8 refuse a pattern with an accent, a cross or a dot in it, so the text came out cut or empty. `merge/2.1` skips that line on Android (`src/main.c`). The 2.0.9 code still has it.
 
 ## 4. Bugs fixed
 
