@@ -72,7 +72,8 @@ int main(void) {
   assert(rotas_n() == nReady + 2 && rotas_ordem() == 1 && !rota(rota_achar("alien"))->na && rota(rota_achar("dune"))->na && rota_pulada(m, no(m, "tt0290334", 0)));
   rota_pular(m, no(m, "tt0290334", 0), 0); assert(!rota_pulada(m, no(m, "tt0290334", 0)));
   rota_apagar(own); assert(rotas_n() == nReady + 1); rota_apagar(0); assert(rotas_n() == nReady + 1);
-  for (int i = 0; i < 20; i++) rota_nova("n"); assert(rotas_n() == nReady + ROTA_PROPRIAS);
+  for (int i = 0; i < 20; i++) rota_nova("n");
+  assert(rotas_n() == nReady + ROTA_PROPRIAS);
   x = rotas_n() - 1; for (int i = 0; i < 100; i++) { char d[20]; snprintf(d, sizeof d, "tt77%05d", i); assert(rota_por(x, d, 'm', "f", 0, 0) == (i < ROTA_PARADAS)); }
   for (int i = 0; i < 70; i++) rota_tirar(x, 0);
   for (int i = 0; i < 30; i++) { char d[20]; snprintf(d, sizeof d, "tt88%05d", i); rota_por(x, d, 's', "g", 0, 0); }
