@@ -584,3 +584,4 @@
   0, // -outraEstavel: action row (the original Nuvio Legacy app, outraver.h)
   0, // -outraNamer: action row (Namer's prebuild app, outraver.h)
   0, // -boost: action row (Legacy+ Boost, boost.h)
+  1, // androidTvHomePinLocal: Off (V_LIGA 1)

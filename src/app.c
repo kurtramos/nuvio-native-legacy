@@ -7450,7 +7450,7 @@ static void deeplinkAbrir(const DeepLink *d) {
       return;
     }
     if (!ajustes_tv_home() || perfil_infantil_ativo() ||
-        (cpTv && cpTv->temPin) || admin_perfil_pin_definido(perfis_ativo()))
+        (((cpTv && cpTv->temPin) || admin_perfil_pin_definido(perfis_ativo())) && !ajustes_tv_home_pin()))
       return;
     tvHomePending = *d;
   }

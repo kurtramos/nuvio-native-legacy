@@ -10,6 +10,7 @@
 #ifndef NV_AJUSTES_H
 #define NV_AJUSTES_H
 int ajustes_tv_home(void);
+int ajustes_tv_home_pin(void);   // the open profile may show there although it has a PIN
 #include <SDL2/SDL.h>
 #include <stdint.h>
 #include "idiomacod.h"

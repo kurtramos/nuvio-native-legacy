@@ -966,7 +966,7 @@ static void tvHomeAtualizar(int ready, int forcar) {
   Uint32 now = SDL_GetTicks();
   int ativo = perfis_ativo();
   const ContaPerfil *cp = perfis_item_ativo();
-  int temPin = (cp && cp->temPin) || admin_perfil_pin_definido(ativo);
+  int temPin = ((cp && cp->temPin) || admin_perfil_pin_definido(ativo)) && !ajustes_tv_home_pin();
   int profile = ready && sessao_logada() && ajustes_tv_home() &&
                   ajustes_cw_ligado() && !perfil_infantil_ativo() && !temPin
                   ? ativo : 0;

@@ -53,6 +53,7 @@
 #include "resolucao.h"
 #include "gpunivel.h"
 #include "boostregra.h"
+#include "admin.h"
 #include "painel.h"
 #include "enquete.h"
 #include "stalker.h"
@@ -1244,6 +1245,9 @@ typedef enum {
   AJ_OV_ESTAVEL, AJ_OV_NAMER,
   // Legacy+ Boost (boost.h): action, opens the page. Append-only.
   AJ_BOOST,
+  // Android TV home row for a profile with a PIN: off by default, chosen inside
+  // that profile, never travels to another device. Append-only.
+  AJ_TV_HOME_PIN,
   AJ_N
 } OpcaoId;
 // As linhas do som do Legacy+ (todas so no Android).
@@ -2832,6 +2836,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Nuvio Legacy original (estável)"),                   // -outraEstavel: abre o cartao (outraver.h)
   ACAO("Nuvio Legacy do Namer (prebuild)"),                  // -outraNamer: idem
   ACAO("Legacy+ Boost"),                                     // -boost: abre a pagina (boost.h)
+  ESC("Mostrar este perfil com PIN na tela inicial", V_LIGA, 2),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3388,6 +3393,7 @@ static const char *CHAVE[] = {
   "-outraEstavel",
   "-outraNamer",
   "-boost",
+  "androidTvHomePinLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4774,6 +4780,12 @@ void ajustes_espelhar_enquetes(int ligado) { int n = ligado ? 0 : 1; if (valor[A
 int ajustes_fonte_hdr(void)        { int v = valor[AJ_FONTE_HDR]; return v < 0 || v > 2 ? 0 : v; }
 int ajustes_fonte_ordem_addon(void)   { return valor[AJ_FONTE_ORDEM_ADDON] == 1; }
 int ajustes_tv_home(void) { return valor[AJ_TV_HOME] == 0; }
+int ajustes_tv_home_pin(void) { return valor[AJ_TV_HOME_PIN] == 0; }
+// O perfil aberto tem PIN (o da conta ou o desta TV)?
+static int perfilAbertoComPin(void) {
+  const ContaPerfil *p = perfis_item_ativo();
+  return (p && p->temPin) || admin_perfil_pin_definido(perfis_ativo());
+}
 
 int ajustes_fonte_ocultar(int regra) {
   if (regra < 0 || regra > 2) return 0;
@@ -9414,6 +9426,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_ADDONS: /* a LegacyMusic e so do Android */
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
+    case AJ_TV_HOME_PIN: /* quem usa ESTA TV e que veria os titulos */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
     default:
@@ -10158,7 +10171,7 @@ static int foraDestaPlataforma(int op) {
   if (op == AJ_MENU_ESPORTES && !layout_modo_mobile()) return 1;
 #endif
 #ifndef NV_ANDROID
-  if (op == AJ_TV_HOME || op == AJ_PLAYER_EXTERNO || op == AJ_PLAYER_ANIME) return 1;   // #501: so ha outro player no Android
+  if (op == AJ_TV_HOME || op == AJ_TV_HOME_PIN || op == AJ_PLAYER_EXTERNO || op == AJ_PLAYER_ANIME) return 1;   // #501: so ha outro player no Android
 #endif
 #if !defined(NV_ANDROID) && !defined(AJUSTES_TESTE)
   if (op == AJ_ANDROID_ESTEREO) return 1;
@@ -11336,6 +11349,7 @@ static int inativa(int op) {
     case AJ_CW_NAO_EXIBIDOS: case AJ_CW_ORDEM: case AJ_CW_CONCLUIDO: case AJ_CW_MINIMO: case AJ_CW_RETIDO_TAMBEM:
       return !ajustes_cw_ligado();
     case AJ_CW_BLUR_PROX: return !ajustes_cw_ligado() || !ajustes_cw_thumb_episodio();
+    case AJ_TV_HOME_PIN: return !ajustes_tv_home() || !perfilAbertoComPin();
     case AJ_EXPANDIR_ATRASO: return !ajustes_expandir_poster();
     case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: return !lig(AJ_SEEKR_LIGADO);
     case AJ_FONTE_GRUPO_SESSOES: return !lig(AJ_FONTE_GRUPO);
@@ -11757,6 +11771,7 @@ static const char *ajudaOpcaoTv(int op) {
       return op == AJ_CW_BLUR_PROX && ajustes_cw_ligado()
         ? "Ative Miniatura do episódio para desfocar a imagem do próximo episódio."
         : "Ative Continuar assistindo para ajustar os cards de retomada.";
+    if (op == AJ_TV_HOME_PIN) return ajustes_tv_home() ? "Este perfil não tem PIN: ele já aparece na tela inicial do Android TV." : "Ative \"Mostrar na tela inicial do Android TV\" para escolher isto.";
     if (op == AJ_EXPANDIR_ATRASO) return "Ative Expandir pôster ao focar para ajustar o tempo de espera.";
     if (op == AJ_HERO_TRAILER_SOM && !trailerfonte_com_som(trailerfonte_tizen()) &&
         (lig(AJ_HERO_TRAILER) || valor[AJ_FOCO_TRAILER] != AJ_TRAILER_CARTAZ_DESLIGADO ||
@@ -12347,6 +12362,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_KIT_HOME_REMOVER: return "Pede o OK duas vezes. Remove o Kit de Home deste perfil nesta TV.";
     case AJ_BARRAS_PRETAS: return "Pinta de preto a área fora do vídeo (tarjas). Útil em HDR/Dolby Vision quando o fundo vaza cor. Vale no player Android TV.";
     case AJ_ASS_MOTOR: return "Motor de legendas ASS desta TV. Ligado usa o motor novo (libass NEON); Desligado volta ao motor anterior. Vale para arquivos com legenda ASS/SSA.";
+    case AJ_TV_HOME_PIN: return "Mostra o Continuar assistindo deste perfil na tela inicial do Android TV, mesmo com PIN. Quem usar a TV verá os títulos. O PIN continua valendo para entrar no perfil. Vale só neste perfil e nesta TV.";
     case AJ_TV_HOME: return "Mostra Continuar assistindo e o canal Nuvio no Android TV. Perfis infantis ficam ocultos. Desligar remove os itens publicados. Vale só nesta TV.";
     case AJ_AFR: return "Troca a taxa de atualização da TV para a do vídeo (24 Hz, 50 Hz...), reduzindo trepidação. Automático aplica a melhor correspondência ao abrir o vídeo e restaura ao sair; se a TV não oferecer um modo compatível, nada muda. Só Android TV.";
     case AJ_HDR_INTERFACE: return "HDR experimental para os menus. Branco limitado a 203 nits. Reinicie o app após mudar. Sem suporte, usa SDR.";
@@ -17722,7 +17738,7 @@ static int lsFicaNaTv(int op) {
     // Da 2.1: telas, som, disco, rede e consentimentos deste aparelho.
     case AJ_AFR: case AJ_BARRAS_PRETAS: case AJ_ASS_MOTOR: case AJ_LEG_ASS_PESO: case AJ_ANDROID_ESTEREO:
     case AJ_DV_AUDIO: case AJ_HDR10P_STRIP: case AJ_BUFFER_RAM_REDUZ: case AJ_MODO_NOITE: case AJ_AUDIO_PASSTHROUGH:
-    case AJ_BITSTREAM_TRUEHD: case AJ_BITSTREAM_DTSHD: case AJ_BITSTREAM_EAC3: case AJ_DIRECT_CACHE_USB: case AJ_TV_HOME:
+    case AJ_BITSTREAM_TRUEHD: case AJ_BITSTREAM_DTSHD: case AJ_BITSTREAM_EAC3: case AJ_DIRECT_CACHE_USB: case AJ_TV_HOME: case AJ_TV_HOME_PIN:
     case AJ_FONTE_OCULTAR_DV: case AJ_FONTE_OCULTAR_AUDIO: case AJ_FONTE_OCULTAR_VIDEO: case AJ_MINIATURA_RES:
     case AJ_TIMESHIFT_LOCAL: case AJ_DVR_SMB_ATIVO: case AJ_CASA_USAR: case AJ_CASA_AJUDAR: case AJ_PECA:
     case AJ_VAITOCAR: case AJ_FAROL_AVISOS: case AJ_FAROL_RECOMENDAR: case AJ_FAROL_LLM_SO_ESTA_TV: case AJ_INTRO_ENVIO:

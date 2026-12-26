@@ -742,6 +742,7 @@ static const struct { short op; unsigned char pg; const char *ic; } PG_OP[] = {
   { AJ_VELOCIDADE, 97, "aj_activity" },
   { AJ_ESPACO, 97, "aj_hard-drive" },
   { AJ_TV_HOME, 97, "aj_tv" },
+  { AJ_TV_HOME_PIN, 97, "aj_lock" },
   { AJ_LIMPAR_CACHE, 97, "aj_trash-2" },
   { AJ_TEX_MB, 98, "aj_hard-drive" },
   { AJ_GUIA, 99, "aj_sliders-horizontal" },

@@ -15,6 +15,7 @@ import android.graphics.Canvas
 import android.media.tv.TvContract.Programs.COLUMN_EPISODE_TITLE
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.core.content.contentValuesOf
 import androidx.tvprovider.media.tv.Channel
 import androidx.tvprovider.media.tv.PreviewProgram
@@ -92,7 +93,7 @@ internal object TvHome {
                     scheduler.schedule(JobInfo.Builder(JOB, ComponentName(app, TvHomeJob::class.java))
                         .setPeriodic(6 * 60 * 60 * 1000L).build())
                 } else scheduler.cancel(JOB)
-            } catch (_: Exception) { /* Unsupported or denied provider: never break playback. */ }
+            } catch (e: Exception) { Log.w("nuvio", "[tvhome] ${e.javaClass.simpleName}") }   // denied provider: never break playback
         }
     }
 
@@ -129,9 +130,15 @@ internal object TvHome {
             return
         }
         val recreated = oldChannels["nuvio"] == null
+        // The row carries this app's own name: other Nuvio apps may have a row there too.
+        val name = context.applicationInfo.loadLabel(context.packageManager).toString()
+        oldChannels["nuvio"]?.let {
+            resolver.update(ContentUris.withAppendedId(channels, it),
+                contentValuesOf(TvContractCompat.Channels.COLUMN_DISPLAY_NAME to name), null, null)
+        }
         val channelId = oldChannels["nuvio"] ?: resolver.insert(channels,
             Channel.Builder().setType(TvContractCompat.Channels.TYPE_PREVIEW)
-                .setDisplayName("Nuvio").setInternalProviderId("nuvio")
+                .setDisplayName(name).setInternalProviderId("nuvio")
                 .setAppLinkIntentUri(Uri.parse(Intent(context, NuvioActivity::class.java)
                     .setAction(Intent.ACTION_MAIN).toUri(Intent.URI_INTENT_SCHEME)))
                 .build().toContentValues())?.let(ContentUris::parseId) ?: return
@@ -204,6 +211,8 @@ internal object TvHome {
         }
         for (id in oldWatch.values) resolver.delete(ContentUris.withAppendedId(watch, id), null, null)
         for (id in oldPreview.values) resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
+        // Counts only, never titles: tells "we did not send" from "the launcher does not show".
+        Log.i("nuvio", "[tvhome] sent=${items.length()} watchNext=${existing(context, watch).size} row=${existing(context, preview).size}")
     }
 
     private fun upsert(context: Context, uri: Uri, id: Long?, values: ContentValues) {
