@@ -98,7 +98,7 @@ typedef struct {
 
 #define NOV_ARTES_MAX 6
 #define NOV_ITENS_MAX 35
-#define NOV_CENAS_MAX 6
+#define NOV_CENAS_MAX 7
 #define NOV_PAGINAS_MAX 24
 
 static int   aberto, decidido, pagina, foco = 1;

@@ -66,7 +66,7 @@ int  celular_pegar(char *dst, size_t n);
 #define CEL_PIN_TENTATIVAS 5
 int  celular_modo_pin(void);            // 1 = o servidor no ar e o do codigo rapido
 const char *celular_pin(void);          // "4827" (so com o servidor no ar)
-const char *celular_endereco(void);     // "192.168.5.249:8090" (sem http://)
+const char *celular_endereco(void);     // "192.168.0.10:8090" (sem http://)
 // "nuvio.local:8090" quando o responder mDNS subiu (codigo rapido); "" se nao.
 const char *celular_endereco_nome(void);
 int  celular_segundos_restantes(void);  // ate expirar (modo link); 0 fora do ar

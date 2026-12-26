@@ -220,8 +220,9 @@ static void paginas(void) {
 
 static void plataformas(void) {
   int lg, tpk, wgt, and;
-  // Legacy+ (209lp.inc): Central do jogo, Codigo rapido e os idiomas em todas;
-  // Studio 2, Hardware e Caminho do audio so no Android.
+  // Legacy+ (209lp.inc): Central do jogo, Codigo rapido, os idiomas e o iptv-org em
+  // todas; Pagina do video, Studio 2, Hardware, Caminho do audio, Addons de
+  // musica, Multiview e Gravacoes so no Android.
   novcartao_teste_plataforma(NOV_LG);
   lg = novcartao_itens_visiveis();
   assert(novcartao_cenas() == 3);
@@ -233,11 +234,11 @@ static void plataformas(void) {
   assert(novcartao_cenas() == 3);
   novcartao_teste_plataforma(NOV_ANDROID);
   and = novcartao_itens_visiveis();
-  assert(novcartao_cenas() == 6);
-  assert(lg == 5 && tpk == 5 && wgt == 5 && and == 8);
+  assert(novcartao_cenas() == 7);
+  assert(lg == 6 && tpk == 6 && wgt == 6 && and == 13);
   assert(novcartao_paginas() >= 2 && novcartao_paginas() <= 24);  // itens e apoio
   novcartao_teste_plataforma(NOV_OUTRAS);
-  assert(novcartao_itens_visiveis() == 8);
+  assert(novcartao_itens_visiveis() == 13);
   assert(novcartao_paginas() >= 2);
   novcartao_teste_plataforma(0);
   printf("PASS: itens por plataforma: LG %d, .tpk %d, .wgt %d, Android %d\n", lg, tpk, wgt, and);
@@ -266,7 +267,7 @@ static void espacamento(void) {
   assert(txt_iniciar("deploy/app", 1)); // so TTF; sem janela ou contexto GL
   novcartao_teste_plataforma(NOV_OUTRAS);
   novcartao_abrir();
-  assert(novcartao_cenas() == 6);   // Desktop sees every platform's scenes.
+  assert(novcartao_cenas() == 7);   // Desktop sees every platform's scenes.
   float primeiraAltura = novcartao_teste_altura_item(0);
   assert(primeiraAltura >= 64);
   assert(txt_rasterizadas == 0);
