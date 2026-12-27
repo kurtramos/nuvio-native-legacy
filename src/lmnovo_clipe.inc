@@ -196,7 +196,7 @@ static float telaClipe(void) {
   GfxRect r = { 0, 0, LW, LH };
   char b[640], quem[200];
   const char *capa = capaDe(&curIt, b, sizeof b);
-  int junto = letraJunta() == 2, canta = clCanta && junto;
+  int junto = letraJunta() == 2, canta = clCanta && junto, grande = canta && !clControles();   // the large words and the buttons never share the screen
   float m = X(retr() ? 20 : cel() ? 34 : 56), y;
   if (!curTem) return telaToca();
   snprintf(estArte, sizeof estArte, "%s", capa);
@@ -208,10 +208,10 @@ static float telaClipe(void) {
     gfx_cor(r, 0, 0, 0, 0, 1); fotoVirada(clipeFoto(), (GfxRect){ (LW - w) * 0.5f, (LH - h) * 0.5f, w, h }, 0.0f, 16.0f / 9.0f);
   }
   ponteiro_alvo(0, 0, LW, LH, NULL, ptMostra, 0, fase);
-  if (canta) cantaJunto();
+  if (grande) cantaJunto();
   if (!clControles()) { it[nIt++] = (Item){ N_PLAY, 1, { LW * 0.5f - X(36), LH * 0.5f - X(36), X(72), X(72) } }; return LH; }
   { static const float P[4] = { 0, 0.22f, 0.62f, 1 }; static const unsigned V[4] = { 0x050608A8u, 0x05060814u, 0x05060880u, 0x050608F0u };
-    if (!canta) gfx_degrade(r, 0, 0, 4, P, V); else gfx_cor(r, 0, 0.02f, 0.024f, 0.032f, 0.45f); }
+    gfx_degrade(r, 0, 0, 4, P, V); }
   quemAgora(quem, sizeof quem);
   { float q = X(cel() ? 40 : 54), ty = X(retr() ? 50 : cel() ? 18 : 36), dir = LW - m, sh = cel() ? 40 : 46, sw = temDuas() ? interruptor(0, 0, sh, cel() ? 13.5f : 15, -1) : 0.0f, lim;
     if (!cel()) dir = fminf(dir, ilha_limite_dir(ty, ty + q, X(16), dir));
@@ -220,7 +220,7 @@ static float telaClipe(void) {
     foto(capa, (GfxRect){ m, ty, q, q }, 0.20f, 0);
     { TxtEstilo e = cabe(cel() ? 18 : 23, 13, 1, curIt.titulo, lim); float h1 = altE(e); TT(e, curIt.titulo, m + q + X(14), ty + (q - h1 - X(20)) * 0.5f, lim, CW, 1.0f, 0); TT(E(cel() ? 13 : 15, 0), quem, m + q + X(14), ty + (q - h1 - X(20)) * 0.5f + h1 + X(1), lim, CW, 0.78f, 0); } }
   if (cel()) {
-    float ya = LH - X(retr() ? 60 : 36), h = canta ? 0.0f : letras(0, 0, LW - m * 2.0f, retr() ? 22 : 24, 3, 1, 1), bx = LW - m;
+    float ya = LH - X(retr() ? 60 : 36), h = letras(0, 0, LW - m * 2.0f, retr() ? 22 : 24, 3, 1, 1), bx = LW - m;
     transporte(LW * 0.5f - X(170), (LH - X(72)) * 0.5f, X(340), 0);
     if (h > 0.0f) letras(LW * 0.5f, ya - X(34) - h, LW - m * 2.0f, retr() ? 22 : 24, 3, 1, 0);
     bx -= X(18); vidroBola(N_FECHA, bx, ya, 36, "aj_x"); bx -= X(18 + 10);
@@ -229,7 +229,7 @@ static float telaClipe(void) {
     return LH;
   }
   y = LH - X(104) - X(34);
-  if (!canta) { float h = letras(0, 0, LW - m * 2.0f, 38, 3, 1, 1); if (h > 0.0f) letras(LW * 0.5f, y - X(30) - h, LW - m * 2.0f, 38, 3, 1, 0); }
+  { float h = letras(0, 0, LW - m * 2.0f, 38, 3, 1, 1); if (h > 0.0f) letras(LW * 0.5f, y - X(30) - h, LW - m * 2.0f, 38, 3, 1, 0); }
   barra(m, y, LW - m * 2.0f);
   { float by = LH - X(26) - X(46), a = m, d = LW - m;
     int salva = lmus_salva(curIt.id);

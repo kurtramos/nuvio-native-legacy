@@ -457,7 +457,7 @@ static void ativar(int id) {
     case N_SW_V: lmus_versao_trocar(LMK_CLIPE); break;
     case N_CHEIA: clMexeu = agoraT; clCanta = 0; ir(T_CLIPE, NULL, NULL); break;
     case N_ENC: { LmusEncaixe x; if (lmus_encaixe(&x)) folhaAbrir(OV_ENCAIXE); break; }
-    case N_CANTA: clCanta = !clCanta; break;
+    case N_CANTA: clCanta = !clCanta; if (clCanta) clMexeu = agoraT - CL_FICA; break;   // the buttons leave at once and the large words come
     case N_FECHA: voltar(); break;
     case N_ARTISTA: { LmpFaixa f; faixaDe(&curIt, &f); irArtistaDe(&f, 1); break; }
     case L_TRAD: ajustes_lm_definir_traduzir(!ajustes_lm_traduzir()); break;

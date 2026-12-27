@@ -48,6 +48,11 @@ int main(int argc, char **argv) {
   CHECA(lmk_escolher(&p, LMK_CLIPE, "Night", "Ana", 200) == 2);
   CHECA(lmk_escolher(&p, LMK_CLIPE, "Night", "Bea", 200) < 0 && lmk_escolher(&p, LMK_CLIPE, "Day", "Ana", 200) < 0 && lmk_escolher(&p, LMK_CLIPE, "Night", "Ana", 300) < 0 && lmk_escolher(&p, LMK_CLIPE, "Night", "Ana", 60) == 2);
   lmp_liberar(&p);
+  // The music video wins over the lyric video, wherever they stand; alone, the lyric video does.
+  { static const char LV[] = "{\"c\":[" LIN("eeeeeeeeee1", "OMV", "Ana - Night (Official Lyric Video)", "Ana", "3:30") "," LIN("eeeeeeeeee2", "UGC", "Night", "Fan", "3:20") "," LIN("eeeeeeeeee3", "OMV", "Night", "Ana", "3:50") "]}";
+    static const char LS[] = "{\"c\":[" LIN("eeeeeeeeee1", "OMV", "Ana - Night (Official Lyric Video)", "Ana", "3:30") "]}";
+    CHECA(lmp_ler(LV, "?v:x", &p) && lmk_escolher(&p, LMK_CLIPE, "Night", "Ana", 200) == 2); lmp_liberar(&p);
+    CHECA(lmp_ler(LS, "?v:x", &p) && lmk_escolher(&p, LMK_CLIPE, "Night", "Ana", 200) == 0); lmp_liberar(&p); }
   // Three parts without music, two of them one over the other: 0-10, 100-115 and 110-120.
   { static const LtTrecho T[] = { { 110, 120, "music_offtopic" }, { 0, 10, "music_offtopic" }, { 50, 55, "sponsor" }, { 100, 115, "music_offtopic" } };
     CHECA(perto(lmk_fora(T, 4, 300), 30) && perto(lmk_fora(T, 4, 105), 15) && perto(lmk_fora(T, 4, 5), 5) && perto(lmk_fora(T, 0, 300), 0));

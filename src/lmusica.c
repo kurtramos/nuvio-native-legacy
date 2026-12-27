@@ -1222,6 +1222,10 @@ void lmus_passo(int naTela) {
   char erro[200] = "";
   timerVigiar();
   duracaoDoTocador();
+  // YouTube did not answer about the video: its song plays, instead of a wheel that turns for ever.
+  { static int g; static Uint32 desde;
+    if (g != gerRes) { g = gerRes; desde = SDL_GetTicks(); }
+    if (estado == LM_RESOLVENDO && tocaVersao == LMK_CLIPE && SDL_GetTicks() - desde > 25000u) { printf("[legacymusic] the video took too long\n"); fflush(stdout); if (!outraFonte(1)) falhou("video"); } }
   // O radio (ou a continuacao) da musica de um addon: primeiro o par dela no
   // YouTube Music, procurado em fundo.
   if ((radioPend && radioYt) || (contPend && contYt)) {

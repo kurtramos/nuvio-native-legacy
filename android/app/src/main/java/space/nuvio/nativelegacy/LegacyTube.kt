@@ -61,6 +61,7 @@ object LegacyTube {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)   // one stuck request held every video and song behind it (infoTrava)
             .build()
     }
 

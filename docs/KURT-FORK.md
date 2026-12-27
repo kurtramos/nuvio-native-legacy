@@ -484,11 +484,11 @@ What is a hit now, in a country or in the world. Mockups approved 2026-12-27 (pr
 YouTube Music often keeps two versions of one song: the album's song and the official music video. Mockups approved 2026-12-27 (private repo, `LegacyMusic Song and Video/`).
 
 - **What plays first** (`AJ_LM_VERSAO`, per profile, all three designs): Song (default), Official music video, or What I chose. With it: video quality (`AJ_LM_CLIPE_QUAL`, Automatic starts lower on a weak box), what happens when the player is left (`AJ_LM_CLIPE_SAIR`), video only on Wi-Fi (`AJ_LM_CLIPE_WIFI`, phones).
-- **Finding the pair** (`src/lmclipe.c`): YouTube Music says what an id is, not which goes with which, so the other one is looked for by title and artist. Not sure = no pair, and the Song | Video switch does not show. YouTube only; own files and servers have no switch.
+- **Finding the pair** (`src/lmclipe.c`): YouTube Music says what an id is, not which goes with which, so the other one is looked for by title and artist. The video is asked for with "official music video" added, because the plain words bring lyric videos and TV shows first; the plain words are tried when that finds nothing. A lyric video is taken only when there is nothing better. Not sure = no pair, and the Song | Video switch does not show. A video that does not open in 25 s gives way to the song (`lmus_passo`). YouTube only; own files and servers have no switch.
 - **Lyrics** (`lmus_letra_*` in `lmusica.h`, used by V1, V2 and V3; never ask `lmletra_*` with the id of the queue again): with the song, the lyrics of the song. With the video, its own captions when it has them; else the song's lyrics, moved past the parts without music that SponsorBlock lists. When the two do not line up the lyrics show without timing. Minus and plus are remembered for the song and for the video apart.
 - **V3 screens:** the switch, the video in every player style, the old television style (`LMV_TELE`, `deploy/app/art/lm/tele.webp`), full screen with Sing along (`T_CLIPE`), "What plays first" and "Lyrics that fit" (`src/lmnovo_clipe.inc`, `src/lmnovo_versao.inc`). V1 and V2 have the setting and the lyrics, not the switch.
 - The picture sits under the page: `lmus_clipe_imagem()` says when to cut the hole. The screensaver waits while a video is being watched.
-- Tests: `tests/lmclipe.sh`, `tests/lmusica_fontes.sh`, `tests/lmletra.sh`. Not yet tried on a device.
+- Tests: `tests/lmclipe.sh`, `tests/lmusica_fontes.sh`, `tests/lmletra.sh`. Tried on a Globe box with 2.1.0.181 (all three designs); not on a phone. The last fixes (search words, the 25 s limit, large Sing along words only with the buttons hidden) came after that build.
 
 ## Sounds when moving (branch `merge/2.1`)
 

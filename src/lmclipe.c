@@ -24,6 +24,12 @@ int lmk_tipo_ler(const char *json, const char *id) {
   if (!js_texto(p, f, "videoId", v, sizeof v) || strcmp(v, id)) return LMK_NAO_SEI;
   return js_texto(p, f, "musicVideoType", s, sizeof s) ? lmk_tipo_nome(s) : LMK_NAO_SEI;
 }
+// Words over a still picture: the label calls it official too, but it is not the music video.
+static int soLetreiro(const char *t) {
+  static const char *const P[] = { "lyric", "visualizer", "visualiser", "official audio", NULL };
+  for (; *t; t++) for (int i = 0; P[i]; i++) { size_t k = 0; while (P[i][k] && (t[k] | 32) == P[i][k]) k++; if (!P[i][k]) return 1; }
+  return 0;
+}
 int lmk_escolher(const void *pag, int quer, const char *titulo, const char *artista, long dur) {
   const LmpPagina *p = pag;
   int m = -1, mn = 0;
@@ -35,7 +41,9 @@ int lmk_escolher(const void *pag, int quer, const char *titulo, const char *arti
     // The video may tell a story around the song, or leave a verse out; not more than that.
     if (dur > 0 && (clipe < musica - 40 || clipe > musica + 600)) continue;
     n = lma_casar(titulo, artista, d, f->it.titulo, f->it.canal, d) - i;   // the lengths were judged above
-    if (n >= 55 && n > mn) { mn = n; m = i; }
+    if (n < 55) continue;
+    if (quer == LMK_CLIPE && soLetreiro(f->it.titulo)) n -= 40;   // only when there is nothing better
+    if (m < 0 || n > mn) { mn = n; m = i; }
   }
   return m;
 }
@@ -126,13 +134,13 @@ static void versaoDe(const LtItem *it, LmkVersao *v) {
   snprintf(v->canal, sizeof v->canal, "%s", it->canal); snprintf(v->capa, sizeof v->capa, "%.399s", it->capa);
   v->dur = it->duracao;
 }
-static int procurar(int quer, const char *titulo, const char *artista, long dur, LmkVersao *v) {   // 0 = no answer
-  char q[300], id[310], m[16], c[900], *j;
+static int procurarCom(int quer, const char *mais, const char *titulo, const char *artista, long dur, LmkVersao *v) {   // 0 = no answer
+  char q[300], id[340], m[16], c[900], *j;
   LmpPagina p;
   int st = 0, k;
   lma_consulta(titulo, artista, q, sizeof q);
   if (!q[0]) return 1;
-  snprintf(id, sizeof id, "?%c:%s", quer == LMK_CLIPE ? 'v' : 's', q);
+  snprintf(id, sizeof id, "?%c:%s%s", quer == LMK_CLIPE ? 'v' : 's', q, mais);
   if (!lmp_corpo(id, "", m, sizeof m, c, sizeof c)) return 1;
   j = pedir(m, c, &st);
   if (st == 200 && j && lmp_ler(j, id, &p)) {
@@ -142,6 +150,13 @@ static int procurar(int quer, const char *titulo, const char *artista, long dur,
   }
   free(j);
   return st == 200;
+}
+// The plain words bring the lyric video, the audio over a picture or a TV show first; asked for by
+// name, the music video comes first. A few songs only answer to the plain words.
+static int procurar(int quer, const char *titulo, const char *artista, long dur, LmkVersao *v) {
+  if (quer != LMK_CLIPE) return procurarCom(quer, "", titulo, artista, dur, v);
+  if (!procurarCom(quer, " official music video", titulo, artista, dur, v)) return 0;
+  return v->id[0] ? 1 : procurarCom(quer, "", titulo, artista, dur, v);
 }
 static Ent *achar(const char *id) { for (int i = 0; i < N_PAR; i++) if (ents[i].est && !strcmp(ents[i].id, id)) return &ents[i]; return NULL; }
 static Ent *lugar(const char *id) {
