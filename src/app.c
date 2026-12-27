@@ -1507,6 +1507,8 @@ static int sidebar_permitida(void) {
 static int ltPaginaNaTela(void);
 // No toque, a pagina do video do LegacyTube usa a tela inteira, como a pagina do
 // titulo: a rail fixa nao aparece nela, e a barra abre por cima (puxar da borda).
+// The official video of a song fills the screen (LegacyMusic V3): no fixed menu over it.
+static int lmVideoCheio(void) { return tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA && ajustes_lm_design() == 2 ? lmnovo_ui_tela_cheia() : 0; }
 static int ltPaginaSemRail(void) { return layout_modo_mobile() && ltPaginaNaTela(); }
 #ifdef NV_TOUCH_UI
 static int sidebarToquePode(void) {
@@ -15327,7 +15329,7 @@ static void desenharAtrasDoPainel(void *ctx) {
   // (menu_sobre), ate recolher; a rail fixa nao aparece na pagina.
   // A pagina do video do LegacyTube, no toque, segue a mesma regra.
   if (menu_visivel() && sidebar_permitida() && (layout_desktop_ativo() || !detail_aberto() || menu_sobre()) &&
-      (!ltPaginaSemRail() || menu_sobre() || menu_aberto())) {
+      ((!ltPaginaSemRail() && !lmVideoCheio()) || menu_sobre() || menu_aberto())) {
     // Layout Dinamica: a pilula da barra fica no canto das telas do menu, no
     // lugar do titulo delas (que nao e desenhado: menu_pilula_titulo). Na
     // home some com a pagina rolada. Telas fora do menu (Addons, Social,
@@ -16036,7 +16038,7 @@ static void desenharQuadro(Uint32 agora) {
     int some = sobGuia || spainel_visivel() || atualizacao_cobre_ilha() || novidades20_visivel() ||
                (detail_aberto() && detail_cobre_ilha()) || home_cobre_ilha() || g5ui_cobre_ilha() ||
                ctx_cobre_ilha() || juntosui_cobre_ilha() || travaui_cobre_ilha();
-    int funde = (tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA && ajustes_lm_design() == 2 && lmnovo_ui_tela_cheia() == 2) ||   // the official video alone
+    int funde = lmVideoCheio() == 2 ||   // the official video alone
                 salaui_aberta() || companionui_busca_folha() || farolvozui_ativo() || farolconsentui_visivel() ||
                 farolenvioui_ativo() || farolgostoui_aberto() || (tela == TELA_DIARIO && diarioui_cobre_ilha()) ||
                 (layout_tv_ativo() && ((ctx_aberto() && !relogioSobVeu()) || teclado_aberto() || avisos_aberto() ||

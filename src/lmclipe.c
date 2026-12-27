@@ -152,14 +152,14 @@ static Ent *lugar(const char *id) {
   return e;
 }
 void lmk_par_agora(const LtItem *it, int querM, int querC, LmkPar *o) {
-  int tem = 0, mudo = 0, de;
+  int tem = 0, mudo = 0, de, tipoAntes;
   Ent *e;
   memset(o, 0, sizeof *o);
   if (!it->id[0] || !strncmp(it->id, "loc:", 4) || !strncmp(it->id, "sub:", 4)) return;
   pthread_mutex_lock(&trava);
   if ((e = achar(it->id))) { *o = e->p; tem = e->tem; e->uso = ++uso; }
   pthread_mutex_unlock(&trava);
-  de = tem;
+  de = tem; tipoAntes = o->tipo;
   if (eYt(it->id)) {
     if (!o->tipo) o->tipo = tipoDe(it, &mudo);
     // Only the first time: later the queue may already show the names of the other one.
@@ -171,7 +171,7 @@ void lmk_par_agora(const LtItem *it, int querM, int querC, LmkPar *o) {
   if (!eYt(it->id)) querM = 0;
   if (querM && !(tem & 1)) { if (procurar(LMK_MUSICA, it->titulo, it->canal, it->duracao, &o->musica)) tem |= 1; else mudo = 1; }
   if (querC && !(tem & 2)) { if (procurar(LMK_CLIPE, it->titulo, it->canal, it->duracao, &o->clipe)) tem |= 2; else mudo = 1; }
-  if (tem == de && !mudo && e) return;
+  if (tem == de && !mudo && e && (o->tipo == tipoAntes || !eYt(it->id))) return;   // a kind just learnt is kept too, or it would be asked for ever
   pthread_mutex_lock(&trava);
   if ((e = lugar(it->id))) { int era = e->est; e->p = *o; e->tem |= tem; e->em = SDL_GetTicks(); e->uso = ++uso; e->est = mudo ? 3 : era == 1 ? 1 : 2; }
   pthread_mutex_unlock(&trava);

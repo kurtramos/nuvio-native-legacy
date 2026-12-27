@@ -629,8 +629,8 @@ void lms_offsets_ler(const char *texto, LmsOffsets *o) {
       char *endp = NULL;
       long ms = strtol(tab + 1, &endp, 10);
       if (endp && endp > tab + 1 && endp <= fim) {
-        if (ms < -5000) ms = -5000;
-        if (ms > 5000) ms = 5000;
+        if (ms < -9900) ms = -9900;
+        if (ms > 9900) ms = 9900;
         memcpy(o->v[o->n].id, p, idLen);
         o->v[o->n].id[idLen] = 0;
         o->v[o->n].ms = (int)ms;
@@ -662,8 +662,8 @@ int lms_offsets_obter(const LmsOffsets *o, const char *id) {
 
 void lms_offsets_definir(LmsOffsets *o, const char *id, int ms) {
   if (!o || !id || !id[0]) return;
-  if (ms < -5000) ms = -5000;
-  if (ms > 5000) ms = 5000;
+  if (ms < -9900) ms = -9900;
+  if (ms > 9900) ms = 9900;
   for (int i = 0; i < o->n; i++) {
     if (!strcmp(o->v[i].id, id)) { o->v[i].ms = ms; return; }
   }

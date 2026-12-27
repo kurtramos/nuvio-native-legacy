@@ -157,6 +157,7 @@ static void *fioLetra(void *a) {
   return NULL;
 }
 
+static void tradEsquecer(const char *id);
 // A entrada de `id` (com o que o fio deixou ja aplicado), ou NULL. Com a trava.
 static Entrada *achar(const char *id) {
   for (int i = 0; i < LML_CACHE; i++) {
@@ -165,6 +166,7 @@ static Entrada *achar(const char *id) {
     if (e->chegouEstado) {
       lmletra_liberar(&e->letra);
       e->letra = e->chegou;
+      tradEsquecer(e->id);   // other words: the old meanings go by line number and would sit under the wrong ones
       memset(&e->chegou, 0, sizeof e->chegou);
       e->estado = e->chegouEstado; e->pula = e->chegouPula;
       e->chegouEstado = 0;
@@ -297,6 +299,13 @@ static void tradLiberar(TradEntrada *e) {
   free(e->off); free(e->texto); free(e->chegouOff); free(e->chegouTexto);
   e->off = e->chegouOff = NULL; e->texto = e->chegouTexto = NULL;
   e->n = e->chegouN = 0; e->chegouEstado = 0;
+}
+static void tradEsquecer(const char *id) {   // with the lock
+  for (int i = 0; i < LML_CACHE; i++) {
+    TradEntrada *e = &tradCache[i];
+    if (!e->id[0] || strncmp(e->id, id, sizeof e->id - 1)) continue;
+    tradLiberar(e); e->id[0] = 0; e->estado = TR_NADA; e->ger = ++tradGeracao;
+  }
 }
 
 static TradEntrada *tradAchar(const char *id, const char *tl) {

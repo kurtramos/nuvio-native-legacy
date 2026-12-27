@@ -1213,11 +1213,11 @@ static void letraAtualizar(float dt, Uint32 agora) {
   if (!letraAberta || !lmus_atual(&cur)) return;
   npLayout(&L);
   w = L.painel.w - 40.0f;
+  lmus_letra_pedir();   // of what plays, the song or its video; none of the song before while the next one opens
   if (strcmp(letraDe, lmus_letra_id())) {
     snprintf(letraDe, sizeof letraDe, "%s", lmus_letra_id());
     letraCursor = -1; letraTopo = 0; letraRol = 0.0f; letraPos = -1.0f; letraMedida = NULL; letraLivreAte = 0;
   }
-  if (lmus_estado() == LM_TOCANDO || lmus_estado() == LM_PAUSADO) lmus_letra_pedir();   // of what plays: the song or its video
   if (!(l = lmletra_de(lmus_letra_id()))) { letraMedida = NULL; return; }
   if (letraMedida != l || letraEstMedido != est || fabsf(letraWMedida - w) > 0.5f) {
     float y = 0.0f, lead = letraLead();

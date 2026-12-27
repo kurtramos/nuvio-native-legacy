@@ -167,7 +167,7 @@ static float interruptor(float x, float y, float h, float px, int al) {   // al 
 
 // --- the whole screen --------------------------------------------------------------------------------
 #define CL_FICA 5000u   // the buttons go away by themselves
-static int clControles(void) { return ov || !lmus_clipe_imagem() || lmus_estado() != LM_TOCANDO || agoraT - clMexeu < CL_FICA; }
+static int clControles(void) { return ov || !lmus_clipe_imagem() || lmus_estado() != LM_TOCANDO || (Sint32)(agoraT - clMexeu) < (Sint32)CL_FICA;   /* a key of this very frame is newer than agoraT */ }
 static void ptMostra(int i, int f) { (void)i; if (f != fase) return; clMexeu = clControles() ? agoraT - CL_FICA : agoraT; }
 static void cantaJunto(void) {   // "Sing along": the line in large letters, the one before and the one after
   const LmLetra *l = lmletra_de(lmus_letra_id());

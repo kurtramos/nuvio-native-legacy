@@ -189,7 +189,7 @@ static void montarMenu(void) {
       M(M_ALEA, "aj_shuffle", i18n("Aleatório"), lmus_aleatorio() ? i18n("Ligado") : i18n("Desligado"), lmus_aleatorio());
       M(M_CONT, "lms_infinity", i18n("Reprodução automática"), ajustes_lm_radio_fim() ? i18n("Ligado") : i18n("Desligado"), ajustes_lm_radio_fim());
       if (legacytube_disponivel()) M(M_PRIMEIRO, "aj_clapperboard", i18n("O que toca primeiro"), vsNome(ajustes_lm_versao()), 0);
-      if (lmus_versao() == LMK_CLIPE && lmus_estado() != LM_RESOLVENDO) M(M_ENC, "aj_quote", i18n("Letra que encaixa"), lmus_letra_ajuste() ? i18n("Ajustada") : NULL, 0);
+      { LmusEncaixe x; if (lmus_encaixe(&x)) M(M_ENC, "aj_quote", i18n("Letra que encaixa"), lmus_letra_ajuste() ? i18n("Ajustada") : NULL, 0); }
       M(M_ESTILO, "aj_layout-template", i18n("Estilo do player"), estNome(lmvisual_estilo()), 0);
       M(M_MOSTRA, "aj_list-checks", i18n("O que mostrar"), NULL, 0);
       M(M_GIRA, "aj_rotate-cw", i18n("Girar o player"), cel() ? lmvisual()->cel == LMV_CEL_PE ? i18n("Em pé") : lmvisual()->cel == LMV_CEL_DEITADO ? i18n("Deitado") : i18n("Automático") : NULL, 0);
@@ -456,7 +456,7 @@ static void ativar(int id) {
     case N_SW_M: lmus_versao_trocar(LMK_MUSICA); break;
     case N_SW_V: lmus_versao_trocar(LMK_CLIPE); break;
     case N_CHEIA: clMexeu = agoraT; clCanta = 0; ir(T_CLIPE, NULL, NULL); break;
-    case N_ENC: folhaAbrir(OV_ENCAIXE); break;
+    case N_ENC: { LmusEncaixe x; if (lmus_encaixe(&x)) folhaAbrir(OV_ENCAIXE); break; }
     case N_CANTA: clCanta = !clCanta; break;
     case N_FECHA: voltar(); break;
     case N_ARTISTA: { LmpFaixa f; faixaDe(&curIt, &f); irArtistaDe(&f, 1); break; }
@@ -640,7 +640,7 @@ void lmnovo_ui_evento(const SDL_Event *e) {
     else if (k == SDLK_RIGHT) navegar(1, 0);
     else return;
     if (foco != f0) { focarFoco = 1; if (confirma) { confirma = 0; } }
-    else if (!ov && k == SDLK_LEFT) sair_ = 1; }   // the edge: the app's own menu
+    else if (!ov && k == SDLK_LEFT && tl.t != T_CLIPE) sair_ = 1; }   // the edge: the app's own menu
 }
 
 // --- the frame ---------------------------------------------------------------------------------------------------
@@ -721,7 +721,7 @@ void lmnovo_ui_atualizar(float dt, Uint32 agora) {
     if (r || (perm == 0 && p == 1)) lmstudio_lib_escanear_local(1);
     perm = p;
   }
-  if (tl.t == T_CLIPE && (!curTem || lmus_versao() != LMK_CLIPE)) { if (ehFolha()) folhaFechar(); else if (ov) menuFechar(); voltar(); }   // the song again: its own page
+  if (tl.t == T_CLIPE && (!curTem || (lmus_versao() != LMK_CLIPE && (lmus_estado() != LM_RESOLVENDO || lmus_pos() > 0.5)))) { if (ehFolha()) folhaFechar(); else if (ov) menuFechar(); voltar(); }   // the song again: its own page
   if (curTem && (tl.t == T_TOCA || tl.t == T_LETRA || tl.t == T_CLIPE)) {
     lmus_letra_pedir();
     if (ajustes_lm_traduzir() || lmvisual_segunda() == LMV_2A_SENTIDO) lmletra_traduzir_pedir(lmus_letra_id(), tlIdioma());

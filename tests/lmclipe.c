@@ -8,7 +8,8 @@
 #include <math.h>
 #include <time.h>
 #include <SDL2/SDL.h>
-Uint32 SDL_GetTicks(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (Uint32)(t.tv_sec * 1000 + t.tv_nsec / 1000000); }
+static Uint32 adianta; static int calado;
+Uint32 SDL_GetTicks(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return adianta + (Uint32)(t.tv_sec * 1000 + t.tv_nsec / 1000000); }
 void SDL_Delay(Uint32 ms) { struct timespec t = { ms / 1000, (long)(ms % 1000) * 1000000L }; nanosleep(&t, NULL); }
 static int falhas, pedidos;
 #define CHECA(x) do { if (!(x)) { printf("FAILED line %d: %s\n", __LINE__, #x); falhas++; } } while (0)
@@ -17,7 +18,7 @@ void legacytube_acao_pais(const char *a, int m, char *d, size_t n) { (void)m; sn
 static const char VIDEOS[] = "{\"c\":[" LIN("aaaaaaaaaa1", "UGC", "Night (lyrics)", "Fan", "3:20") "," LIN("aaaaaaaaaa2", "OMV", "Night (Live)", "Ana", "3:22") "," LIN("aaaaaaaaaa3", "OMV", "Ana - Night (Official Music Video)", "Ana", "3:50") "]}";
 static const char SONGS[] = "{\"c\":[" LIN("bbbbbbbbbb1", "ATV", "Night (Remix)", "Ana", "3:20") "," LIN("bbbbbbbbbb2", "ATV", "Night", "Bea", "3:20") "," LIN("bbbbbbbbbb3", "ATV", "Night", "Ana", "3:20") "]}";
 static const char SEGUE[] = "{\"x\":{\"playlistPanelVideoRenderer\":{\"n\":{\"musicVideoType\":\"MUSIC_VIDEO_TYPE_OMV\"},\"videoId\":\"cccccccccc1\"}}}";
-char *rede_postar_st(const char *u, int s, const char *const *c, const char *b, int *st) {
+char *rede_postar_st(const char *u, int s, const char *const *c, const char *b, int *st) { if (calado) { *st = 0; return NULL; }
   (void)s; (void)c; pedidos++;
   *st = 200;
   if (strstr(u, "/next")) return strdup(strstr(b, "cccccccccc1") ? SEGUE : "{}");
@@ -63,6 +64,12 @@ int main(int argc, char **argv) {
   { int r = 0; for (int i = 0; i < 400 && !(r = lmk_par(&it, &o)); i++) SDL_Delay(5); CHECA(r == 1 && o.tipo == LMK_MUSICA && !strcmp(o.clipe.id, "aaaaaaaaaa3") && !strcmp(o.musica.id, "bbbbbbbbbb3") && pedidos == 3); }
   strcpy(it.id, "adn:12"); lmk_par_agora(&it, 1, 1, &o); CHECA(!o.musica.id[0] && !strcmp(o.clipe.id, "aaaaaaaaaa3") && pedidos == 4);
   strcpy(it.id, "aaaaaaaaaa1"); lmk_par_agora(&it, 1, 1, &o); CHECA(o.tipo == LMK_OUTRO && !o.musica.id[0] && !o.clipe.id[0] && pedidos == 4);
+  // No answer at first, and later it turns out to be somebody's own upload: it must end, not ask for ever.
+  { int r = 0, de;
+    strcpy(it.id, "ddddddddddd"); calado = 1; lmk_par_agora(&it, 1, 1, &o); CHECA(!o.tipo && lmk_par(&it, &o) == -1);
+    calado = 0; adianta = 31000; lmk_saber("ddddddddddd", LMK_OUTRO); de = pedidos;
+    for (int i = 0; i < 100 && !(r = lmk_par(&it, &o)); i++) SDL_Delay(5);
+    CHECA(r == 1 && o.tipo == LMK_OUTRO && pedidos == de); }
   strcpy(it.id, "loc:1"); CHECA(lmk_par(&it, &o) == -1);
   printf(falhas ? "%d failure(s)\n" : "lmclipe: ok\n", falhas);
   return falhas != 0;

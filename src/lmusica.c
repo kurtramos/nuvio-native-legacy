@@ -517,7 +517,7 @@ static void resolverAtual(void) {
   if (ci < 0) { estado = LM_PARADO; return; }
   if (querDela && strcmp(querId, fila[ci].id)) querDela = 0;   // the switch was for the song before
   memset(&tocaPar, 0, sizeof tocaPar); parSabido = 0;
-  tocaVersao = querDe(fila[ci].id) == LMK_CLIPE ? LMK_CLIPE : LMK_MUSICA;
+  { int q = querDe(fila[ci].id); if (q == LMK_NAO_SEI) q = lmk_tipo_sabido(fila[ci].id); tocaVersao = q == LMK_CLIPE ? LMK_CLIPE : LMK_MUSICA; }
   // O historico guarda a de um addon sem a capa (e do addon): a do mapa, so na memoria.
   if (!fila[ci].capa[0] && lmaddon_eh(fila[ci].id)) lmaddon_capa(fila[ci].id, fila[ci].capa, sizeof fila[ci].capa);
   if (contAviso >= 0 && pos >= contAviso) {
@@ -651,8 +651,13 @@ static int letraModo(LtItem *o) {
 }
 static char letraId[64]; static int letraM = -1;
 void lmus_letra_pedir(void) {
+  static char de[64]; static int deV;
   LtItem it;
-  letraM = letraModo(&it);
+  int ci = atualIdx(), m = letraModo(&it);
+  // Looking for the pair again after no answer: the words on the screen stay.
+  if (m < 0 && letraM >= 0 && ci >= 0 && estado != LM_RESOLVENDO && deV == tocaVersao && !strcmp(de, fila[ci].id)) return;
+  if (m >= 0 && ci >= 0) { snprintf(de, sizeof de, "%s", fila[ci].id); deV = tocaVersao; }
+  letraM = m;
   if (letraM < 0) { letraId[0] = 0; return; }
   snprintf(letraId, sizeof letraId, "%s", it.id);
   if (estado == LM_RESOLVENDO && !it.duracao) return;
@@ -660,7 +665,7 @@ void lmus_letra_pedir(void) {
   else lmletra_pedir_desta(it.id, it.titulo, it.canal, (double)it.duracao);
 }
 const char *lmus_letra_id(void) { return letraId; }
-static const char *ajusteId(void) { int ci = atualIdx(); return tocaVersao == LMK_CLIPE && tocaPar.clipe.id[0] ? tocaPar.clipe.id : ci >= 0 ? fila[ci].id : ""; }
+static const char *ajusteId(void) { int ci = atualIdx(); if (tocaVersao != LMK_CLIPE && tocaPar.tipo == LMK_CLIPE && tocaPar.musica.id[0]) return tocaPar.musica.id; return tocaVersao == LMK_CLIPE && tocaPar.clipe.id[0] ? tocaPar.clipe.id : ci >= 0 ? fila[ci].id : ""; }
 int lmus_letra_ajuste(void) { return lmstudio_lib_offset_obter(ajusteId()); }
 void lmus_letra_ajustar(int ms) { lmstudio_lib_offset_definir(ajusteId(), ms > 9900 ? 9900 : ms < -9900 ? -9900 : ms); }
 int lmus_letra_ms(void) {
@@ -1175,6 +1180,7 @@ static void duracaoDoTocador(void) {
   int ci = atualIdx();
   const char *u;
   double d;
+  if (tocaVersao == LMK_CLIPE) return;   // the length of the video is not the length of the song
   if (ci < 0 || fila[ci].duracao > 0 || !urlAtual[0] || (estado != LM_TOCANDO && estado != LM_PAUSADO) || !lmaddon_eh(fila[ci].id)) return;
   if (!(u = video_url_atual()) || strcmp(u, urlAtual)) return;
   if ((d = video_duracao()) >= 1.0) fila[ci].duracao = (long)(d + 0.5);
@@ -1286,11 +1292,14 @@ void lmus_passo(int naTela) {
     if (trailer_aberto()) trailer_fechar();
     if (video_ativo()) video_parar();
     tocaVersao = res.versao;
-    if (res.par.tipo) tocaPar = res.par;
+    if (res.par.tipo && !parSabido) tocaPar = res.par;
     nClT = 0; clDur = 0.0; semImagem = 0; imagemEm = 0;
     if (tocaVersao == LMK_CLIPE) {   // its own places: they turn a place of the song into one of the video
       memcpy(clT, res.tr, sizeof clT); nClT = res.nTr; clDur = (double)res.dur;
       if (voltarSeg > 0.5) { voltarSeg = lmk_para_clipe(clT, nClT, voltarSeg); if (clDur > 8.0 && voltarSeg > clDur - 4.0) voltarSeg = clDur - 4.0; }
+    } else {   // from a longer video: never past the end of the song, which would skip it
+      double fim = res.dur > 0 ? (double)res.dur : (double)tocaPar.musica.dur;
+      if (fim > 8.0 && voltarSeg > fim - 4.0) voltarSeg = voltarSeg > fim + 10.0 ? 0.0 : fim - 4.0;
     }
     snprintf(cab, sizeof cab, "User-Agent: %s", res.ua);
     video_definir_cabecalhos(res.ua[0] ? cab : "");
@@ -1312,6 +1321,7 @@ void lmus_passo(int naTela) {
 #ifdef NV_ANDROID
       video_definir_recorte_tempo("", 0.0, 0.0);
 #endif
+      if (tocaVersao == LMK_CLIPE) voltarSeg = lmk_para_musica(clT, nClT, voltarSeg);   // a place in the song again
       if (outraFonte(1)) return;
       falhou("video_tocar"); return;
     }
