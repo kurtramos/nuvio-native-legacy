@@ -490,6 +490,11 @@ YouTube Music often keeps two versions of one song: the album's song and the off
 - The picture sits under the page: `lmus_clipe_imagem()` says when to cut the hole. The screensaver waits while a video is being watched.
 - Tests: `tests/lmclipe.sh`, `tests/lmusica_fontes.sh`, `tests/lmletra.sh`. Tried on a Globe box with 2.1.0.181 (all three designs); not on a phone. The last fixes (search words, the 25 s limit, large Sing along words only with the buttons hidden) came after that build.
 
+## Blue key, letter S and icons during a trailer (branch `merge/2.1`)
+
+- Android's blue key and Bookmark reach the core as `SDLK_AC_BOOKMARKS` and `remapCanal` (`src/main.c`) makes them the blue key. A real S stays a letter while a keyboard, the Spotlight or the search page is open (`letraS`, `src/app.c`). Test: `tests/tecla_menu.sh`.
+- Under memory pressure the picture limit is what the screen already uses, so nothing new could go in and a page's icons stayed blank until the trailer ended. Icons now have 3 MB of their own (`NV_TEX_ICONES_FOLGA`, `src/tex_cache.c`).
+
 ## Sounds when moving (branch `merge/2.1`)
 
 Settings > Legacy+ > Remote control (also in This TV): "Sounds when moving" (Off by default, ten sounds) and their own volume, both for this device only. Android only. `src/somnav.c` makes the nine own sounds from numbers (no files), `SomNavegar.kt` plays them without the audio focus; "System sound" is Android's own. One sound for each arrow press, also at an edge where nothing moves; quiet while the player is open. Test: `tests/somnav.sh`.

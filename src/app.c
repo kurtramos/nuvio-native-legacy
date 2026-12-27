@@ -7710,7 +7710,13 @@ int app_na_home(void) {
 // Nunca sobre o player, o guia, Ajustes ou diagnosticos, e nunca com uma
 // folha/menu do cartaz por cima: elas tem a tecla. A tecla "S" de teclado de
 // Mac nao vale com um campo de texto ativo (e a letra, nao a AZUL).
+// The letter S of a real keyboard while something is being typed: text, not the blue key.
+static int letraS(const SDL_Event *e) {
+  return e->key.keysym.sym == SDLK_s && e->key.keysym.scancode == SDL_SCANCODE_S &&
+         (teclado_aberto() || spot_aberto() || (tela == TELA_BUSCA && !detail_aberto() && !player_visivel()));
+}
 static int azulPodeAbrirSalvos(const SDL_Event *e) {
+  if (letraS(e)) return 0;
   if (player_aberto() || player_mini_ativo() || menu_aberto() || ctx_aberto() ||
       faixas_aberta() || episodios_aberto() || stream_folha_aberta() ||
       guia_overlay_aberta() || pessoas_aberto() || recomenda_aberta() || recenviar_aberto() ||
@@ -8475,7 +8481,7 @@ void app_evento(const SDL_Event *e) {
       (e->key.keysym.sym == SDLK_PAGEUP || e->key.keysym.sym == SDLK_PAGEDOWN)) { rotasui_evento(e); return; }
   // Na busca de pessoa em primeiro plano, S e texto. AZUL e CH+ continuam atalhos.
   if (layout_tv_ativo() && e->type == SDL_KEYDOWN && !e->key.repeat &&
-      ((e->key.keysym.sym == SDLK_s &&
+      ((e->key.keysym.sym == SDLK_s && !letraS(e) &&
         !(conquistas_editando_pessoa() && !trilhas_aberta() &&
           (emblemaDaTrilha || (!detail_aberto() && !desc_titulo_buscando() && !player_visivel())))) ||
        e->key.keysym.sym == SDLK_PAGEUP ||

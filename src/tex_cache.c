@@ -5309,6 +5309,9 @@ static void medirEnvio(int classe, Uint64 inicio) {
 // orcamento de tempo (NV_TEX_UPLOAD_BUDGET_MS) continua mandando: 24 envios de
 // 48x48 sao ~220 KB, menos que um cartaz.
 #define NV_TEX_ICONES_QUADRO 24
+// Under pressure the limit is what the screen already uses (limiteBytes): full by definition, and
+// the icons of a page that had just opened waited until the trailer or the film ended.
+#define NV_TEX_ICONES_FOLGA (3L * 1024L * 1024L)
 static void uplAbortar(void) {
   if (uplTex) glDeleteTextures(1, &uplTex);
   uplTex = 0; uplIdx = -1; uplSup = NULL; uplY = 0; uplNiveis = 0;
@@ -5461,7 +5464,7 @@ int tex_bombear(int max_por_quadro) {
       // The previous texture remains live until publication; charge both.
       // Publication releases the old texture only after allocating the new one.
       // Charge both on every platform, including promotions.
-      long lim = limiteBytes();
+      long lim = limiteBytes() + (ehIcone ? NV_TEX_ICONES_FOLGA : 0);
       if (!c3Ativo || pressaoAtiva() || pressaoPlay < 100) texPoolLimpar();
       int poolIdx = c3Ativo ? texPoolAchar(s->w, s->h, comMip) : -1;
       long delta = poolIdx >= 0 ? 0 : extra;

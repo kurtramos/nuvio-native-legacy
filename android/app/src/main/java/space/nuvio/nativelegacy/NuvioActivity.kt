@@ -1717,7 +1717,8 @@ class NuvioActivity : SDLActivity() {
             KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> KeyEvent.KEYCODE_DPAD_LEFT
             // Guide/Menu open the full TV guide, including during live playback.
             KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_MENU -> KeyEvent.KEYCODE_F10
-            KeyEvent.KEYCODE_PROG_BLUE, KeyEvent.KEYCODE_BOOKMARK -> KeyEvent.KEYCODE_S
+            // Not KEYCODE_S: main.c must tell the blue key from the letter typed on a keyboard.
+            KeyEvent.KEYCODE_PROG_BLUE, KeyEvent.KEYCODE_BOOKMARK -> KeyEvent.KEYCODE_BOOKMARK
             // Info reaches the playback panel; red/green retain diagnostics.
             KeyEvent.KEYCODE_INFO -> KeyEvent.KEYCODE_I
             KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_PROG_GREEN -> KeyEvent.KEYCODE_F9

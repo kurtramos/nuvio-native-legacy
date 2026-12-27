@@ -30,6 +30,10 @@ regra = app[i:app.index('{', i)]
 for precisa in ('!player_aberto()', '!player_mini_video_ativo()'):
     if precisa not in regra: ruins += 1; print('FALHA: app.c, F10 abre o guia sem olhar ' + precisa)
 if app.index('if (mv_aberto()) { mv_evento(e); return; }') > i: ruins += 1; print('FALHA: app.c, o guia passa na frente da multivisao')
+# The blue key must not arrive as the letter S: typing "s" in a search box opened Sense.
+assert not re.search(r'-> KeyEvent\.KEYCODE_S\b', kt) and 'KEYCODE_BOOKMARK -> KeyEvent.KEYCODE_BOOKMARK' in kt, 'the blue key arrives as a letter'
+main = (Path(sys.argv[1]) / 'main.c').read_text(encoding='utf-8')
+assert re.search(r'SDLK_AC_BOOKMARKS\) \{\s*e->key\.keysym\.sym = SDLK_s; e->key\.keysym\.scancode = \(SDL_Scancode\)NV_SCANCODE_BLUE', main), 'main.c no longer makes Bookmark the blue key'
 assert lidos >= 6, 'poucas leituras da tecla Menu: %d' % lidos
 if ruins: sys.exit(1)
 print('tecla_menu: ok (%d leituras)' % lidos)

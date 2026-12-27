@@ -348,6 +348,10 @@ static void protetorFocoPerdido(void) {
 // entra, 0 sai). No .tpk o SDL e o 2.30.9 de verdade e nao mexe nele.
 static void remapCanal(SDL_Event *e) {
 #ifdef NV_ANDROID
+  // BLUE (and Bookmark) comes from NuvioActivity as Bookmark; the letter S stays a letter.
+  if ((e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) && e->key.keysym.sym == SDLK_AC_BOOKMARKS) {
+    e->key.keysym.sym = SDLK_s; e->key.keysym.scancode = (SDL_Scancode)NV_SCANCODE_BLUE;
+  }
   // STOP: with music playing outside the player it stops the music (app.c and the LegacyMusic
   // pages). Everywhere else it is Back, as always. Down and up are the same key for the app.
   if ((e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) && e->key.keysym.sym == SDLK_AUDIOSTOP) {
