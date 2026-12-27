@@ -244,7 +244,9 @@ Branch `feat/dvr` (from `test/combined`), 2026-12-22. iqui27 is building a DVR f
 
 ## Music add-ons
 
-Branch `feat/music-addons`, first in the test build of 2026-12-25. Logic-tested only: not seen on a screen yet. Mockups: private repo.
+Branch `feat/music-addons`, first in the test build of 2026-12-25. Seen on the Globe box on 2026-12-28 (build 2.1.0.183): add by link, check, search group, remove, and a 24-bit/96 kHz FLAC played from a test add-on. Mockups: private repo.
+
+Known limits from that test: (1) big files stall on slower Wi-Fi. `ParaleloDataSource.kt` hands over a 4 MB piece only when it is complete, and downloads 4 at once: at about 10 Mbps the second piece took 12.7 s while the first held 3.5 s of music, although the song needs only about 2.3 Mbps. Not fixed. (2) The box played the 24-bit file out as 16-bit at 96 kHz.
 
 **What it does**
 - Settings > Playback > LegacyMusic > Music add-ons (also in the Legacy+ hub, Android only): add by link, check, turn on/off, quality, order, remove.
