@@ -128,9 +128,23 @@ static void chSalvar(const LmcLista *l, const char *nome) {
   snprintf(chJob[1].chave, sizeof chJob[1].chave, "%s", lmcol_lista(i)->chave);
   ilha_avisar("lmch", ILHA_INFO, "aj_list-plus", i18n("Procurando nas suas fontes…"), 3000u, 0);
 }
+// The same chart saved twice: the new playlist goes when another one has the same name and the same songs.
+static int chRepetida(void) {
+  int i = lmcol_achar(chJob[1].chave), n = lmcol_listas();
+  const LmcolLista *a = lmcol_lista(i), *b;
+  if (i < 0 || !a || !a->n) return 0;
+  for (int j = 0; j < n; j++) {
+    int k = 0;
+    if (j == i || !(b = lmcol_lista(j)) || b->n != a->n || strcmp(b->nome, a->nome)) continue;
+    while (k < a->n && !strcmp(a->fx[k].it.id, b->fx[k].it.id)) k++;
+    if (k == a->n) { lmcol_apagar(i); return 1; }
+  }
+  return 0;
+}
 static void chFim(int q) {
   char t[200];
-  if (q == 1 && chJob[1].comecou) { snprintf(t, sizeof t, i18n("Adicionada a %s"), chJob[1].nome); ilha_avisar("lmlista", ILHA_OK, "aj_check", t, 3000u, 0); }
+  if (q == 1 && chJob[1].comecou && chRepetida()) ilha_avisar("lmlista", ILHA_INFO, "aj_list-music", i18n("Já está nesta playlist."), 3000u, 0);
+  else if (q == 1 && chJob[1].comecou) { snprintf(t, sizeof t, i18n("Adicionada a %s"), chJob[1].nome); ilha_avisar("lmlista", ILHA_OK, "aj_check", t, 3000u, 0); }
   else if (!chJob[q].comecou) ilha_avisar("lmch", ILHA_ERRO, "aj_music", chJob[q].n == 1 ? i18n("Não achei esta música nas suas fontes.") : i18n("Não deu para carregar. Tente de novo."), 4000u, 0);
   else if (chJob[q].falta) { snprintf(t, sizeof t, i18n("Puladas, sem fonte: %d"), chJob[q].falta); ilha_avisar("lmch", ILHA_INFO, "aj_music", t, 3600u, 0); }
   free(chJob[q].v); memset(&chJob[q], 0, sizeof chJob[q]);
