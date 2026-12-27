@@ -9,7 +9,7 @@ static float esX;                    // the one in the middle, sliding
 static float esChips[2], esArr;         // a phone: the chips walked, the finger on the preview
 static GfxMini miA, miL[LMV_ESTILOS], miG[3];
 static Uint32 miEm[LMV_ESTILOS], miAEm; static int miPodre, miGFeito, miVez[LMV_ESTILOS];
-static float mRol, mAlvo;   // the list of a menu (lmnovo_acoes.inc)
+static float mRol, mAlvo, mMax;   // the list of a menu (lmnovo_acoes.inc)
 static Uint32 giroAte;   // "Can you read this?": what to go back to, and when
 
 static const char *estNome(int e) {
@@ -323,16 +323,20 @@ static void folhaLer(void) {
 }
 
 // --- what the remote and the finger do in them --------------------------------------------------------------------
-static int ehFolha(void) { return ov == OV_ESTILO || ov == OV_MOSTRAR || ov == OV_GIRAR || ov == OV_LER; }
+static int ehFolha(void) { return ov == OV_ESTILO || ov == OV_MOSTRAR || ov == OV_GIRAR || ov == OV_LER || ov == OV_PAIS || ov == OV_HIT; }
+static void folhaPais(void);
+static void folhaHit(void);
+static int chPainelAtivar(int id);
 static void folhaDesenhar(void) {
   nIt = 0; cy0 = 0; cy1 = LH;
   ponteiro_camada();
-  if (ov == OV_ESTILO) folhaEstilo(); else if (ov == OV_MOSTRAR) folhaMostrar(); else if (ov == OV_GIRAR) folhaGirar(); else folhaLer();
+  if (ov == OV_ESTILO) folhaEstilo(); else if (ov == OV_MOSTRAR) folhaMostrar(); else if (ov == OV_GIRAR) folhaGirar(); else if (ov == OV_PAIS) folhaPais(); else if (ov == OV_HIT) folhaHit(); else folhaLer();
 }
 static void folhaMudou(int e) { if (e < 0 || e >= LMV_ESTILOS || e == esE) return; esE = e; miPodre = 1; }
 static void folhaAtivar(int id) {
   if (ov == OV_LER) { if (id == S_FICA || id == S_VOLTA) lerResposta(id == S_FICA); return; }
   if (id == I_VOLTAR || id == S_CANC) { folhaFechar(); return; }
+  if (chPainelAtivar(id)) return;
   if (id == S_USAR) { estiloUsar(); return; }
   if (id == S_MOSTRA) { int de = focoFora; estiloUsar(); folhaAbrir(OV_MOSTRAR); focoFora = de; return; }
   if (id >= S_EST && id < S_EST + LMV_ESTILOS) { if (cel()) folhaMudou(id - S_EST); else estiloUsar(); return; }

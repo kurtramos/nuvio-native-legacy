@@ -467,6 +467,18 @@ Mockups approved 2026-12-27 (private repo, `LegacyMusic player styles/`). V1 and
 - **Audio path** (`src/lmcaminho.c`, all three looks): only what the app knows; the score shows a dash while the output rate is unknown.
 - **Song pill beside the clock** (`src/lmilha.c`): Left from the clock lands on the song, OK or a tap opens Now playing; Right reaches Pause and Stop.
 
+## LegacyMusic V3: Charts (branch `merge/2.1`)
+
+What is a hit now, in a country or in the world. Mockups approved 2026-12-27 (private repo, `LegacyMusic Charts/`). V3 only; V1 and V2 are unchanged.
+
+- **Where it shows:** a Charts tab on a TV; cards at the top of Explore; on Home the number 1 in the large cover and a first row with big outlined numbers; a gold label in the player ("Number 1 in the Philippines") when the song is in a list, OK on it says in which ones. On a phone the page opens from Explore.
+- **The page:** country, World, a second country, Rising (who jumped the most), Albums, Country. The first three on a podium, then the places with up, down, same or NEW. On a TV, down from there turns page by page (18 songs each) under a head that stays.
+- **Lists** (`src/lmcharts.c`, no account or key; only the country goes out): Apple's public feed (songs and albums), Spotify's daily list **through kworb.net, a page of somebody else that may stop**, YouTube Music's trending songs, Deezer's country playlists. When the chosen one has no list for a country another one takes its place, and the page says whose list it shows. Billboard, Amazon, Qobuz and Tidal have no free list we may read.
+- **Ups and downs:** Spotify's list brings them. The other lists are compared with the one kept from the day before, so on the first day there are no arrows, and the column closes.
+- **Playing:** a list gives names only. Each song is looked for by name, first in the person's own library, then on YouTube Music; it plays as soon as the first is found and the queue fills meanwhile, also with LegacyMusic closed (`lmnovo_ui_fundo()`, every frame from `app.c`). Songs without a source are skipped and counted in a message. What was found is kept in `legacymusic-charts-pares.txt`.
+- **Files on the device:** `legacymusic-charts.txt` (country and whose list; empty country = the one of the device), one file per list (asked again after 4 hours). None of them travels with LegaSync.
+- **Pages:** `src/lmnovo_charts.inc`. Digits: `lms_n0.png` to `lms_n9.png`. Test: `tests/lmcharts.sh` (with `source file` it shows a real answer).
+
 ## Sounds when moving (branch `merge/2.1`)
 
 Settings > Legacy+ > Remote control (also in This TV): "Sounds when moving" (Off by default, ten sounds) and their own volume, both for this device only. Android only. `src/somnav.c` makes the nine own sounds from numbers (no files), `SomNavegar.kt` plays them without the audio focus; "System sound" is Android's own. One sound for each arrow press, also at an edge where nothing moves; quiet while the player is open. Test: `tests/somnav.sh`.

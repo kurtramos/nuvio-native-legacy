@@ -10048,6 +10048,7 @@ void app_passo_fundo(float dt) {
   legacytube_passo(tela == TELA_LEGACYTUBE && !ltCoberta());
   lmForaVigiar();
   lmus_passo(lmPassoNaTela());
+  lmnovo_ui_fundo();
   miniPasso(dt);
 }
 
@@ -14976,6 +14977,7 @@ void app_atualizar(float dt, Uint32 agora) {
   castui_atualizar(dt, agora);   // abre o video resolvido e pula os trechos do SponsorBlock
   lmForaVigiar();
   lmus_passo(lmPassoNaTela());   // LegacyMusic: fila, fim da faixa; fora da aba o som para, salvo "Ao sair" (lmForaVigiar)
+  lmnovo_ui_fundo();    // the charts, and the queue they fill
   legasync_passo();     // LegaSync: a Live TV mudou nesta TV? sobe no proximo ciclo
   ytconta_passo();      // conta do YouTube: inscricoes na biblioteca, avisos, conta que saiu
   // Botao "Reproduzir" do painel lateral de "Ver tudo" (Fluxo 06, B8): abre o

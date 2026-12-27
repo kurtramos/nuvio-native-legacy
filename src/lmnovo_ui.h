@@ -14,6 +14,7 @@ void lmnovo_ui_retomar(void);
 void lmnovo_ui_evento(const SDL_Event *e);
 void lmnovo_ui_atualizar(float dt, Uint32 agora);
 void lmnovo_ui_desenhar(Uint32 agora);
+void lmnovo_ui_fundo(void);    // every picture, open or not: the charts, and the queue that is still filling
 void lmnovo_ui_soltar(void);   // left for another page: the big pictures go
 int  lmnovo_ui_quer_sair(void);
 int  lmnovo_ui_pediu_relogio(void);

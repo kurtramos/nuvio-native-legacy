@@ -1,7 +1,7 @@
 // LEGACYMUSIC V3: the menus, what each thing does, the keys, the finger and the frame.
 
 // --- moving between pages ------------------------------------------------------------------------
-static int inicioDe(int t) { return t == T_INICIO ? I_TOCAR : t == T_EXPLORA ? I_HUMOR : t == T_BUSCA ? I_CAMPO : t == T_TOCA ? N_PLAY : t == T_LETRA ? L_FECHA : t == T_FILA ? ID(0, 0) : t == T_GRADE ? I_GRADE : t == T_PAG ? I_TOCAR : t == T_BIBLIO && !cel() ? B_FONTE + bFonte : I_FILTRO; }
+static int inicioDe(int t) { return t == T_INICIO ? I_TOCAR : t == T_EXPLORA ? C_CARTAO : t == T_CHARTS ? I_TOCAR : t == T_BUSCA ? I_CAMPO : t == T_TOCA ? N_PLAY : t == T_LETRA ? L_FECHA : t == T_FILA ? ID(0, 0) : t == T_GRADE ? I_GRADE : t == T_PAG ? I_TOCAR : t == T_BIBLIO && !cel() ? B_FONTE + bFonte : I_FILTRO; }
 static void entrar(void) { fase++; okEm = 0; ov = OV_NADA; pega = -1; focarFoco = 1; }
 static void ir(int t, const char *id, const char *tit) {   // a new page over the present one
   if (tl.t == t && (!id || !strcmp(tl.id, id))) return;
@@ -15,7 +15,7 @@ static void ir(int t, const char *id, const char *tit) {   // a new page over th
   entrar();
 }
 static void raiz(int t) {   // a tab: the way back starts again
-  int d = !cel() && t != T_BUSCA ? I_ABA + abaDe(t) : inicioDe(t);
+  int d = !cel() && t != T_BUSCA ? ABA_ID[abaDe(t)] : inicioDe(t);
   procura.que = 0;
   if (tl.t == t) { tl.rol = rolAlvo = 0.0f; foco = d; return; }
   nPilha = 0;
@@ -51,7 +51,7 @@ static void digitar(int que, const char *titulo, const char *dica, const char *i
 static void avisoLista(const char *nome) { char t[200]; snprintf(t, sizeof t, i18n("Adicionada a %s"), nome); ilha_avisar("lmlista", ILHA_OK, "aj_check", t, 2600u, 0); }
 
 // --- playing ---------------------------------------------------------------------------------------
-static void esquecerPend(void) { if (pend.alea != 2) pend.id[0] = 0; }   // something else was chosen; songs on their way to the queue still go
+static void esquecerPend(void) { chCancelar(); if (pend.alea != 2) pend.id[0] = 0; }   // something else was chosen; songs on their way to the queue still go
 static void tocarFaixas(const LmpFaixa *f, int n, int k, const char *nome, int alea, const char *fonte) {
   static LtItem v[LM_FILA_MAX];
   int ini = 0, m = 0;
@@ -88,7 +88,8 @@ static void tocarPagina(const char *id, int alea) {   // at once, or as soon as 
 static void tocarLinha(int r, int i) {
   const LmpFaixa *f = fon[r].f;
   if (!f || i < 0 || i >= fon[r].n) return;
-  if (tl.t == T_FILA) { esquecerPend(); lmus_ir(i); filaLida = 0; foco = ID(0, 0); return; }
+  if (tl.t == T_FILA) { if (pend.alea != 2) pend.id[0] = 0; lmus_ir(i); filaLida = 0; foco = ID(0, 0); return; }
+  if (chLinhaOk(r, i)) return;
   if (tocaAgora(f[i].it.id)) { abrirTocando(); return; }
   if (tl.t == T_BUSCA && r == 2 && adnChave) tocarFaixas(f, fon[r].n, i, fon[r].nome, 0, adnChave[i]);
   else tocarFaixas(f, fon[r].n, i, fon[r].p ? fon[r].p->nome : fon[r].nome, 0, tl.t == T_BUSCA && lAdn.n && r == 0 ? LMA_YT : NULL);
@@ -133,7 +134,6 @@ enum { M_SEGUINTE = 1, M_FILA, M_ARTISTA, M_ALBUM, M_RADIO, M_LISTA, M_SALVAR, M
        M_CTOCA, M_CALEA, M_CABRE, M_CGUARDA, M_CFILA, M_CNOME, M_CAPAGA, M_LNOVA, M_LPOR, M_BIB = 1000 };
 typedef struct { int c; const char *ic; char s[120], v[90]; int on; } MItem;
 static MItem mi[40]; static int nMi, confirma, listaDe;   // listaDe: the menu came from the playlists' choice
-static float mMax;
 static void M(int c, const char *ic, const char *s, const char *v, int on) {
   if (nMi == (int)(sizeof mi / sizeof *mi)) return;
   mi[nMi].c = c; mi[nMi].ic = ic; mi[nMi].on = on;
@@ -212,6 +212,7 @@ static int menuDe(int id) {
   if (id >= I_LINHA) {
     int r = id / I_LINHA - 1, i = id % I_LINHA;
     if (r < 0 || r >= FILEIRAS || i >= fon[r].n) return 0;
+    if (fon[r].f && !fon[r].f[i].it.id[0]) { if (tl.t != T_CHARTS || tl.filtro != CF_ALBUNS) chMenu(&fon[r].f[i], i); return 0; }   // a line of a chart: its song first
     if (fon[r].f) { mf = fon[r].f[i]; mCtx = tl.t == T_FILA ? CTX_FILA : fon[r].propria >= 0 ? CTX_PROPRIA : CTX_LISTA; mK = i; menuAbrir(OV_MENU); return 1; }
     if (fon[r].c) { mc = fon[r].c[i]; menuAbrir(OV_CARTAO); return 1; }
     return 0;
@@ -372,12 +373,14 @@ static void verTudo(int fil) {
     if (!p) return;
     if (fil == 0 && p->maisFx[0]) { ir(T_PAG, p->maisFx, p->nome); return; }
     if (fil >= 1 && fil <= 3 && p->mais[fil - 1][0]) { char id[200], t[140]; snprintf(id, sizeof id, "%s", p->mais[fil - 1]); snprintf(t, sizeof t, "%.139s", p->nome); ir(T_GRADE, id, t); }
-  } else if (tl.t == T_EXPLORA) ir(T_GRADE, "novos", i18n("Novos álbuns"));
+  } else if (tl.t == T_EXPLORA && fil == 9) ir(T_CHARTS, "", "");
+  else if (tl.t == T_EXPLORA) ir(T_GRADE, "novos", i18n("Novos álbuns"));
   else if (tl.t == T_BUSCA) { tl.filtro = fil == 0 ? 1 : fil - 1; tl.rol = rolAlvo = 0.0f; foco = I_FILTRO + tl.filtro; }
 }
 static void ativar(int id) {
   if (ehFolha()) { folhaAtivar(id); return; }
   if (ov) { if (id == I_VOLTAR) menuFechar(); else if (id >= I_MENU && id < I_MENU + nMi) menuAcao(id - I_MENU); return; }
+  if (chAtivar(id)) return;
   if (id >= I_GRADE) { int i = id - I_GRADE; if (grade && i < naGrade) abrirCartao(&grade[i], NULL); return; }
   if (tl.t == T_BIBLIO && id >= ID(FILEIRAS - 2, 0) && id < ID(FILEIRAS - 1, 0)) {   // a folder opens
     int i = id - ID(FILEIRAS - 2, 0); size_t k = strlen(bPasta);
@@ -406,6 +409,7 @@ static void ativar(int id) {
     pilVer = 1;
     tl.filtro = k; tl.rol = rolAlvo = 0.0f; return;
   }
+  if (id == I_ABA_CH) { raiz(T_CHARTS); return; }
   if (id >= I_ABA && id < I_ABA + 4) { raiz(id - I_ABA == 0 ? T_INICIO : id - I_ABA == 1 ? T_EXPLORA : id - I_ABA == 2 ? T_BIBLIO : T_SERV); return; }
   if (id == I_TUDO + 18) { lmp_repetir(tl.id); return; }
   if (id == I_TUDO + 19) { if (melhor.tipo == 'm') { const LmpPagina *p = buscaPag(0); if (p) tocarFaixas(p->fx, p->nFx, 0, i18n("Buscar"), 0, NULL); } else abrirCartao(&melhor, NULL); return; }
@@ -494,13 +498,14 @@ static int rolar(const PonteiroRolagem *e) {
   if (e->fase == PONT_ROL_INICIO) {
     arrastaFil = -1; faixaX0 = 0.0f;
     if (ov == OV_ESTILO) return !e->eixoY;
+    if (ov == OV_PAIS) return e->eixoY && mMax > 0.0f;
     if (ehFolha()) return 0;
     if (ov) return e->eixoY && mMax > 0.0f;
     if (!e->eixoY) {   // which row is under the finger
       float y = e->y / laEsc();
       int id = -1;
       for (int i = 0; i < nIt && id < 0; i++) if (y >= it[i].r.y - X(8) && y <= it[i].r.y + it[i].r.h + X(8)) {
-        if (it[i].id >= I_LINHA && it[i].id < I_GRADE && (fon[it[i].id / I_LINHA - 1].c || (fon[it[i].id / I_LINHA - 1].f && it[i].r.h > X(90)))) id = it[i].id / I_LINHA - 1;
+        if (tl.t != T_CHARTS && it[i].id >= I_LINHA && it[i].id < I_GRADE && (fon[it[i].id / I_LINHA - 1].c || (fon[it[i].id / I_LINHA - 1].f && it[i].r.h > X(90)))) id = it[i].id / I_LINHA - 1;
         else if (it[i].id >= I_FILTRO && it[i].id < I_FILTRO + 9 && retr()) id = FILEIRAS - 1;
       }
       arrastaFil = id;
@@ -542,7 +547,7 @@ static void naLinha(int dx) {   // LEFT/RIGHT inside a row that walks sideways: 
   if (i >= 0 && i < fon[r].n) { foco = ID(r, i); focarFoco = 1; }
 }
 static int emFileira(void) {   // the focus is on a card of a sideways row
-  if (foco < I_LINHA || foco >= I_GRADE) return 0;
+  if (foco < I_LINHA || foco >= I_GRADE || tl.t == T_CHARTS) return 0;
   for (int i = 0; i < nIt; i++) if (it[i].id == foco) return it[i].r.h > X(90);
   return 0;
 }
@@ -613,6 +618,7 @@ void lmnovo_ui_evento(const SDL_Event *e) {
     if (foco % I_LINHA) { naLinha(-1); return; }
   }
   { int f0 = foco;
+    if (chTecla((k == SDLK_DOWN) - (k == SDLK_UP))) return;
     if (k == SDLK_UP) navegar(0, -1);
     else if (k == SDLK_DOWN) navegar(0, 1);
     else if (k == SDLK_LEFT) navegar(-1, 0);
@@ -632,7 +638,7 @@ void lmnovo_ui_abrir(void) {
   if (lmstudio_lib_permissao_audio()) lmstudio_lib_escanear_local(0);
   lmstudio_lib_atualizar_servidor(0);
   nEsp = 0; bFonte = bHi = bEscolhi = 0; bPasta[0] = 0; busca[0] = 0; deOnde[0] = 0; melhorTem = 0; melhorDe[0] = 0; lmaddon_buscar("");
-  nPilha = 0; memset(&tl, 0, sizeof tl); pend.id[0] = 0; procura.que = 0; teclaPara = TK_NADA;
+  nPilha = 0; memset(&tl, 0, sizeof tl); pend.id[0] = 0; procura.que = 0; chEsp.que = 0; teclaPara = TK_NADA;
   free(guarda); guarda = NULL; nGuarda = 0; sobreV = 0;
   foco = I_TOCAR; rolAlvo = 0.0f; lRec.n = lPV.n = 0; bibSig = 0; gerLib = ~0u;
   miniLivre(); giroAte = 0;
@@ -670,9 +676,9 @@ void lmnovo_ui_atualizar(float dt, Uint32 agora) {
   curTem = lmus_atual(&curIt);
   if (lmilha_pediu_tocando() && (curTem || lmus_tem())) { if (ehFolha()) folhaFechar(); ir(T_TOCA, NULL, NULL); }   // it came from the song beside the clock
   if (ov == OV_LER && giroAte && (Sint32)(agora - giroAte) >= 0) lerResposta(0);   // nobody could read it
-  if (ehFolha() && ov != OV_LER && !curTem) folhaFechar();
+  if (ehFolha() && ov != OV_LER && ov != OV_PAIS && !curTem) folhaFechar();
   listasPasso();
-  procurarPasso();
+  procurarPasso(); chEspPasso(); hitPasso();
   if (pend.id[0] == 'Y') {   // one list of the account at a time: another one was opened, or it is still coming
     int e = ytconta_lista_estado(pend.id + 2);
     if (e == YTC_NADA) pend.id[0] = 0;
@@ -735,6 +741,7 @@ static void seguirFoco(void) {
         if (px - hAlvo[r] < ex) hAlvo[r] = px - ex;
         else if (px + q.w - hAlvo[r] > dx) hAlvo[r] = px + q.w - dx;
       }
+      { float a = chRolar(foco); if (a >= 0.0f) rolAlvo = a; }
       break;
     }
     if (achou || !nIt) focarFoco = 0;
@@ -818,6 +825,7 @@ static void paginaDesenhar(void) {
     case T_FILA: fim = telaFila(); break;
     case T_PAG: fim = telaPag(); break;
     case T_GRADE: fim = telaGrade(); break;
+    case T_CHARTS: fim = telaCharts(); break;
     default: fim = telaInicio(); break;
   }
   if (tl.t == T_TOCA || tl.t == T_LETRA) rolMax = LH;
@@ -830,7 +838,7 @@ static void paginaDesenhar(void) {
     if (!cel() && nIt && !focoVivo()) {   // what had the focus went away
       int m = -1;
       if (foco >= I_LINHA && foco < I_GRADE) for (int i = 0; i < nIt; i++) if (it[i].id / I_LINHA == foco / I_LINHA && it[i].id < foco) m = it[i].id;
-      if (m < 0 && foco == I_TOCAR && tl.t == T_PAG && !paginaDe(tl.id)) m = foco;   // the page is on its way
+      if (m < 0 && foco == I_TOCAR && (tl.t == T_CHARTS || (tl.t == T_PAG && !paginaDe(tl.id)))) m = foco;   // the page is on its way
       if (m < 0 && foco == ID(0, 0)) m = tl.t == T_FILA && it[0].id != foco ? Q_ALEA : foco;
       if (m < 0 && foco >= I_GRADE && naGrade) m = I_GRADE + naGrade - 1;   // the last card was taken away
       if (m >= 0) foco = m;

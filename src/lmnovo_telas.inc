@@ -10,20 +10,29 @@ static float peH(void) {   // what the dock and the mini player cover at the foo
   return X(12) + dockH() + (curTem ? X(66) : 0.0f) + X(18);
 }
 
+// The charts (lmnovo_charts.inc).
+static const LmcLista *chLista(int f, const char *p, int *est);
+static const char *chMeu(void);
+static float chFileira(float y);
+static float chCartoes(float y);
+static float chPilula(int id, float x, float y, float lim, const char *s, float px, int centro);
+static void chLugarTxt(const LmcOnde *o, char *d, size_t n);
+
 // --- navigation -----------------------------------------------------------------------------
 static void circulo(int id, float cx, float cy, float d, const char *ic, int tipo);
-static int abaDe(int t) { return t == T_INICIO ? 0 : t == T_EXPLORA ? 1 : t == T_BIBLIO ? 2 : t == T_SERV ? 3 : -1; }
+static int abaDe(int t) { return t == T_INICIO ? 0 : t == T_EXPLORA ? 1 : t == T_CHARTS ? 2 : t == T_BIBLIO ? 3 : t == T_SERV ? 4 : -1; }
+static const int ABA_ID[5] = { I_ABA, I_ABA + 1, I_ABA_CH, I_ABA + 2, I_ABA + 3 };   // the tabs of a TV
 static float servConectar(float y, float x0, float w0);
 static float topoTV(void) {   // the glass pill of the TV and the song on the right; returns where the page begins
-  const char *n[4] = { i18n("Início"), i18n("Explorar"), i18n("Biblioteca"), i18n("Meu servidor") };
+  const char *n[5] = { i18n("Início"), i18n("Explorar"), i18n("Paradas"), i18n("Biblioteca"), i18n("Meu servidor") };
   float x = mE(), y = X(30) - tl.rol, h = X(48), px = 14.5f, w, dir = LW - mD();
   TxtEstilo e = E(px, 1);
-  float lw[4], s;
+  float lw[5], s;
   if (cel()) { circulo(I_AJ, dir - X(21), y + h * 0.5f, 42, "aj_settings", 0); dir -= X(54); }
   else dir = fminf(dir, ilha_limite_dir(X(30), X(78), X(20), LW - mD()));
   for (;;) {   // long languages: smaller letters before anything is cut
     s = X(56);
-    for (int i = 0; i < 4; i++) { lw[i] = larg(e, n[i]) + X(px > 13.0f ? 36 : 26); s += lw[i]; }
+    for (int i = 0; i < 5; i++) { lw[i] = larg(e, n[i]) + X(px > 13.0f ? 36 : 26); s += lw[i]; }
     if (px <= 11.0f || s < (dir - x) * (curTem ? 0.72f : 0.98f)) break;
     px -= 1.0f; e = E(px, 1);
   }
@@ -36,13 +45,13 @@ static float topoTV(void) {   // the glass pill of the TV and the song on the ri
     ico("aj_search", r.x + r.w * 0.5f, r.y + r.h * 0.5f, X(18), f || at ? CP : CW, 1.0f);
     item(I_BUSCA, r); }
   x += X(54);
-  for (int i = 0; i < 4; i++) {
-    int at = abaDe(tl.t) == i, f = emFoco(I_ABA + i);
+  for (int i = 0; i < 5; i++) {
+    int at = abaDe(tl.t) == i, f = emFoco(ABA_ID[i]);
     GfxRect r = { x, y + X(4), lw[i], X(40) };
     if (at || f) gfx_cor(r, 0.5f, 1, 1, 1, f ? 1.0f : 0.92f);
     if (f) gfx_anel_fora(r, 0.5f, X(2), X(2.2f), 1, 1, 1, 1);
     TT(e, n[i], x + lw[i] * 0.5f, r.y + (r.h - altE(e)) * 0.5f, lw[i] - X(10), at || f ? CP : CW, 1.0f, 1);
-    item(I_ABA + i, r);
+    item(ABA_ID[i], r);
     x += lw[i];
   }
   if (curTem && dir - x > X(110)) {
@@ -67,7 +76,7 @@ static void doca(void) {   // the foot of a phone: the song that plays and the f
   const char *n[4] = { i18n("Início"), i18n("Explorar"), i18n("Biblioteca"), i18n("Buscar") };
   static const int ids[4] = { I_ABA, I_ABA + 1, I_ABA + 2, I_BUSCA };
   float w = fminf(LW - X(24), X(520)), x = (LW - w) * 0.5f, y = LH - X(12) - dockH();
-  int de = nIt, at = tl.t == T_BUSCA ? 3 : tl.t == T_SERV ? 2 : abaDe(tl.t);
+  int de = nIt, at = tl.t == T_BUSCA ? 3 : tl.t == T_SERV || tl.t == T_BIBLIO ? 2 : tl.t == T_EXPLORA || tl.t == T_CHARTS ? 1 : tl.t == T_INICIO ? 0 : -1;
   static const float P[2] = { 0, 1 }; const unsigned V[2] = { H4(pal.baixo, 0), H4(pal.baixo, 0.92f) };
   gfx_degrade((GfxRect){ 0, LH - peH() - X(30), LW, peH() + X(30) }, 0, 0, 2, P, V);
   cy1 = LH;
@@ -107,19 +116,21 @@ static void circulo(int id, float cx, float cy, float d, const char *ic, int tip
   item(id, r);
 }
 static int pilVer;   // the chosen one comes into view
+static const char *const *pilIc;   // an icon for each, when set
+static float pilL(const char *s, int i) { return btL(40, s, 14.5f) - X(pilIc && pilIc[i] ? 0 : 20); }
 static float pilulas(const char *const *s, int n, int sel, float x, float y, float lim, int idBase) {   // filters; a phone walks them sideways
   float g = X(10), px = x - (retr() ? tl.h[FILEIRAS - 1] : 0.0f), tot = 0.0f, ini = y;
   for (int i = 0; i < n; i++) {
-    float w = btL(40, s[i], 14.5f) - X(20);
+    float w = pilL(s[i], i);
     if (retr() && pilVer && i == sel) { float *h = &tl.h[FILEIRAS - 1]; if (tot + w > lim + *h - X(30)) *h = tot + w - lim + X(30); if (tot < *h) *h = fmaxf(0.0f, tot - X(30)); px = x - *h; }
     tot += w + g;
   }
   pilVer = 0;
   if (retr()) { float m = fmaxf(0.0f, tot - g - lim); if (tl.h[FILEIRAS - 1] > m) tl.h[FILEIRAS - 1] = m; }
   for (int i = 0; i < n; i++) {
-    float w = btL(40, s[i], 14.5f) - X(20);
+    float w = pilL(s[i], i);
     if (!retr() && px > x && px + w > x + lim) { px = x; y += X(50); }
-    bt(idBase + i, px, y, 40, s[i], NULL, i == sel, w);
+    bt(idBase + i, px, y, 40, s[i], pilIc ? pilIc[i] : NULL, i == sel, w);
     px += w + g;
   }
   return y - ini + X(40);
@@ -170,8 +181,12 @@ static float telaInicio(void) {
   const LmpCartao *rc = lmcol_recentes(&nR);
   float y, x = mE(), hh = retr() ? fminf(LW * 0.98f, X(430)) : fminf(X(470), LH * 0.92f);
   char s[260];
+  const LmcLista *numero1 = NULL;
   memset(&her, 0, sizeof her); herFaixa = 0;
-  if (nR) her = rc[0];
+  { const LmcLista *ch = chLista(0, chMeu(), NULL);   // the number 1 of the country
+    if (ch && ch->n) { cartaoDaFaixa(&ch->fx[0], &her); snprintf(her.id, sizeof her.id, "chart"); herFaixa = 4; numero1 = ch; } }
+  if (herFaixa == 4) { }
+  else if (nR) her = rc[0];
   else if (lRec.n) { cartaoDaFaixa(&lRec.v[0], &her); herFaixa = 1; }
   else if (lPV.n) { cartaoDaFaixa(&lPV.v[0], &her); herFaixa = 2; }
   else if (lAlta.n) { cartaoDaFaixa(&lAlta.v[0], &her); herFaixa = 3; }
@@ -199,19 +214,24 @@ static float telaInicio(void) {
   { float w = retr() ? LW - x * 2.0f : fminf(X(640), LW - x - X(420)), by;
     const char *kc = herFaixa >= 2 ? i18n("Para você") : i18n("Continuar ouvindo");
     TxtEstilo k = E(14.5f, 1), sb = E(retr() ? 15 : 18, 0), t = cabe(retr() ? 32 : 56, retr() ? 22 : 30, 1, her.tit, w);
-    subCartao(&her, 1, s, sizeof s);
-    y = (retr() ? hh - X(64) - altE(t) - altE(sb) - altE(k) : X(148)) - tl.rol;
-    TT(k, kc, x, y, w, CA(), 1.0f, 0); y += altE(k) + X(5);
+    float lh_ = numero1 ? X(33) : altE(k);   // the gold label is taller than the plain line
+    if (numero1) snprintf(s, sizeof s, "%s", her.quem); else subCartao(&her, 1, s, sizeof s);
+    y = (retr() ? hh - X(64) - altE(t) - altE(sb) - lh_ : X(numero1 ? 122 : 148)) - tl.rol;
+    if (numero1) { LmcOnde o = { numero1->fonte, 1, 0, 0, "" }; char q[160]; snprintf(o.pais, sizeof o.pais, "%s", numero1->pais); chLugarTxt(&o, q, sizeof q); chPilula(0, x, y, w, q, 14.5f, 0); }
+    else TT(k, kc, x, y, w, CA(), 1.0f, 0);
+    y += lh_ + X(numero1 ? 10 : 5);
     TT(t, her.tit, x, y, w, CW, 1.0f, 0); y += altE(t) + X(4);
     TT(sb, s, x, y, w, CW, 0.74f, 0); y += altE(sb) + X(18);
     by = y;
     { float bx = x + bt(I_TOCAR, x, by, 50, i18n("Tocar"), "aj_play", 1, 0) + X(14);
-      if (!herFaixa) bx += bt(I_ALEA, bx, by, 50, i18n("Aleatório"), "aj_shuffle", 0, 0) + X(14);
+      if (numero1) bt(C_ABRE, bx, by, 50, i18n("Abrir a parada"), "aj_trending-up", 0, fminf(btL(50, i18n("Abrir a parada"), 15.5f), LW - mD() - bx));
+      else if (!herFaixa) bx += bt(I_ALEA, bx, by, 50, i18n("Aleatório"), "aj_shuffle", 0, 0) + X(14);
       else bx += bt(I_RADIO, bx, by, 50, i18n("Rádio"), "aj_radio", 0, 0) + X(14);
       if (!herFaixa) bt(I_CORACAO, bx, by, 50, NULL, lmcol_salvo(her.id) ? "lms_heart" : "aj_heart", lmcol_salvo(her.id) ? 2 : 0, 0); }
     y = by + X(50) + X(retr() ? 28 : 42); }
   if (!retr() && y < X(398) - tl.rol) y = X(398) - tl.rol;
   { float cw = cartW(), g = X(retr() ? 26 : 34), a;
+    a = numero1 ? chFileira(y) : 0.0f; if (a > 0.0f) y += a + g;
     a = fileira(0, i18n("Voltar a ouvir"), rc, NULL, nR, y, cw, 0, NULL); if (a > 0.0f) y += a + g;
     a = fileira(1, i18n("Feito para você"), NULL, lPV.v, lPV.n, y, cw, 0, NULL); if (a > 0.0f) y += a + g;
     a = fileira(2, i18n("Tocadas recentemente"), NULL, lRec.v, lRec.n, y, cw, 0, NULL); if (a > 0.0f) y += a + g;
@@ -259,11 +279,13 @@ static float telaExplora(void) {
   corPedir(curTem ? curIt.capa : NULL);
   fundo(LH * 0.3f);
   cabTab(i18n("Explorar"), &y);
-  y += titulo(FILEIRAS - 1, i18n("Humores e gêneros"), mE(), y, LW - mE() - mD(), 0);
-  y += humores(y) + g - X(12);
+  y += titulo(9, i18n("Paradas"), mE(), y, LW - mE() - mD(), 1);
+  y += chCartoes(y) + g;
   if (legacytube_disponivel()) lmp_pedir("novos");
   nv = lmp_pagina("novos");
   if (nv) { a = fileira(0, i18n("Novos álbuns"), nv->ct[LMP_ALBUNS], NULL, nv->nCt[LMP_ALBUNS], y, cartW(), nv->nCt[LMP_ALBUNS] > 6, nv); if (a > 0.0f) y += a + g; }
+  y += titulo(FILEIRAS - 1, i18n("Humores e gêneros"), mE(), y, LW - mE() - mD(), 0);
+  y += humores(y) + g - X(12);
   a = fileira(1, i18n("Músicas em alta"), NULL, lAlta.v, lAlta.n, y, cartW(), 0, NULL); if (a > 0.0f) y += a + g;
   if (!legacytube_disponivel()) { vazio("aj_music", i18n("Catálogo online disponível no Android; use Biblioteca ou Meu servidor."), y); y += X(130); }
   else if (!nv && !lAlta.n && lmp_estado("novos") != LT_ERRO) { esperando(y + X(40)); y += X(90); }

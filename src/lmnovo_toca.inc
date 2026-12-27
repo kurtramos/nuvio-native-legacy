@@ -273,6 +273,8 @@ static void quemAgora(char *d, size_t n) {   // the artist, or who is being aske
   if (lmus_estado() == LM_RESOLVENDO && lmaddon_perguntando(q, sizeof q)) snprintf(d, n, i18n("Perguntando a %s…"), q);
   else snprintf(d, n, "%s", curIt.canal);
 }
+static int hitTem(void); static void hitTexto(char *d, size_t n);   // the song is in a chart (lmnovo_charts.inc)
+static int hitMostra(void) { return !semAlvo && hitTem(); }
 static void deTexto(char *d, size_t n) { if (deOnde[0]) snprintf(d, n, i18n("Tocando de %s"), deOnde); else snprintf(d, n, "%s", i18n("Tocando agora")); }
 
 // The words inside the player. n: 1 or 3 lines, fs: size. What it needs is kept free even between
@@ -363,7 +365,8 @@ static float coluna(float x, float w, float fs, int arcoT, int que, int medir) {
   int salva = lmus_salva(curIt.id), nL = que & CO_LETRA ? que & CO_PROX ? lmvisual()->letra : 1 : 0;
   TxtEstilo eK = E(14, 1), eT = cabe(42, LH < X(560) ? 26 : 30, 1, curIt.titulo, w), eA = E(19, 0), eF = E(13, 0);
   if (LH < X(560)) eT = cabe(30, 24, 1, curIt.titulo, w);
-  if (que & CO_DE) { if (!medir) { deTexto(de, sizeof de); TT(eK, de, x, y, w, CA(), 0.9f, 0); } y += altE(eK) + X(7); }
+  if (que & CO_DE && hitMostra()) { if (!medir) { hitTexto(de, sizeof de); chPilula(N_HIT, x, y, w, de, 14, 0); } y += X(14 * 2.1f) + X(10); }
+  else if (que & CO_DE) { if (!medir) { deTexto(de, sizeof de); TT(eK, de, x, y, w, CA(), 0.9f, 0); } y += altE(eK) + X(7); }
   if (!medir) corrida(eT, curIt.titulo, x, y, w, CW, 0);
   y += altE(eT) + X(4);
   if (!medir) {
@@ -562,7 +565,7 @@ static float nomes(float x, float y, float w, float fs, int comDe, int medir) {
   y += altE(t) + X(2);
   if (!medir) { int f = emFoco(N_ARTISTA); quemAgora(q, sizeof q); if (f) gfx_cor((GfxRect){ x - X(8), y - X(2), fminf(w, larg(a, q)) + X(16), altE(a) + X(4) }, 0.5f, 1, 1, 1, 1); TT(a, q, x, y, w, f ? CP : CA(), 0.85f, 0); item(N_ARTISTA, (GfxRect){ x, y - X(3), w * 0.8f, altE(a) + X(6) }); }
   y += altE(a);
-  if (comDe) { y += X(4); if (!medir) { deTexto(q, sizeof q); TT(d, q, x, y, w, CW, 1.0f, 0); } y += altE(d); }
+  if (comDe) { y += X(4); if (!medir) { if (hitMostra()) { hitTexto(q, sizeof q); ico("aj_flame", x + X(7), y + altE(d) * 0.5f, X(14), COURO, 1.0f); TT(d, q, x + X(19), y, w - X(19), COURO, 1.0f, 0); item(N_HIT, (GfxRect){ x, y - X(3), fminf(w, larg(d, q) + X(22)), altE(d) + X(6) }); } else { deTexto(q, sizeof q); TT(d, q, x, y, w, CW, 1.0f, 0); } } y += altE(d); }
   return y - y0;
 }
 static void linhaHoras(float x, float y, float w) {   // time, bar, time left, in one line
@@ -604,6 +607,7 @@ static void emPe(void) {
       if (foto_ < topo - X(20)) topo = foto_ + (topo - foto_) * 0.4f; }
     alca();
     y = topo;
+    if (hitMostra()) { hitTexto(de, sizeof de); chPilula(N_HIT, xl, topo - X(40), w, de, 13.5f, 0); }
     if (!comEst) bot = longo ? X(42 + 10 - 14) : X(42 * 2 + 10);
     corrida(t, curIt.titulo, xl, y, w - bot - X(56), CW, 0);
     { float by = y + (altE(t) + altE(a)) * 0.5f, bx = xl + w - X(21);

@@ -1,5 +1,6 @@
 // LEGACYMUSIC V3: colours of the cover, text, buttons, pictures, song lines and cards.
 
+static const Cor COURO = { 255, 212, 148 };   // the gold of the charts
 static const Cor CW = { 255, 255, 255 }, CP = { 12, 15, 20 };
 // --- the colours ---------------------------------------------------------------------------
 typedef struct { float alto[3], baixo[3], ac[3]; } Pal;
