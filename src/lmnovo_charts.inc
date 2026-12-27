@@ -479,7 +479,10 @@ static float chRolar(int id) {
   return 0.0f;
 }
 static int chTecla(int dy) {   // from the first page to the whole list and back
-  if (tl.t != T_CHARTS || cel() || chY2 <= 0.0f || !dy) return 0;
+  if (tl.t != T_CHARTS || cel() || !dy) return 0;
+  // The buttons sit far to the right of the chart choices: UP from them is the chosen one, not the song beside the clock.
+  if (dy < 0 && (foco == I_TOCAR || foco == I_ALEA || foco == C_SALVA)) { foco = I_FILTRO + tl.filtro; focarFoco = 1; return 1; }
+  if (chY2 <= 0.0f) return 0;
   if (foco >= ID(1, 0) && foco < ID(2, 0)) {   // inside it: along the column, then the same column of the next page
     int i = foco - ID(1, 0), n = fon[1].n, bl = CH_LIN * 2, b = i / bl, col = i % bl / CH_LIN, l = i % CH_LIN, j;
     if (dy > 0) { j = l < CH_LIN - 1 ? i + 1 : (b + 1) * bl + col * CH_LIN; if (j >= n && l == CH_LIN - 1) j = (b + 1) * bl; if (j >= n) return 1; }
