@@ -359,7 +359,7 @@ static void pvLegacy(void) {
       if (clipe || meio) { lgFoto("blade-runner-2049-hero", 0.12f); }
       if (!clipe) { if (meio) { gfx_cor((GfxRect){ 0, 0, 420, 480 }, 0, 0.09f, 0.10f, 0.15f, 1); lgCapa(0, 116, 116, 196, 18); gfx_cor((GfxRect){ 418, 0, 4, 480 }, 0, 1, 1, 1, 0.9f); } else lgCapa(0, 306, 70, 228, 20); }
       if (op == AJ_LM_CLIPE_SAIR && !clipe) lgOndaAc(700, 184, 12, 11, 9);
-      { const char *s[2]; s[0] = i18n("Música"); s[1] = i18n("Vídeo"); lgPils(s, 2, meio ? -1 : clipe, 420, 372, clipe || meio); }
+      { const char *s[2]; s[0] = i18n("A música"); s[1] = i18n("Vídeo"); lgPils(s, 2, meio ? -1 : clipe, 420, 372, clipe || meio); }
       break; }
     case AJ_LM_CLIPE_QUAL: lgFoto("blade-runner-2049-hero", 0.30f); lgT(TXT_VOD_66B, pvE->val, LG_B, 420, 196, 760, 0, 1); lgOpcoes(420, 316, 1); break;
     case AJ_LM_ENTRE: {

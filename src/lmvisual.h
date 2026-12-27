@@ -1,18 +1,18 @@
 // HOW THE LEGACYMUSIC V3 PLAYER LOOKS, one choice per profile and per device.
 //
 // Kept apart from Settings: every choice is made on the player itself (Player style, What to
-// show, Rotate). The three styles that V1 and V2 do not have are kept here as an "extra" over
+// show, Rotate). The four styles that V1 and V2 do not have are kept here as an "extra" over
 // the nearest one they do have (ajustes_lm_skin), so changing the style there still works.
 #ifndef NV_LMVISUAL_H
 #define NV_LMVISUAL_H
 
-enum { LMV_CAPA = 0, LMV_VINIL, LMV_FIGURA, LMV_POSTER, LMV_FOTO, LMV_FITA, LMV_CAIXA, LMV_MAQUINA, LMV_ESTILOS };
+enum { LMV_CAPA = 0, LMV_VINIL, LMV_FIGURA, LMV_POSTER, LMV_FOTO, LMV_FITA, LMV_CAIXA, LMV_MAQUINA, LMV_TELE, LMV_ESTILOS };
 enum { LMV_LADO_ESQ = 0, LMV_LADO_DIR, LMV_GIRO_DIR, LMV_GIRO_ESQ };   // TV
 enum { LMV_CEL_AUTO = 0, LMV_CEL_PE, LMV_CEL_DEITADO };               // phone and tablet
 enum { LMV_2A_NADA = 0, LMV_2A_SENTIDO, LMV_2A_LEITURA };
 
 typedef struct {
-  int extra;        // LMV_FIGURA, LMV_FOTO, LMV_CAIXA or -1
+  int extra;        // LMV_FIGURA, LMV_FOTO, LMV_CAIXA, LMV_TELE or -1
   int corDaCapa;    // the record takes the colour of the cover: 1, 0, or -1 = not chosen yet
   int letra;        // lines of lyrics in the player: 0 none, 1, 3
   int numeros;      // the full stats

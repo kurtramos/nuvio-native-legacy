@@ -18,6 +18,7 @@ void lmnovo_ui_fundo(void);    // every picture, open or not: the charts, and th
 void lmnovo_ui_soltar(void);   // left for another page: the big pictures go
 int  lmnovo_ui_quer_sair(void);
 int  lmnovo_ui_pediu_relogio(void);
+int  lmnovo_ui_tela_cheia(void);   // the official video fills the screen: 1 with its buttons, 2 alone (the clock goes too)
 // The music screensaver (lmnovo_descanso.inc), whatever the design in use. idade: seconds since it came.
 int  lmnovo_descanso_pode(void);
 void lmnovo_descanso_passo(float dt, Uint32 agora, float idade);

@@ -615,8 +615,12 @@ int lmus_clipe_imagem(void) {
 int lmus_clipe_visivel(void) { return lmus_clipe_imagem() && estado == LM_TOCANDO && vistoEm && SDL_GetTicks() - vistoEm < 700u; }
 // Nobody looks at the picture: it is not downloaded nor decoded, and the sound goes on without a gap.
 static void imagemPasso(void) {
+  static int regra = -1;   // the setting may change in Settings too
+  int r = ajustes_lm_versao() | ajustes_lm_clipe_qualidade() << 2 | ajustes_lm_clipe_so_wifi() << 4;
   Uint32 ag = SDL_GetTicks();
   int olha = vistoEm && ag - vistoEm < 1500u;
+  if (regra >= 0 && r != regra) lmus_versao_mudou();
+  regra = r;
   if (tocaVersao != LMK_CLIPE) return;
   if (!olha && !semImagem && ajustes_lm_clipe_sair() == 0) { semImagem = 1; video_so_som(1); }
   else if (olha && semImagem) { semImagem = 0; imagemEm = ag | 1u; video_so_som(0); }

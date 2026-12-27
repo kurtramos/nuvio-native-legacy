@@ -479,6 +479,17 @@ What is a hit now, in a country or in the world. Mockups approved 2026-12-27 (pr
 - **Files on the device:** `legacymusic-charts.txt` (country and whose list; empty country = the one of the device), one file per list (asked again after 4 hours). None of them travels with LegaSync.
 - **Pages:** `src/lmnovo_charts.inc`. Digits: `lms_n0.png` to `lms_n9.png`. Test: `tests/lmcharts.sh` (with `source file` it shows a real answer).
 
+## LegacyMusic: Song or Video, and lyrics that fit (branch `merge/2.1`)
+
+YouTube Music often keeps two versions of one song: the album's song and the official music video. Mockups approved 2026-12-27 (private repo, `LegacyMusic Song and Video/`).
+
+- **What plays first** (`AJ_LM_VERSAO`, per profile, all three designs): Song (default), Official music video, or What I chose. With it: video quality (`AJ_LM_CLIPE_QUAL`, Automatic starts lower on a weak box), what happens when the player is left (`AJ_LM_CLIPE_SAIR`), video only on Wi-Fi (`AJ_LM_CLIPE_WIFI`, phones).
+- **Finding the pair** (`src/lmclipe.c`): YouTube Music says what an id is, not which goes with which, so the other one is looked for by title and artist. Not sure = no pair, and the Song | Video switch does not show. YouTube only; own files and servers have no switch.
+- **Lyrics** (`lmus_letra_*` in `lmusica.h`, used by V1, V2 and V3; never ask `lmletra_*` with the id of the queue again): with the song, the lyrics of the song. With the video, its own captions when it has them; else the song's lyrics, moved past the parts without music that SponsorBlock lists. When the two do not line up the lyrics show without timing. Minus and plus are remembered for the song and for the video apart.
+- **V3 screens:** the switch, the video in every player style, the old television style (`LMV_TELE`, `deploy/app/art/lm/tele.webp`), full screen with Sing along (`T_CLIPE`), "What plays first" and "Lyrics that fit" (`src/lmnovo_clipe.inc`, `src/lmnovo_versao.inc`). V1 and V2 have the setting and the lyrics, not the switch.
+- The picture sits under the page: `lmus_clipe_imagem()` says when to cut the hole. The screensaver waits while a video is being watched.
+- Tests: `tests/lmclipe.sh`, `tests/lmusica_fontes.sh`, `tests/lmletra.sh`. Not yet tried on a device.
+
 ## Sounds when moving (branch `merge/2.1`)
 
 Settings > Legacy+ > Remote control (also in This TV): "Sounds when moving" (Off by default, ten sounds) and their own volume, both for this device only. Android only. `src/somnav.c` makes the nine own sounds from numbers (no files), `SomNavegar.kt` plays them without the audio focus; "System sound" is Android's own. One sound for each arrow press, also at an edge where nothing moves; quiet while the player is open. Test: `tests/somnav.sh`.

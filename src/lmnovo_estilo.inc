@@ -14,7 +14,7 @@ static Uint32 giroAte;   // "Can you read this?": what to go back to, and when
 
 static const char *estNome(int e) {
   switch (e) { case LMV_CAPA: return i18n("Capa"); case LMV_VINIL: return i18n("Vinil"); case LMV_FIGURA: return i18n("Disco ilustrado"); case LMV_POSTER: return i18n("Pôster");
-    case LMV_FOTO: return i18n("Foto inteira"); case LMV_FITA: return i18n("Fita cassete"); case LMV_CAIXA: return i18n("Alto-falante"); default: return i18n("Hardware"); }
+    case LMV_FOTO: return i18n("Foto inteira"); case LMV_FITA: return i18n("Fita cassete"); case LMV_CAIXA: return i18n("Alto-falante"); case LMV_TELE: return i18n("Televisão antiga"); default: return i18n("Hardware"); }
 }
 static const char *maqNome(int m) { return m == 0 ? i18n("Toca-fitas") : m == 1 ? i18n("Gravador de rolo") : m == 2 ? i18n("Toca-discos") : i18n("Rádio portátil"); }
 static void folhaAbrir(int qual) {
@@ -23,7 +23,7 @@ static void folhaAbrir(int qual) {
   ov = qual; fase++; okEm = 0; mRol = mAlvo = 0.0f; esArr = 0.0f;
   esE = lmvisual_estilo(); esD = lmvisual_disco(); esM = maqAgora(); esX = (float)esE;
   miPodre = 1; miGFeito = 0; miAEm = 0; memset(miEm, 0, sizeof miEm); memset(miVez, 0, sizeof miVez);
-  foco = qual == OV_ESTILO ? S_EST + esE : qual == OV_MOSTRAR ? W_LETRA : cel() ? R_CEL + lmvisual()->cel : R_TV + lmvisual()->tv;
+  foco = qual == OV_ESTILO ? S_EST + esE : qual == OV_MOSTRAR ? W_LETRA : qual == OV_PRIMEIRO ? V_CARD + ajustes_lm_versao() : qual == OV_ENCAIXE ? E_PRONTO : cel() ? R_CEL + lmvisual()->cel : R_TV + lmvisual()->tv;
 }
 static void miniLivre(void) { gfx_mini_liberar(&miA); for (int i = 0; i < LMV_ESTILOS; i++) gfx_mini_liberar(&miL[i]); for (int i = 0; i < 3; i++) gfx_mini_liberar(&miG[i]); }
 static void folhaFechar(void) { ov = OV_NADA; foco = focoFora; fase++; okEm = 0; miniLivre(); }
@@ -128,7 +128,7 @@ static float discos(float y, float d) {   // the colour of the cover and the 16 
 static const char *estDiz(char *b, size_t n) {   // one line about what is in the middle
   if (esE == LMV_VINIL) { if (esD) snprintf(b, n, i18n("Disco: %s"), ajustes_lm_vinil_nome(esD - 1)); else snprintf(b, n, "%s", i18n("Disco: a cor da capa")); return b; }
   return esE == LMV_CAPA ? i18n("A capa em destaque") : esE == LMV_FIGURA ? i18n("A capa enche o disco todo") : esE == LMV_POSTER ? i18n("A capa impressa num pôster na parede") : esE == LMV_FOTO ? i18n("A capa enche a tela, com a linha do tempo em curva")
-       : esE == LMV_FITA ? i18n("Uma fita com a capa no rótulo") : esE == LMV_CAIXA ? i18n("Um alto-falante com a capa no centro") : i18n("Escolha a máquina");
+       : esE == LMV_FITA ? i18n("Uma fita com a capa no rótulo") : esE == LMV_CAIXA ? i18n("Um alto-falante com a capa no centro") : esE == LMV_TELE ? i18n("Uma televisão antiga, onde passa o vídeo oficial") : i18n("Escolha a máquina");
 }
 static void folhaEstilo(void) {
   int pe = retr();
@@ -323,20 +323,21 @@ static void folhaLer(void) {
 }
 
 // --- what the remote and the finger do in them --------------------------------------------------------------------
-static int ehFolha(void) { return ov == OV_ESTILO || ov == OV_MOSTRAR || ov == OV_GIRAR || ov == OV_LER || ov == OV_PAIS || ov == OV_HIT; }
+static int ehFolha(void) { return ov == OV_ESTILO || ov == OV_MOSTRAR || ov == OV_GIRAR || ov == OV_LER || ov == OV_PAIS || ov == OV_HIT || ov == OV_PRIMEIRO || ov == OV_ENCAIXE; }
+static void folhaPrimeiro(void); static void folhaEncaixe(void); static int vsAtivar(int id);   // lmnovo_versao.inc
 static void folhaPais(void);
 static void folhaHit(void);
 static int chPainelAtivar(int id);
 static void folhaDesenhar(void) {
   nIt = 0; cy0 = 0; cy1 = LH;
   ponteiro_camada();
-  if (ov == OV_ESTILO) folhaEstilo(); else if (ov == OV_MOSTRAR) folhaMostrar(); else if (ov == OV_GIRAR) folhaGirar(); else if (ov == OV_PAIS) folhaPais(); else if (ov == OV_HIT) folhaHit(); else folhaLer();
+  if (ov == OV_ESTILO) folhaEstilo(); else if (ov == OV_MOSTRAR) folhaMostrar(); else if (ov == OV_GIRAR) folhaGirar(); else if (ov == OV_PAIS) folhaPais(); else if (ov == OV_HIT) folhaHit(); else if (ov == OV_PRIMEIRO) folhaPrimeiro(); else if (ov == OV_ENCAIXE) folhaEncaixe(); else folhaLer();
 }
 static void folhaMudou(int e) { if (e < 0 || e >= LMV_ESTILOS || e == esE) return; esE = e; miPodre = 1; }
 static void folhaAtivar(int id) {
   if (ov == OV_LER) { if (id == S_FICA || id == S_VOLTA) lerResposta(id == S_FICA); return; }
   if (id == I_VOLTAR || id == S_CANC) { folhaFechar(); return; }
-  if (chPainelAtivar(id)) return;
+  if (chPainelAtivar(id) || vsAtivar(id)) return;
   if (id == S_USAR) { estiloUsar(); return; }
   if (id == S_MOSTRA) { int de = focoFora; estiloUsar(); folhaAbrir(OV_MOSTRAR); focoFora = de; return; }
   if (id >= S_EST && id < S_EST + LMV_ESTILOS) { if (cel()) folhaMudou(id - S_EST); else estiloUsar(); return; }
@@ -363,5 +364,7 @@ static void folhaTecla(SDL_Keycode k) {   // the arrows
     return;
   }
   if (ov == OV_MOSTRAR && dx) { if (foco == W_LETRA || foco == W_2A) { mostraAcao(foco); if (dx < 0) mostraAcao(foco); } return; }
+  if (ov == OV_PRIMEIRO && dx && foco == V_QUAL) { ajustes_lm_definir_clipe_qualidade((ajustes_lm_clipe_qualidade() + 4 + dx) % 4); lmus_versao_mudou(); return; }
+  if (ov == OV_PRIMEIRO && dx && foco == V_SAIR) { vsAtivar(V_SAIR); return; }
   if (dx) navegar(dx, 0); else navegar(0, k == SDLK_DOWN ? 1 : -1);
 }

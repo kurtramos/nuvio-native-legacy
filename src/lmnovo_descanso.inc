@@ -57,6 +57,7 @@ static void descansoPe(void) {
   arcOn = curOn = 0;
   if (e == LMV_VINIL || e == LMV_FIGURA) { float W = larg_ * 1.12f; vinilCheio(cx - 3.112f * W / 7.4f, y - 0.6f * W / 7.4f, W, e == LMV_FIGURA, &a, &b, &R); fim = b + R + X(20); }
   else if (e == LMV_CAIXA) { float W = larg_ * 0.80f; y += X(34); ondas(cx, y + W * 0.5f, W * 0.486f, 1, X(14)); caixaSom(cx, y + W * 0.5f, W); fim = y + W + X(46); }
+  else if (e == LMV_TELE) { float W = larg_ * 0.90f; y += W * 0.10f; tele(cx - W * 0.5f, y, W); fim = y + W * 0.70f + X(14); }
   else if (e == LMV_FITA) { float W = larg_ * 0.98f; fita(cx - W * 0.5f, y, W, 1); fim = y + W * 5.0f / 7.4f + X(20); }
   else if (e == LMV_MAQUINA) { float W = larg_ * (m == 1 ? 0.86f : 0.98f); maquina(m, cx - W * 0.5f, y, W); fim = y + W * FH[m] / 7.4f + X(14); }
   else if (e == LMV_POSTER) { float W = larg_ * 0.80f; poster(cx - W * 0.5f, y - X(20), W); fim = y + W * 7.2f / 5.6f - X(30); }
@@ -87,7 +88,7 @@ void lmnovo_descanso_passo(float dt, Uint32 agora, float idade) {
   agoraT = agora; dmIdade = idade;
   curTem = lmus_atual(&curIt);
   if (!curTem) return;
-  lmletra_pedir(curIt.id, curIt.titulo, curIt.canal, (double)curIt.duracao);
+  lmus_letra_pedir();
   passoCena(dt, agora);
 }
 void lmnovo_descanso_desenhar(Uint32 agora, float a, const char *hora, const char *suf, const char *data) {

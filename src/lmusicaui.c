@@ -194,7 +194,7 @@ static int letraAberta, filaAberta, letraCursor = -1, letraTopo, letraN;
 static float letraRol, letraPos = -1.0f, letraY[LML_MAX_LINHAS + 1], letraWMedida;
 static TxtEstilo letraEstMedido;
 static Uint32 letraMexeu;
-static char letraDe[24];
+static char letraDe[64];
 static const LmLetra *letraMedida;
 
 static const struct { const char *nome, *icone, *busca; float c[2][3]; } HUMORES[N_HUMORES] = {
@@ -917,12 +917,12 @@ static void eventoNavegar(SDL_Keycode k) {
 // A letra da atual, ou NULL (ainda buscando, sem letra).
 static const LmLetra *letraAtual(void) {
   LtItem cur;
-  return letraAberta && lmus_atual(&cur) ? lmletra_de(cur.id) : NULL;
+  return letraAberta && lmus_atual(&cur) ? lmletra_de(lmus_letra_id()) : NULL;
 }
 // A linha que a musica esta cantando (sincronizada), -1 nenhuma.
 static int letraLinhaAtual(const LmLetra *l) {
   if (!l || !l->sincronizada) return -1;
-  return lmletra_linha_em(l->linhas, l->n, (int)(lmus_pos() * 1000.0 + 250.0));
+  return lmletra_linha_em(l->linhas, l->n, lmus_letra_ms() + 250);
 }
 static void alternarLetra(void) {
   letraAberta = !letraAberta; filaAberta = 0;
@@ -955,7 +955,7 @@ static void eventoLetra(SDL_Keycode k) {
     if (k == SDLK_UP) { letraCursor = c > 0 ? c - 1 : 0; letraMexeu = SDL_GetTicks(); focoMudou(); }
     else if (k == SDLK_DOWN) { letraCursor = c + 1 < l->n ? c + 1 : l->n - 1; letraMexeu = SDL_GetTicks(); focoMudou(); }
     else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && letraCursor >= 0) {
-      lmus_buscar((double)l->linhas[letraCursor].ms / 1000.0);
+      lmus_letra_ir(l->linhas[letraCursor].ms);
       letraCursor = -1;
     }
     return;
@@ -1213,12 +1213,12 @@ static void letraAtualizar(float dt, Uint32 agora) {
   if (!letraAberta || !lmus_atual(&cur)) return;
   npLayout(&L);
   w = L.painel.w - 40.0f;
-  if (strcmp(letraDe, cur.id)) {
-    snprintf(letraDe, sizeof letraDe, "%s", cur.id);
+  if (strcmp(letraDe, lmus_letra_id())) {
+    snprintf(letraDe, sizeof letraDe, "%s", lmus_letra_id());
     letraCursor = -1; letraTopo = 0; letraRol = 0.0f; letraPos = -1.0f; letraMedida = NULL; letraLivreAte = 0;
   }
-  if (lmus_estado() == LM_TOCANDO || lmus_estado() == LM_PAUSADO) lmletra_pedir(cur.id, cur.titulo, cur.canal, lmus_dur());
-  if (!(l = lmletra_de(cur.id))) { letraMedida = NULL; return; }
+  if (lmus_estado() == LM_TOCANDO || lmus_estado() == LM_PAUSADO) lmus_letra_pedir();   // of what plays: the song or its video
+  if (!(l = lmletra_de(lmus_letra_id()))) { letraMedida = NULL; return; }
   if (letraMedida != l || letraEstMedido != est || fabsf(letraWMedida - w) > 0.5f) {
     float y = 0.0f, lead = letraLead();
     letraN = l->n < LML_MAX_LINHAS ? l->n : LML_MAX_LINHAS;
@@ -1956,7 +1956,8 @@ static void desenharMenu(void) {
 // perto das bordas as linhas somem (a mascara do mockup, sem passada extra).
 // No nivel BAIXO so o alfa muda.
 static void desenharLetra(GfxRect r, const LtItem *cur, float pa) {
-  const LmLetra *l = lmletra_de(cur->id);
+  (void)cur;
+  const LmLetra *l = lmletra_de(lmus_letra_id());
   TxtEstilo est = letraEstilo();
   float x = r.x + 8.0f, ly = r.y + 64.0f, util = letraUtil(&(NpLay){ .painel = r }), w = r.w - 40.0f, lead = letraLead();
   int atual, foco, focado = npZona == NP_LETRA && !menuAberto, niv = nivel(), escala = niv != NIV_BAIXO && !gfx_transformado();
@@ -1964,7 +1965,7 @@ static void desenharLetra(GfxRect r, const LtItem *cur, float pa) {
   ajustes_ui_kicker(l && l->sincronizada ? i18n("Letra · sincronizada") : i18n("Letra da música"), x, r.y + 16.0f, 1.5f);
   txt_desenhar_alpha(txt_linha_corta(TXT_ILHA_HORA_L, i18n("Letra: LRCLIB"), TX, w), x, r.y + r.h - 26.0f, 0.38f);
   if (!l || letraMedida != l) {
-    int e = lmletra_estado(cur->id);
+    int e = lmletra_estado(lmus_letra_id());
     char m[300];
     if (e == LML_SEM) snprintf(m, sizeof m, "%s", i18n("Letra não encontrada"));
     else if (e == LML_ERRO) snprintf(m, sizeof m, i18n("Não deu para carregar: %s"), "LRCLIB");

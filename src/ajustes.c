@@ -1467,7 +1467,7 @@ static const char *V_ABERTURA_ANIM[] = { "Automática", "Eco", "Zoom", "Pop", "D
 // seekpasso_seg (seekpasso.h), na mesma ordem.
 // LEGACY+ STEP 3: o som (ver AJ_LM_QUALIDADE). O indice e o gravado.
 static const char *V_LM_QUALIDADE[] = { "Alta · melhor disponível", "Normal", "Economia de dados" };
-static const char *V_LM_VERSAO[] = { "Música", "Vídeo oficial", "O que eu escolhi" };
+static const char *V_LM_VERSAO[] = { "A música", "Vídeo oficial", "O que eu escolhi" };
 static const char *V_LM_CLIPE_QUAL[] = { "Automática", "480p", "720p", "1080p" };
 static const char *V_LM_CLIPE_SAIR[] = { "Só o som", "Manter o vídeo pronto" };
 static const char *V_LM_ENTRE[] = { "Sem intervalo", "Transição de 2 s", "Transição de 4 s", "Transição de 6 s",
@@ -12060,10 +12060,10 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_LM_PULAR_SILENCIO: return "Pula os trechos em silêncio no começo, no meio e no fim das músicas.";
     case AJ_LM_VELOCIDADE: return "Velocidade da LegacyMusic, de 0,5× a 2×, sem mudar o tom da voz.";
     case AJ_LM_TIMER: return "Para a música depois do tempo escolhido, ou no fim da música que está tocando. O volume desce nos últimos segundos. Escolher de novo recomeça a contagem; o timer não fica salvo.";
-    case AJ_LM_VERSAO: return "Música: a versão do álbum, com a capa. As letras encaixam melhor e gasta menos internet. Vídeo oficial: o vídeo quando existe, senão a música. O que eu escolhi: exatamente o que você abriu. No player, Música e Vídeo trocam na hora, no mesmo ponto. Vale para as três aparências.";
-    case AJ_LM_CLIPE_QUAL: return "O tamanho da imagem do vídeo oficial na LegacyMusic. Automática começa mais baixo num aparelho mais fraco.";
-    case AJ_LM_CLIPE_SAIR: return "Quando o vídeo oficial toca e você sai do player: Só o som não baixa a imagem, e a música segue sem parar. Manter o vídeo pronto continua a baixar, e a imagem volta mais depressa.";
-    case AJ_LM_CLIPE_WIFI: return "Nos dados móveis toca a música em vez do vídeo oficial. O botão Vídeo do player continua a valer quando você o toca.";
+    case AJ_LM_VERSAO: return "Música: a versão do álbum, a letra encaixa melhor e gasta menos internet. Vídeo oficial: o vídeo quando existe. O que eu escolhi: como você abriu. No player, os dois trocam na hora, no mesmo ponto.";
+    case AJ_LM_CLIPE_QUAL: return "Um aparelho fraco começa mais baixo.";
+    case AJ_LM_CLIPE_SAIR: return "Só o som: o vídeo deixa de ser baixado e a música segue. Manter o vídeo pronto: a imagem volta mais depressa.";
+    case AJ_LM_CLIPE_WIFI: return "Nos dados móveis toca a música em vez do vídeo. O botão Vídeo do player continua a valer.";
     case AJ_LM_LETRAS: return "De onde vem a letra do Tocando agora. LRCLIB: letras grátis, sincronizadas ou simples; legendas do YouTube: as feitas por gente no próprio vídeo, quando há. Só o título, o artista e a duração vão ao LRCLIB.";
     case AJ_LM_RADIO_FIM: return "Quando a fila acaba, a LegacyMusic continua com músicas parecidas com a última. Desligado: a música para no fim da fila.";
     case AJ_LT_REFORCO: return "Aumenta o volume dos vídeos do LegacyTube que vêm baixos. Um limitador evita distorção. Não vale para áudio em passthrough.";

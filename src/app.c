@@ -8115,7 +8115,7 @@ static void lmGirarPasso(void) {
 #ifdef NV_TOUCH_UI
   static int ant;
   int q = layout_modo_mobile() && tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA && ajustes_lm_design() == 2 &&
-          !player_aberto() ? lmvisual()->cel + 1 : 0;
+          !player_aberto() ? (lmnovo_ui_tela_cheia() ? LMV_CEL_DEITADO : lmvisual()->cel) + 1 : 0;   // a video that fills the screen lies down
   char t[4];
   if (q == ant) return;
   ant = q;
@@ -16036,7 +16036,8 @@ static void desenharQuadro(Uint32 agora) {
     int some = sobGuia || spainel_visivel() || atualizacao_cobre_ilha() || novidades20_visivel() ||
                (detail_aberto() && detail_cobre_ilha()) || home_cobre_ilha() || g5ui_cobre_ilha() ||
                ctx_cobre_ilha() || juntosui_cobre_ilha() || travaui_cobre_ilha();
-    int funde = salaui_aberta() || companionui_busca_folha() || farolvozui_ativo() || farolconsentui_visivel() ||
+    int funde = (tela == TELA_LEGACYTUBE && ltModo == LT_MUSICA && ajustes_lm_design() == 2 && lmnovo_ui_tela_cheia() == 2) ||   // the official video alone
+                salaui_aberta() || companionui_busca_folha() || farolvozui_ativo() || farolconsentui_visivel() ||
                 farolenvioui_ativo() || farolgostoui_aberto() || (tela == TELA_DIARIO && diarioui_cobre_ilha()) ||
                 (layout_tv_ativo() && ((ctx_aberto() && !relogioSobVeu()) || teclado_aberto() || avisos_aberto() ||
                                        (tela == TELA_AGENDA && agendaui_menu_aberto())));

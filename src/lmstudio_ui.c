@@ -752,17 +752,13 @@ static void ptCtrl(int ac, int b) {
   else if (ac == 7) irParaAba(ST_FILA);
   else if (ac == 8) ajustes_lm_definir_romanizar(!ajustes_lm_romanizar());
   else if (ac == 9 && tem) {
-    int off = lmstudio_lib_offset_obter(cur.id) + 100;
-    if (off > 5000) off = 5000;
-    lmstudio_lib_offset_definir(cur.id, off);
+    lmus_letra_ajustar(lmus_letra_ajuste() + 100);
   }
   else if (ac == 10) shareModal = 1;
   else if (ac == 11) lmus_aleatorio_alternar();
   else if (ac == 12) lmus_repetir_ciclar();
   else if (ac == 13 && tem) {
-    int off = lmstudio_lib_offset_obter(cur.id) - 100;
-    if (off < -5000) off = -5000;
-    lmstudio_lib_offset_definir(cur.id, off);
+    lmus_letra_ajustar(lmus_letra_ajuste() - 100);
   }
   else if (ac == 14) filaReordenando = !filaReordenando;
   else if (ac == 15) { maisModal = 1; maisFoco = 0; }
@@ -787,11 +783,7 @@ static void ptBuscarBarra(int pct1000, int b) {
 // Minor I: seek de letra sincronizada compensa o offset configurado pelo usuario
 static void ptLetraSeek(int ms, int b) {
   (void)b;
-  LtItem cur;
-  int offMs = lmus_atual(&cur) ? lmstudio_lib_offset_obter(cur.id) : 0;
-  double alvoSeg = (ms - offMs) / 1000.0;
-  if (alvoSeg < 0.0) alvoSeg = 0.0;
-  lmus_buscar(alvoSeg);
+  lmus_letra_ir(ms);
 }
 static void ptFecharSheet(int a, int b) { (void)a; (void)b; lyricsSheet = 0; shareModal = 0; srvModal = 0; contaModal = 0; maisModal = 0; lmcaminho_fechar(); deModal = 0; }
 static void ptSyncYt(int a, int b) {
@@ -1741,7 +1733,7 @@ static const char *lsIdiomaApp(void) {
 }
 static const char *lsTraducao(const char *id, int idx) {
   if (!ajustes_lm_traduzir() || !id || idx < 0) return NULL;
-  return lmletra_traducao(id, lsIdiomaApp(), idx);
+  return lmletra_traducao(lmus_letra_id(), lsIdiomaApp(), idx);   // the words of what plays: the song or its video
 }
 
 // --- Now Playing: dados do quadro -------------------------------------------------
@@ -1792,11 +1784,10 @@ static void botaoCoracao(float cx, float cy, float d, int salvo, int foco, Ponte
 // Linha da letra atual (texto unico) para Vinil/Padrao/Fita. `idx` (opcional)
 // recebe o numero da linha.
 static const char *letraAtual(const StNP *n, char *buf, size_t nb, int *idx) {
-  const LmLetra *let = n->tem ? lmletra_de(n->cur.id) : NULL;
+  const LmLetra *let = n->tem ? lmletra_de(lmus_letra_id()) : NULL;
   if (idx) *idx = -1;
   if (!let || !let->sincronizada || let->n <= 0) return NULL;
-  int offMs = lmstudio_lib_offset_obter(n->cur.id);
-  int idxL = lmletra_linha_em(let->linhas, let->n, (int)(n->pos * 1000.0) + offMs);
+  int idxL = lmletra_linha_em(let->linhas, let->n, lmus_letra_ms());
   if (idxL < 0) return NULL;
   if (idx) *idx = idxL;
   const char *raw = let->texto + let->linhas[idxL].off;
@@ -1859,9 +1850,9 @@ static void colunaInfo(const StNP *n, float rx, float rw, float H, int comVinil)
   dTxtLim(TXT_PLR_CORPO, n->tem ? n->cur.canal : "", rx, y, rw, 214, 226, 222, 240);
   y += hA + 30;
   if (letra) {
-    const LmLetra *let = lmletra_de(n->cur.id);
-    int posMs = (int)(n->pos * 1000.0) + lmstudio_lib_offset_obter(n->cur.id);
-    float lw = lsLinhaUnica(TXT_HEADLINE, lGrande, n->cur.id, let, idxL, !troca && !ajustes_lm_romanizar(),
+    const LmLetra *let = lmletra_de(lmus_letra_id());
+    int posMs = lmus_letra_ms();
+    float lw = lsLinhaUnica(TXT_HEADLINE, lGrande, lmus_letra_id(), let, idxL, !troca && !ajustes_lm_romanizar(),
                             posMs, rx, y, rw - 50);
     gfx_icone((GfxRect){rx + lw + 10, y + (hL - 30) * 0.5f, 30, 30}, "aj_chevron-right", ac[0], ac[1], ac[2], 0.9f);
     alvo((GfxRect){rx, y, lw + 44, hL + hP}, NULL, ptCtrl, 6, 0);
@@ -2056,8 +2047,7 @@ static void desenharVinil(const StNP *n, float cx, float cy, float d, int red) {
 static float blocoLetraGrande(const StNP *n, const LmLetra *let, float lxP, float y, float lwP,
                               TxtEstilo esK, TxtEstilo esV, int comAnterior) {
   int red = animRed();
-  int offMs = lmstudio_lib_offset_obter(n->cur.id);
-  int posMs = (int)(n->pos * 1000.0) + offMs;
+  int posMs = lmus_letra_ms();
   int curL = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : 0;
   if (curL < 0) curL = 0;
   int rom = ajustes_lm_romanizar();
@@ -2370,7 +2360,7 @@ static void colunaFita(const StNP *n, float rx, float rw, float H) {
   float progY = pilY - 30.0f - hC;
   float cyB = progY - 26.0f - pd * 0.5f;
   float tY = cyB - pd * 0.5f - 22.0f - hT - hA;
-  const LmLetra *let = n->tem ? lmletra_de(n->cur.id) : NULL;
+  const LmLetra *let = n->tem ? lmletra_de(lmus_letra_id()) : NULL;
   int comLetra = let && let->n > 0 && let->sincronizada;
   if (comLetra) {
     TxtEstilo esK = rw > 600.0f ? TXT_TITULO1 : TXT_TITULO2;
@@ -2465,8 +2455,8 @@ static void desenharFitaRetrato(const StNP *n, float W, float H) {
   dTxtLim(TXT_BODY, n->tem ? n->cur.canal : "", lx, yT + hT, lw, 210, 224, 220, 240);
   if (n->origem[0]) dTxtLim(TXT_CAPTION, nomeOrigem(n->origem), lx, yO, lw, 220, 230, 228, 235);
   if (letra) {
-    int posMs = (int)(n->pos * 1000.0) + lmstudio_lib_offset_obter(n->cur.id);
-    float lwU = lsLinhaUnica(TXT_G21B, troca ? trad : letra, n->cur.id, lmletra_de(n->cur.id), idxL,
+    int posMs = lmus_letra_ms();
+    float lwU = lsLinhaUnica(TXT_G21B, troca ? trad : letra, lmus_letra_id(), lmletra_de(lmus_letra_id()), idxL,
                              !troca && !ajustes_lm_romanizar(), posMs, lx, yL, lw - 30.0f);
     gfx_icone((GfxRect){lx + lwU + 8.0f, yL + (hL - 24.0f) * 0.5f, 24, 24}, "aj_chevron-right", ac[0], ac[1], ac[2], 0.85f);
     if (hP > 0.0f) dVerso(TXT_CAPTION, troca ? letra : trad, lx, yL + hL + 2.0f, lw - 30.0f, 196, 212, 208, 215);
@@ -2487,14 +2477,13 @@ static void desenharFitaRetrato(const StNP *n, float W, float H) {
 // de metal do Hardware (lmstudio_hw.inc). Rola por letraScroll.
 static void letraLista(float px, float pw, float ly, float lh) {
   LtItem cur; int tem = lmus_atual(&cur);
-  int offMs = tem ? lmstudio_lib_offset_obter(cur.id) : 0;
-  const LmLetra *let = tem ? lmletra_de(cur.id) : NULL;
+  const LmLetra *let = tem ? lmletra_de(lmus_letra_id()) : NULL;
   if (!let || let->n == 0) {
     dTxt(TXT_BODY, i18n("Sem letra disponível para esta música."), px + 24, ly + 24, 185, 200, 196, 230);
     letraMaxScroll = 0.0f;
     return;
   }
-  int posMs = (int)(lmus_pos() * 1000.0) + offMs;
+  int posMs = lmus_letra_ms();
   int ativa = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, posMs) : -1;
   // Com a traducao chegando, cada linha ganha a segunda (pequena) embaixo.
   int comTrad = lsTraducao(cur.id, ativa >= 0 ? ativa : 0) != NULL;
@@ -2671,8 +2660,8 @@ static void desenharTocando(float W, float H) {
     float lxP = pt ? 24.0f : artW + 30.0f;
     float lwP = W - lxP - (pt ? 24.0f : 64.0f);
     float lyP = pt ? artH + 64.0f : 170.0f;
-    const LmLetra *let = n.tem ? lmletra_de(n.cur.id) : NULL;
-    int offMs = n.tem ? lmstudio_lib_offset_obter(n.cur.id) : 0;
+    const LmLetra *let = n.tem ? lmletra_de(lmus_letra_id()) : NULL;
+    int offMs = n.tem ? lmus_letra_ajuste() : 0;
     TxtEstilo esK = pt ? TXT_TITULO3 : (lwP > 640.0f ? TXT_TITULO1 : TXT_TITULO2);
     TxtEstilo esV = pt ? TXT_CALLOUT : TXT_HEADLINE;
     float y = lyP;
@@ -2761,8 +2750,8 @@ static void desenharTocando(float W, float H) {
       int troca = trad && ajustes_lm_trocar_trad();
       const char *lPequena = troca ? letra : trad;
       float hL = altTxt(TXT_G21B), hP = lPequena ? altTxt(TXT_CAPTION) + 2.0f : 0.0f;
-      int posMs = (int)(n.pos * 1000.0) + lmstudio_lib_offset_obter(n.cur.id);
-      float lwU = lsLinhaUnica(TXT_G21B, troca ? trad : letra, n.cur.id, lmletra_de(n.cur.id), idxL,
+      int posMs = lmus_letra_ms();
+      float lwU = lsLinhaUnica(TXT_G21B, troca ? trad : letra, lmus_letra_id(), lmletra_de(lmus_letra_id()), idxL,
                                !troca && !ajustes_lm_romanizar(), posMs, lx, y, lw - 30);
       if (lPequena) dVerso(TXT_CAPTION, lPequena, lx, y + hL + 2.0f, lw - 30, 196, 212, 208, 215);
       alvo((GfxRect){lx, y, lwU + 30, hL + hP}, NULL, ptCtrl, 6, 0);
@@ -2800,7 +2789,7 @@ static void desenharLyricsSheet(float W, float H) {
   gfx_anel(p, 0.04f, 1.2f, 1, 1, 1, 0.16f);
 
   LtItem cur; int tem = lmus_atual(&cur);
-  int offMs = tem ? lmstudio_lib_offset_obter(cur.id) : 0;
+  int offMs = tem ? lmus_letra_ajuste() : 0;
   TxtLinha tl = txt_linha(TXT_G30B, i18n("Letras"), 245, 248, 250, 255);
   txt_desenhar(tl, p.x + 28, p.y + 28);
   float fw = largPilula("aj_x", i18n("Fechar"), 50.0f);
@@ -3054,10 +3043,10 @@ static void desenharShareModal(float W, float H) {
           palAtual.brilho[2] * 0.45f + 0.06f, 0.98f);
   gfx_anel(m, 0.08f, 1.5f, palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 0.55f);
   LtItem cur; int tem = lmus_atual(&cur);
-  const LmLetra *let = tem ? lmletra_de(cur.id) : NULL;
+  const LmLetra *let = tem ? lmletra_de(lmus_letra_id()) : NULL;
   const char *frase = tem ? cur.titulo : "";
   if (let && let->n > 0) {
-    int idx = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, (int)(lmus_pos() * 1000.0) + lmstudio_lib_offset_obter(cur.id)) : 0;
+    int idx = let->sincronizada ? lmletra_linha_em(let->linhas, let->n, lmus_letra_ms()) : 0;
     if (idx >= 0) frase = let->texto + let->linhas[idx].off;
   }
   dTxt(TXT_CAPTION, i18n("Cartão de letra"), m.x + 28, m.y + 22,
@@ -3256,8 +3245,8 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
   lmus_salvar_passo();
   if (tem) {
     atualizarPaleta(&cur);
-    lmletra_pedir(cur.id, cur.titulo, cur.canal, (double)cur.duracao);
-    if (ajustes_lm_traduzir()) lmletra_traduzir_pedir(cur.id, lsIdiomaApp());
+    lmus_letra_pedir();
+    if (ajustes_lm_traduzir()) lmletra_traduzir_pedir(lmus_letra_id(), lsIdiomaApp());
   }
   if (animRed()) {
     vinilSlide = 1.0f;

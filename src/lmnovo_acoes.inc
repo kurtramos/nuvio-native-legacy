@@ -1,7 +1,7 @@
 // LEGACYMUSIC V3: the menus, what each thing does, the keys, the finger and the frame.
 
 // --- moving between pages ------------------------------------------------------------------------
-static int inicioDe(int t) { return t == T_INICIO ? I_TOCAR : t == T_EXPLORA ? C_CARTAO : t == T_CHARTS ? I_TOCAR : t == T_BUSCA ? I_CAMPO : t == T_TOCA ? N_PLAY : t == T_LETRA ? L_FECHA : t == T_FILA ? ID(0, 0) : t == T_GRADE ? I_GRADE : t == T_PAG ? I_TOCAR : t == T_BIBLIO && !cel() ? B_FONTE + bFonte : I_FILTRO; }
+static int inicioDe(int t) { return t == T_INICIO ? I_TOCAR : t == T_EXPLORA ? C_CARTAO : t == T_CHARTS ? I_TOCAR : t == T_BUSCA ? I_CAMPO : t == T_TOCA || t == T_CLIPE ? N_PLAY : t == T_LETRA ? L_FECHA : t == T_FILA ? ID(0, 0) : t == T_GRADE ? I_GRADE : t == T_PAG ? I_TOCAR : t == T_BIBLIO && !cel() ? B_FONTE + bFonte : I_FILTRO; }
 static void entrar(void) { fase++; okEm = 0; ov = OV_NADA; pega = -1; focarFoco = 1; }
 static void ir(int t, const char *id, const char *tit) {   // a new page over the present one
   if (tl.t == t && (!id || !strcmp(tl.id, id))) return;
@@ -131,7 +131,7 @@ static void procurarPasso(void) {
 // --- the menus ---------------------------------------------------------------------------------------
 enum { M_SEGUINTE = 1, M_FILA, M_ARTISTA, M_ALBUM, M_RADIO, M_LISTA, M_SALVAR, M_PARAR, M_MOVER, M_TIRAF, M_TIRAL, M_SOBE, M_DESCE, M_SEGUEA, M_HIST,
        M_EQ, M_REP, M_ALEA, M_ESTILO, M_MOSTRA, M_GIRA, M_CAMINHO, M_TOCARDE, M_CONT, M_CARTAO, M_PARATUDO,
-       M_CTOCA, M_CALEA, M_CABRE, M_CGUARDA, M_CFILA, M_CNOME, M_CAPAGA, M_LNOVA, M_LPOR, M_BIB = 1000 };
+       M_CTOCA, M_CALEA, M_CABRE, M_CGUARDA, M_CFILA, M_CNOME, M_CAPAGA, M_PRIMEIRO, M_ENC, M_LNOVA, M_LPOR, M_BIB = 1000 };
 typedef struct { int c; const char *ic; char s[120], v[90]; int on; } MItem;
 static MItem mi[40]; static int nMi, confirma, listaDe;   // listaDe: the menu came from the playlists' choice
 static void M(int c, const char *ic, const char *s, const char *v, int on) {
@@ -188,6 +188,8 @@ static void montarMenu(void) {
       M(M_REP, rep == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", rep == LM_REP_TUDO ? i18n("Repetir tudo") : rep == LM_REP_UMA ? i18n("Repetir uma") : i18n("Repetir desligado"), NULL, rep != LM_REP_NAO);
       M(M_ALEA, "aj_shuffle", i18n("Aleatório"), lmus_aleatorio() ? i18n("Ligado") : i18n("Desligado"), lmus_aleatorio());
       M(M_CONT, "lms_infinity", i18n("Reprodução automática"), ajustes_lm_radio_fim() ? i18n("Ligado") : i18n("Desligado"), ajustes_lm_radio_fim());
+      if (legacytube_disponivel()) M(M_PRIMEIRO, "aj_clapperboard", i18n("O que toca primeiro"), vsNome(ajustes_lm_versao()), 0);
+      if (lmus_versao() == LMK_CLIPE && lmus_estado() != LM_RESOLVENDO) M(M_ENC, "aj_quote", i18n("Letra que encaixa"), lmus_letra_ajuste() ? i18n("Ajustada") : NULL, 0);
       M(M_ESTILO, "aj_layout-template", i18n("Estilo do player"), estNome(lmvisual_estilo()), 0);
       M(M_MOSTRA, "aj_list-checks", i18n("O que mostrar"), NULL, 0);
       M(M_GIRA, "aj_rotate-cw", i18n("Girar o player"), cel() ? lmvisual()->cel == LMV_CEL_PE ? i18n("Em pé") : lmvisual()->cel == LMV_CEL_DEITADO ? i18n("Deitado") : i18n("Automático") : NULL, 0);
@@ -219,7 +221,7 @@ static int menuDe(int id) {
   }
   if (tl.t == T_PAG) { const LmpPagina *p = paginaDe(tl.id); if (!p) return 0; cartaoDaPagina(p, &mc); menuAbrir(OV_CARTAO); return 1; }
   if (tl.t == T_INICIO && id <= I_CORACAO && id >= I_TOCAR && her.id[0]) { if (her.tipo == 'm') return 0; mc = her; menuAbrir(OV_CARTAO); return 1; }
-  if (curTem && (tl.t == T_TOCA || tl.t == T_LETRA || id == I_MINI)) { menuTocando(); return 1; }
+  if (curTem && (tl.t == T_TOCA || tl.t == T_LETRA || tl.t == T_CLIPE || id == I_MINI)) { menuTocando(); return 1; }
   return 0;
 }
 static void ptMenuFaixa(int id, int f) { if (f != fase) return; foco = id; if (ponteiro_ok_longo()) return; menuDe(id); }
@@ -282,6 +284,8 @@ static void menuAcao(int k) {
     case M_ESTILO: folhaAbrir(OV_ESTILO); break;
     case M_MOSTRA: folhaAbrir(OV_MOSTRAR); break;
     case M_GIRA: folhaAbrir(OV_GIRAR); break;
+    case M_PRIMEIRO: folhaAbrir(OV_PRIMEIRO); break;
+    case M_ENC: folhaAbrir(OV_ENCAIXE); break;
     case M_CAMINHO: lmcaminho_abrir(3); break;
     case M_TOCARDE: lmstudio_ui_sobre_abrir(LMS_S_TOCAR_DE); break;
     case M_CARTAO: lmstudio_ui_sobre_abrir(LMS_S_CARTAO); break;
@@ -449,10 +453,16 @@ static void ativar(int id) {
     case N_ESTILO: folhaAbrir(OV_ESTILO); break;
     case N_GIRA: folhaAbrir(OV_GIRAR); break;
     case N_CAMINHO: lmcaminho_abrir(3); break;
+    case N_SW_M: lmus_versao_trocar(LMK_MUSICA); break;
+    case N_SW_V: lmus_versao_trocar(LMK_CLIPE); break;
+    case N_CHEIA: clMexeu = agoraT; clCanta = 0; ir(T_CLIPE, NULL, NULL); break;
+    case N_ENC: folhaAbrir(OV_ENCAIXE); break;
+    case N_CANTA: clCanta = !clCanta; break;
+    case N_FECHA: voltar(); break;
     case N_ARTISTA: { LmpFaixa f; faixaDe(&curIt, &f); irArtistaDe(&f, 1); break; }
     case L_TRAD: ajustes_lm_definir_traduzir(!ajustes_lm_traduzir()); break;
     case L_ROM: ajustes_lm_definir_romanizar(!ajustes_lm_romanizar()); break;
-    case L_MENOS: case L_MAIS: { int o = lmstudio_lib_offset_obter(curIt.id) + (id == L_MAIS ? 100 : -100); lmstudio_lib_offset_definir(curIt.id, o > 5000 ? 5000 : o < -5000 ? -5000 : o); break; }
+    case L_MENOS: case L_MAIS: lmus_letra_ajustar(lmus_letra_ajuste() + (id == L_MAIS ? 100 : -100)); break;
     case L_FECHA: voltar(); break;
     case Q_SALVA: salvarFila(); break;
     case Q_FAM: ajustes_lm_definir_autoplay_estilo(0); break;
@@ -526,7 +536,7 @@ static int rolar(const PonteiroRolagem *e) {
   if (arrastaFil >= 0) { tl.h[arrastaFil] = fmaxf(0.0f, tl.h[arrastaFil] - d); return tl.h[arrastaFil] > 0.0f; }   // the row itself keeps the far end
   if (tl.t == T_TOCA) { faixaX1 += e->fase == PONT_ROL_MOVER ? d : 0.0f; return 1; }
   if (tl.t == T_LETRA) {
-    const LmLetra *l = lmletra_de(curIt.id);
+    const LmLetra *l = letraAgora();
     if (!l || !l->n) return 0;
     if (!manualAte || agoraT >= manualAte) { if (ancora < 0) ancora = 0; }
     manualAte = agoraT + 5000u;
@@ -571,6 +581,11 @@ void lmnovo_ui_evento(const SDL_Event *e) {
   if (e->type != SDL_KEYDOWN) return;
   if (k == SDLK_PAUSE || k == SDLK_AUDIOPLAY) { lmus_alternar_pausa(); return; }
   if (k == SDLK_AUDIOSTOP) { esquecerPend(); lmus_parar(); return; }
+  if (tl.t == T_CLIPE && !ov && !nv_tecla_voltar(e)) {   // the buttons went away: the first key only brings them back
+    int via = clControles();
+    clMexeu = SDL_GetTicks();
+    if (!via) { okEm = 0; return; }
+  }
   if (nv_tecla_voltar(e)) {
     if (e->key.repeat) return;
     okEm = 0;
@@ -583,7 +598,7 @@ void lmnovo_ui_evento(const SDL_Event *e) {
   }
   if (ok) {
     if (e->key.repeat || itFase != fase) return;
-    { const LmLetra *l = tl.t == T_LETRA ? lmletra_de(curIt.id) : NULL;
+    { const LmLetra *l = tl.t == T_LETRA ? letraAgora() : NULL;
       if (l && l->sincronizada && manualAte && agoraT < manualAte && !cel() && !ov) { ptLinha(ancora, fase); return; } }
     if (ponteiro_ok_longo()) { okLongo = 1; menuDe(foco); return; }
     okEm = SDL_GetTicks(); if (!okEm) okEm = 1;
@@ -602,7 +617,7 @@ void lmnovo_ui_evento(const SDL_Event *e) {
   }
   if (!ov && !focoVivo()) { if (nIt) { foco = it[0].id; focarFoco = 1; } return; }
   if (!ov && tl.t == T_LETRA && (k == SDLK_UP || k == SDLK_DOWN)) {
-    const LmLetra *l = lmletra_de(curIt.id);
+    const LmLetra *l = letraAgora();
     int a = ancora + (k == SDLK_DOWN) - (k == SDLK_UP);
     if (l && a >= 0 && a < l->n) {
       manualAte = agoraT + 5000u;
@@ -646,6 +661,7 @@ void lmnovo_ui_abrir(void) {
 }
 int lmnovo_ui_quer_sair(void) { int r = sair_; sair_ = 0; return r; }
 int lmnovo_ui_pediu_relogio(void) { return 0; }
+int lmnovo_ui_tela_cheia(void) { return tl.t != T_CLIPE ? 0 : clControles() ? 1 : 2; }
 
 // What moves by itself in the player. Once per picture: the page and the screensaver both ask for it.
 static void passoCena(float dt, Uint32 agora) {
@@ -653,7 +669,7 @@ static void passoCena(float dt, Uint32 agora) {
   float a = lmus_estado() == LM_TOCANDO ? 1.0f : 0.0f;
   if (tem && em == agora) return;
   em = agora; tem = 1;
-  corPasso(dt); vuPasso(dt);
+  corPasso(dt); vuPasso(dt); cvPasso(dt);
   ambF = animRed() ? 1.0f : fminf(1.0f, ambF + dt * 2.5f);   // the light of the next cover comes in
   if (discoPara()) { bracoT = a; return; }
   bracoT += (a - bracoT) * fminf(1.0f, dt * 5.0f);
@@ -705,9 +721,10 @@ void lmnovo_ui_atualizar(float dt, Uint32 agora) {
     if (r || (perm == 0 && p == 1)) lmstudio_lib_escanear_local(1);
     perm = p;
   }
-  if (curTem && (tl.t == T_TOCA || tl.t == T_LETRA)) {
-    lmletra_pedir(curIt.id, curIt.titulo, curIt.canal, (double)curIt.duracao);
-    if (ajustes_lm_traduzir() || lmvisual_segunda() == LMV_2A_SENTIDO) lmletra_traduzir_pedir(curIt.id, tlIdioma());
+  if (tl.t == T_CLIPE && (!curTem || lmus_versao() != LMK_CLIPE)) { if (ehFolha()) folhaFechar(); else if (ov) menuFechar(); voltar(); }   // the song again: its own page
+  if (curTem && (tl.t == T_TOCA || tl.t == T_LETRA || tl.t == T_CLIPE)) {
+    lmus_letra_pedir();
+    if (ajustes_lm_traduzir() || lmvisual_segunda() == LMV_2A_SENTIDO) lmletra_traduzir_pedir(lmus_letra_id(), tlIdioma());
   }
   if (lmcaminho_aberto()) { corPasso(dt); lmcaminho_cores(pal.alto, pal.baixo, pal.ac); lmcaminho_atualizar(dt, agora); sobreV = 1; return; }
   if (sobreV && !lmstudio_ui_sobre()) { sobreV = 0; fase++; (void)lmstudio_ui_sobre_quis_fila(); }
@@ -813,8 +830,8 @@ static void paginaDesenhar(void) {
   ponteiro_camada();
   ponteiro_alvo(0, 0, LW, LH, NULL, NULL, 0, 0);
   ponteiro_rolagem(rolar);
-  if (retr() && tl.t != T_TOCA && tl.t != T_LETRA && tl.t != T_FILA) cy1 = LH - peH() + X(10);
-  if (ov == OV_ESTILO) { char b[640]; if (curTem) corPedir(capaDe(&curIt, b, sizeof b)); }   // the chooser covers the page: nothing under it is drawn
+  if (retr() && tl.t != T_TOCA && tl.t != T_LETRA && tl.t != T_FILA && tl.t != T_CLIPE) cy1 = LH - peH() + X(10);
+  if (ov == OV_ESTILO || (ov == OV_PRIMEIRO && !retr())) { char b[640]; if (lmus_versao() == LMK_CLIPE && tl.t != T_FILA) lmus_clipe_ver(); if (curTem) corDaTela(capaDe(&curIt, b, sizeof b)); }   // the chooser covers the page: nothing under it is drawn
   else switch (tl.t) {
     case T_EXPLORA: fim = telaExplora(); break;
     case T_BIBLIO: fim = telaBiblio(); break;
@@ -823,17 +840,18 @@ static void paginaDesenhar(void) {
     case T_TOCA: fim = telaToca(); break;
     case T_LETRA: fim = telaLetra(); break;
     case T_FILA: fim = telaFila(); break;
+    case T_CLIPE: fim = telaClipe(); break;
     case T_PAG: fim = telaPag(); break;
     case T_GRADE: fim = telaGrade(); break;
     case T_CHARTS: fim = telaCharts(); break;
     default: fim = telaInicio(); break;
   }
-  if (tl.t == T_TOCA || tl.t == T_LETRA) rolMax = LH;
+  if (tl.t == T_TOCA || tl.t == T_LETRA || tl.t == T_CLIPE) rolMax = LH;
   else rolMax = fim + (tl.t == T_FILA ? X(20) : peH());
   if (rolMax < LH) rolMax = LH;
   if (rolAlvo > rolMax - LH) rolAlvo = rolMax - LH;
   if (tl.rol > rolMax - LH && cel()) tl.rol = rolAlvo;
-  if (retr() && tl.t != T_TOCA && tl.t != T_LETRA && tl.t != T_FILA) doca();
+  if (retr() && tl.t != T_TOCA && tl.t != T_LETRA && tl.t != T_FILA && tl.t != T_CLIPE) doca();
   if (!ov) {
     if (!cel() && nIt && !focoVivo()) {   // what had the focus went away
       int m = -1;

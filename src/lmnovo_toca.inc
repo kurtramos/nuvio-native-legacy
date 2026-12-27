@@ -1,6 +1,6 @@
 // LEGACYMUSIC V3: Now playing in every style, the lyrics and the queue.
 
-static int ancora = -1; static float ancDesl; static Uint32 manualAte; static char letDe[24];
+static int ancora = -1; static float ancDesl; static Uint32 manualAte; static char letDe[64];
 static float letArrasto;
 
 // --- the lyric line that is sung ---------------------------------------------------------------
@@ -8,7 +8,8 @@ static const char *tlIdioma(void) {
   int i = ajustes_idioma();
   return i == IDIOMA_ZHCN ? "zh-CN" : i == IDIOMA_ZHTW ? "zh-TW" : idioma_iso(i);
 }
-static int posLetra(void) { return (int)(lmus_pos() * 1000.0) + lmstudio_lib_offset_obter(curIt.id); }
+static int posLetra(void) { return lmus_letra_ms(); }
+static const LmLetra *letraAgora(void) { return lmletra_de(lmus_letra_id()); }   // the words of what plays: the song or its video
 static const char *linhaTxt(const LmLetra *l, int i) { return l->texto + l->linhas[i].off; }
 // How many bytes of line `i` were sung at `ms`: by its words when the lyrics have them,
 // else by the time until the next line.
@@ -112,6 +113,7 @@ static float palavraEm(const LmLetra *l, int i, int ms, int *a, int *b) {
 static float largN(TxtEstilo e, const char *s, int n) { char t[400]; if (n <= 0) return 0.0f; if (n > 399) n = 399; memcpy(t, s, (size_t)n); t[n] = 0; return larg(e, t); }
 // The line that is sung, word by word: what was sung is white, the word of now grows and fills
 // up, the rest waits. al 1 = centred on x. Returns the height.
+static Cor cantoC = { 255, 255, 255 };   // the colour of what was sung
 static float canto(TxtEstilo e, const LmLetra *l, int i, float x, float y, float w, float dim, int max, int al) {
   const char *s = linhaTxt(l, i);
   const Quebra *q = quebra(e, s, w, max);
@@ -127,12 +129,12 @@ static float canto(TxtEstilo e, const LmLetra *l, int i, float x, float y, float
     memcpy(t, s + i0, (size_t)n); t[n] = 0;
     tot = larg(e, t);
     if (al) xx = x - fminf(tot, w) * 0.5f;
-    if (wa >= n || tot > w + 1.0f) { TT(e, t, xx, yy, w, CW, tot > w + 1.0f && wa < n ? (wb > 0 ? 1.0f : dim) : 1.0f, 0); continue; }
+    if (wa >= n || tot > w + 1.0f) { TT(e, t, xx, yy, w, cantoC, tot > w + 1.0f && wa < n ? (wb > 0 ? 1.0f : dim) : 1.0f, 0); continue; }
     if (wb <= 0) { TT(e, t, xx, yy, w, CW, dim, 0); continue; }
     if (wa < 0) wa = 0;
     if (wb > n) wb = n;
     x0 = largN(e, t, wa); x1 = largN(e, t, wb);
-    if (wa > 0) { r = gfx_recorte_dentro(xx - X(4), yy - X(3), x0 + X(4), h + X(6)); TT(e, t, xx, yy, w + 2.0f, CW, 1.0f, 0); gfx_recorte_voltar(r); }
+    if (wa > 0) { r = gfx_recorte_dentro(xx - X(4), yy - X(3), x0 + X(4), h + X(6)); TT(e, t, xx, yy, w + 2.0f, cantoC, 1.0f, 0); gfx_recorte_voltar(r); }
     if (wb < n) { r = gfx_recorte_dentro(xx + x1, yy - X(3), tot - x1 + X(6), h + X(6)); TT(e, t, xx, yy, w + 2.0f, CW, dim, 0); gfx_recorte_voltar(r); }
     if (wb - wa > 0 && wb - wa < 119) {
       float pw = x1 - x0, cresce = animRed() || gfx_transformado() ? 0.0f : 0.08f * fminf(1.0f, k * 5.0f) * fminf(1.0f, fmaxf(0.0f, 1.0f - k) * 7.0f), c = pw * k, bd = altE(e) * 0.16f;
@@ -145,7 +147,7 @@ static float canto(TxtEstilo e, const LmLetra *l, int i, float x, float y, float
         if (ate > pw + X(4)) ate = pw + X(4);
         if (ate <= de || k <= 0.0f) continue;
         r = gfx_recorte_dentro(xx + x0 + de, yy - X(4), ate - de, h + X(8));
-        TT(e, pl, xx + x0, yy, pw + X(6), CW, f, 0);
+        TT(e, pl, xx + x0, yy, pw + X(6), cantoC, f, 0);
         gfx_recorte_voltar(r);
       }
       if (cresce > 0.002f) gfx_sem_transformar();
@@ -282,7 +284,7 @@ static void deTexto(char *d, size_t n) { if (deOnde[0]) snprintf(d, n, i18n("Toc
 static const char *linha2a(const LmLetra *l, int i, char *b, size_t n) {   // what the line means, or how it is read
   const char *s = linhaTxt(l, i), *t;
   int g = lmvisual_segunda();
-  if (g == LMV_2A_SENTIDO) { t = lmletra_traducao(curIt.id, tlIdioma(), i); return t && t[0] && strcmp(t, s) ? t : NULL; }
+  if (g == LMV_2A_SENTIDO) { t = lmletra_traducao(lmus_letra_id(), tlIdioma(), i); return t && t[0] && strcmp(t, s) ? t : NULL; }
   if (g == LMV_2A_LEITURA) { lms_romanizar(s, b, n); return b[0] && strcmp(b, s) ? b : NULL; }
   return NULL;
 }
@@ -297,7 +299,7 @@ static TxtEstilo cabeVerso(float fs, float w, int max, const char *s) {
   return e;
 }
 static float letras(float x, float y, float w, float fs, int n, int al, int medir) {
-  const LmLetra *l = n ? lmletra_de(curIt.id) : NULL;
+  const LmLetra *l = n ? letraAgora() : NULL;
   TxtEstilo e = E(fs, 1), p = E(fs * 0.74f, 1), d = E(fmaxf(13.0f, fs * 0.52f), 0);
   float h = altE(e) * 1.06f, y0 = y;
   char b[600];
@@ -328,7 +330,7 @@ static const char *botaoNome(int id) {
   }
 }
 static void nomePilula(const char *s, float cx, float y, float x0, float x1, float a) {
-  TxtEstilo e = E(13, 1);
+  TxtEstilo e = cabe(13, 9, 1, s, x1 - x0 - X(18));
   float w = fminf(larg(e, s) + X(22), x1 - x0), x = fmaxf(x0, fminf(cx - w * 0.5f, x1 - w));
   GfxRect r = { x, y, w, X(24) };
   gfx_cor(r, 0.5f, pal.baixo[0] * 0.8f + 0.03f, pal.baixo[1] * 0.8f + 0.03f, pal.baixo[2] * 0.8f + 0.04f, 0.92f * a);
@@ -356,8 +358,12 @@ static void redondo(int id, float cx, float cy, float d, const char *ic, int on)
   item(id, r);
 }
 
+static void linhaHoras(float x, float y, float w);
+static float telaToca(void);
+#include "lmnovo_clipe.inc"
+
 // --- the column of words and buttons of a wide screen ----------------------------------------------
-enum { CO_DE = 1, CO_NUM = 2, CO_PROX = 4, CO_LETRA = 8, CO_PES = 16, CO_ARTISTA = 32 };
+enum { CO_DE = 1, CO_NUM = 2, CO_PROX = 4, CO_LETRA = 8, CO_PES = 16, CO_ARTISTA = 32, CO_SW = 64 };
 static float coluna(float x, float w, float fs, int arcoT, int que, int medir) {   // que: CO_*; returns the height
   static float topo;
   float y = medir ? 0.0f : topo, g = que & CO_PES ? 1.0f : 0.6f, q;
@@ -365,6 +371,7 @@ static float coluna(float x, float w, float fs, int arcoT, int que, int medir) {
   int salva = lmus_salva(curIt.id), nL = que & CO_LETRA ? que & CO_PROX ? lmvisual()->letra : 1 : 0;
   TxtEstilo eK = E(14, 1), eT = cabe(42, LH < X(560) ? 26 : 30, 1, curIt.titulo, w), eA = E(19, 0), eF = E(13, 0);
   if (LH < X(560)) eT = cabe(30, 24, 1, curIt.titulo, w);
+  if (que & CO_SW) { float h = LH < X(560) ? 38 : 46; if (!medir) interruptor(x, y, h, h > 40 ? 15 : 13.5f, 0); y += X(h) + X(22) * g; }
   if (que & CO_DE && hitMostra()) { if (!medir) { hitTexto(de, sizeof de); chPilula(N_HIT, x, y, w, de, 14, 0); } y += X(14 * 2.1f) + X(10); }
   else if (que & CO_DE) { if (!medir) { deTexto(de, sizeof de); TT(eK, de, x, y, w, CA(), 0.9f, 0); } y += altE(eK) + X(7); }
   if (!medir) corrida(eT, curIt.titulo, x, y, w, CW, 0);
@@ -400,7 +407,7 @@ static float coluna(float x, float w, float fs, int arcoT, int que, int medir) {
       for (int i = 0; i < 5; i++) nomeFoco(I[i], C[i], yt + X(i == 2 ? 8 : 2), x - X(20), x + w + X(20)); }
     { float a = medir ? 0.0f : guiaT((float)n);   // a phone on its side: one name after the other, a second each
       int i = (int)((float)(agoraT - guiaEm) / 1000.0f);
-      if (a > 0.0f && i < n) nomePilula(botaoNome(id[i]), cx + X(d + 10) * (float)i, y + X(d + 4), x - X(20), x + w + X(20), a); }
+      if (a > 0.0f && i < n) nomePilula(botaoNome(id[i]), cx + X(d + 10) * (float)i, y + X(d + 28) > LH ? y - X(26) : y + X(d + 4), x - X(20), x + w + X(20), a); }
     y += X(d) + (cel() ? 0.0f : X(18));
   }
   if (que & CO_NUM && (formato(fmt, sizeof fmt), fmt[0])) { y += X(16); if (!medir) TT(eF, fmt, x + w * 0.5f, y, w, CW, 0.72f * (1.0f - guiaT(7.0f)), 1); y += altE(eF); }
@@ -409,18 +416,20 @@ static float coluna(float x, float w, float fs, int arcoT, int que, int medir) {
 }
 
 // --- Now playing: a TV, or a phone on its side -------------------------------------------------------
-static int desc_;   // drawing the screensaver: 1 = no button, its own words
 static void colunaDescanso(float x, float w, float fs, int arcoT);
 static void deitado(void) {
-  int e = estAgora(), m = maqAgora(), arcoT = e == LMV_VINIL || e == LMV_FIGURA || e == LMV_FOTO || e == LMV_CAIXA, tira[4] = { CO_NUM, CO_DE, CO_PROX, CO_LETRA }, que = CO_DE | CO_NUM | CO_PROX | CO_LETRA | CO_PES, dir = !cel() && (pv_.on ? pv_.on == 2 : lmvisual()->tv == LMV_LADO_DIR);
+  float cv = semAlvo || pv_.on || estAgora() == LMV_TELE ? 0.0f : cvT;   // 0 the thing of the style, 1 the video in its place
+  int vid = cv >= 0.5f, e = estAgora(), m = maqAgora(), arcoT = !vid && (e == LMV_VINIL || e == LMV_FIGURA || e == LMV_FOTO || e == LMV_CAIXA), sw = temDuas(), tira[4] = { sw ? CO_DE : CO_NUM, sw ? CO_NUM : CO_DE, CO_PROX, CO_LETRA }, que = CO_DE | CO_NUM | CO_PROX | CO_LETRA | CO_PES | (sw ? CO_SW : 0), dir = !cel() && (pv_.on ? pv_.on == 2 : lmvisual()->tv == LMV_LADO_DIR);
   float W1 = LW / U, H1 = LH / U, k = fminf(H1 / 720.0f, W1 / 1280.0f), fr = tela_.on || cel() ? 0.0f : ajustes_rail_largura_fixa() / U, x, w, l, fs = 27, dx, dy = (H1 - 720.0f * k) * 0.5f, cx, cy, R;
   // l: where the words begin; mg: what stays free beyond them, in the measures of the drawing
   float mg = e == LMV_CAPA ? 80 : e == LMV_FOTO ? 44 : 54;
   l = e == LMV_CAPA ? 760 : e == LMV_FOTO ? 866 : arcoT || (e == LMV_MAQUINA && m == 1) ? 806 : 822;
   if (e == LMV_CAPA) fs = 30;
   if (e == LMV_POSTER) l = 822;
+  if (e == LMV_TELE) l = 796;
+  if (cv > 0.0f) { float t = cvSuave(); l += (762 - l) * t; mg += (64 - mg) * t; if (vid) fs = 27; }
   if (H1 < 600.0f) fs = 21;
-  if (e == LMV_FOTO && cel() && W1 / 1280.0f > k) l *= fminf(W1 / 1280.0f, k * 1.25f) / k;   // the photograph is wider there
+  if (e == LMV_FOTO && !vid && cel() && W1 / 1280.0f > k) l *= fminf(W1 / 1280.0f, k * 1.25f) / k;   // the photograph is wider there
   dx = fr;
   if (W1 - fr < 1280.0f * k) k = (W1 - fr) / 1280.0f;
   if (cel()) k = fminf(k, (W1 - 280.0f) / (l + mg));   // a squarish tablet: the words keep their room
@@ -432,7 +441,11 @@ static void deitado(void) {
 #define DY(v) X(dy + (v) * k)
 #define DL(v, larg_) X(dir ? W1 - ((v) + (larg_)) * k : dx + (v) * k)
   arcOn = curOn = 0;
-  if (e == LMV_VINIL || e == LMV_FIGURA) {
+  if (vid || (cv > 0.0f && e == LMV_CAPA)) {
+    GfxRect a = { DL(100, 568), DY(76), X(568 * k), X(568 * k) }, b = { DL(56, 664), DY(150), X(664 * k), X(374 * k) };
+    if (cv >= 1.0f) painelVideo(b, X(24 * k), cel() ? 38 : 44); else vira(a, b, X(30 * k), X(24 * k));
+    if (vid) selosDoVideo(b.x + X(4), b.y + b.h + X(24 * k), b.w - X(8), fmaxf(11.0f, 13.5f * k), 0);
+  } else if (e == LMV_VINIL || e == LMV_FIGURA) {
     // On the right the record keeps its arm, so it moves in instead of being mirrored.
     if (dir) { float s = 800.0f * k; vinilCheio(X(W1 - s * 0.985f), X((H1 - s * 0.865f) * 0.5f), X(s), e == LMV_FIGURA, &cx, &cy, &R); }
     else vinilCheio(DX(-128), DY(-84), X(1010 * k), e == LMV_FIGURA, &cx, &cy, &R);
@@ -452,14 +465,16 @@ static void deitado(void) {
       if (dir) capa.x = W1 - 800.0f * xs;
       fotoCheia(&c, capa, fx, 0, 18 * fmaxf(k, 0.7f), dir ? 1.0f : -1.0f, 0.10f, 0.86f, 6 * fmaxf(k, 0.8f), (int)mk, 24 * k, 14); }
   } else if (e == LMV_POSTER) { float h = 560.0f * 7.2f / 5.6f; (void)h; poster(DL(130, 560), DY(-4), X(560 * k)); }
+  else if (e == LMV_TELE) tele(DL(48, 700), DY(154), X(700 * k));
   else if (e == LMV_FITA) fita(DL(22, 760), DY(104), X(760 * k), 1);
   else if (e == LMV_MAQUINA) { static const float P[4][3] = { { 34, 62, 752 }, { 62, 14, 692 }, { 34, 56, 752 }, { 30, 48, 760 } }; maquina(m, DL(P[m][0], P[m][2]), DY(P[m][1]), X(P[m][2] * k)); }
   else {
     GfxRect r = { DL(100, 568), DY(76), X(568 * k), X(568 * k) };
     sombra(r, 0.053f, X(60 * k)); capaEm(r, X(30 * k)); gfx_vidro_aro(r, 30.0f / 568.0f, 1.4f, 1, 1, 1, 0.15f);
   }
+  if (cv > 0.0f && !vid && e != LMV_CAPA) someNoQuarto((GfxRect){ dir ? X(W1 - l * k) : 0, 0, dir ? LW : X(l * k + dx) - X(8), LH });
   if (desc_) { colunaDescanso(X(x), X(w), fs, arcoT); return; }
-  if (arcoT && !semAlvo) {   // the round line is reached with the remote like the bar
+  if (arcoT && !semAlvo && cv <= 0.0f) {   // the round line is reached with the remote like the bar
     GfxRect r;
     if (curOn) r = (GfxRect){ DX(dir ? 846 : 700), X(H1 * 0.36f), X(60 * k), X(120 * k) };
     else { float a0 = arcG0 * 0.0174533f, a1 = arcG1 * 0.0174533f, q = R * (e == LMV_CAIXA ? 1.0f : 1.05f), ya = cy + sinf(fminf(a0, a1)) * q, xr = cx + cosf((a0 + a1) * 0.5f) * q; if (dir && e == LMV_CAIXA) ya = cy - q * 0.7f; r = (GfxRect){ xr - X(30), ya, X(60), X(120 * k) }; }
@@ -523,7 +538,7 @@ static float embaixo(float y, int que, int medir) {   // the foot: stats, volume
     for (int i = 0; i < 3; i++) { float cx = x + w * ((float)i + 0.5f) / 3.0f; GfxRect r = { cx - X(28), y - X(9), X(56), X(42) }; int f = emFoco(ID3[i]);
       if (f) { gfx_cor(r, 0.5f, 1, 1, 1, 1); gfx_anel_fora(r, 0.5f, X(2), X(2.2f), 1, 1, 1, 1); }
       ico(IC3[i], cx, y + X(12), X(24), f ? CP : CA(), 1.0f); item(ID3[i], r);
-      if (!(que & BX_NOME) && guiaA() > 0.0f) nomePilula(botaoNome(ID3[i]), cx, y - X(27), cx - w / 5.0f, cx + w / 5.0f, guiaA());   // a short phone: only while the player opens
+      if (!(que & BX_NOME) && guiaA() > 0.0f) nomePilula(botaoNome(ID3[i]), cx, y - X(27), cx - w / 6.2f, cx + w / 6.2f, guiaA());   // a short phone: only while the player opens
       if (que & BX_NOME) TT(cabe(12.5f, 10, 1, botaoNome(ID3[i]), w / 3.0f - X(6)), botaoNome(ID3[i]), cx, y + X(24 + 8), w / 3.0f - X(4), CA(), 0.78f, 1); }
   }
   y += X(24);
@@ -579,6 +594,8 @@ static void linhaHoras(float x, float y, float w) {   // time, bar, time left, i
 }
 static void alca(void) { GfxRect g = { LW * 0.5f - X(22), X(12), X(44), X(5) }; gfx_cor(g, 0.5f, 1, 1, 1, 0.5f); if (cel()) item(I_VOLTAR, (GfxRect){ LW * 0.5f - X(60), 0, X(120), X(36) }); }
 static void emPe(void) {
+  float cv = semAlvo || pv_.on || estAgora() == LMV_TELE ? 0.0f : cvT;
+  int vid = cv >= 0.5f;
   static const int TIRA[4] = { BX_NOME, BX_NUM, BX_ETQ, BX_VOL };
   int e = estAgora(), m = maqAgora(), que = BX_NUM | BX_VOL | BX_ETQ | BX_NOME, nL = lmvisual()->letra;
   float W1 = LW / U, H1 = LH / U, k, hb, yb, xl = X(20), xr, lw, cx = 0, cy = 0, R = 0, ox, topo;
@@ -587,6 +604,7 @@ static void emPe(void) {
   for (int i = 0; i < 4 && embaixo(0, que, 1) > LH * 0.212f; i++) que &= ~TIRA[i];
   hb = embaixo(0, que, 1); yb = LH - hb - X(H1 < 700.0f ? 12 : 18);
   arcOn = curOn = 0;
+  if (vid) e = LMV_CAPA;
   if (e == LMV_CAPA) {
     float ht, hl, y, fs = 21, w = LW - X(44), foto_, bot = X(42 * 3 + 20);
     char de[200];
@@ -599,15 +617,23 @@ static void emPe(void) {
     hl = letras(0, 0, w, fs, nL, 0, 1);
     if (hl > 0.0f) hl += X(18);
     topo = yb - X(16) - X(72) - X(18) - X(41) - hl - ht;
-    if (topo < LW * 0.72f && nL == 3) { nL = 1; topo += hl; hl = letras(0, 0, w, fs, 1, 0, 1); if (hl > 0.0f) hl += X(16); topo -= hl; }
-    if (topo < LW * 0.60f && hl > 0.0f) { topo += hl; hl = 0.0f; nL = 0; }
+    if (topo < (vid ? LW * 0.5625f + X(150) : LW * 0.72f) && nL == 3) { nL = 1; topo += hl; hl = letras(0, 0, w, fs, 1, 0, 1); if (hl > 0.0f) hl += X(16); topo -= hl; }
+    if (topo < (vid ? LW * 0.5625f + X(132) : LW * 0.60f) && hl > 0.0f) { topo += hl; hl = 0.0f; nL = 0; }
     foto_ = fminf(topo + X(34), LW * 1.12f);
-    { GfxRect r = { 0, 0, LW, foto_ };
+    if (cv > 0.0f) {   // the video, the whole width, between the switch and the words
+      float h = LW * 0.5625f, y0 = X(94), sobra = topo - y0 - h - X(48), bw = LW;
+      int etqs = sobra >= -1.0f;
+      if (!etqs && topo - y0 - X(12) < h) { h = fmaxf(X(90), topo - y0 - X(12)); bw = h / 0.5625f; }   // a short phone: a smaller picture, never under the words
+      GfxRect b = { (LW - bw) * 0.5f, y0 + fmaxf(0.0f, fminf(sobra * 0.5f, X(60))), bw, h }, a = { 0, 0, LW, foto_ };
+      if (cv >= 1.0f) painelVideo(b, bw < LW ? X(18) : 0.0f, 40); else vira(a, b, 0.0f, bw < LW ? X(18) : 0.0f);
+      if (vid && etqs) { selosDoVideo(xl, b.y + h + X(12), w, 12.5f, 0); if (sobra > X(40)) topo = b.y + h + X(48) + fmaxf(0.0f, topo - (b.y + h + X(48))) * 0.4f; }
+    } else { GfxRect r = { 0, 0, LW, foto_ };
       capaEm(r, 0.0f); ambDerrete(foto_ * 0.52f, foto_);
       if (foto_ < topo - X(20)) topo = foto_ + (topo - foto_) * 0.4f; }
     alca();
+    if (temDuas()) interruptor(LW * 0.5f, X(38), 40, 14, 1);
     y = topo;
-    if (hitMostra()) { hitTexto(de, sizeof de); chPilula(N_HIT, xl, topo - X(40), w, de, 13.5f, 0); }
+    if (hitMostra() && cv <= 0.0f) { hitTexto(de, sizeof de); chPilula(N_HIT, xl, topo - X(40), w, de, 13.5f, 0); }
     if (!comEst) bot = longo ? X(42 + 10 - 14) : X(42 * 2 + 10);
     corrida(t, curIt.titulo, xl, y, w - bot - X(56), CW, 0);
     { float by = y + (altE(t) + altE(a)) * 0.5f, bx = xl + w - X(21);
@@ -631,10 +657,10 @@ static void emPe(void) {
   }
   // The other styles: a thing on top, words on the left, six buttons on the right.
   { int red = e == LMV_VINIL || e == LMV_FIGURA || e == LMV_CAIXA;
-    float base = red ? 484 : e == LMV_FOTO ? 440 : e == LMV_POSTER ? 432 : e == LMV_FITA ? 356 : m == 1 ? 356 : 356, texto = 190;   int curto = 0;   // where the thing ends in the drawing; what the words need
+    float base = red ? 484 : e == LMV_FOTO ? 440 : e == LMV_POSTER ? 432 : e == LMV_TELE ? 412 : 356, lin = e == LMV_TELE ? 398 : e == LMV_FITA ? 330 : 342, texto = 190;   int curto = 0;   // where the thing ends in the drawing; what the words need
     k = fminf(W1 / 390.0f, (yb / U - texto) / base);
     if (!red && e != LMV_POSTER) {   // here the buttons go below the thing and its time line
-      curto = yb / U - 8.0f - (e == LMV_FOTO ? 382 : 366) * k < (lmvisual()->botaoGirar ? 7 : 6) * 39.0f;
+      curto = yb / U - 8.0f - (e == LMV_FOTO ? 382 : e == LMV_TELE ? 422 : 366) * k < (lmvisual()->botaoGirar ? 7 : 6) * 39.0f;
       if (curto) k = fminf(k, (yb / U - 222.0f) / base);
     }
     if (k < 0.45f) k = 0.45f;
@@ -661,15 +687,18 @@ static void emPe(void) {
           if (ambT[ambK]) { GfxRecorteAnt q = gfx_recorte_dentro(r.x, r.y, r.w, r.h); gfx_logo((GfxRect){ 0, 0, LW, LH }, ambT[ambK], 1.0f); gfx_recorte_voltar(q); }
           else { ambCor(0.5f, (h + 60.0f) / H1, b); gfx_cor(r, 0, b[0], b[1], b[2], 1); } } }
     } else if (e == LMV_POSTER) poster(PX(-6), PY(-4), X(310 * k));
+    else if (e == LMV_TELE) tele(PX(20), X(fmaxf(150.0f * k, 86.0f + 54.0f * k)), X(350 * k));
     else if (e == LMV_FITA) fita(PX(-3), PY(46), X(396 * k), 1);
     else { static const float P[4][3] = { { -3, 16, 396 }, { 28, 4, 334 }, { -3, 12, 396 }, { -3, 14, 396 } }; maquina(m, PX(P[m][0]), PY(P[m][1]), X(P[m][2] * k)); }
+    if (cv > 0.0f) someNoQuarto((GfxRect){ 0, 0, LW, PY(base) });
     alca();
+    if (temDuas()) interruptor(LW * 0.5f, X(38), 40, 14, 1);
     if (arcOn || curOn) {
       if (!pv_.on && nIt < PK_ITENS) it[nIt++] = (Item){ N_BARRA, 1, curOn ? (GfxRect){ X(20), PY(372), LW * 0.5f, X(30) } : (GfxRect){ cx + R * 0.80f, cy + R * 0.25f, R * 0.25f, R * 0.35f } };
       if (cel() && !semAlvo) { if (curOn) ponteiro_alvo(0, PY(300), LW, PY(150), NULL, ptArco, N_BARRA, fase); else ponteiro_alvo(cx + R * 0.30f, cy + (e == LMV_CAIXA ? -R * 0.6f : R * 0.25f), R * 0.95f, R * (e == LMV_CAIXA ? 1.4f : 0.95f), NULL, ptArco, N_BARRA, fase); ponteiro_alvo_arrastavel(); }
     }
     topo = PY(base) + X(4);
-    { float yt = e == LMV_POSTER ? PY(350) : e == LMV_FOTO ? fmaxf(PY(378), PY(330) + X(44)) : e == LMV_VINIL || e == LMV_FIGURA || e == LMV_CAIXA ? PY(372) : fmaxf(topo + X(8), PY(342) + X(30)), yB = yb - X(8);
+    { float yt = e == LMV_POSTER ? PY(350) : e == LMV_FOTO ? fmaxf(PY(378), PY(330) + X(44)) : e == LMV_VINIL || e == LMV_FIGURA || e == LMV_CAIXA ? PY(372) : fmaxf(topo + X(8), PY(lin) + X(30)), yB = yb - X(8);
       xr = trilho(yt, yB, curto); }
     lw = xr - xl - X(14);
     if (red) {
@@ -688,7 +717,7 @@ static void emPe(void) {
       if (l > 0.0f && y + h + X(8) + l <= yb + X(4)) letras(xl, y + h + X(14), lw, 21, nL, 0, 0);
     } else {
       float h = nomes(xl, 0, lw, 27, 1, 1), y = topo, l, fs = e == LMV_FOTO ? 25 : 27, lim;
-      if (e != LMV_FOTO) { linhaHoras(xl, PY(e == LMV_FITA ? 330 : 342) + X(4), LW - X(40)); y = PY(e == LMV_FITA ? 330 : 342) + X(36); }
+      if (e != LMV_FOTO) { linhaHoras(xl, PY(lin) + X(4), LW - X(40)); y = PY(lin) + X(36); }
       else y += X(10);
       lim = yb - X(10) - h;
       nomes(xl, lim, lw, 27, 1, 0);
@@ -706,7 +735,7 @@ static float telaToca(void) {
   char b[640];
   if (!curTem) { fundo(LH * 0.4f); vazio("aj_music", i18n("Nada tocando"), LH * 0.38f); voltarCel(0.0f); return LH; }
   snprintf(estArte, sizeof estArte, "%s", capaDe(&curIt, b, sizeof b));
-  if (!pv_.on) { corPedir(estArte); if (estAgora() == LMV_MAQUINA) lmstudio_ui_som_preparar(); }
+  if (!pv_.on) { corDaTela(estArte); if (!semAlvo && lmus_versao() == LMK_CLIPE) lmus_clipe_ver(); if (estAgora() == LMV_MAQUINA) lmstudio_ui_som_preparar(); }
   ambiente();
   if (retr()) emPe(); else { deitado(); if (!semAlvo) voltarCel(0.0f); }
   return LH;
@@ -714,10 +743,10 @@ static float telaToca(void) {
 
 // --- Lyrics: the words, how they sound and what they mean, one under the other ------------------------
 static void ptLinha(int i, int f) {
-  const LmLetra *l = lmletra_de(curIt.id);
+  const LmLetra *l = letraAgora();
   if (f != fase || !l || !l->sincronizada || i < 0 || i >= l->n) return;
   manualAte = 0;
-  { double s = (double)(l->linhas[i].ms - lmstudio_lib_offset_obter(curIt.id)) / 1000.0; lmus_buscar(s < 0.0 ? 0.0 : s); }
+  lmus_letra_ir(l->linhas[i].ms);
 }
 static TxtEstilo eVerso(int atual) { return retr() ? E(atual ? 26 : 23, 1) : E(atual ? 48 : 40, 1); }
 static float estrofe(const LmLetra *l, int i, int at, float x, float y, float w, int desenha) {   // one line with its two companions; its height
@@ -731,7 +760,7 @@ static float estrofe(const LmLetra *l, int i, int at, float x, float y, float w,
     lms_romanizar(s, r, sizeof r);
     if (r[0] && strcmp(r, s)) { h += X(4); if (desenha) versos(m, r, x, y + h, w, -1, fminf(1.0f, a * 1.5f), 0, CA(), 2); h += altE(m) * 1.06f * (float)quebra(m, r, w, 2)->n; }
   }
-  if (ajustes_lm_traduzir()) t = lmletra_traducao(curIt.id, tlIdioma(), i);
+  if (ajustes_lm_traduzir()) t = lmletra_traducao(lmus_letra_id(), tlIdioma(), i);
   if (t && t[0] && strcmp(t, s)) { h += X(4); if (desenha) versos(m, t, x, y + h, w, -1, fminf(0.86f, a * 1.4f), 0, CW, 2); h += altE(m) * 1.06f * (float)quebra(m, t, w, 2)->n; }
   return h;
 }
@@ -742,11 +771,12 @@ static float telaLetra(void) {
   const char *capa = capaDe(&curIt, b, sizeof b);
   int at = -1, est, rom = ajustes_lm_romanizar(), trd = ajustes_lm_traduzir(), off, de;
   if (!curTem) return telaToca();
-  corPedir(capa);
+  snprintf(estArte, sizeof estArte, "%s", capa);
+  corDaTela(capa);
   fundo(LH * 0.4f);
-  l = lmletra_de(curIt.id); est = lmletra_estado(curIt.id); off = lmstudio_lib_offset_obter(curIt.id);
+  l = letraAgora(); est = lmletra_estado(lmus_letra_id()); off = lmus_letra_ajuste();
   quemAgora(quem, sizeof quem);
-  if (strcmp(letDe, curIt.id)) { snprintf(letDe, sizeof letDe, "%s", curIt.id); ancora = -1; ancDesl = 0.0f; manualAte = 0; }
+  if (strcmp(letDe, lmus_letra_id())) { snprintf(letDe, sizeof letDe, "%s", lmus_letra_id()); ancora = -1; ancDesl = 0.0f; manualAte = 0; }
   if (retr()) { x = X(20); w = LW - X(40); y0 = X(158); y1 = LH - X(154); }
   else { x = mE() + fminf(X(414), LW * 0.34f); w = LW - x - X(72); y0 = X(cel() ? 74 : 112); y1 = LH; }
   base = y0 + (y1 - y0) * (retr() ? 0.22f : 0.24f);
@@ -788,7 +818,8 @@ static float telaLetra(void) {
     float cv = fminf(X(330), fminf(LW * 0.27f, LH - X(260))), cx = mE() + X(16), cy, bx = LW - X(72), by = X(cel() ? 20 : 56);
     if (cv > X(90)) {
       cy = (LH - cv) * 0.5f - X(30);
-      foto(capa, (GfxRect){ cx, cy, cv, cv }, X(16) / cv, 0); cy += cv + X(18);
+      if (cvVideo()) { float h = cv * 0.5625f; cy += (cv - h) * 0.5f; painelVideo((GfxRect){ cx, cy, cv, h }, X(16), 38); cy += h + X(18); }
+      else { foto(capa, (GfxRect){ cx, cy, cv, cv }, X(16) / cv, 0); cy += cv + X(18); }
       TT(E(21, 1), curIt.titulo, cx, cy, cv, CW, 1.0f, 0); cy += altE(E(21, 1)) + X(3);
       TT(E(15, 0), quem, cx, cy, cv, CA(), 1.0f, 0); cy += altE(E(15, 0)) + X(18);
       gfx_cor((GfxRect){ cx, cy, cv, X(5) }, 0.5f, 1, 1, 1, 0.2f); gfx_cor((GfxRect){ cx, cy, fmaxf(X(5), cv * progresso()), X(5) }, 0.5f, pal.ac[0], pal.ac[1], pal.ac[2], 1);

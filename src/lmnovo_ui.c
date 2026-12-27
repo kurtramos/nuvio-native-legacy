@@ -18,6 +18,7 @@
 #include "lmcaminho.h"
 #include "lmcapa.h"
 #include "lmcharts.h"
+#include "lmclipe.h"
 #include "lmcol.h"
 #include "lmilha.h"
 #include "lmletra.h"
@@ -39,6 +40,7 @@
 #include "teclavoltar.h"
 #include "tex_cache.h"
 #include "text.h"
+#include "video.h"
 #include "ytconta.h"
 #include <ctype.h>
 #include <math.h>
@@ -66,7 +68,7 @@ static struct { int on, pe; float w, h; } tela_;
 static float U = 1.5f;
 #define X(v) ((float)(v) * U)
 
-enum { T_INICIO = 0, T_EXPLORA, T_BIBLIO, T_SERV, T_BUSCA, T_TOCA, T_LETRA, T_FILA, T_PAG, T_GRADE, T_CHARTS };
+enum { T_INICIO = 0, T_EXPLORA, T_BIBLIO, T_SERV, T_BUSCA, T_TOCA, T_LETRA, T_FILA, T_PAG, T_GRADE, T_CHARTS, T_CLIPE /* the video, whole screen */ };
 enum { I_VOLTAR = 1, I_BUSCA, I_ABA /* 3..6 */, I_MINI = 7, I_AJ, I_CAMPO, I_LIMPA,
        I_TOCAR = 12, I_ALEA, I_CORACAO, I_RADIO, I_SEGUIR, I_ARTISTA, I_RENOMEAR, I_APAGAR,
        N_ALEA = 20, N_ANT, N_PLAY, N_PROX, N_REP, N_LETRA, N_FILA, N_CORACAO, N_MAIS, N_BARRA, N_ARTISTA, N_EQ, N_LINHA,
@@ -77,6 +79,7 @@ enum { I_VOLTAR = 1, I_BUSCA, I_ABA /* 3..6 */, I_MINI = 7, I_AJ, I_CAMPO, I_LIM
        I_FILTRO = 50, I_HUMOR = 60, B_ORDEM = 70, B_NOVA, B_PERM, B_USB, B_VARRE, B_SERV, B_SAIR, B_CONTA,
        B_FONTE = 180, B_HI = 187, B_SUBIR, B_MENU,
        I_ABA_CH = 200, C_ABRE, C_SALVA, C_TOCAR2, C_ALEA2, C_DENOVO, C_HABRE, N_HIT, C_TODOS, C_CARTAO = 210, C_FONTE = 220, C_PAIS = 230 /* 60 */,
+       N_SW_M = 300, N_SW_V, N_CHEIA, N_ENC, N_CANTA, N_FECHA, V_CARD = 310 /* 3 */, V_QUAL = 313, V_SAIR, V_WIFI, E_MENOS = 320, E_MAIS, E_MUSICA, E_OUTRA, E_PRONTO,
        I_TUDO = 80, Q_ATUAL = 190, I_MENU = 900, I_LINHA = 1000, I_GRADE = 100000 };
 #define ID(r, i) (I_LINHA * ((r) + 1) + (i))
 #define FILEIRAS 24
@@ -106,7 +109,7 @@ static int ordemAZ;
 static char pegaId[64]; static int pega = -1;                                // the song of the queue being moved
 static LmpFaixa mf; static LmpCartao mc; static int mCtx, mK, ov, focoFora;   // the menu's song or card
 enum { CTX_LISTA = 0, CTX_FILA, CTX_TOCANDO, CTX_PROPRIA };
-enum { OV_NADA = 0, OV_MENU, OV_CARTAO, OV_LISTAS, OV_ESTILO, OV_MOSTRAR, OV_GIRAR, OV_LER, OV_BIB, OV_PAIS, OV_HIT };
+enum { OV_NADA = 0, OV_MENU, OV_CARTAO, OV_LISTAS, OV_ESTILO, OV_MOSTRAR, OV_GIRAR, OV_LER, OV_BIB, OV_PAIS, OV_HIT, OV_PRIMEIRO, OV_ENCAIXE };
 static LmpFaixa *guarda; static int nGuarda;         // the songs waiting for a playlist to be chosen
 static struct { char id[300]; int alea; } pend;      // a page asked to play before it is here
 static struct { int que; char q[300]; LmpFaixa f; Uint32 em; } procura;   // 1 artist, 2 album of a song
@@ -134,5 +137,6 @@ static int capaTem(const char *s) { return s && s[0]; }
 #include "lmnovo_toca.inc"
 #include "lmnovo_estilo.inc"
 #include "lmnovo_charts.inc"
+#include "lmnovo_versao.inc"
 #include "lmnovo_acoes.inc"
 #include "lmnovo_descanso.inc"

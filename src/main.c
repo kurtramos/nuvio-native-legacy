@@ -2773,7 +2773,7 @@ int main(int argc, char **argv) {
     // no titulo: o destaque da Home troca de trailer sem parar e a tela nunca
     // escureceria. Trailer em TELA CHEIA pausado e parado (trailer_pausado so
     // existe em tela cheia, que e onde da para pausar).
-    esmaecer_quadro(agora, dt, filmeTocandoAgora() ||
+    esmaecer_quadro(agora, dt, filmeTocandoAgora() || lmus_clipe_visivel() ||   // the official video of a song is a film too
                     (detail_aberto() && !player_aberto() && trailer_tocando() &&
                      !trailer_pausado()));
     // TELA DE DESCANSO: vitrine/relogio por cima do preto (descanso.h).

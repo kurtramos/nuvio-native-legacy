@@ -34,6 +34,7 @@ static int *campo(LmVisual *v, size_t i) { return (int *)((char *)v + CAMPO[i].e
 void lmvisual_padrao(LmVisual *v) {
   *v = (LmVisual){ .extra = -1, .corDaCapa = -1, .letra = 3, .numeros = 1, .etiqueta = 1, .marcas = 1, .volume = 1, .botaoGirar = 1 };
 }
+static int soV3(int e) { return e == LMV_FIGURA || e == LMV_FOTO || e == LMV_CAIXA || e == LMV_TELE; }   // styles V1 and V2 do not have
 void lmvisual_ler(const char *t, LmVisual *v) {
   lmvisual_padrao(v);
   while (t && *t) {
@@ -45,7 +46,7 @@ void lmvisual_ler(const char *t, LmVisual *v) {
     t++;
   }
   if (v->letra == 2) v->letra = 3;
-  if (v->extra != LMV_FIGURA && v->extra != LMV_FOTO && v->extra != LMV_CAIXA) v->extra = -1;
+  if (!soV3(v->extra)) v->extra = -1;
 }
 int lmvisual_escrever(const LmVisual *v, char *t, unsigned n) {
   LmVisual q = *v;
@@ -54,7 +55,7 @@ int lmvisual_escrever(const LmVisual *v, char *t, unsigned n) {
   return k > 0 && (unsigned)k < n;
 }
 int lmvisual_base(int e) {
-  static const int B[LMV_ESTILOS] = { 0, 1, 1, 2, 2, 3, 0, 4 };
+  static const int B[LMV_ESTILOS] = { 0, 1, 1, 2, 2, 3, 0, 4, 0 };
   return e < 0 || e >= LMV_ESTILOS ? 0 : B[e];
 }
 int lmvisual_resolver(int extra, int skin) {
@@ -101,7 +102,7 @@ int lmvisual_estilo(void) { return lmvisual_resolver(lmvisual()->extra, ajustes_
 void lmvisual_estilo_por(int e) {
   LmVisual v = *lmvisual();
   int b = lmvisual_base(e);
-  v.extra = e == LMV_FIGURA || e == LMV_FOTO || e == LMV_CAIXA ? e : -1;
+  v.extra = soV3(e) ? e : -1;
   lmvisual_por(&v);
   if (ajustes_lm_skin() != b) ajustes_lm_definir_skin(b);
 }
