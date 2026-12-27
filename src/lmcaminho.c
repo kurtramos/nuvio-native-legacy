@@ -7,6 +7,7 @@
 #include "gfx.h"
 #include "gpunivel.h"
 #include "idioma.h"
+#include "ilha.h"
 #include "js.h"
 #include "layout.h"
 #include "legacytube.h"
@@ -316,11 +317,23 @@ static void TR(TxtEstilo e, const char *s, float xr, float y, float lim, Cor c) 
 }
 // A picture of art/lm, with its own transparency. GFX_ARTE is one of the programs every box
 // has (gfx_logo needs one built on demand and draws nothing without it) and it never crops.
+void lmcaminho_arte(const char *nome, char *dst, unsigned n) {
+  static int png = -1;
+  char rel[64];
+  if (png < 0) {
+    FILE *f;
+    gfx_arte_caminho("lm/base.webp", dst, n);
+    f = fopen(dst, "rb");
+    png = !f;
+    if (f) fclose(f);
+  }
+  snprintf(rel, sizeof rel, "lm/%s.%s", nome, png ? "png" : "webp");
+  gfx_arte_caminho(rel, dst, n);
+}
 static int objeto(const char *n, float x, float y, float w, float h) {
-  char rel[40], p[1100];
+  char p[1100];
   GLuint t;
-  snprintf(rel, sizeof rel, "lm/%s.webp", n);
-  gfx_arte_caminho(rel, p, sizeof p);
+  lmcaminho_arte(n, p, sizeof p);
   t = tex_obter_larg(p, w);
   if (!t) return 0;
   gfx_tex_aspect_atual = 0.0f;
@@ -568,11 +581,12 @@ static void tvPasso(const Passo *p, float x, float y, float w, float h) {
 }
 static void telaTV(void) {
   float x0 = X(56) + ajustes_rail_largura_fixa(), x1 = LW - X(56), w = x1 - x0, g = X(20), pw, meio;
+  float xt = ilha_limite_dir(X(26), X(112), X(22), x1);   // the right end of the header: clear of the clock
   char mu[400];
   const char *tit = i18n("Caminho do áudio"), *ver = veredito(), *mot = motivo();
   musica(mu, sizeof mu);
   if (aberto == 1) {
-    float bw = botaoFechar(x1, X(53)), lx = x0 + X(90), lim = x1 - bw - X(30) - lx, y;
+    float bw = botaoFechar(xt, X(53)), lx = x0 + X(90), lim = xt - bw - X(30) - lx, y;
     TxtEstilo e = E(30, 1), n = E(46, 1);
     pw = w / 4.0f;
     capaArte(x0, X(40), X(72), 14);
@@ -623,9 +637,9 @@ static void telaTV(void) {
     T(e, tit, x0 + X(44), y - altE(e) * 0.5f, w * 0.4f, C1);
     gfx_cor((GfxRect){ x0 + X(58) + tw, y - X(13), sw, X(26) }, 0.5f, pal.ac[0], pal.ac[1], pal.ac[2], 1.0f);
     T(eb, "Studio", x0 + X(58) + tw + X(12), y - altE(eb) * 0.5f, sw, (Cor){ 6, 30, 24 });
-    capaArte(x1 - X(44), X(34), X(44), 10);
-    mw = x1 - X(58) - (x0 + X(58) + tw + sw + X(30));
-    TR(E(15, 0), mu, x1 - X(58), y - altE(E(15, 0)) * 0.5f, mw, C2);
+    capaArte(xt - X(44), X(34), X(44), 10);
+    mw = xt - X(58) - (x0 + X(58) + tw + sw + X(30));
+    TR(E(15, 0), mu, xt - X(58), y - altE(E(15, 0)) * 0.5f, mw, C2);
     cartao(c, 28);
     anelNota(x0 + X(24), c.y + X(24), X(120));
     { float lx = x0 + X(162), lim = x0 + cw - X(18) - lx, px;
@@ -644,7 +658,7 @@ static void telaTV(void) {
       if (t[0]) { TxtEstilo q; snprintf(s, sizeof s, "%s: %s", t, d); q = cabe(14, 12, 0, s, w); if (larg(q, s) <= w) TC(q, s, meio, X(652), w, C3); else P(q, s, x0, X(646), w, C3, 2); } }
     return;
   }
-  { float d = X(86), rx = x1 - d - X(16), lx = x0 + X(80), vw = fmaxf(larg(E(25, 1), ver), larg(E(14, 0), mot)), lim;
+  { float d = X(86), rx = xt - d - X(16), lx = x0 + X(80), vw = fmaxf(larg(E(25, 1), ver), larg(E(14, 0), mot)), lim;
     const float *cn = corNota();
     TxtEstilo e = E(28, 1), em;
     vw = fminf(vw, w * 0.46f); lim = rx - vw - X(30) - lx;
@@ -654,7 +668,7 @@ static void telaTV(void) {
     TR(cabe(25, 15, 1, ver, vw + 2.0f), ver, rx, X(35), vw + 2.0f, corF(cn));
     em = cabe(14, 11, 0, mot, vw + 2.0f);
     TR(em, mot, rx, X(35) + altE(E(25, 1)) + X(4), vw + 2.0f, C2);
-    anelNota(x1 - d, X(26), d); }
+    anelNota(xt - d, X(26), d); }
   onda(0, LW, X(262), X(66));
   for (int i = 0; i < 4; i++) {
     float x = x0 + (pw + g) * (float)i, d = fminf(X(262), pw * 0.95f);
@@ -835,5 +849,9 @@ static void reler(void) {
   if (!leu || SDL_GetTicks() - lidoEm >= 2000u || tem != cam.ok || (tem && strcmp(c.id, cam.it.id))) ler();
 }
 void lmcaminho_atualizar(float dt, Uint32 agora) { (void)dt; (void)agora; if (aberto) reler(); }
+void lmcaminho_formato(int *hz, int *kbps, int *canais) {
+  if (!aberto) reler();
+  *hz = cam.ok ? cam.hz : 0; *kbps = cam.ok ? cam.kbps : 0; *canais = cam.ok ? cam.canais : 0;
+}
 int lmcaminho_nota(void) { if (!aberto) reler(); return cam.nota; }
 const char *lmcaminho_veredito(void) { if (!aberto) reler(); return cam.ok ? veredito() : ""; }

@@ -16,9 +16,8 @@ static float vuV[2];              // the needles of the machines
 static char estArte[640];         // cover of the song (address)
 
 static GLuint arte(const char *n, float w) {
-  char p[640], a[64];
-  snprintf(a, sizeof a, "lm/%s.webp", n);
-  gfx_arte_caminho(a, p, sizeof p);
+  char p[640];
+  lmcaminho_arte(n, p, sizeof p);
   return tex_obter_larg(p, w);
 }
 static void AR(const char *n, GfxRect r) { GLuint t = arte(n, r.w); if (t) gfx_logo(r, t, 1.0f); }

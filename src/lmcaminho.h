@@ -22,4 +22,9 @@ void lmcaminho_cores(const float alto[3], const float baixo[3], const float acen
 // closed they read again when the last reading is older than 2 s.
 int         lmcaminho_nota(void);
 const char *lmcaminho_veredito(void);
+// What the player itself reported, for the numbers the source did not tell (0 = not known).
+void        lmcaminho_formato(int *hz, int *kbps, int *canais);
+// The file of a picture of art/lm. The Android and Tizen packages carry them as PNG
+// (tools/tizen-art.sh), the others as WebP: the one that is there is used.
+void        lmcaminho_arte(const char *nome, char *dst, unsigned n);
 #endif

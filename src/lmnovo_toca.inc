@@ -253,15 +253,19 @@ static float transporte(float x, float y, float w, int completo) {
 }
 static void formato(char *s, size_t n) {   // "FLAC · 24-bit · 44.1 kHz · 1742 kbps · Stereo": what is known, nothing invented
   char c[16] = "", o[96];
-  int bits = 0, hz = 0, kbps = 0;
+  int bits = 0, hz = 0, kbps = 0, hz2 = 0, kbps2 = 0, canais = 0;
   size_t k = 0;
   s[0] = 0;
   if (!lmvisual()->numeros || !lmus_audio_detalhe(c, sizeof c, &bits, &hz, &kbps, o, sizeof o) || !c[0]) return;
   for (size_t i = 0; c[i] && k + 1 < n; i++) { s[k++] = strcasecmp(c, "opus") || !i ? (char)toupper((unsigned char)c[i]) : (char)tolower((unsigned char)c[i]); s[k] = 0; }
+  lmcaminho_formato(&hz2, &kbps2, &canais);   // YouTube says only the codec: the player knows the rest
+  if (hz <= 0) hz = hz2;
+  if (kbps <= 0) kbps = kbps2;
 #define MAIS(...) do { if (k < n) k += (size_t)snprintf(s + k, n - k, " \xc2\xb7 " __VA_ARGS__); } while (0)
   if (bits > 0 && lms_codec_sem_perdas(c)) MAIS("%d-bit", bits);
   if (hz > 0) { if (hz % 1000) MAIS("%.1f kHz", (double)hz / 1000.0); else MAIS("%d kHz", hz / 1000); }
   if (kbps > 0) MAIS("%d kbps", kbps);
+  if (canais == 2) MAIS("%s", i18n("Estéreo"));
 #undef MAIS
 }
 static void quemAgora(char *d, size_t n) {   // the artist, or who is being asked for the song

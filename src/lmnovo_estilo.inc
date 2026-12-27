@@ -137,7 +137,7 @@ static void folhaEstilo(void) {
   ponteiro_alvo(0, 0, LW, LH, NULL, NULL, 0, 0);
   if (pe) { TxtEstilo t = cabe(22, 14, 1, i18n("Estilo do player"), LW - X(100)); alca(); ty = X(34); TT(t, i18n("Estilo do player"), LW * 0.5f, ty, LW - X(100), CW, 1.0f, 1); py = X(74); ph = LH - py - X(40 + 22 + 22 + 96 + 52 + 40); if (H1 < 700.0f) ph = LH - py - X(40 + 14 + 18 + 84 + 48 + 26); pw = ph * LW / LH; if (pw > LW * 0.70f) { pw = LW * 0.70f; ph = pw * LH / LW; } }
   else {
-    float dir = LW - mD(), wU, wC, wM, th;
+    float dir = ilha_limite_dir(X(H1 < 560.0f ? 14 : 30), X(H1 < 560.0f ? 58 : 74), X(20), LW - mD()), wU, wC, wM, th;   // clear of the clock
     TxtEstilo t = E(30, 1), s = E(14, 0);
     const char *sU = i18n("Usar este estilo"), *sC = i18n("Cancelar"), *sM = i18n("O que mostrar");
     int curto = H1 < 560.0f;
