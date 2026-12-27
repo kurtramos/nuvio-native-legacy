@@ -201,6 +201,7 @@ static void artista(const char *a, const char *b, LmpPagina *o) {
     char tit[80] = "";
     int fil;
     if (!achar(t.a, t.b, "header", &cab)) continue;
+    achar(cab.a, cab.b, "musicCarouselShelfBasicHeaderRenderer", &cab);   // the title is inside this one, when it comes
     textoDe(cab.a, cab.b, "title", tit, sizeof tit);
     fil = !strcmp(tit, "Albums") ? LMP_ALBUNS : !strncmp(tit, "Singles", 7) ? LMP_SINGLES : !strcmp(tit, "Fans might also like") ? LMP_PARECIDOS : -1;
     if (fil < 0) continue;

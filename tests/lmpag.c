@@ -28,9 +28,9 @@ static const char DISCO[] = "{\"a\":{\"musicResponsiveHeaderRenderer\":{" FOTO "
 static const char ARTISTA[] = "{\"h\":{\"musicImmersiveHeaderRenderer\":{\"title\":" RUN("Ana") "," FOTO ",\"monthlyListenerCount\":" RUN("495M monthly audience") "}},"
   "\"c\":[{\"musicShelfRenderer\":{\"contents\":[" FX(VID("v1") ",\"flexColumns\":[" COL(RUN("One")) "," COL(RUN("3B plays")) "]") "],\"bottomEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VLtop\"}}}},"
   "{\"musicCarouselShelfRenderer\":{\"header\":{\"title\":" RUN("Videos") "},\"contents\":[" CART("Clip", "{\"text\":\"x\"}", "MPREb_9") "]}},"
-  "{\"musicCarouselShelfRenderer\":{\"header\":{\"title\":" RUN("Albums") ",\"more\":{\"browseEndpoint\":{\"browseId\":\"MPADUC1\",\"params\":\"pp%3D\"}}},\"contents\":[" CART("Night", "{\"text\":\"2024\"}", "MPREb_1") "]}},"
+  "{\"musicCarouselShelfRenderer\":{\"header\":{\"musicCarouselShelfBasicHeaderRenderer\":{\"title\":" RUN("Albums") ",\"more\":{\"browseEndpoint\":{\"browseId\":\"MPADUC1\",\"params\":\"pp%3D\"}}}},\"contents\":[" CART("Night", "{\"text\":\"2024\"}", "MPREb_1") "]}},"
   "{\"musicCarouselShelfRenderer\":{\"header\":{\"title\":" RUN("Singles & EPs") "},\"contents\":[" CART("Song", "{\"text\":\"Single\"}," SEP ",{\"text\":\"2025\"}", "MPREb_2") "]}},"
-  "{\"musicCarouselShelfRenderer\":{\"header\":{\"title\":" RUN("Fans might also like") "},\"contents\":[" CART("Bea", "{\"text\":\"1M monthly audience\"}", "UC2") "]}}]}";
+  "{\"musicCarouselShelfRenderer\":{\"header\":{\"musicCarouselShelfBasicHeaderRenderer\":{\"title\":" RUN("Fans might also like") "}},\"contents\":[" CART("Bea", "{\"text\":\"1M monthly audience\"}", "UC2") "]}}]}";
 
 static void mostrar(const LmpPagina *p) {
   printf("%c '%s' '%s' %s %d ouv=%s min=%ld maisFx=%s\n  %s\n", p->tipo, p->nome, p->quem, p->quemId, p->ano, p->ouvintes, lmp_duracao(p) / 60, p->maisFx, p->foto);
