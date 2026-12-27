@@ -1711,7 +1711,8 @@ class NuvioActivity : SDLActivity() {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> KeyEvent.KEYCODE_ENTER
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
             KeyEvent.KEYCODE_MEDIA_PAUSE -> KeyEvent.KEYCODE_BREAK
-            KeyEvent.KEYCODE_MEDIA_STOP -> KeyEvent.KEYCODE_BACK
+            // KEYCODE_MEDIA_STOP goes on as it is (SDLK_AUDIOSTOP): main.c stops the music with it,
+            // and makes it Back when no music plays.
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT -> KeyEvent.KEYCODE_DPAD_RIGHT
             KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> KeyEvent.KEYCODE_DPAD_LEFT
             // Guide/Menu open the full TV guide, including during live playback.

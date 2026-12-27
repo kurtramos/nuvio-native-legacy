@@ -347,6 +347,15 @@ static void protetorFocoPerdido(void) {
 // SDL3 por baixo) zera no SDL_PushEvent o scancode 489 da AZUL (medido: 489
 // entra, 0 sai). No .tpk o SDL e o 2.30.9 de verdade e nao mexe nele.
 static void remapCanal(SDL_Event *e) {
+#ifdef NV_ANDROID
+  // STOP: with music playing outside the player it stops the music (app.c and the LegacyMusic
+  // pages). Everywhere else it is Back, as always. Down and up are the same key for the app.
+  if ((e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) && e->key.keysym.sym == SDLK_AUDIOSTOP) {
+    static int daMusica;
+    if (e->type == SDL_KEYDOWN && !e->key.repeat) daMusica = !player_aberto() && lmus_tem() && lmus_estado() != LM_PARADO;
+    if (!daMusica) { e->key.keysym.sym = SDLK_AC_BACK; e->key.keysym.scancode = SDL_SCANCODE_AC_BACK; }
+  }
+#endif
 #if defined(NV_ANDROID) || defined(NV_TPK) || defined(__APPLE__)
   // (Samsung .tpk: tpkteclas.c entrega XF86RaiseChannel/LowerChannel como F7/F8.
   // No Mac vale tambem, com o comportamento da Samsung: e o simulador dela.)
