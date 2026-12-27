@@ -382,6 +382,7 @@ void video_encerrar(void) {
   memset(cached,0,sizeof cached);
 }
 void video_pausar(int p) { set("pause", p ? "yes" : "no"); }
+void video_so_som(int liga) { (void)liga; }
 void video_volume(int pct) { volume = pct < 0 ? 0 : pct > 100 ? 100 : pct; setNumber("volume", volume); }
 void video_buscar(double seconds) {
   if (!isfinite(seconds)) return;

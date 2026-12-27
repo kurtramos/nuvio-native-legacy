@@ -10,6 +10,9 @@
 #include "idioma.h"
 #include "ilha.h"
 #include "lmaddon.h"
+#include "lmclipe.h"
+#include "lmletra.h"
+#include "lmstudio_lib.h"
 #include "lmparavoce.h"
 #include "lmusica.h"
 #include "ltbib.h"
@@ -86,8 +89,27 @@ void rede_resposta_limpar(RedeResposta *r) { free(r->corpo); memset(r, 0, sizeof
 static const char *trechos;          // o que o SponsorBlock diz dos clipes
 char *rede_baixar(const char *u, int s) { (void)s; return trechos && strstr(u, "/skipSegments") ? strdup(trechos) : NULL; }
 
+// --- the pages of YouTube Music: the song "Night Drive" and its official video, 30 s longer -------------
+#define LIN(id, tipo, tit, quem, dur) "{\"musicResponsiveListItemRenderer\":{\"overlay\":{\"watchEndpoint\":{\"videoId\":\"" id "\",\"c\":{\"musicVideoType\":\"MUSIC_VIDEO_TYPE_" tipo "\"}}},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"" tit "\"}]}}},{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"" quem "\"},{\"text\":\" \xE2\x80\xA2 \"},{\"text\":\"" dur "\"}]}}}]}}"
+#define CLIPE "clipclipcl1"
+#define MUSICA "songsongso1"
+char *rede_postar_st(const char *u, int s, const char *const *c, const char *b, int *st) {
+  (void)s; (void)c; *st = 200;
+  if (strstr(u, "/next")) return strdup(strstr(b, CLIPE) ? "{\"x\":{\"playlistPanelVideoRenderer\":{\"n\":{\"musicVideoType\":\"MUSIC_VIDEO_TYPE_OMV\"},\"videoId\":\"" CLIPE "\"}}}" :
+                                        strstr(b, MUSICA) ? "{\"x\":{\"playlistPanelVideoRenderer\":{\"n\":{\"musicVideoType\":\"MUSIC_VIDEO_TYPE_ATV\"},\"videoId\":\"" MUSICA "\"}}}" : "{}");
+  return strdup(strstr(b, "EgWKAQIQ") ? "{\"c\":[" LIN(CLIPE, "OMV", "Neon Coast - Night Drive (Official Video)", "Neon Coast", "3:50") "]}" : "{\"c\":[" LIN(MUSICA, "ATV", "Night Drive", "Neon Coast", "3:20") "]}");
+}
+// --- the words: only what was asked for ----------------------------------------------------------------
+static struct { char id[64]; double dur; int desta, n; } pal;
+static void palavras(const char *id, double dur, int desta) { snprintf(pal.id, sizeof pal.id, "%s", id); pal.dur = dur; pal.desta = desta; pal.n++; }
+void lmletra_pedir(const char *id, const char *t, const char *c, double dur) { (void)t; (void)c; palavras(id, dur, 0); }
+void lmletra_pedir_desta(const char *id, const char *t, const char *c, double dur) { (void)t; (void)c; palavras(id, dur, 1); }
+static int ajusteMs; static char ajusteDe[64];
+int lmstudio_lib_offset_obter(const char *id) { return !strcmp(id, ajusteDe) ? ajusteMs : 0; }
+void lmstudio_lib_offset_definir(const char *id, int ms) { snprintf(ajusteDe, sizeof ajusteDe, "%s", id); ajusteMs = ms; }
+
 // --- o Kotlin (YouTube Music), pela ponte JNI de verdade ---------------------------
-static int ytFora, ytRuim, buscaLenta, buscas;
+static int ytFora, ytRuim, buscaLenta, buscas, clipeRuim, celular;
 typedef struct { int n; char s[1]; } Bytes;
 static const char *acaoPedida;
 #define ITEM(id, t, a, d) "{\"id\":\"" id "\",\"titulo\":\"" t "\",\"canal\":\"" a "\",\"duracao\":" d "}"
@@ -98,6 +120,12 @@ static char *responder(const char *acao, const char *arg) {
     sscanf(arg, "%63[^|]", id);
     if (ytFora) return strdup("{\"erro\":\"fora\"}");
     snprintf(b, sizeof b, "{\"url\":\"https://yt.test/%s%s.m4a\",\"codec\":\"AAC\",\"duracao\":200}", ytRuim ? "ruim-" : "", id);
+    return strdup(b);
+  }
+  if (!strcmp(acao, "redeCelular")) return strdup(celular ? "{\"v\":1}" : "{\"v\":0}");
+  if (!strcmp(acao, "resolver")) {
+    sscanf(arg, "%63[^|]", id);
+    snprintf(b, sizeof b, "{\"url\":\"https://yt.test/%s%s.mp4\",\"titulo\":\"The title of a video\",\"duracao\":230}", clipeRuim ? "ruim-" : "", id);
     return strdup(b);
   }
   if (!strcmp(acao, "buscarMusica")) {
@@ -143,6 +171,11 @@ void lmpv_radio_iniciado(const LtItem *s) { (void)s; }
 
 // --- ajustes e o resto da tela ----------------------------------------------------
 int ajustes_lm_qualidade(void) { return 0; }
+static int primeiro, aoSair, soWifi;
+int ajustes_lm_versao(void) { return primeiro; }
+int ajustes_lm_clipe_qualidade(void) { return 0; }
+int ajustes_lm_clipe_sair(void) { return aoSair; }
+int ajustes_lm_clipe_so_wifi(void) { return soWifi; }
 int ajustes_lm_entre(void) { return 0; }
 int ajustes_lm_velocidade(void) { return 100; }
 int ajustes_lm_timer(void) { return 0; }
@@ -201,6 +234,9 @@ int video_ativo(void) { return T.ativo; }
 int video_falhou(void) { return T.falhou; }
 int video_terminou(void) { return T.fim; }
 const char *video_url_atual(void) { return T.url; }
+static int soSom, trocasSom;
+void video_so_som(int s) { soSom = s; trocasSom++; }
+int video_quadro_visto(void) { return T.pronto && !soSom; }
 void video_volume(int v) { (void)v; }
 void video_velocidade(int v) { (void)v; }
 int video_velocidade_suportada(void) { return 1; }
@@ -210,7 +246,7 @@ void video_definir_mp4(int m) { (void)m; }
 void video_definir_recorte_tempo(const char *u, double i, double f) { (void)u; (void)i; (void)f; }
 static void quadro(void) {
   assentar(); SDL_Delay(50);
-  if (T.ativo && ++T.quadros == 3) { if (strstr(T.url, "ruim")) T.falhou = 1; else { T.pronto = 1; T.dur = durFaixa; } }
+  if (T.ativo && ++T.quadros == 3) { if (strstr(T.url, "ruim")) T.falhou = 1; else { T.pronto = 1; T.dur = strstr(T.url, ".mp4") ? 230.0 : durFaixa; } }
   if (T.pronto && video_tocando()) {
     if (!T.desde) T.desde = SDL_GetTicks();
     if (T.pos < T.menor) T.menor = T.pos;      // o que se ouviu mais perto do comeco
@@ -445,6 +481,60 @@ static void coracoes(void) {
   lmus_salvar_alternar(&h[1].it); esperar(100); CHECA(SALVA("YTcais"));      // e ha lugar outra vez
 }
 
+// The song and its official video. The video has 10 s of story before the music and 20 s in the middle (100 to 120).
+#define NO_CLIPE() (lmus_versao() == LMK_CLIPE && strstr(T.url, CLIPE ".mp4") && lmus_estado() == LM_TOCANDO)
+static void versoes(void) {
+  LtItem s = musica(MUSICA, "Night Drive", 200), k = musica(CLIPE, "Neon Coast - Night Drive (Official Video)", 230), at, l[2];
+  LmusEncaixe e;
+  trechos = "[{\"category\":\"music_offtopic\",\"actionType\":\"skip\",\"segment\":[0,10]},{\"category\":\"music_offtopic\",\"actionType\":\"skip\",\"segment\":[100,120]}]";
+  radioFim = 0; soDe = 0;
+  // The song plays; the pair is found while a page asks; the words are the song's.
+  lmus_tocar_lista(&s, 1, 0); ATE(de(A)); ATE(lmus_versoes()); CHECA(!strcmp(lmus_clipe_id(), CLIPE) && lmus_versao() == LMK_MUSICA);
+  lmus_letra_pedir(); CHECA(!pal.desta && !strcmp(pal.id, MUSICA) && !strcmp(lmus_letra_id(), MUSICA));
+  // To the video from 1:30: the same place of the song is 1:40 in it. And back.
+  assentada(); lmus_buscar(90); quadros(5); lmus_versao_trocar(LMK_CLIPE); CHECA(lmus_versao() == LMK_CLIPE && PERTO(lmus_pos(), 90));
+  ATE(NO_CLIPE()); assentada(); CHECA(PERTO(T.pos, 100) || PERTO(T.pos, 120));   // 90 s of music is right at the break
+  lmus_buscar(130); assentada(); CHECA(PERTO(T.pos, 130));
+  { int ms = lmus_letra_ms(); CHECA(ms > 99000 && ms < 103500); }
+  lmus_letra_pedir(); CHECA(!pal.desta && !strcmp(pal.id, MUSICA) && pal.dur == 200);
+  CHECA(lmus_encaixe(&e) && e.casa && e.clipe == 230 && e.musica == 200 && e.fora == 30 && e.n == 2);
+  lmus_letra_ir(50000); assentada(); CHECA(PERTO(T.pos, 60));
+  lmus_letra_ajustar(500); CHECA(!strcmp(ajusteDe, CLIPE) && lmus_letra_ajuste() == 500); lmus_letra_ajustar(0);
+  CHECA(lmus_atual(&at) && !strcmp(at.titulo, "Night Drive") && at.duracao == 200);
+  // Nobody looks at the picture: only the sound. Somebody does: the picture comes back.
+  { int n = trocasSom; quadros(60); CHECA(soSom == 1 && trocasSom == n + (n ? 0 : 1)); }
+  lmus_clipe_ver(); quadros(2); CHECA(!soSom && !lmus_clipe_imagem()); for (int i = 0; i < 40; i++) { lmus_clipe_ver(); quadro(); }
+  CHECA(lmus_clipe_visivel() == (legacytube_disponivel() ? 1 : 0));
+  lmus_buscar(130); quadros(5); lmus_versao_trocar(LMK_MUSICA); ATE(de(A)); assentada(); CHECA(lmus_versao() == LMK_MUSICA && PERTO(T.pos, 101) && !soSom);
+  // Paused, the other one opens paused.
+  lmus_alternar_pausa(); lmus_versao_trocar(LMK_CLIPE); quadros(60); CHECA(lmus_versao() == LMK_CLIPE && lmus_estado() == LM_PAUSADO && !video_tocando());
+  lmus_alternar_pausa(); ATE(NO_CLIPE());
+  // The switch was for this song only.
+  l[0] = s; l[1] = musica("yt00000009", "Quiet Harbour", 150); lmus_tocar_lista(l, 2, 0); ATE(lmus_estado() == LM_TOCANDO); lmus_versao_trocar(LMK_CLIPE); ATE(NO_CLIPE());
+  lmus_proxima(); ATE(lmus_estado() == LM_TOCANDO); CHECA(lmus_versao() == LMK_MUSICA);
+  // The video that does not open gives the song, from the same place.
+  lmus_tocar_lista(&s, 1, 0); ATE(de(A)); ATE(lmus_versoes()); assentada(); lmus_buscar(60); quadros(5); clipeRuim = 1; avisosInfo = 0;
+  lmus_versao_trocar(LMK_CLIPE); quadros(80); clipeRuim = 0; ATE(de(A)); assentada(); CHECA(lmus_versao() == LMK_MUSICA && avisosInfo == 1 && T.pos > 59 && T.pos < 70);
+  // "Song": an official video somebody opened gives its song, with its name.
+  lmus_tocar_lista(&k, 1, 0); ATE(lmus_estado() == LM_TOCANDO); CHECA(lmus_versao() == LMK_MUSICA && lmus_atual(&at) && !strcmp(at.id, CLIPE) && !strcmp(at.titulo, "Night Drive"));
+  lmus_letra_pedir(); CHECA(!pal.desta && !strcmp(pal.id, MUSICA) && pal.dur == 200);
+  // "What I chose": the video. "Official video": also from the song. Away from Wi-Fi: the song.
+  primeiro = 2; lmus_tocar_lista(&k, 1, 0); ATE(NO_CLIPE());
+  lmus_tocar_lista(&s, 1, 0); ATE(de(A)); CHECA(lmus_versao() == LMK_MUSICA);
+  primeiro = 1; lmus_tocar_lista(&s, 1, 0); ATE(NO_CLIPE());
+  { int n = trocasSom; aoSair = 1; lmus_tocar_lista(&s, 1, 0); ATE(NO_CLIPE()); n = trocasSom; quadros(100); CHECA(trocasSom == n); aoSair = 0; }
+  soWifi = celular = 1; lmus_tocar_lista(&s, 1, 0); ATE(de(A)); lmus_versao_trocar(LMK_CLIPE); ATE(NO_CLIPE()); soWifi = celular = 0;
+  // Without the parts nobody can say where the music is: words of this very length, or none that move.
+  trechos = NULL; lmus_tocar_lista(&s, 1, 0); ATE(NO_CLIPE()); ATE(lmus_versoes()); lmus_letra_pedir();
+  CHECA(pal.desta && !strcmp(pal.id, CLIPE) && pal.dur == 230 && lmus_encaixe(&e) && !e.casa);
+  assentada(); lmus_buscar(50); assentada(); { int ms = lmus_letra_ms(); CHECA(ms > 49000 && ms < 54000); }
+  // Somebody's upload has no pair, and no words of another length.
+  primeiro = 0; { LtItem u = musica("uploaduplo1", "Night Drive live at home", 260); lmus_tocar_lista(&u, 1, 0); ATE(lmus_estado() == LM_TOCANDO); quadros(5); CHECA(!lmus_versoes()); lmus_letra_pedir(); CHECA(pal.desta); }
+  // Repeating one song that was switched: the video again.
+  trechos = NULL; lmus_tocar_lista(&s, 1, 0); ATE(de(A)); while (lmus_repeticao() != LM_REP_UMA) lmus_repetir_ciclar();
+  lmus_versao_trocar(LMK_CLIPE); ATE(NO_CLIPE()); quadros(5); T.fim = 1; quadros(5); ATE(NO_CLIPE() && !T.fim); while (lmus_repeticao() != LM_REP_NAO) lmus_repetir_ciclar();
+}
+
 int main(int c, char **v) {
   LtItem m, l[2], x;
   snprintf(pasta, sizeof pasta, "%s", c > 1 ? v[1] : ".");
@@ -556,6 +646,8 @@ int main(int c, char **v) {
     while (lmus_repeticao() != LM_REP_NAO) lmus_repetir_ciclar();
     lmus_tocar_lista(q, 3, 0); ATE(lmus_estado() == LM_TOCANDO); lmus_parar_depois(q[0].id); lmus_proxima(); CHECA(!lmus_para_depois()[0]); ATE(EM(1) && lmus_estado() == LM_TOCANDO);
     lmus_parar_depois(q[1].id); lmus_parar_depois(q[1].id); CHECA(!lmus_para_depois()[0]); quadros(5); T.fim = 1; ATE(EM(2) && lmus_estado() == LM_TOCANDO); }
+
+  versoes();
 
   lmus_parar(); assentar();
   if (falhas) { printf("lmusica_fontes: %d falha(s)\n", falhas); return 1; }

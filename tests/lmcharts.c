@@ -8,6 +8,8 @@
 #include <string.h>
 #include <unistd.h>
 static int falhas;
+int lmk_tipo_nome(const char *s) { return strstr(s, "_OMV") ? 2 : 1; }
+void lmk_saber(const char *id, int t) { (void)id; (void)t; }
 #define CHECA(x) do { if (!(x)) { printf("FAILED line %d: %s\n", __LINE__, #x); falhas++; } } while (0)
 #define SEP "\xE2\x80\xA2"
 static const char APPLE[] = "{\"feed\":{\"title\":\"Top Songs\",\"results\":[{\"artistName\":\"SHEAN\",\"id\":\"1\",\"genres\":[{\"name\":\"Pop\"}],\"name\":\"Ako ang bagyo\",\"artworkUrl100\":\"https://is1-ssl.mzstatic.com/a/100x100bb.jpg\"},"

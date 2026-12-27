@@ -930,7 +930,7 @@ static const char *ajSelo(int op) {
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return "Android";
   if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) return "Android";
   if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return "Android";   // DVR (nosso, pre-2.1)
-  if (op == AJ_LM_ADDONS || AJ_OV(op)) return "Android";
+  if (op == AJ_LM_ADDONS || AJ_OV(op) || (op >= AJ_LM_VERSAO && op <= AJ_LM_CLIPE_WIFI)) return "Android";
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return "Android";
   if (lig(AJ_AVANCADAS) && uxAvancada(op)) return "Avançado";
   return NULL;

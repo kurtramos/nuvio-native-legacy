@@ -55,6 +55,11 @@ enum { LML_NADA = 0, LML_BUSCANDO = 1, LML_PRONTA = 2, LML_SEM = 3, LML_ERRO = 4
 // Pede a letra da faixa `id` (em fundo). Repetir com a mesma faixa nao refaz.
 // `dur` em segundos (<= 0 desconhecida).
 void lmletra_pedir(const char *id, const char *titulo, const char *canal, double dur);
+// The same for a video that is not its song: only words of that very length may move with it.
+// Others are shown without times (sincronizada 0).
+void lmletra_pedir_desta(const char *id, const char *titulo, const char *canal, double dur);
+// "Find other lyrics": the next ones LRCLIB has for it; after the last, the first again.
+void lmletra_outra(const char *id);
 int  lmletra_estado(const char *id);          // LML_*
 // A letra pronta de `id`, ou NULL. Vale ate o proximo lmletra_pedir.
 const LmLetra *lmletra_de(const char *id);
@@ -83,6 +88,9 @@ size_t lmletra_url_cod(const char *s, char *dst, size_t n);
 // sincronizada vale mais; duracao a mais de 20 s fica de fora). NULL nenhum.
 // `fim` recebe o fim do objeto.
 const char *lmletra_escolher(const char *json, double dur, const char **fim);
+// The same, the `pula`-th best, not farther than `folga` seconds (0 = any length). `n` = how many there are.
+const char *lmletra_escolher_n(const char *json, double dur, double folga, int pula, const char **fim, int *n);
+void lmletra_sem_tempo(LmLetra *l);   // the same words, standing still
 // Le um objeto do LRCLIB ([ini, fim)) para `out` (memoria nova; liberar com
 // lmletra_liberar). 1 com letra; 0 sem (inclusive "instrumental").
 int  lmletra_ler(const char *ini, const char *fim, LmLetra *out);

@@ -1262,6 +1262,9 @@ typedef enum {
   // source" line, series too, Home too. Append-only.
   AJ_QUAL_SELOS, AJ_QUAL_ESTILO, AJ_QUAL_APAGADOS, AJ_QUAL_FONTE, AJ_QUAL_SERIES, AJ_QUAL_HOME,
   AJ_DESCANSO_MUSICA,              // the screensaver while LegacyMusic plays: 0 the song, 1 + ESM_ESTILO_*. Local, append-only.
+  // The song or its official video (lmclipe.h): what plays first, the size of the video, what goes on when the
+  // player is left, and (phone) the video on Wi-Fi only. Local, append-only.
+  AJ_LM_VERSAO, AJ_LM_CLIPE_QUAL, AJ_LM_CLIPE_SAIR, AJ_LM_CLIPE_WIFI,
   AJ_N
 } OpcaoId;
 // As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
@@ -1464,6 +1467,9 @@ static const char *V_ABERTURA_ANIM[] = { "Automática", "Eco", "Zoom", "Pop", "D
 // seekpasso_seg (seekpasso.h), na mesma ordem.
 // LEGACY+ STEP 3: o som (ver AJ_LM_QUALIDADE). O indice e o gravado.
 static const char *V_LM_QUALIDADE[] = { "Alta · melhor disponível", "Normal", "Economia de dados" };
+static const char *V_LM_VERSAO[] = { "Música", "Vídeo oficial", "O que eu escolhi" };
+static const char *V_LM_CLIPE_QUAL[] = { "Automática", "480p", "720p", "1080p" };
+static const char *V_LM_CLIPE_SAIR[] = { "Só o som", "Manter o vídeo pronto" };
 static const char *V_LM_ENTRE[] = { "Sem intervalo", "Transição de 2 s", "Transição de 4 s", "Transição de 6 s",
                                     "Transição de 8 s", "Transição de 10 s", "Transição de 12 s", "Desligado" };
 static const char *V_LM_VELOCIDADE[] = { "0,5×", "0,75×", "1× · mantém o tom", "1,25×", "1,5×", "1,75×", "2×" };
@@ -2875,6 +2881,10 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Selos também nas séries", V_LIGA, 2),                 // local: qualSeriesLocal
   ESC("Selos também na tela inicial", V_LIGA, 2),            // local: qualHomeLocal
   ESC("Descanso com música tocando", V_DESCANSO_MUSICA, 4),   // local: descansoMusicaLocal
+  ESC("O que toca primeiro", V_LM_VERSAO, 3),                // local: lmVersaoLocal
+  ESC("Qualidade do vídeo da música", V_LM_CLIPE_QUAL, 4),   // local: lmClipeQualLocal
+  ESC("Ao sair do player da música", V_LM_CLIPE_SAIR, 2),    // local: lmClipeSairLocal
+  ESC("Vídeo da música só no Wi-Fi", V_LIGA, 2),             // local: lmClipeWifiLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3438,6 +3448,7 @@ static const char *CHAVE[] = {
   "somNavegarLocal", "somNavegarVolLocal", "-rotas",
   "qualSelosLocal", "qualEstiloLocal", "qualApagadosLocal", "qualFonteLocal", "qualSeriesLocal", "qualHomeLocal",
   "descansoMusicaLocal",
+  "lmVersaoLocal", "lmClipeQualLocal", "lmClipeSairLocal", "lmClipeWifiLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -5533,6 +5544,15 @@ int ajustes_seek_acelerar(void) { return valor[AJ_SEEK_ACELERAR] != 1; }
 // LEGACY+ STEP 3: o som da LegacyMusic e do LegacyTube (ver AJ_LM_QUALIDADE).
 static int ajFaixa(int op, int n) { int v = valor[op]; return v < 0 || v >= n ? 0 : v; }
 static unsigned lmTimerGer;
+int ajustes_lm_versao(void) { return ajFaixa(AJ_LM_VERSAO, 3); }              // 0 the song, 1 the official video, 2 what was opened
+int ajustes_lm_clipe_qualidade(void) { return ajFaixa(AJ_LM_CLIPE_QUAL, 4); } // 0 automatic, 1 480p, 2 720p, 3 1080p
+int ajustes_lm_clipe_sair(void) { return ajFaixa(AJ_LM_CLIPE_SAIR, 2); }      // 0 only the sound, 1 the video stays ready
+int ajustes_lm_clipe_so_wifi(void) { return valor[AJ_LM_CLIPE_WIFI] == 0; }
+static void lmGuardar(int op, int v, int n) { if (v < 0 || v >= n || valor[op] == v) return; valor[op] = v; gravar(); }
+void ajustes_lm_definir_versao(int v) { lmGuardar(AJ_LM_VERSAO, v, 3); }
+void ajustes_lm_definir_clipe_qualidade(int v) { lmGuardar(AJ_LM_CLIPE_QUAL, v, 4); }
+void ajustes_lm_definir_clipe_sair(int v) { lmGuardar(AJ_LM_CLIPE_SAIR, v, 2); }
+void ajustes_lm_definir_clipe_so_wifi(int v) { lmGuardar(AJ_LM_CLIPE_WIFI, v ? 0 : 1, 2); }
 int ajustes_lm_qualidade(void) { return ajFaixa(AJ_LM_QUALIDADE, 3); }
 int ajustes_lm_entre(void) { int v = ajFaixa(AJ_LM_ENTRE, 8); return v == 7 ? -1 : v * 2; }
 int ajustes_lm_normalizar(void) { return valor[AJ_LM_NORMALIZAR] == 0; }
@@ -9500,7 +9520,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL:
     case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
     case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
-    case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL:
+    case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_VERSAO: case AJ_LM_CLIPE_QUAL: case AJ_LM_CLIPE_SAIR: case AJ_LM_CLIPE_WIFI:
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
     case AJ_LM_ADDONS: /* a LegacyMusic e so do Android */
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
@@ -10366,7 +10386,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return 1;
   if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) return 1;
   if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return 1;   // DVR (dvr.h): so no Android
-  if (op == AJ_LM_ADDONS) return 1;   // a LegacyMusic e so do Android
+  if (op == AJ_LM_ADDONS || (op >= AJ_LM_VERSAO && op <= AJ_LM_CLIPE_WIFI)) return 1;   // a LegacyMusic e so do Android
   if (op == AJ_BOTOES || op == AJ_SOM_NAV || op == AJ_SOM_NAV_VOL) return 1;   // as teclas chegam pela Activity
   if (AJ_OV(op)) return 1;   // as outras versoes do Nuvio: o que se instala e um APK
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
@@ -12040,6 +12060,10 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_LM_PULAR_SILENCIO: return "Pula os trechos em silêncio no começo, no meio e no fim das músicas.";
     case AJ_LM_VELOCIDADE: return "Velocidade da LegacyMusic, de 0,5× a 2×, sem mudar o tom da voz.";
     case AJ_LM_TIMER: return "Para a música depois do tempo escolhido, ou no fim da música que está tocando. O volume desce nos últimos segundos. Escolher de novo recomeça a contagem; o timer não fica salvo.";
+    case AJ_LM_VERSAO: return "Música: a versão do álbum, com a capa. As letras encaixam melhor e gasta menos internet. Vídeo oficial: o vídeo quando existe, senão a música. O que eu escolhi: exatamente o que você abriu. No player, Música e Vídeo trocam na hora, no mesmo ponto. Vale para as três aparências.";
+    case AJ_LM_CLIPE_QUAL: return "O tamanho da imagem do vídeo oficial na LegacyMusic. Automática começa mais baixo num aparelho mais fraco.";
+    case AJ_LM_CLIPE_SAIR: return "Quando o vídeo oficial toca e você sai do player: Só o som não baixa a imagem, e a música segue sem parar. Manter o vídeo pronto continua a baixar, e a imagem volta mais depressa.";
+    case AJ_LM_CLIPE_WIFI: return "Nos dados móveis toca a música em vez do vídeo oficial. O botão Vídeo do player continua a valer quando você o toca.";
     case AJ_LM_LETRAS: return "De onde vem a letra do Tocando agora. LRCLIB: letras grátis, sincronizadas ou simples; legendas do YouTube: as feitas por gente no próprio vídeo, quando há. Só o título, o artista e a duração vão ao LRCLIB.";
     case AJ_LM_RADIO_FIM: return "Quando a fila acaba, a LegacyMusic continua com músicas parecidas com a última. Desligado: a música para no fim da fila.";
     case AJ_LT_REFORCO: return "Aumenta o volume dos vídeos do LegacyTube que vêm baixos. Um limitador evita distorção. Não vale para áudio em passthrough.";
@@ -12924,6 +12948,10 @@ static const char *beneficioProprio(int op) {
     case AJ_DESCANSO_ESTILO: return "O que a tela de descanso mostra: títulos, um relógio ou quase nada.";
     case AJ_DESCANSO_FONTE: return "De onde a vitrine tira os títulos: o catálogo ou a sua lista.";
     case AJ_DESCANSO_MUSICA: return "A música que toca, um relógio ou quase nada.";
+    case AJ_LM_VERSAO: return "A música do álbum ou o vídeo oficial.";
+    case AJ_LM_CLIPE_QUAL: return "Um aparelho fraco começa mais baixo.";
+    case AJ_LM_CLIPE_SAIR: return "O vídeo para, a música segue.";
+    case AJ_LM_CLIPE_WIFI: return "Nos dados móveis toca a música.";
     case AJ_MENU_CARTAZ: return "O menu do cartaz mostra a arte grande, as notas e a sinopse.";
     case AJ_POSTER_PROV: return "Cartazes prontos de um serviço externo, com notas e selos.";
     case AJ_DET_TRAILER_AUTO: return "Na página do título, o trailer toca no lugar da arte de fundo.";

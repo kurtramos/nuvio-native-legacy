@@ -106,6 +106,12 @@ int main(void) {
     OK(o == NULL, "escolher: duracao longe demais = nenhum");
     o = lmletra_escolher(busca, 0.0, &f);
     OK(o && strstr(o, "\"id\":1") == o + 1, "escolher: sem duracao, a primeira sincronizada");
+    { int q = 0;   // "Find other lyrics": the best first, then the next ones
+      o = lmletra_escolher_n(busca, 295.0, 20.0, 0, &f, &q); OK(q == 2 && o && strstr(o, "\"id\":3") == o + 1, "escolher_n: the best one, and how many");
+      o = lmletra_escolher_n(busca, 295.0, 20.0, 1, &f, &q); OK(o && strstr(o, "\"id\":2") == o + 1, "escolher_n: the second");
+      OK(!lmletra_escolher_n(busca, 295.0, 20.0, 2, &f, &q), "escolher_n: no more");
+      o = lmletra_escolher_n(busca, 295.0, 0.0, 2, &f, &q); OK(q == 3 && o && strstr(o, "\"id\":1") == o + 1, "escolher_n: any length");
+      OK(lmletra_ler(o, f, &le) && (lmletra_sem_tempo(&le), !le.sincronizada && le.n == 1 && le.linhas[0].ms == -1), "sem_tempo: the words stay, the times go"); lmletra_liberar(&le); }
     OK(lmletra_escolher("[]", 200.0, &f) == NULL && lmletra_escolher("{\"code\":404}", 200.0, &f) == NULL,
        "escolher: vazio e erro"); }
   { const char *get = "{\"id\":9,\"instrumental\":false,\"plainLyrics\":\"Linha um\\nLinha dois\",\"syncedLyrics\":null}";

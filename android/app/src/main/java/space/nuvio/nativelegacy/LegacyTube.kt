@@ -186,6 +186,14 @@ object LegacyTube {
         }
     }
 
+    // A phone on mobile data: LegacyMusic then plays the song and not the video.
+    private fun redeCelular(ctx: Context): Boolean = try {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val c = cm.getNetworkCapabilities(cm.activeNetwork)
+        c != null && c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            !c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+    } catch (_: Throwable) { false }
+
     private fun executar(ctx: Context, acao: String, arg: String): String =
         when (acao) {
             "buscar" -> buscar(arg, false)
@@ -202,6 +210,7 @@ object LegacyTube {
             "radioMusica" -> radioMusica(arg)
             "paraVoce" -> paraVoce(arg)
             "letraYoutube" -> letraYoutube(arg)
+            "redeCelular" -> JSONObject().put("v", if (redeCelular(ctx)) 1 else 0).toString()
             "topico" -> topico(arg)
             "sugestoes", "sugestoesMusica" -> sugestoes(arg)
             "comentarios" -> comentarios(arg)

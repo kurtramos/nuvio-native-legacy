@@ -1597,6 +1597,18 @@ object NvPlayer {
             Log.i(TAG, "[speed] requested=$v parameters=${p.playbackParameters.speed} pcm=$pcm")
         }
     }
+    // LegacyMusic: nobody looks at the official video. The picture is neither downloaded nor
+    // decoded, and the sound goes on without a gap. Every open starts with the picture.
+    @JvmStatic fun soSom(liga: Int) {
+        val pedido = pedidos.get()
+        principal.post {
+            if (pedido != pedidos.get()) return@post
+            val p = player ?: return@post
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, liga != 0).build()
+            Log.i(TAG, "[player] picture ${if (liga != 0) "off" else "on"}")
+        }
+    }
     @JvmStatic fun qualidadeMax(maxH: Int) {
         val pedido = pedidos.get()
         principal.post {

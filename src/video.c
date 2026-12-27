@@ -514,6 +514,7 @@ void video_bombear(void) {}
 void video_parar(void) { if (SIM.ativaAoTocar) SIM.tocando=0; }
 void video_pausar(int p) { (void)p; }
 int  video_pausa_confirmada(void) { return 0; }
+void video_so_som(int liga) { (void)liga; }
 void video_volume(int pct) { (void)pct; }
 // Com buscaMove, o video simulado vai aonde a busca mandou (preso em 0 e na
 // duracao): as capturas provam a busca de 10 s pela posicao. Sem ele, mudo.
@@ -5804,6 +5805,7 @@ int video_pausa_confirmada(void) {
          !fundoSusp && !fundoRet && !fundoDesistiu;
 }
 
+void video_so_som(int liga) { (void)liga; }
 void video_volume(int pct) {
   char b[128];
   if (dtsSessao) { dts_playback_volume(dtsSessao, pct); return; }

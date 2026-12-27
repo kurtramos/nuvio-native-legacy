@@ -221,6 +221,10 @@ static const char *uxSinonimos(int op) {
     case AJ_LM_PULAR_SILENCIO: return "pular silencio skip silence legacymusic musica";
     case AJ_LM_VELOCIDADE: return "velocidade musica tom pitch rapido lento speed legacymusic";
     case AJ_LM_TIMER: return "timer dormir desligar sono sleep minutos fim da musica legacymusic";
+    case AJ_LM_VERSAO: return "musica ou video oficial clipe song official music video audio what plays first legacymusic versao album";
+    case AJ_LM_CLIPE_QUAL: return "qualidade video clipe legacymusic music video quality 480p 720p 1080p";
+    case AJ_LM_CLIPE_SAIR: return "sair do player video clipe so som legacymusic leave player sound only background";
+    case AJ_LM_CLIPE_WIFI: return "video clipe wifi dados moveis legacymusic mobile data cellular wi-fi only";
     case AJ_LM_LETRAS: return "letras letra lyrics lrclib legendas youtube fontes sincronizada legacymusic";
     case AJ_LM_RADIO_FIM: return "radio fim da fila continuar musicas parecidas autoplay legacymusic";
     case AJ_LT_REFORCO: return "reforco volume boost alto baixo db legacytube limitador";

@@ -1,6 +1,7 @@
 // See lmpag.h.
 #include "lmpag.h"
 #include "js.h"
+#include "lmclipe.h"
 #include "rede.h"
 #include <ctype.h>
 #include <pthread.h>
@@ -104,6 +105,7 @@ static int faixa(const char *a, const char *b, LmpFaixa *f) {
   char s[400];
   int k = 0;
   memset(f, 0, sizeof *f);
+  if (js_texto(a, b, "musicVideoType", s, sizeof s)) f->clipe = (char)lmk_tipo_nome(s);
   if (!js_texto(a, b, "videoId", f->it.id, sizeof f->it.id) || !f->it.id[0]) return 0;
   for (; achar(p, b, "musicResponsiveListItemFlexColumnRenderer", &c); p = c.b, k++) {
     if (!k) { texto(c, f->it.titulo, sizeof f->it.titulo); continue; }
@@ -246,7 +248,7 @@ int lmp_ler(const char *json, const char *id, LmpPagina *o) {
   fim = json + strlen(json);
   snprintf(o->id, sizeof o->id, "%s", id);
   o->tipo = 'l';
-  if (id[0] == '?') { if (id[1] == 's') lerFaixas(json, fim, o, 20); else lerCartoes(json, fim, 1, o, 0); }
+  if (id[0] == '?') { if (id[1] == 's' || id[1] == 'v') lerFaixas(json, fim, o, 20); else lerCartoes(json, fim, 1, o, 0); }
   else if (!strncmp(id, "MPRE", 4) || !strncmp(id, "VL", 2)) disco(json, fim, o);
   else if (!strncmp(id, "UC", 2) && !strchr(id, '\t')) artista(json, fim, o);
   else lerCartoes(json, fim, 0, o, 0);
@@ -272,7 +274,7 @@ size_t lmp_corpo(const char *id, const char *pais, char *metodo, size_t nm, char
   int k;
   if (id[0] == '?') {
     chave = "query";
-    snprintf(par, sizeof par, ",\"params\":\"%s\"", id[1] == 's' ? "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D" : id[1] == 'd' ? "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"
+    snprintf(par, sizeof par, ",\"params\":\"%s\"", id[1] == 's' ? "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D" : id[1] == 'v' ? "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D" : id[1] == 'd' ? "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"
              : id[1] == 'a' ? "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D" : "EgeKAQQoADgBagwQDhAKEAMQBRAJEAQ%3D");
     escapar(strlen(id) > 3 ? id + 3 : "", a, sizeof a);
   } else if (!strcmp(id, "novos")) snprintf(a, sizeof a, "FEmusic_new_releases_albums");
@@ -308,6 +310,7 @@ static void *fio(void *a) {
     j = rede_postar_st(url, 20, CAB, c, &st);
     ok = st == 200 && lmp_ler(j, p->id, o);
     n = ok ? o->nFx : 0;
+    for (int i = 0; i < n; i++) lmk_saber(o->fx[i].it.id, o->fx[i].clipe);
   }
   free(j);
   pthread_mutex_lock(&trava);

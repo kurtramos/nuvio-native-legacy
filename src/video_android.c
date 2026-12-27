@@ -131,7 +131,7 @@ static jmethodID mNoite;
 static jmethodID mTitulo, mDescartar, mMorno, mQuadro;
 // #202 (opcional, como os de cima): velocidade(centesimos). Casca sem ele =
 // sem a linha da velocidade.
-static jmethodID mVelocidade, mQualidadeMax;
+static jmethodID mVelocidade, mQualidadeMax, mSoSom;
 // Live resolution cap (faixas): Kotlin builds a new ExoPlayer per open, so a cap
 // sent to the old player is gone. qualEnviada = what THIS player has (0 at each
 // abrirSessao); video_bombear re-sends qualMaxPedida once the player is ready,
@@ -213,6 +213,8 @@ static int resolverMetodosEm(JNIEnv *env, jclass cls) {
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mNoite = NULL; }
   mVelocidade = (*env)->GetStaticMethodID(env, cls, "velocidade", "(I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mVelocidade = NULL; }
+  mSoSom = (*env)->GetStaticMethodID(env, cls, "soSom", "(I)V");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mSoSom = NULL; }
   mQualidadeMax = (*env)->GetStaticMethodID(env, cls, "qualidadeMax", "(I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mQualidadeMax = NULL; }
   mSom = (*env)->GetStaticMethodID(env, cls, "som", "([I)V");
@@ -3528,6 +3530,7 @@ int video_pausa_confirmada(void) {
 }
 
 void video_volume(int pct) { kInt(mVolume, pct); }
+void video_so_som(int liga) { if (mSoSom) kInt(mSoSom, liga ? 1 : 0); }
 int video_mudo(void) {
   JNIEnv *env = ambiente();
   int r;

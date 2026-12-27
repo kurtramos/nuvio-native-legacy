@@ -6,7 +6,7 @@
 //   "UC..."  an artist: popular songs; albums, singles, artists like this one
 //   "MPRE..." an album; "VL..." a playlist: the songs, in order
 //   "MPAD...\tparams" (LmpPagina.mais) every album of an artist: a row of cards
-//   "?s:words" songs; "?d:words" albums; "?a:words" artists; "?p:words" playlists
+//   "?s:words" songs; "?v:words" videos; "?d:words" albums; "?a:words" artists; "?p:words" playlists
 //   "novos"  the new albums
 //
 // Screen thread, except the thread of its own that asks. A page stays valid until the
@@ -25,7 +25,7 @@ typedef struct {
   char tipo;       // 'd' album, 's' single, 'e' EP, 'p' playlist, 'a' artist, 'm' one song
   int  ano;        // 0 unknown
 } LmpCartao;
-typedef struct { LtItem it; char artId[32], albId[32], alb[120]; } LmpFaixa;
+typedef struct { LtItem it; char artId[32], albId[32], alb[120]; char clipe; } LmpFaixa;   // clipe: what YouTube says it is, LMK_* (lmclipe.h)
 typedef struct {
   char id[300], tipo;       // 'a' artist, 'd'/'s'/'e' album, 'p' playlist, 'l' only lists
   char nome[140], quem[100], quemId[32], foto[400];

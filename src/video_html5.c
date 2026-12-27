@@ -815,6 +815,7 @@ void video_pausar(int pausado) {
   tocando = !pausado;
 }
 
+void video_so_som(int liga) { (void)liga; }
 void video_volume(int pct) {
   if (!temVideo) return;
   AVN("volume", pct);

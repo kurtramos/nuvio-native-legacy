@@ -334,10 +334,17 @@ static int temTexto(const char *ini, const char *fim, const char *chave) {
   return v && *v == '"' && v[1] && v[1] != '"';
 }
 
-const char *lmletra_escolher(const char *json, double dur, const char **fim) {
-  const char *p = js_raiz_array(json), *melhor = NULL, *melhorFim = NULL;
-  double nota = 1e9;
-  while (p && *p == '{') {
+const char *lmletra_escolher(const char *json, double dur, const char **fim) { return lmletra_escolher_n(json, dur, 20.0, 0, fim, NULL); }
+void lmletra_sem_tempo(LmLetra *l) {
+  for (int i = 0; i < l->n; i++) l->linhas[i].ms = -1;
+  free(l->palavras); l->palavras = NULL; l->nPalavras = 0; l->sincronizada = 0;
+}
+#define ESC_MAX 40
+const char *lmletra_escolher_n(const char *json, double dur, double folga, int pula, const char **fim, int *quantos) {
+  const char *p = js_raiz_array(json), *ini[ESC_MAX], *fi[ESC_MAX];
+  double notas[ESC_MAX];
+  int n = 0;
+  while (p && *p == '{' && n < ESC_MAX) {
     const char *f = js_fim(p);
     int sinc = temTexto(p, f, "syncedLyrics"), simples = temTexto(p, f, "plainLyrics");
     if (sinc || simples) {
@@ -345,12 +352,18 @@ const char *lmletra_escolher(const char *json, double dur, const char **fim) {
       if (df < 0) df = -df;
       s = sinc ? 0.0 : 4.0;
       if (dur > 0 && d > 0) s += df; else s += 5.0;
-      if (!(dur > 0 && d > 0 && df > 20.0) && s < nota) { nota = s; melhor = p; melhorFim = f; }
+      if (!(folga > 0 && dur > 0 && d > 0 && df > folga)) {   // the best first; equals keep their order
+        int k = n++;
+        while (k > 0 && notas[k - 1] > s) { notas[k] = notas[k - 1]; ini[k] = ini[k - 1]; fi[k] = fi[k - 1]; k--; }
+        notas[k] = s; ini[k] = p; fi[k] = f;
+      }
     }
     p = js_prox(f);
   }
-  if (fim) *fim = melhorFim;
-  return melhor;
+  if (quantos) *quantos = n;
+  if (pula >= n) { if (fim) *fim = NULL; return NULL; }
+  if (fim) *fim = fi[pula];
+  return ini[pula];
 }
 
 void lmletra_liberar(LmLetra *l) {

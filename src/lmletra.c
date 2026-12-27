@@ -23,13 +23,14 @@ typedef struct {
   LmLetra letra;      // so o fio da tela mexe
   LmLetra chegou;     // o fio da rede deixa aqui (com `chegouEstado`)
   int chegouEstado;
+  int desta, pula, chegouPula;   // desta: only words of this very length move; pula: "Find other lyrics"
 } Entrada;
 
 static Entrada cache[LML_CACHE];
 static unsigned relogio;
 static int geracao;
 
-typedef struct { char id[24], titulo[200], canal[100]; double dur; int ger, fontes; } Pedido;
+typedef struct { char id[24], titulo[200], canal[100]; double dur; int ger, fontes, desta, pula; } Pedido;
 enum { F_SINC = 1, F_SIMPLES = 2, F_YT = 4 };
 
 // O objeto do LRCLIB tem letra simples e ela ficou para depois do YouTube?
@@ -58,6 +59,12 @@ static int letraYoutube(const char *id, LmLetra *le, int *respondeu) {
   return ok;
 }
 
+// Words found for another length: they may be read, but they would move at the wrong moment.
+#define FOLGA_DESTA 2.5
+static int servem(const Pedido *p, const char *o, const char *f) {
+  double d = js_num(o, f ? f : o + strlen(o), "duration", 0.0) - p->dur;
+  return !p->desta || (p->dur > 0 && d < FOLGA_DESTA && d > -FOLGA_DESTA);
+}
 static char *baixar(const char *url) {
   const char *cab[] = { LML_UA, "Accept: application/json", NULL };
   return rede_baixar_com(url, 10, cab);
@@ -67,16 +74,27 @@ static void *fioLetra(void *a) {
   Pedido *p = a;
   char tit[200], art[100], ct[400], ca[220], url[1100];
   char *r;
-  LmLetra le;
-  int achou = 0, respondeu = 0, lrclib = (p->fontes & (F_SINC | F_SIMPLES)) != 0;
+  LmLetra le, parada;   // parada: the words of another length, without times
+  int achou = 0, pula = p->pula, respondeu = 0, lrclib = (p->fontes & (F_SINC | F_SIMPLES)) != 0;
   // Uma letra simples do LRCLIB guardada para depois da legenda do YouTube.
   char *simplesObj = NULL;
-  memset(&le, 0, sizeof le);
+  memset(&le, 0, sizeof le); memset(&parada, 0, sizeof parada);
   lmletra_limpar(p->titulo, p->canal, tit, sizeof tit, art, sizeof art);
   lmletra_url_cod(tit, ct, sizeof ct);
   lmletra_url_cod(art, ca, sizeof ca);
+  // 0) "Find other lyrics": the next best of the search. After the last one, the first again.
+  if (pula > 0 && lrclib) {
+    const char *o, *f;
+    snprintf(url, sizeof url, "https://lrclib.net/api/search?track_name=%s&artist_name=%s", ct, ca);
+    if ((r = baixar(url))) {
+      respondeu = 1;
+      if ((o = lmletra_escolher_n(r, p->dur, p->desta ? 0.0 : 20.0, pula, &f, NULL)) && (achou = lmletra_ler(o, f, &le)) && !servem(p, o, f)) lmletra_sem_tempo(&le);
+      free(r);
+    }
+    if (!achou && respondeu) pula = 0;
+  }
   // 1) A resposta exata: titulo, artista e duracao (o LRCLIB aceita 2 s de folga).
-  if (lrclib && art[0] && p->dur > 0) {
+  if (!achou && lrclib && art[0] && p->dur > 0) {
     snprintf(url, sizeof url, "https://lrclib.net/api/get?track_name=%s&artist_name=%s&duration=%ld", ct, ca,
              (long)(p->dur + 0.5));
     if ((r = baixar(url))) {
@@ -101,6 +119,7 @@ static void *fioLetra(void *a) {
     if (!(r = baixar(url))) continue;
     respondeu = 1;
     if ((o = lmletra_escolher(r, p->dur, &f))) {
+      if (!servem(p, o, f)) { if (!parada.n && lmletra_ler_fontes(o, f, &parada, p->fontes & F_SINC, p->fontes & F_SIMPLES)) lmletra_sem_tempo(&parada); free(r); continue; }
       achou = lmletra_ler_fontes(o, f, &le, p->fontes & F_SINC, (p->fontes & F_SIMPLES) && !(p->fontes & F_YT));
       if (!achou && !simplesObj && temSimples(o, f, p->fontes)) {
         size_t t = (size_t)(f - o);
@@ -113,6 +132,8 @@ static void *fioLetra(void *a) {
   if (!achou && (p->fontes & F_YT) && strncmp(p->id, "loc:", 4) && strncmp(p->id, "sub:", 4) && strncmp(p->id, "adn:", 4))
     achou = letraYoutube(p->id, &le, &respondeu);
   if (!achou && simplesObj) achou = lmletra_ler_fontes(simplesObj, NULL, &le, 0, 1);
+  if (!achou && parada.n) { le = parada; memset(&parada, 0, sizeof parada); achou = 1; }
+  lmletra_liberar(&parada);
   free(simplesObj);
   printf("[legacymusic] letra %s: %s\n", p->id,
          achou ? (le.sincronizada ? "sincronizada" : "simples") : respondeu ? "nao encontrada" : "sem resposta");
@@ -124,6 +145,7 @@ static void *fioLetra(void *a) {
       if (e->ger == p->ger && !strcmp(e->id, p->id) && e->estado == LML_BUSCANDO) {
         lmletra_liberar(&e->chegou);
         e->chegou = le;
+        e->chegouPula = pula;
         e->chegouEstado = achou ? LML_PRONTA : respondeu ? LML_SEM : LML_ERRO;
         guardou = 1;
         break;
@@ -144,7 +166,7 @@ static Entrada *achar(const char *id) {
       lmletra_liberar(&e->letra);
       e->letra = e->chegou;
       memset(&e->chegou, 0, sizeof e->chegou);
-      e->estado = e->chegouEstado;
+      e->estado = e->chegouEstado; e->pula = e->chegouPula;
       e->chegouEstado = 0;
     }
     return e;
@@ -152,7 +174,16 @@ static Entrada *achar(const char *id) {
   return NULL;
 }
 
-void lmletra_pedir(const char *id, const char *titulo, const char *canal, double dur) {
+void lmletra_outra(const char *id) {
+  Entrada *e;
+  pthread_mutex_lock(&trava);
+  if ((e = achar(id)) && e->estado != LML_BUSCANDO) { e->pula++; e->fontes = -1; }   // asked for again by the page
+  pthread_mutex_unlock(&trava);
+}
+static void pedir(const char *id, const char *titulo, const char *canal, double dur, int desta);
+void lmletra_pedir(const char *id, const char *titulo, const char *canal, double dur) { pedir(id, titulo, canal, dur, 0); }
+void lmletra_pedir_desta(const char *id, const char *titulo, const char *canal, double dur) { pedir(id, titulo, canal, dur, 1); }
+static void pedir(const char *id, const char *titulo, const char *canal, double dur, int desta) {
   Entrada *e;
   Pedido *p;
   pthread_t t;
@@ -161,6 +192,8 @@ void lmletra_pedir(const char *id, const char *titulo, const char *canal, double
   if (!id || !id[0] || !titulo || !titulo[0]) return;
   pthread_mutex_lock(&trava);
   e = achar(id);
+  if (e && e->desta != desta && e->estado != LML_BUSCANDO) { e->fontes = -1; e->pula = 0; }   // the same id, now with (or without) its song
+  if (e && e->estado == LML_BUSCANDO && e->fontes == fontes) { e->uso = ++relogio; pthread_mutex_unlock(&trava); return; }
   if (e && e->fontes == fontes && e->estado != LML_BUSCANDO && !fontes) { e->uso = ++relogio; pthread_mutex_unlock(&trava); return; }
   if (e && e->fontes == fontes && (e->estado != LML_ERRO || agora - e->quando < 60u * 1000u)) {
     e->uso = ++relogio;
@@ -177,14 +210,14 @@ void lmletra_pedir(const char *id, const char *titulo, const char *canal, double
     if (!e) { pthread_mutex_unlock(&trava); return; }   // todas buscando: na proxima
     lmletra_liberar(&e->letra);
     lmletra_liberar(&e->chegou);
-    e->chegouEstado = 0;
+    e->chegouEstado = 0; e->pula = 0;
     snprintf(e->id, sizeof e->id, "%s", id);
   }
   e->estado = LML_BUSCANDO;
   e->ger = ++geracao;
   e->quando = agora;
   e->uso = ++relogio;
-  e->fontes = fontes;
+  e->fontes = fontes; e->desta = desta;
   if (!fontes) {   // todas as fontes desligadas: "sem letra", sem rede
     lmletra_liberar(&e->letra);
     e->estado = LML_SEM;
@@ -197,7 +230,7 @@ void lmletra_pedir(const char *id, const char *titulo, const char *canal, double
   snprintf(p->titulo, sizeof p->titulo, "%s", titulo);
   snprintf(p->canal, sizeof p->canal, "%s", canal ? canal : "");
   p->dur = dur;
-  p->ger = e->ger;
+  p->ger = e->ger; p->desta = desta; p->pula = e->pula;
   p->fontes = fontes;
   pthread_mutex_unlock(&trava);
   if (pthread_create(&t, NULL, fioLetra, p) != 0) {

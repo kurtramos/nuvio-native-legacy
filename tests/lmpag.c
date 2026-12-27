@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 static int falhas;
+int lmk_tipo_nome(const char *s) { return strstr(s, "_OMV") ? 2 : 1; }
+void lmk_saber(const char *id, int t) { (void)id; (void)t; }
 #define CHECA(x) do { if (!(x)) { printf("FAILED line %d: %s\n", __LINE__, #x); falhas++; } } while (0)
 char *rede_postar_st(const char *u, int s, const char *const *c, const char *b, int *st) { (void)u; (void)s; (void)c; (void)b; *st = 0; return NULL; }
 void legacytube_acao_pais(const char *a, int m, char *d, size_t n) { (void)m; snprintf(d, n, "%s@PH", a); }

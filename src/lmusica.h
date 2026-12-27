@@ -128,4 +128,29 @@ int  lmus_salvar_passo(void);
 int  lmus_salva(const char *id);        // esta nas salvas (tambem a de um addon)
 void lmus_fonte_mudou(void);             // "Tocar de" mudou: a atual segue pela nova fonte
 
+
+// --- the song or its official video (lmclipe.h) ---------------------------------
+// The queue keeps the id that was opened; what plays may be the other one. The switch is for the
+// song of now; Settings > What plays first is for all of them.
+int  lmus_versao(void);                  // LMK_MUSICA or LMK_CLIPE: what plays, or is being opened
+void lmus_versao_mudou(void);            // the setting changed
+int  lmus_versoes(void);                 // 1 = there are both, and the switch shows. Looks for the pair in the background
+void lmus_versao_trocar(int v);          // LMK_MUSICA / LMK_CLIPE, from the same place of the song
+const char *lmus_clipe_id(void);         // the YouTube id of the official video, "" while not known
+// The page draws the picture in this frame. When nobody did for a moment only the sound goes on.
+void lmus_clipe_ver(void);
+int  lmus_clipe_imagem(void);            // 1 = there is a picture under the page: cut the hole
+int  lmus_clipe_visivel(void);           // a person is looking at it (the screensaver waits)
+// THE WORDS OF WHAT PLAYS. For a video that is its song and nothing else: the words of the song,
+// at the song's own time. For one that does not line up: words with the video's own length, its
+// captions, or words without times. Never words of another length moving at the wrong moment.
+void lmus_letra_pedir(void);             // every frame where they show
+const char *lmus_letra_id(void);         // for lmletra_de / lmletra_estado / lmletra_traducao; "" none
+int  lmus_letra_ms(void);                // the place in the words, with the person's own adjustment
+void lmus_letra_ir(int ms);              // goes to the line that begins at `ms`
+int  lmus_letra_ajuste(void);            // ms, remembered for this song or for this video
+void lmus_letra_ajustar(int ms);
+typedef struct { double musica, clipe, fora; int casa; const LtTrecho *t; int n; } LmusEncaixe;   // seconds; 0 = not known
+int  lmus_encaixe(LmusEncaixe *e);       // 1 while the video plays
+
 #endif

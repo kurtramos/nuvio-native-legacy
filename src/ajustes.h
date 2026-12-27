@@ -938,6 +938,14 @@ int ajustes_seek_acelerar(void);
 // Reforco do LegacyTube em dB (0, 3, 6, 9).
 int ajustes_lm_qualidade(void);
 void ajustes_lm_qualidade_definir(int v);
+int ajustes_lm_versao(void);           // 0 the song, 1 the official video, 2 what was opened (lmclipe.h)
+int ajustes_lm_clipe_qualidade(void);  // 0 automatic, 1 480p, 2 720p, 3 1080p
+int ajustes_lm_clipe_sair(void);       // 0 only the sound, 1 the video stays ready
+int ajustes_lm_clipe_so_wifi(void);
+void ajustes_lm_definir_versao(int v);
+void ajustes_lm_definir_clipe_qualidade(int v);
+void ajustes_lm_definir_clipe_sair(int v);
+void ajustes_lm_definir_clipe_so_wifi(int v);
 int ajustes_lm_entre(void);
 int ajustes_lm_normalizar(void);
 int ajustes_lm_pular_silencio(void);

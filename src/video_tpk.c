@@ -4975,6 +4975,7 @@ int video_pausa_confirmada(void) {
   return ativo && pronto && pausaPedida && atomic_load(&pausaAck) && !suspenso && !retomando &&
          !retDesistiu && !falhou && !terminou;
 }
+void video_so_som(int liga) { (void)liga; }
 void video_volume(int pct) { if (hVolume) hVolume(pct); }
 void video_buscar(double s) {
   mf.buscaAlvo = s; mf.buscaEm = SDL_GetTicks() | 1u;

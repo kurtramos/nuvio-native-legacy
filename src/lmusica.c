@@ -2,6 +2,9 @@
 #include "lmusica.h"
 #include "ajustes.h"
 #include "lmaddon.h"
+#include "lmclipe.h"
+#include "lmletra.h"
+#include "lmstudio_lib.h"
 #include "lmparavoce.h"
 #include "som.h"
 #include "idioma.h"
@@ -248,6 +251,8 @@ typedef struct {
   Uint32 quando;
   LtTrecho tr[LT_MAX_TRECHOS];
   int nTr;
+  int versao;           // LMK_MUSICA or LMK_CLIPE
+  LmkPar par;
 } Resolvido;
 static Resolvido res, pre;
 static int gerRes, gerPre;
@@ -259,7 +264,7 @@ void lmus_definir_hist_externo(LmusHistExt fn) { histExt = fn; }
 
 int lmus_id_local(const char *id) { return id && (!strncmp(id, "loc:", 4) || !strncmp(id, "sub:", 4)); }
 
-typedef struct { int ger, qualidade, proxima; char id[64]; LmaQuero q; } PedidoR;
+typedef struct { int ger, qualidade, proxima, quer; char id[64], yt[24]; LmaQuero q; LtItem it; } PedidoR;   // yt: the song that plays in the place of `id`
 static int resolverParou(void *u) {
   const PedidoR *p = u;
   int r;
@@ -281,11 +286,51 @@ static int porAddon(PedidoR *p, Resolvido *r) {
   free(t);
   return ok;
 }
+// SPONSORBLOCK: the parts of a video without music, and what somebody paid for.
+static void trechosDe(const char *yt, Resolvido *r) {
+  char q[300], *sb;
+  snprintf(q, sizeof q, "https://sponsor.ajay.app/api/skipSegments?videoID=%s&categories=%s", yt,
+           "%5B%22music_offtopic%22%2C%22sponsor%22%5D");
+  sb = rede_baixar(q, 8);
+  r->nTr = legacytube_ler_trechos(sb, r->tr, LT_MAX_TRECHOS);
+  free(sb);
+}
+static void lerResolvido(const char *json, Resolvido *r) {
+  const char *d, *k;
+  js_texto_raiz(json, "erro", r->erro, sizeof r->erro);
+  js_texto_raiz(json, "url", r->url, sizeof r->url);
+  js_texto_raiz(json, "ua", r->ua, sizeof r->ua);
+  js_texto_raiz(json, "titulo", r->titulo, sizeof r->titulo);
+  js_texto_raiz(json, "canal", r->canal, sizeof r->canal);
+  js_texto_raiz(json, "capa", r->capa, sizeof r->capa);
+  js_texto_raiz(json, "codec", r->codec, sizeof r->codec);
+  if ((d = strstr(json, "\"duracao\":"))) r->dur = strtol(d + 10, NULL, 10);
+  if ((k = strstr(json, "\"kbps\":"))) r->kbps = (int)strtol(k + 7, NULL, 10);
+}
+// The official video, with its picture. A weak box starts at 720p or less (LegacyTube.kt decides).
+static int porClipe(PedidoR *p, Resolvido *r, const LmkPar *par) {
+  static const int ALT[4] = { 0, 480, 720, 1080 };
+  char arg[96], *json;
+  int q = ajustes_lm_clipe_qualidade();
+  memset(r, 0, sizeof *r);
+  if (!par->clipe.id[0] || resolverParou(p)) return 0;
+  snprintf(arg, sizeof arg, "%s|%d|0|0|2|0||", par->clipe.id, ALT[q < 0 || q > 3 ? 0 : q]);
+  snprintf(r->fonte, sizeof r->fonte, LMA_YT);
+  if (!(json = chamarKotlin("resolver", arg))) return 0;
+  lerResolvido(json, r);
+  free(json);
+  if (!r->url[0] || r->erro[0]) { r->erro[0] = 0; return 0; }
+  trechosDe(par->clipe.id, r);
+  r->titulo[0] = r->canal[0] = r->capa[0] = 0;   // the names in the queue are better than a video's title
+  r->versao = LMK_CLIPE;
+  return 1;
+}
 static int porYouTube(PedidoR *p, Resolvido *r) {
   char arg[96], yt[64], *json;
   int ehAdn = lmaddon_eh(p->id);
   memset(r, 0, sizeof *r);
-  if (!ehAdn) snprintf(yt, sizeof yt, "%s", p->id);
+  if (p->yt[0]) snprintf(yt, sizeof yt, "%s", p->yt);
+  else if (!ehAdn) snprintf(yt, sizeof yt, "%s", p->id);
   else if (!lmaddon_yt_agora(p->id, p->q.titulo, p->q.artista, p->q.dur, yt, sizeof yt)) {
     snprintf(r->erro, sizeof r->erro, "nenhum lugar tem");
     return 0;
@@ -294,26 +339,10 @@ static int porYouTube(PedidoR *p, Resolvido *r) {
   snprintf(arg, sizeof arg, "%s|1080|0|%d", yt, p->qualidade);
   snprintf(r->fonte, sizeof r->fonte, LMA_YT);
   json = chamarKotlin("resolverMusica", arg);
-  if (json) {
-    js_texto_raiz(json, "erro", r->erro, sizeof r->erro);
-    js_texto_raiz(json, "url", r->url, sizeof r->url);
-    js_texto_raiz(json, "ua", r->ua, sizeof r->ua);
-    js_texto_raiz(json, "titulo", r->titulo, sizeof r->titulo);
-    js_texto_raiz(json, "canal", r->canal, sizeof r->canal);
-    js_texto_raiz(json, "capa", r->capa, sizeof r->capa);
-    js_texto_raiz(json, "codec", r->codec, sizeof r->codec);
-    { const char *d = strstr(json, "\"duracao\":"); if (d) r->dur = strtol(d + 10, NULL, 10); }
-    { const char *k = strstr(json, "\"kbps\":"); if (k) r->kbps = (int)strtol(k + 7, NULL, 10); }
-    free(json);
-  }
+  if (json) { lerResolvido(json, r); free(json); }
   if (!r->url[0] || r->erro[0]) return 0;
   // SPONSORBLOCK na musica: o trecho sem musica do clipe (e patrocinio).
-  { char q[300], *sb;
-    snprintf(q, sizeof q, "https://sponsor.ajay.app/api/skipSegments?videoID=%s&categories=%s", yt,
-             "%5B%22music_offtopic%22%2C%22sponsor%22%5D");
-    sb = rede_baixar(q, 8);
-    r->nTr = legacytube_ler_trechos(sb, r->tr, LT_MAX_TRECHOS);
-    free(sb); }
+  trechosDe(yt, r);
   if (ehAdn) r->titulo[0] = 0;   // o titulo do addon fica
   return 1;
 }
@@ -325,7 +354,23 @@ static void *fioResolver(void *a) {
   PedidoR *p = a;
   Resolvido *r = calloc(1, sizeof *r), *alvo = p->proxima ? &pre : &res;
   int ok = 0, ytJa = 0;
+  LmkPar par;
+  memset(&par, 0, sizeof par);
   if (!r) goto fim;
+  // THE SONG OR ITS OFFICIAL VIDEO: which of the two this id is, and the other one when that is what is wanted.
+  if (!lmus_id_local(p->id) && legacytube_disponivel()) {
+    int adn = lmaddon_eh(p->id);
+    if (!(adn && p->quer != LMK_CLIPE)) lmk_par_agora(&p->it, p->quer == LMK_MUSICA, p->quer == LMK_CLIPE, &par);
+    if (p->quer == LMK_MUSICA && par.tipo == LMK_CLIPE && par.musica.id[0]) {   // the add-ons are asked for the song too
+      snprintf(p->yt, sizeof p->yt, "%s", par.musica.id);
+      snprintf(p->q.id, sizeof p->q.id, "%s", par.musica.id); snprintf(p->q.titulo, sizeof p->q.titulo, "%s", par.musica.titulo);
+      snprintf(p->q.artista, sizeof p->q.artista, "%s", par.musica.canal); p->q.dur = par.musica.dur;
+    }
+    if (p->quer == LMK_CLIPE || (p->quer != LMK_MUSICA && par.tipo == LMK_CLIPE)) {
+      if ((ok = porClipe(p, r, &par))) goto pronto;
+      if (resolverParou(p)) goto pronto;
+    }
+  }
   for (int i = 0; i < p->q.nTent; i++) ytJa |= !strcmp(p->q.tent[i], LMA_YT);
   if (lmus_id_local(p->id)) {
     // Faixa local Hi-Res / .cue ou Subsonic (My server): nunca cai no NewPipe.
@@ -342,9 +387,12 @@ static void *fioResolver(void *a) {
       ok = porAddon(p, r);
     }
   }
+pronto:
   ok = ok && r->url[0] && !r->erro[0];
+  if (!r->versao) r->versao = LMK_MUSICA;
+  r->par = par;
   printf("[legacymusic] resolver %s%s: %s%s, %d trecho(s)%s%s\n", p->proxima ? "(proxima) " : "", p->id,
-         ok ? "audio" : "falhou: ", ok ? "" : (r->erro[0] ? r->erro : "sem resposta"), r->nTr,
+         ok ? (r->versao == LMK_CLIPE ? "video" : "audio") : "falhou: ", ok ? "" : (r->erro[0] ? r->erro : "sem resposta"), r->nTr,
          r->codec[0] ? " " : "", r->codec);
   fflush(stdout);
   if (!ok && !r->erro[0]) snprintf(r->erro, sizeof r->erro, "sem resposta");
@@ -372,6 +420,16 @@ static char tentadas[LMA_MAX + 1][16];
 static int nTentadas;
 // Uma musica tocada de um grupo da busca toca desse grupo (so desta vez).
 static char agoraId[24], agoraFonte[16];
+// The switch, for one song: what the person wants to play of `querId`. What plays, and its pair.
+static char querId[64]; static int querDela;
+static int tocaVersao = LMK_MUSICA; static LmkPar tocaPar; static int parSabido;
+static LtTrecho clT[LT_MAX_TRECHOS]; static int nClT; static double clDur;   // the parts of the video that plays
+static int semImagem; static Uint32 vistoEm, imagemEm;
+static int querDe(const char *id) {
+  int q = ajustes_lm_versao();   // 0 the song, 1 the official video, 2 what was opened
+  if (querDela && !strcmp(querId, id)) return querDela;
+  return q == 1 ? LMK_CLIPE : q == 2 ? LMK_NAO_SEI : LMK_MUSICA;
+}
 
 static void montarQuero(const LtItem *it, LmaQuero *q) {
   memset(q, 0, sizeof *q);
@@ -382,6 +440,12 @@ static void montarQuero(const LtItem *it, LmaQuero *q) {
   if (agoraFonte[0] && !strcmp(agoraId, it->id)) snprintf(q->agora, sizeof q->agora, "%s", agoraFonte);
 }
 
+static int redeCelular(void) {
+  char *r = chamarKotlin("redeCelular", "");
+  int s = r && strstr(r, "\"v\":1");
+  free(r);
+  return s;
+}
 static int pedirResolver(const LtItem *it, int proxima) {
   PedidoR *p = calloc(1, sizeof *p);
   pthread_t t;
@@ -393,6 +457,9 @@ static int pedirResolver(const LtItem *it, int proxima) {
   p->proxima = proxima;
   p->qualidade = ajustes_lm_qualidade();
   snprintf(p->id, sizeof p->id, "%s", it->id);
+  p->it = *it; p->quer = querDe(it->id);
+  // On a phone away from Wi-Fi the setting gives the song; the switch still obeys the person.
+  if (p->quer != LMK_MUSICA && !(querDela && !strcmp(querId, it->id)) && ajustes_lm_clipe_so_wifi() && redeCelular()) p->quer = LMK_MUSICA;
   montarQuero(it, &p->q);
   if (!proxima) { memcpy(p->q.tent, tentadas, sizeof tentadas); p->q.nTent = nTentadas; }
   if (pthread_create(&t, NULL, fioResolver, p) != 0) { free(p); return 0; }
@@ -428,15 +495,29 @@ static void pararSom(void) {
     if (velAplicada != 100) { video_velocidade(100); velAplicada = 100; }
   }
   urlAtual[0] = 0;
+  if (semImagem || tocaVersao == LMK_CLIPE) { video_so_som(0); semImagem = 0; }
+  nClT = 0; clDur = 0.0;
   fonteAtual[0] = 0; codecAtual[0] = 0; origemAtual[0] = 0; kbpsAtual = 0; bitsAtual = 0; hzAtual = 0;
   iniSegPend = -1.0; iniSegEm = 0;
 }
 
+static void daVersao(const LmkVersao *v, LtItem *o) {
+  snprintf(o->id, sizeof o->id, "%s", v->id); snprintf(o->titulo, sizeof o->titulo, "%s", v->titulo);
+  snprintf(o->canal, sizeof o->canal, "%s", v->canal); o->duracao = v->dur;
+}
+// A video was opened and its song is known: the queue shows the song's name and its square cover.
+static void nomesDaMusica(int ci, const LmkVersao *v) {
+  snprintf(fila[ci].titulo, sizeof fila[ci].titulo, "%s", v->titulo); snprintf(fila[ci].canal, sizeof fila[ci].canal, "%s", v->canal);
+  if (v->capa[0]) snprintf(fila[ci].capa, sizeof fila[ci].capa, "%s", v->capa);
+}
 static void resolverAtual(void) {
   int ci = atualIdx();
   pararSom();
   nTentadas = 0; voltarSeg = 0.0; voltarPausado = 0;
   if (ci < 0) { estado = LM_PARADO; return; }
+  if (querDela && strcmp(querId, fila[ci].id)) querDela = 0;   // the switch was for the song before
+  memset(&tocaPar, 0, sizeof tocaPar); parSabido = 0;
+  tocaVersao = querDe(fila[ci].id) == LMK_CLIPE ? LMK_CLIPE : LMK_MUSICA;
   // O historico guarda a de um addon sem a capa (e do addon): a do mapa, so na memoria.
   if (!fila[ci].capa[0] && lmaddon_eh(fila[ci].id)) lmaddon_capa(fila[ci].id, fila[ci].capa, sizeof fila[ci].capa);
   if (contAviso >= 0 && pos >= contAviso) {
@@ -457,12 +538,20 @@ static void resolverAtual(void) {
   if (!pedirResolver(&fila[ci], 0)) estado = LM_PARADO;
 }
 // A mesma musica, de novo, por outro lugar. `falhouAtual` = o de agora nao serviu.
+// (voltarSeg is always a place in the SONG; the video that opens turns it into its own.)
+static double lugarNaMusica(void) {
+  double p = lmus_pos();
+  return estado != LM_RESOLVENDO && tocaVersao == LMK_CLIPE ? lmk_para_musica(clT, nClT, p) : p;
+}
 static int outraFonte(int falhouAtual) {
   int ci = atualIdx();
-  double onde = lmus_pos();   // o lugar pedido, se ela ainda nao chegou la
+  double onde = lugarNaMusica();   // o lugar pedido, se ela ainda nao chegou la
   if (ci < 0) return 0;
   if (estado != LM_RESOLVENDO && onde < 3.0) onde = 0.0;
-  if (falhouAtual) {
+  if (falhouAtual && tocaVersao == LMK_CLIPE) {   // the video did not open: its song
+    snprintf(querId, sizeof querId, "%s", fila[ci].id); querDela = LMK_MUSICA; tocaVersao = LMK_MUSICA; nTentadas = 0;
+    ilha_avisar("legacymusic", ILHA_INFO, "aj_music", i18n("O vídeo não abriu. Toca a música."), 3500u, 0);
+  } else if (falhouAtual) {
     if (!fonteAtual[0] || nTentadas >= LMA_MAX) return 0;
     if (!strcmp(fonteAtual, LMA_YT)) {   // o ultimo da fila de fontes, salvo se foi a escolha
       LmaQuero q;
@@ -480,6 +569,116 @@ static int outraFonte(int falhouAtual) {
   if (pedirResolver(&fila[ci], 0)) return 1;
   estado = LM_PARADO;
   return 0;
+}
+// --- the song or its official video -------------------------------------------------------------
+int lmus_versao(void) { return tocaVersao; }
+// The pair, once it is known; until then it is looked for (only while a page asks).
+static int parDaAtual(void) {
+  int ci = atualIdx(), r;
+  LmkPar o;
+  if (ci < 0 || lmus_id_local(fila[ci].id) || !legacytube_disponivel()) return -1;
+  if (parSabido) return 1;
+  if (estado == LM_RESOLVENDO && !tocaPar.tipo) return 0;   // the opening thread is asking the same
+  if ((r = lmk_par(&fila[ci], &o)) == 1) {
+    tocaPar = o; parSabido = 1;
+    if (o.tipo == LMK_CLIPE && o.musica.id[0]) nomesDaMusica(ci, &o.musica);
+  }
+  return r;
+}
+int lmus_versoes(void) {
+  if (parDaAtual() != 1) return 0;
+  return tocaPar.clipe.id[0] && (tocaPar.musica.id[0] || tocaPar.tipo == LMK_MUSICA);
+}
+const char *lmus_clipe_id(void) { return tocaPar.clipe.id; }
+void lmus_versao_trocar(int v) {
+  int ci = atualIdx();
+  if (ci < 0 || (v != LMK_MUSICA && v != LMK_CLIPE) || v == tocaVersao) return;
+  snprintf(querId, sizeof querId, "%s", fila[ci].id); querDela = v;
+  if (!strcmp(preId, fila[ci].id)) lmus_versao_mudou();   // it repeats, and was ready as the other one
+  if (estado == LM_PARADO) { tocaVersao = v; return; }
+  outraFonte(0);
+  tocaVersao = v;
+}
+void lmus_versao_mudou(void) {   // the setting changed: the next one was made ready by the old rule
+  pthread_mutex_lock(&trava); gerPre++; pre.pronto = pre.falhou = 0; pre.id[0] = 0; pthread_mutex_unlock(&trava);
+  preId[0] = 0;
+}
+void lmus_clipe_ver(void) { vistoEm = SDL_GetTicks() | 1u; }
+int lmus_clipe_imagem(void) {
+#ifdef NV_ANDROID
+  return tocaVersao == LMK_CLIPE && urlAtual[0] && (estado == LM_TOCANDO || estado == LM_PAUSADO) && !semImagem &&
+         video_quadro_visto() && (!imagemEm || SDL_GetTicks() - imagemEm > 1200u);
+#else
+  return 0;
+#endif
+}
+int lmus_clipe_visivel(void) { return lmus_clipe_imagem() && estado == LM_TOCANDO && vistoEm && SDL_GetTicks() - vistoEm < 700u; }
+// Nobody looks at the picture: it is not downloaded nor decoded, and the sound goes on without a gap.
+static void imagemPasso(void) {
+  Uint32 ag = SDL_GetTicks();
+  int olha = vistoEm && ag - vistoEm < 1500u;
+  if (tocaVersao != LMK_CLIPE) return;
+  if (!olha && !semImagem && ajustes_lm_clipe_sair() == 0) { semImagem = 1; video_so_som(1); }
+  else if (olha && semImagem) { semImagem = 0; imagemEm = ag | 1u; video_so_som(0); }
+}
+
+// --- the words of what plays ----------------------------------------------------------------------
+// 1 = the words of the song at the song's own time, 0 = the words of this very recording, -1 = not known yet.
+static int letraModo(LtItem *o) {
+  int ci = atualIdx(), r;
+  if (ci < 0) return -1;
+  *o = fila[ci];
+  if (lmus_id_local(o->id)) return 1;
+  r = parDaAtual();
+  if (tocaVersao != LMK_CLIPE) {
+    if (tocaPar.tipo == LMK_CLIPE && tocaPar.musica.id[0]) { daVersao(&tocaPar.musica, o); return 1; }
+    if (tocaPar.tipo == LMK_MUSICA || lmaddon_eh(o->id)) return 1;
+    return r == 0 ? -1 : 0;   // somebody's upload, or a video whose song nobody found: only words of the same length
+  }
+  if (estado == LM_RESOLVENDO || r == 0) return -1;
+  { LtItem m = *o;
+    double dv = clDur > 0.0 ? clDur : (double)tocaPar.clipe.dur;
+    if (tocaPar.musica.id[0]) daVersao(&tocaPar.musica, &m);
+    if (r == 1 && (tocaPar.musica.id[0] || tocaPar.tipo == LMK_MUSICA) && lmk_casa(clT, nClT, dv, (double)m.duracao)) { *o = m; return 1; }
+    *o = m;
+    if (tocaPar.clipe.id[0]) snprintf(o->id, sizeof o->id, "%s", tocaPar.clipe.id);
+    o->duracao = (long)(dv + 0.5); }
+  return 0;
+}
+static char letraId[64]; static int letraM = -1;
+void lmus_letra_pedir(void) {
+  LtItem it;
+  letraM = letraModo(&it);
+  if (letraM < 0) { letraId[0] = 0; return; }
+  snprintf(letraId, sizeof letraId, "%s", it.id);
+  if (estado == LM_RESOLVENDO && !it.duracao) return;
+  if (letraM) lmletra_pedir(it.id, it.titulo, it.canal, (double)it.duracao);
+  else lmletra_pedir_desta(it.id, it.titulo, it.canal, (double)it.duracao);
+}
+const char *lmus_letra_id(void) { return letraId; }
+static const char *ajusteId(void) { int ci = atualIdx(); return tocaVersao == LMK_CLIPE && tocaPar.clipe.id[0] ? tocaPar.clipe.id : ci >= 0 ? fila[ci].id : ""; }
+int lmus_letra_ajuste(void) { return lmstudio_lib_offset_obter(ajusteId()); }
+void lmus_letra_ajustar(int ms) { lmstudio_lib_offset_definir(ajusteId(), ms > 9900 ? 9900 : ms < -9900 ? -9900 : ms); }
+int lmus_letra_ms(void) {
+  double p = lmus_pos();
+  if (estado != LM_RESOLVENDO && tocaVersao == LMK_CLIPE && letraM == 1) p = lmk_para_musica(clT, nClT, p);
+  return (int)(p * 1000.0) + lmus_letra_ajuste();
+}
+void lmus_letra_ir(int ms) {
+  double s = (double)(ms - lmus_letra_ajuste()) / 1000.0;
+  if (s < 0.0) s = 0.0;
+  if (estado != LM_RESOLVENDO && tocaVersao == LMK_CLIPE && letraM == 1) s = lmk_para_clipe(clT, nClT, s);
+  lmus_buscar(s);
+}
+int lmus_encaixe(LmusEncaixe *e) {
+  int ci = atualIdx();
+  memset(e, 0, sizeof *e);
+  if (ci < 0 || tocaVersao != LMK_CLIPE || !urlAtual[0]) return 0;
+  e->clipe = clDur > 0.0 ? clDur : (double)tocaPar.clipe.dur;
+  e->musica = tocaPar.musica.id[0] ? (double)tocaPar.musica.dur : tocaPar.tipo == LMK_MUSICA ? (double)fila[ci].duracao : 0.0;
+  e->t = clT; e->n = nClT; e->fora = lmk_fora(clT, nClT, e->clipe);
+  e->casa = lmk_casa(clT, nClT, e->clipe, e->musica);
+  return 1;
 }
 int lmus_salvavel(const LtItem *it, LtItem *out) {
   char yt[24];
@@ -1082,6 +1281,13 @@ void lmus_passo(int naTela) {
     if (player_retido()) player_descartar_retido();
     if (trailer_aberto()) trailer_fechar();
     if (video_ativo()) video_parar();
+    tocaVersao = res.versao;
+    if (res.par.tipo) tocaPar = res.par;
+    nClT = 0; clDur = 0.0; semImagem = 0; imagemEm = 0;
+    if (tocaVersao == LMK_CLIPE) {   // its own places: they turn a place of the song into one of the video
+      memcpy(clT, res.tr, sizeof clT); nClT = res.nTr; clDur = (double)res.dur;
+      if (voltarSeg > 0.5) { voltarSeg = lmk_para_clipe(clT, nClT, voltarSeg); if (clDur > 8.0 && voltarSeg > clDur - 4.0) voltarSeg = clDur - 4.0; }
+    }
     snprintf(cab, sizeof cab, "User-Agent: %s", res.ua);
     video_definir_cabecalhos(res.ua[0] ? cab : "");
     video_definir_dv(0);
@@ -1123,11 +1329,16 @@ void lmus_passo(int naTela) {
     else velAplicada = 100;
     memcpy(trechos, res.tr, sizeof trechos);
     nTrechos = res.nTr; pulados = 0; volumePronto = 0;
+    if (tocaVersao == LMK_CLIPE) {   // the story of the video is watched, not skipped; only what was paid for goes
+      nTrechos = 0;
+      for (int i = 0; i < res.nTr; i++) if (strcmp(res.tr[i].categoria, "music_offtopic")) trechos[nTrechos++] = res.tr[i];
+    }
     // O resolver traz titulo, artista, capa e duracao melhores que a lista.
     if (res.titulo[0]) snprintf(fila[ci].titulo, sizeof fila[ci].titulo, "%s", res.titulo);
     if (!fila[ci].canal[0] && res.canal[0]) snprintf(fila[ci].canal, sizeof fila[ci].canal, "%s", res.canal);
     if (!fila[ci].capa[0] && res.capa[0]) snprintf(fila[ci].capa, sizeof fila[ci].capa, "%s", res.capa);
-    if (res.dur > 0) fila[ci].duracao = res.dur;
+    if (tocaPar.tipo == LMK_CLIPE && tocaPar.musica.id[0]) nomesDaMusica(ci, &tocaPar.musica);
+    if (res.dur > 0 && (tocaVersao != LMK_CLIPE || tocaPar.tipo == LMK_CLIPE)) fila[ci].duracao = res.dur;
     estado = LM_TOCANDO;
     registrarHistorico();
     printf("[legacymusic] tocando %s\n", fila[ci].id);
@@ -1145,6 +1356,7 @@ void lmus_passo(int naTela) {
     chegarAoLugar();
   }
   if (video_falhou()) { if (outraFonte(1)) return; falhou("backend"); return; }
+  imagemPasso();
   // O timer para dormir (minutos): o volume ja desceu nos ultimos 10 s.
   if (estado == LM_TOCANDO && timerModo >= 1 && timerModo <= 4 && timerFim &&
       (Sint32)(SDL_GetTicks() - timerFim) >= 0) { timerDisparou(); return; }

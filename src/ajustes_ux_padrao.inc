@@ -600,3 +600,7 @@
   0, // qualSeriesLocal: On
   0, // qualHomeLocal: On
   0, // descansoMusicaLocal: the song
+  0, // lmVersaoLocal: the song
+  0, // lmClipeQualLocal: automatic
+  0, // lmClipeSairLocal: only the sound
+  0, // lmClipeWifiLocal: On (V_LIGA 0)

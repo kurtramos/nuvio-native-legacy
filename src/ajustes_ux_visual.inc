@@ -257,6 +257,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA:
     case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
     case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
+    case AJ_LM_VERSAO: case AJ_LM_CLIPE_QUAL: case AJ_LM_CLIPE_SAIR: return "aj_clapperboard";
+    case AJ_LM_CLIPE_WIFI: return "aj_wifi";
     case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: return "aj_music";
     case AJ_LM_ADDONS: return "aj_puzzle";
     case AJ_DVR_GRAVACOES: return "aj_circle-dot";   // DVR (nosso, pre-2.1)

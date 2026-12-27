@@ -354,6 +354,14 @@ static void pvLegacy(void) {
     case AJ_LM_SOM_MEC: { static const unsigned char H[9] = { 28, 124, 62, 24, 16, 16, 82, 36, 20 }; lgI("cassette-tape", 270, 226, 176, liga ? 1 : 0.4f); if (liga) lgOnda(560, 226, H, 9, 14, 10, lgA[0], lgA[1], lgA[2], 1); else lgI("volume-x", 560, 226, 90, 0.6f); break; }
     case AJ_LM_SOM_MEC_VOL: lgI("volume-1", 170, 220, 52, 1); lgBarra(220, 210, 400, 20, 0.25f * (v + 1), 1); lgI("volume-2", 674, 220, 52, 1); lgT(TXT_VOD_30B, pvE->val, LG_B, 420, 286, 0, 0, 1); break;
     case AJ_LM_QUALIDADE: { int n = v == 0 ? 36 : v == 1 ? 22 : 12; lgOndaAc(420, 200, n, v == 0 ? 10 : v == 1 ? 14 : 22, v == 0 ? 8 : v == 1 ? 15 : 31); lgOpcoes(420, 354, 0); break; }
+    case AJ_LM_VERSAO: case AJ_LM_CLIPE_SAIR: case AJ_LM_CLIPE_WIFI: {   // the cover, the picture of a video, or half of each
+      int clipe = op == AJ_LM_VERSAO ? v == 1 : op == AJ_LM_CLIPE_SAIR ? v == 1 : !liga, meio = op == AJ_LM_VERSAO && v == 2;
+      if (clipe || meio) { lgFoto("blade-runner-2049-hero", 0.12f); }
+      if (!clipe) { if (meio) { gfx_cor((GfxRect){ 0, 0, 420, 480 }, 0, 0.09f, 0.10f, 0.15f, 1); lgCapa(0, 116, 116, 196, 18); gfx_cor((GfxRect){ 418, 0, 4, 480 }, 0, 1, 1, 1, 0.9f); } else lgCapa(0, 306, 70, 228, 20); }
+      if (op == AJ_LM_CLIPE_SAIR && !clipe) lgOndaAc(700, 184, 12, 11, 9);
+      { const char *s[2]; s[0] = i18n("Música"); s[1] = i18n("Vídeo"); lgPils(s, 2, meio ? -1 : clipe, 420, 372, clipe || meio); }
+      break; }
+    case AJ_LM_CLIPE_QUAL: lgFoto("blade-runner-2049-hero", 0.30f); lgT(TXT_VOD_66B, pvE->val, LG_B, 420, 196, 760, 0, 1); lgOpcoes(420, 316, 1); break;
     case AJ_LM_ENTRE: {
       int cruza = v >= 1 && v <= 6, k;
       float q = cruza ? 40.0f + 26.0f * v : v == 7 ? -60 : 0;
@@ -460,7 +468,7 @@ static int lgTem(int op) {
   switch (op) {
     case AJ_FONTE_ICONES: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: case AJ_SEEK_PASSO: case AJ_SEEK_ACELERAR: case AJ_QUADROS_TAXA: case AJ_ABERTURA_ANIM: case AJ_DESCANSO_PAUSA: case AJ_DESCANSO_MUSICA:
     case AJ_LM_DESIGN: case AJ_LM_ADDONS: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR: case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR:
-    case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA: case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_QUALIDADE: case AJ_LM_ENTRE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
+    case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA: case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_QUALIDADE: case AJ_LM_VERSAO: case AJ_LM_CLIPE_QUAL: case AJ_LM_CLIPE_SAIR: case AJ_LM_CLIPE_WIFI: case AJ_LM_ENTRE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
     case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: case AJ_EQ: case AJ_SAIR_LM:
     case AJ_LT_QUALIDADE: case AJ_LT_FORMATO: case AJ_LT_FRACO: case AJ_LT_AUTOPLAY: case AJ_LT_VELOCIDADE: case AJ_LT_LEGENDAS: case AJ_LT_AUDIO: case AJ_LT_DISLIKE: case AJ_LT_REFORCO: case AJ_SAIR_LT:
     case AJ_LT_SB_CATS: case AJ_LT_SB_PERGUNTAR: case AJ_LT_DEARROW_TIT: case AJ_LT_DEARROW_CAPA: case AJ_LT_SEM_SHORTS: case AJ_LT_SEM_VISTOS: case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: case AJ_LT_ABAS:
