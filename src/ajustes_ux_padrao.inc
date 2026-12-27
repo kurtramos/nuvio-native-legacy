@@ -599,3 +599,4 @@
   0, // qualFonteLocal: On
   0, // qualSeriesLocal: On
   0, // qualHomeLocal: On
+  0, // descansoMusicaLocal: the song

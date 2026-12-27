@@ -20,7 +20,8 @@ static GLuint arte(const char *n, float w) {
   lmcaminho_arte(n, p, sizeof p);
   return tex_obter_larg(p, w);
 }
-static void AR(const char *n, GfxRect r) { GLuint t = arte(n, r.w); if (t) gfx_logo(r, t, 1.0f); }
+static void ARa(const char *n, GfxRect r, float a) { GLuint t = arte(n, r.w); if (t) gfx_logo(r, t, a); }
+static void AR(const char *n, GfxRect r) { ARa(n, r, 1.0f); }
 static void capaEm(GfxRect r, float raioPx) {   // the cover of the song, filling r
   char u[700];
   GLuint t = capaTem(estArte) ? lmcapa_tex(estArte, fmaxf(r.w, r.h), u, sizeof u) : 0;
@@ -148,6 +149,8 @@ static void arcoHoras(float cx, float cy, float r, float g0, float g1, float px)
 
 // --- the record -------------------------------------------------------------------------------------------
 // R: its radius on the screen. The photograph is 5.6 units wide and the record .4034 of that.
+// The whole of it turns: its streaks and grooves (disco_giro), the marbled or shiny body, the label.
+// Only the light of the room ("disco") stays where it is, as on a real one.
 static void discoCorpo(float cx, float cy, float R, int figura) {
   int d = discoAgora(), v = d - 1;
   float w = R / 0.4034f, c[3];
@@ -161,13 +164,14 @@ static void discoCorpo(float cx, float cy, float R, int figura) {
   } else {
     if (d == 0) corViva(c, 0.52f);
     else { const LmsVinil *q = &LMS_VINIL[v]; c[0] = q->r * 0.86f + q->gr * 0.10f; c[1] = q->g * 0.86f + q->gg * 0.10f; c[2] = q->b * 0.86f + q->gb * 0.10f; }
+    if (cheio) gfx_rect((GfxRect){ cx - R * 1.02f, cy - R * 0.98f, R * 2.10f, R * 2.12f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.42f);
     bola(cx, cy, R * 0.998f, c, 1);
-    if (cheio) AR(cheio, f);
     if (!discoPara()) gfx_girar(vinAng, cx, cy);
+    AR(cheio ? cheio : "disco_giro", f);
     capaRedonda(cx, cy, R * 0.4045f);
     if (!discoPara()) gfx_sem_girar();
   }
-  AR(cheio ? "disco_rotulo" : "disco", f);
+  ARa(cheio ? "disco_rotulo" : "disco", f, cheio || figura || discoPara() ? 1.0f : 0.72f);   // softer, so what turns under it is seen turning
 }
 // The arm, in the 7.4 x 6.4 frame whose corner is (l,t) and whose width is W. It turns on its
 // pivot: off the record when the song is paused, and inwards as the song goes by.
@@ -189,19 +193,20 @@ static void vinilCheio(float l, float t, float W, int figura, float *cx, float *
 static void ondas(float cx, float cy, float r, int n, float g) {
   for (int i = 0; i < n; i++) {
     float q = r + X(18) + (float)i * g + (float)(i * i) * X(3);
-    gfx_anel((GfxRect){ cx - q, cy - q, q * 2.0f, q * 2.0f }, 0.5f, X(7 - i), pal.ac[0], pal.ac[1], pal.ac[2], 0.26f - 0.048f * (float)i);
+    q += som_.grave * X(7 + 5 * i);   // the bass pushes them out; without bass they are still
+    gfx_anel((GfxRect){ cx - q, cy - q, q * 2.0f, q * 2.0f }, 0.5f, X(7 - i), pal.ac[0], pal.ac[1], pal.ac[2], (0.26f - 0.048f * (float)i) * (1.0f + 1.1f * som_.grave));
   }
 }
 // measured on the picture of the speaker
 #define SPK_CONE 0.336f
 #define SPK_CAPA 0.158f
-#define SPK_DY 0.0f
-static void caixaSom(float cx, float cy, float W) {
-  float c[3];
-  corViva(c, 0.74f);
+static void caixaSom(float cx, float cy, float W) {   // the cone comes towards us with the bass of the song; the frame stays
+  float c[3], b = som_.grave, s = 1.0f + 0.075f * b, w = W * 0.7f * s;
+  corViva(c, 0.74f + 0.10f * b);
   bola(cx, cy, W * SPK_CONE, c, 1);
-  capaRedonda(cx, cy + W * SPK_DY, W * SPK_CAPA);
-  AR("caixa", (GfxRect){ cx - W * 0.5f, cy - W * 0.5f, W, W });
+  capaRedonda(cx, cy, W * SPK_CAPA * s);
+  AR("caixa_cone", (GfxRect){ cx - w * 0.5f, cy - w * 0.5f, w, w });
+  AR("caixa_aro", (GfxRect){ cx - W * 0.5f, cy - W * 0.5f, W, W });
 }
 
 // --- the machines and the tape: points of the model -----------------------------------------------------------
@@ -320,17 +325,35 @@ static void maquina(int m, float l, float t, float w) {
     gfx_cor(qr(&q, 0, -0.78f, 1.86f, 1.3f, 0.5f), 0.04f, 0.03f, 0.032f, 0.036f, 1);
     fita(j.x, j.y, j.w, 0);
     AR(N[3], qtodo(&q));
+    if (som_.grave > 0.01f) for (int i = 0; i < 2; i++) {   // its two speakers, over the still ones of the picture (1100 px wide)
+      float e = q.w / 1100.0f, b = som_.grave, w = 300.0f * e * (1.0f + 0.068f * b), k = 140.0f * e * (1.0f + 0.24f * b), cx = q.l + (i ? 874.0f : 226.0f) * e, cy = q.t + 537.0f * e, R = 158.0f * e;
+      AR(i ? "radio_cone_d" : "radio_cone_e", (GfxRect){ cx - w * 0.5f, cy - w * 0.5f, w, w });
+      gfx_cor((GfxRect){ cx - 122.0f * e, cy - 122.0f * e, 244.0f * e, 244.0f * e }, 0.5f, 1, 1, 1, 0.055f * b);
+      AR(i ? "radio_domo_d" : "radio_domo_e", (GfxRect){ q.l + (i ? 864.0f : 236.0f) * e - k * 0.5f, q.t + 532.0f * e - k * 0.5f, k, k });
+      gfx_anel((GfxRect){ cx - R, cy - R, R * 2.0f, R * 2.0f }, 0.5f, fmaxf(1.5f, 4.0f * e), pal.ac[0], pal.ac[1], pal.ac[2], 0.75f * b);
+    }
+    if (lmus_estado() == LM_TOCANDO && lmnivel_ha() && !discoPara()) for (int i = 0; i < 28; i++) {   // the song on the dial, low notes on the left
+      float e = q.w / 1100.0f, p = (float)i / 27.0f * (LMNIVEL_FAIXAS - 1.001f), f = p - floorf(p), v = som_.faixa[(int)p] * (1.0f - f) + som_.faixa[(int)p + 1] * f, h = (4.0f + 84.0f * v * (0.72f + 0.28f * fabsf(sinf((float)i * 2.4f)))) * e;
+      gfx_cor((GfxRect){ q.l + (246.0f + 22.2f * (float)i) * e, q.t + 354.0f * e - h, 13.0f * e, h }, fminf(0.5f, 3.0f * e / h), 0.86f, 0.24f, 0.08f, 0.50f);
+    }
     { GfxRect n = qr(&q, -1.55f + 3.4f * progresso(), 0.93f, 0.03f, 0.56f, 1.02f); if (n.w < 2.0f) n.w = 2.0f; gfx_cor(n, 0, 0.93f, 0.16f, 0.08f, 1); }
     teclaLuz(&q, -0.38f, 0.28f, 0.12f, 1);
     teclasToque(&q, -0.76f, 0.38f, 0.28f, 0.36f, 0.5f);
   }
 }
-static void vuPasso(float dt) {   // the needles follow the clock of the song, not its sound: they rest when it stops
+static void segue(float *v, float m, float dt, float sobe, float cai) { *v += (m - *v) * fminf(1.0f, dt * (m > *v ? sobe : cai)); if (*v < 0.004f) *v = 0.0f; }
+// The real sound (lmnivel.h). Where the device cannot tell it, the needles and the little bars
+// keep the old movement by the clock, and nothing pretends to have a bass.
+static void vuPasso(float dt) {
   static float t;
-  int toca = lmus_estado() == LM_TOCANDO, red = discoPara();
+  LmNivel n;
+  int toca = lmus_estado() == LM_TOCANDO, red = discoPara(), ha = lmnivel_ha();
+  if (!toca || !lmnivel_ler(SDL_GetTicks(), &n)) memset(&n, 0, sizeof n);
+  if (red) som_.grave = 0.0f; else segue(&som_.grave, n.grave, dt, 42.0f, 15.0f);
+  for (int i = 0; i < LMNIVEL_FAIXAS; i++) segue(&som_.faixa[i], n.faixa[i], dt, 34.0f, 9.0f);
   for (int c = 0; c < 2; c++) {
-    float k = (float)c, m = toca ? anim_clamp(0.50f + 0.20f * sinf(t * 2.3f + k * 1.1f) + 0.14f * sinf(t * 5.9f + k * 2.3f) + 0.09f * sinf(t * 13.7f + k * 0.7f), 0.0f, 1.0f) : 0.0f;
-    if (red) vuV[c] = toca ? 0.55f : 0.0f; else vuV[c] += (m - vuV[c]) * fminf(1.0f, dt * (m > vuV[c] ? 14.0f : 3.2f));
+    float k = (float)c, m = ha ? (c ? n.dir : n.esq) : toca ? anim_clamp(0.50f + 0.20f * sinf(t * 2.3f + k * 1.1f) + 0.14f * sinf(t * 5.9f + k * 2.3f) + 0.09f * sinf(t * 13.7f + k * 0.7f), 0.0f, 1.0f) : 0.0f;
+    if (red) vuV[c] = toca ? 0.55f : 0.0f; else segue(&vuV[c], m, dt, ha ? 18.0f : 14.0f, ha ? 6.5f : 3.2f);
   }
   if (toca && !red) { t += dt; if (t > 1000.0f) t -= 1000.0f; }
 }

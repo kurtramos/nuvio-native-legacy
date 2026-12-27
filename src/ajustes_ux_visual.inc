@@ -301,6 +301,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_DESCANSO_ESTILO: return "aj_image";
     case AJ_DESCANSO_FONTE: return "aj_film";
     case AJ_DESCANSO_PAUSA: return "aj_pause";
+    case AJ_DESCANSO_MUSICA: return "aj_music";
     case AJ_LT_PAIS: case AJ_LM_PAIS: return "aj_globe";
     case AJ_LT_SB_CATS: return "aj_skip-forward";
     case AJ_LT_SB_PERGUNTAR: return "aj_shield-check";

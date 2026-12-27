@@ -12122,6 +12122,7 @@ void app_atualizar(float dt, Uint32 agora) {
   // Home na frente. Em outra tela o OK so acordou.
   { int k = descanso_pedido_abrir();
     if (k >= 0 && app_na_home()) abrirPorIndice(k); }
+  if (descanso_pediu_musica() && lmus_tem()) { if (lmNaAba()) lmilha_abrindo(1); else lmIlhaAbrir(); }   // OK on the music screensaver
   vigiarMotorP2p();
   diagnostico_intro_atualizar(dt, agora);
   // Spotlight: a mola de entrada/saida e o ditado correm em qualquer tela; o

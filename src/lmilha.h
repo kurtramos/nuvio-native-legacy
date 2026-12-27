@@ -13,6 +13,7 @@
 #ifndef NV_LMILHA_H
 #define NV_LMILHA_H
 #include <SDL2/SDL.h>
+#include "gfx.h"
 // A cada quadro, pelo app.c, antes de desenhar as telas. `ocupa` = ha musica fora da aba, e o lugar
 // dela fica guardado; `coberta` = ha um painel ou uma folha na frente: a pilula nao aparece (a
 // barra do pe fica, nada passa por cima dela). `fim` = onde acaba (y, com os alvos do dedo) a barra
@@ -38,6 +39,9 @@ int  lmilha_pediu_abrir(void);
 void lmilha_abrindo(int sim);
 // 1 once after LegacyMusic was opened from the song: the page lands on Now playing. Reads and clears.
 int  lmilha_pediu_tocando(void);
+// The time of the song as a line that runs round `r`, from the middle of the top, clockwise.
+// raio in px, k 0..1. Used by every pill of the song.
+void lmilha_tempo(GfxRect r, float raio, float esp, float k, float cr, float cg, float cb, float a);
 // Ate onde vai um texto da linha [y0, y1) que correria para baixo da pilula.
 float lmilha_limite(float y0, float y1, float xPadrao);
 #endif

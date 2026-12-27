@@ -27,6 +27,7 @@
 // o Media3 expoe no Format.id; capitulos do MKV para video_creditos e
 // passthrough fino de AC3/EAC3 por AudioCapabilities continuam pendentes.
 #ifdef NV_ANDROID
+#include "lmnivel.h"
 #include "marco.h"
 #include "nv_ticks.h"
 #include "streams.h"
@@ -284,6 +285,20 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeIniciar(JNIE
   else printf("[video] android: ponte do NvPlayer pronta\n");
   fflush(stdout);
 }
+
+// --- the sound of the music, for what moves with it (SomMedido.kt, lmnivel.h) ---
+JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeSom(JNIEnv *env, jclass cls, jobject pcm, jint de, jint bytes, jlong us, jint hz, jint canais, jint tipo) {
+  const char *p;
+  jlong cap;
+  (void)cls;
+  if (!lmnivel_ativo() || de < 0 || bytes <= 0) return;
+  p = (*env)->GetDirectBufferAddress(env, pcm);
+  cap = (*env)->GetDirectBufferCapacity(env, pcm);
+  if (!p || (jlong)de + bytes > cap || (de & (tipo == LMNIVEL_FLOAT ? 3 : 1))) return;
+  lmnivel_som(p + de, bytes, us, hz, canais, tipo);
+}
+JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeSomRelogio(JNIEnv *env, jclass cls, jlong us) { (void)env; (void)cls; lmnivel_relogio(us, SDL_GetTicks()); }
+JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeSomLimpar(JNIEnv *env, jclass cls) { (void)env; (void)cls; lmnivel_limpar(); }
 
 // --- formato na entrada do AudioSink (SaidaAudioSink.kt) ---------------------
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioEstado(JNIEnv *env, jclass cls, jint fmt) {

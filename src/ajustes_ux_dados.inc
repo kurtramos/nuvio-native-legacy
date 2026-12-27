@@ -281,6 +281,7 @@ static const char *uxSinonimos(int op) {
     case AJ_MANTER_VIDEO: return "manter video pronto sair retomar rapido instantaneo pausado reter memoria pipeline ilha trailer avancado";
     case AJ_DESCANSO_ESTILO: return "descanso screensaver protetor vitrine relogio hora filmes escurecer estilo";
     case AJ_DESCANSO_FONTE: return "descanso vitrine titulos lista continuar catalogo filmes series";
+    case AJ_DESCANSO_MUSICA: return "descanso screensaver musica music legacymusic tocando song playing vitrine relogio escurecer dim clock";
     case AJ_DESCANSO_PAUSA: return "descanso screensaver pausa pausado vitrine relogio escurecer estilo";
     case AJ_LEGASYNC_AGORA: return "sincronizar agora sync legasync conta drive atualizar enviar receber listas";
     case AJ_LEGASYNC_DRIVE: return "conta google drive login entrar legasync copia pasta";

@@ -18,6 +18,8 @@
 #include "ajustes.h"
 #include "idioma.h"
 #include "app.h"
+#include "lmusica.h"
+#include "lmnovo_ui.h"
 #endif
 
 int descanso_item_serve(int temFundo, int temTitulo, int naLista, int progresso,
@@ -31,6 +33,11 @@ int descanso_item_serve(int temFundo, int temTitulo, int naLista, int progresso,
 void descanso_rota(float s, float *px, float *py) {
   *px = 0.5f + 0.5f * sinf(s / 37.0f);
   *py = 0.5f + 0.5f * sinf(s / 53.0f + 1.3f);
+}
+
+int descanso_estilo_musica(int toca, int ja, int escolha, int normal) {
+  if (!toca && !ja) return normal;
+  return escolha >= 1 && escolha <= 3 ? escolha - 1 : ESM_ESTILO_MUSICA;
 }
 
 #ifndef DESCANSO_SEM_GFX
@@ -133,7 +140,9 @@ int descanso_indice_em_tela(void) {
   if (itemT < 0.6f || itemT > DESC_ITEM_S - DESC_SAI_S) return -1;
   return atual;
 }
-void descanso_pedir_abrir(void) { pedidoAbrir = descanso_indice_em_tela(); }
+static int pedidoMusica;
+int  descanso_pediu_musica(void) { int v = pedidoMusica; pedidoMusica = 0; return v; }
+void descanso_pedir_abrir(void) { if (estiloAt == ESM_ESTILO_MUSICA) pedidoMusica = 1; else pedidoAbrir = descanso_indice_em_tela(); }
 int  descanso_pedido_abrir(void) { int v = pedidoAbrir; pedidoAbrir = -1; return v; }
 
 void descanso_quadro(unsigned agora, float dt, int ativo, int estilo, int fonte) {
@@ -159,6 +168,7 @@ void descanso_quadro(unsigned agora, float dt, int ativo, int estilo, int fonte)
   }
   ativoAnt = 1;
   tempoAtivo += dt;
+  if (estilo == ESM_ESTILO_MUSICA) lmnovo_descanso_passo(dt, agora, tempoAtivo);
   if (estilo != ESM_ESTILO_VITRINE) return;
   // Catalogo trocado no meio (sync, perfil): sorteia de novo, sem cortar o atual.
   if (filaRev != cat_revisao()) { montarFila(agora); filaPos = 0; }
@@ -251,9 +261,13 @@ static void desenharRelogio(unsigned agora, float a) {
       gfx_cor((GfxRect){ x, yl, w * seg, 2.0f }, 0, ar, ag, ab, 0.70f * a);
       ld = txt_linha(TXT_HEADLINE, data, 200, 204, 212, 255);
       txt_desenhar_alpha(ld, floorf(cx - (float)ld.w * 0.5f), yl + 30.0f, 0.62f * a);
-      if (proxLinha[0]) {
-        TxtLinha k = txt_linha(TXT_CAPTION2, i18n("Próxima estreia"), 150, 154, 164, 255);
-        lp = txt_linha_corta(TXT_CALLOUT, proxLinha, 210, 214, 222, 255, 1100.0f);
+      LtItem mus;
+      char musica[260];
+      int toca = lmus_estado() == LM_TOCANDO && lmus_atual(&mus);   // the clock with a song: its name takes the place of the premiere
+      if (toca) snprintf(musica, sizeof musica, mus.canal[0] ? "%.150s \xc2\xb7 %.90s" : "%.150s", mus.titulo, mus.canal);
+      if (toca || proxLinha[0]) {
+        TxtLinha k = txt_linha(TXT_CAPTION2, toca ? i18n("Tocando agora") : i18n("Próxima estreia"), 150, 154, 164, 255);
+        lp = toca ? txt_linha_corta_cru(TXT_CALLOUT, musica, 210, 214, 222, 255, 1100.0f) : txt_linha_corta(TXT_CALLOUT, proxLinha, 210, 214, 222, 255, 1100.0f);
         txt_desenhar_alpha(k, floorf(cx - (float)k.w * 0.5f), yl + 30.0f + (float)ld.h + 40.0f, 0.5f * a);
         txt_desenhar_alpha(lp, floorf(cx - (float)lp.w * 0.5f),
                            yl + 30.0f + (float)ld.h + 40.0f + (float)k.h + 8.0f, 0.55f * a);
@@ -391,7 +405,11 @@ void descanso_desenhar(unsigned agora) {
   // O descanso aparece devagar sobre o preto, nunca de uma vez.
   float a = suave(tempoAtivo / 1.2f);
   if (a <= 0.0f) return;
-  if (estiloAt == ESM_ESTILO_VITRINE) desenharVitrine(agora, a);
+  if (estiloAt == ESM_ESTILO_MUSICA && lmnovo_descanso_pode()) {
+    char hora[12], suf[4], data[96];
+    horaAgora(hora, sizeof hora, suf, sizeof suf, data, sizeof data, NULL);
+    lmnovo_descanso_desenhar(agora, a, hora, suf, data);
+  } else if (estiloAt == ESM_ESTILO_VITRINE) desenharVitrine(agora, a);
   else desenharRelogio(agora, a);
 }
 

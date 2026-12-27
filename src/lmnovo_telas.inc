@@ -54,6 +54,7 @@ static float topoTV(void) {   // the glass pill of the TV and the song on the ri
     vidro(r, 24, 1);
     if (f) gfx_anel_fora(r, 0.5f, X(2.2f), X(2.6f), 1, 1, 1, 1);
     foto(capaDe(&curIt, b, sizeof b), (GfxRect){ r.x + X(6), r.y + X(6), X(36), X(36) }, 0, 1);
+    if (!f) lmilha_tempo(r, r.h * 0.5f, X(2.4f), progresso(), pal.ac[0], pal.ac[1], pal.ac[2], 1.0f);
     barras(r.x + X(52), r.y + h * 0.5f, X(14), CA(), lmus_estado() == LM_TOCANDO);
     TT(t, curIt.titulo, r.x + X(74), r.y + (h - altE(t)) * 0.5f, r.w - X(90), CW, 1.0f, 0);
     item(I_MINI, r);
@@ -87,9 +88,7 @@ static void doca(void) {   // the foot of a phone: the song that plays and the f
     foto(capaDe(&curIt, b, sizeof b), (GfxRect){ r.x + X(8), r.y + X(8), X(42), X(42) }, 0.2f, 0);
     TT(E(14.5f, 1), curIt.titulo, r.x + X(62), r.y + X(10), r.w - X(160), CW, 1.0f, 0);
     TT(E(12.5f, 0), curIt.canal, r.x + X(62), r.y + X(31), r.w - X(160), CW, 0.66f, 0);
-    { float f = progresso(), bw = r.w - X(36);
-      gfx_cor((GfxRect){ r.x + X(18), r.y + r.h - X(3), bw, X(2) }, 0.5f, 1, 1, 1, 0.16f);
-      if (f > 0.0f) gfx_cor((GfxRect){ r.x + X(18), r.y + r.h - X(3), fmaxf(X(2), bw * f), X(2) }, 0.5f, pal.ac[0], pal.ac[1], pal.ac[2], 1); }
+    lmilha_tempo(r, X(18), X(2.4f), progresso(), pal.ac[0], pal.ac[1], pal.ac[2], 1.0f);
     item(I_MINI, (GfxRect){ r.x, r.y, r.w - X(96), r.h });
     ico(lmus_estado() == LM_PAUSADO ? "aj_play" : "aj_pause", r.x + r.w - X(70), r.y + r.h * 0.5f, X(24), CW, 1.0f);
     item(N_PLAY, (GfxRect){ r.x + r.w - X(92), r.y, X(44), r.h });
@@ -658,6 +657,7 @@ static void voltarCel(float dir) {   // back and "..." of a phone page, always t
     GfxRect r = { LW - mD() - X(dir > 0.0f ? 87 : 37), y - X(19), X(38), X(38) };
     char b[640];
     foto(capaDe(&curIt, b, sizeof b), r, 0, 1);
+    lmilha_tempo((GfxRect){ r.x - X(3), r.y - X(3), r.w + X(6), r.h + X(6) }, r.h * 0.5f + X(3), X(2.2f), progresso(), pal.ac[0], pal.ac[1], pal.ac[2], 1.0f);
     gfx_cor(r, 0.5f, 0, 0, 0, 0.45f); barras(r.x + X(12), y, X(15), CA(), lmus_estado() == LM_TOCANDO);
     item(I_MINI, r);
   }

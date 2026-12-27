@@ -19,16 +19,20 @@
 // de 2 linhas no D-pad (lms_hw_nav).
 
 // --- Nivel dos VUs -------------------------------------------------------------
-// O player nao expoe o nivel do som; os ponteiros seguem uma pseudo-musica suave
-// guiada por um relogio que so anda tocando (pausou: caem e param).
+// No Android o nivel e o do proprio som (lmnivel.h), e hwGrave e o empurrao do grave: 0 numa musica
+// sem grave. Onde o player nao o entrega, os ponteiros seguem uma pseudo-musica suave guiada por um
+// relogio que so anda tocando (pausou: caem e param), e nao ha grave nenhum.
 static float hwVu[2] = { 0.0f, 0.0f };
-static float hwTempo = 0.0f;
+static float hwTempo = 0.0f, hwGrave = 0.0f;
 
 static void hwPasso(float dt, int tocando) {
-  int red = animRed();
+  int red = animRed(), ha = lmnivel_ha();
+  LmNivel n;
+  if (!tocando || !lmnivel_ler(SDL_GetTicks(), &n)) memset(&n, 0, sizeof n);
+  hwGrave = red ? 0.0f : hwGrave + (n.grave - hwGrave) * fminf(1.0f, dt * (n.grave > hwGrave ? 42.0f : 15.0f));
   for (int c = 0; c < 2; c++) {
-    float meta = 0.0f;
-    if (tocando) {
+    float meta = ha ? (c ? n.dir : n.esq) : 0.0f;
+    if (tocando && !ha) {
       float t = hwTempo, k = (float)c;
       meta = 0.50f + 0.20f * sinf(t * 2.3f + k * 1.1f) + 0.14f * sinf(t * 5.9f + k * 2.3f) +
              0.09f * sinf(t * 13.7f + k * 0.7f);
@@ -36,7 +40,7 @@ static void hwPasso(float dt, int tocando) {
       if (meta > 1.0f) meta = 1.0f;
     }
     if (red) { hwVu[c] = tocando ? 0.55f : 0.0f; continue; }
-    float vel = meta > hwVu[c] ? 14.0f : 3.2f;   // sobe rapido, cai devagar (balistica de VU)
+    float vel = meta > hwVu[c] ? 14.0f : ha ? 6.5f : 3.2f;   // sobe rapido, cai devagar (balistica de VU)
     hwVu[c] += (meta - hwVu[c]) * fminf(1.0f, dt * vel);
   }
   if (tocando && !red) { hwTempo += dt; if (hwTempo > 1000.0f) hwTempo -= 1000.0f; }
@@ -444,7 +448,7 @@ static void hwMaquinaTV(int maq, GfxRect B, float u, const StNP *n) {
     hwAlca(hwRet(B, u, 158, 0, 684, 90), u);
     GfxRect corpo = hwRet(B, u, 0, 40, 1000, 520);
     hwChassi(corpo, u);
-    float pulso = animRed() ? 1.0f : 1.0f + 0.035f * (hwVu[0] + hwVu[1]) * 0.5f;
+    float pulso = animRed() ? 1.0f : 1.0f + 0.07f * hwGrave;
     hwFalantes(hwRet(B, u, 14, 70, 972, 460), pulso);
     hwDisplay(hwRet(B, u, 285, 96, 430, 96), n, 1);
     // Os dois VUs ambar ladeando o visor, acima dos alto-falantes.
@@ -488,7 +492,7 @@ static void hwMaquinaRetrato(int maq, GfxRect B, float u, const StNP *n) {
     hwAlca(hwRet(B, u, 160, 0, 680, 90), u);
     GfxRect corpo = hwRet(B, u, 0, 40, 1000, 430);
     hwChassi(corpo, u);
-    float pulso = animRed() ? 1.0f : 1.0f + 0.035f * (hwVu[0] + hwVu[1]) * 0.5f;
+    float pulso = animRed() ? 1.0f : 1.0f + 0.07f * hwGrave;
     { GfxRect C = hwRet(B, u, 20, 80, 960, 350);
       float d = fminf(C.h * 0.94f, C.w * 0.30f);
       hwFalante(C.x + d * 0.55f, C.y + C.h * 0.5f, d, pulso);

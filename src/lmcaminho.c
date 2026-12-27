@@ -1,6 +1,7 @@
 // See lmcaminho.h. Sizes are the px of the approved drawings (TV 1280x720, phone 390 wide)
 // times `U`; focus and touch come from paginakit.inc, as in boost.c.
 #include "lmcaminho.h"
+#include "lmnivel.h"
 #include "ajustes.h"
 #include "anim.h"
 #include "escala.h"
@@ -307,9 +308,18 @@ static void fundo(void) {
 }
 
 // --- pieces ---------------------------------------------------------------------------------
-// The level of the song, left and right, 0..1. The app does not know it yet, so the needles
-// rest. Put the real one here.
-static int niveis(float *l, float *r) { *l = *r = 0.0f; return 0; }
+// The level of the song, left and right, 0..1, as it is heard (lmnivel.h). Unknown: the needles rest.
+static int niveis(float *l, float *r) {
+  static float v[2]; static Uint32 em;
+  Uint32 t = SDL_GetTicks();
+  float dt = em ? fminf(0.1f, (float)(t - em) / 1000.0f) : 0.0f;
+  LmNivel n;
+  int sei = lmus_estado() == LM_TOCANDO && lmnivel_ler(t, &n);
+  em = t;
+  for (int i = 0; i < 2; i++) { float m = sei ? (i ? n.dir : n.esq) : 0.0f; v[i] += (m - v[i]) * fminf(1.0f, dt * (m > v[i] ? 18.0f : 6.5f)); }
+  *l = v[0]; *r = v[1];
+  return sei;
+}
 
 static void TR(TxtEstilo e, const char *s, float xr, float y, float lim, Cor c) {
   TxtLinha l = txt_linha_corta(e, s, c.r, c.g, c.b, 255, lim);

@@ -33,6 +33,12 @@ int  descanso_indice_em_tela(void);
 // OK na vitrine: guarda o pedido; app.c consome e abre o titulo.
 void descanso_pedir_abrir(void);
 int  descanso_pedido_abrir(void);   // indice ou -1; CONSOME
+// The same in the music screensaver: OK opens the song in LegacyMusic. Reads and clears.
+int  descanso_pediu_musica(void);
+// Which style is due now. `toca`: a song is playing (or between two); `ja`: the music screensaver is
+// on the screen and there is still a song (paused there with the media key: it stays). Without
+// music, `normal`. escolha: 0 the song, 1 + ESM_ESTILO_* one of the usual ones. PURE.
+int  descanso_estilo_musica(int toca, int ja, int escolha, int normal);
 
 // PURAS (teste): o item entra no filtro da fonte?
 int  descanso_item_serve(int temFundo, int temTitulo, int naLista, int progresso,

@@ -315,7 +315,7 @@ static const Item TELA[] = {
     ROT("Movimento e relógio"),
       OPC(AJ_ANIM), OPC(AJ_RELOGIO), OPC(AJ_RELOGIO_12H),
     ROT("Tela de descanso"),
-      OPC(AJ_ESMAECER), OPC(AJ_DESCANSO_ESTILO), OPC(AJ_DESCANSO_FONTE), OPC(AJ_DESCANSO_PAUSA),
+      OPC(AJ_ESMAECER), OPC(AJ_DESCANSO_ESTILO), OPC(AJ_DESCANSO_FONTE), OPC(AJ_DESCANSO_PAUSA), OPC(AJ_DESCANSO_MUSICA),
     // Kfdu2 (Fluxo 02, Lote 5): o estilo da pagina mora em Aparencia, com a
     // trilha de progresso e o blur de spoilers ao lado — sao escolhas de
     // apresentacao, nao de dados. A categoria "Pagina do titulo" continua
@@ -458,7 +458,7 @@ static const Item TELA[] = {
     ROT("Página do título"),
       OPC(AJ_QUAL_SELOS), OPC(AJ_QUAL_ESTILO), OPC(AJ_QUAL_APAGADOS), OPC(AJ_QUAL_FONTE), OPC(AJ_QUAL_SERIES), OPC(AJ_QUAL_HOME),
     ROT("Aparência"),
-      OPC(AJ_ABERTURA_ANIM), OPC(AJ_DESCANSO_PAUSA), OPC(AJ_FONTE_TEXTO), OPC(AJ_SOURCE_BADGE_POSITION),
+      OPC(AJ_ABERTURA_ANIM), OPC(AJ_DESCANSO_PAUSA), OPC(AJ_DESCANSO_MUSICA), OPC(AJ_FONTE_TEXTO), OPC(AJ_SOURCE_BADGE_POSITION),
     ROT("Controle remoto"),
 #ifdef NV_ANDROID
       OPC(AJ_BOTOES), OPC(AJ_SOM_NAV), OPC(AJ_SOM_NAV_VOL),

@@ -313,6 +313,21 @@ static void pvLegacy(void) {
       if (v == 0) { lgT(TXT_VOD_46B, "Interstellar", LG_B, 46, 268, 700, -1, 1); }
       else { lgT(v == 1 ? TXT_VOD_112S : TXT_VOD_30B, "19:04", LG_B, 420, v == 1 ? 196 : 216, 0, 0, v == 1 ? 1 : 0.6f); if (v == 1) lgT(TXT_VOD_22M, i18n("Pausado"), LG_M, 420, 274, 0, 0, 1); }
       lgOpcoes(420, 354, 1); break;
+    case AJ_DESCANSO_MUSICA:   // the record with its cover and the hour; or what the usual screensaver shows
+      if (v == 0) {
+        gfx_cor((GfxRect){ 0, 0, 840, PV_HN1 }, 0, 0.055f, 0.035f, 0.055f, 1);
+        gfx_cor((GfxRect){ -70, 20, 400, 400 }, 0.5f, 0.10f, 0.09f, 0.11f, 1);
+        for (i = 0; i < 4; i++) { float d = 384 - 44.0f * i; gfx_anel((GfxRect){ 130 - d * 0.5f, 220 - d * 0.5f, d, d }, 0.5f, 1.5f, 1, 1, 1, 0.10f); }
+        lgCapa(0, 60, 150, 140, 70);
+        lgT(TXT_VOD_58B, "19:04", LG_B, 400, 118, 0, -1, 1);
+        lgT(TXT_VOD_22M, i18n("Tocando agora"), (int)(lgA[0] * 255), (int)(lgA[1] * 255), (int)(lgA[2] * 255), 400, 196, 380, -1, 1);
+        gfx_cor((GfxRect){ 400, 226, 250, 20 }, 0.5f, 1, 1, 1, 0.92f); gfx_cor((GfxRect){ 400, 258, 160, 12 }, 0.5f, 1, 1, 1, 0.45f);
+        gfx_cor((GfxRect){ 400, 292, 360, 6 }, 0.5f, 1, 1, 1, 0.2f); gfx_cor((GfxRect){ 400, 292, 150, 6 }, 0.5f, lgA[0], lgA[1], lgA[2], 1);
+      } else {
+        lgFoto(v == 1 ? "interstellar-hero" : "the-batman-hero", v == 1 ? 0.05f : v == 2 ? 0.60f : 0.90f);
+        if (v == 1) lgT(TXT_VOD_46B, "Interstellar", LG_B, 46, 268, 700, -1, 1); else lgT(v == 2 ? TXT_VOD_112S : TXT_VOD_30B, "19:04", LG_B, 420, v == 2 ? 196 : 216, 0, 0, v == 2 ? 1 : 0.6f);
+      }
+      lgOpcoes(420, 354, 1); break;
     // --- LegacyMusic ---
     case AJ_LM_DESIGN: lgCartao(70, 92, 190, 214, 0, v == 0); lgCartao(325, 92, 190, 214, 1, v == 1); lgNovo(580, 92, 190, 214, v == 2); lgOpcoes(420, 354, 0); break;
     case AJ_LM_ADDONS: { const LgLin l[3] = { { "music", "YouTube Music", NULL, 4 }, { "puzzle", i18n("Addons de música"), NULL, 4 }, { "plus", i18n("Adicionar"), NULL, 2 } }; lgLinhas(l, 3, 420, 230, 620); break; }
@@ -443,7 +458,7 @@ static void pvLegacy(void) {
 // The settings drawn here.
 static int lgTem(int op) {
   switch (op) {
-    case AJ_FONTE_ICONES: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: case AJ_SEEK_PASSO: case AJ_SEEK_ACELERAR: case AJ_QUADROS_TAXA: case AJ_ABERTURA_ANIM: case AJ_DESCANSO_PAUSA:
+    case AJ_FONTE_ICONES: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: case AJ_SEEK_PASSO: case AJ_SEEK_ACELERAR: case AJ_QUADROS_TAXA: case AJ_ABERTURA_ANIM: case AJ_DESCANSO_PAUSA: case AJ_DESCANSO_MUSICA:
     case AJ_LM_DESIGN: case AJ_LM_ADDONS: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR: case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR:
     case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA: case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_QUALIDADE: case AJ_LM_ENTRE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
     case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: case AJ_EQ: case AJ_SAIR_LM:

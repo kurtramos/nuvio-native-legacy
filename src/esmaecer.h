@@ -30,7 +30,9 @@
 #define ESM_ESTILO_VITRINE   0
 #define ESM_ESTILO_RELOGIO   1
 #define ESM_ESTILO_ESCURECER 2
-#define ESM_ESTILOS          3
+// The song that plays (LegacyMusic): only while there is one; main.c chooses it.
+#define ESM_ESTILO_MUSICA    3
+#define ESM_ESTILOS          4
 // Com VITRINE/RELOGIO: quanto o veu de 60% fica antes de ir ao preto.
 #define ESM_DESCANSO_MS 5000u
 #define ESM_ALFA_DESCANSO 1.0f

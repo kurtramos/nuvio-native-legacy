@@ -33,6 +33,7 @@ void gfx_escala_sair(float anterior) { escAtiva = anterior; }
 static GfxRect ilha;
 float nv_cor_fundo_viva[3];
 void gfx_vidro_material(GfxRect r, float raio, float dens, float a) { (void)raio; (void)dens; (void)a; ilha = r; }
+void gfx_arco(GfxRect r, float esp, float ini, float frac, float cr, float cg, float cb, float ca) { (void)r; (void)esp; (void)ini; (void)frac; (void)cr; (void)cg; (void)cb; (void)ca; }
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) { (void)r; (void)raio; (void)cr; (void)cg; (void)cb; (void)ca; }
 const char *i18n(const char *s) { return s; }
 void gfx_anel_fora(GfxRect r, float raio, float f, float e, float cr, float cg, float cb, float ca) { (void)f; (void)raio; (void)e; (void)cr; (void)cg; (void)cb; (void)ca; (void)r; }
@@ -53,6 +54,8 @@ void ponteiro_alvo(float x, float y, float w, float h, PonteiroFn f, PonteiroFn 
 int lmus_tem(void) { return 1; }
 int lmus_atual(LtItem *it) { memset(it, 0, sizeof *it); return 1; }
 int lmus_estado(void) { return LM_TOCANDO; }
+double lmus_pos(void) { return 60; }
+double lmus_dur(void) { return 180; }
 void lmus_alternar_pausa(void) {}
 void lmus_parar(void) {}
 GLuint tex_obter(const char *u) { (void)u; return 0; }

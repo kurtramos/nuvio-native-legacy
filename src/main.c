@@ -249,6 +249,7 @@ static void aoSinalTerminar(int sig) {
 #include "servidores.h"
 #include "esmaecer.h"
 #include "descanso.h"
+#include "lmusica.h"
 
 // RSS DO PROCESSO, em MB, lido de /proc/self/statm. E o numero que responde
 // "da para subir o orcamento de texturas?" — o teto de 96 MB foi escolhido
@@ -2321,6 +2322,13 @@ int main(int argc, char **argv) {
         if (e.type == SDL_KEYDOWN && esmaecer_descanso() &&
             (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER))
           descanso_pedir_abrir();
+        // The media keys work the song without waking the music screensaver.
+        if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && esmaecer_descanso() && esmaecer_estilo_atual() == ESM_ESTILO_MUSICA) {
+          SDL_Keycode k = e.key.keysym.sym;
+          int m = k == SDLK_PAUSE || k == SDLK_AUDIOPLAY ? 1 : k == SDLK_AUDIONEXT ? 2 : k == SDLK_AUDIOPREV ? 3 : 0;
+          if (m && e.type == SDL_KEYDOWN && !e.key.repeat) { if (m == 1) lmus_alternar_pausa(); else if (m == 2) lmus_proxima(); else lmus_anterior(); }
+          if (m) continue;
+        }
         if (esmaecer_apagado()) {
           printf("[descanso] entrada t=%u tipo=0x%x sc=%d sym=%d estagio=%d estilo=%d item=%d player=%d trailer=%d/%d video=%d/%d\n",
                  SDL_GetTicks(), e.type,
@@ -2739,7 +2747,14 @@ int main(int argc, char **argv) {
     // cobre o video, e a tecla que acorda so acorda (esmaecer_entrada): o
     // player pausado volta como estava. O OK nao abre titulo fora da Home
     // (app.c, descanso_pedido_abrir).
-    esmaecer_estilo(!player_aberto() ? ajustes_descanso_estilo() : ajustes_descanso_pausa());
+    // With LegacyMusic playing it is the song (or what "Descanso com música" says).
+    { static Uint32 tocouEm; static int tocou;
+      int e = lmus_estado(), ha = !player_aberto() && lmus_tem();
+      if (ha && (e == LM_TOCANDO || e == LM_RESOLVENDO || lmus_esperando_continuacao())) { tocouEm = agora; tocou = 1; }
+      esmaecer_estilo(player_aberto() ? ajustes_descanso_pausa() :
+                      descanso_estilo_musica(ha && tocou && agora - tocouEm < 4000u,
+                                             ha && esmaecer_descanso() && esmaecer_estilo_atual() == ESM_ESTILO_MUSICA,
+                                             ajustes_descanso_musica(), ajustes_descanso_estilo())); }
     // #338: com trailer tocando (destaque da Home ou pagina do titulo) o medidor
     // some da ilha; volta quando ele para (desempenho.h). trailer_medidor
     // esconde tambem na PAUSA da tela cheia nativa: la trailer_tocando fica
@@ -2756,15 +2771,24 @@ int main(int argc, char **argv) {
     descanso_quadro(agora, dt, esmaecer_descanso(),
                     esmaecer_estilo_atual(), ajustes_descanso_fonte());   // o do player, se aberto (acima)
     { int escuro;
+#ifdef NV_ANDROID
+      static int noEscuro, solto;
+#endif
       // Escuro e sem filme: solta o "manter tela ligada" (so o Android segura
       // fora do player; na LG o app ja o libera sem filme, ver video.c).
       if (esmaecer_mudou_escuro(&escuro)) {
 #ifdef NV_ANDROID
-        if (escuro) SDL_EnableScreenSaver(); else SDL_DisableScreenSaver();
+        noEscuro = escuro;
 #endif
         printf("[esmaecer] %s\n", escuro ? "tela quase apagada (estagio 2)" : "acordou");
         fflush(stdout);
-      } }
+      }
+#ifdef NV_ANDROID
+      // With the song on the screen the TV stays on: its own screensaver would cover ours.
+      { int s = noEscuro && esmaecer_estilo_atual() != ESM_ESTILO_MUSICA;
+        if (s != solto) { solto = s; if (s) SDL_EnableScreenSaver(); else SDL_DisableScreenSaver(); } }
+#endif
+    }
     ajustes_log_vazar();
     ajustes_idioma_auto_tick();   // locale da TV (webOS): chega de um fio
     corviva_quadro(dt, ajustes_cor_viva(), ajustes_cor_logo(),

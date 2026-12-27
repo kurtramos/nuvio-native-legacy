@@ -94,6 +94,41 @@ int  lmilha_pediu_abrir(void) { int p = pediuAbrir; pediuAbrir = 0; return p; }
 void lmilha_abrindo(int sim) { pediuTocando = sim; }
 int  lmilha_pediu_tocando(void) { int p = pediuTocando; pediuTocando = 0; return p; }
 
+void lmilha_tempo(GfxRect r, float raio, float esp, float k, float cr, float cg, float cb, float a) {
+  float R = fminf(raio, fminf(r.w, r.h) * 0.5f), h = r.w - 2.0f * R, v = r.h - 2.0f * R, q = 1.5707963f * (R - esp * 0.5f), d = 2.0f * R, falta;
+  // the nine pieces: half of the top, a corner, a side... and the other half of the top
+  const float L[9] = { h * 0.5f, q, v, q, h, q, v, q, h * 0.5f };
+  float tot = 0.0f, px = r.x + r.w * 0.5f, py = r.y + esp * 0.5f;
+  for (int i = 0; i < 9; i++) tot += L[i];
+  for (int passo = 0; passo < 2; passo++) {
+    float R_ = passo ? cr : 1, G_ = passo ? cg : 1, B_ = passo ? cb : 1, A_ = passo ? a : 0.13f * a;
+    falta = passo ? tot * (k < 0.0f ? 0.0f : k > 1.0f ? 1.0f : k) : tot;
+    if (falta < 0.5f) return;
+    for (int i = 0; i < 9 && falta > 0.0f; i++) {
+      float t = fminf(falta, L[i]), f = L[i] > 0.01f ? t / L[i] : 1.0f, g;
+      falta -= L[i];
+      if (L[i] < 0.01f) continue;
+      switch (i) {
+        case 0: gfx_cor((GfxRect){ r.x + r.w * 0.5f, r.y, t + 0.5f, esp }, 0, R_, G_, B_, A_); px = r.x + r.w * 0.5f + t; py = r.y + esp * 0.5f; break;
+        case 2: gfx_cor((GfxRect){ r.x + r.w - esp, r.y + R, esp, t }, 0, R_, G_, B_, A_); px = r.x + r.w - esp * 0.5f; py = r.y + R + t; break;
+        case 4: gfx_cor((GfxRect){ r.x + r.w - R - t, r.y + r.h - esp, t, esp }, 0, R_, G_, B_, A_); px = r.x + r.w - R - t; py = r.y + r.h - esp * 0.5f; break;
+        case 6: gfx_cor((GfxRect){ r.x, r.y + r.h - R - t, esp, t }, 0, R_, G_, B_, A_); px = r.x + esp * 0.5f; py = r.y + r.h - R - t; break;
+        case 8: gfx_cor((GfxRect){ r.x + R, r.y, t, esp }, 0, R_, G_, B_, A_); px = r.x + R + t; py = r.y + esp * 0.5f; break;
+        default: {
+          int c = i / 2;   // 0 top right, 1 bottom right, 2 bottom left, 3 top left
+          GfxRect o = { c == 0 || c == 1 ? r.x + r.w - d : r.x, c == 1 || c == 2 ? r.y + r.h - d : r.y, d, d };
+          gfx_arco(o, esp, 0.25f * (float)c, 0.25f * f, R_, G_, B_, A_);
+          g = ((float)c + f) * 1.5707963f;
+          px = o.x + R + sinf(g) * (R - esp * 0.5f); py = o.y + R - cosf(g) * (R - esp * 0.5f); }
+      }
+    }
+  }
+  { float m = esp * 5.0f, p = esp * 2.1f;   // where the song is now: a small light
+    gfx_rect((GfxRect){ px - m, py - m, m * 2.0f, m * 2.0f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, cr, cg, cb, 0.45f * a);
+    gfx_cor((GfxRect){ px - p * 0.5f, py - p * 0.5f, p, p }, 0.5f, 1, 1, 1, a); }
+}
+static float parte(void) { double d = lmus_dur(), p = lmus_pos(); return d > 0.5 && p > 0.0 ? (float)fmin(1.0, p / d) : 0.0f; }
+
 static void ptMusica(int a, int b) { (void)a; (void)b; lmilha_acionar(LMILHA_MUSICA); }
 static void ptPausa(int a, int b) { (void)a; (void)b; lmilha_acionar(LMILHA_PAUSA); }
 static void ptParar(int a, int b) { (void)a; (void)b; lmilha_acionar(LMILHA_PARAR); }
@@ -160,7 +195,8 @@ void lmilha_desenhar(void) {
   gfx_vidro_material(c, raio, GFX_VIDRO_DENS, 1.0f);
   gfx_luz_canto(c, raio, c.w * 0.1f, -c.h * 0.4f, c.w * 0.7f, ar, ag, ab, 0.14f);
   gfx_cor((GfxRect){ c.x + c.w * 0.08f, c.y, c.w * 0.84f, 1.5f }, 0.5f, 1, 1, 1, 0.4f);
-  if (focoT[0] > 0.01f) gfx_anel(c, raio, 2.0f, 1, 1, 1, 0.42f * focoT[0]);
+  if (focoT[0] > 0.01f) gfx_anel_fora(c, raio, 2.0f, 2.0f, 1, 1, 1, 0.55f * focoT[0]);   // outside: the line of the time is on the edge
+  lmilha_tempo(c, c.h * 0.5f, 3.0f, parte(), ar * 0.75f + 0.25f, ag * 0.75f + 0.25f, ab * 0.75f + 0.25f, 1.0f);
   bx = c.x + c.w - 8.0f - bd;
   mus = (GfxRect){ c.x + 5.0f, c.y + 4.0f, bx - bd - vao - 8.0f - c.x - 5.0f, c.h - 8.0f };
   if (fm > 0.01f) gfx_cor(mus, raio, 0.96f, 0.965f, 0.97f, fm);
@@ -221,6 +257,7 @@ void lmilha_desenhar_rodape(void) {
   c = (GfxRect){ m, y + 14.0f * k, NV_TELA_W - 2.0f * m, 177.0f * k };
   gfx_cor(c, 0.28f, 0.157f, 0.165f, 0.188f, 1.0f);
   gfx_anel(c, 0.28f, 1.5f, 1, 1, 1, 0.12f);
+  { float ar, ag, ab; ajustes_acento(&ar, &ag, &ab); lmilha_tempo(c, c.h * 0.28f, 5.0f * k, parte(), ar * 0.75f + 0.25f, ag * 0.75f + 0.25f, ab * 0.75f + 0.25f, 1.0f); }
   cy = c.y + c.h * 0.5f;
   art = (GfxRect){ c.x + 22.0f * k, c.y + 22.0f * k, 133.0f * k, 133.0f * k };
   capa(art, &it);

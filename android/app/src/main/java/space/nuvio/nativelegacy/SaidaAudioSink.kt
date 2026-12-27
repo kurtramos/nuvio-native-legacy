@@ -54,6 +54,8 @@ class SaidaAudioSink(sink: AudioSink, private val estado: (Int) -> Unit,
     private var convertido: ByteBuffer? = null
     // A buffer handed down as it is and not yet consumed: it must keep going down as it is.
     private var direto: ByteBuffer? = null
+    // What moves with the music measures the sound here, as it goes down.
+    private val medido = SomMedido()
 
     override fun supportsFormat(format: Format): Boolean =
         getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
@@ -99,6 +101,7 @@ class SaidaAudioSink(sink: AudioSink, private val estado: (Int) -> Unit,
                 .setChannelCount(if (matriz != null) 2 else canaisEntrada).build()
             else -> inputFormat
         }
+        medido.formato(formato, pcm)
         super.configure(formato, specifiedBufferSize, if (matriz != null) null else outputChannels)
     }
 
@@ -122,6 +125,19 @@ class SaidaAudioSink(sink: AudioSink, private val estado: (Int) -> Unit,
     }
 
     private fun entregar(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        if (adopted()) medido.som(buffer, presentationTimeUs)
+        val ok = entregarAbaixo(buffer, presentationTimeUs, encodedAccessUnitCount)
+        if (ok) medido.entregue()
+        return ok
+    }
+
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val us = super.getCurrentPositionUs(sourceEnded)
+        if (us != AudioSink.CURRENT_POSITION_NOT_SET && adopted()) medido.relogio(us)
+        return us
+    }
+
+    private fun entregarAbaixo(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         val timing = feedTiming
         if (AudioFeedDiagnostics.enabled && timing != null && adopted()) {
             AudioFeedDiagnostics.select(timing)
@@ -136,6 +152,7 @@ class SaidaAudioSink(sink: AudioSink, private val estado: (Int) -> Unit,
 
     override fun flush() {
         origem = null; convertido = null; direto = null
+        medido.limpar(adopted())
         feedTiming?.resetContinuity()
         super.flush()
     }

@@ -313,6 +313,38 @@ static float letras(float x, float y, float w, float fs, int n, int al, int medi
   if (y - y0 > 1.0f) item(N_LINHA, (GfxRect){ al ? x - w * 0.5f : x, y0, w, y - y0 });
   return y - y0;
 }
+// --- what each button is called ------------------------------------------------------------------
+static const char *botaoNome(int id) {
+  switch (id) {
+    case N_LETRA: return i18n("Letras"); case N_FILA: return i18n("Fila"); case N_ESTILO: return i18n("Estilo do player");
+    case N_CORACAO: return lmus_salva(curIt.id) ? i18n("Tirar das curtidas") : i18n("Curtir");
+    case N_CAMINHO: return i18n("Caminho do áudio"); case N_GIRA: return i18n("Girar o player"); case N_MAIS: return i18n("Mais opções");
+    case N_ALEA: return i18n("Aleatório"); case N_ANT: return i18n("Anterior"); case N_PROX: return i18n("Próxima");
+    case N_PLAY: return lmus_estado() == LM_TOCANDO ? i18n("Pausar") : i18n("Tocar");
+    case N_REP: return lmus_repeticao() == LM_REP_UMA ? i18n("Repetir uma") : lmus_repeticao() == LM_REP_TUDO ? i18n("Repetir tudo") : i18n("Repetir desligado");
+    default: return NULL;
+  }
+}
+static void nomePilula(const char *s, float cx, float y, float x0, float x1, float a) {
+  TxtEstilo e = E(13, 1);
+  float w = fminf(larg(e, s) + X(22), x1 - x0), x = fmaxf(x0, fminf(cx - w * 0.5f, x1 - w));
+  GfxRect r = { x, y, w, X(24) };
+  gfx_cor(r, 0.5f, pal.baixo[0] * 0.8f + 0.03f, pal.baixo[1] * 0.8f + 0.03f, pal.baixo[2] * 0.8f + 0.04f, 0.92f * a);
+  gfx_vidro_aro(r, 0.5f, 1.2f, 1, 1, 1, 0.20f * a);
+  TT(e, s, x + w * 0.5f, y + (r.h - altE(e)) * 0.5f, w - X(16), CW, a, 1);
+}
+// With the remote: the name of the button that has the focus, right under it.
+static void nomeFoco(int id, float cx, float y, float x0, float x1) {
+  const char *s = botaoNome(id);
+  if (s && emFoco(id) && !cel()) nomePilula(s, cx, y, x0, x1, 1.0f);
+}
+static Uint32 guiaEm;   // a phone has no focus: the names show for a moment when the player opens
+static float guiaT(float dura) {
+  float t = (float)(agoraT - guiaEm) / 1000.0f;
+  if (!cel() || pv_.on || !guiaEm || t > dura) return 0.0f;
+  return t < 0.35f ? t / 0.35f : t > dura - 0.6f ? (dura - t) / 0.6f : 1.0f;
+}
+static float guiaA(void) { return guiaT(5.0f); }
 static void redondo(int id, float cx, float cy, float d, const char *ic, int on) {   // a round glass button in the colour of the cover
   GfxRect r = { cx - X(d) * 0.5f, cy - X(d) * 0.5f, X(d), X(d) };
   int f = emFoco(id);
@@ -347,7 +379,7 @@ static float coluna(float x, float w, float fs, int arcoT, int que, int medir) {
   if (!arcoT) { if (!medir) barra(x, y, w); y += X(41) + X(20) * g; }
   else if (lmvisual()->etiqueta) { if (!medir) etiqueta(x + w * 0.5f, y, 14, 1); y += X(27) + X(20) * g; }
   if (!medir) transporte(x, y, w, 1);
-  y += X(72) + X(24) * g;
+  y += X(72) + X(cel() ? 24 : 38) * g;
   if (que & CO_PES || !cel()) {
     const char *ic[7]; int id[7], on[7], n = 0;
     float d = 48, cx;
@@ -360,14 +392,22 @@ static float coluna(float x, float w, float fs, int arcoT, int que, int medir) {
     while (d > 36 && X((d + 10) * (float)n - 10) > w) d -= 2;
     cx = x + (w - X((d + 10) * (float)n - 10)) * 0.5f + X(d) * 0.5f;
     for (int i = 0; i < n; i++) if (!medir) redondo(id[i], cx + X(d + 10) * (float)i, y + X(d) * 0.5f, d, ic[i], on[i]);
-    y += X(d);
+    if (!medir) for (int i = 0; i < n; i++) nomeFoco(id[i], cx + X(d + 10) * (float)i, y + X(d + 9), x - X(20), x + w + X(20));
+    if (!medir) { float cm = x + w * 0.5f, p1 = fminf(X(78), w * 0.27f), p2 = fminf(X(132), w * 0.5f - X(18)), yt = y - X(38) * g; const int I[5] = { N_ALEA, N_ANT, N_PLAY, N_PROX, N_REP }; const float C[5] = { cm - p2, cm - p1, cm, cm + p1, cm + p2 };
+      for (int i = 0; i < 5; i++) nomeFoco(I[i], C[i], yt + X(i == 2 ? 8 : 2), x - X(20), x + w + X(20)); }
+    { float a = medir ? 0.0f : guiaT((float)n);   // a phone on its side: one name after the other, a second each
+      int i = (int)((float)(agoraT - guiaEm) / 1000.0f);
+      if (a > 0.0f && i < n) nomePilula(botaoNome(id[i]), cx + X(d + 10) * (float)i, y + X(d + 4), x - X(20), x + w + X(20), a); }
+    y += X(d) + (cel() ? 0.0f : X(18));
   }
-  if (que & CO_NUM && (formato(fmt, sizeof fmt), fmt[0])) { y += X(16); if (!medir) TT(eF, fmt, x + w * 0.5f, y, w, CW, 0.72f, 1); y += altE(eF); }
+  if (que & CO_NUM && (formato(fmt, sizeof fmt), fmt[0])) { y += X(16); if (!medir) TT(eF, fmt, x + w * 0.5f, y, w, CW, 0.72f * (1.0f - guiaT(7.0f)), 1); y += altE(eF); }
   if (medir) topo = (LH - y) * 0.5f;
   return y;
 }
 
 // --- Now playing: a TV, or a phone on its side -------------------------------------------------------
+static int desc_;   // drawing the screensaver: 1 = no button, its own words
+static void colunaDescanso(float x, float w, float fs, int arcoT);
 static void deitado(void) {
   int e = estAgora(), m = maqAgora(), arcoT = e == LMV_VINIL || e == LMV_FIGURA || e == LMV_FOTO || e == LMV_CAIXA, tira[4] = { CO_NUM, CO_DE, CO_PROX, CO_LETRA }, que = CO_DE | CO_NUM | CO_PROX | CO_LETRA | CO_PES, dir = !cel() && (pv_.on ? pv_.on == 2 : lmvisual()->tv == LMV_LADO_DIR);
   float W1 = LW / U, H1 = LH / U, k = fminf(H1 / 720.0f, W1 / 1280.0f), fr = tela_.on || cel() ? 0.0f : ajustes_rail_largura_fixa() / U, x, w, l, fs = 27, dx, dy = (H1 - 720.0f * k) * 0.5f, cx, cy, R;
@@ -415,6 +455,7 @@ static void deitado(void) {
     GfxRect r = { DL(100, 568), DY(76), X(568 * k), X(568 * k) };
     sombra(r, 0.053f, X(60 * k)); capaEm(r, X(30 * k)); gfx_vidro_aro(r, 30.0f / 568.0f, 1.4f, 1, 1, 1, 0.15f);
   }
+  if (desc_) { colunaDescanso(X(x), X(w), fs, arcoT); return; }
   if (arcoT && !semAlvo) {   // the round line is reached with the remote like the bar
     GfxRect r;
     if (curOn) r = (GfxRect){ DX(dir ? 846 : 700), X(H1 * 0.36f), X(60 * k), X(120 * k) };
@@ -472,16 +513,18 @@ static float embaixo(float y, int que, int medir) {   // the foot: stats, volume
     }
     y += X(18) + X(12);
   }
-  if (que & BX_ETQ && lmvisual()->etiqueta && qualidade(q, sizeof q)) { if (!medir) etiqueta(LW * 0.5f, y, 13, 0); y += X(25) + X(10); }
+  if (que & BX_ETQ && lmvisual()->etiqueta && qualidade(q, sizeof q)) { if (!medir && (que & BX_NOME || guiaA() <= 0.0f)) etiqueta(LW * 0.5f, y, 13, 0); y += X(25) + X(10); }
   if (!medir) {
     static const int ID3[3] = { N_LETRA, N_CAMINHO, N_FILA };
     static const char *const IC3[3] = { "aj_quote", "aj_audio-lines", "aj_list-music" };
     for (int i = 0; i < 3; i++) { float cx = x + w * ((float)i + 0.5f) / 3.0f; GfxRect r = { cx - X(28), y - X(9), X(56), X(42) }; int f = emFoco(ID3[i]);
       if (f) { gfx_cor(r, 0.5f, 1, 1, 1, 1); gfx_anel_fora(r, 0.5f, X(2), X(2.2f), 1, 1, 1, 1); }
-      ico(IC3[i], cx, y + X(12), X(24), f ? CP : CA(), 1.0f); item(ID3[i], r); }
+      ico(IC3[i], cx, y + X(12), X(24), f ? CP : CA(), 1.0f); item(ID3[i], r);
+      if (!(que & BX_NOME) && guiaA() > 0.0f) nomePilula(botaoNome(ID3[i]), cx, y - X(27), cx - w / 5.0f, cx + w / 5.0f, guiaA());   // a short phone: only while the player opens
+      if (que & BX_NOME) TT(cabe(12.5f, 10, 1, botaoNome(ID3[i]), w / 3.0f - X(6)), botaoNome(ID3[i]), cx, y + X(24 + 8), w / 3.0f - X(4), CA(), 0.78f, 1); }
   }
   y += X(24);
-  if (que & BX_NOME) { TxtEstilo e = E(12.5f, 1); y += X(8); if (!medir) TT(e, i18n("Caminho do áudio"), LW * 0.5f, y, w * 0.5f, CA(), 0.75f, 1); y += altE(e); }
+  if (que & BX_NOME) y += X(8) + altE(E(12.5f, 1));
   return y - y0;
 }
 static float trilho(float y, float ate, int curto) {   // the six buttons down the right side; returns their left edge
@@ -505,6 +548,9 @@ static float trilho(float y, float ate, int curto) {   // the six buttons down t
     else { gfx_cor(r, 0.5f, pal.baixo[0], pal.baixo[1], pal.baixo[2], 0.34f); gfx_cor(r, 0.5f, pal.ac[0], pal.ac[1], pal.ac[2], 0.15f); gfx_vidro_aro(r, 0.5f, 1.2f, 1, 1, 1, 0.13f); }
     if (ic[i]) ico(ic[i], r.x + w * 0.5f, r.y + X(h) * 0.5f, X(h * 0.47f), f ? CP : CA(), 1.0f); else tocando(r.x + w * 0.5f, r.y + X(h) * 0.5f, X(h * 0.46f), f ? CP : CA());
     item(id[i], r);
+    { float a = guiaA();
+      if (a > 0.0f) { const char *s = botaoNome(id[i]); TxtEstilo e = E(13, 1); float tw = fminf(larg(e, s), LW * 0.5f), px = x - X(10) - tw - X(20); GfxRect p = { px, r.y + X(h * 0.5f - 13), tw + X(20), X(26) };
+        gfx_cor(p, 0.5f, pal.baixo[0] * 0.8f, pal.baixo[1] * 0.8f, pal.baixo[2] * 0.8f, 0.90f * a); TT(e, s, px + X(10), p.y + (p.h - altE(e)) * 0.5f, tw + 2.0f, CW, a, 0); } }
   }
   return x;
 }
@@ -563,7 +609,11 @@ static void emPe(void) {
     { float by = y + (altE(t) + altE(a)) * 0.5f, bx = xl + w - X(21);
       int salva = lmus_salva(curIt.id);
       redondo(N_MAIS, bx, by, 42, "aj_ellipsis", 0); bx -= X(52); redondo(N_CORACAO, bx, by, 42, salva ? "lms_heart" : "aj_heart", salva); if (!longo) bx -= X(52), redondo(N_ESTILO, bx, by, 42, "aj_layout-template", 0);
-      if (comEst) { bx -= X(52); redondo(N_GIRA, bx, by, 42, "aj_rotate-cw", 0); } }
+      if (comEst) { bx -= X(52); redondo(N_GIRA, bx, by, 42, "aj_rotate-cw", 0); }
+      if (guiaA() > 0.0f) {   // four in a row leave no room for four names: one after the other, from the left
+        static const int G[4] = { N_GIRA, N_ESTILO, N_CORACAO, N_MAIS };
+        int n = comEst ? 4 : longo ? 2 : 3, k = (int)((float)(agoraT - guiaEm) / 5000.0f * (float)n);
+        if (k < n) nomePilula(botaoNome(G[4 - n + k]), bx + X(52) * (float)k, by + X(25), xl, xl + w, guiaA()); } }
     y += altE(t) + X(2);
     { char q[200]; int f = emFoco(N_ARTISTA); quemAgora(q, sizeof q); if (f) gfx_cor((GfxRect){ xl - X(8), y - X(2), fminf(w - bot - X(56), larg(a, q)) + X(16), altE(a) + X(4) }, 0.5f, 1, 1, 1, 1); TT(a, q, xl, y, w - bot - X(56), f ? CP : CA(), 1.0f, 0); item(N_ARTISTA, (GfxRect){ xl, y - X(3), w * 0.5f, altE(a) + X(6) }); }
     y += altE(a) + X(5);

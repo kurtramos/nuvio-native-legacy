@@ -1261,6 +1261,7 @@ typedef enum {
   // Quality badges (qualidade.h): on, look, the ones this TV cannot show, the "best
   // source" line, series too, Home too. Append-only.
   AJ_QUAL_SELOS, AJ_QUAL_ESTILO, AJ_QUAL_APAGADOS, AJ_QUAL_FONTE, AJ_QUAL_SERIES, AJ_QUAL_HOME,
+  AJ_DESCANSO_MUSICA,              // the screensaver while LegacyMusic plays: 0 the song, 1 + ESM_ESTILO_*. Local, append-only.
   AJ_N
 } OpcaoId;
 // As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
@@ -1389,6 +1390,7 @@ static const char *V_FONTE_HDR[] = { "Preferir", "Indiferente", "Evitar" };
 static const char *V_ESMAECER[] = { "Desligado", "30 s", "1 min", "2 min", "5 min", "10 min" };
 static const char *V_DESCANSO_ESTILO[] = { "Vitrine", "Relógio", "Só escurecer" };
 // Com o video pausado: os mesmos estilos (e textos) do descanso normal.
+static const char *V_DESCANSO_MUSICA[] = { "Música", "Vitrine", "Relógio", "Só escurecer" };
 static const char *V_DESCANSO_PAUSA[]  = { "Vitrine", "Relógio", "Só escurecer" };
 // PAIS DO LEGACYTUBE / LEGACYMUSIC: os paises que o YouTube aceita
 // (YoutubeService.SUPPORTED_COUNTRIES do NewPipeExtractor 0.27.1), pelo codigo.
@@ -2872,6 +2874,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Mostrar a melhor fonte", V_LIGA, 2),                  // local: qualFonteLocal
   ESC("Selos também nas séries", V_LIGA, 2),                 // local: qualSeriesLocal
   ESC("Selos também na tela inicial", V_LIGA, 2),            // local: qualHomeLocal
+  ESC("Descanso com música tocando", V_DESCANSO_MUSICA, 4),   // local: descansoMusicaLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3434,6 +3437,7 @@ static const char *CHAVE[] = {
   "-botoes", "baixoDepoisLocal",
   "somNavegarLocal", "somNavegarVolLocal", "-rotas",
   "qualSelosLocal", "qualEstiloLocal", "qualApagadosLocal", "qualFonteLocal", "qualSeriesLocal", "qualHomeLocal",
+  "descansoMusicaLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4774,6 +4778,7 @@ int ajustes_esmaecer(void) {
 }
 int ajustes_descanso_estilo(void)  { int v = valor[AJ_DESCANSO_ESTILO]; return v < 0 || v > 2 ? 0 : v; }
 int ajustes_descanso_fonte(void)   { int v = valor[AJ_DESCANSO_FONTE]; return v < 0 || v > 1 ? 0 : v; }
+int ajustes_descanso_musica(void)  { int v = valor[AJ_DESCANSO_MUSICA]; return v < 0 || v > 3 ? 0 : v; }
 int ajustes_descanso_pausa(void)   { int v = valor[AJ_DESCANSO_PAUSA]; return v < 0 || v > 2 ? 1 : v; }
 const char *ajustes_legacytube_pais(int musica) {
   static char c[2][3];
@@ -9501,7 +9506,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
     case AJ_BOTOES: case AJ_BAIXO_DEPOIS: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: /* o controle e o player do Legacy+ */
-    case AJ_QUAL_SELOS: case AJ_QUAL_ESTILO: case AJ_QUAL_APAGADOS: case AJ_QUAL_FONTE: case AJ_QUAL_SERIES: case AJ_QUAL_HOME: /* o web nao tem */
+    case AJ_QUAL_SELOS: case AJ_QUAL_ESTILO: case AJ_QUAL_APAGADOS: case AJ_QUAL_FONTE: case AJ_QUAL_SERIES: case AJ_QUAL_HOME: case AJ_DESCANSO_MUSICA: /* o web nao tem */
     case AJ_TV_HOME_PIN: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS: /* quem usa ESTA TV e que veria os titulos */
     case AJ_SAIR_CANAL: case AJ_SAIR_LT: case AJ_SAIR_LM: /* mini player: o web nao tem */
       return 1;
@@ -9532,7 +9537,7 @@ static int soNaTv(int op) {
     case AJ_MEDIDOR: case AJ_ENVIO_AUTO: case AJ_VAITOCAR: case AJ_AVANCADAS: case AJ_ITENS_FILEIRA:
     case AJ_FIL_LIMITE: case AJ_FIL_ORDEM:
     case AJ_ESMAECER: case AJ_BRILHO_PLAYER: case AJ_PROPORCAO_PADRAO: case AJ_MANTER_VIDEO:
-    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA:
+    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA: case AJ_DESCANSO_MUSICA:
     case AJ_CACHE_SEEK: case AJ_TRAILER_ZOOM_TPK: case AJ_LEG_SYNC_AUDIO: case AJ_LEG_SYNC_AUDIO_MOVEL:
     case AJ_TB_PLANO: case AJ_LEG_QUEIMAR: case AJ_TB_AUDIO:
     case AJ_MODO_NOITE:
@@ -11432,8 +11437,8 @@ static int inativa(int op) {
     case AJ_QUAL_ESTILO: return valor[AJ_QUAL_SELOS] != 0 && valor[AJ_QUAL_FONTE] != 0;
     // Tela de descanso: o estilo depende de haver descanso; os titulos, de ele
     // ser a vitrine.
-    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_PAUSA: return valor[AJ_ESMAECER] == 0;
-    case AJ_DESCANSO_FONTE:  return valor[AJ_ESMAECER] == 0 || (ajustes_descanso_estilo() != 0 && ajustes_descanso_pausa() != 0);
+    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_PAUSA: case AJ_DESCANSO_MUSICA: return valor[AJ_ESMAECER] == 0;
+    case AJ_DESCANSO_FONTE:  return valor[AJ_ESMAECER] == 0 || (ajustes_descanso_estilo() != 0 && ajustes_descanso_pausa() != 0 && ajustes_descanso_musica() != 1);
     case AJ_CW_OK: case AJ_CW_FONTE: case AJ_CW_PROXIMO:
     case AJ_CW_ESTILO: case AJ_CW_THUMB: case AJ_CW_FURTHEST:
     case AJ_CW_NAO_EXIBIDOS: case AJ_CW_ORDEM: case AJ_CW_CONCLUIDO: case AJ_CW_MINIMO: case AJ_CW_RETIDO_TAMBEM:
@@ -11916,7 +11921,7 @@ static const char *ajudaOpcaoTv(int op) {
     if (op == AJ_LINK_PRAZO) return "Ative Reusar o último link para escolher o prazo.";
     if (op == AJ_EP_TAMANHO) return "Só vale no layout Moderna.";
     if (op == AJ_MANTER_PRAZO) return "Ative Manter o vídeo pronto ao sair para escolher por quanto tempo.";
-    if (op == AJ_DESCANSO_ESTILO || (op == AJ_DESCANSO_FONTE && valor[AJ_ESMAECER] == 0))
+    if (op == AJ_DESCANSO_ESTILO || op == AJ_DESCANSO_MUSICA || (op == AJ_DESCANSO_FONTE && valor[AJ_ESMAECER] == 0))
       return "Ative a Tela de descanso para escolher como ela fica.";
     if (op == AJ_DESCANSO_FONTE) return "Só vale no estilo Vitrine.";
     if (op == AJ_PAUSA_COMENTARIOS || op == AJ_PAUSA_NOTAS || op == AJ_PAUSA_ELENCO || op == AJ_PAUSA_AMBIENTE)
@@ -12148,6 +12153,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_ADDON_POSTER: return "Com um serviço de pôsteres ligado, o título que veio de um catálogo de addon fica com o pôster que o próprio addon manda, e o serviço só entra nos outros (Continuar assistindo, listas do Trakt, pôster genérico do Cinemeta). Sem o serviço, o pôster já é o do addon.";
     case AJ_ADDON_FUNDO: return "O card deitado, o destaque e a página do título usam o fundo que o addon manda no catálogo, mesmo com outro Background do hero ou com Destaque com outra arte. O addon que não manda fundo cai na fonte escolhida. A arte escolhida à mão em Trocar arte continua valendo mais.";
     case AJ_ADDON_LOGO: return "O logo do título que o addon manda não é trocado pelo logo traduzido do TMDB (Arte localizada) ao abrir o título. O addon que não manda logo continua recebendo o do TMDB.";
+    case AJ_DESCANSO_MUSICA: return "O que aparece quando a tela descansa e a LegacyMusic está tocando. Música mostra o player no estilo que você escolheu, com a capa, o nome, a letra e o que vem a seguir; OK abre a música e os botões de mídia não acordam a tela. Vitrine, Relógio e Só escurecer são os do descanso normal.";
     case AJ_DESCANSO_PAUSA: return "O que aparece quando o vídeo fica pausado até a tela descansar, com os mesmos estilos do descanso normal. Vitrine mostra títulos do catálogo em tela cheia; Relógio mostra a hora grande; Só escurecer apaga a tela quase toda, com um relógio pequeno. Qualquer tecla volta para o vídeo pausado.";
     case AJ_LIVETV_FONTES: return "Quais fontes o guia carrega. Só M3U e IPTV deixa de fora os canais dos addons e abre a sua lista bem mais rápido; Só addons deixa de fora as suas listas e contas de IPTV.";
     case AJ_LIVETV_RES: return "Quando o canal tem várias fontes (FHD, HD, SD ou as versões do mesmo canal no Xtream), a desta resolução entra primeiro. Se ela não abrir, entra a próxima.";
@@ -12917,6 +12923,7 @@ static const char *beneficioProprio(int op) {
     case AJ_RELOGIO_12H: return "A hora em 24 horas (18:30) ou em 12 horas (6:30 PM).";
     case AJ_DESCANSO_ESTILO: return "O que a tela de descanso mostra: títulos, um relógio ou quase nada.";
     case AJ_DESCANSO_FONTE: return "De onde a vitrine tira os títulos: o catálogo ou a sua lista.";
+    case AJ_DESCANSO_MUSICA: return "A música que toca, um relógio ou quase nada.";
     case AJ_MENU_CARTAZ: return "O menu do cartaz mostra a arte grande, as notas e a sinopse.";
     case AJ_POSTER_PROV: return "Cartazes prontos de um serviço externo, com notas e selos.";
     case AJ_DET_TRAILER_AUTO: return "Na página do título, o trailer toca no lugar da arte de fundo.";
@@ -16795,7 +16802,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_TAMANHO_UI: case AJ_ESCALA_TEXTO: case AJ_DET_ESPACO: case AJ_TAMANHO_AJUSTES: case AJ_LAYOUT_AJUSTES: case AJ_INTERFACE_MODO: case AJ_TECLADO_ANDROID: case AJ_FUNDO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO: case AJ_VIDRO_QUALIDADE:
     case AJ_AVANCADAS: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
     case AJ_ESMAECER: case AJ_BRILHO_PLAYER: case AJ_HDR_UI: case AJ_MANTER_VIDEO:
-    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA:
+    case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE: case AJ_DESCANSO_PAUSA: case AJ_DESCANSO_MUSICA:
       return AJPV_INTERFACE;
     case AJ_PERFIL_ATIVO: case AJ_REMEMBER_PROFILE: case AJ_AJUSTES_DO_PRINCIPAL: case AJ_SYNC: case AJ_SAIR: case AJ_LOGIN_CODIGO:
     case AJ_PERFIL_PESQ: case AJ_PERFIL_EDITAR: case AJ_PERFIL_INFANTIL: case AJ_ADDONS_LIGADO: case AJ_DEBRID_LIGADO: case AJ_ADDONS_PRINCIPAL: case AJ_PROVEDORES_ESCOPO: case AJ_ENQUETES:

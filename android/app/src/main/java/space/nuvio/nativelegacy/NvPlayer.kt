@@ -308,6 +308,10 @@ object NvPlayer {
     @JvmStatic external fun nativeRetomarMinMs(): Int
     @JvmStatic external fun nativeFitPassiva(rede: Long, geracao: Int, origem: String, kbps: IntArray, fimMs: Long)
     @JvmStatic external fun nativeAudioEstado(fmt: Int)
+    // The decoded sound on its way out and where the listener is (src/lmnivel.h): SomMedido.kt.
+    @JvmStatic external fun nativeSom(pcm: java.nio.ByteBuffer, de: Int, bytes: Int, us: Long, hz: Int, canais: Int, tipo: Int)
+    @JvmStatic external fun nativeSomRelogio(us: Long)
+    @JvmStatic external fun nativeSomLimpar()
     @JvmStatic external fun nativeAudioSyncDisponivel(): Boolean
     @JvmStatic external fun nativeAudioSyncModelo(chave: String, de: LongArray, escala: DoubleArray,
                                                   desloc: DoubleArray, estimado: Boolean)

@@ -482,6 +482,7 @@ void  ajustes_sair_retomar(void);
 int   ajustes_conta_entrou(void);
 // posteres.txt mudou por fora (LegaSync): rele e reconfigura o provedor.
 void  ajustes_posteres_recarregar(void);
+int  ajustes_descanso_musica(void);   // with LegacyMusic playing: 0 the song, 1 + ESM_ESTILO_*
 int   ajustes_descanso_pausa(void);   // com o video pausado: ESM_ESTILO_* (0 vitrine, 1 relogio, 2 so escurecer)
 int   ajustes_timeshift_local(void);  // timeshift local da TV ao vivo no pendrive (timeshift_regras.h); padrao desligado
 // Guia TV v5: previa grande no heroi (800x450, como hoje) ou o cartao pequeno

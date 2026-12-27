@@ -8,7 +8,7 @@ static float esPw;                   // how wide the one in the middle is
 static float esX;                    // the one in the middle, sliding
 static float esChips[2], esArr;         // a phone: the chips walked, the finger on the preview
 static GfxMini miA, miL[LMV_ESTILOS], miG[3];
-static Uint32 miEm[LMV_ESTILOS], miAEm; static int miPodre, miGFeito;
+static Uint32 miEm[LMV_ESTILOS], miAEm; static int miPodre, miGFeito, miVez[LMV_ESTILOS];
 static float mRol, mAlvo;   // the list of a menu (lmnovo_acoes.inc)
 static Uint32 giroAte;   // "Can you read this?": what to go back to, and when
 
@@ -22,7 +22,7 @@ static void folhaAbrir(int qual) {
   if (ov == OV_NADA) focoFora = foco;
   ov = qual; fase++; okEm = 0; mRol = mAlvo = 0.0f; esArr = 0.0f;
   esE = lmvisual_estilo(); esD = lmvisual_disco(); esM = maqAgora(); esX = (float)esE;
-  miPodre = 1; miGFeito = 0; miAEm = 0; memset(miEm, 0, sizeof miEm);
+  miPodre = 1; miGFeito = 0; miAEm = 0; memset(miEm, 0, sizeof miEm); memset(miVez, 0, sizeof miVez);
   foco = qual == OV_ESTILO ? S_EST + esE : qual == OV_MOSTRAR ? W_LETRA : cel() ? R_CEL + lmvisual()->cel : R_TV + lmvisual()->tv;
 }
 static void miniLivre(void) { gfx_mini_liberar(&miA); for (int i = 0; i < LMV_ESTILOS; i++) gfx_mini_liberar(&miL[i]); for (int i = 0; i < 3; i++) gfx_mini_liberar(&miG[i]); }
@@ -53,12 +53,14 @@ static float miPx(float w, int lim) { float p = w * laEsc() * gfx_px_por_unidade
 static void folhaPrevias(float w0, float wl) {   // before the page: a target cannot be drawn inside another
   int pe = retr(), fraca = simples();
   if (ov == OV_ESTILO || (ov == OV_MOSTRAR && !cel())) {
-    if (miPodre || !miAEm || agoraT - miAEm >= (fraca ? 90u : 0u)) { if (previa(&miA, (int)miPx(w0, 1280), LW, LH, pe, U, ov == OV_ESTILO ? esE : lmvisual_estilo(), lmvisual()->tv == LMV_LADO_DIR && !cel())) miAEm = agoraT ? agoraT : 1u; miPodre = 0; }
+    { if (previa(&miA, (int)miPx(w0, fraca ? 640 : 1280), LW, LH, pe, U, ov == OV_ESTILO ? esE : lmvisual_estilo(), lmvisual()->tv == LMV_LADO_DIR && !cel())) miAEm = agoraT ? agoraT : 1u; miPodre = 0; }
   }
-  if (ov == OV_ESTILO) {
+  if (ov == OV_ESTILO) {   // the others: on a weak box a few times (their pictures arrive late) and no more, so nothing stumbles
     int q = -1;
-    for (int d = 1; d < 3 && q < 0; d++) for (int s = -1; s < 2; s += 2) { int i = esE + s * d; if (i >= 0 && i < LMV_ESTILOS && (!miEm[i] || (d == 1 && agoraT - miEm[i] > 1600u))) { q = i; break; } }
-    if (q >= 0 && previa(&miL[q], (int)miPx(wl, 560), LW, LH, pe, U, q, lmvisual()->tv == LMV_LADO_DIR && !cel())) miEm[q] = agoraT ? agoraT : 1u;
+    static char de[64];
+    if (strcmp(de, curIt.id)) { snprintf(de, sizeof de, "%s", curIt.id); memset(miVez, 0, sizeof miVez); }
+    for (int d = 1; d < 3 && q < 0; d++) for (int s = -1; s < 2; s += 2) { int i = esE + s * d; if (i >= 0 && i < LMV_ESTILOS && (!miEm[i] || (d == 1 && agoraT - miEm[i] > 1600u && (!fraca || miVez[i] < 3)))) { q = i; break; } }
+    if (q >= 0 && previa(&miL[q], (int)miPx(wl, 560), LW, LH, pe, U, q, lmvisual()->tv == LMV_LADO_DIR && !cel())) { miEm[q] = agoraT ? agoraT : 1u; if (miVez[q] < 100) miVez[q]++; }
   }
   if (ov == OV_GIRAR && !cel() && (miGFeito < 3 || (miGFeito < 40 && agoraT - miAEm > 400u))) {   // the covers may still be on their way: again a few times
     int k = miGFeito % 3;
@@ -152,7 +154,8 @@ static void folhaEstilo(void) {
   }
   (void)W1;
   lado = pe ? pw * es : pw * 0.70f; esPw = lado;
-  esX += ((float)esE - esX) * (animRed() ? 1.0f : 0.20f); if (fabsf(esX - (float)esE) < 0.004f) esX = (float)esE;
+  { static Uint32 em; float ms = (float)(agoraT - em); em = agoraT; esX += ((float)esE - esX) * (discoPara() ? 1.0f : 1.0f - expf(-fminf(ms, 50.0f) / 75.0f)); }   // by the clock: the same glide at 30 and at 60 pictures a second
+  if (fabsf(esX - (float)esE) < 0.004f) esX = (float)esE;
   for (int cam = 2; cam >= 0; cam--) for (int i = 0; i < LMV_ESTILOS; i++) {
     float d = (float)i - esX + esArr / fmaxf(1.0f, lado), q = fabsf(d), k, w, h, cx;
     if ((int)(q + 0.5f) != cam || q > 2.4f) continue;

@@ -105,10 +105,13 @@ static float bt(int id, float x, float y, float h, const char *s, const char *ic
   item(id, r);
   return w;
 }
+static float progresso(void);   // played, 0..1 (lmnovo_telas.inc)
+static LmNivel som_;   // the song as it is heard now, softened (vuPasso)
 static void barras(float x, float cy, float t, Cor c, int anda) {   // the three little bars of the song that plays
   static const float H0[3] = { 0.55f, 0.95f, 0.72f };
+  static const int F0[3] = { 0, 3, 5 };   // low, middle and high of the song itself
   for (int i = 0; i < 3; i++) {
-    float k = anda && !animRed() ? 0.35f + 0.6f * fabsf(sinf((float)(agoraT % 100000u) * 0.0042f + (float)i * 1.9f)) : H0[i], h = t * k;
+    float k = !anda || discoPara() ? H0[i] : lmnivel_ha() ? 0.16f + 0.84f * fmaxf(som_.faixa[F0[i]], som_.faixa[F0[i] + 1] * 0.8f) : 0.35f + 0.6f * fabsf(sinf((float)(agoraT % 100000u) * 0.0042f + (float)i * 1.9f)), h = t * k;
     gfx_cor((GfxRect){ x + t * 0.36f * (float)i, cy + t * 0.5f - h, t * 0.22f, h }, fminf(0.5f, t * 0.09f / h), (float)c.r / 255.0f, (float)c.g / 255.0f, (float)c.b / 255.0f, 1.0f);
   }
 }

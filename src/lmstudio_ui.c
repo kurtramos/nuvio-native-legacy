@@ -26,6 +26,7 @@
 #include "lmcaminho.h"
 #include "lmilha.h"
 #include "lmletra.h"
+#include "lmnivel.h"
 #include "lmusica.h"
 #include "ltbib.h"
 #include "perfis.h"
@@ -588,8 +589,11 @@ static void desenharBotaoCirc(float cx, float cy, float d, const char *icone, in
 // animacoes reduzidas.
 static void desenharBarrasEq(float x, float y, float w, float h, float fase, int anima) {
   float bw = w / 5.0f;
+  LmNivel n;
+  int ha = anima && lmnivel_ha();
+  if (ha) lmnivel_ler(SDL_GetTicks(), &n);
   for (int i = 0; i < 3; i++) {
-    float e = anima ? 0.35f + 0.65f * fabsf(sinf(fase * 4.2f + i * 1.7f)) : (i == 1 ? 1.0f : 0.6f);
+    float e = ha ? 0.16f + 0.84f * fmaxf(n.faixa[i * 5 / 2], n.faixa[i * 5 / 2 + 1] * 0.8f) : anima ? 0.35f + 0.65f * fabsf(sinf(fase * 4.2f + i * 1.7f)) : (i == 1 ? 1.0f : 0.6f);
     float bh = h * e;
     gfx_cor((GfxRect){x + i * bw * 2.0f, y + h - bh, bw, bh}, bw * 0.5f / fmaxf(bh, 1.0f),
             palAtual.acento[0], palAtual.acento[1], palAtual.acento[2], 1.0f);
@@ -2630,11 +2634,14 @@ static void desenharTocando(float W, float H) {
       } else if (passou) linhaSeg(BZX(t0), BZY(t0), BZX(t1), BZY(t1), 3.0f, 9.0f, ac[0], ac[1], ac[2], 0.95f);
       else linhaSeg(BZX(t0), BZY(t0), BZX(t1), BZY(t1), 2.0f, 3.0f, 1, 1, 1, 0.32f);
     }
-    int bars = pt ? 14 : 20;
+    int bars = pt ? 14 : 20, haN = lmnivel_ha() && !red && n.tocando;
+    LmNivel nv;
+    if (haN) lmnivel_ler(SDL_GetTicks(), &nv);
     for (int i = 0; i < bars; i++) {
       float u = (i + 0.5f) / bars;
       float bx = BZX(u), by = BZY(u) + (pt ? 22.0f : 34.0f);
-      float energia = (red || !n.tocando) ? 0.18f + 0.10f * (float)((i * 7) % 3) : (0.25f + 0.75f * fabsf(sinf(vizFase * 3.1f + i * 0.72f)));
+      float pf = u * (LMNIVEL_FAIXAS - 1.001f), ff = pf - floorf(pf);
+      float energia = haN ? 0.08f + 0.92f * (nv.faixa[(int)pf] * (1.0f - ff) + nv.faixa[(int)pf + 1] * ff) : (red || !n.tocando) ? 0.18f + 0.10f * (float)((i * 7) % 3) : (0.25f + 0.75f * fabsf(sinf(vizFase * 3.1f + i * 0.72f)));
       float bh = (pt ? 8.0f : 10.0f) + energia * (pt ? 34.0f : 54.0f);
       int passou = (u <= frac);
       gfx_cor((GfxRect){bx - 3.5f, by, 7.0f, bh}, 3.5f / bh,

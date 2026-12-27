@@ -43,6 +43,7 @@ float gfx_escala_entrar(void) { float a = escAtiva; escAtiva = escTxt; return a;
 float gfx_escala_txt_entrar(void) { float a = escAtiva; escAtiva = escTxt; return a; }
 float gfx_escala_tela_txt(void) { return escAtiva == escTxt ? escTxt : 1.0f; }
 void gfx_escala_sair(float anterior) { escAtiva = anterior; }
+void gfx_arco(GfxRect r, float esp, float ini, float frac, float cr, float cg, float cb, float ca) { (void)r; (void)esp; (void)ini; (void)frac; (void)cr; (void)cg; (void)cb; (void)ca; }
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) { (void)r; (void)raio; (void)cr; (void)cg; (void)cb; (void)ca; }
 void gfx_anel_fora(GfxRect r, float raio, float f, float e, float cr, float cg, float cb, float ca) { (void)f; gfx_anel(r, raio, e, cr, cg, cb, ca); }
 void gfx_anel(GfxRect r, float raio, float e, float cr, float cg, float cb, float ca) { (void)r; (void)raio; (void)e; (void)cr; (void)cg; (void)cb; (void)ca; }
@@ -140,6 +141,8 @@ void ponteiro_rolagem(PonteiroRolagemFn f) { (void)f; }
 int lmus_tem(void) { return 1; }
 int lmus_atual(LtItem *it) { memset(it, 0, sizeof *it); snprintf(it->titulo, sizeof it->titulo, "Every Breath You Take"); return 1; }
 int lmus_estado(void) { return LM_TOCANDO; }
+double lmus_pos(void) { return 60; }
+double lmus_dur(void) { return 180; }
 void lmus_alternar_pausa(void) {}
 void lmus_parar(void) {}
 GLuint tex_obter(const char *u) { (void)u; return 0; }

@@ -57,6 +57,7 @@
 // controle valem em qualquer lugar daqui. TOQUE/PONTEIRO: tocar foca e ativa,
 // arrastar rola a pagina, as fileiras e a letra.
 #include "lmusicaui.h"
+#include "lmnivel.h"
 #include "lmcaminho.h"
 #include "lmcapa.h"
 #include "lmilha.h"
@@ -1474,8 +1475,11 @@ static float brilhoDe(int chave, float f) {
 static void eqBarras(float x, float yBase, float h, float bw, float gap, int n, float cr, float cg, float cb, float a) {
   static const float FIXO[4] = { 0.6f, 1.0f, 0.45f, 0.8f };
   double t = agoraDes * 0.001;
+  LmNivel nv;
+  int ha = !anim_politica_reduzida && lmnivel_ha();
+  if (ha && !lmnivel_ler(SDL_GetTicks(), &nv)) memset(&nv, 0, sizeof nv);
   for (int i = 0; i < n; i++) {
-    float f = anim_politica_reduzida ? FIXO[i & 3] : lmanim_eq(t, i, eqEnergia), hh = h * f;
+    float f = ha ? 0.14f + 0.86f * nv.faixa[n > 1 ? i * (LMNIVEL_FAIXAS - 1) / (n - 1) : 0] : anim_politica_reduzida ? FIXO[i & 3] : lmanim_eq(t, i, eqEnergia), hh = h * f;
     gfx_cor((GfxRect){ x + (float)i * (bw + gap), yBase - hh, bw, hh }, 0.5f, cr, cg, cb, a);
   }
 }

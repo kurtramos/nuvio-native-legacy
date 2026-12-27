@@ -17,4 +17,8 @@ void lmnovo_ui_desenhar(Uint32 agora);
 void lmnovo_ui_soltar(void);   // left for another page: the big pictures go
 int  lmnovo_ui_quer_sair(void);
 int  lmnovo_ui_pediu_relogio(void);
+// The music screensaver (lmnovo_descanso.inc), whatever the design in use. idade: seconds since it came.
+int  lmnovo_descanso_pode(void);
+void lmnovo_descanso_passo(float dt, Uint32 agora, float idade);
+void lmnovo_descanso_desenhar(Uint32 agora, float a, const char *hora, const char *suf, const char *data);
 #endif

@@ -641,6 +641,18 @@ void lmnovo_ui_abrir(void) {
 int lmnovo_ui_quer_sair(void) { int r = sair_; sair_ = 0; return r; }
 int lmnovo_ui_pediu_relogio(void) { return 0; }
 
+// What moves by itself in the player. Once per picture: the page and the screensaver both ask for it.
+static void passoCena(float dt, Uint32 agora) {
+  static Uint32 em; static int tem;
+  float a = lmus_estado() == LM_TOCANDO ? 1.0f : 0.0f;
+  if (tem && em == agora) return;
+  em = agora; tem = 1;
+  corPasso(dt); vuPasso(dt);
+  ambF = animRed() ? 1.0f : fminf(1.0f, ambF + dt * 2.5f);   // the light of the next cover comes in
+  if (discoPara()) { bracoT = a; return; }
+  bracoT += (a - bracoT) * fminf(1.0f, dt * 5.0f);
+  if (a > 0.5f) { vinAng += dt * 1.7f; if (vinAng > 6.2831853f) vinAng -= 6.2831853f; }
+}
 void lmnovo_ui_atualizar(float dt, Uint32 agora) {
   static int perm = -1, addonsAntes;
   static char visto[300];
@@ -695,11 +707,9 @@ void lmnovo_ui_atualizar(float dt, Uint32 agora) {
   if (sobreV && !lmstudio_ui_sobre()) { sobreV = 0; fase++; (void)lmstudio_ui_sobre_quis_fila(); }
   if (lmstudio_ui_sobre()) { sobreV = 1; lmstudio_ui_atualizar(dt, agora); return; }
   if (okEm && agora - okEm >= 550u) { okEm = 0; okLongo = 1; if (itFase == fase) { if (tl.t == T_FILA && foco >= I_LINHA) menuDe(foco); else menuDe(foco); } }
-  corPasso(dt); vuPasso(dt);
-  ambF = animRed() ? 1.0f : fminf(1.0f, ambF + dt * 2.5f);   // the light of the next cover comes in
-  { float a = lmus_estado() == LM_TOCANDO ? 1.0f : 0.0f;
-    if (discoPara()) bracoT = a; else { bracoT += (a - bracoT) * fminf(1.0f, dt * 5.0f); if (a > 0.5f) { vinAng += dt * 1.1f; if (vinAng > 6.2831853f) vinAng -= 6.2831853f; } }
-    ancDesl += (0.0f - ancDesl) * (animRed() ? 1.0f : manualAte && agora < manualAte && cel() ? 0.0f : fminf(1.0f, dt * 8.0f)); }
+  if (tl.t != T_TOCA) guiaEm = 0; else if (!guiaEm) guiaEm = agora ? agora : 1u;
+  passoCena(dt, agora);
+  { ancDesl += (0.0f - ancDesl) * (animRed() ? 1.0f : manualAte && agora < manualAte && cel() ? 0.0f : fminf(1.0f, dt * 8.0f)); }
   if (!cel() || rolAlvo != tl.rol) tl.rol += (rolAlvo - tl.rol) * (animRed() ? 1.0f : fminf(1.0f, dt * 13.0f));
   if (fabsf(rolAlvo - tl.rol) < 0.6f) tl.rol = rolAlvo;
 }
@@ -733,6 +743,11 @@ static void seguirFoco(void) {
   for (int i = 0; i < FILEIRAS - 1; i++) if (fabsf(hAlvo[i] - tl.h[i]) > 0.5f) tl.h[i] = animRed() ? hAlvo[i] : tl.h[i] + (hAlvo[i] - tl.h[i]) * 0.24f; else tl.h[i] = hAlvo[i];
 }
 static void paginaDesenhar(void);
+static void medir(void) {   // the size of everything, for this screen
+  U = cel() ? 3.0f / 1.75f : 1.5f;
+  gfx_escala_sair(laEsc());
+  if (cel()) { float w = LW / U, h = LH / U; if (h < 460.0f && w > h) U *= fmaxf(0.74f, h / 520.0f); else if (w > 900.0f) U *= 1.06f; else if (h > w && h < w * 1.65f) U *= 0.76f; }   // the last: a tablet held upright
+}
 // A TV that hangs on its side: the player, the lyrics and the queue are drawn upright, and turned.
 static GfxMini miGiro;
 static int girado(void) { return !cel() && lmvisual()->tv >= LMV_GIRO_DIR && (tl.t == T_TOCA || tl.t == T_LETRA || tl.t == T_FILA); }
@@ -759,9 +774,8 @@ void lmnovo_ui_desenhar(Uint32 agora) {
     lmcaminho_desenhar(agora);
     return;
   }
-  U = cel() ? 3.0f / 1.75f : 1.5f;
-  gfx_escala_sair(laEsc());
-  if (cel()) { float w = LW / U, h = LH / U; if (h < 460.0f && w > h) U *= fmaxf(0.74f, h / 520.0f); else if (w > 900.0f) U *= 1.06f; else if (h > w && h < w * 1.65f) U *= 0.76f; }   // the last: a tablet held upright
+  if (esmaecer_descanso() && esmaecer_estilo_atual() == ESM_ESTILO_MUSICA) return;   // the music screensaver covers it all
+  medir();
   if (girado() && gfx_mini_alvo(&miGiro, (int)(NV_LAYOUT_REAL_H * gfx_px_por_unidade()), (int)(NV_LAYOUT_REAL_W * gfx_px_por_unidade()))) {
     float w = NV_LAYOUT_REAL_H, h = NV_LAYOUT_REAL_W;
     tela_.on = tela_.pe = 1; tela_.w = w; tela_.h = h; U = w / 430.0f; semAlvo = 1;
@@ -793,7 +807,8 @@ static void paginaDesenhar(void) {
   ponteiro_alvo(0, 0, LW, LH, NULL, NULL, 0, 0);
   ponteiro_rolagem(rolar);
   if (retr() && tl.t != T_TOCA && tl.t != T_LETRA && tl.t != T_FILA) cy1 = LH - peH() + X(10);
-  switch (tl.t) {
+  if (ov == OV_ESTILO) { char b[640]; if (curTem) corPedir(capaDe(&curIt, b, sizeof b)); }   // the chooser covers the page: nothing under it is drawn
+  else switch (tl.t) {
     case T_EXPLORA: fim = telaExplora(); break;
     case T_BIBLIO: fim = telaBiblio(); break;
     case T_SERV: fim = telaServ(); break;
