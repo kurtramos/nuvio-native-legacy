@@ -127,6 +127,11 @@ enum { ABA_INICIO, ABA_ALTA, ABA_HUMORES, ABA_BIB, N_ABAS };
 enum { S_LINHAS, S_RANK, S_CARTOES, S_HUMORES, S_DESTAQUES };
 enum { Z_TOPO, Z_CONT, Z_MINI };
 enum { NP_PROG, NP_TRANSP, NP_ACOES, NP_FILA, NP_LETRA };
+#ifdef NV_ANDROID
+#define NP_AC_N 5   // shuffle, repeat, save, radio, audio path (the last one reads the Android player)
+#else
+#define NP_AC_N 4
+#endif
 enum { AC_TOCAR, AC_A_SEGUIR, AC_RADIO, AC_SALVAR, AC_SEGUIR, AC_EQ, AC_CAMINHO, AC_TIRAR_HIST, AC_N };
 // Os cartoes de "Escolhas para voce": o que o OK faz.
 enum { D_SELECAO, D_MIX, D_LISTA, D_MUSICA };
@@ -990,7 +995,7 @@ static void eventoTocando(SDL_Keycode k) {
     case NP_ACOES:
       if (k == SDLK_LEFT && npIdx > 0) { npIdx--; focoMudou(); }
       else if (k == SDLK_RIGHT) {
-        if (npIdx < 3) npIdx++;
+        if (npIdx < NP_AC_N - 1) npIdx++;
         else irParaPainel();
         focoMudou();
       }
@@ -1001,6 +1006,7 @@ static void eventoTocando(SDL_Keycode k) {
         else if (npIdx == 1) lmus_repetir_ciclar();
         else if (!lmus_atual(&cur)) break;
         else if (npIdx == 2) alternarSalva(&cur);
+        else if (npIdx == 4) lmcaminho_abrir(1);
         else lmus_radio(&cur);
       }
       break;
@@ -2040,6 +2046,7 @@ static const char *rotuloAcaoNp(int i, const LtItem *cur) {
       return lmus_repeticao() == LM_REP_TUDO ? i18n("Repetir tudo")
            : lmus_repeticao() == LM_REP_UMA ? i18n("Repetir uma") : i18n("Repetir desligado");
     case 2: return lmus_salva(cur->id) ? i18n("Tirar das salvas") : i18n("Salvar na biblioteca");
+    case 4: return i18n("Caminho do áudio");
     default: return lmus_radio_carregando() ? i18n("Carregando…") : i18n("Iniciar rádio");
   }
 }
@@ -2139,11 +2146,11 @@ static void desenharTocando(void) {
   // Fileira 2: aleatorio, repetir, salvar, radio; o nome do que esta em foco ao lado.
   { float d = 60.0f, gap = 18.0f, dy = 27.0f * (1.0f - pk), c = L.c2 + dy, x = L.ix;
     int salva = lmus_salva(cur.id);
-    const char *ic[4] = { "aj_shuffle", lmus_repeticao() == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", "aj_heart",
-                          lmus_radio_carregando() ? "aj_loader" : "aj_radio" };
-    int lig[4] = { lmus_aleatorio(), lmus_repeticao() != LM_REP_NAO, salva, 0 };
+    const char *ic[5] = { "aj_shuffle", lmus_repeticao() == LM_REP_UMA ? "aj_repeat-1" : "aj_repeat", "aj_heart",
+                          lmus_radio_carregando() ? "aj_loader" : "aj_radio", "aj_activity" };
+    int lig[5] = { lmus_aleatorio(), lmus_repeticao() != LM_REP_NAO, salva, 0, 0 };
     gfx_opacidade_grupo = pk;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < NP_AC_N; i++) {
       GfxRect b = { x, c - d * 0.5f, d, d };
       float f = registra ? pesoFoco(1000 + NP_ACOES * 100 + i) : 0.0f;
       botaoLm(b, ic[i], NULL, f, 0.10f, lig[i]);
@@ -2152,7 +2159,7 @@ static void desenharTocando(void) {
       if (registra) alvo(b, pfNp, NULL, NP_ACOES, i);
       x += d + gap;
     }
-    if (npZona == NP_ACOES && !menuAberto && npIdx < 4) {
+    if (npZona == NP_ACOES && !menuAberto && npIdx < NP_AC_N) {
       TxtLinha l = txt_linha_corta(TXT_ILHA_SUB_L, rotuloAcaoNp(npIdx, &cur), TX, L.ix + L.iw - x - 8.0f);
       if (L.ix + L.iw - x > 80.0f) txt_desenhar_alpha(l, x + 6.0f, c - l.h * 0.5f, 0.72f);
     }

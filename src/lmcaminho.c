@@ -2,6 +2,7 @@
 // times `U`; focus and touch come from paginakit.inc, as in boost.c.
 #include "lmcaminho.h"
 #include "lmnivel.h"
+#include "premium_anim.h"
 #include "ajustes.h"
 #include "anim.h"
 #include "escala.h"
@@ -422,6 +423,49 @@ static float linha(const Linha *l, float x, float y, float w, float px, int meio
   TR(E(px, 1), l->val, x + w, y + (h - altE(E(px, 1))) * 0.5f, vw + 1.0f, C1);
   return h;
 }
+// V1: the bars of the song, from low to high. The eight measured bands, joined by a soft line; a bar
+// differs a little from its neighbour so that the row reads as sound. Not known: short and still.
+static void espectro(float x, float y, float w, float h, int nb) {
+  static float v[LMNIVEL_FAIXAS]; static Uint32 em;
+  Uint32 t = SDL_GetTicks();
+  float dt = em ? fminf(0.1f, (float)(t - em) / 1000.0f) : 0.0f, passo = w / (float)nb, e = passo * 0.62f;
+  LmNivel n;
+  int sei = lmus_estado() == LM_TOCANDO && pa_nivel() != PA_PARADO && lmnivel_ler(t, &n);
+  const float *a = pal.ac;
+  em = t;
+  for (int i = 0; i < LMNIVEL_FAIXAS; i++) { float m = sei ? n.faixa[i] : 0.0f; v[i] += (m - v[i]) * fminf(1.0f, dt * (m > v[i] ? 22.0f : 7.0f)); }
+  for (int i = 0; i < nb; i++) {
+    float p = ((float)i + 0.5f) / (float)nb * (float)(LMNIVEL_FAIXAS - 1), f = p - floorf(p), k, r;
+    int j = (int)p, z = j + 1 < LMNIVEL_FAIXAS ? j + 1 : j;
+    f = f * f * (3.0f - 2.0f * f);
+    r = sinf((float)i * 12.9898f) * 43758.547f; r -= floorf(r);
+    k = (v[j] + (v[z] - v[j]) * f) * (0.58f + 0.42f * r);
+    k = fmaxf(e, h * (0.05f + 0.95f * k));
+    degV((GfxRect){ x + passo * (float)i + (passo - e) * 0.5f, y + h - k, e, k }, 0.5f, H4(a[0], a[1], a[2], 1), H4(a[0], a[1], a[2], 0.34f));
+  }
+}
+// V1: left and right in small blocks, with the real level (dB of the whole scale, as lmnivel.c measures it).
+static void medidores(float x, float y, float w) {
+  static float pico[2]; static Uint32 em;
+  Uint32 t = SDL_GetTicks();
+  float v[2], dt = em ? fminf(0.1f, (float)(t - em) / 1000.0f) : 0.0f, lb = X(24), rb = X(74), l = w - lb - rb, passo;
+  int nb = (int)(l / X(10)), sei = niveis(&v[0], &v[1]);
+  TxtEstilo e = E(13, 1);
+  if (nb < 8) return;
+  em = t; passo = l / (float)nb;
+  for (int i = 0; i < 2; i++) {
+    float cy = y + X(26) * (float)i; char d[16];
+    int on = (int)(v[i] * (float)nb + 0.5f), pk;
+    pico[i] = fmaxf(v[i], pico[i] - dt * 0.35f); pk = (int)(pico[i] * (float)nb + 0.5f) - 1;
+    T(e, i ? "R" : "L", x, cy - altE(e) * 0.5f, lb, C2);
+    for (int k = 0; k < nb; k++) {
+      int c = k < on || (k == pk && pk > 0);
+      gfx_cor((GfxRect){ x + lb + passo * (float)k, cy - X(4), passo - X(3), X(8) }, 0.25f, c ? pal.ac[0] : 1, c ? pal.ac[1] : 1, c ? pal.ac[2] : 1, c ? 1.0f : 0.13f);
+    }
+    if (sei && v[i] > 0.01f) snprintf(d, sizeof d, "%.0f dB", v[i] * 34.0f - 38.0f); else snprintf(d, sizeof d, "\xe2\x80\x94");
+    TR(e, d, x + w, cy - altE(e) * 0.5f, rb - X(6), C2);
+  }
+}
 static void bolinha(float x, float cy, int est) {
   const float *c = corEst(est);
   float d = X(8);
@@ -563,12 +607,13 @@ static void tvPasso(const Passo *p, float x, float y, float w, float h) {
   float pad = X(aberto == 1 ? 6 : 19), yy, iw = w - pad * 2.0f, cx = x + w * 0.5f;
   TxtEstilo el, ef;
   if (aberto == 1) {
-    float d = X(84);
+    int som = lmnivel_ha();                  // with the bars above there is less room
+    float d = X(som ? 66 : 84);
     circulo(p->icone, cx - d * 0.5f, y, d);
-    yy = y + d + X(26);
+    yy = y + d + X(som ? 20 : 26);
     el = cabe(16, 12, 1, p->tit, iw); TC(el, p->tit, cx, yy, iw, corF(pal.ac)); yy += altE(el) + X(4);
-    ef = cabe(28, 17, 1, p->fato, iw); TC(ef, p->fato, cx, yy, iw, C1); yy += altE(E(28, 1)) + X(12);
-    for (int i = 0; i < p->n; i++) yy += linha(&p->l[i], x + pad, yy, iw, 16, 1) + X(6);
+    ef = cabe(28, 17, 1, p->fato, iw); TC(ef, p->fato, cx, yy, iw, C1); yy += altE(E(28, 1)) + X(som ? 8 : 12);
+    for (int i = 0; i < p->n; i++) yy += linha(&p->l[i], x + pad, yy, iw, som ? 15 : 16, 1) + X(som ? 4 : 6);
     return;
   }
   cartao((GfxRect){ x, y, w, h }, 23);
@@ -596,13 +641,15 @@ static void telaTV(void) {
   const char *tit = i18n("Caminho do áudio"), *ver = veredito(), *mot = motivo();
   musica(mu, sizeof mu);
   if (aberto == 1) {
-    float bw = botaoFechar(xt, X(53)), lx = x0 + X(90), lim = xt - bw - X(30) - lx, y;
+    int som = lmnivel_ha();
+    float bw = botaoFechar(xt, X(53)), lx = x0 + X(90), lim = xt - bw - X(30) - lx, y, yp = X(som ? 312 : 196);
     TxtEstilo e = E(30, 1), n = E(46, 1);
     pw = w / 4.0f;
     capaArte(x0, X(40), X(72), 14);
     T(e, tit, lx, X(43), lim, C1);
     T(E(16, 0), mu, lx, X(43) + altE(e) + X(2), lim, C2);
-    y = X(196) + X(42);
+    if (som) espectro(x0, X(146), w, X(126), 72);
+    y = yp + X(som ? 33 : 42);
     { const float p[3] = { 0, 0.5f, 1 }; const float *a = pal.ac;
       const unsigned k[3] = { H4(a[0], a[1], a[2], 1), 0xFFFFFFFFu, H4(a[0], a[1], a[2], 1) };
       float xa = x0 + pw * 0.5f, xb = x1 - pw * 0.5f;
@@ -612,23 +659,25 @@ static void telaTV(void) {
       }
       gfx_degrade((GfxRect){ xa, y - X(1.5f), xb - xa, X(3) }, 0, 1, 3, p, k);
       if (anda()) luz(xa + (xb - xa) * passeio(), y, a); }
-    for (int i = 0; i < 4; i++) tvPasso(&ps[i], x0 + pw * (float)i, X(196), pw, 0);
+    for (int i = 0; i < 4; i++) tvPasso(&ps[i], x0 + pw * (float)i, yp, pw, 0);
     { GfxRect r = { x0, X(566), w, X(110) };
       char d[420], nb[8] = "—";
       const char *t = dica(d, sizeof d);
-      float nw, m = x0 + w * 0.5f, cy = r.y + r.h * 0.5f, lx2, l2;
+      float mw = som ? X(330) : 0.0f, xf = x1 - (som ? mw + X(28) + X(26) : 0.0f);      // where the texts end: the meters come after
+      float nw, m = x0 + (xf - x0) * (som ? 0.54f : 0.5f), cy = r.y + r.h * 0.5f, lx2, l2;
       TxtEstilo e1 = E(19, 1), e2;
       if (cam.nota >= 0) snprintf(nb, sizeof nb, "%d", cam.nota);
       nw = larg(n, nb);
       cartao(r, 22);
+      if (som) medidores(x1 - X(28) - mw, cy - X(13), mw);
       T(n, nb, x0 + X(28), cy - altE(n) * 0.5f, nw + 2.0f, C1);
-      lx2 = x0 + X(28) + nw + X(24); l2 = (t[0] ? m - X(24) : x1 - X(28)) - lx2;
+      lx2 = x0 + X(28) + nw + X(24); l2 = (t[0] ? m - X(24) : xf - X(28)) - lx2;
       e2 = E(14.5f, 0);
       { float h2 = altP(e2, mot, l2, 2), yy = cy - (altE(e1) + X(3) + h2) * 0.5f;
         T(cabe(19, 13, 1, ver, l2), ver, lx2, yy, l2, C1);
         P(e2, mot, lx2, yy + altE(e1) + X(3), l2, C2, 2); }
       if (t[0]) {
-        float l3 = x1 - X(28) - m, px = 14.0f, h3, yy;
+        float l3 = xf - (som ? 0.0f : X(28)) - m, px = 14.0f, h3, yy;
         while (px > 11.5f && altE(E(14.5f, 1)) + X(4) + altP(E(px, 0), d, l3, 5) > r.h - X(18)) px -= 0.5f;
         h3 = altP(E(px, 0), d, l3, 4); yy = cy - (altE(E(14.5f, 1)) + X(4) + h3) * 0.5f;
         gfx_cor((GfxRect){ m - X(12), r.y + X(22), X(1), r.h - X(44) }, 0, 1, 1, 1, 0.14f);
@@ -771,7 +820,8 @@ static void telaCel(void) {
   cw = deit ? fminf(X(360), w * 0.36f) : w;
   y += celNota(x + X(deit ? 0 : 4), y, cw - X(deit ? 0 : 8)) + X(16);
   if (aberto == 2) { float vw = cw + X(deit ? 8 : 20); vus(x + (cw - vw) * 0.5f, y - X(6), vw); y += altVU(vw) - X(2); }
-  if (aberto == 1) y += celMusica(x, y, cw) + X(18);
+  if (aberto == 1 && lmnivel_ha()) { espectro(x + X(4), y, cw - X(8), X(deit ? 70 : 84), cw < X(420) ? 36 : 56); y += X(deit ? 70 : 84) + X(22); }
+  else if (aberto == 1) y += celMusica(x, y, cw) + X(18);
   h = altPasso(2);
   if (deit) {
     float ye = y;
