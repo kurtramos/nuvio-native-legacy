@@ -204,7 +204,7 @@ const char *ltf_aba_nome(char letra) {
     case 's': return "Inscrições";
     case 'v': return "Ao vivo";
     case 'm': return "Música";
-    case 'g': return "Jogos";
+    case 'g': return "Games";
     case 'n': return "Notícias";
     case 'e': return "Esportes";
     case 'h': return "Shorts";

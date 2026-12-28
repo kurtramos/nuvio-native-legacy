@@ -251,6 +251,8 @@ static const char *uxSinonimos(int op) {
     case AJ_ARENA_LIGAS: return "legacy arena jogos ligas favoritas campeonatos leagues sports";
     case AJ_ARENA_LEMBRETES: return "legacy arena jogos lembretes agendados reminders sports";
     case AJ_ARENA_ALERTAS: return "legacy arena alertas placar gol ao vivo notificacoes live score alerts goals";
+    case AJ_ARENA_DESIGN: return "legacy arena jogos visual design estadio v1 v2 classico stadium look sports";
+    case AJ_LT_DESIGN: return "legacytube visual design canais v1 v3 classico channels look tv";
     case AJ_LM_DESIGN: return "legacymusic studio design v1 v2 v3 classico novo visual tema new look";
     case AJ_LM_SKIN: return "legacymusic studio pele visual tocando agora padrao vinil poster fita hardware";
     case AJ_LM_SOM_MEC: return "legacymusic studio hardware sons mecanicos clique tecla fita agulha mechanical sounds click";

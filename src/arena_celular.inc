@@ -53,7 +53,7 @@ static void acVidro(GfxRect r, float raio, float foco) {
   gfx_cor(r, raio / r.h, 1.0f, 1.0f, 1.0f, 0.07f + 0.10f * foco);
   gfx_anel(r, raio / r.h, foco > 0.5f ? 3.0f : 1.5f, 1.0f, 1.0f, 1.0f, 0.14f + 0.62f * foco);
 }
-enum { AC_P_VIDRO = 0, AC_P_CHEIA, AC_P_LIGADA };
+enum { AC_P_VIDRO = 0, AC_P_CHEIA, AC_P_LIGADA, AC_P_BRANCA };
 // An icon and a label in the middle of a pill. `rot` is ready (already translated, or a name).
 static void acPil(GfxRect r, const char *ic, const char *rot, TxtEstilo e, int tipo, int foco) {
   float ti = ic ? AP(rot ? 17.0f : 20.0f) : 0.0f, vao = ic && rot ? AP(7.0f) : 0.0f, w, x;
@@ -62,6 +62,7 @@ static void acPil(GfxRect r, const char *ic, const char *rot, TxtEstilo e, int t
   TxtLinha t = { 0 };
   if (rot) t = txt_linha_corta_cru(e, rot, (int)(cr * 255.0f), (int)(cg * 255.0f), (int)(cb * 255.0f), 255, r.w - ti - vao - AP(8.0f));
   if (tipo == AC_P_CHEIA) gfx_cor(r, 0.5f, 0.24f, 0.86f, 0.59f, 1.0f);
+  else if (tipo == AC_P_BRANCA) gfx_cor(r, 0.5f, 0.97f, 0.97f, 0.96f, 1.0f);
   else if (tipo == AC_P_LIGADA) { gfx_cor(r, 0.5f, 0.24f, 0.86f, 0.59f, 0.18f); gfx_anel(r, 0.5f, 1.5f, 0.24f, 0.86f, 0.59f, 0.50f); }
   else acVidro(r, r.h * 0.5f, 0.0f);
   if (foco) gfx_anel_fora(r, 0.5f, 3.0f, 3.0f, 1.0f, 1.0f, 1.0f, 0.85f);
@@ -195,7 +196,9 @@ static int acBotoes(const ArJogo *j, AcBotao *b) {
   return n;
 }
 static void acBotaoHero(GfxRect r, GfxRect clip, const AcBotao *b, int i, TxtEstilo e, int icone) {
-  acPil(r, icone ? b->ic : NULL, b->t, e, i ? AC_P_VIDRO : AC_P_CHEIA, arZona == AR_ZONA_HERO && arFocoHero == i);
+  int est = ajustes_arena_design() == 1;   // over the court: dark glass, and a white first button
+  if (est && i) gfx_cor(r, 0.5f, 0.035f, 0.045f, 0.085f, 0.66f);
+  acPil(r, icone ? b->ic : NULL, b->t, e, i ? AC_P_VIDRO : est ? AC_P_BRANCA : AC_P_CHEIA, arZona == AR_ZONA_HERO && arFocoHero == i);
   acAlvo(r, clip, arFcHero, arPtHeroBtn, i, 0);
 }
 // The buttons from `y` down (upright) or ending at `y` (sideways). Returns their height.
@@ -593,9 +596,13 @@ static float acVivos(float x, float y, float w, float cabe, const int *vivoIdx, 
   }
   return hT + ceilf((float)n / (float)cols) * (h + vao) - vao;
 }
-static float acDestH(void) { return arNDest ? AP(35.0f + 128.0f + 60.0f) : 0.0f; }
+static float acDestCw(void) {   // the Stadium on a wide screen: four cards fill the row
+  float todos = (acXf - acX0 - AP(10.0f) * 3.0f) * 0.25f;
+  return ajustes_arena_design() == 1 && acLargo && arNDest >= 4 ? fmaxf(AP(228.0f), fminf(todos, AP(300.0f))) : AP(228.0f);
+}
+static float acDestH(void) { return arNDest ? AP(35.0f + 60.0f) + acDestCw() * 128.0f / 228.0f : 0.0f; }
 static void acDest(float x, float y, float w, GfxRect clip, Uint32 agora) {
-  float cw = AP(228.0f), ch = AP(128.0f + 60.0f), th = AP(128.0f), vao = AP(10.0f), tot = (cw + vao) * (float)arNDest - vao;
+  float cw = acDestCw(), th = cw * 128.0f / 228.0f, ch = th + AP(60.0f), vao = AP(10.0f), tot = (cw + vao) * (float)arNDest - vao;
   float rol = arRolarX[AR_FX_DEST] / acQ, yc = y + AP(35.0f), y0, y1;
   { TxtLinha t = acTxt(TXT_G28B, i18n("Destaques agora"), 1, w), s;
     txt_desenhar(t, x, y + AP(12.0f) - t.h * 0.5f);

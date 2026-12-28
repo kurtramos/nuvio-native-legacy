@@ -749,7 +749,24 @@ static void testar_clipes(void) {
   assert(ar_parse_clipe_url("{}", u, sizeof u, &d) == 0);
 }
 
+// Every shot of the Match centre: home on the left, visitors on the right, in tenths of a foot.
+static void testar_tiros(void) {
+  static const char js[] =
+    "{\"header\":{\"id\":\"9\",\"competitions\":[{\"competitors\":[{\"homeAway\":\"home\",\"team\":{\"id\":\"1\",\"abbreviation\":\"HBR\"}},"
+      "{\"homeAway\":\"away\",\"team\":{\"id\":\"2\",\"abbreviation\":\"CDR\"}}]}]},"
+    "\"plays\":["
+      "{\"id\":\"1\",\"text\":\"Marlow makes layup\",\"shootingPlay\":true,\"scoringPlay\":true,\"coordinate\":{\"x\":25,\"y\":1},\"team\":{\"id\":\"1\"},\"period\":{\"number\":1},\"clock\":{\"displayValue\":\"11:40\"}},"
+      "{\"id\":\"2\",\"text\":\"Aster misses jumper\",\"shootingPlay\":true,\"scoringPlay\":false,\"coordinate\":{\"x\":40,\"y\":20},\"team\":{\"id\":\"2\"},\"period\":{\"number\":2},\"clock\":{\"displayValue\":\"3:10\"}},"
+      "{\"id\":\"3\",\"text\":\"Foul\",\"team\":{\"id\":\"1\"},\"period\":{\"number\":2}}]}";
+  static ArPartida p;
+  assert(ar_parse_partida(js, "9", &p));
+  assert(p.nTiro == 2 && !p.tiroGelo);
+  assert(p.tiro[0].lado == 1 && p.tiro[0].feito && p.tiro[0].x < 0 && p.tiro[0].periodo == 1);
+  assert(p.tiro[1].lado == 2 && !p.tiro[1].feito && p.tiro[1].x > 0 && !strcmp(p.tiro[1].rel, "3:10"));
+}
+
 int main(void) {
+  testar_tiros();
   testar_scoreboard();
   testar_gol_e_placar();
   testar_standings_teams_summary();

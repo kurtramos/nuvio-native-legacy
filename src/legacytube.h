@@ -108,6 +108,8 @@ void legacytube_tocar_de(int modo, const LtItem *it, int doInicio);
 // Enviar para a TV (castui.c): o video no ponto `pos` (segundos; 0 = do
 // comeco), mesmo fora da tela do LegacyTube.
 void legacytube_tocar_em(const LtItem *it, double pos);
+// Os canais do LegacyTube (ltcanais.h): o mesmo, mas so com a tela aberta, e pode ser cancelado.
+void legacytube_tocar_ponto(const LtItem *it, double pos);
 int  legacytube_resolvendo(void);
 // 1 = um video escolhido ainda vai abrir: o link esta sendo pedido, ou ja chegou e espera o
 // catalogo do perfil (ate 45 s). A outra fonte do video que ja toca nao conta.

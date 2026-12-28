@@ -562,6 +562,34 @@ The large cover of the player (V1, V2, V3) and of the V3 album page moves: Off /
 - A game's "Where to watch": the row under the highlight no longer changes while add-ons answer, and the list no longer starts over after two minutes.
 - The match page: Up always lands on something visible, the clock and score keep moving, and a white league logo has a dark ground on a light row.
 
+## New looks: Legacy Arena "Stadium" and LegacyTube "Channels" (branch `merge/2.1`)
+
+Both are off by default. Settings > the Legacy Arena / LegacyTube page > "Legacy Arena look" and
+"LegacyTube look". The look is kept per profile on the device. Classic stays as it was. The approved
+mockups are in the private repo, `Legacy Arena and LegacyTube new looks/` (screens A01-A08 and T08-T10).
+Not built yet: Arena V3 Front page, LegacyTube V2 Theatre and the "Choose your look" pages.
+
+Legacy Arena V2 Stadium (`ajustes_arena_design() == 1`):
+- `src/arcena.c` mixes the place with the colours of the two teams on its own thread. The pictures are in
+  `deploy/app/art/arena/`: `<place>.jpg` has no team light, `<place>-cor.jpg` has the home light in red and
+  the away light in green. `-pe` is for upright phones. Weak devices get a quarter of the pixels.
+- `src/arena_estadio.inc`: My Arena (score on the hanging board, leaders, quarters, last play, countdown
+  before a game) and the big cards "Best right now" of the Live tab. The order never uses the score when
+  scores are hidden.
+- `src/arena_quadra.inc`: the tab Shots of the Match centre (basketball and hockey, when ESPN sends the
+  place of each shot): every shot, the chance to win play by play, replay, filters by team and by made shots.
+- The other tabs keep the classic drawing.
+
+LegacyTube V3 Channels (`ajustes_lt_design() == 1`, Android):
+- `src/ltcanais.c` makes the schedule of the day from the lists LegacyTube already loads (same day, same
+  order); `src/ltcanais_ui.inc` is the page. Up and Down change channel, Right plays the next video, Left starts
+  the video again, OK shows the controls and OK again opens the menu with everything else.
+- Nothing starts by itself while music plays or another player is in the corner. After three videos that
+  fail it waits for OK. With auto-play off it stops at the end of each video.
+
+Tests: `tests/arcena.sh`, `tests/ltcanais.sh`, shots in `tests/arena.sh`, pictures at six sizes in
+`tests/arena_celular.sh` (artifact ArenaOnTouch, files `estadio-*`).
+
 ## Android 8: texts cut at the first accent
 
 `setlocale(LC_NUMERIC,"C")` makes Android 8 refuse a pattern with an accent, a cross or a dot in it, so the text came out cut or empty. `merge/2.1` skips that line on Android (`src/main.c`). The 2.0.9 code still has it.

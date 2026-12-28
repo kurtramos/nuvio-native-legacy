@@ -21,7 +21,14 @@
 #define MC_EST_H      52.0f
 #define MC_PIP_W     480.0f   // PLR_PIP_W do player.c: a largura do mini no canto
 
-static const char *const MC_ROT[MC_N] = { "Links", "Lances", "Box score", "Estatísticas", "Informações", "Destaques" };
+static const char *const MC_ROT[MC_N] = { "Links", "Lances", "Box score", "Estatísticas", "Informações", "Destaques", "Arremessos" };
+// arena_quadra.inc: a aba dos arremessos (visual Estadio).
+static int  mcTemQuadra(void);
+static int  qdChips(char rot[][24]);
+static int  qdChipLigado(int i);
+static void qdAtivarChip(int i);
+static int  qdTecla(SDL_Keycode k);
+static void mcQuadra(GfxRect a, GfxRect clip);
 
 static int mcEsc(void) { return ajustes_arena_esconder_placar(); }
 static int mcTemLances(void) { return mc.nJog > 0; }
@@ -37,6 +44,7 @@ static int mcAbasVisiveis(int *v) {
   // Com o jogo da ESPN as abas aparecem ja na abertura (Informacoes e Destaques
   // sempre; as outras quando os dados chegam): a lista nao pula depois.
   if (!mcTem) return n;
+  if (mcTemQuadra()) v[n++] = MC_QUADRA;
   if (mcTemLances()) v[n++] = MC_LANCES;
   if (mcTemBox()) v[n++] = MC_BOX;
   if (mcTemTimes()) v[n++] = MC_TIMES;
@@ -507,6 +515,8 @@ static int mcChips(char rot[][24], int max) {
   } else if (mcAba == MC_BOX) {
     snprintf(rot[n++], 24, "%.23s", mc.lado[0].curto[0] ? mc.lado[0].curto : mcJogo.casa);
     snprintf(rot[n++], 24, "%.23s", mc.lado[1].curto[0] ? mc.lado[1].curto : mcJogo.fora);
+  } else if (mcAba == MC_QUADRA) {
+    n = mcEsc() ? 0 : qdChips(rot);
   } else if (mcAba == MC_INFO) {
     snprintf(rot[n++], 24, "%s", i18n(arena_lembrete_ativo(mcJogo.id, NULL) ? "Lembrete ligado" : "Lembrar"));
     snprintf(rot[n++], 24, "%s %.12s", i18n(arena_segue_time(mcJogo.casa) ? "Seguindo" : "Seguir"), mcJogo.casaSigla[0] ? mcJogo.casaSigla : mcJogo.casa);
@@ -521,6 +531,7 @@ static int mcChipEscolhido(int i) {
     return mcFiltro == i;
   }
   if (mcAba == MC_BOX) return mcLadoBox == i;
+  if (mcAba == MC_QUADRA) return qdChipLigado(i);
   return 0;
 }
 static void mcAtivarChip(int i) {
@@ -529,6 +540,7 @@ static void mcAtivarChip(int i) {
   if (i < 0 || i >= nc) return;
   if (mcAba == MC_LANCES) { mcFiltro = (i == nc - 1) ? (mcFiltro == -1 ? 0 : -1) : i; mcFoco = 0; mcRolar = 0.0f; }
   else if (mcAba == MC_BOX) { mcLadoBox = i; mcFoco = 0; mcRolar = 0.0f; }
+  else if (mcAba == MC_QUADRA) qdAtivarChip(i);
   else if (mcAba == MC_INFO) {
     if (i == 0) arAvisarLembrete(arena_lembrete_alternar(&mcJogo));
     else {
@@ -1025,6 +1037,7 @@ static void mcConteudo(GfxRect a, GfxRect clip) {
     case MC_TIMES:  { float mx = mcTimesConteudoH() - a.h; if (mcRolar > mx) mcRolar = mx > 0 ? mx : 0; mcTimes(a); } break;
     case MC_INFO:   { float mx = mcInfoConteudoH(a.w) - a.h; if (mcRolar > mx) mcRolar = mx > 0 ? mx : 0; mcInfo(a); } break;
     case MC_VIDEOS: mcVideos(a, clip); break;
+    case MC_QUADRA: mcQuadra(a, clip); break;
     default: break;
   }
 }
@@ -1034,6 +1047,7 @@ static void mcConteudo(GfxRect a, GfxRect clip) {
 static int mcItens(void) {
   if (mcAba == MC_LANCES) { static int idx[AR_P_JOGADAS]; return mcLancesFiltrados(idx, AR_P_JOGADAS); }
   if (mcAba == MC_BOX) { const ArPartLado *L = &mc.lado[mcLadoBox ? 1 : 0]; return L->nAtl + 2; }
+  if (mcAba == MC_QUADRA) return mcEsc() ? 0 : 1;   // a onda: Esquerda/Direita andam no jogo
   if (mcAba == MC_VIDEOS) return mc.nVid + 1;   // + "Mais no LegacyTube"
   return 0;
 }
@@ -1041,6 +1055,7 @@ static int mcItens(void) {
 static int mcTecla(SDL_Keycode k) {
   char r[12][24];
   int nc = mcChips(r, 12), ni = mcItens(), rolaLivre = mcAba == MC_TIMES || mcAba == MC_INFO;
+  if (mcAba == MC_QUADRA && !mcNoChip && qdTecla(k)) return 1;
   switch (k) {
     case SDLK_UP:
       if (rolaLivre && !mcNoChip) { if (mcRolar > 0.0f) { mcRolar -= 120.0f; if (mcRolar < 0.0f) mcRolar = 0.0f; return 1; } if (nc) { mcNoChip = 1; return 1; } return 0; }
@@ -1078,6 +1093,7 @@ static int mcDireitaLivre(void) {
   char r[12][24];
   int nc = mcChips(r, 12);
   if (mcNoChip) return mcFocoChip + 1 >= nc;
+  if (mcAba == MC_QUADRA) return 0;
   if (mcAba == MC_VIDEOS) return mcFocoVid >= mc.nVid || (mcFocoVid % 2) == 1 || mcFocoVid + 1 >= mc.nVid;
   return 1;
 }

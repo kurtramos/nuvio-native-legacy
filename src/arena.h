@@ -39,6 +39,7 @@ int  arena_times(int ligaIdx, ArTime *out, int max, int *carregando);
 
 // Central do jogo (summary: estatisticas e lances-chave).
 void arena_pedir_resumo(int ligaIdx, const char *eventoId);
+void arena_renovar_resumo(int ligaIdx, const char *eventoId);   // the same game again, keeping what is on the screen
 int  arena_resumo(const char *eventoId, ArResumo *out, int *carregando);
 
 // CENTRAL DA PARTIDA: o /summary inteiro (ArPartida). Chamar a cada copia da

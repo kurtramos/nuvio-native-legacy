@@ -113,6 +113,54 @@ static int fundoInteiro(void) {
     }
   return pior == 0;
 }
+// The look Stadium: the pictures are painted by another thread, so the frames wait for it.
+static void espera(void) { for (int i = 0; i < 90; i++) { arcena_passo(); quadros(1); SDL_Delay(12); } }
+static void tiros(void) {   // an invented game with 60 shots
+  memset(&mc, 0, sizeof mc);
+  strcpy(mc.eventoId, arJogos[0].id); strcpy(mc.lado[0].sigla, "HBR"); strcpy(mc.lado[1].sigla, "CDR");
+  mc.nTiro = 60; mc.nWp = 120;
+  for (int i = 0; i < mc.nWp; i++) { mc.wp[i] = (unsigned char)(50 + 34 * sinf((float)i * 0.09f)); mc.wpPer[i] = (unsigned char)(1 + i / 40); }
+  for (int i = 0; i < 60; i++) {
+    ArTiro *T = &mc.tiro[i];
+    float gx = i & 1 ? 41.8f : -41.8f, ang = (float)(i * 37 % 160 - 80) * 0.0174f, d = 3.0f + (float)(i * 13 % 23);
+    T->lado = i & 1 ? 2 : 1; T->x = (short)(10.0f * (gx + (i & 1 ? -1 : 1) * d * cosf(ang))); T->z = (short)(10.0f * d * sinf(ang));
+    T->feito = i % 3 != 0; T->periodo = 1 + i / 20; T->ordem = (short)(i * 1000 / 60);
+    strcpy(T->rel, "4:12"); strcpy(T->texto, "T. Marlow makes a 27-foot three point jump shot (O. Quill assists)");
+  }
+  mcTem = 1; mcVer++; mcJogo = arJogos[0]; modo = MODO_JOGO; painelT = 1; mcAba = MC_QUADRA; coluna = 2; qdPos = -1; qdToca = 0;
+}
+static int cobre(void) {   // the court has light in the middle of the screen: the picture arrived
+  unsigned char a[4]; int n = 0;
+  for (int i = 0; i < 40; i++) { glReadPixels(telaW / 5 + i * telaW * 3 / 200, telaH / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, a); n += a[0] + a[1] + a[2] > 90; }
+  return n >= 20;
+}
+static void estadio(void) {
+  static const struct { const char *n; int w, h, toque; } T[] = {
+    { "tv", 1920, 1080, 0 }, { "telefone", 886, 1917, 1 }, { "telefone-320", 1080, 1620, 1 },
+    { "deitado", 1917, 886, 1 }, { "carro", 1843, 1080, 1 }, { "tablet", 1080, 1440, 1 } };
+  char nome[96], msg[160];
+  ajustes_arena_design_definir(1);
+  confere(ajustes_arena_design() == 1, "Stadium: the setting is on");
+  for (int t = 0; t < (int)(sizeof T / sizeof *T); t++) {
+    int modoAntes = modo, abaAntes = mcAba, colAntes = coluna;
+    float pAntes = painelT;
+    layout_modo_definir(T[t].toque); tela(T[t].w, T[t].h); arResetar(); dados(0); espera();
+    snprintf(nome, sizeof nome, "estadio-%s-0", T[t].n); png(nome);
+    snprintf(msg, sizeof msg, "Stadium %s: the picture is painted and the first button answers", T[t].n);
+    confere(esPagina() && achar(arPtHeroBtn, 0), msg);
+    dados(1); espera(); snprintf(nome, sizeof nome, "estadio-%s-1", T[t].n); png(nome);
+    dados(0); arTrocarAba(AR_ABA_VIVO); espera(); snprintf(nome, sizeof nome, "estadio-%s-2", T[t].n); png(nome);
+    { const PonteiroAlvo *v; int n = ponteiro_teste_lista(&v), k = 0;
+      for (int i = 0; i < n; i++) if (v[i].ativar == arAtJogo && v[i].a < 3 && v[i].w > 100) k++;
+      snprintf(msg, sizeof msg, "Stadium %s: Live opens with the big cards", T[t].n); confere(k > 0, msg); }
+    arTrocarAba(AR_ABA_MINHA);
+    tiros(); espera(); snprintf(nome, sizeof nome, "estadio-%s-3", T[t].n); png(nome);
+    snprintf(msg, sizeof msg, "Stadium %s: the court with the shots fills the panel", T[t].n);
+    confere(mcTemQuadra() && qdTelaCheia() && cobre(), msg);
+    modo = modoAntes; mcAba = abaAntes; coluna = colAntes; painelT = pAntes; mcTem = 0; memset(&mc, 0, sizeof mc);
+  }
+  ajustes_arena_design_definir(0); arcena_soltar();
+}
 static void paginas(void) {
   static const struct { const char *n; int w, h, largo; } T[] = {
     { "telefone", 886, 1917, 0 }, { "telefone-curto", 1080, 1917, 0 }, { "telefone-320", 1080, 1620, 0 },
@@ -169,6 +217,7 @@ int main(int argc, char **argv) {
   ponteiro_iniciar(); ponteiro_teste_toque(1); ponteiro_teste_relogio(agora); ponteiro_teste_janela(1920, 1080);
   quadros(5);
   paginas();
+  estadio();
   if (!falhas) puts("PASS: the Arena on touch screens");
   return falhas ? 1 : 0;
 }

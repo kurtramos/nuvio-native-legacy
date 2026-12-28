@@ -1228,6 +1228,19 @@ int arena_partida_copiar(const char *eventoId, ArPartida *out) {
   return ok;
 }
 
+void arena_renovar_resumo(int ligaIdx, const char *eventoId) {
+  ArJob j;
+  if (ligaIdx < 0 || ligaIdx >= ar_ligas_n() || !eventoId || !eventoId[0]) return;
+  memset(&j, 0, sizeof j);
+  j.tipo = JOB_RESUMO; j.ligaIdx = ligaIdx;
+  snprintf(j.eventoId, sizeof j.eventoId, "%s", eventoId);
+  pthread_mutex_lock(&trava);
+  if (strcmp(resumoAlvo, eventoId) || resumoCarreg) { pthread_mutex_unlock(&trava); return; }
+  resumoCarreg = 1;
+  pthread_mutex_unlock(&trava);
+  enfileirar(&j);
+}
+
 int arena_resumo(const char *eventoId, ArResumo *out, int *carregando) {
   int ok = 0;
   pthread_mutex_lock(&trava);

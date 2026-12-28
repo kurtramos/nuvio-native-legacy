@@ -220,6 +220,8 @@ static char jfUsuario[64], entrouComo[64], entrouSenha[160]; static int entradas
 static void entrou(const char *u, char *s) { snprintf(entrouComo, sizeof entrouComo, "%s", u); snprintf(entrouSenha, sizeof entrouSenha, "%s", s); entradas++; }
 static void jellyfin_entrar_senha(const char *u, char *s) { entrou(u, s); }
 static void emby_entrar_senha(const char *u, char *s) { entrou(u, s); }
+static int esLigado(void) { return 0; }   // the look Stadium: off
+static void esOrdenar(int *itens, int n) { (void)itens; (void)n; }
 #include "campos.inc"
 
 static void quadro(void) { relogio += 16; nAlvo = 0; if (teclado_aberto()) teclado_atualizar(0.016f, relogio); celb_atualizar(0.016f); if (teclado_aberto()) teclado_desenhar(relogio); }

@@ -84,6 +84,8 @@
 #include "ltdearrow.h"
 #include "ltfiltro.h"
 #include "ltcoment.h"
+#include "ltcanais.h"
+#include "lmusica.h"
 #include "ltmenu.h"
 #include "lttexto.h"
 #include "ilha.h"
@@ -149,10 +151,13 @@
 #define CURTIDOS_REF "*curtidos"   // a "playlist" dos curtidos (ytconta.h)
 
 enum { ABA_INICIO, ABA_INSCRICOES, ABA_AO_VIVO, ABA_BIBLIOTECA, ABA_HISTORICO, ABA_DEPOIS, ABA_CANAL, ABA_LISTA,
-       ABA_MUSICA, ABA_JOGOS, ABA_NOTICIAS, ABA_ESPORTES, ABA_SHORTS };
+       ABA_MUSICA, ABA_JOGOS, ABA_NOTICIAS, ABA_ESPORTES, ABA_SHORTS,
+       ABA_CANAIS };                  // a porta de volta para o visual Canais (ltcanais_ui.inc)
 #define ABAS_MAX 12                       // abas na barra (LTF_ABAS_N + folga)
 enum { AC_TOCAR, AC_INICIO, AC_DEPOIS, AC_INSCREVER, AC_CANAL, AC_QUALIDADE, AC_LEGENDAS,
-       AC_VELOCIDADE, AC_TIRAR_HIST, AC_BLOQUEAR, AC_N };
+       AC_VELOCIDADE, AC_TIRAR_HIST, AC_BLOQUEAR,
+       // o menu do OK no visual Canais
+       AC_C_PAUSA, AC_C_GUIA, AC_C_PLAYER, AC_C_PAGINA, AC_C_VIDEO, AC_C_INICIO, AC_C_BUSCA, AC_C_BIB, AC_C_AJUSTES, AC_C_CONTA, AC_N };
 enum { Z_TOPO, Z_CONTEUDO };
 enum { SEC_CARTOES, SEC_HEROI, SEC_CANAIS, SEC_LISTAS };   // SEC_LISTAS: playlists da conta (OK abre)
 // Pagina do video: as zonas de foco, os botoes e as abas do painel.
@@ -261,6 +266,23 @@ static LtItem *itemDaLista(void);
 static const char *rotuloAcaoPagina(int ap, char *d, size_t n);
 static void qualidadeLegendaVelocidade(int ap);
 static void armarCaixa(int sim);
+// O VISUAL CANAIS (ltcanais_ui.inc): 0 = fora dele (as abas), 1 = o canal na tela, 2 = a programacao.
+// A pagina do video abre por cima e, ao fechar, volta para ele.
+static int canVista;
+static int canLigado(void) { return modo == LT_VIDEOS && ajustes_lt_design() == 1 && legacytube_disponivel(); }
+static int canNaTela(void) { return canVista && !pag.aberta; }
+static void canZerar(void);
+static void canEntrar(void);
+static void canSair(void);
+static void canMostrar(void);
+static void canOk(void);
+static void canEvento(SDL_Keycode k);
+static void canAcao(int ac);
+static void canBloqueou(const LtItem *it);
+static const char *canAcaoRotulo(int ac);
+static const char *canAcaoIcone(int ac);
+static LtItem *canItem(void);
+static void canPasso(float dt, Uint32 agora);
 
 // Foco: a mola do cartao/botao em foco (95% em 120 ms, NV_MOLA_FOCO) e a
 // capsula de foco da barra, que desliza entre as abas.
@@ -291,6 +313,10 @@ static int abasDoModo(int *v) {
     int k = ltf_abas_visiveis(legacytube_bib()->abas, l, LTF_ABAS_N);
     for (int i = 0; i < k && n < ABAS_MAX; i++) v[n++] = abaDaLetra(l[i]);
     if (!n) v[n++] = ABA_INICIO;
+    if (ajustes_lt_design() == 1 && legacytube_disponivel() && n < ABAS_MAX) {   // na frente das outras
+      memmove(v + 1, v, sizeof *v * (size_t)n);
+      v[0] = ABA_CANAIS; n++;
+    }
   } else { v[n++] = ABA_INICIO; v[n++] = ABA_HISTORICO; v[n++] = ABA_DEPOIS; }
   return n;
 }
@@ -304,10 +330,11 @@ static const char *nomeAba(int a) {
     case ABA_HISTORICO: return i18n("Histórico");
     case ABA_DEPOIS: return modo == LT_MUSICA ? i18n("Salvas") : i18n("Assistir depois");
     case ABA_MUSICA: return i18n("Música");
-    case ABA_JOGOS: return i18n("Jogos");
+    case ABA_JOGOS: return i18n("Games");   // video games; "Jogos" is matches in the tables
     case ABA_NOTICIAS: return i18n("Notícias");
     case ABA_ESPORTES: return i18n("Esportes");
     case ABA_SHORTS: return i18n("Shorts");
+    case ABA_CANAIS: return i18n("Canais");
     case ABA_LISTA: return listaNome;
     default: return canalNome;
   }
@@ -405,7 +432,7 @@ static void recomecarEntrada(void) {
 }
 
 static void irAba(int a) {
-  if (a == aba) return;
+  if (a == aba || a == ABA_CANAIS) return;   // Canais so com o OK: passar por ela nao liga a televisao
   aba = a;
   fIdx = 0; rolY = alvoY = 0.0f; proximaCopia = 0; fSec = 0;
   recomecarEntrada();
@@ -413,9 +440,11 @@ static void irAba(int a) {
   if (a == ABA_BIBLIOTECA) ytconta_garantir(0);
 }
 
+static void irParaTopo(void);
 void legacytubeui_abrir_busca(const char *q) {
   legacytubeui_abrir(LT_VIDEOS);
   if (q && q[0]) {
+    if (canVista) { canSair(); irParaTopo(); }
     snprintf(consulta, sizeof consulta, "%s", q);
     legacytube_buscar(LT_VIDEOS, consulta);
     zona = Z_CONTEUDO;
@@ -425,7 +454,14 @@ void legacytubeui_abrir_busca(const char *q) {
 
 // A volta dos Ajustes abertos pela engrenagem desta aba: a aba volta como estava
 // (aba, foco, rolagem), sem o recomeco de _abrir (app.c, voltarDosAjustes).
-void legacytubeui_retomar(void) { sair = pediuRelogio = digitando = 0; }
+static int canDesign;                   // o visual com que a tela abriu
+void legacytubeui_retomar(void) {
+  sair = pediuRelogio = digitando = 0;
+  if (modo != LT_VIDEOS || canDesign == ajustes_lt_design()) return;
+  canDesign = ajustes_lt_design();      // trocado agora nos Ajustes: ja na volta
+  if (canLigado()) { canZerar(); canEntrar(); }
+  else if (canVista) { canSair(); irParaTopo(); }
+}
 
 void legacytubeui_abrir(int m) {
   Uint32 agora = SDL_GetTicks();
@@ -456,6 +492,8 @@ void legacytubeui_abrir(int m) {
   garantirKiosk(LT_K_MUSICA, agora, 0);
   if (modo == LT_VIDEOS && legacytube_bib()->nSubs) garantirFeed(agora, 0);
   ytconta_garantir(0);   // a conta do YouTube (se ligada): no maximo a cada 30 min
+  canVista = 0; canDesign = ajustes_lt_design();
+  if (canLigado()) { canZerar(); canEntrar(); }
 }
 int legacytubeui_quer_sair(void) { int s = sair; sair = 0; return s; }   // como a Agenda: lido, consumido
 int legacytubeui_pediu_relogio(void) { int v = pediuRelogio; pediuRelogio = 0; return v; }
@@ -500,6 +538,7 @@ static void fecharPagina(void) {
 
 static void abrirCanalDe(const char *url, const char *nome, const char *avatar) {
   if (!url || !url[0]) return;
+  if (canVista) canSair();
   if (aba != ABA_CANAL) abaAntesCanal = aba;
   snprintf(canalNome, sizeof canalNome, "%s", nome ? nome : "");
   snprintf(canalUrl, sizeof canalUrl, "%s", url);
@@ -528,6 +567,7 @@ static LtItem *itemFocado(void) {
     LtItem *i = itemDaLista();
     return i ? i : &pag.it;
   }
+  if (canVista) return canVista == 1 ? canItem() : NULL;
   if (zona != Z_CONTEUDO) return NULL;
   if (emPrateleiras()) {
     Secao *s;
@@ -679,7 +719,7 @@ static void rotuloAcao(int ac, char *d, size_t n) {
     case AC_LEGENDAS: snprintf(d, n, "%s", i18n("Legendas")); break;
     case AC_TIRAR_HIST: snprintf(d, n, "%s", i18n("Tirar do histórico")); break;
     case AC_BLOQUEAR: snprintf(d, n, "%s", i18n("Não mostrar este canal")); break;
-    default: d[0] = 0;
+    default: if (ac >= AC_C_PAUSA && ac < AC_N) snprintf(d, n, "%s", canAcaoRotulo(ac)); else d[0] = 0;
   }
 }
 
@@ -695,7 +735,7 @@ static const char *iconeAcao(int ac) {
     // Tocando, abre as faixas do video; parado, liga e desliga.
     case AC_LEGENDAS: return tocandoNaPagina() ? "aj_captions" : legacytube_bib()->legendas ? "aj_square-check" : "aj_square";
     case AC_BLOQUEAR: return "aj_ban";
-    default: return "aj_trash";
+    default: return ac >= AC_C_PAUSA && ac < AC_N ? canAcaoIcone(ac) : "aj_trash";
   }
 }
 
@@ -739,8 +779,9 @@ static void executarAcao(int ac) {
       proximaCopia = 0;
       snprintf(m, sizeof m, i18n("%s não aparece mais. Desfaça em Ajustes › LegacyTube."), menuItem.canal[0] ? menuItem.canal : i18n("O canal"));
       ilha_avisar("legacytube", ILHA_INFO, "aj_ban", m, 4000u, 0);
+      if (canVista) canBloqueou(&menuItem);
       break; }
-    default: break;
+    default: if (ac >= AC_C_PAUSA && ac < AC_N) canAcao(ac); break;
   }
 }
 
@@ -1304,7 +1345,8 @@ void legacytubeui_evento(const SDL_Event *e) {
     switch (ctxhold_evento(&hold, e, aceita)) {
       case CTXH_CONSUMIDO: return;
       case CTXH_TOQUE:
-        if (pag.aberta) { LtItem *it = itemFocado(); if (it) { LtItem c = *it; tocarItem(&c, 0); } }
+        if (canNaTela()) canOk();
+        else if (pag.aberta) { LtItem *it = itemFocado(); if (it) { LtItem c = *it; tocarItem(&c, 0); } }
         else okConteudo();
         return;
       case CTXH_LONGO: abrirMenu(itemFocado()); return;
@@ -1324,13 +1366,15 @@ void legacytubeui_evento(const SDL_Event *e) {
     if (!e->key.repeat) abrirMenu(itemFocado());
     return;
   }
+  if (canNaTela()) { canEvento(e->key.keysym.sym); return; }
   if (pag.aberta) { eventoPagina(&e->key); return; }
   switch (e->key.keysym.sym) {
     case SDLK_AC_BACK: case SDLK_ESCAPE: case SDLK_BACKSPACE:
       if (abaEmpilhada()) voltarDaPilha();
       else if (aba == ABA_INICIO && consulta[0]) {   // sai da busca: as prateleiras de novo
         consulta[0] = 0; irParaTopo(); cursorTopo = nAbas; proximaCopia = 0; recomecarEntrada();
-      } else sair = 1;
+      } else if (canLigado()) canEntrar();
+      else sair = 1;
       return;
     default: break;
   }
@@ -1363,7 +1407,8 @@ void legacytubeui_evento(const SDL_Event *e) {
       break;
     case SDLK_RETURN: case SDLK_KP_ENTER:
       if (!topoVisivel(cursorTopo, nAbas)) break;
-      if (cursorTopo == nAbas) { if (aba != ABA_INICIO) irAba(ABA_INICIO); abrirBusca(); }
+      if (cursorTopo < nAbas && v[cursorTopo] == ABA_CANAIS) canEntrar();
+      else if (cursorTopo == nAbas) { if (aba != ABA_INICIO) irAba(ABA_INICIO); abrirBusca(); }
       else if (cursorTopo == nAbas + 1) ajustes_pedir_abrir_modulo(3);
       else if (cursorTopo == nAbas + 2) abrirContaModal();
       else if (v[cursorTopo] == ABA_INSCRICOES || v[cursorTopo] == ABA_AO_VIVO || v[cursorTopo] == ABA_MUSICA ||
@@ -1479,7 +1524,7 @@ static void montarDestaque(Secao *t) {
   int carregando = 0;
   LtItem um;
   nomes[LT_K_AO_VIVO] = i18n("Ao vivo"); nomes[LT_K_MUSICA] = i18n("Música em alta");
-  nomes[LT_K_GAMES] = i18n("Jogos"); nomes[LT_K_PODCASTS] = i18n("Podcasts");
+  nomes[LT_K_GAMES] = i18n("Games"); nomes[LT_K_PODCASTS] = i18n("Podcasts");
   nomes[LT_K_FILMES] = i18n("Filmes e séries");
   secaoNova(t, SEC_HEROI, "destaque");
   memset(t->prog, 0, sizeof t->prog);
@@ -1596,7 +1641,7 @@ static void montarPrateleiras(Uint32 agora) {
     static const int ordem[] = { LT_K_MUSICA, LT_K_GAMES, LT_K_PODCASTS, LT_K_FILMES };
     const char *nomes[LT_KIOSKS];
     nomes[LT_K_AO_VIVO] = i18n("Ao vivo"); nomes[LT_K_MUSICA] = i18n("Música em alta");
-    nomes[LT_K_GAMES] = i18n("Jogos"); nomes[LT_K_PODCASTS] = i18n("Podcasts");
+    nomes[LT_K_GAMES] = i18n("Games"); nomes[LT_K_PODCASTS] = i18n("Podcasts");
     nomes[LT_K_FILMES] = i18n("Filmes e séries");
     montarDestaque(&tmp); secaoAcrescentar(&tmp);
     secaoNova(&tmp, SEC_CARTOES, i18n("Continuar assistindo"));
@@ -1774,10 +1819,11 @@ static void seguirVideo(Uint32 agora) {
   if (!player_aberto() && (tocandoNaPagina() || pag.aba == PAB_COMENT)) ltcom_video(pag.it.id);
 }
 
-int legacytubeui_pagina_aberta(void) { return pag.aberta; }
+int legacytubeui_pagina_aberta(void) { return pag.aberta || canNaTela(); }
 int legacytubeui_pagina_do_atual(int aSeguir) {
   const LtItem *a = legacytube_item_atual();
   if (modo != LT_VIDEOS || !a->id[0]) return 0;
+  if (canNaTela()) { menuAberto = 0; canMostrar(); armarCaixa(1); return 1; }   // da tela cheia para o canal
   if (!pag.aberta) { focoRectEm = 0; abrirPagina(a); }
   else if (strcmp(a->id, pag.it.id)) trocarVideoDaPagina(a);
   pag.contaFim = 0; menuAberto = 0; proxCheio = 0; proximaCopia = 0;
@@ -1803,7 +1849,7 @@ static float rolagemDoFoco(float alvo, float folga) {
 
 void legacytubeui_atualizar(float dt, Uint32 agora) {
   agoraQuadro = agora;
-  seguirVideo(agora);
+  if (!canNaTela()) seguirVideo(agora);
   if (teclado_aberto()) teclado_atualizar(dt, agora);
   // SUGESTOES: o texto parado ha 350 ms (2 letras ou mais) pede as do
   // YouTube; as da faixa ficam ate as do texto novo chegarem.
@@ -1833,6 +1879,7 @@ void legacytubeui_atualizar(float dt, Uint32 agora) {
   }
   if (ctxhold_passo(&hold, agora, 1)) { if (abrirMenu(itemFocado())) ctxhold_cancelar(&hold); }
   if (!legacytube_abrindo()) abrindoId[0] = 0;   // ate ele comecar: antes disso, VOLTAR desiste dele
+  if (canNaTela()) { canPasso(dt, agora); return; }
   // REPRODUCAO AUTOMATICA: o video da pagina acabou no fim.
   { char id[24];
     if (legacytube_terminou(id, sizeof id) && pag.aberta && !strcmp(id, pag.it.id) &&
@@ -2196,6 +2243,7 @@ static const char *iconeAba(int a) {
     case ABA_NOTICIAS: return "aj_newspaper";
     case ABA_ESPORTES: return "aj_trophy";
     case ABA_SHORTS: return "aj_smartphone";
+    case ABA_CANAIS: return "aj_tv";
     default: return "aj_bookmark";
   }
 }
@@ -3532,6 +3580,8 @@ static void desenharTopoPagina(void) {
   gfx_escala_sair(ant);
 }
 
+#include "ltcanais_ui.inc"
+
 // --- menu ------------------------------------------------------------------------------------
 // No toque, na escala da pagina do video: com o corpo da TV o texto dele saia com
 // 8 px no celular. Tela baixa (celular deitado) e muitas linhas: duas colunas.
@@ -3660,7 +3710,8 @@ void legacytubeui_desenhar(Uint32 agora) {
   agoraQuadro = agora;
   if (!topoEm) topoEm = agora ? agora : 1u;
   // Sem fundo proprio: o glClear do app (#0D0D0D ou o sopro do tema) e o fundo.
-  if (pag.aberta) desenharPagina();
+  if (canNaTela()) canDesenhar();
+  else if (pag.aberta) desenharPagina();
   else if (!legacytube_disponivel()) {
     TxtLinha t = txt_linha_corta(TXT_HEADLINE, i18n("Disponível no Android por enquanto."), 243, 242, 239, 255, larguraConteudo());
     txt_desenhar_alpha(t, x0Conteudo(), CONT_Y0 + 40.0f, 0.7f);
@@ -3677,11 +3728,12 @@ void legacytubeui_desenhar(Uint32 agora) {
       txt_desenhar_alpha(t, x0Conteudo(), CONT_Y0 + 20.0f, 0.55f);
     }
   } else desenharGrade();
-  if (!pag.aberta || !movel()) desenharTopo(dt);
+  if (canNaTela()) { }
+  else if (!pag.aberta || !movel()) desenharTopo(dt);
   else if (!retrato()) desenharTopoPagina();
   else desenharMarca(x0Conteudo(), NV_CHROME_TOP + NV_CHROME_H * 0.5f, 1);
   // A dica do gesto, discreta no rodape (o menu do item nao e obvio).
-  if (!movel() && !menuAberto && !teclado_aberto() && !pag.aberta && zona == Z_CONTEUDO && itemFocado()) {
+  if (!movel() && !menuAberto && !teclado_aberto() && !pag.aberta && !canNaTela() && zona == Z_CONTEUDO && itemFocado()) {
     TxtLinha d = txt_linha(TXT_CAPTION2, i18n("Segure para opções"), 243, 242, 239, 255);
     txt_desenhar_alpha(d, xDirConteudo() - d.w, NV_TELA_H - 30.0f - d.h, 0.38f);
   }

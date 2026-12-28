@@ -83,6 +83,7 @@ static struct {
   int renovou;             // renovacoes da fonte depois que o video parou (legacytube_regra_parou)
   Uint32 renovouMs, abriuMs;   // a ultima delas; desde quando o video espera a imagem
   double renovouPos;
+  int calado;              // entrou no meio de proposito (legacytube_tocar_ponto): sem "Continuar de"
 } atual = { .oferta = -1, .desfazer = -1, .destaque = -1 };
 
 int legacytube_disponivel(void) {
@@ -470,7 +471,7 @@ static int disparar(Tocar *t) {
   pthread_mutex_lock(&trava);
   if (pend.resolvendo) { pthread_mutex_unlock(&trava); free(t); return 0; }
   pend.resolvendo = 1; pend.pronto = pend.falhou = 0;
-  t->ger = pend.ger; pend.doCelular = t->forcado;
+  t->ger = pend.ger; pend.doCelular = t->forcado == 1;
   pthread_mutex_unlock(&trava);
   if (pthread_create(&f, NULL, fioTocar, t) != 0) {
     free(t);
@@ -504,6 +505,20 @@ void legacytube_tocar_em(const LtItem *it, double pos) {
   if (!t) return;
   t->modo = LT_VIDEOS; t->it = *it; t->doInicio = pos <= 1.0;
   t->forcado = 1; t->forcarPos = pos;
+  pedidoDosAjustes(t);
+  disparar(t);
+}
+
+// OS CANAIS (ltcanais.h): o programa no ponto em que ele esta agora. Pedido da propria tela, como
+// legacytube_tocar_de (sai dela, nao abre; pode ser cancelado), sem o aviso "Continuar de".
+void legacytube_tocar_ponto(const LtItem *it, double pos) {
+  Tocar *t;
+  if (!it || !it->id[0] || !legacytube_disponivel()) return;
+  if (legacytube_resolvendo()) return;
+  t = calloc(1, sizeof *t);
+  if (!t) return;
+  t->modo = LT_VIDEOS; t->it = *it; t->doInicio = pos <= 1.0;
+  t->forcado = 2; t->forcarPos = pos;
   pedidoDosAjustes(t);
   disparar(t);
 }
@@ -863,7 +878,7 @@ void legacytube_passo(int naTela) {
       fflush(stdout);
     } else printf("[legacytube] troca chegou com o player fechado: descartada\n");
   }
-  if (abrir && !naTela && !pend.forcado) {
+  if (abrir && !naTela && pend.forcado != 1) {
     printf("[legacytube] video resolvido depois de sair da tela: descartado\n");
     abrir = 0;
   }
@@ -920,7 +935,8 @@ void legacytube_passo(int naTela) {
       atual.retomar = !pend.doInicio && pend.modo != LT_MUSICA && !pend.it.vivo && h ? ltbib_retomada(h->pos, h->dur) : 0.0;
       // Enviar para a TV: o ponto que veio do celular (0 = do comeco).
       if (pend.forcado) atual.retomar = !pend.it.vivo && pend.forcarPos > 1.0 ? pend.forcarPos : 0.0;
-      doCelular = pend.forcado;
+      doCelular = pend.forcado == 1;
+      atual.calado = pend.forcado == 2;
       pend.forcado = 0;
       atual.ultPos = atual.retomar; atual.ultDur = (double)pend.it.duracao;
       snprintf(atual.url, sizeof atual.url, "%s", pend.url);
@@ -975,7 +991,7 @@ void legacytube_passo(int naTela) {
           video_buscar(atual.retomar);
           tempoTxt(atual.retomar, t, sizeof t);
           snprintf(m, sizeof m, i18n("Continuar de %s"), t);
-          ilha_avisar("legacytube", ILHA_INFO, "aj_video", m, 2500u, 0);
+          if (!atual.calado) ilha_avisar("legacytube", ILHA_INFO, "aj_video", m, 2500u, 0);
           pos = atual.retomar;
         }
       } else if (!atual.retomou) atual.retomou = 1;

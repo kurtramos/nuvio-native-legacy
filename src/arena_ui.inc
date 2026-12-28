@@ -187,6 +187,13 @@ static float arTopoY(void) {
 }
 static int acVisiveis(void);   // live rows on a touch screen
 static int arEmpilhado(void) { return estreita() || celular(); }
+// O visual Estadio (arena_estadio.inc).
+static int  esLigado(void);
+static int  esPagina(void);
+static int  esTecla(SDL_Keycode k, int ok);
+static int  esLadrilhosN(const int *itens, int n);
+static int  esAndar(SDL_Keycode k, int n);
+static void esOrdenar(int *itens, int n);
 // Onde a fileira [y0, y0 + h) do cabecalho para, para nao passar por baixo da
 // ilha (relogio, aviso, o que toca em segundo plano). `lim` = o fim sem ilha.
 static float arLimIlha(float y0, float h, float lim) {
@@ -642,6 +649,7 @@ static int arListaItens(int *itens, int max) {
         !arContem(arJogos[i].liga, arBuscaN)) continue;
     itens[n++] = i;
   }
+  if (arAba == AR_ABA_VIVO && esLigado()) esOrdenar(itens, n);
   return n;
 }
 
@@ -665,7 +673,7 @@ static void arPtHeroBtn(int i, int b) {
     if (destaque >= 0) abrirJogo(lista[destaque].id);
     return;
   }
-  if (celular() && (i = acBotaoAcao(i)) > 3) { acAcaoHero(i); return; }
+  if ((celular() || esPagina()) && (i = acBotaoAcao(i)) > 3) { acAcaoHero(i); return; }
   if (i == 0) {
     if (arHeroCanal.valido) arPedirCanal(&arHeroCanal);
     else arAssistirDe(arHeroAddonId, &arJogos[arHeroIdx]);
@@ -1123,6 +1131,7 @@ static int arTecla(SDL_Keycode k) {
     return 1;
   }
 
+  if (esPagina()) return esTecla(k, ok);
   if (arAba == AR_ABA_MINHA) {
     int vivoIdx[8], nVivo = arColetarAoVivo(vivoIdx, AR_VIVO_N);
     int proxIdx[8], nProx = arColetarProximos(proxIdx, AR_PROX_N);
@@ -1206,7 +1215,7 @@ static int arTecla(SDL_Keycode k) {
   // Abas de grade/lista: Ao vivo (2 col), Agenda (2 col), Ligas (3 col), PH Sports, Classificacao.
   if (arAba == AR_ABA_VIVO || arAba == AR_ABA_AGENDA) {
     int itens[AR_MAX_JOGOS], nIt = arListaItens(itens, AR_MAX_JOGOS);
-    int cols = arEmpilhado() ? 1 : 2;
+    int cols = arEmpilhado() ? 1 : 2, nLad = arAba == AR_ABA_VIVO ? esLadrilhosN(itens, nIt) : 0;   // nLad = os cartoes grandes do Estadio
     if (arZona == AR_ZONA_CHIPS) {
       int lids[32], cnts[32], nC = arMontarChipsLigas(lids, cnts, 31);
       int temTodasBtn = !ajustes_arena_todas_ligas();
@@ -1229,6 +1238,12 @@ static int arTecla(SDL_Keycode k) {
       else if (ok) arTrocarAba(arFocoVazio ? AR_ABA_AGENDA : AR_ABA_ADDONS);
       return 1;
     }
+    // Estadio: dos cartoes grandes de cima, a seta vai ao cartao mais perto.
+    if (arAba == AR_ABA_VIVO && arFocoLista < nLad + cols && arFocoLivePhPill < 0 && nLad && !ok &&
+        (arFocoLista < nLad || k == SDLK_UP)) {
+      if (!esAndar(k, nIt)) { if (k == SDLK_UP) arZona = AR_ZONA_CHIPS; else if (k == SDLK_LEFT) sair = 1; }
+      return 1;
+    }
     // Cartao PH ao vivo: D-pad entra nas pilulas de acao (Assistir / YouTube / Facebook).
     {
       int pOpts[3], nP = (arAba == AR_ABA_VIVO && nIt > 0) ? arPhLiveCardOpcoes(&arJogos[itens[arFocoLista]], pOpts, 3) : 0;
@@ -1237,10 +1252,10 @@ static int arTecla(SDL_Keycode k) {
       if (arFocoLivePhPill >= 0) {
         if (k == SDLK_LEFT) {
           if (arFocoLivePhPill > 0) arFocoLivePhPill--;
-          else { arFocoLivePhPill = -1; if (cols > 1 && (arFocoLista % cols) > 0) arFocoLista--; else sair = 1; }
+          else { arFocoLivePhPill = -1; if (cols > 1 && ((arFocoLista - nLad) % cols) > 0) arFocoLista--; else sair = 1; }
         } else if (k == SDLK_RIGHT) {
           if (arFocoLivePhPill + 1 < nP) arFocoLivePhPill++;
-          else if (cols > 1 && (arFocoLista % cols) + 1 < cols && arFocoLista + 1 < nIt) { arFocoLivePhPill = -1; arFocoLista++; }
+          else if (cols > 1 && ((arFocoLista - nLad) % cols) + 1 < cols && arFocoLista + 1 < nIt) { arFocoLivePhPill = -1; arFocoLista++; }
         } else if (k == SDLK_UP) {
           arFocoLivePhPill = -1;
         } else if (k == SDLK_DOWN) {
@@ -1259,11 +1274,11 @@ static int arTecla(SDL_Keycode k) {
       if (arFocoLista + cols < nIt) arFocoLista += cols;
       else if (arFocoLista + 1 < nIt) arFocoLista = nIt - 1;
     } else if (k == SDLK_LEFT) {
-      if (cols > 1 && (arFocoLista % cols) > 0) arFocoLista--;
+      if (cols > 1 && ((arFocoLista - nLad) % cols) > 0) arFocoLista--;
       else if (arAba == AR_ABA_AGENDA && arDia > 0) arTrocarDia(arDia - 1);
       else sair = 1;
     } else if (k == SDLK_RIGHT) {
-      if (cols > 1 && (arFocoLista % cols) + 1 < cols && arFocoLista + 1 < nIt) arFocoLista++;
+      if (cols > 1 && ((arFocoLista - nLad) % cols) + 1 < cols && arFocoLista + 1 < nIt) arFocoLista++;
       else if (arAba == AR_ABA_AGENDA && arDia < 2) arTrocarDia(arDia + 1);
     } else if (ok && arFocoLista < nIt) {
       arAtJogo(arFocoLista, itens[arFocoLista]);
@@ -1462,6 +1477,8 @@ static void arPilulas(int k, float x, float y, float lim, int n, const char *con
 }
 
 #include "arena_celular.inc"
+#include "arcena.h"
+#include "arena_estadio.inc"
 
 static void arDesenharCabecalho(Uint32 agora) {
   if (celular()) { acCabecalho(agora); goto addons; }
@@ -2256,24 +2273,30 @@ static void arDesenharListaJogos(float topoY, Uint32 agora) {
     int cols = arEmpilhado() ? 1 : 2;
     float gap = 18.0f, cw = (wTot - gap * (cols - 1)) / (float)cols;
     float ch = arEmpilhado() ? 156.0f : 178.0f, passo = ch + gap, vistaFim = NV_TELA_H - 16.0f;
-    int linhasTot = (nIt + cols - 1) / cols;
+    int nT = arAba == AR_ABA_VIVO ? esLadrilhosN(itens, nIt) : 0, linhasTot = (nIt - nT + cols - 1) / cols;
+    float yT = y;   // o Estadio: os jogos mais disputados em cartoes grandes, a lista de sempre embaixo
+    if (nT) y += esLadrilhosH(nT, wTot, nIt > nT);
     if (arFocoLista >= nIt) arFocoLista = nIt > 0 ? nIt - 1 : 0;
     if (arZona == AR_ZONA_LISTA && nIt > 0) {
-      int rF = arFocoLista / cols;
-      arRolagem(&arRolarY, arLivreY, y + rF * passo, y + rF * passo + ch, y, vistaFim, y + linhasTot * passo + 16.0f);
+      int rF = (arFocoLista - nT) / cols;
+      GfxRect rt = { 0 };
+      if (arFocoLista < nT) rt = esLadrilhoRet(arFocoLista, nT, x0, yT, wTot);
+      arRolagem(&arRolarY, arLivreY, arFocoLista < nT ? (arFocoLista ? rt.y : yT) : y + rF * passo, arFocoLista < nT ? rt.y + rt.h + 8.0f : y + rF * passo + ch, yT, vistaFim, y + linhasTot * passo + 16.0f);
     } else {
-      arRolagem(&arRolarY, 1, 0.0f, 0.0f, y, vistaFim, y + linhasTot * passo + 16.0f);
+      arRolagem(&arRolarY, 1, 0.0f, 0.0f, yT, vistaFim, y + linhasTot * passo + 16.0f);
     }
-    gfx_recorte(clip.x, y, clip.w, NV_TELA_H - y);
-    for (i = 0; i < nIt; i++) {
+    gfx_recorte(clip.x, yT, clip.w, NV_TELA_H - yT);
+    if (nT) esLadrilhos(itens, nT, x0, yT, wTot, nIt > nT, clip, agora);
+    for (i = nT; i < nIt; i++) {
       const ArJogo *g = &arJogos[itens[i]];
-      int col = i % cols, lin = i / cols;
+      int col = (i - nT) % cols, lin = (i - nT) / cols;
       GfxRect r = { x0 + col * (cw + gap), y + lin * passo - arRolarY, cw, ch };
       int foco = (arZona == AR_ZONA_LISTA && arFocoLista == i);
+      if (nT && i < AR_MAX_JOGOS) esLR[i] = r;
       int vivo = (g->estado == AR_ST_VIVO), fim = (g->estado == AR_ST_FIM);
       char qdo[40], pc[20] = "", pf[20] = "", em[64] = "";
       float cr1, cg1, cb1, cr2, cg2, cb2;
-      if (r.y + r.h < y || r.y > NV_TELA_H) continue;
+      if (r.y + r.h < yT || r.y > NV_TELA_H) continue;
       arCorTime(g->casaCor, g->casa, &cr1, &cg1, &cb1);
       arCorTime(g->foraCor, g->fora, &cr2, &cg2, &cb2);
       gfx_cor(r, 20.0f / r.h, 0.058f, 0.072f, 0.108f, foco ? 0.96f : 0.88f);
@@ -2949,8 +2972,10 @@ static void arDesenharTela(Uint32 agora) {
   if (arAba != AR_ABA_MINHA) arFxH[AR_FX_SEGS] = arFxH[AR_FX_DEST] = 0.0f;
   if (arAba != AR_ABA_VIVO && arAba != AR_ABA_AGENDA && arAba != AR_ABA_PH) arFxH[AR_FX_CHIPS] = 0.0f;
   if (arModal != AR_MOD_TIMES) arFxH[AR_FX_TIMES] = 0.0f;
+  if (esPagina()) esFundo(agora, topoY);   // o lugar do jogo, atras do cabecalho
   arDesenharCabecalho(agora);
-  if (arAba == AR_ABA_MINHA && celular()) acMinha(agora, topoY);
+  if (esPagina()) esMinha(agora);
+  else if (arAba == AR_ABA_MINHA && celular()) acMinha(agora, topoY);
   else if (arAba == AR_ABA_MINHA) arDesenharMinhaArena(agora, topoY);
   else if (arAba == AR_ABA_VIVO || arAba == AR_ABA_AGENDA) arDesenharListaJogos(topoY, agora);
   else if (arAba == AR_ABA_LIGAS) arDesenharLigas(topoY);

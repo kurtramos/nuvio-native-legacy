@@ -188,6 +188,7 @@ int ar_parse_summary(const char *json, const char *eventoId, ArResumo *out);
 #define AR_P_PERIODOS  10
 #define AR_P_SERIE     4
 #define AR_P_CLASSIF   12
+#define AR_P_TIROS     260   // arremessos com o lugar (NBA ~180 por jogo)
 
 typedef struct {
   char rel[12];            // "8:40", "90'+3'"
@@ -198,6 +199,21 @@ typedef struct {
   int  marca;              // 1 = lance de pontos/gol
   int  placarCasa, placarFora;   // -1 = nao veio
 } ArJogada;
+
+// Um arremesso (basquete) ou chute (hoquei) com o lugar, ja na quadra da tela: pes a
+// partir do centro x 10, x -470..470 no comprimento, z -250..250 na largura. A casa
+// ataca sempre a ESQUERDA e o visitante a direita, seja qual for o periodo.
+typedef struct {
+  short x, z;
+  unsigned char lado;      // 1 casa, 2 fora
+  unsigned char feito;     // 1 = cesta/gol
+  unsigned char pontos;    // tentados (2, 3; 1 no hoquei)
+  unsigned char periodo;
+  short ordem;             // 0..1000: onde o lance cai no jogo inteiro (a onda da chance)
+  short placarCasa, placarFora;
+  char  rel[8];
+  char  texto[96];
+} ArTiro;
 
 typedef struct {
   char nome[32], pos[6], camisa[4];
@@ -252,6 +268,8 @@ typedef struct {
   char   estNome[AR_P_ESTAT][32], estCasa[AR_P_ESTAT][16], estFora[AR_P_ESTAT][16];
   int    nJog, jogTotal;   // jogTotal = quantos vieram (guardados os ultimos nJog)
   ArJogada jog[AR_P_JOGADAS];      // do mais antigo ao mais novo
+  int    nTiro, tiroGelo;          // tiroGelo = 1: rinque de hoquei
+  ArTiro tiro[AR_P_TIROS];         // do mais antigo ao mais novo (os ultimos)
   int    nWp;
   unsigned char wp[AR_P_WP];       // chance da CASA, 0..100, amostrada
   unsigned char wpPer[AR_P_WP];    // periodo de cada amostra (0 = nao se sabe)

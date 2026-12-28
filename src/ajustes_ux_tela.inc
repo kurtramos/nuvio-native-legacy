@@ -94,7 +94,7 @@ static const Item TELA[] = {
     // volume (som.h); depois o SponsorBlock e o DeArrow (ltfiltro.h) e os
     // filtros e as abas do feed. Tambem no hub Legacy+.
     ROT("LegacyTube"),
-      OPC(AJ_LT_QUALIDADE), OPC(AJ_LT_FORMATO), OPC(AJ_LT_FRACO), OPC(AJ_LT_AUTOPLAY),
+      OPC(AJ_LT_DESIGN), OPC(AJ_LT_QUALIDADE), OPC(AJ_LT_FORMATO), OPC(AJ_LT_FRACO), OPC(AJ_LT_AUTOPLAY),
       OPC(AJ_LT_VELOCIDADE), OPC(AJ_LT_LEGENDAS), OPC(AJ_LT_AUDIO), OPC(AJ_LT_DISLIKE), OPC(AJ_LT_REFORCO),
       OPC(AJ_SAIR_LT),
     ROT("LegacyTube: pular e limpar"),
@@ -253,7 +253,7 @@ static const Item TELA[] = {
     // Nuvio Legacy+ step 5: Legacy Arena (arena.h). A sub-aba Legacy Arena do hub
     // Legacy+ mostra as mesmas linhas.
     ROT("Legacy Arena"),
-      OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
+      OPC(AJ_ARENA_DESIGN), OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
       OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES), OPC(AJ_ARENA_ALERTAS),
       OPC(AJ_ARENA_TODAS_LIGAS), OPC(AJ_ARENA_APISPORTS),
     MAIS(),
@@ -434,7 +434,7 @@ static const Item TELA[] = {
     // pular e limpar, feed e abas (com o pais no fim, como no mockup).
     ROT("LegacyTube"), OPC(AJ_SEEK_PASSO), OPC(AJ_SEEK_ACELERAR), OPC(AJ_LT_REFORCO),
       // step 3: o player do LegacyTube (Reproducao do mockup)
-      OPC(AJ_LT_QUALIDADE), OPC(AJ_LT_FORMATO), OPC(AJ_LT_FRACO), OPC(AJ_LT_AUTOPLAY),
+      OPC(AJ_LT_DESIGN), OPC(AJ_LT_QUALIDADE), OPC(AJ_LT_FORMATO), OPC(AJ_LT_FRACO), OPC(AJ_LT_AUTOPLAY),
       OPC(AJ_LT_VELOCIDADE), OPC(AJ_LT_LEGENDAS), OPC(AJ_LT_AUDIO), OPC(AJ_LT_DISLIKE), OPC(AJ_SAIR_LT),
     ROTH("Pular e limpar"),
       OPC(AJ_LT_SB_CATS), OPC(AJ_LT_SB_PERGUNTAR), OPC(AJ_LT_DEARROW_TIT), OPC(AJ_LT_DEARROW_CAPA),
@@ -459,7 +459,7 @@ static const Item TELA[] = {
 #endif
     // Step 5: as linhas de verdade da Legacy Arena (AJ_ARENA_BREVE fica no enum, fora da lista).
     ROT("Legacy Arena"),
-      OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
+      OPC(AJ_ARENA_DESIGN), OPC(AJ_ARENA_ESCONDER_PLACAR), OPC(AJ_ARENA_LEMBRETE_SINTONIA),
       OPC(AJ_ARENA_TIMES), OPC(AJ_ARENA_LIGAS), OPC(AJ_ARENA_LEMBRETES), OPC(AJ_ARENA_ALERTAS),
       OPC(AJ_ARENA_TODAS_LIGAS), OPC(AJ_ARENA_APISPORTS),
     ROT("Tela inicial"), OPC(AJ_ROTAS),

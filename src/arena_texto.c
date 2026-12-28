@@ -974,6 +974,69 @@ static void pJogadas(const char *json, const char *fim, ArPartida *o, unsigned c
   }
 }
 
+// ARREMESSOS COM O LUGAR (visual Estadio, 29/12/2026). Conferido em jogos reais:
+// NBA e universitario: `coordinate` e relativa a cesta ATACADA: x 0..50 de lado a
+// lado (25 = meio), y em pes da cesta para fora; sem lugar vem um numero enorme.
+// NHL: o rinque inteiro, x -99..99 e y -42..42, e os times trocam de lado a cada
+// periodo: o lado que cada um ataca sai da soma dos chutes dele naquele periodo.
+static void pTiros(const char *json, const char *fim, ArPartida *o) {
+  const char *af, *a = pObj(json, fim, "plays", &af), *e;
+  int total = 0, i = 0, n = 0, soma[2][8] = { { 0 } }, gelo = -1;
+  if (!a) return;
+  for (e = pPrim(a, af); e && e < af; e = js_prox(pFimEl(e))) total++;
+  for (e = pPrim(a, af); e && e < af; i++) {
+    const char *ef = pFimEl(e), *cf, *c;
+    char id[16] = "", tipo[32] = "";
+    ArTiro T;
+    double cx, cy, X, Z;
+    int per = 0, pts, val, lado;
+    if (!pBool(e, ef, "shootingPlay") || !(c = pObj(e, ef, "coordinate", &cf))) { e = js_prox(ef); continue; }
+    cx = pNum(c, cf, "x", -9999); cy = pNum(c, cf, "y", -9999);
+    pTxt2(e, ef, "team", "id", id, sizeof id);
+    pTxt2(e, ef, "type", "text", tipo, sizeof tipo);
+    lado = pLado(o, id);
+    { const char *pf, *p = pObj(e, ef, "period", &pf); if (p) per = (int)pNum(p, pf, "number", 0); }
+    memset(&T, 0, sizeof T);
+    pTxt(e, ef, "text", T.texto, sizeof T.texto);
+    pTxt2(e, ef, "clock", "displayValue", T.rel, sizeof T.rel);
+    val = (int)pNum(e, ef, "scoreValue", 0);
+    pts = (int)pNum(e, ef, "pointsAttempted", 0);
+    T.feito = (unsigned char)pBool(e, ef, "scoringPlay");
+    e = js_prox(ef);
+    if (lado < 0 || cx < -120 || cx > 120 || cy < -120 || cy > 120) continue;
+    { int g = !strcmp(tipo, "Shot") || !strcmp(tipo, "Goal") || !strcmp(tipo, "Missed");
+      // Hockey marks every play as a shot (hits, face-offs): only the real ones.
+      if (gelo < 0) gelo = cx < 0 || !strcmp(tipo, "Face Off") || !strcmp(tipo, "Hit") || !strcmp(tipo, "Blocked") || g;
+      if (gelo && !g) continue; }
+    if (!gelo && (pts == 1 || (T.feito && val == 1) || strstr(T.texto, "ree throw") || strstr(T.texto, "ree Throw"))) continue;
+    if (gelo) { X = cx * 0.47; Z = cy * 50.0 / 85.0; if (per >= 0 && per < 8) soma[lado][per] += cx > 0 ? 1 : -1; }
+    else {
+      if (cy < -6 || cy > 90) continue;
+      X = -41.8 + cy; Z = cx - 25.0;
+      if (lado == 1) { X = -X; Z = -Z; }
+      if (pts < 2) pts = strstr(T.texto, "three point") || val == 3 ? 3 : 2;
+    }
+    if (X < -47) X = -47;
+    if (X > 47) X = 47;
+    if (Z < -25) Z = -25;
+    if (Z > 25) Z = 25;
+    T.x = (short)(X * 10); T.z = (short)(Z * 10);
+    T.lado = (unsigned char)(lado + 1); T.pontos = (unsigned char)(gelo ? 1 : pts); T.periodo = (unsigned char)(per > 0 && per < 100 ? per : 0);
+    T.ordem = (short)(total > 1 ? (long)i * 1000 / (total - 1) : 0);
+    T.placarCasa = T.placarFora = -1;
+    if (n == AR_P_TIROS) { memmove(o->tiro, o->tiro + 1, sizeof o->tiro - sizeof *o->tiro); n--; }
+    o->tiro[n++] = T;
+  }
+  if (gelo == 1)   // each team to its own side of the screen
+    for (int k = 0; k < n; k++) {
+      ArTiro *T = &o->tiro[k];
+      int s = T->periodo < 8 ? soma[T->lado - 1][T->periodo] : 0, r = soma[2 - T->lado][T->periodo < 8 ? T->periodo : 0];
+      int dir = s - r;   // > 0: this team attacks the right side in this period
+      if ((T->lado == 1 && dir > 0) || (T->lado == 2 && dir < 0)) { T->x = (short)-T->x; T->z = (short)-T->z; }
+    }
+  o->nTiro = n; o->tiroGelo = gelo == 1;
+}
+
 static void pChance(const char *json, const char *fim, ArPartida *o, const unsigned char *perTodos, int nTodos) {
   const char *af, *a = pObj(json, fim, "winprobability", &af), *e;
   int n = 0, i = 0, k = 0;
@@ -1252,6 +1315,7 @@ int ar_parse_partida(const char *json, const char *eventoId, ArPartida *o) {
   pBox(json, fim, o);
   pJogadas(json, fim, o, perTodos, (int)sizeof perTodos, &nTodos);
   pChance(json, fim, o, perTodos, nTodos);
+  pTiros(json, fim, o);
   pLideres(json, fim, o);
   pInfo(json, fim, o);
   pSerie(json, fim, o);

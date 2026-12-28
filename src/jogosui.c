@@ -175,7 +175,7 @@ static Uint32  autoDesde;
 // CENTRAL DA PARTIDA (arena_central.inc): o jogo da ESPN do painel, o summary
 // copiado, a aba e o foco. coluna -2 = abas, 2 = conteudo da aba, -3 = botoes
 // do cartao "Pronto para assistir" na coluna da esquerda.
-enum { MC_LINKS = 0, MC_LANCES, MC_BOX, MC_TIMES, MC_INFO, MC_VIDEOS, MC_N };
+enum { MC_LINKS = 0, MC_LANCES, MC_BOX, MC_TIMES, MC_INFO, MC_VIDEOS, MC_QUADRA, MC_N };
 static int       mcTem, mcCarreg, mcAba, mcFoco, mcFiltro, mcLadoBox, mcNoChip = 1, mcFocoChip, mcFocoVid, mcFocoPronto;
 static unsigned  mcVer;
 static float     mcRolar;
@@ -197,6 +197,9 @@ static void  mcAbasDesenhar(float x, float y, float w, GfxRect clip);
 static void  mcConteudo(GfxRect a, GfxRect clip);
 static int   mcColuna(float x, float w, float a, float dy);
 static int   mcTecla(SDL_Keycode k);
+static int   qdTelaCheia(void);   // arena_quadra.inc
+static int   qdCompacto(void);
+static float qdCabecalho(float x, float y, float w, GfxRect clip);
 static int   mcDireitaLivre(void);
 static void  mcCopiar(void);
 static void  mcDefinir(const ArJogo *j, int aba);
@@ -246,7 +249,8 @@ void jogosui_abrir_partida(int ligaIdx, const char *eventoId) {
   arPartidaLiga = ligaIdx; arPartidaEm = SDL_GetTicks();
   snprintf(arPartidaId, sizeof arPartidaId, "%s", eventoId ? eventoId : "");
 }
-void jogosui_fechar(void) { arena_fechar(); }
+void arcena_soltar(void);   // arcena.h: as fotos do Estadio
+void jogosui_fechar(void) { arena_fechar(); arcena_soltar(); }
 // A volta dos Ajustes abertos pela engrenagem desta aba: a aba volta como estava
 // (aba, foco, rolagem), sem o recomeco de _abrir (app.c, voltarDosAjustes).
 void jogosui_retomar(void) { sair = pediuRelogio = 0; arena_abrir(); }
@@ -988,8 +992,9 @@ static PainelL painelLayout(void) {
   L.lado = !folha();
   if (L.lado) {
     float pw = limita(W * 0.47f, 640.0f, 900.0f);
+    if (qdTelaCheia()) pw = W - xConteudo() + 36.0f;   // a quadra pede a largura toda
     // Sem 360 px para a coluna do jogo, o cabecalho vai para dentro do painel.
-    if (W - pw - xConteudo() - 48.0f < 360.0f) L.lado = 0;
+    if (!qdTelaCheia() && W - pw - xConteudo() - 48.0f < 360.0f) L.lado = 0;
     else {
       L.p = (GfxRect){ W - pw * e, 0.0f, pw, H };
       if (poucoEfeito()) L.p.x = W - pw;   // GPU fraca: so esmaece
@@ -1845,7 +1850,7 @@ static void desenharJogo(void) {
     gfx_cor(tela, 0.0f, 0.035f, 0.047f, 0.070f, 0.88f * e);
   } else gfx_cor(tela, 0.0f, 0.035f, 0.047f, 0.070f, 1.0f);
   // O jogo a esquerda (TV larga): sobe e aparece com o painel.
-  if (P.lado) colunaJogo(j, xConteudo(), P.p.x - xConteudo() - 56.0f, e, (1.0f - e) * 20.0f);
+  if (P.lado && !qdTelaCheia()) colunaJogo(j, xConteudo(), P.p.x - xConteudo() - 56.0f, e, (1.0f - e) * 20.0f);
   // O painel: superficie fosca escura com borda fina de vidro.
   { GfxRect r = P.p;
     if (P.lado) { r.y -= 40.0f; r.h += 80.0f; r.w += 40.0f; } else r.h += 40.0f;
@@ -1857,10 +1862,12 @@ static void desenharJogo(void) {
   { float pad = P.lado ? 36.0f : 40.0f, x = P.p.x + pad, w = P.p.w - 2.0f * pad, y = P.p.y + (P.lado ? 30.0f : 24.0f);
     char t[64];
     GfxRect clipP = P.p;
-    if (!P.lado || W - P.p.w - xConteudo() < 360.0f) { cabecalhoFolha(j, x, y, w, !fechando, clipP); y += cabecalhoFolhaH(); }
+    float recuo = 0.0f;   // a quadra (arena_quadra.inc) troca o cabecalho grande por um de uma linha
+    if (qdCompacto()) recuo = qdCabecalho(x, y, w, clipP);
+    else if (!P.lado || W - P.p.w - xConteudo() < 360.0f) { cabecalhoFolha(j, x, y, w, !fechando, clipP); y += cabecalhoFolhaH(); }
     // CENTRAL DA PARTIDA: as abas; fora de Links, o conteudo da aba no lugar da lista.
     if (mcTemAbas()) {
-      mcAbasDesenhar(x, y, limCabecalho(y, chipH(), x + w) - x, clipP);
+      mcAbasDesenhar(x + recuo, y, limCabecalho(y, chipH(), x + w * (recuo > 0.0f || qdCompacto() ? 0.60f : 1.0f)) - x - recuo, clipP);
       y += mcAbasH();
       if (mcAbaValida() != MC_LINKS) {
         mcConteudo((GfxRect){ x, y, w, P.p.y + P.p.h - 24.0f - y }, clipP);
@@ -2056,6 +2063,7 @@ static void desenharJogo(void) {
 // --- Legacy Arena (step 5) -----------------------------------------------------
 #include "arena_ui.inc"
 #include "arena_central.inc"
+#include "arena_quadra.inc"
 
 int jogosui_pediu_canal(ArCanal *out) {
   if (!arTemPedidoCanal) return 0;
@@ -2132,7 +2140,8 @@ static int toqueRolar(const PonteiroRolagem *e) { int r; TXT_INI(); r = toqueRol
 static void desenhar_(Uint32 agora) {
   float og = gfx_opacidade_grupo;
   agoraQ = agora;
-  ajustes_ui_fundo();
+  arcena_passo();
+  if (modo == MODO_JOGO || !esPagina() || og < 0.999f) ajustes_ui_fundo();   // o Estadio cobre a tela inteira
   ponteiro_rolagem(toqueRolar);
   if (modo == MODO_JOGO) {
     float e = reduz() ? (painelT > 0.5f ? 1.0f : 0.0f) : anim_saida(painelT);
@@ -2202,6 +2211,7 @@ void jogosui_atualizar(float dt, Uint32 agora) {
   if (teclado_aberto() && !castui_teclado()) teclado_atualizar(dt, agora);
   atualizar_(dt, agora);
   arAtualizarDados(agora);
+  esDados(agora);
   TXT_FIM();
 }
 void jogosui_desenhar(Uint32 agora) {

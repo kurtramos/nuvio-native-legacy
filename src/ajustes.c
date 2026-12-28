@@ -1268,6 +1268,9 @@ typedef enum {
   AJ_LM_VERSAO, AJ_LM_CLIPE_QUAL, AJ_LM_CLIPE_SAIR, AJ_LM_CLIPE_WIFI,
   AJ_LM_GIRO,                      // how fast the record turns: action, opens the page (lmaddontela.h). Append-only.
   AJ_LM_CAPA_VIVA,                 // the cover that moves: action, opens the page (lmaddontela.h). Append-only.
+  // The look of Legacy Arena (0 Classic, 1 Stadium) and of LegacyTube (0 Classic, 1 Channels). A new
+  // look goes at the END of its list: the index is what is saved. Local, per profile, append-only.
+  AJ_ARENA_DESIGN, AJ_LT_DESIGN,
   AJ_N
 } OpcaoId;
 // As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
@@ -2102,6 +2105,8 @@ static const char *V_PREVIA_PROV[] = { "Seekr.tv", "OpenSeek (servidor próprio)
 #define NV_PREVIA_N 2
 #endif
 static const char *V_MANTER_PRAZO[] = { "2 min", "5 min", "10 min", "30 min", "Sem limite" };
+static const char *V_ARENA_DESIGN[] = { "V1 · Clássico", "V2 · Estádio" };
+static const char *V_LT_DESIGN[] = { "V1 · Clássico", "V3 · Canais" };
 static const char *V_LM_DESIGN[] = { "V1 · Clássico", "V2 · Studio", "V3 · Novo visual" };
 static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster", "Fita", "Hardware" };
 static const char *V_LM_MAQUINA[] = { "Toca-fitas", "Gravador de rolo", "Toca-discos", "Rádio portátil" };
@@ -2890,6 +2895,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Vídeo da música só no Wi-Fi", V_LIGA, 2),             // local: lmClipeWifiLocal
   ACAO("Velocidade do disco"),                               // -lmGiro: opens the page (lmaddontela.h)
   ACAO("Capa que se move"),                                  // -lmCapaViva: opens the page (lmaddontela.h)
+  ESC("Visual da Legacy Arena", V_ARENA_DESIGN, 2),          // local: arenaDesignLocal
+  ESC("Visual do LegacyTube", V_LT_DESIGN, 2),               // local: ltDesignLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3456,6 +3463,7 @@ static const char *CHAVE[] = {
   "lmVersaoLocal", "lmClipeQualLocal", "lmClipeSairLocal", "lmClipeWifiLocal",
   "-lmGiro",
   "-lmCapaViva",
+  "arenaDesignLocal", "ltDesignLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -5657,6 +5665,9 @@ int  ajustes_arena_todas_ligas(void) { return valor[AJ_ARENA_TODAS_LIGAS] == 0; 
 void ajustes_arena_todas_ligas_alternar(void) {
   ajLtDefinir(AJ_ARENA_TODAS_LIGAS, valor[AJ_ARENA_TODAS_LIGAS] == 0 ? 1 : 0);
 }
+int  ajustes_arena_design(void) { return ajFaixa(AJ_ARENA_DESIGN, 2); }   // 0 Classic, 1 Stadium
+void ajustes_arena_design_definir(int v) { ajLtDefinir(AJ_ARENA_DESIGN, v == 1); }
+int  ajustes_lt_design(void) { return ajFaixa(AJ_LT_DESIGN, 2); }         // 0 Classic, 1 Channels
 int  ajustes_lm_design(void) { return ajFaixa(AJ_LM_DESIGN, 3); }
 int  ajustes_lm_skin(void) { return ajFaixa(AJ_LM_SKIN, 5); }
 void ajustes_lm_definir_skin(int v) {
@@ -9530,6 +9541,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_VERSAO: case AJ_LM_CLIPE_QUAL: case AJ_LM_CLIPE_SAIR: case AJ_LM_CLIPE_WIFI:
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
     case AJ_LM_ADDONS: case AJ_LM_GIRO: case AJ_LM_CAPA_VIVA: /* a LegacyMusic e so do Android */
+    case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: /* os visuais do Legacy+ */
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
     case AJ_BOTOES: case AJ_BAIXO_DEPOIS: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: /* o controle e o player do Legacy+ */
@@ -10385,7 +10397,7 @@ static int foraDestaPlataforma(int op) {
 #endif
 #ifndef NV_ANDROID
   if (op == AJ_MINI_QUALIDADE || op == AJ_MINI_DECODER) return 1;
-  if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA) return 1;
+  if (op == AJ_LT_PAIS || op == AJ_LM_PAIS || op == AJ_YT_CONTA || op == AJ_LT_DESIGN) return 1;
   if (AJ_SOM(op)) return 1;
   if (op >= AJ_LT_SB_CATS && op <= AJ_LT_ABAS) return 1;
   if (op >= AJ_LT_QUALIDADE && op <= AJ_LT_DISLIKE) return 1;
@@ -12113,6 +12125,8 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_ARENA_LIGAS: return "As ligas exibidas nos placares ao vivo, agenda e classificação da Legacy Arena.";
     case AJ_ARENA_LEMBRETES: return "Os jogos agendados com lembrete ativo na Legacy Arena. OK num deles tira da lista.";
     case AJ_ARENA_ALERTAS: return "Mostra avisos discretos de gols, placares e início de jogos enquanto você navega ou assiste. Respeita o modo Esconder placar.";
+    case AJ_ARENA_DESIGN: return "V1 Clássico: igual ao de sempre. V2 Estádio: o placar pendurado sobre a quadra ou o campo, a torcida nas cores dos dois times e, na Central do jogo, a quadra com cada arremesso.";
+    case AJ_LT_DESIGN: return "V1 Clássico: igual ao de sempre. V3 Canais: suas inscrições viram canais de TV que já começam tocando, com um guia do que vem depois.";
     case AJ_LM_DESIGN: return "Três visuais para escolher. V1 Clássico: igual ao de sempre. V2 Studio: vários estilos do Tocando agora, biblioteca Hi-Res e Meu servidor. V3 Novo visual: páginas de artista e de álbum, capas grandes e suas próprias playlists.";
     case AJ_LM_SKIN: return "Visual da tela Tocando agora no LegacyMusic Studio: Padrão, Vinil giratório com braço, Pôster com letra palavra por palavra ou Fita com dois carretéis.";
     case AJ_LM_VINIL: return "Escolha entre 16 acabamentos de disco para o visual Vinil do LegacyMusic Studio.";

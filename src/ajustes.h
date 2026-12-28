@@ -1278,6 +1278,9 @@ int ajustes_intro_envio(void);    // #494: confirmar envio de marcadores apos pu
 int ajustes_android_saida_audio(void); /* Android audio output: 0 Auto, 1 Original, 2 LPCM 24, 3 LPCM 16, 4 DD 5.1, 5 DD+ 5.1, 6 DD 2.0, 7 Stereo */
 
 // LegacyMusic Studio (step 6): 0 = V1 Classico, 1 = V2 Studio.
+int  ajustes_arena_design(void);   // 0 Classic, 1 Stadium (arena_estadio.inc)
+void ajustes_arena_design_definir(int v);
+int  ajustes_lt_design(void);      // 0 Classic, 1 Channels (ltcanais.h)
 int  ajustes_lm_design(void);
 int  ajustes_lm_skin(void);               // 0 Padrao, 1 Vinil, 2 Poster, 3 Fita, 4 Hardware
 void ajustes_lm_definir_skin(int v);
