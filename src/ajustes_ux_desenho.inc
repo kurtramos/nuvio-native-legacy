@@ -964,7 +964,7 @@ static float ajLinhaH(int i) {
   if (baixo > 0) return AJ2_LN_LINHA1 + 20.0f + baixo;
   if (!aj2TemPainel() && aj2FocoNaLista(i) && op != AJ_GUIA) return AJ2_LN_LINHA1 - 6.0f + ajAjudaLinhaH(op) + 18.0f;
   // 2.0.3: a linha em foco ganha a frase de beneficio embaixo do rotulo.
-  if (h == AJ2_LN_H && aj2TemPainel() && aj2FocoNaLista(i) && op != AJ_GUIA) {
+  if (h == AJ2_LN_H && aj2TemInsp() && aj2FocoNaLista(i) && op != AJ_GUIA) {
     float b = ajBeneficioH(op);
     if (b > 0) h = AJ2_LN_LINHA1 - 6.0f + b + 12.0f;
   }
@@ -1415,7 +1415,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
   int desligada = inativa(op), emFoco = f > 0.5f, ed = ajEditandoLinha(op);
   int sub = op == AJ_GUIA, aviso = ajLinhaAviso(item), filha = ajLinhaFilha(item);
   int abre = h > AJ2_LN_SUB + 0.5f && !aviso && !(aj2TemPainel() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed));
-  int beneficio = !sub && !aviso && aj2TemPainel() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed) && h > AJ2_LN_H + 0.5f;
+  int beneficio = !sub && !aviso && aj2TemInsp() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed) && h > AJ2_LN_H + 0.5f;
   float recuo = filha ? 34.0f : 0.0f;
 #ifdef NV_DESKTOP_UI
   if (layout_desktop_ativo() && (op == AJ_SEEKR_CHAVE || op == AJ_SEEKR_TESTAR)) recuo += 48;

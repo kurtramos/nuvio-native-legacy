@@ -16,6 +16,7 @@ static void confere(int ok, const char *msg) { printf("%s: %s\n", ok ? "PASS" : 
 static void key(SDL_Keycode k) { SDL_Event e = {0}; e.type = SDL_KEYDOWN; e.key.keysym.sym = k; ajustes_evento(&e); }
 static void quadros(int n) {
   for (int i = 0; i < n; i++) {
+    anim_dt_quadro = 1.0f / 60;   // what main.c does
     SDL_PumpEvents(); txt_novo_quadro(); gfx_novo_quadro(); tex_novo_quadro(); tex_bombear(6);
     glClearColor(.025f, .025f, .03f, 1); glClear(GL_COLOR_BUFFER_BIT);
     ponteiro_quadro(relogio);
@@ -56,7 +57,7 @@ static void cartaoCelular(void) {
   static const struct { const char *n; int w, h, cartao; } T[] = {
     { "telefone", 886, 1917, 1 }, { "telefone-curto", 1080, 1917, 1 }, { "telefone-320", 1080, 1620, 1 },
     { "deitado", 1917, 886, 1 }, { "carro", 1843, 1080, 1 }, { "tablet", 1080, 1440, 1 } };
-  static const int OP[] = { AJ_LT_SEM_SHORTS, AJ_LM_DESIGN, AJ_ARENA_ESCONDER_PLACAR, AJ_TEMA, AJ_LEG1_TAMANHO, AJ_CEL_MODO };
+  static const int OP[] = { AJ_CEL_MODO, AJ_CEL_PAREADOS, AJ_CEL_PORTA, AJ_TEMA, AJ_LEG1_TAMANHO, AJ_HOME_LAYOUT };
   char nome[96], msg[160];
   layout_modo_definir(1);
   for (int t = 0; t < (int)(sizeof T / sizeof *T); t++) {
@@ -66,13 +67,13 @@ static void cartaoCelular(void) {
       focarOpcao(OP[i]); triFocar(OP[i]); quadros(i ? 60 : 120);
       c = tcCartaoR(); l = triIlha2R();
       snprintf(msg, sizeof msg, "%s, %d: a card with a drawing", T[t].n, OP[i]);
-      confere((c.w > 0.0f) == T[t].cartao && focoOp == OP[i] && tcTem, msg);
+      confere((c.w > 0.0f) == T[t].cartao && focoOp == OP[i] && tcTem && tcK >= 1.0f && !pvCena[tcC].faltas, msg);
       snprintf(msg, sizeof msg, "%s: card %.0f,%.0f %.0fx%.0f, list %.0f,%.0f %.0fx%.0f", T[t].n, c.x, c.y, c.w, c.h, l.x, l.y, l.w, l.h);
       confere((c.y + c.h <= l.y || c.x >= l.x + l.w) && l.h >= 360.0f && l.w >= 480.0f && c.x + c.w <= NV_VTELA_W && c.y + c.h <= NV_VTELA_H, msg);
       snprintf(nome, sizeof nome, "celular-%s-%d", T[t].n, i); png(nome);
     }
     // One touch on a switch turns it, and the card shows the new value.
-    { int op = AJ_LT_SEM_SHORTS, antes; unsigned ch;
+    { int op = AJ_CEL_PAREADOS, antes; unsigned ch;
       const PonteiroAlvo *v, *a = NULL; int n;
       focarOpcao(op); triFocar(op); quadros(60);
       antes = valor[op]; ch = tcPedida;

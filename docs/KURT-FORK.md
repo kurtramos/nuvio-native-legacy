@@ -714,5 +714,8 @@ Then:
   into a factor: 1 up to 420 dp, then smoothly down to 0.62 at 600 dp, and it stops there.
 - LegacyMusic (V1, V2, V3), Sources, Audio pipeline, Equalizer, Boost, Remote buttons, Road Maps and
   Watch later multiply their scale and their smallest touch area by it. TVs and phones do not change.
+- Settings shows the preview of each setting on touch screens too (`src/ajustes_tri_celular.inc`): a card
+  on top of the list upright, a column at its right sideways, with the drawings of the TV. The test
+  `tests/ajustes_celular.sh` draws the page for real; the build keeps the pictures (SettingsOnTouch).
 - A layer that calls `ponteiro_camada()` must call `ponteiro_rolagem()` again, or the finger cannot
   scroll it. The V3 menus and sheets had forgotten it. Test: `tests/layout_toque.sh`.
