@@ -38,10 +38,10 @@ static int cel(void) {
   return 0;
 #endif
 }
-static float laEsc(void) { return cel() ? escala_min(1.75f) : 1.0f; }
+static float laEsc(void) { return cel() ? escala_min(1.75f) * layout_toque_fator() : 1.0f; }
 #define LW (NV_LAYOUT_REAL_W / laEsc())
 #define LH (NV_LAYOUT_REAL_H / laEsc())
-#define TOQUE_MIN 132.0f     // 44 dp on a phone (1080 = the short edge)
+#define TOQUE_MIN (132.0f * layout_toque_fator())     // 44 dp on a phone (1080 = the short edge)
 #define PK_PARADO 0
 static float U = 1.5f;
 #define X(v) ((float)(v) * U)
@@ -868,7 +868,7 @@ void lmcaminho_desenhar(Uint32 agora) {
   if (!leu) ler();
   U = cel() ? 3.0f / 1.75f : 1.5f;
   gfx_escala_sair(laEsc());
-  if (cel()) { float w = LW / U, h = LH / U; if (h < 460.0f && w > h) U *= fmaxf(0.74f, h / 520.0f); else if (w > 900.0f) U *= 1.06f; else if (h > w && h < w * 1.65f) U *= 0.76f; }   // as in V3
+  if (cel()) { float w = LW / U, h = LH / U; if (h < 460.0f && w > h) U *= fmaxf(0.74f, h / 520.0f); else if (w > 900.0f) U *= 1.06f; else if (h > w && h < w * 1.65f && w < 474.0f) U *= fmaxf(0.76f, w / 474.0f); }   // as in V3
   pal = aberto == 1 ? AZUL : capa;
   cores(); montar();
   nIt = 0; itFase = fase; cy0 = 0; cy1 = LH;

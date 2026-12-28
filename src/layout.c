@@ -1,5 +1,22 @@
 #include "layout.h"
 #include <math.h>
+#include <stdlib.h>
+
+float layout_toque_fator_dp(float dp) {
+  // A phone (up to 420 dp) keeps its size. From there to 600 dp, a car screen or a small tablet, the
+  // page grows from 360 to 580 dp, close to the real thing. Above that it stops: never tiny.
+  float v = dp <= 420.0f ? 360.0f : dp >= 600.0f ? 580.0f : 360.0f + (dp - 420.0f) * 220.0f / 180.0f;
+  return 360.0f / v;
+}
+float layout_toque_fator(void) {
+#ifdef NV_TOUCH_UI
+  static float k = 0.0f;
+  if (k <= 0.0f) { const char *e = getenv("NUVIO_TELA_DP"); k = layout_toque_fator_dp(e ? (float)atof(e) : 0.0f); }
+  return k;
+#else
+  return 1.0f;
+#endif
+}
 
 int layout_modo_resolver(int preferencia, int automaticoMobile) {
   if (preferencia == 0) return 0;

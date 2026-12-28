@@ -29,10 +29,10 @@ static int cel(void) {
   return 0;
 #endif
 }
-static float laEsc(void) { return cel() ? escala_min(1.75f) : 1.0f; }
+static float laEsc(void) { return cel() ? escala_min(1.75f) * layout_toque_fator() : 1.0f; }
 #define LW (NV_LAYOUT_REAL_W / laEsc())
 #define LH (NV_LAYOUT_REAL_H / laEsc())
-#define TOQUE_MIN 132.0f     // 44 dp on a phone (1080 = the short edge)
+#define TOQUE_MIN (132.0f * layout_toque_fator())     // 44 dp on a phone (1080 = the short edge)
 static float U = 1.5f;
 
 enum { F_FECHADO = 0, F_INICIO, F_PODE, F_RODANDO, F_PRONTO, F_NADA, F_LIGADO, F_OFERTA };

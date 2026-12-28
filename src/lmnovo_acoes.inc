@@ -302,6 +302,7 @@ static void menuAcao(int k) {
     default: break;
   }
 }
+static int rolar(const PonteiroRolagem *e);
 static void desenharMenu(void) {
   int fl = retr();
   float w = fl ? LW : fminf(X(430), LW - X(40)), lh = X(fl ? 52 : 52), cab = X(92), h, x, y, m = X(14), vis;
@@ -310,6 +311,7 @@ static void desenharMenu(void) {
   nIt = 0; cy0 = 0; cy1 = LH;
   gfx_cor((GfxRect){ 0, 0, LW, LH }, 0, 0.012f, 0.016f, 0.026f, 0.58f);
   ponteiro_camada();
+  ponteiro_rolagem(rolar);   // the new layer dropped the page's: without it the finger does not scroll the menu
   ponteiro_alvo(0, 0, LW, LH, NULL, ptAtiva, I_VOLTAR, fase);
   h = cab + lh * (float)nMi + m + (fl ? X(14) : 0.0f);
   { float lim = fl ? LH - X(60) : LH - X(48); if (h > lim) h = lim; }
@@ -770,7 +772,7 @@ static void paginaDesenhar(void);
 static void medir(void) {   // the size of everything, for this screen
   U = cel() ? 3.0f / 1.75f : 1.5f;
   gfx_escala_sair(laEsc());
-  if (cel()) { float w = LW / U, h = LH / U; if (h < 460.0f && w > h) U *= fmaxf(0.74f, h / 520.0f); else if (w > 900.0f) U *= 1.06f; else if (h > w && h < w * 1.65f) U *= 0.76f; }   // the last: a tablet held upright
+  if (cel()) { float w = LW / U, h = LH / U; if (h < 460.0f && w > h) U *= fmaxf(0.74f, h / 520.0f); else if (w > 900.0f) U *= 1.06f; else if (h > w && h < w * 1.65f && w < 474.0f) U *= fmaxf(0.76f, w / 474.0f); }   // the last: a tablet held upright
 }
 // A TV that hangs on its side: the player, the lyrics and the queue are drawn upright, and turned.
 static GfxMini miGiro;

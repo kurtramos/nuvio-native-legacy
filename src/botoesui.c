@@ -33,10 +33,10 @@ static int cel(void) {
   return 0;
 #endif
 }
-static float laEsc(void) { return cel() ? escala_min(1.75f) : 1.0f; }
+static float laEsc(void) { return cel() ? escala_min(1.75f) * layout_toque_fator() : 1.0f; }
 #define LW (NV_LAYOUT_REAL_W / laEsc())
 #define LH (NV_LAYOUT_REAL_H / laEsc())
-#define TOQUE_MIN 132.0f
+#define TOQUE_MIN (132.0f * layout_toque_fator())
 static float U = 1.5f;
 enum { F_FECHADO = 0, F_LISTA, F_REMOTO, F_CONFERE, F_TRABALHO, F_REPOR };
 enum { I_VOLTAR = 1, I_CONFERE, I_REPOR, I_MUDAR, I_SO_TECLA, I_SO_ESTE, I_TODOS, I_CANCELAR, I_PROPRIO, I_BASICO, I_CURTO, I_LONGO, I_BAIXO,

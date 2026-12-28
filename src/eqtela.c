@@ -41,7 +41,7 @@ static float eqEsc(void);
 #define C_GRAVES 11
 #define C_AGUDOS 12
 #define C_LIMITADOR 13
-#define TOQUE_MIN 132.0f     // 44 dp no telefone (1080 = lado curto)
+#define TOQUE_MIN (132.0f * layout_toque_fator())     // 44 dp no telefone (1080 = lado curto)
 
 enum { Z_TOPO, Z_PRESET, Z_CTRL };
 enum { T_LIGA, T_MUSICA, T_TUBE, T_FILMES, N_TOPO };
@@ -65,7 +65,7 @@ static int modoCelular(void) {
   return 0;
 #endif
 }
-static float eqEsc(void) { return modoCelular() ? fmaxf(escala_min(1.25f), 1.25f) : 1.0f; }
+static float eqEsc(void) { return modoCelular() ? fmaxf(fmaxf(escala_min(1.25f), 1.25f) * layout_toque_fator(), 1.0f) : 1.0f; }
 static int baixo(void) {
   return anim_politica_reduzida || ajustes_animacoes_reduzidas() || ptv_gpu_fraca_atual() || gfx_efeitos_minimos();
 }

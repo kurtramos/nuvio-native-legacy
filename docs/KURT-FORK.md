@@ -705,3 +705,14 @@ Before testing the YouTube account: in Google Cloud (project of the Drive client
 Then:
 - Merge iqui27 2.1 when released (section 6).
 - Optional filter for add-ons that return Korean links for PH titles.
+
+## Car screens and tablets (branch `merge/2.1`)
+
+- Touch pages take the short side of the screen for a 360 dp phone. On a car screen (600 dp) or a
+  tablet everything came out too big, and the player had no room for its "Player style" button.
+- The host passes the real size (`NUVIO_TELA_DP`) and `layout_toque_fator()` (`src/layout.c`) turns it
+  into a factor: 1 up to 420 dp, then smoothly down to 0.62 at 600 dp, and it stops there.
+- LegacyMusic (V1, V2, V3), Sources, Audio pipeline, Equalizer, Boost, Remote buttons, Road Maps and
+  Watch later multiply their scale and their smallest touch area by it. TVs and phones do not change.
+- A layer that calls `ponteiro_camada()` must call `ponteiro_rolagem()` again, or the finger cannot
+  scroll it. The V3 menus and sheets had forgotten it. Test: `tests/layout_toque.sh`.

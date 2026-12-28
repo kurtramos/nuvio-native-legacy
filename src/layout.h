@@ -46,6 +46,10 @@ int layout_modo_resolver(int preferencia, int automaticoMobile);
 void layout_tela_definir(int width, int height);
 void layout_modo_definir(int mobile);
 int layout_modo_mobile(void);
+// Touch pages take the short side of the screen for 360 dp, a phone. On a car screen or a tablet
+// that made everything too big: they multiply their scale by this (1 on a phone, down to 0.62).
+float layout_toque_fator(void);
+float layout_toque_fator_dp(float dp);
 // A FAIXA DO RODAPE (a barra da musica, lmilha.c): com o celular EM PE as paginas ficam `h` px mais
 // baixas e a faixa e so dela, entao nada da pagina fica debaixo. Deitado, na TV ou numa tela quase
 // quadrada devolve 0 e a pagina segue inteira. 0 tira a faixa.

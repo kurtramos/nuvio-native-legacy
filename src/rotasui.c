@@ -42,10 +42,10 @@ static int cel(void) {
   return 0;
 #endif
 }
-static float laEsc(void) { return cel() ? escala_min(1.75f) : 1.0f; }
+static float laEsc(void) { return cel() ? escala_min(1.75f) * layout_toque_fator() : 1.0f; }
 #define LW (NV_LAYOUT_REAL_W / laEsc())
 #define LH (NV_LAYOUT_REAL_H / laEsc())
-#define TOQUE_MIN 120.0f
+#define TOQUE_MIN (120.0f * layout_toque_fator())
 #define PK_PARADO 0
 #define PK_ITENS 110
 static float U = 1.5f;

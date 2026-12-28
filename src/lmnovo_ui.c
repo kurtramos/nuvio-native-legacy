@@ -58,12 +58,12 @@ static int cel(void) {
   return 0;
 #endif
 }
-static float laEsc(void) { return cel() ? escala_min(1.75f) : 1.0f; }
+static float laEsc(void) { return cel() ? escala_min(1.75f) * layout_toque_fator() : 1.0f; }
 // A page can be drawn in another measure: a preview, or a TV that hangs on its side.
 static struct { int on, pe; float w, h; } tela_;
 #define LW (tela_.on ? tela_.w : NV_LAYOUT_REAL_W / laEsc())
 #define LH (tela_.on ? tela_.h : NV_LAYOUT_REAL_H / laEsc())
-#define TOQUE_MIN 120.0f
+#define TOQUE_MIN (120.0f * layout_toque_fator())
 #define PK_PARADO 0
 #define PK_ITENS 260
 static float U = 1.5f;

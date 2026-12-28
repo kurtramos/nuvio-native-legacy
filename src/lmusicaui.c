@@ -123,7 +123,7 @@ static float lmEsc(void);
 #define DEST_GAP    36.0f
 #define MAX_SEC      5
 #define N_HUMORES    8
-#define TOQUE_MIN  132.0f     // 44 dp de alvo no telefone (1080 = lado curto)
+#define TOQUE_MIN  (132.0f * layout_toque_fator())     // 44 dp de alvo no telefone (1080 = lado curto)
 
 enum { ABA_INICIO, ABA_ALTA, ABA_HUMORES, ABA_BIB, N_ABAS };
 enum { S_LINHAS, S_RANK, S_CARTOES, S_HUMORES, S_DESTAQUES };
@@ -247,7 +247,9 @@ static int modoCelular(void) {
 static int tocandoAberto;
 static float lmEsc(void) {
   if (!modoCelular()) return 1.0f;
-  return fmaxf(escala_min(1.25f), tocandoAberto && NV_LAYOUT_REAL_W > NV_LAYOUT_REAL_H ? 1.5f : 1.25f);
+  { int deitado = tocandoAberto && NV_LAYOUT_REAL_W > NV_LAYOUT_REAL_H;
+    // 1.17: below it the sideways player passes 940 tall and takes the TV's arrangement.
+    return fmaxf(fmaxf(escala_min(1.25f), deitado ? 1.5f : 1.25f) * layout_toque_fator(), deitado ? 1.17f : 1.0f); }
 }
 static int retrato(void) { return NV_TELA_W < NV_TELA_H; }
 static int estreito(void) { return NV_TELA_W < 1100.0f; }

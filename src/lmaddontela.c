@@ -52,10 +52,10 @@ static int cel(void) {
   return 0;
 #endif
 }
-static float laEsc(void) { return cel() ? escala_min(1.75f) : 1.0f; }
+static float laEsc(void) { return cel() ? escala_min(1.75f) * layout_toque_fator() : 1.0f; }
 #define LW (NV_LAYOUT_REAL_W / laEsc())
 #define LH (NV_LAYOUT_REAL_H / laEsc())
-#define TOQUE_MIN 132.0f     // 44 dp no telefone (1080 = lado curto)
+#define TOQUE_MIN (132.0f * layout_toque_fator())     // 44 dp no telefone (1080 = lado curto)
 static float U = 1.5f;
 
 static int fraco(void) {

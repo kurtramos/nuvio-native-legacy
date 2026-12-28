@@ -70,10 +70,10 @@ static int contemSemCaixa(const char *hay, const char *needle) {
 // --- Escala responsiva (espelha V1 lmusicaui.c) ----------------------------------
 static int modoCelular(void) { return layout_modo_mobile(); }
 // O piso nao encolhe com o Tamanho do texto (85% de fabrica): dedo e dedo.
-static float lmEsc(void) { return modoCelular() ? fmaxf(escala_min(1.25f), 1.25f) : 1.0f; }
+static float lmEsc(void) { return modoCelular() ? fmaxf(fmaxf(escala_min(1.25f), 1.25f) * layout_toque_fator(), 1.0f) : 1.0f; }
 #define ST_W (NV_LAYOUT_REAL_W / lmEsc())
 #define ST_H (NV_LAYOUT_REAL_H / lmEsc())
-#define TOQUE_MIN 132.0f // 44 dp no telefone (1080 = lado curto)
+#define TOQUE_MIN (132.0f * layout_toque_fator()) // 44 dp no telefone (1080 = lado curto)
 static int retrato(void) { return modoCelular() && ST_H > ST_W; }
 static int animRed(void) { return ajustes_animacoes_reduzidas() || pa_nivel() == PA_PARADO; }
 // Caixa fraca (Mali-4xx/Midgard ou efeitos leves/minimos): sem brilhos de tela

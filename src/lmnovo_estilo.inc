@@ -332,9 +332,11 @@ static void folhaPrimeiro(void); static void folhaEncaixe(void); static int vsAt
 static void folhaPais(void);
 static void folhaHit(void);
 static int chPainelAtivar(int id);
+static int rolar(const PonteiroRolagem *e);
 static void folhaDesenhar(void) {
   nIt = 0; cy0 = 0; cy1 = LH;
   ponteiro_camada();
+  ponteiro_rolagem(rolar);   // the sheet's own: the styles are swiped, the countries scroll
   if (ov == OV_ESTILO) folhaEstilo(); else if (ov == OV_MOSTRAR) folhaMostrar(); else if (ov == OV_GIRAR) folhaGirar(); else if (ov == OV_PAIS) folhaPais(); else if (ov == OV_HIT) folhaHit(); else if (ov == OV_PRIMEIRO) folhaPrimeiro(); else if (ov == OV_ENCAIXE) folhaEncaixe(); else folhaLer();
 }
 static void folhaMudou(int e) { if (e < 0 || e >= LMV_ESTILOS || e == esE) return; esE = e; miPodre = 1; }
