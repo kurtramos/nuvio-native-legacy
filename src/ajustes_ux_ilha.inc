@@ -3241,9 +3241,14 @@ static void ajDesenharPlugins(const AjPluginsVista *v) {
 // --- KIT DAS ILHAS PARA AS TELAS VIZINHAS (diagnostico.c, livetvdiag.c) -----------
 // As mesmas pecas de Ajustes, para o diagnostico, o teste de velocidade e o
 // diagnostico da Live TV ornarem com a tela de onde saem. Ver ajustes.h.
-// ajFundo measures the screen with the interface size. A caller drawing at another scale (the Arena,
-// LegacyMusic) got it short: with the size above 100% a strip on the right and below had no background.
-void ajustes_ui_fundo(void) { ESCALA_INI(); ajFundo(); ESCALA_FIM(); }
+// ajFundo measures the screen at the scale of Settings, which is 125% on an upright phone. A caller drawing
+// at another scale (the Arena, LegacyMusic) got it short: no background on the right and at the bottom.
+void ajustes_ui_fundo(void) {
+  float antes = gfx_escala();
+  gfx_escala_sair(ajustes_tamanho_ajustes());
+  ajFundo();
+  gfx_escala_sair(antes);
+}
 void ajustes_ui_arte(int n) { ajArteFundoN = n; }
 void ajustes_ui_ilha(GfxRect r, float raioPx, int modal) { ajIlha(r, raioPx, 1, modal); }
 void ajustes_ui_ilha_a(GfxRect r, float raioPx, int modal, float a) { ajIlha(r, raioPx, a, modal); }
