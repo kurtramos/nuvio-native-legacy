@@ -8,6 +8,7 @@
 // (Subsonic/Navidrome) e Fila Familiar/Descoberta com mover/segurar OK.
 #include "lmstudio_ui.h"
 #include "lmcapa.h"
+#include "lmmove.h"
 #include "lmstudio_core.h"
 #include "lmstudio_lib.h"
 #include "ajustes.h"
@@ -488,11 +489,14 @@ static const char *capaGrande(const char *u, char *buf, size_t n) {
   return u;
 }
 
+static int capaAnda;   // the large cover of the player: it may move (lmmove.h)
 static void desenharCapa(GfxRect r, float raio, const char *url, int foco) {
   char usada[700];
   GLuint t = lmcapa_tex(url, r.w, usada, sizeof usada);   // sharp for this size
   if (t) {
-    gfx_tex_aspect_atual = tex_aspecto(usada);
+    float asp = tex_aspecto(usada);
+    if (capaAnda) t = lmmove_capa(LMM_TOCA, t, &asp, fmaxf(r.w, r.h));
+    gfx_tex_aspect_atual = asp;
     gfx_card_forcar_cover_atual = 1.0f;
     gfx_rect(r, t, GFX_CARD, 0.0f, 0, 0, raio, 1, 1, 1, 1);
     gfx_card_forcar_cover_atual = 0.0f;
@@ -2567,7 +2571,7 @@ static void desenharTocando(float W, float H) {
       brilhoAtras(art, 0.05f, sz * 0.10f, palAtual.brilho[0], palAtual.brilho[1], palAtual.brilho[2], 0.75f);
       if (!gfx_efeitos_minimos())
         gfx_rect((GfxRect){ax, ay + sz * 0.04f, sz, sz}, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.05f, 0, 0, 0, 0.55f);
-      desenharCapa(art, 0.05f, n.curl, 0);
+      capaAnda = 1; desenharCapa(art, 0.05f, n.curl, 0); capaAnda = 0;
       rx = ax + sz + 90.0f;
     }
     float rw = W - rx - 64.0f;
@@ -2583,7 +2587,7 @@ static void desenharTocando(float W, float H) {
     int pt = retrato();
     float artW = pt ? W : W * 0.56f;
     float artH = pt ? H * 0.44f : H;
-    desenharCapa((GfxRect){0, 0, artW, artH}, 0.0f, n.curl, 0);
+    capaAnda = 1; desenharCapa((GfxRect){0, 0, artW, artH}, 0.0f, n.curl, 0); capaAnda = 0;
     const float *f = palAtual.fundo;
     float fr = f[0] * 0.55f + 0.010f, fg = f[1] * 0.55f + 0.014f, fb = f[2] * 0.55f + 0.014f;
     if (!pt) {
@@ -2723,7 +2727,7 @@ static void desenharTocando(float W, float H) {
   {
     float artH = fminf(W * 1.05f, H * 0.50f);
     if (skin == 3) { desenharFitaRetrato(&n, W, H); return; }
-    desenharCapa((GfxRect){0, 0, W, artH}, 0.0f, n.curl, 0);
+    capaAnda = 1; desenharCapa((GfxRect){0, 0, W, artH}, 0.0f, n.curl, 0); capaAnda = 0;
     const float *f = palAtual.fundo;
     gfx_rect((GfxRect){0, artH * 0.45f, W, artH * 0.55f + 1.0f}, 0, GFX_VEU_BAIXO, 0, 0, 0, 0,
              f[0] * 0.55f + 0.010f, f[1] * 0.55f + 0.014f, f[2] * 0.55f + 0.014f, 1.0f);
@@ -2841,7 +2845,7 @@ static void desenharFila(float W, float H) {
     float ay = 120.0f;
     GfxRect art = { lx + 30.0f, ay, sz, sz };
     brilhoAtras(art, 0.06f, sz * 0.12f, palAtual.brilho[0], palAtual.brilho[1], palAtual.brilho[2], 0.70f);
-    { char big[640]; desenharCapa(art, 0.06f, tem ? capaGrande(capaDeItem(&cur, cbuf, sizeof cbuf), big, sizeof big) : "", 0); }
+    { char big[640]; capaAnda = 1; desenharCapa(art, 0.06f, tem ? capaGrande(capaDeItem(&cur, cbuf, sizeof cbuf), big, sizeof big) : "", 0); capaAnda = 0; }
     float ty = ay + sz + 34.0f, tx = art.x, tw = panelX - tx - 50.0f;
     dTxtLim(TXT_TITULO2, tem ? cur.titulo : "", tx, ty, tw, c255(claro[0]), c255(claro[1]), c255(claro[2]), 255);
     ty += hT + 4.0f;

@@ -68,6 +68,8 @@ static inline PFNGLUNIFORM3FVPROC nv_glUniform3fv(void) { return (PFNGLUNIFORM3F
 #define glUniform3fv (nv_glUniform3fv())
 static inline PFNGLUNIFORM4FPROC nv_glUniform4f(void) { return (PFNGLUNIFORM4FPROC)SDL_GL_GetProcAddress("glUniform4f"); }
 #define glUniform4f (nv_glUniform4f())
+static inline PFNGLUNIFORMMATRIX4FVPROC nv_glUniformMatrix4fv(void) { return (PFNGLUNIFORMMATRIX4FVPROC)SDL_GL_GetProcAddress("glUniformMatrix4fv"); }
+#define glUniformMatrix4fv (nv_glUniformMatrix4fv())
 static inline PFNGLUNIFORM4FVPROC nv_glUniform4fv(void) { return (PFNGLUNIFORM4FVPROC)SDL_GL_GetProcAddress("glUniform4fv"); }
 #define glUniform4fv (nv_glUniform4fv())
 static inline PFNGLUSEPROGRAMPROC nv_glUseProgram(void) { return (PFNGLUSEPROGRAMPROC)SDL_GL_GetProcAddress("glUseProgram"); }

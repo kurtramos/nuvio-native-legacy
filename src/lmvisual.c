@@ -28,12 +28,15 @@ static const struct { const char *k; size_t em; int min, max; } CAMPO[] = {
   { "volume", offsetof(LmVisual, volume), 0, 1 }, { "girar", offsetof(LmVisual, botaoGirar), 0, 1 },
   { "tv", offsetof(LmVisual, tv), 0, LMV_GIRO_ESQ }, { "cel", offsetof(LmVisual, cel), 0, LMV_CEL_DEITADO },
   { "vel", offsetof(LmVisual, vel), 0, LMV_VELS - 1 },
+  { "capaviva", offsetof(LmVisual, capaViva), 0, 2 }, { "capamodo", offsetof(LmVisual, capaModo), 0, 3 },
+  { "capafilme", offsetof(LmVisual, capaFilme), 0, 1 }, { "capapeca", offsetof(LmVisual, capaPeca), 0, 1 },
+  { "capabatida", offsetof(LmVisual, capaBatida), 0, 1 },
 };
 #define N_CAMPO (sizeof CAMPO / sizeof *CAMPO)
 static int *campo(LmVisual *v, size_t i) { return (int *)((char *)v + CAMPO[i].em); }
 
 void lmvisual_padrao(LmVisual *v) {
-  *v = (LmVisual){ .extra = -1, .corDaCapa = -1, .letra = 3, .numeros = 1, .etiqueta = 1, .marcas = 1, .volume = 1, .botaoGirar = 1, .vel = LMV_VEL_NORMAL };
+  *v = (LmVisual){ .extra = -1, .corDaCapa = -1, .letra = 3, .numeros = 1, .etiqueta = 1, .marcas = 1, .volume = 1, .botaoGirar = 1, .vel = LMV_VEL_NORMAL, .capaViva = 1, .capaFilme = 1 };
 }
 static int soV3(int e) { return e == LMV_FIGURA || e == LMV_FOTO || e == LMV_CAIXA || e == LMV_TELE; }   // styles V1 and V2 do not have
 void lmvisual_ler(const char *t, LmVisual *v) {
@@ -79,7 +82,7 @@ const LmVisual *lmvisual(void) {
   return &vis;
 }
 static void gravar(void) {
-  char a[48], t[256];
+  char a[48], t[512];
   LmVisual q = vis;
   if (prova >= 0) q.tv = prova;
   nome(dono, a, sizeof a);

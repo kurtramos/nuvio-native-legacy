@@ -749,7 +749,7 @@ static float album(const LmpPagina *p) {
     GfxRect r = { (LW - cw) * 0.5f, X(62) - tl.rol, cw, cw };
     TxtEstilo t = cabe(24, 17, 1, p->nome, LW - X(40)), q = E(15, 1), m = E(13.5f, 0);
     y = r.y + cw + X(20);
-    sombra(r, 0.06f, X(26)); foto(p->foto, r, 0.06f, 0);
+    sombra(r, 0.06f, X(26)); fotoAnda = 1; foto(p->foto, r, 0.06f, 0); fotoAnda = 0;
     TT(t, p->nome, LW * 0.5f, y, LW - X(40), CW, 1.0f, 1); y += altE(t) + X(4);
     if (p->quem[0]) { TT(q, p->quem, LW * 0.5f, y, LW - X(60), CA(), 1.0f, 1); if (p->quemId[0]) item(I_ARTISTA, (GfxRect){ LW * 0.25f, y - X(2), LW * 0.5f, altE(q) + X(4) }); y += altE(q) + X(4); }
     TT(m, s, LW * 0.5f, y, LW - X(40), CW, 0.7f, 1); y += altE(m) + X(16);
@@ -765,7 +765,7 @@ static float album(const LmpPagina *p) {
     float cy = cel() ? X(66) : X(72), tw = fmaxf(cw, X(300));
     GfxRect r = { x, cy, cw, cw };
     TxtEstilo t = cabe(27, 17, 1, p->nome, tw), q = E(15.5f, 1), m = E(14, 0);
-    sombra(r, 0.05f, X(30)); foto(p->foto, r, X(16) / cw, 0);
+    sombra(r, 0.05f, X(30)); fotoAnda = 1; foto(p->foto, r, X(16) / cw, 0); fotoAnda = 0;
     cy += cw + X(20);
     TT(t, p->nome, x, cy, tw, CW, 1.0f, 0); cy += altE(t) + X(5);
     if (p->quem[0]) {

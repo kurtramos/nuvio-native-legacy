@@ -546,6 +546,16 @@ On the page of a film or series, before Play: the badges of the source Play woul
 - **Plugins:** with more than 16 plugins a round may take up to 90 seconds, 12 at a time on Android, and there is room for 400 (`src/plugins.c`). Results still show as they arrive. Plugins that found something before go first and get 15 seconds, the others 8.
 - **To check on devices:** everything here has only been checked on a computer.
 
+## LegacyMusic Moving cover (branch `merge/2.1`)
+
+The large cover of the player (V1, V2, V3) and of the V3 album page moves: Off / Gentle (as it comes) / Lively, and four movements (Drift, Water, Light, Dust). Settings > Playback > LegacyMusic > Moving cover, or the V3 player's What to show. Per profile (`lmvisual.h`: `capaViva`, `capaModo`, `capaFilme`, `capaPeca`, `capaBatida`).
+- `src/lmmove.c`: the engine. A page asks each frame (`lmmove_capa`); `lmmove_quadro`, first thing of the next frame, draws the moved cover into a picture of its own. The movement is worked out in the vertex shader over a 32 x 32 grid. Weak devices: smaller, every other frame; if it stays under ~22 pictures a second it stops by itself and tries again after 5 minutes. The picture file is never changed.
+- `src/lmfilme.c` picks a film instead, in this order: the person's own for that cover (kept in `capas-vivas/`, at most 60, up to 80 MB and 15 s played, never sent anywhere), `cover.mp4/.webm/.gif/.m4v` (or `folder.*`, `front.*`) beside a song of this device, a silent 8 s piece of the official video (off until asked for, never on mobile data, streamed each time). On Android 13+ the folder must be one the person picked.
+- `CapaViva.kt` decodes into the app's own GL context, no sound; rests while the song is paused or the app is not on the screen. `LtQualidade.pecas` chooses calm / middle / ending from the small pictures of the storyboard: a guess.
+- Pages: `src/lmfontes_capa.inc` (Moving cover, own video, piece). TV sends from the phone by QR (`celular_abrir_filme`); a phone uses the system picker.
+- Same batch: LegacyTube connections time out and try once more with a new connection, with no internet the music queue stops at the song instead of running through the list; "Who has this song" plays a song that had ended; a refused add-on keeps its name.
+- Tests: `tests/lmmove.sh`, `tests/lmfilme.sh`, `tests/lmvisual.sh`, `LtQualidadeTest`. Not measured on a device yet.
+
 ## TV Guide: Sports and Movies & shows (branch `merge/2.1`)
 
 - Movies & shows > Sources: the panel shook and its rows did not answer the remote. It now stays still, and keeps its order while add-ons answer.

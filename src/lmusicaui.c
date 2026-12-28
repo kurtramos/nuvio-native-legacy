@@ -60,6 +60,7 @@
 #include "lmnivel.h"
 #include "lmcaminho.h"
 #include "lmcapa.h"
+#include "lmmove.h"
 #include "lmilha.h"
 #include "lmstudio_lib.h"
 #include "lmusica.h"
@@ -1444,6 +1445,7 @@ static int fundoMusica(int np) {
 // --- pecas de desenho --------------------------------------------------------------------
 // A capa: o GFX_CARD do cartaz (clareia e brilha com `f`) recortado em quadrado.
 // `brilho` = a faixa do foco entrando (revela_varre), 0 assentada.
+static int capaAnda;   // the large cover of the player: it may move (lmmove.h)
 static void capa(GfxRect r, const LtItem *it, float f, float raioPx, float brilho) {
   char buf[200];
   const char *url = capaDe(it, buf, sizeof buf);
@@ -1454,7 +1456,9 @@ static void capa(GfxRect r, const LtItem *it, float f, float raioPx, float brilh
     gfx_icone((GfxRect){ r.x + r.w * 0.32f, r.y + r.h * 0.32f, r.w * 0.36f, r.h * 0.36f }, "aj_music", 0.953f, 0.949f, 0.937f, 0.35f);
     return;
   }
-  gfx_tex_aspect_atual = tex_aspecto(usada);
+  { float asp = tex_aspecto(usada);
+    if (capaAnda) t = lmmove_capa(LMM_TOCA, t, &asp, r.w);
+    gfx_tex_aspect_atual = asp; }
   gfx_card_forcar_cover_atual = 1.0f;
   gfx_varre_atual = brilho;
   gfx_rect(r, t, GFX_CARD, f > 0.004f ? f : 0.0f, 0, 0, raioPx / r.h, 1, 1, 1, 1);
@@ -2087,7 +2091,7 @@ static void desenharTocando(void) {
     gfx_opacidade_grupo = pc;
     if (!gfx_efeitos_minimos())
       gfx_rect((GfxRect){ r.x - 30, r.y + 30, r.w + 60, r.h + 70 }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.50f);
-    capa(r, &cur, 1.0f, 26.0f * esc, 0.0f);
+    capaAnda = 1; capa(r, &cur, 1.0f, 26.0f * esc, 0.0f); capaAnda = 0;
     gfx_opacidade_grupo = 1.0f;
   }
   if (comPainel) {

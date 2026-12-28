@@ -208,6 +208,34 @@ object LtQualidade {
         }
     }
 
+    // MOVING COVER: three pieces of `peca` ms that repeat well: a calm one, one of the livelier middle
+    // and one near the end. sinal[i] = the points of the small picture i, one every `passo` ms.
+    // The end must look like the start; the calm one moves little, the middle one moves more.
+    fun pecas(sinal: Array<IntArray>, passo: Long, dur: Long, peca: Long): LongArray {
+        val n = sinal.size
+        val l = ((peca + passo / 2) / passo).toInt().coerceAtLeast(1)
+        fun dif(a: IntArray, b: IntArray): Double { var s = 0L; for (i in a.indices) s += kotlin.math.abs(a[i] - b[i]); return s.toDouble() / a.size }
+        val escuro = BooleanArray(n) { sinal[it].average() < 14.0 }
+        val anda = DoubleArray(n) { if (it + 1 < n) dif(sinal[it], sinal[it + 1]) else 0.0 }
+        val usados = ArrayList<Long>()
+        fun achar(de: Int, ate: Int, mov: Double): Long {
+            var m = -1L; var nota = Double.MAX_VALUE
+            for (i in (n * de / 100)..(n * ate / 100)) {
+                if (i + l >= n || i * passo + peca > dur || escuro[i] || escuro[i + l]) continue
+                val t = i * passo
+                if (usados.any { kotlin.math.abs(it - t) < peca + 2000 }) continue
+                var a = 0.0
+                for (k in i until i + l) a += anda[k]
+                val s = dif(sinal[i], sinal[i + l]) + mov * a / l
+                if (s < nota) { nota = s; m = t }
+            }
+            if (m < 0) m = (dur * (de + ate) / 200).coerceAtMost(dur - peca)
+            usados.add(m)
+            return m
+        }
+        return longArrayOf(achar(8, 45, 1.5), achar(36, 74, -0.8), achar(74, 94, 0.5))
+    }
+
     // A tela declara HDR10 ou HLG (Display.HdrCapabilities). Dolby Vision so nao basta.
     fun telaHdr(ctx: Context): Boolean = try {
         @Suppress("DEPRECATION")

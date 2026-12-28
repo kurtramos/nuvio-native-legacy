@@ -658,6 +658,7 @@ static void *fioCheque(void *arg) {
   pthread_mutex_lock(&trava);
   if (p->ger == chequeGer) {
     cheque.estado = c; cheque.ms = ms;
+    if ((c == LMC_PRESO || c == LMC_FILMES) && m && m->nome[0]) snprintf(cheque.nome, sizeof cheque.nome, "%s", m->nome);   // refused, but it said its name
     if (c == LMC_OK) {
       chequeMan = *m; free(chequeCru); chequeCru = cru; cru = NULL;
       snprintf(cheque.nome, sizeof cheque.nome, "%s", m->nome);

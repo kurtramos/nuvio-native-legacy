@@ -67,6 +67,13 @@ int celular_abrir_relatorio(const char *snapshot);
 void celular_relatorio_fixo(const char *token, int porta);
 /* A fresh random token (for the caller to save). 1 = ok. */
 int  celular_gerar_token(char *dst, size_t n);
+// A FILM for a cover (lmfilme.h): the page picks a video or a GIF and the part of it, and sends the file
+// over this same LAN token into `destino` (only there, at most CEL_FILME_MAX). Nothing else is accepted.
+#define CEL_FILME_MAX (80L * 1024 * 1024)
+int  celular_abrir_filme(const char *titulo, const char *destino);
+// 1 ONCE, when a whole file has arrived. ms; the square of the frame, 0..1.
+int  celular_filme_pegar(long *ini, long *dur, float *cx, float *cy);
+float celular_filme_andamento(void);   // 0..1 while a file is coming, -1 when none is
 // Share one HTTP(S) destination through the same expiring LAN token.
 int  celular_abrir_link(const char *titulo, const char *destino);
 /* Optional HTML for the next pairing only; same token/Host/Origin/expiry and

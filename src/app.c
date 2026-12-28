@@ -85,6 +85,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "progresso.h"
 #include "legacytubeui.h"
 #include "ltmenu.h"
+#include "lmmove.h"
 #include "lmusica.h"     // LegacyMusic: o tocador proprio e a tela (modo LT_MUSICA)
 #include "lmui.h"
 #include "lmvisual.h"
@@ -15720,6 +15721,7 @@ static void lmIlhaMedir(Uint32 agora) {
 static void desenharQuadro(Uint32 agora);
 void app_desenhar(Uint32 agora) {
   lmIlhaMedir(agora);
+  lmmove_quadro(agora);         // the moving cover, before anything goes to the screen
   desenharQuadro(agora);
   gfx_sem_recorte();
   lmilha_desenhar_rodape();   // a faixa dela no pe do celular: por cima de folhas e paineis

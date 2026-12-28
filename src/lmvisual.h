@@ -24,6 +24,11 @@ typedef struct {
   int tv;           // LMV_LADO_* / LMV_GIRO_*
   int cel;          // LMV_CEL_*
   int vel;          // LMV_VEL_*: V2 and V3
+  int capaViva;     // the moving cover (lmmove.h): LMM_PARADA, LMM_SUAVE, LMM_VIVA
+  int capaModo;     // LMM_DERIVA..LMM_POEIRA
+  int capaFilme;    // 1 = my own videos first
+  int capaPeca;     // 1 = a piece of the official video
+  int capaBatida;   // 1 = moves with the bass
 } LmVisual;
 
 const LmVisual *lmvisual(void);              // of the present profile

@@ -12,6 +12,9 @@ const char *celular_motivo(void) { return ""; }
 void celular_relatorio_fixo(const char *t, int p) { (void)t; (void)p; }
 int  celular_gerar_token(char *d, size_t n) { if (d && n) d[0] = 0; return 0; }
 int  celular_abrir_link(const char *t,const char *d) { (void)t;(void)d;return 0; }
+int  celular_abrir_filme(const char *t, const char *d) { (void)t; (void)d; return 0; }
+int  celular_filme_pegar(long *i, long *d, float *x, float *y) { (void)i; (void)d; (void)x; (void)y; return 0; }
+float celular_filme_andamento(void) { return -1.0f; }
 int celular_abrir_pagina(const char *t,const char *h,const char *e){(void)t;(void)h;(void)e;return 0;}
 int  celular_abrir_sessao(const char *t,const char *h){(void)t;(void)h;return 0;}
 void celular_sessao_opcoes(int v,int i){(void)v;(void)i;}
@@ -111,6 +114,11 @@ static unsigned rodada;
 /* Next session only (celular_sessao_opcoes): its own lifetime, and whether the
  * page may load https images (posters). Both reset when the server closes. */
 static int proximaValidade, proximaImagens, imagens;
+// The film of a cover: where to write it, what came with it.
+static char filmeDst[1100];
+static int filme, filmeVeio, filmeX, filmeY;
+static long filmeIni, filmeDur;
+static atomic_int filmeMil = -1;   // thousandths of the file that is coming
 static int proximaSegredo, segredo, testeValidadeS;
 
 static void zerarBytes(void *p, size_t n) {
@@ -839,7 +847,7 @@ static void responder(int c, void *ssl, int cod, const char *corpo) {
     "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; %s"
     "%sform-action 'self'; frame-ancestors 'none'\r\n"
     "%sConnection: close\r\n\r\n", cod, txt, n,
-    imagens ? "img-src https:; " : "",
+    filme ? "img-src blob:; media-src blob:; " : imagens ? "img-src https:; " : "",
     segredo ? "" : "script-src 'unsafe-inline'; connect-src 'self'; ",
     cod == 405 ? (relatorio ? "Allow: GET, HEAD\r\n" : "Allow: GET, HEAD, POST\r\n") : "");
   enviarTudo(c, ssl, cab, (size_t)k);
@@ -952,6 +960,53 @@ static int rodadaConfere(const char *consulta) {
   return consulta && !strcmp(consulta, esperada);
 }
 
+// POST /<token>/f?i=<ms>&d=<ms>&x=<0..1000>&y=<0..1000>, the body is the file. Written beside and
+// renamed at the end: half a film never counts.
+static void atenderFilme(int c, const char *consulta, long cl, const char *ja, size_t nJa) {
+  static char b[32768];
+  char tmp[1110];
+  long i = 0, d = 0, n = 0, prazo;
+  int x = 500, y = 500, cod = 400;
+  FILE *f;
+  if (!consulta || sscanf(consulta, "i=%ld&d=%ld&x=%d&y=%d", &i, &d, &x, &y) != 4 || i < 0 || d <= 0 || cl <= 0) { responder(c, NULL, 400, NULL); return; }
+  if (cl > CEL_FILME_MAX) { responder(c, NULL, 413, NULL); return; }
+  snprintf(tmp, sizeof tmp, "%s.part", filmeDst);
+  if (!(f = fopen(tmp, "wb"))) { responder(c, NULL, 400, NULL); return; }
+  if ((long)nJa > cl) nJa = (size_t)cl;
+  n = (long)fwrite(ja, 1, nJa, f);
+  prazo = agoraMs() + 600000;   // ten minutes for all of it, 15 s for each piece
+  while (n < cl) {
+    long p = agoraMs() + 15000;
+    ssize_t k = receberCanal(c, NULL, b, (size_t)(cl - n < (long)sizeof b ? cl - n : (long)sizeof b), p < prazo ? p : prazo);
+    if (k <= 0 || fwrite(b, 1, (size_t)k, f) != (size_t)k) break;
+    n += k;
+    atomic_store(&filmeMil, (int)(n * 1000.0 / cl));
+  }
+  if (fclose(f) == 0 && n == cl) {
+    remove(filmeDst);
+    if (!rename(tmp, filmeDst)) {
+      pthread_mutex_lock(&trava);
+      filmeIni = i; filmeDur = d; filmeX = x < 0 ? 0 : x > 1000 ? 1000 : x; filmeY = y < 0 ? 0 : y > 1000 ? 1000 : y; filmeVeio = 1;
+      pthread_mutex_unlock(&trava);
+      cod = 200;
+      printf("[celular] film received, %ld KB\n", cl / 1024);
+    }
+  }
+  if (cod != 200) remove(tmp);
+  atomic_store(&filmeMil, -1);
+  envioPrazo = agoraMs() + 10000;
+  responder(c, NULL, cod, cod == 200 ? "ok" : NULL);
+}
+int celular_filme_pegar(long *ini, long *dur, float *cx, float *cy) {
+  int r;
+  pthread_mutex_lock(&trava);
+  r = filmeVeio; filmeVeio = 0;
+  if (r) { *ini = filmeIni; *dur = filmeDur; *cx = (float)filmeX / 1000.0f; *cy = (float)filmeY / 1000.0f; }
+  pthread_mutex_unlock(&trava);
+  return r;
+}
+float celular_filme_andamento(void) { int m = atomic_load(&filmeMil); return m < 0 ? -1.0f : (float)m / 1000.0f; }
+
 // Atende UMA conexao. 1 = recebeu o texto (o servidor pode fechar).
 static int atender(int c, void *ssl, int *erros) {
   static char cab[CEL_CAB_MAX + 1], corpo[CEL_CORPO_MAX * 3 + 1];
@@ -1005,6 +1060,14 @@ static int atender(int c, void *ssl, int *erros) {
     *consulta++ = 0;
     download = !strcmp(consulta, "download=1");
     text = !strcmp(consulta, "text=1");
+  }
+  if (filme && !strcmp(metodo, "POST")) {
+    char cam[CEL_TOKEN_N + 4];
+    snprintf(cam, sizeof cam, "/%s/f", token);
+    if (strcmp(caminho, cam)) { (*erros)++; responder(c, ssl, 404, NULL); goto limpar; }
+    if (!cabecalho(cab, "Content-Length", tam, sizeof tam)) { responder(c, ssl, 400, NULL); goto limpar; }
+    atenderFilme(c, consulta, strtol(tam, NULL, 10), sep + 4, temCorpo);
+    goto limpar;
   }
   if (sessao && !relatorio && !segredo) {
     char cam[CEL_TOKEN_N + 4];
@@ -1211,6 +1274,7 @@ void celular_fechar(void) {
   sessao = 0;
   segredo = 0;
   imagens = 0;
+  filme = filmeVeio = 0; atomic_store(&filmeMil, -1);
   atomic_store(&conectado, 0);
   zerarBytes(token, sizeof token);
   zerarBytes(pagina, sizeof pagina);
@@ -1234,6 +1298,58 @@ int celular_abrir_sessao(const char *titulo,const char *html) {
   int ok=celular_abrir_pagina(titulo,html,"ok");
   proximaSessao=0;
   return ok;
+}
+
+// The page of the film. The words are escaped; the script only reads numbers and the file.
+int celular_abrir_filme(const char *titulo, const char *destino) {
+  static char h[14000];
+  char t[300], m[400], p[400], a[200], e[200], f[200], g[260], cv[128];
+  escapar(t, sizeof t, i18n(titulo));
+  escapar(m, sizeof m, i18n("Escolha um vídeo curto ou um GIF. Ele fica só neste aparelho e não é enviado a mais ninguém."));
+  escapar(p, sizeof p, i18n("Arraste a imagem para enquadrar e a barra para escolher a parte."));
+  escapar(a, sizeof a, i18n("Escolher da galeria")); escapar(e, sizeof e, i18n("Enviar"));
+  escapar(f, sizeof f, i18n("Pronto. Olhe para a tela.")); escapar(g, sizeof g, i18n("Não deu certo. O arquivo pode ser grande demais: até 80 MB."));
+  estiloAcento(cv, sizeof cv);
+  snprintf(h, sizeof h,
+    "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
+    "<style>#q{width:100%%;aspect-ratio:1;border-radius:22px;overflow:hidden;background:#000;touch-action:none;margin:0 0 14px}"
+    "#q>*{width:100%%;height:100%%;object-fit:cover;pointer-events:none}input[type=range]{width:100%%;height:34px;accent-color:var(--a)}"
+    "#w{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.7)}"
+    "#b{height:8px;border-radius:9px;background:rgba(255,255,255,.14);margin-top:16px;overflow:hidden}#b i{display:block;height:100%%;width:0;background:var(--a)}"
+    "[hidden]{display:none!important}input[type=file]{display:none}</style>"
+    "</head><body><main>" CEL_MARCA "<h1>%s</h1><p id=m>%s</p><div id=q hidden></div><div id=s hidden><p>%s</p>"
+    "<input type=range id=r min=0 value=0 step=100><div id=w><span id=x></span><span id=y></span></div></div>"
+    "<label for=f class='link sec' style='letter-spacing:0;font:600 18px system-ui;color:#fff;margin-top:14px'>%s</label><input type=file id=f accept='video/*,image/gif'>"
+    "<button id=k class=ok hidden>%s</button><div id=b hidden><i></i></div><p id=o hidden style='margin-top:18px'>%s</p><p id=n class=err hidden style='margin-top:18px'>%s</p></main>",
+    idioma_iso(ajustes_idioma()), t, cv, t, m, p, a, e, f, g);
+  strncat(h,
+    "<script>var $=function(i){return document.getElementById(i)},F,V,D=0,L=8000,X=.5,Y=.5;"
+    "function mm(t){t=Math.round(t/1000);return Math.floor(t/60)+':'+('0'+t%60).slice(-2)}"
+    "function show(i,v){$(i).hidden=!v}"
+    "function pos(){if(V)V.style.objectPosition=X*100+'% '+Y*100+'%'}"
+    "function txt(){var i=+$('r').value;$('x').textContent=mm(i);$('y').textContent=mm(i+L)}"
+    "$('f').onchange=function(){F=this.files[0];if(!F)return;show('o',0);show('n',0);var u=URL.createObjectURL(F);$('q').textContent='';X=Y=.5;D=0;"
+    "if(F.type=='image/gif'){V=new Image();V.src=u;L=15000;show('s',0);show('k',1)}"
+    "else{V=document.createElement('video');V.muted=V.playsInline=V.autoplay=true;V.setAttribute('playsinline','');V.src=u;"
+    "V.onloadedmetadata=function(){D=V.duration*1000||0;L=D&&D<=15000?D:8000;$('r').max=Math.max(0,D-L);$('r').value=0;show('s',D>15000);txt();V.play()};"
+    "V.ontimeupdate=function(){var i=+$('r').value/1000;if(V.currentTime>i+L/1000||V.currentTime<i-.3)V.currentTime=i};"
+    "show('k',1)}$('q').appendChild(V);show('q',1);show('m',0)};"
+    "$('r').oninput=function(){txt();V.currentTime=this.value/1000};"
+    "var p0;$('q').onpointerdown=function(e){p0=[e.clientX,e.clientY];this.setPointerCapture(e.pointerId)};"
+    "$('q').onpointermove=function(e){if(!p0)return;var w=this.clientWidth;X=Math.min(1,Math.max(0,X-(e.clientX-p0[0])/w));Y=Math.min(1,Math.max(0,Y-(e.clientY-p0[1])/w));p0=[e.clientX,e.clientY];pos()};"
+    "$('q').onpointerup=$('q').onpointercancel=function(){p0=0};"
+    "$('k').onclick=function(){show('n',0);show('o',0);show('b',1);$('k').disabled=true;var r=new XMLHttpRequest();"
+    "function fim(ok){show('b',0);$('k').disabled=false;show(ok?'o':'n',1);if(ok)show('k',0)}"
+    "r.open('POST',location.pathname.replace(/\/$/,'')+'/f?i='+Math.round(+$('r').value)+'&d='+Math.round(L)+'&x='+Math.round(X*1000)+'&y='+Math.round(Y*1000));"
+    "r.setRequestHeader('Content-Type','application/octet-stream');"
+    "r.upload.onprogress=function(e){$('b').firstChild.style.width=100*e.loaded/e.total+'%'};"
+    "r.onload=function(){fim(r.status==200)};r.onerror=function(){fim(0)};r.send(F)}</script></body></html>", sizeof h - strlen(h) - 1);
+  proximaValidade = 1800;
+  if (!celular_abrir_sessao(titulo, h)) return 0;
+  pthread_mutex_lock(&trava);
+  snprintf(filmeDst, sizeof filmeDst, "%s", destino); filme = 1; filmeVeio = 0;
+  pthread_mutex_unlock(&trava);
+  return 1;
 }
 
 void celular_sessao_opcoes(int validade_s, int imgs) {

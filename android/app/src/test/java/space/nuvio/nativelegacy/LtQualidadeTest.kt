@@ -22,6 +22,25 @@ class LtQualidadeTest {
     )
     private val todos: (Opcao) -> Boolean = { true }
 
+    // A clip of 200 s, one small picture every 2 s: black start, a still scene, a busy one, a still end.
+    @Test fun piecesRepeatWellAndSkipTheDark() {
+        val s = Array(100) { i -> IntArray(6) { k -> when {
+            i < 12 -> 0
+            i in 20..30 -> 90
+            i in 76..90 -> 140
+            else -> 40 + (i * 53 + k * 31) % 180
+        } } }
+        val p = LtQualidade.pecas(s, 2000, 200000, 8000)
+        assertTrue("calm " + p[0], p[0] in 40000L..52000L)
+        assertTrue("middle " + p[1], p[1] in 72000L..148000L)
+        assertTrue("end " + p[2], p[2] in 152000L..172000L)
+        assertTrue(p.all { it + 8000 <= 200000 })
+    }
+    @Test fun piecesOfAShortClipStayInside() {
+        val p = LtQualidade.pecas(Array(9) { IntArray(3) { 100 } }, 2500, 22000, 8000)
+        assertTrue(p.joinToString(), p.all { it in 0..14000 })
+    }
+
     @Test fun autoPrefersVp9AndKeepsOnePerClass() {
         val e = LtQualidade.escada(tudo, 0, false, false, todos)
         assertEquals(listOf(2160, 1440, 1080, 720, 480, 360), e.map { it.altura })

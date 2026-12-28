@@ -17,6 +17,7 @@
 #include "lmaddontela.h"
 #include "lmcaminho.h"
 #include "lmcapa.h"
+#include "lmmove.h"
 #include "lmcharts.h"
 #include "lmclipe.h"
 #include "lmcol.h"
@@ -73,7 +74,7 @@ enum { I_VOLTAR = 1, I_BUSCA, I_ABA /* 3..6 */, I_MINI = 7, I_AJ, I_CAMPO, I_LIM
        I_TOCAR = 12, I_ALEA, I_CORACAO, I_RADIO, I_SEGUIR, I_ARTISTA, I_RENOMEAR, I_APAGAR,
        N_ALEA = 20, N_ANT, N_PLAY, N_PROX, N_REP, N_LETRA, N_FILA, N_CORACAO, N_MAIS, N_BARRA, N_ARTISTA, N_EQ, N_LINHA,
        N_ESTILO = 100, N_GIRA, N_CAMINHO, N_VOL, S_USAR = 110, S_CANC, S_MOSTRA, S_FICA, S_VOLTA, S_EST = 120, S_MAQ = 130,
-       W_LETRA = 140, W_2A, W_NUM, W_ETQ, W_MARCAS, W_VOL, W_GIRA, W_VEL, R_TV = 150, R_CEL = 155, S_DISCO = 160,
+       W_LETRA = 140, W_2A, W_NUM, W_ETQ, W_MARCAS, W_VOL, W_GIRA, W_VEL, W_MOVE, R_TV = 150, R_CEL = 155, S_DISCO = 160,
        L_TRAD = 35, L_ROM, L_MENOS, L_MAIS, L_FECHA, L_LINHAS,
        Q_ALEA = 42, Q_SALVA, Q_FAM, Q_DESC, Q_AUTO,
        I_FILTRO = 50, I_HUMOR = 60, B_ORDEM = 70, B_NOVA, B_PERM, B_USB, B_VARRE, B_SERV, B_SAIR, B_CONTA,

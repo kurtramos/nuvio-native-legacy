@@ -24,6 +24,8 @@
 #include "lmaddon.h"
 #include "lmcaminho.h"
 #include "lmcapa.h"
+#include "lmfilme.h"
+#include "lmmove.h"
 #include "lmstudio_lib.h"
 #include "lmusica.h"
 #include "lmvisual.h"
@@ -31,6 +33,7 @@
 #include "perfis.h"
 #include "plrui.h"
 #include "ponteiro.h"
+#include "qrtex.h"
 #include "sessao.h"
 #include "teclado.h"
 #include "teclavoltar.h"
@@ -60,7 +63,7 @@ static int fraco(void) {
 }
 
 // --- estado ---------------------------------------------------------------------
-enum { T_LISTA = 0, T_LINK, T_NOVA, T_QUEM, T_SERV, T_USB, T_VARIOS, T_GIRO };
+enum { T_LISTA = 0, T_LINK, T_NOVA, T_QUEM, T_SERV, T_USB, T_VARIOS, T_GIRO, T_MOVE, T_MEUV, T_PECA };
 enum { M_NADA = 0, M_ESCOLHA, M_REMOVER };
 enum { // o que recebe foco e toque
   I_NADA = 0, I_VOLTAR, I_LINHA = 10,                 // + indice
@@ -70,6 +73,8 @@ enum { // o que recebe foco e toque
   F_ADD = 90, F_NAO, F_QUAL,
   N_ADDON = 200, N_SRV, N_USB, Q_MELHOR = 210, Q_DENOVO, Q_LINHA = 220,   // + indice
   S_URL = 250, S_USER, S_SENHA, S_NOME, S_LIGAR, S_NAO, U_PERM = 260, U_PASTA, U_LER, V_FIM = 270, V_ORDEM, G_OPC = 280,
+  C_F0 = 300, C_M0 = 304, C_MEUS = 310, C_PECA, C_BATE, C_ABREV, C_ABREP, C_FAIXA = 320, C_QUADRO, V_QR = 325, V_GALERIA, V_USAR, V_TIRAR,
+  P_0 = 330, P_USAR = 335, P_NAO,
   R_FICA = 100, R_REMOVE,
   E_OPC = 120 };                                      // + indice
 
@@ -196,6 +201,8 @@ void lmaddontela_fechar(void) {
 }
 int lmaddontela_aberta(void) { return aberta; }
 static void irGiro(void);
+static void irMove(void);
+void lmaddontela_abrir_capa(void) { lmaddontela_abrir(); irMove(); soGiro = 1; }
 void lmaddontela_abrir_giro(void) { lmaddontela_abrir(); irGiro(); soGiro = 1; }
 
 // --- pecas ----------------------------------------------------------------------
@@ -801,7 +808,7 @@ static float corpoFone(float x, float y, float w) {
       P(E(17, 0), u + (strncmp(u, "http://", 7) ? 0 : 7), cx, yy, cw, C1, a, 4);
     } }
   y += q + vao(18) + folga * 0.25f;
-  y += P(E(16, 0), i18n("No mesmo Wi-Fi da TV. Copie o link no celular, aponte a câmera para o código e cole: ele cai no campo ao lado."), x, y, w, C2, 1.0f, 4);
+  y += P(E(16, 0), tela == T_VARIOS ? i18n("No mesmo Wi-Fi da TV. Copie os links no celular, aponte a câmera para o código e cole: eles entram na lista ao lado.") : i18n("No mesmo Wi-Fi da TV. Copie o link no celular, aponte a câmera para o código e cole: ele cai no campo ao lado."), x, y, w, C2, 1.0f, 4);
 #ifdef NV_ANDROID
   if (ajustes_cel_pareados()) {
     TxtEstilo e1 = E(15, 1), e2 = E(15, 0);
@@ -936,7 +943,7 @@ static void telaLink(float y0) {
       if (fone) cartao(corpoFone, x + wl + 24.0f * U, 126.0f * U, w - wl - 24.0f * U, h, 30, 26, 30);
       if (ck.estado == LMC_RODANDO) { const char *k[] = { "OK", i18n("Parar de verificar"), i18n("Voltar"), i18n("Mudar o link"), NULL }; dicas(k); }
       else if (erro) { const char *k[] = { "OK", i18n("Escolher"), i18n("Voltar"), i18n("Mudar o link"), NULL }; dicas(k); }
-      else { const char *k[] = { "OK", foco == L_CAMPO ? i18n("Digitar com o controle") : i18n("Escolher"), i18n("Voltar"), i18n("Addons de música"), NULL }; dicas(k); }
+      else { const char *k[] = { "OK", foco == L_CAMPO ? i18n("Digitar com o controle") : i18n("Escolher"), i18n("Voltar"), trocaDe >= 0 ? i18n("Fontes de música") : i18n("Adicionar uma fonte"), NULL }; dicas(k); }
     }
     return;
   }
@@ -981,6 +988,7 @@ static void telaLink(float y0) {
 }
 
 #include "lmfontes_telas.inc"
+#include "lmfontes_capa.inc"
 
 // --- folhas e perguntas ---------------------------------------------------------------
 static float corpoEscolha(float x, float y, float w) {
@@ -1091,7 +1099,7 @@ static void abrirEscolha(int de) {
   focar(E_OPC + esc.sel, 0);
 }
 static void irGiro(void) { tela = T_GIRO; rol = 0.0f; giroEm = 0; giroVel = -1.0f; modal = M_NADA; folha = 0; focar(G_OPC + lmvisual()->vel, 0); }
-static void sairTelas(void) { if (tela == T_SERV) memset(&srvC, 0, sizeof srvC); if (tela == T_VARIOS) varLimpar(); quemId[0] = 0; quemRol = 0.0f; }
+static void sairTelas(void) { if (tela == T_MOVE || tela == T_MEUV || tela == T_PECA) capSair(); if (tela == T_SERV) memset(&srvC, 0, sizeof srvC); if (tela == T_VARIOS) varLimpar(); quemId[0] = 0; quemRol = 0.0f; }
 static void irTela(int t, int f) { tela = t; rol = rolF = rolM = 0.0f; modal = M_NADA; folha = 0; okArmado = 0; focar(f, 0); }
 static void digitarSrv(int c) {
   tk = TK_SRV; tkSrv = c;
@@ -1104,6 +1112,7 @@ static void digitarSrv(int c) {
 }
 static void ativar(int id) {
   int i = selIdx();
+  if (!modal && (tela == T_MOVE || tela == T_MEUV || tela == T_PECA) && capaAtivar(id)) return;
   if (id >= E_OPC && id < E_OPC + esc.n && modal == M_ESCOLHA) {
     int k = id - E_OPC;
     if (esc.de == ESC_YT) ajustes_lm_qualidade_definir(k);
@@ -1272,7 +1281,8 @@ static void voltar(void) {
     return;
   }
   if (tela != T_LISTA) {
-    if (tela == T_GIRO && soGiro) { lmaddontela_fechar(); return; }
+    if (tela == T_MEUV || tela == T_PECA) { int q = tela == T_MEUV ? C_ABREV : C_ABREP; capSair(); irMove(); focar(q, 0); return; }
+    if ((tela == T_GIRO || tela == T_MOVE) && soGiro) { lmaddontela_fechar(); return; }
     if (tela == T_NOVA || tela == T_QUEM) { int q = tela == T_NOVA ? I_ADD : I_QUEM; mostrarNaLista(0); if (!cel()) focar(q, 2); }
     else if (tela == T_VARIOS) ativar(V_FIM);
     else if (tela == T_SERV) mostrarNaLista(achar(LMA_SRV));
@@ -1314,6 +1324,7 @@ void lmaddontela_evento(const SDL_Event *e) {
   okArmado = 0;
   if (k == SDLK_UP) navegar(0, -1);
   else if (k == SDLK_DOWN) navegar(0, 1);
+  else if (foco == C_FAIXA && (tela == T_MEUV || tela == T_PECA) && (k == SDLK_LEFT || k == SDLK_RIGHT)) capParte(capF.ini + (k == SDLK_LEFT ? -1000 : 1000) * (e->key.repeat ? 3 : 1));
   else if (k == SDLK_LEFT) navegar(-1, 0);
   else if (k == SDLK_RIGHT) navegar(1, 0);
 }
@@ -1358,6 +1369,8 @@ void lmaddontela_atualizar(void) {
 static int rolar(const PonteiroRolagem *e) {
   float *v = modal ? &rolM : folha ? &rolF : &rol, mx = modal ? rolMMax : folha ? rolFMax : rolMax;
   if (!cel() || movendo) return 0;
+  if (!ponteiro_arrastando()) arrasta = 0;
+  if (arrasta && (e->fase == PONT_ROL_INICIO || e->fase == PONT_ROL_MOVER)) return 0;   // the finger is on the strip or on the picture
   switch (e->fase) {
     case PONT_ROL_INICIO: return e->eixoY && mx > 0.0f;
     case PONT_ROL_MOVER: case PONT_ROL_INERCIA: {
@@ -1430,7 +1443,7 @@ void lmaddontela_desenhar(Uint32 agora) {
   switch (tela) {
     case T_LISTA: {
       int v1 = look() == L_V1 && !cel();
-      y0 = topo(i18n("Fontes"), v1 ? i18n("Perguntadas da esquerda para a direita. A primeira que tiver a música toca.") : i18n("Perguntadas de cima para baixo. A primeira que tiver a música toca."), 1);
+      y0 = topo(i18n("Fontes de música"), v1 ? i18n("Perguntadas da esquerda para a direita. A primeira que tiver a música toca.") : i18n("Perguntadas de cima para baixo. A primeira que tiver a música toca."), 1);
       if (cel()) { gfx_recorte(0, y0 + 8.0f * U, LW, LH); cy0 = y0 + 8.0f * U; listaCel(y0); gfx_sem_recorte(); cy0 = 0.0f; break; }
       if (v1) linhaTv1(); else listaTv();
       if (movendo) { const char *k[] = { v1 ? "← →" : "↑ ↓", i18n("Mover"), "OK", i18n("Soltar"), i18n("Voltar"), i18n("Cancelar"), NULL }; dicasDir(k); }
@@ -1442,6 +1455,9 @@ void lmaddontela_desenhar(Uint32 agora) {
     case T_USB: yTopo = topo(i18n("Pendrive ou pasta"), i18n("Músicas de um pendrive nesta caixa, ou deste aparelho."), 0); telaCasa(corpoUsb, corpoUsbExp); break;
     case T_VARIOS: yTopo = topo(i18n("Adicionar vários de uma vez"), i18n("Cole um link por linha no celular. Cada um é verificado antes de entrar."), 0); telaVarios(); break;
     case T_GIRO: yTopo = topo(i18n("Velocidade do disco"), i18n("O disco gira enquanto você escolhe."), 0); telaGiro(); break;
+    case T_MOVE: yTopo = topo(i18n("Capa que se move"), i18n("Prova ao vivo, com a música que toca agora."), 0); telaMove(); break;
+    case T_MEUV: yTopo = topo(i18n("Um vídeo para esta capa"), i18n("Um vídeo curto ou GIF toma o lugar da capa, sem som, de novo e de novo."), 0); telaMeuVideo(); break;
+    case T_PECA: yTopo = topo(i18n("Escolha o trecho que passa"), i18n("Um pedaço curto e sem som do clipe oficial desta música."), 0); telaPeca(); break;
     default: y0 = topo(trocaDe >= 0 ? i18n("Mudar o link") : i18n("Adicionar um addon de música"), i18n("Nada é adicionado antes de o link ser verificado."), 0); telaLink(y0); break;
   }
   if (rol > rolMax) rol = rolMax;

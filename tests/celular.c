@@ -188,6 +188,33 @@ int main(void) {
   celular_fechar();
   modoTeste = 1;
 
+  // The film of a cover: a file goes to where the app said, whole or not at all, with the part that was chosen.
+  for (modoTeste = 1; modoTeste >= 0; modoTeste--) {
+    char dst[300], env[300], base[200];
+    long ini, dur;
+    float cx, cy;
+    FILE *f;
+    snprintf(dst, sizeof dst, "%s", nvt("/nv-celular-filme.bin")); snprintf(env, sizeof env, "%s", nvt("/nv-celular-envio.bin"));
+    remove(dst);
+    f = fopen(env, "wb"); assert(f); for (i = 0; i < 300000; i++) fputc(i * 7 & 255, f); fclose(f);
+    assert(celular_abrir_filme("Um vídeo para esta capa", dst));
+    snprintf(base, sizeof base, "http://127.0.0.1:%d/%s", celular_porta(), strrchr(celular_url(), '/') + 1);
+    snprintf(a, sizeof a, "'%s'", base);
+    assert(curl(a) == 200 && strstr(saida, "type=file") && strstr(saida, "</script></body></html>") && !strstr(saida, "<textarea"));
+    snprintf(a, sizeof a, "-d x '%s/f?i=1&d=8000&x=1'", base); assert(curl(a) == 400);     // incomplete
+    snprintf(a, sizeof a, "-X POST -H 'Content-Length: 90000000' '%s/f?i=1&d=8000&x=1&y=1'", base); assert(curl(a) == 413);   // too large
+    snprintf(a, sizeof a, "-m 1 -X POST -H 'Content-Length: 500' --data-binary abc '%s/f?i=1&d=8000&x=1&y=1'", base); curl(a);   // cut in the middle
+    assert(!celular_filme_pegar(&ini, &dur, &cx, &cy) && !(f = fopen(dst, "rb")));
+    snprintf(a, sizeof a, "-H 'Content-Type: application/octet-stream' -X POST --data-binary '@%s' '%s/f?i=2500&d=8000&x=250&y=5000'", env, base);
+    assert(curl(a) == 200);
+    assert(celular_filme_pegar(&ini, &dur, &cx, &cy) && ini == 2500 && dur == 8000 && cx == 0.25f && cy == 1.0f);
+    assert(!celular_filme_pegar(&ini, &dur, &cx, &cy) && celular_filme_andamento() < 0.0f);
+    f = fopen(dst, "rb"); assert(f); for (i = 0; i < 300000; i++) if (fgetc(f) != (i * 7 & 255)) break; assert(i == 300000 && fgetc(f) == EOF); fclose(f);
+    remove(dst); remove(env);
+    celular_fechar();
+  }
+  modoTeste = 1;
+
   puts("PASS: celular (servidor, token, Host/Origin, metodo, teto, uso unico, bloqueio, codigo rapido + PIN)");
   return 0;
 }

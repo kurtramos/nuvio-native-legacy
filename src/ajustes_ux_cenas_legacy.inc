@@ -378,6 +378,22 @@ static void ajclGiro(void) {
   ajc_ret(cx - 5, cy - 5, 10, 10, 5, 0.05f, 0.05f, 0.07f, 1);
   ajclRotulo(lmaddontela_giro_nome(), 20, 12);
 }
+// The living cover: the still one small at the side, the big one moving the way that is chosen.
+static void ajclCapaViva(void) {
+  const LmVisual *v = lmvisual();
+  float t = ajc_fase(8.0f) * 6.2831853f, f = v->capaViva == 0 ? 0.0f : v->capaViva == 1 ? 0.7f : 1.2f, r, g, b;
+  float dx = v->capaModo == 0 ? 10.0f * f * sinf(t) : 0.0f, dy = v->capaModo == 0 ? 7.0f * f * cosf(t) : 0.0f;
+  ajclFundoMusica();
+  ajc_cartaz(70, 118, 100, 100, 2, 0.75f);
+  ajc_icone("aj_chevron-right", 208, 168, 26, 0.6f);
+  ajc_cartaz(250, 48, 230, 230, 2, 1);
+  ajc_acento(&r, &g, &b);
+  ajc_luz(250, 48, 230, 230, 0, 365 + dx * 6, 150 + dy * 6, 120, r, g, b, 0.45f);
+  if (f > 0.0f && v->capaModo == 1) for (int i = 0; i < 6; i++) ajc_ret(268 + 10.0f * f * sinf(t * 2 + (float)i), 82 + 32.0f * (float)i, 180, 3, 1.5f, 1, 1, 1, 0.30f);
+  if (f > 0.0f && v->capaModo == 2) ajc_luz(250, 48, 230, 230, 0, 365 + 115 * sinf(t), 90, 90, 1, 1, 1, 0.45f);
+  if (f > 0.0f && v->capaModo == 3) for (int i = 0; i < 14; i++) { float k = ajc_fase(8.0f) + (float)i * 0.37f; k -= (float)(int)k; ajc_bolinha(262 + (float)((i * 67) % 206), 268 - 206 * k, 3.0f + (float)(i % 3), 1, 0.95f, 0.8f, 0.9f * sinf(k * 3.14159f)); }
+  ajclRotulo(lmaddontela_capa_nome(), 20, 12);
+}
 static void ajclAddons(void) {
   LmaVista v[LMA_TODAS];
   const char *nome[3] = { "", "", "YouTube Music" }, *st;
@@ -976,6 +992,7 @@ static int ajcNovaLegacy(int sec, int op) {
     case AJ_EQ: ajclEq(op); return 1;
     case AJ_LM_ADDONS: ajclAddons(); return 1;
     case AJ_LM_GIRO: ajclGiro(); return 1;
+    case AJ_LM_CAPA_VIVA: ajclCapaViva(); return 1;
     case AJ_LT_REFORCO: ajclReforco(op); return 1;
     case AJ_CEL_MODO: ajclCelModo(op); return 1;
     case AJ_CEL_PAREADOS: ajclCelPareados(op); return 1;

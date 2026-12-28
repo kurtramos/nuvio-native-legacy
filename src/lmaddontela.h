@@ -14,6 +14,8 @@
 #include "gfx.h"
 
 void lmaddontela_abrir(void);             // as fontes: servidor, pendrive, addons, YouTube Music
+void lmaddontela_abrir_capa(void);        // so a capa que se move
+const char *lmaddontela_capa_nome(void);  // a escolha de agora, traduzida
 void lmaddontela_abrir_giro(void);        // so a velocidade do disco (V2 e V3)
 float lmaddontela_giro_volta(void);         // segundos de uma volta
 const char *lmaddontela_giro_nome(void);  // a escolha de agora, traduzida

@@ -635,6 +635,11 @@ void gfx_encerrar(void);
 // repetidos. Quem binda ou destroi textura POR FORA dele precisa avisar:
 // passe o nome destruido, ou 0 para "esqueca tudo" (apos um upload).
 void gfx_tex_esquecer(GLuint tex);
+// Somebody else's GL between two drawings of the app (lmmove.c): `ini` leaves the scissor and the
+// blend off and remembers the target; `fim` puts everything back as gfx_rect expects it.
+typedef struct { GLint fbo, vp[4]; int tesoura; } GfxFora;
+void gfx_fora_ini(GfxFora *g);
+void gfx_fora_fim(const GfxFora *g);
 GLuint gfx_tex_rgba_criar(int w, int h, const unsigned char *rgba);
 void   gfx_tex_rgba_destruir(GLuint tex);
 unsigned gfx_ctx_geracao(void);

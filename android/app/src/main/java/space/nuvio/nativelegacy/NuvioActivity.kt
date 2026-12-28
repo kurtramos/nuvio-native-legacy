@@ -745,6 +745,11 @@ class NuvioActivity : SDLActivity() {
     fun legacyTube(acao: String, arg: String): ByteArray =
         LegacyTube.chamar(this, acao, arg).toByteArray(Charsets.UTF_8)
 
+    // LEGACYMUSIC, MOVING COVER (src/lmfilme.c, CapaViva.kt). capaVivaQuadro: only the GL thread.
+    fun capaViva(acao: String, arg: String): ByteArray =
+        CapaViva.chamar(this, acao, arg).toByteArray(Charsets.UTF_8)
+    fun capaVivaQuadro(tex: Int, m: FloatArray): Int = CapaViva.quadro(tex, m)
+
     // ENVIAR PARA A TV (src/cast.c, Transmissao.kt): nome do aparelho, anuncio e
     // procura mDNS, MulticastLock. Chamado do fio da tela e do fio do celular.
     fun transmissao(acao: String, arg: String): ByteArray =
@@ -932,6 +937,7 @@ class NuvioActivity : SDLActivity() {
 
     override fun onStart() {
         super.onStart()
+        CapaViva.naTela(true)
         if (jaComecou) {
             val f = despedida()
             if (f.exists()) {
@@ -955,6 +961,7 @@ class NuvioActivity : SDLActivity() {
 
     override fun onStop() {
         checkpoint()
+        CapaViva.naTela(false)
         TvHome.leaving(this)
         val ini = SystemClock.elapsedRealtime()
         try {
@@ -1617,6 +1624,7 @@ class NuvioActivity : SDLActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (registroDownload.resultado(requestCode, resultCode, data)) return
         if (fontImport.resultado(requestCode, resultCode, data)) return
+        if (CapaViva.resultado(this, requestCode, resultCode == RESULT_OK, data)) return
         if (requestCode == PEDIDO_PASTA_AUDIO) {
             val uri = if (resultCode == RESULT_OK) data?.data else null
             if (uri != null) {

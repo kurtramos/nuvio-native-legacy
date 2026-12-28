@@ -25,7 +25,9 @@ static void AR(const char *n, GfxRect r) { ARa(n, r, 1.0f); }
 static void capaEm(GfxRect r, float raioPx) {   // the cover of the song, filling r
   char u[700];
   GLuint t = capaTem(estArte) ? lmcapa_tex(estArte, fmaxf(r.w, r.h), u, sizeof u) : 0;
-  if (t) gfx_arte_cover(r, t, tex_aspecto(u), raioPx, 0, 1.0f);
+  float asp = t ? tex_aspecto(u) : 1.0f;
+  if (t && fmaxf(r.w, r.h) >= X(150)) t = lmmove_capa(LMM_TOCA, t, &asp, fmaxf(r.w, r.h));   // the small ones stay still
+  if (t) gfx_arte_cover(r, t, asp, raioPx, 0, 1.0f);
   else { gfx_cor(r, r.h > 1.0f ? fminf(0.5f, raioPx / r.h) : 0.0f, pal.ac[0] * 0.34f, pal.ac[1] * 0.34f, pal.ac[2] * 0.34f, 1);
     ico("aj_music", r.x + r.w * 0.5f, r.y + r.h * 0.5f, fminf(r.w, r.h) * 0.3f, CW, 0.4f); }
 }
@@ -97,7 +99,8 @@ static void ambCor(float u, float v, float *c) {
   for (int a = 0; a < 3; a++) c[a] = (ambP[j][i][a] * (1 - fx) + ambP[j][i + 1][a] * fx) * (1 - fy) + (ambP[j + 1][i][a] * (1 - fx) + ambP[j + 1][i + 1][a] * fx) * fy;
 }
 static void ambiente(void) {
-  GfxRect t = { 0, 0, LW, LH };
+  float amp, o = lmmove_onda(&amp), g = 0.05f * amp;   // the light behind follows the cover, softly
+  GfxRect t = { -LW * (g + o * 0.05f) * 0.5f, -LH * g * 0.5f, LW * (1.0f + g), LH * (1.0f + g) };
   if (!ambT[ambK]) { fundo(LH * 0.34f); return; }
   if (ambF < 1.0f && ambT[ambK ^ 1]) gfx_logo(t, ambT[ambK ^ 1], 1.0f); else gfx_cor(t, 0, palAlvo.baixo[0], palAlvo.baixo[1], palAlvo.baixo[2], 1.0f);
   gfx_logo(t, ambT[ambK], ambF);

@@ -1067,17 +1067,25 @@ int lmus_a_seguir(LtItem *out, int max) {
   return n;
 }
 
+static int temRede(void) {
+  char *j = chamarKotlin("temRede", "");
+  int r = !j || !strstr(j, "\"v\":0");
+  free(j);
+  return r;
+}
 static void falhou(const char *porque) {
   char m[300];
   int pausada = voltarPausado || estado == LM_PAUSADO;
+  int ci = atualIdx(), semRede = ci >= 0 && !lmus_id_local(fila[ci].id) && !temRede();
   pararSom();
-  snprintf(m, sizeof m, "%s", i18n("Não deu para tocar esta música"));
+  snprintf(m, sizeof m, "%s", semRede ? i18n("Sem internet. Toque em Tocar quando ela voltar.") : i18n("Não deu para tocar esta música"));
   printf("[legacymusic] falha: %s\n", porque ? porque : "?");
   fflush(stdout);
   ilha_avisar("legacymusic", ILHA_ERRO, "aj_music", m, 4000u, 0);
   // Pula para a proxima, ate tres seguidas (rede caida nao vira laco). Pausada,
   // nada comeca sozinho: fica nesta, e Tocar tenta de novo.
-  if (!pausada && ++falhas < 3 && avancar(1)) return;
+  // Sem rede nenhuma a fila espera nesta musica: Tocar tenta de novo quando ela voltar.
+  if (!pausada && !semRede && ++falhas < 3 && avancar(1)) return;
   estado = LM_PARADO;
 }
 

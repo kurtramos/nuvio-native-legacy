@@ -59,9 +59,10 @@ object LegacyTube {
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)    // below callTimeout: the wait must end as a dead connection, not as a cancelled call
             .callTimeout(20, TimeUnit.SECONDS)   // one stuck request held every video and song behind it (infoTrava)
+            .pingInterval(10, TimeUnit.SECONDS)  // the internet dropped: the HTTP/2 connection of before is found dead and thrown away
             .build()
     }
 
@@ -98,7 +99,16 @@ object LegacyTube {
             return r
         }
 
-        private fun pedir(request: Request): Response {
+        // After the internet drops, the open connection stays in the pool and answers nothing: every
+        // song failed until the app was closed (TCL, 28/12/2026). Once more, over a new connection.
+        private fun pedir(request: Request): Response = try { pedirUma(request) } catch (e: java.io.IOException) {
+            http.connectionPool.evictAll()
+            if (e is java.net.UnknownHostException || e is java.net.ConnectException) throw e
+            Log.i(TAG, "[legacytube] ${e.javaClass.simpleName}: once more, with a new connection")
+            pedirUma(request)
+        }
+
+        private fun pedirUma(request: Request): Response {
             val dados = request.dataToSend()
             val corpo = when {
                 dados != null -> dados.toRequestBody(null)
@@ -195,6 +205,72 @@ object LegacyTube {
             !c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
     } catch (_: Throwable) { false }
 
+    // Any network at all: without one the queue waits, instead of failing song after song.
+    private fun temRede(ctx: Context): Boolean = try {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) ?: false
+    } catch (_: Throwable) { true }
+
+    // MOVING COVER (src/lmfilme.c): the silent picture of an official video and three pieces of it
+    // that repeat well. They are guessed from the small pictures of YouTube's own time line: how
+    // close the end of a piece is to its start, and how much happens in between.
+    private const val PECA_MS = 8000L
+    private fun pecas(ctx: Context, id: String): String {
+        val info = synchronized(infoTrava) {   // the page of the song that plays stays the remembered one
+            val a = infoId; val b = infoQuando; val c = infoUltimo
+            try { infoDe(id) } finally { if (c != null && a.isNotEmpty() && a != id) { infoId = a; infoQuando = b; infoUltimo = c } }
+        }
+        val v = melhorVideo(info.videoOnlyStreams, if (LtQualidade.ramFraca(ctx)) 480 else 720) ?: return erro("no silent stream")
+        val dur = info.duration * 1000L
+        if (dur < 20000L) return erro("too short")
+        val dir = File(ctx.cacheDir, "legacytube-pecas").apply { mkdirs() }
+        dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(24)?.forEach { it.delete() }
+        val r = JSONObject().put("url", v.content).put("ua", uaPara(v.content)).put("dur", dur).put("larg", v.width).put("alt", v.height)
+        var inis = longArrayOf(dur * 20 / 100, dur * 50 / 100, dur * 85 / 100)
+        try {
+            val sb = (info.previewFrames ?: emptyList())
+                .filter { it.urls.isNotEmpty() && it.urls.size <= 12 && it.frameWidth in 40..200 && it.durationPerFrame > 0 && it.totalCount > 8 }
+                .maxByOrNull { it.frameWidth }
+            if (sb != null) {
+                val paginas = arrayOfNulls<android.graphics.Bitmap>(sb.urls.size)
+                fun pagina(k: Int): android.graphics.Bitmap? = paginas.getOrNull(k) ?: if (k !in paginas.indices) null else
+                    http.newCall(okhttp3.Request.Builder().url(sb.urls[k]).header("User-Agent", UA_NAVEGADOR).build()).execute().use { q ->
+                        if (q.isSuccessful) q.body?.bytes()?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) } else null
+                    }.also { paginas[k] = it }
+                val porP = sb.framesPerPageX * sb.framesPerPageY
+                fun quadro(i: Int, dst: android.graphics.Bitmap, onde: android.graphics.Rect) {
+                    val p = pagina(i / porP) ?: return
+                    val x = (i % porP) % sb.framesPerPageX * sb.frameWidth; val y = (i % porP) / sb.framesPerPageX * sb.frameHeight
+                    if (x + sb.frameWidth > p.width || y + sb.frameHeight > p.height) return
+                    val c = (sb.frameHeight * onde.width() / onde.height()).coerceAtMost(sb.frameWidth)
+                    android.graphics.Canvas(dst).drawBitmap(p, android.graphics.Rect(x + (sb.frameWidth - c) / 2, y, x + (sb.frameWidth + c) / 2, y + sb.frameHeight),
+                        onde, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                }
+                val n = sb.totalCount
+                // Each small picture as 8 x 5 points.
+                val min = android.graphics.Bitmap.createBitmap(8, 5, android.graphics.Bitmap.Config.ARGB_8888)
+                val px = IntArray(40)
+                val sinal = Array(n) { i ->
+                    min.eraseColor(android.graphics.Color.BLACK)
+                    quadro(i, min, android.graphics.Rect(0, 0, 8, 5))
+                    min.getPixels(px, 0, 8, 0, 0, 8, 5)
+                    IntArray(120) { k -> (px[k / 3] shr (16 - 8 * (k % 3))) and 255 }
+                }
+                inis = LtQualidade.pecas(sinal, sb.durationPerFrame.toLong(), dur, PECA_MS)
+                val tira = android.graphics.Bitmap.createBitmap(12 * 160, 100, android.graphics.Bitmap.Config.RGB_565)
+                for (i in 0 until 12) quadro((n * i / 12).coerceIn(0, n - 1), tira, android.graphics.Rect(i * 160, 0, (i + 1) * 160, 100))
+                File(dir, "$id.jpg").let { CapaViva.gravarJpg(tira, it); r.put("tira", it.path) }
+                inis.forEachIndexed { k, t ->
+                    val b = android.graphics.Bitmap.createBitmap(160, 100, android.graphics.Bitmap.Config.RGB_565)
+                    quadro((t / sb.durationPerFrame).toInt().coerceIn(0, n - 1), b, android.graphics.Rect(0, 0, 160, 100))
+                    File(dir, "$id-$t.jpg").let { CapaViva.gravarJpg(b, it); r.put("img$k", it.path) }
+                }
+            }
+        } catch (t: Throwable) { Log.i(TAG, "[movingcover] no small pictures: ${t.javaClass.simpleName}") }
+        inis.forEachIndexed { k, t -> r.put("ini$k", t) }
+        return r.toString()
+    }
+
     private fun executar(ctx: Context, acao: String, arg: String): String =
         when (acao) {
             "buscar" -> buscar(arg, false)
@@ -211,6 +287,8 @@ object LegacyTube {
             "radioMusica" -> radioMusica(arg)
             "paraVoce" -> paraVoce(arg)
             "letraYoutube" -> letraYoutube(arg)
+            "temRede" -> JSONObject().put("v", if (temRede(ctx)) 1 else 0).toString()
+            "pecas" -> pecas(ctx, arg)
             "redeCelular" -> JSONObject().put("v", if (redeCelular(ctx)) 1 else 0).toString()
             "topico" -> topico(arg)
             "sugestoes", "sugestoesMusica" -> sugestoes(arg)

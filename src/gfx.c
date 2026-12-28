@@ -5003,6 +5003,27 @@ int gfx_texto_lote(GLuint tex, const GfxGlifoQuad *quads, int nQuads,
   return 1;
 }
 
+void gfx_fora_ini(GfxFora *g) {
+  g->fbo = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING, &g->fbo);
+  glGetIntegerv(GL_VIEWPORT, g->vp);
+  g->tesoura = glIsEnabled(GL_SCISSOR_TEST);
+  if (g->tesoura) glDisable(GL_SCISSOR_TEST);
+  glDisable(GL_BLEND);
+  glBindBuffer(GL_ARRAY_BUFFER, quadVbo);
+}
+void gfx_fora_fim(const GfxFora *g) {
+  glBindBuffer(GL_ARRAY_BUFFER, quadVbo);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)g->fbo);
+  glViewport(g->vp[0], g->vp[1], g->vp[2], g->vp[3]);
+  if (g->tesoura) glEnable(GL_SCISSOR_TEST);
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+  if (blendLigado) glEnable(GL_BLEND);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  progAtual = -1; texAtual = 0;
+}
+
 // --- FLUXO 04 · D8-11..14: o fluxo de luz do Sense (sense-personal-stream-v1)
 // Porte do shader da prancha (NEYGp/shaders/sense-personal-stream-v1.glsl):
 // o UV vem do proprio retangulo (v = 0 no topo, o "y = 1 - uv.y" do canvas),

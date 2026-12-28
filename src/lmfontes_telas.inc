@@ -80,7 +80,8 @@ static int quemLista(const LtItem *t, Quem *q) {
       snprintf(o->chave, sizeof o->chave, "%s", f[i].chave); snprintf(o->nome, sizeof o->nome, "%s", f[i].nome); snprintf(o->dir, sizeof o->dir, "%s", f[i].selo);
       o->estado = f[i].estado; o->tipo = !strcmp(f[i].chave, LMA_SRV) ? LMT_SERVIDOR : !strcmp(f[i].chave, LMA_USB) ? LMT_USB : LMT_ADDON;
     } else { snprintf(o->chave, sizeof o->chave, "%s", LMA_YT); snprintf(o->nome, sizeof o->nome, "YouTube Music"); o->tipo = F_YT_; o->estado = yt > 0 ? LMF_TEM : yt == 0 ? LMF_PERGUNTANDO : LMF_NAO; snprintf(o->dir, sizeof o->dir, "%s", qualYT()); }
-    o->toca = !strcmp(agora, o->chave); o->marcada = !strcmp(es, o->chave);
+    o->toca = lmus_estado() != LM_PARADO && !strcmp(agora, o->chave);   // the song ended: nobody plays it, and choosing starts it
+     o->marcada = !strcmp(es, o->chave);
     if (o->toca) { o->estado = LMF_TEM; if (det[0]) snprintf(o->dir, sizeof o->dir, "%s", det); }
     if (o->estado != LMF_TEM) o->dir[0] = 0;
     snprintf(o->sub, sizeof o->sub, "%s", o->toca ? i18n("Tem. É esta que toca") : o->estado == LMF_TEM ? (primeira ? i18n("Tem esta música") : i18n("Tem também"))
@@ -108,6 +109,7 @@ static void quemEscolher(int i) {                     // -1 = a melhor, pela ord
     if (q[i].toca) return;
   }
   lmus_fonte_mudou();
+  if (lmus_estado() == LM_PARADO) lmus_alternar_pausa();
 }
 static void capaGrandeDe(const LtItem *t, GfxRect r, float raioPx) {
   char u[700], c[640];
@@ -139,7 +141,12 @@ static void linhaQuem(int id, const Quem *q, GfxRect r) {
   else if (w > 0.0f) { snprintf(t, sizeof t, "%s · %s", q->sub, q->dir); if (largE(e2, t) > lim && q->estado == LMF_TEM) snprintf(t, sizeof t, "%s", q->dir); s = t; }
   T(e1, q->nome, tx, yc - (altE(e1) + altE(e2) + 2.0f * U) * 0.5f, lim, C1, a);
   T(e2, s, tx, yc - (altE(e1) + altE(e2) + 2.0f * U) * 0.5f + altE(e1) + 2.0f * U, lim, C2, a);
-  if (q->marcada) IC("aj_pin", r.x + 4.0f * U, r.y + 4.0f * U, 13.0f * U, cAc, 1.0f);
+  if (q->marcada) {                                   // a escolhida: um disco com o alfinete no canto da figura
+    float p = 23.0f * U, px = x + k - p * 0.66f, py = yc + k * 0.5f - p * 0.72f;
+    gfx_cor((GfxRect){ px - 2.0f * U, py - 2.0f * U, p + 4.0f * U, p + 4.0f * U }, 0.5f, 0.07f, 0.08f, 0.11f, 1.0f);
+    gfx_cor((GfxRect){ px, py, p, p }, 0.5f, ac[0], ac[1], ac[2], 1.0f);
+    IC("aj_pin", px + p * 0.2f, py + p * 0.2f, p * 0.6f, cTinta, 1.0f);
+  }
   item(id, r, 1, !pode);
 }
 static void telaQuem(void) {

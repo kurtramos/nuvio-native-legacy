@@ -42,7 +42,8 @@ static unsigned H4(const float *c, float a) {
 static Cor CA(void) { return (Cor){ (int)(pal.ac[0] * 255.0f), (int)(pal.ac[1] * 255.0f), (int)(pal.ac[2] * 255.0f) }; }
 // One opaque pass: the page's colour, flat down to `ate` (so a picture melts into it).
 static void fundo(float ate) {
-  const float p[3] = { 0.0f, anim_clamp(ate / LH, 0.02f, 0.95f), 1.0f };
+  float amp, o = lmmove_onda(&amp);
+  const float p[3] = { 0.0f, anim_clamp(ate / LH + 0.05f * o, 0.02f, 0.95f), 1.0f };
   const unsigned c[3] = { H4(pal.alto, 1), H4(pal.alto, 1), H4(pal.baixo, 1) };
   gfx_degrade((GfxRect){ 0, 0, LW, LH }, 0, 0, 3, p, c);
 }
@@ -117,6 +118,7 @@ static void barras(float x, float cy, float t, Cor c, int anda) {   // the three
   }
 }
 // A cover, square. `redondo` for a person. alto = 1: the upper part of a tall crop shows.
+static int fotoAnda;   // the next one is the large cover of a page: it may move
 static void foto(const char *capa0, GfxRect r, float raio, int redondo) {
   char b[640], u[700];
   const char *url = urlDe(capa0 ? capa0 : "", b, sizeof b);
@@ -124,7 +126,10 @@ static void foto(const char *capa0, GfxRect r, float raio, int redondo) {
   if (r.y >= LH || r.y + r.h <= 0.0f || r.x >= LW || r.x + r.w <= 0.0f) return;
   if (redondo) raio = 0.5f;
   if (t) {
-    gfx_tex_aspect_atual = tex_aspecto(u);
+    float asp = tex_aspecto(u);
+    if (fotoAnda) t = lmmove_capa(LMM_ALBUM, t, &asp, r.w);
+    fotoAnda = 0;
+    gfx_tex_aspect_atual = asp;
     gfx_card_forcar_cover_atual = 1.0f;
     gfx_rect(r, t, GFX_CARD, 0, 0, 0, raio, 1, 1, 1, 1);
     gfx_card_forcar_cover_atual = 0.0f; gfx_tex_aspect_atual = 0.0f;

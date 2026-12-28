@@ -605,3 +605,4 @@
   0, // lmClipeSairLocal: only the sound
   0, // lmClipeWifiLocal: On (V_LIGA 0)
   0, // -lmGiro: action row (how fast the record turns)
+  0, // -lmCapaViva: action row (the cover that moves)
