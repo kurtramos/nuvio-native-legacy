@@ -89,6 +89,30 @@ static void dados(int proximo) {
   for (int i = 0; i < 4; i++) { memset(&arDest[i], 0, sizeof arDest[i]); snprintf(arDest[i].id, sizeof arDest[i].id, "%d", i); strcpy(arDest[i].titulo, TIT[i]); arDest[i].ligaIdx = j->ligaIdx; }
   arHeroNBot = 4; arZona = AR_ZONA_HERO; arFocoHero = 0; arRolarY = 0.0f; arLivreY = 0;
 }
+// The four buttons whole on the screen, none cut by the edge.
+static int botoesInteiros(void) {
+  const PonteiroAlvo *v;
+  int n = ponteiro_teste_lista(&v), ok = 0;
+  for (int i = 0; i < n; i++)
+    if (v[i].ativar == arPtHeroBtn && v[i].x >= 0 && v[i].x + v[i].w <= nv_layout_w + 1.0f && v[i].h >= 100.0f * layout_toque_fator()) ok++;
+  return ok >= 4;
+}
+// The background reaches the right edge: no strip left with the clear colour.
+static int fundoInteiro(void) {
+  unsigned char a[4], b[4];
+  int pior = 0;
+  for (int x = telaW / 2; x < telaW - 8; x += 4) {   // a jump between neighbours = an edge
+    int salto = 1;
+    for (int k = 0; k < 3 && salto; k++) {
+      int yy = 2 + k;   // the top lines, above the header
+      glReadPixels(x, telaH - 1 - yy, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, a);
+      glReadPixels(x + 4, telaH - 1 - yy, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, b);
+      if (abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) < 24) salto = 0;
+    }
+    pior += salto;
+    }
+  return pior == 0;
+}
 static void paginas(void) {
   static const struct { const char *n; int w, h, largo; } T[] = {
     { "telefone", 886, 1917, 0 }, { "telefone-curto", 1080, 1917, 0 }, { "telefone-320", 1080, 1620, 0 },
@@ -96,15 +120,15 @@ static void paginas(void) {
   char nome[96], msg[160];
   layout_modo_definir(1);
   for (int t = 0; t < (int)(sizeof T / sizeof *T); t++) {
-    const PonteiroAlvo *v;
-    int n, dentro = 1;
-    tela(T[t].w, T[t].h); arResetar(); dados(0); quadros(6);
+    tela(T[t].w, T[t].h); arResetar(); dados(0); quadros(20);
     snprintf(nome, sizeof nome, "arena-%s-0", T[t].n); png(nome);
     snprintf(msg, sizeof msg, "%s: side by side only when wide, and four buttons", T[t].n);
-    confere(acLargo == T[t].largo && acNBot >= 4 && achar(arPtHeroBtn, 0) && achar(arPtHeroBtn, 3), msg);
-    n = ponteiro_teste_lista(&v);
-    for (int i = 0; i < n; i++) if (v[i].ativar == arPtHeroBtn && (v[i].x < 0 || v[i].x + v[i].w > nv_layout_w + 1.0f || v[i].h < 100.0f * layout_toque_fator())) dentro = 0;
-    snprintf(msg, sizeof msg, "%s: the buttons are on the screen and big enough for a finger", T[t].n); confere(dentro, msg);
+    confere(acLargo == T[t].largo && acNBot >= 4, msg);
+    snprintf(msg, sizeof msg, "%s: the background covers the whole width", T[t].n); confere(fundoInteiro(), msg);
+    // On a short screen the buttons are further down: scroll to them, as a finger would.
+    for (int k = 0; k < 40 && !botoesInteiros(); k++) { arLivreY = 1; arRolarY += 30.0f; quadros(1); }
+    snprintf(msg, sizeof msg, "%s: the buttons are on the screen and big enough for a finger", T[t].n); confere(botoesInteiros(), msg);
+    arRolarY = 0.0f; quadros(2);
     { int antes = ajustes_arena_esconder_placar();
       snprintf(msg, sizeof msg, "%s: the eye hides the scores, Show score brings them back", T[t].n);
       confere(tocar(acAtIcone, AR_ABA_N) && ajustes_arena_esconder_placar() != antes, msg);

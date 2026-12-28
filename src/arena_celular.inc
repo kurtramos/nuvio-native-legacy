@@ -347,7 +347,7 @@ static void acMeio(const ArJogo *j, float cx, float cy, float w, int esc, GfxRec
   }
   if (esc) {
     const char *t = i18n("Mostrar placar");
-    float mais = AP(17.0f + 7.0f + 24.0f), pw;
+    float mais = AP(17.0f + 7.0f + 14.0f), pw;
     if ((float)txt_linha_cru(TXT_CB_22B, t, 0, 0, 0, 255).w + mais > w) t = i18n("Mostrar");
     pw = fminf(w, (float)txt_linha_cru(TXT_CB_22B, t, 0, 0, 0, 255).w + mais);
     GfxRect r = { cx - pw * 0.5f, cy - AP(22.0f), pw, AP(44.0f) };
@@ -571,11 +571,13 @@ static float acVivos(float x, float y, float w, float cabe, const int *vivoIdx, 
         // "5:03 - 3rd" in two lines, "Halftime" in one; the scores in a column of their own.
         char k1[32], pc[20], pf[20];
         const char *rel = g->relogio[0] ? g->relogio : i18n("AO VIVO"), *sep = strstr(rel, " - ");
+        int salto = 3;
         TxtLinha a, b = { 0 }, sa, sb;
         float wk;
+        if (!sep && w < AP(300.0f) && strlen(rel) > 8 && (sep = strrchr(rel, ' '))) salto = 1;   // "End of 1st": room for the names
         snprintf(k1, sizeof k1, "%.*s", sep ? (int)(sep - rel) : 31, rel);
         a = txt_linha_corta_cru(TXT_CB_22B, k1, 255, 130, 131, 255, AP(84.0f));
-        if (sep) b = txt_linha_corta_cru(TXT_G20M, sep + 3, 255, 130, 131, 255, AP(84.0f));
+        if (sep) b = txt_linha_corta_cru(TXT_G20M, sep + salto, 255, 130, 131, 255, AP(84.0f));
         wk = fmaxf(AP(46.0f), (float)(a.w > b.w ? a.w : b.w));
         txt_desenhar(a, fim - a.w, sep ? c0 - a.h * 0.5f + AP(2.0f) : r.y + (h - a.h) * 0.5f);
         if (sep) txt_desenhar(b, fim - b.w, c1 - b.h * 0.5f - AP(2.0f));
