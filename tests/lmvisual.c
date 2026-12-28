@@ -34,6 +34,11 @@ int main(void) {
   for (int s = 0; s < 3; s++) { lmvisual_segunda_por(s); CHECA(lmvisual_segunda() == s); }
   CHECA(!(trad && rom));
   lmvisual_disco_por(0); perfil = 2; CHECA(lmvisual()->corDaCapa == -1); perfil = 1; CHECA(lmvisual()->corDaCapa == 1);
+  lmvisual_padrao(&v); CHECA(v.vel == LMV_VEL_NORMAL);
+  v.vel = LMV_VEL_LP; CHECA(lmvisual_escrever(&v, t, sizeof t)); lmvisual_ler(t, &w); CHECA(w.vel == LMV_VEL_LP);
+  lmvisual_ler("vel 9", &w); CHECA(w.vel == LMV_VEL_NORMAL);
+  CHECA(lmvisual_vel_de(LMV_VEL_NORMAL, 1.7f) == 1.7f);
+  for (int i = 0; i < 3; i++) if (i != LMV_VEL_NORMAL) { float rpm = lmvisual_vel_de(LMV_VEL_LP, 1.7f) * 60.0f / 6.2831853f; CHECA(rpm > 33.2f && rpm < 33.5f); }
   puts("lmvisual: ok");
   return 0;
 }

@@ -19,7 +19,7 @@
 #include "streams.h"
 
 #define PLUG_REPOS_MAX     24
-#define PLUG_SCRAPERS_MAX  160   // = ADD_EXTRA_MAX em addons.c (vagas na folha)
+#define PLUG_SCRAPERS_MAX  400   // = ADD_EXTRA_MAX em addons.c (vagas na folha)
 
 void plugins_iniciar(void);              // le o estado do perfil ativo
 void plugins_perfil_mudou(void);         // relê para o perfil novo (avanca a geracao)

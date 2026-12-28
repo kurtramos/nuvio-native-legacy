@@ -27,12 +27,13 @@ static const struct { const char *k; size_t em; int min, max; } CAMPO[] = {
   { "etiqueta", offsetof(LmVisual, etiqueta), 0, 1 }, { "marcas", offsetof(LmVisual, marcas), 0, 1 },
   { "volume", offsetof(LmVisual, volume), 0, 1 }, { "girar", offsetof(LmVisual, botaoGirar), 0, 1 },
   { "tv", offsetof(LmVisual, tv), 0, LMV_GIRO_ESQ }, { "cel", offsetof(LmVisual, cel), 0, LMV_CEL_DEITADO },
+  { "vel", offsetof(LmVisual, vel), 0, LMV_VELS - 1 },
 };
 #define N_CAMPO (sizeof CAMPO / sizeof *CAMPO)
 static int *campo(LmVisual *v, size_t i) { return (int *)((char *)v + CAMPO[i].em); }
 
 void lmvisual_padrao(LmVisual *v) {
-  *v = (LmVisual){ .extra = -1, .corDaCapa = -1, .letra = 3, .numeros = 1, .etiqueta = 1, .marcas = 1, .volume = 1, .botaoGirar = 1 };
+  *v = (LmVisual){ .extra = -1, .corDaCapa = -1, .letra = 3, .numeros = 1, .etiqueta = 1, .marcas = 1, .volume = 1, .botaoGirar = 1, .vel = LMV_VEL_NORMAL };
 }
 static int soV3(int e) { return e == LMV_FIGURA || e == LMV_FOTO || e == LMV_CAIXA || e == LMV_TELE; }   // styles V1 and V2 do not have
 void lmvisual_ler(const char *t, LmVisual *v) {
@@ -106,6 +107,11 @@ void lmvisual_estilo_por(int e) {
   lmvisual_por(&v);
   if (ajustes_lm_skin() != b) ajustes_lm_definir_skin(b);
 }
+float lmvisual_vel_de(int vel, float normal) {
+  // 4.5, 33 1/3 and 45 turns a minute
+  return vel == LMV_VEL_CALMA ? 0.4712389f : vel == LMV_VEL_LP ? 3.4906585f : vel == LMV_VEL_SINGLE ? 4.712389f : normal;
+}
+float lmvisual_vel(float normal) { return lmvisual_vel_de(lmvisual()->vel, normal); }
 int lmvisual_disco(void) {
   int k = ajustes_lm_vinil(), c = lmvisual()->corDaCapa;
   if (c == 1 || (c < 0 && k == 0)) return 0;

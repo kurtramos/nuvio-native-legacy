@@ -535,6 +535,17 @@ On the page of a film or series, before Play: the badges of the source Play woul
 - Six settings, Title page > Quality badges: show them, style (white, colour, text), the faded ones, the line, series, Home. With badges and line off the page is as before.
 - Not the same as Playback > "Format in the player", which tells what is already playing.
 
+## LegacyMusic Sources page and record speed (branch `merge/2.1`)
+
+- **One page, three looks:** Sources replaces the old music add-ons page. It opens from LegacyMusic and from Settings > Playback > LegacyMusic > Music sources. V3 is glass with 3D objects, V2 is the Studio rack with VU meters, V1 is a line of stops. `src/lmaddontela.c` holds the state, focus and touch; `src/lmfontes_lista.inc` draws the list and options; `src/lmfontes_telas.inc` draws the other screens.
+- **Order:** my server, the USB drive or folder and the music add-ons share one order (`src/lmaddon.c`). The first one that has the song plays it; YouTube Music is always last. The server and the USB drive start first, are not synced, and keep their place in `legacymusic-casa-p<N>.txt`. `src/lmstudio_lib.c` answers for them through `lmaddon_definir_casa`, from the library already in memory.
+- **Who has this song:** asks every source at once and shows the quality of each. Choosing one keeps it for that song.
+- **Many add-ons at once:** several links, one per line, from the phone page or a paste. Each is checked before it is added; the links are never shown.
+- **Record speed:** calm (4.5 turns a minute), normal, real LP (33 1/3) and real single (45). Kept per profile in `lmvisual`. The V2 and V3 record, tape and reels follow it; the music never changes speed. It opens from What to show (V3) and from Settings (all designs).
+- **Not built:** "Download from here" of the mockup, because LegacyMusic has no song downloads.
+- **Plugins:** with more than 16 plugins a round may take up to 90 seconds, 12 at a time on Android, and there is room for 400 (`src/plugins.c`). Results still show as they arrive. Plugins that found something before go first and get 15 seconds, the others 8.
+- **To check on devices:** everything here has only been checked on a computer.
+
 ## TV Guide: Sports and Movies & shows (branch `merge/2.1`)
 
 - Movies & shows > Sources: the panel shook and its rows did not answer the remote. It now stays still, and keeps its order while add-ons answer.

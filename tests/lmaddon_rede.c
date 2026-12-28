@@ -149,6 +149,23 @@ static int comCapa(const char *id) { char c[640]; lmaddon_capa(id, c, sizeof c);
 static int noDisco(const char *arq, const char *pedaco) { char *t = dados_ler(arq); int r = t && strstr(t, pedaco); free(t); return r; }
 static const char *toca(const LmaQuero *q) { static LmaToca t; memset(&t, 0, sizeof t); return lmaddon_resolver(q, 1, &t, NULL, NULL) ? t.nome : ""; }
 
+// O servidor e o pendrive de mentira: "Cover k1 one" esta no servidor.
+static int temSrv, temUsb, achaSrv;
+static int cTem(int tipo, char *nome, size_t n, int *fx, int *car, int *err) {
+  int t = tipo == LMT_SERVIDOR ? temSrv : temUsb;
+  if (n) snprintf(nome, n, "%s", tipo == LMT_SERVIDOR ? "Casa" : "Pendrive");
+  if (fx) *fx = 7;
+  if (car) *car = 0;
+  if (err) *err = 0;
+  return t;
+}
+static int cAchar(int tipo, const char *t, const char *a, long d, LmaToca *r, char *selo, size_t n) {
+  (void)t; (void)a; (void)d;
+  if (selo && n) snprintf(selo, n, "FLAC");
+  if (tipo != LMT_SERVIDOR || !achaSrv) return 0;
+  if (r) { memset(r, 0, sizeof *r); snprintf(r->url, sizeof r->url, "http://casa.test/x"); }
+  return 1;
+}
 int main(int c, char **v) {
   LmaCheque ch;
   LmaQuero q;
@@ -400,6 +417,25 @@ int main(int c, char **v) {
   lmaddon_esquecer_todos();
   CHECA(!haArquivo("lm-addon-") && !haArquivo("legacymusic-addon") && !haArquivo("legacymusic-adn") && !haArquivo("legacymusic-fonte") && haArquivo("legacymusic-outra-p1"));
   CHECA(lmaddon_n() == 0 && !lmaddon_achados_n() && !lmaddon_fontes(NULL, 0)); perfil = 1; CHECA(lmaddon_n() == 0);
+
+  // O servidor e o pendrive na mesma ordem: entram na frente, mudam de lugar, desligam e ficam assim.
+  { static const LmaCasa CASA = { cTem, cAchar };
+    LmaQuero q = quero("casa1");
+    LmaToca r;
+    lmaddon_definir_casa(&CASA); temSrv = temUsb = achaSrv = 1;
+    CHECA(lmaddon_n() == 2 && lmaddon_so_addons() == 0);
+    checar("https://b.test"); CHECA(lmaddon_adicionar() == 2);
+    CHECA(ver(0).tipo == LMT_SERVIDOR && ver(1).tipo == LMT_USB && ver(2).tipo == LMT_ADDON && ver(0).faixas == 7 && ver(0).ligado);
+    CHECA(lmaddon_so_addons() == 1);
+    CHECA(lmaddon_resolver(&q, 0, &r, NULL, NULL) == 1 && !strcmp(r.chave, LMA_SRV) && strstr(r.url, "casa.test"));
+    lmaddon_mover(LMA_SRV, 2); CHECA(ver(0).tipo == LMT_USB && ver(1).tipo == LMT_ADDON && ver(2).tipo == LMT_SERVIDOR);
+    lmaddon_ligar(LMA_SRV, 0); CHECA(!ver(2).ligado);
+    CHECA(!lmaddon_resolver(&q, 0, &r, NULL, NULL) || strcmp(r.chave, LMA_SRV));
+    CHECA(haArquivo("legacymusic-casa-p1") == 1 && !haArquivo("lm-addon-p1-srv"));   // so deste aparelho
+    perfil = 2; CHECA(ver(0).tipo == LMT_SERVIDOR && ver(0).ligado); perfil = 1;
+    CHECA(ver(2).tipo == LMT_SERVIDOR && !ver(2).ligado);
+    temSrv = 0; CHECA(lmaddon_n() == 2 && ver(0).tipo == LMT_USB); temSrv = 1; CHECA(ver(2).tipo == LMT_SERVIDOR);
+    lmaddon_esquecer_todos(); CHECA(!haArquivo("legacymusic-casa")); }
   if (falhas) { printf("lmaddon_rede: %d falha(s)\n", falhas); return 1; }
   printf("lmaddon_rede: ok\n");
   return 0;

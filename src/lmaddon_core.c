@@ -1509,6 +1509,24 @@ int lma_ordem_ler(const char *txt, char (*out)[16], int max) {
   }
   return n;
 }
+int lma_links_do_texto(const char *txt, char (*out)[LMA_BASE_MAX], int max) {
+  int n = 0;
+  while (txt && *txt && n < max) {
+    size_t k = strcspn(txt, " \t\r\n,;"), i;
+    char p[LMA_BASE_MAX * 2];
+    if (!k) { txt++; continue; }
+    if (k < sizeof p) {
+      memcpy(p, txt, k); p[k] = 0;
+      if ((strstr(p, "://") || strstr(p, "manifest.json")) && lma_link_do_texto(p, out[n], LMA_BASE_MAX)) {
+        for (i = 0; i < (size_t)n && strcmp(out[i], out[n]); i++) { }
+        if (i == (size_t)n) n++;
+      }
+      memset(p, 0, sizeof p);
+    }
+    txt += k;
+  }
+  return n;
+}
 void lma_mover(void *v, size_t tam, int n, int de, int para) {
   char *p = v, *t;
   if (de < 0 || de >= n || para < 0 || para >= n || de == para || !(t = malloc(tam))) return;

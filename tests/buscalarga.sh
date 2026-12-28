@@ -21,7 +21,7 @@ def bloco(t, assinatura):
 a = ler('addons.c')
 i = a.index('static _Atomic AddEstado estado = ADD_PARADO;'); f = a.index('static void dispararBusca(void);', i)
 partes = [a[i:f], 'static void dispararBusca(void);\nstatic void progDrenar(void);']
-i = a.index('#define ADD_EXTRA_MAX 160'); f = a.index('\n// O nome do manifesto', i)
+i = a.index('#define ADD_EXTRA_MAX 400'); f = a.index('\n// O nome do manifesto', i)
 partes.append(a[i:f])
 for s in ('static void progLimpar(void) {', 'static int escopoAindaAtual(', 'static int alvoVod(void) {', 'static int idOpaco(',
           'AddEstado addons_estado(void) {', 'static void progDrenar(void) {', 'static void progRepublicar(void) {',

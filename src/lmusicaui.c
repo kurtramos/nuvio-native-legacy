@@ -61,6 +61,7 @@
 #include "lmcaminho.h"
 #include "lmcapa.h"
 #include "lmilha.h"
+#include "lmstudio_lib.h"
 #include "lmusica.h"
 #include "lmletra.h"
 #include "lmanim.h"
@@ -583,6 +584,7 @@ void lmusicaui_retomar(void) { sair = pediuRelogio = digitando = 0; }
 static void abrirTocando(void);
 void lmusicaui_abrir(void) {
   sair = pediuRelogio = digitando = 0;
+  lmstudio_lib_iniciar();      // o servidor e o pendrive da pessoa tambem sao fontes no V1
   eqtela_fechar();
   lmcaminho_fechar();
   aba = ABA_INICIO; zona = Z_TOPO; cursorTopo = 0; fSec = 0; rolY = 0.0f;

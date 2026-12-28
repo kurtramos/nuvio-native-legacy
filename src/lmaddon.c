@@ -48,6 +48,12 @@ static Casado *cache; static int iCache;
 static Adn *adn; static unsigned vezAdn;
 static struct { char id[24], chave[16]; } esc[N_ESC]; static int nEsc;
 
+// O servidor e o pendrive: `pos` = quantos addons vem antes; na mesma posicao vale a
+// ordem deste vetor.
+static struct { char chave[16]; int tipo, pos, ligado; } emCasa[LMA_CASA];
+static LmaCasa casaFn;
+static const char *const CASA_CH[LMA_CASA] = { LMA_SRV, LMA_USB };
+
 static void toca(void) { geracao++; }
 int lmaddon_eh(const char *id) { return id && !strncmp(id, "adn:", 4); }
 
@@ -57,6 +63,31 @@ static void nomeOrdem(int p, char *d, size_t n) { snprintf(d, n, "lm-addon-ordem
 static void nomeMan(int p, const char *chave, char *d, size_t n) { snprintf(d, n, "legacymusic-addon-man-p%d-%s.json", p, chave); }
 static void nomeLocal(int p, const char *o, char *d, size_t n) { snprintf(d, n, "legacymusic-%s-p%d.txt", o, p); }
 
+static void salvarCasa(void) {
+  char nome[64], t[80];
+  int k = 0;
+  for (int i = 0; i < LMA_CASA; i++) k += snprintf(t + k, sizeof t - (size_t)k, "%s %d %d\n", emCasa[i].chave, emCasa[i].pos, emCasa[i].ligado);
+  nomeLocal(perfilCarregado, "casa", nome, sizeof nome);
+  dados_gravar(nome, t);
+}
+static void lerCasa(int p) {
+  char nome[64], *t;
+  int n = 0;
+  for (int i = 0; i < LMA_CASA; i++) { snprintf(emCasa[i].chave, sizeof emCasa[0].chave, "%s", CASA_CH[i]); emCasa[i].tipo = LMT_SERVIDOR + i; emCasa[i].pos = 0; emCasa[i].ligado = 1; }
+  nomeLocal(p, "casa", nome, sizeof nome);
+  t = dados_ler(nome);
+  for (const char *l = t; l && *l && n < LMA_CASA; ) {
+    char c[16]; int pos, lig;
+    if (sscanf(l, "%15s %d %d", c, &pos, &lig) == 3)
+      for (int i = n; i < LMA_CASA; i++) if (!strcmp(emCasa[i].chave, c)) {
+        if (i != n) { __typeof__(emCasa[0]) x = emCasa[i]; emCasa[i] = emCasa[n]; emCasa[n] = x; }
+        emCasa[n].pos = pos < 0 ? 0 : pos > LMA_MAX ? LMA_MAX : pos; emCasa[n].ligado = lig != 0; n++;
+        break;
+      }
+    l = strchr(l, '\n'); if (l) l++;
+  }
+  free(t);
+}
 static void salvarFicha(const Addon *a) {
   char nome[64], *t = malloc(LMA_BASE_MAX + 1024);
   nomeFicha(perfilCarregado, a->f.chave, nome, sizeof nome);
@@ -227,6 +258,7 @@ static void carregar(void) {
   if (p == perfilCarregado) return;
   if (p != perfilCarregado && perfilCarregado != -999) { free(adn); adn = NULL; vezAdn = 0; free(cache); cache = NULL; iCache = 0; }
   perfilCarregado = p; nLista = 0; nEsc = 0;
+  lerCasa(p);
   n = chaves(p, ch);
   for (int i = 0; i < n; i++) {
     LmaFicha f;
@@ -333,25 +365,55 @@ static int pulando(const Addon *a) { return a->pulaDesde && SDL_GetTicks() - a->
 static void pular(Addon *a, int sim) { Uint32 t = SDL_GetTicks(); a->pulaDesde = !sim ? 0 : t ? t : 1u; }
 static const char *nomeDe(const Addon *a) { return a->f.meuNome[0] ? a->f.meuNome : a->f.nome[0] ? a->f.nome : i18n("Addon de música"); }
 
-int lmaddon_n(void) { int n; entrar(); n = nLista; sair(); return n; }
+void lmaddon_definir_casa(const LmaCasa *c) { pthread_mutex_lock(&trava); casaFn = *c; toca(); pthread_mutex_unlock(&trava); }
+static int casaTem(int k) { return casaFn.tem && casaFn.tem(emCasa[k].tipo, NULL, 0, NULL, NULL, NULL); }
+static int casaDe(const char *chave) { for (int i = 0; i < LMA_CASA; i++) if (!strcmp(emCasa[i].chave, chave)) return i; return -1; }
+static void nomeCasa(int k, char *d, size_t n) {
+  if (n) d[0] = 0;
+  if (casaFn.tem) casaFn.tem(emCasa[k].tipo, d, n, NULL, NULL, NULL);
+}
+// Com a trava. A ordem inteira: >= 0 = lista[i]; < 0 = emCasa[-1 - i]. So o que existe.
+static int ordem(int *o) {
+  int n = 0;
+  for (int i = 0; i <= nLista; i++) {
+    for (int k = 0; k < LMA_CASA; k++) if ((emCasa[k].pos == i || (i == nLista && emCasa[k].pos > i)) && casaTem(k)) o[n++] = -1 - k;
+    if (i < nLista) o[n++] = i;
+  }
+  return n;
+}
+static int posDe(int i) {                              // o lugar de lista[i] na ordem inteira
+  int o[LMA_TODAS], n = ordem(o);
+  for (int k = 0; k < n; k++) if (o[k] == i) return k;
+  return -1;
+}
+int lmaddon_so_addons(void) { int n; entrar(); n = nLista; sair(); return n; }
+int lmaddon_n(void) { int n, o[LMA_TODAS]; entrar(); n = ordem(o); sair(); return n; }
 int lmaddon_resumo(int *lig) {
-  int n, l = 0;
-  entrar(); n = nLista;
-  for (int i = 0; i < n; i++) l += lista[i].f.ligado;
+  int n, l = 0, o[LMA_TODAS];
+  entrar(); n = ordem(o);
+  for (int i = 0; i < n; i++) l += o[i] >= 0 ? lista[o[i]].f.ligado : emCasa[-1 - o[i]].ligado;
   sair();
   if (lig) *lig = l;
   return n;
 }
 unsigned lmaddon_geracao(void) { unsigned g; entrar(); g = geracao; sair(); return g; }
 int lmaddon_lista(LmaVista *o, int max) {
-  int n;
+  int n, od[LMA_TODAS];
   long long agora = (long long)time(NULL);
   entrar();
-  n = nLista < max ? nLista : max;
+  n = ordem(od);
+  if (n > max) n = max;
   for (int i = 0; i < n; i++) {
-    const Addon *a = &lista[i];
+    const Addon *a = &lista[od[i] < 0 ? 0 : od[i]];
     LmaVista *v = &o[i];
     memset(v, 0, sizeof *v);
+    if (od[i] < 0) {
+      int k = -1 - od[i], erro = 0;
+      casaFn.tem(emCasa[k].tipo, v->nome, sizeof v->nome, &v->faixas, &v->checando, &erro);
+      snprintf(v->chave, sizeof v->chave, "%s", emCasa[k].chave);
+      v->tipo = emCasa[k].tipo; v->ligado = emCasa[k].ligado; v->estado = erro ? LMAE_SEM : LMAE_OK; v->haSeg = -1;
+      continue;
+    }
     snprintf(v->chave, sizeof v->chave, "%s", a->f.chave);
     snprintf(v->nome, sizeof v->nome, "%s", nomeDe(a));
     snprintf(v->nomeAddon, sizeof v->nomeAddon, "%s", a->f.nome);
@@ -378,7 +440,8 @@ static void mudou(void) { toca(); sync_marcar_ajustes_sujos(); }
 void lmaddon_ligar(const char *chave, int l) {
   int i;
   entrar();
-  if ((i = achar(chave)) >= 0) { lista[i].f.ligado = l != 0; lista[i].pulaDesde = 0; salvarFicha(&lista[i]); mudou(); }
+  if ((i = casaDe(chave)) >= 0) { emCasa[i].ligado = l != 0; salvarCasa(); toca(); }
+  else if ((i = achar(chave)) >= 0) { lista[i].f.ligado = l != 0; lista[i].pulaDesde = 0; salvarFicha(&lista[i]); mudou(); }
   sair();
 }
 void lmaddon_renomear(const char *chave, const char *nome) {
@@ -403,9 +466,25 @@ void lmaddon_qualidade(const char *chave, int q) {
   sair();
 }
 void lmaddon_mover(const char *chave, int para) {
-  int de;
+  int de = -1, o[LMA_TODAS], n, k, a = 0, c = 0;
   entrar();
-  if ((de = achar(chave)) >= 0 && para >= 0 && para < nLista && de != para) { lma_mover(lista, sizeof *lista, nLista, de, para); salvarOrdem(); mudou(); }
+  n = ordem(o);
+  k = casaDe(chave);
+  k = k >= 0 ? -1 - k : achar(chave) >= 0 ? achar(chave) : -100;
+  for (int i = 0; i < n; i++) if (o[i] == k) de = i;
+  if (de >= 0 && para >= 0 && para < n && de != para) {
+    __typeof__(emCasa[0]) velha[LMA_CASA];
+    int posto[LMA_CASA] = {0}, era = k;
+    memcpy(velha, emCasa, sizeof velha);
+    lma_mover(o, sizeof *o, n, de, para);
+    for (int i = 0; i < n; i++) {
+      if (o[i] >= 0) { if (o[i] == era) k = a; a++; }
+      else { emCasa[c] = velha[-1 - o[i]]; posto[-1 - o[i]] = 1; emCasa[c++].pos = a; }
+    }
+    for (int i = 0; i < LMA_CASA; i++) if (!posto[i]) emCasa[c++] = velha[i];   // a que nao esta aqui agora
+    salvarCasa(); toca();
+    if (era >= 0 && k != era) { lma_mover(lista, sizeof *lista, nLista, era, k); salvarOrdem(); mudou(); }   // so entre addons vai na LegaSync
+  }
   sair();
 }
 void lmaddon_remover(const char *chave) {
@@ -419,6 +498,8 @@ void lmaddon_remover(const char *chave) {
     for (int k = 0; k < nEsc; ) {
       if (!strcmp(esc[k].chave, lista[i].f.chave)) esc[k] = esc[--nEsc]; else k++;
     }
+    for (int k = 0; k < LMA_CASA; k++) if (emCasa[k].pos > i) emCasa[k].pos--;
+    salvarCasa();
     memmove(&lista[i], &lista[i + 1], sizeof *lista * (size_t)(nLista - i - 1));
     nLista--;
     salvarOrdem(); salvarLocal(); salvarEsc(); mudou();
@@ -627,6 +708,7 @@ void lmaddon_checar_parar(void) { entrar(); chequeGer++; zerarCheque(); sair(); 
 void lmaddon_cheque(LmaCheque *o) {
   entrar();
   cheque.ja = chequeJaCh[0] ? achar(chequeJaCh) : -1;
+  if (cheque.ja >= 0) cheque.ja = posDe(cheque.ja);
   if (chequeJaCh[0] && cheque.ja < 0) {               // foi removido em outro aparelho: este link e novo
     chequeJaCh[0] = 0;
     if (cheque.estado == LMC_JATEM) { cheque.estado = LMC_OK; snprintf(cheque.nome, sizeof cheque.nome, "%s", chequeMan.nome); }
@@ -686,19 +768,20 @@ int lmaddon_adicionar(void) {
       salvarOrdem(); salvarLocal();
     } else cheque.estado = LMC_CHEIO;       // encheu depois de verificar
   }
+  if (i >= 0) i = posDe(i);
   sair();
   return i;
 }
 int lmaddon_usar_link_novo(void) {
   int i = -1;
   entrar();
-  if (cheque.estado == LMC_JATEM && (i = achar(chequeJaCh)) >= 0) i = porLink(i);
+  if (cheque.estado == LMC_JATEM && (i = achar(chequeJaCh)) >= 0) i = posDe(porLink(i));
   sair();
   return i;
 }
 
 // --- perguntar a um addon ---------------------------------------------------------
-typedef struct { char chave[16], nome[80], qual[48], base[LMA_BASE_MAX]; LmaManifesto man; int temMan, p; } Alvo;
+typedef struct { char chave[16], nome[80], qual[48], base[LMA_BASE_MAX]; LmaManifesto man; int temMan, p, casa; } Alvo;   // casa: LMT_SERVIDOR ou LMT_USB
 static void copiarAlvo(const Addon *a, Alvo *o) {   // com a trava
   snprintf(o->chave, sizeof o->chave, "%s", a->f.chave); snprintf(o->nome, sizeof o->nome, "%s", nomeDe(a));
   snprintf(o->qual, sizeof o->qual, "%s", a->f.qual); snprintf(o->base, sizeof o->base, "%s", a->f.base);
@@ -862,6 +945,12 @@ static int tocarDe(Alvo *al, const LmaQuero *q, const char *direta, LmaToca *r, 
   LmaStream *s;
   RedeResposta rr;
   int c, ok = 0;
+  if (al->casa) {
+    memset(r, 0, sizeof *r);
+    if (!casaFn.achar || !casaFn.achar(al->casa, q->titulo, q->artista, q->dur, r, NULL, 0) || !r->url[0]) return 0;
+    snprintf(r->chave, sizeof r->chave, "%s", al->chave); snprintf(r->nome, sizeof r->nome, "%s", al->nome);
+    return 1;
+  }
   if (direta && direta[0]) snprintf(faixa, sizeof faixa, "%s", direta);
   else if (!cacheLer(q->id, al->chave, faixa, sizeof faixa)) faixaEm(al, q->id, q->titulo, q->artista, q->dur, faixa, sizeof faixa, NULL, pr);
   if (!faixa[0] || parou(pr) || comManifesto(al, pr) != P_OK) return 0;
@@ -908,9 +997,10 @@ int lmaddon_resolver(const LmaQuero *q, int avisar, LmaToca *r, int (*fp)(void *
   Alvo *al;
   char origem[16] = "", direta[400] = "";
   unsigned vez = 0;
-  int n = 0, ok = 0;
-  if (!lmaddon_n() || !(al = calloc(LMA_MAX, sizeof *al))) return 0;
+  int n = 0, ok = 0, od[LMA_TODAS], nOd;
+  if (!lmaddon_n() || !(al = calloc(LMA_TODAS, sizeof *al))) return 0;
   entrar();
+  nOd = ordem(od);
   if (avisar) { vez = ++perguntaVez; perguntaA[0] = 0; }
   if (lmaddon_eh(q->id)) { Adn *a = adnDe(q->id); if (a) { snprintf(origem, sizeof origem, "%s", a->chave); snprintf(direta, sizeof direta, "%s", a->f.id); } }
   if (strcmp(escolhaDe(q), LMA_YT)) {
@@ -919,11 +1009,17 @@ int lmaddon_resolver(const LmaQuero *q, int avisar, LmaToca *r, int (*fp)(void *
     const char *g = guardada(q->id);
     int passos = !strcmp(g, LMA_YT) && !jaTentou(q, LMA_YT) ? 1 : 3;
     for (int passo = 0; passo < passos; passo++)
-      for (int i = 0; i < nLista; i++) {
-        const char *ch = lista[i].f.chave;
-        int ja = 0;
+      for (int o = 0; o < nOd; o++) {
+        int i = od[o], k0 = -1 - i, ja = 0;
+        const char *ch = i < 0 ? emCasa[k0].chave : lista[i].f.chave;
         if (passo < 2 && strcmp(ch, passo ? g : q->agora)) continue;
         for (int k = 0; k < n; k++) ja |= !strcmp(al[k].chave, ch);
+        if (i < 0) {
+          if (ja || !emCasa[k0].ligado || jaTentou(q, ch)) continue;
+          al[n].casa = emCasa[k0].tipo; al[n].p = perfilCarregado;
+          snprintf(al[n].chave, sizeof al[n].chave, "%s", ch); nomeCasa(k0, al[n].nome, sizeof al[n].nome); n++;
+          continue;
+        }
         if (ja || !lista[i].f.ligado || lista[i].estado == LMAE_QUEBRADO || pulando(&lista[i]) || jaTentou(q, ch)) continue;
         copiarAlvo(&lista[i], &al[n++]);
       }
@@ -1100,7 +1196,7 @@ int lmaddon_achados(LmaAchado *o, int max) {
 }
 
 // --- Tocar de ---------------------------------------------------------------------
-static LmaFonte fontes[LMA_MAX]; static int nFontes, gerFontes;
+static LmaFonte fontes[LMA_TODAS]; static int nFontes, gerFontes;
 typedef struct { Alvo al; LtItem it; int ger, k; } PedF;
 static int pararFonte(void *u) { int r; pthread_mutex_lock(&trava); r = ((PedF *)u)->ger != gerFontes; pthread_mutex_unlock(&trava); return r; }
 static void fonteDiz(const PedF *p, int e, const char *selo) {
@@ -1126,11 +1222,22 @@ static void *fioFonte(void *arg) {
 static void fonteSem(void *arg) { fonteDiz(arg, LMF_SEM, ""); free(arg); }
 void lmaddon_fontes_pedir(const LtItem *it) {
   PedF *p[LMA_MAX];
-  int n = 0;
+  int n = 0, od[LMA_TODAS], nOd;
   entrar();
   gerFontes++; nFontes = 0;
-  for (int i = 0; i < nLista; i++) {
+  nOd = ordem(od);
+  for (int o = 0; o < nOd; o++) {
+    int i = od[o];
     LmaFonte *f = &fontes[nFontes];
+    if (i < 0) {
+      int k = -1 - i;
+      if (!emCasa[k].ligado) continue;
+      memset(f, 0, sizeof *f);
+      snprintf(f->chave, sizeof f->chave, "%s", emCasa[k].chave); nomeCasa(k, f->nome, sizeof f->nome);
+      f->estado = casaFn.achar && casaFn.achar(emCasa[k].tipo, it->titulo, it->canal, it->duracao, NULL, f->selo, sizeof f->selo) ? LMF_TEM : LMF_NAO;
+      nFontes++;
+      continue;
+    }
     Adn *a = lmaddon_eh(it->id) ? adnDe(it->id) : NULL;
     if (!lista[i].f.ligado) continue;
     memset(f, 0, sizeof *f);
@@ -1157,7 +1264,7 @@ void lmaddon_escolha(const char *id, char *d, size_t n) {
   if (!n) return;
   d[0] = 0;
   entrar();
-  for (int i = 0; i < nEsc; i++) if (!strcmp(esc[i].id, id) && (!strcmp(esc[i].chave, LMA_YT) || achar(esc[i].chave) >= 0)) snprintf(d, n, "%s", esc[i].chave);
+  for (int i = 0; i < nEsc; i++) if (!strcmp(esc[i].id, id) && (!strcmp(esc[i].chave, LMA_YT) || casaDe(esc[i].chave) >= 0 || achar(esc[i].chave) >= 0)) snprintf(d, n, "%s", esc[i].chave);
   sair();
 }
 void lmaddon_escolher(const char *id, const char *chave) {
@@ -1174,8 +1281,8 @@ void lmaddon_escolher(const char *id, const char *chave) {
 int lmaddon_nome_de(const char *chave, char *d, size_t n) {
   int i;
   entrar();
-  i = achar(chave);
-  snprintf(d, n, "%s", i >= 0 ? nomeDe(&lista[i]) : "");
+  if ((i = casaDe(chave)) >= 0) nomeCasa(i, d, n);
+  else { i = achar(chave); snprintf(d, n, "%s", i >= 0 ? nomeDe(&lista[i]) : ""); }
   sair();
   return i >= 0;
 }
@@ -1184,7 +1291,7 @@ int lmaddon_nome_de(const char *chave, char *d, size_t n) {
 // Os addons (o link pode ter a chave da pessoa) e tudo o que se sabe deles, de
 // todos os perfis. Em voltas: ha disco em que apagar no meio de readdir pula nomes.
 void lmaddon_esquecer_todos(void) {
-  static const char *const PRE[] = { "lm-addon-", "legacymusic-addons-p", "legacymusic-addon-man-p", "legacymusic-fonte-p", "legacymusic-adn-p" };
+  static const char *const PRE[] = { "lm-addon-", "legacymusic-addons-p", "legacymusic-addon-man-p", "legacymusic-fonte-p", "legacymusic-adn-p", "legacymusic-casa-p" };
   pthread_mutex_lock(&trava);
   for (size_t i = 0; i < sizeof PRE / sizeof *PRE; i++) dados_apagar_prefixo(PRE[i]);
   free(adn); adn = NULL; vezAdn = 0;

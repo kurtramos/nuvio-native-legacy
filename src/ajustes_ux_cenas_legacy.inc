@@ -365,10 +365,23 @@ static void ajclEq(int op) {
 // Os addons de musica: a musica pergunta a cada lugar, de cima para baixo, e
 // toca do primeiro que tem. Os nomes sao os da propria pessoa (sem addon
 // nenhum, "Primeiro addon" e "Segundo addon"). Oito segundos por volta.
+// O disco na velocidade escolhida: a marca do selo da uma volta no tempo de verdade.
+static void ajclGiro(void) {
+  float v = lmaddontela_giro_volta(), g = 6.2831853f * ajc_fase(v), cx = 320, cy = 158;
+  int i;
+  ajclFundoMusica();
+  ajc_ret(cx - 120, cy - 120, 240, 240, 120, 0.045f, 0.047f, 0.055f, 1);
+  for (i = 0; i < 4; i++) ajc_anel(cx, cy, 108 - i * 15.0f, 1, 0.12f);
+  ajc_anel(cx, cy, 130, fminf(1.0f, 1.0f / v), 1);
+  ajc_acento_ret(cx - 46, cy - 46, 92, 92, 46, 0.95f);
+  ajc_ret(cx - 5 + 31 * sinf(g), cy - 5 - 31 * cosf(g), 10, 10, 5, 1, 1, 1, 0.95f);
+  ajc_ret(cx - 5, cy - 5, 10, 10, 5, 0.05f, 0.05f, 0.07f, 1);
+  ajclRotulo(lmaddontela_giro_nome(), 20, 12);
+}
 static void ajclAddons(void) {
-  LmaVista v[LMA_MAX];
+  LmaVista v[LMA_TODAS];
   const char *nome[3] = { "", "", "YouTube Music" }, *st;
-  int n = lmaddon_lista(v, LMA_MAX), i, k = 0;
+  int n = lmaddon_lista(v, LMA_TODAS), i, k = 0;
   float f = ajc_fase(8.0f);
   for (i = 0; i < n && k < 2; i++) if (v[i].ligado) nome[k++] = v[i].nome;
   if (k < 1) nome[0] = i18n("Primeiro addon");
@@ -962,6 +975,7 @@ static int ajcNovaLegacy(int sec, int op) {
     case AJ_LM_RADIO_FIM: ajclRadioFim(op); return 1;
     case AJ_EQ: ajclEq(op); return 1;
     case AJ_LM_ADDONS: ajclAddons(); return 1;
+    case AJ_LM_GIRO: ajclGiro(); return 1;
     case AJ_LT_REFORCO: ajclReforco(op); return 1;
     case AJ_CEL_MODO: ajclCelModo(op); return 1;
     case AJ_CEL_PAREADOS: ajclCelPareados(op); return 1;

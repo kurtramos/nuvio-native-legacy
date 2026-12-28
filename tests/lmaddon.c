@@ -529,7 +529,15 @@ static void testar_ficha(void) {
   lma_mover(v, sizeof *v, 4, 3, 0); assert(v[0] == 4 && v[1] == 1 && v[3] == 3);
   lma_mover(v, sizeof *v, 4, 0, 2); assert(v[0] == 1 && v[2] == 4 && v[3] == 3);
 }
+static void testar_links(void) {
+  static char out[4][LMA_BASE_MAX];
+  assert(lma_links_do_texto("https://a.test/manifest.json\nhttps://b.test/u/1/manifest.json  oi\r\nhttps://a.test/manifest.json", out, 4) == 2);
+  assert(strstr(out[0], "a.test") && strstr(out[1], "b.test"));
+  assert(lma_links_do_texto("nada aqui", out, 4) == 0 && lma_links_do_texto("", out, 4) == 0);
+  assert(lma_links_do_texto("https://a.test https://b.test https://c.test", out, 2) == 2);
+}
 int main(void) {
+  testar_links();
   testar_link();
   testar_texto(); testar_manifesto(); testar_busca(); testar_stream(); testar_casar(); testar_pares(); testar_etiquetas(); testar_nomes(); testar_ficha();
   printf("lmaddon: ok\n");

@@ -1,7 +1,9 @@
 // Ver lmstudio_lib.h.
 #include "lmstudio_lib.h"
 #include "dados.h"
+#include "idioma.h"
 #include "js.h"
+#include "lmaddon.h"
 #include "lmusica.h"
 #include "perfis.h"
 #include "rede.h"
@@ -183,7 +185,59 @@ static void carregarSrvCfg(void) {
   }
 }
 
+// A MESMA MUSICA NO SERVIDOR OU NO PENDRIVE (lmaddon.h, LmaCasa): titulo, artista e
+// duracao batendo. A biblioteca ja esta na memoria; a primeira pergunta a manda ler.
+static int casaTem(int tipo, char *nome, size_t n, int *faixas, int *carregando, int *erro) {
+  int tem, est, q, ler = 0;
+  static int pediu;
+  pthread_mutex_lock(&trava);
+  carregarSrvCfg();
+  if (tipo == LMT_SERVIDOR) {
+    tem = srvCfg.url[0] && srvCfg.usuario[0]; est = estSrv; q = nSrv;
+    if (n) snprintf(nome, n, "%s", srvCfg.nome[0] && strcmp(srvCfg.nome, "Meu servidor") ? srvCfg.nome : i18n("Meu servidor"));
+    ler = tem && est == LT_PARADO;
+  } else {
+    est = estLoc; q = nLoc; tem = nLoc > 0;
+    if (n) snprintf(nome, n, "%s", nUsbCache > 0 && !nDispCache ? i18n("Pendrive USB") : nUsbCache > 0 ? i18n("USB e este aparelho") : i18n("Este aparelho"));
+    ler = est == LT_PARADO && !pediu;
+    if (ler) pediu = 1;
+  }
+  pthread_mutex_unlock(&trava);
+  if (faixas) *faixas = q;
+  if (carregando) *carregando = est == LT_CARREGANDO && !q;
+  if (erro) *erro = est == LT_ERRO;
+  if (ler && tipo == LMT_SERVIDOR) lmstudio_lib_atualizar_servidor(0);
+  // Sem permissao nada e pedido aqui: quem pede e a pessoa, em Adicionar uma fonte.
+  else if (ler && lmstudio_lib_permissao_audio()) lmstudio_lib_escanear_local(0);
+  return tem;
+}
+static int casaAchar(int tipo, const char *tit, const char *art, long dur, LmaToca *r, char *selo, size_t nSelo) {
+  const LmsFaixa *v;
+  int n, m = -1, melhor = 0;
+  char id[24] = "";
+  if (!tit || !tit[0] || !art || !art[0] || dur <= 0) return 0;
+  pthread_mutex_lock(&trava);
+  carregarSrvCfg();
+  v = tipo == LMT_SERVIDOR ? faixasSrv : faixasLoc; n = tipo == LMT_SERVIDOR ? nSrv : nLoc;
+  for (int i = 0; i < n; i++) {
+    int k;
+    if (v[i].ehCue || labs((long)v[i].duracao - dur) > 12) continue;   // o resto lma_casar decide
+    k = lma_casar(tit, art, dur, v[i].titulo, v[i].artista, v[i].duracao);
+    if (k > melhor || (k && k == melhor && m >= 0 && v[i].bits > v[m].bits)) { melhor = k; m = i; }
+  }
+  if (m >= 0) {
+    snprintf(id, sizeof id, "%s", v[m].id);
+    if (nSelo) lms_badge_qualidade(v[m].codec, v[m].bits, v[m].hz, v[m].kbps, 0, 0, selo, nSelo);
+  }
+  pthread_mutex_unlock(&trava);
+  if (!id[0] || !r) return id[0] != 0;
+  return lmstudio_lib_resolver(id, r->url, sizeof r->url, r->codec, sizeof r->codec, &r->bits, &r->hz, &r->kbps, NULL, 0, NULL, NULL);
+}
+
 void lmstudio_lib_iniciar(void) {
+  static const LmaCasa CASA = { casaTem, casaAchar };
+  static int posta;
+  if (!posta) { posta = 1; lmaddon_definir_casa(&CASA); }
   lmus_definir_resolvedor_externo(lmstudio_lib_resolver);
   lmus_definir_hist_externo(lmstudio_lib_hist_registrar);
   pthread_mutex_lock(&trava);

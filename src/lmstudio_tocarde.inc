@@ -7,7 +7,7 @@ static char deId[24];
 static long deDur = 0;
 static void dePedir(const LtItem *it) { snprintf(deId, sizeof deId, "%s", it->id); deDur = it->duracao; lmaddon_fontes_pedir(it); }
 typedef struct { char chave[16], nome[80], sub[96]; int pode, toca, marcada; } DeLinha;
-static DeLinha deLin[LMA_MAX + 2];
+static DeLinha deLin[LMA_TODAS + 2];
 static int deN = 0;
 
 static int dePode(const LtItem *it) { return it->id[0] && !lmus_id_local(it->id) && lmaddon_n() > 0; }
@@ -19,9 +19,9 @@ static void deAbrir(void) {
 }
 static void deMontar(const LtItem *cur) {
   static const char *const Q[3] = { "Alta qualidade", "Qualidade normal", "Economia de dados" };
-  LmaFonte f[LMA_MAX];
+  LmaFonte f[LMA_TODAS];
   char esc[16], codec[16] = "", det[96] = "", yt[24];
-  int bits = 0, hz = 0, kbps = 0, n = lmaddon_fontes(f, LMA_MAX), q = ajustes_lm_qualidade();
+  int bits = 0, hz = 0, kbps = 0, n = lmaddon_fontes(f, LMA_TODAS), q = ajustes_lm_qualidade();
   int e = lmaddon_eh(cur->id) ? lmaddon_yt(cur, yt, sizeof yt) : 1;
   const char *agora = lmus_fonte();
   if (lmus_audio_detalhe(codec, sizeof codec, &bits, &hz, &kbps, NULL, 0)) {

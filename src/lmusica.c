@@ -348,7 +348,7 @@ static int porYouTube(PedidoR *p, Resolvido *r) {
 }
 
 static void juntarTentada(LmaQuero *q, const char *ch) {
-  if (ch[0] && q->nTent <= LMA_MAX) snprintf(q->tent[q->nTent++], sizeof q->tent[0], "%s", ch);
+  if (ch[0] && q->nTent <= LMA_TODAS) snprintf(q->tent[q->nTent++], sizeof q->tent[0], "%s", ch);
 }
 static void *fioResolver(void *a) {
   PedidoR *p = a;
@@ -416,7 +416,7 @@ fim:
 }
 
 // As fontes que ja falharam na musica ATUAL (o addon deu um link que nao toca).
-static char tentadas[LMA_MAX + 1][16];
+static char tentadas[LMA_TODAS + 1][16];
 static int nTentadas;
 // Uma musica tocada de um grupo da busca toca desse grupo (so desta vez).
 static char agoraId[24], agoraFonte[16];
@@ -552,7 +552,7 @@ static int outraFonte(int falhouAtual) {
     snprintf(querId, sizeof querId, "%s", fila[ci].id); querDela = LMK_MUSICA; tocaVersao = LMK_MUSICA; nTentadas = 0;
     ilha_avisar("legacymusic", ILHA_INFO, "aj_music", i18n("O vídeo não abriu. Toca a música."), 3500u, 0);
   } else if (falhouAtual) {
-    if (!fonteAtual[0] || nTentadas >= LMA_MAX) return 0;
+    if (!fonteAtual[0] || nTentadas >= LMA_TODAS) return 0;
     if (!strcmp(fonteAtual, LMA_YT)) {   // o ultimo da fila de fontes, salvo se foi a escolha
       LmaQuero q;
       montarQuero(&fila[ci], &q);

@@ -73,6 +73,19 @@ int main(void) {
   assert(plugins_consultar("tmdb:603", "movie", NULL, NULL, NULL, NULL, &out) == 0);
   free(out);
   assert(ran >= 64);
+  // 400 plugins: all get their turn, and one that found sources in a round the person
+  // left (they chose a source before the end) still goes first the next time.
+  ran = 0; E.nScr = PLUG_SCRAPERS_MAX;
+  for (int i = 130; i < E.nScr; i++) {
+    E.scr[i] = (Scraper){.ativo=1, .filme=1};
+    snprintf(E.scr[i].id, sizeof E.scr[i].id, "fixture-%d", i);
+    strcpy(E.scr[i].url, "https://fixture.invalid/script.js");
+  }
+  assert(plugins_consultar("tmdb:603", "movie", NULL, NULL, NULL, NULL, &out) == 0); free(out);
+  assert(ran >= 64);
+  { Scraper v[4] = {{.id="erro", .nota=2}, {.id="novo"}, {.id="vazio", .nota=1}, {.id="achou", .nota=1, .ultimoHit=time(NULL)}};
+    ordenarScrapers(v, 4, 0);
+    assert(!strcmp(v[0].id, "achou") && !strcmp(v[1].id, "novo") && !strcmp(v[2].id, "vazio") && !strcmp(v[3].id, "erro")); }
   crowded = 0; E.nScr = 0;
   const char *normal[] = {"general", "hit", "anime"};
   const char *hits[] = {"hit", "general", "anime"};

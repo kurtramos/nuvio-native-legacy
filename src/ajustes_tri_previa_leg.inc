@@ -330,8 +330,9 @@ static void pvLegacy(void) {
       lgOpcoes(420, 354, 1); break;
     // --- LegacyMusic ---
     case AJ_LM_DESIGN: lgCartao(70, 92, 190, 214, 0, v == 0); lgCartao(325, 92, 190, 214, 1, v == 1); lgNovo(580, 92, 190, 214, v == 2); lgOpcoes(420, 354, 0); break;
-    case AJ_LM_ADDONS: { const LgLin l[3] = { { "music", "YouTube Music", NULL, 4 }, { "puzzle", i18n("Addons de música"), NULL, 4 }, { "plus", i18n("Adicionar"), NULL, 2 } }; lgLinhas(l, 3, 420, 230, 620); break; }
+    case AJ_LM_ADDONS: { const LgLin l[3] = { { "music", "YouTube Music", NULL, 4 }, { "puzzle", i18n("Fontes de música"), NULL, 4 }, { "plus", i18n("Adicionar"), NULL, 2 } }; lgLinhas(l, 3, 420, 230, 620); break; }
     case AJ_LM_SKIN: for (i = 0; i < 5; i++) lgCartao(38 + 156.0f * i, 104, 140, 200, i, i == v); lgOpcoes(420, 358, 0); break;
+    case AJ_LM_GIRO: lgDisco(420, 196, 250, LG_VINIL[valor[AJ_LM_VINIL] & 15], 0); gfx_arco((GfxRect){ 283, 59, 274, 274 }, 6, 0, fminf(1.0f, 1.0f / lmaddontela_giro_volta()), lgA[0], lgA[1], lgA[2], 1); lgT(TXT_VOD_24S, lmaddontela_giro_nome(), LG_B, 420, 358, 700, 0, 1); break;
     case AJ_LM_VINIL: lgDisco(150, 210, 170, LG_VINIL[(v + 15) & 15], 1); lgDisco(690, 210, 170, LG_VINIL[(v + 1) & 15], 2); lgDisco(420, 206, 226, LG_VINIL[v & 15], 0); lgT(TXT_VOD_24S, pvE->val, LG_B, 420, 354, 700, 0, 1); break;
     case AJ_LM_CORES_CAPA: pvGrad2((GfxRect){ 420, 0, 420, PV_HN1 }, 0, 215, PV_HEX(164, 80, 63, 1), PV_HEX(64, 32, 138, 1)); lgCapa(0, 120, 118, 180, 22); lgCapa(0, 540, 118, 180, 22); lgMeioLiga(v); break;
     case AJ_LM_AUTOPLAY_ESTILO: {
@@ -467,7 +468,7 @@ static void pvLegacy(void) {
 static int lgTem(int op) {
   switch (op) {
     case AJ_FONTE_ICONES: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: case AJ_SEEK_PASSO: case AJ_SEEK_ACELERAR: case AJ_QUADROS_TAXA: case AJ_ABERTURA_ANIM: case AJ_DESCANSO_PAUSA: case AJ_DESCANSO_MUSICA:
-    case AJ_LM_DESIGN: case AJ_LM_ADDONS: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR: case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR:
+    case AJ_LM_DESIGN: case AJ_LM_GIRO: case AJ_LM_ADDONS: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR: case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR:
     case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA: case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_QUALIDADE: case AJ_LM_VERSAO: case AJ_LM_CLIPE_QUAL: case AJ_LM_CLIPE_SAIR: case AJ_LM_CLIPE_WIFI: case AJ_LM_ENTRE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
     case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: case AJ_EQ: case AJ_SAIR_LM:
     case AJ_LT_QUALIDADE: case AJ_LT_FORMATO: case AJ_LT_FRACO: case AJ_LT_AUTOPLAY: case AJ_LT_VELOCIDADE: case AJ_LT_LEGENDAS: case AJ_LT_AUDIO: case AJ_LT_DISLIKE: case AJ_LT_REFORCO: case AJ_SAIR_LT:

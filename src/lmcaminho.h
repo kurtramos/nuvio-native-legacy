@@ -27,4 +27,6 @@ void        lmcaminho_formato(int *hz, int *kbps, int *canais);
 // The file of a picture of art/lm. The Android and Tizen packages carry them as PNG
 // (tools/tizen-art.sh), the others as WebP: the one that is there is used.
 void        lmcaminho_arte(const char *nome, char *dst, unsigned n);
+// The two VU meters, moving with the song. Height: w * 0.338.
+void        lmcaminho_vus(float x, float y, float w);
 #endif

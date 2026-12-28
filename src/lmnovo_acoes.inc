@@ -673,7 +673,7 @@ static void passoCena(float dt, Uint32 agora) {
   ambF = animRed() ? 1.0f : fminf(1.0f, ambF + dt * 2.5f);   // the light of the next cover comes in
   if (discoPara()) { bracoT = a; return; }
   bracoT += (a - bracoT) * fminf(1.0f, dt * 5.0f);
-  if (a > 0.5f) { vinAng += dt * 1.7f; if (vinAng > 6.2831853f) vinAng -= 6.2831853f; }
+  if (a > 0.5f) { vinAng += dt * lmvisual_vel(1.7f); if (vinAng > 62.831853f) vinAng -= 62.831853f; }
 }
 void lmnovo_ui_atualizar(float dt, Uint32 agora) {
   static int perm = -1, addonsAntes;

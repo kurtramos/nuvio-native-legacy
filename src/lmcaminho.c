@@ -549,6 +549,7 @@ static void vus(float x, float y, float w) {
     gfx_sem_girar();
   }
 }
+void lmcaminho_vus(float x, float y, float w) { vus(x, y, w); }
 // The round X of a phone; on a TV only V1 shows its button.
 static void botaoX(float xr, float y) {
   float d = X(44);

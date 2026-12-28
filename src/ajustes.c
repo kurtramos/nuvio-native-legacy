@@ -1265,6 +1265,7 @@ typedef enum {
   // The song or its official video (lmclipe.h): what plays first, the size of the video, what goes on when the
   // player is left, and (phone) the video on Wi-Fi only. Local, append-only.
   AJ_LM_VERSAO, AJ_LM_CLIPE_QUAL, AJ_LM_CLIPE_SAIR, AJ_LM_CLIPE_WIFI,
+  AJ_LM_GIRO,                      // how fast the record turns: action, opens the page (lmaddontela.h). Append-only.
   AJ_N
 } OpcaoId;
 // As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
@@ -2861,7 +2862,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Espaço máximo do DVR", V_DVR_ESPACO, 4),              // local: dvrEspacoLocal
   ESC("Margem das gravações", V_DVR_MARGEM, 5),              // local: dvrMargemLocal
   ACAO("Gravações"),                                         // -dvrGravacoes: abre a lista
-  ACAO("Addons de música"),                                  // -lmAddons: abre a pagina (lmaddontela.h)
+  ACAO("Fontes de música"),                                  // -lmAddons: abre a pagina (lmaddontela.h)
   ACAO("Nuvio Legacy original (estável)"),                   // -outraEstavel: abre o cartao (outraver.h)
   ACAO("Nuvio Legacy do Namer (prebuild)"),                  // -outraNamer: idem
   ACAO("Legacy+ Boost"),                                     // -boost: abre a pagina (boost.h)
@@ -2885,6 +2886,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Qualidade do vídeo da música", V_LM_CLIPE_QUAL, 4),   // local: lmClipeQualLocal
   ESC("Ao sair do player da música", V_LM_CLIPE_SAIR, 2),    // local: lmClipeSairLocal
   ESC("Vídeo da música só no Wi-Fi", V_LIGA, 2),             // local: lmClipeWifiLocal
+  ACAO("Velocidade do disco"),                               // -lmGiro: opens the page (lmaddontela.h)
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3449,6 +3451,7 @@ static const char *CHAVE[] = {
   "qualSelosLocal", "qualEstiloLocal", "qualApagadosLocal", "qualFonteLocal", "qualSeriesLocal", "qualHomeLocal",
   "descansoMusicaLocal",
   "lmVersaoLocal", "lmClipeQualLocal", "lmClipeSairLocal", "lmClipeWifiLocal",
+  "-lmGiro",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -9522,7 +9525,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
     case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_VERSAO: case AJ_LM_CLIPE_QUAL: case AJ_LM_CLIPE_SAIR: case AJ_LM_CLIPE_WIFI:
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
-    case AJ_LM_ADDONS: /* a LegacyMusic e so do Android */
+    case AJ_LM_ADDONS: case AJ_LM_GIRO: /* a LegacyMusic e so do Android */
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
     case AJ_BOTOES: case AJ_BAIXO_DEPOIS: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: /* o controle e o player do Legacy+ */
@@ -10386,7 +10389,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_LM_DESIGN && op <= AJ_LM_ROMANIZAR) return 1;
   if (op >= AJ_LM_ESTILO_LETRA && op <= AJ_LM_SOM_MEC_VOL) return 1;
   if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return 1;   // DVR (dvr.h): so no Android
-  if (op == AJ_LM_ADDONS || (op >= AJ_LM_VERSAO && op <= AJ_LM_CLIPE_WIFI)) return 1;   // a LegacyMusic e so do Android
+  if (op == AJ_LM_ADDONS || op == AJ_LM_GIRO || (op >= AJ_LM_VERSAO && op <= AJ_LM_CLIPE_WIFI)) return 1;   // a LegacyMusic e so do Android
   if (op == AJ_BOTOES || op == AJ_SOM_NAV || op == AJ_SOM_NAV_VOL) return 1;   // as teclas chegam pela Activity
   if (AJ_OV(op)) return 1;   // as outras versoes do Nuvio: o que se instala e um APK
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
@@ -11258,6 +11261,7 @@ static const char *textoLeitura(int op) {
     snprintf(buf, sizeof buf, i18n("%d mudados"), botoesMudados);
     return buf;
   }
+  if (op == AJ_LM_GIRO) return lmaddontela_giro_nome();
   if (op == AJ_LM_ADDONS) {
     int lig = 0;
     if (!lmaddon_resumo(&lig)) return i18n("Nenhum ainda");
@@ -12118,7 +12122,8 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_DVR_ESPACO: return "Quanto as gravações podem ocupar. No limite a gravação para e nada é apagado sozinho.";
     case AJ_DVR_MARGEM: return "Minutos a mais antes e depois de cada programa agendado.";
     case AJ_DVR_GRAVACOES: return "Grave pelo botão Gravar do player ou segurando OK num programa do guia.";
-    case AJ_LM_ADDONS: return "Mais lugares para a LegacyMusic procurar uma música. Eles são perguntados primeiro, na sua ordem. O YouTube Music toca o que eles não têm. O app vem sem nenhum: você adiciona os links em que confia.";
+    case AJ_LM_ADDONS: return "O seu servidor, um pendrive e addons de música, numa lista só. Eles são perguntados primeiro, na sua ordem, e o YouTube Music toca o que eles não têm. O app vem sem nenhum addon: você adiciona os links em que confia.";
+    case AJ_LM_GIRO: return "A velocidade com que o disco gira no V2 e no V3: calma, normal, como um LP ou como um single. A fita e os carretéis seguem a mesma escolha. A música nunca muda de velocidade.";
     case AJ_OV_ESTAVEL: return "O app original, de iqui27, na versão estável. É outro app: fica ao lado deste, com login e ajustes próprios. OK abre o cartão com o que mudou e os botões de instalar, atualizar e abrir.";
     case AJ_OV_NAMER: return "O prebuild do Namer, com novidades antes da versão estável. É outro app: fica ao lado deste, com login e ajustes próprios. OK abre o cartão com o que mudou e os botões de instalar, atualizar e abrir.";
     case AJ_LM_MAQUINA: return "A máquina do visual Hardware: toca-fitas, gravador de rolo, toca-discos ou rádio portátil. Os ponteiros, os rolos e o disco andam com a música.";
@@ -15612,6 +15617,7 @@ static void eventoTela(const SDL_Event *e) {
     // atalho para as contas de TV ao vivo (a linha da categoria TV ao vivo).
     if (focoOp == AJ_LIVETV_ADDONS) { guia_pedir_addons(); pediuTela = AJ_TELA_GUIA_TV; return; }
     if (focoOp == AJ_LM_ADDONS) { lmaddontela_abrir(); return; }
+    if (focoOp == AJ_LM_GIRO) { lmaddontela_abrir_giro(); return; }
 #ifdef NV_ANDROID
     if (AJ_OV(focoOp)) { ovAbrir(focoOp); return; }
 #endif

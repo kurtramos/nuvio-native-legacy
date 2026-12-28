@@ -13,7 +13,10 @@
 #include <SDL2/SDL.h>
 #include "gfx.h"
 
-void lmaddontela_abrir(void);
+void lmaddontela_abrir(void);             // as fontes: servidor, pendrive, addons, YouTube Music
+void lmaddontela_abrir_giro(void);        // so a velocidade do disco (V2 e V3)
+float lmaddontela_giro_volta(void);         // segundos de uma volta
+const char *lmaddontela_giro_nome(void);  // a escolha de agora, traduzida
 void lmaddontela_fechar(void);
 int  lmaddontela_aberta(void);
 void lmaddontela_evento(const SDL_Event *e);

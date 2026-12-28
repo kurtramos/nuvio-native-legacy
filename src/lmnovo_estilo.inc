@@ -180,7 +180,7 @@ static void folhaEstilo(void) {
 }
 
 // --- What to show --------------------------------------------------------------------------------------------
-static int mostraIds(int *v) { int n = 0; v[n++] = W_LETRA; v[n++] = W_2A; v[n++] = W_NUM; v[n++] = W_ETQ; if (lmvisual_estilo() == LMV_FOTO) v[n++] = W_MARCAS; if (cel()) v[n++] = W_VOL; v[n++] = W_GIRA; return n; }
+static int mostraIds(int *v) { int n = 0; v[n++] = W_LETRA; v[n++] = W_2A; v[n++] = W_NUM; v[n++] = W_ETQ; if (lmvisual_estilo() == LMV_FOTO) v[n++] = W_MARCAS; if (cel()) v[n++] = W_VOL; v[n++] = W_GIRA; v[n++] = W_VEL; return n; }
 static void mostraAcao(int id) {
   LmVisual v = *lmvisual();
   switch (id) {
@@ -191,6 +191,7 @@ static void mostraAcao(int id) {
     case W_MARCAS: v.marcas = !v.marcas; break;
     case W_VOL: v.volume = !v.volume; break;
     case W_GIRA: v.botaoGirar = !v.botaoGirar; break;
+    case W_VEL: lmaddontela_abrir_giro(); return;
     default: return;
   }
   lmvisual_por(&v);
@@ -232,6 +233,7 @@ static void folhaMostrar(void) {
       case W_ETQ: ic = "aj_gem"; t = i18n("Selo de qualidade"); s = "Hi-Res Lossless, Lossless"; on = v->etiqueta; break;
       case W_MARCAS: ic = "aj_activity"; t = i18n("Riscos na linha do tempo"); s = i18n("Só enfeite, na Foto inteira"); on = v->marcas; break;
       case W_VOL: ic = "aj_volume-2"; t = i18n("Barra de volume"); s = i18n("No telefone e no tablet"); on = v->volume; break;
+      case W_VEL: ic = "aj_disc-3"; t = i18n("Velocidade do disco"); s = i18n("Também a fita e os carretéis"); val = lmaddontela_giro_nome(); break;
       default: ic = "aj_rotate-cw"; t = i18n("Botão de girar"); on = v->botaoGirar; break;
     }
     if (f) gfx_cor(r, ra(r, 16), 1, 1, 1, 1);
@@ -343,7 +345,7 @@ static void folhaAtivar(int id) {
   if (id >= S_EST && id < S_EST + LMV_ESTILOS) { if (cel()) folhaMudou(id - S_EST); else estiloUsar(); return; }
   if (id >= S_DISCO && id < S_DISCO + 17) { esD = id - S_DISCO; miPodre = 1; if (!cel()) estiloUsar(); return; }
   if (id >= S_MAQ && id < S_MAQ + 4) { esM = id - S_MAQ; miPodre = 1; if (!cel()) estiloUsar(); return; }
-  if (id >= W_LETRA && id <= W_GIRA) { mostraAcao(id); miPodre = 1; return; }
+  if (id >= W_LETRA && id <= W_VEL) { mostraAcao(id); miPodre = 1; return; }
   if (id >= R_TV && id < R_TV + 4) { girarTv(id - R_TV); return; }
   if (id >= R_CEL && id < R_CEL + 3) { LmVisual v = *lmvisual(); v.cel = id - R_CEL; lmvisual_por(&v); folhaFechar(); }
 }

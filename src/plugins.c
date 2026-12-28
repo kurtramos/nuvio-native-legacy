@@ -31,19 +31,35 @@
 #ifndef PLUG_TETO_MS
 #define PLUG_TETO_MS       30000
 #endif
+// COM MUITOS PLUGINS (mais de PLUG_MUITOS), em 30 s metade nem comecava e o resto
+// era cortado aos 3 s. As fontes de cada um entram na lista quando chegam, entao a
+// rodada pode ser longa: quem ja achou fontes vai primeiro e tem mais tempo; depois
+// quem nunca rodou; por fim quem nao respondeu da ultima vez. A busca adiantada
+// (consulta capturada) nao aceita resposta parcial e fica com os prazos curtos.
+#define PLUG_MUITOS        16
+#ifndef PLUG_TETO_MUITOS_MS
+#define PLUG_TETO_MUITOS_MS 90000
+#endif
+#define PLUG_PRAZO_ACHOU_MS 15000
+#define PLUG_PRAZO_MUITOS_MS 8000
 #define PLUG_REDE_S        15                 // por fetch
 #ifndef PLUG_PARALELOS
+#ifdef NV_ANDROID
+#define PLUG_PARALELOS     12                 // quase todo o tempo e espera de rede
+#else
 #define PLUG_PARALELOS     8
+#endif
 #endif
 
 typedef struct {
   char id[64], nome[96], arquivo[256], url[700];
   int filme, serie, ativo, repo, anime;
   time_t ultimoHit;        // Round-local ordering score; not configuration.
+  int nota;                // nesta sessao: 0 nunca rodou, 1 respondeu, 2 cortado ou com erro
 } Scraper;
 
 // Escolha por scraper, por perfil (local, como no web): chave (manifesto, id).
-#define PLUG_ESCOLHAS_MAX 320
+#define PLUG_ESCOLHAS_MAX 800
 typedef struct { unsigned long long h; char id[64]; char man[600]; int ativo; time_t ultimoHit; } Escolha;
 
 typedef struct { PlugRepo r; int estado; } Repo;
@@ -839,7 +855,8 @@ static void ordenarScrapers(Scraper *lista, int n, int anime) {
     while (j > 0) {
       const Scraper *p = &lista[j - 1];
       int pUltimo = !anime && p->anime;
-      if (pUltimo < ultimo || (pUltimo == ultimo && p->ultimoHit >= s.ultimoHit)) break;
+      if (pUltimo < ultimo || (pUltimo == ultimo && (p->ultimoHit > s.ultimoHit ||
+          (p->ultimoHit == s.ultimoHit && p->nota <= s.nota)))) break;
       lista[j] = *p; j--;
     }
     lista[j] = s;
@@ -854,6 +871,7 @@ typedef struct {
   int cancel;              // atomico: 1 = descarta tudo; 2 = corte (fica o que terminou)
   int vivos, terminados;
   int prazoMs;             // Short slots for large installed pools.
+  int muitos;              // prazos da rodada longa
   pthread_mutex_t m;
   Stream **res; int *nRes;
   AvisoFn aviso; void *avisoU;
@@ -891,7 +909,7 @@ static char *codigoDeCapturado(const Scraper *s, RedeJob *job, int prazoMs) {
 
 static void rodarScrapers(Rodada *r) {
   for (;;) {
-    int i;
+    int i, prazo;
     Scraper *s;
     char *cod;
     PjPedido p;
@@ -901,8 +919,10 @@ static void rodarScrapers(Rodada *r) {
     pthread_mutex_unlock(&r->m);
     if (i < 0 || rodadaParou(r)) return;
     s = &r->lista[i];
-    cod = r->capturada ? codigoDeCapturado(s, r->job, r->prazoMs) : codigoDe(s, r->job, r->prazoMs);
+    prazo = !r->muitos ? r->prazoMs : s->ultimoHit ? PLUG_PRAZO_ACHOU_MS : PLUG_PRAZO_MUITOS_MS;
+    cod = r->capturada ? codigoDeCapturado(s, r->job, prazo) : codigoDe(s, r->job, prazo);
     if (!cod) {
+      if (!rodadaParou(r)) s->nota = 2;
       if (r->capturada) __atomic_store_n(&r->incompleta, 1, __ATOMIC_RELEASE);
       if (!rodadaParou(r)) __atomic_add_fetch(&r->terminados, 1, __ATOMIC_RELAXED);
       printf("[plugins] %s: sem codigo\n", s->nome);
@@ -915,10 +935,10 @@ static void rodarScrapers(Rodada *r) {
     p.tmdbId = r->tmdb; p.tipo = r->tipo; p.temporada = r->t; p.episodio = r->e;
     p.tmdbChave = r->capturada ? r->capturada->chaveTmdb : desc_chave_tmdb_reserva();
     p.ajustesJson = "{}";
-    p.prazoMs = r->prazoMs; p.redeSegundos = r->prazoMs < 15000 ? r->prazoMs / 1000 : PLUG_REDE_S;
-    // Eight 4 MiB stacks; JS heap/network retain the existing global caps
+    p.prazoMs = prazo; p.redeSegundos = prazo < 15000 ? prazo / 1000 : PLUG_REDE_S;
+    // 4 MiB stacks (address space, touched as used); JS heap/network retain the existing global caps
     // (64/16 MiB on webOS). No increase to the TV memory budget.
-    p.memoriaMax = r->n > 16 ? 8L * 1024 * 1024 : 0;
+    p.memoriaMax = r->n > PLUG_MUITOS ? 8L * 1024 * 1024 : 0;
     p.verLog = r->capturada ? r->capturada->log : getenv("NUVIO_PLUGINS_LOG") != NULL;
     p.cancelado = &r->cancel;
     p.job = r->job; p.grupo = r->capturada ? r->capturada->grupo : grupoDe();
@@ -931,6 +951,7 @@ static void rodarScrapers(Rodada *r) {
       int n = res.json && !res.cancelado ? stream_extrair(res.json, s->nome, &l) : 0;
       if (n < 0) { if (r->capturada) __atomic_store_n(&r->incompleta, 1, __ATOMIC_RELEASE); n = 0; }
       r->res[i] = l; r->nRes[i] = n;
+      if (!res.cancelado) s->nota = res.erro[0] || res.estourou || res.semMemoria ? 2 : 1;
       if (r->aviso && __atomic_load_n(&r->cancel, __ATOMIC_ACQUIRE) != 1 && rede_job_estado(r->job) == REDE_OK)
         r->aviso(r->avisoU, i, s->nome, s->id, n > 0 || !res.erro[0] ? 2 : 3, l, n);
       printf("[plugins] %s: %d fontes (%lu ms, pico %zu KB, %d fetch%s%s%s)\n", s->nome, n, res.ms,
@@ -1019,7 +1040,8 @@ int plugins_consultar(const char *id, const char *tipo, int (*cancelado)(void *)
   printf("[plugins] %s %s (tmdb %s): %d scraper(s)\n", serie ? "serie" : "filme", id, r.tmdb, r.n);
   fflush(stdout);
 
-  r.prazoMs = r.n > 16 ? 3000 : PLUG_PRAZO_MS;
+  r.muitos = r.n > PLUG_MUITOS;
+  r.prazoMs = PLUG_PRAZO_MS;
   fios = r.n < PLUG_PARALELOS ? r.n : PLUG_PARALELOS;
   { pthread_attr_t a;
     pthread_attr_init(&a);
@@ -1038,7 +1060,7 @@ int plugins_consultar(const char *id, const char *tipo, int (*cancelado)(void *)
     pthread_mutex_lock(&r.m); fim = r.vivos <= 0; pthread_mutex_unlock(&r.m);
     if (fim) break;
     if (cancelado) { int c = cancelado(ctx); if (c) __atomic_store_n(&r.cancel, c == 2 ? 2 : 1, __ATOMIC_RELEASE); }
-    if (!__atomic_load_n(&r.cancel, __ATOMIC_ACQUIRE) && agoraMsPlug() - t0 > PLUG_TETO_MS)
+    if (!__atomic_load_n(&r.cancel, __ATOMIC_ACQUIRE) && agoraMsPlug() - t0 > (unsigned long)(r.muitos ? PLUG_TETO_MUITOS_MS : PLUG_TETO_MS))
       __atomic_store_n(&r.cancel, 2, __ATOMIC_RELEASE);
     nanosleep(&ts, NULL);
   }
@@ -1052,13 +1074,17 @@ int plugins_consultar(const char *id, const char *tipo, int (*cancelado)(void *)
     free(r.res[k]);
   }
   pthread_mutex_lock(&trava);
-  if (!descartar && gerAtual() == ger) {
-    ultimoResumo = (PlugResumo){r.n, r.terminados, r.n - r.terminados};
+  if (gerAtual() == ger) {
+    if (!descartar) ultimoResumo = (PlugResumo){r.n, r.terminados, r.n - r.terminados};
     int mudou = 0;
-    for (k = 0; k < r.n; k++) if (r.nRes[k] > 0)
+    // Tambem na rodada largada (a pessoa escolheu uma fonte antes do fim): o que
+    // cada um mostrou vale para a ordem da proxima busca.
+    for (k = 0; k < r.n; k++) if (r.nRes[k] > 0 || r.lista[k].nota)
       for (int j = 0; j < E.nScr; j++) {
-        const Scraper *s = &E.scr[j];
+        Scraper *s = &E.scr[j];
         if (strcmp(s->id, r.lista[k].id) || strcmp(s->url, r.lista[k].url)) continue;
+        s->nota = r.lista[k].nota;
+        if (r.nRes[k] <= 0) break;
         char man[700]; urlManifesto(E.repos[s->repo].r.url, man, sizeof man);
         lembrarEscolha(&E, man, s->id, s->ativo);
         escolhaDe(&E, man, s->id)->ultimoHit = time(NULL);
@@ -1134,7 +1160,7 @@ int plugins_consulta_consultar(const PluginsConsulta *c, const char *id, const c
   pthread_mutex_init(&r.m, NULL); r.aviso = aviso; r.avisoU = avisoU;
   if (aviso) for (int i = 0; i < r.n; i++) aviso(avisoU, i, r.lista[i].nome, r.lista[i].id, 1, NULL, 0);
   unsigned long inicio = agoraMsPlug();
-  r.prazoMs = r.n > 16 ? 3000 : PLUG_PRAZO_MS;
+  r.prazoMs = r.n > PLUG_MUITOS ? 3000 : PLUG_PRAZO_MS;
   pthread_t fios[PLUG_PARALELOS]; int criados = 0;
   int nf = r.n < PLUG_PARALELOS ? r.n : PLUG_PARALELOS;
   pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, pj_pilha());

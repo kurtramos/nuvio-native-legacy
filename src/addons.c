@@ -300,7 +300,7 @@ static void progDrenar(void);
 // extra (plugins.c) tem a sua vaga em `progEstadoEx`, com o nome dele, e as
 // fontes dele entram na folha com ordem ADD_MAX + k: depois de todos os
 // addons, na ordem do manifesto.
-#define ADD_EXTRA_MAX 160   // = PLUG_SCRAPERS_MAX (plugins.h)
+#define ADD_EXTRA_MAX 400   // = PLUG_SCRAPERS_MAX (plugins.h)
 typedef struct { int idx; Stream *a; int n; } Chegada;
 static pthread_mutex_t progTrava = PTHREAD_MUTEX_INITIALIZER;
 static unsigned char progEstado[ADD_MAX];
@@ -3744,10 +3744,10 @@ static void *fioUmaOrigem(void *u) {
 }
 static void *fioExtra(void *u) {
   PedidoExtra *p = u;
-  UmaOrigem o[ORIGENS_EXTRA_MAX];
+  UmaOrigem *o = calloc(ORIGENS_EXTRA_MAX, sizeof *o);   // as chaves nao cabem na pilha deste fio
   pthread_t f[ORIGENS_EXTRA_MAX];
   int vivo[ORIGENS_EXTRA_MAX], i, total = 0;
-  memset(o, 0, sizeof o);
+  if (!o) { atomic_store(&p->incompleta, 1); return NULL; }
   for (i = 0; i < nOrigensExtra; i++) {
     vivo[i] = 0;
     if (!origemExtraViva(i)) continue;
@@ -3788,6 +3788,7 @@ static void *fioExtra(void *u) {
     nv_perfil_sessao_destravar();
   }
   for (i = 0; i < nOrigensExtra; i++) free(o[i].l);
+  free(o);
   return NULL;
 }
 
@@ -4311,7 +4312,8 @@ static int consultaCapturadaFazer(const AddonsConsulta *snapshot, const char *id
   pthread_mutex_init(&c.trava, NULL);
   pthread_mutex_init(&c.arm.trava, NULL);
   // As origens extras comecam junto do fanout de addons, nunca depois dele.
-  ResultadoExtraCapturado extras[ORIGENS_EXTRA_MAX] = {0};
+  ResultadoExtraCapturado *extras = calloc(ORIGENS_EXTRA_MAX, sizeof *extras);
+  if (!extras) { free(c.baldes); free(c.isolado); pthread_mutex_destroy(&c.trava); pthread_mutex_destroy(&c.arm.trava); return -1; }
   pthread_t fe[ORIGENS_EXTRA_MAX]; int extraVivo[ORIGENS_EXTRA_MAX] = {0};
   for (int i = 0; i < snapshot->nExtras; i++) {
     if (!snapshot->extras[i].ativa) continue;
@@ -4358,6 +4360,7 @@ static int consultaCapturadaFazer(const AddonsConsulta *snapshot, const char *id
     }
     free(extras[i].fontes);
   }
+  free(extras);
   free(c.baldes); free(c.isolado); pthread_mutex_destroy(&c.trava);
   pthread_mutex_destroy(&c.arm.trava);
   if (incompleta) { free(resultado); return -1; }

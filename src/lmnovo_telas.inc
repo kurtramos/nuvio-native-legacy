@@ -331,7 +331,7 @@ static float bibNada(float y, int est) {   // why there is nothing here
 #define AC(i, t, c) (id[n] = i, s[n] = t, ic[n] = c, n++)
 static void milhar(int v, char *d, size_t n) { if (v >= 1000) snprintf(d, n, "%d,%03d", v / 1000, v % 1000); else snprintf(d, n, "%d", v); }
 static const char *fonteNome(int i) {
-  switch (i) { case FT_USB: return i18n("Pendrive USB"); case FT_DISP: return i18n("Este aparelho"); case FT_SERV: return i18n("Meu servidor"); case FT_YT: return "YouTube Music"; case FT_N: return i18n("Addons"); default: return i18n("Tudo"); }
+  switch (i) { case FT_USB: return i18n("Pendrive USB"); case FT_DISP: return i18n("Este aparelho"); case FT_SERV: return i18n("Meu servidor"); case FT_YT: return "YouTube Music"; case FT_N: return i18n("Fontes"); default: return i18n("Tudo"); }
 }
 static int fonteConta(int i) {
   int u = 0, d = 0, v = 0, nS = 0;

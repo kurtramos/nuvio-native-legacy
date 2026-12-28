@@ -2,6 +2,8 @@
 // inteira vem, na ordem dos albuns mais novos, com e sem a busca vazia.
 #include "../src/lmstudio_lib.h"
 #include "../src/lmusica.h"
+#include "../src/lmaddon.h"
+#include "../src/idioma.h"
 #include <SDL2/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +20,8 @@ char *dados_ler(const char *n) { (void)n; return NULL; }
 int dados_gravar(const char *n, const char *c) { (void)n; (void)c; return 1; }
 int dados_apagar_prefixo(const char *p) { return !strcmp(p, "legacymusic-server-p") && ++apagouSrv; }
 int dados_gravar_bin(const char *n, const void *c, long k) { (void)n; (void)c; (void)k; return 1; }
+void lmaddon_definir_casa(const LmaCasa *c) { (void)c; }
+const char *i18n(const char *s) { return s; }
 char *lmus_kotlin(const char *a, const char *b) { (void)a; (void)b; return NULL; }
 void lmus_definir_resolvedor_externo(LmusResolvedorExt fn) { (void)fn; }
 void lmus_definir_hist_externo(LmusHistExt fn) { (void)fn; }

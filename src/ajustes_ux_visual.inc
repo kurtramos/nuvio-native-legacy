@@ -261,6 +261,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_LM_CLIPE_WIFI: return "aj_wifi";
     case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: return "aj_music";
     case AJ_LM_ADDONS: return "aj_puzzle";
+    case AJ_LM_GIRO: return "aj_disc-3";
     case AJ_DVR_GRAVACOES: return "aj_circle-dot";   // DVR (nosso, pre-2.1)
     case AJ_DVR_ESPACO: return "aj_hard-drive";
     case AJ_DVR_MARGEM: return "aj_clock";

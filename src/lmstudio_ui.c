@@ -28,6 +28,7 @@
 #include "lmletra.h"
 #include "lmnivel.h"
 #include "lmusica.h"
+#include "lmvisual.h"
 #include "ltbib.h"
 #include "perfis.h"
 #include "perfiltv.h"
@@ -3258,10 +3259,10 @@ void lmstudio_ui_atualizar(float dt, Uint32 agora) {
       fitaAng += g; fitaImpulso -= g;
       if (fabsf(fitaImpulso) < 0.002f) fitaImpulso = 0.0f; }
     // 50 voltas: 1,18 x e 0,92 x tambem fecham voltas inteiras (sem salto).
-    if (lmus_estado() == LM_TOCANDO) { fitaAng += dt * 1.5f; if (fitaAng > 314.15927f) fitaAng -= 314.15927f; }
+    if (lmus_estado() == LM_TOCANDO) { fitaAng += dt * 1.5f * lmvisual_vel(1.15f) / 1.15f; if (fitaAng > 314.15927f) fitaAng -= 314.15927f; }
     if (vinilSlide < 1.0f) { vinilSlide += dt * 3.8f; if (vinilSlide > 1.0f) vinilSlide = 1.0f; }
     if (lmus_estado() == LM_TOCANDO) {
-      vinilAng += dt * 1.15f;
+      vinilAng += dt * lmvisual_vel(1.15f);
       if (vinilAng > 628.0f) vinilAng -= 628.0f;
       bracoT += (1.0f - bracoT) * fminf(1.0f, dt * 6.0f);
       vizFase += dt;

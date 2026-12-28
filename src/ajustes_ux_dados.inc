@@ -257,7 +257,8 @@ static const char *uxSinonimos(int op) {
     case AJ_LM_SOM_MEC_VOL: return "legacymusic studio hardware volume sons mecanicos mechanical sounds volume";
     case AJ_LM_MAQUINA: return "legacymusic studio hardware maquina toca-fitas cassete rolo toca-discos radio boombox turntable reel cassette";
     case AJ_IPTVORG: return "iptv-org iptv org canais gratuitos gratis free channels listas publicas m3u pais categoria idioma country category language";
-    case AJ_LM_ADDONS: return "legacymusic addons musica fonte link manifest music add-ons source plugin";
+    case AJ_LM_GIRO: return "legacymusic velocidade disco vinil girar rpm lp single fita record speed turntable spin 33 45";
+    case AJ_LM_ADDONS: return "fontes servidor pendrive navidrome subsonic usb server legacymusic addons musica fonte link manifest music add-ons source plugin";
     case AJ_OV_ESTAVEL: return "outras versoes nuvio legacy original estavel iqui27 instalar atualizar apk stable install update version";
     case AJ_OV_NAMER: return "outras versoes nuvio legacy prebuild namer namer03 previa instalar atualizar apk install update version";
     case AJ_DVR_GRAVACOES: return "dvr gravacoes gravar gravacao agendar recordings record schedule tv ao vivo";

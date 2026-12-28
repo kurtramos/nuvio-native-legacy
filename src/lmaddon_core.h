@@ -10,6 +10,8 @@
 #include <stddef.h>
 
 #define LMA_MAX      12      // addons por perfil
+#define LMA_CASA     2       // o servidor da pessoa e o pendrive (lmaddon.h)
+#define LMA_TODAS    (LMA_MAX + LMA_CASA)
 #define LMA_BASE_MAX 1024
 #define LMA_URL_MAX  4096
 #define LMA_PAR_MAX  12
@@ -24,6 +26,9 @@ int  lma_link_base(const char *txt, char *dst, size_t n);
 // O link no meio de um texto colado (a mensagem inteira, com aspas, com pontuacao).
 // 1 = achou um; 0 = nao ha link, e dst fica com a primeira palavra (ou vazio).
 int  lma_link_do_texto(const char *txt, char *dst, size_t n);
+// Todos os links de um texto com varios (um por linha ou separados por espaco),
+// sem repetir. So os que tem "://" ou manifest.json: uma palavra com ponto nao conta.
+int  lma_links_do_texto(const char *txt, char (*out)[LMA_BASE_MAX], int max);
 // 1 se o host e da rede de casa: 10/8, 172.16/12, 192.168/16, 169.254/16,
 // 127/8, localhost, *.local, *.lan, *.home.arpa, nome sem ponto e IPv6 local.
 int  lma_url_de_casa(const char *url);
