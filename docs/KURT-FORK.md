@@ -246,7 +246,7 @@ Branch `feat/dvr` (from `test/combined`), 2026-12-22. iqui27 is building a DVR f
 
 Branch `feat/music-addons`, first in the test build of 2026-12-25. Seen on the Globe box on 2026-12-28 (build 2.1.0.183): add by link, check, search group, remove, and a 24-bit/96 kHz FLAC played from a test add-on. Mockups: private repo.
 
-Fixed after that test (not on a device yet): big files stalled on slower Wi-Fi. `ParaleloDataSource.kt` handed over a 4 MB piece only when complete, 4 at once: at about 10 Mbps the second piece took 12.7 s while the first held 3.5 s of music. Now a piece is read while it arrives (`PedacoVivo.kt`, films too), a dropped piece continues from the byte where it stopped, and music comes in 1 MB pieces. Known limit: (2) the box played the 24-bit file out as 16-bit at 96 kHz.
+Fixed in build 2.1.0.184, seen on the Globe box the same day (24-bit FLAC at 4.9 Mbps: no stop, 46 s of reserve; a film with a resume: no stop; when the Wi-Fi fell to 0.2 Mbps it still paused): big files stalled on slower Wi-Fi. `ParaleloDataSource.kt` handed over a 4 MB piece only when complete, 4 at once: at about 10 Mbps the second piece took 12.7 s while the first held 3.5 s of music. Now a piece is read while it arrives (`PedacoVivo.kt`, films too), a dropped piece continues from the byte where it stopped, and music comes in 1 MB pieces. Known limit: (2) the box played the 24-bit file out as 16-bit at 96 kHz.
 
 **What it does**
 - Settings > Playback > LegacyMusic > Music add-ons (also in the Legacy+ hub, Android only): add by link, check, turn on/off, quality, order, remove.
