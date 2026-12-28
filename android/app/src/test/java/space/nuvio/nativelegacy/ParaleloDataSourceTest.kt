@@ -327,16 +327,109 @@ class ParaleloDataSourceTest {
             esperas += it
         })
         val baixar = ParaleloDataSource::class.java.getDeclaredMethod("baixar",
-            URL::class.java, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType)
+            URL::class.java, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType, PedacoVivo::class.java)
         baixar.isAccessible = true
         try {
-            val dados = baixar.invoke(fonte, URL("https://example.invalid/video.mkv"), 0L, 3L) as ByteArray
-            assertEquals(listOf<Byte>(1, 2, 3, 4), dados.toList())
+            val p = PedacoVivo(4)
+            baixar.invoke(fonte, URL("https://example.invalid/video.mkv"), 0L, 3L, p)
+            assertEquals(4, p.prontos)
+            assertEquals(listOf<Byte>(1, 2, 3, 4), p.dados!!.toList())
         } finally { fonte.close() }
         assertEquals(3, aberturas.get())
         assertEquals(listOf(250L, 750L), esperas)
         assertTrue(conexoes.all { it.desconectou.get() })
         assertEquals(0, ParaleloDataSource.Estat.conexoes.get())
+    }
+
+    // A server whose byte at x is x % 251; `corpo` may replace the body of a range.
+    private fun arquivo(total: Long, tipo: String?, faixas: MutableList<String>,
+                        corpo: (Long, Long) -> InputStream?): (URL) -> HttpURLConnection = { url ->
+        object : ConexaoFaixa(url, total) {
+            override fun getContentType(): String? = tipo
+            override fun getInputStream(): InputStream {
+                val r = getRequestProperty("Range")!!
+                faixas += r
+                val ini = r.removePrefix("bytes=").substringBefore('-').toLong()
+                val n = getContentLengthLong()
+                return corpo(ini, n) ?: corrente(ini, n)
+            }
+        }
+    }
+    private fun corrente(ini: Long, n: Long): InputStream =
+        ByteArrayInputStream(ByteArray(n.toInt()) { ((ini + it) % 251).toByte() })
+
+    // The pool's threads give Estat.conexoes back on their own time; the next test asserts 0.
+    private fun fechar(fonte: ParaleloDataSource) {
+        val pool = ParaleloDataSource::class.java.getDeclaredField("exec").apply { isAccessible = true }
+            .get(fonte) as java.util.concurrent.ExecutorService?
+        fonte.close()
+        pool?.let { assertTrue(it.awaitTermination(10, TimeUnit.SECONDS)) }
+    }
+
+    private fun lerAte(fonte: ParaleloDataSource, de: Long, ate: Long) {
+        val buf = ByteArray(1 shl 16)
+        var pos = de
+        while (pos < ate) {
+            val n = fonte.read(buf, 0, minOf(buf.size.toLong(), ate - pos).toInt())
+            assertTrue("fim em $pos", n > 0)
+            for (i in 0 until n) if (buf[i] != ((pos + i) % 251).toByte()) throw AssertionError("byte errado em ${pos + i}")
+            pos += n
+        }
+    }
+
+    @Test(timeout = 20_000) fun entregaOPedacoEnquantoEleAindaChega() {
+        // The second piece gives 100 KB and then hangs: those 100 KB must reach the player.
+        val mb = 1L shl 20
+        val solta = CountDownLatch(1)
+        val faixas = java.util.Collections.synchronizedList(ArrayList<String>())
+        val fonte = ParaleloDataSource(null, emptyMap(), novaConexao = arquivo(40 * mb, null, faixas) { ini, n ->
+            if (ini != mb) null else object : InputStream() {
+                val cheio = corrente(ini, n); var lidos = 0
+                override fun read(): Int = throw AssertionError()
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (lidos >= 100_000) solta.await(15, TimeUnit.SECONDS)
+                    val r = cheio.read(b, off, if (lidos < 100_000) minOf(len, 100_000 - lidos) else len)
+                    if (r > 0) lidos += r
+                    return r
+                }
+            }
+        })
+        try {
+            fonte.open(DataSpec.Builder().setUri(android.net.Uri.parse("https://example.invalid/video.mkv")).build())
+            lerAte(fonte, 0, mb + 100_000)
+            solta.countDown()
+            lerAte(fonte, mb + 100_000, 12 * mb)
+        } finally { solta.countDown(); fechar(fonte) }
+        assertTrue("video segue em 4 MB", faixas.contains("bytes=$mb-${5 * mb - 1}"))
+    }
+
+    @Test(timeout = 20_000) fun quedaNoMeioContinuaDoMesmoByte() {
+        val mb = 1L shl 20
+        val quedas = AtomicInteger()
+        val faixas = java.util.Collections.synchronizedList(ArrayList<String>())
+        val fonte = ParaleloDataSource(null, emptyMap(), novaConexao = arquivo(40 * mb, null, faixas) { ini, n ->
+            if (ini == mb && quedas.getAndIncrement() == 0) corrente(ini, 70_000) else null
+        }, dormir = { })
+        try {
+            fonte.open(DataSpec.Builder().setUri(android.net.Uri.parse("https://example.invalid/video.mkv")).build())
+            lerAte(fonte, 0, 6 * mb)
+        } finally { fechar(fonte) }
+        assertTrue(faixas.contains("bytes=${mb + 70_000}-${5 * mb - 1}"))
+    }
+
+    @Test(timeout = 20_000) fun musicaVemEmPedacosDeUmMega() {
+        val mb = 1L shl 20
+        val faixas = java.util.Collections.synchronizedList(ArrayList<String>())
+        val fonte = ParaleloDataSource(null, emptyMap(), novaConexao = arquivo(12 * mb + 5, "audio/flac", faixas) { _, _ -> null })
+        try {
+            fonte.open(DataSpec.Builder().setUri(android.net.Uri.parse("https://example.invalid/stream/1")).build())
+            lerAte(fonte, 0, 12 * mb + 5)
+            assertEquals(C.RESULT_END_OF_INPUT, fonte.read(ByteArray(8), 0, 8))
+        } finally { fechar(fonte) }
+        assertTrue(faixas.contains("bytes=$mb-${2 * mb - 1}"))
+        assertTrue(ParaleloDataSource.ehAudio(null, "/a/b.FLAC"))
+        assertFalse(ParaleloDataSource.ehAudio("video/mp4", "/a/b.mkv"))
+        assertFalse(ParaleloDataSource.ehAudio(null, null))
     }
 
     @Test fun janelaPequenaUsaConexaoUnicaSemPool() {

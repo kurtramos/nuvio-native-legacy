@@ -18,7 +18,6 @@ import java.util.Collections
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
-import java.util.concurrent.TimeUnit
 
 // DOWNLOAD EM VARIAS CONEXOES PARA ARQUIVO DE VIDEO PROGRESSIVO (MKV/MP4).
 //
@@ -141,6 +140,14 @@ class ParaleloDataSource(
         const val CONEXOES = 4
         // MediaHttpBudget owns permits at each connection open, including probes and redirects.
         const val PEDACO = 4 shl 20           // 4 MB por pedido
+        // Music needs little speed but starts with little buffer: with 4 MB pieces the next one
+        // gets a quarter of a slow link and arrives after the first 1 MB has been played.
+        internal const val PEDACO_AUDIO = 1 shl 20
+        private const val ESPERA_DADOS_MS = 60_000L
+        private val EXT_AUDIO = setOf("flac", "wav", "m4a", "mp3", "ogg", "opus", "alac", "aif", "aiff")
+        internal fun ehAudio(tipo: String?, caminho: String?): Boolean =
+            tipo?.trim()?.startsWith("audio/", true) == true ||
+                (caminho ?: "").substringAfterLast('.', "").lowercase() in EXT_AUDIO
         private const val ADIANTE = 3         // pedacos em voo por conexao
         private const val TENTATIVAS = 3
         private val ESPERA_TENTATIVA_MS = longArrayOf(250L, 750L)
@@ -219,10 +226,11 @@ class ParaleloDataSource(
     private var fim = 0L          // exclusivo
     private var total = C.LENGTH_UNSET.toLong()
     private var exec: ExecutorService? = null
-    private val pedidos = HashMap<Long, Future<ByteArray>>()   // inicio do pedaco -> dados
+    private class Pedido(val pedaco: PedacoVivo, val tarefa: Future<*>)
+    private val pedidos = HashMap<Long, Pedido>()   // inicio do pedaco -> dados
     private var proximoPedido = 0L
     private var pedacoAtual = pedaco
-    private var buf: ByteArray? = null
+    @Volatile private var atual: PedacoVivo? = null   // o que esta sendo entregue; pode ainda estar chegando
     private var bufIni = 0L
     // Conexao unica: servidor sem Range, ou arquivo pequeno.
     private var unicaCon: HttpURLConnection? = null
@@ -547,6 +555,7 @@ class ParaleloDataSource(
             throw HttpDataSource.InvalidResponseCodeException(code, msg, null, hdr, dataSpec, ByteArray(0))
         }
         urlFinal = c.url
+        pedacoAtual = if (ehAudio(c.contentType, dataSpec.uri.path)) minOf(pedaco, PEDACO_AUDIO) else pedaco
         fim = if (pedido != C.LENGTH_UNSET.toLong()) minOf(total, pos + pedido) else total
         // No fim do arquivo a sonda le so a sua parte (o pedido dela ja foi ate
         // PRIMEIRO; o resto daquela resposta e descartado ao desconectar).
@@ -566,7 +575,7 @@ class ParaleloDataSource(
         if (cauda && primeiro.size.toLong() != sondaFim - pos)
             throw IOException("sonda curta: ${primeiro.size} de ${sondaFim - pos}")
         bufIni = pos
-        buf = primeiro
+        atual = PedacoVivo.completo(primeiro)
         if (!cauda) {
             proximoPedido = pos + primeiro.size
             exec = Executors.newFixedThreadPool(conexoes)
@@ -575,7 +584,7 @@ class ParaleloDataSource(
         aberto = true
         transferStarted(dataSpec)
         if (cauda) Log.i(TAG, "paralelo no fim do arquivo: ${fim - pos} bytes, pedaco ${pedacoAtual shr 10} KB a partir de $pos")
-        else Log.i(TAG, "paralelo: $conexoes conexoes, pedaco ${pedaco shr 20} MB, ${(fim - pos) shr 20} MB a partir de $pos")
+        else Log.i(TAG, "paralelo: $conexoes conexoes, pedaco ${pedacoAtual shr 20} MB, ${(fim - pos) shr 20} MB a partir de $pos")
         return fim - pos
     }
 
@@ -599,14 +608,19 @@ class ParaleloDataSource(
         while (pedidos.size < conexoes * ADIANTE && proximoPedido < fim) {
             val ini = proximoPedido
             val ult = minOf(fim, ini + pedacoAtual) - 1
-            pedidos[ini] = ex.submit<ByteArray> {
-                baixar(u,ini,ult)
-            }
+            val p = PedacoVivo((ult - ini + 1).toInt())
+            pedidos[ini] = Pedido(p, ex.submit(Runnable {
+                try { baixar(u, ini, ult, p) }
+                catch (e: IOException) { p.falhar(e) }
+                catch (e: Throwable) { p.falhar(IOException(e)) }
+            }))
             proximoPedido = ult + 1
         }
     }
 
-    private fun baixar(u: URL, ini: Long, ult: Long): ByteArray {
+    // Escreve em `p` conforme chega. Uma nova tentativa continua do byte em que a
+    // anterior caiu: os anteriores podem ja ter sido entregues ao player.
+    private fun baixar(u: URL, ini: Long, ult: Long, p: PedacoVivo) {
         var ultimoErro: IOException? = null
         repeat(TENTATIVAS) {
             conferirCancelamento()
@@ -616,11 +630,14 @@ class ParaleloDataSource(
             Estat.conexoes.incrementAndGet()
             var c: HttpURLConnection? = null
             try {
-                c = conectar(u, ini, ult)
-                if (c.responseCode != 206) throw IOException("HTTP ${c.responseCode} no pedaco $ini-$ult")
-                val d = lerTudo(c)
-                if (d.size.toLong() != ult - ini + 1) throw IOException("pedaco curto: ${d.size} de ${ult - ini + 1}")
-                return d
+                val de = ini + p.prontos
+                c = conectar(u, de, ult)
+                if (c.responseCode != 206) throw IOException("HTTP ${c.responseCode} no pedaco $de-$ult")
+                // Conferido ANTES de entregar qualquer byte.
+                val declarado = c.contentLengthLong
+                if (declarado >= 0 && declarado != ult - de + 1) throw IOException("pedaco de outro tamanho: $declarado de ${ult - de + 1}")
+                receber(c, p)
+                return
             } catch (e: IOException) {
                 ultimoErro = e
                 if (foiCancelado(e)) throw cancelado(e)
@@ -632,6 +649,23 @@ class ParaleloDataSource(
             if (it + 1 < TENTATIVAS) esperarTentativa(it)
         }
         throw FalhaDownloadParalelo(ultimoErro ?: IOException("pedaco $ini-$ult falhou"))
+    }
+
+    private fun receber(c: HttpURLConnection, p: PedacoVivo) {
+        val origem = PassivoMedidor.origemDe(c.url)
+        val d = p.preparar()
+        c.inputStream.use { inp ->
+            while (p.prontos < d.size) {
+                conferirCancelamento()
+                val n = inp.read(d, p.prontos, minOf(65536, d.size - p.prontos))
+                conferirCancelamento()
+                if (n < 0) throw IOException("pedaco curto: ${p.prontos} de ${d.size}")
+                if (n == 0) throw IOException("HTTP body made no progress")
+                medidor?.bytes(token, origem, n)
+                Estat.bytes.addAndGet(n.toLong())
+                p.chegou(n)
+            }
+        }
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -653,22 +687,19 @@ class ParaleloDataSource(
         }
         if (pos >= fim) return C.RESULT_END_OF_INPUT
 
-        var b = buf
-        if (b == null || pos >= bufIni + b.size) {
-            val f = pedidos.remove(pos) ?: run { encher(); pedidos.remove(pos) }
-                ?: throw IOException("pedaco $pos nao foi pedido")
-            b = try { f.get(60, TimeUnit.SECONDS) }
-                catch (e: java.util.concurrent.ExecutionException) { throw (e.cause as? IOException) ?: IOException(e.cause) }
-                catch (e: java.util.concurrent.TimeoutException) { throw IOException("pedaco $pos demorou mais de 60 s") }
-                catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw cancelado(e) }
-                catch (e: java.util.concurrent.CancellationException) { throw cancelado(e) }
-            conferirCancelamento()
-            buf = b; bufIni = pos
+        var p = atual
+        if (p == null || pos >= bufIni + p.tamanho) {
+            p = (pedidos.remove(pos) ?: run { encher(); pedidos.remove(pos) }
+                ?: throw IOException("pedaco $pos nao foi pedido")).pedaco
+            atual = p; bufIni = pos
             encher()
         }
         val off = (pos - bufIni).toInt()
-        val n = minOf(length, b!!.size - off)
-        System.arraycopy(b, off, buffer, offset, n)
+        val prontos = try { p.esperar(off, ESPERA_DADOS_MS) }
+            catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw cancelado(e) }
+        conferirCancelamento()
+        val n = minOf(length, prontos - off)
+        System.arraycopy(p.dados!!, off, buffer, offset, n)
         pos += n
         bytesTransferred(n)
         return n
@@ -680,13 +711,14 @@ class ParaleloDataSource(
         fechado = true
         exec?.shutdownNow()
         exec = null
-        for (f in pedidos.values) f.cancel(true)
+        for (p in pedidos.values) { p.tarefa.cancel(true); p.pedaco.falhar(cancelado()) }
         pedidos.clear()
+        atual?.falhar(cancelado())
         // Interrompe connect/read antigos imediatamente ao buscar outra posicao.
         // Iterate the concurrent set directly: Kotlin toList() has a size==1 fast path
         // that races a worker removing the last connection (NoSuchElementException).
         for (c in ativas) desconectar(c)
-        buf = null
+        atual = null
         try { unicaIn?.close() } catch (_: IOException) {}
         unicaIn = null
         unicaOrigem = null
