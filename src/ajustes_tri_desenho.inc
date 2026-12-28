@@ -87,6 +87,7 @@ static int triTemInsp(void) {
   if (ajustes_layout_lista() || ajRetrato()) return 0;
   return triBladeLayout() || triXFim() - triX0() - TRI_SEC_W - TRI_VAO - TRI_INSP_W - TRI_VAO >= 560.0f;
 }
+static GfxRect tcCartaoR(void);     // ajustes_tri_celular.inc
 static GfxRect pgMenuR(void);      // ajustes_tri_pagina.inc
 static GfxRect pgListaIlha(void);
 static GfxRect pgInspIlha(void);
@@ -110,7 +111,11 @@ static GfxRect triIlha2R(void) {
   if (triBladeLayout()) return pgListaIlha();
   float x = triX0() + (triTemSecoes() ? TRI_SEC_W + TRI_VAO : 0.0f);
   float fim = triTemInsp() ? triInspR().x - TRI_VAO : triXFim();
-  return (GfxRect){ x, triIlhaTopo(), fim - x, TRI_BASE - triIlhaTopo() };
+  { GfxRect c = tcCartaoR();   // touch: the preview has its own card, above or beside
+    float topo = triIlhaTopo();
+    if (c.w > 0.0f && ajRetrato()) topo += c.h + TRI_VAO;
+    else if (c.w > 0.0f) fim = c.x - TRI_VAO;
+    return (GfxRect){ x, topo, fim - x, TRI_BASE - topo }; }
 }
 // O retangulo que o nucleo 2.0.3 usa como "a lista": a ilha 2 sem o cabecalho.
 static GfxRect triListaR(void) {
@@ -1107,6 +1112,7 @@ static void triPaletaBlade(GfxRect m) {
   ajBloco(TXT_V2_18, ajudaOpcao(uxOp), x, y, w, 28.0f, 0.55f, 3);
 }
 #include "ajustes_tri_pagina.inc"
+#include "ajustes_tri_celular.inc"
 
 // --- A TELA --------------------------------------------------------------------------
 // Palco: o rodape so mostra o aviso ("✓ Ajuste salvo nesta TV.") alinhado a
@@ -1197,7 +1203,7 @@ static void triDesenhar(void) {
   ajPontInline = 0;
 #endif
   if (triBladeLayout()) pgPreparar();   // miniaturas, fora da tela; pgDesenhar pinta o fundo
-  else ajFundo();
+  else { tcPreparar(); ajFundo(); }
   if (filAberta && !triBladeLayout()) return;   // fora da TV a folha de fileiras ocupa a tela (desenhada depois)
   if (fundoOp < 1.0f) gfx_opacidade_grupo *= fundoOp;
   g0 = gfx_opacidade_grupo;
@@ -1249,7 +1255,7 @@ static void triDesenhar(void) {
     if (!triTemInsp() && ajPenParentEditor >= 0) { GfxRect m = triIlha2R(); ponteiro_camada(); ajIlha(m, 28.0f, 1, 0); triParentalEscolha(m); }
     else triParentalDesenhar();
   }
-  else if (!ajRetrato() || !focoIndice) triLista();
+  else if (!ajRetrato() || !focoIndice) { tcDesenhar(); triLista(); }
   if (triUtil) { gfx_sem_transformar(); gfx_opacidade_grupo = g0; }
   // ILHA 3: o editor cobre o inspetor; a escolha parental tambem.
   ajPontEditor = aj2EditorPainel() && !(uxRestaurar || uxAvisoRisco) && !riscoFolha && !frAberta;

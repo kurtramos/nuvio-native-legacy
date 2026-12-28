@@ -447,6 +447,9 @@ static GfxRect aj2MenuR(void) {
 // #339: "Lista" tira a coluna da arte: a lista toma a largura e a explicacao
 // da opcao em foco abre embaixo da linha (o caminho de 120%, que ja era assim).
 static int aj2TemInsp(void) { return triTemInsp(); }
+static GfxRect tcCartaoR(void);   // ajustes_tri_celular.inc
+// Something on the page explains the row in focus: the panel of the TV or the card of a touch screen.
+static int aj2TemPainel(void) { return aj2TemInsp() || tcCartaoR().w > 0.0f; }
 // A LARGURA DA LISTA DA V2 (1000 em 80-100%). Nao desenha mais nada: e a regua
 // de ajSegmentada (quem e segmentado e quem abre editor), mantida para que a
 // A3 nao mude a navegacao de nenhuma opcao.
@@ -959,9 +962,9 @@ static float ajLinhaH(int i) {
     baixo += op == AJ_FUNDO_DIN_COR ? 2 * AJ_REGUA_FILA + 4 : AJ_REGUA_H;
   if (op == AJ_FUNDO && aj2FocoNaLista(i)) baixo += AJ2_FUNDO_BAIXO;
   if (baixo > 0) return AJ2_LN_LINHA1 + 20.0f + baixo;
-  if (!aj2TemInsp() && aj2FocoNaLista(i) && op != AJ_GUIA) return AJ2_LN_LINHA1 - 6.0f + ajAjudaLinhaH(op) + 18.0f;
+  if (!aj2TemPainel() && aj2FocoNaLista(i) && op != AJ_GUIA) return AJ2_LN_LINHA1 - 6.0f + ajAjudaLinhaH(op) + 18.0f;
   // 2.0.3: a linha em foco ganha a frase de beneficio embaixo do rotulo.
-  if (h == AJ2_LN_H && aj2TemInsp() && aj2FocoNaLista(i) && op != AJ_GUIA) {
+  if (h == AJ2_LN_H && aj2TemPainel() && aj2FocoNaLista(i) && op != AJ_GUIA) {
     float b = ajBeneficioH(op);
     if (b > 0) h = AJ2_LN_LINHA1 - 6.0f + b + 12.0f;
   }
@@ -1411,8 +1414,8 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
   GfxRect ln = { fr.x + 18.0f, y, fr.w - 36.0f, h };
   int desligada = inativa(op), emFoco = f > 0.5f, ed = ajEditandoLinha(op);
   int sub = op == AJ_GUIA, aviso = ajLinhaAviso(item), filha = ajLinhaFilha(item);
-  int abre = h > AJ2_LN_SUB + 0.5f && !aviso && !(aj2TemInsp() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed));
-  int beneficio = !sub && !aviso && aj2TemInsp() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed) && h > AJ2_LN_H + 0.5f;
+  int abre = h > AJ2_LN_SUB + 0.5f && !aviso && !(aj2TemPainel() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed));
+  int beneficio = !sub && !aviso && aj2TemPainel() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed) && h > AJ2_LN_H + 0.5f;
   float recuo = filha ? 34.0f : 0.0f;
 #ifdef NV_DESKTOP_UI
   if (layout_desktop_ativo() && (op == AJ_SEEKR_CHAVE || op == AJ_SEEKR_TESTAR)) recuo += 48;
@@ -1614,7 +1617,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
   if (abre) {
     float by = y + AJ2_LN_LINHA1 + 20.0f;
     if (op == AJ_FUNDO && aj2FocoNaLista(item)) aj2CartoesFundo(ln, by, aTx);
-    else if (!aj2TemInsp() && aj2FocoNaLista(item) && !(ajPaleta(op) && ed))
+    else if (!aj2TemPainel() && aj2FocoNaLista(item) && !(ajPaleta(op) && ed))
       ajAjudaLinhaDesenhar(op, ln.x + 22.0f + recuo, y + AJ2_LN_LINHA1 - 8.0f, aTx);
   }
   // A REGUA DA COR DE DESTAQUE (editando): claros, profundos, dinamicas, Textura.
