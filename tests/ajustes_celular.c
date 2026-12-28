@@ -42,7 +42,8 @@ static void tela(int w, int h) {
   layout_tela_definir(w, h);   // first: gfx_tamanho_alvo reads NV_TELA_W/H for its projection
   glViewport(0, 0, w, h); gfx_tamanho_alvo(w, h); ponteiro_teste_janela(w, h);
 }
-static void clique(float x, float y) {
+static void clique(float x, float y) {   // layout units -> pixels of the screen
+  x *= telaW / nv_layout_w; y *= telaH / nv_layout_tela_h;
   SDL_Event e; SDL_zero(e);
   e.type = SDL_MOUSEBUTTONDOWN; e.button.button = SDL_BUTTON_LEFT; e.button.x = (int)x; e.button.y = (int)y;
   ponteiro_evento(&e, ajustes_evento);

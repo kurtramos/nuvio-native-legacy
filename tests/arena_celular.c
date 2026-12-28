@@ -1,0 +1,150 @@
+// Legacy Arena on phones, car screens and tablets: the page is drawn for real in a hidden window and
+// saved as pictures (argv[1]). Invented teams, no network. Every check prints PASS/FAIL; exit 1 on FAIL.
+#include "../src/jogosui.c"
+#include "nvtmp.h"
+#include "dados.h"
+#include "ajustes_ux.h"
+#include <SDL2/SDL_image.h>
+#include <assert.h>
+#include <unistd.h>
+
+static int falhas;
+static const char *dirPng;
+static SDL_Window *win;
+static int telaW = 1920, telaH = 1080;
+static Uint32 relogio = 1000;
+static Uint32 agora(void) { return relogio; }
+static void confere(int ok, const char *msg) { printf("%s: %s\n", ok ? "PASS" : "FAIL", msg); falhas += !ok; }
+static void quadros(int n) {   // drawing only: the update would fetch the real games
+  for (int i = 0; i < n; i++) {
+    anim_dt_quadro = 1.0f / 60;
+    SDL_PumpEvents(); txt_novo_quadro(); gfx_novo_quadro(); tex_novo_quadro(); tex_bombear(6);
+    glClearColor(.025f, .025f, .03f, 1); glClear(GL_COLOR_BUFFER_BIT);
+    ponteiro_quadro(relogio); jogosui_desenhar(relogio); ponteiro_desenhar(); relogio += 16;
+  }
+}
+static void png(const char *nome) {
+  unsigned char *px; SDL_Surface *sf; char path[1024];
+  if (!dirPng) return;
+  px = malloc((size_t)telaW * telaH * 4); sf = SDL_CreateRGBSurfaceWithFormat(0, telaW, telaH, 32, SDL_PIXELFORMAT_RGBA32);
+  assert(px && sf);
+  glReadPixels(0, 0, telaW, telaH, GL_RGBA, GL_UNSIGNED_BYTE, px);
+  for (int y = 0; y < telaH; y++) memcpy((char *)sf->pixels + y * sf->pitch, px + (size_t)(telaH - 1 - y) * telaW * 4, (size_t)telaW * 4);
+  snprintf(path, sizeof path, "%s/%s.png", dirPng, nome);
+  assert(IMG_SavePNG(sf, path) == 0); SDL_FreeSurface(sf); free(px);
+}
+// One square hidden window (1920 x 1920): the layout only moves the viewport,
+// so portrait draws on a 1080 x 1920 target without resizing the window
+// (SDL applies a resize of a hidden window late and the scissor lagged).
+static void tela(int w, int h) {
+  telaW = w; telaH = h;
+  layout_tela_definir(w, h);   // first: gfx_tamanho_alvo reads NV_TELA_W/H for its projection
+  glViewport(0, 0, w, h); gfx_tamanho_alvo(w, h); ponteiro_teste_janela(w, h);
+}
+static void clique(float x, float y) {   // layout units -> pixels of the screen
+  x *= telaW / nv_layout_w; y *= telaH / nv_layout_tela_h;
+  SDL_Event e; SDL_zero(e);
+  e.type = SDL_MOUSEBUTTONDOWN; e.button.button = SDL_BUTTON_LEFT; e.button.x = (int)x; e.button.y = (int)y;
+  ponteiro_evento(&e, jogosui_evento);
+  e.type = SDL_MOUSEBUTTONUP; relogio += 60;
+  ponteiro_evento(&e, jogosui_evento);
+  quadros(8);
+}
+static const PonteiroAlvo *achar(PonteiroFn f, int a) {
+  const PonteiroAlvo *v; int n = ponteiro_teste_lista(&v);
+  for (int i = 0; i < n; i++) if (v[i].ativar == f && v[i].a == a) return &v[i];
+  return NULL;
+}
+static int tocar(PonteiroFn f, int a) {
+  const PonteiroAlvo *v = achar(f, a);
+  if (!v) return 0;
+  clique(v->x + v->w * 0.5f, v->y + v->h * 0.5f);
+  return 1;
+}
+static void jogo(int i, int st, const char *rel, const char *c, const char *cs, const char *cc, const char *cp,
+                 const char *f, const char *fs, const char *fc, const char *fp) {
+  ArJogo *g = &arJogos[i];
+  memset(g, 0, sizeof *g);
+  snprintf(g->id, sizeof g->id, "%d", 100 + i); g->ligaIdx = ar_liga_por_slug("basketball", "nba"); g->esporte = JG_ESP_BASQUETE;
+  strcpy(g->liga, "Island League"); g->estado = st; strcpy(g->relogio, rel); arPrioJ[i] = 2;
+  strcpy(g->casa, c); strcpy(g->casaSigla, cs); strcpy(g->casaCor, cc); strcpy(g->casaPlacar, cp);
+  strcpy(g->fora, f); strcpy(g->foraSigla, fs); strcpy(g->foraCor, fc); strcpy(g->foraPlacar, fp);
+}
+static void dados(int proximo) {
+  static const char *const TIT[4] = { "Marlow hits a deep three", "Summit close the half on a 12-2 run", "Bench pours in 40 points", "Pines lock in on defence" };
+  ArJogo *j = &arJogos[0];
+  jogo(0, AR_ST_VIVO, "5:23 - 3rd", "Harbor", "HBR", "12a1b5", "112", "Cedar", "CDR", "ff9d47", "108");
+  jogo(1, AR_ST_VIVO, "5:03 - 3rd", "Summit", "SUM", "8f7bff", "67", "Bayside", "BAY", "ff6a76", "58");
+  jogo(2, AR_ST_VIVO, "7:29 - 3rd", "Lakeview", "LAK", "59b7ff", "81", "Ridge", "RID", "ffd34f", "63");
+  jogo(3, AR_ST_VIVO, "Halftime", "Pines", "PIN", "56d68b", "59", "Mesa", "MES", "ff8fcb", "47");
+  jogo(4, AR_ST_VIVO, "End of 1st", "Bayside", "BAY", "ff6a76", "26", "Lakeview", "LAK", "59b7ff", "34");
+  arNJogos = 5; arHeroIdx = 0;
+  strcpy(j->casaLider, "T. Marlow 18"); strcpy(j->foraLider, "Aster 21"); strcpy(j->casaRec, "14-12"); strcpy(j->foraRec, "15-11");
+  strcpy(j->casaForma, "WWLWW"); strcpy(j->foraForma, "LWWLW"); strcpy(j->estadio, "Harbor Arena");
+  j->nPer = 3; j->temChance = 1; j->chanceCasa = 68;
+  for (int k = 0; k < 3; k++) { snprintf(j->casaPer[k], 6, "%d", 38 - k); snprintf(j->foraPer[k], 6, "%d", 34 + k); }
+  strcpy(j->ultimoLance, "T. Marlow makes a 27-foot three point jump shot (O. Quill assists)");
+  if (proximo) { j->estado = AR_ST_AGENDADO; j->inicio = time(NULL) + 6128; }
+  arNDest = 4;
+  for (int i = 0; i < 4; i++) { memset(&arDest[i], 0, sizeof arDest[i]); snprintf(arDest[i].id, sizeof arDest[i].id, "%d", i); strcpy(arDest[i].titulo, TIT[i]); arDest[i].ligaIdx = j->ligaIdx; }
+  arHeroNBot = 4; arZona = AR_ZONA_HERO; arFocoHero = 0; arRolarY = 0.0f; arLivreY = 0;
+}
+static void paginas(void) {
+  static const struct { const char *n; int w, h, largo; } T[] = {
+    { "telefone", 886, 1917, 0 }, { "telefone-curto", 1080, 1917, 0 }, { "telefone-320", 1080, 1620, 0 },
+    { "deitado", 1917, 886, 1 }, { "carro", 1843, 1080, 1 }, { "tablet", 1080, 1440, 0 } };
+  char nome[96], msg[160];
+  layout_modo_definir(1);
+  for (int t = 0; t < (int)(sizeof T / sizeof *T); t++) {
+    const PonteiroAlvo *v;
+    int n, dentro = 1;
+    tela(T[t].w, T[t].h); arResetar(); dados(0); quadros(6);
+    snprintf(nome, sizeof nome, "arena-%s-0", T[t].n); png(nome);
+    snprintf(msg, sizeof msg, "%s: side by side only when wide, and four buttons", T[t].n);
+    confere(acLargo == T[t].largo && acNBot >= 4 && achar(arPtHeroBtn, 0) && achar(arPtHeroBtn, 3), msg);
+    n = ponteiro_teste_lista(&v);
+    for (int i = 0; i < n; i++) if (v[i].ativar == arPtHeroBtn && (v[i].x < 0 || v[i].x + v[i].w > nv_layout_w + 1.0f || v[i].h < 100.0f * layout_toque_fator())) dentro = 0;
+    snprintf(msg, sizeof msg, "%s: the buttons are on the screen and big enough for a finger", T[t].n); confere(dentro, msg);
+    { int antes = ajustes_arena_esconder_placar();
+      snprintf(msg, sizeof msg, "%s: the eye hides the scores, Show score brings them back", T[t].n);
+      confere(tocar(acAtIcone, AR_ABA_N) && ajustes_arena_esconder_placar() != antes, msg);
+      snprintf(nome, sizeof nome, "arena-%s-1", T[t].n); png(nome);
+      confere(tocar(arAtEsconder, 0) && ajustes_arena_esconder_placar() == antes, msg); }
+    dados(1); quadros(4); snprintf(nome, sizeof nome, "arena-%s-2", T[t].n); png(nome);
+    dados(0); arLivreY = 1; arRolarY = 99999.0f; quadros(4); snprintf(nome, sizeof nome, "arena-%s-3", T[t].n); png(nome);
+    arRolarY = 0.0f; quadros(2);
+    snprintf(msg, sizeof msg, "%s: a tab opens with a touch, under the same header", T[t].n);
+    confere(tocar(acAtIcone, AR_ABA_VIVO) && arAba == AR_ABA_VIVO, msg);
+    quadros(4); snprintf(nome, sizeof nome, "arena-%s-4", T[t].n); png(nome);
+    arTrocarAba(AR_ABA_MINHA);
+  }
+  layout_modo_definir(0); tela(1920, 1080); arResetar(); dados(0); quadros(6); png("arena-tv");
+  confere(!achar(acAtIcone, AR_ABA_N) && achar(arAtEsconder, AR_ABA_N), "TV: the page of always");
+}
+int main(int argc, char **argv) {
+  setvbuf(stdout, NULL, _IONBF, 0);
+  char dir[1024];
+  if (argc > 1) dirPng = argv[1];
+  snprintf(dir, sizeof dir, "%s/nuvio-arena-celular-XXXXXX", nvt_dir());
+  assert(mkdtemp(dir)); assert(setenv("NUVIO_DADOS", dir, 1) == 0);
+  assert(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) == 0);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+#ifdef __APPLE__
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+#else
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#endif
+  win = SDL_CreateWindow("Arena on touch", 0, 0, 1920, 1920, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+  assert(win && SDL_GL_CreateContext(win)); glViewport(0, 0, 1920, 1080); gfx_tamanho_alvo(1920, 1080);
+  assert(gfx_iniciar() && txt_iniciar("deploy/app", 1)); tex_iniciar(64); IMG_Init(IMG_INIT_PNG);
+  gfx_icones_dir("deploy/app/art"); ajustes_recursos("deploy/app/art");
+  dados_iniciar(dir); 
+  ajustes_iniciar();
+  layout_modo_definir(0); layout_tela_definir(1920, 1080);
+  ponteiro_iniciar(); ponteiro_teste_toque(1); ponteiro_teste_relogio(agora); ponteiro_teste_janela(1920, 1080);
+  quadros(5);
+  paginas();
+  if (!falhas) puts("PASS: the Arena on touch screens");
+  return falhas ? 1 : 0;
+}

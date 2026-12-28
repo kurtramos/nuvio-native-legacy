@@ -2084,7 +2084,7 @@ static int toqueRolar_(const PonteiroRolagem *e) {
       return alvoRolagem != 0;
     }
     // Legacy Arena: 20 pagina, 21 folha, 22 abas, 23 ligas da Classificacao, 24 ligas da folha Seguir times,
-    // 25 times seguidos da Minha Arena (Team Hub).
+    // 25 times seguidos da Minha Arena (Team Hub), 26 chips de liga, 27 Destaques agora (toque).
     if (arModal != AR_MOD_NADA) {
       if (e->eixoY) alvoRolagem = 21;
       else if (arModal == AR_MOD_TIMES && arNaFaixa(AR_FX_TIMES, x, y)) alvoRolagem = 24;
@@ -2095,6 +2095,8 @@ static int toqueRolar_(const PonteiroRolagem *e) {
       if (e->eixoY) alvoRolagem = 20;
       else if (arAba == AR_ABA_CLASSIF && arNaFaixa(AR_FX_LIGAS, x, y)) alvoRolagem = 23;
       else if (arAba == AR_ABA_MINHA && arNaFaixa(AR_FX_SEGS, x, y)) alvoRolagem = 25;
+      else if (arNaFaixa(AR_FX_CHIPS, x, y)) alvoRolagem = 26;
+      else if (arAba == AR_ABA_MINHA && arNaFaixa(AR_FX_DEST, x, y)) alvoRolagem = 27;
       return alvoRolagem != 0;
     }
     if (e->eixoY) alvoRolagem = 1;

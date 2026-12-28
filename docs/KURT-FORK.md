@@ -717,5 +717,11 @@ Then:
 - Settings shows the preview of each setting on touch screens too (`src/ajustes_tri_celular.inc`): a card
   on top of the list upright, a column at its right sideways, with the drawings of the TV. The test
   `tests/ajustes_celular.sh` draws the page for real; the build keeps the pictures (SettingsOnTouch).
+- Legacy Arena on touch screens is `src/arena_celular.inc`: the header of every tab and the whole My Arena
+  page (approved mockup "My Arena on phones"). Upright in one column; at 640 units wide or more the live
+  scores go beside the featured game. The TV keeps `arDesenharCabecalho` and `arDesenharMinhaArena`. The
+  page has its own scale; `arRolarY`, `arRolarX` and `arFx*` stay in the units of the Arena layer (`acQ`).
+  The buttons of the game change with its state: `acBot` says what each one does. `tests/arena_celular.sh`
+  draws it for real (pictures: ArenaOnTouch).
 - A layer that calls `ponteiro_camada()` must call `ponteiro_rolagem()` again, or the finger cannot
   scroll it. The V3 menus and sheets had forgotten it. Test: `tests/layout_toque.sh`.

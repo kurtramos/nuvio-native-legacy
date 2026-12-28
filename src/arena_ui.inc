@@ -20,7 +20,7 @@ enum { AR_MOD_NADA = 0, AR_MOD_CENTRAL = 1, AR_MOD_TIMES = 2, AR_MOD_TIME = 3,
 // AR_ZONA_CHIPS: fileira de chips de liga em Ao vivo, Agenda e PH Sports.
 // AR_ZONA_DEST: a fileira "Destaques agora" (clipes da ESPN) da Minha Arena.
 enum { AR_ZONA_ABAS = 0, AR_ZONA_HERO, AR_ZONA_VIVO, AR_ZONA_PROX, AR_ZONA_LISTA, AR_ZONA_SEGS, AR_ZONA_CHIPS, AR_ZONA_DEST };
-enum { AR_FX_ABAS = 0, AR_FX_LIGAS = 1, AR_FX_TIMES = 2, AR_FX_SEGS = 3, AR_FX_CHIPS = 4, AR_FX_N };
+enum { AR_FX_ABAS = 0, AR_FX_LIGAS = 1, AR_FX_TIMES = 2, AR_FX_SEGS = 3, AR_FX_CHIPS = 4, AR_FX_DEST = 5, AR_FX_N };
 #define AR_VIVO_N   5         // placares ao vivo na Minha Arena (desenho e teclas usam o mesmo)
 #define AR_PROX_N   4         // "Proximos dos seus times"
 #define AR_SEG_N    6         // pilulas de times seguidos (Team Hub) na Minha Arena
@@ -159,7 +159,14 @@ static void arResetar(void) {
 // --- geometria ------------------------------------------------------------------
 // Fim do cabecalho da Arena: uma linha (marca + abas) na TV larga; duas na
 // estreita/celular (marca em cima, abas embaixo).
+static float acCabFim(void);   // arena_celular.inc: the touch screens
+#define AC_U 1.6f
+#define AP(v) ((v) * AC_U)
+static float acQ = 1.0f;
+static int   acLargo;   // side by side
+static int   acEmPe(void);
 static float arCabFim(void) {
+  if (celular()) return acCabFim();
   float y = NV_CHROME_TOP + 10.0f, h = chipH();
   return estreita() ? y + h + 14.0f + h : y + h;
 }
@@ -174,9 +181,11 @@ static float arTopoExtra(void) {
 }
 // Onde comeca o conteudo das outras abas: abaixo do cabecalho e, com a musica tocando, da ilha dela.
 static float arTopoY(void) {
-  float y = arCabFim() + (estreita() ? 18.0f : 22.0f);
+  float y = arCabFim();   // sets acQ
+  y += celular() ? acQ * AP(acLargo ? 11.0f : 14.0f) : estreita() ? 18.0f : 22.0f;
   return y + lmilha_descer(y);
 }
+static int acVisiveis(void);   // live rows on a touch screen
 static int arEmpilhado(void) { return estreita() || celular(); }
 // Onde a fileira [y0, y0 + h) do cabecalho para, para nao passar por baixo da
 // ilha (relogio, aviso, o que toca em segundo plano). `lim` = o fim sem ilha.
@@ -648,18 +657,20 @@ static void arTrocarAba(int i) {
 }
 static void arEsconderAlternar(void) { ajustes_arena_esconder_placar_alternar(); }
 
+static int  acBotaoAcao(int i);
+static void acAcaoHero(int a);
 static void arPtHeroBtn(int i, int b) {
   (void)b;
   if (arHeroIdx < 0 || arHeroIdx >= arNJogos) {
     if (destaque >= 0) abrirJogo(lista[destaque].id);
     return;
   }
+  if (celular() && (i = acBotaoAcao(i)) > 3) { acAcaoHero(i); return; }
   if (i == 0) {
     if (arHeroCanal.valido) arPedirCanal(&arHeroCanal);
     else arAssistirDe(arHeroAddonId, &arJogos[arHeroIdx]);
   } else if (i == 1) {
-    if (celular() && castui_pode_enviar()) castui_abrir_envio();
-    else arAbrirLinksDe(arHeroAddonId, &arJogos[arHeroIdx]);
+    arAbrirLinksDe(arHeroAddonId, &arJogos[arHeroIdx]);
   } else if (i == 2) {
     arAbrirCentral(&arJogos[arHeroIdx]);
   } else if (i == 3) {
@@ -1115,12 +1126,13 @@ static int arTecla(SDL_Keycode k) {
   if (arAba == AR_ABA_MINHA) {
     int vivoIdx[8], nVivo = arColetarAoVivo(vivoIdx, AR_VIVO_N);
     int proxIdx[8], nProx = arColetarProximos(proxIdx, AR_PROX_N);
-    int emp = arEmpilhado();
+    int emp = celular() ? acEmPe() : arEmpilhado();
     int nSeg = arena_seguidos(NULL, 0);
     int addVivo[8], nAddV = nVivo ? 0 : arAddonsAoVivo(addVivo, AR_VIVO_N);
     if (nAddV) nVivo = nAddV;   // as linhas da caixa sao as dos addons
-    int nDestK = arNDest < (emp ? 2 : AR_DEST_N) ? arNDest : (emp ? 2 : AR_DEST_N);
+    int nDestK = celular() ? arNDest : arNDest < (emp ? 2 : AR_DEST_N) ? arNDest : (emp ? 2 : AR_DEST_N);
     if (nSeg > AR_SEG_N) nSeg = AR_SEG_N;
+    if (celular() && nVivo > acVisiveis()) nVivo = acVisiveis();
     if (arZona == AR_ZONA_VIVO && !nVivo) arZona = AR_ZONA_HERO;
     if (arZona == AR_ZONA_SEGS && !nSeg) { arZona = AR_ZONA_PROX; arFocoProx = nProx; }
     if (arFocoVivo >= nVivo) arFocoVivo = nVivo > 0 ? nVivo - 1 : 0;
@@ -1449,7 +1461,10 @@ static void arPilulas(int k, float x, float y, float lim, int n, const char *con
   gfx_sem_recorte();
 }
 
+#include "arena_celular.inc"
+
 static void arDesenharCabecalho(Uint32 agora) {
+  if (celular()) { acCabecalho(agora); goto addons; }
   float x = xConteudo(), lim = xRelogio(), y = NV_CHROME_TOP + 10.0f, h = chipH();
   int nVivo = arena_contar_ao_vivo(), esc = ajustes_arena_esconder_placar();
   float limAbas2 = 0.0f;   // > 0: Ajustes/Esconder placar desceram para a linha das abas (tela estreita)
@@ -1553,6 +1568,7 @@ static void arDesenharCabecalho(Uint32 agora) {
               nVivo > 0 ? AR_ABA_VIVO : -1, agora, arFcAba, arAtAba);
   }
 
+addons:
   // Aba Add-ons: a linha de andamento e a frase do antigo cabecalho de Jogos.
   if (arAba == AR_ABA_ADDONS) {
     int lidos = 0, total = 0, pronto = jogos_andamento(&lidos, &total);
@@ -2930,11 +2946,12 @@ static void arDesenharModal(Uint32 agora) {
 static void arDesenharTela(Uint32 agora) {
   float topoY = arTopoY();
   if (arAba != AR_ABA_CLASSIF) arFxH[AR_FX_LIGAS] = 0.0f;
-  if (arAba != AR_ABA_MINHA) arFxH[AR_FX_SEGS] = 0.0f;
+  if (arAba != AR_ABA_MINHA) arFxH[AR_FX_SEGS] = arFxH[AR_FX_DEST] = 0.0f;
   if (arAba != AR_ABA_VIVO && arAba != AR_ABA_AGENDA && arAba != AR_ABA_PH) arFxH[AR_FX_CHIPS] = 0.0f;
   if (arModal != AR_MOD_TIMES) arFxH[AR_FX_TIMES] = 0.0f;
   arDesenharCabecalho(agora);
-  if (arAba == AR_ABA_MINHA) arDesenharMinhaArena(agora, topoY);
+  if (arAba == AR_ABA_MINHA && celular()) acMinha(agora, topoY);
+  else if (arAba == AR_ABA_MINHA) arDesenharMinhaArena(agora, topoY);
   else if (arAba == AR_ABA_VIVO || arAba == AR_ABA_AGENDA) arDesenharListaJogos(topoY, agora);
   else if (arAba == AR_ABA_LIGAS) arDesenharLigas(topoY);
   else if (arAba == AR_ABA_PH) arDesenharPhSports(agora, topoY);
