@@ -196,7 +196,7 @@ static int acBotoes(const ArJogo *j, AcBotao *b) {
   return n;
 }
 static void acBotaoHero(GfxRect r, GfxRect clip, const AcBotao *b, int i, TxtEstilo e, int icone) {
-  int est = ajustes_arena_design() == 1;   // over the court: dark glass, and a white first button
+  int est = ajustes_arena_design() > 0;   // over the court: dark glass, and a white first button
   if (est && i) gfx_cor(r, 0.5f, 0.035f, 0.045f, 0.085f, 0.66f);
   acPil(r, icone ? b->ic : NULL, b->t, e, i ? AC_P_VIDRO : est ? AC_P_BRANCA : AC_P_CHEIA, arZona == AR_ZONA_HERO && arFocoHero == i);
   acAlvo(r, clip, arFcHero, arPtHeroBtn, i, 0);
@@ -598,7 +598,7 @@ static float acVivos(float x, float y, float w, float cabe, const int *vivoIdx, 
 }
 static float acDestCw(void) {   // the Stadium on a wide screen: four cards fill the row
   float todos = (acXf - acX0 - AP(10.0f) * 3.0f) * 0.25f;
-  return ajustes_arena_design() == 1 && acLargo && arNDest >= 4 ? fmaxf(AP(228.0f), fminf(todos, AP(300.0f))) : AP(228.0f);
+  return ajustes_arena_design() > 0 && acLargo && arNDest >= 4 ? fmaxf(AP(228.0f), fminf(todos, AP(300.0f))) : AP(228.0f);
 }
 static float acDestH(void) { return arNDest ? AP(35.0f + 60.0f) + acDestCw() * 128.0f / 228.0f : 0.0f; }
 static void acDest(float x, float y, float w, GfxRect clip, Uint32 agora) {

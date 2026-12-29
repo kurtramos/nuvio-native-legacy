@@ -1449,30 +1449,21 @@ static void ajcCenaArena(int op) {
   }
 }
 
-// The two looks of Legacy Arena or LegacyTube, side by side (the names are the values of the row).
-static void ajcCenaDoisVisuais(int op) {
-  int tube = op == AJ_LT_DESIGN, v = valor[op] == 1;
-  float k = C.red ? 0.5f : ajc_onda(3.0f);
-  ajc_luz(0, 0, 640, 360, 0, 480, 120, 300, 0.20f, 0.62f, 0.70f, 0.12f + 0.04f * k);
-  ajc_vidro(28, 70, 280, 214, 20, 1.0f); ajc_vidro(332, 70, 280, 214, 20, 1.0f);
-  if (v) ajc_foco(332, 70, 280, 214, 20, 1.0f); else ajc_foco(28, 70, 280, 214, 20, 1.0f);
-  if (tube) {
-    for (int i = 0; i < 6; i++) ajc_ret(44 + 84.0f * (i % 3), 88 + 74.0f * (i / 3), 76, 46, 8, i % 2 ? 0.30f : 0.46f, 0.34f, i % 3 ? 0.62f : 0.40f, 0.85f);
-    ajc_ret(346, 84, 252, 148, 14, 0.16f, 0.13f, 0.30f, 1.0f);
-    ajc_ret(346, 172, 252, 60, 14, 0.86f, 0.42f, 0.22f, 0.55f);
-    for (int i = 0; i < 3; i++) { if (i == 1) ajc_ret(354, 122, 110, 28, 8, 1, 1, 1, 0.26f); ajc_barra(366, 104 + 28.0f * i, i == 1 ? 80 : 58, i == 1 ? 1.0f : 0.5f); }
-    ajc_ret(358, 212, 228, 5, 2, 1, 1, 1, 0.25f); ajc_acento_ret(358, 212, 90 + 30 * k, 5, 2, 1.0f);
-  } else {
-    ajc_ret(56, 108, 54, 54, 27, 0.95f, 0.72f, 0.18f, 0.90f); ajc_ret(226, 108, 54, 54, 27, 0.18f, 0.68f, 0.36f, 0.90f);
-    ajcTexto("98 - 101", 20, 1, 126, 122, 1.0f);
-    for (int i = 0; i < 3; i++) ajc_ret(44 + 84.0f * i, 186, 76, 44, 8, 1, 1, 1, 0.10f);
-    ajc_ret(346, 84, 126, 118, 12, 0.10f, 0.52f, 0.58f, 0.80f); ajc_ret(472, 84, 126, 118, 12, 0.90f, 0.52f, 0.20f, 0.80f);
-    ajc_ret(346, 196, 252, 38, 8, 0.78f, 0.52f, 0.28f, 1.0f);
-    ajc_ret(414, 94, 116, 56, 8, 0.04f, 0.05f, 0.09f, 0.95f); ajcTexto("98 - 101", 20, 1, 434, 110, 1.0f);
-    ajc_ret(346, 164, 126, 5, 2, 0.30f, 0.95f, 1.0f, 0.6f + 0.4f * k); ajc_ret(472, 164, 126, 5, 2, 1.0f, 0.70f, 0.30f, 0.6f + 0.4f * k);
+// The three looks of Legacy Arena or LegacyTube: the pictures of visualtela.c, the chosen one large.
+static void ajcCenaVisuais(int op) {
+  static const char *const N[2][3] = { { "V1 \xc2\xb7 Clássico", "V2 \xc2\xb7 Estádio", "V3 \xc2\xb7 Capa de jornal" }, { "V1 \xc2\xb7 Clássico", "V2 \xc2\xb7 Cinema", "V3 \xc2\xb7 Canais" } };
+  int tube = op == AJ_LT_DESIGN, v = valor[op] < 0 || valor[op] > 2 ? 0 : valor[op], n = 0;
+  for (int k = -1; k < 3; k++) {   // first the chosen one, then the other two under it
+    int i = k < 0 ? v : k;
+    float x = k < 0 ? 144.0f : 24.0f + 306.0f * (float)n, y = k < 0 ? 20.0f : 252.0f, w = k < 0 ? 352.0f : 150.0f;
+    char rel[64], p[1024];
+    if (k == v) continue;
+    snprintf(rel, sizeof rel, "guia20/visual-%s-%d.jpg", tube ? "tube" : "arena", i + 1);
+    gfx_arte_caminho(rel, p, sizeof p);
+    ajImg(p, ajc_r(x, y, w, w * 9.0f / 16.0f), (k < 0 ? 14.0f : 9.0f) * C.s, (k < 0 ? 1.0f : 0.72f) * C.a);
+    if (k < 0) { ajc_foco(x, y, w, w * 9.0f / 16.0f, 14, 1.0f); ajcTexto(i18n(N[tube][i]), 15, 1, x, 224, 1.0f); }
+    else { ajcTexto(i18n(N[tube][i]), 11, 1, x + w + 10.0f, 284, 0.7f); n++; }
   }
-  ajcTexto(i18n("V1 · Clássico"), 15, 1, 44, 250, v ? 0.6f : 1.0f);
-  ajcTexto(tube ? i18n("V3 · Canais") : i18n("V2 · Estádio"), 15, 1, 348, 250, v ? 1.0f : 0.6f);
 }
 static void ajcCenaStudioDesign(int op) {
   static const float SW[16][3] = {
@@ -1639,7 +1630,7 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_QUALIDADE: case AJ_DV: case AJ_ATMOS: case AJ_FONTE_HDR: ajcCenaQualidade(op); return;
     case AJ_ADDONS: case AJ_ADDONS_LIGADO: case AJ_PLUGINS: case AJ_ADDONS_PRINCIPAL: case AJ_BUSCA_CINEMETA: case AJ_BUSCA_NUVIO: case AJ_BUSCA_ORIGEM: ajcCenaAddons(op); return;
     case AJ_IDIOMA: case AJ_TMDB_IDIOMA: ajcCenaIdioma(op); return;
-    case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: ajcCenaDoisVisuais(op); return;
+    case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: ajcCenaVisuais(op); return;
     case AJ_LT_PAIS: case AJ_LM_PAIS: ajcCenaIcone(op, sec); return;   // o globo, nao a legenda
     case AJ_LM_QUALIDADE: case AJ_LM_ENTRE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
     case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: case AJ_LT_REFORCO: case AJ_EQ:

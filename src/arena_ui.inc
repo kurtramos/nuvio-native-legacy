@@ -1479,6 +1479,7 @@ static void arPilulas(int k, float x, float y, float lim, int n, const char *con
 #include "arena_celular.inc"
 #include "arcena.h"
 #include "arena_estadio.inc"
+#include "arena_capa.inc"
 
 static void arDesenharCabecalho(Uint32 agora) {
   if (celular()) { acCabecalho(agora); goto addons; }

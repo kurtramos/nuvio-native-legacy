@@ -104,7 +104,11 @@ static void guiaPontBotao(int b, int e);
 static void guiaPontVoltar(int passo, int b);
 #endif
 static int pediuTela;
-int ajustes_pediu_tela(void) { int v = pediuTela; pediuTela = 0; return v; }
+int ajustes_pediu_tela(void) {
+  int v = pediuTela, p = visualtela_pediu_prova();   // "Try it first" (visualtela.h)
+  pediuTela = 0;
+  return p ? (p == 2 ? AJ_TELA_TUBE : AJ_TELA_ARENA) : v;
+}
 int ajustes_guia_aberto(void) { return guiaAberto; }
 
 // A entrada existe neste aparelho? So as do capitulo Legacy+ dependem disso:

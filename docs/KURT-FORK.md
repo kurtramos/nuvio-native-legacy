@@ -562,12 +562,16 @@ The large cover of the player (V1, V2, V3) and of the V3 album page moves: Off /
 - A game's "Where to watch": the row under the highlight no longer changes while add-ons answer, and the list no longer starts over after two minutes.
 - The match page: Up always lands on something visible, the clock and score keep moving, and a white league logo has a dark ground on a light row.
 
-## New looks: Legacy Arena "Stadium" and LegacyTube "Channels" (branch `merge/2.1`)
+## New looks of Legacy Arena and LegacyTube, three each (branch `merge/2.1`)
 
-Both are off by default. Settings > the Legacy Arena / LegacyTube page > "Legacy Arena look" and
+Classic is the default in both. Settings > the Legacy Arena / LegacyTube page > "Legacy Arena look" and
 "LegacyTube look". The look is kept per profile on the device. Classic stays as it was. The approved
-mockups are in the private repo, `Legacy Arena and LegacyTube new looks/` (screens A01-A08 and T08-T10).
-Not built yet: Arena V3 Front page, LegacyTube V2 Theatre and the "Choose your look" pages.
+mockups are in the private repo, `Legacy Arena and LegacyTube new looks/`.
+
+"Choose your look" (`src/visualtela.c`): OK or a tap on either row opens it. "Use this look" keeps the
+choice. "Try it first" only lends the look: nothing is written, the page opens as a child of Settings, and
+Back returns to the chooser with the old look. The pictures are `deploy/app/art/guia20/visual-*.jpg`, also
+used by the previews in Settings.
 
 Legacy Arena V2 Stadium (`ajustes_arena_design() == 1`):
 - `src/arcena.c` mixes the place with the colours of the two teams on its own thread. The pictures are in
@@ -580,15 +584,31 @@ Legacy Arena V2 Stadium (`ajustes_arena_design() == 1`):
   place of each shot): every shot, the chance to win play by play, replay, filters by team and by made shots.
 - The other tabs keep the classic drawing.
 
-LegacyTube V3 Channels (`ajustes_lt_design() == 1`, Android):
+Legacy Arena V3 Front page (`ajustes_arena_design() == 2`):
+- `src/arena_capa.inc` draws only the first screen: two sheets in the colours of the teams and the score in
+  huge numbers (`deploy/app/art/icones/cp_0..9.png`). Data, buttons, remote zones and everything under the
+  first screen are the ones of the Stadium page. It has the Shots tab too. The Live tab stays classic.
+- On TVs the buttons and the games are one row: Right from the last button goes to the games.
+
+LegacyTube V2 Theatre (`ajustes_lt_design() == 1`):
+- `src/ltteatro_ui.inc` (included by `legacytubeui.c`) draws Home (the chosen video on a cinema screen), Subscriptions
+  (a hall of posters with the channels under it) and the video page (chapters as a strip of film, comments at the left,
+  Up next at the right, and Lights, which darkens everything around the video). The other tabs are the Classic ones in the
+  dark room. Resting on a card puts it on the screen; nothing plays by itself.
+- `src/ltteatro.c` paints the room on its own thread from `deploy/app/art/teatro/`: `sala.jpg` is the dark room and
+  `sala-cor.jpg` has the light of the left half of the screen in red and of the right half in green. The art is freed after
+  3 seconds without use. Weak devices get flat colours and no frames in the film strip.
+- Without chapters the strip is the plain time bar.
+
+LegacyTube V3 Channels (`ajustes_lt_design() == 2`, Android):
 - `src/ltcanais.c` makes the schedule of the day from the lists LegacyTube already loads (same day, same
   order); `src/ltcanais_ui.inc` is the page. Up and Down change channel, Right plays the next video, Left starts
   the video again, OK shows the controls and OK again opens the menu with everything else.
 - Nothing starts by itself while music plays or another player is in the corner. After three videos that
   fail it waits for OK. With auto-play off it stops at the end of each video.
 
-Tests: `tests/arcena.sh`, `tests/ltcanais.sh`, shots in `tests/arena.sh`, pictures at six sizes in
-`tests/arena_celular.sh` (artifact ArenaOnTouch, files `estadio-*`).
+Tests: `tests/arcena.sh`, `tests/ltcanais.sh`, `tests/ltteatro.sh`, shots in `tests/arena.sh`, pictures at six sizes in
+`tests/arena_celular.sh` (artifact ArenaOnTouch, files `estadio-*`, `capa-*`, `escolha-*`).
 
 ## Android 8: texts cut at the first accent
 

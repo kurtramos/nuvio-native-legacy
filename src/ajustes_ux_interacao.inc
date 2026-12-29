@@ -199,6 +199,7 @@ static void uxAplicar(void);
 static void uxAbrirEditor(int op) {
   if (op < 0 || op >= AJ_N || !ajOpcaoDisponivel(op) || soLeitura(op)) return;
   if (op == AJ_CAPITULOS) { capFolhaAbrir(); return; }   // check sheet, not a value list
+  if (op == AJ_ARENA_DESIGN || op == AJ_LT_DESIGN) { visualtela_abrir(op == AJ_LT_DESIGN ? VT_TUBE : VT_ARENA); return; }   // "Choose your look"
   if (op == AJ_LT_SB_CATS) { ltfAbrir(op); return; }    // LegacyTube: a folha das categorias do SponsorBlock
   uxCancelar();
   if(op==AJ_GUIA_CATEGORIAS) {

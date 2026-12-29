@@ -79,6 +79,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "multivisao.h"   // multiview (nosso, pre-2.1)
 #include "arena.h"
 #include "legacytube.h"
+#include "ltteatro.h"
 #include "cast.h"
 #include "castui.h"
 #include "buscanorm.h"
@@ -257,6 +258,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "amigoperfil.h"
 #include "amigosfil.h"
 #include "ajustes.h"
+#include "visualtela.h"
 #include "ajustes_ux.h"
 #include "anim.h"
 #include "diagnostico.h"
@@ -2172,6 +2174,7 @@ static void voltarTela(void) {
     ponteiro_ocultar();
     if(tela==TELA_AJUSTES)ajustes_encerrar();
     if(tela==TELA_PERFIL)perfil_fechar();
+    if(tela==TELA_JOGOS)jogosui_fechar();
     routeCount--;tela=routeHistory[routeCount].page;
     menu_definir_destino(routeHistory[routeCount].menu);
     if(tela==TELA_AJUSTES)ajustes_retomar();
@@ -7686,6 +7689,8 @@ static void spotAtender(void) {
 }
 
 static void guiaAtender(void) {
+  // A look on trial ends when the way back to Settings is gone (another place of the menu, another profile).
+  if (tela != TELA_AJUSTES && visualtela_provando() && !routeCount) visualtela_fechar();
   if (tela != TELA_AJUSTES) return;
   switch (ajustes_pediu_tela()) {
     case AJ_TELA_GUIA_TV: abrirTelaFilha(TELA_GUIA); menu_definir_destino(MENU_GUIA); break;
@@ -7693,6 +7698,8 @@ static void guiaAtender(void) {
     case AJ_TELA_AGENDA: abrirTelaFilha(TELA_AGENDA); menu_definir_destino(MENU_AGENDA); break;
     case AJ_TELA_EXPLORAR: abrirTelaFilha(TELA_EXPLORAR); menu_definir_destino(MENU_EXPLORAR); break;
     case AJ_TELA_PERFIL: abrirTelaFilha(TELA_PERFIL); menu_definir_destino(MENU_PERFIL); break;
+    case AJ_TELA_ARENA: abrirTelaFilha(TELA_JOGOS); menu_definir_destino(MENU_JOGOS); glem_aviso_curto(i18n("Só testando: Voltar traz você de volta.")); break;
+    case AJ_TELA_TUBE: ltModo = LT_VIDEOS; abrirTelaFilha(TELA_LEGACYTUBE); menu_definir_destino(MENU_LEGACYTUBE); glem_aviso_curto(i18n("Só testando: Voltar traz você de volta.")); break;
     default: break;
   }
 }
@@ -14958,6 +14965,7 @@ void app_atualizar(float dt, Uint32 agora) {
       abrirTitulo(&it, 0, 1);
     } }
   legacytube_passo(tela == TELA_LEGACYTUBE && !ltCoberta());
+  ltteatro_passo(agora);   // frees the art of the Theatre look when it is not on the screen
   // A busca de fontes que esperava o addon de origem (ver buscaEsperaOrigem).
   origemEsperaPasso();
   // O canal / link do jogo que esperava o catalogo (ver esperarCatalogo).

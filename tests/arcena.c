@@ -18,7 +18,8 @@ int main(void) {
   assert(s[12] == 255 && s[13] == 255 && s[14] == 255);   // never wraps around
   arcena_compor(n, c, 2, 2, 2, casa, fora, u);            // small devices: the four become one
   assert(u[3] == 255 && u[0] > 100 && u[0] < 130);
-  for (int l = 0; l < ARCENA_N; l++) {
+  assert(arcena_aspecto(ARCENA_CAPA, 0) > 1.7f && arcena_aspecto(ARCENA_CAPA_PE, 1) < 0.5f);
+  for (int l = 0; l < ARCENA_CAPA; l++) {
     ArcQuadro q = arcena_quadro(l, 0), p = arcena_quadro(l, 1);
     assert(arcena_aspecto(l, 0) > 1.0f && q.x > 0 && q.x + q.w < 1 && p.x > 0 && p.x + p.w < 1);
   }

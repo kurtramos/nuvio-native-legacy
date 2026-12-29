@@ -4,6 +4,7 @@
 #include "nvtmp.h"
 #include "dados.h"
 #include "ajustes_ux.h"
+#include "visualtela.h"
 #include <SDL2/SDL_image.h>
 #include <assert.h>
 #include <unistd.h>
@@ -161,6 +162,76 @@ static void estadio(void) {
   }
   ajustes_arena_design_definir(0); arcena_soltar();
 }
+// The look Front page: two sheets in the colours of the teams, huge numbers.
+static const struct { const char *n; int w, h, toque; } TELAS[] = {
+  { "tv", 1920, 1080, 0 }, { "telefone", 886, 1917, 1 }, { "telefone-320", 1080, 1620, 1 },
+  { "deitado", 1917, 886, 1 }, { "carro", 1843, 1080, 1 }, { "tablet", 1080, 1440, 1 } };
+#define NTELAS (int)(sizeof TELAS / sizeof *TELAS)
+static int duasFolhas(void) {   // teal at the top left, orange at the right (wide) or lower down (upright)
+  unsigned char a[4], b[4];
+  int pe = telaH > telaW, xb = pe ? telaW * 9 / 10 : telaW * 97 / 100, yb = pe ? telaH * 46 / 100 : telaH * 40 / 100;
+  glReadPixels(telaW / 100 + 2, telaH - 1 - telaH * 30 / 100, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, a);
+  glReadPixels(xb, telaH - 1 - yb, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, b);
+  printf("      left %d,%d,%d  right %d,%d,%d\n", a[0], a[1], a[2], b[0], b[1], b[2]);
+  return a[2] > a[0] + 30 && b[0] > b[2] + 30;
+}
+static void capa(void) {
+  char nome[96], msg[160];
+  ajustes_arena_design_definir(2);
+  confere(ajustes_arena_design() == 2 && esCapa(), "Front page: the setting is on");
+  for (int t = 0; t < NTELAS; t++) {
+    int esc;
+    layout_modo_definir(TELAS[t].toque); tela(TELAS[t].w, TELAS[t].h); arResetar(); dados(0); espera();
+    snprintf(nome, sizeof nome, "capa-%s-0", TELAS[t].n); png(nome);
+    snprintf(msg, sizeof msg, "Front page %s: two sheets in the colours of the teams, and the first button answers", TELAS[t].n);
+    confere(esPagina() && duasFolhas() && achar(arPtHeroBtn, 0), msg);
+    dados(1); espera(); snprintf(nome, sizeof nome, "capa-%s-1", TELAS[t].n); png(nome);
+    dados(0); esc = ajustes_arena_esconder_placar(); if (!esc) ajustes_arena_esconder_placar_alternar();
+    quadros(6); snprintf(nome, sizeof nome, "capa-%s-2", TELAS[t].n); png(nome);
+    snprintf(msg, sizeof msg, "Front page %s: hidden scores can be shown again", TELAS[t].n); confere(achar(arAtEsconder, 0) != NULL, msg);
+    if (!esc) ajustes_arena_esconder_placar_alternar();
+    dados(0); arLivreY = 1; arRolarY = 99999.0f; quadros(6); snprintf(nome, sizeof nome, "capa-%s-3", TELAS[t].n); png(nome);
+    if (!t) {   // TV: the remote goes from the buttons to the games beside them and back
+      SDL_Event e; SDL_zero(e); e.type = SDL_KEYDOWN;
+      arRolarY = 0; arLivreY = 0; arZona = AR_ZONA_HERO; quadros(2); arFocoHero = arHeroNBot - 1;
+      e.key.keysym.sym = SDLK_RIGHT; jogosui_evento(&e); confere(arZona == AR_ZONA_VIVO, "Front page tv: Right from the last button reaches the games");
+      e.key.keysym.sym = SDLK_LEFT; jogosui_evento(&e); confere(arZona == AR_ZONA_HERO, "Front page tv: Left goes back to the buttons");
+    }
+  }
+  ajustes_arena_design_definir(0); arcena_soltar();
+}
+// "Choose your look" (visualtela.c).
+static void tecla(SDL_Keycode k) { SDL_Event e; SDL_zero(e); e.type = SDL_KEYDOWN; e.key.keysym.sym = k; visualtela_evento(&e); }
+static void vquadros(int n) {
+  for (int i = 0; i < n; i++) {
+    anim_dt_quadro = 1.0f / 60;
+    SDL_PumpEvents(); txt_novo_quadro(); gfx_novo_quadro(); tex_novo_quadro(); tex_bombear(6);
+    glClearColor(1, 0, 1, 1); glClear(GL_COLOR_BUFFER_BIT);
+    ponteiro_quadro(relogio); visualtela_desenhar(relogio); relogio += 16; SDL_Delay(4);
+  }
+}
+static void escolha(void) {
+  char nome[96], msg[160];
+  for (int t = 0; t < NTELAS; t++)
+    for (int q = 0; q < 2; q++) {
+      const PonteiroAlvo *v; int n, ok = 0, fora = 0;
+      layout_modo_definir(TELAS[t].toque); tela(TELAS[t].w, TELAS[t].h);
+      visualtela_abrir(q); tecla(SDLK_RIGHT); if (q) tecla(SDLK_RIGHT);
+      vquadros(60); snprintf(nome, sizeof nome, "escolha-%s-%d", TELAS[t].n, q); png(nome);
+      n = ponteiro_teste_lista(&v);
+      for (int i = 0; i < n; i++) if (v[i].ativar) { ok++; fora += v[i].x < -1 || v[i].y < -1 || v[i].x + v[i].w > nv_layout_w + 1 || v[i].y + v[i].h > nv_layout_tela_h + 1; }
+      snprintf(msg, sizeof msg, "Choose %s %d: three cards and two buttons, all on the screen", TELAS[t].n, q);
+      confere(ok >= 5 && !fora, msg);
+      visualtela_fechar();
+    }
+  layout_modo_definir(0); tela(1920, 1080);
+  visualtela_abrir(VT_ARENA); tecla(SDLK_RIGHT); tecla(SDLK_RIGHT); tecla(SDLK_RETURN); tecla(SDLK_RIGHT); tecla(SDLK_RETURN);
+  confere(ajustes_arena_design() == 2 && ajustes_lt_design() == 0 && visualtela_pediu_prova() == 1 && !visualtela_aberta(), "Choose: Try it first lends the look");
+  visualtela_voltou();
+  confere(ajustes_arena_design() == 0 && visualtela_aberta(), "Choose: back from the try, the old look is there and the page is open");
+  tecla(SDLK_RETURN); confere(ajustes_arena_design() == 2 && !visualtela_aberta(), "Choose: Use this look keeps it");
+  ajustes_arena_design_definir(0);
+}
 static void paginas(void) {
   static const struct { const char *n; int w, h, largo; } T[] = {
     { "telefone", 886, 1917, 0 }, { "telefone-curto", 1080, 1917, 0 }, { "telefone-320", 1080, 1620, 0 },
@@ -217,7 +288,7 @@ int main(int argc, char **argv) {
   ponteiro_iniciar(); ponteiro_teste_toque(1); ponteiro_teste_relogio(agora); ponteiro_teste_janela(1920, 1080);
   quadros(5);
   paginas();
-  estadio();
+  estadio(); capa(); escolha();
   if (!falhas) puts("PASS: the Arena on touch screens");
   return falhas ? 1 : 0;
 }

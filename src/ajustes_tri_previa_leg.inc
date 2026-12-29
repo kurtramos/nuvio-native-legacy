@@ -191,40 +191,15 @@ static void lgNovo(float x, float y, float w, float h, int foco) {   // the thir
   for (int i = 0; i < 3; i++) lgCapa(i + 1, x + 14 + 56.0f * i, y + h - 72, 50, 8);
   if (foco) gfx_anel_fora(r, 20 / h, 4, 5, lgA[0], lgA[1], lgA[2], 1);
 }
-// The two looks of Legacy Arena (tube = 0) or LegacyTube, side by side, the chosen one ringed.
-static void lgDoisVisuais(int tube, int v) {
-  const float w = 340, h = 191, y = 104;
-  for (int k = 0; k < 2; k++) {
-    GfxRect r = { k ? 432.0f : 68.0f, y, w, h };
-    if (!k) {
-      pvGrad2(r, 16, 180, PV_HEX(28, 32, 44, 1), PV_HEX(14, 16, 24, 1));
-      if (tube) for (int i = 0; i < 6; i++) {
-        GfxRect c = { r.x + 14 + 106.0f * (i % 3), y + 16 + 88.0f * (i / 3), 98, 55 };
-        pvImg(i % 3 == 0 ? "lt-canais" : i % 3 == 1 ? "arrival-hero" : "the-batman-hero", c, 8, 0.85f);
-        lgCx((GfxRect){ c.x, c.y + 62, 74, 7 }, 3, 0.5f);
-      }
-      else {
-        LG_GSW(r.x + 74, y + 56, 62); LG_DEN(r.x + w - 74, y + 56, 62);
-        lgT(TXT_VOD_36B, "98 – 101", LG_B, r.x + w * 0.5f, y + 56, 0, 0, 1);
-        for (int i = 0; i < 3; i++) lgCx((GfxRect){ r.x + 14 + 106.0f * i, y + 116, 98, 58 }, 10, 0.10f);
-      }
-    } else if (tube) {
-      pvImg("lt-canais", r, 16, 1);
-      for (int i = 0; i < 3; i++) {
-        char n[4]; snprintf(n, sizeof n, "0%d", i + 3);
-        if (i == 1) lgCx((GfxRect){ r.x + 12, y + 50, 150, 40 }, 10, 0.28f);
-        lgT(i == 1 ? TXT_VOD_26B : TXT_VOD_20B, n, LG_B, r.x + 24, y + 32 + 38.0f * i, 0, -1, i == 1 ? 1 : 0.6f);
-        lgCx((GfxRect){ r.x + 70, y + 28 + 38.0f * i, 74, 8 }, 4, i == 1 ? 0.95f : 0.5f);
-      }
-      for (int i = 0; i < 3; i++) gfx_cor((GfxRect){ r.x + 12 + 108.0f * i, y + h - 42, 100, 30 }, 0.3f, 0.04f, 0.05f, 0.08f, 0.8f);
-      lgBarra(r.x + 12, y + h - 54, w - 24, 5, 0.4f, 1);
-    } else {
-      GfxRect q = { r.x + w * 0.2927f, y + h * 0.0919f, w * 0.4102f, h * 0.2737f };   // the board of the picture (arcena_quadro)
-      pvImg("arena-estadio", r, 16, 1);
-      lgT(TXT_VOD_26B, "98 – 101", LG_B, q.x + q.w * 0.5f, q.y + q.h * 0.5f, q.w - 8, 0, 1);
-      gfx_cor((GfxRect){ r.x + w * 0.5f - 50, y + h - 40, 100, 26 }, 0.5f, 0.957f, 0.961f, 0.969f, 1);
-    }
-    if (k == v) gfx_anel_fora(r, 16 / h, 4, 5, lgA[0], lgA[1], lgA[2], 1);
+// The three looks of Legacy Arena (tube = 0) or LegacyTube, the pictures of visualtela.c, the chosen one ringed.
+static void lgVisuais(int tube, int v) {
+  for (int k = 0; k < 3; k++) {
+    char arq[24];
+    float w = k == v ? 296.0f : 224.0f, h = w * 9.0f / 16.0f, x = 24.0f + 20.0f + 244.0f * k + (k > v ? 72.0f : 0.0f) - 20.0f;
+    GfxRect r = { x, 200.0f - h * 0.5f, w, h };
+    snprintf(arq, sizeof arq, "visual-%s-%d", tube ? "tube" : "arena", k + 1);
+    pvImg(arq, r, 14, k == v ? 1.0f : 0.62f);
+    if (k == v) gfx_anel_fora(r, 14 / h, 4, 5, lgA[0], lgA[1], lgA[2], 1);
   }
 }
 static const unsigned LG_VINIL[16] = { PV_HEX(21, 22, 26, 1), PV_HEX(34, 128, 92, 1), PV_HEX(66, 38, 112, 1), PV_HEX(204, 122, 34, 1), PV_HEX(28, 84, 150, 1), PV_HEX(190, 152, 66, 1), PV_HEX(232, 222, 200, 1), PV_HEX(134, 28, 48, 1),
@@ -366,7 +341,7 @@ static void pvLegacy(void) {
       lgOpcoes(420, 354, 1); break;
     // --- LegacyMusic ---
     case AJ_LM_DESIGN: lgCartao(70, 92, 190, 214, 0, v == 0); lgCartao(325, 92, 190, 214, 1, v == 1); lgNovo(580, 92, 190, 214, v == 2); lgOpcoes(420, 354, 0); break;
-    case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: lgDoisVisuais(op == AJ_LT_DESIGN, v); lgOpcoes(420, 354, 0); break;
+    case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: lgVisuais(op == AJ_LT_DESIGN, v); lgOpcoes(420, 354, 0); break;
     case AJ_LM_ADDONS: { const LgLin l[3] = { { "music", "YouTube Music", NULL, 4 }, { "puzzle", i18n("Fontes de música"), NULL, 4 }, { "plus", i18n("Adicionar"), NULL, 2 } }; lgLinhas(l, 3, 420, 230, 620); break; }
     case AJ_LM_SKIN: for (i = 0; i < 5; i++) lgCartao(38 + 156.0f * i, 104, 140, 200, i, i == v); lgOpcoes(420, 358, 0); break;
     case AJ_LM_GIRO: lgDisco(420, 196, 250, LG_VINIL[valor[AJ_LM_VINIL] & 15], 0); gfx_arco((GfxRect){ 283, 59, 274, 274 }, 6, 0, fminf(1.0f, 1.0f / lmaddontela_giro_volta()), lgA[0], lgA[1], lgA[2], 1); lgT(TXT_VOD_24S, lmaddontela_giro_nome(), LG_B, 420, 358, 700, 0, 1); break;

@@ -36,6 +36,7 @@ int arcena_lugar(int esporte) {
 }
 float arcena_aspecto(int lugar, int emPe) {
   if (lugar == ARCENA_ANTES) return 1280.0f / 648.0f;
+  if (lugar == ARCENA_CAPA_PE) return 640.0f / 1344.0f;
   return emPe && lugar < ARCENA_ANTES ? 864.0f / 1040.0f : 1280.0f / 720.0f;
 }
 ArcQuadro arcena_quadro(int lugar, int emPe) {
@@ -70,7 +71,7 @@ static ArcItem it[ARC_N];
 static SDL_mutex *trava;
 static int pintando;                    // one picture at a time
 static unsigned epoca;                  // arcena_soltar throws away what is still being painted
-static const char *const NOME[ARCENA_N] = { "quadra", "gelo", "liso", "campo", "americano", "grama", "antes", "cestas", "cestas-gelo" };
+static const char *const NOME[ARCENA_N] = { "quadra", "gelo", "liso", "campo", "americano", "grama", "antes", "cestas", "cestas-gelo", "capa", "capa-pe" };
 
 static SDL_Surface *abrir(const char *rel) {
   char p[1024];
@@ -122,7 +123,7 @@ static void esvaziar(ArcItem *q) {
 unsigned arcena_obter(int lugar, int emPe, float asp, float largPx, const float *casa, const float *fora,
                       unsigned agora, int semEntrada, float *alfa) {
   ArcItem q, *a = NULL;
-  int larg = emPe && lugar < ARCENA_ANTES ? 864 : 1280, alt = (int)((float)larg / arcena_aspecto(lugar, emPe) + 0.5f);
+  int larg = lugar == ARCENA_CAPA_PE ? 640 : emPe && lugar < ARCENA_ANTES ? 864 : 1280, alt = (int)((float)larg / arcena_aspecto(lugar, emPe) + 0.5f);
   unsigned tex = 0;
   if (alfa) *alfa = 0.0f;
   if (lugar < 0 || lugar >= ARCENA_N || asp <= 0.0f) return 0;

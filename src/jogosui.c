@@ -298,7 +298,8 @@ static float cartaoW(void) {
   return w < CARD_W ? (w < 300.0f ? 300.0f : w) : CARD_W;
 }
 static float alturaCartao(int s) { return s == SEC_VIVO ? CARD_VIVO_H : CARD_H; }
-static float chipH(void) { float t = toqueMin() * 0.66f; return t > CHIP_H ? t : CHIP_H; }
+static float camadaQ = 1.0f;   // inside a larger layer (the Shots tab on touch): how much larger
+static float chipH(void) { float t = toqueMin() * 0.66f / camadaQ; return t > CHIP_H ? t : CHIP_H; }
 static float botaoH(void) { float t = toqueMin() * 0.75f; return t > BOTAO_H_PRIMARIO ? t : BOTAO_H_PRIMARIO; }
 // O destaque logo abaixo dos filtros (que crescem no celular).
 static float destY(void) { return TOPO + chipH() + 28.0f; }

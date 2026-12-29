@@ -123,9 +123,9 @@ static void mcAbasDesenhar(float x, float y, float w, GfxRect clip) {
     if (mcVer) { TxtLinha ts = txt_linha_corta(TXT_G16B, i18n("Ao vivo da ESPN · a cada 15 s"), 169, 182, 198, 255, w - tk.w - 18.0f);
                  txt_desenhar(ts, x + tk.w + 16.0f, y + (44.0f - ts.h) * 0.5f); } }
   y += 60.0f;
-  for (int tent = 0; tent < 3; tent++) {
-    est = tent == 2 ? TXT_G16B : TXT_G18M;
-    pad = tent == 0 ? 16.0f : 12.0f;
+  for (int tent = celular() || estreita() ? -2 : 0; tent < 3; tent++) {   // touch: larger words when they fit
+    est = tent == 2 ? TXT_G16B : tent == -2 ? TXT_G26B : tent == -1 ? TXT_CB_22B : TXT_G18M;
+    pad = tent < 0 ? 18.0f : tent == 0 ? 16.0f : 12.0f;
     semConta = tent == 2;
     tot = 10.0f;
     for (int i = 0; i < n; i++) {
@@ -1022,7 +1022,16 @@ static void mcVideos(GfxRect a, GfxRect clip) {
 }
 
 // O conteudo da aba (tudo menos Links), na area `a` do painel.
+static void mcConteudo_(GfxRect a, GfxRect clip);
+// The Shots tab was drawn for a TV: on touch screens it goes in the larger layer of the Arena pages.
 static void mcConteudo(GfxRect a, GfxRect clip) {
+  float fora = gfx_escala(), q = (celular() || estreita()) && mcVer && mcAbaValida() == MC_QUADRA ? acE() / fora : 1.0f;
+  if (q <= 1.01f) { mcConteudo_(a, clip); return; }
+  gfx_escala_sair(acE()); camadaQ = q;
+  mcConteudo_((GfxRect){ a.x / q, a.y / q, a.w / q, a.h / q }, (GfxRect){ clip.x / q, clip.y / q, clip.w / q, clip.h / q });
+  gfx_escala_sair(fora); camadaQ = 1.0f;
+}
+static void mcConteudo_(GfxRect a, GfxRect clip) {
   float ch;
   if (!mcVer) {
     TxtLinha t = txt_linha(TXT_G18M, i18n(mcCarreg ? "Carregando dados da ESPN…" : "Sem dados da ESPN para este jogo."), 169, 182, 198, 255);

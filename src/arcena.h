@@ -6,7 +6,9 @@
 //     pixel = neutral + home light * home colour + away light * away colour
 // The mixing runs on a thread of its own; the page only uploads the result and draws ONE picture.
 enum { ARCENA_QUADRA = 0, ARCENA_GELO, ARCENA_LISO, ARCENA_CAMPO, ARCENA_AMERICANO, ARCENA_GRAMA,
-       ARCENA_ANTES, ARCENA_CESTAS, ARCENA_CESTAS_GELO, ARCENA_N };
+       ARCENA_ANTES, ARCENA_CESTAS, ARCENA_CESTAS_GELO,
+       ARCENA_CAPA, ARCENA_CAPA_PE,          // the two sheets of the Front page (arena_capa.inc), wide and upright
+       ARCENA_N };
 typedef struct { float x, y, w, h; } ArcQuadro;   // fractions of the picture
 
 int   arcena_lugar(int esporte);                  // JG_ESP_* -> a place with a board

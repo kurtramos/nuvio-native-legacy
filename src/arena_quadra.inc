@@ -8,7 +8,7 @@ static Uint32 qdEm;                      // when the shot in hand arrived (the b
 static int    qdSem[2], qdSoFeitos;      // chips: a team hidden, only the ones that went in
 static char   qdJogo[32];
 
-static int mcTemQuadra(void) { return ajustes_arena_design() == 1 && mc.nTiro > 0; }
+static int mcTemQuadra(void) { return ajustes_arena_design() > 0 && mc.nTiro > 0; }
 // The tab takes the whole width, unless the game plays in the small window beside it.
 static int qdTelaCheia(void) { return modo == MODO_JOGO && mcAba == MC_QUADRA && mcTemQuadra() && !player_mini_ativo(); }
 // On a screen wider than tall the big header of the panel gives its place to the court: a back button
@@ -90,13 +90,14 @@ static void qdPeriodo(int p, char *d, size_t n) {
   else snprintf(d, n, quartos ? "Q%d" : "%d", p);
 }
 static void qdOnda(GfxRect r, int atual, const float *a, const float *b, GfxRect clip) {
-  float x0 = r.x + 96.0f, w = r.w - 120.0f, y0 = r.y + 52.0f, h = r.h - 52.0f - 34.0f, mid = y0 + h * 0.5f, xc = x0 + w * (float)mc.tiro[atual].ordem / 1000.0f;
+  int fina = r.h < 110.0f;   // over the crowd of a short screen: only the wave
+  float x0 = r.x + 96.0f, w = r.w - 120.0f, y0 = r.y + (fina ? 9.0f : 52.0f), h = r.h - (fina ? 18.0f : 52.0f + 34.0f), mid = y0 + h * 0.5f, xc = x0 + w * (float)mc.tiro[atual].ordem / 1000.0f;
   int foco = coluna == 2 && !mcNoChip, per = 0;
   TxtLinha t = txt_linha(TXT_G20B, i18n("Como o jogo andou"), TX), s;
   esVidro(r, 20.0f, 0.90f);
   if (foco) gfx_anel(r, 20.0f / r.h, 2.5f, 1, 1, 1, 0.85f);
-  txt_desenhar(t, r.x + 22.0f, r.y + 14.0f);
-  if (mc.nWp > 2) { s = txt_linha_corta(TXT_G16B, i18n("chance de vitória, lance a lance"), 169, 182, 198, 255, r.w - t.w - 60.0f); txt_desenhar(s, r.x + 22.0f + t.w + 14.0f, r.y + 14.0f + t.h - s.h - 2.0f); }
+  if (!fina) txt_desenhar(t, r.x + 22.0f, r.y + 14.0f);
+  if (!fina && mc.nWp > 2) { s = txt_linha_corta(TXT_G16B, i18n("chance de vitória, lance a lance"), 169, 182, 198, 255, r.w - t.w - 60.0f); txt_desenhar(s, r.x + 22.0f + t.w + 14.0f, r.y + 14.0f + t.h - s.h - 2.0f); }
   for (float x = x0; x < x0 + w; x += 10.0f) gfx_cor((GfxRect){ x, mid, 4.0f, 1.0f }, 0.0f, 1, 1, 1, 0.20f);
   if (mc.nWp > 2) {
     float bw = w / (float)mc.nWp;
@@ -111,7 +112,7 @@ static void qdOnda(GfxRect r, int atual, const float *a, const float *b, GfxRect
         char q[12];
         per = mc.wpPer[i]; qdPeriodo(per, q, sizeof q);
         if (i) gfx_cor((GfxRect){ x, y0, 1.0f, h }, 0.0f, 1, 1, 1, 0.12f);
-        { TxtLinha tq = txt_linha_cru(TXT_G14B, q, 169, 182, 198, 255); txt_desenhar(tq, x + 6.0f, y0 + h + 8.0f); }
+        if (!fina) { TxtLinha tq = txt_linha_cru(TXT_G14B, q, 169, 182, 198, 255); txt_desenhar(tq, x + 6.0f, y0 + h + 8.0f); }
       }
     }
     v = mc.wp[onde < 0 ? 0 : onde];
@@ -131,18 +132,18 @@ static void qdOnda(GfxRect r, int atual, const float *a, const float *b, GfxRect
       if (T->periodo != per) {
         char q[12];
         per = T->periodo; qdPeriodo(per, q, sizeof q);
-        { TxtLinha tq = txt_linha_cru(TXT_G14B, q, 169, 182, 198, 255); txt_desenhar(tq, x, y0 + h + 8.0f); }
+        if (!fina) { TxtLinha tq = txt_linha_cru(TXT_G14B, q, 169, 182, 198, 255); txt_desenhar(tq, x, y0 + h + 8.0f); }
       }
     }
     for (int sd = 0; sd < 2; sd++) { TxtLinha tq = txt_linha_corta_cru(TXT_G14B, mc.lado[sd].sigla, TX, 80.0f); txt_desenhar(tq, r.x + 16.0f, mid + (sd ? 14.0f : -14.0f) - tq.h * 0.5f); }
   }
   gfx_cor((GfxRect){ xc - 1.5f, y0 - 6.0f, 3.0f, h + 12.0f }, 0.5f, 1, 1, 1, 1.0f);
   gfx_cor((GfxRect){ xc - 8.0f, mid - 8.0f, 16.0f, 16.0f }, 0.5f, 1, 1, 1, 1.0f);
-  if (!fechando) for (int i = 0; i < 24; i++) alvo((GfxRect){ x0 + w * (float)i / 24.0f, r.y + 44.0f, w / 24.0f, r.h - 44.0f }, clip, NULL, ptQdOnda, (i * 1000 + 500) / 24, 0);
+  if (!fechando) for (int i = 0; i < 24; i++) alvo((GfxRect){ x0 + w * (float)i / 24.0f, r.y + (fina ? 0.0f : 44.0f), w / 24.0f, r.h - (fina ? 0.0f : 44.0f) }, clip, NULL, ptQdOnda, (i * 1000 + 500) / 24, 0);
 }
 static void mcQuadra(GfxRect r, GfxRect clip) {
   float a[3], b[3], hOnda = r.h > 700.0f ? 210.0f : 176.0f, hP, asp, h0, al, d;
-  int atual, lugar = mc.tiroGelo ? ARCENA_CESTAS_GELO : ARCENA_CESTAS, mostra;
+  int fina = 0, atual, lugar = mc.tiroGelo ? ARCENA_CESTAS_GELO : ARCENA_CESTAS, mostra;
   GfxRect p;
   if (mcEsc()) { mcAvisoEscondido(r.x, r.y, r.w); return; }
   if (strcmp(qdJogo, mc.eventoId)) { snprintf(qdJogo, sizeof qdJogo, "%s", mc.eventoId); qdPos = -1; qdToca = 0; qdEm = agoraQ; qdSem[0] = qdSem[1] = qdSoFeitos = 0; }
@@ -151,10 +152,10 @@ static void mcQuadra(GfxRect r, GfxRect clip) {
   if (qdToca && agoraQ - qdEm > 950u) { int s = qdVizinho(atual, 1); if (s < 0) { qdToca = 0; qdPos = -1; } else { qdIr(s); atual = s; } }
   esCores(&mcJogo, a, b);
   hP = fminf(r.h - hOnda - 14.0f, r.w * 9.0f / 16.0f * 0.985f);
-  if (hP < r.w * 0.30f) { hOnda = 0.0f; hP = r.h; }      // no room for both: the court
+  if (hP < r.w * 0.30f || hP < 260.0f) { fina = 1; hP = fminf(r.h, r.w * 9.0f / 16.0f); hOnda = fmaxf(50.0f, hP * 0.19f); }   // no room for both: a thin wave over the crowd
   // The whole court shows in the first 78 % of the picture: never cut more than the crowd in front.
   p = (GfxRect){ r.x, r.y, r.w, hP };
-  if (hP < r.w * 9.0f / 16.0f * 0.80f) { p.w = hP / (9.0f / 16.0f * 0.80f); p.x = r.x + (r.w - p.w) * 0.5f; }
+  if (hP < r.w * 9.0f / 16.0f * (fina ? 0.97f : 0.80f)) { p.w = hP / (9.0f / 16.0f * (fina ? 0.97f : 0.80f)); p.x = r.x + (r.w - p.w) * 0.5f; }
   asp = p.w / p.h; h0 = p.w * 9.0f / 16.0f;
   esTinta(p, 24.0f, a, b, 0.4f);
   { GLuint t = arcena_obter(lugar, 0, asp, p.w * gfx_px_por_unidade(), a, b, agoraQ, reduz(), &al);
@@ -201,7 +202,7 @@ static void mcQuadra(GfxRect r, GfxRect clip) {
       if (linhas < 2.0f) bw = t1.w + 36.0f;
       if (T->lado == 2) bx = x - bw - 3.0f * d;
       bx = fmaxf(p.x + 12.0f, fminf(bx, p.x + p.w - bw - 12.0f));
-      by = fmaxf(p.y + 12.0f, fminf(y - 40.0f, p.y + p.h - 24.0f * linhas - 62.0f));
+      by = fmaxf(p.y + 12.0f, fminf(y - 40.0f, p.y + p.h - 24.0f * linhas - 62.0f - (fina ? hOnda + 4.0f : 0.0f)));
       qdPeriodo(T->periodo, q, sizeof q);
       snprintf(s, sizeof s, "%s \xc2\xb7 %s", T->rel, q);
       esVidro((GfxRect){ bx, by, bw, 24.0f * linhas + 50.0f }, 16.0f, 0.90f);
@@ -210,5 +211,9 @@ static void mcQuadra(GfxRect r, GfxRect clip) {
       t2 = txt_linha_cru(TXT_G16B, s, 169, 182, 198, 255);
       txt_desenhar(t2, bx + 24.0f, by + 12.0f + 24.0f * linhas + 5.0f); } }
 #undef QD_XY
-  if (hOnda > 0.0f) qdOnda((GfxRect){ r.x, r.y + r.h - hOnda, r.w, hOnda }, atual, a, b, clip);
+  if (fina) qdOnda((GfxRect){ p.x + 10.0f, p.y + p.h - hOnda - 8.0f, p.w - 20.0f, hOnda }, atual, a, b, clip);
+  else {   // right under the court, and taller when an upright phone has the room
+    float y = p.y + hP + 14.0f;
+    qdOnda((GfxRect){ r.x, y, r.w, fminf(r.y + r.h - y, fmaxf(hOnda, r.w * 0.62f)) }, atual, a, b, clip);
+  }
 }

@@ -22,7 +22,7 @@ int  legacytubeui_tocar_item(const LtItem *it);
 // na tela. do_atual: a pagina passa a ser a do video que o player tem (abre se
 // preciso); `aSeguir` = o foco ja na lista. 0 = nao ha pagina para ele.
 int  legacytubeui_pagina_aberta(void);   // a pagina do video ou, no visual Canais, o canal na tela
-int  legacytubeui_canais(void);          // o canal ocupa a tela: 1 = com os controles, 2 = so o video ou a programacao (o relogio sai: a hora esta nela), 0 = nao
+int  legacytubeui_canais(void);          // o canal (ou o Teatro, sempre 1) ocupa a tela: 1 = com os controles, 2 = so o video ou a programacao (o relogio sai: a hora esta nela), 0 = nao
 int  legacytubeui_pagina_do_atual(int aSeguir);
 // 1 = um titulo ou uma lista cobre a pagina (app.c, antes de cada _atualizar): o
 // video fica no canto e a contagem do "A seguir" espera a pagina voltar a vista.

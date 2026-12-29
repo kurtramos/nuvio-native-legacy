@@ -85,6 +85,7 @@
 #include "ltfiltro.h"
 #include "ltcoment.h"
 #include "ltcanais.h"
+#include "ltteatro.h"
 #include "lmusica.h"
 #include "ltmenu.h"
 #include "lttexto.h"
@@ -156,13 +157,16 @@ enum { ABA_INICIO, ABA_INSCRICOES, ABA_AO_VIVO, ABA_BIBLIOTECA, ABA_HISTORICO, A
 #define ABAS_MAX 12                       // abas na barra (LTF_ABAS_N + folga)
 enum { AC_TOCAR, AC_INICIO, AC_DEPOIS, AC_INSCREVER, AC_CANAL, AC_QUALIDADE, AC_LEGENDAS,
        AC_VELOCIDADE, AC_TIRAR_HIST, AC_BLOQUEAR,
+       AC_PROXIMO, AC_LUZES, AC_COMENT, AC_DETALHES, AC_SEGUIR,   // the video page of the Theatre look
        // o menu do OK no visual Canais
        AC_C_PAUSA, AC_C_GUIA, AC_C_PLAYER, AC_C_PAGINA, AC_C_VIDEO, AC_C_INICIO, AC_C_BUSCA, AC_C_BIB, AC_C_AJUSTES, AC_C_CONTA, AC_N };
 enum { Z_TOPO, Z_CONTEUDO };
 enum { SEC_CARTOES, SEC_HEROI, SEC_CANAIS, SEC_LISTAS };   // SEC_LISTAS: playlists da conta (OK abre)
 // Pagina do video: as zonas de foco, os botoes e as abas do painel.
-enum { PZ_VIDEO, PZ_ACOES, PZ_ABAS, PZ_LISTA };
-enum { AP_TOCAR, AP_PAUSA, AP_PROXIMO, AP_DEPOIS, AP_INSCREVER, AP_QUALIDADE, AP_LEGENDAS, AP_VELOCIDADE, AP_MAIS, AP_N };
+enum { PZ_VIDEO, PZ_ACOES, PZ_ABAS, PZ_LISTA,
+       PZ_TCAP, PZ_TCOM };                    // Theatre: the film strip and the comments at the left
+enum { AP_TOCAR, AP_PAUSA, AP_PROXIMO, AP_DEPOIS, AP_INSCREVER, AP_QUALIDADE, AP_LEGENDAS, AP_VELOCIDADE, AP_MAIS,
+       AP_LUZES, AP_COMENT, AP_SEGUIR, AP_N };   // the last three: Theatre
 enum { PAB_SEGUIR, PAB_COMENT, PAB_DETALHES, PAB_N };
 
 static int modo, sair, pediuRelogio, digitando;
@@ -269,7 +273,7 @@ static void armarCaixa(int sim);
 // O VISUAL CANAIS (ltcanais_ui.inc): 0 = fora dele (as abas), 1 = o canal na tela, 2 = a programacao.
 // A pagina do video abre por cima e, ao fechar, volta para ele.
 static int canVista;
-static int canLigado(void) { return modo == LT_VIDEOS && ajustes_lt_design() == 1 && legacytube_disponivel(); }
+static int canLigado(void) { return modo == LT_VIDEOS && ajustes_lt_design() == 2 && legacytube_disponivel(); }
 static int canNaTela(void) { return canVista && !pag.aberta; }
 static void canZerar(void);
 static void canEntrar(void);
@@ -283,6 +287,36 @@ static const char *canAcaoRotulo(int ac);
 static const char *canAcaoIcone(int ac);
 static LtItem *canItem(void);
 static void canPasso(float dt, Uint32 agora);
+// THE THEATRE LOOK (ltteatro_ui.inc): Home, Subscriptions and the video page are its own; the other
+// tabs are the ones below, inside the dark room.
+static void tocarProximo(int porFim);
+static int teaLigado(void);
+static int teaInicio(void);
+static int teaSala(void);
+static int teaPe(void);
+static int teaCheio(void);
+static int teaOk(void);
+static int teaEvento(SDL_Keycode k);
+static int teaEventoPagina(SDL_Keycode t, int ok);
+static void teaZerar(void);
+static void teaPasso(float dt, Uint32 agora);
+static void teaAbrirPainel(int a);
+static void teaAlternarLuzes(void);
+static void teaAoMenu(void);
+static LtItem *teaItem(void);
+static unsigned teaChaveFoco(void);
+static float teaBotaoW(const char *rot, const char *ic, float h, TxtEstilo est);
+static float teaAroCaixa(void);
+static float contY0(void);
+static float baseY(void);
+static float topoVisY(void);
+static float teaPorCima(GfxRect c, float raio, const LtItem *it);
+static void teaFundoAbas(void);
+static void teaDesenhar(void);
+static void teaDesenharTopo(void);
+#ifdef NV_TOUCH_UI
+static int teaRolar(const PonteiroRolagem *e);
+#endif
 
 // Foco: a mola do cartao/botao em foco (95% em 120 ms, NV_MOLA_FOCO) e a
 // capsula de foco da barra, que desliza entre as abas.
@@ -313,7 +347,7 @@ static int abasDoModo(int *v) {
     int k = ltf_abas_visiveis(legacytube_bib()->abas, l, LTF_ABAS_N);
     for (int i = 0; i < k && n < ABAS_MAX; i++) v[n++] = abaDaLetra(l[i]);
     if (!n) v[n++] = ABA_INICIO;
-    if (ajustes_lt_design() == 1 && legacytube_disponivel() && n < ABAS_MAX) {   // na frente das outras
+    if (ajustes_lt_design() == 2 && legacytube_disponivel() && n < ABAS_MAX) {   // na frente das outras
       memmove(v + 1, v, sizeof *v * (size_t)n);
       v[0] = ABA_CANAIS; n++;
     }
@@ -459,8 +493,10 @@ void legacytubeui_retomar(void) {
   sair = pediuRelogio = digitando = 0;
   if (modo != LT_VIDEOS || canDesign == ajustes_lt_design()) return;
   canDesign = ajustes_lt_design();      // trocado agora nos Ajustes: ja na volta
+  teaZerar(); proximaCopia = 0; rolY = alvoY = 0.0f; fSec = 0;
   if (canLigado()) { canZerar(); canEntrar(); }
   else if (canVista) { canSair(); irParaTopo(); }
+  else irParaTopo();
 }
 
 void legacytubeui_abrir(int m) {
@@ -493,6 +529,8 @@ void legacytubeui_abrir(int m) {
   if (modo == LT_VIDEOS && legacytube_bib()->nSubs) garantirFeed(agora, 0);
   ytconta_garantir(0);   // a conta do YouTube (se ligada): no maximo a cada 30 min
   canVista = 0; canDesign = ajustes_lt_design();
+  teaZerar();
+  if (teaLigado()) focoInicial = 0;     // starts on the Play button of the screen
   if (canLigado()) { canZerar(); canEntrar(); }
 }
 int legacytubeui_quer_sair(void) { int s = sair; sair = 0; return s; }   // como a Agenda: lido, consumido
@@ -679,6 +717,7 @@ static int abrirMenu(const LtItem *it) {
     if (!acaoNaLinha(AP_QUALIDADE)) menuAcoes[menuN++] = AC_QUALIDADE;
     if (!acaoNaLinha(AP_LEGENDAS)) menuAcoes[menuN++] = AC_LEGENDAS;
     if (!acaoNaLinha(AP_VELOCIDADE)) menuAcoes[menuN++] = AC_VELOCIDADE;
+    if (teaLigado()) teaAoMenu();
   }
   if (ltbib_hist_achar(legacytube_bib(), it->id)) menuAcoes[menuN++] = AC_TIRAR_HIST;
   if (modo == LT_VIDEOS && (it->canalUrl[0] || it->canal[0])) menuAcoes[menuN++] = AC_BLOQUEAR;
@@ -719,6 +758,11 @@ static void rotuloAcao(int ac, char *d, size_t n) {
     case AC_LEGENDAS: snprintf(d, n, "%s", i18n("Legendas")); break;
     case AC_TIRAR_HIST: snprintf(d, n, "%s", i18n("Tirar do histórico")); break;
     case AC_BLOQUEAR: snprintf(d, n, "%s", i18n("Não mostrar este canal")); break;
+    case AC_PROXIMO: snprintf(d, n, "%s", i18n("Próximo")); break;
+    case AC_LUZES: snprintf(d, n, "%s", i18n("Luzes")); break;
+    case AC_COMENT: snprintf(d, n, "%s", i18n("Comentários")); break;
+    case AC_DETALHES: snprintf(d, n, "%s", i18n("Detalhes")); break;
+    case AC_SEGUIR: snprintf(d, n, "%s", i18n("A seguir")); break;
     default: if (ac >= AC_C_PAUSA && ac < AC_N) snprintf(d, n, "%s", canAcaoRotulo(ac)); else d[0] = 0;
   }
 }
@@ -735,6 +779,11 @@ static const char *iconeAcao(int ac) {
     // Tocando, abre as faixas do video; parado, liga e desliga.
     case AC_LEGENDAS: return tocandoNaPagina() ? "aj_captions" : legacytube_bib()->legendas ? "aj_square-check" : "aj_square";
     case AC_BLOQUEAR: return "aj_ban";
+    case AC_PROXIMO: return "aj_skip-forward";
+    case AC_LUZES: return "aj_moon";
+    case AC_COMENT: return "aj_message-square";
+    case AC_DETALHES: return "aj_info";
+    case AC_SEGUIR: return "aj_list-video";
     default: return ac >= AC_C_PAUSA && ac < AC_N ? canAcaoIcone(ac) : "aj_trash";
   }
 }
@@ -764,6 +813,12 @@ static void executarAcao(int ac) {
     case AC_QUALIDADE: case AC_LEGENDAS: case AC_VELOCIDADE:
       if (tocandoNaPagina()) menuAberto = 0;   // o menu do player abre no lugar deste
       qualidadeLegendaVelocidade(ac == AC_QUALIDADE ? AP_QUALIDADE : ac == AC_LEGENDAS ? AP_LEGENDAS : AP_VELOCIDADE);
+      break;
+    case AC_PROXIMO: menuAberto = 0; tocarProximo(0); break;
+    case AC_LUZES: menuAberto = 0; teaAlternarLuzes(); break;
+    case AC_COMENT: case AC_DETALHES: case AC_SEGUIR:
+      menuAberto = 0;
+      teaAbrirPainel(ac == AC_COMENT ? PAB_COMENT : ac == AC_DETALHES ? PAB_DETALHES : PAB_SEGUIR);
       break;
     case AC_TIRAR_HIST:
       menuAberto = 0;
@@ -869,7 +924,7 @@ static float alturaSecao(const Secao *s) {
 }
 static float alturaFileiraGrade(void) { return capaH(cartaoGradeW()) + textoCartaoH() + GAP; }
 // A grade tem um cabecalho (nome da aba, do canal ou da busca).
-static float topoGrade(void) { return CONT_Y0 + CABECA_H + 8.0f; }
+static float topoGrade(void) { return contY0() + CABECA_H + 8.0f; }
 
 // PAGINA DO VIDEO (24/12/2026, mockups "LegacyTube watch page"): o video TOCA
 // aqui, numa caixa, com "A seguir", Comentários e Detalhes ao lado. A tela cheia
@@ -891,7 +946,11 @@ static float pagEsc(void) {
 }
 #define PAG_TIT_EST (movel() ? TXT_LOG_T31 : TXT_V3_NOME)   // o titulo do video
 #define PAG_TIT_LD  (movel() ? 38.0f : 48.0f)
-typedef struct { GfxRect box, painel; float e, W, H, x0, colW, yTexto, hAcao, hTopo; int ret, mv, linhas; } PagGeo;   // linhas: as do titulo
+typedef struct { GfxRect box, painel; float e, W, H, x0, colW, yTexto, hAcao, hTopo; int ret, mv, linhas;   // linhas: as do titulo
+                 // Theatre: the film strip and the two columns (col = they fit)
+                 GfxRect tira; float wCol, xCom, xSeg, yCol; int tea, col; } PagGeo;
+static void teaGeoPagina(PagGeo *g);
+static void teaPagina(const PagGeo *g);
 static PagGeo geoPagina(void) {
   PagGeo g;
   memset(&g, 0, sizeof g);
@@ -922,6 +981,7 @@ static PagGeo geoPagina(void) {
     // Sobrou altura (a largura limitou a caixa): o titulo ganha a segunda linha.
     g.linhas = base - g.yTexto >= PAG_TIT_LD * 2.0f + 4.0f + 48.0f + g.hAcao + dicas ? 2 : 1;
   }
+  if (teaLigado()) teaGeoPagina(&g);
   return g;
 }
 static void armarCaixa(int sim) {
@@ -979,6 +1039,7 @@ static void irParaTopo(void) {
 static int temConteudo(void) { return emPrateleiras() ? nSecs > 0 : nGrade > 0; }
 
 static void okConteudo(void) {
+  if (teaOk()) return;
   if (emPrateleiras()) {
     Secao *s = fSec >= 0 && fSec < nSecs ? &secs[fSec] : NULL;
     if (!s || !s->n) return;
@@ -1050,6 +1111,7 @@ static int abrindoOutro(void) { return abrindoId[0] && legacytube_abrindo() && s
 // Os botoes que CABEM na linha; os outros moram no "..." (abrirMenuPagina), e
 // nenhum some. `disco` = so o icone; `curto` = o rotulo mais curto.
 typedef struct { int ap, disco, curto; float x, y, w; } AcaoPos;
+static int teaAcoes(AcaoPos *v, const PagGeo *g, int toca, int canal);
 static const char *iconeAcaoPagina(int ap);
 // A acao principal: Tela cheia/Assistir e, em pe, Inscrever-se.
 static int acaoForte(int ap) {
@@ -1066,6 +1128,7 @@ static const char *rotuloCurto(int ap, char *d, size_t n) {
 static float larguraAcao(const AcaoPos *a, float h) {
   char rot[96];
   if (a->disco) return h;
+  if (teaLigado()) return teaBotaoW(a->curto ? rotuloCurto(a->ap, rot, sizeof rot) : rotuloAcaoPagina(a->ap, rot, sizeof rot), iconeAcaoPagina(a->ap), h, TXT_G21B);
   { float w = botao_largura(a->curto ? rotuloCurto(a->ap, rot, sizeof rot) : rotuloAcaoPagina(a->ap, rot, sizeof rot),
                             iconeAcaoPagina(a->ap), acaoForte(a->ap)) - (a->curto && movel() ? 22.0f : 0.0f);   // no celular, menos ar dos lados
     return w < h ? h : w; }
@@ -1077,7 +1140,8 @@ static int acoesPagina(AcaoPos *v) {
   gfx_escala_sair(g.e);   // mede como desenha, tambem quando quem pergunta e uma tecla
   memset(v, 0, sizeof *v * AP_N);
 #define POR(a, d) do { v[n].ap = (a); v[n].disco = (d); n++; } while (0)
-  if (g.ret) {
+  if (g.tea) { n = teaAcoes(v, &g, toca, canal); gap = 12.0f; }
+  else if (g.ret) {
     // Em pe: Inscrever-se na linha do canal; a caixa tem Tela cheia e Pausar.
     if (canal) POR(AP_INSCREVER, 0);
     if (!toca) POR(AP_TOCAR, 0);
@@ -1108,6 +1172,7 @@ static int acoesPagina(AcaoPos *v) {
       { int k = -1;
         for (int i = n - 2; i >= i0 && k < 0; i--) if (!v[i].disco && !v[i].curto && (v[i].ap == AP_QUALIDADE || v[i].ap == AP_DEPOIS)) k = i;
         if (k >= 0) { v[k].curto = 1; continue; }
+        if (g.tea && n - i0 > 4 && v[n - 2].disco && v[n - 2].ap != AP_PAUSA) { v[n - 2] = v[n - 1]; n--; continue; }   // the names stay
         for (int i = n - 2; i >= i0 && k < 0; i--) if (!v[i].disco && v[i].ap != AP_TOCAR) k = i;
         if (k >= 0) { v[k].disco = 1; continue; }
         if (n - i0 > 3) { v[n - 2] = v[n - 1]; n--; continue; }
@@ -1120,6 +1185,7 @@ static int acoesPagina(AcaoPos *v) {
       if (v[0].w > g.colW * 0.6f) { v[0].disco = 1; v[0].w = h; }
       v[0].x = g.colW - v[0].w; v[0].y = 0.0f; y = h + 18.0f;
     }
+    if (g.tea && !g.ret) x = fmaxf(0.0f, (g.colW - tot) * 0.5f);   // centred under the picture
     for (int i = i0; i < n; i++) { v[i].x = x; v[i].y = y; x += v[i].w + gap; } }
   gfx_escala_sair(ant);
   return n;
@@ -1230,6 +1296,9 @@ static void executarAcaoPagina(int ap) {
       legacytube_bib_gravar(); proximaCopia = 0;
       break;
     case AP_MAIS: abrirMenu(&pag.it); break;
+    case AP_LUZES: teaAlternarLuzes(); break;
+    case AP_COMENT: teaAbrirPainel(PAB_COMENT); break;
+    case AP_SEGUIR: teaAbrirPainel(PAB_SEGUIR); break;
     default: qualidadeLegendaVelocidade(ap); break;
   }
 }
@@ -1247,6 +1316,7 @@ static void eventoPagina(const SDL_KeyboardEvent *k) {
     else pag.contaFim = 0;
     return;
   }
+  if (teaLigado() && teaEventoPagina(t, ok)) return;
   // VOLTAR: a pagina fecha e o video segue no canto (app.c, "Ao sair de um video").
   if (t == SDLK_AC_BACK || t == SDLK_ESCAPE || t == SDLK_BACKSPACE) { fecharPagina(); return; }
   if (pag.acao >= n) pag.acao = n - 1;
@@ -1363,11 +1433,12 @@ void legacytubeui_evento(const SDL_Event *e) {
   if (menuAberto) { eventoMenu(&e->key); return; }
   // F10 = a tecla Menu do Android; so chega aqui com o video na caixa (sem ele, abre o guia: app.c).
   if (e->key.keysym.sym == SDLK_MENU || e->key.keysym.sym == SDLK_APPLICATION || e->key.keysym.sym == SDLK_F10) {
-    if (!e->key.repeat) abrirMenu(itemFocado());
+    if (!e->key.repeat) { LtItem *it = itemFocado(); abrirMenu(it ? it : teaItem()); }
     return;
   }
   if (canNaTela()) { canEvento(e->key.keysym.sym); return; }
   if (pag.aberta) { eventoPagina(&e->key); return; }
+  if (teaEvento(e->key.keysym.sym)) return;
   switch (e->key.keysym.sym) {
     case SDLK_AC_BACK: case SDLK_ESCAPE: case SDLK_BACKSPACE:
       if (abaEmpilhada()) voltarDaPilha();
@@ -1643,7 +1714,7 @@ static void montarPrateleiras(Uint32 agora) {
     nomes[LT_K_AO_VIVO] = i18n("Ao vivo"); nomes[LT_K_MUSICA] = i18n("Música em alta");
     nomes[LT_K_GAMES] = i18n("Games"); nomes[LT_K_PODCASTS] = i18n("Podcasts");
     nomes[LT_K_FILMES] = i18n("Filmes e séries");
-    montarDestaque(&tmp); secaoAcrescentar(&tmp);
+    if (!teaLigado()) { montarDestaque(&tmp); secaoAcrescentar(&tmp); }   // there, the screen is the highlight
     secaoNova(&tmp, SEC_CARTOES, i18n("Continuar assistindo"));
     secaoDaBib(&tmp, b->hist, b->nHist, 1, 1); secaoAcrescentar(&tmp);
     if (b->nSubs) {
@@ -1655,7 +1726,7 @@ static void montarPrateleiras(Uint32 agora) {
     for (int i = 0; i < (int)(sizeof ordem / sizeof ordem[0]); i++) {
       // CARGA PREGUICOSA: a fileira so e pedida quando esta a ate duas da que
       // tem o foco (ou entre as primeiras, antes de a pessoa descer).
-      int perto = nSecs <= (zona == Z_CONTEUDO ? fSec : 0) + 3;
+      int perto = nSecs <= (zona == Z_CONTEUDO ? fSec : 0) + 3 || (teaInicio() && movel() && rolY > 1.0f);
       if (perto) garantirKiosk(ordem[i], agora, 0);
       secaoNova(&tmp, SEC_CARTOES, nomes[ordem[i]]);
       tmp.kiosk = ordem[i];
@@ -1744,10 +1815,11 @@ static float aproxima(float de, float para, float dt) {
 // A chave do que tem o foco agora: mudou, a mola do foco recomeca.
 static unsigned chaveFoco(void) {
   unsigned h = (unsigned)(zona * 7 + aba * 131 + (menuAberto ? 977 : 0));
-  if (pag.aberta) h = 50000u + (unsigned)(pag.zona * 10007 + pag.acao * 31 + pag.aba * 1009 + pag.foco[pag.aba] * 101);
+  if (pag.aberta) h = 50000u + (unsigned)(pag.zona * 10007 + pag.acao * 31 + pag.aba * 1009 + pag.foco[pag.aba] * 101) + teaChaveFoco();
   else if (zona == Z_TOPO) h += (unsigned)cursorTopo * 13u;
   else if (emPrateleiras()) h += (unsigned)(fSec * 257 + (fSec < nSecs ? secs[fSec].col : 0) * 3);
   else h += (unsigned)fIdx * 5u;
+  if (!pag.aberta) h += teaChaveFoco();
   return h;
 }
 
@@ -1907,13 +1979,14 @@ void legacytubeui_atualizar(float dt, Uint32 agora) {
     focoT = anim_mola(focoT, 1.0f, dt, NV_MOLA_FOCO);
     if (focoT > 0.999f) focoT = 1.0f; }
   // Rolagem vertical: o minimo para a fileira em foco caber inteira.
-  { float util = BASE_Y - CONT_Y0, topo = 0.0f, h = 0.0f;
+  if (!teaInicio() && !teaSala()) {
+    float util = baseY() - contY0(), topo = 0.0f, h = 0.0f;
     if (zona == Z_CONTEUDO) {
       if (emPrateleiras()) {
         for (int i = 0; i < fSec && i < nSecs; i++) topo += alturaSecao(&secs[i]);
         if (fSec < nSecs) h = alturaSecao(&secs[fSec]) - SEC_GAP;
       } else {
-        float lh = alturaFileiraGrade(), y0 = topoGrade() - CONT_Y0;
+        float lh = alturaFileiraGrade(), y0 = topoGrade() - contY0();
         topo = y0 + (float)(fIdx / colunasGrade()) * lh;
         h = lh - GAP;
         if (fIdx < colunasGrade()) topo = 0.0f;   // a primeira fileira mostra o cabecalho
@@ -1926,7 +1999,8 @@ void legacytubeui_atualizar(float dt, Uint32 agora) {
 #endif
     rolY = aproxima(rolY, alvoY, dt); }
   // Rolagem horizontal das fileiras: o cartao em foco a meia coluna da borda.
-  { float cw = cartaoFileiraW(), visivel = larguraConteudo();
+  if (!teaInicio()) {
+    float cw = cartaoFileiraW(), visivel = larguraConteudo();
     for (int i = 0; i < nSecs; i++) {
       float passo = secs[i].tipo == SEC_CANAIS ? CANAL_D + 40.0f + GAP : cw + GAP;
       float alvoX = (float)secs[i].col * passo - passo * 0.5f;
@@ -1961,6 +2035,7 @@ void legacytubeui_atualizar(float dt, Uint32 agora) {
     pag.rolPag = aproxima(pag.rolPag, alvo, dt);
   }
   heroiPasso(dt, agora);
+  teaPasso(dt, agora);
 }
 
 // --- textos ---------------------------------------------------------------------------
@@ -2067,6 +2142,7 @@ static void toqueMenu(int i, int b) { (void)b; if (menuAberto && i >= 0 && i < m
 static void toqueFecharMenu(int a, int b) { (void)a; (void)b; menuAberto = 0; }
 #ifdef NV_TOUCH_UI
 static int toqueRolar(const PonteiroRolagem *e) {
+  if (teaRolar(e)) return 1;
   if (pag.aberta) return toquerol_evento(retrato() ? &toqPag : &toqLista, e);
   if (e->fase == PONT_ROL_INICIO) {
     if (toquerol_evento(&toqTopo, e)) return 1;
@@ -2599,8 +2675,8 @@ static void desenharHeroi(const Secao *s, float y, int foco) {
 
 // --- prateleiras ----------------------------------------------------------------------------
 static void desenharPrateleiras(void) {
-  float y = CONT_Y0 - rolY, cw = cartaoFileiraW(), ch = capaH(cw), x0 = x0Conteudo(), w = larguraConteudo();
-  float topoVisivel = NV_CHROME_TOP + NV_CHROME_H + 8.0f, og = gfx_opacidade_grupo, total = 0.0f;
+  float y = contY0() - rolY, cw = cartaoFileiraW(), ch = capaH(cw), x0 = x0Conteudo(), w = larguraConteudo();
+  float topoVisivel = topoVisY(), og = gfx_opacidade_grupo, total = 0.0f;
   float txtH = textoCartaoH();
   if (nSecs && secs[0].tipo == SEC_HEROI) desenharHeroiArte(&secs[0], -rolY);
   for (int i = 0; i < nSecs; i++) total += alturaSecao(&secs[i]);
@@ -2672,7 +2748,7 @@ static void desenharPrateleiras(void) {
       txt_desenhar_alpha(t, x0 + 34.0f, y + 4.0f + (22.0f - t.h) * 0.5f, 0.55f);
     } }
 #ifdef NV_TOUCH_UI
-  { float util = BASE_Y - CONT_Y0, mx = total + 60.0f - util;
+  { float util = baseY() - contY0(), mx = total + 60.0f - util;
     toquerol_vincular(&toqV, (GfxRect){ 0.0f, topoVisivel, NV_TELA_W, NV_TELA_H - topoVisivel }, gfx_escala(), 0.0f, mx > 0.0f ? mx : 0.0f, 1, &rolY);
     if (!pag.aberta && toqueLivre()) ponteiro_rolagem(toqueRolar); }
 #else
@@ -2702,7 +2778,7 @@ static void cabecalhoGrade(float y, const char *titulo, const char *sub) {
 
 static void desenharGrade(void) {
   float cw = cartaoGradeW(), hLin = alturaFileiraGrade(), x0 = x0Conteudo(), og = gfx_opacidade_grupo;
-  float topoVisivel = NV_CHROME_TOP + NV_CHROME_H + 8.0f, y0 = topoGrade() - rolY;
+  float topoVisivel = topoVisY(), y0 = topoGrade() - rolY;
   int c = colunasGrade(), slot = slotDaGrade(), est = slot >= 0 ? legacytube_estado_slot(slot) : LT_PRONTO, focoI = -1;
   int fil0 = (int)((topoVisivel - y0) / hLin);
   char tit[260], sub[300];
@@ -2726,7 +2802,7 @@ static void desenharGrade(void) {
   else if (aba == ABA_DEPOIS && !nGrade)
     snprintf(sub, sizeof sub, "%s", modo == LT_MUSICA ? i18n("Nenhuma música salva. Segure OK numa música para salvar.")
                                                       : i18n("Nada em Assistir depois. Segure OK num vídeo para guardar."));
-  if (CONT_Y0 - rolY + 8.0f >= topoVisivel) cabecalhoGrade(CONT_Y0 - rolY, tit, sub);
+  if (contY0() - rolY + 8.0f >= topoVisivel) cabecalhoGrade(contY0() - rolY, tit, sub);
   // Em pe o estado nao cabe ao lado do titulo: vai numa linha embaixo dele.
   gfx_recorte(x0 - 40.0f, topoVisivel, larguraConteudo() + 80.0f, NV_TELA_H - topoVisivel);
   if (!nGrade && (est == LT_CARREGANDO || (aba == ABA_LISTA && ytconta_lista_estado(listaRef) == YTC_CARREGANDO)))
@@ -2754,7 +2830,7 @@ static void desenharGrade(void) {
   (void)focoI;
   gfx_sem_recorte();
 #ifdef NV_TOUCH_UI
-  { float util = BASE_Y - CONT_Y0, mx = (topoGrade() - CONT_Y0) + (float)((nGrade + c - 1) / c) * hLin + 40.0f - util;
+  { float util = baseY() - contY0(), mx = (topoGrade() - contY0()) + (float)((nGrade + c - 1) / c) * hLin + 40.0f - util;
     toquerol_vincular(&toqV, (GfxRect){ 0.0f, topoVisivel, NV_TELA_W, NV_TELA_H - topoVisivel }, gfx_escala(), 0.0f, mx > 0.0f ? mx : 0.0f, 1, &rolY);
     if (!pag.aberta && toqueLivre()) ponteiro_rolagem(toqueRolar); }
 #endif
@@ -2767,7 +2843,10 @@ static const char *rotuloAcaoPagina(int ap, char *d, size_t n) {
   switch (ap) {
     case AP_PAUSA: return player_tocando_agora() ? i18n("Pausar") : i18n("Continuar");
     case AP_PROXIMO: return i18n("Próximo");
-    case AP_INSCREVER: return ltbib_sub_tem(b, pag.it.canalUrl) ? i18n("Cancelar inscrição") : i18n("Inscrever-se");
+    case AP_INSCREVER: return !ltbib_sub_tem(b, pag.it.canalUrl) ? i18n("Inscrever-se") : teaLigado() ? i18n("Inscrito") : i18n("Cancelar inscrição");
+    case AP_LUZES: return i18n("Luzes");
+    case AP_COMENT: return i18n("Comentários");
+    case AP_SEGUIR: return i18n("A seguir");
     case AP_DEPOIS: return ltbib_depois_tem(b, pag.it.id) ? i18n("Tirar de Assistir depois") : i18n("Assistir depois");
     case AP_LEGENDAS: return i18n("Legendas");
     case AP_MAIS: return i18n("Mais");
@@ -2804,6 +2883,9 @@ static const char *iconeAcaoPagina(int ap) {
     case AP_LEGENDAS: return "aj_captions";
     case AP_VELOCIDADE: return "aj_gauge";
     case AP_MAIS: return "aj_ellipsis";
+    case AP_LUZES: return "aj_moon";
+    case AP_COMENT: return "aj_message-square";
+    case AP_SEGUIR: return "aj_list-video";
     default: return tocandoNaPagina() ? "aj_maximize-2" : "aj_play";
   }
 }
@@ -3208,7 +3290,10 @@ static void desenharPainel(const PagGeo *g) {
   r.x += 60.0f * (1.0f - p);
   y0 = r.y + 16.0f + hAba + 10.0f; x = r.x + 16.0f; w = r.w - 32.0f;
   gfx_opacidade_grupo = og * p;
-  gfx_vidro_ou_solido(r, 38.0f / fminf(r.w, r.h), GFX_VIDRO_DENS, 1.0f, 0.082f, 0.086f, 0.102f, 1.0f);
+  if (g->tea) {   // over the video, which the glass cannot blur
+    gfx_cor(r, 38.0f / fminf(r.w, r.h), 0.045f, 0.045f, 0.065f, 0.97f);
+    gfx_anel(r, 38.0f / fminf(r.w, r.h), 1.5f, 1, 1, 1, 0.16f);
+  } else gfx_vidro_ou_solido(r, 38.0f / fminf(r.w, r.h), GFX_VIDRO_DENS, 1.0f, 0.082f, 0.086f, 0.102f, 1.0f);
   desenharAbas((GfxRect){ r.x + 16.0f, r.y + 16.0f, r.w - 32.0f, hAba });
   pagUtil = r.y + r.h - 16.0f - y0;
   gfx_recorte(r.x, y0, r.w, pagUtil);
@@ -3289,21 +3374,22 @@ static void barraCaixa(GfxRect c, const LtItem *it, int toca, float x0) {
   gfx_cor((GfxRect){ bx + bw * (float)(pos / dur) - 9.0f, yc - 9.0f, 18.0f, 18.0f }, 0.5f, 1, 1, 1, 1.0f);
 }
 static void caixaPorCima(GfxRect c, float raio, const LtItem *it) {
-  int ret = retrato(), pausado = !player_tocando_agora();
+  int tea = teaLigado(), pe = retrato(), ret = pe && !tea, pausado = !player_tocando_agora();
   char rot[200], leg[600];
   const char *ic, *dica;
   float x0 = c.x + 26.0f, yBase = c.y + c.h - (ret ? CAIXA_BM + caixaBt() + 8.0f : 76.0f);
   // O veu do pe, para a barra e os tempos se lerem em qualquer imagem, com os
   // cantos da caixa.
-  gfx_veu_base(c, raio, 0.42f, 0.62f);
+  if (tea) yBase = teaPorCima(c, raio, it);
+  else gfx_veu_base(c, raio, 0.42f, 0.62f);
   if (ret) x0 = c.x + CAIXA_BM + caixaBt() + 20.0f;
-  else {   // as barrinhas (tocando) ou a pausa, na linha da barra
+  else if (!tea) {   // as barrinhas (tocando) ou a pausa, na linha da barra
     float ar, ag, ab;
     ajustes_acento_marca(&ar, &ag, &ab);
     gfx_icone((GfxRect){ x0, barraY(c) - 14.0f, 28.0f, 28.0f }, pausado ? "aj_pause" : "aj_audio-lines", ar, ag, ab, 1.0f);
     x0 += 46.0f;
   }
-  barraCaixa(c, it, 1, x0);
+  if (!tea) barraCaixa(c, it, 1, x0);
   // A LEGENDA do video, no corpo da caixa. A fala comprida continua na linha de
   // baixo, como na tela cheia (a quebra e a dos comentarios, lttexto.h).
   if (player_texto_legenda_nativa(leg, sizeof leg) && leg[0]) {
@@ -3353,9 +3439,9 @@ static void caixaPorCima(GfxRect c, float raio, const LtItem *it) {
     for (int i = 0; i < pag.nRel; i++) if (!strcmp(pag.rel[i].id, abrindoId)) tit = pag.rel[i].titulo;
     if (tit[0]) snprintf(m, sizeof m, i18n("Abrindo: %s"), tit); else snprintf(m, sizeof m, "%s", i18n("Abrindo…"));
     // Em pe, entre os dois botoes do alto; deitado, no canto do alto.
-    l = txt_linha_corta(TXT_CAPTION, m, 243, 242, 239, 255, ret ? c.w - 2.0f * (CAIXA_BM + caixaBt() + 12.0f) - 80.0f : c.w - 130.0f);
-    p = (GfxRect){ ret ? c.x + (c.w - (l.w + 80.0f)) * 0.5f : c.x + 22.0f,
-                   c.y + (ret ? CAIXA_BM + (caixaBt() - 54.0f) * 0.5f : 22.0f), l.w + 80.0f, 54.0f };
+    l = txt_linha_corta(TXT_CAPTION, m, 243, 242, 239, 255, pe ? c.w - 2.0f * (CAIXA_BM + caixaBt() + 12.0f) - 80.0f : c.w - 130.0f);
+    p = (GfxRect){ pe ? c.x + (c.w - (l.w + 80.0f)) * 0.5f : c.x + 22.0f,
+                   c.y + (pe ? CAIXA_BM + (caixaBt() - 54.0f) * 0.5f : 22.0f), l.w + 80.0f, 54.0f };
     plrui_botao_repouso_video(p, 1.0f);
     plrui_anel(p.x + 32.0f, p.y + p.h * 0.5f, 30.0f, 0, agoraQuadro, 1.0f);
     txt_desenhar(l, p.x + 58.0f, p.y + (p.h - l.h) * 0.5f);
@@ -3373,9 +3459,9 @@ static void desenharCaixa(const PagGeo *g) {
   { GfxRect d = pag.vooDe;   // medido na tela; aqui, na camada da pagina
     d.x /= g->e; d.y /= g->e; d.w /= g->e; d.h /= g->e;
     capa = t < 1.0f ? pa_rect_mistura(d, alvo, t) : alvo; }
-  raio = g->ret ? 0.0f : CAIXA_RAIO / capa.h;
+  raio = g->ret && !g->tea ? 0.0f : CAIXA_RAIO / capa.h;
   if (t >= 1.0f) pag.vooDe.w = 0.0f;
-  if (focoDaPagina(PZ_VIDEO) && !g->mv && t >= 1.0f) contornoFoco(capa, raio, focoT);
+  if (focoDaPagina(PZ_VIDEO) && !g->mv && t >= 1.0f) contornoFoco(capa, raio, focoT * teaAroCaixa());
   // O FURO so abre com quadro no pipeline e a janela parada na caixa; enquanto
   // ela anda, o furo e o do degrau, no fim da pagina (desenharPagina).
   if (toca && !anda && video_pronto()) {
@@ -3407,8 +3493,9 @@ static void desenharCaixa(const PagGeo *g) {
       float d = 96.0f;
       gfx_cor((GfxRect){ capa.x + (capa.w - d) * 0.5f, capa.y + (capa.h - d) * 0.5f, d, d }, 0.5f, 0, 0, 0, 0.45f);
       gfx_icone((GfxRect){ capa.x + capa.w * 0.5f - 18.0f, capa.y + capa.h * 0.5f - 22.0f, 44.0f, 44.0f }, "aj_play", 1, 1, 1, 0.95f);
-      barraCaixa(capa, it, 0, capa.x + 26.0f);
+      if (!g->tea) barraCaixa(capa, it, 0, capa.x + 26.0f);
     }
+    if (g->tea && !pag.contaFim) teaPorCima(capa, raio, it);
   }
   if (toqueLivre()) {
     ponteiro_alvo(capa.x, capa.y, capa.w, capa.h, NULL, toqueCaixa, 0, 0);
@@ -3416,7 +3503,7 @@ static void desenharCaixa(const PagGeo *g) {
     if (g->ret) {
       float d = caixaBt(), m = CAIXA_BM;
       botaoCaixa(capa.x + m, capa.y + m, "aj_arrow-down", 1);
-      if (toca) {
+      if (toca && !g->tea) {
         botaoCaixa(capa.x + capa.w - m - d, capa.y + m, "aj_maximize-2", 0);
         ponteiro_alvo(capa.x, capa.y + capa.h - d - 2.0f * m, d + 2.0f * m, d + 2.0f * m, NULL, toqueCaixa, 2, 0);
       }
@@ -3506,9 +3593,10 @@ static void desenharPagina(void) {
   PagGeo g = geoPagina();
   float x, y, w, h, ant = gfx_escala();
   pilulaR.w = 0.0f;
-  luzPagina(&pag.it, pa_entrada(pag.abertaEm, 0.0f, 700.0f, agoraQuadro));
+  if (!g.tea) luzPagina(&pag.it, pa_entrada(pag.abertaEm, 0.0f, 700.0f, agoraQuadro));
   gfx_escala_sair(g.e);   // daqui ate o fim, a tela virtual da pagina
-  if (!g.ret) {
+  if (g.tea) teaPagina(&g);
+  else if (!g.ret) {
     float yb = desenharTextoPagina(&g, g.yTexto, g.yTexto);
     if (!g.mv && !menuAberto && !(pag.zona == PZ_ACOES)) {
       const char *k[3], *r[3];
@@ -3548,7 +3636,7 @@ static void desenharPagina(void) {
 #ifdef NV_TOUCH_UI
   if (toqueLivre()) ponteiro_rolagem(toqueRolar);
 #endif
-  desenharCaixa(&g);
+  if (!g.tea) desenharCaixa(&g);
   gfx_escala_sair(ant);
   // A JANELA ANDANDO (da tela cheia ou do canto para a caixa): o furo segue o
   // degrau por cima de tudo, e o video "pousa" na caixa. Em px da tela.
@@ -3581,6 +3669,7 @@ static void desenharTopoPagina(void) {
 }
 
 #include "ltcanais_ui.inc"
+#include "ltteatro_ui.inc"
 
 // --- menu ------------------------------------------------------------------------------------
 // No toque, na escala da pagina do video: com o corpo da TV o texto dele saia com
@@ -3709,31 +3798,34 @@ void legacytubeui_desenhar(Uint32 agora) {
   antes = agora;
   agoraQuadro = agora;
   if (!topoEm) topoEm = agora ? agora : 1u;
-  // Sem fundo proprio: o glClear do app (#0D0D0D ou o sopro do tema) e o fundo.
+  // Sem fundo proprio: o glClear do app (#0D0D0D ou o sopro do tema) e o fundo. O Teatro tem a sala.
+  if (teaLigado() && !pag.aberta) teaDesenhar();
   if (canNaTela()) canDesenhar();
   else if (pag.aberta) desenharPagina();
   else if (!legacytube_disponivel()) {
     TxtLinha t = txt_linha_corta(TXT_HEADLINE, i18n("Disponível no Android por enquanto."), 243, 242, 239, 255, larguraConteudo());
     txt_desenhar_alpha(t, x0Conteudo(), CONT_Y0 + 40.0f, 0.7f);
+  } else if (teaCheio()) {
   } else if (emPrateleiras()) {
     desenharPrateleiras();
     if (!nSecs && aba == ABA_BIBLIOTECA) {
       // Biblioteca vazia: nada a carregar (a dica da conta, se houver, ja saiu).
       if (!dicaConta()[0]) {
         TxtLinha t = txt_linha(TXT_BODY, i18n("Nada por aqui ainda"), 243, 242, 239, 255);
-        txt_desenhar_alpha(t, x0Conteudo(), CONT_Y0 + 20.0f, 0.55f);
+        txt_desenhar_alpha(t, x0Conteudo(), contY0() + 20.0f, 0.55f);
       }
     } else if (!nSecs) {
       TxtLinha t = txt_linha(TXT_BODY, i18n("Carregando…"), 243, 242, 239, 255);
-      txt_desenhar_alpha(t, x0Conteudo(), CONT_Y0 + 20.0f, 0.55f);
+      txt_desenhar_alpha(t, x0Conteudo(), contY0() + 20.0f, 0.55f);
     }
   } else desenharGrade();
-  if (canNaTela()) { }
+  if (canNaTela() || (teaLigado() && pag.aberta)) { }
+  else if (teaInicio() || teaPe()) teaDesenharTopo();
   else if (!pag.aberta || !movel()) desenharTopo(dt);
   else if (!retrato()) desenharTopoPagina();
   else desenharMarca(x0Conteudo(), NV_CHROME_TOP + NV_CHROME_H * 0.5f, 1);
   // A dica do gesto, discreta no rodape (o menu do item nao e obvio).
-  if (!movel() && !menuAberto && !teclado_aberto() && !pag.aberta && !canNaTela() && zona == Z_CONTEUDO && itemFocado()) {
+  if (!movel() && !menuAberto && !teclado_aberto() && !pag.aberta && !canNaTela() && !teaCheio() && zona == Z_CONTEUDO && itemFocado()) {
     TxtLinha d = txt_linha(TXT_CAPTION2, i18n("Segure para opções"), 243, 242, 239, 255);
     txt_desenhar_alpha(d, xDirConteudo() - d.w, NV_TELA_H - 30.0f - d.h, 0.38f);
   }

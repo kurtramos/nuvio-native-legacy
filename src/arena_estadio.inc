@@ -7,7 +7,10 @@
 // SIZES: units of the 1080p mockup. Touch screens draw in the layer of acE(), like the Classic touch
 // page; TVs in the Arena's own layer with acQ = 1.
 static int  esLigado(void) { return ajustes_arena_design() == 1; }
-static int  esPagina(void) { return esLigado() && arAba == AR_ABA_MINHA; }
+static int  esPagina(void) { return ajustes_arena_design() > 0 && arAba == AR_ABA_MINHA; }
+static int  esCapa(void);                  // the Front page (arena_capa.inc) shares this page: its own first screen
+static void cpMedir(void), cpFundo(Uint32 agora), cpFrente(const ArJogo *j, GfxRect clip, Uint32 agora), cpFila(float x0, GfxRect clip);
+static int  cpUmaLinha;
 static void mcCor(const char *hex, const char *nome, float *r, float *g, float *b);   // arena_central.inc
 
 typedef struct {
@@ -103,7 +106,7 @@ static void esMedir(void) {
   else {
     acQ = 1.0f; acW = NV_TELA_W; acH = NV_TELA_H; acX0 = xConteudo(); acXf = xFim(); acFimY = acH - 34.0f; acLargo = 1; acBaixo = 0;
   }
-  ES.largo = acLargo;
+  ES.largo = acLargo || (esCapa() && acW > acH * 1.15f);   // the two sheets side by side on any screen held sideways
 }
 static float esEscala(void) { return ES.toque ? acE() : gfx_escala(); }
 static float esExtraH(const ArJogo *j) {   // quarters + last play, in one row or in two
@@ -120,7 +123,8 @@ static int esTemposN(void) {
 static float esAbaixoH(void) {   // what sits between the first screen and the highlights
   float h = 0.0f;
   if (!ES.tem || !ES.largo) return 0.0f;
-  if (ES.meioAbaixo) h += esExtraH(&arJogos[arHeroIdx]) + AP(14.0f);
+  if (esCapa()) h += 36.0f + AP(14.0f);
+  if (ES.meioAbaixo && esExtraH(&arJogos[arHeroIdx]) > 0.0f) h += esExtraH(&arJogos[arHeroIdx]) + AP(14.0f);
   if (esTemposN()) h += AP(78.0f) + AP(14.0f);
   return h;
 }
@@ -147,6 +151,8 @@ static void esPreparar(Uint32 agora, float topoY) {
   w = acXf - acX0;
   esColsProx = !ES.largo ? (w >= AP(560.0f) ? 2 : 1) : w >= AP(900.0f) ? (esNProx > 2 ? 3 : 2) : 2;
   ES.topo = topoY / acQ; ES.rol = arRolarY / acQ;
+  if (esCapa()) cpMedir();
+  else {
   // The picture: as wide as the screen, the board just under the header.
   b = arcena_quadro(ES.lugar, !ES.largo);
   iw = acW * (ES.largo ? 1.0f : 1.24f); ih = iw / arcena_aspecto(ES.lugar, !ES.largo); s = 1.0f;
@@ -157,7 +163,9 @@ static void esPreparar(Uint32 agora, float topoY) {
     ES.img = (GfxRect){ (acW - iw) * 0.5f, quer > by ? quer - by : ES.largo ? 0.0f : quer - by, iw, ih };
   }
   ES.q = (GfxRect){ ES.img.x + b.x * iw, ES.img.y + b.y * ih, b.w * iw, b.h * ih };
-  if (ES.largo) {
+  }
+  if (ES.largo && esCapa()) esYDest = ES.dobra + vao + esAbaixoH();
+  else if (ES.largo) {
     float exh = j ? esExtraH(j) : 0.0f;
     ES.dobra = fmaxf(acFimY, ES.topo + AP(300.0f));
     ES.cartH = AP(acBaixo ? 57.0f : 72.0f); ES.yFila = ES.dobra - ES.cartH;
@@ -199,7 +207,8 @@ static void esFundo(Uint32 agora, float topoY) {
   gfx_escala_sair(esEscala());
   esPreparar(agora, topoY);
   gfx_cor((GfxRect){ 0, 0, acW, acH }, 0.0f, 0.012f, 0.016f, 0.036f, 1.0f);
-  if (ES.img.y + ES.img.h > 0.0f) {
+  if (esCapa()) cpFundo(agora);
+  else if (ES.img.y + ES.img.h > 0.0f) {
     ok = esImagem(ES.img, ES.lugar, !ES.largo, ES.c1, ES.c2, 0.0f, agora);
     if (!ok && !gfx_efeitos_minimos()) {   // while it is painted: the two lights
       gfx_luz_canto((GfxRect){ 0, 0, acW, acH }, 0.0f, 0.0f, ES.q.y + ES.q.h, acW * 0.5f, ES.c1[0], ES.c1[1], ES.c1[2], 0.35f);
@@ -437,6 +446,7 @@ static void esTempos(GfxRect r) {
 }
 
 // --- the buttons in one row ---------------------------------------------------------------
+static float esBotW;   // how wide the row came out
 static void esBotoes(const ArJogo *j, float cx, float y, float max, float h, GfxRect clip) {
   AcBotao b[6];
   int n = acBotoes(j, b), tv = castui_pode_enviar(), ic = 1;
@@ -458,7 +468,7 @@ static void esBotoes(const ArJogo *j, float cx, float y, float max, float h, Gfx
   for (int i = 0; i < n; i++) acBot[acNBot++] = b[i].id;
   if (tv) acBot[acNBot++] = AC_B_TV;
   arHeroNBot = acNBot;
-  x = cx - s * 0.5f;
+  x = cx < 0.0f ? acX0 : cx - s * 0.5f; esBotW = s;   // cx < 0: from the left edge
   for (int i = 0; i < acNBot; i++) {
     GfxRect r = { x, y, i < n ? b[i].w : h, h };
     int foco = arZona == AR_ZONA_HERO && arFocoHero == i;
@@ -604,12 +614,13 @@ static void esAntes(const ArJogo *j, GfxRect clip) {
 // --- upright: everything one under the other --------------------------------------------------------
 static float esHeroPe(GfxRect r, GfxRect clip, Uint32 agora, int d) {
   const ArJogo *j = &arJogos[arHeroIdx];
-  float y = r.y + ES.q.h + AP(8.0f), hL = AP(52.0f), e;
+  int capa = esCapa();   // the leaders are on the sheets
+  float y = r.y + ES.q.h + AP(capa ? 14.0f : 8.0f), hL = AP(52.0f), e;
   GfxRect a = { r.x, 0, (r.w - AP(8.0f)) * 0.5f, hL }, b = { r.x + (r.w + AP(8.0f)) * 0.5f, 0, (r.w - AP(8.0f)) * 0.5f, hL };
   if (d) esLegenda(j, r.x + r.w * 0.5f, y, r.w, agora);
-  y += 36.0f + AP(ES.ag ? 20.0f : 78.0f);
+  y += 36.0f + AP(capa ? 12.0f : ES.ag ? 20.0f : 78.0f);
   a.y = b.y = y;
-  if (esLideres(j, a, b, d)) y += hL + AP(12.0f);
+  if (!capa && esLideres(j, a, b, d)) y += hL + AP(12.0f);
   y += acBotoesHero(j, r.x, y, r.w, clip, d) + AP(14.0f);
   if (ES.ag && (j->casaForma[0] || esTemRes)) { if (d) esNumeros(j, (GfxRect){ r.x, y, r.w, AP(58.0f) }); y += AP(58.0f + 14.0f); }
   e = esExtraH(j);
@@ -646,7 +657,8 @@ static void esMinha(Uint32 agora) {
     if (m.w <= ES.q.w - AP(28.0f)) txt_desenhar(m, ES.q.x + (ES.q.w - m.w) * 0.5f, ES.q.y + (ES.q.h - m.h) * 0.5f);
     else txt_bloco_corta_cru(TXT_CB_22B, msg, 244, 247, 251, ES.q.x + AP(16.0f), ES.q.y + ES.q.h * 0.5f - AP(28.0f), ES.q.w - AP(32.0f), AP(20.0f), 1.0f, 4);
     arHeroNBot = acNBot = 0;
-  } else if (!ES.largo) { esPlacar(j, ES.q, clip, agora); esHeroPe((GfxRect){ acX0, ES.q.y, w, 0 }, clip, agora, 1); }
+  } else if (!ES.largo) { if (esCapa()) cpFrente(j, clip, agora); else esPlacar(j, ES.q, clip, agora); esHeroPe((GfxRect){ acX0, ES.q.y, w, 0 }, clip, agora, 1); }
+  else if (esCapa()) { cpFrente(j, clip, agora); esBotoes(j, cpUmaLinha ? -1.0f : acX0 + w * 0.5f, ES.yBot, cpUmaLinha ? w * 0.52f : w, ES.bh, clip); }
   else if (ES.ag) esAntes(j, clip);
   else {
     float lw = fminf(AP(225.0f), w * 0.20f), cw = fminf(AP(480.0f), w - 2.0f * lw - AP(36.0f)), xh = esExtraH(j);
@@ -663,7 +675,13 @@ static void esMinha(Uint32 agora) {
     esBotoes(j, acX0 + w * 0.5f, ES.yBot, w, ES.bh, clip);
   }
   // The row of games.
-  if (ES.largo) {
+  if (ES.largo && esCapa()) {
+    cpFila(cpUmaLinha && j ? acX0 + esBotW + AP(30.0f) : acX0, clip);
+    y = ES.dobra + AP(24.0f);
+    if (j) { esLegenda(j, acX0 + w * 0.5f, y, w, agora); y += 36.0f + AP(14.0f); }
+    if (j && esExtraH(j) > 0.0f) { esExtra(j, (GfxRect){ acX0, y, w, 0 }); y += AP(84.0f + 14.0f); }
+    if (esTemposN()) esTempos((GfxRect){ acX0, y, w, AP(78.0f) });
+  } else if (ES.largo) {
     int n = ES.nFila, cols = n < 4 ? 4 : n;
     float vao = AP(13.0f), cw = (w - vao * (float)(cols - 1)) / (float)cols;
     if (cw < AP(150.0f)) { cols = (int)((w + vao) / (AP(150.0f) + vao)); if (cols < 1) cols = 1; if (n > cols) n = cols; cw = (w - vao * (float)(cols - 1)) / (float)cols; }
@@ -722,7 +740,9 @@ static void esBaixoDaFila(int nDest, int nProx) {
 }
 static int esTecla(SDL_Keycode k, int ok) {
   int n, nP, nS, nD = arNDest, cols, l = k == SDLK_LEFT, r = k == SDLK_RIGHT, u = k == SDLK_UP, b = k == SDLK_DOWN;
+  int lado;   // Front page on a TV: buttons and games in one row
   esMedir(); esFila();
+  lado = esCapa() && ES.largo && cpUmaLinha;
   n = ES.tipo == 3 ? ES.nFila : ES.nFila < acVisiveis() || !acVisiveis() ? ES.nFila : acVisiveis();
   nP = arColetarProximos(esProx, AR_PROX_N);
   nS = arena_seguidos(NULL, 0); if (nS > AR_SEG_N) nS = AR_SEG_N;
@@ -736,7 +756,8 @@ static int esTecla(SDL_Keycode k, int ok) {
     case AR_ZONA_HERO:
       if (arFocoHero >= arHeroNBot) arFocoHero = arHeroNBot > 0 ? arHeroNBot - 1 : 0;
       if (u) arZona = AR_ZONA_ABAS;
-      else if (b) { if (n) { arZona = AR_ZONA_VIVO; if (!ES.largo) arFocoVivo = 0; } else esBaixoDaFila(nD, nP); }
+      else if (b) { if (n && !lado) { arZona = AR_ZONA_VIVO; if (!ES.largo) arFocoVivo = 0; } else esBaixoDaFila(nD, nP); }
+      else if (r && lado && n && arFocoHero + 1 >= arHeroNBot) { arZona = AR_ZONA_VIVO; arFocoVivo = 0; }
       else if (l) { if (arFocoHero > 0) arFocoHero--; else sair = 1; }
       else if (r) { if (arFocoHero + 1 < arHeroNBot) arFocoHero++; }
       else if (ok) arPtHeroBtn(arFocoHero, 0);
@@ -744,9 +765,9 @@ static int esTecla(SDL_Keycode k, int ok) {
     case AR_ZONA_VIVO:
       if (ok) esAtFila(arFocoVivo, ES.tipo == 2 ? lista[ES.fila[arFocoVivo]].id : ES.fila[arFocoVivo]);
       else if (ES.largo) {
-        if (l) { if (arFocoVivo > 0) arFocoVivo--; else sair = 1; }
+        if (l) { if (arFocoVivo > 0) arFocoVivo--; else if (lado) { arZona = AR_ZONA_HERO; arFocoHero = arHeroNBot > 0 ? arHeroNBot - 1 : 0; } else sair = 1; }
         else if (r) { if (arFocoVivo + 1 < n) arFocoVivo++; }
-        else if (u) arZona = AR_ZONA_HERO;
+        else if (u) arZona = lado ? AR_ZONA_ABAS : AR_ZONA_HERO;
         else if (b) esBaixoDaFila(nD, nP);
       } else {
         if (l) sair = 1;
@@ -870,8 +891,8 @@ static void esLadrilho(GfxRect r, const ArJogo *g, int foco, Uint32 agora) {   /
   esImagem(r, lugar, 0, a, b, raio / r.h, agora);
   h0 = r.w / arcena_aspecto(lugar, 0);
   q = (GfxRect){ r.x + bq.x * r.w, r.y + bq.y * h0, bq.w * r.w, bq.h * h0 };
-  if (lugar >= ARCENA_CAMPO) {   // the far screen of a stadium is too small here: a glass over it
-    float cx = q.x + q.w * 0.5f; q.w = r.w * 0.42f; q.h = fminf(r.h * 0.34f, q.w * 0.42f); q.x = cx - q.w * 0.5f; q.y = r.y + AP(9.0f);
+  if (lugar >= ARCENA_CAMPO || menor) {   // the far screen of a stadium is too small here, and on a small card the names need the room: a glass over it
+    float cx = lugar >= ARCENA_CAMPO ? q.x + q.w * 0.5f : r.x + r.w * 0.5f; q.w = r.w * 0.42f; q.h = fminf(r.h * 0.34f, q.w * 0.42f); q.x = cx - q.w * 0.5f; q.y = r.y + AP(9.0f);
     esVidro(q, AP(12.0f), 0.80f);
   }
   { float hv = r.h * (menor ? 0.62f : 0.46f); gfx_veu_css((GfxRect){ r.x + 2.0f, r.y + r.h - hv, r.w - 4.0f, hv - 2.0f }, 0, 1.0f, 1.0f, 0.94f); }

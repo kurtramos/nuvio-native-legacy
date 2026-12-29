@@ -190,6 +190,7 @@ int dvr_smb_testar(char *msg, size_t n);
 #include "eqtela.h"
 #include "lmaddon.h"
 #include "lmaddontela.h"
+#include "visualtela.h"
 #include "lmvisual.h"
 #include "dvr.h"        /* DVR da 2.1 (dvr_*, com espelho SMB) */
 #include "dvrlegacy.h"  /* DVR do Legacy+ (dvrl_*) */
@@ -2105,8 +2106,8 @@ static const char *V_PREVIA_PROV[] = { "Seekr.tv", "OpenSeek (servidor próprio)
 #define NV_PREVIA_N 2
 #endif
 static const char *V_MANTER_PRAZO[] = { "2 min", "5 min", "10 min", "30 min", "Sem limite" };
-static const char *V_ARENA_DESIGN[] = { "V1 · Clássico", "V2 · Estádio" };
-static const char *V_LT_DESIGN[] = { "V1 · Clássico", "V3 · Canais" };
+static const char *V_ARENA_DESIGN[] = { "V1 · Clássico", "V2 · Estádio", "V3 · Capa de jornal" };
+static const char *V_LT_DESIGN[] = { "V1 · Clássico", "V2 · Cinema", "V3 · Canais" };
 static const char *V_LM_DESIGN[] = { "V1 · Clássico", "V2 · Studio", "V3 · Novo visual" };
 static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster", "Fita", "Hardware" };
 static const char *V_LM_MAQUINA[] = { "Toca-fitas", "Gravador de rolo", "Toca-discos", "Rádio portátil" };
@@ -2895,8 +2896,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Vídeo da música só no Wi-Fi", V_LIGA, 2),             // local: lmClipeWifiLocal
   ACAO("Velocidade do disco"),                               // -lmGiro: opens the page (lmaddontela.h)
   ACAO("Capa que se move"),                                  // -lmCapaViva: opens the page (lmaddontela.h)
-  ESC("Visual da Legacy Arena", V_ARENA_DESIGN, 2),          // local: arenaDesignLocal
-  ESC("Visual do LegacyTube", V_LT_DESIGN, 2),               // local: ltDesignLocal
+  ESC("Visual da Legacy Arena", V_ARENA_DESIGN, 3),          // local: arenaDesignLocal
+  ESC("Visual do LegacyTube", V_LT_DESIGN, 3),               // local: ltDesignLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -5665,9 +5666,10 @@ int  ajustes_arena_todas_ligas(void) { return valor[AJ_ARENA_TODAS_LIGAS] == 0; 
 void ajustes_arena_todas_ligas_alternar(void) {
   ajLtDefinir(AJ_ARENA_TODAS_LIGAS, valor[AJ_ARENA_TODAS_LIGAS] == 0 ? 1 : 0);
 }
-int  ajustes_arena_design(void) { return ajFaixa(AJ_ARENA_DESIGN, 2); }   // 0 Classic, 1 Stadium
-void ajustes_arena_design_definir(int v) { ajLtDefinir(AJ_ARENA_DESIGN, v == 1); }
-int  ajustes_lt_design(void) { return ajFaixa(AJ_LT_DESIGN, 2); }         // 0 Classic, 1 Channels
+int  ajustes_arena_design(void) { int p = visualtela_prova(VT_ARENA); return p >= 0 ? p : ajFaixa(AJ_ARENA_DESIGN, 3); }   // 0 Classic, 1 Stadium, 2 Front page
+void ajustes_arena_design_definir(int v) { ajLtDefinir(AJ_ARENA_DESIGN, v < 0 || v > 2 ? 0 : v); }
+int  ajustes_lt_design(void) { int p = visualtela_prova(VT_TUBE); return p >= 0 ? p : ajFaixa(AJ_LT_DESIGN, 3); }         // 0 Classic, 1 Theatre, 2 Channels
+void ajustes_lt_design_definir(int v) { ajLtDefinir(AJ_LT_DESIGN, v < 0 || v > 2 ? 0 : v); }
 int  ajustes_lm_design(void) { return ajFaixa(AJ_LM_DESIGN, 3); }
 int  ajustes_lm_skin(void) { return ajFaixa(AJ_LM_SKIN, 5); }
 void ajustes_lm_definir_skin(int v) {
@@ -10558,7 +10560,7 @@ int ajustes_iniciar(void) {
   ajIptvLimparForm(); iptvTipoPagina=0; memset(&iptvAlvo,0,sizeof iptvAlvo);
   if (teclado_aberto()) { SDL_Event esc = { .type = SDL_KEYDOWN }; esc.key.keysym.sym = SDLK_ESCAPE; teclado_evento(&esc); }
   teclado_esquecer(); teclado_resultado(); stCampo = -1;
-  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0; ovFolha = 0; eqtela_fechar(); lmaddontela_fechar();
+  scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0; desconFolha = 0; desconConta = 0; gcFolha = 0; ovFolha = 0; eqtela_fechar(); lmaddontela_fechar(); visualtela_fechar();
 #ifdef NV_TOUCH_UI
   ajToqueLimpar(); ajToqueCamada(); memset(ajToqueOffset, 0, sizeof ajToqueOffset);
 #endif
@@ -10646,7 +10648,7 @@ void ajustes_suspender(void){
   if(sessao_logada())sync_iniciar();
   ajIptvLimparForm();byokEditorFechar();teclado_esquecer();pfSaida();
 }
-void ajustes_retomar(void){sair=0;sairArmado=0;screenReveal=0;screenRoute=-1;pediuRelogio=0;}
+void ajustes_retomar(void){visualtela_voltou();sair=0;sairArmado=0;screenReveal=0;screenRoute=-1;pediuRelogio=0;}
 int ajustes_quer_sair(void) {
   return sair;
 }
@@ -12125,8 +12127,8 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_ARENA_LIGAS: return "As ligas exibidas nos placares ao vivo, agenda e classificação da Legacy Arena.";
     case AJ_ARENA_LEMBRETES: return "Os jogos agendados com lembrete ativo na Legacy Arena. OK num deles tira da lista.";
     case AJ_ARENA_ALERTAS: return "Mostra avisos discretos de gols, placares e início de jogos enquanto você navega ou assiste. Respeita o modo Esconder placar.";
-    case AJ_ARENA_DESIGN: return "V1 Clássico: igual ao de sempre. V2 Estádio: o placar pendurado sobre a quadra ou o campo, a torcida nas cores dos dois times e, na Central do jogo, a quadra com cada arremesso.";
-    case AJ_LT_DESIGN: return "V1 Clássico: igual ao de sempre. V3 Canais: suas inscrições viram canais de TV que já começam tocando, com um guia do que vem depois.";
+    case AJ_ARENA_DESIGN: return "V1 é o de sempre. V2 é o estádio, com a torcida nas cores dos times. V3 é a capa de jornal, com números enormes. OK mostra os três e deixa testar.";
+    case AJ_LT_DESIGN: return "V1 é o de sempre. V2 é um cinema iluminado pelo vídeo. V3 transforma suas inscrições em canais de TV. OK mostra os três e deixa testar.";
     case AJ_LM_DESIGN: return "Três visuais para escolher. V1 Clássico: igual ao de sempre. V2 Studio: vários estilos do Tocando agora, biblioteca Hi-Res e Meu servidor. V3 Novo visual: páginas de artista e de álbum, capas grandes e suas próprias playlists.";
     case AJ_LM_SKIN: return "Visual da tela Tocando agora no LegacyMusic Studio: Padrão, Vinil giratório com braço, Pôster com letra palavra por palavra ou Fita com dois carretéis.";
     case AJ_LM_VINIL: return "Escolha entre 16 acabamentos de disco para o visual Vinil do LegacyMusic Studio.";
@@ -15140,6 +15142,11 @@ void ajustes_evento(const SDL_Event *e) {
   // O Equalizador (eqtela.h) por cima de tudo: tem a propria escala e os
   // proprios alvos de ponteiro.
   if (eqtela_aberta()) { eqtela_evento(e); return; }
+  // "Choose your look" (visualtela.h): the same rule. "Try it first" opens the page as a child of Settings.
+  if (visualtela_aberta()) {
+    visualtela_evento(e);
+    return;
+  }
   // Os addons de musica (lmaddontela.h): a mesma regra; o teclado, na escala dos Ajustes.
   if (lmaddontela_aberta()) {
     if (teclado_aberto()) { AJ_ESCALA_INI(); teclado_evento(e); AJ_ESCALA_FIM(); }
@@ -17189,6 +17196,7 @@ void ajustes_desenhar(Uint32 agora) {
     if (teclado_aberto()) { AJ_ESCALA_INI(); teclado_desenhar(agora); AJ_ESCALA_FIM(); }
     return;
   }
+  if (visualtela_aberta()) { visualtela_desenhar(agora); return; }
   if (eqtela_aberta()) { eqtela_desenhar(agora); return; }   // tela cheia e opaca: os Ajustes nem desenham
   AJ_ESCALA_INI();
   float opacity=gfx_opacidade_grupo;gfx_opacidade_grupo*=screenReveal;
@@ -17300,7 +17308,7 @@ int ajustes_relogio_cabe(void) {
 
 int ajustes_relogio_navegavel(void) {
   DisEstado da = discord_estado();
-  return ajustes_relogio_cabe() && !lmaddontela_aberta() && !eqtela_aberta() && !filAberta && !frAberta && !capFolha && !debFolhaOp && !ltfFolha && !cpfAberta && !arfModo && !uxEditor &&
+  return ajustes_relogio_cabe() && !lmaddontela_aberta() && !visualtela_aberta() && !eqtela_aberta() && !filAberta && !frAberta && !capFolha && !debFolhaOp && !ltfFolha && !cpfAberta && !arfModo && !uxEditor &&
          !guiaAberto && !tourAberto && !apoioAberto && !byokEditorAberto && !riscoFolha && !desconFolha && !gcFolha && !ovFolha && !addonsui_folha_aberta() &&
          da != DIS_PEDINDO && da != DIS_AGUARDANDO && da != DIS_ERRO;
 }

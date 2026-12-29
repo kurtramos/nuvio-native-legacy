@@ -123,7 +123,8 @@ void ajustes_abrir_byok_editor(void);
 int  ajustes_guia_aberto(void);
 // Os atalhos "Abrir o Guia de TV / a Biblioteca / a Agenda / o Explorar /
 // Perfil e Stats" do guia: 1..5 na ordem, lido e zerado pelo app.c.
-enum { AJ_TELA_GUIA_TV = 1, AJ_TELA_BIBLIOTECA, AJ_TELA_AGENDA, AJ_TELA_EXPLORAR, AJ_TELA_PERFIL };
+enum { AJ_TELA_GUIA_TV = 1, AJ_TELA_BIBLIOTECA, AJ_TELA_AGENDA, AJ_TELA_EXPLORAR, AJ_TELA_PERFIL,
+       AJ_TELA_ARENA, AJ_TELA_TUBE };   // "Try it first" of a look (visualtela.h)
 int  ajustes_pediu_tela(void);
 int  ajustes_pediu_trocar_perfil(void);
 // O guia para o Spotlight no modo guia (spot_abrir_guia): as entradas que
@@ -1278,9 +1279,10 @@ int ajustes_intro_envio(void);    // #494: confirmar envio de marcadores apos pu
 int ajustes_android_saida_audio(void); /* Android audio output: 0 Auto, 1 Original, 2 LPCM 24, 3 LPCM 16, 4 DD 5.1, 5 DD+ 5.1, 6 DD 2.0, 7 Stereo */
 
 // LegacyMusic Studio (step 6): 0 = V1 Classico, 1 = V2 Studio.
-int  ajustes_arena_design(void);   // 0 Classic, 1 Stadium (arena_estadio.inc)
+int  ajustes_arena_design(void);   // 0 Classic, 1 Stadium (arena_estadio.inc), 2 Front page (arena_capa.inc)
 void ajustes_arena_design_definir(int v);
-int  ajustes_lt_design(void);      // 0 Classic, 1 Channels (ltcanais.h)
+int  ajustes_lt_design(void);      // 0 Classic, 1 Theatre (ltteatro_ui.inc), 2 Channels (ltcanais.h)
+void ajustes_lt_design_definir(int v);
 int  ajustes_lm_design(void);
 int  ajustes_lm_skin(void);               // 0 Padrao, 1 Vinil, 2 Poster, 3 Fita, 4 Hardware
 void ajustes_lm_definir_skin(int v);

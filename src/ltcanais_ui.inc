@@ -1173,7 +1173,7 @@ static void canDesenharGuia(const CanGeo *g) {
 #endif
 }
 
-int legacytubeui_canais(void) { return !canNaTela() ? 0 : (canVista == 2 || can.ov <= 0.01f) && !menuAberto ? 2 : 1; }
+int legacytubeui_canais(void) { return !canNaTela() ? teaCheio() : (canVista == 2 || can.ov <= 0.01f) && !menuAberto ? 2 : 1; }
 
 static void canDesenhar(void) {
   CanGeo g = canGeo();
