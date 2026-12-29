@@ -73,8 +73,9 @@ object CapaViva {
     @Volatile private var pausa = false
     @Volatile private var fora = false
     @Volatile private var escolhido = ""
-    // The video chip of some boxes (Amlogic, Android 8) writes in a memory that the GPU cannot read as a
-    // texture: the first picture fails. From there on the films of the covers, small, use the software decoder.
+    // The video chip of some boxes (Amlogic, Android 8) takes the film and never hands over a picture for a
+    // texture, or hands over one that the GPU refuses, mostly without any error. From there on the films of
+    // the covers, small, use the software decoder. vigiar() is what notices the silence.
     @Volatile private var semChip = false
     @Volatile private var doDecoder = false    // the error was of the decoder, not of the network or of the file
     private var pedido: Pair<Context, JSONObject>? = null
@@ -120,7 +121,13 @@ object CapaViva {
         try {
             // Every waiting picture is taken: a full queue would stop the decoder.
             val n = novos.getAndSet(0)
-            if (n > 0) { repeat(minOf(n, 4)) { s.updateTexImage() }; if (larg > 0) temQuadro = true }
+            if (n > 0) {
+                repeat(minOf(n, 4)) { s.updateTexImage() }
+                if (larg > 0 && !temQuadro) {
+                    temQuadro = true
+                    Log.i(TAG, "[movingcover] first picture ${larg}x$alt ${if (semChip) "software" else "video chip"}")
+                }
+            }
         } catch (x: RuntimeException) {
             Log.w(TAG, "[movingcover] picture: ${x.javaClass.simpleName} ${x.message}")
             return if (outraVez()) 0 else 4
@@ -222,6 +229,21 @@ object CapaViva {
             MediaItem.ClippingConfiguration.Builder().setStartPositionMs(ini).setEndPositionMs(fim).build()).build())
         p.playWhenReady = !pausa && !fora
         p.prepare()
+        vigiar(p, minha, 0)
+    }
+
+    /** Main thread, once a second: film already here and no picture for 4 s = the decoder is stuck. */
+    private fun vigiar(p: ExoPlayer, minha: Int, vazio: Int) {
+        fio.postDelayed({
+            if (minha != ger || p !== player || temQuadro || falhou) return@postDelayed
+            // Waiting for the network, or nobody looking (pictures arrive and are not drawn): does not count.
+            val conta = !fora && !pausa && novos.get() == 0 && p.totalBufferedDuration > 500
+            val v = if (conta) vazio + 1 else vazio
+            if (v < 4) { vigiar(p, minha, v); return@postDelayed }
+            Log.w(TAG, "[movingcover] no picture from the ${if (semChip) "software decoder" else "video chip"}")
+            doDecoder = true; falhou = true
+            pararTudo()
+        }, 1000)
     }
 
     @Suppress("DEPRECATION")
