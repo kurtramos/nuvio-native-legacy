@@ -556,15 +556,27 @@ static int provar(const char *base, LmaManifesto *m, char **cru, unsigned *ms, c
   if (!lma_manifesto_ler(r.corpo, m)) { rede_resposta_limpar(&r); e = LMC_NAOE; goto fim; }
   *cru = r.n_corpo < 256u * 1024u ? strdup(r.corpo) : NULL;
   rede_resposta_limpar(&r);
-  if (m->preso) { e = LMC_PRESO; goto fim; }
   if (!m->toca) { e = LMC_FILMES; goto fim; }
   t = SDL_GetTicks();
   if (t - ini >= T_CHEQUE || !lma_url_busca(base, m, "music", NULL, NULL, NULL, url, LMA_URL_MAX)) goto fim;
   c = pedir(url, T_CHEQUE - (t - ini), pr, &r);
   if (c != P_OK) { e = c == P_PRESO ? LMC_PRESO : c == P_PAROU ? LMC_NADA : LMC_SEM; goto fim; }
   *ms = SDL_GetTicks() - t;
-  e = lma_busca_ler(r.corpo, f, 5) >= 0 ? LMC_OK : LMC_SEM;
-  rede_resposta_limpar(&r);
+  { int n = lma_busca_ler(r.corpo, f, 5);
+    e = n >= 0 ? LMC_OK : LMC_SEM;
+    rede_resposta_limpar(&r);
+    // The manifest says it was made for another app. Some answer everybody all the same (a personal link):
+    // it is asked for one song, and only one that really gives it is good.
+    if (e == LMC_OK && m->preso) {
+      LmaStream *s = calloc(1, sizeof *s);
+      e = LMC_PRESO;
+      if (s && n > 0 && lma_url_stream(base, m, f[0].id, NULL, url, LMA_URL_MAX)) {
+        c = pedir(url, T_STREAM, pr, &r);
+        if (c == P_OK) { if (lma_stream_ler(r.corpo, s) == LMA_ST_OK) e = LMC_OK; rede_resposta_limpar(&r); }
+        else if (c == P_PAROU) e = LMC_NADA;
+      }
+      free(s);
+    } }
 fim:
   free(url); free(f);
   if (e != LMC_OK) { free(*cru); *cru = NULL; }
@@ -824,7 +836,7 @@ static int comManifesto(Alvo *al, const Parar *pr) {
   if (!lma_url_manifesto(al->base, url, sizeof url)) return P_NAOE;
   c = pedir(url, T_BUSCA, pr, &r);
   if (c != P_OK) { anotar(al, c == P_NAOE ? P_SEM : c); return c; }
-  al->temMan = lma_manifesto_ler(r.corpo, &al->man) && al->man.toca && !al->man.preso;
+  al->temMan = lma_manifesto_ler(r.corpo, &al->man) && al->man.toca;   // made for another app (preso): the check already asked it for a song
   if (al->temMan) {
     pthread_mutex_lock(&trava);
     if ((a = doAlvo(al))) {

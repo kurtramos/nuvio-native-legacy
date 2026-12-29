@@ -78,6 +78,7 @@ int rede_pedir(const RedePedido *p, RedeResposta *r) {
   if (preso[0] && strstr(preso, h)) { r->status = 403; r->corpo = strdup("{}"); return 1; }
   if (quebra[0] && strstr(quebra, h)) { r->status = 404; r->corpo = strdup("{}"); return 1; }
   if (!strcmp(h, "filmes.test")) snprintf(b, sizeof b, "{\"id\":\"f\",\"name\":\"F\",\"version\":\"1\",\"resources\":[\"stream\",\"catalog\"],\"types\":[\"movie\"]}");
+  else if (h[0] == 'x' && strstr(p->url, "/manifest.json")) snprintf(b, sizeof b, "{\"id\":\"x\",\"name\":\"X\",\"version\":\"1\",\"resources\":[\"search\",\"stream\"],\"bitchordAuth\":true}");
   else if (strstr(p->url, "/manifest.json")) snprintf(b, sizeof b, "{\"id\":\"id.%.1s\",\"name\":\"Addon %.1s\",\"version\":\"1.0\",\"resources\":[\"search\",\"stream\"]}", h, h);
   else if (strstr(p->url, "/search")) {
     if (h[0] == 'k') fio_preso(&demora);            // a resposta que chega tarde
@@ -183,6 +184,12 @@ int main(int c, char **v) {
   CHECA(checar("https://filmes.test").estado == LMC_FILMES);
   cai = "z.test"; CHECA(checar("https://z.test").estado == LMC_SEM); cai = "";
   preso = "z.test"; CHECA(checar("https://z.test").estado == LMC_PRESO); preso = "";
+  // Made for another app: good only when it really gives a song.
+  CHECA(checar("https://x.test").estado == LMC_OK);
+  streamRuim = 1; CHECA(checar("https://x.test").estado == LMC_PRESO); streamRuim = 0;
+  streamPreso = 1; CHECA(checar("https://x.test").estado == LMC_PRESO); streamPreso = 0;
+  preso = "x.test"; CHECA(checar("https://x.test").estado == LMC_PRESO); preso = "";
+  CHECA(lmaddon_n() == 0);
   CHECA(lmaddon_adicionar() == -1 && lmaddon_n() == 0);
 
   ch = checar("a.test/SEGREDO/manifest.json");
