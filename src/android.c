@@ -691,6 +691,54 @@ static void utfJni(const char *s, char *d, size_t n) {
   }
   d[k] = 0;
 }
+// What the media notification shows besides the title. The cover may carry the person's own link:
+// it goes to our own code only, which hands Android the picture and never the address.
+void android_player_fundo_info(const char *artista, const char *capa, const char *anterior, const char *proxima,
+                               int durMs, int posMs, int tocando, int trocar) {
+  JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+  jobject act = (jobject)SDL_AndroidGetActivity();
+  jclass cls = NULL;
+  jmethodID m;
+  jstring js[4] = { NULL, NULL, NULL, NULL };
+  static char buf[4][1400];
+  const char *a[4] = { artista, capa, anterior, proxima };
+  if (!env || !act) { if (env && act) (*env)->DeleteLocalRef(env, act); return; }
+  for (int i = 0; i < 4; i++) utfJni(a[i] ? a[i] : "", buf[i], sizeof buf[i]);
+  m = metodo(env, act, &cls, "tocarNoFundoInfo",
+             "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIZZ)V");
+  if (m && !(*env)->ExceptionCheck(env)) {
+    for (int i = 0; i < 4; i++) js[i] = (*env)->NewStringUTF(env, buf[i]);
+    if (js[0] && js[1] && js[2] && js[3] && !(*env)->ExceptionCheck(env))
+      (*env)->CallVoidMethod(env, act, m, js[0], js[1], js[2], js[3], (jint)durMs, (jint)posMs,
+                             tocando ? JNI_TRUE : JNI_FALSE, trocar ? JNI_TRUE : JNI_FALSE);
+  }
+  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+  for (int i = 0; i < 4; i++) if (js[i]) (*env)->DeleteLocalRef(env, js[i]);
+  if (cls) (*env)->DeleteLocalRef(env, cls);
+  (*env)->DeleteLocalRef(env, act);
+}
+// The buttons of the notification, the lock screen and the steering wheel: they arrive on Android's
+// thread and wait here for the thread of the app (app_fundo_sincronizar).
+static SDL_SpinLock fundoTrava;
+static struct { int acao, ms; } fundoFila[8];
+static int fundoN;
+JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeFundo(JNIEnv *env, jclass cls, jint acao, jint ms) {
+  (void)env; (void)cls;
+  SDL_AtomicLock(&fundoTrava);
+  if (fundoN < 8) { fundoFila[fundoN].acao = acao; fundoFila[fundoN++].ms = ms; }
+  SDL_AtomicUnlock(&fundoTrava);
+}
+int android_player_fundo_acao(int *ms) {
+  int a = 0;
+  SDL_AtomicLock(&fundoTrava);
+  if (fundoN) {
+    a = fundoFila[0].acao; *ms = fundoFila[0].ms;
+    fundoN--;
+    memmove(fundoFila, fundoFila + 1, sizeof *fundoFila * (size_t)fundoN);
+  }
+  SDL_AtomicUnlock(&fundoTrava);
+  return a;
+}
 void android_player_fundo_textos(const char *titulo, const char *pausar, const char *tocar, const char *parar) {
   JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
   jobject act = (jobject)SDL_AndroidGetActivity();
@@ -1135,6 +1183,7 @@ static void tvHomeAtualizar(int ready, int forcar) {
     jsw_cs(&w, "id", v->id); jsw_cs(&w, "type", v->type);
     jsw_cs(&w, "title", v->title); jsw_cs(&w, "episodeTitle", v->episodeTitle);
     jsw_cs(&w, "poster", v->poster); jsw_cs(&w, "backdrop", v->backdrop);
+    jsw_cs(&w, "logo", v->logo);
     jsw_ci(&w, "season", v->season); jsw_ci(&w, "episode", v->episode);
     jsw_cb(&w, "popular", v->popular);
     jsw_cb(&w, "next", v->next); jsw_ci(&w, "position", v->positionMs);

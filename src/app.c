@@ -87,6 +87,8 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "legacytubeui.h"
 #include "ltmenu.h"
 #include "lmmove.h"
+#include "lmcapa.h"
+#include "lmstudio_lib.h"
 #include "lmusica.h"     // LegacyMusic: o tocador proprio e a tela (modo LT_MUSICA)
 #include "lmui.h"
 #include "lmvisual.h"
@@ -9924,6 +9926,56 @@ int app_tocando_no_fundo(void) {
   return 0;
 #endif
 }
+#ifdef NV_ANDROID
+static int fundoAnt = -1;   // 1 = the media notification is on (miniPasso)
+#endif
+void app_fundo_sincronizar(void) {
+#ifdef NV_ANDROID
+  static char idAnt[64];
+  static int durAnt = -1, posAnt, tocaAnt = -1, trocaAnt = -1;
+  static Uint32 em;
+  Uint32 agora = SDL_GetTicks();
+  int a, ms = 0, som = player_so_audio_ativo(), dur, pos, toca, troca;
+  LtItem it;
+  while ((a = android_player_fundo_acao(&ms))) {
+    if (a == FUNDO_PARAR) {   // the notification is gone; it comes back when something plays again
+      if (!som && lmus_estado() == LM_TOCANDO) lmus_alternar_pausa();
+      fundoAnt = 0;
+      continue;
+    }
+    if (som) {
+      if (a == FUNDO_BUSCAR) video_buscar(ms / 1000.0);
+      continue;   // Pause and Play were already done by the player itself
+    }
+    if (!lmus_tem()) continue;
+    if (a == FUNDO_PAUSAR) { if (lmus_estado() == LM_TOCANDO) lmus_alternar_pausa(); }
+    else if (a == FUNDO_TOCAR) { if (lmus_estado() == LM_PAUSADO || lmus_estado() == LM_PARADO) lmus_alternar_pausa(); }
+    else if (a == FUNDO_ANTERIOR) lmus_anterior();
+    else if (a == FUNDO_PROXIMA) lmus_proxima();
+    else if (a == FUNDO_BUSCAR) lmus_buscar(ms / 1000.0);
+  }
+  if (fundoAnt != 1) { idAnt[0] = 0; durAnt = -1; return; }
+  memset(&it, 0, sizeof it);
+  if (som) { snprintf(it.id, sizeof it.id, "video"); dur = (int)(video_duracao() * 1000.0); pos = (int)(video_pos() * 1000.0); troca = 0; toca = video_tocando(); }
+  else {
+    if (!lmus_atual(&it)) return;
+    dur = (int)(lmus_dur() * 1000.0); pos = (int)(lmus_pos() * 1000.0); troca = 1;
+    // Another app took the sound: the song is stopped, whatever the queue thinks.
+    toca = lmus_estado() == LM_RESOLVENDO || (lmus_estado() == LM_TOCANDO && (video_tocando() || !video_pronto() || video_bufferando_ms()));
+  }
+  // Android moves the bar by itself: it hears from us only when something changed.
+  if (!strcmp(it.id, idAnt) && dur / 1000 == durAnt / 1000 && toca == tocaAnt && troca == trocaAnt &&
+      abs(pos - (posAnt + (toca ? (int)(agora - em) : 0))) < 2500) return;
+  { char capa[1200] = "", grande[1200];
+    if (!som) {
+      if (lmus_id_local(it.id)) lmstudio_lib_capa_url(it.id, capa, sizeof capa);
+      if (!capa[0]) snprintf(capa, sizeof capa, "%s", lmcapa_url(it.capa, 512, grande, sizeof grande));
+    }
+    android_player_fundo_info(it.canal, capa, i18n("Anterior"), i18n("Próxima"), dur, pos, toca, troca); }
+  snprintf(idAnt, sizeof idAnt, "%s", it.id);
+  durAnt = dur; posAnt = pos; tocaAnt = toca; trocaAnt = troca; em = agora;
+#endif
+}
 // DVR (nosso, pre-2.1; dvrlegacy.h): TOCAR UMA GRAVACAO. A tela pediu
 // (dvrl_pedir_tocar); aqui ela vira um item "dv:<id>" do catalogo (privado:
 // jfid.h id_privado, nunca vai a addon, Trakt nem conta) e abre no player
@@ -10032,9 +10084,10 @@ static void miniPasso(float dt) {
 #ifdef NV_ANDROID
   // O titulo e os botoes da notificacao vao antes do pedido (e a cada troca de
   // musica ou de video).
-  { static int fundoAnt = -1;
-    static char tituloAnt[200];
-    int f = app_tocando_no_fundo();
+  { static char tituloAnt[200];
+    // A paused song keeps its notification, to play it again from there.
+    int f = app_tocando_no_fundo() || (fundoAnt == 1 && lmus_estado() == LM_PAUSADO && ajustes_sair_lm() == SAIRM_CONTINUAR &&
+                                      !player_aberto() && !player_mini_ativo());
     if (f) {
       char t[200];
       LtItem it;
@@ -10047,6 +10100,7 @@ static void miniPasso(float dt) {
       }
     }
     if (f != fundoAnt) { android_player_tocar_no_fundo(f); fundoAnt = f; } }
+  app_fundo_sincronizar();
 #endif
   if (lmPerguntarNaVolta && !miniask_aberto()) {
     SDL_Window *w = SDL_GL_GetCurrentWindow();

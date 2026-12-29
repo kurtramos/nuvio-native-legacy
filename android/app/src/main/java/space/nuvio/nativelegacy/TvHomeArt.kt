@@ -10,6 +10,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -22,13 +24,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * The pictures of the TV home rows that have no public address: score cards and channel
- * cards. The launcher opens them through this read-only provider. A channel's logo address
+ * The pictures of the TV home rows that have no public address: score cards, channel cards
+ * and the picture of a title with its own title design on it. The launcher opens them through this read-only provider. A channel's logo address
  * may carry the person's IPTV key, so the launcher never gets it, only the drawn picture.
  */
 class TvHomeArt : ContentProvider() {
     override fun onCreate() = true
-    override fun getType(uri: Uri) = "image/png"
+    override fun getType(uri: Uri) = if (uri.path.orEmpty().endsWith(".jpg")) "image/jpeg" else "image/png"
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val name = uri.pathSegments.singleOrNull()
         if (mode != "r" || name == null || !NAME.matches(name)) throw FileNotFoundException()
@@ -40,9 +42,11 @@ class TvHomeArt : ContentProvider() {
     override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
 
     companion object {
-        private val NAME = Regex("(live|ch)-[a-z0-9]{1,24}-[a-z0-9]{1,8}\\.png")
+        private val NAME = Regex("(live|ch)-[a-z0-9]{1,24}-[a-z0-9]{1,8}\\.png|cw-[a-z0-9]{1,24}-[a-z0-9]{1,8}\\.jpg")
         private const val W = 640
         private const val H = 360
+        private const val CW = 960
+        private const val CH = 540
 
         fun folder(context: Context): File = File(context.filesDir, "tvhome").apply { mkdirs() }
         fun uri(context: Context, name: String): Uri =
@@ -74,13 +78,13 @@ class TvHomeArt : ContentProvider() {
             } catch (_: Exception) { null } finally { http?.disconnect() }
         }
 
-        private fun picture(bytes: ByteArray?): Bitmap? {
+        internal fun picture(bytes: ByteArray?, max: Int = 800): Bitmap? {
             bytes ?: return null
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
             if (o.outWidth <= 0 || o.outHeight <= 0) return null
             o.inSampleSize = 1
-            while (maxOf(o.outWidth, o.outHeight) / o.inSampleSize > 800) o.inSampleSize *= 2
+            while (maxOf(o.outWidth, o.outHeight) / o.inSampleSize > max) o.inSampleSize *= 2
             o.inJustDecodeBounds = false
             return try { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o) } catch (_: OutOfMemoryError) { null }
         }
@@ -98,7 +102,8 @@ class TvHomeArt : ContentProvider() {
             val target = File(folder(context), name)
             val part = File(target.path + ".part")
             return try {
-                part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } && part.renameTo(target)
+                part.outputStream().use { if (name.endsWith(".jpg")) bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)
+                    else bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } && part.renameTo(target)
             } catch (_: Exception) { part.delete(); false } finally { bitmap.recycle() }
         }
 
@@ -159,6 +164,58 @@ class TvHomeArt : ContentProvider() {
                     Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(214, 40, 57) })
                 c.drawText(label, W / 2f, y + 28f, p)
             } else if (g.away.isEmpty()) c.line(time, W / 2f, 262f, text(34f, 0xFFB8C0D4.toInt()), 500f)
+            return if (save(context, name, bitmap)) name else null
+        }
+
+        /** TMDB keeps every picture in several sizes; one of its SVG title designs also comes as PNG. */
+        internal fun sized(address: String, size: String): String {
+            val tmdb = Regex("^(https://image\\.tmdb\\.org/t/p/)[a-z0-9]+(/.+)$").matchEntire(address) ?: return address
+            val file = tmdb.groupValues[2]
+            return tmdb.groupValues[1] + size + if (file.endsWith(".svg")) file.dropLast(4) + ".png" else file
+        }
+        /** Where the title design goes: at the bottom left, never wider than half the card. */
+        internal fun titleBox(w: Int, h: Int): FloatArray {
+            val k = minOf(CW * .50f / w, CH * .36f / h)
+            val left = CW * .05f
+            val bottom = CH * .92f
+            return floatArrayOf(left, bottom - h * k, left + w * k, bottom)
+        }
+        internal fun titleName(id: String, backdrop: String, logo: String) =
+            "cw-${id.lowercase().filter { it.isLetterOrDigit() }.take(24)}-${Integer.toHexString("1|$backdrop|$logo".hashCode())}.jpg"
+
+        /** A dark title design would vanish on the dark fade: it goes white, as in the app. */
+        private fun dark(b: Bitmap): Boolean {
+            var sum = 0L; var n = 0
+            for (y in 0 until b.height step maxOf(1, b.height / 40)) for (x in 0 until b.width step maxOf(1, b.width / 80)) {
+                val p = b.getPixel(x, y)
+                if (Color.alpha(p) < 128) continue
+                sum += (Color.red(p) * 299L + Color.green(p) * 587L + Color.blue(p) * 114L) / 1000; n++
+            }
+            return n > 0 && sum / n < 60
+        }
+
+        /** The picture of a title with its title design, or null when one of the two did not come. */
+        fun title(context: Context, id: String, backdrop: String, logo: String): String? {
+            val name = titleName(id, backdrop, logo)
+            if (File(folder(context), name).length() > 0) return name
+            val mark = picture(download(sized(logo, "w500"))) ?: return null
+            val back = picture(download(sized(backdrop, "w1280")), 1920)
+            if (back == null) { mark.recycle(); return null }
+            val bitmap = Bitmap.createBitmap(CW, CH, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bitmap)
+            val fine = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+            val k = maxOf(CW.toFloat() / back.width, CH.toFloat() / back.height)
+            val w = back.width * k / 2; val h = back.height * k / 2
+            c.drawBitmap(back, null, RectF(CW / 2f - w, CH / 2f - h, CW / 2f + w, CH / 2f + h), fine)
+            back.recycle()
+            c.drawRect(0f, 0f, CW.toFloat(), CH.toFloat(), Paint().apply {
+                shader = LinearGradient(0f, CH.toFloat(), 0f, CH * .38f,
+                    intArrayOf(0xD1000000.toInt(), 0x57000000, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+            })
+            if (dark(mark)) fine.colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
+            val b = titleBox(mark.width, mark.height)
+            c.drawBitmap(mark, null, RectF(b[0], b[1], b[2], b[3]), fine)
+            mark.recycle()
             return if (save(context, name, bitmap)) name else null
         }
 

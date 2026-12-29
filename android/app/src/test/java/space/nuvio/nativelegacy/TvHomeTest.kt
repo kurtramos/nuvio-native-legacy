@@ -29,6 +29,21 @@ class TvHomeTest {
     }
 
     @Test
+    fun titleDesignsAskTmdbForTheRightSizeAndStayInTheCard() {
+        assertEquals("https://image.tmdb.org/t/p/w500/a.png", TvHomeArt.sized("https://image.tmdb.org/t/p/original/a.svg", "w500"))
+        assertEquals("https://image.tmdb.org/t/p/w1280/b.jpg", TvHomeArt.sized("https://image.tmdb.org/t/p/w780/b.jpg", "w1280"))
+        assertEquals("https://images.metahub.space/logo/medium/tt1/img", TvHomeArt.sized("https://images.metahub.space/logo/medium/tt1/img", "w500"))
+        for ((w, h) in listOf(500 to 60, 500 to 500, 80 to 400)) {
+            val b = TvHomeArt.titleBox(w, h)
+            assertEquals(true, b[0] >= 0f && b[1] >= 0f && b[2] <= 960f * .56f && b[3] <= 540f)
+            assertEquals(w.toFloat() / h, (b[2] - b[0]) / (b[3] - b[1]), .01f)
+        }
+        val name = TvHomeArt.titleName("tt123", "a", "b")
+        assertEquals(true, Regex("cw-[a-z0-9]{1,24}-[a-z0-9]{1,8}\\.jpg").matches(name))
+        assertEquals(false, name == TvHomeArt.titleName("tt123", "a", "c"))
+    }
+
+    @Test
     fun continueWithoutDurationClearsBothPlaybackColumns() {
         val values = tvHomePlaybackColumns(isNext = false, durationMs = 0) {
             error("Position is inapplicable without duration")

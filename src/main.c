@@ -2573,7 +2573,9 @@ int main(int argc, char **argv) {
     // passo dele a 10 Hz; sem nada tocando, o laco dorme 4x por segundo
     // esperando a volta.
     if (androidFundo) {
-      int toca = app_tocando_no_fundo();
+      int toca;
+      app_fundo_sincronizar();   // also while paused: Play on the notification starts here
+      toca = app_tocando_no_fundo();
       if (toca) app_passo_fundo(0.1f);
       quadroc_suspendeu(&quadroRel);
       SDL_Delay(toca ? 100u : 250u);

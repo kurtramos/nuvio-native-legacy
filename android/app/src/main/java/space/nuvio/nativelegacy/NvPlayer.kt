@@ -312,6 +312,7 @@ object NvPlayer {
     @JvmStatic external fun nativeSom(pcm: java.nio.ByteBuffer, de: Int, bytes: Int, us: Long, hz: Int, canais: Int, tipo: Int)
     @JvmStatic external fun nativeSomRelogio(us: Long)
     @JvmStatic external fun nativeSomLimpar()
+    @JvmStatic external fun nativeFundo(acao: Int, ms: Int)   // a button of the media notification (TocarNoFundo)
     @JvmStatic external fun nativeAudioSyncDisponivel(): Boolean
     @JvmStatic external fun nativeAudioSyncModelo(chave: String, de: LongArray, escala: DoubleArray,
                                                   desloc: DoubleArray, estimado: Boolean)

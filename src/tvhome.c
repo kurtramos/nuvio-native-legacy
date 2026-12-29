@@ -50,6 +50,7 @@ int tvhome_select(const ProgRegistro *records, int count, const CatItem *cards, 
       snprintf(item.episodeTitle, sizeof item.episodeTitle, "%s", c->nomeEpisodio);
     snprintf(item.poster, sizeof item.poster, "%s", c->poster);
     snprintf(item.backdrop, sizeof item.backdrop, "%s", wide(c));
+    snprintf(item.logo, sizeof item.logo, "%s", c->logo);
     item.season = next ? c->temporada : r->temporada;
     item.episode = next ? c->episodio : r->episodio;
     item.next = next;
@@ -82,6 +83,7 @@ int tvhome_popular(const CatItem *cards, int count, TvHomeItem *out, int n, int 
     snprintf(item.title, sizeof item.title, "%s", c->titulo);
     snprintf(item.poster, sizeof item.poster, "%s", c->poster);
     snprintf(item.backdrop, sizeof item.backdrop, "%s", wide(c));
+    snprintf(item.logo, sizeof item.logo, "%s", c->logo);
     item.popular = 1;
     out[n++] = item; added++;
   }

@@ -113,6 +113,7 @@ int main(void) {
     strcpy(h[0].backdropCatalogo, h[0].poster); h[0].backdropTmdb[0] = 0;
     assert(tvhome_popular(h, 1, o, 0, 6, 5) == 1 && !o[0].backdrop[0] && !strcmp(o[0].poster, h[0].poster));
     strcpy(h[0].backdropTmdb, "https://image.tmdb.org/t/p/w1280/b.jpg");
-    assert(tvhome_popular(h, 1, o, 0, 6, 5) == 1 && !strcmp(o[0].backdrop, h[0].backdropTmdb));
+    strcpy(h[0].logo, "https://image.tmdb.org/t/p/w500/l.png");   /* the title design goes along */
+    assert(tvhome_popular(h, 1, o, 0, 6, 5) == 1 && !strcmp(o[0].backdrop, h[0].backdropTmdb) && !strcmp(o[0].logo, h[0].logo));
   }
 }

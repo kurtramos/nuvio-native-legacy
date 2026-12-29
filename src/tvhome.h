@@ -8,7 +8,7 @@
 /* Only title identity, public artwork and playback progress cross JNI. */
 typedef struct {
   char id[24], type[8], title[160], episodeTitle[120];
-  char poster[NV_ARTE_URL_MAX], backdrop[512];
+  char poster[NV_ARTE_URL_MAX], backdrop[512], logo[512];   /* logo: the title design, "" without one */
   int season, episode, next, popular;
   long long positionMs, durationMs, watchedMs;
 } TvHomeItem;

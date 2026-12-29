@@ -22,6 +22,13 @@ void android_interface_modo(int mobile);
 void android_player_tocar_no_fundo(int manter);
 // Os textos da notificacao do som no fundo (ja traduzidos): titulo e os botoes.
 void android_player_fundo_textos(const char *titulo, const char *pausar, const char *tocar, const char *parar);
+// The rest of the notification: artist, cover, the names of Previous and Next, the length and the
+// place (ms; 0 = no time bar), if it plays, and if there are other songs to change to.
+void android_player_fundo_info(const char *artista, const char *capa, const char *anterior, const char *proxima,
+                               int durMs, int posMs, int tocando, int trocar);
+// A button pressed there, one per call; 0 = none. FUNDO_BUSCAR brings the place in *ms.
+enum { FUNDO_PAUSAR = 1, FUNDO_TOCAR, FUNDO_ANTERIOR, FUNDO_PROXIMA, FUNDO_BUSCAR, FUNDO_PARAR };
+int  android_player_fundo_acao(int *ms);
 // Salva uma copia local do registro pelo seletor de arquivos do Android.
 // As mensagens ja vem traduzidas; nao envia nem altera o registro original.
 void android_baixar_registro(const char *arquivo, const char *sucesso, const char *falha);

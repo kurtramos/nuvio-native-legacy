@@ -43,6 +43,8 @@ internal object TvHome {
     private const val JOB = 2121
     const val JOB_LIVE = 2122
     private val executor = Executors.newSingleThreadExecutor()
+    private val titles = Executors.newSingleThreadExecutor()   // neither do the title designs
+    private val failed = java.util.Collections.synchronizedMap(HashMap<String, Long>())   // when each picture last did not come
     private val games = Executors.newSingleThreadExecutor()   // the network never delays Continue watching
     private val watch = TvContractCompat.WatchNextPrograms.CONTENT_URI
     private val preview = TvContractCompat.PreviewPrograms.CONTENT_URI
@@ -84,6 +86,7 @@ internal object TvHome {
                     if (item.getString("type") !in setOf("movie", "series")) continue
                     item.put("poster", artwork(item.optString("poster")))
                     item.put("backdrop", artwork(item.optString("backdrop")))
+                    item.put("logo", artwork(item.optString("logo")))
                     if (item.getString("poster").isEmpty() && item.getString("backdrop").isEmpty()) continue
                     clean.put(item)
                 }
@@ -220,6 +223,8 @@ internal object TvHome {
                     .build().toContentValues())
             }
         }
+        val wanted = mutableListOf<Triple<String, String, String>>()   // title designs still to draw
+        val used = mutableSetOf<String>()
         for ((i, entry) in items.withIndex()) {
             val (part, item) = entry
             val popular = item.optBoolean("popular")
@@ -254,7 +259,15 @@ internal object TvHome {
             val poster = artwork(item.optString("poster"))
             val backdrop = artwork(item.optString("backdrop"))
             if (backdrop.isNotEmpty()) {
-                val bdUri = Uri.parse(backdrop)
+                // With the title design once it is drawn; the plain picture until then, or without one.
+                var bdUri = Uri.parse(backdrop)
+                val logo = artwork(item.optString("logo"))
+                if (logo.isNotEmpty()) {
+                    val name = TvHomeArt.titleName(item.getString("id"), backdrop, logo)
+                    used += name
+                    if (java.io.File(TvHomeArt.folder(context), name).length() > 0) bdUri = TvHomeArt.uri(context, name)
+                    else wanted += Triple(item.getString("id"), backdrop, logo)
+                }
                 watchProgram.setPosterArtUri(bdUri)
                     .setPosterArtAspectRatio(TvContractCompat.PreviewProgramColumns.ASPECT_RATIO_16_9)
                     .setThumbnailUri(bdUri)
@@ -284,11 +297,33 @@ internal object TvHome {
         // An unticked profile is open, or "Who's watching?": the Home titles stay as they were.
         if (profile <= 0 && keep) oldPreview.keys.removeAll { it.startsWith("popular/") }
         for (id in oldPreview.values) resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
+        if (!(profile <= 0 && keep)) TvHomeArt.prune(context, "cw-", used)
+        draw(context, wanted)
         TvHomeArt.prune(context, "ch-", arrayOf("fav", "recent").flatMap { kind ->
             parts.flatMap { p -> objects(p.data.optJSONArray(kind)).map { it.optString("art") } }
         }.toSet())
         // Counts only, never titles: tells "we did not send" from "the launcher does not show".
         Log.i("nuvio", "[tvhome] sent=${items.size} profiles=${parts.size} watchNext=${existing(context, watch).size} row=${existing(context, preview).size}")
+    }
+
+    /** Draws the missing title designs away from the rows, then shows them all at once. */
+    private fun draw(context: Context, wanted: List<Triple<String, String, String>>) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val list = wanted.distinct().filter { (id, back, logo) ->
+            failed[TvHomeArt.titleName(id, back, logo)]?.let { now - it > 30 * 60_000L } ?: true
+        }
+        if (list.isEmpty()) return
+        titles.execute {
+            var made = 0
+            for ((id, back, logo) in list) {
+                val name = TvHomeArt.titleName(id, back, logo)
+                if (java.io.File(TvHomeArt.folder(context), name).length() > 0) continue
+                val done = try { TvHomeArt.title(context, id, back, logo) } catch (_: Throwable) { null }   // a weak box may lack memory
+                if (done != null) made++ else failed[name] = android.os.SystemClock.elapsedRealtime()
+            }
+            Log.i("nuvio", "[tvhome] title designs=$made of ${list.size}")
+            if (made > 0) refresh(context) {}
+        }
     }
 
     private fun link(context: Context, path: String): Uri =

@@ -41,6 +41,8 @@ void app_atualizar(float dt, Uint32 agora);
 // app fora da tela; o passo reduzido que roda entao (main.c), sem desenho.
 int  app_tocando_no_fundo(void);
 void app_passo_fundo(float dt);
+// The media notification, in and out of the app: does what its buttons asked and tells it what plays.
+void app_fundo_sincronizar(void);
 void app_desenhar(Uint32 agora);
 int  app_quer_sair(void);
 int  app_proximo_pendente(void); // router is preparing an episode choice

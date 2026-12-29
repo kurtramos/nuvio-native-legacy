@@ -239,6 +239,10 @@ class NuvioActivity : SDLActivity() {
     fun tocarNoFundoTextos(titulo: String, pausar: String, tocar: String, parar: String) {
         TocarNoFundo.textos(titulo, pausar, tocar, parar)
     }
+    fun tocarNoFundoInfo(artista: String, capa: String, anterior: String, proxima: String,
+                         durMs: Int, posMs: Int, tocando: Boolean, trocar: Boolean) {
+        TocarNoFundo.info(artista, capa, anterior, proxima, durMs, posMs, tocando, trocar)
+    }
 
     // A fixed SDL window chooses orientation from its initial width/height.
     // Keep its later callbacks from overriding the selected interface policy.
