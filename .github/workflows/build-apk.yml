@@ -35,6 +35,9 @@ on:
       libass:
         description: "Build with libass (ASS subtitles like the .tpk): 1 or 0"
         default: "1"
+      tv32_run:
+        description: "Only make the small copy for 32-bit TVs of a finished build: its run id"
+        default: ""
   # release.yml. With the release key (NUVIO_ANDROID_KEYSTORE_B64) tools/android.sh
   # also signs the full APK (no lite APKs since 2.0.9).
   workflow_call:
@@ -44,14 +47,44 @@ on:
         default: "1"
 
 concurrency:
-  group: build-apk-${{ github.workflow }}-${{ github.ref }}
+  group: build-apk-${{ github.workflow }}-${{ github.ref }}${{ inputs.tv32_run && '-tv32' || '' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  # The small copy of a build that already passed (tools/android/tv32.sh), without building again.
+  tv32:
+    if: inputs.tv32_run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: NuvioApk
+          path: apk
+          run-id: ${{ inputs.tv32_run }}
+          github-token: ${{ github.token }}
+      - name: Make the small copy
+        env:
+          KS: ${{ secrets.NUVIO_DEBUG_KEYSTORE_B64 }}
+        run: |
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+          export NUVIO_DEBUG_KEYSTORE="$RUNNER_TEMP/debug.keystore"
+          for a in apk/Nuvio-*-android*.apk; do bash tools/android/tv32.sh "$a" "tv32/$(basename "$a" .apk)-tv32.apk"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NuvioApkTv32
+          path: tv32/*.apk
+          if-no-files-found: error
+
   build:
+    if: ${{ !inputs.tv32_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     outputs:
@@ -303,6 +336,19 @@ jobs:
           path: build/android/Nuvio-*.apk
           if-no-files-found: error
 
+      # For TVs with a 32-bit processor and little room (tools/android/tv32.sh). Never part of a release.
+      - name: Small copy for 32-bit TVs
+        if: steps.chave.outputs.fixa == '1'
+        run: for a in build/android/Nuvio-*-android*.apk; do bash tools/android/tv32.sh "$a" "build/tv32/$(basename "$a" .apk)-tv32.apk"; done
+
+      - name: Upload the small copy
+        if: steps.chave.outputs.fixa == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NuvioApkTv32
+          path: build/tv32/*.apk
+          if-no-files-found: error
+
   # Publishes the kurt/main build as the fork's latest release (Nuvio Legacy+,
   # package space.nuvio.legacyplus). The in-app updater (src/atualizacao.c,
   # acharApk) takes the asset whose name ENDS in "-android.apk" and has a
@@ -380,7 +426,7 @@ jobs:
   # Settings tests that need SDL2 (they cannot run on a Windows PC). Beside the
   # build, on the test branch only; a failure here does not fail the build.
   settings-tests:
-    if: github.ref == 'refs/heads/merge/2.1'
+    if: github.ref == 'refs/heads/merge/2.1' && !inputs.tv32_run
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 20
