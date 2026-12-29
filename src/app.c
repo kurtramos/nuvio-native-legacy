@@ -2170,6 +2170,8 @@ static void abrirTelaFilha(Tela nova) {
   // Suspended pages retain their own focus and scroll until Back resumes them.
   routeOpening=1;trocarTela(nova);routeOpening=0;
 }
+// "Try it first" of LegacyTube just ended: its video ends too, instead of going to the corner over the chooser.
+static Uint32 ltProvaFimEm;
 static void voltarTela(void) {
   if(routeCount && routeHistory[routeCount-1].profile==perfis_ativo()){
     trocaCongelar();
@@ -2179,7 +2181,10 @@ static void voltarTela(void) {
     if(tela==TELA_JOGOS)jogosui_fechar();
     routeCount--;tela=routeHistory[routeCount].page;
     menu_definir_destino(routeHistory[routeCount].menu);
-    if(tela==TELA_AJUSTES)ajustes_retomar();
+    if(tela==TELA_AJUSTES){
+      if(visualtela_prova(VT_TUBE)>=0)ltProvaFimEm=SDL_GetTicks()|1u;
+      ajustes_retomar();
+    }
     else if(tela==TELA_BIBLIOTECA)biblioteca_retomar();
     else if(tela==TELA_PERFIL)perfil_retomar();
     else if(tela==TELA_JOGOS)jogosui_retomar();
@@ -10025,6 +10030,11 @@ static void ltDestinoDoCanto(void) {
   else if (d == SAIR_PERGUNTAR) miniask_abrir(MINIASK_LT);
 }
 static void ltPaginaPasso(void) {
+  if (ltProvaFimEm) {
+    int passou = SDL_GetTicks() - ltProvaFimEm > 1500;
+    if (player_mini_video_ativo() && visualtela_aberta()) { player_fechar_mini(); passou = 1; }
+    if (passou) ltProvaFimEm = 0;
+  }
   int vista = ltPaginaNaTela() && !ltCoberta();
   if (!vista) player_pagina_caixa(0, 0, 0, 0, 0);   // so a pagina na tela arma a caixa
   // Tela cheia por cima da aba: BAIXO leva o video para a pagina dele (que abre
