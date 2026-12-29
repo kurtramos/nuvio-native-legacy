@@ -1628,6 +1628,7 @@ static void aj2EditorEscolha(GfxRect m) {
   y = aj2CabecalhoEditor(m);
   y0 = y;
   if(uxOp==AJ_BUFFER && uxBufferConexoesDisponivel())passo=52.0f;
+  if (uxOp == AJ_RESOLUCAO && !ajTelaCheia()) passo = 84.0f;   // six sizes, and what the focused one is good for
   if (m.w - 104 - pw - 56 < 560) pw = 0;
   lx = m.x + 52; lw = pw > 0 ? m.w - 104 - pw - 56 : m.w - 104;
   vis = (int)((aj2EditorBase(m) - y) / passo);
@@ -1725,6 +1726,11 @@ static void aj2EditorEscolha(GfxRect m) {
 #ifdef NV_TOUCH_UI
   if (ajTelaCheia()) gfx_sem_recorte();
 #endif
+  if (uxOp == AJ_RESOLUCAO && !ajTelaCheia()) {
+    const char *d = resDica(uxPendente);
+    float h = txt_bloco(TXT_V2_26, d, 0, 0, 0, lx, -4000, lw - 84, 34.8f, 0, 6) + 40;
+    if (y + 12 + h <= aj2EditorBase(m) + 4.0f) aj2Ef("aj_info", d, lx, y + 12, lw, 1);
+  }
   if(uxOp==AJ_BUFFER && uxBufferConexoesDisponivel()) {
     float top=aj2EditorBase(m)+8.0f;
     ajCaps(TXT_V2_KICK,"HTTP connections",2.0f,lx,top,0.55f);

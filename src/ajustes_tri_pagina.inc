@@ -1516,8 +1516,11 @@ static void pgPvMostrarEm(GfxRect r, float raio, float a) {
   if (pgPvK < 1 && pgPvTem > 1) pgPvCena(1 - pgPvC, r, raio, a * (cobre && a >= 0.999f ? 1 : sai));
   if (pgPvTem) pgPvCena(pgPvC, r, raio, a * k);
 }
+// A short list keeps the scene above it. The interface resolution has six sizes, and keeps it too:
+// the scene and what each size is good for are the point of that page.
+static int pgEdCurto(int op) { return nOpcoesLista(op) <= 4 || op == AJ_RESOLUCAO; }
 static int pgEdPalco(int op) {
-  return op >= 0 && nOpcoesLista(op) <= 4 && op != AJ_ICONE_APP && op != AJ_LOGO_APP && !(uxMulti(op) && uxNCategorias > 0) &&
+  return op >= 0 && pgEdCurto(op) && op != AJ_ICONE_APP && op != AJ_LOGO_APP && !(uxMulti(op) && uxNCategorias > 0) &&
          !ajPaleta(op) && op != AJ_FIL_LIMITE && op != AJ_P2P_DESTINO && op != AJ_INTERFACE_MODO && OPCOES[op].tipo != OP_NUMERO;
 }
 // O quadro da previa fica na tela quando o editor ou as acoes o usam: so muda de
@@ -1584,10 +1587,12 @@ static void pgEditorEscolha(GfxRect m, int op, int pend, float g0, float a) {
     y = m.y + triU(368);
     pgTx(TXT_VOD_28B, pgRotulo(op), x, y, PG_FG, w, 1);
     y += triU(26);
-    { const char *aj = efeitoOpcao(op);
+    { const char *aj = op == AJ_RESOLUCAO ? resDica(pend) : efeitoOpcao(op);
       int pg = pgPranchaDe(op, pend);
       if (!aj || !aj[0]) aj = pg > 0 && PG_PAGINA[pg].op == op && PG_PAGINA[pg].desc ? (pgDescServe(op, pend) ? pgTexto(PG_PAGINA[pg].desc, ajudaOpcao(op)) : beneficioProprio(op)) : ajudaOpcao(op);
-      y += txt_bloco_corta(TXT_VOD_21R, aj, PG_FG, x, y, fminf(w, 780), 29.4f, 0.88f, 2) + triU(18); }
+      { float h = txt_bloco_corta(TXT_VOD_21R, aj, PG_FG, x, y, fminf(w, 780), 29.4f, 0.88f, 2);
+        if (op == AJ_RESOLUCAO) h = fmaxf(h, 2 * 29.4f);   // its line changes with the choice: the list stays where it is
+        y += h + triU(18); } }
   } else {
     y = m.y + triU(46);
     pgTx(TXT_VOD_28B, pgRotulo(op), x, y, PG_FG, w, 1);
@@ -2098,7 +2103,7 @@ static void pgAtualizar(float dt) {
   { PvEst e = pgI.e;
     unsigned ch = pgI.pv;
     int i;
-    if (uxEditor == 1 && uxOp >= 0 && uxOp == pgEdOp && nOpcoesLista(uxOp) <= 4 && OPCOES[uxOp].tipo == OP_ESCOLHA) {
+    if (uxEditor == 1 && uxOp >= 0 && uxOp == pgEdOp && pgEdCurto(uxOp) && OPCOES[uxOp].tipo == OP_ESCOLHA) {
       pgPrevia(&e, uxOp, uxPendente, 300.0f);
       if (uxOp == AJ_VIDRO) { e.tipo = PV_A_MATERIAL; e.pg = 0; e.liga = uxPendente == 1; }
       ch = pvChaveDe(&e);

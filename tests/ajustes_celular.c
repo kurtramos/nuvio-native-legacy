@@ -87,15 +87,21 @@ static void cartaoCelular(void) {
   }
   layout_modo_definir(0); tela(1920, 1080); triIniciar(); quadros(4);
   confere(tcCartaoR().w <= 0.0f, "TV: no card, the page of always");
-  // The five sizes of the interface (resolucao.h) as the TV page draws them, for the eye.
-  { static const int V[] = { RES_AUTO, RES_720, RES_900, RES_1440, RES_4K };
-    int antes = valor[AJ_RESOLUCAO];
-    focarOpcao(AJ_RESOLUCAO); triFocar(AJ_RESOLUCAO);
-    for (int i = 0; i < (int)(sizeof V / sizeof *V); i++) {
-      valor[AJ_RESOLUCAO] = V[i]; quadros(90);
-      snprintf(nome, sizeof nome, "tv-resolucao-%d", i); png(nome);
-    }
+  // The sizes of the interface (resolucao.h): the row, then its page with the scene and a line for each size.
+  { int antes = valor[AJ_RESOLUCAO];
+    valor[AJ_RESOLUCAO] = RES_AUTO;
+    focarOpcao(AJ_RESOLUCAO); triFocar(AJ_RESOLUCAO); quadros(120); png("tv-resolucao");
     confere(focoOp == AJ_RESOLUCAO, "TV: the row of the interface resolution");
+    key(SDLK_RETURN); quadros(60);
+    confere(uxEditor == 1 && uxOp == AJ_RESOLUCAO, "TV: OK opens its page");
+    for (int i = 0; i < RES_N && uxEditor == 1; i++) {
+      snprintf(msg, sizeof msg, "TV: choice %d of the list is %d", i, RES_LISTA[i]);
+      confere(uxPendente == RES_LISTA[i], msg);
+      snprintf(nome, sizeof nome, "tv-resolucao-%d", i); png(nome);
+      if (i < RES_N - 1) { key(SDLK_DOWN); quadros(60); }
+    }
+    key(SDLK_ESCAPE); quadros(60);
+    confere(uxEditor != 1 && valor[AJ_RESOLUCAO] == RES_AUTO, "TV: Back leaves the choice as it was");
     valor[AJ_RESOLUCAO] = antes; }
 }
 int main(int argc, char **argv) {

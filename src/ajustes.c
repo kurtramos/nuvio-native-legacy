@@ -12586,7 +12586,7 @@ static const char *ajudaOpcaoTv(int op) {
         : "Prefere a faixa estéreo do mesmo idioma quando disponível, deixando diálogos mais nítidos sem alterar o som da TV.";
     case AJ_CACHE_SEEK: return "Com retomada rápida, guarda só o último título por até 3 horas. Trocar de perfil ou pouco espaço apagam o trecho.";
     case AJ_ANIM: return "Use Reduzidas para movimentos mais discretos ao navegar pela interface.";
-    case AJ_RESOLUCAO: return "Resolução controla a nitidez; efeitos controlam a velocidade. Automática nunca baixa para 720p. 1440p e 4K pesam mais e só ajudam em TVs que mostram os menus em 4K. Reinicie após mudar a resolução; o vídeo não muda.";
+    case AJ_RESOLUCAO: return "Resolução controla a nitidez; efeitos controlam a velocidade. Automática nunca baixa para 720p. Reinicie após mudar a resolução; o vídeo não muda.";
     case AJ_REMEMBER_PROFILE: return "Open the last selected profile when starting the app. Off by default, on this TV only. Protected profiles still require their PIN. You can always switch profiles from the menu.";
     case AJ_PERFIL_ATIVO: return "Perfil em uso nesta TV. Trocar de perfil é feito na tela de perfis, ao abrir o app.";
     case AJ_SYNC: return "Estado da última troca de dados com a sua conta: addons, progresso, coleções e preferências.";
@@ -12826,6 +12826,17 @@ static const char *ajudaOpcao(int op) {
 
 // Practical consequences when known; otherwise reuse the option's detail.
 // Blocked options explain the condition that prevents their effect.
+// What each size of the interface is good for: shown while choosing it.
+static const char *resDica(int v) {
+  static char b[400];
+  const char *t = v == RES_720 ? i18n("A mais leve, para TVs lentas. Textos e cartazes ficam mais suaves.")
+                : v == RES_900 ? i18n("Mais nítida que 720p e mais leve que 1080p.")
+                : v == RES_1080 ? i18n("Nítida na maioria das TVs.")
+                : v == RES_AUTO ? i18n("1080p, ou 4K quando a TV aguenta com folga.")
+                : i18n("Só ajuda em TVs que mostram os menus em 4K. Se pesar demais, volta a 1080p.");
+  snprintf(b, sizeof b, "%s %s", t, i18n("Reinicie o app depois de mudar."));
+  return b;
+}
 static const char *efeitoOpcao(int op) {
   if (inativa(op)) return NULL;
   // A RESPOSTA DE "Procurar atualização", por extenso (a linha so tem espaco

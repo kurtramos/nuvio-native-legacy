@@ -15,8 +15,12 @@ static void escrever(const char *caminho, const char *texto) {
   fclose(f);
 }
 
-static int carregar(const char *dir, const char *texto) {
-  char caminho[700];
+// `texto` as an app from 2.1 on saves it. Without its version line the file is an old one, and everything
+// that weighs on the TV goes back to Automatic once (performanceAutoMigrar).
+static int antigo;
+static int carregar(const char *dir, const char *escrito) {
+  char caminho[700], texto[300];
+  snprintf(texto, sizeof texto, "%s%s", antigo ? "" : "performanceAutoVersaoLocal 1\n", escrito);
   snprintf(caminho, sizeof caminho, "%s/ajustes.txt", dir);
   escrever(caminho, texto);
   valor[AJ_RESOLUCAO] = RES_AUTO;
@@ -71,16 +75,17 @@ int main(void) {
     if (TELA[row].op == AJ_GPU_EFEITOS) effectsRow = row;
   }
   assert(resRow >= 0 && effectsRow == resRow + 1);
-  // Legacy 720p + Automatic migrates once and persists to disk.
-  assert(carregar(dir, "resolucaoUi 3\ngpuEfeitosLocal 0\n") == RES_720);
-  assert(ajustes_gpu_efeitos() == 3);
+  // An old file goes to Automatic once, and that is on the disk; what is chosen after it stays.
+  antigo = 1;
+  assert(carregar(dir, "resolucaoUi 3\ngpuEfeitosLocal 1\n") == RES_AUTO && ajustes_gpu_efeitos() == 0);
+  antigo = 0;
   { char *m = dados_ler("efeitos720-205.txt"); assert(m); free(m); }
-  valor[AJ_GPU_EFEITOS] = 0; ajustes_dir(dir);
-  assert(ajustes_gpu_efeitos() == 3);
-  valor[AJ_GPU_EFEITOS] = 1; assert(gravar());
-  valor[AJ_GPU_EFEITOS] = 0; ajustes_dir(dir);
-  assert(ajustes_gpu_efeitos() == 1);
-  puts("ok  legacy 720p Automatic migrates once; later Full persists");
+  valor[AJ_RESOLUCAO] = RES_720; ajustes_dir(dir);
+  assert(valor[AJ_RESOLUCAO] == RES_AUTO);
+  valor[AJ_RESOLUCAO] = RES_900; valor[AJ_GPU_EFEITOS] = 1; assert(gravar());
+  valor[AJ_RESOLUCAO] = RES_AUTO; valor[AJ_GPU_EFEITOS] = 0; ajustes_dir(dir);
+  assert(valor[AJ_RESOLUCAO] == RES_900 && ajustes_gpu_efeitos() == 1);
+  puts("ok  an old file goes to Automatic once; what is chosen later stays");
   for (int p = 0; p < 4; p++) {
     char saved[80]; snprintf(saved, sizeof saved, "resolucaoUi 3\ngpuEfeitosLocal %d\n", p);
     assert(carregar(dir, saved) == RES_720 && ajustes_gpu_efeitos() == p);
@@ -99,7 +104,7 @@ int main(void) {
   puts("ok  ajustes.txt: resolucao_ui migra, resolucaoUi vence");
   dados_apagar("efeitos720-205.txt");
   assert(carregar(dir, "resolucao_ui 2\ngpuEfeitosLocal 0\n") == RES_720);
-  assert(ajustes_gpu_efeitos() == 3);
+  assert(ajustes_gpu_efeitos() == 0);   // the effects do not follow the resolution
   dados_apagar("efeitos720-205.txt");
   assert(carregar(dir, "resolucaoUi 1\ngpuEfeitosLocal 0\n") == RES_1080);
   assert(ajustes_gpu_efeitos() == 0);

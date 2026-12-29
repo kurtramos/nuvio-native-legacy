@@ -793,6 +793,7 @@ menus and posters are drawn, never the video.
   that cannot hold it goes to 1080p and `resolucao-4k-recuo.txt` remembers it ("1440"). Choosing it again tries again.
 - The help under the row says "Current: ..." when what is drawn differs from the choice (waiting for the restart, or the TV did
   not give it).
+- In the New look the page keeps its drawing with six choices (`pgEdCurto`) and has one line for each size (`resDica`).
 - Measured on the TCL (1080p panel, 2 GB): Home 57 fps at 720p and 39 at 1080p; a title page 51 and 37. 900p, 1440p and 4K were
   not measured yet. On that TV 1440p and 4K bring nothing.
 - Tests: `tests/resolucao_passos.sh`, `tests/gpunivel.sh` (fixed-sizes) and `tests/ui720_surface.py`; on GitHub also

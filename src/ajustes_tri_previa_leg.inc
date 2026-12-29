@@ -409,6 +409,18 @@ static void pvLegacy(void) {
     case AJ_SAIR_LM: lgAparelho((GfxRect){ 100, 104, 400, 224 }, 1); lgI("house", 300, 216, 76, 0.9f);
       if (v < 2) { lgCx((GfxRect){ 530, 180, 240, 72 }, 36, 0.14f); lgCapa(0, 546, 190, 52, 12); lgI(v ? "circle-help" : "volume-2", 680, 216, 40, 1); } else lgI("volume-x", 650, 216, 90, 0.6f);
       lgOpcoes(420, 372, 0); break;
+    case AJ_RESOLUCAO: {   // the five sizes from light to sharp (RES_LISTA); Automatic = 1080p
+      static const char *R[5] = { "720p", "900p", "1080p", "1440p", "4K" };
+      int sel = v == RES_AUTO ? 2 : res_lista_indice(v) - 1; float x = 28;
+      lgT(TXT_VOD_36B, pvE->val, LG_B, 420, 128, 760, 0, 1);
+      for (i = 0; i < 5; i++) {
+        float w = 96 + 24.0f * i, h = w * 0.5625f, pw = lgPilMede(R[i], NULL); GfxRect r = { x, 300 - h, w, h };
+        lgAparelho(r, 1);
+        if (i <= sel) pvImg("arrival-hero", (GfxRect){ r.x + 5, r.y + 5, w - 10, h - 10 }, 9, 1);
+        if (i == sel) lgPil(R[i], NULL, x + (w - pw) * 0.5f, 344, 1); else lgT(TXT_VOD_20M, R[i], LG_M, x + w * 0.5f, 344, 0, 0, i < sel ? 1 : 0.6f);
+        x += w + 16;
+      }
+      break; }
     // --- LegacyTube ---
     case AJ_LT_QUALIDADE: lgFoto("blade-runner-2049-hero", 0.10f); lgOpcoes(420, 230, 1); break;
     case AJ_LT_FORMATO: {
@@ -486,7 +498,7 @@ static int lgTem(int op) {
     case AJ_FONTE_ICONES: case AJ_MINI_QUALIDADE: case AJ_MINI_DECODER: case AJ_SEEK_PASSO: case AJ_SEEK_ACELERAR: case AJ_QUADROS_TAXA: case AJ_ABERTURA_ANIM: case AJ_DESCANSO_PAUSA: case AJ_DESCANSO_MUSICA:
     case AJ_LM_DESIGN: case AJ_LM_GIRO: case AJ_LM_CAPA_VIVA: case AJ_LM_ADDONS: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA: case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR: case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR:
     case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA: case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_QUALIDADE: case AJ_LM_VERSAO: case AJ_LM_CLIPE_QUAL: case AJ_LM_CLIPE_SAIR: case AJ_LM_CLIPE_WIFI: case AJ_LM_ENTRE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
-    case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: case AJ_EQ: case AJ_SAIR_LM:
+    case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: case AJ_EQ: case AJ_SAIR_LM: case AJ_RESOLUCAO:
     case AJ_LT_QUALIDADE: case AJ_LT_FORMATO: case AJ_LT_FRACO: case AJ_LT_AUTOPLAY: case AJ_LT_VELOCIDADE: case AJ_LT_LEGENDAS: case AJ_LT_AUDIO: case AJ_LT_DISLIKE: case AJ_LT_REFORCO: case AJ_SAIR_LT:
     case AJ_LT_SB_CATS: case AJ_LT_SB_PERGUNTAR: case AJ_LT_DEARROW_TIT: case AJ_LT_DEARROW_CAPA: case AJ_LT_SEM_SHORTS: case AJ_LT_SEM_VISTOS: case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: case AJ_LT_ABAS:
     case AJ_LT_PAIS: case AJ_LM_PAIS:

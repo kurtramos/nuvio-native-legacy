@@ -926,7 +926,7 @@ static void triEditorEscolha(GfxRect m) {
   const Opcao *o = &OPCOES[uxOp];
   int n = nOpcoesLista(uxOp), penIdx = ajOpcoesListaIdx(uxOp, uxPendente), i, primeiro, vis, linhasAjuda = 3;
   float y = triEditorCabecalho(m), lx = m.x + 16.0f, lw = m.w - 32.0f, passo = 60.0f, base = triEditorBase(m), yAjuda;
-  const char *ajuda = ajudaOpcao(uxOp);
+  const char *ajuda = uxOp == AJ_RESOLUCAO ? resDica(uxPendente) : ajudaOpcao(uxOp);
   vis = (int)((base - y - linhasAjuda * 28.0f - 16.0f) / passo);
   if (vis < 3) vis = 3;
   if (vis > n) vis = n;
