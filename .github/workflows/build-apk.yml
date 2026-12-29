@@ -141,7 +141,14 @@ jobs:
       # tools/tizen-art.sh converts the art from webp to png with ffmpeg on
       # Linux; tools/android/libass.sh runs autoreconf.
       - name: Install host tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg autoconf automake libtool pkg-config
+        timeout-minutes: 15
+        run: |
+          # A stuck mirror once held this step for over 20 minutes: give up on it and ask again.
+          for i in 1 2 3; do
+            sudo timeout -k 10 240 sh -c 'apt-get update -qq && apt-get install -y -qq ffmpeg autoconf automake libtool pkg-config' && exit 0
+            sudo dpkg --configure -a || true
+          done
+          exit 1
 
       # Pure C tests of the Legacy+ code (equalizer math, lyrics, feed filters, player menu, cast protocol, arena,
       # typing, texts that must not be translated, changed defaults, the wait before Play).

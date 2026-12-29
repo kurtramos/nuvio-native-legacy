@@ -1362,6 +1362,8 @@ object NvPlayer {
                 p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), manter)
                 p.setHandleAudioBecomingNoisy(manter)
+                // After the player has its own focus, or gave it back.
+                if (manter) FocoSom.soltar(activity) else FocoSom.som(activity, p.isPlaying, p.volume, false)
             } catch (e: Exception) { Log.w(TAG, "foco de audio ($manter): $e") }
         }
     }
@@ -1372,6 +1374,7 @@ object NvPlayer {
             Log.i(TAG, "pausarPeloSistema: so audio, o som segue com o app fechado")
             return
         }
+        FocoSom.soltar(activity)
         cancelarPreparo(0)
         // Cancel queued opens but retain callbacks of the current paused session.
         val aindaAtual = pedidoAtivo == pedidos.get()
@@ -3333,6 +3336,7 @@ object NvPlayer {
 
         override fun onVolumeChanged(volume: Float) {
             relatarAudio(minha, "volume=$volume")
+            if (atual(minha)) player?.let { FocoSom.som(activity, it.isPlaying, volume, manterNoFundo) }
         }
 
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
@@ -3343,6 +3347,7 @@ object NvPlayer {
             if (!atual(minha)) return
             val p = player ?: return
             miniaturaTocando = isPlaying
+            if (isPlaying) FocoSom.som(activity, true, p.volume, manterNoFundo)
             if (isPlaying) { miniaturaTocou = true; if (pronto) ev(EV_TOCANDO) }
             // Parar de tocar por buffer nao e pausa (o evento 7 ja disse).
             else if (!p.playWhenReady && !segurandoTaxa && p.playbackState != Player.STATE_ENDED) ev(EV_PAUSADO)
