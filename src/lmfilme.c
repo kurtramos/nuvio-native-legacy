@@ -3,18 +3,25 @@
 #include "dados.h"
 #include "gfx.h"
 #include "js.h"
+#include "lmaddon_core.h"
+#include "androidcache.h"
 #include "lmclipe.h"
 #include "lmmove.h"
 #include "lmstudio_lib.h"
 #include "lmusica.h"
 #include "lmvisual.h"
 #include "perfis.h"
+#include "perfiltv.h"
+#include "rede.h"
 #include <SDL2/SDL.h>
+#include <dirent.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
+#include <utime.h>
 #ifdef NV_ANDROID
 #include <jni.h>
 #endif
@@ -179,12 +186,15 @@ void lmfilme_peca_escolher(const char *id, long ini) {
 }
 
 // --- looking for the film of a song ------------------------------------------------------------------
-typedef struct { LtItem it; int pecaTambem, ger, soPecas; } Pedido;
+typedef struct { LtItem it; int pecaTambem, ger, soPecas, animada; } Pedido;
 static LmfFonte fonte;          // of `fonteDe`
 static char fonteDe[64];
 static int fonteEst, gerF;      // 0 not asked, 2 being asked, 1 known
 static void esquecerFonte(void) { pthread_mutex_lock(&trava); fonteDe[0] = 0; fonteEst = 0; gerF++; pthread_mutex_unlock(&trava); }
 
+#include "lmfilme_animada.inc"
+
+void lmfilme_rever(void) { esquecerFonte(); }
 static int acharPecas(const LtItem *it, LmfPecas *o) {   // a thread that may wait
   LmkPar par;
   char *j, k[12];
@@ -224,6 +234,7 @@ static void *fio(void *a) {
       free(r);
     }
   }
+  if (!f.tipo && !p->soPecas && p->animada) acharAnimada(&p->it, p->ger, &f);
   if (!f.tipo && p->pecaTambem) {
     LmfPecas *q = malloc(sizeof *q);
     int e = q ? acharPecas(&p->it, q) : -2;
@@ -235,16 +246,16 @@ static void *fio(void *a) {
   }
   pthread_mutex_lock(&trava);
   if (!p->soPecas && p->ger == gerF && !strcmp(fonteDe, p->it.id)) { fonte = f; fonteEst = 1; }
-  if (pecasEst == 2 && !p->soPecas && !strcmp(pecasDe, p->it.id)) pecasEst = 0;   // the folder had a film: nobody asked about the official one
+  if (pecasEst == 2 && !p->soPecas && !strcmp(pecasDe, p->it.id)) pecasEst = 0;   // there was another film: nobody asked about the official one
   pthread_mutex_unlock(&trava);
   free(p);
   return NULL;
 }
-static int lancar(const LtItem *it, int pecaTambem, int ger, int soPecas) {
+static int lancar(const LtItem *it, int pecaTambem, int ger, int soPecas, int animada) {
   Pedido *p = malloc(sizeof *p);
   pthread_t t;
   if (!p) return 0;
-  *p = (Pedido){ *it, pecaTambem, ger, soPecas };
+  *p = (Pedido){ *it, pecaTambem, ger, soPecas, animada };
   if (pthread_create(&t, NULL, fio, p)) { free(p); return 0; }
   pthread_detach(t);
   return 1;
@@ -274,7 +285,7 @@ int lmfilme_pecas(const LtItem *it, LmfPecas *p) {
   e = pecasEst;
   if (e == 1) *p = pecas;
   pthread_mutex_unlock(&trava);
-  if (pedir && !lancar(it, 1, 0, 1)) { pthread_mutex_lock(&trava); pecasEst = -2; pecasEm = SDL_GetTicks(); pthread_mutex_unlock(&trava); }
+  if (pedir && !lancar(it, 1, 0, 1, 0)) { pthread_mutex_lock(&trava); pecasEst = -2; pecasEm = SDL_GetTicks(); pthread_mutex_unlock(&trava); }
   return e == 2 ? 0 : e;
 }
 
@@ -308,17 +319,17 @@ static int querido(LmfFonte *f) {
   const LmVisual *v = lmvisual();
   LtItem it;
   int pedir = 0, r = 0, g = 0;
-  if (v->capaViva == LMM_PARADA || (!v->capaFilme && !v->capaPeca) || !lmus_atual(&it) || !it.id[0]) return 0;
+  if (v->capaViva == LMM_PARADA || (!v->capaFilme && !v->capaPeca && !v->capaAnimada) || !lmus_atual(&it) || !it.id[0]) return 0;
   if (lmus_versao() == LMK_CLIPE && (lmus_estado() == LM_TOCANDO || lmus_estado() == LM_PAUSADO)) return 0;   // the official video itself is on: one decoder is enough
   if (v->capaFilme && lmfilme_da_musica(&it, f)) return f->tipo;
-  if (!v->capaPeca && strncmp(it.id, "loc:", 4)) return 0;
+  if (!v->capaPeca && !v->capaAnimada && strncmp(it.id, "loc:", 4)) return 0;
   if (lmus_estado() == LM_RESOLVENDO) return 0;   // the song first
   pthread_mutex_lock(&trava);
   if (strcmp(fonteDe, it.id)) { snprintf(fonteDe, sizeof fonteDe, "%s", it.id); fonteEst = 2; g = ++gerF; pedir = 1;
     if (v->capaPeca) { snprintf(pecasDe, sizeof pecasDe, "%s", it.id); pecasEst = 2; } }
-  else if (fonteEst == 1 && fonte.tipo && (fonte.tipo == LMF_PASTA ? v->capaFilme : v->capaPeca)) { *f = fonte; r = fonte.tipo; }
+  else if (fonteEst == 1 && fonte.tipo && (fonte.tipo == LMF_PASTA ? v->capaFilme : fonte.tipo == LMF_ANIMADA ? v->capaAnimada : v->capaPeca)) { *f = fonte; r = fonte.tipo; }
   pthread_mutex_unlock(&trava);
-  if (pedir) lancar(&it, v->capaPeca, g, 0);
+  if (pedir) lancar(&it, v->capaPeca, g, 0, v->capaAnimada);
   return r;
 }
 
@@ -357,7 +368,7 @@ int lmfilme_passo(unsigned agora, int toca, int provaQuer, LmfQuadro *q) {
     if (f.tipo == LMF_PECA) { q->corte[0] = q->corte[1] = 0.0f; q->corte[2] = q->corte[3] = 1.0f; q->asp = asp; }
     else { lmf_quadrado(asp, f.cx, f.cy, q->corte); q->asp = 1.0f; } }
   q->volta = 1.0f;
-  if (voltaV) { if (agora - voltaEm < 700u) q->volta = 0.14f; else voltaV = 0; }
+  if (voltaV && f.tipo != LMF_ANIMADA) { if (agora - voltaEm < 700u) q->volta = 0.14f; else voltaV = 0; }
   if (quer == 1) mostrando = f.tipo;
   return quer;
 }

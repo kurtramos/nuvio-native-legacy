@@ -2,23 +2,26 @@
 //
 //   1. the person's own: sent from the phone (kept for that cover, in this app only), or
 //      cover.mp4 / cover.webm / cover.gif in the folder of a song of this device;
-//   2. a piece of the official video, silent, when the person turned that on;
-//   3. none: lmmove.c moves the cover itself.
+//   2. the animated cover that the record company made for the album, when there is one;
+//   3. a piece of the official video, silent, when the person turned that on;
+//   4. none: lmmove.c moves the cover itself.
 //
 // The films of the person are never sent anywhere, and neither are their names (LegaSync does not
-// know this file). Of an official video only where the chosen piece starts is kept.
+// know this file). Of an official video only where the chosen piece starts is kept. To look for an
+// animated cover the title and the artist go to Apple's public music pages; nothing about the person.
 #ifndef NV_LMFILME_H
 #define NV_LMFILME_H
 #include <stddef.h>
 #include "legacytube.h"
 
-enum { LMF_NENHUM = 0, LMF_MEU, LMF_PASTA, LMF_PECA };
+enum { LMF_NENHUM = 0, LMF_MEU, LMF_PASTA, LMF_PECA, LMF_ANIMADA };
 #define LMF_MAX_MS 15000
+#define LMF_ANIM_URL 400
 typedef struct { unsigned tex; float asp, corte[4], volta, m[16]; } LmfQuadro;
 typedef struct {
   int tipo;                 // LMF_*
   char uri[1600], ua[200];  // where it is; a link of YouTube lasts some hours
-  long ini, dur;            // the part that plays, ms
+  long ini, dur;            // the part that plays, ms; dur 0 = all of it
   float cx, cy;             // which square of a frame that is not square: 0..1
 } LmfFonte;
 // What the page of the official video shows.
@@ -34,6 +37,7 @@ int  lmfilme_agora(void);                          // LMF_*: what the cover of t
 void lmfilme_provar(const LmfFonte *f);            // NULL = stop trying
 int  lmfilme_da_musica(const LtItem *it, LmfFonte *f);   // the person's own for this cover (LMF_MEU or LMF_PASTA)
 int  lmfilme_pecas(const LtItem *it, LmfPecas *p); // 1 ready, 0 looking, -1 there is no official video, -2 no answer
+void lmfilme_rever(void);                          // a choice changed: look for the film of the song again
 void lmfilme_peca_escolher(const char *id, long ini);
 // The file being received: a path to write to; then kept for the cover of `it`. 1 = kept.
 const char *lmfilme_chegada(void);
@@ -50,4 +54,8 @@ typedef struct { char chave[20]; long ini, dur; float cx, cy; } LmfGuardado;
 int  lmf_ler(const char *t, LmfGuardado *g, int max);
 int  lmf_escrever(const LmfGuardado *g, int n, char *t, size_t max);
 void lmf_quadrado(float asp, float cx, float cy, float *c);            // the square of a frame
+int  lmf_anim_links(const char *t, char (*d)[LMF_ANIM_URL], int max);
+int  lmf_anim_variante(const char *m3u8, int teto, long taxa, char *url, size_t n);
+int  lmf_anim_arquivo(const char *m3u8, const char *base, char *url, size_t n);
+int  lmf_anim_ler(const char *t, const char *ch, long hoje, char *arq, size_t n);
 #endif

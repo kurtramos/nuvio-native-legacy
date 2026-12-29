@@ -73,7 +73,7 @@ enum { // o que recebe foco e toque
   F_ADD = 90, F_NAO, F_QUAL,
   N_ADDON = 200, N_SRV, N_USB, Q_MELHOR = 210, Q_DENOVO, Q_LINHA = 220,   // + indice
   S_URL = 250, S_USER, S_SENHA, S_NOME, S_LIGAR, S_NAO, U_PERM = 260, U_PASTA, U_LER, V_FIM = 270, V_ORDEM, G_OPC = 280,
-  C_F0 = 300, C_M0 = 304, C_MEUS = 310, C_PECA, C_BATE, C_ABREV, C_ABREP, C_FAIXA = 320, C_QUADRO, V_QR = 325, V_GALERIA, V_USAR, V_TIRAR,
+  C_F0 = 300, C_M0 = 304, C_MEUS = 310, C_PECA, C_BATE, C_ANIM, C_ABREV, C_ABREP, C_FAIXA = 320, C_QUADRO, V_QR = 325, V_GALERIA, V_USAR, V_TIRAR,
   P_0 = 330, P_USAR = 335, P_NAO,
   R_FICA = 100, R_REMOVE,
   E_OPC = 120 };                                      // + indice

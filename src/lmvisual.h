@@ -28,6 +28,7 @@ typedef struct {
   int capaModo;     // LMM_DERIVA..LMM_POEIRA
   int capaFilme;    // 1 = my own videos first
   int capaPeca;     // 1 = a piece of the official video
+  int capaAnimada;  // 1 = the animated cover of the album, when there is one
   int capaBatida;   // 1 = moves with the bass
 } LmVisual;
 

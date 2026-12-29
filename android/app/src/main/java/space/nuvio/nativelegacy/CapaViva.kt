@@ -142,7 +142,8 @@ object CapaViva {
     private fun abrir(ctx: Context, o: JSONObject) {
         val uri = uriDe(o.getString("uri"))
         val ini = o.optLong("ini").coerceAtLeast(0)
-        val fim = ini + o.optLong("dur", 8000).coerceIn(1000, 15000)
+        val dur = o.optLong("dur", 8000)
+        val fim = if (dur <= 0) C.TIME_END_OF_SOURCE else ini + dur.coerceIn(1000, 15000)   // 0 = all of it
         val ua = o.optString("ua")
         val rede = uri.scheme == "https" || uri.scheme == "http"
         val minha = ++ger
@@ -191,7 +192,7 @@ object CapaViva {
             }
         })
         p.setVideoSurface(s)
-        p.setMediaItem(MediaItem.Builder().setUri(uri).setClippingConfiguration(
+        p.setMediaItem(if (fim == C.TIME_END_OF_SOURCE) MediaItem.fromUri(uri) else MediaItem.Builder().setUri(uri).setClippingConfiguration(
             MediaItem.ClippingConfiguration.Builder().setStartPositionMs(ini).setEndPositionMs(fim).build()).build())
         p.playWhenReady = !pausa && !fora
         p.prepare()

@@ -112,6 +112,7 @@ static float corpoMove(float x, float y, float w) {
   }
   y += q + 11.0f * U + altE(en) + (c ? 0.0f : altE(ep)) + vao(c ? 12 : 14);
   y += linhaLiga(C_MEUS, C_ABREV, x, y, w, "aj_film", i18n("Meus vídeos primeiro"), i18n("Um vídeo curto ou GIF junto das músicas, ou do celular"), v->capaFilme, 0);
+  y += linhaLiga(C_ANIM, 0, x, y, w, "aj_sparkles", i18n("Capa animada do álbum"), i18n("Automática, quando o álbum tem uma"), v->capaAnimada, 0);
   y += linhaLiga(C_PECA, C_ABREP, x, y, w, "aj_clapperboard", i18n("Trecho do clipe oficial"), i18n("Quando existe. Usa mais internet"), v->capaPeca, 0);
   y += linhaLiga(C_BATE, 0, x, y, w, "aj_activity", i18n("Mover com a batida"), i18n("Um empurrãozinho em cada grave, se a música tiver"), v->capaBatida, 1);
   return y - y0;
@@ -440,7 +441,8 @@ static int capaAtivar(int id) {
   if (id >= P_0 && id < P_0 + 3) { if (capF.ini == capPe.ini[id - P_0]) focar(P_USAR, 0); else { capParte(capPe.ini[id - P_0]); capMexeu = 0; } return 1; }
   switch (id) {
     case C_MEUS: v.capaFilme = !v.capaFilme; lmvisual_por(&v); return 1;
-    case C_PECA: v.capaPeca = !v.capaPeca; lmvisual_por(&v); return 1;
+    case C_ANIM: v.capaAnimada = !v.capaAnimada; lmvisual_por(&v); lmfilme_rever(); return 1;
+    case C_PECA: v.capaPeca = !v.capaPeca; lmvisual_por(&v); lmfilme_rever(); return 1;
     case C_BATE: v.capaBatida = !v.capaBatida; lmvisual_por(&v); return 1;
     case C_ABREV: irMeuVideo(); return 1;
     case C_ABREP: irPeca(); return 1;

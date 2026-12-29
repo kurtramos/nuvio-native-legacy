@@ -30,13 +30,13 @@ static const struct { const char *k; size_t em; int min, max; } CAMPO[] = {
   { "vel", offsetof(LmVisual, vel), 0, LMV_VELS - 1 },
   { "capaviva", offsetof(LmVisual, capaViva), 0, 2 }, { "capamodo", offsetof(LmVisual, capaModo), 0, 3 },
   { "capafilme", offsetof(LmVisual, capaFilme), 0, 1 }, { "capapeca", offsetof(LmVisual, capaPeca), 0, 1 },
-  { "capabatida", offsetof(LmVisual, capaBatida), 0, 1 },
+  { "capabatida", offsetof(LmVisual, capaBatida), 0, 1 }, { "capaanimada", offsetof(LmVisual, capaAnimada), 0, 1 },
 };
 #define N_CAMPO (sizeof CAMPO / sizeof *CAMPO)
 static int *campo(LmVisual *v, size_t i) { return (int *)((char *)v + CAMPO[i].em); }
 
 void lmvisual_padrao(LmVisual *v) {
-  *v = (LmVisual){ .extra = -1, .corDaCapa = -1, .letra = 3, .numeros = 1, .etiqueta = 1, .marcas = 1, .volume = 1, .botaoGirar = 1, .vel = LMV_VEL_NORMAL, .capaViva = 1, .capaFilme = 1 };
+  *v = (LmVisual){ .extra = -1, .corDaCapa = -1, .letra = 3, .numeros = 1, .etiqueta = 1, .marcas = 1, .volume = 1, .botaoGirar = 1, .vel = LMV_VEL_NORMAL, .capaViva = 1, .capaFilme = 1, .capaAnimada = 1 };
 }
 static int soV3(int e) { return e == LMV_FIGURA || e == LMV_FOTO || e == LMV_CAIXA || e == LMV_TELE; }   // styles V1 and V2 do not have
 void lmvisual_ler(const char *t, LmVisual *v) {

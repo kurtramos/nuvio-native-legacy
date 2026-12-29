@@ -40,11 +40,11 @@ int main(void) {
   CHECA(lmvisual_vel_de(LMV_VEL_NORMAL, 1.7f) == 1.7f);
   for (int i = 0; i < 3; i++) if (i != LMV_VEL_NORMAL) { float rpm = lmvisual_vel_de(LMV_VEL_LP, 1.7f) * 60.0f / 6.2831853f; CHECA(rpm > 33.2f && rpm < 33.5f); }
   // The moving cover: gentle as it comes, no internet video and no beat until asked for; nonsense is the usual value.
-  lmvisual_padrao(&v); CHECA(v.capaViva == 1 && v.capaModo == 0 && v.capaFilme == 1 && v.capaPeca == 0 && v.capaBatida == 0);
-  v.capaViva = 2; v.capaModo = 3; v.capaFilme = 0; v.capaPeca = 1; v.capaBatida = 1;
+  lmvisual_padrao(&v); CHECA(v.capaViva == 1 && v.capaModo == 0 && v.capaFilme == 1 && v.capaPeca == 0 && v.capaBatida == 0 && v.capaAnimada == 1);
+  v.capaViva = 2; v.capaModo = 3; v.capaFilme = 0; v.capaPeca = 1; v.capaBatida = 1; v.capaAnimada = 0;
   CHECA(lmvisual_escrever(&v, t, sizeof t)); lmvisual_ler(t, &w); CHECA(!memcmp(&v, &w, sizeof v));
   lmvisual_ler("capaviva 7\ncapamodo -1\ncapapeca x", &w); CHECA(w.capaViva == 1 && w.capaModo == 0 && w.capaPeca == 0);
-  lmvisual_ler("letra 1", &w); CHECA(w.capaViva == 1 && w.letra == 1);   // a file from before
+  lmvisual_ler("letra 1", &w); CHECA(w.capaViva == 1 && w.letra == 1 && w.capaAnimada == 1);   // a file from before
   puts("lmvisual: ok");
   return 0;
 }
