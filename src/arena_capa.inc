@@ -30,7 +30,8 @@ static void cpMedir(void) {   // the first screen: ES.q = the two sheets
     ES.q = (GfxRect){ 0, 0, acW, ES.dobra - cpBarra };
   } else {
     cpUmaLinha = 0; cpBarra = 0.0f;
-    ES.q = (GfxRect){ 0, ES.topo, acW, fmaxf(AP(400.0f), fminf(acW * 1.42f, acH - ES.topo - AP(158.0f))) };
+    float livre = acH - ES.topo;   // a short screen (tablet, small phone): the sheets shrink until the first button shows
+    ES.q = (GfxRect){ 0, ES.topo, acW, fmaxf(AP(298.0f), fminf(acW * 1.42f, fmaxf(livre - AP(158.0f), fminf(AP(400.0f), livre - AP(97.0f))))) };
   }
   ES.img = ES.q; ES.meioAbaixo = 1; ES.grande = 1;
 }

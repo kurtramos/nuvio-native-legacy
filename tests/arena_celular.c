@@ -132,8 +132,12 @@ static void tiros(void) {   // an invented game with 60 shots
 }
 static int cobre(void) {   // the court has light in the middle of the screen: the picture arrived
   unsigned char a[4]; int n = 0;
-  for (int i = 0; i < 40; i++) { glReadPixels(telaW / 5 + i * telaW * 3 / 200, telaH / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, a); n += a[0] + a[1] + a[2] > 90; }
-  return n >= 20;
+  for (int p = 50; p <= 62; p += 3) {   // the court sits a little lower on a squarer screen
+    n = 0;
+    for (int i = 0; i < 40; i++) { glReadPixels(telaW / 5 + i * telaW * 3 / 200, telaH - 1 - telaH * p / 100, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, a); n += a[0] + a[1] + a[2] > 90; }
+    if (n >= 20) return 1;
+  }
+  return 0;
 }
 static void estadio(void) {
   static const struct { const char *n; int w, h, toque; } T[] = {
