@@ -797,6 +797,8 @@ menus and posters are drawn, never the video.
   not give it).
 - In the New look the page keeps its drawing with six choices (`pgEdCurto`), shows all six sizes at once and has a hint for
   each size (`resDica`). Phones and car screens show the same hint, under the list or under the preview.
+- Phones and car screens: while an editor takes the whole Settings page, the page behind it fades out (`gp` in `triDesenhar`), so
+  nothing is read through the glass.
 - Measured on the TCL (1080p panel, 2 GB): Home 57 fps at 720p and 39 at 1080p; a title page 51 and 37. 900p, 1440p and 4K were
   not measured yet. On that TV 1440p and 4K bring nothing.
 - Tests: `tests/resolucao_passos.sh`, `tests/gpunivel.sh` (fixed-sizes) and `tests/ui720_surface.py`; on GitHub also

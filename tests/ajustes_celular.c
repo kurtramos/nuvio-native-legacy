@@ -42,6 +42,16 @@ static void tela(int w, int h) {
   layout_tela_definir(w, h);   // first: gfx_tamanho_alvo reads NV_TELA_W/H for its projection
   glViewport(0, 0, w, h); gfx_tamanho_alvo(w, h); ponteiro_teste_janela(w, h);
 }
+// The biggest difference of light inside a part of the picture (fractions, from the top): text shows as a big one.
+static int contraste(float x0, float y0, float x1, float y1) {
+  int x = (int)(x0 * telaW), w = (int)((x1 - x0) * telaW), h = (int)((y1 - y0) * telaH), y = telaH - (int)(y1 * telaH), lo = 255, hi = 0;
+  unsigned char *px = malloc((size_t)w * h * 4);
+  assert(px);
+  glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+  for (int i = 0; i < w * h; i++) { int l = (px[i * 4] + 2 * px[i * 4 + 1] + px[i * 4 + 2]) / 4; if (l < lo) lo = l; if (l > hi) hi = l; }
+  free(px);
+  return hi - lo;
+}
 static void clique(float x, float y) {   // layout units -> pixels of the screen
   x *= telaW / nv_layout_w; y *= telaH / nv_layout_tela_h;
   SDL_Event e; SDL_zero(e);
@@ -127,6 +137,11 @@ static void cartaoCelular(void) {
         snprintf(msg, sizeof msg, "%s: four steps down is 1440p", P[p].n);
         confere(uxPendente == RES_1440, msg);
         snprintf(nome, sizeof nome, "tv-resolucao-%s", P[p].n); png(nome);
+        if (!strcmp(P[p].n, "telefone")) {   // below the hint the editor is empty: the page behind must not be read there
+          int c = contraste(0.06f, 0.65f, 0.94f, 0.88f);
+          snprintf(msg, sizeof msg, "%s: nothing shows through the editor (%d)", P[p].n, c);
+          confere(c < 40, msg);
+        }
         key(SDLK_ESCAPE); quadros(30);
       }
       valor[AJ_LAYOUT_AJUSTES] = layoutAntes; layout_modo_definir(0); tela(1920, 1080); triIniciar(); quadros(4); }

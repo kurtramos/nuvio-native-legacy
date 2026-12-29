@@ -1197,7 +1197,7 @@ static void triDesenhar(void) {
   int noInsp = pgAcoesNoInsp();   // as acoes no inspetor nao escurecem a tela
   int modal = ajModalAberto() && !noInsp;
   float fundoOp = noInsp ? 1.0f : ajModalFundoOpacidade(modal);
-  float g0;
+  float g0, gp;
   ponteiro_camada();
 #ifdef NV_TOUCH_UI
   ajPontInline = 0;
@@ -1208,6 +1208,10 @@ static void triDesenhar(void) {
   if (fundoOp < 1.0f) gfx_opacidade_grupo *= fundoOp;
   g0 = gfx_opacidade_grupo;
   if (!triBladeLayout()) triCabecalho();
+  // Phones and car screens: an editor takes the whole page and its glass is see-through, so the page behind
+  // leaves as the editor comes in, else its texts are read through the editor's. The wallpaper stays.
+  gp = !triBladeLayout() && ajTelaCheia() && uxOp >= 0 && aj2EditorPainel() ? g0 * (1.0f - anim_suave(triEditorF)) : g0;
+  gfx_opacidade_grupo = gp;
   if (!triBladeLayout() && (!ajRetrato() || (focoIndice && !triUtil))) triIlhaSecoes();
   ajPontLista = !modal && !uxEditor && !triUtil && paginaA > 0.997f;
   ajPontUtil = !modal && !uxEditor && triUtil && triUtilA > 0.997f && ajPenParentEditor < 0 && !ajPenPinAsk;
@@ -1244,7 +1248,7 @@ static void triDesenhar(void) {
     return;
   }
   // ILHA 2 (uma rota utilitaria entra em 220 ms: fade e deslize curto)
-  if (triUtil) { float k = anim_suave(triUtilA); gfx_opacidade_grupo = g0 * k; gfx_transformar(triIlha2R().x, triIlha2R().y, 1.0f, 0.0f, 18.0f * (1.0f - k)); }
+  if (triUtil) { float k = anim_suave(triUtilA); gfx_opacidade_grupo = gp * k; gfx_transformar(triIlha2R().x, triIlha2R().y, 1.0f, 0.0f, 18.0f * (1.0f - k)); }
   if (triUtil == TRI_U_DIF) { ajIlha(triIlha2R(), 28.0f, 1, 0); triListaCabecalho(triIlha2R(), "Diferentes do padrão", uxNDifs ? "" : "Tudo está no padrão", 1); aj2DesenharDiferencas();
     { static const char *const rot[] = { "Restaurar tudo", "Desfazer" }; static const char *const ic[] = { "aj_rotate-ccw", "aj_corner-up-left" };
       triPilulas(triIlha2R(), rot, ic, 1 + (rvUndoN > 0), triAcao, 1); } }
@@ -1256,7 +1260,8 @@ static void triDesenhar(void) {
     else triParentalDesenhar();
   }
   else if (!ajRetrato() || !focoIndice) { tcDesenhar(); triLista(); }
-  if (triUtil) { gfx_sem_transformar(); gfx_opacidade_grupo = g0; }
+  if (triUtil) gfx_sem_transformar();
+  gfx_opacidade_grupo = g0;
   // ILHA 3: o editor cobre o inspetor; a escolha parental tambem.
   ajPontEditor = aj2EditorPainel() && !(uxRestaurar || uxAvisoRisco) && !riscoFolha && !frAberta;
   if (triTemInsp()) {
