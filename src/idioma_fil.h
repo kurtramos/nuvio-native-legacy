@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Susunod na ipe-play"),
   T("Toca enquanto confere a fonte", "Play while checking the source"),
   T("Toca no LegacyTube", "Nagpe-play sa LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Pine-play ang trailer sa 4K kapag mayroon ang pamagat. Kung wala, pine-play ang pinakamagandang mayroon, hanggang 1080p."),
   T("Toca sem parar", "Nagpe-play nang walang hinto"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Nagpe-play ng mga torrent na walang link sa pamamagitan ng Stremio server sa network mo. Walang dina-download ang TV at hindi kailanman pinipili ng awtomatikong pagpili ang P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Nagpe-play ng mga torrent na walang link. Kung walang server sa network mo, ang device mismo ang nagda-download at nagshe-share habang nagpe-play, may limit sa disk, at binubura ang lahat kapag sumara ang player. Hindi kailanman pinipili ng Automatic ang P2P."),

@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "接下来播放"),
   T("Toca enquanto confere a fonte", "边玩边检查来源"),
   T("Toca no LegacyTube", "在 LegacyTube 播放"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "影片有 4K 预告片时以 4K 播放。没有时播放现有的最佳版本，最高 1080p。"),
   T("Toca sem parar", "不间断播放"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "通过你网络中的 Stremio 服务器播放没有链接的种子。电视不下载任何内容，自动选择也从不选择 P2P。"),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "播放没有链接的种子。网络中没有服务器时，设备会在播放时自行下载并分享，有磁盘上限，关闭播放器时全部删除。自动选择从不选 P2P。"),

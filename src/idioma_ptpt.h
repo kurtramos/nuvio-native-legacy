@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Reproduz a seguir"),
   T("Toca enquanto confere a fonte", "Toca enquanto confere a fonte"),
   T("Toca no LegacyTube", "Reproduz no LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Reproduz o trailer em 4K quando o título tem um. Se não, reproduz o melhor que houver, até 1080p."),
   T("Toca sem parar", "Reproduz sem parar"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Toca torrents sem link através de um servidor do Stremio na sua rede. A TV não transfere nada e o automático nunca escolhe P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Reproduz torrents sem link. Sem servidor na rede, o próprio aparelho descarrega e partilha enquanto reproduz, com limite de disco, e apaga tudo ao fechar o leitor. O automático nunca escolhe P2P."),

@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Urmează"),
   T("Toca enquanto confere a fonte", "Redați în timp ce verificați sursa"),
   T("Toca no LegacyTube", "Redă în LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Redă trailerul în 4K când titlul are unul. Dacă nu, îl redă pe cel mai bun disponibil, până la 1080p."),
   T("Toca sem parar", "Rulează fără opriri"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Redă torrente fără link printr-un server Stremio din rețeaua ta. Televizorul nu descarcă nimic, iar alegerea automată nu alege niciodată P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Redă torrente fără link. Fără server în rețea, dispozitivul descarcă și partajează cât timp redă, cu o limită de spațiu, și șterge totul la închiderea playerului. Modul automat nu alege niciodată P2P."),

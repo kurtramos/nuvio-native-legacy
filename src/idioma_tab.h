@@ -14771,6 +14771,7 @@
   { "Toca em seguida", "Plays next" },
   { "Toca enquanto confere a fonte", "Play while checking the source" },
   { "Toca no LegacyTube", "Plays in LegacyTube" },
+  { "Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Plays the trailer in 4K when the title has one. If not, it plays the best one there is, up to 1080p." },
   { "Toca sem parar", "Plays without stopping" },
   { "Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Plays torrents without a link through a Stremio server on your network. The TV downloads nothing and the automatic choice never picks P2P." },
   { "Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Plays torrents without a link. With no server on your network, the device itself downloads and shares while it plays, with a disk limit, and deletes everything when the player closes. Automatic never picks P2P." },

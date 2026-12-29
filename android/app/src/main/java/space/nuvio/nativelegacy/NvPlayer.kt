@@ -2042,17 +2042,17 @@ object NvPlayer {
         val totalMem = am?.let { a -> android.app.ActivityManager.MemoryInfo().also { a.getMemoryInfo(it) }.totalMem } ?: 0L
         val poucaRam = (am != null && (am.isLowRamDevice || am.memoryClass <= 128 ||
                         (totalMem in 1L..(3L shl 30)))).also { poucaRamAparelho = it }
-        val tetoBuffer = if (poucaRam) (heap / 8).coerceIn(24L shl 20, 48L shl 20).toInt()
+        val tetoBuffer = if (poucaRam) TetoBuffer.base(heap).toInt()
                          else (heap / 4).coerceIn(32L shl 20, 96L shl 20).toInt()
         // preset = MiB from Settings (0 Auto). ExoPlayer holds it in the Java heap: never past heap/3.
         // Auto with a high declared bitrate: 48 MB is ~7 s of a 52.8 Mbps remux
         // (TCL rebuffered every 12-30 s). Aim at 30 s of it, never past heap/5
         // and 80 MB on low RAM (the 575 MB PSS kill), heap/3 and 192 MB otherwise.
         val porBitrate = kbps.toLong() * 1000 / 8 * 30
-        val tetoAlto = if (poucaRam) minOf(heap / 5, 80L shl 20) else minOf(heap / 3, 192L shl 20)
+        val tetoAlto = if (poucaRam) TetoBuffer.alto(heap) else minOf(heap / 3, 192L shl 20)
         val autoBytes = porBitrate.coerceAtMost(tetoAlto).coerceAtLeast(tetoBuffer.toLong()).toInt()
         val (minMs, maxMs, bytes) = if (preset > 0)
-            Triple(50_000, 150_000, minOf(preset.toLong() shl 20, heap / 3).toInt())
+            Triple(50_000, 150_000, minOf(preset.toLong() shl 20, if (poucaRam) TetoBuffer.pedido(heap) else heap / 3).toInt())
         else Triple(50_000, 50_000, autoBytes)
         val r = RecursosPlayer(CargaPlayer(minMs, maxMs, bytes, preparando), maxMs,
             if (preparando) idiomaAudio else "", nativeStereoDownmix())

@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Přehraje se další"),
   T("Toca enquanto confere a fonte", "Přehrajte při kontrole zdroje"),
   T("Toca no LegacyTube", "Přehrává v LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Přehraje trailer ve 4K, pokud ho titul má. Jinak přehraje nejlepší dostupný, až do 1080p."),
   T("Toca sem parar", "Hraje bez přerušení"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Přehrává torrenty bez odkazu přes server Stremio ve tvé síti. Televize nic nestahuje a automatický výběr nikdy nezvolí P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Přehrává torrenty bez odkazu. Bez serveru v síti stahuje a sdílí samo zařízení během přehrávání, s limitem úložiště, a po zavření přehrávače vše smaže. Automatika nikdy nevybere P2P."),

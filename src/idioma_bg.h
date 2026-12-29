@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Следва"),
   T("Toca enquanto confere a fonte", "Играйте, докато проверявате източника"),
   T("Toca no LegacyTube", "Възпроизвежда се в LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Пуска трейлъра в 4K, когато заглавието има такъв. Ако няма, пуска най-добрия наличен, до 1080p."),
   T("Toca sem parar", "Пуска без прекъсване"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Пуска торенти без връзка чрез Stremio сървър във вашата мрежа. Телевизорът не тегли нищо, а автоматичният избор никога не избира P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Пуска торенти без връзка. Без сървър в мрежата устройството само изтегля и споделя, докато пуска, с лимит на диска, и изтрива всичко при затваряне на плейъра. Автоматичният избор никога не избира P2P."),

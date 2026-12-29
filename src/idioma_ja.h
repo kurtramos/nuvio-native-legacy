@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "次に再生"),
   T("Toca enquanto confere a fonte", "ソースを確認しながらプレイする"),
   T("Toca no LegacyTube", "LegacyTubeで再生"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "作品に4Kの予告編があれば4Kで再生します。ない場合は、1080pまでで最も良いものを再生します。"),
   T("Toca sem parar", "途切れず再生"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "ネットワーク内の Stremio サーバーを通して、リンクのないトレントを再生します。テレビは何もダウンロードせず、自動選択が P2P を選ぶことはありません。"),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "リンクのないトレントを再生します。ネットワークにサーバーがない場合は、デバイス自身が再生中にダウンロードと共有を行い、容量の上限を守り、プレーヤーを閉じるとすべて削除します。自動選択は P2P を選びません。"),

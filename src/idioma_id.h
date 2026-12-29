@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Diputar berikutnya"),
   T("Toca enquanto confere a fonte", "Mainkan sambil memeriksa sumbernya"),
   T("Toca no LegacyTube", "Diputar di LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Memutar trailer dalam 4K jika judulnya punya. Jika tidak, memutar yang terbaik yang ada, hingga 1080p."),
   T("Toca sem parar", "Diputar tanpa henti"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Memutar torrent tanpa tautan melalui server Stremio di jaringan Anda. TV tidak mengunduh apa pun, dan pilihan otomatis tidak pernah memilih P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Memutar torrent tanpa tautan. Tanpa server di jaringan, perangkat sendiri mengunduh dan berbagi selama diputar, dengan batas penyimpanan, dan menghapus semuanya saat pemutar ditutup. Pilihan otomatis tidak pernah memilih P2P."),

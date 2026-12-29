@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "التالي"),
   T("Toca enquanto confere a fonte", "العب أثناء التحقق من المصدر"),
   T("Toca no LegacyTube", "يعمل في LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "يشغّل الإعلان بدقة 4K عندما يتوفر للعنوان. وإلا يشغّل أفضل المتاح، حتى 1080p."),
   T("Toca sem parar", "يُشغَّل دون توقف"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "يشغّل التورنت بلا رابط عبر خادم Stremio على شبكتك. لا ينزّل التلفاز شيئًا والاختيار التلقائي لا يختار P2P أبدًا."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "يشغّل التورنت بلا رابط. بلا خادم على شبكتك، ينزّل الجهاز نفسه ويشارك أثناء التشغيل، مع حد للقرص، ويحذف كل شيء عند إغلاق المشغل. التلقائي لا يختار P2P أبدًا."),

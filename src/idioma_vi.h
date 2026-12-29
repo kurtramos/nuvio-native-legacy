@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Phát tiếp theo"),
   T("Toca enquanto confere a fonte", "Chơi trong khi kiểm tra nguồn"),
   T("Toca no LegacyTube", "Phát trong LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Phát trailer 4K khi tựa phim có. Nếu không, phát bản tốt nhất hiện có, tối đa 1080p."),
   T("Toca sem parar", "Phát liền mạch"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Phát torrent không có liên kết qua máy chủ Stremio trong mạng của bạn. TV không tải gì về, và tự động chọn không bao giờ chọn P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Phát torrent không có liên kết. Khi không có máy chủ trong mạng, chính thiết bị sẽ tải và chia sẻ trong lúc phát, có giới hạn dung lượng, và xóa hết khi đóng trình phát. Chế độ tự động không bao giờ chọn P2P."),

@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Παίζει στη συνέχεια"),
   T("Toca enquanto confere a fonte", "Παίξτε ενώ ελέγχετε την πηγή"),
   T("Toca no LegacyTube", "Αναπαραγωγή στο LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Παίζει το τρέιλερ σε 4K όταν ο τίτλος έχει. Αν όχι, παίζει το καλύτερο διαθέσιμο, έως 1080p."),
   T("Toca sem parar", "Παίζει χωρίς διακοπή"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Παίζει torrent χωρίς σύνδεσμο μέσω ενός διακομιστή Stremio στο δίκτυό σας. Η τηλεόραση δεν κατεβάζει τίποτα και η αυτόματη επιλογή δεν διαλέγει ποτέ P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Παίζει torrent χωρίς σύνδεσμο. Χωρίς διακομιστή στο δίκτυο, η ίδια η συσκευή κατεβάζει και μοιράζεται όσο παίζει, με όριο χώρου, και σβήνει τα πάντα όταν κλείνει το πρόγραμμα αναπαραγωγής. Η αυτόματη επιλογή δεν διαλέγει ποτέ P2P."),

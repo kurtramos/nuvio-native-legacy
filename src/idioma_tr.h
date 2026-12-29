@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Sıradaki"),
   T("Toca enquanto confere a fonte", "Kaynağı kontrol ederken oynat"),
   T("Toca no LegacyTube", "LegacyTube'da oynatılır"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Yapımın 4K fragmanı varsa onu oynatır. Yoksa 1080p'ye kadar olan en iyisini oynatır."),
   T("Toca sem parar", "Kesintisiz oynatır"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Bağlantısı olmayan torrentleri ağındaki bir Stremio sunucusuyla oynatır. TV hiçbir şey indirmez ve otomatik seçim asla P2P seçmez."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Bağlantısız torrentleri oynatır. Ağda sunucu yoksa cihazın kendisi oynatırken indirir ve paylaşır, disk sınırıyla, ve oynatıcı kapanınca her şeyi siler. Otomatik seçim asla P2P seçmez."),

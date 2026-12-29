@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Speelt hierna"),
   T("Toca enquanto confere a fonte", "Speel af terwijl u de bron controleert"),
   T("Toca no LegacyTube", "Speelt af in LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Speelt de trailer in 4K af als de titel er een heeft. Zo niet, dan de beste die er is, tot 1080p."),
   T("Toca sem parar", "Speelt zonder onderbreking"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Speelt torrents zonder link via een Stremio-server in je netwerk. De tv downloadt niets en de automatische keuze kiest nooit P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Speelt torrents zonder link af. Zonder server in je netwerk downloadt en deelt het apparaat zelf tijdens het afspelen, met een schijflimiet, en wist alles bij het sluiten van de speler. Automatisch kiest nooit P2P."),

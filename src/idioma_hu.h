@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Következőként indul"),
   T("Toca enquanto confere a fonte", "Játssz a forrás ellenőrzése közben"),
   T("Toca no LegacyTube", "Lejátszás LegacyTube-ban"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "4K-ban játssza le az előzetest, ha a címnek van ilyen. Ha nincs, a legjobb elérhetőt játssza le, legfeljebb 1080p-ben."),
   T("Toca sem parar", "Megszakítás nélkül játszik"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Link nélküli torrenteket játszik le egy Stremio-szerveren keresztül a hálózatodon. A tévé semmit sem tölt le, és az automatikus választás sosem választ P2P-t."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Link nélküli torrenteket játszik le. Ha nincs szerver a hálózaton, maga az eszköz tölt le és oszt meg lejátszás közben, tárhelykorláttal, és a lejátszó bezárásakor mindent töröl. Az automatikus választás sosem választ P2P-t."),

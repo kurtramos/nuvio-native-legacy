@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Groja toliau"),
   T("Toca enquanto confere a fonte", "Žaiskite tikrindami šaltinį"),
   T("Toca no LegacyTube", "Grojama per LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Rodo anonsą 4K raiška, jei kūrinys jį turi. Jei ne, rodo geriausią esamą, iki 1080p."),
   T("Toca sem parar", "Groja be pertraukų"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Leidžia torrentus be nuorodos per Stremio serverį tavo tinkle. Televizorius nieko neatsisiunčia, o automatinis pasirinkimas niekada nesirenka P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Leidžia torrentus be nuorodos. Be serverio tinkle pats įrenginys atsisiunčia ir dalijasi leisdamas, su vietos riba, ir uždarius grotuvą viską ištrina. Automatinis pasirinkimas niekada nerenka P2P."),

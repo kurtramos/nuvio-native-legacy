@@ -14772,6 +14772,7 @@
   T("Toca em seguida", "다음 재생"),
   T("Toca enquanto confere a fonte", "Play while checking the source"),
   T("Toca no LegacyTube", "LegacyTube에서 재생"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "작품에 4K 예고편이 있으면 4K로 재생합니다. 없으면 1080p까지 가장 좋은 것을 재생합니다."),
   T("Toca sem parar", "끊김 없이 재생"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "네트워크의 Stremio 서버를 통해 링크 없는 토렌트를 재생합니다. TV는 아무것도 다운로드하지 않으며 자동 선택은 P2P를 고르지 않습니다."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "링크 없는 토렌트를 재생합니다. 네트워크에 서버가 없으면 기기가 재생하면서 디스크 한도 안에서 직접 다운로드하고 공유하며, 플레이어를 닫으면 모두 삭제합니다. 자동은 P2P를 고르지 않습니다."),

@@ -14771,6 +14771,7 @@
   T("Toca em seguida", "Spilles av neste"),
   T("Toca enquanto confere a fonte", "Spill av mens du sjekker kilden"),
   T("Toca no LegacyTube", "Spilles i LegacyTube"),
+  T("Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.", "Spiller av traileren i 4K når tittelen har en. Hvis ikke spilles den beste som finnes, opptil 1080p."),
   T("Toca sem parar", "Spiller uten stans"),
   T("Toca torrents sem link por um servidor do Stremio na sua rede. A TV não baixa nada e o automático nunca escolhe P2P.", "Spiller torrenter uten lenke via en Stremio-server på nettverket ditt. TV-en laster ikke ned noe, og det automatiske valget velger aldri P2P."),
   T("Toca torrents sem link. Sem servidor na rede, o próprio aparelho baixa e compartilha enquanto toca, com teto de disco, e apaga tudo ao fechar o player. O automático nunca escolhe P2P.", "Spiller av torrenter uten lenke. Uten server i nettverket laster enheten selv ned og deler mens den spiller, med en lagringsgrense, og sletter alt når avspilleren lukkes. Automatisk velger aldri P2P."),
