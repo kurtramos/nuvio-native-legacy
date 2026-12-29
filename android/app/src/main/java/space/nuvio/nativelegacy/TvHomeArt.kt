@@ -181,17 +181,21 @@ class TvHomeArt : ContentProvider() {
             return floatArrayOf(left, bottom - h * k, left + w * k, bottom)
         }
         internal fun titleName(id: String, backdrop: String, logo: String) =
-            "cw-${id.lowercase().filter { it.isLetterOrDigit() }.take(24)}-${Integer.toHexString("1|$backdrop|$logo".hashCode())}.jpg"
+            "cw-${id.lowercase().filter { it.isLetterOrDigit() }.take(24)}-${Integer.toHexString("2|$backdrop|$logo".hashCode())}.jpg"
+
+        /** Dark, with next to nothing bright in it. Bright letters on a black shape stay as they are. */
+        internal fun darkTitle(sum: Long, bright: Int, n: Int) = n > 0 && sum / n < 85 && bright * 20 < n
 
         /** A dark title design would vanish on the dark fade: it goes white, as in the app. */
         private fun dark(b: Bitmap): Boolean {
-            var sum = 0L; var n = 0
+            var sum = 0L; var n = 0; var bright = 0
             for (y in 0 until b.height step maxOf(1, b.height / 40)) for (x in 0 until b.width step maxOf(1, b.width / 80)) {
                 val p = b.getPixel(x, y)
                 if (Color.alpha(p) < 128) continue
-                sum += (Color.red(p) * 299L + Color.green(p) * 587L + Color.blue(p) * 114L) / 1000; n++
+                val l = (Color.red(p) * 299L + Color.green(p) * 587L + Color.blue(p) * 114L) / 1000
+                sum += l; n++; if (l > 150) bright++
             }
-            return n > 0 && sum / n < 60
+            return darkTitle(sum, bright, n)
         }
 
         /** The picture of a title with its title design, or null when one of the two did not come. */

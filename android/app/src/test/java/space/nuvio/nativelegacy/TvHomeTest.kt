@@ -41,6 +41,9 @@ class TvHomeTest {
         val name = TvHomeArt.titleName("tt123", "a", "b")
         assertEquals(true, Regex("cw-[a-z0-9]{1,24}-[a-z0-9]{1,8}\\.jpg").matches(name))
         assertEquals(false, name == TvHomeArt.titleName("tt123", "a", "c"))
+        assertEquals(true, TvHomeArt.darkTitle(7100L, 0, 100))     // dark blue letters: white
+        assertEquals(false, TvHomeArt.darkTitle(5300L, 15, 100))   // bright letters on a black disc: as they are
+        assertEquals(false, TvHomeArt.darkTitle(11800L, 29, 100))
     }
 
     @Test
