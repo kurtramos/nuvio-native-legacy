@@ -36,6 +36,7 @@ static int animBaixar(const char *url, const char *dst, int ger) {
   ok = rede_baixar_fluxo(url, 40, NULL, animPedaco, &a, ANIM_MAX, &st, &total) && animVale(ger);
   // A film, and all of it: a cut answer is not kept.
   if (ok && (a.n < 20000 || fseek(a.f, 4, SEEK_SET) || fread(cab, 1, 4, a.f) != 4 || memcmp(cab, "ftyp", 4))) ok = 0;
+  if (ok) lmf_anim_zero(a.f);
   if (fclose(a.f)) ok = 0;
   if (!ok || rename(tmp, dst)) { remove(tmp); return 0; }
   return 1;
@@ -78,7 +79,7 @@ static void animAnotar(const char *ch, const char *arq) {
 }
 static int animPronta(const char *arq, char *a, size_t n) {
   struct stat s;
-  snprintf(a, n, "%s/%s.mp4", animPasta(), arq);
+  snprintf(a, n, "%s/%s.z.mp4", animPasta(), arq);   // .z: its clock starts at 0 (up to build 218 it was kept as it came)
   if (stat(a, &s) || s.st_size < 20000) return 0;
   utime(a, NULL);   // used now: it stays longer
   return 1;

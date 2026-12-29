@@ -52,9 +52,10 @@ object CapaViva {
     private const val MAX_BYTES = 80L * 1024 * 1024
     private val fio = Handler(Looper.getMainLooper())
 
-    // Only the GL thread touches these two.
+    // Only the GL thread touches these three.
     private var st: SurfaceTexture? = null
     private var stTex = 0
+    private val m16 = FloatArray(16)
 
     @Volatile private var sup: Surface? = null
     private val novos = AtomicInteger()
@@ -73,9 +74,8 @@ object CapaViva {
     @Volatile private var pausa = false
     @Volatile private var fora = false
     @Volatile private var escolhido = ""
-    // The video chip of some boxes (Amlogic, Android 8) takes the film and never hands over a picture for a
-    // texture, or hands over one that the GPU refuses, mostly without any error. From there on the films of
-    // the covers, small, use the software decoder. vigiar() is what notices the silence.
+    // A net: a video chip that takes the film and gives no picture, or one that the GPU refuses. From there on
+    // the films of the covers, small, use the software decoder. vigiar() is what notices the silence.
     @Volatile private var semChip = false
     @Volatile private var doDecoder = false    // the error was of the decoder, not of the network or of the file
     private var pedido: Pair<Context, JSONObject>? = null
@@ -133,7 +133,8 @@ object CapaViva {
             return if (outraVez()) 0 else 4
         }
         if (!temQuadro || larg <= 0) return 0
-        s.getTransformMatrix(m)
+        s.getTransformMatrix(m16)   // it takes 16 exactly, and throws with the 18 of `m`
+        m16.copyInto(m)
         m[16] = larg.toFloat(); m[17] = alt.toFloat()
         return 1 or (if (voltas.getAndSet(0) > 0) 2 else 0)
     }

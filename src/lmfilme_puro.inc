@@ -114,3 +114,56 @@ int lmf_anim_ler(const char *t, const char *ch, long hoje, char *arq, size_t n) 
     }
   return 0;
 }
+
+// Apple's animated covers are cut from a longer film and keep its clock: the first picture is at 10 s.
+// A player that starts at 0 waits there, at every turn. Each piece (moof/traf) says its time in a tfdt:
+// the one of the first piece is taken from all of them.
+static unsigned long long anim32(const unsigned char *b) { return (unsigned long long)b[0] << 24 | (unsigned long long)b[1] << 16 | (unsigned long long)b[2] << 8 | b[3]; }
+int lmf_anim_zero(FILE *f) {
+  struct { unsigned long trilha; unsigned long long base; } tr[8];
+  int nt = 0, mudou = 0, viu = 0;
+  long fim, a = 0;
+  unsigned char h[24];
+  if (fseek(f, 0, SEEK_END) || (fim = ftell(f)) < 16) return -1;
+  while (a + 8 <= fim) {
+    unsigned long long n;
+    if (fseek(f, a, SEEK_SET) || fread(h, 1, 8, f) != 8) return -1;
+    n = anim32(h);
+    if (n < 8 || n > (unsigned long long)(fim - a)) return viu ? mudou : -1;   // 64-bit sizes: no cover is that long
+    if (!memcmp(h + 4, "moof", 4)) {
+      long mf = a + (long)n;
+      for (long t = a + 8; t + 8 <= mf;) {
+        unsigned long long k;
+        unsigned long id = 0;
+        if (fseek(f, t, SEEK_SET) || fread(h, 1, 8, f) != 8) return -1;
+        k = anim32(h);
+        if (k < 8 || k > (unsigned long long)(mf - t)) return -1;
+        if (!memcmp(h + 4, "traf", 4)) for (long x = t + 8, xf = t + (long)k; x + 16 <= xf;) {
+          unsigned long long j;
+          size_t li;
+          if (fseek(f, x, SEEK_SET) || (li = fread(h, 1, 20, f)) < 16) return -1;
+          j = anim32(h);
+          if (j < 8 || j > (unsigned long long)(xf - x)) return -1;
+          if (!memcmp(h + 4, "tfhd", 4)) id = (unsigned long)anim32(h + 12);
+          else if (!memcmp(h + 4, "tfdt", 4) && j >= (h[8] == 1 ? 20u : 16u) && (h[8] != 1 || li == 20)) {
+            int larga = h[8] == 1, i = 0;
+            unsigned long long v = larga ? anim32(h + 12) << 32 | anim32(h + 16) : anim32(h + 12);
+            viu = 1;
+            while (i < nt && tr[i].trilha != id) i++;
+            if (i == nt) { if (nt == 8) return -1; tr[nt].trilha = id; tr[nt++].base = v; }
+            if (tr[i].base && v >= tr[i].base) {
+              v -= tr[i].base;
+              for (int b = 0, q = larga ? 8 : 4; b < q; b++) h[b] = (unsigned char)(v >> (8 * (q - 1 - b)));
+              if (fseek(f, x + 12, SEEK_SET) || fwrite(h, 1, larga ? 8 : 4, f) != (size_t)(larga ? 8 : 4)) return -1;
+              mudou = 1;
+            }
+          }
+          x += (long)j;
+        }
+        t += (long)k;
+      }
+    }
+    a += (long)n;
+  }
+  return viu ? mudou : -1;
+}

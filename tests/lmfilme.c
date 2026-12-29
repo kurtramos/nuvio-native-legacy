@@ -56,6 +56,22 @@ int main(void) {
     CHECA(!lmf_anim_arquivo("#EXT-X-KEY:METHOD=AES-128\n#EXT-X-MAP:URI=\"i.mp4\"\ni.mp4\n", "https://h/a/v.m3u8", u, sizeof u) && !lmf_anim_arquivo("#EXT-X-MAP:URI=\"file:x\"\nfile:x\n", "https://h/a/v", u, sizeof u));
     CHECA(lmf_anim_ler("0123456789abcdef fedcba9876543210 100\n1123456789abcdef - 100\n", "0123456789abcdef", 900, q, sizeof q) == 1 && !strcmp(q, "fedcba9876543210"));
     CHECA(lmf_anim_ler("1123456789abcdef - 100\n", "1123456789abcdef", 110, q, sizeof q) == 1 && !strcmp(q, "-") && !lmf_anim_ler("1123456789abcdef - 100\n", "1123456789abcdef", 115, q, sizeof q) && !lmf_anim_ler(NULL, "1", 1, q, sizeof q)); }
+  // A film cut from a longer one: its clock starts at 0 afterwards, in both sizes of time, and a second turn changes nothing.
+  { static const unsigned char MF[] = {
+      0,0,0,16,'f','t','y','p','i','s','o','5',0,0,0,0,
+      0,0,0,52,'m','o','o','f', 0,0,0,44,'t','r','a','f', 0,0,0,16,'t','f','h','d',0,0,0,0,0,0,0,1, 0,0,0,20,'t','f','d','t',1,0,0,0,0,0,0,0,0,0,0,250,
+      0,0,0,12,'m','d','a','t',9,9,9,9,
+      0,0,0,48,'m','o','o','f', 0,0,0,40,'t','r','a','f', 0,0,0,16,'t','f','h','d',0,0,0,0,0,0,0,1, 0,0,0,16,'t','f','d','t',0,0,0,0,0,0,1,77 };
+    unsigned char d[sizeof MF];
+    FILE *f = tmpfile();
+    CHECA(f && fwrite(MF, 1, sizeof MF, f) == sizeof MF && lmf_anim_zero(f) == 1 && lmf_anim_zero(f) == 0);
+    CHECA(!fseek(f, 0, SEEK_SET) && fread(d, 1, sizeof d, f) == sizeof d);
+    CHECA(d[67] == 0 && d[66] == 0 && d[sizeof d - 1] == 83 && d[sizeof d - 2] == 0);
+    d[67] = MF[67]; d[sizeof d - 1] = MF[sizeof d - 1]; d[sizeof d - 2] = MF[sizeof d - 2];
+    CHECA(!memcmp(d, MF, sizeof d));   // nothing else was touched
+    fclose(f); f = tmpfile();
+    CHECA(f && fwrite("this is no film, only some words", 1, 32, f) == 32 && lmf_anim_zero(f) == -1);
+    fclose(f); }
   puts("lmfilme: ok");
   return 0;
 }

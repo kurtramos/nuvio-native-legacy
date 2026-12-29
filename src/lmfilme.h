@@ -12,6 +12,7 @@
 #ifndef NV_LMFILME_H
 #define NV_LMFILME_H
 #include <stddef.h>
+#include <stdio.h>
 #include "legacytube.h"
 
 enum { LMF_NENHUM = 0, LMF_MEU, LMF_PASTA, LMF_PECA, LMF_ANIMADA };
@@ -57,5 +58,6 @@ void lmf_quadrado(float asp, float cx, float cy, float *c);            // the sq
 int  lmf_anim_links(const char *t, char (*d)[LMF_ANIM_URL], int max);
 int  lmf_anim_variante(const char *m3u8, int teto, long taxa, char *url, size_t n);
 int  lmf_anim_arquivo(const char *m3u8, const char *base, char *url, size_t n);
+int  lmf_anim_zero(FILE *f);   // the clock of a film cut from a longer one starts at 0; 1 changed, 0 it already did, -1 not a film in pieces
 int  lmf_anim_ler(const char *t, const char *ch, long hoje, char *arq, size_t n);
 #endif

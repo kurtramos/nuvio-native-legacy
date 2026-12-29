@@ -73,7 +73,7 @@ static int quadroDe(unsigned tex, float *m) {   // the GL thread; m[18]
     if (!(*env)->ExceptionCheck(env)) (*env)->GetFloatArrayRegion(env, a, 0, 18, m);
     (*env)->DeleteLocalRef(env, a);
   }
-  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); r = 4; }
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionDescribe(env); (*env)->ExceptionClear(env); r = 4; }   // said in the log: silent, it cost three builds
   (*env)->DeleteLocalRef(env, act);
   return r;
 }
