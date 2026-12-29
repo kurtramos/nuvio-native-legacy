@@ -29,13 +29,38 @@
 //   - TV scaling (default) preserves the previous surface requests. App scaling
 //     explicitly requests 4K for 720p/1080p UI on a 4K panel; Sharp-Bilinear
 //     handles both integer factors. Mali-4xx/no-highp disables this choice.
-//   - 720p only when the person picks it (gpun_forcar_720).
+//   - 720p only when the person picks it (gpun_forcar_linhas).
+//   - 900p AND 1440p (fork, 29/12/2026) work like 720p and 1080p: a fixed number
+//     of lines, enlarged by the TV or, on a 4K panel, by the app. Measured on a
+//     TCL with a 1080p panel: Home at 57 fps in 720p and 39 in 1080p, so 900p is
+//     the step between them. 1440p is only asked for where the panel has more
+//     than 1080 lines (elsewhere it would cost more and show the same), and it
+//     has the 4K watch: a TV that cannot hold it goes to 1080p.
 #ifndef NV_RESOLUCAO_H
 #define NV_RESOLUCAO_H
 #include <string.h>
 
 // Values of AJ_RESOLUCAO, saved under the key "resolucaoUi".
-enum { RES_AUTO = 0, RES_1080 = 1, RES_4K = 2, RES_720 = 3, RES_N };
+enum { RES_AUTO = 0, RES_1080 = 1, RES_4K = 2, RES_720 = 3, RES_900 = 4, RES_1440 = 5, RES_N };
+
+// The order in the list, from light to sharp. The saved value stays the one above.
+static const unsigned char RES_LISTA[RES_N] = { RES_AUTO, RES_720, RES_900, RES_1080, RES_1440, RES_4K };
+static inline int res_lista_valor(int i) { return i >= 0 && i < RES_N ? RES_LISTA[i] : i; }
+static inline int res_lista_indice(int v) {
+  int i;
+  for (i = 0; i < RES_N; i++) if (RES_LISTA[i] == v) return i;
+  return v;
+}
+// The fixed number of lines of a choice; 0 = Automatic or 4K, which decide by themselves.
+// `maior` = the panel has more than 1080 lines.
+static inline int res_linhas(int v, int maior) {
+  return v == RES_720 ? 720 : v == RES_900 ? 900 : v == RES_1080 ? 1080 : v == RES_1440 ? (maior ? 1440 : 1080) : 0;
+}
+// Width of a surface with `linhas` lines in the shape of this screen: 16:9 on a TV, wider in a car.
+static inline int res_largura(int linhas, int telaW, int telaH) {
+  if (telaH <= 0 || telaW <= telaH) return linhas * 16 / 9;
+  return (int)((long)linhas * telaW / telaH + 1) & ~1;
+}
 
 // The old key "resolucao_ui" (up to 2.0.1) was { 0 1080p, 1 4K, 2 720p } with
 // 1080p as the default, so a saved 0 cannot be told apart from "never chose":
@@ -46,8 +71,12 @@ static inline int res_migrar(int antigo) {
   return RES_AUTO;
 }
 
-// Per-device memory of a 4K that did not hold (dados.h, data folder).
+// Per-device memory of a 4K that did not hold (dados.h, data folder): "1", or
+// "1440" when it was 1440p. 4K starts at 1080p after either; 1440p only after its own.
 #define RES_ARQ_RECUO "resolucao-4k-recuo.txt"
+static inline int res_recuou(const char *txt, int linhas) {
+  return txt && (linhas != 1440 || !strncmp(txt, "1440", 4));
+}
 
 // THE 4K WATCH. One sample per 3 s report (main.c). `valida` = the interface
 // is what is being drawn (no player, no opening animation, past the warm-up).

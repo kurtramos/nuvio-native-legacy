@@ -1475,7 +1475,7 @@ int main(int argc, char **argv) {
   // tex_escala recebem dw/NV_TELA_W, que e o mesmo caminho pelo qual a previa
   // no Mac (retina) desenha em 2x. Se voltar 1920x1080, a resposta e a mesma da
   // C9 e nao ha o que fazer neste lado.
-  int pedeW, pedeH, pediu4k = 0, autoPediu = 0, autoEst = 0;
+  int pedeW, pedeH, pediu4k = 0, pediuLinhas = 0, autoPediu = 0, autoEst = 0;
 
   // OS DADOS ANTES DA JANELA, e so por causa desta escolha.
   //
@@ -1540,10 +1540,10 @@ int main(int argc, char **argv) {
   // NV_PEDIR_4K continua existindo para a build de medicao, que precisa pedir
   // sem depender de ajuste gravado.
   { int quer4k = resolucaoDaTv() && ajustes_4k();
+    // A fixed size: 720, 900, 1080 or 1440 lines; 0 in Automatic and 4K.
+    int linhas = resolucaoDaTv() ? ajustes_res_linhas() : 0;
     // App scaling requests 4K output while retaining the selected UI target.
-    int uiMenor4k = resolucaoDaTv() && ajustes_ampliar_app() &&
-                    (ajustes_720p() || ajustes_1080p());
-    int uiMenor720 = resolucaoDaTv() && ajustes_720p();
+    int uiMenor4k = linhas && ajustes_ampliar_app();
     // 4K THAT DID NOT HOLD on this TV in an earlier session (resolucao.h):
     // start at 1080p. Picking 4K again in Settings deletes the file.
     if (quer4k) {
@@ -1554,7 +1554,17 @@ int main(int argc, char **argv) {
                "(escolher 4K de novo em Ajustes tenta outra vez)\n");
       }
     }
+    // 1440p is watched the same way, with its own note in that file.
+    if (linhas == 1440) {
+      char *recuo = dados_ler(RES_ARQ_RECUO);
+      if (res_recuou(recuo, 1440)) {
+        linhas = 1080;
+        printf("[4k] esta TV nao aguentou 1440p numa sessao anterior: comeca em 1080p\n");
+      }
+      free(recuo);
+    }
     pediu4k = quer4k;
+    pediuLinhas = linhas;
     // AUTOMATIC (resolucao.h): ask for the 4K surface only on a 4K display, and
     // only while the verdict for this TV + this app version is "probe" or "4K".
     if (resolucaoDaTv() && ajustes_res_auto() && !quer4k) {
@@ -1577,8 +1587,13 @@ int main(int argc, char **argv) {
       printf("[4k] build de medicao: pedindo 3840x2160\n");
     }
 #endif
-    pedeW = quer4k || uiMenor4k ? 3840 : uiMenor720 ? 1280 : (int)NV_TELA_W;
-    pedeH = quer4k || uiMenor4k ? 2160 : uiMenor720 ? 720 : (int)NV_TELA_H;
+    pedeW = (int)NV_TELA_W; pedeH = (int)NV_TELA_H;
+    if (quer4k || uiMenor4k) { pedeW = 3840; pedeH = 2160; }
+    else if (linhas && linhas != 1080) {
+      SDL_DisplayMode dm;
+      if (SDL_GetDesktopDisplayMode(0, &dm) != 0) dm.w = dm.h = 0;
+      pedeW = res_largura(linhas, dm.w, dm.h); pedeH = linhas;
+    }
     if (quer4k) { printf("[4k] pedindo %dx%d — a linha `janela=` abaixo diz o "
                          "que a TV concedeu\n", pedeW, pedeH); fflush(stdout); } }
   SDL_Window *win;
@@ -1589,7 +1604,7 @@ int main(int argc, char **argv) {
   // No Android a janela do SDL tem o tamanho da SUPERFICIE: pedir 3840x2160 ao
   // SDL_CreateWindow nao muda nada. Ver android_pedir_superficie.
   // TV mode preserves the integration surface; app mode explicitly asks for 4K,
-  // and 720p explicitly asks for 1280x720 (the TV scaler upscales for free).
+  // and 720p, 900p and 1440p for a surface of that size (the TV scaler upscales for free).
   if (pedeW > (int)NV_TELA_W || pedeW < (int)NV_TELA_W)
     android_pedir_superficie(pedeW, pedeH);
 #endif
@@ -1672,9 +1687,9 @@ int main(int argc, char **argv) {
     if (win && i) { printf("[android] janela com EGL de reserva: %s\n", reserva[i - 1].nome); fflush(stdout); }
   }
 #endif
-  if (!win && pedeW == 3840 && ajustes_ampliar_app()) {
-    // A rejected UHD surface must not prevent opening Settings again.
-    printf("[gpu-nivel] 4K window rejected: retrying 1920x1080\n");
+  if (!win && (pediuLinhas == 1440 || (pedeW == 3840 && ajustes_ampliar_app()))) {
+    // A rejected larger surface must not prevent opening Settings again.
+    printf("[gpu-nivel] %dx%d window rejected: retrying 1920x1080\n", pedeW, pedeH);
 #ifdef NV_ANDROID
     android_pedir_superficie((int)NV_TELA_W, (int)NV_TELA_H);
 #endif
@@ -1840,10 +1855,11 @@ int main(int argc, char **argv) {
 #endif
   // Capability is known only after creating the GL context. A saved app choice
   // must not leave a weak GPU paying for a 4K drawable.
-  if (resolucaoDaTv() && ajustes_ampliar_app() &&
-      (ajustes_720p() || ajustes_1080p()) && !gpun_upscale_suportado()) {
-    int fallbackW = ajustes_720p() ? 1280 : (int)NV_TELA_W;
-    int fallbackH = ajustes_720p() ? 720 : (int)NV_TELA_H;
+  if (pediuLinhas && ajustes_ampliar_app() && !gpun_upscale_suportado()) {
+    SDL_DisplayMode dm;
+    if (SDL_GetDesktopDisplayMode(0, &dm) != 0) dm.w = dm.h = 0;
+    int fallbackW = pediuLinhas == 1080 ? (int)NV_TELA_W : res_largura(pediuLinhas, dm.w, dm.h);
+    int fallbackH = pediuLinhas == 1080 ? (int)NV_TELA_H : pediuLinhas;
 #ifdef NV_ANDROID
     android_pedir_superficie(fallbackW, fallbackH);
 #endif
@@ -1878,7 +1894,7 @@ int main(int argc, char **argv) {
   layout_janela_definir(jw, jh);
 #endif
   ajustes_ui_saida(dw, dh);
-  if (resolucaoDaTv() && ajustes_ampliar_app() && (ajustes_720p() || ajustes_1080p()))
+  if (pediuLinhas && ajustes_ampliar_app())
     printf("[gpu-nivel] app output requested=%dx%d drawable=%dx%d%s\n",
            pedeW, pedeH, dw, dh, dw < 3840 || dh < 2160 ? " (platform limit; TV completes 4K)" : "");
 #ifdef NV_TOUCH_UI
@@ -1998,17 +2014,19 @@ int main(int argc, char **argv) {
   NV_ETAPA("GL MakeCurrent");
   if (SDL_GL_GetCurrentContext() != ctx) SDL_GL_MakeCurrent(win, ctx);
 #endif
-  gpun_iniciar_alvo(dw, dh, ajustes_720p(), !ajustes_720p() && ajustes_1080p() && dw > (int)NV_TELA_W);
+  // 1080p has its own target (gpun_alvo_1080); the other fixed sizes share one.
+  int linhasUi = resolucaoDaTv() ? pediuLinhas : ajustes_res_linhas();
+  int linhasForca = linhasUi != 1080 ? linhasUi : 0;
+  gpun_iniciar_alvo(dw, dh, linhasForca, linhasUi == 1080 && dw > (int)NV_TELA_W);
   { const char *gr = (const char *)glGetString(GL_RENDERER);
     if (ptv_gpu_utgard(gr)) ajustes_trailer_hero_vetar(gr); }
   gputempo_iniciar();   // GPU clock per frame: Android diagnostic, opt-in (gputempo.h)
   int gpuPref = ajustes_gpu_efeitos();
   if (gpuPref) gpun_preferencia(gpuPref);
-  if (ajustes_720p()) gpun_forcar_720();
-  else if (ajustes_1080p() && dw > (int)NV_TELA_W) gpun_alvo_1080();
+  if (linhasForca) gpun_forcar_linhas(linhasForca);
+  else if (linhasUi == 1080 && dw > (int)NV_TELA_W) gpun_alvo_1080();
   // Scale to the granted drawable, including 1080p when 4K is refused.
-  gpun_ampliar_app(resolucaoDaTv() && ajustes_ampliar_app() &&
-                   (ajustes_720p() || ajustes_1080p()));
+  gpun_ampliar_app(resolucaoDaTv() && ajustes_ampliar_app() && ajustes_res_linhas());
 #ifdef NV_TPK
   video_tpk_zoom_roi_definir(ajustes_trailer_zoom_tpk());
 #endif
@@ -2836,8 +2854,7 @@ int main(int argc, char **argv) {
     video_tpk_zoom_roi_definir(ajustes_trailer_zoom_tpk());   // #241: Ajustes > Trailers
 #endif
     texto_sistema_mic_modo(ajustes_mic_busca());              // Ajustes > Tela inicial > Barra lateral
-    gpun_ampliar_app(resolucaoDaTv() && ajustes_ampliar_app() &&
-                     (ajustes_720p() || ajustes_1080p()));
+    gpun_ampliar_app(resolucaoDaTv() && ajustes_ampliar_app() && ajustes_res_linhas());
     gpun_quadro_inicio();
     glClearColor(NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
     if (!nvPrimeiroQuadroFeito) arranque_etapa("primeiro glClear");
@@ -3218,9 +3235,9 @@ int main(int argc, char **argv) {
             gpun_resolucao_em_prova(ra.estado == RES_AUTO_SONDAR);
           }
         }
-        // 4K WATCH (resolucao.h): the person picked 4K and the TV granted it.
+        // 4K WATCH (resolucao.h): the person picked 4K or 1440p and the TV granted it.
         // Only the interface counts: no player, no opening, 10 s of warm-up.
-        if (pediu4k && janelaTv && dw > (int)NV_TELA_W && !gpun_alvo_1080_ativo()) {
+        if ((pediu4k || pediuLinhas == 1440) && janelaTv && dw > (int)NV_TELA_W && !gpun_alvo_1080_ativo()) {
           static ResVigia vigia4k;
           int hzMudou = res_vigia_hz(&vigia4k, telaHz());
           // The GPU clock is evidence on any screen; bare FPS needs a clean window.
@@ -3231,9 +3248,10 @@ int main(int argc, char **argv) {
             printf("[4k] recuo: gpu=%.1fms fps=%.1f em %d relatorios seguidos -> 1080p nesta "
                    "sessao e nas proximas\n", gN > 0 ? gMed : 0.0, fpsJan, RES_4K_SEGUIDAS);
             gpun_alvo_1080();
-            dados_gravar(RES_ARQ_RECUO, "1\n");
+            dados_gravar(RES_ARQ_RECUO, pediu4k ? "1\n" : "1440\n");
             ilha_avisar("res-4k-recuo", ILHA_INFO, NULL,
-                        i18n("Interface em 1080p: esta TV não aguenta 4K"), 8000u, 0);
+                        pediu4k ? i18n("Interface em 1080p: esta TV não aguenta 4K")
+                                : i18n("Interface em 1080p: esta TV não aguenta 1440p"), 8000u, 0);
           }
         } }
       if (pior > 33.0) {

@@ -362,7 +362,7 @@ Settings > This TV > Legacy+ Boost (New look, branch `merge/2.1`). One click mea
 - `src/boostregra.c`: the rules, no screen code (test: `tests/boost.sh`). A setting stays only with a gain of at least 10% and 3 fps over the old value measured before AND after it (the first version trusted one reading, and on a Globe box Home warming up looked like +4 fps). Home is scrolled first until it stops getting faster, at most 6 laps of 4 s. At the end everything kept is measured, then the originals once more; without a real gain, everything goes back.
 - `src/boost.c`: the page, the measuring and the suggestion card. The real Home is scrolled behind a dark veil while measuring. The start page shows the speed of Home while somebody scrolls it, or the last run's, never the speed at rest. Nothing is saved until "Keep it" (Back on the result also keeps it). `boost.txt` notes the starting values, so an app closed in the middle starts as it was.
 - May change: visual effects, frosted glass, interface resolution (TV layout only), picture quality of posters, animations. Never video quality, sources, add-ons, subtitles, profiles or the account. All of it belongs to the device and is not synced.
-- `gpunivel.c` (`gpun_boost_*`): keeps what the automatic effects had learned, and switches 720p/1080p without a restart. Undoing a resolution change in a later session needs an app restart.
+- `gpunivel.c` (`gpun_boost_*`): keeps what the automatic effects had learned, and switches the interface resolution without a restart. Undoing a resolution change in a later session needs an app restart.
 - The TV layout has no frosted glass row: Boost's choice is a flag in `boost.txt`; picking the glass again in Settings clears it.
 - Suggestion on Home: three slow 10-second windows in a row (under 38 fps), at most once a week, not in the 30 days after a run, never over a video, never in a kids or locked profile.
 - Texts: Portuguese, English and Arabic. The other languages show English until they are translated (do it before a release).
@@ -778,3 +778,22 @@ Then:
   draws it for real (pictures: ArenaOnTouch).
 - A layer that calls `ponteiro_camada()` must call `ponteiro_rolagem()` again, or the finger cannot
   scroll it. The V3 menus and sheets had forgotten it. Test: `tests/layout_toque.sh`.
+
+## Interface resolution (branch `merge/2.1`)
+
+Settings › This TV › Interface resolution now has Automatic, 720p, 900p, 1080p, 1440p and 4K. It changes how sharp the
+menus and posters are drawn, never the video.
+
+- Values are saved by position, so 900p and 1440p were added at the end (`RES_900` = 4, `RES_1440` = 5). The list, the arrows
+  and the page show them from light to sharp through `RES_LISTA` (`src/resolucao.h`).
+- `ajustes_res_linhas()` says how many lines the choice means (0 = Automatic or 4K). `gpun_iniciar_alvo` and
+  `gpun_forcar_linhas` take lines. When the surface is bigger, the app draws at the chosen size and enlarges it; the internal
+  size keeps the shape of the window.
+- 1440p is only asked for where the panel has more than 1080 lines, else it means 1080p. It has the same watch as 4K: a TV
+  that cannot hold it goes to 1080p and `resolucao-4k-recuo.txt` remembers it ("1440"). Choosing it again tries again.
+- The help under the row says "Current: ..." when what is drawn differs from the choice (waiting for the restart, or the TV did
+  not give it).
+- Measured on the TCL (1080p panel, 2 GB): Home 57 fps at 720p and 39 at 1080p; a title page 51 and 37. 900p, 1440p and 4K were
+  not measured yet. On that TV 1440p and 4K bring nothing.
+- Tests: `tests/resolucao_passos.sh`, `tests/gpunivel.sh` (fixed-sizes) and `tests/ui720_surface.py`; on GitHub also
+  `tests/resolucao.sh` and `tests/gpunivel_ajuda.sh`, and the pictures `tv-resolucao-*` in SettingsOnTouch.

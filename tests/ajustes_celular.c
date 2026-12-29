@@ -87,6 +87,16 @@ static void cartaoCelular(void) {
   }
   layout_modo_definir(0); tela(1920, 1080); triIniciar(); quadros(4);
   confere(tcCartaoR().w <= 0.0f, "TV: no card, the page of always");
+  // The five sizes of the interface (resolucao.h) as the TV page draws them, for the eye.
+  { static const int V[] = { RES_AUTO, RES_720, RES_900, RES_1440, RES_4K };
+    int antes = valor[AJ_RESOLUCAO];
+    focarOpcao(AJ_RESOLUCAO); triFocar(AJ_RESOLUCAO);
+    for (int i = 0; i < (int)(sizeof V / sizeof *V); i++) {
+      valor[AJ_RESOLUCAO] = V[i]; quadros(90);
+      snprintf(nome, sizeof nome, "tv-resolucao-%d", i); png(nome);
+    }
+    confere(focoOp == AJ_RESOLUCAO, "TV: the row of the interface resolution");
+    valor[AJ_RESOLUCAO] = antes; }
 }
 int main(int argc, char **argv) {
   setvbuf(stdout, NULL, _IONBF, 0);

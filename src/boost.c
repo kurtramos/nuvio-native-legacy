@@ -14,6 +14,7 @@
 #include "layout.h"
 #include "perfiltv.h"
 #include "ponteiro.h"
+#include "resolucao.h"
 #include "teclavoltar.h"
 #include "text.h"
 #include <math.h>
@@ -95,7 +96,7 @@ static void publicar(void) {
 static void por(int i, int v) {
   ajustes_boost_provar(i, v);
   if (i == BI_IMAGENS) pesado = 1;
-  if (i == BI_RESOLUCAO) gpun_boost_resolucao(v == ajustes_boost_res(720) ? 720 : v == ajustes_boost_res(1080) ? 1080 : 0);
+  if (i == BI_RESOLUCAO) gpun_boost_resolucao(res_linhas(v, 1));
 }
 
 void boost_iniciar(void) {
@@ -119,7 +120,7 @@ static void parteIr(int p, Uint32 dur) { parte = p; parteEm = agoraQ; parteDur =
 static void tirarHome(void) { (void)home_pediu_menu(); (void)home_pediu_social(); }
 
 static void candidatos(void) {
-  int v, h = gpun_boost_altura();
+  int v, h = gpun_altura();
   memset(motor.nCand, 0, sizeof motor.nCand);
   v = motor.antes[BI_EFEITOS];
   if (v < 3 && !gfx_efeitos_minimos()) { if (v < 2) motor.cand[BI_EFEITOS][motor.nCand[BI_EFEITOS]++] = 2; motor.cand[BI_EFEITOS][motor.nCand[BI_EFEITOS]++] = 3; }
@@ -146,7 +147,7 @@ static void comecar(void) {
   parteIr(P_AQUECE, T_AQUECE);
   irPara(F_RODANDO, I_PARAR);
   printf("[boost] start: target=%.0f effects=%d frost=%d resolution=%d(%dp) pictures=%d animations=%d\n", motor.alvo,
-         motor.antes[0], motor.antes[1], motor.antes[2], gpun_boost_altura(), motor.antes[3], motor.antes[4]);
+         motor.antes[0], motor.antes[1], motor.antes[2], gpun_altura(), motor.antes[3], motor.antes[4]);
 }
 // Stop, a video, the app closing the page: as it was before Start.
 static void abortar(void) {

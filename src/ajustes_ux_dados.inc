@@ -452,7 +452,7 @@ static const char *uxSinonimos(int op) {
     case AJ_TRAILER_QUAL: return "trailer trailers qualidade resolucao definicao";
     case AJ_TRAILER_ASPECTO: return "trailer trailers formato proporcao zoom tarja";
     case AJ_VIDRO: return "lento lenta lentidao travando trava desempenho vidro blur transparencia material solido translucido automatico";
-    case AJ_RESOLUCAO: return "lento lenta lentidao travando desempenho resolucao 4k 1080p 720p";
+    case AJ_RESOLUCAO: return "lento lenta lentidao travando desempenho resolucao 4k 1440p 1080p 900p 720p";
     case AJ_QUALIDADE_IMG: return "lento lenta lentidao travando desempenho imagem cartaz poster memoria ram";
     case AJ_FIL_LIMITE: case AJ_ITENS_FILEIRA:
       return "lento lenta lentidao travando desempenho fileira catalogo home memoria ram";

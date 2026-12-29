@@ -47,7 +47,21 @@ int main(void) {
   assert(!strcmp(V_RESOLUCAO[RES_AUTO], "Automática"));
   assert(!strcmp(V_RESOLUCAO[RES_4K], "4K (experimental)"));
   assert(!strcmp(V_RESOLUCAO[RES_720], "720p (leve)"));
+  assert(!strcmp(V_RESOLUCAO[RES_900], "900p") && !strcmp(V_RESOLUCAO[RES_1440], "1440p"));
   puts("ok  lista: Automatica primeiro, padrao de fabrica");
+  // Left/Right and the open list follow the same order, from light to sharp.
+  { static const int ordem[RES_N] = { RES_AUTO, RES_720, RES_900, RES_1080, RES_1440, RES_4K };
+    assert(nOpcoesLista(AJ_RESOLUCAO) == RES_N);
+    for (i = 0; i < RES_N; i++) {
+      valor[AJ_RESOLUCAO] = ordem[i];
+      assert(ajOpcoesListaVal(AJ_RESOLUCAO, i) == ordem[i] && ajOpcoesListaIdx(AJ_RESOLUCAO, ordem[i]) == i);
+      assert(passoAdiante(AJ_RESOLUCAO, 1) == ordem[(i + 1) % RES_N]);
+      assert(passoAdiante(AJ_RESOLUCAO, -1) == ordem[(i + RES_N - 1) % RES_N]);
+      if (ordem[i] != RES_1440) assert(ajustes_res_linhas() == res_linhas(ordem[i], 1));   // 1440p depends on the panel
+      assert(ampliarUiVale() == (ordem[i] != RES_AUTO && ordem[i] != RES_4K));
+    }
+    valor[AJ_RESOLUCAO] = RES_AUTO; }
+  puts("ok  720p, 900p, 1080p, 1440p, 4K: the order of the list and of the arrows");
   assert(OPCOES[AJ_GPU_EFEITOS].n == 4);
   assert(!strcmp(V_GPU_EF[1], "Completos") && !strcmp(V_GPU_EF[2], "Leves"));
   assert(!strcmp(V_GPU_EF[3], "Mínimos") && !inativa(AJ_GPU_EFEITOS));
@@ -79,6 +93,8 @@ int main(void) {
   assert(carregar(dir, "resolucao_ui 2\n") == RES_720 && ajustes_720p());
   assert(carregar(dir, "resolucao_ui 1\nresolucaoUi 1\n") == RES_1080 && ajustes_1080p() && !ajustes_4k());
   assert(carregar(dir, "resolucaoUi 0\nresolucao_ui 2\n") == RES_AUTO && !ajustes_1080p());
+  assert(carregar(dir, "resolucaoUi 4\n") == RES_900 && ajustes_res_linhas() == 900 && !ajustes_720p() && !ajustes_4k());
+  assert(carregar(dir, "resolucaoUi 5\n") == RES_1440 && ajustes_res_linhas() >= 1080 && !ajustes_4k());
   assert(carregar(dir, "idioma 0\n") == RES_AUTO);
   puts("ok  ajustes.txt: resolucao_ui migra, resolucaoUi vence");
   dados_apagar("efeitos720-205.txt");

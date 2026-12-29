@@ -1720,7 +1720,8 @@ static const char *V_FONTE_UI[]  = { "Inter", "LG Display", "Droid Sans",
 // 1 = 4K continuam como eram. 720p = alvo de desenho interno 1280x720 ampliado
 // to the window, independently of effects, on every platform.
 // Order = RES_* (resolucao.h). The old order lives only in res_migrar.
-static const char *V_RESOLUCAO[] = { "Automática", "1080p", "4K (experimental)", "720p (leve)" };
+// The list shows them from light to sharp (RES_LISTA).
+static const char *V_RESOLUCAO[] = { "Automática", "1080p", "4K (experimental)", "720p (leve)", "900p", "1440p" };
 static const char *V_AMPLIAR_UI[] = { "Pela TV", "Pelo app (4K)", "Automático" };
 static const char *V_AMPLIACAO_ALGO[] = { "Automático", "SGSR", "SGSR nítido", "FSR 1 (EASU+RCAS)", "Lanczos", "Bilinear" };
 
@@ -2246,7 +2247,7 @@ static const Opcao OPCOES[AJ_N] = {
 
   ESC("Idioma do app",              V_IDIOMA, IDIOMA_N + 1),
   ESC("Animações",                  V_ANIM, 3),
-  ESC("Resolução da interface",     V_RESOLUCAO, 4),
+  ESC("Resolução da interface",     V_RESOLUCAO, RES_N),
   ESC("Cor de destaque",            V_TEMA, AJ_N_TEMAS_OPC),  // selected_theme (+4 locais)
   // So vale com um tema dinamico: o destaque sai do LOGO do titulo em vez da
   // arte de fundo (dono, 25/09/2026: "matching color da logo tambem como
@@ -4714,7 +4715,8 @@ int ajustes_ampliar_app(void) {
 #ifdef NV_ANDROID
   // On a 1080p graphics plane Auto need not allocate a 4K surface just to
   // upscale 1080p (TCL G08: ~50 ms per presented frame). Explicit App wins.
-  if (valor[AJ_AMPLIAR_UI] == 2 && ajustes_1080p() && !layout_modo_mobile()) {
+  // The same for 900p and 1440p; 720p keeps what it did before them.
+  if (valor[AJ_AMPLIAR_UI] == 2 && ajustes_res_linhas() > 720 && !layout_modo_mobile()) {
     static int plano1080 = -1;
     if (plano1080 < 0) {
       const char *s = getenv("NUVIO_ANDROID_UI_1080");
@@ -4726,10 +4728,14 @@ int ajustes_ampliar_app(void) {
 #endif
   return painel4k() && (valor[AJ_AMPLIAR_UI] == 1 || valor[AJ_AMPLIAR_UI] == 2) && !SEGURO;
 }
-// #205: a escolha so tem efeito com a resolucao em 1080p/720p (main.c
+// #205: a escolha so tem efeito com uma resolucao fixa, de 720p a 1440p (main.c
 // uiMenor4k). Na Automatica e na 4K quem amplia e a TV. O valor gravado NAO
 // muda: voltar a 1080p restaura a escolha da pessoa.
-static int ampliarUiVale(void) { return ajustes_720p() || ajustes_1080p(); }
+static int ampliarUiVale(void) { return ajustes_res_linhas() != 0; }
+int ajustes_res_linhas(void) {
+  int v = valor[AJ_RESOLUCAO];
+  return SEGURO ? 0 : res_linhas(v, v == RES_1440 && painelMaior1080());
+}
 int ajustes_ampliacao_algo(void)    { return valor[AJ_AMPLIACAO_ALGO]; }
 int ajustes_ampliacao_nitidez(void) { return valor[AJ_AMPLIACAO_NITIDEZ]; }
 int ajustes_1080p(void)               { return valor[AJ_RESOLUCAO] == RES_1080 && !SEGURO; }
@@ -5211,9 +5217,11 @@ static int nOpcoesLista(int op) {
   return (op == AJ_VIDRO && ajVidroTvModo()) ? 2 : nValores(op);
 }
 static int ajOpcoesListaVal(int op, int idx) {
+  if (op == AJ_RESOLUCAO) return res_lista_valor(idx);
   return (op == AJ_VIDRO && ajVidroTvModo()) ? (idx == 1 ? 1 : 2) : idx;
 }
 static int ajOpcoesListaIdx(int op, int v) {
+  if (op == AJ_RESOLUCAO) return res_lista_indice(v);
   return (op == AJ_VIDRO && ajVidroTvModo()) ? (v == 1 ? 1 : 0) : v;
 }
 static int ajOpcaoDisponivel(int op) {
@@ -11852,9 +11860,9 @@ static const char *ajudaOpcaoTv(int op) {
       return "Só vale quando O que o Nuvio prioriza não está em Do addon.";
     if (op == AJ_AMPLIACAO_ALGO || op == AJ_AMPLIACAO_NITIDEZ) {
       if (!gpun_upscale_suportado()) return "Não disponível nesta TV";
-      if (!ampliarUiVale()) return "Na resolução Automática ou 4K quem amplia a interface é a TV. A escolha fica guardada e volta a valer em 1080p ou 720p.";
-      if (!ajustes_ampliar_app()) return "Só vale com a resolução em 1080p ou 720p: o app amplia a interface para a tela (usa mais GPU). Na Automática e na 4K quem amplia é a TV. Reinicie o app depois de mudar.";
-      return "Sem ampliação ativa nesta sessão. Escolha 720p ou 1080p abaixo da saída da TV e reinicie o app. O vídeo não muda.";
+      if (!ampliarUiVale()) return "Na resolução Automática ou 4K quem amplia a interface é a TV. A escolha fica guardada e volta a valer entre 720p e 1440p.";
+      if (!ajustes_ampliar_app()) return "Só vale com a resolução entre 720p e 1440p: o app amplia a interface para a tela (usa mais GPU). Na Automática e na 4K quem amplia é a TV. Reinicie o app depois de mudar.";
+      return "Sem ampliação ativa nesta sessão. Escolha uma resolução entre 720p e 1440p abaixo da saída da TV e reinicie o app. O vídeo não muda.";
     }
     if (op == AJ_VIDRO_CONTORNO)
       return layout_tv_ativo()
@@ -11944,7 +11952,7 @@ static const char *ajudaOpcaoTv(int op) {
     if (op == AJ_SEEKR_FITA || op == AJ_SEEKR_AJUSTE)
       return "Ative Miniaturas na barra de tempo para ajustar as miniaturas.";
     if (op == AJ_AMPLIAR_UI && !ampliarUiVale())
-      return "Na resolução Automática ou 4K quem amplia a interface é a TV. A escolha fica guardada e volta a valer em 1080p ou 720p.";
+      return "Na resolução Automática ou 4K quem amplia a interface é a TV. A escolha fica guardada e volta a valer entre 720p e 1440p.";
     if (op == AJ_SELOS_PACOTE_REM)
       return "Só dá para remover um pacote que foi adicionado nesta TV.";
     if (op == AJ_URL_REM)
@@ -12519,7 +12527,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_TV_HOME: return "Mostra Continuar assistindo e o canal Nuvio no Android TV. Perfis infantis ficam ocultos. Desligar remove os itens publicados. Vale só nesta TV.";
     case AJ_AFR: return "Troca a taxa de atualização da TV para a do vídeo (24 Hz, 50 Hz...), reduzindo trepidação. Automático aplica a melhor correspondência ao abrir o vídeo e restaura ao sair; se a TV não oferecer um modo compatível, nada muda. Só Android TV.";
     case AJ_HDR_INTERFACE: return "HDR experimental para os menus. Branco limitado a 203 nits. Reinicie o app após mudar. Sem suporte, usa SDR.";
-    case AJ_AMPLIAR_UI: return "Só vale com a resolução em 1080p ou 720p: o app amplia a interface para a tela (usa mais GPU). Na Automática e na 4K quem amplia é a TV. Reinicie o app depois de mudar.";
+    case AJ_AMPLIAR_UI: return "Só vale com a resolução entre 720p e 1440p: o app amplia a interface para a tela (usa mais GPU). Na Automática e na 4K quem amplia é a TV. Reinicie o app depois de mudar.";
     case AJ_AUDIO_NORMALIZAR: return "Normaliza áudio convertido de DTS para PCM e áudio do player Android. Não se aplica ao áudio nativo AAC/AC3 no webOS ou Tizen.";
     case AJ_ANDROID_ESTEREO: return "Desligado mantém o som atual. Ligado mistura PCM multicanal em estéreo, desativa passthrough e tunneling e vale no próximo vídeo.";
     case AJ_AUDIO_OFFSET: return "Positivo atrasa; negativo adianta. Só áudio convertido, a partir do próximo vídeo.";
@@ -12578,7 +12586,7 @@ static const char *ajudaOpcaoTv(int op) {
         : "Prefere a faixa estéreo do mesmo idioma quando disponível, deixando diálogos mais nítidos sem alterar o som da TV.";
     case AJ_CACHE_SEEK: return "Com retomada rápida, guarda só o último título por até 3 horas. Trocar de perfil ou pouco espaço apagam o trecho.";
     case AJ_ANIM: return "Use Reduzidas para movimentos mais discretos ao navegar pela interface.";
-    case AJ_RESOLUCAO: return "Resolução controla a nitidez; efeitos controlam a velocidade. Automática nunca baixa para 720p. Reinicie após mudar a resolução; o vídeo não muda.";
+    case AJ_RESOLUCAO: return "Resolução controla a nitidez; efeitos controlam a velocidade. Automática nunca baixa para 720p. 1440p e 4K pesam mais e só ajudam em TVs que mostram os menus em 4K. Reinicie após mudar a resolução; o vídeo não muda.";
     case AJ_REMEMBER_PROFILE: return "Open the last selected profile when starting the app. Off by default, on this TV only. Protected profiles still require their PIN. You can always switch profiles from the menu.";
     case AJ_PERFIL_ATIVO: return "Perfil em uso nesta TV. Trocar de perfil é feito na tela de perfis, ao abrir o app.";
     case AJ_SYNC: return "Estado da última troca de dados com a sua conta: addons, progresso, coleções e preferências.";
@@ -12749,14 +12757,20 @@ static const char *ajudaOpcao(int op) {
     snprintf(b, sizeof b, "%s\n%s", i18n(base), logrede_url());
     return b;
   }
-  // Automatic does not say what it chose: show what this session really draws.
-  if (op == AJ_RESOLUCAO && ajustes_res_auto() && saidaH > 0 && !ajTelaCheia()) {
+  // Automatic does not say what it chose, and a fixed choice may wait for the restart or
+  // not be what the TV gave: show what this session really draws.
+  if (op == AJ_RESOLUCAO && saidaH > 0 && !ajTelaCheia()) {
     char res[16], atual[64];
-    if (!saidaLimitada && !gpun_alvo_1080_ativo()) snprintf(res, sizeof res, "4K");
-    else snprintf(res, sizeof res, "%dp", saidaH < 1080 ? saidaH : 1080);
-    snprintf(atual, sizeof atual, i18n("Atual: %s"), res);
-    snprintf(b, sizeof b, "%s\n%s", i18n(base), atual);
-    return b;
+    int quer = ajustes_4k() ? 2160 : res_linhas(valor[op], 1), tem;   // 0 = Automatic
+    if (quer) tem = gpun_altura();
+    else tem = !saidaLimitada && !gpun_alvo_1080_ativo() ? 2160 : saidaH < 1080 ? saidaH : 1080;
+    if (tem != quer) {
+      if (tem == 2160) snprintf(res, sizeof res, "4K");
+      else snprintf(res, sizeof res, "%dp", tem);
+      snprintf(atual, sizeof atual, i18n("Atual: %s"), res);
+      snprintf(b, sizeof b, "%s\n%s", i18n(base), atual);
+      return b;
+    }
   }
   // Previews made on this device. Android copy-first (miniatura_android.c): a
   // 4K title's previews come from a smaller copy in the source list, so the
@@ -13527,7 +13541,7 @@ static int nvItens(int v)    { return v > 0 ? v : 0; }
 static int nvLigado(int v)   { return v == 0; }        // V_LIGA: 0 = Ligado
 static int nvVidro(int v)    { return v != 1; }        // 0 = Ligado, 2 = Automatica (1 = Solido)
 static int nvModo(int v)     { return v != 0; }        // V_FOCO_TRAILER: 0 = Desligado
-static int nv4k(int v)       { return v == RES_4K; }
+static int nv4k(int v)       { return v == RES_4K || v == RES_1440; }   // a surface larger than 1080p
 static int nvImersiva(int v) { return v == AJ_TEMA_IMERSIVA; }
 static int nvQualAlta(int v) { return v == 2; }
 static int nvTexAlto(int v)  { return v >= 5 ? v : 0; }   // 400 e 512 MB
@@ -13671,6 +13685,7 @@ static int passoAdiante(int op, int dir) {
   if (op == AJ_VIDRO && ajVidroTvModo()) return valor[op] == 1 ? 2 : 1;
   if (op == AJ_XTREAM_CONEXOES) return (xtream_conexoes_modo() + (dir > 0 ? 1 : 2)) % 3;
   if (op == AJ_FIL_LIMITE) return fil_limite_passo(valor[op], dir);   // Android: 40 -> Ilimitado
+  if (op == AJ_RESOLUCAO) return res_lista_valor((res_lista_indice(valor[op]) + (dir > 0 ? 1 : RES_N - 1)) % RES_N);
   // Valores antigos (passos de 10) ficam intactos ate a primeira seta.
   if (op == AJ_ESPACO_FILEIRAS || op == AJ_ESPACO_TITULOS) {
     int v = valor[op] - o->min;
@@ -14728,10 +14743,10 @@ static int definirValorDireto(int op, int novo) {
     desc_refazer_continuar();
   if (op == AJ_TEX_MB) tex_definir_orcamento_mb(ajustes_tex_mb());
   if (op == AJ_EPG_MEMORIA) ajEpgMemoriaAplicar();
-  // Picking 4K again = try again: forget that this TV did not hold it.
-  if (op == AJ_RESOLUCAO && novo == RES_4K) {
+  // Picking 4K or 1440p again = try again: forget that this TV did not hold it.
+  if (op == AJ_RESOLUCAO && (novo == RES_4K || novo == RES_1440)) {
     char *m = dados_ler(RES_ARQ_RECUO);
-    if (m) { free(m); dados_apagar(RES_ARQ_RECUO); printf("[4k] 4K escolhido de novo: tenta outra vez no proximo arranque\n"); }
+    if (m) { free(m); dados_apagar(RES_ARQ_RECUO); printf("[4k] %s escolhido de novo: tenta outra vez no proximo arranque\n", novo == RES_4K ? "4K" : "1440p"); }
   }
   // Back to Automatic = measure again at the next launch.
   if (op == AJ_RESOLUCAO && novo == RES_AUTO) dados_apagar(RES_ARQ_AUTO);

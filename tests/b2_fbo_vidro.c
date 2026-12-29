@@ -328,7 +328,7 @@ static void testarOrdemFbosDescarte(GLuint fboTeste, GLuint arte) {
   // 3. Caminho gpun_quadro_inicio/fim com RCAS ligado na janela padrao (FBO 0).
   definirB2(1);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  gpun_iniciar_alvo(64, 64, 1, 0);
+  gpun_iniciar_alvo(64, 64, 720, 0);
   gpun_ampliar_app(1);
   gpun_ampliacao(3, 2);
   gfx_novo_quadro();

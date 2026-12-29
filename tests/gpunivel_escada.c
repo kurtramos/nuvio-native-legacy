@@ -113,7 +113,7 @@ int main(int argc, char **argv) {
   // 720p UI on a 2160p drawable must preserve material vetoes across 720p restarts
   // while keeping native 2160p sessions separate.
   gravado[0] = 0;
-  gpun_iniciar_alvo(3840, 2160, 1, 0);
+  gpun_iniciar_alvo(3840, 2160, 720, 0);
   reports(1, 60);
   for (int step = 1; step <= 4; step++) {
     reports(3, 30);
@@ -121,12 +121,12 @@ int main(int argc, char **argv) {
   }
   assert(gpun_fosco_vetado() && gpun_vidro_vetado());
   assert(strstr(gravado, "alvoH=720"));
-  gpun_iniciar_alvo(3840, 2160, 1, 0);
+  gpun_iniciar_alvo(3840, 2160, 720, 0);
   assert(gpun_fosco_vetado() && gpun_vidro_vetado());
-  for (int k = 1; k < GPUN_VETO_ARRANQUES; k++) gpun_iniciar_alvo(3840, 2160, 1, 0);
+  for (int k = 1; k < GPUN_VETO_ARRANQUES; k++) gpun_iniciar_alvo(3840, 2160, 720, 0);
   assert(!gpun_fosco_vetado() && !gpun_vidro_vetado());
   // Re-populate 720p vetoes and verify a native 2160p restart ignores them.
-  gpun_iniciar_alvo(3840, 2160, 1, 0);
+  gpun_iniciar_alvo(3840, 2160, 720, 0);
   reports(1, 60);
   for (int step = 1; step <= 4; step++) { reports(3, 30); reports(3, 34); }
   assert(strstr(gravado, "alvoH=720"));

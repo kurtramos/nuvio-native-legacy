@@ -768,6 +768,9 @@ int   ajustes_1080p(void);
 // 1 = a pessoa escolheu 720p: desenhar em 1280x720 e ampliar (gpun_forcar_720).
 // Nunca automatico.
 int   ajustes_720p(void);
+// Lines of the fixed size the person chose: 720, 900, 1080 or 1440 (1080 when the
+// panel has no more than that). 0 = Automatic or 4K. See resolucao.h.
+int   ajustes_res_linhas(void);
 // Device-local output choice; applied after restarting, only on a 4K panel.
 int   ajustes_ampliar_app(void);
 // Device-local upscaling algorithm and RCAS sharpness 0..4 (gpun_ampliacao).

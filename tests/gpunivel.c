@@ -189,6 +189,47 @@ static void combinations(void) {
   }
   puts("ok  1080p/720p x Automatic/Full/Light/Minimal: independent target and effects");
 }
+// 720p, 900p and 1440p (resolucao.h): the size of the internal target, in the shape of the window.
+static void fixedSizes(void) {
+  static const struct { int w, h, lines, tw, th; } T[] = {
+    { 1920, 1080,  720, 1280,  720 }, { 1920, 1080,  900, 1600,  900 }, { 1920, 1080, 1440, 1920, 1080 },
+    { 3840, 2160,  720, 1280,  720 }, { 3840, 2160,  900, 1600,  900 }, { 3840, 2160, 1440, 2560, 1440 },
+    { 1600,  900,  900, 1600,  900 }, { 2560, 1440, 1440, 2560, 1440 }, { 1280,  720,  900, 1280,  720 },
+    { 1024,  600,  720, 1024,  600 }, { 1920,  720,  720, 1920,  720 },   // cars: nothing to enlarge
+    { 2400, 1080,  900, 2000,  900 }, { 1080, 2400,  900,  900, 2000 },   // a phone keeps its shape
+  };
+  unsigned i;
+  for (i = 0; i < sizeof T / sizeof *T; i++) for (int start = 0; start < 2; start++) {
+    gravado[0] = 0;
+    gpun_iniciar_alvo(T[i].w, T[i].h, start ? T[i].lines : 0, 0);
+    gpun_forcar_linhas(T[i].lines);
+    targetW = T[i].w; targetH = T[i].h;
+    gpun_quadro_inicio();
+    if (targetW != T[i].tw || targetH != T[i].th)
+      printf("FAIL %dx%d %dp: %dx%d\n", T[i].w, T[i].h, T[i].lines, targetW, targetH);
+    assert(targetW == T[i].tw && targetH == T[i].th);
+    if (T[i].w > T[i].h) assert(gpun_altura() == T[i].th);
+  }
+  // 1440p that did not hold goes to 1080p with the target of the right size; 900p is never replaced.
+  gpun_iniciar_alvo(3840, 2160, 1440, 0);
+  gpun_quadro_inicio(); assert(targetH == 1440 && !gpun_alvo_1080_ativo());
+  gpun_alvo_1080(); assert(gpun_alvo_1080_ativo() && gpun_altura() == 1080);
+  gpun_quadro_inicio(); assert(targetW == 1920 && targetH == 1080);
+  gpun_iniciar_alvo(3840, 2160, 900, 0);
+  gpun_alvo_1080(); assert(!gpun_alvo_1080_ativo() && gpun_altura() == 900);
+  // Boost lowers it for a while and gives back what the person chose.
+  gpun_quadro_inicio(); assert(targetW == 1600 && targetH == 900);
+  gpun_boost_resolucao(720); gpun_quadro_inicio(); assert(targetW == 1280 && targetH == 720);
+  gpun_boost_resolucao(0); gpun_quadro_inicio(); assert(targetW == 1600 && targetH == 900 && gpun_altura() == 900);
+  // A second run starts from the first choice, also when this session opened at Boost's 720p.
+  gpun_iniciar_alvo(3840, 2160, 720, 0);
+  gpun_boost_resolucao(900); gpun_quadro_inicio(); assert(targetW == 1600 && targetH == 900);
+  gpun_boost_resolucao(1440); gpun_quadro_inicio(); assert(targetW == 2560 && targetH == 1440);
+  gpun_boost_resolucao(1080); gpun_quadro_inicio(); assert(targetW == 1920 && targetH == 1080);
+  gpun_boost_resolucao(0); gpun_quadro_inicio(); assert(targetW == 1280 && targetH == 720);
+  gpun_iniciar(1920, 1080);
+  puts("ok  720p/900p/1440p: target size, 1440p falls back to 1080p, Boost gives the choice back");
+}
 static void maliLight(void) {
   const char *gpus[] = {"Mali-400", "Mali-450", "Mali-470", "Mali-G52"};
   for (int i = 0; i < 4; i++) {
@@ -234,7 +275,8 @@ int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "interrupcao")) { interrupcao(); return 0; }
   if (argc == 2 && !strcmp(argv[1], "referencia")) { referenciaTravada(); return 0; }
   if (argc == 2 && !strcmp(argv[1], "legado")) { legadoInterrompido(); return 0; }
-  gpu1080(); combinations(); maliLight(); upscaleEscolha();
+  if (argc == 2 && !strcmp(argv[1], "fixed-sizes")) { fixedSizes(); return 0; }
+  gpu1080(); combinations(); fixedSizes(); maliLight(); upscaleEscolha();
   puts("gpunivel: tudo ok");
   return 0;
 }

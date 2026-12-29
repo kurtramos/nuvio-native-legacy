@@ -41,7 +41,8 @@
 void gpun_iniciar(int w, int h);
 // Initialize with the startup target resolution already applied so persisted
 // vetoes load and age against the real render height (e.g. 720p on a 2160p panel).
-void gpun_iniciar_alvo(int w, int h, int forcar720, int alvo1080Inicial);
+// `linhas` = 720, 900 or 1440 when the person chose one of them, 0 otherwise.
+void gpun_iniciar_alvo(int w, int h, int linhas, int alvo1080Inicial);
 // Query with the current GL context; Mali-4xx/no fragment highp use bilinear.
 int gpun_upscale_suportado(void);
 // Output choice, independent of drawable size and internal resolution/effects.
@@ -99,10 +100,10 @@ void gpun_fosco_reiniciar(void);
 // the end of the next frame (main.c applies the preference once per frame).
 void gpun_boost_comecar(int pref);
 void gpun_boost_fim(void);
-// Interface at 720 or 1080 lines from the next frame on, without restarting and
+// Interface at 720, 900, 1080 or 1440 lines from the next frame on, without restarting and
 // without touching the ladder; 0 = as it was before the first call.
 void gpun_boost_resolucao(int linhas);
-int  gpun_boost_altura(void);
+int  gpun_altura(void);   // lines the interface is being drawn with now
 int  gpun_fosco_vetado(void);
 int  gpun_vidro_vetado(void);
 int  gpun_nivel(void);
@@ -114,14 +115,18 @@ void gpun_definir_nivel(int n);
 // Stored preference values are positional; new values must be appended.
 void gpun_preferencia(int p);
 
-// Explicit 720p resolution: internal 1280x720 target, independent of effects.
+// Explicit 720p, 900p or 1440p: internal target with that many lines (1280x720,
+// 1600x900, 2560x1440 on a 16:9 screen), independent of effects. Nothing extra is
+// drawn when the surface already has that size or less.
 // Does not disable adaptation or override a manual effects preference.
-void gpun_forcar_720(void);
+void gpun_forcar_linhas(int linhas);
+static inline void gpun_forcar_720(void) { gpun_forcar_linhas(720); }
 
 // 4K that did not hold (resolucao.h): from the next frame on, the interface is
 // drawn into an internal 1920x1080 target and scaled to the 4K surface in one
 // pass; the adaptive level measures again at 1080p. No-op without a surface
-// above 1080p or with 720p forced. Session-only; main.c remembers it on disk.
+// above 1080p or with 720p or 900p forced; it does replace 1440p, which has the
+// same watch. Session-only; main.c remembers it on disk.
 void gpun_alvo_1080(void);
 int  gpun_alvo_1080_ativo(void);
 

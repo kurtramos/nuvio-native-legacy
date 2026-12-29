@@ -88,7 +88,8 @@ done:
   if (lib) dlclose(lib);
 }
 #endif
-static int painel4k(void) {
+// The panel in pixels, or the desktop mode when the platform does not tell; 0 = unknown.
+static void painelMedida(int *w, int *h) {
   static int read, width, height;
   if (!read) {
     const char *source = "SDL desktop (fallback)";
@@ -127,13 +128,25 @@ static int painel4k(void) {
     }
     if (width <= 0 || height <= 0) width = height = 0;
     SDL_DisplayMode mode;
-    int w = width, h = height;
-    if ((!w || !h) && SDL_GetDesktopDisplayMode(0, &mode) == 0) { w = mode.w; h = mode.h; }
-    printf("[gpu-nivel] painel %dx%d (%s)\n", w, h, source);
+    int dw = width, dh = height;
+    if ((!dw || !dh) && SDL_GetDesktopDisplayMode(0, &mode) == 0) { dw = mode.w; dh = mode.h; }
+    printf("[gpu-nivel] painel %dx%d (%s)\n", dw, dh, source);
     read = 1;
   }
-  if (width > 0 && height > 0) return width >= 3840 && height >= 2160;
+  *w = width; *h = height;
+  if (width > 0 && height > 0) return;
   SDL_DisplayMode mode;
-  return SDL_GetDesktopDisplayMode(0, &mode) == 0 && mode.w >= 3840 && mode.h >= 2160;
+  if (SDL_GetDesktopDisplayMode(0, &mode) == 0) { *w = mode.w; *h = mode.h; }
+}
+static int painel4k(void) {
+  int w, h;
+  painelMedida(&w, &h);
+  return w >= 3840 && h >= 2160;
+}
+// More than 1080 lines: there 1440p shows something 1080p does not.
+static int painelMaior1080(void) {
+  int w, h;
+  painelMedida(&w, &h);
+  return (w < h ? w : h) > 1080;
 }
 #endif

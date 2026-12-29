@@ -885,11 +885,26 @@ static void ajcCenaQualidade(int op) {
     ajcSelo(op == AJ_ATMOS ? "ATMOS" : op == AJ_DV ? "DOLBY VISION" : "HDR", 140, 300, 14, k, 1);
     return;
   }
+  if (op == AJ_RESOLUCAO) {   // the five sizes, from light to sharp; Automatic = 1080p
+    static const char *R5[5] = { "720p", "900p", "1080p", "1440p", "4K" };
+    int max = res_lista_indice(valor[AJ_RESOLUCAO]) - 1, i;
+    float c = ajc_passo_t(3.0f), x = 11;
+    if (max < 0) max = 2;
+    for (i = 0; i < 5; i++) {
+      float w = 78 + i * 18, h = w * 9.0f / 16.0f, y = 216 - h;
+      int on = i <= max;
+      ajc_tv(x, y, w, h, on ? 1 : 0.35f);
+      if (on) { ajc_cartaz(x + 3, y + 3, w - 6, h - 6, 1 + i, 1); ajc_veu(x + 3, y + 3, w - 6, h - 6, 0, 0.3f); }
+      ajcSelo(R5[i], x + w * 0.5f - 26, 232, 14, i == max ? c : 0, on ? 1 : 0.35f);
+      if (i == max) ajc_foco(x, y, w, h, 10, c);
+      x += w + 12;
+    }
+    return;
+  }
   { static const char *R[3] = { "720p", "1080p", "4K" };
     // Automatica = ate 4K; 4K; 1080p; 720p
     int v = valor[AJ_QUALIDADE], max = v == 3 ? 0 : v == 2 ? 1 : 2, i;
     float c = ajc_passo_t(3.0f);
-    if (op == AJ_RESOLUCAO) max = valor[AJ_RESOLUCAO] == 1 ? 2 : valor[AJ_RESOLUCAO] == 2 ? 0 : 1;
     for (i = 0; i < 3; i++) {
       float w = 120 + i * 50, h = w * 9.0f / 16.0f, x = 52 + i * 144 + (i > 1 ? 50 : 0), y = 216 - h;
       int on = i <= max;

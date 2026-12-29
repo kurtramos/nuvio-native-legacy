@@ -60,8 +60,8 @@ static const char *const FA_PROPORCAO[]  = { "ultimo", "original", "recortar",
   "esticar", "zoom_leve", "zoom_cinema", "zoom_ultra", "altura", "largura" };
 // V_LIGA_AUTO / V_AUTO_LIGA: Ligado, Desligado, Automatico (vidro, ocultar).
 static const char *const FA_LIGA_AUTO[]  = { "on", "off", "auto" };
-// V_RESOLUCAO (RES_AUTO..RES_720).
-static const char *const FA_RESOLUCAO[]  = { "auto", "1080p", "4k", "720p" };
+// V_RESOLUCAO (RES_AUTO..RES_1440).
+static const char *const FA_RESOLUCAO[]  = { "auto", "1080p", "4k", "720p", "900p", "1440p" };
 // V_LEG_MOSTRAR.
 static const char *const FA_LEG_MOSTRAR[] = { "idiomas", "todas" };
 // V_DTS_SAIDA: a mesma linha da tela grava chaves e escalas distintas por

@@ -80,6 +80,10 @@ int main(void) {
   assert(strstr(ajudaOpcao(AJ_RESOLUCAO), "Atual: 1080p"));
   valor[AJ_RESOLUCAO] = RES_1080; // Manual: the row already says it.
   assert(!strcmp(ajudaOpcao(AJ_RESOLUCAO), ajudaOpcaoBase(AJ_RESOLUCAO)));
+  valor[AJ_RESOLUCAO] = RES_900; // Chosen, waiting for the restart.
+  assert(strstr(ajudaOpcao(AJ_RESOLUCAO), "Atual: 1080p"));
+  gpun_forcar_linhas(900);
+  assert(!strcmp(ajudaOpcao(AJ_RESOLUCAO), ajudaOpcaoBase(AJ_RESOLUCAO)));
   puts("gpunivel_ajuda: 13 opcoes, 30 idiomas, minimos/leves automaticos e manual ok");
   return 0;
 }

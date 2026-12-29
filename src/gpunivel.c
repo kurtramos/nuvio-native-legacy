@@ -42,13 +42,13 @@ static const char *origem = "padrao";
 static char renderer[160] = "?", versaoGl[160] = "?", modelo[96] = "?", tizen[32] = "?";
 static unsigned long chave;
 static int telaW = 1920, telaH = 1080;
-// Explicit 720p target or 4K fallback (1920x1080, gpun_alvo_1080).
+// Explicit 720p, 900p or 1440p target, or the 4K fallback (1920x1080, gpun_alvo_1080).
 static GLuint intFbo, intTex;
 // RCAS input: the upscaled frame at drawable size (only SGSR sharp / FSR 1).
 static GLuint rcasFbo, rcasTex;
 static int rcasFalhou, upAlgo, upNitidez;
 static int alvo1080, prefFixa, upscaleSgsr;
-static int forca720, ampliarApp;
+static int forcaLinhas, ampliarApp;   // lines chosen by the person besides 1080 and 4K; 0 = none
 static int intW, intH, intFalhou, intLigado;
 // Descarte (glInvalidateFramebuffer ou glDiscardFramebufferEXT).
 typedef void (*PfnDescarte)(GLenum, GLsizei, const GLenum *);
@@ -165,8 +165,9 @@ static struct {
   int vale, degrau, foscoVetado, vetoArranques, vidroVetado, vidroArranques, nivel, pisoFraco, espera, base;
   unsigned efeitos, semGanho;
 } foto;
-static int resBoost, resForca720, resAlvo1080;
+static int resBoost, resForca, resAlvo1080;
 
+static void alvoLargar(void);
 static void reiniciarMedida(void) {
   decidido = bloqueado = 0;
   relatoCena = relatosLentos = relatosRapidos = relatosValidos = 0;
@@ -189,11 +190,13 @@ static unsigned long djb2(const char *s, unsigned long h) {
   while (s && *s) h = h * 33u + (unsigned char)*s++;
   return h;
 }
-static int alvoAltura(void) { return forca720 ? 720 : alvo1080 ? (int)NV_TELA_H : telaH; }
+// The chosen size is smaller than the surface: draw at that size and enlarge.
+static int alvoMenor(void) { return forcaLinhas && (telaW < telaH ? telaW : telaH) > forcaLinhas; }
+static int alvoAltura(void) { return alvoMenor() ? forcaLinhas : alvo1080 ? (int)NV_TELA_H : telaH; }
 static void atualizarChave(void) {
   chave = djb2(tizen, djb2(modelo, djb2(versaoGl, djb2(renderer, 5381))));
-  // Native 4K keeps its own key (4x the pixels); 1080p/720p also match alvoH.
-  if (telaW > (int)NV_TELA_W && !forca720 && !alvo1080) chave = djb2("4k", chave);
+  // Native 4K keeps its own key (4x the pixels); the fixed sizes also match alvoH.
+  if (telaW > (int)NV_TELA_W && !forcaLinhas && !alvo1080) chave = djb2("4k", chave);
 }
 
 static const char *glTxt(GLenum e) {
@@ -361,7 +364,7 @@ void gpun_ampliar_app(int app) {
   int novo = app && upscaleSgsr;
   if (novo == ampliarApp) return;
   ampliarApp = novo;
-  if ((!forca720 && !alvo1080) || (forca720 && telaW <= 1280 && telaH <= 720))
+  if (!alvo1080 && !alvoMenor())
     printf("[gpu-nivel] ampliar=tv upscale=bilinear %dx%d -> %dx%d\n",
            telaW, telaH, telaW, telaH);
 }
@@ -397,7 +400,7 @@ static GLenum alvoCriar(GLuint *fbo, GLuint *tex, int w, int h) {
 
 void gpun_iniciar(int w, int h) { gpun_iniciar_alvo(w, h, 0, 0); }
 
-void gpun_iniciar_alvo(int w, int h, int forcar720, int alvo1080Inicial) {
+void gpun_iniciar_alvo(int w, int h, int linhas, int alvo1080Inicial) {
   const char *ext = "";
   GLint db = 0, sb = 0;
   reiniciarMedida();
@@ -409,8 +412,8 @@ void gpun_iniciar_alvo(int w, int h, int forcar720, int alvo1080Inicial) {
   intW = intH = intFalhou = intLigado = ampliarApp = 0;
   telaW = w > 0 ? w : 1920;
   telaH = h > 0 ? h : 1080;
-  forca720 = forcar720 ? 1 : 0;
-  alvo1080 = !forca720 && alvo1080Inicial && telaW > (int)NV_TELA_W ? 1 : 0;
+  forcaLinhas = linhas;
+  alvo1080 = !forcaLinhas && alvo1080Inicial && telaW > (int)NV_TELA_W ? 1 : 0;
 #ifdef NV_ANDROID
   // #266: marca onde a Shield trava dentro de "rede_preparar" (as consultas GL
   // logo apos o primeiro SwapWindow sao a outra suspeita).
@@ -546,18 +549,18 @@ void gpun_iniciar_alvo(int w, int h, int forcar720, int alvo1080Inicial) {
 // Completos/Leves fixam o nivel e desligam a medida; Automatico volta a medir
 // a partir do que esta gravado (ou do 0). Build com NV_TPK_NIVEL_FORCADO
 // ignora: o canario de teste manda.
-void gpun_forcar_720(void) {
-  if (forca720) return;
-  forca720 = 1;
+void gpun_forcar_linhas(int linhas) {
+  if (forcaLinhas == linhas) return;
+  forcaLinhas = linhas;
   alvo1080 = 0;
-  printf("[gpu-nivel] ajuste: interface 720p, efeitos independentes\n");
+  printf("[gpu-nivel] ajuste: interface %dp, efeitos independentes\n", linhas);
   atualizarChave();
 #if (defined(NV_TPK) || defined(NV_ANDROID) || defined(NV_WEBOS) || defined(NV_GPUN_TESTE)) && !defined(NV_TPK_NIVEL_FORCADO)
   if (!prefFixa) {
     reiniciarMedida();
     adaptativo = 1; origem = "adaptativo"; nivel = 0;
     ler();
-    aplicar(nivel, "adaptive 720p");
+    aplicar(nivel, "adaptive, fixed resolution");
   }
 #endif
 }
@@ -598,9 +601,12 @@ void gpun_preferencia(int p) {
 }
 
 void gpun_alvo_1080(void) {
-  if (alvo1080 || forca720 || telaW <= (int)NV_TELA_W) return;
+  int era = alvoAltura();
+  if (alvo1080 || (forcaLinhas && forcaLinhas < (int)NV_TELA_H) || telaW <= (int)NV_TELA_W) return;
+  if (forcaLinhas) alvoLargar();   // 1440p that did not hold: its target goes, the next frame makes the 1080p one
+  forcaLinhas = 0;
   alvo1080 = 1;
-  printf("[gpu-nivel] interface 4K -> alvo interno %dx%d ampliado para %dx%d\n",
+  printf("[gpu-nivel] interface %dp -> alvo interno %dx%d ampliado para %dx%d\n", era,
          (int)NV_TELA_W, (int)NV_TELA_H, telaW, telaH);
   // The level measured at 4K was paid for 4x the pixels: measure again at
   // 1080p, from what this GPU saved for 1080p (the old key), unless the person
@@ -637,19 +643,23 @@ void gpun_boost_fim(void) { if (foto.vale) foto.vale = 2; }
 void gpun_boost_resolucao(int linhas) {
   int f, a;
   if (linhas == resBoost) return;
-  if (!resBoost) { resForca720 = forca720; resAlvo1080 = alvo1080; }
-  f = linhas == 720 ? 1 : linhas == 1080 ? 0 : resForca720;
-  a = linhas == 720 ? 0 : linhas == 1080 ? telaW > (int)NV_TELA_W : resAlvo1080;
+  if (!resBoost) { resForca = forcaLinhas; resAlvo1080 = alvo1080; }
+  f = !linhas ? resForca : linhas == 1080 ? 0 : linhas;
+  a = !linhas ? resAlvo1080 : linhas == 1080 && telaW > (int)NV_TELA_W;
   resBoost = linhas;
-  if (f == forca720 && a == alvo1080) return;
+  if (f == forcaLinhas && a == alvo1080) return;
+  alvoLargar();
+  forcaLinhas = f; alvo1080 = a;
+  printf("[gpu-nivel] boost: interface at %d lines\n", alvoAltura());
+}
+int gpun_altura(void) { return alvoAltura(); }
+// From here to the end of the frame the window is the target again.
+static void alvoLargar(void) {
   if (intLigado) { glBindFramebuffer(GL_FRAMEBUFFER, 0); intLigado = 0; gfx_tamanho_alvo(telaW, telaH); }
   alvoApagar(&intFbo, &intTex);
   alvoApagar(&rcasFbo, &rcasTex);
   rcasFalhou = intW = intH = intFalhou = 0;
-  forca720 = f; alvo1080 = a;
-  printf("[gpu-nivel] boost: interface at %d lines\n", alvoAltura());
 }
-int gpun_boost_altura(void) { return alvoAltura(); }
 
 int gpun_nivel(void) { return nivel; }
 int gpun_degrau(void) { return degrau; }
@@ -676,10 +686,13 @@ void gpun_definir_nivel(int n) { aplicar(n, "definido por gpun_definir_nivel"); 
 
 void gpun_log_perfil(long memMB, int texMb, int fios, int heroi) {
 #ifdef NV_TPK
+  char escala[40];
+  if (alvoMenor()) snprintf(escala, sizeof escala, "%dx%d->%dx%d", forcaLinhas * 16 / 9, forcaLinhas, telaW, telaH);
+  else snprintf(escala, sizeof escala, "%s", alvo1080 ? "1920x1080->4K" : "1920x1080");
   printf("[perfil] tpk mem=%ldMB gpu=\"%s\"%s tizen=%s modelo=%s -> tex=%dMB fios=%d heroi=%d"
          " escala=%s efeitos=%s nivel=%d (%s)\n",
          memMB, renderer, ptv_gpu_fraca_atual() ? " (fraca)" : "", tizen, modelo, texMb, fios, heroi,
-         forca720 ? "1280x720->1920x1080" : alvo1080 ? "1920x1080->4K" : "1920x1080",
+         escala,
          nivel >= 2 ? "minimos" : nivel >= 1 ? "leves" : "cheios", nivel, origem);
   fflush(stdout);
 #else
@@ -764,8 +777,9 @@ static int intPreparar(void) {
   if (intFbo) return 1;
   if (intFalhou) return 0;
   if (alvo1080) { intW = (int)NV_TELA_W; intH = (int)NV_TELA_H; }
-  else if (gfx_hdr_output && !forca720) { intW = telaW; intH = telaH; }
-  else { intW = 1280; intH = 720; }
+  else if (!alvoMenor()) { intW = telaW; intH = telaH; }   // HDR output only
+  else if (telaW >= telaH) { intH = forcaLinhas; intW = (int)((long)forcaLinhas * telaW / telaH); }
+  else { intW = forcaLinhas; intH = (int)((long)forcaLinhas * telaH / telaW); }
   st = alvoCriar(&intFbo, &intTex, intW, intH);
   if (st != GL_FRAMEBUFFER_COMPLETE) {
     printf("[gpu-nivel] alvo interno %dx%d incompleto (0x%x)%s\n", intW, intH, (unsigned)st,
@@ -783,9 +797,8 @@ static int intPreparar(void) {
 
 void gpun_quadro_inicio(void) {
   intLigado = 0;
-  // A granted 720p drawable is already scaled by the platform compositor.
-  if (!gfx_hdr_output && forca720 && telaW <= 1280 && telaH <= 720) return;
-  if ((!gfx_hdr_output && !forca720 && !alvo1080) || !intPreparar()) return;
+  // A granted drawable of the chosen size is already scaled by the platform compositor.
+  if ((!gfx_hdr_output && !alvo1080 && !alvoMenor()) || !intPreparar()) return;
   glBindFramebuffer(GL_FRAMEBUFFER, intFbo);
   glViewport(0, 0, intW, intH);
   gfx_tamanho_alvo(intW, intH);
@@ -888,7 +901,7 @@ void gpun_quadro_fim(void) {
 void gpun_teste_reiniciar(void) {
   nivel = 0; adaptativo = 1; decidido = 0; origem = "teste";
   reiniciarMedida();
-  forca720 = prefFixa = 0;
+  forcaLinhas = prefFixa = 0;
   aplicar(0, "teste");
 }
 int gpun_teste_decidido(void) { return decidido; }
