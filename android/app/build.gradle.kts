@@ -11,6 +11,7 @@ plugins {
 
 // Tudo que vem de fora do projeto entra por propriedade (-P) que o
 // tools/android.sh passa; os padroes servem para abrir no Android Studio.
+val playerTeste = (findProperty("nuvio.playerTeste") as String?) == "1"
 val lite = (findProperty("nuvio.apkLite") as String?) == "1"
 if (lite) layout.buildDirectory.set(file("build-lite"))
 val raiz = rootProject.projectDir.parentFile                         // raiz do repo
@@ -32,17 +33,30 @@ android {
     compileSdk = 35
     ndkVersion = "27.2.12479018"
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "space.nuvio.nativelegacy"
+        // Atraso do audio: ligado por padrao (decisao do dono); -Pnuvio.audioDelayExperiment=0 desliga aqui e no nucleo.
+        buildConfigField(
+            "boolean",
+            "NUVIO_AUDIO_DELAY_EXPERIMENT",
+            if ((findProperty("nuvio.audioDelayExperiment") as String?) == "0") "false" else "true",
+        )
         minSdk = 24
         targetSdk = 35
         versionCode = vx * 10000 + vy * 100 + vz
         versionName = versao
-        ndk { if (!lite) abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // -Pnuvio.abi=armeabi-v7a: teste rapido numa TV so.
+        ndk { if (!lite) abiFilters += (findProperty("nuvio.abi") as String?)?.split(",") ?: if (playerTeste) listOf("armeabi-v7a") else listOf("arm64-v8a", "armeabi-v7a") }
+        manifestPlaceholders["rotulo"] = "@string/app_name"
         externalNativeBuild {
             cmake {
                 arguments += listOf(
                     "-DNV_APK_LITE=${if (lite) "ON" else "OFF"}",
+                    "-DNV_PLAYER_DEBUG=${if (playerTeste) "ON" else "OFF"}",
                     "-DANDROID_STL=c++_static",  // hidapi do SDL (hid.cpp) e C++
                     "-DNUVIO_RAIZ=$raiz",
                     "-DNUVIO_SDL_SRC=$sdlSrc",
@@ -51,6 +65,7 @@ android {
                     "-DNUVIO_P2P_MOTOR=${(findProperty("nuvio.p2pMotor") as String?) ?: ""}",
                     "-DNUVIO_RUST_MKVCORE=${(findProperty("nuvio.rustMkvcore") as String?) ?: ""}",
                     "-DNUVIO_LIBASS=${(findProperty("nuvio.libass") as String?) ?: ""}",
+                    "-DNV_ANDROID_AUDIO_DELAY_EXPERIMENT=${if ((findProperty("nuvio.audioDelayExperiment") as String?) == "0") "OFF" else "ON"}",
                     // FFmpeg so das miniaturas (tools/android/ffmpeg-miniaturas.sh); sem a pasta, a rota de CPU fica de fora
                     "-DNUVIO_MINI_FFMPEG=${(findProperty("nuvio.miniFfmpeg") as String?)
                         ?: File(System.getProperty("user.home"), ".cache/nuvio-android/mini-ffmpeg").takeIf { it.isDirectory }?.path?.replace('\\', '/') ?: ""}",
@@ -98,8 +113,11 @@ android {
     buildTypes {
         debug {
             // Nunca substituir a instalacao de producao durante diagnosticos.
-            applicationIdSuffix = ".preview21"
-            versionNameSuffix = "-preview21"
+            // -Pnuvio.sufixo=nome (ou -Pnuvio.playerTeste=1) instala ao lado das outras copias de teste.
+            val sufixo = (findProperty("nuvio.sufixo") as String?) ?: if (playerTeste) "playerteste" else "preview21"
+            applicationIdSuffix = ".$sufixo"
+            versionNameSuffix = "-$sufixo"
+            if (sufixo != "strictdebug") manifestPlaceholders["rotulo"] = if (playerTeste) "Nuvio Player teste" else "Nuvio $sufixo"
         }
         release {
             isMinifyEnabled = false

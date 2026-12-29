@@ -183,6 +183,7 @@ int xtream_e_id(const char *id) { (void)id; return 0; }
 int xtream_url(const char *id, char *u, unsigned n) { (void)id; (void)u; (void)n; return 0; }
 int xtream_url_limitada(const char *u) { (void)u; return 0; }
 int xtream_conexoes_limitadas(void) { return 0; }
+int xtream_canal_limitado(const char *id) { (void)id; return 0; }
 
 // Video backend mocks
 int video_abrir(const char *url) {
@@ -333,7 +334,7 @@ int trakt_scrobble(int ev, const char *id, double p, double d, double a, int as)
 int simkl_scrobble(int ev, const char *id, double p, double d, int t, int e) { (void)ev; (void)id; (void)p; (void)d; (void)t; (void)e; return 0; }
 int travaui_segura(const char *id, int idx, int t, int e, int *p, int *n) { (void)id; (void)idx; (void)t; (void)e; if (n) *n = 0; (void)p; return 0; }
 void glem_aviso_curto(const char *t) { (void)t; }
-void guia_logo_desenhar(const char *l, const char *n, GfxRect r, float r1, float g1, float b1, float a) {
+void guia_logo_placa(const char *l, const char *n, GfxRect r, float r1, float g1, float b1, float a) {
   (void)l; (void)n; (void)r; (void)r1; (void)g1; (void)b1; (void)a;
 }
 
@@ -448,11 +449,13 @@ void posplay_aguardar_busca(int a) { (void)a; }
 void posplay_atualizar(float dt, Uint32 ag, double p, double d, int toc, int t, int e) {
   (void)dt; (void)ag; (void)p; (void)d; (void)toc; (void)t; (void)e;
 }
+void posplay_suspender(Uint32 agora, int pausa) { (void)agora; (void)pausa; }
 void posplay_fechar(void) {}
 void posplay_recuar(void) {}
 int posplay_sobre_video(void) { return 0; }
 int posplay_visivel(void) { return 0; }
 
+int reacao_player_aberta(void) { return 0; }
 void reacao_fechar(void) {}
 void reacao_player_atualizar(float dt, Uint32 ag, const CatItem *ci, int t, double e, double p, double d, int cr, int toc) {
   (void)dt; (void)ag; (void)ci; (void)t; (void)e; (void)p; (void)d; (void)cr; (void)toc;

@@ -10,6 +10,8 @@
 #include "idioma.h"
 #include "ilha.h"
 #include "ilhaacao.h"
+#include "cacafolha.h"
+#include "layout.h"
 #include "js.h"
 #include "nuvem.h"
 #include "perfis.h"
@@ -52,6 +54,7 @@ __attribute__((weak)) const CqTrilha *cqd_trilha_buscar(const char *chave) {
 #define TMDB_IMG "https://image.tmdb.org/t/p/w185"
 #define TTL_PESSOA   (14LL * 86400LL)   // filmografia: 14 dias (plano 4.4)
 #define TTL_LISTA    (7LL * 86400LL)    // top 250, listas e trilhas: 7 dias
+#define TOP_VOTOS_MIN 3000              // top 250: 3000 ainda deixa entrar Os Sete Samurais
 #define META_MAX     4096               // tmdb -> imdb/duracao/data/poster
 #define FILA_MAX     16
 #define RECALC_MS    2000u              // debounce do recalculo (plano 8.6)
@@ -146,8 +149,10 @@ static long hojeData(void) {
 
 void caca_chave(int tipo, long alvo, const char *lista, char *dst, size_t tam) {
   switch (tipo) {
-    case CACA_DIRECAO:     snprintf(dst, tam, "dir:%ld", alvo); break;
-    case CACA_ATUACAO:     snprintf(dst, tam, "ator:%ld", alvo); break;
+    case CACA_DIRECAO:
+    case CACA_ATUACAO:
+    case CACA_MUSICA:
+    case CACA_FOTOGRAFIA:  snprintf(dst, tam, "%s:%ld", caca_papel(tipo), alvo); break;
     case CACA_SAGA:        snprintf(dst, tam, "saga:%ld", alvo); break;
     case CACA_TOP_TMDB:    snprintf(dst, tam, "top:tmdb"); break;
     case CACA_LISTA_TRAKT: snprintf(dst, tam, "trakt:%s", lista ? lista : ""); break;
@@ -411,12 +416,16 @@ static int baixarLista(const Job *j, CacaFilme *v, int max, char *nome, size_t t
   int n = -1, st;
   long hoje = hojeData();
   // 1. O Worker, para pessoa: ja classificado e com imdb.
-  if (j->cacaTipo == CACA_DIRECAO || j->cacaTipo == CACA_ATUACAO) {
+  if (caca_tipo_pessoa(j->cacaTipo)) {
     snprintf(url, sizeof url, "/v1/filmografia?pessoa=%ld&papel=%s", j->alvo,
-             j->cacaTipo == CACA_DIRECAO ? "dir" : "ator");
+             caca_papel(j->cacaTipo));
     c = pedirServico(url, &st);
     if (c && st == 200) {
-      n = caca_ler_filmes(c, v, max);
+      // Um Worker anterior a "mus"/"fot" responde a DIRECAO da pessoa para um
+      // papel que nao conhece. So vale a lista do papel pedido.
+      char papel[8] = "";
+      js_texto(c, NULL, "papel", papel, sizeof papel);
+      n = strcmp(papel, caca_papel(j->cacaTipo)) ? -1 : caca_ler_filmes(c, v, max);
       if (n > 0) { js_texto(c, NULL, "nome", nome, tn); js_texto(c, NULL, "foto", foto, tf); }
       else n = -1;
     }
@@ -452,8 +461,13 @@ static int baixarLista(const Job *j, CacaFilme *v, int max, char *nome, size_t t
     if (!k || !k[0]) return -1;
     n = 0;
     for (pg = 1; pg <= 13 && n < 250; pg++) {
-      snprintf(url, sizeof url, "%s/movie/top_rated?api_key=%s&language=%s&page=%d", TMDB, k,
-               desc_tmdb_idioma(), pg);
+      // /movie/top_rated aceita titulo com ~300 votos: curtas, shows e estreias
+      // entravam na frente dos classicos. Minimo de votos, sem documentario (99)
+      // nem filme de TV (10770).
+      snprintf(url, sizeof url,
+               "%s/discover/movie?api_key=%s&language=%s&sort_by=vote_average.desc"
+               "&vote_count.gte=%d&without_genres=99,10770&page=%d",
+               TMDB, k, desc_tmdb_idioma(), TOP_VOTOS_MIN, pg);
       c = rede_baixar(url, PRAZO_S);
       if (!c) break;
       n = lerResultados(c, "results", v, n, max < 250 ? max : 250, 99999999L);
@@ -521,7 +535,7 @@ static void fazerLista(const Job *j) {
   int n, i, falta = 0, feitos = 0, historia;
   if (!v) return;
   metaLer();
-  ttl = (j->cacaTipo == CACA_DIRECAO || j->cacaTipo == CACA_ATUACAO) ? TTL_PESSOA : TTL_LISTA;
+  ttl = caca_tipo_pessoa(j->cacaTipo) ? TTL_PESSOA : TTL_LISTA;
   n = listaLer(j->chave, v, CACA_FILMES_MAX, &baixado, nome, sizeof nome, foto, sizeof foto);
   if (n > 0) publicar(j->chave, v, n, CACA_PRONTA, nome, foto);
   if (n <= 0 || (long long)time(NULL) - baixado > ttl) {
@@ -894,6 +908,17 @@ static void avisar(int i, int extras) {
   a.thumb = s->i.foto;
   a.tipo = ILHA_ACENTO;
   a.voar = s->i.foto[0] != 0;
+  static CacaFolha folha;
+  static char cab[96];
+  if (layout_tv_ativo()) {
+    snprintf(cab, sizeof cab, i18n("Conquista: %s"), i18n(conq_rotulo(d)));
+    a.cab = cab;
+    cacafolha_por(i, &s->i, &a, &folha);
+    if (extras > 0) {
+      snprintf(onde, sizeof onde, i18n("E mais %d conquistas"), extras);
+      a.onde = onde;
+    }
+  }
   ilhaacao_feita(&a);
 }
 
@@ -1160,6 +1185,12 @@ int caca_criar(int tipo, long alvo, const char *lista, const char *nome, const c
   sujo = 0; recalcEm = 0; extrasSujos = 0; revisao++;
   printf("[caca] comecou %s (%s)\n", s->chave, s->i.nome);
   return nSlots - 1;
+}
+
+void caca_recarregar(int i) {
+  if (i < 0 || i >= nSlots || slots[i].i.estado == CACA_CARREGANDO) return;
+  pedirLista(&slots[i]);
+  revisao++;
 }
 
 void caca_parar(int i) {

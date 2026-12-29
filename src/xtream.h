@@ -49,6 +49,9 @@ const char *xtream_senha_mascarada(void);
 int xtream_conexoes_modo(void);
 void xtream_definir_conexoes_modo(int modo);
 int xtream_conexoes_limitadas(void);
+// O mesmo, pela conta DONA do canal, e nao pela escolhida em Ajustes. 0 = o id
+// nao e de Xtream ou a conta dele nao tem limite.
+int xtream_canal_limitado(const char *id);
 int xtream_url_limitada(const char *url);
 /* Draft setup requests reuse the same proxy and serialized transport without
  * persisting credentials before confirmation. Never log returned bodies/URLs. */
@@ -119,6 +122,7 @@ typedef struct {
   int  teste;              // is_trial
   int  formatosDeclarados; // allowed_output_formats veio
   int  temM3u8, temTs;
+  int  fusoS, temFuso;     // relogio do painel, em segundos a leste de UTC (catch-up)
 } XtreamConta;
 // Vai a rede (BLOQUEIA: fio do guia) e guarda a copia. 1 se veio user_info.
 int xtream_conta_ler(XtreamConta *c);
@@ -167,6 +171,9 @@ int xtream_fonte_xmltv(unsigned id, char *out, unsigned n);
 int xtream_fonte_total(unsigned id);
 int xtream_fonte_estado(unsigned id, int *http);
 void xtream_fonte_esquecer(unsigned id);
+// Editar uma conta: a senha nunca sai daqui, e senha vazia em `definir` mantem a atual.
+void xtream_fonte_dados(unsigned id, char *server, unsigned ns, char *user, unsigned nu);
+int xtream_fonte_definir(unsigned id, const char *server, const char *user, const char *password);
 int xtream_formatos_canal(const char *id, const char *ext[2]);
 int xtream_conta_canal(const char *id, XtreamConta *out);
 int xtream_fonte_conta(unsigned id, XtreamConta *out);   // xtream_conta of account `id`

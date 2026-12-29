@@ -170,6 +170,10 @@ void gfx_mini_desenhar(const GfxMini *m, GfxRect r, float raio, float a) {
 GfxRect c5PalcoSense;
 int ajustes_vidro_contorno(void) { return 0; }
 int ajustes_relogio_ligado(void) { return 1; }
+int ajustes_relogio_negrito(void) { return 0; }
+void gfx_sense_pano_assado(GfxPanoCache *c, GfxRect r, float raioPx, const GfxPano *p, float a) {
+  (void)c; (void)r; (void)raioPx; (void)p; (void)a;
+}
 GfxRect ilha_relogio_repouso(void) { return (GfxRect){1740.0f, 32.0f, 132.0f, 56.0f}; }
 void txt_estilo_medidas(TxtEstilo estilo, int *corpo, int *peso) {
   (void)estilo;
@@ -200,6 +204,12 @@ void gfx_sem_girar(void) {}
 void gfx_vidro_material(GfxRect r, float raio, float dens, float a) {
   (void)r; (void)raio; (void)dens; (void)a;
 }
+__attribute__((weak)) void ilhaacao_botao(int b) { (void)b; }
+void gfx_cascata(float amp, float t, float atraso, float dur) { (void)amp; (void)t; (void)atraso; (void)dur; }
+int gfx_sense_luz(GfxRect r, float raioPx, float fase, const float a[4], const float b[4], const float c[4], const float d[4], float op) {
+  (void)r; (void)raioPx; (void)fase; (void)a; (void)b; (void)c; (void)d; (void)op; return 0;
+}
+int gfx_sense_marca(GfxRect r, float giro, float abre, float pulso, float op) { (void)r; (void)giro; (void)abre; (void)pulso; (void)op; return 0; }
 int gfx_sense_fluxo(GfxRect r, float raioPx, float fase, int field, float a) {
   (void)r; (void)raioPx; (void)fase; (void)field; (void)a;
   return 1;

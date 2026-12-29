@@ -1,4 +1,4 @@
-import { filmesDosCreditos, classe, rotaCaca, conquistasDe } from "./src/conquista.js";
+import { filmesDosCreditos, ESSENCIAIS, classe, rotaCaca, conquistasDe } from "./src/conquista.js";
 import worker from "./src/index.js";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -10,6 +10,19 @@ const c = { crew: [{id:1,title:"A",job:"Director",release_date:"2010-01-01",genr
 const d = filmesDosCreditos(c, "dir", 20261006);
 assert.deepEqual(d.map(f=>f.tmdb), [3,1]); assert.equal(d[0].classe, 3);
 assert.deepEqual(filmesDosCreditos(c,"ator",20261006).map(f=>f.tmdb),[8]);
+// Musica e fotografia: so o cargo pedido, longas, os mais votados, em ordem de lancamento.
+{
+  const crew = [];
+  for (let i = 1; i <= ESSENCIAIS + 5; i++)
+    crew.push({id:i,title:`M${i}`,job:i%2?"Original Music Composer":"Music",release_date:`20${String(i).padStart(2,"0")}-01-01`,genre_ids:[18],vote_count:i*10});
+  crew.push({id:90,title:"Doc",job:"Music",release_date:"2020-01-01",genre_ids:[99],vote_count:9999},
+            {id:91,title:"Foto",job:"Director of Photography",release_date:"2019-01-01",genre_ids:[18],vote_count:1},
+            {id:92,title:"Consultor",job:"Music Consultant",release_date:"2019-01-01",genre_ids:[18],vote_count:9999});
+  const m = filmesDosCreditos({crew}, "mus", 20301231);
+  assert.equal(m.length, ESSENCIAIS); assert.equal(m[0].tmdb, 6); assert.equal(m.at(-1).tmdb, ESSENCIAIS + 5);
+  assert.deepEqual(filmesDosCreditos({crew}, "fot", 20301231).map(f=>f.tmdb), [91]);
+  assert.deepEqual(filmesDosCreditos({crew:[{id:7,title:"b",job:"Music",release_date:"2001-01-01"},{id:5,title:"a",job:"Music",release_date:"2002-01-01"}]}, "mus", 20301231).map(f=>f.tmdb), [7,5]);
+}
 assert.equal(classe([99],0),1); assert.equal(classe([18],30),2);
 // Import the actual entry point: duplicate imports must fail module loading.
 assert.equal(typeof worker.fetch, "function");
@@ -130,6 +143,21 @@ function wrapDb(sqlite) {
       }), env);
       return { s: r.status, j: await r.json() };
     };
+
+    // #1473: inclui os sete vencedores honorarios, mesmo quando a lista crescer.
+    const internacional = await api("tok-a", "/v1/trilha?id=oscar-filme-internacional");
+    assert.equal(internacional.s, 200);
+    const filmes = internacional.j.filmes;
+    assert.ok(filmes.length >= 78);
+    assert.equal(new Set(filmes.map(f => f.tmdb)).size, filmes.length);
+    assert.equal(new Set(filmes.map(f => f.imdb)).size, filmes.length);
+    for (const titulo of ["Shoeshine", "Monsieur Vincent", "Bicycle Thieves", "Rashomon",
+                          "Forbidden Games", "Gate of Hell", "Samurai I: Musashi Miyamoto"]) {
+      assert.ok(filmes.some(f => f.titulo === titulo), titulo);
+    }
+    const melhor = await api("tok-a", "/v1/trilha?id=oscar-melhor-filme");
+    assert.equal(melhor.s, 200);
+    assert.equal(melhor.j.filmes.find(f => f.tmdb === 13)?.titulo, "Forrest Gump");
 
     // Sem diario e < 10 perfis: raridade = {}, mapa.ok = 0
     await api("tok-a", "/v1/conquista", "POST", {

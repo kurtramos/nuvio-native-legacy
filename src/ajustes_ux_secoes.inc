@@ -208,8 +208,9 @@ static int ajCenaSecao(int op) {
     case AJ_TMDB_ELENCO: case AJ_TMDB_PROD: case AJ_TMDB_REDES: case AJ_TMDB_EPS: case AJ_TMDB_TRAILERS:
     case AJ_TMDB_MAIS: case AJ_TMDB_COL: case AJ_TMDB_CW: case AJ_DET_META_EXT: case AJ_DET_SO_CINEMETA:
       return AJC_TIT_DADOS;
-    case AJ_BUSCA_CINEMETA: case AJ_BUSCA_NUVIO: case AJ_BUSCA_ORIGEM: return AJC_TIT_BUSCA;
+    case AJ_BUSCA_CINEMETA: case AJ_BUSCA_NUVIO: case AJ_BUSCA_ORIGEM: case AJ_BUSCA_CELULAR: return AJC_TIT_BUSCA;
     case AJ_EXPANDIR: case AJ_EXPANDIR_ATRASO: case AJ_BORDA_FOCO: case AJ_GRAD_CLASSICO: case AJ_MENU_CARTAZ: return AJC_CAR_FOCO;
+    case AJ_CARTAO_ACAB: case AJ_CARTAO_FORMA: return AJC_HOME_FILEIRAS;
     case AJ_PROF: case AJ_PROF_BORDA: case AJ_PROF_BRILHO: case AJ_PROF_COBERTURA: case AJ_PROF_POSTERS:
     case AJ_PROF_CW: case AJ_PROF_EPS: case AJ_PROF_ELENCO: case AJ_PROF_TRAILERS:
       return AJC_CAR_FORMA;
@@ -222,8 +223,8 @@ static int ajCenaSecao(int op) {
     case AJ_HERO_TRAILER_SOM: case AJ_DET_TRAILER_SOM: case AJ_TRAILER_FONTE: case AJ_HERO_TRAILER_ESPERA:
     case AJ_TRAILER_QUAL: case AJ_TRAILER_ASPECTO: case AJ_TRAILER_ZOOM_TPK: case AJ_LOGO_TRAILER:  case AJ_TRAILER_AUDIO:
       return AJC_TRL_SOM;
-    case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_FOCO_ACENTO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO: case AJ_VIDRO_QUALIDADE: return AJC_APA_VIDRO;
-    case AJ_ANIM: case AJ_RELOGIO: case AJ_RELOGIO_12H: return AJC_APA_MOVIMENTO;
+    case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_FOCO_ESTILO: case AJ_FUNDO_ACENTO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO: case AJ_VIDRO_QUALIDADE: return AJC_APA_VIDRO;
+    case AJ_ANIM: case AJ_RELOGIO: case AJ_RELOGIO_12H: case AJ_RELOGIO_PESO: return AJC_APA_MOVIMENTO;
     case AJ_FONTE_MANUAL: case AJ_FONTE_AUTO: case AJ_FONTE_REPOR: case AJ_FONTE_PRIORIDADE: case AJ_FONTE_TOCAR_CONFERINDO: case AJ_FONTE_AQUECER: case AJ_FONTE_CONFERIR_VARIAS: case AJ_FONTE_PREPARAR: case AJ_FONTE_PRECARREGAR:
     case AJ_FONTE_GRUPO: case AJ_FONTE_GRUPO_SESSOES:
     case AJ_LINK_REUSAR: case AJ_LINK_PRAZO:
@@ -240,6 +241,7 @@ static int ajCenaSecao(int op) {
     case AJ_PAUSA_COMENTARIOS: case AJ_PAUSA_NOTAS: case AJ_PAUSA_ELENCO: case AJ_PAUSA_AMBIENTE:
     case AJ_CAPITULOS: case AJ_ANIMESKIP_ID: case AJ_PERDI: case AJ_PERDI_CHAVE:
     case AJ_PAUSA_OVERLAY: case AJ_PLR_CLASSIF: case AJ_TELA_ABERTURA: case AJ_ABERTURA_ADDON: case AJ_ABERTURA_FUNDO: case AJ_ABERTURA_ESTILO: case AJ_ESTAT_TAMANHO: case AJ_ESTAT_LADO: case AJ_PULAR_ABERTURA: case AJ_PULAR_RESUMO: case AJ_PULAR_CREDITOS: case AJ_SHOW_SKIP_INTRO: case AJ_SHOW_SKIP_RECAP: case AJ_SHOW_SKIP_CREDITS: case AJ_PROXIMO_AUTO: case AJ_PROXIMO_CONTAGEM: case AJ_REACAO_CREDITOS: case AJ_DORMIU: case AJ_SAIDA_PLAYER: case AJ_MANTER_VIDEO: case AJ_RETOMADA_MORNA: case AJ_MANTER_PRAZO: case AJ_PROPORCAO_PADRAO: case AJ_COR_PLAYER_VERMELHA: case AJ_COR_PLAYER_VERDE: case AJ_COR_PLAYER_AMARELA: case AJ_COR_PLAYER_AZUL: case AJ_BRILHO_PLAYER: case AJ_HDR_UI: case AJ_SHOW_SKIP_CENA: case AJ_MARCAR_CENA: return AJC_REP_DURANTE;
+    case AJ_PLR_BOTOES_LADO: case AJ_PLR_INFO_POS:
     case AJ_PLR_FORMATO: case AJ_PLR_FORMATO_POS: case AJ_PLR_CODEC: return AJC_REP_DURANTE;
     case AJ_SEEKR_LIGADO: case AJ_SEEKR_CHAVE: case AJ_SEEKR_TESTAR: case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE:
     case AJ_MINIATURA_RES: case AJ_PREVIA_PROVEDOR: case AJ_OPENSEEK_SERVIDOR: case AJ_OPENSEEK_PAREAR: case AJ_OPENSEEK_ESTADO:
@@ -257,7 +259,7 @@ static int ajCenaSecao(int op) {
     case AJ_URL_LISTA: case AJ_URL_M3U_ADD: case AJ_URL_XMLTV_ADD: case AJ_URL_REM:
       return AJC_TV_PROVEDOR;
     case AJ_LIVETV_DIAG: case AJ_LIVETV_RES: case AJ_LIVETV_ESPERA: case AJ_LIVETV_FORMATO: case AJ_LIVETV_MODO:
-    case AJ_LIVETV_PROXY: case AJ_TIMESHIFT_LOCAL:
+    case AJ_LIVETV_PROXY: case AJ_TIMESHIFT_LOCAL: case AJ_LIVETV_TURBO:
     case AJ_DVR_SMB_ATIVO: case AJ_DVR_SMB_HOST: case AJ_DVR_SMB_SHARE:
     case AJ_DVR_SMB_USER: case AJ_DVR_SMB_PASS: case AJ_DVR_SMB_TESTAR:
       return AJC_TV_PROBLEMAS;
@@ -711,7 +713,7 @@ static void ajcCarOrigem(int A) {
   if (f) gfx_anel_fora(CR(352, 36, 118, 177), 12.0f / 177, 3 * ajc.s, 2.5f * ajc.s, ajc.ar, ajc.ag, ajc.ab, 1);
   CVID(490, 36, 114, 70, 14);
   ajLogo(ajArte(AJA_LOGO, A), CX(502), CY(48), 90 * ajc.s, 46 * ajc.s, 1);
-  ajcTxt(lig(AJ_ADDON_LOGO) ? "Addon" : "TMDB", 13, 1, 490, 116, 114, 1);
+  ajcTxt(lig(AJ_ADDON_LOGO) ? "Add-on" : "TMDB", 13, 1, 490, 116, 114, 1);
   ajcFoco(AJ_ADDON_LOGO, 490, 36, 114, 70, 14);
   for (k = 2; k >= 0; k--) CIMG(ajArte(AJA_POSTER, AJ_POS[(A + k) % 14]), 500 + k * 14, 186 - k * 6, 64, 96, 8, lig(AJ_COL_ARTE_CONTA) ? 1.0f - k * 0.2f : 0.35f);
   ajcFoco(AJ_COL_ARTE_CONTA, 500, 174, 92, 108, 8);
@@ -848,7 +850,7 @@ static void ajcRepFonte(int A) {
     for (k = 0; k < 4; k++) if (SEL[i][k]) m |= badges_bit(SEL[i][k]);
     if (i == 0) gfx_cor(CR(230, by, 376, 58), 0.3f, 1, 1, 1, 0.12f);
     { char n[4]; snprintf(n, sizeof n, "%d", i + 1); ajcTxt(n, 11, 1, 240, by + 8, 0, 0.45f); }
-    if (valor[AJ_FONTE_TEXTO] == 1) { CBAR(260, by + 12, 200, 0.7f); CBAR(260, by + 26, 150, 0.4f); }
+    if (ajustes_fonte_texto_addon()) { CBAR(260, by + 12, 200, 0.7f); CBAR(260, by + 26, 150, 0.4f); }
     else ajcTxt(ADD[i], 12, i == 0, 260, by + 6, 200, i == 0 ? 1.0f : 0.75f);
     if (cores) badges_desenhar_selos(m, CX(260), CY(by + 32), 300 * ajc.s, 16 * ajc.s, 1);
     else badges_desenhar(m, CX(260), CY(by + 32), 300 * ajc.s, 16 * ajc.s, 0.85f);

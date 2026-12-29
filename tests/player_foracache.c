@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <pthread.h>
+// Os tons do aviso: o trecho extraido usa os de player.h, que nao cabe aqui.
+enum { PLR_TOM_INFO = 0, PLR_TOM_LIMITE, PLR_TOM_NOVO, PLR_TOM_FALHA, PLR_TOM_FEITO };
 
 typedef unsigned Uint32;
 static int durFonteAvisada, durFontePulou, durFonteCurta, durFonteForaCache;
@@ -58,7 +60,7 @@ int stream_proxima_vod(int i) { (void)i; for (int k = 0; k < n; k++) if (!exclud
 void fontefalha_provedor_recusado(FonteFalhaSessao *s, int i) { (void)s; refused = i; }
 int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned g) { (void)s; (void)g; return 1; }
 static void player_voltar_a_esperar(void) { failed = 0; }
-static int pedirProximaFonteVOD(int i) { (void)i; requested++; return 1; }
+static int pedirProximaFonteVOD(int i, int motivo) { (void)i; assert(!motivo); requested++; return 1; }
 static int nv_res_tem(const char *s, const char *part) { return strstr(s, part) != NULL; }
 // O que a producao passou a usar: a marca "fonte escolhida" (a mao, a
 // guardada ou a preferida) e a sessao de partes no app (PF_NADA fora dela).

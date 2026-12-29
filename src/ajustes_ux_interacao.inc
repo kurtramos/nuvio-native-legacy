@@ -5,6 +5,7 @@ static int aj2TopoVisivel(int t) { return t >= 0 && t < AJ2_T_N && (t != AJ2_T_L
 static int ajEmLinha(int op);
 static int ajOrdenada(int op);
 static int triBladeLayout(void);   // ajustes_tri_desenho.inc: o layout Palco
+static int r2PopupEvento(SDL_Keycode k);   // ajustes_r2_popup.inc
 static int ajPaleta(int op) { return op == AJ_TEMA || op == AJ_FUNDO_DIN_COR; }
 static int ajReguaMover(int op, int v, int dx, int dy);
 // Interação do seletor: só OK aplica; foco e rascunho nunca persistem.
@@ -269,8 +270,10 @@ static void ajIptvNovaAbrir(int op) {
     tipo==IPTV_M3U?1099:64,tipo==IPTV_M3U?CUR_ALFA_URL:ST_ALFA_PORTAL,NULL);
   teclado_permitir_vazio(tipo==IPTV_M3U);
 }
+static int psFecharForm(void);   // ajustes_r2_servicos.inc
 static void ajIptvVoltar(void) {
   int op=uxEditor?uxOp:-1;
+  if(r2Ativo() && psFecharForm())return;
   uxCancelar();
   if((op==AJ_IPTV_EXCLUIR || op==AJ_IPTV_ACOES) && ajIptvLinhaPropria())return;   // aberto da propria linha
   if(op==AJ_IPTV_EXCLUIR) { uxAbrirEditor(AJ_IPTV_ACOES);return; }
@@ -289,16 +292,15 @@ static void ajIptvEsquecer(const IptvConta *c) {
   else if(c->tipo==IPTV_M3U)m3u_fonte_esquecer(c->id);
   else stalker_fonte_esquecer(c->id);
 }
-static void ajIptvSalvar(void) {
-  if(!iptvForm.tipo || !iptvForm.nova || !nv_perfil_sessao_atual(iptvForm.sessao))return;
+// Grava o cadastro de iptvForm como conta nova: 1 = gravou, 0 = dados que nao
+// servem ou sem vaga, -1 = nao deu para salvar (a conta nova foi desfeita).
+static int ajIptvGravar(void) {
   int tipo=iptvForm.tipo,anterior=iptv_conta_indice(),ok;
   if((tipo==IPTV_XTREAM && (!iptvForm.servidor[0] || !iptvForm.usuario[0] || !iptvForm.senha[0])) ||
      (tipo==IPTV_STALKER && (!iptvForm.servidor[0] || strlen(iptvForm.mac)!=17)) ||
      (tipo==IPTV_M3U && (!iptvForm.url[0] || !m3u_url_valida(iptvForm.url) ||
-                        (iptvForm.epg[0] && !m3u_url_valida(iptvForm.epg))))) {
-    uxNotificar("Não foi possível agora. Tente novamente.");return;
-  }
-  if(!iptv_conta_adicionar(tipo)) { uxNotificar("Não foi possível agora. Tente novamente.");return; }
+                        (iptvForm.epg[0] && !m3u_url_valida(iptvForm.epg)))))return 0;
+  if(!iptv_conta_adicionar(tipo))return 0;
   ajIptvEspelhar();
   ok=tipo==IPTV_XTREAM?xtream_conta_definir(iptvForm.servidor,iptvForm.usuario,iptvForm.senha):
      tipo==IPTV_M3U?m3u_conta_definir(iptvForm.url,iptvForm.epg):stalker_conta_definir(iptvForm.servidor,iptvForm.mac);
@@ -307,10 +309,42 @@ static void ajIptvSalvar(void) {
   if(!ok) {
     IptvConta c;
     if(iptv_conta_remover(&c)) { ajIptvEsquecer(&c);iptv_conta_selecionar(anterior); }
-    ajIptvEspelhar();uxNotificar("Não foi possível salvar. O valor anterior foi mantido.");return;
+    ajIptvEspelhar();return -1;
   }
-  ajIptvEspelhar();guia_recarregar(1);registro_aviso_legal_conta(ajIptvNome(iptv_conta_indice()));
+  ajIptvEspelhar();guia_recarregar(1);
+  return 1;
+}
+static void ajIptvSalvar(void) {
+  if(!iptvForm.tipo || !iptvForm.nova || !nv_perfil_sessao_atual(iptvForm.sessao))return;
+  int tipo=iptvForm.tipo,r=ajIptvGravar();
+  if(r<=0) {
+    uxNotificar(r?"Não foi possível salvar. O valor anterior foi mantido.":"Não foi possível agora. Tente novamente.");return;
+  }
+  registro_aviso_legal_conta(ajIptvNome(iptv_conta_indice()));
   ajIptvListaAbrir(tipo);uxNotificar("Ajuste salvo nesta TV.");
+}
+// PELO COMPANION: a mesma gravacao, sem mexer na pagina nem no rascunho da TV.
+unsigned ajustes_celular_fonte(int tipo,const char *nome,const char *a,const char *b,const char *senha) {
+  IptvConta c;unsigned id=0;
+  if(tipo!=IPTV_XTREAM && tipo!=IPTV_M3U)return 0;
+  static unsigned char guarda[sizeof iptvForm];
+  memcpy(guarda,&iptvForm,sizeof iptvForm);
+  memset(&iptvForm,0,sizeof iptvForm);
+  iptvForm.tipo=tipo;iptvForm.nova=iptvForm.ativa=1;
+  snprintf(iptvForm.nome,sizeof iptvForm.nome,"%s",nome);
+  if(tipo==IPTV_XTREAM) {
+    snprintf(iptvForm.servidor,sizeof iptvForm.servidor,"%s",a);
+    snprintf(iptvForm.usuario,sizeof iptvForm.usuario,"%s",b);
+    snprintf(iptvForm.senha,sizeof iptvForm.senha,"%s",senha);
+  } else {
+    snprintf(iptvForm.url,sizeof iptvForm.url,"%s",a);
+    snprintf(iptvForm.epg,sizeof iptvForm.epg,"%s",b);
+  }
+  if(ajIptvGravar()>0 && iptv_conta_selecionada(&c)) { id=c.id;registro_aviso_legal_conta(ajIptvNome(iptv_conta_indice())); }
+  compcofre_apagar(&iptvForm,sizeof iptvForm);
+  memcpy(&iptvForm,guarda,sizeof iptvForm);
+  compcofre_apagar(guarda,sizeof guarda);
+  return id;
 }
 static int uxRiscoFinal(int op, int novo) {
   if (op == AJ_FIL_LIMITE && fil_limite_pede_aviso(uxValorAtual(op), novo))
@@ -462,6 +496,7 @@ static int uxEvento(SDL_Keycode k) {
       }
       return 1;
     }
+    if (r2PopupEvento(k)) return 1;   // as colunas: a escolha abre num popup
     // NA LINHA (segmentado, interruptor, cor de destaque): as setas laterais
     // movem o valor pendente; nao ha rodape de "Restaurar padrao" ali.
     // A REGUA DA COR: ← → na fileira, ↑ ↓ entre as fileiras (claros,

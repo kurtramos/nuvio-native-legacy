@@ -60,6 +60,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_PS_CONTINUAR: case AJ_PS_TAMANHO: return "aj_users";
     case AJ_EXPANDIR: return "aj_maximize-2";
     case AJ_EXPANDIR_ATRASO: return "aj_clock";
+    case AJ_CARTAO_ACAB: return "aj_sparkles";
+    case AJ_CARTAO_FORMA: return "aj_rows-3";
     case AJ_BORDA_FOCO: return "aj_maximize-2";
     case AJ_GRAD_CLASSICO: return "aj_maximize-2";
     case AJ_LARGURA_DP: return "aj_images";
@@ -187,6 +189,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_ABERTURA_ADDON: return "aj_clapperboard";
     case AJ_PLR_FORMATO: return "aj_monitor-play";
     case AJ_PLR_FORMATO_POS: return "aj_panel-top";
+    case AJ_PLR_BOTOES_LADO: return "aj_move-horizontal";
+    case AJ_PLR_INFO_POS: return "aj_move-vertical";
     case AJ_PLR_CODEC: return "aj_audio-lines";
     case AJ_ABERTURA_FUNDO: case AJ_ABERTURA_ESTILO: return "aj_clapperboard";
     case AJ_EP_TAMANHO: return "aj_layout-dashboard";
@@ -200,7 +204,6 @@ static const char *ajVisualIcone(int op) {
     case AJ_ANIMESKIP_ID: return "aj_key-round";
     case AJ_INTRODB_CHAVE: case AJ_ANISKIP_CONTRIB_ID: return "aj_key-round";
     case AJ_INTRO_ENVIO: return "aj_send";
-    case AJ_BRILHO_CARTAO: return "aj_sparkles";
     case AJ_PERDI: return "aj_sparkles";
     case AJ_PERDI_CHAVE: return "aj_key-round";
     case AJ_CAPITULOS:
@@ -259,6 +262,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_BUSCA_CINEMETA: return "aj_list-x";
     case AJ_BUSCA_NUVIO: return "aj_arrow-down";
     case AJ_BUSCA_ORIGEM: return "aj_tag";
+    case AJ_BUSCA_CELULAR: return "aj_smartphone";
     case AJ_ESMAECER: return "aj_moon";
     case AJ_DESCANSO_ESTILO: return "aj_image";
     case AJ_DESCANSO_FONTE: return "aj_film";
@@ -276,7 +280,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_BRILHO_PLAYER: case AJ_HDR_UI: return "aj_sun-dim";
     case AJ_MANTER_VIDEO: return "aj_memory-stick";
     case AJ_RELOGIO: case AJ_RELOGIO_12H: return "aj_clock";
-    case AJ_VIDRO_CONTORNO: case AJ_FOCO_ACENTO: return "aj_layers";
+    case AJ_RELOGIO_PESO: return "aj_bold";
+    case AJ_VIDRO_CONTORNO: case AJ_FOCO_ESTILO: case AJ_FUNDO_ACENTO: return "aj_layers";
     case AJ_VIDRO_OPAC: return "aj_layers";
     case AJ_SUAVIZAR_DEGRADES: case AJ_VIDRO_FOSCO: case AJ_VIDRO_QUALIDADE: return "aj_layers";
     case AJ_XTREAM_SERVIDOR: return "aj_server";
@@ -302,6 +307,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_LIVETV_FORMATO: return "aj_stethoscope";
     case AJ_LIVETV_MODO: return "aj_stethoscope";
     case AJ_LIVETV_PROXY: return "aj_stethoscope";
+    case AJ_LIVETV_TURBO: return "aj_wifi";
     case AJ_TIMESHIFT_LOCAL: case AJ_DVR_SMB_ATIVO: return "aj_layers";
     case AJ_DVR_SMB_HOST: case AJ_DVR_SMB_SHARE: case AJ_DVR_SMB_USER: case AJ_DVR_SMB_PASS: return "aj_hard-drive";
     case AJ_DVR_SMB_TESTAR: return "aj_stethoscope";
@@ -358,6 +364,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_MEDIDOR: return "aj_activity";
     case AJ_DIAGNOSTICO: case AJ_DIAGNOSTICS_QR: return "aj_stethoscope";
     case AJ_VELOCIDADE: return "aj_gauge";
+    case AJ_CALIBRAR: case AJ_LUZ_FUNDO: return "aj_sun";
+    case AJ_TEXTO_BRILHO: return "aj_type";
     case AJ_ESPACO: return "aj_database";
     case AJ_TEX_MB: return "aj_memory-stick";
     case AJ_GUIA: return "aj_book-open";
@@ -368,7 +376,10 @@ static const char *ajVisualIcone(int op) {
     case AJ_FAROL_LLM_SO_ESTA_TV: return "aj_shield";
     case AJ_DICASCONTROLE: return "aj_circle-dot";
     case AJ_NOVIDADES20: return "aj_sparkles";
-    case AJ_SESSAO_SALA: return "aj_smartphone";
+    case AJ_ARMAZENAMENTO: case AJ_GRAV_LUGAR: case AJ_CACHE_AUTO: case AJ_COPIA_AJUSTES: case AJ_COPIA_TRAZER: return "aj_hard-drive";
+    case AJ_TAILNET: return "aj_globe";
+    case AJ_EQUIPAMENTOS: return "aj_audio-lines";
+    case AJ_SESSAO_SALA: case AJ_CEL_CONECTAR: return "aj_smartphone";
     case AJ_APOIAR: return "aj_heart";
     case AJ_VERSAO_I: return "aj_info";
     case AJ_ATUALIZAR: return "aj_download";
@@ -421,17 +432,17 @@ static TxtEstilo ajEstiloPxS(float px, int forte) { return ajEstiloPx(px < 6.0f 
 // Os blocos de "Mais opcoes" (depois do MAIS() da categoria) repetem a arte de
 // um bloco basico: e a mesma parte do app, so que tecnica.
 static const signed char AJ_ARTE_SEC[AJS_N + 1][AJ_ARTE_BLOCOS] = {
-  { 18,  7, 22, 22, 22, 22, 32, 18, 19, -1 },   // Reproducao: Imagem e som, Escolha da fonte, Painel, Capitulos, Abertura e fim, Teclas coloridas, Miniatura; som e video, P2P
-  { 21, 34, 24, -1, -1, -1, -1, -1, -1, -1 },   // Idiomas e legendas: Idiomas, Legenda principal, Segunda legenda
-  {  5, 28, 37, 10, -1, -1, -1, -1, -1, -1 },   // Fontes e addons: Addons, Falha na reproducao, Debrid, Servidores
+  { 18,  7, 22, 22, 22, 22, 22, 32, 18, 19 },   // Reproducao: Imagem e som, Escolha da fonte, Painel, Botoes do player, Capitulos, Abertura e fim, Teclas coloridas, Miniatura; som e video, P2P
+  { 21, 34, 34, 34, 24, -1, -1, -1, -1, -1 },   // Idiomas e legendas: Idioma e audio, Legenda automatica, Sincronia, Legenda principal, Segunda legenda
+  {  5, 28, 37, 10, 10, -1, -1, -1, -1, -1 },   // Fontes e addons: Addons, Falha na reproducao, Debrid, Servidores, Fora de casa
   {  2, 19, 19, 19, 19, 19, 14, -1, -1, -1 },   // TV ao vivo: Contas, Fontes, Exibicao, Esportes, Teclas do guia, DVR, Se o canal nao abre
-  { 12,  0, 29, 20,  1, 31, -1, -1, -1, -1 },   // Tela inicial: Estilo, Fileiras, Colecoes, Continuar, Barra lateral, Escolha de perfil
-  {  9, 39, 38,  6, 11,  3, -1, -1, -1, -1 },   // Aparencia: Cores e vidro, Logo e abertura, Texto e tamanho, Movimento e relogio, Tela de descanso, Pagina do titulo (divide a arte da familia 3)
+  { 12, 35,  0, 29, 20,  1, 31, -1, -1, -1 },   // Tela inicial: Estilo, Cartoes (divide a arte de Forma), Fileiras, Colecoes, Continuar, Barra lateral, Escolha de perfil
+  {  9, 38,  6,  3, 39, 11, 38, -1, -1, -1 },   // Aparencia: Cores e vidro, Texto e tamanho, Movimento e relogio, Pagina do titulo, Logo e abertura, Tela de descanso, Modo e teclado
   {  3,  4, 17, -1, -1, -1, -1, -1, -1, -1 },   // Pagina do titulo: O que aparece, Notas, Dados do titulo
   { 13, 35, 27, 15, 16, -1, -1, -1, -1, -1 },   // Cartazes e trailers: Cartaz em foco, Forma, Arte, Trailers, Som e imagem
-  { 23, 33,  8, 28, 28, 23, -1, -1, -1, -1 },   // Conta e servicos: Perfil, Trakt e Simkl, Servidor Nuvio, Notificacoes, Conquistas, Sessao
-  { 26, -1, -1, -1, -1, -1, -1, -1, -1, -1 },   // Esta TV (Memoria)
-  { 30, 30, 36, 25, -1, -1, -1, -1, -1, -1 },   // Sobre e ajuda: Farol e Sense compartilham a arte; App; Registro
+  { 23, 23, 33, 28, 28, 23,  8, -1, -1, -1 },   // Conta e servicos: Perfil, Celulares, Trakt e Simkl, Conquistas, Notificacoes, Sessao, Servidor Nuvio
+  { 26, 26, 26, -1, -1, -1, -1, -1, -1, -1 },   // Esta TV: Tela e imagem, Armazenamento, Diagnostico e memoria
+  { 30, 30, 36, 25, -1, -1, -1, -1, -1, -1 },   // Sobre e ajuda: Ajuda, Sense, App, Registro
   { 15, 16, -1, -1, -1, -1, -1, -1, -1, -1 },   // (cena) Trailers: Onde toca, Som e imagem
 };
 static int ajCenaArteN(int sec) {
@@ -447,7 +458,7 @@ static int ajCenaArteOp(int op) {
   for (i = 0; i < AJ_N_TELA; i++) if (TELA[i].tipo == IT_OPC && TELA[i].op == op) break;
   if (i >= AJ_N_TELA) return 12;
   sec = secDoItem[i];
-  for (j = secIni[sec] + 1; j < i; j++) if (TELA[j].tipo == IT_ROT) g++;
+  for (j = secIni[sec] + 1; j < i; j++) if (TELA[j].tipo == IT_SUB || (TELA[j].tipo == IT_ROT && !TELA[j].grupo)) g++;   // submenus; os grupos dividem a arte
   if (g < 0) g = 0;
   if (g >= AJ_ARTE_BLOCOS) g = AJ_ARTE_BLOCOS - 1;
   n = sec >= 0 && sec < AJS_N ? AJ_ARTE_SEC[sec][g] : 12;

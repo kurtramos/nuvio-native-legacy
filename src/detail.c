@@ -34,6 +34,8 @@
 #include "biblioteca.h"
 #include "detail_acoes.h"
 #include "filmo.h"
+#include "creditotoca.h"
+#include "teclavoltar.h"
 #include "focoprof.h"
 #include "posterprov.h"
 #include "episodios.h"
@@ -111,6 +113,7 @@ static TituloTempo detalheTempo;
 #include "servidores.h"
 #include "rewatch.h"
 #include "rewatchui.h"
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -139,23 +142,15 @@ __attribute__((weak)) int juntosui_cobre_ilha(void) { return 0; }
 #include "temporadas_grafico.h"
 #include "detrotulo.h"
 #include "dethero.h"
+#include "logotitulo.h"
 #include "okgesto.h"
 #include "video.h"
 #include "faroldetalhe.h"
 #include "proximo.h"
 #include "faroltexto.h"
-#ifdef NV_ILHAACAO_H
-typedef IlhaAcao DetIlhaAcao;
-#else
-typedef struct {
-  const char *icone, *frase, *titulo, *onde, *thumb, *arte;
-  int tipo, voar;
-  void (*desfazer)(const void *);
-  const void *ctx;
-  size_t ctxN;
-} DetIlhaAcao;
-extern void ilhaacao_feita(const DetIlhaAcao *a) __attribute__((weak));
-#endif
+#include "ilhaacao.h"
+#include "ilhaobra.h"
+extern void ilhaacao_feita(const IlhaAcao *a) __attribute__((weak));
 extern int  perfis_ativo(void) __attribute__((weak));
 extern int  perfil_ajustes_travados(int idx) __attribute__((weak));
 extern int  farolsinal_recomendar(void) __attribute__((weak));
@@ -385,13 +380,14 @@ static int  pessoaFoco;
 // linhas na tela; sem isto o resto dos creditos era cortado sem aviso.
 static int  pessoaLinha;
 static int  pedAbrir = -1;
+static CreditoToca tocaCredito;   // Continuar ou Rever na ficha da pessoa
 // DE ONDE SE VEIO, quando um titulo e aberto de dentro de outro (Recomendacoes,
 // filmografia, colecao). Sem isto o Voltar fechava a pagina e caia na Home em
 // vez de voltar ao titulo anterior (dono, 05/10/2026). Zerada quando a pagina
 // nasce de fora; app.c avisa cada troca por detail_volta_notar.
 static int  voltaPilha[8], nVolta, voltando;
-static void cbPrepararVolta(int sec);
-static struct { int fileira,coluna,nivel,botao,temporada,aba,cbSec; float y; int colunas[N_SECOES]; } voltaEstado[8];
+static void cbPrepararVolta(int sec, int item, int aba);
+static struct { int fileira,coluna,nivel,botao,temporada,aba,cbSec,cbItem,cbAba; float y; int colunas[N_SECOES]; } voltaEstado[8];
 static int restaurarVolta;
 static int trilhaPendente, trilhaVolta = -1;
 // Foco DENTRO da aba "Mais como este", que e uma lista vertical propria e nao
@@ -639,6 +635,28 @@ static int    trailerYtFalhou = 0;
 static int    trailerAutoQual = 0;
 #endif
 static int    trailerCartaoPend = -1;   // card whose native search is running; its YouTube opens if that finds nothing
+#ifdef NV_TPK
+static int trailerYoutubeProximo = 1;
+static int trailerYoutubePendente, trailerYoutubePedido, trailerYoutubeK;
+static unsigned trailerYoutubeCiclo;
+static int trailerYoutubeFallbackK = -1;
+static unsigned trailerYoutubeFallbackCiclo;
+static int trailerYoutubeIgnoraCartao;
+static int trailerYoutubeSom;
+static void trailerYoutubeCancelar(void) {
+  trailerYoutubePendente = 0;
+  trailerYoutubePedido = 0;
+  trailerYoutubeFallbackK = -1;
+  trailerYoutubeFallbackCiclo = 0;
+  trailerYoutubeIgnoraCartao = 0;
+  trailerYoutubeSom = 0;
+}
+static int trailerYoutubeNovoPedido(void) {
+  int id = trailerYoutubeProximo;
+  trailerYoutubeProximo = id >= INT_MAX ? 1 : id + 1;
+  return id;
+}
+#endif
 // ESCADA COM PRAZO do autoplay na Samsung: a fonte aberta (TRF_APPLE,
 // TRF_YOUTUBE de trailerfonte.h), 0 = nada aberto, -1 = acabou a escada. Antes a pagina abria a Apple e esperava para
 // sempre — o log 1646 mostra o HLS pedido e nenhuma linha depois. Agora, sem
@@ -703,7 +721,13 @@ static float  trailerFade = 0.0f;
 #define CAR_RELOGIO_D   72.0f    // pilula do relogio: da borda direita do cartao
 #define CAR_RELOGIO_Y   36.0f    // e do topo dele
 static int   carro;                 // 1 = esta abertura e o carrossel
-static int   carN, carIdx[CAR_MAX];  // titulos da fileira (indices do catalogo)
+static int   carN, carIdx[CAR_MAX];  // titulos da fileira (indices do catalogo; -1 = saiu dele)
+// A IDENTIDADE de cada cartao. O indice so vale ate o catalogo ser republicado:
+// sem ela a tira desenhava a arte de quem passou a ocupar a posicao, sob o texto
+// do titulo aberto (TCL, 28/12: Vingadores sobre a arte de outro). Ver carRevalidar.
+static char  carImdb[CAR_MAX][sizeof(((CatItem *)0)->imdb)];
+static char  carTipo[CAR_MAX][sizeof(((CatItem *)0)->tipo)];
+static unsigned carRev;             // cat_revisao da ultima conferencia
 static int   carPos;                // titulo pedido pelo D-pad
 static char  carPre[CAR_MAX];       // 1 = vizinho ja pre-buscado (ou nada a buscar) nesta abertura
 static int   carAplicado;           // titulo cuja pagina esta montada (= idx)
@@ -753,7 +777,7 @@ static TrailerCinema trailerCinema;
 static char trailerCheiaLogada[32];
 #endif
 static int trailerSemFonteLogado = 0;
-static const char *trailerFonte(int k, int *qual, int cheia, int *ytTipo) {
+static const char *trailerFonte(int k, int *qual, int cheia, int *ytTipo, int *aguardando) {
   const CatItem *ci = cat_item(idx);
   TrailerCandidatos c;
   const char *u = NULL;
@@ -762,6 +786,7 @@ static const char *trailerFonte(int k, int *qual, int cheia, int *ytTipo) {
   memset(&c, 0, sizeof c);
   if (qual) *qual = 0;
   if (ytTipo) *ytTipo = TRYT_TIPO_DESCONHECIDO;
+  if (aguardando) *aguardando = 0;
   if (ci && ci->imdb[0]) {
     c.apple = trailerapple_url(ci->imdb);
     c.appleIdiomaPreferido = trailerapple_idioma_preferido(ci->imdb);
@@ -805,6 +830,7 @@ static const char *trailerFonte(int k, int *qual, int cheia, int *ytTipo) {
 #endif
   d = cheia ? trailerfonte_escolher_cheia(aj, tz, trailerfonte_com_som(tz), &c, &u, &q)
             : trailerfonte_escolher(aj, tz, &c, &u, &q);
+  if (aguardando) *aguardando = d == TRF_ESPERA;
   if (d == TRF_ABRE) {
     if (qual) *qual = q;
 #ifdef NV_TPK
@@ -1722,13 +1748,21 @@ static int notasCatNumero(int t, int i) {
   return 0;
 }
 static int notasCatNEps(int t) {
+  // One pass over the list: this runs several times a frame, and a search of
+  // it for each rating is 80,000 steps for a season of One Piece.
   int num = notasCatTemp(t), et = notasExtraTemp(num), n = 0;
-  for (int k = 0; k < cat_n_episodios(idx); k++) {
+  int nEx = et >= 0 ? extras_n_eps(et) : 0, nCat = cat_n_episodios(idx);
+  unsigned char tem[4096 / 8] = {0};
+  for (int k = 0; k < nCat; k++) {
     const CatEp *ep = cat_episodio(idx, k);
-    if (ep && ep->temporada == num) n++;
+    if (!ep || ep->temporada != num) continue;
+    n++;
+    if (ep->episodio >= 0 && ep->episodio < 4096) tem[ep->episodio >> 3] |= (unsigned char)(1u << (ep->episodio & 7));
   }
-  if (et >= 0) for (int k = 0; k < extras_n_eps(et); k++)
-    if (!notasCatPorNumero(num, extras_ep_numero(et, k))) n++;
+  for (int k = 0; k < nEx; k++) {
+    int e = extras_ep_numero(et, k);
+    if (e >= 0 && e < 4096 ? !(tem[e >> 3] & (1u << (e & 7))) : !notasCatPorNumero(num, e)) n++;
+  }
   return n;
 }
 static int notasCatNota(int t, int i) {
@@ -2175,6 +2209,9 @@ static void abrirInterno(const HomeItem *it) {
   audAberta = 0; audTempAberta = -1; audTempVista = -1; frasesAberta = 0;
   item = *it;
   aberto = 1; saindo = 0; nivel = 0; botao = 0; focoAmigos = 0; focoServidor = -1; fonteServidorPedida = -1; servidoresDisponiveis = 0; srvAvailabilityIndex = -1;
+#ifdef NV_TPK
+  trailerYoutubeCancelar();
+#endif
   detEpAlvoT = 0; detEpAlvoE = 0;
   if (!++ciclo) ciclo = 1;
   pedReproduzir = 0; pedDoInicio = 0; pedReproduzirExterno = 0;
@@ -2202,7 +2239,7 @@ static void abrirInterno(const HomeItem *it) {
   toqueSecAtiva = -1; toquePessoaOffset = 0;
 #endif
   relFoco = 0; colListaAberta = 0; colListaFoco = 0;
-  colListaScroll = colListaVel = 0.0f; pedAbrir = -1; ratTemp = 0; ratSinc = 0;
+  colListaScroll = colListaVel = 0.0f; pedAbrir = -1; creditotoca_limpar(&tocaCredito); ratTemp = 0; ratSinc = 0;
   trailerDesde = 0; trailerTentado = 0;
 #ifndef __EMSCRIPTEN__
   trailerYtFalhou = 0; trailerAutoQual = 0;
@@ -2361,7 +2398,7 @@ static void abrirInterno(const HomeItem *it) {
     memcpy(foco.colunaLembrada,voltaEstado[k].colunas,sizeof voltaEstado[k].colunas);
     temporada=voltaEstado[k].temporada; abaInfo=voltaEstado[k].aba;
     scrollY=voltaEstado[k].y; pg=nivel ? 1 : 0; restaurarVolta=0;
-    cbPrepararVolta(voltaEstado[k].cbSec);
+    cbPrepararVolta(voltaEstado[k].cbSec, voltaEstado[k].cbItem, voltaEstado[k].cbAba);
   }
 }
 
@@ -2374,8 +2411,11 @@ void detail_fechar(void) {
   sinopse_fechar();
   heroSpecFecharOverlays();
   if (!aberto || saindo) return;
+#ifdef NV_TPK
+  trailerYoutubeCancelar();
+#endif
   faroldetalhe_fechar();
-  pessoaAberta = 0;
+  pessoaAberta = 0; creditotoca_limpar(&tocaCredito);
   nivel = 0;
   saindo = 1;
   pedReproduzir = 0; pedDoInicio = 0; pedReproduzirExterno = 0;
@@ -2392,8 +2432,11 @@ void detail_fechar_seco(void) {
   sinopse_fechar();
   heroSpecFecharOverlays();
   if (!aberto) return;
+#ifdef NV_TPK
+  trailerYoutubeCancelar();
+#endif
   faroldetalhe_fechar();
-  pessoaAberta = 0;
+  pessoaAberta = 0; creditotoca_limpar(&tocaCredito);
   nivel = 0;
   saindo = 1;
   pedReproduzir = 0; pedDoInicio = 0; pedReproduzirExterno = 0;
@@ -2412,6 +2455,8 @@ void detail_mostrar_pessoa(long tmdb, const char *nome, const char *foto) {
   toquerol_limpar(&toquePessoa); toquePessoaOffset = 0;
 #endif
 }
+
+int detail_pessoa_estado(void) { return !aberto || !pessoaAberta ? 0 : filmo_saindo() ? 2 : 1; }
 
 static int pessoaResolver(void *arg) {
   struct PessoaBusca *b = arg;
@@ -2438,7 +2483,7 @@ static void pessoaBuscaAtualizar(void) {
       if (cat_elenco_tmdb(idx, b->imdb, b->tipo, b->nome, b->id))
         detail_mostrar_pessoa(b->id, b->nome, b->foto);
     } else if (!b->id) {
-      ilha_avisar("det-elenco-sem-pagina", ILHA_INFO, NULL,
+      ilha_avisar("det-elenco-sem-pagina", ILHA_INFO, "aj_user-round-x",
                   i18n("Esta pessoa não tem página ainda"), 4000u, 0);
     } else {
       ilha_avisar("det-elenco-falha", ILHA_ERRO, NULL,
@@ -2471,6 +2516,41 @@ static void pessoaBuscar(const CatItem *ci, int coluna) {
 }
 
 
+// Guarda quem e cada cartao, enquanto os indices ainda sao os da fileira.
+static void carGuardar(void) {
+  int k;
+  carRev = cat_revisao();
+  for (k = 0; k < carN; k++) {
+    const CatItem *c = cat_item(carIdx[k]);
+    snprintf(carImdb[k], sizeof carImdb[k], "%s", c ? c->imdb : "");
+    snprintf(carTipo[k], sizeof carTipo[k], "%s", c ? c->tipo : "");
+  }
+}
+
+// O CATALOGO FOI REPUBLICADO: cada cartao volta a apontar para o seu titulo.
+// O aberto segue `idx`, que revalidarIdx ja acertou. Quem saiu do catalogo fica
+// em -1 (a placa neutra; carPasso o pula) e volta se uma publicacao o trouxer.
+static void carRevalidar(void) {
+  unsigned rev = cat_revisao();
+  int k, n;
+  if (!carro || (rev == carRev && carIdx[carAplicado] == idx)) return;
+  n = cat_n();
+  if (n < 1) return;   // no meio de uma troca: a publicacao que vem confere de novo
+  carRev = rev;
+  for (k = 0; k < carN; k++) {
+    const CatItem *c;
+    if (k == carAplicado) { carIdx[k] = idx; continue; }
+    if (!carImdb[k][0]) continue;
+    c = carIdx[k] >= 0 && carIdx[k] < n ? cat_item(carIdx[k]) : NULL;
+    if (c && !strcmp(c->imdb, carImdb[k]) && !strcmp(c->tipo, carTipo[k])) continue;
+    carIdx[k] = cat_indice_por_imdb_tipo(carImdb[k], carTipo[k]);
+    // Tipo incerto ("anime", vazio): vale o id, como na pagina.
+    if (carIdx[k] < 0 && strcmp(carTipo[k], "movie") && strcmp(carTipo[k], "series"))
+      carIdx[k] = cat_indice_por_imdb(carImdb[k]);
+  }
+  if (carIdx[carPos] < 0) carPos = carAplicado;
+}
+
 void detail_abrir(const HomeItem *it) {
   int replacing = aberto && !saindo;
   if (!replacing) { nVolta = 0; voltando = 0; }
@@ -2487,6 +2567,7 @@ void detail_abrir(const HomeItem *it) {
     carro = 1; carN = n; carPos = carAplicado = pos; carBotaoFim = 0; carFocou = 0; carEsperaRect = 0;
     carOff = (float)pos; carVel = 0.0f; cartao = 1.0f; cartaoVel = 0.0f;
     memset(carPre, 0, sizeof carPre);
+    carGuardar();
     carCheia = 0; carTxt = 1.0f; carTxtVel = 0.0f;
     carOrigem = it->rect;
     if (carOrigem.w < 8.0f || carOrigem.h < 8.0f)
@@ -2537,7 +2618,7 @@ static void carPreBuscar(void) {
   if (desc_episodios_carregando(carIdx[carPos])) return;
   for (j = 0; j < 2; j++) {
     int k = carPos + passo[j], r;
-    if (k < 0 || k >= carN || carPre[k]) continue;
+    if (k < 0 || k >= carN || carPre[k] || carIdx[k] < 0) continue;
     r = desc_episodios_precarregar(carIdx[k]);
     if (r < 0) return;
     carPre[k] = 1;
@@ -2552,7 +2633,11 @@ static void carPreBuscar(void) {
 static void carPasso(int d) {
   if (carCheia || nivel > 0) return;
   int novo = carPos + d;
+  while (novo >= 0 && novo < carN && carIdx[novo] < 0) novo += d;
   if (novo < 0 || novo >= carN) return;
+#ifdef NV_TPK
+  trailerYoutubeCancelar();
+#endif
   carPos = novo;
   carBotaoFim = d > 0;
   // O TRAILER DO CARTAO PARA NA HORA: nada de plano preso atras da tira de
@@ -2631,10 +2716,15 @@ int detail_pediu_social(void) { return 0; }
 // por baixo da folha ate ser coberta.
 float detail_progresso(void) { return aberto && !carro ? t : 0.0f; }
 
+static int epAntes(const CatEp *a, const CatEp *b) {
+  return a->temporada < b->temporada || (a->temporada == b->temporada && a->episodio < b->episodio);
+}
+
 // The episode after the last one watched, in watch order. The list is not
 // kept in that order, so both are searched for. Episodes not aired yet are
 // left out: caught up on a show still airing, Play would open one with no
-// sources. One without a date counts as aired.
+// sources. One without a date counts as aired, unless one still to air comes
+// before it (One-Punch Man: S3E13 and E14 dated, E15 on without a date).
 //
 // It also runs on the early list (epsParciais), before the add-on's final
 // list arrives. On a show whose add-on list renumbers the seasons (anime:
@@ -2643,7 +2733,7 @@ float detail_progresso(void) { return aberto && !carro ? t : 0.0f; }
 // the other, and Play may show a wrong episode until the final list
 // replaces the early one.
 static int proximoDosVistosContar(const CatItem *ci, long long agora, int *temp, int *epis) {
-  const CatEp *ultimo = NULL, *prox = NULL;
+  const CatEp *ultimo = NULL, *prox = NULL, *futuro = NULL, *semData = NULL;
   int n = vistoep_conhecido(ci->imdb) ? cat_n_episodios(idx) : 0, i;
   for (i = 0; i < n; i++) {
     const CatEp *x = cat_episodio(idx, i);
@@ -2659,11 +2749,10 @@ static int proximoDosVistosContar(const CatItem *ci, long long agora, int *temp,
         x->temporada < ultimo->temporada ||
         (x->temporada == ultimo->temporada && x->episodio <= ultimo->episodio)) continue;
     { long long estreia = prox_episodio_data_ms(x);
-      if (estreia != PROX_SEM_DATA && estreia > agora) continue; }
-    if (!prox || x->temporada < prox->temporada ||
-        (x->temporada == prox->temporada && x->episodio < prox->episodio))
-      prox = x;
+      const CatEp **p = estreia == PROX_SEM_DATA ? &semData : estreia > agora ? &futuro : &prox;
+      if (!*p || epAntes(x, *p)) *p = x; }
   }
+  if (semData && (!futuro || epAntes(semData, futuro)) && (!prox || epAntes(semData, prox))) prox = semData;
   if (!prox) return 0;
   if (temp) *temp = prox->temporada;
   if (epis) *epis = prox->episodio;
@@ -2749,8 +2838,9 @@ static int episodioPadrao(int *temp, int *epis, int *origem) {
     return 1;
   }
   if (ci && rewatch_ativa(ci->imdb)) {
-    int pct = 0;
-    if (!rewatch_alvo(ci->imdb, cat_episodio(idx, 0), cat_n_episodios(idx), temp, epis, &pct)) return 0;
+    int pct = 0, nEps;
+    const CatEp *eps = cat_episodios(idx, &nEps);
+    if (!rewatch_alvo(ci->imdb, eps, nEps, temp, epis, &pct)) return 0;
     if (origem) *origem = pct ? 2 : 3;
     return 1;
   }
@@ -2905,7 +2995,7 @@ static void comentariosEscolher(void) {
   foco.fileira = SEC_EPISODIOS;
   foco.coluna = foco.colunaLembrada[SEC_EPISODIOS];
   if (foco.coluna < 0 || foco.coluna >= n) foco.coluna = n - 1 < epAncora ? n - 1 : epAncora;
-  ilha_avisar("det-com-ep", ILHA_INFO, NULL,
+  ilha_avisar("det-com-ep", ILHA_INFO, "aj_list-video",
               i18n("Escolha a temporada e o episódio e aperte OK"), 6000u, 0);
 }
 
@@ -3424,8 +3514,9 @@ static int secaoN(int r) {
         return n < SA_EP_MAX ? n : SA_EP_MAX;
       }
       int pos = 0, num = extras_temporada_numero(t);
-      while (pos < notasDados()->nTemp && notasDados()->tempNum(pos) != num) pos++;
-      n = pos < notasDados()->nTemp ? notasDados()->nEps(pos) : 0;
+      const NotasSecao *s = notasDados();   // once: it goes through all the seasons itself
+      while (pos < s->nTemp && s->tempNum(pos) != num) pos++;
+      n = pos < s->nTemp ? s->nEps(pos) : 0;
       return n < SA_EP_MAX ? n : SA_EP_MAX;
     }
     case SEC_AUD_RADAR:
@@ -3559,7 +3650,7 @@ static int temTrailer(void) {
   if ((ajuste == TRF_AUTO || ajuste == TRF_TRAILERIO) &&
       trailerio_id(ci->imdb, ci->tipo)) return 1;
 #endif
-  if (trailer_suportado() && trailerFonte(0, NULL, 1, NULL)) return 1;
+  if (trailer_suportado() && trailerFonte(0, NULL, 1, NULL, NULL)) return 1;
   return extras_n_trailers() > 0;
 }
 // "EXPLORAR" (Explorar 2.0): linha da ilha "Mais opcoes". Abre a toca
@@ -3783,18 +3874,68 @@ static void trailerCheioFonte(int fonte, int k) {
   else if (fonte == TRF_IMDB && ci && ci->imdb[0]) (void)trailerimdb_url(ci->imdb, &nome);
   trailer_definir_fonte(fonte, nome, fonte == TRF_YOUTUBE ? k : -1);
 }
-static void tocarTrailerCheio(int k) {
+#ifdef NV_TPK
+// #1334: o nome no botao vem do video do TMDB. No OK, prefira esse
+// mesmo id quando ha como toca-lo no idioma pedido.
+static int trailerPrefereCartao(int k) {
+  return trailerfonte_ajuste() == TRF_AUTO && extras_trailer_idioma_preferido(k) > 0 &&
+         extras_trailer_yt(k)[0];
+}
+#endif
+static int tocarTrailerCheioSom(int k, int som) {
+#ifndef __EMSCRIPTEN__
+  int ignorarCartao = 0;
+#endif
+#ifdef NV_TPK
+  ignorarCartao = trailerYoutubeIgnoraCartao;
+  trailerYoutubeIgnoraCartao = 0;
+  if (!ignorarCartao) {
+    trailerYoutubePendente = 0;
+    trailerYoutubePedido = 0;
+    trailerYoutubeFallbackK = -1;
+    trailerYoutubeFallbackCiclo = 0;
+    trailerYoutubeSom = 0;
+  }
+  const int preferido = trailerPrefereCartao(k);
+  const int local = trailerfonte_yt_local();
+  // O OK no video localizado pede som mesmo com a previa automatica muda.
+  if (preferido && local) som = 1;
+  if (preferido && !local && !ignorarCartao && extras_tpk_youtube_disponivel()) {
+    if (!extras_tpk_youtube_resultado_disponivel()) {
+      extras_trailer_abrir(k);
+      trailer_fechar();
+      trailerTentado = 1;
+      trailerCartaoPend = -1;
+      return 1;
+    }
+    int pedido = trailerYoutubeNovoPedido();
+    trailerYoutubePendente = 1;
+    trailerYoutubePedido = pedido;
+    trailerYoutubeK = k;
+    trailerYoutubeCiclo = ciclo;
+    trailerYoutubeSom = som;
+    if (extras_tpk_youtube_abrir_trailer(k, pedido)) {
+      trailer_fechar();
+      trailerTentado = 1;
+      trailerCartaoPend = -1;
+      return 1;
+    }
+    trailerYoutubePendente = 0;
+    trailerYoutubePedido = 0;
+    trailerYoutubeSom = 0;
+  }
+#endif
 #ifndef __EMSCRIPTEN__
   // Specific trailer card k > 0 in SEC_TRAILERS: play that card's YouTube video
   // directly via the local Vetro resolver when active, rather than title trailer 0.
   if (k > 0 && trailer_suportado() && trailerfonte_yt_local() &&
       k < extras_n_trailers() && extras_trailer_yt(k)[0]) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
-    if (trailer_abrir_yt_local(k, tela, ajustes_trailer_som())) {
+    if (trailer_abrir_yt_local(k, tela, som)) {
       trailerTentado = 1;
-      trailerCartaoPend = k;
+      trailerCartaoPend = ignorarCartao ? -1 : k;
       (void)trailer_sem_fonte();
-      return;
+      return 1;
     }
   }
 #endif
@@ -3804,18 +3945,19 @@ static void tocarTrailerCheio(int k) {
     const CatItem *ci = cat_item(idx);
     if (ci && trailerio_id(ci->imdb, ci->tipo)) {
       GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
-      if (trailer_abrir_trailerio(ci->imdb, ci->tipo, tela, ajustes_trailer_som(), ajuste == TRF_AUTO)) {
+      if (trailer_abrir_trailerio(ci->imdb, ci->tipo, tela, som, ajuste == TRF_AUTO)) {
         trailerTentado = 1;   // a fonte efetiva sai de trailer.c quando o video abrir
-        trailerCartaoPend = ajuste == TRF_AUTO ? k : -1;   // "Trailerio" alone never falls to YouTube
+        trailerCartaoPend = ajuste == TRF_AUTO && !ignorarCartao ? k : -1;   // "Trailerio" alone never falls to YouTube
         (void)trailer_sem_fonte();
-        return;
+        return 1;
       }
     }
   }
 #endif
   int qual = 0;
   int ytTipo = TRYT_TIPO_DESCONHECIDO;
-  const char *u = trailer_suportado() ? trailerFonte(k, &qual, 1, &ytTipo) : NULL;
+  int aguardando = 0;
+  const char *u = trailer_suportado() ? trailerFonte(k, &qual, 1, &ytTipo, &aguardando) : NULL;
   if (u) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
 #ifndef __EMSCRIPTEN__
@@ -3824,7 +3966,7 @@ static void tocarTrailerCheio(int k) {
     video_definir_mp4(qual == TRF_IMDB ||
                       (qual == TRF_YOUTUBE && ytTipo == TRYT_TIPO_MP4));
 #endif
-    trailer_abrir(u, tela, ajustes_trailer_som(), 1);
+    trailer_abrir(u, tela, som, 1);
     trailerCheioFonte(qual, k);
 #ifdef __EMSCRIPTEN__
     trailerEtapa = qual;
@@ -3832,6 +3974,7 @@ static void tocarTrailerCheio(int k) {
     trailerEtapaCheia = 1;
     trailerPrazo = SDL_GetTicks() + NV_TRAILER_PREPARA_MS;
 #endif
+    return 1;
   }
 #ifdef __EMSCRIPTEN__
   // SAMSUNG: NUNCA o navegador (#136). O window.open do wgt trocava a
@@ -3845,22 +3988,67 @@ static void tocarTrailerCheio(int k) {
     trailerEtapa = 0; trailerPrazo = 0;
     trailer_abrir(extras_trailer_yt(k), tela, ajustes_trailer_som(), 1);
     trailerCheioFonte(TRF_YOUTUBE, k);
+    return 1;
   }
 #else
   else if (trailer_suportado() && trailerfonte_yt_local() &&
            k >= 0 && k < extras_n_trailers() && extras_trailer_yt(k)[0]) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
-    if (trailer_abrir_yt_local(k, tela, ajustes_trailer_som())) {
+    if (trailer_abrir_yt_local(k, tela, som)) {
       trailerTentado = 1;
       trailerCartaoPend = k;
       (void)trailer_sem_fonte();
+      return 1;
     } else {
-      extras_trailer_abrir(k);
+      if (!ignorarCartao) extras_trailer_abrir(k);
     }
   }
-  else extras_trailer_abrir(k);
+  else if (!ignorarCartao) extras_trailer_abrir(k);
 #endif
+  return aguardando ? -1 : 0;
 }
+static int tocarTrailerCheio(int k) {
+  return tocarTrailerCheioSom(k, ajustes_trailer_som());
+}
+
+#ifdef NV_TPK
+static void trailerYoutubeFallbackAtualizar(void) {
+  int k = trailerYoutubeFallbackK;
+  if (k < 0) return;
+  if (!aberto || saindo || trailerYoutubeFallbackCiclo != ciclo) {
+    trailerYoutubeFallbackK = -1;
+    trailerYoutubeFallbackCiclo = 0;
+    return;
+  }
+  trailerYoutubeIgnoraCartao = 1;
+  if (tocarTrailerCheioSom(k, trailerYoutubeSom) != -1) {
+    trailerYoutubeFallbackK = -1;
+    trailerYoutubeFallbackCiclo = 0;
+    trailerYoutubeSom = 0;
+  }
+}
+
+static void trailerYoutubeAtualizar(void) {
+  int accepted = 0;
+  if (trailerYoutubePendente) {
+    int pedido = trailerYoutubePedido;
+    if (!aberto || saindo || trailerYoutubeCiclo != ciclo) {
+      (void)extras_tpk_youtube_resultado(pedido, &accepted);
+      trailerYoutubePendente = 0;
+      trailerYoutubePedido = 0;
+    } else if (extras_tpk_youtube_resultado(pedido, &accepted)) {
+      int k = trailerYoutubeK;
+      trailerYoutubePendente = 0;
+      trailerYoutubePedido = 0;
+      if (!accepted) {
+        trailerYoutubeFallbackK = k;
+        trailerYoutubeFallbackCiclo = ciclo;
+      } else trailerYoutubeSom = 0;
+    }
+  }
+  trailerYoutubeFallbackAtualizar();
+}
+#endif
 
 #ifdef __EMSCRIPTEN__
 static void trailerEscada(Uint32 agora, int topo) {
@@ -3960,6 +4148,7 @@ static void abrirCredito(void) {
   // Keep the person page visible until the router opens the title.
   const char *id = pessoa_credito_imdb(pessoaFoco);
   int alvo = id[0] ? cat_indice_por_imdb(id) : -1;
+  creditotoca_limpar(&tocaCredito);   // outro pedido: a intencao do anterior cai
   if (alvo >= 0) { pedAbrir = alvo; }
   // Nao esta no catalogo: busca o meta e abre quando chegar. Quem
   // termina o trabalho e o roteador, que ja acompanha o resultado.
@@ -4462,17 +4651,19 @@ static void executarMais(int dm, int doMais) {
     int ativo = perfis_ativo ? perfis_ativo() : 0;
     if (ci && (!perfil_ajustes_travados || !perfil_ajustes_travados(ativo)) &&
         farolsinal_recomendar && farolsinal_recomendar()) {
-      DetIlhaAcao a;
+      IlhaAcao a;
+      static char obra[96];
       recusaUndo = *ci;
       if (farolsinal_recusar) farolsinal_recusar(&recusaUndo);
       if (farol_recusar_titulo) farol_recusar_titulo(recusaUndo.imdb);
       memset(&a, 0, sizeof a);
-      a.icone = "aj_x";
+      a.icone = "aj_eye-off";
       a.frase = i18n(FT_NAO_MOSTRO_MAIS);
+      a.cab = i18n("Não mostro mais"); a.linha = ilhaobra_linha(&recusaUndo, obra, sizeof obra);
       a.titulo = recusaUndo.titulo;
       a.thumb = recusaUndo.poster;
       a.arte = recusaUndo.backdrop;
-      a.tipo = ILHA_INFO;
+      a.tipo = ILHA_OK;
       a.desfazer = detDesfazerNaoEParaMim;
       a.ctx = &recusaUndo;
       a.ctxN = sizeof recusaUndo;
@@ -4635,6 +4826,20 @@ void detail_acao_barra(int acao) {
   else if (acao == DETAIL_BARRA_LISTA) pedMarcar = 1;
 }
 
+int detail_trailer_a_caminho(void) {
+  const CatItem *ci = cat_item(idx);
+  if (!aberto || !ci) return 0;
+#ifdef NV_TRAILERIO
+  { const int ajuste = trailerfonte_ajuste();
+    if ((ajuste == TRF_AUTO || ajuste == TRF_TRAILERIO) && trailerio_id(ci->imdb, ci->tipo)) return 0; }
+#endif
+  if (trailer_suportado()) {
+    if (trailerFonte(0, NULL, 1, NULL, NULL)) return 0;
+    if (!trailerapple_respondeu(ci->imdb) || !trailerimdb_respondeu(ci->imdb)) return 1;
+  }
+  return extras_n_trailers() < 1 && extras_carregando();
+}
+
 // VITRINE x PONTEIRO (revisao da ponta 8c05c2373): o deslocamento que mantem
 // o cartao focado dentro da margem direita existe para o controle remoto. Com
 // o foco vindo do ponteiro (hover/toque), mover a fileira desloca o alvo de
@@ -4686,7 +4891,7 @@ const char *detail_transicao(void) {
   if (!aberto) return "-";
   if (cbAtivo()) {
     if (cbVis > 0 && cbVis < 1) return nivel ? "desce" : "sobe";
-    if (nivel && (cbSaida > 0 || cbArteT < 1 || cbChegaT < CB_CHEGA_S || fabsf(cbRodaPV) > 0.1f)) return "secao";
+    if (nivel && (cbSaida > 0 || cbArteT < 1 || cbChegaT < CB_CHEGA_S || (cbMenuW > 0.0f && cbMenuW < 1.0f))) return "secao";
   }
   if (fabsf(pg - alvoPg) <= 0.02f && fabsf(velY) < 5.0f) return "-";
   return alvoPg < pg || velY < 0.0f ? "sobe" : "desce";
@@ -4728,6 +4933,7 @@ static void detail_evento_(const SDL_Event *e) {
   // (vcR3S) comem o teclado enquanto abertas.
   if (dethero_nota_aberta()) { dethero_nota_evento(e); return; }
   if (rewatchui_confirmar_aberta()) { rewatchui_confirmar_evento(e); return; }
+  if (pessoaAberta && nv_tecla_voltar(e)) creditotoca_limpar(&tocaCredito);   // desistiu: se o titulo ainda abrir, nao toca
   if (pessoaAberta) { filmo_evento(e); return; }
 #ifdef NV_TOUCH_UI
   toqueDetalheSincronizarModo();
@@ -6055,14 +6261,20 @@ static void detail_atualizar_(float dt, Uint32 agora) {
     }
   }
   if (!aberto) { blocoAnt[0] = blocoAnt[1] = blocoAnt[2] = -1.0f; return; }
+#ifdef NV_TPK
+  trailerYoutubeAtualizar();
+#endif
   if (pessoaAberta) {
     if (filmo_atualizar(dt)) pessoaAberta = 0;
-    int credit = filmo_titulo();
-    if (credit >= 0) { pessoaFoco = credit; abrirCredito(); }
+    int toca = filmo_tocar(), credit = filmo_titulo();
+    if (credit >= 0) {
+      pessoaFoco = credit; abrirCredito();
+      if (toca) creditotoca_armar(&tocaCredito, pessoa_credito_imdb(credit), pessoa_credito_tmdb(credit), pessoa_credito_tipo(credit));
+    }
   }
   if (pessoaAberta && pessoa_falhou()) {
     pessoaAberta = 0;
-    ilha_avisar("det-elenco-sem-pagina", ILHA_INFO, NULL,
+    ilha_avisar("det-elenco-sem-pagina", ILHA_INFO, "aj_user-round-x",
                 i18n("Esta pessoa não tem página ainda"), 4000u, 0);
   }
 #ifdef NV_TOUCH_UI
@@ -6092,6 +6304,7 @@ static void detail_atualizar_(float dt, Uint32 agora) {
     colListaScroll = anim_mola2(&colListaVel, colListaScroll, alvo, dt, NV_MOLA2_SCROLL);
   }
   revalidarIdx();
+  carRevalidar();
   { int ft = 0, fe = 0, ocultarQuali = 0;
     if (ehSerie() && !episodioAlvo(&ft, &fe, NULL)) ft = fe = 0;
     { VaiTocar vtLoc;
@@ -6152,7 +6365,7 @@ static void detail_atualizar_(float dt, Uint32 agora) {
         ajustes_trailer_auto()) {
       int qual = 0;
       int ytTipo = TRYT_TIPO_DESCONHECIDO;
-      const char *u = trailerFonte(0, &qual, 0, &ytTipo);
+      const char *u = trailerFonte(0, &qual, 0, &ytTipo, NULL);
       if (u) {
         GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
         trailerTentado = 1;
@@ -6283,7 +6496,7 @@ static void detail_atualizar_(float dt, Uint32 agora) {
   if (nivel >= 1 && foco.fileira == SEC_COMENTARIOS && ehSerie() && foco.coluna == 1 &&
       nPilulasCom() > 1 && !avisodisp_tem(COM_DICA_CHAVE)) {
     if (!comDicaPend) {
-      ilha_avisar(COM_DICA_CHAVE, ILHA_INFO, NULL,
+      ilha_avisar(COM_DICA_CHAVE, ILHA_INFO, "aj_list-video",
                   i18n("Segure OK em Episódio para escolher a temporada e o episódio"), 6000u, 0);
       comDicaPend = 1;
     }
@@ -6457,7 +6670,7 @@ static void detail_atualizar_(float dt, Uint32 agora) {
     // vizinhos eram pedidos urgentes tambem, e o hero de quem chegava entrava
     // em FIFO atras deles (a chegada o promove e ele fura a fila).
     for (k = carPos - 2; k <= carPos + 2; k++) {
-      const char *a = (k >= 0 && k < carN) ? arteDe(carIdx[k]) : NULL;
+      const char *a = (k >= 0 && k < carN && carIdx[k] >= 0) ? arteDe(carIdx[k]) : NULL;
       if (a) (void)(k == carPos ? tex_obter_hero(a) : tex_obter_hero_quente(a));
     }
     if (carAplicado == carPos && !saindo && !carCheia) carPreBuscar();
@@ -7619,7 +7832,7 @@ void detail_shot_etiqueta_assistido(char *dst, size_t n) { heroSpecEtiquetaAssis
 #endif
 // O HERO [spec] (srj7l..rMVS2): monta o DetHeroDados do titulo aberto e
 // desenha pela mesma funcao que o harness das pranchas usa.
-static void heroSpec(float a, float desloc) {
+static int heroSpec(float a, float desloc, int sala) {
   const CatItem *ci = cat_item(idx);
   DetHeroDados d;
   char prim[96], meta[256], nota[16], prog[320], resta[32], falta[64], kick[200];
@@ -7778,6 +7991,11 @@ static void heroSpec(float a, float desloc) {
   d.sinopse = sinopseDe(idx);
   d.vitrine = estiloVitrine();
   d.filme = !ehSerie();
+  if (sala) {
+    logotitulo_desenhar(ci, tituloDe(idx), TXT_CB_96B, 120, 478, 640, 106, 760, a);
+    dethero_meta_sala(meta, d.tmdb, d.imdb, a);
+    return 1;
+  }
   // Com um overlay do hero aberto (nota, confirmacao, ficha) o foco mora nele:
   // a linha fica em repouso e sem etiqueta (BExHu, vcR3S, NjJ50).
   { int relogio = ilha_relogio_focado() || dethero_nota_aberta() || rewatchui_confirmar_aberta() ||
@@ -7802,11 +8020,28 @@ static void heroSpec(float a, float desloc) {
     if (carro) heroSpecSaida.botao[b].x += heroDx - (120.0f - 96.0f) * carTxt;
   }
   maisAncora = heroSpecSaida.botao[DET_HERO_MAIS];
+  // A abertura do player continua este quadro: o logo vai ao centro e a linha
+  // de progresso se curva ate virar o anel (sem linha, o Play vira o anel).
+  { float dx = (estiloPalco() ? 40.0f : 0.0f) + (carro ? heroDx - (120.0f - 96.0f) * carTxt : 0.0f);
+    GfxRect lg = heroSpecSaida.logo, tr = heroSpecSaida.trilho;
+    lg.x += dx; lg.y += desloc; tr.x += dx; tr.y += desloc;
+    if (a > 0.3f) {
+      player_morph_de(lg, heroSpecSaida.botao[DET_HERO_CONTINUAR]);
+      if (tr.w > 0.0f) player_morph_linha(tr, d.progressoPct, heroSpecSaida.trilhoCor);
+    } }
   if (a > 0.3f)
     for (b = 0; b < n; b++) {
       GfxRect r = heroSpecSaida.botao[heroSpecAcao(acaoEm(b))];
       if (r.w > 0.0f) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroDetalhe, NULL, -1, b);
     }
+  return 0;
+}
+
+int detail_hero_sala(const char *imdb) {
+  const CatItem *ci = aberto ? cat_item(idx) : NULL;
+  size_t n = ci ? strlen(ci->imdb) : 0;
+  if (!n || !imdb || strncmp(ci->imdb, imdb, n) || (imdb[n] && imdb[n] != ':') || !heroSpecAtivo()) return 0;
+  return heroSpec(1, 0, 1);
 }
 // Os overlays do hero [spec], por cima de tudo da pagina.
 static void heroSpecOverlays(void) {
@@ -7825,7 +8060,7 @@ static void heroSpecOverlays(void) {
 
 static void heroWeb(float a, float desloc) {
   if (a <= 0.005f) return;
-  if (heroSpecAtivo()) { heroSpec(a, desloc); return; }
+  if (heroSpecAtivo()) { heroSpec(a, desloc, 0); return; }
   if (detalheRetratoFone() && !heroServidor()) { heroFone(a, desloc); return; }
   const CatItem *ci = cat_item(idx);
 
@@ -11003,7 +11238,8 @@ static SaBloco dadosNumeros(int sel) {
   memset(&b, 0, sizeof b);
   b.temporada = numero;
   b.tempIdx = 0;
-  while (b.tempIdx < notasDados()->nTemp && notasDados()->tempNum(b.tempIdx) != numero) b.tempIdx++;
+  const NotasSecao *notas = notasDados();   // once, as in secaoN
+  while (b.tempIdx < notas->nTemp && notas->tempNum(b.tempIdx) != numero) b.tempIdx++;
   b.sel = sel;
   if (b.sel < 0 || b.sel >= secaoN(SEC_NUMEROS)) b.sel = 0;
   b.selEp = notasDados()->epNum(b.tempIdx, b.sel);
@@ -11883,12 +12119,13 @@ static void carFundo(void) {
   veu = veusCb ? 0.0f : veuPag + (CAR_VEU - veuPag) * cartao;
   gfx_janela_atual[0] = h.x / NV_TELA_W; gfx_janela_atual[1] = h.y / NV_TELA_H;
   gfx_janela_atual[2] = h.w / NV_TELA_W; gfx_janela_atual[3] = h.h / NV_TELA_H;
+  carRevalidar();   // `idx` pode ter andado entre a atualizacao e o desenho
   for (k = 0; k < carN; k++) {
     GfxRect r = { h.x + ((float)k - carOff) * passo, h.y, h.w, h.h };
     const char *arte;
     GLuint tex;
     if (r.x >= NV_TELA_W || r.x + r.w <= 0.0f) continue;
-    arte = arteDe(carIdx[k]);
+    arte = carIdx[k] >= 0 ? arteDe(carIdx[k]) : NULL;
     tex = arte ? (k == carPos || k == carAplicado ? tex_obter_hero(arte) : tex_obter_hero_quente(arte)) : 0;
     // Os VIZINHOS entram tarde na abertura e saem cedo na volta: por cima da
     // home meio apagada, um cartao grande a meia forca le como borrao.
@@ -12400,6 +12637,23 @@ int detail_pediu_abrir(void) {
   if (v >= 0 && farolsinal_uso_limpar_alvo) farolsinal_uso_limpar_alvo(NULL);
   return v;
 }
+int detail_credito_episodio(int *temp, int *epis) {
+  int origem = 0, reassistindo;
+  if (!aberto || saindo || pessoaAberta) return -1;
+  if (!episodioPadrao(temp, epis, &origem)) return 0;
+  // Episodio pedido (1), parado no meio (2) ou reassistida aberta valem na hora.
+  // O primeiro da serie (0) e o que sai das marcas desta TV (3) so depois que o
+  // Trakt respondeu: as marcas podem ser so parte do historico, e quem parou em
+  // T3E5 recomecaria em T1E1 ou logo depois do ultimo visto aqui.
+  // Reassistida sem nada feito ainda e o primeiro da lista, como o caso 0.
+  if (origem == 1 || origem == 2) return 2;
+  reassistindo = rewatch_ativa(cat_item(idx)->imdb);
+  if (!reassistindo && trakt_ativo() && !extras_progresso_pronto() && extras_carregando()) return 0;
+  return origem == 3 && (!reassistindo || rewatch_feitos(cat_item(idx)->imdb) > 0) ? 2 : 1;
+}
+int detail_credito_toca(const CatItem *c) {
+  return creditotoca_tomar(&tocaCredito, c ? c->imdb : NULL, c ? c->tmdb : 0, c ? c->tipo : NULL);
+}
 void detail_trilha_notar(void) { trilhaPendente = 1; }
 void detail_volta_notar(int novo) {
   int trilha = trilhaPendente;
@@ -12416,6 +12670,8 @@ void detail_volta_notar(int novo) {
   voltaEstado[nVolta].nivel=nivel; voltaEstado[nVolta].botao=botao;
   voltaEstado[nVolta].temporada=temporada; voltaEstado[nVolta].aba=abaInfo;
   voltaEstado[nVolta].cbSec = cbAtivo() ? cbSecao() : -1;
+  voltaEstado[nVolta].cbItem = cbItemSecao();
+  voltaEstado[nVolta].cbAba = cbAtivo() ? cbAbaSecao() : 0;
   voltaEstado[nVolta].y=scrollY;
   memcpy(voltaEstado[nVolta].colunas,foco.colunaLembrada,sizeof voltaEstado[nVolta].colunas);
   voltaPilha[nVolta++] = idx;

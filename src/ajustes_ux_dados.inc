@@ -44,7 +44,7 @@ static const char *uxEscopoValor(int op, int v) {
   if (op == AJ_TEMA && v >= AJ_TEMA_DINAMICA) return "Só este perfil, nesta TV";
   if (op == AJ_TMDB_IDIOMA && v == 0) return "Só este perfil, nesta TV";
   switch (escopoDe(op)) {   // 2.1: tres escopos
-    case ESC_PERFIL_CONTA: return "Conta/perfil";
+    case ESC_PERFIL_CONTA: return "Este perfil, em todas as TVs";
     case ESC_PERFIL_LOCAL: return "Só este perfil, nesta TV";
     case ESC_TV: return "Todos os perfis desta TV";
     default: return "Só nesta TV";
@@ -133,6 +133,8 @@ static void uxValorTexto(int op, int v, char *buf, size_t tam) {
   } else if (o->tipo == OP_NUMERO) {
     snprintf(buf, tam, "%d%s", v, o->sufixo ? o->sufixo : "");
     return;
+  } else if (op == AJ_TRAILER_AUDIO) {
+    texto = i18n(rotuloTrailerAudio(v));
   } else if (op == AJ_LEG_LINGUA || op == AJ_LEG_LINGUA2 || op == AJ_AUD_LINGUA || op == AJ_AUD_LINGUA2) {
     const char *cod = ling_opcao_codigo(v >= 0 && v < ling_opcao_n() ? v : 0);
     texto = !cod || !cod[0] ? "Da conta" : !strcmp(cod, "*") ? "Todas"
@@ -195,12 +197,22 @@ static void uxNormalizar(const char *src, char *dst, size_t tam) {
     src += n;
   }
   dst[p] = 0;
+  // "add-on", "add on" e "addon" sao a mesma palavra para quem busca.
+  { char *q = dst;
+    while ((q = strstr(q, "add on"))) {
+      const char *f = q + 6 + (q[6] == 's');
+      if ((q == dst || q[-1] == ' ') && (!*f || *f == ' ')) memmove(q + 3, q + 4, strlen(q + 4) + 1);
+      q += 3;
+    } }
 }
 
 static const char *uxSinonimos(int op) {
   if (ajLegendaPrincipal(op) || op == AJ_LEG1_RESTAURAR || ajLegendaSecundaria(op))
     return "legenda estilo fonte tamanho cor opacidade fundo posicao borda contorno negrito atraso subtitle style font size color opacity position outline bold delay espacamento spacing linha background";
   switch (op) {
+    case AJ_RELOGIO_PESO: return "relogio hora negrito bold peso grossa fina numeros clock weight";
+    case AJ_FUNDO_ACENTO: return "fundo cor destaque tema acento papel de parede background accent color wallpaper";
+    case AJ_FOCO_ESTILO: return "foco estilo selecao selecionado placa branco claro discreto cresce focus style highlight light subtle";
     case AJ_IDIOMA: return "idioma interface menus language portugues ingles espanhol";
     case AJ_AUD_LINGUA: return "idioma audio dublado dublagem original voz language";
     case AJ_AUD_LINGUA2: return "idioma audio segundo secundario dublado dublagem voz language second secondary";
@@ -223,6 +235,13 @@ static const char *uxSinonimos(int op) {
     case AJ_BRILHO_PLAYER: return "brilho interface player controles barra escurecer forte claro oled hdr osd luz";
     case AJ_DICASCONTROLE: return "controle dicas atalhos remote tips CH+ CH- toque";
     case AJ_NOVIDADES20: return "novidades novo versao 2.0 tour guia o que mudou mudancas whats new";
+    case AJ_GRAV_LUGAR: return "gravacao gravacoes gravar pendrive usb onde guardar lugar disco dvr recording location";
+    case AJ_CACHE_AUTO: return "apagar limpar cache automatico sozinho espaco cheio auto clear";
+    case AJ_COPIA_AJUSTES: case AJ_COPIA_TRAZER: return "copia backup ajustes salvar exportar importar restaurar trazer trocar tv nova pendrive export import restore";
+    case AJ_TAILNET: return "tailscale vpn fora de casa remoto acesso nas jellyfin servidor viagem rede remote access away home network";
+    case AJ_EQUIPAMENTOS: return "equipamentos capacidades saida audio hdmi earc arc soundbar receiver formatos dolby truehd dts pcm fones bluetooth acessorios controle gamepad usb testar som 5.1 7.1 equipment audio output";
+    case AJ_ARMAZENAMENTO: return "armazenamento espaco livre disco cheio memoria pendrive usb limpar apagar cache imagens gravacoes storage space free full drive clear";
+    case AJ_CEL_CONECTAR: return "celular celulares telefone companion parear conectar qr controle remoto digitar aparelho desconectar phone pair connect remote";
     case AJ_SESSAO_SALA: return "sessao sala celular qr escolher filme grupo votar sim nao deslizar movie night session phone vote swipe";
     case AJ_DTS_AC3: return "dts truehd convertido ac3 aac dolby digital 5.1 surround estereo audio som barra de som receiver arc earc conversao lg samsung desligado converted stereo off original passthrough";
     case AJ_ANDROID_ESTEREO: return "android estéreo stereo downmix pcm multicanal surround 5.1 7.1 alto-falantes tv dois canais";
@@ -247,6 +266,7 @@ static const char *uxSinonimos(int op) {
     case AJ_PLR_CLASSIF: return "classificacao indicativa idade faixa etaria 16 12 18 livre guia parental avisos violencia nudez player content rating age parental guide";
     case AJ_APOIAR: return "apoiar apoio doar doacao patreon kofi ko-fi cafe contribuir ajudar projeto qr support donate";
     case AJ_BUSCA_NUVIO: return "busca pesquisa nuvio catalogo resultados primeiro ultimo desligar ocultar mover baixo aiometadata addon search results first last disable";
+    case AJ_BUSCA_CELULAR: return "busca pesquisa spotlight celular telefone companion teclado digitar pareado phone keyboard type search";
     case AJ_BUSCA_ORIGEM: return "busca pesquisa fonte origem de from rotulo legenda grupo resultados ocultar esconder mostrar source label caption";
     case AJ_BUSCA_CINEMETA: return "busca pesquisa cinemeta catalogo nuvio addon excluir desligar resultados procurar search";
     case AJ_CONQ_LIGADO: case AJ_CONQ_AVISO: case AJ_CONQ_DICAS: return "conquistas conquista selos emblemas trilhas progresso perfil aviso creditos secretas dica achievements badges";
@@ -324,6 +344,8 @@ static const char *uxSinonimos(int op) {
     case AJ_P2P_DESTINO: return "cache p2p pendrive usb armazenamento interno disco externo flash drive storage location";
     case AJ_ESTAT_TAMANHO: return "estatisticas ao vivo stats nerds tamanho completo compacto minimo pequeno linha canto fixar velocidade buffer painel live statistics size full compact minimal";
     case AJ_ESTAT_LADO: return "estatisticas ao vivo stats nerds lado direita esquerda direito esquerdo posicao painel live statistics side left right position";
+    case AJ_PLR_BOTOES_LADO: return "player botoes controles lado esquerda direita posicao buttons controls left right";
+    case AJ_PLR_INFO_POS: return "player informacoes botao foco detalhes ao lado acima barra posicao button info beside above";
     case AJ_PLAYER_ANIME: return "player anime externo igual vlc mx outro app video kitsu mal";
     case AJ_PLAYER_EXTERNO: return "player externo interno perguntar vlc mx outro app video external ask";
     case AJ_BUFFER: return "buffer tamanho memoria 64 128 256 mb travando carregando rede instavel stats nerds";
@@ -370,6 +392,10 @@ static const char *uxSinonimos(int op) {
       return "lento lenta lentidao travando desempenho fileira catalogo home memoria ram";
     case AJ_GPU_EFEITOS: return "lento lenta lentidao travando desempenho gpu efeitos brilho blur desfoque";
     case AJ_TEX_MB: case AJ_ESPACO: return "lento lenta lentidao travando memoria ram textura cache imagens";
+    case AJ_CARTAO_ACAB: return "cartao cartoes card cards acabamento cristal vidro projecao estilo novo cartaz poster capa";
+    case AJ_CARTAO_FORMA: return "cartao cartoes card cards forma formato estilo fileira rico paisagem palco poster capa tamanho";
+    case AJ_CALIBRAR: case AJ_LUZ_FUNDO: case AJ_TEXTO_BRILHO:
+      return "calibrar calibracao painel oled lcd miniled brilho contraste cor claro escuro tela";
     case AJ_DIAGNOSTICO: case AJ_VELOCIDADE:
       return "lento lenta lentidao travando trava falha erro desempenho diagnostico rede internet";
     case AJ_SEEKR_LIGADO: case AJ_SEEKR_FITA: case AJ_SEEKR_AJUSTE:
@@ -388,6 +414,8 @@ static const char *uxSinonimos(int op) {
       return "guia tv ordem canais categorias contas";
     case AJ_EPG_MEMORIA:
       return "guia tv epg programacao memoria ram automatica baixa";
+    case AJ_LIVETV_TURBO:
+      return "live tv turbo travando paralelo velocidade conexao hls buffer canal";
     case AJ_TIMESHIFT_LOCAL:
       return "live tv timeshift pausar voltar pendrive usb gravar proxy ao vivo";
     case AJ_MINIATURA_RES: case AJ_PREVIA_PROVEDOR: case AJ_OPENSEEK_SERVIDOR: case AJ_OPENSEEK_PAREAR: case AJ_OPENSEEK_ESTADO:
@@ -479,8 +507,8 @@ static const char *uxCaminhoAntigo(int op) {
     case AJ_FONTE_REGEX: case AJ_FONTE_REGEX_PADRAO: case AJ_FONTE_REGEX_MODELO:
     case AJ_FONTE_ORDEM: case AJ_FONTE_ORDEM_USO: case AJ_FONTE_IDIOMA_AUDIO:
     case AJ_SOURCE_BADGE_POSITION: case AJ_SELOS_CORES: case AJ_SELOS_PACOTE: case AJ_SELOS_PACOTE_ADD: case AJ_SELOS_PACOTE_REM:
-      return "Fontes e addons";   // 2.0.2; desde a 2.0.3 a escolha da fonte mora em Reproducao
-    case AJ_BUSCA_CINEMETA: case AJ_BUSCA_NUVIO: case AJ_BUSCA_ORIGEM: return "Busca";
+      return "Fontes e add-ons";   // 2.0.2; desde a 2.0.3 a escolha da fonte mora em Reproducao
+    case AJ_BUSCA_CINEMETA: case AJ_BUSCA_NUVIO: case AJ_BUSCA_ORIGEM: case AJ_BUSCA_CELULAR: return "Busca";
     case AJ_AVANCADAS: return "Aparência";
     case AJ_IDIOMA: return "Idioma";
     // 2.0.3: Cartazes e arte + Trailers viraram Cartazes e trailers; Desempenho
@@ -506,7 +534,7 @@ static const char *uxCaminhoAntigo(int op) {
     case AJ_TITULO_FIL: case AJ_PALCO_FUNDO:
       return "Aparência";
     case AJ_LEG_ESTILO_LIGADO:
-      return "Addons";
+      return "Add-ons";
     case AJ_GUIA_FONTE: case AJ_GUIA_RECARREGAR: case AJ_EPG_PAIS: case AJ_EPG_MEMORIA:
     case AJ_GUIA_CATEGORIAS: case AJ_URL_LISTA: case AJ_URL_M3U_ADD: case AJ_URL_XMLTV_ADD:
     case AJ_URL_REM: case AJ_GUIA_ORDEM: case AJ_LIVETV_SUGERIR: case AJ_LIVETV_AGRUPAR:
@@ -515,6 +543,7 @@ static const char *uxCaminhoAntigo(int op) {
       return "Guia de TV";
     case AJ_PAUSA_OVERLAY: case AJ_PAUSA_COMENTARIOS: case AJ_PAUSA_NOTAS:
     case AJ_PAUSA_ELENCO: case AJ_PAUSA_AMBIENTE: case AJ_ESTAT_TAMANHO: case AJ_ESTAT_LADO:
+    case AJ_PLR_BOTOES_LADO: case AJ_PLR_INFO_POS:
     case AJ_PLR_CLASSIF: case AJ_PLR_FORMATO: case AJ_PLR_FORMATO_POS: case AJ_PLR_CODEC:
     case AJ_PULAR_ABERTURA: case AJ_PULAR_RESUMO: case AJ_PULAR_CREDITOS:
     case AJ_SHOW_SKIP_INTRO: case AJ_SHOW_SKIP_RECAP: case AJ_SHOW_SKIP_CREDITS:
@@ -587,9 +616,9 @@ static int uxTodasPalavras(const char *texto, const char *consulta) {
 }
 
 int ajustes_buscar(const char *consulta, AjusteBuscaResultado *resultados, int capacidade) {
-  struct UxBuscaItem { int op, pontos, subacao; const char *secao, *grupo; } encontrados[AJ_N];
+  struct UxBuscaItem { int op, pontos, subacao; const char *secao, *grupo, *pai; } encontrados[AJ_N];
   unsigned char visto[AJ_N] = {0};
-  const char *secao = "", *grupo = "";
+  const char *secao = "", *grupo = "", *pai = "";
   char busca[256];
   int i, total = 0;
   if (!resultados || capacidade <= 0) return 0;
@@ -599,8 +628,10 @@ int ajustes_buscar(const char *consulta, AjusteBuscaResultado *resultados, int c
     const Item *item = &TELA[i];
     char indice[4096] = "", titulo[320], tituloPt[320], aliases[768];
     int op, pontos, j, subacao = 0;
-    if (item->tipo == IT_SEC) { secao = item->titulo; grupo = ""; continue; }
-    if (item->tipo == IT_GRP || item->tipo == IT_ROT) { grupo = item->titulo; continue; }
+    if (item->tipo == IT_SEC) { secao = item->titulo; grupo = pai = ""; continue; }
+    if (item->tipo == IT_GRP || item->tipo == IT_ROT || item->tipo == IT_SUB) {
+      pai = item->tipo != IT_SUB && paiDoItem[i] >= 0 ? TELA[paiDoItem[i]].titulo : "";
+      grupo = item->titulo; continue; }
     if (item->tipo != IT_OPC) continue;
     op = item->op;
     if (op < 0 || op >= AJ_N || visto[op]) continue;
@@ -637,6 +668,8 @@ int ajustes_buscar(const char *consulta, AjusteBuscaResultado *resultados, int c
     uxIndiceAcrescentar(indice, sizeof indice, i18n(secao));
     uxIndiceAcrescentar(indice, sizeof indice, grupo);
     uxIndiceAcrescentar(indice, sizeof indice, i18n(grupo));
+    uxIndiceAcrescentar(indice, sizeof indice, pai);
+    uxIndiceAcrescentar(indice, sizeof indice, i18n(pai));
     /* Lista positiva: ajudaOpcao(AJ_XTREAM_USUARIO) contem dado da conta.
      * Acoes/leituras entram so por rotulo/caminho; nao tocar seus valores. */
     if (uxTemPadrao(op) || op == AJ_FIL_LIMITE) {
@@ -661,7 +694,7 @@ int ajustes_buscar(const char *consulta, AjusteBuscaResultado *resultados, int c
     while (j > 0 && encontrados[j - 1].pontos < pontos) {
       encontrados[j] = encontrados[j - 1]; j--;
     }
-    encontrados[j] = (struct UxBuscaItem){op, pontos, subacao, secao, grupo};
+    encontrados[j] = (struct UxBuscaItem){op, pontos, subacao, secao, grupo, pai};
     total++;
   }
   if (total > capacidade) total = capacidade;
@@ -673,7 +706,8 @@ int ajustes_buscar(const char *consulta, AjusteBuscaResultado *resultados, int c
     r->op = item->op;
     r->subacao = item->subacao;
     uxTextoCopiar(r->titulo, sizeof r->titulo, i18n(rotuloOpcao(r->op)));
-    if (item->grupo[0]) snprintf(caminho, sizeof caminho, "%s › %s", i18n(item->secao), i18n(item->grupo));
+    if (item->pai[0]) snprintf(caminho, sizeof caminho, "%s › %s › %s", i18n(item->secao), i18n(item->pai), i18n(item->grupo));
+    else if (item->grupo[0]) snprintf(caminho, sizeof caminho, "%s › %s", i18n(item->secao), i18n(item->grupo));
     else snprintf(caminho, sizeof caminho, "%s", i18n(item->secao));
     uxTextoCopiar(r->caminho, sizeof r->caminho, caminho);
     uxValorTexto(r->op, uxValorAtual(r->op), r->valor, sizeof r->valor);

@@ -278,8 +278,8 @@ int main(void) {
   AJ_LINK_REUSAR == AJ_FONTE_GRUPO_SESSOES + 1 &&
   AJ_LINK_PRAZO == AJ_LINK_REUSAR + 1 &&
   AJ_DET_ESPACO == AJ_LINK_PRAZO + 1 &&   // title page row spacing (local)
-  AJ_FOCO_ACENTO == AJ_DET_ESPACO + 1 &&   // accent focus plate (local)
-  AJ_NT_ORDEM == AJ_FOCO_ACENTO + 1 &&
+  AJ_FOCO_ESTILO == AJ_DET_ESPACO + 1 &&   // accent focus plate (local)
+  AJ_NT_ORDEM == AJ_FOCO_ESTILO + 1 &&
   AJ_ARTE_TOM == AJ_NT_ORDEM + 1 &&
   AJ_PALCO_FUNDO == AJ_ARTE_TOM + 1 &&
   AJ_URL_LISTA == AJ_PALCO_FUNDO + 1 &&   // URL lists and guides (local)
@@ -402,12 +402,12 @@ int main(void) {
          !strcmp(OPCOES[AJ_TITULO_FIL].valores[3], "Acento"));
   assert(!strcmp(i18n(OPCOES[AJ_TITULO_FIL].rotulo), "Row titles"));
   // #205: fundo da Dinamica: Cinza por padrao, depois Cor e Imersivo; a cor e local.
-  assert(valor[AJ_FUNDO_DIN] == 0 && ajustes_fundo_din() == 0);
+  assert(valor[AJ_FUNDO_DIN] == 4 && ajustes_fundo_din() == 4);   // Brilho de fabrica (dono, 24/12/2026)
   assert(!strcmp(CHAVE[AJ_FUNDO_DIN], "fundoDinamicaLocal") && somenteDesteAparelho(AJ_FUNDO_DIN) && (dePerfil(AJ_FUNDO_DIN) == (escopoDe(AJ_FUNDO_DIN) == ESC_PERFIL_CONTA || escopoDe(AJ_FUNDO_DIN) == ESC_PERFIL_LOCAL)));
   assert(!strcmp(CHAVE[AJ_FUNDO_DIN_COR], "fundoDinamicaCorLocal") && somenteDesteAparelho(AJ_FUNDO_DIN_COR) && (dePerfil(AJ_FUNDO_DIN_COR) == (escopoDe(AJ_FUNDO_DIN_COR) == ESC_PERFIL_CONTA || escopoDe(AJ_FUNDO_DIN_COR) == ESC_PERFIL_LOCAL)));
   valor[AJ_FUNDO_DIN] = 2; assert(ajustes_fundo_din() == 2);
   valor[AJ_FUNDO_DIN] = 3; assert(ajustes_fundo_din() == 3);
-  valor[AJ_FUNDO_DIN] = 9; assert(ajustes_fundo_din() == 0);   // arquivo de outra versao
+  valor[AJ_FUNDO_DIN] = 9; assert(ajustes_fundo_din() == 4);   // arquivo de outra versao
   valor[AJ_FUNDO_DIN] = 0;
   assert(OPCOES[AJ_FUNDO_DIN].n == 5 && !strcmp(OPCOES[AJ_FUNDO_DIN].valores[0], "Cinza") &&
          !strcmp(OPCOES[AJ_FUNDO_DIN].valores[1], "Cor") && !strcmp(OPCOES[AJ_FUNDO_DIN].valores[2], "Imersivo") &&
