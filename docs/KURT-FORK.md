@@ -799,7 +799,8 @@ menus and posters are drawn, never the video.
   each size (`resDica`). Phones and car screens show the same hint, under the list or under the preview.
 - Phones and car screens: while an editor takes the whole Settings page, the page behind it fades out (`gp` in `triDesenhar`), so
   nothing is read through the glass.
-- Measured on the TCL (1080p panel, 2 GB): Home 57 fps at 720p and 39 at 1080p; a title page 51 and 37. 900p, 1440p and 4K were
-  not measured yet. On that TV 1440p and 4K bring nothing.
+- Measured on the TCL (1080p panel, 2 GB) with 2.1.0.206, same walk, average frames per second. Home: 57 at 720p, 49 at 900p
+  (44, 51, 51), 39 at 1080p. Opening and walking a title page: 47, 39 and 38. The first start after an install is much slower
+  (13 on Home) and does not count. 1440p and 4K bring nothing on that TV and were not measured.
 - Tests: `tests/resolucao_passos.sh`, `tests/gpunivel.sh` (fixed-sizes) and `tests/ui720_surface.py`; on GitHub also
   `tests/resolucao.sh` and `tests/gpunivel_ajuda.sh`, and the pictures `tv-resolucao-*` in SettingsOnTouch.
