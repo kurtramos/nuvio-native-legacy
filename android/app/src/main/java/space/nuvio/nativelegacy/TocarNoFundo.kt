@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -143,9 +144,9 @@ class TocarNoFundo : Service() {
         try {
             val s = MediaSession(this, "NuvioSomNoFundo")
             s.setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { acao(ACAO_TOCAR) }
-                override fun onPause() { acao(ACAO_PAUSAR) }
-                override fun onStop() { acao(ACAO_PARAR) }
+                override fun onPlay() { quem("play"); acao(ACAO_TOCAR) }
+                override fun onPause() { quem("pause"); acao(ACAO_PAUSAR) }
+                override fun onStop() { quem("stop"); acao(ACAO_PARAR) }
                 override fun onSkipToNext() { acao(ACAO_PROXIMA) }
                 override fun onSkipToPrevious() { acao(ACAO_ANTERIOR) }
                 override fun onSeekTo(pos: Long) {
@@ -155,10 +156,19 @@ class TocarNoFundo : Service() {
                 }
                 override fun onCustomAction(action: String, extras: Bundle?) { acao(action) }
             })
+            // Say it is music: a TV home screen pauses a video when it comes to the front.
+            s.setPlaybackToLocal(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             abrirApp()?.let { s.setSessionActivity(it) }
             s.isActive = true
             sessao = s
         } catch (e: Exception) { Log.w(TAG, "sessao: $e") }
+    }
+
+    // Which program sent the command (a TCL pauses the song on every change of app).
+    private fun quem(o: String) {
+        val de = try { if (Build.VERSION.SDK_INT >= 28) sessao?.currentControllerInfo?.packageName else null } catch (_: Exception) { null }
+        Log.i(TAG, "session: $o from ${de ?: "?"}")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
