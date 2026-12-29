@@ -35,5 +35,10 @@ int main(void) {
   assert(res_recuou("1\n", 2160) && !res_recuou("1\n", 1440));        // 4K did not hold: 1440p may still try
   assert(res_recuou("1440\n", 1440) && res_recuou("1440\n", 2160));   // 1440p did not hold: neither does 4K
   puts("ok  a size that did not hold");
+
+  assert(res_linhas_boost(RES_1440, "1440\n") == 1080);               // Boost goes back to what the session had
+  assert(res_linhas_boost(RES_1440, NULL) == 1440 && res_linhas_boost(RES_1440, "1\n") == 1440);
+  assert(res_linhas_boost(RES_900, "1440\n") == 900 && !res_linhas_boost(RES_4K, "1440\n") && !res_linhas_boost(RES_AUTO, NULL));
+  puts("ok  Boost never brings back a 1440p that did not hold");
   return 0;
 }

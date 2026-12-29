@@ -416,7 +416,7 @@ static void pvLegacy(void) {
       for (i = 0; i < 5; i++) {
         float w = 96 + 24.0f * i, h = w * 0.5625f, pw = lgPilMede(R[i], NULL); GfxRect r = { x, 300 - h, w, h };
         lgAparelho(r, 1);
-        if (i <= sel) pvImg("arrival-hero", (GfxRect){ r.x + 5, r.y + 5, w - 10, h - 10 }, 9, 1);
+        if (i <= sel) pvImg("interstellar-hero", (GfxRect){ r.x + 5, r.y + 5, w - 10, h - 10 }, 9, 1);
         if (i == sel) lgPil(R[i], NULL, x + (w - pw) * 0.5f, 344, 1); else lgT(TXT_VOD_20M, R[i], LG_M, x + w * 0.5f, 344, 0, 0, i < sel ? 1 : 0.6f);
         x += w + 16;
       }

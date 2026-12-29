@@ -1581,7 +1581,10 @@ static void pgEditorEscolha(GfxRect m, int op, int pend, float g0, float a) {
   int cat = uxMulti(op) && uxNCategorias > 0;   // marcar varias: visto por linha, Confirmar e Cancelar
   int palco = pgEdPalco(op), sub = cat || (palco && pgSubOpcao(op, ajOpcoesListaVal(op, 0)) != NULL);
   static float rol, rolV; static int rolOp = -1; static unsigned rolQ;   // a lista rola com o foco no meio
-  float x = m.x + triU(36), w = m.w - triU(72), y, base = m.y + triU(uxTemPadrao(op) ? 646 : 700), passo = triU(58), y0, alvo;
+  // The interface resolution shows its six sizes at once under the scene: closer rows, and no facts
+  // (its row told them before OK). With larger text it scrolls like the others.
+  int todos = palco && op == AJ_RESOLUCAO;
+  float x = m.x + triU(36), w = m.w - triU(72), y, base = m.y + triU(todos ? 790 : uxTemPadrao(op) ? 646 : 700), passo = triU(todos ? 52 : 58), y0, alvo;
   char b[200];
   if (palco) {   // escolha curta: a cena (pgPreviaDes) muda com o valor pendente
     y = m.y + triU(368);
@@ -1622,7 +1625,7 @@ static void pgEditorEscolha(GfxRect m, int op, int pend, float g0, float a) {
     if (borda <= 0.004f) continue;
     gfx_opacidade_grupo = g0 * borda;
     {
-    GfxRect r = { m.x + triU(36), y, m.w - triU(72), sub ? triU(90) : triU(56) };
+    GfxRect r = { m.x + triU(36), y, m.w - triU(72), sub ? triU(90) : passo - triU(2) };
     const char *sb = cat ? uxCategorias[v].conta : sub ? pgSubOpcao(op, v) : NULL;
     float tx = r.x + triU(20), dir = r.x + r.w - triU(20), yc = y + r.h * 0.5f, al = fora ? 0.38f : 0.88f + 0.12f * f;
     uxValorTexto(op, v, b, sizeof b);
@@ -1647,6 +1650,7 @@ static void pgEditorEscolha(GfxRect m, int op, int pend, float g0, float a) {
   pgIcCor("aj_chevron-up", m.x + m.w - triU(48), m.y + triU(79), 22, PG_MUDO, triClamp(rol / passo, 0, 1));
   pgIcCor("aj_chevron-down", m.x + m.w - triU(48), y0 + vis * passo + 6, 22, PG_MUDO, triClamp(((n - vis) * passo - rol) / passo, 0, 1));
   if (cat) { if (ajPontEditor) ajToqueBotoes(m.x + m.w - triU(36), m.y + triU(700), 1.0f); return; }
+  if (todos) { pgRestaurar(m, op, m.y + triU(822)); return; }
   pgRestaurar(m, op, m.y + triU(682));
   pgFatosEd(m, op, pend, m.y + triU(748));
 }

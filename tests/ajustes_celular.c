@@ -16,7 +16,7 @@ static void confere(int ok, const char *msg) { printf("%s: %s\n", ok ? "PASS" : 
 static void key(SDL_Keycode k) { SDL_Event e = {0}; e.type = SDL_KEYDOWN; e.key.keysym.sym = k; ajustes_evento(&e); }
 static void quadros(int n) {
   for (int i = 0; i < n; i++) {
-    anim_dt_quadro = 1.0f / 60;   // what main.c does
+    anim_dt_quadro = 1.0f / 60; anim_quadro_id++;   // what main.c does: without the count no highlight moves and no list scrolls
     SDL_PumpEvents(); txt_novo_quadro(); gfx_novo_quadro(); tex_novo_quadro(); tex_bombear(6);
     glClearColor(.025f, .025f, .03f, 1); glClear(GL_COLOR_BUFFER_BIT);
     ponteiro_quadro(relogio);
@@ -94,6 +94,10 @@ static void cartaoCelular(void) {
     confere(focoOp == AJ_RESOLUCAO, "TV: the row of the interface resolution");
     key(SDLK_RETURN); quadros(60);
     confere(uxEditor == 1 && uxOp == AJ_RESOLUCAO, "TV: OK opens its page");
+    { const PonteiroAlvo *v; int n = ponteiro_teste_lista(&v), todos = 0;
+      for (int i = 0; i < n; i++) todos += v[i].focar == ajPontEdValor;
+      snprintf(msg, sizeof msg, "TV: %d of %d sizes on the page at once", todos, RES_N);
+      confere(todos == RES_N, msg); }
     for (int i = 0; i < RES_N && uxEditor == 1; i++) {
       snprintf(msg, sizeof msg, "TV: choice %d of the list is %d", i, RES_LISTA[i]);
       confere(uxPendente == RES_LISTA[i], msg);
@@ -102,6 +106,24 @@ static void cartaoCelular(void) {
     }
     key(SDLK_ESCAPE); quadros(60);
     confere(uxEditor != 1 && valor[AJ_RESOLUCAO] == RES_AUTO, "TV: Back leaves the choice as it was");
+    // The other pages that show it: "List" on a TV, and a screen too narrow for the three islands.
+    { static const struct { const char *n; int w, h, lista; } P[] = { { "lista", 1920, 1080, 1 }, { "estreita", 1440, 1080, 0 } };
+      int layoutAntes = valor[AJ_LAYOUT_AJUSTES];
+      for (int p = 0; p < 2; p++) {
+        valor[AJ_LAYOUT_AJUSTES] = P[p].lista;
+        tela(P[p].w, P[p].h); triIniciar(); quadros(4);
+        focarOpcao(AJ_RESOLUCAO); triFocar(AJ_RESOLUCAO); quadros(60);
+        key(SDLK_RETURN); quadros(60);
+        snprintf(msg, sizeof msg, "%s: OK opens its page", P[p].n);
+        confere(uxEditor == 1 && uxOp == AJ_RESOLUCAO, msg);
+        for (int i = 0; i < 4 && uxEditor == 1; i++) key(SDLK_DOWN);
+        quadros(60);
+        snprintf(msg, sizeof msg, "%s: four steps down is 1440p", P[p].n);
+        confere(uxPendente == RES_1440, msg);
+        snprintf(nome, sizeof nome, "tv-resolucao-%s", P[p].n); png(nome);
+        key(SDLK_ESCAPE); quadros(30);
+      }
+      valor[AJ_LAYOUT_AJUSTES] = layoutAntes; tela(1920, 1080); triIniciar(); quadros(4); }
     valor[AJ_RESOLUCAO] = antes; }
 }
 int main(int argc, char **argv) {

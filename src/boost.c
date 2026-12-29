@@ -96,7 +96,11 @@ static void publicar(void) {
 static void por(int i, int v) {
   ajustes_boost_provar(i, v);
   if (i == BI_IMAGENS) pesado = 1;
-  if (i == BI_RESOLUCAO) gpun_boost_resolucao(res_linhas(v, 1));
+  if (i == BI_RESOLUCAO) {
+    char *recuo = dados_ler(RES_ARQ_RECUO);
+    gpun_boost_resolucao(res_linhas_boost(v, recuo));
+    free(recuo);
+  }
 }
 
 void boost_iniciar(void) {

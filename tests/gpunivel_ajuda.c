@@ -84,6 +84,18 @@ int main(void) {
   assert(strstr(ajudaOpcao(AJ_RESOLUCAO), "Atual: 1080p"));
   gpun_forcar_linhas(900);
   assert(!strcmp(ajudaOpcao(AJ_RESOLUCAO), ajudaOpcaoBase(AJ_RESOLUCAO)));
+  valor[AJ_RESOLUCAO] = RES_AUTO; // Automatic picked in a 900p session: 900p until the restart.
+  assert(strstr(ajudaOpcao(AJ_RESOLUCAO), "Atual: 900p"));
+  // OK on the ticked 1440p or 4K tries again: the note that it did not hold goes.
+  { static const int v[] = {RES_1440, RES_4K};
+    for (int i = 0; i < 2; i++) {
+      char *m;
+      valor[AJ_RESOLUCAO] = v[i];
+      dados_gravar(RES_ARQ_RECUO, "1440\n");
+      m = dados_ler(RES_ARQ_RECUO); assert(m); free(m);
+      assert(definirValorDireto(AJ_RESOLUCAO, v[i]) == 1 && valor[AJ_RESOLUCAO] == v[i]);
+      assert(!dados_ler(RES_ARQ_RECUO));
+    } }
   puts("gpunivel_ajuda: 13 opcoes, 30 idiomas, minimos/leves automaticos e manual ok");
   return 0;
 }

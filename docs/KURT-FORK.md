@@ -790,10 +790,12 @@ menus and posters are drawn, never the video.
   `gpun_forcar_linhas` take lines. When the surface is bigger, the app draws at the chosen size and enlarges it; the internal
   size keeps the shape of the window.
 - 1440p is only asked for where the panel has more than 1080 lines, else it means 1080p. It has the same watch as 4K: a TV
-  that cannot hold it goes to 1080p and `resolucao-4k-recuo.txt` remembers it ("1440"). Choosing it again tries again.
+  that cannot hold it goes to 1080p and `resolucao-4k-recuo.txt` remembers it ("1440"). Choosing it again tries again,
+  also with OK on the choice that is already ticked. Boost never goes back to a 1440p that did not hold (`res_linhas_boost`).
 - The help under the row says "Current: ..." when what is drawn differs from the choice (waiting for the restart, or the TV did
   not give it).
-- In the New look the page keeps its drawing with six choices (`pgEdCurto`) and has one line for each size (`resDica`).
+- In the New look the page keeps its drawing with six choices (`pgEdCurto`), shows all six sizes at once and has one line for
+  each size (`resDica`).
 - Measured on the TCL (1080p panel, 2 GB): Home 57 fps at 720p and 39 at 1080p; a title page 51 and 37. 900p, 1440p and 4K were
   not measured yet. On that TV 1440p and 4K bring nothing.
 - Tests: `tests/resolucao_passos.sh`, `tests/gpunivel.sh` (fixed-sizes) and `tests/ui720_surface.py`; on GitHub also

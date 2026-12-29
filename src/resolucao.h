@@ -77,6 +77,12 @@ static inline int res_migrar(int antigo) {
 static inline int res_recuou(const char *txt, int linhas) {
   return txt && (linhas != 1440 || !strncmp(txt, "1440", 4));
 }
+// The lines Boost asks for when it goes back to the choice `v`: 1440p that this TV did not hold
+// (`recuo` = the note above) is 1080p, as the session was.
+static inline int res_linhas_boost(int v, const char *recuo) {
+  int l = res_linhas(v, 1);
+  return l == 1440 && res_recuou(recuo, 1440) ? 1080 : l;
+}
 
 // THE 4K WATCH. One sample per 3 s report (main.c). `valida` = the interface
 // is what is being drawn (no player, no opening animation, past the warm-up).

@@ -12761,9 +12761,8 @@ static const char *ajudaOpcao(int op) {
   // not be what the TV gave: show what this session really draws.
   if (op == AJ_RESOLUCAO && saidaH > 0 && !ajTelaCheia()) {
     char res[16], atual[64];
-    int quer = ajustes_4k() ? 2160 : res_linhas(valor[op], 1), tem;   // 0 = Automatic
-    if (quer) tem = gpun_altura();
-    else tem = !saidaLimitada && !gpun_alvo_1080_ativo() ? 2160 : saidaH < 1080 ? saidaH : 1080;
+    int quer = ajustes_4k() ? 2160 : res_linhas(valor[op], 1), tem = gpun_altura();   // quer 0 = Automatic
+    if (saidaH < tem) tem = saidaH;
     if (tem != quer) {
       if (tem == 2160) snprintf(res, sizeof res, "4K");
       else snprintf(res, sizeof res, "%dp", tem);
@@ -14678,6 +14677,12 @@ static int definirValorDireto(int op, int novo) {
     byokEspelhar();
     return 1;
   }
+  // Picking 4K or 1440p again = try again: forget that this TV did not hold it.
+  // Before the return below: OK on the choice that is already ticked counts too.
+  if (op == AJ_RESOLUCAO && (novo == RES_4K || novo == RES_1440)) {
+    char *m = dados_ler(RES_ARQ_RECUO);
+    if (m) { free(m); dados_apagar(RES_ARQ_RECUO); printf("[4k] %s escolhido de novo: tenta outra vez no proximo arranque\n", novo == RES_4K ? "4K" : "1440p"); }
+  }
   antes = valor[op];
   if (novo == antes && !(op == AJ_LEG2_POS && posicaoAntes != 0) &&
       (op != AJ_TEX_MB || memoriaEscolhida) && (op != AJ_SALVOS_DEST || bibliotecaFonteEscolhida)) return 1;
@@ -14754,11 +14759,6 @@ static int definirValorDireto(int op, int novo) {
     desc_refazer_continuar();
   if (op == AJ_TEX_MB) tex_definir_orcamento_mb(ajustes_tex_mb());
   if (op == AJ_EPG_MEMORIA) ajEpgMemoriaAplicar();
-  // Picking 4K or 1440p again = try again: forget that this TV did not hold it.
-  if (op == AJ_RESOLUCAO && (novo == RES_4K || novo == RES_1440)) {
-    char *m = dados_ler(RES_ARQ_RECUO);
-    if (m) { free(m); dados_apagar(RES_ARQ_RECUO); printf("[4k] %s escolhido de novo: tenta outra vez no proximo arranque\n", novo == RES_4K ? "4K" : "1440p"); }
-  }
   // Back to Automatic = measure again at the next launch.
   if (op == AJ_RESOLUCAO && novo == RES_AUTO) dados_apagar(RES_ARQ_AUTO);
   if (op == AJ_ENQUETES) enquete_definir_optout(novo != 0);
