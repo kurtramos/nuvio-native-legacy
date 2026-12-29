@@ -45,11 +45,10 @@ static void limpar(char *s) {
 }
 
 static const char *backdropCatalogo(const CatItem *it) {
-  if (it->backdrop[0]) return it->backdrop;
-  if (it->backdropTmdb[0]) return it->backdropTmdb;
-  if (it->backdropCatalogo[0]) return it->backdropCatalogo;
-  if (it->backdropTrakt[0]) return it->backdropTrakt;
-  return "";
+  const char *v[4] = { it->backdrop, it->backdropTmdb, it->backdropCatalogo, it->backdropTrakt };
+  // A real wide picture first: an add-on without one leaves the poster in `backdrop`.
+  for (int i = 0; i < 4; i++) if (v[i][0] && strcmp(v[i], it->poster)) return v[i];
+  return it->backdrop;
 }
 
 static void carregarSnaps(void) {

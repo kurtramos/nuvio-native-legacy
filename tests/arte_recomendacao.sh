@@ -51,8 +51,10 @@ fontes = [
         'void desc_pedir_titulo_semente(',
     )),
     ('src/detail.c', (
+        'static int arteEhCartaz(',
         'static const char *arteDe(',
         'static const char *arteDeViva(',
+        'static int arteEmPe(',
         'static int arteDetalheEhPoster(',
     )),
 ]

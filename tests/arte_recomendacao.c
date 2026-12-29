@@ -20,6 +20,9 @@ static char arteFixa[NV_ARTE_URL_MAX];
 static const char *custom, *preview;
 static int fundoAddon, logoAddon;
 static const char *arteDeViva(int i);
+static int different;
+static float NV_TELA_W = 1920.0f, NV_TELA_H = 1080.0f;
+static float tex_aspecto(const char *u);
 static const char *poster = "https://image.tmdb.org/t/p/w342/recommendation-poster.jpg";
 static const char *landscape = "https://image.tmdb.org/t/p/w1280/full-backdrop.jpg";
 
@@ -39,9 +42,12 @@ int ajustes_idioma(void) { return IDIOMA_EN; }
 int ajustes_fundo_addon(void) { return fundoAddon; }
 int ajustes_logo_addon(void) { return logoAddon; }
 int ajustes_hero_fonte(void) { return ARTEHERO_AUTO; }
-int ajustes_hero_arte_diferente(void) { return 0; }
+int ajustes_hero_arte_diferente(void) { return different; }
 const char *trocaarte_previa_fundo(void) { return preview; }
 int tex_falhou(const char *url) { (void)url; return 0; }
+// The size of the pictures that arrived (0 = not here yet).
+static const char *arrived; static float arrivedAspect;
+static float tex_aspecto(const char *u) { return arrived && !strcmp(u, arrived) ? arrivedAspect : 0.0f; }
 #define DESC_URL_LIDA (NV_ARTE_URL_MAX + 1)
 #include "arte_recomendacao.inc"
 
@@ -64,7 +70,7 @@ static void reset(const char *backdrop) {
   if (backdrop) snprintf(probe.backdrop, sizeof probe.backdrop, "%s", backdrop);
   snprintf(probe.backdropCatalogo, sizeof probe.backdropCatalogo, "%s", probe.backdrop);
   idx = 0; arteFixa[0] = 0; arteFixaPoster = 0;
-  custom = preview = NULL; fundoAddon = logoAddon = 0;
+  custom = preview = NULL; fundoAddon = logoAddon = different = 0; arrived = NULL;
   artehero_definir_escolha(NULL, NULL); artehero_definir_falhou(NULL); artehero_qualidade(1);
 }
 static const char *metadata(const char *backdrop) {
@@ -76,6 +82,7 @@ static const char *metadata(const char *backdrop) {
     "\"logo\":\"https://example.invalid/remote-logo.png\"}}", poster, backdrop);
   return json;
 }
+static int noOtherSource(const char *u) { return strstr(u, "nuvio.invalid") || strstr(u, "metahub"); }
 static void existingText(void) {
   snprintf(probe.sinopse, sizeof probe.sinopse, "Existing synopsis");
   snprintf(probe.logo, sizeof probe.logo, "https://example.invalid/existing-logo.png");
@@ -182,6 +189,31 @@ int main(void) {
          "replaced poster metadata cannot reclassify the frozen old portrait as a landscape");
   preview = "https://example.invalid/preview.jpg";
   verify(!strcmp(arteDe(0), preview) && !arteDetalheEhPoster(0), "artwork preview still overrides frozen art as a backdrop");
+
+  // The Trust (TCL, 29 Dec): the add-on sent only the poster, the wide picture came later, and "Featured with
+  // different art" found nothing else: the poster was not "another picture", it is the poster.
+  reset(poster); different = 1; artehero_definir_falhou(noOtherSource);
+  snprintf(probe.backdrop, sizeof probe.backdrop, "%s", landscape);
+  verify(!strcmp(probe.backdropCatalogo, poster), "the catalogue field still holds the poster");
+  verify(!strcmp(arteDe(0), landscape) && !arteDetalheEhPoster(0), "different art falls back to the wide picture, not to the poster");
+  reset(poster); different = 1; artehero_definir_falhou(noOtherSource);
+  verify(!strcmp(arteDe(0), poster) && arteDetalheEhPoster(0), "no wide picture at all: the poster, whole");
+  snprintf(probe.backdrop, sizeof probe.backdrop, "%s", landscape);
+  verify(!strcmp(arteDe(0), landscape) && !arteDetalheEhPoster(0), "and the wide one takes over when it comes");
+
+  // What arrived decides: an upright picture is never stretched, a wide "poster" is a background.
+  reset("https://example.invalid/addon-background.jpg");
+  arteDe(0); arrived = "https://example.invalid/addon-background.jpg"; arrivedAspect = 0.667f;
+  verify(arteDetalheEhPoster(0), "an add-on background that is upright goes whole");
+  arrivedAspect = 1.778f;
+  verify(!arteDetalheEhPoster(0), "a wide one covers the page");
+  reset(poster); arteDe(0); arrived = poster; arrivedAspect = 1.778f;
+  verify(!arteDetalheEhPoster(0), "a catalogue whose poster is wide covers the page");
+  snprintf(probe.backdrop, sizeof probe.backdrop, "%s", landscape);
+  verify(!strcmp(arteDe(0), poster), "and wide for wide does not swap while the page is open");
+  NV_TELA_W = 1080.0f; NV_TELA_H = 2340.0f; arrivedAspect = 0.667f;
+  verify(!arteDetalheEhPoster(0) && arteEmPe(0), "a phone held upright: the poster covers it, and the player still knows");
+  NV_TELA_W = 1920.0f; NV_TELA_H = 1080.0f;
 
   printf("arte_recomendacao: %d checks %s\n", checks, failures ? "FAILED" : "passed");
   return failures ? 1 : 0;

@@ -335,6 +335,19 @@ static const char *sufixoTmdb(const CatItem *item, char *buf, size_t n) {
   return buf;
 }
 
+// THE POSTER UNDER ANOTHER NAME. An add-on that sends no wide picture leaves its poster in `backdrop` and in
+// `backdropCatalogo` (deMeta, descoberta.c). `backdrop` gets the real one later, the other field does not: with
+// "Featured with different art" on, that poster counted as "another picture" and filled the screen, cropped and blurred.
+static void chaveFoto(const char *u, char *k, size_t n);
+static int ehCartaz(const CatItem *item, const char *u) {
+  char a[512], b[512];
+  if (!item->poster[0] || !u[0]) return 0;
+  if (!strcmp(u, item->poster)) return 1;
+  chaveFoto(u, a, sizeof a);              // TMDB: the same file in another size
+  chaveFoto(item->poster, b, sizeof b);
+  return !strcmp(a, b);
+}
+
 static const char *urlDaFonte(const CatItem *item, int fonte, int grande,
                               char *saida, size_t tam) {
   const char *b = NULL;
@@ -389,8 +402,8 @@ static const char *urlDaFonte(const CatItem *item, int fonte, int grande,
       return saida;
     }
     case ARTEHERO_CATALOGO:
-      b = item->backdropCatalogo[0] ? item->backdropCatalogo
-        : item->backdrop[0] ? item->backdrop : NULL;
+      b = item->backdropCatalogo[0] && !ehCartaz(item, item->backdropCatalogo) ? item->backdropCatalogo
+        : item->backdrop[0] && !ehCartaz(item, item->backdrop) ? item->backdrop : NULL;
       break;
     case ARTEHERO_METAHUB:
       // O card conserva medium; so a tela cheia na Alta nativa sobe.

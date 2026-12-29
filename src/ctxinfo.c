@@ -603,10 +603,10 @@ static void quebrarSinopse(const char *s, float w) {
 #define ICONE     20.0f
 
 static const char *arteDe(const CatItem *ci) {
-  if (ci->backdrop[0]) return ci->backdrop;
-  if (ci->backdropTmdb[0]) return ci->backdropTmdb;
-  if (ci->backdropCatalogo[0]) return ci->backdropCatalogo;
-  return NULL;
+  const char *v[3] = { ci->backdrop, ci->backdropTmdb, ci->backdropCatalogo };
+  // A real wide picture first: an add-on without one leaves the poster in `backdrop`.
+  for (int i = 0; i < 3; i++) if (v[i][0] && strcmp(v[i], ci->poster)) return v[i];
+  return ci->backdrop[0] ? ci->backdrop : NULL;
 }
 
 // Uma linha "icone + texto" do fim da extensao.

@@ -46,6 +46,10 @@ static int falhouMetahubGrande(const char *u) {
   return u && strstr(u, "images.metahub.space/background/large/") != NULL;
 }
 
+static int falhouVirtuais(const char *u) {
+  return strstr(u, "nuvio.invalid") != NULL || strstr(u, "metahub") != NULL;
+}
+
 static int falhouFundoMetahub(const char *u) {
   return u && strstr(u, "https://images.metahub.space/background/") == u;
 }
@@ -547,7 +551,11 @@ int main(void) {
   // Contratos de transição: sem logo na abertura, a primeira boa entra; uma
   // URL enriquecida diferente não troca a arte já escolhida; identidade/tipo
   // diferentes não herdam a seleção; e falha definitiva libera a nova URL.
-  { CatItem vazio = item("", "", "tt-logo-empty");
+  { CatItem s = item("", "", "tt-logo-none");   // an IMDb id: the logo TMDB has for it
+    snprintf(s.tipo, sizeof s.tipo, "%s", "movie");
+    artehero_logo_sessao_iniciar(&s);
+    assert(!strcmp(artehero_logo_sessao(&s), "https://nuvio.invalid/arte/tmdblogo/w1280/tt-logo-none")); }
+  { CatItem vazio = item("", "", "kitsu:logo-empty");
     snprintf(vazio.tipo, sizeof vazio.tipo, "%s", "movie");
     artehero_logo_sessao_iniciar(&vazio);
     assert(artehero_logo_sessao(&vazio) == NULL);
@@ -610,6 +618,25 @@ int main(void) {
     artehero_definir_falhou(NULL);
     artehero_fundo_addon(0); }
   puts("ok  fundo do addon: desligado nada muda; ligado vence fonte e outra arte, com reserva");
+
+  // "OUTRA ARTE" NUNCA E O CARTAZ: o addon sem fundo deixa o cartaz em backdropCatalogo, e o `backdrop` de verdade
+  // chega depois. Sem outra foto, a do card; so com o cartaz, o cartaz (quem desenha o mostra inteiro).
+  { CatItem c = item("https://image.tmdb.org/t/p/w1280/wide.jpg", "https://image.tmdb.org/t/p/w342/tall.jpg", "tt0111161");
+    snprintf(c.tipo, sizeof c.tipo, "%s", "movie");
+    artehero_definir_falhou(falhouVirtuais);
+    snprintf(c.backdropCatalogo, sizeof c.backdropCatalogo, "%s", c.poster);
+    assert(!strcmp(artehero_url_destaque(&c, ARTEHERO_AUTO, 1), c.backdrop));
+    assert(!strcmp(artehero_url_destaque(&c, ARTEHERO_CATALOGO, 1), c.backdrop));
+    assert(!strcmp(artehero_url_destaque(&c, ARTEHERO_CATALOGO, 0), c.backdrop));
+    snprintf(c.backdropCatalogo, sizeof c.backdropCatalogo, "%s", "https://image.tmdb.org/t/p/w500/tall.jpg");
+    assert(!strcmp(artehero_url_destaque(&c, ARTEHERO_AUTO, 1), c.backdrop));   // o mesmo arquivo noutro tamanho
+    snprintf(c.backdropCatalogo, sizeof c.backdropCatalogo, "%s", "https://addon.example/other-wide.jpg");
+    assert(!strcmp(artehero_url_destaque(&c, ARTEHERO_AUTO, 1), c.backdropCatalogo));   // outra foto de verdade
+    snprintf(c.backdropCatalogo, sizeof c.backdropCatalogo, "%s", c.poster);
+    snprintf(c.backdrop, sizeof c.backdrop, "%s", c.poster);
+    assert(!strcmp(artehero_url_destaque(&c, ARTEHERO_AUTO, 1), c.poster));
+    artehero_definir_falhou(NULL); }
+  puts("ok  outra arte: o cartaz copiado nao conta como fundo");
 
   puts("artehero: tudo ok");
   return 0;

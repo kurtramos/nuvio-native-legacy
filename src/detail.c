@@ -1994,6 +1994,11 @@ static const char *logoDe(int i) {
   return NULL;
 }
 static const char *arteDeViva(int i);
+// The picture is the title's own poster. An add-on without a wide picture leaves the poster in `backdrop` too
+// (deMeta, descoberta.c): an empty backdrop alone does not tell.
+static int arteEhCartaz(const CatItem *c, const char *u) {
+  return c && u && c->poster[0] && !strcmp(u, c->poster);
+}
 static const char *arteDe(int i) {
   // "TROCAR ARTE" ABERTA (#142): a pagina mostra a previa ja carregada da
   // miniatura em foco — e o que faz a Cor viva e o veu seguirem a escolha
@@ -2008,16 +2013,17 @@ static const char *arteDe(int i) {
   // (dono, 05/10/2026). So vale nesse sentido: fundo por fundo nao troca.
   if (i == idx && arteFixa[0] && arteFixaPoster) {
     const CatItem *c = cat_item(i);
-    if (c && c->backdrop[0]) { arteFixa[0] = 0; arteFixaPoster = 0; }
+    // Um fundo DE VERDADE: nem o proprio cartaz repetido, nem o de um cartaz que ja e deitado.
+    if (c && c->backdrop[0] && strcmp(c->backdrop, c->poster) && strcmp(c->backdrop, arteFixa) &&
+        tex_aspecto(arteFixa) <= 1.0f) { arteFixa[0] = 0; arteFixaPoster = 0; }
   }
   if (i == idx && arteFixa[0] && !tex_falhou(arteFixa)) return arteFixa;
   { const char *u = arteDeViva(i);
     if (i == idx && u) {
-      const CatItem *c = cat_item(i);
       snprintf(arteFixa, sizeof arteFixa, "%s", u);
       // Marcado AQUI, junto com o congelamento: arteDetalheEhPoster so marcava
       // se fosse chamada antes desta, e depois dela devolvia o 0 de fabrica.
-      arteFixaPoster = c && !c->backdrop[0] && c->poster[0];
+      arteFixaPoster = arteEhCartaz(cat_item(i), u);
     }
     return u; }
 }
@@ -2045,16 +2051,22 @@ static const char *arteDeViva(int i) {
   return NULL;
 }
 
-static int arteDetalheEhPoster(int i) {
-  const CatItem *c = cat_item(i);
+// ARTE EM PE: vai inteira a direita (desenhaArteDetalhe), nunca esticada ate as bordas. Quem decide e a imagem que
+// chegou (mais alta que larga), a mesma regra do destaque da home (heroUsaPoster); antes de ela chegar, a url.
+static int arteEmPe(int i) {
+  int fixa = i == idx && arteFixa[0], r;
+  const char *u;
+  float a;
+  if (i == idx && trocaarte_previa_fundo()) return 0;   // previa: sempre fundo
   // Congelado junto com a arte: a resposta descreve a url guardada, nao a
   // que o enriquecimento pode ter posto no catalogo depois.
-  if (i == idx && trocaarte_previa_fundo()) return 0;   // previa: sempre fundo
-  if (i == idx && arteFixa[0]) return arteFixaPoster;
-  { int r = c && !c->backdrop[0] && c->poster[0];
-    if (i == idx) arteFixaPoster = r;
-    return r; }
+  u = fixa ? arteFixa : arteDeViva(i);
+  r = fixa ? arteFixaPoster : arteEhCartaz(cat_item(i), u);
+  a = u ? tex_aspecto(u) : 0.0f;
+  return a > 0.0f ? a <= 1.0f : r;
 }
+// Num celular em pe o cartaz cobre a tela sem borrar: ali ele e fundo.
+static int arteDetalheEhPoster(int i) { return NV_TELA_H <= NV_TELA_W && arteEmPe(i); }
 
 int detail_arte_titulo(const CatItem *titulo, char *saida, size_t tam, int *poster) {
   const CatItem *c;
@@ -2069,7 +2081,7 @@ int detail_arte_titulo(const CatItem *titulo, char *saida, size_t tam, int *post
   u = arteDe(idx);
   if (!u || !*u || strlen(u) >= tam) return 0;
   snprintf(saida, tam, "%s", u);
-  if (poster) *poster = arteDetalheEhPoster(idx);
+  if (poster) *poster = arteEmPe(idx);   // o player abre deitado, mesmo com o celular ainda em pe
   return 1;
 }
 
@@ -12033,7 +12045,7 @@ static void carFundo(void) {
       }
       if (k == carAplicado) ak *= arteAlpha;
       gfx_tex_aspect_atual = tex_aspecto(arte);
-      if (arteDetalheEhPoster(carIdx[k]) && expandida > 0.0f) {
+      if (expandida > 0.0f && arteDetalheEhPoster(carIdx[k])) {
         // O cartaz reserva converge para o mesmo encaixe contido da pagina.
         // Duas artes apenas durante esta transicao; assentado usa o detalhe.
         gfx_rect(r, tex, GFX_JANELA, veu, (especial ? pg : 0.85f * pg), expandida,
