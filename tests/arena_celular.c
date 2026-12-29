@@ -169,9 +169,12 @@ static const struct { const char *n; int w, h, toque; } TELAS[] = {
 #define NTELAS (int)(sizeof TELAS / sizeof *TELAS)
 static int duasFolhas(void) {   // teal at the top left, orange at the right (wide) or lower down (upright)
   unsigned char a[4], b[4];
-  int pe = telaH > telaW, xb = pe ? telaW * 9 / 10 : telaW * 97 / 100, yb = pe ? telaH * 46 / 100 : telaH * 40 / 100;
+  int pe = telaH > telaW, xb = pe ? telaW * 9 / 10 : telaW * 97 / 100;
   glReadPixels(telaW / 100 + 2, telaH - 1 - telaH * 30 / 100, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, a);
-  glReadPixels(xb, telaH - 1 - yb, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, b);
+  for (int p = pe ? 44 : 40; p <= (pe ? 66 : 40); p += 2) {   // upright, the second sheet starts lower on a squarer screen
+    glReadPixels(xb, telaH - 1 - telaH * p / 100, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, b);
+    if (b[0] > b[2] + 30) break;
+  }
   printf("      left %d,%d,%d  right %d,%d,%d\n", a[0], a[1], a[2], b[0], b[1], b[2]);
   return a[2] > a[0] + 30 && b[0] > b[2] + 30;
 }
@@ -207,7 +210,7 @@ static void vquadros(int n) {
     anim_dt_quadro = 1.0f / 60;
     SDL_PumpEvents(); txt_novo_quadro(); gfx_novo_quadro(); tex_novo_quadro(); tex_bombear(6);
     glClearColor(1, 0, 1, 1); glClear(GL_COLOR_BUFFER_BIT);
-    ponteiro_quadro(relogio); visualtela_desenhar(relogio); relogio += 16; SDL_Delay(4);
+    ponteiro_quadro(relogio); visualtela_desenhar(relogio); ponteiro_desenhar(); relogio += 16; SDL_Delay(4);
   }
 }
 static void escolha(void) {
