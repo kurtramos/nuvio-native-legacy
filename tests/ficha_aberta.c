@@ -19,6 +19,7 @@ int prog_gravar_local_video(const char *imdb, int t, int e, double p, double d, 
   (void)imdb; (void)t; (void)e; (void)p; (void)d; (void)tocou; (void)v; return 0; }
 char *rede_baixar(const char *u, int s) { (void)u; (void)s; return NULL; }
 const char *sessao_usuario(void) { return ""; }
+int perfis_ativo(void) { return 0; }
 static void por(char *d, size_t n, const char *s) { snprintf(d, n, "%s", s); }
 #define P(c, s) por(c, sizeof c, s)
 int main(void) {
