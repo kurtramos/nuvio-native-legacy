@@ -228,7 +228,10 @@ static int faixaTecla(const SDL_Event *e) {   // 1 = the key was of the row
   fx.dedo = 0;
   fxSoltar();
   while (i < n && v[i] != fx.aba) i++;
-  if (fxVolta(k)) { faixaFechar(); return 1; }
+  if (fxVolta(k)) {   // one step at a time: the comments, then the row
+    if (fx.est == FX_COMENT) { fx.est = FX_ABAS; faixaTempo(); } else faixaFechar();
+    return 1;
+  }
   switch (fx.est) {
     case FX_VISTA:
       if (k == SDLK_DOWN) { if (rep) return 1; fx.est = fx.n > 0 ? FX_FILEIRA : FX_ABAS; break; }

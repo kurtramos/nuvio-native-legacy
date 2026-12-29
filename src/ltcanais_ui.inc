@@ -470,6 +470,12 @@ static long canDurAtual(void) {
   double d = noAr(&can.it) && video_pronto() ? video_duracao() : 0.0;
   return d > 1.0 ? (long)d : can.it.duracao;
 }
+// "Channel · 12:34"; the length only when it is known (a feed may not say it, a live has none).
+static void canCanalDur(long du, char *t, size_t n) {
+  char d[24] = "";
+  if (du > 0) tempoTxt((double)du, d, sizeof d);
+  snprintf(t, n, "%s%s%s", can.it.canal, can.it.canal[0] && d[0] ? " \xc2\xb7 " : "", d);
+}
 static int canProgs(int ch, const CanLista *l, long long de, long long ate, LtcnProg *p, int max) {
   int k;
   if (!l || l->est != LT_PRONTO) return 0;
@@ -860,7 +866,7 @@ static void canTopoToque(const CanGeo *g, int guia) {
 static void canInfo(const CanGeo *g, float x, float y, float w) {
   int peq = g->mv && g->H < 700.0f;
   TxtEstilo et = !g->mv ? TXT_AJ_NUM64 : peq ? TXT_LOG_N44 : TXT_G52B;
-  char t[200], d[24];
+  char t[200];
   float ar, ag, ab;
   TxtLinha l;
   if (!can.it.id[0]) {
@@ -884,8 +890,7 @@ static void canInfo(const CanGeo *g, float x, float y, float w) {
   l = txt_linha_corta_cru(et, can.it.titulo, CAN_BRANCO, w);
   txt_desenhar(l, x, y);
   y += l.h + (peq ? 0.0f : 4.0f);
-  tempoTxt((double)canDurAtual(), d, sizeof d);
-  snprintf(t, sizeof t, "%s%s%s", can.it.canal, can.it.canal[0] ? " \xc2\xb7 " : "", d);
+  canCanalDur(canDurAtual(), t, sizeof t);
   canTxt(g->mv ? TXT_G22M : TXT_V2_26, t, x, y, w, 0.80f);
 }
 
@@ -959,7 +964,7 @@ static int canImagem(GfxRect r, float raio) {
 
 static void canEmPe(const CanGeo *g) {
   float x = g->x0, w = g->W - 2.0f * x, y, yr, h, tl = 42.0f;
-  char num[8], t[200], d[24], hs[24];
+  char num[8], t[200], hs[24];
   CanLista *l = canLista(can.sel, agoraQuadro);
   LtcnProg p[3];
   int n = can.it.id[0] ? canProgs(can.sel, l, can.ini, can.ini + 24 * 3600, p, 3) : 0, linhas;
@@ -1003,8 +1008,7 @@ static void canEmPe(const CanGeo *g) {
     plrui_barra(x, y, w, (float)anim_clamp((float)f, 0.0f, 1.0f), 0.0f, 0, NULL, 0, 1.0f);
     y -= 42.0f;
     if (can.it.id[0]) {
-      tempoTxt((double)du, d, sizeof d);
-      snprintf(t, sizeof t, "%s%s%s", can.it.canal, can.it.canal[0] ? " \xc2\xb7 " : "", d);
+      canCanalDur(du, t, sizeof t);
       canTxt(TXT_G22M, t, x, y, w, 0.80f);
     } }
   if (can.it.id[0]) {
@@ -1068,7 +1072,8 @@ static void canDesenharNoAr(const CanGeo *g) {
     gfx_opacidade_grupo = grupo;
     return;
   }
-  if (canFraca()) gfx_cor((GfxRect){ 0.0f, 0.0f, g->W * 0.36f, g->yInfo - 14.0f }, 0.0f, 0, 0, 0, 0.42f);
+  // On the weak GPU a narrower one: a flat box cost less, but its edge was seen over the video.
+  if (canFraca()) gfx_veu_css((GfxRect){ 0.0f, 0.0f, g->W * 0.42f, g->H }, 2, 0.0f, 1.0f, 0.62f);
   else gfx_veu_css((GfxRect){ 0.0f, 0.0f, g->W * 0.55f, g->H }, 2, 0.0f, 1.0f, 0.72f);
   gfx_veu_css((GfxRect){ 0.0f, g->yInfo - 120.0f, g->W, g->H - g->yInfo + 121.0f }, 0, 0.0f, 1.0f, 0.86f);
   if (g->mv) canTopoToque(g, 0); else desenharMarca(g->x0, NV_CHROME_TOP + NV_CHROME_H * 0.5f, 1);

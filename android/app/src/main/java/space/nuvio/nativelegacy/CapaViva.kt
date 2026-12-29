@@ -31,6 +31,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import org.json.JSONObject
 import java.io.File
@@ -72,6 +73,11 @@ object CapaViva {
     @Volatile private var pausa = false
     @Volatile private var fora = false
     @Volatile private var escolhido = ""
+    // The video chip of some boxes (Amlogic, Android 8) writes in a memory that the GPU cannot read as a
+    // texture: the first picture fails. From there on the films of the covers, small, use the software decoder.
+    @Volatile private var semChip = false
+    @Volatile private var doDecoder = false    // the error was of the decoder, not of the network or of the file
+    private var pedido: Pair<Context, JSONObject>? = null
 
     /** From C, any thread. The answer is JSON or a word. */
     fun chamar(act: Activity, acao: String, arg: String): String = try {
@@ -110,16 +116,29 @@ object CapaViva {
             return 0
         }
         val s = st ?: return 0
-        if (falhou) return 4
+        if (falhou) return if (doDecoder && outraVez()) 0 else 4
         try {
             // Every waiting picture is taken: a full queue would stop the decoder.
             val n = novos.getAndSet(0)
             if (n > 0) { repeat(minOf(n, 4)) { s.updateTexImage() }; if (larg > 0) temQuadro = true }
-        } catch (_: RuntimeException) { return 4 }
+        } catch (x: RuntimeException) {
+            Log.w(TAG, "[movingcover] picture: ${x.javaClass.simpleName} ${x.message}")
+            return if (outraVez()) 0 else 4
+        }
         if (!temQuadro || larg <= 0) return 0
         s.getTransformMatrix(m)
         m[16] = larg.toFloat(); m[17] = alt.toFloat()
         return 1 or (if (voltas.getAndSet(0) > 0) 2 else 0)
+    }
+
+    /** GL thread: the same film again without the video chip, on a new surface. Once: after that it stays so. */
+    private fun outraVez(): Boolean {
+        val p = pedido ?: return false
+        if (semChip || gif != null) return false
+        semChip = true; refazer = true
+        Log.i(TAG, "[movingcover] again with the software decoder")
+        abrir(p.first, p.second)
+        return true
     }
 
     private fun pararTudo() {   // main thread
@@ -141,13 +160,14 @@ object CapaViva {
 
     private fun abrir(ctx: Context, o: JSONObject) {
         val uri = uriDe(o.getString("uri"))
+        pedido = ctx to o
         val ini = o.optLong("ini").coerceAtLeast(0)
         val dur = o.optLong("dur", 8000)
         val fim = if (dur <= 0) C.TIME_END_OF_SOURCE else ini + dur.coerceIn(1000, 15000)   // 0 = all of it
         val ua = o.optString("ua")
         val rede = uri.scheme == "https" || uri.scheme == "http"
         val minha = ++ger
-        temQuadro = false; falhou = false; larg = 0; alt = 0; voltas.set(0); pausa = false
+        temQuadro = false; falhou = false; doDecoder = false; larg = 0; alt = 0; voltas.set(0); pausa = false
         if (sujo) { sujo = false; refazer = true }
         Thread({
             val g = !rede && ehGif(ctx, uri)
@@ -166,7 +186,12 @@ object CapaViva {
 
     private fun tocar(ctx: Context, uri: Uri, ini: Long, fim: Long, ua: String, rede: Boolean, s: Surface, minha: Int) {
         val fonte: DataSource.Factory = if (rede) DataSource.Factory { Blocos(ua) } else DefaultDataSource.Factory(ctx)
-        val p = ExoPlayer.Builder(ctx, DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
+        val rf = DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)
+        if (semChip) rf.setMediaCodecSelector { mime, seguro, tunel ->
+            val todos = MediaCodecUtil.getDecoderInfos(mime, seguro, tunel)
+            todos.filter { it.softwareOnly }.ifEmpty { todos }
+        }
+        val p = ExoPlayer.Builder(ctx, rf)
             .setMediaSourceFactory(DefaultMediaSourceFactory(fonte))
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(1500, 5000, 250, 500).build())
             .build()
@@ -187,6 +212,7 @@ object CapaViva {
             override fun onPlayerError(e: PlaybackException) {
                 if (minha != ger) return
                 Log.w(TAG, "[movingcover] film: ${e.errorCodeName}")
+                doDecoder = e.errorCode in 4000..4999
                 falhou = true
                 pararTudo()
             }

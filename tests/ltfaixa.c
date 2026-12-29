@@ -132,6 +132,11 @@ int main(void) {
   tecla(SDLK_RETURN, 0); V(pagina == 1 && !fx.est);   // the page of 24 December
   legacytubeui_faixa_abrir(); tecla(SDLK_DOWN, 0); V(tecla(SDLK_AC_BACK, 0) && !fx.est);
   V(!tecla(SDLK_AC_BACK, 0));                      // the next Back is the player's
+  // Back goes one step at a time, also after a long time in the comments (the clock of the row had passed).
+  legacytubeui_faixa_abrir(); tecla(SDLK_DOWN, 0); tecla(SDLK_UP, 0); tecla(SDLK_RIGHT, 0); tecla(SDLK_DOWN, 0); V(fx.est == FX_COMENT);
+  quadro(60000); V(fx.est == FX_COMENT);
+  V(tecla(SDLK_AC_BACK, 0) && fx.est == FX_ABAS); quadro(16); V(fx.est == FX_ABAS);
+  V(tecla(SDLK_AC_BACK, 0) && !fx.est);
   legacytubeui_faixa_abrir(); V(!tecla(SDLK_SPACE, 0) && fx.est);   // Play/Pause passes and the row stays
   toca = 0; quadro(16); V(!fx.est);                // the video ended
   zera(); nRel = 0; legacytubeui_faixa_abrir(); tecla(SDLK_DOWN, 0); V(fx.est == FX_ABAS); nRel = 5;   // nothing to choose

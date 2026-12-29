@@ -559,6 +559,7 @@ The large cover of the player (V1, V2, V3) and of the V3 album page moves: Off /
 - `src/lmfilme.c` picks a film instead, in this order: the person's own for that cover (kept in `capas-vivas/`, at most 60, up to 80 MB and 15 s played, never sent anywhere), `cover.mp4/.webm/.gif/.m4v` (or `folder.*`, `front.*`) beside a song of this device, a silent 8 s piece of the official video (off until asked for, never on mobile data, streamed each time). On Android 13+ the folder must be one the person picked.
 - **Animated cover of the album** (`src/lmfilme_animada.inc`, `capaAnimada`, on by default): when the album has one in the Apple Music catalogue, it plays by itself. The song is looked up by title, artist and length, compilations are skipped, one square H.264 file (about 2 MB) is downloaded once and shared by the songs of the album (8 kept, in the cache). Never on mobile data. "None" is remembered for 14 days. Order: own video, folder, animated cover, piece of the official video, moving still cover. Log: `[movingcover]`.
 - `CapaViva.kt` decodes into the app's own GL context, no sound; rests while the song is paused or the app is not on the screen. `LtQualidade.pecas` chooses calm / middle / ending from the small pictures of the storyboard: a guess.
+- The Globe box (Amlogic, Android 8) hands over pictures its GPU cannot use as a texture, so no film ever showed there (seen 30/12/2026, build 216). `CapaViva.kt` now starts the same film again with the software decoder, and stays with it until the app closes. Only for a picture or decoder error, never for a network one.
 - Pages: `src/lmfontes_capa.inc` (Moving cover, own video, piece). TV sends from the phone by QR (`celular_abrir_filme`); a phone uses the system picker.
 - Same batch: LegacyTube connections time out and try once more with a new connection, with no internet the music queue stops at the song instead of running through the list; "Who has this song" plays a song that had ended; a refused add-on keeps its name.
 - Tests: `tests/lmmove.sh`, `tests/lmfilme.sh`, `tests/lmvisual.sh`, `LtQualidadeTest`. Not measured on a device yet.
@@ -626,6 +627,7 @@ LegacyTube, Down on a full-screen video (V1, V2 and V3; `src/ltfaixa_ui.inc`):
 - The suggested videos slide in at the bottom and the video stays full screen. Left alone, the row goes away
   after 6.5 s. Down again gives it the focus: Left and Right move, OK plays, Up goes to the tabs (Up next,
   Comments, and On this channel in V3 or Video page in V1 and V2). The comments open beside the video.
+  Back goes one step at a time: comments, row, video.
 - `player.c` sends the keys (`legacytubeui_faixa_evento`), `app.c` draws it over the player; the V3 channel
   draws its own. On a phone, swipe up; upright, V1 and V2 keep the video page of 24 December.
 - In V3 Down changes channel; the row opens from the controls. Test: `tests/ltfaixa.sh`.

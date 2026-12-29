@@ -2070,7 +2070,10 @@ static void quandoTxt(long long t, char *d, size_t n) {
   if (dias < 0) return;
   if (dias == 0) snprintf(d, n, "%s", i18n("Hoje"));
   else if (dias == 1) snprintf(d, n, "%s", i18n("Ontem"));
-  else snprintf(d, n, i18n("Há %d dias"), (int)dias);
+  else if (dias < 60) snprintf(d, n, i18n("Há %d dias"), (int)dias);
+  else if (dias < 365) snprintf(d, n, i18n("Há %d meses"), dias / 30 > 11 ? 11 : (int)(dias / 30));
+  else if (dias < 730) snprintf(d, n, "%s", i18n("Há 1 ano"));
+  else snprintf(d, n, i18n("Há %d anos"), (int)(dias / 365));
 }
 
 // 1234 -> "1.2K", 3400000 -> "3.4M" (abreviacao que o YouTube usa em toda lingua).
