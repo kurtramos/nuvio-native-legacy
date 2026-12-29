@@ -278,6 +278,7 @@ object Multivisao {
             b.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !audio)
             p.trackSelectionParameters = b.build()
             p.volume = if (audio) 1f else 0f
+            if (audio) FocoSom.som(activity, true, 1f, false)   // the music of another app stops
         } catch (e: Exception) { Log.w(TAG, "papel: $e") }
     }
 

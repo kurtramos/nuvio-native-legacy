@@ -982,6 +982,7 @@ class NuvioActivity : SDLActivity() {
 
     override fun onResume() {
         trimResumida = true
+        TocarNoFundo.frente(true)
         OutraVersao.telaPorCima = false
         super.onResume()
         // Volta de um onPause sem onStop (dialogo do sistema por cima): o SDL
@@ -1003,6 +1004,7 @@ class NuvioActivity : SDLActivity() {
     // 2.0.3). Direto no logcat: o printf do C passa por um pipe e pode esperar.
     override fun onPause() {
         trimResumida = false
+        TocarNoFundo.frente(false)
         checkpoint()
         val ini = SystemClock.elapsedRealtime()
         vigia?.frente(false)

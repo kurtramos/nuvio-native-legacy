@@ -1,12 +1,16 @@
 package space.nuvio.nativelegacy
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
@@ -19,6 +23,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import java.io.File
@@ -73,6 +78,13 @@ class TocarNoFundo : Service() {
         private var capa: Bitmap? = null
         private var ligado = false
         private var servico: TocarNoFundo? = null
+        // For the pause a TV sends by itself (PausaDoSistema).
+        private var naFrente = false
+        private var sonhando = false
+        private var trocouEm = 0L
+
+        /** The app came to the front, or left it. */
+        fun frente(f: Boolean) { naFrente = f; trocouEm = SystemClock.elapsedRealtime() }
 
         fun textos(t: String, p: String, to: String, pa: String) {
             principal.post {
@@ -135,6 +147,20 @@ class TocarNoFundo : Service() {
     }
 
     private var sessao: MediaSession? = null
+    private var teclaEm = -10_000L
+    private var julgando = 0
+    private val tv by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+
+    private val avisos = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            when (i?.action) {
+                Intent.ACTION_DREAMING_STARTED -> { sonhando = true; trocouEm = SystemClock.elapsedRealtime() }
+                Intent.ACTION_DREAMING_STOPPED -> { sonhando = false; trocouEm = SystemClock.elapsedRealtime() }
+                // A TV that was switched off does not play on in the dark.
+                Intent.ACTION_SCREEN_OFF -> if (tv && tocando) { Log.i(TAG, "the TV went to sleep: pause"); acao(ACAO_PAUSAR) }
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -145,7 +171,16 @@ class TocarNoFundo : Service() {
             val s = MediaSession(this, "NuvioSomNoFundo")
             s.setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { quem("play"); acao(ACAO_TOCAR) }
-                override fun onPause() { quem("pause"); acao(ACAO_PAUSAR) }
+                override fun onPause() {
+                    val de = quem("pause")
+                    // Not a key of the remote and not another program: the TV itself.
+                    if (tv && de == "android" && SystemClock.elapsedRealtime() - teclaEm > 1000L) julgar()
+                    else acao(ACAO_PAUSAR)
+                }
+                override fun onMediaButtonEvent(i: Intent): Boolean {
+                    teclaEm = SystemClock.elapsedRealtime()
+                    return super.onMediaButtonEvent(i)
+                }
                 override fun onStop() { quem("stop"); acao(ACAO_PARAR) }
                 override fun onSkipToNext() { acao(ACAO_PROXIMA) }
                 override fun onSkipToPrevious() { acao(ACAO_ANTERIOR) }
@@ -156,20 +191,52 @@ class TocarNoFundo : Service() {
                 }
                 override fun onCustomAction(action: String, extras: Bundle?) { acao(action) }
             })
-            // Say it is music: a TV home screen pauses a video when it comes to the front.
+            // Say it is music, for whoever treats songs and videos differently.
             s.setPlaybackToLocal(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             abrirApp()?.let { s.setSessionActivity(it) }
             s.isActive = true
             sessao = s
         } catch (e: Exception) { Log.w(TAG, "sessao: $e") }
+        try {
+            val f = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+                addAction(Intent.ACTION_DREAMING_STARTED); addAction(Intent.ACTION_DREAMING_STOPPED)
+            }
+            sonhando = false
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(avisos, f, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(avisos, f)
+        } catch (e: Exception) { Log.w(TAG, "avisos: $e") }
     }
 
-    // Which program sent the command (a TCL pauses the song on every change of app).
-    private fun quem(o: String) {
+    // Which program sent the command ("android" is the TV itself).
+    private fun quem(o: String): String? {
         val de = try { if (Build.VERSION.SDK_INT >= 28) sessao?.currentControllerInfo?.packageName else null } catch (_: Exception) { null }
         Log.i(TAG, "session: $o from ${de ?: "?"}")
+        return de
     }
+
+    // The TV itself asked for a pause: the song goes on until it is clear why (PausaDoSistema).
+    private fun julgar() {
+        val eu = ++julgando
+        fun ver(ultima: Boolean) {
+            if (eu != julgando || servico !== this || !tocando) return
+            val ligada = (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive != false
+            val casa = casaNaFrente()
+            val r = PausaDoSistema.decidir(ligada, naFrente, sonhando, casa, SystemClock.elapsedRealtime() - trocouEm, ultima)
+            if (r == PausaDoSistema.VER_DE_NOVO) { principal.postDelayed({ ver(true) }, 1000L); return }
+            Log.i(TAG, "session: pause of the TV ${if (r == PausaDoSistema.SEGUIR) "not obeyed, keep playing" else "obeyed"}" +
+                " (front=$naFrente home=$casa saver=$sonhando on=$ligada)")
+            if (r == PausaDoSistema.OBEDECER) acao(ACAO_PAUSAR)
+        }
+        principal.postDelayed({ ver(false) }, 600L)
+    }
+
+    // Android shows an app only its own tasks and the home screen: the newest one, not ours, is Home.
+    @Suppress("DEPRECATION")
+    private fun casaNaFrente(): Boolean = try {
+        val topo = (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.getRunningTasks(1)?.firstOrNull()?.topActivity
+        topo != null && topo.packageName != packageName
+    } catch (_: Exception) { false }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val a = intent?.action
@@ -279,6 +346,7 @@ class TocarNoFundo : Service() {
 
     override fun onDestroy() {
         if (servico === this) servico = null
+        try { unregisterReceiver(avisos) } catch (_: Exception) {}
         try { sessao?.release() } catch (_: Exception) {}
         sessao = null
         super.onDestroy()
