@@ -101,6 +101,8 @@
 #include "layout.h"
 #include "player.h"
 #include "plrui.h"
+#include "plrilha.h"
+#include "pausao.h"
 #include "sairmodo.h"
 #include "video.h"
 #include "premium_anim.h"
@@ -287,6 +289,20 @@ static const char *canAcaoRotulo(int ac);
 static const char *canAcaoIcone(int ac);
 static LtItem *canItem(void);
 static void canPasso(float dt, Uint32 agora);
+// THE DOWN ROW AND THE V3 CONTROLS (ltfaixa_ui.inc). faixaVideo: the video whose comments they show (NULL = the page's).
+static const char *faixaVideo(void);
+static int faixaV3(void);
+static int faixaTecla(const SDL_Event *e);
+static int faixaSegura(void);
+static void faixaFechar(void);
+static void faixaPasso(float dt, Uint32 agora);
+static int ctlTecla(const SDL_Event *e);
+static int ctlEmPeOn(void);
+static int ctlNaTela(void);
+static void ctlEntrar(void);
+static void ctlSair(void);
+static void ctlPasso(float dt, Uint32 agora);
+static void canPorVideo(const LtItem *it, int idx);
 // THE THEATRE LOOK (ltteatro_ui.inc): Home, Subscriptions and the video page are its own; the other
 // tabs are the ones below, inside the dark room.
 static void tocarProximo(int porFim);
@@ -692,6 +708,7 @@ int legacytubeui_tocar_item(const LtItem *it) {
     legacytube_tocar(LT_VIDEOS, &c);
     return 1;
   }
+  if (faixaV3()) { canPorVideo(&c, -1); return 1; }   // the channel stays, with this video on it
   pag.contaFim = 0;
   tocarItem(&c, 0);
   return 1;
@@ -1414,6 +1431,7 @@ void legacytubeui_evento(const SDL_Event *e) {
   }
   // O menu do player (qualidade, legendas, velocidade...) por cima da pagina.
   if (ltmenu_aberto() && player_mini_pagina_ativo()) { ctxhold_cancelar(&hold); ltmenu_evento(e); return; }
+  if (canNaTela() && !menuAberto && (faixaTecla(e) || ctlTecla(e))) { ctxhold_cancelar(&hold); return; }
   // Segurar OK num cartao: o menu. O toque curto toca (no KEYUP). Na pagina
   // do video so os de "A seguir" tem menu (o resto responde no KEYDOWN).
   { int aceita = !menuAberto && !pag.contaFim && (pag.aberta ? itemDaLista() != NULL : itemFocado() != NULL);
@@ -1900,7 +1918,7 @@ int legacytubeui_pagina_aberta(void) { return pag.aberta || canNaTela(); }
 int legacytubeui_pagina_do_atual(int aSeguir) {
   const LtItem *a = legacytube_item_atual();
   if (modo != LT_VIDEOS || !a->id[0]) return 0;
-  if (canNaTela()) { menuAberto = 0; canMostrar(); armarCaixa(1); return 1; }   // da tela cheia para o canal
+  if (canNaTela() && !aSeguir) { menuAberto = 0; canMostrar(); armarCaixa(1); return 1; }   // da tela cheia para o canal
   if (!pag.aberta) { focoRectEm = 0; abrirPagina(a); }
   else if (strcmp(a->id, pag.it.id)) trocarVideoDaPagina(a);
   pag.contaFim = 0; menuAberto = 0; proxCheio = 0; proximaCopia = 0;
@@ -3119,7 +3137,7 @@ static float comentarioH(int i, float w) {
   const LtpComent *c = ltcom_item(i), *rv;
   int nr, est = ltcom_respostas(i, &rv, &nr);
   unsigned h = 2166136261u;
-  for (const char *p = pag.it.id; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+  for (const char *p = faixaVideo() ? faixaVideo() : pag.it.id; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
   h = (h ^ (unsigned)(int)w) * 16777619u;
   h = (h ^ (unsigned)(comAberto[i] * 64 + ltcom_respostas_aberta(i) * 32 + (est + 1) * 1000 + nr)) * 16777619u;
   h = (h ^ (unsigned)strlen(c->texto)) * 16777619u;
@@ -3674,6 +3692,7 @@ static void desenharTopoPagina(void) {
 }
 
 #include "ltcanais_ui.inc"
+#include "ltfaixa_ui.inc"
 #include "ltteatro_ui.inc"
 
 // --- menu ------------------------------------------------------------------------------------

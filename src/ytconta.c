@@ -22,7 +22,7 @@
 #define CURTIDOS_ID "*curtidos"    // a "playlist" dos curtidos (sem rede: vem do cache)
 
 // Avisos que a rede deixa para o fio da tela (ilha so no fio da tela).
-enum { AV_COTA = 1, AV_API = 2, AV_INSCR = 4, AV_CANC = 8, AV_CAIU = 16 };
+enum { AV_COTA = 1, AV_API = 2, AV_INSCR = 4, AV_CANC = 8, AV_CAIU = 16, AV_GOSTEI = 32 };
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static YtcCache *cache;            // o que a tela le (com a trava); NULL antes do disco
@@ -70,7 +70,11 @@ static int garantirCache(void) {
 }
 
 // Com a trava: a conta saiu. Tudo o que era dela sai da memoria e do disco.
+#define GOSTOS_MAX 24
+static struct { char id[16]; int sim, volta; } gostos[GOSTOS_MAX];   // likes pressed here since the last full reading
+static int nGostos;
 static void esquecer(void) {
+  nGostos = 0;
   free(cache); cache = NULL;
   free(listaItens); listaItens = NULL; nLista = 0; listaId[0] = 0; listaEstado = YTC_NADA; listaGer++;
   estado = YTC_NADA; pedidoEm = 0; leuDisco = 1;
@@ -433,6 +437,78 @@ void ytconta_inscricao(const char *canalUrl, const char *nome, const char *avata
   else { free(p); pthread_mutex_lock(&mu); opsNoAr--; pthread_mutex_unlock(&mu); }
 }
 
+// --- like -------------------------------------------------------------------------------
+typedef struct { LtItem it; int sim; unsigned ger; } PedGosto;
+static int gostoDe(const char *id) { for (int i = 0; i < nGostos; i++) if (!strcmp(gostos[i].id, id)) return i; return -1; }
+static int curtidoNoCache(const char *id) {
+  if (garantirCache()) for (int i = 0; i < cache->nCurtidos; i++) if (!strcmp(cache->curtidos[i].id, id)) return i;
+  return -1;
+}
+int ytconta_gostei(const char *id) {
+  int r = 0, k;
+  if (!id || !id[0] || !ytconta_ligada()) return 0;
+  pthread_mutex_lock(&mu);
+  k = gostoDe(id);
+  r = k >= 0 ? gostos[k].sim : curtidoNoCache(id) >= 0;
+  pthread_mutex_unlock(&mu);
+  return r;
+}
+static void *fioGosto(void *u) {
+  PedGosto *p = u;
+  char url[200], *j;
+  int st = 0, erro = YTC_E_NADA, ok, k;
+  snprintf(url, sizeof url, API "videos/rate?id=%s&rating=%s", p->it.id, p->sim ? "like" : "none");
+  j = chamar("POST", url, "", &st, &erro);
+  ok = j != NULL; free(j);
+  pthread_mutex_lock(&mu);
+  opsNoAr--;
+  if (p->ger == lgd_geracao(LGD_YOUTUBE) && garantirCache()) {
+    int c = curtidoNoCache(p->it.id);
+    if (ok && p->sim && c < 0) {   // the list of the Library has it at once
+      if (cache->nCurtidos >= YTC_CURTIDOS) cache->nCurtidos = YTC_CURTIDOS - 1;
+      memmove(&cache->curtidos[1], &cache->curtidos[0], sizeof cache->curtidos[0] * (size_t)cache->nCurtidos);
+      memset(&cache->curtidos[0], 0, sizeof cache->curtidos[0]);
+      snprintf(cache->curtidos[0].id, sizeof cache->curtidos[0].id, "%s", p->it.id);
+      snprintf(cache->curtidos[0].titulo, sizeof cache->curtidos[0].titulo, "%s", p->it.titulo);
+      snprintf(cache->curtidos[0].canal, sizeof cache->curtidos[0].canal, "%s", p->it.canal);
+      ytc_canal_id(p->it.canalUrl, cache->curtidos[0].canalId, sizeof cache->curtidos[0].canalId);
+      cache->curtidos[0].dur = p->it.duracao > 0 ? p->it.duracao : 0;
+      cache->curtidos[0].quando = p->it.quando;
+      cache->nCurtidos++; gravarCache();
+    } else if (ok && !p->sim && c >= 0) {
+      memmove(&cache->curtidos[c], &cache->curtidos[c + 1], sizeof cache->curtidos[0] * (size_t)(cache->nCurtidos - c - 1));
+      cache->nCurtidos--; gravarCache();
+    }
+    k = gostoDe(p->it.id);
+    // Not accepted: as it was, unless it was pressed again meanwhile.
+    if (!ok) { tratarErro(erro); avisos |= AV_GOSTEI; if (k >= 0 && gostos[k].sim == p->sim) gostos[k].sim = gostos[k].volta; }
+  }
+  pthread_mutex_unlock(&mu);
+  printf("[legacytube] conta youtube: like %s\n", ok ? "ok" : "failed"); fflush(stdout);
+  free(p);
+  return NULL;
+}
+void ytconta_gostar(const LtItem *it, int sim) {
+  PedGosto *p;
+  pthread_t f;
+  int k, antes;
+  if (!it || strlen(it->id) >= sizeof gostos[0].id || !idValido(it->id) || !ytconta_ligada()) return;
+  antes = ytconta_gostei(it->id);
+  if (antes == !!sim || !(p = calloc(1, sizeof *p))) return;
+  p->it = *it; p->sim = !!sim; p->ger = lgd_geracao(LGD_YOUTUBE);
+  pthread_mutex_lock(&mu);
+  k = gostoDe(it->id);
+  if (k < 0) {
+    if (nGostos >= GOSTOS_MAX) { memmove(&gostos[0], &gostos[1], sizeof gostos[0] * (GOSTOS_MAX - 1)); nGostos--; }
+    k = nGostos++; snprintf(gostos[k].id, sizeof gostos[k].id, "%s", it->id);
+  }
+  gostos[k].sim = p->sim; gostos[k].volta = antes;
+  opsNoAr++;
+  pthread_mutex_unlock(&mu);
+  if (pthread_create(&f, NULL, fioGosto, p) == 0) pthread_detach(f);
+  else { free(p); pthread_mutex_lock(&mu); opsNoAr--; gostos[k].sim = antes; pthread_mutex_unlock(&mu); }
+}
+
 // --- fio da tela ------------------------------------------------------------------------
 static void avisar(int a) {
   if (a & AV_CAIU)
@@ -446,6 +522,8 @@ static void avisar(int a) {
     ilha_avisar("ytconta-op", ILHA_ERRO, "aj_bell", i18n("Não deu para inscrever na sua conta do YouTube"), 4000u, 0);
   if (a & AV_CANC)
     ilha_avisar("ytconta-op", ILHA_ERRO, "aj_bell", i18n("Não deu para cancelar na sua conta do YouTube"), 4000u, 0);
+  if (a & AV_GOSTEI)
+    ilha_avisar("ytconta-op", ILHA_ERRO, "aj_thumbs-up", i18n("Não deu para curtir na sua conta do YouTube"), 4000u, 0);
 }
 
 void ytconta_passo(void) {

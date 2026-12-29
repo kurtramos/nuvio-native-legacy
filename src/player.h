@@ -438,6 +438,8 @@ int  player_so_audio_ativo(void);
 const char *player_mini_titulo(void);
 int  player_tocando_agora(void);
 void player_mini_alternar_pausa(void);
+void player_alternar_pausa(void);   // the full-screen video (the Down row of LegacyTube)
+void player_pedir_pagina(void);     // LegacyTube: from full screen to the video page
 int  player_mini_tecla(const SDL_Event *e);
 int  player_mini_focado(void);
 #ifdef NV_TOUCH_UI

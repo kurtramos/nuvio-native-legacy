@@ -557,6 +557,7 @@ On the page of a film or series, before Play: the badges of the source Play woul
 The large cover of the player (V1, V2, V3) and of the V3 album page moves: Off / Gentle (as it comes) / Lively, and four movements (Drift, Water, Light, Dust). Settings > Playback > LegacyMusic > Moving cover, or the V3 player's What to show. Per profile (`lmvisual.h`: `capaViva`, `capaModo`, `capaFilme`, `capaPeca`, `capaBatida`).
 - `src/lmmove.c`: the engine. A page asks each frame (`lmmove_capa`); `lmmove_quadro`, first thing of the next frame, draws the moved cover into a picture of its own. The movement is worked out in the vertex shader over a 32 x 32 grid. Weak devices: smaller, every other frame; if it stays under ~22 pictures a second it stops by itself and tries again after 5 minutes. The picture file is never changed.
 - `src/lmfilme.c` picks a film instead, in this order: the person's own for that cover (kept in `capas-vivas/`, at most 60, up to 80 MB and 15 s played, never sent anywhere), `cover.mp4/.webm/.gif/.m4v` (or `folder.*`, `front.*`) beside a song of this device, a silent 8 s piece of the official video (off until asked for, never on mobile data, streamed each time). On Android 13+ the folder must be one the person picked.
+- **Animated cover of the album** (`src/lmfilme_animada.inc`, `capaAnimada`, on by default): when the album has one in the Apple Music catalogue, it plays by itself. The song is looked up by title, artist and length, compilations are skipped, one square H.264 file (about 2 MB) is downloaded once and shared by the songs of the album (8 kept, in the cache). Never on mobile data. "None" is remembered for 14 days. Order: own video, folder, animated cover, piece of the official video, moving still cover. Log: `[movingcover]`.
 - `CapaViva.kt` decodes into the app's own GL context, no sound; rests while the song is paused or the app is not on the screen. `LtQualidade.pecas` chooses calm / middle / ending from the small pictures of the storyboard: a guess.
 - Pages: `src/lmfontes_capa.inc` (Moving cover, own video, piece). TV sends from the phone by QR (`celular_abrir_filme`); a phone uses the system picker.
 - Same batch: LegacyTube connections time out and try once more with a new connection, with no internet the music queue stops at the song instead of running through the list; "Who has this song" plays a song that had ended; a refused add-on keeps its name.
@@ -612,8 +613,22 @@ LegacyTube V3 Channels (`ajustes_lt_design() == 2`, Android):
 - `src/ltcanais.c` makes the schedule of the day from the lists LegacyTube already loads (same day, same
   order); `src/ltcanais_ui.inc` is the page. Up and Down change channel, Right plays the next video, Left goes
   back to the one before (more than ten seconds in, the first press starts the video again), OK shows the controls and OK again opens the menu with everything else.
+- **Its own controls** (menu, "Player controls"; `src/ltfaixa_ui.inc`, mockup of 30/12/2026): the time bar with
+  chapters, Previous, Pause, Next, Subtitles, Quality, Speed, Like and More, over the same full-screen video.
+  Back only hides them; the player of V1 is never opened. Up from the buttons goes to the time bar (Left and
+  Right search, one search when the presses stop). On an upright phone it is a page with the picture on top.
+- **Like** (`ytconta_gostar`): likes the video on the connected YouTube account. Without the account the
+  button is Watch later.
 - Nothing starts by itself while music plays or another player is in the corner. After three videos that
   fail it waits for OK. With auto-play off it stops at the end of each video.
+
+LegacyTube, Down on a full-screen video (V1, V2 and V3; `src/ltfaixa_ui.inc`):
+- The suggested videos slide in at the bottom and the video stays full screen. Left alone, the row goes away
+  after 6.5 s. Down again gives it the focus: Left and Right move, OK plays, Up goes to the tabs (Up next,
+  Comments, and On this channel in V3 or Video page in V1 and V2). The comments open beside the video.
+- `player.c` sends the keys (`legacytubeui_faixa_evento`), `app.c` draws it over the player; the V3 channel
+  draws its own. On a phone, swipe up; upright, V1 and V2 keep the video page of 24 December.
+- In V3 Down changes channel; the row opens from the controls. Test: `tests/ltfaixa.sh`.
 
 Tests: `tests/arcena.sh`, `tests/ltcanais.sh`, `tests/ltteatro.sh`, shots in `tests/arena.sh`, pictures at six sizes in
 `tests/arena_celular.sh` (artifact ArenaOnTouch, files `estadio-*`, `capa-*`, `escolha-*`).

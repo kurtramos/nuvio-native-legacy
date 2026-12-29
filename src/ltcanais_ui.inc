@@ -222,7 +222,11 @@ static void canEsquecer(void) {
 static int canOutroEmUso(void) {
   return (player_mini_ativo() && !legacytube_tocando()) || (lmus_tem() && lmus_estado() == LM_TOCANDO);
 }
-static void canMostrar(void) { Uint32 a = SDL_GetTicks(); can.ovAte = (a + CAN_OV_MS) | 1u; }
+static void canMostrar(void) {
+  Uint32 a = SDL_GetTicks();
+  if (faixaSegura()) return;   // the V3 controls or the Down row are on the screen
+  can.ovAte = (a + CAN_OV_MS) | 1u;
+}
 static int canVisivel(void) { return can.ovAte != 0; }
 static LtItem *canItem(void) { return can.it.id[0] ? &can.it : NULL; }
 
@@ -310,6 +314,7 @@ static void canTocar(Uint32 agora) {
 static void canEntrar(void) {
   int primeira = !can.n;
   canVista = 1; pag.aberta = 0; menuAberto = 0; focoInicial = 0;
+  ctlSair(); faixaFechar();
   canPed = 0;
   canMontar();
   canMostrar();
@@ -324,7 +329,7 @@ static void canEntrar(void) {
   canSintonizar(can.sel, -1, 0u);
   if (canOutroEmUso() || legacytube_abrindo()) { can.quer = 0; can.espera = 1; }
 }
-static void canSair(void) { canVista = 0; can.quer = 0; canPed = 0; }
+static void canSair(void) { ctlSair(); faixaFechar(); canVista = 0; can.quer = 0; canPed = 0; }
 // O LegacyTube abriu: um dia novo para as listas.
 static void canZerar(void) {
   canEsquecer();
@@ -348,6 +353,7 @@ static CanGeo canGeo(void) {
     float h = g.W * 9.0f / 16.0f, y = g.topo + g.hBt + 108.0f;
     if (can.inteira) g.box = (GfxRect){ 0.0f, y, g.W, h };
     else { float w = g.H * 16.0f / 9.0f; g.box = (GfxRect){ (g.W - w) * 0.5f, 0.0f, w, g.H }; }
+    if (ctlEmPeOn()) g.box = (GfxRect){ 0.0f, g.topo, g.W, h };   // the page of the controls: the picture on top
     g.hFaixa = 92.0f; g.yFaixa = g.H - 64.0f - g.hFaixa;
   } else {
     int baixo = g.H < 700.0f;
@@ -429,6 +435,9 @@ static void canPasso(float dt, Uint32 agora) {
   // Os controles somem com o video andando; parado, abrindo ou com um menu eles ficam.
   if (can.ovAte && (!livre || !noAr(&can.it) || !player_tocando_agora() || canVista == 2)) can.ovAte = (agora + CAN_OV_MS) | 1u;
   if (can.ovAte && (Sint32)(agora - can.ovAte) >= 0) can.ovAte = 0;
+  ctlPasso(dt, agora);
+  if (!player_aberto()) faixaPasso(dt, agora);
+  if (faixaSegura()) can.ovAte = 0;
   can.ov = aproxima(can.ov, can.ovAte ? 1.0f : 0.0f, dt * 0.7f);
   if (can.ov > 0.995f) can.ov = 1.0f;
   if (can.ov < 0.005f) can.ov = 0.0f;
@@ -494,7 +503,7 @@ static void canMenu(void) {
   for (size_t i = 0; i < sizeof ordem / sizeof ordem[0]; i++) {
     int a = ordem[i];
     if (!can.it.id[0] && (a == AC_C_PAUSA || a == AC_C_PAGINA || a == AC_C_VIDEO)) continue;
-    if (a == AC_C_PLAYER && !(noAr(&can.it) && player_mini_pagina_ativo())) continue;
+    if (a == AC_C_PLAYER && (faixaSegura() || !(noAr(&can.it) && player_mini_pagina_ativo()))) continue;
     menuAcoes[menuN++] = a;
   }
 }
@@ -538,11 +547,12 @@ static void canGuia(void) {
 }
 static void canAcao(int ac) {
   menuAberto = 0;
+  if (ac != AC_C_PAUSA && ac != AC_C_VIDEO) { ctlSair(); faixaFechar(); }
   canMostrar();
   switch (ac) {
     case AC_C_PAUSA: canPausar(); break;
     case AC_C_GUIA: canGuia(); break;
-    case AC_C_PLAYER: naCaixa = 0; player_restaurar(); break;
+    case AC_C_PLAYER: ctlEntrar(); break;   // its own controls, over the same picture (ltfaixa_ui.inc)
     case AC_C_PAGINA: { LtItem c = can.it; can.quer = 0; canVista = 1; focoRectEm = 0; abrirPagina(&c); break; }
     case AC_C_VIDEO: { LtItem c = can.it; abrirMenu(&c); break; }
     case AC_C_INICIO: canIrAba(ABA_INICIO); break;
@@ -677,6 +687,9 @@ static int toqueCanRolar(const PonteiroRolagem *e) {
 
 // --- desenho ------------------------------------------------------------------------------------
 #define CAN_BRANCO 243, 242, 239, 255
+static float ctlLegenda(const CanGeo *g, float y);   // ltfaixa_ui.inc
+static void ctlEmPe(const CanGeo *g);
+static void ctlDesenhar(const CanGeo *g);
 // Vidro por cima do video: o plano dele nao passa pela GPU, entao nao ha o que desfocar.
 static void canVidro(GfxRect r, float raio, float a) {
   float k = raio / r.h;
@@ -1043,7 +1056,8 @@ static void canDesenharNoAr(const CanGeo *g) {
 #ifdef NV_TOUCH_UI
   if (toqueLivre()) ponteiro_rolagem(toqueCanRolar);
 #endif
-  if (video) canLegenda(im, yBase);
+  if (video) canLegenda(im, ctlLegenda(g, yBase));
+  if (ov <= 0.01f && ctlNaTela()) return;   // drawn over it: ctlDesenhar
   if (ov <= 0.01f) { canPilulaPular(g->x0, g->H - (g->ret ? 160.0f : 130.0f)); return; }
   gfx_opacidade_grupo = grupo * ov;
   // Os veus: so as faixas com texto (e nenhum da esquerda na GPU fraca, onde a lista tem o vidro dela).
@@ -1197,13 +1211,15 @@ static void canDesenharGuia(const CanGeo *g) {
 #endif
 }
 
-int legacytubeui_canais(void) { return !canNaTela() ? teaCheio() : (canVista == 2 || can.ov <= 0.01f) && !menuAberto ? 2 : 1; }
+int legacytubeui_canais(void) { return canNaTela() && canVista == 1 && ctlNaTela() ? 2 : !canNaTela() ? teaCheio() : (canVista == 2 || can.ov <= 0.01f) && !menuAberto ? 2 : 1; }
 
 static void canDesenhar(void) {
   CanGeo g = canGeo();
   float ant = gfx_escala(), x, y, w, h;
   gfx_escala_sair(g.e);
-  if (canVista == 2) canDesenharGuia(&g); else canDesenharNoAr(&g);
+  if (canVista == 2) canDesenharGuia(&g);
+  else if (ctlEmPeOn()) ctlEmPe(&g);
+  else { canDesenharNoAr(&g); ctlDesenhar(&g); }
   gfx_escala_sair(ant);
   // A janela do video andando ate o lugar dela: o furo segue o degrau (px da tela).
   if (noAr(&can.it) && player_mini_pagina_ativo() && !can.quer && player_janela_animando(&x, &y, &w, &h)) gfx_furo((GfxRect){ x, y, w, h });

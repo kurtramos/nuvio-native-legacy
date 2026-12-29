@@ -15567,6 +15567,7 @@ static void desenharTelas(Uint32 agora) {
   mnDesenhar(agora);
   // O MENU DO PLAYER DO LEGACYTUBE (ltmenu.h) por cima do video e do OSD; a
   // ilha do player (avisos como "Trocando para 1080p60") continua por cima.
+  legacytubeui_faixa_desenhar(agora);   // the Down row of LegacyTube, under its menu
   if (player_aberto()) ltmenu_desenhar(agora);
   // O overlay do guia vai POR CIMA do player — o video continua atras do fundo
   // a 94%, que e o que diz "a TV nao parou" enquanto se troca de canal.

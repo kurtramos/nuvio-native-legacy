@@ -91,6 +91,10 @@ int  ytconta_lista_itens(const char *id, LtItem *out, int max);
 void ytconta_inscricao(const char *canalUrl, const char *nome, const char *avatar, int inscrito);
 
 // --- puro, exposto para teste ------------------------------------------------
+// LIKE of a video on the account (videos.rate, 50 units). gostei: 1 = liked, as far as this device knows
+// (the last ones the account gave, and what was pressed here since). gostar: tells the account, in the background.
+int  ytconta_gostei(const char *id);
+void ytconta_gostar(const LtItem *it, int sim);
 // O "scope" do token tem o YouTube (youtube ou youtube.force-ssl)?
 int  ytc_escopo_youtube(const char *escopos);
 // O arquivo de um token do Google (legadrive.txt, ytconta-token.txt): 1a linha

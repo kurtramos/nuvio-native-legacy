@@ -5980,6 +5980,7 @@ const char *player_mini_titulo(void) {
 }
 int  player_tocando_agora(void) { return tocando; }
 void player_mini_alternar_pausa(void) { if (mini && comVideo) alternarTocando(); }
+void player_alternar_pausa(void) { if (aberto && !saindo && comVideo) alternarTocando(); }
 
 // Tela cheia "contain" pela proporcao do quadro: o fim da animacao de
 // crescer. O modo de proporcao de verdade (zoom, recorte) entra no ultimo
@@ -6127,6 +6128,7 @@ void player_pagina_caixa(int armada, float x, float y, float w, float h) {
 }
 int  player_mini_pagina_ativo(void) { return mini && miniPagina; }
 void player_pagina_embaixo(int sim) { pagEmbaixo = sim != 0; if (!pagEmbaixo) pedPagina = 0; }
+void player_pedir_pagina(void) { if (aberto && pagEmbaixo) pedPagina = 1; }
 int  player_pediu_pagina(void) { int p = pedPagina; pedPagina = 0; return p; }
 void player_depois_embaixo(int sim) { depoisEmbaixo = sim != 0; if (!sim) pedDepois = 0; }
 int  player_pediu_depois(void) { int p = pedDepois; pedDepois = 0; return p; }
@@ -6703,6 +6705,13 @@ static void perdiAbrir(void) {
 
 typedef struct { int id, habilitada; } PlrAcao;
 static int transporteSerie(void) { return !ehCanal() && epT >= 0 && epE > 0; }
+// LEGACYTUBE, BELOW THE FULL-SCREEN VIDEO (owner, 30/12/2026): the suggested videos and the comments slide
+// in over it and it stays full screen (legacytubeui_faixa_abrir). The upright phone has no room beside or
+// below the picture: there it is the video page, as before.
+static void pedirEmbaixo(void) {
+  if (telefoneui_ativo() && NV_TELA_H > NV_TELA_W) pedPagina = 1;
+  else if (!legacytubeui_faixa_abrir()) pedPagina = 1;
+}
 static int paginaPeloToque(void) { return pagEmbaixo && telefoneui_ativo() && !ehCanal() && ltmenu_disponivel(); }
 static int transporteAcoes(PlrAcao a[PLR_NBTNS]) {
   int n = 0, serie = transporteSerie();
@@ -8267,7 +8276,7 @@ static int ativarAcaoInterna(int i, int repetiu) {
     case PLR_PERDI: perdiAbrir(); break;
     case PLR_LTMENU: esconderControles(); ltmenu_abrir(0); break;
     case PLR_CAST: esconderControles(); castui_abrir_envio(); break;
-    case PLR_PAGINA: esconderControles(); pedPagina = 1; break;
+    case PLR_PAGINA: esconderControles(); pedirEmbaixo(); break;
     case PLR_EPISODIOS:
       if (ehCanal()) pedGuia = 1;
       else if (epE > 0) episodios_abrir(idxAtual(), epT, epE);
@@ -8559,6 +8568,7 @@ void player_evento(const SDL_Event *e) {
   }
   // O MENU DO PLAYER DO LEGACYTUBE (ltmenu.h), aberto, fica com toda tecla.
   if (aberto && !saindo && ltmenu_evento(e)) return;
+  if (aberto && !saindo && legacytubeui_faixa_evento(e)) return;   // the Down row, open
   if (reacao_evento(e, visivel)) return;
   if (aberto && !saindo && !ehCanal() && posplay_visivel() && !reacao_p5c_ativa() &&
       e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.sym == SDLK_UP) {
@@ -8955,10 +8965,11 @@ void player_evento(const SDL_Event *e) {
       return;
     }
     // LEGACYTUBE (dono, 24/12/2026: "from a video I can press down and see the
-    // other videos, comments"): BAIXO leva o video para a caixa da pagina dele,
-    // tocando. Os controles sobem com CIMA, OK, ESQUERDA ou DIREITA.
+    // other videos, comments"; 30/12: "it should just be checking the possible next
+    // videos"): BAIXO traz a fileira deles por cima do video, que segue em tela cheia.
+    // Os controles sobem com CIMA, OK, ESQUERDA ou DIREITA.
     if (k == SDLK_DOWN && pagEmbaixo && ltmenu_disponivel()) {
-      if (!e->key.repeat) pedPagina = 1;
+      if (!e->key.repeat) pedirEmbaixo();
       return;
     }
     if (k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT) {
@@ -9058,8 +9069,8 @@ void player_evento(const SDL_Event *e) {
   }
   if (k == SDLK_DOWN) {
     if (transporteMoverLinha(1)) { acordar(); return; }
-    // LegacyTube: embaixo da fileira esta a pagina do video.
-    if (pagEmbaixo && ltmenu_disponivel()) { if (!e->key.repeat) { esconderControles(); pedPagina = 1; } return; }
+    // LegacyTube: embaixo da fileira estao os proximos videos e os comentarios.
+    if (pagEmbaixo && ltmenu_disponivel()) { if (!e->key.repeat) { esconderControles(); pedirEmbaixo(); } return; }
     // BAIXO de novo: o que ver depois, com o video tocando (verdepois.h).
     if (depoisPode()) { if (!e->key.repeat) { esconderControles(); pedDepois = 1; } return; }
     // BAIXO a partir da fileira significa "tirar os controles da frente".
@@ -11051,6 +11062,7 @@ static float baseLegendaPrincipal(void) {
   // episodio, foi dispensado, e a legenda ficou no meio da tela ate o episodio
   // seguinte. Vale para todo alvo: o overlay de legenda e o mesmo.
   base = player_base_legenda(base, posplay_sobre_video() || partescartao_visivel());
+  { float t = legacytubeui_faixa_topo(); if (t > 0.0f) base = fminf(base, t); }   // above the Down row of LegacyTube
   // Abaixo do padrao (3) o passo e de 20 e nao de 48: com 48 as posicoes 1 e 2
   // punham a base em 1144 e 1096, fora da tela de 1080 — a legenda sumia, e a
   // previa da barra de estilo mostrou isso na primeira captura.
@@ -11371,7 +11383,7 @@ static int puxarPagina(const PonteiroRolagem *e) {
   if (e->fase == PONT_ROL_INICIO || e->fase == PONT_ROL_MOVER) soma += e->delta;
   if (e->fase == PONT_ROL_SOLTAR && soma < -120.0f && (paginaPeloToque() || depoisPode())) {
     esconderControles();
-    if (paginaPeloToque()) pedPagina = 1; else pedDepois = 1;
+    if (paginaPeloToque()) pedirEmbaixo(); else pedDepois = 1;
     soma = 0.0f;
   }
   return 1;
@@ -11463,7 +11475,7 @@ static void desenharAcoesEpisodio(void){
   // destaque"), no mesmo lugar e com o mesmo movimento do "Pular abertura".
 #ifdef NV_TOUCH_UI
   // Puxar para CIMA no video: a pagina dele (o mesmo do botao "Vídeos e comentários").
-  if ((paginaPeloToque() || (depoisPode() && telefoneui_ativo())) && ponteiroNoPlayer() && !ltmenu_aberto()) ponteiro_rolagem(puxarPagina);
+  if ((paginaPeloToque() || (depoisPode() && telefoneui_ativo())) && ponteiroNoPlayer() && !ltmenu_aberto() && !legacytubeui_faixa_aberta()) ponteiro_rolagem(puxarPagina);
 #endif
   if (!ehCanal()) legacytube_player_desenhar(visivel ? anim : 0.0f, transporteBarraY() - 36.0f - 64.0f, entrada, ponteiroNoPlayer());
   ESCALA_FIM();

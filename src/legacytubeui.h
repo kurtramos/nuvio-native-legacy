@@ -24,6 +24,15 @@ int  legacytubeui_tocar_item(const LtItem *it);
 int  legacytubeui_pagina_aberta(void);   // a pagina do video ou, no visual Canais, o canal na tela
 int  legacytubeui_canais(void);          // o canal (ou o Teatro, sempre 1) ocupa a tela: 1 = com os controles, 2 = so o video ou a programacao (o relogio sai: a hora esta nela), 0 = nao
 int  legacytubeui_pagina_do_atual(int aSeguir);
+// THE DOWN ROW (ltfaixa_ui.inc): the suggested videos and the comments over the full-screen video, which
+// stays full screen. abrir: 0 = no LegacyTube video. evento: 1 = the key was of the row (it is open).
+// desenhar: over the player, each frame. topo: where the subtitles must end (px; 0 = no row).
+int   legacytubeui_faixa_abrir(void);
+int   legacytubeui_faixa_aberta(void);
+void  legacytubeui_faixa_fechar(void);
+int   legacytubeui_faixa_evento(const SDL_Event *e);
+void  legacytubeui_faixa_desenhar(Uint32 agora);
+float legacytubeui_faixa_topo(void);
 // 1 = um titulo ou uma lista cobre a pagina (app.c, antes de cada _atualizar): o
 // video fica no canto e a contagem do "A seguir" espera a pagina voltar a vista.
 void legacytubeui_coberta(int sim);
