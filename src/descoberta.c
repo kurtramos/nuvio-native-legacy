@@ -2119,7 +2119,7 @@ static void formatarTitulo(const char *nome, const char *tipo, char *dst, size_t
 // aquela URL. Um addon trocado no meio simplesmente nao acha o seu corpo aqui
 // e baixa como antes — mais lento, nunca errado.
 #define MANI_MAX  64
-#define MANI_CACHE_MAX 12
+#define MANI_CACHE_MAX MANI_MAX   // one for every add-on: with 12, a person with 50 downloaded the other 38 again in every round
 #define MANI_FIOS  4
 static struct {
   char  url[NV_ADDON_PEDIDO_MAX];   // <base>/manifest.json inteiro (addonurl.h)
@@ -2169,7 +2169,9 @@ static unsigned long long descAgoraMs(void);
 // e re-baixam a cada ciclo, como antes; sao a minoria e o custo de baixa-los
 // e o mesmo de hoje. Com o teto de 128 KB o pior caso e ~1,5 MB (12 x 128 KB),
 // e na pratica ~300 KB (manifestos tipicos tem <30 KB).
+// 29/12/2026: a place for every add-on, and MANI_CACHE_TOTAL for all of them together.
 #define MANI_CACHE_BYTES (128 * 1024)
+#define MANI_CACHE_TOTAL (3 * 1024 * 1024)
 static struct {
   char    url[NV_ADDON_PEDIDO_MAX];
   unsigned versao;
@@ -2238,14 +2240,22 @@ static int maniCacheAchar(const char *url, unsigned versao) {
 // com corpo). Devolve 1 se guardou. Nao duplica `corpo`: toma posse dele.
 static int maniCacheColocar(const char *url, unsigned versao, char *corpo) {
   int i, alvo = -1;
+  size_t total = 0;
   if (!corpo) return 0;
-  for (i = 0; i < MANI_CACHE_MAX; i++) {
+  alvo = maniCacheAchar(url, versao);   // the same address again: its own place
+  for (i = 0; i < MANI_CACHE_MAX && alvo < 0; i++) {
     if (!maniCache[i].corpo) { alvo = i; break; }
     // Entrada com versao diferente e stale: reutiliza.
     if (maniCache[i].corpo && maniCache[i].versao != versao) { alvo = i; break; }
   }
   if (alvo < 0) alvo = 0;   // todas vivas: sobrescreve a primeira (LRU simples)
-  free(maniCache[alvo].corpo);
+  free(maniCache[alvo].corpo); maniCache[alvo].corpo = NULL;
+  for (i = 0; i < MANI_CACHE_MAX; i++) {
+    if (!maniCache[i].corpo) continue;
+    if (maniCache[i].versao != versao) { free(maniCache[i].corpo); maniCache[i].corpo = NULL; }   // of a list that is gone
+    else total += strlen(maniCache[i].corpo);
+  }
+  if (total + strlen(corpo) > MANI_CACHE_TOTAL) { free(corpo); return 0; }
   maniCache[alvo].corpo = corpo;
   maniCache[alvo].versao = versao;
   snprintf(maniCache[alvo].url, sizeof maniCache[alvo].url, "%s", url);
@@ -2296,6 +2306,35 @@ static void maniCacheLimpar(void) {
   pthread_mutex_unlock(&maniTrava);
 }
 
+// A LATE MANIFEST ASKS FOR ONE MORE ROUND, NOT FOR ROUNDS WITHOUT END. With 50 add-ons, 19 of them
+// down, each round waited for the dead ones, the living ones came late, and asked for the next round:
+// one after the other, every 47 s, also under a film (Globe box, 29/12/2026).
+#define MANI_VOLTAS_TARDE 2
+static int maniTardeSerVersao(unsigned versao) {   // under maniTrava; 1 = this round may be asked for
+  static unsigned v; static int n, tem;
+  if (!tem || v != versao) { tem = 1; v = versao; n = 0; }
+  return n < MANI_VOLTAS_TARDE ? ++n : 0;
+}
+// AN ADD-ON THAT IS DOWN IS NOT WAITED FOR AGAIN. Whoever failed in the last ten minutes downloads
+// last, and once the time for all of them is over it gets no time of its own.
+#define MANI_RUIM_MS (10ull * 60ull * 1000ull)
+static struct { unsigned h; unsigned long long em; } maniRuim[MANI_MAX];
+static unsigned maniHash(const char *s) { unsigned h = 2166136261u; while (*s) h = (h ^ (unsigned char)*s++) * 16777619u; return h ? h : 1u; }
+static void maniRuimPor(const char *url, int ruim) {   // under maniTrava
+  unsigned h = maniHash(url); int i, v = 0;
+  for (i = 0; i < MANI_MAX; i++) {
+    if (maniRuim[i].h == h) { v = i; break; }
+    if (maniRuim[i].em < maniRuim[v].em) v = i;
+  }
+  if (!ruim) { if (i < MANI_MAX) { maniRuim[i].h = 0; maniRuim[i].em = 0; } return; }
+  maniRuim[v].h = h; maniRuim[v].em = descAgoraMs() | 1ull;
+}
+static int maniRuimTem(const char *url) {   // under maniTrava
+  unsigned h = maniHash(url);
+  for (int i = 0; i < MANI_MAX; i++) if (maniRuim[i].h == h && maniRuim[i].em) return descAgoraMs() - maniRuim[i].em < MANI_RUIM_MS;
+  return 0;
+}
+
 static void *fioManifesto(void *u) {
   unsigned minha = (unsigned)(uintptr_t)u;
   for (;;) {
@@ -2344,6 +2383,7 @@ static void *fioManifesto(void *u) {
         if (copia) { memcpy(copia, corpo, n + 1); maniCacheColocar(url, versao, copia); }
       }
     }
+    maniRuimPor(url, !corpo);
     if (mani[meu].largado && corpo) {
       // Chegou depois de a montagem seguir sem ele: ninguem o consome nesta
       // volta. Fica na cache para a proxima; se nao ha volta no ar, pede uma
@@ -2352,10 +2392,12 @@ static void *fioManifesto(void *u) {
       corpo = NULL;
       mani[meu].pronto = 1;
       pthread_cond_broadcast(&maniCond);
+      // Every one of them asked for its own round. One round serves all that came until it starts.
+      int volta = !buscando && maniTardeSerVersao(versao);
       pthread_mutex_unlock(&maniTrava);
-      printf("[desc] manifesto lento chegou depois da montagem seguir sem ele; fica para a proxima volta\n");
+      printf("[desc] manifesto lento chegou depois da montagem seguir sem ele; fica para a proxima volta%s\n", volta ? " (pedida)" : "");
       fflush(stdout);
-      if (!buscando) desc_repetir_silencioso();
+      if (volta) desc_repetir_silencioso();
       continue;
     }
     mani[meu].corpo = corpo;
@@ -2380,9 +2422,11 @@ static void maniLargar(void) {
   // virar vazamento nem ser entregue como se fosse desta volta.
   for (i = 0; i < maniN; i++) { free(mani[i].corpo); mani[i].corpo = NULL; }
   maniN = 0;
-  for (int pass = 0; pass < 2; pass++)
+  for (int pass = 0; pass < 3; pass++)   // the living, the ones that were down, the switched off
   for (int ad = 0; ad < nAd && maniN < MANI_MAX; ad++) {
-    if (!!addons_ativo(ad) != (pass == 0)) continue;
+    char u[NV_ADDON_PEDIDO_MAX];
+    nv_addon_url(u, sizeof u, addons_base(ad), "/manifest.json");
+    if ((!addons_ativo(ad) ? 2 : maniRuimTem(u) ? 1 : 0) != pass) continue;
     i = maniN++;
     mani[i].ativo = addons_ativo(ad);
     snprintf(mani[i].base, sizeof mani[i].base, "%s", addons_base(ad));
@@ -2476,7 +2520,7 @@ static char *maniPegar(const char *url, int esperar, int *tentado) {
     // agora para quem chega tarde (o Trakt costuma levar mais que isso).
     { unsigned long long prazo = maniLargadaMs + MANI_ESPERA_MS,
                          minimo = descAgoraMs() + MANI_ESPERA_FOLGA_MS;
-      if (prazo < minimo) prazo = minimo;
+      if (prazo < minimo && !maniRuimTem(url)) prazo = minimo;
       while (esperar && !mani[i].pronto && g == maniGeracao) {
         if (descAgoraMs() >= prazo) {
           mani[i].largado = 1;

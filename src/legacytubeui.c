@@ -384,11 +384,16 @@ static unsigned impressaoSubs(const LtBib *b) {
 }
 
 // O feed so e pedido de novo quando as inscricoes mudaram ou faz 15 min.
+// HOW OLD SOMETHING IS. The page is drawn with the clock of the start of the frame, the keys read it
+// again: `de` may be a little ahead of `agora`, and in unsigned numbers that is 49 days, not 0. The
+// feed was asked for again at once, and the answer on its way was thrown away: V3 kept loading.
+static Uint32 idadeMs(Uint32 agora, Uint32 de) { Sint32 d = (Sint32)(agora - de); return d > 0 ? (Uint32)d : 0u; }
+
 static void garantirFeed(Uint32 agora, int forcar) {
   LtBib *b = legacytube_bib();
   unsigned h = impressaoSubs(b);
-  if (!forcar && feedQuando && h == feedSubs && agora - feedQuando < 15u * 60u * 1000u &&
-      legacytube_estado_slot(LT_SLOT_FEED) != LT_ERRO) return;
+  if (!forcar && feedQuando && h == feedSubs && idadeMs(agora, feedQuando) < 15u * 60u * 1000u &&
+      (legacytube_estado_slot(LT_SLOT_FEED) != LT_ERRO || idadeMs(agora, feedQuando) < 60000u)) return;
   { char *urls = ltbib_subs_urls(b); legacytube_feed(urls); free(urls); }
   feedSubs = h; feedQuando = agora ? agora : 1;
 }
@@ -397,7 +402,7 @@ static void garantirFeed(Uint32 agora, int forcar) {
 // de 1 min. `forcar` = OK na aba (atualiza).
 static void garantirKiosk(int k, Uint32 agora, int forcar) {
   int est = legacytube_estado_slot(LT_SLOT_K0 + k);
-  Uint32 idade = kioskPedido[k] ? agora - kioskPedido[k] : 0xffffffffu;
+  Uint32 idade = kioskPedido[k] ? idadeMs(agora, kioskPedido[k]) : 0xffffffffu;
   if (est == LT_CARREGANDO) return;
   if (forcar || est == LT_PARADO || !kioskPedido[k] ||
       (est == LT_PRONTO && idade >= 20u * 60u * 1000u) || (est == LT_ERRO && idade >= 60u * 1000u)) {
@@ -409,7 +414,7 @@ static void garantirKiosk(int k, Uint32 agora, int forcar) {
 // Uma aba de assunto (Noticias, Esportes, Shorts): como os kiosks.
 static void garantirTopico(int t, Uint32 agora, int forcar) {
   int est = legacytube_estado_slot(LT_SLOT_T0 + t);
-  Uint32 idade = topicoPedido[t] ? agora - topicoPedido[t] : 0xffffffffu;
+  Uint32 idade = topicoPedido[t] ? idadeMs(agora, topicoPedido[t]) : 0xffffffffu;
   if (est == LT_CARREGANDO) return;
   if (forcar || est == LT_PARADO || !topicoPedido[t] ||
       (est == LT_PRONTO && idade >= 20u * 60u * 1000u) || (est == LT_ERRO && idade >= 60u * 1000u)) {

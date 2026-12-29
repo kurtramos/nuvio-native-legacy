@@ -20,6 +20,25 @@ int main(void) {
   assert(nf_cru(EX_TRAKT, 80.0) == 800);
 
   int i;
+  // --- a place for ONE score (the title header): the person's order decides ---
+  { int ordem[EX_NFONTES] = { EX_IMDB, EX_TOMATOES, EX_AUDIENCE, EX_METACRITIC, EX_METAUSER, EX_TRAKT,
+                              EX_TMDB, EX_LETTERBOXD, EX_MAL, EX_EBERT, EX_MDBSCORE };
+    int cru[EX_NFONTES] = {0};
+    unsigned char pode[EX_NFONTES] = {0};
+    pode[EX_IMDB] = pode[EX_TMDB] = 1;
+    assert(nf_primeira(ordem, cru, pode) == -1);         // nothing yet
+    cru[EX_IMDB] = 84;
+    assert(nf_primeira(ordem, cru, pode) == EX_IMDB);    // the catalogue's score, before the others arrive
+    cru[EX_TMDB] = 810; cru[EX_TOMATOES] = 920;
+    assert(nf_primeira(ordem, cru, pode) == EX_IMDB);    // and after: 8.4 does not become 8.1
+    cru[EX_IMDB] = 0;
+    assert(nf_primeira(ordem, cru, pode) == EX_TMDB);    // no IMDb score: the next one that can be drawn there
+    cru[EX_IMDB] = 84; pode[EX_IMDB] = 0;
+    assert(nf_primeira(ordem, cru, pode) == EX_TMDB);    // IMDb switched off
+    pode[EX_IMDB] = 1; ordem[0] = EX_TMDB; ordem[6] = EX_IMDB;
+    assert(nf_primeira(ordem, cru, pode) == EX_TMDB);    // TMDB first in the order
+    ordem[0] = -1;
+    assert(nf_primeira(ordem, cru, pode) == EX_IMDB); }  // an empty position is skipped
   // --- normalizacao: cada escala nativa vira 0..100 -------------------------
   assert(nf_norm100(EX_IMDB, 78) == 78);          // 7.8 / 10
   assert(nf_norm100(EX_IMDB, 62) == 62);

@@ -55,6 +55,28 @@ int main(void) {
     P(novo->backdrop, "q.jpg"); P(novo->poster, "q.jpg");
     cat_ficha_copiar(copia, novo, 0);
     assert(!strcmp(copia->backdrop, "wide.jpg"));         // a poster is not a wide picture
+    // A service travels as a pair, only into an empty one.
+    P(copia->provNome, "Netflix"); P(copia->provLogo, "n.png"); novo->provNome[0] = novo->provLogo[0] = 0;
+    assert(cat_ficha_copiar(novo, copia, 1) && !strcmp(novo->provNome, "Netflix") && !strcmp(novo->provLogo, "n.png"));
+    P(novo->provNome, "Max"); novo->provLogo[0] = 0;
+    cat_ficha_copiar(novo, copia, 1);
+    assert(!strcmp(novo->provNome, "Max") && !novo->provLogo[0]);
+    // A friends' row keeps its own words.
+    { CatItem *soc = calloc(1, sizeof *soc);
+      P(soc->socialNome, "Friend");
+      cat_ficha_copiar(soc, copia, 1);
+      assert(!soc->direcao[0] && !soc->provNome[0] && soc->sinopse[0]);
+      free(soc); }
+    // A cast without TMDB people is a gap for one that has them, never the other way round.
+    novo->nElenco = 1; memset(novo->elenco, 0, sizeof novo->elenco); P(novo->elenco[0].nome, "Plain");
+    copia->nElenco = 1; P(copia->elenco[0].nome, "Known"); copia->elenco[0].tmdb = 7;
+    cat_ficha_copiar(copia, novo, 0); assert(copia->elenco[0].tmdb == 7);
+    novo->backdropTmdb[0] = 0; P(copia->backdropTmdb, "old.jpg");
+    cat_ficha_copiar(novo, copia, 1); assert(novo->elenco[0].tmdb == 7);
+    // TMDB left the picture empty: the old one does not come back, and leaves the copy too.
+    novo->backdropTmdb[0] = 0;
+    cat_ficha_copiar(novo, copia, 1); assert(!novo->backdropTmdb[0]);
+    cat_ficha_copiar(copia, novo, 0); assert(!copia->backdropTmdb[0]);
     free(novo); }
   puts("ok ficha_aberta: the open title keeps its details");
   return 0;

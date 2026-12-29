@@ -617,14 +617,14 @@ const char *artehero_url_poster(const char *u, int linhas) {
   return b;
 }
 
-const char *artehero_url_larga(const CatItem *item, int *k) {
+const char *artehero_url_larga(const CatItem *item, int *k, int grande) {
   static const int FONTES[] = { ARTEHERO_CATALOGO, ARTEHERO_METAHUB, ARTEHERO_TMDB, ARTEHERO_FANART };
   const int nf = (int)(sizeof FONTES / sizeof *FONTES);
   int i;
   if (!item || !k) return NULL;
   for (i = *k < 0 ? 0 : *k; i <= nf; i++) {
     char tmp[512] = "";
-    const char *u = i == 0 ? artehero_url_escolhida(item) : urlDaFonte(item, FONTES[i - 1], 1, tmp, sizeof tmp);
+    const char *u = i == 0 ? artehero_url_escolhida(item) : urlDaFonte(item, FONTES[i - 1], grande, tmp, sizeof tmp);
     if (!u || !u[0] || falhou(u) || ehCartaz(item, u)) continue;
     *k = i;
     return fixar(u, tmp);

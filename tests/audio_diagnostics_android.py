@@ -41,6 +41,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
 import android.os.SystemClock
 import android.util.Log
 
+class RecusaHttp(val codigo: Int, texto: String) : java.io.IOException(texto)
 class FakePlayer {
     var playbackState = Player.STATE_READY
     var isPlaying = false
@@ -59,6 +60,7 @@ object Fixture {
     fun fatal(error: PlaybackException) {
         val renderer = "audio"
         val abriuEm = 0L
+        val status: Int? = null
         FATAL_DIAGNOSTICS
     }
     fun ev(t: Int) {}

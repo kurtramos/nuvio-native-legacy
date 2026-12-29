@@ -14457,7 +14457,12 @@ void app_atualizar(float dt, Uint32 agora) {
     static int falhaMostrada;
     int falhou = player_aberto() && !player_id_canal()[0] && player_fonte_falhou();
     if (!falhou) falhaMostrada = 0;
-    else if (!falhaMostrada && !addonguia_aberto()) { addonguia_falha(); falhaMostrada = 1; }
+    else if (!falhaMostrada && !addonguia_aberto()) {
+      int http = 0, causa = fontesonda_ultima(&http);
+      addonguia_motivo(causa, http);
+      addonguia_falha(); falhaMostrada = 1;
+    }
+    if (!player_aberto()) (void)fontesonda_ultima(NULL);   // a failure of another title says nothing here
   }
   // Mesmo resolver/ranking da troca VOD. A trava de UMA vez mora no player;
   // sem candidata, conserva o video e o aviso (o OK abre a folha existente).

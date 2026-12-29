@@ -1065,6 +1065,7 @@ class NuvioActivity : SDLActivity() {
         fun env(k: String, v: String) = Os.setenv(k, v, true)
         env("NUVIO_INTERFACE_AUTO", if (automaticMobile) "1" else "0")
         env("NUVIO_DADOS", dados.path)
+        env("NUVIO_LARGE_HEAP", if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_LARGE_HEAP != 0) "1" else "0")
         env("NUVIO_TELA_DP", resources.configuration.smallestScreenWidthDp.toString())
         AudioFeedDiagnostics.enabled = getExternalFilesDir(null)?.let { File(it,"audio-feed-trace.enabled").isFile } == true
         if(AudioFeedDiagnostics.enabled) getExternalFilesDir(null)?.let {

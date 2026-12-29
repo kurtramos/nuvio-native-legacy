@@ -22,6 +22,14 @@ int main(void) {
   OK(causa("100 Playing error", &h) == FS_CAUSA_NENHUMA);
   OK(causa("", &h) == FS_CAUSA_NENHUMA && causa(NULL, &h) == FS_CAUSA_NENHUMA);
   OK(causa("40404 server error:40404", NULL) == FS_CAUSA_HTTP);
+  OK(causa("2000 player error:-1 http 429", &h) == FS_CAUSA_HTTP && h == 429);   // the parallel download's own refusal
+  OK(causa("2004 player error:-1 http 403", &h) == FS_CAUSA_HTTP && h == 403);
+  // The card reads the last reason once; a failure without a reason does not erase it.
+  OK(fontesonda_ultima(&h) == FS_CAUSA_NENHUMA && h == 0);
+  fontesonda_recusa("https://user:key@example.invalid/secret?x=1", "2000 player error:-1 http 429", 0);
+  fontesonda_recusa("https://example.invalid/a", "", 0);
+  OK(fontesonda_ultima(&h) == FS_CAUSA_HTTP && h == 429);
+  OK(fontesonda_ultima(&h) == FS_CAUSA_NENHUMA && h == 0);
   if (!falhas) puts("ok fontesonda_causa");
   return falhas != 0;
 }

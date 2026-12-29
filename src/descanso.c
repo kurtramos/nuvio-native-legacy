@@ -75,6 +75,7 @@ static int   filaN, filaPos;
 static unsigned char filaArte[DESC_FILA_MAX];   // which picture of the title is being tried (artehero_url_larga)
 static char  arteUrl[2][512];      // now and next: the pictures being shown and fetched
 static unsigned filaRev;
+static char  atualId[sizeof ((CatItem *)0)->imdb];   // the title on screen: the place changes when the catalogue does
 static float itemT;                // segundos dentro do item atual
 static float esperaT;              // preto esperando a arte seguinte
 static int   atual = -1;           // indice de catalogo na tela (ou -1)
@@ -88,7 +89,7 @@ static int itemServe(int i, int fonte) {
   const CatItem *c = cat_item(i);
   int k = 0;
   return c && !descanso_tipo_canal(c->tipo) &&
-         descanso_item_serve(artehero_url_larga(c, &k) != NULL, c->titulo[0] != 0, c->naLista,
+         descanso_item_serve(artehero_url_larga(c, &k, 1) != NULL, c->titulo[0] != 0, c->naLista,
                              c->progresso, fonte);
 }
 
@@ -113,6 +114,18 @@ static void montarFila(unsigned semente) {
   memset(filaArte, 0, sizeof filaArte);
 }
 
+// The catalogue changed (sync, profile): a new order, with the title on screen still first and still showing.
+static int seguirAtual(unsigned agora) {
+  unsigned char arte = filaN > 0 && filaPos >= 0 ? filaArte[filaPos % filaN] : 0;
+  int i, k = atual >= 0 && atualId[0] ? cat_indice_por_imdb(atualId) : -1;
+  montarFila(agora);
+  if (k < 0 || filaN < 1 || !itemServe(k, DESC_FONTE_CATALOGO)) return 0;
+  for (i = 0; i < filaN && fila[i] != k; i++) {}
+  if (i < filaN) fila[i] = fila[0];
+  fila[0] = k; filaArte[0] = arte; filaPos = 0; atual = k;
+  return 1;
+}
+
 // The picture of the title at `pos`, or NULL when it has none left.
 static const char *arteDaFila(int pos) {
   const CatItem *c;
@@ -123,7 +136,7 @@ static const char *arteDaFila(int pos) {
   c = cat_item(fila[pos]);
   if (!c || !c->titulo[0] || descanso_tipo_canal(c->tipo)) return NULL;
   k = filaArte[pos];
-  u = artehero_url_larga(c, &k);
+  u = artehero_url_larga(c, &k, 1);
   filaArte[pos] = (unsigned char)k;
   return u;
 }
@@ -231,9 +244,10 @@ void descanso_quadro(unsigned agora, float dt, int ativo, int estilo, int fonte)
   if (estilo == ESM_ESTILO_MUSICA) lmnovo_descanso_passo(dt, agora, tempoAtivo);
   if (estilo != ESM_ESTILO_VITRINE) return;
   // Catalogo trocado no meio (sync, perfil): sorteia de novo, sem cortar o atual.
-  if (filaRev != cat_revisao()) { montarFila(agora); filaPos = posBoa(0); atual = itemDaFila(filaPos); itemT = esperaT = 0.0f; }
+  if (filaRev != cat_revisao() && !seguirAtual(agora)) { filaPos = posBoa(0); atual = itemDaFila(filaPos); itemT = esperaT = 0.0f; }
   if (atual < 0) { filaPos = posBoa(filaPos < 0 ? 0 : filaPos); atual = itemDaFila(filaPos); itemT = esperaT = 0.0f; }
   c = atual >= 0 ? cat_item(atual) : NULL;
+  snprintf(atualId, sizeof atualId, "%s", c ? c->imdb : "");
   texArte = c ? texDaFila(filaPos, 0) : 0;
   { const char *l = logoDoItem(c);
     texLogo = l ? tex_obter_logo_larg(l, DESC_LOGO_W) : 0; }

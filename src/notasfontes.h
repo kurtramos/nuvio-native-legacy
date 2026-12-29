@@ -37,6 +37,10 @@ int  nf_na_posicao_ord(int pos, int letterFirst);
 // Letterboxd survives late IMDb/RT loads regardless of display order.
 // The legacy order argument is retained for callers testing both presets.
 int  nf_prioridade_ord(int fonte, int letterFirst);
+// A place with room for ONE score: the first source of `ordem` (EX_NFONTES
+// positions, -1 = empty) that is allowed there (`pode[f]`) and has a value
+// (`cru[f]`); -1 = none.
+int  nf_primeira(const int *ordem, const int *cru, const unsigned char *pode);
 
 // PRIORIDADE quando a linha nao cabe: 0 sai por ultimo. Nao e a ordem da linha
 // — Metacritic sobrevive ao Popcornmeter num aperto mesmo aparecendo depois.

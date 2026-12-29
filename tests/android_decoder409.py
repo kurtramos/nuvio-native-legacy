@@ -47,7 +47,7 @@ erro = bloco('        override fun onPlayerError(')
 # Recovery/limited-live branches have separate fixtures; retain decoder retry here.
 a = erro.index('            val status =')
 b = erro.index('            val tipo =', a)
-erro = erro[:a] + erro[b:]
+erro = erro[:a] + "            val status: Int? = null\n" + erro[b:]
 liberar = bloco('    private fun liberarEmFundo(').replace('Handler(p.applicationLooper).post(corpo)', 'Thread(corpo).start()')
 fixture = r'''
 import space.nuvio.nativelegacy.GanhoMath
@@ -58,6 +58,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+class RecusaHttp(val codigo: Int, texto: String) : java.io.IOException(texto)
 object C { const val TRACK_TYPE_UNKNOWN = -1; const val TRACK_TYPE_AUDIO = 1; const val TRACK_TYPE_VIDEO = 2 }
 object Player { interface Listener { fun onPlayerError(error: PlaybackException) } }
 object SystemClock { var agora = 100L; fun elapsedRealtime() = agora }

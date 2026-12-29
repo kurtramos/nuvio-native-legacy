@@ -373,7 +373,9 @@ A 32-bit app has about 3 GB of addresses, whatever RAM the TV has. On the TCL a 
 
 - Threads: 2 MB of stack on 32-bit instead of 8 (`AND_PILHA_FIO`, `src/android.c`); 64-bit keeps 8. The biggest function needs 0.6 MB. Check with `-Wframe-larger-than` before adding a big array to a function that runs in a thread; the SDL main thread has 16 MB.
 - Fixed blocks created only when used: the See-all list for servers/TMDB/Trakt (`vtItens`), search results per add-on (`resAlvo`), the source list of a channel (`resolverCanalXtream`, `resolverCanalM3u`), the guide's category page (`sources_categories`). Don't add big `static` arrays: every one takes addresses in every session.
-- Not changed: `android:largeHeap` reserves 1 GB for Java. The player and big M3U lists use it.
+- `android:largeHeap` reserves 1 GB for Java. The normal file keeps it (the player and big M3U lists use it); the small copy
+  for 32-bit TVs switches it off (`tools/android/semheap.py`). **The small copy is only for TVs like the TCL.** On a Globe box
+  (1 GB of memory, Java limit 80 MB without the large heap) use the normal file.
 
 ## Parental control (New look)
 
@@ -819,14 +821,42 @@ menus and posters are drawn, never the video.
   used when there is one; the plain name appears only when there is none, or after 5 seconds.
 - **Sharper posters** (Metahub medium, 500x750) only when the menus are drawn in 1080 lines or more: at 720p a card is at most
   288 px wide, so the small poster already has enough.
+- **Score beside the year.** One score: the first of IMDb and TMDB in Settings > Ratings in the title that is on and has a value
+  (`nf_primeira`, `notaDoHero`). IMDb on without a score: TMDB stands in. Both off: no score.
 - **Trailer quality** has a fifth choice, "4K (experimental)" (`2160`). Only Apple has 4K trailers, and only for some titles.
-  On Android "Maximum" still means at most 1080p (720p with 3 GB of memory or less); 1080p and 4K picked by hand are honoured. The
+  On Android "Maximum" means at most 1080p (720p with 3 GB of memory or less, except a 4K TCL). The
   original team measured on a TCL with a Mali-G52 (30 September 2026) that a 3840px trailer froze the menus for 8 and 20 seconds.
 - Trailers measured on the TCL with 2.1.0.208 (29 December, title pages, menus at 720p): about 26 frames per second in the menus with
   720p, 1080p and 4K trailers alike, and no long freeze. 1080p: six played, no crash. 4K (3840x2024, 3836x1606, 3840x1602): nine played,
   two crashed the app inside the TV's own video decoder (`ABuffer.cpp:70 CHECK_LE( offset + size,mCapacity)`), both times when a 4K
-  trailer followed another 4K trailer directly. So 4K stays an experiment there; 1080p is the right choice. "Maximum" still gives that TV 720p.
+  trailer followed another 4K trailer directly.
+- **Cause of that crash:** the 32-bit app ran out of addresses (1 GB of its 3 GB was the large Java heap). 23 openings gave 4 crashes;
+  the small copy without the large heap did 20 without one. So 4K trailers play only where the TV decodes 4K and the app is not a 32-bit
+  one with the large heap (`toca4k`, `src/trailerapple.c`); elsewhere the choice plays up to 1080p and its help says so. A 4K trailer
+  that fails is tried once more in 1080p. "Maximum" means 1080p on a 4K TCL. The choice stays on the device: it is not synced.
 - **"Best for this TV"** now knows the size the TV can show video in (`NUVIO_VIDEO_SIZE`, from `sys.display-size`), not only the
   size of the menus. `NUVIO_PANEL_SIZE` is left alone on purpose: raising it would ask for a slow 4K menu surface.
 - Tests: `tests/ficha_aberta.sh`, `tests/trailerapple.sh` (both on GitHub, `settings-tests`), `tests/artehero.sh`,
   `tests/descanso_musica.sh`.
+
+## Fixes from the upstairs Globe box (29 December 2026)
+
+- **"Could not open the source" > View details** was cut off. The card grows with the details and now says the reason first: too many
+  requests (429), link refused with its number, incomplete or stopped, or a format the TV cannot play. The reason is the last one
+  `fontesonda_recusa` logged (`fontesonda_ultima`, `addonguia_motivo`). The HTTP number of a parallel download reaches C as ` http=NNN`
+  in the "android erro" line, which also names the place in the code (` em=Class.method:line`).
+- **Too many requests.** `ParaleloDataSource.kt` waited one second in all. It now waits what the site asks for (10 s at most) or
+  1.5, 3, 6, 10 s.
+- **Wrong sources for a series.** The public id service (arm.haglund.dev) answered Harry Potter with the row of an anime, and every
+  add-on was asked for that anime. A row that names another title is not used (`armEOutro`, `src/armids.h`).
+- **The add-on lists were read again every 47 seconds** on an account with about 50 add-ons, even during a film. The cache now holds
+  64 lists, a late add-on starts at most two extra rounds, and one that failed in the last 10 minutes comes last (`src/descoberta.c`).
+- **Film memory.** On a box with about 1 GB the film keeps at most 48 MB ahead (80 MB when chosen by hand); it was 71 MB while Android
+  was closing other apps (`TetoBuffer.kt`). With a Java limit below 160 MB the parallel download keeps 16 MB in flight, not 48.
+- **Legacy Tube V3** asked for its list again and again: ages were computed with a page clock slightly behind the request
+  (`idadeMs`). A channel no longer waits 20 seconds for one nobody looks at any more.
+- **My Arena V2:** the last picture stays while a sharper one loads, and what scrolls under the header fades out (`ES_MELT`).
+- **Moving album cover:** the Hardware player look keeps its small cover still on purpose; Default, Poster and Full photo move it.
+- **Screensaver:** a catalogue change no longer cuts the title on screen.
+- Tests: `tests/trailerapple.sh`, `tests/fontesonda_causa.sh`, `tests/ficha_aberta.sh`, `tests/addonslista.sh`, `TetoBufferTest.kt`,
+  `ParaleloDataSourceTest.kt`.

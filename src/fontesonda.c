@@ -82,11 +82,19 @@ int fontesonda_host_debrid(const char *url) {
   return 0;
 }
 
+static int ultCausa, ultHttp;
+int fontesonda_ultima(int *http) {
+  int c = ultCausa;
+  if (http) *http = ultHttp;
+  ultCausa = FS_CAUSA_NENHUMA; ultHttp = 0;
+  return c;
+}
 void fontesonda_recusa(const char *url, const char *erroTexto, int sincrona) {
   char host[128]; int http = 0;
   int causa = fontesonda_causa(erroTexto, &http);
   const char *motivos[] = {"backend rejected source (no classified error)",
                           "HTTP refusal", "network/TLS/timeout", "format/decoder"};
+  if (causa != FS_CAUSA_NENHUMA) { ultCausa = causa; ultHttp = http; }
   soHost(url, host, sizeof host);
   printf("[fonte] playback failure: reason=%s synchronous=%d http=%d host=%s\n",
          motivos[causa], sincrona, http, host[0] ? host : "-");

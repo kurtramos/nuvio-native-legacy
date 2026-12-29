@@ -2812,7 +2812,10 @@ static int cbTrVoltarCheia(const SDL_Event *e) {
 static void cbTrPasso(void) {
   int tocando;
   cbTrTempo += cbDt;
-  if (cbTrDono && !trailer_aberto()) { cbTrDono = 0; cbTrUrl[0] = 0; cbTrTentou = 1; }
+  if (cbTrDono && !trailer_aberto()) {
+    cbTrDono = 0; cbTrUrl[0] = 0;
+    cbTrTentou = !(cbTrQual == TRF_APPLE && trailer_falhou() && trailerapple_desce(idxImdb));   // 4K failed: again in 1080p
+  }
   if (!cbTrDono && !cbTrTentou && cbTrTempo >= CB_TR_ESPERA && !sobMenu && !anim_politica_reduzida && ajustes_trailer_auto()) {
     int q;
     const char *u = cbTrFonte(cbTrFoco, &q);

@@ -3573,17 +3573,38 @@ static int fichaTexto(char *d, size_t n, const char *s, int falta) {
   snprintf(d, n, "%s", s);
   return 1;
 }
+// The cast came from TMDB: its people have a TMDB id (a page to open).
+static int elencoTmdb(const CatItem *c) {
+  for (int i = 0; i < c->nElenco && i < CAT_ELENCO_MAX; i++) if (c->elenco[i].tmdb > 0) return 1;
+  return 0;
+}
+// A service is a name and a drawing: one title's name with another's drawing would be wrong.
+static int fichaPar(char *dn, size_t nn, char *dl, size_t nl, const char *sn, const char *sl, int v) {
+  if ((!sn[0] && !sl[0]) || (v && (dn[0] || dl[0])) || (!strcmp(dn, sn) && !strcmp(dl, sl))) return 0;
+  snprintf(dn, nn, "%s", sn); snprintf(dl, nl, "%s", sl);
+  return 1;
+}
 int cat_ficha_copiar(CatItem *d, const CatItem *s, int soVazios) {
   const char *sep = " \xc2\xb7 ";
   int r = 0, v = soVazios;
+  // Rows of friends keep their own words in these fields (who, what, when), not the title's.
+  int social = d && s && (d->socialNome[0] || d->socialAcao[0] || s->socialNome[0] || s->socialAcao[0]);
   if (!d || !s) return 0;
 #define FICHA(c, falta) r |= fichaTexto(d->c, sizeof d->c, s->c, !v || (falta))
   FICHA(sinopse, !d->sinopse[0]);
-  FICHA(direcao, !d->direcao[0]);
-  FICHA(pais, !d->pais[0]);
+  if (!social) {
+    FICHA(direcao, !d->direcao[0]);
+    FICHA(pais, !d->pais[0]);
+#define PAR(n, l) r |= fichaPar(d->n, sizeof d->n, d->l, sizeof d->l, s->n, s->l, v)
+    PAR(provNome, provLogo); PAR(alugNome, alugLogo); PAR(compNome, compLogo);
+#undef PAR
+  }
   FICHA(classificacao, !d->classificacao[0]);
   FICHA(logo, !d->logo[0]);
-  FICHA(backdropTmdb, !d->backdropTmdb[0]);
+  // TMDB answered (its people are in the cast) and left the picture empty: there is none, and an old one stays out.
+  if (v) { if (!elencoTmdb(d)) FICHA(backdropTmdb, !d->backdropTmdb[0]); }
+  else if (s->backdropTmdb[0] || !elencoTmdb(s)) FICHA(backdropTmdb, 1);
+  else if (d->backdropTmdb[0]) { d->backdropTmdb[0] = 0; r = 1; }
   FICHA(backdropTrakt, !d->backdropTrakt[0]);
   // The type alone ("Movie") and the year alone are gaps too.
   FICHA(genero, !d->genero[0] || (!strstr(d->genero, sep) && strstr(s->genero, sep)));
@@ -3595,7 +3616,7 @@ int cat_ficha_copiar(CatItem *d, const CatItem *s, int soVazios) {
   if (s->nota > 0 && d->nota != s->nota && (!v || !d->nota)) { d->nota = s->nota; r = 1; }
   if (s->tmdb > 0 && d->tmdb != s->tmdb && (!v || d->tmdb <= 0)) { d->tmdb = s->tmdb; r = 1; }
   if (s->posCreditos && !d->posCreditos) { d->posCreditos = 1; r = 1; }
-  if (s->nElenco > 0 && s->nElenco <= CAT_ELENCO_MAX && (!v || !d->nElenco)) {
+  if (s->nElenco > 0 && s->nElenco <= CAT_ELENCO_MAX && (!v ? elencoTmdb(s) || !elencoTmdb(d) : !d->nElenco || (elencoTmdb(s) && !elencoTmdb(d)))) {
     if (d->nElenco != s->nElenco || memcmp(d->elenco, s->elenco, sizeof d->elenco)) r = 1;
     d->nElenco = s->nElenco;
     memcpy(d->elenco, s->elenco, sizeof d->elenco);

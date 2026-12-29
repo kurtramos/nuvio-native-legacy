@@ -25,6 +25,8 @@
 // de onde sai o ano; sem ano nao ha busca (a Apple tem cinco "Weapons").
 void        trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, int serie);
 const char *trailerapple_url(const char *imdb);
+// The trailer just failed: 1 when it was the 4K one, which from now on plays in 1080p (try once more); 0 otherwise.
+int         trailerapple_desce(const char *imdb);
 int         trailerapple_respondeu(const char *imdb);
 int         trailerapple_idioma_preferido(const char *imdb); // 1 verified requested audio; -1 pending
 
@@ -33,6 +35,7 @@ int         trailerapple_idioma_preferido(const char *imdb); // 1 verified reque
 // trailer quando ela ja rodou; senao faz UMA busca, SINCRONA — chame so de fio
 // de rede (arte_fonte_resolver). 1 achou, 0 a Apple nao tem, -1 sem resposta.
 #include <stddef.h>
+int trailerapple_4k(void);   // 1 = this device plays 4K trailers
 int trailerapple_arte(const char *imdb, const char *titulo, int ano, int serie,
                       char *modelo, size_t n);
 

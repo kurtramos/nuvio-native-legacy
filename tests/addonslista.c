@@ -186,6 +186,10 @@ char *rede_baixar(const char *url, int s) {
       return strdup("[{\"kitsu\":7442,\"myanimelist\":16498,\"themoviedb-season\":1,\"thetvdb-season\":1,\"media\":\"TV\"},"
                     "{\"kitsu\":13569,\"themoviedb-season\":3,\"thetvdb-season\":3,\"media\":\"TV\"},"
                     "{\"kitsu\":41982,\"themoviedb-season\":3,\"thetvdb-season\":3,\"media\":\"TV\"}]");
+    // What the service answered for Harry Potter: the row of an anime, with that anime's own IMDb id.
+    if (strstr(url, "imdb?id=tt13918446"))
+      return strdup("[{\"kitsu\":7442,\"myanimelist\":16498,\"imdb\":\"tt36592690\",\"themoviedb-season\":1,"
+                    "\"thetvdb-season\":1,\"media\":\"TV\"}]");
     return strdup("[]");
   }
   if (strstr(url, "aio.test")) {
@@ -839,6 +843,12 @@ int main(void) {
     pedidosAnime[0] = 0;
     addons_consultar("tt2560140:3:5", "series", "https://anime.test", 1, NULL, NULL, &l);
     conferir("T3 partida: nada de kitsu", strstr(pedidosAnime, "series/kitsu") != NULL, 0);
+    free(l); l = NULL;
+    // A row of another title is not this title: only its own id goes to the add-on.
+    pedidosAnime[0] = 0;
+    addons_consultar("tt13918446:1:5", "series", "https://anime.test", 1, NULL, NULL, &l);
+    conferir("another title's row: no kitsu", strstr(pedidosAnime, "series/kitsu") != NULL, 0);
+    conferir("another title's row: its own id", strstr(pedidosAnime, "tt13918446") != NULL, 1);
     free(l); l = NULL;
     // Um tt que nao e anime: o ARM responde [] e so o tt vai ao addon.
     pedidosAnime[0] = 0;

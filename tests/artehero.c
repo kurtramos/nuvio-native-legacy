@@ -645,15 +645,15 @@ int main(void) {
     snprintf(c.tipo, sizeof c.tipo, "%s", "movie");
     snprintf(c.backdropCatalogo, sizeof c.backdropCatalogo, "%s", c.poster);
     artehero_qualidade(1);
-    u = artehero_url_larga(&c, &k);
+    u = artehero_url_larga(&c, &k, 1);
     assert(u && !strcmp(u, "https://images.metahub.space/background/medium/tt0111161/img"));
-    for (; u && voltas < 9; voltas++) { assert(strcmp(u, c.poster)); k++; u = artehero_url_larga(&c, &k); }
+    for (; u && voltas < 9; voltas++) { assert(strcmp(u, c.poster)); k++; u = artehero_url_larga(&c, &k, 1); }
     assert(!u && voltas >= 2 && voltas < 9);
     snprintf(c.backdrop, sizeof c.backdrop, "%s", "https://addon.example/wide.jpg");
-    k = 0; assert(!strcmp(artehero_url_larga(&c, &k), c.backdrop));
+    k = 0; assert(!strcmp(artehero_url_larga(&c, &k, 1), c.backdrop));
     { CatItem s = item("https://bflix.example/p.jpg", "https://bflix.example/p.jpg", "bflix:9");   // no known id, only a poster
-      k = 0; assert(!artehero_url_larga(&s, &k)); }
-    assert(!artehero_url_larga(NULL, &k)); }
+      k = 0; assert(!artehero_url_larga(&s, &k, 1)); }
+    assert(!artehero_url_larga(NULL, &k, 1)); }
   { const char *s = "https://images.metahub.space/poster/small/tt1/img";
     assert(artehero_url_poster(s, 720) == s && artehero_url_poster(NULL, 1080) == NULL);
     assert(!strcmp(artehero_url_poster(s, 1080), "https://images.metahub.space/poster/medium/tt1/img"));

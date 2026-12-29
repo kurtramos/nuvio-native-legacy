@@ -17,7 +17,7 @@ static int ajustePortavel(int op) {
     case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
     case AJ_HDR_INTERFACE: case AJ_HDR_UI: case AJ_ESMAECER: case AJ_BRILHO_PLAYER:
     case AJ_PROPORCAO_PADRAO: case AJ_LOGO_TRAILER:
-    case AJ_DV: case AJ_ATMOS:
+    case AJ_DV: case AJ_ATMOS: case AJ_TRAILER_QUAL:
     case AJ_DTS_AC3: case AJ_ANDROID_ESTEREO: case AJ_DV_MKV: case AJ_TRAILER_ZOOM_TPK:
     case AJ_CACHE_SEEK: case AJ_BUFFER: case AJ_LEG_SYNC_AUDIO: case AJ_LEG_SYNC_AUDIO_MOVEL:
     case AJ_RETOMADA_MORNA: case AJ_MANTER_PRAZO: case AJ_MANTER_VIDEO:

@@ -1877,8 +1877,11 @@ static const char *arte_por_formato(const CatItem *item, int deitado) {
     if (b) { float ap = tex_aspecto(b);
       if ((ap > 0.0f && ap < 1.0f) || (ap <= 0.0f && item->poster[0] && !strcmp(b, item->poster))) {
         int k = 1;
-        const char *m = artehero_url_larga(item, &k);
-        if (m && !strcmp(m, b)) { k++; m = artehero_url_larga(item, &k); }
+        // The person's own picture service comes first, as on every other card.
+        const char *m = posterprov_card_formato(item->origem, item->imdb, item->tmdb, item->tipo, b, 1);
+        if (m && strcmp(m, b)) return m;
+        m = artehero_url_larga(item, &k, 0);
+        if (m && !strcmp(m, b)) { k++; m = artehero_url_larga(item, &k, 0); }
         if (m) return m; } }
     return posterprov_card_formato(item->origem, item->imdb, item->tmdb, item->tipo,
                                    b ? b : (item->poster[0] ? item->poster : NULL), 1);
@@ -3317,7 +3320,8 @@ static void homeAtualizarReferenciasArte(void) {
       int idx = fileiraItemIndice(&fileiras[r], i);
       const CatItem *it = idx >= 0 ? cat_item(idx) : NULL;
       if (!it) continue;
-      homeMarcarURL(posterprov_card_addon(it->origem, it->imdb, it->tmdb, it->tipo, it->poster), largura);
+      { const char *p = posterprov_card_addon(it->origem, it->imdb, it->tmdb, it->tipo, it->poster);
+        homeMarcarURL(p && p[0] ? artehero_url_poster(p, gpun_altura()) : p, largura); }
       homeMarcarURL(it->logo, largura * 0.65f);
       homeMarcarURL(it->backdrop, largura);
     }

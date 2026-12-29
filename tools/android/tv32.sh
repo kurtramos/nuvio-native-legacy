@@ -23,7 +23,7 @@ rm -f "$out.idsig"
 cert() { "${bt}apksigner" verify --print-certs "$1" | awk -F': ' '/certificate SHA-256 digest/ && !v {v=$NF} END{print v}'; }
 [ -n "$(cert "$out")" ] && [ "$(cert "$in")" = "$(cert "$out")" ] || { echo "tv32: not the same key" >&2; exit 1; }
 n32=$(unzip -l "$out" | grep -c ' lib/armeabi-v7a/' || true); n64=$(unzip -l "$out" | grep -c ' lib/arm64-v8a/' || true)
-"${bt}aapt2" dump xmltree --file AndroidManifest.xml "$out" | grep -q 'largeHeap(0x0101035a)=false' || { echo "tv32: largeHeap still on" >&2; exit 1; }
+"${bt}aapt2" dump xmltree --file AndroidManifest.xml "$out" | grep -c 'largeHeap(0x0101035a)=false' >/dev/null || { echo "tv32: largeHeap still on" >&2; exit 1; }
 all=$(unzip -l "$in" | grep -c ' lib/armeabi-v7a/' || true)
 [ "$n32" -gt 0 ] && [ "$n32" = "$all" ] && [ "$n64" = 0 ] || { echo "tv32: libraries 32-bit=$n32 of $all, 64-bit=$n64" >&2; exit 1; }
 echo "tv32: $(basename "$out") $(( $(stat -c %s "$out") / 1048576 )) MB (the full one: $(( $(stat -c %s "$in") / 1048576 )) MB), $n32 libraries"

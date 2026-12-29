@@ -17,6 +17,8 @@ const char *dados_dir(void) { return nvt("/nuvio-trailerapple-teste"); }
 int qualidade = 0;
 void extras_trailer_audio_idioma(char *dst, unsigned cap) { snprintf(dst, cap, "en-US"); }
 int ajustes_trailer_qualidade(void) { return qualidade; }
+int dec4k = -1;
+void stream_decoder4k(int out[4]) { out[0] = dec4k; out[1] = out[2] = out[3] = -1; }
 
 // --- TRANSPORTE DUBLE ------------------------------------------------------
 // As respostas sao no formato medido da UTS (shelves/items/type/title/
@@ -131,6 +133,27 @@ int main(void) {
       if (w != quer[k]) { printf("FALHOU: limit %d gave %dpx\n", q[k], w); return 1; }
       printf("ok  limit %d -> %dpx\n", q[k], w);
     } }
+  // Where 4K cannot play, 1080p; and a 4K copy that failed is not tried a second time.
+  { int k, quer[3] = { 3840, 1920, 1920 };
+#ifndef NV_ANDROID
+    quer[1] = 3840;
+#endif
+    for (k = 0; k < 3; k++) {
+      FILE *f; char l[2048]; int w = 0;
+      qualidade = 480; (void)trailerapple_url("tt26581740");
+      qualidade = 2160; dec4k = k != 1;
+      if (k == 2) {
+        (void)trailerapple_url("tt26581740");
+        if (!trailerapple_desce("tt26581740")) { printf("FALHOU: the 4K trailer did not step down\n"); return 1; }
+      }
+      u = trailerapple_url("tt26581740");
+      f = u ? fopen(u + 7, "r") : NULL;
+      while (f && fgets(l, sizeof l, f)) { char *r = strstr(l, "RESOLUTION="); if (r) w = atoi(r + 11); }
+      if (f) fclose(f);
+      if (w != quer[k]) { printf("FALHOU: 4K case %d gave %dpx\n", k, w); return 1; }
+    }
+    if (trailerapple_desce("tt26581740") || trailerapple_desce(NULL)) { printf("FALHOU: stepped down twice\n"); return 1; }
+    printf("ok  4K only where it plays\n"); }
   qualidade = 0;
   printf("ok  Weapons 2025 -> %.80s\n", u);
   // Titulo com acento e '&': normalizacao. "Tom & Jerry" (2021).

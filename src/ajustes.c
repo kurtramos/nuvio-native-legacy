@@ -6405,6 +6405,7 @@ Uint32 ajustes_trailer_hero_espera_ms(void) {
 float ajustes_trailer_zoom(void)      { static const float z[] = { 1.34f, 1.15f, 1.55f, 1.0f }; int v = valor[AJ_TRAILER_ASPECTO]; return (v >= 0 && v < 4) ? z[v] : 1.34f; }
 // Teto de definicao do trailer: 0 = a maior que houver.
 // Android de pouca RAM fica em 720p na Maxima: o decodificador do box Onn engasga.
+extern __attribute__((weak)) int trailerapple_4k(void);   // trailerapple.h; the tests do not link it
 // A TV with little memory whose trailers were measured in 1080p: as smooth as in 720p (TCL, 4K panel, 29/12/2026).
 static int tvCom1080(void) {
   const char *t = getenv("NUVIO_TV_INFO"), *v = getenv("NUVIO_VIDEO_SIZE");
@@ -12352,6 +12353,10 @@ static const char *ajudaOpcaoTv(int op) {
       return "Alguns segundos depois de abrir um título, o trailer toca no lugar da arte de fundo; o som segue Som do trailer. Rolar a página ou sair dela volta para a arte.";
 #endif
     case AJ_TRAILER_QUAL:
+#ifdef NV_ANDROID
+      if (valor[AJ_TRAILER_QUAL] == 4 && trailerapple_4k && !trailerapple_4k())
+        return "Este aparelho não toca trailers em 4K. Toca o melhor que houver, até 1080p.";
+#endif
       if (valor[AJ_TRAILER_QUAL] == 4) return "Toca o trailer em 4K quando o título tem um. Sem ele, toca o melhor que houver, até 1080p.";
       return "Definição do vídeo do trailer. Máxima usa a maior que existir para o título; as outras são um teto, para conexões mais lentas.";
     case AJ_TRAILER_AUDIO: return "Idioma do áudio do trailer. Automático segue o idioma da interface; Original usa o idioma do título; ou escolha um idioma. Sem trailer nele, cai no inglês.";

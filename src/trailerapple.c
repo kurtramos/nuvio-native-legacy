@@ -17,6 +17,9 @@
 #include "dados.h"
 #include "ajustes.h"
 #include "extras.h"
+#ifdef NV_ANDROID
+#include "streams.h"
+#endif
 #include <SDL2/SDL.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -33,6 +36,7 @@ typedef struct {
   char audio[16];     // actual audio verified in the HLS master
   char url[1024];       // master da Apple (ABR completo)
   char toca[600];       // LG: file:// do master reduzido a UMA variante; Samsung: URL da playlist de midia dela (varianteMidia); ou vazio
+  int  sem4k;           // its 4K copy failed on this device
   int  tocaQual;        // teto de qualidade com que `toca` foi montado
   long expira;
   int  emVoo, respondeu;
@@ -778,6 +782,31 @@ void trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, 
   else { free(p); trancar(); e->emVoo = 0; destrancar(); }
 }
 
+// 4K only where it can play. A 32-bit app with the large Java heap runs out of addresses in it (4 crashes in 23
+// openings on the TCL, 29/12/2026); the small copy for those TVs has no large heap and plays it.
+static int toca4k(void) {
+#ifdef NV_ANDROID
+  int d[4] = { -1, -1, -1, -1 };
+  const char *g = getenv("NUVIO_LARGE_HEAP");
+  stream_decoder4k(d);
+  return d[0] != 0 && !(sizeof(void *) == 4 && g && *g == '1');
+#else
+  return 1;
+#endif
+}
+int trailerapple_4k(void) { return toca4k(); }
+int trailerapple_desce(const char *imdb) {
+  Entrada *e;
+  int r = 0;
+  char chave[48], idioma[16];
+  if (!imdb || !imdb[0]) return 0;
+  chaveIdioma(imdb, chave, sizeof chave, idioma, sizeof idioma);
+  trancar();
+  e = achar(chave);
+  if (e && e->toca[0] && e->tocaQual > 1080 && !e->sem4k) { e->sem4k = 1; r = 1; }
+  destrancar();
+  return r;
+}
 const char *trailerapple_url(const char *imdb) {
   Entrada *e;
   const char *r = NULL;
@@ -791,6 +820,7 @@ const char *trailerapple_url(const char *imdb) {
     r = e->toca[0] ? e->toca : NULL;
 #else
     int teto = ajustes_trailer_qualidade();
+    if (teto > 1080 && (e->sem4k || !toca4k())) teto = 1080;
     if (e->tocaQual != teto) {
       e->tocaQual = teto;
       if (!montarReduzido(chave, teto, e->audio, e->toca, sizeof e->toca)) e->toca[0] = 0;

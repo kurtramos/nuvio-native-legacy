@@ -18,6 +18,8 @@ uint64_t addonguia_identidade(void);
 void addonguia_progresso(const char *servico, int pct);
 void addonguia_lista(int foco);
 void addonguia_falha(void);
+// Why the last source did not open (FS_CAUSA_* and the HTTP number, fontesonda.h): said under "Ver detalhes".
+void addonguia_motivo(int causa, int http);
 #ifdef NV_SHOT_HOOKS
 void addonguia_shot(int tela);
 int addonguia_shot_tela(void);

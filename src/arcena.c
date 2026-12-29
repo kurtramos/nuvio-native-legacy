@@ -65,6 +65,7 @@ typedef struct {
   unsigned char casa[3], fora[3];
   int estado;                           // 0 waiting, 1 painting, 2 painted, 3 on the GPU, 4 failed
   unsigned tex, ger, usadoEm, desde;
+  int troca;                            // another picture of the same place was shown meanwhile: no entrance
   unsigned char *px; int w, h;
 } ArcItem;
 static ArcItem it[ARC_N];
@@ -169,8 +170,15 @@ unsigned arcena_obter(int lugar, int emPe, float asp, float largPx, const float 
     if (a->estado == 3) {
       if (!a->desde) a->desde = agora ? agora : 1;
       tex = a->tex;
-      if (alfa) *alfa = semEntrada ? 1.0f : fminf(1.0f, (float)(agora - a->desde) / 420.0f);
+      if (alfa) *alfa = semEntrada || a->troca ? 1.0f : fminf(1.0f, (float)(agora - a->desde) / 420.0f);
     }
+  }
+  if (!tex) {   // being painted: the same place in the colours of the game before, better than an empty page
+    ArcItem *o = NULL;
+    for (int i = 0; i < ARC_N; i++)
+      if (it[i].uso && it[i].estado == 3 && it[i].ger == gfx_ctx_geracao() && it[i].lugar == q.lugar && it[i].emPe == q.emPe &&
+          it[i].linhas == q.linhas && (!o || (int)(it[i].usadoEm - o->usadoEm) > 0)) o = &it[i];
+    if (o) { o->usadoEm = agora; tex = o->tex; if (alfa) *alfa = 1.0f; if (a) a->troca = 1; }
   }
   SDL_UnlockMutex(trava);
   return tex;

@@ -97,7 +97,7 @@ internal class AudioSpotSampler(
                     }
                     onSpot(sampled.incrementAndGet(), bytes.get())
                 }
-            } catch (error: Exception) {
+            } catch (error: Throwable) {   // out of memory too: the sync gives up, the film goes on
                 failure.compareAndSet(null, error.message ?: error.javaClass.simpleName)
             } finally {
                 runCatching { extractor.release() }

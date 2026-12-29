@@ -185,6 +185,24 @@ class ParaleloDataSourceTest {
         assertEquals(3, aberturas.get())
     }
 
+    @Test fun tooManyRequestsWaitsLongerInsteadOfGivingUp() {
+        val aberturas = AtomicInteger()
+        val esperas = ArrayList<Long>()
+        val fonte = ParaleloDataSource(null, emptyMap(),
+            novaConexao = { url ->
+                val n = aberturas.incrementAndGet()
+                if (n < 4) object : ConexaoFalsa(url) { override fun getResponseCode(): Int = 429 } else ConexaoFalsa(url)
+            },
+            dormir = { esperas += it })
+        val c = fonte.conectarComRetry(URL("https://example.invalid/video.mkv"), 0, 1023)
+        fonte.close()
+        assertEquals(HttpURLConnection.HTTP_OK, c.responseCode)
+        assertEquals(listOf(1500L, 3000L, 6000L), esperas)
+        assertEquals(4000L, ParaleloDataSource.espera429(0, "4"))
+        assertEquals(10000L, ParaleloDataSource.espera429(0, "3600"))
+        assertEquals(1500L, ParaleloDataSource.espera429(0, "Wed, 21 Oct 2026 07:28:00 GMT"))
+    }
+
     @Test fun http404NaoRepete() {
         val aberturas = AtomicInteger()
         val fonte = ParaleloDataSource(null, emptyMap(),

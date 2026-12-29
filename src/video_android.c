@@ -1728,10 +1728,12 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeDecoder4k(JN
   fflush(stdout);
 }
 
+static atomic_int erroHttp;
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeErroTexto(JNIEnv *env, jclass cls, jstring texto) {
   char t[512];
   (void)cls;
   deJString(env, texto, t, sizeof t);
+  { const char *h = strstr(t, " http="); atomic_store(&erroHttp, h ? atoi(h + 6) : 0); }   // for the nativeErro that follows
   printf("[video] android erro: %s\n", t);
   fflush(stdout);
 }
@@ -1851,9 +1853,11 @@ enum { EV_PRONTO = 1, EV_TOCANDO = 2, EV_PAUSADO = 3, EV_FIM = 4, EV_ERRO = 5,
 
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeErro(JNIEnv *env, jclass cls, jint geracao, jint cod, jint tipo) {
   char t[64];
+  int http = atomic_exchange(&erroHttp, 0);
   (void)env; (void)cls;
   if (geracao <= 0) return;
-  snprintf(t, sizeof t, "%d player error:%d", (int)cod, (int)tipo);
+  if (http >= 400 && http <= 599) snprintf(t, sizeof t, "%d player error:%d http %d", (int)cod, (int)tipo, http);
+  else snprintf(t, sizeof t, "%d player error:%d", (int)cod, (int)tipo);
   if (!erroPublicarSeAtual((unsigned)geracao, (int)cod, erroTipo(tipo), t)) {
     printf("[video] android: erro obsoleto descartado gen=%d cod=%d (%d)\n",
            (int)geracao, (int)cod, (int)tipo);

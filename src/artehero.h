@@ -116,7 +116,7 @@ const char *artehero_url_poster(const char *u, int linhas);
 // A REAL WIDE PICTURE OF THE TITLE, for who fills the screen or a wide card and must not stretch a poster: the
 // one chosen by hand, the add-on's own, then Metahub and TMDB by the id. Starts at candidate `*k` and leaves there
 // the one it returned: when that picture turns out small or upright, ask again with *k + 1. NULL = no more.
-const char *artehero_url_larga(const CatItem *item, int *k);
+const char *artehero_url_larga(const CatItem *item, int *k, int grande);   // grande: the whole screen; 0 = a card
 
 // O STILL DO EPISÓDIO EM ANDAMENTO, em tamanho de tela cheia, ou NULL.
 //

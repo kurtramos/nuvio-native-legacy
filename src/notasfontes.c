@@ -56,6 +56,15 @@ int nf_prioridade_ord(int f, int letterFirst) {
   return f == EX_LETTERBOXD ? -1 : nf_prioridade(f);
 }
 
+int nf_primeira(const int *ordem, const int *cru, const unsigned char *pode) {
+  int i;
+  for (i = 0; i < EX_NFONTES; i++) {
+    int f = ordem[i];
+    if (f >= 0 && f < EX_NFONTES && pode[f] && cru[f] > 0) return f;
+  }
+  return -1;
+}
+
 // Decimos da nota crua. O IMDb e 0..10, mas o MDBList as vezes manda 0..100
 // (80 = 8,0): sem isto vira "80%" / "80.0".
 int nf_cru(int f, double v) {

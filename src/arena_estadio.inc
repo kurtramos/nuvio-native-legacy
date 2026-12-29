@@ -246,6 +246,9 @@ static void esFundo(Uint32 agora, float topoY) {
           }
         }
     }
+    // Scrolled: the place steps back, so what is read now (highlights, next games) does not lie over the crowd.
+    if (ES.largo && ES.rol > 1.0f && ES.q.h > 1.0f)
+      gfx_cor((GfxRect){ 0, 0, acW, acH }, 0.0f, 0.012f, 0.016f, 0.036f, 0.82f * fminf(1.0f, ES.rol / (ES.q.h * 0.6f)));
   }
   gfx_escala_sair(fora);
 }
@@ -658,6 +661,19 @@ static float esHeroPe(GfxRect r, GfxRect clip, Uint32 agora, int d) {
   return y - AP(14.0f) - r.y;
 }
 
+// WHAT GOES UP UNDER THE HEADER MELTS. The board stands on a picture that goes on behind the header, so
+// a score cut in half by a straight line looked broken on the way down to the highlights. How much of a
+// piece that starts at `y` (already scrolled) and is `h` tall is still there.
+static float esResta(float y, float h) {
+  float passou = ES.topo - y, antes = ES.topo - (y + ES.rol);   // some places start a little under the header by design
+  if (antes > 0.0f) passou -= antes;
+  if (passou <= 0.0f || h <= 0.0f) return 1.0f;
+  passou /= h * 0.5f;
+  return passou >= 1.0f ? 0.0f : 1.0f - passou * passou * (3.0f - 2.0f * passou);
+}
+#define ES_MELT(Y_, H_, O_QUE) do { float r_ = ES.largo ? esResta(Y_, H_) : 1.0f, o_ = gfx_opacidade_grupo; \
+  if (r_ > 0.01f) { gfx_opacidade_grupo = o_ * r_; O_QUE; gfx_opacidade_grupo = o_; } } while (0)
+
 static void esMinha(Uint32 agora) {
   float fora = gfx_escala(), w, y;
   const ArJogo *j = ES.tem ? &arJogos[arHeroIdx] : NULL;
@@ -673,21 +689,27 @@ static void esMinha(Uint32 agora) {
     else txt_bloco_corta_cru(TXT_CB_22B, msg, 244, 247, 251, ES.q.x + AP(16.0f), ES.q.y + ES.q.h * 0.5f - AP(28.0f), ES.q.w - AP(32.0f), AP(20.0f), 1.0f, 4);
     arHeroNBot = acNBot = 0;
   } else if (!ES.largo) { if (esCapa()) cpFrente(j, clip, agora); else esPlacar(j, ES.q, clip, agora); esHeroPe((GfxRect){ acX0, ES.q.y, w, 0 }, clip, agora, 1); }
-  else if (esCapa()) { cpFrente(j, clip, agora); esBotoes(j, cpUmaLinha ? -1.0f : acX0 + w * 0.5f, ES.yBot, cpUmaLinha ? w * 0.52f : w, ES.bh, clip); }
-  else if (ES.ag) esAntes(j, clip);
+  else if (esCapa()) {
+    ES_MELT(ES.q.y, ES.q.h, cpFrente(j, clip, agora));
+    ES_MELT(ES.yBot, ES.bh, esBotoes(j, cpUmaLinha ? -1.0f : acX0 + w * 0.5f, ES.yBot, cpUmaLinha ? w * 0.52f : w, ES.bh, clip));
+  }
+  else if (ES.ag) ES_MELT(ES.topo - ES.rol, ES.yFila + ES.rol - ES.topo, esAntes(j, clip));
   else {
     float lw = fminf(AP(225.0f), w * 0.20f), cw = fminf(AP(480.0f), w - 2.0f * lw - AP(36.0f)), xh = esExtraH(j);
-    esPlacar(j, ES.q, clip, agora);
-    esLegenda(j, acX0 + w * 0.5f, ES.yLeg, w * 0.66f, agora);
+    ES_MELT(ES.q.y, ES.q.h, esPlacar(j, ES.q, clip, agora));
+    ES_MELT(ES.yLeg, ES.legH, esLegenda(j, acX0 + w * 0.5f, ES.yLeg, w * 0.66f, agora));
     if (!ES.meioAbaixo) {
+      float resta = esResta(ES.yMeio, AP(74.0f)), og = gfx_opacidade_grupo;
+      gfx_opacidade_grupo = og * resta;
       esLideres(j, (GfxRect){ acX0, ES.yMeio, lw, AP(74.0f) }, (GfxRect){ acXf - lw, ES.yMeio, lw, AP(74.0f) }, 1);
       if (xh > 0.0f) esExtra(j, (GfxRect){ acX0 + (w - cw) * 0.5f, ES.yMeio, cw, xh });
       else if (ES.esc) { TxtLinha t = acTxt(TXT_G20M, i18n("Placares escondidos. As parciais e o último lance também."), 1, w * 0.6f); esVidro((GfxRect){ acX0 + (w - t.w) * 0.5f - AP(14.0f), ES.yMeio, t.w + AP(28.0f), AP(34.0f) }, AP(17.0f), 0.72f); txt_desenhar(t, acX0 + (w - t.w) * 0.5f, ES.yMeio + (AP(34.0f) - t.h) * 0.5f); }
+      gfx_opacidade_grupo = og;
     } else if (acBaixo) {   // a phone held sideways: the leaders on the two sides of the board
       float lb = fminf(AP(190.0f), ES.q.x - acX0 - AP(12.0f)), ly = ES.q.y + ES.q.h - AP(56.0f);
       if (lb > AP(110.0f)) esLideres(j, (GfxRect){ acX0, ly, lb, AP(52.0f) }, (GfxRect){ acXf - lb, ly, lb, AP(52.0f) }, 1);
     }
-    esBotoes(j, acX0 + w * 0.5f, ES.yBot, w, ES.bh, clip);
+    ES_MELT(ES.yBot, ES.bh, esBotoes(j, acX0 + w * 0.5f, ES.yBot, w, ES.bh, clip));
   }
   // The row of games.
   if (ES.largo && esCapa()) {
@@ -700,9 +722,12 @@ static void esMinha(Uint32 agora) {
     int n = ES.nFila, cols = n < 4 ? 4 : n;
     float vao = AP(13.0f), cw = (w - vao * (float)(cols - 1)) / (float)cols;
     if (cw < AP(150.0f)) { cols = (int)((w + vao) / (AP(150.0f) + vao)); if (cols < 1) cols = 1; if (n > cols) n = cols; cw = (w - vao * (float)(cols - 1)) / (float)cols; }
+    float filaOg = gfx_opacidade_grupo;
     acVivoVis = ES.tipo == 3 ? 0 : n;
+    gfx_opacidade_grupo = filaOg * esResta(ES.yFila, ES.cartH);
     if (ES.tipo == 2 || (ES.tipo == 3 && n)) { TxtLinha t = acTxt(TXT_G20B, esFilaTitulo(), 1, w); if (ES.tipo == 2) txt_desenhar(t, acX0 + AP(4.0f), ES.yFila - AP(12.0f) - t.h * 0.5f); }
     for (int i = 0; i < n; i++) esCartao((GfxRect){ acX0 + (cw + vao) * (float)i, ES.yFila, cw, ES.cartH }, i, clip);
+    gfx_opacidade_grupo = filaOg;
     if (!n) { TxtLinha t = acTxt(TXT_CB_22M, i18n("Sem placares ao vivo agora"), 1, w); txt_desenhar(t, acX0 + (w - t.w) * 0.5f, ES.yFila + ES.cartH * 0.5f - t.h * 0.5f); }
     y = ES.dobra + AP(24.0f);
     if (j && ES.meioAbaixo && esExtraH(j) > 0.0f) { esExtra(j, (GfxRect){ acX0, y, w, 0 }); y += AP(84.0f + 14.0f); }

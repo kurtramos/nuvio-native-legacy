@@ -35,6 +35,9 @@ import java.util.concurrent.Future
 // Senao, devolve o fluxo da conexao unica, como o DefaultHttpDataSource.
 internal class FalhaDownloadParalelo(causa: IOException) : IOException(causa)
 
+/** The server answered a piece with another HTTP number: the error card says which. */
+internal class RecusaHttp(val codigo: Int, texto: String) : IOException(texto)
+
 // SERVIDOR QUE IGNORA RANGE (05/11/2026, PenguPlay "Arctic": todo link no
 // video-downloads.googleusercontent.com responde 200 com o arquivo inteiro a
 // qualquer Range). O MKV tem o indice (Cues) no fim; o Media3 pedia a posicao
@@ -148,7 +151,15 @@ class ParaleloDataSource(
         internal fun ehAudio(tipo: String?, caminho: String?): Boolean =
             tipo?.trim()?.startsWith("audio/", true) == true ||
                 (caminho ?: "").substringAfterLast('.', "").lowercase() in EXT_AUDIO
-        private const val ADIANTE = 3         // pedacos em voo por conexao
+        // Pieces in flight per connection: 48 MB in all, too much for the heap of a small box or of the 32-bit copy.
+        private val ADIANTE = if (Runtime.getRuntime().maxMemory() < (160L shl 20)) 1 else 3
+        // "Too many requests" (429): the shared storage of the add-ons limits by the minute, and three tries in one
+        // second only made it worse (Globe box, 29/12/2026). Wait what it asks for, or longer each time.
+        private const val TENTATIVAS_429 = 5
+        private val ESPERA_429_MS = longArrayOf(1500L, 3000L, 6000L, 10000L)
+        internal fun espera429(indice: Int, retryAfter: String?): Long =
+            retryAfter?.trim()?.toLongOrNull()?.takeIf { it > 0 }?.let { minOf(it, 10L) * 1000L }
+                ?: ESPERA_429_MS[indice.coerceIn(0, ESPERA_429_MS.lastIndex)]
         private const val TENTATIVAS = 3
         private val ESPERA_TENTATIVA_MS = longArrayOf(250L, 750L)
         // 502/503/504 do resolvedor do addon costuma passar: no PenguPlay
@@ -357,9 +368,17 @@ class ParaleloDataSource(
     // fio do player) e curto o bastante para nao esconder uma rota morta.
     internal fun conectarComRetry(u: URL, ini: Long, ultimo: Long, atrasoPrimeiraMs: Long = -1L): HttpURLConnection {
         var erro: IOException? = null
+        var cheias = 0
         repeat(TENTATIVAS) { tentativa ->
             try {
-                val c = conectar(u, ini, ultimo)
+                var c = conectar(u, ini, ultimo)
+                while (c.responseCode == 429 && cheias < TENTATIVAS_429 - 1) {
+                    val ms = espera429(cheias++, c.getHeaderField("Retry-After"))
+                    Log.w(TAG, "HTTP 429 em ${u.host}; esperando $ms ms")
+                    desconectar(c)
+                    esperarTentativa(0, ms)
+                    c = conectar(u, ini, ultimo)
+                }
                 val code = c.responseCode
                 if (code !in HTTP_TRANSITORIO || tentativa + 1 >= TENTATIVAS) return c
                 // 5xx do resolvedor: devolve a conexao e tenta de novo; na
@@ -622,7 +641,10 @@ class ParaleloDataSource(
     // anterior caiu: os anteriores podem ja ter sido entregues ao player.
     private fun baixar(u: URL, ini: Long, ult: Long, p: PedacoVivo) {
         var ultimoErro: IOException? = null
-        repeat(TENTATIVAS) {
+        var feitas = 0
+        var cheias = 0
+        while (true) {
+            var espera = -1L
             conferirCancelamento()
             // Uma conexao paralela ativa, do connect ao ultimo byte. As outras
             // somam no mesmo segundo do medidor; nada e contado duas vezes.
@@ -632,7 +654,8 @@ class ParaleloDataSource(
             try {
                 val de = ini + p.prontos
                 c = conectar(u, de, ult)
-                if (c.responseCode != 206) throw IOException("HTTP ${c.responseCode} no pedaco $de-$ult")
+                if (c.responseCode == 429) espera = espera429(cheias, c.getHeaderField("Retry-After"))
+                if (c.responseCode != 206) throw RecusaHttp(c.responseCode, "HTTP ${c.responseCode} no pedaco $de-$ult")
                 // Conferido ANTES de entregar qualquer byte.
                 val declarado = c.contentLengthLong
                 if (declarado >= 0 && declarado != ult - de + 1) throw IOException("pedaco de outro tamanho: $declarado de ${ult - de + 1}")
@@ -646,7 +669,13 @@ class ParaleloDataSource(
                 Estat.conexoes.decrementAndGet()
                 medidor?.fim(token)
             }
-            if (it + 1 < TENTATIVAS) esperarTentativa(it)
+            if (espera > 0) {
+                if (++cheias >= TENTATIVAS_429) break
+                esperarTentativa(0, espera)
+            } else {
+                if (++feitas >= TENTATIVAS) break
+                esperarTentativa(feitas - 1)
+            }
         }
         throw FalhaDownloadParalelo(ultimoErro ?: IOException("pedaco $ini-$ult falhou"))
     }

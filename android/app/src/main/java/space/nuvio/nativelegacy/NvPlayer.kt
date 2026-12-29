@@ -2049,10 +2049,10 @@ object NvPlayer {
         // (TCL rebuffered every 12-30 s). Aim at 30 s of it, never past heap/5
         // and 80 MB on low RAM (the 575 MB PSS kill), heap/3 and 192 MB otherwise.
         val porBitrate = kbps.toLong() * 1000 / 8 * 30
-        val tetoAlto = if (poucaRam) TetoBuffer.alto(heap) else minOf(heap / 3, 192L shl 20)
+        val tetoAlto = if (poucaRam) TetoBuffer.alto(heap, totalMem) else minOf(heap / 3, 192L shl 20)
         val autoBytes = porBitrate.coerceAtMost(tetoAlto).coerceAtLeast(tetoBuffer.toLong()).toInt()
         val (minMs, maxMs, bytes) = if (preset > 0)
-            Triple(50_000, 150_000, minOf(preset.toLong() shl 20, if (poucaRam) TetoBuffer.pedido(heap) else heap / 3).toInt())
+            Triple(50_000, 150_000, minOf(preset.toLong() shl 20, if (poucaRam) TetoBuffer.pedido(heap, totalMem) else heap / 3).toInt())
         else Triple(50_000, 50_000, autoBytes)
         val r = RecursosPlayer(CargaPlayer(minMs, maxMs, bytes, preparando), maxMs,
             if (preparando) idiomaAudio else "", nativeStereoDownmix())
@@ -3532,7 +3532,12 @@ object NvPlayer {
             // Fatal errors can wrap the same sink/codec exception; never log raw messages.
             val causa = generateSequence(error.cause) { it.cause }.take(3)
                 .joinToString(" <- ") { camposErroCausa(it) }
-            val diagnostico = "${error.errorCodeName} (${error.errorCode}) renderer=$renderer erro=${camposErroCausa(error)} causa=$causa"
+            // The parallel download wraps the server's answer: its number is only in our own exception.
+            val http = status ?: generateSequence(error.cause) { it.cause }.take(16)
+                .filterIsInstance<RecusaHttp>().firstOrNull()?.codigo ?: 0
+            val lugar = generateSequence(error.cause) { it.cause }.take(16).lastOrNull()?.stackTrace?.firstOrNull()
+                ?.let { " em=${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } ?: ""
+            val diagnostico = "${error.errorCodeName} (${error.errorCode})${if (http > 0) " http=$http" else ""}$lugar renderer=$renderer erro=${camposErroCausa(error)} causa=$causa"
             Log.w(TAG, "[player] onPlayerError loadMs=${SystemClock.elapsedRealtime() - abriuEm} $diagnostico")
             // Link de playlist HLS sem .m3u8 (Nuvio Live Sports: /api/manifest?...,
             // #646): o Media3 so sabe o tipo pela extensao, abre como arquivo e

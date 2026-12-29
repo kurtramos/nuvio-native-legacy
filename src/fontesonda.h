@@ -24,6 +24,8 @@ int fontesonda_causa(const char *erroTexto, int *http);
 int fontesonda_host_debrid(const char *url);
 // One safe failure line: classified reason, HTTP status and host only.
 void fontesonda_recusa(const char *url, const char *erroTexto, int sincrona);
+// The reason of the last failure logged above, for the card that opens when no source is left. Reading it clears it.
+int fontesonda_ultima(int *http);
 
 // Monta "[fonte] sonda apos recusa: status=<n> redirecionamentos=<n>
 // host_final=<host> tipo=<mime> tempo=<ms> <veredito>". `url` e a URL final

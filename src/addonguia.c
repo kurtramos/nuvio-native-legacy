@@ -1,4 +1,5 @@
 #include "addonguia.h"
+#include "fontesonda.h"
 #include "addons.h"
 #include "addonsui.h"
 #include "ajustes.h"
@@ -388,6 +389,22 @@ void addonguia_falha(void) {
   if(s && s->url[0] && !h && !hdr)semResposta=0;
   addonguia_abrir(addonguia_razao(h,semResposta,p,0,hdr,vazio&&consultados>0),i,NULL);
 }
+static int motCausa,motHttp;
+void addonguia_motivo(int causa,int http) {motCausa=causa;motHttp=http;}
+static const char *motivo(char *s,size_t n) {
+  if(tela<0||tela>=AG_NOVO_TORRENT)return NULL;
+  if(motCausa==FS_CAUSA_HTTP&&motHttp==429)return i18n("O site da fonte recebeu pedidos demais agora (HTTP 429). Escolha uma fonte de outro site.");
+  if(motCausa==FS_CAUSA_HTTP&&motHttp>0){snprintf(s,n,i18n("O servidor da fonte recusou o link (HTTP %d)."),motHttp);return s;}
+  if(motCausa==FS_CAUSA_HTTP)return i18n("O servidor da fonte recusou o link.");
+  if(motCausa==FS_CAUSA_REDE)return i18n("O vídeo chegou incompleto ou parou antes de começar. Escolha uma fonte de outro site.");
+  if(motCausa==FS_CAUSA_FORMATO)return i18n("A TV não conseguiu tocar o formato desta fonte.");
+  return NULL;
+}
+// What the open details add to the sheet: without it the panel fell outside the card and was cut off.
+static float detalheAltura(void) {
+  char s[200];
+  return !detalhes?0:motivo(s,sizeof s)?144:112;
+}
 static void detalhe(float x,float y,float w) {
   icone("aj_info",x,y+4,19,0.6f);
   TxtLinha l=t21_texto_linha(TXT_ILHA_SUB,i18n("Ver detalhes"),243,242,239,255,w);
@@ -396,7 +413,9 @@ static void detalhe(float x,float y,float w) {
   icone(detalhes?"aj_chevron-up":"aj_chevron-down",x+36+l.w,y+4,18,0.6f);
   alvo((GfxRect){x-8,y-10,l.w+78,T21_CTRL_H},20);
   if(detalhes) {
-    painel((GfxRect){x,y+38,w,92},20);
+    char m[200];const char *por=motivo(m,sizeof m);
+    painel((GfxRect){x,y+38,w,por?124:92},20);
+    if(por){texto(TXT_ILHA_SUB,por,x+18,y+52,w-36,1);y+=32;}
     texto(TXT_ILHA_SUB,i18n("A escolha do Nuvio não muda a configuração do addon."),x+18,y+52,w-36,0.7f);
     char s[180];int h,v,d,t;addonmodo_fatos(identidade,&h,&v,&d,&t);
     snprintf(s,sizeof s,i18n("HTTP %d · %d links diretos · %d torrents"),h,d,t);
@@ -620,30 +639,31 @@ static void corpoDesenhar(void) {
     detalhe(432,836,1076);return;
   }
   if(tela==AG_INICIANDO) {
-    painel((GfxRect){380,130,1180,850},32);
-    texto(TXT_ILHA_TEXTO,titulo,432,174,1076,0.64f);
+    float sobe=detalhes?66:0;   // with the details open the sheet grows and moves up
+    painel((GfxRect){380,130-sobe,1180,850+detalheAltura()},32);
+    texto(TXT_ILHA_TEXTO,titulo,432,174-sobe,1076,0.64f);
     TxtLinha cab=t21_texto_linha(TXT_ILHA_TITULO,i18n("Conectando a outras pessoas…"),243,242,239,255,1076);
-    t21_texto_desenhar(cab,960-cab.w/2,310,1);
-    bloco(i18n("A TV recebe os primeiros pedaços para começar. O restante chega enquanto você assiste."),548,372,824,0.64f,2);
+    t21_texto_desenhar(cab,960-cab.w/2,310-sobe,1);
+    bloco(i18n("A TV recebe os primeiros pedaços para começar. O restante chega enquanto você assiste."),548,372-sobe,824,0.64f,2);
     const char *nodes[]={"aj_users","aj_tv-minimal-play","aj_circle-play"};
     for(int a=0;a<3;a++) {
-      float nx=704+a*180;gfx_cor((GfxRect){nx,210,74,74},24/74.0f,1,1,1,0.06f);
-      icone(nodes[a],nx+21,231,32,0.8f);
-      if(a<2){float ar,ag,ab;ajustes_acento(&ar,&ag,&ab);gfx_cor((GfxRect){nx+88,246,78,2},0,ar,ag,ab,0.7f);}
+      float nx=704+a*180;gfx_cor((GfxRect){nx,210-sobe,74,74},24/74.0f,1,1,1,0.06f);
+      icone(nodes[a],nx+21,231-sobe,32,0.8f);
+      if(a<2){float ar,ag,ab;ajustes_acento(&ar,&ag,&ab);gfx_cor((GfxRect){nx+88,246-sobe,78,2},0,ar,ag,ab,0.7f);}
     }
     P2pmEstado e;p2pmotor_estado(&e);
 #ifdef NV_SHOT_HOOKS
     if(shot){e.pares=8;e.buffer_pct=68;}
 #endif
     char s[120];snprintf(s,sizeof s,i18n("%u pessoas conectadas"),e.pares);
-    texto(TXT_ILHA_TEXTO,s,740,458,600,0.64f);
-    texto(TXT_ILHA_TEXTO,i18n("Preparando o início do vídeo"),502,540,850,0.8f);
-    if(e.buffer_pct>=0){snprintf(s,sizeof s,"%d%%",e.buffer_pct);texto(TXT_ILHA_TEXTO,s,1340,540,120,0.8f);}
-    gfx_cor((GfxRect){502,578,936,7},0.5f,1,1,1,0.09f);
-    if(e.buffer_pct>=0){float ar,ag,ab;ajustes_acento(&ar,&ag,&ab);gfx_cor((GfxRect){502,578,936*e.buffer_pct/100.0f,7},0.5f,ar,ag,ab,1);}
-    texto(TXT_ILHA_SUB,i18n("Não precisa esperar o filme inteiro para começar."),692,605,746,0.46f);
-    botao(i18n("Voltar às fontes"),NULL,850,646,0);
-    rotas(432,730,1076);detalhe(432,920,1076);return;
+    texto(TXT_ILHA_TEXTO,s,740,458-sobe,600,0.64f);
+    texto(TXT_ILHA_TEXTO,i18n("Preparando o início do vídeo"),502,540-sobe,850,0.8f);
+    if(e.buffer_pct>=0){snprintf(s,sizeof s,"%d%%",e.buffer_pct);texto(TXT_ILHA_TEXTO,s,1340,540-sobe,120,0.8f);}
+    gfx_cor((GfxRect){502,578-sobe,936,7},0.5f,1,1,1,0.09f);
+    if(e.buffer_pct>=0){float ar,ag,ab;ajustes_acento(&ar,&ag,&ab);gfx_cor((GfxRect){502,578-sobe,936*e.buffer_pct/100.0f,7},0.5f,ar,ag,ab,1);}
+    texto(TXT_ILHA_SUB,i18n("Não precisa esperar o filme inteiro para começar."),692,605-sobe,746,0.46f);
+    botao(i18n("Voltar às fontes"),NULL,850,646-sobe,0);
+    rotas(432,730-sobe,1076);detalhe(432,920-sobe,1076);return;
   }
   int novo=tela>=AG_NOVO_TORRENT&&tela<=AG_NOVO_DIRETO;
   int acesso=tela==AG_NOVO_DIRETO&&acessoConfig;
@@ -656,6 +676,8 @@ static void corpoDesenhar(void) {
   if(tela==AG_NOVO_CATALOGO)h=636;
   if(tela==AG_NOVO_DIRETO)h=650;
   if(tela==AG_INICIANDO)h=780;
+  h+=detalheAltura();
+  if(y+h>1050)y=1050-h;
   painel((GfxRect){380,y,1180,h},32);
   float x=432,cy=y+38;
   if(novo) {
@@ -735,6 +757,11 @@ static GfxRect folhaDestino(int t) {
   if(t==AG_NOVO_DIRETO)h=650;
   if(t==AG_INICIANDO){y=130;h=850;}
   if(t==AG_CONECTAR){y=244;h=detalhes?770:640;}
+  else {
+    int antes=tela;tela=t;h+=detalheAltura();tela=antes;
+    if(t==AG_INICIANDO&&detalhes)y-=66;
+    else if(y+h>1050)y=1050-h;
+  }
   return (GfxRect){380,y,1180,h};
 }
 static void folhaCorpo(GfxRect r,float a,void *u) {

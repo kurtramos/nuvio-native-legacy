@@ -34,7 +34,7 @@ typedef struct {
 static CanCh canCh[CAN_MAX];
 static CanLista *canCache[CAN_CACHE];
 static unsigned canPed;       // o canal inscrito cuja lista esta sendo pedida (LT_SLOT_CANAL e um so)
-static Uint32 canPedEm;
+static Uint32 canPedEm, canPedPronto;   // when it was asked for; when its list came and nobody took it
 static struct {
   int n, sel;
   unsigned subs, chave;       // a impressao das inscricoes; o canal escolhido (o indice muda com elas)
@@ -135,8 +135,8 @@ static void canEncher(CanLista *l, int ch, Uint32 agora) {
   long long dia = canDia((long long)time(NULL));
   int n = 0, est = LT_CARREGANDO;
   if (l->est == LT_PRONTO && l->dia == dia) return;
-  if (l->est == LT_ERRO && agora - l->desde < 60000u) return;
-  if (l->olhou && agora - l->olhou < 200u) return;
+  if (l->est == LT_ERRO && idadeMs(agora, l->desde) < 60000u) return;
+  if (l->olhou && idadeMs(agora, l->olhou) < 200u) return;
   l->olhou = agora ? agora : 1u;
   if (l->est != LT_CARREGANDO) { l->est = LT_CARREGANDO; l->desde = agora; }
   if (c->tipo == CN_VOCE) {
@@ -149,7 +149,7 @@ static void canEncher(CanLista *l, int ch, Uint32 agora) {
       espera |= e == LT_CARREGANDO || e == LT_PARADO;
     }
     // Uma lista que demora nao segura as outras para sempre.
-    if (espera && agora - l->desde < 7000u) return;
+    if (espera && idadeMs(agora, l->desde) < 7000u) return;
     while (tem && n < LT_MAX_ITENS) {
       tem = 0;
       for (int f = 0; f < 6 && n < LT_MAX_ITENS; f++) {
@@ -166,8 +166,13 @@ static void canEncher(CanLista *l, int ch, Uint32 agora) {
   } else if (c->tipo == CN_CANAL) {
     // Um por vez: o slot do canal e um so. O canal escolhido passa na frente dos da programacao.
     int e = legacytube_estado_slot(LT_SLOT_CANAL);
-    if (canPed && canPed != c->chave && ch != can.sel && agora - canPedEm < 20000u) return;
+    // Another one passes when its list came and nobody took it (its row left the screen), or after 45 s:
+    // on a slow box a list takes more than 20 s, and each row took the place of the one before it.
+    if (canPed && e != LT_CARREGANDO) { if (!canPedPronto) canPedPronto = agora ? agora : 1u; } else canPedPronto = 0;
+    if (canPed && canPed != c->chave && ch != can.sel &&
+        (canPedPronto ? idadeMs(agora, canPedPronto) < 1500u : idadeMs(agora, canPedEm) < 45000u)) return;
     if (canPed != c->chave) {
+      canPedPronto = 0;
       canPed = c->chave; canPedEm = agora;
       legacytube_canal(legacytube_bib()->subs[c->sub].url);
       return;
@@ -393,7 +398,7 @@ static void canPasso(float dt, Uint32 agora) {
       can.pediuEm = 0; can.falhas = 0;
       if (!can.quer) can.ini = (long long)time(NULL) - (long long)video_pos();
     }
-  } else if (can.pediuEm && !legacytube_abrindo() && agora - can.pediuEm > 1500u && !player_aberto()) {
+  } else if (can.pediuEm && !legacytube_abrindo() && idadeMs(agora, can.pediuEm) > 1500u && !player_aberto()) {
     // Nao abriu (o aviso ja saiu na ilha): o proximo, algumas vezes; depois espera a pessoa.
     can.pediuEm = 0;
     if (++can.falhas < CAN_FALHAS && ajustes_lt_autoplay()) canProximo(1);

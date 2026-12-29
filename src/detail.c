@@ -1776,6 +1776,20 @@ static int notaFonte(int c) {
   }
   return -1;
 }
+// THE SCORE BESIDE THE YEAR in the new header, which has room for one and can draw two (IMDb, TMDB): the one that
+// comes first in Settings > Ratings in the title and has a value. The page used to show TMDB whenever it had it, so
+// the IMDb 8.4 of the catalogue became a TMDB 8.1 while the person was looking at it. With IMDb on and no score
+// from it, TMDB stands in; with both switched off there is no score. EX_IMDB, EX_TMDB or -1.
+static int notaDoHero(void) {
+  int ordem[EX_NFONTES], cru[EX_NFONTES] = {0}, f;
+  unsigned char pode[EX_NFONTES] = {0};
+  for (int i=0;i<EX_NFONTES;i++) ordem[i]=ajustes_nota_fonte(i);
+  cru[EX_IMDB]=notaDe(idx); cru[EX_TMDB]=extras_nota(EX_TMDB);
+  pode[EX_IMDB]=(unsigned char)ajustes_nota_titulo(EX_IMDB);
+  pode[EX_TMDB]=(unsigned char)ajustes_nota_titulo(EX_TMDB);
+  f=nf_primeira(ordem,cru,pode);
+  return f<0 && pode[EX_IMDB] && cru[EX_TMDB]>0 ? EX_TMDB : f;
+}
 // The summary describes exactly the visible rating sources.
 static const NfResumo *notaMedia(void) {
   static NfResumo r;
@@ -5976,14 +5990,16 @@ static void sincronizarColunas(void) {
 // The kept copy follows the item while it is richer, and fills the gaps of the one that replaces it.
 static void fichaSegue(void) {
   static unsigned visto;
+  static int em = -1;
   static char de[sizeof idxImdb];
   unsigned rev = cat_revisao_itens();
-  if (!idxTemCopia || (visto == rev && !strcmp(de, idxImdb))) return;
+  if (!idxTemCopia || (visto == rev && em == idx && !strcmp(de, idxImdb))) return;
+  em = idx;
   snprintf(de, sizeof de, "%s", idxImdb);
   cat_ficha_herdar(idx, &idxCopia);
   visto = cat_revisao_itens();
   { const CatItem *ci = cat_item(idx);
-    if (ci && idbase_mesmo(ci->imdb, idxImdb)) cat_ficha_copiar(&idxCopia, ci, 0); }
+    if (ci && idbase_mesmo(ci->imdb, idxImdb) && maisTipoDaObra(ci->tipo, idxCopia.tipo)) cat_ficha_copiar(&idxCopia, ci, 0); }
 }
 static void revalidarIdx(void) {
   const CatItem *ci;
@@ -6253,6 +6269,10 @@ static void detail_atualizar_(float dt, Uint32 agora) {
 #ifdef __EMSCRIPTEN__
     if (!saindo) trailerEscada(agora, topo);
 #else
+    if (!saindo && topo && !trailer_aberto() && trailer_falhou() && trailerAutoQual == TRF_APPLE && trailerapple_desce(idxImdb)) {
+      trailerAutoQual = 0;
+      trailerTentado = 0;
+    }
     if (!saindo && topo && !trailer_aberto() && trailer_falhou() &&
         trailerAutoQual == TRF_YOUTUBE && !trailerYtFalhou) {
       trailerYtFalhou = 1;
@@ -7777,13 +7797,13 @@ static void heroSpec(float a, float desloc) {
       snprintf(meta + usado, sizeof meta - usado, "%s%s", usado ? " · " : "", cert); }
   d.meta = meta;
   nota[0] = 0;
-  if (notaDe(idx) > 0) badge_nota_texto(nota, sizeof nota, notaDe(idx));
+  if (notaDe(idx) > 0 && ajustes_nota_titulo(EX_IMDB)) badge_nota_texto(nota, sizeof nota, notaDe(idx));
   d.imdb = nota;
-  // CB-01/CF-01: a nota do TMDB no selo claro; sem ela, a do IMDb de antes.
+  // CB-01/CF-01: a nota do TMDB no selo claro, quando a pessoa a poe antes da do IMDb (ou o titulo nao tem IMDb).
   { static char nTmdb[16];
     int nt10 = extras_nota(EX_TMDB) / (extras_fonte_percentual(EX_TMDB) ? 10 : 1);
     nTmdb[0] = 0;
-    if (estiloVitrine() && nt10 > 0) badge_nota_texto(nTmdb, sizeof nTmdb, nt10);
+    if (estiloVitrine() && nt10 > 0 && notaDoHero() == EX_TMDB) badge_nota_texto(nTmdb, sizeof nTmdb, nt10);
     d.tmdb = nTmdb; }
   d.servidores = servidoresDisponiveis;
   // Primario: a regra da TV (Continue/Watch + episodio; reassistida).

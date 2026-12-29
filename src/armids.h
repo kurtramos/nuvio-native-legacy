@@ -189,7 +189,32 @@ static inline void armLerEntrada(const char *p, const char *f, ArmIds *fora) {
 // Entradas de uma lista ([{...},{...}]) que passam no filtro: `filme` 1 =
 // MOVIE, 0 = o resto, -1 = todas; `temporada` > 0 = so as dessa temporada.
 // Devolve quantas; a ultima vai para `fora` (zerado antes).
-static inline int armDaLista(const char *c, int filme, int temporada, ArmIds *fora) {
+//
+// THE ANSWER MUST BE OF THE TITLE THAT WAS ASKED (`dono`). On 29/12/2026 the service answered other
+// people's rows: tt13918446 (Harry Potter) came back as an anime whose own "imdb" was tt36592690, and
+// every add-on was asked for that anime too, so its episodes filled the list. A row that names another
+// title is not used; one that names none still is.
+static inline int armEOutro(const char *p, const char *f, const char *dono) {
+  const char *num = dono, *fonte = NULL;
+  char tt[32] = "";
+  double v = 0.0;
+  unsigned long pedido;
+  int i, via = armEntrada(&num, &fonte);
+  if (via < 0) return 0;
+  if (via == ARM_IMDB) {
+    size_t l = strcspn(num, ":");
+    return js_texto_raiz_em(p, f, "imdb", tt, sizeof tt) && !strncmp(tt, "tt", 2) &&
+           (strlen(tt) != l || strncmp(tt, num, l));
+  }
+  if ((via == ARM_TMDB || via == ARM_TVDB) && (num[0] == 't' || num[0] == 'm')) num++;
+  if (num[0] < '0' || num[0] > '9') return 0;   // the names of anime-planet
+  pedido = strtoul(num, NULL, 10);
+  if (via != ARM_IDS) v = js_num(p, f, via == ARM_TMDB ? "themoviedb" : "thetvdb", 0.0);
+  else for (i = 0; i < ARM_COLS; i++) if (!strcmp(armCampo(i), fonte)) v = js_num(p, f, armCampo(i), 0.0);
+  return v >= 1.0 && v < 4e9 && (unsigned long)v != pedido;
+}
+
+static inline int armDaLista(const char *c, const char *dono, int filme, int temporada, ArmIds *fora) {
   const char *p = c;
   int achadas = 0;
   memset(fora, 0, sizeof *fora);
@@ -201,7 +226,7 @@ static inline int armDaLista(const char *c, int filme, int temporada, ArmIds *fo
     if (!f) break;
     f++;
     js_texto_raiz_em(p, f, "media", media, sizeof media);
-    if ((filme < 0 || (!strcmp(media, "MOVIE")) == filme) &&
+    if (!armEOutro(p, f, dono) && (filme < 0 || (!strcmp(media, "MOVIE")) == filme) &&
         (temporada <= 0 || armTemporada(p, f) == temporada)) {
       achadas++;
       memset(fora, 0, sizeof *fora);
@@ -233,8 +258,8 @@ static inline int arm_consultar(const char *id, const char *tipo, ArmIds *fora) 
   if (!c) return 0;
   { const char *p = c;
     while (*p == ' ' || *p == '\n' || *p == '\t' || *p == '\r') p++;
-    if (*p == '[') ok = armDaLista(c, filme, 0, fora) == 1 && fora->temporada <= 1;
-    else if (*p == '{') { armLerEntrada(p, NULL, fora); ok = 1; } }
+    if (*p == '[') ok = armDaLista(c, id, filme, 0, fora) == 1 && fora->temporada <= 1;
+    else if (*p == '{' && !armEOutro(p, NULL, id)) { armLerEntrada(p, NULL, fora); ok = 1; } }
   if (!ok) memset(fora, 0, sizeof *fora);
   free(c);
   return ok;
@@ -244,7 +269,7 @@ static inline int arm_consultar(const char *id, const char *tipo, ArmIds *fora) 
 static inline int armEntradasNaTemporada(const char *tt, int t) {
   ArmIds lixo;
   char *c = armCorpo(tt, NULL);
-  int n = c ? armDaLista(c, 0, t, &lixo) : 0;
+  int n = c ? armDaLista(c, tt, 0, t, &lixo) : 0;
   free(c);
   return n;
 }
@@ -290,7 +315,7 @@ static inline int arm_ids_stream(const char *id, const char *tipo, char (*alt)[A
     int achadas;
     if (!c) return 0;
     if (!filme && t <= 0) { free(c); return 0; }   // especiais (T0): sem traducao
-    achadas = armDaLista(c, filme, filme ? 0 : t, &a);
+    achadas = armDaLista(c, base, filme, filme ? 0 : t, &a);
     free(c);
     if (achadas != 1) return 0;
     for (k = 0; k < ARM_COLS && n < max; k++) {
