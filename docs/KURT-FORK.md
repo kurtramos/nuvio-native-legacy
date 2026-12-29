@@ -801,6 +801,28 @@ menus and posters are drawn, never the video.
   nothing is read through the glass.
 - Measured on the TCL (4K panel, but Android gives apps a 1920x1080 screen only; `sys.display-size` says 3840x2160 and that is for video; 2 GB) with 2.1.0.206, same walk, average frames per second. Home: 57 at 720p, 49 at 900p
   (44, 51, 51), 39 at 1080p. Opening and walking a title page: 47, 39 and 38. The first start after an install is much slower
-  (13 on Home) and does not count. 1440p and 4K bring nothing on that TV and were not measured.
+  (13 on Home) and does not count. 4K was measured too (2.1.0.206): the TV
+  accepts the 3840x2160 surface but shrinks it back to 1920x1080 before showing it, and Home runs at about 6 frames per second
+  (title page 25). So 4K menus are slower and no sharper there; the choice stays for TVs that show them. 1440p was not measured.
 - Tests: `tests/resolucao_passos.sh`, `tests/gpunivel.sh` (fixed-sizes) and `tests/ui720_surface.py`; on GitHub also
   `tests/resolucao.sh` and `tests/gpunivel_ajuda.sh`, and the pictures `tv-resolucao-*` in SettingsOnTouch.
+
+## Pictures, synopsis and trailers (branch `merge/2.1`, build 208)
+
+- **Synopsis lost on an open title.** About 20 seconds after opening, the Home rows can be rebuilt; the page then moved to the
+  fresh item, which has no synopsis, cast or logo yet. `cat_ficha_copiar` and `cat_ficha_herdar` (`src/catalogo.c`) carry the
+  details over: only gaps are filled, only for the same title and type. Used by `fichaSegue` in `src/detail.c`.
+- **Wide pictures.** Some add-ons send only a poster (400x600) and give it as the wide picture as well. `artehero_url_larga`
+  (`src/artehero.c`) looks for a real wide one: chosen by hand, add-on, Metahub, TMDB, Fanart. The wide Home cards use it.
+- **Screensaver.** Channels are left out, and a picture that stays upright or narrower than 940 px (700 with Low image quality)
+  is dropped for the next one (`[descanso] picture left out` in the log). A title without any is skipped. The designed title is
+  used when there is one; the plain name appears only when there is none, or after 5 seconds.
+- **Sharper posters** (Metahub medium, 500x750) only when the menus are drawn in 1080 lines or more: at 720p a card is at most
+  288 px wide, so the small poster already has enough.
+- **Trailer quality** has a fifth choice, "4K (experimental)" (`2160`). Only Apple has 4K trailers, and only for some titles.
+  On Android "Maximum" still means at most 1080p (720p with 3 GB of memory or less); 1080p and 4K picked by hand are honoured. The
+  original team measured on a TCL with a Mali-G52 (30 September 2026) that a 3840px trailer froze the menus for 8 and 20 seconds.
+- **"Best for this TV"** now knows the size the TV can show video in (`NUVIO_VIDEO_SIZE`, from `sys.display-size`), not only the
+  size of the menus. `NUVIO_PANEL_SIZE` is left alone on purpose: raising it would ask for a slow 4K menu surface.
+- Tests: `tests/ficha_aberta.sh`, `tests/trailerapple.sh` (both on GitHub, `settings-tests`), `tests/artehero.sh`,
+  `tests/descanso_musica.sh`.

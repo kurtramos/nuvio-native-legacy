@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #ifndef DESCANSO_SEM_GFX
 #include "gfx.h"
@@ -14,6 +15,7 @@
 #include "sinopse.h"
 #include "tex_cache.h"
 #include "catalogo.h"
+#include "artehero.h"
 #include "agenda.h"
 #include "ajustes.h"
 #include "idioma.h"
@@ -28,6 +30,14 @@ int descanso_item_serve(int temFundo, int temTitulo, int naLista, int progresso,
   if (fonte == DESC_FONTE_LISTA) return naLista || progresso > 0;
   return 1;
 }
+
+int descanso_tipo_canal(const char *tipo) {
+  static const char *const T[] = { "channel", "channels", "tv", "live", "iptv", "events" };
+  size_t i;
+  for (i = 0; tipo && i < sizeof T / sizeof *T; i++) if (!strcasecmp(tipo, T[i])) return 1;
+  return 0;
+}
+int descanso_arte_boa(int w, int h, int minimo) { return h > 0 && w >= minimo && w * 10 >= h * 13; }
 
 // Dois senos de periodo primo entre si: a rota so se repete depois de horas.
 void descanso_rota(float s, float *px, float *py) {
@@ -49,6 +59,8 @@ int descanso_estilo_musica(int toca, int ja, int escolha, int normal) {
 #define DESC_BASE        (NV_TELA_H - 132.0f)
 #define DESC_TEXTO_W     1080.0f
 #define DESC_ESPERA_S       6.0f   // sem a arte seguinte pronta, quanto esperar no preto
+#define DESC_LOGO_ESPERA_S  5.0f   // the drawn title may still be coming: only then the plain name
+#define DESC_ARTE_MIN       940    // narrower than this looks blurred over the whole screen
 #define DESC_ROTA_X        140.0f  // o bloco do relogio anda +-140 x +-80 px
 #define DESC_ROTA_Y         80.0f
 #define DESC_CICLO_MS      60000u  // o relogio fica num lugar por um minuto
@@ -60,6 +72,8 @@ static int   fonteAt;
 static float tempoAtivo;           // segundos desde que a tela de descanso entrou
 static int   fila[DESC_FILA_MAX];
 static int   filaN, filaPos;
+static unsigned char filaArte[DESC_FILA_MAX];   // which picture of the title is being tried (artehero_url_larga)
+static char  arteUrl[2][512];      // now and next: the pictures being shown and fetched
 static unsigned filaRev;
 static float itemT;                // segundos dentro do item atual
 static float esperaT;              // preto esperando a arte seguinte
@@ -72,8 +86,10 @@ static unsigned sorteio(unsigned *e) { *e = *e * 1664525u + 1013904223u; return 
 
 static int itemServe(int i, int fonte) {
   const CatItem *c = cat_item(i);
-  return c && descanso_item_serve(c->backdrop[0] != 0, c->titulo[0] != 0, c->naLista,
-                                  c->progresso, fonte);
+  int k = 0;
+  return c && !descanso_tipo_canal(c->tipo) &&
+         descanso_item_serve(artehero_url_larga(c, &k) != NULL, c->titulo[0] != 0, c->naLista,
+                             c->progresso, fonte);
 }
 
 // Sorteia a ordem da sessao. "Minha lista e Continuar" com menos de tres
@@ -94,14 +110,57 @@ static void montarFila(unsigned semente) {
     fila[i] = fila[j]; fila[j] = t;
   }
   filaRev = cat_revisao();
+  memset(filaArte, 0, sizeof filaArte);
 }
 
-static int itemDaFila(int pos) {
-  int i;
-  if (filaN <= 0) return -1;
-  i = fila[((pos % filaN) + filaN) % filaN];
-  return itemServe(i, DESC_FONTE_CATALOGO) ? i : -1;
+// The picture of the title at `pos`, or NULL when it has none left.
+static const char *arteDaFila(int pos) {
+  const CatItem *c;
+  const char *u;
+  int k;
+  if (filaN <= 0) return NULL;
+  pos %= filaN;
+  c = cat_item(fila[pos]);
+  if (!c || !c->titulo[0] || descanso_tipo_canal(c->tipo)) return NULL;
+  k = filaArte[pos];
+  u = artehero_url_larga(c, &k);
+  filaArte[pos] = (unsigned char)k;
+  return u;
 }
+// The first title from `pos` on that still has a picture; -1 = none.
+static int posBoa(int pos) {
+  int i;
+  for (i = 0; i < filaN; i++) if (arteDaFila(pos + i)) return pos + i;
+  return -1;
+}
+static int itemDaFila(int pos) { return filaN > 0 && pos >= 0 && arteDaFila(pos) ? fila[pos % filaN] : -1; }
+// The texture of the title at `pos`. A picture that came out small or upright is given up for the next one.
+static GLuint texDaFila(int pos, int qual) {
+  static int ruimQuadros[2];
+  char *url = arteUrl[qual];
+  size_t n = sizeof arteUrl[0];
+  const char *u = pos >= 0 ? arteDaFila(pos) : NULL;
+  GLuint t;
+  int w = 0, h = 0;
+  url[0] = 0;
+  if (!u) return 0;
+  snprintf(url, n, "%s", u);
+  t = tex_obter_larg(url, DESC_ARTE_LARG);
+  // Half a second of it: a picture a card had asked for grows a few frames later.
+  if (!t || !tex_dims_gl(t, &w, &h) || descanso_arte_boa(w, h, ajustes_qualidade_imagem() ? DESC_ARTE_MIN : 700))
+    ruimQuadros[qual] = 0;
+  else if (++ruimQuadros[qual] < 30) return 0;
+  else {
+    ruimQuadros[qual] = 0;
+    printf("[descanso] picture left out: %dx%d\n", w, h);
+    fflush(stdout);
+    filaArte[pos % filaN]++;
+    return 0;
+  }
+  return t;
+}
+// The drawn title: the add-on's, else TMDB's by the id. NULL = there is none.
+static const char *logoDoItem(const CatItem *c) { return c ? artehero_logo_sessao_larg(c, DESC_LOGO_W) : NULL; }
 
 static void montarProxima(void) {
   int i, n, melhor = 99, achou = -1;
@@ -130,7 +189,8 @@ static void entrar(unsigned agora) {
   itemT = 0.0f; esperaT = 0.0f;
   atual = -1; texArte = texLogo = texProx = 0;
   montarFila(agora ^ 0x9e3779b9u);
-  atual = itemDaFila(0);
+  filaPos = posBoa(0);
+  atual = itemDaFila(filaPos);
   if (app_na_home() && agenda_n() == 0) agenda_montar();
   montarProxima();
 }
@@ -171,24 +231,30 @@ void descanso_quadro(unsigned agora, float dt, int ativo, int estilo, int fonte)
   if (estilo == ESM_ESTILO_MUSICA) lmnovo_descanso_passo(dt, agora, tempoAtivo);
   if (estilo != ESM_ESTILO_VITRINE) return;
   // Catalogo trocado no meio (sync, perfil): sorteia de novo, sem cortar o atual.
-  if (filaRev != cat_revisao()) { montarFila(agora); filaPos = 0; }
-  if (atual < 0) { atual = itemDaFila(filaPos); itemT = 0.0f; }
+  if (filaRev != cat_revisao()) { montarFila(agora); filaPos = posBoa(0); atual = itemDaFila(filaPos); itemT = esperaT = 0.0f; }
+  if (atual < 0) { filaPos = posBoa(filaPos < 0 ? 0 : filaPos); atual = itemDaFila(filaPos); itemT = esperaT = 0.0f; }
   c = atual >= 0 ? cat_item(atual) : NULL;
-  texArte = c ? tex_obter_larg(c->backdrop, DESC_ARTE_LARG) : 0;
-  texLogo = c && c->logo[0] ? tex_obter_logo_larg(c->logo, DESC_LOGO_W) : 0;
+  texArte = c ? texDaFila(filaPos, 0) : 0;
+  { const char *l = logoDoItem(c);
+    texLogo = l ? tex_obter_logo_larg(l, DESC_LOGO_W) : 0; }
   // O relogio do item so anda com a arte na tela: sem isto o fade de entrada
   // gastaria o tempo baixando.
-  if (texArte || !c) itemT += dt;
+  if (texArte || !c) { itemT += dt; if (itemT < DESC_ITEM_S) esperaT = 0.0f; }
+  else if ((esperaT += dt) > DESC_ESPERA_S || !arteUrl[0][0]) {   // nothing came: another title
+    filaPos = posBoa(filaPos + 1); atual = itemDaFila(filaPos); itemT = esperaT = 0.0f;
+    return;
+  }
   // A arte do PROXIMO ja vai sendo pedida na metade do atual.
-  { int prox = itemDaFila(filaPos + 1);
+  if (c && texArte) { int posP = posBoa(filaPos + 1), prox = itemDaFila(posP);
     const CatItem *p = prox >= 0 ? cat_item(prox) : NULL;
-    texProx = p && itemT > DESC_ITEM_S * 0.5f ? tex_obter_larg(p->backdrop, DESC_ARTE_LARG) : 0;
-    if (p && p->logo[0] && itemT > DESC_ITEM_S * 0.5f) (void)tex_obter_logo_larg(p->logo, DESC_LOGO_W);
+    texProx = p && itemT > DESC_ITEM_S * 0.5f ? texDaFila(posP, 1) : 0;
+    { const char *l = p && itemT > DESC_ITEM_S * 0.5f ? logoDoItem(p) : NULL;
+      if (l) (void)tex_obter_logo_larg(l, DESC_LOGO_W); }
     if (itemT >= DESC_ITEM_S) {
       // No preto ate a arte seguinte chegar; sem ela em DESC_ESPERA_S, pula.
       esperaT += dt;
       if (texProx || esperaT > DESC_ESPERA_S || !p) {
-        filaPos += (texProx || !p) ? 1 : 2;
+        filaPos = posBoa(posP < 0 ? 0 : posP + ((texProx || !p) ? 0 : 1));
         atual = itemDaFila(filaPos);
         itemT = 0.0f; esperaT = 0.0f;
       }
@@ -311,7 +377,7 @@ static void desenharVitrine(unsigned agora, float a) {
   char hora[8];
   (void)agora;
   if (!c || !texArte) {
-    if (filaN <= 0) desenharRelogio(agora, a);   // catalogo sem fundo nenhum
+    if (filaN <= 0 || !c) desenharRelogio(agora, a);   // catalogo sem fundo nenhum
     return;
   }
   ent = suave(t / DESC_ENTRA_S);
@@ -323,7 +389,7 @@ static void desenharVitrine(unsigned agora, float a) {
   // posicao fracionaria a cada quadro. Pedido do dono, 05/10.
   { GfxRect r = { 0, 0, NV_TELA_W, NV_TELA_H };
     (void)u;
-    gfx_tex_aspect_atual = tex_aspecto(c->backdrop);
+    gfx_tex_aspect_atual = tex_aspecto(arteUrl[0]);
     gfx_card_forcar_cover_atual = 1.0f;
     gfx_rect(r, texArte, GFX_CARD, 0, 0, 0, 0.0f, 1, 1, 1, vis);
     gfx_card_forcar_cover_atual = 0.0f;
@@ -339,6 +405,7 @@ static void desenharVitrine(unsigned agora, float a) {
 
   // O texto entra em cascata: cada linha 0,45 s depois da anterior.
   { float y = DESC_BASE, k[5];
+    const char *logo = logoDoItem(c);
     int i, okHome = app_na_home();
     char meta[256], sin[400];
     TxtLinha lMeta, lSin, lFonte, lOk = { 0 };
@@ -373,15 +440,17 @@ static void desenharVitrine(unsigned agora, float a) {
     y -= (float)lMeta.h;
     txt_desenhar_alpha(lMeta, DESC_X, y + (1.0f - k[2]) * 12.0f, k[2]);
     y -= 26.0f;
-    if (texLogo) {
-      float ap = tex_aspecto(c->logo), w, h;
+    if (texLogo && logo) {
+      float ap = tex_aspecto(logo), w, h;
       if (ap <= 0.0f) ap = 4.0f;
       h = DESC_LOGO_H; w = h * ap;
       if (w > DESC_LOGO_W) { w = DESC_LOGO_W; h = w / ap; }
       y -= h;
-      { GfxModo m = tex_marca_escura(c->logo) ? GFX_MARCA : GFX_TEXTO;
+      { GfxModo m = tex_marca_escura(logo) ? GFX_MARCA : GFX_TEXTO;
         gfx_rect((GfxRect){ DESC_X, y + (1.0f - k[1]) * 14.0f, w, h }, texLogo, m,
                  0, 0, 0, 0.0f, 1, 1, 1, k[1]); }
+    } else if (logo && !tex_falhou(logo) && t < DESC_LOGO_ESPERA_S) {
+      y -= DESC_LOGO_H * 0.5f;   // the drawn title is on its way
     } else {
       TxtLinha lt = txt_linha_corta_cru(TXT_TITULO1, c->titulo, 255, 255, 255, 255, DESC_TEXTO_W);
       y -= (float)lt.h;

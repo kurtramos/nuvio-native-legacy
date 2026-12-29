@@ -111,6 +111,12 @@ const char *artehero_url_card(const CatItem *item);
 // Fundo DEITADO do metahub pelo id do IMDb, ou NULL (sem tt, ou ja falhou).
 // Para o card deitado que recebeu uma arte EM PE do addon (home.c).
 const char *artehero_url_metahub_fundo(const CatItem *item);
+// The poster of an upright card, sharper when the menus have `linhas` >= 1080 lines. Anything else comes back as it is.
+const char *artehero_url_poster(const char *u, int linhas);
+// A REAL WIDE PICTURE OF THE TITLE, for who fills the screen or a wide card and must not stretch a poster: the
+// one chosen by hand, the add-on's own, then Metahub and TMDB by the id. Starts at candidate `*k` and leaves there
+// the one it returned: when that picture turns out small or upright, ask again with *k + 1. NULL = no more.
+const char *artehero_url_larga(const CatItem *item, int *k);
 
 // O STILL DO EPISÓDIO EM ANDAMENTO, em tamanho de tela cheia, ou NULL.
 //

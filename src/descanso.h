@@ -43,6 +43,10 @@ int  descanso_estilo_musica(int toca, int ja, int escolha, int normal);
 // PURAS (teste): o item entra no filtro da fonte?
 int  descanso_item_serve(int temFundo, int temTitulo, int naLista, int progresso,
                          int fonte);
+// A channel has a logo, not a picture of its own: it stays out of the showcase.
+int  descanso_tipo_canal(const char *tipo);
+// The decoded picture fills the screen well? Upright, square and small ones do not. `minimo` = width in pixels.
+int  descanso_arte_boa(int w, int h, int minimo);
 // Posicao na rota do relogio (0..1 nos dois eixos) para o instante `s`.
 void descanso_rota(float s, float *px, float *py);
 

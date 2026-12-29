@@ -218,7 +218,8 @@ static int montarReduzido(const char *imdb, int teto, const char *audio, char *s
   // 3840px hvc1 travou a interface 8 s e depois 20 s ao abrir o trailer de
   // fundo (log de 30/09: clr=19535 ms). O trailer toca atras do texto da
   // pagina; 1080p ja enche a tela.
-  if (!teto || teto > 1080) teto = 1080;
+  // 4K picked by hand (2160) goes through: it is a test choice.
+  if (!teto) teto = 1080;
 #endif
   caminhoMaster(imdb, cm, sizeof cm, ".m3u8");
   caminhoMaster(imdb, cr, sizeof cr, "-play.m3u8");
@@ -251,7 +252,7 @@ static int montarReduzido(const char *imdb, int teto, const char *audio, char *s
     w = atoi(res);
     if (w <= 0) continue;
     if (strstr(cod, "dvh1") || strstr(cod, "dvhe")) continue;
-    if (teto && w > (teto >= 1080 ? 1920 : teto >= 720 ? 1280 : 864)) continue;
+    if (teto && w > (teto > 1080 ? 3840 : teto >= 1080 ? 1920 : teto >= 720 ? 1280 : 864)) continue;
     avc = strstr(cod, "avc1") != NULL;
     if (!fgets(uri, sizeof uri, f)) break;
     uri[strcspn(uri, "\r\n")] = 0;
@@ -373,7 +374,7 @@ static int varianteMidia(const char *master, int teto, const char *audio, char *
     w = atoi(res);
     if (w <= 0 || strncmp(uri, "http", 4)) continue;
     if (strstr(cod, "dvh1") || strstr(cod, "dvhe")) continue;
-    if (teto && w > (teto >= 1080 ? 1920 : teto >= 720 ? 1280 : 864)) continue;
+    if (teto && w > (teto > 1080 ? 3840 : teto >= 1080 ? 1920 : teto >= 720 ? 1280 : 864)) continue;
     avc = strstr(cod, "avc1") != NULL;
     if ((avc && !melhorAvc) || (avc == melhorAvc && w > melhorW)) {
       melhorW = w; melhorAvc = avc;

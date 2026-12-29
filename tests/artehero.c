@@ -638,6 +638,29 @@ int main(void) {
     artehero_definir_falhou(NULL); }
   puts("ok  outra arte: o cartaz copiado nao conta como fundo");
 
+  // A WIDE PICTURE FOR THE WHOLE SCREEN: never the poster, one after the other, NULL at the end.
+  { CatItem c = item("https://bflix.example/p.jpg", "https://bflix.example/p.jpg", "tt0111161");
+    const char *u;
+    int k = 0, voltas = 0;
+    snprintf(c.tipo, sizeof c.tipo, "%s", "movie");
+    snprintf(c.backdropCatalogo, sizeof c.backdropCatalogo, "%s", c.poster);
+    artehero_qualidade(1);
+    u = artehero_url_larga(&c, &k);
+    assert(u && !strcmp(u, "https://images.metahub.space/background/medium/tt0111161/img"));
+    for (; u && voltas < 9; voltas++) { assert(strcmp(u, c.poster)); k++; u = artehero_url_larga(&c, &k); }
+    assert(!u && voltas >= 2 && voltas < 9);
+    snprintf(c.backdrop, sizeof c.backdrop, "%s", "https://addon.example/wide.jpg");
+    k = 0; assert(!strcmp(artehero_url_larga(&c, &k), c.backdrop));
+    { CatItem s = item("https://bflix.example/p.jpg", "https://bflix.example/p.jpg", "bflix:9");   // no known id, only a poster
+      k = 0; assert(!artehero_url_larga(&s, &k)); }
+    assert(!artehero_url_larga(NULL, &k)); }
+  { const char *s = "https://images.metahub.space/poster/small/tt1/img";
+    assert(artehero_url_poster(s, 720) == s && artehero_url_poster(NULL, 1080) == NULL);
+    assert(!strcmp(artehero_url_poster(s, 1080), "https://images.metahub.space/poster/medium/tt1/img"));
+    artehero_qualidade(0); assert(artehero_url_poster(s, 1080) == s); artehero_qualidade(1);
+    s = "https://addon.example/p.jpg"; assert(artehero_url_poster(s, 1080) == s); }
+  puts("ok  wide picture and sharper poster");
+
   puts("artehero: tudo ok");
   return 0;
 }

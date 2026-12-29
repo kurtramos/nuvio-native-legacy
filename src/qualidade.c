@@ -54,7 +54,9 @@ static void tvLer(QsTv *t) {
   stream_capacidades(&t->hdr, &t->dv, NULL, NULL);
   stream_audio_capacidades(&t->truehd, &t->dts, &t->dtshd, &t->eac3, &t->ac3);
   if (alt < 0) {
-    const char *e = getenv("NUVIO_PANEL_SIZE");
+    // The size VIDEO reaches: a 4K TV may give apps a 1080p screen only (TCL, NuvioActivity.kt).
+    const char *e = getenv("NUVIO_VIDEO_SIZE");
+    if (!e || !e[0]) e = getenv("NUVIO_PANEL_SIZE");
     int w = 0, h = 0;
     alt = e && sscanf(e, "%dx%d", &w, &h) == 2 && w > 0 && h > 0 ? (w < h ? w : h) : 0;
   }

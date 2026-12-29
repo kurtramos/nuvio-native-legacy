@@ -5971,12 +5971,26 @@ static void sincronizarColunas(void) {
 // novo pode nao trazer a fileira de onde ele veio), a copia guardada na abertura
 // volta por cat_acrescentar: melhor reinseri-lo do que deixar a tela mostrando
 // outra obra.
+// THE DETAILS SURVIVE THE REBUILD. The fresh item comes from the row's add-on, often without a synopsis, cast or
+// country, and nobody asked for them again: about 20 s after opening, the synopsis went away (TCL, 29/12/2026).
+// The kept copy follows the item while it is richer, and fills the gaps of the one that replaces it.
+static void fichaSegue(void) {
+  static unsigned visto;
+  static char de[sizeof idxImdb];
+  unsigned rev = cat_revisao_itens();
+  if (!idxTemCopia || (visto == rev && !strcmp(de, idxImdb))) return;
+  snprintf(de, sizeof de, "%s", idxImdb);
+  cat_ficha_herdar(idx, &idxCopia);
+  visto = cat_revisao_itens();
+  { const CatItem *ci = cat_item(idx);
+    if (ci && idbase_mesmo(ci->imdb, idxImdb)) cat_ficha_copiar(&idxCopia, ci, 0); }
+}
 static void revalidarIdx(void) {
   const CatItem *ci;
   int novo;
   if (!idxImdb[0]) return;
   ci = cat_item(idx);
-  if (ci && !strcmp(ci->imdb, idxImdb)) return;      // caso comum: nada mudou
+  if (ci && !strcmp(ci->imdb, idxImdb)) { fichaSegue(); return; }   // caso comum: nada mudou
   novo = cat_indice_por_imdb(idxImdb);
   if (novo < 0 && idxTemCopia) novo = cat_acrescentar(&idxCopia);
   if (novo < 0) return;                              // sem para onde ir: fica
@@ -5990,11 +6004,12 @@ static void revalidarIdx(void) {
   // 200 KB do registro e apagava todo o resto do log. O id guardado NAO e
   // trocado pelo da tela: entre o cat_item acima e a busca pode ter caido uma
   // republicacao, e adotar o id lido ali seria adotar outro titulo.
-  if (novo == idx) return;
+  if (novo == idx) { fichaSegue(); return; }
   printf("[detail] catalogo remontou: %s saiu de %d para %d\n",
          idxImdb, idx, novo);
   fflush(stdout);
   idx = novo;
+  fichaSegue();
 }
 
 // O foco esta numa fileira da PRIMEIRA tela? Na serie, temporadas e episodios

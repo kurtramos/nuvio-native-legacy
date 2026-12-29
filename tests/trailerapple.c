@@ -53,7 +53,9 @@ static const char *MASTER =
   "#EXT-X-STREAM-INF:RESOLUTION=1280x720,CODECS=\"avc1.4d401f\",AUDIO=\"aud1\"\n"
   "http://127.0.0.1:9/trailer/v720.m3u8\n"
   "#EXT-X-STREAM-INF:RESOLUTION=864x486,CODECS=\"avc1.4d401f\",AUDIO=\"aud1\"\n"
-  "http://127.0.0.1:9/trailer/v486.m3u8\n";
+  "http://127.0.0.1:9/trailer/v486.m3u8\n"
+  "#EXT-X-STREAM-INF:RESOLUTION=3840x2160,CODECS=\"hvc1.2.4.L150\",AUDIO=\"aud1\"\n"
+  "http://127.0.0.1:9/trailer/v2160.m3u8\n";
 
 static int nPedidos;
 static char pedidos[8][1200];
@@ -111,6 +113,24 @@ int main(void) {
     if (f) fclose(f);
     if (w <= 0 || w > 1280) { printf("FALHOU: teto 720 escolheu %dpx\n", w); return 1; }
     printf("ok  teto 720p -> %dpx\n", w); }
+  // 4K picked by hand takes the widest one everywhere; "Maximum" stays at 1080p on Android.
+  { static const int q[3] = { 2160, 1080, 0 };
+#ifdef NV_ANDROID
+    static const int quer[3] = { 3840, 1920, 1920 };
+#else
+    static const int quer[3] = { 3840, 1920, 3840 };
+#endif
+    int k;
+    for (k = 0; k < 3; k++) {
+      FILE *f; char l[2048]; int w = 0;
+      qualidade = q[k];
+      u = trailerapple_url("tt26581740");
+      f = u ? fopen(u + 7, "r") : NULL;
+      while (f && fgets(l, sizeof l, f)) { char *r = strstr(l, "RESOLUTION="); if (r) w = atoi(r + 11); }
+      if (f) fclose(f);
+      if (w != quer[k]) { printf("FALHOU: limit %d gave %dpx\n", q[k], w); return 1; }
+      printf("ok  limit %d -> %dpx\n", q[k], w);
+    } }
   qualidade = 0;
   printf("ok  Weapons 2025 -> %.80s\n", u);
   // Titulo com acento e '&': normalizacao. "Tom & Jerry" (2021).

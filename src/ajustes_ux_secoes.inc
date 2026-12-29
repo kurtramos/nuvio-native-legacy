@@ -753,7 +753,7 @@ static void ajcTrlOnde(int A) {
 // e a proporcao (tarjas) escolhidas.
 static void ajcTrlSom(int A) {
   int q = valor[AJ_TRAILER_QUAL], tarja = valor[AJ_TRAILER_ASPECTO] == 0, som = lig(AJ_HERO_TRAILER_SOM);
-  FormatoMarca m = q == 3 ? FMT_720 : FMT_1080;
+  FormatoMarca m = q == 4 ? FMT_4K : q == 3 ? FMT_720 : FMT_1080;
   float mw;
   CIMG(ajArte(AJA_FUNDO, A), 0, 0, 640, 360, 22, 1);
   if (tarja) { gfx_cor(CR(0, 0, 640, 40), 0, 0, 0, 0, 0.92f); gfx_cor(CR(0, 320, 640, 40), 0, 0, 0, 0, 0.92f); }

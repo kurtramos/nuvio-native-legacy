@@ -704,6 +704,12 @@ void cat_atualizar_item_sem_abas(int indice, const CatItem *novo);
 int  cat_copiar_item(int indice, CatItem *saida);
 // So a sinopse (e o titulo, se vazio) de `indice`, se ele ainda e `imdb` e
 // ainda nao tem sinopse. Nao toca em mais nada. 1 = escreveu.
+// THE OPEN TITLE KEEPS ITS DETAILS. A rebuild of the rows puts a fresh item in place of the one the title page
+// was enriching: no synopsis, no cast, no country. cat_ficha_copiar copies the details of `s` into `d`: only the
+// gaps of `d` (`soVazios`), or everything `s` has. cat_ficha_herdar fills the gaps of item `i` from `s`, when it
+// is the same title. Both return 1 when something changed.
+int  cat_ficha_copiar(CatItem *d, const CatItem *s, int soVazios);
+int  cat_ficha_herdar(int indice, const CatItem *s);
 int  cat_completar_sinopse(int indice, const char *imdb, const char *sinopse,
                            const char *titulo);
 // Logo, ano, nota e elenco primarios, apenas onde faltam; revalida id+tipo.

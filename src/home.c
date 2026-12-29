@@ -84,6 +84,7 @@ static void heroTempoInicio(int indice) {
 #include "plrui.h"
 #include "catalogo.h"
 #include "artehero.h"
+#include "gpunivel.h"
 #include "logotitulo.h"
 #include "colecoes.h"
 #include "homefil.h"
@@ -1871,8 +1872,13 @@ static const char *arte_por_formato(const CatItem *item, int deitado) {
     // 29/09) mandam o cartaz no lugar do fundo, e ele saia como uma faixa
     // estreita no meio do card escuro. Medido pelo arquivo ja decodificado:
     // mais alto que largo = cartaz; o metahub monta o fundo pelo IMDb.
+    // A poster repeated as the wide picture is known by its address, before any download; and
+    // where Metahub has none, TMDB may (artehero_url_larga).
     if (b) { float ap = tex_aspecto(b);
-      if (ap > 0.0f && ap < 1.0f) { const char *m = artehero_url_metahub_fundo(item);
+      if ((ap > 0.0f && ap < 1.0f) || (ap <= 0.0f && item->poster[0] && !strcmp(b, item->poster))) {
+        int k = 1;
+        const char *m = artehero_url_larga(item, &k);
+        if (m && !strcmp(m, b)) { k++; m = artehero_url_larga(item, &k); }
         if (m) return m; } }
     return posterprov_card_formato(item->origem, item->imdb, item->tmdb, item->tipo,
                                    b ? b : (item->poster[0] ? item->poster : NULL), 1);
@@ -1880,7 +1886,7 @@ static const char *arte_por_formato(const CatItem *item, int deitado) {
   // POSTER PERSONALIZADO (posterprov.h): so o cartaz retrato de card. Desligado
   // (padrao) ou sem id que o provedor entenda, devolve item->poster como veio.
   { const char *p = posterprov_card_addon(item->origem, item->imdb, item->tmdb, item->tipo, item->poster);
-    if (p && p[0]) return p; }
+    if (p && p[0]) return artehero_url_poster(p, gpun_altura()); }
   return item->backdrop[0] ? item->backdrop : NULL;
 }
 

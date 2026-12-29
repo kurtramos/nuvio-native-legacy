@@ -494,8 +494,7 @@ static int ajcNovaCartazes(int sec, int op) {
     case AJ_TRAILER_QUAL: {   // a definicao: barras de qualidade, a escolhida no acento
       static const char *Q[4] = { NULL, "1080p", "720p", "480p" };
       int v = (int)(ajcValor(op) + 0.5f), i;
-      if (v < 0) v = 0;
-      if (v > 3) v = 3;
+      if (v < 0 || v > 3) v = 0;   // 4K: all the bars, like Maximum
       ajc_video(30, 60, 360, 202, 12, 1);
       ajc_play(210, 161, 54, 1);
       for (i = 0; i < 4; i++) {

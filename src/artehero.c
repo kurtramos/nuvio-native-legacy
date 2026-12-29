@@ -603,6 +603,36 @@ static int mesmaFoto(const char *a, const char *b) {
   return mesmaImagem && mesmaImagem(a, b);
 }
 
+// Metahub's small poster is 300 px wide: soft on a card once the menus are drawn in 1080 lines or more.
+const char *artehero_url_poster(const char *u, int linhas) {
+  static const char p[] = "https://images.metahub.space/poster/small/";
+  static char anel[64][160];   // a Home draws dozens of posters in one frame
+  static int vez;
+  char *b;
+  if (!u || linhas < 1080 || qualidadeImg == 0 || strncmp(u, p, sizeof p - 1) || strlen(u) > 120) return u;
+  b = anel[vez];
+  snprintf(b, sizeof anel[0], "https://images.metahub.space/poster/medium/%s", u + sizeof p - 1);
+  if (falhou(b)) return u;
+  vez = (vez + 1) % 64;
+  return b;
+}
+
+const char *artehero_url_larga(const CatItem *item, int *k) {
+  static const int FONTES[] = { ARTEHERO_CATALOGO, ARTEHERO_METAHUB, ARTEHERO_TMDB, ARTEHERO_FANART };
+  const int nf = (int)(sizeof FONTES / sizeof *FONTES);
+  int i;
+  if (!item || !k) return NULL;
+  for (i = *k < 0 ? 0 : *k; i <= nf; i++) {
+    char tmp[512] = "";
+    const char *u = i == 0 ? artehero_url_escolhida(item) : urlDaFonte(item, FONTES[i - 1], 1, tmp, sizeof tmp);
+    if (!u || !u[0] || falhou(u) || ehCartaz(item, u)) continue;
+    *k = i;
+    return fixar(u, tmp);
+  }
+  *k = nf + 1;
+  return NULL;
+}
+
 int artehero_mesma_foto(const char *a, const char *b) { return mesmaFoto(a, b); }
 
 // "FUNDO DO DESTAQUE DO ADDON" (ajuste local, desligado de fabrica). Ligado,

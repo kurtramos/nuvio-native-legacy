@@ -1676,7 +1676,7 @@ static const char *texValorTexto(int i, char *buf, size_t tam) {
 // faz: "Alta" e mais pixel de arte e mais memoria; "Baixa" e arte que chega
 // antes e cabe em TV com pouca RAM.
 static const char *V_QUALIMG[]   = { "Baixa", "Padrão", "Alta" };
-static const char *V_QUALTRAIL[] = { "Máxima", "1080p", "720p", "480p" };
+static const char *V_QUALTRAIL[] = { "Máxima", "1080p", "720p", "480p", "4K (experimental)" };
 static const char *V_ASPTRAIL[]  = { "Zoom cinema", "Zoom leve", "Zoom ultra", "Original" };
 // Preserve the local order. Slot 3 is platform-specific.
 static const char *V_TRAILFONTE[] = { "Automático", "Apple TV", "IMDb",
@@ -2217,7 +2217,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Trailer automático",         V_LIGA, 2),
   // Definicao do MP4 do IMDb (trailerimdb.h): "Máxima" pega a maior que o
   // IMDb tem (1080p hoje); as outras sao tetos.
-  ESC("Qualidade do trailer",       V_QUALTRAIL, 4),
+  ESC("Qualidade do trailer",       V_QUALTRAIL, 5),
   // Mesmos zooms do player (player.h): o trailer do IMDb vem 16:9 com a
   // tarja do 2.39:1 embutida, e "Zoom cinema" (1,34) e o que a tira.
   ESC("Proporção do trailer",       V_ASPTRAIL, 4),
@@ -6404,11 +6404,12 @@ Uint32 ajustes_trailer_hero_espera_ms(void) {
 }
 float ajustes_trailer_zoom(void)      { static const float z[] = { 1.34f, 1.15f, 1.55f, 1.0f }; int v = valor[AJ_TRAILER_ASPECTO]; return (v >= 0 && v < 4) ? z[v] : 1.34f; }
 // Teto de definicao do trailer: 0 = a maior que houver.
-// Android de pouca RAM nunca passa de 720p: o decodificador do box Onn engasga.
+// Android de pouca RAM fica em 720p na Maxima: o decodificador do box Onn engasga.
 int   ajustes_trailer_qualidade(void) {
-  static const int t[] = { 0, 1080, 720, 480 };
-  int v = valor[AJ_TRAILER_QUAL], q = (v >= 0 && v < 4) ? t[v] : 0;
-  if (memlog_android_fraco() && (q == 0 || q > 720)) q = 720;
+  // Maximum is held there; 1080p and 4K picked by hand are what the person asked for.
+  static const int t[] = { 0, 1080, 720, 480, 2160 };
+  int v = valor[AJ_TRAILER_QUAL], q = (v >= 0 && v < 5) ? t[v] : 0;
+  if (memlog_android_fraco() && q == 0) q = 720;
   return q;
 }
 // Fonte do trailer: o TRF_* de trailerfonte.h. Fora da lista le Automatico.

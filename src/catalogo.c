@@ -3568,6 +3568,54 @@ int cat_completar_sinopse(int i, const char *imdb, const char *sinopse,
   return ok;
 }
 
+static int fichaTexto(char *d, size_t n, const char *s, int falta) {
+  if (!s[0] || !falta || !strcmp(d, s)) return 0;
+  snprintf(d, n, "%s", s);
+  return 1;
+}
+int cat_ficha_copiar(CatItem *d, const CatItem *s, int soVazios) {
+  const char *sep = " \xc2\xb7 ";
+  int r = 0, v = soVazios;
+  if (!d || !s) return 0;
+#define FICHA(c, falta) r |= fichaTexto(d->c, sizeof d->c, s->c, !v || (falta))
+  FICHA(sinopse, !d->sinopse[0]);
+  FICHA(direcao, !d->direcao[0]);
+  FICHA(pais, !d->pais[0]);
+  FICHA(classificacao, !d->classificacao[0]);
+  FICHA(logo, !d->logo[0]);
+  FICHA(backdropTmdb, !d->backdropTmdb[0]);
+  FICHA(backdropTrakt, !d->backdropTrakt[0]);
+  // The type alone ("Movie") and the year alone are gaps too.
+  FICHA(genero, !d->genero[0] || (!strstr(d->genero, sep) && strstr(s->genero, sep)));
+  FICHA(meta, !d->meta[0] || (!strstr(d->meta, "min") && strstr(s->meta, "min")));
+  // A poster in the wide picture's place is a gap; a poster never fills one.
+  if (s->backdrop[0] && strcmp(s->backdrop, s->poster))
+    FICHA(backdrop, !d->backdrop[0] || !strcmp(d->backdrop, d->poster));
+#undef FICHA
+  if (s->nota > 0 && d->nota != s->nota && (!v || !d->nota)) { d->nota = s->nota; r = 1; }
+  if (s->tmdb > 0 && d->tmdb != s->tmdb && (!v || d->tmdb <= 0)) { d->tmdb = s->tmdb; r = 1; }
+  if (s->posCreditos && !d->posCreditos) { d->posCreditos = 1; r = 1; }
+  if (s->nElenco > 0 && s->nElenco <= CAT_ELENCO_MAX && (!v || !d->nElenco)) {
+    if (d->nElenco != s->nElenco || memcmp(d->elenco, s->elenco, sizeof d->elenco)) r = 1;
+    d->nElenco = s->nElenco;
+    memcpy(d->elenco, s->elenco, sizeof d->elenco);
+  }
+  return r;
+}
+int cat_ficha_herdar(int i, const CatItem *s) {
+  int ok = 0;
+  if (!s || !s->imdb[0]) return 0;
+  CAT_TESTE_ANTES_TRAVA();
+  catTravar();
+  if (itens && i >= 0 && i < n && mesmoTitulo(itens[i].imdb, s->imdb) &&
+      (!tipo_certo(itens[i].tipo) || !tipo_certo(s->tipo) || !strcmp(tipo_base(itens[i].tipo), tipo_base(s->tipo)))) {
+    ok = cat_ficha_copiar(&itens[i], s, 1);
+    if (ok) mudou();
+  }
+  pthread_mutex_unlock(&pubTrava);
+  return ok;
+}
+
 // Ficha curta do Explorar: direcao, generos (quando o item so tem o rotulo do
 // tipo) e a meta com a duracao. So lacunas, identidade sob a mesma trava.
 int cat_completar_ficha(int i, const CatItem *c) {

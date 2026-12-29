@@ -1130,6 +1130,10 @@ class NuvioActivity : SDLActivity() {
                 }
             }
         } catch (_: Exception) { /* Keep the SDL fallback when display info is unavailable. */ }
+        // A 4K TV may list 1920x1080 as its only mode (TCL Smart TV Pro) and still show video in 4K:
+        // sys.display-size is Android TV's own way to say so. Kept apart from NUVIO_PANEL_SIZE,
+        // which decides the size of the menus; those stay at 1080p there.
+        tamanhoDoVideo()?.let { env("NUVIO_VIDEO_SIZE", it) }
         // Real metrics include physical DPI; use the same pixel space as that DPI.
         // Display.Mode.physicalWidth/Height are pixel counts, not inches.
         val panelInches = try {
@@ -1150,6 +1154,14 @@ class NuvioActivity : SDLActivity() {
         // Onde o crash nativo anterior aconteceu (Tombstone.kt); android.c imprime.
         env("NUVIO_QUEDA_ANDROID", quedaAnterior.joinToString("\n"))
     }
+
+    @android.annotation.SuppressLint("PrivateApi")
+    private fun tamanhoDoVideo(): String? = try {
+        val get = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
+        listOf("sys.display-size", "vendor.display-size").firstNotNullOfOrNull { k ->
+            (get.invoke(null, k) as? String)?.trim()?.takeIf { it.matches(Regex("[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")) }
+        }
+    } catch (_: Throwable) { null }
 
     private var quedaAnterior: List<String> = emptyList()
 
