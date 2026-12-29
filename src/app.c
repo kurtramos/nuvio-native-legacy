@@ -10031,7 +10031,7 @@ static void ltDestinoDoCanto(void) {
 }
 static void ltPaginaPasso(void) {
   if (ltProvaFimEm) {
-    int passou = SDL_GetTicks() - ltProvaFimEm > 1500;
+    int passou = (Sint32)(SDL_GetTicks() - ltProvaFimEm) > 1500;   // |1u can be 1 ms ahead of the clock
     if (player_mini_video_ativo() && visualtela_aberta()) { player_fechar_mini(); passou = 1; }
     if (passou) ltProvaFimEm = 0;
   }

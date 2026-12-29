@@ -12,6 +12,7 @@
 #define NV_TRAILER_ESPERA_MS 2500u
 #define CONTA_MS 8000u
 typedef unsigned Uint32;
+typedef int Sint32;
 typedef struct { float x, y, w, h; } PlrRect;
 typedef struct { float x, y, w, h; } GfxRect;
 typedef struct { char id[24], titulo[40]; int vivo; } LtItem;
@@ -89,6 +90,9 @@ static int legacytubeui_pagina_aberta(void);
 static int legacytubeui_pagina_do_atual(int s) { (void)s; return 1; }
 static int legacytube_tocando(void) { return noPlayer[0] != 0; }
 static int legacytube_video_saindo(void) { return noPlayer[0] != 0; }
+static Uint32 ltProvaFimEm;   // o fim do "Experimentar" do LegacyTube (voltarTela)
+static int escolhendo;        // a pagina de escolher o visual esta aberta
+static int visualtela_aberta(void) { return escolhendo; }
 #include "app.h"
 
 // --- a tela do LegacyTube (src/legacytubeui.c) ---
@@ -282,6 +286,17 @@ int main(void) {
     if (t < 2) CHECK(fechou == 1 && trailerAberto && !trailerNoCanto, "Assistir trailer (%d): o canto fecha antes (%d)", t, fechou);
     else CHECK(!fechou && foraDoApp == 1 && mini, "trailer que abre fora do app: o canto fica");
   }
+
+  // 6. O fim do "Experimentar" do LegacyTube: o video acaba com ele, e so esse video.
+  comecar(); relogio &= ~1u; tela = TELA_HOME; ltProvaFimEm = relogio | 1u; ltPaginaPasso();
+  CHECK(ltProvaFimEm && mini, "no mesmo milissegundo a marca nao se perde");
+  escolhendo = 1; quadros(2);
+  CHECK(!mini && fechou == 1 && !ltProvaFimEm, "a pagina de escolher voltou: o video fecha (%d)", fechou);
+  escolhendo = 0; tela = TELA_LEGACYTUBE; quadros(1); abrirVideo("B"); quadros(2);
+  escolhendo = 1; tela = TELA_HOME; quadros(200);
+  CHECK(mini && fechou == 1, "sem o fim de um experimentar, o canto fica (%d)", fechou);
+  escolhendo = 0; comecar(); tela = TELA_HOME; ltProvaFimEm = relogio | 1u; quadros(120);
+  CHECK(mini && !fechou && !ltProvaFimEm, "a marca vence sozinha: o canto fica (%d)", fechou);
 
   if (falhas) { printf("%d falha(s)\n", falhas); return 1; }
   printf("ltpagina_passagem: ok\n");
