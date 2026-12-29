@@ -9,6 +9,7 @@
 #include "legacytube.h"
 
 #define LTCN_DIA 86400LL
+#define LTCN_SEM_DUR 600L       // a video whose length the feed did not tell (the subscriptions)
 #define LTCN_MIN_S 20L          // mais curto que isto nao e programa
 #define LTCN_MAX_S (6L * 3600L) // mais longo que isto tomaria o dia
 
@@ -19,6 +20,9 @@ unsigned ltcanais_semente(const char *chave);
 int  ltcanais_serve(const LtItem *it);
 // Tira o que nao serve e os repetidos, corta em `max` e escreve as duracoes. Devolve quantos ficam.
 int  ltcanais_limpar(LtItem *v, int n, int max, long *dur);
+// The same. With next to nothing left, videos of unknown length come in too, as LTCN_SEM_DUR in the grid
+// (LtItem.duracao stays 0: the page starts them from the beginning).
+int  ltcanais_limpar_feed(LtItem *v, int n, int max, long *dur);
 // O programa no ar em `t`. 0 = lista vazia.
 int  ltcanais_em(const long *dur, int n, long long dia, unsigned semente, long long t, LtcnProg *out);
 // Os programas que tocam em [de, ate), em ordem. Devolve quantos (ate `max`).

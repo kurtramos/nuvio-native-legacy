@@ -28,12 +28,27 @@ static ArResumo esRes;                     // goals and cards (soccer), averages
 static int  esTemRes;
 
 // --- colours and names ---------------------------------------------------------------
+// The colour of a team as light: navy becomes a strong blue, never grey. 0 = black, white or grey, no hue to show.
+static int esViva(const char *hex, float *c) {
+  unsigned v;
+  float mx, mn;
+  if (hex[0] == '#') hex++;
+  if (strspn(hex, "0123456789abcdefABCDEF") != 6 || hex[6]) return 0;
+  v = (unsigned)strtoul(hex, NULL, 16);
+  c[0] = (float)(v >> 16) / 255.0f; c[1] = (float)(v >> 8 & 255u) / 255.0f; c[2] = (float)(v & 255u) / 255.0f;
+  mx = fmaxf(c[0], fmaxf(c[1], c[2])); mn = fminf(c[0], fminf(c[1], c[2]));
+  if (mx < 0.14f || (mx - mn) < mx * 0.28f) return 0;
+  if (mx < 0.66f) for (int k = 0; k < 3; k++) c[k] *= 0.66f / mx;
+  return 1;
+}
+static float esLonge(const float *a, const float *b) { return fabsf(a[0] - b[0]) + fabsf(a[1] - b[1]) + fabsf(a[2] - b[2]); }
 static void esCores(const ArJogo *j, float *a, float *b) {
-  float d;
-  mcCor(j->casaCor, j->casa, &a[0], &a[1], &a[2]);
-  mcCor(j->foraCor, j->fora, &b[0], &b[1], &b[2]);
-  d = fabsf(a[0] - b[0]) + fabsf(a[1] - b[1]) + fabsf(a[2] - b[2]);
-  if (d < 0.36f) for (int k = 0; k < 3; k++) b[k] += (0.94f - b[k]) * 0.58f;   // two reds: the visitors go lighter
+  float x[3];
+  if (!esViva(j->casaCor, a) && !esViva(j->casaCor2, a)) mcCor(j->casaCor, j->casa, &a[0], &a[1], &a[2]);
+  if (!esViva(j->foraCor, b) && !esViva(j->foraCor2, b)) mcCor(j->foraCor, j->fora, &b[0], &b[1], &b[2]);
+  if (esLonge(a, b) >= 0.45f) return;   // two blues: the visitors wear their second colour, or go lighter
+  if (esViva(j->foraCor2, x) && esLonge(a, x) >= 0.45f) memcpy(b, x, sizeof x);
+  else for (int k = 0; k < 3; k++) b[k] += (0.94f - b[k]) * 0.58f;
 }
 static int esUniversitario(const ArJogo *j) {
   const ArLigaInfo *li = ar_liga_info(j->ligaIdx);

@@ -13,18 +13,25 @@ int ltcanais_serve(const LtItem *it) {
   return it && it->id[0] && !it->vivo && !ltf_eh_short(it) && it->duracao >= LTCN_MIN_S && it->duracao <= LTCN_MAX_S;
 }
 
-int ltcanais_limpar(LtItem *v, int n, int max, long *dur) {
+static int semDur(const LtItem *it) { return it->id[0] && !it->vivo && !ltf_eh_short(it) && it->duracao <= 0; }
+static int limpar(LtItem *v, int n, int max, long *dur, int todos) {
   int m = 0;
   for (int i = 0; i < n && m < max; i++) {
     int tem = 0;
-    if (!ltcanais_serve(&v[i])) continue;
+    if (!ltcanais_serve(&v[i]) && !(todos && semDur(&v[i]))) continue;
     for (int k = 0; k < m && !tem; k++) tem = !strcmp(v[k].id, v[i].id);
     if (tem) continue;
     if (m != i) v[m] = v[i];
-    dur[m] = v[m].duracao;
+    dur[m] = v[m].duracao > 0 ? v[m].duracao : LTCN_SEM_DUR;
     m++;
   }
   return m;
+}
+int ltcanais_limpar(LtItem *v, int n, int max, long *dur) { return limpar(v, n, max, dur, 0); }
+int ltcanais_limpar_feed(LtItem *v, int n, int max, long *dur) {
+  int serve = 0;
+  for (int i = 0; i < n; i++) serve += ltcanais_serve(&v[i]);
+  return limpar(v, n, max, dur, serve < 4);
 }
 
 // O comeco do dia em que `t` cai, contado de `dia`.

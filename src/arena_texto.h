@@ -61,6 +61,7 @@ typedef struct {
   char   fora[80], foraSigla[12], foraId[24], foraPlacar[20], foraForma[24];
   char   casaLogo[160], foraLogo[160];
   char   casaCor[10], foraCor[10];
+  char   casaCor2[10], foraCor2[10];   // the second colour of the team ("alternateColor")
   char   estadio[80];
   int    casaRank, foraRank;
   char   evento[128];      // ultimo gol/lance ou top 3 pilotos / resumo curto

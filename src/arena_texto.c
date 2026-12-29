@@ -293,7 +293,7 @@ static void lerCompDoisLados(const char *comp, const char *cf, ArJogo *j) {
     const char *ctf = js_fim(ct);
     const char *tmIni = NULL, *tmFim = NULL, *rkIni = NULL, *rkFim = NULL;
     char ha[16] = "", nome[80] = "", sigla[12] = "", tid[24] = "", placar[20] = "", forma[24] = "";
-    char logo[160] = "", cor[10] = "";
+    char logo[160] = "", cor[10] = "", cor2[10] = "";
     int rank = 0, ehCasa;
     if (!ctf || ctf > cf) break;
     js_texto(ct, ctf, "homeAway", ha, sizeof ha);
@@ -315,6 +315,7 @@ static void lerCompDoisLados(const char *comp, const char *cf, ArJogo *j) {
       if (!tid[0]) js_texto(tmIni, tmFim, "id", tid, sizeof tid);
       lerLogoTime(tmIni, tmFim, logo, sizeof logo);
       js_texto(tmIni, tmFim, "color", cor, sizeof cor);
+      js_texto(tmIni, tmFim, "alternateColor", cor2, sizeof cor2);
     } else if (jsObj(ct, ctf, "athlete", &tmIni, &tmFim)) {
       if (!js_texto(tmIni, tmFim, "shortName", nome, sizeof nome))
         js_texto(tmIni, tmFim, "displayName", nome, sizeof nome);
@@ -331,7 +332,7 @@ static void lerCompDoisLados(const char *comp, const char *cf, ArJogo *j) {
       snprintf(j->casaId, sizeof j->casaId, "%s", tid);
       snprintf(j->casaPlacar, sizeof j->casaPlacar, "%s", placar);
       snprintf(j->casaLogo, sizeof j->casaLogo, "%s", logo);
-      snprintf(j->casaCor, sizeof j->casaCor, "%s", cor);
+      snprintf(j->casaCor, sizeof j->casaCor, "%s", cor); snprintf(j->casaCor2, sizeof j->casaCor2, "%s", cor2);
       lerFormaEspacos(forma, j->casaForma, sizeof j->casaForma);
       j->casaRank = rank;
     } else if (!j->fora[0]) {
@@ -340,7 +341,7 @@ static void lerCompDoisLados(const char *comp, const char *cf, ArJogo *j) {
       snprintf(j->foraId, sizeof j->foraId, "%s", tid);
       snprintf(j->foraPlacar, sizeof j->foraPlacar, "%s", placar);
       snprintf(j->foraLogo, sizeof j->foraLogo, "%s", logo);
-      snprintf(j->foraCor, sizeof j->foraCor, "%s", cor);
+      snprintf(j->foraCor, sizeof j->foraCor, "%s", cor); snprintf(j->foraCor2, sizeof j->foraCor2, "%s", cor2);
       lerFormaEspacos(forma, j->foraForma, sizeof j->foraForma);
       j->foraRank = rank;
     }

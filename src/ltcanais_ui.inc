@@ -182,7 +182,7 @@ static void canEncher(CanLista *l, int ch, Uint32 agora) {
     if (est != LT_ERRO && est != LT_PRONTO) return;
   }
   n = limparLista(tmp, NULL, n, 1, 1);
-  n = ltcanais_limpar(tmp, n, CAN_ITENS, l->dur);
+  n = ltcanais_limpar_feed(tmp, n, CAN_ITENS, l->dur);
   if (n > 0) memcpy(l->v, tmp, sizeof(LtItem) * (size_t)n);
   l->n = n; l->est = n > 0 ? LT_PRONTO : LT_ERRO;
   l->dia = dia; l->desde = agora;
@@ -366,7 +366,10 @@ static void canPasso(float dt, Uint32 agora) {
     if (!can.it.id[0]) {
       LtcnProg p;
       if (can.forca >= 0 && can.forca < l->n) canEscolher(l, can.forca, (long long)time(NULL), 1);
-      else if (ltcanais_em(l->dur, l->n, l->dia, l->chave, (long long)time(NULL), &p)) canEscolher(l, p.idx, p.ini, 0);
+      else if (ltcanais_em(l->dur, l->n, l->dia, l->chave, (long long)time(NULL), &p)) {
+        int sem = l->v[p.idx].duracao <= 0;   // unknown length: never into the middle of it
+        canEscolher(l, p.idx, sem ? (long long)time(NULL) : p.ini, sem);
+      }
       can.forca = -1;
       canMostrar();
     }

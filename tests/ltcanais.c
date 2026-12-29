@@ -28,6 +28,15 @@ int main(void) {
     assert(dur[0] == 600 && dur[1] == 1200 && dur[2] == 300);
     assert(ltcanais_limpar(l, 3, 2, dur) == 2); }   // o teto
 
+  // The feed of the subscriptions tells no lengths: the videos come in, live and Shorts stay out.
+  { LtItem l[] = { item("a", 0, 0, 0), item("b", 0, 1, 0), item("c", 0, 0, 1), item("d", -1, 0, 0), item("a", 0, 0, 0), item("e", 300, 0, 0) };
+    assert(ltcanais_limpar_feed(l, 6, 40, dur) == 3);
+    assert(dur[0] == LTCN_SEM_DUR && dur[1] == LTCN_SEM_DUR && dur[2] == 300 && l[0].duracao == 0);
+    assert(ltcanais_em(dur, 3, dia, 7, dia + 5000, &a)); }
+  // With enough videos of known length, the others stay out as before.
+  { LtItem l[] = { item("a", 60, 0, 0), item("b", 70, 0, 0), item("c", 80, 0, 0), item("d", 90, 0, 0), item("e", 0, 0, 0) };
+    assert(ltcanais_limpar_feed(l, 5, 40, dur) == 4); }
+
   // Lista vazia ou estragada: nada, sem laco sem fim.
   assert(!ltcanais_em(dur, 0, dia, 1, dia, &a));
   { long z[2] = { 600, 0 }; assert(!ltcanais_em(z, 2, dia, 1, dia, &a)); assert(!ltcanais_janela(z, 2, dia, 1, dia, dia + 100, v, 8)); }
