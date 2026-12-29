@@ -117,7 +117,7 @@ android {
             val sufixo = (findProperty("nuvio.sufixo") as String?) ?: if (playerTeste) "playerteste" else "preview21"
             applicationIdSuffix = ".$sufixo"
             versionNameSuffix = "-$sufixo"
-            if (sufixo != "strictdebug") manifestPlaceholders["rotulo"] = if (playerTeste) "Nuvio Player teste" else "Nuvio $sufixo"
+            if (sufixo != "strictdebug") manifestPlaceholders["rotulo"] = if (playerTeste) "Nuvio Player teste" else "@string/app_name"
         }
         release {
             isMinifyEnabled = false
