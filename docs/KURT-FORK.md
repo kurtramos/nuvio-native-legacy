@@ -822,6 +822,10 @@ menus and posters are drawn, never the video.
 - **Trailer quality** has a fifth choice, "4K (experimental)" (`2160`). Only Apple has 4K trailers, and only for some titles.
   On Android "Maximum" still means at most 1080p (720p with 3 GB of memory or less); 1080p and 4K picked by hand are honoured. The
   original team measured on a TCL with a Mali-G52 (30 September 2026) that a 3840px trailer froze the menus for 8 and 20 seconds.
+- Trailers measured on the TCL with 2.1.0.208 (29 December, title pages, menus at 720p): about 26 frames per second in the menus with
+  720p, 1080p and 4K trailers alike, and no long freeze. 1080p: six played, no crash. 4K (3840x2024, 3836x1606, 3840x1602): nine played,
+  two crashed the app inside the TV's own video decoder (`ABuffer.cpp:70 CHECK_LE( offset + size,mCapacity)`), both times when a 4K
+  trailer followed another 4K trailer directly. So 4K stays an experiment there; 1080p is the right choice. "Maximum" still gives that TV 720p.
 - **"Best for this TV"** now knows the size the TV can show video in (`NUVIO_VIDEO_SIZE`, from `sys.display-size`), not only the
   size of the menus. `NUVIO_PANEL_SIZE` is left alone on purpose: raising it would ask for a slow 4K menu surface.
 - Tests: `tests/ficha_aberta.sh`, `tests/trailerapple.sh` (both on GitHub, `settings-tests`), `tests/artehero.sh`,
