@@ -87,6 +87,7 @@ int main(void) {
   valor[AJ_RESOLUCAO] = RES_AUTO; // Automatic picked in a 900p session: 900p until the restart.
   assert(strstr(ajudaOpcao(AJ_RESOLUCAO), "Atual: 900p"));
   // OK on the ticked 1440p or 4K tries again: the note that it did not hold goes.
+  assert(getenv("NUVIO_DADOS")); dados_iniciar(getenv("NUVIO_DADOS"));
   { static const int v[] = {RES_1440, RES_4K};
     for (int i = 0; i < 2; i++) {
       char *m;

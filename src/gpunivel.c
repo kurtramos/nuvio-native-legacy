@@ -606,6 +606,7 @@ void gpun_alvo_1080(void) {
   if (forcaLinhas) alvoLargar();   // 1440p that did not hold: its target goes, the next frame makes the 1080p one
   forcaLinhas = 0;
   alvo1080 = 1;
+  resBoost = 0;   // what Boost remembered to go back to no longer holds: it looks again next time
   printf("[gpu-nivel] interface %dp -> alvo interno %dx%d ampliado para %dx%d\n", era,
          (int)NV_TELA_W, (int)NV_TELA_H, telaW, telaH);
   // The level measured at 4K was paid for 4x the pixels: measure again at
@@ -644,6 +645,8 @@ void gpun_boost_resolucao(int linhas) {
   int f, a;
   if (linhas == resBoost) return;
   if (!resBoost) { resForca = forcaLinhas; resAlvo1080 = alvo1080; }
+  // A session at 1080p on a bigger surface never goes up to 1440p by way of Boost: nothing would watch it.
+  if (linhas == 1440 && !resForca && resAlvo1080) linhas = 1080;
   f = !linhas ? resForca : linhas == 1080 ? 0 : linhas;
   a = !linhas ? resAlvo1080 : linhas == 1080 && telaW > (int)NV_TELA_W;
   resBoost = linhas;

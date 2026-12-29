@@ -130,9 +130,10 @@ static int telaW = 1920, telaH = 1080;
 static int medirSuperficie;
 static int saidaPedida;
 void tpk_pedir_saida(int w, int h) {
+  // The host knows 1280, 1920 and 3840: 1440p gets the 4K one and is drawn in its own target.
   // Menor que 1080 (o "720p leve") e pedido ao host tambem; sem suporte o
   // host devolve 1920 e o codigo interno em 720 cobre a diferenca.
-  __atomic_store_n(&saidaPedida, w >= 3840 && h >= 2160 ? 3840 :
+  __atomic_store_n(&saidaPedida, w > 1920 && h > 1080 ? 3840 :
                                   w <= 1280 && h <= 720 ? 1280 : 1920,
                    __ATOMIC_RELEASE);
 }

@@ -1021,6 +1021,11 @@ static void pgMontarInsp(void) {
     if (triSegElegivel(op) && !ina) snprintf(novo.dica2, sizeof novo.dica2, "%s", pgTexto("Segure OK para desconectar", ""));
     if (!pgPt() && novo.dica2[0] && i18n("Segure OK para desconectar")[0] == 'S') novo.dica2[0] = 0;
   }
+  // "List" has two lines and the help fills them: what is drawn now ("Current: ...") goes first there.
+  if (pgLista() && !pgV.util && l && l->item >= 0 && l->op == AJ_RESOLUCAO) {
+    const char *atual = strrchr(desc, '\n');
+    if (atual) { static char junto[900]; snprintf(junto, sizeof junto, "%s. %.*s", atual + 1, (int)(atual - desc), desc); desc = junto; }
+  }
   if (pgLista() && !pgV.util) novo.nDesc = pgQuebrar(TXT_VOD_21R, desc, triU(1380), novo.desc, 2);
   else novo.nDesc = pgQuebrar(est21 ? TXT_VOD_23M : TXT_VOD_21R, desc, est21 ? fminf(824.0f, w) : fminf(780.0f, w), novo.desc, novo.nota ? 2 : novo.aviso[0] ? 4 : est21 ? 5 : pgV.util == TRI_U_DIAG ? 3 : 2);
   novo.e.rot[sizeof novo.e.rot - 1] = 0;
@@ -1584,7 +1589,7 @@ static void pgEditorEscolha(GfxRect m, int op, int pend, float g0, float a) {
   // The interface resolution shows its six sizes at once under the scene: closer rows, and no facts
   // (its row told them before OK). With larger text it scrolls like the others.
   int todos = palco && op == AJ_RESOLUCAO;
-  float x = m.x + triU(36), w = m.w - triU(72), y, base = m.y + triU(todos ? 790 : uxTemPadrao(op) ? 646 : 700), passo = triU(todos ? 52 : 58), y0, alvo;
+  float x = m.x + triU(36), w = m.w - triU(72), y, base = m.y + triU(todos ? 790 : uxTemPadrao(op) ? 646 : 700), passo = triU(todos ? 48 : 58), y0, alvo;
   char b[200];
   if (palco) {   // escolha curta: a cena (pgPreviaDes) muda com o valor pendente
     y = m.y + triU(368);
@@ -1593,8 +1598,8 @@ static void pgEditorEscolha(GfxRect m, int op, int pend, float g0, float a) {
     { const char *aj = op == AJ_RESOLUCAO ? resDica(pend) : efeitoOpcao(op);
       int pg = pgPranchaDe(op, pend);
       if (!aj || !aj[0]) aj = pg > 0 && PG_PAGINA[pg].op == op && PG_PAGINA[pg].desc ? (pgDescServe(op, pend) ? pgTexto(PG_PAGINA[pg].desc, ajudaOpcao(op)) : beneficioProprio(op)) : ajudaOpcao(op);
-      { float h = txt_bloco_corta(TXT_VOD_21R, aj, PG_FG, x, y, fminf(w, 780), 29.4f, 0.88f, 2);
-        if (op == AJ_RESOLUCAO) h = fmaxf(h, 2 * 29.4f);   // its line changes with the choice: the list stays where it is
+      { float h = txt_bloco_corta(TXT_VOD_21R, aj, PG_FG, x, y, fminf(w, 780), 29.4f, 0.88f, todos ? 3 : 2);
+        if (todos) h = fmaxf(h, 3 * 29.4f);   // its line changes with the choice: the list stays where it is
         y += h + triU(18); } }
   } else {
     y = m.y + triU(46);

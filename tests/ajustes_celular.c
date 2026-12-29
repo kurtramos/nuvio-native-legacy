@@ -106,16 +106,22 @@ static void cartaoCelular(void) {
     }
     key(SDLK_ESCAPE); quadros(60);
     confere(uxEditor != 1 && valor[AJ_RESOLUCAO] == RES_AUTO, "TV: Back leaves the choice as it was");
-    // The other pages that show it: "List" on a TV, and a screen too narrow for the three islands.
-    { static const struct { const char *n; int w, h, lista; } P[] = { { "lista", 1920, 1080, 1 }, { "estreita", 1440, 1080, 0 } };
+    // The other pages that show it: "List" on a TV, and the one of phones and car screens, sideways and upright.
+    { static const struct { const char *n; int w, h, lista, celular; } P[] = { { "lista", 1920, 1080, 1, 0 }, { "deitado", 1917, 886, 0, 1 },
+        { "carro", 1843, 1080, 0, 1 }, { "telefone", 886, 1917, 0, 1 }, { "telefone-320", 1080, 1620, 0, 1 } };
       int layoutAntes = valor[AJ_LAYOUT_AJUSTES];
-      for (int p = 0; p < 2; p++) {
+      for (int p = 0; p < (int)(sizeof P / sizeof *P); p++) {
         valor[AJ_LAYOUT_AJUSTES] = P[p].lista;
+        layout_modo_definir(P[p].celular);
         tela(P[p].w, P[p].h); triIniciar(); quadros(4);
         focarOpcao(AJ_RESOLUCAO); triFocar(AJ_RESOLUCAO); quadros(60);
         key(SDLK_RETURN); quadros(60);
         snprintf(msg, sizeof msg, "%s: OK opens its page", P[p].n);
         confere(uxEditor == 1 && uxOp == AJ_RESOLUCAO, msg);
+        { const PonteiroAlvo *v; int n = ponteiro_teste_lista(&v), todos = 0;
+          for (int i = 0; i < n; i++) todos += v[i].focar == ajPontEdValor && v[i].h >= 40.0f;
+          snprintf(msg, sizeof msg, "%s: %d of %d sizes on the page at once", P[p].n, todos, RES_N);
+          confere(todos == RES_N, msg); }
         for (int i = 0; i < 4 && uxEditor == 1; i++) key(SDLK_DOWN);
         quadros(60);
         snprintf(msg, sizeof msg, "%s: four steps down is 1440p", P[p].n);
@@ -123,7 +129,7 @@ static void cartaoCelular(void) {
         snprintf(nome, sizeof nome, "tv-resolucao-%s", P[p].n); png(nome);
         key(SDLK_ESCAPE); quadros(30);
       }
-      valor[AJ_LAYOUT_AJUSTES] = layoutAntes; tela(1920, 1080); triIniciar(); quadros(4); }
+      valor[AJ_LAYOUT_AJUSTES] = layoutAntes; layout_modo_definir(0); tela(1920, 1080); triIniciar(); quadros(4); }
     valor[AJ_RESOLUCAO] = antes; }
 }
 int main(int argc, char **argv) {

@@ -13360,7 +13360,7 @@
   T("Sem agrupar", "그룹 없음"),
   T("Sem alterações pendentes", "No pending changes"),
   T("Sem amostras da reserva nesta sessão.", "No buffer reserve samples in this session."),
-  T("Sem ampliação ativa nesta sessão. Escolha uma resolução entre 720p e 1440p abaixo da saída da TV e reinicie o app. O vídeo não muda.", "이 세션에서 활성 업스케일링 없음. TV 출력 아래에서 720p–1440p를 선택하고 앱을 다시 시작하세요. 영상은 그대로입니다."),
+  T("Sem ampliação ativa nesta sessão. Escolha uma resolução entre 720p e 1440p abaixo da saída da TV e reinicie o app. O vídeo não muda.", "이 세션에서 활성 업스케일링 없음. TV 출력보다 낮은 720p–1440p를 선택하고 앱을 다시 시작하세요. 영상은 그대로입니다."),
   T("Sem anime", "No anime"),
   T("Sem arte", "아트워크 없음"),
   T("Sem artes para comparar: nada foi aplicado", "비교할 아트워크 없음: 적용된 것이 없습니다"),

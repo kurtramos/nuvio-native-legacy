@@ -14264,7 +14264,7 @@
   T("Só usuários visíveis são exibidos. Usuários ocultos podem digitar seu nome.", ""),
   T("Só vale com Ao sair do player em Voltar para a home e o Relógio na tela ligado.", "Važi samo kada je Pri izlasku iz plejera podešeno na Nazad na početnu i uključen Sat na ekranu."),
   T("Só vale com OpenSeek e uma fonte compartilhada em uso.", "Važi samo uz OpenSeek i zajednički izvor u upotrebi."),
-  T("Só vale com a resolução entre 720p e 1440p: o app amplia a interface para a tela (usa mais GPU). Na Automática e na 4K quem amplia é a TV. Reinicie o app depois de mudar.", "Važi samo uz rezoluciju 720p–1440p: aplikacija uvećava interfejs do ekrana (više opterećuje GPU). Na Automatskoj i 4K uvećava TV. Restartuj aplikaciju nakon promene."),
+  T("Só vale com a resolução entre 720p e 1440p: o app amplia a interface para a tela (usa mais GPU). Na Automática e na 4K quem amplia é a TV. Reinicie o app depois de mudar.", "Važi samo uz rezoluciju 720p–1440p: aplikacija uvećava interfejs do ekrana (više opterećuje GPU). Na Automatskoj i 4K uvećava TV. Ponovo pokrenite aplikaciju posle promene."),
   T("Só vale no estilo Vitrine.", "Važi samo u stilu Izlog."),
   T("Só vale no layout Moderna.", "Važi samo u rasporedu Moderna."),
   T("Só vale no layout Moderna. No Padrão o destaque é um banner, e na Dinâmica ele ocupa a largura toda e sobe junto com a rolagem.", "Važi samo u izgledu Moderan. U Podrazumevanom je istaknuti naslov baner, a u Dinamičkom zauzima celu širinu i podiže se uz pomeranje stranice."),

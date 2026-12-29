@@ -18,4 +18,7 @@ else
   ${CC:-gcc} "${sources[@]}" tests/resolucao.c -Isrc -Itests -o "${TMPDIR:-/tmp}/nuvio-resolucao-teste" -O1 -g -w -D_GNU_SOURCE \
     $(pkg-config --cflags --libs sdl2 SDL2_image SDL2_ttf glesv2 egl zlib) -lm -lpthread -ldl
 fi
-"${TMPDIR:-/tmp}/nuvio-resolucao-teste"
+# The panel is read once per process: a 4K TV, a 1080p TV, a tablet and a 720p box.
+for panel in 3840x2160 1920x1080 1920x1200 1280x720; do
+  NUVIO_PANEL_SIZE=$panel "${TMPDIR:-/tmp}/nuvio-resolucao-teste"
+done

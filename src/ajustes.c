@@ -4734,7 +4734,10 @@ int ajustes_ampliar_app(void) {
 static int ampliarUiVale(void) { return ajustes_res_linhas() != 0; }
 int ajustes_res_linhas(void) {
   int v = valor[AJ_RESOLUCAO];
-  return SEGURO ? 0 : res_linhas(v, v == RES_1440 && painelMaior1080());
+  if (SEGURO) return 0;
+  // Never more lines than the panel has: there 900p means what 1080p means, the panel's own size.
+  if (v == RES_900 && !painelTem(900, 1)) return 1080;
+  return res_linhas(v, v == RES_1440 && painelTem(1440, 0));
 }
 int ajustes_ampliacao_algo(void)    { return valor[AJ_AMPLIACAO_ALGO]; }
 int ajustes_ampliacao_nitidez(void) { return valor[AJ_AMPLIACAO_NITIDEZ]; }
@@ -12791,7 +12794,7 @@ static const char *ajudaOpcao(int op) {
       i18n("No aparelho: a própria TV tira os quadros do vídeo que está tocando, sem chave nem envio."));
     return b;
   }
-  if (op == AJ_AMPLIAR_UI && saidaLimitada && ampliarUiVale()) {
+  if (op == AJ_AMPLIAR_UI && saidaLimitada && saidaH == 1080 && ampliarUiVale()) {
     snprintf(b, sizeof b, "%s\n%s",
       i18n("A saída da interface nesta TV está limitada a 1080p. O app amplia até esse limite; a TV completa até 4K."), i18n(base));
     return b;

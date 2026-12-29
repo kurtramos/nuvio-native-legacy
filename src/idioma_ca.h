@@ -13359,7 +13359,7 @@
   T("Sem agrupar", "Sense agrupació"),
   T("Sem alterações pendentes", "Sense canvis pendents"),
   T("Sem amostras da reserva nesta sessão.", "No hi ha mostres de reserva de memòria intermèdia en aquesta sessió."),
-  T("Sem ampliação ativa nesta sessão. Escolha uma resolução entre 720p e 1440p abaixo da saída da TV e reinicie o app. O vídeo não muda.", "No hi ha cap ampliació de resolució activa en aquesta sessió. Trieu 720p–1440p per sota de la sortida del televisor i reinicieu l'aplicació. El vídeo no ha canviat."),
+  T("Sem ampliação ativa nesta sessão. Escolha uma resolução entre 720p e 1440p abaixo da saída da TV e reinicie o app. O vídeo não muda.", "No hi ha cap ampliació de resolució activa en aquesta sessió. Trieu 720p–1440p per sota de la sortida del televisor i reinicieu l'aplicació. El vídeo no canvia."),
   T("Sem anime", "Sense anime"),
   T("Sem arte", "Sense obres d'art"),
   T("Sem artes para comparar: nada foi aplicado", "Cap obra d'art per comparar: no s'hi va aplicar res"),

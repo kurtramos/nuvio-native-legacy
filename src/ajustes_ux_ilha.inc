@@ -1628,7 +1628,7 @@ static void aj2EditorEscolha(GfxRect m) {
   y = aj2CabecalhoEditor(m);
   y0 = y;
   if(uxOp==AJ_BUFFER && uxBufferConexoesDisponivel())passo=52.0f;
-  if (uxOp == AJ_RESOLUCAO && !ajTelaCheia()) passo = 84.0f;   // six sizes, and what the focused one is good for
+  if (uxOp == AJ_RESOLUCAO) passo = 84.0f;   // six sizes, and what the focused one is good for
   if (m.w - 104 - pw - 56 < 560) pw = 0;
   lx = m.x + 52; lw = pw > 0 ? m.w - 104 - pw - 56 : m.w - 104;
   vis = (int)((aj2EditorBase(m) - y) / passo);
@@ -1726,7 +1726,7 @@ static void aj2EditorEscolha(GfxRect m) {
 #ifdef NV_TOUCH_UI
   if (ajTelaCheia()) gfx_sem_recorte();
 #endif
-  if (uxOp == AJ_RESOLUCAO && !ajTelaCheia()) {
+  if (uxOp == AJ_RESOLUCAO && pw <= 0) {   // with the preview beside the list it goes under the preview
     const char *d = resDica(uxPendente);
     float h = txt_bloco(TXT_V2_26, d, 0, 0, 0, lx, -4000, lw - 84, 34.8f, 0, 6) + 40;
     if (y + 12 + h <= aj2EditorBase(m) + 4.0f) aj2Ef("aj_info", d, lx, y + 12, lw, 1);
@@ -1802,6 +1802,11 @@ static void aj2EditorEscolha(GfxRect m) {
   if (pw > 0 && uxOp == AJ_P2P_DESTINO) ajUsbPainel(m.x + m.w - 52 - pw, y0, pw, 1);
   else if (pw > 0) {
     float px=m.x+m.w-52-pw,ph=aj2PreviaPendente(px,y0,pw);
+    if (uxOp == AJ_RESOLUCAO) {
+      const char *d = resDica(uxPendente);
+      float h = txt_bloco(TXT_V2_26, d, 0, 0, 0, px, -4000, pw - 84, 34.8f, 0, 6) + 40;
+      if (y0 + ph + 10 + h <= aj2EditorBase(m) + 10.0f) aj2Ef("aj_info", d, px, y0 + ph + 10, pw, 1);
+    }
     if((uxOp==AJ_BUFFER && uxBufferConexoesDisponivel()) || uxBufferPai.ativo) {
       const char *a=uxOp==AJ_BUFFER?"Choose buffer size and downloads separately.":"Maximum simultaneous HTTP range downloads.";
       const char *b=uxOp==AJ_BUFFER?"Defaults: native 1 · conversion 1":"Applies to the next playback.";

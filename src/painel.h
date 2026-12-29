@@ -143,10 +143,11 @@ static int painel4k(void) {
   painelMedida(&w, &h);
   return w >= 3840 && h >= 2160;
 }
-// More than 1080 lines: there 1440p shows something 1080p does not.
-static int painelMaior1080(void) {
-  int w, h;
+// The panel has at least that many lines (short side); `semMedida` = the answer when its size is unknown.
+static int painelTem(int linhas, int semMedida) {
+  int w, h, menor;
   painelMedida(&w, &h);
-  return (w < h ? w : h) > 1080;
+  menor = w < h ? w : h;
+  return menor > 0 ? menor >= linhas : semMedida;
 }
 #endif

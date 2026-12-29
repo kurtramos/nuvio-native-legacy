@@ -29,6 +29,12 @@ static int carregar(const char *dir, const char *escrito) {
   return valor[AJ_RESOLUCAO];
 }
 
+// The lines each choice means on the panel of this run (tests/resolucao.sh).
+static int linhasAqui(int v) {
+  int w = 0, h = 0;
+  assert(sscanf(getenv("NUVIO_PANEL_SIZE") ? getenv("NUVIO_PANEL_SIZE") : "", "%dx%d", &w, &h) == 2);
+  return v == RES_1440 ? (h >= 1440 ? 1440 : 1080) : v == RES_900 ? (h >= 900 ? 900 : 1080) : v == RES_720 ? 720 : v == RES_1080 ? 1080 : 0;
+}
 int main(void) {
   char dir[NVT_MAX]; nvt_set(dir, sizeof dir, "/nuvio-resolucao-XXXXXX");
   ResVigia v;
@@ -61,7 +67,7 @@ int main(void) {
       assert(ajOpcoesListaVal(AJ_RESOLUCAO, i) == ordem[i] && ajOpcoesListaIdx(AJ_RESOLUCAO, ordem[i]) == i);
       assert(passoAdiante(AJ_RESOLUCAO, 1) == ordem[(i + 1) % RES_N]);
       assert(passoAdiante(AJ_RESOLUCAO, -1) == ordem[(i + RES_N - 1) % RES_N]);
-      if (ordem[i] != RES_1440) assert(ajustes_res_linhas() == res_linhas(ordem[i], 1));   // 1440p depends on the panel
+      assert(ajustes_res_linhas() == linhasAqui(ordem[i]));
       assert(ampliarUiVale() == (ordem[i] != RES_AUTO && ordem[i] != RES_4K));
     }
     valor[AJ_RESOLUCAO] = RES_AUTO; }
@@ -80,6 +86,7 @@ int main(void) {
   assert(carregar(dir, "resolucaoUi 3\ngpuEfeitosLocal 1\n") == RES_AUTO && ajustes_gpu_efeitos() == 0);
   antigo = 0;
   { char *m = dados_ler("efeitos720-205.txt"); assert(m); free(m); }
+  { char *m = dados_ler("ajustes.txt"); assert(m && strstr(m, "performanceAutoVersaoLocal 1")); free(m); }
   valor[AJ_RESOLUCAO] = RES_720; ajustes_dir(dir);
   assert(valor[AJ_RESOLUCAO] == RES_AUTO);
   valor[AJ_RESOLUCAO] = RES_900; valor[AJ_GPU_EFEITOS] = 1; assert(gravar());
@@ -98,8 +105,8 @@ int main(void) {
   assert(carregar(dir, "resolucao_ui 2\n") == RES_720 && ajustes_720p());
   assert(carregar(dir, "resolucao_ui 1\nresolucaoUi 1\n") == RES_1080 && ajustes_1080p() && !ajustes_4k());
   assert(carregar(dir, "resolucaoUi 0\nresolucao_ui 2\n") == RES_AUTO && !ajustes_1080p());
-  assert(carregar(dir, "resolucaoUi 4\n") == RES_900 && ajustes_res_linhas() == 900 && !ajustes_720p() && !ajustes_4k());
-  assert(carregar(dir, "resolucaoUi 5\n") == RES_1440 && ajustes_res_linhas() >= 1080 && !ajustes_4k());
+  assert(carregar(dir, "resolucaoUi 4\n") == RES_900 && ajustes_res_linhas() == linhasAqui(RES_900) && !ajustes_720p() && !ajustes_4k());
+  assert(carregar(dir, "resolucaoUi 5\n") == RES_1440 && ajustes_res_linhas() == linhasAqui(RES_1440) && !ajustes_4k());
   assert(carregar(dir, "idioma 0\n") == RES_AUTO);
   puts("ok  ajustes.txt: resolucao_ui migra, resolucaoUi vence");
   dados_apagar("efeitos720-205.txt");

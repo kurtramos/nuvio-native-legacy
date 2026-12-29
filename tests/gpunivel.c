@@ -227,6 +227,15 @@ static void fixedSizes(void) {
   gpun_boost_resolucao(1440); gpun_quadro_inicio(); assert(targetW == 2560 && targetH == 1440);
   gpun_boost_resolucao(1080); gpun_quadro_inicio(); assert(targetW == 1920 && targetH == 1080);
   gpun_boost_resolucao(0); gpun_quadro_inicio(); assert(targetW == 1280 && targetH == 720);
+  // Boost tried 1080p and went back to 1440p, then the watch lowered it: a second run and its undo stay at 1080p.
+  gpun_iniciar_alvo(3840, 2160, 1440, 0);
+  gpun_boost_resolucao(1080); gpun_boost_resolucao(1440); assert(gpun_altura() == 1440);
+  gpun_alvo_1080(); assert(gpun_altura() == 1080);
+  gpun_boost_resolucao(720); assert(gpun_altura() == 720);
+  gpun_boost_resolucao(0); assert(gpun_altura() == 1080 && gpun_alvo_1080_ativo());
+  // Even without the note (1440p was picked again and waits for the restart).
+  gpun_boost_resolucao(720); gpun_boost_resolucao(1440); assert(gpun_altura() == 1080);
+  gpun_boost_resolucao(0);
   gpun_iniciar(1920, 1080);
   puts("ok  720p/900p/1440p: target size, 1440p falls back to 1080p, Boost gives the choice back");
 }

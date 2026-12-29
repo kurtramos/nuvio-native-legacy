@@ -13359,7 +13359,7 @@
   T("Sem agrupar", "Walang grupo"),
   T("Sem alterações pendentes", "No pending changes"),
   T("Sem amostras da reserva nesta sessão.", "No buffer reserve samples in this session."),
-  T("Sem ampliação ativa nesta sessão. Escolha uma resolução entre 720p e 1440p abaixo da saída da TV e reinicie o app. O vídeo não muda.", "Walang aktibong upscaling sa session na ito. Pumili ng 720p–1440p sa ibaba ng TV output at i-restart ang app. Hindi nagbabago ang video."),
+  T("Sem ampliação ativa nesta sessão. Escolha uma resolução entre 720p e 1440p abaixo da saída da TV e reinicie o app. O vídeo não muda.", "Walang aktibong upscaling sa session na ito. Pumili ng 720p–1440p na mas mababa kaysa sa TV output at i-restart ang app. Hindi nagbabago ang video."),
   T("Sem anime", "No anime"),
   T("Sem arte", "Walang artwork"),
   T("Sem artes para comparar: nada foi aplicado", "Walang artwork na maikukumpara: walang na-apply"),

@@ -1263,7 +1263,7 @@
   T("A maior arte em 4:3: dois cards e um pedaço do próximo por tela.", "Cea mai mare ilustrație 4:3: două carduri și o bucată din următorul pe ecran."),
   T("A maior nota da temporada.", "Cea mai mare notă din sezon."),
   T("A maioria escolheu", "Majoritatea a ales"),
-  T("A mais leve, para TVs lentas. Textos e cartazes ficam mais suaves.", "Cea mai ușoară, pentru televizoare lente. Textele și posterele arată mai moale."),
+  T("A mais leve, para TVs lentas. Textos e cartazes ficam mais suaves.", "Cea mai ușoară, pentru televizoare lente. Textele și posterele arată mai moi."),
   T("A melhor que a TV aguenta", "Cel mai bun televizor pe care îl poate face față"),
   T("A memória para imagens foi escolhida em Ajustes e não muda.", "Memoria pentru imagini a fost aleasă în Setări și nu se schimbă."),
   T("A mesma coleção, de sete jeitos.", "Aceeași colecție, în șapte feluri."),
