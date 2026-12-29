@@ -66,6 +66,7 @@ typedef struct {
   int estado;                           // 0 waiting, 1 painting, 2 painted, 3 on the GPU, 4 failed
   unsigned tex, ger, usadoEm, desde;
   int troca;                            // another picture of the same place was shown meanwhile: no entrance
+  unsigned mini, miniGer; int semMini;  // the small picture (<place>-mini.jpg) shown while the large one is painted
   unsigned char *px; int w, h;
 } ArcItem;
 static ArcItem it[ARC_N];
@@ -117,8 +118,36 @@ static int SDLCALL fio(void *arg) {
 }
 static void esvaziar(ArcItem *q) {
   if (q->tex && q->ger == gfx_ctx_geracao()) gfx_tex_rgba_destruir(q->tex);
+  if (q->mini && q->miniGer == gfx_ctx_geracao()) gfx_tex_rgba_destruir(q->mini);
   free(q->px);
   memset(q, 0, sizeof *q);
+}
+
+// The large picture takes seconds on a weak box. The small one (a quarter of each side, 5-20 KB) is read and
+// mixed right here in the first frame, so the page never opens black. GL thread.
+static unsigned miniatura(ArcItem *q) {
+  char a[96], b[96];
+  const char *pe = q->emPe ? "-pe" : "";
+  SDL_Surface *n, *c;
+  if (q->mini && q->miniGer == gfx_ctx_geracao()) return q->mini;
+  if (q->semMini) return 0;
+  q->mini = 0; q->semMini = 1;
+  snprintf(a, sizeof a, "arena/%s%s-mini.jpg", NOME[q->lugar], pe);
+  snprintf(b, sizeof b, "arena/%s%s-cor-mini.jpg", NOME[q->lugar], pe);
+  n = abrir(a); c = abrir(b);
+  if (n && c && n->w == c->w && n->h == c->h) {
+    int lin = q->linhas / 4 < n->h ? q->linhas / 4 : n->h;
+    unsigned char *pn = juntar(n, lin), *pc = juntar(c, lin), *px = malloc((size_t)n->w * lin * 4);
+    if (pn && pc && px) {
+      arcena_compor(pn, pc, n->w, lin, 1, q->casa, q->fora, px);
+      q->mini = gfx_tex_rgba_criar(n->w, lin, px);
+      q->miniGer = gfx_ctx_geracao();
+      if (q->mini) q->semMini = 0;
+    }
+    free(pn); free(pc); free(px);
+  }
+  SDL_FreeSurface(n); SDL_FreeSurface(c);
+  return q->mini;
 }
 
 unsigned arcena_obter(int lugar, int emPe, float asp, float largPx, const float *casa, const float *fora,
@@ -179,6 +208,7 @@ unsigned arcena_obter(int lugar, int emPe, float asp, float largPx, const float 
       if (it[i].uso && it[i].estado == 3 && it[i].ger == gfx_ctx_geracao() && it[i].lugar == q.lugar && it[i].emPe == q.emPe &&
           it[i].linhas == q.linhas && (!o || (int)(it[i].usadoEm - o->usadoEm) > 0)) o = &it[i];
     if (o) { o->usadoEm = agora; tex = o->tex; if (alfa) *alfa = 1.0f; if (a) a->troca = 1; }
+    else if (a && (tex = miniatura(a))) { if (alfa) *alfa = 1.0f; a->troca = 1; }
   }
   SDL_UnlockMutex(trava);
   return tex;

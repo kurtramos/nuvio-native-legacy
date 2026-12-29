@@ -1490,7 +1490,8 @@ static void arDesenharCabecalho(Uint32 agora) {
   int i;
 
   // Brilho de fundo sutil (verde esmeralda + azul do mockup Arena.dc.html)
-  if (!gfx_efeitos_minimos()) {
+  // (the Stadium page has its own light: over it these two strips were a band with a hard edge)
+  if (!gfx_efeitos_minimos() && !esPagina()) {
     gfx_cor((GfxRect){ 0.0f, 0.0f, NV_TELA_W * 0.55f, 220.0f }, 0.0f, 0.24f, 0.86f, 0.59f, 0.05f);
     gfx_cor((GfxRect){ NV_TELA_W * 0.55f, 0.0f, NV_TELA_W * 0.45f, 220.0f }, 0.0f, 0.31f, 0.48f, 1.0f, 0.06f);
   }

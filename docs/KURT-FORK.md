@@ -583,6 +583,8 @@ Legacy Arena V2 Stadium (`ajustes_arena_design() == 1`):
 - `src/arcena.c` mixes the place with the colours of the two teams on its own thread. The pictures are in
   `deploy/app/art/arena/`: `<place>.jpg` has no team light, `<place>-cor.jpg` has the home light in red and
   the away light in green. `-pe` is for upright phones. Weak devices get a quarter of the pixels.
+  `<name>-mini.jpg` is the same picture at a quarter of each side: `miniatura()` mixes it in the first frame, so
+  the page opens with its stadium while the large one is painted (about 3 s on a 1 GB box). New places need both.
 - `src/arena_estadio.inc`: My Arena (score on the hanging board, leaders, quarters, last play, countdown
   before a game) and the big cards "Best right now" of the Live tab. The order never uses the score when
   scores are hidden.

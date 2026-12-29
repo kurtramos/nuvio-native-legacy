@@ -18,7 +18,7 @@ ArcQuadro arcena_quadro(int lugar, int emPe);     // where the board is
 // in fractions of the picture. `alt` = feet above the floor.
 void  arcena_projetar(float x, float alt, float z, float *fx, float *fy);
 // The picture for a rectangle of `largPx` real pixels and width/height `asp` (wider than the picture:
-// the bottom is cut). 0 while it is being painted. *alfa = 0..1, the entrance.
+// the bottom is cut). While it is painted: an older or the small picture, 0 without one. *alfa = 0..1, the entrance.
 unsigned arcena_obter(int lugar, int emPe, float asp, float largPx, const float *casa, const float *fora,
                       unsigned agora, int semEntrada, float *alfa);
 void  arcena_passo(void);     // GL thread, once per frame: at most one upload
