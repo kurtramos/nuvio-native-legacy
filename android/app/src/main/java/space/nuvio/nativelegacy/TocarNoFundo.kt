@@ -83,6 +83,9 @@ class TocarNoFundo : Service() {
         private var sonhando = false
         private var trocouEm = 0L
 
+        /** The player stopped by itself (another app took the sound). Main thread. */
+        fun perdeuSom() { if (ligado) servico?.let { if (tocando) it.acao(ACAO_PAUSAR) } }
+
         /** The app came to the front, or left it. */
         fun frente(f: Boolean) { naFrente = f; trocouEm = SystemClock.elapsedRealtime() }
 

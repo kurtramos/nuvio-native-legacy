@@ -3330,6 +3330,10 @@ object NvPlayer {
             if (!atual(minha)) return
             val p = player ?: return
             relatarAudio(minha, "playWhenReady=$playWhenReady reason=$reason")
+            // Another app took the sound for good, or the headphones were pulled out: the song is paused
+            // for the queue too, or the next press of Play would pause it.
+            if (!playWhenReady && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)) TocarNoFundo.perdeuSom()
             if (!playWhenReady && !segurandoTaxa && !p.isPlaying && p.playbackState != Player.STATE_ENDED) ev(EV_PAUSADO)
             medirEstado(p)
         }
