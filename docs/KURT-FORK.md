@@ -610,8 +610,8 @@ LegacyTube V2 Theatre (`ajustes_lt_design() == 1`):
 
 LegacyTube V3 Channels (`ajustes_lt_design() == 2`, Android):
 - `src/ltcanais.c` makes the schedule of the day from the lists LegacyTube already loads (same day, same
-  order); `src/ltcanais_ui.inc` is the page. Up and Down change channel, Right plays the next video, Left starts
-  the video again, OK shows the controls and OK again opens the menu with everything else.
+  order); `src/ltcanais_ui.inc` is the page. Up and Down change channel, Right plays the next video, Left goes
+  back to the one before (more than ten seconds in, the first press starts the video again), OK shows the controls and OK again opens the menu with everything else.
 - Nothing starts by itself while music plays or another player is in the corner. After three videos that
   fail it waits for OK. With auto-play off it stops at the end of each video.
 
@@ -858,7 +858,7 @@ menus and posters are drawn, never the video.
 - **Legacy Tube V3** asked for its list again and again: ages were computed with a page clock slightly behind the request
   (`idadeMs`). A channel no longer waits 20 seconds for one nobody looks at any more.
 - **My Arena V2:** the last picture stays while a sharper one loads, and what scrolls under the header fades out (`ES_MELT`).
-- **Moving album cover:** the Hardware player look keeps its small cover still on purpose; Default, Poster and Full photo move it.
+- **Moving album cover:** the Hardware player look keeps its small cover still on purpose; Default, Poster and Full photo move it. On the Globe box (Mali-450) nothing moved, films included: `a`, `m` and `k` had highp in the vertex half and mediump in the other, and GL ES 2 refuses to link that. A value used in both halves needs the same precision (`MEDIO` in `lmmove.c`); WebGL in a browser checks this rule.
 - **Screensaver:** a catalogue change no longer cuts the title on screen.
 - Tests: `tests/trailerapple.sh`, `tests/fontesonda_causa.sh`, `tests/ficha_aberta.sh`, `tests/addonslista.sh`, `TetoBufferTest.kt`,
   `ParaleloDataSourceTest.kt`.

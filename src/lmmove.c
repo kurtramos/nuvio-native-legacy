@@ -20,9 +20,11 @@
 static const char *const RUIDO =
   "float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}\n"
   "float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}\n";
+// a, m and k are in both halves of the program: GL ES 2 wants the same precision in both, or it does not link
+// (Mali-450 refuses; newer drivers let it pass). Hence MEDIO.
 // t: seconds. T: t on the 16 s circle. a: strength. m: movement. k: beat. e: the part of the picture that is used.
 static const char *const V_VIVA =
-  "attribute vec2 p;uniform float t,T,a,m,k,sw;uniform vec2 e;\n"
+  "attribute vec2 p;uniform float t,T,sw;uniform MEDIO float a,m,k;uniform vec2 e;\n"
   "varying vec2 vU,vP,vA,vB;varying float vS;\n"
   "void main(){vec2 q=p-.5;float zm=1.-a*(.040+.024*sin(T));vec2 pan=a*.013*vec2(sin(T+.6),cos(T));\n"
   "if(m>.5){zm=1.-a*(.030+.012*sin(T));pan*=.35;}\n"
@@ -85,7 +87,7 @@ static GLuint compilar(GLenum tipo, const char *antes, const char *a, const char
   return s;
 }
 static GLuint montar(int q) {
-  const char *pv = "#ifdef GL_ES\nprecision highp float;\n#endif\n", *pf = "#ifdef GL_ES\nprecision mediump float;\n#endif\n";
+  const char *pv = "#ifdef GL_ES\nprecision highp float;\n#define MEDIO mediump\n#else\n#define MEDIO\n#endif\n", *pf = "#ifdef GL_ES\nprecision mediump float;\n#endif\n";
   GLuint v, f, p;
   GLint ok = 0;
   if (prog[q]) return prog[q];
@@ -100,7 +102,7 @@ static GLuint montar(int q) {
   if (p) {
     glAttachShader(p, v); glAttachShader(p, f); glBindAttribLocation(p, 0, "p"); glLinkProgram(p);
     glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) { glDeleteProgram(p); p = 0; }
+    if (!ok) { char l[400] = ""; glGetProgramInfoLog(p, sizeof l, NULL, l); printf("[movingcover] link %d: %.300s\n", q, l); glDeleteProgram(p); p = 0; }
   }
   if (v) glDeleteShader(v);
   if (f) glDeleteShader(f);

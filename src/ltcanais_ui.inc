@@ -267,6 +267,22 @@ static void canDoComeco(void) {
   if (noAr(&can.it) && player_mini_pagina_ativo()) { video_buscar(0.0); return; }
   can.doInicio = 1; can.quer = 1; can.espera = 0; can.querEm = SDL_GetTicks();
 }
+// ESQUERDA: the video before this one in the channel. More than ten seconds in, the first press starts
+// this one again and the next goes back, as in a music player.
+static int canVoltaAoComeco(void) { return noAr(&can.it) && player_mini_pagina_ativo() && !can.quer && video_pronto() && video_pos() > 10.0; }
+static void canAnterior(void) {
+  Uint32 a = SDL_GetTicks();
+  CanLista *l = canLista(can.sel, a);
+  long long t = (long long)time(NULL);
+  LtcnProg p;
+  int i = can.idx;
+  if (canVoltaAoComeco() || !l || l->est != LT_PRONTO || l->n < 2) { canDoComeco(); return; }
+  if (i < 0 || i >= l->n || strcmp(l->v[i].id, can.it.id)) i = ltcanais_em(l->dur, l->n, l->dia, l->chave, t, &p) ? p.idx : 0;
+  canEscolher(l, (i + l->n - 1) % l->n, t, 1);
+  can.quer = 1; can.espera = 0; can.pediuEm = 0; can.querEm = a + CAN_ZAP_MS;
+  can.trocaEm = a ? a : 1u; can.falhas = 0;
+  canMostrar();
+}
 static void canPausar(void) {
   canMostrar();
   if (noAr(&can.it) && player_mini_pagina_ativo()) player_mini_alternar_pausa();
@@ -594,7 +610,7 @@ static void canEvento(SDL_Keycode k) {
     case SDLK_UP: canZap(-1); break;
     case SDLK_DOWN: canZap(1); break;
     case SDLK_RIGHT: canProximo(0); break;
-    case SDLK_LEFT: canDoComeco(); break;
+    case SDLK_LEFT: canAnterior(); break;
     default: break;
   }
 }
@@ -1055,7 +1071,7 @@ static void canDesenharNoAr(const CanGeo *g) {
     canInfo(g, g->x0, g->yInfo, g->W - 2.0f * g->x0 - 440.0f);
     canDica(g->xd, y, can.espera ? i18n("Assistir") : i18n("Opções"), "OK", NULL);
     canDica(g->xd, y + 52.0f, i18n("Canal"), "aj_chevron-up", "aj_chevron-down");
-    canDica(g->xd, y + 104.0f, i18n("Do começo"), "aj_chevron-left", NULL);
+    canDica(g->xd, y + 104.0f, i18n(canVoltaAoComeco() ? "Do começo" : "Anterior"), "aj_chevron-left", NULL);
     canDica(g->xd, y + 156.0f, i18n("Próximo vídeo"), "aj_chevron-right", NULL);
   }
   canFaixa(g);
