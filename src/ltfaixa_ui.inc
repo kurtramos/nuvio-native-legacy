@@ -221,7 +221,7 @@ static int faixaTecla(const SDL_Event *e) {   // 1 = the key was of the row
   ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
   if (!ok && !fxVolta(k) && k != SDLK_UP && k != SDLK_DOWN && k != SDLK_LEFT && k != SDLK_RIGHT) {
     // The Menu key opens what it always opens; Play, Pause and the volume are nobody's here.
-    if (k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10) faixaFechar();
+    if (!e->key.repeat && (k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10)) faixaFechar();
     return 0;
   }
   if (rep && (ok || fxVolta(k))) return 1;
@@ -277,7 +277,7 @@ static int ctlTecla(const SDL_Event *e) {   // 1 = the key was of the V3 control
   ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
   if (rep && (ok || fxVolta(k))) return 1;
   if (fxVolta(k)) { ctlSair(); return 1; }
-  if (k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10) { if (!rep) canMenu(); return 1; }
+  if (k == SDLK_MENU || k == SDLK_APPLICATION || k == SDLK_F10) { if (!e->key.repeat) canMenu(); return 1; }
   ctlTempo();
   if (ctlEmPeOn()) return 1;   // the page of the upright phone is for the finger
   fx.dedo = 0;
