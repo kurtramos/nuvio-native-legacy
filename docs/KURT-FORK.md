@@ -860,3 +860,13 @@ menus and posters are drawn, never the video.
 - **Screensaver:** a catalogue change no longer cuts the title on screen.
 - Tests: `tests/trailerapple.sh`, `tests/fontesonda_causa.sh`, `tests/ficha_aberta.sh`, `tests/addonslista.sh`, `TetoBufferTest.kt`,
   `ParaleloDataSourceTest.kt`.
+
+## Taken from the original teams (30 December 2026, in the build after 2.1.0.211)
+
+- iqui27 #1481: leaving Multiview closed the app; the player is released on its own thread (`NvExtra.kt`).
+- iqui27 #1479: the carousel cards of a title page follow their titles when the catalogue changes order (`carRevalidar`,
+  `src/detail.c`, `tests/carrossel_reindexa.sh`).
+- iqui27 #1537: the new Google keys ("AQ.") keep their dot; a key saved without it is repaired (`src/perdi.c`, `src/peca.c`).
+- Namer03 ec0ba0621: plain Arabic and Persian subtitles no longer draw as boxes on Android (`src/assrender.c`).
+- NOT taken: iqui27 #1399 (a new profile inherits the files of the removed one). It deletes every `-pN` file of the slot and asks
+  the server to delete that profile's Diary copy. Check it against our own per-profile files first.
