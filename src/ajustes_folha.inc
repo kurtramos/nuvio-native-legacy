@@ -405,15 +405,23 @@ static void ajFolhaVinculo(const char *serv, const char *cod, const char *url, c
 static void afMontarVinculo(void) {
   char t[200], e[200];
   TfCena *c;
-  int erro = afV.falha[0] != 0, rest = -1, cheio = 0;
+  int erro = afV.falha[0] != 0, rest = -1, cheio = 0, semCod = afV.cod[0] && !strstr(afV.url, afV.cod);
   const char *p = strstr(afV.url, "://");
   float dy = erro ? 10 : 0, k = 0;
   snprintf(t, sizeof t, i18n("Vincular %s"), i18n(!strcmp(afV.serv, "o Jellyfin") ? "Jellyfin" : !strcmp(afV.serv, "o Plex") ? "Plex" : afV.serv));
   c = tfMontar(&ajFolha, AF_VINCULO, 0, TF_CURTA, t, 0);
   tfQr(c, afV.url, 32, 84, 180, erro ? 0.3f : 1);
   snprintf(e, sizeof e, "%s", p ? p + 3 : afV.url);
-  tfTexto(c, TXT_VOD_22M, e, 244, 107 + dy, 364, AF_88, TF_ESQ);
-  if (afV.cod[0]) tfTexto(c, TXT_VOD_52B, afV.cod, 244, 163 + dy, 364, erro ? AF_38 : AF_FG, TF_ESQ);
+  tfTexto(c, TXT_VOD_22M, e, 244, (semCod ? 98 : 107) + dy, 364, AF_88, TF_ESQ);
+  if (semCod) tfTexto(c, TXT_VOD_16M, i18n("e informe o código:"), 244, 123 + dy, 364, AF_66, TF_ESQ);
+  if (afV.cod[0]) {
+    static const TxtEstilo codEst[] = { TXT_VOD_52B, TXT_VOD_44B, TXT_VOD_36B, TXT_VOD_30B, TXT_VOD_28B };
+    TxtEstilo est = TXT_VOD_28B;
+    int i;
+    for (i = 0; i < (int)(sizeof codEst / sizeof codEst[0]); i++)
+      if (tfLargura(codEst[i], afV.cod) <= 364.0f) { est = codEst[i]; break; }
+    tfTexto(c, est, afV.cod, 244, (semCod ? 168 : 163) + dy, 364, erro ? AF_38 : AF_FG, TF_ESQ);
+  }
   if (!strcmp(afV.serv, "Trakt")) rest = traktauth_restante_s(&cheio);
   else if (!strcmp(afV.serv, "Simkl")) { rest = simklauth_restante_s(); cheio = 900; }
   if (rest >= 0 && cheio > 0) k = anim_clamp((float)rest / (float)(cheio > rest ? cheio : rest), 0, 1);
