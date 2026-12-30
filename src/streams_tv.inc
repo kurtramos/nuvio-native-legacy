@@ -165,6 +165,14 @@ static void fonTvPrimeira(TxtEstilo e, const char *s, float x, float yc, float m
   { GfxRecorteAnt rec = gfx_recorte_dentro(x, fmaxf(FOLHA_TOPO - 1.0f, yc - 15), m, 30);
     txt_addon_bloco(e, b, x, yc - 13, 1600, c, a, NULL, FOLHA_TOPO - 1.0f, folhaBase); gfx_recorte_voltar(rec); }
 }
+// "Addon + selos" na linha fechada: os logos de qualidade de um lado e, no outro, a primeira
+// linha do nome e da descricao que o addon mandou (sem repetir o provedor, que ja esta a direita).
+static void fonTvAddonResumo(const Stream *s, char *b, size_t n) {
+  int a = (int)strcspn(s->rotulo, "\r\n"), d = (int)strcspn(s->descricao, "\r\n");
+  if (a > 120) { a = 120; while (a && ((unsigned char)s->rotulo[a] & 0xC0) == 0x80) a--; }
+  if (d && a && (int)strlen(s->provedor) == a && !strncasecmp(s->rotulo, s->provedor, (size_t)a)) a = 0;
+  snprintf(b, n, "%.*s%s%.*s", a, s->rotulo, a && d ? " \xc2\xb7 " : "", d, s->descricao);
+}
 static void fonTvAddon(int i, GfxRect r, float f, float forca, float a, Uint32 agora) {
   const Stream *s = &lista[i];
   int todo = ajustes_fonte_texto_completo(), c, cd;
@@ -178,7 +186,12 @@ static void fonTvAddon(int i, GfxRect r, float f, float forca, float a, Uint32 a
   c = fc > .5f && ajustes_player_foco != 2 ? 11 : 243; cd = c == 11 ? 62 : 186;
   if (cur > .01f) {   // duas linhas: o que passa delas fica para o foco
     float k = q * cur, w = ftv_texto(TXT_V2_LN_B, gb, tr, r.y + 24, 200, 1, 0, 1, k), w2 = ftv_texto(TXT_G18M, nota[0] ? nota : prov, tr, r.y + 53, 280, 1, 0, .74f, k), m = r.w - 70 - fmaxf(w, w2);
-    fonTvPrimeira(TXT_G22M, s->rotulo, tx, r.y + 24, m, 243, k); fonTvPrimeira(TXT_G18M, s->descricao, tx, r.y + 53, m, 168, k);
+    if (ajustes_fonte_texto_selos() && fonTvAddonSelos(s)) {
+      char rs[300]; int baixo = ajustes_selos_embaixo();
+      fonTvAddonResumo(s, rs, sizeof rs);
+      fonTvSelos(s, tx, r.y + (baixo ? 53 : 24), 24, m, 1, 0, k);
+      fonTvPrimeira(baixo ? TXT_G22M : TXT_G20M, rs, tx, r.y + (baixo ? 24 : 53), m, baixo ? 243 : 190, k);
+    } else { fonTvPrimeira(TXT_G22M, s->rotulo, tx, r.y + 24, m, 243, k); fonTvPrimeira(TXT_G18M, s->descricao, tx, r.y + 53, m, 168, k); }
   }
   if (com > .01f) {
     float k = q * com, y = r.y + 14, x = tx, w; int selos = fonTvAddonSelos(s), baixo = ajustes_selos_embaixo();
